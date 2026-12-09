@@ -594,14 +594,10 @@ SSX_TEST(Ssx3SuppliesItsEventCourses) {
 
   const std::vector<games::ssx3::EventCharacter>& characters = games::ssx3::EventCharacters();
   CHECK_EQ(characters.size(), 30u);
-  // Known ids are unique and in order; unknown ones (-1) come first.
-  int last = -1;
-  for (const games::ssx3::EventCharacter& c : characters) {
-    if (c.id < 0) continue;
-    CHECK(c.id > last);
-    last = c.id;
-  }
-  CHECK(std::string(characters[19].name) == "Svelte Luther");  // id 19: same executable name as Luther
+  // Every rider by id, 0 to 29, so a rider's place in the list is its id.
+  for (size_t i = 0; i < characters.size(); ++i) CHECK_EQ(characters[i].id, static_cast<int>(i));
+  CHECK(std::string(characters[0].name) == "Moby Jones");      // CHARDB's first record
+  CHECK(std::string(characters[19].name) == "Svelte Luther");  // same executable name as Luther
 }
 
 SSX_TEST(SingleEventOpensTheLobbyAndBackReturns) {

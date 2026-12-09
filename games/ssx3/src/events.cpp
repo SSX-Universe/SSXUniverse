@@ -42,24 +42,24 @@ const std::vector<EventCourse>& EventCourses() {
   return courses;
 }
 
-// Main riders: names from Erick Robertson's "SSX3 FAQ" v0.1 (GameFAQs, 2003, GameCube version);
-// their ids (presumably 0-9) and executable names are not known yet, so they are left unset.
+// Main riders (0-9): ids, full names and short names from DATA/BE/CHARDB.DBL on a real NTSC-U
+// disc (its last field numbers the riders; record layout as read by SSX-Library's CharDB.cs).
 // The rest: ids, executable names and full names as given by the project owner (December 2026);
 // in the NTSC-U executable they form one table of names, Brodi (10) to Myth (29).
-// Art keys: the main riders' portraits are DATA/UI/CHARPIC.BIG's <key>_flat.ssh. The other
-// riders' portraits are stored elsewhere and not extracted yet.
+// Art keys: the main riders' portraits are DATA/UI/CHARPIC.BIG's <key>_flat.ssh; the others'
+// are head shots cut from DATA/UI/FE_1.SSH (see the importer).
 const std::vector<EventCharacter>& EventCharacters() {
   static const std::vector<EventCharacter> characters = {
-      {-1, "", "Zoe Payne", "zoe"},
-      {-1, "", "Moby Jones", "moby"},
-      {-1, "", "Psymon Stark", "psymon"},
-      {-1, "", "Griff Simmons", "griff"},
-      {-1, "", "Viggo Rolig", "viggo"},
-      {-1, "", "Elise Riggs", "elise"},
-      {-1, "", "Nate Logan", "nate"},
-      {-1, "", "Mac Fraser", "mac"},
-      {-1, "", "Allegra Sauvagess", "allegra"},
-      {-1, "", "Kaori Nishidake", "kaori"},
+      {0, "Moby", "Moby Jones", "moby"},
+      {1, "Kaori", "Kaori Nishidake", "kaori"},
+      {2, "Allegra", "Allegra Sauvagess", "allegra"},
+      {3, "Mac", "Mac Fraser", "mac"},
+      {4, "Zoe", "Zoe Payne", "zoe"},
+      {5, "Griff", "Griff Simmons", "griff"},
+      {6, "Elise", "Elise Riggs", "elise"},
+      {7, "Nate", "Nate Logan", "nate"},
+      {8, "Psymon", "Psymon Stark", "psymon"},
+      {9, "Viggo", "Viggo Rolig", "viggo"},
       {10, "Brodi", "Brodi", "brodi"},
       {11, "Eddie", "Eddie", "eddie"},
       {12, "JP", "JP", "jp"},

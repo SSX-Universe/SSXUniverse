@@ -23,13 +23,13 @@ const std::vector<EventCourse>& EventCourses();
 
 // One of SSX 3's riders.
 struct EventCharacter {
-  int id;                // the game's own character id; -1 where not known yet
-  const char* exeName;   // the name as the executable spells it (often shortened); "" where not known
+  int id;                // the game's own character id
+  const char* exeName;   // the game's short name for the rider (CHARDB or the executable's table)
   const char* name;      // full name, shown to the player
   const char* artKey;    // portrait: <art>/characters/<artKey>.tga (the file may be missing)
 };
 
-// Sorted by id; riders whose id is not known yet come first.
+// Sorted by id, 0 to 29.
 const std::vector<EventCharacter>& EventCharacters();
 
 }  // namespace ssx::games::ssx3
