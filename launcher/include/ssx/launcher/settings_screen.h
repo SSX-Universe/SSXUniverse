@@ -25,12 +25,19 @@ struct SettingsEnvironment {
 
 enum class SettingsPage { Graphics, Display, Audio, Controls, Games, Mods, Count };
 
-// An on/off option a game's module offers for that game (its own settings, shown on the
-// Games page). The launcher only draws and stores them; the game reads them when it runs.
+// An option a game's module offers for that game (its own settings, shown on the Games
+// page): on/off, or one of a list of choices. The launcher only draws and stores them; the
+// game reads them when it runs.
+struct GameOptionChoice {
+  std::string id;     // stored value; lowercase letters, digits and '_'
+  std::string label;  // shown to the player
+};
 struct GameOption {
   std::string key;    // stored as game.<game id>.<key>; lowercase letters, digits and '_'
   std::string label;  // shown to the player
-  bool defaultValue = false;
+  bool defaultValue = false;              // on/off options
+  std::vector<GameOptionChoice> choices;  // non-empty: a choice instead of on/off
+  std::string defaultChoice;              // one of choices[].id
 };
 struct GameOptionList {
   std::string gameId;

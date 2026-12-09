@@ -4,13 +4,20 @@
 
 namespace ssx::games::ssx3 {
 
-// SSX 3's own on/off options, shown on the launcher's Settings > Games page. A stand-in for
-// the per-game settings the host API will carry: the launcher stores the values, and the
-// game reads them once it can run.
+// SSX 3's own options, shown on the launcher's Settings > Games page. A stand-in for the
+// per-game settings the host API will carry: the launcher stores the values, and the game
+// reads them once it can run. Each one may change how the game looks or loads, never how it
+// plays (ADR 0004).
+struct OptionChoice {
+  const char* id;
+  const char* label;
+};
 struct Option {
   const char* key;    // stored as game.ssx3.<key>
   const char* label;
-  bool defaultValue;
+  bool defaultValue;                  // on/off options
+  std::vector<OptionChoice> choices;  // non-empty: a choice instead of on/off
+  const char* defaultChoice = "";
 };
 const std::vector<Option>& Options();
 

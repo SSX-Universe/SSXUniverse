@@ -375,8 +375,24 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values) {
   if (options) {
     for (const GameOption& o : options->options) {
       const ui::WidgetId id = GameOptionId(game.id, o.key);
-      bool on = GameOptionValue(values, game.id, o.key, o.defaultValue);
-      if (ui::ToggleRow(ui, c, theme_, id, f.Row(row++), o.label, on)) SetGameOptionValue(values, game.id, o.key, on);
+      if (o.choices.empty()) {
+        bool on = GameOptionValue(values, game.id, o.key, o.defaultValue);
+        if (ui::ToggleRow(ui, c, theme_, id, f.Row(row++), o.label, on)) SetGameOptionValue(values, game.id, o.key, on);
+      } else {
+        // A stored choice the game no longer offers shows (and plays) as the default.
+        const std::string current = GameOptionText(values, game.id, o.key, o.defaultChoice);
+        std::vector<std::string> labels;
+        int index = -1, fallback = 0;
+        for (size_t i = 0; i < o.choices.size(); ++i) {
+          labels.push_back(o.choices[i].label);
+          if (o.choices[i].id == current) index = static_cast<int>(i);
+          if (o.choices[i].id == o.defaultChoice) fallback = static_cast<int>(i);
+        }
+        if (index < 0) index = fallback;
+        if (ui::OptionRow(ui, c, theme_, id, f.Row(row++), o.label, index, labels)) {
+          SetGameOptionText(values, game.id, o.key, o.choices[static_cast<size_t>(index)].id);
+        }
+      }
       if (first == ui::kNoWidget) first = id;
     }
   }

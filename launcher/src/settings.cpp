@@ -158,13 +158,21 @@ bool IsGameOptionKey(std::string_view key) {
   return !key.empty() && std::all_of(key.begin(), key.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
 }
 
-bool GameOptionValue(const GameOptionValues& values, std::string_view gameId, std::string_view key, bool defaultValue) {
+std::string GameOptionText(const GameOptionValues& values, std::string_view gameId, std::string_view key, std::string_view defaultValue) {
   const auto it = values.find(std::format("{}.{}", gameId, key));
-  return it == values.end() ? defaultValue : it->second;
+  return it == values.end() ? std::string(defaultValue) : it->second;
+}
+
+void SetGameOptionText(GameOptionValues& values, std::string_view gameId, std::string_view key, std::string_view value) {
+  values[std::format("{}.{}", gameId, key)] = std::string(value);
+}
+
+bool GameOptionValue(const GameOptionValues& values, std::string_view gameId, std::string_view key, bool defaultValue) {
+  return GameOptionText(values, gameId, key, defaultValue ? "true" : "false") == "true";
 }
 
 void SetGameOptionValue(GameOptionValues& values, std::string_view gameId, std::string_view key, bool value) {
-  values[std::format("{}.{}", gameId, key)] = value;
+  SetGameOptionText(values, gameId, key, value ? "true" : "false");
 }
 
 std::string SerializeSettings(const Settings& s) {
@@ -256,10 +264,13 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
       // game.<game id>.<option key>
       const std::string_view rest = key.substr(5);
       const size_t dot = rest.find('.');
+      // The value is on/off or a choice id; whether the game still offers that choice is
+      // checked where the option is shown, since the game's module may not be loaded here.
       bool v = false;
-      ok = dot != std::string_view::npos && IsGameOptionKey(rest.substr(0, dot)) && IsGameOptionKey(rest.substr(dot + 1)) &&
-           ParseBool(value, v);
-      if (ok) s.gameOptions[std::string(rest)] = v;
+      ok = dot != std::string_view::npos && IsGameOptionKey(rest.substr(0, dot)) && IsGameOptionKey(rest.substr(dot + 1));
+      if (ok && ParseBool(value, v)) s.gameOptions[std::string(rest)] = v ? "true" : "false";
+      else if (ok && IsGameOptionKey(value)) s.gameOptions[std::string(rest)] = std::string(value);
+      else ok = false;
     }
     else if (key.starts_with("controls.key.")) {
       const std::string_view action = key.substr(13);

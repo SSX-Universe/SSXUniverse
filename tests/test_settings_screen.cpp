@@ -533,9 +533,28 @@ SSX_TEST(GameOptionsShowOnTheGamesPageAndAreSaved) {
   SetGameOptionValue(s.gameOptions, "ssx", "debug_menu", false);
   CHECK(ParseSettings(SerializeSettings(s)) == s);
   std::vector<std::string> warnings;
-  const Settings odd = ParseSettings("game.ssx3 = true\ngame.SSX3.x = true\ngame.ssx3.skip_intros = maybe\n", &warnings);
+  const Settings odd = ParseSettings("game.ssx3 = true\ngame.SSX3.x = true\ngame.ssx3.skip_intros = not valid\n", &warnings);
   CHECK(odd.gameOptions.empty());
   CHECK_EQ(warnings.size(), 3u);
+  CHECK(GameOptionValue(ParseSettings("game.ssx3.skip_intros = on\n").gameOptions, "ssx3", "skip_intros", false));
+}
+
+SSX_TEST(GameOptionsCanBeAChoice) {
+  AppHarness h;
+  GameOption distance{"render_distance", "Render distance", false, {{"original", "Original"}, {"far", "Far"}, {"maximum", "Maximum"}}, "original"};
+  h.app->SetGameOptions({{"ssx3", {distance}}});
+  SetGameOptionText(h.app->MutableSettings().gameOptions, "ssx3", "render_distance", "gone");  // no longer offered
+  h.app->OpenSettings(SettingsPage::Games);
+  h.app->SettingsUi().SelectGame("ssx3");
+  h.Frame();
+  h.ctx.SetFocus(SettingsScreen::GameOptionId("ssx3", "render_distance"));
+  h.Frame();
+  h.Press(false, false, false, true, false);  // from the default, Original -> Far
+  CHECK(GameOptionText(h.app->MutableSettings().gameOptions, "ssx3", "render_distance", "") == "far");
+
+  Settings s;
+  SetGameOptionText(s.gameOptions, "ssx3", "render_distance", "very_far");
+  CHECK(ParseSettings(SerializeSettings(s)) == s);
 }
 
 SSX_TEST(ModsPageHasATabPerGame) {

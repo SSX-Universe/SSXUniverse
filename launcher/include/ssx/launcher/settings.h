@@ -94,13 +94,16 @@ struct OnlineSettings {
 // cuts to kUsernameMaxChars characters.
 std::string SanitizeUsername(std::string_view name);
 
-// Values of the on/off options each game's module offers (GameOption), keyed
-// "<game id>.<option key>". Only options the player changed are stored; the rest use the
-// game's default. Kept even for games not installed, so reinstalling keeps them.
-using GameOptionValues = std::map<std::string, bool>;
+// Values of the options each game's module offers (GameOption), keyed "<game id>.<option
+// key>": "true"/"false" for on/off options, a choice id for the others. Only options the
+// player changed are stored; the rest use the game's default. Kept even for games not
+// installed, so reinstalling keeps them.
+using GameOptionValues = std::map<std::string, std::string>;
+std::string GameOptionText(const GameOptionValues& values, std::string_view gameId, std::string_view key, std::string_view defaultValue);
+void SetGameOptionText(GameOptionValues& values, std::string_view gameId, std::string_view key, std::string_view value);
 bool GameOptionValue(const GameOptionValues& values, std::string_view gameId, std::string_view key, bool defaultValue);
 void SetGameOptionValue(GameOptionValues& values, std::string_view gameId, std::string_view key, bool value);
-// Game ids and option keys: lowercase letters, digits and '_'.
+// Game ids, option keys and choice ids: lowercase letters, digits and '_'.
 bool IsGameOptionKey(std::string_view key);
 
 struct Settings {
