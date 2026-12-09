@@ -1,0 +1,861 @@
+#include "ssx/launcher/event_lobby_screen.h"
+
+#include "screen_common.h"
+#include "ssx/platform/filesystem.h"
+#include "ssx/ui/widgets.h"
+
+#include <algorithm>
+#include <format>
+#include <string>
+
+namespace ssx::launcher {
+namespace {
+
+// Virtual layout units.
+constexpr float kMargin = 80.0f;
+constexpr float kTitleY = 110.0f;  // cap centre of the title
+constexpr float kListTop = 270.0f;
+constexpr float kListWidth = 640.0f;
+constexpr float kRowHeight = 64.0f;
+constexpr float kRowGap = 8.0f;
+constexpr float kPreviewTop = 730.0f;
+constexpr float kPreviewWidth = 310.0f;
+constexpr float kPreviewGap = 20.0f;
+constexpr float kLobbyWidth = 640.0f;
+constexpr float kSeatHeight = 104.0f;
+constexpr float kSeatGap = 14.0f;
+constexpr float kStartWidth = 260.0f;
+constexpr float kStartHeight = 76.0f;
+constexpr float kBottomMargin = 64.0f;
+
+// Map dropdown, opening over the list from the Map row down.
+constexpr float kPickerPad = 12.0f;
+constexpr float kPickerTabHeight = 52.0f;
+constexpr float kPickerTabGap = 6.0f;
+constexpr float kPickerEntryHeight = 56.0f;
+constexpr float kPickerEntryGap = 6.0f;
+constexpr int kPickerVisible = 7;  // entries shown at once; the list scrolls past that
+
+// Character popup: a grid of portraits with the name under each, centred over the screen.
+constexpr int kCharColumns = 5;
+constexpr int kCharRowsVisible = 2;  // rows shown at once; the grid scrolls past that
+constexpr float kCharPad = 24.0f;
+constexpr float kCharTitleHeight = 46.0f;
+constexpr float kCharCardWidth = 176.0f;
+constexpr float kCharPortraitHeight = 210.0f;
+constexpr float kCharNameHeight = 50.0f;
+constexpr float kCharGap = 16.0f;
+
+const char* const kEmDash = "\xE2\x80\x94";
+const char* const kDot = "  \xC2\xB7  ";
+
+std::string Upper(std::string s) {
+  for (char& c : s) {
+    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+  }
+  return s;
+}
+
+int Wrap(int value, int count) { return count <= 0 ? 0 : ((value % count) + count) % count; }
+
+// A picture frame: the game's picture (a portrait or course preview) cut to fill the frame,
+// or, without one, a stand-in of faint stripes and the name's initial, large.
+void DrawPicture(render::Canvas& c, const ui::Theme& theme, float s, Rect box, const std::string& name, const std::string& image,
+                 float initialPx) {
+  if (const render::CanvasImage* picture = image.empty() ? nullptr : c.LoadImageFile(image)) {
+    c.FillRect(box, Color(0, 0, 0, 0.25f), 12 * s);
+    // Cover: scale to fill, centred, cropping what spills over.
+    const float scale = std::max(box.w / static_cast<float>(picture->width), box.h / static_cast<float>(picture->height));
+    const float w = static_cast<float>(picture->width) * scale;
+    const float h = static_cast<float>(picture->height) * scale;
+    c.PushClip(box);
+    c.DrawImage(*picture, Rect(box.Center().x - w * 0.5f, box.Center().y - h * 0.5f, w, h));
+    c.PopClip();
+    c.StrokeRect(box, Color(1, 1, 1, 0.10f), 1.5f * s, 12 * s);
+    return;
+  }
+  c.FillRect(box, Color(1, 1, 1, 0.05f), 12 * s);
+  c.PushClip(box);
+  for (int i = -2; i < static_cast<int>(box.w / (70 * s)) + 4; ++i) {
+    const Vec2 centre(box.x + static_cast<float>(i) * 70 * s, box.Center().y);
+    c.FillRotatedRect(centre, Vec2(18 * s, box.h * 1.6f), 0.45f, Color(1, 1, 1, 0.025f), 0);
+  }
+  c.PopClip();
+  c.StrokeRect(box, Color(1, 1, 1, 0.10f), 1.5f * s, 12 * s);
+  if (name.empty()) return;
+  const std::string initial = name.substr(0, 1);
+  const float iw = c.MeasureText(theme.fontBold, initialPx, initial);
+  const float capMid = box.y + box.h * 0.42f;
+  c.DrawTextBaseline(theme.fontBold, initialPx, Vec2(box.Center().x - iw * 0.5f, capMid + c.Fonts().CapHeight(theme.fontBold, initialPx) * 0.5f),
+                     theme.accent.WithAlpha(0.22f), initial);
+}
+
+}  // namespace
+
+LobbyContent BuildLobbyContent(const std::vector<GameEntry>& entries, const std::vector<GameEventLists>& lists) {
+  LobbyContent content;
+  for (const GameEntry& e : entries) {
+    if (e.kind != EntryKind::Game || e.state != InstallState::Installed) continue;
+    LobbyGame g;
+    g.id = e.id;
+    g.name = e.name;
+    const auto resolve = [&](std::string& image) {
+      image = image.empty() || e.artDir.empty() ? std::string() : platform::JoinPath(e.artDir, image);
+    };
+    for (const GameEventLists& l : lists) {
+      if (l.gameId != e.id) continue;
+      g.maps = l.maps;
+      g.characters = l.characters;
+      for (LobbyMap& m : g.maps) resolve(m.image);
+      for (LobbyCharacter& c : g.characters) resolve(c.image);
+    }
+    if (g.maps.empty()) {
+      g.placeholderMaps = true;
+      for (int i = 1; i <= 10; ++i) g.maps.push_back({std::format("Map {}", i), {}});
+    }
+    if (g.characters.empty()) {
+      g.placeholderCharacters = true;
+      for (int i = 1; i <= 8; ++i) g.characters.push_back({std::format("Character {}", i), {}});
+    }
+    content.games.push_back(std::move(g));
+  }
+  return content;
+}
+
+const char* EventTypeName(EventType type) {
+  switch (type) {
+    case EventType::Race: return "Race";
+    case EventType::Freestyle: return "Freestyle";
+    case EventType::Count: break;
+  }
+  return "";
+}
+
+struct EventLobbyScreen::Frame : detail::ScreenFrame {
+  // Rect of the i-th row of the left list, in pixels.
+  Rect Row(int i) const { return R(kMargin, kListTop + static_cast<float>(i) * (kRowHeight + kRowGap), kListWidth, kRowHeight); }
+};
+
+EventLobbyScreen::EventLobbyScreen(ui::Theme theme, LobbyKind kind) : theme_(theme), kind_(kind) { Reset(); }
+
+ui::WidgetId EventLobbyScreen::ItemId(Item item) { return ui::HashId("lobby_item", static_cast<int>(item)); }
+ui::WidgetId EventLobbyScreen::StartId() { return ui::HashId("lobby_start"); }
+ui::WidgetId EventLobbyScreen::CloseId() { return ui::HashId("lobby_close"); }
+ui::WidgetId EventLobbyScreen::SettingsDoneId() { return ui::HashId("lobby_settings_done"); }
+ui::WidgetId EventLobbyScreen::MapTabId(int tab) { return ui::HashId("lobby_map_tab", tab); }
+ui::WidgetId EventLobbyScreen::MapEntryId(int index) { return ui::HashId("lobby_map_entry", index); }
+ui::WidgetId EventLobbyScreen::CharacterTabId(int tab) { return ui::HashId("lobby_character_tab", tab); }
+ui::WidgetId EventLobbyScreen::CharacterEntryId(int index) { return ui::HashId("lobby_character_entry", index); }
+ui::WidgetId EventLobbyScreen::ScrollBarId() { return ui::HashId("lobby_picker_scroll"); }
+
+void EventLobbyScreen::Reset() {
+  seats_ = {};
+  seats_[0].taken = true;  // the host is always in
+  panel_ = Panel::None;
+  closedPanel_ = Panel::None;
+  focusPanel_ = false;
+}
+
+void EventLobbyScreen::SetContent(LobbyContent content) {
+  // Keep the player's picks if they still exist: remember each by its tab's game id (or
+  // Custom) and its name, then look them up again.
+  const auto tabKey = [&](int tab) -> std::string {
+    if (tab == CustomTab()) return "\x01custom";
+    return tab >= 0 && tab < CustomTab() ? content_.games[static_cast<size_t>(tab)].id : std::string();
+  };
+  const LobbyGame* before = CurrentGame();
+  const std::string gameId = before ? before->id : std::string();
+  const std::string mapTab = tabKey(map_.tab);
+  const std::string mapName = MapName();
+  std::array<std::string, kMaxLocalPlayers> characterTab;
+  std::array<std::string, kMaxLocalPlayers> characterName;
+  for (int i = 0; i < kMaxLocalPlayers; ++i) {
+    characterTab[static_cast<size_t>(i)] = tabKey(seats_[static_cast<size_t>(i)].character.tab);
+    characterName[static_cast<size_t>(i)] = CharacterName(i);
+  }
+
+  content_ = std::move(content);
+  const auto findTab = [&](const std::string& key) {
+    for (int tab = 0; tab < TabCount(); ++tab) {
+      if (tabKey(tab) == key) return tab;
+    }
+    return -1;
+  };
+  game_ = std::max(0, findTab(gameId) == CustomTab() ? 0 : findTab(gameId));
+
+  map_ = {};
+  if (const int tab = findTab(mapTab); tab >= 0) {
+    const std::vector<LobbyMap>& maps = *TabMaps(tab);
+    for (size_t i = 0; i < maps.size(); ++i) {
+      if (maps[i].name == mapName) map_ = {tab, static_cast<int>(i)};
+    }
+  }
+
+  // A character that is gone falls back to one from the event's game, a different one per seat.
+  const int fallbackCount = CurrentGame() ? static_cast<int>(CurrentGame()->characters.size()) : 0;
+  for (int i = 0; i < kMaxLocalPlayers; ++i) {
+    LobbySeat& seat = seats_[static_cast<size_t>(i)];
+    seat.character = {game_, Wrap(i, fallbackCount)};
+    if (const int tab = findTab(characterTab[static_cast<size_t>(i)]); tab >= 0) {
+      const std::vector<LobbyCharacter>& names = *TabCharacters(tab);
+      for (size_t n = 0; n < names.size(); ++n) {
+        if (names[n].name == characterName[static_cast<size_t>(i)]) seat.character = {tab, static_cast<int>(n)};
+      }
+    }
+  }
+  pickerTab_ = std::clamp(pickerTab_, 0, CustomTab());
+}
+
+const LobbyGame* EventLobbyScreen::CurrentGame() const {
+  if (game_ < 0 || game_ >= static_cast<int>(content_.games.size())) return nullptr;
+  return &content_.games[static_cast<size_t>(game_)];
+}
+
+const std::vector<LobbyMap>* EventLobbyScreen::TabMaps(int tab) const {
+  if (tab == CustomTab()) return &content_.customMaps;
+  if (tab < 0 || tab > CustomTab()) return nullptr;
+  return &content_.games[static_cast<size_t>(tab)].maps;
+}
+
+const std::vector<LobbyCharacter>* EventLobbyScreen::TabCharacters(int tab) const {
+  if (tab == CustomTab()) return &content_.customCharacters;
+  if (tab < 0 || tab > CustomTab()) return nullptr;
+  return &content_.games[static_cast<size_t>(tab)].characters;
+}
+
+std::string EventLobbyScreen::TabName(int tab) const {
+  if (tab == CustomTab()) return "Custom";
+  if (tab < 0 || tab > CustomTab()) return {};
+  return content_.games[static_cast<size_t>(tab)].name;
+}
+
+std::string EventLobbyScreen::MapName() const {
+  const std::vector<LobbyMap>* maps = TabMaps(map_.tab);
+  if (!maps || map_.index < 0 || map_.index >= static_cast<int>(maps->size())) return {};
+  return (*maps)[static_cast<size_t>(map_.index)].name;
+}
+
+std::string EventLobbyScreen::MapDetail() const {
+  const std::vector<LobbyMap>* maps = TabMaps(map_.tab);
+  if (!maps || map_.index < 0 || map_.index >= static_cast<int>(maps->size())) return {};
+  return (*maps)[static_cast<size_t>(map_.index)].detail;
+}
+
+std::string EventLobbyScreen::MapSourceName() const { return MapName().empty() ? std::string() : TabName(map_.tab); }
+
+std::string EventLobbyScreen::CharacterName(int seat) const {
+  const CharacterChoice& choice = seats_[static_cast<size_t>(seat)].character;
+  const std::vector<LobbyCharacter>* names = TabCharacters(choice.tab);
+  if (!names || choice.index < 0 || choice.index >= static_cast<int>(names->size())) return {};
+  return (*names)[static_cast<size_t>(choice.index)].name;
+}
+
+std::string EventLobbyScreen::CharacterImage(int seat) const {
+  const CharacterChoice& choice = seats_[static_cast<size_t>(seat)].character;
+  const std::vector<LobbyCharacter>* names = TabCharacters(choice.tab);
+  if (!names || choice.index < 0 || choice.index >= static_cast<int>(names->size())) return {};
+  return (*names)[static_cast<size_t>(choice.index)].image;
+}
+
+std::string EventLobbyScreen::MapImage() const {
+  const std::vector<LobbyMap>* maps = TabMaps(map_.tab);
+  if (!maps || map_.index < 0 || map_.index >= static_cast<int>(maps->size())) return {};
+  return (*maps)[static_cast<size_t>(map_.index)].image;
+}
+
+std::string EventLobbyScreen::CharacterSourceName(int seat) const {
+  return CharacterName(seat).empty() ? std::string() : TabName(seats_[static_cast<size_t>(seat)].character.tab);
+}
+
+int EventLobbyScreen::PlayerCount() const {
+  return static_cast<int>(std::count_if(seats_.begin(), seats_.end(), [](const LobbySeat& s) { return s.taken; }));
+}
+
+std::vector<ui::InputSource> EventLobbyScreen::GuestSources() const {
+  std::vector<ui::InputSource> out;
+  for (size_t i = 1; i < seats_.size(); ++i) {
+    if (seats_[i].taken) out.push_back(seats_[i].source);
+  }
+  return out;
+}
+
+void EventLobbyScreen::OpenPanel(Panel panel) {
+  panel_ = panel;
+  focusPanel_ = true;
+  // Pickers open on the tab of what is selected now.
+  if (panel == Panel::MapPicker) pickerTab_ = std::clamp(map_.tab, 0, CustomTab());
+  if (panel == Panel::CharacterPicker) pickerTab_ = std::clamp(seats_[0].character.tab, 0, CustomTab());
+  pickerScroll_ = 0;
+  pickerFocus_ = ui::kNoWidget;
+}
+
+void EventLobbyScreen::ClosePanel() {
+  closedPanel_ = panel_;
+  panel_ = Panel::None;
+}
+
+// ---------------------------------------------------------------------------
+// Splitscreen seats. Start on a controller that isn't the host's takes a free seat, and the
+// app then claims that controller: its Left/Right change the guest's character, and its
+// back button (or unplugging it) gives the seat up.
+// ---------------------------------------------------------------------------
+void EventLobbyScreen::HandleSeats(const ui::InputFrame& in) {
+  auto guestWith = [&](ui::InputSource source) -> LobbySeat* {
+    for (size_t i = 1; i < seats_.size(); ++i) {
+      if (seats_[i].taken && seats_[i].source == source) return &seats_[i];
+    }
+    return nullptr;
+  };
+
+  // Whoever drives the menus is the host (guests' presses never reach navSource).
+  if (in.navSource != ui::kNoInputSource && !guestWith(in.navSource)) hostSource_ = in.navSource;
+
+  for (ui::InputSource source : in.disconnected) {
+    if (LobbySeat* seat = guestWith(source)) *seat = {};
+  }
+
+  for (const ui::NavPress& press : in.claimedNav) {
+    LobbySeat* seat = guestWith(press.source);
+    if (!seat) continue;
+    const std::vector<LobbyCharacter>* names = TabCharacters(seat->character.tab);
+    const int count = names ? static_cast<int>(names->size()) : 0;
+    switch (press.button) {
+      case ui::NavButton::Left: seat->character.index = Wrap(seat->character.index - 1, count); break;
+      case ui::NavButton::Right: seat->character.index = Wrap(seat->character.index + 1, count); break;
+      case ui::NavButton::Cancel: *seat = {}; break;
+      default: break;
+    }
+  }
+
+  for (ui::InputSource source : in.startPressed) {
+    if (source == ui::kKeyboardSource || source == hostSource_ || guestWith(source)) continue;
+    for (size_t i = 1; i < seats_.size(); ++i) {
+      if (seats_[i].taken) continue;
+      seats_[i].taken = true;
+      seats_[i].source = source;
+      // From the host's game but not the host's character.
+      const CharacterChoice host = seats_[0].character;
+      const std::vector<LobbyCharacter>* names = TabCharacters(host.tab);
+      seats_[i].character = {host.tab, Wrap(host.index + static_cast<int>(i), names ? static_cast<int>(names->size()) : 0)};
+      break;
+    }
+  }
+}
+
+LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, const OnlineSettings& online) {
+  Frame f{detail::MakeFrame(ui, canvas)};
+  const float s = f.s;
+  LobbyResult result;
+  const ui::InputFrame& in = ui.Input();
+  // A panel opened this frame is drawn from the next one, so the press that opened it
+  // can't also activate whatever it puts focus on.
+  const Panel panel = panel_;
+
+  HandleSeats(in);
+  detail::DrawBackground(f);
+
+  // --- Title ---
+  const float titlePx = 80 * s;
+  const char* title = kind_ == LobbyKind::Online ? "ONLINE PLAY" : "SINGLE EVENT";
+  canvas.DrawTextBaseline(theme_.fontBold, titlePx, Vec2(kMargin * s, f.CapBaseline(theme_.fontBold, titlePx, kTitleY * s)),
+                          theme_.textPrimary, title);
+  canvas.FillRect(f.R(kMargin, 160, 160, 6), theme_.accent, 3 * s);
+  // Say which of the lists in view are stand-ins: those of the games the selected map and
+  // the host's character come from.
+  const int characterTab = seats_[0].character.tab;
+  const bool stubMaps = map_.tab < CustomTab() && content_.games[static_cast<size_t>(map_.tab)].placeholderMaps;
+  const bool stubCharacters = characterTab < CustomTab() && content_.games[static_cast<size_t>(characterTab)].placeholderCharacters;
+  const char* note = stubMaps && stubCharacters ? "Preview: maps and characters are placeholders until each game can supply its own."
+                     : stubMaps                 ? "Preview: maps are placeholders until this game can supply its own."
+                     : stubCharacters           ? "Preview: characters are placeholders until this game can supply its own."
+                                                : nullptr;
+  if (note) detail::DrawNote(f, theme_, kMargin, 200, note);
+
+  // Everything behind a picker is inert while it is open.
+  const bool enabled = ui.InteractionEnabled();
+  const bool picker = panel == Panel::MapPicker || panel == Panel::CharacterPicker;
+  if (picker) ui.SetInteractionEnabled(false);
+  if (panel == Panel::EventSettings) DrawEventSettings(f);
+  else DrawMenu(f, result);
+  DrawPreviews(f);
+  DrawLobby(f, online);
+  const Rect start = f.R(f.W - kMargin - kStartWidth, f.H - kBottomMargin - kStartHeight, kStartWidth, kStartHeight);
+  if (ui::Button(ui, canvas, theme_, StartId(), start, "Start", true) && CurrentGame()) result.action = LobbyAction::Start;
+  const Rect close = f.R(f.W - detail::kIconMargin - detail::kIconSize, detail::kIconMargin, detail::kIconSize, detail::kIconSize);
+  const bool backClicked = detail::CloseButton(f, theme_, CloseId(), close);
+  ui.SetInteractionEnabled(enabled);
+  if (panel == Panel::MapPicker) DrawMapPicker(f);
+  if (panel == Panel::CharacterPicker) DrawCharacterPicker(f);
+
+  // Back closes an open panel first, then leaves the lobby.
+  if ((backClicked || in.navCancel) && panel == panel_) {
+    if (panel_ != Panel::None) ClosePanel();
+    else result.action = LobbyAction::Back;
+  }
+  return result;
+}
+
+void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
+  if (closedPanel_ != Panel::None) {
+    // Back on the row that opened the panel.
+    ui.SetFocus(ItemId(closedPanel_ == Panel::MapPicker         ? Item::Map
+                       : closedPanel_ == Panel::CharacterPicker ? Item::Character
+                                                                : Item::EventSettings));
+    closedPanel_ = Panel::None;
+  }
+  ui.SetDefaultFocus(ItemId(Item::Game));
+
+  const bool haveGame = CurrentGame() != nullptr;
+
+  std::vector<std::string> games;
+  for (const LobbyGame& g : content_.games) games.push_back(g.name);
+  if (games.empty()) games.push_back("No games installed");
+  // Map and characters stay when the game changes: they mix across games.
+  ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game_, games, haveGame);
+
+  const std::string map = MapName();
+  const std::string mapHint = map.empty() ? std::string(kEmDash) : map + kDot + MapSourceName();
+  if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Map), f.Row(1), "Map", mapHint)) OpenPanel(Panel::MapPicker);
+
+  const std::string character = CharacterName(0);
+  const std::string characterHint = character.empty() ? std::string(kEmDash) : character + kDot + CharacterSourceName(0);
+  if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Character), f.Row(2), "Character", characterHint)) OpenPanel(Panel::CharacterPicker);
+
+  // Every game lets riders change outfits in its own menu; the launcher will open that menu
+  // through the host API (see ROADMAP), so this only asks for it.
+  if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Outfits), f.Row(3), "Outfits")) result.action = LobbyAction::Outfits;
+
+  const std::string summary = settings_.opponents == 0
+                                  ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
+                                  : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, settings_.opponents,
+                                                settings_.opponents == 1 ? "" : "s");
+  if (ui::ButtonRow(ui, c, theme_, ItemId(Item::EventSettings), f.Row(4), "Event settings", summary)) {
+    OpenPanel(Panel::EventSettings);
+  }
+  if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Leaderboard), f.Row(5), "Leaderboard")) result.action = LobbyAction::Leaderboard;
+
+  // Start sits far to the right and the X in the top corner: reach them from the ends of the
+  // list and come back the same way.
+  ui.LinkNav(ItemId(Item::Leaderboard), ui::NavDirection::Down, StartId());
+  ui.LinkNav(StartId(), ui::NavDirection::Up, ItemId(Item::Leaderboard));
+  ui.LinkNav(StartId(), ui::NavDirection::Left, ItemId(Item::Leaderboard));
+  ui.LinkNav(ItemId(Item::Game), ui::NavDirection::Up, CloseId());
+  ui.LinkNav(CloseId(), ui::NavDirection::Down, ItemId(Item::Game));
+  ui.LinkNav(CloseId(), ui::NavDirection::Left, ItemId(Item::Game));
+}
+
+void EventLobbyScreen::DrawEventSettings(Frame& f) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
+  const ui::WidgetId first = ui::HashId("lobby_event_type");
+  if (focusPanel_) {
+    ui.SetFocus(first);
+    focusPanel_ = false;
+  }
+  ui.SetDefaultFocus(first);
+
+  const float px = 24 * f.s;
+  c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)),
+                     theme_.textDim, "EVENT SETTINGS");
+
+  static const std::vector<std::string> kTypes = [] {
+    std::vector<std::string> v;
+    for (int i = 0; i < static_cast<int>(EventType::Count); ++i) v.push_back(EventTypeName(static_cast<EventType>(i)));
+    return v;
+  }();
+  int type = static_cast<int>(settings_.type);
+  if (ui::OptionRow(ui, c, theme_, first, f.Row(0), "Event", type, kTypes)) settings_.type = static_cast<EventType>(type);
+  ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(1), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
+  if (ui::ButtonRow(ui, c, theme_, SettingsDoneId(), f.Row(2), "Done")) ClosePanel();
+  detail::DrawNote(f, theme_, kMargin, kListTop + 3 * (kRowHeight + kRowGap) + 20,
+                   "More settings come from each game once it can run.");
+
+  ui.LinkNav(SettingsDoneId(), ui::NavDirection::Down, StartId());
+  ui.LinkNav(StartId(), ui::NavDirection::Up, SettingsDoneId());
+  ui.LinkNav(StartId(), ui::NavDirection::Left, SettingsDoneId());
+  ui.LinkNav(first, ui::NavDirection::Up, CloseId());
+  ui.LinkNav(CloseId(), ui::NavDirection::Down, first);
+  ui.LinkNav(CloseId(), ui::NavDirection::Left, first);
+}
+
+// The map dropdown: a tab per installed game plus Custom along the top, that tab's maps
+// below. Moving onto a tab switches to it; Accept on a map picks it and closes.
+void EventLobbyScreen::DrawMapPicker(Frame& f) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  SyncTabWithFocus(ui, &MapTabId);
+  const std::vector<LobbyMap>& maps = *TabMaps(pickerTab_);
+  const int count = static_cast<int>(maps.size());
+
+  if (focusPanel_) {
+    // On the selected map if it is in this tab, else the first map, else the tab itself.
+    if (map_.tab == pickerTab_ && map_.index < count) ui.SetFocus(MapEntryId(map_.index));
+    else ui.SetFocus(count > 0 ? MapEntryId(0) : MapTabId(pickerTab_));
+    focusPanel_ = false;
+  }
+  ui.SetDefaultFocus(MapTabId(pickerTab_));
+
+  // Panel, opening from the Map row down over the rest of the list.
+  const float x = kMargin;
+  const float y = kListTop + 1 * (kRowHeight + kRowGap);
+  const float listTop = y + kPickerPad + kPickerTabHeight + kPickerPad;
+  const float listH = kPickerVisible * (kPickerEntryHeight + kPickerEntryGap) - kPickerEntryGap;
+  const float h = listTop - y + listH + kPickerPad;
+
+  // The wheel scrolls a map per notch while the pointer is over the panel. Otherwise the
+  // list follows focus when it moves.
+  if (const ui::InputFrame& in = ui.Input(); in.wheel != 0.0f && f.R(x, y, kListWidth, h).Contains(in.mousePos)) {
+    pickerScroll_ -= static_cast<int>(std::lround(in.wheel));
+  }
+  if (ui.FocusedId() != pickerFocus_) {
+    for (int i = 0; i < count; ++i) {
+      if (ui.FocusedId() != MapEntryId(i)) continue;
+      if (i < pickerScroll_) pickerScroll_ = i;
+      if (i >= pickerScroll_ + kPickerVisible) pickerScroll_ = i - kPickerVisible + 1;
+    }
+  }
+  pickerFocus_ = ui.FocusedId();
+  pickerScroll_ = std::clamp(pickerScroll_, 0, std::max(0, count - kPickerVisible));
+  // Room on the right for the scroll bar when the list scrolls.
+  const bool scrolls = count > kPickerVisible;
+  const float entryW = kListWidth - 2 * kPickerPad - (scrolls ? 22.0f : 0.0f);
+  c.FillRect(f.R(x - 6, y - 2, kListWidth + 12, h + 14), Color(0, 0, 0, 0.35f), 18 * s);  // shadow
+  c.FillRect(f.R(x, y, kListWidth, h), Color::Hex(0x0F2236), 14 * s);
+  c.StrokeRect(f.R(x, y, kListWidth, h), Color(1, 1, 1, 0.12f), 1.5f * s, 14 * s);
+
+  DrawTabs(f, x + kPickerPad, y + kPickerPad, kListWidth - 2 * kPickerPad, &MapTabId, count > 0 ? MapEntryId(pickerScroll_) : ui::kNoWidget);
+
+  // --- Maps ---
+  if (count == 0) {
+    const bool custom = pickerTab_ == CustomTab();
+    const float px = 28 * s;
+    const char* text = custom ? "No custom maps yet. They arrive with mod support." : "This game has no maps listed.";
+    const float w = c.MeasureText(theme_.fontSemiBold, px, text);
+    c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2((x + kListWidth * 0.5f) * s - w * 0.5f, f.CapBaseline(theme_.fontSemiBold, px, (listTop + 60) * s)),
+                       theme_.textDim, text);
+    return;
+  }
+  // Only the visible maps and one either side register, so spatial navigation can step onto
+  // the next one and the list scrolls to follow.
+  c.PushClip(f.R(x, listTop, kListWidth, listH));
+  const int first = std::max(0, pickerScroll_ - 1);
+  const int last = std::min(count - 1, pickerScroll_ + kPickerVisible);
+  for (int i = first; i <= last; ++i) {
+    const float ey = listTop + static_cast<float>(i - pickerScroll_) * (kPickerEntryHeight + kPickerEntryGap);
+    const Rect rect = f.R(x + kPickerPad, ey, entryW, kPickerEntryHeight);
+    const ui::WidgetId id = MapEntryId(i);
+    // Entries just outside the view are there for focus to step onto, not for the mouse.
+    const bool inView = i >= pickerScroll_ && i < pickerScroll_ + kPickerVisible;
+    const ui::Interaction ia = ui.Interact(id, rect, inView ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
+    const bool chosen = map_ == MapChoice{pickerTab_, i};
+    const float hot = ui.Animate(id ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
+    c.FillRect(rect, Color(1, 1, 1, 0.03f + 0.08f * hot), 10 * s);
+    if (chosen) c.FillRect(Rect(rect.x, rect.y + 14 * s, 5 * s, rect.h - 28 * s), theme_.accent, 2.5f * s);
+    if (ia.focused && ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, 10 * s);
+    const float px = 30 * s;
+    c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(rect.x + 24 * s, f.CapBaseline(theme_.fontSemiBold, px, rect.Center().y)),
+                       Color::Lerp(theme_.textDim, theme_.textPrimary, std::max(hot, chosen ? 1.0f : 0.5f)), maps[static_cast<size_t>(i)].name);
+    // The map's detail on the right, in the accent colour for the selected one.
+    const std::string& detail = maps[static_cast<size_t>(i)].detail;
+    if (!detail.empty()) {
+      const float hpx = 24 * s;
+      const float tw = c.MeasureText(theme_.fontSemiBold, hpx, detail);
+      c.DrawTextBaseline(theme_.fontSemiBold, hpx, Vec2(rect.x + rect.w - 20 * s - tw, f.CapBaseline(theme_.fontSemiBold, hpx, rect.Center().y)),
+                         chosen ? theme_.accent : theme_.textDim, detail);
+    }
+    if (ia.clicked) {
+      map_ = {pickerTab_, i};
+      ClosePanel();
+    }
+    if (i == pickerScroll_) ui.LinkNav(id, ui::NavDirection::Up, i == 0 ? MapTabId(pickerTab_) : MapEntryId(i - 1));
+  }
+  c.PopClip();
+
+  ui::ScrollBar(ui, c, theme_, ScrollBarId(), f.R(x + kListWidth - kPickerPad - 8, listTop, 8, listH), pickerScroll_,
+                kPickerVisible, count);
+}
+
+void EventLobbyScreen::SyncTabWithFocus(ui::Context& ui, ui::WidgetId (*tabId)(int)) {
+  // Moving onto a tab switches to it. Done before laying out the entries, so this frame's
+  // entries (and the links down into them) are the new tab's.
+  for (int tab = 0; tab < TabCount(); ++tab) {
+    if (ui.UsingNav() && ui.FocusedId() == tabId(tab) && pickerTab_ != tab) {
+      pickerTab_ = tab;
+      pickerScroll_ = 0;
+    }
+  }
+  pickerTab_ = std::clamp(pickerTab_, 0, CustomTab());
+}
+
+void EventLobbyScreen::DrawTabs(Frame& f, float x, float y, float width, ui::WidgetId (*tabId)(int), ui::WidgetId down) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  const int tabs = TabCount();
+  const float tabW = (width - static_cast<float>(tabs - 1) * kPickerTabGap) / static_cast<float>(tabs);
+  for (int t = 0; t < tabs; ++t) {
+    const Rect rect = f.R(x + static_cast<float>(t) * (tabW + kPickerTabGap), y, tabW, kPickerTabHeight);
+    const ui::WidgetId id = tabId(t);
+    const ui::Interaction ia = ui.Interact(id, rect);
+    if (ia.clicked && pickerTab_ != t) {
+      pickerTab_ = t;
+      pickerScroll_ = 0;
+    }
+    const bool selected = pickerTab_ == t;
+    const float hot = ui.Animate(id ^ 0x3C3C3C3Cu, ia.focused ? 1.0f : 0.0f);
+    c.FillRect(rect, Color(1, 1, 1, 0.04f + (selected ? 0.08f : 0.0f) + 0.06f * hot), 10 * s);
+    if (selected) c.FillRect(Rect(rect.x + 12 * s, rect.y + rect.h - 6 * s, rect.w - 24 * s, 4 * s), theme_.accent, 2 * s);
+    if (ia.focused && ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, 10 * s);
+    const std::string name = TabName(t);
+    float px = 26 * s;
+    const float w = c.MeasureText(theme_.fontSemiBold, px, name);
+    if (w > rect.w - 16 * s && w > 0.0f) px *= (rect.w - 16 * s) / w;
+    const float tw = c.MeasureText(theme_.fontSemiBold, px, name);
+    c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(rect.Center().x - tw * 0.5f, f.CapBaseline(theme_.fontSemiBold, px, rect.Center().y - 1 * s)),
+                       selected || hot > 0.5f ? theme_.textPrimary : theme_.textDim, name);
+    // Straight down into the entries (or stay put on an empty tab).
+    ui.LinkNav(id, ui::NavDirection::Down, down != ui::kNoWidget ? down : id);
+  }
+}
+
+// The character popup: tabs for each installed game plus Custom, and a grid of portraits
+// with the name under each. Accept picks the host's character and closes. Guests keep
+// picking with Left/Right on their own controller.
+void EventLobbyScreen::DrawCharacterPicker(Frame& f) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  SyncTabWithFocus(ui, &CharacterTabId);
+  const std::vector<LobbyCharacter>& names = *TabCharacters(pickerTab_);
+  const int count = static_cast<int>(names.size());
+  const int rows = (count + kCharColumns - 1) / kCharColumns;
+  const CharacterChoice& chosenNow = seats_[0].character;
+
+  if (focusPanel_) {
+    if (chosenNow.tab == pickerTab_ && chosenNow.index < count) ui.SetFocus(CharacterEntryId(chosenNow.index));
+    else ui.SetFocus(count > 0 ? CharacterEntryId(0) : CharacterTabId(pickerTab_));
+    focusPanel_ = false;
+  }
+  ui.SetDefaultFocus(CharacterTabId(pickerTab_));
+
+  // Dim the lobby, then the panel in the middle of the picture.
+  c.FillRect(f.R(0, 0, f.W, f.H), Color(0, 0, 0, 0.55f), 0);
+  const float rowH = kCharPortraitHeight + kCharNameHeight;
+  const float gridW = kCharColumns * kCharCardWidth + (kCharColumns - 1) * kCharGap;
+  const float gridH = kCharRowsVisible * rowH + (kCharRowsVisible - 1) * kCharGap;
+  const float w = gridW + 2 * kCharPad;
+  const float h = kCharPad + kCharTitleHeight + kPickerTabHeight + kCharGap + gridH + kCharPad;
+  const float x = (f.W - w) * 0.5f;
+  const float y = (f.H - h) * 0.5f;
+
+  // The wheel scrolls a row per notch while the pointer is over the panel. Otherwise the grid
+  // follows focus when it moves.
+  if (const ui::InputFrame& in = ui.Input(); in.wheel != 0.0f && f.R(x, y, w, h).Contains(in.mousePos)) {
+    pickerScroll_ -= static_cast<int>(std::lround(in.wheel));
+  }
+  if (ui.FocusedId() != pickerFocus_) {
+    for (int i = 0; i < count; ++i) {
+      if (ui.FocusedId() != CharacterEntryId(i)) continue;
+      const int row = i / kCharColumns;
+      if (row < pickerScroll_) pickerScroll_ = row;
+      if (row >= pickerScroll_ + kCharRowsVisible) pickerScroll_ = row - kCharRowsVisible + 1;
+    }
+  }
+  pickerFocus_ = ui.FocusedId();
+  pickerScroll_ = std::clamp(pickerScroll_, 0, std::max(0, rows - kCharRowsVisible));
+  c.FillRect(f.R(x - 6, y - 2, w + 12, h + 14), Color(0, 0, 0, 0.35f), 22 * s);  // shadow
+  c.FillRect(f.R(x, y, w, h), Color::Hex(0x0F2236), 16 * s);
+  c.StrokeRect(f.R(x, y, w, h), Color(1, 1, 1, 0.12f), 1.5f * s, 16 * s);
+  const float titlePx = 30 * s;
+  c.DrawTextBaseline(theme_.fontBold, titlePx, Vec2((x + kCharPad) * s, f.CapBaseline(theme_.fontBold, titlePx, (y + kCharPad + 14) * s)),
+                     theme_.textPrimary, "CHOOSE A CHARACTER");
+
+  const float tabsY = y + kCharPad + kCharTitleHeight;
+  DrawTabs(f, x + kCharPad, tabsY, gridW, &CharacterTabId, count > 0 ? CharacterEntryId(pickerScroll_ * kCharColumns) : ui::kNoWidget);
+
+  const float gridX = x + kCharPad;
+  const float gridY = tabsY + kPickerTabHeight + kCharGap;
+  if (count == 0) {
+    const bool custom = pickerTab_ == CustomTab();
+    const float px = 28 * s;
+    const char* text = custom ? "No custom characters yet. They arrive with mod support." : "This game has no characters listed.";
+    const float tw = c.MeasureText(theme_.fontSemiBold, px, text);
+    c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2((gridX + gridW * 0.5f) * s - tw * 0.5f, f.CapBaseline(theme_.fontSemiBold, px, (gridY + 80) * s)),
+                       theme_.textDim, text);
+    return;
+  }
+
+  // Only the visible rows and one either side register, so spatial navigation can step onto
+  // the next row and the grid scrolls to follow.
+  c.PushClip(f.R(gridX - 8, gridY - 8, gridW + 16, gridH + 16));
+  const int firstRow = std::max(0, pickerScroll_ - 1);
+  const int lastRow = std::min(rows - 1, pickerScroll_ + kCharRowsVisible);
+  for (int i = firstRow * kCharColumns; i < std::min(count, (lastRow + 1) * kCharColumns); ++i) {
+    const int row = i / kCharColumns;
+    const int col = i % kCharColumns;
+    const float cx = gridX + static_cast<float>(col) * (kCharCardWidth + kCharGap);
+    const float cy = gridY + static_cast<float>(row - pickerScroll_) * (rowH + kCharGap);
+    const Rect card = f.R(cx, cy, kCharCardWidth, rowH);
+    const ui::WidgetId id = CharacterEntryId(i);
+    // Rows just outside the view are there for focus to step onto, not for the mouse.
+    const bool inView = row >= pickerScroll_ && row < pickerScroll_ + kCharRowsVisible;
+    const ui::Interaction ia = ui.Interact(id, card, inView ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
+    const bool chosen = chosenNow == CharacterChoice{pickerTab_, i};
+    const float hot = ui.Animate(id ^ 0x2B7E1516u, ia.focused ? 1.0f : 0.0f);
+    const std::string& name = names[static_cast<size_t>(i)].name;
+
+    c.FillRect(card, Color(1, 1, 1, 0.03f + 0.07f * hot), 12 * s);
+    DrawPicture(c, theme_, s, f.R(cx, cy, kCharCardWidth, kCharPortraitHeight), name, names[static_cast<size_t>(i)].image, 110 * s);
+    if (chosen) c.FillRect(f.R(cx + 16, cy + kCharPortraitHeight - 8, kCharCardWidth - 32, 4), theme_.accent, 2 * s);
+    if (ia.focused && ui.UsingNav()) c.StrokeRect(card, theme_.accent, 2.5f * s, 12 * s);
+
+    // Name under the portrait, shrunk to fit.
+    float px = 26 * s;
+    const float nw = c.MeasureText(theme_.fontSemiBold, px, name);
+    const float room = (kCharCardWidth - 16) * s;
+    if (nw > room && nw > 0.0f) px *= room / nw;
+    const float tw = c.MeasureText(theme_.fontSemiBold, px, name);
+    c.DrawTextBaseline(theme_.fontSemiBold, px,
+                       Vec2(card.Center().x - tw * 0.5f, f.CapBaseline(theme_.fontSemiBold, px, (cy + kCharPortraitHeight + kCharNameHeight * 0.5f) * s)),
+                       chosen ? theme_.accent : Color::Lerp(theme_.textDim, theme_.textPrimary, std::max(hot, 0.6f)), name);
+
+    if (ia.clicked) {
+      seats_[0].character = {pickerTab_, i};
+      ClosePanel();
+    }
+    // From the top visible row, Up goes to the row above if there is one, else to the tabs.
+    if (row == pickerScroll_) ui.LinkNav(id, ui::NavDirection::Up, row == 0 ? CharacterTabId(pickerTab_) : CharacterEntryId(i - kCharColumns));
+  }
+  c.PopClip();
+
+  // In the panel's right margin, beside the grid.
+  ui::ScrollBar(ui, c, theme_, ScrollBarId(), f.R(x + w - kCharPad * 0.5f - 4, gridY, 8, gridH), pickerScroll_, kCharRowsVisible, rows);
+}
+
+// The selected character and map under the list. No art yet: each game's content provider
+// will supply portraits and map previews; until then a card with the name stands in.
+void EventLobbyScreen::DrawPreviews(Frame& f) {
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  const float height = f.H - kBottomMargin - kPreviewTop;
+
+  auto card = [&](float x, const char* label, const std::string& name, const std::string& sub, const std::string& image) {
+    const float labelPx = 22 * s;
+    c.DrawTextBaseline(theme_.fontSemiBold, labelPx, Vec2(x * s, f.CapBaseline(theme_.fontSemiBold, labelPx, kPreviewTop * s)),
+                       theme_.textDim, label);
+    const Rect box = f.R(x, kPreviewTop + 22, kPreviewWidth, height - 22);
+    DrawPicture(c, theme_, s, box, name, image, 150 * s);
+    if (name.empty()) {
+      const float px = 28 * s;
+      const float w = c.MeasureText(theme_.fontSemiBold, px, kEmDash);
+      c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(box.Center().x - w * 0.5f, f.CapBaseline(theme_.fontSemiBold, px, box.Center().y)),
+                         theme_.textDim, kEmDash);
+      return;
+    }
+    // The name on a band along the bottom.
+    const Rect band(box.x, box.y + box.h - 84 * s, box.w, 84 * s);
+    c.FillRect(band, Color(0, 0, 0, image.empty() ? 0.30f : 0.65f), 12 * s);  // darker over a picture, to stay readable
+    const float namePx = 34 * s;
+    c.DrawTextBaseline(theme_.fontBold, namePx, Vec2(band.x + 20 * s, band.y + 42 * s), theme_.textPrimary, Upper(name));
+    const float subPx = 22 * s;
+    c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2(band.x + 20 * s, band.y + 70 * s), theme_.textDim, sub);
+  };
+
+  card(kMargin, "CHARACTER", CharacterName(0), CharacterSourceName(0), CharacterImage(0));
+  const std::string detail = MapDetail();
+  card(kMargin + kPreviewWidth + kPreviewGap, "MAP", MapName(), detail.empty() ? MapSourceName() : MapSourceName() + kDot + detail, MapImage());
+}
+
+// Who is in the lobby, top right. Local seats only for now; online lobbies add remote players.
+void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  const float x = f.W - kMargin - kLobbyWidth;
+
+  const float headPx = 24 * s;
+  c.DrawTextBaseline(theme_.fontSemiBold, headPx, Vec2(x * s, f.CapBaseline(theme_.fontSemiBold, headPx, (kListTop - 24) * s)),
+                     theme_.textDim, "LOBBY");
+  const std::string count = std::format("{} / {}", PlayerCount(), kMaxLocalPlayers);
+  const float cw = c.MeasureText(theme_.fontSemiBold, headPx, count);
+  c.DrawTextBaseline(theme_.fontSemiBold, headPx,
+                     Vec2((x + kLobbyWidth) * s - cw, f.CapBaseline(theme_.fontSemiBold, headPx, (kListTop - 24) * s)), theme_.textDim, count);
+
+  auto chevron = [&](Vec2 centre, bool right, Color color) {
+    const float d = 6 * s;
+    const float dir = right ? 1.0f : -1.0f;
+    c.DrawLine(centre + Vec2(-d * dir * 0.5f, -d), centre + Vec2(d * dir * 0.5f, 0), 2.5f * s, color);
+    c.DrawLine(centre + Vec2(d * dir * 0.5f, 0), centre + Vec2(-d * dir * 0.5f, d), 2.5f * s, color);
+  };
+
+  for (int i = 0; i < kMaxLocalPlayers; ++i) {
+    const LobbySeat& seat = seats_[static_cast<size_t>(i)];
+    const float y = kListTop + static_cast<float>(i) * (kSeatHeight + kSeatGap);
+    const Rect rect = f.R(x, y, kLobbyWidth, kSeatHeight);
+
+    if (!seat.taken) {
+      c.FillRect(rect, Color(1, 1, 1, 0.02f), 12 * s);
+      c.StrokeRect(rect, Color(1, 1, 1, 0.10f), 1.5f * s, 12 * s);
+      const float px = 30 * s;
+      const char* text = "Press START on another controller to join";
+      const float w = c.MeasureText(theme_.fontSemiBold, px, text);
+      c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(rect.Center().x - w * 0.5f, f.CapBaseline(theme_.fontSemiBold, px, rect.Center().y)),
+                         theme_.textDim, text);
+      continue;
+    }
+
+    c.FillRect(rect, Color(1, 1, 1, i == 0 ? 0.09f : 0.07f), 12 * s);
+    c.FillRect(f.R(x, y + 18, 6, kSeatHeight - 36), theme_.accent.MulAlpha(i == 0 ? 1.0f : 0.6f), 3 * s);
+
+    // Seat number in a circle.
+    const Vec2 badge((x + 58) * s, rect.Center().y);
+    c.FillCircle(badge, 28 * s, i == 0 ? theme_.accent : Color(1, 1, 1, 0.16f));
+    const std::string number = std::to_string(i + 1);
+    const float npx = 32 * s;
+    const float nw = c.MeasureText(theme_.fontBold, npx, number);
+    c.DrawTextBaseline(theme_.fontBold, npx, Vec2(badge.x - nw * 0.5f, f.CapBaseline(theme_.fontBold, npx, badge.y)),
+                       i == 0 ? theme_.accentText : theme_.textPrimary, number);
+
+    const std::string name = i == 0 && !online.username.empty() ? online.username : std::format("Player {}", i + 1);
+    const float namePx = 40 * s;
+    c.DrawTextBaseline(theme_.fontBold, namePx, Vec2((x + 106) * s, (y + 50) * s), theme_.textPrimary, name);
+
+    std::string character = CharacterName(i);
+    if (character.empty()) character = kEmDash;
+    const float subPx = 26 * s;
+    const float subY = (y + 84) * s;
+    if (i == 0) {
+      c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2((x + 106) * s, subY), theme_.textDim, character + kDot + "Host");
+    } else {
+      // A guest picks with Left/Right on their own controller: show the arrows round the name.
+      const float cx = (x + 106) * s;
+      const float capMid = subY - c.Fonts().CapHeight(theme_.fontSemiBold, subPx) * 0.5f;
+      chevron(Vec2(cx + 5 * s, capMid), false, theme_.accent);
+      const float tx = cx + 20 * s;
+      const float tw = c.MeasureText(theme_.fontSemiBold, subPx, character);
+      c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2(tx, subY), theme_.textPrimary, character);
+      chevron(Vec2(tx + tw + 15 * s, capMid), true, theme_.accent);
+      c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2(tx + tw + 30 * s, subY), theme_.textDim, std::string(kDot) + "Splitscreen");
+    }
+
+    // Blank until the host's first press shows which device they are on.
+    const ui::InputSource source = i == 0 ? hostSource_ : seat.source;
+    const char* device = source == ui::kNoInputSource ? "" : source == ui::kKeyboardSource ? "KEYBOARD" : "CONTROLLER";
+    const float dpx = 22 * s;
+    const float dw = c.MeasureText(theme_.fontSemiBold, dpx, device);
+    c.DrawTextBaseline(theme_.fontSemiBold, dpx, Vec2(rect.x + rect.w - 24 * s - dw, f.CapBaseline(theme_.fontSemiBold, dpx, rect.Center().y)),
+                       theme_.textDim, device);
+  }
+
+  const float noteY = kListTop + kMaxLocalPlayers * (kSeatHeight + kSeatGap) + 14;
+  if (PlayerCount() > 1) {
+    detail::DrawNote(f, theme_, x, noteY, "Guests pick a character with Left/Right on their controller,");
+    detail::DrawNote(f, theme_, x, noteY + 36, "and leave with its back button.");
+  } else {
+    detail::DrawNote(f, theme_, x, noteY, "Splitscreen: up to two players on this machine.");
+  }
+}
+
+}  // namespace ssx::launcher

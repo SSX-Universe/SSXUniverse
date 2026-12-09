@@ -1,0 +1,391 @@
+// SDL3 backend of the platform layer. SDL types must not leak out of this file.
+#include "ssx/core/log.h"
+#include "ssx/platform/window.h"
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
+
+namespace ssx::platform {
+namespace {
+
+bool g_initialised = false;
+
+// SDL's own messages (including SDL_GPU debug-mode validation output) go to our log.
+void SDLCALL SdlLogOutput(void*, int, SDL_LogPriority priority, const char* message) {
+  switch (priority) {
+    case SDL_LOG_PRIORITY_CRITICAL:
+    case SDL_LOG_PRIORITY_ERROR: log::Error("[sdl] {}", message); break;
+    case SDL_LOG_PRIORITY_WARN: log::Warn("[sdl] {}", message); break;
+    case SDL_LOG_PRIORITY_INFO: log::Info("[sdl] {}", message); break;
+    default: log::Debug("[sdl] {}", message); break;
+  }
+}
+
+Key MapKey(SDL_Scancode sc) {
+  switch (sc) {
+    case SDL_SCANCODE_UP: return Key::Up;
+    case SDL_SCANCODE_DOWN: return Key::Down;
+    case SDL_SCANCODE_LEFT: return Key::Left;
+    case SDL_SCANCODE_RIGHT: return Key::Right;
+    case SDL_SCANCODE_RETURN:
+    case SDL_SCANCODE_KP_ENTER: return Key::Enter;
+    case SDL_SCANCODE_SPACE: return Key::Space;
+    case SDL_SCANCODE_ESCAPE: return Key::Escape;
+    case SDL_SCANCODE_TAB: return Key::Tab;
+    case SDL_SCANCODE_BACKSPACE: return Key::Backspace;
+    case SDL_SCANCODE_0: return Key::Num0;
+    default: break;
+  }
+  // SDL's letter, digit and function-key scancodes are contiguous, as are ours.
+  if (sc >= SDL_SCANCODE_A && sc <= SDL_SCANCODE_Z) {
+    return static_cast<Key>(static_cast<int>(Key::A) + (sc - SDL_SCANCODE_A));
+  }
+  if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_9) {
+    return static_cast<Key>(static_cast<int>(Key::Num1) + (sc - SDL_SCANCODE_1));
+  }
+  if (sc >= SDL_SCANCODE_F1 && sc <= SDL_SCANCODE_F12) {
+    return static_cast<Key>(static_cast<int>(Key::F1) + (sc - SDL_SCANCODE_F1));
+  }
+  return Key::Unknown;
+}
+
+MouseButton MapMouseButton(Uint8 button) {
+  switch (button) {
+    case SDL_BUTTON_LEFT: return MouseButton::Left;
+    case SDL_BUTTON_MIDDLE: return MouseButton::Middle;
+    case SDL_BUTTON_RIGHT: return MouseButton::Right;
+    default: return MouseButton::Other;
+  }
+}
+
+GamepadButton MapGamepadButton(Uint8 button) {
+  switch (button) {
+    case SDL_GAMEPAD_BUTTON_SOUTH: return GamepadButton::South;
+    case SDL_GAMEPAD_BUTTON_EAST: return GamepadButton::East;
+    case SDL_GAMEPAD_BUTTON_WEST: return GamepadButton::West;
+    case SDL_GAMEPAD_BUTTON_NORTH: return GamepadButton::North;
+    case SDL_GAMEPAD_BUTTON_BACK: return GamepadButton::Back;
+    case SDL_GAMEPAD_BUTTON_START: return GamepadButton::Start;
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return GamepadButton::LeftShoulder;
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return GamepadButton::RightShoulder;
+    case SDL_GAMEPAD_BUTTON_DPAD_UP: return GamepadButton::DPadUp;
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return GamepadButton::DPadDown;
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return GamepadButton::DPadLeft;
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return GamepadButton::DPadRight;
+    default: return GamepadButton::Unknown;
+  }
+}
+
+GamepadAxis MapGamepadAxis(Uint8 axis) {
+  switch (axis) {
+    case SDL_GAMEPAD_AXIS_LEFTX: return GamepadAxis::LeftX;
+    case SDL_GAMEPAD_AXIS_LEFTY: return GamepadAxis::LeftY;
+    case SDL_GAMEPAD_AXIS_RIGHTX: return GamepadAxis::RightX;
+    case SDL_GAMEPAD_AXIS_RIGHTY: return GamepadAxis::RightY;
+    case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: return GamepadAxis::LeftTrigger;
+    case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: return GamepadAxis::RightTrigger;
+    default: return GamepadAxis::Unknown;
+  }
+}
+
+// Results of open-file dialogs. SDL may call back on another thread, and possibly after the
+// window is gone, so the queue is shared and outlives either side.
+struct DialogQueue {
+  std::mutex mutex;
+  std::deque<std::string> results;  // empty string = cancelled or failed
+  bool open = false;
+};
+
+struct DialogRequest {
+  std::shared_ptr<DialogQueue> queue;
+  // SDL needs the filters alive until the callback runs.
+  std::vector<std::string> names;
+  std::vector<std::string> patterns;
+  std::vector<SDL_DialogFileFilter> filters;
+};
+
+void SDLCALL OnDialogClosed(void* userdata, const char* const* files, int) {
+  std::unique_ptr<DialogRequest> request(static_cast<DialogRequest*>(userdata));
+  std::string chosen;
+  if (!files) log::Error("[sdl] open-file dialog failed: {}", SDL_GetError());
+  else if (files[0]) chosen = files[0];
+  std::lock_guard lock(request->queue->mutex);
+  request->queue->results.push_back(std::move(chosen));
+  request->queue->open = false;
+}
+
+class SdlWindow final : public Window {
+public:
+  ~SdlWindow() override {
+    for (auto& [id, pad] : gamepads_) SDL_CloseGamepad(pad);
+    gamepads_.clear();
+    if (window_) SDL_DestroyWindow(window_);
+  }
+
+  bool Init(const WindowDesc& desc) {
+    SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if (desc.resizable) flags |= SDL_WINDOW_RESIZABLE;
+    if (desc.graphicsApi == GraphicsApi::Vulkan) flags |= SDL_WINDOW_VULKAN;
+    window_ = SDL_CreateWindow(desc.title.c_str(), desc.width, desc.height, flags);
+    if (!window_) {
+      log::Error("SDL_CreateWindow failed: {}", SDL_GetError());
+      return false;
+    }
+    return true;
+  }
+
+  void GetPixelSize(int& width, int& height) const override {
+    SDL_GetWindowSizeInPixels(window_, &width, &height);
+  }
+
+  SurfaceInfo GetSurfaceInfo() const override {
+    SurfaceInfo info;
+    info.sdlWindow = window_;
+#if defined(_WIN32)
+    const SDL_PropertiesID props = SDL_GetWindowProperties(window_);
+    info.kind = SurfaceInfo::Kind::Win32;
+    info.handle0 = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+    info.handle1 = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER, nullptr);
+#else
+    // TODO(Phase 2): Xlib, Wayland and Cocoa surfaces for the Linux and macOS ports.
+#endif
+    return info;
+  }
+
+  std::vector<DisplayMode> GetDisplayModes() const override {
+    std::vector<DisplayMode> out;
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(window_);
+    int count = 0;
+    SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(display, &count);
+    if (!modes) return out;
+    for (int i = 0; i < count; ++i) {
+      const SDL_DisplayMode* m = modes[i];
+      const int w = static_cast<int>(static_cast<float>(m->w) * m->pixel_density);
+      const int h = static_cast<int>(static_cast<float>(m->h) * m->pixel_density);
+      auto it = std::find_if(out.begin(), out.end(), [&](const DisplayMode& d) { return d.width == w && d.height == h; });
+      if (it == out.end()) {
+        out.push_back({w, h, m->refresh_rate});
+      } else {
+        it->refreshRate = std::max(it->refreshRate, m->refresh_rate);
+      }
+    }
+    SDL_free(modes);
+    std::sort(out.begin(), out.end(), [](const DisplayMode& a, const DisplayMode& b) {
+      return a.width != b.width ? a.width > b.width : a.height > b.height;
+    });
+    return out;
+  }
+
+  void GetDesktopSize(int& width, int& height) const override {
+    const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window_));
+    width = mode ? static_cast<int>(static_cast<float>(mode->w) * mode->pixel_density) : 0;
+    height = mode ? static_cast<int>(static_cast<float>(mode->h) * mode->pixel_density) : 0;
+  }
+
+  void SetWindowMode(WindowMode mode, int width, int height) override {
+    switch (mode) {
+      case WindowMode::Windowed: {
+        SDL_SetWindowFullscreen(window_, false);
+        // SDL sizes windows in points; convert from the pixel size the caller asked for.
+        const float density = std::max(1.0f, SDL_GetWindowPixelDensity(window_));
+        SDL_SetWindowSize(window_, static_cast<int>(static_cast<float>(width) / density),
+                          static_cast<int>(static_cast<float>(height) / density));
+        SDL_SetWindowPosition(window_, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        break;
+      }
+      case WindowMode::Borderless:
+        SDL_SetWindowFullscreenMode(window_, nullptr);  // nullptr = borderless desktop
+        SDL_SetWindowFullscreen(window_, true);
+        break;
+      case WindowMode::Fullscreen: {
+        SDL_DisplayMode closest{};
+        if (SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(window_), width, height, 0.0f, true, &closest)) {
+          SDL_SetWindowFullscreenMode(window_, &closest);
+        } else {
+          log::Warn("No fullscreen mode near {}x{}: {}", width, height, SDL_GetError());
+          SDL_SetWindowFullscreenMode(window_, nullptr);
+        }
+        SDL_SetWindowFullscreen(window_, true);
+        break;
+      }
+    }
+  }
+
+  void SetTextInput(bool enabled) override {
+    if (enabled == textInput_) return;
+    textInput_ = enabled;
+    if (enabled) SDL_StartTextInput(window_);
+    else SDL_StopTextInput(window_);
+  }
+
+  bool ShowOpenFileDialog(const std::vector<FileFilter>& filters) override {
+    {
+      std::lock_guard lock(dialogs_->mutex);
+      if (dialogs_->open) return true;  // one at a time; the open one will still report back
+      dialogs_->open = true;
+    }
+    auto request = std::make_unique<DialogRequest>();
+    request->queue = dialogs_;
+    request->names.reserve(filters.size());
+    request->patterns.reserve(filters.size());
+    for (const FileFilter& f : filters) {
+      request->names.push_back(f.name);
+      request->patterns.push_back(f.extensions);
+    }
+    for (size_t i = 0; i < filters.size(); ++i) {
+      request->filters.push_back({request->names[i].c_str(), request->patterns[i].c_str()});
+    }
+    DialogRequest* raw = request.release();  // owned by the callback from here on
+    SDL_ShowOpenFileDialog(OnDialogClosed, raw, window_, raw->filters.data(), static_cast<int>(raw->filters.size()), nullptr,
+                           false);
+    return true;
+  }
+
+  void PollEvents(std::vector<Event>& out) override {
+    {
+      std::lock_guard lock(dialogs_->mutex);
+      while (!dialogs_->results.empty()) {
+        Event ev;
+        ev.type = EventType::FileChosen;
+        ev.path = std::move(dialogs_->results.front());
+        dialogs_->results.pop_front();
+        out.push_back(std::move(ev));
+      }
+    }
+    const float density = SDL_GetWindowPixelDensity(window_);
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+      Event ev;
+      switch (e.type) {
+        case SDL_EVENT_QUIT:
+        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+          ev.type = EventType::Quit;
+          out.push_back(ev);
+          break;
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+          ev.type = EventType::WindowResized;
+          ev.width = e.window.data1;
+          ev.height = e.window.data2;
+          out.push_back(ev);
+          break;
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP:
+          ev.type = e.type == SDL_EVENT_KEY_DOWN ? EventType::KeyDown : EventType::KeyUp;
+          ev.key = MapKey(e.key.scancode);
+          ev.repeat = e.key.repeat;
+          if (ev.key != Key::Unknown) out.push_back(ev);
+          break;
+        case SDL_EVENT_MOUSE_MOTION:
+          ev.type = EventType::MouseMove;
+          ev.x = e.motion.x * density;
+          ev.y = e.motion.y * density;
+          out.push_back(ev);
+          break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+          ev.type = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? EventType::MouseButtonDown : EventType::MouseButtonUp;
+          ev.mouseButton = MapMouseButton(e.button.button);
+          ev.x = e.button.x * density;
+          ev.y = e.button.y * density;
+          out.push_back(ev);
+          break;
+        case SDL_EVENT_MOUSE_WHEEL:
+          ev.type = EventType::MouseWheel;
+          ev.x = e.wheel.x;
+          ev.y = e.wheel.y;
+          out.push_back(ev);
+          break;
+        case SDL_EVENT_GAMEPAD_ADDED: {
+          SDL_Gamepad* pad = SDL_OpenGamepad(e.gdevice.which);
+          if (pad) {
+            gamepads_[e.gdevice.which] = pad;
+            ev.type = EventType::GamepadConnected;
+            ev.gamepadId = static_cast<u32>(e.gdevice.which);
+            log::Info("Gamepad connected: {}", SDL_GetGamepadName(pad));
+            out.push_back(ev);
+          }
+          break;
+        }
+        case SDL_EVENT_GAMEPAD_REMOVED: {
+          auto it = gamepads_.find(e.gdevice.which);
+          if (it != gamepads_.end()) {
+            SDL_CloseGamepad(it->second);
+            gamepads_.erase(it);
+          }
+          ev.type = EventType::GamepadDisconnected;
+          ev.gamepadId = static_cast<u32>(e.gdevice.which);
+          out.push_back(ev);
+          break;
+        }
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
+          ev.type = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? EventType::GamepadButtonDown : EventType::GamepadButtonUp;
+          ev.gamepadId = static_cast<u32>(e.gbutton.which);
+          ev.gamepadButton = MapGamepadButton(e.gbutton.button);
+          if (ev.gamepadButton != GamepadButton::Unknown) out.push_back(ev);
+          break;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+          ev.type = EventType::GamepadAxisMotion;
+          ev.gamepadId = static_cast<u32>(e.gaxis.which);
+          ev.gamepadAxis = MapGamepadAxis(e.gaxis.axis);
+          ev.axisValue = static_cast<float>(e.gaxis.value) / 32767.0f;
+          if (ev.gamepadAxis != GamepadAxis::Unknown) out.push_back(ev);
+          break;
+        case SDL_EVENT_TEXT_INPUT:
+          if (e.text.text && *e.text.text) {
+            ev.type = EventType::TextInput;
+            ev.text = e.text.text;
+            out.push_back(ev);
+          }
+          break;
+        case SDL_EVENT_DROP_FILE:
+          if (e.drop.data) {
+            ev.type = EventType::FileDropped;
+            ev.path = e.drop.data;
+            out.push_back(ev);
+          }
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+private:
+  SDL_Window* window_ = nullptr;
+  bool textInput_ = false;
+  std::unordered_map<SDL_JoystickID, SDL_Gamepad*> gamepads_;
+  std::shared_ptr<DialogQueue> dialogs_ = std::make_shared<DialogQueue>();
+};
+
+}  // namespace
+
+bool Init() {
+  if (g_initialised) return true;
+  SDL_SetLogOutputFunction(SdlLogOutput, nullptr);
+  if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+    log::Error("SDL_Init failed: {}", SDL_GetError());
+    return false;
+  }
+  g_initialised = true;
+  return true;
+}
+
+void Shutdown() {
+  if (!g_initialised) return;
+  SDL_Quit();
+  g_initialised = false;
+}
+
+std::unique_ptr<Window> Window::Create(const WindowDesc& desc) {
+  auto window = std::make_unique<SdlWindow>();
+  if (!window->Init(desc)) return nullptr;
+  return window;
+}
+
+}  // namespace ssx::platform

@@ -1,0 +1,329 @@
+#include "ssx/platform/file.h"
+
+#include "ssx/core/log.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+
+#if defined(_WIN32)
+#include <windows.h>
+#include <winioctl.h>
+#endif
+
+namespace ssx::platform {
+namespace {
+
+std::filesystem::path ToPath(const std::string& utf8) {
+  return std::filesystem::path(reinterpret_cast<const char8_t*>(utf8.c_str()));
+}
+
+#if defined(_WIN32)
+std::wstring Widen(const std::string& utf8) {
+  if (utf8.empty()) return {};
+  const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
+  std::wstring out(static_cast<size_t>(n), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), out.data(), n);
+  return out;
+}
+
+std::string Narrow(const wchar_t* wide) {
+  const int n = WideCharToMultiByte(CP_UTF8, 0, wide, -1, nullptr, 0, nullptr, nullptr);
+  if (n <= 1) return {};
+  std::string out(static_cast<size_t>(n - 1), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, wide, -1, out.data(), n, nullptr, nullptr);
+  return out;
+}
+#endif
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// FileReader
+// ---------------------------------------------------------------------------
+#if defined(_WIN32)
+struct FileReader::Impl {
+  HANDLE handle = INVALID_HANDLE_VALUE;
+  u32 sectorSize = 1;  // > 1 for raw devices, which need aligned reads
+};
+#else
+struct FileReader::Impl {
+  std::ifstream stream;
+};
+#endif
+
+FileReader::FileReader() : impl_(std::make_unique<Impl>()) {}
+FileReader::~FileReader() { Close(); }
+
+#if defined(_WIN32)
+bool FileReader::Open(const std::string& path) {
+  Close();
+  impl_->handle = CreateFileW(Widen(path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                              FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+  if (impl_->handle == INVALID_HANDLE_VALUE) return false;
+  LARGE_INTEGER size{};
+  if (!GetFileSizeEx(impl_->handle, &size)) {
+    Close();
+    return false;
+  }
+  size_ = static_cast<u64>(size.QuadPart);
+  impl_->sectorSize = 1;
+  return true;
+}
+
+void FileReader::Close() {
+  if (impl_ && impl_->handle != INVALID_HANDLE_VALUE) CloseHandle(impl_->handle);
+  if (impl_) impl_->handle = INVALID_HANDLE_VALUE;
+  size_ = 0;
+}
+
+bool FileReader::IsOpen() const { return impl_->handle != INVALID_HANDLE_VALUE; }
+
+namespace {
+bool ReadExact(HANDLE h, u64 offset, void* dst, size_t size) {
+  u8* out = static_cast<u8*>(dst);
+  while (size > 0) {
+    OVERLAPPED ov{};
+    ov.Offset = static_cast<DWORD>(offset);
+    ov.OffsetHigh = static_cast<DWORD>(offset >> 32);
+    const DWORD chunk = static_cast<DWORD>(std::min<size_t>(size, 64u << 20));
+    DWORD got = 0;
+    if (!ReadFile(h, out, chunk, &got, &ov) || got == 0) return false;
+    out += got;
+    offset += got;
+    size -= got;
+  }
+  return true;
+}
+}  // namespace
+
+bool FileReader::ReadAt(u64 offset, void* dst, size_t size) {
+  if (!IsOpen() || offset + size > size_) return false;
+  if (size == 0) return true;
+  const u64 sector = impl_->sectorSize;
+  if (sector <= 1 || (offset % sector == 0 && size % sector == 0)) return ReadExact(impl_->handle, offset, dst, size);
+  // Raw devices only accept whole sectors: read the covering range and copy out.
+  const u64 start = offset / sector * sector;
+  const u64 end = (offset + size + sector - 1) / sector * sector;
+  std::vector<u8> temp(static_cast<size_t>(end - start));
+  if (!ReadExact(impl_->handle, start, temp.data(), temp.size())) return false;
+  std::memcpy(dst, temp.data() + (offset - start), size);
+  return true;
+}
+#else
+bool FileReader::Open(const std::string& path) {
+  Close();
+  impl_->stream.open(ToPath(path), std::ios::binary | std::ios::ate);
+  if (!impl_->stream) return false;
+  size_ = static_cast<u64>(impl_->stream.tellg());
+  return true;
+}
+
+void FileReader::Close() {
+  if (impl_ && impl_->stream.is_open()) impl_->stream.close();
+  size_ = 0;
+}
+
+bool FileReader::IsOpen() const { return impl_->stream.is_open(); }
+
+bool FileReader::ReadAt(u64 offset, void* dst, size_t size) {
+  if (!IsOpen() || offset + size > size_) return false;
+  impl_->stream.clear();
+  impl_->stream.seekg(static_cast<std::streamoff>(offset));
+  impl_->stream.read(static_cast<char*>(dst), static_cast<std::streamsize>(size));
+  return static_cast<size_t>(impl_->stream.gcount()) == size;
+}
+#endif
+
+// ---------------------------------------------------------------------------
+// FileWriter
+// ---------------------------------------------------------------------------
+struct FileWriter::Impl {
+  std::ofstream stream;
+  bool failed = false;
+};
+
+FileWriter::FileWriter() : impl_(std::make_unique<Impl>()) {}
+FileWriter::~FileWriter() {
+  if (impl_->stream.is_open()) impl_->stream.close();
+}
+
+bool FileWriter::Open(const std::string& path) {
+  const std::filesystem::path p = ToPath(path);
+  std::error_code ec;
+  if (p.has_parent_path()) std::filesystem::create_directories(p.parent_path(), ec);
+  impl_->stream.open(p, std::ios::binary | std::ios::trunc);
+  impl_->failed = !impl_->stream;
+  return !impl_->failed;
+}
+
+bool FileWriter::Write(const void* data, size_t size) {
+  if (impl_->failed) return false;
+  impl_->stream.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+  if (!impl_->stream) impl_->failed = true;
+  return !impl_->failed;
+}
+
+bool FileWriter::Close() {
+  if (!impl_->stream.is_open()) return !impl_->failed;
+  impl_->stream.flush();
+  if (!impl_->stream) impl_->failed = true;
+  impl_->stream.close();
+  return !impl_->failed;
+}
+
+// ---------------------------------------------------------------------------
+// Paths
+// ---------------------------------------------------------------------------
+bool PathExists(const std::string& path) {
+  std::error_code ec;
+  return std::filesystem::exists(ToPath(path), ec);
+}
+
+bool CreateDirectories(const std::string& path) {
+  std::error_code ec;
+  std::filesystem::create_directories(ToPath(path), ec);
+  return std::filesystem::is_directory(ToPath(path), ec);
+}
+
+bool RemovePath(const std::string& path) {
+  std::error_code ec;
+  std::filesystem::remove_all(ToPath(path), ec);
+  return !std::filesystem::exists(ToPath(path), ec);
+}
+
+bool RemoveEmptyDirectory(const std::string& path) {
+  std::error_code ec;
+  if (!std::filesystem::is_directory(ToPath(path), ec) || !std::filesystem::is_empty(ToPath(path), ec)) return false;
+  return std::filesystem::remove(ToPath(path), ec);
+}
+
+bool RenamePath(const std::string& from, const std::string& to) {
+  std::error_code ec;
+  std::filesystem::rename(ToPath(from), ToPath(to), ec);
+  return !ec;
+}
+
+u64 FreeDiskSpace(const std::string& path) {
+  std::filesystem::path p = ToPath(path);
+  std::error_code ec;
+  while (!p.empty() && !std::filesystem::exists(p, ec)) {
+    const auto parent = p.parent_path();
+    if (parent == p) break;
+    p = parent;
+  }
+  const auto info = std::filesystem::space(p, ec);
+  return ec ? 0 : static_cast<u64>(info.available);
+}
+
+std::string FileName(const std::string& path) {
+  const auto u8name = ToPath(path).filename().u8string();
+  return std::string(reinterpret_cast<const char*>(u8name.data()), u8name.size());
+}
+
+std::string GetLocalDataPath() {
+  std::string base;
+#if defined(_WIN32)
+  wchar_t buffer[MAX_PATH * 2];
+  const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", buffer, static_cast<DWORD>(std::size(buffer)));
+  if (n > 0 && n < std::size(buffer)) base = Narrow(buffer) + "\\SSX Universe\\";
+#else
+  if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg) {
+    base = std::string(xdg) + "/ssx-universe/";
+  } else if (const char* home = std::getenv("HOME"); home && *home) {
+    base = std::string(home) + "/.local/share/ssx-universe/";
+  }
+#endif
+  if (base.empty()) return {};
+  CreateDirectories(base);
+  return base;
+}
+
+// ---------------------------------------------------------------------------
+// Optical drives
+// ---------------------------------------------------------------------------
+#if defined(_WIN32)
+std::vector<OpticalDrive> ListOpticalDrives() {
+  std::vector<OpticalDrive> out;
+  const DWORD mask = GetLogicalDrives();
+  for (int i = 0; i < 26; ++i) {
+    if (!(mask & (1u << i))) continue;
+    const wchar_t root[] = {static_cast<wchar_t>(L'A' + i), L':', L'\\', 0};
+    if (GetDriveTypeW(root) != DRIVE_CDROM) continue;
+    OpticalDrive d;
+    d.root = std::string(1, static_cast<char>('A' + i)) + ":\\";
+    d.devicePath = std::string("\\\\.\\") + static_cast<char>('A' + i) + ":";
+    out.push_back(std::move(d));
+  }
+  return out;
+}
+
+void ProbeOpticalDrive(OpticalDrive& d) {
+  d.hasMedia = false;
+  d.timedOut = false;
+  d.volumeLabel.clear();
+
+  // Ask the drive whether media is ready with a cancellable request first. Some drives
+  // (seen with USB burners) never answer a plain volume query, and a thread stuck in one
+  // cannot be stopped, which also stops the process from exiting.
+  HANDLE h = CreateFileW(Widen(d.devicePath).c_str(), 0 /* query only, no media access */,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return;
+  OVERLAPPED ov{};
+  ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  DWORD bytes = 0;
+  BOOL ready = DeviceIoControl(h, IOCTL_STORAGE_CHECK_VERIFY2, nullptr, 0, nullptr, 0, &bytes, &ov);
+  if (!ready && GetLastError() == ERROR_IO_PENDING) {
+    if (WaitForSingleObject(ov.hEvent, 2000) == WAIT_OBJECT_0) {
+      ready = GetOverlappedResult(h, &ov, &bytes, FALSE);
+    } else {
+      CancelIoEx(h, &ov);
+      d.timedOut = true;
+      ready = FALSE;
+    }
+  }
+  if (!d.timedOut) {
+    CloseHandle(ov.hEvent);
+  }  // on a timeout the event may still be signalled later by the driver: leak it rather than risk a use-after-free
+  CloseHandle(h);
+  if (!ready) return;
+
+  // Media is ready, so the volume query is fast. No "insert a disk" dialogs either way.
+  DWORD oldMode = 0;
+  SetThreadErrorMode(SEM_FAILCRITICALERRORS, &oldMode);
+  const std::wstring root = Widen(d.root);
+  wchar_t label[MAX_PATH + 1] = {};
+  d.hasMedia = GetVolumeInformationW(root.c_str(), label, MAX_PATH + 1, nullptr, nullptr, nullptr, nullptr, 0) != 0;
+  d.volumeLabel = d.hasMedia ? Narrow(label) : std::string();
+  SetThreadErrorMode(oldMode, nullptr);
+}
+
+bool OpenOpticalDevice(FileReader& reader, const std::string& devicePath) {
+  reader.Close();
+  HANDLE h = CreateFileW(Widen(devicePath).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                         OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+  if (h == INVALID_HANDLE_VALUE) {
+    log::Warn("Cannot open {} for reading (error {})", devicePath, GetLastError());
+    return false;
+  }
+  GET_LENGTH_INFORMATION length{};
+  DWORD bytes = 0;
+  if (!DeviceIoControl(h, IOCTL_DISK_GET_LENGTH_INFO, nullptr, 0, &length, sizeof(length), &bytes, nullptr)) {
+    log::Warn("Cannot read the disc size of {} (error {})", devicePath, GetLastError());
+    CloseHandle(h);
+    return false;
+  }
+  reader.impl_->handle = h;
+  reader.impl_->sectorSize = 2048;
+  reader.size_ = static_cast<u64>(length.Length.QuadPart);
+  return true;
+}
+#else
+std::vector<OpticalDrive> ListOpticalDrives() { return {}; }  // TODO(Phase 2): Linux and macOS
+void ProbeOpticalDrive(OpticalDrive&) {}
+bool OpenOpticalDevice(FileReader&, const std::string&) { return false; }
+#endif
+
+}  // namespace ssx::platform

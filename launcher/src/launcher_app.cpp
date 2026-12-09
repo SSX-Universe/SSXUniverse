@@ -1,0 +1,486 @@
+#include "ssx/launcher/launcher_app.h"
+
+#include "screen_common.h"
+#include "ssx/core/log.h"
+#include "ssx/platform/file.h"
+#include "ssx/platform/filesystem.h"
+#include "ssx/ui/widgets.h"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <optional>
+
+namespace ssx::launcher {
+namespace {
+
+std::string Gigabytes(u64 bytes) { return std::format("{:.1f} GB", static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0)); }
+
+// Shortens text from the middle ("C:\Users\...\Library") until it fits `maxWidth` pixels.
+std::string FitText(render::Canvas& c, render::FontId font, float px, const std::string& text, float maxWidth) {
+  if (c.MeasureText(font, px, text) <= maxWidth) return text;
+  std::string head = text.substr(0, text.size() / 2);
+  std::string tail = text.substr(text.size() / 2);
+  std::string out;
+  while (!head.empty() && !tail.empty()) {
+    // Trim whole UTF-8 characters so a multi-byte sequence is never cut in half.
+    do head.pop_back();
+    while (!head.empty() && (static_cast<unsigned char>(head.back()) & 0xC0) == 0x80);
+    do tail.erase(tail.begin());
+    while (!tail.empty() && (static_cast<unsigned char>(tail.front()) & 0xC0) == 0x80);
+    out = head + "\xE2\x80\xA6" + tail;  // U+2026 ellipsis
+    if (c.MeasureText(font, px, out) <= maxWidth) return out;
+  }
+  return out;
+}
+
+}  // namespace
+
+LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settings settings, SettingsEnvironment env,
+                         std::string settingsPath, InstallController* installer)
+    : theme_(theme),
+      main_(std::move(entries), theme),
+      settingsScreen_(theme, std::move(env)),
+      online_(theme),
+      lobby_(theme, LobbyKind::SingleEvent),
+      settings_(settings),
+      saved_(settings),
+      settingsPath_(std::move(settingsPath)),
+      installer_(installer) {}
+
+void LauncherApp::OpenSettings(SettingsPage page) {
+  settingsScreen_.SetPage(page);
+  // The Games page starts on the game selected in the list.
+  settingsScreen_.SetGames(main_.Entries());
+  if (main_.Selected() >= 0 && main_.Selected() < static_cast<int>(main_.Entries().size())) {
+    settingsScreen_.SelectGame(main_.Entries()[static_cast<size_t>(main_.Selected())].id);
+  }
+  screen_ = Screen::Settings;
+  focusOnEnter_ = true;
+}
+
+void LauncherApp::OpenOnline() {
+  screen_ = Screen::Online;
+  focusOnEnter_ = true;
+}
+
+void LauncherApp::OpenSingleEvent() {
+  lobby_.Reset();
+  lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
+  screen_ = Screen::Lobby;
+  focusOnEnter_ = true;
+}
+
+void LauncherApp::SetEventLists(std::vector<GameEventLists> lists) {
+  eventLists_ = std::move(lists);
+  lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
+}
+
+// ---------------------------------------------------------------------------
+// Install flow
+// ---------------------------------------------------------------------------
+void LauncherApp::SelectGame(const std::string& gameId) {
+  const auto& entries = main_.Entries();
+  for (size_t i = 0; i < entries.size(); ++i) {
+    if (entries[i].id == gameId) main_.Select(static_cast<int>(i));
+  }
+}
+
+void LauncherApp::OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus) {
+  dialog_ = {};
+  dialogReturnFocus_ = returnFocus;
+  dialog_.kind = DialogKind::Message;
+  dialog_.title = std::move(title);
+  dialog_.lines = std::move(lines);
+  focusDialog_ = true;
+}
+
+void LauncherApp::OpenConfirm(const install::IdentifyResult& identify, const std::string& sourcePath, bool sourceIsDevice,
+                              const std::string& sourceName) {
+  dialog_ = {};
+  dialogReturnFocus_ = ui::kNoWidget;
+  dialog_.kind = DialogKind::ConfirmInstall;
+  dialog_.gameId = identify.importer->GameId();
+  dialog_.identify = identify;
+  dialog_.sourcePath = sourcePath;
+  dialog_.sourceIsDevice = sourceIsDevice;
+  dialog_.sourceName = sourceName;
+  dialog_.title = std::format("Install {}", identify.importer->GameName());
+  dialog_.lines.push_back(std::format("{}  ({})", identify.version->label, identify.disc.bootSerial));
+  dialog_.lines.push_back(std::format("From: {}  \xC2\xB7  {}", sourceName, Gigabytes(identify.disc.imageSize)));
+  dialog_.lines.push_back(std::format("Installs to: {}", installer_->LibraryRoot()));
+  dialog_.lines.push_back(std::format("Needs about {} free. A copy of the disc is kept so the game", Gigabytes(identify.disc.imageSize * 2)));
+  dialog_.lines.push_back("can be rebuilt later without it. Your original is only read.");
+  if (installer_->IsInstalled(dialog_.gameId)) dialog_.lines.push_back("Already installed: this replaces the current install.");
+  SelectGame(dialog_.gameId);
+  focusDialog_ = true;
+}
+
+void LauncherApp::OpenConfirmUninstall(const std::string& gameId) {
+  const GameEntry* e = nullptr;
+  for (const GameEntry& g : main_.Entries()) {
+    if (g.id == gameId) e = &g;
+  }
+  if (!installer_ || !e || !installer_->IsInstalled(gameId)) return;
+  if (installer_->Busy()) {
+    OpenMessage("An install is running", {"Wait for it to finish, then try again."}, SettingsScreen::UninstallId());
+    return;
+  }
+  dialog_ = {};
+  dialogReturnFocus_ = SettingsScreen::UninstallId();
+  dialog_.kind = DialogKind::ConfirmUninstall;
+  dialog_.gameId = gameId;
+  dialog_.title = std::format("Uninstall {}?", e->name);
+  if (!e->versionLabel.empty()) dialog_.lines.push_back(e->versionLabel);
+  dialog_.lines.push_back("Deletes the game from the library, including the copy of the disc image kept");
+  dialog_.lines.push_back("for rebuilds. Your original disc or ISO is not touched; you can install again from it.");
+  dialog_.lines.push_back(std::format("Location: {}", platform::JoinPath(installer_->LibraryRoot(), gameId)));
+  focusDialog_ = true;
+}
+
+void LauncherApp::CloseDialog() {
+  dialog_ = {};
+  // dialogReturnFocus_ is read right after closing, then cleared on the next open.
+  focusDialog_ = false;
+}
+
+void LauncherApp::OnInstallPressed(int entryIndex) {
+  const GameEntry& e = main_.Entries()[static_cast<size_t>(entryIndex)];
+  if (!installer_ || !installer_->ImporterFor(e.id)) {
+    OpenMessage(std::format("{} can't be installed yet", e.name),
+                {"Only SSX 3 (PlayStation 2, NTSC-U) can be installed so far.", "The other games follow as their support is built."});
+    return;
+  }
+  if (installer_->BusyGameId() == e.id) {
+    dialog_ = {};
+    dialog_.kind = DialogKind::CancelInstall;
+    dialog_.gameId = e.id;
+    dialog_.title = std::format("Stop installing {}?", e.name);
+    dialog_.lines = {"The partly copied files are removed. Your original disc or image is not touched."};
+    focusDialog_ = true;
+    return;
+  }
+  if (installer_->Busy()) {
+    OpenMessage("Another install is running", {"Wait for it to finish, then try again."});
+    return;
+  }
+  dialog_ = {};
+  dialog_.kind = DialogKind::AddGame;
+  dialog_.gameId = e.id;
+  dialog_.title = std::format("Install {}", e.name);
+  dialog_.lines = {std::format("Choose your {} disc image (.iso), drag it onto this window,", e.name), "or put the disc in your disc drive."};
+  focusDialog_ = true;
+}
+
+void LauncherApp::OnOnlineModeChosen(OnlineMode mode) {
+  if (mode == OnlineMode::SingleEvent) {
+    OpenSingleEvent();
+    return;
+  }
+  if (mode == OnlineMode::OnlinePlay && settings_.online.username.empty()) {
+    OpenMessage("Set a username first", {"Other players see this name in Online Play.", "Enter one in the box at the bottom left."},
+                OnlineScreen::UsernameId());
+    return;
+  }
+  OpenMessage(std::format("{} is coming", OnlineModeName(mode)),
+              {OnlineModeDescription(mode), "It needs the hosted game code, which isn't ready yet."}, OnlineScreen::ModeId(mode));
+}
+
+void LauncherApp::OnFileChosen(const std::string& path) {
+  if (path.empty()) return;  // cancelled
+  OnFileDropped(path);
+}
+
+void LauncherApp::OnFilePickerUnavailable() {
+  OpenMessage("Can't open a file picker here", {"Drag the disc image (.iso) onto this window instead,", "or put the disc in your disc drive."});
+}
+
+void LauncherApp::OnFileDropped(const std::string& path) {
+  if (!installer_ || screen_ != Screen::Main) return;
+  if (installer_->Busy()) {
+    OpenMessage("Another install is running", {"Wait for it to finish, then drop the file again."});
+    return;
+  }
+  const install::IdentifyResult r = installer_->IdentifyFile(path);
+  if (r.status != install::IdentifyStatus::Supported) {
+    OpenMessage("This file can't be installed", {r.message, std::format("File: {}", platform::FileName(path))});
+    return;
+  }
+  OpenConfirm(r, path, false, platform::FileName(path));
+}
+
+// ---------------------------------------------------------------------------
+// Frame
+// ---------------------------------------------------------------------------
+AppResult LauncherApp::Update(ui::Context& ui, render::Canvas& canvas) {
+  AppResult result;
+
+  if (installer_) {
+    installer_->Update(main_.MutableEntries());
+    if (auto f = installer_->TakeFinished(); f && !f->ok && (f->uninstall || screen_ != Screen::Settings)) {
+      const GameEntry* e = nullptr;
+      for (const GameEntry& g : main_.Entries()) {
+        if (g.id == f->gameId) e = &g;
+      }
+      const std::string name = e ? e->name : f->gameId;
+      if (f->uninstall) OpenMessage(std::format("{} could not be fully uninstalled", name), {f->message}, SettingsScreen::GameTabId(f->gameId));
+      else if (f->cancelled) OpenMessage(std::format("{} install stopped", name), {"Nothing was installed. Your original is untouched."});
+      else OpenMessage(std::format("{} install failed", name), {f->message});
+    }
+    // Offer a supported disc as soon as it is inserted, unless something else is going on.
+    if (dialog_.kind == DialogKind::None && screen_ == Screen::Main && !installer_->Busy()) {
+      if (auto disc = installer_->TakeInsertedDisc(); disc && !installer_->IsInstalled(disc->identify.importer->GameId())) {
+        OpenConfirm(disc->identify, disc->devicePath, true, std::format("disc in {}", disc->root));
+      }
+    }
+  }
+
+  if (screen_ == Screen::Settings) {
+    if (focusOnEnter_) {
+      ui.SetFocus(settingsScreen_.TabId(settingsScreen_.Page()));
+      focusOnEnter_ = false;
+    }
+    settingsScreen_.SetGames(main_.Entries());  // install states can change while settings are open
+    const bool modal = dialog_.kind != DialogKind::None;
+    ui.SetInteractionEnabled(!modal);
+    const bool leave = settingsScreen_.Update(ui, canvas, settings_);
+    ui.SetInteractionEnabled(true);
+    const std::string uninstall = settingsScreen_.TakeUninstallRequest();
+    if (modal) {
+      DrawDialog(ui, canvas);
+    } else if (leave) {
+      screen_ = Screen::Main;
+      ui.SetFocus(ui::HashId("settings"));  // back on the gear the user came from
+      SaveIfChanged();
+    } else if (!uninstall.empty()) {
+      OpenConfirmUninstall(uninstall);
+    }
+  } else {
+    const bool modal = dialog_.kind != DialogKind::None;
+    ui.SetInteractionEnabled(!modal);
+    LauncherResult r;
+    OnlineResult online;
+    LobbyResult lobby;
+    if (screen_ == Screen::Main) {
+      r = main_.Update(ui, canvas);
+    } else if (screen_ == Screen::Lobby) {
+      if (focusOnEnter_) {
+        ui.SetFocus(EventLobbyScreen::ItemId(EventLobbyScreen::Item::Game));
+        focusOnEnter_ = false;
+      }
+      // Games can finish installing or be uninstalled while the lobby is open.
+      LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);
+      const auto ids = [](const LobbyContent& c) {
+        std::vector<std::string> v;
+        for (const LobbyGame& g : c.games) v.push_back(g.id);
+        return v;
+      };
+      if (ids(content) != ids(lobby_.Content())) lobby_.SetContent(std::move(content));
+      lobby = lobby_.Update(ui, canvas, settings_.online);
+    } else {
+      if (focusOnEnter_) {
+        ui.SetFocus(OnlineScreen::ModeId(OnlineMode::OnlinePlay));  // the top option
+        focusOnEnter_ = false;
+      }
+      online = online_.Update(ui, canvas, settings_.online);
+    }
+    ui.SetInteractionEnabled(true);
+
+    if (modal) {
+      DrawDialog(ui, canvas);
+    } else if (screen_ == Screen::Main) {
+      switch (r.action) {
+        case LauncherAction::OpenSettings: OpenSettings(settingsScreen_.Page()); break;
+        case LauncherAction::Quit: result.action = AppAction::Quit; break;
+        case LauncherAction::Play:
+          if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Online) OpenOnline();
+          else result = {AppAction::Play, r.entryIndex};
+          break;
+        case LauncherAction::Install: OnInstallPressed(r.entryIndex); break;
+        case LauncherAction::None: break;
+      }
+    } else if (screen_ == Screen::Lobby) {
+      switch (lobby.action) {
+        case LobbyAction::Back:
+          screen_ = Screen::Online;
+          ui.SetFocus(OnlineScreen::ModeId(OnlineMode::SingleEvent));  // where the player came from
+          break;
+        case LobbyAction::Start:
+          OpenMessage("Events can't start yet", {"Starting an event needs the hosted game code, which isn't ready yet."},
+                      EventLobbyScreen::StartId());
+          break;
+        case LobbyAction::Outfits:
+          OpenMessage("Outfits are coming", {"Each game has its own outfit menu. The launcher will open it for your rider once",
+                                             "games can run, and keep the outfit you pick with the rest of the event."},
+                      EventLobbyScreen::ItemId(EventLobbyScreen::Item::Outfits));
+          break;
+        case LobbyAction::Leaderboard:
+          OpenMessage("Leaderboards are coming", {"They arrive with SSX Online's services (ROADMAP Phase 9)."},
+                      EventLobbyScreen::ItemId(EventLobbyScreen::Item::Leaderboard));
+          break;
+        case LobbyAction::None: break;
+      }
+    } else if (online.action == OnlineAction::Back) {
+      screen_ = Screen::Main;
+      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : ui::HashId("play"));
+      dialogReturnFocus_ = ui::kNoWidget;  // back on the Play button the user came from
+      SaveIfChanged();                  // the username
+    } else if (online.action == OnlineAction::Start) {
+      OnOnlineModeChosen(online.mode);
+    }
+  }
+
+  DrawFpsCounter(ui, canvas);
+  if (browseRequested_ && result.action == AppAction::None) result.action = AppAction::BrowseForImage;
+  browseRequested_ = false;
+  return result;
+}
+
+void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
+  const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
+  const float s = f.s;
+
+  // Buttons for this dialog, primary first.
+  struct ButtonSpec {
+    const char* label;
+    bool primary;
+    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse
+  };
+  std::vector<ButtonSpec> buttons;
+  std::vector<std::string> lines = dialog_.lines;
+  std::optional<DetectedDisc> disc;
+  switch (dialog_.kind) {
+    case DialogKind::AddGame: {
+      for (const DetectedDisc& d : installer_ ? installer_->Discs() : std::vector<DetectedDisc>{}) {
+        if (d.identify.importer && d.identify.importer->GameId() == dialog_.gameId) disc = d;
+      }
+      lines.push_back(disc ? std::format("Disc found in {}  \xC2\xB7  {}", disc->root, disc->identify.version->label)
+                           : std::string("No disc for this game found in a disc drive."));
+      if (disc) buttons.push_back({"Install from disc", true, 2});
+      buttons.push_back({"Choose image\xE2\x80\xA6", !disc, 5});  // U+2026 ellipsis: opens a picker
+      buttons.push_back({"Cancel", false, 0});
+      break;
+    }
+    case DialogKind::ConfirmInstall:
+      buttons = {{"Install", true, 1}, {"Cancel", false, 0}};
+      break;
+    case DialogKind::CancelInstall:
+      buttons = {{"Keep installing", true, 0}, {"Stop install", false, 3}};
+      break;
+    case DialogKind::ConfirmUninstall:
+      // The safe choice is the primary, focused button.
+      buttons = {{"Cancel", true, 0}, {"Uninstall", false, 4}};
+      break;
+    case DialogKind::Message:
+      buttons = {{"OK", true, 0}};
+      break;
+    case DialogKind::None:
+      return;
+  }
+
+  // Layout (virtual units).
+  const float panelW = std::min(1100.0f, f.W - 120.0f);
+  const float lineH = 46.0f;
+  const float panelH = 70 + 64 + 24 + static_cast<float>(lines.size()) * lineH + 40 + 76 + 56;
+  const float panelX = (f.W - panelW) * 0.5f;
+  const float panelY = (f.H - panelH) * 0.5f;
+
+  canvas.FillRect(Rect(0, 0, f.W * s, f.H * s), Color(0, 0, 0, 0.6f));
+  canvas.FillRect(f.R(panelX, panelY, panelW, panelH), Color::Hex(0x0F2236), 18 * s);
+  canvas.StrokeRect(f.R(panelX, panelY, panelW, panelH), Color(1, 1, 1, 0.10f), 1.5f * s, 18 * s);
+
+  const float pad = 56.0f;
+  const float titlePx = 56 * s;
+  canvas.DrawTextBaseline(theme_.fontBold, titlePx,
+                          Vec2((panelX + pad) * s, f.CapBaseline(theme_.fontBold, titlePx, (panelY + 70 + 24) * s)),
+                          theme_.textPrimary, dialog_.title);
+  float y = panelY + 70 + 64 + 24;
+  for (const std::string& line : lines) {
+    const float px = 30 * s;
+    const std::string fitted = FitText(canvas, theme_.fontSemiBold, px, line, (panelW - 2 * pad) * s);
+    canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2((panelX + pad) * s, f.CapBaseline(theme_.fontSemiBold, px, (y + lineH * 0.5f) * s)),
+                            theme_.textDim, fitted);
+    y += lineH;
+  }
+
+  // Buttons, right-aligned along the bottom.
+  const float buttonW = 300.0f;
+  const float buttonH = 76.0f;
+  const float gap = 20.0f;
+  float bx = panelX + panelW - pad - buttonW;
+  const float by = panelY + panelH - 56 - buttonH;
+  int pressed = -1;
+  for (size_t i = 0; i < buttons.size(); ++i) {
+    const ui::WidgetId id = ui::HashId("dialog_button", static_cast<int>(i));
+    if (focusDialog_ && i == 0) {
+      ui.SetFocus(id);
+      focusDialog_ = false;
+    }
+    // Laid out right to left so the primary button sits on the right.
+    if (ui::Button(ui, canvas, theme_, id, f.R(bx, by, buttonW, buttonH), buttons[i].label, buttons[i].primary)) {
+      pressed = buttons[i].action;
+    }
+    bx -= buttonW + gap;
+  }
+  if (ui.Input().navCancel && pressed < 0) pressed = 0;  // Back always closes without doing anything
+
+  switch (pressed) {
+    case 0:
+      CloseDialog();
+      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : ui::HashId("play"));
+      dialogReturnFocus_ = ui::kNoWidget;
+      break;
+    case 1:
+      installer_->Install(dialog_.identify, dialog_.sourcePath, dialog_.sourceIsDevice, dialog_.sourceName);
+      CloseDialog();
+      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : ui::HashId("play"));
+      dialogReturnFocus_ = ui::kNoWidget;
+      break;
+    case 2:
+      if (disc) OpenConfirm(disc->identify, disc->devicePath, true, std::format("disc in {}", disc->root));
+      break;
+    case 4: {
+      const std::string gameId = dialog_.gameId;
+      if (installer_) installer_->Uninstall(gameId);
+      CloseDialog();
+      ui.SetFocus(SettingsScreen::GameTabId(gameId));  // the Uninstall row goes away
+      dialogReturnFocus_ = ui::kNoWidget;
+      break;
+    }
+    case 5:
+      browseRequested_ = true;  // the dialog stays open; a chosen image replaces it
+      break;
+    case 3:
+      installer_->CancelCurrent();
+      CloseDialog();
+      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : ui::HashId("play"));
+      dialogReturnFocus_ = ui::kNoWidget;
+      break;
+    default:
+      break;
+  }
+}
+
+void LauncherApp::DrawFpsCounter(ui::Context& ui, render::Canvas& canvas) {
+  const float dt = ui.DeltaTime();
+  if (dt > 0.0f) {
+    const float instant = 1.0f / dt;
+    fps_ = fps_ <= 0.0f ? instant : fps_ + (instant - fps_) * 0.05f;
+  }
+  if (!settings_.graphics.showFps) return;
+  const float s = ui.Scale();
+  const float px = 24 * s;
+  const std::string text = std::format("{} FPS", static_cast<int>(std::lround(fps_)));
+  canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(24 * s, 24 * s + canvas.Fonts().CapHeight(theme_.fontSemiBold, px)),
+                          theme_.textDim, text);
+}
+
+bool LauncherApp::SaveIfChanged() {
+  if (settingsPath_.empty() || settings_ == saved_) return false;
+  if (!SaveSettingsFile(settingsPath_, settings_)) return false;
+  saved_ = settings_;
+  log::Info("Settings saved to {}", settingsPath_);
+  return true;
+}
+
+}  // namespace ssx::launcher

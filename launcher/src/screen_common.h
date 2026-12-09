@@ -1,0 +1,60 @@
+#pragma once
+
+// Layout and drawing shared by the launcher's screens (private to the launcher library).
+#include "ssx/render/canvas.h"
+#include "ssx/ui/context.h"
+#include "ssx/ui/theme.h"
+
+#include <string_view>
+
+namespace ssx::launcher::detail {
+
+// Virtual layout units: the screen is always 1080 units tall (divided by the UI scale).
+inline constexpr float kBarWidth = 380.0f;
+inline constexpr float kBarPad = 24.0f;
+inline constexpr float kListTop = 64.0f;
+inline constexpr float kRowHeight = 76.0f;
+inline constexpr float kRowGap = 8.0f;
+
+struct ScreenFrame {
+  ui::Context& ui;
+  render::Canvas& canvas;
+  float s;  // pixels per virtual unit
+  float W;  // virtual width
+  float H;  // virtual height
+
+  Rect R(float x, float y, float w, float h) const { return Rect(x * s, y * s, w * s, h * s); }
+  // Baseline that visually centres capital letters on `centerY` (pixels).
+  float CapBaseline(render::FontId font, float px, float centerY) const {
+    return centerY + canvas.Fonts().CapHeight(font, px) * 0.5f;
+  }
+};
+
+ScreenFrame MakeFrame(ui::Context& ui, render::Canvas& canvas);
+
+void DrawBackground(const ScreenFrame& f);
+// Dark panel down the left edge that holds the game list or the settings tabs.
+void DrawSideBar(const ScreenFrame& f);
+// Thin divider inside the side bar at virtual y.
+void DrawSideBarDivider(const ScreenFrame& f, float y);
+
+// One row of the side bar (a game, a settings tab, Back). `y` is in virtual units.
+// With `image`, the image is drawn in place of the text (fitted to the row).
+ui::Interaction SideBarRow(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, float y, std::string_view text,
+                           bool selected, bool available = true, const render::CanvasImage* image = nullptr);
+
+// Square icon button in the top-right corner style: `kIconSize` units, rounded.
+inline constexpr float kIconSize = 56.0f;
+inline constexpr float kIconMargin = 24.0f;
+inline constexpr float kIconGap = 12.0f;
+// Draws the button's plate and focus ring; returns the interaction so the caller can draw the
+// icon (in IconColor) and act on a click.
+ui::Interaction IconButtonPlate(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& rect, float* hot);
+inline Color IconColor(float hot) { return Color(1, 1, 1, 0.85f + 0.15f * hot); }
+// An X button, as in the top-right corner of the main screen.
+bool CloseButton(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& rect);
+
+// Small dim line of text, used for notes under a settings page.
+void DrawNote(const ScreenFrame& f, const ui::Theme& theme, float x, float y, std::string_view text);
+
+}  // namespace ssx::launcher::detail

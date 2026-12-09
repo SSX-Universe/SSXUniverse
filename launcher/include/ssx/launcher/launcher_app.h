@@ -1,0 +1,113 @@
+#pragma once
+
+#include "ssx/install/identify.h"
+#include "ssx/launcher/event_lobby_screen.h"
+#include "ssx/launcher/install_controller.h"
+#include "ssx/launcher/launcher_screen.h"
+#include "ssx/launcher/online_screen.h"
+#include "ssx/launcher/settings.h"
+#include "ssx/launcher/settings_screen.h"
+
+#include <string>
+#include <vector>
+
+namespace ssx::launcher {
+
+// BrowseForImage: the player asked to pick a disc image; the app opens the system file
+// dialog and passes the result to OnFileChosen (or calls OnFilePickerUnavailable).
+enum class AppAction { None, Quit, Play, BrowseForImage };
+
+struct AppResult {
+  AppAction action = AppAction::None;
+  int entryIndex = -1;
+};
+
+// The whole launcher: the main screen, the settings screen, install dialogs and the shared
+// settings. The app owns the window and device and applies settings changes it sees here.
+class LauncherApp {
+public:
+  // `settingsPath` empty disables saving (tests, scripted screenshots). `installer` may be
+  // null, in which case nothing can be installed.
+  LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settings settings, SettingsEnvironment env,
+              std::string settingsPath, InstallController* installer = nullptr);
+
+  AppResult Update(ui::Context& ui, render::Canvas& canvas);
+
+  // A file was dragged onto the window (or passed with --install).
+  void OnFileDropped(const std::string& path);
+  // The file dialog opened for BrowseForImage closed. Empty `path` = cancelled: the install
+  // dialog stays open so the player can try another way.
+  void OnFileChosen(const std::string& path);
+  // The system could not show a file dialog.
+  void OnFilePickerUnavailable();
+
+  const Settings& GetSettings() const { return settings_; }
+  Settings& MutableSettings() { return settings_; }
+  bool InSettings() const { return screen_ == Screen::Settings; }
+  bool InOnline() const { return screen_ == Screen::Online; }
+  bool InLobby() const { return screen_ == Screen::Lobby; }
+  void OpenSettings(SettingsPage page);
+  void OpenOnline();
+  // Single Event's lobby, with the installed games.
+  void OpenSingleEvent();
+  // Maps and characters the game modules supply for events; others get stand-ins.
+  void SetEventLists(std::vector<GameEventLists> lists);
+  // Each game's own options for the Settings > Games page, from the game modules.
+  void SetGameOptions(std::vector<GameOptionList> lists) { settingsScreen_.SetGameOptions(std::move(lists)); }
+  LauncherScreen& Main() { return main_; }
+  SettingsScreen& SettingsUi() { return settingsScreen_; }
+  OnlineScreen& OnlineUi() { return online_; }
+  EventLobbyScreen& LobbyUi() { return lobby_; }
+  // Controllers that belong to one player right now (lobby guests); the app's input mapper
+  // routes their presses to InputFrame::claimedNav.
+  std::vector<ui::InputSource> ClaimedSources() const { return InLobby() ? lobby_.GuestSources() : std::vector<ui::InputSource>{}; }
+  bool DialogOpen() const { return dialog_.kind != DialogKind::None; }
+
+  // Writes the settings file if anything changed since the last save. Returns true if written.
+  bool SaveIfChanged();
+
+private:
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message };
+  struct Dialog {
+    DialogKind kind = DialogKind::None;
+    std::string title;
+    std::vector<std::string> lines;
+    std::string gameId;
+    install::IdentifyResult identify;
+    std::string sourcePath;
+    bool sourceIsDevice = false;
+    std::string sourceName;
+  };
+
+  void OnInstallPressed(int entryIndex);
+  void OnOnlineModeChosen(OnlineMode mode);
+  void OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus = ui::kNoWidget);
+  void OpenConfirm(const install::IdentifyResult& identify, const std::string& sourcePath, bool sourceIsDevice,
+                   const std::string& sourceName);
+  void OpenConfirmUninstall(const std::string& gameId);
+  void CloseDialog();
+  void DrawDialog(ui::Context& ui, render::Canvas& canvas);
+  void SelectGame(const std::string& gameId);
+  void DrawFpsCounter(ui::Context& ui, render::Canvas& canvas);
+
+  ui::Theme theme_;
+  LauncherScreen main_;
+  SettingsScreen settingsScreen_;
+  OnlineScreen online_;
+  EventLobbyScreen lobby_;
+  std::vector<GameEventLists> eventLists_;
+  Settings settings_;
+  Settings saved_;
+  std::string settingsPath_;
+  InstallController* installer_;
+  Dialog dialog_;
+  bool focusDialog_ = false;
+  bool browseRequested_ = false;  // reported as AppAction::BrowseForImage at the end of Update
+  enum class Screen { Main, Settings, Online, Lobby };
+  Screen screen_ = Screen::Main;
+  bool focusOnEnter_ = false;
+  ui::WidgetId dialogReturnFocus_ = ui::kNoWidget;  // where focus goes when a dialog closes
+  float fps_ = 0.0f;
+};
+
+}  // namespace ssx::launcher

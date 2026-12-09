@@ -1,0 +1,33 @@
+#pragma once
+
+#include "ssx/core/math.h"
+#include "ssx/core/types.h"
+
+#include <span>
+#include <vector>
+
+namespace ssx {
+
+// An 8-bit RGBA image with straight (non-premultiplied) alpha, rows top to bottom.
+struct Image {
+  u32 width = 0;
+  u32 height = 0;
+  std::vector<u8> rgba;  // width * height * 4
+
+  bool Empty() const { return width == 0 || height == 0; }
+};
+
+// Copies a rectangle out of an image (clamped to the image).
+Image Crop(const Image& src, u32 x, u32 y, u32 width, u32 height);
+
+// Bounding box of pixels with alpha above `threshold`, searched inside `region`
+// (in pixels, clamped). Returns an empty rect if nothing is visible there.
+Rect VisibleBounds(const Image& image, const Rect& region, u8 threshold = 16);
+
+// Uncompressed 32-bit TGA, top-left origin. Used for small UI art the launcher extracts
+// at install time; any image viewer opens it.
+std::vector<u8> EncodeTga(const Image& image);
+// Reads uncompressed 24/32-bit TGA (either row order). False for anything else.
+bool DecodeTga(std::span<const u8> data, Image& out);
+
+}  // namespace ssx

@@ -1,0 +1,6 @@
+add_library(ssx_vfs STATIC
+  src/iso9660.cpp
+)
+target_include_directories(ssx_vfs PUBLIC include)
+target_link_libraries(ssx_vfs PUBLIC ssx_platform)
+ssx_target_defaults(ssx_vfs)

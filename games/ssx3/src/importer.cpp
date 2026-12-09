@@ -1,0 +1,256 @@
+#include "ssx/games/ssx3/importer.h"
+
+#include "ssx/core/image.h"
+#include "ssx/core/log.h"
+#include "ssx/games/common/ea_big.h"
+#include "ssx/games/common/ea_shape.h"
+#include "ssx/games/ssx3/events.h"
+#include "ssx/platform/file.h"
+#include "ssx/platform/filesystem.h"
+
+namespace ssx::games::ssx3 {
+namespace {
+
+using common::BigMember;
+using common::FindShape;
+using common::ReadShapeFile;
+using common::ShapeImage;
+
+// Where the launcher's logos come from, read from the NTSC-U disc's DATA/UI/FE_1.SSH:
+//   "ssxt" ("ssxtext", 512x512): the full SSX 3 logo fills rows 0-347, rider silhouettes below.
+//   "FE t" ("FE three", 256x256): a small white SSX3 mark in the top-left corner, (4,2)-(94,44),
+//                                 above a large orange "3".
+// Each logo is cropped to its visible pixels inside a search region, plus a small margin.
+constexpr const char* kFrontEndShapes = "DATA/UI/FE_1.SSH";
+
+struct LogoSource {
+  const char* shape;
+  Rect searchRegion;
+  const char* artFile;
+};
+constexpr LogoSource kLogos[] = {
+    {"ssxt", Rect(0, 0, 512, 380), install::kArtLogoFull},
+    {"FE t", Rect(0, 0, 128, 80), install::kArtLogoBasic},
+};
+
+// Pulls the logos out of the front-end shapes into ctx.artDir. Cosmetic: problems are logged,
+// never fatal to the install.
+void ExtractLogos(install::ImportContext& ctx) {
+  const vfs::IsoEntry* entry = ctx.image.Find(kFrontEndShapes);
+  std::vector<u8> bytes;
+  if (!entry || entry->size > (16u << 20) || !ctx.image.ReadFile(*entry, bytes)) {
+    log::Warn("SSX 3: {} not found; the launcher will show text instead of logos", kFrontEndShapes);
+    return;
+  }
+  std::vector<ShapeImage> shapes;
+  std::string error;
+  if (!ReadShapeFile(bytes, shapes, &error)) {
+    log::Warn("SSX 3: could not read {}: {}", kFrontEndShapes, error);
+    return;
+  }
+  for (const LogoSource& logo : kLogos) {
+    const ShapeImage* shape = FindShape(shapes, logo.shape);
+    if (!shape || shape->image.Empty()) {
+      log::Warn("SSX 3: shape '{}' missing or unreadable{}", logo.shape, shape ? ": " + shape->error : std::string());
+      continue;
+    }
+    const Rect bounds = VisibleBounds(shape->image, logo.searchRegion);
+    if (bounds.Empty()) {
+      log::Warn("SSX 3: shape '{}' has nothing visible where the logo should be", logo.shape);
+      continue;
+    }
+    const Rect padded = bounds.Inflated(2.0f).Intersected(Rect(0, 0, static_cast<float>(shape->image.width),
+                                                               static_cast<float>(shape->image.height)));
+    const Image cropped = Crop(shape->image, static_cast<u32>(padded.x), static_cast<u32>(padded.y),
+                               static_cast<u32>(padded.w), static_cast<u32>(padded.h));
+    const std::vector<u8> tga = EncodeTga(cropped);
+    const std::string path = platform::JoinPath(ctx.artDir, logo.artFile);
+    if (!platform::WriteFile(path, std::string_view(reinterpret_cast<const char*>(tga.data()), tga.size()))) {
+      log::Warn("SSX 3: could not write {}", path);
+      continue;
+    }
+    log::Info("SSX 3: extracted {} ({}x{}) from '{}'", logo.artFile, cropped.width, cropped.height, logo.shape);
+  }
+}
+
+bool WriteTga(const std::string& path, const Image& image) {
+  const std::vector<u8> tga = EncodeTga(image);
+  return platform::WriteFile(path, std::string_view(reinterpret_cast<const char*>(tga.data()), tga.size()));
+}
+
+// Pictures for the event lobby, read from the NTSC-U disc:
+//   DATA/UI/CHARPIC.BIG  <rider>_flat.ssh and <rider>_small_flat.ssh for the ten main riders
+//   DATA/UI/COURSPIC.BIG <course code>.ssh for the 17 coded courses (none for the peak races)
+// Each member is a shape file holding one picture. The large ones are kept.
+constexpr const char* kCharacterPictures = "DATA/UI/CHARPIC.BIG";
+constexpr const char* kCoursePictures = "DATA/UI/COURSPIC.BIG";
+
+// Writes `<artDir>/<folder>/<key>.tga` from each wanted member of a BIG archive of shapes.
+// Cosmetic like the logos: problems are logged and skipped.
+void ExtractPictureArchive(install::ImportContext& ctx, const char* archivePath, const char* folder,
+                           const std::vector<std::pair<std::string, std::string>>& memberToKey) {
+  const vfs::IsoEntry* entry = ctx.image.Find(archivePath);
+  std::vector<u8> bytes;
+  if (!entry || entry->size > (64u << 20) || !ctx.image.ReadFile(*entry, bytes)) {
+    log::Warn("SSX 3: {} not found; the lobby will show stand-in pictures", archivePath);
+    return;
+  }
+  std::vector<BigMember> members;
+  std::string error;
+  if (!common::ReadBigArchive(bytes, members, &error)) {
+    log::Warn("SSX 3: could not read {}: {}", archivePath, error);
+    return;
+  }
+  const std::string dir = platform::JoinPath(ctx.artDir, folder);
+  if (!platform::CreateDirectories(dir)) {
+    log::Warn("SSX 3: could not create {}", dir);
+    return;
+  }
+  int written = 0;
+  for (const auto& [memberPath, key] : memberToKey) {
+    const BigMember* member = common::FindBigMember(members, memberPath);
+    if (!member || member->compressed) {
+      log::Warn("SSX 3: {} has no usable {}", archivePath, memberPath);
+      continue;
+    }
+    std::vector<ShapeImage> shapes;
+    if (!ReadShapeFile(common::BigMemberData(bytes, *member), shapes, &error) || shapes.empty() || shapes.front().image.Empty()) {
+      log::Warn("SSX 3: could not read the picture in {}/{}", archivePath, memberPath);
+      continue;
+    }
+    if (!WriteTga(platform::JoinPath(dir, key + ".tga"), shapes.front().image)) {
+      log::Warn("SSX 3: could not write the picture for {}", key);
+      continue;
+    }
+    ++written;
+  }
+  log::Info("SSX 3: extracted {} pictures from {}", written, archivePath);
+}
+
+// The other riders' pictures: head shots on the "CharsOnline" sheets in DATA/UI/FE_1.SSH, in
+// 100x128 cells from the top left (read from a real NTSC-U disc). The sheets also hold the
+// main riders, whose CHARPIC portraits are used instead (Viggo's head shot is CharsOnline02
+// (1,1)). Cells matched to riders by eye and confirmed by the project owner.
+struct HeadShot {
+  const char* artKey;
+  const char* sheet;  // the shape's long name
+  int column, row;
+};
+constexpr HeadShot kHeadShots[] = {
+    {"myth", "CharsOnline01", 0, 0},          {"canhuck", "CharsOnline01", 2, 0},
+    {"cudmore", "CharsOnline01", 3, 0},       {"brodi", "CharsOnline01", 4, 0},
+    {"eddie", "CharsOnline01", 0, 1},         {"hiro", "CharsOnline01", 3, 1},
+    {"jp", "CharsOnline01", 4, 1},
+    {"luther", "CharsOnline01", 1, 2},        {"marisol", "CharsOnline01", 3, 2},
+    {"marty", "CharsOnline01", 4, 2},
+    {"svelteluther", "CharsOnline01", 1, 3},
+    {"seeiah", "CharsOnline01", 4, 3},        {"snowballs", "CharsOnline02", 0, 0},
+    {"gutless", "CharsOnline02", 1, 0},
+    {"stretch", "CharsOnline02", 0, 1},       {"legend", "CharsOnline03", 0, 0},
+    {"bunnysan", "CharsOnline03", 0, 1},      {"jurgen", "CharsOnline03", 1, 1},
+    {"unknownrider", "CharsOnline04", 0, 0},  {"churchill", "CharsOnline05", 0, 0},
+};
+constexpr const char* kHeadShotFile = "DATA/UI/FE_1.SSH";
+constexpr u32 kHeadShotWidth = 100;
+constexpr u32 kHeadShotHeight = 128;
+
+void ExtractHeadShots(install::ImportContext& ctx) {
+  const vfs::IsoEntry* entry = ctx.image.Find(kHeadShotFile);
+  std::vector<u8> bytes;
+  std::vector<ShapeImage> shapes;
+  std::string error;
+  if (!entry || entry->size > (64u << 20) || !ctx.image.ReadFile(*entry, bytes) || !ReadShapeFile(bytes, shapes, &error)) {
+    log::Warn("SSX 3: could not read {}; other riders will show stand-in pictures", kHeadShotFile);
+    return;
+  }
+  const std::string dir = platform::JoinPath(ctx.artDir, install::kArtCharactersDir);
+  if (!platform::CreateDirectories(dir)) return;
+  int written = 0;
+  for (const HeadShot& h : kHeadShots) {
+    const ShapeImage* sheet = common::FindShape(shapes, h.sheet);
+    const u32 x = static_cast<u32>(h.column) * kHeadShotWidth;
+    const u32 y = static_cast<u32>(h.row) * kHeadShotHeight;
+    if (!sheet || sheet->image.width < x + kHeadShotWidth || sheet->image.height < y + kHeadShotHeight) {
+      log::Warn("SSX 3: {} has no head shot for {}", kHeadShotFile, h.artKey);
+      continue;
+    }
+    if (WriteTga(platform::JoinPath(dir, std::string(h.artKey) + ".tga"), Crop(sheet->image, x, y, kHeadShotWidth, kHeadShotHeight))) {
+      ++written;
+    }
+  }
+  log::Info("SSX 3: extracted {} head shots from {}", written, kHeadShotFile);
+}
+
+void ExtractPictures(install::ImportContext& ctx) {
+  std::vector<std::pair<std::string, std::string>> characters;
+  for (const EventCharacter& c : EventCharacters()) {
+    const bool headShot = std::any_of(std::begin(kHeadShots), std::end(kHeadShots),
+                                      [&](const HeadShot& h) { return std::string_view(h.artKey) == c.artKey; });
+    if (*c.artKey && !headShot) characters.emplace_back(std::string(c.artKey) + "_flat.ssh", c.artKey);
+  }
+  ExtractPictureArchive(ctx, kCharacterPictures, install::kArtCharactersDir, characters);
+  ExtractHeadShots(ctx);
+
+  std::vector<std::pair<std::string, std::string>> courses;
+  for (const EventCourse& c : EventCourses()) {
+    if (*c.code) courses.emplace_back(std::string(c.code) + ".ssh", c.code);
+  }
+  ExtractPictureArchive(ctx, kCoursePictures, install::kArtCoursesDir, courses);
+}
+
+class Ssx3Importer final : public install::GameImporter {
+public:
+  Ssx3Importer() {
+    // Values read from a real NTSC-U disc image: SYSTEM.CNF has
+    // "BOOT2 = cdrom0:\SLUS_207.72;1", "VER = 1.00", "VMODE = NTSC"; the volume label is SSX3.
+    install::KnownVersion ntscU;
+    ntscU.versionId = "ps2-ntsc-u";
+    ntscU.label = "PlayStation 2 \xC2\xB7 NTSC-U";
+    ntscU.bootSerial = "SLUS_207.72";
+    ntscU.volumeId = "SSX3";
+    // No reference hash recorded yet. Add the published SHA-1 of a verified dump here so
+    // installs from it are marked as known good.
+    versions_.push_back(std::move(ntscU));
+  }
+
+  const char* GameId() const override { return "ssx3"; }
+  const char* GameName() const override { return "SSX 3"; }
+  const std::vector<install::KnownVersion>& Versions() const override { return versions_; }
+
+  // History (bump on any change to Unpack's output; installs rebuild automatically):
+  //   1: extract every file on the disc as-is. What the decomp needs is not known yet,
+  //      so nothing is converted or skipped. PAD0.000 and PAD1.000 (256 MB each) are pure
+  //      filler: every byte is 0x30 ('0'), and the two files are identical. They only exist
+  //      to position data on the disc, so a later version can safely leave them out.
+  //   2: leave out PAD0.000 and PAD1.000 (512 MB of filler). They stay in the kept disc
+  //      image, so nothing is lost.
+  //   3: also extract the full and basic logos from DATA/UI/FE_1.SSH for the launcher.
+  //   4: also extract the main riders' portraits (DATA/UI/CHARPIC.BIG) and the courses'
+  //      pictures (DATA/UI/COURSPIC.BIG) for the event lobby.
+  //   5: also the other riders' head shots, cut from the CharsOnline sheets in DATA/UI/FE_1.SSH.
+  //   6: Churchill's head shot (CharsOnline05).
+  int ImporterVersion() const override { return 6; }
+
+  bool Unpack(install::ImportContext& ctx) const override {
+    if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry& e) { return e.path != "PAD0.000" && e.path != "PAD1.000"; })) {
+      return false;
+    }
+    if (!ctx.artDir.empty()) {
+      ExtractLogos(ctx);
+      ExtractPictures(ctx);
+    }
+    return true;
+  }
+
+private:
+  std::vector<install::KnownVersion> versions_;
+};
+
+}  // namespace
+
+const install::GameImporter& Importer() {
+  static const Ssx3Importer importer;
+  return importer;
+}
+
+}  // namespace ssx::games::ssx3

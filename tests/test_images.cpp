@@ -1,0 +1,400 @@
+// Images: core TGA helpers, the EA shape decoder, SSX 3 logo extraction and canvas images.
+// Everything here is synthetic; no game data.
+#include "iso_builder.h"
+#include "ssx/core/image.h"
+#include "ssx/games/common/ea_big.h"
+#include "ssx/games/common/ea_shape.h"
+#include "ssx/games/ssx3/importer.h"
+#include "ssx/platform/filesystem.h"
+#include "ssx/render/canvas.h"
+#include "ssx/rhi/device.h"
+#include "test_framework.h"
+
+#include <filesystem>
+#include <fstream>
+#include <random>
+
+using namespace ssx;
+using namespace ssx::test;
+using games::common::FindShape;
+using games::common::ReadShapeFile;
+using games::common::ShapeImage;
+
+namespace {
+
+Image Solid(u32 w, u32 h, u8 r, u8 g, u8 b, u8 a) {
+  Image img;
+  img.width = w;
+  img.height = h;
+  img.rgba.resize(static_cast<size_t>(w) * h * 4);
+  for (size_t i = 0; i < img.rgba.size(); i += 4) {
+    img.rgba[i] = r;
+    img.rgba[i + 1] = g;
+    img.rgba[i + 2] = b;
+    img.rgba[i + 3] = a;
+  }
+  return img;
+}
+
+// --- A tiny PS2 SHPS writer ---------------------------------------------------
+struct TestRecord {
+  u8 type;
+  u16 width;
+  u16 height;
+  u16 flags;
+  std::vector<u8> data;
+};
+struct TestShape {
+  std::string shortName;  // 4 chars
+  std::vector<TestRecord> records;
+  std::string longName;
+};
+
+void Put32(std::vector<u8>& v, u32 x) {
+  for (int i = 0; i < 4; ++i) v.push_back(static_cast<u8>(x >> (8 * i)));
+}
+void Put16(std::vector<u8>& v, u16 x) {
+  v.push_back(static_cast<u8>(x));
+  v.push_back(static_cast<u8>(x >> 8));
+}
+void Align16(std::vector<u8>& v) {
+  while (v.size() % 16) v.push_back(0);
+}
+
+std::vector<u8> BuildShps(const std::vector<TestShape>& shapes) {
+  std::vector<u8> out = {'S', 'H', 'P', 'S'};
+  Put32(out, 0);  // total size, patched below
+  Put32(out, static_cast<u32>(shapes.size()));
+  for (char c : std::string("G355")) out.push_back(static_cast<u8>(c));
+  const size_t dir = out.size();
+  for (size_t i = 0; i < shapes.size(); ++i) {
+    for (char c : shapes[i].shortName) out.push_back(static_cast<u8>(c));
+    Put32(out, 0);  // offset, patched below
+  }
+  for (char c : std::string("Buy ERTS")) out.push_back(static_cast<u8>(c));
+  Align16(out);
+  for (size_t i = 0; i < shapes.size(); ++i) {
+    const u32 offset = static_cast<u32>(out.size());
+    for (int b = 0; b < 4; ++b) out[dir + i * 8 + 4 + b] = static_cast<u8>(offset >> (8 * b));
+    for (size_t r = 0; r < shapes[i].records.size(); ++r) {
+      const TestRecord& rec = shapes[i].records[r];
+      const bool last = r + 1 == shapes[i].records.size() && shapes[i].longName.empty();
+      const u32 size = last ? 0u : static_cast<u32>(16 + ((rec.data.size() + 15) & ~size_t(15)));
+      out.push_back(rec.type);
+      out.push_back(static_cast<u8>(size));
+      out.push_back(static_cast<u8>(size >> 8));
+      out.push_back(static_cast<u8>(size >> 16));
+      Put16(out, rec.width);
+      Put16(out, rec.height);
+      Put16(out, 0);
+      Put16(out, 0);
+      Put16(out, rec.flags);
+      Put16(out, 0);
+      out.insert(out.end(), rec.data.begin(), rec.data.end());
+      Align16(out);
+    }
+    if (!shapes[i].longName.empty()) {
+      out.push_back(112);  // long name
+      out.push_back(0);
+      out.push_back(0);
+      out.push_back(0);
+      for (char c : shapes[i].longName) out.push_back(static_cast<u8>(c));
+      out.push_back(0);
+      Align16(out);
+    }
+  }
+  for (int b = 0; b < 4; ++b) out[4 + b] = static_cast<u8>(out.size() >> (8 * b));
+  return out;
+}
+
+u32 PaletteSwap(u32 p) { return (p & 0xE7) | ((p & 0x08) << 1) | ((p & 0x10) >> 1); }
+
+// 256-entry RGBA palette where entry i = (i, 255 - i, i / 2, 0x80), stored swizzled if asked.
+TestRecord Palette(bool swizzled) {
+  TestRecord r{33, 256, 1, static_cast<u16>(swizzled ? 0x2000 : 0), std::vector<u8>(1024)};
+  for (u32 i = 0; i < 256; ++i) {
+    const u32 colour = swizzled ? PaletteSwap(i) : i;  // the PS2 order swaps blocks 8-15 / 16-23
+    r.data[i * 4] = static_cast<u8>(colour);
+    r.data[i * 4 + 1] = static_cast<u8>(255 - colour);
+    r.data[i * 4 + 2] = static_cast<u8>(colour / 2);
+    r.data[i * 4 + 3] = 0x80;
+  }
+  return r;
+}
+
+const u8* Pixel(const Image& img, u32 x, u32 y) { return img.rgba.data() + (static_cast<size_t>(y) * img.width + x) * 4; }
+
+struct TempDir {
+  std::filesystem::path path;
+  TempDir() {
+    std::random_device rd;
+    path = std::filesystem::temp_directory_path() / ("ssx_universe_test_" + std::to_string(rd()));
+    std::filesystem::create_directories(path);
+  }
+  ~TempDir() {
+    std::error_code ec;
+    std::filesystem::remove_all(path, ec);
+  }
+  std::string Str(const std::string& rel) const { return (path / rel).string(); }
+};
+
+void WriteBytes(const std::string& path, const std::vector<u8>& bytes) {
+  std::ofstream f(path, std::ios::binary);
+  f.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+}
+
+}  // namespace
+
+// --- core/image ------------------------------------------------------------------
+SSX_TEST(TgaRoundTripsAndCropFindsVisiblePixels) {
+  Image img = Solid(8, 6, 10, 20, 30, 0);
+  for (u32 y = 2; y < 4; ++y) {
+    for (u32 x = 3; x < 6; ++x) {
+      u8* p = img.rgba.data() + (y * 8 + x) * 4;
+      p[0] = 200;
+      p[3] = 255;
+    }
+  }
+  Image back;
+  CHECK(DecodeTga(EncodeTga(img), back));
+  CHECK(back.width == 8 && back.height == 6 && back.rgba == img.rgba);
+
+  const Rect bounds = VisibleBounds(img, Rect(0, 0, 8, 6));
+  CHECK(bounds == Rect(3, 2, 3, 2));
+  CHECK(VisibleBounds(img, Rect(0, 0, 3, 6)).Empty());  // nothing visible in that region
+  const Image cropped = Crop(img, 3, 2, 3, 2);
+  CHECK(cropped.width == 3 && cropped.height == 2 && Pixel(cropped, 0, 0)[0] == 200);
+  CHECK(!DecodeTga(std::vector<u8>(10, 0), back));
+}
+
+// --- EA shapes -------------------------------------------------------------------
+SSX_TEST(ShapeDecodesEightBitWithSwizzledPaletteAndPs2Alpha) {
+  TestShape s{"ssxt", {{2, 4, 2, 0, {0, 1, 8, 16, 24, 31, 255, 7}}, Palette(true)}, "ssxtext"};
+  std::vector<ShapeImage> shapes;
+  std::string error;
+  CHECK(ReadShapeFile(BuildShps({s}), shapes, &error));
+  CHECK_EQ(shapes.size(), 1u);
+  const ShapeImage* shape = FindShape(shapes, "ssxtext");
+  CHECK(shape != nullptr && shape == FindShape(shapes, "ssxt"));
+  if (!shape) return;
+  CHECK(shape->error.empty());
+  CHECK(shape->image.width == 4 && shape->image.height == 2);
+  // Index 8 must resolve to colour 8 even though the PS2 stores it in another slot.
+  const u32 indices[8] = {0, 1, 8, 16, 24, 31, 255, 7};
+  for (u32 i = 0; i < 8; ++i) {
+    const u8* p = Pixel(shape->image, i % 4, i / 4);
+    CHECK_EQ(p[0], static_cast<u8>(indices[i]));
+    CHECK_EQ(p[1], static_cast<u8>(255 - indices[i]));
+    CHECK_EQ(p[3], 255);  // PS2 alpha 0x80 widened to 255
+  }
+}
+
+SSX_TEST(ShapeDecodesFourBitAndFullColour) {
+  TestRecord pal = Palette(false);
+  TestShape four{"four", {{1, 4, 1, 0, {0x21, 0x43}}, pal}, ""};  // pixels 1,2,3,4 (low nibble first)
+  TestShape full{"full", {{5, 2, 1, 0, {1, 2, 3, 200, 4, 5, 6, 255}}}, ""};
+  std::vector<ShapeImage> shapes;
+  CHECK(ReadShapeFile(BuildShps({four, full}), shapes));
+  CHECK_EQ(shapes.size(), 2u);
+  const ShapeImage* f4 = FindShape(shapes, "four");
+  CHECK(f4 && f4->image.width == 4);
+  if (f4 && !f4->image.Empty()) {
+    for (u32 x = 0; x < 4; ++x) CHECK_EQ(Pixel(f4->image, x, 0)[0], static_cast<u8>(x + 1));
+  }
+  const ShapeImage* f5 = FindShape(shapes, "full");
+  CHECK(f5 && f5->image.width == 2);
+  if (f5 && !f5->image.Empty()) {
+    CHECK_EQ(Pixel(f5->image, 0, 0)[3], 200);  // full colour keeps its alpha as stored
+    CHECK_EQ(Pixel(f5->image, 1, 0)[2], 6);
+  }
+}
+
+SSX_TEST(ShapeReaderRejectsJunkAndReportsUnsupportedShapes) {
+  std::vector<ShapeImage> shapes;
+  std::string error;
+  CHECK(!ReadShapeFile(std::vector<u8>(64, 0), shapes, &error));
+  CHECK(!error.empty());
+
+  TestShape compressed{"comp", {{130, 4, 4, 0, {0x10, 0xFB, 0, 0}}, Palette(false)}, ""};
+  CHECK(ReadShapeFile(BuildShps({compressed}), shapes));
+  CHECK_EQ(shapes.size(), 1u);
+  CHECK(shapes[0].image.Empty());
+  CHECK(!shapes[0].error.empty());
+}
+
+// --- SSX 3 logo extraction -------------------------------------------------------
+SSX_TEST(Ssx3ImporterExtractsBothLogosFromTheFrontEndShapes) {
+  // "ssxt": visible block at (5,3)-(24,12). "FE t": visible block at (10,6)-(29,15), plus
+  // pixels far outside the basic logo's search region that must not be included.
+  std::vector<u8> full(64 * 64, 0), basic(256 * 256, 0);
+  for (u32 y = 3; y < 13; ++y) for (u32 x = 5; x < 25; ++x) full[y * 64 + x] = 1;
+  for (u32 y = 6; y < 16; ++y) for (u32 x = 10; x < 30; ++x) basic[y * 256 + x] = 1;
+  for (u32 y = 150; y < 200; ++y) for (u32 x = 0; x < 120; ++x) basic[y * 256 + x] = 1;  // the big "3"
+  TestRecord pal = Palette(false);
+  pal.data[3] = 0;  // index 0 transparent
+  const std::vector<u8> shps = BuildShps({{"ssxt", {{2, 64, 64, 0, full}, pal}, "ssxtext"},
+                                          {"FE t", {{2, 256, 256, 0, basic}, pal}, "FE three"}});
+
+  TempDir dir;
+  WriteBytes(dir.Str("ssx3.iso"), BuildIso("SSX3", {{"", "SYSTEM.CNF", Bytes("BOOT2 = cdrom0:\\SLUS_207.72;1\n")},
+                                                    {"DATA/UI", "FE_1.SSH", shps}}));
+  vfs::IsoImage image;
+  CHECK(image.Open(dir.Str("ssx3.iso")));
+  std::filesystem::create_directories(dir.path / "files");
+  std::filesystem::create_directories(dir.path / "art");
+  std::atomic<bool> cancel{false};
+  install::ImportContext ctx{image, dir.Str("files"), cancel, {}, {}, dir.Str("art")};
+  CHECK(games::ssx3::Importer().Unpack(ctx));
+  CHECK(platform::PathExists(dir.Str("files/DATA/UI/FE_1.SSH")));
+
+  Image logo;
+  std::vector<u8> bytes;
+  CHECK(platform::ReadFile(dir.Str(std::string("art/") + install::kArtLogoFull), bytes) && DecodeTga(bytes, logo));
+  CHECK(logo.width == 20 + 4 && logo.height == 10 + 4);  // visible pixels plus a 2-pixel margin
+  CHECK(platform::ReadFile(dir.Str(std::string("art/") + install::kArtLogoBasic), bytes) && DecodeTga(bytes, logo));
+  CHECK(logo.width == 20 + 4 && logo.height == 10 + 4);  // the "3" below is outside the search region
+}
+
+SSX_TEST(Ssx3ImporterStillInstallsWhenTheLogosAreMissing) {
+  TempDir dir;
+  WriteBytes(dir.Str("ssx3.iso"), BuildIso("SSX3", {{"", "SYSTEM.CNF", Bytes("BOOT2 = cdrom0:\\SLUS_207.72;1\n")}}));
+  vfs::IsoImage image;
+  CHECK(image.Open(dir.Str("ssx3.iso")));
+  std::filesystem::create_directories(dir.path / "files");
+  std::filesystem::create_directories(dir.path / "art");
+  std::atomic<bool> cancel{false};
+  install::ImportContext ctx{image, dir.Str("files"), cancel, {}, {}, dir.Str("art")};
+  CHECK(games::ssx3::Importer().Unpack(ctx));
+  CHECK(!platform::PathExists(dir.Str(std::string("art/") + install::kArtLogoFull)));
+}
+
+// --- EA BIG archives ---------------------------------------------------------------
+namespace {
+
+// A BIGF archive: "BIGF", size (LE), count and header size (BE), then offset/size (BE) and a
+// NUL-terminated name per member, then the members' data.
+std::vector<u8> BuildBig(const std::vector<std::pair<std::string, std::vector<u8>>>& members) {
+  auto be32 = [](std::vector<u8>& v, size_t at, u32 x) {
+    for (int i = 0; i < 4; ++i) v[at + i] = static_cast<u8>(x >> (24 - 8 * i));
+  };
+  size_t header = 16;
+  for (const auto& [name, data] : members) header += 8 + name.size() + 1;
+  std::vector<u8> out(header, 0);
+  out[0] = 'B'; out[1] = 'I'; out[2] = 'G'; out[3] = 'F';
+  be32(out, 8, static_cast<u32>(members.size()));
+  be32(out, 12, static_cast<u32>(header));
+  size_t at = 16;
+  for (const auto& [name, data] : members) {
+    be32(out, at, static_cast<u32>(out.size()));
+    be32(out, at + 4, static_cast<u32>(data.size()));
+    at += 8;
+    for (size_t i = 0; i < name.size(); ++i) out[at + i] = static_cast<u8>(name[i]);
+    at += name.size() + 1;
+    out.insert(out.end(), data.begin(), data.end());
+  }
+  const u32 size = static_cast<u32>(out.size());
+  for (int i = 0; i < 4; ++i) out[4 + i] = static_cast<u8>(size >> (8 * i));
+  return out;
+}
+
+// A one-shape file holding a w x h picture of a single colour index.
+std::vector<u8> OnePictureShps(u16 w, u16 h) {
+  return BuildShps({{"pict", {{2, w, h, 0, std::vector<u8>(static_cast<size_t>(w) * h, 1)}, Palette(false)}, ""}});
+}
+
+}  // namespace
+
+SSX_TEST(BigArchiveListsMembersAndFindsThemIgnoringCase) {
+  const std::vector<u8> big = BuildBig({{"zoe_flat.ssh", Bytes("zoe")}, {"DATA\\ARA1.ssh", Bytes("course")}});
+  std::vector<games::common::BigMember> members;
+  CHECK(games::common::ReadBigArchive(big, members));
+  CHECK_EQ(members.size(), 2u);
+  const games::common::BigMember* zoe = games::common::FindBigMember(members, "ZOE_FLAT.SSH");
+  CHECK(zoe != nullptr);
+  if (zoe) {
+    const auto data = games::common::BigMemberData(big, *zoe);
+    CHECK(std::string(data.begin(), data.end()) == "zoe");
+    CHECK(!zoe->compressed);
+  }
+  CHECK(games::common::FindBigMember(members, "data/ara1.ssh") != nullptr);  // either separator
+
+  std::string error;
+  CHECK(!games::common::ReadBigArchive(Bytes("not an archive at all"), members, &error));
+  CHECK(!error.empty());
+  std::vector<u8> truncated = big;
+  truncated.resize(20);
+  CHECK(!games::common::ReadBigArchive(truncated, members, &error));
+}
+
+SSX_TEST(Ssx3ImporterExtractsCharacterAndCoursePictures) {
+  const std::vector<u8> characters = BuildBig({{"zoe_flat.ssh", OnePictureShps(32, 16)},
+                                               {"zoe_small_flat.ssh", OnePictureShps(8, 8)},
+                                               {"mac_flat.ssh", Bytes("not a shape file")}});
+  const std::vector<u8> courses = BuildBig({{"ARA1.ssh", OnePictureShps(16, 16)}});
+  // A 512x512 sheet of 100x128 head shots; Far East Myth's is the top-left cell.
+  std::vector<u8> sheet(512u * 512u, 0);
+  for (int y = 0; y < 128; ++y)
+    for (int x = 0; x < 100; ++x) sheet[static_cast<size_t>(y) * 512 + x] = 1;
+  const std::vector<u8> headShots = BuildShps({{"Char", {{2, 512, 512, 0, sheet}, Palette(false)}, "CharsOnline01"}});
+  TempDir dir;
+  WriteBytes(dir.Str("ssx3.iso"), BuildIso("SSX3", {{"", "SYSTEM.CNF", Bytes("BOOT2 = cdrom0:\\SLUS_207.72;1\n")},
+                                                    {"DATA/UI", "CHARPIC.BIG", characters},
+                                                    {"DATA/UI", "COURSPIC.BIG", courses},
+                                                    {"DATA/UI", "FE_1.SSH", headShots}}));
+  vfs::IsoImage image;
+  CHECK(image.Open(dir.Str("ssx3.iso")));
+  std::filesystem::create_directories(dir.path / "files");
+  std::filesystem::create_directories(dir.path / "art");
+  std::atomic<bool> cancel{false};
+  install::ImportContext ctx{image, dir.Str("files"), cancel, {}, {}, dir.Str("art")};
+  CHECK(games::ssx3::Importer().Unpack(ctx));  // a broken picture never fails the install
+
+  Image picture;
+  std::vector<u8> bytes;
+  CHECK(platform::ReadFile(dir.Str("art/characters/zoe.tga"), bytes) && DecodeTga(bytes, picture));
+  CHECK(picture.width == 32 && picture.height == 16);  // the large one, not the small
+  CHECK(!platform::PathExists(dir.Str("art/characters/mac.tga")));
+  CHECK(platform::ReadFile(dir.Str("art/characters/myth.tga"), bytes) && DecodeTga(bytes, picture));
+  CHECK(picture.width == 100 && picture.height == 128);  // one cell of the head-shot sheet
+  CHECK(!platform::PathExists(dir.Str("art/characters/legend.tga")));  // its sheet is not on this disc
+  CHECK(platform::ReadFile(dir.Str("art/courses/ARA1.tga"), bytes) && DecodeTga(bytes, picture));
+  CHECK(picture.width == 16 && picture.height == 16);
+}
+
+// --- Canvas images -----------------------------------------------------------------
+SSX_TEST(CanvasLoadsImagesWithMipsAndBatchesByImage) {
+  TempDir dir;
+  WriteBytes(dir.Str("a.tga"), EncodeTga(Solid(64, 32, 255, 255, 255, 255)));
+  WriteBytes(dir.Str("b.tga"), EncodeTga(Solid(16, 16, 255, 0, 0, 128)));
+  rhi::DeviceDesc desc;
+  desc.backend = rhi::Backend::Null;
+  auto device = rhi::CreateDevice(desc);
+  render::FontAtlas fonts(*device, 256);
+  render::Canvas canvas(*device, fonts);
+  CHECK(canvas.Init("unused"));
+
+  const render::CanvasImage* a = canvas.LoadImageFile(dir.Str("a.tga"));
+  const render::CanvasImage* b = canvas.LoadImageFile(dir.Str("b.tga"));
+  CHECK(a && a->width == 64 && a->levels.size() == 3);  // 64x32, 32x16, 16x8
+  CHECK(canvas.LoadImageFile(dir.Str("a.tga")) == a);   // cached
+  CHECK(canvas.LoadImageFile(dir.Str("missing.tga")) == nullptr);
+  if (!a || !b) return;
+
+  canvas.Begin(800, 600);
+  canvas.DrawImage(*a, Rect(0, 0, 64, 32));
+  canvas.FillRect(Rect(0, 0, 10, 10), Color(1, 1, 1, 1));  // shapes don't break the batch
+  canvas.DrawImage(*a, Rect(100, 0, 64, 32));
+  CHECK_EQ(canvas.DrawCommandCount(), 1u);
+  canvas.DrawImage(*b, Rect(200, 0, 16, 16));  // a different image needs its own draw
+  CHECK_EQ(canvas.DrawCommandCount(), 2u);
+
+  rhi::CommandList* cl = device->BeginFrame();
+  CHECK(cl != nullptr);
+  if (cl) {
+    canvas.Upload(*cl);
+    cl->BeginRenderingBackbuffer({});
+    canvas.Draw(*cl);
+    cl->EndRendering();
+    device->EndFrame();
+  }
+}

@@ -1,0 +1,7 @@
+add_library(ssx_core STATIC
+  src/image.cpp
+  src/log.cpp
+  src/sha1.cpp
+)
+target_include_directories(ssx_core PUBLIC include)
+ssx_target_defaults(ssx_core)

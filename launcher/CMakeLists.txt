@@ -1,0 +1,14 @@
+add_library(ssx_launcher STATIC
+  src/event_lobby_screen.cpp
+  src/game_catalog.cpp
+  src/install_controller.cpp
+  src/launcher_app.cpp
+  src/launcher_screen.cpp
+  src/online_screen.cpp
+  src/screen_common.cpp
+  src/settings.cpp
+  src/settings_screen.cpp
+)
+target_include_directories(ssx_launcher PUBLIC include PRIVATE src)
+target_link_libraries(ssx_launcher PUBLIC ssx_ui ssx_install)
+ssx_target_defaults(ssx_launcher)

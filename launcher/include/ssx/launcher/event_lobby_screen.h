@@ -1,0 +1,203 @@
+#pragma once
+
+#include "ssx/launcher/game_catalog.h"
+#include "ssx/launcher/settings.h"
+#include "ssx/render/canvas.h"
+#include "ssx/ui/context.h"
+#include "ssx/ui/theme.h"
+
+#include <array>
+#include <string>
+#include <vector>
+
+namespace ssx::launcher {
+
+// What an event can be set up with, per installed game. The real lists come from each
+// game's content provider once games can be hosted (ROADMAP Phase 9); the launcher never
+// names a game's maps or characters itself.
+// A map (course) as the lobby shows it.
+// `image` is a picture for each: relative to the game's art folder in GameEventLists
+// (e.g. "courses/ARA1.tga"), a full path once BuildLobbyContent has resolved it, empty if none.
+struct LobbyMap {
+  std::string name;
+  std::string detail;  // a short line beside it, e.g. "Peak 1 · Race"; may be empty
+  std::string image;
+  bool operator==(const LobbyMap&) const = default;
+};
+struct LobbyCharacter {
+  std::string name;
+  std::string image;
+  bool operator==(const LobbyCharacter&) const = default;
+};
+
+struct LobbyGame {
+  std::string id;    // game id, e.g. "ssx3"
+  std::string name;  // shown to the player
+  std::vector<LobbyMap> maps;
+  std::vector<LobbyCharacter> characters;
+  // Lists that are numbered stand-ins (the game gave none); the screen says so.
+  bool placeholderMaps = false;
+  bool placeholderCharacters = false;
+};
+struct LobbyContent {
+  std::vector<LobbyGame> games;
+  // Player-made content (mod support, ROADMAP); none yet.
+  std::vector<LobbyMap> customMaps;
+  std::vector<LobbyCharacter> customCharacters;
+};
+
+// Lists a game supplies for its events. The app gathers these from the game modules; an
+// empty list means the game gave none.
+struct GameEventLists {
+  std::string gameId;
+  std::vector<LobbyMap> maps;
+  std::vector<LobbyCharacter> characters;
+};
+
+// The lobby's content: every installed game, with the lists its module gave and numbered
+// stand-ins for the rest. Pictures resolve against each entry's art folder (GameEntry::artDir);
+// without one they are dropped.
+LobbyContent BuildLobbyContent(const std::vector<GameEntry>& entries, const std::vector<GameEventLists>& lists);
+
+// Event settings every SSX game shares. Game-specific ones arrive with the host API.
+enum class EventType { Race, Freestyle, Count };
+const char* EventTypeName(EventType type);
+inline constexpr int kMaxOpponents = 5;
+struct EventSettings {
+  EventType type = EventType::Race;
+  int opponents = kMaxOpponents;  // computer-controlled riders; a full field by default
+};
+
+// Single Event uses this lobby locally; Online Play is meant to reuse it with a bigger lobby
+// and remote players.
+enum class LobbyKind { SingleEvent, Online };
+
+// An entry picked from a tabbed list: a tab per installed game, then Custom. Maps and
+// characters are not tied to the event's game: mixing them is the point of SSX Online.
+struct ListChoice {
+  int tab = 0;    // index into LobbyContent::games, or games.size() for Custom
+  int index = 0;  // into that tab's list
+  bool operator==(const ListChoice&) const = default;
+};
+using MapChoice = ListChoice;
+using CharacterChoice = ListChoice;
+
+// One seat in the lobby. Seat 0 is the host (keyboard or whichever controller drives the
+// menus); seats after it are splitscreen guests, each on a controller of their own.
+inline constexpr int kMaxLocalPlayers = 2;
+struct LobbySeat {
+  bool taken = false;
+  ui::InputSource source = ui::kNoInputSource;  // the device a guest plays on
+  CharacterChoice character;
+};
+
+enum class LobbyAction { None, Back, Start, Outfits, Leaderboard };
+struct LobbyResult {
+  LobbyAction action = LobbyAction::None;
+};
+
+// Lobby in the spirit of a console shooter's pre-game lobby:
+//   top right     X: leave the lobby
+//   left          Game, Map, Character, Outfits, Event settings, Leaderboard
+//   below that    the selected character and map
+//   right         who is in the lobby; another controller joins with Start (splitscreen)
+//   bottom right  Start
+// Map opens a dropdown and Character a popup of portraits, each with a tab per installed
+// game plus Custom. Event settings swap the left list for their own rows. Back closes
+// whichever is open, then leaves.
+//
+// Guests' controllers are claimed (InputFrame::claimedNav): Left/Right on theirs steps
+// through the characters of the game their character is from, and their back button gives
+// up the seat. They never move the host's menu focus.
+class EventLobbyScreen {
+public:
+  EventLobbyScreen(ui::Theme theme, LobbyKind kind);
+
+  // Keeps the selections where the same game, map and character still exist.
+  void SetContent(LobbyContent content);
+  const LobbyContent& Content() const { return content_; }
+
+  // Call when the lobby opens: clears guests and closes any open panel.
+  void Reset();
+
+  LobbyResult Update(ui::Context& ui, render::Canvas& canvas, const OnlineSettings& online);
+
+  int Game() const { return game_; }
+  const MapChoice& Map() const { return map_; }
+  // Name and detail of the selected map, and the game (or "Custom") it comes from; empty if none.
+  std::string MapName() const;
+  std::string MapDetail() const;
+  std::string MapSourceName() const;
+  const LobbySeat& Seat(int i) const { return seats_[static_cast<size_t>(i)]; }
+  // A seat's character, and the game (or "Custom") it comes from; empty if none.
+  std::string CharacterName(int seat) const;
+  std::string CharacterSourceName(int seat) const;
+  int PlayerCount() const;
+  // Devices the app should claim for guests (InputMapper::SetClaimedSources).
+  std::vector<ui::InputSource> GuestSources() const;
+  const EventSettings& Settings() const { return settings_; }
+  bool InEventSettings() const { return panel_ == Panel::EventSettings; }
+  bool MapPickerOpen() const { return panel_ == Panel::MapPicker; }
+  bool CharacterPickerOpen() const { return panel_ == Panel::CharacterPicker; }
+  // The tab showing in whichever picker is open.
+  int PickerTab() const { return pickerTab_; }
+
+  enum class Item { Game, Map, Character, Outfits, EventSettings, Leaderboard, Count };
+  static ui::WidgetId ItemId(Item item);
+  static ui::WidgetId StartId();
+  static ui::WidgetId CloseId();
+  static ui::WidgetId SettingsDoneId();
+  static ui::WidgetId MapTabId(int tab);
+  static ui::WidgetId MapEntryId(int index);
+  static ui::WidgetId CharacterTabId(int tab);
+  static ui::WidgetId CharacterEntryId(int index);
+  static ui::WidgetId ScrollBarId();
+  // First visible map, or first visible row of characters, in the open picker.
+  int PickerScroll() const { return pickerScroll_; }
+
+private:
+  enum class Panel { None, EventSettings, MapPicker, CharacterPicker };
+  struct Frame;
+  void HandleSeats(const ui::InputFrame& in);
+  void DrawMenu(Frame& f, LobbyResult& result);
+  void DrawEventSettings(Frame& f);
+  void DrawMapPicker(Frame& f);
+  void DrawCharacterPicker(Frame& f);
+  // The tab bar both pickers share; `count` is the number of entries in the shown tab, for
+  // the link down into them. Moving onto a tab switches to it (SyncTabWithFocus, called
+  // before the entries are laid out).
+  void DrawTabs(Frame& f, float x, float y, float width, ui::WidgetId (*tabId)(int), ui::WidgetId down);
+  void SyncTabWithFocus(ui::Context& ui, ui::WidgetId (*tabId)(int));
+  void DrawPreviews(Frame& f);
+  void DrawLobby(Frame& f, const OnlineSettings& online);
+  void OpenPanel(Panel panel);
+  void ClosePanel();
+  const LobbyGame* CurrentGame() const;
+  const std::vector<LobbyMap>* TabMaps(int tab) const;
+  const std::vector<LobbyCharacter>* TabCharacters(int tab) const;
+  // The selected map's and a seat's character's picture paths; empty if none.
+  std::string MapImage() const;
+  std::string CharacterImage(int seat) const;
+  std::string TabName(int tab) const;
+  int CustomTab() const { return static_cast<int>(content_.games.size()); }
+  int TabCount() const { return CustomTab() + 1; }
+
+  ui::Theme theme_;
+  LobbyKind kind_;
+  LobbyContent content_;
+  int game_ = 0;
+  MapChoice map_;
+  EventSettings settings_;
+  std::array<LobbySeat, kMaxLocalPlayers> seats_{};
+  ui::InputSource hostSource_ = ui::kNoInputSource;
+  Panel panel_ = Panel::None;
+  Panel closedPanel_ = Panel::None;  // just closed: put focus back on the row that opened it
+  bool focusPanel_ = false;          // just opened: put focus inside it
+  int pickerTab_ = 0;
+  int pickerScroll_ = 0;  // first visible map, or first visible row of characters
+  // Focus seen last frame in the open picker: the list follows focus only when it moves, so
+  // scrolling with the wheel or the scroll bar is not undone.
+  ui::WidgetId pickerFocus_ = ui::kNoWidget;
+};
+
+}  // namespace ssx::launcher

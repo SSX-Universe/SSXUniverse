@@ -1,0 +1,889 @@
+#include "ssx/games/ssx3/events.h"
+#include "ssx/games/ssx3/importer.h"
+#include "ssx/install/library.h"
+#include "ssx/launcher/launcher_app.h"
+#include "ssx/platform/filesystem.h"
+#include "ssx/rhi/device.h"
+#include "test_catalog.h"
+#include "test_framework.h"
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <random>
+#include <thread>
+
+using namespace ssx;
+using namespace ssx::launcher;
+
+namespace {
+
+struct AppHarness {
+  std::unique_ptr<rhi::Device> device;
+  std::unique_ptr<render::FontAtlas> fonts;
+  std::unique_ptr<render::Canvas> canvas;
+  ui::Context ctx;
+  std::unique_ptr<LauncherApp> app;
+
+  explicit AppHarness(InstallController* installer = nullptr) {
+    rhi::DeviceDesc desc;
+    desc.backend = rhi::Backend::Null;
+    desc.width = 1920;
+    desc.height = 1080;
+    device = rhi::CreateDevice(desc);
+    fonts = std::make_unique<render::FontAtlas>(*device, 1024);
+    ui::Theme theme;
+    auto load = [&](const char* file) {
+      std::vector<u8> bytes;
+      platform::ReadFile(std::string(SSX_ASSETS_DIR) + "/fonts/" + file, bytes);
+      return fonts->AddFont(file, std::move(bytes));
+    };
+    theme.fontRegular = load("BarlowCondensed-Regular.ttf");
+    theme.fontSemiBold = load("BarlowCondensed-SemiBold.ttf");
+    theme.fontBold = load("BarlowCondensed-Bold.ttf");
+    canvas = std::make_unique<render::Canvas>(*device, *fonts);
+    canvas->Init("unused");
+
+    SettingsEnvironment env;
+    env.renderer = "Null";
+    env.gpuDrivers = {"vulkan", "direct3d12"};
+    env.displayModes = {{1920, 1080, 60}, {1600, 900, 60}, {1280, 720, 60}};
+    env.desktopWidth = 1920;
+    env.desktopHeight = 1080;
+    app = std::make_unique<LauncherApp>(test::MockCatalog(), theme, Settings{}, std::move(env), "", installer);
+  }
+
+  AppResult Frame(const ui::InputFrame& in = {}) {
+    canvas->Begin(1920, 1080);
+    ctx.BeginFrame(in, {1920, 1080}, 1.0f, 1.0f / 60.0f);
+    const AppResult r = app->Update(ctx, *canvas);
+    ctx.EndFrame();
+    return r;
+  }
+  AppResult Press(bool up, bool down, bool left, bool right, bool accept, bool back = false) {
+    ui::InputFrame in;
+    in.navUp = up;
+    in.navDown = down;
+    in.navLeft = left;
+    in.navRight = right;
+    in.navAccept = accept;
+    in.navCancel = back;
+    return Frame(in);
+  }
+  AppResult Key(platform::Key key) {
+    ui::InputFrame in;
+    in.keyPressed = key;
+    return Frame(in);
+  }
+  AppResult Type(const std::string& text, int backspaces = 0) {
+    ui::InputFrame in;
+    in.text = text;
+    in.backspaces = backspaces;
+    return Frame(in);
+  }
+};
+
+}  // namespace
+
+// --- SSX Online -----------------------------------------------------------
+SSX_TEST(PlayOnSsxOnlineOpensItsMenu) {
+  AppHarness h;
+  h.app->Main().Select(static_cast<int>(h.app->Main().Entries().size()) - 1);
+  h.Frame();
+  h.Press(false, false, false, true, false);  // list -> settings gear
+  h.Press(false, true, false, false, false);  // -> Play
+  const AppResult r = h.Press(false, false, false, false, true);
+  CHECK(r.action == AppAction::None);  // handled inside the launcher, not a game launch
+  CHECK(h.app->InOnline());
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::OnlinePlay));  // the top option
+}
+
+SSX_TEST(OnlineModesSayTheyAreComingAndFocusReturns) {
+  AppHarness h;
+  h.app->OpenOnline();
+  h.Frame();
+  h.Frame();
+  h.Press(false, true, false, false, false);  // Online Play -> Single Event
+  h.Press(false, true, false, false, false);  // -> Tournament
+  h.Press(false, false, false, false, true);  // choose it
+  CHECK(h.app->DialogOpen());
+  h.Frame();
+  h.Press(false, false, false, false, false, true);  // Back closes the dialog
+  CHECK(!h.app->DialogOpen());
+  CHECK(h.app->InOnline());
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::Tournament));
+}
+
+SSX_TEST(OnlinePlayNeedsAUsername) {
+  AppHarness h;
+  h.app->OpenOnline();
+  h.Frame();
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::OnlinePlay));  // first on the menu
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->DialogOpen());
+  h.Frame();
+  h.Press(false, false, false, false, true);  // OK
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());  // sent straight to the box
+}
+
+SSX_TEST(UsernameBoxTypesWithoutMovingFocusAndIsSanitised) {
+  AppHarness h;
+  h.app->OpenOnline();
+  h.Frame();
+  h.Frame();
+  for (int i = 0; i < 4; ++i) h.Press(false, true, false, false, false);  // down past the last mode -> username
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());
+  h.Press(false, false, false, false, true);  // start editing
+  CHECK(h.app->OnlineUi().EditingUsername());
+  h.Frame();
+  CHECK(h.ctx.TextInputActive());
+
+  h.Type("Mac  Fraser!x", 1);                 // typed, then one Backspace
+  h.Press(true, false, false, false, false);  // arrow keys must not move focus while typing
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());
+  h.Key(platform::Key::Enter);                // done
+  CHECK(!h.app->OnlineUi().EditingUsername());
+  h.Frame();
+  CHECK(!h.ctx.TextInputActive());
+  CHECK(h.app->GetSettings().online.username == "Mac Fraser");
+
+  h.Press(false, false, false, false, false, true);  // Back to the main screen
+  CHECK(!h.app->InOnline());
+}
+
+SSX_TEST(UsernameStopsAtSixteenCharacters) {
+  AppHarness h;
+  h.app->OpenOnline();
+  h.Frame();
+  h.Frame();
+  for (int i = 0; i < 4; ++i) h.Press(false, true, false, false, false);
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.Type("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+  h.Key(platform::Key::Enter);
+  CHECK(h.app->GetSettings().online.username == "ABCDEFGHIJKLMNOP");
+}
+
+SSX_TEST(GearOpensSettingsAndBackReturns) {
+  AppHarness h;
+  h.Frame();
+  h.Press(false, false, false, true, false);  // list -> settings gear
+  h.Press(false, false, false, false, true);  // accept
+  CHECK(h.app->InSettings());
+  h.Frame();
+  h.Press(false, false, false, false, false, true);  // back
+  CHECK(!h.app->InSettings());
+}
+
+SSX_TEST(VSyncToggleChangesTheSetting) {
+  AppHarness h;
+  h.app->OpenSettings(SettingsPage::Graphics);
+  h.Frame();
+  h.Frame();
+  CHECK(h.app->GetSettings().graphics.vsync);
+  h.Press(false, false, false, true, false);  // tab -> Graphics API (the Renderer row is read-only)
+  h.Press(false, true, false, false, false);  // -> VSync
+  h.Press(false, false, false, false, true);  // toggle
+  CHECK(!h.app->GetSettings().graphics.vsync);
+}
+
+SSX_TEST(GraphicsApiChoiceCyclesThroughDrivers) {
+  AppHarness h;
+  h.app->OpenSettings(SettingsPage::Graphics);
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);  // -> Graphics API (Automatic)
+  h.Press(false, false, false, true, false);  // -> Vulkan
+  CHECK(h.app->GetSettings().graphics.gpuDriver == "vulkan");
+  h.Press(false, false, false, true, false);  // -> Direct3D 12
+  CHECK(h.app->GetSettings().graphics.gpuDriver == "direct3d12");
+  h.Press(false, false, false, true, false);  // wraps to Automatic
+  CHECK(h.app->GetSettings().graphics.gpuDriver.empty());
+}
+
+SSX_TEST(LeftAndRightChangeAnOptionWithoutLeavingTheRow) {
+  AppHarness h;
+  h.app->OpenSettings(SettingsPage::Graphics);
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);  // -> Graphics API
+  h.Press(false, true, false, false, false);  // -> VSync
+  h.Press(false, true, false, false, false);  // -> Frame rate limit
+  h.Press(false, false, false, true, false);  // Unlimited -> 30
+  h.Press(false, false, false, true, false);  // 30 -> 60
+  CHECK_EQ(h.app->GetSettings().graphics.frameLimit, 60);
+  h.Press(false, false, true, false, false);  // 60 -> 30
+  CHECK_EQ(h.app->GetSettings().graphics.frameLimit, 30);
+}
+
+SSX_TEST(SliderStepsWithLeftAndRight) {
+  AppHarness h;
+  h.app->OpenSettings(SettingsPage::Audio);
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);  // tab -> Master volume
+  h.Press(false, false, true, false, false);  // 80 -> 75
+  CHECK_EQ(h.app->GetSettings().audio.master, 75);
+  for (int i = 0; i < 30; ++i) h.Press(false, false, false, true, false);
+  CHECK_EQ(h.app->GetSettings().audio.master, 100);
+}
+
+SSX_TEST(RebindingAKeySwapsWithTheActionThatHadIt) {
+  AppHarness h;
+  h.app->OpenSettings(SettingsPage::Controls);
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);  // tab -> Stick deadzone
+  h.Press(false, true, false, false, false);  // -> Swap buttons
+  h.Press(false, true, false, false, false);  // -> Menu up
+  h.Press(false, false, false, false, true);  // start listening
+  CHECK(h.app->SettingsUi().CapturingKey());
+  h.Key(platform::Key::W);
+  CHECK(!h.app->SettingsUi().CapturingKey());
+  CHECK(h.app->GetSettings().controls.KeyFor(MenuAction::Up) == platform::Key::W);
+
+  h.Press(false, true, false, false, false);  // -> Menu down
+  h.Press(false, false, false, false, true);
+  h.Key(platform::Key::W);                    // W moves to Down; Up takes Down's old key
+  CHECK(h.app->GetSettings().controls.KeyFor(MenuAction::Down) == platform::Key::W);
+  CHECK(h.app->GetSettings().controls.KeyFor(MenuAction::Up) == platform::Key::Down);
+}
+
+SSX_TEST(EscapeCancelsListeningWithoutLeavingSettings) {
+  AppHarness h;
+  h.app->OpenSettings(SettingsPage::Controls);
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);
+  h.Press(false, true, false, false, false);
+  h.Press(false, true, false, false, false);
+  h.Press(false, false, false, false, true);  // listening on Menu up
+  ui::InputFrame esc;
+  esc.keyPressed = platform::Key::Escape;
+  esc.navCancel = true;  // Esc is also bound to Back
+  h.Frame(esc);
+  CHECK(!h.app->SettingsUi().CapturingKey());
+  CHECK(h.app->InSettings());
+  CHECK(h.app->GetSettings().controls.KeyFor(MenuAction::Up) == platform::Key::Up);
+}
+
+SSX_TEST(AspectRatioRowCyclesPresets) {
+  AppHarness h;
+  h.app->OpenSettings(SettingsPage::Display);
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);  // -> Window mode
+  h.Press(false, true, false, false, false);  // -> Resolution
+  h.Press(false, true, false, false, false);  // -> Aspect ratio
+  h.Press(false, false, false, true, false);  // Fill window -> 4:3
+  CHECK(h.app->GetSettings().display.aspectRatio == "4:3");
+  h.Press(false, false, true, false, false);  // back to Fill window
+  h.Press(false, false, true, false, false);  // wraps to 32:9
+  CHECK(h.app->GetSettings().display.aspectRatio == "32:9");
+}
+
+SSX_TEST(ResolutionIsDisabledInBorderlessMode) {
+  AppHarness h;
+  h.app->MutableSettings().display.mode = platform::WindowMode::Borderless;
+  h.app->OpenSettings(SettingsPage::Display);
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);  // -> Window mode
+  h.Press(false, true, false, false, false);  // Down skips the disabled Resolution row -> Aspect ratio
+  h.Press(false, true, false, false, false);  // -> Reset
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->GetSettings().display.mode == platform::WindowMode::Windowed);  // reset to defaults
+}
+
+// --- Per-game settings -----------------------------------------------------
+SSX_TEST(GamesPageStartsOnTheSelectedGame) {
+  AppHarness h;
+  h.app->Main().Select(2);  // SSX 3
+  h.app->OpenSettings(SettingsPage::Games);
+  h.Frame();
+  CHECK(h.app->SettingsUi().SelectedGame() == "ssx3");
+}
+
+SSX_TEST(GameTabsSelectAsFocusMovesAndSkipSsxOnline) {
+  AppHarness h;
+  h.app->Main().Select(5);  // SSX (2012), the last game
+  h.app->OpenSettings(SettingsPage::Games);
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);  // side bar -> the selected game's tab
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId("ssx2012"));
+  h.Press(false, false, false, true, false);  // nothing further right: there is no SSX Online tab
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId("ssx2012"));
+  h.Press(false, false, true, false, false);  // Left selects SSX Blur
+  CHECK(h.app->SettingsUi().SelectedGame() == "blur");
+}
+
+SSX_TEST(UninstallRowOnlyForInstalledGames) {
+  AppHarness h;
+  h.app->Main().Select(0);  // SSX (2000): not installed
+  h.app->OpenSettings(SettingsPage::Games);
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);  // side bar -> SSX (2000) tab
+  h.Press(false, true, false, false, false);  // Down: nothing below to reach
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId("ssx"));
+  h.Press(false, false, false, true, false);  // -> SSX Tricky (installed)
+  h.Press(false, true, false, false, false);  // -> Uninstall
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::UninstallId());
+  h.Press(true, false, false, false, false);  // Up returns to Tricky's tab, not the nearest one
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId("tricky"));
+}
+
+namespace {
+// A library on disk holding a fake SSX 3 install: just a record and a file, no game data.
+struct FakeLibrary {
+  std::filesystem::path root;
+  std::filesystem::path original;  // stands in for the player's ISO, which must survive
+  FakeLibrary() {
+    std::random_device rd;
+    root = std::filesystem::temp_directory_path() / ("ssx_universe_test_" + std::to_string(rd()));
+    const auto paths = install::InstallPaths::For(root.string(), "ssx3", "ps2-ntsc-u");
+    platform::CreateDirectories(paths.files);
+    platform::CreateDirectories(platform::JoinPath(paths.root, "image"));
+    platform::WriteFile(platform::JoinPath(paths.files, "DUMMY.BIN"), "synthetic");
+    platform::WriteFile(paths.image, "synthetic image");
+    install::Manifest m;
+    m.gameId = "ssx3";
+    m.versionId = "ps2-ntsc-u";
+    m.bootSerial = "SLUS_207.72";
+    m.importerVersion = games::ssx3::Importer().ImporterVersion();  // current: no rebuild queued
+    platform::WriteFile(paths.manifest, install::SerializeManifest(m));
+    original = root.parent_path() / (root.filename().string() + "_original.iso");
+    platform::WriteFile(original.string(), "original");
+  }
+  ~FakeLibrary() {
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    std::filesystem::remove(original, ec);
+  }
+};
+}  // namespace
+
+SSX_TEST(InstallControllerUninstallsOffTheUiThread) {
+  FakeLibrary lib;
+  InstallController installer(lib.root.string(), {&games::ssx3::Importer()});
+  installer.Start(false);
+  CHECK(installer.IsInstalled("ssx3"));
+  CHECK(!installer.Uninstall("tricky"));  // not installed (and no importer)
+
+  std::vector<GameEntry> entries = CreateDefaultCatalog();
+  CHECK(installer.Uninstall("ssx3"));
+  CHECK(installer.Busy());
+  CHECK(!installer.Uninstall("ssx3"));  // one at a time
+  installer.Update(entries);
+  std::optional<InstallController::Finished> done;
+  for (int i = 0; i < 500 && !done; ++i) {
+    installer.Update(entries);
+    done = installer.TakeFinished();
+    if (!done) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  CHECK(done.has_value());
+  if (done) {
+    CHECK(done->ok);
+    CHECK(done->uninstall);
+  }
+  CHECK(!installer.IsInstalled("ssx3"));
+  CHECK(!installer.Busy());
+  CHECK(entries[2].state == InstallState::NotInstalled);
+  CHECK(!std::filesystem::exists(lib.root / "ssx3"));
+  CHECK(std::filesystem::exists(lib.original));
+}
+
+SSX_TEST(UninstallAsksFirstAndCancelKeepsTheGame) {
+  FakeLibrary lib;
+  InstallController installer(lib.root.string(), {&games::ssx3::Importer()});
+  installer.Start(false);
+  AppHarness h(&installer);
+  h.app->Main().Select(2);  // SSX 3
+  h.app->OpenSettings(SettingsPage::Games);
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);  // side bar -> SSX 3 tab
+  h.Press(false, true, false, false, false);  // -> Uninstall
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->DialogOpen());
+  h.Frame();
+  h.Press(false, false, false, false, true);  // Cancel is the focused, primary button
+  CHECK(!h.app->DialogOpen());
+  CHECK(h.app->InSettings());
+  CHECK(installer.IsInstalled("ssx3"));
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::UninstallId());
+
+  h.Press(false, false, false, false, true);  // ask again
+  h.Frame();
+  h.Press(false, false, true, false, false);  // Cancel -> Uninstall (buttons run right to left)
+  h.Press(false, false, false, false, true);
+  CHECK(!h.app->DialogOpen());
+  for (int i = 0; i < 500 && installer.Busy(); ++i) {
+    h.Frame();
+    if (installer.Busy()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  h.Frame();
+  CHECK(!installer.IsInstalled("ssx3"));
+  CHECK(h.app->Main().Entries()[2].state == InstallState::NotInstalled);
+  CHECK(!h.app->DialogOpen());  // success needs no message
+  CHECK(std::filesystem::exists(lib.original));
+}
+
+// --- Choosing a disc image ---------------------------------------------------
+SSX_TEST(InstallDialogOffersAFilePickerAndCancelKeepsItOpen) {
+  std::random_device rd;
+  const auto root = std::filesystem::temp_directory_path() / ("ssx_universe_test_" + std::to_string(rd()));
+  {
+    InstallController installer(root.string(), {&games::ssx3::Importer()});  // empty library
+    installer.Start(false);
+    AppHarness h(&installer);
+    h.app->Main().Select(2);  // SSX 3, not installed here
+    h.Frame();
+    h.Press(false, false, false, true, false);  // list -> settings gear
+    h.Press(false, true, false, false, false);  // -> Install
+    h.Press(false, false, false, false, true);
+    CHECK(h.app->DialogOpen());
+    h.Frame();
+    // No disc in a drive, so "Choose image..." is the focused, primary button.
+    const AppResult r = h.Press(false, false, false, false, true);
+    CHECK(r.action == AppAction::BrowseForImage);
+    CHECK(h.app->DialogOpen());  // stays up while the system picker is open
+    CHECK(h.Frame().action == AppAction::None);  // asked once, not every frame
+
+    h.app->OnFileChosen("");  // cancelled in the picker
+    h.Frame();
+    CHECK(h.app->DialogOpen());
+
+    h.app->OnFileChosen((root / "missing.iso").string());  // a file that can't be read
+    h.Frame();
+    CHECK(h.app->DialogOpen());  // replaced by the "can't be installed" message
+    h.Press(false, false, false, false, true);  // OK
+    CHECK(!h.app->DialogOpen());
+    CHECK(!installer.Busy());
+  }
+  std::error_code ec;
+  std::filesystem::remove_all(root, ec);
+}
+
+// --- Single Event lobby ------------------------------------------------------
+namespace {
+using Item = EventLobbyScreen::Item;
+
+ui::InputFrame From(ui::InputSource source, bool cancel = false) {
+  ui::InputFrame in;
+  in.navSource = source;
+  in.navCancel = cancel;
+  return in;
+}
+
+// A press on a claimed (guest) controller, as the input mapper reports it.
+ui::InputFrame Guest(ui::InputSource source, ui::NavButton button) {
+  ui::InputFrame in;
+  in.claimedNav.push_back({source, button});
+  return in;
+}
+}  // namespace
+
+SSX_TEST(LobbyContentListsOnlyInstalledGames) {
+  const LobbyContent c = BuildLobbyContent(test::MockCatalog(), {});  // Tricky and SSX 3 installed; Blur copying
+  CHECK_EQ(c.games.size(), 2u);
+  if (c.games.size() == 2) {
+    CHECK(c.games[0].id == "tricky");
+    CHECK(c.games[1].id == "ssx3");
+    CHECK(!c.games[1].maps.empty());
+    CHECK(!c.games[1].characters.empty());
+    CHECK(c.games[1].placeholderMaps);
+    CHECK(c.games[1].placeholderCharacters);
+  }
+}
+
+SSX_TEST(LobbyContentUsesTheListsAGameSupplies) {
+  const std::vector<LobbyMap> courses = {{"Course A", "Peak 1"}, {"Course B", ""}};
+  const LobbyContent c = BuildLobbyContent(test::MockCatalog(), {{"ssx3", courses, {}}, {"blur", {{"Not installed", ""}}, {}}});
+  CHECK_EQ(c.games.size(), 2u);
+  if (c.games.size() == 2) {
+    CHECK(c.games[0].placeholderMaps);  // Tricky gave nothing
+    CHECK(c.games[1].maps == courses);
+    CHECK(!c.games[1].placeholderMaps);
+    CHECK(c.games[1].placeholderCharacters);  // characters still stand-ins
+  }
+}
+
+SSX_TEST(GameOptionsShowOnTheGamesPageAndAreSaved) {
+  AppHarness h;
+  h.app->SetGameOptions({{"ssx3", {{"skip_intros", "Skip intro videos", false}, {"debug_menu", "Enable debug menu", true}}}});
+  h.app->OpenSettings(SettingsPage::Games);
+  h.app->SettingsUi().SelectGame("ssx3");
+  h.Frame();
+  h.ctx.SetFocus(SettingsScreen::GameTabId("ssx3"));
+  h.Frame();
+  h.Press(false, true, false, false, false);  // tab -> first option
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameOptionId("ssx3", "skip_intros"));
+  h.Press(false, false, false, false, true);  // turn it on
+  CHECK(GameOptionValue(h.app->MutableSettings().gameOptions, "ssx3", "skip_intros", false));
+  CHECK(GameOptionValue(h.app->MutableSettings().gameOptions, "ssx3", "debug_menu", true));  // untouched: the default
+  h.Press(true, false, false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId("ssx3"));  // back up to the selected game
+
+  Settings s;
+  SetGameOptionValue(s.gameOptions, "ssx3", "skip_intros", true);
+  SetGameOptionValue(s.gameOptions, "ssx", "debug_menu", false);
+  CHECK(ParseSettings(SerializeSettings(s)) == s);
+  std::vector<std::string> warnings;
+  const Settings odd = ParseSettings("game.ssx3 = true\ngame.SSX3.x = true\ngame.ssx3.skip_intros = maybe\n", &warnings);
+  CHECK(odd.gameOptions.empty());
+  CHECK_EQ(warnings.size(), 3u);
+}
+
+SSX_TEST(ModsPageHasATabPerGame) {
+  AppHarness h;
+  h.app->OpenSettings(SettingsPage::Mods);
+  h.app->SettingsUi().SelectGame("ssx3");
+  h.Frame();
+  h.ctx.SetFocus(SettingsScreen::GameTabId("ssx3"));
+  h.Frame();
+  h.Press(false, false, false, true, false);  // along the tabs
+  CHECK(h.app->SettingsUi().SelectedGame() != "ssx3");
+  CHECK(h.app->SettingsUi().Page() == SettingsPage::Mods);
+  h.Press(false, true, false, false, false);  // nothing below yet: stays on the tabs
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId(h.app->SettingsUi().SelectedGame()));
+}
+
+SSX_TEST(LobbyPicturesResolveAgainstTheInstallsArtFolder) {
+  std::vector<GameEntry> entries = test::MockCatalog();
+  const std::vector<GameEventLists> lists = {{"ssx3", {{"Course A", "", "courses/A.tga"}}, {{"Rider", "characters/rider.tga"}, {"No picture", ""}}}};
+  CHECK(BuildLobbyContent(entries, lists).games[1].maps[0].image.empty());  // no art folder known: no picture
+  for (GameEntry& e : entries) {
+    if (e.id == "ssx3") e.artDir = "lib/ssx3/v/art";
+  }
+  const LobbyContent c = BuildLobbyContent(entries, lists);
+  CHECK(c.games[1].maps[0].image == platform::JoinPath("lib/ssx3/v/art", "courses/A.tga"));
+  CHECK(c.games[1].characters[0].image == platform::JoinPath("lib/ssx3/v/art", "characters/rider.tga"));
+  CHECK(c.games[1].characters[1].image.empty());
+}
+
+SSX_TEST(Ssx3SuppliesItsEventCourses) {
+  const std::vector<games::ssx3::EventCourse>& courses = games::ssx3::EventCourses();
+  CHECK(!courses.empty());
+  CHECK_EQ(courses.size(), 20u);
+  CHECK(std::string(courses.front().code) == "ARA1");
+  CHECK(std::string(courses.front().name) == "Snow Jam");
+  for (const games::ssx3::EventCourse& course : courses) CHECK(course.peak >= 1 && course.peak <= 3);
+
+  const std::vector<games::ssx3::EventCharacter>& characters = games::ssx3::EventCharacters();
+  CHECK_EQ(characters.size(), 30u);
+  // Known ids are unique and in order; unknown ones (-1) come first.
+  int last = -1;
+  for (const games::ssx3::EventCharacter& c : characters) {
+    if (c.id < 0) continue;
+    CHECK(c.id > last);
+    last = c.id;
+  }
+  CHECK(std::string(characters[19].name) == "Svelte Luther");  // id 19: same executable name as Luther
+}
+
+SSX_TEST(SingleEventOpensTheLobbyAndBackReturns) {
+  AppHarness h;
+  h.app->OpenOnline();
+  h.Frame();
+  h.Frame();
+  h.Press(false, true, false, false, false);  // Online Play -> Single Event
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->InLobby());
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Game));
+  CHECK_EQ(h.app->LobbyUi().Content().games.size(), 2u);
+  h.Frame(From(ui::kKeyboardSource, true));  // back
+  CHECK(h.app->InOnline());
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::SingleEvent));
+}
+
+SSX_TEST(LobbyChoicesCycleWithLeftAndRight) {
+  AppHarness h;
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);   // Tricky -> SSX 3
+  CHECK_EQ(h.app->LobbyUi().Game(), 1);
+  h.Press(false, false, true, false, false);   // and back
+  CHECK_EQ(h.app->LobbyUi().Game(), 0);
+  h.Press(false, false, true, false, false);   // wraps to the last game
+  CHECK_EQ(h.app->LobbyUi().Game(), 1);
+  // Changing the game keeps the character: characters mix across games.
+  CHECK(h.app->LobbyUi().Seat(0).character == (CharacterChoice{0, 0}));
+}
+
+SSX_TEST(CharacterPopupHasPortraitsAndATabPerGame) {
+  AppHarness h;
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.Frame();
+  for (int i = 0; i < 2; ++i) h.Press(false, true, false, false, false);  // -> Character
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Character));
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->LobbyUi().CharacterPickerOpen());
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::CharacterEntryId(0));  // on the current character
+  h.Press(false, false, false, true, false);  // along the row
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::CharacterEntryId(1));
+  h.Press(false, true, false, false, false);  // down a row (five to a row)
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::CharacterEntryId(6));
+  h.Press(true, false, false, false, false);
+  h.Press(true, false, false, false, false);  // up to the tabs
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::CharacterTabId(0));
+  h.Press(false, false, false, true, false);  // Tricky -> SSX 3
+  CHECK_EQ(h.app->LobbyUi().PickerTab(), 1);
+  h.Press(false, false, false, true, false);  // -> Custom: empty, focus stays on the tab
+  CHECK_EQ(h.app->LobbyUi().PickerTab(), 2);
+  h.Press(false, true, false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::CharacterTabId(2));
+  h.Press(false, false, true, false, false);  // back to SSX 3
+  h.Press(false, true, false, false, false);
+  h.Press(false, false, false, true, false);
+  h.Press(false, false, false, true, false);  // third character
+  h.Press(false, false, false, false, true);  // pick
+  CHECK(!h.app->LobbyUi().CharacterPickerOpen());
+  CHECK(h.app->LobbyUi().Seat(0).character == (CharacterChoice{1, 2}));
+  CHECK(h.app->LobbyUi().CharacterSourceName(0) == "SSX 3");
+  CHECK_EQ(h.app->LobbyUi().Game(), 0);  // the event's game is unchanged
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Character));
+
+  // Back closes the popup without changing the pick.
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.Press(false, false, false, true, false);
+  h.Frame(From(ui::kKeyboardSource, true));
+  CHECK(!h.app->LobbyUi().CharacterPickerOpen());
+  CHECK(h.app->InLobby());
+  CHECK(h.app->LobbyUi().Seat(0).character == (CharacterChoice{1, 2}));
+}
+
+SSX_TEST(PickersScrollWithTheWheelAndTheScrollBar) {
+  AppHarness h;
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.Frame();
+  h.Press(false, true, false, false, false);  // Game -> Map
+  h.Press(false, false, false, false, true);  // open the dropdown: ten stand-in maps, seven shown
+  h.Frame();
+  CHECK_EQ(h.app->LobbyUi().PickerScroll(), 0);
+
+  ui::InputFrame wheel;
+  wheel.mousePos = {400, 600};  // over the list
+  wheel.wheel = -1.0f;          // towards the user: down
+  h.Frame(wheel);
+  CHECK_EQ(h.app->LobbyUi().PickerScroll(), 1);
+  h.Frame(wheel);
+  h.Frame(wheel);
+  h.Frame(wheel);
+  CHECK_EQ(h.app->LobbyUi().PickerScroll(), 3);  // stops at the end
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::MapEntryId(0));  // the wheel never moves focus
+  h.Frame();
+  CHECK_EQ(h.app->LobbyUi().PickerScroll(), 3);  // and focus does not pull the list back
+
+  // Drag the scroll bar (right edge of the list) to the top.
+  ui::InputFrame press;
+  press.mousePos = {704, 800};
+  press.mousePressed = press.mouseDown = true;
+  h.Frame(press);
+  ui::InputFrame drag;
+  drag.mousePos = {704, 400};
+  drag.mouseMoved = drag.mouseDown = true;
+  h.Frame(drag);
+  CHECK_EQ(h.app->LobbyUi().PickerScroll(), 0);
+  ui::InputFrame release;
+  release.mousePos = {704, 400};
+  release.mouseReleased = true;
+  h.Frame(release);
+  CHECK(h.app->LobbyUi().MapPickerOpen());  // the bar is not a click outside the panel
+
+  // A wheel over the character popup scrolls its rows.
+  h.Press(false, false, false, false, false, true);  // close the dropdown
+  h.Frame();
+  h.Press(false, true, false, false, false);  // -> Character
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK(h.app->LobbyUi().CharacterPickerOpen());
+  wheel.mousePos = {960, 540};
+  h.Frame(wheel);
+  CHECK_EQ(h.app->LobbyUi().PickerScroll(), 0);  // eight stand-ins: two rows, nothing to scroll
+}
+
+SSX_TEST(MapDropdownHasATabPerGameAndCustom) {
+  AppHarness h;
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.Frame();
+  CHECK(h.app->LobbyUi().Map() == (MapChoice{0, 0}));
+  CHECK(h.app->LobbyUi().MapSourceName() == "SSX Tricky");
+  h.Press(false, true, false, false, false);  // Game -> Map
+  h.Press(false, false, false, false, true);  // open the dropdown
+  CHECK(h.app->LobbyUi().MapPickerOpen());
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::MapEntryId(0));  // on the selected map
+  for (int i = 0; i < 8; ++i) h.Press(false, true, false, false, false);  // past the visible rows
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::MapEntryId(8));
+  for (int i = 0; i < 9; ++i) h.Press(true, false, false, false, false);  // back up to the tabs
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::MapTabId(0));
+  h.Press(false, false, false, true, false);  // Tricky -> SSX 3
+  CHECK_EQ(h.app->LobbyUi().PickerTab(), 1);
+  h.Press(false, false, false, true, false);  // -> Custom, the last tab
+  CHECK_EQ(h.app->LobbyUi().PickerTab(), 2);
+  h.Press(false, true, false, false, false);  // Custom has no maps yet: focus stays on its tab
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::MapTabId(2));
+  h.Press(false, false, true, false, false);  // back to SSX 3
+  h.Press(false, true, false, false, false);
+  h.Press(false, true, false, false, false);  // second map
+  h.Press(false, false, false, false, true);  // pick it
+  CHECK(!h.app->LobbyUi().MapPickerOpen());
+  CHECK(h.app->LobbyUi().Map() == (MapChoice{1, 1}));
+  CHECK(h.app->LobbyUi().MapSourceName() == "SSX 3");
+  CHECK_EQ(h.app->LobbyUi().Game(), 0);  // a map from another game doesn't change the event's game
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Map));
+
+  // Back closes the dropdown without changing the map, then leaves focus on Map.
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->LobbyUi().MapPickerOpen());
+  h.Frame();
+  h.Press(false, true, false, false, false);
+  h.Frame(From(ui::kKeyboardSource, true));
+  CHECK(!h.app->LobbyUi().MapPickerOpen());
+  CHECK(h.app->InLobby());
+  CHECK(h.app->LobbyUi().Map() == (MapChoice{1, 1}));
+}
+
+SSX_TEST(EventSettingsReplaceTheListAndBackReturns) {
+  AppHarness h;
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.Frame();
+  for (int i = 0; i < 4; ++i) h.Press(false, true, false, false, false);  // -> Event settings
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::EventSettings));
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->LobbyUi().InEventSettings());
+  h.Frame();
+  h.Press(false, false, false, true, false);  // Race -> Freestyle
+  CHECK(h.app->LobbyUi().Settings().type == EventType::Freestyle);
+  h.Press(false, true, false, false, false);  // -> Opponents
+  CHECK_EQ(h.app->LobbyUi().Settings().opponents, 5);  // a full field by default
+  h.Press(false, false, true, false, false);  // 5 -> 4
+  CHECK_EQ(h.app->LobbyUi().Settings().opponents, 4);
+  h.Frame(From(ui::kKeyboardSource, true));    // back closes the settings, not the lobby
+  CHECK(!h.app->LobbyUi().InEventSettings());
+  CHECK(h.app->InLobby());
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::EventSettings));
+}
+
+SSX_TEST(SecondControllerJoinsWithStartAndLeavesWithBack) {
+  AppHarness h;
+  h.app->OpenSingleEvent();
+  h.Frame(From(ui::kKeyboardSource));  // the host is on the keyboard
+  CHECK_EQ(h.app->LobbyUi().PlayerCount(), 1);
+
+  ui::InputFrame join;
+  join.startPressed = {5};  // gamepad 4
+  h.Frame(join);
+  CHECK_EQ(h.app->LobbyUi().PlayerCount(), 2);
+  CHECK_EQ(h.app->LobbyUi().Seat(1).source, 5u);
+  CHECK(h.app->LobbyUi().Seat(1).character != h.app->LobbyUi().Seat(0).character);
+  h.Frame(join);  // pressing Start again does nothing
+  CHECK_EQ(h.app->LobbyUi().PlayerCount(), 2);
+
+  CHECK(h.app->ClaimedSources() == std::vector<ui::InputSource>{5});
+
+  // The guest picks their own character on their controller; the host's menu doesn't move.
+  const ui::WidgetId hostFocus = h.ctx.FocusedId();
+  const CharacterChoice hostCharacter = h.app->LobbyUi().Seat(0).character;
+  const int guestCharacter = h.app->LobbyUi().Seat(1).character.index;
+  h.Frame(Guest(5, ui::NavButton::Right));
+  CHECK_EQ(h.app->LobbyUi().Seat(1).character.index, guestCharacter + 1);
+  h.Frame(Guest(5, ui::NavButton::Left));
+  h.Frame(Guest(5, ui::NavButton::Left));
+  CHECK_EQ(h.app->LobbyUi().Seat(1).character.index, guestCharacter - 1);
+  CHECK(h.app->LobbyUi().Seat(0).character == hostCharacter);
+  CHECK_EQ(h.ctx.FocusedId(), hostFocus);
+
+  h.Frame(Guest(5, ui::NavButton::Cancel));  // the guest's back button
+  CHECK_EQ(h.app->LobbyUi().PlayerCount(), 1);
+  CHECK(h.app->ClaimedSources().empty());
+  CHECK(h.app->InLobby());  // only the guest left
+
+  h.Frame(join);
+  ui::InputFrame unplug;
+  unplug.disconnected = {5};
+  h.Frame(unplug);
+  CHECK_EQ(h.app->LobbyUi().PlayerCount(), 1);
+}
+
+SSX_TEST(TheHostsOwnControllerCannotJoinAsAGuest) {
+  AppHarness h;
+  h.app->OpenSingleEvent();
+  h.Frame(From(3));  // host driving the menus with gamepad 2
+  ui::InputFrame start = From(3);
+  start.startPressed = {3};
+  h.Frame(start);
+  CHECK_EQ(h.app->LobbyUi().PlayerCount(), 1);
+  ui::InputFrame keyboard;
+  keyboard.startPressed = {ui::kKeyboardSource};
+  h.Frame(keyboard);
+  CHECK_EQ(h.app->LobbyUi().PlayerCount(), 1);
+}
+
+SSX_TEST(LobbyStartAndLeaderboardExplainWhatIsMissing) {
+  AppHarness h;
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.Frame();
+  for (int i = 0; i < 5; ++i) h.Press(false, true, false, false, false);  // -> Leaderboard
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Leaderboard));
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->DialogOpen());
+  h.Frame();
+  h.Press(false, false, false, false, true);  // OK
+  CHECK(!h.app->DialogOpen());
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Leaderboard));
+  h.Frame();  // the list registers again after the dialog
+  h.Press(false, true, false, false, false);  // down to Start, bottom right
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::StartId());
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->DialogOpen());
+  h.Frame();
+  h.Press(false, false, false, false, true);  // OK
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::StartId());
+}
+
+SSX_TEST(LobbyOutfitsExplainsWhereOutfitsWillComeFrom) {
+  AppHarness h;
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.Frame();
+  for (int i = 0; i < 3; ++i) h.Press(false, true, false, false, false);  // -> Outfits
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Outfits));
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->DialogOpen());
+  h.Frame();
+  h.Press(false, false, false, false, true);  // OK
+  CHECK(!h.app->DialogOpen());
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Outfits));
+}
+
+SSX_TEST(LobbyCloseButtonIsUpFromTheList) {
+  AppHarness h;
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Game));
+  h.Press(true, false, false, false, false);  // up to the X
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::CloseId());
+  h.Press(false, true, false, false, false);  // and back down
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Game));
+  h.Press(true, false, false, false, false);
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->InOnline());
+}

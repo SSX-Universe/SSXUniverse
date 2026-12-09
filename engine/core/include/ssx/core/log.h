@@ -1,0 +1,36 @@
+#pragma once
+
+#include <format>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace ssx::log {
+
+enum class Level { Debug, Info, Warn, Error };
+
+using Sink = void (*)(Level level, std::string_view message);
+
+// Replaces the default sink (stderr). Pass nullptr to restore the default.
+void SetSink(Sink sink);
+void SetMinLevel(Level level);
+void Write(Level level, std::string_view message);
+
+template <class... Args>
+void Debug(std::format_string<Args...> fmt, Args&&... args) {
+  Write(Level::Debug, std::format(fmt, std::forward<Args>(args)...));
+}
+template <class... Args>
+void Info(std::format_string<Args...> fmt, Args&&... args) {
+  Write(Level::Info, std::format(fmt, std::forward<Args>(args)...));
+}
+template <class... Args>
+void Warn(std::format_string<Args...> fmt, Args&&... args) {
+  Write(Level::Warn, std::format(fmt, std::forward<Args>(args)...));
+}
+template <class... Args>
+void Error(std::format_string<Args...> fmt, Args&&... args) {
+  Write(Level::Error, std::format(fmt, std::forward<Args>(args)...));
+}
+
+}  // namespace ssx::log

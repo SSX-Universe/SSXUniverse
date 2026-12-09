@@ -1,0 +1,251 @@
+#include "ssx/launcher/launcher_screen.h"
+
+#include "screen_common.h"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <string>
+
+namespace ssx::launcher {
+namespace {
+
+using detail::kBarWidth;
+using detail::kListTop;
+using detail::kRowGap;
+using detail::kRowHeight;
+using detail::kIconGap;
+using detail::kIconMargin;
+using detail::kIconSize;
+constexpr float kPlayWidth = 380.0f;
+constexpr float kPlayHeight = 100.0f;
+constexpr float kPlayMargin = 64.0f;
+constexpr float kLogoRightMargin = 120.0f;
+constexpr float kPi = 3.14159265f;
+
+std::string Upper(std::string s) {
+  for (char& c : s) {
+    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+  }
+  return s;
+}
+
+const char* StatusText(const GameEntry& e) {
+  switch (e.state) {
+    case InstallState::NotInstalled: return "NOT INSTALLED";
+    case InstallState::Copying: return "COPYING";
+    case InstallState::Unpacking: return "UNPACKING";
+    case InstallState::Installed: return "INSTALLED";
+    case InstallState::Removing: return "UNINSTALLING";
+  }
+  return "";
+}
+
+}  // namespace
+
+struct LauncherScreen::Frame : detail::ScreenFrame {};
+
+LauncherScreen::LauncherScreen(std::vector<GameEntry> entries, ui::Theme theme)
+    : entries_(std::move(entries)), theme_(theme) {}
+
+void LauncherScreen::Select(int index) {
+  if (index >= 0 && index < static_cast<int>(entries_.size())) selected_ = index;
+}
+
+LauncherResult LauncherScreen::Update(ui::Context& ui, render::Canvas& canvas) {
+  Frame f{detail::MakeFrame(ui, canvas)};
+  LauncherResult result;
+  if (entries_.empty()) return result;
+
+  ui.SetDefaultFocus(ui::HashId("row", selected_));
+
+  DrawBackground(f);
+  DrawGameList(f);
+  DrawLogo(f);
+
+  const LauncherAction top = DrawTopRightButtons(f);
+  const LauncherAction play = DrawPlayButton(f);
+  if (top != LauncherAction::None) result.action = top;
+  else if (play != LauncherAction::None) result.action = play;
+  result.entryIndex = selected_;
+  return result;
+}
+
+void LauncherScreen::DrawBackground(Frame& f) { detail::DrawBackground(f); }
+
+void LauncherScreen::DrawGameList(Frame& f) {
+  detail::DrawSideBar(f);
+
+  float y = kListTop;
+  for (int i = 0; i < static_cast<int>(entries_.size()); ++i) {
+    const GameEntry& e = entries_[i];
+    if (e.kind == EntryKind::Online && i > 0) {
+      y += 20.0f;  // SSX Online is set apart from the games
+      detail::DrawSideBarDivider(f, y);
+      y += 20.0f;
+    }
+    const render::CanvasImage* logo = e.logoPath.empty() ? nullptr : f.canvas.LoadImageFile(e.logoPath);
+    const ui::Interaction ia = detail::SideBarRow(f, theme_, ui::HashId("row", i), y, e.name, selected_ == i, e.available, logo);
+    if (ia.clicked || (ia.focused && f.ui.UsingNav())) selected_ = i;
+    y += kRowHeight + kRowGap;
+  }
+}
+
+bool LauncherScreen::IconButton(Frame& f, ui::WidgetId id, const Rect& rect, bool gear) {
+  if (!gear) return detail::CloseButton(f, theme_, id, rect);
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  float hot = 0.0f;
+  const ui::Interaction ia = detail::IconButtonPlate(f, theme_, id, rect, &hot);
+  const Vec2 ctr = rect.Center();
+  const Color col = detail::IconColor(hot);
+  {
+    c.StrokeCircle(ctr, 11 * s, col, 5 * s);
+    for (int k = 0; k < 8; ++k) {
+      const float a = static_cast<float>(k) * kPi / 4.0f;
+      const Vec2 pos = ctr + Vec2(std::cos(a), std::sin(a)) * (14 * s);
+      c.FillRotatedRect(pos, Vec2(7 * s, 6 * s), a, col, 1 * s);
+    }
+  }
+  return ia.clicked;
+}
+
+LauncherAction LauncherScreen::DrawTopRightButtons(Frame& f) {
+  const float closeX = f.W - kIconMargin - kIconSize;
+  const float settingsX = closeX - kIconGap - kIconSize;
+  LauncherAction action = LauncherAction::None;
+  if (IconButton(f, ui::HashId("settings"), f.R(settingsX, kIconMargin, kIconSize, kIconSize), true)) {
+    action = LauncherAction::OpenSettings;
+  }
+  if (IconButton(f, ui::HashId("close"), f.R(closeX, kIconMargin, kIconSize, kIconSize), false)) {
+    action = LauncherAction::Quit;
+  }
+  return action;
+}
+
+void LauncherScreen::DrawLogo(Frame& f) {
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  const GameEntry& e = entries_[selected_];
+
+  // Text placeholder for the logo. Right-aligned, shrunk if the window is too narrow.
+  const std::string title = Upper(e.name);
+  float px = 128 * s;
+  const float maxWidth = (f.W - kBarWidth - kLogoRightMargin - 80) * s;
+  float width = c.MeasureText(theme_.fontBold, px, title);
+  if (width > maxWidth && width > 0.0f) {
+    px *= maxWidth / width;
+    width = maxWidth;
+  }
+  const float right = (f.W - kLogoRightMargin) * s;
+  const float centerY = f.H * 0.5f * s;
+  const render::CanvasImage* logo = e.logoPath.empty() ? nullptr : c.LoadImageFile(e.logoPath);
+  if (logo && logo->width > 0 && logo->height > 0) {
+    // The game's own logo in place of the title, right-aligned, ending where the title's
+    // capitals would end so the accent line and subtitle stay put.
+    const float boxW = std::min(maxWidth, 820 * s);
+    const float boxH = 300 * s;
+    const float k = std::min(boxW / static_cast<float>(logo->width), boxH / static_cast<float>(logo->height));
+    const float w = static_cast<float>(logo->width) * k;
+    const float h = static_cast<float>(logo->height) * k;
+    const float bottom = centerY + px * 0.5f;
+    c.DrawImage(*logo, Rect(right - w, bottom - h, w, h));
+  } else {
+    c.DrawTextBaseline(theme_.fontBold, px, Vec2(right - width, f.CapBaseline(theme_.fontBold, px, centerY)), theme_.textPrimary,
+                       title);
+  }
+
+  c.FillRect(Rect(right - 160 * s, centerY + px * 0.5f + 20 * s, 160 * s, 6 * s), theme_.accent, 3 * s);
+
+  std::string subtitle;
+  if (e.kind == EntryKind::Online) {
+    subtitle = std::format("ONLINE  \xC2\xB7  {}", e.available ? (e.versionLabel.empty() ? std::string("READY") : Upper(e.versionLabel)) : Upper(e.unavailableReason));
+  } else {
+    subtitle = std::format("{}  \xC2\xB7  {}", e.year, StatusText(e));
+    if (e.state == InstallState::Installed && !e.versionLabel.empty()) subtitle += "  \xC2\xB7  " + Upper(e.versionLabel);
+  }
+  const float subPx = 36 * s;
+  const float subWidth = c.MeasureText(theme_.fontSemiBold, subPx, subtitle);
+  c.DrawTextBaseline(theme_.fontSemiBold, subPx,
+                     Vec2(right - subWidth, centerY + px * 0.5f + 20 * s + 6 * s + 24 * s + c.Fonts().CapHeight(theme_.fontSemiBold, subPx)),
+                     theme_.textDim, subtitle);
+}
+
+LauncherAction LauncherScreen::DrawPlayButton(Frame& f) {
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  const GameEntry& e = entries_[selected_];
+
+  std::string label;
+  bool enabled = true;
+  bool filled = false;
+  float progress = -1.0f;
+  LauncherAction action = LauncherAction::None;
+
+  if (e.kind == EntryKind::Online) {
+    label = e.available ? "PLAY" : "UNAVAILABLE";
+    enabled = e.available;
+    filled = e.available;
+    action = LauncherAction::Play;
+  } else {
+    switch (e.state) {
+      case InstallState::NotInstalled:
+        label = "INSTALL";
+        action = LauncherAction::Install;
+        break;
+      case InstallState::Copying:
+      case InstallState::Unpacking:
+        label = std::format("{} {}%", e.state == InstallState::Copying ? "COPYING" : "UNPACKING",
+                            static_cast<int>(std::round(e.progress * 100.0f)));
+        progress = std::clamp(e.progress, 0.0f, 1.0f);
+        action = LauncherAction::Install;  // the app offers to cancel
+        break;
+      case InstallState::Removing:
+        label = "UNINSTALLING";
+        enabled = false;
+        break;
+      case InstallState::Installed:
+        label = "PLAY";
+        filled = true;
+        action = LauncherAction::Play;
+        break;
+    }
+  }
+
+  Rect rect = f.R(f.W - kPlayMargin - kPlayWidth, f.H - kPlayMargin - kPlayHeight, kPlayWidth, kPlayHeight);
+  const ui::WidgetId id = ui::HashId("play");
+  ui::Interaction ia;
+  if (enabled) ia = f.ui.Interact(id, rect);
+  const float hot = f.ui.Animate(id ^ 0x9E3779B9u, ia.focused ? 1.0f : 0.0f);
+  const float grow = 5 * s * hot;
+  rect = rect.Inflated(grow);
+  const float radius = 16 * s;
+
+  Color textColor = theme_.accent;
+  if (!enabled || progress >= 0.0f) {
+    c.FillRect(rect, Color(1, 1, 1, 0.07f + 0.05f * hot), radius);
+    if (progress >= 0.0f) {
+      c.PushClip(Rect(rect.x, rect.y, rect.w * progress, rect.h));
+      c.FillRect(rect, theme_.accent.WithAlpha(0.35f), radius);
+      c.PopClip();
+    }
+    c.StrokeRect(rect, Color(1, 1, 1, 0.18f), 2 * s, radius);
+    textColor = Color(1, 1, 1, progress >= 0.0f ? 0.9f : 0.4f);
+  } else if (filled) {
+    c.FillRect(rect, Color::Lerp(theme_.accent, Color(1, 1, 1, 1), 0.18f * hot), radius);
+    textColor = theme_.accentText;
+  } else {
+    c.FillRect(rect, theme_.accent.WithAlpha(0.12f + 0.12f * hot), radius);
+    c.StrokeRect(rect, theme_.accent, 3 * s, radius);
+  }
+  if (ia.focused && f.ui.UsingNav()) c.StrokeRect(rect.Inflated(6 * s), Color(1, 1, 1, 0.9f), 2 * s, radius + 6 * s);
+
+  const float px = 52 * s;
+  const float width = c.MeasureText(theme_.fontBold, px, label);
+  c.DrawTextBaseline(theme_.fontBold, px, Vec2(rect.Center().x - width * 0.5f, f.CapBaseline(theme_.fontBold, px, rect.Center().y)),
+                     textColor, label);
+
+  return (enabled && ia.clicked) ? action : LauncherAction::None;
+}
+
+}  // namespace ssx::launcher

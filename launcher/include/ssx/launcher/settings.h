@@ -1,0 +1,132 @@
+#pragma once
+
+#include "ssx/platform/input.h"
+#include "ssx/platform/window.h"
+
+#include <array>
+#include <map>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ssx::launcher {
+
+// Launcher-wide settings. Per-game settings are specific to each game and come with its module.
+
+// Menu actions that can be rebound on the keyboard.
+enum class MenuAction : int { Up, Down, Left, Right, Confirm, Back, Count };
+inline constexpr int kMenuActionCount = static_cast<int>(MenuAction::Count);
+const char* MenuActionId(MenuAction action);     // "up", "confirm", ... (settings file)
+const char* MenuActionLabel(MenuAction action);  // "Menu up", "Confirm", ... (UI)
+
+// Allowed values for option-style settings. Anything else in a settings file snaps to these.
+inline constexpr std::array<int, 7> kFrameLimits = {0, 30, 60, 120, 144, 165, 240};  // 0 = unlimited
+inline constexpr std::array<int, 5> kUiScales = {75, 90, 100, 110, 125};              // percent
+
+struct GraphicsSettings {
+  // SDL_GPU driver: "vulkan", "direct3d12", "metal", or empty for automatic. Applies at the next start.
+  std::string gpuDriver;
+  bool vsync = true;
+  int frameLimit = 0;  // frames per second, 0 = unlimited; one of kFrameLimits
+  int uiScale = 100;   // percent; one of kUiScales
+  bool showFps = false;
+  bool operator==(const GraphicsSettings&) const = default;
+};
+
+// Screen shapes the picture can be drawn in, with black bars filling the rest of the window.
+struct AspectRatioPreset {
+  const char* id;     // settings file value, e.g. "4:3"
+  const char* label;  // shown to the player
+  float ratio;        // width / height; 0 = fill the window
+};
+inline constexpr std::array<AspectRatioPreset, 8> kAspectRatios = {{
+    {"fill", "Fill window", 0.0f},
+    {"4:3", "4:3", 4.0f / 3.0f},
+    {"5:4", "5:4", 5.0f / 4.0f},
+    {"3:2", "3:2", 3.0f / 2.0f},
+    {"16:10", "16:10", 16.0f / 10.0f},
+    {"16:9", "16:9", 16.0f / 9.0f},
+    {"21:9", "21:9 ultrawide", 64.0f / 27.0f},   // marketed as 21:9; real panels are 64:27 (2560x1080)
+    {"32:9", "32:9 super ultrawide", 32.0f / 9.0f},
+}};
+// Ratio for a preset id (0 = fill). Unknown ids fill.
+float AspectRatioValue(std::string_view id);
+
+struct DisplaySettings {
+  platform::WindowMode mode = platform::WindowMode::Windowed;
+  std::string aspectRatio = "fill";  // one of kAspectRatios[].id
+  int width = 1600;  // windowed size, or the exclusive fullscreen resolution
+  int height = 900;
+  bool operator==(const DisplaySettings&) const = default;
+};
+
+// Volumes are percentages. Stored now; there is no audio output yet.
+struct AudioSettings {
+  int master = 80;
+  int music = 70;
+  int effects = 80;
+  int voice = 80;
+  bool muteInBackground = true;
+  bool operator==(const AudioSettings&) const = default;
+};
+
+struct ControlSettings {
+  int stickDeadzone = 20;          // percent of full stick travel ignored around the centre
+  bool swapConfirmBack = false;    // gamepad: East confirms, South goes back (Nintendo layout)
+  std::array<platform::Key, kMenuActionCount> menuKeys = DefaultMenuKeys();
+  bool operator==(const ControlSettings&) const = default;
+
+  static constexpr std::array<platform::Key, kMenuActionCount> DefaultMenuKeys() {
+    return {platform::Key::Up, platform::Key::Down, platform::Key::Left,
+            platform::Key::Right, platform::Key::Enter, platform::Key::Escape};
+  }
+  platform::Key KeyFor(MenuAction a) const { return menuKeys[static_cast<size_t>(a)]; }
+};
+
+// Stand-in identity for SSX Online until a login system replaces it.
+inline constexpr size_t kUsernameMaxChars = 16;
+struct OnlineSettings {
+  std::string username;  // empty = not set; see SanitizeUsername
+  bool operator==(const OnlineSettings&) const = default;
+};
+
+// Keeps letters, digits, spaces and _ - . (any script), trims and collapses spaces, and
+// cuts to kUsernameMaxChars characters.
+std::string SanitizeUsername(std::string_view name);
+
+// Values of the on/off options each game's module offers (GameOption), keyed
+// "<game id>.<option key>". Only options the player changed are stored; the rest use the
+// game's default. Kept even for games not installed, so reinstalling keeps them.
+using GameOptionValues = std::map<std::string, bool>;
+bool GameOptionValue(const GameOptionValues& values, std::string_view gameId, std::string_view key, bool defaultValue);
+void SetGameOptionValue(GameOptionValues& values, std::string_view gameId, std::string_view key, bool value);
+// Game ids and option keys: lowercase letters, digits and '_'.
+bool IsGameOptionKey(std::string_view key);
+
+struct Settings {
+  GraphicsSettings graphics;
+  DisplaySettings display;
+  AudioSettings audio;
+  ControlSettings controls;
+  OnlineSettings online;
+  GameOptionValues gameOptions;
+  bool operator==(const Settings&) const = default;
+};
+
+// Clamps every value into its allowed range and snaps option values to their lists.
+void Sanitize(Settings& settings);
+
+// Player-facing name of a GPU driver id: "Vulkan", "Direct3D 12", "Metal", "Automatic" for empty.
+const char* GpuDriverLabel(std::string_view driver);
+
+// Plain-text "key = value" format, one setting per line, '#' comments. Unknown keys are
+// ignored and bad values fall back to defaults, so old or hand-edited files never break
+// the launcher. `warnings` (optional) collects what was ignored.
+std::string SerializeSettings(const Settings& settings);
+Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings = nullptr);
+
+// File helpers. Load returns defaults (and false) when the file is missing or unreadable.
+bool LoadSettingsFile(const std::string& path, Settings& out);
+bool SaveSettingsFile(const std::string& path, const Settings& settings);
+
+}  // namespace ssx::launcher

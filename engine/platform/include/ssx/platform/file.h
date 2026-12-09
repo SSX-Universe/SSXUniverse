@@ -1,0 +1,89 @@
+#pragma once
+
+#include "ssx/core/types.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace ssx::platform {
+
+// Random-access reader for large files (disc images are several GB). Paths are UTF-8.
+class FileReader {
+public:
+  FileReader();
+  ~FileReader();
+  FileReader(const FileReader&) = delete;
+  FileReader& operator=(const FileReader&) = delete;
+
+  bool Open(const std::string& path);
+  void Close();
+  bool IsOpen() const;
+  u64 Size() const { return size_; }
+  // Reads exactly `size` bytes at `offset`. False on a short read or error.
+  bool ReadAt(u64 offset, void* dst, size_t size);
+
+private:
+  friend bool OpenOpticalDevice(FileReader& reader, const std::string& devicePath);
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+  u64 size_ = 0;
+};
+
+// Sequential writer for large files.
+class FileWriter {
+public:
+  FileWriter();
+  ~FileWriter();
+  FileWriter(const FileWriter&) = delete;
+  FileWriter& operator=(const FileWriter&) = delete;
+
+  // Creates or truncates the file (and its parent folders).
+  bool Open(const std::string& path);
+  bool Write(const void* data, size_t size);
+  // Flushes and closes. False if any write or the flush failed.
+  bool Close();
+
+private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+bool PathExists(const std::string& path);
+bool CreateDirectories(const std::string& path);
+// Removes a file or a whole folder tree. True if it is gone afterwards.
+bool RemovePath(const std::string& path);
+// Removes a folder only if it is empty. True if it was removed.
+bool RemoveEmptyDirectory(const std::string& path);
+// Renames a file or folder, replacing an existing file target.
+bool RenamePath(const std::string& from, const std::string& to);
+// Bytes available to this user on the volume holding `path` (or its nearest existing parent).
+u64 FreeDiskSpace(const std::string& path);
+// File name part of a path ("SSX 3 (NTSC).iso").
+std::string FileName(const std::string& path);
+
+// Per-user folder for large, machine-local data such as the game library, with a trailing
+// separator. On Windows this is under %LOCALAPPDATA% so it does not roam. Created if missing.
+std::string GetLocalDataPath();
+
+// An optical drive and what is in it.
+struct OpticalDrive {
+  std::string root;         // mounted filesystem root, e.g. "E:\\"
+  std::string devicePath;   // raw device for imaging, e.g. "\\\\.\\E:"
+  bool hasMedia = false;
+  bool timedOut = false;    // the drive did not answer the media check in time
+  std::string volumeLabel;  // empty if no media
+};
+
+// Lists optical drives without touching them (fast; hasMedia/volumeLabel are not filled in).
+std::vector<OpticalDrive> ListOpticalDrives();
+
+// Asks the drive whether a disc is in it and fills hasMedia/volumeLabel. Gives up after about
+// two seconds (timedOut). Still call it off the UI thread.
+void ProbeOpticalDrive(OpticalDrive& drive);
+
+// Opens an optical drive's raw device for normal sequential reads (no copy-protection
+// handling). Size() is the readable length of the disc.
+bool OpenOpticalDevice(FileReader& reader, const std::string& devicePath);
+
+}  // namespace ssx::platform

@@ -1,0 +1,57 @@
+#pragma once
+
+#include "ssx/core/types.h"
+
+#include <string_view>
+
+namespace ssx::platform {
+
+// Keyboard keys by physical position (scancode), so bindings survive layout changes.
+// Only keys that make sense to bind are listed; everything else reports Unknown.
+enum class Key : u8 {
+  Unknown,
+  Up,
+  Down,
+  Left,
+  Right,
+  Enter,
+  Space,
+  Escape,
+  Tab,
+  Backspace,
+  A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+  Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9,
+  F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+  Count
+};
+
+// Stable identifier used in settings files ("Up", "Enter", "A", "Num1", "F11").
+const char* KeyId(Key key);
+// Parses a KeyId. Returns Key::Unknown for anything unrecognised.
+Key KeyFromId(std::string_view id);
+// Short human-readable label for the UI ("Up Arrow", "Enter", "A", "1", "F11").
+const char* KeyLabel(Key key);
+
+enum class MouseButton : u8 { Left, Middle, Right, Other };
+
+// Gamepad buttons use positional naming so that code does not depend on
+// Xbox/PlayStation/Switch labelling. South is the bottom face button.
+enum class GamepadButton : u8 {
+  Unknown,
+  South,
+  East,
+  West,
+  North,
+  Back,
+  Start,
+  LeftShoulder,
+  RightShoulder,
+  DPadUp,
+  DPadDown,
+  DPadLeft,
+  DPadRight,
+};
+
+enum class GamepadAxis : u8 { Unknown, LeftX, LeftY, RightX, RightY, LeftTrigger, RightTrigger };
+
+}  // namespace ssx::platform

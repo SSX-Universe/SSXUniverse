@@ -1,0 +1,288 @@
+// Ported from SSX-Library by GlitcherOG (GPL-3.0); see ea_shape.h for the source files.
+#include "ssx/games/common/ea_shape.h"
+
+#include <algorithm>
+#include <cstring>
+#include <format>
+
+namespace ssx::games::common {
+namespace {
+
+// Record types (OldShapeHandler.MatrixType).
+constexpr u8 kFourBit = 1;
+constexpr u8 kEightBit = 2;
+constexpr u8 kFullColor = 5;
+constexpr u8 kPalette = 33;
+constexpr u8 kMetalAlpha = 105;
+constexpr u8 kLongName = 112;
+constexpr u8 kUnknown1 = 124;
+constexpr u8 kEightBitCompressed = 130;
+
+constexpr u16 kSwizzledFlag = 0x2000;  // "Flags & 8192"
+
+struct Record {
+  u8 type = 0;
+  u32 size = 0;  // 24-bit size including the 16-byte header, 0 = derive from width/height
+  u16 width = 0;
+  u16 height = 0;
+  u16 flags = 0;
+  std::span<const u8> data;
+};
+
+u32 ReadU32(std::span<const u8> d, size_t at) {
+  return u32(d[at]) | (u32(d[at + 1]) << 8) | (u32(d[at + 2]) << 16) | (u32(d[at + 3]) << 24);
+}
+u16 ReadU16(std::span<const u8> d, size_t at) { return static_cast<u16>(d[at] | (d[at + 1] << 8)); }
+
+// ByteUtil.Unswizzle8: PS2 GS 8-bit texture swizzle.
+std::vector<u8> Unswizzle8(std::span<const u8> buf, u32 width, u32 height) {
+  std::vector<u8> out(static_cast<size_t>(width) * height);
+  for (u32 y = 0; y < height; ++y) {
+    for (u32 x = 0; x < width; ++x) {
+      const u32 blockLocation = (y & ~0xFu) * width + (x & ~0xFu) * 2;
+      const u32 swapSelector = (((y + 2) >> 2) & 0x1) * 4;
+      const u32 posY = (((y & ~3u) >> 1) + (y & 1)) & 0x7;
+      const u32 columnLocation = posY * width * 2 + ((x + swapSelector) & 0x7) * 4;
+      const u32 byteNum = ((y >> 1) & 1) + ((x >> 2) & 2);
+      const size_t id = static_cast<size_t>(blockLocation) + columnLocation + byteNum;
+      if (id < buf.size()) out[static_cast<size_t>(y) * width + x] = buf[id];
+    }
+  }
+  return out;
+}
+
+// ByteUtil.Unswizzle4bpp: PS2 GS 4-bit texture swizzle. Output is packed, low nibble first.
+std::vector<u8> Unswizzle4bpp(std::span<const u8> in, u32 width, u32 height) {
+  std::vector<u8> out(static_cast<size_t>(width) * height / 2);
+  const u32 pagesHorz = (width + 127) / 128;
+  const u32 pagesVert = (height + 127) / 128;
+  for (u32 y = 0; y < height; ++y) {
+    for (u32 x = 0; x < width; ++x) {
+      const u32 index = y * width + x;
+      const u32 pageX = x & ~0x7Fu;
+      const u32 pageY = y & ~0x7Fu;
+      const u32 pageNumber = (pageY / 128) * pagesHorz + (pageX / 128);
+      const u32 page32Y = (pageNumber / pagesVert) * 32;
+      const u32 page32X = (pageNumber % pagesVert) * 64;
+      const u32 pageLocation = page32Y * height * 2 + page32X * 4;
+      const u32 locX = x & 0x7F;
+      const u32 locY = y & 0x7F;
+      const u32 blockLocation = ((locX & ~0x1Fu) >> 1) * height + (locY & ~0xFu) * 2;
+      const u32 swapSelector = (((y + 2) >> 2) & 0x1) * 4;
+      const u32 posY = (((y & ~3u) >> 1) + (y & 1)) & 0x7;
+      const u32 columnLocation = posY * height * 2 + ((x + swapSelector) & 0x7) * 4;
+      const u32 byteNum = (x >> 3) & 3;
+      const u32 bitsSet = (y >> 1) & 1;
+      const size_t pos = static_cast<size_t>(pageLocation) + blockLocation + columnLocation + byteNum;
+      if (pos >= in.size() || (index >> 1) >= out.size()) continue;
+      const u8 pen = bitsSet ? static_cast<u8>((in[pos] >> 4) & 0xF) : static_cast<u8>(in[pos] & 0xF);
+      u8& dst = out[index >> 1];
+      dst = (index & 1) ? static_cast<u8>((dst & 0x0F) | (pen << 4)) : static_cast<u8>((dst & 0xF0) | pen);
+    }
+  }
+  return out;
+}
+
+// ByteUtil.UnswizzlePalette: the PS2 CLUT stores entries 8-15 and 16-23 of each 32 swapped.
+std::vector<u8> UnswizzlePalette(std::span<const u8> pal, u32 colourCount) {
+  std::vector<u8> out(static_cast<size_t>(colourCount) * 4);
+  for (u32 p = 0; p < colourCount; ++p) {
+    const u32 pos = (p & 0xE7) | ((p & 0x08) << 1) | ((p & 0x10) >> 1);
+    if (pos >= colourCount || static_cast<size_t>(pos) * 4 + 4 > pal.size()) continue;
+    std::memcpy(out.data() + static_cast<size_t>(p) * 4, pal.data() + static_cast<size_t>(pos) * 4, 4);
+  }
+  return out;
+}
+
+const Record* FindRecord(const std::vector<Record>& records, u8 type) {
+  for (const Record& r : records) {
+    if (r.type == type) return &r;
+  }
+  return nullptr;
+}
+
+// Decodes one shape from its records (OldShapeHandler.LoadImages, PS2 path).
+void DecodeShape(const std::vector<Record>& records, ShapeImage& shape) {
+  const Record* matrix = nullptr;
+  for (const Record& r : records) {
+    if (r.type == kFourBit || r.type == kEightBit || r.type == kFullColor || r.type == kEightBitCompressed) {
+      matrix = &r;
+      break;
+    }
+  }
+  if (!matrix) {
+    shape.error = "no image record";
+    return;
+  }
+  const u32 w = matrix->width;
+  const u32 h = matrix->height;
+  if (w == 0 || h == 0 || w > 4096 || h > 4096) {
+    shape.error = std::format("bad size {}x{}", w, h);
+    return;
+  }
+  if (matrix->type == kEightBitCompressed) {
+    shape.error = "RefPack-compressed shapes are not supported yet";
+    return;
+  }
+  const bool swizzled = (matrix->flags & kSwizzledFlag) != 0;
+  const size_t pixels = static_cast<size_t>(w) * h;
+  Image& img = shape.image;
+
+  if (matrix->type == kFullColor) {
+    if (matrix->data.size() < pixels * 4) {
+      shape.error = "truncated image";
+      return;
+    }
+    img.width = w;
+    img.height = h;
+    img.rgba.assign(matrix->data.begin(), matrix->data.begin() + static_cast<std::ptrdiff_t>(pixels * 4));
+    return;
+  }
+
+  // Indexed: palette, optional unswizzle, PS2 alpha (0..0x80) widened to 0..255.
+  const Record* paletteRecord = FindRecord(records, kPalette);
+  if (!paletteRecord) {
+    shape.error = "indexed image without a palette";
+    return;
+  }
+  u32 colours = static_cast<u32>(paletteRecord->width) * paletteRecord->height;
+  if (paletteRecord->size != 0) colours = (paletteRecord->size - 16) / 4;
+  colours = std::min<u32>(colours, static_cast<u32>(paletteRecord->data.size() / 4));
+  std::vector<u8> palette(paletteRecord->data.begin(), paletteRecord->data.begin() + static_cast<std::ptrdiff_t>(colours * 4));
+  if (paletteRecord->flags & kSwizzledFlag) palette = UnswizzlePalette(palette, colours);
+
+  if (!FindRecord(records, kMetalAlpha)) {  // AlphaFix: only when every alpha is in PS2 range
+    bool ps2Alpha = true;
+    for (u32 i = 0; i < colours; ++i) {
+      if (palette[static_cast<size_t>(i) * 4 + 3] > 0x80) {
+        ps2Alpha = false;
+        break;
+      }
+    }
+    if (ps2Alpha) {
+      for (u32 i = 0; i < colours; ++i) {
+        u8& a = palette[static_cast<size_t>(i) * 4 + 3];
+        a = static_cast<u8>(std::min(255, a * 2));
+      }
+    }
+  }
+
+  std::vector<u8> indices;
+  if (matrix->type == kEightBit) {
+    if (matrix->data.size() < pixels) {
+      shape.error = "truncated image";
+      return;
+    }
+    indices = swizzled ? Unswizzle8(matrix->data, w, h) : std::vector<u8>(matrix->data.begin(), matrix->data.begin() + static_cast<std::ptrdiff_t>(pixels));
+  } else {  // 4-bit, two pixels per byte, low nibble first
+    if (matrix->data.size() < pixels / 2) {
+      shape.error = "truncated image";
+      return;
+    }
+    const std::vector<u8> packed = swizzled ? Unswizzle4bpp(matrix->data, w, h)
+                                            : std::vector<u8>(matrix->data.begin(), matrix->data.begin() + static_cast<std::ptrdiff_t>(pixels / 2));
+    indices.resize(pixels);
+    for (size_t i = 0; i < pixels; ++i) indices[i] = (i & 1) ? (packed[i >> 1] >> 4) : (packed[i >> 1] & 0xF);
+  }
+
+  img.width = w;
+  img.height = h;
+  img.rgba.assign(pixels * 4, 0);
+  for (size_t i = 0; i < pixels; ++i) {
+    if (indices[i] < colours) std::memcpy(img.rgba.data() + i * 4, palette.data() + static_cast<size_t>(indices[i]) * 4, 4);
+  }
+}
+
+}  // namespace
+
+bool ReadShapeFile(std::span<const u8> d, std::vector<ShapeImage>& out, std::string* error) {
+  out.clear();
+  auto fail = [&](const char* msg) {
+    if (error) *error = msg;
+    return false;
+  };
+  if (d.size() < 16 || std::memcmp(d.data(), "SHPS", 4) != 0) return fail("not a PS2 shape file (SHPS)");
+  const u32 count = ReadU32(d, 8);
+  if (count > 4096 || 16 + static_cast<size_t>(count) * 8 > d.size()) return fail("bad shape count");
+
+  struct Entry {
+    std::string name;
+    u32 offset;
+  };
+  std::vector<Entry> entries;
+  for (u32 i = 0; i < count; ++i) {
+    const size_t at = 16 + static_cast<size_t>(i) * 8;
+    entries.push_back({std::string(reinterpret_cast<const char*>(d.data() + at), 4), ReadU32(d, at + 4)});
+  }
+
+  for (size_t i = 0; i < entries.size(); ++i) {
+    ShapeImage shape;
+    shape.shortName = entries[i].name;
+    const size_t begin = entries[i].offset;
+    size_t end = i + 1 < entries.size() ? entries[i + 1].offset : d.size();
+    if (begin >= d.size() || end > d.size() || end <= begin) {
+      shape.error = "bad offset";
+      out.push_back(std::move(shape));
+      continue;
+    }
+    // A group can end with the "Buy ERTS" marker; stop there.
+    static const char kEnding[] = "Buy ERTS";
+    for (size_t p = begin; p + 8 <= end; ++p) {
+      if (std::memcmp(d.data() + p, kEnding, 8) == 0) {
+        end = p;
+        break;
+      }
+    }
+
+    std::vector<Record> records;
+    size_t pos = begin;
+    bool broken = false;
+    while (pos + 4 <= end && !broken) {
+      Record r;
+      r.type = d[pos];
+      if (r.type == kLongName) {
+        size_t s = pos + 4;
+        while (s < end && d[s] != 0) ++s;
+        shape.longName.assign(reinterpret_cast<const char*>(d.data() + pos + 4), s - (pos + 4));
+        break;  // always last
+      }
+      r.size = d[pos + 1] | (u32(d[pos + 2]) << 8) | (u32(d[pos + 3]) << 16);
+      if (r.type == kUnknown1) {  // opaque table, skipped (aligned to 16)
+        if (pos + 8 > end) break;
+        const size_t len = static_cast<size_t>(ReadU32(d, pos + 4)) * 8;
+        pos = (pos + 8 + len + 15) & ~static_cast<size_t>(15);
+        continue;
+      }
+      if (r.type == 0 || pos + 16 > end) {
+        broken = true;
+        break;
+      }
+      r.width = ReadU16(d, pos + 4);
+      r.height = ReadU16(d, pos + 6);
+      r.flags = ReadU16(d, pos + 12);
+      size_t length = r.size >= 16 ? r.size - 16 : 0;
+      if (r.size == 0) {
+        length = static_cast<size_t>(r.width) * r.height;
+        if (r.type == kPalette || r.type == kFullColor) length *= 4;
+      }
+      if (pos + 16 + length > end) length = end - (pos + 16);  // tolerate a short final record
+      r.data = d.subspan(pos + 16, length);
+      records.push_back(r);
+      if (r.size == 0) break;
+      pos += r.size;
+    }
+    if (broken && records.empty()) shape.error = "unreadable records";
+    else DecodeShape(records, shape);
+    out.push_back(std::move(shape));
+  }
+  return true;
+}
+
+const ShapeImage* FindShape(const std::vector<ShapeImage>& shapes, std::string_view name) {
+  for (const ShapeImage& s : shapes) {
+    if (s.shortName == name || s.longName == name) return &s;
+  }
+  return nullptr;
+}
+
+}  // namespace ssx::games::common

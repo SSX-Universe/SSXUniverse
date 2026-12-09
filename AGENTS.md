@@ -1,0 +1,190 @@
+# AGENTS.md
+
+Working rules for AI coding agents and human contributors on SSX Universe. Read this before changing anything.
+
+## Project state
+
+**Early implementation.** The engine layers up to `ui`, the launcher's main and settings screens, and the install pipeline exist. SSX 3 (PS2, NTSC-U) can be installed from an ISO or a disc; nothing can be launched yet. Design docs: [README.md](README.md), [ROADMAP.md](ROADMAP.md) and this file. Stack in use so far: C++20, CMake, SDL3 (platform layer and, through SDL_GPU, rendering on Vulkan or Direct3D 12), HLSL compiled by DXC to SPIR-V and DXIL. See `docs/adr/0002-sdl-gpu-backend.md`.
+
+- These stack choices are working defaults, except where an ADR records them: SDL_GPU (ADR 0002) and the GPL-3.0 licence (ADR 0003).
+- Do not invent build, test or run commands. Only put commands in the "Commands" section that you have run successfully.
+- Anything in the docs marked "suggestion", "proposed" or "TBD" is not a decision. Do not treat it as one. Decisions are recorded as ADRs in `docs/adr/` once they exist.
+
+## What the project is
+
+A single-executable, cross-platform launcher for the SSX games, built into the game engine itself (no separate UI, process or web view). It hosts games, starting with the SSX 3 decomp, as modules in one process sharing one window and one render device. Rendering goes through our RHI, whose GPU backend is SDL_GPU (Vulkan, Direct3D 12, Metal); a software backend will sit beside it. See the README for the architecture diagram.
+
+## Game roster
+
+Committed: SSX (2000), SSX Tricky, SSX 3, SSX On Tour, SSX Blur, SSX (2012). Possible later: SSX Out of Bounds (Gizmondo, N-Gage and Symbian versions), SSX Tricky (GBA), SSX 3 (GBA), SSX Snowboarder (plug-and-play). SSX 3 is the pilot title and the only one with a decomp in progress. See the README for details.
+
+What this means when you write code:
+
+- Design for all six committed titles, not just SSX 3. Do not bake SSX 3 or PS2-era assumptions into the engine, RHI, host API or launcher.
+- Per-game code lives in its own `games/<title>/` folder. Shared shim code goes in `games/common/` only once two or more titles genuinely need it. Do not pre-emptively share.
+- Do not assume a hosting route (decomp, reimplementation, emulated core) for any title other than SSX 3. That is decided per title in an ADR.
+- Do not add emulator cores or handheld support to engine layers. The later GBA, N-Gage, Gizmondo, Symbian and plug-and-play titles, if they happen, are separate modules behind the host API.
+- Platform lists for the original games in the docs are from memory. Verify before depending on them.
+- **SSX Online** is a menu entry in the same game list (ROADMAP Phase 9), not a separate app. It will mix courses and assets across installed games. Do not special-case it in engine layers, and keep asset access behind per-game content providers so mixing stays possible.
+
+## Non-negotiable rules
+
+1. **The launcher stays in-engine.** Do not introduce Electron, Qt, a web view, a second process for the UI, or any external UI toolkit. Launcher UI is drawn by our own renderer through the RHI. The one exception is the system's open-file dialog for choosing a disc image (`platform::Window::ShowOpenFileDialog`, SDL3 on desktop), which the project owner asked for. It is never the only way in: drag-and-drop and disc detection stay, and platforms without a dialog need the in-engine browser (ROADMAP Phase 2).
+2. **No graphics-API types outside their backend.** SDL_GPU calls and types live only in `engine/rhi/src/sdlgpu/`; a future native or software backend gets its own folder the same way. No `SDL_GPU*`, `Vk*`, `ID3D12*`, `HWND` or similar in RHI public headers, the renderer, the UI, the launcher or any game. The window reaches the RHI only as an opaque pointer in `SurfaceInfo`.
+3. **No platform types outside the platform layer.** Windows, POSIX, SDL or other OS/library types do not appear above `engine/platform/`. Use PAL types.
+4. **Respect the layer order.** Dependencies point downward only:
+   `core` ← `platform` ← `rhi` ← `render` / `audio` / `vfs` ← `install` ← `ui` ← `launcher`, with `host` as the boundary games see. Games depend on the host API and, for their importer only, the install API (`engine/install`); nothing deeper. Lower layers must never include or link higher ones. Enforce this in the build system, not just by convention.
+5. **Keep the software backend possible.** Before adding an RHI feature, ask whether a CPU rasteriser could implement it. If the answer is no, raise it rather than adding it silently.
+6. **No copyrighted assets, ever.** Never commit game data, disc images, extracted or converted assets, ripped textures, models, audio, fonts with restrictive licences, or anything derived directly from them. Test fixtures must be synthetic or original.
+7. **Every game is a guest.** Keep changes to any game's source (starting with the SSX 3 decomp) minimal and upstreamable. Adaptation goes in that game's shim layer under `games/<title>/`, not in the game's own files. Never reformat or restyle decomp code. No game-specific special cases in engine, RHI, host or launcher code.
+8. **No network access for game data.** The launcher may identify user-supplied discs and images by hash and disc identifier. It must never download or redistribute game data, and SSX Online must never send game assets between players (content identifiers only; each player owns the content locally).
+8a. **Install pipeline order is fixed.** Identify, copy the image into the working folder first (a disc is read into an image there), then unpack and convert from that copy, then verify. The user's original is never modified. Never add copy-protection circumvention; media that cannot be read normally is unsupported.
+9. **Stay in scope.** This is not a general-purpose engine. If a feature does not serve the launcher or a hosted game, do not build it.
+
+## Planned repository layout
+
+Partly real. Exists today: `engine/core`, `engine/platform`, `engine/rhi` (null and sdlgpu), `engine/vfs` (ISO 9660), `engine/install` (importer interface, identification, library, install jobs), `engine/render` (shaders are in `engine/render/shaders`), `engine/ui`, `games/common` (EA shape decoder, BIG archive reader), `games/ssx3` (importer only), `launcher`, `app`, `tests`, `cmake`, `assets/fonts`, `third_party`, `docs/adr`. Not yet created: `engine/audio`, `host`, the other titles, `tools`. Confirm against the actual tree before relying on the rest.
+
+```
+engine/core        types, memory, logging, assertions, containers, jobs
+engine/platform    PAL interface + per-OS backends
+engine/rhi         RHI interface + sdlgpu/ (Vulkan, D3D12, Metal) software/ null/
+engine/shader      shader sources and compile pipeline
+engine/render      renderer, 2D/UI batching
+engine/audio
+engine/vfs         virtual filesystem, game-data discovery and verification
+host               game module API and loader
+launcher           in-engine launcher UI and screens
+games/common       shared shim code (only when 2+ titles need it)
+games/ssx3         decomp integration and compat shims (pilot)
+games/<title>      one folder per title: ssx, tricky, ontour, blur, ssx2012
+tools/             dev utilities
+third_party/
+tests/
+docs/              architecture notes, ADRs
+```
+
+## Commands
+
+Windows, from an x64 Native Tools / Developer prompt (Visual Studio with C++, plus the Vulkan SDK, which provides `dxc` and the validation layer). These were run successfully; nothing else has been verified (no Linux or macOS, no CI, no lint).
+
+```powershell
+cmake --preset windows-msvc-debug
+cmake --build --preset windows-msvc-debug
+build\windows-msvc-debug\tests\ssx_tests.exe          # all tests; pass a name fragment to filter
+build\windows-msvc-debug\app\ssxuniverse.exe          # run the launcher
+build\windows-msvc-debug\app\ssxuniverse.exe --screenshot=out.png --size=1920x1080 --select=2 --keys=right,down
+```
+
+Pass `--settings-file=<scratch path>` (and `--no-save` where the run should not write) for scripted or screenshot runs, so they never read or change the developer's real settings in the user data folder. Likewise pass `--library=<scratch path>` for any run that installs, so tests never touch the real game library, and `--no-disc-watch` when disc drives are irrelevant. `--install=<image>` opens the install prompt for an image as if it had been dropped on the window, `--online` starts on the SSX Online menu, and `--single-event` starts in the Single Event lobby (`--keys=...,join` presses Start on a pretend second controller, and `guest-left`, `guest-right` and `guest-back` press its buttons). Runs with `--keys` ignore the real mouse so they are repeatable. Open a settings page directly with `--settings=graphics|display|audio|controls|games|mods`.
+
+Visual changes should be checked with `--screenshot` (it captures through the RHI, so it works headless of the OS) with SDL_GPU's debug mode on (it enables the Vulkan validation layer or the D3D12 debug layer), which is the default in Debug. `--gpu-driver=vulkan|direct3d12` picks the driver for one run; check visual changes on both. Tests run on the Null backend and need no GPU.
+
+Versions and licences of dependencies are in `third_party/README.md`. The provisional stack decisions are in `docs/adr/0001-initial-stack.md`.
+
+## Design guidance
+
+### RHI
+
+- Modern explicit-API shape matching SDL_GPU: opaque resource handles, command lists, pipeline objects, combined texture+sampler slots and pushed uniform blocks per stage, explicit buffer uploads before render passes.
+- Must be able to serve both PS2-era titles and SSX (2012): programmable shaders, multiple render targets and compute must not be blocked by the interface, even if they are implemented later. The software backend is expected to cover the launcher and the older titles, not necessarily SSX (2012).
+- Resource lifetime and synchronisation are the RHI's problem. Callers must not see barriers, image layouts or memory types unless the RHI deliberately exposes an abstract form of them.
+- Public RHI headers must compile with no backend headers on the include path.
+- Debug builds run SDL_GPU in debug mode; its messages go to our log as `[sdl]` lines and must stay clean. The Null backend enforces the same usage rules (no uploads inside a render pass, no draws outside one) so tests catch misuse.
+- Any change to the RHI interface needs a note on how it maps to SDL_GPU and to a CPU rasteriser. If SDL_GPU cannot express something a game needs, raise it: the answer may be a native backend behind the same RHI (ADR 0002).
+- Name GPU objects for debugging. Keep captures RenderDoc-friendly.
+
+### Platform layer
+
+- Small interface, one backend per OS (or per library such as SDL if ADR'd). All OS access goes through it: windowing, events, input, audio output, files, threads, timing, dynamic library loading.
+- Handle platforms that forbid dynamic code loading. Do not assume games are always DLLs or shared objects.
+
+### Launcher and UI
+
+- Gamepad-first. Every screen must be fully navigable with a controller; mouse, keyboard and touch are additions, not the primary path.
+- Build settings-style screens from the row widgets in `engine/ui/widgets.h` (toggle, slider, option, button, info, key bind, text field) so every screen behaves the same. Text fields turn on OS text input through `Context::SetTextInput`; the app switches it on the window each frame.
+- When spatial navigation can't reach a widget sensibly (corners, off-axis layouts), add `Context::LinkNav` links instead of moving the layout. Widgets that use Left/Right themselves register with `InteractFlags::CaptureHorizontal`.
+- New settings go in `launcher/settings.h` with a default, a range or option list enforced in `Sanitize`, a line in the text format, and a round-trip test. Old or hand-edited settings files must never stop the launcher from starting.
+- Per-game settings are tailored to each game (its own options), so they come from that game's module, never from the launcher. Until the host API exists, a module lists its on/off options as data (`games/ssx3/options.h`), the app passes them in with `LauncherApp::SetGameOptions`, and Settings > Games shows them as toggles between the installed version and the Uninstall row. Values are saved as `game.<game id>.<key>` in the settings file, only once changed. Settings > Mods has the same per-game tabs and is a placeholder until mod support is designed.
+- Long lists scroll by focus with a controller; for the mouse they also take the wheel (`InputFrame::wheel`) and draw a `ui::ScrollBar` (an `InteractFlags::NoFocus` widget). Entries kept just outside the view for focus to step onto register as `InteractFlags::NavOnly`.
+- Local multiplayer: `ui::InputFrame` carries an abstract `InputSource` per device (`navSource`, `startPressed`, `disconnected`) so screens can tell players apart without seeing device types. A device the app claims for one player (`InputMapper::SetClaimedSources`, fed from `LauncherApp::ClaimedSources`) reports its presses in `claimedNav` instead of the shared nav flags, so a guest never moves the host's focus. Lobby content (games, maps, characters) is passed in as data (`LauncherApp::SetEventLists`, gathered by the app from `games/<title>`); the launcher never names a game's maps or characters itself.
+- The input layer must support motion and pointer sources (gyro, mouse, touch) as well as buttons and sticks, because SSX Blur was built around motion controls. Games read abstract actions and axes from the host API, never device types.
+- Plan for Unicode, localisation and text scaling from the first screen. No hard-coded user-facing strings outside the localisation system once it exists.
+- The launcher must be able to hand control to a game and take it back without recreating the window or the render device.
+- Everything is drawn into the picture area from `FitAspect` (the Display > Aspect ratio setting), not the whole window. Screens get the picture's size from the UI context and mouse input arrives already shifted into it; never use the window or backbuffer size directly for layout.
+
+### Install pipeline and importers
+
+- Each game's importer lives in `games/<title>/` and implements `install::GameImporter`. Bump `ImporterVersion()` whenever its output changes: installs made by an older version are rebuilt automatically from the kept disc image at start-up.
+- Known versions are matched by boot serial (and volume label). Values must come from a real disc, with the source noted in a comment. SHA-1 reference hashes go in `KnownVersion::sha1` only from a verified dump database, never from an unverified local copy.
+- Library layout: `<library>/<game>/<version>/image/disc.iso` (kept working copy), `files/` (unpacked) and `install.cfg` (written last; its presence means the install finished). The default library is `%LOCALAPPDATA%\SSX Universe\Library`.
+- Disc drives can hang inside the OS. Never make a blocking drive call on the UI thread or anywhere shutdown waits for; use `platform::ProbeOpticalDrive` (it times out).
+- Importers may write launcher art (`install::kArtLogoFull`, `kArtLogoBasic`) as TGA into `ImportContext::artDir`; it lands in `<library>/<game>/<version>/art/` and the launcher shows it in place of the game's name. Lobby pictures go in `art/characters/` and `art/courses/` (`kArtCharactersDir`, `kArtCoursesDir`), one `<key>.tga` per entry, named by the key the game's module also gives the lobby (SSX 3: rider art keys and course codes). Art failures must never fail an install. EA BIG archives are read with `games/common/ea_big.h`.
+- Uninstalling (`install::RemoveInstall`, run by `InstallController::Uninstall` on a worker thread) deletes the install record first, then the whole version folder including the kept image. It never touches the player's original. It is only offered behind a confirmation whose focused button is Cancel.
+- Test with synthetic images (`tests/iso_builder.h`), never with game data.
+
+### Game host API
+
+- C-compatible, versioned function table at the module boundary. No C++ types, exceptions or STL across it.
+- A game must not be able to leave state behind that breaks the next launch. State isolation and clean unload are design requirements, not nice-to-haves.
+- Games reach graphics, audio, input, files and timing only through the host API.
+
+### Shaders
+
+- One authoring language for all backends (proposed: HLSL via DXC to SPIR-V and DXIL; Slang under evaluation). Do not write backend-specific shader sources unless an ADR allows it.
+- The software backend may use hand-written CPU pipelines for the finite set of pipelines actually in use rather than interpreting shaders.
+
+## Code conventions
+
+Final conventions will be set in Phase 0 and recorded in `docs/`. Until then:
+
+- Prefer clear, boring code. No clever metaprogramming in engine layers.
+- No exceptions or RTTI across module boundaries. Check how the final language ADR treats them inside the engine.
+- No global mutable state in engine code unless it is an explicit, documented singleton. Hosted games must not be able to observe or corrupt it.
+- Fixed-width integer types for anything that crosses a boundary or touches file formats. Be explicit about endianness in file and network formats. Decomp code originates from big-endian and little-endian consoles, so never assume host endianness.
+- Every platform-specific `#ifdef` belongs in the platform layer or an RHI backend. If you find yourself adding one elsewhere, stop and reconsider.
+- Comments explain why, not what. Link ADRs or issues for non-obvious decisions.
+
+## Testing expectations
+
+- New logic ships with tests where it can be tested. Prefer testing through the null RHI backend and the headless PAL so tests run without a GPU or display.
+- Rendering features should get golden-image tests once the software backend exists. Until then, keep scenes deterministic so they can be captured later.
+- A test must never require real game data. Use synthetic fixtures.
+- Do not disable or weaken a failing test to make a change pass. Fix the cause, or report it.
+
+## Working in this repo
+
+- Prefer small, reviewable changes that do one thing.
+- Read the relevant ROADMAP phase before starting. If your task conflicts with it, say so instead of working around it.
+- For any decision that is hard to reverse (language, build system, RHI shape, ABI, licence, decomp integration), write or update an ADR in `docs/adr/` rather than just changing code. Use the format: context, decision, alternatives considered, consequences.
+- When behaviour or structure changes, update the affected docs in the same change. README, ROADMAP and this file must not drift from reality.
+- Do not add dependencies casually. Each new third-party dependency needs a stated reason, a GPL-3.0-compatible licence (the project is GPL-3.0, ADR 0003), and a note in the ADR or docs. Prefer vendored or pinned versions over floating ones.
+- Format code ported from SSX-Library (`third_party/SSX-Library`, a git submodule) must name the source files it came from in its header comment. Formats used by more than one SSX title go in `games/common/`.
+- Ask before doing anything outward-facing or hard to reverse: publishing, tagging releases, force-pushing, deleting history, changing licences, or contacting the decomp project or other third parties.
+- If a request is ambiguous about a design decision listed under "Open decisions" in the ROADMAP, ask rather than choosing silently.
+
+### Commits
+
+- Short imperative subject line, with a body explaining why when it is not obvious.
+- One logical change per commit. Do not mix formatting, refactors and behaviour changes.
+- Never commit secrets, local paths, or generated binaries.
+
+## Definition of done
+
+A change is done when:
+
+- It builds and its tests pass on every platform currently covered by CI.
+- It respects the layer and API-isolation rules above.
+- It introduces no game assets and no unexplained dependencies.
+- Docs and ADRs affected by the change are updated.
+- Anything not verified (for example, a platform you could not test) is stated plainly in the change description rather than implied to work.
+
+## Glossary
+
+- **PAL**: Platform abstraction layer. The only code that touches the OS.
+- **RHI**: Render hardware interface. The only API through which anything draws.
+- **Host API**: The stable boundary between the engine and a hosted game.
+- **Shim**: Per-game adaptation code that maps a game's original platform calls onto the host API and RHI.
+- **Decomp**: The community decompilation of SSX 3, hosted here as a guest module. The only game source work in progress so far.
+- **Pilot title**: SSX 3, the first game hosted, used to prove the host API before the others.
+- **ADR**: Architecture decision record, stored in `docs/adr/`.

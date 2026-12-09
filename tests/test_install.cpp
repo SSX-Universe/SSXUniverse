@@ -1,0 +1,355 @@
+#include "iso_builder.h"
+#include "ssx/core/sha1.h"
+#include "ssx/install/identify.h"
+#include "ssx/install/install_job.h"
+#include "ssx/install/library.h"
+#include "ssx/platform/file.h"
+#include "ssx/platform/filesystem.h"
+#include "ssx/vfs/iso9660.h"
+#include "test_framework.h"
+
+#include <filesystem>
+#include <fstream>
+#include <random>
+
+using namespace ssx;
+using namespace ssx::test;
+
+namespace {
+
+// A scratch folder under the system temp directory, removed afterwards.
+struct TempDir {
+  std::filesystem::path path;
+  TempDir() {
+    std::random_device rd;
+    path = std::filesystem::temp_directory_path() / ("ssx_universe_test_" + std::to_string(rd()));
+    std::filesystem::create_directories(path);
+  }
+  ~TempDir() {
+    std::error_code ec;
+    std::filesystem::remove_all(path, ec);
+  }
+  std::string Str(const std::string& rel = {}) const { return (rel.empty() ? path : path / rel).string(); }
+};
+
+void WriteBytes(const std::string& path, const std::vector<u8>& bytes) {
+  std::ofstream f(path, std::ios::binary);
+  f.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+}
+
+std::vector<u8> ReadBytes(const std::string& path) {
+  std::vector<u8> out;
+  platform::ReadFile(path, out);
+  return out;
+}
+
+std::vector<TestFile> SampleDisc() {
+  std::vector<u8> big(5000);
+  for (size_t i = 0; i < big.size(); ++i) big[i] = static_cast<u8>(i * 7);
+  return {
+      {"", "SYSTEM.CNF", Bytes("BOOT2 = cdrom0:\\SLUS_999.99;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n")},
+      {"", "SLUS_999.99", Bytes("not a real executable")},
+      {"DATA", "LEVEL.BIN", big},
+      {"DATA", "EMPTY.DAT", {}},
+  };
+}
+
+class TestImporter final : public install::GameImporter {
+public:
+  TestImporter() {
+    install::KnownVersion v;
+    v.versionId = "test-ntsc";
+    v.label = "Test \xC2\xB7 NTSC";
+    v.bootSerial = "SLUS_999.99";
+    v.volumeId = "TESTDISC";
+    versions_.push_back(v);
+  }
+  const char* GameId() const override { return "testgame"; }
+  const char* GameName() const override { return "Test Game"; }
+  const std::vector<install::KnownVersion>& Versions() const override { return versions_; }
+  int ImporterVersion() const override { return version; }
+  bool Unpack(install::ImportContext& ctx) const override { return install::ExtractFiles(ctx); }
+
+  int version = 1;
+  std::vector<install::KnownVersion> versions_;
+};
+
+install::InstallRequest MakeInstall(const TestImporter& importer, const TempDir& dir, const std::string& source) {
+  install::InstallRequest r;
+  r.kind = install::JobKind::Install;
+  r.importer = &importer;
+  r.version = importer.Versions()[0];
+  r.libraryRoot = dir.Str("library");
+  r.sourcePath = source;
+  r.sourceName = "test.iso";
+  return r;
+}
+
+}  // namespace
+
+// --- SHA-1 -------------------------------------------------------------------
+SSX_TEST(Sha1MatchesPublishedVectors) {
+  auto hex = [](std::string_view s) {
+    Sha1 sha;
+    sha.Update(s.data(), s.size());
+    return Sha1::ToHex(sha.Finish());
+  };
+  CHECK(hex("") == "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+  CHECK(hex("abc") == "a9993e364706816aba3e25717850c26c9cd0d89d");
+  CHECK(hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == "84983e441c3bd26ebaae4aa1f95129e5e54670f1");
+
+  Sha1 million;
+  const std::string chunk(1000, 'a');
+  for (int i = 0; i < 1000; ++i) million.Update(chunk.data(), chunk.size());
+  CHECK(Sha1::ToHex(million.Finish()) == "34aa973cd4c4daa4f61eeb2bdbad27316534016f");
+}
+
+SSX_TEST(Sha1GivesTheSameResultForAnyChunking) {
+  std::vector<u8> data(10007);
+  for (size_t i = 0; i < data.size(); ++i) data[i] = static_cast<u8>(i * 31 + 7);
+  Sha1 whole;
+  whole.Update(data.data(), data.size());
+  const auto expected = whole.Finish();
+  Sha1 pieces;
+  size_t pos = 0, step = 1;
+  while (pos < data.size()) {
+    const size_t n = std::min(step, data.size() - pos);
+    pieces.Update(data.data() + pos, n);
+    pos += n;
+    step = step * 3 % 97 + 1;
+  }
+  CHECK(pieces.Finish() == expected);
+}
+
+// --- ISO 9660 ----------------------------------------------------------------
+SSX_TEST(IsoReaderListsAndReadsFiles) {
+  TempDir dir;
+  const std::string iso = dir.Str("disc.iso");
+  WriteBytes(iso, BuildIso("TESTDISC", SampleDisc()));
+
+  vfs::IsoImage image;
+  std::string error;
+  CHECK(image.Open(iso, &error));
+  CHECK(image.SystemId() == "PLAYSTATION");
+  CHECK(image.VolumeId() == "TESTDISC");
+  CHECK(image.Find("DATA") && image.Find("DATA")->isDirectory);
+  const vfs::IsoEntry* level = image.Find("/data/level.bin;1");
+  CHECK(level != nullptr);
+  if (level) {
+    std::vector<u8> bytes;
+    CHECK(image.ReadFile(*level, bytes));
+    CHECK(bytes == SampleDisc()[2].data);
+  }
+  CHECK(image.Find("DATA/EMPTY.DAT") != nullptr);
+  CHECK(image.Find("NOPE") == nullptr);
+  CHECK_EQ(image.TotalFileBytes(), 5000u + SampleDisc()[0].data.size() + SampleDisc()[1].data.size());
+}
+
+SSX_TEST(IsoReaderRejectsNonImagesAndTruncatedImages) {
+  TempDir dir;
+  const std::string junk = dir.Str("junk.iso");
+  WriteBytes(junk, std::vector<u8>(64 * 2048, 0xAB));
+  vfs::IsoImage image;
+  std::string error;
+  CHECK(!image.Open(junk, &error));
+  CHECK(!error.empty());
+
+  // Cut the image off in the middle of the big file: must fail cleanly, not read past the end.
+  auto bytes = BuildIso("TESTDISC", SampleDisc());
+  bytes.resize(bytes.size() - 4096);
+  const std::string cut = dir.Str("cut.iso");
+  WriteBytes(cut, bytes);
+  CHECK(!image.Open(cut, &error));
+
+  CHECK(!image.Open(dir.Str("missing.iso"), &error));
+}
+
+// --- Identification ----------------------------------------------------------
+SSX_TEST(SystemCnfBootSerialParsing) {
+  CHECK(install::ParseSystemCnfBootSerial("BOOT2 = cdrom0:\\SLUS_207.72;1\r\nVER = 1.00\r\n") == "SLUS_207.72");
+  CHECK(install::ParseSystemCnfBootSerial("BOOT2=cdrom0:\\slus_207.72;1") == "SLUS_207.72");
+  CHECK(install::ParseSystemCnfBootSerial("BOOT = cdrom:\\SCUS_944.26;1") == "SCUS_944.26");
+  CHECK(install::ParseSystemCnfBootSerial("VMODE = NTSC\n").empty());
+  CHECK(install::ParseSystemCnfBootSerial("").empty());
+}
+
+SSX_TEST(IdentifyFindsTheImporterAndVersion) {
+  TempDir dir;
+  const std::string iso = dir.Str("disc.iso");
+  WriteBytes(iso, BuildIso("TESTDISC", SampleDisc()));
+  TestImporter importer;
+  const auto r = install::IdentifyFile(iso, {&importer});
+  CHECK(r.status == install::IdentifyStatus::Supported);
+  CHECK(r.importer == &importer);
+  CHECK(r.version && r.version->versionId == "test-ntsc");
+  CHECK(r.disc.bootSerial == "SLUS_999.99");
+}
+
+SSX_TEST(IdentifyRejectsOtherDiscsAndWrongVolumes) {
+  TempDir dir;
+  TestImporter importer;
+  auto files = SampleDisc();
+  files[0].data = Bytes("BOOT2 = cdrom0:\\SLES_123.45;1\n");
+  WriteBytes(dir.Str("other.iso"), BuildIso("TESTDISC", files));
+  CHECK(install::IdentifyFile(dir.Str("other.iso"), {&importer}).status == install::IdentifyStatus::UnknownDisc);
+
+  WriteBytes(dir.Str("relabelled.iso"), BuildIso("SOMETHING", SampleDisc()));
+  CHECK(install::IdentifyFile(dir.Str("relabelled.iso"), {&importer}).status == install::IdentifyStatus::UnknownDisc);
+
+  WriteBytes(dir.Str("notiso.bin"), std::vector<u8>(100, 1));
+  CHECK(install::IdentifyFile(dir.Str("notiso.bin"), {&importer}).status == install::IdentifyStatus::NotADiscImage);
+}
+
+// --- Install pipeline --------------------------------------------------------
+SSX_TEST(InstallCopiesThenUnpacksThenRecords) {
+  TempDir dir;
+  const auto isoBytes = BuildIso("TESTDISC", SampleDisc());
+  const std::string iso = dir.Str("source.iso");
+  WriteBytes(iso, isoBytes);
+
+  TestImporter importer;
+  install::InstallJob job(MakeInstall(importer, dir, iso));
+  job.RunNow();
+  CHECK(job.Status().stage == install::JobStage::Done);
+
+  const auto paths = install::InstallPaths::For(dir.Str("library"), "testgame", "test-ntsc");
+  CHECK(ReadBytes(paths.image) == isoBytes);  // the kept working copy
+  CHECK(!platform::PathExists(paths.imagePart));
+  CHECK(!platform::PathExists(paths.filesPart));
+  CHECK(ReadBytes(platform::JoinPath(paths.files, "DATA/LEVEL.BIN")) == SampleDisc()[2].data);
+  CHECK(platform::PathExists(platform::JoinPath(paths.files, "DATA/EMPTY.DAT")));
+  CHECK(ReadBytes(iso) == isoBytes);  // the source is only read
+
+  Sha1 sha;
+  sha.Update(isoBytes.data(), isoBytes.size());
+  const auto result = job.Result();
+  CHECK(result.has_value());
+  if (result) {
+    CHECK(result->imageSha1 == Sha1::ToHex(sha.Finish()));
+    CHECK_EQ(result->importerVersion, 1);
+    CHECK(!result->knownGoodDump);
+  }
+
+  install::Library library(dir.Str("library"));
+  library.Scan({&importer});
+  CHECK(library.Find("testgame") != nullptr);
+}
+
+SSX_TEST(KnownHashMarksTheDumpAsGood) {
+  TempDir dir;
+  const auto isoBytes = BuildIso("TESTDISC", SampleDisc());
+  WriteBytes(dir.Str("source.iso"), isoBytes);
+  Sha1 sha;
+  sha.Update(isoBytes.data(), isoBytes.size());
+  TestImporter importer;
+  importer.versions_[0].sha1 = {Sha1::ToHex(sha.Finish())};
+  install::InstallJob job(MakeInstall(importer, dir, dir.Str("source.iso")));
+  job.RunNow();
+  CHECK(job.Result() && job.Result()->knownGoodDump);
+}
+
+SSX_TEST(RebuildUsesTheKeptImageWithoutTheSource) {
+  TempDir dir;
+  WriteBytes(dir.Str("source.iso"), BuildIso("TESTDISC", SampleDisc()));
+  TestImporter importer;
+  {
+    install::InstallJob job(MakeInstall(importer, dir, dir.Str("source.iso")));
+    job.RunNow();
+  }
+  std::filesystem::remove(dir.path / "source.iso");  // the disc is gone
+  const auto paths = install::InstallPaths::For(dir.Str("library"), "testgame", "test-ntsc");
+  std::filesystem::remove(std::filesystem::path(paths.files) / "DATA" / "LEVEL.BIN");  // damage the install
+
+  importer.version = 2;
+  install::InstallRequest rebuild;
+  rebuild.kind = install::JobKind::Rebuild;
+  rebuild.importer = &importer;
+  rebuild.version = importer.Versions()[0];
+  rebuild.libraryRoot = dir.Str("library");
+  install::InstallJob job(rebuild);
+  job.RunNow();
+  CHECK(job.Status().stage == install::JobStage::Done);
+  CHECK(ReadBytes(platform::JoinPath(paths.files, "DATA/LEVEL.BIN")) == SampleDisc()[2].data);
+  CHECK(job.Result() && job.Result()->importerVersion == 2);
+  CHECK(job.Result() && job.Result()->sourceName == "test.iso");
+}
+
+SSX_TEST(FailedInstallLeavesNoPartialFilesOrRecord) {
+  TempDir dir;
+  TestImporter importer;
+  install::InstallJob job(MakeInstall(importer, dir, dir.Str("missing.iso")));
+  job.RunNow();
+  CHECK(job.Status().stage == install::JobStage::Failed);
+  CHECK(!job.Status().message.empty());
+  const auto paths = install::InstallPaths::For(dir.Str("library"), "testgame", "test-ntsc");
+  CHECK(!platform::PathExists(paths.manifest));
+  CHECK(!platform::PathExists(paths.imagePart));
+}
+
+SSX_TEST(CancelledInstallStopsAndCleansUp) {
+  TempDir dir;
+  WriteBytes(dir.Str("source.iso"), BuildIso("TESTDISC", SampleDisc()));
+  TestImporter importer;
+  install::InstallJob job(MakeInstall(importer, dir, dir.Str("source.iso")));
+  job.Cancel();  // cancelled before it starts copying
+  job.RunNow();
+  CHECK(job.Status().stage == install::JobStage::Cancelled);
+  const auto paths = install::InstallPaths::For(dir.Str("library"), "testgame", "test-ntsc");
+  CHECK(!platform::PathExists(paths.manifest));
+  CHECK(!platform::PathExists(paths.imagePart));
+}
+
+SSX_TEST(ExtractRefusesUnsafeNames) {
+  TempDir dir;
+  auto files = SampleDisc();
+  files.push_back({"", "C:EVIL", Bytes("x")});
+  WriteBytes(dir.Str("bad.iso"), BuildIso("TESTDISC", files));
+  vfs::IsoImage image;
+  CHECK(image.Open(dir.Str("bad.iso")));
+  std::atomic<bool> cancel{false};
+  install::ImportContext ctx{image, dir.Str("out"), cancel, {}, {}};
+  CHECK(!install::ExtractFiles(ctx));
+  CHECK(!ctx.error.empty());
+}
+
+SSX_TEST(ManifestRoundTrips) {
+  install::Manifest m;
+  m.gameId = "ssx3";
+  m.versionId = "ps2-ntsc-u";
+  m.bootSerial = "SLUS_207.72";
+  m.sourceName = "SSX 3 (NTSC).iso";
+  m.imageSha1 = "0123456789abcdef0123456789abcdef01234567";
+  m.imageSize = 3005415424ull;
+  m.importerVersion = 3;
+  m.knownGoodDump = true;
+  const auto back = install::ParseManifest(install::SerializeManifest(m));
+  CHECK(back.has_value() && *back == m);
+  CHECK(!install::ParseManifest("game = \n").has_value());
+}
+
+SSX_TEST(RemoveInstallDeletesTheInstallButNotTheSource) {
+  TempDir dir;
+  const auto isoBytes = BuildIso("TESTDISC", SampleDisc());
+  const std::string iso = dir.Str("source.iso");
+  WriteBytes(iso, isoBytes);
+  TestImporter importer;
+  install::InstallJob job(MakeInstall(importer, dir, iso));
+  job.RunNow();
+  CHECK(job.Status().stage == install::JobStage::Done);
+
+  install::Library library(dir.Str("library"));
+  library.Scan({&importer});
+  const auto versions = library.FindAll("testgame");
+  CHECK_EQ(versions.size(), 1u);
+  std::string error;
+  CHECK(install::RemoveInstall(dir.Str("library"), versions[0], error));
+  CHECK(error.empty());
+
+  const auto paths = install::InstallPaths::For(dir.Str("library"), "testgame", "test-ntsc");
+  CHECK(!platform::PathExists(paths.root));
+  CHECK(!platform::PathExists(dir.Str("library/testgame")));  // the empty game folder goes too
+  CHECK(platform::PathExists(dir.Str("library")));             // the library itself stays
+  CHECK(ReadBytes(iso) == isoBytes);                           // the original is untouched
+  library.Scan({&importer});
+  CHECK(library.Find("testgame") == nullptr);
+}

@@ -1,0 +1,126 @@
+#include "ssx/core/math.h"
+#include "ssx/launcher/settings.h"
+#include "test_framework.h"
+
+#include <cmath>
+
+using namespace ssx;
+using namespace ssx::launcher;
+
+SSX_TEST(SettingsRoundTripThroughText) {
+  Settings s;
+  s.graphics.vsync = false;
+  s.graphics.gpuDriver = "direct3d12";
+  s.graphics.frameLimit = 144;
+  s.graphics.uiScale = 110;
+  s.graphics.showFps = true;
+  s.display.mode = platform::WindowMode::Borderless;
+  s.display.width = 2560;
+  s.display.height = 1440;
+  s.display.aspectRatio = "4:3";
+  s.audio.master = 35;
+  s.audio.muteInBackground = false;
+  s.controls.stickDeadzone = 30;
+  s.controls.swapConfirmBack = true;
+  s.controls.menuKeys[static_cast<size_t>(MenuAction::Up)] = platform::Key::W;
+  s.controls.menuKeys[static_cast<size_t>(MenuAction::Confirm)] = platform::Key::Space;
+
+  std::vector<std::string> warnings;
+  const Settings back = ParseSettings(SerializeSettings(s), &warnings);
+  CHECK(back == s);
+  CHECK(warnings.empty());
+}
+
+SSX_TEST(SettingsEmptyTextGivesDefaults) {
+  CHECK(ParseSettings("") == Settings{});
+}
+
+SSX_TEST(SettingsIgnoreUnknownAndBadLines) {
+  std::vector<std::string> warnings;
+  const Settings s = ParseSettings(
+      "# comment\n"
+      "graphics.vsync = maybe\n"   // bad bool: default kept
+      "graphics.future_option = 3\n"  // unknown: ignored
+      "no equals sign here\n"
+      "audio.music = 45\r\n",      // Windows line ending
+      &warnings);
+  CHECK(s.graphics.vsync == true);
+  CHECK_EQ(s.audio.music, 45);
+  CHECK_EQ(warnings.size(), 3u);
+}
+
+SSX_TEST(SettingsOutOfRangeValuesAreClampedOrSnapped) {
+  const Settings s = ParseSettings(
+      "audio.master = 250\n"
+      "audio.voice = -4\n"
+      "graphics.ui_scale = 108\n"
+      "graphics.frame_limit = 75\n"
+      "controls.stick_deadzone = 90\n"
+      "display.width = 10\n"
+      "controls.key.up = NotAKey\n");
+  CHECK_EQ(s.audio.master, 100);
+  CHECK_EQ(s.audio.voice, 0);
+  CHECK_EQ(s.graphics.uiScale, 110);
+  CHECK_EQ(s.graphics.frameLimit, 60);
+  CHECK_EQ(s.controls.stickDeadzone, 50);
+  CHECK_EQ(s.display.width, 640);
+  CHECK(s.controls.KeyFor(MenuAction::Up) == platform::Key::Up);
+}
+
+SSX_TEST(UsernameRoundTripsAndIsSanitised) {
+  Settings s;
+  s.online.username = "Mac Fraser";
+  CHECK(ParseSettings(SerializeSettings(s)).online.username == "Mac Fraser");
+  CHECK(ParseSettings("").online.username.empty());
+
+  CHECK(SanitizeUsername("  Elise   Riggs  ") == "Elise Riggs");             // trimmed, spaces collapsed
+  CHECK(SanitizeUsername("Zoe<script>") == "Zoescript");                    // symbols dropped
+  CHECK(SanitizeUsername("a_b-c.d") == "a_b-c.d");
+  CHECK(SanitizeUsername("ABCDEFGHIJKLMNOPQRSTUVWXYZ") == "ABCDEFGHIJKLMNOP");  // 16 characters
+  CHECK(SanitizeUsername("\xE3\x83\x9E\xE3\x83\x83\xE3\x82\xAF") == "\xE3\x83\x9E\xE3\x83\x83\xE3\x82\xAF");  // non-Latin kept
+  CHECK(SanitizeUsername("tab\there") == "tab here");
+  CHECK(ParseSettings("online.username = ##bad name!!\n").online.username == "bad name");
+}
+
+SSX_TEST(GpuDriverSettingAcceptsKnownDriversOnly) {
+  CHECK(ParseSettings("graphics.gpu_driver = vulkan\n").graphics.gpuDriver == "vulkan");
+  CHECK(ParseSettings("graphics.gpu_driver = auto\n").graphics.gpuDriver.empty());
+  CHECK(ParseSettings("graphics.gpu_driver = glide\n").graphics.gpuDriver.empty());
+  CHECK(std::string(GpuDriverLabel("direct3d12")) == "Direct3D 12");
+  CHECK(std::string(GpuDriverLabel("")) == "Automatic");
+}
+
+SSX_TEST(AspectRatioSettingAcceptsPresetsOnly) {
+  CHECK(ParseSettings("display.aspect_ratio = 16:10\n").display.aspectRatio == "16:10");
+  CHECK(ParseSettings("display.aspect_ratio = 7:3\n").display.aspectRatio == "fill");
+  CHECK(ParseSettings("").display.aspectRatio == "fill");
+  CHECK(AspectRatioValue("fill") == 0.0f);
+  CHECK(std::abs(AspectRatioValue("4:3") - 4.0f / 3.0f) < 1e-6f);
+  CHECK(AspectRatioValue("nonsense") == 0.0f);
+}
+
+SSX_TEST(FitAspectLetterboxesAndPillarboxes) {
+  const Rect pillar = FitAspect(1920, 1080, 4.0f / 3.0f);  // bars left and right
+  CHECK(pillar == Rect(240, 0, 1440, 1080));
+  const Rect letter = FitAspect(1920, 1080, 32.0f / 9.0f);  // bars top and bottom
+  CHECK(letter == Rect(0, 270, 1920, 540));
+  CHECK(FitAspect(1920, 1080, 16.0f / 9.0f) == Rect(0, 0, 1920, 1080));  // already that shape
+  CHECK(FitAspect(1920, 1080, 0.0f) == Rect(0, 0, 1920, 1080));          // fill
+  CHECK(FitAspect(1600, 1200, 16.0f / 10.0f) == Rect(0, 100, 1600, 1000));
+}
+
+SSX_TEST(SettingsFileWithByteOrderMarkIsRead) {
+  std::vector<std::string> warnings;
+  const Settings s = ParseSettings("\xEF\xBB\xBFonline.username = Mac Fraser\naudio.master = 40\n", &warnings);
+  CHECK(s.online.username == "Mac Fraser");
+  CHECK_EQ(s.audio.master, 40);
+  CHECK(warnings.empty());
+}
+
+SSX_TEST(KeyIdsRoundTrip) {
+  for (int i = 1; i < static_cast<int>(platform::Key::Count); ++i) {
+    const auto k = static_cast<platform::Key>(i);
+    CHECK(platform::KeyFromId(platform::KeyId(k)) == k);
+  }
+  CHECK(platform::KeyFromId("nonsense") == platform::Key::Unknown);
+}

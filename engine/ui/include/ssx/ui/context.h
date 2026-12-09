@@ -1,0 +1,189 @@
+#pragma once
+
+#include "ssx/core/enum_flags.h"
+#include "ssx/core/math.h"
+#include "ssx/core/types.h"
+#include "ssx/platform/input.h"
+
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace ssx::ui {
+
+using WidgetId = u32;
+inline constexpr WidgetId kNoWidget = 0;
+
+// Stable id from a name (never returns kNoWidget).
+WidgetId HashId(std::string_view name);
+WidgetId HashId(std::string_view name, int index);
+
+enum class NavDirection { Left, Right, Up, Down };
+
+enum class InteractFlags : u32 {
+  None = 0,
+  // While focused, Left/Right go to the widget (Interaction::navLeft/navRight) instead
+  // of moving focus. Used by sliders and option pickers.
+  CaptureHorizontal = 1,
+  // Mouse only: never takes focus and is not a navigation target (scroll bars). Gamepads
+  // and keys reach the same function another way.
+  NoFocus = 2,
+  // Navigation only: a target for focus moves but ignores the mouse. For entries a list
+  // keeps registered just outside its visible area so focus can step onto them.
+  NavOnly = 4,
+};
+SSX_ENUM_FLAGS(InteractFlags)
+
+struct Focusable {
+  WidgetId id = kNoWidget;
+  Rect rect;
+  InteractFlags flags = InteractFlags::None;
+};
+
+// Picks the focusable nearest to `current` in the given direction, or kNoWidget.
+// Candidates must lie within 45 degrees of that direction; sideways offset is penalised.
+WidgetId FindNeighbor(const std::vector<Focusable>& items, WidgetId current, NavDirection dir);
+
+// Which device input came from, for local multiplayer (splitscreen). Abstract on purpose:
+// the UI never sees device types. 0 is the keyboard and mouse, n + 1 is gamepad n.
+using InputSource = u32;
+inline constexpr InputSource kKeyboardSource = 0;
+inline constexpr InputSource kNoInputSource = 0xFFFFFFFFu;
+
+// A menu press from a device the app has handed to one player (a splitscreen guest).
+enum class NavButton : u8 { Up, Down, Left, Right, Accept, Cancel };
+struct NavPress {
+  InputSource source = kNoInputSource;
+  NavButton button = NavButton::Up;
+};
+
+// One frame of abstract input. Edge flags (pressed/released/nav*) are true for a single frame.
+// The app translates device events into this; widgets never see devices directly.
+struct InputFrame {
+  Vec2 mousePos;
+  bool mouseMoved = false;
+  bool mouseDown = false;
+  bool mousePressed = false;
+  bool mouseReleased = false;
+  // Mouse wheel notches this frame; positive = rolled away from the user (scroll up).
+  float wheel = 0.0f;
+  bool navLeft = false;
+  bool navRight = false;
+  bool navUp = false;
+  bool navDown = false;
+  bool navAccept = false;
+  bool navCancel = false;
+  // The keyboard key pressed this frame (first one, ignoring auto-repeat), for rebinding.
+  platform::Key keyPressed = platform::Key::Unknown;
+  // Text typed this frame (UTF-8) while text input is on, and Backspace presses including
+  // auto-repeat, for text fields.
+  std::string text;
+  int backspaces = 0;
+
+  // Device behind the most recent nav press. Kept across frames, so on a frame with a nav
+  // flag set it names the device that pressed it.
+  InputSource navSource = kNoInputSource;
+  // Start (Menu) buttons pressed this frame, by device: how a second player joins.
+  std::vector<InputSource> startPressed;
+  // Devices unplugged this frame.
+  std::vector<InputSource> disconnected;
+  // Menu presses from claimed devices (see InputMapper::SetClaimedSources). They never set
+  // the nav flags above, so a guest can't move the host's focus.
+  std::vector<NavPress> claimedNav;
+};
+
+struct Interaction {
+  bool hovered = false;
+  bool held = false;
+  bool clicked = false;
+  bool focused = false;
+  // Only for widgets registered with CaptureHorizontal, while focused.
+  bool navLeft = false;
+  bool navRight = false;
+};
+
+// Immediate-mode interaction state: hover, click and gamepad/keyboard focus navigation.
+// Widgets register their rectangle each frame with Interact(). Directional navigation
+// uses the previous frame's layout.
+class Context {
+public:
+  void BeginFrame(const InputFrame& input, Vec2 screenSize, float scale, float dt);
+  void EndFrame();
+
+  Interaction Interact(WidgetId id, Rect rect, InteractFlags flags = InteractFlags::None);
+
+  void SetDefaultFocus(WidgetId id) { defaultFocus_ = id; }
+  void SetFocus(WidgetId id) { focus_ = id; }
+  WidgetId FocusedId() const { return focus_; }
+  // True while the last meaningful input came from keyboard or gamepad rather than the mouse.
+  bool UsingNav() const { return usingNav_; }
+
+  // While set, navigation and accept/cancel are withheld from widgets so the next key
+  // press can be captured for rebinding. Read it from RawInput(). Takes effect next frame.
+  void SetKeyCapture(bool capturing) { keyCapture_ = capturing; }
+  bool KeyCapture() const { return keyCapture_; }
+
+  // While disabled, Interact() registers nothing and reports no interaction. Used to draw a
+  // screen underneath a modal dialog without it reacting to input.
+  void SetInteractionEnabled(bool enabled) { interactionEnabled_ = enabled; }
+  bool InteractionEnabled() const { return interactionEnabled_; }
+
+  // A text field is being edited: the app should turn on OS text input (and an on-screen
+  // keyboard where there is one). Set by the editing widget; read by the app each frame.
+  void SetTextInput(bool active) { textInput_ = active; }
+  bool TextInputActive() const { return textInput_; }
+
+  // Forces where a directional press goes from a widget, for layouts where the nearest
+  // widget in that direction is not the right one. Register every frame, like Interact().
+  void LinkNav(WidgetId from, NavDirection dir, WidgetId to) { links_.push_back({from, dir, to}); }
+
+  // Mouse drags (sliders). A drag ends when the mouse button is released.
+  void BeginDrag(WidgetId id) { drag_ = id; }
+  bool IsDragging(WidgetId id) const { return drag_ == id && drag_ != kNoWidget; }
+
+  // Smoothly moves a per-widget value toward `target`. Starts at the first target seen.
+  float Animate(WidgetId id, float target, float rate = 16.0f);
+
+  Vec2 ScreenSize() const { return screenSize_; }
+  float Scale() const { return scale_; }
+  float DeltaTime() const { return dt_; }
+  // Seconds since the context was created (for blinking carets and similar).
+  double Time() const { return time_; }
+  // Input as widgets should act on it (navigation withheld during key capture).
+  const InputFrame& Input() const { return input_; }
+  // Input exactly as the app supplied it.
+  const InputFrame& RawInput() const { return rawInput_; }
+
+private:
+  InputFrame input_;
+  InputFrame rawInput_;
+  Vec2 screenSize_;
+  float scale_ = 1.0f;
+  float dt_ = 0.0f;
+  double time_ = 0.0;
+
+  struct NavLink {
+    WidgetId from;
+    NavDirection dir;
+    WidgetId to;
+  };
+  std::vector<NavLink> links_;
+  std::vector<NavLink> prevLinks_;
+
+  std::vector<Focusable> focusables_;
+  std::vector<Focusable> prevFocusables_;
+  WidgetId focus_ = kNoWidget;
+  WidgetId defaultFocus_ = kNoWidget;
+  WidgetId pressed_ = kNoWidget;
+  WidgetId drag_ = kNoWidget;
+  bool usingNav_ = false;
+  bool keyCapture_ = false;
+  bool interactionEnabled_ = true;
+  bool textInput_ = false;
+  bool capturedLeft_ = false;
+  bool capturedRight_ = false;
+  std::unordered_map<WidgetId, float> anim_;
+};
+
+}  // namespace ssx::ui

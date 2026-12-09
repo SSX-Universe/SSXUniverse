@@ -1,0 +1,3 @@
+[submodule "third_party/SSX-Library"]
+	path = third_party/SSX-Library
+	url = https://github.com/GlitcherOG/SSX-Library.git

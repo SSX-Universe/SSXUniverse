@@ -1,0 +1,65 @@
+#pragma once
+
+#include "ssx/core/types.h"
+#include "ssx/vfs/iso9660.h"
+
+#include <atomic>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace ssx::install {
+
+// One supported release of a game, as found on its disc.
+struct KnownVersion {
+  std::string versionId;   // folder-safe id, e.g. "ps2-ntsc-u"
+  std::string label;       // shown to the player, e.g. "PlayStation 2 · NTSC-U"
+  std::string bootSerial;  // PS2: the executable named in SYSTEM.CNF, e.g. "SLUS_207.72"
+  std::string volumeId;    // ISO volume label; empty = do not check
+  // SHA-1 of known-good full disc images. Empty means no reference dump is recorded yet:
+  // such installs still work but are marked as unverified.
+  std::vector<std::string> sha1;
+};
+
+// Launcher art an importer may produce in ImportContext::artDir (uncompressed TGA, see
+// ssx/core/image.h). All optional; the launcher falls back to text when a file is missing.
+inline constexpr const char* kArtLogoFull = "logo_full.tga";    // the game's full logo
+inline constexpr const char* kArtLogoBasic = "logo_basic.tga";  // a small, simple version
+// Folders of pictures for the event lobby, one TGA per entry, named by a key the game's
+// module also gives the launcher (e.g. a course code). Characters' portraits, courses' previews.
+inline constexpr const char* kArtCharactersDir = "characters";
+inline constexpr const char* kArtCoursesDir = "courses";
+
+// Everything an importer gets while unpacking. The image is always the launcher's own
+// working copy, never the player's original.
+struct ImportContext {
+  vfs::IsoImage& image;
+  std::string outputDir;  // empty folder to fill; the job swaps it into place on success
+  const std::atomic<bool>& cancel;
+  std::function<void(u64 done, u64 total)> progress;
+  std::string error;  // set this when returning false
+  // Empty folder for launcher art (kArtLogoFull, ...), swapped into place like outputDir. Art is
+  // derived from the player's own disc and stays in their library; failing to make it should
+  // not fail the install.
+  std::string artDir;
+};
+
+// Per-game install logic. Implementations live under games/<title>/. Bump ImporterVersion()
+// whenever Unpack's output changes: existing installs are then rebuilt from their kept
+// disc image automatically, without the disc.
+class GameImporter {
+public:
+  virtual ~GameImporter() = default;
+  virtual const char* GameId() const = 0;    // matches the launcher's catalog id, e.g. "ssx3"
+  virtual const char* GameName() const = 0;  // e.g. "SSX 3"
+  virtual const std::vector<KnownVersion>& Versions() const = 0;
+  virtual int ImporterVersion() const = 0;
+  virtual bool Unpack(ImportContext& ctx) const = 0;
+};
+
+// Copies files from the image into ctx.outputDir, keeping folder structure. `include`
+// picks which files (all when empty). Checks names for path tricks, honours cancel and
+// reports progress. Returns false with ctx.error set on failure.
+bool ExtractFiles(ImportContext& ctx, const std::function<bool(const vfs::IsoEntry&)>& include = {});
+
+}  // namespace ssx::install

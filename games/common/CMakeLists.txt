@@ -1,0 +1,9 @@
+# Code shared by the SSX titles' importers and, later, their shims. Only formats and helpers
+# that genuinely serve more than one game belong here.
+add_library(ssx_game_common STATIC
+  src/ea_big.cpp
+  src/ea_shape.cpp
+)
+target_include_directories(ssx_game_common PUBLIC include)
+target_link_libraries(ssx_game_common PUBLIC ssx_core)
+ssx_target_defaults(ssx_game_common)
