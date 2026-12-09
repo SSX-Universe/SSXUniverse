@@ -129,7 +129,7 @@ Adding a game always follows the same stages, whether the source is an image fil
 1. **Source.** The user gives the launcher an ISO (or another supported image) through the system file picker or drag-and-drop (an in-engine file browser later), or inserts a disc. On launch and on every disc-insert event the launcher checks the optical drive for a supported disc and offers to add it.
 2. **Identify.** Match the image or disc against a table of supported game versions (content hashes and disc identifiers only, no game data). Unknown or unsupported media is rejected with a clear message.
 3. **Copy to the working folder.** The image is copied into the launcher's working folder first. For a disc, it is read into an image file there. The original is never modified. The copy is resumable and cancellable, shows progress, and checks free space up front.
-4. **Unpack and convert.** From the working copy only, the title's importer reads the disc filesystem, extracts what it needs, and converts it into whatever the project's version of that game uses. Output goes to the game's install folder under the user's data directory.
+4. **Unpack and convert.** From the working copy only, the title's importer reads the disc filesystem, extracts what it needs, and converts it into whatever the project's version of that game uses: archives expanded, and textures, audio and models converted to PC formats (PNG, FLAC, glTF) so mods can replace them as plain files (Phase 13, ADR 0004). Output goes to the game's install folder under the user's data directory.
 5. **Verify and register.** Check the outputs, record the install in the library, and mark the game ready to play.
 6. **Clean up.** Optionally delete the working image after a verified install. Keeping it allows reinstall or repair without the disc.
 
@@ -155,6 +155,7 @@ Goal: SSX 3 running as a hosted module. It goes first because its decomp is the 
 - [ ] Bring the decomp in as a clearly separated component (submodule, subtree or sibling repo, per ADR)
 - [ ] Map the decomp's platform and graphics calls onto the host API and RHI via a shim layer in `games/ssx3/`
 - [ ] Keep decomp source changes minimal and upstreamable; put adaptation in shims
+- [ ] Load the install's PC formats (PNG, FLAC, glTF) in the shim, replacing console texture, audio and model handling with modern systems where gameplay is unchanged (ADR 0004)
 - [ ] Renderer shim: cover the original hardware's rendering features on top of the RHI (details TBD from the audit)
 - [ ] Audio, input, timing and save-data shims
 - [ ] Boot to menu, then boot to a playable event
@@ -188,7 +189,7 @@ Depends on Phase 8: mixing only means something once several titles are hosted a
 - [ ] Product definition: which modes and player counts, what "regular course play" covers, and exactly which assets are mixable (courses, riders, boards, outfits, music, effects). Rules for fairness when assets from different games differ in handling
 - [~] In-engine online menu set, gamepad-first. Done: the front menu (Online Play, Single Event, Tournament, Speedrun) and a username box that stands in for sign-in, saved with the settings. Single Event opens an event lobby: Game, Map, Character, Event settings (event type, opponents) and Leaderboard on the left, the selected character and map below them, the lobby on the right, Start at the bottom right and an X at the top right to leave. A second controller joins for splitscreen with Start, picks its own character with Left/Right and leaves with its back button. Map opens a dropdown and Character a popup grid of portraits with the name under each; both have a tab per installed game plus Custom (empty until mod support), so an event can use any installed game's maps and characters. SSX 3's 20 courses (code, name, short name, peak and type, as given by the project owner; not yet read from the game's files) and its 30 riders (ids and executable names for the 20 unlockables, as given by the project owner; the 10 main riders' names from a GameCube FAQ, ids not known yet) come from `games/ssx3` (`EventCourses` and `EventCharacters`, courses shown with their peak and type, passed in by the app as `GameEventLists` until the host API carries them); other games' maps and characters are numbered placeholders until each game's content provider supplies them; the lobby is built to be reused for Online Play. SSX 3's installs also extract the main riders' portraits (`DATA/UI/CHARPIC.BIG`) and the 17 coded courses' pictures (`DATA/UI/COURSPIC.BIG`), shown in the character popup and the preview cards; the other riders' portraits are stored elsewhere and not extracted yet. An Outfits row is in place but only explains itself: every game has its own outfit menu, and the proposed approach (not decided) is a host API call that opens a game's outfit menu for one rider and hands back an outfit identifier the lobby keeps with the event, so the launcher never models any game's outfits itself. The other riders' head shots are cut from the "CharsOnline" sheets in `DATA/UI/FE_1.SSH` (100x128 cells; the cell for each rider is listed in the SSX 3 importer). The map and character lists scroll with the mouse wheel and a scroll bar as well as by focus. The other modes show a "coming" message for now.
 
-Settings has per-game options supplied by each game's module (SSX 3: skip intro videos, enable debug menu), saved now and read by the game once it can run. A Mods page with per-game tabs is a placeholder: how mods are found, ordered and applied (and kept apart from the kept disc image) is not decided. To do: browse and join, create a session, mix-and-match picker (course and loadout), ready-up, results, an on-screen keyboard for controller-only players, and replacing the username with a real login
+Settings has per-game options supplied by each game's module (SSX 3: skip intro videos, enable debug menu), saved now and read by the game once it can run. A Mods page with per-game tabs is a placeholder for the mod system planned in Phase 13 (ADR 0004). To do: browse and join, create a session, mix-and-match picker (course and loadout), ready-up, results, an on-screen keyboard for controller-only players, and replacing the username with a real login
 - [ ] Cross-game content layer: stable content IDs, a content-provider interface that each hosted game implements to expose its assets, and a common runtime representation that per-game formats map onto. Compatibility rules (rigs, animations, physics differences between games)
 - [ ] Gameplay runtime for mixed sessions. Decide between driving the existing game modules with foreign assets and building a shared runtime (ADR, see Open decisions)
 - [ ] Netcode: model, tick rate, and the determinism requirements this puts on hosted game code across platforms; NAT traversal and relay
@@ -235,20 +236,97 @@ Goal: widen the platform list and make installing and updating painless.
 
 ## Phase 13: Mod support
 
-Goal: players can install, enable and share mods for any hosted game, from inside the launcher, without the project ever distributing game assets.
+Goal: modding the SSX games is easier here than anywhere else. Players drop a zip in a folder, turn it on from the launcher, and it works, for any hosted game, without the project ever distributing game assets. Shape decided in ADR 0004; the scripting runtime is still open.
 
-Design hooks are needed earlier than this phase: the content-provider interface (Phase 9) and the install pipeline's output layout (Phase 5) must leave room for content layered on top of the base game.
+Design hooks are needed earlier than this phase: the install pipeline's unpacked layout (Phase 5), the game shims' modern loaders (Phase 7) and the content-provider interface (Phase 9) must all be built with mods layered on top in mind.
 
-- [ ] Mod format: a manifest (name, version, author, target game and version, dependencies, conflicts, load order hints) plus content files
-- [ ] Layered virtual filesystem: mods override or add files on top of the installed game without modifying it, so disabling a mod is instant and the base install stays verifiable
-- [ ] Mod manager in the launcher: browse installed mods per game, enable or disable, reorder, see conflicts, gamepad-first like everything else
-- [ ] Mod profiles per game, so a player can switch between setups
-- [ ] Asset replacement first (textures, models, audio, courses), then scripted or code mods once the host API can sandbox them safely
-- [ ] Mods in SSX Online: mod content gets content IDs like base content; sessions require every player to have the same mods
-- [ ] Distribution: mods must not contain the original game's files. Prefer patches and deltas against the user's own install over full replacement files. Decide whether to support a mod browser and from which sources
-- [ ] Safety: code mods are untrusted. Sandbox them or require an explicit opt-in with a clear warning
+### How it works
 
-Exit criteria: a texture or course mod can be installed, enabled, disabled and removed for one hosted game, and the base install still verifies afterwards.
+- **Folders.** One folder per game, by game id, next to the library: `<user data>/SSX Universe/Mods/ssx/`, `tricky/`, `ssx3/`, `ontour/`, `blur/`, `ssx2012/`. Players drop `.zip` files in (or drop them on the launcher window). The launcher unpacks enabled mods into `Mods/_cache/` and redoes it when a zip's hash changes.
+- **The zip.**
+  ```
+  mod.json          manifest
+  icon.png          square, shown on the Mods page
+  preview/*.png     optional screenshots
+  files/...         mirrors the game's unpacked install tree, in PC formats
+  ```
+  A texture pack is just edited PNGs at the same paths the install produced, e.g. `files/DATA/MODELS/BOARDS.BIG/board01.png`.
+- **The manifest** (`mod.json`, read leniently like the settings file; a broken mod shows an error on its card and is skipped, never stopping the launcher or a game):
+  ```json
+  {
+    "format": 1,
+    "id": "author.mod-name",
+    "name": "HD Boards",
+    "version": "1.2.0",
+    "authors": ["..."],
+    "description": "...",
+    "category": "texture-pack",
+    "game": "ssx3",
+    "gameVersions": ["ps2-ntsc-u"],
+    "icon": "icon.png",
+    "requires": [{ "id": "someone.base-lib", "version": ">=1.0" }],
+    "conflicts": ["other.boards"],
+    "priority": 0,
+    "data": {}
+  }
+  ```
+  `id` is unique across all mods and is what load order and SSX Online refer to. `gameVersions` limits a mod to the disc versions it was made for. `data` holds fields specific to the category (a character's name, portrait and slot; an outfit's rider and slot; a course's code, name, peak and type).
+- **Categories.**
+
+  | Category | What it is |
+  |----------|------------|
+  | Texture Pack | Pictures only, swapped one-for-one by path |
+  | Replacement | Any other one-for-one swap: models, sounds, data files |
+  | Outfit | New or replaced outfits for a rider; shown in the lobby's Outfits row and the game's outfit menu |
+  | Character | New or replacement riders with portrait and name; shown in the lobby's character popup (its Custom tab) |
+  | Board | New or replaced boards |
+  | Course | Custom or edited courses; shown in the lobby's map dropdown (its Custom tab) and usable in SSX Online |
+  | Audio | Soundtrack swaps and added songs (added to playlists, not only replaced) |
+  | UI | Menu skins, fonts and fan translations |
+  | Fix | Bug fixes, widescreen and HUD fixes, restored cut content; loaded first by default |
+  | Gameplay | Physics, AI or rule changes made through data files |
+  | Script | Behaviour written in the sandboxed scripting language |
+  | Utility | Helpers that change no content (frame-rate unlock, practice menus); script API only, never native code |
+  | Collection | Lists other mods by id and version, to share a whole setup |
+
+- **Load order.** Each game has an enabled list in the settings file (`mods.<game id> = id, id, ...`). Default order is by category (Fix first, then Gameplay, Replacement, Texture Pack and so on), then `priority`; the player can reorder. Later mods win. Two enabled mods writing the same path is a conflict, shown on the Mods page ("overrides 12 files from X") rather than silent.
+- **Loading.** A game asks its content provider for a file; the provider looks through enabled mods from the top of the order, then the unpacked install. Nothing in the install is ever modified, so disabling a mod is instant and the install still verifies.
+- **Modern formats.** Installs are unpacked once into PC formats: BIG archives into folders, `.ssh` textures to PNG, audio to FLAC, models to glTF 2.0 (`.glb`). Game shims load these directly and may replace the original texture, audio and model systems with modern ones, as long as gameplay is unchanged (physics, collision, rider and AI behaviour, scoring, timing). Mods are never converted back into console formats, so higher-resolution textures and better audio just work.
+- **Scripts.** An embedded Lua-family language (Lua 5.4 or Luau), sandboxed: scripts see only a game API the shim exposes, never files, the network, the OS or native code.
+
+### Steps
+
+1. Unpacked installs (extends Phase 5)
+   - [ ] `unpacked/` beside `files/` in each install: BIG archives expanded into folders named after the archive (reader in `games/common/ea_big.h`; RefPack decompression still to port)
+   - [ ] `.ssh` to PNG (shape decoder exists; needs a PNG writer, already vendored as `stb_image_write`), audio to FLAC, models to glTF, each ported from SSX-Library where it reads the format
+   - [ ] Sidecar metadata per converted file (original format, palette, swizzle, alpha range) so conversion is lossless and checkable
+   - [ ] Importer version bump rebuilds existing installs; free-space check covers the larger output; optional "unpack for modding" setting if the size is a problem
+2. Mod library (launcher, no game needed)
+   - [ ] Mods folder per game, created on first run; zips dropped on the window are copied into the right game's folder
+   - [ ] Manifest reader with lenient parsing and per-mod error reporting; icon and previews loaded like lobby art
+   - [ ] Enabled list and order per game in the settings file, with round-trip tests
+   - [ ] Mods page (Settings > Mods): per-game tabs (exists), a card per mod with icon, name, version, category and a toggle, filter by category, reorder, conflicts, missing requirements, details panel. Gamepad-first
+   - [ ] Unpacking enabled mods into `_cache`, keyed by zip hash
+   - [ ] Warn about mod files identical to the player's own install (original game data, which should not be shared)
+3. Content resolution (with Phase 9's content providers)
+   - [ ] Layered lookup: enabled mods in order, then the unpacked install
+   - [ ] Lobby integration: Character, Course and Outfit mods appear in the lobby's Custom tabs and Outfits row with their pictures
+4. Game-side support (with each game's shim, starting with SSX 3 in Phase 7)
+   - [ ] Shim loads PNG, FLAC and glTF directly; texture and model sizes no longer bound by the console formats
+   - [ ] Per-game list of which systems were modernised, each checked to leave gameplay unchanged
+5. Scripting
+   - [ ] Choose Lua 5.4 or Luau (ADR), vendor it, document it in `third_party/README.md`
+   - [ ] Sandboxed runtime per game session, torn down on exit so nothing survives into the next launch
+   - [ ] Game API per title through the host API: events (race start, trick landed, finish), read-only state, a small set of safe actions
+6. Sharing and online
+   - [ ] Mod profiles per game (switch whole setups)
+   - [ ] Development option: load a mod from a folder instead of a zip, with reload, for mod makers
+   - [ ] SSX Online: sessions compare enabled mods by id, version and hash and say what is missing; mod files are never sent between players
+   - [ ] Speedrun run files record enabled mods; Gameplay, Script and Utility mods mark a run as modded (Phase 14)
+
+No mod browser or downloads in the launcher: mods come from wherever players share them.
+
+Exit criteria: a texture pack and a character mod for SSX 3 can be dropped in, enabled, reordered, disabled and removed from the Mods page; the game shows them; and the install still verifies afterwards.
 
 ## Phase 14: Speedrunning support
 
@@ -291,12 +369,12 @@ Each should become an ADR in Phase 0. The right-hand column is a starting sugges
 | Motion input mapping | SSX Blur was designed around Wii motion controls | Motion and pointer sources in the input layer; decide the default mapping when Blur is scheduled |
 | SSX Online runtime | Mixed sessions need courses and assets from several games running together | ADR in Phase 0 sketch, decided before Phase 9. Options: drive game modules with foreign assets, or a new shared runtime |
 | SSX Online netcode model | Lockstep, rollback and authoritative server put very different demands on hosted game code | Decide with the runtime choice. Check what determinism the decomp can offer |
-| Cross-game asset format | Mix-and-match needs one view of assets from different engines | Content IDs plus per-game content providers; avoid converting everything to one format up front |
+| Cross-game asset format | Mix-and-match needs one view of assets from different engines | Content IDs plus per-game content providers. Each install is unpacked into PC formats (PNG, FLAC, glTF; ADR 0004), which also gives mixing a common starting point |
 | Working copy retention | Keeping the copied image costs disk space but allows repair without the disc | Ask the user after a verified install; default to keeping it |
 | Image formats supported | PS2, GameCube, Xbox, PSP and Wii images are all different containers | ISO 9660 first, others per title as importers need them |
 | Games as DLLs vs. static link | Some platforms forbid dynamic code loading | Support both behind the same host API |
 | Decomp isolation | Global state in decompiled code may not survive unload | Prefer clean unload; fall back to re-launching the same executable into a game mode if isolation proves infeasible (still no separate launcher UI) |
-| Mod format and distribution | Decides whether mods are safe to share and how they layer on installs | Manifest plus layered VFS; patches against the user's install rather than replacement files; decide on a mod browser later |
+| Mod format and distribution | Decides whether mods are safe to share and how they layer on installs | Decided (ADR 0004): zips with a JSON manifest per game folder, layered over a fully unpacked install in PC formats; no mod browser. Still open: Lua 5.4 or Luau for scripts |
 | Speedrun timing source | Leaderboards need timing the community accepts | Game-state driven timer with load removal configurable per game; read-only auto-splitter channel for external tools |
 | Licence | Affects contributors and decomp compatibility | Decide with the decomp project's licence in mind |
 | UI text and i18n scope | Retrofitting is expensive | Plan for full Unicode and fallback fonts from the start |
@@ -310,7 +388,7 @@ Each should become an ADR in Phase 0. The right-hand column is a starting sugges
 | Mix-and-match assets from different games do not behave well together (rigs, physics, scale) | Define compatibility rules in the Phase 9 product definition; start with a small set of mixable asset types and grow it |
 | Determinism: hosted game code may not behave identically across machines, which breaks lockstep and rollback | Audit determinism in Phase 0 for the decomp; pick the netcode model with that evidence |
 | SSX Online servers and legal exposure (hosting cost, moderation, copyrighted content) | No assets over the wire, content ownership checked locally, legal review before release, self-hosting option |
-| Mods shared online could contain the original game's files | Distribute patches against the user's own install, never original files; the mod format checks for this |
+| Mods shared online could contain the original game's files | The launcher never downloads or sends mods; it warns about mod files identical to the player's own install; large replacements can ship as patches against the install |
 | Speedrun results are not trusted if timing or game behaviour differs from what the community expects | Document timing differences per game; integrity records in run files; agree allowed features with communities |
 | Discs may use copy protection or be unreadable | Support normal reads only, no circumvention. Unreadable discs fall back to the ISO route |
 | The install pipeline writes a lot of data and can fail halfway | Free-space check up front, resumable copy, verify before marking ready, cleanup on cancel |

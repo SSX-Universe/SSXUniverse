@@ -51,6 +51,8 @@ You add a game by giving the launcher a disc image (ISO), by choosing it in the 
 
 The working copy of the disc is kept, so if the way a game is unpacked changes, the launcher rebuilds its files from that copy automatically without needing the disc again. The library lives in `%LOCALAPPDATA%\SSX Universe\Library` on Windows.
 
+Planned: mods. Each game gets a mods folder for zip files with a `mod.json` manifest and an icon, turned on and ordered from Settings > Mods. Installs will be unpacked into PC formats (PNG textures, FLAC audio, glTF models) so most mods are plain file swaps. See ROADMAP Phase 13 and `docs/adr/0004-mod-system.md`.
+
 So far only SSX 3 for PlayStation 2 (NTSC-U, `SLUS_207.72`) can be installed. The install also extracts the game's logos from your disc (`DATA/UI/FE_1.SSH`) into the library, and the launcher shows them in place of the game's name. Right now the unpack step extracts the disc's files as-is, leaving out two 256 MB padding files (`PAD0.000`, `PAD1.000`, every byte `0x30`); converting them waits on what the SSX 3 decomp needs.
 
 The launcher does not bypass copy protection, and it never downloads or redistributes game data. Details are in [ROADMAP.md](ROADMAP.md) under "Install pipeline".
