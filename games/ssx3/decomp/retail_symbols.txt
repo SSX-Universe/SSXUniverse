@@ -1,0 +1,4078 @@
+.bss	BackupPlayerDB	public: static class cBEPlayerDB *cBENetworkInterface::BackupPlayerDB
+.bss	Chroma_Height	int Chroma_Height
+.bss	Chroma_Width	int Chroma_Width
+.bss	Coded_Picture_Height	int Coded_Picture_Height
+.bss	Coded_Picture_Width	int Coded_Picture_Width
+.bss	D_004C8CA0	float *D_004C8CA0
+.bss	D_004D5120	char *D_004D5120
+.bss	D_004D5140	char *D_004D5140
+.bss	D_004D5160	char *D_004D5160
+.bss	D_004D5180	char *D_004D5180
+.bss	D_004D51A0	char *D_004D51A0
+.bss	D_004D51C0	char *D_004D51C0
+.bss	D_004D51E0	char *D_004D51E0
+.bss	D_004D5200	char *D_004D5200
+.bss	D_004D5220	char *D_004D5220
+.bss	D_004D5240	char *D_004D5240
+.bss	D_004D5260	char *D_004D5260
+.bss	D_004D5280	char *D_004D5280
+.bss	D_004D52A0	char *D_004D52A0
+.bss	D_004D52C0	char *D_004D52C0
+.bss	D_004D52E0	char *D_004D52E0
+.bss	D_004D5300	char *D_004D5300
+.bss	D_004D5320	char *D_004D5320
+.bss	D_004D5340	char *D_004D5340
+.bss	D_004D5360	char *D_004D5360
+.bss	D_00508F58	unsigned int *D_00508F58
+.bss	D_0050A912	D_0050A912
+.bss	D_0050AA5C	D_0050AA5C
+.bss	D_0050AA5C	signed char *D_0050AA5C
+.bss	D_0050AA62	unsigned char D_0050AA62
+.bss	D_0050AB1C	struct tUnknown0050AB1C **D_0050AB1C
+.bss	D_0050AB20	struct SNDSPEAKERLAYOUTS D_0050AB20
+.bss	D_00515B54	int *D_00515B54
+.bss	D_00515D1C	D_00515D1C
+.bss	D_00515D1C	struct SNDMIXVOICE *D_00515D1C
+.bss	D_00515D24	D_00515D24
+.bss	D_0051EED8	D_0051EED8
+.bss	D_0051EEE8	D_0051EEE8
+.bss	D_0051F000	D_0051F000
+.bss	D_0051F010	D_0051F010
+.bss	D_0051F020	D_0051F020
+.bss	D_00525F00	D_00525F00
+.bss	D_00525F10	D_00525F10
+.bss	D_00525F20	D_00525F20
+.bss	D_00525F30	D_00525F30
+.bss	D_00525F40	D_00525F40
+.bss	D_00525F50	D_00525F50
+.bss	D_00525F60	D_00525F60
+.bss	D_00525F70	D_00525F70
+.bss	D_00537190	char *D_00537190
+.bss	D_005371D0	char *D_005371D0
+.bss	SNDIrandseed	unsigned int *SNDIrandseed
+.bss	Stack	public: static enum tPauseState *cPauseState::Stack
+.bss	True_Framenum	int True_Framenum
+.bss	_CryptSSC2_State	_CryptSSC2_State
+.bss	_IopRpc_Args	_IopRpc_Args
+.bss	_IopRpc_Client2	_IopRpc_Client2
+.bss	_IopRpc_Data	_IopRpc_Data
+.bss	_IopRpc_RecvBuf	_IopRpc_RecvBuf
+.bss	_IopRpc_RecvData	_IopRpc_RecvData
+.bss	_IopRpc_SendBuf	_IopRpc_SendBuf
+.bss	aBEState	public: static class cBEState **cBE::aBEState
+.bss	aHandler	public: static class cGameModeHandler **cGameModeMan::aHandler
+.bss	aspect_ratio_information	int aspect_ratio_information
+.bss	bDidNotFinish	public: static bool *cGameModeMan::bDidNotFinish
+.bss	bGiveUp	public: static bool *cGameModeMan::bGiveUp
+.bss	backward_f_code	int backward_f_code
+.bss	base	base
+.bss	bit_rate	float bit_rate
+.bss	bit_rate_value	int bit_rate_value
+.bss	broken_link	int broken_link
+.bss	burst_amplitude	int burst_amplitude
+.bss	characterDB	public: static struct tBECharacterDB *cBELibrary::characterDB
+.bss	chroma_420_type	int chroma_420_type
+.bss	chroma_format	int chroma_format
+.bss	closed_gop	int closed_gop
+.bss	color_description	int color_description
+.bss	color_primaries	int color_primaries
+.bss	composite_display_flag	int composite_display_flag
+.bss	concealment_motion_vectors	int concealment_motion_vectors
+.bss	constrained_parameters_flag	int constrained_parameters_flag
+.bss	copyright_flag	int copyright_flag
+.bss	copyright_identifier	int copyright_identifier
+.bss	copyright_number_1	int copyright_number_1
+.bss	copyright_number_2	int copyright_number_2
+.bss	copyright_number_3	int copyright_number_3
+.bss	currentStat	public: static struct tBEStatDB (*cBEStatInterface::currentStat)[10]
+.bss	currentdirectory	char *currentdirectory
+.bss	display_horizontal_size	int display_horizontal_size
+.bss	display_vertical_size	int display_vertical_size
+.bss	drop_flag	int drop_flag
+.bss	f_code	int (*f_code)[2]
+.bss	field_sequence	int field_sequence
+.bss	forward_f_code	int forward_f_code
+.bss	frame	int frame
+.bss	frame_center_horizontal_offset	int *frame_center_horizontal_offset
+.bss	frame_center_vertical_offset	int *frame_center_vertical_offset
+.bss	frame_pred_frame_dct	int frame_pred_frame_dct
+.bss	frame_rate	float frame_rate
+.bss	frame_rate_code	int frame_rate_code
+.bss	frame_rate_extension_d	int frame_rate_extension_d
+.bss	frame_rate_extension_n	int frame_rate_extension_n
+.bss	freequeue	struct REQUESTQUEUE freequeue
+.bss	full_pel_backward_vector	int full_pel_backward_vector
+.bss	full_pel_forward_vector	int full_pel_forward_vector
+.bss	gBAGTChoices	struct tBEBAGTData (*gBAGTChoices)[10]
+.bss	gChanCache	struct tCmpChanCache **gChanCache
+.bss	gChanCacheLRU	struct tCmpChanCache **gChanCacheLRU
+.bss	gChunkResolveTagA	char *gChunkResolveTagA
+.bss	gChunkResolveTagB	char *gChunkResolveTagB
+.bss	gChunkResolveTagC	char *gChunkResolveTagC
+.bss	gCrowdMaterial	struct tMaterialRecord gCrowdMaterial
+.bss	gDepthFogTables	char *gDepthFogTables
+.bss	gDisableColour	struct tARGB const gDisableColour
+.bss	gDollarString	char *gDollarString
+.bss	gGSPacketCall	unsigned __int64 *gGSPacketCall
+.bss	gLoginWorkBuffer	char *gLoginWorkBuffer
+.bss	gLoginWorkString2	char *gLoginWorkString2
+.bss	gMcIconTitle	short *gMcIconTitle
+.bss	gMemCardIconSys	struct sceMcIconSys gMemCardIconSys
+.bss	gMusicBanks	struct tPathBank *gMusicBanks
+.bss	gMusicStreamSlots	struct tPathPlayer **gMusicStreamSlots
+.bss	gNetConfigList	struct NetConfigRecT *gNetConfigList
+.bss	gPaths	class cPathSys gPaths
+.bss	gPowerOffThreadStack	char *gPowerOffThreadStack
+.bss	gRadixSortBuffer	struct tDeferSortSlot *gRadixSortBuffer
+.bss	gReadRequest	struct FILEDEV_READREQ volatile gReadRequest
+.bss	gSinCosTable	public: static float *cSinCosTable::gSinCosTable
+.bss	gStringReadBuffer	char *gStringReadBuffer
+.bss	gTerminalVelocityTable	float (*gTerminalVelocityTable)[3][4][2]
+.bss	gTexUsage	struct tTexUsage *gTexUsage
+.bss	gTimeString	char *gTimeString
+.bss	gpUINumChars	unsigned short *gpUINumChars
+.bss	grabPointsDB	public: static struct tBEGrabPointsDB *cBELibrary::grabPointsDB
+.bss	highScores	public: static struct tBEHighScore (*cBELibrary::highScores)[5]
+.bss	horizontal_size	int horizontal_size
+.bss	horizontal_subsampling_factor_m	int horizontal_subsampling_factor_m
+.bss	horizontal_subsampling_factor_n	int horizontal_subsampling_factor_n
+.bss	hour	int hour
+.bss	iCharRank	public: static int *cGameModeMan::iCharRank
+.bss	iRanking	public: static int *cGameModeMan::iRanking
+.bss	intra_dc_precision	int intra_dc_precision
+.bss	intra_vlc_format	int intra_vlc_format
+.bss	kBezierVUProgramsLevel0	int *kBezierVUProgramsLevel0
+.bss	kBezierVUProgramsLevel1	int *kBezierVUProgramsLevel1
+.bss	kBezierVUProgramsLevel2	int *kBezierVUProgramsLevel2
+.bss	kBezierVUProgramsLevel3	int *kBezierVUProgramsLevel3
+.bss	kBigRadioTextGeneralColour	struct tARGB const kBigRadioTextGeneralColour
+.bss	kBigRadioTextHeaderColour	struct tARGB const kBigRadioTextHeaderColour
+.bss	kBigRadioTextSongColour	struct tARGB const kBigRadioTextSongColour
+.bss	kBonusIncreaseAnimColour	struct tARGB const kBonusIncreaseAnimColour
+.bss	kBoostBarHighColour	struct tARGB const kBoostBarHighColour
+.bss	kBoostBarLowColour	struct tARGB const kBoostBarLowColour
+.bss	kBoostBarMidColour	struct tARGB const kBoostBarMidColour
+.bss	kBoxSelectedColor	struct tARGB const kBoxSelectedColor
+.bss	kBoxUnselectedColor	struct tARGB const kBoxUnselectedColor
+.bss	kCamShakeDependsOnDistance	bool *kCamShakeDependsOnDistance
+.bss	kCamShakeValues	float (*kCamShakeValues)[4]
+.bss	kComboIncreaseAnimColour	struct tARGB const kComboIncreaseAnimColour
+.bss	kEarnBonusConfirmAnimColour	struct tARGB const kEarnBonusConfirmAnimColour
+.bss	kFinishResultsMsgColour	struct tARGB const kFinishResultsMsgColour
+.bss	kGetCollectibleCountChangeColour	struct tARGB const kGetCollectibleCountChangeColour
+.bss	kLandRepeatTrickPointColourPeak	struct tARGB const kLandRepeatTrickPointColourPeak
+.bss	kLandTrickPointColourPeak	struct tARGB const kLandTrickPointColourPeak
+.bss	kMAPCOLOR_HIGHLIGHTED	struct tARGB const kMAPCOLOR_HIGHLIGHTED
+.bss	kMAPCOLOR_HIGHLIGHTED_LOCKED	struct tARGB const kMAPCOLOR_HIGHLIGHTED_LOCKED
+.bss	kMAPCOLOR_REGULAR	struct tARGB const kMAPCOLOR_REGULAR
+.bss	kMAPCOLOR_REGULAR_LOCKED	struct tARGB const kMAPCOLOR_REGULAR_LOCKED
+.bss	kMailColourHilite	struct tARGB const kMailColourHilite
+.bss	kMailColourNormal	struct tARGB const kMailColourNormal
+.bss	kMessageBkgdColour	struct tARGB const kMessageBkgdColour
+.bss	kMissionIDColour	struct tARGB const kMissionIDColour
+.bss	kMissionStatusCompleteColour	struct tARGB const kMissionStatusCompleteColour
+.bss	kMissionStatusIncompleteColour	struct tARGB const kMissionStatusIncompleteColour
+.bss	kOppPointDiffAheadColour	struct tARGB const kOppPointDiffAheadColour
+.bss	kOppPointDiffBehindColour	struct tARGB const kOppPointDiffBehindColour
+.bss	kOppPointDiffJustBehindColour	struct tARGB const kOppPointDiffJustBehindColour
+.bss	kPtChallengeSuccessColour	struct tARGB const kPtChallengeSuccessColour
+.bss	kRiderStatusValueMsgColour	struct tARGB const kRiderStatusValueMsgColour
+.bss	kSSPlayerRankBoxColour	struct tARGB const kSSPlayerRankBoxColour
+.bss	kTEXTCOLOR_HIGHLIGHTED	struct tARGB const kTEXTCOLOR_HIGHLIGHTED
+.bss	kTEXTCOLOR_HIGHLIGHTED_LOCKED	struct tARGB const kTEXTCOLOR_HIGHLIGHTED_LOCKED
+.bss	kTEXTCOLOR_REGULAR	struct tARGB const kTEXTCOLOR_REGULAR
+.bss	kTEXTCOLOR_REGULAR_LOCKED	struct tARGB const kTEXTCOLOR_REGULAR_LOCKED
+.bss	kTextSelectedColor	struct tRGB const kTextSelectedColor
+.bss	kTextUnselectedColor	struct tRGB const kTextUnselectedColor
+.bss	kTimeExpiryWarningColour	struct tARGB const kTimeExpiryWarningColour
+.bss	kTrickColourLevel1	struct tARGB const kTrickColourLevel1
+.bss	kTrickColourLevel2	struct tARGB const kTrickColourLevel2
+.bss	kTrickColourLevel3	struct tARGB const kTrickColourLevel3
+.bss	kTrickColourLevel4	struct tARGB const kTrickColourLevel4
+.bss	kTrickColourLevel5	struct tARGB const kTrickColourLevel5
+.bss	kTrickMultAnimColour	struct tARGB const kTrickMultAnimColour
+.bss	kUberGlowColourLevel1	struct tARGB const kUberGlowColourLevel1
+.bss	kUberGlowColourLevel2	struct tARGB const kUberGlowColourLevel2
+.bss	kUberGlowColourLevel3	struct tARGB const kUberGlowColourLevel3
+.bss	kUberGlowColourLevel4	struct tARGB const kUberGlowColourLevel4
+.bss	kUberPowerGlowColour	struct tARGB const kUberPowerGlowColour
+.bss	kWipeoutRecoverFillColour	struct tARGB const kWipeoutRecoverFillColour
+.bss	layer_id	int layer_id
+.bss	ld	ld
+.bss	level	int level
+.bss	low_delay	int low_delay
+.bss	lower_layer_deinterlaced_field_select	int lower_layer_deinterlaced_field_select
+.bss	lower_layer_horizontal_offset	int lower_layer_horizontal_offset
+.bss	lower_layer_prediction_horizontal_size	int lower_layer_prediction_horizontal_size
+.bss	lower_layer_prediction_vertical_size	int lower_layer_prediction_vertical_size
+.bss	lower_layer_progressive_frame	int lower_layer_progressive_frame
+.bss	lower_layer_temporal_reference	int lower_layer_temporal_reference
+.bss	lower_layer_vertical_offset	int lower_layer_vertical_offset
+.bss	mBuffer	public: static char (*cTransitionObj::mBuffer)[100]
+.bss	mCan	public: static class cGarbageMan **cGarbageMan::mCan
+.bss	mNetConns	public: static struct NetConfigRecT *cCommSystem::mNetConns
+.bss	mOption	public: static struct tBEOptionDB cBEOptionInterface::mOption
+.bss	mRules	public: static struct tBERuleOptionDB cBERules::mRules
+.bss	mSortKey	public: static struct tFogSortKey *cFogParticleMan::mSortKey
+.bss	m_activeAvalanches	public: static struct tActiveAvalanche *cAvalanche::m_activeAvalanches
+.bss	m_mutex	public: static struct MUTEX cMemMan::m_mutex
+.bss	m_nodeList	public: static struct tAvalancheNode **cAvalanche::m_nodeList
+.bss	m_vertices	public: static struct tBxVertex *cSimpleTube::m_vertices
+.bss	matrix_coefficients	int matrix_coefficients
+.bss	mbBufferUsed	public: static bool *cTransitionObj::mbBufferUsed
+.bss	mb_height	int mb_height
+.bss	mb_width	int mb_width
+.bss	memclass	struct MEMCLASS **memclass
+.bss	minute	int minute
+.bss	mutex	struct MUTEX mutex
+.bss	networkDB	public: static struct tBENetworkDB cBELibrary::networkDB
+.bss	networkOpt	public: static struct tBENetworkDB cBENetworkInterface::networkOpt
+.bss	newRace	public: static class cBERaceDB cBENewRaceInterface::newRace
+.bss	numrequests	int numrequests
+.bss	optionDB	public: static struct tBEOptionDB cBELibrary::optionDB
+.bss	original_or_copy	int original_or_copy
+.bss	pfstates	struct PATHPROJECT *pfstates
+.bss	picture_coding_type	int picture_coding_type
+.bss	picture_structure	int picture_structure
+.bss	playerDB	public: static class cBEPlayerDB *cBELibrary::playerDB
+.bss	profile	int profile
+.bss	profile_and_level_indication	int profile_and_level_indication
+.bss	progressive_frame	int progressive_frame
+.bss	progressive_sequence	int progressive_sequence
+.bss	raceDB	public: static class cBERaceDB cBELibrary::raceDB
+.bss	rcmp_sys	struct tRealMemFuncs RCMP::rcmp_sys
+.bss	repeat_first_field	int repeat_first_field
+.bss	requestidcounter	int requestidcounter
+.bss	sLinkDestroyState	sLinkDestroyState
+.bss	sLinkRecvState	sLinkRecvState
+.bss	sLinkSendState	sLinkSendState
+.bss	sLinkStatusState	sLinkStatusState
+.bss	sec	int sec
+.bss	sndaztospkr	unsigned char **sndaztospkr
+.bss	sndaztospkr_buf	unsigned char *sndaztospkr_buf
+.bss	sndfxbufa	unsigned char *sndfxbufa
+.bss	sndfxbufb	unsigned char *sndfxbufb
+.bss	sndfxcount	int sndfxcount
+.bss	sndfxdesc	struct tFxHeader *sndfxdesc
+.bss	sndfxheader	struct tFxHeader sndfxheader
+.bss	sndfxheaderdata	int *sndfxheaderdata
+.bss	sndfxlayout	int sndfxlayout
+.bss	sndfxnodes	struct SFILTERNODE **sndfxnodes
+.bss	sndfxnumrecords	int sndfxnumrecords
+.bss	sndfxoutputs	struct SFILTERNODE **sndfxoutputs
+.bss	sndfxsend	float *sndfxsend
+.bss	sndfxsend	struct tFxSend sndfxsend
+.bss	sndfxtables	unsigned char *sndfxtables
+.bss	sndfxwork	unsigned char *sndfxwork
+.bss	sndgs	struct SNDGLOBALSTATE sndgs
+.bss	sndheapsize	int sndheapsize
+.bss	sndmix	struct SNDMIXSTATE sndmix
+.bss	sndms	struct SNDMIDISTATE sndms
+.bss	sndpps	struct SNDPACKETSTATE sndpps
+.bss	sndpps	struct tPacketState sndpps
+.bss	sndss	struct SNDSTREAMCHANNEL **sndss
+.bss	sndvoicereserved	short *sndvoicereserved
+.bss	spatial_temporal_weight_code_table_index	int spatial_temporal_weight_code_table_index
+.bss	statDefault	public: static struct tBEStatDefault *cBELibrary::statDefault
+.bss	sub_carrier	int sub_carrier
+.bss	sub_carrier_phase	int sub_carrier_phase
+.bss	systemtasksubs	struct SYNCTASK *systemtasksubs
+.bss	tempPlayers	public: static class cBEPlayerDB *cBENewPlayerInterface::tempPlayers
+.bss	temporal_reference	int temporal_reference
+.bss	threadmutex	struct MUTEX threadmutex
+.bss	top_field_first	int top_field_first
+.bss	transfer_characteristics	int transfer_characteristics
+.bss	uiFinalScores	public: static unsigned int *cGameModeMan::uiFinalScores
+.bss	usbkbdstate	usbkbdstate
+.bss	v_axis	int v_axis
+.bss	vbv_buffer_size	int vbv_buffer_size
+.bss	vbv_delay	int vbv_delay
+.bss	vertical_size	int vertical_size
+.bss	vertical_subsampling_factor_m	int vertical_subsampling_factor_m
+.bss	vertical_subsampling_factor_n	int vertical_subsampling_factor_n
+.bss	video_format	int video_format
+.data	D_00451218	int *D_00451218
+.data	REALabortflag	int *REALabortflag
+.data	REALabortmessage	REALabortmessage
+.data	TIMERhz	TIMERhz
+.data	TIMERhz	int *TIMERhz
+.data	bInTimerSubroutine	bInTimerSubroutine
+.data	cdoptions	cdoptions
+.data	gFileSysOpts	struct FILESYSOPTS gFileSysOpts
+.data	hostdevice	hostdevice
+.data	libticks	libticks
+.data	ticks	ticks
+.data	timerlinerate	timerlinerate
+.lit4	kNetworkLatency	float kNetworkLatencydefined in an excluded unit	CDVD_findfile
+.rodata	D_00457980	char const *const D_00457980
+.rodata	D_00457990	char const *const D_00457990
+.rodata	D_004579A0	char const *const D_004579A0
+.rodata	D_004579B0	char const *const D_004579B0
+.rodata	D_004579C0	char const *const D_004579C0
+.rodata	D_004579D0	char const *const D_004579D0
+.rodata	D_004579E0	char const *const D_004579E0
+.rodata	D_004579F0	char const *const D_004579F0
+.rodata	D_00457A00	char const *const D_00457A00
+.rodata	D_00457A10	char const *const D_00457A10
+.rodata	D_00457A20	char const *const D_00457A20
+.rodata	D_00457A30	char const *const D_00457A30
+.rodata	D_00457A40	char const *const D_00457A40
+.rodata	D_00457A50	char const *const D_00457A50
+.rodata	D_00457A60	char const *const D_00457A60
+.rodata	D_00457A70	char const *const D_00457A70
+.rodata	D_00457A80	char const *const D_00457A80
+.rodata	D_00457A90	char const *const D_00457A90
+.rodata	D_00457B38	char const *const D_00457B38
+.rodata	D_00457BC8	char const *const D_00457BC8
+.rodata	D_00457BF0	char const *const D_00457BF0
+.rodata	D_00457C00	char const *const D_00457C00
+.rodata	D_00457C10	char const *const D_00457C10
+.rodata	D_00457C20	char const *const D_00457C20
+.rodata	D_00459D70	char const **D_00459D70
+.rodata	D_0045A5E8	char *D_0045A5E8
+.rodata	D_0045A600	char const *const D_0045A600
+.rodata	D_0045A610	char const *const D_0045A610
+.rodata	D_0045A628	char const *const D_0045A628
+.rodata	D_0045A7A8	char const *const D_0045A7A8
+.rodata	D_0045AAC0	char *D_0045AAC0
+.rodata	D_0045CE20	char const *const D_0045CE20
+.rodata	D_0045D700	char *D_0045D700
+.rodata	D_0045D710	char *D_0045D710
+.rodata	D_0045D720	char *D_0045D720
+.rodata	D_0045D730	char *D_0045D730
+.rodata	D_0045D740	char *D_0045D740
+.rodata	D_0045D750	char *D_0045D750
+.rodata	D_0045D760	char *D_0045D760
+.rodata	D_0045D770	char *D_0045D770
+.rodata	D_0045DB90	char const *const D_0045DB90
+.rodata	D_0045DD68	char *D_0045DD68
+.rodata	D_0045DE00	char const *const D_0045DE00
+.rodata	D_0045DE10	char const *const D_0045DE10
+.rodata	D_0045DE20	char const *const D_0045DE20
+.rodata	D_0045DE30	char const *const D_0045DE30
+.rodata	D_0045DE40	char const *const D_0045DE40
+.rodata	D_0045DE50	char const *const D_0045DE50
+.rodata	D_0045DE60	char const *const D_0045DE60
+.rodata	D_0045DE70	char const *const D_0045DE70
+.rodata	D_0045DE88	char const *const D_0045DE88
+.rodata	D_0045DEA0	char const *const D_0045DEA0
+.rodata	D_0045DEB0	char const *const D_0045DEB0
+.rodata	D_0045DEC0	char const *const D_0045DEC0
+.rodata	D_0045E038	char *D_0045E038
+.rodata	D_0045F7E0	char *D_0045F7E0
+.rodata	D_0045F7F0	char *D_0045F7F0
+.rodata	D_0045F800	char *D_0045F800
+.rodata	D_0045F810	char *D_0045F810
+.rodata	D_0045F830	char *D_0045F830
+.rodata	D_0045F848	char *D_0045F848
+.rodata	D_0045F858	char *D_0045F858
+.rodata	D_0045F870	char *D_0045F870
+.rodata	D_0045F888	char *D_0045F888
+.rodata	D_0045F8A0	char *D_0045F8A0
+.rodata	D_0045F8B8	char *D_0045F8B8
+.rodata	D_0045F8D0	char *D_0045F8D0
+.rodata	D_0045F8E8	char *D_0045F8E8
+.rodata	D_0045F8F8	char *D_0045F8F8
+.rodata	D_0045F910	char *D_0045F910
+.rodata	D_0045F928	char *D_0045F928
+.rodata	D_0045F940	char *D_0045F940
+.rodata	D_0045F958	char *D_0045F958
+.rodata	D_0045F970	char *D_0045F970
+.rodata	D_0045F988	char *D_0045F988
+.rodata	D_0045F9A0	char *D_0045F9A0
+.rodata	D_0045F9B8	char *D_0045F9B8
+.rodata	D_0045F9D0	char *D_0045F9D0
+.rodata	D_0045F9E8	char *D_0045F9E8
+.rodata	D_0045FA00	char *D_0045FA00
+.rodata	D_0045FA10	char *D_0045FA10
+.rodata	D_0045FA20	char *D_0045FA20
+.rodata	D_0045FA38	char *D_0045FA38
+.rodata	D_0045FA50	char *D_0045FA50
+.rodata	D_0045FA68	char *D_0045FA68
+.rodata	D_0045FBC8	char *D_0045FBC8
+.rodata	D_0045FBE0	char *D_0045FBE0
+.rodata	D_0045FBF8	char *D_0045FBF8
+.rodata	D_0045FC10	char *D_0045FC10
+.rodata	D_0045FC28	char *D_0045FC28
+.rodata	D_0045FC40	char *D_0045FC40
+.rodata	D_0045FC58	char *D_0045FC58
+.rodata	D_0045FC70	char *D_0045FC70
+.rodata	D_00460178	char *D_00460178
+.rodata	D_00460198	char *D_00460198
+.rodata	D_004601B8	char *D_004601B8
+.rodata	D_00460210	char *D_00460210
+.rodata	D_00460228	char *D_00460228
+.rodata	D_00460240	char *D_00460240
+.rodata	D_00460258	char *D_00460258
+.rodata	D_00460270	char *D_00460270
+.rodata	D_00460288	char *D_00460288
+.rodata	D_004602A0	char *D_004602A0
+.rodata	D_004602B8	char *D_004602B8
+.rodata	D_004602D0	char *D_004602D0
+.rodata	D_004602E8	char *D_004602E8
+.rodata	D_00460300	char *D_00460300
+.rodata	D_00460318	char *D_00460318
+.rodata	D_00460330	char *D_00460330
+.rodata	D_00460348	char *D_00460348
+.rodata	D_00460360	char *D_00460360
+.rodata	D_00460378	char *D_00460378
+.rodata	D_00460390	char *D_00460390
+.rodata	D_004603A8	char *D_004603A8
+.rodata	D_004603C0	char *D_004603C0
+.rodata	D_004603D8	char *D_004603D8
+.rodata	D_00460488	char const *const D_00460488
+.rodata	D_00460B68	char const *const D_00460B68
+.rodata	D_004612B8	char const *const D_004612B8
+.rodata	D_004612D0	char const *const D_004612D0
+.rodata	D_004612E8	char const *const D_004612E8
+.rodata	D_00461308	char const *const D_00461308
+.rodata	D_004613D8	char *D_004613D8
+.rodata	D_004613E8	char *D_004613E8
+.rodata	D_004613F8	char *D_004613F8
+.rodata	D_004637C0	char *D_004637C0
+.rodata	D_004637D0	char *D_004637D0
+.rodata	D_004637E0	char *D_004637E0
+.rodata	D_004637F0	char *D_004637F0
+.rodata	D_004639E0	char *D_004639E0
+.rodata	D_00463EA0	char *D_00463EA0
+.rodata	D_00466210	char const *const D_00466210
+.rodata	D_00466228	char const *const D_00466228
+.rodata	D_00466240	char const *const D_00466240
+.rodata	D_00466258	char const *const D_00466258
+.rodata	D_00466270	char const *const D_00466270
+.rodata	D_00466288	char const *const D_00466288
+.rodata	D_004674A8	char const *const D_004674A8
+.rodata	D_004674B8	char const *const D_004674B8
+.rodata	D_004674C8	char const *const D_004674C8
+.rodata	D_004674D8	char const *const D_004674D8
+.rodata	D_004674E8	char const *const D_004674E8
+.rodata	D_004674F8	char const *const D_004674F8
+.rodata	D_00467508	char const *const D_00467508
+.rodata	D_00467518	char const *const D_00467518
+.rodata	D_00467528	char const *const D_00467528
+.rodata	D_00467538	char const *const D_00467538
+.rodata	D_00467548	char const *const D_00467548
+.rodata	D_00467558	char const *const D_00467558
+.rodata	D_00467568	char const *const D_00467568
+.rodata	D_00467578	char const *const D_00467578
+.rodata	D_00467588	char const *const D_00467588
+.rodata	D_00467598	char const *const D_00467598
+.rodata	D_004675A8	char const *const D_004675A8
+.rodata	D_004675B8	char const *const D_004675B8
+.rodata	D_004675C8	char const *const D_004675C8
+.rodata	D_004675D8	char const *const D_004675D8
+.rodata	D_004675E8	char const *const D_004675E8
+.rodata	D_004675F8	char const *const D_004675F8
+.rodata	D_00467608	char const *const D_00467608
+.rodata	D_00467618	char const *const D_00467618
+.rodata	D_00467628	char const *const D_00467628
+.rodata	D_00467638	char const *const D_00467638
+.rodata	D_004676B8	char const *const D_004676B8
+.rodata	D_00467D70	char const *const *const D_00467D70
+.rodata	D_00467DE8	char const *const D_00467DE8
+.rodata	D_00467E00	char const *const D_00467E00
+.rodata	D_0046D9B8	struct tStatsCourse *D_0046D9B8
+.rodata	D_0046DB88	int *D_0046DB88
+.rodata	D_0046DB98	int *D_0046DB98
+.rodata	D_0046E340	char const *const D_0046E340
+.rodata	D_0046EAB8	char *D_0046EAB8
+.rodata	D_0046EAC8	char *D_0046EAC8
+.rodata	D_0046EAD8	char *D_0046EAD8
+.rodata	D_0046EB50	char *D_0046EB50
+.rodata	D_0046EB60	char *D_0046EB60
+.rodata	D_0046EB70	char *D_0046EB70
+.rodata	D_0046EB80	char *D_0046EB80
+.rodata	D_0046EB90	char *D_0046EB90
+.rodata	D_0046EBA0	char *D_0046EBA0
+.rodata	D_0046EBB0	char *D_0046EBB0
+.rodata	D_0046EBC0	char *D_0046EBC0
+.rodata	D_0046EBD0	char *D_0046EBD0
+.rodata	D_0046EBE0	char *D_0046EBE0
+.rodata	D_0046EBF0	char *D_0046EBF0
+.rodata	D_0046EC00	char *D_0046EC00
+.rodata	D_0046EC18	char *D_0046EC18
+.rodata	D_0046EC28	char *D_0046EC28
+.rodata	D_0046EC40	char *D_0046EC40
+.rodata	D_0046EC58	char *D_0046EC58
+.rodata	D_0046F0B0	char *D_0046F0B0
+.rodata	D_0046F0C8	char *D_0046F0C8
+.rodata	D_0046F0E0	char *D_0046F0E0
+.rodata	D_0046F0F8	char *D_0046F0F8
+.rodata	D_0046F110	char *D_0046F110
+.rodata	D_0046F128	char *D_0046F128
+.rodata	D_0046F140	char *D_0046F140
+.rodata	D_0046F158	char *D_0046F158
+.rodata	D_0046F598	char const *const D_0046F598
+.rodata	D_0046F5B8	char const *const D_0046F5B8
+.rodata	D_0046F5D0	char const *const D_0046F5D0
+.rodata	D_0046F5E0	char const *const D_0046F5E0
+.rodata	D_0046F5F0	char const *const D_0046F5F0
+.rodata	D_0046F608	char const *const D_0046F608
+.rodata	D_0046F618	char const *const D_0046F618
+.rodata	D_0046F630	char const *const D_0046F630
+.rodata	D_0046F648	char const *const D_0046F648
+.rodata	D_0046F660	char const *const D_0046F660
+.rodata	D_0046F670	char const *const D_0046F670
+.rodata	D_0046F688	char const *const D_0046F688
+.rodata	D_0046F6A0	char const *const D_0046F6A0
+.rodata	D_0046F6B8	char const *const D_0046F6B8
+.rodata	D_0046F6D0	char const *const D_0046F6D0
+.rodata	D_0046F6E8	char const *const D_0046F6E8
+.rodata	D_0046F700	char const *const D_0046F700
+.rodata	D_0046F718	char const *const D_0046F718
+.rodata	D_0046F730	char const *const D_0046F730
+.rodata	D_0046F748	char const *const D_0046F748
+.rodata	D_0046F760	char const *const D_0046F760
+.rodata	D_0046F770	char const *const D_0046F770
+.rodata	D_0046F788	char const *const D_0046F788
+.rodata	D_0046F7A0	char const *const D_0046F7A0
+.rodata	D_0046F7B8	char const *const D_0046F7B8
+.rodata	D_0046F7C8	char const *const D_0046F7C8
+.rodata	D_0046F7D8	char const *const D_0046F7D8
+.rodata	D_0046F7E8	char const *const D_0046F7E8
+.rodata	D_0046F7F8	char const *const D_0046F7F8
+.rodata	D_0046F808	char const *const D_0046F808
+.rodata	D_00470198	char const *const D_00470198
+.rodata	D_004701B0	char const *const D_004701B0
+.rodata	D_004701C0	char const *const D_004701C0
+.rodata	D_004701D0	char const *const D_004701D0
+.rodata	D_004701E0	char const *const D_004701E0
+.rodata	D_004701F0	char const *const D_004701F0
+.rodata	D_00470208	char const *const D_00470208
+.rodata	D_00470218	char const *const D_00470218
+.rodata	D_00470230	char const *const D_00470230
+.rodata	D_00470248	char const *const D_00470248
+.rodata	D_00470260	char const *const D_00470260
+.rodata	D_00470278	char const *const D_00470278
+.rodata	D_00470290	char const *const D_00470290
+.rodata	D_004702A8	char const *const D_004702A8
+.rodata	D_004702C0	char const *const D_004702C0
+.rodata	D_004702D8	char const *const D_004702D8
+.rodata	D_004702E8	char const *const D_004702E8
+.rodata	D_004702F8	char const *const D_004702F8
+.rodata	D_00470308	char const *const D_00470308
+.rodata	D_00470318	char const *const D_00470318
+.rodata	D_00470328	char const *const D_00470328
+.rodata	D_00470338	char const *const D_00470338
+.rodata	D_00470348	char const *const D_00470348
+.rodata	D_00470358	char const *const D_00470358
+.rodata	D_00470368	char const *const D_00470368
+.rodata	D_00470378	char const *const D_00470378
+.rodata	D_00470388	char const *const D_00470388
+.rodata	D_00470398	char const *const D_00470398
+.rodata	D_004703A8	char const *const D_004703A8
+.rodata	D_004703B8	char const *const D_004703B8
+.rodata	D_00471348	char *D_00471348
+.rodata	D_00471358	char *D_00471358
+.rodata	D_004713F0	char *D_004713F0
+.rodata	D_00471400	char *D_00471400
+.rodata	D_00471410	char *D_00471410
+.rodata	D_00471438	char *D_00471438
+.rodata	D_00471448	char *D_00471448
+.rodata	D_00471478	char *D_00471478
+.rodata	D_004768B0	struct cOVStateHUD1P::tHUDDef const *const D_004768B0
+.rodata	D_00476940	struct cOVStateHUD1P::tHUDDef const D_00476940
+.rodata	D_00476BEC	struct cOVStateHUD1P::tHUDDef const D_00476BEC
+.rodata	D_00477000	struct cOVStateHUD1P::tHUDDef const D_00477000
+.rodata	D_00477048	struct cOVStateHUD1P::tHUDDef const D_00477048
+.rodata	D_00477120	struct cOVStateHUD1P::tHUDDef const D_00477120
+.rodata	D_004773F0	struct cOVStateHUD1P::tHUDDef const *const D_004773F0
+.rodata	D_00477480	struct cOVStateHUD1P::tHUDDef const D_00477480
+.rodata	D_00477B40	struct cOVStateHUD1P::tHUDDef const D_00477B40
+.rodata	D_00477B88	struct cOVStateHUD1P::tHUDDef const D_00477B88
+.rodata	D_00477F30	struct cOVStateHUD1P::tHUDDef const *const D_00477F30
+.rodata	D_00478078	unsigned int const *const D_00478078
+.rodata	D_004780F0	int const *const D_004780F0
+.rodata	D_00479938	char *D_00479938
+.rodata	D_00479950	char *D_00479950
+.rodata	D_00479968	char *D_00479968
+.rodata	D_00479980	char *D_00479980
+.rodata	D_00479998	char *D_00479998
+.rodata	D_004799B0	char *D_004799B0
+.rodata	D_004799C8	char *D_004799C8
+.rodata	D_004799E0	char *D_004799E0
+.rodata	D_004799F8	char *D_004799F8
+.rodata	D_00479A10	char *D_00479A10
+.rodata	D_00479A28	char *D_00479A28
+.rodata	D_0047A888	char *D_0047A888
+.rodata	D_0047AB40	char *D_0047AB40
+.rodata	D_0047B320	char const *const D_0047B320
+.rodata	D_0047B470	char const *const D_0047B470
+.rodata	D_0047B480	char const *const D_0047B480
+.rodata	D_0047BA00	char *D_0047BA00
+.rodata	D_0047C3A8	char *D_0047C3A8
+.rodata	D_004801E8	char const **D_004801E8
+.rodata	D_00480F30	char *D_00480F30
+.rodata	D_00481380	char const *const D_00481380
+.rodata	D_00481478	char *D_00481478
+.rodata	D_00481AB8	char *D_00481AB8
+.rodata	D_00481E48	struct tNISSequenceStep const *const D_00481E48
+.rodata	D_00481E68	struct tNISSequenceStep const *const D_00481E68
+.rodata	D_00481E80	struct tNISSequenceStep const *const D_00481E80
+.rodata	D_004823DC	struct tVideoDB *D_004823DC
+.rodata	D_0048247C	struct tVideoDB *D_0048247C
+.rodata	D_00482660	enum eBESectionID const *const D_00482660
+.rodata	D_00482820	char const *const D_00482820
+.rodata	D_004828C0	char const *const D_004828C0
+.rodata	D_00482DC8	char const *const D_00482DC8
+.rodata	D_00482DF8	char *D_00482DF8
+.rodata	D_00482E10	char *D_00482E10
+.rodata	D_00482E28	char *D_00482E28
+.rodata	D_00482E40	char *D_00482E40
+.rodata	D_00483288	char *D_00483288
+.rodata	D_004832F8	char const *const D_004832F8
+.rodata	D_004860A8	char *D_004860A8
+.rodata	D_00486778	char const *const D_00486778
+.rodata	D_00486788	char const *const D_00486788
+.rodata	D_00487450	int const *const D_00487450
+.rodata	D_004875C0	char const *const D_004875C0
+.rodata	D_004875D8	char const *const D_004875D8
+.rodata	D_00488EA0	float *D_00488EA0
+.rodata	D_00488F48	float *D_00488F48
+.rodata	D_00488FF0	float *D_00488FF0
+.rodata	D_00489070	float *D_00489070
+.rodata	D_004890F0	float *D_004890F0
+.rodata	D_00489150	float *D_00489150
+.rodata	D_00489D60	struct tAnimVariantList const D_00489D60
+.rodata	D_0048A4C0	char const *const D_0048A4C0
+.rodata	D_0048A4F0	char *D_0048A4F0
+.rodata	D_0048A500	char *D_0048A500
+.rodata	D_0048A510	char *D_0048A510
+.rodata	D_0048A520	char *D_0048A520
+.rodata	D_00495218	char *D_00495218
+.rodata	D_00495230	char *D_00495230
+.rodata	D_00495250	char *D_00495250
+.rodata	D_00495260	char const *const D_00495260
+.rodata	D_00495290	struct tJustifyNames const D_00495290
+.rodata	D_004952A8	struct tJustifyValues const D_004952A8
+.rodata	D_00495340	struct tSubtitleCommands const D_00495340
+.rodata	D_004953F0	char *D_004953F0
+.rodata	D_00495400	char *D_00495400
+.rodata	D_00495448	int *D_00495448
+.rodata	D_00495510	char *D_00495510
+.rodata	D_00495608	char *D_00495608
+.rodata	D_004958C8	char *D_004958C8
+.rodata	D_004958D0	char *D_004958D0
+.rodata	D_004958D8	char *D_004958D8
+.rodata	D_004958E0	char *D_004958E0
+.rodata	D_004958E8	char *D_004958E8
+.rodata	D_004958F0	char *D_004958F0
+.rodata	D_004958F8	char *D_004958F8
+.rodata	D_00495910	char *D_00495910
+.rodata	D_00495920	char *D_00495920
+.rodata	D_004959D0	char *D_004959D0
+.rodata	D_00495B10	char *D_00495B10
+.rodata	D_00495B48	char *D_00495B48
+.rodata	D_00495B90	char *D_00495B90
+.rodata	D_00495D18	char *D_00495D18
+.rodata	D_00495E20	char const *const D_00495E20
+.rodata	D_00495E58	char *D_00495E58
+.rodata	D_00495E60	char *D_00495E60
+.rodata	D_00495E68	char *D_00495E68
+.rodata	D_00495E70	char *D_00495E70
+.rodata	D_00495E78	char *D_00495E78
+.rodata	D_00495E80	char *D_00495E80
+.rodata	D_00495E90	char *D_00495E90
+.rodata	D_00495EA0	char *D_00495EA0
+.rodata	D_00495EA8	char *D_00495EA8
+.rodata	D_00495EB0	char *D_00495EB0
+.rodata	D_00495EB8	char *D_00495EB8
+.rodata	D_00495EC0	char *D_00495EC0
+.rodata	D_00495EC8	char *D_00495EC8
+.rodata	D_00495ED0	char *D_00495ED0
+.rodata	D_00495ED8	char *D_00495ED8
+.rodata	D_00495EE0	char *D_00495EE0
+.rodata	D_00495F18	char *D_00495F18
+.rodata	D_00495F20	char *D_00495F20
+.rodata	D_004965E0	D_004965E0
+.rodata	D_004969E0	D_004969E0
+.rodata	D_00496A40	D_00496A40
+.rodata	D_00496A58	D_00496A58
+.rodata	D_00497008	D_00497008
+.rodata	D_00497018	D_00497018
+.rodata	D_00497028	D_00497028
+.rodata	D_00497038	D_00497038
+.rodata	D_00497048	D_00497048
+.rodata	D_00497528	D_00497528
+.rodata	D_00497550	D_00497550
+.rodata	gMedalsInfo	struct tEventLocationInfo (*gMedalsInfo)[4][5]
+.sbss	D_004A4C08	struct tAnimID D_004A4C08
+.sbss	D_004A5268	struct tWorldPainterRegionType D_004A5268
+.sbss	D_004A5270	struct tWorldPainterRegionType D_004A5270
+.sbss	D_004A5278	struct tWorldPainterRegionType D_004A5278
+.sbss	D_004A53D0	struct tWPNameField D_004A53D0
+.sbss	D_004A5560	struct tWorldPainterRegionType D_004A5560
+.sbss	D_004A5568	struct tWorldPainterRegionType D_004A5568
+.sbss	D_004A5570	struct tWorldPainterRegionType D_004A5570
+.sbss	D_004A5578	struct tWorldPainterRegionType D_004A5578
+.sbss	D_004A5580	struct tWorldPainterRegionType D_004A5580
+.sbss	D_004A5588	struct tWorldPainterRegionType D_004A5588
+.sbss	D_004A5590	struct tWorldPainterRegionType D_004A5590
+.sbss	D_004A5598	struct tWorldPainterRegionType D_004A5598
+.sbss	D_004A55A0	struct tWorldPainterRegionType D_004A55A0
+.sbss	D_004A5950	struct tAnimID D_004A5950
+.sbss	D_004A5B10	D_004A5B10
+.sbss	GrMan	class cGraphicsMan *GrMan
+.sbss	ObjNodeNoSortIndex	public: static unsigned int cSortObjNode::ObjNodeNoSortIndex
+.sbss	ObjNodeSortIndex	public: static unsigned int cSortObjNode::ObjNodeSortIndex
+.sbss	TheAppMan	public: static class cAppMan *cAppMan::TheAppMan
+.sbss	TheLightMan	public: static class cLightMan *cLightMan::TheLightMan
+.sbss	_IopRpc_bUp	_IopRpc_bUp
+.sbss	_IopRpc_pRecv	_IopRpc_pRecv
+.sbss	_TagFileData	_TagFileData
+.sbss	gChallengeLockTimer	float gChallengeLockTimer
+.sbss	gChecksumCRC32	gChecksumCRC32
+.sbss	gGlowFarIndex	int *gGlowFarIndex
+.sbss	gGlowFogColour	int *gGlowFogColour
+.sbss	gGlowFogDensity	float *gGlowFogDensity
+.sbss	gGlowFogExponent	int *gGlowFogExponent
+.sbss	gGlowNearIndex	int *gGlowNearIndex
+.sbss	gNetChallengePending	int gNetChallengePending
+.sbss	gNumAIRidersToPreselect	int gNumAIRidersToPreselect
+.sbss	gPowerOffSema	int gPowerOffSema
+.sbss	gPowerOffThreadId	int gPowerOffThreadId
+.sbss	gSharedLoginConfig	struct tLoginConfig gSharedLoginConfig
+.sbss	gWorldTriggerManager	class cWorldTriggerManager *gWorldTriggerManager
+.sbss	gpDebugLobbyScreen	class cDebugLobbyScreen *gpDebugLobbyScreen
+.sbss	gpScratchpadWork	void *gpScratchpadWork
+.sbss	halfpipeAngleCSI	class cCubicSplineInterpolant *halfpipeAngleCSI
+.sbss	mCurCan	public: static int cGarbageMan::mCurCan
+.sbss	m_container128	public: static class TMemContainer<struct TMemBlock<128>, 1200> *cMemBlockMan::m_container128
+.sbss	m_container16	public: static class TMemContainer<struct TMemBlock<16>, 512> *cMemBlockMan::m_container16
+.sbss	m_container256	public: static class TMemContainer<struct TMemBlock<256>, 512> *cMemBlockMan::m_container256
+.sbss	m_container32	public: static class TMemContainer<struct TMemBlock<32>, 768> *cMemBlockMan::m_container32
+.sbss	m_container512	public: static class TMemContainer<struct TMemBlock<512>, 256> *cMemBlockMan::m_container512
+.sbss	m_container64	public: static class TMemContainer<struct TMemBlock<64>, 3200> *cMemBlockMan::m_container64
+.sbss	m_container8	public: static class TMemContainer<struct TMemBlock<8>, 256> *cMemBlockMan::m_container8
+.sbss	positionCSI	class cCubicSplineInterpolant *positionCSI
+.sbss	targetCSI	class cCubicSplineInterpolant *targetCSI
+.sdata	D_004A1080	char *D_004A1080
+.sdata	D_004A1088	char *D_004A1088
+.sdata	D_004A1090	char *D_004A1090
+.sdata	D_004A1298	char *D_004A1298
+.sdata	D_004A12B0	char *D_004A12B0
+.sdata	D_004A12B8	char *D_004A12B8
+.sdata	D_004A12C0	char const *const D_004A12C0
+.sdata	D_004A1390	char *D_004A1390
+.sdata	D_004A13A0	char *D_004A13A0
+.sdata	D_004A13B0	char *D_004A13B0
+.sdata	D_004A13C0	char *D_004A13C0
+.sdata	D_004A13C8	char *D_004A13C8
+.sdata	D_004A13D0	char *D_004A13D0
+.sdata	D_004A13D8	char *D_004A13D8
+.sdata	D_004A13E0	char *D_004A13E0
+.sdata	D_004A13E8	char *D_004A13E8
+.sdata	D_004A13F0	char *D_004A13F0
+.sdata	D_004A13F8	char *D_004A13F8
+.sdata	D_004A1408	char const *const D_004A1408
+.sdata	D_004A14F8	char *D_004A14F8
+.sdata	D_004A1500	char *D_004A1500
+.sdata	D_004A1508	char *D_004A1508
+.sdata	D_004A1510	char *D_004A1510
+.sdata	D_004A1518	char *D_004A1518
+.sdata	D_004A1520	char *D_004A1520
+.sdata	D_004A1538	char *D_004A1538
+.sdata	D_004A1568	char *D_004A1568
+.sdata	D_004A1570	char *D_004A1570
+.sdata	D_004A1578	char *D_004A1578
+.sdata	D_004A15E0	char *D_004A15E0
+.sdata	D_004A15E0	char const *const D_004A15E0
+.sdata	D_004A1620	char *D_004A1620
+.sdata	D_004A1628	char *D_004A1628
+.sdata	D_004A1638	char *D_004A1638
+.sdata	D_004A1640	char *D_004A1640
+.sdata	D_004A1650	char *D_004A1650
+.sdata	D_004A1660	char *D_004A1660
+.sdata	D_004A17F0	char *D_004A17F0
+.sdata	D_004A17F8	char *D_004A17F8
+.sdata	D_004A1800	char *D_004A1800
+.sdata	D_004A1808	char *D_004A1808
+.sdata	D_004A1810	char *D_004A1810
+.sdata	D_004A1818	char *D_004A1818
+.sdata	D_004A1820	char *D_004A1820
+.sdata	D_004A1828	char *D_004A1828
+.sdata	D_004A1830	char *D_004A1830
+.sdata	D_004A1838	char *D_004A1838
+.sdata	D_004A1840	char *D_004A1840
+.sdata	D_004A1848	char *D_004A1848
+.sdata	D_004A1850	char *D_004A1850
+.sdata	D_004A1858	char *D_004A1858
+.sdata	D_004A1860	char *D_004A1860
+.sdata	D_004A1868	char *D_004A1868
+.sdata	D_004A1870	char *D_004A1870
+.sdata	D_004A1878	char *D_004A1878
+.sdata	D_004A1880	char *D_004A1880
+.sdata	D_004A1888	char *D_004A1888
+.sdata	D_004A1890	char *D_004A1890
+.sdata	D_004A1898	char *D_004A1898
+.sdata	D_004A18E0	char *D_004A18E0
+.sdata	D_004A18E8	char *D_004A18E8
+.sdata	D_004A18F0	char *D_004A18F0
+.sdata	D_004A18F8	char *D_004A18F8
+.sdata	D_004A1900	char *D_004A1900
+.sdata	D_004A1908	char *D_004A1908
+.sdata	D_004A1980	char *D_004A1980
+.sdata	D_004A1988	char *D_004A1988
+.sdata	D_004A1990	char *D_004A1990
+.sdata	D_004A1998	char *D_004A1998
+.sdata	D_004A19F8	char const *const D_004A19F8
+.sdata	D_004A1A88	char *D_004A1A88
+.sdata	D_004A1A98	char *D_004A1A98
+.sdata	D_004A1AA0	char *D_004A1AA0
+.sdata	D_004A1AA8	char *D_004A1AA8
+.sdata	D_004A1AB0	char *D_004A1AB0
+.sdata	D_004A1AB8	char *D_004A1AB8
+.sdata	D_004A1AC0	char *D_004A1AC0
+.sdata	D_004A1AC8	char *D_004A1AC8
+.sdata	D_004A1AD0	char *D_004A1AD0
+.sdata	D_004A1AD8	char *D_004A1AD8
+.sdata	D_004A1AE0	char *D_004A1AE0
+.sdata	D_004A1AE8	char *D_004A1AE8
+.sdata	D_004A1AF0	char *D_004A1AF0
+.sdata	D_004A1AF8	char *D_004A1AF8
+.sdata	D_004A1B00	char *D_004A1B00
+.sdata	D_004A1B08	char *D_004A1B08
+.sdata	D_004A1B10	char *D_004A1B10
+.sdata	D_004A1B18	char *D_004A1B18
+.sdata	D_004A1B20	char *D_004A1B20
+.sdata	D_004A1B28	char *D_004A1B28
+.sdata	D_004A1B88	char *D_004A1B88
+.sdata	D_004A1B98	char *D_004A1B98
+.sdata	D_004A1BD0	char const *const D_004A1BD0
+.sdata	D_004A1BF8	char *D_004A1BF8
+.sdata	D_004A1C48	char *D_004A1C48
+.sdata	D_004A1C50	char *D_004A1C50
+.sdata	D_004A1C58	char *D_004A1C58
+.sdata	D_004A1C60	char *D_004A1C60
+.sdata	D_004A1C68	char *D_004A1C68
+.sdata	D_004A1C70	char *D_004A1C70
+.sdata	D_004A1C78	char *D_004A1C78
+.sdata	D_004A1CE0	char *D_004A1CE0
+.sdata	D_004A1CE8	char *D_004A1CE8
+.sdata	D_004A1CF0	char *D_004A1CF0
+.sdata	D_004A1CF8	char *D_004A1CF8
+.sdata	D_004A1D00	char *D_004A1D00
+.sdata	D_004A1D08	char *D_004A1D08
+.sdata	D_004A1D10	char *D_004A1D10
+.sdata	D_004A1D18	char *D_004A1D18
+.sdata	D_004A1D20	char *D_004A1D20
+.sdata	D_004A1D28	char *D_004A1D28
+.sdata	D_004A1D30	char *D_004A1D30
+.sdata	D_004A1D38	char *D_004A1D38
+.sdata	D_004A1D40	char *D_004A1D40
+.sdata	D_004A1D48	char *D_004A1D48
+.sdata	D_004A1D50	char *D_004A1D50
+.sdata	D_004A1D58	char *D_004A1D58
+.sdata	D_004A1D60	char *D_004A1D60
+.sdata	D_004A1D68	char *D_004A1D68
+.sdata	D_004A1D70	char *D_004A1D70
+.sdata	D_004A1D78	char *D_004A1D78
+.sdata	D_004A1D80	char *D_004A1D80
+.sdata	D_004A1D88	char *D_004A1D88
+.sdata	D_004A1D90	char *D_004A1D90
+.sdata	D_004A1D98	char *D_004A1D98
+.sdata	D_004A1DA0	char *D_004A1DA0
+.sdata	D_004A1DA8	char *D_004A1DA8
+.sdata	D_004A1DB0	char *D_004A1DB0
+.sdata	D_004A1DB8	char *D_004A1DB8
+.sdata	D_004A1DC0	char *D_004A1DC0
+.sdata	D_004A1DC8	char *D_004A1DC8
+.sdata	D_004A1DD0	char *D_004A1DD0
+.sdata	D_004A1DD8	char *D_004A1DD8
+.sdata	D_004A1DE0	char *D_004A1DE0
+.sdata	D_004A1DE8	char *D_004A1DE8
+.sdata	D_004A1DF0	char *D_004A1DF0
+.sdata	D_004A1DF8	char *D_004A1DF8
+.sdata	D_004A1E00	char *D_004A1E00
+.sdata	D_004A1E08	char *D_004A1E08
+.sdata	D_004A1E10	char *D_004A1E10
+.sdata	D_004A1E18	char *D_004A1E18
+.sdata	D_004A1E20	char *D_004A1E20
+.sdata	D_004A1E28	char *D_004A1E28
+.sdata	D_004A1E30	char *D_004A1E30
+.sdata	D_004A1E38	char *D_004A1E38
+.sdata	D_004A1E40	char *D_004A1E40
+.sdata	D_004A1E48	char *D_004A1E48
+.sdata	D_004A1E50	char *D_004A1E50
+.sdata	D_004A1E58	char *D_004A1E58
+.sdata	D_004A1E60	char *D_004A1E60
+.sdata	D_004A1E68	char *D_004A1E68
+.sdata	D_004A1E70	char *D_004A1E70
+.sdata	D_004A1E78	char *D_004A1E78
+.sdata	D_004A1E80	char *D_004A1E80
+.sdata	D_004A1E88	char *D_004A1E88
+.sdata	D_004A1E90	char *D_004A1E90
+.sdata	D_004A1E98	char *D_004A1E98
+.sdata	D_004A1EA0	char *D_004A1EA0
+.sdata	D_004A1EA8	char *D_004A1EA8
+.sdata	D_004A1EB0	char *D_004A1EB0
+.sdata	D_004A1EB8	char *D_004A1EB8
+.sdata	D_004A1EC0	char *D_004A1EC0
+.sdata	D_004A1EC8	char *D_004A1EC8
+.sdata	D_004A1ED0	char *D_004A1ED0
+.sdata	D_004A1ED8	char *D_004A1ED8
+.sdata	D_004A1EE0	char *D_004A1EE0
+.sdata	D_004A1EE8	char *D_004A1EE8
+.sdata	D_004A1EF0	char *D_004A1EF0
+.sdata	D_004A1F20	char *D_004A1F20
+.sdata	D_004A1F28	char *D_004A1F28
+.sdata	D_004A1F30	char *D_004A1F30
+.sdata	D_004A1F38	char *D_004A1F38
+.sdata	D_004A1F48	char *D_004A1F48
+.sdata	D_004A1F50	char *D_004A1F50
+.sdata	D_004A1F58	char *D_004A1F58
+.sdata	D_004A1F60	char *D_004A1F60
+.sdata	D_004A1F68	char *D_004A1F68
+.sdata	D_004A1F70	char *D_004A1F70
+.sdata	D_004A1F78	char *D_004A1F78
+.sdata	D_004A1F80	char *D_004A1F80
+.sdata	D_004A1F88	char *D_004A1F88
+.sdata	D_004A1F90	char *D_004A1F90
+.sdata	D_004A1F98	char *D_004A1F98
+.sdata	D_004A1FA0	char *D_004A1FA0
+.sdata	D_004A1FA8	char *D_004A1FA8
+.sdata	D_004A1FB0	char *D_004A1FB0
+.sdata	D_004A1FB8	char *D_004A1FB8
+.sdata	D_004A1FC0	char *D_004A1FC0
+.sdata	D_004A1FC8	char *D_004A1FC8
+.sdata	D_004A1FD0	char *D_004A1FD0
+.sdata	D_004A1FD8	char *D_004A1FD8
+.sdata	D_004A1FE0	char *D_004A1FE0
+.sdata	D_004A1FE8	char *D_004A1FE8
+.sdata	D_004A1FF0	char *D_004A1FF0
+.sdata	D_004A20D0	char *D_004A20D0
+.sdata	D_004A2108	char *D_004A2108
+.sdata	D_004A2138	char *D_004A2138
+.sdata	D_004A2138	char const *const D_004A2138
+.sdata	D_004A21F0	char *D_004A21F0
+.sdata	D_004A21F8	char *D_004A21F8
+.sdata	D_004A2200	char *D_004A2200
+.sdata	D_004A2208	char *D_004A2208
+.sdata	D_004A2210	char *D_004A2210
+.sdata	D_004A2218	char *D_004A2218
+.sdata	D_004A2220	char *D_004A2220
+.sdata	D_004A2228	char *D_004A2228
+.sdata	D_004A2230	char *D_004A2230
+.sdata	D_004A2238	char *D_004A2238
+.sdata	D_004A2240	char *D_004A2240
+.sdata	D_004A2248	char *D_004A2248
+.sdata	D_004A2250	char *D_004A2250
+.sdata	D_004A2258	char *D_004A2258
+.sdata	D_004A2260	char *D_004A2260
+.sdata	D_004A2268	char *D_004A2268
+.sdata	D_004A2270	char *D_004A2270
+.sdata	D_004A2278	char *D_004A2278
+.sdata	D_004A2280	char *D_004A2280
+.sdata	D_004A2288	char *D_004A2288
+.sdata	D_004A2290	char *D_004A2290
+.sdata	D_004A2298	char *D_004A2298
+.sdata	D_004A22A0	char *D_004A22A0
+.sdata	D_004A22B0	char *D_004A22B0
+.sdata	D_004A22C0	char *D_004A22C0
+.sdata	D_004A22C8	char *D_004A22C8
+.sdata	D_004A22D8	char *D_004A22D8
+.sdata	D_004A22E0	char *D_004A22E0
+.sdata	D_004A2448	char *D_004A2448
+.sdata	D_004A2450	char *D_004A2450
+.sdata	D_004A2458	char *D_004A2458
+.sdata	D_004A2460	char *D_004A2460
+.sdata	D_004A2570	char const *const D_004A2570
+.sdata	D_004A2578	char const *const D_004A2578
+.sdata	D_004A25F8	char *D_004A25F8
+.sdata	D_004A2600	char *D_004A2600
+.sdata	D_004A2690	char *D_004A2690
+.sdata	D_004A26E8	char *D_004A26E8
+.sdata	D_004A2708	int D_004A2708
+.sdata	D_004A28B0	char *D_004A28B0
+.sdata	D_004A2A18	char *D_004A2A18
+.sdata	D_004A2AE0	char *D_004A2AE0
+.sdata	D_004A2AE8	char *D_004A2AE8
+.sdata	D_004A2AF0	char *D_004A2AF0
+.sdata	D_004A2AF8	char *D_004A2AF8
+.sdata	D_004A2B00	char *D_004A2B00
+.sdata	D_004A2B08	char *D_004A2B08
+.sdata	D_004A2B10	char *D_004A2B10
+.sdata	D_004A2B18	char *D_004A2B18
+.sdata	D_004A2B20	char *D_004A2B20
+.sdata	D_004A2B28	char *D_004A2B28
+.sdata	D_004A2B30	char *D_004A2B30
+.sdata	D_004A2B40	char *D_004A2B40
+.sdata	D_004A2B48	char *D_004A2B48
+.sdata	D_004A2B50	char *D_004A2B50
+.sdata	D_004A2B58	char *D_004A2B58
+.sdata	D_004A2B60	char *D_004A2B60
+.sdata	D_004A2B68	char *D_004A2B68
+.sdata	D_004A2B70	char *D_004A2B70
+.sdata	D_004A2B78	char *D_004A2B78
+.sdata	D_004A2B80	char *D_004A2B80
+.sdata	D_004A2B88	char *D_004A2B88
+.sdata	D_004A2B90	char *D_004A2B90
+.sdata	D_004A2B98	char *D_004A2B98
+.sdata	D_004A2BA0	char *D_004A2BA0
+.sdata	D_004A2BA8	char *D_004A2BA8
+.sdata	D_004A2BB0	char *D_004A2BB0
+.sdata	D_004A2BB8	char *D_004A2BB8
+.sdata	D_004A2BC0	char *D_004A2BC0
+.sdata	D_004A2E98	char *D_004A2E98
+.sdata	D_004A2EBC	int D_004A2EBC
+.sdata	D_004A2F18	char *D_004A2F18
+.sdata	D_004A2F20	char *D_004A2F20
+.sdata	D_004A33E8	char *D_004A33E8
+.sdata	D_004A3430	char *D_004A3430
+.sdata	D_004A3568	char *D_004A3568
+.sdata	D_004A3570	char *D_004A3570
+.sdata	D_004A3570	char const *const D_004A3570
+.sdata	D_004A3578	char *D_004A3578
+.sdata	D_004A3580	char *D_004A3580
+.sdata	D_004A3588	char *D_004A3588
+.sdata	D_004A3588	char const *const D_004A3588
+.sdata	D_004A3590	char *D_004A3590
+.sdata	D_004A3590	char const *const D_004A3590
+.sdata	D_004A3598	char *D_004A3598
+.sdata	D_004A35A8	char *D_004A35A8
+.sdata	D_004A35A8	char const *const D_004A35A8
+.sdata	D_004A3608	char const *const D_004A3608
+.sdata	D_004A36C8	char const *const D_004A36C8
+.sdata	D_004A3E00	char *D_004A3E00
+.sdata	D_004A3E08	char *D_004A3E08
+.sdata	D_004A3E88	char const *const D_004A3E88
+.sdata	D_004A4208	int D_004A4208
+.sdata	D_004A420C	int D_004A420C
+.sdata	D_004A4210	int D_004A4210
+.sdata	D_004A4214	int D_004A4214
+.sdata	D_004A423C	int D_004A423C
+.sdata	D_004A452C	int D_004A452C
+.sdata	D_004A4540	int D_004A4540
+.sdata	D_004A4860	D_004A4860
+.sdata	D_004A4868	D_004A4868
+.sdata	D_004A4A80	D_004A4A80
+.sdata	D_004A4A88	D_004A4A88
+.sdata	D_004A4A90	D_004A4A90
+.sdata	D_004A4A94	D_004A4A94
+.sdata	D_004A4AA0	D_004A4AA0
+.sdata	D_004A4AA8	D_004A4AA8
+.sdata	D_004A4AB0	D_004A4AB0
+.sdata	D_004A4AB8	D_004A4AB8
+.sdata	D_004A4AC0	D_004A4AC0
+.sdata	D_004A4AC8	D_004A4AC8
+.sdata	D_004A4BB8	D_004A4BB8
+.sdata	G2D	class c2DRender *G2D
+.sdata	gDiscTrayOpened	int gDiscTrayOpened
+.sdata	gInLodge	int gInLodge
+.sdata	gMemValidError	int gMemValidError
+.sdata	gPlatinumMedalShown	int gPlatinumMedalShown
+.sdata	gReplayPadNum	int gReplayPadNum
+.sdata	gpIopLoader	struct tIopLoader *gpIopLoader
+.sdata	gpMidiSys	class cMidiSys *gpMidiSys
+.sdata	gpUsbKeyboard	void *gpUsbKeyboard
+.sdata	m_Enable	public: static int cHeightFog::m_Enable
+.sdata	m_StartHeight	public: static float cHeightFog::m_StartHeight
+.sdata	m_Thickness	public: static float cHeightFog::m_Thickness
+.sdata	m_initialized	public: static bool cRenderStateMan::m_initialized
+.sdata	m_isPlaying	public: static int cMoviePlayer::m_isPlaying
+.sdata	mb_default	int mb_default
+.text	CDVD_findfile	CDVD_findfile
+.text	CDVD_getentry	CDVD_getentry
+.text	CDVD_readstep	CDVD_readstep
+.text	ChangeThreadPriority	ChangeThreadPriority
+.text	CreateSema	CreateSema
+.text	D_0042E590	char *D_0042E590
+.text	D_00430A80	char *D_00430A80
+.text	D_00434990	char *D_00434990
+.text	D_00435BD0	char *D_00435BD0
+.text	D_00439A40	char *D_00439A40
+.text	D_0043B3F0	char *D_0043B3F0
+.text	DeleteSema	DeleteSema
+.text	DeleteThread	DeleteThread
+.text	ExitDeleteThread	ExitDeleteThread
+.text	FILESYS_addbig	FILESYS_addbig
+.text	FILESYS_atomic	FILESYS_atomic
+.text	FILESYS_bypassqueuefileinfo	FILESYS_bypassqueuefileinfo
+.text	FILESYS_callbackop	FILESYS_callbackop
+.text	FILESYS_cancelop	FILESYS_cancelop
+.text	FILESYS_close	FILESYS_close
+.text	FILESYS_completeop	FILESYS_completeop
+.text	FILESYS_delbig	FILESYS_delbig
+.text	FILESYS_exists	FILESYS_exists
+.text	FILESYS_open	FILESYS_open
+.text	FILESYS_opstatus	FILESYS_opstatus
+.text	FILESYS_priorityop	FILESYS_priorityop
+.text	FILESYS_read	FILESYS_read
+.text	FILESYS_size	FILESYS_size
+.text	FILESYS_waitop	FILESYS_waitop
+.text	FILESYS_write	FILESYS_write
+.text	FlushCache	FlushCache
+.text	InvalidDCache	InvalidDCache
+.text	MEM_copy	MEM_copy
+.text	MEM_resize	void __cdecl MEM_resize(void *, unsigned int)
+.text	ReferThreadStatus	ReferThreadStatus
+.text	Restore__Q23Snd6System	Restore__Q23Snd6System
+.text	RotateThreadReadyQueue	RotateThreadReadyQueue
+.text	RpcAliveEE	RpcAliveEE
+.text	RpcBind	RpcBind
+.text	RpcBuffer	RpcBuffer
+.text	RpcCall	RpcCall
+.text	RpcDone	RpcDone
+.text	RpcElapsed	RpcElapsed
+.text	RpcPeek	RpcPeek
+.text	RpcStartEE	RpcStartEE
+.text	RpcSync	RpcSync
+.text	SNDDRV_memlargest	SNDDRV_memlargest
+.text	SNDDRV_resetfx	SNDDRV_resetfx
+.text	SNDDRV_setcliplevel	SNDDRV_setcliplevel
+.text	SNDDRV_setfxpair	SNDDRV_setfxpair
+.text	SNDI_cos__Ff	SNDI_cos__Ff
+.text	SNDI_sin__Ff	SNDI_sin__Ff
+.text	SNDMEMI_allocz__Fi	SNDMEMI_allocz__Fi
+.text	SNDMEMI_free__FPv	SNDMEMI_free__FPv
+.text	SNDPLATFORM_asyncresolvetimbre	SNDPLATFORM_asyncresolvetimbre
+.text	SNDPLATFORM_download	SNDPLATFORM_download
+.text	SNDPLATFORM_downloadcomplete	SNDPLATFORM_downloadcomplete
+.text	SNDPLATFORM_filteradd	SNDPLATFORM_filteradd
+.text	SNDPLATFORM_filterremove	SNDPLATFORM_filterremove
+.text	SNDPLATFORM_highpass	SNDPLATFORM_highpass
+.text	SNDPLATFORM_memalloc	SNDPLATFORM_memalloc
+.text	SNDPLATFORM_memfree	SNDPLATFORM_memfree
+.text	SNDPLATFORM_outputlatency	SNDPLATFORM_outputlatency
+.text	SNDPLATFORM_setdrylevel	SNDPLATFORM_setdrylevel
+.text	SNDSYS_linkdtsencoder	SNDSYS_linkdtsencoder
+.text	SetAlarm	SetAlarm
+.text	SignalSema	SignalSema
+.text	SleepThread	SleepThread
+.text	StartThread	StartThread
+.text	SyncDCache	SyncDCache
+.text	WaitSema	WaitSema
+.text	_dnasimports	_dnasimports
+.text	_dnasimportsend__Fv	_dnasimportsend__Fv
+.text	iChangeThreadPriority	iChangeThreadPriority
+.text	iFILESYS_CommandCompleteCallback	iFILESYS_CommandCompleteCallback
+.text	iReferThreadStatus	iReferThreadStatus
+.text	iRotateThreadReadyQueue	iRotateThreadReadyQueue
+.text	iSignalSema	iSignalSema
+.text	iTerminateThread	iTerminateThread
+.text	iWakeupThread	iWakeupThread
+.text	read	public: virtual void __cdecl cBxReplayFrame::read(char *, int)
+.text	sceCdInit	sceCdInit
+.text	sceCdMmode	sceCdMmode
+.text	sceCdPOffCallback	sceCdPOffCallback
+.text	sceCdPowerOff	sceCdPowerOff
+.text	sceCdReadClock	sceCdReadClock
+.text	sceClose	sceClose
+.text	sceDevctl	sceDevctl
+.text	sceFsReset	sceFsReset
+.text	sceGsSyncPath	sceGsSyncPath
+.text	sceLseek	sceLseek
+.text	sceMpegAddBs	sceMpegAddBs
+.text	sceMpegCreate	sceMpegCreate
+.text	sceMpegGetPicture	sceMpegGetPicture
+.text	sceMpegInit	sceMpegInit
+.text	sceMpegIsEnd	sceMpegIsEnd
+.text	sceOpen	sceOpen
+.text	sceRead	sceRead
+.text	sceScfGetDateNotation	sceScfGetDateNotation
+.text	sceScfGetGMTfromRTC	sceScfGetGMTfromRTC
+.text	sceScfGetLanguage	sceScfGetLanguage
+.text	sceScfGetLocalTimefromRTC	sceScfGetLocalTimefromRTC
+.text	sceScfGetSpdif	sceScfGetSpdif
+.text	sceScfGetTimeNotation	sceScfGetTimeNotation
+.text	sceSifCallRpc	sceSifCallRpc
+.text	sceSifCheckStatRpc	sceSifCheckStatRpc
+.text	sceSifInitIopHeap	sceSifInitIopHeap
+.text	sceSifLoadModule	sceSifLoadModule
+.text	sceSifMExitRpc	sceSifMExitRpc
+.text	sceSifMInitRpc	sceSifMInitRpc
+.text	sceSifRebootIop	sceSifRebootIop
+.text	sceSifSearchModuleByName	sceSifSearchModuleByName
+.text	sceSifStopModule	sceSifStopModule
+.text	sceSifSyncIop	sceSifSyncIop
+.text	sceSifUnloadModule	sceSifUnloadModule
+.text	sceWrite	sceWrite
+.text	write	public: virtual void __cdecl cBxReplayFrame::write(char const *, int)
+CDVD_checkread
+CDVD_findfile
+CDVD_getentry
+CDVD_readstep
+ChangeThreadPriority
+CreateSema
+D_ data (by address)	D_00496A58
+D_ data (by address)	D_00497008
+D_ data (by address)	D_00497018
+D_ data (by address)	D_00497028
+D_ data (by address)	D_00497038
+D_ data (by address)	D_00497048
+D_ data (by address)	D_00497528
+D_ data (by address)	D_00497550
+D_ data (by address)	D_004A4860
+D_ data (by address)	D_004A4868
+D_ data (by address)	D_004A4A80
+D_ data (by address)	D_004A4A88
+D_ data (by address)	D_004A4A90
+D_ data (by address)	D_004A4A94
+D_ data (by address)	D_004A4AA0
+D_ data (by address)	D_004A4AA8
+D_ data (by address)	D_004A4AB0
+D_ data (by address)	D_004A4AB8
+D_ data (by address)	D_004A4AC0
+D_ data (by address)	D_004A4AC8
+D_ data (by address)	D_004A4BB8
+D_ data (by address)	D_004A5B10
+D_ data (by address)	D_0050A912
+D_ data (by address)	D_0050AA5C
+D_ data (by address)	D_00515D1C
+D_ data (by address)	D_00515D24
+D_ data (by address)	D_0051EED8
+D_ data (by address)	D_0051EEE8
+D_ data (by address)	D_0051F000
+D_ data (by address)	D_0051F010
+D_ data (by address)	D_0051F020
+D_ data (by address)	D_00525F00
+D_ data (by address)	D_00525F10
+D_ data (by address)	D_00525F20
+D_ data (by address)	D_00525F30
+D_ data (by address)	D_00525F40
+D_ data (by address)	D_00525F50
+D_ data (by address)	D_00525F60
+D_ data (by address)	D_00525F70
+D_ data (by address)	char *D_0042E590
+D_ data (by address)	char *D_00430A80
+D_ data (by address)	char *D_00434990
+D_ data (by address)	char *D_00435BD0
+D_ data (by address)	char *D_00439A40
+D_ data (by address)	char *D_0043B3F0
+D_ data (by address)	char *D_004A1080
+D_ data (by address)	char *D_004A1088
+D_ data (by address)	char *D_004A1090
+D_ data (by address)	char *D_004A1298
+D_ data (by address)	char *D_004A12B0
+D_ data (by address)	char *D_004A12B8
+D_ data (by address)	char *D_004A1390
+D_ data (by address)	char *D_004A13A0
+D_ data (by address)	char *D_004A13B0
+D_ data (by address)	char *D_004A13C0
+D_ data (by address)	char *D_004A13C8
+D_ data (by address)	char *D_004A13D0
+D_ data (by address)	char *D_004A13D8
+D_ data (by address)	char *D_004A13E0
+D_ data (by address)	char *D_004A13E8
+D_ data (by address)	char *D_004A13F0
+D_ data (by address)	char *D_004A13F8
+D_ data (by address)	char *D_004A14F8
+D_ data (by address)	char *D_004A1500
+D_ data (by address)	char *D_004A1508
+D_ data (by address)	char *D_004A1510
+D_ data (by address)	char *D_004A1518
+D_ data (by address)	char *D_004A1520
+D_ data (by address)	char *D_004A1538
+D_ data (by address)	char *D_004A1568
+D_ data (by address)	char *D_004A1570
+D_ data (by address)	char *D_004A1578
+D_ data (by address)	char *D_004A15E0
+D_ data (by address)	char *D_004A1620
+D_ data (by address)	char *D_004A1628
+D_ data (by address)	char *D_004A1638
+D_ data (by address)	char *D_004A1640
+D_ data (by address)	char *D_004A1650
+D_ data (by address)	char *D_004A1660
+D_ data (by address)	char *D_004A17F0
+D_ data (by address)	char *D_004A17F8
+D_ data (by address)	char *D_004A1800
+D_ data (by address)	char *D_004A1808
+D_ data (by address)	char *D_004A1810
+D_ data (by address)	char *D_004A1818
+D_ data (by address)	char *D_004A1820
+D_ data (by address)	char *D_004A1828
+D_ data (by address)	char *D_004A1830
+D_ data (by address)	char *D_004A1838
+D_ data (by address)	char *D_004A1840
+D_ data (by address)	char *D_004A1848
+D_ data (by address)	char *D_004A1850
+D_ data (by address)	char *D_004A1858
+D_ data (by address)	char *D_004A1860
+D_ data (by address)	char *D_004A1868
+D_ data (by address)	char *D_004A1870
+D_ data (by address)	char *D_004A1878
+D_ data (by address)	char *D_004A1880
+D_ data (by address)	char *D_004A1888
+D_ data (by address)	char *D_004A1890
+D_ data (by address)	char *D_004A1898
+D_ data (by address)	char *D_004A18E0
+D_ data (by address)	char *D_004A18E8
+D_ data (by address)	char *D_004A18F0
+D_ data (by address)	char *D_004A18F8
+D_ data (by address)	char *D_004A1900
+D_ data (by address)	char *D_004A1908
+D_ data (by address)	char *D_004A1980
+D_ data (by address)	char *D_004A1988
+D_ data (by address)	char *D_004A1990
+D_ data (by address)	char *D_004A1998
+D_ data (by address)	char *D_004A1A88
+D_ data (by address)	char *D_004A1A98
+D_ data (by address)	char *D_004A1AA0
+D_ data (by address)	char *D_004A1AA8
+D_ data (by address)	char *D_004A1AB0
+D_ data (by address)	char *D_004A1AB8
+D_ data (by address)	char *D_004A1AC0
+D_ data (by address)	char *D_004A1AC8
+D_ data (by address)	char *D_004A1AD0
+D_ data (by address)	char *D_004A1AD8
+D_ data (by address)	char *D_004A1AE0
+D_ data (by address)	char *D_004A1AE8
+D_ data (by address)	char *D_004A1AF0
+D_ data (by address)	char *D_004A1AF8
+D_ data (by address)	char *D_004A1B00
+D_ data (by address)	char *D_004A1B08
+D_ data (by address)	char *D_004A1B10
+D_ data (by address)	char *D_004A1B18
+D_ data (by address)	char *D_004A1B20
+D_ data (by address)	char *D_004A1B28
+D_ data (by address)	char *D_004A1B88
+D_ data (by address)	char *D_004A1B98
+D_ data (by address)	char *D_004A1BF8
+D_ data (by address)	char *D_004A1C48
+D_ data (by address)	char *D_004A1C50
+D_ data (by address)	char *D_004A1C58
+D_ data (by address)	char *D_004A1C60
+D_ data (by address)	char *D_004A1C68
+D_ data (by address)	char *D_004A1C70
+D_ data (by address)	char *D_004A1C78
+D_ data (by address)	char *D_004A1CE0
+D_ data (by address)	char *D_004A1CE8
+D_ data (by address)	char *D_004A1CF0
+D_ data (by address)	char *D_004A1CF8
+D_ data (by address)	char *D_004A1D00
+D_ data (by address)	char *D_004A1D08
+D_ data (by address)	char *D_004A1D10
+D_ data (by address)	char *D_004A1D18
+D_ data (by address)	char *D_004A1D20
+D_ data (by address)	char *D_004A1D28
+D_ data (by address)	char *D_004A1D30
+D_ data (by address)	char *D_004A1D38
+D_ data (by address)	char *D_004A1D40
+D_ data (by address)	char *D_004A1D48
+D_ data (by address)	char *D_004A1D50
+D_ data (by address)	char *D_004A1D58
+D_ data (by address)	char *D_004A1D60
+D_ data (by address)	char *D_004A1D68
+D_ data (by address)	char *D_004A1D70
+D_ data (by address)	char *D_004A1D78
+D_ data (by address)	char *D_004A1D80
+D_ data (by address)	char *D_004A1D88
+D_ data (by address)	char *D_004A1D90
+D_ data (by address)	char *D_004A1D98
+D_ data (by address)	char *D_004A1DA0
+D_ data (by address)	char *D_004A1DA8
+D_ data (by address)	char *D_004A1DB0
+D_ data (by address)	char *D_004A1DB8
+D_ data (by address)	char *D_004A1DC0
+D_ data (by address)	char *D_004A1DC8
+D_ data (by address)	char *D_004A1DD0
+D_ data (by address)	char *D_004A1DD8
+D_ data (by address)	char *D_004A1DE0
+D_ data (by address)	char *D_004A1DE8
+D_ data (by address)	char *D_004A1DF0
+D_ data (by address)	char *D_004A1DF8
+D_ data (by address)	char *D_004A1E00
+D_ data (by address)	char *D_004A1E08
+D_ data (by address)	char *D_004A1E10
+D_ data (by address)	char *D_004A1E18
+D_ data (by address)	char *D_004A1E20
+D_ data (by address)	char *D_004A1E28
+D_ data (by address)	char *D_004A1E30
+D_ data (by address)	char *D_004A1E38
+D_ data (by address)	char *D_004A1E40
+D_ data (by address)	char *D_004A1E48
+D_ data (by address)	char *D_004A1E50
+D_ data (by address)	char *D_004A1E58
+D_ data (by address)	char *D_004A1E60
+D_ data (by address)	char *D_004A1E68
+D_ data (by address)	char *D_004A1E70
+D_ data (by address)	char *D_004A1E78
+D_ data (by address)	char *D_004A1E80
+D_ data (by address)	char *D_004A1E88
+D_ data (by address)	char *D_004A1E90
+D_ data (by address)	char *D_004A1E98
+D_ data (by address)	char *D_004A1EA0
+D_ data (by address)	char *D_004A1EA8
+D_ data (by address)	char *D_004A1EB0
+D_ data (by address)	char *D_004A1EB8
+D_ data (by address)	char *D_004A1EC0
+D_ data (by address)	char *D_004A1EC8
+D_ data (by address)	char *D_004A1ED0
+D_ data (by address)	char *D_004A1ED8
+D_ data (by address)	char *D_004A1EE0
+D_ data (by address)	char *D_004A1EE8
+D_ data (by address)	char *D_004A1EF0
+D_ data (by address)	char *D_004A1F20
+D_ data (by address)	char *D_004A1F28
+D_ data (by address)	char *D_004A1F30
+D_ data (by address)	char *D_004A1F38
+D_ data (by address)	char *D_004A1F48
+D_ data (by address)	char *D_004A1F50
+D_ data (by address)	char *D_004A1F58
+D_ data (by address)	char *D_004A1F60
+D_ data (by address)	char *D_004A1F68
+D_ data (by address)	char *D_004A1F70
+D_ data (by address)	char *D_004A1F78
+D_ data (by address)	char *D_004A1F80
+D_ data (by address)	char *D_004A1F88
+D_ data (by address)	char *D_004A1F90
+D_ data (by address)	char *D_004A1F98
+D_ data (by address)	char *D_004A1FA0
+D_ data (by address)	char *D_004A1FA8
+D_ data (by address)	char *D_004A1FB0
+D_ data (by address)	char *D_004A1FB8
+D_ data (by address)	char *D_004A1FC0
+D_ data (by address)	char *D_004A1FC8
+D_ data (by address)	char *D_004A1FD0
+D_ data (by address)	char *D_004A1FD8
+D_ data (by address)	char *D_004A1FE0
+D_ data (by address)	char *D_004A1FE8
+D_ data (by address)	char *D_004A1FF0
+D_ data (by address)	char *D_004A20D0
+D_ data (by address)	char *D_004A2108
+D_ data (by address)	char *D_004A2138
+D_ data (by address)	char *D_004A21F0
+D_ data (by address)	char *D_004A21F8
+D_ data (by address)	char *D_004A2200
+D_ data (by address)	char *D_004A2208
+D_ data (by address)	char *D_004A2210
+D_ data (by address)	char *D_004A2218
+D_ data (by address)	char *D_004A2220
+D_ data (by address)	char *D_004A2228
+D_ data (by address)	char *D_004A2230
+D_ data (by address)	char *D_004A2238
+D_ data (by address)	char *D_004A2240
+D_ data (by address)	char *D_004A2248
+D_ data (by address)	char *D_004A2250
+D_ data (by address)	char *D_004A2258
+D_ data (by address)	char *D_004A2260
+D_ data (by address)	char *D_004A2268
+D_ data (by address)	char *D_004A2270
+D_ data (by address)	char *D_004A2278
+D_ data (by address)	char *D_004A2280
+D_ data (by address)	char *D_004A2288
+D_ data (by address)	char *D_004A2290
+D_ data (by address)	char *D_004A2298
+D_ data (by address)	char *D_004A22A0
+D_ data (by address)	char *D_004A22B0
+D_ data (by address)	char *D_004A22C0
+D_ data (by address)	char *D_004A22C8
+D_ data (by address)	char *D_004A22D8
+D_ data (by address)	char *D_004A22E0
+D_ data (by address)	char *D_004A2448
+D_ data (by address)	char *D_004A2450
+D_ data (by address)	char *D_004A2458
+D_ data (by address)	char *D_004A2460
+D_ data (by address)	char *D_004A25F8
+D_ data (by address)	char *D_004A2600
+D_ data (by address)	char *D_004A2690
+D_ data (by address)	char *D_004A26E8
+D_ data (by address)	char *D_004A28B0
+D_ data (by address)	char *D_004A2A18
+D_ data (by address)	char *D_004A2AE0
+D_ data (by address)	char *D_004A2AE8
+D_ data (by address)	char *D_004A2AF0
+D_ data (by address)	char *D_004A2AF8
+D_ data (by address)	char *D_004A2B00
+D_ data (by address)	char *D_004A2B08
+D_ data (by address)	char *D_004A2B10
+D_ data (by address)	char *D_004A2B18
+D_ data (by address)	char *D_004A2B20
+D_ data (by address)	char *D_004A2B28
+D_ data (by address)	char *D_004A2B30
+D_ data (by address)	char *D_004A2B40
+D_ data (by address)	char *D_004A2B48
+D_ data (by address)	char *D_004A2B50
+D_ data (by address)	char *D_004A2B58
+D_ data (by address)	char *D_004A2B60
+D_ data (by address)	char *D_004A2B68
+D_ data (by address)	char *D_004A2B70
+D_ data (by address)	char *D_004A2B78
+D_ data (by address)	char *D_004A2B80
+D_ data (by address)	char *D_004A2B88
+D_ data (by address)	char *D_004A2B90
+D_ data (by address)	char *D_004A2B98
+D_ data (by address)	char *D_004A2BA0
+D_ data (by address)	char *D_004A2BA8
+D_ data (by address)	char *D_004A2BB0
+D_ data (by address)	char *D_004A2BB8
+D_ data (by address)	char *D_004A2BC0
+D_ data (by address)	char *D_004A2E98
+D_ data (by address)	char *D_004A2F18
+D_ data (by address)	char *D_004A2F20
+D_ data (by address)	char *D_004A33E8
+D_ data (by address)	char *D_004A3430
+D_ data (by address)	char *D_004A3568
+D_ data (by address)	char *D_004A3570
+D_ data (by address)	char *D_004A3578
+D_ data (by address)	char *D_004A3580
+D_ data (by address)	char *D_004A3588
+D_ data (by address)	char *D_004A3590
+D_ data (by address)	char *D_004A3598
+D_ data (by address)	char *D_004A35A8
+D_ data (by address)	char *D_004A3E00
+D_ data (by address)	char *D_004A3E08
+D_ data (by address)	char *D_004D5120
+D_ data (by address)	char *D_004D5140
+D_ data (by address)	char *D_004D5160
+D_ data (by address)	char *D_004D5180
+D_ data (by address)	char *D_004D51A0
+D_ data (by address)	char *D_004D51C0
+D_ data (by address)	char *D_004D51E0
+D_ data (by address)	char *D_004D5200
+D_ data (by address)	char *D_004D5220
+D_ data (by address)	char *D_004D5240
+D_ data (by address)	char *D_004D5260
+D_ data (by address)	char *D_004D5280
+D_ data (by address)	char *D_004D52A0
+D_ data (by address)	char *D_004D52C0
+D_ data (by address)	char *D_004D52E0
+D_ data (by address)	char *D_004D5300
+D_ data (by address)	char *D_004D5320
+D_ data (by address)	char *D_004D5340
+D_ data (by address)	char *D_004D5360
+D_ data (by address)	char *D_00537190
+D_ data (by address)	char *D_005371D0
+D_ data (by address)	char const *const D_004A12C0
+D_ data (by address)	char const *const D_004A1408
+D_ data (by address)	char const *const D_004A15E0
+D_ data (by address)	char const *const D_004A19F8
+D_ data (by address)	char const *const D_004A1BD0
+D_ data (by address)	char const *const D_004A2138
+D_ data (by address)	char const *const D_004A2570
+D_ data (by address)	char const *const D_004A2578
+D_ data (by address)	char const *const D_004A3570
+D_ data (by address)	char const *const D_004A3588
+D_ data (by address)	char const *const D_004A3590
+D_ data (by address)	char const *const D_004A35A8
+D_ data (by address)	char const *const D_004A3608
+D_ data (by address)	char const *const D_004A36C8
+D_ data (by address)	char const *const D_004A3E88
+D_ data (by address)	float *D_004C8CA0
+D_ data (by address)	int *D_00451218
+D_ data (by address)	int *D_00515B54
+D_ data (by address)	int D_004A2708
+D_ data (by address)	int D_004A2EBC
+D_ data (by address)	int D_004A4208
+D_ data (by address)	int D_004A420C
+D_ data (by address)	int D_004A4210
+D_ data (by address)	int D_004A4214
+D_ data (by address)	int D_004A423C
+D_ data (by address)	int D_004A452C
+D_ data (by address)	int D_004A4540
+D_ data (by address)	signed char *D_0050AA5C
+D_ data (by address)	struct SNDMIXVOICE *D_00515D1C
+D_ data (by address)	struct SNDSPEAKERLAYOUTS D_0050AB20
+D_ data (by address)	struct tAnimID D_004A4C08
+D_ data (by address)	struct tAnimID D_004A5950
+D_ data (by address)	struct tUnknown0050AB1C **D_0050AB1C
+D_ data (by address)	struct tWPNameField D_004A53D0
+D_ data (by address)	struct tWorldPainterRegionType D_004A5268
+D_ data (by address)	struct tWorldPainterRegionType D_004A5270
+D_ data (by address)	struct tWorldPainterRegionType D_004A5278
+D_ data (by address)	struct tWorldPainterRegionType D_004A5560
+D_ data (by address)	struct tWorldPainterRegionType D_004A5568
+D_ data (by address)	struct tWorldPainterRegionType D_004A5570
+D_ data (by address)	struct tWorldPainterRegionType D_004A5578
+D_ data (by address)	struct tWorldPainterRegionType D_004A5580
+D_ data (by address)	struct tWorldPainterRegionType D_004A5588
+D_ data (by address)	struct tWorldPainterRegionType D_004A5590
+D_ data (by address)	struct tWorldPainterRegionType D_004A5598
+D_ data (by address)	struct tWorldPainterRegionType D_004A55A0
+D_ data (by address)	unsigned char D_0050AA62
+D_ data (by address)	unsigned int *D_00508F58
+D_004965E0
+D_004969E0
+D_00496A40
+D_00496A58
+D_00497008
+D_00497018
+D_00497028
+D_00497038
+D_00497048
+D_00497528
+D_00497550
+D_004A4860
+D_004A4868
+D_004A4A80
+D_004A4A88
+D_004A4A90
+D_004A4A94
+D_004A4AA0
+D_004A4AA8
+D_004A4AB0
+D_004A4AB8
+D_004A4AC0
+D_004A4AC8
+D_004A4BB8
+D_004A5B10
+D_0050A912
+D_0050AA5C
+D_00515D1C
+D_00515D24
+D_0051EED8
+D_0051EEE8
+D_0051F000
+D_0051F010
+D_0051F020
+D_00525F00
+D_00525F10
+D_00525F20
+D_00525F30
+D_00525F40
+D_00525F50
+D_00525F60
+D_00525F70
+DeleteSema
+DeleteThread
+ExitDeleteThread
+FILESYS_addbig
+FILESYS_atomic
+FILESYS_bypassqueuefileinfo
+FILESYS_callbackop
+FILESYS_cancelop
+FILESYS_close
+FILESYS_completeop
+FILESYS_delbig
+FILESYS_exists
+FILESYS_init
+FILESYS_open
+FILESYS_opstatus
+FILESYS_priorityop
+FILESYS_read
+FILESYS_setcurrentpath
+FILESYS_size
+FILESYS_waitop
+FILESYS_write
+FlushCache
+InvalidDCache
+MEM_copy
+REALabortmessage
+ReferThreadStatus
+Restore__Q23Snd6System
+RotateThreadReadyQueue
+RpcAliveEE
+RpcBind
+RpcBuffer
+RpcCall
+RpcDone
+RpcElapsed
+RpcPeek
+RpcStartEE
+RpcSync
+SNDDRV_memlargest
+SNDDRV_resetfx
+SNDDRV_setcliplevel
+SNDDRV_setfxpair
+SNDI_cos__Ff
+SNDI_sin__Ff
+SNDMEMI_allocz__Fi
+SNDMEMI_free__FPv
+SNDPLATFORM_asyncresolvetimbre
+SNDPLATFORM_download
+SNDPLATFORM_downloadcomplete
+SNDPLATFORM_filteradd
+SNDPLATFORM_filterremove
+SNDPLATFORM_highpass
+SNDPLATFORM_memalloc
+SNDPLATFORM_memfree
+SNDPLATFORM_outputlatency
+SNDPLATFORM_setdrylevel
+SNDSYS_linkdtsencoder
+SetAlarm
+SignalSema
+SleepThread
+StartThread
+SyncDCache
+TIMERhz
+WaitSema
+_CryptSSC2_State
+_IopRpc_Args
+_IopRpc_Client2
+_IopRpc_Data
+_IopRpc_RecvBuf
+_IopRpc_RecvData
+_IopRpc_SendBuf
+_IopRpc_bUp
+_IopRpc_pRecv
+_TagFileData
+_dnasimports
+_dnasimportsend__Fv
+_gp
+bInTimerSubroutine
+base
+bool *kCamShakeDependsOnDistance
+cdoptions
+char *D_0042E590
+char *D_00430A80
+char *D_00434990
+char *D_00435BD0
+char *D_00439A40
+char *D_0043B3F0
+char *D_0045A5E8
+char *D_0045AAC0
+char *D_0045D700
+char *D_0045D710
+char *D_0045D720
+char *D_0045D730
+char *D_0045D740
+char *D_0045D750
+char *D_0045D760
+char *D_0045D770
+char *D_0045DD68
+char *D_0045E038
+char *D_0045F7E0
+char *D_0045F7F0
+char *D_0045F800
+char *D_0045F810
+char *D_0045F830
+char *D_0045F848
+char *D_0045F858
+char *D_0045F870
+char *D_0045F888
+char *D_0045F8A0
+char *D_0045F8B8
+char *D_0045F8D0
+char *D_0045F8E8
+char *D_0045F8F8
+char *D_0045F910
+char *D_0045F928
+char *D_0045F940
+char *D_0045F958
+char *D_0045F970
+char *D_0045F988
+char *D_0045F9A0
+char *D_0045F9B8
+char *D_0045F9D0
+char *D_0045F9E8
+char *D_0045FA00
+char *D_0045FA10
+char *D_0045FA20
+char *D_0045FA38
+char *D_0045FA50
+char *D_0045FA68
+char *D_0045FBC8
+char *D_0045FBE0
+char *D_0045FBF8
+char *D_0045FC10
+char *D_0045FC28
+char *D_0045FC40
+char *D_0045FC58
+char *D_0045FC70
+char *D_00460178
+char *D_00460198
+char *D_004601B8
+char *D_00460210
+char *D_00460228
+char *D_00460240
+char *D_00460258
+char *D_00460270
+char *D_00460288
+char *D_004602A0
+char *D_004602B8
+char *D_004602D0
+char *D_004602E8
+char *D_00460300
+char *D_00460318
+char *D_00460330
+char *D_00460348
+char *D_00460360
+char *D_00460378
+char *D_00460390
+char *D_004603A8
+char *D_004603C0
+char *D_004603D8
+char *D_004613D8
+char *D_004613E8
+char *D_004613F8
+char *D_004637C0
+char *D_004637D0
+char *D_004637E0
+char *D_004637F0
+char *D_004639E0
+char *D_00463EA0
+char *D_0046EAB8
+char *D_0046EAC8
+char *D_0046EAD8
+char *D_0046EB50
+char *D_0046EB60
+char *D_0046EB70
+char *D_0046EB80
+char *D_0046EB90
+char *D_0046EBA0
+char *D_0046EBB0
+char *D_0046EBC0
+char *D_0046EBD0
+char *D_0046EBE0
+char *D_0046EBF0
+char *D_0046EC00
+char *D_0046EC18
+char *D_0046EC28
+char *D_0046EC40
+char *D_0046EC58
+char *D_0046F0B0
+char *D_0046F0C8
+char *D_0046F0E0
+char *D_0046F0F8
+char *D_0046F110
+char *D_0046F128
+char *D_0046F140
+char *D_0046F158
+char *D_00471348
+char *D_00471358
+char *D_004713F0
+char *D_00471400
+char *D_00471410
+char *D_00471438
+char *D_00471448
+char *D_00471478
+char *D_00479938
+char *D_00479950
+char *D_00479968
+char *D_00479980
+char *D_00479998
+char *D_004799B0
+char *D_004799C8
+char *D_004799E0
+char *D_004799F8
+char *D_00479A10
+char *D_00479A28
+char *D_0047A888
+char *D_0047AB40
+char *D_0047BA00
+char *D_0047C3A8
+char *D_00480F30
+char *D_00481478
+char *D_00481AB8
+char *D_00482DF8
+char *D_00482E10
+char *D_00482E28
+char *D_00482E40
+char *D_00483288
+char *D_004860A8
+char *D_0048A4F0
+char *D_0048A500
+char *D_0048A510
+char *D_0048A520
+char *D_00495218
+char *D_00495230
+char *D_00495250
+char *D_004953F0
+char *D_00495400
+char *D_00495510
+char *D_00495608
+char *D_004958C8
+char *D_004958D0
+char *D_004958D8
+char *D_004958E0
+char *D_004958E8
+char *D_004958F0
+char *D_004958F8
+char *D_00495910
+char *D_00495920
+char *D_004959D0
+char *D_00495B10
+char *D_00495B48
+char *D_00495B90
+char *D_00495D18
+char *D_00495E58
+char *D_00495E60
+char *D_00495E68
+char *D_00495E70
+char *D_00495E78
+char *D_00495E80
+char *D_00495E90
+char *D_00495EA0
+char *D_00495EA8
+char *D_00495EB0
+char *D_00495EB8
+char *D_00495EC0
+char *D_00495EC8
+char *D_00495ED0
+char *D_00495ED8
+char *D_00495EE0
+char *D_00495F18
+char *D_00495F20
+char *D_004A1080
+char *D_004A1088
+char *D_004A1090
+char *D_004A1298
+char *D_004A12B0
+char *D_004A12B8
+char *D_004A1390
+char *D_004A13A0
+char *D_004A13B0
+char *D_004A13C0
+char *D_004A13C8
+char *D_004A13D0
+char *D_004A13D8
+char *D_004A13E0
+char *D_004A13E8
+char *D_004A13F0
+char *D_004A13F8
+char *D_004A14F8
+char *D_004A1500
+char *D_004A1508
+char *D_004A1510
+char *D_004A1518
+char *D_004A1520
+char *D_004A1538
+char *D_004A1568
+char *D_004A1570
+char *D_004A1578
+char *D_004A15E0
+char *D_004A1620
+char *D_004A1628
+char *D_004A1638
+char *D_004A1640
+char *D_004A1650
+char *D_004A1660
+char *D_004A17F0
+char *D_004A17F8
+char *D_004A1800
+char *D_004A1808
+char *D_004A1810
+char *D_004A1818
+char *D_004A1820
+char *D_004A1828
+char *D_004A1830
+char *D_004A1838
+char *D_004A1840
+char *D_004A1848
+char *D_004A1850
+char *D_004A1858
+char *D_004A1860
+char *D_004A1868
+char *D_004A1870
+char *D_004A1878
+char *D_004A1880
+char *D_004A1888
+char *D_004A1890
+char *D_004A1898
+char *D_004A18E0
+char *D_004A18E8
+char *D_004A18F0
+char *D_004A18F8
+char *D_004A1900
+char *D_004A1908
+char *D_004A1980
+char *D_004A1988
+char *D_004A1990
+char *D_004A1998
+char *D_004A1A88
+char *D_004A1A98
+char *D_004A1AA0
+char *D_004A1AA8
+char *D_004A1AB0
+char *D_004A1AB8
+char *D_004A1AC0
+char *D_004A1AC8
+char *D_004A1AD0
+char *D_004A1AD8
+char *D_004A1AE0
+char *D_004A1AE8
+char *D_004A1AF0
+char *D_004A1AF8
+char *D_004A1B00
+char *D_004A1B08
+char *D_004A1B10
+char *D_004A1B18
+char *D_004A1B20
+char *D_004A1B28
+char *D_004A1B88
+char *D_004A1B98
+char *D_004A1BF8
+char *D_004A1C48
+char *D_004A1C50
+char *D_004A1C58
+char *D_004A1C60
+char *D_004A1C68
+char *D_004A1C70
+char *D_004A1C78
+char *D_004A1CE0
+char *D_004A1CE8
+char *D_004A1CF0
+char *D_004A1CF8
+char *D_004A1D00
+char *D_004A1D08
+char *D_004A1D10
+char *D_004A1D18
+char *D_004A1D20
+char *D_004A1D28
+char *D_004A1D30
+char *D_004A1D38
+char *D_004A1D40
+char *D_004A1D48
+char *D_004A1D50
+char *D_004A1D58
+char *D_004A1D60
+char *D_004A1D68
+char *D_004A1D70
+char *D_004A1D78
+char *D_004A1D80
+char *D_004A1D88
+char *D_004A1D90
+char *D_004A1D98
+char *D_004A1DA0
+char *D_004A1DA8
+char *D_004A1DB0
+char *D_004A1DB8
+char *D_004A1DC0
+char *D_004A1DC8
+char *D_004A1DD0
+char *D_004A1DD8
+char *D_004A1DE0
+char *D_004A1DE8
+char *D_004A1DF0
+char *D_004A1DF8
+char *D_004A1E00
+char *D_004A1E08
+char *D_004A1E10
+char *D_004A1E18
+char *D_004A1E20
+char *D_004A1E28
+char *D_004A1E30
+char *D_004A1E38
+char *D_004A1E40
+char *D_004A1E48
+char *D_004A1E50
+char *D_004A1E58
+char *D_004A1E60
+char *D_004A1E68
+char *D_004A1E70
+char *D_004A1E78
+char *D_004A1E80
+char *D_004A1E88
+char *D_004A1E90
+char *D_004A1E98
+char *D_004A1EA0
+char *D_004A1EA8
+char *D_004A1EB0
+char *D_004A1EB8
+char *D_004A1EC0
+char *D_004A1EC8
+char *D_004A1ED0
+char *D_004A1ED8
+char *D_004A1EE0
+char *D_004A1EE8
+char *D_004A1EF0
+char *D_004A1F20
+char *D_004A1F28
+char *D_004A1F30
+char *D_004A1F38
+char *D_004A1F48
+char *D_004A1F50
+char *D_004A1F58
+char *D_004A1F60
+char *D_004A1F68
+char *D_004A1F70
+char *D_004A1F78
+char *D_004A1F80
+char *D_004A1F88
+char *D_004A1F90
+char *D_004A1F98
+char *D_004A1FA0
+char *D_004A1FA8
+char *D_004A1FB0
+char *D_004A1FB8
+char *D_004A1FC0
+char *D_004A1FC8
+char *D_004A1FD0
+char *D_004A1FD8
+char *D_004A1FE0
+char *D_004A1FE8
+char *D_004A1FF0
+char *D_004A20D0
+char *D_004A2108
+char *D_004A2138
+char *D_004A21F0
+char *D_004A21F8
+char *D_004A2200
+char *D_004A2208
+char *D_004A2210
+char *D_004A2218
+char *D_004A2220
+char *D_004A2228
+char *D_004A2230
+char *D_004A2238
+char *D_004A2240
+char *D_004A2248
+char *D_004A2250
+char *D_004A2258
+char *D_004A2260
+char *D_004A2268
+char *D_004A2270
+char *D_004A2278
+char *D_004A2280
+char *D_004A2288
+char *D_004A2290
+char *D_004A2298
+char *D_004A22A0
+char *D_004A22B0
+char *D_004A22C0
+char *D_004A22C8
+char *D_004A22D8
+char *D_004A22E0
+char *D_004A2448
+char *D_004A2450
+char *D_004A2458
+char *D_004A2460
+char *D_004A25F8
+char *D_004A2600
+char *D_004A2690
+char *D_004A26E8
+char *D_004A28B0
+char *D_004A2A18
+char *D_004A2AE0
+char *D_004A2AE8
+char *D_004A2AF0
+char *D_004A2AF8
+char *D_004A2B00
+char *D_004A2B08
+char *D_004A2B10
+char *D_004A2B18
+char *D_004A2B20
+char *D_004A2B28
+char *D_004A2B30
+char *D_004A2B40
+char *D_004A2B48
+char *D_004A2B50
+char *D_004A2B58
+char *D_004A2B60
+char *D_004A2B68
+char *D_004A2B70
+char *D_004A2B78
+char *D_004A2B80
+char *D_004A2B88
+char *D_004A2B90
+char *D_004A2B98
+char *D_004A2BA0
+char *D_004A2BA8
+char *D_004A2BB0
+char *D_004A2BB8
+char *D_004A2BC0
+char *D_004A2E98
+char *D_004A2F18
+char *D_004A2F20
+char *D_004A33E8
+char *D_004A3430
+char *D_004A3568
+char *D_004A3570
+char *D_004A3578
+char *D_004A3580
+char *D_004A3588
+char *D_004A3590
+char *D_004A3598
+char *D_004A35A8
+char *D_004A3E00
+char *D_004A3E08
+char *D_004D5120
+char *D_004D5140
+char *D_004D5160
+char *D_004D5180
+char *D_004D51A0
+char *D_004D51C0
+char *D_004D51E0
+char *D_004D5200
+char *D_004D5220
+char *D_004D5240
+char *D_004D5260
+char *D_004D5280
+char *D_004D52A0
+char *D_004D52C0
+char *D_004D52E0
+char *D_004D5300
+char *D_004D5320
+char *D_004D5340
+char *D_004D5360
+char *D_00537190
+char *D_005371D0
+char *D_1150
+char *D_1460
+char *D_2270
+char *D_22C8
+char *D_2320
+char *D_2358
+char *D_2400
+char *D_610
+char *D_648
+char *D_680
+char *D_6B8
+char *D_70
+char *D_700
+char *D_748
+char *D_790
+char *D_7D8
+char *D_80
+char *D_820
+char *D_868
+char *D_8A0
+char *D_8D8
+char *D_910
+char *D_930
+char *D_948
+char *D_980
+char *D_9A0
+char *D_A38
+char *D_B00
+char *D_B68
+char *D_C48
+char *D_CF0
+char *currentdirectory
+char *gChunkResolveTagA
+char *gChunkResolveTagB
+char *gChunkResolveTagC
+char *gDepthFogTables
+char *gDollarString
+char *gLoginWorkBuffer
+char *gLoginWorkString2
+char *gPowerOffThreadStack
+char *gStringReadBuffer
+char *gTimeString
+char const **D_00459D70
+char const **D_004801E8
+char const *const *const D_00467D70
+char const *const D_00457980
+char const *const D_00457990
+char const *const D_004579A0
+char const *const D_004579B0
+char const *const D_004579C0
+char const *const D_004579D0
+char const *const D_004579E0
+char const *const D_004579F0
+char const *const D_00457A00
+char const *const D_00457A10
+char const *const D_00457A20
+char const *const D_00457A30
+char const *const D_00457A40
+char const *const D_00457A50
+char const *const D_00457A60
+char const *const D_00457A70
+char const *const D_00457A80
+char const *const D_00457A90
+char const *const D_00457B38
+char const *const D_00457BC8
+char const *const D_00457BF0
+char const *const D_00457C00
+char const *const D_00457C10
+char const *const D_00457C20
+char const *const D_0045A600
+char const *const D_0045A610
+char const *const D_0045A628
+char const *const D_0045A7A8
+char const *const D_0045CE20
+char const *const D_0045DB90
+char const *const D_0045DE00
+char const *const D_0045DE10
+char const *const D_0045DE20
+char const *const D_0045DE30
+char const *const D_0045DE40
+char const *const D_0045DE50
+char const *const D_0045DE60
+char const *const D_0045DE70
+char const *const D_0045DE88
+char const *const D_0045DEA0
+char const *const D_0045DEB0
+char const *const D_0045DEC0
+char const *const D_00460488
+char const *const D_00460B68
+char const *const D_004612B8
+char const *const D_004612D0
+char const *const D_004612E8
+char const *const D_00461308
+char const *const D_00466210
+char const *const D_00466228
+char const *const D_00466240
+char const *const D_00466258
+char const *const D_00466270
+char const *const D_00466288
+char const *const D_004674A8
+char const *const D_004674B8
+char const *const D_004674C8
+char const *const D_004674D8
+char const *const D_004674E8
+char const *const D_004674F8
+char const *const D_00467508
+char const *const D_00467518
+char const *const D_00467528
+char const *const D_00467538
+char const *const D_00467548
+char const *const D_00467558
+char const *const D_00467568
+char const *const D_00467578
+char const *const D_00467588
+char const *const D_00467598
+char const *const D_004675A8
+char const *const D_004675B8
+char const *const D_004675C8
+char const *const D_004675D8
+char const *const D_004675E8
+char const *const D_004675F8
+char const *const D_00467608
+char const *const D_00467618
+char const *const D_00467628
+char const *const D_00467638
+char const *const D_004676B8
+char const *const D_00467DE8
+char const *const D_00467E00
+char const *const D_0046E340
+char const *const D_0046F598
+char const *const D_0046F5B8
+char const *const D_0046F5D0
+char const *const D_0046F5E0
+char const *const D_0046F5F0
+char const *const D_0046F608
+char const *const D_0046F618
+char const *const D_0046F630
+char const *const D_0046F648
+char const *const D_0046F660
+char const *const D_0046F670
+char const *const D_0046F688
+char const *const D_0046F6A0
+char const *const D_0046F6B8
+char const *const D_0046F6D0
+char const *const D_0046F6E8
+char const *const D_0046F700
+char const *const D_0046F718
+char const *const D_0046F730
+char const *const D_0046F748
+char const *const D_0046F760
+char const *const D_0046F770
+char const *const D_0046F788
+char const *const D_0046F7A0
+char const *const D_0046F7B8
+char const *const D_0046F7C8
+char const *const D_0046F7D8
+char const *const D_0046F7E8
+char const *const D_0046F7F8
+char const *const D_0046F808
+char const *const D_00470198
+char const *const D_004701B0
+char const *const D_004701C0
+char const *const D_004701D0
+char const *const D_004701E0
+char const *const D_004701F0
+char const *const D_00470208
+char const *const D_00470218
+char const *const D_00470230
+char const *const D_00470248
+char const *const D_00470260
+char const *const D_00470278
+char const *const D_00470290
+char const *const D_004702A8
+char const *const D_004702C0
+char const *const D_004702D8
+char const *const D_004702E8
+char const *const D_004702F8
+char const *const D_00470308
+char const *const D_00470318
+char const *const D_00470328
+char const *const D_00470338
+char const *const D_00470348
+char const *const D_00470358
+char const *const D_00470368
+char const *const D_00470378
+char const *const D_00470388
+char const *const D_00470398
+char const *const D_004703A8
+char const *const D_004703B8
+char const *const D_0047B320
+char const *const D_0047B470
+char const *const D_0047B480
+char const *const D_00481380
+char const *const D_00482820
+char const *const D_004828C0
+char const *const D_00482DC8
+char const *const D_004832F8
+char const *const D_00486778
+char const *const D_00486788
+char const *const D_004875C0
+char const *const D_004875D8
+char const *const D_0048A4C0
+char const *const D_00495260
+char const *const D_00495E20
+char const *const D_004A12C0
+char const *const D_004A1408
+char const *const D_004A15E0
+char const *const D_004A19F8
+char const *const D_004A1BD0
+char const *const D_004A2138
+char const *const D_004A2570
+char const *const D_004A2578
+char const *const D_004A3570
+char const *const D_004A3588
+char const *const D_004A3590
+char const *const D_004A35A8
+char const *const D_004A3608
+char const *const D_004A36C8
+char const *const D_004A3E88
+char const *const gStlBlockTag
+class c2DRender *G2D
+class cCubicSplineInterpolant *halfpipeAngleCSI
+class cCubicSplineInterpolant *positionCSI
+class cCubicSplineInterpolant *targetCSI
+class cDebugLobbyScreen *gpDebugLobbyScreen
+class cGraphicsMan *GrMan
+class cMidiSys *gpMidiSys
+class cPathSys gPaths
+class cWorldTriggerManager *gWorldTriggerManager
+defined in an excluded unit	CDVD_getentry
+defined in an excluded unit	CDVD_readstep
+defined in an excluded unit	ChangeThreadPriority
+defined in an excluded unit	CreateSema
+defined in an excluded unit	DeleteSema
+defined in an excluded unit	DeleteThread
+defined in an excluded unit	FILESYS_addbig
+defined in an excluded unit	FILESYS_atomic
+defined in an excluded unit	FILESYS_bypassqueuefileinfo
+defined in an excluded unit	FILESYS_callbackop
+defined in an excluded unit	FILESYS_cancelop
+defined in an excluded unit	FILESYS_close
+defined in an excluded unit	FILESYS_completeop
+defined in an excluded unit	FILESYS_delbig
+defined in an excluded unit	FILESYS_exists
+defined in an excluded unit	FILESYS_open
+defined in an excluded unit	FILESYS_opstatus
+defined in an excluded unit	FILESYS_priorityop
+defined in an excluded unit	FILESYS_read
+defined in an excluded unit	FILESYS_size
+defined in an excluded unit	FILESYS_waitop
+defined in an excluded unit	FILESYS_write
+defined in an excluded unit	FlushCache
+defined in an excluded unit	InvalidDCache
+defined in an excluded unit	MEM_copy
+defined in an excluded unit	REALabortmessage
+defined in an excluded unit	ReferThreadStatus
+defined in an excluded unit	RpcAliveEE
+defined in an excluded unit	RpcBind
+defined in an excluded unit	RpcBuffer
+defined in an excluded unit	RpcCall
+defined in an excluded unit	RpcDone
+defined in an excluded unit	RpcElapsed
+defined in an excluded unit	RpcPeek
+defined in an excluded unit	RpcStartEE
+defined in an excluded unit	RpcSync
+defined in an excluded unit	SNDDRV_memlargest
+defined in an excluded unit	SNDDRV_resetfx
+defined in an excluded unit	SNDDRV_setcliplevel
+defined in an excluded unit	SNDDRV_setfxpair
+defined in an excluded unit	SNDPLATFORM_asyncresolvetimbre
+defined in an excluded unit	SNDPLATFORM_download
+defined in an excluded unit	SNDPLATFORM_downloadcomplete
+defined in an excluded unit	SNDPLATFORM_filteradd
+defined in an excluded unit	SNDPLATFORM_filterremove
+defined in an excluded unit	SNDPLATFORM_highpass
+defined in an excluded unit	SNDPLATFORM_memalloc
+defined in an excluded unit	SNDPLATFORM_memfree
+defined in an excluded unit	SNDPLATFORM_outputlatency
+defined in an excluded unit	SNDPLATFORM_setdrylevel
+defined in an excluded unit	SNDSYS_linkdtsencoder
+defined in an excluded unit	SetAlarm
+defined in an excluded unit	SignalSema
+defined in an excluded unit	SleepThread
+defined in an excluded unit	StartThread
+defined in an excluded unit	SyncDCache
+defined in an excluded unit	TIMERhz
+defined in an excluded unit	WaitSema
+defined in an excluded unit	_gp
+defined in an excluded unit	bInTimerSubroutine
+defined in an excluded unit	base
+defined in an excluded unit	cdoptions
+defined in an excluded unit	char *D_2320
+defined in an excluded unit	char *D_2358
+defined in an excluded unit	char *D_70
+defined in an excluded unit	char *D_80
+defined in an excluded unit	char *currentdirectory
+defined in an excluded unit	class cGraphicsMan *GrMan
+defined in an excluded unit	float (*gTerminalVelocityTable)[3][4][2]
+defined in an excluded unit	float (*kCamShakeValues)[4]
+defined in an excluded unit	func_003C51E8
+defined in an excluded unit	func_00426408
+defined in an excluded unit	func_00426B48
+defined in an excluded unit	hostdevice
+defined in an excluded unit	iFILESYS_CommandCompleteCallback
+defined in an excluded unit	iSignalSema
+defined in an excluded unit	iWakeupThread
+defined in an excluded unit	int (*f_code)[2]
+defined in an excluded unit	int (__cdecl *gpMenuSortCompare)(class cMenuItem *, class cMenuItem *)
+defined in an excluded unit	int (__cdecl cController::**D_004A3678)(class cController &, class cMonitorInstance *)
+defined in an excluded unit	int (__cdecl cController::**D_004A36C0)(class cController &, class cMonitorInstance *)
+defined in an excluded unit	int *REALabortflag
+defined in an excluded unit	int *TIMERhz
+defined in an excluded unit	int __cdecl SNDPLATFORM_getcurframe(int)
+defined in an excluded unit	int __cdecl SNDPLATFORM_init(void)
+defined in an excluded unit	int __cdecl SNDPLATFORM_memlimits(int, int)
+defined in an excluded unit	int __cdecl SNDPLATFORM_outputcaps(void)
+defined in an excluded unit	int __cdecl SNDPLATFORM_outputset(void)
+defined in an excluded unit	int __cdecl SNDPLATFORM_playtimbre(struct SNDIPATCHHEADER *, void *, int, int, int, int, int)
+defined in an excluded unit	int __cdecl SNDPLATFORM_restore(void)
+defined in an excluded unit	int __cdecl SNDPLATFORM_setfxlevel(int, int)
+defined in an excluded unit	int __cdecl SNDPLATFORM_setpitch(int)
+defined in an excluded unit	int __cdecl SNDPLATFORM_stop(int)
+defined in an excluded unit	int __cdecl SNDPLATFORM_timemult(int, int)
+defined in an excluded unit	int frame
+defined in an excluded unit	int gDiscTrayOpened
+defined in an excluded unit	int level
+defined in an excluded unit	ld
+defined in an excluded unit	libticks
+defined in an excluded unit	public: bool __cdecl cPS2GraphicsMan::IsFlipIdle(void)
+defined in an excluded unit	public: bool __cdecl cPS2GraphicsMan::IsFrameReady(void)
+defined in an excluded unit	public: static char (*cTransitionObj::mBuffer)[100]
+defined in an excluded unit	public: static class cAppMan *cAppMan::TheAppMan
+defined in an excluded unit	public: static class cGraphicsMan * __cdecl cGraphicsMan::construct(void)
+defined in an excluded unit	public: static float cHeightFog::m_StartHeight
+defined in an excluded unit	public: static float cHeightFog::m_Thickness
+defined in an excluded unit	public: static int cHeightFog::m_Enable
+defined in an excluded unit	public: struct tBxVertex * __cdecl cPS2GraphicsMan::BeginMenuVertices(int)
+defined in an excluded unit	public: unsigned int __cdecl cPS2GraphicsMan::CheckProjectiveTexturesHits(struct t4Vector const &, struct t4Vector const &)
+defined in an excluded unit	public: virtual bool __cdecl cPS2GraphicsMan::IsValidTexture(int)
+defined in an excluded unit	public: virtual bool __cdecl cPS2GraphicsMan::LockFrameToTexture(int, bool)
+defined in an excluded unit	public: virtual bool __cdecl cPS2GraphicsMan::RestoreFrameLock(void)
+defined in an excluded unit	public: virtual bool __cdecl cPS2GraphicsMan::SetDisplayMode(int)
+defined in an excluded unit	public: virtual bool __cdecl cPS2GraphicsMan::SetDisplayMode(int, int, int, int, int, int)
+defined in an excluded unit	public: virtual bool __cdecl cScriptPlayerChannel::Update(float, float, int &)
+defined in an excluded unit	public: virtual char const * __cdecl cPS2GraphicsMan::GetDisplayModeName(int)
+defined in an excluded unit	public: virtual class cGridMesh * __cdecl cPS2GraphicsMan::CreateGridMesh(int, int, int)
+defined in an excluded unit	public: virtual float __cdecl cPS2GraphicsMan::GetViewportFOV(void)
+defined in an excluded unit	public: virtual int __cdecl cPS2GraphicsMan::AddLockedFrameTexture(int, int, int)
+defined in an excluded unit	public: virtual int __cdecl cPS2GraphicsMan::AddTexture(char const *, char const *, unsigned int, unsigned int, unsigned int, int, int, char const *, enum eGMTexLockType, bool, int)
+defined in an excluded unit	public: virtual int __cdecl cPS2GraphicsMan::AddTexture(struct SHAPE const *, char const *, enum eGMTexLockType, bool, int)
+defined in an excluded unit	public: virtual int __cdecl cPS2GraphicsMan::ClipBoundBox(struct t4Vector const &, struct t4Vector const &, struct t4Matrix const &)
+defined in an excluded unit	public: virtual int __cdecl cPS2GraphicsMan::GetDisplayMode(int, int, int, int, int, int)
+defined in an excluded unit	public: virtual int __cdecl cPS2GraphicsMan::GetOutCode(struct t4Vector const &)
+defined in an excluded unit	public: virtual struct t4Vector __cdecl cPS2GraphicsMan::GetScreenCoord(struct t4Vector const &)
+defined in an excluded unit	public: virtual struct tARGB __cdecl cPS2GraphicsMan::GetTexel(unsigned int, float, float, enum eGMFilterMode)
+defined in an excluded unit	public: virtual struct tRect __cdecl cPS2GraphicsMan::GetViewportWindow(void)
+defined in an excluded unit	public: virtual unsigned int __cdecl cPS2GraphicsMan::GetTextureHeight(int)
+defined in an excluded unit	public: virtual unsigned int __cdecl cPS2GraphicsMan::GetTextureWidth(int)
+defined in an excluded unit	public: virtual void __cdecl cBxReplayFrame::read(char *, int)
+defined in an excluded unit	public: virtual void __cdecl cBxReplayFrame::write(char const *, int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::AddProjectiveTexture(struct t4Vector const &, struct t4Matrix const &, struct t4Matrix const &, float, int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::CreateScreenGrabTexture(struct tScreenGrabHandle &, unsigned int, unsigned int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::DrawCharModel(struct tMdfModelHeader const *, char const *, float, bool, int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::DrawCharShadowModel(struct tMdfModelHeader const *, char const *, struct tARGB const &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::DrawFrame(void)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::DrawMenuStrip(int, struct tBxVertex const *, int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::DrawRotatedSprite(struct t4Vector const &, struct t2Vector const &, struct t2Vector const &, struct t2Vector const &, struct tARGB const &, float, int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::DrawSphere(struct t4Vector const &, float, struct tARGB const &, int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::DrawSprite(struct t4Vector const &, struct t2Vector const &, struct t2Vector const &, struct t2Vector const &, struct tARGB const &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::DrawString3D(class cFont &, float, float, char const *, float, float, float, float, struct tARGB const &, float)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::DrawString3D(class cFont &, float, float, unsigned short const *, float, float, float, float, struct tARGB const &, float)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::GenerateBlendedMatrices(struct t4Matrix const *, int *, struct tMdfBlendedMatrix const *, int, struct t4Matrix *)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::GetMeshQuad(struct tInstanceRecord const *, int, struct t3Vector *, struct t2Vector *, struct tARGB *)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::GetViewportPerspective(float &, float &, float &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::Init(void)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::InitTextures(int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::PlatformPurgeTextures(void)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::PlatformUploadTextures(void)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::PopViewport(void)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::Purge(void)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::PushViewport(void)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RemoveScreenGrabTexture(struct tScreenGrabHandle &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RemoveTexture(int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RenderBoardWake(struct tBoardWakeVertex **, int, int, int, int, float, float)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RenderDynamicParticleEmitter(class cDynamicColourEmitter const *)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RenderDynamicParticleEmitter(class cDynamicEmitter const *)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RenderFullScreenEffects(int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RenderIndexedTriList(int, int, unsigned char const *, struct t3Vector const *, struct t2Vector const *, struct tARGB const *, struct t3Vector const &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RenderLineStrip(int, struct tBxVertex const *, int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RenderModel(struct tInstanceRecord const *, struct tMaterialBlockRecord const *, struct t4Matrix const &, float, struct t4Matrix const *, struct t4Matrix const *, int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RenderMultipleBoardTrails(struct BoardTrailInfoT *, int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RenderParticleEmitter(struct tParticleEmitter const &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RenderSnowBoxFlakes(struct tSnowBoxData const &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RenderSnowBoxFluffs(struct tSnowBoxData const &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::RenderSpline(struct t4Matrix const &, struct tARGB const &, int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::ResolveCharModel(struct tMdfModelHeader *, char *, int *, int &, struct tMdfBlendedMatrix *, float *)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::SetDTV(bool)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::SetLensFXCallBack(void (__cdecl *)(void *), void *)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::SetNewTextureData(int, char const *, unsigned int, unsigned int, unsigned int, int, int, char const *, bool)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::SetNewTextureData(int, struct SHAPE const *, bool)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::SetScreenClearColour(struct tRGB const &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::SetShadowCharMatrices(struct t4Matrix const &, struct t4Vector const &, struct t4Vector const &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::SetTVDisplayFormat(enum GMDisplayFormat)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::SetTVDisplayFormat(struct tTVDisplayFormat const &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::SetTextureMemType(int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::SetViewportOrthographic(float, float, float, float, float, float, bool, bool)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::SetViewportPerspective(float, float, float)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::SetViewportWindow(float, float, float, float, bool)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::SetViewportZBias(float, struct t4Vector const &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::ShadowClearLockTexture(int, struct tARGB const &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::TakeScreenGrab(struct tScreenGrabHandle const &)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::UpdateFullScreenEffects(int)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::loadexecpurge(void)
+defined in an excluded unit	public: virtual void __cdecl cPS2GraphicsMan::update(void)
+defined in an excluded unit	public: virtual void __cdecl cSoundManager::Init(enum eSOUNDDEF_MODE)
+defined in an excluded unit	public: virtual void __cdecl cWorldIntersectType::Transform(struct t4Matrix const &, float)
+defined in an excluded unit	public: void __cdecl cPS2GraphicsMan::ComputeNetMatrix(void)
+defined in an excluded unit	public: void __cdecl cPS2GraphicsMan::EndMenuVertices(void)
+defined in an excluded unit	public: void __cdecl cPS2GraphicsMan::FlipDisplayBuffers(bool, bool)
+defined in an excluded unit	public: void __cdecl cPS2GraphicsMan::SetScreenBrightness(float)
+defined in an excluded unit	public: void __cdecl cPS2GraphicsMan::SetTextureFilter(int, int, int, int, int)
+defined in an excluded unit	sceCdInit
+defined in an excluded unit	sceCdMmode
+defined in an excluded unit	sceCdReadClock
+defined in an excluded unit	sceSifCallRpc
+defined in an excluded unit	sceSifCheckStatRpc
+defined in an excluded unit	sceSifInitIopHeap
+defined in an excluded unit	sceSifLoadModule
+defined in an excluded unit	struct FILESYSOPTS gFileSysOpts
+defined in an excluded unit	struct MUTEX mutex
+defined in an excluded unit	struct SNDGLOBALSTATE sndgs
+defined in an excluded unit	struct SNDMIXSTATE sndmix
+defined in an excluded unit	struct tIopLoader *gpIopLoader
+defined in an excluded unit	ticks
+defined in an excluded unit	timerlinerate
+defined in an excluded unit	void (__cdecl **codadeletehook)(void *)
+defined in an excluded unit	void (__cdecl cController::**D_004A3680)(class cBankMonitorInstance *, float)
+defined in an excluded unit	void (__cdecl cController::**D_004A3688)(class cBankMonitorInstance *, float)
+defined in an excluded unit	void (__cdecl cController::**D_004A3690)(class cBankMonitorInstance *, float)
+defined in an excluded unit	void (__cdecl cController::**D_004A3698)(class cBankMonitorInstance *, float)
+defined in an excluded unit	void (__cdecl cController::**D_004A36A0)(class cBankMonitorInstance *, float)
+defined in an excluded unit	void (__cdecl cController::**D_004A36B0)(class cBankMonitorInstance *, float)
+defined in an excluded unit	void (__cdecl cController::**D_004A36D0)(class cBankMonitorInstance *, float)
+defined in an excluded unit	void * (__cdecl **codanewhook)(unsigned int)
+defined in an excluded unit	void *gpScratchpadWork
+defined in an excluded unit	void __cdecl SNDI_mutexalloc(void)
+defined in an excluded unit	void __cdecl SNDI_mutexfree(void)
+defined in an excluded unit	void __cdecl SNDI_mutexlock(void)
+defined in an excluded unit	void __cdecl SNDI_mutexunlock(void)
+defined in an excluded unit	void __cdecl SNDPLATFORM_getvoicerange(int, int *, int *)
+defined in an excluded unit	void __cdecl SNDPLATFORM_lowpass(int, int)
+defined in an excluded unit	void __cdecl SNDPLATFORM_set3dpos(int)
+defined in an excluded unit	void __cdecl SNDPLATFORM_setvol(int)
+defined in an excluded unit	void __cdecl clearDiscTrayOpened(void)
+defined in an excluded unit	void __cdecl iSNDserve(void)
+defined in an excluded unit	void __cdecl loadExec(char const *, int, char **)
+defined in an excluded unit	void __cdecl raiseMainThreadPriority(void)
+enum eBESectionID const *const D_00482660
+float (*gTerminalVelocityTable)[3][4][2]
+float (*kCamShakeValues)[4]
+float *D_00488EA0
+float *D_00488F48
+float *D_00488FF0
+float *D_00489070
+float *D_004890F0
+float *D_00489150
+float *D_004C8CA0
+float *gGlowFogDensity
+float *sndfxsend
+float bit_rate
+float frame_rate
+float gChallengeLockTimer
+float kNetworkLatency
+func_003C51E8
+func_003FF708
+func_003FF8F0
+func_003FFA58
+func_003FFBC0
+func_003FFCD8
+func_003FFD60
+func_003FFFA0
+func_004000D8
+func_00400190
+func_00400250
+func_00400490
+func_004004F0
+func_00402C08
+func_00409D10
+func_00409E38
+func_00409E70
+func_00409F28
+func_0040A090
+func_0040A1A8
+func_0040A360
+func_0040A498
+func_0040A688
+func_0040A998
+func_0040AA68
+func_0040AB80
+func_0040C028
+func_0040C220
+func_0040C2E8
+func_0040C390
+func_0040C550
+func_0040C628
+func_0040C728
+func_0040C770
+func_0040C7C0
+func_0040C810
+func_0040D268
+func_0040D430
+func_0040D4A0
+func_00411310
+func_00426408
+func_00426B48
+function, no definition	int __cdecl SNDI_pantoazimuth(int)
+function, no definition	public: static struct tBEHighScore (*cBELibrary::highScores)[5]
+function, no definition	public: static struct tBEStatDB (*cBEStatInterface::currentStat)[10]
+function, no definition	public: virtual __cdecl cConsoleConfig::~cConsoleConfig(void)
+function, no definition	public: virtual __cdecl online::AcctTooYoungEvent::~AcctTooYoungEvent(void)
+function, no definition	public: virtual __cdecl online::BuddyErrorEvent::~BuddyErrorEvent(void)
+function, no definition	public: virtual __cdecl online::ErrorEvent::~ErrorEvent(void)
+function, no definition	public: virtual __cdecl online::Event::~Event(void)
+function, no definition	public: virtual __cdecl online::NetErrorEvent::~NetErrorEvent(void)
+function, no definition	public: virtual bool __cdecl cCameraTarget::didPop(void) const
+function, no definition	public: virtual bool __cdecl cCameraTarget::isAirPredictorDone(void) const
+function, no definition	public: virtual bool __cdecl cCameraTarget::isRidingFlexRail(void) const
+function, no definition	public: virtual bool __cdecl cInSeqComm::IsInSeqReadyForRemotePlayCommands(int &)
+function, no definition	public: virtual bool __cdecl cInSeqComm::OnInSeqLoop(class cScriptPlayerMain *)
+function, no definition	public: virtual bool __cdecl cScriptPlayerChannel::IsPlaying(void)
+function, no definition	public: virtual bool __cdecl cScriptPlayerChannel::Play(char const *, class cScriptPlayerEntity *, int &)
+function, no definition	public: virtual bool __cdecl cWorldIntersectType::Is2SidedTriInt(struct t4Vector const &, struct t4Vector const &, struct t4Vector const &, struct t4Vector const &, struct t4Vector &, struct t4Vector &, float &) const
+function, no definition	public: virtual bool __cdecl cWorldIntersectType::IsInBoxTransformed(struct t3Vector const &, struct t3Vector const &) const
+function, no definition	public: virtual bool __cdecl cWorldIntersectType::IsTriInt(struct t4Vector const &, struct t4Vector const &, struct t4Vector const &, struct t4Vector const &, struct t4Vector &, struct t4Vector &, float &) const
+function, no definition	public: virtual class cBEInterface * __cdecl cBEState::getInterface(enum eBE_Interface)
+function, no definition	public: virtual class cInSeqCommEntity * __cdecl cInSeqComm::OnInSeqRequestEntityCommInterface(class cScriptPlayerEntity *, int)
+function, no definition	public: virtual class cScriptPlayerEntity * __cdecl cScriptPlayerChannel::GetOwner(void)
+function, no definition	public: virtual enum eSOUNDMANAGER_SETMODE __cdecl cSoundManager::SetMode(enum eSOUNDDEF_MODE)
+function, no definition	public: virtual enum eSurfaceType __cdecl cCameraTarget::getSurfaceType(void) const
+function, no definition	public: virtual float __cdecl cCameraTarget::getApexTime(void) const
+function, no definition	public: virtual float __cdecl cCameraTarget::getBoostWarp(void) const
+function, no definition	public: virtual float __cdecl cCameraTarget::getCrouch(void) const
+function, no definition	public: virtual float __cdecl cCameraTarget::getLandingAngle(void) const
+function, no definition	public: virtual float __cdecl cCameraTarget::getLean(void) const
+function, no definition	public: virtual float __cdecl cCameraTarget::getRemainingAirTime(void) const
+function, no definition	public: virtual float __cdecl cCameraTarget::getTotalAirTime(void) const
+function, no definition	public: virtual float __cdecl cCameraTarget::getVerticalJump(void) const
+function, no definition	public: virtual float __cdecl cWorldIntersectType::GetIdealParam(void) const
+function, no definition	public: virtual int __cdecl cFEStateRewardGalleryBase::getIconID(int)
+function, no definition	public: virtual int __cdecl cScriptPlayerChannel::GetNextKeyFrame(void)
+function, no definition	public: virtual int __cdecl cScriptPlayerChannel::GetType(void)
+function, no definition	public: virtual int __cdecl cSoundManager::AllocSoundMem(int)
+function, no definition	public: virtual int __cdecl cWorldIntersectType::IsBoxInt(struct t3Vector const &, struct t3Vector const &, struct tIntersectInfo *, int) const
+function, no definition	public: virtual int __cdecl cWorldIntersectType::IsSphTreeInt(class bxSphereTree *, struct tIntersectInfo *, int) const
+function, no definition	public: virtual struct t4Vector __cdecl cCameraTarget::getFront(void) const
+function, no definition	public: virtual struct t4Vector __cdecl cCameraTarget::getLastGroundNormal(void) const
+function, no definition	public: virtual struct t4Vector __cdecl cCameraTarget::getNormal(void) const
+function, no definition	public: virtual struct t4Vector __cdecl cCameraTarget::getPosition(void) const
+function, no definition	public: virtual struct t4Vector __cdecl cCameraTarget::getRotation(void) const
+function, no definition	public: virtual struct t4Vector __cdecl cCameraTarget::getSide(void) const
+function, no definition	public: virtual struct t4Vector __cdecl cCameraTarget::getUp(void) const
+function, no definition	public: virtual struct t4Vector __cdecl cCameraTarget::getVelocity(void) const
+function, no definition	public: virtual struct t4Vector const & __cdecl cCameraTarget::getApexPos(void) const
+function, no definition	public: virtual struct t4Vector const & __cdecl cCameraTarget::getHalfPipeNormal(void) const
+function, no definition	public: virtual struct t4Vector const & __cdecl cCameraTarget::getHandplantSplineTangent(void) const
+function, no definition	public: virtual struct t4Vector const & __cdecl cCameraTarget::getHandplantTarget(void) const
+function, no definition	public: virtual struct t4Vector const & __cdecl cCameraTarget::getLandingNormal(void) const
+function, no definition	public: virtual struct t4Vector const & __cdecl cCameraTarget::getLandingVelocity(void) const
+function, no definition	public: virtual struct tInstanceRecord * __cdecl cBxReplayFrame::readReplayInstance(class cInstanceNode *)
+function, no definition	public: virtual struct tInstanceRecord * __cdecl cBxReplayFrame::readReplayInstance(void)
+function, no definition	public: virtual void * __cdecl cScriptPlayerChannel::GetCustom(void)
+function, no definition	public: virtual void * __cdecl cScriptPlayerChannel::GetValue(void)
+function, no definition	public: virtual void __cdecl cAIStateHandler::OnGainState(class cAI &)
+function, no definition	public: virtual void __cdecl cAIStateHandler::OnUpdate(class cAI &)
+function, no definition	public: virtual void __cdecl cBEState::onEnter(void)
+function, no definition	public: virtual void __cdecl cBEState::onExit(void)
+function, no definition	public: virtual void __cdecl cBEState::purgeState(void)
+function, no definition	public: virtual void __cdecl cBxReplayFrame::writeReplayInstance(class cInstanceNode *)
+function, no definition	public: virtual void __cdecl cBxReplayFrame::writeReplayInstance(struct tInstanceRecord const *)
+function, no definition	public: virtual void __cdecl cCTBoundObj::limitPoint(struct t4Vector &)
+function, no definition	public: virtual void __cdecl cInSeqComm::OnInSeqPlay(class cScriptPlayerMain *)
+function, no definition	public: virtual void __cdecl cInSeqComm::OnInSeqPlayStopping(class cScriptPlayerMain *)
+function, no definition	public: virtual void __cdecl cInSeqComm::OnInSeqRemoteDisconnect(void)
+function, no definition	public: virtual void __cdecl cInSeqComm::OnInSeqRemoteMessageSend(char const *, int)
+function, no definition	public: virtual void __cdecl cInSeqComm::OnInSeqRemoteScriptPlayerDiscard(class cScriptPlayerMain *)
+function, no definition	public: virtual void __cdecl cInSeqComm::OnInSeqRemoteScriptPlayerReady(class cScriptPlayerMain *)
+function, no definition	public: virtual void __cdecl cInSeqComm::OnInSeqStop(class cScriptPlayerMain *)
+function, no definition	public: virtual void __cdecl cInSeqComm::OnInSeqUpdate(class cScriptPlayerMain *, float, float)
+function, no definition	public: virtual void __cdecl cInSeqCommEntity::OnInSeqKeyEvent(class cScriptPlayerEntity *, int, float, int)
+function, no definition	public: virtual void __cdecl cInSeqCommEntity::OnInSeqLock(class cScriptPlayerEntity *, int)
+function, no definition	public: virtual void __cdecl cInSeqCommEntity::OnInSeqRelease(class cScriptPlayerEntity *, int)
+function, no definition	public: virtual void __cdecl cInSeqCommEntity::OnInSeqUpdate(class cScriptPlayerEntity *, int, float, float, int)
+function, no definition	public: virtual void __cdecl cScriptPlayerChannel::Stop(void)
+function, no definition	public: virtual void __cdecl cSoundManager::DeallocSoundMem(int)
+function, no definition	public: virtual void __cdecl cSoundManager::RestoreSoundMemLoadLimits(void)
+function, no definition	public: virtual void __cdecl cSoundManager::SetSoundMemLoadLimits(int)
+function, no definition	public: virtual void __cdecl cSoundManager::Shutdown(void)
+function, no definition	public: virtual void __cdecl cWorldIntersectType::UnTransform(void)
+function, no definition	public: void __cdecl LobbyMan::onroomlistupdate(struct LobbyApiMsgT *)
+function, no definition	public: void __cdecl tModifierBlock::applyForce(struct tIntersectInfo const &, struct t4Vector const &)
+function, no definition	public: void __cdecl tModifierBlock::updateIntersectInfo(struct tIntersectInfo &)
+function, no definition	void __cdecl MEM_resize(void *, unsigned int)
+function, no definition	void __cdecl SNDREAL_exithandler(void)
+function, no definition	void __cdecl SetAudioPitch(void *, unsigned int)
+function, no definition	void __cdecl func_002127E8(int, int)
+function, no definition	void __cdecl func_002D2988(int, int)
+function, no definition	void __cdecl func_002D40C0(int, int)
+function, no definition	void __cdecl func_002F6B88(int, int)
+function, no definition	void __cdecl func_002F9040(int, int)
+function, no definition	void __cdecl func_002FA640(int, int)
+function, no definition	void __cdecl func_0030C8D8(int, int)
+function, no definition	void __cdecl func_00315A20(int, int)
+function, no definition	void __cdecl func_00320550(int, int)
+function, no definition	void __cdecl func_003400D8(int, int)
+function, no definition	void __cdecl func_0035FE10(int, int)
+function, no definition	void __cdecl func_00393048(int, int)
+function, no definition	void __cdecl func_003A3F48(int, int)
+function, no definition	void __cdecl func_003AD290(int, int)CDVD_findfile
+gChecksumCRC32
+hostdevice
+iChangeThreadPriority
+iFILESYS_CommandCompleteCallback
+iReferThreadStatus
+iRotateThreadReadyQueue
+iSignalSema
+iTerminateThread
+iWakeupThread
+int (*f_code)[2]
+int (__cdecl *gpMenuSortCompare)(class cMenuItem *, class cMenuItem *)
+int (__cdecl cController::**D_004A3678)(class cController &, class cMonitorInstance *)
+int (__cdecl cController::**D_004A36C0)(class cController &, class cMonitorInstance *)
+int *D_00451218
+int *D_0046DB88
+int *D_0046DB98
+int *D_00495448
+int *D_00515B54
+int *REALabortflag
+int *TIMERhz
+int *frame_center_horizontal_offset
+int *frame_center_vertical_offset
+int *gGlowFarIndex
+int *gGlowFogColour
+int *gGlowFogExponent
+int *gGlowNearIndex
+int *kBezierVUProgramsLevel0
+int *kBezierVUProgramsLevel1
+int *kBezierVUProgramsLevel2
+int *kBezierVUProgramsLevel3
+int *sndfxheaderdata
+int Chroma_Height
+int Chroma_Width
+int Coded_Picture_Height
+int Coded_Picture_Width
+int D_004A2708
+int D_004A2EBC
+int D_004A4208
+int D_004A420C
+int D_004A4210
+int D_004A4214
+int D_004A423C
+int D_004A452C
+int D_004A4540
+int True_Framenum
+int __cdecl SNDI_pantoazimuth(int)
+int __cdecl SNDPLATFORM_getcurframe(int)
+int __cdecl SNDPLATFORM_init(void)
+int __cdecl SNDPLATFORM_memlimits(int, int)
+int __cdecl SNDPLATFORM_outputcaps(void)
+int __cdecl SNDPLATFORM_outputset(void)
+int __cdecl SNDPLATFORM_playtimbre(struct SNDIPATCHHEADER *, void *, int, int, int, int, int)
+int __cdecl SNDPLATFORM_restore(void)
+int __cdecl SNDPLATFORM_setfxlevel(int, int)
+int __cdecl SNDPLATFORM_setpitch(int)
+int __cdecl SNDPLATFORM_stop(int)
+int __cdecl SNDPLATFORM_timemult(int, int)
+int aspect_ratio_information
+int backward_f_code
+int bit_rate_value
+int broken_link
+int burst_amplitude
+int chroma_420_type
+int chroma_format
+int closed_gop
+int color_description
+int color_primaries
+int composite_display_flag
+int concealment_motion_vectors
+int const *const D_004780F0
+int const *const D_00487450
+int constrained_parameters_flag
+int copyright_flag
+int copyright_identifier
+int copyright_number_1
+int copyright_number_2
+int copyright_number_3
+int display_horizontal_size
+int display_vertical_size
+int drop_flag
+int field_sequence
+int forward_f_code
+int frame
+int frame_pred_frame_dct
+int frame_rate_code
+int frame_rate_extension_d
+int frame_rate_extension_n
+int full_pel_backward_vector
+int full_pel_forward_vector
+int gDiscTrayOpened
+int gInLodge
+int gMemValidError
+int gNetChallengePending
+int gNumAIRidersToPreselect
+int gPlatinumMedalShown
+int gPowerOffSema
+int gPowerOffThreadId
+int gReplayPadNum
+int horizontal_size
+int horizontal_subsampling_factor_m
+int horizontal_subsampling_factor_n
+int hour
+int intra_dc_precision
+int intra_vlc_format
+int layer_id
+int level
+int low_delay
+int lower_layer_deinterlaced_field_select
+int lower_layer_horizontal_offset
+int lower_layer_prediction_horizontal_size
+int lower_layer_prediction_vertical_size
+int lower_layer_progressive_frame
+int lower_layer_temporal_reference
+int lower_layer_vertical_offset
+int matrix_coefficients
+int mb_default
+int mb_height
+int mb_width
+int minute
+int numrequests
+int original_or_copy
+int picture_coding_type
+int picture_structure
+int profile
+int profile_and_level_indication
+int progressive_frame
+int progressive_sequence
+int repeat_first_field
+int requestidcounter
+int sec
+int sndfxcount
+int sndfxlayout
+int sndfxnumrecords
+int sndheapsize
+int spatial_temporal_weight_code_table_index
+int sub_carrier
+int sub_carrier_phase
+int temporal_reference
+int top_field_first
+int transfer_characteristics
+int v_axis
+int vbv_buffer_size
+int vbv_delay
+int vertical_size
+int vertical_subsampling_factor_m
+int vertical_subsampling_factor_n
+int video_format
+ld
+libticks
+named data, no definition	ExitDeleteThread
+named data, no definition	Restore__Q23Snd6System
+named data, no definition	RotateThreadReadyQueue
+named data, no definition	SNDI_cos__Ff
+named data, no definition	SNDI_sin__Ff
+named data, no definition	SNDMEMI_allocz__Fi
+named data, no definition	SNDMEMI_free__FPv
+named data, no definition	_dnasimports
+named data, no definition	_dnasimportsend__Fv
+named data, no definition	char *D_1150
+named data, no definition	char *D_1460
+named data, no definition	char *D_2270
+named data, no definition	char *D_22C8
+named data, no definition	char *D_2400
+named data, no definition	char *D_610
+named data, no definition	char *D_648
+named data, no definition	char *D_680
+named data, no definition	char *D_6B8
+named data, no definition	char *D_700
+named data, no definition	char *D_748
+named data, no definition	char *D_790
+named data, no definition	char *D_7D8
+named data, no definition	char *D_820
+named data, no definition	char *D_868
+named data, no definition	char *D_8A0
+named data, no definition	char *D_8D8
+named data, no definition	char *D_910
+named data, no definition	char *D_930
+named data, no definition	char *D_948
+named data, no definition	char *D_980
+named data, no definition	char *D_9A0
+named data, no definition	char *D_A38
+named data, no definition	char *D_B00
+named data, no definition	char *D_B68
+named data, no definition	char *D_C48
+named data, no definition	char *D_CF0
+named data, no definition	char const *const gStlBlockTag
+named data, no definition	func_003FF708
+named data, no definition	func_003FF8F0
+named data, no definition	func_003FFA58
+named data, no definition	func_003FFBC0
+named data, no definition	func_003FFCD8
+named data, no definition	func_003FFD60
+named data, no definition	func_003FFFA0
+named data, no definition	func_004000D8
+named data, no definition	func_00400190
+named data, no definition	func_00400250
+named data, no definition	func_00400490
+named data, no definition	func_004004F0
+named data, no definition	func_00402C08
+named data, no definition	func_00409D10
+named data, no definition	func_00409E38
+named data, no definition	func_00409E70
+named data, no definition	func_00409F28
+named data, no definition	func_0040A090
+named data, no definition	func_0040A1A8
+named data, no definition	func_0040A360
+named data, no definition	func_0040A498
+named data, no definition	func_0040A688
+named data, no definition	func_0040A998
+named data, no definition	func_0040AA68
+named data, no definition	func_0040AB80
+named data, no definition	func_0040C028
+named data, no definition	func_0040C220
+named data, no definition	func_0040C2E8
+named data, no definition	func_0040C390
+named data, no definition	func_0040C550
+named data, no definition	func_0040C628
+named data, no definition	func_0040C728
+named data, no definition	func_0040C770
+named data, no definition	func_0040C7C0
+named data, no definition	func_0040C810
+named data, no definition	func_0040D268
+named data, no definition	func_0040D430
+named data, no definition	func_0040D4A0
+named data, no definition	func_00411310
+named data, no definition	iChangeThreadPriority
+named data, no definition	iReferThreadStatus
+named data, no definition	iRotateThreadReadyQueue
+named data, no definition	iTerminateThread
+named data, no definition	public: static bool *cGameModeMan::bDidNotFinish
+named data, no definition	public: static bool *cGameModeMan::bGiveUp
+named data, no definition	public: static bool *cTransitionObj::mbBufferUsed
+named data, no definition	public: static bool cRenderStateMan::m_initialized
+named data, no definition	public: static class TMemContainer<struct TMemBlock<128>, 1200> *cMemBlockMan::m_container128
+named data, no definition	public: static class TMemContainer<struct TMemBlock<16>, 512> *cMemBlockMan::m_container16
+named data, no definition	public: static class TMemContainer<struct TMemBlock<256>, 512> *cMemBlockMan::m_container256
+named data, no definition	public: static class TMemContainer<struct TMemBlock<32>, 768> *cMemBlockMan::m_container32
+named data, no definition	public: static class TMemContainer<struct TMemBlock<512>, 256> *cMemBlockMan::m_container512
+named data, no definition	public: static class TMemContainer<struct TMemBlock<64>, 3200> *cMemBlockMan::m_container64
+named data, no definition	public: static class TMemContainer<struct TMemBlock<8>, 256> *cMemBlockMan::m_container8
+named data, no definition	public: static class cBEPlayerDB *cBELibrary::playerDB
+named data, no definition	public: static class cBEPlayerDB *cBENetworkInterface::BackupPlayerDB
+named data, no definition	public: static class cBEPlayerDB *cBENewPlayerInterface::tempPlayers
+named data, no definition	public: static class cBERaceDB cBELibrary::raceDB
+named data, no definition	public: static class cBERaceDB cBENewRaceInterface::newRace
+named data, no definition	public: static class cBEState **cBE::aBEState
+named data, no definition	public: static class cGameModeHandler **cGameModeMan::aHandler
+named data, no definition	public: static class cGarbageMan **cGarbageMan::mCan
+named data, no definition	public: static class cLightMan *cLightMan::TheLightMan
+named data, no definition	public: static enum tPauseState *cPauseState::Stack
+named data, no definition	public: static float *cSinCosTable::gSinCosTable
+named data, no definition	public: static int *cGameModeMan::iCharRank
+named data, no definition	public: static int *cGameModeMan::iRanking
+named data, no definition	public: static int cGarbageMan::mCurCan
+named data, no definition	public: static int cMoviePlayer::m_isPlaying
+named data, no definition	public: static struct MUTEX cMemMan::m_mutex
+named data, no definition	public: static struct NetConfigRecT *cCommSystem::mNetConns
+named data, no definition	public: static struct tActiveAvalanche *cAvalanche::m_activeAvalanches
+named data, no definition	public: static struct tAvalancheNode **cAvalanche::m_nodeList
+named data, no definition	public: static struct tBECharacterDB *cBELibrary::characterDB
+named data, no definition	public: static struct tBEGrabPointsDB *cBELibrary::grabPointsDB
+named data, no definition	public: static struct tBENetworkDB cBELibrary::networkDB
+named data, no definition	public: static struct tBENetworkDB cBENetworkInterface::networkOpt
+named data, no definition	public: static struct tBEOptionDB cBELibrary::optionDB
+named data, no definition	public: static struct tBEOptionDB cBEOptionInterface::mOption
+named data, no definition	public: static struct tBERuleOptionDB cBERules::mRules
+named data, no definition	public: static struct tBEStatDefault *cBELibrary::statDefault
+named data, no definition	public: static struct tBxVertex *cSimpleTube::m_vertices
+named data, no definition	public: static struct tFogSortKey *cFogParticleMan::mSortKey
+named data, no definition	public: static unsigned int *cGameModeMan::uiFinalScores
+named data, no definition	public: static unsigned int cSortObjNode::ObjNodeNoSortIndex
+named data, no definition	public: static unsigned int cSortObjNode::ObjNodeSortIndex
+named data, no definition	sceCdPOffCallback
+named data, no definition	sceCdPowerOff
+named data, no definition	sceClose
+named data, no definition	sceDevctl
+named data, no definition	sceFsReset
+named data, no definition	sceGsSyncPath
+named data, no definition	sceLseek
+named data, no definition	sceMpegAddBs
+named data, no definition	sceMpegCreate
+named data, no definition	sceMpegGetPicture
+named data, no definition	sceMpegInit
+named data, no definition	sceMpegIsEnd
+named data, no definition	sceOpen
+named data, no definition	sceRead
+named data, no definition	sceScfGetDateNotation
+named data, no definition	sceScfGetGMTfromRTC
+named data, no definition	sceScfGetLanguage
+named data, no definition	sceScfGetLocalTimefromRTC
+named data, no definition	sceScfGetSpdif
+named data, no definition	sceScfGetTimeNotation
+named data, no definition	sceSifMExitRpc
+named data, no definition	sceSifMInitRpc
+named data, no definition	sceSifRebootIop
+named data, no definition	sceSifSearchModuleByName
+named data, no definition	sceSifStopModule
+named data, no definition	sceSifSyncIop
+named data, no definition	sceSifUnloadModule
+named data, no definition	sceWrite
+named data, no definition	struct tBEBAGTData (*gBAGTChoices)[10]
+named data, no definition	struct tRealMemFuncs RCMP::rcmp_sys
+named retail data	_CryptSSC2_State
+named retail data	_IopRpc_Args
+named retail data	_IopRpc_Client2
+named retail data	_IopRpc_Data
+named retail data	_IopRpc_RecvBuf
+named retail data	_IopRpc_RecvData
+named retail data	_IopRpc_SendBuf
+named retail data	_IopRpc_bUp
+named retail data	_IopRpc_pRecv
+named retail data	_TagFileData
+named retail data	bool *kCamShakeDependsOnDistance
+named retail data	char *gChunkResolveTagA
+named retail data	char *gChunkResolveTagB
+named retail data	char *gChunkResolveTagC
+named retail data	char *gDepthFogTables
+named retail data	char *gDollarString
+named retail data	char *gLoginWorkBuffer
+named retail data	char *gLoginWorkString2
+named retail data	char *gPowerOffThreadStack
+named retail data	char *gStringReadBuffer
+named retail data	char *gTimeString
+named retail data	class c2DRender *G2D
+named retail data	class cCubicSplineInterpolant *halfpipeAngleCSI
+named retail data	class cCubicSplineInterpolant *positionCSI
+named retail data	class cCubicSplineInterpolant *targetCSI
+named retail data	class cDebugLobbyScreen *gpDebugLobbyScreen
+named retail data	class cMidiSys *gpMidiSys
+named retail data	class cPathSys gPaths
+named retail data	class cWorldTriggerManager *gWorldTriggerManager
+named retail data	float *gGlowFogDensity
+named retail data	float *sndfxsend
+named retail data	float bit_rate
+named retail data	float frame_rate
+named retail data	float gChallengeLockTimer
+named retail data	float kNetworkLatency
+named retail data	gChecksumCRC32
+named retail data	int *frame_center_horizontal_offset
+named retail data	int *frame_center_vertical_offset
+named retail data	int *gGlowFarIndex
+named retail data	int *gGlowFogColour
+named retail data	int *gGlowFogExponent
+named retail data	int *gGlowNearIndex
+named retail data	int *kBezierVUProgramsLevel0
+named retail data	int *kBezierVUProgramsLevel1
+named retail data	int *kBezierVUProgramsLevel2
+named retail data	int *kBezierVUProgramsLevel3
+named retail data	int *sndfxheaderdata
+named retail data	int Chroma_Height
+named retail data	int Chroma_Width
+named retail data	int Coded_Picture_Height
+named retail data	int Coded_Picture_Width
+named retail data	int True_Framenum
+named retail data	int aspect_ratio_information
+named retail data	int backward_f_code
+named retail data	int bit_rate_value
+named retail data	int broken_link
+named retail data	int burst_amplitude
+named retail data	int chroma_420_type
+named retail data	int chroma_format
+named retail data	int closed_gop
+named retail data	int color_description
+named retail data	int color_primaries
+named retail data	int composite_display_flag
+named retail data	int concealment_motion_vectors
+named retail data	int constrained_parameters_flag
+named retail data	int copyright_flag
+named retail data	int copyright_identifier
+named retail data	int copyright_number_1
+named retail data	int copyright_number_2
+named retail data	int copyright_number_3
+named retail data	int display_horizontal_size
+named retail data	int display_vertical_size
+named retail data	int drop_flag
+named retail data	int field_sequence
+named retail data	int forward_f_code
+named retail data	int frame_pred_frame_dct
+named retail data	int frame_rate_code
+named retail data	int frame_rate_extension_d
+named retail data	int frame_rate_extension_n
+named retail data	int full_pel_backward_vector
+named retail data	int full_pel_forward_vector
+named retail data	int gInLodge
+named retail data	int gMemValidError
+named retail data	int gNetChallengePending
+named retail data	int gNumAIRidersToPreselect
+named retail data	int gPlatinumMedalShown
+named retail data	int gPowerOffSema
+named retail data	int gPowerOffThreadId
+named retail data	int gReplayPadNum
+named retail data	int horizontal_size
+named retail data	int horizontal_subsampling_factor_m
+named retail data	int horizontal_subsampling_factor_n
+named retail data	int hour
+named retail data	int intra_dc_precision
+named retail data	int intra_vlc_format
+named retail data	int layer_id
+named retail data	int low_delay
+named retail data	int lower_layer_deinterlaced_field_select
+named retail data	int lower_layer_horizontal_offset
+named retail data	int lower_layer_prediction_horizontal_size
+named retail data	int lower_layer_prediction_vertical_size
+named retail data	int lower_layer_progressive_frame
+named retail data	int lower_layer_temporal_reference
+named retail data	int lower_layer_vertical_offset
+named retail data	int matrix_coefficients
+named retail data	int mb_default
+named retail data	int mb_height
+named retail data	int mb_width
+named retail data	int minute
+named retail data	int numrequests
+named retail data	int original_or_copy
+named retail data	int picture_coding_type
+named retail data	int picture_structure
+named retail data	int profile
+named retail data	int profile_and_level_indication
+named retail data	int progressive_frame
+named retail data	int progressive_sequence
+named retail data	int repeat_first_field
+named retail data	int requestidcounter
+named retail data	int sec
+named retail data	int sndfxcount
+named retail data	int sndfxlayout
+named retail data	int sndfxnumrecords
+named retail data	int sndheapsize
+named retail data	int spatial_temporal_weight_code_table_index
+named retail data	int sub_carrier
+named retail data	int sub_carrier_phase
+named retail data	int temporal_reference
+named retail data	int top_field_first
+named retail data	int transfer_characteristics
+named retail data	int v_axis
+named retail data	int vbv_buffer_size
+named retail data	int vbv_delay
+named retail data	int vertical_size
+named retail data	int vertical_subsampling_factor_m
+named retail data	int vertical_subsampling_factor_n
+named retail data	int video_format
+named retail data	sLinkDestroyState
+named retail data	sLinkRecvState
+named retail data	sLinkSendState
+named retail data	sLinkStatusState
+named retail data	short *gMcIconTitle
+named retail data	short *sndvoicereserved
+named retail data	struct FILEDEV_READREQ volatile gReadRequest
+named retail data	struct MEMCLASS **memclass
+named retail data	struct MUTEX threadmutex
+named retail data	struct NetConfigRecT *gNetConfigList
+named retail data	struct PATHPROJECT *pfstates
+named retail data	struct REQUESTQUEUE freequeue
+named retail data	struct SFILTERNODE **sndfxnodes
+named retail data	struct SFILTERNODE **sndfxoutputs
+named retail data	struct SNDMIDISTATE sndms
+named retail data	struct SNDPACKETSTATE sndpps
+named retail data	struct SNDSTREAMCHANNEL **sndss
+named retail data	struct SYNCTASK *systemtasksubs
+named retail data	struct sceMcIconSys gMemCardIconSys
+named retail data	struct tARGB const gDisableColour
+named retail data	struct tARGB const kBigRadioTextGeneralColour
+named retail data	struct tARGB const kBigRadioTextHeaderColour
+named retail data	struct tARGB const kBigRadioTextSongColour
+named retail data	struct tARGB const kBonusIncreaseAnimColour
+named retail data	struct tARGB const kBoostBarHighColour
+named retail data	struct tARGB const kBoostBarLowColour
+named retail data	struct tARGB const kBoostBarMidColour
+named retail data	struct tARGB const kBoxSelectedColor
+named retail data	struct tARGB const kBoxUnselectedColor
+named retail data	struct tARGB const kComboIncreaseAnimColour
+named retail data	struct tARGB const kEarnBonusConfirmAnimColour
+named retail data	struct tARGB const kFinishResultsMsgColour
+named retail data	struct tARGB const kGetCollectibleCountChangeColour
+named retail data	struct tARGB const kLandRepeatTrickPointColourPeak
+named retail data	struct tARGB const kLandTrickPointColourPeak
+named retail data	struct tARGB const kMAPCOLOR_HIGHLIGHTED
+named retail data	struct tARGB const kMAPCOLOR_HIGHLIGHTED_LOCKED
+named retail data	struct tARGB const kMAPCOLOR_REGULAR
+named retail data	struct tARGB const kMAPCOLOR_REGULAR_LOCKED
+named retail data	struct tARGB const kMailColourHilite
+named retail data	struct tARGB const kMailColourNormal
+named retail data	struct tARGB const kMessageBkgdColour
+named retail data	struct tARGB const kMissionIDColour
+named retail data	struct tARGB const kMissionStatusCompleteColour
+named retail data	struct tARGB const kMissionStatusIncompleteColour
+named retail data	struct tARGB const kOppPointDiffAheadColour
+named retail data	struct tARGB const kOppPointDiffBehindColour
+named retail data	struct tARGB const kOppPointDiffJustBehindColour
+named retail data	struct tARGB const kPtChallengeSuccessColour
+named retail data	struct tARGB const kRiderStatusValueMsgColour
+named retail data	struct tARGB const kSSPlayerRankBoxColour
+named retail data	struct tARGB const kTEXTCOLOR_HIGHLIGHTED
+named retail data	struct tARGB const kTEXTCOLOR_HIGHLIGHTED_LOCKED
+named retail data	struct tARGB const kTEXTCOLOR_REGULAR
+named retail data	struct tARGB const kTEXTCOLOR_REGULAR_LOCKED
+named retail data	struct tARGB const kTimeExpiryWarningColour
+named retail data	struct tARGB const kTrickColourLevel1
+named retail data	struct tARGB const kTrickColourLevel2
+named retail data	struct tARGB const kTrickColourLevel3
+named retail data	struct tARGB const kTrickColourLevel4
+named retail data	struct tARGB const kTrickColourLevel5
+named retail data	struct tARGB const kTrickMultAnimColour
+named retail data	struct tARGB const kUberGlowColourLevel1
+named retail data	struct tARGB const kUberGlowColourLevel2
+named retail data	struct tARGB const kUberGlowColourLevel3
+named retail data	struct tARGB const kUberGlowColourLevel4
+named retail data	struct tARGB const kUberPowerGlowColour
+named retail data	struct tARGB const kWipeoutRecoverFillColour
+named retail data	struct tCmpChanCache **gChanCache
+named retail data	struct tCmpChanCache **gChanCacheLRU
+named retail data	struct tDeferSortSlot *gRadixSortBuffer
+named retail data	struct tFxHeader *sndfxdesc
+named retail data	struct tFxHeader sndfxheader
+named retail data	struct tFxSend sndfxsend
+named retail data	struct tLoginConfig gSharedLoginConfig
+named retail data	struct tMaterialRecord gCrowdMaterial
+named retail data	struct tPacketState sndpps
+named retail data	struct tPathBank *gMusicBanks
+named retail data	struct tPathPlayer **gMusicStreamSlots
+named retail data	struct tRGB const kTextSelectedColor
+named retail data	struct tRGB const kTextUnselectedColor
+named retail data	struct tTexUsage *gTexUsage
+named retail data	unsigned __int64 *gGSPacketCall
+named retail data	unsigned char **sndaztospkr
+named retail data	unsigned char *sndaztospkr_buf
+named retail data	unsigned char *sndfxbufa
+named retail data	unsigned char *sndfxbufb
+named retail data	unsigned char *sndfxtables
+named retail data	unsigned char *sndfxwork
+named retail data	unsigned int *SNDIrandseed
+named retail data	unsigned short *gpUINumChars
+named retail data	usbkbdstate
+named retail data	void *gpUsbKeyboard
+no address known	AcctTooYoungEvent	public: virtual __cdecl online::AcctTooYoungEvent::~AcctTooYoungEvent(void)
+no address known	AddLockedFrameTexture	public: virtual int __cdecl cPS2GraphicsMan::AddLockedFrameTexture(int, int, int)
+no address known	AddProjectiveTexture	public: virtual void __cdecl cPS2GraphicsMan::AddProjectiveTexture(struct t4Vector const &, struct t4Matrix const &, struct t4Matrix const &, float, int)
+no address known	AddTexture	public: virtual int __cdecl cPS2GraphicsMan::AddTexture(char const *, char const *, unsigned int, unsigned int, unsigned int, int, int, char const *, enum eGMTexLockType, bool, int)
+no address known	AddTexture	public: virtual int __cdecl cPS2GraphicsMan::AddTexture(struct SHAPE const *, char const *, enum eGMTexLockType, bool, int)
+no address known	AllocSoundMem	public: virtual int __cdecl cSoundManager::AllocSoundMem(int)
+no address known	BeginMenuVertices	public: struct tBxVertex * __cdecl cPS2GraphicsMan::BeginMenuVertices(int)
+no address known	BuddyErrorEvent	public: virtual __cdecl online::BuddyErrorEvent::~BuddyErrorEvent(void)
+no address known	CheckProjectiveTexturesHits	public: unsigned int __cdecl cPS2GraphicsMan::CheckProjectiveTexturesHits(struct t4Vector const &, struct t4Vector const &)
+no address known	ClipBoundBox	public: virtual int __cdecl cPS2GraphicsMan::ClipBoundBox(struct t4Vector const &, struct t4Vector const &, struct t4Matrix const &)
+no address known	ComputeNetMatrix	public: void __cdecl cPS2GraphicsMan::ComputeNetMatrix(void)
+no address known	CreateGridMesh	public: virtual class cGridMesh * __cdecl cPS2GraphicsMan::CreateGridMesh(int, int, int)
+no address known	CreateScreenGrabTexture	public: virtual void __cdecl cPS2GraphicsMan::CreateScreenGrabTexture(struct tScreenGrabHandle &, unsigned int, unsigned int)
+no address known	D_1150	char *D_1150
+no address known	D_1460	char *D_1460
+no address known	D_2270	char *D_2270
+no address known	D_22C8	char *D_22C8
+no address known	D_2320	char *D_2320
+no address known	D_2358	char *D_2358
+no address known	D_2400	char *D_2400
+no address known	D_610	char *D_610
+no address known	D_648	char *D_648
+no address known	D_680	char *D_680
+no address known	D_6B8	char *D_6B8
+no address known	D_70	char *D_70
+no address known	D_700	char *D_700
+no address known	D_748	char *D_748
+no address known	D_790	char *D_790
+no address known	D_7D8	char *D_7D8
+no address known	D_80	char *D_80
+no address known	D_820	char *D_820
+no address known	D_868	char *D_868
+no address known	D_8A0	char *D_8A0
+no address known	D_8D8	char *D_8D8
+no address known	D_910	char *D_910
+no address known	D_930	char *D_930
+no address known	D_948	char *D_948
+no address known	D_980	char *D_980
+no address known	D_9A0	char *D_9A0
+no address known	D_A38	char *D_A38
+no address known	D_B00	char *D_B00
+no address known	D_B68	char *D_B68
+no address known	D_C48	char *D_C48
+no address known	D_CF0	char *D_CF0
+no address known	DeallocSoundMem	public: virtual void __cdecl cSoundManager::DeallocSoundMem(int)
+no address known	DrawCharModel	public: virtual void __cdecl cPS2GraphicsMan::DrawCharModel(struct tMdfModelHeader const *, char const *, float, bool, int)
+no address known	DrawCharShadowModel	public: virtual void __cdecl cPS2GraphicsMan::DrawCharShadowModel(struct tMdfModelHeader const *, char const *, struct tARGB const &)
+no address known	DrawFrame	public: virtual void __cdecl cPS2GraphicsMan::DrawFrame(void)
+no address known	DrawMenuStrip	public: virtual void __cdecl cPS2GraphicsMan::DrawMenuStrip(int, struct tBxVertex const *, int)
+no address known	DrawRotatedSprite	public: virtual void __cdecl cPS2GraphicsMan::DrawRotatedSprite(struct t4Vector const &, struct t2Vector const &, struct t2Vector const &, struct t2Vector const &, struct tARGB const &, float, int)
+no address known	DrawSphere	public: virtual void __cdecl cPS2GraphicsMan::DrawSphere(struct t4Vector const &, float, struct tARGB const &, int)
+no address known	DrawSprite	public: virtual void __cdecl cPS2GraphicsMan::DrawSprite(struct t4Vector const &, struct t2Vector const &, struct t2Vector const &, struct t2Vector const &, struct tARGB const &)
+no address known	DrawString3D	public: virtual void __cdecl cPS2GraphicsMan::DrawString3D(class cFont &, float, float, char const *, float, float, float, float, struct tARGB const &, float)
+no address known	DrawString3D	public: virtual void __cdecl cPS2GraphicsMan::DrawString3D(class cFont &, float, float, unsigned short const *, float, float, float, float, struct tARGB const &, float)
+no address known	EndMenuVertices	public: void __cdecl cPS2GraphicsMan::EndMenuVertices(void)
+no address known	ErrorEvent	public: virtual __cdecl online::ErrorEvent::~ErrorEvent(void)
+no address known	Event	public: virtual __cdecl online::Event::~Event(void)
+no address known	FlipDisplayBuffers	public: void __cdecl cPS2GraphicsMan::FlipDisplayBuffers(bool, bool)
+no address known	GenerateBlendedMatrices	public: virtual void __cdecl cPS2GraphicsMan::GenerateBlendedMatrices(struct t4Matrix const *, int *, struct tMdfBlendedMatrix const *, int, struct t4Matrix *)
+no address known	GetCustom	public: virtual void * __cdecl cScriptPlayerChannel::GetCustom(void)
+no address known	GetDisplayMode	public: virtual int __cdecl cPS2GraphicsMan::GetDisplayMode(int, int, int, int, int, int)
+no address known	GetDisplayModeName	public: virtual char const * __cdecl cPS2GraphicsMan::GetDisplayModeName(int)
+no address known	GetIdealParam	public: virtual float __cdecl cWorldIntersectType::GetIdealParam(void) const
+no address known	GetMeshQuad	public: virtual void __cdecl cPS2GraphicsMan::GetMeshQuad(struct tInstanceRecord const *, int, struct t3Vector *, struct t2Vector *, struct tARGB *)
+no address known	GetNextKeyFrame	public: virtual int __cdecl cScriptPlayerChannel::GetNextKeyFrame(void)
+no address known	GetOutCode	public: virtual int __cdecl cPS2GraphicsMan::GetOutCode(struct t4Vector const &)
+no address known	GetOwner	public: virtual class cScriptPlayerEntity * __cdecl cScriptPlayerChannel::GetOwner(void)
+no address known	GetScreenCoord	public: virtual struct t4Vector __cdecl cPS2GraphicsMan::GetScreenCoord(struct t4Vector const &)
+no address known	GetTexel	public: virtual struct tARGB __cdecl cPS2GraphicsMan::GetTexel(unsigned int, float, float, enum eGMFilterMode)
+no address known	GetTextureHeight	public: virtual unsigned int __cdecl cPS2GraphicsMan::GetTextureHeight(int)
+no address known	GetTextureWidth	public: virtual unsigned int __cdecl cPS2GraphicsMan::GetTextureWidth(int)
+no address known	GetType	public: virtual int __cdecl cScriptPlayerChannel::GetType(void)
+no address known	GetValue	public: virtual void * __cdecl cScriptPlayerChannel::GetValue(void)
+no address known	GetViewportFOV	public: virtual float __cdecl cPS2GraphicsMan::GetViewportFOV(void)
+no address known	GetViewportPerspective	public: virtual void __cdecl cPS2GraphicsMan::GetViewportPerspective(float &, float &, float &)
+no address known	GetViewportWindow	public: virtual struct tRect __cdecl cPS2GraphicsMan::GetViewportWindow(void)
+no address known	Init	public: virtual void __cdecl cPS2GraphicsMan::Init(void)
+no address known	Init	public: virtual void __cdecl cSoundManager::Init(enum eSOUNDDEF_MODE)
+no address known	InitTextures	public: virtual void __cdecl cPS2GraphicsMan::InitTextures(int)
+no address known	Is2SidedTriInt	public: virtual bool __cdecl cWorldIntersectType::Is2SidedTriInt(struct t4Vector const &, struct t4Vector const &, struct t4Vector const &, struct t4Vector const &, struct t4Vector &, struct t4Vector &, float &) const
+no address known	IsBoxInt	public: virtual int __cdecl cWorldIntersectType::IsBoxInt(struct t3Vector const &, struct t3Vector const &, struct tIntersectInfo *, int) const
+no address known	IsFlipIdle	public: bool __cdecl cPS2GraphicsMan::IsFlipIdle(void)
+no address known	IsFrameReady	public: bool __cdecl cPS2GraphicsMan::IsFrameReady(void)
+no address known	IsInBoxTransformed	public: virtual bool __cdecl cWorldIntersectType::IsInBoxTransformed(struct t3Vector const &, struct t3Vector const &) const
+no address known	IsInSeqReadyForRemotePlayCommands	public: virtual bool __cdecl cInSeqComm::IsInSeqReadyForRemotePlayCommands(int &)
+no address known	IsPlaying	public: virtual bool __cdecl cScriptPlayerChannel::IsPlaying(void)
+no address known	IsSphTreeInt	public: virtual int __cdecl cWorldIntersectType::IsSphTreeInt(class bxSphereTree *, struct tIntersectInfo *, int) const
+no address known	IsTriInt	public: virtual bool __cdecl cWorldIntersectType::IsTriInt(struct t4Vector const &, struct t4Vector const &, struct t4Vector const &, struct t4Vector const &, struct t4Vector &, struct t4Vector &, float &) const
+no address known	IsValidTexture	public: virtual bool __cdecl cPS2GraphicsMan::IsValidTexture(int)
+no address known	LockFrameToTexture	public: virtual bool __cdecl cPS2GraphicsMan::LockFrameToTexture(int, bool)
+no address known	NetErrorEvent	public: virtual __cdecl online::NetErrorEvent::~NetErrorEvent(void)
+no address known	OnGainState	public: virtual void __cdecl cAIStateHandler::OnGainState(class cAI &)
+no address known	OnInSeqKeyEvent	public: virtual void __cdecl cInSeqCommEntity::OnInSeqKeyEvent(class cScriptPlayerEntity *, int, float, int)
+no address known	OnInSeqLock	public: virtual void __cdecl cInSeqCommEntity::OnInSeqLock(class cScriptPlayerEntity *, int)
+no address known	OnInSeqLoop	public: virtual bool __cdecl cInSeqComm::OnInSeqLoop(class cScriptPlayerMain *)
+no address known	OnInSeqPlay	public: virtual void __cdecl cInSeqComm::OnInSeqPlay(class cScriptPlayerMain *)
+no address known	OnInSeqPlayStopping	public: virtual void __cdecl cInSeqComm::OnInSeqPlayStopping(class cScriptPlayerMain *)
+no address known	OnInSeqRelease	public: virtual void __cdecl cInSeqCommEntity::OnInSeqRelease(class cScriptPlayerEntity *, int)
+no address known	OnInSeqRemoteDisconnect	public: virtual void __cdecl cInSeqComm::OnInSeqRemoteDisconnect(void)
+no address known	OnInSeqRemoteMessageSend	public: virtual void __cdecl cInSeqComm::OnInSeqRemoteMessageSend(char const *, int)
+no address known	OnInSeqRemoteScriptPlayerDiscard	public: virtual void __cdecl cInSeqComm::OnInSeqRemoteScriptPlayerDiscard(class cScriptPlayerMain *)
+no address known	OnInSeqRemoteScriptPlayerReady	public: virtual void __cdecl cInSeqComm::OnInSeqRemoteScriptPlayerReady(class cScriptPlayerMain *)
+no address known	OnInSeqRequestEntityCommInterface	public: virtual class cInSeqCommEntity * __cdecl cInSeqComm::OnInSeqRequestEntityCommInterface(class cScriptPlayerEntity *, int)
+no address known	OnInSeqStop	public: virtual void __cdecl cInSeqComm::OnInSeqStop(class cScriptPlayerMain *)
+no address known	OnInSeqUpdate	public: virtual void __cdecl cInSeqComm::OnInSeqUpdate(class cScriptPlayerMain *, float, float)
+no address known	OnInSeqUpdate	public: virtual void __cdecl cInSeqCommEntity::OnInSeqUpdate(class cScriptPlayerEntity *, int, float, float, int)
+no address known	OnUpdate	public: virtual void __cdecl cAIStateHandler::OnUpdate(class cAI &)
+no address known	PlatformPurgeTextures	public: virtual void __cdecl cPS2GraphicsMan::PlatformPurgeTextures(void)
+no address known	PlatformUploadTextures	public: virtual void __cdecl cPS2GraphicsMan::PlatformUploadTextures(void)
+no address known	Play	public: virtual bool __cdecl cScriptPlayerChannel::Play(char const *, class cScriptPlayerEntity *, int &)
+no address known	PopViewport	public: virtual void __cdecl cPS2GraphicsMan::PopViewport(void)
+no address known	Purge	public: virtual void __cdecl cPS2GraphicsMan::Purge(void)
+no address known	PushViewport	public: virtual void __cdecl cPS2GraphicsMan::PushViewport(void)
+no address known	RemoveScreenGrabTexture	public: virtual void __cdecl cPS2GraphicsMan::RemoveScreenGrabTexture(struct tScreenGrabHandle &)
+no address known	RemoveTexture	public: virtual void __cdecl cPS2GraphicsMan::RemoveTexture(int)
+no address known	RenderBoardWake	public: virtual void __cdecl cPS2GraphicsMan::RenderBoardWake(struct tBoardWakeVertex **, int, int, int, int, float, float)
+no address known	RenderDynamicParticleEmitter	public: virtual void __cdecl cPS2GraphicsMan::RenderDynamicParticleEmitter(class cDynamicColourEmitter const *)
+no address known	RenderDynamicParticleEmitter	public: virtual void __cdecl cPS2GraphicsMan::RenderDynamicParticleEmitter(class cDynamicEmitter const *)
+no address known	RenderFullScreenEffects	public: virtual void __cdecl cPS2GraphicsMan::RenderFullScreenEffects(int)
+no address known	RenderIndexedTriList	public: virtual void __cdecl cPS2GraphicsMan::RenderIndexedTriList(int, int, unsigned char const *, struct t3Vector const *, struct t2Vector const *, struct tARGB const *, struct t3Vector const &)
+no address known	RenderLineStrip	public: virtual void __cdecl cPS2GraphicsMan::RenderLineStrip(int, struct tBxVertex const *, int)
+no address known	RenderModel	public: virtual void __cdecl cPS2GraphicsMan::RenderModel(struct tInstanceRecord const *, struct tMaterialBlockRecord const *, struct t4Matrix const &, float, struct t4Matrix const *, struct t4Matrix const *, int)
+no address known	RenderMultipleBoardTrails	public: virtual void __cdecl cPS2GraphicsMan::RenderMultipleBoardTrails(struct BoardTrailInfoT *, int)
+no address known	RenderParticleEmitter	public: virtual void __cdecl cPS2GraphicsMan::RenderParticleEmitter(struct tParticleEmitter const &)
+no address known	RenderSnowBoxFlakes	public: virtual void __cdecl cPS2GraphicsMan::RenderSnowBoxFlakes(struct tSnowBoxData const &)
+no address known	RenderSnowBoxFluffs	public: virtual void __cdecl cPS2GraphicsMan::RenderSnowBoxFluffs(struct tSnowBoxData const &)
+no address known	RenderSpline	public: virtual void __cdecl cPS2GraphicsMan::RenderSpline(struct t4Matrix const &, struct tARGB const &, int)
+no address known	ResolveCharModel	public: virtual void __cdecl cPS2GraphicsMan::ResolveCharModel(struct tMdfModelHeader *, char *, int *, int &, struct tMdfBlendedMatrix *, float *)
+no address known	RestoreFrameLock	public: virtual bool __cdecl cPS2GraphicsMan::RestoreFrameLock(void)
+no address known	RestoreSoundMemLoadLimits	public: virtual void __cdecl cSoundManager::RestoreSoundMemLoadLimits(void)
+no address known	SNDI_mutexalloc	void __cdecl SNDI_mutexalloc(void)
+no address known	SNDI_mutexfree	void __cdecl SNDI_mutexfree(void)
+no address known	SNDI_mutexlock	void __cdecl SNDI_mutexlock(void)
+no address known	SNDI_mutexunlock	void __cdecl SNDI_mutexunlock(void)
+no address known	SNDI_pantoazimuth	int __cdecl SNDI_pantoazimuth(int)
+no address known	SNDPLATFORM_getcurframe	int __cdecl SNDPLATFORM_getcurframe(int)
+no address known	SNDPLATFORM_getvoicerange	void __cdecl SNDPLATFORM_getvoicerange(int, int *, int *)
+no address known	SNDPLATFORM_init	int __cdecl SNDPLATFORM_init(void)
+no address known	SNDPLATFORM_lowpass	void __cdecl SNDPLATFORM_lowpass(int, int)
+no address known	SNDPLATFORM_memlimits	int __cdecl SNDPLATFORM_memlimits(int, int)
+no address known	SNDPLATFORM_outputcaps	int __cdecl SNDPLATFORM_outputcaps(void)
+no address known	SNDPLATFORM_outputset	int __cdecl SNDPLATFORM_outputset(void)
+no address known	SNDPLATFORM_playtimbre	int __cdecl SNDPLATFORM_playtimbre(struct SNDIPATCHHEADER *, void *, int, int, int, int, int)
+no address known	SNDPLATFORM_restore	int __cdecl SNDPLATFORM_restore(void)
+no address known	SNDPLATFORM_set3dpos	void __cdecl SNDPLATFORM_set3dpos(int)
+no address known	SNDPLATFORM_setfxlevel	int __cdecl SNDPLATFORM_setfxlevel(int, int)
+no address known	SNDPLATFORM_setpitch	int __cdecl SNDPLATFORM_setpitch(int)
+no address known	SNDPLATFORM_setvol	void __cdecl SNDPLATFORM_setvol(int)
+no address known	SNDPLATFORM_stop	int __cdecl SNDPLATFORM_stop(int)
+no address known	SNDPLATFORM_timemult	int __cdecl SNDPLATFORM_timemult(int, int)
+no address known	SNDREAL_exithandler	void __cdecl SNDREAL_exithandler(void)
+no address known	SetAudioPitch	void __cdecl SetAudioPitch(void *, unsigned int)
+no address known	SetDTV	public: virtual void __cdecl cPS2GraphicsMan::SetDTV(bool)
+no address known	SetDisplayMode	public: virtual bool __cdecl cPS2GraphicsMan::SetDisplayMode(int)
+no address known	SetDisplayMode	public: virtual bool __cdecl cPS2GraphicsMan::SetDisplayMode(int, int, int, int, int, int)
+no address known	SetLensFXCallBack	public: virtual void __cdecl cPS2GraphicsMan::SetLensFXCallBack(void (__cdecl *)(void *), void *)
+no address known	SetMode	public: virtual enum eSOUNDMANAGER_SETMODE __cdecl cSoundManager::SetMode(enum eSOUNDDEF_MODE)
+no address known	SetNewTextureData	public: virtual void __cdecl cPS2GraphicsMan::SetNewTextureData(int, char const *, unsigned int, unsigned int, unsigned int, int, int, char const *, bool)
+no address known	SetNewTextureData	public: virtual void __cdecl cPS2GraphicsMan::SetNewTextureData(int, struct SHAPE const *, bool)
+no address known	SetScreenBrightness	public: void __cdecl cPS2GraphicsMan::SetScreenBrightness(float)
+no address known	SetScreenClearColour	public: virtual void __cdecl cPS2GraphicsMan::SetScreenClearColour(struct tRGB const &)
+no address known	SetShadowCharMatrices	public: virtual void __cdecl cPS2GraphicsMan::SetShadowCharMatrices(struct t4Matrix const &, struct t4Vector const &, struct t4Vector const &)
+no address known	SetSoundMemLoadLimits	public: virtual void __cdecl cSoundManager::SetSoundMemLoadLimits(int)
+no address known	SetTVDisplayFormat	public: virtual void __cdecl cPS2GraphicsMan::SetTVDisplayFormat(enum GMDisplayFormat)
+no address known	SetTVDisplayFormat	public: virtual void __cdecl cPS2GraphicsMan::SetTVDisplayFormat(struct tTVDisplayFormat const &)
+no address known	SetTextureFilter	public: void __cdecl cPS2GraphicsMan::SetTextureFilter(int, int, int, int, int)
+no address known	SetTextureMemType	public: virtual void __cdecl cPS2GraphicsMan::SetTextureMemType(int)
+no address known	SetViewportOrthographic	public: virtual void __cdecl cPS2GraphicsMan::SetViewportOrthographic(float, float, float, float, float, float, bool, bool)
+no address known	SetViewportPerspective	public: virtual void __cdecl cPS2GraphicsMan::SetViewportPerspective(float, float, float)
+no address known	SetViewportWindow	public: virtual void __cdecl cPS2GraphicsMan::SetViewportWindow(float, float, float, float, bool)
+no address known	SetViewportZBias	public: virtual void __cdecl cPS2GraphicsMan::SetViewportZBias(float, struct t4Vector const &)
+no address known	ShadowClearLockTexture	public: virtual void __cdecl cPS2GraphicsMan::ShadowClearLockTexture(int, struct tARGB const &)
+no address known	Shutdown	public: virtual void __cdecl cSoundManager::Shutdown(void)
+no address known	Stop	public: virtual void __cdecl cScriptPlayerChannel::Stop(void)
+no address known	TakeScreenGrab	public: virtual void __cdecl cPS2GraphicsMan::TakeScreenGrab(struct tScreenGrabHandle const &)
+no address known	Transform	public: virtual void __cdecl cWorldIntersectType::Transform(struct t4Matrix const &, float)
+no address known	UnTransform	public: virtual void __cdecl cWorldIntersectType::UnTransform(void)
+no address known	Update	public: virtual bool __cdecl cScriptPlayerChannel::Update(float, float, int &)
+no address known	UpdateFullScreenEffects	public: virtual void __cdecl cPS2GraphicsMan::UpdateFullScreenEffects(int)
+no address known	_gp	_gp
+no address known	applyForce	public: void __cdecl tModifierBlock::applyForce(struct tIntersectInfo const &, struct t4Vector const &)
+no address known	cConsoleConfig	public: virtual __cdecl cConsoleConfig::~cConsoleConfig(void)
+no address known	clearDiscTrayOpened	void __cdecl clearDiscTrayOpened(void)
+no address known	const	struct tScoreTypeEntry const (*const D_0045A2F8)[2]
+no address known	construct	public: static class cGraphicsMan * __cdecl cGraphicsMan::construct(void)
+no address known	didPop	public: virtual bool __cdecl cCameraTarget::didPop(void) const
+no address known	func_002127E8	void __cdecl func_002127E8(int, int)
+no address known	func_002D2988	void __cdecl func_002D2988(int, int)
+no address known	func_002D40C0	void __cdecl func_002D40C0(int, int)
+no address known	func_002F6B88	void __cdecl func_002F6B88(int, int)
+no address known	func_002F9040	void __cdecl func_002F9040(int, int)
+no address known	func_002FA640	void __cdecl func_002FA640(int, int)
+no address known	func_0030C8D8	void __cdecl func_0030C8D8(int, int)
+no address known	func_00315A20	void __cdecl func_00315A20(int, int)
+no address known	func_00320550	void __cdecl func_00320550(int, int)
+no address known	func_003400D8	void __cdecl func_003400D8(int, int)
+no address known	func_0035FE10	void __cdecl func_0035FE10(int, int)
+no address known	func_00393048	void __cdecl func_00393048(int, int)
+no address known	func_003A3F48	void __cdecl func_003A3F48(int, int)
+no address known	func_003AD290	void __cdecl func_003AD290(int, int)
+no address known	func_003C51E8	func_003C51E8
+no address known	func_003FF708	func_003FF708
+no address known	func_003FF8F0	func_003FF8F0
+no address known	func_003FFA58	func_003FFA58
+no address known	func_003FFBC0	func_003FFBC0
+no address known	func_003FFCD8	func_003FFCD8
+no address known	func_003FFD60	func_003FFD60
+no address known	func_003FFFA0	func_003FFFA0
+no address known	func_004000D8	func_004000D8
+no address known	func_00400190	func_00400190
+no address known	func_00400250	func_00400250
+no address known	func_00400490	func_00400490
+no address known	func_004004F0	func_004004F0
+no address known	func_00402C08	func_00402C08
+no address known	func_00409D10	func_00409D10
+no address known	func_00409E38	func_00409E38
+no address known	func_00409E70	func_00409E70
+no address known	func_00409F28	func_00409F28
+no address known	func_0040A090	func_0040A090
+no address known	func_0040A1A8	func_0040A1A8
+no address known	func_0040A360	func_0040A360
+no address known	func_0040A498	func_0040A498
+no address known	func_0040A688	func_0040A688
+no address known	func_0040A998	func_0040A998
+no address known	func_0040AA68	func_0040AA68
+no address known	func_0040AB80	func_0040AB80
+no address known	func_0040C028	func_0040C028
+no address known	func_0040C220	func_0040C220
+no address known	func_0040C2E8	func_0040C2E8
+no address known	func_0040C390	func_0040C390
+no address known	func_0040C550	func_0040C550
+no address known	func_0040C628	func_0040C628
+no address known	func_0040C728	func_0040C728
+no address known	func_0040C770	func_0040C770
+no address known	func_0040C7C0	func_0040C7C0
+no address known	func_0040C810	func_0040C810
+no address known	func_0040D268	func_0040D268
+no address known	func_0040D430	func_0040D430
+no address known	func_0040D4A0	func_0040D4A0
+no address known	func_00411310	func_00411310
+no address known	func_00426408	func_00426408
+no address known	func_00426B48	func_00426B48
+no address known	gStlBlockTag	char const *const gStlBlockTag
+no address known	getApexPos	public: virtual struct t4Vector const & __cdecl cCameraTarget::getApexPos(void) const
+no address known	getApexTime	public: virtual float __cdecl cCameraTarget::getApexTime(void) const
+no address known	getBoostWarp	public: virtual float __cdecl cCameraTarget::getBoostWarp(void) const
+no address known	getCrouch	public: virtual float __cdecl cCameraTarget::getCrouch(void) const
+no address known	getFront	public: virtual struct t4Vector __cdecl cCameraTarget::getFront(void) const
+no address known	getHalfPipeNormal	public: virtual struct t4Vector const & __cdecl cCameraTarget::getHalfPipeNormal(void) const
+no address known	getHandplantSplineTangent	public: virtual struct t4Vector const & __cdecl cCameraTarget::getHandplantSplineTangent(void) const
+no address known	getHandplantTarget	public: virtual struct t4Vector const & __cdecl cCameraTarget::getHandplantTarget(void) const
+no address known	getIconID	public: virtual int __cdecl cFEStateRewardGalleryBase::getIconID(int)
+no address known	getInterface	public: virtual class cBEInterface * __cdecl cBEState::getInterface(enum eBE_Interface)
+no address known	getLandingAngle	public: virtual float __cdecl cCameraTarget::getLandingAngle(void) const
+no address known	getLandingNormal	public: virtual struct t4Vector const & __cdecl cCameraTarget::getLandingNormal(void) const
+no address known	getLandingVelocity	public: virtual struct t4Vector const & __cdecl cCameraTarget::getLandingVelocity(void) const
+no address known	getLastGroundNormal	public: virtual struct t4Vector __cdecl cCameraTarget::getLastGroundNormal(void) const
+no address known	getLean	public: virtual float __cdecl cCameraTarget::getLean(void) const
+no address known	getNormal	public: virtual struct t4Vector __cdecl cCameraTarget::getNormal(void) const
+no address known	getPosition	public: virtual struct t4Vector __cdecl cCameraTarget::getPosition(void) const
+no address known	getRemainingAirTime	public: virtual float __cdecl cCameraTarget::getRemainingAirTime(void) const
+no address known	getRotation	public: virtual struct t4Vector __cdecl cCameraTarget::getRotation(void) const
+no address known	getSide	public: virtual struct t4Vector __cdecl cCameraTarget::getSide(void) const
+no address known	getSurfaceType	public: virtual enum eSurfaceType __cdecl cCameraTarget::getSurfaceType(void) const
+no address known	getTotalAirTime	public: virtual float __cdecl cCameraTarget::getTotalAirTime(void) const
+no address known	getUp	public: virtual struct t4Vector __cdecl cCameraTarget::getUp(void) const
+no address known	getVelocity	public: virtual struct t4Vector __cdecl cCameraTarget::getVelocity(void) const
+no address known	getVerticalJump	public: virtual float __cdecl cCameraTarget::getVerticalJump(void) const
+no address known	iSNDserve	void __cdecl iSNDserve(void)
+no address known	int	int (__cdecl *gpMenuSortCompare)(class cMenuItem *, class cMenuItem *)
+no address known	int	int (__cdecl cController::**D_004A3678)(class cController &, class cMonitorInstance *)
+no address known	int	int (__cdecl cController::**D_004A36C0)(class cController &, class cMonitorInstance *)
+no address known	int	void * (__cdecl **codanewhook)(unsigned int)
+no address known	isAirPredictorDone	public: virtual bool __cdecl cCameraTarget::isAirPredictorDone(void) const
+no address known	isRidingFlexRail	public: virtual bool __cdecl cCameraTarget::isRidingFlexRail(void) const
+no address known	limitPoint	public: virtual void __cdecl cCTBoundObj::limitPoint(struct t4Vector &)
+no address known	loadExec	void __cdecl loadExec(char const *, int, char **)
+no address known	loadexecpurge	public: virtual void __cdecl cPS2GraphicsMan::loadexecpurge(void)
+no address known	onEnter	public: virtual void __cdecl cBEState::onEnter(void)
+no address known	onExit	public: virtual void __cdecl cBEState::onExit(void)
+no address known	onroomlistupdate	public: void __cdecl LobbyMan::onroomlistupdate(struct LobbyApiMsgT *)
+no address known	purgeState	public: virtual void __cdecl cBEState::purgeState(void)
+no address known	raiseMainThreadPriority	void __cdecl raiseMainThreadPriority(void)
+no address known	readReplayInstance	public: virtual struct tInstanceRecord * __cdecl cBxReplayFrame::readReplayInstance(class cInstanceNode *)
+no address known	readReplayInstance	public: virtual struct tInstanceRecord * __cdecl cBxReplayFrame::readReplayInstance(void)
+no address known	update	public: virtual void __cdecl cPS2GraphicsMan::update(void)
+no address known	updateIntersectInfo	public: void __cdecl tModifierBlock::updateIntersectInfo(struct tIntersectInfo &)
+no address known	void	void (__cdecl **codadeletehook)(void *)
+no address known	void	void (__cdecl cController::**D_004A3680)(class cBankMonitorInstance *, float)
+no address known	void	void (__cdecl cController::**D_004A3688)(class cBankMonitorInstance *, float)
+no address known	void	void (__cdecl cController::**D_004A3690)(class cBankMonitorInstance *, float)
+no address known	void	void (__cdecl cController::**D_004A3698)(class cBankMonitorInstance *, float)
+no address known	void	void (__cdecl cController::**D_004A36A0)(class cBankMonitorInstance *, float)
+no address known	void	void (__cdecl cController::**D_004A36B0)(class cBankMonitorInstance *, float)
+no address known	void	void (__cdecl cController::**D_004A36D0)(class cBankMonitorInstance *, float)
+no address known	writeReplayInstance	public: virtual void __cdecl cBxReplayFrame::writeReplayInstance(class cInstanceNode *)
+no address known	writeReplayInstance	public: virtual void __cdecl cBxReplayFrame::writeReplayInstance(struct tInstanceRecord const *)
+public: bool __cdecl cPS2GraphicsMan::IsFlipIdle(void)
+public: bool __cdecl cPS2GraphicsMan::IsFrameReady(void)
+public: static bool *cGameModeMan::bDidNotFinish
+public: static bool *cGameModeMan::bGiveUp
+public: static bool *cTransitionObj::mbBufferUsed
+public: static bool cRenderStateMan::m_initialized
+public: static char (*cTransitionObj::mBuffer)[100]
+public: static class TMemContainer<struct TMemBlock<128>, 1200> *cMemBlockMan::m_container128
+public: static class TMemContainer<struct TMemBlock<16>, 512> *cMemBlockMan::m_container16
+public: static class TMemContainer<struct TMemBlock<256>, 512> *cMemBlockMan::m_container256
+public: static class TMemContainer<struct TMemBlock<32>, 768> *cMemBlockMan::m_container32
+public: static class TMemContainer<struct TMemBlock<512>, 256> *cMemBlockMan::m_container512
+public: static class TMemContainer<struct TMemBlock<64>, 3200> *cMemBlockMan::m_container64
+public: static class TMemContainer<struct TMemBlock<8>, 256> *cMemBlockMan::m_container8
+public: static class cAppMan *cAppMan::TheAppMan
+public: static class cBEPlayerDB *cBELibrary::playerDB
+public: static class cBEPlayerDB *cBENetworkInterface::BackupPlayerDB
+public: static class cBEPlayerDB *cBENewPlayerInterface::tempPlayers
+public: static class cBERaceDB cBELibrary::raceDB
+public: static class cBERaceDB cBENewRaceInterface::newRace
+public: static class cBEState **cBE::aBEState
+public: static class cGameModeHandler **cGameModeMan::aHandler
+public: static class cGarbageMan **cGarbageMan::mCan
+public: static class cGraphicsMan * __cdecl cGraphicsMan::construct(void)
+public: static class cLightMan *cLightMan::TheLightMan
+public: static enum tPauseState *cPauseState::Stack
+public: static float *cSinCosTable::gSinCosTable
+public: static float cHeightFog::m_StartHeight
+public: static float cHeightFog::m_Thickness
+public: static int *cGameModeMan::iCharRank
+public: static int *cGameModeMan::iRanking
+public: static int cGarbageMan::mCurCan
+public: static int cHeightFog::m_Enable
+public: static int cMoviePlayer::m_isPlaying
+public: static struct MUTEX cMemMan::m_mutex
+public: static struct NetConfigRecT *cCommSystem::mNetConns
+public: static struct tActiveAvalanche *cAvalanche::m_activeAvalanches
+public: static struct tAvalancheNode **cAvalanche::m_nodeList
+public: static struct tBECharacterDB *cBELibrary::characterDB
+public: static struct tBEGrabPointsDB *cBELibrary::grabPointsDB
+public: static struct tBEHighScore (*cBELibrary::highScores)[5]
+public: static struct tBENetworkDB cBELibrary::networkDB
+public: static struct tBENetworkDB cBENetworkInterface::networkOpt
+public: static struct tBEOptionDB cBELibrary::optionDB
+public: static struct tBEOptionDB cBEOptionInterface::mOption
+public: static struct tBERuleOptionDB cBERules::mRules
+public: static struct tBEStatDB (*cBEStatInterface::currentStat)[10]
+public: static struct tBEStatDefault *cBELibrary::statDefault
+public: static struct tBxVertex *cSimpleTube::m_vertices
+public: static struct tFogSortKey *cFogParticleMan::mSortKey
+public: static unsigned int *cGameModeMan::uiFinalScores
+public: static unsigned int cSortObjNode::ObjNodeNoSortIndex
+public: static unsigned int cSortObjNode::ObjNodeSortIndex
+public: struct tBxVertex * __cdecl cPS2GraphicsMan::BeginMenuVertices(int)
+public: unsigned int __cdecl cPS2GraphicsMan::CheckProjectiveTexturesHits(struct t4Vector const &, struct t4Vector const &)
+public: virtual __cdecl cConsoleConfig::~cConsoleConfig(void)
+public: virtual __cdecl online::AcctTooYoungEvent::~AcctTooYoungEvent(void)
+public: virtual __cdecl online::BuddyErrorEvent::~BuddyErrorEvent(void)
+public: virtual __cdecl online::ErrorEvent::~ErrorEvent(void)
+public: virtual __cdecl online::Event::~Event(void)
+public: virtual __cdecl online::NetErrorEvent::~NetErrorEvent(void)
+public: virtual bool __cdecl cCameraTarget::didPop(void) const
+public: virtual bool __cdecl cCameraTarget::isAirPredictorDone(void) const
+public: virtual bool __cdecl cCameraTarget::isRidingFlexRail(void) const
+public: virtual bool __cdecl cInSeqComm::IsInSeqReadyForRemotePlayCommands(int &)
+public: virtual bool __cdecl cInSeqComm::OnInSeqLoop(class cScriptPlayerMain *)
+public: virtual bool __cdecl cPS2GraphicsMan::IsValidTexture(int)
+public: virtual bool __cdecl cPS2GraphicsMan::LockFrameToTexture(int, bool)
+public: virtual bool __cdecl cPS2GraphicsMan::RestoreFrameLock(void)
+public: virtual bool __cdecl cPS2GraphicsMan::SetDisplayMode(int)
+public: virtual bool __cdecl cPS2GraphicsMan::SetDisplayMode(int, int, int, int, int, int)
+public: virtual bool __cdecl cScriptPlayerChannel::IsPlaying(void)
+public: virtual bool __cdecl cScriptPlayerChannel::Play(char const *, class cScriptPlayerEntity *, int &)
+public: virtual bool __cdecl cScriptPlayerChannel::Update(float, float, int &)
+public: virtual bool __cdecl cWorldIntersectType::Is2SidedTriInt(struct t4Vector const &, struct t4Vector const &, struct t4Vector const &, struct t4Vector const &, struct t4Vector &, struct t4Vector &, float &) const
+public: virtual bool __cdecl cWorldIntersectType::IsInBoxTransformed(struct t3Vector const &, struct t3Vector const &) const
+public: virtual bool __cdecl cWorldIntersectType::IsTriInt(struct t4Vector const &, struct t4Vector const &, struct t4Vector const &, struct t4Vector const &, struct t4Vector &, struct t4Vector &, float &) const
+public: virtual char const * __cdecl cPS2GraphicsMan::GetDisplayModeName(int)
+public: virtual class cBEInterface * __cdecl cBEState::getInterface(enum eBE_Interface)
+public: virtual class cGridMesh * __cdecl cPS2GraphicsMan::CreateGridMesh(int, int, int)
+public: virtual class cInSeqCommEntity * __cdecl cInSeqComm::OnInSeqRequestEntityCommInterface(class cScriptPlayerEntity *, int)
+public: virtual class cScriptPlayerEntity * __cdecl cScriptPlayerChannel::GetOwner(void)
+public: virtual enum eSOUNDMANAGER_SETMODE __cdecl cSoundManager::SetMode(enum eSOUNDDEF_MODE)
+public: virtual enum eSurfaceType __cdecl cCameraTarget::getSurfaceType(void) const
+public: virtual float __cdecl cCameraTarget::getApexTime(void) const
+public: virtual float __cdecl cCameraTarget::getBoostWarp(void) const
+public: virtual float __cdecl cCameraTarget::getCrouch(void) const
+public: virtual float __cdecl cCameraTarget::getLandingAngle(void) const
+public: virtual float __cdecl cCameraTarget::getLean(void) const
+public: virtual float __cdecl cCameraTarget::getRemainingAirTime(void) const
+public: virtual float __cdecl cCameraTarget::getTotalAirTime(void) const
+public: virtual float __cdecl cCameraTarget::getVerticalJump(void) const
+public: virtual float __cdecl cPS2GraphicsMan::GetViewportFOV(void)
+public: virtual float __cdecl cWorldIntersectType::GetIdealParam(void) const
+public: virtual int __cdecl cFEStateRewardGalleryBase::getIconID(int)
+public: virtual int __cdecl cPS2GraphicsMan::AddLockedFrameTexture(int, int, int)
+public: virtual int __cdecl cPS2GraphicsMan::AddTexture(char const *, char const *, unsigned int, unsigned int, unsigned int, int, int, char const *, enum eGMTexLockType, bool, int)
+public: virtual int __cdecl cPS2GraphicsMan::AddTexture(struct SHAPE const *, char const *, enum eGMTexLockType, bool, int)
+public: virtual int __cdecl cPS2GraphicsMan::ClipBoundBox(struct t4Vector const &, struct t4Vector const &, struct t4Matrix const &)
+public: virtual int __cdecl cPS2GraphicsMan::GetDisplayMode(int, int, int, int, int, int)
+public: virtual int __cdecl cPS2GraphicsMan::GetOutCode(struct t4Vector const &)
+public: virtual int __cdecl cScriptPlayerChannel::GetNextKeyFrame(void)
+public: virtual int __cdecl cScriptPlayerChannel::GetType(void)
+public: virtual int __cdecl cSoundManager::AllocSoundMem(int)
+public: virtual int __cdecl cWorldIntersectType::IsBoxInt(struct t3Vector const &, struct t3Vector const &, struct tIntersectInfo *, int) const
+public: virtual int __cdecl cWorldIntersectType::IsSphTreeInt(class bxSphereTree *, struct tIntersectInfo *, int) const
+public: virtual struct t4Vector __cdecl cCameraTarget::getFront(void) const
+public: virtual struct t4Vector __cdecl cCameraTarget::getLastGroundNormal(void) const
+public: virtual struct t4Vector __cdecl cCameraTarget::getNormal(void) const
+public: virtual struct t4Vector __cdecl cCameraTarget::getPosition(void) const
+public: virtual struct t4Vector __cdecl cCameraTarget::getRotation(void) const
+public: virtual struct t4Vector __cdecl cCameraTarget::getSide(void) const
+public: virtual struct t4Vector __cdecl cCameraTarget::getUp(void) const
+public: virtual struct t4Vector __cdecl cCameraTarget::getVelocity(void) const
+public: virtual struct t4Vector __cdecl cPS2GraphicsMan::GetScreenCoord(struct t4Vector const &)
+public: virtual struct t4Vector const & __cdecl cCameraTarget::getApexPos(void) const
+public: virtual struct t4Vector const & __cdecl cCameraTarget::getHalfPipeNormal(void) const
+public: virtual struct t4Vector const & __cdecl cCameraTarget::getHandplantSplineTangent(void) const
+public: virtual struct t4Vector const & __cdecl cCameraTarget::getHandplantTarget(void) const
+public: virtual struct t4Vector const & __cdecl cCameraTarget::getLandingNormal(void) const
+public: virtual struct t4Vector const & __cdecl cCameraTarget::getLandingVelocity(void) const
+public: virtual struct tARGB __cdecl cPS2GraphicsMan::GetTexel(unsigned int, float, float, enum eGMFilterMode)
+public: virtual struct tInstanceRecord * __cdecl cBxReplayFrame::readReplayInstance(class cInstanceNode *)
+public: virtual struct tInstanceRecord * __cdecl cBxReplayFrame::readReplayInstance(void)
+public: virtual struct tRect __cdecl cPS2GraphicsMan::GetViewportWindow(void)
+public: virtual unsigned int __cdecl cPS2GraphicsMan::GetTextureHeight(int)
+public: virtual unsigned int __cdecl cPS2GraphicsMan::GetTextureWidth(int)
+public: virtual void * __cdecl cScriptPlayerChannel::GetCustom(void)
+public: virtual void * __cdecl cScriptPlayerChannel::GetValue(void)
+public: virtual void __cdecl cAIStateHandler::OnGainState(class cAI &)
+public: virtual void __cdecl cAIStateHandler::OnUpdate(class cAI &)
+public: virtual void __cdecl cBEState::onEnter(void)
+public: virtual void __cdecl cBEState::onExit(void)
+public: virtual void __cdecl cBEState::purgeState(void)
+public: virtual void __cdecl cBxReplayFrame::read(char *, int)
+public: virtual void __cdecl cBxReplayFrame::write(char const *, int)
+public: virtual void __cdecl cBxReplayFrame::writeReplayInstance(class cInstanceNode *)
+public: virtual void __cdecl cBxReplayFrame::writeReplayInstance(struct tInstanceRecord const *)
+public: virtual void __cdecl cCTBoundObj::limitPoint(struct t4Vector &)
+public: virtual void __cdecl cInSeqComm::OnInSeqPlay(class cScriptPlayerMain *)
+public: virtual void __cdecl cInSeqComm::OnInSeqPlayStopping(class cScriptPlayerMain *)
+public: virtual void __cdecl cInSeqComm::OnInSeqRemoteDisconnect(void)
+public: virtual void __cdecl cInSeqComm::OnInSeqRemoteMessageSend(char const *, int)
+public: virtual void __cdecl cInSeqComm::OnInSeqRemoteScriptPlayerDiscard(class cScriptPlayerMain *)
+public: virtual void __cdecl cInSeqComm::OnInSeqRemoteScriptPlayerReady(class cScriptPlayerMain *)
+public: virtual void __cdecl cInSeqComm::OnInSeqStop(class cScriptPlayerMain *)
+public: virtual void __cdecl cInSeqComm::OnInSeqUpdate(class cScriptPlayerMain *, float, float)
+public: virtual void __cdecl cInSeqCommEntity::OnInSeqKeyEvent(class cScriptPlayerEntity *, int, float, int)
+public: virtual void __cdecl cInSeqCommEntity::OnInSeqLock(class cScriptPlayerEntity *, int)
+public: virtual void __cdecl cInSeqCommEntity::OnInSeqRelease(class cScriptPlayerEntity *, int)
+public: virtual void __cdecl cInSeqCommEntity::OnInSeqUpdate(class cScriptPlayerEntity *, int, float, float, int)
+public: virtual void __cdecl cPS2GraphicsMan::AddProjectiveTexture(struct t4Vector const &, struct t4Matrix const &, struct t4Matrix const &, float, int)
+public: virtual void __cdecl cPS2GraphicsMan::CreateScreenGrabTexture(struct tScreenGrabHandle &, unsigned int, unsigned int)
+public: virtual void __cdecl cPS2GraphicsMan::DrawCharModel(struct tMdfModelHeader const *, char const *, float, bool, int)
+public: virtual void __cdecl cPS2GraphicsMan::DrawCharShadowModel(struct tMdfModelHeader const *, char const *, struct tARGB const &)
+public: virtual void __cdecl cPS2GraphicsMan::DrawFrame(void)
+public: virtual void __cdecl cPS2GraphicsMan::DrawMenuStrip(int, struct tBxVertex const *, int)
+public: virtual void __cdecl cPS2GraphicsMan::DrawRotatedSprite(struct t4Vector const &, struct t2Vector const &, struct t2Vector const &, struct t2Vector const &, struct tARGB const &, float, int)
+public: virtual void __cdecl cPS2GraphicsMan::DrawSphere(struct t4Vector const &, float, struct tARGB const &, int)
+public: virtual void __cdecl cPS2GraphicsMan::DrawSprite(struct t4Vector const &, struct t2Vector const &, struct t2Vector const &, struct t2Vector const &, struct tARGB const &)
+public: virtual void __cdecl cPS2GraphicsMan::DrawString3D(class cFont &, float, float, char const *, float, float, float, float, struct tARGB const &, float)
+public: virtual void __cdecl cPS2GraphicsMan::DrawString3D(class cFont &, float, float, unsigned short const *, float, float, float, float, struct tARGB const &, float)
+public: virtual void __cdecl cPS2GraphicsMan::GenerateBlendedMatrices(struct t4Matrix const *, int *, struct tMdfBlendedMatrix const *, int, struct t4Matrix *)
+public: virtual void __cdecl cPS2GraphicsMan::GetMeshQuad(struct tInstanceRecord const *, int, struct t3Vector *, struct t2Vector *, struct tARGB *)
+public: virtual void __cdecl cPS2GraphicsMan::GetViewportPerspective(float &, float &, float &)
+public: virtual void __cdecl cPS2GraphicsMan::Init(void)
+public: virtual void __cdecl cPS2GraphicsMan::InitTextures(int)
+public: virtual void __cdecl cPS2GraphicsMan::PlatformPurgeTextures(void)
+public: virtual void __cdecl cPS2GraphicsMan::PlatformUploadTextures(void)
+public: virtual void __cdecl cPS2GraphicsMan::PopViewport(void)
+public: virtual void __cdecl cPS2GraphicsMan::Purge(void)
+public: virtual void __cdecl cPS2GraphicsMan::PushViewport(void)
+public: virtual void __cdecl cPS2GraphicsMan::RemoveScreenGrabTexture(struct tScreenGrabHandle &)
+public: virtual void __cdecl cPS2GraphicsMan::RemoveTexture(int)
+public: virtual void __cdecl cPS2GraphicsMan::RenderBoardWake(struct tBoardWakeVertex **, int, int, int, int, float, float)
+public: virtual void __cdecl cPS2GraphicsMan::RenderDynamicParticleEmitter(class cDynamicColourEmitter const *)
+public: virtual void __cdecl cPS2GraphicsMan::RenderDynamicParticleEmitter(class cDynamicEmitter const *)
+public: virtual void __cdecl cPS2GraphicsMan::RenderFullScreenEffects(int)
+public: virtual void __cdecl cPS2GraphicsMan::RenderIndexedTriList(int, int, unsigned char const *, struct t3Vector const *, struct t2Vector const *, struct tARGB const *, struct t3Vector const &)
+public: virtual void __cdecl cPS2GraphicsMan::RenderLineStrip(int, struct tBxVertex const *, int)
+public: virtual void __cdecl cPS2GraphicsMan::RenderModel(struct tInstanceRecord const *, struct tMaterialBlockRecord const *, struct t4Matrix const &, float, struct t4Matrix const *, struct t4Matrix const *, int)
+public: virtual void __cdecl cPS2GraphicsMan::RenderMultipleBoardTrails(struct BoardTrailInfoT *, int)
+public: virtual void __cdecl cPS2GraphicsMan::RenderParticleEmitter(struct tParticleEmitter const &)
+public: virtual void __cdecl cPS2GraphicsMan::RenderSnowBoxFlakes(struct tSnowBoxData const &)
+public: virtual void __cdecl cPS2GraphicsMan::RenderSnowBoxFluffs(struct tSnowBoxData const &)
+public: virtual void __cdecl cPS2GraphicsMan::RenderSpline(struct t4Matrix const &, struct tARGB const &, int)
+public: virtual void __cdecl cPS2GraphicsMan::ResolveCharModel(struct tMdfModelHeader *, char *, int *, int &, struct tMdfBlendedMatrix *, float *)
+public: virtual void __cdecl cPS2GraphicsMan::SetDTV(bool)
+public: virtual void __cdecl cPS2GraphicsMan::SetLensFXCallBack(void (__cdecl *)(void *), void *)
+public: virtual void __cdecl cPS2GraphicsMan::SetNewTextureData(int, char const *, unsigned int, unsigned int, unsigned int, int, int, char const *, bool)
+public: virtual void __cdecl cPS2GraphicsMan::SetNewTextureData(int, struct SHAPE const *, bool)
+public: virtual void __cdecl cPS2GraphicsMan::SetScreenClearColour(struct tRGB const &)
+public: virtual void __cdecl cPS2GraphicsMan::SetShadowCharMatrices(struct t4Matrix const &, struct t4Vector const &, struct t4Vector const &)
+public: virtual void __cdecl cPS2GraphicsMan::SetTVDisplayFormat(enum GMDisplayFormat)
+public: virtual void __cdecl cPS2GraphicsMan::SetTVDisplayFormat(struct tTVDisplayFormat const &)
+public: virtual void __cdecl cPS2GraphicsMan::SetTextureMemType(int)
+public: virtual void __cdecl cPS2GraphicsMan::SetViewportOrthographic(float, float, float, float, float, float, bool, bool)
+public: virtual void __cdecl cPS2GraphicsMan::SetViewportPerspective(float, float, float)
+public: virtual void __cdecl cPS2GraphicsMan::SetViewportWindow(float, float, float, float, bool)
+public: virtual void __cdecl cPS2GraphicsMan::SetViewportZBias(float, struct t4Vector const &)
+public: virtual void __cdecl cPS2GraphicsMan::ShadowClearLockTexture(int, struct tARGB const &)
+public: virtual void __cdecl cPS2GraphicsMan::TakeScreenGrab(struct tScreenGrabHandle const &)
+public: virtual void __cdecl cPS2GraphicsMan::UpdateFullScreenEffects(int)
+public: virtual void __cdecl cPS2GraphicsMan::loadexecpurge(void)
+public: virtual void __cdecl cPS2GraphicsMan::update(void)
+public: virtual void __cdecl cScriptPlayerChannel::Stop(void)
+public: virtual void __cdecl cSoundManager::DeallocSoundMem(int)
+public: virtual void __cdecl cSoundManager::Init(enum eSOUNDDEF_MODE)
+public: virtual void __cdecl cSoundManager::RestoreSoundMemLoadLimits(void)
+public: virtual void __cdecl cSoundManager::SetSoundMemLoadLimits(int)
+public: virtual void __cdecl cSoundManager::Shutdown(void)
+public: virtual void __cdecl cWorldIntersectType::Transform(struct t4Matrix const &, float)
+public: virtual void __cdecl cWorldIntersectType::UnTransform(void)
+public: void __cdecl LobbyMan::onroomlistupdate(struct LobbyApiMsgT *)
+public: void __cdecl cPS2GraphicsMan::ComputeNetMatrix(void)
+public: void __cdecl cPS2GraphicsMan::EndMenuVertices(void)
+public: void __cdecl cPS2GraphicsMan::FlipDisplayBuffers(bool, bool)
+public: void __cdecl cPS2GraphicsMan::SetScreenBrightness(float)
+public: void __cdecl cPS2GraphicsMan::SetTextureFilter(int, int, int, int, int)
+public: void __cdecl tModifierBlock::applyForce(struct tIntersectInfo const &, struct t4Vector const &)
+public: void __cdecl tModifierBlock::updateIntersectInfo(struct tIntersectInfo &)
+sLinkDestroyState
+sLinkRecvState
+sLinkSendState
+sLinkStatusState
+sceCdInit
+sceCdMmode
+sceCdPOffCallback
+sceCdPowerOff
+sceCdReadClock
+sceClose
+sceDevctl
+sceFsReset
+sceGsSyncPath
+sceLseek
+sceMpegAddBs
+sceMpegCreate
+sceMpegGetPicture
+sceMpegInit
+sceMpegIsEnd
+sceOpen
+sceRead
+sceScfGetDateNotation
+sceScfGetGMTfromRTC
+sceScfGetLanguage
+sceScfGetLocalTimefromRTC
+sceScfGetSpdif
+sceScfGetTimeNotation
+sceSifCallRpc
+sceSifCheckStatRpc
+sceSifInitIopHeap
+sceSifLoadModule
+sceSifMExitRpc
+sceSifMInitRpc
+sceSifRebootIop
+sceSifSearchModuleByName
+sceSifStopModule
+sceSifSyncIop
+sceSifUnloadModule
+sceWrite
+short *gMcIconTitle
+short *sndvoicereserved
+signed char *D_0050AA5C
+struct FILEDEV_READREQ volatile gReadRequest
+struct FILESYSOPTS gFileSysOpts
+struct MEMCLASS **memclass
+struct MUTEX mutex
+struct MUTEX threadmutex
+struct NetConfigRecT *gNetConfigList
+struct PATHPROJECT *pfstates
+struct REQUESTQUEUE freequeue
+struct SFILTERNODE **sndfxnodes
+struct SFILTERNODE **sndfxoutputs
+struct SNDGLOBALSTATE sndgs
+struct SNDMIDISTATE sndms
+struct SNDMIXSTATE sndmix
+struct SNDMIXVOICE *D_00515D1C
+struct SNDPACKETSTATE sndpps
+struct SNDSPEAKERLAYOUTS D_0050AB20
+struct SNDSTREAMCHANNEL **sndss
+struct SYNCTASK *systemtasksubs
+struct cOVStateHUD1P::tHUDDef const *const D_004768B0
+struct cOVStateHUD1P::tHUDDef const *const D_004773F0
+struct cOVStateHUD1P::tHUDDef const *const D_00477F30
+struct cOVStateHUD1P::tHUDDef const D_00476940
+struct cOVStateHUD1P::tHUDDef const D_00476BEC
+struct cOVStateHUD1P::tHUDDef const D_00477000
+struct cOVStateHUD1P::tHUDDef const D_00477048
+struct cOVStateHUD1P::tHUDDef const D_00477120
+struct cOVStateHUD1P::tHUDDef const D_00477480
+struct cOVStateHUD1P::tHUDDef const D_00477B40
+struct cOVStateHUD1P::tHUDDef const D_00477B88
+struct sceMcIconSys gMemCardIconSys
+struct tARGB const gDisableColour
+struct tARGB const kBigRadioTextGeneralColour
+struct tARGB const kBigRadioTextHeaderColour
+struct tARGB const kBigRadioTextSongColour
+struct tARGB const kBonusIncreaseAnimColour
+struct tARGB const kBoostBarHighColour
+struct tARGB const kBoostBarLowColour
+struct tARGB const kBoostBarMidColour
+struct tARGB const kBoxSelectedColor
+struct tARGB const kBoxUnselectedColor
+struct tARGB const kComboIncreaseAnimColour
+struct tARGB const kEarnBonusConfirmAnimColour
+struct tARGB const kFinishResultsMsgColour
+struct tARGB const kGetCollectibleCountChangeColour
+struct tARGB const kLandRepeatTrickPointColourPeak
+struct tARGB const kLandTrickPointColourPeak
+struct tARGB const kMAPCOLOR_HIGHLIGHTED
+struct tARGB const kMAPCOLOR_HIGHLIGHTED_LOCKED
+struct tARGB const kMAPCOLOR_REGULAR
+struct tARGB const kMAPCOLOR_REGULAR_LOCKED
+struct tARGB const kMailColourHilite
+struct tARGB const kMailColourNormal
+struct tARGB const kMessageBkgdColour
+struct tARGB const kMissionIDColour
+struct tARGB const kMissionStatusCompleteColour
+struct tARGB const kMissionStatusIncompleteColour
+struct tARGB const kOppPointDiffAheadColour
+struct tARGB const kOppPointDiffBehindColour
+struct tARGB const kOppPointDiffJustBehindColour
+struct tARGB const kPtChallengeSuccessColour
+struct tARGB const kRiderStatusValueMsgColour
+struct tARGB const kSSPlayerRankBoxColour
+struct tARGB const kTEXTCOLOR_HIGHLIGHTED
+struct tARGB const kTEXTCOLOR_HIGHLIGHTED_LOCKED
+struct tARGB const kTEXTCOLOR_REGULAR
+struct tARGB const kTEXTCOLOR_REGULAR_LOCKED
+struct tARGB const kTimeExpiryWarningColour
+struct tARGB const kTrickColourLevel1
+struct tARGB const kTrickColourLevel2
+struct tARGB const kTrickColourLevel3
+struct tARGB const kTrickColourLevel4
+struct tARGB const kTrickColourLevel5
+struct tARGB const kTrickMultAnimColour
+struct tARGB const kUberGlowColourLevel1
+struct tARGB const kUberGlowColourLevel2
+struct tARGB const kUberGlowColourLevel3
+struct tARGB const kUberGlowColourLevel4
+struct tARGB const kUberPowerGlowColour
+struct tARGB const kWipeoutRecoverFillColour
+struct tAnimID D_004A4C08
+struct tAnimID D_004A5950
+struct tAnimVariantList const D_00489D60
+struct tBEBAGTData (*gBAGTChoices)[10]
+struct tCmpChanCache **gChanCache
+struct tCmpChanCache **gChanCacheLRU
+struct tDeferSortSlot *gRadixSortBuffer
+struct tEventLocationInfo (*gMedalsInfo)[4][5]
+struct tFxHeader *sndfxdesc
+struct tFxHeader sndfxheader
+struct tFxSend sndfxsend
+struct tIopLoader *gpIopLoader
+struct tJustifyNames const D_00495290
+struct tJustifyValues const D_004952A8
+struct tLoginConfig gSharedLoginConfig
+struct tMaterialRecord gCrowdMaterial
+struct tNISSequenceStep const *const D_00481E48
+struct tNISSequenceStep const *const D_00481E68
+struct tNISSequenceStep const *const D_00481E80
+struct tPacketState sndpps
+struct tPathBank *gMusicBanks
+struct tPathPlayer **gMusicStreamSlots
+struct tRGB const kTextSelectedColor
+struct tRGB const kTextUnselectedColor
+struct tRealMemFuncs RCMP::rcmp_sys
+struct tScoreTypeEntry const (*const D_0045A2F8)[2]
+struct tStatsCourse *D_0046D9B8
+struct tSubtitleCommands const D_00495340
+struct tTexUsage *gTexUsage
+struct tUnknown0050AB1C **D_0050AB1C
+struct tVideoDB *D_004823DC
+struct tVideoDB *D_0048247C
+struct tWPNameField D_004A53D0
+struct tWorldPainterRegionType D_004A5268
+struct tWorldPainterRegionType D_004A5270
+struct tWorldPainterRegionType D_004A5278
+struct tWorldPainterRegionType D_004A5560
+struct tWorldPainterRegionType D_004A5568
+struct tWorldPainterRegionType D_004A5570
+struct tWorldPainterRegionType D_004A5578
+struct tWorldPainterRegionType D_004A5580
+struct tWorldPainterRegionType D_004A5588
+struct tWorldPainterRegionType D_004A5590
+struct tWorldPainterRegionType D_004A5598
+struct tWorldPainterRegionType D_004A55A0
+ticks
+timerlinerate
+unsigned __int64 *gGSPacketCall
+unsigned char **sndaztospkr
+unsigned char *sndaztospkr_buf
+unsigned char *sndfxbufa
+unsigned char *sndfxbufb
+unsigned char *sndfxtables
+unsigned char *sndfxwork
+unsigned char D_0050AA62
+unsigned int *D_00508F58
+unsigned int *SNDIrandseed
+unsigned int const *const D_00478078
+unsigned short *gpUINumChars
+usbkbdstate
+void (__cdecl **codadeletehook)(void *)
+void (__cdecl cController::**D_004A3680)(class cBankMonitorInstance *, float)
+void (__cdecl cController::**D_004A3688)(class cBankMonitorInstance *, float)
+void (__cdecl cController::**D_004A3690)(class cBankMonitorInstance *, float)
+void (__cdecl cController::**D_004A3698)(class cBankMonitorInstance *, float)
+void (__cdecl cController::**D_004A36A0)(class cBankMonitorInstance *, float)
+void (__cdecl cController::**D_004A36B0)(class cBankMonitorInstance *, float)
+void (__cdecl cController::**D_004A36D0)(class cBankMonitorInstance *, float)
+void * (__cdecl **codanewhook)(unsigned int)
+void *gpScratchpadWork
+void *gpUsbKeyboard
+void __cdecl MEM_resize(void *, unsigned int)
+void __cdecl SNDI_mutexalloc(void)
+void __cdecl SNDI_mutexfree(void)
+void __cdecl SNDI_mutexlock(void)
+void __cdecl SNDI_mutexunlock(void)
+void __cdecl SNDPLATFORM_getvoicerange(int, int *, int *)
+void __cdecl SNDPLATFORM_lowpass(int, int)
+void __cdecl SNDPLATFORM_set3dpos(int)
+void __cdecl SNDPLATFORM_setvol(int)
+void __cdecl SNDREAL_exithandler(void)
+void __cdecl SetAudioPitch(void *, unsigned int)
+void __cdecl clearDiscTrayOpened(void)
+void __cdecl func_002127E8(int, int)
+void __cdecl func_002D2988(int, int)
+void __cdecl func_002D40C0(int, int)
+void __cdecl func_002F6B88(int, int)
+void __cdecl func_002F9040(int, int)
+void __cdecl func_002FA640(int, int)
+void __cdecl func_0030C8D8(int, int)
+void __cdecl func_00315A20(int, int)
+void __cdecl func_00320550(int, int)
+void __cdecl func_003400D8(int, int)
+void __cdecl func_0035FE10(int, int)
+void __cdecl func_00393048(int, int)
+void __cdecl func_003A3F48(int, int)
+void __cdecl func_003AD290(int, int)
+void __cdecl iSNDserve(void)
+void __cdecl loadExec(char const *, int, char **)
+void __cdecl raiseMainThreadPriority(void)

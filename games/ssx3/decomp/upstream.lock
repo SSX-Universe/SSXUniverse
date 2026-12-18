@@ -1,0 +1,4 @@
+# The SSX 3 decomp commit tools/ssx3/prepare.py builds from (https://github.com/GlitcherOG/SSX3Decomp, cloned at
+# upstream/ssx3). port.patch applies to this commit's converted tree. To update: fetch there, change the commit,
+# run prepare.py --force, resolve conflicts, then prepare.py --save-patch.
+commit = 04fa0c97bd6b2269bbb91a76f929d59ae213874b

@@ -8,3 +8,10 @@ CMakeUserPresets.json
 compile_commands.json
 *.png
 !docs/**/*.png
+
+# Upstream game sources (e.g. the SSX 3 decomp): local checkouts, the source of truth for each
+# game, never pushed with this repository. See tools/ and games/<title>/ for how they are used.
+/upstream/
+
+# Python bytecode from the tools
+__pycache__/
