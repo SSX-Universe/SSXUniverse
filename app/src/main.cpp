@@ -65,6 +65,7 @@ struct Options {
   std::vector<std::pair<int, u32>> gameKeys;  // scripted game presses: (game frame, SSX_PAD_* button) (testing)
   int gameLeaveFrame = -1;     // scripted leave (testing)
   bool mute = false;           // a running game plays no sound (testing)
+  bool showFps = false;        // the frame-rate counter starts shown (F3 toggles it; testing)
   std::vector<std::pair<std::string, std::string>> gameOptions;  // passed to the game as its options (testing)
   int renderScale = 3;         // a running game's frame is drawn this many times its own size
   std::vector<std::string> args;  // the command line, for starting the launcher again after a game
@@ -96,6 +97,7 @@ void PrintUsage() {
       "                          counts game frames\n"
       "  --render-scale=N        draw a running game at N times its own resolution (1-8, default 3)\n"
       "  --mute                  a running game plays no sound\n"
+      "  --fps                   show the frame-rate counter (F3 toggles it)\n"
       "  --game-option=KEY=VAL   give the game this option, over its saved one (testing; e.g. SSX 3's\n"
       "                          quick_race=1 starts a race on Snow Jam at once)");
 }
@@ -162,6 +164,8 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.play = v;
     } else if (arg == "--mute") {
       opt.mute = true;
+    } else if (arg == "--fps") {
+      opt.showFps = true;
     } else if (StartsWith(arg, "--game-option=", v)) {
       const size_t eq = v.find('=');
       if (eq == std::string::npos || eq == 0) {
@@ -240,6 +244,35 @@ render::FontId LoadFont(render::FontAtlas& atlas, const std::string& assetsDir, 
   }
   return atlas.AddFont(file, std::move(bytes));
 }
+
+// The frame-rate counter (F3, for testing): frames a second, measured over half-second spans, drawn in the
+// picture's top-left corner over whatever is there. Not localised: it is a developer readout, like the log.
+struct FpsCounter {
+  bool shown = false;
+  double spanStart = 0.0;
+  int spanFrames = 0;
+  float rate = 0.0f;
+
+  void CountFrame(double now) {
+    if (spanStart == 0.0) spanStart = now;
+    ++spanFrames;
+    if (now - spanStart >= 0.5) {
+      rate = static_cast<float>(spanFrames / (now - spanStart));
+      spanStart = now;
+      spanFrames = 0;
+    }
+  }
+
+  void Draw(render::Canvas& canvas, render::FontId font, float scale) const {
+    if (!shown || font == render::kInvalidFont) return;
+    const std::string text = std::format("{:.0f} FPS", rate);
+    const float px = 28.0f * scale;
+    const float pad = 8.0f * scale;
+    const float w = canvas.MeasureText(font, px, text);
+    canvas.FillRect(Rect(pad, pad, w + pad * 2.0f, px + pad), Color(0.0f, 0.0f, 0.0f, 0.6f), 4.0f * scale);
+    canvas.DrawTextBaseline(font, px, Vec2(pad * 2.0f, pad + px * 0.85f), Color(0.6f, 1.0f, 0.6f, 1.0f), text);
+  }
+};
 
 // Sleeps until `frameStart + 1/limit`. Sleeps coarsely, then yields for the last millisecond.
 void LimitFrameRate(double frameStart, int limit) {
@@ -407,6 +440,8 @@ int Run(const Options& opt) {
   app::PadTracker pads;
   int gameEntry = -1;
   int gameFrames = 0;  // frames the game has handed over
+  FpsCounter fps;
+  fps.shown = opt.showFps;
   int rateFrames = 0;
   double rateStart = platform::NowSeconds();
   const auto startGame = [&](const std::string& gameId, int entryIndex) -> bool {
@@ -494,6 +529,7 @@ int Run(const Options& opt) {
           app.SaveIfChanged();
           platform::TerminateProcessNow(0);
         }
+        if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) fps.shown = !fps.shown;
         pads.OnEvent(e);
       }
       pads.Update(dt);
@@ -525,6 +561,7 @@ int Run(const Options& opt) {
       if (game->Update(*cl)) {
         ++gameFrames;
         ++rateFrames;
+        fps.CountFrame(frameStart);
       }
       if (frameStart - rateStart >= 5.0) {
         log::Debug("Game: {:.1f} frames a second", rateFrames / (frameStart - rateStart));
@@ -538,8 +575,15 @@ int Run(const Options& opt) {
       const Rect picture = FitAspect(static_cast<float>(bw), static_cast<float>(bh),
                                      launcher::AspectRatioValue(app.GetSettings().display.aspectRatio));
       if (picture.h > 0.0f) game->SetDisplayAspect(picture.w / picture.h);
+      if (fps.shown) {
+        // Built and uploaded before the pass, drawn over the picture in it.
+        canvas.Begin(picture.w, picture.h);
+        fps.Draw(canvas, theme.fontSemiBold, picture.h / 1080.0f);
+        canvas.Upload(*cl);
+      }
       cl->BeginRenderingBackbuffer({0.0f, 0.0f, 0.0f, 1.0f});
       gamePlayer->DrawPicture(*cl, picture.x, picture.y, picture.w, picture.h);
+      if (fps.shown) canvas.Draw(*cl, Vec2(picture.x, picture.y));
       cl->EndRendering();
       device->EndFrame();
       if (capture) {
@@ -560,6 +604,7 @@ int Run(const Options& opt) {
     window->PollEvents(events);
     for (const platform::Event& e : events) {
       if (e.type == platform::EventType::Quit) running = false;
+      else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) fps.shown = !fps.shown;
       else if (e.type == platform::EventType::FileDropped) app.OnFileDropped(e.path);
       else if (e.type == platform::EventType::FileChosen) app.OnFileChosen(e.path);
       else if (!opt.keys.empty() && (e.type == platform::EventType::MouseMove || e.type == platform::EventType::MouseButtonDown ||
@@ -605,6 +650,8 @@ int Run(const Options& opt) {
     uiContext.BeginFrame(frameInput, {view.w, view.h}, scale, dt);
     const launcher::AppResult result = app.Update(uiContext, canvas);
     uiContext.EndFrame();
+    fps.CountFrame(frameStart);
+    fps.Draw(canvas, theme.fontSemiBold, scale);
     window->SetTextInput(uiContext.TextInputActive());
 
     canvas.Upload(*cl);  // uploads must come before the render pass
