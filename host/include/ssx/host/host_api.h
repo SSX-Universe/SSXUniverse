@@ -1,0 +1,285 @@
+/* The boundary between SSX Universe and a hosted game module (ROADMAP Phase 6, ADR 0005).
+ *
+ * Plain C, so a module may be built by a different compiler from the launcher (SSX 3's is built by clang with the
+ * decomp's settings): no C++ types, exceptions or standard library objects cross it. Both tables carry their
+ * version and size; a side only reads the fields the other side's size covers.
+ *
+ * Threads: the module's run function is called on a thread of its own (the game thread) and returns when the game
+ * ends. Every host function may be called from the game thread; the audio pull is called on the host's audio
+ * thread.
+ *
+ * Draft: version 1 is what SSX 3 needs to boot and play. It is revised with the second title (ROADMAP Phase 8).
+ */
+#ifndef SSX_HOST_HOST_API_H
+#define SSX_HOST_HOST_API_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define SSX_HOST_API_VERSION 1u
+
+/* --- Input ------------------------------------------------------------------------------------------------- */
+
+/* Buttons by position, as on a modern gamepad (south = the bottom face button). */
+enum {
+    SSX_PAD_SOUTH = 1u << 0,
+    SSX_PAD_EAST = 1u << 1,
+    SSX_PAD_WEST = 1u << 2,
+    SSX_PAD_NORTH = 1u << 3,
+    SSX_PAD_BACK = 1u << 4,
+    SSX_PAD_START = 1u << 5,
+    SSX_PAD_LEFT_STICK = 1u << 6,
+    SSX_PAD_RIGHT_STICK = 1u << 7,
+    SSX_PAD_LEFT_SHOULDER = 1u << 8,
+    SSX_PAD_RIGHT_SHOULDER = 1u << 9,
+    SSX_PAD_UP = 1u << 10,
+    SSX_PAD_DOWN = 1u << 11,
+    SSX_PAD_LEFT = 1u << 12,
+    SSX_PAD_RIGHT = 1u << 13
+};
+
+typedef struct SsxPadState {
+    uint32_t buttons;         /* SSX_PAD_* held */
+    float left_x, left_y;     /* -1..1, +y down */
+    float right_x, right_y;
+    float left_trigger;       /* 0..1 */
+    float right_trigger;
+} SsxPadState;
+
+/* --- Audio ------------------------------------------------------------------------------------------------- */
+
+/* Fills count frames of interleaved signed 16-bit PCM (channels per frame as asked for). */
+typedef void (*SsxAudioPull)(int16_t* frames, int count, void* user);
+
+/* --- Graphics -----------------------------------------------------------------------------------------------
+ *
+ * A module hands the host one frame at a time as a list of commands with fixed-function state, the kind of
+ * rendering the console generations the six committed titles come from all share: textured, coloured triangles
+ * in clip space, texture combine modes, alpha test, depth test, blending with constant factors, render-to-texture
+ * and a few full-screen passes. The host plays the list back through its RHI on its own thread; the module never
+ * sees a graphics API. Textures are named by the module (small integers, 0 .. SSX_GFX_MAX_TEXTURES-1).
+ */
+
+#define SSX_GFX_MAX_TEXTURES 4096
+
+/* Every target, the frame and textures alike: clip-space y up, z 0 near .. 1 far after the divide, and row 0 (v 0
+ * when the texture is sampled) at the top. */
+typedef struct SsxGfxVertex {
+    float x, y, z, w;
+    float u, v;         /* texture 0, 0..1 */
+    float r, g, b, a;   /* colour, 0..1 */
+    float u1, v1;       /* texture 1 */
+} SsxGfxVertex;
+
+typedef enum SsxGfxTextureOp {
+    SSX_GFX_TEXTURE_CREATE = 0,  /* id, width, height, mipmaps, render_target (drawn into by passes, then sampled);
+                                    a texture created again with the same id replaces the old one */
+    SSX_GFX_TEXTURE_UPLOAD = 1,  /* id, pixels: the whole top level (RGBA8, rows top first); the host makes the other
+                                    levels of a mipmapped texture from it */
+    SSX_GFX_TEXTURE_DESTROY = 2
+} SsxGfxTextureOp;
+
+typedef struct SsxGfxTextureCommand {
+    uint32_t op;        /* SsxGfxTextureOp */
+    int32_t id;
+    int32_t width, height;
+    int32_t mipmaps;
+    int32_t render_target;
+    const uint8_t* pixels;
+} SsxGfxTextureCommand;
+
+typedef enum SsxGfxCompare {
+    SSX_GFX_COMPARE_ALWAYS = 0,
+    SSX_GFX_COMPARE_NEVER = 1,
+    SSX_GFX_COMPARE_LESS = 2,
+    SSX_GFX_COMPARE_LESS_EQUAL = 3,
+    SSX_GFX_COMPARE_GREATER = 4,
+    SSX_GFX_COMPARE_GREATER_EQUAL = 5,
+    SSX_GFX_COMPARE_EQUAL = 6,
+    SSX_GFX_COMPARE_NOT_EQUAL = 7
+} SsxGfxCompare;
+
+typedef enum SsxGfxBlendFactor {
+    SSX_GFX_BLEND_ZERO = 0,
+    SSX_GFX_BLEND_ONE = 1,
+    SSX_GFX_BLEND_SRC_ALPHA = 2,
+    SSX_GFX_BLEND_ONE_MINUS_SRC_ALPHA = 3,
+    SSX_GFX_BLEND_DST_ALPHA = 4,
+    SSX_GFX_BLEND_ONE_MINUS_DST_ALPHA = 5,
+    SSX_GFX_BLEND_DST_COLOR = 6,
+    SSX_GFX_BLEND_CONSTANT = 7,           /* the draw's blend_constant, on all four channels */
+    SSX_GFX_BLEND_ONE_MINUS_CONSTANT = 8
+} SsxGfxBlendFactor;
+
+typedef enum SsxGfxBlendOp {
+    SSX_GFX_BLEND_ADD = 0,
+    SSX_GFX_BLEND_SUBTRACT = 1,          /* src - dst */
+    SSX_GFX_BLEND_REVERSE_SUBTRACT = 2   /* dst - src */
+} SsxGfxBlendOp;
+
+/* How texture 0 (t) meets the vertex colour (c), the classic combine modes. k is the draw's colour_scale. Where
+ * texture_alpha is off, the alpha is c.a in every mode. */
+typedef enum SsxGfxCombine {
+    SSX_GFX_COMBINE_MODULATE = 0,   /* rgb t * c * k;          alpha t.a * c.a * k */
+    SSX_GFX_COMBINE_DECAL = 1,      /* rgb t;                  alpha t.a */
+    SSX_GFX_COMBINE_HIGHLIGHT = 2,  /* rgb t * c * k + c.a;    alpha t.a + c.a */
+    SSX_GFX_COMBINE_HIGHLIGHT2 = 3  /* rgb t * c * k + c.a;    alpha t.a */
+} SsxGfxCombine;
+
+typedef enum SsxGfxWrap {
+    SSX_GFX_WRAP_REPEAT = 0,
+    SSX_GFX_WRAP_CLAMP = 1
+} SsxGfxWrap;
+
+typedef struct SsxGfxDraw {
+    uint32_t first_index;     /* into the frame's indices */
+    uint32_t index_count;
+    uint8_t lines;            /* 1: the indices are line segment pairs, else triangles */
+    uint8_t combine;          /* SsxGfxCombine, when texture0 >= 0 */
+    uint8_t texture_alpha;    /* 0: the alpha is the colour's (c.a) in every combine mode */
+    uint8_t lightmap;         /* 1: texture 1 (lm) darkens: rgb = max(rgb - lm.rgb, 0) * lm.a * colour_scale */
+    int32_t texture0, texture1;
+    uint8_t wrap_u, wrap_v;   /* SsxGfxWrap, texture 0 */
+    uint8_t linear_min, linear_mag, mipmap;
+    uint8_t linear_min1, linear_mag1, mipmap1;  /* texture 1, which is always clamped */
+    uint8_t alpha_test;       /* SsxGfxCompare of the combined alpha (before alpha_scale) with alpha_ref; a pixel
+                                 that fails is not drawn at all. ALWAYS = off */
+    uint8_t depth_test;       /* SsxGfxCompare; ALWAYS = off */
+    uint8_t depth_write;
+    uint8_t blend;            /* 0: off */
+    uint8_t blend_op, blend_src, blend_dst;  /* colour */
+    uint8_t alpha_op, alpha_src, alpha_dst;  /* alpha */
+    uint8_t rgb_from_alpha;   /* the output's colour is its alpha (masks written into textures) */
+    float alpha_ref;
+    float blend_constant;
+    float colour_scale;       /* see SsxGfxCombine (1 for plain modulation; consoles whose colours treat 0.5 as 1
+                                 use 2) */
+    float alpha_scale;        /* the alpha written (and used by blending) is the combined alpha times this, clamped
+                                 to 1 */
+    int32_t scissor[4];       /* x, y, w, h in target pixels (top-left origin); w <= 0: none */
+} SsxGfxDraw;
+
+typedef enum SsxGfxPassKind {
+    SSX_GFX_PASS_DRAWS = 0,  /* draws[first .. first + count) into target */
+    SSX_GFX_PASS_CLEAR = 1,  /* target to colour (the frame's depth to far too); only rect when its w > 0 */
+    SSX_GFX_PASS_GRAB = 2,   /* the last picture shown, scaled into target (a texture), alpha colour[3] */
+    SSX_GFX_PASS_FOG = 3,    /* table fog over rect of the frame, from its depth (below) */
+    SSX_GFX_PASS_TINT = 4    /* the frame over rect becomes min(frame * tint_scale + tint_add, 1), alpha colour[3] */
+} SsxGfxPassKind;
+
+/* FOG: each pixel's depth d (0 near .. 1 far) gives an index i = min(floor((1 - d) * fog_index_scale), 255). Where
+ * i >= fog_near the pixel keeps its colour; else its weight w is, with r = max(fog_near - fog_far + 1, 1) and
+ * j = max(fog_far, i):
+ *   linear (fog_exponent 0)     w = clamp(floor((j - fog_far) * 128 / r), 0, 128) / 128
+ *   exp (1), exp squared (2)    x = fog_density * 0.1 * (fog_near - j + 1) / r, w = exp(-x) or exp(-x * x)
+ * and the pixel becomes colour * w + fog colour * (1 - w). */
+typedef struct SsxGfxPass {
+    uint32_t kind;           /* SsxGfxPassKind */
+    int32_t target;          /* -1: the frame, else a render-target texture */
+    uint32_t first, count;   /* DRAWS */
+    float colour[4];         /* CLEAR's colour; FOG's in rgb; GRAB's and TINT's alpha in [3] */
+    int32_t rect[4];         /* x, y, w, h in target pixels (top-left origin) */
+    float fog_index_scale;
+    float fog_near, fog_far; /* indices, 0..255 */
+    int32_t fog_exponent;
+    float fog_density;
+    float tint_scale[3], tint_add[3];
+} SsxGfxPass;
+
+typedef struct SsxGfxFrame {
+    int32_t width, height;                  /* the frame's size in its own pixels (the module's native size); the
+                                               host may render it larger, and scales rects and scissors to match */
+    float display_scale[3];                 /* the picture shown is the frame times this */
+    int32_t skip;                           /* 1: show the previous picture again */
+    const SsxGfxTextureCommand* textures;   /* applied first, in order */
+    uint32_t texture_count;
+    const SsxGfxVertex* vertices;
+    uint32_t vertex_count;
+    const uint32_t* indices;
+    uint32_t index_count;
+    const SsxGfxDraw* draws;
+    uint32_t draw_count;
+    const SsxGfxPass* passes;               /* run in order */
+    uint32_t pass_count;
+} SsxGfxFrame;
+
+/* --- Low memory -------------------------------------------------------------------------------------------
+ *
+ * A module whose code keeps pointers in 32 bits is linked at SSX_LOW_MODULE_BASE. The host keeps the slot there
+ * free for its library and reserves the window after it (from SSX_LOW_MODULE_BASE + SSX_LOW_MODULE_SLOT up to at
+ * most 2 GB). Before it loads the library it commits the window's first pages and writes this header at the
+ * window's start, so the module's static constructors can find their memory before run is called. The module's
+ * memory starts SSX_LOW_HEADER_SIZE bytes in. */
+#define SSX_LOW_MODULE_BASE 0x10000000ull
+#define SSX_LOW_MODULE_SLOT (128ull << 20)
+#define SSX_LOW_HEADER_SIZE 4096u
+#define SSX_LOW_MAGIC 0x4C585353u /* "SSXL" */
+
+typedef struct SsxLowMemoryHeader {
+    uint32_t magic;      /* SSX_LOW_MAGIC */
+    uint32_t version;    /* SSX_HOST_API_VERSION */
+    uint64_t size;       /* the window's size, header included */
+    uint64_t committed;  /* bytes from the window's start already committed */
+} SsxLowMemoryHeader;
+
+/* --- The host's table -------------------------------------------------------------------------------------- */
+
+typedef enum SsxLogLevel { SSX_LOG_INFO = 0, SSX_LOG_WARN = 1, SSX_LOG_ERROR = 2 } SsxLogLevel;
+
+typedef struct SsxHostApi {
+    uint32_t version;  /* SSX_HOST_API_VERSION */
+    uint32_t size;     /* sizeof(SsxHostApi) */
+    void* host;        /* passed back to every call */
+
+    void (*log)(void* host, int level, const char* message);
+
+    /* Shows a frame. Blocks until the host has taken what it needs from it (the frame's memory may be reused once
+     * it returns). Returns nonzero once the player has asked to leave the game. */
+    int (*present)(void* host, const SsxGfxFrame* frame);
+    int (*quit_requested)(void* host);
+
+    /* Controller state for player 0, 1, ...; returns 0 when no controller is there. */
+    int (*read_pad)(void* host, int player, SsxPadState* out);
+
+    /* Starts pulling audio: rate in Hz, channels 1 or 2. */
+    void (*start_audio)(void* host, SsxAudioPull pull, void* user, int rate, int channels);
+
+    /* Paths, UTF-8, ending in a separator: the installed game's folder (its install.cfg, files/, image/) and a
+     * folder the game may write its saves and settings in. */
+    const char* (*install_directory)(void* host);
+    const char* (*save_directory)(void* host);
+
+    /* The game's own options (Settings > Games), as saved: the value for key, or null when it was never changed. */
+    const char* (*option)(void* host, const char* key);
+
+    /* The low-memory window (see SsxLowMemoryHeader), header included, or null when the host has none. Pages past
+     * the header's committed count are unusable until committed (read-write) with commit_memory, which returns 0
+     * on failure. */
+    void* low_memory;
+    uint64_t low_memory_size;
+    int (*commit_memory)(void* host, void* address, uint64_t size);
+} SsxHostApi;
+
+/* --- The module's table ------------------------------------------------------------------------------------ */
+
+typedef struct SsxGameModule {
+    uint32_t version;  /* SSX_HOST_API_VERSION the module was built against */
+    uint32_t size;     /* sizeof(SsxGameModule) */
+    const char* game_id;
+
+    /* Runs the game on the calling thread until it ends. Returns 0 on a normal exit. */
+    int (*run)(const SsxHostApi* host, int argc, char** argv);
+} SsxGameModule;
+
+/* Every module exports this (as a dynamic library) or links it under its own name (static builds). */
+typedef const SsxGameModule* (*SsxGetGameModule)(void);
+#define SSX_GAME_MODULE_ENTRY "ssx_game_module"
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -1,0 +1,98 @@
+// A game module's draws (host/host_api.h, SsxGfxDraw): textured, coloured triangles and lines in clip space with the
+// classic texture combine modes, a light map, the alpha test and an alpha scale. Blending and depth are pipeline
+// state (host/src/gfx_player.cpp). The maths follows SSX3AR's GL shader (port/game/graphics_gl.cpp), done here in
+// the console's 8-bit units so its rounding is the same.
+//
+// SDL_GPU binding layout (docs/adr/0002-sdl-gpu-backend.md):
+//   fragment samplers   SPIR-V set 2 / DXIL space2: slot 0 texture 0, slot 1 texture 1 (the light map)
+//   fragment uniforms   SPIR-V set 3 / DXIL b0, space3
+
+cbuffer DrawUniforms : register(b0, space3) {
+  int textured;      // texture 0 is bound
+  int combine;       // SsxGfxCombine
+  int textureAlpha;
+  int lightmap;
+  int alphaTest;     // SsxGfxCompare (0 always)
+  float alphaRef;    // 0..1
+  float colourScale;
+  float alphaScale;
+  int rgbFromAlpha;
+  float3 unused;
+};
+
+[[vk::combinedImageSampler]] [[vk::binding(0, 2)]] Texture2D<float4> tex0 : register(t0, space2);
+[[vk::combinedImageSampler]] [[vk::binding(0, 2)]] SamplerState sampler0 : register(s0, space2);
+[[vk::combinedImageSampler]] [[vk::binding(1, 2)]] Texture2D<float4> tex1 : register(t1, space2);
+[[vk::combinedImageSampler]] [[vk::binding(1, 2)]] SamplerState sampler1 : register(s1, space2);
+
+struct VSInput {
+  float4 pos : TEXCOORD0;
+  float2 uv : TEXCOORD1;
+  float4 colour : TEXCOORD2;
+  float2 uv1 : TEXCOORD3;
+};
+
+struct VSOutput {
+  float4 position : SV_Position;
+  float2 uv : TEXCOORD0;
+  float4 colour : TEXCOORD1;
+  float2 uv1 : TEXCOORD2;
+};
+
+VSOutput VSMain(VSInput i) {
+  VSOutput o;
+  o.position = i.pos;
+  o.uv = i.uv;
+  o.colour = i.colour;
+  o.uv1 = i.uv1;
+  return o;
+}
+
+bool Compare(int op, float a, float b) {
+  switch (op) {
+    case 1: return false;
+    case 2: return a < b;
+    case 3: return a <= b;
+    case 4: return a > b;
+    case 5: return a >= b;
+    case 6: return a == b;
+    case 7: return a != b;
+    default: return true;
+  }
+}
+
+float4 PSMain(VSOutput i) : SV_Target {
+  // In bytes (0..255): the console's units, so floor() below rounds as it did.
+  const float k = colourScale;
+  float4 c = i.colour * 255.0;
+  float3 rgb = c.rgb;
+  float a = c.a;
+  if (textured != 0) {
+    float4 t = tex0.Sample(sampler0, i.uv) * 255.0;
+    float ta;
+    if (combine == 0) {
+      rgb = t.rgb * c.rgb * k / 255.0;
+      ta = t.a * c.a * k / 255.0;
+    } else if (combine == 1) {
+      rgb = t.rgb;
+      ta = t.a;
+    } else if (combine == 2) {
+      rgb = t.rgb * c.rgb * k / 255.0 + c.a;
+      ta = t.a + c.a;
+    } else {
+      rgb = t.rgb * c.rgb * k / 255.0 + c.a;
+      ta = t.a;
+    }
+    a = textureAlpha != 0 ? ta : c.a;
+  }
+  if (lightmap != 0) {
+    float4 lm = tex1.Sample(sampler1, i.uv1) * 255.0;
+    rgb = max(rgb - lm.rgb, 0.0) * lm.a * k / 255.0;
+  }
+  // A small bias: colours that are whole bytes come out of the products a hair under them.
+  rgb = clamp(floor(rgb + 0.001), 0.0, 255.0);
+  a = clamp(floor(a + 0.001), 0.0, 255.0);
+  if (!Compare(alphaTest, a, floor(alphaRef * 255.0 + 0.5))) discard;
+  float outA = min(a / 255.0 * alphaScale, 1.0);
+  return float4(rgbFromAlpha != 0 ? float3(outA, outA, outA) : rgb / 255.0, outA);
+}

@@ -17,6 +17,7 @@ include(Dependencies)
 include(Shaders)
 
 add_subdirectory(engine)
+add_subdirectory(host)
 add_subdirectory(games)
 add_subdirectory(launcher)
 add_subdirectory(app)

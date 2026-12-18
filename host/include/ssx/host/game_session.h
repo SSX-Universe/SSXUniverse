@@ -1,0 +1,58 @@
+#pragma once
+
+#include "ssx/host/gfx_player.h"
+#include "ssx/host/host_api.h"
+#include "ssx/rhi/device.h"
+
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ssx::host {
+
+struct GameLaunch {
+  std::string modulePath;    // the module's library
+  bool lowMemory = false;    // the library is linked at SSX_LOW_MODULE_BASE and needs the low window
+  std::string installDir;    // the installed version's folder, ending in a separator
+  std::string saveDir;       // where the game may write, ending in a separator (created)
+  std::vector<std::pair<std::string, std::string>> options;  // the game's options as saved (key, value)
+  std::vector<std::string> args;                              // passed to the module's run after argument 0
+};
+
+// A game module running on a thread of its own inside the launcher's process and window (ROADMAP Phase 6,
+// docs/adr/0005-decomp-integration.md). The game hands over a frame at a time; the main thread plays it through
+// the RHI (GfxPlayer) and draws the picture. Modules cannot be unloaded: leaving a game ends the process.
+class GameSession {
+public:
+  explicit GameSession(GfxPlayer& player);
+  ~GameSession();
+  GameSession(const GameSession&) = delete;
+  GameSession& operator=(const GameSession&) = delete;
+
+  // Loads the module and starts its thread. False (with the reason logged) when it cannot start.
+  bool Start(const GameLaunch& launch);
+
+  // Main thread, once a frame, outside a render pass: plays the frame the game handed over, if there is one, and
+  // lets the game go on. Returns true when a frame was played.
+  bool Update(rhi::CommandList& cl);
+
+  // Controller state for player 0, 1, ... (connected false: no controller there).
+  void SetPad(int player, const SsxPadState& state, bool connected);
+
+  // Asks the game to stop (its next frame returns the request). The game may not end on its own.
+  void RequestQuit();
+  bool QuitRequested() const;
+  // The module's run function returned, with this code.
+  bool Finished() const;
+  int ExitCode() const;
+
+  // Linear volume of the game's sound, 0..1.
+  void SetVolume(float volume);
+
+private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace ssx::host

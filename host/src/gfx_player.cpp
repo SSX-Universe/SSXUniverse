@@ -1,0 +1,668 @@
+// Plays a game module's frames through the RHI (gfx_player.h). The fixed-function state of each draw becomes a
+// pipeline (cached by state), its sampling a sampler (cached), and the frame's passes render passes into the
+// frame's targets. The frame is rendered at renderScale times its own size.
+//
+// RHI use and the software backend: everything here is triangles and lines with blending, depth testing and
+// sampling, which a CPU rasteriser can do; the shaders are small enough to have hand-written CPU versions.
+#include "ssx/host/gfx_player.h"
+
+#include "ssx/core/log.h"
+#include "ssx/platform/filesystem.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <format>
+#include <unordered_map>
+#include <vector>
+
+namespace ssx::host {
+namespace {
+
+constexpr rhi::Format kColourFormat = rhi::Format::RGBA8_Unorm;
+constexpr rhi::Format kDepthFormat = rhi::Format::D32_Float;
+
+// The shaders' uniform blocks (host/shaders/*.hlsl), 16-byte multiples.
+struct DrawUniforms {
+  i32 textured;
+  i32 combine;
+  i32 textureAlpha;
+  i32 lightmap;
+  i32 alphaTest;
+  float alphaRef;
+  float colourScale;
+  float alphaScale;
+  i32 rgbFromAlpha;
+  float unused[3];
+};
+static_assert(sizeof(DrawUniforms) % 16 == 0);
+
+struct PostUniforms {
+  float scale[4];
+  float add[4];
+  float fill[4];
+  i32 mode;
+  float unused[3];
+};
+static_assert(sizeof(PostUniforms) % 16 == 0);
+
+struct FogUniforms {
+  float indexScale;
+  float nearIndex;
+  float farIndex;
+  float exponent;
+  float density;
+  float colour[3];
+};
+static_assert(sizeof(FogUniforms) % 16 == 0);
+
+enum class Program : u8 { Draw, Post, Fog };
+
+// Everything a pipeline depends on, packed for hashing.
+struct PipelineKey {
+  Program program = Program::Draw;
+  bool lines = false;
+  bool blend = false;
+  rhi::BlendState blendState;
+  rhi::DepthState depth;
+  rhi::Format colour = kColourFormat;
+  rhi::Format depthFormat = rhi::Format::Undefined;
+
+  u64 Pack() const {
+    u64 k = static_cast<u64>(program);
+    auto put = [&k](u64 v, int bits) { k = (k << bits) | v; };
+    put(lines, 1);
+    put(blend, 1);
+    put(static_cast<u64>(blendState.colorOp), 3);
+    put(static_cast<u64>(blendState.srcColor), 4);
+    put(static_cast<u64>(blendState.dstColor), 4);
+    put(static_cast<u64>(blendState.alphaOp), 3);
+    put(static_cast<u64>(blendState.srcAlpha), 4);
+    put(static_cast<u64>(blendState.dstAlpha), 4);
+    put(depth.test, 1);
+    put(depth.write, 1);
+    put(static_cast<u64>(depth.compare), 3);
+    put(static_cast<u64>(colour), 4);
+    put(static_cast<u64>(depthFormat), 4);
+    return k;
+  }
+};
+
+rhi::BlendFactor ToRhi(u8 f) {
+  switch (f) {
+    case SSX_GFX_BLEND_ZERO: return rhi::BlendFactor::Zero;
+    case SSX_GFX_BLEND_ONE: return rhi::BlendFactor::One;
+    case SSX_GFX_BLEND_SRC_ALPHA: return rhi::BlendFactor::SrcAlpha;
+    case SSX_GFX_BLEND_ONE_MINUS_SRC_ALPHA: return rhi::BlendFactor::OneMinusSrcAlpha;
+    case SSX_GFX_BLEND_DST_ALPHA: return rhi::BlendFactor::DstAlpha;
+    case SSX_GFX_BLEND_ONE_MINUS_DST_ALPHA: return rhi::BlendFactor::OneMinusDstAlpha;
+    case SSX_GFX_BLEND_DST_COLOR: return rhi::BlendFactor::DstColor;
+    case SSX_GFX_BLEND_CONSTANT: return rhi::BlendFactor::Constant;
+    case SSX_GFX_BLEND_ONE_MINUS_CONSTANT: return rhi::BlendFactor::OneMinusConstant;
+    default: return rhi::BlendFactor::One;
+  }
+}
+
+rhi::BlendOp ToRhiOp(u8 op) {
+  switch (op) {
+    case SSX_GFX_BLEND_SUBTRACT: return rhi::BlendOp::Subtract;
+    case SSX_GFX_BLEND_REVERSE_SUBTRACT: return rhi::BlendOp::ReverseSubtract;
+    default: return rhi::BlendOp::Add;
+  }
+}
+
+rhi::CompareOp ToRhiCompare(u8 c) {
+  switch (c) {
+    case SSX_GFX_COMPARE_NEVER: return rhi::CompareOp::Never;
+    case SSX_GFX_COMPARE_LESS: return rhi::CompareOp::Less;
+    case SSX_GFX_COMPARE_LESS_EQUAL: return rhi::CompareOp::LessOrEqual;
+    case SSX_GFX_COMPARE_GREATER: return rhi::CompareOp::Greater;
+    case SSX_GFX_COMPARE_GREATER_EQUAL: return rhi::CompareOp::GreaterOrEqual;
+    case SSX_GFX_COMPARE_EQUAL: return rhi::CompareOp::Equal;
+    case SSX_GFX_COMPARE_NOT_EQUAL: return rhi::CompareOp::NotEqual;
+    default: return rhi::CompareOp::Always;
+  }
+}
+
+bool UsesConstant(u8 f) { return f == SSX_GFX_BLEND_CONSTANT || f == SSX_GFX_BLEND_ONE_MINUS_CONSTANT; }
+
+bool LoadShader(rhi::Device& device, const std::string& shaderDir, const char* baseName, rhi::ShaderStage stage,
+                u32 numSamplers, u32 numUniformBuffers, rhi::ShaderHandle& out) {
+  const bool vertex = stage == rhi::ShaderStage::Vertex;
+  rhi::ShaderDesc desc;
+  desc.stage = stage;
+  desc.entryPoint = vertex ? "VSMain" : "PSMain";
+  desc.numSamplers = numSamplers;
+  desc.numUniformBuffers = numUniformBuffers;
+  desc.debugName = baseName;
+  const char* extension = nullptr;
+  switch (device.GetShaderFormat()) {
+    case rhi::ShaderFormat::None: {
+      static const u32 kDummy = 0;  // the null backend ignores shader code
+      desc.code = &kDummy;
+      desc.codeSize = sizeof(kDummy);
+      out = device.CreateShader(desc);
+      return out.IsValid();
+    }
+    case rhi::ShaderFormat::SPIRV: extension = "spv"; break;
+    case rhi::ShaderFormat::DXIL: extension = "dxil"; break;
+    case rhi::ShaderFormat::MSL:
+      log::Error("Metal shaders are not built yet");
+      return false;
+  }
+  const std::string path = platform::JoinPath(shaderDir, std::format("{}.{}.{}", baseName, vertex ? "vert" : "frag", extension));
+  std::vector<u8> bytes;
+  if (!platform::ReadFile(path, bytes)) {
+    log::Error("Cannot read shader '{}'", path);
+    return false;
+  }
+  desc.code = bytes.data();
+  desc.codeSize = bytes.size();
+  out = device.CreateShader(desc);
+  return out.IsValid();
+}
+
+struct GameTexture {
+  rhi::TextureHandle handle;
+  i32 width = 0;
+  i32 height = 0;
+  bool renderTarget = false;
+  bool mipmaps = false;
+};
+
+}  // namespace
+
+struct GfxPlayer::Impl {
+  explicit Impl(rhi::Device& d) : device(d) {}
+  ~Impl();
+
+  rhi::Device& device;
+  rhi::ShaderHandle drawVs, drawFs, postVs, postFs, fogVs, fogFs;
+  std::unordered_map<u64, rhi::PipelineHandle> pipelines;
+  std::unordered_map<u32, rhi::SamplerHandle> samplers;
+  std::vector<GameTexture> textures = std::vector<GameTexture>(SSX_GFX_MAX_TEXTURES);
+  rhi::TextureHandle white;
+  rhi::BufferHandle vertices, indices;
+  u64 vertexCapacity = 0, indexCapacity = 0;
+
+  int renderScale = 3;
+  i32 frameWidth = 0, frameHeight = 0;     // the module's frame size
+  u32 targetWidth = 0, targetHeight = 0;   // ours (frame * renderScale)
+  rhi::TextureHandle frameColour, frameDepth, frameCopy, picture;
+  bool hasPicture = false;
+  bool warnedFeedback = false;
+
+  rhi::PipelineHandle Pipeline(const PipelineKey& key);
+  rhi::SamplerHandle Sampler(bool clampU, bool clampV, bool linearMin, bool linearMag, bool mipmap);
+  void EnsureTargets(i32 width, i32 height);
+  void EnsureBuffers(const SsxGfxFrame& frame);
+  void ApplyTextureCommands(rhi::CommandList& cl, const SsxGfxFrame& frame);
+  rhi::TextureHandle TargetTexture(i32 target) const;
+  void BeginTarget(rhi::CommandList& cl, i32 target, rhi::LoadOp load, bool withDepth);
+  void ScissorRect(rhi::CommandList& cl, i32 target, const i32 rect[4]);
+  void RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, const SsxGfxPass& pass);
+  void RunClear(rhi::CommandList& cl, const SsxGfxPass& pass);
+  void RunGrab(rhi::CommandList& cl, const SsxGfxPass& pass);
+  void RunFog(rhi::CommandList& cl, const SsxGfxPass& pass);
+  void RunTint(rhi::CommandList& cl, const SsxGfxPass& pass);
+  void Copy(rhi::CommandList& cl, rhi::TextureHandle source, rhi::Format format, const float scale[4], const float add[3],
+            bool linear);
+  void Fill(rhi::CommandList& cl, rhi::Format format, const float colour[4]);
+};
+
+GfxPlayer::Impl::~Impl() {
+  for (auto& [key, p] : pipelines) device.DestroyPipeline(p);
+  for (auto& [key, s] : samplers) device.DestroySampler(s);
+  for (GameTexture& t : textures) {
+    if (t.handle) device.DestroyTexture(t.handle);
+  }
+  for (rhi::TextureHandle t : {white, frameColour, frameDepth, frameCopy, picture}) {
+    if (t) device.DestroyTexture(t);
+  }
+  if (vertices) device.DestroyBuffer(vertices);
+  if (indices) device.DestroyBuffer(indices);
+  for (rhi::ShaderHandle s : {drawVs, drawFs, postVs, postFs, fogVs, fogFs}) {
+    if (s) device.DestroyShader(s);
+  }
+}
+
+rhi::PipelineHandle GfxPlayer::Impl::Pipeline(const PipelineKey& key) {
+  const u64 packed = key.Pack();
+  auto it = pipelines.find(packed);
+  if (it != pipelines.end()) return it->second;
+  rhi::GraphicsPipelineDesc desc;
+  desc.primitive = key.lines ? rhi::PrimitiveType::LineList : rhi::PrimitiveType::TriangleList;
+  desc.blend = key.blend ? rhi::BlendMode::Custom : rhi::BlendMode::Opaque;
+  desc.blendState = key.blendState;
+  desc.depth = key.depth;
+  desc.colorFormat = key.colour;
+  desc.depthFormat = key.depthFormat;
+  switch (key.program) {
+    case Program::Draw:
+      desc.vertexShader = drawVs;
+      desc.fragmentShader = drawFs;
+      desc.vertexStride = sizeof(SsxGfxVertex);
+      desc.vertexAttributes = {
+          {0, rhi::VertexFormat::Float4, offsetof(SsxGfxVertex, x)},
+          {1, rhi::VertexFormat::Float2, offsetof(SsxGfxVertex, u)},
+          {2, rhi::VertexFormat::Float4, offsetof(SsxGfxVertex, r)},
+          {3, rhi::VertexFormat::Float2, offsetof(SsxGfxVertex, u1)},
+      };
+      desc.debugName = "game draw";
+      break;
+    case Program::Post:
+      desc.vertexShader = postVs;
+      desc.fragmentShader = postFs;
+      desc.debugName = "game post";
+      break;
+    case Program::Fog:
+      desc.vertexShader = fogVs;
+      desc.fragmentShader = fogFs;
+      desc.debugName = "game fog";
+      break;
+  }
+  const rhi::PipelineHandle p = device.CreateGraphicsPipeline(desc);
+  pipelines.emplace(packed, p);
+  return p;
+}
+
+rhi::SamplerHandle GfxPlayer::Impl::Sampler(bool clampU, bool clampV, bool linearMin, bool linearMag, bool mipmap) {
+  const u32 key = (clampU ? 1u : 0u) | (clampV ? 2u : 0u) | (linearMin ? 4u : 0u) | (linearMag ? 8u : 0u) | (mipmap ? 16u : 0u);
+  auto it = samplers.find(key);
+  if (it != samplers.end()) return it->second;
+  rhi::SamplerDesc desc;
+  desc.minFilter = linearMin ? rhi::Filter::Linear : rhi::Filter::Nearest;
+  desc.magFilter = linearMag ? rhi::Filter::Linear : rhi::Filter::Nearest;
+  desc.mipmapMode = mipmap ? rhi::MipmapMode::Linear : rhi::MipmapMode::None;
+  desc.addressModeU = clampU ? rhi::AddressMode::ClampToEdge : rhi::AddressMode::Repeat;
+  desc.addressModeV = clampV ? rhi::AddressMode::ClampToEdge : rhi::AddressMode::Repeat;
+  desc.debugName = "game sampler";
+  const rhi::SamplerHandle s = device.CreateSampler(desc);
+  samplers.emplace(key, s);
+  return s;
+}
+
+void GfxPlayer::Impl::EnsureTargets(i32 width, i32 height) {
+  const u32 w = static_cast<u32>(std::max(width, 1) * renderScale);
+  const u32 h = static_cast<u32>(std::max(height, 1) * renderScale);
+  frameWidth = width;
+  frameHeight = height;
+  if (frameColour && w == targetWidth && h == targetHeight) return;
+  for (rhi::TextureHandle* t : {&frameColour, &frameDepth, &frameCopy, &picture}) {
+    if (*t) device.DestroyTexture(*t);
+  }
+  const rhi::TextureUsage colour = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget;
+  frameColour = device.CreateTexture({.width = w, .height = h, .format = kColourFormat, .usage = colour, .debugName = "game frame"});
+  frameDepth = device.CreateTexture({.width = w,
+                                     .height = h,
+                                     .format = kDepthFormat,
+                                     .usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::DepthTarget,
+                                     .debugName = "game depth"});
+  frameCopy = device.CreateTexture({.width = w, .height = h, .format = kColourFormat, .usage = colour, .debugName = "game frame copy"});
+  picture = device.CreateTexture({.width = w, .height = h, .format = kColourFormat, .usage = colour, .debugName = "game picture"});
+  targetWidth = w;
+  targetHeight = h;
+  hasPicture = false;
+}
+
+void GfxPlayer::Impl::EnsureBuffers(const SsxGfxFrame& frame) {
+  const u64 vbytes = static_cast<u64>(frame.vertex_count) * sizeof(SsxGfxVertex);
+  const u64 ibytes = static_cast<u64>(frame.index_count) * sizeof(u32);
+  if (vbytes > vertexCapacity) {
+    if (vertices) device.DestroyBuffer(vertices);
+    vertexCapacity = std::max<u64>(vbytes, vertexCapacity * 2);
+    vertices = device.CreateBuffer({.size = vertexCapacity, .usage = rhi::BufferUsage::Vertex, .debugName = "game vertices"});
+  }
+  if (ibytes > indexCapacity) {
+    if (indices) device.DestroyBuffer(indices);
+    indexCapacity = std::max<u64>(ibytes, indexCapacity * 2);
+    indices = device.CreateBuffer({.size = indexCapacity, .usage = rhi::BufferUsage::Index, .debugName = "game indices"});
+  }
+}
+
+void GfxPlayer::Impl::ApplyTextureCommands(rhi::CommandList& cl, const SsxGfxFrame& frame) {
+  std::vector<rhi::TextureHandle> clears;
+  std::vector<rhi::TextureHandle> mips;
+  for (u32 i = 0; i < frame.texture_count; ++i) {
+    const SsxGfxTextureCommand& c = frame.textures[i];
+    if (c.id < 0 || c.id >= SSX_GFX_MAX_TEXTURES) continue;
+    GameTexture& t = textures[static_cast<size_t>(c.id)];
+    switch (c.op) {
+      case SSX_GFX_TEXTURE_CREATE: {
+        if (t.handle) device.DestroyTexture(t.handle);
+        t = {};
+        if (c.width <= 0 || c.height <= 0) break;
+        u32 levels = 1;
+        if (c.mipmaps) {
+          levels = 1 + static_cast<u32>(std::floor(std::log2(static_cast<double>(std::max(c.width, c.height)))));
+        }
+        rhi::TextureUsage usage = rhi::TextureUsage::Sampled;
+        if (c.render_target || levels > 1) usage = usage | rhi::TextureUsage::ColorTarget;
+        t.handle = device.CreateTexture({.width = static_cast<u32>(c.width),
+                                         .height = static_cast<u32>(c.height),
+                                         .format = kColourFormat,
+                                         .usage = usage,
+                                         .mipLevels = levels,
+                                         .debugName = "game texture"});
+        t.width = c.width;
+        t.height = c.height;
+        t.renderTarget = c.render_target != 0;
+        t.mipmaps = levels > 1;
+        if (t.renderTarget) clears.push_back(t.handle);
+        break;
+      }
+      case SSX_GFX_TEXTURE_UPLOAD:
+        if (t.handle && c.pixels && c.width == t.width && c.height == t.height) {
+          const size_t bytes = static_cast<size_t>(c.width) * static_cast<size_t>(c.height) * 4;
+          device.UpdateTexture(t.handle, {0, 0, static_cast<u32>(c.width), static_cast<u32>(c.height)}, c.pixels, bytes);
+          if (t.mipmaps) mips.push_back(t.handle);
+        }
+        break;
+      case SSX_GFX_TEXTURE_DESTROY:
+        if (t.handle) device.DestroyTexture(t.handle);
+        t = {};
+        break;
+      default: break;
+    }
+  }
+  for (rhi::TextureHandle h : mips) cl.GenerateMipmaps(h);
+  // New render targets start out clear.
+  for (rhi::TextureHandle h : clears) {
+    rhi::RenderPassDesc pass;
+    pass.color = h;
+    pass.colorLoad = rhi::LoadOp::Clear;
+    pass.clear = {0.0f, 0.0f, 0.0f, 0.0f};
+    cl.BeginRendering(pass);
+    cl.EndRendering();
+  }
+}
+
+rhi::TextureHandle GfxPlayer::Impl::TargetTexture(i32 target) const {
+  if (target < 0) return frameColour;
+  if (target >= SSX_GFX_MAX_TEXTURES) return {};
+  const GameTexture& t = textures[static_cast<size_t>(target)];
+  return t.renderTarget ? t.handle : rhi::TextureHandle{};
+}
+
+void GfxPlayer::Impl::BeginTarget(rhi::CommandList& cl, i32 target, rhi::LoadOp load, bool withDepth) {
+  rhi::RenderPassDesc pass;
+  pass.color = TargetTexture(target);
+  pass.colorLoad = load;
+  if (withDepth && target < 0) {
+    pass.depth = frameDepth;
+    pass.depthLoad = rhi::LoadOp::Load;
+  }
+  cl.BeginRendering(pass);
+}
+
+// A rectangle in the target's own pixels as a scissor on our texture (the frame is renderScale times larger).
+void GfxPlayer::Impl::ScissorRect(rhi::CommandList& cl, i32 target, const i32 rect[4]) {
+  i32 tw, th, scale;
+  if (target < 0) {
+    tw = static_cast<i32>(targetWidth);
+    th = static_cast<i32>(targetHeight);
+    scale = renderScale;
+  } else {
+    const GameTexture& t = textures[static_cast<size_t>(target)];
+    tw = t.width;
+    th = t.height;
+    scale = 1;
+  }
+  if (rect[2] <= 0 || rect[3] <= 0) {
+    cl.SetScissor(0, 0, static_cast<u32>(tw), static_cast<u32>(th));
+    return;
+  }
+  const i32 x0 = std::clamp(rect[0] * scale, 0, tw);
+  const i32 y0 = std::clamp(rect[1] * scale, 0, th);
+  const i32 x1 = std::clamp((rect[0] + rect[2]) * scale, 0, tw);
+  const i32 y1 = std::clamp((rect[1] + rect[3]) * scale, 0, th);
+  cl.SetScissor(x0, y0, static_cast<u32>(std::max(x1 - x0, 0)), static_cast<u32>(std::max(y1 - y0, 0)));
+}
+
+void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, const SsxGfxPass& pass) {
+  const rhi::TextureHandle target = TargetTexture(pass.target);
+  if (!target) return;
+  const bool toFrame = pass.target < 0;
+  BeginTarget(cl, pass.target, rhi::LoadOp::Load, true);
+  cl.SetVertexBuffer(vertices, 0);
+  cl.SetIndexBuffer(indices, 0, rhi::IndexType::U32);
+  rhi::PipelineHandle bound;
+  for (u32 i = pass.first; i < pass.first + pass.count && i < frame.draw_count; ++i) {
+    const SsxGfxDraw& d = frame.draws[i];
+    if (d.index_count == 0 || d.first_index + d.index_count > frame.index_count) continue;
+    if (d.scissor[2] <= 0 && d.scissor[0] < 0) continue;  // an empty scissor
+    // A target is never sampled while it is drawn into.
+    if ((d.texture0 >= 0 && d.texture0 == pass.target) || (d.lightmap && d.texture1 == pass.target)) {
+      if (!warnedFeedback) {
+        warnedFeedback = true;
+        log::Warn("Game draw samples the texture it draws into; left out");
+      }
+      continue;
+    }
+    PipelineKey key;
+    key.program = Program::Draw;
+    key.lines = d.lines != 0;
+    key.blend = d.blend != 0;
+    if (key.blend) {
+      key.blendState = {ToRhiOp(d.blend_op), ToRhi(d.blend_src), ToRhi(d.blend_dst),
+                        ToRhiOp(d.alpha_op), ToRhi(d.alpha_src), ToRhi(d.alpha_dst)};
+    }
+    if (toFrame) {
+      key.depthFormat = kDepthFormat;
+      key.depth.test = d.depth_test != SSX_GFX_COMPARE_ALWAYS;
+      key.depth.compare = ToRhiCompare(d.depth_test);
+      key.depth.write = d.depth_write != 0;
+    }
+    const rhi::PipelineHandle p = Pipeline(key);
+    if (!p) continue;
+    if (!(p == bound)) {
+      cl.SetPipeline(p);
+      bound = p;
+    }
+    if (key.blend && (UsesConstant(d.blend_src) || UsesConstant(d.blend_dst) || UsesConstant(d.alpha_src) ||
+                      UsesConstant(d.alpha_dst))) {
+      cl.SetBlendConstant(d.blend_constant, d.blend_constant, d.blend_constant, d.blend_constant);
+    }
+    rhi::TextureSamplerBinding bindings[2] = {{white, Sampler(true, true, false, false, false)},
+                                              {white, Sampler(true, true, false, false, false)}};
+    const GameTexture* t0 = d.texture0 >= 0 && d.texture0 < SSX_GFX_MAX_TEXTURES ? &textures[static_cast<size_t>(d.texture0)] : nullptr;
+    const bool textured = t0 && t0->handle;
+    if (textured) {
+      bindings[0] = {t0->handle, Sampler(d.wrap_u == SSX_GFX_WRAP_CLAMP, d.wrap_v == SSX_GFX_WRAP_CLAMP, d.linear_min != 0,
+                                         d.linear_mag != 0, d.mipmap != 0 && t0->mipmaps)};
+    }
+    const GameTexture* t1 = d.lightmap && d.texture1 >= 0 && d.texture1 < SSX_GFX_MAX_TEXTURES ? &textures[static_cast<size_t>(d.texture1)] : nullptr;
+    const bool lightmap = t1 && t1->handle;
+    if (lightmap) {
+      bindings[1] = {t1->handle, Sampler(true, true, d.linear_min1 != 0, d.linear_mag1 != 0, d.mipmap1 != 0 && t1->mipmaps)};
+    }
+    cl.SetFragmentSamplers(0, bindings, 2);
+    DrawUniforms u{};
+    u.textured = textured ? 1 : 0;
+    u.combine = d.combine;
+    u.textureAlpha = d.texture_alpha;
+    u.lightmap = lightmap ? 1 : 0;
+    u.alphaTest = d.alpha_test;
+    u.alphaRef = d.alpha_ref;
+    u.colourScale = d.colour_scale;
+    u.alphaScale = d.alpha_scale;
+    u.rgbFromAlpha = d.rgb_from_alpha;
+    cl.PushFragmentUniforms(0, &u, sizeof(u));
+    ScissorRect(cl, pass.target, d.scissor);
+    cl.DrawIndexed(d.index_count, d.first_index, 0);
+  }
+  cl.EndRendering();
+}
+
+void GfxPlayer::Impl::Fill(rhi::CommandList& cl, rhi::Format format, const float colour[4]) {
+  PipelineKey key;
+  key.program = Program::Post;
+  key.colour = format;
+  cl.SetPipeline(Pipeline(key));
+  const rhi::TextureSamplerBinding binding{white, Sampler(true, true, false, false, false)};
+  cl.SetFragmentSamplers(0, &binding, 1);
+  PostUniforms u{};
+  std::memcpy(u.fill, colour, sizeof(u.fill));
+  u.mode = 1;
+  cl.PushFragmentUniforms(0, &u, sizeof(u));
+  cl.Draw(3, 0);
+}
+
+void GfxPlayer::Impl::Copy(rhi::CommandList& cl, rhi::TextureHandle source, rhi::Format format, const float scale[4],
+                           const float add[3], bool linear) {
+  PipelineKey key;
+  key.program = Program::Post;
+  key.colour = format;
+  cl.SetPipeline(Pipeline(key));
+  const rhi::TextureSamplerBinding binding{source, Sampler(true, true, linear, linear, false)};
+  cl.SetFragmentSamplers(0, &binding, 1);
+  PostUniforms u{};
+  std::memcpy(u.scale, scale, sizeof(u.scale));
+  if (add) std::memcpy(u.add, add, 3 * sizeof(float));
+  u.mode = 0;
+  cl.PushFragmentUniforms(0, &u, sizeof(u));
+  cl.Draw(3, 0);
+}
+
+void GfxPlayer::Impl::RunClear(rhi::CommandList& cl, const SsxGfxPass& pass) {
+  const rhi::TextureHandle target = TargetTexture(pass.target);
+  if (!target) return;
+  if (pass.rect[2] <= 0 || pass.rect[3] <= 0) {
+    rhi::RenderPassDesc rp;
+    rp.color = target;
+    rp.colorLoad = rhi::LoadOp::Clear;
+    rp.clear = {pass.colour[0], pass.colour[1], pass.colour[2], pass.colour[3]};
+    if (pass.target < 0) {
+      rp.depth = frameDepth;
+      rp.depthLoad = rhi::LoadOp::Clear;
+      rp.clearDepth = 1.0f;
+    }
+    cl.BeginRendering(rp);
+    cl.EndRendering();
+    return;
+  }
+  BeginTarget(cl, pass.target, rhi::LoadOp::Load, false);
+  ScissorRect(cl, pass.target, pass.rect);
+  Fill(cl, kColourFormat, pass.colour);
+  cl.EndRendering();
+}
+
+void GfxPlayer::Impl::RunGrab(rhi::CommandList& cl, const SsxGfxPass& pass) {
+  const rhi::TextureHandle target = TargetTexture(pass.target);
+  if (!target || pass.target < 0) return;
+  BeginTarget(cl, pass.target, rhi::LoadOp::Load, false);
+  if (hasPicture) {
+    const float scale[4] = {1.0f, 1.0f, 1.0f, pass.colour[3]};
+    Copy(cl, picture, kColourFormat, scale, nullptr, true);
+  } else {
+    const float black[4] = {0.0f, 0.0f, 0.0f, pass.colour[3]};
+    Fill(cl, kColourFormat, black);
+  }
+  cl.EndRendering();
+}
+
+void GfxPlayer::Impl::RunFog(rhi::CommandList& cl, const SsxGfxPass& pass) {
+  BeginTarget(cl, -1, rhi::LoadOp::Load, false);
+  ScissorRect(cl, -1, pass.rect);
+  PipelineKey key;
+  key.program = Program::Fog;
+  key.blend = true;
+  // colour * w + fog * (1 - w), with w the shader's alpha; the frame's alpha is kept.
+  key.blendState = {rhi::BlendOp::Add, rhi::BlendFactor::OneMinusSrcAlpha, rhi::BlendFactor::SrcAlpha,
+                    rhi::BlendOp::Add, rhi::BlendFactor::Zero, rhi::BlendFactor::One};
+  cl.SetPipeline(Pipeline(key));
+  const rhi::TextureSamplerBinding binding{frameDepth, Sampler(true, true, false, false, false)};
+  cl.SetFragmentSamplers(0, &binding, 1);
+  FogUniforms u{};
+  u.indexScale = pass.fog_index_scale;
+  u.nearIndex = pass.fog_near;
+  u.farIndex = pass.fog_far;
+  u.exponent = static_cast<float>(pass.fog_exponent);
+  u.density = pass.fog_density;
+  std::memcpy(u.colour, pass.colour, sizeof(u.colour));
+  cl.PushFragmentUniforms(0, &u, sizeof(u));
+  cl.Draw(3, 0);
+  cl.EndRendering();
+}
+
+void GfxPlayer::Impl::RunTint(rhi::CommandList& cl, const SsxGfxPass& pass) {
+  // The frame copied aside, then drawn back through the tint.
+  rhi::RenderPassDesc copy;
+  copy.color = frameCopy;
+  copy.colorLoad = rhi::LoadOp::DontCare;
+  cl.BeginRendering(copy);
+  const float one[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+  Copy(cl, frameColour, kColourFormat, one, nullptr, false);
+  cl.EndRendering();
+  BeginTarget(cl, -1, rhi::LoadOp::Load, false);
+  ScissorRect(cl, -1, pass.rect);
+  const float scale[4] = {pass.tint_scale[0], pass.tint_scale[1], pass.tint_scale[2], pass.colour[3]};
+  Copy(cl, frameCopy, kColourFormat, scale, pass.tint_add, false);
+  cl.EndRendering();
+}
+
+GfxPlayer::GfxPlayer(rhi::Device& device) : impl_(std::make_unique<Impl>(device)) {}
+GfxPlayer::~GfxPlayer() = default;
+
+bool GfxPlayer::Init(const std::string& shaderDir) {
+  Impl& s = *impl_;
+  if (!LoadShader(s.device, shaderDir, "game_draw", rhi::ShaderStage::Vertex, 0, 0, s.drawVs)) return false;
+  if (!LoadShader(s.device, shaderDir, "game_draw", rhi::ShaderStage::Fragment, 2, 1, s.drawFs)) return false;
+  if (!LoadShader(s.device, shaderDir, "game_post", rhi::ShaderStage::Vertex, 0, 0, s.postVs)) return false;
+  if (!LoadShader(s.device, shaderDir, "game_post", rhi::ShaderStage::Fragment, 1, 1, s.postFs)) return false;
+  if (!LoadShader(s.device, shaderDir, "game_fog", rhi::ShaderStage::Vertex, 0, 0, s.fogVs)) return false;
+  if (!LoadShader(s.device, shaderDir, "game_fog", rhi::ShaderStage::Fragment, 1, 1, s.fogFs)) return false;
+  s.white = s.device.CreateTexture({.width = 1, .height = 1, .format = kColourFormat, .debugName = "game white"});
+  const u8 white[4] = {255, 255, 255, 255};
+  s.device.UpdateTexture(s.white, {0, 0, 1, 1}, white, sizeof(white));
+  return true;
+}
+
+void GfxPlayer::SetRenderScale(int scale) { impl_->renderScale = std::clamp(scale, 1, 8); }
+
+bool GfxPlayer::HasPicture() const { return impl_->hasPicture; }
+
+void GfxPlayer::Play(rhi::CommandList& cl, const SsxGfxFrame& frame) {
+  Impl& s = *impl_;
+  s.EnsureTargets(frame.width, frame.height);
+  s.EnsureBuffers(frame);
+  if (frame.vertex_count > 0) cl.UploadBuffer(s.vertices, 0, frame.vertices, frame.vertex_count * sizeof(SsxGfxVertex));
+  if (frame.index_count > 0) cl.UploadBuffer(s.indices, 0, frame.indices, frame.index_count * sizeof(u32));
+  s.ApplyTextureCommands(cl, frame);
+  for (u32 i = 0; i < frame.pass_count; ++i) {
+    const SsxGfxPass& pass = frame.passes[i];
+    switch (pass.kind) {
+      case SSX_GFX_PASS_DRAWS: s.RunDraws(cl, frame, pass); break;
+      case SSX_GFX_PASS_CLEAR: s.RunClear(cl, pass); break;
+      case SSX_GFX_PASS_GRAB: s.RunGrab(cl, pass); break;
+      case SSX_GFX_PASS_FOG: s.RunFog(cl, pass); break;
+      case SSX_GFX_PASS_TINT: s.RunTint(cl, pass); break;
+      default: break;
+    }
+  }
+  if (!frame.skip || !s.hasPicture) {
+    rhi::RenderPassDesc rp;
+    rp.color = s.picture;
+    rp.colorLoad = rhi::LoadOp::DontCare;
+    cl.BeginRendering(rp);
+    const float scale[4] = {frame.display_scale[0], frame.display_scale[1], frame.display_scale[2], 1.0f};
+    s.Copy(cl, s.frameColour, kColourFormat, scale, nullptr, false);
+    cl.EndRendering();
+    s.hasPicture = true;
+  }
+}
+
+void GfxPlayer::DrawPicture(rhi::CommandList& cl, float x, float y, float width, float height) {
+  Impl& s = *impl_;
+  if (!s.hasPicture) return;
+  u32 bw = 0, bh = 0;
+  s.device.GetBackbufferSize(bw, bh);
+  cl.SetViewport(x, y, width, height);
+  cl.SetScissor(static_cast<i32>(x), static_cast<i32>(y), static_cast<u32>(width), static_cast<u32>(height));
+  const float one[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+  s.Copy(cl, s.picture, s.device.GetBackbufferFormat(), one, nullptr, true);
+  cl.SetViewport(0.0f, 0.0f, static_cast<float>(bw), static_cast<float>(bh));
+  cl.SetScissor(0, 0, bw, bh);
+}
+
+}  // namespace ssx::host
