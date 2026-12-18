@@ -9,9 +9,16 @@ Every dependency is pinned. Add new ones only with a stated reason and a licence
 | [SSX-Library](https://github.com/GlitcherOG/SSX-Library) | commit `2284c864b7065dc6d977220c8cdb309baa6a98c3` | GPL-3.0 | Git submodule at `third_party/SSX-Library` (not built; C#) | Reference for SSX file formats; ported code names its source files (`games/common/`) |
 | [Barlow Condensed](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) (Regular, SemiBold, Bold) | google/fonts commit `06bfe0d62a98375cb09c942fa18e68bd32cff057` | SIL Open Font License 1.1 (`assets/fonts/OFL.txt`) | Vendored in `assets/fonts/` | Launcher UI text |
 
+Game sources and port code (ADR 0005):
+
+- **[SSX3Decomp](https://github.com/GlitcherOG/SSX3Decomp)**: pinned in `games/ssx3/decomp/upstream.lock`, cloned by the developer into `upstream/ssx3` (gitignored, never committed or vendored). It has no licence file yet; it is the project owner's.
+- **SSX3AR** (the project owner's Meta Quest port of the decomp, not published): its desktop port layer is copied into `games/ssx3/port` (its `port/core`, `vfs`, `sce`, `include` and `game`, without the OpenGL and AR parts), its edits to the game's files are `games/ssx3/decomp/port.patch`, and its preparation scripts are in `tools/ssx3`. Brought in at its owner's request. It has no licence file; the owner still needs to state its licence (GPL-3.0 or compatible, ADR 0003).
+
 Build-time tools that are **not** vendored and must be installed by the developer:
 
 - **Vulkan SDK** (tested with 1.4.357.0): only for `dxc` (HLSL to SPIR-V and signed DXIL) and the Vulkan validation layer used by SDL_GPU's debug mode. No Vulkan library is linked.
-- **Visual Studio** with the C++ workload (tested with Visual Studio 18, MSVC 14.51). Its bundled CMake and Ninja are used.
+- **LLVM** (clang, lld; tested with 23.1.7), only to build game modules from decomps (`SSX_LLVM_DIR`).
+- **Python 3** (tested with 3.13), only to prepare the SSX 3 sources (`tools/ssx3`).
+- **Visual Studio** with the C++ workload (tested with Visual Studio 18, MSVC 14.52). Its bundled CMake and Ninja are used.
 
 Nothing here contains game data.

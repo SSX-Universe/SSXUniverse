@@ -139,10 +139,10 @@ Importers live with their title under `games/<title>/`. The shared pieces (image
 
 Goal: a stable module boundary, proven with a fake game before the real one.
 
-- [ ] Define the host API: lifecycle (load, init, update, render, suspend, shutdown), graphics access, audio, input, VFS, timing, logging. Games render into the launcher's picture area, which already honours the player's aspect ratio setting (4:3 for the original look)
-- [ ] ABI strategy: C-compatible function table with explicit versioning
-- [ ] Module loader: dynamic loading where allowed, static linking as an option for platforms that forbid it
-- [ ] State isolation and clean unload (a game must not leave global state behind that breaks the next launch)
+- [~] Define the host API: lifecycle (load, init, update, render, suspend, shutdown), graphics access, audio, input, VFS, timing, logging. Games render into the launcher's picture area, which already honours the player's aspect ratio setting (4:3 for the original look). Version 1 (`host/include/ssx/host/host_api.h`, ADR 0005) was built for SSX 3: a module's `run` owns its own loop on a game thread and hands over one frame at a time as a fixed-function command stream that the host plays back through the RHI (`host/src/gfx_player.cpp`). It also covers abstract pads, pulled audio, install and save folders, the game's options, logging and the low-memory window. Not yet: suspend, file access through the host, timing, motion and pointer input, and programmable shaders
+- [x] ABI strategy: C-compatible function table with explicit versioning (size-checked tables, `SSX_HOST_API_VERSION`)
+- [~] Module loader: dynamic loading where allowed, static linking as an option for platforms that forbid it. Done: Windows DLLs, optionally into the reserved low-memory slot (`platform::LoadDynamicLibrary`). Static linking is not built yet
+- [~] State isolation and clean unload (a game must not leave global state behind that breaks the next launch). SSX 3 cannot be unloaded: leaving it starts the launcher again in a new process (the "Decomp isolation" fallback, ADR 0005)
 - [ ] Stub game exercising the full lifecycle, used in tests
 - [ ] Decision record on failure handling: what happens if a game crashes or hangs
 
@@ -152,13 +152,14 @@ Exit criteria: the stub game launches from the launcher, renders, plays sound, r
 
 Goal: SSX 3 running as a hosted module. It goes first because its decomp is the only source work in progress, and it proves the host API against a real game. Scope depends heavily on the state of the decomp.
 
-- [ ] Bring the decomp in as a clearly separated component (submodule, subtree or sibling repo, per ADR)
-- [ ] Map the decomp's platform and graphics calls onto the host API and RHI via a shim layer in `games/ssx3/`
-- [ ] Keep decomp source changes minimal and upstreamable; put adaptation in shims
+- [x] Bring the decomp in as a clearly separated component: a local clone in `upstream/ssx3` (never pushed), pinned in `games/ssx3/decomp/upstream.lock` and prepared at build time by `tools/ssx3/prepare.py`, with the port's edits in `port.patch` (ADR 0005)
+- [x] Map the decomp's platform and graphics calls onto the host API and RHI via a shim layer in `games/ssx3/`: SSX3AR's native port (`games/ssx3/port`), with its OpenGL renderer replaced by a recorder of host frames (`graphics_record.cpp`) and its AR parts left out
+- [~] Keep decomp source changes minimal and upstreamable; put adaptation in shims. The port's edits to game files (`port.patch`, 394 files) come from SSX3AR and are listed in its `docs/PORTING_CHANGES.md`; shrinking them is ongoing
 - [ ] Load the install's PC formats (PNG, FLAC, glTF) in the shim, replacing console texture, audio and model handling with modern systems where gameplay is unchanged (ADR 0004)
-- [ ] Renderer shim: cover the original hardware's rendering features on top of the RHI (details TBD from the audit)
-- [ ] Audio, input, timing and save-data shims
-- [ ] Boot to menu, then boot to a playable event
+- [~] Renderer shim: cover the original hardware's rendering features on top of the RHI. Done: textures and render targets, the GS blend modes, alpha and depth tests, table fog, tint, screen grabs, all at a chosen multiple of the game's resolution (`--render-scale`, default 3). SSX3AR's gaps remain: snow sparkles, patch reflections and projected shadows, LOD stitching, morph targets, bloom, the screen fade, some HUD textures and fonts, movies
+- [x] Audio, input, timing and save-data shims (from SSX3AR; saves go to `<user data>/Saves/ssx3`)
+- [x] Boot to menu, then boot to a playable event: Play on the SSX 3 entry starts the game, and Peak 1 races run at 60 fps on Direct3D 12 and Vulkan (Windows, Debug launcher). Leave with Escape, or Back and Start held for a second
+- [ ] Render faster than the game's 60 Hz tick, widescreen, and the VU0 culling SSX3AR skips
 - [ ] Track decomp completeness and document what is and is not working
 
 Exit criteria: SSX 3 starts from the launcher with the user's own data and reaches gameplay on the Tier 1 platforms. Host API gaps found along the way are fixed in the API, not worked around in the shim.

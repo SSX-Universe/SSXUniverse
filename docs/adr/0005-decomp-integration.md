@@ -1,0 +1,117 @@
+# ADR 0005: SSX 3 decomp integration and the first host API
+
+- **Status:** Proposed (2026-12-18). The route, the upstream folder and porting the renderer to the RHI were the project owner's calls; the rest is up for review.
+- **Decided by:** project owner (route), proposed by the implementer (details).
+
+## Context
+
+SSX 3 is the pilot title (ROADMAP Phase 7). Its community decompilation, [SSX3Decomp](https://github.com/GlitcherOG/SSX3Decomp), is mostly complete but still links some functions from the retail executable and takes some data from it, so it is not yet a full matching source. The project owner wants:
+
+- the decomp kept as the source of truth for the game's code, in an `upstream` folder that is never pushed with this repository, with a pipeline that brings in later decomp commits easily;
+- the NTSC-U version only, for now;
+- the game started from the launcher's Play button, running at a decent frame rate before anything else;
+- the native port work from SSX3AR (a Meta Quest AR port by the same owner) brought in, without its AR parts.
+
+SSX3AR runs the decomp natively (no emulation). It converts the matching decomp into plain C++, edits it (`docs/PORTING_CHANGES.md` there), replaces the PS2 hardware and system software at the game's own interfaces (GS, VIF/VU, IOP, SPU2, CD), and draws with OpenGL ES. Its game code keeps 32-bit pointers: the library is linked at a fixed base below 2 GB and allocates from a window there. It writes definitions of the data the decomp still takes from the retail executable into the game's units, generated from the player's `SLUS_207.72`.
+
+## Decision
+
+**Route.** SSX 3 is hosted as a native module built from the decomp, with SSX3AR's port as its shim (`games/ssx3/port`). No emulation.
+
+**Source pipeline.**
+
+- `upstream/ssx3` is a local clone of the decomp. It is gitignored.
+- `games/ssx3/decomp/upstream.lock` pins the commit that is built.
+- `tools/ssx3/prepare.py` builds the tree that is compiled, in the build folder. It works from the pinned commit's git objects, so the clone's working tree does not matter:
+  1. exports the pinned commit (on case collisions, it keeps the spelling the splat config names);
+  2. converts it (`convert_decomp.py`, from SSX3AR);
+  3. commits the result as a base;
+  4. three-way applies `games/ssx3/decomp/port.patch`, which holds SSX3AR's edits to the game files;
+  5. lists the units (`gen_sources.py`);
+  6. generates the retail data from the player's installed `SLUS_207.72` (`gen_retail_data.py`). It uses a committed list of symbol names only (`retail_symbols.txt`).
+- Hand-written data definitions are game data too. They live in a local overrides file beside the clone (`upstream/ssx3-port/retail_overrides.txt`) and are never committed.
+- `prepare.py --save-patch` turns edits made in the prepared tree back into `port.patch`, leaving the generated data out.
+- Moving to a newer decomp commit takes four steps: change the pin, run `prepare.py --force`, resolve any three-way conflicts, then save the patch.
+- The first pin is 04fa0c9, the commit SSX3AR last merged. With it the pipeline reproduces SSX3AR's game tree line for line, apart from ordering and comments inside the generated data blocks.
+
+**Toolchain.**
+
+- The module is built by clang with SSX3AR's settings, as a CMake project of its own (`games/ssx3/module`), run from the main build as an external project. The settings are: `-fno-strict-aliasing -fwrapv -ffp-contract=off`, the general member-pointer representation, and the PS2 compatibility header force-included.
+- `SSX_LLVM_DIR` names LLVM's bin folder, through a cache variable or an environment variable. It is a local setting.
+- The launcher itself stays on MSVC.
+
+**Memory.**
+
+- The module is linked at a fixed base, `SSX_LOW_MODULE_BASE` (0x10000000).
+- At start-up, before anything else allocates, the launcher reserves the module's 128 MB slot there and as much of the space after it, up to 2 GB, as it can.
+- It writes a small header at the window's start before loading the library, so the module's static constructors find their memory without OS calls or environment variables.
+- The module commits further pages through the host.
+
+**Host API v1.** `host/include/ssx/host/host_api.h` is plain C, versioned, with size-checked tables. It covers:
+
+- log;
+- presenting a frame, and quit requests;
+- pads, as abstract gamepad state; the module maps them to the DualShock layout;
+- pulled audio;
+- install and save folders;
+- the game's options;
+- the low-memory window.
+
+**Graphics.**
+
+- Modules hand the host one frame at a time as a command stream with fixed-function state, the kind of rendering the PS2, GameCube and Xbox generations share:
+  - clip-space triangles and lines;
+  - texture combine modes and a light-map stage;
+  - alpha test, depth test, and blending with constant factors;
+  - render-to-texture;
+  - a few full-screen passes: clear, screen grab, table fog and tint.
+- The host plays the stream back through the RHI (`host/src/gfx_player.cpp`), caching pipelines and samplers by state, at a chosen multiple of the game's resolution.
+- The PS2 specifics stay in the module (`games/ssx3/port/game/graphics_record.cpp`): the GS's 128 = 1.0 colour unit, its blend modes, its z convention.
+- To support this, the RHI gained:
+  - render passes into textures, and a depth format (D32);
+  - full blend and depth state, and a blend constant;
+  - line lists and non-indexed draws;
+  - mipmapped textures with mipmap generation, and per-axis address modes and mip modes on samplers.
+
+  SDL_GPU expresses all of it directly. A CPU rasteriser can do all of it: per-pixel blend and compare operations, and box-filtered mip levels.
+- SSX3AR's OpenGL renderer and its AR code are not used.
+
+**Threads and leaving.**
+
+- The module runs on a thread of its own and blocks in `present` until the main thread has played its frame. The main thread keeps the window, the device and the input.
+- A module cannot be unloaded: it owns threads and memory at fixed addresses. Leaving the game (Escape, or Back and Start held for a second) therefore saves the launcher's settings, starts the launcher again in a new process with the game's entry selected, and ends this one. This is the "Decomp isolation" fallback the ROADMAP already allowed.
+- Starting a game needs no new window or device.
+
+**Versions.** Only the NTSC-U executable is supported; the PAL builds are ignored.
+
+## Alternatives considered
+
+- **An emulated PS2 core.** It would run the retail game unchanged, but it means an emulator inside the engine (against AGENTS.md), and it gains nothing from the decomp.
+- **Keeping SSX3AR's OpenGL renderer behind a GL-on-RHI bridge.** Quicker to start, but it would leave a second graphics API in the process and tie the module to GL. The project owner chose to port the renderer to the RHI.
+- **Committing the converted source,** or vendoring the decomp as a submodule or subtree. Either gives two copies of the game's source that drift apart. The owner asked for one source of truth, outside this repository.
+- **Committing the generated retail data.** It is data read from the retail executable, so it is game data (AGENTS.md rule 6). It is generated on each machine at build time instead.
+- **Building the module with MSVC.** The decomp's C and C++ lean on GCC behaviour: GNU extensions, member-pointer casts, aliasing. Clang in its GNU mode, simulating the MSVC ABI, is what SSX3AR proved.
+- **Clean unload and reload of the module.** Not possible with the decomp's global state, threads and fixed-address memory. Revisit when the host API is revised for the second title (ROADMAP Phase 8).
+
+## Consequences
+
+- Building SSX 3 needs LLVM, the decomp clone and an installed SSX 3. Without them the launcher still builds, and Play logs that the game cannot start.
+- The module opens files through stdio with UTF-8 paths. On Windows, a library or save folder with non-ASCII characters in its path may not open until file access moves into the host API.
+- SSX3AR's known rendering gaps come along, because the AR port was not finished:
+  - snow sparkles;
+  - patch reflections and projected shadows;
+  - LOD stitching;
+  - morph targets;
+  - bloom;
+  - the screen fade;
+  - some HUD textures and fonts;
+  - movies.
+
+  Only Snow Jam was tested there.
+- The fixed-function graphics stream is the first draft of the host API's graphics. It is revised with the second title. SSX (2012) will need programmable shaders through the host, which this does not yet offer.
+- Leaving a game restarts the launcher process. The window closes and reopens for a moment.
+- Later work (ROADMAP Phase 7):
+  - modern install formats: bigless, glTF, PNG, streamable audio, and an open level format;
+  - rendering decoupled from the 60 Hz tick;
+  - widescreen;
+  - VU0 culling.

@@ -4,7 +4,7 @@ Working rules for AI coding agents and human contributors on SSX Universe. Read 
 
 ## Project state
 
-**Early implementation.** The engine layers up to `ui`, the launcher's main and settings screens, and the install pipeline exist. SSX 3 (PS2, NTSC-U) can be installed from an ISO or a disc; nothing can be launched yet. Design docs: [README.md](README.md), [ROADMAP.md](ROADMAP.md) and this file. Stack in use so far: C++20, CMake, SDL3 (platform layer and, through SDL_GPU, rendering on Vulkan or Direct3D 12), HLSL compiled by DXC to SPIR-V and DXIL. See `docs/adr/0002-sdl-gpu-backend.md`.
+**Early implementation.** The engine layers up to `ui`, the launcher's main and settings screens, and the install pipeline exist. SSX 3 (PS2, NTSC-U) can be installed from an ISO or a disc and played from the launcher, through the host API (ADR 0005), where the decomp and LLVM are set up. Design docs: [README.md](README.md), [ROADMAP.md](ROADMAP.md) and this file. Stack in use so far: C++20, CMake, SDL3 (platform layer and, through SDL_GPU, rendering on Vulkan or Direct3D 12), HLSL compiled by DXC to SPIR-V and DXIL. See `docs/adr/0002-sdl-gpu-backend.md`.
 
 - These stack choices are working defaults, except where an ADR records them: SDL_GPU (ADR 0002), the GPL-3.0 licence (ADR 0003) and the mod system's shape (ADR 0004).
 - Do not invent build, test or run commands. Only put commands in the "Commands" section that you have run successfully.
@@ -43,7 +43,7 @@ What this means when you write code:
 
 ## Planned repository layout
 
-Partly real. Exists today: `engine/core`, `engine/platform`, `engine/rhi` (null and sdlgpu), `engine/vfs` (ISO 9660), `engine/install` (importer interface, identification, library, install jobs), `engine/render` (shaders are in `engine/render/shaders`), `engine/ui`, `games/common` (EA shape decoder, BIG archive reader), `games/ssx3` (importer only), `launcher`, `app`, `tests`, `cmake`, `assets/fonts`, `third_party`, `docs/adr`. Not yet created: `engine/audio`, `host`, the other titles, `tools`. Confirm against the actual tree before relying on the rest.
+Partly real. Exists today: `engine/core`, `engine/platform`, `engine/rhi` (null and sdlgpu), `engine/vfs` (ISO 9660), `engine/install` (importer interface, identification, library, install jobs), `engine/render` (shaders are in `engine/render/shaders`), `engine/ui`, `games/common` (EA shape decoder, BIG archive reader), `games/ssx3` (importer, and the game module: `decomp/`, `port/`, `module/`), `host` (host API, game session, frame player), `launcher`, `app`, `tests`, `tools/ssx3` (decomp preparation), `cmake`, `assets/fonts`, `third_party`, `docs/adr`. Not yet created: `engine/audio`, the other titles. `upstream/` holds local clones of game sources and is never committed. Confirm against the actual tree before relying on the rest.
 
 ```
 engine/core        types, memory, logging, assertions, containers, jobs
@@ -75,6 +75,20 @@ build\windows-msvc-debug\tests\ssx_tests.exe          # all tests; pass a name f
 build\windows-msvc-debug\app\ssxuniverse.exe          # run the launcher
 build\windows-msvc-debug\app\ssxuniverse.exe --screenshot=out.png --size=1920x1080 --select=2 --keys=right,down
 ```
+
+To build the SSX 3 module as well, clone the decomp into `upstream/ssx3` (`git clone https://github.com/GlitcherOG/SSX3Decomp upstream/ssx3`), install SSX 3 through the launcher, and configure once with LLVM's bin folder (clang 23 was used; SSX3AR's `.toolchain/llvm/bin` works):
+
+```powershell
+cmake --preset windows-msvc-debug -DSSX_LLVM_DIR="<LLVM>\bin"
+```
+
+The build then prepares the sources (`tools/ssx3/prepare.py`, reading the retail data from the installed `SLUS_207.72`) and builds `app\modules\ssx3game.dll` with clang. Without those three things the launcher builds as before and Play on SSX 3 logs that the module is missing. To move to a newer decomp commit, change `games/ssx3/decomp/upstream.lock` and rebuild; if `port.patch` no longer applies cleanly, fix the prepared tree (`build\...\games\ssx3\src\game`, a git repo) and run `prepare.py --save-patch`.
+
+```powershell
+build\windows-msvc-debug\app\ssxuniverse.exe --play=ssx3 --settings-file=<scratch> --no-save --no-disc-watch --saves=<scratch> --screenshot=out.png --frames=4000 --game-keys=start@300,start@500,south@700
+```
+
+`--play=<game>` starts an installed game at once, `--saves=<scratch path>` keeps a run's saves out of the user data folder, `--game-keys=button@frame,...` presses pad buttons at given game frames (`leave@frame` leaves the game, which restarts the launcher with the same scratch options; with `--screenshot`, `--frames` then counts game frames), and `--render-scale=N` sets the game's resolution multiple. The log notes a running game's frame rate every 5 seconds (Debug level).
 
 Pass `--settings-file=<scratch path>` (and `--no-save` where the run should not write) for scripted or screenshot runs, so they never read or change the developer's real settings in the user data folder. Likewise pass `--library=<scratch path>` for any run that installs, so tests never touch the real game library, and `--no-disc-watch` when disc drives are irrelevant. `--install=<image>` opens the install prompt for an image as if it had been dropped on the window, `--online` starts on the SSX Online menu, and `--single-event` starts in the Single Event lobby (`--keys=...,join` presses Start on a pretend second controller, and `guest-left`, `guest-right` and `guest-back` press its buttons). Runs with `--keys` ignore the real mouse so they are repeatable. Open a settings page directly with `--settings=graphics|display|audio|controls|games|mods`.
 
@@ -125,7 +139,8 @@ Versions and licences of dependencies are in `third_party/README.md`. The provis
 
 ### Game host API
 
-- C-compatible, versioned function table at the module boundary. No C++ types, exceptions or STL across it.
+- C-compatible, versioned function table at the module boundary (`host/include/ssx/host/host_api.h`, version 1, ADR 0005). No C++ types, exceptions or STL across it. Games include only that header; the session and the frame player in `host/` are the engine's side.
+- Graphics cross as a frame of fixed-function commands (`SsxGfxFrame`) that the host plays through the RHI. Console specifics (the PS2's 128 = 1.0 colour unit, its blend modes, its z convention) are converted in the game's shim, never in the host.
 - A game must not be able to leave state behind that breaks the next launch. State isolation and clean unload are design requirements, not nice-to-haves.
 - Games reach graphics, audio, input, files and timing only through the host API.
 
