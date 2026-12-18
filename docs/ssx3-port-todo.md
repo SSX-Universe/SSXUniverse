@@ -29,7 +29,6 @@ and once checked in the game it moves to "Done" at the bottom.
 | Rendering | Compare all rendering with the PS2 and close the gaps, with enhancements | doing | Pass by pass against what retail queued for the GS and VU1. Course reflections and sparkles are in; the open rendering items below are the rest found so far. |
 | Rendering | Gaps between patches from the level of detail | open | Better with the edge fitting and the Terrain detail setting (High by default); small gaps may remain. |
 | Rendering | Shadows on props | open | Not a gap: on the PS2 only the ground (cPS2BezierMan) takes the riders' shadows, models never do. It would be an enhancement, and would need to leave out what is above the rider. |
-| Rendering | Dark wedge at the start gate | open | |
 | Rendering | HUD textures and fonts that differ from the PS2 | open | Needs a list of which ones. |
 
 ## Later (agreed to wait)
@@ -45,6 +44,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Dark wedge at the start gate | Not seen any more on Snow Jam, from the countdown to the start. If it still shows, note the course and a screenshot. |
 | Rendering | Reflections and light on props | Compared with the PS2's own VU1 program (0x435BD0). Nearly every shiny prop (grandstand glass, Metro-City's buildings) has its light baked in, and those never got their reflection; now they do, tinted by that light as on the PS2. Props lit as they move were twice as bright as they should be. Props that fade out no longer show their back faces (not seen in a test yet: look at things that vanish after being hit). |
 | UI | Race progress bar: markers over the % text | The space for the markers was read from a PS2 address the port had left at 0. They now sit between the bar and the number, and above the bar for riders ahead. |
 | Crashes | Edit Playlist in the lodge crashed the game | The Preview button's icon was looked up by a name read 0xC0 bytes past another string, which only works with the PS2's memory layout. Named directly now. The 21 other names written that way were compared with the retail ones and are in data copied whole. |
