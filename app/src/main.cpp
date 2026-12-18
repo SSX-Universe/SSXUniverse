@@ -455,6 +455,29 @@ int Run(const Options& opt) {
   fps.shown = opt.showFps;
   int rateFrames = 0;
   double rateStart = platform::NowSeconds();
+  // A game's options as saved (or their defaults), with the command line's --game-option values over them.
+  const auto gameOptionsFor = [&](const std::string& gameId) {
+    std::vector<std::pair<std::string, std::string>> options;
+    for (const launcher::GameOptionList& list : gameOptionLists) {
+      if (list.gameId != gameId) continue;
+      for (const launcher::GameOption& o : list.options) {
+        const std::string fallback = o.choices.empty() ? (o.defaultValue ? "true" : "false") : o.defaultChoice;
+        options.emplace_back(o.key, launcher::GameOptionText(app.GetSettings().gameOptions, gameId, o.key, fallback));
+      }
+    }
+    for (const auto& [key, value] : opt.gameOptions) {
+      bool replaced = false;
+      for (auto& [k, v] : options) {
+        if (k == key) {
+          v = value;
+          replaced = true;
+        }
+      }
+      if (!replaced) options.emplace_back(key, value);
+    }
+    return options;
+  };
+  std::string runningGameId;  // the game in `game`
   const auto startGame = [&](const std::string& gameId, int entryIndex) -> bool {
     const GameModuleInfo* info = FindGameModule(gameId);
     if (!info) {
@@ -471,23 +494,7 @@ int Run(const Options& opt) {
     launch.installDir = install::InstallPaths::For(installer.LibraryRoot(), gameId, installed->versionId).root + "/";
     const std::string saves = opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath;
     launch.saveDir = platform::JoinPath(saves, gameId) + "/";
-    for (const launcher::GameOptionList& list : gameOptionLists) {
-      if (list.gameId != gameId) continue;
-      for (const launcher::GameOption& o : list.options) {
-        const std::string fallback = o.choices.empty() ? (o.defaultValue ? "true" : "false") : o.defaultChoice;
-        launch.options.emplace_back(o.key, launcher::GameOptionText(app.GetSettings().gameOptions, gameId, o.key, fallback));
-      }
-    }
-    for (const auto& [key, value] : opt.gameOptions) {
-      bool replaced = false;
-      for (auto& [k, v] : launch.options) {
-        if (k == key) {
-          v = value;
-          replaced = true;
-        }
-      }
-      if (!replaced) launch.options.emplace_back(key, value);
-    }
+    launch.options = gameOptionsFor(gameId);
     if (!gamePlayer) {
       gamePlayer = std::make_unique<host::GfxPlayer>(*device);
       if (!gamePlayer->Init(platform::JoinPath(base, "shaders"))) {
@@ -501,6 +508,7 @@ int Run(const Options& opt) {
       game.reset();
       return false;
     }
+    runningGameId = gameId;
     game->SetVolume(opt.mute ? 0.0f : static_cast<float>(app.GetSettings().audio.master) / 100.0f);
     window->SetTextInput(false);
     gameEntry = entryIndex;
@@ -533,6 +541,7 @@ int Run(const Options& opt) {
     if (game && !opt.mute && current.audio.master != applied.audio.master) {
       game->SetVolume(static_cast<float>(current.audio.master) / 100.0f);
     }
+    if (game && current.gameOptions != applied.gameOptions) game->SetOptions(gameOptionsFor(runningGameId));
     applied = current;
   };
 

@@ -62,6 +62,10 @@ public:
   int GetCheat(const std::string& key) const;
   void SetCheat(const std::string& key, int value);
 
+  // The game's options as they are now (the player changed them in the in-game menu's settings): the module reads
+  // them through the host API's option call.
+  void SetOptions(const std::vector<std::pair<std::string, std::string>>& options);
+
   // Linear volume of the game's sound, 0..1.
   void SetVolume(float volume);
 

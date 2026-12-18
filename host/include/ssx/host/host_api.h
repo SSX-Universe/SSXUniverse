@@ -239,7 +239,9 @@ typedef struct SsxHostApi {
     const char* (*install_directory)(void* host);
     const char* (*save_directory)(void* host);
 
-    /* The game's own options (Settings > Games), as saved: the value for key, or null when it was never changed. */
+    /* The game's own options (Settings > Games), as saved: the value for key, or null when it was never changed. The
+     * values follow changes the player makes while the game runs (in the in-game menu's settings); the string is the
+     * caller's to copy at once. */
     const char* (*option)(void* host, const char* key);
 
     /* Address space for the module's own allocator: reserve_memory reserves size bytes anywhere (null on failure),

@@ -34,6 +34,9 @@ struct GameSession::Impl {
   std::atomic<bool> finished{false};
   std::atomic<int> exitCode{0};
 
+  std::mutex optionLock;  // launch.options: the main thread changes them, the game thread reads them
+  std::string optionValue;  // optionLock; the value Option last returned (the game copies it at once)
+
   std::mutex padLock;
   SsxPadState pads[4]{};
   bool padConnected[4]{};
@@ -94,8 +97,12 @@ struct GameSession::Impl {
   static const char* Option(void* host, const char* key) {
     Impl& s = From(host);
     if (!key) return nullptr;
+    std::lock_guard<std::mutex> guard(s.optionLock);
     for (const auto& [k, v] : s.launch.options) {
-      if (k == key) return v.c_str();
+      if (k == key) {
+        s.optionValue = v;
+        return s.optionValue.c_str();
+      }
     }
     return nullptr;
   }
@@ -205,6 +212,11 @@ std::vector<GameSession::Cheat> GameSession::Cheats() const {
 int GameSession::GetCheat(const std::string& key) const {
   const SsxGameModule* m = impl_->module;
   return m && m->get_cheat && Paused() ? m->get_cheat(key.c_str()) : 0;
+}
+
+void GameSession::SetOptions(const std::vector<std::pair<std::string, std::string>>& options) {
+  std::lock_guard<std::mutex> guard(impl_->optionLock);
+  impl_->launch.options = options;
 }
 
 void GameSession::SetCheat(const std::string& key, int value) {
