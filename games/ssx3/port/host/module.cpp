@@ -186,6 +186,12 @@ void log(int level, const char* format, ...)
     }
 }
 
+bool option_on(const char* key, bool fallback)
+{
+    const char* value = g_host && g_host->option ? g_host->option(g_host->host, key) : nullptr;
+    return value ? strcmp(value, "true") == 0 : fallback;
+}
+
 void present_frame(const SsxGfxFrame& frame)
 {
     if (g_host && g_host->present && g_host->present(g_host->host, &frame) != 0) {

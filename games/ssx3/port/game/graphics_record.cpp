@@ -133,13 +133,25 @@ struct State {
     bool interpolate = false;
     Kept cur, prev;
     port::sys_vector<int> match;
-    cPS2TexMan* texMan = nullptr;
     std::chrono::steady_clock::time_point updateTime; // when the last frame was drawn (just after its update)
     bool ready = false;    // the last flip showed the last frame: it may be shown again
     bool executed = false; // execute_frame ran since the last flip
-    float flipScale[3] = {1.0f, 1.0f, 1.0f};
-    bool flipFilter = true;
-    unsigned int flipClear = 0;
+    // The last frame as built for the host, and where each queued draw's vertices went in it, so that frames between
+    // updates only move vertices (present_interpolated) instead of building the frame again.
+    struct Span {
+        uint32_t out;    // first output vertex
+        int draw;        // the draw in cur
+        int count;
+        bool toTexture;
+    };
+    bool recordSpans = false;
+    port::sys_vector<Span> spans;
+    port::sys_vector<SsxGfxVertex> builtVertices, shownVertices;
+    port::sys_vector<uint32_t> builtIndices;
+    port::sys_vector<SsxGfxDraw> builtDraws;
+    port::sys_vector<SsxGfxPass> builtPasses;
+    int builtWidth = 0, builtHeight = 0;
+    float builtScale[3] = {1.0f, 1.0f, 1.0f};
 };
 
 State& S()
@@ -427,6 +439,9 @@ void emit_indices(const Draw& q, bool toTexture)
 {
     State& s = S();
     uint32_t base = (uint32_t)s.outVertices.size();
+    if (s.recordSpans) {
+        s.spans.push_back({base, (int)(&q - s.draws.data()), q.count, toTexture});
+    }
     for (int k = 0; k < q.count; k++) {
         s.outVertices.push_back(host_vertex(s.vertices[q.first + k], toTexture));
     }
@@ -952,14 +967,25 @@ void execute_frame(cPS2TexMan* texMan)
         }
     }
     s.executed = true;
-    s.texMan = texMan;
+    // Frame interpolation follows the setting while the game runs (the in-game menu's settings).
+    static int recheck = 0;
+    if ((recheck++ & 15) == 0) {
+        bool on = port::option_on("frame_interpolation", s.interpolate);
+        if (on != s.interpolate) {
+            set_interpolation(on);
+            PORT_LOGI("frame interpolation %s", on ? "on" : "off");
+        }
+    }
     if (s.interpolate) {
         // Shown at the time since this update: just after it, the update before (see present_interpolated).
         keep_and_match(s);
         s.updateTime = std::chrono::steady_clock::now();
         interpolate_frames(s, 0.0f);
+        s.spans.clear();
+        s.recordSpans = true;
     }
     build_frame(texMan);
+    s.recordSpans = false;
     reset_frame();
 }
 
@@ -1217,7 +1243,12 @@ MatchKey match_key(const Draw& d)
     k.view = d.view;
     k.primitive = d.primitive;
     k.count = d.count;
-    memcpy(k.words, d.words, sizeof(k.words));
+    // The draw state's first two words (blend, tests, texture function); not Unknown8 or UnknownC, which change from
+    // frame to frame (the depth-sort reference of see-through draws, the defer port, a packet address).
+    k.words[0] = d.words[0];
+    k.words[1] = d.words[1];
+    k.words[2] = 0;
+    k.words[3] = 0;
     k.texid[0] = d.texid[0];
     k.texid[1] = d.texid[1];
     return k;
@@ -1251,14 +1282,31 @@ void keep_and_match(State& s)
         auto it = before.find(k);
         if (it == before.end()) continue;
         int n = used[k]++;
-        if (n < (int)it->second.size()) s.match[i] = it->second[n];
+        if (n >= (int)it->second.size()) continue;
+        int j = it->second[n];
+        if (d.ident == 0) {
+            // Matched only by its order: a different thing drawn the same way (a particle that died and one that was
+            // born) when it moved more than a sixth of the screen or across the camera's plane.
+            const Draw& p = s.prev.draws[j];
+            const Vertex* a = &s.prev.vertices[p.first];
+            const Vertex* v = &s.cur.vertices[d.first];
+            bool far = false;
+            for (int q = 0; q < d.count && !far; q++) {
+                float wa = a[q].w != 0.0f ? a[q].w : 1.0f;
+                float wb = v[q].w != 0.0f ? v[q].w : 1.0f;
+                float dx = a[q].x / wa - v[q].x / wb;
+                float dy = a[q].y / wa - v[q].y / wb;
+                far = dx * dx + dy * dy > (1.0f / 3.0f) * (1.0f / 3.0f) || (wa > 0.0f) != (wb > 0.0f);
+            }
+            if (far) continue;
+        }
+        s.match[i] = j;
     }
 }
 
 // The queue (s.draws, s.vertices) set to cur with each matched draw's positions moved from the update before
 // (t = 0) to this one (t = 1). Clip space is linear in the camera and object transforms, so this moves them all
-// between the two updates. A draw matched only by its order (no identity) that moved more than a sixth of the screen
-// is a different thing drawn the same way (a particle that died and one that was born), and is left where it is.
+// between the two updates.
 void interpolate_frames(State& s, float t)
 {
     s.draws = s.cur.draws;
@@ -1272,20 +1320,8 @@ void interpolate_frames(State& s, float t)
         int j = s.match.size() > (size_t)i ? s.match[i] : -1;
         if (j < 0) continue;
         const Draw& d = s.cur.draws[i];
-        const Draw& p = s.prev.draws[j];
-        const Vertex* a = &s.prev.vertices[p.first];
+        const Vertex* a = &s.prev.vertices[s.prev.draws[j].first];
         Vertex* v = &s.vertices[d.first];
-        if (d.ident == 0) {
-            bool far = false;
-            for (int k = 0; k < d.count && !far; k++) {
-                float wa = a[k].w != 0.0f ? a[k].w : 1.0f;
-                float wb = v[k].w != 0.0f ? v[k].w : 1.0f;
-                float dx = a[k].x / wa - v[k].x / wb;
-                float dy = a[k].y / wa - v[k].y / wb;
-                far = dx * dx + dy * dy > (1.0f / 3.0f) * (1.0f / 3.0f) || (wa > 0.0f) != (wb > 0.0f);
-            }
-            if (far) continue;
-        }
         for (int k = 0; k < d.count; k++) {
             v[k].x = a[k].x * u + v[k].x * t;
             v[k].y = a[k].y * u + v[k].y * t;
@@ -1313,7 +1349,7 @@ bool interpolation_on()
 bool present_interpolated()
 {
     State& s = S();
-    if (!s.interpolate || !s.ready || !s.texMan) {
+    if (!s.interpolate || !s.ready) {
         return false;
     }
     const float period = 1.0f / 60.0f;
@@ -1321,13 +1357,41 @@ bool present_interpolated()
     if (t >= 1.0f) {
         return false; // the next update is due: wait for it
     }
-    // The queue is empty between frames (execute_frame reset it); rebuild the last frame at t, draw it and flip.
-    interpolate_frames(s, t);
-    build_frame(s.texMan);
-    reset_frame();
-    s.executed = true;
-    float scale[3] = {s.flipScale[0], s.flipScale[1], s.flipScale[2]};
-    flip(scale, s.flipFilter, false, s.flipClear);
+    // The frame as built, with the matched draws' vertices moved to t (the host transform as host_vertex's).
+    s.shownVertices = s.builtVertices;
+    const float u = 1.0f - t;
+    for (const State::Span& sp : s.spans) {
+        int j = sp.draw < (int)s.match.size() ? s.match[sp.draw] : -1;
+        if (j < 0) continue;
+        const Vertex* a = &s.prev.vertices[s.prev.draws[j].first];
+        const Vertex* b = &s.cur.vertices[s.cur.draws[sp.draw].first];
+        SsxGfxVertex* o = &s.shownVertices[sp.out];
+        for (int k = 0; k < sp.count; k++) {
+            float x = a[k].x * u + b[k].x * t;
+            float y = a[k].y * u + b[k].y * t;
+            float z = a[k].z * u + b[k].z * t;
+            float w = a[k].w * u + b[k].w * t;
+            o[k].x = x;
+            o[k].y = sp.toTexture ? -y : y;
+            o[k].z = (z + w) * 0.5f;
+            o[k].w = w;
+        }
+    }
+    SsxGfxFrame frame;
+    memset(&frame, 0, sizeof(frame));
+    frame.width = s.builtWidth;
+    frame.height = s.builtHeight;
+    for (int c = 0; c < 3; c++) frame.display_scale[c] = s.builtScale[c];
+    frame.vertices = s.shownVertices.data();
+    frame.vertex_count = (uint32_t)s.shownVertices.size();
+    frame.indices = s.builtIndices.data();
+    frame.index_count = (uint32_t)s.builtIndices.size();
+    frame.draws = s.builtDraws.data();
+    frame.draw_count = (uint32_t)s.builtDraws.size();
+    frame.passes = s.builtPasses.data();
+    frame.pass_count = (uint32_t)s.builtPasses.size();
+    present_frame(frame);
+    set_display_aspect(display_aspect());
     return true;
 }
 
@@ -1337,9 +1401,6 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
     // A frame may be shown again (present_interpolated) when it was drawn by execute_frame and isn't a skipped flip.
     s.ready = s.interpolate && s.executed && !(!filter && skip);
     s.executed = false;
-    for (int c = 0; c < 3; c++) s.flipScale[c] = scale[c];
-    s.flipFilter = filter;
-    s.flipClear = clearColour;
     start_frame();
     SsxGfxFrame frame;
     memset(&frame, 0, sizeof(frame));
@@ -1359,6 +1420,16 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
     frame.draw_count = (uint32_t)s.outDraws.size();
     frame.passes = s.outPasses.data();
     frame.pass_count = (uint32_t)s.outPasses.size();
+    if (s.ready) {
+        // Kept for the frames shown again before the next update (without its texture commands, already applied).
+        s.builtVertices = s.outVertices;
+        s.builtIndices = s.outIndices;
+        s.builtDraws = s.outDraws;
+        s.builtPasses = s.outPasses;
+        s.builtWidth = frame.width;
+        s.builtHeight = frame.height;
+        for (int c = 0; c < 3; c++) s.builtScale[c] = frame.display_scale[c];
+    }
     present_frame(frame);
     set_display_aspect(display_aspect());
 

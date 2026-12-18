@@ -55,4 +55,8 @@ int audio_rate();
 // A directory the game may write (memory card saves, settings), with a trailing separator.
 const char* save_directory();
 
+// Whether a Settings > Games option of this game is on now ("true"; the player may change it while the game runs),
+// or fallback when the host doesn't have it.
+bool option_on(const char* key, bool fallback);
+
 } // namespace port
