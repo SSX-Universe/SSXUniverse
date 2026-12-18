@@ -458,7 +458,16 @@ int Run(const Options& opt) {
   int gameEntry = -1;
   int gameFrames = 0;  // frames the game has handed over
   FpsCounter fps;
-  fps.shown = opt.showFps;
+  // Graphics > Show FPS counter, which F3 also switches. --fps shows it for this run without touching the setting.
+  bool forceFps = opt.showFps;
+  fps.shown = forceFps || settings.graphics.showFps;
+  const auto toggleFps = [&] {
+    const bool show = !fps.shown;
+    forceFps = false;
+    app.SetShowFps(show);
+    fps.shown = show;
+  };
+  double limitBeat = 0.0;  // when the frame limit next lets a running game's frame through
   int rateFrames = 0;
   double rateWait = 0.0, rateAcquire = 0.0, ratePlay = 0.0, rateFinish = 0.0;  // seconds, for the log
   double rateStart = platform::NowSeconds();
@@ -540,6 +549,7 @@ int Run(const Options& opt) {
   const auto applySettings = [&] {
     const launcher::Settings& current = app.GetSettings();
     if (current == applied) return;
+    fps.shown = forceFps || current.graphics.showFps;
     if (!(current.display == applied.display)) {
       window->SetWindowMode(current.display.mode, current.display.width, current.display.height);
     }
@@ -607,7 +617,7 @@ int Run(const Options& opt) {
           platform::TerminateProcessNow(0);
         }
         const bool keyDown = e.type == platform::EventType::KeyDown && !e.repeat;
-        if (keyDown && e.key == platform::Key::F3) fps.shown = !fps.shown;
+        if (keyDown && e.key == platform::Key::F3) toggleFps();
         if ((keyDown && e.key == platform::Key::F1) ||
             (e.type == platform::EventType::GamepadButtonDown && e.gamepadButton == platform::GamepadButton::Guide)) {
           toggleMenu = true;
@@ -734,10 +744,14 @@ int Run(const Options& opt) {
       if (menuAction == launcher::GameMenuAction::Resume) setMenu(false);
       else if (menuAction == launcher::GameMenuAction::Quit) ReturnToLauncher(opt, app, gameEntry);
       ++frame;
-      // With the game paused nothing paces the loop but the display.
-      if (menuOpen) {
-        const int limit = app.GetSettings().graphics.frameLimit;
-        LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : limit > 0 ? limit : 120);
+      // With the game paused nothing paces the loop but the display. A running game paces itself: under a lower limit
+      // it waits here to hand its next frame over, and leaves frames out without slowing down.
+      const int limit = app.GetSettings().graphics.frameLimit;
+      if (menuOpen) LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : limit > 0 ? limit : 120);
+      else if (limit > 0) {
+        // On a fixed beat, so that a limit equal to the game's own rate leaves nothing out.
+        limitBeat = std::max(limitBeat + 1.0 / limit, platform::NowSeconds() - 1.0 / limit);
+        LimitFrameRate(limitBeat - 1.0 / limit, limit);
       }
       continue;
     }
@@ -748,7 +762,7 @@ int Run(const Options& opt) {
     window->PollEvents(events);
     for (const platform::Event& e : events) {
       if (e.type == platform::EventType::Quit) running = false;
-      else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) fps.shown = !fps.shown;
+      else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
       else if (e.type == platform::EventType::FileDropped) app.OnFileDropped(e.path);
       else if (e.type == platform::EventType::FileChosen) app.OnFileChosen(e.path);
       else if (!opt.keys.empty() && (e.type == platform::EventType::MouseMove || e.type == platform::EventType::MouseButtonDown ||

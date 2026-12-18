@@ -54,6 +54,8 @@ public:
   void OnFilePickerUnavailable();
 
   const Settings& GetSettings() const { return settings_; }
+  // Graphics > Show FPS counter, for the app's F3 key. The app draws the counter itself, over a running game too.
+  void SetShowFps(bool show) { settings_.graphics.showFps = show; }
   Settings& MutableSettings() { return settings_; }
   bool InSettings() const { return screen_ == Screen::Settings; }
   bool InOnline() const { return screen_ == Screen::Online; }
@@ -108,7 +110,6 @@ private:
   void CloseDialog();
   void DrawDialog(ui::Context& ui, render::Canvas& canvas);
   void SelectGame(const std::string& gameId);
-  void DrawFpsCounter(ui::Context& ui, render::Canvas& canvas);
 
   ui::Theme theme_;
   LauncherScreen main_;
@@ -127,7 +128,6 @@ private:
   Screen screen_ = Screen::Main;
   bool focusOnEnter_ = false;
   ui::WidgetId dialogReturnFocus_ = ui::kNoWidget;  // where focus goes when a dialog closes
-  float fps_ = 0.0f;
   std::string gameMenuName_;
   bool gameMenuSettings_ = false;  // the settings screen, opened from the in-game menu
   bool gameMenuFocus_ = false;     // focus Resume on the next frame

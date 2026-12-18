@@ -50,8 +50,20 @@ struct tTickGate {
 
 // cAppMan::mainLoop: before each update. The load screens: whether a race (its rate from the setting) or the front
 // end (60) is next.
+//
+// The setting can change during a race. The replay counts in updates, saves the race at whole seconds and plays the
+// input back update by update, so the rate changes on one of those seconds, which are remembered: playback changes
+// its rate at the same places.
 void port_tick_begin_update();
 void port_tick_race(bool race);
+// cReplay::update while recording, at an update (RecordTick): whether it starts a second of the race, and so of the
+// recording; a new rate takes effect there. Then that time in 60ths of a second.
+bool port_tick_record(int tick);
+int port_tick_record_time(int tick);
+// While playing back, as playback moves on to an update.
+void port_tick_playback(int tick);
+// The terrain detail setting: what the distances of the coarser grids are multiplied by.
+float port_terrain_detail();
 
 // For code that runs per drawn frame: whether a 60th of a second has begun since it last asked.
 bool port_tick_new_frame60();

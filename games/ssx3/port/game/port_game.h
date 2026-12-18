@@ -59,6 +59,7 @@ const char* save_directory();
 // or fallback when the host doesn't have it.
 bool option_on(const char* key, bool fallback);
 // The same for an option whose value is a number.
+bool option_is(const char* key, const char* choice);
 int option_int(const char* key, int fallback);
 
 } // namespace port

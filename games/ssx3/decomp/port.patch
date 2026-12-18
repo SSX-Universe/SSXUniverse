@@ -16198,7 +16198,7 @@ index b405396..4f6790a 100644
  // Whether two blended matrices use the same bones with weights within the tolerances (unnamed; see
  // docs/unnamed_symbols.md).
 diff --git a/src/render/particle.cpp b/src/render/particle.cpp
-index 0bb5688..0186373 100644
+index 0bb5688..95f1049 100644
 --- a/src/render/particle.cpp
 +++ b/src/render/particle.cpp
 @@ -200,7 +200,7 @@ void tParticleEmitter::calcBoundBox(tBoundBox& box)
@@ -16288,7 +16288,42 @@ index 0bb5688..0186373 100644
      if (m_numSubEmitters != static_cast<int>(emitterCeil(frames))) {
          m_numSubEmitters = static_cast<int>(emitterCeil(frames));
          resized = true;
-@@ -681,16 +681,16 @@ void cDynamicColourEmitter::update(const t4Vector* position, const t4Vector* vel
+@@ -531,6 +531,22 @@ void cBaseClass_DynamicEmitter::updateBASE(const t4Vector* position, const t4Vec
+     if (!m_enabled) {
+         return;
+     }
++#ifdef SSX3_PORT
++    // PORT: there is one sub-emitter for each update a batch lives; a new update rate needs another number of them.
++    if (m_numSubEmitters > 0 && m_emitter.Damp > 0.0f) {
++        float updates = m_emitter.TimeStep * m_emitter.NumParticles / m_emitter.Damp * port_tick_hz;
++        int needed = static_cast<int>(emitterCeil(updates - 0.01f));
++        if (needed > 0 && (needed > m_numSubEmitters + 1 || needed < m_numSubEmitters - 1)) {
++            int each = m_emitter.NumParticles / m_numSubEmitters;
++            m_emitter.TimeStep *= static_cast<float>(m_numSubEmitters) / needed;
++            m_emitter.NumParticles = each * needed;
++            m_numSubEmitters = needed;
++            purge(false);
++            Allocate();
++            reset();
++        }
++    }
++#endif
+     bool wasEnabled = m_velocities[m_subEmitterId].w > 0.0f;
+     if (wasEnabled) {
+         if (!enabled) {
+@@ -592,6 +608,11 @@ void cBaseClass_DynamicEmitter::readFromReplayFrame(cBxReplayFrame* frame)
+     m_initialized = data.Initialized;
+     m_enabled = data.Enabled;
+     m_subEmitterId = data.SubEmitterId;
++#ifdef SSX3_PORT
++    if (m_subEmitterId >= m_numSubEmitters) { // PORT: saved at a higher update rate
++        m_subEmitterId = m_numSubEmitters > 0 ? m_numSubEmitters - 1 : 0;
++    }
++#endif
+ }
+ 
+ // Draws the particles with the emitter's own draw state, if it has any and its texture is loaded.
+@@ -681,16 +702,16 @@ void cDynamicColourEmitter::update(const t4Vector* position, const t4Vector* vel
          colour = &m_currColour;
      }
      float alphaScaled = colour->w * 255.0f;
@@ -16323,7 +16358,7 @@ index f9b5061..07a3837 100644
          float phase = i * 0.125f;
          float sway = m_SwayAmplitude * EA::Math::fSin(phase + time * m_SwayFrequency * (1.0f / 600.0f)) + m_SwayOffset;
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 98bdd9f..d1d75f5 100644
+index 98bdd9f..f01c395 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
 @@ -11,11 +11,26 @@
@@ -16373,25 +16408,7 @@ index 98bdd9f..d1d75f5 100644
      VifCache[0] = m4x4VifCache;
      mLmapStart = 0;
      VifCache[1] = m6x6VifCache;
-@@ -56,6 +71,17 @@ void cPS2BezierMan::Init()
-     mLightMapsEnabled = true;
-     mShadowsEnabled = true;
-     mFarLODcm = 15000.0f;
-+#ifdef SSX3_PORT
-+    // PORT: the Terrain detail setting moves the coarser grids further out (the shim sets the scale), so the seams
-+    // between detail levels open their small gaps where they can't be seen.
-+    if (const char* scale = getenv("SSX3AR_TERRAIN_LOD_SCALE")) {
-+        float s = static_cast<float>(atof(scale));
-+        if (s >= 1.0f && s <= 8.0f) {
-+            mNearLODcm *= s;
-+            mFarLODcm *= s;
-+        }
-+    }
-+#endif
-     Unknown358[0].Unknown0 = 8.0f;
-     ClearPatchLists();
-     for (int i = 0; i < 6; i++) {
-@@ -106,7 +132,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+@@ -106,7 +121,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
      if (lod[0] == lod[2] && lod[1] == lod[3] && lod[0] == lod[1]) {
          switch (lod[0]) {
          case 4:
@@ -16400,7 +16417,7 @@ index 98bdd9f..d1d75f5 100644
                  tPatchEntry* entry = &m4x4Patches[mNum4x4Patches++];
                  entry->Flag = flag;
                  entry->Patch = patch;
-@@ -115,7 +141,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+@@ -115,7 +130,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
              }
              break;
          case 6:
@@ -16409,7 +16426,7 @@ index 98bdd9f..d1d75f5 100644
                  tPatchEntry* entry = &m6x6Patches[mNum6x6Patches++];
                  entry->Flag = flag;
                  entry->Type = 1;
-@@ -124,7 +150,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+@@ -124,7 +139,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
              }
              break;
          case 8:
@@ -16418,7 +16435,7 @@ index 98bdd9f..d1d75f5 100644
                  tPatchEntry* entry = &m8x8Patches[mNum8x8Patches++];
                  entry->Flag = flag;
                  entry->Type = 2;
-@@ -133,7 +159,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+@@ -133,7 +148,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
              }
              break;
          }
@@ -16427,7 +16444,7 @@ index 98bdd9f..d1d75f5 100644
          tMixedPatchEntry* entry = &mMixedPatches[mNumMixedPatches++];
          entry->Flag = flag;
          entry->Patch = patch;
-@@ -165,7 +191,7 @@ static inline unsigned char DrawPatches_hash(int key)
+@@ -165,7 +180,7 @@ static inline unsigned char DrawPatches_hash(int key)
  static inline unsigned char DrawPatches_texHash(const cDrawStateList* list, cTexKey key)
  {
      int texHash = static_cast<short>(key.Value) | (((static_cast<int>(key.Value) >> 16) + 2) << 16);
@@ -16436,7 +16453,7 @@ index 98bdd9f..d1d75f5 100644
  }
  
  // Finds the defer entry for the draw state list and textures, or adds it.
-@@ -198,7 +224,7 @@ static inline tDeferEntry* DrawPatches_find(cPS2DeferManager* deferMan, const cD
+@@ -198,7 +213,7 @@ static inline tDeferEntry* DrawPatches_find(cPS2DeferManager* deferMan, const cD
  void cPS2BezierMan::DrawPatches()
  {
      cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
@@ -16445,7 +16462,7 @@ index 98bdd9f..d1d75f5 100644
      mNumQueuedPatches = 0;
      graphics->SetTextureClamp(0);
      graphics->m_pCurrentDrawState->Unknown0[0] |= 0x30;
-@@ -323,38 +349,38 @@ void cPS2BezierMan::DrawPatches()
+@@ -323,38 +338,38 @@ void cPS2BezierMan::DrawPatches()
          graphics->SetTextureClamp(0);
          graphics->m_pCurrentDrawState->Unknown0[0] |= 0x30;
          tDeferEntry* deferEntry = DrawPatches_find(deferMan, list, key, DrawPatches_texHash(list, key), unknown);
@@ -16493,7 +16510,7 @@ index 98bdd9f..d1d75f5 100644
          packet += 2;
      }
      graphics->PopDrawState();
-@@ -407,6 +433,12 @@ void drawWireGrid(const t3Vector* points, const t2Vector* uvs, int n)
+@@ -407,6 +422,12 @@ void drawWireGrid(const t3Vector* points, const t2Vector* uvs, int n)
  // lightmap UV grids (mCache.m4x4PosCache etc.) into VU memory, then a DMA return.
  void cPS2BezierMan::BuildVifCache(int level, int index)
  {
@@ -16506,7 +16523,7 @@ index 98bdd9f..d1d75f5 100644
      int n = level * 2 + 4;
      t3Vector* pos;
      switch (level) {
-@@ -454,30 +486,30 @@ void cPS2BezierMan::BuildVifCache(int level, int index)
+@@ -454,30 +475,30 @@ void cPS2BezierMan::BuildVifCache(int level, int index)
          break;
      }
      int count = n * n;
@@ -16546,7 +16563,7 @@ index 98bdd9f..d1d75f5 100644
      p[5] = 0;
      p += 6;
      p[0] = DMA_TAG_RET;
-@@ -492,7 +524,7 @@ unsigned int cPS2BezierMan::GetProjTexMask(tPatchRecord* patch)
+@@ -492,7 +513,7 @@ unsigned int cPS2BezierMan::GetProjTexMask(tPatchRecord* patch)
  
  // Queues the DMA data from start to end with the current draw state on the defer manager (no source name; retail
  // has it inlined in these passes).
@@ -16555,7 +16572,7 @@ index 98bdd9f..d1d75f5 100644
  {
      cPS2DeferManager* deferMan = graphics->mpDeferMan;
      sDrawState* state = graphics->m_pCurrentDrawState;
-@@ -500,8 +532,8 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
+@@ -500,8 +521,8 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
          int port = deferMan->mActivePortIndex & 0x1F;
          state->Unknown8 = (state->Unknown8 & ~0x1F) | port;
          int unknown = deferMan->mCurViewState;
@@ -16566,7 +16583,7 @@ index 98bdd9f..d1d75f5 100644
          deferPacket->DrawState = *state;
          deferPacket->Start = start;
          deferPacket->End = end;
-@@ -510,8 +542,13 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
+@@ -510,8 +531,13 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
      }
  }
  
@@ -16581,7 +16598,7 @@ index 98bdd9f..d1d75f5 100644
      bool queued = false;
      tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[level][index];
      tPatchRecord* patch = static_cast<tPatchRecord*>(loadScratchpad(entry->Patch, 0x1B0, 2));
-@@ -558,9 +595,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -558,9 +584,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
      if (queued) {
          graphics->SetTexture(patch->m_sTextures[0], 0);
          graphics->SetTexture(patch->m_sTextures[1], 1);
@@ -16594,7 +16611,7 @@ index 98bdd9f..d1d75f5 100644
          p[0] = call; // DMA call
          p[1] = 0;
          p[2] = 0x10000001;
-@@ -568,9 +605,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -568,9 +594,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
          const int* programs = kBezierVUProgramsByLevel[level];
          int extra = entry->Flag;
          p[4] = 0;
@@ -16606,7 +16623,7 @@ index 98bdd9f..d1d75f5 100644
          packet = end;
          queueDeferPacket(graphics, start, end, 0);
          packet += 2;
-@@ -591,8 +628,15 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -591,8 +617,15 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
  }
  
  void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const unsigned char* lod,
@@ -16623,7 +16640,7 @@ index 98bdd9f..d1d75f5 100644
      tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[2][index];
      tPatchRecord* patch = static_cast<tPatchRecord*>(loadScratchpad(entry->Patch, 0x1B0, 2));
      tVifCacheEntry* vif = &VifCache[2][index];
-@@ -624,37 +668,37 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
+@@ -624,37 +657,37 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
          graphics->SetTextureClamp(0);
          break;
      }
@@ -16671,7 +16688,7 @@ index 98bdd9f..d1d75f5 100644
      }
  }
  
-@@ -663,7 +707,7 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
+@@ -663,7 +696,7 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
  // 99.75%: the 0x20000000 tag and the mSpecularMatrix address swap registers (see docs/problematic_functions.md).
  void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const tPatchRecord* patch, int level,
                                    const int* programs, const tPatchEntry* entry,
@@ -16680,7 +16697,7 @@ index 98bdd9f..d1d75f5 100644
  {
      cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
      graphics->PushDrawState();
-@@ -697,24 +741,24 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
+@@ -697,24 +730,24 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
      }
      int n = level * 2 + 4;
      int count = n * n;
@@ -16713,7 +16730,7 @@ index 98bdd9f..d1d75f5 100644
      packet = end;
      queueDeferPacket(graphics, start, end, 1);
      packet += 2;
-@@ -725,27 +769,27 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
+@@ -725,27 +758,27 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
  // calls the cached VIF data, queued with the defer manager like cPS2GraphicsMan::AddDMAToWorld (the callers pass 2
  // as type).
  void cPS2BezierMan::DrawProjTexPasses(int type, const int* programs, const tPatchEntry* entry,
@@ -16747,7 +16764,7 @@ index 98bdd9f..d1d75f5 100644
              packet = end;
              queueDeferPacket(graphics, start, end, 1);
              packet += 2;
-@@ -770,7 +814,7 @@ void vuRandom(float* value)
+@@ -770,7 +803,7 @@ void vuRandom(float* value)
  extern char D_1460[];
  
  // Copies n quadwords from source to p and moves p past them.
@@ -16756,7 +16773,7 @@ index 98bdd9f..d1d75f5 100644
  {
      tQuadWord* dest = reinterpret_cast<tQuadWord*>(p);
      tQuadWord* end = dest + n;
-@@ -778,14 +822,14 @@ static inline void func_0038D690_copy(unsigned long*& p, const void* source, int
+@@ -778,14 +811,14 @@ static inline void func_0038D690_copy(unsigned long*& p, const void* source, int
      while (dest != end) {
          *dest++ = *src++;
      }
@@ -16773,7 +16790,7 @@ index 98bdd9f..d1d75f5 100644
  {
      if (patch->m_iFlags & 0x800000) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
-@@ -796,8 +840,8 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -796,8 +829,8 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
              count /= 2;
          }
          if (count > 0) {
@@ -16784,7 +16801,7 @@ index 98bdd9f..d1d75f5 100644
                  SPRMan->GetBuffer(reinterpret_cast<char*>(start), -1, 0));
              q[0] = DMA_TAG_CNT | 24;
              q[1] = 0;
-@@ -808,11 +852,11 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -808,11 +841,11 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
              func_0038D690_copy(q, &patch->m_fBm0, 16);
              func_0038D690_copy(q, &mSparkleRotation, 4);
              func_0038D690_copy(q, &mSparkleColour, 2);
@@ -16799,7 +16816,7 @@ index 98bdd9f..d1d75f5 100644
              packet = end;
              queueDeferPacket(graphics, start, end, 0);
              packet += 2;
-@@ -820,8 +864,50 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -820,8 +853,50 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
      }
  }
  
@@ -16851,7 +16868,7 @@ index 98bdd9f..d1d75f5 100644
      if (cRenderToggles::m_DisableSparkles == 0) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
          graphics->PushDrawState();
-@@ -857,5 +943,62 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
+@@ -857,5 +932,62 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
  
  
  
@@ -16915,7 +16932,7 @@ index 98bdd9f..d1d75f5 100644
  // .data/.sdata/.rodata at this point of the file in retail (the linked build takes it from the asm piece).
  float kBezierDepthBias = -0.0005f;
 diff --git a/src/render/ps2bezierman.h b/src/render/ps2bezierman.h
-index 9cc9902..cabbf2a 100644
+index 9cc9902..8b42d63 100644
 --- a/src/render/ps2bezierman.h
 +++ b/src/render/ps2bezierman.h
 @@ -43,6 +43,27 @@ struct tQueuedPatch {
@@ -17018,6 +17035,29 @@ index 9cc9902..cabbf2a 100644
  extern t4Matrix gPatchBaseMatrix;
  // The scale DrawPatches gives the camera position for the angles of that rotation (-0.0005).
  extern float kBezierDepthBias;
+@@ -167,12 +193,22 @@ inline void cPS2BezierMan::SetFarLOD(float lod)
+ 
+ inline float cPS2BezierMan::GetNearLOD()
+ {
++#ifdef SSX3_PORT
++    return mNearLODcm * port_terrain_detail(); // PORT: see GetFarLOD
++#else
+     return mNearLODcm;
++#endif
+ }
+ 
+ inline float cPS2BezierMan::GetFarLOD()
+ {
++#ifdef SSX3_PORT
++    // PORT: the Terrain detail setting moves the coarser grids further out, so the seams between detail levels open
++    // their small gaps where they can't be seen.
++    return mFarLODcm * port_terrain_detail();
++#else
+     return mFarLODcm;
++#endif
+ }
+ 
+ inline void cPS2BezierMan::SetLmapStart(int start)
 diff --git a/src/render/ps2defermanager.h b/src/render/ps2defermanager.h
 index 4a139d6..b7ff5c2 100644
 --- a/src/render/ps2defermanager.h
@@ -20903,7 +20943,7 @@ index 2ba0b1d..ed7511c 100644
  char D_004A3428[] = "BigFile";
  char D_004A3430[] = "|";
 diff --git a/src/replay/replay.cpp b/src/replay/replay.cpp
-index f1c2d94..852db70 100644
+index f1c2d94..3ec0ba7 100644
 --- a/src/replay/replay.cpp
 +++ b/src/replay/replay.cpp
 @@ -275,9 +275,10 @@ void cReplay::update()
@@ -20911,14 +20951,24 @@ index f1c2d94..852db70 100644
          }
          if (!ReplayError) {
 -            if (RecordTick % 60 == 0) {
-+            if (RecordTick % port_tick_hz == 0) { // PORT: once a second
++            if (port_tick_record(RecordTick)) { // PORT: once a second
 +                port_tick_align();
                  purgeIdleFrames();
 -                if (RecordTick == 0 || (SaveFrameTicks && RecordTick % SaveFrameTicks == 0)) {
-+                if (RecordTick == 0 || (SaveFrameTicks && RecordTick / port_tick_hz * 60 % SaveFrameTicks == 0)) {
++                if (RecordTick == 0 || (SaveFrameTicks && port_tick_record_time(RecordTick) % SaveFrameTicks == 0)) {
                      addReplayFrame(saveReplayFrame(tReplayFrameType(1)));
                  } else {
                      addReplayFrame(saveReplayFrame(tReplayFrameType(0)));
+@@ -753,6 +754,9 @@ void cReplay::stepFrame(bool restore)
+         }
+     } else {
+         PlaybackTick++;
++#ifdef SSX3_PORT
++        port_tick_playback(PlaybackTick); // PORT: at the rate it was recorded at
++#endif
+     }
+ }
+ 
 diff --git a/src/replay/replaysaveload.cpp b/src/replay/replaysaveload.cpp
 index 55ee530..530f1dc 100644
 --- a/src/replay/replaysaveload.cpp

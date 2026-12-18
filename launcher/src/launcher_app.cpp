@@ -461,7 +461,6 @@ AppResult LauncherApp::Update(ui::Context& ui, render::Canvas& canvas) {
     }
   }
 
-  DrawFpsCounter(ui, canvas);
   if (browseRequested_ && result.action == AppAction::None) result.action = AppAction::BrowseForImage;
   browseRequested_ = false;
   return result;
@@ -590,20 +589,6 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     default:
       break;
   }
-}
-
-void LauncherApp::DrawFpsCounter(ui::Context& ui, render::Canvas& canvas) {
-  const float dt = ui.DeltaTime();
-  if (dt > 0.0f) {
-    const float instant = 1.0f / dt;
-    fps_ = fps_ <= 0.0f ? instant : fps_ + (instant - fps_) * 0.05f;
-  }
-  if (!settings_.graphics.showFps) return;
-  const float s = ui.Scale();
-  const float px = 24 * s;
-  const std::string text = std::format("{} FPS", static_cast<int>(std::lround(fps_)));
-  canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(24 * s, 24 * s + canvas.Fonts().CapHeight(theme_.fontSemiBold, px)),
-                          theme_.textDim, text);
 }
 
 bool LauncherApp::SaveIfChanged() {

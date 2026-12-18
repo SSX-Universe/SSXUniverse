@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <vector>
+
 #include "../core/log.h"
 #include "ai/ai.h"
 #include "ai/rider.h"
@@ -29,6 +31,11 @@ struct tPadEdges {
 tPadEdges g_seen[2];  // since the last 60 Hz frame
 tPadEdges g_saved[2]; // this update's, while the pads show g_seen
 bool g_clearSeen = false;
+bool g_race = false;   // a race is loading or on
+int g_sinceReplay = 0; // updates since the replay last asked
+
+int wanted_hz();
+void set_rate(int hz);
 
 void collect_pads()
 {
@@ -50,6 +57,10 @@ void collect_pads()
 
 void port_tick_begin_update()
 {
+    // Races that aren't being recorded, and pauses, take a new rate at once.
+    if (g_race && ++g_sinceReplay > 2 * port_tick_hz && wanted_hz() != port_tick_hz) {
+        set_rate(wanted_hz());
+    }
     port_tick_frame60 = g_frame60.due();
     g_newFrame60 |= port_tick_frame60;
     if (port_tick_hz != 60) {
@@ -140,10 +151,22 @@ void port_tick_pads_end()
     }
 }
 
-void port_tick_race(bool race)
+namespace {
+
+// The race's rates: each from the update it was set at.
+struct tRate {
+    int tick, hz;
+};
+std::vector<tRate> g_rates;
+
+int wanted_hz()
 {
-    int hz = race ? port::option_int("frame_rate", 60) : 60;
-    hz = hz < 60 ? 60 : hz > 240 ? 240 : hz;
+    const int hz = g_race ? port::option_int("frame_rate", 60) : 60;
+    return hz < 60 ? 60 : hz > 240 ? 240 : hz;
+}
+
+void set_rate(int hz)
+{
     if (hz == port_tick_hz) {
         return;
     }
@@ -158,4 +181,67 @@ void port_tick_race(bool race)
     app->MaxUpdateSteps = ps2_min(tickFrames(12), 24); // the pad cache holds 30
     app->ExecutionMan->setTimerHz(hz);
     PORT_LOGI("the game updates %d times a second", hz);
+}
+
+// The rate that led to an update: the last one set before it.
+int rate_before(int tick)
+{
+    int hz = g_rates.empty() ? port_tick_hz : g_rates[0].hz;
+    for (const tRate& r : g_rates) {
+        if (r.tick < tick) hz = r.hz;
+    }
+    return hz;
+}
+
+} // namespace
+
+void port_tick_race(bool race)
+{
+    g_race = race;
+    g_rates.clear();
+    g_sinceReplay = 0;
+    set_rate(wanted_hz());
+}
+
+bool port_tick_record(int tick)
+{
+    g_sinceReplay = 0;
+    // An instant replay may have gone past a change, and a new recording starts the list again.
+    while (!g_rates.empty() && g_rates.back().tick > tick) g_rates.pop_back();
+    if (tick == 0 || g_rates.empty()) {
+        g_rates.assign(1, {0, tick == 0 ? wanted_hz() : port_tick_hz});
+    }
+    const tRate& now = g_rates.back();
+    const bool second = (tick - now.tick) % now.hz == 0;
+    if (second && wanted_hz() != now.hz) {
+        if (now.tick == tick) {
+            g_rates.back().hz = wanted_hz();
+        } else {
+            g_rates.push_back({tick, wanted_hz()});
+        }
+    }
+    set_rate(g_rates.back().hz);
+    return second;
+}
+
+int port_tick_record_time(int tick)
+{
+    int seconds = 0;
+    for (size_t i = 0; i < g_rates.size(); i++) {
+        const int end = i + 1 < g_rates.size() ? g_rates[i + 1].tick : tick;
+        if (end > g_rates[i].tick) seconds += (end - g_rates[i].tick) / g_rates[i].hz;
+    }
+    return seconds * 60;
+}
+
+void port_tick_playback(int tick)
+{
+    g_sinceReplay = 0;
+    set_rate(rate_before(tick));
+}
+
+float port_terrain_detail()
+{
+    const int detail = port::option_is("terrain_detail", "original") ? 1 : port::option_is("terrain_detail", "maximum") ? 4 : 2;
+    return (float)detail;
 }

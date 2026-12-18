@@ -94,24 +94,14 @@ void apply_test_options(const SsxHostApi* host)
 }
 
 // Settings > Games options the game code reads, as switches. skip_intros (default off) leaves the front end's
-// intro movies out (SSX3AR_SKIP_INTROS, read by port::run_game). terrain_detail (games/ssx3/src/options.cpp, default
-// high) scales the distances where course patches drop to coarser grids: 1 (original), 2 (high), 4 (maximum).
-// frame_rate is read as each race loads (port/game/tick.cpp).
+// intro movies out (SSX3AR_SKIP_INTROS, read by port::run_game). The others are read as they are used, so that they can
+// change while the game runs: frame_rate and terrain_detail (port/game/tick.cpp), uncapped (port/game/profile.cpp).
 void apply_options(const SsxHostApi* host)
 {
     const char* skip = host->option ? host->option(host->host, "skip_intros") : nullptr;
     const bool skipIntros = skip && strcmp(skip, "true") == 0;
     set_env("SSX3AR_SKIP_INTROS", skipIntros ? "1" : "0");
     PORT_LOGI("intro videos %s", skipIntros ? "skipped" : "on");
-    const char* detail = host->option ? host->option(host->host, "terrain_detail") : nullptr;
-    const char* scale = "2";
-    if (detail && strcmp(detail, "original") == 0) {
-        scale = "1";
-    } else if (detail && strcmp(detail, "maximum") == 0) {
-        scale = "4";
-    }
-    set_env("SSX3AR_TERRAIN_LOD_SCALE", scale);
-    PORT_LOGI("terrain detail %s (distance x%s)", detail ? detail : "high", scale);
 }
 
 int run(const SsxHostApi* host, int argc, char** argv)
@@ -189,6 +179,12 @@ bool option_on(const char* key, bool fallback)
 {
     const char* value = g_host && g_host->option ? g_host->option(g_host->host, key) : nullptr;
     return value ? strcmp(value, "true") == 0 : fallback;
+}
+
+bool option_is(const char* key, const char* choice)
+{
+    const char* value = g_host && g_host->option ? g_host->option(g_host->host, key) : nullptr;
+    return value && strcmp(value, choice) == 0;
 }
 
 int option_int(const char* key, int fallback)

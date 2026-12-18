@@ -10,9 +10,9 @@ const std::vector<Option>& Options() {
   static const char* const kPlanned = "Planned (no effect yet)";
   static const std::vector<Option> kOptions = {
       // How often a race updates, and so how many frames a second it can show. The PS2 ran at
-      // 60; menus stay there. Read as each race loads.
-      {"frame_rate", "Frame rate in races", false,
-       {{"60", "60 (original)"}, {"120", "120"}, {"144", "144"}, {"165", "165"}, {"240", "240"}}, "60", kGraphics},
+      // 60; menus stay there. A race takes a change within a second.
+      {"frame_rate", "Race frame rate (menus run at 60)", false,
+       {{"60", "60 fps (original)"}, {"120", "120 fps"}, {"144", "144 fps"}, {"165", "165 fps"}, {"240", "240 fps"}}, "60", kGraphics},
       // How far out the course's slopes keep their full detail. The PS2 dropped to coarser grids
       // past 30 m, and the seams where a fine patch meets a coarse one can open small gaps;
       // the higher settings move those changes further away, where they are too small to see.
@@ -34,6 +34,10 @@ const std::vector<Option>& Options() {
       {"quick_transport", "Quick transport loading", false, {}, "", kPlanned},
       // The developers' debug menu left in the game.
       {"debug_menu", "Debug menu", false, {}, "", kPlanned},
+      // Any song in any event, without the game's own rules about which may play where.
+      {"no_music_restrictions", "No music restrictions", false, {}, "", kPlanned},
+      // Computer riders picked from every character, without the game's rules about who may race.
+      {"no_ai_restrictions", "No AI racer character restrictions", false, {}, "", kPlanned},
   };
   return kOptions;
 }
