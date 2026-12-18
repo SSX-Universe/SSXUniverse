@@ -8444,7 +8444,7 @@ index b83f7a9..3d1b435 100644
  
  void cFERiderManager::update()
 diff --git a/src/fe/festatebigradio.cpp b/src/fe/festatebigradio.cpp
-index 005773d..b9bb56d 100644
+index 005773d..3031021 100644
 --- a/src/fe/festatebigradio.cpp
 +++ b/src/fe/festatebigradio.cpp
 @@ -28,7 +28,8 @@
@@ -8457,17 +8457,22 @@ index 005773d..b9bb56d 100644
  char D_004A1830[] = "0box";
  char D_004A1838[] = "1box";
  char D_004A1840[] = "2box";
-@@ -45,7 +46,8 @@ char D_004A1890[] = "4free";
+@@ -44,8 +45,13 @@ char D_004A1888[] = "3free";
+ char D_004A1890[] = "4free";
  char D_004A1898[] = "5free";
  const char* gSelectButtonIconName = D_004A15E0;
++#ifdef SSX3_PORT
++const char* gPreviewButtonIconName = "ps2sq"; // PORT: the string at D_004A13A0 + 0xC0, in another unit
++#else
  const char* gPreviewButtonIconName = D_004A13A0 + 0xC0;
 -// This unit's .sdata string literals, for its functions linked from asm.
++#endif
 +// This unit's .sdata string literals (global char arrays in retail; decompiled code refers to some by their D_
 +// names, so they stay defined).
  char D_004A18A8[] = "hud";
  char D_004A18B0[] = "16radio";
  char D_004A18B8[] = "arr_up";
-@@ -625,7 +627,7 @@ void cFEStateRequestLine::onWidgetEvent(cUIThing* widget, unsigned int event)
+@@ -625,7 +631,7 @@ void cFEStateRequestLine::onWidgetEvent(cUIThing* widget, unsigned int event)
              }
          } else if (isEmptyPlaylist() || !isOnlySongInPlaylist(song)) {
              if (isSongSelected(song)) {
@@ -8476,7 +8481,7 @@ index 005773d..b9bb56d 100644
              } else {
                  selectSong(song);
              }
-@@ -903,8 +905,8 @@ void cFEStateRequestLine::updateButtonsText(int song)
+@@ -903,8 +909,8 @@ void cFEStateRequestLine::updateButtonsText(int song)
          mpSelectButtonIcon->setVisible(false);
          if (isSongOwned(song)) {
              // isOnlySongInPlaylist written out, the mask cleared in place (DevvyDont's form): the inline gives 97.53%.
@@ -16464,7 +16469,7 @@ index f9b5061..07a3837 100644
          float phase = i * 0.125f;
          float sway = m_SwayAmplitude * EA::Math::fSin(phase + time * m_SwayFrequency * (1.0f / 600.0f)) + m_SwayOffset;
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 98bdd9f..f01c395 100644
+index 98bdd9f..4518bba 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
 @@ -11,11 +11,26 @@
@@ -16922,11 +16927,28 @@ index 98bdd9f..f01c395 100644
              packet = end;
              queueDeferPacket(graphics, start, end, 0);
              packet += 2;
-@@ -820,8 +853,50 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -820,8 +853,70 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
      }
  }
  
 -void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
++#ifdef SSX3_PORT
++// PORT: whether retail would have an edge of the patch at the finest level (cTerrainPatchPass::addPatch). Only those
++// patches sparkle, however far the Terrain detail setting takes the fine grids.
++static bool isNearPatch(const tPatchRecord* patch, const t4Vector& eye, float nearLOD)
++{
++    const t3Vector* corners = reinterpret_cast<const t3Vector*>(patch->Unknown170);
++    float dist[4];
++    for (int i = 0; i < 4; i++) {
++        const float x = eye.x - corners[i].x, y = eye.y - corners[i].y, z = eye.z - corners[i].z;
++        dist[i] = x * x + y * y + z * z;
++    }
++    const float nearest = 2.0f * nearLOD * nearLOD;
++    return dist[0] + dist[1] <= nearest || dist[2] + dist[3] <= nearest || dist[0] + dist[2] <= nearest ||
++           dist[1] + dist[3] <= nearest;
++}
++#endif
++
 +void cPS2BezierMan::QueueSparkles(uint64_t*& packet)
  {
 +#ifdef SSX3_PORT
@@ -16945,6 +16967,9 @@ index 98bdd9f..f01c395 100644
 +            graphics->ComputeNetMatrix();
 +        }
 +        graphics->SetAlphaSort(2, 0);
++        t4Matrix camera = graphics->GetView();
++        camera.transposeInverse();
++        const t4Vector eye = camera.getOffset();
 +        for (int i = 0; i < mNum8x8Patches + mNumMixedPatches; i++) {
 +            const tPatchEntry* entry = i < mNum8x8Patches ? &m8x8Patches[i]
 +                                                          : reinterpret_cast<const tPatchEntry*>(
@@ -16953,7 +16978,7 @@ index 98bdd9f..f01c395 100644
 +                continue;
 +            }
 +            const tPatchRecord* patch = entry->Patch;
-+            if (!(patch->m_iFlags & 0x800000)) {
++            if (!(patch->m_iFlags & 0x800000) || !isNearPatch(patch, eye, mNearLODcm)) {
 +                continue;
 +            }
 +            t3Vector diagonal = patch->m_fvMin - patch->m_fvMax;
@@ -16974,7 +16999,7 @@ index 98bdd9f..f01c395 100644
      if (cRenderToggles::m_DisableSparkles == 0) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
          graphics->PushDrawState();
-@@ -857,5 +932,62 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
+@@ -857,5 +952,62 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
  
  
  

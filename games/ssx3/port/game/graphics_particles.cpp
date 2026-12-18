@@ -357,7 +357,7 @@ void cPS2GraphicsMan::RenderSnowBoxFluffs(const tSnowBoxData& data)
 // A course patch's snow sparkles (cPS2BezierMan::DrawSparkles; the microprogram at 0x1460): count points scattered
 // over the patch, 12 units above it, from random numbers that start from the patch's own coefficients, so each stays
 // where it is from frame to frame. Each has a random facet; it shows while the facet is on the camera's side (the
-// clip matrix's z column turned by the rotation, which spins with the camera's position), the brighter the more it
+// guard band matrix's z column turned by the rotation, which spins with the camera's position), the brighter the more it
 // faces it, so the sparkles twinkle as the rider moves. Their half extent is sizes[0] in the world, held between
 // sizes[1] and sizes[2] PS2 pixels. The draw state (QueueSparkles) adds the snow under them by their alpha.
 void portDrawPatchSparkles(cPS2GraphicsMan* graphics, const t4Vector* bm, int count, const t4Matrix& rotation,
@@ -367,7 +367,8 @@ void portDrawPatchSparkles(cPS2GraphicsMan* graphics, const t4Vector* bm, int co
         return;
     }
     const Screen screen = world_screen(graphics);
-    const float* z = graphics->CurrentNetMatrix.Matrix.M[2];
+    // The program is given the guard band's matrix, whose x and y are a fraction of the screen's.
+    const float* z = graphics->GuardBandMatrix.Matrix.M[2];
     const float(*turn)[4] = rotation.Matrix.M;
     float facing[3];
     for (int c = 0; c < 3; c++) {
