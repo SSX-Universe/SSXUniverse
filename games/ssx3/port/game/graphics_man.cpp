@@ -160,6 +160,11 @@ void port::gfx::clip_vertex(const cPS2GraphicsMan* gm, const t4Vector& p, Vertex
 
 port::gfx::ClipMap port::gfx::clip_map(const cPS2GraphicsMan* gm)
 {
+    return clip_map(gm, gm->CurrentNetMatrix);
+}
+
+port::gfx::ClipMap port::gfx::clip_map(const cPS2GraphicsMan* gm, const t4Matrix& net)
+{
     // clip_vertex's steps as a map from c = CurrentNetMatrix * p to the vertex (rows: c.x, c.y, c.z, c.w).
     int tw, th;
     port::gfx::target_size(&tw, &th);
@@ -178,7 +183,7 @@ port::gfx::ClipMap port::gfx::clip_map(const cPS2GraphicsMan* gm)
     a[2][2] = -2.0f * gm->ScreenScale.z / port::gfx::kZMax;
     a[3][2] = 1.0f - 2.0f * gm->ScreenOffset.z / port::gfx::kZMax;
     a[3][3] = 1.0f;
-    const float(*n)[4] = gm->CurrentNetMatrix.Matrix.M;
+    const float(*n)[4] = net.Matrix.M;
     ClipMap out;
     for (int i = 0; i < 4; i++) {
         for (int k = 0; k < 4; k++) {

@@ -98,6 +98,8 @@ extern bool late_next;
 extern int dest_alpha_next;
 // The GS's FBA for the next draws to the frame: the alpha they write has its top bit set.
 extern bool fba_next;
+// The next draws leave the frame's alpha as it is: the GS's second context (FRAME_2) masks it.
+extern bool keep_alpha_next;
 
 Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int scissorY, int scissorW, int scissorH,
                  Primitive primitive, bool textured, int count);

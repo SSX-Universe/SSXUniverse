@@ -196,20 +196,22 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
     }
     port::gfx::draw_tag = 4;
     port::gfx::overlay_next = true;
+    port::gfx::keep_alpha_next = true;
     graphics->PushDrawState();
     sDrawState* st = graphics->m_pCurrentDrawState;
     st->m_textureState.m_texid[0] = projTex.mShdwTexID;
     st->m_textureState.m_texid[1] = -1;
     st->clampMode(3, 0);
-    st->blendMode(6); // Cd - Cd * As
+    st->blendMode(9); // Cd - Cs * As
     st->depthMaskMode(1);
     // Over the patch's own grid, at exactly its depth: the patch state's test is "nearer" (mode 0), which a
     // second pass at the same depth fails, so the pass tests "as near or nearer" (mode 1).
     st->depthTestMode(1);
     st->alphaTestMode(0);
-    // How dark the shadow is: retail's VU program for this pass isn't in the decomp; a quarter darker matches the PS2
-    // (compared by eye with a capture of the start gate on Snow Jam).
-    float strength = 0.25f * (projTex.Value > 1.0f ? 1.0f : projTex.Value);
+    // Retail drew this pass in the light map's context: (Cd - Cs) * As, with As 1 all over (a 16-bit texture through
+    // TEXA) and nothing (0) outside the silhouette. So the silhouette's shade (0.3, cRider::RenderShadow) is taken off
+    // the snow: the same amount whether it is bright or already in the shade. Natively the alpha is 0 outside the
+    // silhouette, so it is doubled to reach 1 early along its filtered edge.
     Vertex* v = queue_grid(graphics, n);
     const port::gfx::ClipMap cm = port::gfx::clip_map(graphics);
     const port::gfx::Rows clip = port::gfx::load_rows(cm.m);
@@ -222,12 +224,13 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
                 out.s = (p.x - sq.centreX) / sq.half * 0.5f + 0.5f;
                 out.t = (p.y - sq.centreY) / sq.half * 0.5f + 0.5f;
                 out.r = out.g = out.b = 128.0f;
-                out.a = 128.0f * strength;
+                out.a = 255.0f;
             }
         }
     }
     graphics->PopDrawState();
     port::gfx::overlay_next = false;
+    port::gfx::keep_alpha_next = false;
     port::gfx::draw_tag = 0;
 }
 
@@ -236,7 +239,8 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
 // reflection texture alone, blended by the patch's mode (2: added, Cs + Cd; 17: added by the frame's alpha,
 // Cs * Ad + Cd). Its texture coordinates are the grid's normals (w 1) through the specular matrix, gPatchBaseMatrix
 // after a turn that follows the camera's position, so the base matrix maps each normal to 0.5 + 0.5 x and
-// 0.5 - 0.5 y. Retail's VU program for the pass isn't in the decomp; the colour is the texture as it is (128).
+// 0.5 - 0.5 y. Retail's VU1 program for the pass (draw type 1's image at 0x42E590, entries 0x948 and 0x980) turned the
+// normals as they were, whichever side they were on, and drew with a colour of 128: the texture as it is.
 void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const t3Vector* normals, int n,
                            const t4Matrix& specular, int texture, int blend)
 {
@@ -245,6 +249,7 @@ void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const
     }
     port::gfx::draw_tag = 3;
     port::gfx::overlay_next = true;
+    port::gfx::keep_alpha_next = true;
     graphics->PushDrawState();
     sDrawState* st = graphics->m_pCurrentDrawState;
     st->m_textureState.m_texid[0] = texture;
@@ -266,10 +271,7 @@ void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const
                 const t3Vector& nr = normals[index];
                 Vertex& out = v[j * 2 + k];
                 _mm_storeu_ps(&out.x, port::gfx::transform(clip, p.x, p.y, p.z));
-                // The grid's winding (and so its normals' side) varies from patch to patch; reflect off the side
-                // facing up so neighbouring patches agree.
-                float flip = nr.z >= 0.0f ? 1.0f : -1.0f;
-                t4Vector st4 = specular * t4Vector(nr.x * flip, nr.y * flip, nr.z * flip, 1.0f);
+                t4Vector st4 = specular * t4Vector(nr.x, nr.y, nr.z, 1.0f);
                 out.s = st4.x;
                 out.t = st4.y;
                 out.r = out.g = out.b = 128.0f;
@@ -279,5 +281,6 @@ void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const
     }
     graphics->PopDrawState();
     port::gfx::overlay_next = false;
+    port::gfx::keep_alpha_next = false;
     port::gfx::draw_tag = 0;
 }

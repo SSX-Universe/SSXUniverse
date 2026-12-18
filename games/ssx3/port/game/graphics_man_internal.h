@@ -29,6 +29,8 @@ struct ClipMap {
     float m[4][4];
 };
 ClipMap clip_map(const cPS2GraphicsMan* gm);
+// The same for points that another matrix than the clip matrix takes to clip space.
+ClipMap clip_map(const cPS2GraphicsMan* gm, const t4Matrix& net);
 inline void clip_apply(const ClipMap& c, const t4Vector& p, Vertex& v)
 {
     const float(*m)[4] = c.m;

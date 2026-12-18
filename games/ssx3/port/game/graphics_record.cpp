@@ -50,6 +50,7 @@ bool overlay_next = false;
 bool late_next = false;
 int dest_alpha_next = 0;
 bool fba_next = false;
+bool keep_alpha_next = false;
 namespace {
 
 const int kMaxTextures = 2000;
@@ -79,6 +80,7 @@ struct Draw {
     bool late;        // after the world (late_next)
     int destAlpha;    // dest_alpha_next
     bool fba;         // fba_next
+    bool keepAlpha;   // keep_alpha_next
     int firstStrip, stripCount; // in stripLengths, when the draw is several strips (split_strips)
 };
 
@@ -415,6 +417,10 @@ SsxGfxDraw host_draw(cPS2TexMan* texMan, const Draw& q, bool toTexture)
             d.alpha_src = SSX_GFX_BLEND_CONSTANT;
             d.alpha_dst = SSX_GFX_BLEND_ZERO;
             d.blend_constant = 1.0f;
+        }
+        if (q.keepAlpha) {
+            d.alpha_src = SSX_GFX_BLEND_ZERO;
+            d.alpha_dst = SSX_GFX_BLEND_ONE;
         }
     }
 
@@ -945,6 +951,7 @@ Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int sciss
     d.late = late_next;
     d.destAlpha = dest_alpha_next;
     d.fba = fba_next;
+    d.keepAlpha = keep_alpha_next;
     s.draws.push_back(d);
     s.vertices.resize(s.vertices.size() + count);
     return &s.vertices[d.first];
@@ -1188,7 +1195,7 @@ void execute_frame(cPS2TexMan* texMan)
         memcpy(key.words, d.words, sizeof(key.words));
         key.tex = (int)pair.Value;
         key.view = d.view;
-        key.flags = d.destAlpha | (d.fba ? 4 : 0);
+        key.flags = d.destAlpha | (d.fba ? 4 : 0) | (d.keepAlpha ? 8 : 0);
         const bool overlay = d.overlay && lastBase >= 0;
         const int index = find_group(key, overlay ? lastBase : -1);
         Group& g = groups[index];
@@ -1271,7 +1278,7 @@ void execute_frame(cPS2TexMan* texMan)
             if (open >= 0) {
                 const Draw& o = s.draws[openSource];
                 if (o.textured != d.textured || o.lightmap != d.lightmap || o.destAlpha != d.destAlpha ||
-                    o.fba != d.fba ||
+                    o.fba != d.fba || o.keepAlpha != d.keepAlpha ||
                     memcmp(o.scissor, d.scissor, sizeof(o.scissor)) != 0 || open != (int)s.outDraws.size() - 1) {
                     open = -1;
                 }
