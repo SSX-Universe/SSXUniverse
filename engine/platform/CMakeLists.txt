@@ -2,7 +2,9 @@ add_library(ssx_platform STATIC
   src/file.cpp
   src/filesystem.cpp
   src/input.cpp
+  src/module.cpp
   src/time.cpp
+  src/sdl/sdl_audio.cpp
   src/sdl/sdl_window.cpp
 )
 target_include_directories(ssx_platform PUBLIC include)
