@@ -113,6 +113,11 @@ public:
 
   Interaction Interact(WidgetId id, Rect rect, InteractFlags flags = InteractFlags::None);
 
+  // While set, the mouse only reaches widgets inside `area` (pixels): for lists that scroll
+  // under something else. Focus moves to widgets outside it as usual.
+  void SetPointerArea(const Rect& area) { pointerArea_ = area; hasPointerArea_ = true; }
+  void ClearPointerArea() { hasPointerArea_ = false; }
+
   void SetDefaultFocus(WidgetId id) { defaultFocus_ = id; }
   void SetFocus(WidgetId id) { focus_ = id; }
   WidgetId FocusedId() const { return focus_; }
@@ -177,6 +182,8 @@ private:
   WidgetId defaultFocus_ = kNoWidget;
   WidgetId pressed_ = kNoWidget;
   WidgetId drag_ = kNoWidget;
+  Rect pointerArea_;
+  bool hasPointerArea_ = false;
   bool usingNav_ = false;
   bool keyCapture_ = false;
   bool interactionEnabled_ = true;

@@ -18,6 +18,7 @@ struct Option {
   bool defaultValue;                  // on/off options
   std::vector<OptionChoice> choices;  // non-empty: a choice instead of on/off
   const char* defaultChoice = "";
+  const char* category = "";          // the heading it is listed under
 };
 const std::vector<Option>& Options();
 

@@ -134,7 +134,8 @@ Interaction Context::Interact(WidgetId id, Rect rect, InteractFlags flags) {
 
   Interaction r;
   // A NoFocus widget answers the mouse even in nav mode: it has no other way in.
-  r.hovered = (noFocus || !usingNav_) && !HasFlag(flags, InteractFlags::NavOnly) && rect.Contains(input_.mousePos);
+  r.hovered = (noFocus || !usingNav_) && !HasFlag(flags, InteractFlags::NavOnly) && rect.Contains(input_.mousePos) &&
+              (!hasPointerArea_ || pointerArea_.Contains(input_.mousePos));
   if (r.hovered && input_.mouseMoved && !noFocus) focus_ = id;
   if (r.hovered && input_.mousePressed) {
     pressed_ = id;

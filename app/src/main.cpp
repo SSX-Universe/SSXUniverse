@@ -432,7 +432,7 @@ int Run(const Options& opt) {
 
     launcher::GameOptionList ssx3Options{"ssx3", {}};
     for (const games::ssx3::Option& o : games::ssx3::Options()) {
-      launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice};
+      launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice, o.category};
       for (const games::ssx3::OptionChoice& choice : o.choices) option.choices.push_back({choice.id, choice.label});
       ssx3Options.options.push_back(std::move(option));
     }

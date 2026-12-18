@@ -551,6 +551,30 @@ SSX_TEST(GameOptionsShowOnTheGamesPageAndAreSaved) {
   CHECK(GameOptionValue(ParseSettings("game.ssx3.skip_intros = on\n").gameOptions, "ssx3", "skip_intros", false));
 }
 
+SSX_TEST(LongGameOptionListsScrollWithTheFocus) {
+  AppHarness h;
+  GameOptionList list{"ssx3", {}};
+  for (int i = 0; i < 24; ++i) {
+    const std::string n = std::to_string(i);
+    list.options.push_back({"option_" + n, "Option " + n, false, {}, "", i < 12 ? "First" : "Second"});
+  }
+  h.app->SetGameOptions({list});
+  h.app->OpenSettings(SettingsPage::Games);
+  h.app->SettingsUi().SelectGame("ssx3");
+  h.Frame();
+  h.ctx.SetFocus(SettingsScreen::GameTabId("ssx3"));
+  h.Frame();
+  // Every option can be reached, past the bottom of the screen and back to the tab.
+  for (int i = 0; i < 24; ++i) {
+    h.Press(false, true, false, false, false);
+    CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameOptionId("ssx3", "option_" + std::to_string(i)));
+  }
+  h.Press(false, false, false, false, true);
+  CHECK(GameOptionValue(h.app->MutableSettings().gameOptions, "ssx3", "option_23", false));
+  for (int i = 0; i < 24; ++i) h.Press(true, false, false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId("ssx3"));
+}
+
 SSX_TEST(GameOptionsCanBeAChoice) {
   AppHarness h;
   GameOption distance{"render_distance", "Render distance", false, {{"original", "Original"}, {"far", "Far"}, {"maximum", "Maximum"}}, "original"};

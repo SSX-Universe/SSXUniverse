@@ -38,6 +38,7 @@ struct GameOption {
   bool defaultValue = false;              // on/off options
   std::vector<GameOptionChoice> choices;  // non-empty: a choice instead of on/off
   std::string defaultChoice;              // one of choices[].id
+  std::string category;                   // heading the option is listed under; options of one category come together
 };
 struct GameOptionList {
   std::string gameId;
@@ -100,6 +101,8 @@ private:
   std::vector<GameEntry> games_;
   std::string gameId_;  // game shown on the Games and Mods pages
   std::vector<GameOptionList> gameOptions_;
+  int gamesScroll_ = 0;                    // how far the Games page's list is scrolled, in virtual units
+  ui::WidgetId gamesFocus_ = ui::kNoWidget;  // the focus the list last scrolled to
   std::string uninstallRequest_;
 };
 

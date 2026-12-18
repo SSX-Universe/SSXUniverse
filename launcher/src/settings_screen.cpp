@@ -4,6 +4,7 @@
 #include "ssx/ui/widgets.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <functional>
 #include <iterator>
@@ -24,6 +25,7 @@ constexpr float kPageTitleY = 104.0f;  // cap centre of the page title
 constexpr float kFirstRowY = 170.0f;
 constexpr float kPageRowHeight = 64.0f;
 constexpr float kPageRowGap = 8.0f;
+constexpr float kPageHeadingHeight = 62.0f;
 
 constexpr const char* kPageNames[] = {"Graphics", "Display", "Audio", "Controls", "Games", "Mods"};
 static_assert(std::size(kPageNames) == static_cast<size_t>(SettingsPage::Count));
@@ -352,33 +354,114 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values) {
     detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(0), "No games are available.");
     return;
   }
+  const std::string shown = gameId_;
   const GameEntry& game = DrawGameTabs(f);
+  if (game.id != shown) gamesScroll_ = 0;
 
-  std::string installed = "Not installed";
-  switch (game.state) {
-    case InstallState::Installed: installed = game.versionLabel.empty() ? std::string("Installed") : game.versionLabel; break;
-    case InstallState::Copying:
-    case InstallState::Unpacking: installed = "Installing"; break;
-    case InstallState::Removing: installed = "Uninstalling"; break;
-    case InstallState::NotInstalled: break;
-  }
-  ui::InfoRow(ui, c, theme_, f.Row(1), "Installed version", installed);
-
-  // The game's own options, from its module, between the version and Uninstall. They are
-  // saved now, installed or not, and read by the game once it can run.
-  int row = 2;
-  ui::WidgetId first = ui::kNoWidget;
+  // The list under the tabs: the installed version, the game's own options (from its module,
+  // under the headings it gives) and Uninstall. It scrolls when it is longer than the screen.
+  struct Line {
+    enum Kind { Version, Heading, Option, Uninstall, Note } kind;
+    float y;  // virtual units from the top of the list
+    const GameOption* option = nullptr;
+    std::string_view text;
+  };
   const GameOptionList* options = nullptr;
   for (const GameOptionList& l : gameOptions_) {
     if (l.gameId == game.id) options = &l;
   }
+  std::vector<Line> lines;
+  float end = 0.0f;
+  const auto add = [&](Line line, float height) {
+    line.y = end;
+    lines.push_back(line);
+    end += height;
+  };
+  constexpr float kRowStep = kPageRowHeight + kPageRowGap;
+  const bool installed = game.state == InstallState::Installed;
+  add({Line::Version, 0.0f}, kRowStep);
   if (options) {
+    std::string_view category;
     for (const GameOption& o : options->options) {
-      const ui::WidgetId id = GameOptionId(game.id, o.key);
-      if (o.choices.empty()) {
-        bool on = GameOptionValue(values, game.id, o.key, o.defaultValue);
-        if (ui::ToggleRow(ui, c, theme_, id, f.Row(row++), o.label, on)) SetGameOptionValue(values, game.id, o.key, on);
-      } else {
+      if (o.category != category) add({Line::Heading, 0.0f, nullptr, o.category}, kPageHeadingHeight);
+      category = o.category;
+      add({Line::Option, 0.0f, &o}, kRowStep);
+    }
+    if (installed && !category.empty()) add({Line::Heading, 0.0f, nullptr, "Installed game"}, kPageHeadingHeight);
+  }
+  if (installed) add({Line::Uninstall, 0.0f}, kRowStep);
+  add({Line::Note, 0.0f}, 44.0f);
+
+  const auto idOf = [&](const Line& line) {
+    if (line.kind == Line::Option) return GameOptionId(game.id, line.option->key);
+    return line.kind == Line::Uninstall ? UninstallId() : ui::kNoWidget;
+  };
+
+  const float top = kFirstRowY + kRowStep;
+  const float viewH = f.H - top - 24.0f;
+  const int maxScroll = std::max(0, static_cast<int>(std::ceil(end - viewH)));
+  const Rect view = f.R(f.contentLeft - 8, top, f.contentWidth + 40, viewH);
+  if (const ui::InputFrame& in = ui.Input(); in.wheel != 0.0f && view.Contains(in.mousePos)) {
+    gamesScroll_ -= static_cast<int>(std::lround(in.wheel * kRowStep));
+  }
+  // A controller or the keyboard scrolls by moving the focus: its row is kept in view, with the
+  // heading above it, or the top of the list for the first one.
+  if (const ui::WidgetId focus = ui.FocusedId(); focus != gamesFocus_) {
+    gamesFocus_ = focus;
+    bool first = true;
+    for (size_t i = 0; ui.UsingNav() && i < lines.size(); ++i) {
+      if (idOf(lines[i]) == ui::kNoWidget) continue;
+      if (idOf(lines[i]) == focus) {
+        const float from = first ? 0.0f : lines[i - 1].kind == Line::Heading ? lines[i - 1].y : lines[i].y;
+        const float to = lines[i].kind == Line::Uninstall ? end : lines[i].y + kRowStep;
+        gamesScroll_ = std::clamp(gamesScroll_, static_cast<int>(std::ceil(to - viewH)), static_cast<int>(from));
+      }
+      first = false;
+    }
+  }
+  gamesScroll_ = std::clamp(gamesScroll_, 0, maxScroll);
+  ui::ScrollBar(ui, c, theme_, ui::HashId("games_scroll"), f.R(f.contentLeft + f.contentWidth + 18, top, 8, viewH - 8), gamesScroll_,
+                static_cast<int>(viewH), static_cast<int>(viewH) + maxScroll);
+
+  ui::WidgetId first = ui::kNoWidget;
+  c.PushClip(view);
+  ui.SetPointerArea(view);
+  for (const Line& line : lines) {
+    const float y = top + line.y - static_cast<float>(gamesScroll_);
+    const Rect row = f.R(f.contentLeft, y, f.contentWidth, kPageRowHeight);
+    const ui::WidgetId id = idOf(line);
+    if (first == ui::kNoWidget) first = id;
+    switch (line.kind) {
+      case Line::Version: {
+        std::string version = "Not installed";
+        switch (game.state) {
+          case InstallState::Installed: version = game.versionLabel.empty() ? std::string("Installed") : game.versionLabel; break;
+          case InstallState::Copying:
+          case InstallState::Unpacking: version = "Installing"; break;
+          case InstallState::Removing: version = "Uninstalling"; break;
+          case InstallState::NotInstalled: break;
+        }
+        ui::InfoRow(ui, c, theme_, row, "Installed version", version);
+        break;
+      }
+      case Line::Heading: {
+        const float px = 30 * f.s;
+        const float x = (f.contentLeft + 4) * f.s;
+        const float centre = (y + kPageHeadingHeight - 26) * f.s;
+        const std::string text = Upper(std::string(line.text));
+        c.DrawTextBaseline(theme_.fontBold, px, Vec2(x, f.CapBaseline(theme_.fontBold, px, centre)), theme_.accent, text);
+        const float lineX = x + c.MeasureText(theme_.fontBold, px, text) + 16 * f.s;
+        c.FillRect(Rect(lineX, centre - f.s, row.Right() - lineX, 2 * f.s), Color(1, 1, 1, 0.12f));
+        break;
+      }
+      case Line::Option: {
+        // Saved now, installed or not, and read by the game when it runs.
+        const GameOption& o = *line.option;
+        if (o.choices.empty()) {
+          bool on = GameOptionValue(values, game.id, o.key, o.defaultValue);
+          if (ui::ToggleRow(ui, c, theme_, id, row, o.label, on)) SetGameOptionValue(values, game.id, o.key, on);
+          break;
+        }
         // A stored choice the game no longer offers shows (and plays) as the default.
         const std::string current = GameOptionText(values, game.id, o.key, o.defaultChoice);
         std::vector<std::string> labels;
@@ -389,20 +472,24 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values) {
           if (o.choices[i].id == o.defaultChoice) fallback = static_cast<int>(i);
         }
         if (index < 0) index = fallback;
-        if (ui::OptionRow(ui, c, theme_, id, f.Row(row++), o.label, index, labels)) {
+        if (ui::OptionRow(ui, c, theme_, id, row, o.label, index, labels)) {
           SetGameOptionText(values, game.id, o.key, o.choices[static_cast<size_t>(index)].id);
         }
+        break;
       }
-      if (first == ui::kNoWidget) first = id;
+      case Line::Uninstall:
+        if (ui::ButtonRow(ui, c, theme_, id, row, std::format("Uninstall {}", game.name), "Uninstall")) uninstallRequest_ = game.id;
+        break;
+      case Line::Note:
+        detail::DrawNote(f, theme_, f.contentLeft, y + 22,
+                         options ? "Some of these take effect when the next race loads, or the next time the game starts."
+                                 : "Settings for this game will appear here once its module offers them.");
+        break;
     }
   }
-  if (game.state == InstallState::Installed) {
-    if (ui::ButtonRow(ui, c, theme_, UninstallId(), f.Row(row), std::format("Uninstall {}", game.name), "Uninstall")) {
-      uninstallRequest_ = game.id;
-    }
-    if (first == ui::kNoWidget) first = UninstallId();
-    ++row;
-  }
+  ui.ClearPointerArea();
+  c.PopClip();
+
   if (first != ui::kNoWidget) {
     // Straight down from any tab, and back up to the selected game's tab rather than
     // whichever tab happens to be nearest.
@@ -412,9 +499,6 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values) {
     // Nothing below the tabs: Down stays put instead of sliding diagonally into the side bar.
     for (const GameEntry& g : games_) ui.LinkNav(GameTabId(g.id), ui::NavDirection::Down, GameTabId(g.id));
   }
-
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(row),
-                   options ? "These apply once the game can run." : "Settings for this game will appear here once its module offers them.");
 }
 
 void SettingsScreen::DrawMods(Frame& f) {
