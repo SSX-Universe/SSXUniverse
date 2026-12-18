@@ -64,7 +64,8 @@ struct DecodedChain {
     bool ok = false;
 };
 
-std::unordered_map<uintptr_t, DecodedChain> g_chains;
+// Sized for a whole course, so that it never has to move its table during a race.
+std::unordered_map<uintptr_t, DecodedChain> g_chains(16384);
 
 int16_t rd16(const unsigned char* p)
 {

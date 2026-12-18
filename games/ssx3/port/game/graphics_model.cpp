@@ -65,7 +65,8 @@ struct DecodedChain {
     std::vector<ModelBatch> batches;
 };
 
-std::unordered_map<uintptr_t, DecodedChain> g_chains;
+// Sized for a whole course, so that it never has to move its table during a race.
+std::unordered_map<uintptr_t, DecodedChain> g_chains(16384);
 
 template <typename T>
 T rd(const unsigned char* p)
@@ -106,6 +107,7 @@ struct Decoder {
             int vertices = (int)(rd<uint32_t>(d + 24));
             if (vertices < 0 || vertices > 256) vertices = 0;
             cur.vertices.resize(vertices);
+            cur.strips.reserve(32);
             return;
         }
         if (!started) return;
@@ -169,6 +171,7 @@ const DecodedChain* decode_chain(const unsigned char* chain)
     if (it != g_chains.end() && memcmp(it->second.head, chain, sizeof(it->second.head)) == 0) {
         return &it->second;
     }
+    PORT_PROFILE("model decode");
     DecodedChain& dc = g_chains[key];
     dc = DecodedChain();
     memcpy(dc.head, chain, sizeof(dc.head));

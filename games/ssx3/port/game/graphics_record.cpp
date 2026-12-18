@@ -180,6 +180,33 @@ struct State {
     port::sys_vector<SsxGfxPass> outPasses;
     unsigned int clearColour = 0;  // the frame's clear at the start of the next frame (the last flip's)
     bool started = false;
+
+    // Room for a busy frame from the start: growing a list of this size in the middle of a race (new memory, and a copy
+    // of what it held) took long enough to drop a frame.
+    State()
+    {
+        const size_t kVertices = 400000, kIndices = 1000000, kDraws = 8192;
+        warm(vertices, kVertices);
+        warm(outVertices, kVertices);
+        warm(shown.outVertices, kVertices);
+        warm(outIndices, kIndices);
+        warm(shown.outIndices, kIndices);
+        draws.reserve(kDraws);
+        jobs.reserve(kDraws);
+        copies.reserve(kDraws);
+        stripLengths.reserve(kDraws * 8);
+        outDraws.reserve(kDraws);
+        shown.outDraws.reserve(kDraws);
+    }
+
+    // Reserves the memory and touches it: the system only sets it up once it is first written.
+    template <class V>
+    static void warm(V& list, size_t count)
+    {
+        list.resize(count);
+        memset((void*)list.data(), 0, count * sizeof(list[0]));
+        list.clear();
+    }
 };
 
 State& S()
@@ -228,6 +255,7 @@ Texture* ensure_texture(cPS2TexMan* texMan, int id)
     if (!dirty && t->hostWidth == hostWidth && t->hostHeight == hostHeight) {
         return t;
     }
+    PORT_PROFILE("textures");
     port::sys_vector<uint8_t> pixels((size_t)hostWidth * hostHeight * 4);
     bool decoded = decode_texture(info, width, height, pixels.data(), hostWidth, hostHeight);
     bool target = !decoded && !info->mData;
@@ -490,6 +518,7 @@ void parallel_vertices(int n, Count count, Run run)
 
 void run_jobs()
 {
+    PORT_PROFILE("vertex jobs");
     State& s = S();
     parallel_vertices((int)s.jobs.size(), [&](int i) { return s.jobs[i].count; },
                       [&](int i) { s.jobs[i].run(s.jobs[i], &s.vertices[s.jobs[i].first]); });
@@ -498,6 +527,7 @@ void run_jobs()
 
 void run_copies()
 {
+    PORT_PROFILE("vertex copies");
     State& s = S();
     parallel_vertices((int)s.copies.size(), [&](int i) { return s.copies[i].count; }, [&](int i) {
         const State::Copy& c = s.copies[i];
@@ -1112,49 +1142,44 @@ void execute_frame(cPS2TexMan* texMan)
     // The frame: the defer manager's order. Packets with the same draw state, textures and view state are drawn
     // together where the first of them sorts (cPS2DeferManager::SortPackets); slots are sorted by getSortKey
     // (RadixSortSlots, stable, unsigned).
+    const long long orderStart = port_profile_clock();
+    // The working memory is kept from frame to frame (thousands of draws a frame: making it anew each time showed up as
+    // long frames).
     struct Group {
+        GroupKey match;
         unsigned int key;
         int layer;
-        port::sys_vector<int> draws;
-        port::sys_vector<int> overlays; // groups drawn right after this one (overlay draws over its draws)
-        bool overlay = false;
-        bool late = false;         // its first draw was late (late_next)
+        int base;                    // overlay groups: the group they belong to; -1 for a base group
+        int firstDraw, lastDraw;     // linked through nextDraw
+        int firstOverlay, lastOverlay; // a base group's overlay groups (drawn right after it), through nextOverlay
+        int nextOverlay;
+        bool late;                   // its first draw was late (late_next)
     };
-    port::sys_vector<Group> groups;
-    std::unordered_map<GroupKey, int, GroupKeyHash, std::equal_to<GroupKey>, port::SysAllocator<std::pair<const GroupKey, int>>> lookup;
-    // Per base group: overlay group key -> group.
-    using OverlayMap = std::unordered_map<GroupKey, int, GroupKeyHash, std::equal_to<GroupKey>,
-                                          port::SysAllocator<std::pair<const GroupKey, int>>>;
-    std::unordered_map<int, OverlayMap, std::hash<int>, std::equal_to<int>, port::SysAllocator<std::pair<const int, OverlayMap>>>
-        overlayLookup;
+    static port::sys_vector<Group> groups;
+    static port::sys_vector<int> nextDraw, table, order;
+    groups.clear();
+    nextDraw.assign(s.draws.size(), -1);
+    size_t slots = 1024;
+    while (slots < s.draws.size() * 2) slots *= 2;
+    table.assign(slots, -1);
+    // The group with this key under this base (-1: a base group); a new one, with no draws, when there is none yet.
+    auto find_group = [&](const GroupKey& key, int base) {
+        size_t at = GroupKeyHash()(key);
+        at ^= (at >> 29) ^ ((size_t)(base + 1) * 0x9E3779B97F4A7C15ull >> 20);
+        for (;; at++) {
+            int& slot = table[at & (slots - 1)];
+            if (slot < 0) {
+                slot = (int)groups.size();
+                groups.push_back({key, 0, 0, base, -1, -1, -1, -1, -1, false});
+                return slot;
+            }
+            if (groups[slot].base == base && groups[slot].match == key) return slot;
+        }
+    };
     int lastBase = -1; // the group of the last non-overlay draw
     for (int i = 0; i < (int)s.draws.size(); i++) {
         const Draw& d = s.draws[i];
         if (d.target >= 0 || d.kind != kOpDraw) {
-            continue;
-        }
-        if (d.overlay && lastBase >= 0) {
-            GroupKey key;
-            memcpy(key.words, d.words, sizeof(key.words));
-            tTexKeyPair pair;
-            pair.set(d.texid[0], d.texid[1]);
-            key.tex = (int)pair.Value;
-            key.view = d.view;
-            key.flags = d.destAlpha | (d.fba ? 4 : 0);
-            auto& overlays = overlayLookup[lastBase];
-            auto it = overlays.find(key);
-            if (it == overlays.end()) {
-                Group g;
-                g.key = 0;
-                g.layer = groups[lastBase].layer;
-                g.overlay = true;
-                g.draws.push_back(i);
-                overlays.emplace(key, (int)groups.size());
-                groups[lastBase].overlays.push_back((int)groups.size());
-                groups.push_back(std::move(g));
-            } else {
-                groups[it->second].draws.push_back(i);
-            }
             continue;
         }
         tTexKeyPair pair;
@@ -1164,50 +1189,58 @@ void execute_frame(cPS2TexMan* texMan)
         key.tex = (int)pair.Value;
         key.view = d.view;
         key.flags = d.destAlpha | (d.fba ? 4 : 0);
-        auto it = lookup.find(key);
-        if (it == lookup.end()) {
-            sDrawState state;
-            memcpy(&state, d.words, sizeof(d.words));
-            state.m_textureState.m_texid[0] = d.texid[0];
-            state.m_textureState.m_texid[1] = d.texid[1];
-            cTexKey texKey;
-            texKey.Value = pair.Value;
-            Group g;
-            g.key = (unsigned int)getSortKey(reinterpret_cast<const cDrawStateList*>(&state), texKey);
-            g.layer = state.getDrawLayer();
-            g.late = d.late;
-            g.draws.push_back(i);
-            lastBase = (int)groups.size();
-            lookup.emplace(key, (int)groups.size());
-            groups.push_back(std::move(g));
+        const bool overlay = d.overlay && lastBase >= 0;
+        const int index = find_group(key, overlay ? lastBase : -1);
+        Group& g = groups[index];
+        if (g.firstDraw < 0) { // new
+            if (overlay) {
+                Group& b = groups[lastBase];
+                g.layer = b.layer;
+                (b.lastOverlay < 0 ? b.firstOverlay : groups[b.lastOverlay].nextOverlay) = index;
+                b.lastOverlay = index;
+            } else {
+                sDrawState state;
+                memcpy(&state, d.words, sizeof(d.words));
+                state.m_textureState.m_texid[0] = d.texid[0];
+                state.m_textureState.m_texid[1] = d.texid[1];
+                cTexKey texKey;
+                texKey.Value = pair.Value;
+                g.key = (unsigned int)getSortKey(reinterpret_cast<const cDrawStateList*>(&state), texKey);
+                g.layer = state.getDrawLayer();
+                g.late = d.late;
+            }
+            g.firstDraw = i;
         } else {
-            lastBase = it->second;
-            groups[it->second].draws.push_back(i);
+            nextDraw[g.lastDraw] = i;
         }
+        g.lastDraw = i;
+        if (!overlay) lastBase = index;
     }
-    // The order: base groups by sort key, each followed by its overlay groups.
-    port::sys_vector<int> bases;
+    // The order: base groups by sort key (the first queued first when equal), each followed by its overlay groups (in
+    // the loop below). Late groups go after every other group below layer 6 (before the depth fog), the rest keep
+    // their order.
+    order.clear();
     for (int i = 0; i < (int)groups.size(); i++) {
-        if (!groups[i].overlay) bases.push_back(i);
+        if (groups[i].base < 0) order.push_back(i);
     }
-    std::stable_sort(bases.begin(), bases.end(), [&](int a, int b) { return groups[a].key < groups[b].key; });
-    // Late groups go after every other group below layer 6 (before the depth fog), the rest keep their order.
-    std::stable_partition(bases.begin(), bases.end(), [&](int g) { return !groups[g].late; });
-    auto firstLate = std::find_if(bases.begin(), bases.end(), [&](int g) { return groups[g].late; });
-    auto fogPoint = std::find_if(bases.begin(), firstLate, [&](int g) { return groups[g].layer >= 6; });
-    std::rotate(fogPoint, firstLate, bases.end());
-    port::sys_vector<int> order;
-    for (int b : bases) {
-        order.push_back(b);
-        for (int o : groups[b].overlays) order.push_back(o);
-    }
+    std::sort(order.begin(), order.end(), [&](int a, int b) {
+        const Group &x = groups[a], &y = groups[b];
+        return x.late != y.late ? y.late : x.key != y.key ? x.key < y.key : a < b;
+    });
+    auto firstLate = std::find_if(order.begin(), order.end(), [&](int g) { return groups[g].late; });
+    auto fogPoint = std::find_if(order.begin(), firstLate, [&](int g) { return groups[g].layer >= 6; });
+    std::rotate(fogPoint, firstLate, order.end());
 
     // Consecutive draws of a group with the same scissor and texturing go to the host as one draw (the PS2 sent
     // thousands of small packets a frame). The depth fog goes in after the draws below layer 6, glow and tint after
     // those below layer 9 (the HUD's layers stay untouched), as cPS2DeferManager::ProcessDS runs them between those
     // layers.
+    static const int orderPiece = port_profile_piece("order");
+    port_profile_add(orderPiece, orderStart);
     bool fogDone = false, tintDone = false;
-    for (int gi : order) {
+    for (int b : order)
+    // A base group, then its overlay groups.
+    for (int gi = b; gi >= 0; gi = gi == b ? groups[b].firstOverlay : groups[gi].nextOverlay) {
         const Group& g = groups[gi];
         if (!fogDone && g.layer >= 6) {
             push_fog_passes();
@@ -1220,7 +1253,7 @@ void execute_frame(cPS2TexMan* texMan)
         }
         int open = -1;      // the draw in s.outDraws later ones may still join
         int openSource = -1; // the queued draw it was made from
-        for (int i : g.draws) {
+        for (int i = g.firstDraw; i >= 0; i = nextDraw[i]) {
             const Draw& d = s.draws[i];
             if (d.count <= 0) {
                 continue;

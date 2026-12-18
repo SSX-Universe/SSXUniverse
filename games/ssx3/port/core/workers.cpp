@@ -15,7 +15,8 @@ struct Pool {
     void* context = nullptr;
     std::atomic<int> next{0};
     int count = 0;
-    int working = 0;       // workers that still may be in the loop
+    bool open = false;     // the loop may be joined
+    int working = 0;       // the workers that joined it
     unsigned int loop = 0; // counts the loops, so that a worker joins each once
     int workers = 0;
 
@@ -43,6 +44,8 @@ struct Pool {
         for (;;) {
             start.wait(guard, [&] { return loop != seen; });
             seen = loop;
+            if (!open) continue; // woke too late: the others did it all
+            working++;
             guard.unlock();
             take();
             guard.lock();
@@ -66,12 +69,14 @@ void run_parallel(int count, void (*run)(void* context, int index), void* contex
         pool.context = context;
         pool.count = count;
         pool.next = 0;
-        pool.working = pool.workers;
+        pool.open = true;
         pool.loop++;
     }
     pool.start.notify_all();
     pool.take();
+    // Only the workers that joined are waited for, so one that is slow to wake never holds the frame up.
     std::unique_lock<std::mutex> guard(pool.lock);
+    pool.open = false;
     pool.done.wait(guard, [&] { return pool.working == 0; });
 }
 

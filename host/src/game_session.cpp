@@ -154,6 +154,7 @@ bool GameSession::Start(const GameLaunch& launch) {
 
   log::Info("Starting {} ({})", s.module->game_id ? s.module->game_id : "game", launch.modulePath);
   s.thread = std::thread([&s] {
+    platform::RaiseThreadPriority();
     std::vector<std::string> argStrings;
     argStrings.push_back(s.launch.modulePath);
     for (const std::string& a : s.launch.args) argStrings.push_back(a);

@@ -60,6 +60,13 @@ bool port_tick_new_frame60();
 // so playback has its 60 Hz frames where recording had them.
 void port_tick_align();
 
+// Test races (the launcher's --game-option=quick_race): whether the computer drives the player's rider (quick_race_ai),
+// the start of a race, which sets the random numbers so that the same options give the same race, and each 60th of a
+// second of it, which logs a check of where the riders are every ten seconds.
+bool port_test_auto_player();
+void port_test_race_start();
+void port_test_race_tick();
+
 // The pads, for code that only runs on the 60 Hz frames: between begin and end their buttons also show the presses of
 // the updates since the last one.
 void port_tick_pads_begin();
@@ -76,6 +83,25 @@ enum {
     kProfileStages
 };
 int port_profile_stage(int stage);
+// Times a piece of work by name while the benchmark mode is on; frames that take long are logged with the pieces that
+// took it. A piece inside another counts in both.
+extern bool port_profile_on;
+int port_profile_piece(const char* name); // its index
+long long port_profile_clock();           // nanoseconds
+long long port_profile_begin(int piece);  // the clock, for port_profile_add
+void port_profile_add(int piece, long long start);
+struct tProfilePiece {
+    int piece;
+    long long start;
+    explicit tProfilePiece(int p) : piece(p), start(port_profile_on ? port_profile_begin(p) : 0) {}
+    ~tProfilePiece()
+    {
+        if (start) port_profile_add(piece, start);
+    }
+};
+#define PORT_PROFILE(name) \
+    static const int profilePieceIndex = port_profile_piece(name); \
+    tProfilePiece profilePiece(profilePieceIndex)
 void port_profile_frame();
 bool port_uncapped();
 

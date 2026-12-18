@@ -70,6 +70,13 @@ private:
 
 }  // namespace
 
+void RaiseThreadPriority() {
+#if defined(_WIN32)
+  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+#endif
+  // Elsewhere raising a thread's priority takes privileges; ordinary priority is kept.
+}
+
 void* ReserveAddressSpace(u64 size) {
 #if defined(_WIN32)
   return VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_NOACCESS);

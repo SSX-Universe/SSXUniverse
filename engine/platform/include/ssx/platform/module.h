@@ -14,6 +14,10 @@ void* ReserveAddressSpace(u64 size);
 // Makes [address, address + size) of a reservation readable and writable.
 bool CommitAddressSpace(void* address, u64 size);
 
+// Asks the system to run the calling thread ahead of ordinary ones when they compete for a core, for threads whose
+// delays show on screen.
+void RaiseThreadPriority();
+
 class DynamicLibrary {
 public:
   virtual ~DynamicLibrary() = default;
