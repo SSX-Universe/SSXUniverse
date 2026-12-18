@@ -210,6 +210,9 @@ struct DeviceDesc {
   u32 height = 0;
   bool enableValidation = false;
   bool vsync = true;
+  // Draw into a texture of the device's own and never show it, for test runs whose window stays hidden. (SDL_GPU: no
+  // swapchain image is acquired, which Vulkan refuses for a hidden window; a CPU rasteriser would just skip the copy.)
+  bool offscreen = false;
   // SdlGpu only: "vulkan", "direct3d12", "metal", or empty to let SDL choose.
   std::string gpuDriver;
   const char* appName = "SSX Universe";

@@ -206,6 +206,8 @@ public:
   SDL_GPUDevice* device_ = nullptr;
   SDL_Window* window_ = nullptr;
   SDL_GPUTexture* swapchainTexture_ = nullptr;
+  bool offscreen_ = false;                    // DeviceDesc::offscreen
+  SDL_GPUFence* offscreenFence_ = nullptr;    // the last offscreen frame, waited for before the next
   SDL_GPUTexture* renderTarget_ = nullptr;  // backbuffer or the capture texture
   HandlePool<BufferRes, BufferHandle> buffers_;
   HandlePool<TextureRes, TextureHandle> textures_;
@@ -260,6 +262,7 @@ bool SdlGpuDevice::Init(const DeviceDesc& desc) {
     log::Error("The SDL GPU backend needs an SDL window");
     return false;
   }
+  offscreen_ = desc.offscreen;
   width_ = desc.width;
   height_ = desc.height;
   vsync_ = desc.vsync;
@@ -321,6 +324,7 @@ SdlGpuDevice::~SdlGpuDevice() {
   buffers_.ForEachLive([&](BufferRes& r) { SDL_ReleaseGPUBuffer(device_, r.buffer); });
   if (captureTexture_) SDL_ReleaseGPUTexture(device_, captureTexture_);
   if (uploadBuffer_) SDL_ReleaseGPUTransferBuffer(device_, uploadBuffer_);
+  if (offscreenFence_) SDL_ReleaseGPUFence(device_, offscreenFence_);
   if (window_) SDL_ReleaseWindowFromGPUDevice(device_, window_);
   SDL_DestroyGPUDevice(device_);
 }
@@ -608,6 +612,19 @@ CommandList* SdlGpuDevice::BeginFrame() {
     log::Error("SDL_AcquireGPUCommandBuffer: {}", SDL_GetError());
     return nullptr;
   }
+  if (offscreen_) {
+    // No swapchain to hold the frames back: wait for the last one instead.
+    if (offscreenFence_) {
+      SDL_WaitForGPUFences(device_, true, &offscreenFence_, 1);
+      SDL_ReleaseGPUFence(device_, offscreenFence_);
+      offscreenFence_ = nullptr;
+    }
+    captureThisFrame_ = captureRequested_;
+    renderTarget_ = EnsureCaptureTexture(width_, height_);
+    inFrame_ = true;
+    commandList_.Begin(cmd_);
+    return &commandList_;
+  }
   Uint32 w = 0, h = 0;
   swapchainTexture_ = nullptr;
   if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd_, window_, &swapchainTexture_, &w, &h)) {
@@ -640,6 +657,11 @@ void SdlGpuDevice::EndFrame() {
   inFrame_ = false;
   FlushUploads();  // uploads made during the frame run before its commands, as they did when each was submitted
 
+  if (offscreen_ && !captureThisFrame_) {
+    offscreenFence_ = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd_);
+    cmd_ = nullptr;
+    return;
+  }
   if (!captureThisFrame_) {
     SDL_SubmitGPUCommandBuffer(cmd_);
     cmd_ = nullptr;
@@ -655,7 +677,7 @@ void SdlGpuDevice::EndFrame() {
   blit.destination.h = height_;
   blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
   blit.filter = SDL_GPU_FILTER_NEAREST;
-  SDL_BlitGPUTexture(cmd_, &blit);
+  if (!offscreen_) SDL_BlitGPUTexture(cmd_, &blit);
 
   const Uint32 bytes = width_ * height_ * 4;
   SDL_GPUTransferBufferCreateInfo tci{};

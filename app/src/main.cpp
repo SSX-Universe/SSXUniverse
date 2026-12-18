@@ -375,6 +375,7 @@ int Run(const Options& opt) {
   deviceDesc.height = static_cast<u32>(pixelH);
   deviceDesc.enableValidation = opt.validation;
   deviceDesc.vsync = settings.graphics.vsync;
+  deviceDesc.offscreen = opt.background;
   deviceDesc.gpuDriver = opt.gpuDriver.empty() ? settings.graphics.gpuDriver : opt.gpuDriver;
   std::unique_ptr<rhi::Device> device = rhi::CreateDevice(deviceDesc);
   if (!device && !deviceDesc.gpuDriver.empty()) {
