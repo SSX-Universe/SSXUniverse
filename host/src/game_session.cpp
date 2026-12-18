@@ -41,6 +41,7 @@ struct GameSession::Impl {
   std::mutex audioLock;  // the game thread opens the output, the main thread sets its volume
   std::unique_ptr<platform::AudioOutput> audio;
   float volume = 1.0f;
+  bool paused = false;  // audioLock; the main thread's view (Update reads it there too)
   std::atomic<float> displayAspect{4.0f / 3.0f};  // set by the main thread, read by the game's
 
   static Impl& From(void* host) { return *static_cast<Impl*>(host); }
@@ -77,7 +78,10 @@ struct GameSession::Impl {
     std::lock_guard<std::mutex> guard(s.audioLock);
     if (s.audio) return;
     s.audio = platform::OpenAudioOutput(rate, channels, pull, user);
-    if (s.audio) s.audio->SetVolume(s.volume);
+    if (s.audio) {
+      s.audio->SetVolume(s.volume);
+      s.audio->SetPaused(s.paused);
+    }
   }
 
   static const char* InstallDirectory(void* host) { return From(host).launch.installDir.c_str(); }
@@ -160,6 +164,7 @@ bool GameSession::Start(const GameLaunch& launch) {
 
 bool GameSession::Update(rhi::CommandList& cl) {
   Impl& s = *impl_;
+  if (Paused()) return false;
   std::lock_guard<std::mutex> guard(s.lock);
   if (!s.pending) return false;
   s.player.Play(cl, *s.pending);
@@ -183,6 +188,39 @@ int GameSession::ExitCode() const { return impl_->exitCode; }
 
 void GameSession::SetDisplayAspect(float aspect) {
   if (aspect > 0.0f) impl_->displayAspect.store(aspect, std::memory_order_relaxed);
+}
+
+std::vector<GameSession::Cheat> GameSession::Cheats() const {
+  std::vector<Cheat> list;
+  const SsxGameModule* m = impl_->module;
+  if (!m || !m->cheats) return list;
+  for (uint32_t i = 0; i < m->cheat_count; ++i) {
+    const SsxCheat& c = m->cheats[i];
+    if (!c.key || !c.label) continue;
+    list.push_back({c.key, c.label, c.note ? c.note : "", c.kind == SSX_CHEAT_TOGGLE});
+  }
+  return list;
+}
+
+int GameSession::GetCheat(const std::string& key) const {
+  const SsxGameModule* m = impl_->module;
+  return m && m->get_cheat && Paused() ? m->get_cheat(key.c_str()) : 0;
+}
+
+void GameSession::SetCheat(const std::string& key, int value) {
+  const SsxGameModule* m = impl_->module;
+  if (m && m->set_cheat && Paused()) m->set_cheat(key.c_str(), value);
+}
+
+void GameSession::SetPaused(bool paused) {
+  std::lock_guard<std::mutex> guard(impl_->audioLock);
+  impl_->paused = paused;
+  if (impl_->audio) impl_->audio->SetPaused(paused);
+}
+
+bool GameSession::Paused() const {
+  std::lock_guard<std::mutex> guard(impl_->audioLock);
+  return impl_->paused;
 }
 
 void GameSession::SetVolume(float volume) {

@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 3u
+#define SSX_HOST_API_VERSION 4u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -170,7 +170,10 @@ typedef enum SsxGfxPassKind {
     SSX_GFX_PASS_GRAB = 2,   /* the last picture shown, scaled into target (a texture), alpha colour[3]; only rect
                                 of it (in frame pixels) when its w > 0 */
     SSX_GFX_PASS_FOG = 3,    /* table fog over rect of the frame, from its depth (below) */
-    SSX_GFX_PASS_TINT = 4    /* the frame over rect becomes min(frame * tint_scale + tint_add, 1), alpha colour[3] */
+    SSX_GFX_PASS_TINT = 4,   /* the frame over rect becomes min(frame * tint_scale + tint_add, 1), alpha colour[3] */
+    SSX_GFX_PASS_CAPTURE = 5 /* the frame as drawn so far, scaled into target (a texture) with linear filtering and
+                                multiplied by colour (clamped to 1); only rect of it (in frame pixels) when its
+                                w > 0. For effects made from the picture (light glow) */
 } SsxGfxPassKind;
 
 /* FOG: each pixel's depth d (0 near .. 1 far) gives an index i = min(floor((1 - d) * fog_index_scale), 255). Where
@@ -253,6 +256,16 @@ typedef struct SsxHostApi {
 
 /* --- The module's table ------------------------------------------------------------------------------------ */
 
+/* A cheat or test tool the game offers on the in-game menu's Cheats page: an action (a button) or an on/off toggle. */
+typedef enum SsxCheatKind { SSX_CHEAT_ACTION = 0, SSX_CHEAT_TOGGLE = 1 } SsxCheatKind;
+
+typedef struct SsxCheat {
+    const char* key;    /* stable id */
+    const char* label;  /* shown (UTF-8) */
+    const char* note;   /* a line saying what it does, or null */
+    uint32_t kind;      /* SsxCheatKind */
+} SsxCheat;
+
 typedef struct SsxGameModule {
     uint32_t version;  /* SSX_HOST_API_VERSION the module was built against */
     uint32_t size;     /* sizeof(SsxGameModule) */
@@ -260,6 +273,14 @@ typedef struct SsxGameModule {
 
     /* Runs the game on the calling thread until it ends. Returns 0 on a normal exit. */
     int (*run)(const SsxHostApi* host, int argc, char** argv);
+
+    /* The Cheats page (none: count 0). get_cheat and set_cheat are called on the host's thread, only while the game
+     * is paused (waiting in present); a toggle's value is 0 or 1, an action's is 1. The game should take a change up
+     * on its own thread once it goes on. Either may be null when there are no cheats. */
+    uint32_t cheat_count;
+    const SsxCheat* cheats;
+    int32_t (*get_cheat)(const char* key);
+    void (*set_cheat)(const char* key, int32_t value);
 } SsxGameModule;
 
 /* Every module exports this (as a dynamic library) or links it under its own name (static builds). */

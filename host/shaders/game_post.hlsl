@@ -9,8 +9,8 @@
 cbuffer PostUniforms : register(b0, space3) {
   float4 scale;   // rgb multiplier; a: the alpha written
   float4 add;     // rgb added after the multiplier
-  float4 fill;    // mode 1: the colour written
-  int mode;       // 0 copy, 1 fill, 2 copy as it is (alpha too)
+  float4 fill;    // mode 1: the colour written; mode 3: the source's uv rectangle (x, y, w, h)
+  int mode;       // 0 copy, 1 fill, 2 copy as it is (alpha too), 3 copy of part of the source
   float3 unused;
 };
 
@@ -34,6 +34,7 @@ VSOutput VSMain(uint id : SV_VertexID) {
 float4 PSMain(VSOutput i) : SV_Target {
   if (mode == 1) return fill;
   if (mode == 2) return source.Sample(sourceSampler, i.uv);
-  float3 c = source.Sample(sourceSampler, i.uv).rgb;
+  float2 uv = mode == 3 ? fill.xy + i.uv * fill.zw : i.uv;
+  float3 c = source.Sample(sourceSampler, uv).rgb;
   return float4(min(c * scale.rgb + add.rgb, 1.0), scale.a);
 }

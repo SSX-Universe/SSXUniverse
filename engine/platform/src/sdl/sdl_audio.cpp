@@ -36,6 +36,12 @@ public:
     if (stream_) SDL_SetAudioStreamGain(stream_, volume);
   }
 
+  void SetPaused(bool paused) override {
+    if (!stream_) return;
+    if (paused) SDL_PauseAudioStreamDevice(stream_);
+    else SDL_ResumeAudioStreamDevice(stream_);
+  }
+
 private:
   static void SDLCALL Callback(void* user, SDL_AudioStream* stream, int additional, int) {
     auto* self = static_cast<SdlAudioOutput*>(user);

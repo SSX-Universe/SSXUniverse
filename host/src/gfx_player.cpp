@@ -207,6 +207,7 @@ struct GfxPlayer::Impl {
   void RunGrab(rhi::CommandList& cl, const SsxGfxPass& pass);
   void RunFog(rhi::CommandList& cl, const SsxGfxPass& pass);
   void RunTint(rhi::CommandList& cl, const SsxGfxPass& pass);
+  void RunCapture(rhi::CommandList& cl, const SsxGfxPass& pass);
   void Copy(rhi::CommandList& cl, rhi::TextureHandle source, rhi::Format format, const float scale[4], const float add[3],
             bool linear);
   void Fill(rhi::CommandList& cl, rhi::Format format, const float colour[4]);
@@ -589,6 +590,35 @@ void GfxPlayer::Impl::RunGrab(rhi::CommandList& cl, const SsxGfxPass& pass) {
   cl.EndRendering();
 }
 
+void GfxPlayer::Impl::RunCapture(rhi::CommandList& cl, const SsxGfxPass& pass) {
+  const rhi::TextureHandle target = TargetTexture(pass.target);
+  if (!target || pass.target < 0) return;
+  BeginTarget(cl, pass.target, rhi::LoadOp::Load, false);
+  PipelineKey key;
+  key.program = Program::Post;
+  key.colour = kColourFormat;
+  cl.SetPipeline(Pipeline(key));
+  const rhi::TextureSamplerBinding binding{frameColour, Sampler(true, true, true, true, false)};
+  cl.SetFragmentSamplers(0, &binding, 1);
+  PostUniforms u{};
+  std::memcpy(u.scale, pass.colour, sizeof(u.scale));
+  // Part of the frame (rect, in frame pixels) as a uv rectangle over the whole target.
+  u.mode = 3;
+  u.fill[0] = 0.0f;
+  u.fill[1] = 0.0f;
+  u.fill[2] = 1.0f;
+  u.fill[3] = 1.0f;
+  if (pass.rect[2] > 0 && pass.rect[3] > 0 && frameWidth > 0 && frameHeight > 0) {
+    u.fill[0] = static_cast<float>(pass.rect[0]) / static_cast<float>(frameWidth);
+    u.fill[1] = static_cast<float>(pass.rect[1]) / static_cast<float>(frameHeight);
+    u.fill[2] = static_cast<float>(pass.rect[2]) / static_cast<float>(frameWidth);
+    u.fill[3] = static_cast<float>(pass.rect[3]) / static_cast<float>(frameHeight);
+  }
+  cl.PushFragmentUniforms(0, &u, sizeof(u));
+  cl.Draw(3, 0);
+  cl.EndRendering();
+}
+
 void GfxPlayer::Impl::RunFog(rhi::CommandList& cl, const SsxGfxPass& pass) {
   BeginTarget(cl, -1, rhi::LoadOp::Load, false);
   ScissorRect(cl, -1, pass.rect);
@@ -677,6 +707,7 @@ void GfxPlayer::Play(rhi::CommandList& cl, const SsxGfxFrame& frame) {
       case SSX_GFX_PASS_GRAB: s.RunGrab(cl, pass); break;
       case SSX_GFX_PASS_FOG: s.RunFog(cl, pass); break;
       case SSX_GFX_PASS_TINT: s.RunTint(cl, pass); break;
+      case SSX_GFX_PASS_CAPTURE: s.RunCapture(cl, pass); break;
       default: break;
     }
   }

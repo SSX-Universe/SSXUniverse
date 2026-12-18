@@ -64,6 +64,8 @@ struct Options {
   std::string savesPath;       // empty = <user data>/Saves; each game writes in <saves>/<game id>/
   std::vector<std::pair<int, u32>> gameKeys;  // scripted game presses: (game frame, SSX_PAD_* button) (testing)
   int gameLeaveFrame = -1;     // scripted leave (testing)
+  std::vector<int> gameMenuFrames;  // scripted in-game menu toggles (testing)
+  std::vector<std::pair<int, std::string>> gameMenuKeys;  // scripted menu navigation: (frame, --keys name) (testing)
   bool mute = false;           // a running game plays no sound (testing)
   bool showFps = false;        // the frame-rate counter starts shown (F3 toggles it; testing)
   std::vector<std::pair<std::string, std::string>> gameOptions;  // passed to the game as its options (testing)
@@ -93,8 +95,9 @@ void PrintUsage() {
       "  --play=GAME             start an installed game at once (its id, e.g. ssx3)\n"
       "  --saves=PATH            games write their saves under PATH instead of the user data folder\n"
       "  --game-keys=B@F,...     press pad button B (start, south, east, west, north, up, down, left, right, l1, r1,\n"
-      "                          back; leave leaves the game) at game frame F (testing); with --screenshot, --frames\n"
-      "                          counts game frames\n"
+      "                          back; leave leaves the game; menu opens or closes the in-game menu, ui-K presses\n"
+      "                          --keys name K in it) at game frame F (testing); with --screenshot, --frames counts\n"
+      "                          game frames, and frames with the menu open\n"
       "  --render-scale=N        draw a running game at N times its own resolution (1-8, default 3)\n"
       "  --mute                  a running game plays no sound\n"
       "  --fps                   show the frame-rate counter (F3 toggles it)\n"
@@ -189,6 +192,14 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
         const size_t at = item.find('@');
         if (at == 5 && item.compare(0, 5, "leave") == 0) {
           opt.gameLeaveFrame = std::atoi(item.c_str() + 6);
+          continue;
+        }
+        if (at == 4 && item.compare(0, 4, "menu") == 0) {
+          opt.gameMenuFrames.push_back(std::atoi(item.c_str() + 5));
+          continue;
+        }
+        if (at != std::string::npos && at > 3 && item.compare(0, 3, "ui-") == 0) {
+          opt.gameMenuKeys.emplace_back(std::atoi(item.c_str() + at + 1), item.substr(3, at - 3));
           continue;
         }
         u32 bit = 0;
@@ -510,6 +521,51 @@ int Run(const Options& opt) {
   launcher::Settings applied = settings;  // what the window, device and input currently use
   std::vector<platform::Event> events;
 
+  // Settings the player changed (in the launcher, or in the in-game menu's settings) put into effect.
+  const auto applySettings = [&] {
+    const launcher::Settings& current = app.GetSettings();
+    if (current == applied) return;
+    if (!(current.display == applied.display)) {
+      window->SetWindowMode(current.display.mode, current.display.width, current.display.height);
+    }
+    if (current.graphics.vsync != applied.graphics.vsync) device->SetVSync(current.graphics.vsync);
+    if (!(current.controls == applied.controls)) input.SetControls(current.controls);
+    if (game && !opt.mute && current.audio.master != applied.audio.master) {
+      game->SetVolume(static_cast<float>(current.audio.master) / 100.0f);
+    }
+    applied = current;
+  };
+
+  // The in-game menu (F1, or the controller's Guide button): the game paused under the launcher's own menu.
+  bool menuOpen = false;
+  int menuFrames = 0;     // frames shown with the menu open (scripted runs count them with the game's)
+  u32 heldAtResume[4]{};  // buttons held as the menu closed, kept from the game until released
+  const auto setMenu = [&](bool open) {
+    if (!game || open == menuOpen) return;
+    menuOpen = open;
+    game->SetPaused(open);
+    if (open) log::Info("Game paused (in-game menu)");
+    else log::Info("Game resumed");
+    if (open) {
+      const auto& entries = app.Main().Entries();
+      std::vector<launcher::GameCheat> cheats;
+      for (const host::GameSession::Cheat& c : game->Cheats()) {
+        cheats.push_back({c.key, c.label, c.note, c.toggle, c.toggle && game->GetCheat(c.key) != 0});
+      }
+      app.OpenGameMenu(gameEntry >= 0 && gameEntry < static_cast<int>(entries.size())
+                           ? entries[static_cast<size_t>(gameEntry)].name
+                           : std::string("Game"),
+                       std::move(cheats));
+      window->SetTextInput(false);
+    } else {
+      for (int p = 0; p < 4; ++p) {
+        SsxPadState state;
+        heldAtResume[p] = pads.State(p, state) ? state.buttons : 0;
+      }
+      window->SetTextInput(false);
+    }
+  };
+
   bool running = true;
   int frame = 0;
   double last = platform::NowSeconds();
@@ -522,6 +578,11 @@ int Run(const Options& opt) {
 
     if (game) {
       // A game has the window: its picture, its controls. Closing the window ends the process with it.
+      const int scriptFrame = gameFrames + menuFrames;  // scripted runs: game frames, and frames with the menu open
+      bool toggleMenu = std::find(opt.gameMenuFrames.begin(), opt.gameMenuFrames.end(), scriptFrame) != opt.gameMenuFrames.end();
+      // Every frame, so presses from an earlier visit to the menu never reach the next one.
+      input.SetClaimedSources({});
+      input.BeginFrame();
       events.clear();
       window->PollEvents(events);
       for (const platform::Event& e : events) {
@@ -529,29 +590,49 @@ int Run(const Options& opt) {
           app.SaveIfChanged();
           platform::TerminateProcessNow(0);
         }
-        if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) fps.shown = !fps.shown;
+        const bool keyDown = e.type == platform::EventType::KeyDown && !e.repeat;
+        if (keyDown && e.key == platform::Key::F3) fps.shown = !fps.shown;
+        if ((keyDown && e.key == platform::Key::F1) ||
+            (e.type == platform::EventType::GamepadButtonDown && e.gamepadButton == platform::GamepadButton::Guide)) {
+          toggleMenu = true;
+          continue;
+        }
+        if (menuOpen) {
+          // The menu takes the input; the game only hears buttons being let go (so none stays held).
+          if (!opt.keys.empty() || !opt.gameMenuKeys.empty()) {
+            if (e.type == platform::EventType::MouseMove || e.type == platform::EventType::MouseButtonDown ||
+                e.type == platform::EventType::MouseButtonUp || e.type == platform::EventType::MouseWheel) {
+              continue;
+            }
+          }
+          input.OnEvent(e);
+          if (e.type == platform::EventType::KeyDown || e.type == platform::EventType::GamepadButtonDown) continue;
+        }
         pads.OnEvent(e);
       }
+      if (toggleMenu) setMenu(!menuOpen);
       pads.Update(dt);
       for (int p = 0; p < 4; ++p) {
         SsxPadState state;
         bool connected = pads.State(p, state);
+        heldAtResume[p] &= state.buttons;
+        state.buttons &= ~heldAtResume[p];
         if (p == 0 && !opt.gameKeys.empty()) {
           // Scripted presses are held for 6 game frames; the real controls are ignored so runs repeat.
           state = {};
           connected = true;
           for (const auto& [at, bit] : opt.gameKeys) {
-            if (gameFrames >= at && gameFrames < at + 6) state.buttons |= bit;
+            if (scriptFrame >= at && scriptFrame < at + 6) state.buttons |= bit;
           }
         }
         game->SetPad(p, state, connected);
       }
-      const bool scriptedLeave = opt.gameLeaveFrame >= 0 && gameFrames >= opt.gameLeaveFrame;
+      const bool scriptedLeave = opt.gameLeaveFrame >= 0 && scriptFrame >= opt.gameLeaveFrame;
       if (pads.LeaveRequested() || scriptedLeave || game->Finished()) ReturnToLauncher(opt, app, gameEntry);
 
       window->GetPixelSize(pixelW, pixelH);
       device->Resize(static_cast<u32>(pixelW), static_cast<u32>(pixelH));
-      const bool capture = !opt.screenshotPath.empty() && gameFrames >= opt.screenshotFrame;
+      const bool capture = !opt.screenshotPath.empty() && scriptFrame >= opt.screenshotFrame;
       if (capture) device->CaptureNextFrame();
       rhi::CommandList* cl = device->BeginFrame();
       if (!cl) {
@@ -575,15 +656,38 @@ int Run(const Options& opt) {
       const Rect picture = FitAspect(static_cast<float>(bw), static_cast<float>(bh),
                                      launcher::AspectRatioValue(app.GetSettings().display.aspectRatio));
       if (picture.h > 0.0f) game->SetDisplayAspect(picture.w / picture.h);
-      if (fps.shown) {
-        // Built and uploaded before the pass, drawn over the picture in it.
+      bool overlay = fps.shown;
+      launcher::GameMenuAction menuAction = launcher::GameMenuAction::None;
+      if (menuOpen) {
+        input.Update(dt);
+        for (const auto& [at, key] : opt.gameMenuKeys) {
+          if (at == scriptFrame && !InjectKey(input, key)) log::Warn("Unknown scripted key '{}'", key);
+        }
+        ui::InputFrame frameInput = input.Frame();
+        frameInput.mousePos = frameInput.mousePos - Vec2(picture.x, picture.y);
+        const float uiScale = static_cast<float>(app.GetSettings().graphics.uiScale) / 100.0f;
         canvas.Begin(picture.w, picture.h);
-        fps.Draw(canvas, theme.fontSemiBold, picture.h / 1080.0f);
+        uiContext.BeginFrame(frameInput, {picture.w, picture.h}, picture.h / 1080.0f * uiScale, dt);
+        menuAction = app.UpdateGameMenu(uiContext, canvas);
+        for (const auto& [key, value] : app.TakeCheatChanges()) {
+          log::Info("Cheat {} = {}", key, value);
+          game->SetCheat(key, value);
+        }
+        uiContext.EndFrame();
+        window->SetTextInput(uiContext.TextInputActive());
+        overlay = true;
+        ++menuFrames;
+      } else if (fps.shown) {
+        canvas.Begin(picture.w, picture.h);
+      }
+      if (overlay) {
+        // Built and uploaded before the pass, drawn over the picture in it.
+        if (fps.shown) fps.Draw(canvas, theme.fontSemiBold, picture.h / 1080.0f);
         canvas.Upload(*cl);
       }
       cl->BeginRenderingBackbuffer({0.0f, 0.0f, 0.0f, 1.0f});
       gamePlayer->DrawPicture(*cl, picture.x, picture.y, picture.w, picture.h);
-      if (fps.shown) canvas.Draw(*cl, Vec2(picture.x, picture.y));
+      if (overlay) canvas.Draw(*cl, Vec2(picture.x, picture.y));
       cl->EndRendering();
       device->EndFrame();
       if (capture) {
@@ -594,7 +698,15 @@ int Run(const Options& opt) {
         app.SaveIfChanged();
         platform::TerminateProcessNow(saved ? 0 : 1);
       }
+      applySettings();
+      if (menuAction == launcher::GameMenuAction::Resume) setMenu(false);
+      else if (menuAction == launcher::GameMenuAction::Quit) ReturnToLauncher(opt, app, gameEntry);
       ++frame;
+      // With the game paused nothing paces the loop but the display.
+      if (menuOpen) {
+        const int limit = app.GetSettings().graphics.frameLimit;
+        LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : limit > 0 ? limit : 120);
+      }
       continue;
     }
 
@@ -673,15 +785,8 @@ int Run(const Options& opt) {
     }
 
     // Apply settings the player changed this frame.
+    applySettings();
     const launcher::Settings& current = app.GetSettings();
-    if (!(current == applied)) {
-      if (!(current.display == applied.display)) {
-        window->SetWindowMode(current.display.mode, current.display.width, current.display.height);
-      }
-      if (current.graphics.vsync != applied.graphics.vsync) device->SetVSync(current.graphics.vsync);
-      if (!(current.controls == applied.controls)) input.SetControls(current.controls);
-      applied = current;
-    }
 
     switch (result.action) {
       case launcher::AppAction::Quit: running = false; break;

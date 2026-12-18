@@ -17,6 +17,18 @@ namespace ssx::launcher {
 // dialog and passes the result to OnFileChosen (or calls OnFilePickerUnavailable).
 enum class AppAction { None, Quit, Play, BrowseForImage };
 
+// What the in-game menu asked for (LauncherApp::UpdateGameMenu).
+enum class GameMenuAction { None, Resume, Quit };
+
+// One of a running game's cheats or test tools, as its module lists them (the launcher never names them itself).
+struct GameCheat {
+  std::string key;
+  std::string label;
+  std::string note;
+  bool toggle = false;  // else an action
+  bool on = false;      // a toggle's value
+};
+
 struct AppResult {
   AppAction action = AppAction::None;
   int entryIndex = -1;
@@ -63,6 +75,14 @@ public:
   std::vector<ui::InputSource> ClaimedSources() const { return InLobby() ? lobby_.GuestSources() : std::vector<ui::InputSource>{}; }
   bool DialogOpen() const { return dialog_.kind != DialogKind::None; }
 
+  // The menu over a running game (F1): Resume, Settings (the launcher's own settings screen) and Quit, drawn over
+  // the game's picture. Open it, then call UpdateGameMenu each frame until it returns Resume or Quit.
+  // cheats: the game's Cheats page (none: no Cheats row). Changes the player makes come back from TakeCheatChanges.
+  void OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats = {});
+  std::vector<std::pair<std::string, int>> TakeCheatChanges() { return std::move(cheatChanges_); }
+  GameMenuAction UpdateGameMenu(ui::Context& ui, render::Canvas& canvas);
+  bool InGameMenuSettings() const { return gameMenuSettings_; }
+
   // Writes the settings file if anything changed since the last save. Returns true if written.
   bool SaveIfChanged();
 
@@ -108,6 +128,14 @@ private:
   bool focusOnEnter_ = false;
   ui::WidgetId dialogReturnFocus_ = ui::kNoWidget;  // where focus goes when a dialog closes
   float fps_ = 0.0f;
+  std::string gameMenuName_;
+  bool gameMenuSettings_ = false;  // the settings screen, opened from the in-game menu
+  bool gameMenuFocus_ = false;     // focus Resume on the next frame
+  float gameMenuTime_ = 0.0f;      // since the menu opened
+  std::vector<GameCheat> cheats_;
+  std::vector<std::pair<std::string, int>> cheatChanges_;
+  bool cheatsShown_ = false;       // the Cheats page beside the bar
+  bool cheatsFocus_ = false;       // focus its first row on the next frame
 };
 
 }  // namespace ssx::launcher

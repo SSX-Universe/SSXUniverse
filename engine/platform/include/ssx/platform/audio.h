@@ -14,6 +14,8 @@ class AudioOutput {
 public:
   virtual ~AudioOutput() = default;
   virtual void SetVolume(float volume) = 0;  // 0..1
+  // Paused: the device stops pulling (the source is not asked for frames, so it does not move on).
+  virtual void SetPaused(bool paused) = 0;
 };
 
 // Opens the default output at rate Hz with 1 or 2 channels. Null when there is no device.

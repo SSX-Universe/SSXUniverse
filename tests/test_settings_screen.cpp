@@ -70,6 +70,18 @@ struct AppHarness {
     in.navCancel = back;
     return Frame(in);
   }
+  GameMenuAction MenuPress(bool up, bool down, bool accept, bool back = false) {
+    ui::InputFrame in;
+    in.navUp = up;
+    in.navDown = down;
+    in.navAccept = accept;
+    in.navCancel = back;
+    canvas->Begin(1920, 1080);
+    ctx.BeginFrame(in, {1920, 1080}, 1.0f, 1.0f / 60.0f);
+    const GameMenuAction r = app->UpdateGameMenu(ctx, *canvas);
+    ctx.EndFrame();
+    return r;
+  }
   AppResult Key(platform::Key key) {
     ui::InputFrame in;
     in.keyPressed = key;
@@ -901,4 +913,70 @@ SSX_TEST(LobbyCloseButtonIsUpFromTheList) {
   h.Press(true, false, false, false, false);
   h.Press(false, false, false, false, true);
   CHECK(h.app->InOnline());
+}
+
+SSX_TEST(GameMenuStartsOnResumeAndBackResumes) {
+  AppHarness h;
+  h.app->OpenGameMenu("Test Game");
+  CHECK(h.MenuPress(false, false, false) == GameMenuAction::None);
+  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("game_menu", 0));
+  CHECK(h.MenuPress(false, false, true) == GameMenuAction::Resume);
+  h.app->OpenGameMenu("Test Game");
+  h.MenuPress(false, false, false);
+  CHECK(h.MenuPress(false, false, false, true) == GameMenuAction::Resume);
+}
+
+SSX_TEST(GameMenuQuitIsTheLastRow) {
+  AppHarness h;
+  h.app->OpenGameMenu("Test Game");
+  h.MenuPress(false, false, false);
+  h.MenuPress(false, true, false);
+  h.MenuPress(false, true, false);
+  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("game_menu", 3));
+  CHECK(h.MenuPress(false, false, true) == GameMenuAction::Quit);
+}
+
+SSX_TEST(GameMenuSettingsOpensTheLauncherSettingsAndComesBack) {
+  AppHarness h;
+  h.app->OpenGameMenu("Test Game");
+  h.MenuPress(false, false, false);
+  h.MenuPress(false, true, false);
+  CHECK(h.MenuPress(false, false, true) == GameMenuAction::None);
+  CHECK(h.app->InGameMenuSettings());
+  h.MenuPress(false, false, false);
+  h.MenuPress(false, false, false, true);  // Back leaves the settings
+  CHECK(!h.app->InGameMenuSettings());
+  h.MenuPress(false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("game_menu", 1));
+}
+
+SSX_TEST(GameMenuCheatsPageReportsChangesAndBackReturnsToTheBar) {
+  AppHarness h;
+  h.app->OpenGameMenu("Test Game", {{"freeze", "Freeze", "", true, false}, {"home", "Go home", "A note", false, false}});
+  h.MenuPress(false, false, false);
+  h.MenuPress(false, true, false);
+  h.MenuPress(false, true, false);  // Resume, Settings, Cheats
+  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("game_menu", 2));
+  h.MenuPress(false, false, true);
+  h.MenuPress(false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("game_cheat", 0));
+  h.MenuPress(false, false, true);  // the toggle on
+  h.MenuPress(false, true, false);
+  h.MenuPress(false, false, true);  // the action
+  const auto changes = h.app->TakeCheatChanges();
+  CHECK_EQ(changes.size(), size_t(2));
+  CHECK(changes[0].first == "freeze" && changes[0].second == 1);
+  CHECK(changes[1].first == "home" && changes[1].second == 1);
+  CHECK(h.MenuPress(false, false, false, true) == GameMenuAction::None);  // Back: to the bar, not resumed
+  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("game_menu", 2));
+  CHECK(h.MenuPress(false, false, false, true) == GameMenuAction::Resume);
+}
+
+SSX_TEST(GameMenuWithoutCheatsHasNoCheatsRow) {
+  AppHarness h;
+  h.app->OpenGameMenu("Test Game");
+  h.MenuPress(false, false, false);
+  h.MenuPress(false, true, false);
+  h.MenuPress(false, true, false);
+  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("game_menu", 3));  // Quit straight after Settings
 }

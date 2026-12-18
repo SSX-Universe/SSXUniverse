@@ -50,6 +50,7 @@ enum class GamepadButton : u8 {
   DPadDown,
   DPadLeft,
   DPadRight,
+  Guide,  // the middle (Home / PS) button; some systems keep it for themselves
 };
 
 enum class GamepadAxis : u8 { Unknown, LeftX, LeftY, RightX, RightY, LeftTrigger, RightTrigger };

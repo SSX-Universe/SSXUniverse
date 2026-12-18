@@ -46,6 +46,22 @@ public:
   bool Finished() const;
   int ExitCode() const;
 
+  // Paused: frames the game hands over wait (so the game stops at its next present) and its sound stops where it
+  // is. The last picture stays on show.
+  void SetPaused(bool paused);
+  bool Paused() const;
+
+  // The game's cheats and test tools (its module's list), for the in-game menu. Get and set them only while paused.
+  struct Cheat {
+    std::string key;
+    std::string label;
+    std::string note;
+    bool toggle = false;
+  };
+  std::vector<Cheat> Cheats() const;
+  int GetCheat(const std::string& key) const;
+  void SetCheat(const std::string& key, int value);
+
   // Linear volume of the game's sound, 0..1.
   void SetVolume(float volume);
 

@@ -59,6 +59,137 @@ void LauncherApp::OpenSettings(SettingsPage page) {
   focusOnEnter_ = true;
 }
 
+void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats) {
+  gameMenuName_ = std::move(gameName);
+  cheats_ = std::move(cheats);
+  cheatChanges_.clear();
+  cheatsShown_ = false;
+  cheatsFocus_ = false;
+  gameMenuSettings_ = false;
+  gameMenuFocus_ = true;
+  gameMenuTime_ = 0.0f;
+}
+
+GameMenuAction LauncherApp::UpdateGameMenu(ui::Context& ui, render::Canvas& canvas) {
+  if (gameMenuSettings_) {
+    if (focusOnEnter_) {
+      ui.SetFocus(settingsScreen_.TabId(settingsScreen_.Page()));
+      focusOnEnter_ = false;
+    }
+    settingsScreen_.SetGames(main_.Entries());
+    const bool modal = dialog_.kind != DialogKind::None;
+    ui.SetInteractionEnabled(!modal);
+    const bool leave = settingsScreen_.Update(ui, canvas, settings_);
+    ui.SetInteractionEnabled(true);
+    const std::string uninstall = settingsScreen_.TakeUninstallRequest();
+    if (modal) {
+      DrawDialog(ui, canvas);
+    } else if (leave) {
+      gameMenuSettings_ = false;
+      ui.SetFocus(ui::HashId("game_menu", 1));  // back on Settings (Row kSettings)
+      SaveIfChanged();
+    } else if (!uninstall.empty()) {
+      OpenMessage("Leave the game to uninstall", {"A game can't be uninstalled while it is running."},
+                  SettingsScreen::UninstallId());
+    }
+    return GameMenuAction::None;
+  }
+
+  const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
+  const float s = f.s;
+  gameMenuTime_ += ui.DeltaTime();
+  // The launcher's side bar, the full height of the picture, over the game as it dims.
+  const float t = std::min(gameMenuTime_ / 0.16f, 1.0f);
+  const float ease = 1.0f - (1.0f - t) * (1.0f - t);
+  const float left = 0.0f;
+  const float top = 0.0f;
+  const float titleH = 150.0f;
+
+  canvas.FillRect(Rect(0, 0, f.W * s, f.H * s), Color(0, 0, 0, 0.45f * ease));
+  canvas.FillRect(f.R(left, 0, detail::kBarWidth, f.H), Color(0.035f, 0.075f, 0.13f, 0.96f), 0);
+  canvas.FillRect(f.R(left + detail::kBarWidth - 1.5f, 0, 1.5f, f.H), Color(1, 1, 1, 0.08f));
+
+  const float titlePx = 40 * s;
+  const std::string name = FitText(canvas, theme_.fontBold, titlePx, gameMenuName_, (detail::kBarWidth - 2 * 52.0f) * s);
+  canvas.DrawTextBaseline(theme_.fontBold, titlePx, Vec2((left + 52) * s, f.CapBaseline(theme_.fontBold, titlePx, (top + 64) * s)),
+                          theme_.textPrimary, name);
+  const float notePx = 26 * s;
+  canvas.DrawTextBaseline(theme_.fontRegular, notePx, Vec2((left + 52) * s, f.CapBaseline(theme_.fontRegular, notePx, (top + 112) * s)),
+                          theme_.textDim, "Paused");
+
+  // Resume, Settings, Cheats (when the game has any), Quit.
+  enum Row { kResume, kSettings, kCheats, kQuit };
+  std::vector<std::pair<Row, const char*>> rows = {{kResume, "Resume"}, {kSettings, "Settings"}};
+  if (!cheats_.empty()) rows.push_back({kCheats, "Cheats"});
+  rows.push_back({kQuit, "Quit"});
+  int pressed = -1;
+  for (size_t i = 0; i < rows.size(); ++i) {
+    const ui::WidgetId id = ui::HashId("game_menu", static_cast<int>(rows[i].first));
+    if (gameMenuFocus_ && i == 0) {
+      ui.SetFocus(id);
+      gameMenuFocus_ = false;
+    }
+    const float y = top + titleH + static_cast<float>(i) * (detail::kRowHeight + detail::kRowGap);
+    const bool selected = rows[i].first == kCheats && cheatsShown_;
+    if (detail::SideBarRow(f, theme_, id, y, rows[i].second, selected).clicked) pressed = rows[i].first;
+  }
+
+  // The Cheats page, beside the bar as a settings page is.
+  bool onCheatPage = false;
+  if (cheatsShown_) {
+    const float contentLeft = detail::kBarWidth + 68.0f;
+    const float contentWidth = std::min(f.W - contentLeft - 84.0f, 1100.0f);
+    canvas.FillRect(f.R(detail::kBarWidth, 0, f.W - detail::kBarWidth, f.H), Color(0.02f, 0.05f, 0.09f, 0.55f));
+    const float pageTitlePx = 64 * s;
+    canvas.DrawTextBaseline(theme_.fontBold, pageTitlePx, Vec2(contentLeft * s, f.CapBaseline(theme_.fontBold, pageTitlePx, 104 * s)),
+                            theme_.textPrimary, "CHEATS");
+    float y = 170.0f;
+    for (size_t i = 0; i < cheats_.size(); ++i) {
+      GameCheat& c = cheats_[i];
+      const ui::WidgetId id = ui::HashId("game_cheat", static_cast<int>(i));
+      if (cheatsFocus_ && i == 0) {
+        ui.SetFocus(id);
+        cheatsFocus_ = false;
+      }
+      const Rect row = f.R(contentLeft, y, contentWidth, 64.0f);
+      if (c.toggle) {
+        if (ui::ToggleRow(ui, canvas, theme_, id, row, c.label, c.on)) cheatChanges_.emplace_back(c.key, c.on ? 1 : 0);
+      } else if (ui::ButtonRow(ui, canvas, theme_, id, row, c.label, "Go")) {
+        cheatChanges_.emplace_back(c.key, 1);
+      }
+      onCheatPage = onCheatPage || ui.FocusedId() == id;
+      y += 64.0f + 8.0f;
+      if (!c.note.empty()) {
+        detail::DrawNote(f, theme_, contentLeft + 24.0f, y + 14.0f, c.note);
+        y += 40.0f;
+      }
+    }
+  }
+
+  if (ui.Input().navCancel && pressed < 0) {
+    if (onCheatPage) {
+      ui.SetFocus(ui::HashId("game_menu", static_cast<int>(kCheats)));  // Back leaves the page first
+    } else {
+      pressed = kResume;
+    }
+  }
+
+  switch (pressed) {
+    case kResume: return GameMenuAction::Resume;
+    case kSettings:
+      settingsScreen_.SetGames(main_.Entries());
+      gameMenuSettings_ = true;
+      focusOnEnter_ = true;
+      return GameMenuAction::None;
+    case kCheats:
+      cheatsShown_ = true;
+      cheatsFocus_ = true;
+      return GameMenuAction::None;
+    case kQuit: return GameMenuAction::Quit;
+    default: return GameMenuAction::None;
+  }
+}
+
 void LauncherApp::OpenOnline() {
   screen_ = Screen::Online;
   focusOnEnter_ = true;
