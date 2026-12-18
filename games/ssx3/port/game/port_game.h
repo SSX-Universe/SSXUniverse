@@ -1,0 +1,55 @@
+// The port's native pieces that plug into the game's own interfaces (compiled with the game's settings), and the
+// small interface between them and the host bridge (host/module.cpp). From SSX3AR's port/game/port_game.h, without
+// its AR parts; the frame now goes to the host as an SsxGfxFrame (graphics_record.cpp) instead of a GL texture.
+//
+// Threading: the game runs on one thread of its own, the "game thread" (the PS2's main thread): the host's call to
+// the module's run function.
+#pragma once
+
+#include <stdint.h>
+
+class cExecutionMan;
+struct SsxGfxFrame;
+
+namespace port {
+
+// --- provided by port/game ---------------------------------------------------------------------------------
+
+// The native execution manager (timer and load threads), used in place of cPS2ExecutionMan.
+cExecutionMan* create_execution_man();
+
+// Boots the game (the native systemInit) and runs its main loop; returns when the game exits or the host asks to
+// quit. Called on the game thread.
+int run_game(int argc, char** argv);
+
+// --- provided by the host bridge (host/module.cpp) ------------------------------------------------------------
+
+// Hands a finished frame to the host (cPS2GraphicsMan::FlipDisplayBuffers), on the game thread. Returns once the host
+// has taken it.
+void present_frame(const SsxGfxFrame& frame);
+
+// True once the player has asked to leave the game.
+bool quit_requested();
+
+// Controller state for pad port 0..1 in the PS2 pad's own format, so the game's pad code reads it unchanged:
+// buttons active-low (bit set = released) in the DualShock order (bit 0 Select, 3 Start, 4 Up, 5 Right, 6 Down,
+// 7 Left, 8 L2, 9 R2, 10 L1, 11 R1, 12 Triangle, 13 Circle, 14 Cross, 15 Square), sticks 0..255 centred on 0x80,
+// and the pressure bytes (0..255) of the analog buttons in DualShock 2 order: right, left, up, down, triangle,
+// circle, cross, square, L1, R1, L2, R2. Returns false when no pad is there.
+struct PadState {
+    uint16_t buttons;
+    uint8_t rx, ry, lx, ly;
+    uint8_t pressure[12];
+};
+bool read_pad(int port, PadState* state);
+
+// Audio output: the host pulls interleaved signed 16-bit stereo PCM at audio_rate() Hz from the game's mixer through
+// this callback, on its own audio thread. port/game registers the callback when its sound back end starts.
+using AudioPull = void (*)(int16_t* frames, int count, void* user);
+void start_audio(AudioPull pull, void* user);
+int audio_rate();
+
+// A directory the game may write (memory card saves, settings), with a trailing separator.
+const char* save_directory();
+
+} // namespace port

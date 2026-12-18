@@ -1,0 +1,197 @@
+// SSX 3 as an SSX Universe game module: the module table the host loads (host/host_api.h) and the port's platform
+// interface (game/port_game.h) on top of the host's table. Takes the place of SSX3AR's port/desktop/game_host.cpp
+// and desktop_main.cpp: the window, the controllers and the audio device are the host's.
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <atomic>
+#include <mutex>
+#include <string>
+
+#include "ssx/host/host_api.h"
+
+#include "../core/arena.h"
+#include "../core/log.h"
+#include "../game/port_game.h"
+#include "../vfs/iso9660.h"
+
+#if defined(_WIN32)
+#define SSX_MODULE_EXPORT extern "C" __declspec(dllexport)
+#else
+#define SSX_MODULE_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
+
+namespace {
+
+const SsxHostApi* g_host = nullptr;
+std::atomic<bool> g_quit{false};
+std::string g_save_dir;
+
+// The audio the host pulls (stereo s16 at kAudioRate), from the callback sound_output.cpp registers.
+constexpr int kAudioRate = 48000;
+port::AudioPull g_audio_pull = nullptr;
+void* g_audio_user = nullptr;
+
+void audio_pull(int16_t* frames, int count, void* user)
+{
+    (void)user;
+    if (g_audio_pull) {
+        g_audio_pull(frames, count, g_audio_user);
+    } else {
+        memset(frames, 0, (size_t)count * 4);
+    }
+}
+
+bool commit(void* address, size_t size)
+{
+    return g_host && g_host->commit_memory && g_host->commit_memory(g_host->host, address, size) != 0;
+}
+
+uint8_t axis_byte(float v)
+{
+    int b = 0x80 + (int)(v * 127.5f);
+    return (uint8_t)(b < 0 ? 0 : b > 255 ? 255 : b);
+}
+
+int run(const SsxHostApi* host, int argc, char** argv)
+{
+    if (!host || host->version != SSX_HOST_API_VERSION || host->size < sizeof(SsxHostApi)) {
+        return 1;
+    }
+    g_host = host;
+    g_quit = false;
+    if (!host->low_memory || !host->low_memory_size) {
+        PORT_LOGE("the host gave no memory below 2 GB; SSX 3's code keeps pointers in 32 bits");
+        return 1;
+    }
+    port::arena_init((char*)host->low_memory + SSX_LOW_HEADER_SIZE, (size_t)(host->low_memory_size - SSX_LOW_HEADER_SIZE));
+    port::arena_set_committer(commit);
+
+    const char* save = host->save_directory ? host->save_directory(host->host) : nullptr;
+    g_save_dir = save ? save : "";
+    const char* install = host->install_directory ? host->install_directory(host->host) : nullptr;
+    std::string image = std::string(install ? install : "") + "image/disc.iso";
+    if (!port::disc().open(image.c_str())) {
+        PORT_LOGE("could not open the game's disc image %s", image.c_str());
+        return 1;
+    }
+    PORT_LOGI("running from %s, saves in %s", image.c_str(), g_save_dir.c_str());
+    int result = port::run_game(argc, argv);
+    PORT_LOGI("the game returned %d", result);
+    return result;
+}
+
+const SsxGameModule kModule = {
+    SSX_HOST_API_VERSION,
+    sizeof(SsxGameModule),
+    "ssx3",
+    run,
+};
+
+} // namespace
+
+SSX_MODULE_EXPORT const SsxGameModule* ssx_game_module(void)
+{
+    return &kModule;
+}
+
+namespace port {
+
+void log(int level, const char* format, ...)
+{
+    char line[1024];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    if (g_host && g_host->log) {
+        g_host->log(g_host->host, level, line);
+    } else {
+        fprintf(stderr, "[ssx3] %s\n", line);
+    }
+}
+
+void present_frame(const SsxGfxFrame& frame)
+{
+    if (g_host && g_host->present && g_host->present(g_host->host, &frame) != 0) {
+        g_quit = true;
+    }
+}
+
+bool quit_requested()
+{
+    if (!g_quit && g_host && g_host->quit_requested && g_host->quit_requested(g_host->host)) {
+        g_quit = true;
+    }
+    return g_quit;
+}
+
+bool read_pad(int port, PadState* state)
+{
+    SsxPadState in;
+    memset(&in, 0, sizeof(in));
+    if (!g_host || !g_host->read_pad || !g_host->read_pad(g_host->host, port, &in)) {
+        return false;
+    }
+    PadState s;
+    memset(&s, 0, sizeof(s));
+    uint16_t down = 0;
+    // The DualShock's bits and pressure bytes (see port_game.h): south is Cross, east Circle, west Square, north
+    // Triangle; the analog triggers are L2 and R2.
+    auto press = [&](int bit, bool on, int pressure, float amount) {
+        if (on) {
+            down |= (uint16_t)(1u << bit);
+        }
+        if (pressure >= 0) {
+            s.pressure[pressure] = on ? (uint8_t)(amount * 255.0f) : 0;
+        }
+    };
+    press(0, (in.buttons & SSX_PAD_BACK) != 0, -1, 1.0f);
+    press(1, (in.buttons & SSX_PAD_LEFT_STICK) != 0, -1, 1.0f);
+    press(2, (in.buttons & SSX_PAD_RIGHT_STICK) != 0, -1, 1.0f);
+    press(3, (in.buttons & SSX_PAD_START) != 0, -1, 1.0f);
+    press(4, (in.buttons & SSX_PAD_UP) != 0, 2, 1.0f);
+    press(5, (in.buttons & SSX_PAD_RIGHT) != 0, 0, 1.0f);
+    press(6, (in.buttons & SSX_PAD_DOWN) != 0, 3, 1.0f);
+    press(7, (in.buttons & SSX_PAD_LEFT) != 0, 1, 1.0f);
+    press(8, in.left_trigger > 0.25f, 10, in.left_trigger);
+    press(9, in.right_trigger > 0.25f, 11, in.right_trigger);
+    press(10, (in.buttons & SSX_PAD_LEFT_SHOULDER) != 0, 8, 1.0f);
+    press(11, (in.buttons & SSX_PAD_RIGHT_SHOULDER) != 0, 9, 1.0f);
+    press(12, (in.buttons & SSX_PAD_NORTH) != 0, 4, 1.0f);
+    press(13, (in.buttons & SSX_PAD_EAST) != 0, 5, 1.0f);
+    press(14, (in.buttons & SSX_PAD_SOUTH) != 0, 6, 1.0f);
+    press(15, (in.buttons & SSX_PAD_WEST) != 0, 7, 1.0f);
+    s.buttons = (uint16_t)~down;
+    s.lx = axis_byte(in.left_x);
+    s.ly = axis_byte(in.left_y);
+    s.rx = axis_byte(in.right_x);
+    s.ry = axis_byte(in.right_y);
+    *state = s;
+    return true;
+}
+
+void start_audio(AudioPull pull, void* user)
+{
+    static std::once_flag started;
+    g_audio_pull = pull;
+    g_audio_user = user;
+    std::call_once(started, [] {
+        if (g_host && g_host->start_audio) {
+            g_host->start_audio(g_host->host, audio_pull, nullptr, kAudioRate, 2);
+        }
+    });
+}
+
+int audio_rate()
+{
+    return kAudioRate;
+}
+
+const char* save_directory()
+{
+    return g_save_dir.c_str();
+}
+
+} // namespace port

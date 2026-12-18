@@ -1,0 +1,479 @@
+// World and front-end models, natively: cPS2GraphicsMan::RenderModel.
+//
+// A model (tModelRecord) is a hierarchy of meshes; each mesh has draw contexts (one per material), and each context
+// a DMA chain of ref-tag pairs that cPS2ChunkResolve turned into addresses. On the PS2 each pair fed one batch to a
+// VU1 microprogram (not in the decomp), which transformed, lit and kicked it to the GS as triangle strips. Per
+// batch (checked against the disc's world stream, data/worlds/*.ssb):
+//
+//   first block (the model's packet data)
+//     UNPACK V4-32, 2 qwords   a GIF tag (textured triangle strips) with the vertex count, then
+//                              {strips, 0, vertices, 0}
+//     UNPACK V2-8              one {length, 0} per strip
+//     UNPACK V2-16 (masked)    per vertex: s, t (4.12 fixed point)
+//     UNPACK V3-16 (masked)    per vertex: the position, as a fraction of the model's vertex scale (/32767)
+//   second block
+//     UNPACK V3-16 (masked)    per vertex: the normal (lit models, whose chains are the model's own)
+//  or UNPACK V4-5              per vertex: the prelit RGBA5551 colour (the instance's own chains)
+//   MSCAL                      cPS2ChunkResolve wrote it into the last qword
+//
+// Natively each chain is decoded once into vertex and strip arrays (cached by its address, checked against its
+// first bytes in case the memory is reused), and each draw transforms the vertices on the CPU with the mesh
+// matrix RenderModel built, maps them through the clip matrix and queues triangle strips with the draw state
+// retail set. Lit models (instance flag 0x4000) are lit by the instance's irradiance (getInstanceLights) at the
+// vertex normals; reflective materials get a second pass with the reflection map; the deferred texture buckets aren't used (their
+// draw states are set directly).
+#include "common.h"
+#include "render/ps2graphicsman.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <unordered_map>
+#include <vector>
+
+#include "object/instancenode.h"
+#include "render/rendertoggles.h"
+#include "world/chunkresolve.h"
+
+class cIrradiance;
+cIrradiance* getInstanceLights(tInstanceRecord* instance); // render/irradiance (no header declares it)
+
+#include "../core/log.h"
+#include "graphics_man_internal.h"
+
+using port::gfx::Vertex;
+
+namespace {
+
+struct ModelVertex {
+    int16_t pos[3];
+    int16_t st[2];
+    int16_t normal[3];
+    uint16_t colour; // RGBA5551
+};
+
+struct ModelBatch {
+    std::vector<ModelVertex> vertices;
+    std::vector<int> strips;
+    bool lit = false;      // normals given
+    bool coloured = false; // colours given
+};
+
+struct DecodedChain {
+    unsigned char head[32];
+    std::vector<ModelBatch> batches;
+};
+
+std::unordered_map<uintptr_t, DecodedChain> g_chains;
+
+template <typename T>
+T rd(const unsigned char* p)
+{
+    T v;
+    memcpy(&v, p, sizeof(T));
+    return v;
+}
+
+int unpack_size(int vn, int vl)
+{
+    static const int bytes[4] = {4, 2, 1, 2};
+    if (vl == 3) return 2;
+    return bytes[vl] * (vn + 1);
+}
+
+struct Decoder {
+    DecodedChain* out;
+    ModelBatch cur;
+    bool started = false;
+    int positions = 0; // V3-16 unpacks seen in this batch: the first is the position, the second the normal
+
+    void finish()
+    {
+        if (started && !cur.vertices.empty()) {
+            out->batches.push_back(std::move(cur));
+        }
+        cur = ModelBatch();
+        started = false;
+        positions = 0;
+    }
+
+    void unpack(int vn, int vl, int num, const unsigned char* d)
+    {
+        if (vn == 3 && vl == 0 && num >= 2) { // the batch header
+            finish();
+            started = true;
+            int vertices = (int)(rd<uint32_t>(d + 24));
+            if (vertices < 0 || vertices > 256) vertices = 0;
+            cur.vertices.resize(vertices);
+            return;
+        }
+        if (!started) return;
+        int n = num < (int)cur.vertices.size() ? num : (int)cur.vertices.size();
+        if (vn == 1 && vl == 2) { // V2-8: strip lengths
+            for (int i = 0; i < num; i++) cur.strips.push_back(d[i * 2]);
+        } else if (vn == 1 && vl == 1) { // V2-16: s, t
+            for (int i = 0; i < n; i++) {
+                cur.vertices[i].st[0] = rd<int16_t>(d + i * 4);
+                cur.vertices[i].st[1] = rd<int16_t>(d + i * 4 + 2);
+            }
+        } else if (vn == 2 && vl == 1) { // V3-16: position, then normal
+            for (int i = 0; i < n; i++) {
+                int16_t* dst = positions == 0 ? cur.vertices[i].pos : cur.vertices[i].normal;
+                for (int k = 0; k < 3; k++) dst[k] = rd<int16_t>(d + i * 6 + k * 2);
+            }
+            if (positions == 1) cur.lit = true;
+            positions++;
+        } else if (vn == 3 && vl == 3) { // V4-5: colours
+            for (int i = 0; i < n; i++) cur.vertices[i].colour = rd<uint16_t>(d + i * 2);
+            cur.coloured = true;
+        }
+    }
+
+    void codes(const unsigned char* p, const unsigned char* end)
+    {
+        while (p + 4 <= end) {
+            uint32_t code = rd<uint32_t>(p);
+            p += 4;
+            int cmd = (code >> 24) & 0x7F;
+            int num = (code >> 16) & 0xFF;
+            int imm = code & 0xFFFF;
+            if (cmd >= 0x60) {
+                int vn = (cmd >> 2) & 3, vl = cmd & 3;
+                int n = num ? num : 256;
+                int size = (unpack_size(vn, vl) * n + 3) & ~3;
+                if (p + size > end) return;
+                unpack(vn, vl, n, p);
+                p += size;
+            } else if (cmd == 0x30 || cmd == 0x31) {
+                p += 16;
+            } else if (cmd == 0x20) {
+                p += 4;
+            } else if (cmd == 0x50 || cmd == 0x51) {
+                p += (imm ? imm : 65536) * 16;
+            } else if (cmd == 0x4A) {
+                p += (num ? num : 256) * 8;
+            } else if (cmd == 0x14 || cmd == 0x15 || cmd == 0x17) {
+                finish();
+            }
+        }
+    }
+};
+
+// Decodes the chain at chain: ref/refs tags (their addresses resolved to absolute 32-bit ones), cnt and next tags,
+// ending at ret, refe or end.
+const DecodedChain* decode_chain(const unsigned char* chain)
+{
+    uintptr_t key = (uintptr_t)chain;
+    auto it = g_chains.find(key);
+    if (it != g_chains.end() && memcmp(it->second.head, chain, sizeof(it->second.head)) == 0) {
+        return &it->second;
+    }
+    DecodedChain& dc = g_chains[key];
+    dc = DecodedChain();
+    memcpy(dc.head, chain, sizeof(dc.head));
+    Decoder dec;
+    dec.out = &dc;
+    const unsigned char* p = chain;
+    for (int guard = 0; guard < 4096; guard++) {
+        uint32_t lo = rd<uint32_t>(p);
+        uint32_t hi = rd<uint32_t>(p + 4);
+        int qwc = (int)(lo & 0xFFFF);
+        int id = (int)((lo >> 28) & 7);
+        const unsigned char* addr = reinterpret_cast<const unsigned char*>((uintptr_t)(hi & 0x7FFFFFFF));
+        dec.codes(p + 8, p + 16);
+        if (id == 3 || id == 4) { // ref, refs
+            if (addr != 0) dec.codes(addr, addr + qwc * 16);
+            p += 16;
+        } else if (id == 1) { // cnt
+            dec.codes(p + 16, p + 16 + qwc * 16);
+            p += 16 + qwc * 16;
+        } else if (id == 2) { // next
+            dec.codes(p + 16, p + 16 + qwc * 16);
+            p = addr;
+        } else if (id == 0) { // refe
+            if (addr != 0) dec.codes(addr, addr + qwc * 16);
+            break;
+        } else { // ret, end, call
+            if (id == 7) dec.codes(p + 16, p + 16 + qwc * 16);
+            break;
+        }
+    }
+    dec.finish();
+    return &dc;
+}
+
+// Queues a decoded chain through matrix (the mesh matrix with the vertex scale) and world (for the normals).
+// With reflect set, it queues the reflection pass instead: the lit batches only (they carry normals), with the
+// sphere-map coordinates of the view-space normal (retail's reflectTex, reflect times gModelViewMatrix:
+// u = 0.5 + 0.5 x, v = 0.5 - 0.5 y) and a plain vertex colour.
+void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& matrix, const t4Matrix& world,
+                float alpha, const float (*irradiance)[4], const t4Matrix* reflect = 0)
+{
+    port::gfx::draw_tag = 2;
+    const float unit = 1.0f / 32767.0f;
+    for (const ModelBatch& batch : chain.batches) {
+        if (reflect && !batch.lit) continue;
+        int first = 0;
+        for (int len : batch.strips) {
+            if (len < 3 || first + len > (int)batch.vertices.size()) {
+                first += len;
+                continue;
+            }
+            Vertex* v = port::gfx::queue_draw(gm, port::gfx::kTriangleStrip, true, len);
+            const port::gfx::ClipMap cm = port::gfx::clip_map(gm);
+            for (int i = 0; i < len; i++) {
+                const ModelVertex& mv = batch.vertices[first + i];
+                t4Vector p = matrix * t4Vector(mv.pos[0] * unit, mv.pos[1] * unit, mv.pos[2] * unit, 1.0f);
+                port::gfx::clip_apply(cm, p, v[i]);
+                v[i].s = mv.st[0] * (1.0f / 4096.0f);
+                v[i].t = mv.st[1] * (1.0f / 4096.0f);
+                if (reflect) {
+                    t4Vector n = *reflect * t4Vector(mv.normal[0] * unit, mv.normal[1] * unit, mv.normal[2] * unit, 0.0f);
+                    float len = sqrtf(n.x * n.x + n.y * n.y + n.z * n.z);
+                    if (len > 1e-6f) {
+                        n.x /= len;
+                        n.y /= len;
+                    }
+                    v[i].s = 0.5f + 0.5f * n.x;
+                    v[i].t = 0.5f - 0.5f * n.y;
+                    v[i].r = v[i].g = v[i].b = 128.0f;
+                    v[i].a = 128.0f * alpha;
+                    continue;
+                }
+                float a = 128.0f;
+                if (batch.coloured) {
+                    // V4-5 unpacks to 8-bit components (5 bits shifted up 3); the alpha bit to 0x80.
+                    v[i].r = (float)((mv.colour & 0x1F) << 3);
+                    v[i].g = (float)(((mv.colour >> 5) & 0x1F) << 3);
+                    v[i].b = (float)(((mv.colour >> 10) & 0x1F) << 3);
+                    a = (mv.colour & 0x8000) ? 128.0f : 0.0f;
+                } else if (batch.lit) {
+                    t4Vector n = world * t4Vector(mv.normal[0] * unit, mv.normal[1] * unit, mv.normal[2] * unit, 0.0f);
+                    if (irradiance) {
+                        float e[4];
+                        port::gfx::irradiance_at(irradiance, n, e);
+                        v[i].r = port::gfx::irradiance_colour(e[0]);
+                        v[i].g = port::gfx::irradiance_colour(e[1]);
+                        v[i].b = port::gfx::irradiance_colour(e[2]);
+                    } else {
+                        v[i].r = v[i].g = v[i].b = port::gfx::stand_in_light(n.x, n.y, n.z);
+                    }
+                } else {
+                    v[i].r = v[i].g = v[i].b = 128.0f;
+                }
+                v[i].a = a * alpha;
+            }
+            first += len;
+        }
+    }
+}
+
+} // namespace
+
+// Retail's RenderModel with the packets replaced by native draws: the same clipping, mesh matrices and per-context
+// draw state; each context's chain is decoded and drawn through its mesh matrix. Retail drew a context twice when
+// alpha < 1 (once into the depth buffer only); here it's drawn once, blended.
+void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMaterialBlockRecord* materials,
+                                  const t4Matrix& transform, float alpha, const t4Matrix* animMats,
+                                  const t4Matrix* animMats2, int flags)
+{
+    (void)animMats2;
+    if (cRenderToggles::m_DisableMeshes != 0 || alpha == 0.0f) {
+        return;
+    }
+    if (NetMatrixValid == 0) {
+        ComputeNetMatrix();
+    }
+    if (!(flags & 0x400)) {
+        int clip = ClipBoundBox(t4Vector(instance->m_fvMin, 1.0f), t4Vector(instance->m_fvMax, 1.0f), CurrentNetMatrix);
+        if (clip == 1) {
+            return;
+        }
+        if (clip == 2) {
+            clip = ClipBoundBox(t4Vector(instance->m_fvMin, 1.0f), t4Vector(instance->m_fvMax, 1.0f), GuardBandMatrix);
+        }
+        if (clip != 0) {
+            flags |= 0x20;
+        }
+    }
+    int lit = 0;
+    const float (*irradiance)[4] = 0;
+    if (instance->m_iFlags & 0x4000) {
+        lit = 1;
+        // As retail: the instance's lights, which WriteModelHeader uploaded for the VU1 program.
+        irradiance = reinterpret_cast<const float (*)[4]>(getInstanceLights(const_cast<tInstanceRecord*>(instance)));
+    }
+    const tModelRecord* model = instance->m_pModel;
+    if (model == 0) {
+        return;
+    }
+    int packetData = lit ? model->m_iPacketData : instance->m_iPacketData;
+    const tMaterialID* materialIds = materials->m_Materials;
+    const tMeshHeirarchyRecord* hierarchy =
+        reinterpret_cast<const tMeshHeirarchyRecord*>((uintptr_t)(unsigned int)model->m_MeshHeirarchy);
+    int numMeshes = model->m_iNumMeshes;
+    if (numMeshes <= 0 || numMeshes > 64) {
+        return;
+    }
+
+    m_pCurrentDrawState->Unknown0[0] = (m_pCurrentDrawState->Unknown0[0] & ~0x3C0) | 0xC0;
+    m_pCurrentDrawState->clearUnknownC();
+    t4Vector scaleV(model->m_fvVertexScale.x * instance->m_fScale, model->m_fvVertexScale.y * instance->m_fScale,
+                    model->m_fvVertexScale.z * instance->m_fScale, 1.0f);
+    t4Matrix xform = transform;
+    if (instance->m_sRenderFlags & 1) {
+        DeformMeshMatrix(xform);
+    }
+    t4Matrix world = xform;
+    t4Matrix matrix;
+    std::vector<t4Matrix> boneMats;
+    const t4Matrix* bones = animMats;
+    if (animMats == 0) {
+        matrix = world.scale(scaleV);
+        if (numMeshes >= 2 || hierarchy->m_MeshMatrix.m_pMatrix != &t4Matrix::Identity) {
+            float s = instance->m_fScale;
+            t4Vector scale(s, s, s, 1.0f);
+            boneMats.resize(numMeshes);
+            const tMeshHeirarchyRecord* hier = hierarchy;
+            for (int i = 0; i < numMeshes; i++, hier++) {
+                if (hier->m_iParentID >= 0 && hier->m_iParentID < i) {
+                    boneMats[i] = animscalemult(boneMats[hier->m_iParentID], *hier->m_MeshMatrix.m_pMatrix, scale);
+                } else {
+                    boneMats[i] = *hier->m_MeshMatrix.m_pMatrix;
+                    t4Vector offset = boneMats[i].getOffset();
+                    offset.x *= scale.x;
+                    offset.y *= scale.y;
+                    offset.z *= scale.z;
+                    boneMats[i].setOffset(offset);
+                }
+            }
+            bones = boneMats.data();
+        }
+    }
+    // Reflections, as retail: only models with flag 2, through the view turned to face the model's centre.
+    bool reflective = (model->m_iFlags & 2) != 0 && !PORT_ENV_ONCE("SSX3AR_NO_REFLECTIONS");
+    t4Matrix view;
+    t4Matrix reflect;
+    if (reflective) {
+        view = GetView();
+        t4Vector toModel = t4Vector(0.0f, 0.0f, 0.0f, 1.0f) -
+                           view * ((t4Vector(instance->m_fvMin, 1.0f) + t4Vector(instance->m_fvMax, 1.0f)) * 0.5f);
+        t4Vector ta = !t4Vector(0.0f, toModel.y, toModel.z, 0.0f);
+        t4Vector tb = !t4Vector(toModel.x, 0.0f, toModel.z, 0.0f);
+        t4Matrix turn(tb.z, ta.y * tb.x, ta.z * tb.x, 0.0f, 0.0f, ta.z, -ta.y, 0.0f, -tb.x, ta.y * tb.z, ta.z * tb.z, 0.0f,
+                      0.0f, 0.0f, 0.0f, 1.0f);
+        view = view * turn;
+        reflect = world * view;
+        reflect.setOffset(t4Vector(0.0f, 0.0f, 0.0f, 1.0f));
+    }
+    if (model->m_iFlags & 8) {
+        PushDrawState();
+        m_pCurrentDrawState->setDrawLayer(7);
+        m_pCurrentDrawState->depthMaskMode(1);
+    }
+    const tMeshHeirarchyRecord* hier = hierarchy;
+    for (int i = 0; i < numMeshes; i++, hier++) {
+        const tMeshRecord* mesh = hier->m_Mesh.m_pMesh;
+        if (mesh == 0 || mesh->m_iNumContexts <= 0) {
+            continue;
+        }
+        if (bones != 0) {
+            world = bones[i] * xform;
+            matrix = world.scale(scaleV);
+            if (reflective) {
+                reflect = world * view;
+                reflect.setOffset(t4Vector(0.0f, 0.0f, 0.0f, 1.0f));
+            }
+        }
+        if (numMeshes >= 2 && (flags & 0x1020) == 0x1020) {
+            t4Matrix clip = world * CurrentNetMatrix;
+            if (ClipBoundBox(t4Vector(mesh->m_fvMin, 1.0f), t4Vector(mesh->m_fvMax, 1.0f), clip) == 1) {
+                continue;
+            }
+        }
+        for (int j = 0; j < mesh->m_iNumContexts; j++) {
+            const tMeshContextRecord* context = mesh->m_pContexts[j].m_pContext;
+            const tMaterialRecord* material = materialIds[context->m_sMaterialIndex].m_pMaterial;
+            if (material == 0) {
+                continue;
+            }
+            int matFlags = material->Unknown0C;
+            if (context->m_sFlags & 8) {
+                matFlags |= 0x40000; // as retail: the context is alpha blended and depth sorted
+            }
+            SetTexture(material->m_sTexture, 0);
+            SetTexture(material->Unknown02[0], 1);
+            if (cRenderToggles::m_DisableMeshReflection != 0) {
+                matFlags &= ~0x600000;
+            }
+            switch (matFlags & 0x180000) {
+            case 0x100000: m_pCurrentDrawState->textureClampMode(1); break;
+            case 0x80000: m_pCurrentDrawState->textureClampMode(2); break;
+            case 0x180000: m_pCurrentDrawState->textureClampMode(3); break;
+            default: m_pCurrentDrawState->textureClampMode(0); break;
+            }
+            sDrawState* st = m_pCurrentDrawState;
+            bool blended = alpha < 1.0f;
+            if (model->m_iFlags & 8) {
+                blended = true;
+            } else {
+                switch (matFlags & 0x660000) {
+                case 0:
+                case 0x200000:
+                case 0x600000:
+                    break;
+                case 0x20000:
+                    st->blendMode(5);
+                    st->alphaSortMode(1);
+                    st->alphaSortRef(0);
+                    st->depthTestMode(1);
+                    st->alphaTestMode(3);
+                    st->alphaTestRef(0x5C);
+                    break;
+                default:
+                    blended = true;
+                    break;
+                }
+            }
+            if (blended) {
+                st->blendMode((model->m_iFlags & 8) ? 7 : 5); // retail: 7 for the whole-model flag 8
+                st->alphaSortMode(2);
+                st->alphaSortRef(port::gfx::sort_key(this, *reinterpret_cast<const t4Vector*>(matrix.Matrix.M[3])));
+                st->depthTestMode(1);
+                st->alphaTestMode(3);
+                st->alphaTestRef(0x14);
+            } else if ((matFlags & 0x660000) != 0x20000) {
+                st->blendMode(1);
+                st->alphaSortMode(0);
+                st->alphaSortRef(0);
+                st->depthTestMode(1);
+                st->alphaTestMode((matFlags & 0x660000) == 0x200000 ? 3 : 0);
+                st->alphaTestRef(0x14);
+            }
+            st->blendMode(3, 1);
+            const unsigned char* chain =
+                reinterpret_cast<const unsigned char*>((uintptr_t)(unsigned int)(context->m_iPacketData + packetData));
+            const DecodedChain* dc = decode_chain(chain);
+            draw_chain(this, *dc, matrix, world, alpha, irradiance);
+            // The reflection pass: retail's VU1 program drew the reflective materials (0x200000, 0x600000) a second
+            // time with texture 1 in the second context's blend (2: added; 0x11: added by the destination alpha).
+            int reflectKind = matFlags & 0x600000;
+            int reflectTex = m_pCurrentDrawState->m_textureState.m_texid[1];
+            if (reflective && lit && reflectTex >= 0 && (reflectKind == 0x200000 || reflectKind == 0x600000)) {
+                PushDrawState();
+                sDrawState* rs = m_pCurrentDrawState;
+                rs->m_textureState.m_texid[0] = reflectTex;
+                rs->m_textureState.m_texid[1] = -1;
+                rs->blendMode(reflectKind == 0x600000 ? 0x11 : 2);
+                rs->depthMaskMode(1);
+                rs->alphaTestMode(0);
+                draw_chain(this, *dc, matrix, world, alpha, irradiance, &reflect);
+                PopDrawState();
+            }
+        }
+    }
+    if (model->m_iFlags & 8) {
+        PopDrawState();
+    }
+}
