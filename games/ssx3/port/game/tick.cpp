@@ -1,4 +1,4 @@
-// The game's update rate (ps2/tick.h): 60 in the front end, the Frame rate setting's in a race.
+// The game's update rate (ps2/tick.h): 60 in the front end, the launcher's Frame rate setting (60 to 240) in a race.
 #include <stdlib.h>
 #include <string.h>
 
@@ -12,7 +12,9 @@
 #include "input/inputpad.h"
 #include "main/game.h"
 #include "main/gamemode.h"
+#include "main/loadscreens.h"
 #include "main/ssxapp.h"
+#include "memory_watch.h"
 #include "port_game.h"
 
 int port_tick_hz = 60;
@@ -57,6 +59,7 @@ void collect_pads()
 
 void port_tick_begin_update()
 {
+    port::memory_watch_tick();
     // Races that aren't being recorded, and pauses, take a new rate at once.
     if (g_race && ++g_sinceReplay > 2 * port_tick_hz && wanted_hz() != port_tick_hz) {
         set_rate(wanted_hz());
@@ -108,7 +111,13 @@ void port_test_race_tick()
 {
     if (!getenv("SSX3AR_RACE") || !SSXApp || !SSXApp->Game) return;
     cAI* ai = SSXApp->Game->getAI();
-    if (!ai || ai->getAITick() % 600 != 0) return;
+    if (!ai) return;
+    const char* loop = getenv("SSX3AR_RACE_LOOP");
+    if (loop && ai->getAITick() == 60 * ps2_max(atoi(loop), 1)) {
+        SSXApp->setNextModule(new ("PreFELoad", 0x100, 0) cPreFELoadScreen); // as the pause menu's Quit
+        return;
+    }
+    if (ai->getAITick() % 600 != 0) return;
     char text[200];
     int at = 0;
     unsigned int hash = 2166136261u;
@@ -161,7 +170,7 @@ std::vector<tRate> g_rates;
 
 int wanted_hz()
 {
-    const int hz = g_race ? port::option_int("frame_rate", 60) : 60;
+    const int hz = g_race ? port::frame_rate() : 60;
     return hz < 60 ? 60 : hz > 240 ? 240 : hz;
 }
 
@@ -197,6 +206,7 @@ int rate_before(int tick)
 
 void port_tick_race(bool race)
 {
+    port::memory_watch_stage(race);
     g_race = race;
     g_rates.clear();
     g_sinceReplay = 0;

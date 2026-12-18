@@ -222,8 +222,8 @@ SSX_TEST(LeftAndRightChangeAnOptionWithoutLeavingTheRow) {
   h.Frame();
   h.Press(false, false, false, true, false);  // -> Graphics API
   h.Press(false, true, false, false, false);  // -> VSync
-  h.Press(false, true, false, false, false);  // -> Frame rate limit
-  h.Press(false, false, false, true, false);  // Unlimited -> 30
+  h.Press(false, true, false, false, false);  // -> Frame rate
+  h.Press(false, false, false, true, false);  // Match display -> 30
   h.Press(false, false, false, true, false);  // 30 -> 60
   CHECK_EQ(h.app->GetSettings().graphics.frameLimit, 60);
   h.Press(false, false, true, false, false);  // 60 -> 30

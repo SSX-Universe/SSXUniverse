@@ -472,6 +472,19 @@ int Run(const Options& opt) {
     app.SetShowFps(show);
     fps.shown = show;
   };
+  // Graphics > Frame rate in frames a second; Match display asks the window's display, which it can be moved off.
+  const auto wantedRate = [&]() -> int {
+    const int chosen = app.GetSettings().graphics.frameLimit;
+    if (chosen > 0) return chosen;
+    static double asked = -1.0;
+    static int display = 60;
+    if (const double now = platform::NowSeconds(); asked < 0.0 || now - asked > 1.0) {
+      asked = now;
+      const int rate = window->GetRefreshRate();
+      display = rate > 0 ? rate : 60;
+    }
+    return display;
+  };
   double limitBeat = 0.0;  // when the frame limit next lets a running game's frame through
   int rateFrames = 0;
   double rateWait = 0.0, rateAcquire = 0.0, ratePlay = 0.0, rateFinish = 0.0;  // seconds, for the log
@@ -525,6 +538,7 @@ int Run(const Options& opt) {
       gamePlayer->SetRenderScale(opt.renderScale);
     }
     game = std::make_unique<host::GameSession>(*gamePlayer);
+    game->SetFrameRate(wantedRate());
     if (!game->Start(launch)) {
       game.reset();
       return false;
@@ -702,6 +716,7 @@ int Run(const Options& opt) {
       const Rect picture = FitAspect(static_cast<float>(bw), static_cast<float>(bh),
                                      launcher::AspectRatioValue(app.GetSettings().display.aspectRatio));
       if (picture.h > 0.0f) game->SetDisplayAspect(picture.w / picture.h);
+      game->SetFrameRate(wantedRate());
       bool overlay = fps.shown;
       launcher::GameMenuAction menuAction = launcher::GameMenuAction::None;
       if (menuOpen) {
@@ -751,8 +766,9 @@ int Run(const Options& opt) {
       ++frame;
       // With the game paused nothing paces the loop but the display. A running game paces itself: under a lower limit
       // it waits here to hand its next frame over, and leaves frames out without slowing down.
+      // Match display sets no limit: the game updates at that rate itself.
       const int limit = app.GetSettings().graphics.frameLimit;
-      if (menuOpen) LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : limit > 0 ? limit : 120);
+      if (menuOpen) LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : wantedRate());
       else if (limit > 0) {
         // On a fixed beat, so that a limit equal to the game's own rate leaves nothing out.
         limitBeat = std::max(limitBeat + 1.0 / limit, platform::NowSeconds() - 1.0 / limit);
@@ -855,7 +871,9 @@ int Run(const Options& opt) {
     }
 
     ++frame;
-    LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : current.graphics.frameLimit);
+    // VSync already holds Match display; a limit as well would beat against it.
+    const bool displayPaces = current.graphics.frameLimit == 0 && current.graphics.vsync && !opt.background;
+    LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : displayPaces ? 0 : wantedRate());
   }
 
   app.SaveIfChanged();

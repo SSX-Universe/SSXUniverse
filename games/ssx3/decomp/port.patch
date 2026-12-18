@@ -2841,7 +2841,7 @@ index 74215f0..c5851a6 100644
          switchToResetPath();
          const t4Vector& heading = AIPath->getPathHeading(PathParam);
 diff --git a/src/ai/control/spincontrol.cpp b/src/ai/control/spincontrol.cpp
-index add77a5..63ab70c 100644
+index add77a5..a300639 100644
 --- a/src/ai/control/spincontrol.cpp
 +++ b/src/ai/control/spincontrol.cpp
 @@ -56,7 +56,7 @@ void cSpinControl::gainFocus(eControlState prev)
@@ -3022,7 +3022,18 @@ index add77a5..63ab70c 100644
      t4Vector axis = !(FlipAxisWeight * t4Vector::YAxis - (1.0f - FlipAxisWeight) * t4Vector::XAxis);
      pose.rotate(axis, flip);
      t4Vector back = -offset;
-@@ -944,7 +944,7 @@ float cSpinControl::getFlipSpinInputAng(bool& noInput) const
+@@ -708,6 +708,10 @@ float cSpinControl::calcFlipAxisWeight() const
+ // scoring the holds and releases; true while a grab, tweak or uber animation is playing.
+ bool cSpinControl::isGrabPlaying(int grab, bool unknown)
+ {
++#ifdef SSX3_PORT
++    // PORT: a replay that has drifted from its race can ask for any number; the grab tables have 15 entries.
++    if (grab < -1 || grab > 14) grab = -1;
++#endif
+     float speedScale = getGrabAnimSpeedScale();
+     cBEBAGTInterface* bagt = static_cast<cBEBAGTInterface*>(cBE::getBE()->getInterface(kInt_BAGT));
+     bool secondUber = UberState >= eUS_SuperUberCapable;
+@@ -944,7 +948,7 @@ float cSpinControl::getFlipSpinInputAng(bool& noInput) const
  float cSpinControl::getInvertScale() const
  {
      float scale = EA::Math::fAbs(minradian(CurFlip)) * (1.0f / EA::Math::kPi);
@@ -3031,7 +3042,7 @@ index add77a5..63ab70c 100644
  }
  
  float cSpinControl::getOffAxisScale() const
-@@ -953,7 +953,7 @@ float cSpinControl::getOffAxisScale() const
+@@ -953,7 +957,7 @@ float cSpinControl::getOffAxisScale() const
      if (scale > 1.0f) {
          scale = 2.0f - scale;
      }
@@ -5668,7 +5679,7 @@ index 068c19d..48e4286 100644
          }
      }
 diff --git a/src/bx/bx.cpp b/src/bx/bx.cpp
-index 5d530f5..e2190be 100644
+index 5d530f5..7504524 100644
 --- a/src/bx/bx.cpp
 +++ b/src/bx/bx.cpp
 @@ -21,17 +21,21 @@ unsigned int OutputChannelMask = 1;
@@ -5696,7 +5707,14 @@ index 5d530f5..e2190be 100644
  {
      // Bits 24-27 of the flags give an alignment of 4 << n. With 0 there, it's 128 for flag 0x400 and
      // otherwise 16 (8 for blocks under 16 bytes). Written without branches, as retail computes it.
-@@ -48,11 +52,12 @@ void* operator new(unsigned int size, const char* name, int flags, int align)
+@@ -44,15 +48,19 @@ void* operator new(unsigned int size, const char* name, int flags, int align)
+     alignment |= (4 << alignLog) & ~mask;
+     MUTEX_lock(&cMemMan::m_mutex);
+     void* block = cMemMan::internalAlloc(size, alignment, flags, align);
++#ifdef SSX3_PORT
++    block = port_mem_allocated(block, size, alignment); // port/game/memory_watch.cpp
++#endif
+     MUTEX_unlock(&cMemMan::m_mutex);
      return block;
  }
  
@@ -5710,7 +5728,7 @@ index 5d530f5..e2190be 100644
  void operator delete(void* ptr)
  {
      cMemMan::free(ptr);
-@@ -62,6 +67,7 @@ void operator delete[](void* ptr)
+@@ -62,6 +70,7 @@ void operator delete[](void* ptr)
  {
      cMemMan::free(ptr);
  }
@@ -6327,7 +6345,7 @@ index 6476651..b2e3db3 100644
  
      TBlock mBlocks[Count];
 diff --git a/src/bx/memman.cpp b/src/bx/memman.cpp
-index 280858d..e847ec7 100644
+index 280858d..434fbcc 100644
 --- a/src/bx/memman.cpp
 +++ b/src/bx/memman.cpp
 @@ -4,7 +4,8 @@
@@ -6349,11 +6367,42 @@ index 280858d..e847ec7 100644
      unsigned int unused = m_heapSize - info.uordblks;
      MUTEX_unlock(&m_mutex);
      return unused;
+@@ -55,6 +56,9 @@ void* cMemMan::internalAlloc(unsigned int size, unsigned int align, unsigned int
+ // Frees a block-pool allocation or a dynamic heap allocation; null is ignored.
+ void cMemMan::internalFree(void* ptr)
+ {
++#ifdef SSX3_PORT
++    if (port_mem_freed(ptr)) return;
++#endif
+     if (ptr != 0) {
+         if (cMemBlockMan::isMemBlock(ptr)) {
+             cMemBlockMan::free(ptr);
+@@ -66,6 +70,9 @@ void cMemMan::internalFree(void* ptr)
+ 
+ unsigned int cMemMan::internalBlockSize(const void* ptr)
+ {
++#ifdef SSX3_PORT
++    if (unsigned int portSize = port_mem_size(ptr)) return portSize;
++#endif
+     unsigned int size = cMemBlockMan::blockSize(ptr);
+     if (size == 0) {
+         size = TheDynamicMemMan.dlmalloc_usable_size((void*)ptr);
 diff --git a/src/bx/memman.h b/src/bx/memman.h
-index 4fe2d78..02f32ae 100644
+index 4fe2d78..ba1bfa9 100644
 --- a/src/bx/memman.h
 +++ b/src/bx/memman.h
-@@ -40,10 +40,10 @@ public:
+@@ -36,14 +36,21 @@ public:
+     static unsigned int m_heapSize;
+ };
+ 
++#ifdef SSX3_PORT
++// port/game/memory_watch.cpp: follows the heap's blocks, and stands in when it is full.
++void* port_mem_allocated(void* block, size_t size, size_t align);
++bool port_mem_freed(void* block);
++unsigned int port_mem_size(const void* block);
++#endif
++
+ // Moves a block to a new one of size bytes (0x00319BD8; no known name).
  void* resizeBlock(void* ptr, unsigned int size); // PSP name (the PSP DWARF declares it; inlined there)
  
  // new with a debug name for the memory tracker (cMemMan). flags and align as for the array form below.
@@ -7811,7 +7860,7 @@ index 23c9f97..5a96b01 100644
 -int gSystemInitiatedPauseMenu[2] = {1, 13};
 +extern const int gSystemInitiatedPauseMenu[2] = {1, 13}; // PORT: const, as ovstatepause declares it
 diff --git a/src/fe/debugfe.cpp b/src/fe/debugfe.cpp
-index a42ba7b..e6181d9 100644
+index a42ba7b..fef2429 100644
 --- a/src/fe/debugfe.cpp
 +++ b/src/fe/debugfe.cpp
 @@ -2,6 +2,9 @@
@@ -7844,7 +7893,7 @@ index a42ba7b..e6181d9 100644
  char D_004A12E8[] = "HDTV: ";
  char D_004A12F0[] = "%s";
  char D_004A12F8[] = "Host";
-@@ -502,6 +507,41 @@ cDebugMenuScreen::cDebugMenuScreen()
+@@ -502,6 +507,42 @@ cDebugMenuScreen::cDebugMenuScreen()
      CurrentMap = newPlayer->getControllerMapping(0);
      cAudioInterface::bxAudio()->SetActivePlayList(cAudioInterface::bxAudio()->mPlayListNames[CurrentPlayList]);
      newPlayer->submit();
@@ -7853,7 +7902,7 @@ index a42ba7b..e6181d9 100644
 +    // SSX3AR_RACE_CHAR=<n> the character. cDebugMenuScreen::update then starts it at once.
 +    if (const char* want = getenv("SSX3AR_RACE")) {
 +        // A single-event race (five AI riders) on Snow Jam unless a course is named; SSX3AR_RACE_MODE=freeride
-+        // keeps the menu's freeride.
++        // keeps the menu's freeride, and career races in Conquer the Mountain, with its medals and rewards.
 +        const char* mode = getenv("SSX3AR_RACE_MODE");
 +        bool freeride = mode && strcasecmp(mode, "freeride") == 0;
 +        if (strcmp(want, "1") == 0 && !freeride) {
@@ -7869,7 +7918,8 @@ index a42ba7b..e6181d9 100644
 +            }
 +        }
 +        if (!freeride) {
-+            newRace->setGamePath(kGAMEPATH_SINGLEEVENT);
++            const bool career = mode && strcasecmp(mode, "career") == 0;
++            newRace->setGamePath(career ? kGAMEPATH_WORLDCIRCUIT : kGAMEPATH_SINGLEEVENT);
 +            newRace->setGameMode(kGAMEMODE_RACE);
 +            newRace->setGameEvent(kGAMEEVENT_RACE);
 +        }
@@ -7886,13 +7936,13 @@ index a42ba7b..e6181d9 100644
      newRace->submit();
  }
  
-@@ -529,6 +569,15 @@ static inline bool debugCommBusy(cCommSystem* comm)
+@@ -529,6 +570,15 @@ static inline bool debugCommBusy(cCommSystem* comm)
  // while there is no connection), and changes the selected setting with left and right.
  void cDebugMenuScreen::update()
  {
 +#ifdef SSX3_PORT
 +    static bool quickRaceStarted = false; // PORT (testing): SSX3AR_RACE starts the race without a key press
-+    bool quickRace = !quickRaceStarted && getenv("SSX3AR_RACE");
++    bool quickRace = getenv("SSX3AR_RACE") && (!quickRaceStarted || getenv("SSX3AR_RACE_LOOP"));
 +    if (quickRace) {
 +        quickRaceStarted = true;
 +        SSXApp->setNextModule(new ("cPreGameLoadScreen", 0x100, 0) cPreGameLoadScreen);
@@ -7902,7 +7952,7 @@ index a42ba7b..e6181d9 100644
      if (SSXApp->getInput(0)->getState(kIS_FEAdvance)) {
          connectNetworkGame();
          if (SelectedItem == 14) {
-@@ -1535,7 +1584,7 @@ void cDebugLobbyScreen::joinRoom(const char* room)
+@@ -1535,7 +1585,7 @@ void cDebugLobbyScreen::joinRoom(const char* room)
          menus->popMenu();
      }
      LobbyState = 11;
@@ -7975,6 +8025,41 @@ index 36a1d27..efdf9ab 100644
  char D_004A1350[] = "arrLeft";
  char D_004A1358[] = "spc";
  char D_004A1360[] = "end";
+diff --git a/src/fe/felocale.cpp b/src/fe/felocale.cpp
+index 5bbdda9..ef763dd 100644
+--- a/src/fe/felocale.cpp
++++ b/src/fe/felocale.cpp
+@@ -54,8 +54,15 @@ void cFELocale::addFile(char file)
+ void cFELocale::deleteFile(char file)
+ {
+     if (mpLocaleFile[file]) {
++#ifdef SSX3_PORT
++        // PORT: out of the list first; the loading screen looks strings up while the loading thread is here.
++        cLocaleFile* old = mpLocaleFile[file];
++        __atomic_store_n(&mpLocaleFile[file], (cLocaleFile*)0, __ATOMIC_SEQ_CST);
++        delete old;
++#else
+         delete mpLocaleFile[file];
+         mpLocaleFile[file] = 0;
++#endif
+     }
+ }
+ 
+@@ -230,8 +237,14 @@ unsigned short* cFELocale::getStringByHash(unsigned int hash)
+ {
+     if (mDisplayMode == 0) {
+         for (char i = 0; i < 20; i++) {
++#ifdef SSX3_PORT
++            cLocaleFile* locale = __atomic_load_n(&mpLocaleFile[i], __ATOMIC_ACQUIRE); // PORT: as deleteFile
++            if (locale != 0 && locale->mLanguage == mLanguage) {
++                unsigned short* string = locale->getStringByHash(hash);
++#else
+             if (mpLocaleFile[i] != 0 && mpLocaleFile[i]->mLanguage == mLanguage) {
+                 unsigned short* string = mpLocaleFile[i]->getStringByHash(hash);
++#endif
+                 if (string != 0) {
+                     return string;
+                 }
 diff --git a/src/fe/fememcard.cpp b/src/fe/fememcard.cpp
 index dbbbb75..dc6d9a0 100644
 --- a/src/fe/fememcard.cpp
@@ -12804,6 +12889,27 @@ index 0eac1f3..204a60f 100644
 +    RpcCall(call, 5, value, 0, PS2_PTR2INT(text), -1, arg2, arg3, 1, &result);
      return result;
  }
+diff --git a/src/network/commsystem.cpp b/src/network/commsystem.cpp
+index 21b1c8c..a52e6d8 100644
+--- a/src/network/commsystem.cpp
++++ b/src/network/commsystem.cpp
+@@ -23,8 +23,14 @@ cCommSystem::cCommSystem()
+ {
+     MUTEX_create(&mCommMsgAllocMutex);
+     MEM_fill(mChannels, 0, sizeof(mChannels));
+-    mPool = reinterpret_cast<tCommMsgElem*>(new ("Comm pool", 0x20000000, 0) char[0xFC00]);
+-    MEM_fill(mPool, 0, 0xFC00);
++#ifdef SSX3_PORT
++    // PORT: 256 messages of 0xFC bytes on the PS2; the link makes them larger here.
++    const int poolSize = 256 * sizeof(tCommMsgElem);
++#else
++    const int poolSize = 0xFC00;
++#endif
++    mPool = reinterpret_cast<tCommMsgElem*>(new ("Comm pool", 0x20000000, 0) char[poolSize]);
++    MEM_fill(mPool, 0, poolSize);
+     mFree = mPool;
+     for (int i = 0; i < 255; i++) {
+         mPool[i].link = &mPool[i + 1];
 diff --git a/src/network/gamecomm.cpp b/src/network/gamecomm.cpp
 index d354326..6c2fee1 100644
 --- a/src/network/gamecomm.cpp
@@ -26018,7 +26124,7 @@ index 32ca4ad..ce31fc4 100644
      }
  
 diff --git a/src/util/localefile.cpp b/src/util/localefile.cpp
-index cc36893..ab903c8 100644
+index cc36893..071460f 100644
 --- a/src/util/localefile.cpp
 +++ b/src/util/localefile.cpp
 @@ -4,7 +4,8 @@
@@ -26040,7 +26146,26 @@ index cc36893..ab903c8 100644
      }
      return 0;
  }
-@@ -63,7 +64,7 @@ void cLocaleFile::InitLocale(const char* path, char language)
+@@ -56,6 +57,18 @@ void cLocaleFile::InitLocale(const char* path, char language)
+     mpStringTableData = FILE_load(path, 0);
+     mNumEntries = LOCALE_getstate(mpStringTableData, 2);
+     size = reinterpret_cast<int*>(mpStringTableData)[1];
++#ifdef SSX3_PORT
++    // PORT: the loading screen looks strings up while the loading thread is here, so the table shows (through its
++    // header) only once it is whole.
++    char* header = mpStringTableData + size;
++    if (strncmp(header, "LOCT", 4) == 0) {
++        mpHashTableData = reinterpret_cast<tHashEntry*>(header + reinterpret_cast<int*>(header)[1]);
++        for (unsigned int i = 0; i < mNumEntries; i++) {
++            mpHashTableData[i].mID = ps2_ptr_cast<unsigned int>(getStringByIndex(mpHashTableData[i].mID));
++        }
++        __atomic_store_n(&mpHashTableHeader, header, __ATOMIC_RELEASE);
++    }
++#else
+     mpHashTableHeader = mpStringTableData + size;
+     if (strncmp(mpHashTableHeader, "LOCT", 4) != 0) {
+         mpHashTableHeader = 0;
+@@ -63,8 +76,9 @@ void cLocaleFile::InitLocale(const char* path, char language)
          size = reinterpret_cast<int*>(mpHashTableHeader)[1];
          mpHashTableData = reinterpret_cast<tHashEntry*>(mpHashTableHeader + size);
          for (unsigned int i = 0; i < mNumEntries; i++) {
@@ -26048,7 +26173,9 @@ index cc36893..ab903c8 100644
 +            mpHashTableData[i].mID = ps2_ptr_cast<unsigned int>(getStringByIndex(mpHashTableData[i].mID));
          }
      }
++#endif
  }
+ 
 diff --git a/src/util/menu.cpp b/src/util/menu.cpp
 index a227c9f..16d830b 100644
 --- a/src/util/menu.cpp

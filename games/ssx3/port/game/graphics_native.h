@@ -82,6 +82,8 @@ inline bool target_is_texture()
 // vertices for the caller to fill (valid until the next call). textured says whether the GS primitive had TME set;
 // the texture is state.m_textureState.m_texid[0]. viewState is the defer manager's view state index (grouping).
 // Which native path queues the next draws (1 characters, 2 models, 3 patches; 0 other), for SSX3AR_DRAWDUMP.
+// Counts the frames drawn, for caches that want to know what is still in use.
+unsigned frame_count();
 extern int draw_tag;
 // When set, the next draws apply their second texture (the draw state's texture 1) at (s1, t1) as a course light
 // map: (base - light map colour) x light map alpha, with alpha's 128 = 1.0.

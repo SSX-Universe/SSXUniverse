@@ -22,6 +22,7 @@
 // retail set. Lit models (instance flag 0x4000) are lit by the instance's irradiance (getInstanceLights) at the
 // vertex normals; reflective materials get a second pass with the reflection map; the deferred texture buckets aren't used (their
 // draw states are set directly).
+#include "../core/sys_alloc.h"
 #include "common.h"
 #include "render/ps2graphicsman.h"
 
@@ -39,6 +40,7 @@
 class cIrradiance;
 cIrradiance* getInstanceLights(tInstanceRecord* instance); // render/irradiance (no header declares it)
 
+#include "chain_check.h"
 #include "../core/log.h"
 #include "graphics_man_internal.h"
 
@@ -54,19 +56,19 @@ struct ModelVertex {
 };
 
 struct ModelBatch {
-    std::vector<ModelVertex> vertices;
-    std::vector<int> strips;
+    port::sys_vector<ModelVertex> vertices;
+    port::sys_vector<int> strips;
     bool lit = false;      // normals given
     bool coloured = false; // colours given
 };
 
 struct DecodedChain {
-    unsigned char head[32];
-    std::vector<ModelBatch> batches;
+    port::ChainCheck check; // what it was read from
+    unsigned lastFrame = ~0u;
+    port::sys_vector<ModelBatch> batches;
 };
 
-// Sized for a whole course, so that it never has to move its table during a race.
-std::unordered_map<uintptr_t, DecodedChain> g_chains(16384);
+port::ChainCache<DecodedChain> g_chains;
 
 template <typename T>
 T rd(const unsigned char* p)
@@ -166,17 +168,16 @@ struct Decoder {
 // ending at ret, refe or end.
 const DecodedChain* decode_chain(const unsigned char* chain)
 {
-    uintptr_t key = (uintptr_t)chain;
-    auto it = g_chains.find(key);
-    if (it != g_chains.end() && memcmp(it->second.head, chain, sizeof(it->second.head)) == 0) {
-        return &it->second;
-    }
+    bool decoded;
+    DecodedChain& dc = g_chains.get(chain, decoded);
+    if (decoded) return &dc;
     PORT_PROFILE("model decode");
-    DecodedChain& dc = g_chains[key];
-    dc = DecodedChain();
-    memcpy(dc.head, chain, sizeof(dc.head));
     Decoder dec;
     dec.out = &dc;
+    const auto read = [&](const unsigned char* from, int quads) {
+        dc.check.add(from, (size_t)quads * 16);
+        dec.codes(from, from + quads * 16);
+    };
     const unsigned char* p = chain;
     for (int guard = 0; guard < 4096; guard++) {
         uint32_t lo = rd<uint32_t>(p);
@@ -186,21 +187,22 @@ const DecodedChain* decode_chain(const unsigned char* chain)
         // The tag's address is a 4-byte reference (ps2/ptr32.h); references into the module's image (the shared
         // packets in its static data) have bit 31 set, so it isn't the PS2's scratchpad flag here.
         const unsigned char* addr = ps2_ptr_cast<const unsigned char*>(hi);
+        dc.check.add(p, 16);
         dec.codes(p + 8, p + 16);
         if (id == 3 || id == 4) { // ref, refs
-            if (addr != 0) dec.codes(addr, addr + qwc * 16);
+            if (addr != 0) read(addr, qwc);
             p += 16;
         } else if (id == 1) { // cnt
-            dec.codes(p + 16, p + 16 + qwc * 16);
+            read(p + 16, qwc);
             p += 16 + qwc * 16;
         } else if (id == 2) { // next
-            dec.codes(p + 16, p + 16 + qwc * 16);
+            read(p + 16, qwc);
             p = addr;
         } else if (id == 0) { // refe
-            if (addr != 0) dec.codes(addr, addr + qwc * 16);
+            if (addr != 0) read(addr, qwc);
             break;
         } else { // ret, end, call
-            if (id == 7) dec.codes(p + 16, p + 16 + qwc * 16);
+            if (id == 7) read(p + 16, qwc);
             break;
         }
     }
@@ -285,7 +287,7 @@ void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& 
 {
     port::gfx::draw_tag = 2;
     // The whole chain is one draw of many strips (retail's packets were cut to the VU's memory, a few strips each).
-    static std::vector<int> lengths;
+    static port::sys_vector<int> lengths;
     lengths.clear();
     int total = 0;
     for (const ModelBatch& batch : chain.batches) {
@@ -376,7 +378,7 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
     }
     t4Matrix world = xform;
     t4Matrix matrix;
-    std::vector<t4Matrix> boneMats;
+    port::sys_vector<t4Matrix> boneMats;
     const t4Matrix* bones = animMats;
     if (animMats == 0) {
         matrix = world.scale(scaleV);

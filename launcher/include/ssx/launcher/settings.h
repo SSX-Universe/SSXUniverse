@@ -20,14 +20,14 @@ const char* MenuActionId(MenuAction action);     // "up", "confirm", ... (settin
 const char* MenuActionLabel(MenuAction action);  // "Menu up", "Confirm", ... (UI)
 
 // Allowed values for option-style settings. Anything else in a settings file snaps to these.
-inline constexpr std::array<int, 7> kFrameLimits = {0, 30, 60, 120, 144, 165, 240};  // 0 = unlimited
+inline constexpr std::array<int, 7> kFrameLimits = {0, 30, 60, 120, 144, 165, 240};  // 0 = the display's own rate
 inline constexpr std::array<int, 5> kUiScales = {75, 90, 100, 110, 125};              // percent
 
 struct GraphicsSettings {
   // SDL_GPU driver: "vulkan", "direct3d12", "metal", or empty for automatic. Applies at the next start.
   std::string gpuDriver;
   bool vsync = true;
-  int frameLimit = 0;  // frames per second, 0 = unlimited; one of kFrameLimits
+  int frameLimit = 0;  // frames per second, for the launcher and its games; 0 = the display's rate; one of kFrameLimits
   int uiScale = 100;   // percent; one of kUiScales
   bool showFps = false;
   bool operator==(const GraphicsSettings&) const = default;

@@ -183,6 +183,11 @@ public:
     return out;
   }
 
+  int GetRefreshRate() const override {
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window_));
+    return mode ? static_cast<int>(mode->refresh_rate + 0.5f) : 0;
+  }
+
   void GetDesktopSize(int& width, int& height) const override {
     const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window_));
     width = mode ? static_cast<int>(static_cast<float>(mode->w) * mode->pixel_density) : 0;

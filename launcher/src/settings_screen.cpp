@@ -182,11 +182,11 @@ void SettingsScreen::DrawGraphics(Frame& f, GraphicsSettings& g) {
 
   static const std::vector<std::string> kLimitLabels = [] {
     std::vector<std::string> v;
-    for (int fps : kFrameLimits) v.push_back(fps == 0 ? std::string("Unlimited") : std::format("{} FPS", fps));
+    for (int fps : kFrameLimits) v.push_back(fps == 0 ? std::string("Match display") : std::format("{} FPS", fps));
     return v;
   }();
   int limit = IndexOf(kFrameLimits, g.frameLimit);
-  if (ui::OptionRow(ui, c, theme_, ui::HashId("gfx_limit"), f.Row(3), "Frame rate limit", limit, kLimitLabels)) {
+  if (ui::OptionRow(ui, c, theme_, ui::HashId("gfx_limit"), f.Row(3), "Frame rate", limit, kLimitLabels)) {
     g.frameLimit = kFrameLimits[static_cast<size_t>(limit)];
   }
 

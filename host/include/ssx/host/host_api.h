@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 4u
+#define SSX_HOST_API_VERSION 5u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -254,6 +254,11 @@ typedef struct SsxHostApi {
      * ratio, or the window's where that fills the window. It can change at any frame; a frame of another shape is
      * stretched to it. */
     float (*display_aspect)(void* host);
+
+    /* The frame rate the player asked for, in frames a second (the launcher's Graphics > Frame rate, where the
+     * display's own rate is the default): how often a game that can choose should update and draw. It can change at any
+     * time. A game may run faster than a low one; the host then leaves frames out. */
+    int (*frame_rate)(void* host);
 } SsxHostApi;
 
 /* --- The module's table ------------------------------------------------------------------------------------ */

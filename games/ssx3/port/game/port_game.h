@@ -62,4 +62,11 @@ bool option_on(const char* key, bool fallback);
 bool option_is(const char* key, const char* choice);
 int option_int(const char* key, int fallback);
 
+// The calls that led here, skipping the innermost, as offsets into this module (0 beyond the first call): for
+// diagnostics, named by tools/ssx3/memory_report.py.
+void call_stack(uintptr_t* calls, int count, int skip);
+
+// The frame rate the player asked for in the launcher (it may change while the game runs).
+int frame_rate();
+
 } // namespace port

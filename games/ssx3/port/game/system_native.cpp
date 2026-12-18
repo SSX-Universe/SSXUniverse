@@ -28,6 +28,7 @@ extern "C" __declspec(dllimport) void __stdcall ExitThread(unsigned long code);
 #include <pthread.h>
 #endif
 
+#include "memory_watch.h"
 #include "../core/arena.h"
 #include "../core/log.h"
 #include "abortmsg.h"
@@ -575,6 +576,7 @@ void system_init()
         exit(1);
     }
     cMemMan::initialize(heap, GAME_HEAP_SIZE);
+    port::memory_watch_start();
 
     TIMER_setvideomode(1);
     TIMER_init(0x3C);

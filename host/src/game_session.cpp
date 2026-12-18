@@ -47,6 +47,7 @@ struct GameSession::Impl {
   float volume = 1.0f;
   bool paused = false;  // audioLock; the main thread's view (Update reads it there too)
   std::atomic<float> displayAspect{4.0f / 3.0f};  // set by the main thread, read by the game's
+  std::atomic<int> frameRate{60};                 // the same
 
   static Impl& From(void* host) { return *static_cast<Impl*>(host); }
 
@@ -90,6 +91,8 @@ struct GameSession::Impl {
 
   static const char* InstallDirectory(void* host) { return From(host).launch.installDir.c_str(); }
   static const char* SaveDirectory(void* host) { return From(host).launch.saveDir.c_str(); }
+
+  static int FrameRate(void* host) { return static_cast<Impl*>(host)->frameRate.load(std::memory_order_relaxed); }
 
   static float DisplayAspect(void* host) {
     return static_cast<Impl*>(host)->displayAspect.load(std::memory_order_relaxed);
@@ -151,6 +154,7 @@ bool GameSession::Start(const GameLaunch& launch) {
   api.reserve_memory = &Impl::ReserveMemory;
   api.commit_memory = &Impl::CommitMemory;
   api.display_aspect = &Impl::DisplayAspect;
+  api.frame_rate = &Impl::FrameRate;
 
   log::Info("Starting {} ({})", s.module->game_id ? s.module->game_id : "game", launch.modulePath);
   s.thread = std::thread([&s] {
@@ -202,6 +206,10 @@ void GameSession::RequestQuit() { impl_->quit = true; }
 bool GameSession::QuitRequested() const { return impl_->quit; }
 bool GameSession::Finished() const { return impl_->finished; }
 int GameSession::ExitCode() const { return impl_->exitCode; }
+
+void GameSession::SetFrameRate(int rate) {
+  if (rate > 0) impl_->frameRate.store(rate, std::memory_order_relaxed);
+}
 
 void GameSession::SetDisplayAspect(float aspect) {
   if (aspect > 0.0f) impl_->displayAspect.store(aspect, std::memory_order_relaxed);

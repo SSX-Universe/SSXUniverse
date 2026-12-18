@@ -6,6 +6,7 @@
 // coefficient tables (B.14 and B.15), MPEG-2 escapes, linear or non-linear quantiser scales and mismatch control.
 // Field pictures, field prediction, dual prime and the alternate scan aren't there (logged once if a stream asks).
 // The VLC tables are Annex B's, written out as their bit strings.
+#include "../core/sys_alloc.h"
 #include "mpeg_video.h"
 
 #include <math.h>
@@ -155,7 +156,7 @@ const Code kCoefB15[] = {
 
 // A table as a direct lookup on the next 16 bits: (length << 16) | (value + 0x8000), 0 for no code.
 struct Lookup {
-    std::vector<uint32_t> entries;
+    port::sys_vector<uint32_t> entries;
     void add(const Code* codes, size_t count)
     {
         if (entries.empty()) entries.assign(1u << 16, 0);
@@ -258,16 +259,20 @@ inline uint8_t clamp8(int v)
 }
 
 struct Frame {
-    std::vector<uint8_t> y, cb, cr;
+    port::sys_vector<uint8_t> y, cb, cr;
 };
 
 struct Decoder {
+    // On the system heap like its buffers (core/sys_alloc.h): a movie mustn't need room in the game's own heap.
+    static void* operator new(size_t size) { return port::SysAllocator<char>().allocate(size); }
+    static void operator delete(void* p) { port::SysAllocator<char>().deallocate(static_cast<char*>(p), 0); }
+
     int (*feed)(void*, void*, void*) = nullptr;
     void* feedArg = nullptr;
     void* mpeg = nullptr;
 
     // The stream: bytes fed so far that haven't been used, read from pos (in bits).
-    std::vector<uint8_t> data;
+    port::sys_vector<uint8_t> data;
     size_t pos = 0;
     bool fedEnd = false;   // the feeder ran dry (it then sends sequence end codes)
     bool ended = false;    // a sequence end code was read
@@ -442,7 +447,7 @@ struct Decoder {
     }
 
     // ---- prediction and reconstruction ----
-    static void predict_plane(const std::vector<uint8_t>& ref, int stride, int planeH, int x, int y, int mvx, int mvy,
+    static void predict_plane(const port::sys_vector<uint8_t>& ref, int stride, int planeH, int x, int y, int mvx, int mvy,
                               int size, uint8_t* out, bool average)
     {
         int ix = x + (mvx >> 1), iy = y + (mvy >> 1);
@@ -610,7 +615,7 @@ struct Decoder {
         }
         for (int b = 4; b < 6; b++) {
             bool coded = (pattern >> (5 - b)) & 1;
-            std::vector<uint8_t>& plane = b == 4 ? out.cb : out.cr;
+            port::sys_vector<uint8_t>& plane = b == 4 ? out.cb : out.cr;
             const uint8_t* pred = b == 4 ? pcb : pcr;
             for (int j = 0; j < 8; j++) {
                 uint8_t* row = &plane[(size_t)(my * 8 + j) * cstride + mx * 8];
@@ -871,7 +876,7 @@ struct Entry {
     void* mpeg;
     std::unique_ptr<Decoder> decoder;
 };
-std::vector<Entry> g_decoders; // a few at most (one a movie); the oldest goes when there are more
+port::sys_vector<Entry> g_decoders; // a few at most (one a movie); the oldest goes when there are more
 
 Decoder* find(void* mpeg)
 {

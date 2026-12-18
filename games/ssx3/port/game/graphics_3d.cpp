@@ -6,6 +6,7 @@
 // draws nothing yet, logging once. The CPU-side work they did is kept: resolving a character model's offsets and
 // texture names, building blended matrices, reading a mesh's corner quad, the projected texture list, the
 // full-screen effect settings.
+#include "../core/sys_alloc.h"
 #include "common.h"
 #include "render/ps2graphicsman.h"
 #include "render/depthfog.h"
@@ -316,9 +317,9 @@ public:
 
     int mWidth;
     int mHeight;
-    std::vector<t3Vector> mVerts;
-    std::vector<Colour> mColours;
-    std::vector<t2Vector> mUvs;
+    port::sys_vector<t3Vector> mVerts;
+    port::sys_vector<Colour> mColours;
+    port::sys_vector<t2Vector> mUvs;
 };
 
 } // namespace

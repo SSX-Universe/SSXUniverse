@@ -67,8 +67,9 @@ void set_env(const char* name, const char* value)
 
 // Testing options (the launcher's --game-option=key=value) as the switches the game code reads (SSX3AR's names):
 // quick_race=<location file, or 1 for Snow Jam> boots through the debug front end straight into a race,
-// quick_race_char=<n> picks the rider and quick_race_mode=freeride a freeride. quick_race_ai=1 lets the
+// quick_race_char=<n> picks the rider and quick_race_mode a freeride or a career race. quick_race_ai=1 lets the
 // computer drive the player's rider, and quick_race_seed=<n> picks other random numbers than the usual fixed ones.
+// quick_race_loop=<n> leaves each race after n seconds and starts the next, to look for leaks (memory_watch.h).
 void apply_test_options(const SsxHostApi* host)
 {
     static const struct {
@@ -80,6 +81,7 @@ void apply_test_options(const SsxHostApi* host)
         {"quick_race_mode", "SSX3AR_RACE_MODE"},
         {"quick_race_ai", "SSX3AR_RACE_AI"},
         {"quick_race_seed", "SSX3AR_RACE_SEED"},
+        {"quick_race_loop", "SSX3AR_RACE_LOOP"},
     };
     if (!host->option) {
         return;
@@ -95,7 +97,7 @@ void apply_test_options(const SsxHostApi* host)
 
 // Settings > Games options the game code reads, as switches. skip_intros (default off) leaves the front end's
 // intro movies out (SSX3AR_SKIP_INTROS, read by port::run_game). The others are read as they are used, so that they can
-// change while the game runs: frame_rate and terrain_detail (port/game/tick.cpp), uncapped (port/game/profile.cpp).
+// change while the game runs: terrain_detail (port/game/tick.cpp), uncapped (port/game/profile.cpp).
 void apply_options(const SsxHostApi* host)
 {
     const char* skip = host->option ? host->option(host->host, "skip_intros") : nullptr;
@@ -198,6 +200,12 @@ void present_frame(const SsxGfxFrame& frame)
     if (g_host && g_host->present && g_host->present(g_host->host, &frame) != 0) {
         g_quit = true;
     }
+}
+
+int frame_rate()
+{
+    const int rate = (g_host && g_host->frame_rate) ? g_host->frame_rate(g_host->host) : 60;
+    return option_int("frame_rate", rate); // the option: test runs only (--game-option)
 }
 
 float display_aspect()

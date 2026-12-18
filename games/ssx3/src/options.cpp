@@ -9,10 +9,6 @@ const std::vector<Option>& Options() {
   // Offered (and saved) already, but nothing in the port reads them yet.
   static const char* const kPlanned = "Planned (no effect yet)";
   static const std::vector<Option> kOptions = {
-      // How often a race updates, and so how many frames a second it can show. The PS2 ran at
-      // 60; menus stay there. A race takes a change within a second.
-      {"frame_rate", "Race frame rate (menus run at 60)", false,
-       {{"60", "60 fps (original)"}, {"120", "120 fps"}, {"144", "144 fps"}, {"165", "165 fps"}, {"240", "240 fps"}}, "60", kGraphics},
       // How far out the course's slopes keep their full detail. The PS2 dropped to coarser grids
       // past 30 m, and the seams where a fine patch meets a coarse one can open small gaps;
       // the higher settings move those changes further away, where they are too small to see.
@@ -21,7 +17,8 @@ const std::vector<Option>& Options() {
       // Go straight to the front end, past the publisher and studio videos.
       {"skip_intros", "Skip intro videos", false, {}, "", kStart},
       // For measuring performance: draws as many frames as the machine can, with no new
-      // movement between updates, and logs where the time goes. Needs V-Sync off.
+      // movement between updates, and logs where the time goes. Needs VSync off and
+      // Frame rate on Match display.
       {"uncapped", "Uncapped drawing (benchmark)", false, {}, "", kTesting},
       // How far away scenery is drawn. Original is the PS2's distance; the others draw
       // further without changing what the rider collides with.

@@ -114,15 +114,15 @@ void irradiance_at(const float (*rows)[4], const t4Vector& normal, float out[4])
 float irradiance_colour(float value);
 
 // A rider shadow natively: the square of the ground (seen straight down, retail's light direction) that its
-// shadow texture covers. DrawCharShadowModel records it for the texture it draws into; the ground pass maps
-// points into it.
+// shadow texture covers, recorded for the texture; the ground pass maps points into it.
 struct ShadowSquare {
     float centreX, centreY, half;
-    bool fresh; // its texture was cleared since: the next part drawn places the square again
 };
 void set_shadow_square(int textureId, const ShadowSquare& square);
-// The texture was cleared for a new shadow (ShadowClearLockTexture): the first part drawn into it places its square.
-void begin_shadow_square(int textureId);
+// Forgets a texture's square: it was cleared for a new shadow (ShadowClearLockTexture), or removed.
+void remove_shadow_square(int textureId);
+// Draws the rider DrawCharShadowModel gathered into the locked texture and records its square (RestoreFrameLock).
+void finish_shadow(cPS2GraphicsMan* gm);
 bool get_shadow_square(int textureId, ShadowSquare& square);
 
 } // namespace gfx

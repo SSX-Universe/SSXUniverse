@@ -24,6 +24,7 @@
 //   they must not run until they are replaced (see the port's notes).
 // 3D drawing (models, characters, particles, snow, trails, wakes, projected textures, full-screen passes) is in
 // graphics_3d.cpp.
+#include "../core/sys_alloc.h"
 #include "common.h"
 #include "render/ps2graphicsman.h"
 
@@ -87,7 +88,7 @@ t4Vector sLightAmbient;
 t4Matrix sBlendScratch[256];
 
 // The vertices BeginMenuVertices hands out until EndMenuVertices queues them.
-std::vector<tBxVertex> sMenuVertices;
+port::sys_vector<tBxVertex> sMenuVertices;
 
 bool sFlipPresents = true; // false while ApplyDisplayMode flips: there is no picture yet
 
@@ -1725,6 +1726,7 @@ void cPS2GraphicsMan::RemoveTexture(int textureId)
     mTexMan->RemoveTexture(textureId);
     TextureUsed[textureId] = 0;
     port::gfx::texture_removed(textureId);
+    port::gfx::remove_shadow_square(textureId);
 }
 
 bool cPS2GraphicsMan::IsValidTexture(int textureId)
@@ -1855,6 +1857,7 @@ bool cPS2GraphicsMan::LockFrameToTexture(int textureId, bool flag)
 
 bool cPS2GraphicsMan::RestoreFrameLock()
 {
+    port::gfx::finish_shadow(this);
     port::gfx::set_target(-1, 0, 0);
     return false;
 }
@@ -1865,7 +1868,7 @@ void cPS2GraphicsMan::ShadowClearLockTexture(int textureId, const tARGB& colour)
     float rgba[4] = {(float)(int)(colour.R * 128.0f), (float)(int)(colour.G * 128.0f), (float)(int)(colour.B * 128.0f),
                      (float)(int)(colour.A * 128.0f)};
     port::gfx::add_clear(textureId, rgba);
-    port::gfx::begin_shadow_square(textureId);
+    port::gfx::remove_shadow_square(textureId);
 }
 
 // A texel of a texture read on the CPU (retail's code): 32-bit textures and the swizzled 8- and 4-bit ones, blended
@@ -1961,10 +1964,9 @@ void port::gfx::set_shadow_square(int textureId, const ShadowSquare& square)
     g_shadowSquares[textureId] = square;
 }
 
-void port::gfx::begin_shadow_square(int textureId)
+void port::gfx::remove_shadow_square(int textureId)
 {
-    auto it = g_shadowSquares.find(textureId);
-    if (it != g_shadowSquares.end()) it->second.fresh = true;
+    g_shadowSquares.erase(textureId);
 }
 
 bool port::gfx::get_shadow_square(int textureId, ShadowSquare& square)

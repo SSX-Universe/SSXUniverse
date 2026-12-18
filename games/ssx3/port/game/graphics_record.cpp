@@ -1045,8 +1045,15 @@ void texture_removed(int id)
     t = Texture();
 }
 
+namespace {
+unsigned g_frameCount = 0;
+}
+
+unsigned frame_count() { return g_frameCount; }
+
 void reset_frame()
 {
+    g_frameCount++;
     State& s = S();
     s.draws.clear();
     s.vertices.clear();

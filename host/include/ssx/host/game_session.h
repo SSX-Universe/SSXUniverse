@@ -76,6 +76,9 @@ public:
   // The shape the picture is shown in (width / height), for the game's display_aspect.
   void SetDisplayAspect(float aspect);
 
+  // The frame rate the player asked for, for the game's frame_rate.
+  void SetFrameRate(int rate);
+
 private:
   struct Impl;
   std::unique_ptr<Impl> impl_;

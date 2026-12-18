@@ -19,8 +19,8 @@
 // BlendedMatrixBuffer[block.Ids[k]] (the blended bone matrices GenerateBlendedMatrices made), block being the model header's
 // tMpfMatrixBlock for that track.
 //
-// Natively the chain is decoded once into plain vertex and strip arrays (cached by its address, checked against its
-// first bytes in case the memory is reused), and each draw skins the vertices with those matrices on the CPU, maps
+// Natively the chain is decoded once into plain vertex and strip arrays (cached by its address, checked each frame
+// in case the memory is reused: chain_check.h), and each draw skins the vertices with those matrices on the CPU, maps
 // them through the clip matrix as the VU1 programs did and queues triangle strips with the draw state retail set.
 // The vertex colours are the character's irradiance (SetIrradiance, which retail uploaded for the VU1 program) at the
 // skinned normal and the vertex alpha its fourth channel, as the VU1 program (read from the retail executable) did,
@@ -39,6 +39,7 @@
 #include "render/rendertoggles.h"
 #include "render/bxps2tex.h"
 
+#include "chain_check.h"
 #include "../core/log.h"
 #include "graphics_man_internal.h"
 
@@ -54,18 +55,18 @@ struct CharVertex {
 };
 
 struct CharBatch {
-    std::vector<CharVertex> vertices;
-    std::vector<int> strips; // lengths, in order
+    port::sys_vector<CharVertex> vertices;
+    port::sys_vector<int> strips; // lengths, in order
 };
 
 struct DecodedChain {
-    unsigned char head[32]; // the chain's first bytes, to notice reused memory
-    std::vector<CharBatch> batches;
+    port::ChainCheck check; // what it was read from
+    unsigned lastFrame = ~0u;
+    port::sys_vector<CharBatch> batches;
     bool ok = false;
 };
 
-// Sized for a whole course, so that it never has to move its table during a race.
-std::unordered_map<uintptr_t, DecodedChain> g_chains(16384);
+port::ChainCache<DecodedChain> g_chains;
 
 int16_t rd16(const unsigned char* p)
 {
@@ -193,33 +194,33 @@ struct Decoder {
 
 const DecodedChain* decode_chain(const unsigned char* chain)
 {
-    uintptr_t key = (uintptr_t)chain;
-    auto it = g_chains.find(key);
-    if (it != g_chains.end() && memcmp(it->second.head, chain, sizeof(it->second.head)) == 0) {
-        return &it->second;
-    }
-    DecodedChain& dc = g_chains[key];
-    dc = DecodedChain();
-    memcpy(dc.head, chain, sizeof(dc.head));
+    bool decoded;
+    DecodedChain& dc = g_chains.get(chain, decoded);
+    if (decoded) return &dc;
     Decoder dec;
     dec.out = &dc;
+    const auto read = [&](const unsigned char* from, int quads) {
+        dc.check.add(from, (size_t)quads * 16);
+        dec.codes(from, from + quads * 16);
+    };
     const unsigned char* p = chain;
-    std::vector<const unsigned char*> stack;
+    port::sys_vector<const unsigned char*> stack;
     for (int guard = 0; guard < 4096; guard++) {
         uint64_t tag;
         memcpy(&tag, p, 8);
         int qwc = (int)(tag & 0xFFFF);
         int id = (int)((tag >> 28) & 7);
+        dc.check.add(p, 16);
         dec.codes(p + 8, p + 16); // the tag's two VIF codes
         const unsigned char* body = p + 16;
         if (id == 1) { // cnt
-            dec.codes(body, body + qwc * 16);
+            read(body, qwc);
             p = body + qwc * 16;
         } else if (id == 7) { // end
-            dec.codes(body, body + qwc * 16);
+            read(body, qwc);
             break;
         } else if (id == 6) { // ret
-            dec.codes(body, body + qwc * 16);
+            read(body, qwc);
             if (stack.empty()) break;
             p = stack.back();
             stack.pop_back();
@@ -259,7 +260,7 @@ void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix* 
                 float alpha, const t4Matrix* viewTurn = 0)
 {
     // One draw of many strips, as graphics_model.cpp's.
-    static std::vector<int> lengths;
+    static port::sys_vector<int> lengths;
     lengths.clear();
     int total = 0;
     for (const CharBatch& batch : chain.batches) {
@@ -581,7 +582,18 @@ void cPS2GraphicsMan::SetShadowCharMatrices(const t4Matrix& matrix, const t4Vect
 // as the colour, each plain material's (flag 1) tracks skinned with their matrices. Natively the texture covers a
 // square of the ground seen straight down (retail's light, sLightDir = (0, 0, -1)) around the skinned vertices with
 // retail's 70 unit margin; the square is recorded for the texture so the ground pass can map into it.
-static const float kRiderShadowHalf = 200.0f;
+// cAnimModel::rendershadow draws a rider's parts one call each, so the parts are kept until the texture is done
+// (finish_shadow, from RestoreFrameLock): a square placed by one part alone can leave others hanging over its edge,
+// where the ground pass then smears them.
+namespace {
+struct ShadowStrip {
+    size_t first;
+    int len;
+    float shade[4];
+};
+port::sys_vector<t4Vector> g_shadowPoints;
+port::sys_vector<ShadowStrip> g_shadowStrips;
+} // namespace
 
 void cPS2GraphicsMan::DrawCharShadowModel(const tMdfModelHeader* header, const char* data, const tARGB& shade)
 {
@@ -591,13 +603,7 @@ void cPS2GraphicsMan::DrawCharShadowModel(const tMdfModelHeader* header, const c
     m_pCurrentDrawState->m_textureState.m_texid[1] = -1;
     const t4Matrix* matrices = BlendedMatrixBuffer;
     float rgba[4] = {shade.R * 128.0f, shade.G * 128.0f, shade.B * 128.0f, shade.A * 128.0f};
-    // The skinned strips first, for their extent.
-    struct Strip {
-        size_t first;
-        int len;
-    };
-    std::vector<t4Vector> points;
-    std::vector<Strip> strips;
+    port::sys_vector<t4Vector>& points = g_shadowPoints;
     const tMdfMaterial* material = reinterpret_cast<const tMdfMaterial*>(header->mOffsetMaterialGroups + data);
     int refIndex = 0;
     for (int i = 0; i < header->mNumMaterialGroups; i++, material++) {
@@ -613,7 +619,7 @@ void cPS2GraphicsMan::DrawCharShadowModel(const tMdfModelHeader* header, const c
                     int first = 0;
                     for (int len : batch.strips) {
                         if (len >= 3 && first + len <= (int)batch.vertices.size()) {
-                            strips.push_back({points.size(), len});
+                            g_shadowStrips.push_back({points.size(), len, {rgba[0], rgba[1], rgba[2], rgba[3]}});
                             for (int k = 0; k < len; k++) {
                                 const CharVertex& cv = batch.vertices[first + k];
                                 int slot = cv.slot < block.Count ? cv.slot : 0;
@@ -628,6 +634,11 @@ void cPS2GraphicsMan::DrawCharShadowModel(const tMdfModelHeader* header, const c
         }
         refIndex += material->NumTracks;
     }
+}
+
+void port::gfx::finish_shadow(cPS2GraphicsMan* gm)
+{
+    const port::sys_vector<t4Vector>& points = g_shadowPoints;
     if (points.empty()) return;
     float minX = points[0].x, maxX = minX, minY = points[0].y, maxY = minY;
     for (const t4Vector& p : points) {
@@ -636,21 +647,14 @@ void cPS2GraphicsMan::DrawCharShadowModel(const tMdfModelHeader* header, const c
         minY = p.y < minY ? p.y : minY;
         maxY = p.y > maxY ? p.y : maxY;
     }
-    // cAnimModel::rendershadow draws a rider's parts into the texture one call each, so the square is placed by the
-    // first part after the texture is cleared and kept for the others: large enough for the whole rider and board
-    // (the parts measure up to about 190 units across) around that part, with retail's 70 unit margin.
+    const float spanX = maxX - minX, spanY = maxY - minY;
     port::gfx::ShadowSquare square;
-    if (!port::gfx::get_shadow_square(port::gfx::current_target(), square) || square.fresh) {
-        float spanX = maxX - minX, spanY = maxY - minY;
-        float half = (spanX > spanY ? spanX : spanY) * 0.5f + 70.0f;
-        square.centreX = (minX + maxX) * 0.5f;
-        square.centreY = (minY + maxY) * 0.5f;
-        square.half = half > kRiderShadowHalf ? half : kRiderShadowHalf;
-        square.fresh = false;
-        port::gfx::set_shadow_square(port::gfx::current_target(), square);
-    }
-    for (const Strip& strip : strips) {
-        Vertex* v = port::gfx::queue_draw(this, port::gfx::kTriangleStrip, false, strip.len);
+    square.centreX = (minX + maxX) * 0.5f;
+    square.centreY = (minY + maxY) * 0.5f;
+    square.half = (spanX > spanY ? spanX : spanY) * 0.5f + 70.0f;
+    port::gfx::set_shadow_square(port::gfx::current_target(), square);
+    for (const ShadowStrip& strip : g_shadowStrips) {
+        Vertex* v = port::gfx::queue_draw(gm, port::gfx::kTriangleStrip, false, strip.len);
         for (int k = 0; k < strip.len; k++) {
             const t4Vector& p = points[strip.first + k];
             v[k].x = (p.x - square.centreX) / square.half;
@@ -658,11 +662,13 @@ void cPS2GraphicsMan::DrawCharShadowModel(const tMdfModelHeader* header, const c
             v[k].z = 0.0f;
             v[k].w = 1.0f;
             v[k].s = v[k].t = 0.0f;
-            v[k].r = rgba[0];
-            v[k].g = rgba[1];
-            v[k].b = rgba[2];
-            v[k].a = rgba[3];
+            v[k].r = strip.shade[0];
+            v[k].g = strip.shade[1];
+            v[k].b = strip.shade[2];
+            v[k].a = strip.shade[3];
         }
     }
+    g_shadowPoints.clear();
+    g_shadowStrips.clear();
 }
 

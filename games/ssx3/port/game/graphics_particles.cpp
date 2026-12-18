@@ -22,6 +22,7 @@
 //   into the cell being drawn. Fluffs fade near and far.
 //
 // The programs left out a particle whose middle was off the screen; these are cut at the screen's edge instead.
+#include "../core/sys_alloc.h"
 #include "common.h"
 #include "render/ps2graphicsman.h"
 
@@ -87,7 +88,7 @@ bool in_depth(const Vertex& v)
 }
 
 // Queues the particles as quads with the current draw state, their half extents held between minPixels and maxPixels.
-void draw_particles(cPS2GraphicsMan* gm, const Screen& screen, const std::vector<Particle>& particles, float u0,
+void draw_particles(cPS2GraphicsMan* gm, const Screen& screen, const port::sys_vector<Particle>& particles, float u0,
                     float v0, float u1, float v1, float minPixels, float maxPixels)
 {
     if (particles.empty()) return;
@@ -153,7 +154,7 @@ struct Seeds {
 
 // One particle of an emitter at age t (damped units) from start with velocity, its blur copies appended.
 void emit(const tParticleEmitter& e, const Screen& screen, const Seeds& s, float t, float life, const t4Vector& start,
-          const t4Vector& velocity, const float rgba[4], std::vector<Particle>& out)
+          const t4Vector& velocity, const float rgba[4], port::sys_vector<Particle>& out)
 {
     const float size = e.Size0 + e.SizeR * s.size + e.SizeFinalDelta * (t / life);
     float fade = 1.0f;
@@ -183,7 +184,7 @@ enum DynamicProgram { kPlain, kColoured, kAvalanche };
 // A dynamic emitter's particles (colours: the sub-emitters', for the coloured and avalanche programs).
 void build_dynamic(const tParticleEmitter& e, const Screen& screen, DynamicProgram program, int numSub, int newest,
                    const t4Vector* positions, const t4Vector* velocities, const tByteColour* colours,
-                   std::vector<Particle>& out)
+                   port::sys_vector<Particle>& out)
 {
     if (numSub <= 0 || e.NumParticles <= 0) return;
     int step = e.NumParticles / numSub;
@@ -239,7 +240,7 @@ void cPS2GraphicsMan::RenderParticleEmitter(const tParticleEmitter& e)
     PushDrawState();
     SetAlphaSort(2, 0);
     SetDrawLayer(7);
-    std::vector<Particle> particles;
+    port::sys_vector<Particle> particles;
     const Screen screen = world_screen(this);
     Seeds s(e);
     for (int k = 0; k < e.NumParticles; k++, s.step()) {
@@ -261,7 +262,7 @@ void cPS2GraphicsMan::RenderDynamicParticleEmitter(const cDynamicEmitter* emitte
 {
     if (cRenderToggles::m_DisableDynamicEmitters) return;
     const tParticleEmitter& e = emitter->m_emitter;
-    std::vector<Particle> particles;
+    port::sys_vector<Particle> particles;
     const Screen screen = world_screen(this);
     build_dynamic(e, screen, kPlain, emitter->m_numSubEmitters, emitter->m_subEmitterId + 1, emitter->m_positions,
                   emitter->m_velocities, 0, particles);
@@ -272,7 +273,7 @@ void cPS2GraphicsMan::RenderDynamicParticleEmitter(const cDynamicColourEmitter* 
 {
     if (cRenderToggles::m_DisableDynamicEmitters) return;
     const tParticleEmitter& e = emitter->m_emitter;
-    std::vector<Particle> particles;
+    port::sys_vector<Particle> particles;
     const Screen screen = world_screen(this);
     build_dynamic(e, screen, emitter->m_IsAvalanche ? kAvalanche : kColoured, emitter->m_numSubEmitters,
                   emitter->m_subEmitterId + 1, emitter->m_positions, emitter->m_velocities, emitter->m_colours,
@@ -299,7 +300,7 @@ void draw_snow(cPS2GraphicsMan* gm, const tSnowBoxData& d, bool fluffs)
     const float least[3] = {d.mMinX, d.mMinY, d.mMinZ};
     const float most[3] = {d.mMaxX, d.mMaxY, d.mMaxZ};
     const float(*proj)[4] = gm->ProjMatrix.Matrix.M;
-    std::vector<Particle> particles;
+    port::sys_vector<Particle> particles;
     particles.reserve(d.mNumFlakes > 0 ? d.mNumFlakes : 0);
     for (int i = 0; i < d.mNumFlakes; i++) {
         float p[3];
@@ -379,7 +380,7 @@ void portDrawPatchSparkles(cPS2GraphicsMan* graphics, const t4Vector* bm, int co
     float facet[3] = {bm[1].x + bm[2].w + bias, bm[2].y + bm[1].y + bias, bm[3].z + bm[0].w + bias};
     float lastS = sumA, lastT = sumB;
     float s3 = 0.0f, s2 = 0.0f, t3 = 0.0f;
-    std::vector<Particle> particles;
+    port::sys_vector<Particle> particles;
     particles.reserve(count);
     for (int k = 0; k < count; k++) {
         facet[2] += s3;
