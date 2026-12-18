@@ -85,7 +85,8 @@ bool Canvas::Init(const std::string& shaderDir) {
 
   sampler_ = device_.CreateSampler({.minFilter = rhi::Filter::Linear,
                                     .magFilter = rhi::Filter::Linear,
-                                    .addressMode = rhi::AddressMode::ClampToEdge,
+                                    .addressModeU = rhi::AddressMode::ClampToEdge,
+                                    .addressModeV = rhi::AddressMode::ClampToEdge,
                                     .debugName = "ui sampler"});
 
   rhi::GraphicsPipelineDesc pipelineDesc;

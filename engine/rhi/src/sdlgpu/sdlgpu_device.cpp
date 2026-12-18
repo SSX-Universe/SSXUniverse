@@ -20,11 +20,64 @@ SDL_GPUTextureFormat ToSdl(Format f) {
     case Format::R8_Unorm: return SDL_GPU_TEXTUREFORMAT_R8_UNORM;
     case Format::RGBA8_Unorm: return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
     case Format::BGRA8_Unorm: return SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
+    case Format::D32_Float: return SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
     default: return SDL_GPU_TEXTUREFORMAT_INVALID;
   }
 }
 
-u32 BytesPerPixel(Format f) { return f == Format::R8_Unorm ? 1u : 4u; }
+SDL_GPUBlendFactor ToSdl(BlendFactor f) {
+  switch (f) {
+    case BlendFactor::Zero: return SDL_GPU_BLENDFACTOR_ZERO;
+    case BlendFactor::One: return SDL_GPU_BLENDFACTOR_ONE;
+    case BlendFactor::SrcColor: return SDL_GPU_BLENDFACTOR_SRC_COLOR;
+    case BlendFactor::OneMinusSrcColor: return SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_COLOR;
+    case BlendFactor::DstColor: return SDL_GPU_BLENDFACTOR_DST_COLOR;
+    case BlendFactor::OneMinusDstColor: return SDL_GPU_BLENDFACTOR_ONE_MINUS_DST_COLOR;
+    case BlendFactor::SrcAlpha: return SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+    case BlendFactor::OneMinusSrcAlpha: return SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+    case BlendFactor::DstAlpha: return SDL_GPU_BLENDFACTOR_DST_ALPHA;
+    case BlendFactor::OneMinusDstAlpha: return SDL_GPU_BLENDFACTOR_ONE_MINUS_DST_ALPHA;
+    case BlendFactor::Constant: return SDL_GPU_BLENDFACTOR_CONSTANT_COLOR;
+    case BlendFactor::OneMinusConstant: return SDL_GPU_BLENDFACTOR_ONE_MINUS_CONSTANT_COLOR;
+  }
+  return SDL_GPU_BLENDFACTOR_ONE;
+}
+
+SDL_GPUBlendOp ToSdl(BlendOp op) {
+  switch (op) {
+    case BlendOp::Add: return SDL_GPU_BLENDOP_ADD;
+    case BlendOp::Subtract: return SDL_GPU_BLENDOP_SUBTRACT;
+    case BlendOp::ReverseSubtract: return SDL_GPU_BLENDOP_REVERSE_SUBTRACT;
+    case BlendOp::Min: return SDL_GPU_BLENDOP_MIN;
+    case BlendOp::Max: return SDL_GPU_BLENDOP_MAX;
+  }
+  return SDL_GPU_BLENDOP_ADD;
+}
+
+SDL_GPUCompareOp ToSdl(CompareOp op) {
+  switch (op) {
+    case CompareOp::Never: return SDL_GPU_COMPAREOP_NEVER;
+    case CompareOp::Less: return SDL_GPU_COMPAREOP_LESS;
+    case CompareOp::Equal: return SDL_GPU_COMPAREOP_EQUAL;
+    case CompareOp::LessOrEqual: return SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+    case CompareOp::Greater: return SDL_GPU_COMPAREOP_GREATER;
+    case CompareOp::NotEqual: return SDL_GPU_COMPAREOP_NOT_EQUAL;
+    case CompareOp::GreaterOrEqual: return SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
+    case CompareOp::Always: return SDL_GPU_COMPAREOP_ALWAYS;
+  }
+  return SDL_GPU_COMPAREOP_ALWAYS;
+}
+
+SDL_GPULoadOp ToSdl(LoadOp op) {
+  switch (op) {
+    case LoadOp::Load: return SDL_GPU_LOADOP_LOAD;
+    case LoadOp::Clear: return SDL_GPU_LOADOP_CLEAR;
+    case LoadOp::DontCare: return SDL_GPU_LOADOP_DONT_CARE;
+  }
+  return SDL_GPU_LOADOP_LOAD;
+}
+
+u32 BytesPerPixel(Format f) { return f == Format::R8_Unorm ? 1u : 4u; }  // D32_Float is 4 too
 
 SDL_GPUVertexElementFormat ToSdl(VertexFormat f) {
   switch (f) {
@@ -51,6 +104,7 @@ struct TextureRes {
   u32 width = 0;
   u32 height = 0;
   Format format = Format::Undefined;
+  u32 mipLevels = 1;
 };
 struct SamplerRes {
   SDL_GPUSampler* sampler = nullptr;
@@ -74,11 +128,14 @@ public:
   bool InPass() const { return pass_ != nullptr; }
 
   void UploadBuffer(BufferHandle buffer, u64 offset, const void* data, size_t size) override;
+  void GenerateMipmaps(TextureHandle texture) override;
   void BeginRenderingBackbuffer(const ClearColor& clear) override;
+  void BeginRendering(const RenderPassDesc& pass) override;
   void EndRendering() override;
   void SetViewport(float x, float y, float width, float height) override;
   void SetScissor(i32 x, i32 y, u32 width, u32 height) override;
   void SetPipeline(PipelineHandle pipeline) override;
+  void SetBlendConstant(float r, float g, float b, float a) override;
   void SetVertexSamplers(u32 firstSlot, const TextureSamplerBinding* bindings, u32 count) override;
   void SetFragmentSamplers(u32 firstSlot, const TextureSamplerBinding* bindings, u32 count) override;
   void PushVertexUniforms(u32 slot, const void* data, u32 size) override;
@@ -86,6 +143,7 @@ public:
   void SetVertexBuffer(BufferHandle buffer, u64 offset) override;
   void SetIndexBuffer(BufferHandle buffer, u64 offset, IndexType type) override;
   void DrawIndexed(u32 indexCount, u32 firstIndex, i32 vertexOffset) override;
+  void Draw(u32 vertexCount, u32 firstVertex) override;
 
 private:
   std::vector<SDL_GPUTextureSamplerBinding> Translate(const TextureSamplerBinding* bindings, u32 count);
@@ -304,11 +362,13 @@ TextureHandle SdlGpuDevice::CreateTexture(const TextureDesc& desc) {
   ci.type = SDL_GPU_TEXTURETYPE_2D;
   ci.format = ToSdl(desc.format);
   ci.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+  if (HasFlag(desc.usage, TextureUsage::ColorTarget)) ci.usage |= SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+  if (HasFlag(desc.usage, TextureUsage::DepthTarget)) ci.usage |= SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
   ci.width = desc.width;
   ci.height = desc.height;
   ci.layer_count_or_depth = 1;
-  ci.num_levels = 1;
-  TextureRes r{SDL_CreateGPUTexture(device_, &ci), desc.width, desc.height, desc.format};
+  ci.num_levels = std::max(desc.mipLevels, 1u);
+  TextureRes r{SDL_CreateGPUTexture(device_, &ci), desc.width, desc.height, desc.format, ci.num_levels};
   SSX_ASSERT_MSG(r.texture != nullptr, "SDL_CreateGPUTexture: {}", SDL_GetError());
   if (desc.debugName && *desc.debugName) SDL_SetGPUTextureName(device_, r.texture, desc.debugName);
   return textures_.Create(r);
@@ -359,8 +419,12 @@ SamplerHandle SdlGpuDevice::CreateSampler(const SamplerDesc& desc) {
   SDL_GPUSamplerCreateInfo ci{};
   ci.min_filter = ToSdl(desc.minFilter);
   ci.mag_filter = ToSdl(desc.magFilter);
-  ci.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-  ci.address_mode_u = ci.address_mode_v = ci.address_mode_w = ToSdl(desc.addressMode);
+  ci.mipmap_mode = desc.mipmapMode == MipmapMode::Linear ? SDL_GPU_SAMPLERMIPMAPMODE_LINEAR : SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+  ci.min_lod = 0.0f;
+  ci.max_lod = desc.mipmapMode == MipmapMode::None ? 0.0f : 1000.0f;
+  ci.address_mode_u = ToSdl(desc.addressModeU);
+  ci.address_mode_v = ToSdl(desc.addressModeV);
+  ci.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
   SamplerRes r{SDL_CreateGPUSampler(device_, &ci)};
   SSX_ASSERT_MSG(r.sampler != nullptr, "SDL_CreateGPUSampler: {}", SDL_GetError());
   return samplers_.Create(r);
@@ -416,6 +480,15 @@ PipelineHandle SdlGpuDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
     target.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
     target.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
     target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+  } else if (desc.blend == BlendMode::Custom) {
+    const BlendState& b = desc.blendState;
+    target.blend_state.enable_blend = true;
+    target.blend_state.src_color_blendfactor = ToSdl(b.srcColor);
+    target.blend_state.dst_color_blendfactor = ToSdl(b.dstColor);
+    target.blend_state.color_blend_op = ToSdl(b.colorOp);
+    target.blend_state.src_alpha_blendfactor = ToSdl(b.srcAlpha);
+    target.blend_state.dst_alpha_blendfactor = ToSdl(b.dstAlpha);
+    target.blend_state.alpha_blend_op = ToSdl(b.alphaOp);
   }
 
   SDL_GPUGraphicsPipelineCreateInfo ci{};
@@ -427,12 +500,19 @@ PipelineHandle SdlGpuDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
     ci.vertex_input_state.vertex_attributes = attrs.data();
     ci.vertex_input_state.num_vertex_attributes = static_cast<Uint32>(attrs.size());
   }
-  ci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+  ci.primitive_type = desc.primitive == PrimitiveType::LineList ? SDL_GPU_PRIMITIVETYPE_LINELIST : SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
   ci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
   ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
   ci.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
   ci.target_info.color_target_descriptions = &target;
   ci.target_info.num_color_targets = 1;
+  if (desc.depthFormat != Format::Undefined) {
+    ci.target_info.has_depth_stencil_target = true;
+    ci.target_info.depth_stencil_format = ToSdl(desc.depthFormat);
+    ci.depth_stencil_state.enable_depth_test = desc.depth.test;
+    ci.depth_stencil_state.enable_depth_write = desc.depth.write;
+    ci.depth_stencil_state.compare_op = ToSdl(desc.depth.compare);
+  }
   PipelineRes r{SDL_CreateGPUGraphicsPipeline(device_, &ci)};
   if (!r.pipeline) {
     log::Error("Pipeline '{}' failed: {}", desc.debugName ? desc.debugName : "", SDL_GetError());
@@ -586,16 +666,52 @@ void SdlGpuCommandList::UploadBuffer(BufferHandle buffer, u64 offset, const void
   SDL_EndGPUCopyPass(copy);
 }
 
+void SdlGpuCommandList::GenerateMipmaps(TextureHandle texture) {
+  SSX_ASSERT_MSG(!pass_, "GenerateMipmaps inside a render pass");
+  const TextureRes* t = device_.textures_.Get(texture);
+  SSX_ASSERT(t != nullptr);
+  if (t->mipLevels > 1) SDL_GenerateMipmapsForGPUTexture(cmd_, t->texture);
+}
+
 void SdlGpuCommandList::BeginRenderingBackbuffer(const ClearColor& clear) {
+  RenderPassDesc pass;
+  pass.colorLoad = LoadOp::Clear;
+  pass.clear = clear;
+  BeginRendering(pass);
+}
+
+void SdlGpuCommandList::BeginRendering(const RenderPassDesc& pass) {
   SSX_ASSERT_MSG(!pass_, "render pass already open");
   SDL_GPUColorTargetInfo target{};
-  target.texture = device_.renderTarget_;
-  target.clear_color = {clear.r, clear.g, clear.b, clear.a};
-  target.load_op = SDL_GPU_LOADOP_CLEAR;
+  u32 width = device_.width_, height = device_.height_;
+  if (pass.color) {
+    const TextureRes* t = device_.textures_.Get(pass.color);
+    SSX_ASSERT(t != nullptr);
+    target.texture = t->texture;
+    width = t->width;
+    height = t->height;
+  } else {
+    target.texture = device_.renderTarget_;
+  }
+  target.clear_color = {pass.clear.r, pass.clear.g, pass.clear.b, pass.clear.a};
+  target.load_op = ToSdl(pass.colorLoad);
   target.store_op = SDL_GPU_STOREOP_STORE;
-  pass_ = SDL_BeginGPURenderPass(cmd_, &target, 1, nullptr);
-  SetViewport(0, 0, static_cast<float>(device_.width_), static_cast<float>(device_.height_));
-  SetScissor(0, 0, device_.width_, device_.height_);
+  SDL_GPUDepthStencilTargetInfo depth{};
+  bool hasDepth = false;
+  if (pass.depth) {
+    const TextureRes* d = device_.textures_.Get(pass.depth);
+    SSX_ASSERT(d != nullptr);
+    depth.texture = d->texture;
+    depth.clear_depth = pass.clearDepth;
+    depth.load_op = ToSdl(pass.depthLoad);
+    depth.store_op = SDL_GPU_STOREOP_STORE;
+    depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+    depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    hasDepth = true;
+  }
+  pass_ = SDL_BeginGPURenderPass(cmd_, &target, 1, hasDepth ? &depth : nullptr);
+  SetViewport(0, 0, static_cast<float>(width), static_cast<float>(height));
+  SetScissor(0, 0, width, height);
 }
 
 void SdlGpuCommandList::EndRendering() {
@@ -618,6 +734,11 @@ void SdlGpuCommandList::SetPipeline(PipelineHandle pipeline) {
   const PipelineRes* p = device_.pipelines_.Get(pipeline);
   SSX_ASSERT(p != nullptr && pass_);
   SDL_BindGPUGraphicsPipeline(pass_, p->pipeline);
+}
+
+void SdlGpuCommandList::SetBlendConstant(float r, float g, float b, float a) {
+  SSX_ASSERT_MSG(pass_, "SetBlendConstant outside a render pass");
+  SDL_SetGPUBlendConstants(pass_, SDL_FColor{r, g, b, a});
 }
 
 std::vector<SDL_GPUTextureSamplerBinding> SdlGpuCommandList::Translate(const TextureSamplerBinding* bindings, u32 count) {
@@ -666,6 +787,11 @@ void SdlGpuCommandList::SetIndexBuffer(BufferHandle buffer, u64 offset, IndexTyp
 void SdlGpuCommandList::DrawIndexed(u32 indexCount, u32 firstIndex, i32 vertexOffset) {
   SSX_ASSERT_MSG(pass_, "draw outside a render pass");
   SDL_DrawGPUIndexedPrimitives(pass_, indexCount, 1, firstIndex, vertexOffset, 0);
+}
+
+void SdlGpuCommandList::Draw(u32 vertexCount, u32 firstVertex) {
+  SSX_ASSERT_MSG(pass_, "draw outside a render pass");
+  SDL_DrawGPUPrimitives(pass_, vertexCount, 1, firstVertex, 0);
 }
 
 }  // namespace

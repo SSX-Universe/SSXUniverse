@@ -5,6 +5,8 @@
 #include "ssx/rhi/device.h"
 #include "ssx/rhi/handle_pool.h"
 
+#include <algorithm>
+
 namespace ssx::rhi {
 namespace {
 
@@ -14,6 +16,8 @@ struct NullBuffer {
 struct NullTexture {
   u32 width = 0;
   u32 height = 0;
+  TextureUsage usage = TextureUsage::Sampled;
+  u32 mipLevels = 1;
 };
 struct Dummy {
   int unused = 0;
@@ -25,10 +29,12 @@ class NullCommandList final : public CommandList {
 public:
   explicit NullCommandList(NullDevice& device) : device_(device) {}
   void UploadBuffer(BufferHandle buffer, u64 offset, const void* data, size_t size) override;
+  void GenerateMipmaps(TextureHandle texture) override;
   void BeginRenderingBackbuffer(const ClearColor&) override {
     SSX_ASSERT_MSG(!inPass_, "render pass already open");
     inPass_ = true;
   }
+  void BeginRendering(const RenderPassDesc& pass) override;
   void EndRendering() override {
     SSX_ASSERT_MSG(inPass_, "no render pass open");
     inPass_ = false;
@@ -36,6 +42,9 @@ public:
   void SetViewport(float, float, float, float) override {}
   void SetScissor(i32, i32, u32, u32) override {}
   void SetPipeline(PipelineHandle) override {}
+  void SetBlendConstant(float, float, float, float) override {
+    SSX_ASSERT_MSG(inPass_, "SetBlendConstant outside a render pass");
+  }
   void SetVertexSamplers(u32, const TextureSamplerBinding*, u32) override {}
   void SetFragmentSamplers(u32, const TextureSamplerBinding*, u32) override {}
   void PushVertexUniforms(u32, const void*, u32) override {}
@@ -43,6 +52,9 @@ public:
   void SetVertexBuffer(BufferHandle, u64) override {}
   void SetIndexBuffer(BufferHandle, u64, IndexType) override {}
   void DrawIndexed(u32, u32, i32) override {
+    SSX_ASSERT_MSG(inPass_, "draw outside a render pass");
+  }
+  void Draw(u32, u32) override {
     SSX_ASSERT_MSG(inPass_, "draw outside a render pass");
   }
 
@@ -64,7 +76,11 @@ public:
   BufferHandle CreateBuffer(const BufferDesc& desc) override { return buffers_.Create(NullBuffer{desc.size}); }
   void DestroyBuffer(BufferHandle h) override { buffers_.Destroy(h); }
 
-  TextureHandle CreateTexture(const TextureDesc& desc) override { return textures_.Create(NullTexture{desc.width, desc.height}); }
+  TextureHandle CreateTexture(const TextureDesc& desc) override {
+    SSX_ASSERT(desc.mipLevels <= 1 || HasFlag(desc.usage, TextureUsage::ColorTarget));
+    SSX_ASSERT((desc.format == Format::D32_Float) == HasFlag(desc.usage, TextureUsage::DepthTarget));
+    return textures_.Create(NullTexture{desc.width, desc.height, desc.usage, std::max(desc.mipLevels, 1u)});
+  }
   void DestroyTexture(TextureHandle h) override { textures_.Destroy(h); }
   void UpdateTexture(TextureHandle h, const TextureRegion& r, const void*, size_t) override {
     const NullTexture* t = textures_.Get(h);
@@ -101,6 +117,7 @@ public:
   bool TakeCapturedFrame(ImageData&) override { return false; }  // nothing is ever rendered
 
   const NullBuffer* Buffer(BufferHandle h) { return buffers_.Get(h); }
+  const NullTexture* Texture(TextureHandle h) { return textures_.Get(h); }
 
 private:
   u32 width_;
@@ -113,6 +130,27 @@ private:
   HandlePool<Dummy, ShaderHandle> shaders_;
   HandlePool<Dummy, PipelineHandle> pipelines_;
 };
+
+void NullCommandList::GenerateMipmaps(TextureHandle texture) {
+  SSX_ASSERT_MSG(!inPass_, "GenerateMipmaps inside a render pass");
+  const NullTexture* t = device_.Texture(texture);
+  SSX_ASSERT(t != nullptr);
+  SSX_ASSERT_MSG(t->mipLevels <= 1 || HasFlag(t->usage, TextureUsage::ColorTarget), "mipmapped textures need ColorTarget");
+}
+
+void NullCommandList::BeginRendering(const RenderPassDesc& pass) {
+  SSX_ASSERT_MSG(!inPass_, "render pass already open");
+  if (pass.color) {
+    const NullTexture* c = device_.Texture(pass.color);
+    SSX_ASSERT_MSG(c != nullptr && HasFlag(c->usage, TextureUsage::ColorTarget), "colour target is not a ColorTarget texture");
+    if (pass.depth) {
+      const NullTexture* d = device_.Texture(pass.depth);
+      SSX_ASSERT_MSG(d != nullptr && HasFlag(d->usage, TextureUsage::DepthTarget), "depth target is not a DepthTarget texture");
+      SSX_ASSERT_MSG(d->width == c->width && d->height == c->height, "depth and colour targets differ in size");
+    }
+  }
+  inPass_ = true;
+}
 
 void NullCommandList::UploadBuffer(BufferHandle buffer, u64 offset, const void*, size_t size) {
   SSX_ASSERT_MSG(!inPass_, "UploadBuffer inside a render pass");

@@ -45,16 +45,46 @@ bool ParseBackend(std::string_view text, Backend& out);
 enum class ShaderFormat : u8 { None, SPIRV, DXIL, MSL };
 enum class ShaderStage : u8 { Vertex, Fragment };
 
-enum class Format : u8 { Undefined, R8_Unorm, RGBA8_Unorm, BGRA8_Unorm };
+// D32_Float is a depth format: a texture of it can be a depth target and be sampled (its red channel).
+enum class Format : u8 { Undefined, R8_Unorm, RGBA8_Unorm, BGRA8_Unorm, D32_Float };
 enum class VertexFormat : u8 { Float2, Float3, Float4, UByte4_Unorm };
 enum class IndexType : u8 { U16, U32 };
 
 enum class BufferUsage : u32 { None = 0, Vertex = 1, Index = 2 };
 SSX_ENUM_FLAGS(BufferUsage)
 
+// What a texture can be used for. Every texture can be sampled; ColorTarget and DepthTarget make it a render pass
+// target (and a mipmapped texture needs ColorTarget for GenerateMipmaps).
+enum class TextureUsage : u32 { Sampled = 1, ColorTarget = 2, DepthTarget = 4 };
+SSX_ENUM_FLAGS(TextureUsage)
+
 enum class Filter : u8 { Nearest, Linear };
 enum class AddressMode : u8 { ClampToEdge, Repeat };
-enum class BlendMode : u8 { Opaque, Alpha };
+// None samples the top level only, whatever the texture has.
+enum class MipmapMode : u8 { None, Nearest, Linear };
+
+// Opaque and Alpha are the common cases; Custom uses GraphicsPipelineDesc::blendState.
+enum class BlendMode : u8 { Opaque, Alpha, Custom };
+// CPU rasteriser: each is a per-channel product or sum, done per pixel after the fragment.
+enum class BlendFactor : u8 {
+  Zero,
+  One,
+  SrcColor,
+  OneMinusSrcColor,
+  DstColor,
+  OneMinusDstColor,
+  SrcAlpha,
+  OneMinusSrcAlpha,
+  DstAlpha,
+  OneMinusDstAlpha,
+  Constant,          // CommandList::SetBlendConstant
+  OneMinusConstant,
+};
+enum class BlendOp : u8 { Add, Subtract, ReverseSubtract, Min, Max };
+enum class CompareOp : u8 { Never, Less, Equal, LessOrEqual, Greater, NotEqual, GreaterOrEqual, Always };
+enum class PrimitiveType : u8 { TriangleList, LineList };
+// What a render pass does with a target's old contents.
+enum class LoadOp : u8 { Load, Clear, DontCare };
 
 // --- Descriptions ----------------------------------------------------------
 // GPU-side buffer. Fill it with CommandList::UploadBuffer before a render pass.
@@ -64,11 +94,14 @@ struct BufferDesc {
   const char* debugName = "";
 };
 
-// Sampled 2D texture with one mip level. Fill it with Device::UpdateTexture.
+// 2D texture. Fill it with Device::UpdateTexture (the top level) and, when it has more levels,
+// CommandList::GenerateMipmaps; or draw into it (TextureUsage::ColorTarget, DepthTarget).
 struct TextureDesc {
   u32 width = 0;
   u32 height = 0;
   Format format = Format::RGBA8_Unorm;
+  TextureUsage usage = TextureUsage::Sampled;
+  u32 mipLevels = 1;
   const char* debugName = "";
 };
 
@@ -82,7 +115,9 @@ struct TextureRegion {
 struct SamplerDesc {
   Filter minFilter = Filter::Linear;
   Filter magFilter = Filter::Linear;
-  AddressMode addressMode = AddressMode::ClampToEdge;
+  MipmapMode mipmapMode = MipmapMode::None;
+  AddressMode addressModeU = AddressMode::ClampToEdge;
+  AddressMode addressModeV = AddressMode::ClampToEdge;
   const char* debugName = "";
 };
 
@@ -106,15 +141,39 @@ struct VertexAttribute {
   u32 offset = 0;
 };
 
+// result = (src * srcFactor) op (dst * dstFactor), colour and alpha separately.
+struct BlendState {
+  BlendOp colorOp = BlendOp::Add;
+  BlendFactor srcColor = BlendFactor::One;
+  BlendFactor dstColor = BlendFactor::Zero;
+  BlendOp alphaOp = BlendOp::Add;
+  BlendFactor srcAlpha = BlendFactor::One;
+  BlendFactor dstAlpha = BlendFactor::Zero;
+  friend bool operator==(const BlendState&, const BlendState&) = default;
+};
+
+// Depth 0 is near and 1 far. Needs a depth target in the pass (depthFormat below).
+struct DepthState {
+  bool test = false;
+  bool write = false;
+  CompareOp compare = CompareOp::LessOrEqual;
+  friend bool operator==(const DepthState&, const DepthState&) = default;
+};
+
 struct GraphicsPipelineDesc {
   ShaderHandle vertexShader;
   ShaderHandle fragmentShader;
-  u32 vertexStride = 0;
+  u32 vertexStride = 0;  // 0: no vertex buffer (the vertex shader makes its positions)
   std::vector<VertexAttribute> vertexAttributes;
+  PrimitiveType primitive = PrimitiveType::TriangleList;
   BlendMode blend = BlendMode::Opaque;
+  BlendState blendState;  // when blend is Custom
+  DepthState depth;
   Format colorFormat = Format::BGRA8_Unorm;
+  Format depthFormat = Format::Undefined;  // the pass's depth target, or Undefined for none
   const char* debugName = "";
 };
+
 
 struct TextureSamplerBinding {
   TextureHandle texture;
@@ -126,6 +185,16 @@ struct ClearColor {
   float g = 0.0f;
   float b = 0.0f;
   float a = 1.0f;
+};
+
+// A render pass into textures. An invalid color handle means the backbuffer.
+struct RenderPassDesc {
+  TextureHandle color;
+  LoadOp colorLoad = LoadOp::Load;
+  ClearColor clear;
+  TextureHandle depth;  // optional, a D32_Float DepthTarget of the colour target's size
+  LoadOp depthLoad = LoadOp::Load;
+  float clearDepth = 1.0f;
 };
 
 struct ImageData {
