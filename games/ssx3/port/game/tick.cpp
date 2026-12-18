@@ -3,8 +3,13 @@
 #include <string.h>
 
 #include "../core/log.h"
+#include "ai/ai.h"
+#include "ai/rider.h"
 #include "bx/appman.h"
+#include "bx/bxutil.h"
 #include "input/inputpad.h"
+#include "main/game.h"
+#include "main/gamemode.h"
 #include "main/ssxapp.h"
 #include "port_game.h"
 
@@ -65,6 +70,45 @@ void port_tick_align()
         g_frame60 = tTickGate();
         port_tick_frame60 = g_frame60.due();
     }
+}
+
+bool port_test_auto_player()
+{
+    return getenv("SSX3AR_RACE") && getenv("SSX3AR_RACE_AI");
+}
+
+void port_test_race_start()
+{
+    if (!getenv("SSX3AR_RACE")) return;
+    const char* option = getenv("SSX3AR_RACE_SEED");
+    const unsigned int seed = option ? (unsigned int)strtoul(option, nullptr, 10) : 1;
+    BXsrand(seed);
+    GMsrand(seed);
+    cRandom random;
+    random.seed(seed);
+    unsigned int state[6];
+    random.getSeed(state);
+    AIsetseed(state);
+    g_frame60 = tTickGate();
+    port_tick_frame60 = g_frame60.due();
+}
+
+void port_test_race_tick()
+{
+    if (!getenv("SSX3AR_RACE") || !SSXApp || !SSXApp->Game) return;
+    cAI* ai = SSXApp->Game->getAI();
+    if (!ai || ai->getAITick() % 600 != 0) return;
+    char text[200];
+    int at = 0;
+    unsigned int hash = 2166136261u;
+    for (int i = 0; i < ai->NumberOfRidersAllocated && i < 6; i++) {
+        const float left = ai->Riders[i]->getDistanceLeft();
+        unsigned int bits;
+        memcpy(&bits, &left, 4);
+        hash = (hash ^ bits) * 16777619u;
+        at += snprintf(text + at, sizeof(text) - at, " %.0f", left / 100.0f);
+    }
+    PORT_LOGI("race check at %d s: %08x, metres left%s", ai->getAITick() / 60, hash, text);
 }
 
 void port_tick_pads_begin()

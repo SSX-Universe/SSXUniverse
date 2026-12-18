@@ -67,7 +67,8 @@ void set_env(const char* name, const char* value)
 
 // Testing options (the launcher's --game-option=key=value) as the switches the game code reads (SSX3AR's names):
 // quick_race=<location file, or 1 for Snow Jam> boots through the debug front end straight into a race,
-// quick_race_char=<n> picks the rider and quick_race_mode=freeride a freeride.
+// quick_race_char=<n> picks the rider and quick_race_mode=freeride a freeride. quick_race_ai=1 lets the
+// computer drive the player's rider, and quick_race_seed=<n> picks other random numbers than the usual fixed ones.
 void apply_test_options(const SsxHostApi* host)
 {
     static const struct {
@@ -77,6 +78,8 @@ void apply_test_options(const SsxHostApi* host)
         {"quick_race", "SSX3AR_RACE"},
         {"quick_race_char", "SSX3AR_RACE_CHAR"},
         {"quick_race_mode", "SSX3AR_RACE_MODE"},
+        {"quick_race_ai", "SSX3AR_RACE_AI"},
+        {"quick_race_seed", "SSX3AR_RACE_SEED"},
     };
     if (!host->option) {
         return;

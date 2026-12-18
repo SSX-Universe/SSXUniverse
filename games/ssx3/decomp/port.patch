@@ -2157,7 +2157,7 @@ index 136f202..5ae3750 100644
  
  #endif /* VU0MICRO_H */
 diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
-index 276aa73..5d9e11f 100644
+index 276aa73..bb22d80 100644
 --- a/src/ai/ai.cpp
 +++ b/src/ai/ai.cpp
 @@ -143,8 +143,10 @@ void cAI::update()
@@ -2173,17 +2173,43 @@ index 276aa73..5d9e11f 100644
      if (NumberOfMissionRidersLoaded > 0 && NumberOfPlayersAllocated > 0) {
          cPlaybackMan* playbackMan = SSXApp->getGame()->getPlaybackMan();
          if (playbackMan && playbackMan->isIdle()) {
-@@ -255,7 +257,9 @@ void cAI::update()
+@@ -255,7 +257,12 @@ void cAI::update()
      }
      FocusMan->update();
      DangerMan->Update();
 -    AITick++;
 +    if (tickFrame60()) {
 +        AITick++;
++#ifdef SSX3_PORT
++        port_test_race_tick();
++#endif
 +    }
  }
  
  void cAI::updateAnimation()
+@@ -403,6 +410,9 @@ void cAI::restart(tAIState mode)
+ void cAI::commonInit(bool shouldInitHuman)
+ {
+     InitGroupAI();
++#ifdef SSX3_PORT
++    port_test_race_start();
++#endif
+     AITick = 0;
+     if (shouldInitHuman) {
+         EventTimerTick = 0;
+@@ -441,7 +451,12 @@ void cAI::InitPlayers()
+     int count = cBENewRaceInterface::newRace.iNumberHumans;
+     for (; i < count; i++) {
+         int controller = players->getRiderCtrlID(i);
++#ifdef SSX3_PORT
++        cPlayer* player = port_test_auto_player() ? new ("Player", 0x80000000, 0) cComputer(false, true)
++                                                  : new ("Player", 0x80000000, 0) cPlayer;
++#else
+         cPlayer* player = new ("Player", 0x80000000, 0) cPlayer;
++#endif
+         Riders[riderIndex] = player;
+         Riders[riderIndex]->setAIIndex(riderIndex);
+         Riders[riderIndex]->setViewIndex(riderIndex);
 diff --git a/src/ai/airpredictor.cpp b/src/ai/airpredictor.cpp
 index 43f3a75..f53c107 100644
 --- a/src/ai/airpredictor.cpp
@@ -2215,10 +2241,46 @@ index 8eb4bca..418ce7c 100644
                  }
                  cmd.setBoardPress(-value);
 diff --git a/src/ai/computer.cpp b/src/ai/computer.cpp
-index a63e70e..08d144c 100644
+index a63e70e..eec815b 100644
 --- a/src/ai/computer.cpp
 +++ b/src/ai/computer.cpp
-@@ -301,7 +301,7 @@ void cComputer::getSpinCmd(tSpinCmd& cmd)
+@@ -4,6 +4,7 @@
+ #include "replay/replaycache.h"
+ #include "ai/ridermetrix.h"
+ #include "ai/computer.h"
++#include "replay/replaycache.h"
+ #include "ai/control/boardpresscontrol.h"
+ #include "eamath.h"
+ #include "sound/ssxaudio.h"
+@@ -35,7 +36,15 @@
+ #include "ai/control/spincontrol.h"
+ #include "confman/cmai.h"
+ 
++#ifdef SSX3_PORT
++cComputer::cComputer(bool isActor) : cComputer(isActor, false)
++{
++}
++
++cComputer::cComputer(bool isActor, bool isPlayer) : cPlayer(isPlayer)
++#else
+ cComputer::cComputer(bool isActor)
++#endif
+ {
+     if (isActor) {
+         Actor = true;
+@@ -129,6 +138,11 @@ void cComputer::getControlCmd(tControlCmd& cmd)
+     if (state != CS_Spin) {
+         mGrabEndTime = 0.0f;
+     }
++#ifdef SSX3_PORT
++    if (ReplayCache) { // standing in for the player, whose commands the replay records
++        ReplayCache->updateControlCmd(cmd);
++    }
++#endif
+ }
+ 
+ void cComputer::writeToReplayFrame(cReplayFramePtr* frame)
+@@ -301,7 +315,7 @@ void cComputer::getSpinCmd(tSpinCmd& cmd)
      if (predictor->isSimDone()) {
          airTime = predictor->getAirTimeLeft();
          if (airTime > 15.0f) {
@@ -2227,7 +2289,7 @@ index a63e70e..08d144c 100644
          } else {
              mEndOfTheWorldTimer = 0;
          }
-@@ -408,7 +408,7 @@ void cComputer::getGateCmd(tGateCmd& cmd)
+@@ -408,7 +422,7 @@ void cComputer::getGateCmd(tGateCmd& cmd)
      } else if (ticksLeft < 72.0f && getAIIndex() < 3) {
          cmd.Anticipate = -31;
      } else {
@@ -2236,7 +2298,7 @@ index a63e70e..08d144c 100644
              mDesiredSpeed = _AIrand() * 0.01f;
              if ((_AIrand() & 1) == 0) {
                  mDesiredSpeed = -mDesiredSpeed;
-@@ -505,7 +505,7 @@ bool cComputer::checkForTargets(bool& attack)
+@@ -505,7 +519,7 @@ bool cComputer::checkForTargets(bool& attack)
              mTargetID = -1;
          }
      }
@@ -2245,7 +2307,19 @@ index a63e70e..08d144c 100644
          float bestScore = 10000000000.0f;
          for (int i = 0; i < 6; i++) {
              if (!Opponents[i].IsValid) {
-@@ -978,7 +978,7 @@ bool cComputer::checkForReset()
+@@ -773,6 +787,11 @@ void cComputer::updateRiderDifficulty()
+     if (level < 0) {
+         level = 1;
+     }
++#ifdef SSX3_PORT
++    if (Human) { // standing in for the player, whose index is 0: the levels start at 1
++        level = 1;
++    }
++#endif
+     mPathDifficulty = updateRiderPathDifficulty(level, heat);
+     if (level == 1 && heat == 3) {
+         mShouldTakeShortcuts = true;
+@@ -978,7 +997,7 @@ bool cComputer::checkForReset()
      if (mTargetID < 0) {
          // fabsf (the compiler builtin): EA::Math::fAbs schedules differently here
          if (fabsf(headingDiff) > deg2rad(60.0f)) {
@@ -2254,7 +2328,7 @@ index a63e70e..08d144c 100644
          } else {
              mBadHeadingTime = 0;
          }
-@@ -988,7 +988,7 @@ bool cComputer::checkForReset()
+@@ -988,7 +1007,7 @@ bool cComputer::checkForReset()
      bool wrongWay = mBadHeadingTime > 60;
      if (getMotionState() == MS_Wipeout) {
          wrongWay = false;
@@ -2263,7 +2337,7 @@ index a63e70e..08d144c 100644
      } else if (getMotionState() == MS_Railslide && mBadHeadingTime > 0) {
          return true;
      } else if (getMotionState() == MS_Air || PathDistXY < 1000.0f) {
-@@ -998,7 +998,7 @@ bool cComputer::checkForReset()
+@@ -998,7 +1017,7 @@ bool cComputer::checkForReset()
              return true;
          }
      } else {
@@ -2272,7 +2346,7 @@ index a63e70e..08d144c 100644
      }
      bool reset = wrongWay || mWanderTime >= 223;
      if (getControlState() != CS_Wipeout) {
-@@ -1168,10 +1168,10 @@ bool cComputer::checkForBlock()
+@@ -1168,10 +1187,10 @@ bool cComputer::checkForBlock()
          return false;
      }
      if (mBlockTimer > 0.0f) {
@@ -2285,7 +2359,7 @@ index a63e70e..08d144c 100644
          return false;
      }
      cAI* ai = SSXApp->getGame()->getAI();
-@@ -1191,7 +1191,7 @@ bool cComputer::checkForBlock()
+@@ -1191,7 +1210,7 @@ bool cComputer::checkForBlock()
  // Every sixth tick, looks for a rider beside this one that it is angry enough to punch.
  bool cComputer::checkForPunching(bool& right)
  {
@@ -2294,6 +2368,41 @@ index a63e70e..08d144c 100644
          cAI* ai = SSXApp->getGame()->getAI();
          for (int i = 0; i < ai->getNumRiders(); i++) {
              if (i != getAIIndex() && Opponents[i].XYDist < 200.0f) {
+diff --git a/src/ai/computer.h b/src/ai/computer.h
+index fc3a3bc..55ae9db 100644
+--- a/src/ai/computer.h
++++ b/src/ai/computer.h
+@@ -5,6 +5,7 @@
+ #include "common.h"
+ #include "vector.h"
+ #include "ai/riderhandler.h"
++#include "ai/player.h"
+ 
+ // The computer rider's command while wiped out (PSP layout).
+ struct tWipeoutCmd {
+@@ -67,7 +68,12 @@ typedef void (cComputer::*tCruiseLogic)(tCruiseCmd& cmd);
+ 
+ // A computer-controlled rider; cComputerState is at 0xDF0. Only the members used by decompiled code are
+ // declared.
++#ifdef SSX3_PORT
++// PORT: built on cPlayer, so that one can stand in for the player in test races (cAI::InitPlayers).
++class cComputer : public cPlayer, public cComputerState {
++#else
+ class cComputer : public cRiderHandler, public cComputerState {
++#endif
+ public:
+     // Cruise behaviours (PSP names).
+     void followPathCruise(tCruiseCmd& cmd);
+@@ -75,6 +81,9 @@ public:
+     void avoidTargetCruise(tCruiseCmd& cmd);
+     void attackTargetCruise(tCruiseCmd& cmd);
+     cComputer(bool isActor);
++#ifdef SSX3_PORT
++    cComputer(bool isActor, bool isPlayer);
++#endif
+     ~cComputer();
+     virtual void getControlCmd(tControlCmd& cmd);
+     virtual float scorePath(cAIPath* path); // cRider slot 20 (PSP name)
 diff --git a/src/ai/control/boardpresscontrol.cpp b/src/ai/control/boardpresscontrol.cpp
 index 28e2ef8..23ee173 100644
 --- a/src/ai/control/boardpresscontrol.cpp
@@ -3380,7 +3489,7 @@ index caaaafb..94cdd9a 100644
      float spin = angSpeed + (~Velocity * 0.0125f - angSpeed) * 5.0f * timeStep;
      if (angSpeed > 0.001f) {
 diff --git a/src/ai/player.cpp b/src/ai/player.cpp
-index ee45011..eb88690 100644
+index ee45011..2a1d9bb 100644
 --- a/src/ai/player.cpp
 +++ b/src/ai/player.cpp
 @@ -30,16 +30,17 @@ void updateRumble(float* rumble, cPadDevice* pad, bool on)
@@ -3405,6 +3514,48 @@ index ee45011..eb88690 100644
          }
      }
  }
+@@ -53,9 +54,27 @@ cPlayer::cPlayer()
+     ReplayCache = SSXApp->getGame()->getReplay()->addCache();
+ }
+ 
++#ifdef SSX3_PORT
++cPlayer::cPlayer(bool human)
++{
++    Input = 0;
++    Pad = 0;
++    UnknownDFC = 0.0f;
++    UnknownE00 = 0.0f;
++    ReplayCache = 0;
++    if (human) {
++        Human = true;
++        ReplayCache = SSXApp->getGame()->getReplay()->addCache();
++    }
++}
++#endif
++
+ // Gives the replay cache back; g++ then destroys the effect and motion bases and the shared cRider.
+ cPlayer::~cPlayer()
+ {
++#ifdef SSX3_PORT
++    if (!ReplayCache) return;
++#endif
+     SSXApp->getGame()->getReplay()->removeCache(ReplayCache);
+ }
+ 
+diff --git a/src/ai/player.h b/src/ai/player.h
+index 8e74674..560ec52 100644
+--- a/src/ai/player.h
++++ b/src/ai/player.h
+@@ -18,6 +18,9 @@ void updateRumble(float* rumble, cPadDevice* pad, bool on);
+ class cPlayer : public cRiderHandler {
+ public:
+     cPlayer();
++#ifdef SSX3_PORT
++    explicit cPlayer(bool human); // PORT: the base of a computer rider (cComputer)
++#endif
+     ~cPlayer();
+     virtual void getControlCmd(tControlCmd& cmd);
+     // cRider slots 16 to 19 (PS2 only; empty on cRider): the pad rumble.
 diff --git a/src/ai/rider.cpp b/src/ai/rider.cpp
 index 7b2b3f0..dcda58e 100644
 --- a/src/ai/rider.cpp
@@ -11359,7 +11510,7 @@ index 61c8f61..470f2d5 100644
              tMeshRecord* record = meshes[mesh].m_Mesh.m_pMesh;
              if (context < record->m_iNumContexts) {
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 86f688d..4f8cab8 100644
+index 86f688d..fa6c333 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
 @@ -104,7 +104,8 @@ unsigned int cPauseState::FlagsTable[kPauseState_Num + 1] = {
@@ -11372,7 +11523,17 @@ index 86f688d..4f8cab8 100644
  char D_004A2A58[] = "Nash";
  char D_004A2A60[] = "World";
  char D_004A2A68[] = "BigFile";
-@@ -799,8 +800,11 @@ inline void cGame::updateAI()
+@@ -302,6 +303,9 @@ void cGame::load()
+         InputSync = new ("InputSync", 0, 0) cInputSync(bufferTicks, cGameComm::mGameComm->mNumSamples);
+     } else {
+         GMsrand(BXrand());
++#ifdef SSX3_PORT
++        port_test_race_start();
++#endif
+     }
+     AI = new ("AI", 0, 0) cAI;
+     AI->init();
+@@ -799,8 +803,11 @@ inline void cGame::updateAI()
          if (!cPauseState::isPaused(1)) {
              Replay->update();
          }
@@ -11385,7 +11546,7 @@ index 86f688d..4f8cab8 100644
          }
      }
      bool frozen = false;
-@@ -828,7 +832,9 @@ inline void cGame::updateAI()
+@@ -828,7 +835,9 @@ inline void cGame::updateAI()
          if (!cPauseState::isPaused(4)) {
              gBucketMan.updateBucket(3);
          }
@@ -11396,7 +11557,7 @@ index 86f688d..4f8cab8 100644
          Unknown38->update();
          Unknown3C->update();
          MultiParticleMan->update();
-@@ -850,8 +856,17 @@ inline void cGame::updateAI()
+@@ -850,8 +859,17 @@ inline void cGame::updateAI()
  }
  
  // One game frame.
@@ -11414,7 +11575,7 @@ index 86f688d..4f8cab8 100644
      if (ViewMan->getNumView() >= 2) {
          cAppMan::getAppMan()->mLock30Fps = true;
      } else {
-@@ -859,6 +874,7 @@ void cGame::update()
+@@ -859,6 +877,7 @@ void cGame::update()
          cAppMan* appMan = cAppMan::getAppMan();
          appMan->mLock30Fps = rotation > 0.9f;
      }
@@ -11422,7 +11583,7 @@ index 86f688d..4f8cab8 100644
      preUpdateOnline();
      ScriptEngine->UpdateLoad();
      cFadeScreen::update();
-@@ -873,8 +889,19 @@ void cGame::update()
+@@ -873,8 +892,19 @@ void cGame::update()
          if (InputSync) {
              InputSync->preupdate();
          }
