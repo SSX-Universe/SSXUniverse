@@ -131,6 +131,7 @@ public:
   bool Init(const WindowDesc& desc) {
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (desc.resizable) flags |= SDL_WINDOW_RESIZABLE;
+    if (desc.hidden) flags |= SDL_WINDOW_HIDDEN;
     if (desc.graphicsApi == GraphicsApi::Vulkan) flags |= SDL_WINDOW_VULKAN;
     window_ = SDL_CreateWindow(desc.title.c_str(), desc.width, desc.height, flags);
     if (!window_) {

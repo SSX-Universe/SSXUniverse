@@ -24,6 +24,7 @@ struct WindowDesc {
   int width = 1280;
   int height = 720;
   bool resizable = true;
+  bool hidden = false;  // never shown and never takes the focus; it can still be rendered to (test runs)
   GraphicsApi graphicsApi = GraphicsApi::None;
 };
 

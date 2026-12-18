@@ -66,6 +66,7 @@ struct Options {
   int gameLeaveFrame = -1;     // scripted leave (testing)
   std::vector<int> gameMenuFrames;  // scripted in-game menu toggles (testing)
   std::vector<std::pair<int, std::string>> gameMenuKeys;  // scripted menu navigation: (frame, --keys name) (testing)
+  bool background = false;     // the window is never shown and never takes the focus (testing)
   bool mute = false;           // a running game plays no sound (testing)
   bool showFps = false;        // the frame-rate counter starts shown (F3 toggles it; testing)
   std::vector<std::pair<std::string, std::string>> gameOptions;  // passed to the game as its options (testing)
@@ -99,6 +100,7 @@ void PrintUsage() {
       "                          --keys name K in it) at game frame F (testing); with --screenshot, --frames counts\n"
       "                          game frames, and frames with the menu open\n"
       "  --render-scale=N        draw a running game at N times its own resolution (1-8, default 3)\n"
+      "  --background            never show the window or take the focus (for test runs)\n"
       "  --mute                  a running game plays no sound\n"
       "  --fps                   show the frame-rate counter (F3 toggles it)\n"
       "  --game-option=KEY=VAL   give the game this option, over its saved one (testing; e.g. SSX 3's\n"
@@ -165,6 +167,8 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.screenshotFrame = std::max(1, std::atoi(v.c_str()));
     } else if (StartsWith(arg, "--play=", v)) {
       opt.play = v;
+    } else if (arg == "--background") {
+      opt.background = true;
     } else if (arg == "--mute") {
       opt.mute = true;
     } else if (arg == "--fps") {
@@ -352,10 +356,11 @@ int Run(const Options& opt) {
   windowDesc.title = "SSX Universe";
   windowDesc.width = opt.width > 0 ? opt.width : settings.display.width;
   windowDesc.height = opt.height > 0 ? opt.height : settings.display.height;
+  windowDesc.hidden = opt.background;
   windowDesc.graphicsApi = platform::GraphicsApi::None;  // SDL_GPU sets the window up itself
   std::unique_ptr<platform::Window> window = platform::Window::Create(windowDesc);
   if (!window) return 1;
-  if (settings.display.mode != platform::WindowMode::Windowed && opt.width == 0) {
+  if (settings.display.mode != platform::WindowMode::Windowed && opt.width == 0 && !opt.background) {
     window->SetWindowMode(settings.display.mode, settings.display.width, settings.display.height);
   }
 
