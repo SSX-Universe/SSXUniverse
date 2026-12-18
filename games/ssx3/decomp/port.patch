@@ -5986,6 +5986,26 @@ index 1701061..f2618a6 100644
                  int length = extension - file - 1;
                  strncpy(mLargePreviewFileName, file, length);
                  mLargePreviewFileName[length] = 0;
+diff --git a/src/fe/festatecharequip.h b/src/fe/festatecharequip.h
+index c9cd753..1f48254 100644
+--- a/src/fe/festatecharequip.h
++++ b/src/fe/festatecharequip.h
+@@ -24,11 +24,13 @@ struct tEquipItem {
+     /* 0x0C */ char Unknown0C[0x2];
+     /* 0x0E */ short mCost; // in tens
+     /* 0x10 */ char Unknown10[0x4];
+-    /* 0x14 */ const char* mName;
++    /* 0x14 */ ps2::ptr32<const char> mName;
+     /* 0x18 */ char Unknown18[0x18];
+-    /* 0x30 */ const char* mpPreviewName;
++    /* 0x30 */ ps2::ptr32<const char> mpPreviewName;
+     /* 0x34 */ int mFlags; // 0x20: a folder of items
+ };
++// PORT: a tCharBolt seen through another declaration (buildItemList), so its pointers are 4-byte ps2::ptr32s too.
++static_assert(sizeof(tEquipItem) == 0x38, "tEquipItem is a tCharBolt record");
+ 
+ 
+ // The character equipment screen (the July 17 prototype's class name, vtable _vt$17cFEStateCharEquip; the
 diff --git a/src/fe/festatecharsetup.cpp b/src/fe/festatecharsetup.cpp
 index 94d0a60..605265d 100644
 --- a/src/fe/festatecharsetup.cpp
