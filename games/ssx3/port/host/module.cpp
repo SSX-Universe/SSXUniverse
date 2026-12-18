@@ -3,6 +3,7 @@
 // and desktop_main.cpp: the window, the controllers and the audio device are the host's.
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <atomic>
@@ -54,6 +55,40 @@ uint8_t axis_byte(float v)
     return (uint8_t)(b < 0 ? 0 : b > 255 ? 255 : b);
 }
 
+void set_env(const char* name, const char* value)
+{
+#if defined(_WIN32)
+    _putenv_s(name, value);
+#else
+    setenv(name, value, 1);
+#endif
+}
+
+// Testing options (the launcher's --game-option=key=value) as the switches the game code reads (SSX3AR's names):
+// quick_race=<location file, or 1 for Snow Jam> boots through the debug front end straight into a race,
+// quick_race_char=<n> picks the rider and quick_race_mode=freeride a freeride.
+void apply_test_options(const SsxHostApi* host)
+{
+    static const struct {
+        const char* option;
+        const char* env;
+    } kSwitches[] = {
+        {"quick_race", "SSX3AR_RACE"},
+        {"quick_race_char", "SSX3AR_RACE_CHAR"},
+        {"quick_race_mode", "SSX3AR_RACE_MODE"},
+    };
+    if (!host->option) {
+        return;
+    }
+    for (const auto& s : kSwitches) {
+        const char* value = host->option(host->host, s.option);
+        if (value && *value) {
+            set_env(s.env, value);
+            PORT_LOGI("test option %s=%s", s.option, value);
+        }
+    }
+}
+
 int run(const SsxHostApi* host, int argc, char** argv)
 {
     if (!host || host->version != SSX_HOST_API_VERSION || host->size < sizeof(SsxHostApi)) {
@@ -77,6 +112,7 @@ int run(const SsxHostApi* host, int argc, char** argv)
         return 1;
     }
     PORT_LOGI("running from %s, saves in %s", image.c_str(), g_save_dir.c_str());
+    apply_test_options(host);
     int result = port::run_game(argc, argv);
     PORT_LOGI("the game returned %d", result);
     return result;

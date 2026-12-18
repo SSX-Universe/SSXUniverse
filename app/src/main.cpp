@@ -64,6 +64,8 @@ struct Options {
   std::string savesPath;       // empty = <user data>/Saves; each game writes in <saves>/<game id>/
   std::vector<std::pair<int, u32>> gameKeys;  // scripted game presses: (game frame, SSX_PAD_* button) (testing)
   int gameLeaveFrame = -1;     // scripted leave (testing)
+  bool mute = false;           // a running game plays no sound (testing)
+  std::vector<std::pair<std::string, std::string>> gameOptions;  // passed to the game as its options (testing)
   int renderScale = 3;         // a running game's frame is drawn this many times its own size
   std::vector<std::string> args;  // the command line, for starting the launcher again after a game
 };
@@ -92,7 +94,10 @@ void PrintUsage() {
       "  --game-keys=B@F,...     press pad button B (start, south, east, west, north, up, down, left, right, l1, r1,\n"
       "                          back; leave leaves the game) at game frame F (testing); with --screenshot, --frames\n"
       "                          counts game frames\n"
-      "  --render-scale=N        draw a running game at N times its own resolution (1-8, default 3)");
+      "  --render-scale=N        draw a running game at N times its own resolution (1-8, default 3)\n"
+      "  --mute                  a running game plays no sound\n"
+      "  --game-option=KEY=VAL   give the game this option, over its saved one (testing; e.g. SSX 3's\n"
+      "                          quick_race=1 starts a race on Snow Jam at once)");
 }
 
 bool StartsWith(const std::string& s, const char* prefix, std::string& value) {
@@ -155,6 +160,15 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.screenshotFrame = std::max(1, std::atoi(v.c_str()));
     } else if (StartsWith(arg, "--play=", v)) {
       opt.play = v;
+    } else if (arg == "--mute") {
+      opt.mute = true;
+    } else if (StartsWith(arg, "--game-option=", v)) {
+      const size_t eq = v.find('=');
+      if (eq == std::string::npos || eq == 0) {
+        std::fprintf(stderr, "Bad --game-option '%s' (want KEY=VALUE)\n", v.c_str());
+        return false;
+      }
+      opt.gameOptions.emplace_back(v.substr(0, eq), v.substr(eq + 1));
     } else if (StartsWith(arg, "--saves=", v)) {
       opt.savesPath = v;
     } else if (StartsWith(arg, "--game-keys=", v)) {
@@ -420,6 +434,16 @@ int Run(const Options& opt) {
         launch.options.emplace_back(o.key, launcher::GameOptionText(app.GetSettings().gameOptions, gameId, o.key, fallback));
       }
     }
+    for (const auto& [key, value] : opt.gameOptions) {
+      bool replaced = false;
+      for (auto& [k, v] : launch.options) {
+        if (k == key) {
+          v = value;
+          replaced = true;
+        }
+      }
+      if (!replaced) launch.options.emplace_back(key, value);
+    }
     if (!gamePlayer) {
       gamePlayer = std::make_unique<host::GfxPlayer>(*device);
       if (!gamePlayer->Init(platform::JoinPath(base, "shaders"))) {
@@ -433,7 +457,7 @@ int Run(const Options& opt) {
       game.reset();
       return false;
     }
-    game->SetVolume(static_cast<float>(app.GetSettings().audio.master) / 100.0f);
+    game->SetVolume(opt.mute ? 0.0f : static_cast<float>(app.GetSettings().audio.master) / 100.0f);
     window->SetTextInput(false);
     gameEntry = entryIndex;
     return true;
