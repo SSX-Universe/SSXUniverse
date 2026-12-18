@@ -443,6 +443,18 @@ index a19af0b..0000000
 -#endif
 -
 -#endif /* MATH_H */
+diff --git a/include/netgamelink.h b/include/netgamelink.h
+index e4c3507..e270176 100644
+--- a/include/netgamelink.h
++++ b/include/netgamelink.h
+@@ -37,6 +37,6 @@ struct NetGameLinkRefT {
+ };
+ 
+ // The uncached alias of an EE address, for buffers the IOP writes.
+-#define UNCACHED(p) ((void*)(((unsigned int)(p) & 0x0FFFFFFF) | 0x20000000))
++#define UNCACHED(p) ((void*)(p)) /* PORT: was its uncached address (| 0x20000000) */
+ 
+ #endif /* NETGAMELINK_H */
 diff --git a/include/ps2libc.h b/include/ps2libc.h
 index b5b2cbe..496d0d1 100644
 --- a/include/ps2libc.h
@@ -3498,7 +3510,7 @@ index cfbd5e3..ffb752d 100644
  cBENetworkInterface* cBENetworkInterface::instance = 0;
  cBECharacterInterface* cBECharacterInterface::instance = 0;
 diff --git a/src/be/bedbbolt.cpp b/src/be/bedbbolt.cpp
-index d67d7b9..1fd3b8c 100644
+index d67d7b9..8cdc354 100644
 --- a/src/be/bedbbolt.cpp
 +++ b/src/be/bedbbolt.cpp
 @@ -46,20 +46,20 @@ void cBEBoltDB::readTables()
@@ -3532,7 +3544,7 @@ index d67d7b9..1fd3b8c 100644
      tBEBoltRecordB* found = 0;
      for (int i = mFirstEquipLink[charID]; i < mFirstEquipLink[charID] + mNumEquipLinks[charID]; i++) {
 -        tBEBoltRecordB* record = reinterpret_cast<tBEBoltRecordB*>(i * sizeof(tBEBoltRecordB) + reinterpret_cast<unsigned int>(mpEquipLinks));
-+        tBEBoltRecordB* record = reinterpret_cast<tBEBoltRecordB*>(i * sizeof(tBEBoltRecordB) + ps2_ptr_cast<unsigned int>(mpEquipLinks));
++        tBEBoltRecordB* record = ps2_ptr_cast<tBEBoltRecordB*>(i * sizeof(tBEBoltRecordB) + ps2_ptr_cast<unsigned int>(mpEquipLinks));
          if (record->BoltID == group) {
              if ((record->OnEquip != 0) == set) {
                  if (found == 0) {
@@ -3988,7 +4000,7 @@ index 3a08f7e..5413d5b 100644
  cBigFile::cBigFile()
  {
 diff --git a/src/bx/blockman.cpp b/src/bx/blockman.cpp
-index 068c19d..3c58b51 100644
+index 068c19d..48e4286 100644
 --- a/src/bx/blockman.cpp
 +++ b/src/bx/blockman.cpp
 @@ -80,11 +80,11 @@ void cBlockMan::free(void* block)
@@ -3997,12 +4009,12 @@ index 068c19d..3c58b51 100644
          // The group is addressed in integer arithmetic (and again for the store): retail's register allocation.
 -        group = reinterpret_cast<tBlockGroup*>((i << 4) + reinterpret_cast<int>(Groups));
 -        offset = reinterpret_cast<int>(block) - reinterpret_cast<int>(group->MemBlock);
-+        group = reinterpret_cast<tBlockGroup*>((i << 4) + ps2_ptr_cast<int>(Groups));
++        group = ps2_ptr_cast<tBlockGroup*>((i << 4) + ps2_ptr_cast<int>(Groups));
 +        offset = ps2_ptr_cast<int>(block) - ps2_ptr_cast<int>(group->MemBlock);
          if (offset >= 0 && offset < group->MemBlockSize) {
              static_cast<tMemBlock*>(block)->Next = group->FreeBlocks;
 -            reinterpret_cast<tBlockGroup*>((i << 4) + reinterpret_cast<int>(Groups))->FreeBlocks = static_cast<tMemBlock*>(block);
-+            reinterpret_cast<tBlockGroup*>((i << 4) + ps2_ptr_cast<int>(Groups))->FreeBlocks = static_cast<tMemBlock*>(block);
++            ps2_ptr_cast<tBlockGroup*>((i << 4) + ps2_ptr_cast<int>(Groups))->FreeBlocks = static_cast<tMemBlock*>(block);
              return;
          }
      }
@@ -4058,7 +4070,7 @@ index 5d530f5..e2190be 100644
  // Unnamed: takes and releases the memory manager's mutex (waits for any allocation in progress).
  void syncMemMan()
 diff --git a/src/bx/bxstring.cpp b/src/bx/bxstring.cpp
-index e7720ab..203be6e 100644
+index e7720ab..57d4783 100644
 --- a/src/bx/bxstring.cpp
 +++ b/src/bx/bxstring.cpp
 @@ -8,6 +8,14 @@
@@ -4085,15 +4097,20 @@ index e7720ab..203be6e 100644
          if (--getData()->NumRefs == 0) {
              delete[] (char*)getData();
          }
-@@ -49,7 +57,7 @@ void cBXString::release()
+@@ -49,11 +57,11 @@ void cBXString::release()
  // Gives the string its own copy of the characters if it shares them.
  void cBXString::copyBeforeWrite()
  {
 -    int old = (int)Str;
-+    int old = (int)(uintptr_t)Str;
++    int old = ps2_ptr_cast<int>(Str);
      if (getNumRefsAt(old) > 1) {
          release();
          allocBuffer(getDataLengthAt(old));
+-        memcpy(Str, (const char*)old, getDataLengthAt(old) + 1);
++        memcpy(Str, ps2_ptr_cast<const char*>(old), getDataLengthAt(old) + 1);
+     }
+ }
+ 
 @@ -80,7 +88,7 @@ void cBXString::allocCopy(cBXString& dest, int copyLength, int copyIndex, int ex
  
  cBXString::~cBXString()
@@ -4121,15 +4138,18 @@ index e7720ab..203be6e 100644
              assignCopy(other.length(), other.Str);
          } else {
              release();
-@@ -210,7 +218,7 @@ void cBXString::concatInPlace(int count, const char* str)
+@@ -210,9 +218,9 @@ void cBXString::concatInPlace(int count, const char* str)
      tStringData* data = getData();
      if (data->NumRefs > 1 || data->DataLength + count > data->AllocLength) {
          cBXString old(*this);
 -        int oldStr = (int)Str;
-+        int oldStr = (int)(uintptr_t)Str;
++        int oldStr = ps2_ptr_cast<int>(Str);
          release();
-         concatCopy(getDataLengthAt(oldStr), reinterpret_cast<const char*>(oldStr), count, str);
+-        concatCopy(getDataLengthAt(oldStr), reinterpret_cast<const char*>(oldStr), count, str);
++        concatCopy(getDataLengthAt(oldStr), ps2_ptr_cast<const char*>(oldStr), count, str);
      } else {
+         memcpy(Str + reinterpret_cast<tStringData*>(Str)[-1].DataLength, str, count);
+         reinterpret_cast<tStringData*>(Str)[-1].DataLength += count;
 @@ -254,7 +262,7 @@ char* cBXString::getBuffer(int length)
          cBXString old(*this);
          int oldLength = old.length();
@@ -4172,6 +4192,21 @@ index e7720ab..203be6e 100644
 +#else
  const char* cBXString::EmptyString = "";
 +#endif
+diff --git a/src/bx/bxstring.h b/src/bx/bxstring.h
+index 0bdcc8a..bb875d9 100644
+--- a/src/bx/bxstring.h
++++ b/src/bx/bxstring.h
+@@ -55,8 +55,8 @@ public:
+     // Indexes instead of using getData(): only this form folds into one load.
+     int getAllocLength() const { return reinterpret_cast<tStringData*>(Str)[-1].AllocLength; }
+     // Header fields of the characters at address str. Only int arithmetic makes copyBeforeWrite match.
+-    static int getNumRefsAt(int str) { return *reinterpret_cast<int*>(str - 0xC); }
+-    static int getDataLengthAt(int str) { return *reinterpret_cast<int*>(str - 0x8); }
++    static int getNumRefsAt(int str) { return *ps2_ptr_cast<int*>(str - 0xC); }
++    static int getDataLengthAt(int str) { return *ps2_ptr_cast<int*>(str - 0x8); }
+     void copyBeforeWrite();
+     void makeUpper();
+     void makeLower();
 diff --git a/src/bx/bxutil.cpp b/src/bx/bxutil.cpp
 index fc5273d..75b671f 100644
 --- a/src/bx/bxutil.cpp
@@ -5188,6 +5223,19 @@ index 2f8ad26..d77111d 100644
  
  void func_003B0770(int initialize, int priority)
  {
+diff --git a/src/decoder/ps2/getbits.c b/src/decoder/ps2/getbits.c
+index 54e33c7..d352e23 100644
+--- a/src/decoder/ps2/getbits.c
++++ b/src/decoder/ps2/getbits.c
+@@ -6,7 +6,7 @@
+ void Initialize_Buffer(int data)
+ {
+     layer_data* state = ld;
+-    state->Rdptr = (unsigned char*)data;
++    state->Rdptr = PS2_INT2PTR(unsigned char*, data);
+     state->Incnt = 0;
+     state->Bfr = 0;
+     Flush_Buffer(0);
 diff --git a/src/decoder/ps2/gethdr.cpp b/src/decoder/ps2/gethdr.cpp
 index a6fad61..b833b44 100644
 --- a/src/decoder/ps2/gethdr.cpp
@@ -5202,18 +5250,66 @@ index a6fad61..b833b44 100644
      vertical_size = Get_Bits(12);
      aspect_ratio_information = Get_Bits(4);
 diff --git a/src/decoder/ps2/rcmp_ps2_sony_codec.cpp b/src/decoder/ps2/rcmp_ps2_sony_codec.cpp
-index 9faa684..31b5462 100644
+index 9faa684..46916f2 100644
 --- a/src/decoder/ps2/rcmp_ps2_sony_codec.cpp
 +++ b/src/decoder/ps2/rcmp_ps2_sony_codec.cpp
+@@ -89,7 +89,7 @@ void FeedMpegData(void* codec, void* mpeg, void*)
+     void* data = 0;
+     RCMP::CHUNK* chunk = self->mDecoder->GetChunk();
+     if (chunk != 0) {
+-        data = reinterpret_cast<void*>(chunk->m_DataToDecode);
++        data = ps2_ptr_cast<void*>(chunk->m_DataToDecode);
+     }
+     int total;
+     int i;
 @@ -175,7 +175,7 @@ int PS2_SONY_CODEC_INTERNAL::Init(RCMP::DECODER* decoder, RCMP::CHUNK* chunk)
      }
      mMpegBuffer = RCMP::rcmp_sys.Alloc(D_004953F0, mWidth * mHeight * 9 / 2 + 5996, 0, 0, RCMP::rcmp_sys.m_DefaultMemDir | 0x400);
      mChunkBuffer = (char*)RCMP::rcmp_sys.Alloc(D_00495400, 0x32000, 0, 0, RCMP::rcmp_sys.m_DefaultMemDir | 0x400);
 -    mChunkBufferUncached = (char*)(((unsigned int)mChunkBuffer & 0x0FFFFFFF) | 0x30000000);
-+    mChunkBufferUncached = (char*)(((unsigned int)(uintptr_t)mChunkBuffer & 0x0FFFFFFF) | 0x30000000);
++    mChunkBufferUncached = mChunkBuffer; // PORT: was its uncached alias (| 0x30000000)
      sceMpegInit();
      sceMpegCreate(mMpeg, mMpegBuffer, mWidth * mHeight * 9 / 2 + 5996);
      func_00402C08(mMpeg, 1, MpegCallback, this);
+diff --git a/src/dirtysock/dirtyelf.c b/src/dirtysock/dirtyelf.c
+index c77c431..b3d4df5 100644
+--- a/src/dirtysock/dirtyelf.c
++++ b/src/dirtysock/dirtyelf.c
+@@ -73,9 +73,9 @@ void _DirtyElfRelocateSection(DirtyElfT* elf, const char* name, const char* relN
+             unsigned int index = rel[0] >> 2;
+             unsigned int type = rel[1] & 0xFF;
+             unsigned int insn = data[index];
+-            unsigned int address = (unsigned int)DirtyElfGetSymbolAddrByIndex(elf, rel[1] >> 8, symbolName);
+-            if (address >= (unsigned int)imports->base && address < (unsigned int)imports->base + imports->size) {
+-                address = *(unsigned int*)(address - (unsigned int)imports->base + (unsigned int)imports->table);
++            unsigned int address = PS2_PTR2UINT(DirtyElfGetSymbolAddrByIndex(elf, rel[1] >> 8, symbolName));
++            if (address >= PS2_PTR2UINT(imports->base) && address < PS2_PTR2UINT(imports->base) + imports->size) {
++                address = *PS2_INT2PTR(unsigned int*, (address - PS2_PTR2UINT(imports->base) + PS2_PTR2UINT(imports->table)));
+             }
+             switch (type) {
+             case 2: // R_MIPS_32
+@@ -154,7 +154,7 @@ char* DirtyElfGetSymbolAddrByIndex(DirtyElfT* elf, int index, char* name)
+ 
+     if (elf->symbols != 0 && elf->strings != 0) {
+         // Indexed in integer arithmetic: symbols + index changes the register allocation.
+-        symbol = (DirtyElfSymbolT*)(index * sizeof(DirtyElfSymbolT) + (int)elf->symbols);
++        symbol = PS2_INT2PTR(DirtyElfSymbolT*, (index * sizeof(DirtyElfSymbolT) + PS2_PTR2INT(elf->symbols)));
+         strcpy(name, elf->strings + symbol->name);
+         address = elf->image + _DirtyElfGetSectionOffset(elf, symbol->shndx) + symbol->value;
+     }
+diff --git a/src/dirtysock/displist.c b/src/dirtysock/displist.c
+index 59abbb7..bfa598c 100644
+--- a/src/dirtysock/displist.c
++++ b/src/dirtysock/displist.c
+@@ -37,7 +37,7 @@ int DispListExpand(DispListT* list)
+     }
+     memset(block, 0, size);
+     block[0].record = list->Unknown3C;
+-    block[size / sizeof(DispListEntryT) - 1].record = (void*)-1;
++    block[size / sizeof(DispListEntryT) - 1].record = PS2_INT2PTR(void*, -1);
+     list->Unknown3C = block;
+     for (num = 1; block[num].record == 0; num++) {
+         block[num].record = list->Unknown38;
 diff --git a/src/dirtysock/lobbyapi.c b/src/dirtysock/lobbyapi.c
 index 6910e31..c5d7946 100644
 --- a/src/dirtysock/lobbyapi.c
@@ -5229,6 +5325,19 @@ index 6910e31..c5d7946 100644
  typedef struct LobbyCallbackT {
      void (*callback)(struct LobbyApiRefT* ref, struct LobbyApiMsgT* msg, void* userData);
      void* userData;
+diff --git a/src/dirtysock/lobbycheat.c b/src/dirtysock/lobbycheat.c
+index 2de666e..82e650c 100644
+--- a/src/dirtysock/lobbycheat.c
++++ b/src/dirtysock/lobbycheat.c
+@@ -66,7 +66,7 @@ void CheatCalcResponse(char* rangeText, int textLength, void* digest, int digest
+                 break;
+             }
+             if (lo >= _MemPoolBase && hi < _MemPoolSize && lo < hi) {
+-                CryptMD5Update(&context, (void*)lo, hi - lo);
++                CryptMD5Update(&context, PS2_INT2PTR(void*, lo), hi - lo);
+             }
+         } while (rangeText != 0);
+     }
 diff --git a/src/dirtysock/lobbylib.c b/src/dirtysock/lobbylib.c
 index 6a0385d..5d7436d 100644
 --- a/src/dirtysock/lobbylib.c
@@ -5242,8 +5351,134 @@ index 6a0385d..5d7436d 100644
      clock->day = 2;
      clock->month = 1;
      clock->year = 1;
+diff --git a/src/dirtysock/netconnps2.c b/src/dirtysock/netconnps2.c
+index a42e2db..99f1f24 100644
+--- a/src/dirtysock/netconnps2.c
++++ b/src/dirtysock/netconnps2.c
+@@ -28,7 +28,7 @@ int NetConnStartup(const char* params)
+         RpcSync();
+     }
+     RpcBind(call, 'netw', 'crea');
+-    RpcCall(call, 1, 0, '1731', (int)params, -1, 0, 0, 1, &_NetConn_pRef);
++    RpcCall(call, 1, 0, '1731', PS2_PTR2INT(params), -1, 0, 0, 1, &_NetConn_pRef);
+     _NetConn_bStarted = 1;
+     return 0;
+ }
+@@ -39,7 +39,7 @@ int NetConnQuery(const char* device, NetConfigRecT* list, int size)
+     int result;
+ 
+     RpcBind(call, 'netw', 'list');
+-    RpcCall(call, 5, _NetConn_pRef, 0, (int)device, -1, (int)list, size << 8, 1, &result);
++    RpcCall(call, 5, _NetConn_pRef, 0, PS2_PTR2INT(device), -1, PS2_PTR2INT(list), size << 8, 1, &result);
+     return result;
+ }
+ 
+@@ -53,7 +53,7 @@ int NetConnConnect(const NetConfigRecT* config, const char* param)
+         param = "";
+     }
+     RpcBind(call, 'netw', 'star');
+-    RpcCall(call, 1, _NetConn_pRef, 0, (int)config, -1, 0, 0, 1, &result);
++    RpcCall(call, 1, _NetConn_pRef, 0, PS2_PTR2INT(config), -1, 0, 0, 1, &result);
+     return result;
+ }
+ 
+@@ -73,7 +73,7 @@ int NetConnStatus(int kind, int data, void* buf)
+     }
+     if (kind == 'conn') {
+         RpcBind(call, 'netw', 'stat');
+-        RpcCall(call, 5, _NetConn_pRef, 'conn', 0, 0, data, (int)buf, 1, &result);
++        RpcCall(call, 5, _NetConn_pRef, 'conn', 0, 0, data, PS2_PTR2INT(buf), 1, &result);
+         return result;
+     }
+     if (kind == 'host') {
+@@ -88,12 +88,12 @@ int NetConnStatus(int kind, int data, void* buf)
+     }
+     if (kind == 'macx') {
+         RpcBind(call, 'netw', 'stat');
+-        RpcCall(call, 5, _NetConn_pRef, 'macx', 0, 0, data, (int)buf, 1, 0);
++        RpcCall(call, 5, _NetConn_pRef, 'macx', 0, 0, data, PS2_PTR2INT(buf), 1, 0);
+         return 0;
+     }
+     if (kind == 'bbnd' || kind == 'type') {
+         RpcBind(call, 'netw', 'stat');
+-        RpcCall(call, 1, _NetConn_pRef, 'type', 0, 0, data, (int)buf, 1, &result);
++        RpcCall(call, 1, _NetConn_pRef, 'type', 0, 0, data, PS2_PTR2INT(buf), 1, &result);
+         if (kind == 'bbnd') {
+             result = (result >> 2) & 1;
+         }
+@@ -108,7 +108,7 @@ char* NetConnMAC(void)
+     char* str = D_004512E8;
+ 
+     if (D_004512E8[0] == 0) {
+-        NetConnStatus('macx', (int)mac, (void*)0x10);
++        NetConnStatus('macx', PS2_PTR2INT(mac), (void*)0x10);
+         D_004512E8[0] = '$';
+         str[1] = D_00497028[mac[0] >> 4];
+         str[2] = D_00497028[mac[0] & 0xF];
+diff --git a/src/dirtysock/protoaries-e.c b/src/dirtysock/protoaries-e.c
+index bb2a071..e616a8d 100644
+--- a/src/dirtysock/protoaries-e.c
++++ b/src/dirtysock/protoaries-e.c
+@@ -69,7 +69,7 @@ ProtoAriesRefT* ProtoAriesCreate(int size)
+     }
+     memset(ref, 0, 0x9C);
+     ref->bufSize = size;
+-    ref->sa = (ProtoAriesAddrT*)(((int)ref + 0x1C + 0x3F) & ~0x3F);
++    ref->sa = PS2_INT2PTR(ProtoAriesAddrT*, ((PS2_PTR2INT(ref) + 0x1C + 0x3F) & ~0x3F));
+     ref->recvBuf = (char*)ref->sa + 0x40;
+     memset(ref->sa, 0, 0x20);
+     memset(ref->recvBuf, 0, ref->bufSize);
+@@ -116,7 +116,7 @@ int ProtoAriesListen(ProtoAriesRefT* ref, unsigned int addr, int port)
+     }
+     SyncDCache(ref->sa, (char*)ref->sa + 0x20);
+     RpcBind(_ProtoAries_ListenCall, 'sess', 'conn');
+-    RpcCall(_ProtoAries_ListenCall, 0, ref->handle, 0, (int)ref->sa, 0x10, 0, 0, 0, 0);
++    RpcCall(_ProtoAries_ListenCall, 0, ref->handle, 0, PS2_PTR2INT(ref->sa), 0x10, 0, 0, 0, 0);
+     ref->recvLen = 0;
+     return 0;
+ }
+@@ -133,7 +133,7 @@ int ProtoAriesUnlisten(ProtoAriesRefT* ref)
+ int ProtoAriesStatus(ProtoAriesRefT* ref, int kind)
+ {
+     RpcBind(_ProtoAries_StatusCall, 'sess', 'stat');
+-    RpcCall(_ProtoAries_StatusCall, 0, ref->handle, 0, 0, 0, (int)ref->sa, 0x20, 1, 0);
++    RpcCall(_ProtoAries_StatusCall, 0, ref->handle, 0, 0, 0, PS2_PTR2INT(ref->sa), 0x20, 1, 0);
+     if (kind == 'port') {
+         return GET16((unsigned char*)ref->sa + 2);
+     }
+@@ -184,7 +184,7 @@ int ProtoAriesSend(ProtoAriesRefT* ref, int kind, int tag, const char* data, int
+     vec[1].data = data;
+     vec[2].len = 0;
+     RpcBind(_ProtoAries_SendCall, 'sess', 'send');
+-    RpcCall(_ProtoAries_SendCall, 2, ref->handle, 0, (int)vec, 0, 0, 0, 0, 0);
++    RpcCall(_ProtoAries_SendCall, 2, ref->handle, 0, PS2_PTR2INT(vec), 0, 0, 0, 0, 0);
+     return 0;
+ }
+ 
+@@ -212,8 +212,8 @@ int ProtoAriesPeek(ProtoAriesRefT* ref, int* kind, int* tag, char** data)
+                 ref->recvPos = ref->recvLen;
+             }
+             RpcBind(_ProtoAries_PeekCall, 'sess', 'recv');
+-            RpcCall(_ProtoAries_PeekCall, 0, ref->handle, 0, 0, 0, (int)ref->recvBuf, ref->bufSize,
+-                          (int)ProtoAriesRecvCB, ref);
++            RpcCall(_ProtoAries_PeekCall, 0, ref->handle, 0, 0, 0, PS2_PTR2INT(ref->recvBuf), ref->bufSize,
++                          PS2_PTR2INT(ProtoAriesRecvCB), ref);
+         }
+         return -1;
+     }
+@@ -258,8 +258,8 @@ int ProtoAriesRecv(ProtoAriesRefT* ref, int* kind, int* tag, char* buf, int size
+                 ref->recvPos = ref->recvLen;
+             }
+             RpcBind(_ProtoAries_RecvCall, 'sess', 'recv');
+-            RpcCall(_ProtoAries_RecvCall, 0, ref->handle, 0, 0, 0, (int)ref->recvBuf, ref->bufSize,
+-                          (int)ProtoAriesRecvCB, ref);
++            RpcCall(_ProtoAries_RecvCall, 0, ref->handle, 0, 0, 0, PS2_PTR2INT(ref->recvBuf), ref->bufSize,
++                          PS2_PTR2INT(ProtoAriesRecvCB), ref);
+         }
+     }
+     return len;
 diff --git a/src/dirtysock/protoname-e.c b/src/dirtysock/protoname-e.c
-index 253dba8..38c64c8 100644
+index 253dba8..860efb1 100644
 --- a/src/dirtysock/protoname-e.c
 +++ b/src/dirtysock/protoname-e.c
 @@ -24,7 +24,6 @@ extern RpcCallT _ProtoName_LookupCall; // _SocketLookup's binding (descriptive n
@@ -5254,8 +5489,17 @@ index 253dba8..38c64c8 100644
  void NetFree(void* ptr);
  
  HostentT* _SocketLookup(const char* pName, int iTimeout);
+@@ -64,7 +63,7 @@ HostentT* _SocketLookup(const char* pName, int iTimeout)
+         pLookup->Host.Done = _SocketLookupDone;
+         pLookup->Host.Free = _SocketLookupFree;
+         RpcBind(&_ProtoName_LookupCall, 'name', 'look');
+-        RpcCall(&_ProtoName_LookupCall, 1, 0, iTimeout, (int)pName, -1, 0, 0, 1, &pLookup->iRef);
++        RpcCall(&_ProtoName_LookupCall, 1, 0, iTimeout, PS2_PTR2INT(pName), -1, 0, 0, 1, &pLookup->iRef);
+     }
+     return &pLookup->Host;
+ }
 diff --git a/src/dirtysock/protoping-e.c b/src/dirtysock/protoping-e.c
-index ff20198..ae24bfc 100644
+index ff20198..9f9e5db 100644
 --- a/src/dirtysock/protoping-e.c
 +++ b/src/dirtysock/protoping-e.c
 @@ -15,8 +15,6 @@ struct ProtoPingRefT {
@@ -5267,6 +5511,36 @@ index ff20198..ae24bfc 100644
  void InvalidDCache(void* start, void* end);
  int RpcElapsed(void);
  int ProtoPingResponseCB(int iArg0, int iArg1, int iArg2, int iArg3, int iArg4, int iArg5, int iArg6, int iResult,
+@@ -29,7 +27,7 @@ ProtoPingRefT* ProtoPingCreate(void)
+     ProtoPingRefT* ref = (ProtoPingRefT*)RpcAlloc(sizeof(ProtoPingRefT));
+ 
+     memset(ref, 0, sizeof(ProtoPingRefT));
+-    ref->pBuffer = (char*)(((unsigned int)ref->aBuffer + 63) & 0xFFFFFFC0);
++    ref->pBuffer = PS2_INT2PTR(char*, ((PS2_PTR2UINT(ref->aBuffer) + 63) & 0xFFFFFFC0));
+     RpcBind(&Call, 'ping', 'crea');
+     RpcCall(&Call, 1, 0, 0, 0, 0, 0, 0, 1, &ref->iRef);
+     return ref;
+@@ -51,7 +49,7 @@ int ProtoPingRequestServer(ProtoPingRefT* ref, unsigned int uAddress, const char
+     int iResult;
+ 
+     RpcBind(&Call, 'ping', 'requ');
+-    RpcCall(&Call, 1, ref->iRef, uAddress, (int)pData, iLength, 0, 0, 1, &iResult);
++    RpcCall(&Call, 1, ref->iRef, uAddress, PS2_PTR2INT(pData), iLength, 0, 0, 1, &iResult);
+     return iResult;
+ }
+ 
+@@ -96,10 +94,9 @@ int ProtoPingResponse(ProtoPingRefT* ref, char* pData, int* pLength, ProtoPingRe
+                 ref->iLength = -1;
+             }
+             RpcBind(&_ProtoPing_ResponseCall, 'ping', 'resp');
+-            RpcCall(&_ProtoPing_ResponseCall, 1, ref->iRef, 0, 0, 0, (int)ref->pBuffer, 0x800, (int)ProtoPingResponseCB,
++            RpcCall(&_ProtoPing_ResponseCall, 1, ref->iRef, 0, 0, 0, PS2_PTR2INT(ref->pBuffer), 0x800, PS2_PTR2INT(ProtoPingResponseCB),
+                     (int*)ref);
+         }
+     }
+     return iSeqn;
+ }
+-
 diff --git a/src/dirtysock/rpc-e.c b/src/dirtysock/rpc-e.c
 index 1431422..fb48d14 100644
 --- a/src/dirtysock/rpc-e.c
@@ -5564,7 +5838,7 @@ index a42ba7b..e6181d9 100644
  
  void cDebugLobbyScreen::closeLobbyMenus()
 diff --git a/src/fe/debugfe.h b/src/fe/debugfe.h
-index 2861039..06ca8d1 100644
+index 2861039..730c826 100644
 --- a/src/fe/debugfe.h
 +++ b/src/fe/debugfe.h
 @@ -428,7 +428,7 @@ extern const char D_00467E00[];
@@ -5576,6 +5850,15 @@ index 2861039..06ca8d1 100644
  // The 14 canned chat messages ("Don't be so humble - you're not that great.", "Assassins!", ...), in the unsplit
  // .data.
  extern const char* const D_00467D70[14];
+@@ -672,7 +672,7 @@ tMIR LobbyMenu<TCallback>::onCommand(cMenuItem* item, int command)
+ {
+     int id = item->getID();
+     if (id >= 0) {
+-        Callback.Screen->joinRoom(reinterpret_cast<const char*>(id));
++        Callback.Screen->joinRoom(ps2_ptr_cast<const char*>(id));
+     }
+     return MIR_Null;
+ }
 diff --git a/src/fe/feasyncfile.cpp b/src/fe/feasyncfile.cpp
 index 69322d0..de8c861 100644
 --- a/src/fe/feasyncfile.cpp
@@ -5633,7 +5916,7 @@ index dbbbb75..dc6d9a0 100644
  char D_004A2038[] = "on";
  
 diff --git a/src/fe/fepopup.cpp b/src/fe/fepopup.cpp
-index 4e275b7..deddcf5 100644
+index 4e275b7..1f58952 100644
 --- a/src/fe/fepopup.cpp
 +++ b/src/fe/fepopup.cpp
 @@ -54,7 +54,7 @@ extern char D_004A1C70[]; // "Shadow"
@@ -5688,6 +5971,123 @@ index 4e275b7..deddcf5 100644
      mtConfirmation[index].eType = ePopupStringType_Unicode;
      mtConfirmation[index].iDefaultOption = defaultOption;
  }
+@@ -1019,10 +1020,10 @@ void cScreenPopup::setTextString(cUIText* text, const tPopupElement* element)
+ {
+     switch (element->eType) {
+     case ePopupStringType_Unicode:
+-        text->setUnicodeString(reinterpret_cast<const unsigned short*>(element->Data));
++        text->setUnicodeString(ps2_ptr_cast<const unsigned short*>(element->Data));
+         break;
+     case ePopupStringType_Ascii:
+-        text->setAsciiString(reinterpret_cast<const char*>(element->Data));
++        text->setAsciiString(ps2_ptr_cast<const char*>(element->Data));
+         break;
+     case ePopupStringType_ID:
+         text->setUnicodeStringByID(element->Data);
+@@ -1038,8 +1039,8 @@ void cScreenPopup::setTextString(cBXString& string, const tPopupElement* element
+ {
+     switch (element->eType) {
+     case ePopupStringType_Unicode: {
+-        char* buffer = new ("setTextString", 0x100, 0) char[USTR_length(reinterpret_cast<const unsigned short*>(element->Data)) + 1];
+-        strcpy(buffer, reinterpret_cast<const unsigned short*>(element->Data));
++        char* buffer = new ("setTextString", 0x100, 0) char[USTR_length(ps2_ptr_cast<const unsigned short*>(element->Data)) + 1];
++        strcpy(buffer, ps2_ptr_cast<const unsigned short*>(element->Data));
+         string = buffer;
+         if (buffer != 0) {
+             delete[] buffer;
+@@ -1047,7 +1048,7 @@ void cScreenPopup::setTextString(cBXString& string, const tPopupElement* element
+         break;
+     }
+     case ePopupStringType_Ascii:
+-        string = reinterpret_cast<const char*>(element->Data);
++        string = ps2_ptr_cast<const char*>(element->Data);
+         break;
+     case ePopupStringType_ID: {
+         const unsigned short* unicode = SSXApp->getFELocale()->getStringByHash(element->Data);
+@@ -1098,10 +1099,10 @@ void cScreenPopup::getStringSize(cUIText* text, const tPopupElement* element, tR
+     text->getFont()->setScale(scale.x, scale.y);
+     switch (element->eType) {
+     case ePopupStringType_Unicode:
+-        text->getFont()->textExtent(reinterpret_cast<const unsigned short*>(element->Data), rect, false);
++        text->getFont()->textExtent(ps2_ptr_cast<const unsigned short*>(element->Data), rect, false);
+         break;
+     case ePopupStringType_Ascii:
+-        text->getFont()->textExtent(reinterpret_cast<const char*>(element->Data), rect, false);
++        text->getFont()->textExtent(ps2_ptr_cast<const char*>(element->Data), rect, false);
+         break;
+     case ePopupStringType_ID: {
+         const unsigned short* unicode = SSXApp->getFELocale()->getStringByHash(element->Data);
+@@ -1318,10 +1319,10 @@ void cScreenPopup::getTextBoxSize(tPopupElement* element, t3Vector& size, float
+     if (text) {
+         switch (element->eType) {
+         case 2:
+-            getTextBoxSize(text, reinterpret_cast<const char*>(element->Data), size);
++            getTextBoxSize(text, ps2_ptr_cast<const char*>(element->Data), size);
+             break;
+         case 1:
+-            getTextBoxSize(text, reinterpret_cast<const unsigned short*>(element->Data), size);
++            getTextBoxSize(text, ps2_ptr_cast<const unsigned short*>(element->Data), size);
+             break;
+         case 3: {
+             const unsigned short* string = SSXApp->getFELocale()->getStringByHash(element->Data);
+@@ -1436,10 +1437,10 @@ void cScreenPopup::getMessageLineWrapSize(tPopupElement* element, t3Vector& size
+     case ePopupStringType_Invalid:
+         break;
+     case ePopupStringType_Ascii:
+-        getMessageLineWrapSize(mpMessageText, reinterpret_cast<const char*>(element->Data), size);
++        getMessageLineWrapSize(mpMessageText, ps2_ptr_cast<const char*>(element->Data), size);
+         break;
+     case ePopupStringType_Unicode:
+-        getMessageLineWrapSize(mpMessageText, reinterpret_cast<const unsigned short*>(element->Data), size);
++        getMessageLineWrapSize(mpMessageText, ps2_ptr_cast<const unsigned short*>(element->Data), size);
+         break;
+     case ePopupStringType_ID: {
+         const unsigned short* string = SSXApp->getFELocale()->getStringByHash(element->Data);
+@@ -1549,10 +1550,10 @@ void cScreenPopup::getTextBoxWrapSize(tPopupElement* element, t3Vector& size, fl
+     if (text) {
+         switch (element->eType) {
+         case 2:
+-            getTextBoxWrapSize(text, reinterpret_cast<const char*>(element->Data), size);
++            getTextBoxWrapSize(text, ps2_ptr_cast<const char*>(element->Data), size);
+             break;
+         case 1:
+-            getTextBoxWrapSize(text, reinterpret_cast<const unsigned short*>(element->Data), size);
++            getTextBoxWrapSize(text, ps2_ptr_cast<const unsigned short*>(element->Data), size);
+             break;
+         case 3: {
+             const unsigned short* string = SSXApp->getFELocale()->getStringByHash(element->Data);
+@@ -2087,25 +2088,25 @@ void cUIStateBuyPopup::onWidgetCreate(cUIThing* widget)
+     unsigned int hashName = widget->getHashName();
+     if (hashName == GetHashValue32("item type")) {
+         if (mInfo.mItemType.eType == ePopupStringType_Ascii) {
+-            text->setAsciiString(reinterpret_cast<const char*>(mInfo.mItemType.Data));
++            text->setAsciiString(ps2_ptr_cast<const char*>(mInfo.mItemType.Data));
+         } else if (mInfo.mItemType.eType == ePopupStringType_Unicode) {
+-            text->setUnicodeString(reinterpret_cast<const unsigned short*>(mInfo.mItemType.Data));
++            text->setUnicodeString(ps2_ptr_cast<const unsigned short*>(mInfo.mItemType.Data));
+         } else if (mInfo.mItemType.eType == ePopupStringType_ID) {
+             text->setUnicodeStringByID(mInfo.mItemType.Data);
+         }
+     } else if (hashName == GetHashValue32("item name")) {
+         if (mInfo.mItemName.eType == ePopupStringType_Ascii) {
+-            text->setAsciiString(reinterpret_cast<const char*>(mInfo.mItemName.Data));
++            text->setAsciiString(ps2_ptr_cast<const char*>(mInfo.mItemName.Data));
+         } else if (mInfo.mItemName.eType == ePopupStringType_Unicode) {
+-            text->setUnicodeString(reinterpret_cast<const unsigned short*>(mInfo.mItemName.Data));
++            text->setUnicodeString(ps2_ptr_cast<const unsigned short*>(mInfo.mItemName.Data));
+         } else if (mInfo.mItemName.eType == ePopupStringType_ID) {
+             text->setUnicodeStringByID(mInfo.mItemName.Data);
+         }
+     } else if (hashName == GetHashValue32("question")) {
+         if (mInfo.mQuestion.eType == ePopupStringType_Ascii) {
+-            text->setAsciiString(reinterpret_cast<const char*>(mInfo.mQuestion.Data));
++            text->setAsciiString(ps2_ptr_cast<const char*>(mInfo.mQuestion.Data));
+         } else if (mInfo.mQuestion.eType == ePopupStringType_Unicode) {
+-            text->setUnicodeString(reinterpret_cast<const unsigned short*>(mInfo.mQuestion.Data));
++            text->setUnicodeString(ps2_ptr_cast<const unsigned short*>(mInfo.mQuestion.Data));
+         } else if (mInfo.mQuestion.eType == ePopupStringType_ID) {
+             text->setUnicodeStringByID(mInfo.mQuestion.Data);
+         }
 @@ -2164,7 +2165,7 @@ void cUIStateBuyPopup::initBuyTrick(const char* name, int cost, int cash)
  {
      mInfo.mCost = cost;
@@ -5793,6 +6193,38 @@ index 9162b28..545b107 100644
      }
  
      /* 0x00 */ int mCost;
+diff --git a/src/fe/fepopupmultiplayermode.h b/src/fe/fepopupmultiplayermode.h
+index cf7e14f..b4206bc 100644
+--- a/src/fe/fepopupmultiplayermode.h
++++ b/src/fe/fepopupmultiplayermode.h
+@@ -96,7 +96,7 @@ inline int cFEPopupSelectMultiplayerMode::onWidgetMenu(cUIMenu* menu, unsigned i
+ 
+ // Returns the chosen mode (PSP: mMultiMode) as the data pointer.
+ inline void* cFEPopupSelectMultiplayerMode::getData(int) {
+-    return reinterpret_cast<void*>(static_cast<int>(mMultiMode));
++    return ps2_ptr_cast<void*>(static_cast<int>(mMultiMode));
+ }
+ 
+ inline bool cFEPopupSelectMultiplayerMode::onGainTransition(bool gained)
+diff --git a/src/fe/fepopupscreenpos.h b/src/fe/fepopupscreenpos.h
+index 5a001a8..0eed96b 100644
+--- a/src/fe/fepopupscreenpos.h
++++ b/src/fe/fepopupscreenpos.h
+@@ -65,11 +65,11 @@ inline void* cFEPopupScreenPos::getData(int index)
+ {
+     switch (index) {
+     case 0:
+-        return reinterpret_cast<void*>(mX);
++        return ps2_ptr_cast<void*>(mX);
+     case 1:
+-        return reinterpret_cast<void*>(mY);
++        return ps2_ptr_cast<void*>(mY);
+     }
+-    return reinterpret_cast<void*>(mAccept);
++    return ps2_ptr_cast<void*>(mAccept);
+ }
+ 
+ inline bool cFEPopupScreenPos::onLoseTransition()
 diff --git a/src/fe/fereal.cpp b/src/fe/fereal.cpp
 index 2280a81..5c58f94 100644
 --- a/src/fe/fereal.cpp
@@ -6107,7 +6539,7 @@ index 92ae1a8..606fef8 100644
      void onEmailPopupEvent(cUIState* popup, unsigned int event);
      void onVerifyPopupEvent(cUIState* popup, unsigned int event);
 diff --git a/src/fe/festatenetchallenge.cpp b/src/fe/festatenetchallenge.cpp
-index 9e9dc32..893c8b0 100644
+index 9e9dc32..97d901d 100644
 --- a/src/fe/festatenetchallenge.cpp
 +++ b/src/fe/festatenetchallenge.cpp
 @@ -63,11 +63,11 @@ extern const char* kpWinRatioFormat; // the win ratio line's format
@@ -6209,6 +6641,15 @@ index 9e9dc32..893c8b0 100644
          SSXApp->getBE()->getInterface(kInt_Network);
          if (cBENetworkInterface::networkOpt.Unknown32C >= 0) {
              showOpponentChar(cBENetworkInterface::networkOpt.Unknown32C);
+@@ -1338,7 +1340,7 @@ void cFEStateOnlineCharacterSelect::onWidgetCreate(cUIThing* widget)
+             cBECharacterInterface* characters =
+                 static_cast<cBECharacterInterface*>(cBE::getBE()->getInterface(kInt_Character));
+             list->addEntryByAsciiString(characters->getShortNameByCharacter(kCharSelectOrder[i], 0),
+-                                        reinterpret_cast<void*>(kCharSelectOrder[i]));
++                                        ps2_ptr_cast<void*>(kCharSelectOrder[i]));
+         }
+         list->mAttr.mOrientation = 0;
+         list->setVisible(true);
 @@ -1362,7 +1364,7 @@ void cFEStateOnlineCharacterSelect::onWidgetEvent(cUIThing* widget, unsigned int
          switch (event) {
          case cUIState::kONNEXT:
@@ -6228,7 +6669,7 @@ index 9e9dc32..893c8b0 100644
          default:
              cFEStateNet::onWidgetEvent(widget, event);
 diff --git a/src/fe/festatenetconfig.cpp b/src/fe/festatenetconfig.cpp
-index bb99e9d..a595b2f 100644
+index bb99e9d..f1108ac 100644
 --- a/src/fe/festatenetconfig.cpp
 +++ b/src/fe/festatenetconfig.cpp
 @@ -56,11 +56,11 @@ extern const char* kpLevelAdvanced;
@@ -6260,6 +6701,22 @@ index bb99e9d..a595b2f 100644
  char D_004A1B98[] = "%d: ";
  char D_004A1BA0[] = "XButton";
  char D_004A1BA8[] = "Footer";
+@@ -495,12 +497,12 @@ void cFEStateNetConfig::readNetSettings()
+             Utf8DecodeToUCS2(title, 0x40, source);
+             UIAsciiToUnicode(entry, number);
+             mpSettingsListBox->getFont()->textSmartLimit(scale.x, title, width, entry + length, 0x40 - length);
+-            mpSettingsListBox->addEntryByUnicodeString(entry, reinterpret_cast<void*>(i + 0x14));
++            mpSettingsListBox->addEntryByUnicodeString(entry, ps2_ptr_cast<void*>(i + 0x14));
+             char* name = gNetConfigList[i].strDev;
+             if (strcmp(kpNetAdaptorName, name) == 0) {
+-                mpDeviceListBox->addEntryByAsciiString(name, reinterpret_cast<void*>(i + 0x1E));
++                mpDeviceListBox->addEntryByAsciiString(name, ps2_ptr_cast<void*>(i + 0x1E));
+             } else {
+-                mpDeviceListBox->addEntryByAsciiString(name, reinterpret_cast<void*>(i + 0x1E));
++                mpDeviceListBox->addEntryByAsciiString(name, ps2_ptr_cast<void*>(i + 0x1E));
+             }
+         }
+         showConfigLists(Unknown6D4);
 @@ -1528,7 +1530,7 @@ void cFEStateNetAccountMem::showCardPopup(int id, int defaultOption, unsigned in
      }
      if (title) {
@@ -6270,7 +6727,7 @@ index bb99e9d..a595b2f 100644
      if (message) {
          info->setPopupMessage(message);
 diff --git a/src/fe/festatenetcreate.cpp b/src/fe/festatenetcreate.cpp
-index 91c6077..053404f 100644
+index 91c6077..270b5bb 100644
 --- a/src/fe/festatenetcreate.cpp
 +++ b/src/fe/festatenetcreate.cpp
 @@ -43,7 +43,8 @@ struct tPersonaReply {
@@ -6296,6 +6753,24 @@ index 91c6077..053404f 100644
          }
          break;
      case cUIState::kONNEXT:
+@@ -710,7 +711,7 @@ void cFEStateCreateStep1::updateInformList()
+     cUIListBox* list = static_cast<cUIListBox*>(mpScreen->getObjectByHashName(GetHashValue32("LBInformYesNo")));
+     if (list) {
+         unsigned char index = 0;
+-        list->getEntryByData(reinterpret_cast<void*>(static_cast<int>(mpAccount->Inform != 0)), &index);
++        list->getEntryByData(ps2_ptr_cast<void*>(static_cast<int>(mpAccount->Inform != 0)), &index);
+         list->setCurrentEntryByIndex(index);
+     }
+ }
+@@ -720,7 +721,7 @@ void cFEStateCreateStep1::updateShareInfoList()
+     cUIListBox* list = static_cast<cUIListBox*>(mpScreen->getObjectByHashName(GetHashValue32("LBShareInfoYesNo")));
+     if (list) {
+         unsigned char index = 0;
+-        list->getEntryByData(reinterpret_cast<void*>(static_cast<int>(mpAccount->ShareInfo != 0)), &index);
++        list->getEntryByData(ps2_ptr_cast<void*>(static_cast<int>(mpAccount->ShareInfo != 0)), &index);
+         list->setCurrentEntryByIndex(index);
+     }
+ }
 @@ -1064,7 +1065,7 @@ void cFEStateCreateStep2::onWidgetEvent(cUIThing* widget, unsigned int event)
      case cUIState::kONCHANGE:
          if (Unknown6D4) {
@@ -6322,6 +6797,68 @@ index 91c6077..053404f 100644
              }
          }
          break;
+@@ -1367,7 +1368,7 @@ void cFEStateCreateStep2::updateMonth()
+     cUIListBox* list = static_cast<cUIListBox*>(mpScreen->getObjectByHashName(GetHashValue32("LBMonth")));
+     if (list) {
+         unsigned char index = 0;
+-        list->getEntryByData(reinterpret_cast<void*>(mpAccount->BirthMonth), &index);
++        list->getEntryByData(ps2_ptr_cast<void*>(mpAccount->BirthMonth), &index);
+         list->setCurrentEntryByIndex(index);
+     }
+ }
+@@ -1377,7 +1378,7 @@ void cFEStateCreateStep2::updateDay()
+     cUIListBox* list = static_cast<cUIListBox*>(mpScreen->getObjectByHashName(GetHashValue32("LBDay")));
+     if (list) {
+         unsigned char index = 0;
+-        list->getEntryByData(reinterpret_cast<void*>(mpAccount->BirthDay), &index);
++        list->getEntryByData(ps2_ptr_cast<void*>(mpAccount->BirthDay), &index);
+         list->setCurrentEntryByIndex(index);
+     }
+ }
+@@ -1398,7 +1399,7 @@ void cFEStateCreateStep2::updateGender()
+     cUIListBox* list = static_cast<cUIListBox*>(mpScreen->getObjectByHashName(GetHashValue32("LBGender")));
+     if (list) {
+         unsigned char index = 0;
+-        list->getEntryByData(reinterpret_cast<void*>(mpAccount->Gender), &index);
++        list->getEntryByData(ps2_ptr_cast<void*>(mpAccount->Gender), &index);
+         list->setCurrentEntryByIndex(index);
+     }
+ }
+@@ -1408,7 +1409,7 @@ void cFEStateCreateStep2::updateLegalList()
+     cUIListBox* list = static_cast<cUIListBox*>(mpScreen->getObjectByHashName(GetHashValue32("LBLegalYesNo")));
+     if (list) {
+         unsigned char index = 0;
+-        list->getEntryByData(reinterpret_cast<void*>(static_cast<int>(mpAccount->Legal != 0)), &index);
++        list->getEntryByData(ps2_ptr_cast<void*>(static_cast<int>(mpAccount->Legal != 0)), &index);
+         list->setCurrentEntryByIndex(index);
+     }
+ }
+@@ -1420,7 +1421,7 @@ void cFEStateCreateStep2::initGenderList(cUIListBox* list, int gender)
+     unsigned char index = 0;
+     list->addEntryByStringID(GetHashValue32("kT_CMNMale"), 0);
+     list->addEntryByStringID(GetHashValue32("kT_CMNFemale"), reinterpret_cast<void*>(1));
+-    list->getEntryByData(reinterpret_cast<void*>(static_cast<int>(gender == 0)), &index);
++    list->getEntryByData(ps2_ptr_cast<void*>(static_cast<int>(gender == 0)), &index);
+     list->setCurrentEntryByIndex(index);
+     list->setVisible(true);
+ }
+@@ -1471,14 +1472,14 @@ void cFEStateCreateStep2::initDayList(cUIListBox* list, int month, int year, int
+     char text[16];
+     for (int i = 1; i < days + 1; i++) {
+         sprintf(text, "%d", i);
+-        list->addEntryByAsciiString(text, reinterpret_cast<void*>(i));
++        list->addEntryByAsciiString(text, ps2_ptr_cast<void*>(i));
+     }
+     if (days < day) {
+         day = days;
+         mpAccount->BirthDay = days;
+     }
+     unsigned char index = 0;
+-    list->getEntryByData(reinterpret_cast<void*>(day), &index);
++    list->getEntryByData(ps2_ptr_cast<void*>(day), &index);
+     list->setCurrentEntryByIndex(index);
+     list->setVisible(true);
+ }
 @@ -2124,7 +2125,7 @@ void cFEStateLobbyMenu::onWidgetEvent(cUIThing* widget, unsigned int event)
              if (widget == mChannelLists[i]) {
                  mChannelSelection[i] = static_cast<cUIListBox*>(widget)->mCurrentEntry;
@@ -6341,6 +6878,21 @@ index 91c6077..053404f 100644
 +            joinRoom(ps2_ptr_cast<int>(list->getCurrentEntryData()), 0);
          }
          break;
+     }
+@@ -2536,12 +2537,12 @@ void cFEStateLobbyMenu::fillRoomLists()
+             bool locked = LobbyMan::mLobbyMan->isRoomLocked(i);
+             mpChannelLocks[type]->setVisible(locked);
+         }
+-        list->addEntryByAsciiString(room, reinterpret_cast<void*>(i));
++        list->addEntryByAsciiString(room, ps2_ptr_cast<void*>(i));
+         list->setStatic(false);
+     }
+     for (int i = 0; i < 4; i++) {
+         if (count[i] == 0) {
+-            mChannelLists[i]->addEntryByStringID(GetHashValue32("kT_231NoAvailableRooms"), reinterpret_cast<void*>(-1));
++            mChannelLists[i]->addEntryByStringID(GetHashValue32("kT_231NoAvailableRooms"), ps2_ptr_cast<void*>(-1));
+             mChannelLists[i]->setStatic(true);
+         }
      }
 @@ -2554,7 +2555,7 @@ void cFEStateLobbyMenu::getSelectedRoom(cUIThing* pair)
      for (int i = 0; i < 4; i++) {
@@ -6384,7 +6936,7 @@ index 4686c73..b6461ed 100644
  // On the first gain, fills in the screen name, description and bottom text, then shows one option line per
  // option with its button picture beside it.
 diff --git a/src/fe/festatenetmainmenu.cpp b/src/fe/festatenetmainmenu.cpp
-index d626a4a..59f125d 100644
+index d626a4a..81ba540 100644
 --- a/src/fe/festatenetmainmenu.cpp
 +++ b/src/fe/festatenetmainmenu.cpp
 @@ -40,7 +40,8 @@
@@ -6406,6 +6958,35 @@ index d626a4a..59f125d 100644
              fillResultsRows();
          }
          // fall through: the selection is handled like a focus gain
+@@ -1638,7 +1639,7 @@ void cFEStateStats::fillEventList()
+                 if (mode == 4) {
+                     list->addEntryByStringID(GetHashValue32("kT_CMNBackCountry"), reinterpret_cast<void*>(4));
+                 } else {
+-                    list->addEntryByAsciiString(race->getModeName(mode), reinterpret_cast<void*>(mode));
++                    list->addEntryByAsciiString(race->getModeName(mode), ps2_ptr_cast<void*>(mode));
+                 }
+             }
+             fillCourseList();
+@@ -1651,7 +1652,7 @@ void cFEStateStats::fillEventList()
+                 if (mode == 4) {
+                     list->addEntryByStringID(GetHashValue32("kT_CMNBackCountry"), reinterpret_cast<void*>(4));
+                 } else {
+-                    list->addEntryByAsciiString(race->getModeName(mode), reinterpret_cast<void*>(mode));
++                    list->addEntryByAsciiString(race->getModeName(mode), ps2_ptr_cast<void*>(mode));
+                 }
+             }
+             fillCourseList();
+@@ -1673,8 +1674,8 @@ void cFEStateStats::fillCourseList()
+             list->deleteAllEntries();
+             for (int i = 0; i < 0x1D; i++) {
+                 tStatsCourse course = kStatsCourses[i];
+-                if (reinterpret_cast<void*>(course.Event) == event && course.Mode == Unknown6E0) {
+-                    list->addEntryByAsciiString(race->getLocationName(course.Location), reinterpret_cast<void*>(course.Id));
++                if (ps2_ptr_cast<void*>(course.Event) == event && course.Mode == Unknown6E0) {
++                    list->addEntryByAsciiString(race->getLocationName(course.Location), ps2_ptr_cast<void*>(course.Id));
+                     if (!found) {
+                         found = true;
+                         first = course;
 diff --git a/src/fe/festatenetmessenger.cpp b/src/fe/festatenetmessenger.cpp
 index 99f5e57..5d59ada 100644
 --- a/src/fe/festatenetmessenger.cpp
@@ -6421,7 +7002,7 @@ index 99f5e57..5d59ada 100644
  char D_004A1A28[] = "LOCID";
  char D_004A1A30[] = "SSX3ID";
 diff --git a/src/fe/festateoptions.cpp b/src/fe/festateoptions.cpp
-index 821ff25..7336bc3 100644
+index 821ff25..fdf8aa3 100644
 --- a/src/fe/festateoptions.cpp
 +++ b/src/fe/festateoptions.cpp
 @@ -245,10 +245,10 @@ int CheatToggle(const char* code)
@@ -6436,6 +7017,15 @@ index 821ff25..7336bc3 100644
 +                playList |= 1ULL << song;
              }
              reward->setPlayList(0, i, playList);
+         }
+@@ -543,7 +543,7 @@ void cFEStateOptionsGame::onCreateScreen()
+             language->addEntryByStringID(GetHashValue32("kT_LANGGerman"), reinterpret_cast<void*>(2));
+             language->addEntryByStringID(GetHashValue32("kT_LANGSpanish"), reinterpret_cast<void*>(3));
+             unsigned char index;
+-            if (language->getEntryByData(reinterpret_cast<void*>(options->getOptions().iLanguage), &index)) {
++            if (language->getEntryByData(ps2_ptr_cast<void*>(options->getOptions().iLanguage), &index)) {
+                 language->setCurrentEntryByIndex(index);
+             }
          }
 @@ -620,8 +620,8 @@ void cFEStateOptionsGame::onPopupEvent(cUIState* popup, unsigned int event)
              }
@@ -6479,6 +7069,42 @@ index 821ff25..7336bc3 100644
          } else if (widget->getHashName() == GetHashValue32("2sl")) {
              unsigned char value = static_cast<cUISlider*>(widget)->getValue();
              cBEOptionInterface::mOption.iRadioBigVolume = value;
+@@ -893,7 +893,7 @@ void cFEStateOptionsSound::updateWidget()
+         speaker->addEntryByStringID(GetHashValue32("kT_20SpeakerMono"), reinterpret_cast<void*>(2));
+         speaker->addEntryByStringID(GetHashValue32("kT_20SpeakerDTS"), reinterpret_cast<void*>(3));
+         unsigned char index;
+-        if (speaker->getEntryByData(reinterpret_cast<void*>(cAudioInterface::bxAudio()->GetCurrentSoundMode()), &index)) {
++        if (speaker->getEntryByData(ps2_ptr_cast<void*>(cAudioInterface::bxAudio()->GetCurrentSoundMode()), &index)) {
+             speaker->setCurrentEntryByIndex(index);
+         }
+     }
+@@ -921,7 +921,7 @@ void cFEStateOptionsSound::updateWidget()
+         djSpeech->addEntryByStringID(GetHashValue32("kT_CMNOff"), reinterpret_cast<void*>(0));
+         djSpeech->addEntryByStringID(GetHashValue32("kT_CMNOn"), reinterpret_cast<void*>(1));
+         unsigned char index;
+-        if (djSpeech->getEntryByData(reinterpret_cast<void*>(options->getOptions().iUseDJSpeech), &index)) {
++        if (djSpeech->getEntryByData(ps2_ptr_cast<void*>(options->getOptions().iUseDJSpeech), &index)) {
+             djSpeech->setCurrentEntryByIndex(index);
+         }
+         cAudioInterface::bxAudio()->SetUseDJSpeech(options->getOptions().iUseDJSpeech);
+@@ -932,7 +932,7 @@ void cFEStateOptionsSound::updateWidget()
+         arcade->addEntryByStringID(GetHashValue32("kT_CMNOff"), reinterpret_cast<void*>(0));
+         arcade->addEntryByStringID(GetHashValue32("kT_CMNOn"), reinterpret_cast<void*>(1));
+         unsigned char index;
+-        if (arcade->getEntryByData(reinterpret_cast<void*>(options->getOptions().iUseArcadeSFX), &index)) {
++        if (arcade->getEntryByData(ps2_ptr_cast<void*>(options->getOptions().iUseArcadeSFX), &index)) {
+             arcade->setCurrentEntryByIndex(index);
+         }
+         cAudioInterface::bxAudio()->SetArcadeSFX(options->getOptions().iUseArcadeSFX);
+@@ -945,7 +945,7 @@ void cFEStateOptionsSound::updateWidget()
+             voip->addEntryByStringID(GetHashValue32("kT_CMNOff"), reinterpret_cast<void*>(0));
+             voip->addEntryByStringID(GetHashValue32("kT_CMNOn"), reinterpret_cast<void*>(1));
+             unsigned char index;
+-            if (voip->getEntryByData(reinterpret_cast<void*>(options->getOptions().iUseVOIP), &index)) {
++            if (voip->getEntryByData(ps2_ptr_cast<void*>(options->getOptions().iUseVOIP), &index)) {
+                 voip->setCurrentEntryByIndex(index);
+             }
+         }
 @@ -1207,10 +1207,10 @@ void cFEStateOptionsController::onWidgetEvent(cUIThing* widget, unsigned int eve
                  vibratePad(1, 0.0f, 0.0f);
              }
@@ -6492,6 +7118,34 @@ index 821ff25..7336bc3 100644
              displayPadConfig(list->getCurrentEntryData() == 0);
          }
          gControllerOptionsChanged = 1;
+@@ -1258,23 +1258,23 @@ void cFEStateOptionsController::updateWidget()
+     unsigned char index[4];
+     cUIListBox* list = static_cast<cUIListBox*>(mpScreen->getObjectByHashName(GetHashValue32("1lb")));
+     if (list) {
+-        list->getEntryByData(reinterpret_cast<void*>(players->getUseDualShock(0)), &index[0]);
++        list->getEntryByData(ps2_ptr_cast<void*>(players->getUseDualShock(0)), &index[0]);
+         list->setCurrentEntryByIndex(index[0]);
+     }
+     list = static_cast<cUIListBox*>(mpScreen->getObjectByHashName(GetHashValue32("2lb")));
+     if (list) {
+-        list->getEntryByData(reinterpret_cast<void*>(players->getUseDualShock(1)), &index[1]);
++        list->getEntryByData(ps2_ptr_cast<void*>(players->getUseDualShock(1)), &index[1]);
+         list->setCurrentEntryByIndex(index[1]);
+     }
+     list = static_cast<cUIListBox*>(mpScreen->getObjectByHashName(GetHashValue32("3lb")));
+     if (list) {
+-        list->getEntryByData(reinterpret_cast<void*>(players->getControllerMapping(0)), &index[2]);
++        list->getEntryByData(ps2_ptr_cast<void*>(players->getControllerMapping(0)), &index[2]);
+         list->setCurrentEntryByIndex(index[2]);
+         displayPadConfig(players->getControllerMapping(0) == 0);
+     }
+     list = static_cast<cUIListBox*>(mpScreen->getObjectByHashName(GetHashValue32("4lb")));
+     if (list) {
+-        list->getEntryByData(reinterpret_cast<void*>(players->getControllerMapping(1)), &index[3]);
++        list->getEntryByData(ps2_ptr_cast<void*>(players->getControllerMapping(1)), &index[3]);
+         list->setCurrentEntryByIndex(index[3]);
+     }
+ }
 @@ -1339,8 +1339,8 @@ void cFEStateOptionsController::vibratePad(char player, float strength1, float s
      }
      if (device->numActuators() == 2) {
@@ -6503,6 +7157,19 @@ index 821ff25..7336bc3 100644
      }
  }
  
+diff --git a/src/fe/festateoptions.h b/src/fe/festateoptions.h
+index 9de342b..d0346d4 100644
+--- a/src/fe/festateoptions.h
++++ b/src/fe/festateoptions.h
+@@ -252,7 +252,7 @@ inline int cFEPopupOptionReset::onWidgetMenu(cUIMenu* menu, unsigned int message
+ 
+ inline void* cFEPopupOptionReset::getData(int index)
+ {
+-    return (void*)mAccept;
++    return ps2_ptr_cast<void*>(mAccept);
+ }
+ // These use string literals, static data or other headers, so the real build (which links every function
+ // from asm) only gets the declarations (docs/data_sections.md).
 diff --git a/src/fe/festateprofile.cpp b/src/fe/festateprofile.cpp
 index 44d35f1..5f1a138 100644
 --- a/src/fe/festateprofile.cpp
@@ -6597,7 +7264,7 @@ index 9d6e108..fe42e38 100644
  char D_004A1618[] = "QNAText";
  char D_004A1620[] = "moby";
 diff --git a/src/fe/festateruleselect.cpp b/src/fe/festateruleselect.cpp
-index eea53d5..e24c378 100644
+index eea53d5..dd6ca0a 100644
 --- a/src/fe/festateruleselect.cpp
 +++ b/src/fe/festateruleselect.cpp
 @@ -34,7 +34,8 @@
@@ -6620,6 +7287,28 @@ index eea53d5..e24c378 100644
  char D_004A1740[] = "w11";
  char D_004A1748[] = "w21";
  char D_004A1750[] = "box1";
+@@ -156,9 +158,9 @@ void cFEStateRuleSelect::setupMenu(signed char first)
+                 listBox->addEntryByAsciiString("5s", reinterpret_cast<void*>(5));
+                 listBox->addEntryByAsciiString("3s", reinterpret_cast<void*>(3));
+                 listBox->addEntryByStringID(GetHashValue32("kT_CMNOff"), reinterpret_cast<void*>(0));
+-                listBox->addEntryByAsciiString("-3s", reinterpret_cast<void*>(-3));
+-                listBox->addEntryByAsciiString("-5s", reinterpret_cast<void*>(-5));
+-                listBox->addEntryByAsciiString("-10s", reinterpret_cast<void*>(-10));
++                listBox->addEntryByAsciiString("-3s", ps2_ptr_cast<void*>(-3));
++                listBox->addEntryByAsciiString("-5s", ps2_ptr_cast<void*>(-5));
++                listBox->addEntryByAsciiString("-10s", ps2_ptr_cast<void*>(-10));
+                 break;
+             case 5:
+                 listBox->addEntryByAsciiString("0", reinterpret_cast<void*>(0));
+@@ -176,7 +178,7 @@ void cFEStateRuleSelect::setupMenu(signed char first)
+             }
+             if (rule != 0) {
+                 unsigned char selected;
+-                listBox->getEntryByData(reinterpret_cast<void*>(getBEData(rule)), &selected);
++                listBox->getEntryByData(ps2_ptr_cast<void*>(getBEData(rule)), &selected);
+                 listBox->setCurrentEntryByIndex(selected);
+             } else {
+                 listBox->setVisible(false);
 @@ -316,7 +318,7 @@ void cFEStateRuleSelect::onWidgetEvent(cUIThing* widget, unsigned int event)
          case cUIState::kONCHANGE: {
              cUIListBox* listBox = static_cast<cUIListBox*>(widget);
@@ -6642,6 +7331,33 @@ index eea53d5..e24c378 100644
  }
  
  void cBraggingRightsMenu::setMenuItemColor()
+@@ -743,7 +747,7 @@ void cFEStateBraggingRights::onCreateScreen()
+             case 6:
+                 listBox->addEntryByStringID(GetHashValue32("kT_CMNNo"), reinterpret_cast<void*>(0));
+                 listBox->addEntryByStringID(GetHashValue32("kT_CMNYes"), reinterpret_cast<void*>(1));
+-                listBox->getEntryByData(reinterpret_cast<void*>(getBEData(player, mpGameEventMapping[row])), &index);
++                listBox->getEntryByData(ps2_ptr_cast<void*>(getBEData(player, mpGameEventMapping[row])), &index);
+                 listBox->setCurrentEntryByIndex(index);
+                 break;
+             case 0:
+@@ -752,7 +756,7 @@ void cFEStateBraggingRights::onCreateScreen()
+                 listBox->addEntryByAsciiString("10s", reinterpret_cast<void*>(10));
+                 listBox->addEntryByAsciiString("15s", reinterpret_cast<void*>(15));
+                 listBox->addEntryByAsciiString("20s", reinterpret_cast<void*>(20));
+-                listBox->getEntryByData(reinterpret_cast<void*>(getBEData(player, mpGameEventMapping[row])), &index);
++                listBox->getEntryByData(ps2_ptr_cast<void*>(getBEData(player, mpGameEventMapping[row])), &index);
+                 listBox->setCurrentEntryByIndex(index);
+                 break;
+             case 7:
+@@ -761,7 +765,7 @@ void cFEStateBraggingRights::onCreateScreen()
+                 listBox->addEntryByAsciiString("5000", reinterpret_cast<void*>(5000));
+                 listBox->addEntryByAsciiString("10000", reinterpret_cast<void*>(10000));
+                 listBox->addEntryByAsciiString("15000", reinterpret_cast<void*>(15000));
+-                listBox->getEntryByData(reinterpret_cast<void*>(getBEData(player, mpGameEventMapping[row])), &index);
++                listBox->getEntryByData(ps2_ptr_cast<void*>(getBEData(player, mpGameEventMapping[row])), &index);
+                 listBox->setCurrentEntryByIndex(index);
+                 break;
+             }
 @@ -999,13 +1003,13 @@ void cFEStateBraggingRights::onWidgetEvent(cUIThing* widget, unsigned int event)
          if (online) {
              cSetupMan* setup = cSetupMan::mSetupMan;
@@ -6882,7 +7598,7 @@ index 050a382..4820ac6 100644
  char D_004A2410[] = "points";
  char D_004A2418[] = "ngca";
 diff --git a/src/fe/ovstatepause.cpp b/src/fe/ovstatepause.cpp
-index fb3bf5d..f26cb35 100644
+index fb3bf5d..cb74865 100644
 --- a/src/fe/ovstatepause.cpp
 +++ b/src/fe/ovstatepause.cpp
 @@ -40,7 +40,8 @@
@@ -6895,6 +7611,51 @@ index fb3bf5d..f26cb35 100644
  char D_004A2470[] = "Menu";
  char D_004A2478[] = "NewMail";
  char D_004A2480[] = "help0";
+@@ -529,7 +530,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+         listBox->addEntryByStringID(GetHashValue32("kT_CMNHUDFull"), reinterpret_cast<void*>(0));
+         listBox->addEntryByStringID(GetHashValue32("kT_CMNHUDMinimal"), reinterpret_cast<void*>(1));
+         listBox->addEntryByStringID(GetHashValue32("kT_CMNHUDNone"), reinterpret_cast<void*>(2));
+-        if (listBox->getEntryByData(reinterpret_cast<void*>(options->getOptions().iHUDDetail), &index)) {
++        if (listBox->getEntryByData(ps2_ptr_cast<void*>(options->getOptions().iHUDDetail), &index)) {
+             listBox->setCurrentEntryByIndex(index);
+         }
+     }
+@@ -539,7 +540,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+         listBox->addEntryByStringID(GetHashValue32("kT_OVRCMNMid"), reinterpret_cast<void*>(0x3D));
+         listBox->addEntryByStringID(GetHashValue32("kT_OVRCMNFar"), reinterpret_cast<void*>(0x3E));
+         if (listBox->getEntryByData(
+-                reinterpret_cast<void*>(SSXApp->getGame()->ViewMan->getView(0)->getChaseController()->getLatestAlgoType()),
++                ps2_ptr_cast<void*>(SSXApp->getGame()->ViewMan->getView(0)->getChaseController()->getLatestAlgoType()),
+                 &index)) {
+             listBox->setCurrentEntryByIndex(index);
+         }
+@@ -560,7 +561,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+         listBox->addEntryByStringID(GetHashValue32("kT_OVRCMNFar"), reinterpret_cast<void*>(0x3E));
+         cGameViewMan* views = SSXApp->getGame()->ViewMan;
+         if (views->getNumView() >= 2) {
+-            if (listBox->getEntryByData(reinterpret_cast<void*>(views->getView(1)->getChaseController()->getLatestAlgoType()),
++            if (listBox->getEntryByData(ps2_ptr_cast<void*>(views->getView(1)->getChaseController()->getLatestAlgoType()),
+                                         &index)) {
+                 listBox->setCurrentEntryByIndex(index);
+             }
+@@ -598,7 +599,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+         listBox->addEntryByStringID(GetHashValue32("kT_CMNOff"), reinterpret_cast<void*>(0));
+         listBox->addEntryByStringID(GetHashValue32("kT_CMNOn"), reinterpret_cast<void*>(1));
+         unsigned char entry;
+-        if (listBox->getEntryByData(reinterpret_cast<void*>(options->getOptions().iUseDJSpeech), &entry)) {
++        if (listBox->getEntryByData(ps2_ptr_cast<void*>(options->getOptions().iUseDJSpeech), &entry)) {
+             listBox->setCurrentEntryByIndex(entry);
+         }
+         cAudioInterface::bxAudio()->SetUseDJSpeech(options->getOptions().iUseDJSpeech);
+@@ -608,7 +609,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+         listBox->addEntryByStringID(GetHashValue32("kT_CMNOff"), reinterpret_cast<void*>(0));
+         listBox->addEntryByStringID(GetHashValue32("kT_CMNOn"), reinterpret_cast<void*>(1));
+         unsigned char entry;
+-        if (listBox->getEntryByData(reinterpret_cast<void*>(options->getOptions().iUseArcadeSFX), &entry)) {
++        if (listBox->getEntryByData(ps2_ptr_cast<void*>(options->getOptions().iUseArcadeSFX), &entry)) {
+             listBox->setCurrentEntryByIndex(entry);
+         }
+         cAudioInterface::bxAudio()->SetArcadeSFX(options->getOptions().iUseArcadeSFX);
 @@ -713,11 +714,11 @@ void cOVState_PAUSE_OPTIONS::onWidgetEvent(cUIThing* widget, unsigned int event)
              cBEOptionInterface::mOption.iHUDDetail = static_cast<cUIListBox*>(widget)->mCurrentEntry;
          } else if (widget->getHashName() == GetHashValue32("1lb")) {
@@ -7300,7 +8061,7 @@ index b685d71..4208e19 100644
  // Draws the big radio box at HUD element 60: the background (the left, middle and right pieces of mpGenTexElem[20]
  // to [22]), sliding in while mBigRadioBkgdAnimFrame is under 1, then the text lines, the first one in the HUD
 diff --git a/src/inline/ps2graphicsman_3950C0.cpp b/src/inline/ps2graphicsman_3950C0.cpp
-index 34f5a98..861b756 100644
+index 34f5a98..5ef7cf9 100644
 --- a/src/inline/ps2graphicsman_3950C0.cpp
 +++ b/src/inline/ps2graphicsman_3950C0.cpp
 @@ -77,11 +77,50 @@ cPS2GraphicsMan::cPS2GraphicsMan()
@@ -7329,8 +8090,8 @@ index 34f5a98..861b756 100644
 +        int unknown = deferMan->mCurViewState;
 +        // The packet is written through the uncached alias of the packet array (address | 0x30000000), so the index
 +        // is added to the aliased address.
-+        tDeferPacket* packet = reinterpret_cast<tDeferPacket*>(
-+            (deferMan->mNumSubmitDMA++ << 7) + (ps2_ptr_cast<unsigned int>(deferMan->Packets) | 0x30000000));
++        tDeferPacket* packet = ps2_ptr_cast<tDeferPacket*>(
++            reinterpret_cast<char*>(deferMan->Packets) + (deferMan->mNumSubmitDMA++ << 7));
 +        packet->DrawState = *drawState;
 +        packet->Start = start;
 +        packet->End = end;
@@ -7446,7 +8207,7 @@ index 34f5a98..861b756 100644
 +}
  
 diff --git a/src/inline/ps2graphicsman_396B40.cpp b/src/inline/ps2graphicsman_396B40.cpp
-index d1d1a37..03872a0 100644
+index d1d1a37..bddad4a 100644
 --- a/src/inline/ps2graphicsman_396B40.cpp
 +++ b/src/inline/ps2graphicsman_396B40.cpp
 @@ -13,10 +13,10 @@ void cPS2GraphicsMan::InitCharMatrices(float scale)
@@ -7457,8 +8218,8 @@ index d1d1a37..03872a0 100644
 -    unsigned long* packet = UNCACHED_ACCEL(unsigned long*, VifPtr);
 -    packet[0] = DMA_TAG_RET | 12;
 -    packet[2] = (unsigned long)VIF_FLUSHE << 32;
-+    state2->UnknownC = (state2->UnknownC & 0xC0000000) | ((unsigned int)(uintptr_t)VifPtr & addressMask);
-+    uint64_t* packet = (uint64_t*)((unsigned int)(uintptr_t)VifPtr | 0x30000000);
++    state2->UnknownC = (state2->UnknownC & 0xC0000000) | (ps2_ptr_cast<unsigned int>(VifPtr) & addressMask);
++    uint64_t* packet = VifPtr; // PORT: was through the uncached alias (| 0x30000000)
 +    packet[0] = 0x6000000C;
 +    packet[2] = (uint64_t)0x8000 << 45;
      packet[3] = 0x6C0A000701000101;
@@ -7469,10 +8230,10 @@ index d1d1a37..03872a0 100644
      }
      packet[20] = 0;
 -    packet[21] = (unsigned long)(VU_ADDR(D_1150) | VIF_MSCAL) << 32;
-+    packet[21] = (uint64_t)(((unsigned int)(uintptr_t)D_1150 >> 3) | 0x14000000) << 32;
++    packet[21] = (uint64_t)((ps2_ptr_cast<unsigned int>(D_1150) >> 3) | 0x14000000) << 32;
      packet += 22;
 -    VifPtr = (unsigned long*)((unsigned int)packet & 0x0FFFFFFF);
-+    VifPtr = (uint64_t*)((unsigned int)(uintptr_t)packet & 0x0FFFFFFF);
++    VifPtr = packet;
  }
  
  #include "render/ps2graphicsman.h"
@@ -7762,6 +8523,19 @@ index 9ee421f..3cf2dff 100644
  
  // Allocated with the script heap.
  class cScriptMemOp {
+diff --git a/src/intersect/intersect.cpp b/src/intersect/intersect.cpp
+index e02fc9e..21e75ff 100644
+--- a/src/intersect/intersect.cpp
++++ b/src/intersect/intersect.cpp
+@@ -51,7 +51,7 @@ int intersect::instanceIntersect(cWorldIntersectType& test, tInstanceRecord* ins
+         }
+     }
+     tModelRecord* model = inst->m_pModel;
+-    tMeshHeirarchyRecord* mesh = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+     float s = inst->m_fScale;
+     t4Vector scale;
+     scale.x = s;
 diff --git a/src/intersect/intersect_init.cpp b/src/intersect/intersect_init.cpp
 index b1598b5..7e41e85 100644
 --- a/src/intersect/intersect_init.cpp
@@ -7949,6 +8723,21 @@ index 3910256..8417b72 100644
      virtual bool IsInBoxTransformed(const t3Vector& min, const t3Vector& max) const;
  
      // Whether the sphere reaches the plane through point with this normal; dist is the centre's distance from it.
+diff --git a/src/lib/ioprpc/ioprpc.c b/src/lib/ioprpc/ioprpc.c
+index 3f7a512..3025d53 100644
+--- a/src/lib/ioprpc/ioprpc.c
++++ b/src/lib/ioprpc/ioprpc.c
+@@ -35,8 +35,8 @@ void IopRpcInit()
+ {
+     _IopRpc_bUp = 1;
+     func_00426B48(&_IopRpc_Client2, 0x237, 0);
+-    _IopRpc_pRecv = (int*)(((unsigned int)_IopRpc_RecvBuf & 0x0FFFFFFF) | 0x20000000); // the uncached address
+-    IopRpcCall(0, (int)_IopRpc_pRecv, 0, _IopRpc_RecvData, 0x80);
++    _IopRpc_pRecv = PS2_INT2PTR(int*, _IopRpc_RecvBuf); // PORT: was its uncached address (| 0x20000000)
++    IopRpcCall(0, PS2_PTR2INT(_IopRpc_pRecv), 0, _IopRpc_RecvData, 0x80);
+ }
+ 
+ // Marks the RPC as down.
 diff --git a/src/lib/path/pathcontrol.cpp b/src/lib/path/pathcontrol.cpp
 index 1cb8666..c7ce6b3 100644
 --- a/src/lib/path/pathcontrol.cpp
@@ -7966,7 +8755,7 @@ index 1cb8666..c7ce6b3 100644
      if (inited == 0 || pflock != 0 || PATHI_switchproject(-1) == 0) {
          return -18;
 diff --git a/src/lib/path/pathevent.cpp b/src/lib/path/pathevent.cpp
-index 051d0f9..4405e68 100644
+index 051d0f9..3e11a5b 100644
 --- a/src/lib/path/pathevent.cpp
 +++ b/src/lib/path/pathevent.cpp
 @@ -159,7 +159,10 @@ void PATHI_releaseevent(int index, PATHEVENTRESULT result)
@@ -7986,7 +8775,7 @@ index 051d0f9..4405e68 100644
          }
      } else if (eventrelease) {
 -        eventrelease((int)event, result);
-+        eventrelease((int)(uintptr_t)event, result);
++        eventrelease(ps2_ptr_cast<int>(event), result);
      }
      project = pfstate;
      project->Events[index] = 0;
@@ -8041,7 +8830,7 @@ index 3c0dec9..217acc5 100644
  struct SNDPLAYOPTS;
  
 diff --git a/src/lib/path/pathinit.cpp b/src/lib/path/pathinit.cpp
-index 33d3a9c..f3aa075 100644
+index 33d3a9c..d9feb00 100644
 --- a/src/lib/path/pathinit.cpp
 +++ b/src/lib/path/pathinit.cpp
 @@ -98,13 +98,14 @@ int PATH_addmapfile(char* pmap)
@@ -8085,7 +8874,7 @@ index 33d3a9c..f3aa075 100644
      pflock = 0;
      pfstate = 0;
 -    return (int)track;
-+    return (int)(uintptr_t)track;
++    return ps2_ptr_cast<int>(track);
  }
  
  static inline int bitClear(int value)
@@ -8103,10 +8892,21 @@ index 33d3a9c..f3aa075 100644
              }
          }
 -        ret = pathxSND_loadbank(track->Sound, (int)track->Path, index, handle);
-+        ret = pathxSND_loadbank(track->Sound, (int)(uintptr_t)track->Path, index, handle);
++        ret = pathxSND_loadbank(track->Sound, ps2_ptr_cast<int>(track->Path), index, handle);
      }
      pflock = 0;
      pfstate = 0;
+@@ -426,8 +427,8 @@ void func_003D3010(void)
+ 
+ void PATH_setcallbacks(int songprogress_, int eventrelease_)
+ {
+-    songprogress = (void (*)(int, int))songprogress_;
+-    eventrelease = (void (*)(int, int))eventrelease_;
++    songprogress = ps2_ptr_cast<void (*)(int, int)>(songprogress_);
++    eventrelease = ps2_ptr_cast<void (*)(int, int)>(eventrelease_);
+ }
+ 
+ int PATH_getplayer(int trackhandle)
 @@ -442,7 +443,7 @@ int PATH_getplayer(int trackhandle)
  // A buffer size for a stream with count request records, rounded to 16 bytes with 16 to spare.
  int PATH_streammemsize(int count, int unknown)
@@ -8117,7 +8917,7 @@ index 33d3a9c..f3aa075 100644
      return size / 16 * 16 + 16;
  }
 diff --git a/src/lib/path/pathnode.cpp b/src/lib/path/pathnode.cpp
-index 9d8bb78..1d96f65 100644
+index 9d8bb78..10f7b47 100644
 --- a/src/lib/path/pathnode.cpp
 +++ b/src/lib/path/pathnode.cpp
 @@ -322,7 +322,10 @@ void PATHI_seeknextnode(int index)
@@ -8141,6 +8941,15 @@ index 9d8bb78..1d96f65 100644
              memset(&event, 0, 0x10);
              memset(&action, 0, 0x10);
              if (pfstate->MasterTrack >= 0) {
+@@ -562,7 +565,7 @@ int PATHI_sampleoffset(int index)
+ int PATHI_timeremaining(int trackhandle, int* out)
+ {
+     PATHBEATINFO info;
+-    if (PATHI_beatinfo((PATHTRACK*)trackhandle, &info) < 0) {
++    if (PATHI_beatinfo(ps2_ptr_cast<PATHTRACK*>(trackhandle), &info) < 0) {
+         info.BeatDuration = 0;
+         info.BeatRemaining = 0xFFFFFFFF;
+     }
 diff --git a/src/lib/spch/spchbank.c b/src/lib/spch/spchbank.c
 index c46ebc2..2878d3e 100644
 --- a/src/lib/spch/spchbank.c
@@ -8257,9 +9066,18 @@ index c76461e..8a58e24 100644
      for (i = 0; i < 8; i++) {
          gVoxInGame[(int)i].id = 0xFFFF;
 diff --git a/src/lib/spch/spchpick.c b/src/lib/spch/spchpick.c
-index d451ace..d3ede78 100644
+index d451ace..252e2f2 100644
 --- a/src/lib/spch/spchpick.c
 +++ b/src/lib/spch/spchpick.c
+@@ -429,7 +429,7 @@ static __inline__ int Unk_getPhraseBank(EventSpec* key, int* table, UnkBankRef*
+     case 2: {
+         int* entry;
+         int bank = iSPCH_FindBank(id);
+-        entry = (int*)(sel * 4 + (int)table);
++        entry = PS2_INT2PTR(int*, (sel * 4 + PS2_PTR2INT(table)));
+         if (iSPCH_TestSubBankBounds(bank, *entry)) {
+             out->sub = *(unsigned short*)entry;
+         } else {
 @@ -783,7 +783,7 @@ void iSPCH_InitSentenceChoice(void) {
  
  
@@ -8379,7 +9197,7 @@ index 9265324..d28bdfc 100644
  
  void iSPCH_DisposeBanks(void);
 diff --git a/src/lib/spch/spchrslv.c b/src/lib/spch/spchrslv.c
-index 29e954e..eb8ac6d 100644
+index 29e954e..13f780e 100644
 --- a/src/lib/spch/spchrslv.c
 +++ b/src/lib/spch/spchrslv.c
 @@ -5,7 +5,7 @@
@@ -8409,8 +9227,24 @@ index 29e954e..eb8ac6d 100644
      int result = 0;
  
      if (b < 8) {
+@@ -81,7 +81,7 @@ int SPCH_RemoveEventDB(int key, int value) {
+         return 0;
+     }
+     for (i = 0; i < 8; i++) {
+-        if ((int)gEventDats[i].bank == key && gEventDats[i].value == value) {
++        if (PS2_PTR2INT(gEventDats[i].bank) == key && gEventDats[i].value == value) {
+             gEventDats[i].bank = 0;
+             return 1;
+         }
+@@ -91,5 +91,5 @@ int SPCH_RemoveEventDB(int key, int value) {
+ 
+ 
+ int SPCH_ResolveData(int a) {
+-    return iSPCH_BindData((VoxDat*)a, 0);
++    return iSPCH_BindData(PS2_INT2PTR(VoxDat*, a), 0);
+ }
 diff --git a/src/lib/spch/spchrule.c b/src/lib/spch/spchrule.c
-index 8d3808d..c19456e 100644
+index 8d3808d..9ede976 100644
 --- a/src/lib/spch/spchrule.c
 +++ b/src/lib/spch/spchrule.c
 @@ -20,9 +20,10 @@ typedef struct {
@@ -8447,6 +9281,15 @@ index 8d3808d..c19456e 100644
      int key;
      int result = 0;
      int miss = 0;
+@@ -129,7 +130,7 @@ int iSPCH_GetRuleSettings(int a, UnkRecordHead* rec, int* args, unsigned char* m
+                 int (*cb)(int, int, int, int) = (int (*)(int, int, int, int))gCallbacks[1];
+                 int id = t.a;
+                 if (cb != 0) {
+-                    r = cb(a, id, arg, key);
++                    r = cb(PS2_PTR2INT(a), id, arg, key);
+                 } else {
+                     r = -1;
+                 }
 diff --git a/src/lib/spch/spchsamp.c b/src/lib/spch/spchsamp.c
 index 41df02e..8ffd90c 100644
 --- a/src/lib/spch/spchsamp.c
@@ -8462,6 +9305,19 @@ index 41df02e..8ffd90c 100644
      }
      return result;
  }
+diff --git a/src/lib/usbkbd/usbkbd.c b/src/lib/usbkbd/usbkbd.c
+index eaa40d9..75f020e 100644
+--- a/src/lib/usbkbd/usbkbd.c
++++ b/src/lib/usbkbd/usbkbd.c
+@@ -317,7 +317,7 @@ void UsbKbdUpdate(void)
+ 
+ struct tKbRead* UsbKbdFetch(int index)
+ {
+-    struct tKbRead* entry = (struct tKbRead*)(index * sizeof(struct tKbRead) + (int)usbkbdstate.UnknownA8);
++    struct tKbRead* entry = PS2_INT2PTR(struct tKbRead*, (index * sizeof(struct tKbRead) + PS2_PTR2INT(usbkbdstate.UnknownA8)));
+     if (entry->Ready == 1) {
+         entry->Ready = 0;
+         return &usbkbdstate.UnknownA8[index];
 diff --git a/src/luno/lunotable.h b/src/luno/lunotable.h
 index 6430d11..7325f05 100644
 --- a/src/luno/lunotable.h
@@ -8498,6 +9354,21 @@ index 975db2f..b6352ae 100644
  char D_004A2DF0[] = "Enable";
  char D_004A2DF8[] = "Recalc";
  char D_004A2E00[] = "Save";
+diff --git a/src/main/crowdman2d.cpp b/src/main/crowdman2d.cpp
+index 61c8f61..ec3e47c 100644
+--- a/src/main/crowdman2d.cpp
++++ b/src/main/crowdman2d.cpp
+@@ -148,8 +148,8 @@ void cCrowdMan2d::setCrowdMaterial(tResourceID id, int mesh, int context)
+     tInstanceRecord* instance = cObjectInterface::getWorld()->getInstanceResource(id);
+     if (instance != 0) {
+         tModelRecord* model = instance->m_pModel;
+-        tMaterialID* list = reinterpret_cast<tMaterialBlockRecord*>(instance->m_MaterialBlock)->m_Materials;
+-        tMeshHeirarchyRecord* meshes = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++        tMaterialID* list = ps2_ptr_cast<tMaterialBlockRecord*>(instance->m_MaterialBlock)->m_Materials;
++        tMeshHeirarchyRecord* meshes = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+         if (mesh < model->m_iNumMeshes) {
+             tMeshRecord* record = meshes[mesh].m_Mesh.m_pMesh;
+             if (context < record->m_iNumContexts) {
 diff --git a/src/main/game.cpp b/src/main/game.cpp
 index 86f688d..2a7a939 100644
 --- a/src/main/game.cpp
@@ -9028,34 +9899,38 @@ index 7e4a025..143d00e 100644
  char D_004A2CD8[] = "PROG2 y";
  char D_004A2CE0[] = "PROG2 z";
 diff --git a/src/mem/memalloc.cpp b/src/mem/memalloc.cpp
-index 33ffe46..05c55ec 100644
+index 33ffe46..29a60ba 100644
 --- a/src/mem/memalloc.cpp
 +++ b/src/mem/memalloc.cpp
-@@ -111,11 +111,11 @@ void* _MEM_allocaligna(const char* name, int size, int align, int offset, int fl
+@@ -110,12 +110,12 @@ void* _MEM_allocaligna(const char* name, int size, int align, int offset, int fl
+             save.next = block->next;
              save.prev = block->prev;
              if (fromTop) {
-                 result = reinterpret_cast<char*>(
+-                result = reinterpret_cast<char*>(
 -                    ((reinterpret_cast<int>(block) + blocksize - length + offset) & ~blockmask) - offset);
++                result = ps2_ptr_cast<char*>(
 +                    ((ps2_ptr_cast<int>(block) + blocksize - length + offset) & ~blockmask) - offset);
                  rest = reinterpret_cast<MEMBLOCK*>(block);
              } else {
                  char* start = reinterpret_cast<char*>(block) + (blockmask + sizeof(MEMBLOCK));
 -                result = reinterpret_cast<char*>(((reinterpret_cast<int>(start) + offset) & ~blockmask) - offset);
-+                result = reinterpret_cast<char*>(((ps2_ptr_cast<int>(start) + offset) & ~blockmask) - offset);
++                result = ps2_ptr_cast<char*>(((ps2_ptr_cast<int>(start) + offset) & ~blockmask) - offset);
              }
              // The block handed out reuses `block`: retail keeps the found block and this one in the same saved
              // register (s0), which also spills size, align and offset as it does.
-@@ -154,7 +154,7 @@ void* _MEM_allocaligna(const char* name, int size, int align, int offset, int fl
+@@ -153,8 +153,8 @@ void* _MEM_allocaligna(const char* name, int size, int align, int offset, int fl
+                     free->signature = 0x4246;
                      free->type |= 0x4000;
                  } else {
-                     rest = reinterpret_cast<MEMBLOCK*>(
+-                    rest = reinterpret_cast<MEMBLOCK*>(
 -                        (reinterpret_cast<int>(result) + length + alignmask) & ~alignmask);
++                    rest = ps2_ptr_cast<MEMBLOCK*>(
 +                        (ps2_ptr_cast<int>(result) + length + alignmask) & ~alignmask);
                      block->next->prev = rest;
                      block->prev->next = reinterpret_cast<MEMBLOCK*>(block);
                      MEM_initblock(rest, 0, 0, 0, 0, reinterpret_cast<MEMBLOCK*>(block), block->next);
 diff --git a/src/mem/memclass.cpp b/src/mem/memclass.cpp
-index e2e88c0..87cef6e 100644
+index e2e88c0..f6bd590 100644
 --- a/src/mem/memclass.cpp
 +++ b/src/mem/memclass.cpp
 @@ -3,7 +3,8 @@
@@ -9073,7 +9948,7 @@ index e2e88c0..87cef6e 100644
      MEMBLOCK* bottom = reinterpret_cast<MEMBLOCK*>(mem);
      MEMCLASS* cls = reinterpret_cast<MEMCLASS*>(bottom + 1);
 -    MEMBLOCK* block = reinterpret_cast<MEMBLOCK*>(((reinterpret_cast<int>(reinterpret_cast<char*>(bottom) + (headerSize + 0x60)) + 0x30 + (alignment - 1)) & -alignment) - 0x10);
-+    MEMBLOCK* block = reinterpret_cast<MEMBLOCK*>(((ps2_ptr_cast<int>(reinterpret_cast<char*>(bottom) + (headerSize + 0x60)) + 0x30 + (alignment - 1)) & -alignment) - 0x10);
++    MEMBLOCK* block = ps2_ptr_cast<MEMBLOCK*>(((ps2_ptr_cast<int>(reinterpret_cast<char*>(bottom) + (headerSize + 0x60)) + 0x30 + (alignment - 1)) & -alignment) - 0x10);
      MEMBLOCK* top = reinterpret_cast<MEMBLOCK*>(reinterpret_cast<char*>(bottom) + size - (headerSize + 0x30));
      sprintf(buf, "%s LOW", name);
      MEM_initblock(bottom, buf, sizeof(MEMCLASS), headerSize, flags | 0x8000, 0, block);
@@ -9092,7 +9967,7 @@ index 273b7ab..96b4271 100644
  
  int MEM_initadr(char* mem, int size)
 diff --git a/src/mem/memlink.cpp b/src/mem/memlink.cpp
-index 86947fa..1e80f80 100644
+index 86947fa..8a3c99d 100644
 --- a/src/mem/memlink.cpp
 +++ b/src/mem/memlink.cpp
 @@ -2,7 +2,8 @@
@@ -9110,7 +9985,7 @@ index 86947fa..1e80f80 100644
      block += infosize + sizeof(MEMBLOCK);
      block += align + 0x2F;
 -    block = reinterpret_cast<char*>(reinterpret_cast<int>(block) & -align);
-+    block = reinterpret_cast<char*>(ps2_ptr_cast<int>(block) & -align);
++    block = ps2_ptr_cast<char*>(ps2_ptr_cast<int>(block) & -align);
      end -= infosize + 0x30;
      int flags = cls->flags;
      MEMBLOCK* freeBlock = reinterpret_cast<MEMBLOCK*>(block - sizeof(MEMBLOCK));
@@ -9144,18 +10019,21 @@ index de2d806..82587a7 100644
 -
 -
 diff --git a/src/mem/memvalid.cpp b/src/mem/memvalid.cpp
-index bb51868..c0ab139 100644
+index bb51868..ff7f316 100644
 --- a/src/mem/memvalid.cpp
 +++ b/src/mem/memvalid.cpp
-@@ -40,7 +40,7 @@ int checksentinel(MEMBLOCK* block)
+@@ -40,9 +40,9 @@ int checksentinel(MEMBLOCK* block)
      } else if (block->signature == 0x424D) {
          if (block->type & 0x2000) {
              int offset = block->size;
 -            offset += (int)block;
-+            offset += (int)(uintptr_t)block;
++            offset += ps2_ptr_cast<int>(block);
              offset += sizeof(MEMBLOCK);
-             unsigned char* mark = (unsigned char*)offset;
+-            unsigned char* mark = (unsigned char*)offset;
++            unsigned char* mark = ps2_ptr_cast<unsigned char*>(offset);
              if ((mark[0] << 24 | mark[1] << 16 | mark[2] << 8 | mark[3]) == 'BEND') {
+                 valid = 1;
+             } else {
 diff --git a/src/movie/movieplayer.cpp b/src/movie/movieplayer.cpp
 index edb9fc3..68b4fef 100644
 --- a/src/movie/movieplayer.cpp
@@ -9369,6 +10247,155 @@ index 5d6fa56..222b4fb 100644
      {
          return RCMP::rcmp_sys.Alloc(D_004953E8, size, 0, 0, RCMP::rcmp_sys.m_DefaultMemDir);
      }
+diff --git a/src/netgame/netgamelink.c b/src/netgame/netgamelink.c
+index 0fb774e..cf1fa5b 100644
+--- a/src/netgame/netgamelink.c
++++ b/src/netgame/netgamelink.c
+@@ -39,23 +39,23 @@ NetGameLinkRefT* NetGameLinkCreate(void* comm, int owner, int bufLen)
+     link = (NetGameLinkRefT*)RpcAlloc(size);
+     memset(link, 0, size);
+     // buf is advanced in place through the three 64-byte aligned buffers.
+-    buf = ((int)link + 0x1BF) & ~0x3F;
+-    link->recvBuf = (char*)buf;
++    buf = (PS2_PTR2INT(link) + 0x1BF) & ~0x3F;
++    link->recvBuf = PS2_INT2PTR(char*, buf);
+     link->statusBusy = -1;
+     link->unk168 = bufLen;
+     buf += bufLen;
+     buf += 0x3F;
+     buf &= ~0x3F;
+     link->sendSize = bufLen;
+-    link->statusBuf = (NetGameLinkStatusT*)buf;
++    link->statusBuf = PS2_INT2PTR(NetGameLinkStatusT*, buf);
+     buf += 399;
+     buf &= ~0x3F;
+-    link->sendAck = (int*)buf;
++    link->sendAck = PS2_INT2PTR(int*, buf);
+     RpcBuffer(link->statusBuf, 0x150);
+     RpcBuffer(link->recvBuf, link->unk168);
+     RpcBuffer(link->sendAck, 4);
+     RpcBind(call, 'gmlk', 'crea');
+-    RpcCall(call, 1, (int)comm, bufLen, (int)&link->sendAck, 4, 0, 0, 1, link);
++    RpcCall(call, 1, PS2_PTR2INT(comm), bufLen, PS2_PTR2INT(&link->sendAck), 4, 0, 0, 1, link);
+     return link;
+ }
+ 
+@@ -88,10 +88,10 @@ NetGameLinkStatusT* NetGameLinkStatus(NetGameLinkRefT* link)
+         link->statusBusy = 1;
+         RpcBind(sLinkStatusState, 'gmlk', 'stat');
+         if (!sync) {
+-            RpcCall(sLinkStatusState, 0, link->handle, 0, 0, 0, (int)link->statusBuf, 0x150, (int)_NetGameLinkStatusCallback,
++            RpcCall(sLinkStatusState, 0, link->handle, 0, 0, 0, PS2_PTR2INT(link->statusBuf), 0x150, PS2_PTR2INT(_NetGameLinkStatusCallback),
+                           link);
+         } else {
+-            RpcCall(sLinkStatusState, 1, link->handle, 0, 0, 0, (int)link->statusBuf, 0x150, 1, 0);
++            RpcCall(sLinkStatusState, 1, link->handle, 0, 0, 0, PS2_PTR2INT(link->statusBuf), 0x150, 1, 0);
+             _NetGameLinkStatusCallback(0, 0, 0, 0, 0, 0, 0, 0, link);
+         }
+     }
+@@ -142,7 +142,7 @@ int NetGameLinkRecv(NetGameLinkRefT* link, void* packet, int len)
+         link->recvLen = -1;
+         link->recvTime = RpcElapsed();
+         RpcBind(sLinkRecvState, 'gmlk', 'recv');
+-        RpcCall(sLinkRecvState, 1, link->handle, (int)link->recvBuf, 0, 0, 0, 0, 0, 0);
++        RpcCall(sLinkRecvState, 1, link->handle, PS2_PTR2INT(link->recvBuf), 0, 0, 0, 0, 0, 0);
+     }
+     return result;
+ }
+@@ -161,7 +161,7 @@ int NetGameLinkSend(NetGameLinkRefT* link, void* packet, int len)
+     }
+     link->sendPos += len;
+     RpcBind(sLinkSendState, 'gmlk', 'send');
+-    RpcCall(sLinkSendState, 1, link->handle, 0, (int)packet, len, 0, 0, 0, 0);
++    RpcCall(sLinkSendState, 1, link->handle, 0, PS2_PTR2INT(packet), len, 0, 0, 0, 0);
+     return 1;
+ }
+ 
+@@ -172,6 +172,6 @@ int NetGameLinkControl(const int* link, int command, int value)
+ {
+     int result;
+     RpcBind(D_0051EED8, 'gmlk', 'ctrl');
+-    RpcCall(D_0051EED8, 1, *link, command, (int)&value, 4, 0, 0, 1, &result);
++    RpcCall(D_0051EED8, 1, *link, command, PS2_PTR2INT(&value), 4, 0, 0, 1, &result);
+     return result;
+ }
+diff --git a/src/netgame/netgameutil.c b/src/netgame/netgameutil.c
+index 0eac1f3..204a60f 100644
+--- a/src/netgame/netgameutil.c
++++ b/src/netgame/netgameutil.c
+@@ -15,7 +15,7 @@ NetGameUtilRefT* NetGameUtilCreate(void)
+ 
+     RpcBind(call, 'gmut', 'crea');
+     RpcCall(call, 1, 0, 0, 0, 0, 0, 0, 1, &result);
+-    return (NetGameUtilRefT*)result;
++    return PS2_INT2PTR(NetGameUtilRefT*, result);
+ }
+ 
+ void NetGameUtilDestroy(NetGameUtilRefT* ref)
+@@ -23,7 +23,7 @@ void NetGameUtilDestroy(NetGameUtilRefT* ref)
+     char call[0x10];
+ 
+     RpcBind(call, 'gmut', 'dest');
+-    RpcCall(call, 1, (int)ref, 0, 0, 0, 0, 0, 1, 0);
++    RpcCall(call, 1, PS2_PTR2INT(ref), 0, 0, 0, 0, 0, 1, 0);
+ }
+ 
+ // The 'rset' command (named from the PSP map, netgameutil.o).
+@@ -32,7 +32,7 @@ void NetGameUtilReset(NetGameUtilRefT* ref)
+     char call[0x10];
+ 
+     RpcBind(call, 'gmut', 'rset');
+-    RpcCall(call, 1, (int)ref, 0, 0, 0, 0, 0, 1, 0);
++    RpcCall(call, 1, PS2_PTR2INT(ref), 0, 0, 0, 0, 0, 1, 0);
+ }
+ 
+ int NetGameUtilConnect(NetGameUtilRefT* ref, int flags, const char* address)
+@@ -41,7 +41,7 @@ int NetGameUtilConnect(NetGameUtilRefT* ref, int flags, const char* address)
+     int result;
+ 
+     RpcBind(call, 'gmut', 'conn');
+-    RpcCall(call, 1, (int)ref, flags, (int)address, -1, 0, 0, 1, &result);
++    RpcCall(call, 1, PS2_PTR2INT(ref), flags, PS2_PTR2INT(address), -1, 0, 0, 1, &result);
+     return result;
+ }
+ 
+@@ -52,8 +52,8 @@ void* NetGameUtilComplete(NetGameUtilRefT* ref)
+     int call[4];
+     int result;
+     RpcBind(call, 'gmut', 'comp');
+-    RpcCall(call, 1, (int)ref, 0, 0, 0, 0, 0, 1, &result);
+-    return (void*)result;
++    RpcCall(call, 1, PS2_PTR2INT(ref), 0, 0, 0, 0, 0, 1, &result);
++    return PS2_INT2PTR(void*, result);
+ }
+ 
+ 
+@@ -85,7 +85,7 @@ void NetGameUtilAdvert(NetGameUtilRefT* ref, const char* kind, const char* name)
+     int call[4];
+     sprintf(text, D_004A4860, kind, name);
+     RpcBind(call, 'gmut', 'advt');
+-    RpcCall(call, 1, (int)ref, 0, (int)text, -1, 0, 0, 1, 0);
++    RpcCall(call, 1, PS2_PTR2INT(ref), 0, PS2_PTR2INT(text), -1, 0, 0, 1, 0);
+ }
+ 
+ 
+@@ -110,7 +110,7 @@ unsigned int NetGameUtilLocate(NetGameUtilRefT* ref, const char* kind, const cha
+         name = D_004A4868;
+     }
+     RpcBind(call, 'gmut', 'loca');
+-    RpcCall(call, 1, (int)ref, 0, (int)name, -1, 0, 0, 1, &result);
++    RpcCall(call, 1, PS2_PTR2INT(ref), 0, PS2_PTR2INT(name), -1, 0, 0, 1, &result);
+     return result;
+ }
+ 
+@@ -126,6 +126,6 @@ int NetGameUtilQuery(int value, const char* text, int arg2, int arg3)
+         text = D_004A4868;
+     }
+     RpcBind(call, 'gmut', 'quer');
+-    RpcCall(call, 5, value, 0, (int)text, -1, arg2, arg3, 1, &result);
++    RpcCall(call, 5, value, 0, PS2_PTR2INT(text), -1, arg2, arg3, 1, &result);
+     return result;
+ }
 diff --git a/src/network/gamecomm.cpp b/src/network/gamecomm.cpp
 index d354326..6c2fee1 100644
 --- a/src/network/gamecomm.cpp
@@ -9401,8 +10428,158 @@ index d354326..6c2fee1 100644
      if (mLatency < SSXApp->TimerPeriod) {
          mLatency = SSXApp->TimerPeriod;
      }
+diff --git a/src/object/animcombo.cpp b/src/object/animcombo.cpp
+index 5ca0da7..2e32059 100644
+--- a/src/object/animcombo.cpp
++++ b/src/object/animcombo.cpp
+@@ -97,7 +97,7 @@ void cAnimComboNode::setComboXform()
+ {
+     if (NumAnimMeshes > 0) {
+         tModelRecord* model = Instance->m_pModel;
+-        tMeshHeirarchyRecord* mesh = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++        tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+         int frame = 0;
+         for (int i = 0; i < model->m_iNumMeshes; i++, mesh++) {
+             if (mesh->m_MeshAnim.m_pAnim) {
+@@ -129,7 +129,7 @@ void cAnimComboNode::cacheFrame()
+     cAnimNode::cacheFrame();
+     if (AnimFrames && (AnimActive2 || (StopInPlace && AnimComplete2))) {
+         tModelRecord* model = Instance->m_pModel;
+-        tMeshHeirarchyRecord* mesh = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++        tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+         int frame = 0;
+         for (int i = 0; i < model->m_iNumMeshes; i++, mesh++) {
+             if (mesh->m_MeshAnim.m_pAnim->m_NumChannels) {
+diff --git a/src/object/animnode.cpp b/src/object/animnode.cpp
+index 9a18350..8a774f9 100644
+--- a/src/object/animnode.cpp
++++ b/src/object/animnode.cpp
+@@ -67,7 +67,7 @@ void cAnimNode::makeAnimMats(const t4Matrix* root, t4Matrix* mats)
+     const t4Matrix* top = root; // the top meshes' parent (a copy, which gives retail's stack slots)
+     tModelRecord* model = Instance->m_pModel;
+     float s = Instance->m_fScale;
+-    tMeshHeirarchyRecord* mesh = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+     t4Vector scale;
+     scale.x = s;
+     scale.y = s;
+@@ -124,7 +124,7 @@ void cAnimNode::writeToReplayFrame(cBxReplayFrame* data)
+ void cAnimNode::setAnimMeshCache()
+ {
+     tModelRecord* model = Instance->m_pModel;
+-    tMeshHeirarchyRecord* mesh = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+     NumAnimMeshes = 0;
+     int i;
+     for (i = 0; i < model->m_iNumMeshes; i++, mesh++) {
+@@ -141,7 +141,7 @@ void cAnimNode::setAnimMeshCache()
+     tMeshVelocity*& meshVelocity = MeshVelocity;
+     meshVelocity = new ("MeshVelocity", 0x20000000, 0) tMeshVelocity[model->m_iNumMeshes];
+     int frame = 0;
+-    mesh = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++    mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+     for (i = 0; i < model->m_iNumMeshes; i++, mesh++) {
+         if (mesh->m_MeshAnim.m_pAnim) {
+             AnimFrames[frame++].setAnimRecord(mesh->m_MeshAnim.m_pAnim);
+@@ -190,7 +190,7 @@ void cAnimNode::updateMeshVelocity()
+         updateRootTransform();
+     }
+     tModelRecord* model = Instance->m_pModel;
+-    tMeshHeirarchyRecord* mesh = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+     int frame = 0;
+     for (int i = 0; i < model->m_iNumMeshes; i++, mesh++) {
+         MeshVelocity[i].Vel = t4Vector::Zero;
+diff --git a/src/object/animteeter.cpp b/src/object/animteeter.cpp
+index 6a67a44..565fee9 100644
+--- a/src/object/animteeter.cpp
++++ b/src/object/animteeter.cpp
+@@ -105,7 +105,7 @@ float cAnimTeeterNode::getAnimSpeed()
+ void cAnimTeeterNode::applyForce(const tIntersectInfo& info, const t4Vector& force)
+ {
+     if (info.Mesh >= 0 &&
+-        reinterpret_cast<tMeshHeirarchyRecord*>(Instance->m_pModel->m_MeshHeirarchy)[info.Mesh].m_MeshAnim.m_iAnim != 0) {
++        ps2_ptr_cast<tMeshHeirarchyRecord*>(Instance->m_pModel->m_MeshHeirarchy)[info.Mesh].m_MeshAnim.m_iAnim != 0) {
+         const t4Matrix* transform = getAnimMat(info.Mesh);
+         const t4Matrix* mat = transform; // retail keeps a second copy of the pointer for the axis
+         if (~force > 100.0f) {
+diff --git a/src/object/conveyornode.cpp b/src/object/conveyornode.cpp
+index d02c70f..91b4e5f 100644
+--- a/src/object/conveyornode.cpp
++++ b/src/object/conveyornode.cpp
+@@ -34,7 +34,7 @@ void cConveyorNode::updateIntersectInfo(tIntersectInfo& info)
+ {
+     if (info.Mesh >= 0) {
+         const t4Matrix* root = getRootTransform();
+-        tMeshHeirarchyRecord* meshes = reinterpret_cast<tMeshHeirarchyRecord*>(Instance->m_pModel->m_MeshHeirarchy);
++        tMeshHeirarchyRecord* meshes = ps2_ptr_cast<tMeshHeirarchyRecord*>(Instance->m_pModel->m_MeshHeirarchy);
+         t4Matrix transform = *meshes[info.Mesh].m_MeshMatrix.m_pMatrix;
+         for (int parent = meshes[info.Mesh].m_iParentID; parent != -1; parent = meshes[parent].m_iParentID) {
+             transform = transform * *meshes[parent].m_MeshMatrix.m_pMatrix;
+diff --git a/src/object/crowdman3d.cpp b/src/object/crowdman3d.cpp
+index 71cb4dd..da07021 100644
+--- a/src/object/crowdman3d.cpp
++++ b/src/object/crowdman3d.cpp
+@@ -182,7 +182,7 @@ void tCrowd3DBlock::setupAnim()
+     AnimTime = Model->m_fAnimTime;
+     t4Matrix*& animMats = AnimMats; // retail takes the member's address before allocating
+     animMats = new ("AnimMats", 0x20000000, 0) t4Matrix[Model->m_iNumMeshes];
+-    tMeshHeirarchyRecord* mesh = reinterpret_cast<tMeshHeirarchyRecord*>(Model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(Model->m_MeshHeirarchy);
+     NumAnimFrames = 0;
+     int i;
+     for (i = 0; i < Model->m_iNumMeshes; i++, mesh++) {
+@@ -197,7 +197,7 @@ void tCrowd3DBlock::setupAnim()
+         AnimFrames = 0;
+     }
+     int frame = 0;
+-    mesh = reinterpret_cast<tMeshHeirarchyRecord*>(Model->m_MeshHeirarchy);
++    mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(Model->m_MeshHeirarchy);
+     for (i = 0; i < Model->m_iNumMeshes; i++, mesh++) {
+         if (mesh->m_MeshAnim.m_pAnim) {
+             AnimFrames[frame++].setAnimRecord(mesh->m_MeshAnim.m_pAnim);
+@@ -209,10 +209,10 @@ void tCrowd3DBlock::setupAnim()
+     buildMeshMatrices();
+ 
+     NumTextures = 0;
+-    tMaterialBlockRecord* block = reinterpret_cast<tMaterialBlockRecord*>(instance->m_MaterialBlock);
++    tMaterialBlockRecord* block = ps2_ptr_cast<tMaterialBlockRecord*>(instance->m_MaterialBlock);
+     NumMaterials = block->m_iNumMaterials;
+     for (i = 0; i < NumMaterials; i++) {
+-        tTextureFlipRecord* flip = reinterpret_cast<tMaterialBlockRecord*>(instance->m_MaterialBlock)
++        tTextureFlipRecord* flip = ps2_ptr_cast<tMaterialBlockRecord*>(instance->m_MaterialBlock)
+                                        ->m_Materials[i].m_pMaterial->m_TextureFlip.m_pTextureFlip;
+         if (flip) {
+             NumTextures = flip->m_iNumTextures;
+@@ -223,7 +223,7 @@ void tCrowd3DBlock::setupAnim()
+     MaterialBlock.m_iNumMaterials = NumMaterials;
+     for (i = 0; i < NumMaterials; i++) {
+         tMaterialRecord* material =
+-            reinterpret_cast<tMaterialBlockRecord*>(instance->m_MaterialBlock)->m_Materials[i].m_pMaterial;
++            ps2_ptr_cast<tMaterialBlockRecord*>(instance->m_MaterialBlock)->m_Materials[i].m_pMaterial;
+         if (material->m_TextureFlip.m_pTextureFlip) {
+             MaterialBlock.Materials[i] = &MaterialBlock.MaterialRecords[i];
+             MaterialBlock.Materials[i]->Unknown0C = material->Unknown0C;
+@@ -244,7 +244,7 @@ void tCrowd3DBlock::setTextureFrame(int frame)
+ {
+     tInstanceRecord* instance = cObjectInterface::getWorld()->getInstanceResource(InstanceId);
+     for (int i = 0; i < NumMaterials; i++) {
+-        tMaterialBlockRecord* block = reinterpret_cast<tMaterialBlockRecord*>(instance->m_MaterialBlock);
++        tMaterialBlockRecord* block = ps2_ptr_cast<tMaterialBlockRecord*>(instance->m_MaterialBlock);
+         tTextureFlipRecord* flip = block->m_Materials[i].m_pMaterial->m_TextureFlip.m_pTextureFlip;
+         if (flip) {
+             MaterialBlock.MaterialRecords[i].m_sTexture = flip->GetTextureTable()[frame];
+@@ -285,7 +285,7 @@ void tCrowd3DBlock::update()
+ // animation frame's matrix, and every translation is scaled by the scale of the block's own instance (InstanceId).
+ void tCrowd3DBlock::buildMeshMatrices()
+ {
+-    tMeshHeirarchyRecord* mesh = reinterpret_cast<tMeshHeirarchyRecord*>(Model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(Model->m_MeshHeirarchy);
+     float s = cObjectInterface::getWorld()->getInstanceResource(InstanceId)->m_fScale;
+     t4Vector scale;
+     scale.x = s;
 diff --git a/src/object/fencenode.cpp b/src/object/fencenode.cpp
-index 1084467..d2b7706 100644
+index 1084467..ca924b5 100644
 --- a/src/object/fencenode.cpp
 +++ b/src/object/fencenode.cpp
 @@ -13,7 +13,8 @@
@@ -9429,8 +10606,17 @@ index 1084467..d2b7706 100644
                      }
                  }
              }
+@@ -257,7 +258,7 @@ void cFenceNode::render()
+     tInstanceRecord* instance = Instance;
+     const t4Matrix* transform = &instance->m_fmTransform;
+     if (GridMesh != 0) {
+-        GridMesh->Render(transform, reinterpret_cast<const tMaterialBlockRecord*>(instance->m_MaterialBlock),
++        GridMesh->Render(transform, ps2_ptr_cast<const tMaterialBlockRecord*>(instance->m_MaterialBlock),
+                          0);
+     } else {
+         graphics->RenderModel(instance, 0, 0, 0);
 diff --git a/src/object/flagnode.cpp b/src/object/flagnode.cpp
-index d517a08..2912a72 100644
+index d517a08..e8edcb4 100644
 --- a/src/object/flagnode.cpp
 +++ b/src/object/flagnode.cpp
 @@ -146,12 +146,6 @@ bool cFlagSet::RemoveFlag(tInstanceRecord* instance)
@@ -9446,8 +10632,17 @@ index d517a08..2912a72 100644
  // A random float in [0, 1).
  static inline float frandUnit()
  {
+@@ -286,7 +280,7 @@ void cFlagSet::render()
+                 texMatrix.Matrix.M[3][0] = mScrollU;
+                 texMatrix.Matrix.M[3][1] = mScrollV;
+                 if (mGridMesh != 0) {
+-                    mGridMesh->Render(&transform, (const tMaterialBlockRecord*)instance->m_MaterialBlock,
++                    mGridMesh->Render(&transform, ps2_ptr_cast<const tMaterialBlockRecord*>(instance->m_MaterialBlock),
+                                       &texMatrix);
+                 } else {
+                     gfx->RenderModel(instance, 0, 0, 0);
 diff --git a/src/object/flexbridgenode.cpp b/src/object/flexbridgenode.cpp
-index 7b35f9f..bb237ec 100644
+index 7b35f9f..25510c9 100644
 --- a/src/object/flexbridgenode.cpp
 +++ b/src/object/flexbridgenode.cpp
 @@ -145,8 +145,8 @@ void cFlexBridgeNode::applyForce(const tIntersectInfo& info, const t4Vector& for
@@ -9456,8 +10651,8 @@ index 7b35f9f..bb237ec 100644
          tSpringNode* nodes = Mesh.Nodes;
 -        (*reinterpret_cast<tSpringNode*>(index * sizeof(tSpringNode) + reinterpret_cast<int>(nodes))).F += Mesh.ForceScale * xform.invMult(force);
 -        (*reinterpret_cast<tSpringNode*>(index * sizeof(tSpringNode) + reinterpret_cast<int>(nodes))).T += Mesh.TorqueScale * (normal * force) * offset;
-+        (*reinterpret_cast<tSpringNode*>(index * sizeof(tSpringNode) + ps2_ptr_cast<int>(nodes))).F += Mesh.ForceScale * xform.invMult(force);
-+        (*reinterpret_cast<tSpringNode*>(index * sizeof(tSpringNode) + ps2_ptr_cast<int>(nodes))).T += Mesh.TorqueScale * (normal * force) * offset;
++        (*ps2_ptr_cast<tSpringNode*>(index * sizeof(tSpringNode) + ps2_ptr_cast<int>(nodes))).F += Mesh.ForceScale * xform.invMult(force);
++        (*ps2_ptr_cast<tSpringNode*>(index * sizeof(tSpringNode) + ps2_ptr_cast<int>(nodes))).T += Mesh.TorqueScale * (normal * force) * offset;
      }
  }
  
@@ -9466,10 +10661,19 @@ index 7b35f9f..bb237ec 100644
          // keeps the result in the other register. To clean up later.
          const tSpringNode& node =
 -            *reinterpret_cast<const tSpringNode*>(index * sizeof(tSpringNode) + reinterpret_cast<int>(nodes));
-+            *reinterpret_cast<const tSpringNode*>(index * sizeof(tSpringNode) + ps2_ptr_cast<int>(nodes));
++            *ps2_ptr_cast<const tSpringNode*>(index * sizeof(tSpringNode) + ps2_ptr_cast<int>(nodes));
          t4Vector angVel = xform * (t4Vector::XAxis * node.W);
          t4Vector arm = info.Ipos - xform * node.P;
          t4Vector velocity = xform * node.V + arm % angVel;
+@@ -278,7 +278,7 @@ void cFlexBridgeNode::render()
+     graphics->PushDrawState();
+     graphics->SetBlendMode(5);
+     if (GridMesh != 0) {
+-        GridMesh->Render(transform, reinterpret_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock), 0);
++        GridMesh->Render(transform, ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock), 0);
+     } else {
+         graphics->RenderModel(Instance, 0, 0, 0);
+     }
 diff --git a/src/object/flexrailnode.cpp b/src/object/flexrailnode.cpp
 index 33bcaa7..b243889 100644
 --- a/src/object/flexrailnode.cpp
@@ -9496,6 +10700,68 @@ index 33bcaa7..b243889 100644
          } while (j >= 0);
      }
  }
+diff --git a/src/object/floatingnode.cpp b/src/object/floatingnode.cpp
+index be2aae2..262877b 100644
+--- a/src/object/floatingnode.cpp
++++ b/src/object/floatingnode.cpp
+@@ -127,7 +127,7 @@ void cFloatingNode::makeAnimMats(const t4Matrix* root, t4Matrix* mats)
+     t3Vector rot(OX, OY, 0.0f);
+     anim.makeAnimMat(pos, rot);
+     tModelRecord* model = Instance->m_pModel;
+-    tMeshHeirarchyRecord* mesh = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+     float s = Instance->m_fScale;
+     t4Vector scale;
+     scale.x = s;
+diff --git a/src/object/instancenode.cpp b/src/object/instancenode.cpp
+index 9fd0846..46235a8 100644
+--- a/src/object/instancenode.cpp
++++ b/src/object/instancenode.cpp
+@@ -137,7 +137,7 @@ void cInstanceNode::buildMeshMat(const tInstanceRecord* instance, int mesh, t4Ma
+         }
+         root = instance->m_pActiveNode->getRootTransform();
+     }
+-    tMeshHeirarchyRecord* meshes = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* meshes = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+     if (mesh >= 0) {
+         float s = instance->m_fScale;
+         t4Vector scale;
+@@ -170,7 +170,7 @@ void cInstanceNode::makeAnimMats(const t4Matrix* root, t4Matrix* mats)
+ {
+     tModelRecord* model = Instance->m_pModel;
+     float s = Instance->m_fScale;
+-    tMeshHeirarchyRecord* mesh = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+     t4Vector scale;
+     scale.x = s;
+     scale.y = s;
+@@ -226,7 +226,7 @@ void cInstanceNode::getBoundBoxInfo(tBoundBox& box, float& radius) const
+ bool cInstanceNode::hasAnimationChannels(const tInstanceRecord* instance)
+ {
+     tModelRecord* model = instance->m_pModel;
+-    tMeshHeirarchyRecord* mesh = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+     for (int i = 0; i < model->m_iNumMeshes; i++, mesh++) {
+         if (mesh->m_MeshAnim.m_pAnim) {
+             return true;
+@@ -261,7 +261,7 @@ cDeadFadeNode::cDeadFadeNode(const int id, tInstanceRecord* instance, tMakeDeadF
+             root = oldNode->getRootTransform();
+         }
+         float s = Instance->m_fScale;
+-        tMeshHeirarchyRecord* mesh = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++        tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+         t4Vector scale;
+         scale.x = s;
+         scale.y = s;
+@@ -325,7 +325,7 @@ void cDeadFadeNode::render()
+     t4Matrix transform;
+     transform.setIdentity();
+     transform.setOffset(t4Vector(0.0f, 0.0f, -Dist, 1.0f));
+-    graphics->RenderModel(Instance, reinterpret_cast<tMaterialBlockRecord*>(Instance->m_MaterialBlock), transform,
++    graphics->RenderModel(Instance, ps2_ptr_cast<tMaterialBlockRecord*>(Instance->m_MaterialBlock), transform,
+                           Fade, AnimMats, 0, 0);
+ }
+ 
 diff --git a/src/object/instancenode.h b/src/object/instancenode.h
 index 370103b..6711a67 100644
 --- a/src/object/instancenode.h
@@ -9594,6 +10860,40 @@ index 19ed3c4..84634e4 100644
      unsigned int bit = 1;
      cAnimSegment* segment;
      int* seg = Seg;
+diff --git a/src/object/meshanimnode.cpp b/src/object/meshanimnode.cpp
+index c717e8a..fcfb64b 100644
+--- a/src/object/meshanimnode.cpp
++++ b/src/object/meshanimnode.cpp
+@@ -48,7 +48,7 @@ cMeshAnimNode::cMeshAnimNode(const int id, tInstanceRecord* instance, tMakeMeshA
+         }
+     }
+     if (mats == local) {
+-        tMeshHeirarchyRecord* mesh = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++        tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+         t4Vector scale(Instance->m_fScale, Instance->m_fScale, Instance->m_fScale, 1.0f);
+         for (int i = 0; i < model->m_iNumMeshes; i++, mesh++) {
+             if (mesh->m_iParentID != -1) {
+@@ -172,9 +172,9 @@ void cMeshAnimNode::render()
+         return;
+     }
+     int numMaterials =
+-        reinterpret_cast<const tMaterialBlockRecord*>(Instance->m_pModel->m_MaterialBlock)->m_iNumMaterials;
++        ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_pModel->m_MaterialBlock)->m_iNumMaterials;
+     for (int i = 0; i < numMaterials; i++) {
+-        const tMaterialBlockRecord* block = reinterpret_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
++        const tMaterialBlockRecord* block = ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
+         tResourceID id(0xFF, block->m_Materials[i].m_pMaterial->m_sTexture);
+         if (!cWorld::getTheWorld()->isValidResouce(kBxStreamData_Image, id)) {
+             return;
+@@ -191,7 +191,7 @@ void cMeshAnimNode::render()
+         alpha = Life;
+     }
+     GrMan->RenderModel(
+-        Instance, reinterpret_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock), t4Matrix::Identity, alpha,
++        Instance, ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock), t4Matrix::Identity, alpha,
+         mats, 0, 0x420);
+ }
+ 
 diff --git a/src/object/modifierblock.h b/src/object/modifierblock.h
 index b014799..32d6902 100644
 --- a/src/object/modifierblock.h
@@ -9607,8 +10907,30 @@ index b014799..32d6902 100644
  
  // What a modifier block saves ahead of its modifiers (no source name). Size 0x34.
  struct tModifierBlockReplay {
+diff --git a/src/object/movenode.cpp b/src/object/movenode.cpp
+index 152deb6..ee6ff25 100644
+--- a/src/object/movenode.cpp
++++ b/src/object/movenode.cpp
+@@ -427,7 +427,7 @@ void cMoveNode::render()
+     }
+     const tMaterialBlockRecord* materials = hasMaterialBlock()
+         ? getMaterialBlock()
+-        : reinterpret_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
++        : ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
+     graphics->RenderModel(Instance, materials, *root, Fade, animMats, textureMat, flags);
+ }
+ 
+@@ -447,7 +447,7 @@ void cMoveNode::renderModel(const t4Matrix* animMats, int flags)
+     }
+     const tMaterialBlockRecord* materials = hasMaterialBlock()
+         ? getMaterialBlock()
+-        : reinterpret_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
++        : ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
+     graphics->RenderModel(Instance, materials, t4Matrix::Identity, Fade, animMats, textureMat, flags);
+ }
+ 
 diff --git a/src/object/movenode.h b/src/object/movenode.h
-index f8be8e4..ef6af1c 100644
+index f8be8e4..ba55686 100644
 --- a/src/object/movenode.h
 +++ b/src/object/movenode.h
 @@ -181,7 +181,7 @@ class cPhysicsModifier;
@@ -9620,6 +10942,15 @@ index f8be8e4..ef6af1c 100644
  class cRailModifier;
  struct tAddUVScrollData;
  struct tAddTexFlipData;
+@@ -343,7 +343,7 @@ inline bool cMoveNode::hasMaterialBlock() const
+ inline const tMaterialBlockRecord* cMoveNode::getMaterialBlock() const
+ {
+     return hasMaterialBlock() ? ModifierBlock->getMaterialBlock()
+-                              : reinterpret_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
++                              : ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
+ }
+ 
+ inline const t4Matrix* cMoveNode::getTextureMat(t4Matrix& mat) const
 diff --git a/src/object/objnode.cpp b/src/object/objnode.cpp
 index 16675c7..0b19f6c 100644
 --- a/src/object/objnode.cpp
@@ -9649,7 +10980,7 @@ index 91c0b14..5a0d515 100644
  char D_004A4038[] = "Emitter";
  
 diff --git a/src/object/railmodifier.cpp b/src/object/railmodifier.cpp
-index ceea753..4486f76 100644
+index ceea753..cad46a8 100644
 --- a/src/object/railmodifier.cpp
 +++ b/src/object/railmodifier.cpp
 @@ -67,7 +67,7 @@ cRailModifier::cRailModifier(const tAddRailData& data, tInstanceRecord* instance
@@ -9679,6 +11010,15 @@ index ceea753..4486f76 100644
      for (int i = 0; i < spline->mNumSegments; i++) {
          tBoundBox box(segment->m_fvMin, segment->m_fvMax);
          cObjectInterface::getNash()->addnode(nash::kNodeType2, reinterpret_cast<nash::Node*>(segment), box);
+@@ -136,7 +136,7 @@ static inline t4Matrix animscalemult(const t4Matrix& local, const t4Vector& scal
+ void cRailModifier::buildXform()
+ {
+     tModelRecord* model = Instance->m_pModel;
+-    tMeshHeirarchyRecord* meshes = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* meshes = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+     if (Mesh < 0) {
+         XForm = Instance->m_fmTransform;
+     } else {
 @@ -202,7 +202,7 @@ void cRailModifier::splineIntersect(const t4Vector& minPos, const t4Vector& maxP
      }
      t4Matrix invMat;
@@ -9688,6 +11028,19 @@ index ceea753..4486f76 100644
      for (int i = 0; i < spline->mNumSegments; i++) {
          float tLo = 0.0f;
          float tHi = 1.0f;
+diff --git a/src/object/skybox.cpp b/src/object/skybox.cpp
+index d4c8879..9092aef 100644
+--- a/src/object/skybox.cpp
++++ b/src/object/skybox.cpp
+@@ -38,7 +38,7 @@ void cSkyBox::render()
+                 m_pInstanceSky->m_iFlags = (m_pInstanceSky->m_iFlags & ~2u) | 4;
+                 graphics->RenderModel(
+                     m_pInstanceSky,
+-                    reinterpret_cast<const tMaterialBlockRecord*>(m_pInstanceSky->m_pModel->m_MaterialBlock),
++                    ps2_ptr_cast<const tMaterialBlockRecord*>(m_pInstanceSky->m_pModel->m_MaterialBlock),
+                     transform, 1.0f, 0, 0, 0x5420);
+             }
+             graphics->PopDrawState();
 diff --git a/src/object/spline3d.h b/src/object/spline3d.h
 index ee1ff83..61453d0 100644
 --- a/src/object/spline3d.h
@@ -9751,6 +11104,41 @@ index 28b2919..6bde14b 100644
  }
  
  // Spaces the models evenly along the spline from OffsetDistance and places each one's instance there, oriented
+diff --git a/src/object/texflipmodifier.cpp b/src/object/texflipmodifier.cpp
+index ffe2b0c..5b23a89 100644
+--- a/src/object/texflipmodifier.cpp
++++ b/src/object/texflipmodifier.cpp
+@@ -36,10 +36,10 @@ cTexFlipModifier::cTexFlipModifier(cBxReplayFrame* frame)
+ void cTexFlipModifier::setupTexFlip()
+ {
+     NumTexFlipMaterials = 0;
+-    NumMaterials = reinterpret_cast<tMaterialBlockRecord*>(Instance->m_MaterialBlock)->m_iNumMaterials;
++    NumMaterials = ps2_ptr_cast<tMaterialBlockRecord*>(Instance->m_MaterialBlock)->m_iNumMaterials;
+     int i;
+     for (i = 0; i < NumMaterials; i++) {
+-        tTextureFlipRecord* flip = reinterpret_cast<tMaterialBlockRecord*>(Instance->m_MaterialBlock)
++        tTextureFlipRecord* flip = ps2_ptr_cast<tMaterialBlockRecord*>(Instance->m_MaterialBlock)
+                                        ->m_Materials[i].m_pMaterial->m_TextureFlip.m_pTextureFlip;
+         if (flip) {
+             NumTexFlipMaterials = flip->m_iNumTextures;
+@@ -52,7 +52,7 @@ void cTexFlipModifier::setupTexFlip()
+     MaterialBlock.m_iNumMaterials = NumMaterials;
+     for (i = 0; i < NumMaterials; i++) {
+         tMaterialRecord* material =
+-            reinterpret_cast<tMaterialBlockRecord*>(Instance->m_MaterialBlock)->m_Materials[i].m_pMaterial;
++            ps2_ptr_cast<tMaterialBlockRecord*>(Instance->m_MaterialBlock)->m_Materials[i].m_pMaterial;
+         if (material->m_TextureFlip.m_pTextureFlip) {
+             MaterialBlock.Materials[i] = &MaterialBlock.MaterialRecords[i];
+             MaterialBlock.Materials[i]->Unknown0C = material->Unknown0C;
+@@ -83,7 +83,7 @@ void cTexFlipModifier::setTexIndex(int index)
+ void cTexFlipModifier::setupMaterialRecords()
+ {
+     for (int i = 0; i < NumMaterials; i++) {
+-        tMaterialBlockRecord* block = reinterpret_cast<tMaterialBlockRecord*>(Instance->m_MaterialBlock);
++        tMaterialBlockRecord* block = ps2_ptr_cast<tMaterialBlockRecord*>(Instance->m_MaterialBlock);
+         tTextureFlipRecord* flip = block->m_Materials[i].m_pMaterial->m_TextureFlip.m_pTextureFlip;
+         if (flip) {
+             MaterialBlock.MaterialRecords[i].m_sTexture = flip->GetTextureTable()[TexIndex];
 diff --git a/src/object/transformmodifier.h b/src/object/transformmodifier.h
 index 3cc1e65..1dab147 100644
 --- a/src/object/transformmodifier.h
@@ -9851,9 +11239,18 @@ index a44d5b6..e92b332 100644
      // name, an account text and the resource name).
      void connect(const char* server, int port, const char* unknown3, const char* unknown4, const char* resource); // descriptive name
 diff --git a/src/online/setupman.cpp b/src/online/setupman.cpp
-index 69cacd2..75ca569 100644
+index 69cacd2..5f2ae12 100644
 --- a/src/online/setupman.cpp
 +++ b/src/online/setupman.cpp
+@@ -99,7 +99,7 @@ void cSetupMan::update()
+         LobbyMan::mLobbyMan->UnknownCC = stats;
+         cBENewPlayerInterface* player =
+             static_cast<cBENewPlayerInterface*>(SSXApp->getBE()->getInterface(kInt_Newplayer));
+-        selectCharacter(reinterpret_cast<void*>(player->getPlayerCharID(0)));
++        selectCharacter(ps2_ptr_cast<void*>(player->getPlayerCharID(0)));
+     } else if (mIsHost) {
+         if (mState < 7) {
+             switch (static_cast<unsigned int>(msg.Type)) {
 @@ -336,10 +336,10 @@ void cSetupMan::selectCharacter(void* character)
              if (mState == 1) {
                  mState = 2;
@@ -9995,6 +11392,36 @@ index 34afb6e..c53bc50 100644
  
  // An AI rider's path. Size 0x40 (the PS2 build frees the array without destructors).
  class cAIPath : public cPath {
+diff --git a/src/realcore/file/cmn/filesysopts.c b/src/realcore/file/cmn/filesysopts.c
+index eb61f10..791c8b2 100644
+--- a/src/realcore/file/cmn/filesysopts.c
++++ b/src/realcore/file/cmn/filesysopts.c
+@@ -20,10 +20,10 @@ int FILESYS_getopts(FILESYSOPTS* pfso)
+     if (size > 0x24) {
+         MEM_clear(pfso, size);
+     }
+-    gFileSysOpts.Unknown18 = (int)cdoptions.Root;
++    gFileSysOpts.Unknown18 = PS2_PTR2INT(cdoptions.Root);
+     gFileSysOpts.Unknown10 = cdoptions.NameLength;
+     gFileSysOpts.Unknown14 = cdoptions.Unknown0C != 0;
+-    gFileSysOpts.Unknown1C = (int)REAL_filedevice;
++    gFileSysOpts.Unknown1C = PS2_PTR2INT(REAL_filedevice);
+     MEM_copy(pfso, &gFileSysOpts, size);
+     return 1;
+ }
+@@ -35,10 +35,10 @@ int FILESYS_setopts(const FILESYSOPTS* pfso)
+         MEM_clear(&gFileSysOpts, 0x24);
+     }
+     MEM_copy(&gFileSysOpts, pfso, pfso->size);
+-    cdoptions.Root = (char*)gFileSysOpts.Unknown18;
++    cdoptions.Root = PS2_INT2PTR(char*, gFileSysOpts.Unknown18);
+     cdoptions.NameLength = gFileSysOpts.Unknown10;
+     cdoptions.MediaMode = gFileSysOpts.Unknown0C;
+     cdoptions.Unknown0C = gFileSysOpts.Unknown14;
+-    REAL_filedevice = (const char*)gFileSysOpts.Unknown1C;
++    REAL_filedevice = PS2_INT2PTR(const char*, gFileSysOpts.Unknown1C);
+     return 1;
+ }
 diff --git a/src/realcore/file/cmn/hlafile.cpp b/src/realcore/file/cmn/hlafile.cpp
 index 08b8730..b51e6a4 100644
 --- a/src/realcore/file/cmn/hlafile.cpp
@@ -10009,7 +11436,7 @@ index 08b8730..b51e6a4 100644
      }
      req->fop = 0;
 diff --git a/src/realcore/file/cmn/hlsfile.cpp b/src/realcore/file/cmn/hlsfile.cpp
-index ac18755..1520950 100644
+index ac18755..e3515d6 100644
 --- a/src/realcore/file/cmn/hlsfile.cpp
 +++ b/src/realcore/file/cmn/hlsfile.cpp
 @@ -89,7 +89,7 @@ int loadfileatom(int priority, void* data)
@@ -10017,19 +11444,55 @@ index ac18755..1520950 100644
      FILESYS_readsync(handle, 0, buffer, size, pri);
      FILESYS_closesync(handle, pri);
 -    return (int)buffer;
-+    return (int)(uintptr_t)buffer;
++    return ps2_ptr_cast<int>(buffer);
  }
  
  char* FILE_load(const char* name, int memFlags)
+@@ -98,7 +98,7 @@ char* FILE_load(const char* name, int memFlags)
+     req.name = name;
+     req.flags = memFlags;
+     req.abortflag = 1;
+-    return (char*)FILESYS_atomic(loadfileatom, 0, sync_priority, &req);
++    return ps2_ptr_cast<char*>(FILESYS_atomic(loadfileatom, 0, sync_priority, &req));
+ }
+ 
+ void* FILE_loadz(const char* name, int memFlags)
+@@ -107,7 +107,7 @@ void* FILE_loadz(const char* name, int memFlags)
+     req.name = name;
+     req.flags = memFlags;
+     req.abortflag = 0;
+-    return (void*)FILESYS_atomic(loadfileatom, 0, sync_priority, &req);
++    return ps2_ptr_cast<void*>(FILESYS_atomic(loadfileatom, 0, sync_priority, &req));
+ }
+ 
+ // loadfileatom, also storing the file's size in the request's parm.
 @@ -132,7 +132,7 @@ int loadfilesizeatom(int priority, void* data)
      FILESYS_readsync(handle, 0, buffer, size, pri);
      FILESYS_closesync(handle, pri);
      req->parm = size;
 -    return (int)buffer;
-+    return (int)(uintptr_t)buffer;
++    return ps2_ptr_cast<int>(buffer);
  }
  
  char* FILE_loadsize(const char* name, int* size, int memFlags)
+@@ -142,7 +142,7 @@ char* FILE_loadsize(const char* name, int* size, int memFlags)
+     req.name = name;
+     req.flags = memFlags;
+     req.abortflag = 1;
+-    buffer = (char*)FILESYS_atomic(loadfilesizeatom, 0, sync_priority, &req);
++    buffer = ps2_ptr_cast<char*>(FILESYS_atomic(loadfilesizeatom, 0, sync_priority, &req));
+     if (size != 0) {
+         *size = req.parm;
+     }
+@@ -156,7 +156,7 @@ char* FILE_loadsizez(const char* name, int* size, int memFlags)
+     req.name = name;
+     req.flags = memFlags;
+     req.abortflag = 0;
+-    buffer = (char*)FILESYS_atomic(loadfilesizeatom, 0, sync_priority, &req);
++    buffer = ps2_ptr_cast<char*>(FILESYS_atomic(loadfilesizeatom, 0, sync_priority, &req));
+     if (size != 0) {
+         *size = req.parm;
+     }
 @@ -283,7 +283,7 @@ int loadbigheaderatom(int priority, void* data)
                  FILESYS_readsync(handle, 0xA90, header + 0xA90, size - 0xA90, priority - 1);
              }
@@ -10039,6 +11502,24 @@ index ac18755..1520950 100644
          }
          FILESYS_closesync(handle, priority - 1);
          return 0;
+@@ -297,7 +297,7 @@ void* FILE_loadbigheader(const char* name, int memFlags)
+     req.name = name;
+     req.parm = memFlags;
+     req.abortflag = 1;
+-    return (void*)FILESYS_atomic(loadbigheaderatom, 0, sync_priority, &req);
++    return ps2_ptr_cast<void*>(FILESYS_atomic(loadbigheaderatom, 0, sync_priority, &req));
+ }
+ 
+ // FILE_loadbigheader without the abort on failure (no symbol table has its name).
+@@ -307,7 +307,7 @@ void* FILE_loadbigheaderz(const char* name, int memFlags)
+     req.name = name;
+     req.parm = memFlags;
+     req.abortflag = 0;
+-    return (void*)FILESYS_atomic(loadbigheaderatom, 0, sync_priority, &req);
++    return ps2_ptr_cast<void*>(FILESYS_atomic(loadbigheaderatom, 0, sync_priority, &req));
+ }
+ 
+ int FILE_save(const char* path, const char* data, int size)
 diff --git a/src/realcore/file/cmn/loadpack.cpp b/src/realcore/file/cmn/loadpack.cpp
 index 4ce2ea3..c0248d5 100644
 --- a/src/realcore/file/cmn/loadpack.cpp
@@ -10145,9 +11626,18 @@ index a84eec5..d1fe387 100644
          a++;
          ca = *a;
 diff --git a/src/realcore/file/cmn/stream.cpp b/src/realcore/file/cmn/stream.cpp
-index 48887a0..dd53b5a 100644
+index 48887a0..31c75cb 100644
 --- a/src/realcore/file/cmn/stream.cpp
 +++ b/src/realcore/file/cmn/stream.cpp
+@@ -22,7 +22,7 @@ void readcallback(int op, int result, void* data);
+ // A stream handle is its tap's address; returns nonzero when the handle is bad.
+ int validatehandle(int handle, STREAMHEADERtag** stream, TAPSTRUCTtag** tap)
+ {
+-    TAPSTRUCTtag* t = (TAPSTRUCTtag*)handle;
++    TAPSTRUCTtag* t = ps2_ptr_cast<TAPSTRUCTtag*>(handle);
+     STREAMHEADERtag* s;
+     if (t == 0) {
+         return 1;
 @@ -180,7 +180,7 @@ int parsechunks(STREAMHEADERtag* stream)
              break;
          }
@@ -10171,7 +11661,7 @@ index 48887a0..dd53b5a 100644
      stream->curreq = 0;
      stream->lastreq = 0;
 -    data = reinterpret_cast<char*>((reinterpret_cast<int>(stream->tap + taps) & ~0x3F) + 0x40);
-+    data = reinterpret_cast<char*>((ps2_ptr_cast<int>(stream->tap + taps) & ~0x3F) + 0x40);
++    data = ps2_ptr_cast<char*>((ps2_ptr_cast<int>(stream->tap + taps) & ~0x3F) + 0x40);
      stream->bufferend = static_cast<char*>(buffer) + bufferSize;
      stream->prioritylow = 150;
      stream->priorityhigh = 50;
@@ -10189,7 +11679,7 @@ index 48887a0..dd53b5a 100644
          return 0;
      }
 -    return (int)&stream->tap[tapnum - 1];
-+    return (int)(uintptr_t)&stream->tap[tapnum - 1];
++    return ps2_ptr_cast<int>(&stream->tap[tapnum - 1]);
  }
  
  int STREAM_tapnum(int handle)
@@ -10214,7 +11704,7 @@ index 48887a0..dd53b5a 100644
                  pad = 0;
              }
 diff --git a/src/realcore/file/cmn/streamplus.cpp b/src/realcore/file/cmn/streamplus.cpp
-index 8814ccb..8bbfeec 100644
+index 8814ccb..d902bed 100644
 --- a/src/realcore/file/cmn/streamplus.cpp
 +++ b/src/realcore/file/cmn/streamplus.cpp
 @@ -5,7 +5,7 @@
@@ -10244,6 +11734,30 @@ index 8814ccb..8bbfeec 100644
                      chunk->m_DataToDecodeSize = size;
                  }
                  if (decoder->m_codec != 0) {
+@@ -76,14 +76,14 @@ void GetChunk(void* source, RCMP::DECODER* decoder, RCMP::CHUNK** chunk);
+ // A CODEC_IDATA get-data callback.
+ void GetChunkCallback(RCMP::DECODER* decoder, RCMP::STREAMER* streamer, RCMP::CHUNK** chunk)
+ {
+-    GetChunk(*reinterpret_cast<void**>(streamer), decoder, chunk);
++    GetChunk(ps2_ptr_cast<void*>(*reinterpret_cast<int*>(streamer)), decoder, chunk); // PORT: the player's mStreamer, an int
+ }
+ 
+ // Releases a chunk the codec has finished with: hands it back to the stream, then frees it through the movie
+ // library memory callbacks (the first member of the streamer is the stream handle).
+ void ReleaseChunk(void* streamer, RCMP::CHUNK* chunk)
+ {
+-    STREAM_release(*reinterpret_cast<int*>(reinterpret_cast<char*>(streamer) + 0x30), reinterpret_cast<void*>(chunk->m_UserChunkData));
++    STREAM_release(static_cast<RCMP::Ps2AvPlayer*>(streamer)->mVideoStream, ps2_ptr_cast<void*>(chunk->m_UserChunkData)); // PORT: was at +0x30
+     if (chunk) {
+         RCMP::rcmp_sys.Free(chunk);
+     }
+@@ -99,5 +99,5 @@ void ReleaseChunk(void* streamer, RCMP::CHUNK* chunk);
+ // member is what ReleaseChunk wants.
+ void ReleaseChunkCallback(RCMP::DECODER* decoder, RCMP::STREAMER* streamer, RCMP::CHUNK* chunk)
+ {
+-    ReleaseChunk(*reinterpret_cast<void**>(streamer), chunk);
++    ReleaseChunk(ps2_ptr_cast<void*>(*reinterpret_cast<int*>(streamer)), chunk); // PORT: the player's mStreamer, an int
+ }
 diff --git a/src/realcore/file/ps2/cdvd.c b/src/realcore/file/ps2/cdvd.c
 index f759e3c..0c00cc8 100644
 --- a/src/realcore/file/ps2/cdvd.c
@@ -10400,7 +11914,7 @@ index 0ff441f..e876a9b 100644
  
  void REAL_addexit(void (*func)(void))
 diff --git a/src/realcore/system/cmn/validadr.cpp b/src/realcore/system/cmn/validadr.cpp
-index cc34066..0775fef 100644
+index cc34066..5b8ef4d 100644
 --- a/src/realcore/system/cmn/validadr.cpp
 +++ b/src/realcore/system/cmn/validadr.cpp
 @@ -1,28 +1,33 @@
@@ -10413,8 +11927,8 @@ index cc34066..0775fef 100644
 -// Whether the address is in main memory (cached or either uncached mirror), the 0x10000000 registers or the
 -// scratchpad. The size and flags are ignored.
 +// Whether the address is one of the game's. Retail accepted PS2 main memory (cached or either uncached mirror),
-+// the 0x10000000 registers and the scratchpad; in the port everything the game owns lives in the low 2 GB
-+// (port/include/ps2/compat.h), so any non-null address below 0x80000000 is valid. The size and flags are ignored.
++// the 0x10000000 registers and the scratchpad; in the port game memory can be anywhere, so any non-null address is
++// valid. The size and flags are ignored.
  int MEMSYS_validaddress(const void* address, int size, int flags)
  {
 -    unsigned int a = (unsigned int)address;
@@ -10424,7 +11938,7 @@ index cc34066..0775fef 100644
 -    if ((a >= 0x00100000 && a <= 0x07FFFFFF) || (a >= 0x10000000 && a <= 0x14000000) ||
 -        (a >= 0x20100000 && a <= 0x27FFFFFF) || (a >= 0x30100000 && a <= 0x37FFFFFF) ||
 -        (a >= 0x70000000 && a <= 0x70003FFF)) {
-+    if (a != 0 && a < 0x80000000u) {
++    if (a != 0) {
          valid = 1;
      }
      return valid;
@@ -10841,7 +12355,7 @@ index 3dbb8da..daa0fde 100644
              packet += 2;
              if (call != 0) {
 diff --git a/src/render/bxps2ds.cpp b/src/render/bxps2ds.cpp
-index 8a534af..c2afca2 100644
+index 8a534af..c77d22e 100644
 --- a/src/render/bxps2ds.cpp
 +++ b/src/render/bxps2ds.cpp
 @@ -16,8 +16,8 @@ void cGSPacket::setScissor(int x, int w, int y, int h)
@@ -10994,7 +12508,7 @@ index 8a534af..c2afca2 100644
      *head = 0;
      *uploadHead = 0;
 -    unsigned long* p = UNCACHED_ACCEL(unsigned long*, *chain);
-+    uint64_t* p = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(*chain) | 0x30000000);
++    uint64_t* p = ps2_ptr_cast<uint64_t*>((*chain));
      resetDrawState(&mCurDrawState);
      WriteDrawState(&p);
      RadixSortSlots();
@@ -11017,8 +12531,8 @@ index 8a534af..c2afca2 100644
                          p += 2;
 -                        unsigned long* ret = reinterpret_cast<unsigned long*>(
 -                            reinterpret_cast<unsigned int>(entry->ChainTail) | 0x30000000);
-+                        uint64_t* ret = reinterpret_cast<uint64_t*>(
-+                            ps2_ptr_cast<unsigned int>(entry->ChainTail) | 0x30000000);
++                        uint64_t* ret = ps2_ptr_cast<uint64_t*>(
++                            (entry->ChainTail));
                          ret[0] = DMA_TAG_RET;
                          ret[1] = 0;
                      }
@@ -11027,12 +12541,12 @@ index 8a534af..c2afca2 100644
                  p[1] = 0;
                  p += 2;
 -                unsigned long* end = reinterpret_cast<unsigned long*>(reinterpret_cast<unsigned int>(*upload) | 0x20000000);
-+                uint64_t* end = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(*upload) | 0x20000000);
++                uint64_t* end = ps2_ptr_cast<uint64_t*>((*upload));
                  end[0] = DMA_TAG_END;
                  end[1] = 0;
                  *upload += 0x10;
 -                *head = reinterpret_cast<unsigned int>(p) & 0x0FFFFFFF;
-+                *head = ps2_ptr_cast<unsigned int>(p) & 0x0FFFFFFF;
++                *head = ps2_ptr_cast<unsigned int>(p);
                  *uploadHead = *upload;
                  for (int i = 0; i < gfx->NumPathEventsCur0; i++) {
                      gfx->QueueGlowPass(i, &p, upload);
@@ -11041,18 +12555,18 @@ index 8a534af..c2afca2 100644
          p[1] = 0;
          p += 2;
 -        *head = reinterpret_cast<unsigned int>(p) & 0x0FFFFFFF;
-+        *head = ps2_ptr_cast<unsigned int>(p) & 0x0FFFFFFF;
++        *head = ps2_ptr_cast<unsigned int>(p);
      }
      if (*uploadHead == 0) {
 -        unsigned long* end = reinterpret_cast<unsigned long*>(reinterpret_cast<unsigned int>(*upload) | 0x20000000);
-+        uint64_t* end = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(*upload) | 0x20000000);
++        uint64_t* end = ps2_ptr_cast<uint64_t*>((*upload));
          end[0] = DMA_TAG_END;
          end[1] = 0;
          *upload += 0x10;
          *uploadHead = *upload;
      }
 -    unsigned long* end = reinterpret_cast<unsigned long*>(reinterpret_cast<unsigned int>(*upload) | 0x20000000);
-+    uint64_t* end = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(*upload) | 0x20000000);
++    uint64_t* end = ps2_ptr_cast<uint64_t*>((*upload));
      end[0] = DMA_TAG_END;
      end[1] = 0;
      *upload += 0x10;
@@ -11060,7 +12574,7 @@ index 8a534af..c2afca2 100644
      p[1] = 0;
      p += 2;
 -    *chain = reinterpret_cast<unsigned long*>(reinterpret_cast<unsigned int>(p) & 0x0FFFFFFF);
-+    *chain = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(p) & 0x0FFFFFFF);
++    *chain = ps2_ptr_cast<uint64_t*>((p));
      EE_SYNC();
      texMan->mTexMem.copyFromScratchpad();
      ring->SetMode(mode);
@@ -11807,19 +13321,21 @@ index e4c30f8..5d3a12c 100644
              }
              break;
 diff --git a/src/render/dmautil.h b/src/render/dmautil.h
-index 77c0a08..9ebb205 100644
+index 77c0a08..3bb118c 100644
 --- a/src/render/dmautil.h
 +++ b/src/render/dmautil.h
-@@ -24,16 +24,16 @@
+@@ -24,16 +24,17 @@
  #define VIF_DIRECT 0x50000000 // | the quadword count
  #define VIF_UNPACK 0x60000000 // | vn/vl << 24 | count << 16 | VU address
  // The doubleword address a VU1 microprogram entry point (a symbol in VU memory) is called at.
 -#define VU_ADDR(entry) (reinterpret_cast<unsigned int>(entry) >> 3)
 +#define VU_ADDR(entry) (ps2_ptr_cast<unsigned int>(entry) >> 3) // PORT: ps2_ptr_cast (pointers are 8 bytes natively)
  
- // An address in the uncached-accelerated segment (0x30000000), where the packet builders write.
+-// An address in the uncached-accelerated segment (0x30000000), where the packet builders write.
 -#define UNCACHED_ACCEL(type, address) reinterpret_cast<type>(reinterpret_cast<unsigned int>(address) | 0x30000000)
-+#define UNCACHED_ACCEL(type, address) reinterpret_cast<type>(ps2_ptr_cast<unsigned int>(address) | 0x30000000) // PORT: ps2_ptr_cast
++// An address in the uncached-accelerated segment (0x30000000), where the packet builders write. PORT: there is no
++// such segment natively; the packet builders write to the address itself.
++#define UNCACHED_ACCEL(type, address) reinterpret_cast<type>(address)
  
  // One quadword of a DMA chain: the tag (quadword count in bits 0-15, ID in bits 28-30, the address in the
  // second word), then two VIF codes. No source name.
@@ -11830,7 +13346,7 @@ index 77c0a08..9ebb205 100644
          int Word[4];            // the tag's two words, then VIF code 0 and VIF code 1
      };
  };
-@@ -44,7 +44,7 @@ struct tMscalPacket : public tDmaTagVif {
+@@ -44,7 +45,7 @@ struct tMscalPacket : public tDmaTagVif {
      tMscalPacket(const char* program)
      {
          Dword[0] = 0;
@@ -11950,7 +13466,7 @@ index c342c8c..f2b54fe 100644
      // Width of str drawn at the given scale; fills rect with its bounds if rect isn't null.
      float textExtent(float scaleX, float scaleY, const char* str, tRect* rect, bool shadow) const;
 diff --git a/src/render/graphicsman.cpp b/src/render/graphicsman.cpp
-index 8ed55c4..383e412 100644
+index 8ed55c4..b96e00e 100644
 --- a/src/render/graphicsman.cpp
 +++ b/src/render/graphicsman.cpp
 @@ -19,7 +19,8 @@
@@ -11963,6 +13479,15 @@ index 8ed55c4..383e412 100644
  char D_004A41A0[] = "charshp";
  
  cGraphicsMan::cGraphicsMan()
+@@ -218,7 +219,7 @@ void cGraphicsMan::FlushRenderer()
+ void cGraphicsMan::RenderModel(const tInstanceRecord* instance, const t4Matrix* animMats, const t4Matrix* textureMat,
+                                int flags)
+ {
+-    RenderModel(instance, reinterpret_cast<tMaterialBlockRecord*>(instance->m_MaterialBlock), instance->m_fmTransform,
++    RenderModel(instance, ps2_ptr_cast<tMaterialBlockRecord*>(instance->m_MaterialBlock), instance->m_fmTransform,
+                 1.0f, animMats, textureMat, flags);
+ }
+ 
 @@ -285,34 +286,10 @@ void cGraphicsMan::PurgeTextures()
      PlatformPurgeTextures();
  }
@@ -12121,7 +13646,7 @@ index 0bb5688..bcfcaa9 100644
      updateBASE(position, velocity, enabled, time);
  }
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 98bdd9f..951d23a 100644
+index 98bdd9f..a7540e9 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
 @@ -11,11 +11,22 @@
@@ -12177,13 +13702,13 @@ index 98bdd9f..951d23a 100644
 -        unsigned long* start = packet;
 -        unsigned long* p = UNCACHED_ACCEL(unsigned long*, start);
 +        uint64_t* start = packet;
-+        uint64_t* p = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(start) | 0x30000000);
++        uint64_t* p = ps2_ptr_cast<uint64_t*>((start));
          for (int n = 0; n < mNumQueuedPatches; n++) {
              tQueuedPatch* queued = &mQueuedPatches[n];
              cTexKey textures = *reinterpret_cast<const cTexKey*>(queued->Textures);
              if (!(textures == key)) {
 -                unsigned long* end = reinterpret_cast<unsigned long*>(reinterpret_cast<unsigned int>(p) & 0x0FFFFFFF);
-+                uint64_t* end = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(p) & 0x0FFFFFFF);
++                uint64_t* end = ps2_ptr_cast<uint64_t*>((p));
                  packet = end;
                  reinterpret_cast<tDMAChainer*>(deferEntry)
 -                    ->append(reinterpret_cast<unsigned int>(start), reinterpret_cast<unsigned int>(end));
@@ -12191,7 +13716,7 @@ index 98bdd9f..951d23a 100644
                  packet += 2;
                  start = packet;
 -                p = UNCACHED_ACCEL(unsigned long*, start);
-+                p = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(start) | 0x30000000);
++                p = ps2_ptr_cast<uint64_t*>((start));
                  graphics->SetTexture(queued->Textures[0], 0);
                  graphics->SetTexture(queued->Textures[1], 1);
                  deferEntry = DrawPatches_find(deferMan, list, textures, DrawPatches_texHash(list, textures), unknown);
@@ -12210,7 +13735,7 @@ index 98bdd9f..951d23a 100644
              p += 6;
          }
 -        unsigned long* end = reinterpret_cast<unsigned long*>(reinterpret_cast<unsigned int>(p) & 0x0FFFFFFF);
-+        uint64_t* end = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(p) & 0x0FFFFFFF);
++        uint64_t* end = ps2_ptr_cast<uint64_t*>((p));
          packet = end;
          reinterpret_cast<tDMAChainer*>(deferEntry)
 -            ->append(reinterpret_cast<unsigned int>(start), reinterpret_cast<unsigned int>(end));
@@ -12239,7 +13764,7 @@ index 98bdd9f..951d23a 100644
 -        UNCACHED_ACCEL(unsigned long*, &VifCache[level][index]);
 -    p[0] = DMA_TAG_CNT | 3;
 +    uint64_t* p =
-+        reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(&VifCache[level][index]) | 0x30000000);
++        ps2_ptr_cast<uint64_t*>((&VifCache[level][index]));
 +    p[0] = 0x10000003; // DMA cnt
      p[1] = 0;
      p[2] = 0x3000000005000000;
@@ -12280,12 +13805,14 @@ index 98bdd9f..951d23a 100644
  {
      cPS2DeferManager* deferMan = graphics->mpDeferMan;
      sDrawState* state = graphics->m_pCurrentDrawState;
-@@ -501,7 +518,7 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
+@@ -500,8 +517,8 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
+         int port = deferMan->mActivePortIndex & 0x1F;
          state->Unknown8 = (state->Unknown8 & ~0x1F) | port;
          int unknown = deferMan->mCurViewState;
-         tDeferPacket* deferPacket = reinterpret_cast<tDeferPacket*>(
+-        tDeferPacket* deferPacket = reinterpret_cast<tDeferPacket*>(
 -            (deferMan->mNumSubmitDMA++ << 7) + (reinterpret_cast<unsigned int>(deferMan->Packets) | 0x30000000));
-+            (deferMan->mNumSubmitDMA++ << 7) + (ps2_ptr_cast<unsigned int>(deferMan->Packets) | 0x30000000));
++        tDeferPacket* deferPacket = ps2_ptr_cast<tDeferPacket*>(
++            reinterpret_cast<char*>(deferMan->Packets) + (deferMan->mNumSubmitDMA++ << 7));
          deferPacket->DrawState = *state;
          deferPacket->Start = start;
          deferPacket->End = end;
@@ -12325,7 +13852,7 @@ index 98bdd9f..951d23a 100644
 +        p[5] = (uint64_t)(programs[(extra + 2) * 2] | VIF_MSCAL) << 32;
          p += 6;
 -        unsigned long* end = reinterpret_cast<unsigned long*>(reinterpret_cast<unsigned int>(p) & 0x0FFFFFFF);
-+        uint64_t* end = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(p) & 0x0FFFFFFF);
++        uint64_t* end = ps2_ptr_cast<uint64_t*>((p));
          packet = end;
          queueDeferPacket(graphics, start, end, 0);
          packet += 2;
@@ -12353,7 +13880,7 @@ index 98bdd9f..951d23a 100644
 -    unsigned long* start = packet;
 -    unsigned long* p = UNCACHED_ACCEL(unsigned long*, start);
 +    uint64_t* start = packet;
-+    uint64_t* p = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(start) | 0x30000000);
++    uint64_t* p = ps2_ptr_cast<uint64_t*>((start));
      if (lod != 0) {
          p[0] = DMA_TAG_CNT | 2;
          p[1] = 0;
@@ -12380,7 +13907,7 @@ index 98bdd9f..951d23a 100644
 +    p[5] = (uint64_t)(((int*)kBezierVUProgramsLevel3)[(extra + 2) * 2] | VIF_MSCAL) << 32;
      p += 6;
 -    unsigned long* end = reinterpret_cast<unsigned long*>(reinterpret_cast<unsigned int>(p) & 0x0FFFFFFF);
-+    uint64_t* end = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(p) & 0x0FFFFFFF);
++    uint64_t* end = ps2_ptr_cast<uint64_t*>((p));
      packet = end;
      queueDeferPacket(graphics, start, end, 0);
      packet += 2;
@@ -12411,7 +13938,7 @@ index 98bdd9f..951d23a 100644
 -    unsigned long* p = UNCACHED_ACCEL(unsigned long*, start);
 -    p[0] = DMA_TAG_CNT | 1;
 +    uint64_t* start = packet;
-+    uint64_t* p = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(start) | 0x30000000);
++    uint64_t* p = ps2_ptr_cast<uint64_t*>((start));
 +    p[0] = 0x10000001;
      p[1] = 0;
      p[2] = 0x4040404020000000;
@@ -12432,7 +13959,7 @@ index 98bdd9f..951d23a 100644
 +    p[19] = (uint64_t)(programs[(extra + 8) * 2] | VIF_MSCAL) << 32;
      p += 20;
 -    unsigned long* end = reinterpret_cast<unsigned long*>(reinterpret_cast<unsigned int>(p) & 0x0FFFFFFF);
-+    uint64_t* end = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(p) & 0x0FFFFFFF);
++    uint64_t* end = ps2_ptr_cast<uint64_t*>((p));
      packet = end;
      queueDeferPacket(graphics, start, end, 1);
      packet += 2;
@@ -12452,7 +13979,7 @@ index 98bdd9f..951d23a 100644
 +            uint64_t* start = packet;
              graphics->SetTexture(info->mShdwTexID, 1);
 -            unsigned long* p = UNCACHED_ACCEL(unsigned long*, start);
-+            uint64_t* p = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(start) | 0x30000000);
++            uint64_t* p = ps2_ptr_cast<uint64_t*>((start));
              sDrawState* drawState = graphics->m_pCurrentDrawState;
              drawState->Unknown0[0] = (drawState->Unknown0[0] & ~0x30) | 0x30;
              p[0] = DMA_TAG_CNT | 6;
@@ -12466,7 +13993,7 @@ index 98bdd9f..951d23a 100644
 +            p[13] = (uint64_t)(programs[(extra + 6) * 2] | VIF_MSCAL) << 32;
              p += 14;
 -            unsigned long* end = reinterpret_cast<unsigned long*>(reinterpret_cast<unsigned int>(p) & 0x0FFFFFFF);
-+            uint64_t* end = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(p) & 0x0FFFFFFF);
++            uint64_t* end = ps2_ptr_cast<uint64_t*>((p));
              packet = end;
              queueDeferPacket(graphics, start, end, 1);
              packet += 2;
@@ -12708,7 +14235,7 @@ index 4a139d6..b7ff5c2 100644
  };
  
 diff --git a/src/render/ps2glow.cpp b/src/render/ps2glow.cpp
-index dc73c23..48e45f5 100644
+index dc73c23..9ae63c3 100644
 --- a/src/render/ps2glow.cpp
 +++ b/src/render/ps2glow.cpp
 @@ -62,14 +62,14 @@ void cPS2GraphicsMan::BuildDepthFogTable(char* table, int index)
@@ -13324,7 +14851,7 @@ index dc73c23..48e45f5 100644
                        static_cast<int>(glow->FrameDstScale * 127.5f), upload);
      }
 -    unsigned long* packet = UNCACHED_ACCEL(unsigned long*, *upload);
-+    uint64_t* packet = reinterpret_cast<uint64_t*>(ps2_ptr_cast<unsigned int>(*upload) | 0x30000000);
++    uint64_t* packet = ps2_ptr_cast<uint64_t*>((*upload));
      unsigned int full = 0x1000;
      int offsetX = ((full - GetScreenWidth()) >> 1) << 4;
      int offsetY = ((full - GetScreenHeight()) >> 1) << 4;
@@ -13340,7 +14867,7 @@ index dc73c23..48e45f5 100644
      packet[7] = SCE_GS_XYOFFSET_1;
      packet += 8;
 -    *upload = reinterpret_cast<char*>(reinterpret_cast<unsigned int>(packet) & 0x0FFFFFFF);
-+    *upload = reinterpret_cast<char*>(ps2_ptr_cast<unsigned int>(packet) & 0x0FFFFFFF);
++    *upload = ps2_ptr_cast<char*>((packet));
      mTexMan->appendUploadPacket(*chain);
  }
  
@@ -15575,7 +17102,7 @@ index 541e9f9..f9fe67d 100644
  
  // 94.53%: same logic; register allocation differs (retail keeps the return slot in s0, a 0x10 bigger frame).
 diff --git a/src/render/ps2graphicsman.h b/src/render/ps2graphicsman.h
-index 28bdc4e..03d2503 100644
+index 28bdc4e..6a4c9ba 100644
 --- a/src/render/ps2graphicsman.h
 +++ b/src/render/ps2graphicsman.h
 @@ -82,38 +82,38 @@ struct tLightMats;
@@ -15687,12 +17214,14 @@ index 28bdc4e..03d2503 100644
      {
          cPS2DeferManager* deferMan = mpDeferMan;
          sDrawState* drawState = m_pCurrentDrawState;
-@@ -291,7 +291,7 @@ public:
+@@ -290,8 +290,8 @@ public:
+             drawState->Unknown8 = (drawState->Unknown8 & ~0x1F) | (deferMan->mActivePortIndex & 0x1F);
              int unknown = deferMan->mCurViewState;
              // Retail indexes the uncached packet array by shifting (DevvyDont's form); &packets[n++] gives other registers.
-             tDeferPacket* packet = reinterpret_cast<tDeferPacket*>(
+-            tDeferPacket* packet = reinterpret_cast<tDeferPacket*>(
 -                (deferMan->mNumSubmitDMA++ << 7) + (reinterpret_cast<unsigned int>(deferMan->Packets) | 0x30000000));
-+                (deferMan->mNumSubmitDMA++ << 7) + (ps2_ptr_cast<unsigned int>(deferMan->Packets) | 0x30000000));
++            tDeferPacket* packet = ps2_ptr_cast<tDeferPacket*>(
++                reinterpret_cast<char*>(deferMan->Packets) + (deferMan->mNumSubmitDMA++ << 7));
              packet->DrawState = *drawState;
              packet->Start = start;
              packet->End = end;
@@ -16611,7 +18140,7 @@ index 201f005..8d8b922 100644
  
  cBXScriptEngine* cBXScriptEngine::mpScriptEngine = 0;
 diff --git a/src/scripter/ssxscriptengine.cpp b/src/scripter/ssxscriptengine.cpp
-index 22a1e6d..9969f64 100644
+index 22a1e6d..e1c5dbb 100644
 --- a/src/scripter/ssxscriptengine.cpp
 +++ b/src/scripter/ssxscriptengine.cpp
 @@ -49,8 +49,10 @@
@@ -16655,6 +18184,20 @@ index 22a1e6d..9969f64 100644
          }
      } else {
          for (int i = 0; i < mpMasterTableHeader->numScripts; i++) {
+@@ -1685,11 +1688,11 @@ void cSSXScriptEngine::OnAttachData(const char* name, void* data, int size, void
+         AttachScript(data, header->scriptIndex);
+     } else if (strncmp("anm", name, 3) == 0) {
+         userData1 = reinterpret_cast<void*>(1);
+-        userData2 = reinterpret_cast<void*>(mCurrAttachingBankNum);
++        userData2 = ps2_ptr_cast<void*>(mCurrAttachingBankNum);
+         mAnimationBankManager.LinkBank(mCurrAttachingBankNum, static_cast<char*>(data));
+     } else if (strncmp("snd", name, 3) == 0) {
+         userData1 = reinterpret_cast<void*>(2);
+-        userData2 = reinterpret_cast<void*>(mCurrAttachingBankNum);
++        userData2 = ps2_ptr_cast<void*>(mCurrAttachingBankNum);
+         mSoundBankManager.LinkBank(mCurrAttachingBankNum, static_cast<char*>(data), size);
+     }
+ }
 @@ -1698,15 +1701,15 @@ void cSSXScriptEngine::OnAttachData(const char* name, void* data, int size, void
  // handed out carry the type and the bank ID.
  void cSSXScriptEngine::OnDetachData(void* pData, int size, void* dataType, void* dataID)
@@ -16674,6 +18217,15 @@ index 22a1e6d..9969f64 100644
          break;
      }
  }
+@@ -2359,7 +2362,7 @@ const tSSXHiveScriptFilter* cSSXScriptEngine::GetScriptFromCategory(eSSXScriptCa
+     const tSSXHiveScriptFilter** found = new ("ScriptChoice", 0x100, 0) const tSSXHiveScriptFilter*[100];
+     int numScripts = mpCategoryFilterTable[category].numScripts;
+     const tSSXHiveScriptFilter* filters =
+-        reinterpret_cast<const tSSXHiveScriptFilter*>(mpCategoryFilterTable[category].scriptFilterPtr);
++        ps2_ptr_cast<const tSSXHiveScriptFilter*>(mpCategoryFilterTable[category].scriptFilterPtr);
+     for (int i = 0; i < numScripts; i++) {
+         const tSSXHiveScriptFilter* filter = &filters[i];
+         int plays = mpMasterTable[filter->scriptIndex].numTimesPlayed;
 @@ -2536,7 +2539,7 @@ void cSSXScriptEngine::ProcessAsyncLoadTrackTableComplete(int asyncHandle)
          for (int i = 0; i < mpFilterTableHeader->numScriptCategories; i++) {
              if (mpCategoryFilterTable[i].numScripts != 0) {
@@ -16946,6 +18498,19 @@ index e512b7e..4324f4b 100644
                  return 1;
              }
              src += 3;
+diff --git a/src/sharedfileio/llsharedfileio.c b/src/sharedfileio/llsharedfileio.c
+index 785f4d9..f947cc2 100644
+--- a/src/sharedfileio/llsharedfileio.c
++++ b/src/sharedfileio/llsharedfileio.c
+@@ -220,7 +220,7 @@ int llSFIOProcessCreate(int error, int* state, unsigned int* size)
+             iconHandle = *size;
+             _SFIOState->action = 7;
+             _SFIOState->file.handle = iconHandle;
+-            _SFIOCallbacks->write(iconHandle, (const void*)_SFIOCallbacks->systemData.unk000,
++            _SFIOCallbacks->write(iconHandle, PS2_INT2PTR(const void*, _SFIOCallbacks->systemData.unk000),
+                                   _SFIOCallbacks->systemData.dataSize);
+             break;
+         }
 diff --git a/src/sharedfileio/sharedfileio.c b/src/sharedfileio/sharedfileio.c
 index 7fa860d..b09112b 100644
 --- a/src/sharedfileio/sharedfileio.c
@@ -17060,8 +18625,21 @@ index c8b9e71..f3c71f1 100644
      size -= 15;
      sndgs.mm->endaddr = size - sizeof(SNDMEMSTATE) - sizeof(SNDMEMREC);
      sndgs.mm->lowmark = size;
+diff --git a/src/snd/cmn/smidplay.cpp b/src/snd/cmn/smidplay.cpp
+index 4cef76d..f8b4dc3 100644
+--- a/src/snd/cmn/smidplay.cpp
++++ b/src/snd/cmn/smidplay.cpp
+@@ -5,7 +5,7 @@
+ // of the song data, which may start with an 8-byte "MD" header or a 4-byte "MIDx" one.
+ int SNDMIDI_play(SNDPLAYOPTS* opts, int bank, int patch, int unknown)
+ {
+-    unsigned char* data = (unsigned char*)bank;
++    unsigned char* data = ps2_ptr_cast<unsigned char*>(bank);
+     int result = -9;
+     int i;
+ 
 diff --git a/src/snd/cmn/spat2hdr.cpp b/src/snd/cmn/spat2hdr.cpp
-index f0327f3..b49f2a8 100644
+index f0327f3..a9a9888 100644
 --- a/src/snd/cmn/spat2hdr.cpp
 +++ b/src/snd/cmn/spat2hdr.cpp
 @@ -18,10 +18,10 @@ void SNDI_patchtohdr(void* bank, TAGGEDPATCH* patch, SNDSAMPLEFORMAT* hdr, SNDSA
@@ -17078,19 +18656,43 @@ index f0327f3..b49f2a8 100644
      if (!(src[0] == 'P' && src[1] == 'T') && src[0] == 'G' && src[1] == 'S' && src[2] == 'T' && src[3] == 'R') {
          SNDI_patchtohdrgen(0, reinterpret_cast<Sndgendef::GENTAGGEDPATCH*>(src), hdr, out, extra);
          if (isGstr) {
+@@ -96,17 +96,17 @@ void SNDI_patchtohdr(void* bank, TAGGEDPATCH* patch, SNDSAMPLEFORMAT* hdr, SNDSA
+         } else if (rec.tagtype == 140) {
+             flags = rec.tagval;
+         } else if (rec.tagtype == 136) {
+-            extra->psamples[0] = (void *)rec.tagval;
++            extra->psamples[0] = ps2_ptr_cast<void *>(rec.tagval);
+         } else if (rec.tagtype == 137) {
+-            extra->psamples[1] = (void *)rec.tagval;
++            extra->psamples[1] = ps2_ptr_cast<void *>(rec.tagval);
+         } else if (rec.tagtype == 148) {
+-            extra->psamples[2] = (void *)rec.tagval;
++            extra->psamples[2] = ps2_ptr_cast<void *>(rec.tagval);
+         } else if (rec.tagtype == 149) {
+-            extra->psamples[3] = (void *)rec.tagval;
++            extra->psamples[3] = ps2_ptr_cast<void *>(rec.tagval);
+         } else if (rec.tagtype == 162) {
+-            extra->psamples[4] = (void *)rec.tagval;
++            extra->psamples[4] = ps2_ptr_cast<void *>(rec.tagval);
+         } else if (rec.tagtype == 163) {
+-            extra->psamples[5] = (void *)rec.tagval;
++            extra->psamples[5] = ps2_ptr_cast<void *>(rec.tagval);
+         } else if (rec.tagtype == 20) {
+             out->puserdata[n] = rec.tagptr;
+             out->userdatasize[n] = rec.tagsize;
 @@ -120,13 +120,13 @@ void SNDI_patchtohdr(void* bank, TAGGEDPATCH* patch, SNDSAMPLEFORMAT* hdr, SNDSA
          }
          out->azimuth[ch] = sndgs.srcchancfg3d[hdr->channels - 1][ch] + (unsigned short)vals[ch];
          if ((out->rendermode & 0x14) || out->rendermode == 0) {
 -            extra->psamples[ch] = (char*)bank + (int)extra->psamples[ch];
-+            extra->psamples[ch] = (char*)bank + (int)(uintptr_t)extra->psamples[ch];
++            extra->psamples[ch] = (char*)bank + ps2_ptr_cast<int>(extra->psamples[ch]);
          }
          if ((out->rendermode & 0x308) && ref) {
              if (ch == 0) {
                  extra->psamples[0] = *ref;
              } else {
 -                extra->psamples[ch] = *ref + ((int)extra->psamples[ch] - (int)extra->psamples[0]);
-+                extra->psamples[ch] = *ref + ((int)(uintptr_t)extra->psamples[ch] - (int)(uintptr_t)extra->psamples[0]);
++                extra->psamples[ch] = *ref + (ps2_ptr_cast<int>(extra->psamples[ch]) - ps2_ptr_cast<int>(extra->psamples[0]));
              }
          }
      }
@@ -17127,7 +18729,7 @@ index e81435c..b1ce1d2 100644
              return i;
          }
 diff --git a/src/snd/cmn/spktplay.cpp b/src/snd/cmn/spktplay.cpp
-index 9982cb9..6cb90d3 100644
+index 9982cb9..18666af 100644
 --- a/src/snd/cmn/spktplay.cpp
 +++ b/src/snd/cmn/spktplay.cpp
 @@ -1,58 +1,7 @@
@@ -17212,6 +18814,15 @@ index 9982cb9..6cb90d3 100644
      pc->pplatformmem = platformmem;
      pc->preleasefunc = (void (*)(void*, void*))preleasefunc;
      pc->pframesfunc = (void (*)(int, int, void*))pframesfunc;
+@@ -368,7 +319,7 @@ void* SNDPKTPLAYI_get(int chan, int platchan, int* numframes, int* continuation)
+     }
+     pc->outstandingpackets[platchan]--;
+     samples = pe->psamples[platchan];
+-    return samples != 0 ? samples : reinterpret_cast<void*>(-1);
++    return samples != 0 ? samples : ps2_ptr_cast<void*>(-1);
+ }
+ 
+ // The platform played frames: counted (and queued for pframesfunc) for the master channel only.
 diff --git a/src/snd/cmn/spoutlat.c b/src/snd/cmn/spoutlat.c
 index 8c54e01..b452bad 100644
 --- a/src/snd/cmn/spoutlat.c
@@ -17715,7 +19326,7 @@ index eb37ffc..5afa907 100644
      return CODANew[0](size);
  }
 diff --git a/src/snd/extern/coda/cmn/mtdecf.cpp b/src/snd/extern/coda/cmn/mtdecf.cpp
-index 72b93a5..1e8da0e 100644
+index 72b93a5..28615eb 100644
 --- a/src/snd/extern/coda/cmn/mtdecf.cpp
 +++ b/src/snd/extern/coda/cmn/mtdecf.cpp
 @@ -102,7 +102,7 @@ DECODETABLEENTRY decode_table[29] = {
@@ -17732,7 +19343,7 @@ index 72b93a5..1e8da0e 100644
          bytes = chunk * 4;
          rem -= chunk;
 -        memcpy(mpDst, (char*)((0x1B0 - mbufframes) * 4 + (int)this) + 0x684, bytes);
-+        memcpy(mpDst, (char*)((0x1B0 - mbufframes) * 4 + (int)(uintptr_t)this) + 0x684, bytes);
++        memcpy(mpDst, (char*)this + (0x1B0 - mbufframes) * 4 + 0x684, bytes);
          mpDst = (float*)((char*)mpDst + bytes);
          mbufframes -= chunk;
          if (rem > 0) {
@@ -18804,7 +20415,7 @@ index 2d13a7a..d59cc4e 100644
      self->history[0] = last[0];
      self->history[1] = last[1];
 diff --git a/src/snd/mix/sfxrevc.cpp b/src/snd/mix/sfxrevc.cpp
-index 7132e5f..0612ef0 100644
+index 7132e5f..816962e 100644
 --- a/src/snd/mix/sfxrevc.cpp
 +++ b/src/snd/mix/sfxrevc.cpp
 @@ -17,20 +17,19 @@ typedef struct {
@@ -18938,6 +20549,15 @@ index 7132e5f..0612ef0 100644
  }
  
  void MIX_setfxdest(int value) {
+@@ -204,7 +142,7 @@ void SNDMIXI_modlapifxadd(int frames)
+ 
+     memset(done, 0, 0x18);
+     if (sndmix.Unknown14 != 0) {
+-        SNDI_memcpy((void*)sndmix.Unknown14, &sndfx, frames * 4);
++        SNDI_memcpy(ps2_ptr_cast<void*>(sndmix.Unknown14), &sndfx, frames * 4);
+         memset(&sndfx, 0, frames * 4);
+         return;
+     }
 @@ -293,15 +231,16 @@ void SNDMIXI_initfx(int rate, void* pdata)
      int last;
      unsigned char* record;
@@ -18967,7 +20587,8 @@ index 7132e5f..0612ef0 100644
 +// buffer's floats by 127, converts them to integers (truncating) into the destination and clears the buffer.
  void SNDMIXI_sendfxtoiop(int n)
  {
-     int* dst = (int*)D_00515B54[0];
+-    int* dst = (int*)D_00515B54[0];
++    int* dst = ps2_ptr_cast<int*>(D_00515B54[0]);
      if (dst != 0) {
 -        __asm__ volatile(".set push\n\t"
 -                         ".set noreorder\n\t"
@@ -19228,7 +20849,7 @@ index c558528..354738e 100644
 +    }
  }
 diff --git a/src/snd/mix/smixer.cpp b/src/snd/mix/smixer.cpp
-index 32cee58..c59776d 100644
+index 32cee58..d34ccfb 100644
 --- a/src/snd/mix/smixer.cpp
 +++ b/src/snd/mix/smixer.cpp
 @@ -3,8 +3,8 @@
@@ -19268,7 +20889,7 @@ index 32cee58..c59776d 100644
      }
      SNDSYS_leavecritical();
      MIXI_initunpack16();
-@@ -170,14 +170,14 @@ void MIX_create(struct MIXCONFIG* pmc)
+@@ -170,27 +170,27 @@ void MIX_create(struct MIXCONFIG* pmc)
  void MIX_destroy(void)
  {
      int i;
@@ -19285,7 +20906,9 @@ index 32cee58..c59776d 100644
          if ((buffer & 0x70000000) == 0x70000000) {
              sndmix.punalignedtempbuf[i] = 0;
          } else if (buffer != 0) {
-@@ -186,7 +186,7 @@ void MIX_destroy(void)
+-            SNDMEMI_free((void*)buffer);
++            SNDMEMI_free(ps2_ptr_cast<void*>(buffer));
+             sndmix.punalignedtempbuf[i] = 0;
          }
      }
      for (i = 0; i < sndmix.mc.Unknown5; i++) {
@@ -19294,6 +20917,11 @@ index 32cee58..c59776d 100644
          if ((buffer & 0x70000000) == 0x70000000) {
              sndmix.punalignedmixbuf[i] = 0;
          } else if (buffer != 0) {
+-            SNDMEMI_free((void*)buffer);
++            SNDMEMI_free(ps2_ptr_cast<void*>(buffer));
+             sndmix.punalignedmixbuf[i] = 0;
+         }
+     }
 @@ -276,7 +276,7 @@ void MIX_playinit(int voice, int samplerep, int playtype, void* psample, void* p
          if (playtype != 0) {
              voice = -1;
@@ -19303,6 +20931,15 @@ index 32cee58..c59776d 100644
          psmv->ptss->restorefn = 0;
          psmv->ptss->priority = 200;
          psmv->ptss->requester = requester;
+@@ -309,7 +309,7 @@ void MIX_play(int voice)
+ void MIXI_stop(int voice)
+ {
+     MIX_stop(voice);
+-    sndmix.mc.Unknown8((void*)voice);
++    sndmix.mc.Unknown8(ps2_ptr_cast<void*>(voice));
+ }
+ 
+ // Adds a voice's last levels to what stopped voices leave on the outputs, then frees the voice's filters (running each
 diff --git a/src/snd/mix/smixfram.c b/src/snd/mix/smixfram.c
 index bd633a5..34cb15a 100644
 --- a/src/snd/mix/smixfram.c
@@ -19824,6 +21461,19 @@ index b006197..2761166 100644
      }
      switch (mMonitorType) {
      case MONITOR_BANK:
+diff --git a/src/sound/bankmonitor.h b/src/sound/bankmonitor.h
+index 40a320f..294805b 100644
+--- a/src/sound/bankmonitor.h
++++ b/src/sound/bankmonitor.h
+@@ -90,7 +90,7 @@ public:
+     // mRestartInfo in the PSP build, a union by monitor type; only a bank monitor's two words are declared.
+     union {
+         /* 0x0C */ int mRestartBank;
+-        /* 0x0C */ cStreamInstance* mStream; // a stream monitor's
++        /* 0x0C */ ps2::ptr32<cStreamInstance> mStream; // a stream monitor's; PORT: ptr32 (SetStream passes it in the bank int)
+     };
+     union {
+         /* 0x10 */ int mRestartPatch;
 diff --git a/src/sound/banksys.cpp b/src/sound/banksys.cpp
 index 0520338..1ace52f 100644
 --- a/src/sound/banksys.cpp
@@ -19945,6 +21595,28 @@ index 71e1207..44e75ae 100644
                                                      ambient->m_eTrigger, vol, false, center);
              }
              break;
+diff --git a/src/sound/icepick/worldtriggermanager.cpp b/src/sound/icepick/worldtriggermanager.cpp
+index 337dada..e376b3a 100644
+--- a/src/sound/icepick/worldtriggermanager.cpp
++++ b/src/sound/icepick/worldtriggermanager.cpp
+@@ -521,7 +521,7 @@ bool cWorldTriggerManager::HasAfterCollisionTrigger(int objectRef)
+ {
+     int triggers[4];
+     cAudioInterface::getGame()->getWorldSound()->GetAudioVolumeTriggers(
+-        reinterpret_cast<tInstanceRecord*>(objectRef), triggers[0], triggers[1], triggers[2], triggers[3]);
++        ps2_ptr_cast<tInstanceRecord*>(objectRef), triggers[0], triggers[1], triggers[2], triggers[3]);
+     if (AfterCollisionTrigger(triggers[0])) {
+         return true;
+     }
+@@ -618,7 +618,7 @@ bool cWorldTriggerManager::SyncToAnimationTrigger(int type)
+ 
+ bool cWorldTriggerManager::ObjectRefFirstFrame(int objectRef, cWorldTriggerInstance* instance)
+ {
+-    cInstanceNode* node = reinterpret_cast<tInstanceRecord*>(objectRef)->m_pActiveNode;
++    cInstanceNode* node = ps2_ptr_cast<tInstanceRecord*>(objectRef)->m_pActiveNode;
+     if (node == 0) {
+         return false;
+     }
 diff --git a/src/sound/midisys.cpp b/src/sound/midisys.cpp
 index ddedea0..ef8e438 100644
 --- a/src/sound/midisys.cpp
@@ -20061,7 +21733,7 @@ index 6598fd8..613b586 100644
  class cMonitorInstance {
  public:
 diff --git a/src/sound/musicsys.cpp b/src/sound/musicsys.cpp
-index 7aa3aae..330889c 100644
+index 7aa3aae..45601bc 100644
 --- a/src/sound/musicsys.cpp
 +++ b/src/sound/musicsys.cpp
 @@ -15,16 +15,16 @@
@@ -20085,6 +21757,15 @@ index 7aa3aae..330889c 100644
  
  int CreateMusicStream(SNDPLAYOPTS* opts, int requests, int priority, char* buffer, int size)
  {
+@@ -188,7 +188,7 @@ void cMusicStream::Start(int value)
+         if (gMusicSys->MUSIC_IsFileLoaded(value)) {
+             Unknown2C = 1;
+             char path[0x100];
+-            PATH_addmapfile((char*)gMusicSys->GetMPFFile());
++            PATH_addmapfile(ps2_ptr_cast<char*>(gMusicSys->GetMPFFile()));
+             sprintf(path, "%s%s", Unknown60, Song->mMusData);
+             Unknown1C =
+                 PATH_createstream(0x11000001, path, 500, &Unknown04, 2, 0x96, Unknown24, 0x37000);
 @@ -379,7 +379,7 @@ cMusicSys::cMusicSys(int maxBanks, int numStreams, eSOUNDDEF_MODE mode)
      FileHandle = 0;
      Unknown543C = 0;
@@ -20105,6 +21786,15 @@ index 7aa3aae..330889c 100644
          strcpy(SongNames[mNumSongs], section);
          cSongConfiguration* song = new ("cSongConfiguration", 0, 0) cSongConfiguration;
          mSongConfigurations[mNumSongs] = song;
+@@ -515,7 +513,7 @@ cMusicSys::~cMusicSys()
+         }
+     }
+     if (mMPFFile) {
+-        delete[] reinterpret_cast<char*>(mMPFFile);
++        delete[] ps2_ptr_cast<char*>(mMPFFile);
+     }
+     if (mSongInstance) {
+         delete mSongInstance;
 @@ -541,7 +539,7 @@ void cMusicSys::MUSIC_Start(const char* name, int bank, int load)
      signed char volume = banks->OPTS_GetVol();
      float* volControl = banks->OPTS_GetVolControl();
@@ -20147,6 +21837,18 @@ index 7aa3aae..330889c 100644
  {
      MUSIC_ClearActiveSongs();
      for (int i = 0; i < mNumFESongs; i++) {
+@@ -1029,9 +1027,9 @@ void cMusicSys::MUSIC_LoadFile(const char* name, int sync)
+         ASYNCFILE_release(FileHandle, 0, 0);
+     }
+     if (!sync) {
+-        FileHandle = ASYNCFILE_loadat(name, reinterpret_cast<void*>(mMPFFile), 0x6400);
++        FileHandle = ASYNCFILE_loadat(name, ps2_ptr_cast<void*>(mMPFFile), 0x6400);
+     } else {
+-        FILE_loadat(name, reinterpret_cast<void*>(mMPFFile), 0x6400);
++        FILE_loadat(name, ps2_ptr_cast<void*>(mMPFFile), 0x6400);
+     }
+ }
+ 
 @@ -1074,7 +1072,7 @@ int cMusicSys::GetMPFFile()
  
  
@@ -20236,7 +21938,7 @@ index 1c97b2b..cf97f61 100644
  char D_004A3758[] = "mVanish";
  char D_004A3760[] = "mRadius";
 diff --git a/src/sound/soundsys.cpp b/src/sound/soundsys.cpp
-index 55034ad..e5c03a7 100644
+index 55034ad..911569c 100644
 --- a/src/sound/soundsys.cpp
 +++ b/src/sound/soundsys.cpp
 @@ -1,12 +1,9 @@
@@ -20292,6 +21994,15 @@ index 55034ad..e5c03a7 100644
      resetPathPlayer(gMusicStreamSlots[slot]);
      tPathPlayer* player = gMusicStreamSlots[slot];
      player->Requests = reinterpret_cast<tPathRequest*>(mem);
+@@ -341,7 +340,7 @@ void pathxSND_setstreammem(unsigned int index, int first, int second)
+     if (index < 24) {
+         tPathPlayer* slot = gMusicStreamSlots[index];
+         if (slot && !slot->IsBankPlayer) {
+-            slot->PreloadData = reinterpret_cast<const char*>(first);
++            slot->PreloadData = ps2_ptr_cast<const char*>(first);
+             slot->PreloadSize = second;
+         }
+     }
 @@ -506,7 +505,7 @@ int pathxSND_getposition(int index, int* elapsed, int* remaining)
      SNDSTREAMSTATUS info;
      SNDREQUESTSTATUS st;
@@ -20331,7 +22042,7 @@ index 55034ad..e5c03a7 100644
  
  // The slot's bank handle when it plays bank sounds, else -1 (PATHI_getplayerstream is the opposite test).
 diff --git a/src/sound/speechsys.cpp b/src/sound/speechsys.cpp
-index d2fd100..26144e2 100644
+index d2fd100..aa556c0 100644
 --- a/src/sound/speechsys.cpp
 +++ b/src/sound/speechsys.cpp
 @@ -12,10 +12,10 @@
@@ -20356,6 +22067,15 @@ index d2fd100..26144e2 100644
  {
      char path[0x50];
      bool ownsData = data == 0;
+@@ -91,7 +91,7 @@ cSpeechInstance::cSpeechInstance(int index, int stream, int unknown1, int unknow
+         mSlots[i].mLoaded = 0;
+     }
+     // unknown2 is the stream's volume control
+-    gpSpeechSys->STREAM_Create(mStream, reinterpret_cast<float*>(unknown2), 0, 0x20000);
++    gpSpeechSys->STREAM_Create(mStream, ps2_ptr_cast<float*>(unknown2), 0, 0x20000);
+     LoadConfig(index, unknown1, unknown3);
+ }
+ 
 @@ -186,7 +186,7 @@ int cSpeechInstance::LoadSlot(int unknown1, char* path, int index, int unknown2)
                  int end = length - 4;
                  while (bank[end] != '\\' && end >= 0)
@@ -20365,6 +22085,15 @@ index d2fd100..26144e2 100644
              }
          }
      } else {
+@@ -203,7 +203,7 @@ int cSpeechInstance::LoadSlot(int unknown1, char* path, int index, int unknown2)
+ void cSpeechInstance::LoadConfig(int index, int unknown1, int unknown2)
+ {
+     FileParser file(kpSpeechConfigFilename, 0x100);
+-    if (file.FindPartialSection(reinterpret_cast<const char*>(unknown1))) {
++    if (file.FindPartialSection(ps2_ptr_cast<const char*>(unknown1))) {
+         file.SkipSectionNames();
+         char value[0x100];
+         char bigFile[0x40];
 @@ -230,7 +230,7 @@ void cSpeechInstance::LoadConfig(int index, int unknown1, int unknown2)
                  // Retail reads the value into one buffer and formats the other.
                  file.AssignString("BANK", value);
@@ -20392,7 +22121,15 @@ index d2fd100..26144e2 100644
  {
      const SPCHType_SampleRequestData* request = reinterpret_cast<const SPCHType_SampleRequestData*>(unknown);
      int bank = -1;
-@@ -316,7 +316,7 @@ int cSpeechInstance::FindBank(int unknown)
+@@ -310,24 +310,24 @@ int cSpeechInstance::FindBank(int unknown)
+         if (gpSpeechSys->STREAM_Requests(mStream)) {
+             int handle;
+             if (gpSpeechSys->STREAM_Playing(mStream)) {
+-                handle = gpSpeechSys->PlayPositional(mStream, path, request->sampleOffset, reinterpret_cast<t4Vector*>(mPosition),
+-                                                  -1, reinterpret_cast<void*>(mPtr), mRadius, mTwoPlayerPan,
++                handle = gpSpeechSys->PlayPositional(mStream, path, request->sampleOffset, ps2_ptr_cast<t4Vector*>(mPosition),
++                                                  -1, ps2_ptr_cast<void*>(mPtr), mRadius, mTwoPlayerPan,
+                                                   mTwoPlayerSide);
                  if (handle >= 0) {
                      gpSpeechSys->MONITOR_Create(
                          delay,
@@ -20401,7 +22138,12 @@ index d2fd100..26144e2 100644
                          this, handle, identifier, 0, 0);
                  }
                  return handle;
-@@ -327,7 +327,7 @@ int cSpeechInstance::FindBank(int unknown)
+             } else {
+-                handle = gpSpeechSys->PlayPositional(mStream, path, request->sampleOffset, reinterpret_cast<t4Vector*>(mPosition),
+-                                                  -1, reinterpret_cast<void*>(mPtr), mRadius, mTwoPlayerPan,
++                handle = gpSpeechSys->PlayPositional(mStream, path, request->sampleOffset, ps2_ptr_cast<t4Vector*>(mPosition),
++                                                  -1, ps2_ptr_cast<void*>(mPtr), mRadius, mTwoPlayerPan,
+                                                   mTwoPlayerSide);
                  if (handle >= 0) {
                      gpSpeechSys->MONITOR_Create(
                          200,
@@ -20410,6 +22152,17 @@ index d2fd100..26144e2 100644
                          this, handle, identifier, 0, 0);
                  }
              }
+@@ -337,8 +337,8 @@ int cSpeechInstance::FindBank(int unknown)
+         if (volume) {
+             gpSpeechSys->STREAM_SetVolControl(mStream, volume);
+         }
+-        return gpSpeechSys->PlayPositional(mStream, path, request->sampleOffset, reinterpret_cast<t4Vector*>(mPosition),
+-                                        mPriority, reinterpret_cast<void*>(mPtr), mRadius, mTwoPlayerPan, mTwoPlayerSide);
++        return gpSpeechSys->PlayPositional(mStream, path, request->sampleOffset, ps2_ptr_cast<t4Vector*>(mPosition),
++                                        mPriority, ps2_ptr_cast<void*>(mPtr), mRadius, mTwoPlayerPan, mTwoPlayerSide);
+     }
+     return -1;
+ }
 @@ -434,7 +434,7 @@ void cSpeechSys::SPEECH_LoadConfig(int index, int unknown)
          mSpeechInstance[index]->LoadConfig(index, unknown, 0);
  }
@@ -20437,6 +22190,19 @@ index d2fd100..26144e2 100644
                  channel, instance->mData1, instance->mData2, 0, 0);
              return 1;
          }
+@@ -590,10 +590,10 @@ int cSpeechSys::SPEECH_AddEntry(int channel, int id, int unknown3, int unknown4,
+     mEntries[freeIndex].mTimer = 180;
+     mEntries[freeIndex].mChannel = channel;
+     mEntries[freeIndex].mEventID = id;
+-    mEntries[freeIndex].mRider = reinterpret_cast<cRider*>(unknown3);
++    mEntries[freeIndex].mRider = ps2_ptr_cast<cRider*>(unknown3);
+     mEntries[freeIndex].mPtr = unknown4;
+     mEntries[freeIndex].mRadius = unknown5;
+-    mEntries[freeIndex].mCallback = reinterpret_cast<void (*)(int)>(unknown6);
++    mEntries[freeIndex].mCallback = ps2_ptr_cast<void (*)(int)>(unknown6);
+     return 1;
+ }
+ 
 @@ -609,7 +609,7 @@ int cSpeechSys::SPEECH_PlayEntry(int channel, int id)
                  human = mEntries[i].mRider->isHuman();
                  view = mEntries[i].mRider->ViewIndex;
@@ -20496,7 +22262,7 @@ index 34c2bef..09e8e90 100644
      void SPEECH_ClearRequests(int index); // descriptive name
      // Monitor callbacks.
 diff --git a/src/sound/ssxAudio.cpp b/src/sound/ssxAudio.cpp
-index c7aa743..8d55163 100644
+index c7aa743..ef2abd6 100644
 --- a/src/sound/ssxAudio.cpp
 +++ b/src/sound/ssxAudio.cpp
 @@ -82,7 +82,8 @@ const char* kpSoundBankConfigFilename = D_00482820 + 0x28;
@@ -20529,7 +22295,7 @@ index c7aa743..8d55163 100644
      OpenSpeechLanguage(0);
      SPEECH_Init();
 -    SPEECH_CreateChannel(0, 0, (int)D_004A3568, (int)GetCurrAppliedVolumePtr(keVolumeControl_Character, 0), 1, -1);
-+    SPEECH_CreateChannel(0, 0, (int)(uintptr_t)D_004A3568, (int)(uintptr_t)GetCurrAppliedVolumePtr(keVolumeControl_Character, 0), 1, -1);
++    SPEECH_CreateChannel(0, 0, ps2_ptr_cast<int>(D_004A3568), ps2_ptr_cast<int>(GetCurrAppliedVolumePtr(keVolumeControl_Character, 0)), 1, -1);
      LoadTransitionBank();
  }
  
@@ -20628,7 +22394,7 @@ index 07f56da..1b328c3 100644
  }
  
 diff --git a/src/sound/ssxSFX.cpp b/src/sound/ssxSFX.cpp
-index 1b053ad..50bca89 100644
+index 1b053ad..65a4df2 100644
 --- a/src/sound/ssxSFX.cpp
 +++ b/src/sound/ssxSFX.cpp
 @@ -326,7 +326,7 @@ void cSSXAudio::StopRiderSound(cRider* rider)
@@ -20779,12 +22545,12 @@ index 1b053ad..50bca89 100644
      if (restart) {
          static_cast<cSpeechSys*>(this)->SPEECH_Init();
 -        static_cast<cSpeechSys*>(this)->SPEECH_CreateChannel(0, 0, (int)D_004A3568, (int)GetCurrAppliedVolumePtr(keVolumeControl_Character, 0), 1, -1);
-+        static_cast<cSpeechSys*>(this)->SPEECH_CreateChannel(0, 0, (int)(uintptr_t)D_004A3568, (int)(uintptr_t)GetCurrAppliedVolumePtr(keVolumeControl_Character, 0), 1, -1);
++        static_cast<cSpeechSys*>(this)->SPEECH_CreateChannel(0, 0, ps2_ptr_cast<int>(D_004A3568), ps2_ptr_cast<int>(GetCurrAppliedVolumePtr(keVolumeControl_Character, 0)), 1, -1);
      }
  }
  
 diff --git a/src/sound/ssxSpeech.cpp b/src/sound/ssxSpeech.cpp
-index 5e0626f..f9452d0 100644
+index 5e0626f..3cb2601 100644
 --- a/src/sound/ssxSpeech.cpp
 +++ b/src/sound/ssxSpeech.cpp
 @@ -30,7 +30,7 @@ extern float gSpeechRepeatDelay;
@@ -20954,7 +22720,7 @@ index 5e0626f..f9452d0 100644
          return 0;
      }
 -    if ((int)instance->mPtr == value) {
-+    if ((int)(uintptr_t)instance->mPtr == value) {
++    if (ps2_ptr_cast<int>(instance->mPtr) == value) {
          SPEECH_Purge(speech, 0);
          return 1;
      }
@@ -20963,7 +22729,7 @@ index 5e0626f..f9452d0 100644
          return 0;
      }
 -    return (int)instance->mPtr == value;
-+    return (int)(uintptr_t)instance->mPtr == value;
++    return ps2_ptr_cast<int>(instance->mPtr) == value;
  }
  
  void cSSXAudio::PlayRiderBCChallenge(cRider* rider, cRider* other)
@@ -21003,6 +22769,19 @@ index 5e0626f..f9452d0 100644
                                                   0, false)) {
                      int speaker = GetRiderSpeakerBit(rider);
                      gSPCH_AddEvent(SPCH_MakeEventSpec(1, 0, 0x20B8), 1, speaker);
+@@ -836,10 +836,10 @@ int cSSXAudio::OnInSeqKeyEvent(int event, cRider* rider)
+ int cSSXAudio::OnInSeqKeyEvent(int event, int arg1, int arg2)
+ {
+     if (event == 0) {
+-        PlayRiderBCChallenge(reinterpret_cast<cRider*>(arg1), reinterpret_cast<cRider*>(arg2));
++        PlayRiderBCChallenge(ps2_ptr_cast<cRider*>(arg1), ps2_ptr_cast<cRider*>(arg2));
+         return 1;
+     } else if (event == 1) {
+-        PlayRiderHey(reinterpret_cast<cRider*>(arg1), reinterpret_cast<cRider*>(arg2));
++        PlayRiderHey(ps2_ptr_cast<cRider*>(arg1), ps2_ptr_cast<cRider*>(arg2));
+         return 1;
+     }
+     return 0;
 diff --git a/src/sound/ssxaudio.h b/src/sound/ssxaudio.h
 index a7017a1..1ff81d6 100644
 --- a/src/sound/ssxaudio.h
@@ -21103,6 +22882,30 @@ index 650a1e4..051af03 100644
  char D_004A4788[] = "UIIcon";
  char D_004A4790[] = "UIMenu";
  char D_004A4798[] = "UIPair";
+diff --git a/src/ui/uitext.cpp b/src/ui/uitext.cpp
+index d5e6842..75974ea 100644
+--- a/src/ui/uitext.cpp
++++ b/src/ui/uitext.cpp
+@@ -97,7 +97,8 @@ void cUIText::render2D(float x, float y)
+         updateLocale();
+     }
+     cUILocaleInterface* locale = getScreen()->getEngine()->getLocaleInterface();
+-    if (locale && ((*reinterpret_cast<int*>(locale) >> 27) & 1)) {
++    // PORT: retail read bit 27 of the object's first word (mTextNumChar); natively that word is the vtable pointer.
++    if (locale && ((locale->mAttrLocale.mFlags >> 3) & 1)) {
+         cFont* widthFont = getFont();
+         if (!widthFont) {
+             return;
+@@ -143,7 +144,8 @@ void cUIText::render2D(float x, float y)
+     int line = 0;
+     if (mNumLines > 0) do {
+         unsigned short* string = line ? mpLineOffset[line] : mpString;
+-        if (locale && ((*reinterpret_cast<int*>(locale) >> 27) & 1)) {
++        // PORT: retail read bit 27 of the object's first word (mTextNumChar); natively that word is the vtable pointer.
++        if (locale && ((locale->mAttrLocale.mFlags >> 3) & 1)) {
+             string = gpUINumChars;
+         }
+         if (isEllipses() && mNumLines >= 2) {
 diff --git a/src/ui/uivector.cpp b/src/ui/uivector.cpp
 index 5bdd650..2c84ed0 100644
 --- a/src/ui/uivector.cpp
@@ -21262,7 +23065,7 @@ index 32ca4ad..ce31fc4 100644
      }
  
 diff --git a/src/util/localefile.cpp b/src/util/localefile.cpp
-index cc36893..6046b94 100644
+index cc36893..ab903c8 100644
 --- a/src/util/localefile.cpp
 +++ b/src/util/localefile.cpp
 @@ -4,7 +4,8 @@
@@ -21275,6 +23078,15 @@ index cc36893..6046b94 100644
  char D_004A3978[] = "LOCT";
  
  cLocaleFile::~cLocaleFile()
+@@ -43,7 +44,7 @@ unsigned short* cLocaleFile::getStringByHash(unsigned int hash)
+             }
+             mid = next;
+         }
+-        return reinterpret_cast<unsigned short*>(mpHashTableData[mid].mID);
++        return ps2_ptr_cast<unsigned short*>(mpHashTableData[mid].mID);
+     }
+     return 0;
+ }
 @@ -63,7 +64,7 @@ void cLocaleFile::InitLocale(const char* path, char language)
          size = reinterpret_cast<int*>(mpHashTableHeader)[1];
          mpHashTableData = reinterpret_cast<tHashEntry*>(mpHashTableHeader + size);
@@ -21662,7 +23474,7 @@ index b710554..0be74b0 100644
  #include "visualfx/angerfx.h"
  
 diff --git a/src/visualfx/crowdrender2d.cpp b/src/visualfx/crowdrender2d.cpp
-index 9b28ec6..5e34f20 100644
+index 9b28ec6..4865bfb 100644
 --- a/src/visualfx/crowdrender2d.cpp
 +++ b/src/visualfx/crowdrender2d.cpp
 @@ -62,7 +62,12 @@ void purgeCrowdTextures(cCrowdRender2D* crowd)
@@ -21678,17 +23490,19 @@ index 9b28ec6..5e34f20 100644
      return initCrowdAnim(memory, data);
  }
  
-@@ -143,7 +148,7 @@ void updateCrowdAnim(void* object)
+@@ -142,8 +147,8 @@ void updateCrowdAnim(void* object)
+     anim->m_iLastTick = tick;
      tCrowdAnimStep* row = &gCrowdAnimSteps[gCrowdStateFirstStep[anim->m_TargetState]];
      // Retail adds the offset first, as integer arithmetic does.
-     tCrowdAnimStep* step = reinterpret_cast<tCrowdAnimStep*>(
+-    tCrowdAnimStep* step = reinterpret_cast<tCrowdAnimStep*>(
 -        anim->m_CurrentAnimation * sizeof(tCrowdAnimStep) + reinterpret_cast<unsigned int>(row));
++    tCrowdAnimStep* step = ps2_ptr_cast<tCrowdAnimStep*>(
 +        anim->m_CurrentAnimation * sizeof(tCrowdAnimStep) + ps2_ptr_cast<unsigned int>(row));
      if (step->Set == anim->m_CurrentAnimation) {
          anim->m_iCurrentFrame = nextAnimFrame(anim, anim->m_iCurrentFrame, gCrowdTexSets[step->Set].iNumFrame,
                                          reinterpret_cast<eAnimPlayType*>(&anim->m_CurrentPlayType));
 diff --git a/src/visualfx/dynamicsprayfx.cpp b/src/visualfx/dynamicsprayfx.cpp
-index 18c39bd..33acbb1 100644
+index 18c39bd..24803d7 100644
 --- a/src/visualfx/dynamicsprayfx.cpp
 +++ b/src/visualfx/dynamicsprayfx.cpp
 @@ -20,7 +20,7 @@ static inline float clampf(float x, float lo, float hi)
@@ -21705,7 +23519,7 @@ index 18c39bd..33acbb1 100644
      do {
          cDynamicColourEmitter* emitter =
 -            reinterpret_cast<cDynamicColourEmitter*>(i * sizeof(cDynamicColourEmitter) + reinterpret_cast<int>(Emitters));
-+            reinterpret_cast<cDynamicColourEmitter*>(i * sizeof(cDynamicColourEmitter) + ps2_ptr_cast<int>(Emitters));
++            ps2_ptr_cast<cDynamicColourEmitter*>(i * sizeof(cDynamicColourEmitter) + ps2_ptr_cast<int>(Emitters));
          emitter->setupEmitter(&Profiles[i].Data, emitter->m_emitter.SeedX0);
          i++;
      } while (i < 10);
@@ -21745,7 +23559,7 @@ index 18c39bd..33acbb1 100644
      } else {
          t4Matrix& hip = AnimModel->SkelMatrices[HipSkelIndex];
 diff --git a/src/visualfx/fog.cpp b/src/visualfx/fog.cpp
-index f206a2f..72688f3 100644
+index f206a2f..b5d1c81 100644
 --- a/src/visualfx/fog.cpp
 +++ b/src/visualfx/fog.cpp
 @@ -160,8 +160,31 @@ static inline int floatBits(float f)
@@ -21851,8 +23665,8 @@ index f206a2f..72688f3 100644
 +        if (deferMan->mNumSubmitDMA < 0xA28) {
 +            drawState->Unknown8 = (drawState->Unknown8 & ~0x1F) | (deferMan->mActivePortIndex & 0x1F);
 +            int unknown = deferMan->mCurViewState;
-+            tDeferPacket* queued = reinterpret_cast<tDeferPacket*>(
-+                (deferMan->mNumSubmitDMA++ << 7) + (ps2_ptr_cast<unsigned int>(deferMan->Packets) | 0x30000000));
++            tDeferPacket* queued = ps2_ptr_cast<tDeferPacket*>(
++                reinterpret_cast<char*>(deferMan->Packets) + (deferMan->mNumSubmitDMA++ << 7));
 +            queued->DrawState = *drawState;
 +            queued->Start = buffer;
 +            queued->End = end;
@@ -22080,7 +23894,7 @@ index f54c789..e54a27d 100644
  cIrradiance* getInstanceLights(tInstanceRecord* instance)
  {
 diff --git a/src/world/chunkresolve.cpp b/src/world/chunkresolve.cpp
-index 2e3b459..0ddab0f 100644
+index 2e3b459..b82275a 100644
 --- a/src/world/chunkresolve.cpp
 +++ b/src/world/chunkresolve.cpp
 @@ -24,7 +24,6 @@
@@ -22108,13 +23922,17 @@ index 2e3b459..0ddab0f 100644
  {
 -    model->m_MeshHeirarchy += (int)model;
 -    model->m_MaterialBlock += (int)model;
-+    model->m_MeshHeirarchy += (int)(uintptr_t)model;
-+    model->m_MaterialBlock += (int)(uintptr_t)model;
++    model->m_MeshHeirarchy += ps2_ptr_cast<int>(model);
++    model->m_MaterialBlock += ps2_ptr_cast<int>(model);
      resolveModelHeirarchy(model);
      return true;
  }
-@@ -65,16 +64,16 @@ bool cChunkResolve::resolveModelHeirarchy(tModelRecord* model)
-     tMeshHeirarchyRecord* node = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+@@ -62,19 +61,19 @@ bool cChunkResolve::resolveModel(tModelRecord* model)
+ bool cChunkResolve::resolveModelHeirarchy(tModelRecord* model)
+ {
+     int numMeshes = model->m_iNumMeshes;
+-    tMeshHeirarchyRecord* node = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* node = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
      for (int i = 0; i < numMeshes; i++, node++) {
          if (node->m_Mesh.m_iMesh != 0) {
 -            node->m_Mesh.m_iMesh += reinterpret_cast<int>(model);
@@ -22151,7 +23969,7 @@ index 2e3b459..0ddab0f 100644
  bool cChunkResolve::resolveParticleModel(tParticleModelRecord* model)
  {
 -    model->m_ParticleMeshHeirarchy.m_iMeshHeirarchy += (int)model;
-+    model->m_ParticleMeshHeirarchy.m_iMeshHeirarchy += (int)(uintptr_t)model;
++    model->m_ParticleMeshHeirarchy.m_iMeshHeirarchy += ps2_ptr_cast<int>(model);
      resolveParticleModelHeirarchy(model);
      return true;
  }
@@ -22180,7 +23998,7 @@ index 2e3b459..0ddab0f 100644
  bool cChunkResolve::resolveParticleMesh(tParticleMeshRecord* mesh)
  {
 -    mesh->m_ParticleVolumes.m_iVolume += (int)mesh;
-+    mesh->m_ParticleVolumes.m_iVolume += (int)(uintptr_t)mesh;
++    mesh->m_ParticleVolumes.m_iVolume += ps2_ptr_cast<int>(mesh);
      return true;
  }
  
@@ -22202,7 +24020,7 @@ index 2e3b459..0ddab0f 100644
  bool cChunkResolve::resolveChannel(tChannelRecord* channel, void* base)
  {
 -    channel->m_Segments.m_iSegment += (int)base;
-+    channel->m_Segments.m_iSegment += (int)(uintptr_t)base;
++    channel->m_Segments.m_iSegment += ps2_ptr_cast<int>(base);
      return true;
  }
  
@@ -22472,20 +24290,22 @@ index 29807a8..f47b52a 100644
      /* 0x68 */ t3Vector m_fvMin; // PSP name
      /* 0x74 */ t3Vector m_fvMax; // PSP name
 diff --git a/src/world/ps2chunkresolve.cpp b/src/world/ps2chunkresolve.cpp
-index bc24c09..d0b9e2e 100644
+index bc24c09..14f9647 100644
 --- a/src/world/ps2chunkresolve.cpp
 +++ b/src/world/ps2chunkresolve.cpp
-@@ -5,8 +5,8 @@
+@@ -5,9 +5,9 @@
  
  bool cPS2ChunkResolve::resolveModel(tModelRecord* model)
  {
 -    model->m_MeshHeirarchy += reinterpret_cast<int>(model);
 -    model->m_MaterialBlock += reinterpret_cast<int>(model);
+-    tMaterialBlockRecord* block = reinterpret_cast<tMaterialBlockRecord*>(model->m_MaterialBlock);
 +    model->m_MeshHeirarchy += ps2_ptr_cast<int>(model);
 +    model->m_MaterialBlock += ps2_ptr_cast<int>(model);
-     tMaterialBlockRecord* block = reinterpret_cast<tMaterialBlockRecord*>(model->m_MaterialBlock);
++    tMaterialBlockRecord* block = ps2_ptr_cast<tMaterialBlockRecord*>(model->m_MaterialBlock);
      tMaterialID* material = block->m_Materials;
      for (int i = 0; i < block->m_iNumMaterials; i++, material++) {
+         tResourceID id;
 @@ -21,7 +21,7 @@ bool cPS2ChunkResolve::resolveModel(tModelRecord* model)
  
  bool cPS2ChunkResolve::relocateModel(tModelRecord* model)
@@ -22495,6 +24315,15 @@ index bc24c09..d0b9e2e 100644
      resolveModelChains(model);
      return true;
  }
+@@ -29,7 +29,7 @@ bool cPS2ChunkResolve::relocateModel(tModelRecord* model)
+ bool cPS2ChunkResolve::resolveModelChains(tModelRecord* model)
+ {
+     int numMeshes = model->m_iNumMeshes;
+-    tMeshHeirarchyRecord* node = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* node = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+     for (int i = 0; i < numMeshes; i++, node++) {
+         if (node->m_Mesh.m_iMesh != 0) {
+             resolveMeshChains(node->m_Mesh.m_pMesh, model);
 @@ -56,7 +56,7 @@ extern tMscalPacket gChunkResolveTagB;
  extern tMscalPacket gChunkResolveTagC;
  
@@ -22504,16 +24333,23 @@ index bc24c09..d0b9e2e 100644
  
  // Resolves a mesh context's chain like resolveChain. A context with the flags, or a tag with bit 31 set,
  // also gets ref tags to the shared packets written in before the end of the chain.
-@@ -69,7 +69,7 @@ bool cPS2ChunkResolve::resolveContextChain(tMeshContextRecord* context, tModelRe
+@@ -68,8 +68,8 @@ bool cPS2ChunkResolve::resolveContextChain(tMeshContextRecord* context, tModelRe
+     if (context->m_iFlags & 0x60000) {
          extra = true;
      }
-     tDmaTagVif* chain = reinterpret_cast<tDmaTagVif*>(context->m_iPacketData + model->m_iPacketData);
+-    tDmaTagVif* chain = reinterpret_cast<tDmaTagVif*>(context->m_iPacketData + model->m_iPacketData);
 -    long tag;
++    tDmaTagVif* chain = ps2_ptr_cast<tDmaTagVif*>(context->m_iPacketData + model->m_iPacketData);
 +    int64_t tag;
      do {
          tag = chain->Dword[0];
          switch (static_cast<int>((tag << 4) >> 32) & 7) {
-@@ -89,9 +89,9 @@ bool cPS2ChunkResolve::resolveContextChain(tMeshContextRecord* context, tModelRe
+@@ -85,13 +85,13 @@ bool cPS2ChunkResolve::resolveContextChain(tMeshContextRecord* context, tModelRe
+             *address = model->m_iPacketData + *address;
+             chain++;
+             int count = static_cast<int>(tag) & 0xFFFF;
+-            tDmaTagVif* last = *reinterpret_cast<tDmaTagVif**>(address);
++            tDmaTagVif* last = ps2_ptr_cast<tDmaTagVif*>(*address);
              count--;
              last += count;
              if (first) {
@@ -22525,8 +24361,12 @@ index bc24c09..d0b9e2e 100644
              }
              if (extra) {
                  if ((static_cast<int>((chain[1].Dword[0] << 4) >> 32) & 7) == 6) {
-@@ -121,7 +121,7 @@ bool cPS2ChunkResolve::resolveContextChain(tMeshContextRecord* context, tModelRe
-                     last = *reinterpret_cast<tDmaTagVif**>(address);
+@@ -118,10 +118,10 @@ bool cPS2ChunkResolve::resolveContextChain(tMeshContextRecord* context, tModelRe
+                     *address = model->m_iPacketData + *address;
+                     chain++;
+                     count = static_cast<int>(tag) & 0xFFFF;
+-                    last = *reinterpret_cast<tDmaTagVif**>(address);
++                    last = ps2_ptr_cast<tDmaTagVif*>(*address);
                      count--;
                      last += count;
 -                    last->Word[2] = VU_ADDR(D_22C8) | VIF_MSCAL;
@@ -22534,15 +24374,21 @@ index bc24c09..d0b9e2e 100644
                      if (first) {
                          chain[0].Dword[0] = DMA_REF_PACKET(gChunkResolveTagB);
                      } else {
-@@ -163,7 +163,7 @@ bool cPS2ChunkResolve::resolveInstance(tInstanceRecord* instance)
+@@ -163,11 +163,11 @@ bool cPS2ChunkResolve::resolveInstance(tInstanceRecord* instance)
  // Resolves the instance's own packet data, one chain for each mesh context of its model.
  bool cPS2ChunkResolve::resolveInstanceChains(tInstanceRecord* instance)
  {
 -    instance->m_iPacketData += reinterpret_cast<int>(instance);
 +    instance->m_iPacketData += ps2_ptr_cast<int>(instance);
      tModelRecord* model = instance->m_pModel;
-     tDmaTagVif* chain = reinterpret_cast<tDmaTagVif*>(instance->m_iPacketData);
+-    tDmaTagVif* chain = reinterpret_cast<tDmaTagVif*>(instance->m_iPacketData);
++    tDmaTagVif* chain = ps2_ptr_cast<tDmaTagVif*>(instance->m_iPacketData);
      int numMeshes = model->m_iNumMeshes;
+-    tMeshHeirarchyRecord* node = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
++    tMeshHeirarchyRecord* node = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+     for (int i = 0; i < numMeshes; i++, node++) {
+         tMeshRecord* mesh = node->m_Mesh.m_pMesh;
+         if (mesh != 0) {
 @@ -190,7 +190,7 @@ tDmaTagVif* cPS2ChunkResolve::resolveChain(tInstanceRecord* instance, tModelReco
  {
      bool done = false;
@@ -22552,7 +24398,12 @@ index bc24c09..d0b9e2e 100644
      do {
          tag = chain->Dword[0];
          switch (static_cast<int>((tag << 4) >> 32) & 7) {
-@@ -206,10 +206,10 @@ tDmaTagVif* cPS2ChunkResolve::resolveChain(tInstanceRecord* instance, tModelReco
+@@ -202,14 +202,14 @@ tDmaTagVif* cPS2ChunkResolve::resolveChain(tInstanceRecord* instance, tModelReco
+             *address = model->m_iPacketData + *address;
+             chain++;
+             int count = static_cast<int>(tag) & 0xFFFF;
+-            tDmaTagVif* last = *reinterpret_cast<tDmaTagVif**>(address);
++            tDmaTagVif* last = ps2_ptr_cast<tDmaTagVif*>(*address);
              count--;
              last += count;
              if (first) {
@@ -22574,7 +24425,12 @@ index bc24c09..d0b9e2e 100644
      do {
          tag = chain->Dword[0];
          switch (static_cast<int>((tag << 4) >> 32) & 7) {
-@@ -249,9 +249,9 @@ tDmaTagVif* cPS2ChunkResolve::resolveInstanceChain(tInstanceRecord* instance, tM
+@@ -245,28 +245,28 @@ tDmaTagVif* cPS2ChunkResolve::resolveInstanceChain(tInstanceRecord* instance, tM
+             *address = instance->m_iPacketData + *address;
+             chain++;
+             int count = static_cast<int>(tag) & 0xFFFF;
+-            tDmaTagVif* last = *reinterpret_cast<tDmaTagVif**>(address);
++            tDmaTagVif* last = ps2_ptr_cast<tDmaTagVif*>(*address);
              int index = count - 1;
              last += index;
              if (first) {
@@ -22586,7 +24442,11 @@ index bc24c09..d0b9e2e 100644
              }
              if (extra) {
                  if ((static_cast<int>((chain[1].Dword[0] << 4) >> 32) & 7) == 6) {
-@@ -262,11 +262,11 @@ tDmaTagVif* cPS2ChunkResolve::resolveInstanceChain(tInstanceRecord* instance, tM
+                     tag = chain->Dword[0];
+                     unsigned int block = model->m_iPacketData + chain->Word[1];
+                     count = static_cast<int>(tag) & 0xFFFF;
+-                    last = reinterpret_cast<tDmaTagVif*>(block);
++                    last = ps2_ptr_cast<tDmaTagVif*>(block);
                      int blockIndex = count - 1;
                      last += blockIndex;
                      if (first) {
@@ -22601,8 +24461,12 @@ index bc24c09..d0b9e2e 100644
                      chain[2].Dword[0] = DMA_TAG_RET;
                      chain[0].Dword[0] = DMA_REF_PACKET(gChunkResolveTagA);
                      chain[0].Dword[1] = 0;
-@@ -287,7 +287,7 @@ tDmaTagVif* cPS2ChunkResolve::resolveInstanceChain(tInstanceRecord* instance, tM
-                     last = *reinterpret_cast<tDmaTagVif**>(address);
+@@ -284,23 +284,23 @@ tDmaTagVif* cPS2ChunkResolve::resolveInstanceChain(tInstanceRecord* instance, tM
+                     *address = instance->m_iPacketData + *address;
+                     chain++;
+                     count = static_cast<int>(tag) & 0xFFFF;
+-                    last = *reinterpret_cast<tDmaTagVif**>(address);
++                    last = ps2_ptr_cast<tDmaTagVif*>(*address);
                      index = count - 1;
                      last += index;
 -                    last->Word[2] = VU_ADDR(D_22C8) | VIF_MSCAL;
@@ -22610,7 +24474,11 @@ index bc24c09..d0b9e2e 100644
  
                      tag = chain->Dword[0];
                      address = &chain->Word[1];
-@@ -298,9 +298,9 @@ tDmaTagVif* cPS2ChunkResolve::resolveInstanceChain(tInstanceRecord* instance, tM
+                     *address = model->m_iPacketData + *address;
+                     chain++;
+                     count = static_cast<int>(tag) & 0xFFFF;
+-                    last = *reinterpret_cast<tDmaTagVif**>(address);
++                    last = ps2_ptr_cast<tDmaTagVif*>(*address);
                      index = count - 1;
                      last += index;
                      if (first) {
@@ -22622,8 +24490,12 @@ index bc24c09..d0b9e2e 100644
                      }
  
                      tag = chain->Dword[0];
-@@ -311,7 +311,7 @@ tDmaTagVif* cPS2ChunkResolve::resolveInstanceChain(tInstanceRecord* instance, tM
-                     last = *reinterpret_cast<tDmaTagVif**>(address);
+@@ -308,10 +308,10 @@ tDmaTagVif* cPS2ChunkResolve::resolveInstanceChain(tInstanceRecord* instance, tM
+                     *address = model->m_iPacketData + *address;
+                     chain++;
+                     count = static_cast<int>(tag) & 0xFFFF;
+-                    last = *reinterpret_cast<tDmaTagVif**>(address);
++                    last = ps2_ptr_cast<tDmaTagVif*>(*address);
                      index = count - 1;
                      last += index;
 -                    last->Word[2] = VU_ADDR(D_22C8) | VIF_MSCAL;
@@ -22632,7 +24504,7 @@ index bc24c09..d0b9e2e 100644
              }
              first = false;
 diff --git a/src/world/streamman.cpp b/src/world/streamman.cpp
-index 593b3d3..ae07e58 100644
+index 593b3d3..c367004 100644
 --- a/src/world/streamman.cpp
 +++ b/src/world/streamman.cpp
 @@ -7,7 +7,8 @@
@@ -22654,6 +24526,24 @@ index 593b3d3..ae07e58 100644
      m_streamBuffer = new ("cStreamMan CDBUFFER", 0, 0) char[size];
      m_streamHandle = STREAM_create(2, 1, 1, m_streamBuffer, size);
      m_streamRequest = 0;
+@@ -176,7 +177,7 @@ bool cStreamMan::processChunk(int& size, char*& data)
+         m_pBxChunkMemHandle = mp_WorldCache->addBxStreamDataTest(m_ActiveHull,
+                                                                  static_cast<eBxStreamDataType>(m_BxChunkDataType),
+                                                                  m_BxChunkResourceID, m_uiBxChunkSizeLeft);
+-        if (m_pBxChunkMemHandle == reinterpret_cast<char*>(-1)) {
++        if (m_pBxChunkMemHandle == ps2_ptr_cast<char*>(-1)) {
+             return false;
+         }
+             m_bAllocFailed = false;
+@@ -219,7 +220,7 @@ bool cStreamMan::processChunk(int& size, char*& data)
+         m_pBxChunkMemHandle = mp_WorldCache->addBxStreamDataTest(m_ActiveHull,
+                                                                  static_cast<eBxStreamDataType>(m_BxChunkDataType),
+                                                                  m_BxChunkResourceID, m_uiBxChunkSizeLeft);
+-        if (m_pBxChunkMemHandle == reinterpret_cast<char*>(-1)) {
++        if (m_pBxChunkMemHandle == ps2_ptr_cast<char*>(-1)) {
+             return false;
+         }
+         if (m_pBxChunkMemHandle != 0) {
 diff --git a/src/world/worldcache.h b/src/world/worldcache.h
 index 6d3fc5d..23d82ba 100644
 --- a/src/world/worldcache.h
@@ -22741,7 +24631,7 @@ index 206e764..40a6cff 100644
 +// destroys the same objects with its own static initialisation, and nothing calls the $I/$D stubs, so it is empty.
 +void func_003AD290(int unknown1, int unknown2) {}
 diff --git a/src/world/worldview.cpp b/src/world/worldview.cpp
-index c33168b..9da4161 100644
+index c33168b..0617fe2 100644
 --- a/src/world/worldview.cpp
 +++ b/src/world/worldview.cpp
 @@ -15,7 +15,8 @@ static inline bool isOverlaping(const tBoundBox& box, const t4Vector& min, const
@@ -22759,7 +24649,7 @@ index c33168b..9da4161 100644
      mp_Section = reinterpret_cast<tBxSection*>(pHeader + 1);
      char* data = reinterpret_cast<char*>(&mp_Section[pHeader->m_uiNumSections]);
 -    data = reinterpret_cast<char*>((reinterpret_cast<unsigned int>(data) + 0xF) & 0xFFFFFFF0);
-+    data = reinterpret_cast<char*>((ps2_ptr_cast<unsigned int>(data) + 0xF) & 0xFFFFFFF0);
++    data = ps2_ptr_cast<char*>((ps2_ptr_cast<unsigned int>(data) + 0xF) & 0xFFFFFFF0);
      tBxBSPNode* nodes = reinterpret_cast<tBxBSPNode*>(data);
      mp_Nodes = nodes;
      mp_Hulls = reinterpret_cast<tBxBSPHull*>(&nodes[pHeader->m_uiNumBSPNodes]);
@@ -22804,7 +24694,7 @@ index c33168b..9da4161 100644
      int offset = section->m_iGlobalHull;
      offset *= sizeof(*mp_Hulls);
 -    if (reinterpret_cast<tBxBSPHull*>(offset + reinterpret_cast<int>(mp_Hulls))->m_uiNumChunk != 0) {
-+    if (reinterpret_cast<tBxBSPHull*>(offset + ps2_ptr_cast<int>(mp_Hulls))->m_uiNumChunk != 0) {
++    if (ps2_ptr_cast<tBxBSPHull*>(offset + ps2_ptr_cast<int>(mp_Hulls))->m_uiNumChunk != 0) {
          if (!mp_WorldCache->isPageLoaded(section->m_iGlobalHull)) {
              return false;
          }
@@ -22853,7 +24743,7 @@ index 561866f..a04fabf 100644
  public:
      enum eSectionState {
 diff --git a/src/world/wscriptcache.cpp b/src/world/wscriptcache.cpp
-index 65f1d0f..33d8a22 100644
+index 65f1d0f..90934b2 100644
 --- a/src/world/wscriptcache.cpp
 +++ b/src/world/wscriptcache.cpp
 @@ -133,7 +133,12 @@ void cWScriptCacheEntry::unload()
@@ -22866,7 +24756,7 @@ index 65f1d0f..33d8a22 100644
 +// PORT: the same for the file records' 4-byte pointers.
 +template <class T> inline void resolveOffset(ps2::ptr32<T>& pointer, const void* base)
 +{
-+    pointer = reinterpret_cast<T*>((uintptr_t)(unsigned int)(ps2_ptr_cast<int>(base) + ps2_ptr_cast<int>(pointer)));
++    pointer = ps2_ptr_cast<T*>(ps2_ptr_cast<int>(base) + ps2_ptr_cast<int>(pointer));
  }
  
  // Makes a loaded script file usable: drops it when its cookie or world checksum is wrong, turns its offsets into
@@ -22948,7 +24838,7 @@ index 664c849..61fd10f 100644
  struct tWScriptSplineData {
      /* 0x0 */ short Flags; // the high half of the spline's m_iFlags
 diff --git a/src/worldpainter/quadtree.cpp b/src/worldpainter/quadtree.cpp
-index 4a17b86..9c879f0 100644
+index 4a17b86..2973325 100644
 --- a/src/worldpainter/quadtree.cpp
 +++ b/src/worldpainter/quadtree.cpp
 @@ -20,7 +20,7 @@ void tQuadTreeNode::setSubNodes(unsigned short child0, unsigned short child1, un
@@ -22985,7 +24875,7 @@ index 4a17b86..9c879f0 100644
              nodes->m_subNode.m_children[3] = convert16(nodes->m_subNode.m_children[3], context);
          } else {
 -            nodes->m_leaf.m_data = reinterpret_cast<void*>(convert32(reinterpret_cast<unsigned int>(nodes->m_leaf.m_data), context));
-+            nodes->m_leaf.m_data = reinterpret_cast<void*>(convert32(ps2_ptr_cast<unsigned int>(nodes->m_leaf.m_data), context));
++            nodes->m_leaf.m_data = ps2_ptr_cast<void*>(convert32(ps2_ptr_cast<unsigned int>(nodes->m_leaf.m_data), context));
              nodes->m_leaf.m_key = convert32(nodes->m_leaf.m_key, context);
          }
      }
@@ -22993,7 +24883,7 @@ index 4a17b86..9c879f0 100644
      tree->m_freeNodes = 0;
      tree->m_defaultNode.m_key = convert32(m_defaultNode.m_key, context);
 -    tree->m_defaultNode.m_data = reinterpret_cast<void*>(convert32(reinterpret_cast<unsigned int>(m_defaultNode.m_data), context));
-+    tree->m_defaultNode.m_data = reinterpret_cast<void*>(convert32(ps2_ptr_cast<unsigned int>(m_defaultNode.m_data), context));
++    tree->m_defaultNode.m_data = ps2_ptr_cast<void*>(convert32(ps2_ptr_cast<unsigned int>(m_defaultNode.m_data), context));
      tree->m_scale = convertFloat(tree->m_scale, context);
      tree->m_offsetX = convertFloat(tree->m_offsetX, context);
      tree->m_offsetY = convertFloat(tree->m_offsetY, context);

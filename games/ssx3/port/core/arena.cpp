@@ -1,5 +1,9 @@
-// A boundary-tag, first-fit allocator over the low-memory window, with a lock. From SSX3AR's port/core/arena.cpp;
-// pages are committed by the host (SsxHostApi::commit_memory), so there are no OS calls here.
+// A boundary-tag, first-fit allocator over address space the host reserved (SsxHostApi::reserve_memory, anywhere),
+// with a lock. From SSX3AR's port/core/arena.cpp; pages are committed by the host (commit_memory), so there are no
+// OS calls here. The game's 32-bit references to its memory are offsets into this space (ps2/ptr32.h).
+//
+// The library's static constructors allocate while it is being loaded, before run has the host's table: those
+// blocks come from malloc, behind a small header that lets arena_free and arena_block_size tell them apart.
 //
 // The game does most of its allocation through its own heaps (carved from one big block at boot,
 // as on the PS2), so this sees a modest number of mostly large requests: simple beats clever.
@@ -12,7 +16,7 @@
 #include <string.h>
 
 #include "log.h"
-#include "ssx/host/host_api.h"
+#include "ps2/ptr32.h"
 
 namespace port {
 namespace {
@@ -38,7 +42,6 @@ char* g_base = nullptr;
 char* g_end = nullptr;       // end of the reserved window
 char* g_committed = nullptr; // end of committed pages
 char* g_top = nullptr;       // end of the carved blocks (the "wilderness" starts here)
-char* g_precommitted = nullptr; // the host committed up to here before the library was loaded
 bool (*g_committer)(void* address, size_t size) = nullptr;
 size_t g_top_prev = 0;       // size of the block just below g_top
 FreeBlock* g_free = nullptr;
@@ -69,9 +72,7 @@ bool commit_to(char* end)
     size_t want = (size_t)(end - g_committed);
     want = (want + COMMIT_STEP - 1) & ~(COMMIT_STEP - 1);
     if (g_committed + want > g_end) want = (size_t)(g_end - g_committed);
-    // The host committed the window's start before loading the library (SSX_LOW_MEMORY); the rest is committed
-    // through the host once run() has its table (arena_set_committer).
-    bool committed = g_committed + want <= g_precommitted || (g_committer && g_committer(g_committed, want));
+    bool committed = g_committer && g_committer(g_committed, want);
     if (!committed) {
         PORT_LOGE("arena: failed committing %zu bytes", want);
         return false;
@@ -97,32 +98,44 @@ Block* carve_from_top(size_t size)
     return b;
 }
 
-// Sets the arena up (the caller holds g_lock). The library's static constructors allocate while the library is
-// still being loaded, before the host can call run, so the first allocation sets the arena up from the window's
-// header (ensure_init_locked).
+// Sets the arena up (the caller holds g_lock).
 void init_locked(void* base, size_t size)
 {
-    g_base = (char*)(((uintptr_t)base + 4095) & ~(uintptr_t)4095);
+    g_base = (char*)(((uintptr_t)base + 0xFFFF) & ~(uintptr_t)0xFFFF);
     g_end = (char*)base + size;
     g_committed = g_base;
     g_top = g_base;
-    // prev_size of the first block lives in its own header; start it at 0.
     commit_to(g_base + COMMIT_STEP);
     g_top_prev = 0;
+    ps2::set_ref_arena(g_base);
     PORT_LOGI("arena: %p-%p (%zu MB)", g_base, g_end, (size_t)(g_end - g_base) >> 20);
 }
 
-void ensure_init_locked()
+// Blocks from before the arena exists: malloc'd, with this just below the payload.
+struct EarlyHeader {
+    uint64_t magic;
+    void* original;
+    size_t size;
+    size_t pad;
+};
+constexpr uint64_t EARLY_MAGIC = 0x594C524145535241ull;
+
+void* early_alloc(size_t size, size_t align)
 {
-    if (g_base) return;
-    // The host wrote the window's header before loading the library (SsxLowMemoryHeader, host_api.h): the window
-    // follows the library's slot, at a fixed place since the library is linked at a fixed base.
-    char* window = (char*)(uintptr_t)(SSX_LOW_MODULE_BASE + SSX_LOW_MODULE_SLOT);
-    const SsxLowMemoryHeader* header = (const SsxLowMemoryHeader*)window;
-    if (header->magic == SSX_LOW_MAGIC && header->size > SSX_LOW_HEADER_SIZE) {
-        g_precommitted = window + header->committed;
-        init_locked(window + SSX_LOW_HEADER_SIZE, (size_t)(header->size - SSX_LOW_HEADER_SIZE));
-    }
+    char* raw = (char*)malloc(size + align + sizeof(EarlyHeader));
+    if (!raw) return nullptr;
+    char* payload = (char*)(((uintptr_t)raw + sizeof(EarlyHeader) + align - 1) & ~(uintptr_t)(align - 1));
+    EarlyHeader* h = (EarlyHeader*)payload - 1;
+    h->magic = EARLY_MAGIC;
+    h->original = raw;
+    h->size = size;
+    return payload;
+}
+
+const EarlyHeader* early_header(const void* p)
+{
+    const EarlyHeader* h = (const EarlyHeader*)p - 1;
+    return h->magic == EARLY_MAGIC ? h : nullptr;
 }
 
 } // namespace
@@ -130,7 +143,7 @@ void ensure_init_locked()
 void arena_init(void* base, size_t size)
 {
     std::lock_guard<std::mutex> lock(g_lock);
-    if (g_base) return; // already set up from the window's header (the same window)
+    if (g_base) return;
     init_locked(base, size);
 }
 
@@ -144,7 +157,7 @@ void* arena_alloc(size_t size, size_t align)
 {
     if (align < 16) align = 16;
     std::lock_guard<std::mutex> lock(g_lock);
-    ensure_init_locked();
+    if (!g_base) return early_alloc(size, align);
     // Room for the header, and for moving the payload up to the alignment.
     size_t need = (size + HEADER + 15) & ~size_t(15);
     if (align > 16) need += align;
@@ -199,6 +212,14 @@ static Block* header_of(const void* p)
 void arena_free(void* p)
 {
     if (!p) return;
+    if (!arena_contains(p)) {
+        if (const EarlyHeader* h = early_header(p)) {
+            free(h->original);
+        } else {
+            PORT_LOGE("arena: freeing %p, which is not an arena block", p);
+        }
+        return;
+    }
     std::lock_guard<std::mutex> lock(g_lock);
     Block* b = header_of(p);
     size_t size = block_size(b);
@@ -230,6 +251,10 @@ void arena_free(void* p)
 
 size_t arena_block_size(const void* p)
 {
+    if (!arena_contains(p)) {
+        const EarlyHeader* h = early_header(p);
+        return h ? h->size : 0;
+    }
     Block* b = header_of(p);
     return block_size(b) - (size_t)((const char*)p - (const char*)b);
 }

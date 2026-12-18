@@ -507,7 +507,7 @@ void SNDDRV_initfx(int rendermode)
             MIX_restorereverb();
         } else {
             MIX_initreverb(sndgs.sso.set.outputrate,
-                           reinterpret_cast<unsigned char*>((uintptr_t)(unsigned int)sndgs.fxbus0[0].Unknown04.Word));
+                           ps2_ptr_cast<unsigned char*>(sndgs.fxbus0[0].Unknown04.Word));
         }
     }
     SNDSYS_leavecritical();

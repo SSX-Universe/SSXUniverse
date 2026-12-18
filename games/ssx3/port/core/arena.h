@@ -1,5 +1,5 @@
-// The low-memory arena: every allocation the game can see comes from here, so its address fits
-// in 32 bits (see port/include/ps2/compat.h and port/launcher/launcher.c).
+// The game's arena: the port's allocator for everything the game owns (its heap, file buffers, IOP memory), over
+// address space the host reserves. The game's 32-bit references to its memory are offsets into it (ps2/ptr32.h).
 #pragma once
 
 #include <stddef.h>
@@ -7,9 +7,10 @@
 
 namespace port {
 
-// Called once with the window the host reserved (unusable until committed).
+// Called once with the space the host reserved (unusable until committed), after arena_set_committer. Before
+// it, allocations come from malloc.
 void arena_init(void* base, size_t size);
-// How pages past the ones the host committed before loading are committed (the host's commit_memory).
+// How pages are committed (the host's commit_memory).
 void arena_set_committer(bool (*commit)(void* address, size_t size));
 
 void* arena_alloc(size_t size, size_t align = 16);

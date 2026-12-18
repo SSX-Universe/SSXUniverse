@@ -394,7 +394,7 @@ void cPS2GraphicsMan::DrawCharModel(const tMdfModelHeader* header, const char* d
             int keys = (material->Flags & 1) ? 1 : (material->Flags & 0x100) ? track.NumKeys : 0;
             for (int k = 0; k < keys; k++) {
                 const unsigned char* chain =
-                    reinterpret_cast<const unsigned char*>((uintptr_t)(unsigned int)track.Keys[k].Unknown0);
+                    ps2_ptr_cast<const unsigned char*>(track.Keys[k].Unknown0);
                 const DecodedChain* dc = decode_chain(chain);
                 if (dc->ok) {
                     draw_chain(this, *dc, matrices, block, alpha);
@@ -452,7 +452,7 @@ void cPS2GraphicsMan::DrawCharShadowModel(const tMdfModelHeader* header, const c
                 const tMpfMatrixBlock& block = header->mpWeightRefs[refIndex + t];
                 if (track.NumKeys <= 0) continue;
                 const DecodedChain* dc = decode_chain(
-                    reinterpret_cast<const unsigned char*>((uintptr_t)(unsigned int)track.Keys[0].Unknown0));
+                    ps2_ptr_cast<const unsigned char*>(track.Keys[0].Unknown0));
                 if (!dc->ok) continue;
                 for (const CharBatch& batch : dc->batches) {
                     int first = 0;

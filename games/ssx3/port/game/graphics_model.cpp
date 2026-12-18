@@ -180,7 +180,9 @@ const DecodedChain* decode_chain(const unsigned char* chain)
         uint32_t hi = rd<uint32_t>(p + 4);
         int qwc = (int)(lo & 0xFFFF);
         int id = (int)((lo >> 28) & 7);
-        const unsigned char* addr = reinterpret_cast<const unsigned char*>((uintptr_t)(hi & 0x7FFFFFFF));
+        // The tag's address is a 4-byte reference (ps2/ptr32.h); references into the module's image (the shared
+        // packets in its static data) have bit 31 set, so it isn't the PS2's scratchpad flag here.
+        const unsigned char* addr = ps2_ptr_cast<const unsigned char*>(hi);
         dec.codes(p + 8, p + 16);
         if (id == 3 || id == 4) { // ref, refs
             if (addr != 0) dec.codes(addr, addr + qwc * 16);
@@ -311,7 +313,7 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
     int packetData = lit ? model->m_iPacketData : instance->m_iPacketData;
     const tMaterialID* materialIds = materials->m_Materials;
     const tMeshHeirarchyRecord* hierarchy =
-        reinterpret_cast<const tMeshHeirarchyRecord*>((uintptr_t)(unsigned int)model->m_MeshHeirarchy);
+        ps2_ptr_cast<const tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
     int numMeshes = model->m_iNumMeshes;
     if (numMeshes <= 0 || numMeshes > 64) {
         return;
@@ -453,7 +455,7 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
             }
             st->blendMode(3, 1);
             const unsigned char* chain =
-                reinterpret_cast<const unsigned char*>((uintptr_t)(unsigned int)(context->m_iPacketData + packetData));
+                ps2_ptr_cast<const unsigned char*>(context->m_iPacketData + packetData);
             const DecodedChain* dc = decode_chain(chain);
             draw_chain(this, *dc, matrix, world, alpha, irradiance);
             // The reflection pass: retail's VU1 program drew the reflective materials (0x200000, 0x600000) a second

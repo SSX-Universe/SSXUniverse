@@ -96,12 +96,15 @@ int run(const SsxHostApi* host, int argc, char** argv)
     }
     g_host = host;
     g_quit = false;
-    if (!host->low_memory || !host->low_memory_size) {
-        PORT_LOGE("the host gave no memory below 2 GB; SSX 3's code keeps pointers in 32 bits");
+    // The arena: the game's own memory, which its 32-bit references can reach (up to 2 GB, ps2/ptr32.h).
+    constexpr uint64_t kArenaSize = 1536ull << 20;
+    void* arena = host->reserve_memory ? host->reserve_memory(host->host, kArenaSize) : nullptr;
+    if (!arena) {
+        PORT_LOGE("the host could not reserve %llu MB for the game", (unsigned long long)(kArenaSize >> 20));
         return 1;
     }
-    port::arena_init((char*)host->low_memory + SSX_LOW_HEADER_SIZE, (size_t)(host->low_memory_size - SSX_LOW_HEADER_SIZE));
     port::arena_set_committer(commit);
+    port::arena_init(arena, (size_t)kArenaSize);
 
     const char* save = host->save_directory ? host->save_directory(host->host) : nullptr;
     g_save_dir = save ? save : "";

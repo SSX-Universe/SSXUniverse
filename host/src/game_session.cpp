@@ -91,8 +91,9 @@ struct GameSession::Impl {
     return nullptr;
   }
 
+  static void* ReserveMemory(void*, uint64_t size) { return platform::ReserveAddressSpace(size); }
   static int CommitMemory(void*, void* address, uint64_t size) {
-    return platform::CommitLowMemory(address, size) ? 1 : 0;
+    return platform::CommitAddressSpace(address, size) ? 1 : 0;
   }
 };
 
@@ -109,23 +110,7 @@ bool GameSession::Start(const GameLaunch& launch) {
   std::error_code ec;
   std::filesystem::create_directories(std::filesystem::path(reinterpret_cast<const char8_t*>(launch.saveDir.c_str())), ec);
 
-  platform::LowMemory low;
-  if (launch.lowMemory) {
-    low = platform::GetLowMemory();
-    if (!low.base || low.committed < SSX_LOW_HEADER_SIZE) {
-      log::Error("{} needs memory below 2 GB, which this process could not keep free", launch.modulePath);
-      return false;
-    }
-    // The window's header, for the module's static constructors (host_api.h).
-    SsxLowMemoryHeader header{};
-    header.magic = SSX_LOW_MAGIC;
-    header.version = SSX_HOST_API_VERSION;
-    header.size = low.size;
-    header.committed = low.committed;
-    std::memcpy(low.base, &header, sizeof(header));
-  }
-
-  s.library = platform::LoadDynamicLibrary(launch.modulePath, launch.lowMemory);
+  s.library = platform::LoadDynamicLibrary(launch.modulePath);
   if (!s.library) return false;
   auto entry = reinterpret_cast<SsxGetGameModule>(s.library->Find(SSX_GAME_MODULE_ENTRY));
   s.module = entry ? entry() : nullptr;
@@ -146,8 +131,7 @@ bool GameSession::Start(const GameLaunch& launch) {
   api.install_directory = &Impl::InstallDirectory;
   api.save_directory = &Impl::SaveDirectory;
   api.option = &Impl::Option;
-  api.low_memory = launch.lowMemory ? low.base : nullptr;
-  api.low_memory_size = launch.lowMemory ? low.size : 0;
+  api.reserve_memory = &Impl::ReserveMemory;
   api.commit_memory = &Impl::CommitMemory;
 
   log::Info("Starting {} ({})", s.module->game_id ? s.module->game_id : "game", launch.modulePath);

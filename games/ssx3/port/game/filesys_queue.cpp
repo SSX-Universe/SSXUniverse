@@ -78,15 +78,15 @@ std::thread* g_service = nullptr;
 bool g_quit = false;
 bool g_memory_from_arena = false;
 
-// Handles are HANDLE_def addresses in an int. Game memory is below 4 GB; zero-extend when turning them back.
+// Handles are HANDLE_def addresses in an int: their 4-byte references (ps2/ptr32.h).
 HANDLE_def* handle_ptr(int handle)
 {
-    return (HANDLE_def*)(uintptr_t)(uint32_t)handle;
+    return ps2_ptr_cast<HANDLE_def*>(handle);
 }
 
 int handle_int(HANDLE_def* handle)
 {
-    return (int)(uint32_t)(uintptr_t)handle;
+    return ps2_ptr_cast<int>(handle);
 }
 
 HANDLE_def* handles()

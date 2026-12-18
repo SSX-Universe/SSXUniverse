@@ -40,14 +40,14 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - `SSX_LLVM_DIR` names LLVM's bin folder, through a cache variable or an environment variable. It is a local setting.
 - The launcher itself stays on MSVC.
 
-**Memory.**
+**Memory.** Revised: this first kept every address the game could see below 2 GB (the module linked at a fixed base, 0x10000000, and a low window the launcher reserved at start-up), so the game's 32-bit pointers held real addresses. That emulated the PS2's address space more than the game needs, and it is gone:
 
-- The module is linked at a fixed base, `SSX_LOW_MODULE_BASE` (0x10000000).
-- At start-up, before anything else allocates, the launcher reserves the module's 128 MB slot there and as much of the space after it, up to 2 GB, as it can.
-- It writes a small header at the window's start before loading the library, so the module's static constructors find their memory without OS calls or environment variables.
-- The module commits further pages through the host.
+- The module loads at any address, like any library, and asks the host for address space when it starts (`reserve_memory`, `commit_memory`); the host reserves it anywhere. Before that, the library's static constructors allocate with malloc.
+- Where the game keeps an address in 32 bits (pointer fields of records read in place from disc files, ints that carry pointers), it keeps a 4-byte reference instead (`games/ssx3/port/include/ps2/ptr32.h`): an offset into the game's arena, an offset from an anchor in the module's own image, a small table for anything else, or a small value as itself. Offsets keep the arithmetic the game does on them. `ps2_ptr_cast` and `ps2::ptr32<T>` encode and decode; the decomp's pointer-to-integer and integer-to-pointer casts were moved onto them (found with clang's pointer-size warnings and clang-tidy's `performance-no-int-to-ptr`). Decoding a value that cannot be a reference stops the game with a message, so a missed raw conversion shows up where it happens.
+- The PS2's uncached memory alias (address | 0x30000000) is gone from the decomp; the packet builders write to the address itself.
+- Records keep their 4-byte disc layouts: converting each file format to native pointers would rewrite every loader, and the modern install formats (ROADMAP Phase 7) replace those formats anyway.
 
-**Host API v1.** `host/include/ssx/host/host_api.h` is plain C, versioned, with size-checked tables. It covers:
+**Host API v2** (v1 had the low-memory window instead of `reserve_memory`). `host/include/ssx/host/host_api.h` is plain C, versioned, with size-checked tables. It covers:
 
 - log;
 - presenting a frame, and quit requests;
@@ -55,7 +55,7 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - pulled audio;
 - install and save folders;
 - the game's options;
-- the low-memory window.
+- address space for the module's own allocator.
 
 **Graphics.**
 

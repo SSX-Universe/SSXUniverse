@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 1u
+#define SSX_HOST_API_VERSION 2u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -206,25 +206,6 @@ typedef struct SsxGfxFrame {
     uint32_t pass_count;
 } SsxGfxFrame;
 
-/* --- Low memory -------------------------------------------------------------------------------------------
- *
- * A module whose code keeps pointers in 32 bits is linked at SSX_LOW_MODULE_BASE. The host keeps the slot there
- * free for its library and reserves the window after it (from SSX_LOW_MODULE_BASE + SSX_LOW_MODULE_SLOT up to at
- * most 2 GB). Before it loads the library it commits the window's first pages and writes this header at the
- * window's start, so the module's static constructors can find their memory before run is called. The module's
- * memory starts SSX_LOW_HEADER_SIZE bytes in. */
-#define SSX_LOW_MODULE_BASE 0x10000000ull
-#define SSX_LOW_MODULE_SLOT (128ull << 20)
-#define SSX_LOW_HEADER_SIZE 4096u
-#define SSX_LOW_MAGIC 0x4C585353u /* "SSXL" */
-
-typedef struct SsxLowMemoryHeader {
-    uint32_t magic;      /* SSX_LOW_MAGIC */
-    uint32_t version;    /* SSX_HOST_API_VERSION */
-    uint64_t size;       /* the window's size, header included */
-    uint64_t committed;  /* bytes from the window's start already committed */
-} SsxLowMemoryHeader;
-
 /* --- The host's table -------------------------------------------------------------------------------------- */
 
 typedef enum SsxLogLevel { SSX_LOG_INFO = 0, SSX_LOG_WARN = 1, SSX_LOG_ERROR = 2 } SsxLogLevel;
@@ -255,11 +236,10 @@ typedef struct SsxHostApi {
     /* The game's own options (Settings > Games), as saved: the value for key, or null when it was never changed. */
     const char* (*option)(void* host, const char* key);
 
-    /* The low-memory window (see SsxLowMemoryHeader), header included, or null when the host has none. Pages past
-     * the header's committed count are unusable until committed (read-write) with commit_memory, which returns 0
-     * on failure. */
-    void* low_memory;
-    uint64_t low_memory_size;
+    /* Address space for the module's own allocator: reserve_memory reserves size bytes anywhere (null on failure),
+     * unusable until committed (read-write) with commit_memory, which returns 0 on failure. Reservations last as long
+     * as the process. */
+    void* (*reserve_memory)(void* host, uint64_t size);
     int (*commit_memory)(void* host, void* address, uint64_t size);
 } SsxHostApi;
 

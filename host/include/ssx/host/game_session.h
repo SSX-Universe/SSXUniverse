@@ -13,7 +13,6 @@ namespace ssx::host {
 
 struct GameLaunch {
   std::string modulePath;    // the module's library
-  bool lowMemory = false;    // the library is linked at SSX_LOW_MODULE_BASE and needs the low window
   std::string installDir;    // the installed version's folder, ending in a separator
   std::string saveDir;       // where the game may write, ending in a separator (created)
   std::vector<std::pair<std::string, std::string>> options;  // the game's options as saved (key, value)

@@ -173,12 +173,10 @@ void cPS2GraphicsMan::GetMeshQuad(const tInstanceRecord* instance, int mesh, t3V
                                   tARGB* rgb)
 {
     tModelRecord* model = instance->m_pModel;
-    tMeshHeirarchyRecord* heirarchy = reinterpret_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
+    tMeshHeirarchyRecord* heirarchy = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
     int packet = heirarchy[mesh].m_Mesh.m_pMesh->m_pContexts[0].m_pContext->m_iPacketData;
-    char* data = reinterpret_cast<char*>(
-        (uintptr_t) * reinterpret_cast<const uint32_t*>((uintptr_t)(unsigned int)(packet + model->m_iPacketData + 4)));
-    char* colourBlock = reinterpret_cast<char*>(
-        (uintptr_t) * reinterpret_cast<const uint32_t*>((uintptr_t)(unsigned int)(packet + instance->m_iPacketData + 0x14)));
+    char* data = ps2_ptr_cast<char*>(*ps2_ptr_cast<const uint32_t*>(packet + model->m_iPacketData + 4));
+    char* colourBlock = ps2_ptr_cast<char*>(*ps2_ptr_cast<const uint32_t*>(packet + instance->m_iPacketData + 0x14));
     unsigned short* colours = reinterpret_cast<unsigned short*>(colourBlock + 0x10);
     short* uvs = reinterpret_cast<short*>(data + 0x80);
     short* verts = reinterpret_cast<short*>(data + 0xA0);

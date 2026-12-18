@@ -1,5 +1,4 @@
-// Game module loading and the low-memory window (ssx/platform/module.h), and process control
-// (ssx/platform/process.h). The low-memory scheme comes from SSX3AR's port/desktop/launcher_win.c.
+// Game module loading and address space (ssx/platform/module.h), and process control (ssx/platform/process.h).
 #include "ssx/platform/module.h"
 #include "ssx/platform/process.h"
 
@@ -17,18 +16,6 @@
 
 namespace ssx::platform {
 namespace {
-
-constexpr u64 kWindowEnd = 0x80000000ull;  // 2 GB: every address the module sees fits in 31 bits
-constexpr u64 kMinWindow = 256ull << 20;
-constexpr u64 kShrinkStep = 64ull << 20;
-
-struct LowState {
-  u64 slotBase = 0;
-  u64 slotSize = 0;
-  bool slotReserved = false;
-  LowMemory window;
-};
-LowState g_low;  // set once at start-up, before any thread exists (ReserveLowMemory)
 
 #if defined(_WIN32)
 std::wstring Widen(const std::string& utf8) {
@@ -83,55 +70,17 @@ private:
 
 }  // namespace
 
-bool ReserveLowMemory(u64 moduleBase, u64 moduleSlot, u64 commit) {
+void* ReserveAddressSpace(u64 size) {
 #if defined(_WIN32)
-  if (g_low.window.base) return true;
-  void* slot = VirtualAlloc(reinterpret_cast<void*>(moduleBase), moduleSlot, MEM_RESERVE, PAGE_NOACCESS);
-  if (slot != reinterpret_cast<void*>(moduleBase)) {
-    if (slot) VirtualFree(slot, 0, MEM_RELEASE);
-    log::Warn("Low memory: the module slot at {:#x} is taken", moduleBase);
-    return false;
-  }
-  const u64 base = moduleBase + moduleSlot;
-  u64 size = kWindowEnd - base;
-  void* window = nullptr;
-  for (; size >= kMinWindow; size -= kShrinkStep) {
-    window = VirtualAlloc(reinterpret_cast<void*>(base), size, MEM_RESERVE, PAGE_NOACCESS);
-    if (window == reinterpret_cast<void*>(base)) break;
-    if (window) VirtualFree(window, 0, MEM_RELEASE);
-    window = nullptr;
-  }
-  if (!window) {
-    VirtualFree(slot, 0, MEM_RELEASE);
-    log::Warn("Low memory: no window of {} MB below 2 GB", kMinWindow >> 20);
-    return false;
-  }
-  commit = std::min(commit, size);
-  if (commit > 0 && !VirtualAlloc(window, commit, MEM_COMMIT, PAGE_READWRITE)) {
-    VirtualFree(window, 0, MEM_RELEASE);
-    VirtualFree(slot, 0, MEM_RELEASE);
-    return false;
-  }
-  g_low.slotBase = moduleBase;
-  g_low.slotSize = moduleSlot;
-  g_low.slotReserved = true;
-  g_low.window = {window, size, commit};
-  return true;
+  return VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_NOACCESS);
 #else
-  (void)moduleBase;
-  (void)moduleSlot;
-  (void)commit;
-  return false;
+  (void)size;
+  return nullptr;
 #endif
 }
 
-LowMemory GetLowMemory() { return g_low.window; }
-
-bool CommitLowMemory(void* address, u64 size) {
+bool CommitAddressSpace(void* address, u64 size) {
 #if defined(_WIN32)
-  const u64 at = reinterpret_cast<u64>(address);
-  const u64 base = reinterpret_cast<u64>(g_low.window.base);
-  if (!g_low.window.base || at < base || at + size > base + g_low.window.size) return false;
   return VirtualAlloc(address, size, MEM_COMMIT, PAGE_READWRITE) != nullptr;
 #else
   (void)address;
@@ -140,30 +89,16 @@ bool CommitLowMemory(void* address, u64 size) {
 #endif
 }
 
-std::unique_ptr<DynamicLibrary> LoadDynamicLibrary(const std::string& path, bool inLowSlot) {
+std::unique_ptr<DynamicLibrary> LoadDynamicLibrary(const std::string& path) {
 #if defined(_WIN32)
-  if (inLowSlot) {
-    if (!g_low.slotReserved) {
-      log::Error("{}: no low-memory slot to load it into", path);
-      return nullptr;
-    }
-    // Free the slot just before loading so the library's fixed base is the free space there.
-    VirtualFree(reinterpret_cast<void*>(g_low.slotBase), 0, MEM_RELEASE);
-    g_low.slotReserved = false;
-  }
   HMODULE module = LoadLibraryExW(Widen(path).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
   if (!module) {
     log::Error("Could not load {} (error {})", path, GetLastError());
     return nullptr;
   }
-  if (inLowSlot && reinterpret_cast<u64>(module) != g_low.slotBase) {
-    log::Error("{} loaded at {} instead of its slot at {:#x}", path, static_cast<void*>(module), g_low.slotBase);
-    return nullptr;
-  }
   return std::make_unique<WinLibrary>(module);
 #else
   (void)path;
-  (void)inLowSlot;
   return nullptr;
 #endif
 }

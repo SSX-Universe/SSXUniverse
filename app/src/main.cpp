@@ -260,10 +260,9 @@ void LimitFrameRate(double frameStart, int limit) {
 struct GameModuleInfo {
   const char* gameId;
   const char* moduleName;  // the library in <app>/modules, without prefix or extension
-  bool lowMemory;          // linked at SSX_LOW_MODULE_BASE (host_api.h)
 };
 constexpr GameModuleInfo kGameModules[] = {
-    {"ssx3", games::ssx3::kModuleName, games::ssx3::kModuleNeedsLowMemory},
+    {"ssx3", games::ssx3::kModuleName},
 };
 
 const GameModuleInfo* FindGameModule(std::string_view gameId) {
@@ -423,7 +422,6 @@ int Run(const Options& opt) {
     }
     host::GameLaunch launch;
     launch.modulePath = platform::JoinPath(platform::JoinPath(base, "modules"), platform::DynamicLibraryFileName(info->moduleName));
-    launch.lowMemory = info->lowMemory;
     launch.installDir = install::InstallPaths::For(installer.LibraryRoot(), gameId, installed->versionId).root + "/";
     const std::string saves = opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath;
     launch.saveDir = platform::JoinPath(saves, gameId) + "/";
@@ -660,9 +658,6 @@ int Run(const Options& opt) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  // Before anything else allocates: keep the address space below 2 GB free for game modules that need it
-  // (host_api.h). The window's first 64 MB are committed for the module's static constructors.
-  platform::ReserveLowMemory(SSX_LOW_MODULE_BASE, SSX_LOW_MODULE_SLOT, 64ull << 20);
   Options opt;
   if (!ParseOptions(argc, argv, opt)) return 2;
   if (!platform::Init()) return 1;

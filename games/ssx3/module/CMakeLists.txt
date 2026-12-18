@@ -64,6 +64,7 @@ target_compile_options(ssx3_game_code PRIVATE
 
 add_library(ssx3game SHARED
     ${SSX3_PORT_DIR}/core/arena.cpp
+    ${SSX3_PORT_DIR}/core/ref32.cpp
     ${SSX3_PORT_DIR}/vfs/iso9660.cpp
     ${SSX3_PORT_DIR}/sce/cdvd.cpp
     ${SSX3_PORT_DIR}/sce/libc.cpp
@@ -75,7 +76,5 @@ target_include_directories(ssx3game PRIVATE
     ${SSX_HOST_INCLUDE_DIR})
 target_compile_definitions(ssx3game PRIVATE SSX3AR_WITH_GAME=1 _CRT_SECURE_NO_WARNINGS _HAS_EXCEPTIONS=0)
 target_compile_options(ssx3game PRIVATE -fno-exceptions)
-# Loaded at a fixed base at the start of the low window the host reserves (its code and data keep 32-bit
-# pointers). /errorlimit:0 reports every unresolved symbol, not just the first 20.
-target_link_options(ssx3game PRIVATE -fuse-ld=lld "LINKER:/BASE:0x10000000" "LINKER:/DYNAMICBASE:NO"
-    "LINKER:/errorlimit:0" "LINKER:/DEBUG")
+# /errorlimit:0 reports every unresolved symbol, not just the first 20.
+target_link_options(ssx3game PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG")
