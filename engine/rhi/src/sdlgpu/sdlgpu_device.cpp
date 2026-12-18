@@ -233,6 +233,15 @@ private:
   SDL_GPUCommandBuffer* cmd_ = nullptr;
   SdlGpuCommandList commandList_;
 
+  // Texture uploads since the last flush share one command buffer and copy pass, submitted before the frame's own
+  // commands (FlushUploads): one submission per tile was far too slow for pictures streamed in many tiles.
+  SDL_GPUCommandBuffer* uploadCmd_ = nullptr;
+  SDL_GPUCopyPass* uploadPass_ = nullptr;
+  static constexpr Uint32 kUploadStagingSize = 4u << 20;
+  SDL_GPUTransferBuffer* uploadStaging_ = nullptr;  // cycled by SDL when a new batch maps it
+  Uint32 uploadOffset_ = 0;                         // bytes of it the current batch has used
+  void FlushUploads();
+
   bool captureRequested_ = false;
   bool captureThisFrame_ = false;
   bool captureReady_ = false;
@@ -299,7 +308,9 @@ bool SdlGpuDevice::Init(const DeviceDesc& desc) {
 
 SdlGpuDevice::~SdlGpuDevice() {
   if (!device_) return;
+  FlushUploads();
   SDL_WaitForGPUIdle(device_);
+  if (uploadStaging_) SDL_ReleaseGPUTransferBuffer(device_, uploadStaging_);
   const size_t leaked = buffers_.LiveCount() + textures_.LiveCount() + samplers_.LiveCount() + shaders_.LiveCount() +
                         pipelines_.LiveCount();
   if (leaked > 0) log::Warn("RHI: {} resources were still alive at device destruction", leaked);
@@ -375,6 +386,7 @@ TextureHandle SdlGpuDevice::CreateTexture(const TextureDesc& desc) {
 }
 
 void SdlGpuDevice::DestroyTexture(TextureHandle h) {
+  FlushUploads();  // a pending upload may still refer to it
   TextureRes r;
   if (textures_.Destroy(h, &r)) SDL_ReleaseGPUTexture(device_, r.texture);
 }
@@ -387,19 +399,52 @@ void SdlGpuDevice::UpdateTexture(TextureHandle h, const TextureRegion& region, c
   SSX_ASSERT(size >= bytes);
   if (bytes == 0) return;
 
-  SDL_GPUTransferBufferCreateInfo tci{};
-  tci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-  tci.size = static_cast<Uint32>(bytes);
-  SDL_GPUTransferBuffer* staging = SDL_CreateGPUTransferBuffer(device_, &tci);
-  void* mapped = SDL_MapGPUTransferBuffer(device_, staging, false);
-  std::memcpy(mapped, data, bytes);
-  SDL_UnmapGPUTransferBuffer(device_, staging);
+  // Small uploads share the staging buffer, at offsets kept to D3D12's placement alignment (512 bytes); a batch
+  // that would overflow it is flushed first, and one too big for it gets a buffer of its own.
+  constexpr Uint32 kAlign = 512;
+  const Uint32 offset = (uploadOffset_ + kAlign - 1) & ~(kAlign - 1);
+  const bool shared = bytes <= kUploadStagingSize;
+  if (shared && offset + bytes > kUploadStagingSize) FlushUploads();
+  SDL_GPUTransferBuffer* staging = nullptr;
+  Uint32 at = 0;
+  if (shared) {
+    if (!uploadStaging_) {
+      SDL_GPUTransferBufferCreateInfo tci{};
+      tci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+      tci.size = kUploadStagingSize;
+      uploadStaging_ = SDL_CreateGPUTransferBuffer(device_, &tci);
+    }
+    staging = uploadStaging_;
+    at = uploadCmd_ ? (uploadOffset_ + kAlign - 1) & ~(kAlign - 1) : 0;
+    // A new batch cycles the buffer, so a batch still being read by the GPU keeps its memory.
+    u8* mapped = static_cast<u8*>(SDL_MapGPUTransferBuffer(device_, staging, at == 0));
+    std::memcpy(mapped + at, data, bytes);
+    SDL_UnmapGPUTransferBuffer(device_, staging);
+    uploadOffset_ = at + static_cast<Uint32>(bytes);
+  } else {
+    SDL_GPUTransferBufferCreateInfo tci{};
+    tci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    tci.size = static_cast<Uint32>(bytes);
+    staging = SDL_CreateGPUTransferBuffer(device_, &tci);
+    void* mapped = SDL_MapGPUTransferBuffer(device_, staging, false);
+    std::memcpy(mapped, data, bytes);
+    SDL_UnmapGPUTransferBuffer(device_, staging);
+  }
 
-  // Its own command buffer, submitted now: it runs before any frame submitted later.
-  SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device_);
-  SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+  // Recorded into the shared upload command buffer, which is submitted before the frame's commands.
+  if (!uploadCmd_) {
+    uploadCmd_ = SDL_AcquireGPUCommandBuffer(device_);
+    if (!uploadCmd_) {
+      log::Error("SDL_AcquireGPUCommandBuffer: {}", SDL_GetError());
+      if (!shared) SDL_ReleaseGPUTransferBuffer(device_, staging);
+      uploadOffset_ = 0;
+      return;
+    }
+    uploadPass_ = SDL_BeginGPUCopyPass(uploadCmd_);
+  }
   SDL_GPUTextureTransferInfo src{};
   src.transfer_buffer = staging;
+  src.offset = at;
   src.pixels_per_row = region.width;
   src.rows_per_layer = region.height;
   SDL_GPUTextureRegion dst{};
@@ -409,10 +454,18 @@ void SdlGpuDevice::UpdateTexture(TextureHandle h, const TextureRegion& region, c
   dst.w = region.width;
   dst.h = region.height;
   dst.d = 1;
-  SDL_UploadToGPUTexture(copy, &src, &dst, false);
-  SDL_EndGPUCopyPass(copy);
-  SDL_SubmitGPUCommandBuffer(cmd);
-  SDL_ReleaseGPUTransferBuffer(device_, staging);  // freed once the upload has run
+  SDL_UploadToGPUTexture(uploadPass_, &src, &dst, false);
+  if (!shared) SDL_ReleaseGPUTransferBuffer(device_, staging);  // freed once the upload has run
+}
+
+// Submits the uploads recorded since the last flush. Submissions run in order, so they land before any later one.
+void SdlGpuDevice::FlushUploads() {
+  if (!uploadCmd_) return;
+  SDL_EndGPUCopyPass(uploadPass_);
+  SDL_SubmitGPUCommandBuffer(uploadCmd_);
+  uploadPass_ = nullptr;
+  uploadCmd_ = nullptr;
+  uploadOffset_ = 0;
 }
 
 SamplerHandle SdlGpuDevice::CreateSampler(const SamplerDesc& desc) {
@@ -549,6 +602,7 @@ SDL_GPUTexture* SdlGpuDevice::EnsureCaptureTexture(u32 width, u32 height) {
 
 CommandList* SdlGpuDevice::BeginFrame() {
   SSX_ASSERT(!inFrame_);
+  FlushUploads();
   cmd_ = SDL_AcquireGPUCommandBuffer(device_);
   if (!cmd_) {
     log::Error("SDL_AcquireGPUCommandBuffer: {}", SDL_GetError());
@@ -584,6 +638,7 @@ void SdlGpuDevice::EndFrame() {
   SSX_ASSERT(inFrame_);
   SSX_ASSERT_MSG(!commandList_.InPass(), "EndFrame with a render pass still open");
   inFrame_ = false;
+  FlushUploads();  // uploads made during the frame run before its commands, as they did when each was submitted
 
   if (!captureThisFrame_) {
     SDL_SubmitGPUCommandBuffer(cmd_);
