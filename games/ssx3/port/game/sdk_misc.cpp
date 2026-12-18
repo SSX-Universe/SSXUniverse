@@ -1,6 +1,6 @@
 // The rest of the PS2 SDK the game calls, done natively or answered as "not there":
 // - the clock and system configuration (libscf, sceCdReadClock): the platform's clock, English, 24-hour time;
-// - libmpeg (the movies): PORT TODO, a native MPEG-2 decoder; until then each movie ends at once;
+// - libmpeg (the movies): the native MPEG-2 decoder in mpeg_video.cpp;
 // - the USB keyboard driver (libusbkb): no keyboards; the game's keyboard library (lib/usbkbd) sees none;
 // - SIF RPC and DirtySock's IOP link (dirtysock/rpc-e, left out): there is no IOP and no network adapter, so
 //   online play reports the network as down;
@@ -15,6 +15,7 @@
 
 #include "../core/log.h"
 #include "libmpeg.h"
+#include "mpeg_video.h"
 #include "libmrpc.h"
 #include "libscf.h"
 #include "sifrpc.h"
@@ -79,39 +80,32 @@ int sceScfGetTimeNotation(void) { return 0; }
 
 // ---- libmpeg ------------------------------------------------------------------------------------------------
 
-// PORT TODO: decode the movies natively. For now the decoder reports the end of the stream straight away, so
-// each movie (the EA logo, the intro, the sponsor reels) is skipped.
+// The movies' MPEG-2 video, decoded natively (mpeg_video.cpp) in place of libmpeg and the IPU.
 void sceMpegInit(void) {}
 void sceMpegCreate(void* mpeg, void* work, int size)
 {
-    (void)mpeg;
     (void)work;
     (void)size;
-    PORT_LOGW("movies are skipped (no MPEG decoder yet)");
+    port::mpeg::create(mpeg);
 }
+// sceMpegAddCallback: type 1 is the "no data" callback, which feeds the stream.
 void func_00402C08(void* mpeg, int type, int (*callback)(void*, void*, void*), void* arg)
 {
-    (void)mpeg;
-    (void)type;
-    (void)callback;
-    (void)arg;
+    if (type == 1) {
+        port::mpeg::set_feed(mpeg, callback, arg);
+    }
 }
 void sceMpegAddBs(void* mpeg, void* data, int size)
 {
-    (void)mpeg;
-    (void)data;
-    (void)size;
+    port::mpeg::add_stream(mpeg, data, size);
 }
 void sceMpegGetPicture(void* mpeg, void* data, int macroblocks)
 {
-    (void)mpeg;
-    (void)data;
-    (void)macroblocks;
+    port::mpeg::get_picture(mpeg, data, macroblocks);
 }
 int sceMpegIsEnd(void* mpeg)
 {
-    (void)mpeg;
-    return 1;
+    return port::mpeg::is_end(mpeg);
 }
 
 // ---- the USB keyboard driver (libusbkb) ------------------------------------------------------------------------

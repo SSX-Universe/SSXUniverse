@@ -531,11 +531,14 @@ int Run(const Options& opt) {
         rateStart = frameStart;
         rateFrames = 0;
       }
-      cl->BeginRenderingBackbuffer({0.0f, 0.0f, 0.0f, 1.0f});
       u32 bw = 0, bh = 0;
       device->GetBackbufferSize(bw, bh);
-      // The game's own picture is 4:3.
-      const Rect picture = FitAspect(static_cast<float>(bw), static_cast<float>(bh), 4.0f / 3.0f);
+      // The game's picture takes the launcher's shape (Display > Aspect ratio, or the whole window), and the game
+      // is told that shape so that it can draw for it.
+      const Rect picture = FitAspect(static_cast<float>(bw), static_cast<float>(bh),
+                                     launcher::AspectRatioValue(app.GetSettings().display.aspectRatio));
+      if (picture.h > 0.0f) game->SetDisplayAspect(picture.w / picture.h);
+      cl->BeginRenderingBackbuffer({0.0f, 0.0f, 0.0f, 1.0f});
       gamePlayer->DrawPicture(*cl, picture.x, picture.y, picture.w, picture.h);
       cl->EndRendering();
       device->EndFrame();

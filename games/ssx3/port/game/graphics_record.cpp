@@ -41,6 +41,9 @@ namespace gfx {
 int draw_tag = 0;
 bool lightmap_next = false;
 bool overlay_next = false;
+bool late_next = false;
+int dest_alpha_next = 0;
+bool fba_next = false;
 namespace {
 
 const int kMaxTextures = 2000;
@@ -67,6 +70,9 @@ struct Draw {
     float colour[4];  // kOpClear's colour (raw GS bytes)
     bool lightmap;    // texid[1] is a light map at (s1, t1)
     bool overlay;     // over the last non-overlay draw queued before it (overlay_next)
+    bool late;        // after the world (late_next)
+    int destAlpha;    // dest_alpha_next
+    bool fba;         // fba_next
 };
 
 // What the host holds for a texture manager slot.
@@ -83,7 +89,8 @@ struct Texture {
 };
 
 struct State {
-    int frameWidth = 512;
+    int screenWidth = 512;   // the game's own frame buffer width (its screen, 4:3 as shown)
+    int frameWidth = 512;    // the host frame's: the screen, widened to the display's shape (set_display_aspect)
     int frameHeight = 448;
     int target = -1;
     int targetWidth = 512;
@@ -307,6 +314,15 @@ SsxGfxDraw host_draw(cPS2TexMan* texMan, const Draw& q, bool toTexture)
     }
 
     blend_mode((w1 >> 2) & 0x1F, (w0 >> 12) & 0xFF, d);
+    if (!toTexture) {
+        d.dest_alpha_test = (uint8_t)q.destAlpha;
+        if (q.fba) {
+            // FBA: the alpha written has its top bit set, which is 1 or more in the frame's units: written as 1.
+            d.alpha_src = SSX_GFX_BLEND_CONSTANT;
+            d.alpha_dst = SSX_GFX_BLEND_ZERO;
+            d.blend_constant = 1.0f;
+        }
+    }
 
     // AFAIL is FB_ONLY: with depth writes off a failing pixel is drawn anyway, so the test only matters with them on.
     int atst = (w1 >> 20) & 3;
@@ -496,9 +512,10 @@ struct GroupKey {
     int words[4];
     int tex;
     int view;
+    int flags; // destAlpha | fba << 2
     bool operator==(const GroupKey& o) const
     {
-        return memcmp(words, o.words, sizeof(words)) == 0 && tex == o.tex && view == o.view;
+        return memcmp(words, o.words, sizeof(words)) == 0 && tex == o.tex && view == o.view && flags == o.flags;
     }
 };
 
@@ -507,8 +524,8 @@ struct GroupKeyHash {
     {
         uint64_t h = 1469598103934665603ull;
         const int* v = k.words;
-        for (int i = 0; i < 6; i++) {
-            h = (h ^ (uint32_t)(i < 4 ? v[i] : i == 4 ? k.tex : k.view)) * 1099511628211ull;
+        for (int i = 0; i < 7; i++) {
+            h = (h ^ (uint32_t)(i < 4 ? v[i] : i == 4 ? k.tex : i == 5 ? k.view : k.flags)) * 1099511628211ull;
         }
         return (size_t)h;
     }
@@ -518,14 +535,65 @@ struct GroupKeyHash {
 
 int g_target_id = -1, g_target_width = 512, g_target_height = 448;
 
+namespace {
+
+// The host frame's width for a screen of width x height shown at 4:3, widened (whole pixels in pairs, so the screen
+// stays centred) to show at aspect. Narrower shapes keep the screen's width; the host then squeezes it.
+int widened_width(int width, int height, float aspect)
+{
+    (void)height;
+    float wide = (float)width * aspect * 0.75f;
+    int w = 2 * (int)(wide * 0.5f + 0.5f);
+    return w > width ? (w < 4 * width ? w : 4 * width) : width;
+}
+
+// A rectangle in the game's screen pixels as the host frame's: a screen-wide one spans the frame (a widened 3D
+// view), any other moves over by the margin, so it stays where it was on the centred screen.
+void widen_rect(const State& s, int* rect)
+{
+    int pad = (s.frameWidth - s.screenWidth) >> 1;
+    if (pad <= 0 || rect[2] <= 0) {
+        return;
+    }
+    if (rect[0] <= 0 && rect[0] + rect[2] >= s.screenWidth) {
+        rect[0] = 0;
+        rect[2] = s.frameWidth;
+    } else {
+        rect[0] += pad;
+    }
+}
+
+} // namespace
+
+int screen_margin()
+{
+    const State& s = S();
+    return (s.frameWidth - s.screenWidth) >> 1;
+}
+
+void set_display_aspect(float aspect)
+{
+    State& s = S();
+    int w = widened_width(s.screenWidth, s.frameHeight, aspect > 0.0f ? aspect : 4.0f / 3.0f);
+    if (w == s.frameWidth) {
+        return;
+    }
+    s.frameWidth = w;
+    if (s.target < 0) {
+        s.targetWidth = w;
+        g_target_width = w;
+    }
+}
+
 void set_frame_size(int width, int height)
 {
     State& s = S();
     if (width > 0 && height > 0) {
-        s.frameWidth = width;
+        s.frameWidth = widened_width(width, height, display_aspect());
+        s.screenWidth = width;
         s.frameHeight = height;
         if (s.target < 0) {
-            s.targetWidth = width;
+            s.targetWidth = s.frameWidth;
             s.targetHeight = height;
         }
     }
@@ -575,12 +643,18 @@ Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int sciss
     d.scissor[1] = scissorY;
     d.scissor[2] = scissorW;
     d.scissor[3] = scissorH;
+    if (s.target < 0) {
+        widen_rect(s, d.scissor);
+    }
     d.primitive = primitive;
     d.textured = textured;
     d.first = (int)s.vertices.size();
     d.count = count;
     d.lightmap = lightmap_next;
     d.overlay = overlay_next;
+    d.late = late_next;
+    d.destAlpha = dest_alpha_next;
+    d.fba = fba_next;
     s.draws.push_back(d);
     s.vertices.resize(s.vertices.size() + count);
     return &s.vertices[d.first];
@@ -669,12 +743,16 @@ void reset_frame()
 
 void add_fog_pass(const FogPass& pass)
 {
-    S().fogPasses.push_back(pass);
+    State& s = S();
+    s.fogPasses.push_back(pass);
+    widen_rect(s, s.fogPasses.back().rect);
 }
 
 void add_tint_pass(const TintPass& pass)
 {
-    S().tintPasses.push_back(pass);
+    State& s = S();
+    s.tintPasses.push_back(pass);
+    widen_rect(s, s.tintPasses.back().rect);
 }
 
 void execute_frame(cPS2TexMan* texMan)
@@ -727,6 +805,12 @@ void execute_frame(cPS2TexMan* texMan)
             p.kind = SSX_GFX_PASS_GRAB;
             p.target = d.target;
             p.colour[3] = 128.0f / 255.0f;
+            if (s.frameWidth > s.screenWidth) {
+                // The game's screen, centred in the wider picture (the transitions draw it back over the screen).
+                p.rect[0] = (s.frameWidth - s.screenWidth) >> 1;
+                p.rect[2] = s.screenWidth;
+                p.rect[3] = s.frameHeight;
+            }
             push_pass(p);
         } else if (d.count > 0) {
             SsxGfxDraw hd = host_draw(texMan, d, true);
@@ -747,6 +831,7 @@ void execute_frame(cPS2TexMan* texMan)
         std::vector<int> draws;
         std::vector<int> overlays; // groups drawn right after this one (overlay draws over its draws)
         bool overlay = false;
+        bool late = false;         // its first draw was late (late_next)
     };
     std::vector<Group> groups;
     std::unordered_map<GroupKey, int, GroupKeyHash> lookup;
@@ -765,6 +850,7 @@ void execute_frame(cPS2TexMan* texMan)
             pair.set(d.texid[0], d.texid[1]);
             key.tex = (int)pair.Value;
             key.view = d.view;
+            key.flags = d.destAlpha | (d.fba ? 4 : 0);
             auto& overlays = overlayLookup[lastBase];
             auto it = overlays.find(key);
             if (it == overlays.end()) {
@@ -787,6 +873,7 @@ void execute_frame(cPS2TexMan* texMan)
         memcpy(key.words, d.words, sizeof(key.words));
         key.tex = (int)pair.Value;
         key.view = d.view;
+        key.flags = d.destAlpha | (d.fba ? 4 : 0);
         auto it = lookup.find(key);
         if (it == lookup.end()) {
             sDrawState state;
@@ -798,6 +885,7 @@ void execute_frame(cPS2TexMan* texMan)
             Group g;
             g.key = (unsigned int)getSortKey(reinterpret_cast<const cDrawStateList*>(&state), texKey);
             g.layer = state.getDrawLayer();
+            g.late = d.late;
             g.draws.push_back(i);
             lastBase = (int)groups.size();
             lookup.emplace(key, (int)groups.size());
@@ -813,6 +901,11 @@ void execute_frame(cPS2TexMan* texMan)
         if (!groups[i].overlay) bases.push_back(i);
     }
     std::stable_sort(bases.begin(), bases.end(), [&](int a, int b) { return groups[a].key < groups[b].key; });
+    // Late groups go after every other group below layer 6 (before the depth fog), the rest keep their order.
+    std::stable_partition(bases.begin(), bases.end(), [&](int g) { return !groups[g].late; });
+    auto firstLate = std::find_if(bases.begin(), bases.end(), [&](int g) { return groups[g].late; });
+    auto fogPoint = std::find_if(bases.begin(), firstLate, [&](int g) { return groups[g].layer >= 6; });
+    std::rotate(fogPoint, firstLate, bases.end());
     std::vector<int> order;
     for (int b : bases) {
         order.push_back(b);
@@ -853,7 +946,8 @@ void execute_frame(cPS2TexMan* texMan)
             }
             if (open >= 0) {
                 const Draw& o = s.draws[openSource];
-                if (o.textured != d.textured || o.lightmap != d.lightmap ||
+                if (o.textured != d.textured || o.lightmap != d.lightmap || o.destAlpha != d.destAlpha ||
+                    o.fba != d.fba ||
                     memcmp(o.scissor, d.scissor, sizeof(o.scissor)) != 0 || open != (int)s.outDraws.size() - 1) {
                     open = -1;
                 }
@@ -907,6 +1001,7 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
     frame.passes = s.outPasses.data();
     frame.pass_count = (uint32_t)s.outPasses.size();
     present_frame(frame);
+    set_display_aspect(display_aspect());
 
     s.texCommands.clear();
     s.pixels.clear();

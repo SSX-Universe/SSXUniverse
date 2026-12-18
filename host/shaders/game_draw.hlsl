@@ -4,7 +4,8 @@
 // the console's 8-bit units so its rounding is the same.
 //
 // SDL_GPU binding layout (docs/adr/0002-sdl-gpu-backend.md):
-//   fragment samplers   SPIR-V set 2 / DXIL space2: slot 0 texture 0, slot 1 texture 1 (the light map)
+//   fragment samplers   SPIR-V set 2 / DXIL space2: slot 0 texture 0, slot 1 texture 1 (the light map), slot 2 a
+//                       copy of the frame (the destination alpha test)
 //   fragment uniforms   SPIR-V set 3 / DXIL b0, space3
 
 cbuffer DrawUniforms : register(b0, space3) {
@@ -17,13 +18,16 @@ cbuffer DrawUniforms : register(b0, space3) {
   float colourScale;
   float alphaScale;
   int rgbFromAlpha;
-  float3 unused;
+  int destAlphaTest; // 0 off, 1 pass where the frame's alpha is 1, 2 where it is below
+  float2 unused;
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]] Texture2D<float4> tex0 : register(t0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]] SamplerState sampler0 : register(s0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]] Texture2D<float4> tex1 : register(t1, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]] SamplerState sampler1 : register(s1, space2);
+[[vk::combinedImageSampler]] [[vk::binding(2, 2)]] Texture2D<float4> frameCopy : register(t2, space2);
+[[vk::combinedImageSampler]] [[vk::binding(2, 2)]] SamplerState sampler2 : register(s2, space2);
 
 struct VSInput {
   float4 pos : TEXCOORD0;
@@ -62,6 +66,11 @@ bool Compare(int op, float a, float b) {
 }
 
 float4 PSMain(VSOutput i) : SV_Target {
+  if (destAlphaTest != 0) {
+    // The frame's alpha holds the console's alpha / 128: its top bit set reads as 1 (255 in 8 bits).
+    bool set = frameCopy.Load(int3(i.position.xy, 0)).a >= 254.5 / 255.0;
+    if (set != (destAlphaTest == 1)) discard;
+  }
   // In bytes (0..255): the console's units, so floor() below rounds as it did.
   const float k = colourScale;
   float4 c = i.colour * 255.0;

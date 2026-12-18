@@ -47,7 +47,7 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - The PS2's uncached memory alias (address | 0x30000000) is gone from the decomp; the packet builders write to the address itself.
 - Records keep their 4-byte disc layouts: converting each file format to native pointers would rewrite every loader, and the modern install formats (ROADMAP Phase 7) replace those formats anyway.
 
-**Host API v2** (v1 had the low-memory window instead of `reserve_memory`). `host/include/ssx/host/host_api.h` is plain C, versioned, with size-checked tables. It covers:
+**Host API v3** (v1 had the low-memory window instead of `reserve_memory`; v3 added `display_aspect`). `host/include/ssx/host/host_api.h` is plain C, versioned, with size-checked tables. It covers:
 
 - log;
 - presenting a frame, and quit requests;
@@ -55,7 +55,8 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - pulled audio;
 - install and save folders;
 - the game's options;
-- address space for the module's own allocator.
+- address space for the module's own allocator;
+- the shape the picture is shown in (`display_aspect`: the launcher's aspect ratio setting, or the window's). SSX 3 widens its 3D views to it (the projection, the scissors and the full-screen passes of views that span the screen) and keeps its HUD and menus at 4:3 in the middle.
 
 **Graphics.**
 
@@ -103,8 +104,9 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   - morph targets;
   - bloom;
   - the screen fade;
-  - some HUD textures and fonts;
-  - movies.
+  - some HUD textures and fonts.
+
+  Movies have since been added: the MPEG-2 video that libmpeg and the IPU decoded on the PS2 is decoded natively in the module (`games/ssx3/port/game/mpeg_video.cpp`, written from the MPEG-2 specification; no third-party decoder).
 
   Only Snow Jam was tested there.
 - The fixed-function graphics stream is the first draft of the host API's graphics. It is revised with the second title. SSX (2012) will need programmable shaders through the host, which this does not yet offer.

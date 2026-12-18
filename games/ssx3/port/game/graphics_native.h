@@ -52,6 +52,12 @@ const float kZMax = 16777215.0f;
 
 // The GS frame buffer's size (cPS2GraphicsMan::FrameWidth/5A34: 512 x 448). Draws aimed at the frame are in it.
 void set_frame_size(int width, int height);
+// The host frame is the screen widened to the display's shape (display_aspect, read after each frame): the screen
+// (the HUD and menus, GS-direct) stays 4:3 in its middle, screen_margin pixels in from each side, and views that
+// span the screen are widened over the whole frame (cPS2GraphicsMan::SetViewportPerspective, the scissors and the
+// full-screen passes).
+void set_display_aspect(float aspect);
+int screen_margin();
 
 // Where draws queued from now on go: -1 the frame, else a locked frame texture (cPS2GraphicsMan::LockFrameToTexture).
 void set_target(int textureId, int width, int height);
@@ -84,6 +90,14 @@ extern bool lightmap_next;
 // frame draws them right after that draw's group, whatever their own sort key, as the PS2's VU program drew them
 // right after the patch.
 extern bool overlay_next;
+// Draws queued while set (and the overlays over them) are drawn after the rest of the world: after every draw below
+// layer 6 that isn't late, before the depth fog, so that they are depth tested against the whole course.
+extern bool late_next;
+// The GS's destination alpha test (TEST DATE/DATM) for the next draws to the frame: 0 off, 1 drawn only where the
+// frame's alpha has its top bit set, 2 only where it hasn't.
+extern int dest_alpha_next;
+// The GS's FBA for the next draws to the frame: the alpha they write has its top bit set.
+extern bool fba_next;
 
 Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int scissorY, int scissorW, int scissorH,
                  Primitive primitive, bool textured, int count);

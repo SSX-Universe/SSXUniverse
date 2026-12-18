@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 2u
+#define SSX_HOST_API_VERSION 3u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -153,6 +153,8 @@ typedef struct SsxGfxDraw {
     uint8_t blend_op, blend_src, blend_dst;  /* colour */
     uint8_t alpha_op, alpha_src, alpha_dst;  /* alpha */
     uint8_t rgb_from_alpha;   /* the output's colour is its alpha (masks written into textures) */
+    uint8_t dest_alpha_test;  /* frame draws only: 0 off; 1 drawn only where the frame's alpha is at least 1 (as
+                                 written with alpha_scale), 2 only where it is below 1 (the GS's DATE/DATM) */
     float alpha_ref;
     float blend_constant;
     float colour_scale;       /* see SsxGfxCombine (1 for plain modulation; consoles whose colours treat 0.5 as 1
@@ -165,7 +167,8 @@ typedef struct SsxGfxDraw {
 typedef enum SsxGfxPassKind {
     SSX_GFX_PASS_DRAWS = 0,  /* draws[first .. first + count) into target */
     SSX_GFX_PASS_CLEAR = 1,  /* target to colour (the frame's depth to far too); only rect when its w > 0 */
-    SSX_GFX_PASS_GRAB = 2,   /* the last picture shown, scaled into target (a texture), alpha colour[3] */
+    SSX_GFX_PASS_GRAB = 2,   /* the last picture shown, scaled into target (a texture), alpha colour[3]; only rect
+                                of it (in frame pixels) when its w > 0 */
     SSX_GFX_PASS_FOG = 3,    /* table fog over rect of the frame, from its depth (below) */
     SSX_GFX_PASS_TINT = 4    /* the frame over rect becomes min(frame * tint_scale + tint_add, 1), alpha colour[3] */
 } SsxGfxPassKind;
@@ -241,6 +244,11 @@ typedef struct SsxHostApi {
      * as the process. */
     void* (*reserve_memory)(void* host, uint64_t size);
     int (*commit_memory)(void* host, void* address, uint64_t size);
+
+    /* The shape the picture is shown in (width / height, as the player sees it): the launcher's Display > Aspect
+     * ratio, or the window's where that fills the window. It can change at any frame; a frame of another shape is
+     * stretched to it. */
+    float (*display_aspect)(void* host);
 } SsxHostApi;
 
 /* --- The module's table ------------------------------------------------------------------------------------ */

@@ -49,6 +49,9 @@ public:
   // Linear volume of the game's sound, 0..1.
   void SetVolume(float volume);
 
+  // The shape the picture is shown in (width / height), for the game's display_aspect.
+  void SetDisplayAspect(float aspect);
+
 private:
   struct Impl;
   std::unique_ptr<Impl> impl_;

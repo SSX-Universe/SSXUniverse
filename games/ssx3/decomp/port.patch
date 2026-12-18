@@ -2373,6 +2373,31 @@ index 6b8458c..b6e81a7 100644
      } else {
          RiderAnim->getCurrentAnimSequence(kSEQR_Body)->setTimeScale(rate);
      }
+diff --git a/src/ai/focusbox.cpp b/src/ai/focusbox.cpp
+index e40fa6b..da3999c 100644
+--- a/src/ai/focusbox.cpp
++++ b/src/ai/focusbox.cpp
+@@ -250,11 +250,17 @@ void cFocusMan::readFromReplayFrame(cReplayFramePtr* frame)
+         frame->read(reinterpret_cast<char*>(&Boxes[i].Position), sizeof(Boxes[i].Position));
+     }
+     IsEven = true;
+-    frame->read(reinterpret_cast<char*>(&NumFocusInstances), sizeof(NumFocusInstances));
+-    for (int j = 0; j < NumFocusInstances; j++) {
++    int count = 0;
++    frame->read(reinterpret_cast<char*>(&count), sizeof(count));
++    NumFocusInstances = 0;
++    for (int j = 0; j < count; j++) {
+         tInstanceRecord* instance = frame->readReplayInstance();
++        // Natively an instance no longer loaded can't be marked (retail wrote through null into low memory).
++        if (instance == 0) {
++            continue;
++        }
+         instance->m_iFlags = (instance->m_iFlags | 0x100) & 0xFFFFFDFF;
+-        FocusInstances[j] = instance;
++        FocusInstances[NumFocusInstances++] = instance;
+     }
+ }
+ 
 diff --git a/src/ai/motion/groundmotion.cpp b/src/ai/motion/groundmotion.cpp
 index 061289d..3da9da3 100644
 --- a/src/ai/motion/groundmotion.cpp
@@ -3464,8 +3489,57 @@ index d3ba23a..c1c98e0 100644
      for (i = 0; i < *length; i++) {
          unsigned char c = (*text)[i];
          if ((unsigned int)(c - 9) < 2) {
+diff --git a/src/av/ps2/ps2audioplayer.cpp b/src/av/ps2/ps2audioplayer.cpp
+index 2de2686..794fcca 100644
+--- a/src/av/ps2/ps2audioplayer.cpp
++++ b/src/av/ps2/ps2audioplayer.cpp
+@@ -53,10 +53,11 @@ void DestroyAudio(RCMP::Ps2AudioPlayer* self, int flags)
+ // handle is at 0xC of the audio object; -1 (no stream) returns 0.
+ int SetAudioPitch(void* audio, unsigned int pitch)
+ {
+-    int* fields = (int*)audio;
+-    if (fields[0xC / 4] != -1) {
++    // PORT: the members, not their PS2 offsets (0xC; natively mSoundBuffer is 8 bytes and moves them).
++    RCMP::Ps2AudioPlayer* player = static_cast<RCMP::Ps2AudioPlayer*>(audio);
++    if (player->Stream != -1) {
+         SNDSYS_entercritical();
+-        int result = SNDSTRM_pitchmult(fields[0xC / 4], pitch);
++        int result = SNDSTRM_pitchmult(player->Stream, pitch);
+         SNDSYS_leavecritical();
+         return result;
+     }
+@@ -69,10 +70,11 @@ int SetAudioPitch(void* audio, unsigned int pitch)
+ // stream handle is at 0x10 of the audio object; -1 (no stream) returns 0.
+ int StartAudio(void* audio)
+ {
+-    int* fields = (int*)audio;
+-    if (fields[0x10 / 4] != -1) {
++    // PORT: the member, not its PS2 offset (0x10; see above).
++    RCMP::Ps2AudioPlayer* player = static_cast<RCMP::Ps2AudioPlayer*>(audio);
++    if (player->Request != -1) {
+         SNDSYS_entercritical();
+-        int result = SNDSTRM_modifyhold(fields[0x10 / 4], 0);
++        int result = SNDSTRM_modifyhold(player->Request, 0);
+         SNDSYS_leavecritical();
+         return result;
+     }
+@@ -85,10 +87,11 @@ int StartAudio(void* audio)
+ // the audio object; -1 (no stream) returns 0.
+ int SetAudioVolume(void* audio, int volume)
+ {
+-    int* fields = (int*)audio;
+-    if (fields[0xC / 4] != -1) {
++    // PORT: the member, not its PS2 offset (0xC; see above).
++    RCMP::Ps2AudioPlayer* player = static_cast<RCMP::Ps2AudioPlayer*>(audio);
++    if (player->Stream != -1) {
+         SNDSYS_entercritical();
+-        int result = SNDSTRM_vol(fields[0xC / 4], volume);
++        int result = SNDSTRM_vol(player->Stream, volume);
+         SNDSYS_leavecritical();
+         return result;
+     }
 diff --git a/src/av/ps2/ps2avplayer.cpp b/src/av/ps2/ps2avplayer.cpp
-index 3d48068..5ac67b4 100644
+index 3d48068..4c3d0d7 100644
 --- a/src/av/ps2/ps2avplayer.cpp
 +++ b/src/av/ps2/ps2avplayer.cpp
 @@ -212,7 +212,7 @@ RCMP::Ps2AvPlayer::~Ps2AvPlayer()
@@ -3477,15 +3551,31 @@ index 3d48068..5ac67b4 100644
  extern const char D_00495210[]; // the empty allocation name
  void GetChunkCallback(RCMP::DECODER* decoder, RCMP::STREAMER* streamer, RCMP::CHUNK** chunk);
  void ReleaseChunkCallback(RCMP::DECODER* decoder, RCMP::STREAMER* streamer, RCMP::CHUNK* chunk);
-@@ -245,7 +245,7 @@ RCMP::FRAME* RCMP::Ps2AvPlayer::GetFirstFrame(unsigned int flags, int timeout)
+@@ -238,20 +238,20 @@ RCMP::FRAME* RCMP::Ps2AvPlayer::GetFirstFrame(unsigned int flags, int timeout)
+     }
+     if (!mSndMode) {
+         mAudioPlayer = CreateAudio(
+-            static_cast<Ps2AudioPlayer*>(rcmp_sys.Alloc(D_00495210, 0x14, 0, 0, rcmp_sys.m_DefaultMemDir)), mAudioStream, mAudioRequest);
++            static_cast<Ps2AudioPlayer*>(rcmp_sys.Alloc(D_00495210, sizeof(Ps2AudioPlayer), 0, 0, rcmp_sys.m_DefaultMemDir) /* PORT: was 0x14, its PS2 size */), mAudioStream, mAudioRequest);
+         mTrackingAudio = mAudioPlayer->Stream >= 0;
+     } else {
+         mTrackingAudio = 0;
      }
      mDecoder = 0;
      if (MemoryCallbacksSet(&rcmp_sys)) {
 -        mStreamer = reinterpret_cast<int>(this);
 +        mStreamer = ps2_ptr_cast<int>(this);
          CODEC_IDATA idata(reinterpret_cast<STREAMER*>(&mStreamer), GetChunkCallback, ReleaseChunkCallback, flags);
-         DECODER* decoder = static_cast<DECODER*>(rcmp_sys.Alloc(D_00495210, 0x1C, 0, 0, rcmp_sys.m_DefaultMemDir));
+-        DECODER* decoder = static_cast<DECODER*>(rcmp_sys.Alloc(D_00495210, 0x1C, 0, 0, rcmp_sys.m_DefaultMemDir));
++        DECODER* decoder = static_cast<DECODER*>(rcmp_sys.Alloc(D_00495210, sizeof(DECODER), 0, 0, rcmp_sys.m_DefaultMemDir)); // PORT: was 0x1C, its PS2 size
          mDecoder = ::new (static_cast<void*>(decoder)) DECODER(&idata);
+     }
+     mCurRCMPFrame = mDecoder->GetFrame(0);
+-    AV_MS_TIMER* timer = static_cast<AV_MS_TIMER*>(rcmp_sys.Alloc(D_00495210, 0x18, 0, 0, rcmp_sys.m_DefaultMemDir));
++    AV_MS_TIMER* timer = static_cast<AV_MS_TIMER*>(rcmp_sys.Alloc(D_00495210, sizeof(AV_MS_TIMER), 0, 0, rcmp_sys.m_DefaultMemDir)); // PORT: was 0x18, its PS2 size
+     timer->m_AccTime = 0;
+     timer->m_OldTime = TIMER_gettick();
+     timer->m_Speed = 0x1000;
 @@ -350,7 +350,7 @@ int RCMP::Ps2AvPlayer::SetSpeed(unsigned int speed)
      if (timer->m_Speed == 0x1000) {
          timer->m_AccTime += static_cast<unsigned int>(now - timer->m_OldTime);
@@ -5250,7 +5340,7 @@ index a6fad61..b833b44 100644
      vertical_size = Get_Bits(12);
      aspect_ratio_information = Get_Bits(4);
 diff --git a/src/decoder/ps2/rcmp_ps2_sony_codec.cpp b/src/decoder/ps2/rcmp_ps2_sony_codec.cpp
-index 9faa684..46916f2 100644
+index 9faa684..e6762e2 100644
 --- a/src/decoder/ps2/rcmp_ps2_sony_codec.cpp
 +++ b/src/decoder/ps2/rcmp_ps2_sony_codec.cpp
 @@ -89,7 +89,7 @@ void FeedMpegData(void* codec, void* mpeg, void*)
@@ -5271,6 +5361,21 @@ index 9faa684..46916f2 100644
      sceMpegInit();
      sceMpegCreate(mMpeg, mMpegBuffer, mWidth * mHeight * 9 / 2 + 5996);
      func_00402C08(mMpeg, 1, MpegCallback, this);
+@@ -263,13 +263,8 @@ void PS2_SONY_CODEC_INTERNAL::ReleaseFrame(RCMP::FRAME* frame)
+ // Allocates 0x80 bytes through the movie library's memory hooks and constructs the codec in them.
+ RCMP::CODEC* RCMP::PS2_SONY_CODEC_create()
+ {
+-    return (CODEC*)new (RCMP::rcmp_sys.Alloc(D_004953E8, 0x80, 0, 0, RCMP::rcmp_sys.m_DefaultMemDir)) PS2_SONY_CODEC_INTERNAL;
++    return (CODEC*)new (RCMP::rcmp_sys.Alloc(D_004953E8, sizeof(PS2_SONY_CODEC_INTERNAL), 0, 0, RCMP::rcmp_sys.m_DefaultMemDir)) PS2_SONY_CODEC_INTERNAL; // PORT: was 0x80, its PS2 size
+ }
+ 
+ // The MPEG-2 decoder's fatal error report (mpeg2decode name); retail compiles it out.
+ void Error(char* text) {}
+-
+-
+-
+-
+-
 diff --git a/src/dirtysock/dirtyelf.c b/src/dirtysock/dirtyelf.c
 index c77c431..b3d4df5 100644
 --- a/src/dirtysock/dirtyelf.c
@@ -9370,7 +9475,7 @@ index 61c8f61..ec3e47c 100644
              tMeshRecord* record = meshes[mesh].m_Mesh.m_pMesh;
              if (context < record->m_iNumContexts) {
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 86f688d..2a7a939 100644
+index 86f688d..60fd949 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
 @@ -104,7 +104,8 @@ unsigned int cPauseState::FlagsTable[kPauseState_Num + 1] = {
@@ -9383,6 +9488,26 @@ index 86f688d..2a7a939 100644
  char D_004A2A58[] = "Nash";
  char D_004A2A60[] = "World";
  char D_004A2A68[] = "BigFile";
+@@ -852,6 +853,11 @@ inline void cGame::updateAI()
+ // One game frame.
+ void cGame::update()
+ {
++#ifdef SSX3_PORT
++    // PORT: never locked to 30 frames a second. Retail halved the rate in split screen and where the course's render
++    // state asked for it (its sky box rotation value over 0.9), for the PS2's sake; modern hardware keeps 60.
++    cAppMan::getAppMan()->mLock30Fps = false;
++#else
+     if (ViewMan->getNumView() >= 2) {
+         cAppMan::getAppMan()->mLock30Fps = true;
+     } else {
+@@ -859,6 +865,7 @@ void cGame::update()
+         cAppMan* appMan = cAppMan::getAppMan();
+         appMan->mLock30Fps = rotation > 0.9f;
+     }
++#endif
+     preUpdateOnline();
+     ScriptEngine->UpdateLoad();
+     cFadeScreen::update();
 diff --git a/src/main/game.h b/src/main/game.h
 index 84c781f..b56a008 100644
 --- a/src/main/game.h
@@ -10142,7 +10267,7 @@ index 79376fc..e7a1c5a 100644
      return RCMP::rcmp_sys.Alloc(D_004A2E98, size, 0, 0, RCMP::rcmp_sys.m_DefaultMemDir);
  }
 diff --git a/src/movie/ps2/ps2videodriver.cpp b/src/movie/ps2/ps2videodriver.cpp
-index e2e841b..7552a92 100644
+index e2e841b..f0df2c4 100644
 --- a/src/movie/ps2/ps2videodriver.cpp
 +++ b/src/movie/ps2/ps2videodriver.cpp
 @@ -36,7 +36,7 @@ void SSX_VD_PS2_SINGLE_BUFFERD::SetScale(float x, float y)
@@ -10154,6 +10279,32 @@ index e2e841b..7552a92 100644
  {
      return RCMP::rcmp_sys.Alloc("", size, 0, 0, RCMP::rcmp_sys.m_DefaultMemDir);
  }
+@@ -48,7 +48,13 @@ inline tVDTexture::tVDTexture(const char* pixels, int height)
+     Unknown4 = 16;
+     cPS2GraphicsMan* gm = static_cast<cPS2GraphicsMan*>(GrMan);
+     m_iTexID = gm->AddTexture(pixels, "VIDTEX", Unknown4, Unknown8, 0, GM_TEXEL_ARGB8888, GM_CLUT_NONE, 0, GM_TEXTYPE_DYNAMIC, false, -1);
++#ifdef SSX3_PORT
++    // PORT: filtered (TEX1 MMIN/MMAG linear). Retail sampled the tiles point for point, exact on the PS2's 512-wide
++    // picture; scaled up to a modern display that shows every pixel, so the port smooths them.
++    gm->SetTextureFilter(m_iTexID, 1, 1, 0, 0);
++#else
+     gm->SetTextureFilter(m_iTexID, 0, 0, 0, 0);
++#endif
+ }
+ 
+ // Cuts the frame into textures (16 pixels wide, down the image in power-of-two heights) and centres the picture
+@@ -128,6 +134,11 @@ void SSX_VD_PS2_SINGLE_BUFFERD::DrawFrame()
+     m_pGrMan->SetViewportOrthographic(0.0f, 0.0f, screenWidth, screenHeight, 0.0f, 1.0f, false, false);
+     m_pGrMan->SetView(t4Matrix::Identity);
+     m_pGrMan->m_pCurrentDrawState->setDrawLayer(mDrawLayer);
++#ifdef SSX3_PORT
++    // PORT: the tiles are filtered (tVDTexture), so they are clamped: wrapped, each tile's edge texels would blend
++    // with its opposite edge and draw a line every 16 pixels.
++    m_pGrMan->m_pCurrentDrawState->clampMode(3, 0);
++#endif
+ 
+     tBxVertex vertices[4];
+     for (int i = 0; i < 4; i++) {
 diff --git a/src/movie/ps2/ps2videodriver.h b/src/movie/ps2/ps2videodriver.h
 index abf9d7b..be190d3 100644
 --- a/src/movie/ps2/ps2videodriver.h
@@ -10908,10 +11059,31 @@ index b014799..32d6902 100644
  // What a modifier block saves ahead of its modifiers (no source name). Size 0x34.
  struct tModifierBlockReplay {
 diff --git a/src/object/movenode.cpp b/src/object/movenode.cpp
-index 152deb6..ee6ff25 100644
+index 152deb6..5b7b88b 100644
 --- a/src/object/movenode.cpp
 +++ b/src/object/movenode.cpp
-@@ -427,7 +427,7 @@ void cMoveNode::render()
+@@ -39,9 +39,20 @@ cMoveNode::cMoveNode(const int id, cBxReplayFrame* data)
+     ModifierBlock = 0;
+     data->read(reinterpret_cast<char*>(&Debounce), 4);
+     data->read(reinterpret_cast<char*>(&Fade), 4);
++#ifdef SSX3_PORT
++    // PORT: the two flags are 4 bytes each in the replay frame (as retail wrote them), read into ints rather than
++    // over the 1-byte bools.
++    int transferHack = 0;
++    data->read(reinterpret_cast<char*>(&transferHack), 4);
++    TransferHack = transferHack != 0;
++    int hasModifierBlockWord = 0;
++    data->read(reinterpret_cast<char*>(&hasModifierBlockWord), 4);
++    bool hasModifierBlock = hasModifierBlockWord != 0;
++#else
+     data->read(reinterpret_cast<char*>(&TransferHack), 4);
+     bool hasModifierBlock;
+     data->read(reinterpret_cast<char*>(&hasModifierBlock), 4);
++#endif
+     if (hasModifierBlock) {
+         addModifierBlock();
+         ModifierBlock->readFromReplayFrame(data);
+@@ -427,7 +438,7 @@ void cMoveNode::render()
      }
      const tMaterialBlockRecord* materials = hasMaterialBlock()
          ? getMaterialBlock()
@@ -10920,7 +11092,7 @@ index 152deb6..ee6ff25 100644
      graphics->RenderModel(Instance, materials, *root, Fade, animMats, textureMat, flags);
  }
  
-@@ -447,7 +447,7 @@ void cMoveNode::renderModel(const t4Matrix* animMats, int flags)
+@@ -447,7 +458,7 @@ void cMoveNode::renderModel(const t4Matrix* animMats, int flags)
      }
      const tMaterialBlockRecord* materials = hasMaterialBlock()
          ? getMaterialBlock()
@@ -10929,6 +11101,24 @@ index 152deb6..ee6ff25 100644
      graphics->RenderModel(Instance, materials, t4Matrix::Identity, Fade, animMats, textureMat, flags);
  }
  
+@@ -574,9 +585,17 @@ void cMoveNode::writeToReplayFrame(cBxReplayFrame* data)
+     cInstanceNode::writeToReplayFrame(data);
+     data->write(reinterpret_cast<const char*>(&Debounce), sizeof(Debounce));
+     data->write(reinterpret_cast<const char*>(&Fade), sizeof(Fade));
++#ifdef SSX3_PORT
++    // PORT: 4 bytes each, as the replay constructor reads them (sizeof(bool) is 1 here).
++    int transferHack = TransferHack ? 1 : 0;
++    data->write(reinterpret_cast<const char*>(&transferHack), 4);
++    int hasModifierBlock = ModifierBlock != 0 ? 1 : 0;
++    data->write(reinterpret_cast<const char*>(&hasModifierBlock), 4);
++#else
+     data->write(reinterpret_cast<const char*>(&TransferHack), sizeof(TransferHack));
+     bool hasModifierBlock = ModifierBlock != 0;
+     data->write(reinterpret_cast<const char*>(&hasModifierBlock), sizeof(hasModifierBlock));
++#endif
+     if (ModifierBlock) {
+         ModifierBlock->writeToReplayFrame(data);
+     }
 diff --git a/src/object/movenode.h b/src/object/movenode.h
 index f8be8e4..ba55686 100644
 --- a/src/object/movenode.h
@@ -13646,10 +13836,10 @@ index 0bb5688..bcfcaa9 100644
      updateBASE(position, velocity, enabled, time);
  }
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 98bdd9f..a7540e9 100644
+index 98bdd9f..f01c395 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
-@@ -11,11 +11,22 @@
+@@ -11,11 +11,26 @@
  #include "render/bxps2ds.h"
  #include "bx/memman.h"
  
@@ -13665,6 +13855,10 @@ index 98bdd9f..a7540e9 100644
 +void portStitchPatchEdges(t3Vector* pos, int n, const unsigned char* lod, const t3Vector* corners);
 +void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n, const tShdwRend& projTex,
 +                          const t3Vector& boxMin, const t3Vector& boxMax);
++void portDrawPatchSparkles(cPS2GraphicsMan* graphics, const t4Vector* bm, int count, const t4Matrix& rotation,
++                           const t4Vector& colour, const float* sizes);
++void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const t3Vector* normals, int n,
++                           const t4Matrix& specular, int texture, int blend);
 +#endif
 +
 +extern int64_t kBezierVUProgramsLevel0[]; // render/vifpacket.cpp's type (PS2 long)
@@ -13677,7 +13871,58 @@ index 98bdd9f..a7540e9 100644
  
  cPS2BezierMan::cPS2BezierMan()
  {
-@@ -165,7 +176,7 @@ static inline unsigned char DrawPatches_hash(int key)
+@@ -42,10 +57,10 @@ struct tBezierUvTables {
+ 
+ void cPS2BezierMan::Init()
+ {
+-    mCache.Init(900, 0xDC, 0x8C, 0, 0x92, 0x5D);
+-    m4x4VifCache = new ("4x4VifCache", 0, 0) tVifCacheEntry[900];
+-    m6x6VifCache = new ("6x6VifCache", 0, 0) tVifCacheEntry[220];
+-    m8x8VifCache = new ("8x8VifCache", 0, 0) tVifCacheEntry[140];
++    mCache.Init(kMax4x4Patches, kMax6x6Patches, kMax8x8Cached, 0, 0x92, 0x5D);
++    m4x4VifCache = new ("4x4VifCache", 0, 0) tVifCacheEntry[kMax4x4Patches];
++    m6x6VifCache = new ("6x6VifCache", 0, 0) tVifCacheEntry[kMax6x6Patches];
++    m8x8VifCache = new ("8x8VifCache", 0, 0) tVifCacheEntry[kMax8x8Cached];
+     VifCache[0] = m4x4VifCache;
+     mLmapStart = 0;
+     VifCache[1] = m6x6VifCache;
+@@ -106,7 +121,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+     if (lod[0] == lod[2] && lod[1] == lod[3] && lod[0] == lod[1]) {
+         switch (lod[0]) {
+         case 4:
+-            if (mNum4x4Patches < 900) {
++            if (mNum4x4Patches < kMax4x4Patches) {
+                 tPatchEntry* entry = &m4x4Patches[mNum4x4Patches++];
+                 entry->Flag = flag;
+                 entry->Patch = patch;
+@@ -115,7 +130,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+             }
+             break;
+         case 6:
+-            if (mNum6x6Patches < 220) {
++            if (mNum6x6Patches < kMax6x6Patches) {
+                 tPatchEntry* entry = &m6x6Patches[mNum6x6Patches++];
+                 entry->Flag = flag;
+                 entry->Type = 1;
+@@ -124,7 +139,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+             }
+             break;
+         case 8:
+-            if (mNum8x8Patches < 50) {
++            if (mNum8x8Patches < kMax8x8Patches) {
+                 tPatchEntry* entry = &m8x8Patches[mNum8x8Patches++];
+                 entry->Flag = flag;
+                 entry->Type = 2;
+@@ -133,7 +148,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+             }
+             break;
+         }
+-    } else if (mNumMixedPatches < 75) {
++    } else if (mNumMixedPatches < kMaxMixedPatches) {
+         tMixedPatchEntry* entry = &mMixedPatches[mNumMixedPatches++];
+         entry->Flag = flag;
+         entry->Patch = patch;
+@@ -165,7 +180,7 @@ static inline unsigned char DrawPatches_hash(int key)
  static inline unsigned char DrawPatches_texHash(const cDrawStateList* list, cTexKey key)
  {
      int texHash = static_cast<short>(key.Value) | (((static_cast<int>(key.Value) >> 16) + 2) << 16);
@@ -13686,7 +13931,7 @@ index 98bdd9f..a7540e9 100644
  }
  
  // Finds the defer entry for the draw state list and textures, or adds it.
-@@ -198,7 +209,7 @@ static inline tDeferEntry* DrawPatches_find(cPS2DeferManager* deferMan, const cD
+@@ -198,7 +213,7 @@ static inline tDeferEntry* DrawPatches_find(cPS2DeferManager* deferMan, const cD
  void cPS2BezierMan::DrawPatches()
  {
      cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
@@ -13695,7 +13940,7 @@ index 98bdd9f..a7540e9 100644
      mNumQueuedPatches = 0;
      graphics->SetTextureClamp(0);
      graphics->m_pCurrentDrawState->Unknown0[0] |= 0x30;
-@@ -323,38 +334,38 @@ void cPS2BezierMan::DrawPatches()
+@@ -323,38 +338,38 @@ void cPS2BezierMan::DrawPatches()
          graphics->SetTextureClamp(0);
          graphics->m_pCurrentDrawState->Unknown0[0] |= 0x30;
          tDeferEntry* deferEntry = DrawPatches_find(deferMan, list, key, DrawPatches_texHash(list, key), unknown);
@@ -13743,7 +13988,7 @@ index 98bdd9f..a7540e9 100644
          packet += 2;
      }
      graphics->PopDrawState();
-@@ -407,6 +418,12 @@ void drawWireGrid(const t3Vector* points, const t2Vector* uvs, int n)
+@@ -407,6 +422,12 @@ void drawWireGrid(const t3Vector* points, const t2Vector* uvs, int n)
  // lightmap UV grids (mCache.m4x4PosCache etc.) into VU memory, then a DMA return.
  void cPS2BezierMan::BuildVifCache(int level, int index)
  {
@@ -13756,7 +14001,7 @@ index 98bdd9f..a7540e9 100644
      int n = level * 2 + 4;
      t3Vector* pos;
      switch (level) {
-@@ -454,30 +471,30 @@ void cPS2BezierMan::BuildVifCache(int level, int index)
+@@ -454,30 +475,30 @@ void cPS2BezierMan::BuildVifCache(int level, int index)
          break;
      }
      int count = n * n;
@@ -13796,7 +14041,7 @@ index 98bdd9f..a7540e9 100644
      p[5] = 0;
      p += 6;
      p[0] = DMA_TAG_RET;
-@@ -492,7 +509,7 @@ unsigned int cPS2BezierMan::GetProjTexMask(tPatchRecord* patch)
+@@ -492,7 +513,7 @@ unsigned int cPS2BezierMan::GetProjTexMask(tPatchRecord* patch)
  
  // Queues the DMA data from start to end with the current draw state on the defer manager (no source name; retail
  // has it inlined in these passes).
@@ -13805,7 +14050,7 @@ index 98bdd9f..a7540e9 100644
  {
      cPS2DeferManager* deferMan = graphics->mpDeferMan;
      sDrawState* state = graphics->m_pCurrentDrawState;
-@@ -500,8 +517,8 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
+@@ -500,8 +521,8 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
          int port = deferMan->mActivePortIndex & 0x1F;
          state->Unknown8 = (state->Unknown8 & ~0x1F) | port;
          int unknown = deferMan->mCurViewState;
@@ -13816,7 +14061,7 @@ index 98bdd9f..a7540e9 100644
          deferPacket->DrawState = *state;
          deferPacket->Start = start;
          deferPacket->End = end;
-@@ -510,8 +527,13 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
+@@ -510,8 +531,13 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
      }
  }
  
@@ -13831,7 +14076,7 @@ index 98bdd9f..a7540e9 100644
      bool queued = false;
      tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[level][index];
      tPatchRecord* patch = static_cast<tPatchRecord*>(loadScratchpad(entry->Patch, 0x1B0, 2));
-@@ -558,9 +580,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -558,9 +584,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
      if (queued) {
          graphics->SetTexture(patch->m_sTextures[0], 0);
          graphics->SetTexture(patch->m_sTextures[1], 1);
@@ -13844,7 +14089,7 @@ index 98bdd9f..a7540e9 100644
          p[0] = call; // DMA call
          p[1] = 0;
          p[2] = 0x10000001;
-@@ -568,9 +590,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -568,9 +594,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
          const int* programs = kBezierVUProgramsByLevel[level];
          int extra = entry->Flag;
          p[4] = 0;
@@ -13856,7 +14101,7 @@ index 98bdd9f..a7540e9 100644
          packet = end;
          queueDeferPacket(graphics, start, end, 0);
          packet += 2;
-@@ -591,8 +613,15 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -591,8 +617,15 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
  }
  
  void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const unsigned char* lod,
@@ -13873,7 +14118,7 @@ index 98bdd9f..a7540e9 100644
      tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[2][index];
      tPatchRecord* patch = static_cast<tPatchRecord*>(loadScratchpad(entry->Patch, 0x1B0, 2));
      tVifCacheEntry* vif = &VifCache[2][index];
-@@ -624,37 +653,37 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
+@@ -624,37 +657,37 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
          graphics->SetTextureClamp(0);
          break;
      }
@@ -13921,7 +14166,7 @@ index 98bdd9f..a7540e9 100644
      }
  }
  
-@@ -663,7 +692,7 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
+@@ -663,7 +696,7 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
  // 99.75%: the 0x20000000 tag and the mSpecularMatrix address swap registers (see docs/problematic_functions.md).
  void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const tPatchRecord* patch, int level,
                                    const int* programs, const tPatchEntry* entry,
@@ -13930,7 +14175,7 @@ index 98bdd9f..a7540e9 100644
  {
      cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
      graphics->PushDrawState();
-@@ -697,24 +726,24 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
+@@ -697,24 +730,24 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
      }
      int n = level * 2 + 4;
      int count = n * n;
@@ -13963,7 +14208,7 @@ index 98bdd9f..a7540e9 100644
      packet = end;
      queueDeferPacket(graphics, start, end, 1);
      packet += 2;
-@@ -725,27 +754,27 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
+@@ -725,27 +758,27 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
  // calls the cached VIF data, queued with the defer manager like cPS2GraphicsMan::AddDMAToWorld (the callers pass 2
  // as type).
  void cPS2BezierMan::DrawProjTexPasses(int type, const int* programs, const tPatchEntry* entry,
@@ -13997,7 +14242,7 @@ index 98bdd9f..a7540e9 100644
              packet = end;
              queueDeferPacket(graphics, start, end, 1);
              packet += 2;
-@@ -770,7 +799,7 @@ void vuRandom(float* value)
+@@ -770,7 +803,7 @@ void vuRandom(float* value)
  extern char D_1460[];
  
  // Copies n quadwords from source to p and moves p past them.
@@ -14006,7 +14251,7 @@ index 98bdd9f..a7540e9 100644
  {
      tQuadWord* dest = reinterpret_cast<tQuadWord*>(p);
      tQuadWord* end = dest + n;
-@@ -778,14 +807,14 @@ static inline void func_0038D690_copy(unsigned long*& p, const void* source, int
+@@ -778,14 +811,14 @@ static inline void func_0038D690_copy(unsigned long*& p, const void* source, int
      while (dest != end) {
          *dest++ = *src++;
      }
@@ -14023,7 +14268,7 @@ index 98bdd9f..a7540e9 100644
  {
      if (patch->m_iFlags & 0x800000) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
-@@ -796,8 +825,8 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -796,8 +829,8 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
              count /= 2;
          }
          if (count > 0) {
@@ -14034,7 +14279,7 @@ index 98bdd9f..a7540e9 100644
                  SPRMan->GetBuffer(reinterpret_cast<char*>(start), -1, 0));
              q[0] = DMA_TAG_CNT | 24;
              q[1] = 0;
-@@ -808,11 +837,11 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -808,11 +841,11 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
              func_0038D690_copy(q, &patch->m_fBm0, 16);
              func_0038D690_copy(q, &mSparkleRotation, 4);
              func_0038D690_copy(q, &mSparkleColour, 2);
@@ -14049,7 +14294,7 @@ index 98bdd9f..a7540e9 100644
              packet = end;
              queueDeferPacket(graphics, start, end, 0);
              packet += 2;
-@@ -820,8 +849,13 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -820,8 +853,50 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
      }
  }
  
@@ -14057,20 +14302,56 @@ index 98bdd9f..a7540e9 100644
 +void cPS2BezierMan::QueueSparkles(uint64_t*& packet)
  {
 +#ifdef SSX3_PORT
-+    // PORT TODO: the sparkles are VU1 point sprites; not drawn natively yet.
++    // PORT: retail's draw state and patch loop, with each patch's sparkles drawn natively (the VU1 program that made
++    // them from the patch isn't in the decomp; portDrawPatchSparkles rebuilds it).
 +    (void)packet;
++    if (cRenderToggles::m_DisableSparkles == 0) {
++        cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
++        graphics->PushDrawState();
++        graphics->SetTexture(graphics->getEffectTexMap(graphics->m_SnowSparkleTextureId[eRSCamera0]), 0);
++        graphics->SetBlendMode(0x15);
++        graphics->SetDrawLayer(4);
++        graphics->SetPixelTest(1, 3, 0x5C);
++        graphics->SetDepthMask(1);
++        if (graphics->NetMatrixValid == 0) {
++            graphics->ComputeNetMatrix();
++        }
++        graphics->SetAlphaSort(2, 0);
++        for (int i = 0; i < mNum8x8Patches + mNumMixedPatches; i++) {
++            const tPatchEntry* entry = i < mNum8x8Patches ? &m8x8Patches[i]
++                                                          : reinterpret_cast<const tPatchEntry*>(
++                                                                &mMixedPatches[i - mNum8x8Patches]);
++            if (i >= mNum8x8Patches && mMixedPatches[i - mNum8x8Patches].Type <= 0) {
++                continue;
++            }
++            const tPatchRecord* patch = entry->Patch;
++            if (!(patch->m_iFlags & 0x800000)) {
++                continue;
++            }
++            t3Vector diagonal = patch->m_fvMin - patch->m_fvMax;
++            int count = (int)(diagonal * diagonal * (cDetailSystem::m_PS2SparkleCount * 3.3333333e-7f) *
++                              graphics->m_SnowSparkleDensity[eRSCamera0]);
++            if (entry->Type < 2) {
++                count /= 2;
++            }
++            if (count > 0) {
++                portDrawPatchSparkles(graphics, reinterpret_cast<const t4Vector*>(&patch->m_fBm0), count,
++                                      mSparkleRotation, mSparkleColour, mSparkleSize);
++            }
++        }
++        graphics->PopDrawState();
++    }
 +    return;
 +#endif
      if (cRenderToggles::m_DisableSparkles == 0) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
          graphics->PushDrawState();
-@@ -857,5 +891,54 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
+@@ -857,5 +932,62 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
  
  
  
 +#ifdef SSX3_PORT
 +// PORT: QueuePatches without packets: the patch's textures and clamp mode, then its cached grid as native strips.
-+// The reflection and projected shadow passes aren't drawn yet.
 +void cPS2BezierMan::DrawPatchNative(int level, int index, const tPatchEntry* entry, const unsigned char* lod)
 +{
 +    if (index < 0 || level < 0 || level > 2) {
@@ -14109,6 +14390,15 @@ index 98bdd9f..a7540e9 100644
 +    }
 +    portDrawPatchGrid(graphics, pos, (&mCache.m4x4UVCache)[level] + index * count,
 +                      (&mCache.m4x4LMUVCache)[level] + index * count, n);
++    // The reflection pass (DrawSpecularPass): the patch's texture 2, or the course's specular texture, added over
++    // it at coordinates from its normals through mSpecularMatrix. Only patches cached with normals have one.
++    const tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[level][index];
++    if ((patch->m_iFlags & 0x600000) && cacheEntry->NrmBlock >= 0 && cRenderToggles::m_DisablePatchReflection == 0) {
++        const t3Vector* normals = (&mCache.m4x4NrmCache)[level] + cacheEntry->NrmBlock * count;
++        int texture = patch->m_sTextures[2] >= 0 ? patch->m_sTextures[2] : graphics->mSpecTexID;
++        portDrawPatchSpecular(graphics, pos, normals, n, mSpecularMatrix, texture,
++                              (patch->m_iFlags & 0x400000) ? 17 : 2);
++    }
 +    // The projected textures (rider shadows), as DrawProjTexPasses: one more pass each that reaches the patch (the
 +    // native pass tests that itself; retail's CheckProjectiveTexturesHits uses the shadow matrices).
 +    for (int i = 0; i < graphics->mNumShdw; i++) {
@@ -14120,10 +14410,38 @@ index 98bdd9f..a7540e9 100644
  // .data/.sdata/.rodata at this point of the file in retail (the linked build takes it from the asm piece).
  float kBezierDepthBias = -0.0005f;
 diff --git a/src/render/ps2bezierman.h b/src/render/ps2bezierman.h
-index 9cc9902..bf4a564 100644
+index 9cc9902..b5384fe 100644
 --- a/src/render/ps2bezierman.h
 +++ b/src/render/ps2bezierman.h
-@@ -77,25 +77,29 @@ public:
+@@ -43,6 +43,27 @@ struct tQueuedPatch {
+     /* 0xC */ const tPatchEntry* Entry;
+ };
+ 
++// The patch lists' sizes and the cache's (retail: 900, 220 and 50 patches a level plus 75 mixed; 900, 220 and 140
++// cached grids). PORT: a widened view and longer render distances see far more patches than the PS2's lists
++// held, and a patch past the end of its list or without a cache entry is not drawn at all (holes in the course).
++#ifdef SSX3_PORT
++enum {
++    kMax4x4Patches = 4096,
++    kMax6x6Patches = 1024,
++    kMax8x8Patches = 256,
++    kMaxMixedPatches = 384,
++    kMax8x8Cached = 768,
++};
++#else
++enum {
++    kMax4x4Patches = 900,
++    kMax6x6Patches = 220,
++    kMax8x8Patches = 50,
++    kMaxMixedPatches = 75,
++    kMax8x8Cached = 140,
++};
++#endif
++
+ // The PS2 patch renderer (the PSP's cPSPBezierMan). Size 0x9C90. Only the members used by decompiled code are
+ // declared.
+ class cPS2BezierMan : public cBezierMan {
+@@ -77,25 +98,29 @@ public:
      unsigned int GetProjTexMask(tPatchRecord* patch); // descriptive name
      tVifCacheEntry* GetVifCache(int entry, int buffer);
      // Unnamed: queues the snow sparkles of a patch, as many as its size and the sparkle settings ask for.
@@ -14160,7 +14478,31 @@ index 9cc9902..bf4a564 100644
  
      /* 0x0008 */ char Unknown008[0x8];
      /* 0x0010 */ tBezierCache mCache;
-@@ -141,8 +145,8 @@ public:
+@@ -123,17 +148,18 @@ public:
+     /* 0x0448 */ tVifCacheEntry* m8x8VifCache; // 140 entries
+     /* 0x044C */ tVifCacheEntry* VifCache[3]; // the same three buffers
+     // Four patch lists, each a count and its entries; ClearPatches empties them.
++    // (PORT: kMax... below; the offsets are retail's.)
+     /* 0x0458 */ int mNum4x4Patches;
+-    /* 0x045C */ tPatchEntry m4x4Patches[900];
++    /* 0x045C */ tPatchEntry m4x4Patches[kMax4x4Patches];
+     /* 0x3C9C */ int mNum6x6Patches;
+-    /* 0x3CA0 */ tPatchEntry m6x6Patches[220];
++    /* 0x3CA0 */ tPatchEntry m6x6Patches[kMax6x6Patches];
+     /* 0x4A60 */ int mNum8x8Patches;
+-    /* 0x4A64 */ tPatchEntry m8x8Patches[50];
++    /* 0x4A64 */ tPatchEntry m8x8Patches[kMax8x8Patches];
+     /* 0x4D84 */ int mNumMixedPatches;
+-    /* 0x4D88 */ tMixedPatchEntry mMixedPatches[75];
++    /* 0x4D88 */ tMixedPatchEntry mMixedPatches[kMaxMixedPatches];
+     /* 0x5364 */ int mNumQueuedPatches;
+     // Patches QueuePatches queued without a pass (the count isn't known; the array is sized to fill the class).
+-    /* 0x5368 */ tQueuedPatch mQueuedPatches[1170];
++    /* 0x5368 */ tQueuedPatch mQueuedPatches[kMax4x4Patches + kMax6x6Patches + kMax8x8Patches];
+     char Unknown9C88[0x8];
+ };
+ 
+@@ -141,8 +167,8 @@ public:
  // the passes read the first).
  extern int* kBezierVUProgramsByLevel[4];
  // The fourth of those tables (kBezierVUProgramsByLevel[3]), which QueueMixedPatch uses directly.
@@ -18019,6 +18361,20 @@ index 73321af..e8645c7 100644
  char D_004A3440[] = "Counter";
  char D_004A3448[] = "Boost";
  char D_004A3450[] = "Fence";
+diff --git a/src/replay/frameptr.cpp b/src/replay/frameptr.cpp
+index dbd3df3..02ef25c 100644
+--- a/src/replay/frameptr.cpp
++++ b/src/replay/frameptr.cpp
+@@ -155,6 +155,9 @@ tInstanceRecord* cReplayFramePtr::readReplayInstance(cInstanceNode* node)
+     read(reinterpret_cast<char*>(&save), sizeof(save));
+     if (save.Id != tResourceID::Invalid()) {
+         instance = cWorld::m_pTheWorld->getInstanceResource(save.Id);
++        if (instance == 0) {
++            return 0; // natively: not loaded (retail wrote through null into low memory)
++        }
+         instance->m_pActiveNode = node;
+         instance->m_iFlags = (instance->m_iFlags & 0xFFFF0300) | (save.Flags & 0xFCFF);
+     }
 diff --git a/src/replay/playbackman.cpp b/src/replay/playbackman.cpp
 index 2ba0b1d..ed7511c 100644
 --- a/src/replay/playbackman.cpp
@@ -22855,6 +23211,23 @@ index 8fd6386..555a8e5 100644
  char D_004A4770[] = "%s.lui";
  char D_004A4778[] = "UITPage";
  char D_004A4780[] = "UI Font";
+diff --git a/src/ui/uilistbox.cpp b/src/ui/uilistbox.cpp
+index ea92b4d..14dda1f 100644
+--- a/src/ui/uilistbox.cpp
++++ b/src/ui/uilistbox.cpp
+@@ -226,7 +226,12 @@ void cUIListBox::render2D(float x, float y)
+ 
+     cUILocaleInterface* locale = getScreen()->getEngine()->getLocaleInterface();
+     // Bit 2 of mAttrLocale (the PSP's isTextBoxFlag): retail tests it in the word that starts the object.
++#ifdef SSX3_PORT
++    // PORT: the flag by name; the object begins with its vtable natively, so retail's word read saw pointer bits.
++    if (locale && ((locale->mAttrLocale.mFlags >> 2) & 1)) {
++#else
+     if (locale && ((*reinterpret_cast<const int*>(locale) >> 26) & 1)) {
++#endif
+         t3Vector corner = mPosition;
+         corner.x += x;
+         corner.y += y;
 diff --git a/src/ui/uimenu.h b/src/ui/uimenu.h
 index 0ddb738..09943cd 100644
 --- a/src/ui/uimenu.h

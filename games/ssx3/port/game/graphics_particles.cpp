@@ -29,6 +29,7 @@
 #include "render/ps2graphicsman.h"
 
 #include <math.h>
+#include <string.h>
 
 #include <vector>
 
@@ -284,4 +285,80 @@ void cPS2GraphicsMan::RenderSnowBoxFluffs(const tSnowBoxData& data)
     build_snow(data, 1.0f, particles);
     draw_particles(this, particles, 0.0f, 0.0f, 1.0f, 1.0f);
     SetAlphaSort(0, 0);
+}
+
+// A course patch's snow sparkles (cPS2BezierMan::DrawSparkles sent the patch's coefficient rows bm, the sparkle
+// rotation, colour and sizes to a VU1 program that isn't in the decomp). Rebuilt from those inputs (PORT:
+// provisional): count points scattered over the patch from VU0-style random numbers seeded by the patch itself, so
+// each one stays where it is from frame to frame; each has a random facet direction turned by the rotation, which
+// DrawPatches spins with the camera's position, and glints while that faces up, so the sparkles twinkle as the
+// rider moves. Their size is sizes[0] in the world, held between sizes[1] and sizes[2] PS2 screen pixels. The draw
+// state (QueueSparkles) adds the snow under them by their alpha (blend mode 21).
+void portDrawPatchSparkles(cPS2GraphicsMan* graphics, const t4Vector* bm, int count, const t4Matrix& rotation,
+                           const t4Vector& colour, const float* sizes)
+{
+    if (!bm || count <= 0 || PORT_ENV_ONCE("SSX3AR_NO_SPARKLES")) {
+        return;
+    }
+    if (count > 512) count = 512;
+    if (graphics->NetMatrixValid == 0) graphics->ComputeNetMatrix();
+    // A seed in [1, 2) from the patch's own first coefficient bits.
+    unsigned int bits;
+    memcpy(&bits, &bm[3].x, sizeof(bits));
+    bits ^= (unsigned int)(bm[7].y * 7.0f) * 2654435761u;
+    float seed = 1.0f + (float)(bits & 0x7FFFFF) / (float)0x800000;
+    t4Vector right, up;
+    camera_axes(graphics, right, up);
+    const port::gfx::ClipMap cm = port::gfx::clip_map(graphics);
+    std::vector<Particle> particles;
+    particles.reserve(count);
+    for (int k = 0; k < count; k++) {
+        float r[5];
+        for (int j = 0; j < 5; j++) {
+            seed = EA::Math::fVURandom(seed);
+            r[j] = seed - 1.0f; // [0, 1)
+        }
+        // The point on the patch at (s, t): bm rows as tBezierCache::BuildPositions evaluates them.
+        float s = r[0], t = r[1];
+        t4Vector rowS(s * s * s, s * s, s, 1.0f), rowT(t * t * t, t * t, t, 1.0f);
+        t4Vector partial[4];
+        for (int q = 0; q < 4; q++) {
+            partial[q] = bm[4 * q] * rowS.x + bm[4 * q + 1] * rowS.y + bm[4 * q + 2] * rowS.z + bm[4 * q + 3] * rowS.w;
+        }
+        t4Vector pos = partial[0] * rowT.x + partial[1] * rowT.y + partial[2] * rowT.z + partial[3] * rowT.w;
+        pos.w = 1.0f;
+        // The facet, turned by the camera-driven rotation: glints while it points up within about 40 degrees,
+        // brightest straight up (about one sparkle in eight shows at a time).
+        t4Vector facet(r[2] * 2.0f - 1.0f, r[3] * 2.0f - 1.0f, r[4] * 2.0f - 1.0f, 0.0f);
+        float len = sqrtf(facet.x * facet.x + facet.y * facet.y + facet.z * facet.z);
+        if (len < 1e-4f) continue;
+        t4Vector turned = rotation * facet;
+        float glint = (turned.z / len - 0.75f) * 4.0f;
+        if (glint <= 0.0f) continue;
+        if (glint > 1.0f) glint = 1.0f;
+        // World size held to the screen-size range (PS2 pixels: the 640-wide screen spans clip x -1 .. 1).
+        port::gfx::Vertex c, e;
+        port::gfx::clip_apply(cm, pos, c);
+        if (c.w <= 0.0f) continue;
+        t4Vector edge = pos + right * sizes[0];
+        edge.w = 1.0f;
+        port::gfx::clip_apply(cm, edge, e);
+        if (e.w <= 0.0f) continue;
+        float pixels = fabsf(e.x / e.w - c.x / c.w) * 320.0f;
+        float size = sizes[0];
+        if (pixels > 1e-4f) {
+            float held = pixels < sizes[1] ? sizes[1] : pixels > sizes[2] ? sizes[2] : pixels;
+            size = sizes[0] * held / pixels;
+        }
+        if (size <= 0.0f) continue;
+        Particle part;
+        part.pos = pos;
+        part.size = size;
+        part.rgba[0] = clamp_colour(colour.x);
+        part.rgba[1] = clamp_colour(colour.y);
+        part.rgba[2] = clamp_colour(colour.z);
+        part.rgba[3] = clamp_colour(colour.w * glint);
+        particles.push_back(part);
+    }
+    draw_particles(graphics, particles, 0.0f, 0.0f, 1.0f, 1.0f);
 }

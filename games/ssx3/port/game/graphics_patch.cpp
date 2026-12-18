@@ -219,3 +219,52 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
     port::gfx::draw_tag = 0;
 }
 
+
+// A patch's reflection pass, as cPS2BezierMan::DrawSpecularPass queued it: a second pass over the grid with the
+// reflection texture alone, blended by the patch's mode (2: added, Cs + Cd; 17: added by the frame's alpha,
+// Cs * Ad + Cd). Its texture coordinates are the grid's normals (w 1) through the specular matrix, gPatchBaseMatrix
+// after a turn that follows the camera's position, so the base matrix maps each normal to 0.5 + 0.5 x and
+// 0.5 - 0.5 y. Retail's VU program for the pass isn't in the decomp; the colour is the texture as it is (128).
+void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const t3Vector* normals, int n,
+                           const t4Matrix& specular, int texture, int blend)
+{
+    if (!pos || !normals || n < 2 || texture < 0 || PORT_ENV_ONCE("SSX3AR_NO_REFLECTIONS")) {
+        return;
+    }
+    port::gfx::draw_tag = 3;
+    port::gfx::overlay_next = true;
+    graphics->PushDrawState();
+    sDrawState* st = graphics->m_pCurrentDrawState;
+    st->m_textureState.m_texid[0] = texture;
+    st->m_textureState.m_texid[1] = -1;
+    st->clampMode(3, 0);
+    st->blendMode(blend);
+    st->depthMaskMode(1);
+    // Over the patch at exactly its depth (as portDrawPatchProjTex).
+    st->depthTestMode(1);
+    st->alphaTestMode(0);
+    for (int i = 0; i < n - 1; i++) {
+        Vertex* v = port::gfx::queue_draw(graphics, port::gfx::kTriangleStrip, true, n * 2);
+        const port::gfx::ClipMap cm = port::gfx::clip_map(graphics);
+        for (int j = 0; j < n; j++) {
+            for (int k = 0; k < 2; k++) {
+                int index = (i + k) * n + j;
+                const t3Vector& p = pos[index];
+                const t3Vector& nr = normals[index];
+                Vertex& out = v[j * 2 + k];
+                port::gfx::clip_apply(cm, t4Vector(p.x, p.y, p.z, 1.0f), out);
+                // The grid's winding (and so its normals' side) varies from patch to patch; reflect off the side
+                // facing up so neighbouring patches agree.
+                float flip = (getenv("SSX3AR_NOFLIP") || nr.z >= 0.0f) ? 1.0f : -1.0f;
+                t4Vector st4 = specular * t4Vector(nr.x * flip, nr.y * flip, nr.z * flip, 1.0f);
+                out.s = st4.x;
+                out.t = st4.y;
+                out.r = out.g = out.b = 128.0f;
+                out.a = 128.0f;
+            }
+        }
+    }
+    graphics->PopDrawState();
+    port::gfx::overlay_next = false;
+    port::gfx::draw_tag = 0;
+}

@@ -337,7 +337,7 @@ namespace {
 // position): count vertices from start (wrapping at ringSize), as a textured triangle strip, each pair's alpha
 // scaled by alphaScale + k * alphaStep (clamped to 0 and maxScale).
 void draw_ribbon(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, int start, int count, int ringSize,
-                 float alphaScale, float alphaStep, float maxScale)
+                 float alphaScale, float alphaStep, float maxScale, bool far = false)
 {
     if (count < 2) return;
     port::gfx::Vertex* v = port::gfx::queue_draw(gm, port::gfx::kTriangleStrip, true, count * 2);
@@ -349,6 +349,10 @@ void draw_ribbon(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, in
         for (int e = 0; e < 2; e++) {
             port::gfx::Vertex& o = v[k * 2 + e];
             port::gfx::clip_vertex(gm, line[e]->p, o);
+            if (far) {
+                // Retail's flattened screen scale (z 0, the far end of the z buffer), just inside the far plane.
+                o.z = o.w * 0.99999f;
+            }
             o.s = line[e]->u;
             o.t = line[e]->v;
             o.r = (float)line[e]->r;
@@ -362,11 +366,20 @@ void draw_ribbon(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, in
 
 } // namespace
 
-// The board trails, natively. Retail marks the trail's visible area in the destination alpha with the base ribbon
-// (lines 0 and 1) in three passes, then draws the five wall strips (2-0, 0-3, 3-4, 4-1, 1-5: the groove's
-// profile) textured where it is marked, each strip's alpha fading in from alphaMultiplier by alphaDelta per row.
-// Natively the walls are drawn depth-tested over the course (no depth write) with the same blend; the masking
-// passes, which only keep the trail off what is in front of it, are what the depth test already does.
+// The board trails, natively: retail's passes (RenderMultipleBoardTrails), with the GS registers it set between
+// them as the port's draw state and flags. The trail is a groove whose walls (2-0, 0-3, 3-4, 4-1, 1-5: its profile)
+// dip below the snow, so they are drawn through a hole made in the z buffer where the base ribbon (0-1, on the
+// surface) can be seen:
+//   1. the base ribbon writes alpha 0 (FRAME masked to alpha, z always, no z write);
+//   2. again, depth tested (ZTST GEQUAL) with FBA: the alpha's top bit set where it is seen;
+//   3. again where that bit is set (DATE, DATM 1) at z 0 (the flattened screen scale), z always and written: the
+//      z buffer is pushed to far there, the alpha back to 0;
+//   4. the walls with their own alpha (blend mode 5), depth tested and written, with FBA (the fix-up layer is on);
+//   5. the fix-up layer (cBoardTrail::m_DrawFixupLayer, on by default): the base ribbon with its own alpha where no
+//      wall was drawn (DATE, DATM 0), depth tested and written.
+// Every trail goes through each pass before the next. They are drawn after the rest of the world (late draws: the
+// course's layer 4 sorts after the trails' 3 here, and the hole needs the course in the z buffer), each pass over
+// the first (overlay draws, graphics_record.cpp).
 void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT* trails, int count)
 {
     SetDefaultDrawState();
@@ -376,23 +389,44 @@ void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT* trails, int cou
     if (NetMatrixValid == 0) {
         ComputeNetMatrix();
     }
-    CurrentDrawState()->depthMaskMode(1);
-    // Retail's state tests nothing (mode 2): its masking passes kept the walls to where the base ribbon was seen.
-    // Without them the walls test "as near or nearer" against the course, so hills and the rider hide them.
-    CurrentDrawState()->depthTestMode(1);
     CurrentDrawState()->alphaTestMode(0);
     CurrentDrawState()->alphaTestRef(0);
-    CurrentDrawState()->blendMode(5);
     SetTexture(getEffectTexMap(cBoardTrail::Texture()), 0);
     static const int kWalls[5][2] = {{2, 0}, {0, 3}, {3, 4}, {4, 1}, {1, 5}};
-    for (int t = 0; t < count; t++) {
-        const BoardTrailInfoT& trail = trails[t];
-        if (trail.stripLength < 2) continue;
-        for (int w = 0; w < 5; w++) {
-            draw_ribbon(this, trail.verts[kWalls[w][0]], trail.verts[kWalls[w][1]], trail.startIndex,
-                        trail.stripLength, 54, trail.alphaMultiplier, trail.alphaDelta, 1.0f);
+    bool fixup = cBoardTrail::DrawFixupLayer() != 0;
+    port::gfx::late_next = true;
+    for (int pass = 0; pass < 5; pass++) {
+        if (pass == 4 && !fixup) {
+            break;
+        }
+        port::gfx::overlay_next = pass > 0;
+        // FRAME's mask (passes 1-3 write only the alpha) as blend mode 3 (the colour kept, the alpha written).
+        CurrentDrawState()->blendMode(pass < 3 ? 3 : 5);
+        CurrentDrawState()->depthTestMode(pass == 0 || pass == 2 ? 2 : 1);
+        CurrentDrawState()->depthMaskMode(pass < 2 ? 1 : 0);
+        port::gfx::dest_alpha_next = pass == 2 ? 1 : pass == 4 ? 2 : 0;
+        port::gfx::fba_next = pass == 1 || (pass == 3 && fixup);
+        for (int t = 0; t < count; t++) {
+            const BoardTrailInfoT& trail = trails[t];
+            if (trail.stripLength < 2) continue;
+            if (pass < 3) {
+                draw_ribbon(this, trail.verts[0], trail.verts[1], trail.startIndex, trail.stripLength, 54, 0.0f, 0.0f,
+                            1.0f, pass == 2);
+            } else if (pass == 3) {
+                for (int w = 0; w < 5; w++) {
+                    draw_ribbon(this, trail.verts[kWalls[w][0]], trail.verts[kWalls[w][1]], trail.startIndex,
+                                trail.stripLength, 54, trail.alphaMultiplier, trail.alphaDelta, 1.0f);
+                }
+            } else {
+                draw_ribbon(this, trail.verts[0], trail.verts[1], trail.startIndex, trail.stripLength, 54,
+                            trail.alphaMultiplier, trail.alphaDelta, 1.0f);
+            }
         }
     }
+    port::gfx::overlay_next = false;
+    port::gfx::late_next = false;
+    port::gfx::dest_alpha_next = 0;
+    port::gfx::fba_next = false;
     CurrentDrawState()->clearUnknown0Bits6();
     CurrentDrawState()->clearUnknownC();
     SetDefaultDrawState();

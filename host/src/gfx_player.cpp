@@ -33,7 +33,8 @@ struct DrawUniforms {
   float colourScale;
   float alphaScale;
   i32 rgbFromAlpha;
-  float unused[3];
+  i32 destAlphaTest;
+  float unused[2];
 };
 static_assert(sizeof(DrawUniforms) % 16 == 0);
 
@@ -209,6 +210,8 @@ struct GfxPlayer::Impl {
   void Copy(rhi::CommandList& cl, rhi::TextureHandle source, rhi::Format format, const float scale[4], const float add[3],
             bool linear);
   void Fill(rhi::CommandList& cl, rhi::Format format, const float colour[4]);
+  // The frame's colour into frameCopy (outside a render pass).
+  void CopyFrameAside(rhi::CommandList& cl);
 };
 
 GfxPlayer::Impl::~Impl() {
@@ -444,6 +447,17 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
       }
       continue;
     }
+    const bool destAlpha = toFrame && d.dest_alpha_test != 0;
+    if (destAlpha) {
+      // The destination alpha test reads the frame as it is now: copied aside (outside the pass), then the pass
+      // goes on.
+      cl.EndRendering();
+      CopyFrameAside(cl);
+      BeginTarget(cl, pass.target, rhi::LoadOp::Load, true);
+      cl.SetVertexBuffer(vertices, 0);
+      cl.SetIndexBuffer(indices, 0, rhi::IndexType::U32);
+      bound = rhi::PipelineHandle{};
+    }
     PipelineKey key;
     key.program = Program::Draw;
     key.lines = d.lines != 0;
@@ -468,8 +482,9 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
                       UsesConstant(d.alpha_dst))) {
       cl.SetBlendConstant(d.blend_constant, d.blend_constant, d.blend_constant, d.blend_constant);
     }
-    rhi::TextureSamplerBinding bindings[2] = {{white, Sampler(true, true, false, false, false)},
-                                              {white, Sampler(true, true, false, false, false)}};
+    rhi::TextureSamplerBinding bindings[3] = {{white, Sampler(true, true, false, false, false)},
+                                              {white, Sampler(true, true, false, false, false)},
+                                              {destAlpha ? frameCopy : white, Sampler(true, true, false, false, false)}};
     const GameTexture* t0 = d.texture0 >= 0 && d.texture0 < SSX_GFX_MAX_TEXTURES ? &textures[static_cast<size_t>(d.texture0)] : nullptr;
     const bool textured = t0 && t0->handle;
     if (textured) {
@@ -481,7 +496,7 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
     if (lightmap) {
       bindings[1] = {t1->handle, Sampler(true, true, d.linear_min1 != 0, d.linear_mag1 != 0, d.mipmap1 != 0 && t1->mipmaps)};
     }
-    cl.SetFragmentSamplers(0, bindings, 2);
+    cl.SetFragmentSamplers(0, bindings, 3);
     DrawUniforms u{};
     u.textured = textured ? 1 : 0;
     u.combine = d.combine;
@@ -492,6 +507,7 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
     u.colourScale = d.colour_scale;
     u.alphaScale = d.alpha_scale;
     u.rgbFromAlpha = d.rgb_from_alpha;
+    u.destAlphaTest = destAlpha ? d.dest_alpha_test : 0;
     cl.PushFragmentUniforms(0, &u, sizeof(u));
     ScissorRect(cl, pass.target, d.scissor);
     cl.DrawIndexed(d.index_count, d.first_index, 0);
@@ -558,6 +574,13 @@ void GfxPlayer::Impl::RunGrab(rhi::CommandList& cl, const SsxGfxPass& pass) {
   BeginTarget(cl, pass.target, rhi::LoadOp::Load, false);
   if (hasPicture) {
     const float scale[4] = {1.0f, 1.0f, 1.0f, pass.colour[3]};
+    if (pass.rect[2] > 0 && pass.rect[3] > 0 && frameWidth > 0 && frameHeight > 0) {
+      // Part of the picture: the viewport is the whole picture at the scale that puts rect over the target.
+      const GameTexture& t = textures[static_cast<size_t>(pass.target)];
+      const float sx = static_cast<float>(t.width * t.scale) / static_cast<float>(pass.rect[2]);
+      const float sy = static_cast<float>(t.height * t.scale) / static_cast<float>(pass.rect[3]);
+      cl.SetViewport(-pass.rect[0] * sx, -pass.rect[1] * sy, frameWidth * sx, frameHeight * sy);
+    }
     Copy(cl, picture, kColourFormat, scale, nullptr, true);
   } else {
     const float black[4] = {0.0f, 0.0f, 0.0f, pass.colour[3]};
@@ -590,15 +613,27 @@ void GfxPlayer::Impl::RunFog(rhi::CommandList& cl, const SsxGfxPass& pass) {
   cl.EndRendering();
 }
 
-void GfxPlayer::Impl::RunTint(rhi::CommandList& cl, const SsxGfxPass& pass) {
-  // The frame copied aside, then drawn back through the tint.
+void GfxPlayer::Impl::CopyFrameAside(rhi::CommandList& cl) {
   rhi::RenderPassDesc copy;
   copy.color = frameCopy;
   copy.colorLoad = rhi::LoadOp::DontCare;
   cl.BeginRendering(copy);
-  const float one[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-  Copy(cl, frameColour, kColourFormat, one, nullptr, false);
+  PipelineKey key;
+  key.program = Program::Post;
+  key.colour = kColourFormat;
+  cl.SetPipeline(Pipeline(key));
+  const rhi::TextureSamplerBinding binding{frameColour, Sampler(true, true, false, false, false)};
+  cl.SetFragmentSamplers(0, &binding, 1);
+  PostUniforms u{};
+  u.mode = 2;
+  cl.PushFragmentUniforms(0, &u, sizeof(u));
+  cl.Draw(3, 0);
   cl.EndRendering();
+}
+
+void GfxPlayer::Impl::RunTint(rhi::CommandList& cl, const SsxGfxPass& pass) {
+  // The frame copied aside, then drawn back through the tint.
+  CopyFrameAside(cl);
   BeginTarget(cl, -1, rhi::LoadOp::Load, false);
   ScissorRect(cl, -1, pass.rect);
   const float scale[4] = {pass.tint_scale[0], pass.tint_scale[1], pass.tint_scale[2], pass.colour[3]};
@@ -612,7 +647,7 @@ GfxPlayer::~GfxPlayer() = default;
 bool GfxPlayer::Init(const std::string& shaderDir) {
   Impl& s = *impl_;
   if (!LoadShader(s.device, shaderDir, "game_draw", rhi::ShaderStage::Vertex, 0, 0, s.drawVs)) return false;
-  if (!LoadShader(s.device, shaderDir, "game_draw", rhi::ShaderStage::Fragment, 2, 1, s.drawFs)) return false;
+  if (!LoadShader(s.device, shaderDir, "game_draw", rhi::ShaderStage::Fragment, 3, 1, s.drawFs)) return false;
   if (!LoadShader(s.device, shaderDir, "game_post", rhi::ShaderStage::Vertex, 0, 0, s.postVs)) return false;
   if (!LoadShader(s.device, shaderDir, "game_post", rhi::ShaderStage::Fragment, 1, 1, s.postFs)) return false;
   if (!LoadShader(s.device, shaderDir, "game_fog", rhi::ShaderStage::Vertex, 0, 0, s.fogVs)) return false;

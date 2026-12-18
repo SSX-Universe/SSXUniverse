@@ -953,6 +953,18 @@ void cPS2GraphicsMan::SetViewportPerspective(float fov, float nearZ, float farZ)
     ScreenScale.y = -(h * 0.5f);
     ScreenScale.z = zScale;
     ScreenScale.w = 0.0f;
+    // A view across the whole screen is widened over the host frame where that is wider (graphics_native.h: the
+    // display's shape): the clip matrix takes in margin more pixels each side at the same scale (Hor+), so the
+    // game's culling, which uses it, keeps what is now in view; ScreenScale maps its x back to the same pixels.
+    // ScreenMatrix and the guard band are in pixels already, and stay.
+    int margin = port::gfx::screen_margin();
+    if (margin > 0 && x <= 0.0f && x + w >= width) {
+        float widen = w / (w + 2.0f * (float)margin);
+        ProjMatrix.Matrix.M[0][0] *= widen;
+        ScreenScale.x /= widen;
+        ScreenMin.x -= (float)margin * 16.0f;
+        ScreenMax.x += (float)margin * 16.0f;
+    }
     ScreenOffset.x = cx + 2047.5f;
     ScreenOffset.y = cy + 2047.5f;
     ScreenOffset.z = zCentre + viewport->ZBias;

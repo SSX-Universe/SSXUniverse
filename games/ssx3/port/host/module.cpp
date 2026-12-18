@@ -158,6 +158,12 @@ void present_frame(const SsxGfxFrame& frame)
     }
 }
 
+float display_aspect()
+{
+    float aspect = (g_host && g_host->display_aspect) ? g_host->display_aspect(g_host->host) : 0.0f;
+    return aspect > 0.0f ? aspect : 4.0f / 3.0f;
+}
+
 bool quit_requested()
 {
     if (!g_quit && g_host && g_host->quit_requested && g_host->quit_requested(g_host->host)) {

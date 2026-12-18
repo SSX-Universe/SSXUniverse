@@ -210,7 +210,7 @@ const DecodedChain* decode_chain(const unsigned char* chain)
 // sphere-map coordinates of the view-space normal (retail's reflectTex, reflect times gModelViewMatrix:
 // u = 0.5 + 0.5 x, v = 0.5 - 0.5 y) and a plain vertex colour.
 void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& matrix, const t4Matrix& world,
-                float alpha, const float (*irradiance)[4], const t4Matrix* reflect = 0)
+                float alpha, const float (*irradiance)[4], const t4Matrix* reflect = 0, const t4Matrix* uvMatrix = 0)
 {
     port::gfx::draw_tag = 2;
     const float unit = 1.0f / 32767.0f;
@@ -230,6 +230,12 @@ void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& 
                 port::gfx::clip_apply(cm, p, v[i]);
                 v[i].s = mv.st[0] * (1.0f / 4096.0f);
                 v[i].t = mv.st[1] * (1.0f / 4096.0f);
+                if (uvMatrix) {
+                    // The UV scroll modifier's texture matrix (row vectors: (s, t, 0, 1) times it).
+                    const float s = v[i].s, t = v[i].t;
+                    v[i].s = s * uvMatrix->Matrix.M[0][0] + t * uvMatrix->Matrix.M[1][0] + uvMatrix->Matrix.M[3][0];
+                    v[i].t = s * uvMatrix->Matrix.M[0][1] + t * uvMatrix->Matrix.M[1][1] + uvMatrix->Matrix.M[3][1];
+                }
                 if (reflect) {
                     t4Vector n = *reflect * t4Vector(mv.normal[0] * unit, mv.normal[1] * unit, mv.normal[2] * unit, 0.0f);
                     float len = sqrtf(n.x * n.x + n.y * n.y + n.z * n.z);
@@ -280,7 +286,8 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
                                   const t4Matrix& transform, float alpha, const t4Matrix* animMats,
                                   const t4Matrix* animMats2, int flags)
 {
-    (void)animMats2;
+    // Draw flag 2: animMats2 is a texture matrix (a UV scroll modifier's, cMoveNode::renderModel).
+    const t4Matrix* uvMatrix = (flags & 2) ? animMats2 : 0;
     if (cRenderToggles::m_DisableMeshes != 0 || alpha == 0.0f) {
         return;
     }
@@ -457,7 +464,7 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
             const unsigned char* chain =
                 ps2_ptr_cast<const unsigned char*>(context->m_iPacketData + packetData);
             const DecodedChain* dc = decode_chain(chain);
-            draw_chain(this, *dc, matrix, world, alpha, irradiance);
+            draw_chain(this, *dc, matrix, world, alpha, irradiance, 0, uvMatrix);
             // The reflection pass: retail's VU1 program drew the reflective materials (0x200000, 0x600000) a second
             // time with texture 1 in the second context's blend (2: added; 0x11: added by the destination alpha).
             int reflectKind = matFlags & 0x600000;
