@@ -7,6 +7,7 @@
 #include "ssx/platform/module.h"
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstring>
 #include <filesystem>
@@ -178,6 +179,14 @@ bool GameSession::Update(rhi::CommandList& cl) {
   s.pending = nullptr;
   s.changed.notify_all();
   return true;
+}
+
+bool GameSession::WaitForFrame(double seconds) {
+  Impl& s = *impl_;
+  std::unique_lock<std::mutex> guard(s.lock);
+  return s.changed.wait_for(guard, std::chrono::duration<double>(seconds),
+                            [&] { return s.pending != nullptr || s.finished; }) &&
+         s.pending != nullptr;
 }
 
 void GameSession::SetPad(int player, const SsxPadState& state, bool connected) {

@@ -454,6 +454,7 @@ int Run(const Options& opt) {
   FpsCounter fps;
   fps.shown = opt.showFps;
   int rateFrames = 0;
+  double rateWait = 0.0, rateAcquire = 0.0, ratePlay = 0.0, rateFinish = 0.0;  // seconds, for the log
   double rateStart = platform::NowSeconds();
   // A game's options as saved (or their defaults), with the command line's --game-option values over them.
   const auto gameOptionsFor = [&](const std::string& gameId) {
@@ -639,6 +640,11 @@ int Run(const Options& opt) {
       const bool scriptedLeave = opt.gameLeaveFrame >= 0 && scriptFrame >= opt.gameLeaveFrame;
       if (pads.LeaveRequested() || scriptedLeave || game->Finished()) ReturnToLauncher(opt, app, gameEntry);
 
+      // The game sets the pace. Without a new picture the old one is drawn again, but only a few times a second
+      // (the window may have been resized), so that it doesn't take GPU time from the game's.
+      const double waitStart = platform::NowSeconds();
+      if (!menuOpen) game->WaitForFrame(0.05);
+      const double drawStart = platform::NowSeconds();
       window->GetPixelSize(pixelW, pixelH);
       device->Resize(static_cast<u32>(pixelW), static_cast<u32>(pixelH));
       const bool capture = !opt.screenshotPath.empty() && scriptFrame >= opt.screenshotFrame;
@@ -648,13 +654,23 @@ int Run(const Options& opt) {
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
         continue;
       }
+      const double playStart = platform::NowSeconds();
       if (game->Update(*cl)) {
         ++gameFrames;
         ++rateFrames;
         fps.CountFrame(frameStart);
       }
+      const double playEnd = platform::NowSeconds();
+      rateWait += drawStart - waitStart;
+      rateAcquire += playStart - drawStart;
+      ratePlay += playEnd - playStart;
       if (frameStart - rateStart >= 5.0) {
-        log::Debug("Game: {:.1f} frames a second", rateFrames / (frameStart - rateStart));
+        const double perFrame = 1000.0 / std::max(rateFrames, 1);
+        log::Debug("Game: {:.1f} frames a second; launcher per frame: wait for game {:.2f} ms, for display {:.2f}, "
+                   "play {:.2f}, finish {:.2f}",
+                   rateFrames / (frameStart - rateStart), rateWait * perFrame, rateAcquire * perFrame,
+                   ratePlay * perFrame, rateFinish * perFrame);
+        rateWait = rateAcquire = ratePlay = rateFinish = 0.0;
         rateStart = frameStart;
         rateFrames = 0;
       }
@@ -699,6 +715,7 @@ int Run(const Options& opt) {
       if (overlay) canvas.Draw(*cl, Vec2(picture.x, picture.y));
       cl->EndRendering();
       device->EndFrame();
+      rateFinish += platform::NowSeconds() - playEnd;
       if (capture) {
         rhi::ImageData image;
         const bool saved = device->TakeCapturedFrame(image) && app::WritePng(opt.screenshotPath, image);

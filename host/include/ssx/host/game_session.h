@@ -36,6 +36,10 @@ public:
   // lets the game go on. Returns true when a frame was played.
   bool Update(rhi::CommandList& cl);
 
+  // Main thread: waits up to `seconds` for the game to hand over a frame, so the old picture isn't drawn over and over
+  // in the meantime. Returns true when there is one for Update.
+  bool WaitForFrame(double seconds);
+
   // Controller state for player 0, 1, ... (connected false: no controller there).
   void SetPad(int player, const SsxPadState& state, bool connected);
 
