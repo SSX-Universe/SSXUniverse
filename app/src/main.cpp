@@ -1,13 +1,20 @@
 // SSX Universe entry point. Boots the platform layer, a render device, and the in-engine launcher.
 #include "input_mapper.h"
+#include "pad_tracker.h"
 #include "screenshot.h"
 #include "ssx/core/log.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/ssx3/importer.h"
+#include "ssx/games/ssx3/module.h"
 #include "ssx/games/ssx3/options.h"
+#include "ssx/host/game_session.h"
+#include "ssx/host/gfx_player.h"
+#include "ssx/install/library.h"
 #include "ssx/launcher/install_controller.h"
 #include "ssx/launcher/launcher_app.h"
 #include "ssx/platform/filesystem.h"
+#include "ssx/platform/module.h"
+#include "ssx/platform/process.h"
 #include "ssx/platform/time.h"
 #include "ssx/platform/window.h"
 #include "ssx/render/canvas.h"
@@ -18,6 +25,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <format>
 #include <optional>
@@ -52,6 +60,12 @@ struct Options {
   int screenshotFrame = 40;    // frame to capture, so animations have settled
   int select = -1;             // preselect an entry (testing)
   std::vector<std::string> keys;  // scripted navigation, one per frame (testing)
+  std::string play;            // start this game at once (its id, e.g. ssx3)
+  std::string savesPath;       // empty = <user data>/Saves; each game writes in <saves>/<game id>/
+  std::vector<std::pair<int, u32>> gameKeys;  // scripted game presses: (game frame, SSX_PAD_* button) (testing)
+  int gameLeaveFrame = -1;     // scripted leave (testing)
+  int renderScale = 3;         // a running game's frame is drawn this many times its own size
+  std::vector<std::string> args;  // the command line, for starting the launcher again after a game
 };
 
 void PrintUsage() {
@@ -72,7 +86,13 @@ void PrintUsage() {
       "  --screenshot=PATH       render a few frames, save a PNG and exit\n"
       "  --frames=N              frame to capture with --screenshot (default 40)\n"
       "  --select=N              preselect launcher entry N (for testing)\n"
-      "  --keys=a,b,c            scripted nav: up,down,left,right,accept,back, or join (Start on a second controller)");
+      "  --keys=a,b,c            scripted nav: up,down,left,right,accept,back, or join (Start on a second controller)\n"
+      "  --play=GAME             start an installed game at once (its id, e.g. ssx3)\n"
+      "  --saves=PATH            games write their saves under PATH instead of the user data folder\n"
+      "  --game-keys=B@F,...     press pad button B (start, south, east, west, north, up, down, left, right, l1, r1,\n"
+      "                          back; leave leaves the game) at game frame F (testing); with --screenshot, --frames\n"
+      "                          counts game frames\n"
+      "  --render-scale=N        draw a running game at N times its own resolution (1-8, default 3)");
 }
 
 bool StartsWith(const std::string& s, const char* prefix, std::string& value) {
@@ -83,6 +103,7 @@ bool StartsWith(const std::string& s, const char* prefix, std::string& value) {
 }
 
 bool ParseOptions(int argc, char** argv, Options& opt) {
+  for (int i = 1; i < argc; ++i) opt.args.emplace_back(argv[i]);
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     std::string v;
@@ -132,6 +153,38 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.screenshotPath = v;
     } else if (StartsWith(arg, "--frames=", v)) {
       opt.screenshotFrame = std::max(1, std::atoi(v.c_str()));
+    } else if (StartsWith(arg, "--play=", v)) {
+      opt.play = v;
+    } else if (StartsWith(arg, "--saves=", v)) {
+      opt.savesPath = v;
+    } else if (StartsWith(arg, "--game-keys=", v)) {
+      static const std::pair<const char*, u32> kButtons[] = {
+          {"start", SSX_PAD_START}, {"back", SSX_PAD_BACK},   {"south", SSX_PAD_SOUTH}, {"east", SSX_PAD_EAST},
+          {"west", SSX_PAD_WEST},   {"north", SSX_PAD_NORTH}, {"up", SSX_PAD_UP},       {"down", SSX_PAD_DOWN},
+          {"left", SSX_PAD_LEFT},   {"right", SSX_PAD_RIGHT}, {"l1", SSX_PAD_LEFT_SHOULDER}, {"r1", SSX_PAD_RIGHT_SHOULDER},
+      };
+      size_t start = 0;
+      while (start <= v.size()) {
+        const size_t comma = std::min(v.find(',', start), v.size());
+        const std::string item = v.substr(start, comma - start);
+        start = comma + 1;
+        const size_t at = item.find('@');
+        if (at == 5 && item.compare(0, 5, "leave") == 0) {
+          opt.gameLeaveFrame = std::atoi(item.c_str() + 6);
+          continue;
+        }
+        u32 bit = 0;
+        for (const auto& [name, b] : kButtons) {
+          if (at != std::string::npos && item.compare(0, at, name) == 0 && std::strlen(name) == at) bit = b;
+        }
+        if (!bit) {
+          std::fprintf(stderr, "Bad --game-keys item '%s'\n", item.c_str());
+          return false;
+        }
+        opt.gameKeys.emplace_back(std::atoi(item.c_str() + at + 1), bit);
+      }
+    } else if (StartsWith(arg, "--render-scale=", v)) {
+      opt.renderScale = std::clamp(std::atoi(v.c_str()), 1, 8);
     } else if (StartsWith(arg, "--select=", v)) {
       opt.select = std::atoi(v.c_str());
     } else if (StartsWith(arg, "--keys=", v)) {
@@ -187,6 +240,42 @@ void LimitFrameRate(double frameStart, int limit) {
       std::this_thread::yield();
     }
   }
+}
+
+// How the launcher runs each game that can be played (until modules describe themselves through the host API).
+struct GameModuleInfo {
+  const char* gameId;
+  const char* moduleName;  // the library in <app>/modules, without prefix or extension
+  bool lowMemory;          // linked at SSX_LOW_MODULE_BASE (host_api.h)
+};
+constexpr GameModuleInfo kGameModules[] = {
+    {"ssx3", games::ssx3::kModuleName, games::ssx3::kModuleNeedsLowMemory},
+};
+
+const GameModuleInfo* FindGameModule(std::string_view gameId) {
+  for (const GameModuleInfo& m : kGameModules) {
+    if (gameId == m.gameId) return &m;
+  }
+  return nullptr;
+}
+
+// Leaving a game: a module cannot be unloaded, so the launcher starts again in a new process (with the game's entry
+// selected) and this one ends (docs/adr/0005-decomp-integration.md).
+[[noreturn]] void ReturnToLauncher(const Options& opt, launcher::LauncherApp& app, int entryIndex) {
+  app.SaveIfChanged();
+  std::vector<std::string> args;
+  for (const std::string& a : opt.args) {
+    // The new launcher starts on its own menu: no game, no scripted input or capture carried over.
+    if (a.rfind("--play=", 0) == 0 || a.rfind("--select=", 0) == 0 || a.rfind("--game-keys=", 0) == 0 ||
+        a.rfind("--keys=", 0) == 0) {
+      continue;
+    }
+    args.push_back(a);
+  }
+  if (entryIndex >= 0) args.push_back(std::format("--select={}", entryIndex));
+  log::Info("Back to the launcher");
+  platform::StartProcess(platform::GetExecutablePath(), args);
+  platform::TerminateProcessNow(0);
 }
 
 int Run(const Options& opt) {
@@ -270,6 +359,7 @@ int Run(const Options& opt) {
 
   launcher::LauncherApp app(launcher::CreateDefaultCatalog(), theme, settings, std::move(env),
                             opt.noSave ? std::string() : settingsPath, &installer);
+  std::vector<launcher::GameOptionList> gameOptionLists;  // what each game module offers on Settings > Games
   // What each game module offers for events (until the host API carries this).
   {
     launcher::GameEventLists ssx3{"ssx3", {}, {}};
@@ -289,6 +379,7 @@ int Run(const Options& opt) {
       for (const games::ssx3::OptionChoice& choice : o.choices) option.choices.push_back({choice.id, choice.label});
       ssx3Options.options.push_back(std::move(option));
     }
+    gameOptionLists.push_back(ssx3Options);
     app.SetGameOptions({std::move(ssx3Options)});
   }
   if (!opt.installPath.empty()) app.OnFileDropped(opt.installPath);
@@ -296,6 +387,65 @@ int Run(const Options& opt) {
   if (opt.settingsPage) app.OpenSettings(*opt.settingsPage);
   if (opt.openOnline) app.OpenOnline();
   if (opt.openSingleEvent) app.OpenSingleEvent();
+
+  // A running game (ROADMAP Phase 7): the module on its own thread, its frames drawn by the player.
+  std::unique_ptr<host::GfxPlayer> gamePlayer;
+  std::unique_ptr<host::GameSession> game;
+  app::PadTracker pads;
+  int gameEntry = -1;
+  int gameFrames = 0;  // frames the game has handed over
+  int rateFrames = 0;
+  double rateStart = platform::NowSeconds();
+  const auto startGame = [&](const std::string& gameId, int entryIndex) -> bool {
+    const GameModuleInfo* info = FindGameModule(gameId);
+    if (!info) {
+      log::Warn("{} cannot be played yet", gameId);
+      return false;
+    }
+    const install::Manifest* installed = installer.InstalledVersion(gameId);
+    if (!installed || installer.Busy()) {
+      log::Warn("{} is not installed, or the library is busy", gameId);
+      return false;
+    }
+    host::GameLaunch launch;
+    launch.modulePath = platform::JoinPath(platform::JoinPath(base, "modules"), platform::DynamicLibraryFileName(info->moduleName));
+    launch.lowMemory = info->lowMemory;
+    launch.installDir = install::InstallPaths::For(installer.LibraryRoot(), gameId, installed->versionId).root + "/";
+    const std::string saves = opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath;
+    launch.saveDir = platform::JoinPath(saves, gameId) + "/";
+    for (const launcher::GameOptionList& list : gameOptionLists) {
+      if (list.gameId != gameId) continue;
+      for (const launcher::GameOption& o : list.options) {
+        const std::string fallback = o.choices.empty() ? (o.defaultValue ? "true" : "false") : o.defaultChoice;
+        launch.options.emplace_back(o.key, launcher::GameOptionText(app.GetSettings().gameOptions, gameId, o.key, fallback));
+      }
+    }
+    if (!gamePlayer) {
+      gamePlayer = std::make_unique<host::GfxPlayer>(*device);
+      if (!gamePlayer->Init(platform::JoinPath(base, "shaders"))) {
+        gamePlayer.reset();
+        return false;
+      }
+      gamePlayer->SetRenderScale(opt.renderScale);
+    }
+    game = std::make_unique<host::GameSession>(*gamePlayer);
+    if (!game->Start(launch)) {
+      game.reset();
+      return false;
+    }
+    game->SetVolume(static_cast<float>(app.GetSettings().audio.master) / 100.0f);
+    window->SetTextInput(false);
+    gameEntry = entryIndex;
+    return true;
+  };
+  if (!opt.play.empty()) {
+    int index = -1;
+    const auto& entries = app.Main().Entries();
+    for (size_t i = 0; i < entries.size(); ++i) {
+      if (entries[i].id == opt.play) index = static_cast<int>(i);
+    }
+    if (!startGame(opt.play, index)) return 1;
+  }
 
   ui::Context uiContext;
   app::InputMapper input;
@@ -312,6 +462,72 @@ int Run(const Options& opt) {
     const double frameStart = platform::NowSeconds();
     const float dt = static_cast<float>(std::min(frameStart - last, 0.1));
     last = frameStart;
+
+    if (game) {
+      // A game has the window: its picture, its controls. Closing the window ends the process with it.
+      events.clear();
+      window->PollEvents(events);
+      for (const platform::Event& e : events) {
+        if (e.type == platform::EventType::Quit) {
+          app.SaveIfChanged();
+          platform::TerminateProcessNow(0);
+        }
+        pads.OnEvent(e);
+      }
+      pads.Update(dt);
+      for (int p = 0; p < 4; ++p) {
+        SsxPadState state;
+        bool connected = pads.State(p, state);
+        if (p == 0 && !opt.gameKeys.empty()) {
+          // Scripted presses are held for 6 game frames; the real controls are ignored so runs repeat.
+          state = {};
+          connected = true;
+          for (const auto& [at, bit] : opt.gameKeys) {
+            if (gameFrames >= at && gameFrames < at + 6) state.buttons |= bit;
+          }
+        }
+        game->SetPad(p, state, connected);
+      }
+      const bool scriptedLeave = opt.gameLeaveFrame >= 0 && gameFrames >= opt.gameLeaveFrame;
+      if (pads.LeaveRequested() || scriptedLeave || game->Finished()) ReturnToLauncher(opt, app, gameEntry);
+
+      window->GetPixelSize(pixelW, pixelH);
+      device->Resize(static_cast<u32>(pixelW), static_cast<u32>(pixelH));
+      const bool capture = !opt.screenshotPath.empty() && gameFrames >= opt.screenshotFrame;
+      if (capture) device->CaptureNextFrame();
+      rhi::CommandList* cl = device->BeginFrame();
+      if (!cl) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        continue;
+      }
+      if (game->Update(*cl)) {
+        ++gameFrames;
+        ++rateFrames;
+      }
+      if (frameStart - rateStart >= 5.0) {
+        log::Debug("Game: {:.1f} frames a second", rateFrames / (frameStart - rateStart));
+        rateStart = frameStart;
+        rateFrames = 0;
+      }
+      cl->BeginRenderingBackbuffer({0.0f, 0.0f, 0.0f, 1.0f});
+      u32 bw = 0, bh = 0;
+      device->GetBackbufferSize(bw, bh);
+      // The game's own picture is 4:3.
+      const Rect picture = FitAspect(static_cast<float>(bw), static_cast<float>(bh), 4.0f / 3.0f);
+      gamePlayer->DrawPicture(*cl, picture.x, picture.y, picture.w, picture.h);
+      cl->EndRendering();
+      device->EndFrame();
+      if (capture) {
+        rhi::ImageData image;
+        const bool saved = device->TakeCapturedFrame(image) && app::WritePng(opt.screenshotPath, image);
+        if (saved) log::Info("Saved screenshot {} ({}x{})", opt.screenshotPath, image.width, image.height);
+        else log::Error("Screenshot failed");
+        app.SaveIfChanged();
+        platform::TerminateProcessNow(saved ? 0 : 1);
+      }
+      ++frame;
+      continue;
+    }
 
     input.SetClaimedSources(app.ClaimedSources());
     input.BeginFrame();
@@ -397,9 +613,12 @@ int Run(const Options& opt) {
 
     switch (result.action) {
       case launcher::AppAction::Quit: running = false; break;
-      case launcher::AppAction::Play:
-        log::Info("Play requested: {} (not implemented yet)", app.Main().Entries()[static_cast<size_t>(result.entryIndex)].name);
+      case launcher::AppAction::Play: {
+        const launcher::GameEntry& entry = app.Main().Entries()[static_cast<size_t>(result.entryIndex)];
+        log::Info("Play: {}", entry.name);
+        if (!startGame(entry.id, result.entryIndex)) log::Warn("{} could not be started", entry.name);
         break;
+      }
       case launcher::AppAction::BrowseForImage:
         if (!window->ShowOpenFileDialog({{"Disc images (.iso)", "iso"}, {"All files", "*"}})) app.OnFilePickerUnavailable();
         break;
@@ -417,6 +636,9 @@ int Run(const Options& opt) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  // Before anything else allocates: keep the address space below 2 GB free for game modules that need it
+  // (host_api.h). The window's first 64 MB are committed for the module's static constructors.
+  platform::ReserveLowMemory(SSX_LOW_MODULE_BASE, SSX_LOW_MODULE_SLOT, 64ull << 20);
   Options opt;
   if (!ParseOptions(argc, argv, opt)) return 2;
   if (!platform::Init()) return 1;

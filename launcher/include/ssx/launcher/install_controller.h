@@ -42,6 +42,8 @@ public:
   const install::GameImporter* ImporterFor(std::string_view gameId) const;
   const std::string& LibraryRoot() const { return library_.Root(); }
   bool IsInstalled(std::string_view gameId) const { return library_.Find(gameId) != nullptr; }
+  // The installed version of a game, or null.
+  const install::Manifest* InstalledVersion(std::string_view gameId) const { return library_.Find(gameId); }
 
   install::IdentifyResult IdentifyFile(const std::string& path) const;
   void Install(const install::IdentifyResult& identify, const std::string& sourcePath, bool sourceIsDevice,
