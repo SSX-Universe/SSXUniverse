@@ -23,7 +23,8 @@
 // first bytes in case the memory is reused), and each draw skins the vertices with those matrices on the CPU, maps
 // them through the clip matrix as the VU1 programs did and queues triangle strips with the draw state retail set.
 // The vertex colours are the character's irradiance (SetIrradiance, which retail uploaded for the VU1 program) at the
-// skinned normal; the specular highlight in the vertex alpha is still a stand-in (PORT TODO).
+// skinned normal and the vertex alpha its fourth channel, as the VU1 program (read from the retail executable) did,
+// and each strip is drawn again with the character's specular map in the second context's blend.
 #include "common.h"
 #include "render/ps2graphicsman.h"
 
@@ -36,6 +37,7 @@
 #include "animation/mdfarchive.h"
 #include "render/mdfblendedmatrix.h"
 #include "render/rendertoggles.h"
+#include "render/bxps2tex.h"
 
 #include "../core/log.h"
 #include "graphics_man_internal.h"
@@ -243,9 +245,23 @@ inline void set_field(int& word, int shift, int width, int value)
     word = (word & ~mask) | ((value << shift) & mask);
 }
 
-// Queues one decoded chain skinned with the track's matrices.
+// The character VU1 program's lighting (draw type 6's image, the routine at 0x398, read from the retail executable):
+// D_1150 scales the ten irradiance rows by 255 when InitCharMatrices uploads them, and each vertex's colour, alpha
+// included, is that irradiance at the skinned normal clamped to 0..255 (MAX with 0, MINI with I = 255, FTOI0). The
+// alpha is the irradiance's fourth channel: under HIGHLIGHT2 it is added to the colour, a sheen from the game's own
+// lighting rather than a separate specular term.
+float char_light(float value)
+{
+    float v = value * 255.0f;
+    return v < 0.0f ? 0.0f : v > 255.0f ? 255.0f : v;
+}
+
+// Queues one decoded chain skinned with the track's matrices. With viewTurn set (the view's rotation), it queues the
+// reflection pass instead: the same strips and the same lit colours at the sphere-map coordinates of the view-space
+// normal. The program's reflection routine (0xB58) rewrites only each vertex's s and t, to 0.5 + (E * N * n).xy with
+// E the rows of the view times the bias (0.5, -0.5) draw type 6 uploads at 915..917, and N the bone's rotation.
 void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix* matrices, const tMpfMatrixBlock& block,
-                float alpha)
+                float alpha, const t4Matrix* viewTurn = 0)
 {
     for (const CharBatch& batch : chain.batches) {
         int first = 0;
@@ -265,15 +281,18 @@ void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix* 
                 t4Vector n = m * t4Vector(cv.normal[0], cv.normal[1], cv.normal[2], 0.0f);
                 float e[4];
                 port::gfx::irradiance_at(reinterpret_cast<const float (*)[4]>(&gm->mIrradiance), n, e);
-                v[i].s = cv.s;
-                v[i].t = cv.t;
-                v[i].r = port::gfx::irradiance_colour(e[0]);
-                v[i].g = port::gfx::irradiance_colour(e[1]);
-                v[i].b = port::gfx::irradiance_colour(e[2]);
-                // The materials use the GS's HIGHLIGHT2 texture function (colour = texture x vertex colour + vertex
-                // alpha), so the vertex alpha is an added highlight, not an opacity: retail's VU1 lighting put a
-                // specular term there. A stand-in from the same key light; alpha (always 128 now) scales it.
-                v[i].a = port::gfx::stand_in_highlight(n.x, n.y, n.z) * (alpha / 128.0f);
+                v[i].r = char_light(e[0]);
+                v[i].g = char_light(e[1]);
+                v[i].b = char_light(e[2]);
+                v[i].a = char_light(e[3]) * (alpha / 128.0f);
+                if (viewTurn) {
+                    t4Vector vn = *viewTurn * n;
+                    v[i].s = 0.5f + 0.5f * vn.x;
+                    v[i].t = 0.5f - 0.5f * vn.y;
+                } else {
+                    v[i].s = cv.s;
+                    v[i].t = cv.t;
+                }
             }
             first += len;
         }
@@ -318,10 +337,70 @@ float port::gfx::stand_in_light(float nx, float ny, float nz)
     return c > 255.0f ? 255.0f : c;
 }
 
+// A morph target's block for one key chain, as the character VU1 program read it (its routine at 0x258, from the
+// retail executable): a RET DMA tag whose qword count gives the block's size, then an unpack (V4-8, V4-16 or V4-32)
+// of a count and that many deltas (x, y, z and, in w, the vertex's qword offset from the first vertex's position: three qwords a
+// vertex). The program added delta / 32768 * weight * 12800 to each listed position before skinning; normals stay.
+const unsigned char* next_morph_block(const unsigned char* block)
+{
+    uint16_t qwc;
+    memcpy(&qwc, block, 2);
+    return block + (qwc + 1) * 16;
+}
+
+void apply_morph_block(const unsigned char* block, float weight, CharBatch& batch)
+{
+    uint16_t qwc;
+    memcpy(&qwc, block, 2);
+    const unsigned char* end = block + (qwc + 1) * 16;
+    // The VIF codes from the tag's two words on, up to the unpack: V4-32, V4-16 or V4-8, signed or not.
+    const unsigned char* p = block + 8;
+    uint32_t code = 0;
+    for (; p + 4 <= end; p += 4) {
+        code = rd32(p);
+        int c = (code >> 24) & 0x7F;
+        if (c >= 0x60) break;
+        if (c == 0x14 || c == 0x15 || c == 0x17) {
+            return; // a program call before any data: a target with no deltas for this key
+        }
+    }
+    int cmd = (code >> 24) & 0x7F;
+    if (p + 4 > end || ((cmd >> 2) & 3) != 3 || (cmd & 3) == 3) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            PORT_LOGW("renderer: a morph target block has VIF code %08x, which the port doesn't read", code);
+        }
+        return;
+    }
+    p += 4;
+    const int bytes = 4 >> (cmd & 3); // per component: 32, 16 or 8 bits
+    const bool unsignedData = (code & 0x4000) != 0;
+    auto component = [&](const unsigned char* e, int c) -> int {
+        if (bytes == 4) return (int)rd32(e + c * 4);
+        if (bytes == 2) return unsignedData ? (int)(uint16_t)rd16(e + c * 2) : (int)rd16(e + c * 2);
+        return unsignedData ? (int)e[c] : (int)(signed char)e[c];
+    };
+    const int stride = bytes * 4;
+    int num = (code >> 16) & 0xFF;
+    num = num ? num : 256;
+    int count = component(p, 0);
+    if (count > num - 1) count = num - 1;
+    const float scale = weight * 12800.0f / 32768.0f;
+    const int n = (int)batch.vertices.size();
+    for (int i = 0; i < count; i++) {
+        const unsigned char* e = p + (i + 1) * stride;
+        if (e + stride > end) break;
+        int v = (component(e, 3) & 255) / 3;
+        if (v >= n) continue;
+        for (int c = 0; c < 3; c++) batch.vertices[v].pos[c] += component(e, c) * scale;
+    }
+}
+
 // Retail's DrawCharModel with the packets replaced by native draws: the same draw-state settings per material (the
 // specular and alpha settings, the depth-sort reference for alpha materials), each track's key chain drawn with the
-// track's matrices: plain materials (flag 1) their first key, morphed ones (0x100) every key in their base shape
-// (the morph targets aren't applied yet, PORT TODO), others nothing.
+// track's matrices: plain materials (flag 1) their first key, morphed ones (0x100) every key with the morph targets
+// whose weights are set (apply_morph_block), others nothing.
 void cPS2GraphicsMan::DrawCharModel(const tMdfModelHeader* header, const char* data, float scale, bool flag,
                                     int unknown)
 {
@@ -357,6 +436,18 @@ void cPS2GraphicsMan::DrawCharModel(const tMdfModelHeader* header, const char* d
         set_field(st->Unknown0[1], 20, 2, 0);
         set_field(st->Unknown0[1], 12, 8, 20);
     }
+    // As retail: the morph targets are applied only when one weight is above 0.01; then the first target always
+    // (with weight 0 when its weight is negative) and the others above 0.01.
+    const float* weights = header->mpMorphWeights;
+    const int numWeights = header->mNumMorphTargs;
+    bool weighted = false;
+    for (int j = 0; j < numWeights; j++) {
+        if (weights[j] > 0.01f) {
+            weighted = true;
+            break;
+        }
+    }
+    static DecodedChain morphed;
     for (int i = 0; i < header->mNumMaterialGroups; i++, material++) {
         SetTextureFunction(material->TextureId, 3);
         SetTexture(material->TextureId, 0);
@@ -389,21 +480,68 @@ void cPS2GraphicsMan::DrawCharModel(const tMdfModelHeader* header, const char* d
             const tMpfMatrixBlock& block = header->mpWeightRefs[refIndex + t];
             if (track.NumKeys <= 0) continue;
             // As retail: a plain material (flag 1) calls its track's first key chain; a morphed one (0x100) calls
-            // every key chain of the track (in pairs with the morph targets when any weight is set; the targets
-            // aren't applied natively yet, so the base shape); a material with neither flag isn't drawn here.
+            // every key chain of the track, with the morph targets when any weight is set (retail sent the keys in
+            // pairs with their target blocks); a material with neither flag isn't drawn here.
             int keys = (material->Flags & 1) ? 1 : (material->Flags & 0x100) ? track.NumKeys : 0;
             for (int k = 0; k < keys; k++) {
+                port::gfx::draw_ident =
+                    port::gfx::make_ident((uint64_t)(uintptr_t)header, (uint64_t)i, ((uint64_t)t << 16) | (uint64_t)k);
                 const unsigned char* chain =
                     ps2_ptr_cast<const unsigned char*>(track.Keys[k].Unknown0);
                 const DecodedChain* dc = decode_chain(chain);
+                if (dc->ok && weighted && (material->Flags & 1) == 0 && dc->batches.size() == 1 &&
+                    !PORT_ENV_ONCE("SSX3AR_NO_MORPHS")) {
+                    // Into the same buffers each time (no allocation per key per frame).
+                    morphed.batches.resize(1);
+                    morphed.batches[0].vertices.assign(dc->batches[0].vertices.begin(), dc->batches[0].vertices.end());
+                    morphed.batches[0].strips.assign(dc->batches[0].strips.begin(), dc->batches[0].strips.end());
+                    morphed.ok = true;
+                    const unsigned char* target = ps2_ptr_cast<const unsigned char*>(track.Keys[k].Unknown4);
+                    for (int j = 0; j < numWeights && target; j++, target = next_morph_block(target)) {
+                        float w = weights[j];
+                        if (j == 0) {
+                            w = w < 0.0f ? 0.0f : w;
+                        } else if (w <= 0.01f) {
+                            continue;
+                        }
+                        apply_morph_block(target, w, morphed.batches[0]);
+                    }
+                    dc = &morphed;
+                }
                 if (dc->ok) {
                     draw_chain(this, *dc, matrices, block, alpha);
+                    // The reflection pass: the character VU1 program drew each strip again in the second context,
+                    // with texture 1 (the character's specular map, GetCharSpecID) at reflection coordinates and the
+                    // second context's blend (0x11: added by the frame's alpha, which the first pass wrote from the
+                    // texture's alpha under HIGHLIGHT2; 0xC for see-through materials; 3, nothing, with the
+                    // specular toggle off).
+                    int blend2 = (m_pCurrentDrawState->Unknown0[1] >> 7) & 0x1F;
+                    int specTex = m_pCurrentDrawState->m_textureState.m_texid[1];
+                    if (blend2 != 3 && specTex >= 0 && !PORT_ENV_ONCE("SSX3AR_NO_CHAR_SPECULAR")) {
+                        t4Matrix viewTurn = GetView();
+                        viewTurn.setOffset(t4Vector(0.0f, 0.0f, 0.0f, 1.0f));
+                        PushDrawState();
+                        sDrawState* rs = m_pCurrentDrawState;
+                        rs->m_textureState.m_texid[0] = specTex;
+                        rs->m_textureState.m_texid[1] = -1;
+                        rs->clampMode(3, 0);
+                        rs->blendMode(blend2);
+                        rs->depthMaskMode(1);
+                        // Over the strips just drawn, at their depth (as the course's passes).
+                        rs->depthTestMode(1);
+                        rs->alphaTestMode(0);
+                        port::gfx::overlay_next = true;
+                        draw_chain(this, *dc, matrices, block, alpha, &viewTurn);
+                        port::gfx::overlay_next = false;
+                        PopDrawState();
+                    }
                 }
             }
         }
         refIndex += material->NumTracks;
     }
     port::gfx::draw_tag = 0;
+    port::gfx::draw_ident = 0;
     PopDrawState();
     m_pCurrentDrawState->clearUnknown0Bits6();
     m_pCurrentDrawState->clearUnknownC();

@@ -3686,6 +3686,63 @@ index a7387df..36c46fd 100644
  
  // A record of the second table, an equip rule (SSX-Library: EquipLink, with these member names). Size 0xC.
  struct tBEBoltRecordB {
+diff --git a/src/be/bedbprofile.cpp b/src/be/bedbprofile.cpp
+index b5c24b5..a2cf77b 100644
+--- a/src/be/bedbprofile.cpp
++++ b/src/be/bedbprofile.cpp
+@@ -1,3 +1,4 @@
++#include <stddef.h>
+ #include "common.h"
+ #include <string.h>
+ #include "be/bedbprofile.h"
+@@ -7,6 +8,19 @@
+ #include "realmem.h"
+ #include "bx/memman.h"
+ 
++#ifdef SSX3_PORT
++// PORT: the career record (cBEProfileLib) is read through cBECharProfileDB; its score tables, peak counts and
++// highlights have to be where the record keeps them.
++static_assert(offsetof(cBECharProfileDB, mScoreStats) == offsetof(cBEProfileLib, mScoreStats),
++              "cBECharProfileDB's score table must overlay cBEProfileLib's");
++static_assert(offsetof(cBECharProfileDB, UnknownBA0) == offsetof(cBEProfileLib, mPeakMainEventMedals),
++              "cBECharProfileDB's peak counts must overlay cBEProfileLib's");
++static_assert(offsetof(cBECharProfileDB, mCareerHighlights) == offsetof(cBEProfileLib, mCareerHighlights),
++              "cBECharProfileDB's highlights must overlay cBEProfileLib's");
++static_assert(sizeof(tPeakCounts) == sizeof(tBEPeakMedals), "peak counts and peak medals are the same record");
++#endif
++
++
+ cBEProfileLib::~cBEProfileLib()
+ {
+     delete[] mpSlotIndex;
+diff --git a/src/be/bedbprofile.h b/src/be/bedbprofile.h
+index aa02198..59346e0 100644
+--- a/src/be/bedbprofile.h
++++ b/src/be/bedbprofile.h
+@@ -4,6 +4,8 @@
+ #include "common.h"
+ #include "be/belibrary.h"
+ 
++#include <stddef.h>
++
+ // Per peak: how many times its race and its score events got a first medal (no source name). Size 0x8.
+ struct tPeakCounts {
+     /* 0x0 */ int raceCount;
+@@ -18,7 +20,14 @@ public:
+     bool updateScoreStats(eBELocationID location, eBEGameEvent event, unsigned int score);
+     bool updateMedalStats(eBELocationID location, eBEGameEvent event, int medal); // records a result's medal, by its use
+ 
++#ifdef SSX3_PORT
++    // PORT: the career record is a cBEProfileLib, viewed through this type. Its members sit further along natively
++    // than on the PS2 (mpSlotIndex is a pointer, 8 bytes here), so the score tables start where that record has
++    // them; the fixed 0xAD0 read medals and scores out of another member (bedbprofile.cpp checks the rest lines up).
++    char Unknown000[offsetof(cBEProfileLib, mScoreStats)];
++#else
+     /* 0x000 */ char Unknown000[0xAD0];
++#endif
+     /* 0xAD0 */ tBETrackScore mScoreStats[26];
+     /* 0xBA0 */ tPeakCounts UnknownBA0[3];
+     /* 0xBB8 */ char mCareerHighlights[8];
 diff --git a/src/be/bedbreward.cpp b/src/be/bedbreward.cpp
 index 1a1802a..68dc906 100644
 --- a/src/be/bedbreward.cpp
@@ -3952,6 +4009,34 @@ index a6c6faf..1960d45 100644
  class cBERewardDB {
  public:
      cBERewardDB();
+diff --git a/src/be/beintmission.cpp b/src/be/beintmission.cpp
+index f59b088..b73c1a4 100644
+--- a/src/be/beintmission.cpp
++++ b/src/be/beintmission.cpp
+@@ -171,7 +171,11 @@ void cBEMissionInterface::setBits(int rider, unsigned int poolId, const unsigned
+     for (int i = 0; i < 64; i++) {
+         if ((cBELibrary::profileLib[profile].charProfile[character]
+                     .mCollectibles[cBELibrary::raceDB.iLocationIdx][poolId].uiCollectedBits[i / 32]
++#ifdef SSX3_PORT
++                & (1u << (i % 32))) != 0) { // PORT: as set(); 1 << i for i of 32 or more is undefined
++#else
+                 & (1 << i)) != 0) {
++#endif
+             count++;
+         }
+     }
+@@ -190,7 +194,11 @@ void cBEMissionInterface::setBit(int rider, int bit, unsigned int poolId)
+     for (int i = 0; i < 64; i++) {
+         if ((cBELibrary::profileLib[profile].charProfile[character]
+                     .mCollectibles[cBELibrary::raceDB.iLocationIdx][poolId].uiCollectedBits[i / 32]
++#ifdef SSX3_PORT
++                & (1u << (i % 32))) != 0) { // PORT: as set(); 1 << i for i of 32 or more is undefined
++#else
+                 & (1 << i)) != 0) {
++#endif
+             count++;
+         }
+     }
 diff --git a/src/be/beintreward.cpp b/src/be/beintreward.cpp
 index a623220..7742406 100644
 --- a/src/be/beintreward.cpp
@@ -4039,10 +4124,23 @@ index 0a707a1..c21d1ca 100644
      int calculateBigChallengeMedal(int peak, int count) const;
      int calculateEarningMedal(int peak, unsigned int earned) const;
 diff --git a/src/be/belibrary.h b/src/be/belibrary.h
-index 6f57fe4..670a1b3 100644
+index 6f57fe4..eef222e 100644
 --- a/src/be/belibrary.h
 +++ b/src/be/belibrary.h
-@@ -557,7 +557,7 @@ public:
+@@ -366,7 +366,12 @@ extern int gTotalNumBolts;
+ struct tBEProfileCollectBits {
+     /* 0x0 */ char cTotalCollected;
+     /* 0x4 */ unsigned int uiCollectedBits[2];
++#ifdef SSX3_PORT
++    // PORT: the bit within its word. A shift of 32 or more is undefined in C++ (the PS2 used the low five bits).
++    void set(int bit) { uiCollectedBits[bit / 32] |= 1u << (bit % 32); }
++#else
+     void set(int bit) { uiCollectedBits[bit / 32] |= 1 << bit; }
++#endif
+     bool isSet(int bit) const { return (uiCollectedBits[bit / 32] & (1 << (bit % 32))) != 0; }
+     int countSet() const
+     {
+@@ -557,7 +562,7 @@ public:
      /* 0xF5A */ char bOwnedSongList[8];
      /* 0xF62 */ char bPlayList[8];
      /* 0xF6A */ char UnknownF6A[0x6];
@@ -4076,6 +4174,35 @@ index 2996271..9f7079a 100644
      MEM_copy(this + gBackupCharacter, &BackupCharProfile, 0xF88);
 +#endif
  }
+diff --git a/src/bx/appman.cpp b/src/bx/appman.cpp
+index 69e8287..5118a27 100644
+--- a/src/bx/appman.cpp
++++ b/src/bx/appman.cpp
+@@ -64,6 +64,10 @@ void cAppMan::setNextModule(cAppModule* module)
+ // Runs the active module until it asks to quit: pumps the sync tasks, steps the module-load state machine,
+ // runs up to MaxUpdateSteps updates per frame (one per timer tick that is due), then renders, keeping a
+ // damped frame rate, or sleeps until the next tick.
++#ifdef SSX3_PORT
++bool port_present_interpolated(); // games/ssx3/port/game/graphics_record.cpp
++#endif
++
+ void cAppMan::mainLoop()
+ {
+     int updates = 0;
+@@ -138,6 +142,13 @@ void cAppMan::mainLoop()
+             }
+             updates = 0;
+         } else {
++#ifdef SSX3_PORT
++            // PORT: with frame interpolation on, frames between updates are shown instead of waiting for the next.
++            if (LoadState == kLoadIdle && port_present_interpolated()) {
++                checkHalt();
++                continue;
++            }
++#endif
+             ExecutionMan->wait();
+             checkHalt();
+         }
 diff --git a/src/bx/bigfile.cpp b/src/bx/bigfile.cpp
 index 3a08f7e..5413d5b 100644
 --- a/src/bx/bigfile.cpp
@@ -9475,7 +9602,7 @@ index 61c8f61..ec3e47c 100644
              tMeshRecord* record = meshes[mesh].m_Mesh.m_pMesh;
              if (context < record->m_iNumContexts) {
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 86f688d..60fd949 100644
+index 86f688d..b588f08 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
 @@ -104,7 +104,8 @@ unsigned int cPauseState::FlagsTable[kPauseState_Num + 1] = {
@@ -9488,8 +9615,14 @@ index 86f688d..60fd949 100644
  char D_004A2A58[] = "Nash";
  char D_004A2A60[] = "World";
  char D_004A2A68[] = "BigFile";
-@@ -852,6 +853,11 @@ inline void cGame::updateAI()
+@@ -850,8 +851,17 @@ inline void cGame::updateAI()
+ }
+ 
  // One game frame.
++#ifdef SSX3_PORT
++void port_cheats_after_update(cAI* ai); // port/game/cheats.cpp
++#endif
++
  void cGame::update()
  {
 +#ifdef SSX3_PORT
@@ -9500,7 +9633,7 @@ index 86f688d..60fd949 100644
      if (ViewMan->getNumView() >= 2) {
          cAppMan::getAppMan()->mLock30Fps = true;
      } else {
-@@ -859,6 +865,7 @@ void cGame::update()
+@@ -859,6 +869,7 @@ void cGame::update()
          cAppMan* appMan = cAppMan::getAppMan();
          appMan->mLock30Fps = rotation > 0.9f;
      }
@@ -9508,6 +9641,17 @@ index 86f688d..60fd949 100644
      preUpdateOnline();
      ScriptEngine->UpdateLoad();
      cFadeScreen::update();
+@@ -875,6 +886,10 @@ void cGame::update()
+         }
+         if (updateUI()) {
+             updateAI();
++#ifdef SSX3_PORT
++            // PORT: the launcher's Cheats page (freeze, saved spots) acts on the rider after the AI moved it.
++            port_cheats_after_update(AI);
++#endif
+             // updateVibration in the PSP build
+             for (int i = 0; i < AI->getNumRiders(); i++) {
+                 AI->getRider(i)->vibrationUpdate();
 diff --git a/src/main/game.h b/src/main/game.h
 index 84c781f..b56a008 100644
 --- a/src/main/game.h
@@ -9827,7 +9971,7 @@ index e6e9667..92b41e8 100644
  
  // Builds the loading screen's UI engine (the "gl" screens) and picks the state for the coming game: leaving
 diff --git a/src/main/memcard.cpp b/src/main/memcard.cpp
-index 60a418a..ce9d0af 100644
+index 60a418a..b614243 100644
 --- a/src/main/memcard.cpp
 +++ b/src/main/memcard.cpp
 @@ -16,7 +16,8 @@ cGameModeMan* cGameModeHandler::pManager = 0;
@@ -9840,6 +9984,20 @@ index 60a418a..ce9d0af 100644
  char D_004A2C80[] = "%s-%s*";
  char D_004A2C88[] = "%s%d";
  char D_004A2C90[] = "Free";
+@@ -272,7 +273,13 @@ void cMCOverlayManager::SetState(tMCOverlayManagerState state)
+         callbackFileChecked();
+         return; // the state is not changed
+     case kMCOverlay_CheckCardsWait:
++#ifdef SSX3_PORT
++        // The wait is the PS2's interval between polls for a memory card being plugged in (1.5 s); the port's card
++        // is always there, so it checks again at once.
++        mDisplayWaitTicks = 0;
++#else
+         mDisplayWaitTicks = 90;
++#endif
+         mFlash = 1.0f;
+         mFlashStep = 0.01667f;
+         break;
 diff --git a/src/main/occlude.cpp b/src/main/occlude.cpp
 index 56a5e91..8edbe51 100644
 --- a/src/main/occlude.cpp
@@ -13836,7 +13994,7 @@ index 0bb5688..bcfcaa9 100644
      updateBASE(position, velocity, enabled, time);
  }
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 98bdd9f..f01c395 100644
+index 98bdd9f..d1d75f5 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
 @@ -11,11 +11,26 @@
@@ -13886,7 +14044,25 @@ index 98bdd9f..f01c395 100644
      VifCache[0] = m4x4VifCache;
      mLmapStart = 0;
      VifCache[1] = m6x6VifCache;
-@@ -106,7 +121,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+@@ -56,6 +71,17 @@ void cPS2BezierMan::Init()
+     mLightMapsEnabled = true;
+     mShadowsEnabled = true;
+     mFarLODcm = 15000.0f;
++#ifdef SSX3_PORT
++    // PORT: the Terrain detail setting moves the coarser grids further out (the shim sets the scale), so the seams
++    // between detail levels open their small gaps where they can't be seen.
++    if (const char* scale = getenv("SSX3AR_TERRAIN_LOD_SCALE")) {
++        float s = static_cast<float>(atof(scale));
++        if (s >= 1.0f && s <= 8.0f) {
++            mNearLODcm *= s;
++            mFarLODcm *= s;
++        }
++    }
++#endif
+     Unknown358[0].Unknown0 = 8.0f;
+     ClearPatchLists();
+     for (int i = 0; i < 6; i++) {
+@@ -106,7 +132,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
      if (lod[0] == lod[2] && lod[1] == lod[3] && lod[0] == lod[1]) {
          switch (lod[0]) {
          case 4:
@@ -13895,7 +14071,7 @@ index 98bdd9f..f01c395 100644
                  tPatchEntry* entry = &m4x4Patches[mNum4x4Patches++];
                  entry->Flag = flag;
                  entry->Patch = patch;
-@@ -115,7 +130,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+@@ -115,7 +141,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
              }
              break;
          case 6:
@@ -13904,7 +14080,7 @@ index 98bdd9f..f01c395 100644
                  tPatchEntry* entry = &m6x6Patches[mNum6x6Patches++];
                  entry->Flag = flag;
                  entry->Type = 1;
-@@ -124,7 +139,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+@@ -124,7 +150,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
              }
              break;
          case 8:
@@ -13913,7 +14089,7 @@ index 98bdd9f..f01c395 100644
                  tPatchEntry* entry = &m8x8Patches[mNum8x8Patches++];
                  entry->Flag = flag;
                  entry->Type = 2;
-@@ -133,7 +148,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+@@ -133,7 +159,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
              }
              break;
          }
@@ -13922,7 +14098,7 @@ index 98bdd9f..f01c395 100644
          tMixedPatchEntry* entry = &mMixedPatches[mNumMixedPatches++];
          entry->Flag = flag;
          entry->Patch = patch;
-@@ -165,7 +180,7 @@ static inline unsigned char DrawPatches_hash(int key)
+@@ -165,7 +191,7 @@ static inline unsigned char DrawPatches_hash(int key)
  static inline unsigned char DrawPatches_texHash(const cDrawStateList* list, cTexKey key)
  {
      int texHash = static_cast<short>(key.Value) | (((static_cast<int>(key.Value) >> 16) + 2) << 16);
@@ -13931,7 +14107,7 @@ index 98bdd9f..f01c395 100644
  }
  
  // Finds the defer entry for the draw state list and textures, or adds it.
-@@ -198,7 +213,7 @@ static inline tDeferEntry* DrawPatches_find(cPS2DeferManager* deferMan, const cD
+@@ -198,7 +224,7 @@ static inline tDeferEntry* DrawPatches_find(cPS2DeferManager* deferMan, const cD
  void cPS2BezierMan::DrawPatches()
  {
      cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
@@ -13940,7 +14116,7 @@ index 98bdd9f..f01c395 100644
      mNumQueuedPatches = 0;
      graphics->SetTextureClamp(0);
      graphics->m_pCurrentDrawState->Unknown0[0] |= 0x30;
-@@ -323,38 +338,38 @@ void cPS2BezierMan::DrawPatches()
+@@ -323,38 +349,38 @@ void cPS2BezierMan::DrawPatches()
          graphics->SetTextureClamp(0);
          graphics->m_pCurrentDrawState->Unknown0[0] |= 0x30;
          tDeferEntry* deferEntry = DrawPatches_find(deferMan, list, key, DrawPatches_texHash(list, key), unknown);
@@ -13988,7 +14164,7 @@ index 98bdd9f..f01c395 100644
          packet += 2;
      }
      graphics->PopDrawState();
-@@ -407,6 +422,12 @@ void drawWireGrid(const t3Vector* points, const t2Vector* uvs, int n)
+@@ -407,6 +433,12 @@ void drawWireGrid(const t3Vector* points, const t2Vector* uvs, int n)
  // lightmap UV grids (mCache.m4x4PosCache etc.) into VU memory, then a DMA return.
  void cPS2BezierMan::BuildVifCache(int level, int index)
  {
@@ -14001,7 +14177,7 @@ index 98bdd9f..f01c395 100644
      int n = level * 2 + 4;
      t3Vector* pos;
      switch (level) {
-@@ -454,30 +475,30 @@ void cPS2BezierMan::BuildVifCache(int level, int index)
+@@ -454,30 +486,30 @@ void cPS2BezierMan::BuildVifCache(int level, int index)
          break;
      }
      int count = n * n;
@@ -14041,7 +14217,7 @@ index 98bdd9f..f01c395 100644
      p[5] = 0;
      p += 6;
      p[0] = DMA_TAG_RET;
-@@ -492,7 +513,7 @@ unsigned int cPS2BezierMan::GetProjTexMask(tPatchRecord* patch)
+@@ -492,7 +524,7 @@ unsigned int cPS2BezierMan::GetProjTexMask(tPatchRecord* patch)
  
  // Queues the DMA data from start to end with the current draw state on the defer manager (no source name; retail
  // has it inlined in these passes).
@@ -14050,7 +14226,7 @@ index 98bdd9f..f01c395 100644
  {
      cPS2DeferManager* deferMan = graphics->mpDeferMan;
      sDrawState* state = graphics->m_pCurrentDrawState;
-@@ -500,8 +521,8 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
+@@ -500,8 +532,8 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
          int port = deferMan->mActivePortIndex & 0x1F;
          state->Unknown8 = (state->Unknown8 & ~0x1F) | port;
          int unknown = deferMan->mCurViewState;
@@ -14061,7 +14237,7 @@ index 98bdd9f..f01c395 100644
          deferPacket->DrawState = *state;
          deferPacket->Start = start;
          deferPacket->End = end;
-@@ -510,8 +531,13 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
+@@ -510,8 +542,13 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
      }
  }
  
@@ -14076,7 +14252,7 @@ index 98bdd9f..f01c395 100644
      bool queued = false;
      tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[level][index];
      tPatchRecord* patch = static_cast<tPatchRecord*>(loadScratchpad(entry->Patch, 0x1B0, 2));
-@@ -558,9 +584,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -558,9 +595,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
      if (queued) {
          graphics->SetTexture(patch->m_sTextures[0], 0);
          graphics->SetTexture(patch->m_sTextures[1], 1);
@@ -14089,7 +14265,7 @@ index 98bdd9f..f01c395 100644
          p[0] = call; // DMA call
          p[1] = 0;
          p[2] = 0x10000001;
-@@ -568,9 +594,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -568,9 +605,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
          const int* programs = kBezierVUProgramsByLevel[level];
          int extra = entry->Flag;
          p[4] = 0;
@@ -14101,7 +14277,7 @@ index 98bdd9f..f01c395 100644
          packet = end;
          queueDeferPacket(graphics, start, end, 0);
          packet += 2;
-@@ -591,8 +617,15 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -591,8 +628,15 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
  }
  
  void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const unsigned char* lod,
@@ -14118,7 +14294,7 @@ index 98bdd9f..f01c395 100644
      tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[2][index];
      tPatchRecord* patch = static_cast<tPatchRecord*>(loadScratchpad(entry->Patch, 0x1B0, 2));
      tVifCacheEntry* vif = &VifCache[2][index];
-@@ -624,37 +657,37 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
+@@ -624,37 +668,37 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
          graphics->SetTextureClamp(0);
          break;
      }
@@ -14166,7 +14342,7 @@ index 98bdd9f..f01c395 100644
      }
  }
  
-@@ -663,7 +696,7 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
+@@ -663,7 +707,7 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
  // 99.75%: the 0x20000000 tag and the mSpecularMatrix address swap registers (see docs/problematic_functions.md).
  void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const tPatchRecord* patch, int level,
                                    const int* programs, const tPatchEntry* entry,
@@ -14175,7 +14351,7 @@ index 98bdd9f..f01c395 100644
  {
      cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
      graphics->PushDrawState();
-@@ -697,24 +730,24 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
+@@ -697,24 +741,24 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
      }
      int n = level * 2 + 4;
      int count = n * n;
@@ -14208,7 +14384,7 @@ index 98bdd9f..f01c395 100644
      packet = end;
      queueDeferPacket(graphics, start, end, 1);
      packet += 2;
-@@ -725,27 +758,27 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
+@@ -725,27 +769,27 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
  // calls the cached VIF data, queued with the defer manager like cPS2GraphicsMan::AddDMAToWorld (the callers pass 2
  // as type).
  void cPS2BezierMan::DrawProjTexPasses(int type, const int* programs, const tPatchEntry* entry,
@@ -14242,7 +14418,7 @@ index 98bdd9f..f01c395 100644
              packet = end;
              queueDeferPacket(graphics, start, end, 1);
              packet += 2;
-@@ -770,7 +803,7 @@ void vuRandom(float* value)
+@@ -770,7 +814,7 @@ void vuRandom(float* value)
  extern char D_1460[];
  
  // Copies n quadwords from source to p and moves p past them.
@@ -14251,7 +14427,7 @@ index 98bdd9f..f01c395 100644
  {
      tQuadWord* dest = reinterpret_cast<tQuadWord*>(p);
      tQuadWord* end = dest + n;
-@@ -778,14 +811,14 @@ static inline void func_0038D690_copy(unsigned long*& p, const void* source, int
+@@ -778,14 +822,14 @@ static inline void func_0038D690_copy(unsigned long*& p, const void* source, int
      while (dest != end) {
          *dest++ = *src++;
      }
@@ -14268,7 +14444,7 @@ index 98bdd9f..f01c395 100644
  {
      if (patch->m_iFlags & 0x800000) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
-@@ -796,8 +829,8 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -796,8 +840,8 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
              count /= 2;
          }
          if (count > 0) {
@@ -14279,7 +14455,7 @@ index 98bdd9f..f01c395 100644
                  SPRMan->GetBuffer(reinterpret_cast<char*>(start), -1, 0));
              q[0] = DMA_TAG_CNT | 24;
              q[1] = 0;
-@@ -808,11 +841,11 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -808,11 +852,11 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
              func_0038D690_copy(q, &patch->m_fBm0, 16);
              func_0038D690_copy(q, &mSparkleRotation, 4);
              func_0038D690_copy(q, &mSparkleColour, 2);
@@ -14294,7 +14470,7 @@ index 98bdd9f..f01c395 100644
              packet = end;
              queueDeferPacket(graphics, start, end, 0);
              packet += 2;
-@@ -820,8 +853,50 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -820,8 +864,50 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
      }
  }
  
@@ -14346,7 +14522,7 @@ index 98bdd9f..f01c395 100644
      if (cRenderToggles::m_DisableSparkles == 0) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
          graphics->PushDrawState();
-@@ -857,5 +932,62 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
+@@ -857,5 +943,62 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
  
  
  
@@ -14410,7 +14586,7 @@ index 98bdd9f..f01c395 100644
  // .data/.sdata/.rodata at this point of the file in retail (the linked build takes it from the asm piece).
  float kBezierDepthBias = -0.0005f;
 diff --git a/src/render/ps2bezierman.h b/src/render/ps2bezierman.h
-index 9cc9902..b5384fe 100644
+index 9cc9902..cabbf2a 100644
 --- a/src/render/ps2bezierman.h
 +++ b/src/render/ps2bezierman.h
 @@ -43,6 +43,27 @@ struct tQueuedPatch {
@@ -14424,9 +14600,9 @@ index 9cc9902..b5384fe 100644
 +enum {
 +    kMax4x4Patches = 4096,
 +    kMax6x6Patches = 1024,
-+    kMax8x8Patches = 256,
-+    kMaxMixedPatches = 384,
-+    kMax8x8Cached = 768,
++    kMax8x8Patches = 2048,
++    kMaxMixedPatches = 2048,
++    kMax8x8Cached = 4096, // the 8x8 and the mixed patches (the Terrain detail setting draws many more at 8x8)
 +};
 +#else
 +enum {

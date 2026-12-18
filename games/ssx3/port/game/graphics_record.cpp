@@ -26,6 +26,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <chrono>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -33,6 +34,7 @@
 #include "ssx/host/host_api.h"
 
 #include "../core/log.h"
+#include "../core/sys_alloc.h"
 #include "port_game.h"
 #include "graphics_native.h"
 
@@ -44,6 +46,7 @@ bool overlay_next = false;
 bool late_next = false;
 int dest_alpha_next = 0;
 bool fba_next = false;
+uint64_t draw_ident = 0;
 namespace {
 
 const int kMaxTextures = 2000;
@@ -73,6 +76,7 @@ struct Draw {
     bool late;        // after the world (late_next)
     int destAlpha;    // dest_alpha_next
     bool fba;         // fba_next
+    uint64_t ident;   // draw_ident
 };
 
 // What the host holds for a texture manager slot.
@@ -96,24 +100,46 @@ struct State {
     int targetWidth = 512;
     int targetHeight = 448;
 
-    std::vector<Draw> draws;
-    std::vector<Vertex> vertices;
-    std::vector<FogPass> fogPasses;
-    std::vector<TintPass> tintPasses;
+    port::sys_vector<Draw> draws;
+    port::sys_vector<Vertex> vertices;
+    port::sys_vector<FogPass> fogPasses;
+    port::sys_vector<TintPass> tintPasses;
+    port::sys_vector<GlowPass> glowPasses;
+    int glowSize[4] = {0, 0, 0, 0}; // the glow levels' host textures, as created
 
     std::mutex texLock;   // guards textures[] bookkeeping and pendingDestroys
     Texture textures[kMaxTextures];
-    std::vector<int> pendingDestroys;
+    port::sys_vector<int> pendingDestroys;
 
     // The frame being built for the host (execute_frame adds to it, flip hands it over and starts the next).
-    std::vector<SsxGfxTextureCommand> texCommands;
-    std::vector<std::vector<uint8_t>> pixels; // the uploads' pixels, alive until the host has taken the frame
-    std::vector<SsxGfxVertex> outVertices;
-    std::vector<uint32_t> outIndices;
-    std::vector<SsxGfxDraw> outDraws;
-    std::vector<SsxGfxPass> outPasses;
+    port::sys_vector<SsxGfxTextureCommand> texCommands;
+    port::sys_vector<port::sys_vector<uint8_t>> pixels; // the uploads' pixels, alive until the host has taken the frame
+    port::sys_vector<SsxGfxVertex> outVertices;
+    port::sys_vector<uint32_t> outIndices;
+    port::sys_vector<SsxGfxDraw> outDraws;
+    port::sys_vector<SsxGfxPass> outPasses;
     unsigned int clearColour = 0;  // the frame's clear at the start of the next frame (the last flip's)
     bool started = false;
+
+    // Frame interpolation (present_interpolated): the last frame's queue as the game drew it, the one before, and per
+    // draw of the last the matching draw of the one before (-1: none).
+    struct Kept {
+        port::sys_vector<Draw> draws;
+        port::sys_vector<Vertex> vertices;
+        port::sys_vector<FogPass> fogPasses;
+        port::sys_vector<TintPass> tintPasses;
+        port::sys_vector<GlowPass> glowPasses;
+    };
+    bool interpolate = false;
+    Kept cur, prev;
+    port::sys_vector<int> match;
+    cPS2TexMan* texMan = nullptr;
+    std::chrono::steady_clock::time_point updateTime; // when the last frame was drawn (just after its update)
+    bool ready = false;    // the last flip showed the last frame: it may be shown again
+    bool executed = false; // execute_frame ran since the last flip
+    float flipScale[3] = {1.0f, 1.0f, 1.0f};
+    bool flipFilter = true;
+    unsigned int flipClear = 0;
 };
 
 State& S()
@@ -162,7 +188,7 @@ Texture* ensure_texture(cPS2TexMan* texMan, int id)
     if (!dirty && t->hostWidth == hostWidth && t->hostHeight == hostHeight) {
         return t;
     }
-    std::vector<uint8_t> pixels((size_t)hostWidth * hostHeight * 4);
+    port::sys_vector<uint8_t> pixels((size_t)hostWidth * hostHeight * 4);
     bool decoded = decode_texture(info, width, height, pixels.data(), hostWidth, hostHeight);
     bool target = !decoded && !info->mData;
     // The disc's mip levels aren't decoded; the host makes them from the top level (retail sampled its own: without
@@ -508,6 +534,146 @@ void push_tint_passes()
     s.tintPasses.clear();
 }
 
+// The light glow's four levels: host textures past the texture manager's ids.
+const int kGlowTexture = 4000;
+static_assert(kGlowTexture + 4 <= SSX_GFX_MAX_TEXTURES && kGlowTexture >= kMaxTextures, "glow textures");
+
+SsxGfxDraw glow_draw()
+{
+    SsxGfxDraw d;
+    memset(&d, 0, sizeof(d));
+    d.texture0 = -1;
+    d.texture1 = -1;
+    d.combine = SSX_GFX_COMBINE_MODULATE;
+    d.wrap_u = d.wrap_v = SSX_GFX_WRAP_CLAMP;
+    d.linear_min = d.linear_mag = 1;
+    d.alpha_test = SSX_GFX_COMPARE_ALWAYS;
+    d.depth_test = SSX_GFX_COMPARE_ALWAYS;
+    d.colour_scale = kGsUnit;
+    d.alpha_scale = 1.0f;
+    // The GS passes leave alpha alone (their FRAME masks it).
+    d.alpha_op = SSX_GFX_BLEND_ADD;
+    d.alpha_src = SSX_GFX_BLEND_ZERO;
+    d.alpha_dst = SSX_GFX_BLEND_ONE;
+    return d;
+}
+
+// One quad of a glow step into target (a glow level or the frame, -1) over pixels x0..x1, y0..y1 of a w x h target,
+// sampling u0..u1, v0..v1, in GS colour grey.
+void glow_quad(SsxGfxDraw d, int target, int w, int h, float x0, float y0, float x1, float y1, float u0, float v0,
+               float u1, float v1, int grey)
+{
+    State& s = S();
+    uint32_t base = (uint32_t)s.outVertices.size();
+    const float xs[4] = {x0, x1, x0, x1}, ys[4] = {y0, y0, y1, y1};
+    const float us[4] = {u0, u1, u0, u1}, vs[4] = {v0, v0, v1, v1};
+    for (int k = 0; k < 4; k++) {
+        SsxGfxVertex o;
+        memset(&o, 0, sizeof(o));
+        o.x = xs[k] * 2.0f / (float)w - 1.0f;
+        o.y = 1.0f - ys[k] * 2.0f / (float)h;
+        o.w = 1.0f;
+        o.u = us[k];
+        o.v = vs[k];
+        o.r = o.g = o.b = (float)grey / 255.0f;
+        o.a = 1.0f;
+        s.outVertices.push_back(o);
+    }
+    d.first_index = (uint32_t)s.outIndices.size();
+    const uint32_t idx[6] = {0, 1, 2, 2, 1, 3};
+    for (uint32_t i : idx) s.outIndices.push_back(base + i);
+    d.index_count = 6;
+    push_draw(d, target);
+}
+
+// The light glow, as QueueGlowPass: the view captured into the first level, the threshold taken off, then each level
+// added over the view and blurred into the next (half the size, four taps at the jitter offset), the last added too.
+void push_glow_passes()
+{
+    State& s = S();
+    for (const GlowPass& g : s.glowPasses) {
+        int sizes[4];
+        for (int l = 0; l < 4; l++) {
+            sizes[l] = g.size >> l < 1 ? 1 : g.size >> l;
+            if (s.glowSize[l] != sizes[l]) {
+                SsxGfxTextureCommand c = {};
+                c.op = SSX_GFX_TEXTURE_CREATE;
+                c.id = kGlowTexture + l;
+                c.width = c.height = sizes[l];
+                c.render_target = 1;
+                push_texture_command(c);
+                s.glowSize[l] = sizes[l];
+            }
+        }
+        // QueueOffsetBlur from the frame (one tap, no offset): the view modulated by captureGrey.
+        SsxGfxPass p;
+        memset(&p, 0, sizeof(p));
+        p.kind = SSX_GFX_PASS_CAPTURE;
+        p.target = kGlowTexture;
+        memcpy(p.rect, g.rect, sizeof(p.rect));
+        p.colour[0] = p.colour[1] = p.colour[2] = (float)g.captureGrey / 128.0f;
+        p.colour[3] = 1.0f;
+        push_pass(p);
+        // QueueGreySubtract: (Cd - grey) * FIX.
+        {
+            SsxGfxDraw d = glow_draw();
+            d.blend = 1;
+            d.blend_op = SSX_GFX_BLEND_REVERSE_SUBTRACT;
+            d.blend_src = SSX_GFX_BLEND_ONE;
+            d.blend_dst = SSX_GFX_BLEND_ONE;
+            glow_quad(d, kGlowTexture, sizes[0], sizes[0], 0, 0, (float)sizes[0], (float)sizes[0], 0, 0, 1, 1,
+                      g.threshold);
+            if (g.thresholdFix != 128) {
+                d.blend_op = SSX_GFX_BLEND_ADD;
+                d.blend_src = SSX_GFX_BLEND_ZERO;
+                d.blend_dst = SSX_GFX_BLEND_CONSTANT;
+                d.blend_constant = (float)g.thresholdFix / 128.0f;
+                glow_quad(d, kGlowTexture, sizes[0], sizes[0], 0, 0, (float)sizes[0], (float)sizes[0], 0, 0, 1, 1, 128);
+            }
+        }
+        // QueueTextureAdd: the frame times FIX plus the level modulated by its strength.
+        auto add = [&](int level) {
+            if (g.strength[level] == 0) {
+                return;
+            }
+            SsxGfxDraw d = glow_draw();
+            d.texture0 = kGlowTexture + level;
+            d.texture_alpha = 0;
+            d.blend = 1;
+            d.blend_op = SSX_GFX_BLEND_ADD;
+            d.blend_src = SSX_GFX_BLEND_ONE;
+            d.blend_dst = SSX_GFX_BLEND_CONSTANT;
+            d.blend_constant = (float)g.frameFix / 128.0f;
+            memcpy(d.scissor, g.rect, sizeof(d.scissor));
+            glow_quad(d, -1, s.frameWidth, s.frameHeight, (float)g.rect[0], (float)g.rect[1],
+                      (float)(g.rect[0] + g.rect[2]), (float)(g.rect[1] + g.rect[3]), 0, 0, 1, 1, g.strength[level]);
+        };
+        for (int l = 0; l < 3; l++) {
+            add(l);
+            // QueueOffsetBlur into the next level: the taps at (-o, -o), (+o, +o), (+o, -o), (-o, +o) over the
+            // level shrunk by o at each side, the first replacing, the others added.
+            float o = (float)g.jitter / 16.0f / (float)sizes[l];
+            const float dx[4] = {-1, 1, 1, -1}, dy[4] = {-1, 1, -1, 1};
+            for (int t = 0; t < 4; t++) {
+                SsxGfxDraw d = glow_draw();
+                d.texture0 = kGlowTexture + l;
+                d.texture_alpha = 0;
+                if (t > 0) {
+                    d.blend = 1;
+                    d.blend_op = SSX_GFX_BLEND_ADD;
+                    d.blend_src = SSX_GFX_BLEND_ONE;
+                    d.blend_dst = SSX_GFX_BLEND_ONE;
+                }
+                float n = (float)sizes[l + 1];
+                glow_quad(d, kGlowTexture + l + 1, sizes[l + 1], sizes[l + 1], 0, 0, n, n, o + dx[t] * o,
+                          o + dy[t] * o, 1.0f - o + dx[t] * o, 1.0f - o + dy[t] * o, g.tapGrey);
+            }
+        }
+        add(3);
+    }
+    s.glowPasses.clear();
+}
+
 struct GroupKey {
     int words[4];
     int tex;
@@ -655,6 +821,7 @@ Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int sciss
     d.late = late_next;
     d.destAlpha = dest_alpha_next;
     d.fba = fba_next;
+    d.ident = draw_ident;
     s.draws.push_back(d);
     s.vertices.resize(s.vertices.size() + count);
     return &s.vertices[d.first];
@@ -739,6 +906,7 @@ void reset_frame()
     s.vertices.clear();
     s.fogPasses.clear();
     s.tintPasses.clear();
+    s.glowPasses.clear();
 }
 
 void add_fog_pass(const FogPass& pass)
@@ -748,6 +916,13 @@ void add_fog_pass(const FogPass& pass)
     widen_rect(s, s.fogPasses.back().rect);
 }
 
+void add_glow_pass(const GlowPass& pass)
+{
+    State& s = S();
+    s.glowPasses.push_back(pass);
+    widen_rect(s, s.glowPasses.back().rect);
+}
+
 void add_tint_pass(const TintPass& pass)
 {
     State& s = S();
@@ -755,12 +930,16 @@ void add_tint_pass(const TintPass& pass)
     widen_rect(s, s.tintPasses.back().rect);
 }
 
+void build_frame(cPS2TexMan* texMan);
+void keep_and_match(State& s);
+void interpolate_frames(State& s, float t);
+
 void execute_frame(cPS2TexMan* texMan)
 {
     State& s = S();
     start_frame();
     {
-        std::vector<int> destroys;
+        port::sys_vector<int> destroys;
         {
             std::lock_guard<std::mutex> lock(s.texLock);
             destroys.swap(s.pendingDestroys);
@@ -772,6 +951,23 @@ void execute_frame(cPS2TexMan* texMan)
             push_texture_command(c);
         }
     }
+    s.executed = true;
+    s.texMan = texMan;
+    if (s.interpolate) {
+        // Shown at the time since this update: just after it, the update before (see present_interpolated).
+        keep_and_match(s);
+        s.updateTime = std::chrono::steady_clock::now();
+        interpolate_frames(s, 0.0f);
+    }
+    build_frame(texMan);
+    reset_frame();
+}
+
+// execute_frame's drawing: the queued draws and passes into the frame for the host.
+void build_frame(cPS2TexMan* texMan)
+{
+    State& s = S();
+    start_frame();
 
     // Texture targets first, in the order they were queued.
     for (const Draw& d : s.draws) {
@@ -828,15 +1024,18 @@ void execute_frame(cPS2TexMan* texMan)
     struct Group {
         unsigned int key;
         int layer;
-        std::vector<int> draws;
-        std::vector<int> overlays; // groups drawn right after this one (overlay draws over its draws)
+        port::sys_vector<int> draws;
+        port::sys_vector<int> overlays; // groups drawn right after this one (overlay draws over its draws)
         bool overlay = false;
         bool late = false;         // its first draw was late (late_next)
     };
-    std::vector<Group> groups;
-    std::unordered_map<GroupKey, int, GroupKeyHash> lookup;
+    port::sys_vector<Group> groups;
+    std::unordered_map<GroupKey, int, GroupKeyHash, std::equal_to<GroupKey>, port::SysAllocator<std::pair<const GroupKey, int>>> lookup;
     // Per base group: overlay group key -> group.
-    std::unordered_map<int, std::unordered_map<GroupKey, int, GroupKeyHash>> overlayLookup;
+    using OverlayMap = std::unordered_map<GroupKey, int, GroupKeyHash, std::equal_to<GroupKey>,
+                                          port::SysAllocator<std::pair<const GroupKey, int>>>;
+    std::unordered_map<int, OverlayMap, std::hash<int>, std::equal_to<int>, port::SysAllocator<std::pair<const int, OverlayMap>>>
+        overlayLookup;
     int lastBase = -1; // the group of the last non-overlay draw
     for (int i = 0; i < (int)s.draws.size(); i++) {
         const Draw& d = s.draws[i];
@@ -896,7 +1095,7 @@ void execute_frame(cPS2TexMan* texMan)
         }
     }
     // The order: base groups by sort key, each followed by its overlay groups.
-    std::vector<int> bases;
+    port::sys_vector<int> bases;
     for (int i = 0; i < (int)groups.size(); i++) {
         if (!groups[i].overlay) bases.push_back(i);
     }
@@ -906,7 +1105,7 @@ void execute_frame(cPS2TexMan* texMan)
     auto firstLate = std::find_if(bases.begin(), bases.end(), [&](int g) { return groups[g].late; });
     auto fogPoint = std::find_if(bases.begin(), firstLate, [&](int g) { return groups[g].layer >= 6; });
     std::rotate(fogPoint, firstLate, bases.end());
-    std::vector<int> order;
+    port::sys_vector<int> order;
     for (int b : bases) {
         order.push_back(b);
         for (int o : groups[b].overlays) order.push_back(o);
@@ -924,6 +1123,7 @@ void execute_frame(cPS2TexMan* texMan)
             fogDone = true;
         }
         if (!tintDone && g.layer >= 9) {
+            push_glow_passes();
             push_tint_passes();
             tintDone = true;
         }
@@ -973,14 +1173,173 @@ void execute_frame(cPS2TexMan* texMan)
         push_fog_passes();
     }
     if (!tintDone) {
+        push_glow_passes();
         push_tint_passes();
     }
+}
+
+// --- frame interpolation -------------------------------------------------------------------------------------------
+
+// What a draw must share with the one it is matched with.
+struct MatchKey {
+    uint64_t ident;
+    int kind, target, view, primitive, count;
+    int words[4];
+    short texid[2];
+    bool operator==(const MatchKey& o) const
+    {
+        return ident == o.ident && kind == o.kind && target == o.target && view == o.view &&
+               primitive == o.primitive && count == o.count && memcmp(words, o.words, sizeof(words)) == 0 &&
+               texid[0] == o.texid[0] && texid[1] == o.texid[1];
+    }
+};
+struct MatchKeyHash {
+    size_t operator()(const MatchKey& k) const
+    {
+        size_t h = std::hash<uint64_t>()(k.ident);
+        auto mix = [&h](uint32_t v) { h ^= v + 0x9E3779B9u + (h << 6) + (h >> 2); };
+        mix((uint32_t)k.kind);
+        mix((uint32_t)k.target);
+        mix((uint32_t)k.view);
+        mix((uint32_t)k.primitive);
+        mix((uint32_t)k.count);
+        for (int w : k.words) mix((uint32_t)w);
+        mix((uint32_t)(uint16_t)k.texid[0] | ((uint32_t)(uint16_t)k.texid[1] << 16));
+        return h;
+    }
+};
+MatchKey match_key(const Draw& d)
+{
+    MatchKey k;
+    k.ident = d.ident;
+    k.kind = d.kind;
+    k.target = d.target;
+    k.view = d.view;
+    k.primitive = d.primitive;
+    k.count = d.count;
+    memcpy(k.words, d.words, sizeof(k.words));
+    k.texid[0] = d.texid[0];
+    k.texid[1] = d.texid[1];
+    return k;
+}
+
+// Moves the frame just queued into cur (cur into prev) and matches each of its draws with the n-th draw of the same
+// key in prev.
+void keep_and_match(State& s)
+{
+    s.prev = std::move(s.cur);
+    s.cur.draws = s.draws;
+    s.cur.vertices = s.vertices;
+    s.cur.fogPasses = s.fogPasses;
+    s.cur.tintPasses = s.tintPasses;
+    s.cur.glowPasses = s.glowPasses;
+    std::unordered_map<MatchKey, port::sys_vector<int>, MatchKeyHash, std::equal_to<MatchKey>,
+                       port::SysAllocator<std::pair<const MatchKey, port::sys_vector<int>>>>
+        before;
+    for (int i = 0; i < (int)s.prev.draws.size(); i++) {
+        if (s.prev.draws[i].kind == kOpDraw && s.prev.draws[i].count > 0) {
+            before[match_key(s.prev.draws[i])].push_back(i);
+        }
+    }
+    std::unordered_map<MatchKey, int, MatchKeyHash, std::equal_to<MatchKey>, port::SysAllocator<std::pair<const MatchKey, int>>>
+        used;
+    s.match.assign(s.cur.draws.size(), -1);
+    for (int i = 0; i < (int)s.cur.draws.size(); i++) {
+        const Draw& d = s.cur.draws[i];
+        if (d.kind != kOpDraw || d.count <= 0) continue;
+        MatchKey k = match_key(d);
+        auto it = before.find(k);
+        if (it == before.end()) continue;
+        int n = used[k]++;
+        if (n < (int)it->second.size()) s.match[i] = it->second[n];
+    }
+}
+
+// The queue (s.draws, s.vertices) set to cur with each matched draw's positions moved from the update before
+// (t = 0) to this one (t = 1). Clip space is linear in the camera and object transforms, so this moves them all
+// between the two updates. A draw matched only by its order (no identity) that moved more than a sixth of the screen
+// is a different thing drawn the same way (a particle that died and one that was born), and is left where it is.
+void interpolate_frames(State& s, float t)
+{
+    s.draws = s.cur.draws;
+    s.vertices = s.cur.vertices;
+    s.fogPasses = s.cur.fogPasses;
+    s.tintPasses = s.cur.tintPasses;
+    s.glowPasses = s.cur.glowPasses;
+    if (t >= 1.0f) return;
+    const float u = 1.0f - t;
+    for (int i = 0; i < (int)s.cur.draws.size(); i++) {
+        int j = s.match.size() > (size_t)i ? s.match[i] : -1;
+        if (j < 0) continue;
+        const Draw& d = s.cur.draws[i];
+        const Draw& p = s.prev.draws[j];
+        const Vertex* a = &s.prev.vertices[p.first];
+        Vertex* v = &s.vertices[d.first];
+        if (d.ident == 0) {
+            bool far = false;
+            for (int k = 0; k < d.count && !far; k++) {
+                float wa = a[k].w != 0.0f ? a[k].w : 1.0f;
+                float wb = v[k].w != 0.0f ? v[k].w : 1.0f;
+                float dx = a[k].x / wa - v[k].x / wb;
+                float dy = a[k].y / wa - v[k].y / wb;
+                far = dx * dx + dy * dy > (1.0f / 3.0f) * (1.0f / 3.0f) || (wa > 0.0f) != (wb > 0.0f);
+            }
+            if (far) continue;
+        }
+        for (int k = 0; k < d.count; k++) {
+            v[k].x = a[k].x * u + v[k].x * t;
+            v[k].y = a[k].y * u + v[k].y * t;
+            v[k].z = a[k].z * u + v[k].z * t;
+            v[k].w = a[k].w * u + v[k].w * t;
+        }
+    }
+}
+
+void set_interpolation(bool on)
+{
+    State& s = S();
+    s.interpolate = on;
+    s.ready = false;
+    s.cur = State::Kept();
+    s.prev = State::Kept();
+    s.match.clear();
+}
+
+bool interpolation_on()
+{
+    return S().interpolate;
+}
+
+bool present_interpolated()
+{
+    State& s = S();
+    if (!s.interpolate || !s.ready || !s.texMan) {
+        return false;
+    }
+    const float period = 1.0f / 60.0f;
+    float t = std::chrono::duration<float>(std::chrono::steady_clock::now() - s.updateTime).count() / period;
+    if (t >= 1.0f) {
+        return false; // the next update is due: wait for it
+    }
+    // The queue is empty between frames (execute_frame reset it); rebuild the last frame at t, draw it and flip.
+    interpolate_frames(s, t);
+    build_frame(s.texMan);
     reset_frame();
+    s.executed = true;
+    float scale[3] = {s.flipScale[0], s.flipScale[1], s.flipScale[2]};
+    flip(scale, s.flipFilter, false, s.flipClear);
+    return true;
 }
 
 void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour)
 {
     State& s = S();
+    // A frame may be shown again (present_interpolated) when it was drawn by execute_frame and isn't a skipped flip.
+    s.ready = s.interpolate && s.executed && !(!filter && skip);
+    s.executed = false;
+    for (int c = 0; c < 3; c++) s.flipScale[c] = scale[c];
+    s.flipFilter = filter;
+    s.flipClear = clearColour;
     start_frame();
     SsxGfxFrame frame;
     memset(&frame, 0, sizeof(frame));
@@ -1015,3 +1374,9 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
 
 } // namespace gfx
 } // namespace port
+
+// The game's main loop (cAppMan::mainLoop, SSX3_PORT) calls this while it waits for the next update.
+bool port_present_interpolated()
+{
+    return port::gfx::present_interpolated();
+}

@@ -10,6 +10,7 @@
 #include "render/ps2graphicsman.h"
 #include "render/depthfog.h"
 #include "render/screentint.h"
+#include "visualfx/lightglow.h"
 
 #include <string.h>
 
@@ -505,8 +506,7 @@ void cPS2GraphicsMan::RenderFullScreenEffects(int index)
 
 // The native form of cPS2DeferManager::ProcessDS's full-screen passes for each view RenderFullScreenEffects saved:
 // QueueDepthFogPass's settings and table range (BuildDepthFogTable's near and far indices), QueueScreenTintPass's
-// colour and fill. The light glow (QueueGlowPass) isn't drawn natively yet; the levels seen so far leave it off
-// (all four intensities 0).
+// colour and fill, and QueueGlowPass's light glow.
 void port_queue_fullscreen_passes(cPS2GraphicsMan* gm)
 {
     for (int index = 0; index < gm->NumPathEventsCur0 && index < 2; index++) {
@@ -535,6 +535,33 @@ void port_queue_fullscreen_passes(cPS2GraphicsMan* gm)
                 pass.colour[1] = (float)static_cast<int>(fog.Colour.G * 255.0f) / 255.0f;
                 pass.colour[2] = (float)static_cast<int>(fog.Colour.B * 255.0f) / 255.0f;
                 port::gfx::add_fog_pass(pass);
+            }
+        }
+        // QueueGlowPass (after the depth fog, before the screen tint): the course's areas set its strengths.
+        if (cLightGlow::m_Enable != 0 && !PORT_ENV_ONCE("SSX3AR_NO_GLOW")) {
+            if (cLightGlow::m_OverrideWP != 0) {
+                gm->CopyGlowSettings(index);
+            }
+            const cPS2GraphicsMan::tLightGlowState& glow = gm->LightGlowStates[index];
+            port::gfx::GlowPass pass;
+            pass.strength[0] = static_cast<int>(cLightGlow::m_PS2IntensityTex0 * 127.5f);
+            pass.strength[1] = static_cast<int>(cLightGlow::m_PS2IntensityTex1 * 127.5f);
+            pass.strength[2] = static_cast<int>(glow.IntensityTex2 * 127.5f);
+            pass.strength[3] = static_cast<int>(glow.IntensityTex3 * 127.5f);
+            if (pass.strength[0] != 0 || pass.strength[1] != 0 || pass.strength[2] != 0 || pass.strength[3] != 0) {
+                pass.rect[0] = r.X;
+                pass.rect[1] = r.Y;
+                pass.rect[2] = r.W;
+                pass.rect[3] = r.H;
+                pass.size = 1 << cLightGlow::m_PS2CaptureSize;
+                // QueueOffsetBlur's grey is the intensity over the taps, truncated.
+                pass.captureGrey = static_cast<int>(glow.FrameSrcScale * 127.5f);
+                pass.threshold = static_cast<int>(glow.MinIntensity * 127.5f);
+                pass.thresholdFix = static_cast<int>(cLightGlow::m_PS2ModIntensity * 127.5f);
+                pass.tapGrey = static_cast<int>(glow.CopyIntensity * 127.5f / 4.0f);
+                pass.jitter = static_cast<int>(cLightGlow::m_PS2JitterTex * 16.0f);
+                pass.frameFix = static_cast<int>(glow.FrameDstScale * 127.5f);
+                port::gfx::add_glow_pass(pass);
             }
         }
         if (cScreenTint::Enable() != 0) {

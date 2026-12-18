@@ -10,6 +10,7 @@
 // - The boot sequence (bx/ps2main.cpp's systemInit and main, left out): port::run_game.
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -36,8 +37,10 @@ extern "C" __declspec(dllimport) void __stdcall ExitThread(unsigned long code);
 #include "bx/memman.h"
 #include "bx/ps2main.h"
 #include "eekernel.h"
+#include "fe/fereal.h"
 #include "filesys.h"
 #include "port_game.h"
+#include "graphics_native.h"
 #include "realexit.h"
 #include "realmem.h"
 #include "realtimer.h"
@@ -597,6 +600,14 @@ void system_init()
 int port::run_game(int argc, char** argv)
 {
     system_init();
+    // Settings > Games > Skip intro videos (SSX3AR_SKIP_INTROS, set by the module from the option): the front end
+    // starts with no movies queued instead of the EA, THX and intro movies (bits 1, 2 and 4). Set both ways, as the
+    // static outlives a launch while the module stays loaded.
+    const char* skip = getenv("SSX3AR_SKIP_INTROS");
+    cRealFE::mMovieList = skip && strcmp(skip, "1") == 0 ? 0 : 7;
+    // Settings > Games > Frame interpolation (SSX3AR_FRAME_INTERPOLATION, set by the module from the option).
+    const char* interp = getenv("SSX3AR_FRAME_INTERPOLATION");
+    port::gfx::set_interpolation(interp && strcmp(interp, "1") == 0);
     PORT_LOGI("system initialised; starting the game");
     return cAppMan::getAppMan()->run(port::create_execution_man(), argc, argv);
 }

@@ -402,6 +402,7 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
             }
         }
         for (int j = 0; j < mesh->m_iNumContexts; j++) {
+            port::gfx::draw_ident = port::gfx::make_ident((uint64_t)(uintptr_t)instance, (uint64_t)i, (uint64_t)j);
             const tMeshContextRecord* context = mesh->m_pContexts[j].m_pContext;
             const tMaterialRecord* material = materialIds[context->m_sMaterialIndex].m_pMaterial;
             if (material == 0) {
@@ -482,6 +483,7 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
             }
         }
     }
+    port::gfx::draw_ident = 0;
     if (model->m_iFlags & 8) {
         PopDrawState();
     }

@@ -14,10 +14,22 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "graphics_man_internal.h"
 
 using port::gfx::Vertex;
+
+// A patch's identity for frame interpolation: its grid size and corner points (the course doesn't move).
+static uint64_t patch_ident(const t3Vector* pos, int n, int pass)
+{
+    uint32_t a, b, c, d;
+    memcpy(&a, &pos[0].x, 4);
+    memcpy(&b, &pos[0].y, 4);
+    memcpy(&c, &pos[n * n - 1].x, 4);
+    memcpy(&d, &pos[n * n - 1].y, 4);
+    return port::gfx::make_ident(((uint64_t)a << 32) | b, ((uint64_t)c << 32) | d, ((uint64_t)n << 8) | (uint64_t)pass);
+}
 
 void portDrawPatchGrid(cPS2GraphicsMan* graphics, const t3Vector* pos, const t2Vector* uv, const t2Vector* lightUV,
                        int n)
@@ -52,6 +64,7 @@ void portDrawPatchGrid(cPS2GraphicsMan* graphics, const t3Vector* pos, const t2V
         }
     }
     port::gfx::draw_tag = 3;
+    port::gfx::draw_ident = patch_ident(pos, n, 0);
     // With a light map (the draw state's texture 1, a "strm_lpg" page) the baked lighting replaces the stand-in:
     // the base texture as it is, then the light map applied as Ice-Saw 2 applies it (graphics_gl.cpp).
     bool lightmap = lightUV != nullptr && graphics->m_pCurrentDrawState->m_textureState.m_texid[1] >= 0 &&
@@ -79,6 +92,7 @@ void portDrawPatchGrid(cPS2GraphicsMan* graphics, const t3Vector* pos, const t2V
     }
     port::gfx::lightmap_next = false;
     port::gfx::draw_tag = 0;
+    port::gfx::draw_ident = 0;
 }
 
 // A mixed patch's grid (n x n, the finest level) fitted to its neighbours: lod[e] is the grid size (4, 6 or 8) the
@@ -184,6 +198,7 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
         return;
     }
     port::gfx::draw_tag = 4;
+    port::gfx::draw_ident = patch_ident(pos, n, 1);
     port::gfx::overlay_next = true;
     graphics->PushDrawState();
     sDrawState* st = graphics->m_pCurrentDrawState;
@@ -217,6 +232,7 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
     graphics->PopDrawState();
     port::gfx::overlay_next = false;
     port::gfx::draw_tag = 0;
+    port::gfx::draw_ident = 0;
 }
 
 
@@ -232,6 +248,7 @@ void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const
         return;
     }
     port::gfx::draw_tag = 3;
+    port::gfx::draw_ident = patch_ident(pos, n, 2);
     port::gfx::overlay_next = true;
     graphics->PushDrawState();
     sDrawState* st = graphics->m_pCurrentDrawState;
@@ -255,7 +272,7 @@ void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const
                 port::gfx::clip_apply(cm, t4Vector(p.x, p.y, p.z, 1.0f), out);
                 // The grid's winding (and so its normals' side) varies from patch to patch; reflect off the side
                 // facing up so neighbouring patches agree.
-                float flip = (getenv("SSX3AR_NOFLIP") || nr.z >= 0.0f) ? 1.0f : -1.0f;
+                float flip = nr.z >= 0.0f ? 1.0f : -1.0f;
                 t4Vector st4 = specular * t4Vector(nr.x * flip, nr.y * flip, nr.z * flip, 1.0f);
                 out.s = st4.x;
                 out.t = st4.y;
@@ -267,4 +284,5 @@ void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const
     graphics->PopDrawState();
     port::gfx::overlay_next = false;
     port::gfx::draw_tag = 0;
+    port::gfx::draw_ident = 0;
 }
