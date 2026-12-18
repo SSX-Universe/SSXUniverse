@@ -99,8 +99,7 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - The module opens files through stdio with UTF-8 paths. On Windows, a library or save folder with non-ASCII characters in its path may not open until file access moves into the host API.
 - SSX3AR's known rendering gaps come along, because the AR port was not finished:
   - snow sparkles;
-  - patch reflections and projected shadows;
-  - LOD stitching;
+  - patch reflections, and rider shadows on props (shadows on the course surface and LOD stitching have since been fixed);
   - morph targets;
   - bloom;
   - the screen fade;

@@ -167,6 +167,7 @@ struct GameTexture {
   i32 width = 0;
   i32 height = 0;
   bool renderTarget = false;
+  i32 scale = 1;  // render targets are made renderScale times the module's size, like the frame
   bool mipmaps = false;
 };
 
@@ -338,8 +339,11 @@ void GfxPlayer::Impl::ApplyTextureCommands(rhi::CommandList& cl, const SsxGfxFra
         }
         rhi::TextureUsage usage = rhi::TextureUsage::Sampled;
         if (c.render_target || levels > 1) usage = usage | rhi::TextureUsage::ColorTarget;
-        t.handle = device.CreateTexture({.width = static_cast<u32>(c.width),
-                                         .height = static_cast<u32>(c.height),
+        // Textures drawn into (shadows, screen grabs) get the frame's extra resolution too; they are only ever
+        // sampled by normalised coordinates, so the module never sees the difference.
+        const i32 scale = c.render_target ? renderScale : 1;
+        t.handle = device.CreateTexture({.width = static_cast<u32>(c.width * scale),
+                                         .height = static_cast<u32>(c.height * scale),
                                          .format = kColourFormat,
                                          .usage = usage,
                                          .mipLevels = levels,
@@ -347,12 +351,13 @@ void GfxPlayer::Impl::ApplyTextureCommands(rhi::CommandList& cl, const SsxGfxFra
         t.width = c.width;
         t.height = c.height;
         t.renderTarget = c.render_target != 0;
+        t.scale = scale;
         t.mipmaps = levels > 1;
         if (t.renderTarget) clears.push_back(t.handle);
         break;
       }
       case SSX_GFX_TEXTURE_UPLOAD:
-        if (t.handle && c.pixels && c.width == t.width && c.height == t.height) {
+        if (t.handle && t.scale == 1 && c.pixels && c.width == t.width && c.height == t.height) {
           const size_t bytes = static_cast<size_t>(c.width) * static_cast<size_t>(c.height) * 4;
           device.UpdateTexture(t.handle, {0, 0, static_cast<u32>(c.width), static_cast<u32>(c.height)}, c.pixels, bytes);
           if (t.mipmaps) mips.push_back(t.handle);
@@ -404,9 +409,9 @@ void GfxPlayer::Impl::ScissorRect(rhi::CommandList& cl, i32 target, const i32 re
     scale = renderScale;
   } else {
     const GameTexture& t = textures[static_cast<size_t>(target)];
-    tw = t.width;
-    th = t.height;
-    scale = 1;
+    tw = t.width * t.scale;
+    th = t.height * t.scale;
+    scale = t.scale;
   }
   if (rect[2] <= 0 || rect[3] <= 0) {
     cl.SetScissor(0, 0, static_cast<u32>(tw), static_cast<u32>(th));

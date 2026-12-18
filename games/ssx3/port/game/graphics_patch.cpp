@@ -81,6 +81,92 @@ void portDrawPatchGrid(cPS2GraphicsMan* graphics, const t3Vector* pos, const t2V
     port::gfx::draw_tag = 0;
 }
 
+// A mixed patch's grid (n x n, the finest level) fitted to its neighbours: lod[e] is the grid size (4, 6 or 8) the
+// neighbour across edge e draws, the edges being corners 0-1, 2-3, 0-2 and 1-3 (cTerrainPatchPass::addPatch). On an
+// edge coarser than n the neighbour's points are the edge curve at k / (lod - 1) joined by straight lines, so this
+// edge's points are moved onto those lines. A patch edge is a cubic in the evenly spaced grid parameter, so the
+// neighbour's points come exactly from four of this edge's own. The grid side of each edge is found from the
+// patch's corner points, whichever way the grid runs.
+void portStitchPatchEdges(t3Vector* pos, int n, const unsigned char* lod, const t3Vector* corners)
+{
+    if (!pos || !lod || !corners || n < 4) {
+        return;
+    }
+    // The grid corner nearest each patch corner: (row, column) as 0 or n - 1.
+    const int gridCorner[4][2] = {{0, 0}, {0, n - 1}, {n - 1, 0}, {n - 1, n - 1}};
+    int at[4][2];
+    for (int c = 0; c < 4; c++) {
+        float best = 0.0f;
+        int which = 0;
+        for (int g = 0; g < 4; g++) {
+            const t3Vector& p = pos[gridCorner[g][0] * n + gridCorner[g][1]];
+            float dx = p.x - corners[c].x, dy = p.y - corners[c].y, dz = p.z - corners[c].z;
+            float d = dx * dx + dy * dy + dz * dz;
+            if (g == 0 || d < best) {
+                best = d;
+                which = g;
+            }
+        }
+        at[c][0] = gridCorner[which][0];
+        at[c][1] = gridCorner[which][1];
+    }
+    static const int kEdges[4][2] = {{0, 1}, {2, 3}, {0, 2}, {1, 3}};
+    for (int e = 0; e < 4; e++) {
+        int coarse = lod[e];
+        if (coarse < 2 || coarse >= n) {
+            continue;
+        }
+        const int* a = at[kEdges[e][0]];
+        const int* b = at[kEdges[e][1]];
+        int dr = b[0] == a[0] ? 0 : (b[0] > a[0] ? 1 : -1);
+        int dc = b[1] == a[1] ? 0 : (b[1] > a[1] ? 1 : -1);
+        if ((dr == 0) == (dc == 0)) {
+            continue; // the corners didn't land on one side of the grid
+        }
+        t3Vector* edge[8];
+        for (int i = 0; i < n; i++) {
+            edge[i] = &pos[(a[0] + dr * i) * n + (a[1] + dc * i)];
+        }
+        // The cubic through four of the edge's points (Lagrange), at parameter t in [0, 1].
+        const float m = (float)(n - 1);
+        const int pick[4] = {0, (n - 1) / 3, (2 * (n - 1) + 2) / 3, n - 1};
+        float tk[4];
+        t3Vector pk[4];
+        for (int k = 0; k < 4; k++) {
+            tk[k] = pick[k] / m;
+            pk[k] = *edge[pick[k]];
+        }
+        auto curve = [&](float t) {
+            t3Vector r(0.0f, 0.0f, 0.0f);
+            for (int k = 0; k < 4; k++) {
+                float w = 1.0f;
+                for (int j = 0; j < 4; j++) {
+                    if (j != k) w *= (t - tk[j]) / (tk[k] - tk[j]);
+                }
+                r.x += pk[k].x * w;
+                r.y += pk[k].y * w;
+                r.z += pk[k].z * w;
+            }
+            return r;
+        };
+        t3Vector q[8];
+        for (int k = 0; k < coarse; k++) {
+            q[k] = curve((float)k / (float)(coarse - 1));
+        }
+        // The end points stay as they are (shared exactly by every neighbour); the ones between move onto the
+        // neighbour's straight segments.
+        for (int i = 1; i < n - 1; i++) {
+            float s = (float)i / m * (float)(coarse - 1);
+            int k = (int)s;
+            if (k >= coarse - 1) k = coarse - 2;
+            float f = s - (float)k;
+            edge[i]->x = q[k].x + (q[k + 1].x - q[k].x) * f;
+            edge[i]->y = q[k].y + (q[k + 1].y - q[k].y) * f;
+            edge[i]->z = q[k].z + (q[k + 1].z - q[k].z) * f;
+        }
+    }
+}
+
 // One projected texture (a rider's shadow) over a patch's grid, as cPS2BezierMan::DrawProjTexPasses drew it: the
 // shadow texture over what is there, darkening by its alpha (the rider's silhouette; clear elsewhere). Natively the
 // texture covers the ground square DrawCharShadowModel recorded (seen straight down), so the hit test and the
@@ -98,6 +184,7 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
         return;
     }
     port::gfx::draw_tag = 4;
+    port::gfx::overlay_next = true;
     graphics->PushDrawState();
     sDrawState* st = graphics->m_pCurrentDrawState;
     st->m_textureState.m_texid[0] = projTex.mShdwTexID;
@@ -105,8 +192,13 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
     st->clampMode(3, 0);
     st->blendMode(6); // Cd - Cd * As
     st->depthMaskMode(1);
+    // Over the patch's own grid, at exactly its depth: the patch state's test is "nearer" (mode 0), which a
+    // second pass at the same depth fails, so the pass tests "as near or nearer" (mode 1).
+    st->depthTestMode(1);
     st->alphaTestMode(0);
-    float strength = 0.55f * (projTex.Value > 1.0f ? 1.0f : projTex.Value);
+    // How dark the shadow is: retail's VU program for this pass isn't in the decomp; a quarter darker matches the PS2
+    // (compared by eye with a capture of the start gate on Snow Jam).
+    float strength = 0.25f * (projTex.Value > 1.0f ? 1.0f : projTex.Value);
     for (int i = 0; i < n - 1; i++) {
         Vertex* v = port::gfx::queue_draw(graphics, port::gfx::kTriangleStrip, true, n * 2);
         const port::gfx::ClipMap cm = port::gfx::clip_map(graphics);
@@ -123,6 +215,7 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
         }
     }
     graphics->PopDrawState();
+    port::gfx::overlay_next = false;
     port::gfx::draw_tag = 0;
 }
 

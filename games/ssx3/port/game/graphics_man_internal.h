@@ -64,8 +64,11 @@ float irradiance_colour(float value);
 // points into it.
 struct ShadowSquare {
     float centreX, centreY, half;
+    bool fresh; // its texture was cleared since: the next part drawn places the square again
 };
 void set_shadow_square(int textureId, const ShadowSquare& square);
+// The texture was cleared for a new shadow (ShadowClearLockTexture): the first part drawn into it places its square.
+void begin_shadow_square(int textureId);
 bool get_shadow_square(int textureId, ShadowSquare& square);
 
 } // namespace gfx

@@ -379,7 +379,9 @@ void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT* trails, int cou
         ComputeNetMatrix();
     }
     CurrentDrawState()->depthMaskMode(1);
-    CurrentDrawState()->depthTestMode(2);
+    // Retail's state tests nothing (mode 2): its masking passes kept the walls to where the base ribbon was seen.
+    // Without them the walls test "as near or nearer" against the course, so hills and the rider hide them.
+    CurrentDrawState()->depthTestMode(1);
     CurrentDrawState()->alphaTestMode(0);
     CurrentDrawState()->alphaTestRef(0);
     CurrentDrawState()->blendMode(5);

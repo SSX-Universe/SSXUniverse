@@ -146,6 +146,15 @@ struct Decoder {
                 const unsigned char* e = d + i * 12;
                 for (int k = 0; k < 3; k++) cur.vertices[i].pos[k] = rdf(e + k * 4);
             }
+        } else if (vn == 3 && vl == 0) { // V4-32 after the header: the shadow level's vertices
+            // The shadow level of detail (cAnimModel::rendershadow draws level 3) carries only what a flat silhouette
+            // needs: per vertex the position and, in w, the VU address of its matrix, as in the V4-16 unpack.
+            for (int i = 0; i < n; i++) {
+                const unsigned char* e = d + i * 16;
+                for (int k = 0; k < 3; k++) cur.vertices[i].pos[k] = rdf(e + k * 4);
+                int slot = ((int)rd32(e + 12) - kMatrixUploadBase) / 4;
+                cur.vertices[i].slot = slot < 0 ? 0 : slot;
+            }
         }
     }
 
@@ -417,6 +426,8 @@ void cPS2GraphicsMan::SetShadowCharMatrices(const t4Matrix& matrix, const t4Vect
 // as the colour, each plain material's (flag 1) tracks skinned with their matrices. Natively the texture covers a
 // square of the ground seen straight down (retail's light, sLightDir = (0, 0, -1)) around the skinned vertices with
 // retail's 70 unit margin; the square is recorded for the texture so the ground pass can map into it.
+static const float kRiderShadowHalf = 200.0f;
+
 void cPS2GraphicsMan::DrawCharShadowModel(const tMdfModelHeader* header, const char* data, const tARGB& shade)
 {
     m_pCurrentDrawState->clampMode(3, 1);
@@ -470,12 +481,19 @@ void cPS2GraphicsMan::DrawCharShadowModel(const tMdfModelHeader* header, const c
         minY = p.y < minY ? p.y : minY;
         maxY = p.y > maxY ? p.y : maxY;
     }
+    // cAnimModel::rendershadow draws a rider's parts into the texture one call each, so the square is placed by the
+    // first part after the texture is cleared and kept for the others: large enough for the whole rider and board
+    // (the parts measure up to about 190 units across) around that part, with retail's 70 unit margin.
     port::gfx::ShadowSquare square;
-    square.centreX = (minX + maxX) * 0.5f;
-    square.centreY = (minY + maxY) * 0.5f;
-    float spanX = maxX - minX, spanY = maxY - minY;
-    square.half = (spanX > spanY ? spanX : spanY) * 0.5f + 70.0f;
-    port::gfx::set_shadow_square(port::gfx::current_target(), square);
+    if (!port::gfx::get_shadow_square(port::gfx::current_target(), square) || square.fresh) {
+        float spanX = maxX - minX, spanY = maxY - minY;
+        float half = (spanX > spanY ? spanX : spanY) * 0.5f + 70.0f;
+        square.centreX = (minX + maxX) * 0.5f;
+        square.centreY = (minY + maxY) * 0.5f;
+        square.half = half > kRiderShadowHalf ? half : kRiderShadowHalf;
+        square.fresh = false;
+        port::gfx::set_shadow_square(port::gfx::current_target(), square);
+    }
     for (const Strip& strip : strips) {
         Vertex* v = port::gfx::queue_draw(this, port::gfx::kTriangleStrip, false, strip.len);
         for (int k = 0; k < strip.len; k++) {

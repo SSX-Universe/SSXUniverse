@@ -1839,6 +1839,7 @@ void cPS2GraphicsMan::ShadowClearLockTexture(int textureId, const tARGB& colour)
     float rgba[4] = {(float)(int)(colour.R * 128.0f), (float)(int)(colour.G * 128.0f), (float)(int)(colour.B * 128.0f),
                      (float)(int)(colour.A * 128.0f)};
     port::gfx::add_clear(textureId, rgba);
+    port::gfx::begin_shadow_square(textureId);
 }
 
 // A texel of a texture read on the CPU (retail's code): 32-bit textures and the swizzled 8- and 4-bit ones, blended
@@ -1944,6 +1945,12 @@ std::unordered_map<int, port::gfx::ShadowSquare> g_shadowSquares;
 void port::gfx::set_shadow_square(int textureId, const ShadowSquare& square)
 {
     g_shadowSquares[textureId] = square;
+}
+
+void port::gfx::begin_shadow_square(int textureId)
+{
+    auto it = g_shadowSquares.find(textureId);
+    if (it != g_shadowSquares.end()) it->second.fresh = true;
 }
 
 bool port::gfx::get_shadow_square(int textureId, ShadowSquare& square)

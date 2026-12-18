@@ -12121,10 +12121,10 @@ index 0bb5688..bcfcaa9 100644
      updateBASE(position, velocity, enabled, time);
  }
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 98bdd9f..b9bdbf3 100644
+index 98bdd9f..951d23a 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
-@@ -11,11 +11,21 @@
+@@ -11,11 +11,22 @@
  #include "render/bxps2ds.h"
  #include "bx/memman.h"
  
@@ -12137,6 +12137,7 @@ index 98bdd9f..b9bdbf3 100644
 +// PORT: the native renderer draws a cached patch grid (port/game/graphics_patch.cpp) in place of the VIF packets
 +// that called the VU1 bezier programs.
 +void portDrawPatchGrid(cPS2GraphicsMan* graphics, const t3Vector* pos, const t2Vector* uv, const t2Vector* lightUV, int n);
++void portStitchPatchEdges(t3Vector* pos, int n, const unsigned char* lod, const t3Vector* corners);
 +void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n, const tShdwRend& projTex,
 +                          const t3Vector& boxMin, const t3Vector& boxMax);
 +#endif
@@ -12151,7 +12152,7 @@ index 98bdd9f..b9bdbf3 100644
  
  cPS2BezierMan::cPS2BezierMan()
  {
-@@ -165,7 +175,7 @@ static inline unsigned char DrawPatches_hash(int key)
+@@ -165,7 +176,7 @@ static inline unsigned char DrawPatches_hash(int key)
  static inline unsigned char DrawPatches_texHash(const cDrawStateList* list, cTexKey key)
  {
      int texHash = static_cast<short>(key.Value) | (((static_cast<int>(key.Value) >> 16) + 2) << 16);
@@ -12160,7 +12161,7 @@ index 98bdd9f..b9bdbf3 100644
  }
  
  // Finds the defer entry for the draw state list and textures, or adds it.
-@@ -198,7 +208,7 @@ static inline tDeferEntry* DrawPatches_find(cPS2DeferManager* deferMan, const cD
+@@ -198,7 +209,7 @@ static inline tDeferEntry* DrawPatches_find(cPS2DeferManager* deferMan, const cD
  void cPS2BezierMan::DrawPatches()
  {
      cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
@@ -12169,7 +12170,7 @@ index 98bdd9f..b9bdbf3 100644
      mNumQueuedPatches = 0;
      graphics->SetTextureClamp(0);
      graphics->m_pCurrentDrawState->Unknown0[0] |= 0x30;
-@@ -323,38 +333,38 @@ void cPS2BezierMan::DrawPatches()
+@@ -323,38 +334,38 @@ void cPS2BezierMan::DrawPatches()
          graphics->SetTextureClamp(0);
          graphics->m_pCurrentDrawState->Unknown0[0] |= 0x30;
          tDeferEntry* deferEntry = DrawPatches_find(deferMan, list, key, DrawPatches_texHash(list, key), unknown);
@@ -12217,7 +12218,7 @@ index 98bdd9f..b9bdbf3 100644
          packet += 2;
      }
      graphics->PopDrawState();
-@@ -407,6 +417,12 @@ void drawWireGrid(const t3Vector* points, const t2Vector* uvs, int n)
+@@ -407,6 +418,12 @@ void drawWireGrid(const t3Vector* points, const t2Vector* uvs, int n)
  // lightmap UV grids (mCache.m4x4PosCache etc.) into VU memory, then a DMA return.
  void cPS2BezierMan::BuildVifCache(int level, int index)
  {
@@ -12230,7 +12231,7 @@ index 98bdd9f..b9bdbf3 100644
      int n = level * 2 + 4;
      t3Vector* pos;
      switch (level) {
-@@ -454,30 +470,30 @@ void cPS2BezierMan::BuildVifCache(int level, int index)
+@@ -454,30 +471,30 @@ void cPS2BezierMan::BuildVifCache(int level, int index)
          break;
      }
      int count = n * n;
@@ -12270,7 +12271,7 @@ index 98bdd9f..b9bdbf3 100644
      p[5] = 0;
      p += 6;
      p[0] = DMA_TAG_RET;
-@@ -492,7 +508,7 @@ unsigned int cPS2BezierMan::GetProjTexMask(tPatchRecord* patch)
+@@ -492,7 +509,7 @@ unsigned int cPS2BezierMan::GetProjTexMask(tPatchRecord* patch)
  
  // Queues the DMA data from start to end with the current draw state on the defer manager (no source name; retail
  // has it inlined in these passes).
@@ -12279,7 +12280,7 @@ index 98bdd9f..b9bdbf3 100644
  {
      cPS2DeferManager* deferMan = graphics->mpDeferMan;
      sDrawState* state = graphics->m_pCurrentDrawState;
-@@ -501,7 +517,7 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
+@@ -501,7 +518,7 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
          state->Unknown8 = (state->Unknown8 & ~0x1F) | port;
          int unknown = deferMan->mCurViewState;
          tDeferPacket* deferPacket = reinterpret_cast<tDeferPacket*>(
@@ -12288,7 +12289,7 @@ index 98bdd9f..b9bdbf3 100644
          deferPacket->DrawState = *state;
          deferPacket->Start = start;
          deferPacket->End = end;
-@@ -510,8 +526,13 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
+@@ -510,8 +527,13 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
      }
  }
  
@@ -12303,7 +12304,7 @@ index 98bdd9f..b9bdbf3 100644
      bool queued = false;
      tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[level][index];
      tPatchRecord* patch = static_cast<tPatchRecord*>(loadScratchpad(entry->Patch, 0x1B0, 2));
-@@ -558,9 +579,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -558,9 +580,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
      if (queued) {
          graphics->SetTexture(patch->m_sTextures[0], 0);
          graphics->SetTexture(patch->m_sTextures[1], 1);
@@ -12316,7 +12317,7 @@ index 98bdd9f..b9bdbf3 100644
          p[0] = call; // DMA call
          p[1] = 0;
          p[2] = 0x10000001;
-@@ -568,9 +589,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -568,9 +590,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
          const int* programs = kBezierVUProgramsByLevel[level];
          int extra = entry->Flag;
          p[4] = 0;
@@ -12328,7 +12329,7 @@ index 98bdd9f..b9bdbf3 100644
          packet = end;
          queueDeferPacket(graphics, start, end, 0);
          packet += 2;
-@@ -591,8 +612,15 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -591,8 +613,15 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
  }
  
  void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const unsigned char* lod,
@@ -12339,13 +12340,13 @@ index 98bdd9f..b9bdbf3 100644
 +    // PORT: drawn at level 2 throughout (the VU program stitched the edges to the neighbours' lods).
 +    (void)lod;
 +    (void)packet;
-+    DrawPatchNative(2, index, entry);
++    DrawPatchNative(2, index, entry, lod);
 +    return;
 +#endif
      tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[2][index];
      tPatchRecord* patch = static_cast<tPatchRecord*>(loadScratchpad(entry->Patch, 0x1B0, 2));
      tVifCacheEntry* vif = &VifCache[2][index];
-@@ -624,37 +652,37 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
+@@ -624,37 +653,37 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
          graphics->SetTextureClamp(0);
          break;
      }
@@ -12393,7 +12394,7 @@ index 98bdd9f..b9bdbf3 100644
      }
  }
  
-@@ -663,7 +691,7 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
+@@ -663,7 +692,7 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
  // 99.75%: the 0x20000000 tag and the mSpecularMatrix address swap registers (see docs/problematic_functions.md).
  void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const tPatchRecord* patch, int level,
                                    const int* programs, const tPatchEntry* entry,
@@ -12402,7 +12403,7 @@ index 98bdd9f..b9bdbf3 100644
  {
      cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
      graphics->PushDrawState();
-@@ -697,24 +725,24 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
+@@ -697,24 +726,24 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
      }
      int n = level * 2 + 4;
      int count = n * n;
@@ -12435,7 +12436,7 @@ index 98bdd9f..b9bdbf3 100644
      packet = end;
      queueDeferPacket(graphics, start, end, 1);
      packet += 2;
-@@ -725,27 +753,27 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
+@@ -725,27 +754,27 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
  // calls the cached VIF data, queued with the defer manager like cPS2GraphicsMan::AddDMAToWorld (the callers pass 2
  // as type).
  void cPS2BezierMan::DrawProjTexPasses(int type, const int* programs, const tPatchEntry* entry,
@@ -12469,7 +12470,7 @@ index 98bdd9f..b9bdbf3 100644
              packet = end;
              queueDeferPacket(graphics, start, end, 1);
              packet += 2;
-@@ -770,7 +798,7 @@ void vuRandom(float* value)
+@@ -770,7 +799,7 @@ void vuRandom(float* value)
  extern char D_1460[];
  
  // Copies n quadwords from source to p and moves p past them.
@@ -12478,7 +12479,7 @@ index 98bdd9f..b9bdbf3 100644
  {
      tQuadWord* dest = reinterpret_cast<tQuadWord*>(p);
      tQuadWord* end = dest + n;
-@@ -778,14 +806,14 @@ static inline void func_0038D690_copy(unsigned long*& p, const void* source, int
+@@ -778,14 +807,14 @@ static inline void func_0038D690_copy(unsigned long*& p, const void* source, int
      while (dest != end) {
          *dest++ = *src++;
      }
@@ -12495,7 +12496,7 @@ index 98bdd9f..b9bdbf3 100644
  {
      if (patch->m_iFlags & 0x800000) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
-@@ -796,8 +824,8 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -796,8 +825,8 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
              count /= 2;
          }
          if (count > 0) {
@@ -12506,7 +12507,7 @@ index 98bdd9f..b9bdbf3 100644
                  SPRMan->GetBuffer(reinterpret_cast<char*>(start), -1, 0));
              q[0] = DMA_TAG_CNT | 24;
              q[1] = 0;
-@@ -808,11 +836,11 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -808,11 +837,11 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
              func_0038D690_copy(q, &patch->m_fBm0, 16);
              func_0038D690_copy(q, &mSparkleRotation, 4);
              func_0038D690_copy(q, &mSparkleColour, 2);
@@ -12521,7 +12522,7 @@ index 98bdd9f..b9bdbf3 100644
              packet = end;
              queueDeferPacket(graphics, start, end, 0);
              packet += 2;
-@@ -820,8 +848,13 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -820,8 +849,13 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
      }
  }
  
@@ -12536,14 +12537,14 @@ index 98bdd9f..b9bdbf3 100644
      if (cRenderToggles::m_DisableSparkles == 0) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
          graphics->PushDrawState();
-@@ -857,5 +890,44 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
+@@ -857,5 +891,54 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
  
  
  
 +#ifdef SSX3_PORT
 +// PORT: QueuePatches without packets: the patch's textures and clamp mode, then its cached grid as native strips.
 +// The reflection and projected shadow passes aren't drawn yet.
-+void cPS2BezierMan::DrawPatchNative(int level, int index, const tPatchEntry* entry)
++void cPS2BezierMan::DrawPatchNative(int level, int index, const tPatchEntry* entry, const unsigned char* lod)
 +{
 +    if (index < 0 || level < 0 || level > 2) {
 +        return;
@@ -12568,13 +12569,23 @@ index 98bdd9f..b9bdbf3 100644
 +    }
 +    int n = level * 2 + 4;
 +    int count = n * n;
-+    portDrawPatchGrid(graphics, (&mCache.m4x4PosCache)[level] + index * count, (&mCache.m4x4UVCache)[level] + index * count,
++    const t3Vector* pos = (&mCache.m4x4PosCache)[level] + index * count;
++    // A mixed patch (its edges at different levels of detail) is drawn at the finest level; the VU program fitted
++    // its coarser edges to the neighbours' grids, which portStitchPatchEdges does natively so no cracks open.
++    t3Vector stitched[64];
++    if (lod && count <= 64) {
++        for (int i = 0; i < count; i++) {
++            stitched[i] = pos[i];
++        }
++        portStitchPatchEdges(stitched, n, lod, reinterpret_cast<const t3Vector*>(patch->Unknown170));
++        pos = stitched;
++    }
++    portDrawPatchGrid(graphics, pos, (&mCache.m4x4UVCache)[level] + index * count,
 +                      (&mCache.m4x4LMUVCache)[level] + index * count, n);
 +    // The projected textures (rider shadows), as DrawProjTexPasses: one more pass each that reaches the patch (the
 +    // native pass tests that itself; retail's CheckProjectiveTexturesHits uses the shadow matrices).
 +    for (int i = 0; i < graphics->mNumShdw; i++) {
-+        portDrawPatchProjTex(graphics, (&mCache.m4x4PosCache)[level] + index * count, n, graphics->mShdwRend[i],
-+                             patch->m_fvMin, patch->m_fvMax);
++        portDrawPatchProjTex(graphics, pos, n, graphics->mShdwRend[i], patch->m_fvMin, patch->m_fvMax);
 +    }
 +}
 +#endif
@@ -12582,7 +12593,7 @@ index 98bdd9f..b9bdbf3 100644
  // .data/.sdata/.rodata at this point of the file in retail (the linked build takes it from the asm piece).
  float kBezierDepthBias = -0.0005f;
 diff --git a/src/render/ps2bezierman.h b/src/render/ps2bezierman.h
-index 9cc9902..3e597e1 100644
+index 9cc9902..bf4a564 100644
 --- a/src/render/ps2bezierman.h
 +++ b/src/render/ps2bezierman.h
 @@ -77,25 +77,29 @@ public:
@@ -12602,7 +12613,7 @@ index 9cc9902..3e597e1 100644
 +    void QueuePatches(int level, int index, const tPatchEntry* entry, uint64_t*& packet);
 +#ifdef SSX3_PORT
 +    // PORT: QueuePatches' native form (ps2bezierman.cpp).
-+    void DrawPatchNative(int level, int index, const tPatchEntry* entry);
++    void DrawPatchNative(int level, int index, const tPatchEntry* entry, const unsigned char* lod = 0);
 +#endif
      // Unnamed: QueuePatches for a level 2 patch, with an optional upload of the patch's four lod bytes and
      // control points first (DrawPatches passes the mixed list's).

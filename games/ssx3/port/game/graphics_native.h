@@ -80,6 +80,10 @@ extern int draw_tag;
 // When set, the next draws apply their second texture (the draw state's texture 1) at (s1, t1) as a course light
 // map: (base - light map colour) x light map alpha, with alpha's 128 = 1.0.
 extern bool lightmap_next;
+// Draws queued while set are passes over the draw queued just before them (a rider shadow over its patch): the
+// frame draws them right after that draw's group, whatever their own sort key, as the PS2's VU program drew them
+// right after the patch.
+extern bool overlay_next;
 
 Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int scissorY, int scissorW, int scissorH,
                  Primitive primitive, bool textured, int count);
