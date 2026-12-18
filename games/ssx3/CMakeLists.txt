@@ -36,7 +36,13 @@ elseif(NOT ssx3_elf)
 else()
   message(STATUS "SSX 3 module: built with ${SSX_LLVM_DIR}, retail data from ${ssx3_elf}")
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
-  set(ssx3_prepared "${CMAKE_BINARY_DIR}/games/ssx3/src")
+  # One prepared tree and one module build for every preset: the module is built optimised whatever the preset
+  # (see CMAKE_BUILD_TYPE below), so debug and release would only prepare and compile the same thing twice. Each
+  # preset copies the finished DLL into its own app/modules. Don't build two presets at the same moment: they share
+  # this folder.
+  set(SSX3_SHARED_DIR "${CMAKE_SOURCE_DIR}/build/ssx3" CACHE PATH
+      "Where the SSX 3 sources are prepared and the module is built, shared by every preset")
+  set(ssx3_prepared "${SSX3_SHARED_DIR}/src")
   # Runs every build; prepare.py does nothing when its inputs have not changed.
   add_custom_target(ssx3_sources
     COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/ssx3/prepare.py" --out "${ssx3_prepared}"
@@ -46,7 +52,7 @@ else()
   include(ExternalProject)
   ExternalProject_Add(ssx3_module
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/module"
-    BINARY_DIR "${CMAKE_BINARY_DIR}/games/ssx3/module"
+    BINARY_DIR "${SSX3_SHARED_DIR}/module"
     CMAKE_GENERATOR Ninja
     CMAKE_ARGS
       "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"

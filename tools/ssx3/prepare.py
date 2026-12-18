@@ -10,7 +10,8 @@ commit pinned in games/ssx3/decomp/upstream.lock into a compilable tree in the b
               splat config names),
   2. convert  the matching decomp into plain C++ (convert_decomp.py: the SKIP_ASM side of every function),
   3. commit   the result as "base" in a git repository inside the output folder,
-  4. patch    games/ssx3/decomp/port.patch on top with a three-way apply (the native port's changes),
+  4. patch    games/ssx3/decomp/port.patch on top (the native port's changes; a three-way apply only when a plain
+              one fails),
   5. list     the translation units (gen_sources.py writes sources.cmake),
   6. data     definitions of the data the decomp still takes from the retail executable, read from the player's
               own SLUS_207.72 (gen_retail_data.py), plus the local overrides file if there is one.
@@ -19,10 +20,21 @@ Step 6 is game data: it is generated on each machine and never committed (AGENTS
 
 usage:
   prepare.py --out <dir> --elf <SLUS_207.72> [--upstream upstream/ssx3] [--overrides <file>] [--force]
-  prepare.py --out <dir> --save-patch      write the tree's changes (minus the generated data) to port.patch
+  prepare.py --out <dir> --save-patch      write the tree's changes (minus the generated data) to port.patch;
+                                           done before each commit
 
-To move to a newer decomp: fetch in upstream/ssx3, put the new commit in upstream.lock, run prepare.py --force,
-fix any conflicts the three-way apply reports inside <out>/game (git status there), build, then --save-patch.
+The prepared tree (<out>/game) is the working copy of the port: edits are made there and kept from build to build.
+port.patch is written from it before a commit and applied only when the tree is made: when there is none yet, when
+the pinned upstream commit, the generators or the ELF change, or with --force (to take a pulled port.patch; the build
+warns when port.patch differs from the tree's).
+
+A new port.patch (or generator) is applied in <out>/game.new and synced into <out>/game file by file: files whose
+contents did not change keep their times, so the build recompiles only what the change touched. The upstream
+export and conversion (<out>/upstream, <out>/base) are redone only when the pinned commit or the converter changes.
+
+To move to a newer decomp: save the tree first (--save-patch), fetch in upstream/ssx3, put the new commit in
+upstream.lock and build. If the patch reports conflicts, <out>/game is left as it was: fix them in <out>/game.new
+(git status there), run --save-patch --tree game.new, then prepare.py --force.
 """
 import argparse
 import hashlib
@@ -195,60 +207,135 @@ def apply_overrides(game, overrides):
 
 # --- steps ------------------------------------------------------------------------------------------------
 
+def stamp_lines(args, commit, overrides):
+    """What the prepared tree depends on: [upstream commit, tools and data lists, the ELF]. port.patch is not part
+    of it: the tree is the working copy of the port, and port.patch is written from it (--save-patch) before a
+    commit; it is applied only when the tree is made (no tree yet, a new upstream commit or tool, --force)."""
+    # prepare.py itself is left out: how it builds the tree doesn't change what the tree is.
+    tools = [os.path.join(HERE, n) for n in ('convert_decomp.py', 'gen_sources.py', 'gen_retail_data.py')]
+    return [commit, file_hash(SYMBOLS, EXCLUDED, overrides, *tools), file_hash(args.elf)]
+
+
+def sync_tree(new, game):
+    """Makes game a copy of new, writing only the files whose contents differ, so that files the change did not
+    touch keep their times and the build recompiles only what changed. The git repository is replaced whole."""
+    keep = set()
+    for d, dirs, files in os.walk(new):
+        if '.git' in dirs:
+            dirs.remove('.git')
+        for name in files:
+            src = os.path.join(d, name)
+            rel = os.path.relpath(src, new)
+            keep.add(os.path.normcase(rel))
+            dst = os.path.join(game, rel)
+            data = open(src, 'rb').read()
+            if os.path.exists(dst) and open(dst, 'rb').read() == data:
+                continue
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, 'wb') as f:
+                f.write(data)
+    if os.path.exists(game):
+        for d, dirs, files in os.walk(game):
+            if '.git' in dirs:
+                dirs.remove('.git')
+            for name in files:
+                p = os.path.join(d, name)
+                if os.path.normcase(os.path.relpath(p, game)) not in keep:
+                    os.remove(p)
+    git_dir = os.path.join(game, '.git')
+    if os.path.exists(git_dir):
+        shutil.rmtree(git_dir, onerror=lambda f, p, e: (os.chmod(p, 0o666), f(p)))
+    os.makedirs(game, exist_ok=True)
+    shutil.move(os.path.join(new, '.git'), git_dir)
+
+
+def rmtree(path):
+    if os.path.exists(path):
+        shutil.rmtree(path, onerror=lambda f, p, e: (os.chmod(p, 0o666), f(p)))
+
+
 def prepare(args):
     out = os.path.abspath(args.out)
     upstream = os.path.abspath(args.upstream)
     commit = pinned_commit()
     overrides = args.overrides if os.path.exists(args.overrides) else None
     stamp_path = os.path.join(out, 'prepared.stamp')
-    tools = [os.path.join(HERE, n) for n in ('prepare.py', 'convert_decomp.py', 'gen_sources.py',
-                                              'gen_retail_data.py')]
-    stamp = '\n'.join([commit, file_hash(PATCH, SYMBOLS, EXCLUDED, overrides, *tools), file_hash(args.elf)])
+    stamp = '\n'.join(stamp_lines(args, commit, overrides))
+    patch_stamp_path = os.path.join(out, 'patch.stamp')
     if not args.force and os.path.exists(stamp_path) and open(stamp_path).read() == stamp:
-        print(f'ssx3 sources up to date ({commit[:9]})')
+        if os.path.exists(patch_stamp_path) and open(patch_stamp_path).read() != file_hash(PATCH):
+            print(f'warning: port.patch is not the one the SSX 3 tree was made from or last saved to (pulled?). '
+                  f'The tree in {os.path.join(out, "game")} is kept; run prepare.py --force to rebuild it from '
+                  'port.patch (edits not saved with --save-patch are lost), or --save-patch to keep the tree\'s.')
+        else:
+            print(f'ssx3 sources up to date ({commit[:9]})')
         return 0
     os.makedirs(out, exist_ok=True)
     src = os.path.join(out, 'upstream')
     game = os.path.join(out, 'game')
     base = os.path.join(out, 'base')
-    print(f'exporting upstream {commit[:9]}')
-    export_upstream(upstream, commit, src)
+    staging = os.path.join(out, 'game.new')
 
-    print('converting')
-    for d in (game, base):
-        if os.path.exists(d):
-            shutil.rmtree(d, onerror=lambda f, p, e: (os.chmod(p, 0o666), f(p)))
-    run([sys.executable, '-I', os.path.join(HERE, 'convert_decomp.py'), src, base])
-    to_lf(base)
-    shutil.copytree(base, game)
-    git(['init', '-q'], game)
-    git(['config', 'core.ignorecase', 'false'], game)
-    git(['add', '-A'], game)
+    # The exported and converted upstream depends only on the commit and the converter: kept while they stay the
+    # same, so a new port.patch (or generator) costs an apply, not a re-export.
+    base_stamp_path = os.path.join(out, 'base.stamp')
+    base_stamp = '\n'.join([commit, file_hash(os.path.join(HERE, 'convert_decomp.py'))])
+    if (args.force or not os.path.isdir(src) or not os.path.isdir(base) or not os.path.exists(base_stamp_path)
+            or open(base_stamp_path).read() != base_stamp):
+        print(f'exporting upstream {commit[:9]}')
+        export_upstream(upstream, commit, src)
+        print('converting')
+        rmtree(base)
+        run([sys.executable, '-I', os.path.join(HERE, 'convert_decomp.py'), src, base])
+        to_lf(base)
+        with open(base_stamp_path, 'w') as f:
+            f.write(base_stamp)
+    else:
+        print(f'upstream {commit[:9]} already converted')
+
+    # The tree is built aside and then synced into game (sync_tree), so a failed apply leaves game as it was and
+    # the build recompiles only the files that changed.
+    rmtree(staging)
+    shutil.copytree(base, staging)
+    git(['init', '-q'], staging)
+    git(['config', 'core.ignorecase', 'false'], staging)
+    git(['add', '-A'], staging)
     git(['-c', 'user.name=prepare', '-c', 'user.email=prepare@localhost', 'commit', '-qm',
-         f'base: upstream {commit}'], game)
+         f'base: upstream {commit}'], staging)
 
     print('applying port.patch')
-    r = git(['apply', '--3way', '--whitespace=nowarn', PATCH], game, check=False)
+    # A plain apply first (seconds); the three-way apply, which looks every file's original up in git's objects
+    # (minutes for the whole patch), only when the plain one fails, to merge into a changed upstream.
+    r = git(['apply', '--whitespace=nowarn', PATCH], staging, check=False)
+    if r.returncode != 0:
+        print('  the plain apply failed; trying a three-way apply')
+        r = git(['apply', '--3way', '--whitespace=nowarn', PATCH], staging, check=False)
     if r.returncode != 0:
         sys.stderr.write(r.stdout + r.stderr)
-        raise SystemExit(f'port.patch did not apply cleanly: resolve the conflicts in {game} (git status), '
-                         'then run prepare.py --save-patch')
-    git(['add', '-A'], game)
-    git(['-c', 'user.name=prepare', '-c', 'user.email=prepare@localhost', 'commit', '-qm', 'port.patch'], game)
+        raise SystemExit(f'port.patch did not apply cleanly ({game} is unchanged): resolve the conflicts in '
+                         f'{staging} (git status there), then run prepare.py --out {out} --save-patch '
+                         '--tree game.new and build again')
+    git(['add', '-A'], staging)
+    git(['-c', 'user.name=prepare', '-c', 'user.email=prepare@localhost', 'commit', '-qm', 'port.patch'], staging)
 
-    run([sys.executable, '-I', os.path.join(HERE, 'gen_sources.py'), src, game])
+    run([sys.executable, '-I', os.path.join(HERE, 'gen_sources.py'), src, staging])
 
     print('generating retail data from', args.elf)
-    run([sys.executable, '-I', os.path.join(HERE, 'gen_retail_data.py'), '--game', game, '--upstream', src,
+    run([sys.executable, '-I', os.path.join(HERE, 'gen_retail_data.py'), '--game', staging, '--upstream', src,
          '--excluded', EXCLUDED, '--elf', args.elf, '--undefined', SYMBOLS, '--apply',
          '--report', os.path.join(out, 'retail_data_report.txt')])
     if overrides:
         print('applying', overrides)
-        apply_overrides(game, read_overrides(overrides))
+        apply_overrides(staging, read_overrides(overrides))
     else:
         print(f'no overrides file ({args.overrides}): some retail data will be missing at link time')
+    print('updating', game)
+    sync_tree(staging, game)
+    rmtree(staging)
     with open(stamp_path, 'w') as f:
         f.write(stamp)
+    with open(patch_stamp_path, 'w') as f:
+        f.write(file_hash(PATCH))
     print(f'ssx3 sources ready in {game}')
     return 0
 
@@ -256,7 +343,9 @@ def prepare(args):
 def save_patch(args):
     """port.patch from the tree in <out>/game: its changes from base, the generated data left out."""
     out = os.path.abspath(args.out)
-    game, base = os.path.join(out, 'game'), os.path.join(out, 'base')
+    game, base = os.path.join(out, args.tree), os.path.join(out, 'base')
+    if not os.path.isdir(game):
+        raise SystemExit(f'no tree at {game}')
     scratch = os.path.join(out, 'save-patch')
     if os.path.exists(scratch):
         shutil.rmtree(scratch)
@@ -290,6 +379,10 @@ def save_patch(args):
         f.writelines(lines)
     shutil.rmtree(scratch)
     print(f'wrote {os.path.relpath(PATCH, REPO)} ({sum(1 for l in lines if l.startswith("diff --git"))} files)')
+    # The tree and port.patch agree again (the build's pulled-patch warning goes quiet).
+    if args.tree == 'game':
+        with open(os.path.join(out, 'patch.stamp'), 'w') as f:
+            f.write(file_hash(PATCH))
     return 0
 
 
@@ -301,6 +394,7 @@ def main():
     ap.add_argument('--overrides', default=DEFAULT_OVERRIDES)
     ap.add_argument('--force', action='store_true')
     ap.add_argument('--save-patch', action='store_true')
+    ap.add_argument('--tree', default='game', help='the folder in --out that --save-patch reads (default game)')
     args = ap.parse_args()
     if args.save_patch:
         return save_patch(args)
