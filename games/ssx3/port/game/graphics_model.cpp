@@ -14,13 +14,16 @@
 //   second block
 //     UNPACK V3-16 (masked)    per vertex: the normal (lit models, whose chains are the model's own)
 //  or UNPACK V4-5              per vertex: the prelit RGBA5551 colour (the instance's own chains)
+//   further blocks            UNPACK V3-16: a prelit batch's normals, from the model, for its reflection pass
 //   MSCAL                      cPS2ChunkResolve wrote it into the last qword
 //
 // Natively each chain is decoded once into vertex and strip arrays (cached by its address, checked against its
 // first bytes in case the memory is reused), and each draw transforms the vertices on the CPU with the mesh
 // matrix RenderModel built, maps them through the clip matrix and queues triangle strips with the draw state
 // retail set. Lit models (instance flag 0x4000) are lit by the instance's irradiance (getInstanceLights) at the
-// vertex normals; reflective materials get a second pass with the reflection map; the deferred texture buckets aren't used (their
+// vertex normals; reflective materials get a second pass with the reflection map. Colours and coordinates follow the
+// PS2's program (draw type 3's image at 0x435BD0: 0x8B8 lights, 0xCE8 makes the reflection's coordinates, 0x2710 is
+// the second pass, which reuses the first one's colours). The deferred texture buckets aren't used (their
 // draw states are set directly).
 #include "../core/sys_alloc.h"
 #include "common.h"
@@ -58,7 +61,8 @@ struct ModelVertex {
 struct ModelBatch {
     port::sys_vector<ModelVertex> vertices;
     port::sys_vector<int> strips;
-    bool lit = false;      // normals given
+    bool lit = false;      // lit by its normals
+    bool normals = false;  // normals given (a prelit batch's are for the reflection pass only)
     bool coloured = false; // colours given
 };
 
@@ -90,6 +94,8 @@ struct Decoder {
     ModelBatch cur;
     bool started = false;
     int positions = 0; // V3-16 unpacks seen in this batch: the first is the position, the second the normal
+    int lateNormals = 0;     // normal blocks seen after the last batch
+    bool oneBuffer = false;  // the shared packet that flushes the first pass was seen: only the last batch is meant
 
     void finish()
     {
@@ -101,18 +107,38 @@ struct Decoder {
         positions = 0;
     }
 
+    // Normals sent after their batch ran (cPS2ChunkResolve::resolveInstanceChain): the VU held the last batch, or the
+    // last two in its two buffers, and the blocks come in the batches' order.
+    void late_normals(int num, const unsigned char* d)
+    {
+        const int held = oneBuffer ? 1 : 2;
+        int index = (int)out->batches.size() - held + lateNormals++;
+        if (index < 0 || index >= (int)out->batches.size()) return;
+        ModelBatch& batch = out->batches[index];
+        if (batch.normals || num < (int)batch.vertices.size()) return;
+        for (size_t i = 0; i < batch.vertices.size(); i++) {
+            for (int k = 0; k < 3; k++) batch.vertices[i].normal[k] = rd<int16_t>(d + i * 6 + k * 2);
+        }
+        batch.normals = true;
+    }
+
     void unpack(int vn, int vl, int num, const unsigned char* d)
     {
         if (vn == 3 && vl == 0 && num >= 2) { // the batch header
             finish();
             started = true;
+            lateNormals = 0;
+            oneBuffer = false;
             int vertices = (int)(rd<uint32_t>(d + 24));
             if (vertices < 0 || vertices > 256) vertices = 0;
             cur.vertices.resize(vertices);
             cur.strips.reserve(32);
             return;
         }
-        if (!started) return;
+        if (!started) {
+            if (vn == 2 && vl == 1) late_normals(num, d);
+            return;
+        }
         int n = num < (int)cur.vertices.size() ? num : (int)cur.vertices.size();
         if (vn == 1 && vl == 2) { // V2-8: strip lengths
             for (int i = 0; i < num; i++) cur.strips.push_back(d[i * 2]);
@@ -126,7 +152,7 @@ struct Decoder {
                 int16_t* dst = positions == 0 ? cur.vertices[i].pos : cur.vertices[i].normal;
                 for (int k = 0; k < 3; k++) dst[k] = rd<int16_t>(d + i * 6 + k * 2);
             }
-            if (positions == 1) cur.lit = true;
+            if (positions == 1) cur.lit = cur.normals = true;
             positions++;
         } else if (vn == 3 && vl == 3) { // V4-5: colours
             for (int i = 0; i < n; i++) cur.vertices[i].colour = rd<uint16_t>(d + i * 2);
@@ -158,6 +184,7 @@ struct Decoder {
             } else if (cmd == 0x4A) {
                 p += (num ? num : 256) * 8;
             } else if (cmd == 0x14 || cmd == 0x15 || cmd == 0x17) {
+                if (!started && lateNormals == 0) oneBuffer = true;
                 finish();
             }
         }
@@ -217,9 +244,10 @@ void fill_chain(const port::gfx::VertexJob& job, Vertex* v)
     const float unit = 1.0f / 32767.0f;
     const port::gfx::Rows clip = port::gfx::load_rows(job.clip);
     const port::gfx::Rows turn = port::gfx::load_rows(job.turn);
+    const port::gfx::Rows reflect = port::gfx::load_rows(job.uv); // the reflection pass's, in place of a UV matrix
     const float alpha = job.alpha;
     for (const ModelBatch& batch : chain.batches) {
-        if (job.reflect && !batch.lit) continue;
+        if (job.reflect && !batch.normals) continue;
         int first = 0;
         for (int len : batch.strips) {
             if (len < 3 || first + len > (int)batch.vertices.size()) {
@@ -231,21 +259,14 @@ void fill_chain(const port::gfx::VertexJob& job, Vertex* v)
                 _mm_storeu_ps(&v[i].x, port::gfx::transform(clip, mv.pos[0] * unit, mv.pos[1] * unit, mv.pos[2] * unit));
                 if (job.reflect) {
                     float n[4];
-                    _mm_storeu_ps(n, port::gfx::rotate(turn, mv.normal[0] * unit, mv.normal[1] * unit, mv.normal[2] * unit));
-                    float length = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-                    if (length > 1e-6f) {
-                        n[0] /= length;
-                        n[1] /= length;
-                    }
+                    _mm_storeu_ps(n, port::gfx::rotate(reflect, mv.normal[0] * unit, mv.normal[1] * unit, mv.normal[2] * unit));
                     v[i].s = 0.5f + 0.5f * n[0];
                     v[i].t = 0.5f - 0.5f * n[1];
-                    v[i].r = v[i].g = v[i].b = 128.0f;
-                    v[i].a = 128.0f * alpha;
-                    continue;
+                } else {
+                    v[i].s = mv.st[0] * (1.0f / 4096.0f);
+                    v[i].t = mv.st[1] * (1.0f / 4096.0f);
                 }
-                v[i].s = mv.st[0] * (1.0f / 4096.0f);
-                v[i].t = mv.st[1] * (1.0f / 4096.0f);
-                if (job.hasUv) {
+                if (job.hasUv && !job.reflect) {
                     // The UV scroll modifier's texture matrix (row vectors: (s, t, 0, 1) times it).
                     const float s = v[i].s, t = v[i].t;
                     v[i].s = s * job.uv[0][0] + t * job.uv[1][0] + job.uv[3][0];
@@ -261,7 +282,7 @@ void fill_chain(const port::gfx::VertexJob& job, Vertex* v)
                 } else if (batch.lit) {
                     const __m128 n = port::gfx::rotate(turn, mv.normal[0] * unit, mv.normal[1] * unit, mv.normal[2] * unit);
                     if (job.hasIrradiance) {
-                        _mm_storeu_ps(&v[i].r, port::gfx::colour_lanes(port::gfx::irradiance_lanes(job.irradiance, n), 256.0f));
+                        _mm_storeu_ps(&v[i].r, port::gfx::colour_lanes(port::gfx::irradiance_lanes(job.irradiance, n), 128.0f));
                     } else {
                         float d[4];
                         _mm_storeu_ps(d, n);
@@ -279,9 +300,9 @@ void fill_chain(const port::gfx::VertexJob& job, Vertex* v)
 }
 
 // Queues a decoded chain through matrix (the mesh matrix with the vertex scale) and world (for the normals).
-// With reflect set, it queues the reflection pass instead: the lit batches only (they carry normals), with the
+// With reflect set, it queues the reflection pass instead: the batches with normals, with the
 // sphere-map coordinates of the view-space normal (retail's reflectTex, reflect times gModelViewMatrix:
-// u = 0.5 + 0.5 x, v = 0.5 - 0.5 y) and a plain vertex colour.
+// u = 0.5 + 0.5 x, v = 0.5 - 0.5 y) and the first pass's colours.
 void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& matrix, const t4Matrix& world,
                 float alpha, const float (*irradiance)[4], const t4Matrix* reflect = 0, const t4Matrix* uvMatrix = 0)
 {
@@ -291,7 +312,7 @@ void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& 
     lengths.clear();
     int total = 0;
     for (const ModelBatch& batch : chain.batches) {
-        if (reflect && !batch.lit) continue;
+        if (reflect && !batch.normals) continue;
         int first = 0;
         for (int len : batch.strips) {
             if (len >= 3 && first + len <= (int)batch.vertices.size()) {
@@ -309,11 +330,11 @@ void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& 
     job.run = &fill_chain;
     job.chain = &chain;
     for (int i = 0; i < 4; i++) _mm_storeu_ps(job.clip[i], clip.r[i]);
-    memcpy(job.turn, reflect ? reflect->Matrix.M : world.Matrix.M, sizeof(job.turn));
+    memcpy(job.turn, world.Matrix.M, sizeof(job.turn));
     job.alpha = alpha;
     job.reflect = reflect != 0;
     job.hasUv = uvMatrix != 0;
-    if (uvMatrix) memcpy(job.uv, uvMatrix->Matrix.M, sizeof(job.uv));
+    if (reflect || uvMatrix) memcpy(job.uv, (reflect ? reflect : uvMatrix)->Matrix.M, sizeof(job.uv));
     job.hasIrradiance = irradiance != 0;
     if (irradiance) memcpy(job.irradiance, irradiance, sizeof(job.irradiance));
     port::gfx::add_vertex_job(job);
@@ -322,8 +343,9 @@ void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& 
 } // namespace
 
 // Retail's RenderModel with the packets replaced by native draws: the same clipping, mesh matrices and per-context
-// draw state; each context's chain is decoded and drawn through its mesh matrix. Retail drew a context twice when
-// alpha < 1 (once into the depth buffer only); here it's drawn once, blended.
+// draw state; each context's chain is decoded and drawn through its mesh matrix. A context with alpha < 1 is drawn
+// twice, as retail: into the depth buffer only, then blended. Retail's second draw ignored the texture's own alpha, which
+// made faint boxes of cut-out textures; here it counts.
 void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMaterialBlockRecord* materials,
                                   const t4Matrix& transform, float alpha, const t4Matrix* animMats,
                                   const t4Matrix* animMats2, int flags)
@@ -465,7 +487,7 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
             default: m_pCurrentDrawState->textureClampMode(0); break;
             }
             sDrawState* st = m_pCurrentDrawState;
-            bool blended = alpha < 1.0f;
+            bool blended = false;
             if (model->m_iFlags & 8) {
                 blended = true;
             } else {
@@ -506,12 +528,25 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
             const unsigned char* chain =
                 ps2_ptr_cast<const unsigned char*>(context->m_iPacketData + packetData);
             const DecodedChain* dc = decode_chain(chain);
+            const bool fading = alpha < 1.0f;
+            if (fading) {
+                PushDrawState();
+                sDrawState* fs = m_pCurrentDrawState;
+                fs->alphaSortMode(2);
+                fs->alphaSortRef(port::gfx::sort_key(this, *reinterpret_cast<const t4Vector*>(matrix.Matrix.M[3])));
+                fs->blendMode(3); // only the depth
+                draw_chain(this, *dc, matrix, world, 1.0f, irradiance, 0, uvMatrix);
+                fs->depthTestMode(1);
+                fs->alphaTestMode(0);
+                fs->blendMode((model->m_iFlags & 8) ? 7 : 5);
+            }
             draw_chain(this, *dc, matrix, world, alpha, irradiance, 0, uvMatrix);
+            if (fading) PopDrawState();
             // The reflection pass: retail's VU1 program drew the reflective materials (0x200000, 0x600000) a second
             // time with texture 1 in the second context's blend (2: added; 0x11: added by the destination alpha).
             int reflectKind = matFlags & 0x600000;
             int reflectTex = m_pCurrentDrawState->m_textureState.m_texid[1];
-            if (reflective && lit && reflectTex >= 0 && (reflectKind == 0x200000 || reflectKind == 0x600000)) {
+            if (reflective && reflectTex >= 0 && (reflectKind == 0x200000 || reflectKind == 0x600000)) {
                 PushDrawState();
                 sDrawState* rs = m_pCurrentDrawState;
                 rs->m_textureState.m_texid[0] = reflectTex;

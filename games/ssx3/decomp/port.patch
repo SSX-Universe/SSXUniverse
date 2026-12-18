@@ -9567,6 +9567,22 @@ index 3a9202d..857ac99 100644
  char D_004A17C8[] = "06title";
  char D_004A17D0[] = "tReal";
  
+diff --git a/src/fe/hudradar.cpp b/src/fe/hudradar.cpp
+index 151ac75..4167826 100644
+--- a/src/fe/hudradar.cpp
++++ b/src/fe/hudradar.cpp
+@@ -76,7 +76,11 @@ void cHUDRiderPart::setRect(const tRect& rect, const tRect& area)
+     } else {
+         textHeight = 30.0f;
+     }
++#ifdef SSX3_PORT
++    float arrowHeight = gRadarIcons[4].Height; // PORT: what D_004C8CA0 is on the PS2
++#else
+     float arrowHeight = D_004C8CA0[0];
++#endif
+     PercentPos = t2Vector(area.X + area.W * 0.5f, (area.Y + area.H) - textHeight);
+     AheadArrowY = area.Y;
+     BehindArrowY = area.Y + area.H - textHeight - arrowHeight;
 diff --git a/src/fe/messagecenter.cpp b/src/fe/messagecenter.cpp
 index e979d53..27a0b3c 100644
 --- a/src/fe/messagecenter.cpp
