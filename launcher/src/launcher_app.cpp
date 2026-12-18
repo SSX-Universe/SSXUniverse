@@ -59,6 +59,12 @@ void LauncherApp::OpenSettings(SettingsPage page) {
   focusOnEnter_ = true;
 }
 
+bool LauncherApp::ToggleUnstartedGames() {
+  if (screen_ != Screen::Main || DialogOpen()) return false;
+  main_.SetShowUnstarted(!main_.ShowsUnstarted());
+  return true;
+}
+
 void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats) {
   gameMenuName_ = std::move(gameName);
   cheats_ = std::move(cheats);

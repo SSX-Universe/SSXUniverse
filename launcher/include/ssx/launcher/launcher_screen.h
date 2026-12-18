@@ -5,6 +5,7 @@
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
 
+#include <utility>
 #include <vector>
 
 namespace ssx::launcher {
@@ -33,6 +34,10 @@ public:
   const std::vector<GameEntry>& Entries() const { return entries_; }
   std::vector<GameEntry>& MutableEntries() { return entries_; }
 
+  // Whether games whose work hasn't begun (GameEntry::started) are listed. They start listed.
+  void SetShowUnstarted(bool show);
+  bool ShowsUnstarted() const { return showUnstarted_; }
+
 private:
   struct Frame;
   void DrawBackground(Frame& f);
@@ -45,6 +50,9 @@ private:
   std::vector<GameEntry> entries_;
   ui::Theme theme_;
   int selected_ = 0;
+  std::vector<std::pair<size_t, GameEntry>> hidden_;  // the entries left out, with their places in the full list
+  bool showUnstarted_ = true;
+  bool refocus_ = false;  // the rows moved: put the focus back on the selected one
 };
 
 }  // namespace ssx::launcher

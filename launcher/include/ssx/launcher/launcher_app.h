@@ -69,6 +69,9 @@ public:
   // Each game's own options for the Settings > Games page, from the game modules.
   void SetGameOptions(std::vector<GameOptionList> lists) { settingsScreen_.SetGameOptions(std::move(lists)); }
   LauncherScreen& Main() { return main_; }
+  // Lists or leaves out the games whose work hasn't begun, here and in the settings' game tabs. Only on the main
+  // screen (the app's U key); returns whether it did.
+  bool ToggleUnstartedGames();
   SettingsScreen& SettingsUi() { return settingsScreen_; }
   OnlineScreen& OnlineUi() { return online_; }
   EventLobbyScreen& LobbyUi() { return lobby_; }

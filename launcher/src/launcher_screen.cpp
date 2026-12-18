@@ -52,12 +52,37 @@ void LauncherScreen::Select(int index) {
   if (index >= 0 && index < static_cast<int>(entries_.size())) selected_ = index;
 }
 
+void LauncherScreen::SetShowUnstarted(bool show) {
+  if (show == showUnstarted_) return;
+  showUnstarted_ = show;
+  const std::string selectedId = entries_.empty() ? std::string() : entries_[static_cast<size_t>(selected_)].id;
+  if (show) {
+    // In order, so each place counts the ones put back before it.
+    for (auto& [place, entry] : hidden_) entries_.insert(entries_.begin() + static_cast<std::ptrdiff_t>(place), std::move(entry));
+    hidden_.clear();
+  } else {
+    std::vector<GameEntry> kept;
+    for (size_t i = 0; i < entries_.size(); ++i) {
+      if (entries_[i].started) kept.push_back(std::move(entries_[i]));
+      else hidden_.emplace_back(i, std::move(entries_[i]));
+    }
+    entries_ = std::move(kept);
+  }
+  selected_ = 0;
+  for (size_t i = 0; i < entries_.size(); ++i) {
+    if (entries_[i].id == selectedId) selected_ = static_cast<int>(i);
+  }
+  refocus_ = true;
+}
+
 LauncherResult LauncherScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   Frame f{detail::MakeFrame(ui, canvas)};
   LauncherResult result;
   if (entries_.empty()) return result;
 
   ui.SetDefaultFocus(ui::HashId("row", selected_));
+  if (refocus_) ui.SetFocus(ui::HashId("row", selected_));
+  refocus_ = false;
 
   DrawBackground(f);
   DrawGameList(f);

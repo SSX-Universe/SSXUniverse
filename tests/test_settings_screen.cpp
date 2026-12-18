@@ -378,6 +378,27 @@ struct FakeLibrary {
 };
 }  // namespace
 
+SSX_TEST(UnstartedGamesHideAndComeBackInPlace) {
+  AppHarness h;
+  h.app->Main().Select(2);  // SSX 3
+  h.Frame();
+  CHECK(h.app->ToggleUnstartedGames());
+  h.Frame();
+  CHECK_EQ(h.app->Main().Entries().size(), size_t{2});
+  CHECK_EQ(h.app->Main().Entries()[0].id, std::string("ssx3"));
+  CHECK_EQ(h.app->Main().Entries()[1].id, std::string("online"));
+  CHECK_EQ(h.app->Main().Selected(), 0);
+  h.app->OpenSettings(SettingsPage::Games);
+  h.Frame();
+  CHECK(!h.app->ToggleUnstartedGames());  // only on the main screen
+  AppHarness again;
+  again.app->Main().SetShowUnstarted(false);
+  again.app->Main().SetShowUnstarted(true);
+  const auto full = CreateDefaultCatalog();
+  CHECK_EQ(again.app->Main().Entries().size(), full.size());
+  for (size_t i = 0; i < full.size(); ++i) CHECK_EQ(again.app->Main().Entries()[i].id, full[i].id);
+}
+
 SSX_TEST(InstallControllerUninstallsOffTheUiThread) {
   FakeLibrary lib;
   InstallController installer(lib.root.string(), {&games::ssx3::Importer()});

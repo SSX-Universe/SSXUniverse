@@ -19,6 +19,7 @@ struct GameEntry {
   EntryKind kind = EntryKind::Game;
   InstallState state = InstallState::NotInstalled;
   float progress = 0.0f;  // 0..1, meaningful while Copying or Unpacking
+  bool started = true;       // false: work on hosting it hasn't begun; the list leaves it out until asked (U)
   bool available = true;  // false: cannot be launched yet; `unavailableReason` says why
   std::string unavailableReason;
   std::string versionLabel;  // installed version, e.g. "PlayStation 2 · NTSC-U"

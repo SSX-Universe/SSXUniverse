@@ -68,6 +68,7 @@ struct Options {
   std::vector<std::pair<int, std::string>> gameMenuKeys;  // scripted menu navigation: (frame, --keys name) (testing)
   bool background = false;     // the window is never shown and never takes the focus (testing)
   bool mute = false;           // a running game plays no sound (testing)
+  bool allGames = false;       // list the games whose work hasn't begun too (U toggles it)
   bool showFps = false;        // the frame-rate counter starts shown (F3 toggles it; testing)
   std::vector<std::pair<std::string, std::string>> gameOptions;  // passed to the game as its options (testing)
   int renderScale = 3;         // a running game's frame is drawn this many times its own size
@@ -102,6 +103,7 @@ void PrintUsage() {
       "  --render-scale=N        draw a running game at N times its own resolution (1-8, default 3)\n"
       "  --background            never show the window or take the focus (for test runs)\n"
       "  --mute                  a running game plays no sound\n"
+      "  --all-games             list the games that aren't started yet (U toggles it)\n"
       "  --fps                   show the frame-rate counter (F3 toggles it)\n"
       "  --game-option=KEY=VAL   give the game this option, over its saved one (testing; e.g. SSX 3's\n"
       "                          quick_race=1 starts a race on Snow Jam at once)");
@@ -171,6 +173,8 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.background = true;
     } else if (arg == "--mute") {
       opt.mute = true;
+    } else if (arg == "--all-games") {
+      opt.allGames = true;
     } else if (arg == "--fps") {
       opt.showFps = true;
     } else if (StartsWith(arg, "--game-option=", v)) {
@@ -446,6 +450,7 @@ int Run(const Options& opt) {
     app.SetGameOptions({std::move(ssx3Options)});
   }
   if (!opt.installPath.empty()) app.OnFileDropped(opt.installPath);
+  app.Main().SetShowUnstarted(opt.allGames);
   if (opt.select >= 0) app.Main().Select(opt.select);
   if (opt.settingsPage) app.OpenSettings(*opt.settingsPage);
   if (opt.openOnline) app.OpenOnline();
@@ -763,6 +768,7 @@ int Run(const Options& opt) {
     for (const platform::Event& e : events) {
       if (e.type == platform::EventType::Quit) running = false;
       else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
+      else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::U && !e.repeat && app.ToggleUnstartedGames()) {}
       else if (e.type == platform::EventType::FileDropped) app.OnFileDropped(e.path);
       else if (e.type == platform::EventType::FileChosen) app.OnFileChosen(e.path);
       else if (!opt.keys.empty() && (e.type == platform::EventType::MouseMove || e.type == platform::EventType::MouseButtonDown ||
