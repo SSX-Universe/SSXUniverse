@@ -1,0 +1,82 @@
+// The game's update rate (Settings > Games > Frame rate, port/game/tick.cpp).
+//
+// The PS2 game updates 60 times a second and most of its code has that built in: a 1/60 s step, or an amount per
+// update. The port can update races more often, so the game code spells those with the helpers below; at 60 they
+// give the original values exactly. Which places needed it was worked out with the help of the tick-rate tables in
+// https://github.com/andersfischernielsen/ssx3-decomp (docs/plans/tick, MIT licence).
+//
+// Counters the rest of the game reads as time (cAI::AITick and EventTimerTick, so race times, time limits and
+// records) stay in 60ths of a second: they count only on updates where tickFrame60() is true, and so do scripts,
+// the race's states and the replay. The front end always updates at 60.
+#ifndef PS2_TICK_H
+#define PS2_TICK_H
+
+extern int port_tick_hz;       // updates a second, 60 or more (it needn't be a multiple of 60)
+extern float port_tick_dt;     // 1 / port_tick_hz
+extern float port_tick_scale;  // 60 / port_tick_hz
+extern bool port_tick_frame60; // this update starts a new 60th of a second
+
+// The time step, in seconds.
+#define TICK_DT port_tick_dt
+
+// True once every 60th of a second: for code that counts frames or has to run at the original rate.
+static inline bool tickFrame60() { return port_tick_frame60; }
+// An amount added per 60 Hz update, for this update.
+static inline float tickStep(float amount) { return amount * port_tick_scale; }
+// A factor applied per 60 Hz update (x *= keep, or x = keep * x + (1 - keep) * target).
+static inline float tickKeep(float keep)
+{
+    return port_tick_scale == 1.0f ? keep : powf(keep, port_tick_scale);
+}
+// The part of the way to a target covered per 60 Hz update (x += part * (target - x)).
+static inline float tickPart(float part) { return port_tick_scale == 1.0f ? part : 1.0f - tickKeep(1.0f - part); }
+// A number of 60 Hz frames as updates, for counters that count updates.
+static inline int tickFrames(int frames) { return frames * port_tick_hz / 60; }
+
+// A counter kept by one object that is due once per 60 Hz frame, starting at once (unlike tickFrame60, whose frames
+// are the same for all).
+struct tTickGate {
+    int mWait = 0; // in 1 / (60 * port_tick_hz) s: an update is 60 of them, a 60 Hz frame port_tick_hz
+    bool due()
+    {
+        if (mWait > 0) {
+            mWait -= 60;
+            if (mWait > 0) return false;
+        }
+        mWait += port_tick_hz;
+        return true;
+    }
+};
+
+// cAppMan::mainLoop: before each update. The load screens: whether a race (its rate from the setting) or the front
+// end (60) is next.
+void port_tick_begin_update();
+void port_tick_race(bool race);
+
+// For code that runs per drawn frame: whether a 60th of a second has begun since it last asked.
+bool port_tick_new_frame60();
+
+// The replay saves and restores the game at whole seconds: this makes the current update the start of a 60 Hz frame,
+// so playback has its 60 Hz frames where recording had them.
+void port_tick_align();
+
+// The pads, for code that only runs on the 60 Hz frames: between begin and end their buttons also show the presses of
+// the updates since the last one.
+void port_tick_pads_begin();
+void port_tick_pads_end();
+
+// The benchmark mode (port/game/profile.cpp). The game thread says what it is doing; port_profile_stage returns what it
+// did before. port_uncapped: draw the race again now instead of waiting for the next update.
+enum {
+    kProfileIdle,
+    kProfileUpdate, // the game's update
+    kProfileDraw,   // its drawing code
+    kProfileBuild,  // sorting and building the host's frame
+    kProfileHost,   // handing the frame over: the launcher plays it into GPU commands
+    kProfileStages
+};
+int port_profile_stage(int stage);
+void port_profile_frame();
+bool port_uncapped();
+
+#endif // PS2_TICK_H

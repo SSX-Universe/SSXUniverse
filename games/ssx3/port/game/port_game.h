@@ -58,5 +58,7 @@ const char* save_directory();
 // Whether a Settings > Games option of this game is on now ("true"; the player may change it while the game runs),
 // or fallback when the host doesn't have it.
 bool option_on(const char* key, bool fallback);
+// The same for an option whose value is a number.
+int option_int(const char* key, int fallback);
 
 } // namespace port

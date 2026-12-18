@@ -20,10 +20,12 @@ const std::vector<Option>& Options() {
       // Keep the whole mountain loaded instead of streaming it in sections, as the PS2 had
       // to; uses more memory and makes moving between areas seamless.
       {"load_entire_mountain", "Load entire mountain", false},
-      // Draw frames between the game's 60 updates a second, with cameras, riders and scenery
-      // moved partway between the last two updates, so the picture is as smooth as the display
-      // allows. The game itself still runs at 60; the picture is one update (16 ms) behind.
-      {"frame_interpolation", "Frame interpolation", false},
+      // How often a race updates, and so how many frames a second it can show. The PS2 ran at
+      // 60; menus stay there. Read as each race loads.
+      {"frame_rate", "Frame rate in races", false, {{"60", "60 (original)"}, {"120", "120"}, {"144", "144"}, {"165", "165"}, {"240", "240"}}, "60"},
+      // For measuring performance: draws as many frames as the machine can, with no new
+      // movement between updates, and logs where the time goes. Needs V-Sync off.
+      {"uncapped", "Uncapped drawing (benchmark)", false},
       // Shorten the loading when taking a lift or the transport between peaks.
       {"quick_transport", "Quick transport loading", false},
   };

@@ -250,12 +250,6 @@ inline void set_field(int& word, int shift, int width, int value)
 // included, is that irradiance at the skinned normal clamped to 0..255 (MAX with 0, MINI with I = 255, FTOI0). The
 // alpha is the irradiance's fourth channel: under HIGHLIGHT2 it is added to the colour, a sheen from the game's own
 // lighting rather than a separate specular term.
-float char_light(float value)
-{
-    float v = value * 255.0f;
-    return v < 0.0f ? 0.0f : v > 255.0f ? 255.0f : v;
-}
-
 // Queues one decoded chain skinned with the track's matrices. With viewTurn set (the view's rotation), it queues the
 // reflection pass instead: the same strips and the same lit colours at the sphere-map coordinates of the view-space
 // normal. The program's reflection routine (0xB58) rewrites only each vertex's s and t, to 0.5 + (E * N * n).xy with
@@ -263,30 +257,54 @@ float char_light(float value)
 void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix* matrices, const tMpfMatrixBlock& block,
                 float alpha, const t4Matrix* viewTurn = 0)
 {
+    // One draw of many strips, as graphics_model.cpp's.
+    static std::vector<int> lengths;
+    lengths.clear();
+    int total = 0;
     for (const CharBatch& batch : chain.batches) {
+        int first = 0;
+        for (int len : batch.strips) {
+            if (len >= 3 && first + len <= (int)batch.vertices.size()) {
+                lengths.push_back(len);
+                total += len;
+            }
+            first += len;
+        }
+    }
+    if (total == 0) return;
+    Vertex* v = port::gfx::queue_strips(gm, true, total, lengths.data(), (int)lengths.size());
+    const port::gfx::ClipMap cm = port::gfx::clip_map(gm);
+    const port::gfx::Rows clip = port::gfx::load_rows(cm.m);
+    const float alphaScale = alpha / 128.0f;
+    for (const CharBatch& batch : chain.batches) {
+        // The batch's bones: to world (for the normals) and on to clip space.
+        port::gfx::Rows bone[256], boneClip[256];
+        const int bones = block.Count < 256 ? block.Count : 256;
+        bool ready[256] = {};
         int first = 0;
         for (int len : batch.strips) {
             if (len < 3 || first + len > (int)batch.vertices.size()) {
                 first += len;
                 continue;
             }
-            Vertex* v = port::gfx::queue_draw(gm, port::gfx::kTriangleStrip, true, len);
-            const port::gfx::ClipMap cm = port::gfx::clip_map(gm);
             for (int i = 0; i < len; i++) {
                 const CharVertex& cv = batch.vertices[first + i];
-                int slot = cv.slot < block.Count ? cv.slot : 0;
-                const t4Matrix& m = matrices[block.Ids[slot]];
-                t4Vector p = m * t4Vector(cv.pos[0], cv.pos[1], cv.pos[2], 1.0f);
-                port::gfx::clip_apply(cm, p, v[i]);
-                t4Vector n = m * t4Vector(cv.normal[0], cv.normal[1], cv.normal[2], 0.0f);
-                float e[4];
-                port::gfx::irradiance_at(reinterpret_cast<const float (*)[4]>(&gm->mIrradiance), n, e);
-                v[i].r = char_light(e[0]);
-                v[i].g = char_light(e[1]);
-                v[i].b = char_light(e[2]);
-                v[i].a = char_light(e[3]) * (alpha / 128.0f);
+                const int slot = cv.slot < bones ? cv.slot : 0;
+                if (!ready[slot]) {
+                    ready[slot] = true;
+                    bone[slot] = port::gfx::load_rows(matrices[block.Ids[slot]].Matrix.M);
+                    boneClip[slot] = port::gfx::multiply(bone[slot], clip);
+                }
+                _mm_storeu_ps(&v[i].x, port::gfx::transform(boneClip[slot], cv.pos[0], cv.pos[1], cv.pos[2]));
+                const __m128 normal = port::gfx::rotate(bone[slot], cv.normal[0], cv.normal[1], cv.normal[2]);
+                _mm_storeu_ps(&v[i].r, port::gfx::colour_lanes(
+                                           port::gfx::irradiance_lanes(reinterpret_cast<const float (*)[4]>(&gm->mIrradiance), normal),
+                                           255.0f));
+                v[i].a *= alphaScale;
                 if (viewTurn) {
-                    t4Vector vn = *viewTurn * n;
+                    float nf[4];
+                    _mm_storeu_ps(nf, normal);
+                    t4Vector vn = *viewTurn * t4Vector(nf[0], nf[1], nf[2], 0.0f);
                     v[i].s = 0.5f + 0.5f * vn.x;
                     v[i].t = 0.5f - 0.5f * vn.y;
                 } else {
@@ -294,6 +312,7 @@ void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix* 
                     v[i].t = cv.t;
                 }
             }
+            v += len;
             first += len;
         }
     }
@@ -484,8 +503,6 @@ void cPS2GraphicsMan::DrawCharModel(const tMdfModelHeader* header, const char* d
             // pairs with their target blocks); a material with neither flag isn't drawn here.
             int keys = (material->Flags & 1) ? 1 : (material->Flags & 0x100) ? track.NumKeys : 0;
             for (int k = 0; k < keys; k++) {
-                port::gfx::draw_ident =
-                    port::gfx::make_ident((uint64_t)(uintptr_t)header, (uint64_t)i, ((uint64_t)t << 16) | (uint64_t)k);
                 const unsigned char* chain =
                     ps2_ptr_cast<const unsigned char*>(track.Keys[k].Unknown0);
                 const DecodedChain* dc = decode_chain(chain);
@@ -541,7 +558,6 @@ void cPS2GraphicsMan::DrawCharModel(const tMdfModelHeader* header, const char* d
         refIndex += material->NumTracks;
     }
     port::gfx::draw_tag = 0;
-    port::gfx::draw_ident = 0;
     PopDrawState();
     m_pCurrentDrawState->clearUnknown0Bits6();
     m_pCurrentDrawState->clearUnknownC();

@@ -159,7 +159,7 @@ Goal: SSX 3 running as a hosted module. It goes first because its decomp is the 
 - [~] Renderer shim: cover the original hardware's rendering features on top of the RHI. Done: textures and render targets, the GS blend modes, alpha and depth tests, table fog, tint, screen grabs, all at a chosen multiple of the game's resolution (`--render-scale`, default 3). Rider shadows fall on the course surface (the shadow level of detail's vertex format decoded, the pass drawn right after its patch, a quarter darker as on the PS2) but not yet on props such as the start gate; mixed-detail patch edges are stitched to their neighbours; board trails are depth tested. SSX3AR's other gaps remain: snow sparkles, patch reflections, morph targets, bloom, the screen fade, some HUD textures and fonts, and rider lighting (its scale and highlight are guesses). The intro movies play, decoded natively from their MPEG-2 video
 - [x] Audio, input, timing and save-data shims (from SSX3AR; saves go to `<user data>/Saves/ssx3`)
 - [x] Boot to menu, then boot to a playable event: Play on the SSX 3 entry starts the game, and Peak 1 races run at 60 fps on Direct3D 12 and Vulkan (Windows, Debug launcher). Leave with Escape, or Back and Start held for a second
-- [ ] Render faster than the game's 60 Hz tick, widescreen, and the VU0 culling SSX3AR skips
+- [~] Run faster than the game's 60 Hz tick (races update at 60 to 240, Settings > Games), widescreen, and the VU0 culling SSX3AR skips
 - [ ] Track decomp completeness and document what is and is not working
 
 Exit criteria: SSX 3 starts from the launcher with the user's own data and reaches gameplay on the Tier 1 platforms. Host API gaps found along the way are fixed in the API, not worked around in the shim.

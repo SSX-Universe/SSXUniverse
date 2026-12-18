@@ -605,9 +605,6 @@ int port::run_game(int argc, char** argv)
     // static outlives a launch while the module stays loaded.
     const char* skip = getenv("SSX3AR_SKIP_INTROS");
     cRealFE::mMovieList = skip && strcmp(skip, "1") == 0 ? 0 : 7;
-    // Settings > Games > Frame interpolation (SSX3AR_FRAME_INTERPOLATION, set by the module from the option).
-    const char* interp = getenv("SSX3AR_FRAME_INTERPOLATION");
-    port::gfx::set_interpolation(interp && strcmp(interp, "1") == 0);
     PORT_LOGI("system initialised; starting the game");
     return cAppMan::getAppMan()->run(port::create_execution_man(), argc, argv);
 }

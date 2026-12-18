@@ -39,9 +39,6 @@ struct Vertex {
     float s, t;
     float r, g, b, a;
     float s1, t1; // light map coordinates, for draws queued with lightmap_next set
-    // The point in world space, for the AR eyes (clip_vertex fills it); ww 0 for vertices with no world position
-    // (GS-direct and screen-space draws: the HUD, menus, full-screen effects).
-    float wx = 0, wy = 0, wz = 0, ww = 0;
 };
 
 enum Primitive {
@@ -101,22 +98,26 @@ extern bool late_next;
 extern int dest_alpha_next;
 // The GS's FBA for the next draws to the frame: the alpha they write has its top bit set.
 extern bool fba_next;
-// Who the next draws belong to (a patch, a model instance's mesh, a rider's part), for frame interpolation: a draw
-// is matched with the previous update's draw of the same identity, state and size, the n-th with the n-th. 0 when
-// the drawer doesn't say; such draws are matched by their order among draws of the same state and size, and moved
-// only when they moved a little (interpolate_frames).
-extern uint64_t draw_ident;
-// An identity from a pointer and two small numbers (or any three values), never 0.
-inline uint64_t make_ident(uint64_t a, uint64_t b, uint64_t c)
-{
-    uint64_t h = a * 0x9E3779B97F4A7C15ull;
-    h ^= (b + 0x632BE59BD9B4E019ull + (h << 6) + (h >> 2));
-    h ^= (c + 0x8CB92BA72F3D8DD7ull + (h << 6) + (h >> 2));
-    return h ? h : 1;
-}
 
 Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int scissorY, int scissorW, int scissorH,
                  Primitive primitive, bool textured, int count);
+// The triangle strip draw just added is several strips, each this many of its vertices.
+void split_strips(const int* lengths, int strips);
+
+// The vertices of the draw just added, filled later and on another thread: run gets its job and the draw's vertices before
+// the frame is put together. What the job points to has to stay as it is until then.
+struct VertexJob {
+    void (*run)(const VertexJob& job, Vertex* v);
+    const void* chain; // the model's decoded vertices
+    float clip[4][4];  // model to clip space
+    float turn[4][4];  // for the normals: to the world, or with reflect to the (turned) view
+    float uv[4][4];    // a texture matrix, with hasUv
+    float irradiance[10][4];
+    float alpha;
+    bool reflect, hasUv, hasIrradiance;
+    int first, count;  // add_vertex_job sets these
+};
+void add_vertex_job(const VertexJob& job);
 
 // Fills a locked texture with a raw GS colour (ShadowClearLockTexture), leaving a one-pixel border.
 void add_clear(int textureId, const float rgba[4]);
@@ -176,16 +177,6 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
 
 // Drops the queued draws without drawing them.
 void reset_frame();
-
-// Frame interpolation (Settings > Games > Frame interpolation). When on, execute_frame keeps the frame's draws and
-// those of the update before, and present_interpolated shows the frame again with each matched draw's vertices moved
-// between the two by the time since the update, so the picture runs at the display's rate while the game runs at
-// 60; what is shown is one update behind. Off, frames are shown once, as retail did.
-void set_interpolation(bool on);
-bool interpolation_on();
-// Presents the last frame at the time since its update; false (nothing shown) when interpolation is off, there is no
-// frame to show again, or the next update is due. The game's main loop calls it while it waits for that update.
-bool present_interpolated();
 
 // graphics_texdecode.cpp: the top mip level of a texture manager record as RGBA8 with the GS's raw byte values
 // (alpha 0x80 = 1.0), rows top first, outWidth x outHeight texels (2^TW x 2^TH). width x height is the image the

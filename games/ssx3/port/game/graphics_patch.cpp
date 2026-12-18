@@ -20,15 +20,13 @@
 
 using port::gfx::Vertex;
 
-// A patch's identity for frame interpolation: its grid size and corner points (the course doesn't move).
-static uint64_t patch_ident(const t3Vector* pos, int n, int pass)
+// Queues an n x n grid's n - 1 strips of 2n vertices as one draw.
+static Vertex* queue_grid(cPS2GraphicsMan* graphics, int n)
 {
-    uint32_t a, b, c, d;
-    memcpy(&a, &pos[0].x, 4);
-    memcpy(&b, &pos[0].y, 4);
-    memcpy(&c, &pos[n * n - 1].x, 4);
-    memcpy(&d, &pos[n * n - 1].y, 4);
-    return port::gfx::make_ident(((uint64_t)a << 32) | b, ((uint64_t)c << 32) | d, ((uint64_t)n << 8) | (uint64_t)pass);
+    int lengths[8];
+    const int strips = n - 1 < 8 ? n - 1 : 8;
+    for (int i = 0; i < strips; i++) lengths[i] = n * 2;
+    return port::gfx::queue_strips(graphics, true, (n - 1) * n * 2, lengths, strips);
 }
 
 void portDrawPatchGrid(cPS2GraphicsMan* graphics, const t3Vector* pos, const t2Vector* uv, const t2Vector* lightUV,
@@ -37,9 +35,13 @@ void portDrawPatchGrid(cPS2GraphicsMan* graphics, const t3Vector* pos, const t2V
     if (!pos || !uv || n < 2) {
         return;
     }
+    // With a light map (the draw state's texture 1, a "strm_lpg" page) the baked lighting replaces the stand-in:
+    // the base texture as it is, then the light map applied as Ice-Saw 2 applies it (graphics_gl.cpp).
+    bool lightmap = lightUV != nullptr && graphics->m_pCurrentDrawState->m_textureState.m_texid[1] >= 0 &&
+                    !PORT_ENV_ONCE("SSX3AR_NO_LIGHTMAPS");
     // A normal per grid point from its neighbours (one-sided at the edges), for the stand-in light.
     float shade[64];
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < n && !lightmap; i++) {
         for (int j = 0; j < n; j++) {
             const t3Vector& a = pos[(i > 0 ? i - 1 : i) * n + j];
             const t3Vector& b = pos[(i < n - 1 ? i + 1 : i) * n + j];
@@ -64,21 +66,17 @@ void portDrawPatchGrid(cPS2GraphicsMan* graphics, const t3Vector* pos, const t2V
         }
     }
     port::gfx::draw_tag = 3;
-    port::gfx::draw_ident = patch_ident(pos, n, 0);
-    // With a light map (the draw state's texture 1, a "strm_lpg" page) the baked lighting replaces the stand-in:
-    // the base texture as it is, then the light map applied as Ice-Saw 2 applies it (graphics_gl.cpp).
-    bool lightmap = lightUV != nullptr && graphics->m_pCurrentDrawState->m_textureState.m_texid[1] >= 0 &&
-                    !PORT_ENV_ONCE("SSX3AR_NO_LIGHTMAPS");
     port::gfx::lightmap_next = lightmap;
-    for (int i = 0; i < n - 1; i++) {
-        Vertex* v = port::gfx::queue_draw(graphics, port::gfx::kTriangleStrip, true, n * 2);
-        const port::gfx::ClipMap cm = port::gfx::clip_map(graphics);
+    Vertex* v = queue_grid(graphics, n);
+    const port::gfx::ClipMap cm = port::gfx::clip_map(graphics);
+    const port::gfx::Rows clip = port::gfx::load_rows(cm.m);
+    for (int i = 0; i < n - 1; i++, v += n * 2) {
         for (int j = 0; j < n; j++) {
             for (int k = 0; k < 2; k++) {
                 int index = (i + k) * n + j;
                 Vertex& out = v[j * 2 + k];
                 const t3Vector& p = pos[index];
-                port::gfx::clip_apply(cm, t4Vector(p.x, p.y, p.z, 1.0f), out);
+                _mm_storeu_ps(&out.x, port::gfx::transform(clip, p.x, p.y, p.z));
                 out.s = uv[index].x;
                 out.t = uv[index].y;
                 out.r = out.g = out.b = lightmap ? 128.0f : shade[index];
@@ -92,7 +90,6 @@ void portDrawPatchGrid(cPS2GraphicsMan* graphics, const t3Vector* pos, const t2V
     }
     port::gfx::lightmap_next = false;
     port::gfx::draw_tag = 0;
-    port::gfx::draw_ident = 0;
 }
 
 // A mixed patch's grid (n x n, the finest level) fitted to its neighbours: lod[e] is the grid size (4, 6 or 8) the
@@ -198,7 +195,6 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
         return;
     }
     port::gfx::draw_tag = 4;
-    port::gfx::draw_ident = patch_ident(pos, n, 1);
     port::gfx::overlay_next = true;
     graphics->PushDrawState();
     sDrawState* st = graphics->m_pCurrentDrawState;
@@ -214,14 +210,15 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
     // How dark the shadow is: retail's VU program for this pass isn't in the decomp; a quarter darker matches the PS2
     // (compared by eye with a capture of the start gate on Snow Jam).
     float strength = 0.25f * (projTex.Value > 1.0f ? 1.0f : projTex.Value);
-    for (int i = 0; i < n - 1; i++) {
-        Vertex* v = port::gfx::queue_draw(graphics, port::gfx::kTriangleStrip, true, n * 2);
-        const port::gfx::ClipMap cm = port::gfx::clip_map(graphics);
+    Vertex* v = queue_grid(graphics, n);
+    const port::gfx::ClipMap cm = port::gfx::clip_map(graphics);
+    const port::gfx::Rows clip = port::gfx::load_rows(cm.m);
+    for (int i = 0; i < n - 1; i++, v += n * 2) {
         for (int j = 0; j < n; j++) {
             for (int k = 0; k < 2; k++) {
                 const t3Vector& p = pos[(i + k) * n + j];
                 Vertex& out = v[j * 2 + k];
-                port::gfx::clip_apply(cm, t4Vector(p.x, p.y, p.z, 1.0f), out);
+                _mm_storeu_ps(&out.x, port::gfx::transform(clip, p.x, p.y, p.z));
                 out.s = (p.x - sq.centreX) / sq.half * 0.5f + 0.5f;
                 out.t = (p.y - sq.centreY) / sq.half * 0.5f + 0.5f;
                 out.r = out.g = out.b = 128.0f;
@@ -232,7 +229,6 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
     graphics->PopDrawState();
     port::gfx::overlay_next = false;
     port::gfx::draw_tag = 0;
-    port::gfx::draw_ident = 0;
 }
 
 
@@ -248,7 +244,6 @@ void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const
         return;
     }
     port::gfx::draw_tag = 3;
-    port::gfx::draw_ident = patch_ident(pos, n, 2);
     port::gfx::overlay_next = true;
     graphics->PushDrawState();
     sDrawState* st = graphics->m_pCurrentDrawState;
@@ -260,16 +255,17 @@ void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const
     // Over the patch at exactly its depth (as portDrawPatchProjTex).
     st->depthTestMode(1);
     st->alphaTestMode(0);
-    for (int i = 0; i < n - 1; i++) {
-        Vertex* v = port::gfx::queue_draw(graphics, port::gfx::kTriangleStrip, true, n * 2);
-        const port::gfx::ClipMap cm = port::gfx::clip_map(graphics);
+    Vertex* v = queue_grid(graphics, n);
+    const port::gfx::ClipMap cm = port::gfx::clip_map(graphics);
+    const port::gfx::Rows clip = port::gfx::load_rows(cm.m);
+    for (int i = 0; i < n - 1; i++, v += n * 2) {
         for (int j = 0; j < n; j++) {
             for (int k = 0; k < 2; k++) {
                 int index = (i + k) * n + j;
                 const t3Vector& p = pos[index];
                 const t3Vector& nr = normals[index];
                 Vertex& out = v[j * 2 + k];
-                port::gfx::clip_apply(cm, t4Vector(p.x, p.y, p.z, 1.0f), out);
+                _mm_storeu_ps(&out.x, port::gfx::transform(clip, p.x, p.y, p.z));
                 // The grid's winding (and so its normals' side) varies from patch to patch; reflect off the side
                 // facing up so neighbouring patches agree.
                 float flip = nr.z >= 0.0f ? 1.0f : -1.0f;
@@ -284,5 +280,4 @@ void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const
     graphics->PopDrawState();
     port::gfx::overlay_next = false;
     port::gfx::draw_tag = 0;
-    port::gfx::draw_ident = 0;
 }

@@ -65,6 +65,7 @@ target_compile_options(ssx3_game_code PRIVATE
 add_library(ssx3game SHARED
     ${SSX3_PORT_DIR}/core/arena.cpp
     ${SSX3_PORT_DIR}/core/ref32.cpp
+    ${SSX3_PORT_DIR}/core/workers.cpp
     ${SSX3_PORT_DIR}/vfs/iso9660.cpp
     ${SSX3_PORT_DIR}/sce/cdvd.cpp
     ${SSX3_PORT_DIR}/sce/libc.cpp

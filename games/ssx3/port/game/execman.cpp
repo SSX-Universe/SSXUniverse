@@ -3,7 +3,7 @@
 //
 // On the PS2 a vblank-rate timer interrupt signalled a timer thread that ran cAppMan's timer function, and a
 // load thread ran a module's load() in the background. Here both are std::threads: the timer thread sleeps to
-// a steady 60 Hz clock, the load thread waits for work on a condition variable. There is no VU0 state to save
+// a steady clock at the game's update rate, the load thread waits for work on a condition variable. There is no VU0 state to save
 // around pauses (the VU0 code is C++ now) and no interrupt handler.
 #include <atomic>
 #include <chrono>
@@ -87,8 +87,8 @@ public:
 
     void setTimerHz(int hz) override
     {
-        // The PS2 version ignored this too (its timer was tied to the video mode).
-        (void)hz;
+        // The PS2 version ignored this (its timer was tied to the video mode); here races may update faster.
+        if (hz > 0) mHz = hz;
     }
 
     int getTimerHz() override { return mHz; }
@@ -126,9 +126,9 @@ private:
     void timerThread()
     {
         using clock = std::chrono::steady_clock;
-        const auto period = std::chrono::nanoseconds(1000000000LL / mHz);
-        auto next = clock::now() + period;
+        auto next = clock::now() + std::chrono::nanoseconds(1000000000LL / mHz);
         while (!mQuit) {
+            const auto period = std::chrono::nanoseconds(1000000000LL / mHz);
             std::this_thread::sleep_until(next);
             next += period;
             if (clock::now() > next + period * 4) {
@@ -151,7 +151,7 @@ private:
         }
     }
 
-    int mHz = 60;
+    std::atomic<int> mHz{60};
     std::atomic<bool> mQuit{false};
     std::atomic<bool> mWaiting{false};
     std::atomic<bool> mHalting{false};

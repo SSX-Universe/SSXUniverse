@@ -205,49 +205,46 @@ const DecodedChain* decode_chain(const unsigned char* chain)
     return &dc;
 }
 
-// Queues a decoded chain through matrix (the mesh matrix with the vertex scale) and world (for the normals).
-// With reflect set, it queues the reflection pass instead: the lit batches only (they carry normals), with the
-// sphere-map coordinates of the view-space normal (retail's reflectTex, reflect times gModelViewMatrix:
-// u = 0.5 + 0.5 x, v = 0.5 - 0.5 y) and a plain vertex colour.
-void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& matrix, const t4Matrix& world,
-                float alpha, const float (*irradiance)[4], const t4Matrix* reflect = 0, const t4Matrix* uvMatrix = 0)
+// Fills a draw_chain draw's vertices (port::gfx::VertexJob, on any thread).
+void fill_chain(const port::gfx::VertexJob& job, Vertex* v)
 {
-    port::gfx::draw_tag = 2;
+    const DecodedChain& chain = *static_cast<const DecodedChain*>(job.chain);
     const float unit = 1.0f / 32767.0f;
+    const port::gfx::Rows clip = port::gfx::load_rows(job.clip);
+    const port::gfx::Rows turn = port::gfx::load_rows(job.turn);
+    const float alpha = job.alpha;
     for (const ModelBatch& batch : chain.batches) {
-        if (reflect && !batch.lit) continue;
+        if (job.reflect && !batch.lit) continue;
         int first = 0;
         for (int len : batch.strips) {
             if (len < 3 || first + len > (int)batch.vertices.size()) {
                 first += len;
                 continue;
             }
-            Vertex* v = port::gfx::queue_draw(gm, port::gfx::kTriangleStrip, true, len);
-            const port::gfx::ClipMap cm = port::gfx::clip_map(gm);
             for (int i = 0; i < len; i++) {
                 const ModelVertex& mv = batch.vertices[first + i];
-                t4Vector p = matrix * t4Vector(mv.pos[0] * unit, mv.pos[1] * unit, mv.pos[2] * unit, 1.0f);
-                port::gfx::clip_apply(cm, p, v[i]);
-                v[i].s = mv.st[0] * (1.0f / 4096.0f);
-                v[i].t = mv.st[1] * (1.0f / 4096.0f);
-                if (uvMatrix) {
-                    // The UV scroll modifier's texture matrix (row vectors: (s, t, 0, 1) times it).
-                    const float s = v[i].s, t = v[i].t;
-                    v[i].s = s * uvMatrix->Matrix.M[0][0] + t * uvMatrix->Matrix.M[1][0] + uvMatrix->Matrix.M[3][0];
-                    v[i].t = s * uvMatrix->Matrix.M[0][1] + t * uvMatrix->Matrix.M[1][1] + uvMatrix->Matrix.M[3][1];
-                }
-                if (reflect) {
-                    t4Vector n = *reflect * t4Vector(mv.normal[0] * unit, mv.normal[1] * unit, mv.normal[2] * unit, 0.0f);
-                    float len = sqrtf(n.x * n.x + n.y * n.y + n.z * n.z);
-                    if (len > 1e-6f) {
-                        n.x /= len;
-                        n.y /= len;
+                _mm_storeu_ps(&v[i].x, port::gfx::transform(clip, mv.pos[0] * unit, mv.pos[1] * unit, mv.pos[2] * unit));
+                if (job.reflect) {
+                    float n[4];
+                    _mm_storeu_ps(n, port::gfx::rotate(turn, mv.normal[0] * unit, mv.normal[1] * unit, mv.normal[2] * unit));
+                    float length = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                    if (length > 1e-6f) {
+                        n[0] /= length;
+                        n[1] /= length;
                     }
-                    v[i].s = 0.5f + 0.5f * n.x;
-                    v[i].t = 0.5f - 0.5f * n.y;
+                    v[i].s = 0.5f + 0.5f * n[0];
+                    v[i].t = 0.5f - 0.5f * n[1];
                     v[i].r = v[i].g = v[i].b = 128.0f;
                     v[i].a = 128.0f * alpha;
                     continue;
+                }
+                v[i].s = mv.st[0] * (1.0f / 4096.0f);
+                v[i].t = mv.st[1] * (1.0f / 4096.0f);
+                if (job.hasUv) {
+                    // The UV scroll modifier's texture matrix (row vectors: (s, t, 0, 1) times it).
+                    const float s = v[i].s, t = v[i].t;
+                    v[i].s = s * job.uv[0][0] + t * job.uv[1][0] + job.uv[3][0];
+                    v[i].t = s * job.uv[0][1] + t * job.uv[1][1] + job.uv[3][1];
                 }
                 float a = 128.0f;
                 if (batch.coloured) {
@@ -257,24 +254,64 @@ void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& 
                     v[i].b = (float)(((mv.colour >> 10) & 0x1F) << 3);
                     a = (mv.colour & 0x8000) ? 128.0f : 0.0f;
                 } else if (batch.lit) {
-                    t4Vector n = world * t4Vector(mv.normal[0] * unit, mv.normal[1] * unit, mv.normal[2] * unit, 0.0f);
-                    if (irradiance) {
-                        float e[4];
-                        port::gfx::irradiance_at(irradiance, n, e);
-                        v[i].r = port::gfx::irradiance_colour(e[0]);
-                        v[i].g = port::gfx::irradiance_colour(e[1]);
-                        v[i].b = port::gfx::irradiance_colour(e[2]);
+                    const __m128 n = port::gfx::rotate(turn, mv.normal[0] * unit, mv.normal[1] * unit, mv.normal[2] * unit);
+                    if (job.hasIrradiance) {
+                        _mm_storeu_ps(&v[i].r, port::gfx::colour_lanes(port::gfx::irradiance_lanes(job.irradiance, n), 256.0f));
                     } else {
-                        v[i].r = v[i].g = v[i].b = port::gfx::stand_in_light(n.x, n.y, n.z);
+                        float d[4];
+                        _mm_storeu_ps(d, n);
+                        v[i].r = v[i].g = v[i].b = port::gfx::stand_in_light(d[0], d[1], d[2]);
                     }
                 } else {
                     v[i].r = v[i].g = v[i].b = 128.0f;
                 }
                 v[i].a = a * alpha;
             }
+            v += len;
             first += len;
         }
     }
+}
+
+// Queues a decoded chain through matrix (the mesh matrix with the vertex scale) and world (for the normals).
+// With reflect set, it queues the reflection pass instead: the lit batches only (they carry normals), with the
+// sphere-map coordinates of the view-space normal (retail's reflectTex, reflect times gModelViewMatrix:
+// u = 0.5 + 0.5 x, v = 0.5 - 0.5 y) and a plain vertex colour.
+void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& matrix, const t4Matrix& world,
+                float alpha, const float (*irradiance)[4], const t4Matrix* reflect = 0, const t4Matrix* uvMatrix = 0)
+{
+    port::gfx::draw_tag = 2;
+    // The whole chain is one draw of many strips (retail's packets were cut to the VU's memory, a few strips each).
+    static std::vector<int> lengths;
+    lengths.clear();
+    int total = 0;
+    for (const ModelBatch& batch : chain.batches) {
+        if (reflect && !batch.lit) continue;
+        int first = 0;
+        for (int len : batch.strips) {
+            if (len >= 3 && first + len <= (int)batch.vertices.size()) {
+                lengths.push_back(len);
+                total += len;
+            }
+            first += len;
+        }
+    }
+    if (total == 0) return;
+    port::gfx::queue_strips(gm, true, total, lengths.data(), (int)lengths.size());
+    const port::gfx::ClipMap cm = port::gfx::clip_map(gm);
+    const port::gfx::Rows clip = port::gfx::multiply(port::gfx::load_rows(matrix.Matrix.M), port::gfx::load_rows(cm.m));
+    port::gfx::VertexJob job;
+    job.run = &fill_chain;
+    job.chain = &chain;
+    for (int i = 0; i < 4; i++) _mm_storeu_ps(job.clip[i], clip.r[i]);
+    memcpy(job.turn, reflect ? reflect->Matrix.M : world.Matrix.M, sizeof(job.turn));
+    job.alpha = alpha;
+    job.reflect = reflect != 0;
+    job.hasUv = uvMatrix != 0;
+    if (uvMatrix) memcpy(job.uv, uvMatrix->Matrix.M, sizeof(job.uv));
+    job.hasIrradiance = irradiance != 0;
+    if (irradiance) memcpy(job.irradiance, irradiance, sizeof(job.irradiance));
+    port::gfx::add_vertex_job(job);
 }
 
 } // namespace
@@ -402,7 +439,6 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
             }
         }
         for (int j = 0; j < mesh->m_iNumContexts; j++) {
-            port::gfx::draw_ident = port::gfx::make_ident((uint64_t)(uintptr_t)instance, (uint64_t)i, (uint64_t)j);
             const tMeshContextRecord* context = mesh->m_pContexts[j].m_pContext;
             const tMaterialRecord* material = materialIds[context->m_sMaterialIndex].m_pMaterial;
             if (material == 0) {
@@ -483,7 +519,6 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
             }
         }
     }
-    port::gfx::draw_ident = 0;
     if (model->m_iFlags & 8) {
         PopDrawState();
     }

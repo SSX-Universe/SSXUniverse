@@ -130,6 +130,15 @@ Vertex* port::gfx::queue_draw(cPS2GraphicsMan* gm, port::gfx::Primitive primitiv
     return port::gfx::add_draw(*drawState, deferMan->mCurViewState, x, y, w, h, primitive, textured, count);
 }
 
+Vertex* port::gfx::queue_strips(cPS2GraphicsMan* gm, bool textured, int count, const int* lengths, int strips)
+{
+    Vertex* v = port::gfx::queue_draw(gm, port::gfx::kTriangleStrip, textured, count);
+    if (count > 0) {
+        port::gfx::split_strips(lengths, strips);
+    }
+    return v;
+}
+
 // A point through the clip matrix (CurrentNetMatrix, view times projection) as clip space for the current target: what
 // the VU1 programs did with the screen scale and offset they were given (ScreenScale/58F0, GS pixels around 2048
 // and z-buffer units), written as one linear map so that GL clips and interpolates it in perspective.
@@ -147,11 +156,6 @@ void port::gfx::clip_vertex(const cPS2GraphicsMan* gm, const t4Vector& p, Vertex
     v.y = port::gfx::target_is_texture() ? y * 2.0f / (float)th - c.w : c.w - y * 2.0f / (float)th;
     v.z = c.w - 2.0f * z / port::gfx::kZMax;
     v.w = c.w;
-    float iw = (p.w != 0.0f) ? 1.0f / p.w : 1.0f; // the callers' points have w = 1; a homogeneous one is divided
-    v.wx = p.x * iw;
-    v.wy = p.y * iw;
-    v.wz = p.z * iw;
-    v.ww = 1.0f;
 }
 
 port::gfx::ClipMap port::gfx::clip_map(const cPS2GraphicsMan* gm)
@@ -1565,7 +1569,9 @@ void cPS2GraphicsMan::DrawFrame()
     static_cast<cGraphicsMan*>(this)->SetViewportWindow(tRect(0.0f, 0.0f, GetScreenWidth(), GetScreenHeight()), true);
     RestoreFrameLock();
     port_queue_fullscreen_passes(this);
+    const int stage = port_profile_stage(kProfileBuild);
     port::gfx::execute_frame(mTexMan);
+    port_profile_stage(stage);
     FlipDisplayBuffers(true, false);
     SetDefaultDrawState();
     // cPS2DeferManager::Clear's per-frame part (the scratchpad and hash tables don't exist natively).
@@ -1603,7 +1609,10 @@ void cPS2GraphicsMan::FlipDisplayBuffers(bool enable1, bool waitVsync)
         int c = bracket(0, static_cast<int>(static_cast<float>(RGBScale[i]) * FilterBrightness), 0xFF);
         scale[i] = c / 128.0f;
     }
+    const int stage = port_profile_stage(kProfileHost);
     port::gfx::flip(scale, FilterEnabled != 0, skip, ScreenClearColour);
+    port_profile_stage(stage);
+    port_profile_frame();
 }
 
 // ---- textures --------------------------------------------------------------------------------------------------
@@ -1929,19 +1938,7 @@ tARGB cPS2GraphicsMan::GetTexel(unsigned int texture, float u, float v, eGMFilte
 
 void port::gfx::irradiance_at(const float (*r)[4], const t4Vector& normal, float out[4])
 {
-    float len = sqrtf(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z);
-    float x = 0.0f, y = 0.0f, z = 1.0f;
-    if (len > 1e-6f) {
-        x = normal.x / len;
-        y = normal.y / len;
-        z = normal.z / len;
-    }
-    const float basis[10] = {1.0f, x * x, y * y, z * z, x * y, x * z, y * z, x, y, z};
-    for (int c = 0; c < 4; c++) {
-        float sum = 0.0f;
-        for (int k = 0; k < 10; k++) sum += r[k][c] * basis[k];
-        out[c] = sum;
-    }
+    _mm_storeu_ps(out, port::gfx::irradiance_lanes(r, _mm_setr_ps(normal.x, normal.y, normal.z, 0.0f)));
 }
 
 float port::gfx::irradiance_colour(float value)

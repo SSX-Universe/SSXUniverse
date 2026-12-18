@@ -23,11 +23,14 @@
 
 #include <stdint.h>
 #include <stdlib.h>
+#include <stddef.h>
 #include <string.h>
+#include <xmmintrin.h>
 
 #include <algorithm>
-#include <chrono>
+#include <condition_variable>
 #include <mutex>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -37,6 +40,7 @@
 #include "../core/sys_alloc.h"
 #include "port_game.h"
 #include "graphics_native.h"
+#include "../core/workers.h"
 
 namespace port {
 namespace gfx {
@@ -46,7 +50,6 @@ bool overlay_next = false;
 bool late_next = false;
 int dest_alpha_next = 0;
 bool fba_next = false;
-uint64_t draw_ident = 0;
 namespace {
 
 const int kMaxTextures = 2000;
@@ -76,7 +79,7 @@ struct Draw {
     bool late;        // after the world (late_next)
     int destAlpha;    // dest_alpha_next
     bool fba;         // fba_next
-    uint64_t ident;   // draw_ident
+    int firstStrip, stripCount; // in stripLengths, when the draw is several strips (split_strips)
 };
 
 // What the host holds for a texture manager slot.
@@ -92,7 +95,54 @@ struct Texture {
     int hostHeight = 0;
 };
 
+// The frame the host is taking, on a thread of its own: the host turns it into GPU commands while the game goes on.
+struct ShownFrame {
+    port::sys_vector<SsxGfxTextureCommand> texCommands;
+    port::sys_vector<port::sys_vector<uint8_t>> pixels;
+    port::raw_vector<SsxGfxVertex> outVertices;
+    port::raw_vector<uint32_t> outIndices;
+    port::sys_vector<SsxGfxDraw> outDraws;
+    port::sys_vector<SsxGfxPass> outPasses;
+
+    std::mutex lock;
+    std::condition_variable changed;
+    SsxGfxFrame frame;
+    bool busy = false;
+    bool running = false;
+
+    // Until the host has taken the last frame.
+    void wait()
+    {
+        std::unique_lock<std::mutex> guard(lock);
+        changed.wait(guard, [this] { return !busy; });
+    }
+
+    // Hands over f, which points into the vectors above.
+    void show(const SsxGfxFrame& f)
+    {
+        std::lock_guard<std::mutex> guard(lock);
+        frame = f;
+        busy = true;
+        if (!running) {
+            running = true;
+            std::thread([this] {
+                std::unique_lock<std::mutex> guard(lock);
+                for (;;) {
+                    changed.wait(guard, [this] { return busy; });
+                    guard.unlock();
+                    present_frame(frame);
+                    guard.lock();
+                    busy = false;
+                    changed.notify_all();
+                }
+            }).detach(); // the process ends with the game (ADR 0005)
+        }
+        changed.notify_all();
+    }
+};
+
 struct State {
+    ShownFrame shown;
     int screenWidth = 512;   // the game's own frame buffer width (its screen, 4:3 as shown)
     int frameWidth = 512;    // the host frame's: the screen, widened to the display's shape (set_display_aspect)
     int frameHeight = 448;
@@ -102,6 +152,7 @@ struct State {
 
     port::sys_vector<Draw> draws;
     port::sys_vector<Vertex> vertices;
+    port::sys_vector<int> stripLengths;
     port::sys_vector<FogPass> fogPasses;
     port::sys_vector<TintPass> tintPasses;
     port::sys_vector<GlowPass> glowPasses;
@@ -114,44 +165,21 @@ struct State {
     // The frame being built for the host (execute_frame adds to it, flip hands it over and starts the next).
     port::sys_vector<SsxGfxTextureCommand> texCommands;
     port::sys_vector<port::sys_vector<uint8_t>> pixels; // the uploads' pixels, alive until the host has taken the frame
-    port::sys_vector<SsxGfxVertex> outVertices;
-    port::sys_vector<uint32_t> outIndices;
+    // Vertices still to convert into outVertices (emit_indices adds them, run_copies does them).
+    struct Copy {
+        int first;
+        uint32_t out;
+        int count;
+        bool toTexture;
+    };
+    port::sys_vector<Copy> copies;
+    port::sys_vector<VertexJob> jobs; // vertices still to fill (add_vertex_job)
+    port::raw_vector<SsxGfxVertex> outVertices;
+    port::raw_vector<uint32_t> outIndices;
     port::sys_vector<SsxGfxDraw> outDraws;
     port::sys_vector<SsxGfxPass> outPasses;
     unsigned int clearColour = 0;  // the frame's clear at the start of the next frame (the last flip's)
     bool started = false;
-
-    // Frame interpolation (present_interpolated): the last frame's queue as the game drew it, the one before, and per
-    // draw of the last the matching draw of the one before (-1: none).
-    struct Kept {
-        port::sys_vector<Draw> draws;
-        port::sys_vector<Vertex> vertices;
-        port::sys_vector<FogPass> fogPasses;
-        port::sys_vector<TintPass> tintPasses;
-        port::sys_vector<GlowPass> glowPasses;
-    };
-    bool interpolate = false;
-    Kept cur, prev;
-    port::sys_vector<int> match;
-    std::chrono::steady_clock::time_point updateTime; // when the last frame was drawn (just after its update)
-    bool ready = false;    // the last flip showed the last frame: it may be shown again
-    bool executed = false; // execute_frame ran since the last flip
-    // The last frame as built for the host, and where each queued draw's vertices went in it, so that frames between
-    // updates only move vertices (present_interpolated) instead of building the frame again.
-    struct Span {
-        uint32_t out;    // first output vertex
-        int draw;        // the draw in cur
-        int count;
-        bool toTexture;
-    };
-    bool recordSpans = false;
-    port::sys_vector<Span> spans;
-    port::sys_vector<SsxGfxVertex> builtVertices, shownVertices;
-    port::sys_vector<uint32_t> builtIndices;
-    port::sys_vector<SsxGfxDraw> builtDraws;
-    port::sys_vector<SsxGfxPass> builtPasses;
-    int builtWidth = 0, builtHeight = 0;
-    float builtScale[3] = {1.0f, 1.0f, 1.0f};
 };
 
 State& S()
@@ -415,22 +443,67 @@ SsxGfxDraw host_draw(cPS2TexMan* texMan, const Draw& q, bool toTexture)
 
 // A game vertex in the host's terms (see host_api.h): depth 0..1, colours 0..1, and for texture targets the rows the
 // other way up (the GL renderer drew textures with clip y down so that GL's bottom row was the texture's top).
-SsxGfxVertex host_vertex(const Vertex& v, bool toTexture)
+// The two have their fields in the same order, so they convert four floats at a time.
+static_assert(sizeof(Vertex) == sizeof(SsxGfxVertex) && sizeof(Vertex) == 48 &&
+                  offsetof(Vertex, r) == offsetof(SsxGfxVertex, r) && offsetof(Vertex, s1) == offsetof(SsxGfxVertex, u1),
+              "vertex layouts");
+void host_vertices(const Vertex* v, SsxGfxVertex* o, int count, bool toTexture)
 {
-    SsxGfxVertex o;
-    o.x = v.x;
-    o.y = toTexture ? -v.y : v.y;
-    o.z = (v.z + v.w) * 0.5f;
-    o.w = v.w;
-    o.u = v.s;
-    o.v = v.t;
-    o.r = v.r * (1.0f / 255.0f);
-    o.g = v.g * (1.0f / 255.0f);
-    o.b = v.b * (1.0f / 255.0f);
-    o.a = v.a * (1.0f / 255.0f);
-    o.u1 = v.s1;
-    o.v1 = v.t1;
-    return o;
+    const __m128 yScale = _mm_setr_ps(1.0f, toTexture ? -1.0f : 1.0f, 0.5f, 1.0f);
+    const __m128 halfW = _mm_setr_ps(0.0f, 0.0f, 0.5f, 0.0f);
+    const float byte = 1.0f / 255.0f;
+    const __m128 stScale = _mm_setr_ps(1.0f, 1.0f, byte, byte);
+    const __m128 baScale = _mm_setr_ps(byte, byte, 1.0f, 1.0f);
+    for (int i = 0; i < count; i++) {
+        const float* in = &v[i].x;
+        float* out = &o[i].x;
+        const __m128 p = _mm_loadu_ps(in);
+        _mm_storeu_ps(out, _mm_add_ps(_mm_mul_ps(p, yScale), _mm_mul_ps(_mm_shuffle_ps(p, p, _MM_SHUFFLE(3, 3, 3, 3)), halfW)));
+        _mm_storeu_ps(out + 4, _mm_mul_ps(_mm_loadu_ps(in + 4), stScale));
+        _mm_storeu_ps(out + 8, _mm_mul_ps(_mm_loadu_ps(in + 8), baScale));
+    }
+}
+
+// Splits work measured in vertices (count(i) for item i of n) into runs of about kChunk and does each run in turn on the
+// workers.
+template <class Count, class Run>
+void parallel_vertices(int n, Count count, Run run)
+{
+    const int kChunk = 2048;
+    static port::sys_vector<int> starts;
+    starts.clear();
+    int sum = kChunk;
+    for (int i = 0; i < n; i++) {
+        if (sum >= kChunk) {
+            starts.push_back(i);
+            sum = 0;
+        }
+        sum += count(i);
+    }
+    const int chunks = (int)starts.size();
+    const int* at = starts.data();
+    port::parallel_for(chunks, [&](int c) {
+        const int end = c + 1 < chunks ? at[c + 1] : n;
+        for (int i = at[c]; i < end; i++) run(i);
+    });
+}
+
+void run_jobs()
+{
+    State& s = S();
+    parallel_vertices((int)s.jobs.size(), [&](int i) { return s.jobs[i].count; },
+                      [&](int i) { s.jobs[i].run(s.jobs[i], &s.vertices[s.jobs[i].first]); });
+    s.jobs.clear();
+}
+
+void run_copies()
+{
+    State& s = S();
+    parallel_vertices((int)s.copies.size(), [&](int i) { return s.copies[i].count; }, [&](int i) {
+        const State::Copy& c = s.copies[i];
+        host_vertices(&s.vertices[c.first], &s.outVertices[c.out], c.count, c.toTexture);
+    });
+    s.copies.clear();
 }
 
 // Copies a queued draw's vertices out and adds its indices (triangle lists; strips turned into triangles, culling
@@ -439,30 +512,36 @@ void emit_indices(const Draw& q, bool toTexture)
 {
     State& s = S();
     uint32_t base = (uint32_t)s.outVertices.size();
-    if (s.recordSpans) {
-        s.spans.push_back({base, (int)(&q - s.draws.data()), q.count, toTexture});
-    }
-    for (int k = 0; k < q.count; k++) {
-        s.outVertices.push_back(host_vertex(s.vertices[q.first + k], toTexture));
-    }
+    s.outVertices.resize(base + q.count);
+    s.copies.push_back({q.first, base, q.count, toTexture}); // the vertices themselves: run_copies
+    const size_t start = s.outIndices.size();
+    s.outIndices.resize(start + (size_t)q.count * 3); // at most; cut down below
+    uint32_t* const first = s.outIndices.data() + start;
+    uint32_t* out = first;
     if (q.primitive == kLineStrip) {
         for (int k = 0; k + 1 < q.count; k++) {
-            s.outIndices.push_back(base + k);
-            s.outIndices.push_back(base + k + 1);
+            *out++ = base + k;
+            *out++ = base + k + 1;
         }
     } else if (q.primitive == kTriangleStrip) {
-        for (int k = 0; k + 2 < q.count; k++) {
-            s.outIndices.push_back(base + k);
-            s.outIndices.push_back(base + k + 1);
-            s.outIndices.push_back(base + k + 2);
+        uint32_t at = base;
+        for (int strip = 0; strip < (q.stripCount > 0 ? q.stripCount : 1); strip++) {
+            const int len = q.stripCount > 0 ? s.stripLengths[q.firstStrip + strip] : q.count;
+            for (int k = 0; k + 2 < len; k++) {
+                *out++ = at + k;
+                *out++ = at + k + 1;
+                *out++ = at + k + 2;
+            }
+            at += len;
         }
     } else {
         for (int k = 0; k + 2 < q.count; k += 3) {
-            s.outIndices.push_back(base + k);
-            s.outIndices.push_back(base + k + 1);
-            s.outIndices.push_back(base + k + 2);
+            *out++ = base + k;
+            *out++ = base + k + 1;
+            *out++ = base + k + 2;
         }
     }
+    s.outIndices.resize(start + (out - first));
 }
 
 // Adds a host draw to the frame, joining the last DRAWS pass when it is for the same target.
@@ -836,10 +915,25 @@ Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int sciss
     d.late = late_next;
     d.destAlpha = dest_alpha_next;
     d.fba = fba_next;
-    d.ident = draw_ident;
     s.draws.push_back(d);
     s.vertices.resize(s.vertices.size() + count);
     return &s.vertices[d.first];
+}
+
+void split_strips(const int* lengths, int strips)
+{
+    State& s = S();
+    s.draws.back().firstStrip = (int)s.stripLengths.size();
+    s.draws.back().stripCount = strips;
+    s.stripLengths.insert(s.stripLengths.end(), lengths, lengths + strips);
+}
+
+void add_vertex_job(const VertexJob& job)
+{
+    State& s = S();
+    s.jobs.push_back(job);
+    s.jobs.back().first = s.draws.back().first;
+    s.jobs.back().count = s.draws.back().count;
 }
 
 void add_clear(int textureId, const float rgba[4])
@@ -919,6 +1013,8 @@ void reset_frame()
     State& s = S();
     s.draws.clear();
     s.vertices.clear();
+    s.stripLengths.clear();
+    s.jobs.clear();
     s.fogPasses.clear();
     s.tintPasses.clear();
     s.glowPasses.clear();
@@ -945,14 +1041,11 @@ void add_tint_pass(const TintPass& pass)
     widen_rect(s, s.tintPasses.back().rect);
 }
 
-void build_frame(cPS2TexMan* texMan);
-void keep_and_match(State& s);
-void interpolate_frames(State& s, float t);
-
 void execute_frame(cPS2TexMan* texMan)
 {
     State& s = S();
     start_frame();
+    run_jobs();
     {
         port::sys_vector<int> destroys;
         {
@@ -966,34 +1059,6 @@ void execute_frame(cPS2TexMan* texMan)
             push_texture_command(c);
         }
     }
-    s.executed = true;
-    // Frame interpolation follows the setting while the game runs (the in-game menu's settings).
-    static int recheck = 0;
-    if ((recheck++ & 15) == 0) {
-        bool on = port::option_on("frame_interpolation", s.interpolate);
-        if (on != s.interpolate) {
-            set_interpolation(on);
-            PORT_LOGI("frame interpolation %s", on ? "on" : "off");
-        }
-    }
-    if (s.interpolate) {
-        // Shown at the time since this update: just after it, the update before (see present_interpolated).
-        keep_and_match(s);
-        s.updateTime = std::chrono::steady_clock::now();
-        interpolate_frames(s, 0.0f);
-        s.spans.clear();
-        s.recordSpans = true;
-    }
-    build_frame(texMan);
-    s.recordSpans = false;
-    reset_frame();
-}
-
-// execute_frame's drawing: the queued draws and passes into the frame for the host.
-void build_frame(cPS2TexMan* texMan)
-{
-    State& s = S();
-    start_frame();
 
     // Texture targets first, in the order they were queued.
     for (const Draw& d : s.draws) {
@@ -1202,205 +1267,13 @@ void build_frame(cPS2TexMan* texMan)
         push_glow_passes();
         push_tint_passes();
     }
-}
-
-// --- frame interpolation -------------------------------------------------------------------------------------------
-
-// What a draw must share with the one it is matched with.
-struct MatchKey {
-    uint64_t ident;
-    int kind, target, view, primitive, count;
-    int words[4];
-    short texid[2];
-    bool operator==(const MatchKey& o) const
-    {
-        return ident == o.ident && kind == o.kind && target == o.target && view == o.view &&
-               primitive == o.primitive && count == o.count && memcmp(words, o.words, sizeof(words)) == 0 &&
-               texid[0] == o.texid[0] && texid[1] == o.texid[1];
-    }
-};
-struct MatchKeyHash {
-    size_t operator()(const MatchKey& k) const
-    {
-        size_t h = std::hash<uint64_t>()(k.ident);
-        auto mix = [&h](uint32_t v) { h ^= v + 0x9E3779B9u + (h << 6) + (h >> 2); };
-        mix((uint32_t)k.kind);
-        mix((uint32_t)k.target);
-        mix((uint32_t)k.view);
-        mix((uint32_t)k.primitive);
-        mix((uint32_t)k.count);
-        for (int w : k.words) mix((uint32_t)w);
-        mix((uint32_t)(uint16_t)k.texid[0] | ((uint32_t)(uint16_t)k.texid[1] << 16));
-        return h;
-    }
-};
-MatchKey match_key(const Draw& d)
-{
-    MatchKey k;
-    k.ident = d.ident;
-    k.kind = d.kind;
-    k.target = d.target;
-    k.view = d.view;
-    k.primitive = d.primitive;
-    k.count = d.count;
-    // The draw state's first two words (blend, tests, texture function); not Unknown8 or UnknownC, which change from
-    // frame to frame (the depth-sort reference of see-through draws, the defer port, a packet address).
-    k.words[0] = d.words[0];
-    k.words[1] = d.words[1];
-    k.words[2] = 0;
-    k.words[3] = 0;
-    k.texid[0] = d.texid[0];
-    k.texid[1] = d.texid[1];
-    return k;
-}
-
-// Moves the frame just queued into cur (cur into prev) and matches each of its draws with the n-th draw of the same
-// key in prev.
-void keep_and_match(State& s)
-{
-    s.prev = std::move(s.cur);
-    s.cur.draws = s.draws;
-    s.cur.vertices = s.vertices;
-    s.cur.fogPasses = s.fogPasses;
-    s.cur.tintPasses = s.tintPasses;
-    s.cur.glowPasses = s.glowPasses;
-    std::unordered_map<MatchKey, port::sys_vector<int>, MatchKeyHash, std::equal_to<MatchKey>,
-                       port::SysAllocator<std::pair<const MatchKey, port::sys_vector<int>>>>
-        before;
-    for (int i = 0; i < (int)s.prev.draws.size(); i++) {
-        if (s.prev.draws[i].kind == kOpDraw && s.prev.draws[i].count > 0) {
-            before[match_key(s.prev.draws[i])].push_back(i);
-        }
-    }
-    std::unordered_map<MatchKey, int, MatchKeyHash, std::equal_to<MatchKey>, port::SysAllocator<std::pair<const MatchKey, int>>>
-        used;
-    s.match.assign(s.cur.draws.size(), -1);
-    for (int i = 0; i < (int)s.cur.draws.size(); i++) {
-        const Draw& d = s.cur.draws[i];
-        if (d.kind != kOpDraw || d.count <= 0) continue;
-        MatchKey k = match_key(d);
-        auto it = before.find(k);
-        if (it == before.end()) continue;
-        int n = used[k]++;
-        if (n >= (int)it->second.size()) continue;
-        int j = it->second[n];
-        if (d.ident == 0) {
-            // Matched only by its order: a different thing drawn the same way (a particle that died and one that was
-            // born) when it moved more than a sixth of the screen or across the camera's plane.
-            const Draw& p = s.prev.draws[j];
-            const Vertex* a = &s.prev.vertices[p.first];
-            const Vertex* v = &s.cur.vertices[d.first];
-            bool far = false;
-            for (int q = 0; q < d.count && !far; q++) {
-                float wa = a[q].w != 0.0f ? a[q].w : 1.0f;
-                float wb = v[q].w != 0.0f ? v[q].w : 1.0f;
-                float dx = a[q].x / wa - v[q].x / wb;
-                float dy = a[q].y / wa - v[q].y / wb;
-                far = dx * dx + dy * dy > (1.0f / 3.0f) * (1.0f / 3.0f) || (wa > 0.0f) != (wb > 0.0f);
-            }
-            if (far) continue;
-        }
-        s.match[i] = j;
-    }
-}
-
-// The queue (s.draws, s.vertices) set to cur with each matched draw's positions moved from the update before
-// (t = 0) to this one (t = 1). Clip space is linear in the camera and object transforms, so this moves them all
-// between the two updates.
-void interpolate_frames(State& s, float t)
-{
-    s.draws = s.cur.draws;
-    s.vertices = s.cur.vertices;
-    s.fogPasses = s.cur.fogPasses;
-    s.tintPasses = s.cur.tintPasses;
-    s.glowPasses = s.cur.glowPasses;
-    if (t >= 1.0f) return;
-    const float u = 1.0f - t;
-    for (int i = 0; i < (int)s.cur.draws.size(); i++) {
-        int j = s.match.size() > (size_t)i ? s.match[i] : -1;
-        if (j < 0) continue;
-        const Draw& d = s.cur.draws[i];
-        const Vertex* a = &s.prev.vertices[s.prev.draws[j].first];
-        Vertex* v = &s.vertices[d.first];
-        for (int k = 0; k < d.count; k++) {
-            v[k].x = a[k].x * u + v[k].x * t;
-            v[k].y = a[k].y * u + v[k].y * t;
-            v[k].z = a[k].z * u + v[k].z * t;
-            v[k].w = a[k].w * u + v[k].w * t;
-        }
-    }
-}
-
-void set_interpolation(bool on)
-{
-    State& s = S();
-    s.interpolate = on;
-    s.ready = false;
-    s.cur = State::Kept();
-    s.prev = State::Kept();
-    s.match.clear();
-}
-
-bool interpolation_on()
-{
-    return S().interpolate;
-}
-
-bool present_interpolated()
-{
-    State& s = S();
-    if (!s.interpolate || !s.ready) {
-        return false;
-    }
-    const float period = 1.0f / 60.0f;
-    float t = std::chrono::duration<float>(std::chrono::steady_clock::now() - s.updateTime).count() / period;
-    if (t >= 1.0f) {
-        return false; // the next update is due: wait for it
-    }
-    // The frame as built, with the matched draws' vertices moved to t (the host transform as host_vertex's).
-    s.shownVertices = s.builtVertices;
-    const float u = 1.0f - t;
-    for (const State::Span& sp : s.spans) {
-        int j = sp.draw < (int)s.match.size() ? s.match[sp.draw] : -1;
-        if (j < 0) continue;
-        const Vertex* a = &s.prev.vertices[s.prev.draws[j].first];
-        const Vertex* b = &s.cur.vertices[s.cur.draws[sp.draw].first];
-        SsxGfxVertex* o = &s.shownVertices[sp.out];
-        for (int k = 0; k < sp.count; k++) {
-            float x = a[k].x * u + b[k].x * t;
-            float y = a[k].y * u + b[k].y * t;
-            float z = a[k].z * u + b[k].z * t;
-            float w = a[k].w * u + b[k].w * t;
-            o[k].x = x;
-            o[k].y = sp.toTexture ? -y : y;
-            o[k].z = (z + w) * 0.5f;
-            o[k].w = w;
-        }
-    }
-    SsxGfxFrame frame;
-    memset(&frame, 0, sizeof(frame));
-    frame.width = s.builtWidth;
-    frame.height = s.builtHeight;
-    for (int c = 0; c < 3; c++) frame.display_scale[c] = s.builtScale[c];
-    frame.vertices = s.shownVertices.data();
-    frame.vertex_count = (uint32_t)s.shownVertices.size();
-    frame.indices = s.builtIndices.data();
-    frame.index_count = (uint32_t)s.builtIndices.size();
-    frame.draws = s.builtDraws.data();
-    frame.draw_count = (uint32_t)s.builtDraws.size();
-    frame.passes = s.builtPasses.data();
-    frame.pass_count = (uint32_t)s.builtPasses.size();
-    present_frame(frame);
-    set_display_aspect(display_aspect());
-    return true;
+    run_copies();
+    reset_frame();
 }
 
 void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour)
 {
     State& s = S();
-    // A frame may be shown again (present_interpolated) when it was drawn by execute_frame and isn't a skipped flip.
-    s.ready = s.interpolate && s.executed && !(!filter && skip);
-    s.executed = false;
     start_frame();
     SsxGfxFrame frame;
     memset(&frame, 0, sizeof(frame));
@@ -1420,17 +1293,15 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
     frame.draw_count = (uint32_t)s.outDraws.size();
     frame.passes = s.outPasses.data();
     frame.pass_count = (uint32_t)s.outPasses.size();
-    if (s.ready) {
-        // Kept for the frames shown again before the next update (without its texture commands, already applied).
-        s.builtVertices = s.outVertices;
-        s.builtIndices = s.outIndices;
-        s.builtDraws = s.outDraws;
-        s.builtPasses = s.outPasses;
-        s.builtWidth = frame.width;
-        s.builtHeight = frame.height;
-        for (int c = 0; c < 3; c++) s.builtScale[c] = frame.display_scale[c];
-    }
-    present_frame(frame);
+    // The host takes the frame while the game goes on with the next one.
+    s.shown.wait();
+    s.shown.texCommands.swap(s.texCommands);
+    s.shown.pixels.swap(s.pixels);
+    s.shown.outVertices.swap(s.outVertices);
+    s.shown.outIndices.swap(s.outIndices);
+    s.shown.outDraws.swap(s.outDraws);
+    s.shown.outPasses.swap(s.outPasses);
+    s.shown.show(frame);
     set_display_aspect(display_aspect());
 
     s.texCommands.clear();
@@ -1445,9 +1316,3 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
 
 } // namespace gfx
 } // namespace port
-
-// The game's main loop (cAppMan::mainLoop, SSX3_PORT) calls this while it waits for the next update.
-bool port_present_interpolated()
-{
-    return port::gfx::present_interpolated();
-}

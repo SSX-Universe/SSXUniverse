@@ -31,6 +31,7 @@
 #include "ps2/ptr32.h"
 
 #ifdef __cplusplus
+#include "ps2/tick.h"
 #include <type_traits>
 
 // Replacement for reinterpret_cast<int>(pointer) and the reverse: a pointer to an integer is its reference and an

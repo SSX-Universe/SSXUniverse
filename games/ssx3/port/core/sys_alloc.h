@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 
+#include <new>
 #include <vector>
 
 namespace port {
@@ -44,5 +45,31 @@ struct SysAllocator {
 
 template <class T>
 using sys_vector = std::vector<T, SysAllocator<T>>;
+
+// The same without clearing what resize adds: for plain data that is filled straight after.
+template <class T>
+struct RawAllocator : SysAllocator<T> {
+    template <class U>
+    struct rebind {
+        using other = RawAllocator<U>;
+    };
+    RawAllocator() = default;
+    template <class U>
+    RawAllocator(const RawAllocator<U>&)
+    {
+    }
+    template <class U>
+    void construct(U*)
+    {
+    }
+    template <class U, class... A>
+    void construct(U* p, A&&... a)
+    {
+        ::new ((void*)p) U(static_cast<A&&>(a)...);
+    }
+};
+
+template <class T>
+using raw_vector = std::vector<T, RawAllocator<T>>;
 
 } // namespace port

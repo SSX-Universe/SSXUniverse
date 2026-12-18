@@ -1,6 +1,8 @@
 // Helpers graphics_man.cpp shares with the other native renderer files (graphics_3d.cpp, graphics_char.cpp).
 #pragma once
 
+#include <xmmintrin.h>
+
 #include "graphics_native.h"
 
 class cPS2GraphicsMan;
@@ -12,6 +14,8 @@ namespace gfx {
 // Queues a primitive with the manager's current draw state and the active view's scissor rectangle; returns count
 // vertices to fill.
 Vertex* queue_draw(cPS2GraphicsMan* gm, Primitive primitive, bool textured, int count);
+// Several triangle strips as one draw: lengths holds how many of the count vertices each takes, one after another.
+Vertex* queue_strips(cPS2GraphicsMan* gm, bool textured, int count, const int* lengths, int strips);
 
 // A world point through the clip matrix (CurrentNetMatrix) and the VU1 programs' screen scale and offset, as clip space
 // for the current target.
@@ -32,11 +36,59 @@ inline void clip_apply(const ClipMap& c, const t4Vector& p, Vertex& v)
     v.y = p.x * m[0][1] + p.y * m[1][1] + p.z * m[2][1] + p.w * m[3][1];
     v.z = p.x * m[0][2] + p.y * m[1][2] + p.z * m[2][2] + p.w * m[3][2];
     v.w = p.x * m[0][3] + p.y * m[1][3] + p.z * m[2][3] + p.w * m[3][3];
-    float iw = (p.w != 0.0f) ? 1.0f / p.w : 1.0f;
-    v.wx = p.x * iw;
-    v.wy = p.y * iw;
-    v.wz = p.z * iw;
-    v.ww = 1.0f;
+}
+
+// The models' per-vertex maths, four lanes at a time. A matrix's rows (a point is a row vector, as in clip_apply).
+struct Rows {
+    __m128 r[4];
+};
+inline Rows load_rows(const float (*m)[4])
+{
+    return {{_mm_loadu_ps(m[0]), _mm_loadu_ps(m[1]), _mm_loadu_ps(m[2]), _mm_loadu_ps(m[3])}};
+}
+inline __m128 rotate(const Rows& m, float x, float y, float z)
+{
+    return _mm_add_ps(_mm_add_ps(_mm_mul_ps(_mm_set1_ps(x), m.r[0]), _mm_mul_ps(_mm_set1_ps(y), m.r[1])),
+                      _mm_mul_ps(_mm_set1_ps(z), m.r[2]));
+}
+inline __m128 transform(const Rows& m, float x, float y, float z)
+{
+    return _mm_add_ps(rotate(m, x, y, z), m.r[3]);
+}
+// a, then b, as one matrix.
+inline Rows multiply(const Rows& a, const Rows& b)
+{
+    Rows out;
+    for (int i = 0; i < 4; i++) {
+        float v[4];
+        _mm_storeu_ps(v, a.r[i]);
+        out.r[i] = _mm_add_ps(rotate(b, v[0], v[1], v[2]), _mm_mul_ps(_mm_set1_ps(v[3]), b.r[3]));
+    }
+    return out;
+}
+// irradiance_at (below) with its result still in lanes.
+inline __m128 irradiance_lanes(const float (*rows)[4], __m128 normal)
+{
+    const __m128 sq = _mm_mul_ps(normal, normal);
+    const float len2 = _mm_cvtss_f32(sq) + _mm_cvtss_f32(_mm_shuffle_ps(sq, sq, 1)) + _mm_cvtss_f32(_mm_shuffle_ps(sq, sq, 2));
+    __m128 n = _mm_setr_ps(0.0f, 0.0f, 1.0f, 0.0f);
+    if (len2 > 1e-12f) {
+        n = _mm_div_ps(normal, _mm_sqrt_ps(_mm_set1_ps(len2)));
+    }
+    const __m128 x = _mm_shuffle_ps(n, n, _MM_SHUFFLE(0, 0, 0, 0));
+    const __m128 y = _mm_shuffle_ps(n, n, _MM_SHUFFLE(1, 1, 1, 1));
+    const __m128 z = _mm_shuffle_ps(n, n, _MM_SHUFFLE(2, 2, 2, 2));
+    auto row = [rows](int k) { return _mm_loadu_ps(rows[k]); };
+    auto mad = [](__m128 a, __m128 b, __m128 c) { return _mm_add_ps(_mm_mul_ps(a, b), c); };
+    const __m128 ex = mad(x, row(1), mad(y, row(4), mad(z, row(5), row(7))));
+    const __m128 ey = mad(y, row(2), mad(z, row(6), row(8)));
+    const __m128 ez = mad(z, row(3), row(9));
+    return mad(x, ex, mad(y, ey, mad(z, ez, row(0))));
+}
+// Scales colour lanes and clamps them to a GS colour's 0..255.
+inline __m128 colour_lanes(__m128 value, float scale)
+{
+    return _mm_min_ps(_mm_max_ps(_mm_mul_ps(value, _mm_set1_ps(scale)), _mm_setzero_ps()), _mm_set1_ps(255.0f));
 }
 
 // The depth-sort key of a point (retail's VU0 sort key for alpha-sorted models): w through the clip matrix, scaled

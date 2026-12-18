@@ -2156,10 +2156,254 @@ index 136f202..5ae3750 100644
 +inline int vu0MicroDB8Result() { return 0; }
  
  #endif /* VU0MICRO_H */
+diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
+index 276aa73..5d9e11f 100644
+--- a/src/ai/ai.cpp
++++ b/src/ai/ai.cpp
+@@ -143,8 +143,10 @@ void cAI::update()
+     int nRiders = 0;
+     int iRider;
+     onlineAICheck();
+-    AIStateUpdate();
+-    UpdateGroupAI();
++    if (tickFrame60()) {
++        AIStateUpdate();
++        UpdateGroupAI();
++    }
+     if (NumberOfMissionRidersLoaded > 0 && NumberOfPlayersAllocated > 0) {
+         cPlaybackMan* playbackMan = SSXApp->getGame()->getPlaybackMan();
+         if (playbackMan && playbackMan->isIdle()) {
+@@ -255,7 +257,9 @@ void cAI::update()
+     }
+     FocusMan->update();
+     DangerMan->Update();
+-    AITick++;
++    if (tickFrame60()) {
++        AITick++;
++    }
+ }
+ 
+ void cAI::updateAnimation()
+diff --git a/src/ai/airpredictor.cpp b/src/ai/airpredictor.cpp
+index 43f3a75..f53c107 100644
+--- a/src/ai/airpredictor.cpp
++++ b/src/ai/airpredictor.cpp
+@@ -153,7 +153,12 @@ void cAirPredictor::updateFlightPath(float timeStep, t4Vector& position, t4Vecto
+         simOneTick(PrevTickPos, PrevTickVel, PrevTickPos, PrevTickVel);
+         PrevTickTime += 1.0f / 60.0f;
+     }
++#ifdef SSX3_PORT
++    // PORT: an update shorter than a step always moves the rider part of the next one.
++    if (time > (port_tick_hz == 60 ? 0.01f : 0.0005f)) {
++#else
+     if (time > 0.01f) {
++#endif
+         t4Vector nextPos;
+         t4Vector nextVel;
+         simOneTick(PrevTickPos, PrevTickVel, nextPos, nextVel);
+diff --git a/src/ai/cmpturn.cpp b/src/ai/cmpturn.cpp
+index 8eb4bca..418ce7c 100644
+--- a/src/ai/cmpturn.cpp
++++ b/src/ai/cmpturn.cpp
+@@ -93,7 +93,7 @@ void cComputer::followPathCruise(tCruiseCmd& cmd)
+                 cmd.setBoardPress(-value);
+                 mBoardPressTimer = 60;
+             } else if (mBoardPressTimer > 0) {
+-                if (--mBoardPressTimer <= 0) {
++                if (tickFrame60() && --mBoardPressTimer <= 0) {
+                     mBoardPressTimer = -1;
+                 }
+                 cmd.setBoardPress(-value);
+diff --git a/src/ai/computer.cpp b/src/ai/computer.cpp
+index a63e70e..08d144c 100644
+--- a/src/ai/computer.cpp
++++ b/src/ai/computer.cpp
+@@ -301,7 +301,7 @@ void cComputer::getSpinCmd(tSpinCmd& cmd)
+     if (predictor->isSimDone()) {
+         airTime = predictor->getAirTimeLeft();
+         if (airTime > 15.0f) {
+-            mEndOfTheWorldTimer++;
++            mEndOfTheWorldTimer += tickFrame60();
+         } else {
+             mEndOfTheWorldTimer = 0;
+         }
+@@ -408,7 +408,7 @@ void cComputer::getGateCmd(tGateCmd& cmd)
+     } else if (ticksLeft < 72.0f && getAIIndex() < 3) {
+         cmd.Anticipate = -31;
+     } else {
+-        if (AITick() % 20 == 0) {
++        if (tickFrame60() && AITick() % 20 == 0) {
+             mDesiredSpeed = _AIrand() * 0.01f;
+             if ((_AIrand() & 1) == 0) {
+                 mDesiredSpeed = -mDesiredSpeed;
+@@ -505,7 +505,7 @@ bool cComputer::checkForTargets(bool& attack)
+             mTargetID = -1;
+         }
+     }
+-    if (mTargetID < 0 && PathDistXY < 600.0f * 0.9f && AITick() % 12 == 0) {
++    if (mTargetID < 0 && PathDistXY < 600.0f * 0.9f && tickFrame60() && AITick() % 12 == 0) {
+         float bestScore = 10000000000.0f;
+         for (int i = 0; i < 6; i++) {
+             if (!Opponents[i].IsValid) {
+@@ -978,7 +978,7 @@ bool cComputer::checkForReset()
+     if (mTargetID < 0) {
+         // fabsf (the compiler builtin): EA::Math::fAbs schedules differently here
+         if (fabsf(headingDiff) > deg2rad(60.0f)) {
+-            mBadHeadingTime++;
++            mBadHeadingTime += tickFrame60();
+         } else {
+             mBadHeadingTime = 0;
+         }
+@@ -988,7 +988,7 @@ bool cComputer::checkForReset()
+     bool wrongWay = mBadHeadingTime > 60;
+     if (getMotionState() == MS_Wipeout) {
+         wrongWay = false;
+-        mWanderTime++;
++        mWanderTime += tickFrame60();
+     } else if (getMotionState() == MS_Railslide && mBadHeadingTime > 0) {
+         return true;
+     } else if (getMotionState() == MS_Air || PathDistXY < 1000.0f) {
+@@ -998,7 +998,7 @@ bool cComputer::checkForReset()
+             return true;
+         }
+     } else {
+-        mWanderTime++;
++        mWanderTime += tickFrame60();
+     }
+     bool reset = wrongWay || mWanderTime >= 223;
+     if (getControlState() != CS_Wipeout) {
+@@ -1168,10 +1168,10 @@ bool cComputer::checkForBlock()
+         return false;
+     }
+     if (mBlockTimer > 0.0f) {
+-        mBlockTimer -= 1.0f / 60.0f;
++        mBlockTimer -= TICK_DT;
+         return mShouldIBlock;
+     }
+-    if (AITick() % 6 != 0) {
++    if (!tickFrame60() || AITick() % 6 != 0) {
+         return false;
+     }
+     cAI* ai = SSXApp->getGame()->getAI();
+@@ -1191,7 +1191,7 @@ bool cComputer::checkForBlock()
+ // Every sixth tick, looks for a rider beside this one that it is angry enough to punch.
+ bool cComputer::checkForPunching(bool& right)
+ {
+-    if (AITick() % 6 == 0) {
++    if (tickFrame60() && AITick() % 6 == 0) {
+         cAI* ai = SSXApp->getGame()->getAI();
+         for (int i = 0; i < ai->getNumRiders(); i++) {
+             if (i != getAIIndex() && Opponents[i].XYDist < 200.0f) {
 diff --git a/src/ai/control/boardpresscontrol.cpp b/src/ai/control/boardpresscontrol.cpp
-index 28e2ef8..5ddc9b1 100644
+index 28e2ef8..23ee173 100644
 --- a/src/ai/control/boardpresscontrol.cpp
 +++ b/src/ai/control/boardpresscontrol.cpp
+@@ -63,12 +63,12 @@ void cBoardPressControl::loseFocus(eControlState next)
+     PressMode = kPM_None;
+     {
+         cRider* rider = this;
+-        rider->BoardPressBal.Rate = 1.0f / 60.0f;
++        rider->BoardPressBal.Rate = TICK_DT;
+         rider->BoardPressBal.Terminus = 0.0f;
+     }
+     {
+         cRider* rider = this;
+-        rider->BoardPressInto.Rate = 2.0f * (1.0f / 60.0f);
++        rider->BoardPressInto.Rate = 2.0f * TICK_DT;
+         rider->BoardPressInto.Terminus = 0.0f;
+     }
+ }
+@@ -108,18 +108,18 @@ bool cBoardPressControl::checkAirMotion()
+             {
+                 cRider* rider = this;
+                 rider->BoardPressPivot.Terminus = 0.0f;
+-                rider->BoardPressPivot.Rate = rider->TimeWarp * (1.5f * (1.0f / 60.0f));
++                rider->BoardPressPivot.Rate = rider->TimeWarp * (1.5f * TICK_DT);
+             }
+             done = EA::Math::fAbs(BoardPressPivot.Value) <= 0.15f;
+         } else if (anim == kAID_NosePivotL || anim == kAID_NosePivotR) {
+             if (BoardPressPivot.Value < 0.0f) {
+                 cRider* rider = this;
+                 rider->BoardPressPivot.Terminus = -1.0f;
+-                rider->BoardPressPivot.Rate = rider->TimeWarp * (1.5f * (1.0f / 60.0f));
++                rider->BoardPressPivot.Rate = rider->TimeWarp * (1.5f * TICK_DT);
+             } else {
+                 cRider* rider = this;
+                 rider->BoardPressPivot.Terminus = 1.0f;
+-                rider->BoardPressPivot.Rate = rider->TimeWarp * (1.5f * (1.0f / 60.0f));
++                rider->BoardPressPivot.Rate = rider->TimeWarp * (1.5f * TICK_DT);
+             }
+             done = 0.85f <= EA::Math::fAbs(BoardPressPivot.Value);
+         }
+@@ -154,7 +154,7 @@ void cBoardPressControl::handleIntoState(const tBoardPressCmd& cmd)
+     if (press == 0.0f && EA::Math::fAbs(pivot) < 0.5f) {
+         {
+             cRider* rider = this;
+-            rider->BoardPressInto.Rate = 2.0f * rider->TimeWarp * (1.0f / 60.0f);
++            rider->BoardPressInto.Rate = 2.0f * rider->TimeWarp * TICK_DT;
+             rider->BoardPressInto.Terminus = 0.0f;
+         }
+         State = kBP_Exit;
+@@ -166,12 +166,12 @@ void cBoardPressControl::handleIntoState(const tBoardPressCmd& cmd)
+     } else {
+         {
+             cRider* rider = this;
+-            rider->BoardPressBal.Rate = rider->TimeWarp * (1.0f / 60.0f);
++            rider->BoardPressBal.Rate = rider->TimeWarp * TICK_DT;
+             rider->BoardPressBal.Terminus = 0.5f;
+         }
+         {
+             cRider* rider = this;
+-            rider->BoardPressInto.Rate = 2.0f * rider->TimeWarp * (1.0f / 60.0f);
++            rider->BoardPressInto.Rate = 2.0f * rider->TimeWarp * TICK_DT;
+             rider->BoardPressInto.Terminus = 1.0f;
+         }
+         if (BoardPressInto.Value == 1.0f) {
+@@ -202,7 +202,7 @@ void cBoardPressControl::handleBalanceState(const tBoardPressCmd& cmd)
+     if (checkForExit(cmd)) {
+         {
+             cRider* rider = this;
+-            rider->BoardPressInto.Rate = 2.0f * rider->TimeWarp * (1.0f / 60.0f);
++            rider->BoardPressInto.Rate = 2.0f * rider->TimeWarp * TICK_DT;
+             rider->BoardPressInto.Terminus = 0.0f;
+         }
+         if (PressMode == kPM_Tail) {
+@@ -236,7 +236,7 @@ void cBoardPressControl::handleExitState(const tBoardPressCmd& cmd)
+             }
+             {
+                 cRider* rider = this;
+-                rider->BoardPressInto.Rate = 2.0f * rider->TimeWarp * (1.0f / 60.0f);
++                rider->BoardPressInto.Rate = 2.0f * rider->TimeWarp * TICK_DT;
+                 rider->BoardPressInto.Terminus = 1.0f;
+             }
+             State = kBP_Into;
+@@ -366,7 +366,7 @@ bool cBoardPressControl::checkForPivot(const tBoardPressCmd& cmd)
+                 }
+             }
+         } else {
+-            float delta = diff * (1.0f / 60.0f) * (2.0f * TimeWarp);
++            float delta = diff * TICK_DT * (2.0f * TimeWarp);
+             float turned;
+             if (current < 0.0f && delta > 0.0f) {
+                 turned = minradian(current + delta - 6.2831855f);
+@@ -385,7 +385,7 @@ bool cBoardPressControl::checkForPivot(const tBoardPressCmd& cmd)
+         cRider* rider = this;
+         float amount = EA::Math::fAbs(rider->BoardPressPivot.Value);
+         if (amount >= 0.15f && amount <= 0.85f) {
+-            rider->BoardPressBal.RateSlide(0.5f, rider->TimeWarp * (1.0f / 60.0f));
++            rider->BoardPressBal.RateSlide(0.5f, rider->TimeWarp * TICK_DT);
+             int next;
+             if (PressMode == kPM_Nose) {
+                 next = BoardPressPivot.Value > 0.0f ? 0x1D : 0x1E;
+@@ -409,7 +409,7 @@ bool cBoardPressControl::checkForPivot(const tBoardPressCmd& cmd)
+ // rider out after a second fully off balance.
+ bool cBoardPressControl::checkForWipeout(const tBoardPressCmd& cmd)
+ {
+-    float dt = TimeWarp * (1.0f / 60.0f);
++    float dt = TimeWarp * TICK_DT;
+     BalanceSec += dt;
+     if (BoardPressBal.Value == 1.0f) {
+         OffBalanceSec += dt;
 @@ -418,12 +418,12 @@ bool cBoardPressControl::checkForWipeout(const tBoardPressCmd& cmd)
      }
      float press = cmd.getBoardPress();
@@ -2185,10 +2429,98 @@ index 28e2ef8..5ddc9b1 100644
          rate = low * (1.0f - t) + high * t;
          if (BoardPressBal.Value > 0.8f) {
              cAudioInterface::bxAudio()->PlayBoardPressWipeoutSpeech(this);
+@@ -473,7 +473,7 @@ bool cBoardPressControl::checkForExit(const tBoardPressCmd& cmd)
+     float pivot = cmd.getBoardPivot();
+ 
+     if (press == 0.0f && EA::Math::fAbs(pivot) < 0.5f) {
+-        PressTimer += TimeWarp * (1.0f / 60.0f);
++        PressTimer += TimeWarp * TICK_DT;
+     } else {
+         PressTimer = 0.0f;
+     }
+@@ -481,7 +481,7 @@ bool cBoardPressControl::checkForExit(const tBoardPressCmd& cmd)
+     if (PressTimer > 0.5f || (PressMode == kPM_Tail && press > 0.8f)
+         || (PressMode == kPM_Nose && press < -0.8f)) {
+         cRider* rider = this;
+-        rider->BoardPressBal.Rate = 2.0f * rider->TimeWarp * (1.0f / 60.0f);
++        rider->BoardPressBal.Rate = 2.0f * rider->TimeWarp * TICK_DT;
+         rider->BoardPressBal.Terminus = 0.0f;
+         if (BoardPressBal.Value < 0.5f) {
+             return true;
+@@ -508,13 +508,13 @@ void cBoardPressControl::autoCompletePivot()
+     cRider* rider = this;
+     if (rider->BoardPressPivot.Value < -0.5f) {
+         rider->BoardPressPivot.Terminus = -1.0f;
+-        rider->BoardPressPivot.Rate = rider->TimeWarp * (1.5f * (1.0f / 60.0f));
++        rider->BoardPressPivot.Rate = rider->TimeWarp * (1.5f * TICK_DT);
+     } else if (rider->BoardPressPivot.Value > 0.5f) {
+         rider->BoardPressPivot.Terminus = 1.0f;
+-        rider->BoardPressPivot.Rate = rider->TimeWarp * (1.5f * (1.0f / 60.0f));
++        rider->BoardPressPivot.Rate = rider->TimeWarp * (1.5f * TICK_DT);
+     } else {
+         rider->BoardPressPivot.Terminus = 0.0f;
+-        rider->BoardPressPivot.Rate = rider->TimeWarp * (1.5f * (1.0f / 60.0f));
++        rider->BoardPressPivot.Rate = rider->TimeWarp * (1.5f * TICK_DT);
+     }
+ }
+ 
+diff --git a/src/ai/control/bumpcontrol.cpp b/src/ai/control/bumpcontrol.cpp
+index 451112b..9b00294 100644
+--- a/src/ai/control/bumpcontrol.cpp
++++ b/src/ai/control/bumpcontrol.cpp
+@@ -35,7 +35,7 @@ void cBumpControl::update(const tBumpCmd& cmd)
+     setupCrouchBrake(0.0f, 0.0f);
+     cRider* rider = this;
+     rider->AnimLean.Terminus = 0.0f; // cSlider::RateSlide
+-    rider->AnimLean.Rate = 1.0f / 30.0f;
++    rider->AnimLean.Rate = tickStep(1.0f / 30.0f);
+ 
+     if (RiderAnim->isCurrentAnimEndFlag(kSEQR_Body)) {
+         if (getMotionState() == MS_Railslide) {
+diff --git a/src/ai/control/cruisecontrol.cpp b/src/ai/control/cruisecontrol.cpp
+index 1cfbcb4..ec8275c 100644
+--- a/src/ai/control/cruisecontrol.cpp
++++ b/src/ai/control/cruisecontrol.cpp
+@@ -8,7 +8,7 @@
+ #include "eamath.h"
+ 
+ // How fast the animation sliders follow their targets (PSP name: cCruiseControl::kAnimSliderFollowRate).
+-static const float kAnimSliderFollowRate = 1.0f / 30.0f;
++#define kAnimSliderFollowRate tickStep(1.0f / 30.0f)
+ 
+ void cCruiseControl::gainFocus(eControlState prev)
+ {
 diff --git a/src/ai/control/finishlinecontrol.cpp b/src/ai/control/finishlinecontrol.cpp
-index c51ce16..a041970 100644
+index c51ce16..19ed599 100644
 --- a/src/ai/control/finishlinecontrol.cpp
 +++ b/src/ai/control/finishlinecontrol.cpp
+@@ -22,7 +22,7 @@ void cFinishLineControl::gainFocus(eControlState prev)
+ void cFinishLineControl::update(const tFinishLineCmd& cmd)
+ {
+     tAIAnimID anim = RiderAnim->getCurrentAnimID(kSEQR_Body);
+-    AnimLean.RateSlide(Lean.Value, 1.0f / 30.0f);
++    AnimLean.RateSlide(Lean.Value, tickStep(1.0f / 30.0f));
+     tAIAnimID oldAnim = anim;
+     switch (FinishState) {
+     case kFINISH_Brake:
+@@ -37,7 +37,7 @@ void cFinishLineControl::update(const tFinishLineCmd& cmd)
+             if (GroundNormal.z < 0.8f) {
+                 setupCrouchBrake(0.0f, 0.0f);
+             } else {
+-                Velocity *= 0.97f;
++                Velocity *= tickKeep(0.97f);
+                 if (EA::Math::fAbs(Brake.Value) == 1.0f || ~Velocity < kFinishStopThreshCPS) {
+                     FinishState = kFINISH_IntoStance;
+                 } else {
+@@ -49,7 +49,7 @@ void cFinishLineControl::update(const tFinishLineCmd& cmd)
+     case kFINISH_IntoStance:
+         setupCrouchBrake(0.0f, 0.0f);
+         setupLean(0.0f);
+-        Velocity *= 0.93f;
++        Velocity *= tickKeep(0.93f);
+         if (EA::Math::fAbs(Brake.Value) < 0.2f && Lean.Value == 0.0f) {
+             FinishState = kFINISH_Reaction;
+             anim = kAID_FinishCruiseToStand;
 @@ -66,7 +66,7 @@ void cFinishLineControl::update(const tFinishLineCmd& cmd)
          checkForReaction();
          RiderAnim->FrameRateFactor = 1.0f;
@@ -2198,10 +2530,58 @@ index c51ce16..a041970 100644
              FinishState = kFINISH_Done;
          }
          break;
+diff --git a/src/ai/control/gatecontrol.cpp b/src/ai/control/gatecontrol.cpp
+index 0201433..3d36261 100644
+--- a/src/ai/control/gatecontrol.cpp
++++ b/src/ai/control/gatecontrol.cpp
+@@ -118,8 +118,8 @@ void cGateControl::doGateRock(const tGateCmd& cmd)
+     }
+     float diff = EA::Math::fAbs(target - GateAnticipate);
+     float rate = kAnticipateRateScale * (kMinAnticipateDiff <= diff ? diff : kMinAnticipateDiff);
+-    GateAnticipate = rateslide(GateAnticipate, target, rate * (1.0f / 60.0f));
+-    HeldAtExtremeSec += 1.0f / 60.0f;
++    GateAnticipate = rateslide(GateAnticipate, target, rate * TICK_DT);
++    HeldAtExtremeSec += TICK_DT;
+     if (prevAnticipate != GateAnticipate) {
+         HeldAtExtremeSec = 0.0f;
+         if (prevAnticipate < GateAnticipate) {
+@@ -153,7 +153,7 @@ void cGateControl::doGateLaunch(const tGateCmd& cmd)
+         rider->KneeOffset.Value = knee;
+         rider->KneeOffset.Rate = 0.0f;
+     }
+-    GateAnticipate = rateslide(GateAnticipate, 1.0f, kAnticipateRateScale * kMinAnticipateDiff * (1.0f / 60.0f));
++    GateAnticipate = rateslide(GateAnticipate, 1.0f, kAnticipateRateScale * kMinAnticipateDiff * TICK_DT);
+     setupCrouchBrake(1.0f, 0.0f);
+     if (getMotionState() == MS_Static && GateAnticipate >= kMaxAnticipate) {
+         Velocity = getFront() * CurThrustMax;
 diff --git a/src/ai/control/handplantcontrol.cpp b/src/ai/control/handplantcontrol.cpp
-index 180a58e..d457087 100644
+index 180a58e..dd8641d 100644
 --- a/src/ai/control/handplantcontrol.cpp
 +++ b/src/ai/control/handplantcontrol.cpp
+@@ -24,12 +24,12 @@ void cHandplantControl::gainFocus(eControlState prev)
+ {
+     {
+         cRider* rider = this;
+-        rider->AnimLean.Rate = 3.0f * (1.0f / 60.0f);
++        rider->AnimLean.Rate = 3.0f * TICK_DT;
+         rider->AnimLean.Terminus = 0.0f;
+     }
+     {
+         cRider* rider = this;
+-        rider->Lean.Rate = 3.0f * (1.0f / 60.0f);
++        rider->Lean.Rate = 3.0f * TICK_DT;
+         rider->Lean.Terminus = 0.0f;
+     }
+     HandplantMode = kHM_Enter;
+@@ -75,7 +75,7 @@ void cHandplantControl::update(const tHandplantCmd& cmd)
+         return;
+     }
+     if (HandplantMode == kHM_Balance) {
+-        float dt = TimeWarp * (1.0f / 60.0f);
++        float dt = TimeWarp * TICK_DT;
+         EnterSec += dt;
+         if (cmd.Handplant && fabsf(HandplantTilt.Value) < 1.0f) {
+             float balance = cmd.getHandplantBalance();
 @@ -100,7 +100,7 @@ void cHandplantControl::update(const tHandplantCmd& cmd)
                  }
              }
@@ -2211,10 +2591,40 @@ index 180a58e..d457087 100644
              float slow = t * 4.0f + (1.0f - t);
              float fast = t * 5.5f + (1.0f - t) * 1.5f;
              float a = EA::Math::fAbs(HandplantTilt.Value);
+@@ -163,7 +163,7 @@ void cHandplantControl::loseFocus(eControlState next)
+ {
+     HandplantMode = kHM_None;
+     cRider* rider = this;
+-    rider->HandplantBalance.Rate = 3.0f * (1.0f / 60.0f);
++    rider->HandplantBalance.Rate = 3.0f * TICK_DT;
+     rider->HandplantBalance.Terminus = 0.0f;
+ }
+ 
 diff --git a/src/ai/control/naturalaircontrol.cpp b/src/ai/control/naturalaircontrol.cpp
-index ea84fb2..cc6a440 100644
+index ea84fb2..fd833b4 100644
 --- a/src/ai/control/naturalaircontrol.cpp
 +++ b/src/ai/control/naturalaircontrol.cpp
+@@ -14,15 +14,15 @@ void cNaturalAirControl::gainFocus(eControlState prev)
+     IsPunchHeld = true;
+     IsGrabHeld = true;
+     InitGrabHeld = -1;
+-    PrewindSpin.RateSlide(0.0f, (1.0f / 60.0f) * 2.0f);
+-    PrewindFlip.RateSlide(0.0f, (1.0f / 60.0f) * 2.0f);
++    PrewindSpin.RateSlide(0.0f, TICK_DT * 2.0f);
++    PrewindFlip.RateSlide(0.0f, TICK_DT * 2.0f);
+ }
+ 
+ // How fast the lean, crouch and brake follow the stick in natural air (PSP names): three sixtieths, which
+ // rounds one bit above 0.05f.
+-static const float kNaturalAirLeanRate = 3.0f * (1.0f / 60.0f);
+-static const float kNaturalAirCrouchRate = 3.0f * (1.0f / 60.0f);
+-static const float kNaturalAirBrakeRate = 3.0f * (1.0f / 60.0f);
++#define kNaturalAirLeanRate (3.0f * TICK_DT)
++#define kNaturalAirCrouchRate (3.0f * TICK_DT)
++#define kNaturalAirBrakeRate (3.0f * TICK_DT)
+ 
+ // In the air with no trick going: leans and crouches with the stick while it stays near where it was when the
+ // air began (within 90 degrees and not let go), and moves on to the spin control once everything is level.
 @@ -62,7 +62,7 @@ void cNaturalAirControl::update(const tNaturalAirCmd& cmd)
      }
      float desMag = desCrouch <= EA::Math::fAbs(desTurn) ? EA::Math::fAbs(desTurn) : desCrouch;
@@ -2224,8 +2634,105 @@ index ea84fb2..cc6a440 100644
          EA::Math::fAbs(minradian(desAng - LimitAng)) > deg2rad(90.0f)) {
          desTurn = 0.0f;
          desCrouch = 0.0f;
+diff --git a/src/ai/control/prewindcontrol.cpp b/src/ai/control/prewindcontrol.cpp
+index 1e0cc93..41a1c9b 100644
+--- a/src/ai/control/prewindcontrol.cpp
++++ b/src/ai/control/prewindcontrol.cpp
+@@ -35,7 +35,7 @@ void cPrewindControl::gainFocus(eControlState prev)
+ {
+     cRider* rider = this;
+     rider->AnimLean.Terminus = 0.0f;
+-    rider->AnimLean.Rate = 1.0f / 30.0f;
++    rider->AnimLean.Rate = tickStep(1.0f / 30.0f);
+     setupPrewind(kAnimPrewindTable[0]);
+ }
+ 
+@@ -83,14 +83,14 @@ void cPrewindControl::update(const tPrewindCmd& cmd)
+         } else {
+             setupRailBalance(balance);
+         }
+-        PrewindSpin.RateSlide(0.0f, 0.0833337903f);
+-        PrewindFlip.RateSlide(0.0f, 0.0833337903f);
++        PrewindSpin.RateSlide(0.0f, tickStep(0.0833337903f));
++        PrewindFlip.RateSlide(0.0f, tickStep(0.0833337903f));
+         return;
+     }
+     if (RiderAnim->getCurrentAnimID(kSEQR_Body) == kAID_ChangeFakie) {
+         setupLean(0.0f);
+-        PrewindSpin.RateSlide(0.0f, 0.0833337903f);
+-        PrewindFlip.RateSlide(0.0f, 0.0833337903f);
++        PrewindSpin.RateSlide(0.0f, tickStep(0.0833337903f));
++        PrewindFlip.RateSlide(0.0f, tickStep(0.0833337903f));
+         return;
+     }
+     if (RailslideMode == kRSM_None && SpinAngVel == 0.0f && isChangeFakieGround()) {
+@@ -114,8 +114,8 @@ void cPrewindControl::update(const tPrewindCmd& cmd)
+     } else {
+         flip = 0.0f;
+     }
+-    PrewindSpin.RateSlide(spin, rate * EA::Math::fAbs(spin - PrewindSpin.Value) * (1.0f / 60.0f));
+-    PrewindFlip.RateSlide(flip, rate * EA::Math::fAbs(flip - PrewindFlip.Value) * (1.0f / 60.0f));
++    PrewindSpin.RateSlide(spin, rate * EA::Math::fAbs(spin - PrewindSpin.Value) * TICK_DT);
++    PrewindFlip.RateSlide(flip, rate * EA::Math::fAbs(flip - PrewindFlip.Value) * TICK_DT);
+     if (RailslideMode == kRSM_None) {
+         setupLean(turn);
+     } else {
+diff --git a/src/ai/control/railslidecontrol.cpp b/src/ai/control/railslidecontrol.cpp
+index a4ffcc5..91d6bec 100644
+--- a/src/ai/control/railslidecontrol.cpp
++++ b/src/ai/control/railslidecontrol.cpp
+@@ -15,7 +15,7 @@ void cRailslideControl::gainFocus(eControlState prev)
+     JumpHeldSec = 0.0f;
+     PrevGrindHeld = -1;
+     cRider* rider = this;
+-    rider->AnimLean.Rate = 4.0f * (1.0f / 60.0f);
++    rider->AnimLean.Rate = 4.0f * TICK_DT;
+     rider->AnimLean.Terminus = 0.0f;
+ }
+ 
+@@ -62,15 +62,15 @@ void cRailslideControl::update(const tRailslideCmd& cmd)
+         spin = cmd.getBoardPress();
+     }
+     if (spin != 0.0f) {
+-        AnimRailBalance.RateSlide(0.0f, 4.0f * (1.0f / 60.0f));
++        AnimRailBalance.RateSlide(0.0f, 4.0f * TICK_DT);
+         chooseRailSpin(spin < 0.0f);
+         return;
+     }
+     if (RiderAnim->getCurrentAnimCategory(kSEQR_Body) == kANCAT_Land) {
+-        AnimRailBalance.RateSlide(0.0f, 4.0f * (1.0f / 60.0f));
++        AnimRailBalance.RateSlide(0.0f, 4.0f * TICK_DT);
+         return;
+     }
+-    AnimRailBalance.RateSlide(bracket(-1.0f, RiderHandler->RailOffCenter * 1.2f, 1.0f), 4.0f * (1.0f / 60.0f));
++    AnimRailBalance.RateSlide(bracket(-1.0f, RiderHandler->RailOffCenter * 1.2f, 1.0f), 4.0f * TICK_DT);
+     tAIAnimID current = RiderAnim->getCurrentAnimID(kSEQR_Body);
+     tAIAnimID anim;
+     if (RailslideMode == kRSM_BS) {
+@@ -89,7 +89,7 @@ void cRailslideControl::loseFocus(eControlState next)
+ {
+     cRider* rider = this;
+     rider->AnimRailBalance.Terminus = 0.0f;
+-    rider->AnimRailBalance.Rate = 4.0f * (1.0f / 60.0f);
++    rider->AnimRailBalance.Rate = 4.0f * TICK_DT;
+ }
+ 
+ // A quarter turn on the rail: each stance moves to the next one around (riding, front side, fakie, back side),
+diff --git a/src/ai/control/resetcontrol.cpp b/src/ai/control/resetcontrol.cpp
+index 74215f0..c5851a6 100644
+--- a/src/ai/control/resetcontrol.cpp
++++ b/src/ai/control/resetcontrol.cpp
+@@ -34,7 +34,7 @@ void cResetControl::gainFocus(eControlState prev)
+ void cResetControl::update(const tResetCmd& cmd)
+ {
+     float lastPercent = FadePercent;
+-    FadePercent = rateslide(lastPercent, 1.0f, TimeWarp * (1.5f * (1.0f / 60.0f)));
++    FadePercent = rateslide(lastPercent, 1.0f, TimeWarp * (1.5f * TICK_DT));
+     if (lastPercent <= 0.5f && FadePercent > 0.5f) {
+         switchToResetPath();
+         const t4Vector& heading = AIPath->getPathHeading(PathParam);
 diff --git a/src/ai/control/spincontrol.cpp b/src/ai/control/spincontrol.cpp
-index add77a5..478af92 100644
+index add77a5..63ab70c 100644
 --- a/src/ai/control/spincontrol.cpp
 +++ b/src/ai/control/spincontrol.cpp
 @@ -56,7 +56,7 @@ void cSpinControl::gainFocus(eControlState prev)
@@ -2246,6 +2753,30 @@ index add77a5..478af92 100644
  }
  
  // How close to the target turn the into state counts as reached (no PSP counterpart).
+@@ -249,7 +249,7 @@ void cSpinControl::update(const tSpinCmd& cmd)
+         }
+     } else if (SpinState == kSS_Cycle) {
+         if (spin == 0.0f && flip == 0.0f) {
+-            NullFlipSpinInputSec += 1.0f / 60.0f;
++            NullFlipSpinInputSec += TICK_DT;
+             float desSpin = DesSpin;
+             if (EA::Math::fAbs(desSpin - CurSpin) > 3.1415929794311523f) {
+                 if (desSpin < 0.0f) {
+@@ -280,12 +280,12 @@ void cSpinControl::update(const tSpinCmd& cmd)
+             if (spin == 0.0f) {
+                 DesSpinInputSec = 0.0f;
+             } else {
+-                DesSpinInputSec += 1.0f / 60.0f;
++                DesSpinInputSec += TICK_DT;
+             }
+             if (flip == 0.0f) {
+                 DesFlipInputSec = 0.0f;
+             } else {
+-                DesFlipInputSec += 1.0f / 60.0f;
++                DesFlipInputSec += TICK_DT;
+             }
+             {
+                 float& des = DesSpin;
 @@ -301,7 +301,7 @@ void cSpinControl::update(const tSpinCmd& cmd)
                          }
                          des = next;
@@ -2282,7 +2813,12 @@ index add77a5..478af92 100644
      } else {
          if (flip != 0.0f) {
              FlipAngVel = MaxFlipAngVel;
-@@ -434,9 +434,9 @@ void cSpinControl::update(const tSpinCmd& cmd)
+@@ -430,16 +430,16 @@ void cSpinControl::update(const tSpinCmd& cmd)
+         AirAdjSpin = rateslide(was, target,
+                                (EA::Math::fAbs(spinAdj) * 0.5f + 0.5f)
+                                    * (bracket(0.1f, EA::Math::fAbs(target - was) * 10.0f / kMaxAdjSpinAng, 1.0f)
+-                                      * 0.04999711737036705f));
++                                      * tickStep(0.04999711737036705f)));
          float cur = CurSpin;
          float des = DesSpin;
          if (cur < des) {
@@ -2293,8 +2829,12 @@ index add77a5..478af92 100644
 +            CurSpin = ps2_max(des, cur + AirAdjSpin - was);
          }
          float old = CurSpin;
-         float now = rateslide(old, DesSpin, SpinAngVel * (1.0f / 60.0f));
-@@ -453,7 +453,7 @@ void cSpinControl::update(const tSpinCmd& cmd)
+-        float now = rateslide(old, DesSpin, SpinAngVel * (1.0f / 60.0f));
++        float now = rateslide(old, DesSpin, SpinAngVel * TICK_DT);
+         CurSpin = now;
+         TrickSpin += now - old;
+     }
+@@ -453,22 +453,22 @@ void cSpinControl::update(const tSpinCmd& cmd)
              target = maxFlip;
          }
          if (target > 0.0f) {
@@ -2303,7 +2843,10 @@ index add77a5..478af92 100644
          }
          float was = AirAdjFlip;
          AirAdjFlip = rateslide(was, target,
-@@ -463,9 +463,9 @@ void cSpinControl::update(const tSpinCmd& cmd)
+                                (EA::Math::fAbs(flipAdj) * 0.5f + 0.5f)
+                                    * (bracket(0.1f, EA::Math::fAbs(target - was) * 10.0f / kMaxAdjFlipAng, 1.0f)
+-                                      * 0.05000609531998634f));
++                                      * tickStep(0.05000609531998634f)));
          float cur = CurFlip;
          float des = DesFlip;
          if (cur < des) {
@@ -2314,7 +2857,11 @@ index add77a5..478af92 100644
 +            CurFlip = ps2_max(des, cur + AirAdjFlip - was);
          }
          float old = CurFlip;
-         float now = rateslide(old, DesFlip, FlipAngVel * (1.0f / 60.0f));
+-        float now = rateslide(old, DesFlip, FlipAngVel * (1.0f / 60.0f));
++        float now = rateslide(old, DesFlip, FlipAngVel * TICK_DT);
+         CurFlip = now;
+         TrickFlip += now - old;
+     }
 @@ -510,7 +510,7 @@ void cSpinControl::update(const tSpinCmd& cmd)
                                      kAID_IntoRodeoFS, kAID_IntoFlipBwd, kAID_IntoRodeoBS, kAID_IntoSpinBS);
              float attrib = static_cast<cBEStatInterface*>(cBE::getBE()->getInterface(kInt_Stat))
@@ -2342,6 +2889,30 @@ index add77a5..478af92 100644
              } else if (anim == kAID_OutOfAir && length < airLeft) {
                  anim = kAID_AirCycle;
              }
+@@ -649,12 +649,12 @@ void cSpinControl::loseFocus(eControlState next)
+     {
+         cRider* rider = this;
+         rider->AirAdjRotFB.Terminus = 0.0f;
+-        rider->AirAdjRotFB.Rate = 1.0f / 60.0f;
++        rider->AirAdjRotFB.Rate = TICK_DT;
+     }
+     {
+         cRider* rider = this;
+         rider->AirAdjRotLR.Terminus = 0.0f;
+-        rider->AirAdjRotLR.Rate = 1.0f / 60.0f;
++        rider->AirAdjRotLR.Rate = TICK_DT;
+     }
+     cRider* rider = this;
+     applyFlipSpinAngle(rider->Orientation);
+@@ -685,7 +685,7 @@ void cSpinControl::applyFlipSpinAngle(tPose& pose)
+     pose.translate(offset);
+     pose.rotate(t4Vector::ZAxis, -spin);
+     float weight = calcFlipAxisWeight();
+-    FlipAxisWeight = rateslide(FlipAxisWeight, weight, EA::Math::fAbs(FlipAxisWeight - weight) * (2.0f / 60.0f));
++    FlipAxisWeight = rateslide(FlipAxisWeight, weight, EA::Math::fAbs(FlipAxisWeight - weight) * (2.0f * TICK_DT));
+     t4Vector axis = !(FlipAxisWeight * t4Vector::YAxis - (1.0f - FlipAxisWeight) * t4Vector::XAxis);
+     pose.rotate(axis, flip);
+     t4Vector back = -offset;
 @@ -944,7 +944,7 @@ float cSpinControl::getFlipSpinInputAng(bool& noInput) const
  float cSpinControl::getInvertScale() const
  {
@@ -2360,10 +2931,53 @@ index add77a5..478af92 100644
      return scale * (1.0f / 0.75f);
  }
  
+diff --git a/src/ai/control/ubergrindcontrol.cpp b/src/ai/control/ubergrindcontrol.cpp
+index be3b9d7..94021c5 100644
+--- a/src/ai/control/ubergrindcontrol.cpp
++++ b/src/ai/control/ubergrindcontrol.cpp
+@@ -67,7 +67,7 @@ void cUberGrindControl::update(const tUberGrindCmd& cmd)
+     setupRailBalance(cmd.getRailBalance());
+     setupCrouchBrake(0.0f, 0.0f);
+     if (GrindState == kGS_Locked) {
+-        AnimRailBalance.RateSlide(0.0f, 3.5f * (1.0f / 60.0f));
++        AnimRailBalance.RateSlide(0.0f, 3.5f * TICK_DT);
+         if (RiderAnim->isCurrentAnimEndFlag(kSEQR_Body)) {
+             RiderAnim->play(anims.CycleAnim, false, -1.0f);
+             RiderAnim->getCurrentAnimSequence(kSEQR_Body)->setTimeScale(1.0f);
+@@ -82,9 +82,9 @@ void cUberGrindControl::update(const tUberGrindCmd& cmd)
+         } else if (RiderAnim->getCurrentAnimID(kSEQR_Body) != anims.LandAnim
+                    || RiderAnim->isCurrentAnimEndFlag(kSEQR_Body)) {
+             if (getMotionState() != MS_Railslide) {
+-                AnimRailBalance.RateSlide(0.0f, 3.5f * (1.0f / 60.0f));
++                AnimRailBalance.RateSlide(0.0f, 3.5f * TICK_DT);
+             } else {
+-                AnimRailBalance.RateSlide(RiderHandler->getOffCenter(), 3.5f * (1.0f / 60.0f));
++                AnimRailBalance.RateSlide(RiderHandler->getOffCenter(), 3.5f * TICK_DT);
+             }
+             tAIAnimID current = RiderAnim->getCurrentAnimID(kSEQR_Body);
+             tAIAnimID anim = fabsf(AnimRailBalance.Value) < 0.1f ? anims.CycleAnim : anims.BalanceAnim;
+@@ -94,7 +94,7 @@ void cUberGrindControl::update(const tUberGrindCmd& cmd)
+         }
+     }
+     if (GrindState == kGS_Over) {
+-        AnimRailBalance.RateSlide(0.0f, 3.5f * (1.0f / 60.0f));
++        AnimRailBalance.RateSlide(0.0f, 3.5f * TICK_DT);
+         if (RiderAnim->getCurrentAnimCategory(kSEQR_Body) != kANCAT_UberGrind
+             || RiderAnim->isCurrentAnimEndFlag(kSEQR_Body)
+             || RiderAnim->getCurrentAnimSequence(kSEQR_Body)->isEventSet(0)) {
 diff --git a/src/ai/control/wipeoutcontrol.cpp b/src/ai/control/wipeoutcontrol.cpp
-index 6b8458c..b6e81a7 100644
+index 6b8458c..554a328 100644
 --- a/src/ai/control/wipeoutcontrol.cpp
 +++ b/src/ai/control/wipeoutcontrol.cpp
+@@ -51,7 +51,7 @@ void cWipeoutControl::update(const tWipeoutCmd& cmd)
+         return;
+     }
+     if (canRecover()) {
+-        RecoverPercent = rateslide(RecoverPercent, 0.0f, 0.0041698627f);
++        RecoverPercent = rateslide(RecoverPercent, 0.0f, tickStep(0.0041698627f));
+         if (cmd.Recover) {
+             float rate = cfm_sav::Physics_Collision_kWipeoutRecoverRate;
+             switch (mWipeoutRecoveryMode) {
 @@ -687,7 +687,7 @@ float cWipeoutControl::chooseTumbleAnimRate()
          RiderAnim->getCurrentAnimCategory(kSEQR_Body) == kANCAT_WSlideNoBoard) {
          RiderAnim->getCurrentAnimSequence(kSEQR_Body)->setTimeScale(1.0f);
@@ -2373,6 +2987,28 @@ index 6b8458c..b6e81a7 100644
      } else {
          RiderAnim->getCurrentAnimSequence(kSEQR_Body)->setTimeScale(rate);
      }
+diff --git a/src/ai/dangerman.cpp b/src/ai/dangerman.cpp
+index 07900a3..4d53d95 100644
+--- a/src/ai/dangerman.cpp
++++ b/src/ai/dangerman.cpp
+@@ -41,7 +41,7 @@ void cDangerMan::Update()
+     for (int i = 0; i < 6; i++) {
+         tRiderDangerTrack& track = mRiderDangerTrack[i];
+         if (track.baseLevel) {
+-            if (--track.expiryTicksLeft == 0) {
++            if (tickFrame60() && --track.expiryTicksLeft == 0) {
+                 track.baseLevel = 0;
+                 track.appliedLevel = 0;
+             }
+@@ -57,7 +57,7 @@ void cDangerMan::Update()
+             }
+             remaining--;
+             if (elem->state == keDangerElemState_Dying) {
+-                elem->endDelaySecsLeft -= 1.0f / 60.0f;
++                elem->endDelaySecsLeft -= TICK_DT;
+                 if (elem->endDelaySecsLeft <= 0.0f) {
+                     DeleteTrackedDangerElemRecord(elem);
+                     continue;
 diff --git a/src/ai/focusbox.cpp b/src/ai/focusbox.cpp
 index e40fa6b..da3999c 100644
 --- a/src/ai/focusbox.cpp
@@ -2398,8 +3034,34 @@ index e40fa6b..da3999c 100644
      }
  }
  
+diff --git a/src/ai/motion/airmotion.cpp b/src/ai/motion/airmotion.cpp
+index 2c454c5..8b8ea22 100644
+--- a/src/ai/motion/airmotion.cpp
++++ b/src/ai/motion/airmotion.cpp
+@@ -48,7 +48,7 @@ void cAirMotion::loseFocus(eMotionState next)
+ void cAirMotion::step()
+ {
+     updateWind();
+-    AirPredictor->updateFlightPath(TimeWarp * (1.0f / 60.0f), Orientation.P, Velocity);
++    AirPredictor->updateFlightPath(TimeWarp * TICK_DT, Orientation.P, Velocity);
+     GroundNormal = zAxis(RiderRoot);
+     GroundVelocity = t4Vector::Zero;
+     if (AirPredictor->isSimDone()) {
+@@ -60,10 +60,10 @@ void cAirMotion::step()
+             float timeLeft = AirPredictor->getAirTimeLeft();
+             float timeWarp = TimeWarp;
+             float blend;
+-            if (timeLeft >= 1.0f / 60.0f) {
++            if (timeLeft >= TICK_DT) {
+                 blend = timeWarp / timeLeft;
+             } else {
+-                blend = timeWarp * (1.0f / (1.0f / 60.0f));
++                blend = timeWarp * (1.0f / TICK_DT);
+             }
+             float maxAngle = TimeWarp * deg2rad(80.0f);
+             if (getControlState() == CS_Spin && isAirAdjusting(RiderHandler->AirAdjSpin)) {
 diff --git a/src/ai/motion/groundmotion.cpp b/src/ai/motion/groundmotion.cpp
-index 061289d..3da9da3 100644
+index 061289d..141181c 100644
 --- a/src/ai/motion/groundmotion.cpp
 +++ b/src/ai/motion/groundmotion.cpp
 @@ -73,7 +73,7 @@ void cGroundMotion::gainFocus(eMotionState prev)
@@ -2425,6 +3087,15 @@ index 061289d..3da9da3 100644
      return force;
  }
  
+@@ -303,7 +303,7 @@ void cGroundMotion::step()
+     if (TerminalVelocity < speed) {
+         Velocity *= TerminalVelocity / speed;
+     }
+-    float dt = TimeWarp * (1.0f / 60.0f);
++    float dt = TimeWarp * TICK_DT;
+     const tSurfData* surfData = SSXApp->getGame()->getSurfPropCache()->getSurfData(SurfaceType);
+     float lengthScale = AnimModel->ScaleVect.x; // PSP cAnimModel::getLengthScale
+     PowderDepth1G = rateslide(PowderDepth1G, lengthScale * surfData->PowderDepth1G, dt * 100.0f);
 @@ -333,7 +333,7 @@ void cGroundMotion::step()
      float cosine;
      EA::Math::fSinCos(deg2rad(surfData->MaxLeanAngle * (steerMin + (edging * steerRange + steerRange))) * lean, sine,
@@ -2443,6 +3114,15 @@ index 061289d..3da9da3 100644
      if (depth < 0.0f) {
          Orientation.P -= GroundNormal * depth;
          SnowOffset -= depth;
+@@ -366,7 +366,7 @@ void cGroundMotion::step()
+     float relSpeedSq = relVel * relVel;
+     float height = Orientation.P * DampGroundNormal;
+     if (EA::Math::fAbs(Brake.Value) > 0.5f && relSpeedSq < 250026.64f && getGroundNormal().z > 0.8661f) {
+-        float keep = 0.9f;
++        float keep = tickKeep(0.9f);
+         if (relSpeedSq < 2.0f) {
+             keep = 0.0f;
+         }
 @@ -413,7 +413,7 @@ void cGroundMotion::step()
          if (relVel * SlipDir < 0.0f) {
              angle = -angle;
@@ -2477,7 +3157,7 @@ index 061289d..3da9da3 100644
              } else {
                  turn += spinTurn;
              }
-@@ -493,7 +493,7 @@ void cGroundMotion::step()
+@@ -493,10 +493,10 @@ void cGroundMotion::step()
  
      // Slow riders facing forward turn with the lean.
      float frontDot = 0.0f < relSpeed ? relVel * getFront() / relSpeed : 0.0f;
@@ -2485,18 +3165,61 @@ index 061289d..3da9da3 100644
 +    frontDot = ps2_max(frontDot - 0.1f, 0.0f);
      // cps2kph in the PSP build.
      float lowSpeedTurn = cfmGraphEval(kLowSpeedRotation, relSpeed * 0.036f);
-     turn -= frontDot * Lean.Value * lowSpeedTurn;
+-    turn -= frontDot * Lean.Value * lowSpeedTurn;
++    turn -= frontDot * Lean.Value * tickStep(lowSpeedTurn);
+     if (turn != 0.0f) {
+         rotateOrientation(GroundNormal, turn);
+     }
+@@ -517,7 +517,7 @@ void cGroundMotion::step()
+     if (SurfaceType != 2 && SurfaceType != 3 && SurfaceType != 13) {
+         float into = relVel * GroundNormal;
+         float oldSpeed = ~relVel;
+-        t4Vector bounce = GroundNormal * (into * -0.4f);
++        t4Vector bounce = GroundNormal * (into * -tickPart(0.4f));
+         if (bounce.z < -40.0f) {
+             bounce.z = -40.0f;
+         }
 @@ -541,7 +541,7 @@ void cGroundMotion::step()
              float sine = ~axis;
              if (sine > 0.001f) {
                  axis /= sine;
 -                float tilt = -EA::Math::fASin((sine <? 1.0f)) * (1.0f / 60.0f) * surfData->TurnAdjustRate;
-+                float tilt = -EA::Math::fASin((ps2_min(sine, 1.0f))) * (1.0f / 60.0f) * surfData->TurnAdjustRate;
++                float tilt = -EA::Math::fASin((ps2_min(sine, 1.0f))) * TICK_DT * surfData->TurnAdjustRate;
                  rotateOrientation(axis, tilt);
              }
          }
+@@ -570,7 +570,7 @@ void cGroundMotion::step()
+             chatter = 1.0f;
+         }
+         float amount = chatter * shake;
+-        ChatterTime += amount * 2.65f;
++        ChatterTime += amount * tickStep(2.65f);
+         if (ChatterTime >= deg2rad(360.0f)) {
+             ChatterTime -= deg2rad(360.0f);
+         }
+@@ -630,17 +630,17 @@ void cGroundMotion::loseFocus(eMotionState next)
+     {
+         cRider* rider = this;
+         rider->BoardAlign.Terminus = 0.0f;
+-        rider->BoardAlign.Rate = 3.0f * (1.0f / 60.0f);
++        rider->BoardAlign.Rate = 3.0f * TICK_DT;
+     }
+     {
+         cRider* rider = this;
+         rider->TiltBwd.Terminus = 0.0f;
+-        rider->TiltBwd.Rate = 3.0f * (1.0f / 60.0f);
++        rider->TiltBwd.Rate = 3.0f * TICK_DT;
+     }
+     {
+         cRider* rider = this;
+         rider->KneeOffset.Terminus = 0.0f;
+-        rider->KneeOffset.Rate = 100.0f * (1.0f / 60.0f);
++        rider->KneeOffset.Rate = 100.0f * TICK_DT;
+     }
+     if (AITickOnLoseFocus == -1) {
+         AITickOnLoseFocus = AITick() - 500;
 diff --git a/src/ai/motion/handplantmotion.cpp b/src/ai/motion/handplantmotion.cpp
-index a1e7e74..a30204e 100644
+index a1e7e74..81423de 100644
 --- a/src/ai/motion/handplantmotion.cpp
 +++ b/src/ai/motion/handplantmotion.cpp
 @@ -54,7 +54,7 @@ void cHandplantMotion::init(float enterSec, const tIntersectInfo& info)
@@ -2517,10 +3240,55 @@ index a1e7e74..a30204e 100644
          rotation = tQuaternion(cosine, sine * axis.x, sine * axis.y, sine * axis.z);
          target = rotation * target;
      }
+@@ -98,7 +98,7 @@ void cHandplantMotion::loseFocus(eMotionState next)
+ // the air predictor along the exit velocity so the rider can line up with the landing.
+ void cHandplantMotion::step()
+ {
+-    float dt = TimeWarp * (1.0f / 60.0f);
++    float dt = TimeWarp * TICK_DT;
+     ElapsedSec += dt;
+     if (ElapsedSec <= EnterSec) {
+         float t = ElapsedSec / EnterSec;
+@@ -122,7 +122,7 @@ void cHandplantMotion::step()
+                 AirPredictorVel = ExitVel;
+                 AirPredictor->startLaunchIntoAir(AirPredictorPos, AirPredictorVel, kph2cps(120.0f));
+                 for (int i = 0; i < 8 || !AirPredictor->isSimDone(); i++) {
+-                    AirPredictor->updateFlightPath(1.0f / 60.0f, AirPredictorPos, AirPredictorVel);
++                    AirPredictor->updateFlightPath(TICK_DT, AirPredictorPos, AirPredictorVel);
+                 }
+             }
+         } else if (AirPredictor->isSimDone()) {
+@@ -131,7 +131,7 @@ void cHandplantMotion::step()
+                                TimeWarp * deg2rad(380.0f));
+             }
+         } else {
+-            AirPredictor->updateFlightPath(1.0f / 60.0f, AirPredictorPos, AirPredictorVel);
++            AirPredictor->updateFlightPath(TICK_DT, AirPredictorPos, AirPredictorVel);
+         }
+     }
+     updateOrientationImplicit();
 diff --git a/src/ai/motion/railslidemotion.cpp b/src/ai/motion/railslidemotion.cpp
-index a7c9ffd..0f86a81 100644
+index a7c9ffd..591531c 100644
 --- a/src/ai/motion/railslidemotion.cpp
 +++ b/src/ai/motion/railslidemotion.cpp
+@@ -47,7 +47,7 @@ void cRailslideMotion::gainFocus(eMotionState prev)
+     {
+         cRider* rider = this;
+         rider->RailBoardTolScale.Terminus = 0.0f;
+-        rider->RailBoardTolScale.Rate = 3.0f * (1.0f / 60.0f);
++        rider->RailBoardTolScale.Rate = 3.0f * TICK_DT;
+     }
+     ForceNaturalAir = false;
+     CrookedSlideAngle = 0.0f;
+@@ -76,7 +76,7 @@ void cRailslideMotion::step()
+     if (TerminalVelocity < speed) {
+         Velocity *= TerminalVelocity / speed;
+     }
+-    float dt = TimeWarp * (1.0f / 60.0f);
++    float dt = TimeWarp * TICK_DT;
+     ForceNaturalAir = true;
+     RidingFlexRail = false;
+     const t4Vector& boardPos = AnimModel->getSkelPose()[BoardRootSkelIndex].P;
 @@ -161,7 +161,7 @@ void cRailslideMotion::step()
              if (doubled) {
                  drift += drift;
@@ -2542,13 +3310,93 @@ index a7c9ffd..0f86a81 100644
              }
          }
          Orientation.P += getSide() * (slide * dt);
+@@ -277,7 +277,7 @@ void cRailslideMotion::resolve()
+ {
+     updateBoundBox(0);
+     if (ForceNaturalAir) {
+-        RailBalance.RateSlide(0.0f, (1.0f / 60.0f) * 2.0f);
++        RailBalance.RateSlide(0.0f, TICK_DT * 2.0f);
+         applyJumpPop(-1.0f);
+     }
+     // The spheres that collide during each uber grind (the PSP build also has a table for skis).
+@@ -330,7 +330,7 @@ void cRailslideMotion::checkTerrainCollisions()
+     if (2.0f < ~moved) {
+         StuckSec = 0.0f;
+     } else {
+-        StuckSec += 1.0f / 60.0f;
++        StuckSec += TICK_DT;
+         if (0.5f < StuckSec) {
+             const t4Vector& front = getFront();
+             float stuckSpeed = 1111.1111f; // kph2cps(40) in the PSP build
+@@ -370,7 +370,7 @@ void cRailslideMotion::loseFocus(eMotionState next)
+     {
+         cRider* rider = this;
+         rider->RailBoardTolScale.Terminus = 1.0f;
+-        rider->RailBoardTolScale.Rate = 2.0f * (1.0f / 60.0f);
++        rider->RailBoardTolScale.Rate = 2.0f * TICK_DT;
+     }
+     RidingFlexRail = false;
+ }
+diff --git a/src/ai/motion/wipeoutmotion.cpp b/src/ai/motion/wipeoutmotion.cpp
+index caaaafb..94cdd9a 100644
+--- a/src/ai/motion/wipeoutmotion.cpp
++++ b/src/ai/motion/wipeoutmotion.cpp
+@@ -105,7 +105,7 @@ void cWipeoutMotion::stepItemMotion()
+     if (!UseBoardOrientation) {
+         return;
+     }
+-    float timeStep = TimeWarp * (1.0f / 60.0f);
++    float timeStep = TimeWarp * TICK_DT;
+     BoardOrientation.P += BoardVelocity * timeStep;
+     BoardVelocity += t4Vector(BoardVelocity.x * -0.2f, BoardVelocity.y * -0.2f, -1800.0f, 0.0f) * timeStep;
+     float speed = ~BoardVelocity;
+@@ -198,16 +198,16 @@ void cWipeoutMotion::updateBoardSphereTree()
+ // Follows the predicted flight, turns the rider to line up with the landing, and damps the spin.
+ void cWipeoutMotion::stepAirMotion()
+ {
+-    float timeStep = TimeWarp * (1.0f / 60.0f);
++    float timeStep = TimeWarp * TICK_DT;
+     AirPredictor->updateFlightPath(timeStep, Orientation.P, Velocity);
+     if (AirPredictor->isSimDone()) {
+         float timeLeft = AirPredictor->getAirTimeLeft();
+         // Never divides by less than one tick (retail multiplies by 1 / (1 / 60) there).
+         float blend = TimeWarp;
+-        if (timeLeft >= 1.0f / 60.0f) {
++        if (timeLeft >= TICK_DT) {
+             blend /= timeLeft;
+         } else {
+-            blend *= 1.0f / (1.0f / 60.0f);
++            blend *= 1.0f / TICK_DT;
+         }
+         alignRiderAxis(AirPredictor->getLandNormal(), AirPredictor->getLandVelocity(), blend,
+                        TimeWarp * deg2rad(380.0f));
+@@ -276,7 +276,7 @@ void cWipeoutMotion::resolveAirMotion()
+ // on losing it, goes airborne. A reset surface resets the rider.
+ void cWipeoutMotion::stepGroundMotion()
+ {
+-    float timeStep = TimeWarp * (1.0f / 60.0f);
++    float timeStep = TimeWarp * TICK_DT;
+     float angSpeed = ~RiderAngVelocity;
+     float spin = angSpeed + (~Velocity * 0.0125f - angSpeed) * 5.0f * timeStep;
+     if (angSpeed > 0.001f) {
 diff --git a/src/ai/player.cpp b/src/ai/player.cpp
-index ee45011..d91d99f 100644
+index ee45011..eb88690 100644
 --- a/src/ai/player.cpp
 +++ b/src/ai/player.cpp
-@@ -38,8 +38,8 @@ void updateRumble(float* rumble, cPadDevice* pad, bool on)
+@@ -30,16 +30,17 @@ void updateRumble(float* rumble, cPadDevice* pad, bool on)
+         rumble[0] = rumble[1] = 0.0f;
+         pad->clearAllVibrations();
+     } else {
+-        float impact = rumble[0] * 0.91333336f - 18.518518f;
++        float keep = tickKeep(0.91333336f);
++        float impact = rumble[0] * keep - 18.518518f * ((1.0f - keep) / (1.0f - 0.91333336f));
+         float level = 0.0f;
+         if (0.0f <= impact) {
+             level = impact;
+         }
          rumble[0] = level;
-         rumble[1] *= 0.99166667f;
+-        rumble[1] *= 0.99166667f;
++        rumble[1] *= tickKeep(0.99166667f);
          if (pad->numActuators() == 2) {
 -            pad->setActuator(0, (((rumble[1] - 0.5f) * 0.01f) >? ((rumble[0] - 2.0f) / 972.22223f)) >? 0.0f);
 -            pad->setActuator(1, (((rumble[1] - 70.0f) * 0.00625f) >? ((rumble[0] - 100.0f) / 5000.0f)) >? 0.0f);
@@ -2558,7 +3406,7 @@ index ee45011..d91d99f 100644
      }
  }
 diff --git a/src/ai/rider.cpp b/src/ai/rider.cpp
-index 7b2b3f0..923d691 100644
+index 7b2b3f0..dcda58e 100644
 --- a/src/ai/rider.cpp
 +++ b/src/ai/rider.cpp
 @@ -62,7 +62,8 @@
@@ -2571,7 +3419,12 @@ index 7b2b3f0..923d691 100644
  char D_004A1080[] = "hips";
  char D_004A1088[] = "head";
  char D_004A1090[] = "morph";
-@@ -158,7 +159,7 @@ void cRider::updateTerminalVelocity()
+@@ -154,11 +155,12 @@ void cRider::updateTerminalVelocity()
+         if (target < TerminalVelocity) {
+             blend = 0.97f;
+         }
++        blend = tickKeep(blend);
+         target = (1.0f - blend) * target + blend * TerminalVelocity;
      }
      TerminalVelocity = target;
      if (UberState >= eUS_UltraUber && BoostWarp > 0.0f) {
@@ -2580,7 +3433,7 @@ index 7b2b3f0..923d691 100644
      }
  }
  
-@@ -597,7 +598,7 @@ void cRider::loadRider()
+@@ -597,7 +599,7 @@ void cRider::loadRider()
          GraftFromLowerSpine = AnimModel->getGraftMask(0, D_00457A90);
          ReactionGraftingMask = AnimModel->getGraftMask(0, D_00457B38);
          GraftFromClavicles = AnimModel->getGraftMask(0, D_00457BC8);
@@ -2589,7 +3442,7 @@ index 7b2b3f0..923d691 100644
          GraftFromLowerSpine |= morph;
          ReactionGraftingMask |= morph;
          switch (cBELibrary::getCharacterID(AIIndex)) {
-@@ -860,7 +861,7 @@ void cRider::putAt(const t4Vector& pos, const t4Vector& desFront, float height,
+@@ -860,7 +862,7 @@ void cRider::putAt(const t4Vector& pos, const t4Vector& desFront, float height,
      float sinangle = ~axis;
      if (sinangle > 0.001f) {
          axis /= sinangle;
@@ -2598,7 +3451,7 @@ index 7b2b3f0..923d691 100644
          tquat rot;
          rot.setrotation(axis, angle);
          Orientation.Q = rot * Orientation.Q;
-@@ -1061,7 +1062,7 @@ void cRider::updateSkeleton()
+@@ -1061,7 +1063,7 @@ void cRider::updateSkeleton()
          float sine = ~axis;
          if (sine > 1e-8f) {
              axis /= sine;
@@ -2607,16 +3460,79 @@ index 7b2b3f0..923d691 100644
              tquat turn;
              if (DampGroundNormal * boardSide < 0.0f) {
                  tquat q;
-@@ -1658,7 +1659,7 @@ void cRider::alignRiderAxis(const t4Vector& axis, const t4Vector& velocity, floa
+@@ -1253,15 +1255,15 @@ inline float rateslide(float cur, float rate)
+ // Runs down the boost and uber timers and drains the boost power bar in the draining boost modes.
+ void cRider::updateBoost()
+ {
+-    float step = TimeWarp * (1.0f / 60.0f);
++    float step = TimeWarp * TICK_DT;
+     SpeedBoostSec = rateslide(SpeedBoostSec, step);
+-    if (TrickBoostSec > 1.0f / 60.0f || getMotionState() != MS_Air) {
++    if (TrickBoostSec > TICK_DT || getMotionState() != MS_Air) {
+         TrickBoostSec = rateslide(TrickBoostSec, step);
+     }
+     isComputer(); // the result is unused
+     if ((getMotionState() == MS_Air || getControlState() == CS_UberGrind) &&
+-        UberStateSec > 0.0f && UberStateSec <= 1.0f / 60.0f) {
+-        UberStateSec = 1.0f / 60.0f;
++        UberStateSec > 0.0f && UberStateSec <= TICK_DT) {
++        UberStateSec = TICK_DT;
+     } else if (UberStateSec > 0.0f) {
+         UberStateSec = rateslide(UberStateSec, step);
+         if (UberStateSec == 0.0f) {
+@@ -1432,9 +1434,9 @@ void cRider::updateLegIK()
+     if (category == kANCAT_Uber || category == kANCAT_UberGrind || category == kANCAT_WHitNoBoard ||
+         category == kANCAT_WHitLoseBoard || category == kANCAT_WTumbleNoBoard || category == kANCAT_WSlideNoBoard ||
+         category == kANCAT_WStuckNoBoard) {
+-        LegIK = rateslide(LegIK, 0.0f, 3.0f * (1.0f / 60.0f));
++        LegIK = rateslide(LegIK, 0.0f, 3.0f * TICK_DT);
+     } else {
+-        LegIK = rateslide(LegIK, 1.0f, 3.0f * (1.0f / 60.0f));
++        LegIK = rateslide(LegIK, 1.0f, 3.0f * TICK_DT);
+     }
+ }
+ 
+@@ -1498,7 +1500,7 @@ void cRider::updateSplit1()
+     IntersectRIDList[0].m_ID = 0xFFFFFFFF;
+     updateTerminalVelocity();
+     if (PostFinishSec >= 0.0f) {
+-        PostFinishSec += 1.0f / 60.0f;
++        PostFinishSec += TICK_DT;
+     }
+ }
+ 
+@@ -1518,9 +1520,9 @@ void cRider::updateSplit3()
+     const float kMaxDivergence = 4.5f;
+     const float kMaxBouncey = 5.0f;
+     const float kBounceyDecay = 1.3f;
+-    LastImpactNormal *= 1.0f - (1.0f / 60.0f) * 1.2f;
+-    NormalDivergence *= 1.0f - kDivergenceDecay * (1.0f / 60.0f);
+-    AirBounceyFactor *= 1.0f - kBounceyDecay * (1.0f / 60.0f);
++    LastImpactNormal *= 1.0f - TICK_DT * 1.2f;
++    NormalDivergence *= 1.0f - kDivergenceDecay * TICK_DT;
++    AirBounceyFactor *= 1.0f - kBounceyDecay * TICK_DT;
+     if (NormalDivergence > kMaxDivergence) {
+         checkForReset(false, eAR_Stuck);
+     } else if (getMotionState() == MS_Air ||
+@@ -1638,7 +1640,7 @@ void cRider::updateSplit12()
+         } else if (delta < -EA::Math::kPi) {
+             delta += EA::Math::kPi * 2.0f;
+         }
+-        VertAngle += delta * 0.15f;
++        VertAngle += delta * tickPart(0.15f);
+     }
+     updateDangerLevel();
+ }
+@@ -1658,7 +1660,7 @@ void cRider::alignRiderAxis(const t4Vector& axis, const t4Vector& velocity, floa
      float angle;
      t4Vector turnAxis;
      delta.getAngleAxis(angle, turnAxis);
 -    angle = (maxAngle <? angle * blend) * (1.0f / 60.0f); // g++ min: fMin keeps the operands swapped
-+    angle = (ps2_min(maxAngle, angle * blend)) * (1.0f / 60.0f); // g++ min: fMin keeps the operands swapped
++    angle = (ps2_min(maxAngle, angle * blend)) * TICK_DT; // g++ min: fMin keeps the operands swapped
      // The turn reuses delta (retail keeps both in one stack slot), built w first as tquat::setrotation does.
      {
          float s, c;
-@@ -1896,13 +1897,15 @@ void cRider::RenderShadow()
+@@ -1896,13 +1898,15 @@ void cRider::RenderShadow()
  
  // GCC 2.x named return value ("return pos"): retail builds the vector straight into the caller's result, which
  // a local plus "return" doesn't reproduce (it builds on the stack and copies with lq/sq).
@@ -2633,7 +3549,7 @@ index 7b2b3f0..923d691 100644
  }
  
  // The same limit isInVertZone tests (about 53 degrees in radians; no natural expression gives its bits).
-@@ -2334,8 +2337,8 @@ void cRider::OnInSeqKeyEvent(cScriptPlayerEntity* pEntity, int type, float time,
+@@ -2334,8 +2338,8 @@ void cRider::OnInSeqKeyEvent(cScriptPlayerEntity* pEntity, int type, float time,
                      // OnInSeqKeyEvent placeholder signature takes the two riders as ints.
                      id -= 0x64;
                      cAudioInterface::bxAudio()->OnInSeqKeyEvent(
@@ -2644,6 +3560,15 @@ index 7b2b3f0..923d691 100644
                  }
                  mHasTriggeredSpeechEvents = true;
              }
+@@ -2736,7 +2740,7 @@ void cRider::updateWind()
+             cSinCosTable::sincos(angle, direction.y, direction.x);
+             float deficit = speed - Velocity * direction;
+             if (deficit > direction.z) { // retail compares with the stored zero z, not a constant
+-                t4Vector boost = direction * deficit * (0.9f * (1.0f / 60.0f));
++                t4Vector boost = direction * deficit * (0.9f * TICK_DT);
+                 applyBoost(boost);
+             }
+         }
 diff --git a/src/ai/rider.h b/src/ai/rider.h
 index 32ba2c7..bf290b1 100644
 --- a/src/ai/rider.h
@@ -2661,6 +3586,123 @@ index 32ba2c7..bf290b1 100644
      /* 0x8D8 */ char Unknown8D8[0x8];
      /* 0x8E0 */ tLegInfo RightLeg; // PSP 0x1490
      /* 0x910 */ tLegInfo LeftLeg;  // PSP 0x14C0
+diff --git a/src/ai/rideranim.cpp b/src/ai/rideranim.cpp
+index 8452bc9..69a05b3 100644
+--- a/src/ai/rideranim.cpp
++++ b/src/ai/rideranim.cpp
+@@ -140,7 +140,7 @@ int cRiderAnim::updatePosNegSlider(cAnimSequencer* sequencer, cAnimSequence* seq
+         sequence->setSubAnim(0, cGameAnimMap::TheGameAnimMap->getMap(first));
+         sequence->setSubAnimTime(0, slider * sequence->getTotalTime(0));
+     }
+-    if (sequence->updateWeight(time * (1.0f / 60.0f))) {
++    if (sequence->updateWeight(time * TICK_DT)) {
+         sequencer->expire(sequence);
+         return true;
+     }
+@@ -162,7 +162,7 @@ int cRiderAnim::update3Cycle(cAnimSequencer* sequencer, cAnimSequence* sequence,
+     sequence->setSubAnimWeight(0, 1.0f - value);
+     sequence->setSubAnimWeight(1, value);
+     sequence->setSubAnimType(0, cAnimSequence::kSequenceLoop);
+-    float timeStep = time * (1.0f / 60.0f);
++    float timeStep = time * TICK_DT;
+     sequence->updateSubAnim(0, timeStep);
+     sequence->setSubAnimTime(1, sequence->getTime(0) / sequence->getTotalTime(0) * sequence->getTotalTime(1));
+     if (sequence->updateWeight(timeStep)) {
+@@ -207,7 +207,7 @@ int cRiderAnim::update5Cycle(cAnimSequencer* sequencer, cAnimSequence* sequence,
+     sequence->setSubAnimWeight(0, weight);
+     sequence->setSubAnimWeight(1, 1.0f - weight);
+     sequence->setSubAnimType(0, cAnimSequence::kSequenceLoop);
+-    float timeStep = time * (1.0f / 60.0f);
++    float timeStep = time * TICK_DT;
+     sequence->updateSubAnim(0, timeStep);
+     sequence->setSubAnimTime(1, sequence->getTime(0) / sequence->getTotalTime(0) * sequence->getTotalTime(1));
+     if (sequence->updateWeight(timeStep)) {
+@@ -223,16 +223,16 @@ int cRiderAnim::updateIntoCycle(cAnimSequencer* sequencer, cAnimSequence* sequen
+ {
+     if (sequence->SubAnims[0].AnimID == cGameAnimMap::TheGameAnimMap->getMap(first)) {
+         sequence->setSubAnimType(0, cAnimSequence::kSequenceHold);
+-        sequence->updateSubAnim(0, time * (1.0f / 60.0f));
++        sequence->updateSubAnim(0, time * TICK_DT);
+         if (sequence->getTime(0) >= sequence->getTotalTime(0)) {
+             sequence->setSubAnim(0, cGameAnimMap::TheGameAnimMap->getMap(second));
+             sequence->setSubAnimType(0, cAnimSequence::kSequenceLoop);
+             sequence->setSubAnimTime(0, 0.0f);
+         }
+     } else {
+-        sequence->updateSubAnim(0, time * (1.0f / 60.0f));
++        sequence->updateSubAnim(0, time * TICK_DT);
+     }
+-    if (sequence->updateWeight(time * (1.0f / 60.0f))) {
++    if (sequence->updateWeight(time * TICK_DT)) {
+         sequencer->expire(sequence);
+         return true;
+     }
+@@ -361,7 +361,7 @@ int cRiderAnim::onUpdateASYNC_PREWIND(cAnimSequencer* sequencer, cAnimSequence*
+     float flip = EA::Math::fAbs(Rider->PrewindFlip.Value);
+     float prewind = flip < spin ? spin : flip;
+     sequence->setSubAnimTime(0, prewind * sequence->getTotalTime(0));
+-    if (sequence->updateWeight(time * (1.0f / 60.0f))) {
++    if (sequence->updateWeight(time * TICK_DT)) {
+         sequencer->expire(sequence);
+         return true;
+     }
+@@ -410,7 +410,7 @@ int cRiderAnim::onUpdateASYNC_AIR_ADJ(cAnimSequencer* sequencer, cAnimSequence*
+     sequence->setSubAnimWeight(0, one - weight);
+     sequence->setSubAnimWeight(1, weight);
+     sequence->setSubAnimTime(0, amount * sequence->getTotalTime(0));
+-    float timeStep = time * (1.0f / 60.0f);
++    float timeStep = time * TICK_DT;
+     sequence->updateSubAnim(1, timeStep);
+     if (sequence->updateWeight(timeStep)) {
+         sequencer->expire(sequence);
+@@ -428,7 +428,7 @@ int cRiderAnim::onUpdateASYNC_AIR_CYC(cAnimSequencer* sequencer, cAnimSequence*
+ int cRiderAnim::onUpdateASYNC_GATEROCK(cAnimSequencer* sequencer, cAnimSequence* sequence, float time)
+ {
+     sequence->setSubAnimTime(0, sequence->getTotalTime(0) * Rider->RiderHandler->getGateAnticipate());
+-    if (sequence->updateWeight(time * (1.0f / 60.0f))) {
++    if (sequence->updateWeight(time * TICK_DT)) {
+         sequencer->expire(sequence);
+         return true;
+     }
+@@ -480,7 +480,7 @@ int cRiderAnim::onUpdateASYNC_BP_INTO(cAnimSequencer* sequencer, cAnimSequence*
+         into = Rider->BoardPressInto.Value;
+     }
+     sequence->setSubAnimTime(0, into * sequence->getTotalTime(0));
+-    if (sequence->updateWeight(time * (1.0f / 60.0f))) {
++    if (sequence->updateWeight(time * TICK_DT)) {
+         sequencer->expire(sequence);
+         return true;
+     }
+@@ -500,7 +500,7 @@ int cRiderAnim::onUpdateASYNC_BP_PIVOT(cAnimSequencer* sequencer, cAnimSequence*
+         pivot = EA::Math::fAbs(Rider->BoardPressPivot.Value);
+     }
+     sequence->setSubAnimTime(0, bracket(0.0f, pivot, 1.0f) * sequence->getTotalTime(0));
+-    if (sequence->updateWeight(time * (1.0f / 60.0f))) {
++    if (sequence->updateWeight(time * TICK_DT)) {
+         sequencer->expire(sequence);
+         return true;
+     }
+@@ -509,17 +509,17 @@ int cRiderAnim::onUpdateASYNC_BP_PIVOT(cAnimSequencer* sequencer, cAnimSequence*
+ 
+ int cRiderAnim::onUpdateFWD(cAnimSequencer* sequencer, cAnimSequence* sequence, float time)
+ {
+-    return sequencer->update(time * (1.0f / 60.0f), sequence);
++    return sequencer->update(time * TICK_DT, sequence);
+ }
+ 
+ int cRiderAnim::onUpdateHOLD_LAST(cAnimSequencer* sequencer, cAnimSequence* sequence, float time)
+ {
+-    return sequencer->update(time * (1.0f / 60.0f), sequence);
++    return sequencer->update(time * TICK_DT, sequence);
+ }
+ 
+ int cRiderAnim::onUpdateCYCLE(cAnimSequencer* sequencer, cAnimSequence* sequence, float time)
+ {
+-    return sequencer->update(time * (1.0f / 60.0f), sequence);
++    return sequencer->update(time * TICK_DT, sequence);
+ }
+ 
+ tAIAnimID cRiderAnim::onExpireINTO_AIR(cAnimSequencer* sequencer, cAnimSequence* sequence)
 diff --git a/src/ai/rideranim.h b/src/ai/rideranim.h
 index 17777a9..4d8ee5c 100644
 --- a/src/ai/rideranim.h
@@ -2746,9 +3788,66 @@ index 5ed89e7..d364d71 100644
      float enterSec = speedRatio * 0.5f;
      if (info.Inorm * Velocity < 0.0f) {
 diff --git a/src/ai/ridercontrol.cpp b/src/ai/ridercontrol.cpp
-index 98958c4..341e5ee 100644
+index 98958c4..e2221a0 100644
 --- a/src/ai/ridercontrol.cpp
 +++ b/src/ai/ridercontrol.cpp
+@@ -35,25 +35,25 @@ void cRider::setupLean(float lean)
+     if (SurfaceType == eST_Snow_Powder || SurfaceType == eST_Snow_DeepPowder || SurfaceType == eST_Impassable) {
+         rate *= cfm_sav::Physics_Lean_kLeanRatePowderDamp;
+     }
+-    Lean.RateSlide(lean, rate * (1.0f / 60.0f));
++    Lean.RateSlide(lean, rate * TICK_DT);
+ }
+ 
+ // The slide speed grows with the distance to the new balance.
+ void cRider::setupRailBalance(float balance)
+ {
+     float speed = bracket(0.1f, 7.0f * EA::Math::fAbs(balance - RailBalance.Value), 8.0f);
+-    RailBalance.RateSlide(balance, speed * (1.0f / 60.0f));
++    RailBalance.RateSlide(balance, speed * TICK_DT);
+ }
+ 
+ // Crouching and braking exclude each other: one slider must be back at 0 before the other moves.
+ void cRider::setupCrouchBrake(float crouch, float brake)
+ {
+     if (crouch > 0.0f && Brake.Value != 0.0f) {
+-        Brake.RateSlide(0.0f, 0.041662414f);
++        Brake.RateSlide(0.0f, tickStep(0.041662414f));
+         return;
+     }
+     if (brake > 0.0f && Crouch.Value != 0.0f) {
+-        Crouch.RateSlide(0.0f, 0.10000183f);
++        Crouch.RateSlide(0.0f, tickStep(0.10000183f));
+         return;
+     }
+     if (crouch > 0.0f && Brake.Value != 0.0f) {
+@@ -61,7 +61,7 @@ void cRider::setupCrouchBrake(float crouch, float brake)
+     }
+     float distance = EA::Math::fAbs(crouch - Crouch.Value);
+     float rate = distance >= 0.1f ? distance * 0.10000183f : 0.010000183f;
+-    Crouch.RateSlide(crouch, rate);
++    Crouch.RateSlide(crouch, tickStep(rate));
+ 
+     if (brake > 0.0f && (Crouch.Value > 0.0f || Velocity * SlipDir < 0.0f)) {
+         brake = 0.0f;
+@@ -69,7 +69,7 @@ void cRider::setupCrouchBrake(float crouch, float brake)
+     if ((EA::Math::fAbs(Brake.Value) <= 0.1f && Lean.Value < 0.0f) || (Brake.Value < -0.1f && Lean.Value < 0.1f)) {
+         brake = -brake;
+     }
+-    Brake.RateSlide(brake, bracket(0.1f, EA::Math::fAbs(brake - Brake.Value), 1.0f) * 0.041662414f);
++    Brake.RateSlide(brake, bracket(0.1f, EA::Math::fAbs(brake - Brake.Value), 1.0f) * tickStep(0.041662414f));
+ }
+ 
+ // Starts a boost warp sized by how full the boost bar is (with the turbo sound), or turns it off. While a boost
+@@ -93,7 +93,7 @@ void cRider::setupBoostWarp(bool unknown1, bool unknown2)
+             cAudioInterface::bxAudio()->TurboOn(this, unknown2);
+         }
+         if (SpeedBoostSec == 0.0f && mBoostMode != kBOOST_Unlimited && UberState < eUS_SuperUberMax) {
+-            BoostPowerBar -= 0.0015067994f;
++            BoostPowerBar -= tickStep(0.0015067994f);
+         }
+     } else {
+         if (unknown1 && unknown2) {
 @@ -203,7 +203,7 @@ void cRider::applyJumpPop(float scale)
              factor = kHopPenalty;
          } else {
@@ -2758,6 +3857,24 @@ index 98958c4..341e5ee 100644
              factor = t + (1.0f - t) * kHopPenalty;
          }
          Velocity *= factor;
+@@ -499,7 +499,7 @@ void cRider::checkForProximityAction()
+         ProximityActionDelay = 0.0f;
+         return;
+     }
+-    ProximityActionDelay += 1.0f / 60.0f;
++    ProximityActionDelay += TICK_DT;
+     if (ProximityActionDelay < 1.0f) {
+         return;
+     }
+@@ -655,7 +655,7 @@ bool cRider::checkForPunch(bool isLeft, bool isRight)
+                 RiderAnim->clearGraftingMask();
+             }
+             if (RiderAnim->getCurrentAnimCategory(kSEQR_GraftCycle) == kANCAT_Punch) {
+-                PunchStrength = rateslide(PunchStrength, 1.0f, TimeWarp * ((1.0f / 60.0f) * (1.0f / 1.5f)));
++                PunchStrength = rateslide(PunchStrength, 1.0f, TimeWarp * (TICK_DT * (1.0f / 1.5f)));
+                 RiderAnim->getCurrentAnimSequence(kSEQR_GraftCycle)->setWeight(PunchStrength);
+             }
+             if (isCurLeft) {
 diff --git a/src/ai/riderevent.cpp b/src/ai/riderevent.cpp
 index bcc6478..0518ed4 100644
 --- a/src/ai/riderevent.cpp
@@ -2772,7 +3889,7 @@ index bcc6478..0518ed4 100644
      } else if (amount < 0.0f && UberState < eUS_SuperUberMax) {
          UberStateSec = 0.0f;
 diff --git a/src/ai/ridermetrix.cpp b/src/ai/ridermetrix.cpp
-index fcdc01d..f779365 100644
+index fcdc01d..a1fd9a0 100644
 --- a/src/ai/ridermetrix.cpp
 +++ b/src/ai/ridermetrix.cpp
 @@ -195,7 +195,8 @@ tMonsterTrick gMonsterComboTable[24] = {
@@ -2785,6 +3902,15 @@ index fcdc01d..f779365 100644
  char D_004A1070[] = "%d";
  char D_004A1078[] = "cHUDFX";
  
+@@ -271,7 +272,7 @@ void cHUDFX::update()
+ {
+     if (ID != kHFX_Null && MaxDecay != -1.0f)
+     {
+-        CurDecay += 1.0f / 60.0f;
++        CurDecay += TICK_DT;
+         if (CurDecay >= MaxDecay)
+         {
+             expire();
 @@ -468,7 +469,7 @@ void cRiderMetrix::addToComboChain(int points)
          float multiplier = (numCombos + 10.0f) * 0.05f;
          float lowest = 0.5f;
@@ -2794,6 +3920,24 @@ index fcdc01d..f779365 100644
          ComboResetDelay = -1.0f;
          ComboPoints += static_cast<int>(points * clamped);
          if (HUDfx)
+@@ -660,7 +661,7 @@ int cRiderMetrix::addHUDfx(eHUDFXID id, int value, float decay, int data)
+ void cRiderMetrix::update()
+ {
+     float speed = ~Rider->Velocity;
+-    float dt = Rider->TimeWarp * (1.0f / 60.0f);
++    float dt = Rider->TimeWarp * TICK_DT;
+     if (ComboResetDelay >= 0.0f && Rider->getMotionState() == 0 && Rider->getControlState() != 1)
+     {
+         ComboResetDelay -= dt;
+@@ -713,7 +714,7 @@ void cRiderMetrix::update()
+         CurTrickBonusPoints += updateBonusLevelAndCalcPoints(CurTrickLongPlantBonusLevel, CurTrickHandplantHoldSec,
+                                                              kLongPlantBonusDB, kHFX_EarnLongHandplantPoints);
+     }
+-    CurAvgSpeedCPS = CurAvgSpeedCPS * 0.9f + speed * 0.1f;
++    CurAvgSpeedCPS = CurAvgSpeedCPS * tickKeep(0.9f) + speed * tickPart(0.1f);
+     Totals.SumSpeedCPS += speed;
+     Totals.SumTick += 1.0f;
+     if (CurAvgSpeedCPS > Totals.MaxAvgSpeedCPS)
 @@ -757,7 +758,7 @@ void cRiderMetrix::updateStaticHUD()
      if (Rider->getControlState() == CS_Wipeout && Rider->RiderHandler->canRecover())
      {
@@ -2803,15 +3947,60 @@ index fcdc01d..f779365 100644
      }
      else
      {
+@@ -808,7 +809,7 @@ void cRiderMetrix::updateStaticHUD()
+                 float delta = shown - dial;
+                 if (delta > 0.5f)
+                 {
+-                    dial = rateslide(shown - 1.0f, dial, 2.0f / 60.0f);
++                    dial = rateslide(shown - 1.0f, dial, 2.0f * TICK_DT);
+                     if (dial < 0.0f)
+                     {
+                         dial += 1.0f;
+@@ -816,7 +817,7 @@ void cRiderMetrix::updateStaticHUD()
+                 }
+                 else if (delta < -0.5f)
+                 {
+-                    dial = rateslide(shown + 1.0f, dial, 2.0f / 60.0f);
++                    dial = rateslide(shown + 1.0f, dial, 2.0f * TICK_DT);
+                     if (dial > 1.0f)
+                     {
+                         dial -= 1.0f;
+@@ -824,7 +825,7 @@ void cRiderMetrix::updateStaticHUD()
+                 }
+                 else
+                 {
+-                    dial = rateslide(shown, dial, 2.0f / 60.0f);
++                    dial = rateslide(shown, dial, 2.0f * TICK_DT);
+                 }
+             }
+             HUDfx[kHFX_StylePointer].setAsync(kHFX_StylePointer, 0, dial, 0);
+@@ -997,7 +998,7 @@ void cRiderMetrix::updateStaticHUD()
+                     else
+                     {
+                         addHUDfx(kHFX_StyleMultiplier, static_cast<int>(styleMult), -1.0f, 0);
+-                        CurTrickStylePower += styleMult * (0.05f / 60.0f);
++                        CurTrickStylePower += styleMult * (0.05f * TICK_DT);
+                         if (label != shownLabel)
+                         {
+                             int stylePoints = getCurTrickStyleSubPoints();
 @@ -1027,7 +1028,7 @@ void cRiderMetrix::updateStaticHUD()
          {
              target = boost;
          }
 -        potentialPower = rateslide(HUDfx[kHFX_PotentialPower].CurDecay / HUDfx[kHFX_PotentialPower].MaxDecay, target <? 1.0f, 1.0f / 60.0f);
-+        potentialPower = rateslide(HUDfx[kHFX_PotentialPower].CurDecay / HUDfx[kHFX_PotentialPower].MaxDecay, ps2_min(target, 1.0f), 1.0f / 60.0f);
++        potentialPower = rateslide(HUDfx[kHFX_PotentialPower].CurDecay / HUDfx[kHFX_PotentialPower].MaxDecay, ps2_min(target, 1.0f), TICK_DT);
      }
      float currentPower;
      if (HUDfx[kHFX_CurrentPower].isFree())
+@@ -1036,7 +1037,7 @@ void cRiderMetrix::updateStaticHUD()
+     }
+     else
+     {
+-        currentPower = rateslide(HUDfx[kHFX_CurrentPower].CurDecay / HUDfx[kHFX_CurrentPower].MaxDecay, Rider->BoostPowerBar, 1.0f / 60.0f);
++        currentPower = rateslide(HUDfx[kHFX_CurrentPower].CurDecay / HUDfx[kHFX_CurrentPower].MaxDecay, Rider->BoostPowerBar, TICK_DT);
+     }
+     HUDfx[kHFX_PotentialPower].setAsync(kHFX_PotentialPower, 0, potentialPower, 0);
+     HUDfx[kHFX_CurrentPower].setAsync(kHFX_CurrentPower, 0, currentPower, 0);
 @@ -1050,13 +1051,13 @@ void cRiderMetrix::updateStaticHUD()
          {
              HUDfx[kHFX_BuildUber].setAsync(kHFX_BuildUber, 0, 0.0f, 0);
@@ -2820,8 +4009,9 @@ index fcdc01d..f779365 100644
 +        int level = (ps2_min(Rider->UberState, 10)) - 1;
          float shown = HUDfx[kHFX_BuildUber].CurDecay / HUDfx[kHFX_BuildUber].MaxDecay;
 -        float percent = rateslide(shown, (level * (1.0f / 9.0f)) <? 1.0f,
+-                                  0.4f * (1.0f / 60.0f));
 +        float percent = rateslide(shown, ps2_min((level * (1.0f / 9.0f)), 1.0f),
-                                   0.4f * (1.0f / 60.0f));
++                                  0.4f * TICK_DT);
          HUDfx[kHFX_BuildUber].setAsync(kHFX_BuildUber, 0, percent, level);
      }
 -    int ubersLeft = 10 - (Rider->UberState <? 10);
@@ -2829,7 +4019,7 @@ index fcdc01d..f779365 100644
      if ((CurTrickIsUber || CurTrickNumUbers) && ubersLeft > 0)
      {
          int numUbers = CurTrickNumUbers;
-@@ -1064,14 +1065,14 @@ void cRiderMetrix::updateStaticHUD()
+@@ -1064,15 +1065,15 @@ void cRiderMetrix::updateStaticHUD()
          {
              numUbers++;
          }
@@ -2842,19 +4032,62 @@ index fcdc01d..f779365 100644
          }
          float shown = HUDfx[kHFX_AirUber].CurDecay / HUDfx[kHFX_AirUber].MaxDecay;
 -        float percent = rateslide(shown, (numUbers * (1.0f / 9.0f)) <? 1.0f,
+-                                  1.0f / 60.0f);
 +        float percent = rateslide(shown, ps2_min((numUbers * (1.0f / 9.0f)), 1.0f),
-                                   1.0f / 60.0f);
++                                  TICK_DT);
          HUDfx[kHFX_AirUber].setAsync(kHFX_AirUber, 0, percent, numUbers);
      }
-@@ -1103,7 +1104,7 @@ void cRiderMetrix::updateStaticHUD()
+     else
+@@ -1102,8 +1103,8 @@ void cRiderMetrix::updateStaticHUD()
+         else
          {
              HUDfx[kHFX_UberState].setAsync(kHFX_UberState, 0,
-                                            rateslide(shown, 1.0f - Rider->UberStateSec * 0.05f, 1.0f / 60.0f),
+-                                           rateslide(shown, 1.0f - Rider->UberStateSec * 0.05f, 1.0f / 60.0f),
 -                                           Rider->UberState <? 11);
++                                           rateslide(shown, 1.0f - Rider->UberStateSec * 0.05f, TICK_DT),
 +                                           ps2_min(Rider->UberState, 11));
          }
      }
      HUDfx[kHFX_TotalPoints].setAsync(kHFX_TotalPoints, Totals.TotalPoints, 0.0f, 0);
+@@ -1113,9 +1114,9 @@ void cRiderMetrix::updateStaticHUD()
+         int comboPoints = ComboPoints;
+         int shownPoints = HUDfx[kHFX_PotentialComboPoints].DisplayInt;
+         float shown = HUDfx[kHFX_PotentialComboPoints].CurDecay / HUDfx[kHFX_PotentialComboPoints].MaxDecay;
+-        int points = rateslide(shownPoints, comboPoints, 70);
++        int points = rateslide(shownPoints, comboPoints, static_cast<int>(tickStep(70.0f)));
+         combo->setAsync(kHFX_PotentialComboPoints, points,
+-                                                  rateslide(shown, 1.0f, 1.0f / 60.0f), NumCombos);
++                                                  rateslide(shown, 1.0f, TICK_DT), NumCombos);
+         if (ComboResetDelay < 0.0f)
+         {
+             HUDfx[kHFX_PotentialComboPoints].AdditionalData = 4;
+@@ -1134,7 +1135,7 @@ void cRiderMetrix::updateStaticHUD()
+         float percent;
+         if (HUDfx[kHFX_PotentialBonusPoints].DisplayInt - HUDfx[kHFX_PotentialBonusPoints].Data == CurTrickBonusPoints)
+         {
+-            percent = rateslide(HUDfx[kHFX_PotentialBonusPoints].CurDecay / HUDfx[kHFX_PotentialBonusPoints].MaxDecay, 1.0f, 1.0f / 60.0f);
++            percent = rateslide(HUDfx[kHFX_PotentialBonusPoints].CurDecay / HUDfx[kHFX_PotentialBonusPoints].MaxDecay, 1.0f, TICK_DT);
+         }
+         else
+         {
+@@ -1153,7 +1154,7 @@ void cRiderMetrix::updateStaticHUD()
+     if (!trickMultiplier->isFree())
+     {
+         int multiplier = HUDfx[kHFX_TrickMultiplier].DisplayInt;
+-        float percent = rateslide(HUDfx[kHFX_TrickMultiplier].CurDecay / HUDfx[kHFX_TrickMultiplier].MaxDecay, 1.0f, 1.0f / 60.0f);
++        float percent = rateslide(HUDfx[kHFX_TrickMultiplier].CurDecay / HUDfx[kHFX_TrickMultiplier].MaxDecay, 1.0f, TICK_DT);
+         trickMultiplier->setAsync(kHFX_TrickMultiplier, multiplier, percent, 0);
+     }
+ }
+@@ -1357,7 +1358,7 @@ float cRiderMetrix::evGrabHold(eTrickNameGrab grab)
+ {
+     cBEBAGTInterface* bagt = static_cast<cBEBAGTInterface*>(cBE::getBE()->getInterface(kInt_BAGT));
+     float power = bagt->getGrabPoints(grab) * (1.0f / 10000.0f);
+-    float powerPerTick = bagt->getGrabPointsPerSec(grab) * ((1.0f / 60.0f) * (1.0f / 10000.0f));
++    float powerPerTick = bagt->getGrabPointsPerSec(grab) * (TICK_DT * (1.0f / 10000.0f));
+     CurTrickPower += power;
+     CurGrabPowerPerTick = powerPerTick;
+     if (CurGrabHoldSec < 0.0f)
 @@ -1406,7 +1407,7 @@ float cRiderMetrix::evSpin(float angle)
      CurTrickPower -= EA::Math::fAbs(CurTrickSpinAng) * powerPerRadian;
      CurTrickSpinAng = angle;
@@ -2897,6 +4130,28 @@ index fcdc01d..f779365 100644
          Totals.TotalPoints += CurTrickBonusPoints;
          int total = points + CurTrickBonusPoints + stylePoints;
          if (!gDoCashAward())
+diff --git a/src/ai/riderpath.cpp b/src/ai/riderpath.cpp
+index 5e86824..8e0b80f 100644
+--- a/src/ai/riderpath.cpp
++++ b/src/ai/riderpath.cpp
+@@ -57,7 +57,7 @@ void cRider::updateTrackPath()
+     checkTrackPathEvents(pathDistXY, pathParam, pathPos);
+     if (MinDistanceLeft > 0.0f) {
+         cTrackPath* lastPath = TrackPath;
+-        if (pathDistXY > 500.0f && SSXApp->getGame()->getAI()->getAITick() % kPathStraySearchDelay() == 0) {
++        if (pathDistXY > 500.0f && tickFrame60() && SSXApp->getGame()->getAI()->getAITick() % kPathStraySearchDelay() == 0) {
+             checkTrackPathSwitch(false);
+         } else if (TrackPath->getLength() - 200.0f < pathParam) {
+             checkTrackPathSwitch(true);
+@@ -114,7 +114,7 @@ void cRider::updateAIPath()
+     IntersectPos = AIPath->getPathPos(PathParam + calculateAheadDist(Use2D), 0);
+     setAimTarget(Use2D);
+     if (MinDistanceLeft > 0.0f) {
+-        if (PathDistXY > 500.0f && SSXApp->getGame()->getAI()->getAITick() % kPathStraySearchDelay() == 0) {
++        if (PathDistXY > 500.0f && tickFrame60() && SSXApp->getGame()->getAI()->getAITick() % kPathStraySearchDelay() == 0) {
+             checkAIPathSwitch(false);
+         } else if (AIPath->getLength() - 200.0f < PathParam) {
+             checkAIPathSwitch(true);
 diff --git a/src/animation/animmodel.cpp b/src/animation/animmodel.cpp
 index 0f32eae..e37efa0 100644
 --- a/src/animation/animmodel.cpp
@@ -4175,34 +5430,60 @@ index 2996271..9f7079a 100644
 +#endif
  }
 diff --git a/src/bx/appman.cpp b/src/bx/appman.cpp
-index 69e8287..5118a27 100644
+index 69e8287..f475994 100644
 --- a/src/bx/appman.cpp
 +++ b/src/bx/appman.cpp
-@@ -64,6 +64,10 @@ void cAppMan::setNextModule(cAppModule* module)
- // Runs the active module until it asks to quit: pumps the sync tasks, steps the module-load state machine,
- // runs up to MaxUpdateSteps updates per frame (one per timer tick that is due), then renders, keeping a
- // damped frame rate, or sleeps until the next tick.
+@@ -124,10 +124,26 @@ void cAppMan::mainLoop()
+                 updates += flush();
+                 break;
+             }
 +#ifdef SSX3_PORT
-+bool port_present_interpolated(); // games/ssx3/port/game/graphics_record.cpp
++            port_tick_begin_update();
++            Tick += tickFrame60(); // PORT: Tick stays in 60ths of a second
++#else
+             Tick++;
 +#endif
-+
- void cAppMan::mainLoop()
- {
-     int updates = 0;
-@@ -138,6 +142,13 @@ void cAppMan::mainLoop()
++#ifdef SSX3_PORT
++            port_profile_stage(kProfileUpdate);
++#endif
+             ActiveModule->update();
+             checkHalt();
+         }
++#ifdef SSX3_PORT
++        port_profile_stage(kProfileDraw);
++        if (!updates && port_uncapped() && ActiveModule->render()) { // PORT: the benchmark draws between updates too
++            port_profile_stage(kProfileIdle);
++            checkHalt();
++            continue;
++        }
++#endif
+         if ((mLock30Fps == 1 && updates >= 2 && ActiveModule->render())
+             || (!mLock30Fps && updates != 0 && ActiveModule->render())) {
+             checkHalt();
+@@ -138,6 +154,9 @@ void cAppMan::mainLoop()
              }
              updates = 0;
          } else {
 +#ifdef SSX3_PORT
-+            // PORT: with frame interpolation on, frames between updates are shown instead of waiting for the next.
-+            if (LoadState == kLoadIdle && port_present_interpolated()) {
-+                checkHalt();
-+                continue;
-+            }
++            port_profile_stage(kProfileIdle);
 +#endif
              ExecutionMan->wait();
              checkHalt();
          }
+@@ -231,7 +250,7 @@ void cLoadTimer::setnextpercent(float percent)
+ // Eases loadpercent from where it was towards the target.
+ void cLoadTimer::update()
+ {
+-    float time = (cAppMan::getAppMan()->getTick() - targettick) * cAppMan::getAppMan()->TimerPeriod;
++    float time = (cAppMan::getAppMan()->getTick() - targettick) * (1.0f / 60.0f);
+     loadpercent = offset + scale * EA::Math::fExp(time * decay);
+ }
+ 
+@@ -241,4 +260,3 @@ void cLoadTimer::endload()
+     loadpercent = 100.0f;
+     scale = 0.0f;
+ }
+-
 diff --git a/src/bx/bigfile.cpp b/src/bx/bigfile.cpp
 index 3a08f7e..5413d5b 100644
 --- a/src/bx/bigfile.cpp
@@ -5190,7 +6471,7 @@ index 1c56963..71f502c 100644
 -                         : "$8", "$9", "memory");
  }
 diff --git a/src/camera/camera.cpp b/src/camera/camera.cpp
-index ad190d9..d4c0f89 100644
+index ad190d9..655b2cf 100644
 --- a/src/camera/camera.cpp
 +++ b/src/camera/camera.cpp
 @@ -485,7 +485,7 @@ void cCamera::avoidGround()
@@ -5202,6 +6483,15 @@ index ad190d9..d4c0f89 100644
      float reach = scalar * 300.0f;
      float margin = scalar * 50.0f;
      t4Vector vertical = t4Vector::ZAxis * reach;
+@@ -540,7 +540,7 @@ void cCamera::avoidGround()
+     t4Vector back = ResultAlgorithm.CamTargetPos - ResultAlgorithm.Position;
+     back *= distance / ~back;
+     ResultAlgorithm.Position = ResultAlgorithm.CamTargetPos - back;
+-    LastGroundMove = LastGroundMove * 0.97f;
++    LastGroundMove = LastGroundMove * tickKeep(0.97f);
+     if (ChaseController->shouldDoExtraGroundTest()) {
+         t4Vector probeStart = ResultAlgorithm.CamTargetPos + t4Vector::ZAxis * 100.0f;
+         t4Vector probeEnd = ResultAlgorithm.Position;
 @@ -701,7 +701,7 @@ float cRiderCameraTarget::getLandingAngle() const
              return 0.0f;
          }
@@ -5212,27 +6502,93 @@ index ad190d9..d4c0f89 100644
      return 0.0f;
  }
 diff --git a/src/camera/cameraalgorithms.cpp b/src/camera/cameraalgorithms.cpp
-index 20d4729..ea46ad5 100644
+index 20d4729..b788df2 100644
 --- a/src/camera/cameraalgorithms.cpp
 +++ b/src/camera/cameraalgorithms.cpp
-@@ -56,7 +56,7 @@ void cManualCameraAlgorithm::update()
+@@ -56,10 +56,10 @@ void cManualCameraAlgorithm::update()
      float move = input->getValue(kIS_CameraMove);
      float strafe = input->getValue(kIS_CameraStrafe);
  
 -    float turnBoost = boost >? 2.0f; // EA::Math::fMax does not match here
 +    float turnBoost = ps2_max(boost, 2.0f); // EA::Math::fMax does not match here
      float pitch = bracket(-(EA::Math::kPi / 2.0f),
-                           Pitch + turnBoost * (pitchRate * (EA::Math::kPi / 5.0f)) * (1.0f / 60.0f), EA::Math::kPi / 2.0f);
-     float heading = Heading + turnBoost * (turnRate * (EA::Math::kPi / 5.0f)) * (1.0f / 60.0f);
-@@ -398,7 +398,7 @@ void cSplineCamAlgorithm::getRaceCamFinalPhaseData(cRaceCamFinalPhaseData* data)
+-                          Pitch + turnBoost * (pitchRate * (EA::Math::kPi / 5.0f)) * (1.0f / 60.0f), EA::Math::kPi / 2.0f);
+-    float heading = Heading + turnBoost * (turnRate * (EA::Math::kPi / 5.0f)) * (1.0f / 60.0f);
++                          Pitch + turnBoost * (pitchRate * (EA::Math::kPi / 5.0f)) * TICK_DT, EA::Math::kPi / 2.0f);
++    float heading = Heading + turnBoost * (turnRate * (EA::Math::kPi / 5.0f)) * TICK_DT;
+     heading -= EA::Math::fFloor(heading * (1.0f / (2.0f * EA::Math::kPi))) * (2.0f * EA::Math::kPi);
+     t4Vector forward(EA::Math::fCos(pitch) * EA::Math::fCos(heading), EA::Math::fCos(pitch) * EA::Math::fSin(heading),
+                      EA::Math::fSin(pitch), 0.0f);
+@@ -102,7 +102,7 @@ void cCameraJitterer::updatePositionalJitter(float focusJitter)
+             RandomUpJitter = (frand(1.0f) - 0.5f) * 2.0f;
+             CurrFocusJitterTime = 0.0f;
+         } else {
+-            CurrFocusJitterTime += 1.0f / 60.0f;
++            CurrFocusJitterTime += TICK_DT;
+         }
+     } else {
+         OldRandomSideJitter = 0.0f;
+@@ -124,7 +124,7 @@ void cCameraJitterer::updateRollJitter(float rollJitter)
+             }
+             CurrRollJitterTime = 0.0f;
+         } else {
+-            CurrRollJitterTime += 1.0f / 60.0f;
++            CurrRollJitterTime += TICK_DT;
+         }
+     } else {
+         CurrRollJitterTime = 0.0f;
+@@ -192,19 +192,19 @@ void cManualChaseAlgorithm::update()
+     forward *= EA::Math::fAbs(forward);
+     side *= EA::Math::fAbs(side);
+     zoom *= EA::Math::fAbs(zoom);
+-    heading += forward * 0.05f;
++    heading += forward * tickStep(0.05f);
+     if (heading > 6.2831855f) {
+         heading -= 6.2831855f;
+     } else if (heading < 0.0f) {
+         heading += 6.2831855f;
+     }
+-    pitch += side * 0.05f;
++    pitch += side * tickStep(0.05f);
+     pitch = bracket(0.0f, pitch, 1.5079645f);
+     Pitch = pitch;
+     Heading = heading;
+     t4Vector look;
+     calcLookVectorFromPitchAndHeading(&look);
+-    float scale = zoom * 0.05f + 1.0f;
++    float scale = zoom * tickStep(0.05f) + 1.0f;
+     look /= ~look;
+     distance = bracket(150.0f, distance * scale, 850.0f);
+     CamTargetPos = setup.TPos;
+@@ -319,7 +319,7 @@ void cRelativeChaseAlgorithm::update()
+     side /= ~side;
+     CamTargetPos = Target->getPosition() + t4Vector::ZAxis * 0.0f;
+     if (Initialized) {
+-        CamTargetPos = LastCamTargetPos * 0.64f + CamTargetPos * 0.36f;
++        CamTargetPos = LastCamTargetPos * tickKeep(0.64f) + CamTargetPos * tickPart(0.36f);
+     }
+     LastCamTargetPos = CamTargetPos;
+     float radius = 385.9184f;
+@@ -327,7 +327,7 @@ void cRelativeChaseAlgorithm::update()
+                t4Vector::ZAxis * cfm_sav::Camera_Chase_Relative_kVerticalPositionOffset_RELATIVE;
+     if (Initialized) {
+         t4Vector look = CamTargetPos - Position;
+-        t4Vector smoothed = LastLook * 0.97f + look * (1.0f - 0.97f);
++        t4Vector smoothed = LastLook * tickKeep(0.97f) + look * (1.0f - tickKeep(0.97f));
+         Position = CamTargetPos - smoothed;
+     }
+     LastLook = CamTargetPos - Position;
+@@ -398,8 +398,8 @@ void cSplineCamAlgorithm::getRaceCamFinalPhaseData(cRaceCamFinalPhaseData* data)
  
  void cSplineCamAlgorithm::update()
  {
 -    float time = (LastEvaluatedTime + 1.0f / 60.0f) <? TotalTime;
-+    float time = ps2_min((LastEvaluatedTime + 1.0f / 60.0f), TotalTime);
-     float step = Speed * (1.0f / 60.0f);
+-    float step = Speed * (1.0f / 60.0f);
++    float time = ps2_min((LastEvaluatedTime + TICK_DT), TotalTime);
++    float step = Speed * TICK_DT;
      {
          t4Vector last = Position;
+         t4Vector point(XOfT.evaluate(time), YOfT.evaluate(time), ZOfT.evaluate(time), 1.0f);
 @@ -407,7 +407,7 @@ void cSplineCamAlgorithm::update()
          float distance = ~delta;
          if (0.0f < distance) {
@@ -5242,6 +6598,28 @@ index 20d4729..ea46ad5 100644
              LastEvaluatedTime = evaluated;
              Position = t4Vector(XOfT.evaluate(evaluated), YOfT.evaluate(evaluated), ZOfT.evaluate(evaluated), 1.0f);
          }
+diff --git a/src/camera/race/allspinchasealgo.cpp b/src/camera/race/allspinchasealgo.cpp
+index 2f46209..562ca5b 100644
+--- a/src/camera/race/allspinchasealgo.cpp
++++ b/src/camera/race/allspinchasealgo.cpp
+@@ -55,7 +55,7 @@ t4Vector cSPOKEChaseAlgorithm::getDesiredPosition(const t4Vector& velocity)
+     } else {
+         dir /= length;
+     }
+-    t4Vector look = LastLookDir * 0.96f + dir * (1.0f - 0.96f);
++    t4Vector look = LastLookDir * tickKeep(0.96f) + dir * (1.0f - tickKeep(0.96f));
+     length = ~look;
+     if (length < 0.02f) {
+         look = dir;
+@@ -198,7 +198,7 @@ void cPOST_RACE_1ChaseAlgorithm::update()
+ {
+     cChaseSetup setup;
+     setupChaseData(setup, cfm_sav::Camera_Chase_Common_Setup_knormalVelMinSmoothness_COMMON, 0.9f, cfm_sav::Camera_Chase_Common_Setup_knormalVelStartSlope_COMMON, cfm_sav::Camera_Chase_Common_Setup_knormalVelEndSlope_COMMON, 0.85f, 0.97f, 0.1f, 0.6f);
+-    AgeInFrames++;
++    AgeInFrames += tickFrame60();
+     AgeInFrames %= 1100;
+     float phase = minradian(AgeInFrames * (1.0f / 1100.0f) * (2.0f * EA::Math::kPi));
+     float angle = (1.0f - EA::Math::fCos(phase)) * 0.74827886f + -0.74827886f;
 diff --git a/src/camera/race/idlechasealgo.cpp b/src/camera/race/idlechasealgo.cpp
 index 7e1e816..71553dd 100644
 --- a/src/camera/race/idlechasealgo.cpp
@@ -5255,8 +6633,20 @@ index 7e1e816..71553dd 100644
      }
  }
  
+diff --git a/src/camera/race/lazychasealgo.cpp b/src/camera/race/lazychasealgo.cpp
+index 56a5403..55a94c2 100644
+--- a/src/camera/race/lazychasealgo.cpp
++++ b/src/camera/race/lazychasealgo.cpp
+@@ -55,6 +55,7 @@ void cLazyChaseAlgorithm::update()
+             blend = 0.0f;
+         }
+         float keep = (1.0f - blend) * cfm_sav::Camera_Chase_Lazy_Lazy_kLazynessMax_LAZY + blend * cfm_sav::Camera_Chase_Lazy_Lazy_kLazynessMin_LAZY;
++        keep = tickKeep(keep);
+         Position = Position * keep + eye * (1.0f - keep);
+     }
+ }
 diff --git a/src/camera/race/racealgorithms.cpp b/src/camera/race/racealgorithms.cpp
-index f27e43e..aaa6684 100644
+index f27e43e..d7f6dfa 100644
 --- a/src/camera/race/racealgorithms.cpp
 +++ b/src/camera/race/racealgorithms.cpp
 @@ -121,7 +121,7 @@ static inline float angleInRadians(const t4Vector& a, const t4Vector& b)
@@ -5268,6 +6658,24 @@ index f27e43e..aaa6684 100644
  }
  
  
+@@ -166,7 +166,7 @@ void cLookAtChaseAlgorithm::setupChaseData(cChaseSetup& setup, float minSmoothne
+         }
+     }
+     t4Vector smoothed;
+-    asymptote(smoothed, LastHorizontalVel, horizontal, smoothness);
++    asymptote(smoothed, LastHorizontalVel, horizontal, tickKeep(smoothness));
+     t4Vector moveVel = smoothed + vertical;
+     setup.MotionState = motionState;
+     setup.WipedOut = motionState == MS_Wipeout;
+@@ -200,7 +200,7 @@ void cLookAtChaseAlgorithm::setupHandplantBlend(cChaseSetup& setup)
+     float blend;
+     if (!setup.Handplanting) {
+         if (FramesSinceHandplant < 820) {
+-            FramesSinceHandplant++;
++            FramesSinceHandplant += tickFrame60();
+         }
+         blend = 1.0f;
+         if (FramesSinceHandplant >= 120) {
 @@ -257,7 +257,7 @@ void cLookAtChaseAlgorithm::updateCamTarget(const cChaseSetup& setup)
  // to match (bulletin 388): the operator in place or fMin gives 97.90%.
  static inline float updateCamTargetLate_min(float a, float b)
@@ -5277,7 +6685,15 @@ index f27e43e..aaa6684 100644
  }
  
  void cLookAtChaseAlgorithm::updateCamTargetLate(const cChaseSetup& setup, float baseHeight, float speedHeight,
-@@ -290,10 +290,10 @@ void cLookAtChaseAlgorithm::setupCamDirection(cChaseSetup& setup)
+@@ -269,6 +269,7 @@ void cLookAtChaseAlgorithm::updateCamTargetLate(const cChaseSetup& setup, float
+     float speed = updateCamTargetLate_min(overSpeed * (3600.0f / (70.0f * 100000.0f)), 1.0f);
+     float crouch = setup.Airborne ? LastTargetCrouchFactor : setup.Crouch;
+     LastTargetCrouchFactor = crouch;
++    smoothness = tickKeep(smoothness);
+     float height = smoothness * LastHeight
+         + (1.0f - smoothness) * (baseHeight + speed * speedHeight + setup.Boost * boostHeight + crouchHeight * crouch);
+     LastHeight = height;
+@@ -290,10 +291,10 @@ void cLookAtChaseAlgorithm::setupCamDirection(cChaseSetup& setup)
          LastDirectionVel = velocity;
          float angle = angleInRadians(LastCamDir, LastDirectionVel);
          angle -= cfm_sav::Camera_Chase_Common_Direction_kTurningDeadZone_COMMON;
@@ -5291,7 +6707,7 @@ index f27e43e..aaa6684 100644
          float blend = (1.0f - turn) * 0.039464056f + cfm_sav::Camera_Chase_Common_Direction_kMinDirSmooth_COMMON;
          if (Target->getRider()->isOnHalfPipeCourse()) {
              blend = EA::Math::fSqrt(EA::Math::fSqrt(blend));
-@@ -320,12 +320,12 @@ void cLookAtChaseAlgorithm::updateFollowDistance(const cChaseSetup& setup, float
+@@ -320,14 +321,14 @@ void cLookAtChaseAlgorithm::updateFollowDistance(const cChaseSetup& setup, float
          overSpeed = 0.0f;
      }
      float dist = baseDist + speedDist * (overSpeed * 0.0001f) * EA::Math::fSqrt(overSpeed);
@@ -5302,38 +6718,118 @@ index f27e43e..aaa6684 100644
      }
      LastBoostWarp = setup.Boost;
 -    ExtraBoostDist = (ExtraBoostDist - kickDecay) >? 0.0f; // g++ max operator; fMax does not match here
-+    ExtraBoostDist = ps2_max((ExtraBoostDist - kickDecay), 0.0f); // g++ max operator; fMax does not match here
++    ExtraBoostDist = ps2_max((ExtraBoostDist - tickStep(kickDecay)), 0.0f); // g++ max operator; fMax does not match here
      dist += ExtraBoostDist;
-     const float& smoothness = dist < LastDist ? smoothnessCloser : smoothnessAway;
+-    const float& smoothness = dist < LastDist ? smoothnessCloser : smoothnessAway;
++    const float smoothness = tickKeep(dist < LastDist ? smoothnessCloser : smoothnessAway);
      LastDist = smoothness * LastDist + (1.0f - smoothness) * dist;
-@@ -362,7 +362,7 @@ void cLookAtChaseAlgorithm::updateDropWithSpeed(const cChaseSetup& setup, float
+     direction *= LastDist / ~direction;
+     Position = CamTargetPos - direction;
+@@ -362,8 +363,9 @@ void cLookAtChaseAlgorithm::updateDropWithSpeed(const cChaseSetup& setup, float
      float crouch = setup.getAirborne() ? LastCrouchFactor : factor * crouchDrop * (setup.getCrouch() - 0.5f);
      LastCrouchFactor = crouch;
      float boost = boostDrop * EA::Math::fSqrt(setup.getBoost());
 -    float lift = crouch >? boost;
 +    float lift = ps2_max(crouch, boost);
      float drop = speedDrop * (overSpeed * 0.0001f) * EA::Math::fSqrt(overSpeed) - baseRise + lift;
++    smoothness = tickKeep(smoothness);
      LastDrop = smoothness * LastDrop + (1.0f - smoothness) * drop;
      const t4Vector& zAxis = t4Vector::ZAxis;
-@@ -587,7 +587,7 @@ void cLookAtChaseAlgorithm::updateAirCam(const cChaseSetup& setup, float fullSca
-         if (4.0f - 1.0f / 60.0f <= FullAirCamTimeInAir) {
+     Position -= LastDrop * zAxis;
+@@ -382,6 +384,7 @@ void cLookAtChaseAlgorithm::updateFOVWithSpeed(const cChaseSetup& setup, float s
+     } else if (setup.MotionState != MS_Ground) {
+         smoothness = 0.999f;
+     }
++    smoothness = tickKeep(smoothness);
+     LastViewScalar = smoothness * LastViewScalar + (1.0f - smoothness) * viewScalar;
+     View = defaultViewScalar * (EA::Math::kPi / 4.0f) * LastViewScalar;
+     verify();
+@@ -415,7 +418,7 @@ void cLookAtChaseAlgorithm::updateHandplant(const cChaseSetup& setup, float a, f
+         LastHandplantLook = CamTargetPos - Position;
+         SecondsSinceLastHandplant = 0.0f;
+     } else if (SecondsSinceLastHandplant < 5.0f) {
+-        SecondsSinceLastHandplant += 1.0f / 60.0f;
++        SecondsSinceLastHandplant += TICK_DT;
+         if (SecondsSinceLastHandplant < blendTime) {
+             float blend = smoothStep_0_to_1(SecondsSinceLastHandplant / blendTime);
+             Position = (1.0f - blend) * (CamTargetPos - LastHandplantLook) + blend * Position;
+@@ -424,9 +427,10 @@ void cLookAtChaseAlgorithm::updateHandplant(const cChaseSetup& setup, float a, f
+     LastRiderPos = setup.TPos;
+     float handplantRise;
+     if (setup.Handplanting) {
++        riseSmoothness = tickKeep(riseSmoothness);
+         handplantRise = riseSmoothness * LastHandplantRise + (1.0f - riseSmoothness) * rise;
+     } else {
+-        handplantRise = riseDecay * LastHandplantRise;
++        handplantRise = tickKeep(riseDecay) * LastHandplantRise;
+     }
+     LastHandplantRise = handplantRise;
+     Position.z += handplantRise;
+@@ -481,12 +485,13 @@ void cLookAtChaseAlgorithm::updateAirCam(const cChaseSetup& setup, float fullSca
+     float dist = ~(CamTargetPos - Position);
+     if (setup.Airborne && !DoingHalfPipeCam) {
+         float start = 0.0f;
+-        if (--AirCamSetupCountdown > 0 && Target->isAirPredictorDone()) {
++        bool counted = tickFrame60();
++        if (counted && --AirCamSetupCountdown > 0 && Target->isAirPredictorDone()) {
+             start = (16 - AirCamSetupCountdown) * (1.0f / 60.0f);
+             AirCamSetupCountdown = 0;
+         }
+-        if (AirCamSetupCountdown == 14) {
+-            FullAirCamTimeInAir = 1.0f / 60.0f;
++        if (counted && AirCamSetupCountdown == 14) {
++            FullAirCamTimeInAir = TICK_DT;
+             float jump = rampStep(300.0f, 500.0f, Target->getVerticalJump());
+             float amp = amplitude * fullScalar * jump;
+             VerticalJumpFactor = jump;
+@@ -526,7 +531,7 @@ void cLookAtChaseAlgorithm::updateAirCam(const cChaseSetup& setup, float fullSca
+                 HitGroundSinceStartingAirFunc = false;
+             }
+         }
+-        if (AirCamSetupCountdown == 0) {
++        if (counted && AirCamSetupCountdown == 0) {
+             AirCamTimeInAir = start;
+             float totalTime = Target->getTotalAirTime();
+             float airTime = totalTime * 0.25f;
+@@ -584,10 +589,10 @@ void cLookAtChaseAlgorithm::updateAirCam(const cChaseSetup& setup, float fullSca
+         }
+     }
+     if (ApplyingFullAirFunc) {
+-        if (4.0f - 1.0f / 60.0f <= FullAirCamTimeInAir) {
++        if (4.0f - TICK_DT <= FullAirCamTimeInAir) {
              FullAirCamTimeInAir = 4.0f;
          } else {
 -            FullAirCamTimeInAir = (FullAirCamTimeInAir + 1.0f / 60.0f) <? 4.0f; // g++ minimum (min.s)
-+            FullAirCamTimeInAir = ps2_min((FullAirCamTimeInAir + 1.0f / 60.0f), 4.0f); // g++ minimum (min.s)
++            FullAirCamTimeInAir = ps2_min((FullAirCamTimeInAir + TICK_DT), 4.0f); // g++ minimum (min.s)
          }
          float position = AirSplineScalar * FullAirPositionSpline.evaluate(AirTimeScalar * FullAirCamTimeInAir);
          float target = AirSplineScalar * FullAirTargetSpline.evaluate(AirTimeScalar * FullAirCamTimeInAir);
-@@ -598,7 +598,7 @@ void cLookAtChaseAlgorithm::updateAirCam(const cChaseSetup& setup, float fullSca
-         if (AirCamMaxTime - 1.0f / 60.0f <= AirCamTimeInAir) {
+@@ -595,10 +600,10 @@ void cLookAtChaseAlgorithm::updateAirCam(const cChaseSetup& setup, float fullSca
+         LastFullAirTargetDelta = target;
+     }
+     if (ApplyingAirFunc) {
+-        if (AirCamMaxTime - 1.0f / 60.0f <= AirCamTimeInAir) {
++        if (AirCamMaxTime - TICK_DT <= AirCamTimeInAir) {
              AirCamTimeInAir = AirCamMaxTime;
          } else {
 -            AirCamTimeInAir = (AirCamTimeInAir + 1.0f / 60.0f) <? AirCamMaxTime; // g++ minimum (min.s)
-+            AirCamTimeInAir = ps2_min((AirCamTimeInAir + 1.0f / 60.0f), AirCamMaxTime); // g++ minimum (min.s)
++            AirCamTimeInAir = ps2_min((AirCamTimeInAir + TICK_DT), AirCamMaxTime); // g++ minimum (min.s)
          }
          float position = AirSplineScalar * AirPositionSpline.evaluate(AirTimeScalar * AirCamTimeInAir);
          float target = AirSplineScalar * AirTargetSpline.evaluate(AirTimeScalar * AirCamTimeInAir);
-@@ -633,7 +633,7 @@ void cLookAtChaseAlgorithm::updateAirCam(const cChaseSetup& setup, float fullSca
+@@ -626,14 +631,15 @@ void cLookAtChaseAlgorithm::updateAirCam(const cChaseSetup& setup, float fullSca
+         ApplyingFullAirFunc = false;
+     }
+     if (HitGroundSinceStartingAirFunc) {
+-        LastAirTargetDelta *= AirExitSmoothness;
+-        LastAirPositionDelta *= AirExitSmoothness;
+-        LastFullAirTargetDelta *= AirExitSmoothness;
+-        LastFullAirPositionDelta *= AirExitSmoothness;
++        float keep = tickKeep(AirExitSmoothness);
++        LastAirTargetDelta *= keep;
++        LastAirPositionDelta *= keep;
++        LastFullAirTargetDelta *= keep;
++        LastFullAirPositionDelta *= keep;
      }
      float blend;
      if (ApplyingAirFunc) {
@@ -5342,7 +6838,7 @@ index f27e43e..aaa6684 100644
      } else {
          blend = 0.0f;
      }
-@@ -648,7 +648,7 @@ void cLookAtChaseAlgorithm::updateAirCam(const cChaseSetup& setup, float fullSca
+@@ -648,7 +654,7 @@ void cLookAtChaseAlgorithm::updateAirCam(const cChaseSetup& setup, float fullSca
      Position += positionDelta * t4Vector::ZAxis;
      verify();
      t4Vector look = CamTargetPos - Position;
@@ -5351,7 +6847,57 @@ index f27e43e..aaa6684 100644
      Position = CamTargetPos - look;
  }
  
-@@ -826,13 +826,13 @@ void cLookAtChaseAlgorithm::updateHalfPipeCam(const cChaseSetup& setup, float bl
+@@ -660,7 +666,7 @@ void cLookAtChaseAlgorithm::updateViewCam(const cChaseSetup& setup, float sideDi
+     bool onFlexRail = Target->isRidingFlexRail();
+     t4Vector look = Position - CamTargetPos;
+     float target = onFlexRail ? 1.0f : 0.0f;
+-    float factor = asymptote(ViewCamLastFactor, target, smoothness);
++    float factor = asymptote(ViewCamLastFactor, target, tickKeep(smoothness));
+     t4Vector move = factor * backDist * !look;
+     move.z += factor * upDist;
+     const t4Vector& zAxis = t4Vector::ZAxis;
+@@ -691,12 +697,12 @@ void cLookAtChaseAlgorithm::updateSlowSpeedCam(const cChaseSetup& setup, float s
+         SlowCamState = CABS_BlendingIn;
+     }
+     if (SlowCamState == CABS_BlendingIn) {
+-        SlowCamBlend = EA::Math::fMin(SlowCamBlend + (1.0f / 60.0f) / blendInTime, 1.0f);
++        SlowCamBlend = EA::Math::fMin(SlowCamBlend + TICK_DT / blendInTime, 1.0f);
+         if (SlowCamBlend == 1.0f) {
+             SlowCamState = CABS_FullyIn;
+         }
+     } else if (SlowCamState == CABS_BlendingOut) {
+-        SlowCamBlend = EA::Math::fMax(SlowCamBlend - (1.0f / 60.0f) / blendOutTime, 0.0f);
++        SlowCamBlend = EA::Math::fMax(SlowCamBlend - TICK_DT / blendOutTime, 0.0f);
+         if (SlowCamBlend == 0.0f) {
+             SlowCamState = CABS_FullyOut;
+         }
+@@ -729,6 +735,7 @@ void cLookAtChaseAlgorithm::updateRailCam(const cChaseSetup& setup, float height
+     t4Vector move = newPos - Position;
+     t4Vector railMove = setup.RailSliding ? move : t4Vector::Zero;
+     t4Vector smoothed;
++    smoothness = tickKeep(smoothness);
+     LastRailMove = smoothed = LastRailMove * smoothness + railMove * (1.0f - smoothness);
+     Position += smoothed;
+     verify();
+@@ -759,7 +766,7 @@ void cLookAtChaseAlgorithm::updateHalfPipeCam(const cChaseSetup& setup, float bl
+     t4Vector startPosition = Position;
+     if (DoingHalfPipeCam) {
+         if (!HalfPipeCamInitialized) {
+-            HalfPipeInitWait += 1.0f / 60.0f;
++            HalfPipeInitWait += TICK_DT;
+             if (Target->isAirPredictorDone()) {
+                 HalfPipeInboundLook = CamTargetPos - Position;
+                 float dist = ~HalfPipeInboundLook;
+@@ -811,7 +818,7 @@ void cLookAtChaseAlgorithm::updateHalfPipeCam(const cChaseSetup& setup, float bl
+             }
+         }
+         if (HalfPipeCamInitialized) {
+-            HalfPipeTimeInAir += 1.0f / 60.0f;
++            HalfPipeTimeInAir += TICK_DT;
+             if (HalfPipeTimeInAir < HalfPipeTimeToLand) {
+                 float timeFraction = HalfPipeTimeInAir / HalfPipeTimeToLand;
+                 halfpipeSplineReady = 1;
+@@ -826,13 +833,13 @@ void cLookAtChaseAlgorithm::updateHalfPipeCam(const cChaseSetup& setup, float bl
                  HalfPipeNewLook = rotation.xform(HalfPipeInboundLook);
                  HalfPipeOut = fraction * HalfPipeFullOut;
              }
@@ -5363,28 +6909,131 @@ index f27e43e..aaa6684 100644
          }
      } else if (0.0f < HalfPipeBlendOutTimeLeft) {
 -        float timeLeft = (HalfPipeBlendOutTimeLeft - 1.0f / 60.0f) >? 0.0f; // g++ maximum
-+        float timeLeft = ps2_max((HalfPipeBlendOutTimeLeft - 1.0f / 60.0f), 0.0f); // g++ maximum
++        float timeLeft = ps2_max((HalfPipeBlendOutTimeLeft - TICK_DT), 0.0f); // g++ maximum
          float fraction = timeLeft / blendOutTime;
          HalfPipeBlendOutTimeLeft = timeLeft;
          fraction = smoothStep_0_to_1(fraction);
-@@ -844,7 +844,7 @@ void cLookAtChaseAlgorithm::updateHalfPipeCam(const cChaseSetup& setup, float bl
+@@ -844,7 +851,7 @@ void cLookAtChaseAlgorithm::updateHalfPipeCam(const cChaseSetup& setup, float bl
          HalfPipeCrossBlendFullTime = HalfPipeCrossBlendTime = HalfPipeBlendOutTimeLeft;
      }
      if (DoingHalfPipeCam && 0.0f < HalfPipeCrossBlendTime && 0.0f < HalfPipeCrossBlendFullTime) {
 -        float timeLeft = (HalfPipeCrossBlendTime - 1.0f / 60.0f) >? 0.0f; // g++ maximum
-+        float timeLeft = ps2_max((HalfPipeCrossBlendTime - 1.0f / 60.0f), 0.0f); // g++ maximum
++        float timeLeft = ps2_max((HalfPipeCrossBlendTime - TICK_DT), 0.0f); // g++ maximum
          float fraction = timeLeft / HalfPipeCrossBlendFullTime;
          HalfPipeCrossBlendTime = timeLeft;
          fraction = smoothStep_0_to_1(fraction);
-@@ -959,7 +959,7 @@ void cLookAtChaseAlgorithm::updateCameraShake(bool shaking, bool useDistance, fl
+@@ -959,15 +966,15 @@ void cLookAtChaseAlgorithm::updateCameraShake(bool shaking, bool useDistance, fl
      }
      ShakingLastFrame = shaking;
      if (ShakeBlendOutTime > 0.0f) {
 -        ShakeBlendOutTime = (ShakeBlendOutTime - 1.0f / 60.0f) >? 0.0f; // g++ max operator; fMax does not match here
-+        ShakeBlendOutTime = ps2_max((ShakeBlendOutTime - 1.0f / 60.0f), 0.0f); // g++ max operator; fMax does not match here
++        ShakeBlendOutTime = ps2_max((ShakeBlendOutTime - TICK_DT), 0.0f); // g++ max operator; fMax does not match here
      }
      float blend = ShakeBlendOutTime > 0.0f ? ShakeBlendOutTime / kBlendOutTime : 1.0f;
      if (!shaking && !(ShakeBlendOutTime > 0.0f)) {
+         return;
+     }
+-    ShakeXCounter += 1.0f / 60.0f;
+-    ShakeYCounter += 1.0f / 60.0f;
+-    ShakeZCounter += 1.0f / 60.0f;
++    ShakeXCounter += TICK_DT;
++    ShakeYCounter += TICK_DT;
++    ShakeZCounter += TICK_DT;
+     if (ShakeXCounter > ShakeNextXTime) {
+         ShakeNextXTime = base + spread * frand(1.0f);
+         ShakeLastXTarget = ShakeXTarget;
+@@ -1058,6 +1065,7 @@ void cLookAtChaseAlgorithm::updatePitchBlending(float maxAngleUp, float maxAngle
+         smoothness = smoothnessUp;
+         maxAngle = maxAngleUp;
+     }
++    smoothness = tickKeep(smoothness);
+     float oldPitch = Pitch;
+     Pitch = smoothness * LastPitch + (1.0f - smoothness) * oldPitch;
+ 
+diff --git a/src/camera/race/racecontroller.cpp b/src/camera/race/racecontroller.cpp
+index c638539..8f69719 100644
+--- a/src/camera/race/racecontroller.cpp
++++ b/src/camera/race/racecontroller.cpp
+@@ -127,7 +127,7 @@ void cChaseCameraController::update()
+     }
+     if (replay->isPlayback() && CamSwitchRecord.LatestReplayType == CAMERA_ALGORITHM_WEBCAM &&
+         LatestAlgoType != CamSwitchRecord.PlayerChoiceType) {
+-        TimeSinceLastSuggestedVolumeTrigger += 1.0f / 60.0f;
++        TimeSinceLastSuggestedVolumeTrigger += TICK_DT;
+         if (10.0f < TimeSinceLastSuggestedVolumeTrigger) {
+             TimeSinceLastSuggestedVolumeTrigger = 0.0f;
+             switchCamera_Volume(CamSwitchRecord.PlayerChoiceType, 0, 1.0f);
+@@ -241,7 +241,7 @@ void cChaseCameraController::switchCamera_Slow()
+     CamSwitchRecord.IsSlow = 1;
+     if (!CamSwitchRecord.IsInVolume && !CamSwitchRecord.IsInReplay) {
+         float blendSec = Target->getRider()->getMotionState() == MS_Handplant ? 1.2f : 0.6f;
+-        createChaseAlgorithmBlend(CAMERA_ALGORITHM_CHASE_SPOKE, 0, blendSec * (1.0f / 60.0f));
++        createChaseAlgorithmBlend(CAMERA_ALGORITHM_CHASE_SPOKE, 0, blendSec * TICK_DT);
+     }
+ }
+ 
+@@ -249,14 +249,14 @@ void cChaseCameraController::switchCamera_EndSlow()
+ {
+     CamSwitchRecord.IsSlow = 0;
+     if (!CamSwitchRecord.IsInVolume && !CamSwitchRecord.IsInReplay) {
+-        createChaseAlgorithmBlend(CamSwitchRecord.PlayerChoiceType, 0, 0.4f * (1.0f / 60.0f));
++        createChaseAlgorithmBlend(CamSwitchRecord.PlayerChoiceType, 0, 0.4f * TICK_DT);
+     }
+ }
+ 
+ void cChaseCameraController::switchCamera_EndRace()
+ {
+     if (!CamSwitchRecord.IsInVolume)
+-        createChaseAlgorithmBlend(CAMERA_ALGORITHM_CHASE_POST_RACE_1, 0, 0.016793445f);
++        createChaseAlgorithmBlend(CAMERA_ALGORITHM_CHASE_POST_RACE_1, 0, tickStep(0.016793445f));
+ }
+ 
+ void cChaseCameraController::switchCamera_EndPostRace()
+diff --git a/src/camera/script/scriptalgorithms.cpp b/src/camera/script/scriptalgorithms.cpp
+index 9618564..34cd246 100644
+--- a/src/camera/script/scriptalgorithms.cpp
++++ b/src/camera/script/scriptalgorithms.cpp
+@@ -319,9 +319,9 @@ void cScriptRelativeAlgorithm::update()
+     newPos.w = 1.0f;
+ 
+     t4Vector delta = newPos - Position;
+-    float speed = ~delta * (1.0f / (1.0f / 60.0f));
++    float speed = ~delta * (1.0f / TICK_DT);
+     if (speed > pHeader->maxSpeed) {
+-        Position = Position + (pHeader->maxSpeed * (1.0f / 60.0f)) * !delta;
++        Position = Position + (pHeader->maxSpeed * TICK_DT) * !delta;
+         Position.w = 1.0f;
+     } else {
+         Position = newPos;
+diff --git a/src/camera/trigger/cameratriggerman.cpp b/src/camera/trigger/cameratriggerman.cpp
+index e3873ca..9456387 100644
+--- a/src/camera/trigger/cameratriggerman.cpp
++++ b/src/camera/trigger/cameratriggerman.cpp
+@@ -350,13 +350,13 @@ void cCameraTriggerMan::doTriggerAction(cCTAction* action, cRider& rider)
+     switch (action->Type) {
+     case eCTActionSpline: {
+         cCTActionSpline* spline = static_cast<cCTActionSpline*>(action);
+-        float blend = spline->BlendTime == 0.0f ? 1.0f : 1.0f / spline->BlendTime * (1.0f / 60.0f);
++        float blend = spline->BlendTime == 0.0f ? 1.0f : 1.0f / spline->BlendTime * TICK_DT;
+         controller->switchCamera_Volume(CAMERA_ALGORITHM_TRIGGER_SPLINE, action, blend);
+         break;
+     }
+     case eCTActionBoundedCam: {
+         cCTActionBoundedCam* bounded = static_cast<cCTActionBoundedCam*>(action);
+-        float blend = bounded->BlendTime == 0.0f ? 1.0f : 1.0f / bounded->BlendTime * (1.0f / 60.0f);
++        float blend = bounded->BlendTime == 0.0f ? 1.0f : 1.0f / bounded->BlendTime * TICK_DT;
+         controller->switchCamera_Volume(CAMERA_ALGORITHM_TRIGGER_BOUNDED, action, blend);
+         break;
+     }
+@@ -366,7 +366,7 @@ void cCameraTriggerMan::doTriggerAction(cCTAction* action, cRider& rider)
+         if (switchCam->BlendTime == blend) {
+             blend = 1.0f;
+         } else {
+-            blend = 1.0f / switchCam->BlendTime * (1.0f / 60.0f);
++            blend = 1.0f / switchCam->BlendTime * TICK_DT;
+         }
+         eCamAlgoType type;
+         switch (switchCam->SwitchType) {
 diff --git a/src/camera/trigger/cameratriggervolumes.cpp b/src/camera/trigger/cameratriggervolumes.cpp
 index ec20643..81a9712 100644
 --- a/src/camera/trigger/cameratriggervolumes.cpp
@@ -5427,6 +7076,48 @@ index ec20643..81a9712 100644
  }
  
  // Takes the point into the box's frame (undoing the pitch, heading and position) and tests it against the six
+diff --git a/src/camera/trigger/triggeralgorithms.cpp b/src/camera/trigger/triggeralgorithms.cpp
+index f31d67d..5c009cb 100644
+--- a/src/camera/trigger/triggeralgorithms.cpp
++++ b/src/camera/trigger/triggeralgorithms.cpp
+@@ -91,7 +91,7 @@ void cTriggerAlgorithm::update()
+     t4Vector toFocus = focus - Position;
+     float heading = EA::Math::fATan2(toFocus.y, toFocus.x);
+     float wantHeading = EA::Math::fATan2(front.y, front.x);
+-    float newHeading = heading + minradian(minradian(wantHeading) - heading) * HeadingAdjustRate * (1.0f / 60.0f);
++    float newHeading = heading + minradian(minradian(wantHeading) - heading) * HeadingAdjustRate * TICK_DT;
+ 
+     float length = ~toFocus;
+     float distError = IdealDist - length;
+@@ -102,7 +102,7 @@ void cTriggerAlgorithm::update()
+         // Retail's factor is one ulp below 0.0072f; no simple expression gives it.
+         float rate = ~velocity * 0.0071999994f + 8.0f;
+         if (rate >= 20.0f) {
+-            dist = length + distError * rate * (1.0f / 60.0f);
++            dist = length + distError * rate * TICK_DT;
+         } else {
+             dist = length + distError * (1.0f / 3.0f);
+         }
+@@ -111,7 +111,7 @@ void cTriggerAlgorithm::update()
+     float pitch = EA::Math::fATan2(-toFocus.z, ~t2Vector(toFocus));
+     float wantPitch = EA::Math::fATan2(front.z, ~t2Vector(front));
+     float newPitch = pitch + (minradian(wantPitch * -PitchMultiplier + deg2rad(PitchOffset)) - pitch) * PitchAdjustRate *
+-                                 (1.0f / 60.0f);
++                                 TICK_DT;
+ 
+     float sinH, cosH, sinP, cosP;
+     EA::Math::fSinCos(newHeading, sinH, cosH);
+@@ -124,8 +124,8 @@ void cTriggerAlgorithm::update()
+     Position = focus - look * dist;
+ 
+     t4Vector toTarget = focus - Position;
+-    Heading += minradian(EA::Math::fATan2(toTarget.y, toTarget.x) - Heading) * HeadingLookRate * (1.0f / 60.0f);
+-    Pitch += (EA::Math::fATan2(toTarget.z, ~t2Vector(toTarget)) - Pitch) * PitchLookRate * (1.0f / 60.0f);
++    Heading += minradian(EA::Math::fATan2(toTarget.y, toTarget.x) - Heading) * HeadingLookRate * TICK_DT;
++    Pitch += (EA::Math::fATan2(toTarget.z, ~t2Vector(toTarget)) - Pitch) * PitchLookRate * TICK_DT;
+ }
+ 
+ tPose cTriggerAlgorithm::getPose()
 diff --git a/src/decoder/cmn/rcmpbase.cpp b/src/decoder/cmn/rcmpbase.cpp
 index 2f8ad26..d77111d 100644
 --- a/src/decoder/cmn/rcmpbase.cpp
@@ -7689,7 +9380,7 @@ index c75bb24..5e4c4ca 100644
  char D_004A2158[] = "heat1";
  char D_004A2160[] = "DNF";
 diff --git a/src/fe/ovstatehud.cpp b/src/fe/ovstatehud.cpp
-index 173c515..61f7902 100644
+index 173c515..386ff34 100644
 --- a/src/fe/ovstatehud.cpp
 +++ b/src/fe/ovstatehud.cpp
 @@ -110,7 +110,7 @@ void splitTextPictLine(tTextPictLine* line)
@@ -7716,6 +9407,53 @@ index 173c515..61f7902 100644
  void updateRadarRiders(); // clears the unnamed rider table (updateRadarRiders.cpp)
  extern int gHUDTrackerShown; // set to whether the HUD shows its 0x40 part (read back by isHUDTrackerShown)
  
+@@ -624,7 +624,7 @@ void cOVStateHUD1P::onUpdate()
+             mpHUDFont->setShadowOffset(small);
+             mpFEFont->setShadowOffset(small);
+         } else {
+-            frame = mBigRadioAnimFrame += 0.01666666754f;
++            frame = mBigRadioAnimFrame += 1.0f / 60.0f;
+             if (frame < 0.400000006f) {
+                 mBigRadioTextAnimFrame = 0.0f;
+                 mBigRadioBkgdAnimFrame = frame * 2.5f;
+@@ -706,7 +706,7 @@ void cOVStateHUD1P::onUpdate()
+             timer = 2;
+         }
+     }
+-    if (mEventStateHFX != 0x50 && !updateAnimPlayOnce(mEventStateFrame, 0.01666666754f, 1.0f)) {
++    if (mEventStateHFX != 0x50 && !updateAnimPlayOnce(mEventStateFrame, 1.0f / 60.0f, 1.0f)) {
+         mEventStateFrame = 0.0f;
+         mEventStateHFX = 0x50;
+     }
+@@ -759,7 +759,7 @@ void cOVStateHUD1P::onUpdate()
+                 if (mTimeAlertAnimFrame < 0.0f) {
+                     mTimeAlertAnimFrame = 0.0f;
+                 } else {
+-                    updateAnimPlayCycle(mTimeAlertAnimFrame, 0.01666666754f, 1.0f);
++                    updateAnimPlayCycle(mTimeAlertAnimFrame, 1.0f / 60.0f, 1.0f);
+                 }
+             } else {
+                 mTimeAlertAnimFrame = 0.5f;
+@@ -770,8 +770,8 @@ void cOVStateHUD1P::onUpdate()
+     }
+     if (mMailAlertActive && !mbHideHUD && !mHideHUDOV) {
+         mRenderFlags |= 0x80000;
+-        updateAnimPlayCycle(mMailAlertFlashFrame, 0.01666666754f, 1.0f);
+-        if (!updateAnimPlayOnce(mMailAlertFrame, 0.01666666754f, 5.0f)) {
++        updateAnimPlayCycle(mMailAlertFlashFrame, 1.0f / 60.0f, 1.0f);
++        if (!updateAnimPlayOnce(mMailAlertFrame, 1.0f / 60.0f, 5.0f)) {
+             mMailAlertActive = 0;
+             mMailAlertFlashFrame = 0.0f;
+             mRenderFlags &= ~0x80000;
+@@ -932,7 +932,7 @@ void cOVStateHUD1P::onUpdate()
+             int points = rider->getMetrix()->getTotals().TotalPoints;
+             int target = gameModeMan->uiPointTarget;
+             if (info.pointChallengeSuccessAnimFrame >= 0.0f) {
+-                updateAnimPlayOnce(info.pointChallengeSuccessAnimFrame, 0.01666666754f, 1.0f);
++                updateAnimPlayOnce(info.pointChallengeSuccessAnimFrame, 1.0f / 60.0f, 1.0f);
+             } else if (!info.beatPointChallenge) {
+                 if (points >= target) {
+                     info.pointChallengeSuccessAnimFrame = 0.0f;
 @@ -1124,26 +1124,26 @@ extern const float kComboCountOffsetY;
  extern const float kComboIconGap;
  extern const float kComboSingleIconGap;
@@ -7763,6 +9501,15 @@ index 173c515..61f7902 100644
  extern const cOVStateHUD1P::tHUDDef gHUD1P[kHUD_Num]; // the one player HUD layout
  extern const cOVStateHUD1P::tHUDDef gHUDSplitScreen[kHUD_Num]; // the split screen HUD layout (descriptive name)
  
+@@ -2997,7 +2997,7 @@ void cBXLoadIndicator::DeInit()
+ // While something is loading, the indicator animates over two seconds, wrapping round.
+ void cBXLoadIndicator::Update()
+ {
+-    if (mLoadIndicators != 0) {
++    if (tickFrame60() && mLoadIndicators != 0) {
+         float* frame = &mAnimFrame;
+         float period = 2.0f;
+         float t = *frame + 1.0f / 60.0f;
 diff --git a/src/fe/ovstatelodge.cpp b/src/fe/ovstatelodge.cpp
 index 0694170..64ce02a 100644
 --- a/src/fe/ovstatelodge.cpp
@@ -9587,10 +11334,20 @@ index 975db2f..b6352ae 100644
  char D_004A2DF8[] = "Recalc";
  char D_004A2E00[] = "Save";
 diff --git a/src/main/crowdman2d.cpp b/src/main/crowdman2d.cpp
-index 61c8f61..ec3e47c 100644
+index 61c8f61..470f2d5 100644
 --- a/src/main/crowdman2d.cpp
 +++ b/src/main/crowdman2d.cpp
-@@ -148,8 +148,8 @@ void cCrowdMan2d::setCrowdMaterial(tResourceID id, int mesh, int context)
+@@ -82,6 +82,9 @@ void cCrowdMan2d::update()
+     updateCrowdAnim(mAnim);
+     int texture = mAnim->m_iCurrentFrameTexID;
+     gCrowdMaterial.m_sTexture = texture;
++    if (!tickFrame60()) {
++        return;
++    }
+     for (int i = 0; i < 40; i++) {
+         if (mFlashes[i].Life > 0) {
+             mFlashes[i].Life--;
+@@ -148,8 +151,8 @@ void cCrowdMan2d::setCrowdMaterial(tResourceID id, int mesh, int context)
      tInstanceRecord* instance = cObjectInterface::getWorld()->getInstanceResource(id);
      if (instance != 0) {
          tModelRecord* model = instance->m_pModel;
@@ -9602,7 +11359,7 @@ index 61c8f61..ec3e47c 100644
              tMeshRecord* record = meshes[mesh].m_Mesh.m_pMesh;
              if (context < record->m_iNumContexts) {
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 86f688d..b588f08 100644
+index 86f688d..4f8cab8 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
 @@ -104,7 +104,8 @@ unsigned int cPauseState::FlagsTable[kPauseState_Num + 1] = {
@@ -9615,7 +11372,31 @@ index 86f688d..b588f08 100644
  char D_004A2A58[] = "Nash";
  char D_004A2A60[] = "World";
  char D_004A2A68[] = "BigFile";
-@@ -850,8 +851,17 @@ inline void cGame::updateAI()
+@@ -799,8 +800,11 @@ inline void cGame::updateAI()
+         if (!cPauseState::isPaused(1)) {
+             Replay->update();
+         }
+-        if (!Replay->isPauseAI() && !cPauseState::isPaused(8)) {
++        // PORT: the scripts count frames, so they run 60 times a second whatever the update rate.
++        if (tickFrame60() && !Replay->isPauseAI() && !cPauseState::isPaused(8)) {
++            port_tick_pads_begin();
+             ScriptEngine->Update();
++            port_tick_pads_end();
+         }
+     }
+     bool frozen = false;
+@@ -828,7 +832,9 @@ inline void cGame::updateAI()
+         if (!cPauseState::isPaused(4)) {
+             gBucketMan.updateBucket(3);
+         }
+-        WScriptMan->update();
++        if (tickFrame60()) {
++            WScriptMan->update();
++        }
+         Unknown38->update();
+         Unknown3C->update();
+         MultiParticleMan->update();
+@@ -850,8 +856,17 @@ inline void cGame::updateAI()
  }
  
  // One game frame.
@@ -9633,7 +11414,7 @@ index 86f688d..b588f08 100644
      if (ViewMan->getNumView() >= 2) {
          cAppMan::getAppMan()->mLock30Fps = true;
      } else {
-@@ -859,6 +869,7 @@ void cGame::update()
+@@ -859,6 +874,7 @@ void cGame::update()
          cAppMan* appMan = cAppMan::getAppMan();
          appMan->mLock30Fps = rotation > 0.9f;
      }
@@ -9641,9 +11422,19 @@ index 86f688d..b588f08 100644
      preUpdateOnline();
      ScriptEngine->UpdateLoad();
      cFadeScreen::update();
-@@ -875,6 +886,10 @@ void cGame::update()
+@@ -873,8 +889,19 @@ void cGame::update()
+         if (InputSync) {
+             InputSync->preupdate();
          }
-         if (updateUI()) {
+-        if (updateUI()) {
++        // PORT: the menus and the HUD animate and repeat buttons by the frame, so they run 60 times a second; the
++        // updates between go on, or stay paused, as the last one said.
++        if (tickFrame60()) {
++            port_tick_pads_begin();
++            mUIAllowsAI = updateUI();
++            port_tick_pads_end();
++        }
++        if (mUIAllowsAI) {
              updateAI();
 +#ifdef SSX3_PORT
 +            // PORT: the launcher's Cheats page (freeze, saved spots) acts on the rider after the AI moved it.
@@ -9653,7 +11444,7 @@ index 86f688d..b588f08 100644
              for (int i = 0; i < AI->getNumRiders(); i++) {
                  AI->getRider(i)->vibrationUpdate();
 diff --git a/src/main/game.h b/src/main/game.h
-index 84c781f..b56a008 100644
+index 84c781f..8e87a76 100644
 --- a/src/main/game.h
 +++ b/src/main/game.h
 @@ -27,6 +27,21 @@ struct CellClipT {
@@ -9728,6 +11519,16 @@ index 84c781f..b56a008 100644
  };
  
  class cFlagManager;
+@@ -400,6 +415,9 @@ public:
+     /* 0xA4 */ cMenuSys* MenuSys; // PSP 0xAC
+     /* 0xA8 */ cBigFile* mpTrackBigFile; // PSP 0xB0
+     /* 0xAC */ int mUpdateTick; // PSP 0xB4
++#ifdef SSX3_PORT
++    bool mUIAllowsAI = true; // PORT: what updateUI returned last
++#endif
+     /* 0xB0 */ cGFEventStartState mEventStartState;
+     /* 0xD0 */ cGFPreEventState mPreEventState;
+     /* 0xE0 */ cGFGateState mGateState;
 diff --git a/src/main/gamemodehandler.cpp b/src/main/gamemodehandler.cpp
 index e67df7a..b859d0a 100644
 --- a/src/main/gamemodehandler.cpp
@@ -9742,7 +11543,7 @@ index e67df7a..b859d0a 100644
          int character = iHeatRoster[heat][i];
          if (character >= 10) {
 diff --git a/src/main/gamerender.cpp b/src/main/gamerender.cpp
-index 3f01f27..4a69273 100644
+index 3f01f27..98663a8 100644
 --- a/src/main/gamerender.cpp
 +++ b/src/main/gamerender.cpp
 @@ -1,3 +1,4 @@
@@ -9924,10 +11725,67 @@ index 3f01f27..4a69273 100644
          renderBuckets();
          Unknown38->renderFlashes();
          Unknown3C->render();
+@@ -574,9 +558,11 @@ bool cGame::render()
+     ScriptEngine->Render();
+     LoadIndicator->Render();
+     cGraphicsMan::TheGraphicsMan->DrawFrame();
+-    gSSXAudio->Update((float)mUpdateTick * (1.0f / 60.0f), true);
+-    gWorldTriggerManager->Update();
+-    mUpdateTick = 0;
++    if (port_tick_new_frame60()) { // PORT: the sound code steps in 60ths of a second
++        gSSXAudio->Update((float)mUpdateTick * TICK_DT, true);
++        gWorldTriggerManager->Update();
++        mUpdateTick = 0;
++    }
+     return true;
+ }
+ 
+@@ -782,9 +768,11 @@ void cGame::renderVideo()
+     cDepthFog::Enable() = 0;
+     cGraphicsMan::TheGraphicsMan->DrawFrame();
+     cDepthFog::Enable() = depthFog;
+-    gSSXAudio->Update((float)mUpdateTick * (1.0f / 60.0f), true);
+-    gWorldTriggerManager->Update();
+-    mUpdateTick = 0;
++    if (port_tick_new_frame60()) { // PORT: the sound code steps in 60ths of a second
++        gSSXAudio->Update((float)mUpdateTick * TICK_DT, true);
++        gWorldTriggerManager->Update();
++        mUpdateTick = 0;
++    }
+ }
+ 
+ // .data/.sdata/.rodata at this point of the file in retail (the linked build takes it from the asm piece).
 diff --git a/src/main/gamestate.cpp b/src/main/gamestate.cpp
-index 9dc3556..5cbd07e 100644
+index 9dc3556..f7016c5 100644
 --- a/src/main/gamestate.cpp
 +++ b/src/main/gamestate.cpp
+@@ -112,7 +112,7 @@ void cGFFinishlineState::gainFocus(int startupFlag)
+ void cGFFinishlineState::update()
+ {
+     cBENewRaceInterface* newRace = static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace));
+-    if (mShowEventResultsDelay != 0 && --mShowEventResultsDelay == 0) {
++    if (tickFrame60() && mShowEventResultsDelay != 0 && --mShowEventResultsDelay == 0) {
+         if (!SSXApp->getGame()->getReplay()->isPlayback()) {
+             cOVStateManager::triggerFinishOverlay();
+             if (mSubState != 2) {
+@@ -492,7 +492,7 @@ void cGFGateState::update()
+             gotoNextState();
+         }
+         float seconds = mpGame->getAI()->getCountdownTicksLeft() / 60;
+-        if (mpGame->getAI()->getCountdownTicksLeft() % 60 == 0) {
++        if (tickFrame60() && mpGame->getAI()->getCountdownTicksLeft() % 60 == 0) {
+             cAudioInterface::bxAudio()->CountdownBeep(static_cast<int>(EA::Math::fFloor(seconds)));
+         }
+     }
+@@ -590,7 +590,7 @@ static inline int isListLoading(int state)
+ // 98.96%: ScriptEngine loads before the video category constant 31. See docs/problematic_functions.md.
+ void cGFTrackStartState::preloadUpdate()
+ {
+-    mPreLoadTicks++;
++    mPreLoadTicks += tickFrame60();
+     switch (mPreLoadState) {
+     case 0: {
+         if (!ScriptEngine->IsLoadTrackComplete()) {
 @@ -627,7 +627,7 @@ void cGFTrackStartState::preloadUpdate()
          break;
      }
@@ -9937,8 +11795,17 @@ index 9dc3556..5cbd07e 100644
          if (!isListLoading(ScriptEngine->GetNISListState(keNISList_Main))) {
              if (!isListLoading(ScriptEngine->GetNISListState(keNISList_AuxTransition))) {
                  listsLoaded = 1;
+@@ -877,7 +877,7 @@ void cGFNextHeatState::gainFocus(int startupFlag)
+ // the transport to finish; 3: next state.
+ void cGFNextHeatState::update()
+ {
+-    WaitTicks++;
++    WaitTicks += tickFrame60();
+     cBENewRaceInterface* race = static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace));
+     cGame* game = SSXApp->getGame();
+     cWorld* world = game->getWorld();
 diff --git a/src/main/loadscreens.cpp b/src/main/loadscreens.cpp
-index e6e9667..92b41e8 100644
+index e6e9667..2b5a4d7 100644
 --- a/src/main/loadscreens.cpp
 +++ b/src/main/loadscreens.cpp
 @@ -37,7 +37,8 @@
@@ -9961,7 +11828,57 @@ index e6e9667..92b41e8 100644
  char D_004A2B40[] = "ARA1";
  char D_004A2B48[] = "BRA2";
  char D_004A2B50[] = "CRA3";
-@@ -475,7 +477,7 @@ bool cStartScreen::render()
+@@ -161,9 +163,9 @@ bool cFadeScreen::loseFocus()
+ void cFadeScreen::update()
+ {
+     if (IsEnding) {
+-        FadeTimer += 1.0f / 60.0f;
++        FadeTimer += TICK_DT;
+     } else {
+-        FadeTimer -= 1.0f / 60.0f;
++        FadeTimer -= TICK_DT;
+         if (FadeTimer < 0.0f) {
+             FadeTimer = 0.0f;
+         }
+@@ -191,7 +193,7 @@ int cFadeScreen::drawFade()
+ // Advances the spinner's phase, kept in [0, 1).
+ void cLoadIndicator::update()
+ {
+-    phase += 1.0f / 60.0f;
++    phase += TICK_DT;
+     phase -= EA::Math::fFloor(phase);
+ }
+ 
+@@ -238,7 +240,7 @@ void cPreStartScreen::update()
+         nextscreen = new ("InitLoadScreen", 0x100, 0) cInitLoadScreen;
+         SSXApp->setNextModule(nextscreen);
+     }
+-    progressivetimer += 1.0f / 60.0f;
++    progressivetimer += TICK_DT;
+     if (PadCache->numPads() > 0) {
+         progressivetimer += 0.15f;
+         if (PadCache->numButtons(0) >= 11) {
+@@ -378,6 +380,9 @@ bool cPreFELoadScreen::render()
+ 
+ void cPreGameLoadScreen::update()
+ {
++#ifdef SSX3_PORT
++    port_tick_race(true);
++#endif
+     SSXApp->getLoadIndicator()->update();
+     if (ending) {
+         SSXApp->getLoadIndicator()->fadeout();
+@@ -392,6 +397,9 @@ void cPreGameLoadScreen::update()
+ // Fades the loading text, and moves on to the front end's loading screen once nothing is loading.
+ void cPreFELoadScreen::update()
+ {
++#ifdef SSX3_PORT
++    port_tick_race(false);
++#endif
+     SSXApp->getLoadIndicator()->update();
+     if (ending) {
+         SSXApp->getLoadIndicator()->fadeout();
+@@ -475,7 +483,7 @@ bool cStartScreen::render()
  
  // Set to show the leaving-the-lodge loading screen next (cleared once shown), and a second flag cleared with the
  // world circuit one (small data; unnamed).
@@ -9970,6 +11887,27 @@ index e6e9667..92b41e8 100644
  extern int gWorldCircuitFromFE;
  
  // Builds the loading screen's UI engine (the "gl" screens) and picks the state for the coming game: leaving
+diff --git a/src/main/loadscreens.h b/src/main/loadscreens.h
+index 8d0f122..247af2d 100644
+--- a/src/main/loadscreens.h
++++ b/src/main/loadscreens.h
+@@ -107,14 +107,14 @@ public:
+     void render();
+     void fadeout()
+     {
+-        alpha -= 1.0f / 12.0f;
++        alpha -= tickStep(1.0f / 12.0f);
+         if (alpha < 0.0f) {
+             alpha = 0.0f;
+         }
+     }
+     void fadein()
+     {
+-        alpha += 1.0f / 12.0f;
++        alpha += tickStep(1.0f / 12.0f);
+         if (alpha > 1.0f) {
+             alpha = 1.0f;
+         }
 diff --git a/src/main/memcard.cpp b/src/main/memcard.cpp
 index 60a418a..b614243 100644
 --- a/src/main/memcard.cpp
@@ -10813,7 +12751,7 @@ index 6a67a44..565fee9 100644
          const t4Matrix* mat = transform; // retail keeps a second copy of the pointer for the axis
          if (~force > 100.0f) {
 diff --git a/src/object/conveyornode.cpp b/src/object/conveyornode.cpp
-index d02c70f..91b4e5f 100644
+index d02c70f..8cc8ceb 100644
 --- a/src/object/conveyornode.cpp
 +++ b/src/object/conveyornode.cpp
 @@ -34,7 +34,7 @@ void cConveyorNode::updateIntersectInfo(tIntersectInfo& info)
@@ -10825,6 +12763,15 @@ index d02c70f..91b4e5f 100644
          t4Matrix transform = *meshes[info.Mesh].m_MeshMatrix.m_pMatrix;
          for (int parent = meshes[info.Mesh].m_iParentID; parent != -1; parent = meshes[parent].m_iParentID) {
              transform = transform * *meshes[parent].m_MeshMatrix.m_pMatrix;
+@@ -55,7 +55,7 @@ void cConveyorNode::updateIntersectInfo(tIntersectInfo& info)
+ // Scrolls the belt texture, keeping each coordinate within -1 to 1.
+ void cConveyorNode::update()
+ {
+-    UV += UVScroll;
++    UV += UVScroll * tickStep(1.0f);
+     if (UV.x > 1.0f) {
+         UV.x -= 1.0f;
+     } else if (UV.x < -1.0f) {
 diff --git a/src/object/crowdman3d.cpp b/src/object/crowdman3d.cpp
 index 71cb4dd..da07021 100644
 --- a/src/object/crowdman3d.cpp
@@ -10887,8 +12834,60 @@ index 71cb4dd..da07021 100644
      float s = cObjectInterface::getWorld()->getInstanceResource(InstanceId)->m_fScale;
      t4Vector scale;
      scale.x = s;
+diff --git a/src/object/effectmodifier.cpp b/src/object/effectmodifier.cpp
+index 0a41b64..faeb85d 100644
+--- a/src/object/effectmodifier.cpp
++++ b/src/object/effectmodifier.cpp
+@@ -115,9 +115,9 @@ void cParticleModifier::update()
+     if (!Complete) {
+         cStaticEmitter* emitter = &Emitter;
+         if (Emitter.Duration < 0.0f) {
+-            emitter->update(1.0f / 60.0f);
++            emitter->update(TICK_DT);
+         } else {
+-            emitter->update(1.0f / 60.0f);
++            emitter->update(TICK_DT);
+             if (Emitter.Duration <= 0.0f) {
+                 Complete = true;
+             }
+@@ -173,7 +173,7 @@ cDynamicParticleModifier::cDynamicParticleModifier(cBxReplayFrame* data) : cEffe
+         data->read(reinterpret_cast<char*>(ParticleData), sizeof(tParticleData));
+         Emitter.setupEmitter(ParticleData, -1.0f);
+         Emitter.readFromReplayFrame(data);
+-        Emitter.updateBASE(&Pos, &Vel, true, 1.0f / 60.0f);
++        Emitter.updateBASE(&Pos, &Vel, true, TICK_DT);
+     } else {
+         ParticleData = 0;
+     }
+@@ -204,14 +204,14 @@ void cDynamicParticleModifier::update()
+         updatePosition();
+         if (Fade > 0) {
+             if (Emitter.getEnabledCount() > 0) {
+-                Emitter.update(&Pos, &Vel, false, 1.0f / 60.0f);
++                Emitter.update(&Pos, &Vel, false, TICK_DT);
+             } else {
+                 Complete = 1;
+             }
+         } else if (Emitter.Duration < 0.0f) {
+-            Emitter.update(&Pos, &Vel, true, 1.0f / 60.0f);
++            Emitter.update(&Pos, &Vel, true, TICK_DT);
+         } else {
+-            Emitter.update(&Pos, &Vel, true, 1.0f / 60.0f);
++            Emitter.update(&Pos, &Vel, true, TICK_DT);
+             if (Emitter.Duration <= 0.0f) {
+                 Complete = 1;
+             }
+@@ -268,7 +268,7 @@ cHaloModifier::~cHaloModifier()
+ // Turns the halo by Speed each update, starting again from 0 after a full turn either way.
+ void cHaloModifier::update()
+ {
+-    Angle += Speed;
++    Angle += tickStep(Speed);
+     if (Angle >= 360.0f || Angle <= -360.0f) {
+         Angle = 0.0f;
+     }
 diff --git a/src/object/fencenode.cpp b/src/object/fencenode.cpp
-index 1084467..ca924b5 100644
+index 1084467..5a6556a 100644
 --- a/src/object/fencenode.cpp
 +++ b/src/object/fencenode.cpp
 @@ -13,7 +13,8 @@
@@ -10915,6 +12914,23 @@ index 1084467..ca924b5 100644
                      }
                  }
              }
+@@ -118,13 +119,13 @@ void cFenceNode::neighbourCollide(bool next, float force)
+ 
+ void cFenceNode::update()
+ {
+-    if (NextPropTime > 0 && --NextPropTime == 0) {
++    if (tickFrame60() && NextPropTime > 0 && --NextPropTime == 0) {
+         makeNeighbour(NextInstance, true);
+     }
+-    if (PrevPropTime > 0 && --PrevPropTime == 0) {
++    if (tickFrame60() && PrevPropTime > 0 && --PrevPropTime == 0) {
+         makeNeighbour(PrevInstance, false);
+     }
+-    Force += ForceStep;
++    Force += tickStep(ForceStep);
+     if (ForceMax < 0.01f && EA::Math::fAbs(Force) < 0.01f) {
+         expire(true);
+         return;
 @@ -257,7 +258,7 @@ void cFenceNode::render()
      tInstanceRecord* instance = Instance;
      const t4Matrix* transform = &instance->m_fmTransform;
@@ -10925,7 +12941,7 @@ index 1084467..ca924b5 100644
      } else {
          graphics->RenderModel(instance, 0, 0, 0);
 diff --git a/src/object/flagnode.cpp b/src/object/flagnode.cpp
-index d517a08..e8edcb4 100644
+index d517a08..629e99a 100644
 --- a/src/object/flagnode.cpp
 +++ b/src/object/flagnode.cpp
 @@ -146,12 +146,6 @@ bool cFlagSet::RemoveFlag(tInstanceRecord* instance)
@@ -10941,6 +12957,33 @@ index d517a08..e8edcb4 100644
  // A random float in [0, 1).
  static inline float frandUnit()
  {
+@@ -235,22 +229,22 @@ void cFlagSet::update()
+     float windFactor = cObjectInterface::getFlagManager()->mCurrentWindFactor;
+     float speed = mFlagData.mMinWindFactor + windFactor * (1.0f - mFlagData.mMinWindFactor);
+     for (int i = 0; i < 4; i++) {
+-        mFlagTime[i] += mFlagData.mSpeed[i] * speed;
++        mFlagTime[i] += tickStep(mFlagData.mSpeed[i] * speed);
+         if (mFlagTime[i] >= 1.0f) {
+             mFlagTime[i] -= 1.0f;
+         }
+     }
+-    if (cObjectInterface::getAITick() % 2 == mFrameToUpdateGrid) {
++    if (tickFrame60() && cObjectInterface::getAITick() % 2 == mFrameToUpdateGrid) {
+         t3Vector verts[50];
+         updateGrid(verts);
+         mGridMesh->Update(verts);
+     }
+     if (mFlagData.mUScrollRate > 0.001f || mFlagData.mVScrollRate > 0.001f) {
+-        mScrollU += mFlagData.mUScrollRate;
++        mScrollU += tickStep(mFlagData.mUScrollRate);
+         if (mScrollU > 1.0f) {
+             mScrollU -= 1.0f;
+         }
+-        mScrollV += mFlagData.mVScrollRate;
++        mScrollV += tickStep(mFlagData.mVScrollRate);
+         if (mScrollV > 1.0f) {
+             mScrollV -= 1.0f;
+         }
 @@ -286,7 +280,7 @@ void cFlagSet::render()
                  texMatrix.Matrix.M[3][0] = mScrollU;
                  texMatrix.Matrix.M[3][1] = mScrollV;
@@ -11313,8 +13356,21 @@ index 16675c7..0b19f6c 100644
  char D_004A4020[] = "Buckets";
  
  cObjNode::cObjNode(const int id)
+diff --git a/src/object/parentmodifier.cpp b/src/object/parentmodifier.cpp
+index b8997e7..44314f9 100644
+--- a/src/object/parentmodifier.cpp
++++ b/src/object/parentmodifier.cpp
+@@ -96,7 +96,7 @@ void cMagnetModifier::update()
+         if (distance < 50.0f) {
+             AllowCollide = true;
+         } else {
+-            t4Vector step = delta * (Speed / distance * Time);
++            t4Vector step = delta * (tickStep(Speed) / distance * Time);
+             if (~step > distance) {
+                 AllowCollide = true;
+                 step = delta;
 diff --git a/src/object/particlenode.cpp b/src/object/particlenode.cpp
-index 91c0b14..5a0d515 100644
+index 91c0b14..c04d403 100644
 --- a/src/object/particlenode.cpp
 +++ b/src/object/particlenode.cpp
 @@ -10,7 +10,8 @@
@@ -11327,6 +13383,15 @@ index 91c0b14..5a0d515 100644
  char D_004A4030[] = "InstIds";
  char D_004A4038[] = "Emitter";
  
+@@ -191,7 +192,7 @@ void cMultiParticle::setupMultiParticle()
+ // Steps the effect's emitter by one frame.
+ void cMultiParticle::update()
+ {
+-    Emitter->update(1.0f / 60.0f);
++    Emitter->update(TICK_DT);
+ }
+ 
+ // Drops the instances of a section, filling each gap with the last instance.
 diff --git a/src/object/railmodifier.cpp b/src/object/railmodifier.cpp
 index ceea753..cad46a8 100644
 --- a/src/object/railmodifier.cpp
@@ -11376,6 +13441,53 @@ index ceea753..cad46a8 100644
      for (int i = 0; i < spline->mNumSegments; i++) {
          float tLo = 0.0f;
          float tHi = 1.0f;
+diff --git a/src/object/rollermodifier.cpp b/src/object/rollermodifier.cpp
+index 5997827..339977d 100644
+--- a/src/object/rollermodifier.cpp
++++ b/src/object/rollermodifier.cpp
+@@ -196,16 +196,16 @@ tPose cRollerModifier::getBodyPose() const
+ // seconds old, then lies still; from sixteen seconds on it sinks into the ground (PSP name).
+ void cRollerModifier::update()
+ {
+-    Life += 1.0f / 60.0f;
++    Life += TICK_DT;
+     if (Life >= 11.0f) {
+         if (Life >= 16.0f) {
+-            translateMe(t4Vector(0.0f, 0.0f, -10.0f, 0.0f));
++            translateMe(t4Vector(0.0f, 0.0f, tickStep(-10.0f), 0.0f));
+             getBodyPose().matrix(Transform);
+             SphTree.TransformAbs(Transform, 1.0f);
+         }
+         return;
+     }
+-    mKineticEnergy = mKineticEnergy * 0.95f + getKineticEnergy() * 0.05f / getM();
++    mKineticEnergy = mKineticEnergy * tickKeep(0.95f) + getKineticEnergy() * tickPart(0.05f) / getM();
+     if (mKineticEnergy < 10000.0f || Life >= 10.0f) {
+         Life = 11.0f;
+         setP(t4Vector(0.0f, 0.0f, 0.0f, 0.0f));
+@@ -214,11 +214,11 @@ void cRollerModifier::update()
+     }
+     const float kGravity = -980.0f;
+     float kHitDecay = 1.0f / 6.0f; // not const: retail loads the 1.0f here
+-    HitFrequency *= 1.0f - kHitDecay;
++    HitFrequency *= tickKeep(1.0f - kHitDecay);
+     float drag = bracket(0.0f, HitFrequency * 10.0f, 2.0f) * (Life * 2.0f + 1.0f);
+     t4Vector f = t4Vector(0.0f, 0.0f, kGravity / getInvM(), 0.0f) - drag * getP();
+     t4Vector t = t4Vector(0.0f, 0.0f, 0.0f, 0.0f) - drag * getL();
+-    stepMotion(1.0f / 60.0f, f, t);
++    stepMotion(TICK_DT, f, t);
+     updateMOI();
+     updateImplicit();
+     getBodyPose().matrix(Transform);
+@@ -259,7 +259,7 @@ void cRollerModifier::collide()
+                 elastic = 0.0f;
+             }
+             rigidImpact(ii.Ipos, ii.Inorm, elastic, friction);
+-            HitFrequency += 1.0f / 60.0f;
++            HitFrequency += TICK_DT;
+             if (Life > 5.0f) {
+                 Life = 10.0f;
+             }
 diff --git a/src/object/skybox.cpp b/src/object/skybox.cpp
 index d4c8879..9092aef 100644
 --- a/src/object/skybox.cpp
@@ -11501,10 +13613,44 @@ index 3cc1e65..1dab147 100644
  struct tInstanceRecord;
  class cMoveNode;
 diff --git a/src/object/uvscrollmodifier.cpp b/src/object/uvscrollmodifier.cpp
-index d2b2874..a758d01 100644
+index d2b2874..f5da49e 100644
 --- a/src/object/uvscrollmodifier.cpp
 +++ b/src/object/uvscrollmodifier.cpp
-@@ -188,3 +188,7 @@ cBucketMan gBucketMan;
+@@ -30,6 +30,7 @@ cUVScrollModifier::cUVScrollModifier(cBxReplayFrame* frame)
+ 
+ void cUVScrollModifier::update()
+ {
++    const float tick = tickStep(1.0f);
+     if (TimeOn > 0.0f || TimeOff > 0.0f) {
+         Time += 1.0f / cAppMan::getAppMan()->getTimerHz();
+         if (On) {
+@@ -56,20 +57,20 @@ void cUVScrollModifier::update()
+                     // The speed ramps up to the middle of the on time and back down.
+                     if (UVScroll.x < 0.0f) {
+                         if (Time < TimeOn * 0.5f) {
+-                            UV += UVScroll * Time * (1.0f / TimeOn);
++                            UV += UVScroll * tick * Time * (1.0f / TimeOn);
+                         } else {
+-                            UV += UVScroll * (TimeOn - Time) * (1.0f / TimeOn);
++                            UV += UVScroll * tick * (TimeOn - Time) * (1.0f / TimeOn);
+                         }
+                     } else {
+                         float left = TimeOn - Time;
+                         if (left < TimeOn * 0.5f) {
+-                            UV += UVScroll * left * (1.0f / TimeOn);
++                            UV += UVScroll * tick * left * (1.0f / TimeOn);
+                         } else {
+-                            UV += UVScroll * (TimeOn - left) * (1.0f / TimeOn);
++                            UV += UVScroll * tick * (TimeOn - left) * (1.0f / TimeOn);
+                         }
+                     }
+                 } else {
+-                    UV += UVScroll;
++                    UV += UVScroll * tick;
+                 }
+                 if (UV.x > 1.0f) {
+                     UV.x -= 1.0f;
+@@ -188,3 +189,7 @@ cBucketMan gBucketMan;
  
  // The static initialiser, which GCC builds from the colours and the globals above. Its symbol gets this name
  // through config/static_inits.txt (scripts/rename_static_init.py); its stub func_00361E10 is another _Unknown file.
@@ -13891,7 +16037,7 @@ index b405396..4f6790a 100644
  // Whether two blended matrices use the same bones with weights within the tolerances (unnamed; see
  // docs/unnamed_symbols.md).
 diff --git a/src/render/particle.cpp b/src/render/particle.cpp
-index 0bb5688..bcfcaa9 100644
+index 0bb5688..0186373 100644
 --- a/src/render/particle.cpp
 +++ b/src/render/particle.cpp
 @@ -200,7 +200,7 @@ void tParticleEmitter::calcBoundBox(tBoundBox& box)
@@ -13972,6 +16118,15 @@ index 0bb5688..bcfcaa9 100644
      if (t < x) {
          t += 1.0f;
      }
+@@ -497,7 +497,7 @@ void cBaseClass_DynamicEmitter::setupEmitter(const tParticleData* data, float ti
+     if (!(life >= 0.0f)) {
+         life = data->Life + data->LifeR * 0.5f;
+     }
+-    float frames = life * 60.0f;
++    float frames = life * port_tick_hz;
+     if (m_numSubEmitters != static_cast<int>(emitterCeil(frames))) {
+         m_numSubEmitters = static_cast<int>(emitterCeil(frames));
+         resized = true;
 @@ -681,16 +681,16 @@ void cDynamicColourEmitter::update(const t4Vector* position, const t4Vector* vel
          colour = &m_currColour;
      }
@@ -13993,6 +16148,19 @@ index 0bb5688..bcfcaa9 100644
      m_colours[m_subEmitterId].b = static_cast<int>(blue);
      updateBASE(position, velocity, enabled, time);
  }
+diff --git a/src/render/plants.cpp b/src/render/plants.cpp
+index f9b5061..07a3837 100644
+--- a/src/render/plants.cpp
++++ b/src/render/plants.cpp
+@@ -29,7 +29,7 @@ static inline void rotate(t4Matrix& matrix, const t4Vector& axis, float angle)
+ // height, then turns about z and rises towards BranchDirection.
+ void cPlants::update()
+ {
+-    float time = GrMan->getCurrentFrameCount();
++    float time = GrMan->getCurrentFrameCount() * tickStep(1.0f);
+     for (int i = 0; i < 8; i++) {
+         float phase = i * 0.125f;
+         float sway = m_SwayAmplitude * EA::Math::fSin(phase + time * m_SwayFrequency * (1.0f / 600.0f)) + m_SwayOffset;
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
 index 98bdd9f..d1d75f5 100644
 --- a/src/render/ps2bezierman.cpp
@@ -18524,7 +20692,7 @@ index 4ccfbde..e4153cd 100644
  
  // .data/.sdata/.rodata at this point of the file in retail (the linked build takes it from the asm piece).
 diff --git a/src/replay/frame.cpp b/src/replay/frame.cpp
-index 73321af..e8645c7 100644
+index 73321af..9e9ee88 100644
 --- a/src/replay/frame.cpp
 +++ b/src/replay/frame.cpp
 @@ -42,7 +42,8 @@
@@ -18537,6 +20705,14 @@ index 73321af..e8645c7 100644
  char D_004A3440[] = "Counter";
  char D_004A3448[] = "Boost";
  char D_004A3450[] = "Fence";
+@@ -194,6 +195,7 @@ void cReplay::restoreFrame(cReplayFramePtr* data)
+     gBucketMan.purgeBucket(8);
+     cWorld::m_pTheWorld->resetMap();
+     data->readRewind();
++    port_tick_align();
+     unsigned int seed[6];
+     data->read(reinterpret_cast<char*>(seed), sizeof(seed));
+     AIsetseed(seed);
 diff --git a/src/replay/frameptr.cpp b/src/replay/frameptr.cpp
 index dbd3df3..02ef25c 100644
 --- a/src/replay/frameptr.cpp
@@ -18565,6 +20741,23 @@ index 2ba0b1d..ed7511c 100644
  char D_004A3420[] = "cInput";
  char D_004A3428[] = "BigFile";
  char D_004A3430[] = "|";
+diff --git a/src/replay/replay.cpp b/src/replay/replay.cpp
+index f1c2d94..852db70 100644
+--- a/src/replay/replay.cpp
++++ b/src/replay/replay.cpp
+@@ -275,9 +275,10 @@ void cReplay::update()
+             break;
+         }
+         if (!ReplayError) {
+-            if (RecordTick % 60 == 0) {
++            if (RecordTick % port_tick_hz == 0) { // PORT: once a second
++                port_tick_align();
+                 purgeIdleFrames();
+-                if (RecordTick == 0 || (SaveFrameTicks && RecordTick % SaveFrameTicks == 0)) {
++                if (RecordTick == 0 || (SaveFrameTicks && RecordTick / port_tick_hz * 60 % SaveFrameTicks == 0)) {
+                     addReplayFrame(saveReplayFrame(tReplayFrameType(1)));
+                 } else {
+                     addReplayFrame(saveReplayFrame(tReplayFrameType(0)));
 diff --git a/src/replay/replaysaveload.cpp b/src/replay/replaysaveload.cpp
 index 55ee530..530f1dc 100644
 --- a/src/replay/replaysaveload.cpp
@@ -23878,8 +26071,48 @@ index a9729ca..2d79252 100644
  t2Vector* Concrete::ConcreteSlipFriction = cfm_sav::Surface_Physics_Concrete_ConcreteSlipFriction;
  
  // Fills in every surface's properties: defaults for all, then each surface's own values and slip friction curve.
+diff --git a/src/visualfx/airstreamer.cpp b/src/visualfx/airstreamer.cpp
+index c061e63..ce73168 100644
+--- a/src/visualfx/airstreamer.cpp
++++ b/src/visualfx/airstreamer.cpp
+@@ -46,7 +46,7 @@ void cAirStreamerFX::update()
+         t4Vector centre = board - hip * 0.7f;
+         StreamBuf[StreamBufHead].l = centre + side * 90.0f;
+         StreamBuf[StreamBufHead].r = centre - side * 90.0f;
+-        if ((AITick() & 1) == 0) {
++        if (tickFrame60() && (AITick() & 1) == 0) {
+             int prev = StreamBufHead;
+             StreamBufHead++;
+             StreamBufHead %= 25;
+@@ -56,9 +56,11 @@ void cAirStreamerFX::update()
+             StreamBuf[StreamBufHead] = StreamBuf[prev];
+         }
+     } else {
+-        StreamBufLen = rateslide(StreamBufLen, 0, 2);
++        if (tickFrame60()) {
++            StreamBufLen = rateslide(StreamBufLen, 0, 2);
++        }
+     }
+-    mVOffset -= ~Velocity * (1.0f / 6000.0f);
++    mVOffset -= ~Velocity * tickStep(1.0f / 6000.0f);
+     if (mVOffset < 0.0f) {
+         mVOffset += 1.0f;
+     }
+diff --git a/src/visualfx/angerfx.cpp b/src/visualfx/angerfx.cpp
+index 4171adc..c3d60b8 100644
+--- a/src/visualfx/angerfx.cpp
++++ b/src/visualfx/angerfx.cpp
+@@ -36,7 +36,7 @@ void cAngerFX::reset()
+ // that player's camera follows and this one picks a colour and drives the level and the glow pulses.
+ void cAngerFX::update()
+ {
+-    if (isHuman()) {
++    if (isHuman() || !tickFrame60()) {
+         return;
+     }
+     for (unsigned int i = 0; i < SSXApp->Game->ViewMan->getNumView(); i++) {
 diff --git a/src/visualfx/attachedemitterfx.cpp b/src/visualfx/attachedemitterfx.cpp
-index b9fbcf4..422ce1b 100644
+index b9fbcf4..3603090 100644
 --- a/src/visualfx/attachedemitterfx.cpp
 +++ b/src/visualfx/attachedemitterfx.cpp
 @@ -9,7 +9,8 @@
@@ -23892,6 +26125,27 @@ index b9fbcf4..422ce1b 100644
  char D_004A3BB8[] = "head";
  
  cAttachedDynamicEmitter::cAttachedDynamicEmitter()
+@@ -119,7 +120,7 @@ void updateAttachedEmitters(void* data)
+             emit = 0;
+         }
+         if (type->Pulse < 0.99f) {
+-            fx->mEmitters[i]->Unknown208 += type->PulseRate * 0.016666668f;
++            fx->mEmitters[i]->Unknown208 += type->PulseRate * TICK_DT;
+             if (fx->mEmitters[i]->Unknown208 >= 4.0f) {
+                 fx->mEmitters[i]->Unknown208 -= 4.0f;
+             }
+@@ -182,9 +183,9 @@ void updateAttachedEmitters(void* data)
+                 direction = boneMatrix * direction;
+                 emitVelocity += direction;
+             }
+-            fx->mEmitters[i]->updateBASE(&position, &emitVelocity, true, 0.016666668f);
++            fx->mEmitters[i]->updateBASE(&position, &emitVelocity, true, TICK_DT);
+         } else {
+-            fx->mEmitters[i]->updateBASE(&position, 0, false, 0.016666668f);
++            fx->mEmitters[i]->updateBASE(&position, 0, false, TICK_DT);
+         }
+     }
+ }
 diff --git a/src/visualfx/attachedemittertypes0.cpp b/src/visualfx/attachedemittertypes0.cpp
 index d3c44a8..b2e9a8a 100644
 --- a/src/visualfx/attachedemittertypes0.cpp
@@ -23923,7 +26177,7 @@ index d61b0fd..de41308 100644
  // The $I stub of func_002FA640's unit: it runs the construction half of that unit's static initialiser.
  // Unnamed (func_002FA640): the unit's initialiser; the second argument is compared with 0xFFFF.
 diff --git a/src/visualfx/avalanche.cpp b/src/visualfx/avalanche.cpp
-index 72bd868..f3a9835 100644
+index 72bd868..6cf22a1 100644
 --- a/src/visualfx/avalanche.cpp
 +++ b/src/visualfx/avalanche.cpp
 @@ -358,8 +358,8 @@ void tAvalancheNode::calculate(tAvalanche* avalanche)
@@ -23955,6 +26209,24 @@ index 72bd868..f3a9835 100644
              }
              velocity *= 1.0f - cAvalanche::m_VelocityDamping;
              fixVelocity(velocity);
+@@ -550,7 +550,7 @@ bool tActiveAvalancheNode::update(float currTime)
+         colour = data.colour;
+         if (m_node->getBaseType() != 2 && m_node->m_hasEmitter) {
+             m_emitter.m_emitter.Cr0.w = m_emitterAlphaScale;
+-            m_emitter.update(&position, &t4Vector::Zero, &colour, currTime < m_node->m_life, 1.0f / 60.0f);
++            m_emitter.update(&position, &t4Vector::Zero, &colour, currTime < m_node->m_life, TICK_DT);
+         }
+     } else if (m_node->getBaseType() != 2) {
+         end(false);
+@@ -594,7 +594,7 @@ void tActiveAvalanche::update()
+     if (!isActive()) {
+         return;
+     }
+-    m_currTime += cAvalanche::m_UpdateTimeStep;
++    m_currTime += tickStep(cAvalanche::m_UpdateTimeStep);
+ 
+     bool stillActive = false;
+     int i = 0;
 @@ -1288,7 +1288,7 @@ tAvalanchePositionalData cAvalanche::getAvalancheDataByPosition(t3Vector pos)
                      if (dist < 225000000.0f) {
                          data.m_averagePosition += node->m_position;
@@ -23964,10 +26236,35 @@ index 72bd868..f3a9835 100644
                          // Set once a node in range has base type 2. Written with the |1 first and before the count
                          // to match: retail's movn and its load order (|| or |= give 84%).
                          int rock = data.m_isRockAvalanche | 1;
+diff --git a/src/visualfx/boardsparkfx.cpp b/src/visualfx/boardsparkfx.cpp
+index e6437c6..2d79988 100644
+--- a/src/visualfx/boardsparkfx.cpp
++++ b/src/visualfx/boardsparkfx.cpp
+@@ -170,9 +170,9 @@ void cBoardSparkFX::update()
+         t4Vector velocity = Velocity * 1.2f + along - along * FXRand(2.0f);
+         float chance = speed / 1666.6667f * 0.1f < intensity ? speed / 1666.6667f * 0.1f : intensity;
+         bool enabled = FXRand(1.0f) < chance;
+-        mEmitter->update(&position, &velocity, &colour, enabled, 0.016666668f);
++        mEmitter->update(&position, &velocity, &colour, enabled, TICK_DT);
+     } else {
+-        mEmitter->update(&position, 0, 0, false, 0.016666668f);
++        mEmitter->update(&position, 0, 0, false, TICK_DT);
+     }
+ 
+     if (mRenderSparks) {
 diff --git a/src/visualfx/boardtrailfx.cpp b/src/visualfx/boardtrailfx.cpp
-index 77368f6..d3676e4 100644
+index 77368f6..2f63760 100644
 --- a/src/visualfx/boardtrailfx.cpp
 +++ b/src/visualfx/boardtrailfx.cpp
+@@ -77,7 +77,7 @@ void cBoardTrailFX::reset()
+ bool cBoardTrailFX::shouldSample(float cosTurn)
+ {
+     if (DelaySampling > 0) {
+-        DelaySampling--;
++        DelaySampling -= tickFrame60();
+         return false;
+     }
+     float dist = ~(SurfacePos - LastCen);
 @@ -210,9 +210,9 @@ void cBoardTrailFX::update()
              }
          }
@@ -23993,20 +26290,80 @@ index 77368f6..d3676e4 100644
      BufVerts[0][prev].Position = topEdge - innerWidth * LeftRandWidth + height;
      BufVerts[3][prev].Position = topEdge + depth;
 diff --git a/src/visualfx/boardwakefx.cpp b/src/visualfx/boardwakefx.cpp
-index 5dbdd10..70ed1ad 100644
+index 5dbdd10..1c9a7dd 100644
 --- a/src/visualfx/boardwakefx.cpp
 +++ b/src/visualfx/boardwakefx.cpp
-@@ -91,8 +91,8 @@ void cBoardWakeFX::update()
+@@ -85,19 +85,19 @@ void cBoardWakeFX::update()
+     for (i = 0; i < mNumWakeLines; i++) {
+         int index = (mCurrentWakeLine + i) % mWakeMaxNumLines;
+         tWakeLine* line = &mWakeLines[index];
+-        line->mAge += 1.0f / 60.0f;
++        line->mAge += TICK_DT;
+         if (mWakeLife < line->mAge) {
+             mNumWakeLines = i;
              break;
          }
          float grow =
 -            ((1.0f - (line->mAge * 20.0f <? 1.0f)) * line->mExtraInitalVelocityFactor + 1.0f) * (1.0f / 60.0f);
 -        float fade = (1.0f - line->mAge * (1.0f / 0.3f)) >? 0.0f;
-+            ((1.0f - (ps2_min(line->mAge * 20.0f, 1.0f))) * line->mExtraInitalVelocityFactor + 1.0f) * (1.0f / 60.0f);
+-        t4Vector drift = line->mAngleCorrection * fade * (1.0f / 60.0f);
++            ((1.0f - (ps2_min(line->mAge * 20.0f, 1.0f))) * line->mExtraInitalVelocityFactor + 1.0f) * TICK_DT;
 +        float fade = ps2_max((1.0f - line->mAge * (1.0f / 0.3f)), 0.0f);
-         t4Vector drift = line->mAngleCorrection * fade * (1.0f / 60.0f);
++        t4Vector drift = line->mAngleCorrection * fade * TICK_DT;
          mWakeVerts[0][index].p += drift;
          for (int j = 1; j < mWakeLineSegs; j++) {
+             mWakeVerts[j][index].p += line->mVel[j] * grow + drift;
+-            line->mVel[j].z += mPreCalculatedGravityMultiplier[j];
++            line->mVel[j].z += tickStep(mPreCalculatedGravityMultiplier[j]);
+         }
+     }
+     float lean = -Lean.Value;
+@@ -151,11 +151,13 @@ void cBoardWakeFX::update()
+         }
+         if (getMotionState() == MS_Ground) {
+             // Retail's blend weight is 0x3E4CCCCC, one ulp below 0.2f.
+-            mWakeParams.mUp = mWakeParams.mUp * 0.8f + target.mUp * 0.19999999f;
+-            mWakeParams.mSide = mWakeParams.mSide * 0.8f + target.mSide * 0.19999999f;
+-            mWakeParams.mForward = mWakeParams.mForward * 0.8f + target.mForward * 0.19999999f;
+-            mWakeParams.mAlpha = mWakeParams.mAlpha * 0.7f + target.mAlpha * 0.3f;
+-            mWakeParams.mSpeed = mWakeParams.mSpeed * 0.8f + target.mSpeed * 0.19999999f;
++            const float keep = tickKeep(0.8f);
++            const float part = tickPart(0.19999999f);
++            mWakeParams.mUp = mWakeParams.mUp * keep + target.mUp * part;
++            mWakeParams.mSide = mWakeParams.mSide * keep + target.mSide * part;
++            mWakeParams.mForward = mWakeParams.mForward * keep + target.mForward * part;
++            mWakeParams.mAlpha = mWakeParams.mAlpha * tickKeep(0.7f) + target.mAlpha * tickPart(0.3f);
++            mWakeParams.mSpeed = mWakeParams.mSpeed * keep + target.mSpeed * part;
+             if (mWakeParams.mAlpha > 0.05f && mWakeParams.mSpeed > kph2cps(2.0f)) {
+                 if (~(pos - mLastWakePos) > 50.0f) {
+                     createSeg(surface, pos);
+diff --git a/src/visualfx/cheatfx.cpp b/src/visualfx/cheatfx.cpp
+index d282aef..d7451ae 100644
+--- a/src/visualfx/cheatfx.cpp
++++ b/src/visualfx/cheatfx.cpp
+@@ -63,17 +63,19 @@ void cCheatFX::update()
+             mBoostMode = kBOOST_Normal;
+         }
+     }
++    const float accelRate = tickPart(mUltraBoostAccelerationRate);
++    const float turnRate = tickPart(mUltraTightTurningRate);
+     if (UberState == eUS_UltraUber && BoostWarp > 0.0f) {
+         float speed = ~Velocity;
+         if (speed < mMinUltraBoostVelocity && speed != 0.0f) {
+             Velocity = !Velocity;
+-            Velocity *= mMinUltraBoostVelocity * mUltraBoostAccelerationRate + speed * (1.0f - mUltraBoostAccelerationRate);
++            Velocity *= mMinUltraBoostVelocity * accelRate + speed * (1.0f - accelRate);
+             speed = ~Velocity;
+         }
+         if (mUltraTightTurningRate != 0.0f) {
+             if (~SlipDir > 0.001f && ~Velocity > 0.0001f) {
+-                Velocity = !SlipDir * (speed * mUltraTightTurningRate)
+-                           + !Velocity * (speed * (1.0f - mUltraTightTurningRate));
++                Velocity = !SlipDir * (speed * turnRate)
++                           + !Velocity * (speed * (1.0f - turnRate));
+                 if (Velocity.x < 0.0f && Velocity.x >= 0.0f) {
+                     Velocity = t4Vector::Origin;
+                 }
 diff --git a/src/visualfx/cheatfx_init.cpp b/src/visualfx/cheatfx_init.cpp
 index b710554..0be74b0 100644
 --- a/src/visualfx/cheatfx_init.cpp
@@ -24051,7 +26408,7 @@ index 9b28ec6..4865bfb 100644
          anim->m_iCurrentFrame = nextAnimFrame(anim, anim->m_iCurrentFrame, gCrowdTexSets[step->Set].iNumFrame,
                                          reinterpret_cast<eAnimPlayType*>(&anim->m_CurrentPlayType));
 diff --git a/src/visualfx/dynamicsprayfx.cpp b/src/visualfx/dynamicsprayfx.cpp
-index 18c39bd..24803d7 100644
+index 18c39bd..7f9a17a 100644
 --- a/src/visualfx/dynamicsprayfx.cpp
 +++ b/src/visualfx/dynamicsprayfx.cpp
 @@ -20,7 +20,7 @@ static inline float clampf(float x, float lo, float hi)
@@ -24072,6 +26429,109 @@ index 18c39bd..24803d7 100644
          emitter->setupEmitter(&Profiles[i].Data, emitter->m_emitter.SeedX0);
          i++;
      } while (i < 10);
+@@ -764,7 +764,7 @@ void cDynamicSprayFX::update()
+         const t4Matrix& board = AnimModel->SkelMatrices[BoardChildSkelIndex];
+         BoardXAxis = board.getXAxis();
+     }
+-    float slowing = (LastSpeed - Speed) * (1.0f / (1.0f / 60.0f));
++    float slowing = (LastSpeed - Speed) * (1.0f / TICK_DT);
+     {
+         const t4Matrix& board = AnimModel->SkelMatrices[BoardChildSkelIndex];
+         BoardYAxis = board.getYAxis();
+@@ -847,10 +847,10 @@ void cDynamicSprayFX::updateRockSpray()
+         }
+         t4Vector velocity = getVelocity() * Profiles[3].Unknown[0] + GroundNormal * Profiles[3].Unknown[1] +
+                             GroundNormal * Profiles[3].Unknown[2] * AbsSpeed + side * Profiles[3].Unknown[3] * AbsSpeed;
+-        emitter->update(&position, &velocity, &SprayColour, emit, 1.0f / 60.0f);
++        emitter->update(&position, &velocity, &SprayColour, emit, TICK_DT);
+         return;
+     }
+-    emitter->update(&BoardPos, 0, 0, false, 1.0f / 60.0f);
++    emitter->update(&BoardPos, 0, 0, false, TICK_DT);
+ }
+ 
+ // Updates emitters 2 and 1: chunky spray. Just after a landing (0xE0 strength, while 0x114 is clear) both
+@@ -888,7 +888,7 @@ void cDynamicSprayFX::updateChunkySpray()
+                                 t4Vector(FXRand(-500.0f, 500.0f), FXRand(-500.0f, 500.0f), FXRand(500.0f), 1.0f);
+             velocity *= scale;
+             velocity += Velocity * 0.75f;
+-            Emitters[id].update(&position, &velocity, &SprayColour, true, 1.0f / 60.0f);
++            Emitters[id].update(&position, &velocity, &SprayColour, true, TICK_DT);
+         }
+         return;
+     }
+@@ -940,11 +940,11 @@ void cDynamicSprayFX::updateChunkySpray()
+                 float scale = ratio <= 1.0f ? ratio : 1.0f;
+                 velocity = getVelocity() * 0.8f + GroundNormal * 1100.0f * scale + jitter * scale;
+             }
+-            Emitters[id].update(&position, &velocity, &SprayColour, emit, 1.0f / 60.0f);
++            Emitters[id].update(&position, &velocity, &SprayColour, emit, TICK_DT);
+         }
+     } else {
+         for (int i = 0; i < 2; i++) {
+-            Emitters[ids[i]].update(&BoardPos, &t4Vector::Zero, 0, false, 1.0f / 60.0f);
++            Emitters[ids[i]].update(&BoardPos, &t4Vector::Zero, 0, false, TICK_DT);
+         }
+     }
+ }
+@@ -958,9 +958,9 @@ void cDynamicSprayFX::updateSnowTrail()
+         jitterPosition(position);
+         t4Vector velocity = getVelocity() * Profiles[0].Unknown[0] + GroundNormal * Profiles[0].Unknown[1] +
+                             GroundNormal * Profiles[0].Unknown[2] * AbsSpeed;
+-        emitter->update(&position, &velocity, &SprayColour, true, 1.0f / 60.0f);
++        emitter->update(&position, &velocity, &SprayColour, true, TICK_DT);
+     } else {
+-        emitter->update(&BoardPos, 0, 0, false, 1.0f / 60.0f);
++        emitter->update(&BoardPos, 0, 0, false, TICK_DT);
+     }
+ }
+ 
+@@ -980,7 +980,7 @@ void cDynamicSprayFX::updateBreathPuffs()
+     t4Vector position = head * t4Vector(-3.0f, 0.0f, 4.0f, 1.0f);
+     if (AbsSpeed > kph2cps(40.0f)) {
+         BreathCount = 0;
+-        emitter->update(&position, 0, 0, false, 1.0f / 60.0f);
++        emitter->update(&position, 0, 0, false, TICK_DT);
+         return;
+     }
+     float target = 0.0f;
+@@ -990,9 +990,9 @@ void cDynamicSprayFX::updateBreathPuffs()
+     if (BreathStrength <= target) {
+         BreathStrength = target;
+     } else {
+-        BreathStrength -= 0.1f * (1.0f / 60.0f);
++        BreathStrength -= 0.1f * TICK_DT;
+     }
+-    BreathTimer += 1.0f / 60.0f;
++    BreathTimer += TICK_DT;
+     if (BreathTimer >= BreathPeriod) {
+         BreathTimer = 0;
+         BreathOn ^= 1;
+@@ -1007,20 +1007,20 @@ void cDynamicSprayFX::updateBreathPuffs()
+     float alpha = clampf(strength, 0.0f, 2.0f);
+     t4Vector colour(1.0f, 1.0f, 1.0f, alpha);
+     if (BreathOn && alpha > 0.02f) {
+-        BreathCount += FXRand(18.0f, 24.0f) * (1.0f / 60.0f);
++        BreathCount += FXRand(18.0f, 24.0f) * TICK_DT;
+         if (BreathCount > 1.0f) {
+             BreathCount -= 1.0f;
+             head.setOffset(t4Vector::Origin);
+             t4Vector velocity = getVelocity() * Profiles[4].Unknown[0] + GroundNormal * Profiles[4].Unknown[1] +
+                                 GroundNormal * Profiles[4].Unknown[2] * AbsSpeed;
+             velocity += head * t4Vector(0.0f, 0.0f, 150.0f, 1.0f);
+-            emitter->update(&position, &velocity, &colour, true, 1.0f / 60.0f);
++            emitter->update(&position, &velocity, &colour, true, TICK_DT);
+         } else {
+-            emitter->update(&position, 0, 0, false, 1.0f / 60.0f);
++            emitter->update(&position, 0, 0, false, TICK_DT);
+         }
+     } else {
+         BreathCount = 0;
+-        emitter->update(&position, 0, 0, false, 1.0f / 60.0f);
++        emitter->update(&position, 0, 0, false, TICK_DT);
+     }
+ }
+ 
 @@ -1058,10 +1058,10 @@ void cDynamicSprayFX::updateImpact()
                  }
              } else if (!Unknown114) {
@@ -24085,12 +26545,55 @@ index 18c39bd..24803d7 100644
              }
          }
          float spread = 25.0f;
+@@ -1093,8 +1093,8 @@ void cDynamicSprayFX::updateImpact()
+         }
+         t4Vector colour = SprayColour;
+         colour.w = ImpactAlpha;
+-        Emitters[active].update(&position, &velocity, &colour, true, 1.0f / 60.0f);
+-        Emitters[other].update(&LandingPos, 0, 0, false, 1.0f / 60.0f);
++        Emitters[active].update(&position, &velocity, &colour, true, TICK_DT);
++        Emitters[other].update(&LandingPos, 0, 0, false, TICK_DT);
+         if (LandingStrength < kph2cps(3.0f)) {
+             LandingStrength = 0;
+         } else {
+@@ -1105,8 +1105,8 @@ void cDynamicSprayFX::updateImpact()
+             LandingStrength = LandingStrength * decay;
+         }
+     } else {
+-        Emitters[6].update(&BoardPos, 0, 0, false, 1.0f / 60.0f);
+-        Emitters[5].update(&BoardPos, 0, 0, false, 1.0f / 60.0f);
++        Emitters[6].update(&BoardPos, 0, 0, false, TICK_DT);
++        Emitters[5].update(&BoardPos, 0, 0, false, TICK_DT);
+         LandingStrength = 0;
+     }
+ }
+@@ -1131,7 +1131,7 @@ void cDynamicSprayFX::updateCloudySpray()
+     if (CanSpray && roll <= chance && Surface->CloudySprayActive && EA::Math::fAbs(PressSide) < 0.2f) {
+         t4Vector position = BoardPos;
+         float lift = FXRand(0.5f, 1.5f);
+-        position += GroundNormal * (lift * Surface->CloudySprayMaxHeight) - Velocity * 3.0f * (1.0f / 60.0f) * lift;
++        position += GroundNormal * (lift * Surface->CloudySprayMaxHeight) - Velocity * 3.0f * TICK_DT * lift;
+         t4Vector side = BoardXAxis % GroundNormal;
+         if (Carve < 0.0f) {
+             side = -side;
+@@ -1144,9 +1144,9 @@ void cDynamicSprayFX::updateCloudySpray()
+         t4Vector velocity = getVelocity() * Profiles[7].Unknown[0] + side * Speed * 0.0f +
+                             GroundNormal * Profiles[7].Unknown[1] + GroundNormal * Profiles[7].Unknown[2] * AbsSpeed +
+                             push;
+-        emitter->update(&position, &velocity, &SprayColour, true, 1.0f / 60.0f);
++        emitter->update(&position, &velocity, &SprayColour, true, TICK_DT);
+     } else {
+-        emitter->update(&BoardPos, 0, 0, false, 1.0f / 60.0f);
++        emitter->update(&BoardPos, 0, 0, false, TICK_DT);
+     }
+ }
+ 
 @@ -1155,10 +1155,10 @@ void cDynamicSprayFX::updateSnowBuildup()
      bool growing = false;
      cDynamicColourEmitter* emitter = &Emitters[8];
      if (!CanSpray || Surface->SnowBuildupAmount < 0.01f) {
 -        SnowBuildup = (SnowBuildup - 1.0f / 60.0f) >? 0.0f;
-+        SnowBuildup = ps2_max((SnowBuildup - 1.0f / 60.0f), 0.0f);
++        SnowBuildup = ps2_max((SnowBuildup - TICK_DT), 0.0f);
      } else {
          growing = true;
 -        SnowBuildup = (SnowBuildup + 0.6f / 60.0f) <? Surface->SnowBuildupAmount;
@@ -24098,15 +26601,40 @@ index 18c39bd..24803d7 100644
      }
      if (!CanSpray && getVelocity().z < -kph2cps(120.0f)) {
          SnowBuildup = 0;
-@@ -1201,7 +1201,7 @@ void cDynamicSprayFX::updateHipEmitter()
+@@ -1178,9 +1178,9 @@ void cDynamicSprayFX::updateSnowBuildup()
+         t4Vector velocity = getVelocity() * Profiles[8].Unknown[0] + BoardYAxis * Profiles[8].Unknown[1] +
+                             BoardYAxis * Profiles[8].Unknown[2] * AbsSpeed;
+         jitterPosition(position);
+-        emitter->update(&position, &velocity, &colour, true, 1.0f / 60.0f);
++        emitter->update(&position, &velocity, &colour, true, TICK_DT);
+     } else {
+-        emitter->update(&BoardPos, 0, 0, false, 1.0f / 60.0f);
++        emitter->update(&BoardPos, 0, 0, false, TICK_DT);
+     }
+ }
+ 
+@@ -1195,18 +1195,18 @@ void cDynamicSprayFX::updateHipEmitter()
+         t4Matrix& bone = AnimModel->SkelMatrices[BoneIndices[CurrentBone]];
+         t4Vector position = bone.getOffset();
+         t4Vector velocity = Velocity * Profiles[9].Unknown[0];
+-        emitter->update(&position, &velocity, &colour, true, 1.0f / 60.0f);
++        emitter->update(&position, &velocity, &colour, true, TICK_DT);
+         CurrentBone++;
+         if (CurrentBone >= 30) {
              CurrentBone = 0;
          }
          if (RiderMotionState != 2) {
 -            BodySnow = (BodySnow - 1.0f / 60.0f) >? 0.0f;
-+            BodySnow = ps2_max((BodySnow - 1.0f / 60.0f), 0.0f);
++            BodySnow = ps2_max((BodySnow - TICK_DT), 0.0f);
          }
      } else {
          t4Matrix& hip = AnimModel->SkelMatrices[HipSkelIndex];
+         t4Vector position = hip.getOffset();
+-        emitter->update(&position, 0, 0, false, 1.0f / 60.0f);
++        emitter->update(&position, 0, 0, false, TICK_DT);
+     }
+ }
+ 
 diff --git a/src/visualfx/fog.cpp b/src/visualfx/fog.cpp
 index f206a2f..b5d1c81 100644
 --- a/src/visualfx/fog.cpp
@@ -24240,6 +26768,19 @@ index a67e98e..bcc0883 100644
      /* 0x6510 */ unsigned char Unknown6510[0x310]; // the z samples read back (24 bits each)
  };
  
+diff --git a/src/visualfx/playerindicatorfx.cpp b/src/visualfx/playerindicatorfx.cpp
+index 8faf269..f6f0f26 100644
+--- a/src/visualfx/playerindicatorfx.cpp
++++ b/src/visualfx/playerindicatorfx.cpp
+@@ -37,7 +37,7 @@ void cPlayerIndicatorFX::reset()
+ void cPlayerIndicatorFX::update()
+ {
+     if (isHuman()) {
+-        PulseAng = minradian(PulseAng + kBeamPulseRate * (1.0f / 60.0f));
++        PulseAng = minradian(PulseAng + kBeamPulseRate * TICK_DT);
+         float t = EA::Math::fCos(PulseAng) * 0.5f + 0.5f;
+         float s = 1.0f - t;
+         CurColor.A = t * MinColor.A + s * MaxColor.A;
 diff --git a/src/visualfx/ps2lensfx.cpp b/src/visualfx/ps2lensfx.cpp
 index 4eb8f2a..1f70db7 100644
 --- a/src/visualfx/ps2lensfx.cpp
@@ -24328,7 +26869,7 @@ index 3b662f0..163d440 100644
 +// The render states update() passes commonUpdate for each view. Defined after the functions that read it.
  int kVisualEffectsViewStates[2] = {6, 7};
 diff --git a/src/visualfx/renderstateman.cpp b/src/visualfx/renderstateman.cpp
-index 8ea522b..768d0bd 100644
+index 8ea522b..762850e 100644
 --- a/src/visualfx/renderstateman.cpp
 +++ b/src/visualfx/renderstateman.cpp
 @@ -16,8 +16,8 @@
@@ -24342,7 +26883,35 @@ index 8ea522b..768d0bd 100644
  
  void cRenderStateMan::purge()
  {
-@@ -120,7 +120,7 @@ void cRenderStateMan::update(eRenderStateQueryId id, float x, float y, float z)
+@@ -56,7 +56,7 @@ void cRenderStateMan::init()
+ // Moves both colours towards the new ones: all the way when snap is set, otherwise by 0.9.
+ void tRenderState::blendToColour(const tARGB& colour, const tARGB& lightMapColour, bool snap)
+ {
+-    float t = 0.9f;
++    float t = tickPart(0.9f);
+     if (snap) {
+         t = 1.0f;
+     }
+@@ -66,6 +66,7 @@ void tRenderState::blendToColour(const tARGB& colour, const tARGB& lightMapColou
+ 
+ void tRenderState::blendToColour(const tARGB& colour, const tARGB& lightMapColour, float t)
+ {
++    t = tickPart(t);
+     m_colour = m_colour * (1.0f - t) + colour * t;
+     m_lightMapColour = m_lightMapColour * (1.0f - t) + lightMapColour * t;
+ }
+@@ -97,8 +98,8 @@ void cRenderStateMan::update(eRenderStateQueryId id, float x, float y, float z)
+         }
+     }
+     cRider* rider = SSXApp->getGame()->getAI()->getRider(id);
+-    float previous = m_state[id].m_inTunnel * 0.9f;
+-    m_state[id].m_inTunnel = rider->isInTunnel() ? previous + 0.1f : previous;
++    float previous = m_state[id].m_inTunnel * tickKeep(0.9f);
++    m_state[id].m_inTunnel = rider->isInTunnel() ? previous + tickPart(0.1f) : previous;
+     tPatchRecord* patch;
+     tResourceID rid = rider->PatchRID;
+     if (rid != tResourceID::Invalid()) {
+@@ -120,7 +121,7 @@ void cRenderStateMan::update(eRenderStateQueryId id, float x, float y, float z)
              float total = rider->AirPredictor->TotalAirTime;
              float left = rider->AirPredictor->getAirTimeLeft();
              if (landRid != tResourceID::Invalid()) {
@@ -24351,6 +26920,28 @@ index 8ea522b..768d0bd 100644
                  total -= fadeTime;
                  if (fadeTime < left) {
                      blend = bracket(0.0f, (total - (left - fadeTime)) / total, 0.1f);
+@@ -151,16 +152,17 @@ void cRenderStateMan::update(eRenderStateQueryId id, float x, float y, float z)
+         m_doColourReset = false;
+     }
+ 
++    const float irradianceBlend = tickPart(kIrradianceBlend);
+     bool inTunnel = m_state[id].m_inTunnel > 0.1f;
+     if (inTunnel) {
+-        m_state[id].m_irradiance = static_cast<const cIrradiance&>(TunnelIrradiance(id)) * kIrradianceBlend +
+-                             m_state[id].m_irradiance * (1.0f - kIrradianceBlend);
++        m_state[id].m_irradiance = static_cast<const cIrradiance&>(TunnelIrradiance(id)) * irradianceBlend +
++                             m_state[id].m_irradiance * (1.0f - irradianceBlend);
+     } else {
+         cIrradiance light = LightIrradiance(id);
+         cIrradiance shadow = ShadowIrradiance(id);
+         float lit = calculateIrradianceBlend(m_state[id].m_lightMapColour) * AmbientLightIntensityOffset(id);
+-        m_state[id].m_irradiance = (light * lit + shadow * (1.0f - lit)) * kIrradianceBlend +
+-                                   m_state[id].m_irradiance * (1.0f - kIrradianceBlend);
++        m_state[id].m_irradiance = (light * lit + shadow * (1.0f - lit)) * irradianceBlend +
++                                   m_state[id].m_irradiance * (1.0f - irradianceBlend);
+     }
+ }
+ 
 diff --git a/src/visualfx/snowfall.cpp b/src/visualfx/snowfall.cpp
 index a24abdf..ae2bf39 100644
 --- a/src/visualfx/snowfall.cpp
@@ -24376,10 +26967,10 @@ index a24abdf..ae2bf39 100644
  
  void cSnowBox::render(t4Matrix& view, float minX, float minY, float minZ)
 diff --git a/src/visualfx/speedboostfx.cpp b/src/visualfx/speedboostfx.cpp
-index ab08245..ddd5295 100644
+index ab08245..3040f88 100644
 --- a/src/visualfx/speedboostfx.cpp
 +++ b/src/visualfx/speedboostfx.cpp
-@@ -79,7 +79,7 @@ void cSpeedBoostFX::update()
+@@ -79,21 +79,23 @@ void cSpeedBoostFX::update()
  
      float speed = ~Velocity;
      if (on) {
@@ -24388,7 +26979,36 @@ index ab08245..ddd5295 100644
          mTrailLength = (boost * 400.0f + 400.0f) * (speed / kph2cps(120.0f));
          mWidth = (UberState == eUS_UltraUber) ? 50.0f : boost * 9.0f + 6.0f;
          mAlpha = 1.0f;
-@@ -339,7 +339,7 @@ void cSpeedBoostFX::render()
+     } else {
+-        mTrailLength *= 0.95f;
+-        mAlpha *= 0.95f;
+-        mWidth *= 0.95f;
++        mTrailLength *= tickKeep(0.95f);
++        mAlpha *= tickKeep(0.95f);
++        mWidth *= tickKeep(0.95f);
+     }
+ 
+     if (cPowerUpFXToggles::m_EnableSpeedBoostStreamers) {
+         // A reference bound to the returned copy: retail keeps its address in a register for the two dot
+         // products below.
+         const t4Vector& side = Transform.getXAxis();
+-        if (on) {
++        if (!tickFrame60()) {
++            // the points are recorded 60 times a second
++        } else if (on) {
+             int prev = mStreamBufHead++;
+             mStreamBufHead %= 20;
+             if (mStreamBufLen < mMaxStreamerSegments) {
+@@ -124,7 +126,7 @@ void cSpeedBoostFX::update()
+                 mStreamBuf[mStreamBufHead].l = rHand - hip * 0.7f;
+                 mStreamBuf[mStreamBufHead].r = lHand - hip * 0.7f;
+             }
+-            mVOffset -= scroll * (speed * 0.016666668f);
++            mVOffset -= scroll * (speed * TICK_DT);
+             if (mVOffset < 0.0f) {
+                 mVOffset += 1.0f;
+             }
+@@ -339,7 +341,7 @@ void cSpeedBoostFX::render()
      if (mSpeedBoostTrailNumSegs >= 2) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
          tBxVertex* tv = graphics->BeginMenuVertices(mSpeedBoostTrailNumSegs * 2);
@@ -24397,6 +27017,37 @@ index ab08245..ddd5295 100644
          float dist = 0.0f;
          int k;
          int vert = 0;
+diff --git a/src/visualfx/splashfx.cpp b/src/visualfx/splashfx.cpp
+index e880f15..3482b99 100644
+--- a/src/visualfx/splashfx.cpp
++++ b/src/visualfx/splashfx.cpp
+@@ -270,7 +270,7 @@ static inline float randomBelow(const int& count)
+ // the drops and crystals. Now and then one random crystal sheds a drop.
+ void cSplashManager::update()
+ {
+-    if (!cSplashToggles::m_Enable) {
++    if (!cSplashToggles::m_Enable || !tickFrame60()) {
+         return;
+     }
+     if (mViewIndex >= SSXApp->getGame()->getNumGameView()) {
+@@ -392,7 +392,7 @@ void cSplashManager::ReportImpactLocal(float speed, const t4Vector& position)
+                                   (speed * 0.036f - cSplashToggles::LowestImpactItensity()) /
+                                       (120.0f - cSplashToggles::LowestImpactItensity()),
+                                   hi);
+-        mNumSplashesToAdd += nearness * intensity * cSplashToggles::ImpactMultiplier();
++        mNumSplashesToAdd += tickStep(nearness * intensity * cSplashToggles::ImpactMultiplier());
+     }
+ }
+ 
+@@ -401,7 +401,7 @@ void cSplashManager::ReportSnowfall(float intensity)
+ {
+     mLastSnowfallIntensity = intensity;
+     if (intensity > cSplashToggles::LowestSnowfallAmount()) {
+-        mNumSplashesToAdd += intensity * (mLastCameraSpeed + 10.0f) * (cSplashToggles::SnowfallMultiplier() * (1.0f / 130.0f));
++        mNumSplashesToAdd += tickStep(intensity) * (mLastCameraSpeed + 10.0f) * (cSplashToggles::SnowfallMultiplier() * (1.0f / 130.0f));
+     }
+ }
+ 
 diff --git a/src/visualfx/transitionman.cpp b/src/visualfx/transitionman.cpp
 index f0f8040..5db4a58 100644
 --- a/src/visualfx/transitionman.cpp
@@ -24423,6 +27074,25 @@ index 47cd89a..de4d402 100644
      void operator delete(void* memory); // PSP name
  
      static char mBuffer[4][100];
+diff --git a/src/visualfx/trickboostfx.cpp b/src/visualfx/trickboostfx.cpp
+index e770ca2..cc232ae 100644
+--- a/src/visualfx/trickboostfx.cpp
++++ b/src/visualfx/trickboostfx.cpp
+@@ -36,9 +36,11 @@ void cTrickBoostFX::update()
+         RiderHandler->AddDirectional(t4Vector(0.0f, 0.0f, 1.0f, 0.0f), colour);
+     }
+     if (boostSec > 0.0f && getMotionState() == MS_Air) {
+-        mCurrentBlurBuffer = (mCurrentBlurBuffer + 2) % 3;
+-        int count = mNumActiveBlurBuffers + 1;
+-        mNumActiveBlurBuffers = count < 4 ? count : 3;
++        if (tickFrame60() || !mNumActiveBlurBuffers) {
++            mCurrentBlurBuffer = (mCurrentBlurBuffer + 2) % 3;
++            int count = mNumActiveBlurBuffers + 1;
++            mNumActiveBlurBuffers = count < 4 ? count : 3;
++        }
+         // Each row goes through its own reference to the board bone matrix, as in cDynamicSprayFX: retail
+         // recomputes the matrix address per row with the buffer as the first addu operand.
+         const t4Matrix& boardOffset = AnimModel->SkelMatrices[BoardChildSkelIndex];
 diff --git a/src/visualfx/worldlightman.cpp b/src/visualfx/worldlightman.cpp
 index f54c789..e54a27d 100644
 --- a/src/visualfx/worldlightman.cpp
@@ -25093,6 +27763,19 @@ index 593b3d3..c367004 100644
              return false;
          }
          if (m_pBxChunkMemHandle != 0) {
+diff --git a/src/world/worldcache.cpp b/src/world/worldcache.cpp
+index ae82b3e..e2a106a 100644
+--- a/src/world/worldcache.cpp
++++ b/src/world/worldcache.cpp
+@@ -208,7 +208,7 @@ cWorldCache::cWorldCache()
+     m_pSharedCacheTable = 0;
+     m_pSectionCacheTable = 0;
+     // A page untouched for a tenth of a second is stale.
+-    m_iTouchStaleAge = (int)(cAppMan::TheAppMan->TimerHz * 0.1f);
++    m_iTouchStaleAge = (int)(60 * 0.1f);
+ }
+ 
+ cWorldCache::~cWorldCache()
 diff --git a/src/world/worldcache.h b/src/world/worldcache.h
 index 6d3fc5d..23d82ba 100644
 --- a/src/world/worldcache.h
@@ -25575,7 +28258,7 @@ index 1473d1d..58b5172 100644
      cWorldPainterLayer* getWPLayer(int layer) { return getWPLayers()[layer]; }
      // Whether the section's data is resolved and has any layers.
 diff --git a/src/wscript/wscriptfunc.cpp b/src/wscript/wscriptfunc.cpp
-index 1599828..5b023c2 100644
+index 1599828..3d9fe77 100644
 --- a/src/wscript/wscriptfunc.cpp
 +++ b/src/wscript/wscriptfunc.cpp
 @@ -543,7 +543,7 @@ luno::cLunoVar AddRollerFunc(int numArgs, luno::cLunoCArg* args)
@@ -25698,6 +28381,15 @@ index 1599828..5b023c2 100644
                  switch (type) {
                  case 0:
                      if (move->ModifierBlock != 0) {
+@@ -1790,7 +1790,7 @@ luno::cLunoVar HasActiveObjectFunc(int numArgs, luno::cLunoCArg* args)
+ luno::cLunoVar RiderDistanceFunc(int numArgs, luno::cLunoCArg* args)
+ {
+     cRider* rider = GetScriptRider();
+-    return luno::cLunoVar(~rider->getVelocity() * SSXApp->TimerPeriod);
++    return luno::cLunoVar(~rider->getVelocity() * (1.0f / 60.0f));
+ }
+ 
+ luno::cLunoVar RiderSpeedFunc(int numArgs, luno::cLunoCArg* args)
 @@ -2142,7 +2142,7 @@ luno::cLunoVar AddFadeFunc(int numArgs, luno::cLunoCArg* args)
      GET_SCRIPT_ARGS(params, &init, types, numArgs, args);
  
