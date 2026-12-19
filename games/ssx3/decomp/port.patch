@@ -3864,7 +3864,7 @@ index 8e74674..560ec52 100644
      virtual void getControlCmd(tControlCmd& cmd);
      // cRider slots 16 to 19 (PS2 only; empty on cRider): the pad rumble.
 diff --git a/src/ai/rider.cpp b/src/ai/rider.cpp
-index 7b2b3f0..3a067b8 100644
+index 7b2b3f0..478edcf 100644
 --- a/src/ai/rider.cpp
 +++ b/src/ai/rider.cpp
 @@ -62,7 +62,8 @@
@@ -3926,6 +3926,15 @@ index 7b2b3f0..3a067b8 100644
              tquat turn;
              if (DampGroundNormal * boardSide < 0.0f) {
                  tquat q;
+@@ -1226,7 +1229,7 @@ float cRider::getGrabAnimSpeedScale() const
+ // Moves TimeWarp toward the target by at most 1/1200 per call.
+ void cRider::updateTimeWarp(float target)
+ {
+-    const float step = 0.00083333341f;
++    const float step = tickStep(0.00083333341f);
+     if (target + step < TimeWarp) {
+         target = TimeWarp - step;
+     } else if (TimeWarp < target - step) {
 @@ -1253,15 +1256,15 @@ inline float rateslide(float cur, float rate)
  // Runs down the boost and uber timers and drains the boost power bar in the draining boost modes.
  void cRider::updateBoost()
