@@ -4044,7 +4044,7 @@ index 17777a9..4d8ee5c 100644
      /* 0x30 */ tPose OrientationOffset;
      /* 0x50 */ cAnimSequencer* Sequencer;
 diff --git a/src/ai/ridercollide.cpp b/src/ai/ridercollide.cpp
-index 5ed89e7..d364d71 100644
+index 5ed89e7..64a45f4 100644
 --- a/src/ai/ridercollide.cpp
 +++ b/src/ai/ridercollide.cpp
 @@ -251,7 +251,7 @@ void cRider::reactToCollision(const tCollideInfo& collide, eSurfaceType surface)
@@ -4056,16 +4056,14 @@ index 5ed89e7..d364d71 100644
      LastImpactNormal = collide.Reflect;
      if (surface != eST_Undefined && SSXApp->getGame()->getSurfPropCache()->getSurfData(surface)->IsResetSurface) {
          checkForReset(false, eAR_ResetSurface);
-@@ -263,8 +263,16 @@ void cRider::reactToCollision(const tCollideInfo& collide, eSurfaceType surface)
+@@ -263,8 +263,14 @@ void cRider::reactToCollision(const tCollideInfo& collide, eSurfaceType surface)
              AirPredictor->startLaunchIntoAir(getPosition(), getVelocity(), TerminalVelocity);
          }
          cRiderHandler* handler = RiderHandler;
 +#ifdef SSX3_PORT
-+        // PORT: retail wrote handler + 0x314 and + 0x320, the wipeout motion state's ForceNaturalAir and
-+        // BoardVelocity (that base sits at 0x310 in the PS2 cRiderHandler); named, as the native layout differs.
-+        cWipeoutMotionState* wipeout = static_cast<cWipeoutMotionState*>(handler);
-+        wipeout->ForceNaturalAir = true;
-+        wipeout->BoardVelocity = Velocity;
++        // PORT: retail wrote handler + 0x314 and + 0x320, the wipeout control state's IsNewImpact and LatestImpact (the
++        // motion bases end at 0x1C0, and cWipeoutControl is at 0x2C0); named, as the native layout differs.
++        handler->impact(Velocity);
 +#else
          *reinterpret_cast<int*>(reinterpret_cast<char*>(handler) + 0x314) = 1;
          *reinterpret_cast<t4Vector*>(reinterpret_cast<char*>(handler) + 0x320) = Velocity;
@@ -4073,7 +4071,7 @@ index 5ed89e7..d364d71 100644
          return;
      }
      if (getMotionState() == MS_Air) {
-@@ -580,7 +588,7 @@ bool cRider::checkRailBodyCollisions()
+@@ -580,7 +586,7 @@ bool cRider::checkRailBodyCollisions()
      }
  
      t4Vector oldVelocity = Velocity;
@@ -4082,7 +4080,7 @@ index 5ed89e7..d364d71 100644
      Velocity += push * boost;
      t4Vector force = (oldVelocity - Velocity) * static_cast<float>(SSXApp->getTimerHz());
      if (info.Inst && info.Inst->m_pActiveNode) {
-@@ -635,7 +643,7 @@ bool cRider::checkHandplantCollisions(bool unknown)
+@@ -635,7 +641,7 @@ bool cRider::checkHandplantCollisions(bool unknown)
          return false;
      }
  
