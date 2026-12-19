@@ -2243,7 +2243,7 @@ index 136f202..9270914 100644
  
  #endif /* VU0MICRO_H */
 diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
-index 276aa73..bb22d80 100644
+index 276aa73..bba6327 100644
 --- a/src/ai/ai.cpp
 +++ b/src/ai/ai.cpp
 @@ -143,8 +143,10 @@ void cAI::update()
@@ -2296,6 +2296,24 @@ index 276aa73..bb22d80 100644
          Riders[riderIndex] = player;
          Riders[riderIndex]->setAIIndex(riderIndex);
          Riders[riderIndex]->setViewIndex(riderIndex);
+@@ -1056,7 +1071,7 @@ void cAI::updateOverlapList()
+ 
+ void cAI::writeToReplayFrame(cReplayFramePtr* frame)
+ {
+-    frame->write(reinterpret_cast<const char*>(this), 0x28); // the cAIState base
++    frame->write(reinterpret_cast<const char*>(this), reinterpret_cast<char*>(Riders) - reinterpret_cast<char*>(this)); // the cAIState base (PORT: was 0x28)
+ 
+     for (int i = 0; i < NumberOfPlayersAllocated; i++) {
+         Players[i]->getRiderHandler()->writeToReplayFrame(frame);
+@@ -1072,7 +1087,7 @@ void cAI::writeToReplayFrame(cReplayFramePtr* frame)
+ 
+ void cAI::readFromReplayFrame(cReplayFramePtr* frame)
+ {
+-    frame->read(reinterpret_cast<char*>(this), 0x28); // the cAIState base
++    frame->read(reinterpret_cast<char*>(this), reinterpret_cast<char*>(Riders) - reinterpret_cast<char*>(this)); // the cAIState base
+     tAIState state = CurrentAIState;
+     forceAIState(PreviousAIState);
+     PreviousAIStateHandler = CurrentAIStateHandler;
 diff --git a/src/ai/airpredictor.cpp b/src/ai/airpredictor.cpp
 index 43f3a75..f53c107 100644
 --- a/src/ai/airpredictor.cpp
@@ -3856,7 +3874,7 @@ index 32ba2c7..bf290b1 100644
      /* 0x8E0 */ tLegInfo RightLeg; // PSP 0x1490
      /* 0x910 */ tLegInfo LeftLeg;  // PSP 0x14C0
 diff --git a/src/ai/rideranim.cpp b/src/ai/rideranim.cpp
-index 8452bc9..69a05b3 100644
+index 8452bc9..a6a7944 100644
 --- a/src/ai/rideranim.cpp
 +++ b/src/ai/rideranim.cpp
 @@ -140,7 +140,7 @@ int cRiderAnim::updatePosNegSlider(cAnimSequencer* sequencer, cAnimSequence* seq
@@ -3972,6 +3990,23 @@ index 8452bc9..69a05b3 100644
  }
  
  tAIAnimID cRiderAnim::onExpireINTO_AIR(cAnimSequencer* sequencer, cAnimSequence* sequence)
+@@ -665,14 +665,14 @@ void cRiderAnim::linkToFERider(cFERider* rider)
+ void cRiderAnim::writeToReplayFrame(cReplayFramePtr* frame)
+ {
+     // the base state up to the sequencer pointer, then each sequencer
+-    frame->write(reinterpret_cast<char*>(this), 0x50);
++    frame->write(reinterpret_cast<char*>(this), reinterpret_cast<char*>(&Sequencer) - reinterpret_cast<char*>(this)); // PORT: was 0x50
+     for (int i = 0; i < kSEQR_Num; i++)
+         Sequencer[i].writeToReplayFrame(frame);
+ }
+ 
+ void cRiderAnim::readFromReplayFrame(cReplayFramePtr* frame)
+ {
+-    frame->read(reinterpret_cast<char*>(this), 0x50);
++    frame->read(reinterpret_cast<char*>(this), reinterpret_cast<char*>(&Sequencer) - reinterpret_cast<char*>(this));
+     for (int i = 0; i < kSEQR_Num; i++) {
+         Sequencer[i].expireAll();
+         Sequencer[i].readFromReplayFrame(frame);
 diff --git a/src/ai/rideranim.h b/src/ai/rideranim.h
 index 17777a9..4d8ee5c 100644
 --- a/src/ai/rideranim.h
@@ -11986,9 +12021,24 @@ index 84c781f..05ebbc1 100644
      /* 0xD0 */ cGFPreEventState mPreEventState;
      /* 0xE0 */ cGFGateState mGateState;
 diff --git a/src/main/gamemodehandler.cpp b/src/main/gamemodehandler.cpp
-index e67df7a..b859d0a 100644
+index e67df7a..8d80d82 100644
 --- a/src/main/gamemodehandler.cpp
 +++ b/src/main/gamemodehandler.cpp
+@@ -370,12 +370,12 @@ int cGMFreestyleHandler::getHeatScore(int aiIndex, int heat)
+ 
+ void cGMFreestyleHandler::writeToReplayFrame(cReplayFramePtr* frame)
+ {
+-    frame->write(reinterpret_cast<const char*>(uiScore), 0xA0);
++    frame->write(reinterpret_cast<const char*>(uiScore), sizeof(uiScore)); // PORT: was 0xA0, past the object
+ }
+ 
+ void cGMFreestyleHandler::readFromReplayFrame(cReplayFramePtr* frame)
+ {
+-    frame->read(reinterpret_cast<char*>(uiScore), 0xA0);
++    frame->read(reinterpret_cast<char*>(uiScore), sizeof(uiScore));
+ }
+ 
+ void cGMMPSlopeHandler::init()
 @@ -613,7 +613,7 @@ void cGMRaceHandler::setHeatRoster()
      int human = players->getHumanRider(false);
      int humanChar = players->getRiderCharID(human);
@@ -21234,7 +21284,7 @@ index 4ccfbde..e4153cd 100644
  
  // .data/.sdata/.rodata at this point of the file in retail (the linked build takes it from the asm piece).
 diff --git a/src/replay/frame.cpp b/src/replay/frame.cpp
-index 73321af..9e9ee88 100644
+index 73321af..e8645c7 100644
 --- a/src/replay/frame.cpp
 +++ b/src/replay/frame.cpp
 @@ -42,7 +42,8 @@
@@ -21247,19 +21297,100 @@ index 73321af..9e9ee88 100644
  char D_004A3440[] = "Counter";
  char D_004A3448[] = "Boost";
  char D_004A3450[] = "Fence";
-@@ -194,6 +195,7 @@ void cReplay::restoreFrame(cReplayFramePtr* data)
-     gBucketMan.purgeBucket(8);
-     cWorld::m_pTheWorld->resetMap();
-     data->readRewind();
-+    port_tick_align();
-     unsigned int seed[6];
-     data->read(reinterpret_cast<char*>(seed), sizeof(seed));
-     AIsetseed(seed);
 diff --git a/src/replay/frameptr.cpp b/src/replay/frameptr.cpp
-index dbd3df3..02ef25c 100644
+index dbd3df3..128178e 100644
 --- a/src/replay/frameptr.cpp
 +++ b/src/replay/frameptr.cpp
-@@ -155,6 +155,9 @@ tInstanceRecord* cReplayFramePtr::readReplayInstance(cInstanceNode* node)
+@@ -1,6 +1,7 @@
+ #include "common.h"
+ #include "bx/memman.h"
+ #include "replay/frameptr.h"
++#include <stdlib.h>
+ #include "world/worldcache.h"
+ #include "world/world.h"
+ #include "main/game.h"
+@@ -47,11 +48,38 @@ cReplayFramePtr::cReplayFramePtr()
+     WriteData = 0;
+     ReadData = 0;
+     Size = 0;
++#ifdef SSX3_PORT
++    Capacity = 0;
++#endif
+ }
+ 
++#ifdef SSX3_PORT
++// PORT: the blocks are on the system heap and grow. The state saved here is larger than the PS2's (its pointers are),
++// and nothing checked that it fits.
++void cReplayFramePtr::growBlock(int size)
++{
++    if (size <= Capacity) {
++        return;
++    }
++    size = ps2_max(size, Capacity * 2);
++    char* block = static_cast<char*>(realloc(Capacity ? Block : 0, size));
++    if (!block) {
++        abort();
++    }
++    WriteData = block + (Capacity ? WriteData - Block : 0);
++    ReadData = block + (Capacity ? ReadData - Block : 0);
++    Block = block;
++    Capacity = size;
++}
++#endif
++
+ void cReplayFramePtr::initBlock(int size)
+ {
++#ifdef SSX3_PORT
++    growBlock(size);
++#else
+     Block = new ("Frame Block", 0, 0) char[size];
++#endif
+     Size = 0;
+     WriteData = Block;
+     ReadData = Block;
+@@ -67,10 +95,17 @@ void cReplayFramePtr::setBlock(char* block, int size)
+ 
+ void cReplayFramePtr::purgeBlock()
+ {
++#ifdef SSX3_PORT
++    if (Capacity) {
++        free(Block);
++        Capacity = 0;
++    }
++#else
+     if (Block)
+     {
+         delete[] Block;
+     }
++#endif
+     Block = 0;
+     WriteData = 0;
+     ReadData = 0;
+@@ -92,6 +127,11 @@ void cReplayFramePtr::writeRewind()
+ 
+ void cReplayFramePtr::write(const char* data, int size)
+ {
++#ifdef SSX3_PORT
++    if (Capacity) {
++        growBlock(static_cast<int>(WriteData - Block) + size);
++    }
++#endif
+     MEM_copy(WriteData, data, size);
+     WriteData += size;
+     Size += size;
+@@ -122,6 +162,11 @@ bool cReplayFramePtr::loadBlock(char** data, tFramePtrSave* save)
+     int packedSize;
+     MEM_copy(&packedSize, *data, sizeof(packedSize));
+     *data += sizeof(packedSize);
++#ifdef SSX3_PORT
++    if (Capacity) {
++        growBlock(Size);
++    }
++#endif
+     int size = HUFF_decode(*data, 0, Block);
+     *data += packedSize;
+     WriteData = Block + size;
+@@ -155,6 +200,9 @@ tInstanceRecord* cReplayFramePtr::readReplayInstance(cInstanceNode* node)
      read(reinterpret_cast<char*>(&save), sizeof(save));
      if (save.Id != tResourceID::Invalid()) {
          instance = cWorld::m_pTheWorld->getInstanceResource(save.Id);
@@ -21269,8 +21400,23 @@ index dbd3df3..02ef25c 100644
          instance->m_pActiveNode = node;
          instance->m_iFlags = (instance->m_iFlags & 0xFFFF0300) | (save.Flags & 0xFCFF);
      }
+diff --git a/src/replay/frameptr.h b/src/replay/frameptr.h
+index f038507..af08dd2 100644
+--- a/src/replay/frameptr.h
++++ b/src/replay/frameptr.h
+@@ -67,6 +67,10 @@ public:
+ 
+     void initBlock(int size);
+     void purgeBlock();
++#ifdef SSX3_PORT
++    void growBlock(int size); // PORT: makes room for that many bytes
++    int Capacity; // of Block, when initBlock made it; 0 otherwise
++#endif
+     void clearBlock() { WriteData = 0; ReadData = 0; Size = 0; }
+     bool loadBlock(char** data, tFramePtrSave* save);
+     void setBlock(char* block, int size);
 diff --git a/src/replay/playbackman.cpp b/src/replay/playbackman.cpp
-index 2ba0b1d..ed7511c 100644
+index 2ba0b1d..ab1c1de 100644
 --- a/src/replay/playbackman.cpp
 +++ b/src/replay/playbackman.cpp
 @@ -20,7 +20,8 @@
@@ -21283,24 +21429,48 @@ index 2ba0b1d..ed7511c 100644
  char D_004A3420[] = "cInput";
  char D_004A3428[] = "BigFile";
  char D_004A3430[] = "|";
+@@ -88,9 +89,13 @@ void cPlaybackMan::initLocation(const char* location)
+     SaveFrame = false;
+     AsyncFileNum = -1;
+     AsyncHandle = -1;
+-    SaveFrameData = new ("SaveFrameData", 0, 0) char[0x14000];
+     SaveFramePtr.clearFrame();
++#ifdef SSX3_PORT
++    SaveFramePtr.initBlock(0x14000); // PORT: one that grows
++#else
++    SaveFrameData = new ("SaveFrameData", 0, 0) char[0x14000];
+     SaveFramePtr.setBlock(SaveFrameData, 0);
++#endif
+     CurrentFrame = new ("CurrentFrame", 0, 0) tPlaybackFrame;
+     CurrentFrame->reset();
+     PlaybackFiles = new ("tPlaybackFile", 0x20000000, 0) tPlaybackFile[MaxPlaybackFiles];
+@@ -124,6 +129,9 @@ void cPlaybackMan::purgeLocation()
+         delete[] PlaybackFiles;
+         PlaybackFiles = 0;
+     }
++#ifdef SSX3_PORT
++    SaveFramePtr.purgeBlock();
++#endif
+     if (SaveFrameData) {
+         delete[] SaveFrameData;
+         SaveFrameData = 0;
 diff --git a/src/replay/replay.cpp b/src/replay/replay.cpp
-index f1c2d94..3ec0ba7 100644
+index f1c2d94..7e02ae2 100644
 --- a/src/replay/replay.cpp
 +++ b/src/replay/replay.cpp
-@@ -275,9 +275,10 @@ void cReplay::update()
+@@ -275,9 +275,9 @@ void cReplay::update()
              break;
          }
          if (!ReplayError) {
 -            if (RecordTick % 60 == 0) {
 +            if (port_tick_record(RecordTick)) { // PORT: once a second
-+                port_tick_align();
                  purgeIdleFrames();
 -                if (RecordTick == 0 || (SaveFrameTicks && RecordTick % SaveFrameTicks == 0)) {
 +                if (RecordTick == 0 || (SaveFrameTicks && port_tick_record_time(RecordTick) % SaveFrameTicks == 0)) {
                      addReplayFrame(saveReplayFrame(tReplayFrameType(1)));
                  } else {
                      addReplayFrame(saveReplayFrame(tReplayFrameType(0)));
-@@ -753,6 +754,9 @@ void cReplay::stepFrame(bool restore)
+@@ -753,6 +753,9 @@ void cReplay::stepFrame(bool restore)
          }
      } else {
          PlaybackTick++;
@@ -21310,10 +21480,117 @@ index f1c2d94..3ec0ba7 100644
      }
  }
  
+diff --git a/src/replay/replaycache.cpp b/src/replay/replaycache.cpp
+index 835f5b2..8dc6320 100644
+--- a/src/replay/replaycache.cpp
++++ b/src/replay/replaycache.cpp
+@@ -3,6 +3,7 @@
+ #include "realmem.h"
+ #include "bx/memman.h"
+ #include "replay/replaycache.h"
++#include <stdlib.h>
+ #include <string.h>
+ #include "replay/replay.h"
+ #include "main/game.h"
+@@ -10,10 +11,34 @@
+ 
+ cReplayCache::cReplayCache()
+ {
++#ifdef SSX3_PORT
++    CmdFrame = 0;
++    MaxCmdFrames = 0;
++    growCmdFrames(0x1000);
++#else
+     CmdFrame = (tControlCmd*)new ("CmdFrame", 0, 0) char[0x8000];
++#endif
+     reset();
+ }
+ 
++#ifdef SSX3_PORT
++// PORT: the commands are on the system heap and grow: a stick can change them in every update, and there are up to four
++// times as many updates as on the PS2, whose 4096 commands ended the recording when they ran out.
++void cReplayCache::growCmdFrames(int count)
++{
++    if (count <= MaxCmdFrames) {
++        return;
++    }
++    count = ps2_max(count, MaxCmdFrames * 2);
++    CmdFrame = static_cast<tControlCmd*>(realloc(CmdFrame, count * sizeof(tControlCmd)));
++    if (!CmdFrame) {
++        abort();
++    }
++    memset(CmdFrame + MaxCmdFrames, 0, (count - MaxCmdFrames) * sizeof(tControlCmd));
++    MaxCmdFrames = count;
++}
++#endif
++
+ cReplayCache::~cReplayCache()
+ {
+     purge();
+@@ -22,7 +47,12 @@ cReplayCache::~cReplayCache()
+ void cReplayCache::purge()
+ {
+     if (CmdFrame != 0) {
++#ifdef SSX3_PORT
++        free(CmdFrame);
++        MaxCmdFrames = 0;
++#else
+         delete[] (char*)CmdFrame;
++#endif
+         CmdFrame = 0;
+     }
+ }
+@@ -66,7 +96,12 @@ bool cReplayCache::updateControlCmd(tControlCmd& cmd)
+ // Records a new command lasting one frame; with the buffer full, the replay is marked as failed.
+ void cReplayCache::addCmdFrame(const tControlCmd& cmd)
+ {
++#ifdef SSX3_PORT
++    growCmdFrames(RecordCursor + 1);
++    if (false) {
++#else
+     if (RecordCursor >= 0x1000) {
++#endif
+         SSXApp->getGame()->getReplay()->setError();
+     } else {
+         CmdFrame[RecordCursor] = cmd;
+@@ -159,6 +194,9 @@ bool cReplayCache::load(char** data)
+     int size;
+     MEM_copy(&size, *data, sizeof(size));
+     *data += sizeof(size);
++#ifdef SSX3_PORT
++    growCmdFrames(RecordCursor);
++#endif
+     HUFF_decode(*data, 0, CmdFrame);
+     *data += size;
+     return true;
+diff --git a/src/replay/replaycache.h b/src/replay/replaycache.h
+index 0860c48..0d9f58e 100644
+--- a/src/replay/replaycache.h
++++ b/src/replay/replaycache.h
+@@ -61,6 +61,10 @@ public:
+     /* 0x4 */ int PlaybackCursor;
+     /* 0x8 */ int PlaybackLeft;
+     /* 0xC */ tControlCmd* CmdFrame;
++#ifdef SSX3_PORT
++    void growCmdFrames(int count); // PORT: makes room for that many
++    int MaxCmdFrames;
++#endif
+ };
+ 
+ #endif /* REPLAY_REPLAYCACHE_H */
 diff --git a/src/replay/replaysaveload.cpp b/src/replay/replaysaveload.cpp
-index 55ee530..530f1dc 100644
+index 55ee530..031314e 100644
 --- a/src/replay/replaysaveload.cpp
 +++ b/src/replay/replaysaveload.cpp
+@@ -55,7 +55,7 @@ void cReplay::purgeLoad() {}
+ void cReplay::allocSaveSpace()
+ {
+     WriteBlock = static_cast<char*>(operator new(0x4000, "WriteBlock", 0x20000000, 0));
+-    WriteTmp = new ("WriteTmp", 0x20000000, 0) char[0xC800];
++    WriteTmp = new ("WriteTmp", 0x20000000, 0) char[0x80000]; // PORT: was 0xC800; a frame is larger
+ }
+ 
+ // Frees the memory card write buffers.
 @@ -73,7 +73,7 @@ void cReplay::purgeSaveSpace()
  void cReplay::writeBuffered()
  {
@@ -21323,6 +21600,15 @@ index 55ee530..530f1dc 100644
          if (size > 0) {
              MEM_copy(WriteData, WriteSrc, size);
              WriteData += size;
+@@ -283,7 +283,7 @@ void cReplay::writeInput()
+         cReplayCache* cache = InputCache[WriteIndex];
+         if (cache) {
+             WriteCmdFrame = cache->CmdFrame;
+-            WriteCmdFrameSize = 0x8000;
++            WriteCmdFrameSize = ps2_max(0x8000, cache->RecordCursor * static_cast<int>(sizeof(tControlCmd)));
+             WriteCacheSave = reinterpret_cast<tReplayCacheSave*>(WriteTmp);
+             WriteCacheSave->Type = 0x11111112;
+             WriteCacheSave->RecordCursor = cache->RecordCursor;
 diff --git a/src/scripter/bxscriptengine.cpp b/src/scripter/bxscriptengine.cpp
 index 8e24a5e..fb49724 100644
 --- a/src/scripter/bxscriptengine.cpp
@@ -29104,6 +29390,28 @@ index 1599828..3d9fe77 100644
          if (node != 0 && node->isMoveNode()) {
              node->addAvaSpline(inst);
          }
+diff --git a/src/wscript/wscriptman.cpp b/src/wscript/wscriptman.cpp
+index 69742f2..03bdf1e 100644
+--- a/src/wscript/wscriptman.cpp
++++ b/src/wscript/wscriptman.cpp
+@@ -1372,7 +1372,7 @@ void cWScriptMan::collectInst(unsigned int poolId, tResourceID* instIds, int cou
+ 
+ void cWScriptMan::writeToReplayFrame(cReplayFramePtr* frame)
+ {
+-    frame->write(reinterpret_cast<const char*>(this), 0x28C);
++    frame->write(reinterpret_cast<const char*>(static_cast<cWScriptManState*>(this)), sizeof(cWScriptManState)); // PORT: was 0x28C
+     for (int i = 0; i < 1; i++) {
+         CollectPools[i].writeToReplayFrame(frame);
+     }
+@@ -1410,7 +1410,7 @@ void cWScriptMan::writeReplayProcessList(const cProcessList& list, cReplayFrameP
+ // (all are first returned to the idle list) and the global tables.
+ void cWScriptMan::readFromReplayFrame(cReplayFramePtr* frame)
+ {
+-    frame->read(reinterpret_cast<char*>(this), 0x28C);
++    frame->read(reinterpret_cast<char*>(static_cast<cWScriptManState*>(this)), sizeof(cWScriptManState));
+     for (int i = 0; i < 1; i++) {
+         CollectPools[i].readFromReplayFrame(frame);
+     }
 diff --git a/src/wscript/wscriptman_init.cpp b/src/wscript/wscriptman_init.cpp
 index 9a5360c..2d4427b 100644
 --- a/src/wscript/wscriptman_init.cpp

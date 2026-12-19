@@ -10,7 +10,7 @@ and once checked in the game it moves to "Done" at the bottom.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Replays | Replays are broken | open | Reported by the owner; what goes wrong is still to be described. Not looked at yet. First suspects: races at more than 60 updates a second, and the replay data whose size was corrected with the saves. |
+| Replays | Replays saved to a memory card | open | Found while fixing replays, not tried. A saved replay holds memory addresses that are only right until the game closes, and not the rate the race ran at, so loading one later may crash or go wrong. |
 | Menus | Check the artist line in Edit Playlist | open | Seen in a test: moving from the first song to the second left the same "Song by" name. May be right for those two songs; compare with the PS2. |
 | Gameplay | Riders can clip through the floor on a wipe-out | open | Reported by the owner, who suspects the higher frame rates. First check: the same fall at 60 and at 120 or more updates a second. |
 | Gameplay | Some tricks on rails while boosting wipe out when they don't on the PS2 | open | Reported by the owner; not looked at yet. Compare at 60 and at higher frame rates too. |
@@ -65,6 +65,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Replays | Replays are broken | A replay re-runs the recorded inputs, and riders soon went their own way. The saved state was cut short on PC (its sizes were the PS2's): riders lost their turn, scripts and the podium some of their data. Above 60 updates a second the parts that run 60 times a second also fell on other updates than in the race. Slopestyle, big air and superpipe replays wrote 40 bytes past their scores. Long races no longer run out of room for inputs. In test races at 60, 100 and 240 the riders now follow the recording exactly for 20 seconds. Fast forward, rewind and freestyle events still need a look in game. |
 | Rendering | Snow wake behind the board too strong at its start | The PS2's program (0x3A08) holds the wake's fade to 1.0; the port let the 1.25 it starts from through. |
 | Crashes | Random crash on a loading screen | The loading screen looked text up in a language file that was still being loaded. Seen once in a test between two heats. |
 

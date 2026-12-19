@@ -78,14 +78,6 @@ bool port_tick_new_frame60()
     return frame;
 }
 
-void port_tick_align()
-{
-    if (port_tick_hz != 60 && !port_tick_frame60) {
-        g_frame60 = tTickGate();
-        port_tick_frame60 = g_frame60.due();
-    }
-}
-
 bool port_test_auto_player()
 {
     return getenv("SSX3AR_RACE") && getenv("SSX3AR_RACE_AI");
@@ -192,14 +184,27 @@ void set_rate(int hz)
     PORT_LOGI("the game updates %d times a second", hz);
 }
 
-// The rate that led to an update: the last one set before it.
-int rate_before(int tick)
+// The rate an update ran at: the last one set at or before it.
+tRate rate_at(int tick)
 {
-    int hz = g_rates.empty() ? port_tick_hz : g_rates[0].hz;
+    tRate rate = g_rates.empty() ? tRate{0, port_tick_hz} : g_rates[0];
     for (const tRate& r : g_rates) {
-        if (r.tick < tick) hz = r.hz;
+        if (r.tick <= tick) rate = r;
     }
-    return hz;
+    return rate;
+}
+
+// Makes the current update the given one of the recording: at its rate, and starting a 60 Hz frame or not by its number
+// alone. (Counting updates isn't enough: while playback is paused or jumps, they pass without the race moving on.)
+void set_replay_update(int tick)
+{
+    const tRate rate = rate_at(tick);
+    set_rate(rate.hz);
+    const int update = (tick - rate.tick) % rate.hz;
+    const int frame = update * 60 / rate.hz;
+    port_tick_frame60 = (frame * rate.hz + 59) / 60 == update;
+    g_newFrame60 |= port_tick_frame60;
+    g_frame60.mWait = (frame + 1) * rate.hz - update * 60; // and the updates after it go on from there
 }
 
 } // namespace
@@ -230,7 +235,7 @@ bool port_tick_record(int tick)
             g_rates.push_back({tick, wanted_hz()});
         }
     }
-    set_rate(g_rates.back().hz);
+    set_replay_update(tick);
     return second;
 }
 
@@ -247,7 +252,7 @@ int port_tick_record_time(int tick)
 void port_tick_playback(int tick)
 {
     g_sinceReplay = 0;
-    set_rate(rate_before(tick));
+    set_replay_update(tick - 1); // the one that led there
 }
 
 int port_rider_lod(int lod)

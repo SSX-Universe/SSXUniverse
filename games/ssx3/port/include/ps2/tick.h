@@ -78,7 +78,8 @@ struct tTickAs60 {
 void port_tick_begin_update();
 void port_tick_race(bool race);
 // cReplay::update while recording, at an update (RecordTick): whether it starts a second of the race, and so of the
-// recording; a new rate takes effect there. Then that time in 60ths of a second.
+// recording; a new rate takes effect there. It and port_tick_playback also settle by the update's number whether it
+// starts a 60 Hz frame, so playback has those where recording had them. Then that time in 60ths of a second.
 bool port_tick_record(int tick);
 int port_tick_record_time(int tick);
 // While playing back, as playback moves on to an update.
@@ -90,10 +91,6 @@ int port_rider_lod(int lod);
 
 // For code that runs per drawn frame: whether a 60th of a second has begun since it last asked.
 bool port_tick_new_frame60();
-
-// The replay saves and restores the game at whole seconds: this makes the current update the start of a 60 Hz frame,
-// so playback has its 60 Hz frames where recording had them.
-void port_tick_align();
 
 // Test races (the launcher's --game-option=quick_race): whether the computer drives the player's rider (quick_race_ai),
 // the start of a race, which sets the random numbers so that the same options give the same race, and each 60th of a
