@@ -23,9 +23,12 @@ and once checked in the game it moves to "Done" at the bottom.
 | Menus | In the menu, after selecting Conquer the Mountain, pressing down does nothing | open | Reported by the owner; not looked at yet. |
 | Stability | A test run stopped at start-up with `ref32: ... is not a reference` | open | Seen once, on two debug runs started at the same moment with the same saves folder; a run on its own and two with separate saves folders were fine. Not looked at yet. |
 | Rendering | Rider shows another outfit for a moment after Go to saved spot | open | Seen in a test run right after the jump back (a shirtless model in place of the rider's), gone a second later. Possibly a level-of-detail model picked for the old camera distance. |
-| Rendering | Some skybox UV seams look wrong | open, test together | Seen on Snow Jam: a horizontal seam across the mountains where a sharp band meets a blurrier one that doesn't line up. The sky is 18 meshes on 9 textures (256x256 for the top, 256x128 panels), 8-bit, clamped both ways, linear, no mip levels (so not a mip problem: turning mips off changed nothing). 17 meshes are alpha blended and depth sorted. Next: check the panel edges (clamp, the GS's texel centres) and their draw order with the owner in game. |
 | Gameplay | Riders can clip through the floor on a wipe-out | open | Reported by the owner, who suspects the higher frame rates. First check: the same fall at 60 and at 120 or more updates a second. |
 | Gameplay | Some tricks on rails while boosting wipe out when they don't on the PS2 | open | Reported by the owner; not looked at yet. Compare at 60 and at higher frame rates too. |
+| Animation | Face morphs are slow everywhere, and broken on the career finals win screen | open | Reported by the owner; not looked at yet. Check whether the morph weights still step at the PS2's rate since races update more often. |
+| Improvements | Photo mode | open | Asked for by the owner. What it needs (free camera, hiding the HUD, saving a picture) is to be agreed. |
+| Cheats | Change the loaded skybox | open | Asked for by the owner: an option on the F1 menu's Cheats page. |
+| Settings | Time display as minutes, seconds and milliseconds | open | Asked for by the owner: a per-game setting under Improvements. The game shows hundredths. |
 | Sound | Sound is a bit crackly | open | Reported by the owner; not looked at yet. First suspects: the mixer running out of data when a frame is long, and the audio device's buffer size. |
 | Sound | Pause menu sounds sometimes don't play | open | Reported by the owner; not looked at yet. |
 | Rendering | Compare all rendering with the PS2 and close the gaps, with enhancements | doing | Pass by pass against what retail queued for the GS and VU1. Course reflections and sparkles are in; the open rendering items below are the rest found so far. |
@@ -61,6 +64,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Skybox seams | Not a fault. On Snow Jam the line across the mountains is where the sky's side panels meet its lower ones. A measuring pattern on those textures showed the port draws both edges exactly, and a picture worked out from the disc's textures alone has the same line: the lower panels are stretched to about half the detail. Hiding it would be an enhancement. |
 | Rendering | Vis curtains | The course's invisible planes that stop what is behind hills and buildings from being drawn (occlude.cpp). Working; checked by the owner. |
 | Rendering | Dark wedge at the start gate | Not seen any more on Snow Jam, from the countdown to the start. If it still shows, note the course and a screenshot. Checked in game by the owner. |
 | Rendering | Reflections and light on props | Compared with the PS2's own VU1 program (0x435BD0). Nearly every shiny prop (grandstand glass, Metro-City's buildings) has its light baked in, and those never got their reflection; now they do, tinted by that light as on the PS2. Props lit as they move were twice as bright as they should be. Props that fade out no longer show their back faces (not seen in a test yet: look at things that vanish after being hit). Checked in game by the owner. |
