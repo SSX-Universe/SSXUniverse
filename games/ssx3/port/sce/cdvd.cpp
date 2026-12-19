@@ -1,4 +1,5 @@
-// PS2 SDK shim: libcdvd and the sifdev file calls (sceOpen/sceRead/...), served from the user's disc image.
+// PS2 SDK shim: libcdvd and the sifdev file calls (sceOpen/sceRead/...), served from the files unpacked from the user's
+// disc.
 //
 // The EE game asked the IOP to read the DVD and waited for a callback. Here reads are synchronous: by the
 // time sceCdRead returns the data is in the buffer, sceCdSync reports "done", and the registered callback
@@ -12,7 +13,7 @@
 
 #include "../core/arena.h"
 #include "../core/log.h"
-#include "../vfs/iso9660.h"
+#include "../vfs/game_files.h"
 #include "libcdvd.h"
 #include "sifdev.h"
 
@@ -24,14 +25,12 @@ int g_cd_error = 0;
 // Open files: the fd is an index into this table. Disc files only; writes go to the memory card shim.
 struct OpenFile {
     bool used = false;
-    port::IsoEntry entry;
+    port::GameFile* file = nullptr;
     uint64_t pos = 0;
 };
 constexpr int MAX_FILES = 64;
 OpenFile g_files[MAX_FILES];
 std::mutex g_files_lock;
-
-constexpr int SCECdFuncRead = 1;
 
 } // namespace
 
@@ -40,7 +39,7 @@ extern "C" {
 int sceCdInit(int mode)
 {
     (void)mode;
-    return port::disc().is_open() ? 1 : 0;
+    return port::game_files().is_open() ? 1 : 0;
 }
 
 int sceCdMmode(int media)
@@ -52,14 +51,11 @@ int sceCdMmode(int media)
 int sceCdRead(unsigned int lbn, unsigned int sectors, void* buf, sceCdRMode* mode)
 {
     (void)mode;
-    if (!port::disc().read_sectors(lbn, sectors, buf)) {
-        g_cd_error = 0x32; // SCECdErREAD
-        PORT_LOGE("sceCdRead: lbn %u x %u out of range", lbn, sectors);
-        return 0;
-    }
-    g_cd_error = 0;
-    if (g_cd_callback) g_cd_callback(SCECdFuncRead);
-    return 1;
+    (void)buf;
+    // Only the excluded realcore/file/ps2/cdvd.c read the disc by sector; the port has its files, not its sectors.
+    g_cd_error = 0x32; // SCECdErREAD
+    PORT_LOGE("sceCdRead: lbn %u x %u: reading sectors is not supported", lbn, sectors);
+    return 0;
 }
 
 int sceCdSync(int mode)
@@ -126,15 +122,15 @@ int sceOpen(const char* path, int flags, ...)
         PORT_LOGW("sceOpen(%s): only reading from the disc is supported", path);
         return -1;
     }
-    port::IsoEntry entry;
-    if (!port::disc().find(path, entry) || entry.is_dir) {
+    port::GameFile* file = port::game_files().find(path);
+    if (!file) {
         PORT_LOGW("sceOpen(%s): not on the disc", path);
         return -2; // ENOENT
     }
     std::lock_guard<std::mutex> lock(g_files_lock);
     for (int fd = 0; fd < MAX_FILES; fd++) {
         if (!g_files[fd].used) {
-            g_files[fd] = OpenFile{true, entry, 0};
+            g_files[fd] = OpenFile{true, file, 0};
             return fd + 3; // keep clear of 0..2
         }
     }
@@ -162,7 +158,7 @@ int sceLseek(int fd, int offset, int whence)
     std::lock_guard<std::mutex> lock(g_files_lock);
     OpenFile* f = file_of(fd);
     if (!f) return -9;
-    int64_t base = whence == 0 ? 0 : whence == 1 ? (int64_t)f->pos : (int64_t)f->entry.size;
+    int64_t base = whence == 0 ? 0 : whence == 1 ? (int64_t)f->pos : (int64_t)f->file->size;
     int64_t pos = base + offset;
     if (pos < 0) return -22; // EINVAL
     f->pos = (uint64_t)pos;
@@ -178,7 +174,7 @@ int sceRead(int fd, void* buf, int nbyte)
         if (!f) return -9;
         copy = *f;
     }
-    size_t got = port::disc().read(copy.entry, copy.pos, buf, (size_t)nbyte);
+    size_t got = port::game_files().read(*copy.file, copy.pos, buf, (size_t)nbyte);
     std::lock_guard<std::mutex> lock(g_files_lock);
     if (OpenFile* f = file_of(fd)) f->pos += got;
     return (int)got;

@@ -16,7 +16,7 @@
 //   - a service thread pumps only if runnable operations have sat unserviced for kServiceIdle (the main thread
 //     stalled): the PS2 reader thread's guarantee that queued reads finish on their own.
 // One thread pumps at a time and runs one operation at a time (the PS2's exec/waitlevel rule), so callbacks never
-// run concurrently with each other. The pump runs operations synchronously (reads from the disc image or a host
+// run concurrently with each other. The pump runs operations synchronously (reads from the disc files or a host
 // file are quick) and calls each callback on its own thread, after the operation's status is set and without the
 // file system's lock held, so a callback may queue the next operation (it runs in the same pump) or wait for one.
 // FILESYS_* calls themselves only queue: a callback is never called from inside FILESYS_open/read/... except

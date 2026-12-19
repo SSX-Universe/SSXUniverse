@@ -71,7 +71,7 @@ add_library(ssx3game SHARED
     ${SSX3_PORT_DIR}/core/sys_alloc.cpp
     ${SSX3_PORT_DIR}/core/threads.cpp
     ${SSX3_PORT_DIR}/core/workers.cpp
-    ${SSX3_PORT_DIR}/vfs/iso9660.cpp
+    ${SSX3_PORT_DIR}/vfs/game_files.cpp
     ${SSX3_PORT_DIR}/sce/cdvd.cpp
     ${SSX3_PORT_DIR}/sce/libc.cpp
     ${SSX3_PORT_DIR}/host/module.cpp

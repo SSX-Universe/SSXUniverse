@@ -2,7 +2,7 @@
 //
 // The game defines plain new/delete itself (bx/bx.cpp): everything goes to its memory manager, cMemMan, in
 // the "default" bin. The port keeps that, but the library also allocates before the game has set its heap up
-// (the disc image index, SDL, the port's own objects), and the PS2 version never had to. So:
+// (the index of the game's files, SDL, the port's own objects), and the PS2 version never had to. So:
 //   - before cMemMan::initialize, new takes from the port's arena (port/core/arena);
 //   - after it, new does exactly what bx/bx.cpp did;
 //   - delete gives each block back to whichever of the two it came from, by address.

@@ -18,7 +18,7 @@
 #include "../core/threads.h"
 #include "../game/cheats.h"
 #include "../game/port_game.h"
-#include "../vfs/iso9660.h"
+#include "../vfs/game_files.h"
 
 #if defined(_WIN32)
 #define SSX_MODULE_EXPORT extern "C" __declspec(dllexport)
@@ -131,12 +131,12 @@ int run(const SsxHostApi* host, int argc, char** argv)
     const char* save = host->save_directory ? host->save_directory(host->host) : nullptr;
     g_save_dir = save ? save : "";
     const char* install = host->install_directory ? host->install_directory(host->host) : nullptr;
-    std::string image = std::string(install ? install : "") + "image/disc.iso";
-    if (!port::disc().open(image.c_str())) {
-        PORT_LOGE("could not open the game's disc image %s", image.c_str());
+    std::string files = std::string(install ? install : "") + "files";
+    if (!port::game_files().open(files)) {
+        PORT_LOGE("could not open the game's files in %s", files.c_str());
         return 1;
     }
-    PORT_LOGI("running from %s, saves in %s", image.c_str(), g_save_dir.c_str());
+    PORT_LOGI("running from %s, saves in %s", files.c_str(), g_save_dir.c_str());
     apply_test_options(host);
     apply_options(host);
     int result = port::run_until_left(port::run_game, argc, argv);

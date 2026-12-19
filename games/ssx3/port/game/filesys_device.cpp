@@ -2,10 +2,10 @@
 // realcore/file/ps2/cdvd.c (CDVD_*), which the build leaves out.
 //
 // The PS2 code scanned the disc's ISO 9660 directories into a hashed file table at start-up (CDVD_init), and read
-// files through the CD library with a reader thread woken by the drive's callback. Here the disc is the user's
-// image, already indexed by port::disc(): CDVD_findfile looks a path up there and gives it an entry number from a
-// table filled as files are first looked up, and reads are plain reads from the image. There is no drive, so
-// nothing ever fails and needs recovering, and the tray never opens.
+// files through the CD library with a reader thread woken by the drive's callback. Here the disc is the folder its files
+// were unpacked into when the game was installed, already indexed by port::game_files(): CDVD_findfile looks a path up
+// there and gives it an entry number from a table filled as files are first looked up, and reads are plain file reads.
+// There is no drive, so nothing ever fails and needs recovering, and the tray never opens.
 //
 // Host files ("host0:" paths, and writes to disc paths) are ordinary files under port::save_directory():
 //   host0:<path>             -> <save>/host/<path>
@@ -22,7 +22,7 @@
 #include <vector>
 
 #include "../core/log.h"
-#include "../vfs/iso9660.h"
+#include "../vfs/game_files.h"
 #include "filesys.h"
 #include "filesys_native.h"
 #include "port_game.h"
@@ -30,10 +30,10 @@
 // --- data the excluded units defined ----------------------------------------------------------------------
 
 // The disc file system's settings (cdvd.c's .data; C linkage from filesys.h). Natively only NameLength is used
-// (the length CDVD_getentry copies); the root directory and media mode don't apply to an image.
+// (the length CDVD_getentry copies); the root directory and media mode don't apply.
 tCdOptions cdoptions = { (char*)"", 0x100, 0, 0 };
 
-// Set by ps2main.cpp's disc tray task when the tray had been opened (network/gamecomm.h). The image has no tray,
+// Set by ps2main.cpp's disc tray task when the tray had been opened (network/gamecomm.h). There is no tray,
 // so it stays 0.
 int gDiscTrayOpened = 0;
 
@@ -47,7 +47,7 @@ namespace {
 // --- disc entries ------------------------------------------------------------------------------------------
 
 struct CdFile {
-    port::IsoEntry entry;
+    port::GameFile* file;
     std::string name; // the path as CDVD_findfile built it ("/DATA/FE/FE.BIG")
 };
 
@@ -177,13 +177,13 @@ bool host_open(const char* folder, const char* path, int mode, port::filesys::De
 // --- CDVD_* (cdvd.c) ---------------------------------------------------------------------------------------
 
 // Natively there is no file table to build: entries are numbered as CDVD_findfile first meets them. Returns 1 when
-// the disc image is open (the caller only tests for 0), 0 otherwise.
+// the game's files are there (the caller only tests for 0), 0 otherwise.
 unsigned int CDVD_init(unsigned int n, void* files)
 {
     (void)n;
     (void)files;
-    if (!port::disc().is_open()) {
-        PORT_LOGE("filesys: the disc image is not open");
+    if (!port::game_files().is_open()) {
+        PORT_LOGE("filesys: the game's files are not open");
         return 0;
     }
     return 1;
@@ -197,7 +197,7 @@ void CDVD_restore(void)
 }
 
 // Looks a path up on the disc: an upper-cased copy with '\' turned into '/' and one leading '/' (as the PS2
-// code built it), found in the image's index. Returns 1 and the entry number (from 1) in *index, else 0.
+// code built it), found in the files' index. Returns 1 and the entry number (from 1) in *index, else 0.
 int CDVD_findfile(const char* path, unsigned int mode, int* index)
 {
     (void)mode;
@@ -211,12 +211,12 @@ int CDVD_findfile(const char* path, unsigned int mode, int* index)
     }
     buffer[n] = 0;
 
-    port::IsoEntry entry;
-    if (!port::disc().is_open() || !port::disc().find(buffer, entry) || entry.is_dir) {
+    port::GameFile* entry = port::game_files().find(buffer);
+    if (!entry) {
         *index = 0;
         return 0;
     }
-    std::string key = port::IsoImage::normalise(buffer);
+    std::string key = port::GameFiles::normalise(buffer);
     std::lock_guard<std::mutex> lock(g_cd_lock);
     auto it = g_cd_index.find(key);
     if (it != g_cd_index.end()) {
@@ -240,9 +240,9 @@ int CDVD_getentry(int index, char* name, int* first, int* second)
         return 0;
     }
     if (name) strncpy(name, file.name.c_str(), cdoptions.NameLength);
-    if (first) *first = (int)file.entry.size;
-    if (second) *second = (int)file.entry.lba;
-    return (int)file.entry.size;
+    if (first) *first = (int)file.file->size;
+    if (second) *second = (int)file.file->sector;
+    return (int)file.file->size;
 }
 
 // Reads from a disc file for FILEDEV_readreq (filedev.cpp). The PS2 code started the read and finished the
@@ -255,16 +255,16 @@ int CDVD_readstep(int fd, void* data, int offset, int size)
     int length = 0;
     bool ok = false;
     if (cd_entry(fd & 0xFFFFFF, &file)) {
-        int remain = (int)file.entry.size - offset;
+        int remain = (int)file.file->size - offset;
         length = remain < size ? remain : size;
         if (length < 0) length = 0;
-        ok = port::disc().read(file.entry, (uint64_t)offset, data, (size_t)length) == (size_t)length;
+        ok = port::game_files().read(*file.file, (uint64_t)offset, data, (size_t)length) == (size_t)length;
     }
     iFILESYS_CommandCompleteCallback(ok);
     return length;
 }
 
-// The PS2's synchronous task that recovered a failed read, and the recovery itself: an image read doesn't fail
+// The PS2's synchronous task that recovered a failed read, and the recovery itself: a file read doesn't fail
 // the way a drive does, so there is nothing to do. Both return 0 as before.
 int CDVD_checkread(void)
 {
@@ -298,8 +298,8 @@ bool device_open(const char* name, int mode, DeviceFile* out)
         CdFile file;
         cd_entry(index, &file);
         out->fh = index | (kDeviceDisc << 24);
-        out->length = (int)file.entry.size;
-        out->sector = (int)file.entry.lba;
+        out->length = (int)file.file->size;
+        out->sector = (int)file.file->sector;
         return true;
     }
     if (kind == kDeviceHost) {
@@ -327,7 +327,7 @@ int device_read(int fh, int offset, void* data, int size)
     if ((fh >> 24) == kDeviceDisc) {
         CdFile file;
         if (!cd_entry(fh & 0xFFFFFF, &file) || offset < 0) return -1;
-        return (int)port::disc().read(file.entry, (uint64_t)offset, data, (size_t)size);
+        return (int)port::game_files().read(*file.file, (uint64_t)offset, data, (size_t)size);
     }
     if ((fh >> 24) == kDeviceHost) {
         std::lock_guard<std::mutex> lock(g_host_lock);
@@ -369,6 +369,10 @@ void device_restore()
 
 } // namespace filesys
 
-void close_files() { filesys::device_restore(); }
+void close_files()
+{
+    filesys::device_restore();
+    game_files().close_streams();
+}
 
 } // namespace port

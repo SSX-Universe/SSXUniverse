@@ -1,7 +1,7 @@
 // The interface between the port's two halves of the realcore file system (game/src/realcore/file/ps2/filesys.cpp
 // and cdvd.c are left out of the build):
 //   - port/game/filesys_queue.cpp: FILESYS_*, the queue of file operations and the added big files;
-//   - port/game/filesys_device.cpp: the devices under it, i.e. the disc image ("cd:", through CDVD_* over
+//   - port/game/filesys_device.cpp: the devices under it, i.e. the unpacked disc files ("cd:", through CDVD_* over
 //     port::disc()) and the writable host device ("host0:", and any write to a disc path), which lives under
 //     port::save_directory().
 #pragma once
