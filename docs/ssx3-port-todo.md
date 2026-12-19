@@ -32,6 +32,7 @@ and once checked in the game it moves to "Done" at the bottom.
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Launcher | Menu sounds and music for launcher styles | open | Left out of the first version of styles: the launcher has no sound of its own yet. |
+| Cheats | Put the cheats into categories | open | Asked for by the owner: the Cheats page in the F1 menu is one long list. Group it under headings, as the game settings are; the headings would come from the game's module with its cheats. |
 | Settings | Options with no effect yet | open | Load entire mountain, Quick transport loading and Debug menu are offered (under their own heading) but nothing in the port reads them. |
 | Saving | Auto saving | open | Asked for by the owner: save the player's progress without going through the save menu. When it saves (after an event, on leaving the game) is still to be agreed. |
 | Mods | Bolt outfits saved so that added items don't change them | open | Asked for by the owner, for mod support: a saved outfit must stay the same when mods put more items in the list. Not looked at yet; if the save holds list positions, it needs a lasting id per item, and old saves carried over. |
