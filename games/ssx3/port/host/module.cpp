@@ -121,7 +121,7 @@ int run(const SsxHostApi* host, int argc, char** argv)
     g_host = host;
     g_quit = false;
     // The arena: the game's own memory, which its 32-bit references can reach (up to 2 GB, ps2/ptr32.h).
-    constexpr uint64_t kArenaSize = 1536ull << 20;
+    constexpr uint64_t kArenaSize = 2048ull << 20;
     void* arena = host->reserve_memory ? host->reserve_memory(host->host, kArenaSize) : nullptr;
     if (!arena) {
         PORT_LOGE("the host could not reserve %llu MB for the game", (unsigned long long)(kArenaSize >> 20));

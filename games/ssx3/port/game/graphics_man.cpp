@@ -1772,7 +1772,7 @@ int cPS2GraphicsMan::AddTexture(const char* data, const char* name, unsigned int
 {
     int id = mTexMan->AddTexture(data, name, width, height, unknown, static_cast<eGMTexelFormat>(texelFormat),
                                   static_cast<eGMClutFormat>(clutFormat), clut, lockType, flag, index);
-    if (id >= 0 && id < 2000) {
+    if (id >= 0 && id < 16000) {
         TextureUsedSaved[id] = 1;
         port::gfx::texture_added(id, static_cast<int>(width), static_cast<int>(height));
     }
@@ -1781,7 +1781,7 @@ int cPS2GraphicsMan::AddTexture(const char* data, const char* name, unsigned int
 
 void cPS2GraphicsMan::RemoveTexture(int textureId)
 {
-    if (textureId < 0 || textureId >= 2000 || !mTexMan->m_pTexInfo[textureId].pTexInfo) {
+    if (textureId < 0 || textureId >= 16000 || !mTexMan->m_pTexInfo[textureId].pTexInfo) {
         return;
     }
     mTexMan->RemoveTexture(textureId);
@@ -1850,7 +1850,7 @@ void cPS2GraphicsMan::SetNewTextureData(int textureId, const char* data, unsigne
                                         unsigned int depth, int texelFormat, int clutFormat, const char* clut,
                                         bool copy)
 {
-    if (textureId < 0 || textureId >= 2000 || !mTexMan->m_pTexInfo[textureId].pTexInfo) {
+    if (textureId < 0 || textureId >= 16000 || !mTexMan->m_pTexInfo[textureId].pTexInfo) {
         return;
     }
     mTexMan->SetNewTextureData(textureId, data, width, height, depth, static_cast<eGMTexelFormat>(texelFormat),
@@ -1860,13 +1860,13 @@ void cPS2GraphicsMan::SetNewTextureData(int textureId, const char* data, unsigne
 
 unsigned int cPS2GraphicsMan::GetTextureWidth(int textureId)
 {
-    tPS2TexInfo* info = textureId >= 0 && textureId < 2000 ? mTexMan->m_pTexInfo[textureId].pTexInfo : 0;
+    tPS2TexInfo* info = textureId >= 0 && textureId < 16000 ? mTexMan->m_pTexInfo[textureId].pTexInfo : 0;
     return info ? 1u << info->mTex0.TW : 0;
 }
 
 unsigned int cPS2GraphicsMan::GetTextureHeight(int textureId)
 {
-    tPS2TexInfo* info = textureId >= 0 && textureId < 2000 ? mTexMan->m_pTexInfo[textureId].pTexInfo : 0;
+    tPS2TexInfo* info = textureId >= 0 && textureId < 16000 ? mTexMan->m_pTexInfo[textureId].pTexInfo : 0;
     return info ? 1u << info->mTex0.TH : 0;
 }
 
@@ -1874,7 +1874,7 @@ unsigned int cPS2GraphicsMan::GetTextureHeight(int textureId)
 int cPS2GraphicsMan::AddLockedFrameTexture(int width, int height, int texelFormat)
 {
     int id = mTexMan->AddLockedFrameTexture(width, height, static_cast<eGMTexelFormat>(texelFormat));
-    if (id >= 0 && id < 2000) {
+    if (id >= 0 && id < 16000) {
         port::gfx::texture_added(id, width, height);
     }
     return id;
@@ -1908,7 +1908,7 @@ void cPS2GraphicsMan::TakeScreenGrab(const tScreenGrabHandle& handle)
 // Later drawing goes into the texture until RestoreFrameLock. flag is unused on the PS2.
 bool cPS2GraphicsMan::LockFrameToTexture(int textureId, bool flag)
 {
-    tPS2TexInfo* info = textureId >= 0 && textureId < 2000 ? mTexMan->m_pTexInfo[textureId].pTexInfo : 0;
+    tPS2TexInfo* info = textureId >= 0 && textureId < 16000 ? mTexMan->m_pTexInfo[textureId].pTexInfo : 0;
     if (!info) {
         return true;
     }
@@ -1936,7 +1936,7 @@ void cPS2GraphicsMan::ShadowClearLockTexture(int textureId, const tARGB& colour)
 // bilinearly; filter is ignored, other formats read as 0x7FFFFFFF. A missing texture gives opaque yellow.
 tARGB cPS2GraphicsMan::GetTexel(unsigned int texture, float u, float v, eGMFilterMode filter)
 {
-    tPS2TexInfo* info = texture < 2000 ? mTexMan->m_pTexInfo[texture].pTexInfo : 0;
+    tPS2TexInfo* info = texture < 16000 ? mTexMan->m_pTexInfo[texture].pTexInfo : 0;
     if (info == 0 || info->mData == 0) {
         return tARGB(1.0f, 1.0f, 0.0f, 1.0f);
     }

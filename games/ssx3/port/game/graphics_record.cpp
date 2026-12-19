@@ -61,7 +61,7 @@ bool fba_next = false;
 bool keep_alpha_next = false;
 namespace {
 
-const int kMaxTextures = 2000;
+const int kMaxTextures = 16000;
 // The GS's colour and alpha unit (128 = 1.0) in host units (bytes / 255).
 const float kGsUnit = 255.0f / 128.0f;
 
@@ -673,7 +673,7 @@ void push_tint_passes()
 }
 
 // The light glow's four levels: host textures past the texture manager's ids.
-const int kGlowTexture = 4000;
+const int kGlowTexture = 16300;
 static_assert(kGlowTexture + 4 <= SSX_GFX_MAX_TEXTURES && kGlowTexture >= kMaxTextures, "glow textures");
 
 SsxGfxDraw glow_draw()

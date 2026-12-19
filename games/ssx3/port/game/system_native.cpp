@@ -562,7 +562,7 @@ namespace {
 
 // The game heap: cMemMan manages one block, as on the PS2 (where it was all the memory after the program, about
 // 26 MB). The port's structures are larger (64-bit pointers), so it gets more.
-constexpr unsigned int GAME_HEAP_SIZE = 192u << 20;
+constexpr unsigned int GAME_HEAP_SIZE = 1200u << 20;
 
 // systemInit without the IOP: the random seed from the clock, the main thread, the game heap, the timer, and the
 // file system (with the game's own allocators), current directory "cd:".

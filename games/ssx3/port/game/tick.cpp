@@ -78,6 +78,21 @@ bool port_tick_new_frame60()
     return frame;
 }
 
+static int g_ai_riders = 5;
+
+// Takes the setting for the event being set up: it stays until the next one, so a change can't leave a restarted
+// race with another number of riders than it has.
+void port_choose_riders()
+{
+    const int riders = port::option_int("race_riders", 6);
+    g_ai_riders = (riders < 2 ? 2 : riders > PORT_MAX_RIDERS ? PORT_MAX_RIDERS : riders) - 1;
+}
+
+int port_ai_riders()
+{
+    return g_ai_riders;
+}
+
 bool port_test_auto_player()
 {
     return getenv("SSX3AR_RACE") && getenv("SSX3AR_RACE_AI");

@@ -31,6 +31,7 @@
 #include "ps2/ptr32.h"
 
 #ifdef __cplusplus
+#include "ps2/riders.h"
 #include "ps2/tick.h"
 #include <type_traits>
 

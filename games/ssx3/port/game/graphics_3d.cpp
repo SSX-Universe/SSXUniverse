@@ -459,8 +459,8 @@ void cPS2GraphicsMan::RenderBoardWake(tBoardWakeVertex** verts, int numSegs, int
 void cPS2GraphicsMan::AddProjectiveTexture(const t4Vector& position, const t4Matrix& matrix1,
                                            const t4Matrix& matrix2, float value, int textureId)
 {
-    if (mNumShdw >= 8) {
-        PORT_LOGW("renderer: more than 8 projected textures (retail wrote past its table)");
+    if (mNumShdw >= PORT_MAX_RIDERS + 8) {
+        PORT_LOGW("renderer: too many projected textures");
         return;
     }
     mShdwRend[mNumShdw].mShdwProjPos = position;

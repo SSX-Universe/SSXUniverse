@@ -4,6 +4,7 @@ namespace ssx::games::ssx3 {
 
 const std::vector<Option>& Options() {
   static const char* const kGraphics = "Graphics";
+  static const char* const kRaces = "Races";
   static const char* const kStart = "Start-up";
   // Offered (and saved) already, but nothing in the port reads them yet.
   static const char* const kPlanned = "Planned (no effect yet)";
@@ -15,6 +16,10 @@ const std::vector<Option>& Options() {
       // Riders keep their full model at any distance. The PS2 drew simpler ones from 6 m and 10 m,
       // and some of the simplest are the wrong colour on the disc itself.
       {"rider_detail", "Rider detail", false, {{"original", "Original"}, {"high", "High"}}, "high", kGraphics},
+      // Riders in a single event race, the player included; career, two-player and other events keep theirs.
+      // Read as each event is set up.
+      {"race_riders", "Race riders", false,
+       {{"6", "6 (original)"}, {"12", "12"}, {"32", "32"}, {"64", "64"}, {"128", "128"}}, "6", kRaces},
       // Go straight to the front end, past the publisher and studio videos.
       {"skip_intros", "Skip intro videos", false, {}, "", kStart},
       // How far away scenery is drawn. Original is the PS2's distance; the others draw

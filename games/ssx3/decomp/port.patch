@@ -2256,10 +2256,33 @@ index 136f202..9270914 100644
  
  #endif /* VU0MICRO_H */
 diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
-index 276aa73..bba6327 100644
+index 276aa73..0846734 100644
 --- a/src/ai/ai.cpp
 +++ b/src/ai/ai.cpp
-@@ -143,8 +143,10 @@ void cAI::update()
+@@ -65,13 +65,13 @@ void cAI::init()
+     CurrentAIStateHandler = 0;
+     CurrentAIState = AIS_Null;
+     setAIState(AIS_GameInit);
+-    for (int i = 0; i < 6; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         Riders[i] = 0;
+     }
+     for (int i = 0; i < 1; i++) {
+         MissionRiders[i] = 0;
+     }
+-    for (int i = 0; i < 5; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         Computers[i] = 0;
+     }
+     loadAnims();
+@@ -138,13 +138,15 @@ void cAI::reinitMissionRiders()
+ // the next starts), their effects, the focus manager and the danger manager.
+ void cAI::update()
+ {
+-    cRider* pRiders[8];
+-    cRiderHandler* pRiderHandlers[8];
++    cRider* pRiders[PORT_MAX_RIDERS + 8];
++    cRiderHandler* pRiderHandlers[PORT_MAX_RIDERS + 8];
      int nRiders = 0;
      int iRider;
      onlineAICheck();
@@ -2286,6 +2309,23 @@ index 276aa73..bba6327 100644
  }
  
  void cAI::updateAnimation()
+@@ -271,11 +278,11 @@ void cAI::updateAnimation()
+ // players, computers and actors.
+ void cAI::render()
+ {
+-    cRider* riders[8];
+-    cRiderHandler* handlers[8];
+-    int visible[8];
+-    cBoardTrailFX* trails[8];
+-    cRider* unused[8]; // never used: it only gives retail's 0x100 frame (0x20 more than the four arrays need)
++    cRider* riders[PORT_MAX_RIDERS + 8];
++    cRiderHandler* handlers[PORT_MAX_RIDERS + 8];
++    int visible[PORT_MAX_RIDERS + 8];
++    cBoardTrailFX* trails[PORT_MAX_RIDERS + 8];
++    cRider* unused[PORT_MAX_RIDERS + 8]; // never used: it only gives retail's 0x100 frame (0x20 more than the four arrays need)
+     int i;
+ 
+     int count;
 @@ -403,6 +410,9 @@ void cAI::restart(tAIState mode)
  void cAI::commonInit(bool shouldInitHuman)
  {
@@ -2309,6 +2349,15 @@ index 276aa73..bba6327 100644
          Riders[riderIndex] = player;
          Riders[riderIndex]->setAIIndex(riderIndex);
          Riders[riderIndex]->setViewIndex(riderIndex);
+@@ -589,7 +604,7 @@ bool cAI::isAILoadedAndReady()
+ bool cAI::isRiderStillNeeded(int aiIndex)
+ {
+     bool found = false;
+-    for (int i = 0; i < 6; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         if (SSXApp->getGameManager()->iCharacters[aiIndex] == cGameModeMan::iCharRank[i]) {
+             found = true;
+         }
 @@ -1056,7 +1071,7 @@ void cAI::updateOverlapList()
  
  void cAI::writeToReplayFrame(cReplayFramePtr* frame)
@@ -2327,6 +2376,46 @@ index 276aa73..bba6327 100644
      tAIState state = CurrentAIState;
      forceAIState(PreviousAIState);
      PreviousAIStateHandler = CurrentAIStateHandler;
+diff --git a/src/ai/ai.h b/src/ai/ai.h
+index 1de256f..d3730a2 100644
+--- a/src/ai/ai.h
++++ b/src/ai/ai.h
+@@ -215,9 +215,9 @@ public:
+     // The PS2 build has 3 more pointers than the PSP build between 0x28 and 0x70 (PSP: Riders[4],
+     // Players[4], Computers[3], Actors[3], MissionRiders[1]). Players starts at 0x40 (InitPlayers,
+     // isRaceFinished).
+-    /* 0x28 */ cRider* Riders[6];
++    /* 0x28 */ cRider* Riders[PORT_MAX_RIDERS];
+     /* 0x40 */ cPlayer* Players[2]; // PSP 0x34
+-    /* 0x48 */ cComputer* Computers[5]; // 3 in the PSP build
++    /* 0x48 */ cComputer* Computers[PORT_MAX_RIDERS]; // 3 in the PSP build
+     /* 0x5C */ cComputer* Actors[5];
+     /* 0x70 */ cMissionRider* MissionRiders[1];
+     /* 0x74 */ int RaceRankType;
+diff --git a/src/ai/aigroup.cpp b/src/ai/aigroup.cpp
+index 38f4ad3..8075a77 100644
+--- a/src/ai/aigroup.cpp
++++ b/src/ai/aigroup.cpp
+@@ -43,7 +43,7 @@ void cAI::InitGroupAI()
+ void cAI::RefreshGroupAI()
+ {
+     for (int i = 0; i < NumberOfRidersAllocated; i++) {
+-        for (int j = 0; j < 6; j++) {
++        for (int j = 0; j < PORT_MAX_RIDERS; j++) {
+             Riders[i]->Opponents[j].IsValid = i != j && j < NumberOfRidersAllocated && Riders[i]->isLoaded();
+             if (j < NumberOfRidersAllocated) {
+                 Riders[i]->Opponents[j].IsHuman = Riders[j]->isHuman();
+@@ -123,8 +123,8 @@ void cAI::UpdateAggression()
+ // Sorts the riders by the race's ranking type and gives each its new place, telling the audio when a place changes.
+ void cAI::UpdateRankingPlacement()
+ {
+-    int order[6];
+-    int keys[6];
++    int order[PORT_MAX_RIDERS];
++    int keys[PORT_MAX_RIDERS];
+     int i;
+ 
+     if (RaceRankType == AI_RR_None) {
 diff --git a/src/ai/airpredictor.cpp b/src/ai/airpredictor.cpp
 index 43f3a75..f53c107 100644
 --- a/src/ai/airpredictor.cpp
@@ -2358,7 +2447,7 @@ index 8eb4bca..418ce7c 100644
                  }
                  cmd.setBoardPress(-value);
 diff --git a/src/ai/computer.cpp b/src/ai/computer.cpp
-index a63e70e..eec815b 100644
+index a63e70e..9e8e9fe 100644
 --- a/src/ai/computer.cpp
 +++ b/src/ai/computer.cpp
 @@ -4,6 +4,7 @@
@@ -2415,15 +2504,18 @@ index a63e70e..eec815b 100644
              mDesiredSpeed = _AIrand() * 0.01f;
              if ((_AIrand() & 1) == 0) {
                  mDesiredSpeed = -mDesiredSpeed;
-@@ -505,7 +519,7 @@ bool cComputer::checkForTargets(bool& attack)
+@@ -505,9 +519,9 @@ bool cComputer::checkForTargets(bool& attack)
              mTargetID = -1;
          }
      }
 -    if (mTargetID < 0 && PathDistXY < 600.0f * 0.9f && AITick() % 12 == 0) {
 +    if (mTargetID < 0 && PathDistXY < 600.0f * 0.9f && tickFrame60() && AITick() % 12 == 0) {
          float bestScore = 10000000000.0f;
-         for (int i = 0; i < 6; i++) {
+-        for (int i = 0; i < 6; i++) {
++        for (int i = 0; i < PORT_MAX_RIDERS; i++) {
              if (!Opponents[i].IsValid) {
+                 continue;
+             }
 @@ -773,6 +787,11 @@ void cComputer::updateRiderDifficulty()
      if (level < 0) {
          level = 1;
@@ -2463,6 +2555,15 @@ index a63e70e..eec815b 100644
      }
      bool reset = wrongWay || mWanderTime >= 223;
      if (getControlState() != CS_Wipeout) {
+@@ -1127,7 +1146,7 @@ float cComputer::calculateDifficultyScore(bool first, bool second, bool third)
+ // The rider's opponent slot that holds a human, or -1.
+ int cComputer::myOpponentIndex()
+ {
+-    for (int i = 0; i < 6; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         if (Opponents[i].IsValid && Opponents[i].IsHuman) {
+             return i;
+         }
 @@ -1168,10 +1187,10 @@ bool cComputer::checkForBlock()
          return false;
      }
@@ -3225,11 +3326,15 @@ index 6b8458c..554a328 100644
          RiderAnim->getCurrentAnimSequence(kSEQR_Body)->setTimeScale(rate);
      }
 diff --git a/src/ai/dangerman.cpp b/src/ai/dangerman.cpp
-index 07900a3..4d53d95 100644
+index 07900a3..7c07e76 100644
 --- a/src/ai/dangerman.cpp
 +++ b/src/ai/dangerman.cpp
-@@ -41,7 +41,7 @@ void cDangerMan::Update()
-     for (int i = 0; i < 6; i++) {
+@@ -38,10 +38,10 @@ void cDangerMan::Update()
+         track.appliedLevel = CalcAppliedDangerLevel(riderIndex);
+     }
+ 
+-    for (int i = 0; i < 6; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
          tRiderDangerTrack& track = mRiderDangerTrack[i];
          if (track.baseLevel) {
 -            if (--track.expiryTicksLeft == 0) {
@@ -3246,10 +3351,50 @@ index 07900a3..4d53d95 100644
                  if (elem->endDelaySecsLeft <= 0.0f) {
                      DeleteTrackedDangerElemRecord(elem);
                      continue;
+@@ -86,7 +86,7 @@ void cDangerMan::Reset()
+     for (int i = 0; i < 64; i++) {
+         mTrackedDangerElems[i].state = keDangerElemState_Dead;
+     }
+-    for (int j = 0; j < 6; j++) {
++    for (int j = 0; j < PORT_MAX_RIDERS; j++) {
+         mRiderDangerTrack[j].baseLevel = 0;
+         mRiderDangerTrack[j].appliedLevel = 0;
+     }
+@@ -176,7 +176,7 @@ void cDangerMan::RemoveDangerVolume(tResourceID& rID)
+                 track->pNext = mpInactiveList;
+                 mpInactiveList = track;
+                 if (mpActiveList == 0) {
+-                    for (int i = 0; i < 6; i++) {
++                    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+                         mRiderDangerTrack[i].baseLevel = 0;
+                         mRiderDangerTrack[i].appliedLevel = 0;
+                     }
+diff --git a/src/ai/dangerman.h b/src/ai/dangerman.h
+index 089f3a0..74b653b 100644
+--- a/src/ai/dangerman.h
++++ b/src/ai/dangerman.h
+@@ -64,7 +64,7 @@ public:
+     /* 0x004 */ tDangerElemInfo mTrackedDangerElems[64];
+     /* 0x704 */ int mTrackedDangerElemNum;
+     /* 0x708 */ int mNumActiveAvalanche;
+-    /* 0x70C */ tRiderDangerTrack mRiderDangerTrack[6];
++    /* 0x70C */ tRiderDangerTrack mRiderDangerTrack[PORT_MAX_RIDERS];
+     /* 0x754 */ tDangerZoneTrack mDangerZoneTrackHeap[64];
+     /* 0xB54 */ tDangerZoneTrack* mpInactiveList;
+     /* 0xB58 */ tDangerZoneTrack* mpActiveList;
 diff --git a/src/ai/focusbox.cpp b/src/ai/focusbox.cpp
-index e40fa6b..da3999c 100644
+index e40fa6b..aa9f162 100644
 --- a/src/ai/focusbox.cpp
 +++ b/src/ai/focusbox.cpp
+@@ -98,7 +98,7 @@ void cFocusMan::update()
+     FocusQuery query;
+     query.numinstances = 0;
+     bool moved = false;
+-    tBoundBox boxes[6];
++    tBoundBox boxes[PORT_MAX_RIDERS];
+     for (int i = 0; i < NumBoxes; i++) {
+         t4Vector position = Boxes[i].Box->getPosition();
+         boxes[i].MinPoint = position - kRiderBoxOffset;
 @@ -250,11 +250,17 @@ void cFocusMan::readFromReplayFrame(cReplayFramePtr* frame)
          frame->read(reinterpret_cast<char*>(&Boxes[i].Position), sizeof(Boxes[i].Position));
      }
@@ -3271,6 +3416,19 @@ index e40fa6b..da3999c 100644
      }
  }
  
+diff --git a/src/ai/focusbox.h b/src/ai/focusbox.h
+index 69ecd81..5994aac 100644
+--- a/src/ai/focusbox.h
++++ b/src/ai/focusbox.h
+@@ -74,7 +74,7 @@ public:
+     void readFromReplayFrame(cReplayFramePtr* frame);
+ 
+     /* 0x000 */ int NumBoxes;
+-    /* 0x010 */ FocusRecord Boxes[6];
++    /* 0x010 */ FocusRecord Boxes[PORT_MAX_RIDERS];
+     /* 0x0D0 */ int LastUpdateTick;
+     /* 0x0D4 */ bool IsEven;
+     /* 0x0D8 */ int NumFocusInstances;
 diff --git a/src/ai/motion/airmotion.cpp b/src/ai/motion/airmotion.cpp
 index 2c454c5..8b8ea22 100644
 --- a/src/ai/motion/airmotion.cpp
@@ -3878,9 +4036,18 @@ index 7b2b3f0..3a067b8 100644
              }
          }
 diff --git a/src/ai/rider.h b/src/ai/rider.h
-index 32ba2c7..7db8a2d 100644
+index 32ba2c7..af5cc68 100644
 --- a/src/ai/rider.h
 +++ b/src/ai/rider.h
+@@ -280,7 +280,7 @@ class cRiderState {
+ public:
+     // The implicit constructor clears the sliders and invalidates PatchRID and IntersectRIDList. It is
+     // synthesized where cRider::cRider first needs it, too late to be inlined there, so that calls it.
+-    /* 0x000 */ tOpponentInfo Opponents[6]; // 4 in the PSP build
++    /* 0x000 */ tOpponentInfo Opponents[PORT_MAX_RIDERS]; // 4 in the PSP build
+     /* 0x0D8 */ int CheckID;
+     /* 0x0DC */ float LoCheckOffset; // PSP 0x84
+     /* 0x0E0 */ float HiCheckOffset;
 @@ -736,6 +736,7 @@ public:
      /* 0x770 */ float LastLandSpeed; // PSP 0x1380; cSSXAudio::Land's volume follows it
      /* 0x774 */ int mWipeoutSlideHandle;  // PSP 0x1384
@@ -4073,7 +4240,7 @@ index 17777a9..4d8ee5c 100644
      /* 0x30 */ tPose OrientationOffset;
      /* 0x50 */ cAnimSequencer* Sequencer;
 diff --git a/src/ai/ridercollide.cpp b/src/ai/ridercollide.cpp
-index 5ed89e7..64a45f4 100644
+index 5ed89e7..e1c5146 100644
 --- a/src/ai/ridercollide.cpp
 +++ b/src/ai/ridercollide.cpp
 @@ -251,7 +251,7 @@ void cRider::reactToCollision(const tCollideInfo& collide, eSurfaceType surface)
@@ -4118,8 +4285,17 @@ index 5ed89e7..64a45f4 100644
      float speedRatio = bracket(0.5f, 1388.8889f / speed, 1.5f);
      float enterSec = speedRatio * 0.5f;
      if (info.Inorm * Velocity < 0.0f) {
+@@ -658,7 +664,7 @@ void cRider::checkOpponentCollisions()
+         || !RiderAnim->getCurrentAnimSequence(kSEQR_Graft)->isEventSet(0)) {
+         busy = true;
+     }
+-    for (int i = 0; i < 6; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         if (!Opponents[i].IsValid) {
+             continue;
+         }
 diff --git a/src/ai/ridercontrol.cpp b/src/ai/ridercontrol.cpp
-index 98958c4..e2221a0 100644
+index 98958c4..4d581ea 100644
 --- a/src/ai/ridercontrol.cpp
 +++ b/src/ai/ridercontrol.cpp
 @@ -35,25 +35,25 @@ void cRider::setupLean(float lean)
@@ -4188,7 +4364,7 @@ index 98958c4..e2221a0 100644
              factor = t + (1.0f - t) * kHopPenalty;
          }
          Velocity *= factor;
-@@ -499,7 +499,7 @@ void cRider::checkForProximityAction()
+@@ -499,13 +499,13 @@ void cRider::checkForProximityAction()
          ProximityActionDelay = 0.0f;
          return;
      }
@@ -4197,6 +4373,22 @@ index 98958c4..e2221a0 100644
      if (ProximityActionDelay < 1.0f) {
          return;
      }
+     float heading = EA::Math::fATan2(getFront().y, getFront().x); // the inlined cRider::getHeading
+     if (static_cast<int>(_AIrand() % 100) < 90) {
+-        for (int i = 0; i < 6; i++) {
++        for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+             if (Opponents[i].IsValid && Opponents[i].ShouldTaunt && Opponents[i].LastTauntTick + 600 <= AITick()) {
+                 float diff = minradian(Opponents[i].Theta - heading);
+                 if (Opponents[i].XYDist < 1000.0f) {
+@@ -528,7 +528,7 @@ void cRider::checkForProximityAction()
+         }
+     }
+     if (static_cast<int>(_AIrand() % 100) < 100) {
+-        for (int i = 0; i < 6; i++) {
++        for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+             if (Opponents[i].IsValid) {
+                 float diff = minradian(Opponents[i].Theta - heading);
+                 if (Opponents[i].XYDist < 1000.0f && deg2rad(120.0f) < EA::Math::fAbs(diff)) {
 @@ -655,7 +655,7 @@ bool cRider::checkForPunch(bool isLeft, bool isRight)
                  RiderAnim->clearGraftingMask();
              }
@@ -4462,10 +4654,33 @@ index fcdc01d..a1fd9a0 100644
          int total = points + CurTrickBonusPoints + stylePoints;
          if (!gDoCashAward())
 diff --git a/src/ai/riderpath.cpp b/src/ai/riderpath.cpp
-index 5e86824..8e0b80f 100644
+index 5e86824..0408c10 100644
 --- a/src/ai/riderpath.cpp
 +++ b/src/ai/riderpath.cpp
-@@ -57,7 +57,7 @@ void cRider::updateTrackPath()
+@@ -16,11 +16,21 @@ static const float kPathAheadDist = 796.0f;
+ // Puts the rider on its default startpoint (when place is set) and finds where it is on the track and AI paths.
+ void cRider::initPath(bool place)
+ {
+-    tPathStartpoint* start = gPaths.getStartpoint(kPATH_START_Default, AIIndex);
++    // PORT: the riders past the sixth stand in rows down the hill, on the path from the start point.
++    const int row = AIIndex / 6;
++    tPathStartpoint* start = gPaths.getStartpoint(kPATH_START_Default, AIIndex % 6);
+     if (place) {
+         t4Vector dir(start->Dir, 0.0f);
+         t4Vector pos(start->Pos, 1.0f);
+         pos += dir * getStartGateHorizOffset();
++        if (row > 0) {
++            t4Vector nearest(0.0f, 0.0f, 0.0f, 1.0f);
++            float away;
++            float along = start->InitTrackPath->intersectPath(pos, nearest, away, true);
++            t4Vector moved = start->InitTrackPath->getPathPos(along + row * 300.0f, 0);
++            pos += moved - nearest;
++            pos.w = 1.0f;
++        }
+         putAt(pos, dir, 0.0f, kAID_CruiseFwd);
+     }
+     AIPathIntersect->NodeID = -1;
+@@ -57,7 +67,7 @@ void cRider::updateTrackPath()
      checkTrackPathEvents(pathDistXY, pathParam, pathPos);
      if (MinDistanceLeft > 0.0f) {
          cTrackPath* lastPath = TrackPath;
@@ -4474,7 +4689,7 @@ index 5e86824..8e0b80f 100644
              checkTrackPathSwitch(false);
          } else if (TrackPath->getLength() - 200.0f < pathParam) {
              checkTrackPathSwitch(true);
-@@ -114,7 +114,7 @@ void cRider::updateAIPath()
+@@ -114,7 +124,7 @@ void cRider::updateAIPath()
      IntersectPos = AIPath->getPathPos(PathParam + calculateAheadDist(Use2D), 0);
      setAimTarget(Use2D);
      if (MinDistanceLeft > 0.0f) {
@@ -5623,6 +5838,66 @@ index f59b088..b73c1a4 100644
              count++;
          }
      }
+diff --git a/src/be/beintnewrace.cpp b/src/be/beintnewrace.cpp
+index 1a99744..2d968af 100644
+--- a/src/be/beintnewrace.cpp
++++ b/src/be/beintnewrace.cpp
+@@ -35,7 +35,7 @@ void cBENewRaceInterface::setNumberHumans(int number)
+ {
+     newRace.iNumberHumans = number;
+     newRace.iNumberRiders = number + newRace.iNumberAI + newRace.iNumberMissionRiders;
+-    for (int i = 0; i < 6; i++)
++    for (int i = 0; i < PORT_MAX_RIDERS; i++)
+     {
+         newRace.playerID[i] = i;
+         newRace.riderID[i] = i;
+diff --git a/src/be/beintplayer.cpp b/src/be/beintplayer.cpp
+index dd5a01d..d3db709 100644
+--- a/src/be/beintplayer.cpp
++++ b/src/be/beintplayer.cpp
+@@ -32,7 +32,7 @@ cBENewPlayerInterface* cBENewPlayerInterface::getThis()
+ void cBENewPlayerInterface::submit()
+ {
+     if (instance->bIsActive) {
+-        memcpy(cBELibrary::playerDB, tempPlayers, sizeof(cBEPlayerDB) * 6);
++        memcpy(cBELibrary::playerDB, tempPlayers, sizeof(cBEPlayerDB) * PORT_MAX_RIDERS);
+     } else {
+         ingameSubmit();
+     }
+@@ -41,7 +41,7 @@ void cBENewPlayerInterface::submit()
+ // Copies the edited players' names and rumble settings into the library's players.
+ void cBENewPlayerInterface::ingameSubmit()
+ {
+-    for (int i = 0; i < 6; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         cBELibrary::playerDB[i].iUseDualShock = tempPlayers[i].iUseDualShock;
+         strncpy(cBELibrary::playerDB[i].strUserName, tempPlayers[i].strUserName, 12);
+     }
+@@ -50,13 +50,13 @@ void cBENewPlayerInterface::ingameSubmit()
+ // Reloads the working copy of the players from the library.
+ void cBENewPlayerInterface::discard()
+ {
+-    memcpy(tempPlayers, cBELibrary::playerDB, sizeof(cBEPlayerDB) * 6);
++    memcpy(tempPlayers, cBELibrary::playerDB, sizeof(cBEPlayerDB) * PORT_MAX_RIDERS);
+ }
+ 
+ // Gives every player the default control scheme, then reloads the working copy.
+ void cBENewPlayerInterface::defaultCtrl()
+ {
+-    for (int i = 0; i < 6; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         cBELibrary::playerDB[i].cControlMap = 0;
+         cBELibrary::playerDB[i].iUseDualShock = 1;
+     }
+@@ -344,7 +344,7 @@ void cBENewPlayerInterface::setLastHub(int rider, eBELocationID hub)
+ int cBENewPlayerInterface::getHumanRider(bool second)
+ {
+     int found = 0;
+-    for (int rider = 0; rider < 6; rider++)
++    for (int rider = 0; rider < PORT_MAX_RIDERS; rider++)
+     {
+         if (tempPlayers[getPlayerID(rider)].iControllerID >= 0)
+         {
 diff --git a/src/be/beintreward.cpp b/src/be/beintreward.cpp
 index a623220..7742406 100644
 --- a/src/be/beintreward.cpp
@@ -5734,16 +6009,32 @@ index 08f858f..386c75c 100644
  {
      return 0xCCC;
 diff --git a/src/be/belibrary.cpp b/src/be/belibrary.cpp
-index 8897283..872d88e 100644
+index 8897283..0e8c30f 100644
 --- a/src/be/belibrary.cpp
 +++ b/src/be/belibrary.cpp
-@@ -693,6 +693,14 @@ void func_0014A180() {}
+@@ -681,7 +681,7 @@ int cBELibrary::getProfileIndex(int rider)
+ int cBELibrary::getRiderIndex(int profile)
+ {
+     const int* playerID = raceDB.playerID;
+-    for (int i = 0; i < 6; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         if (playerDB[playerID[i]].iHumanID == profile) {
+             return i;
+         }
+@@ -693,13 +693,32 @@ void func_0014A180() {}
  
  // The save data: the race setup, the players, the first two players' careers, the third career row and the
  // rules, packed one after another.
++// The race setup as the PS2 lays it out, with six riders.
++struct tSavedRaceDB {
++    int playerID[6];
++    int riderID[6];
++    char rest[sizeof(cBERaceDB) - 2 * PORT_MAX_RIDERS * sizeof(int)];
++};
++
 +#ifdef SSX3_PORT
 +// PORT: see beintsavefile.cpp. cBE::getDataSize is 0xBB78, with the CRC.
-+static_assert(sizeof(cBELibrary::raceDB) + 6 * sizeof(cBEPlayerDB) + 12 * sizeof(cBEProfileLib)
++static_assert(sizeof(tSavedRaceDB) + 6 * sizeof(cBEPlayerDB) + 12 * sizeof(cBEProfileLib)
 +                      + sizeof(cBERules::mRules) + 4
 +                  <= 0xBB78,
 +              "the back end's data in a replay");
@@ -5752,10 +6043,50 @@ index 8897283..872d88e 100644
  void cBELibrary::writeToData(void* data)
  {
      char* out = static_cast<char*>(data);
+     int idx;
+ 
+-    memcpy(out, &raceDB, sizeof(raceDB));
+-    out += sizeof(raceDB);
++    tSavedRaceDB saved;
++    memcpy(saved.playerID, raceDB.playerID, sizeof(saved.playerID));
++    memcpy(saved.riderID, raceDB.riderID, sizeof(saved.riderID));
++    memcpy(saved.rest, &raceDB.iNumberRiders, sizeof(saved.rest));
++    memcpy(out, &saved, sizeof(saved));
++    out += sizeof(saved);
+     memcpy(out, playerDB, 6 * sizeof(cBEPlayerDB));
+     out += 6 * sizeof(cBEPlayerDB);
+     idx = playerDB[0].cCharacterID;
+@@ -722,9 +741,13 @@ void cBELibrary::readFromData(void* data)
+     cBEInterface* beInterface;
+     int idx;
+ 
+-    memcpy(&raceDB, in, sizeof(raceDB));
++    tSavedRaceDB saved;
++    memcpy(&saved, in, sizeof(saved));
++    memcpy(raceDB.playerID, saved.playerID, sizeof(saved.playerID));
++    memcpy(raceDB.riderID, saved.riderID, sizeof(saved.riderID));
++    memcpy(&raceDB.iNumberRiders, saved.rest, sizeof(saved.rest));
+     cBENewRaceInterface::getThis()->discard();
+-    in += sizeof(raceDB);
++    in += sizeof(saved);
+     memcpy(playerDB, in, 6 * sizeof(cBEPlayerDB));
+     cBENewPlayerInterface::getThis()->discard();
+     in += 6 * sizeof(cBEPlayerDB);
 diff --git a/src/be/belibrary.h b/src/be/belibrary.h
-index 6f57fe4..e7b0528 100644
+index 6f57fe4..d943f56 100644
 --- a/src/be/belibrary.h
 +++ b/src/be/belibrary.h
+@@ -216,8 +216,8 @@ struct tBESectionDB {
+ // 0x10 further on. Only the members used by decompiled code are declared.
+ class cBERaceDB {
+ public:
+-    /* 0x00 */ int playerID[6];
+-    /* 0x18 */ int riderID[6];
++    /* 0x00 */ int playerID[PORT_MAX_RIDERS];
++    /* 0x18 */ int riderID[PORT_MAX_RIDERS];
+     /* 0x30 */ int iNumberRiders;
+     /* 0x34 */ int iNumberHumans;
+     /* 0x38 */ int iNumberMissionRiders;
 @@ -236,10 +236,11 @@ class cBEPlayerDB {
  public:
      /* 0x00 */ char strUserName[12];
@@ -8019,7 +8350,7 @@ index 0ec1bd3..8c97446 100644
  tARGB kOriginalColour(1.0f, 0.862745166f, 0.34117648f, 0.0f);
  tARGB kColourEnabled(1.0f, 1.0f, 1.0f, 1.0f);
 diff --git a/src/fe/all_in_one_fe2.cpp b/src/fe/all_in_one_fe2.cpp
-index 23c9f97..5a96b01 100644
+index 23c9f97..3331dc9 100644
 --- a/src/fe/all_in_one_fe2.cpp
 +++ b/src/fe/all_in_one_fe2.cpp
 @@ -63,7 +63,12 @@ void func_00212788(tList* self)
@@ -8099,6 +8430,15 @@ index 23c9f97..5a96b01 100644
  tARGB D_004C8B68(1.0f, 1.0f, 1.0f, 1.0f);
  tARGB D_004C8B78 = cfm_sav::Unknown0;
  tARGB D_004C8B88(1.0f, 0.8f, 1.0f, 0.8f);
+@@ -477,7 +530,7 @@ tARGB D_004C8B98 = cfm_sav::Unknown1;
+ tARGB D_004C8BA8(1.0f, 1.0f, 0.0f, 0.0f);
+ tARGB D_004C8BB8 = cfm_sav::Unknown2;
+ 
+-tRadarRiderInfo gRadarRiderInfo[6];
++tRadarRiderInfo gRadarRiderInfo[PORT_MAX_RIDERS];
+ tHUDIcon gRadarIcons[11] = {
+     {GetHashValue32("radarline"), 8.0f, 8.0f, 0},
+     {GetHashValue32("radar1P ply"), 43.0f, 23.0f, 0},
 @@ -880,4 +933,4 @@ tARGB kChatSelectedColour(1.0f, 1.0f, 1.0f, 1.0f);
  int kSimpleOverlayOptions[2] = {0, 0};
  // The online pause menu's options while the user may not open the pause menu (PSP name; cOVState_PAUSE_ONLINE reads
@@ -9828,9 +10168,18 @@ index 3a9202d..857ac99 100644
  char D_004A17D0[] = "tReal";
  
 diff --git a/src/fe/hudradar.cpp b/src/fe/hudradar.cpp
-index 151ac75..4167826 100644
+index 151ac75..a251e08 100644
 --- a/src/fe/hudradar.cpp
 +++ b/src/fe/hudradar.cpp
+@@ -22,7 +22,7 @@ tRadarPathNode* gpRadarSegments = 0; // the course's path nodes
+ tRadarMarker* gpRadarMarkers = 0;    // the course's markers
+ int gHUDTrackerShown = 0;            // the tracker is shown
+ int gRadarRidersReset = 1;           // the rider table has been reset and not filled in yet
+-extern tRadarRiderInfo gRadarRiderInfo[6];
++extern tRadarRiderInfo gRadarRiderInfo[PORT_MAX_RIDERS];
+ extern tHUDIcon gRadarIcons[11];        // the bar, the viewer, AI riders, humans, the arrow, then the markers
+ cFont* gpHUDPartFont = 0;            // the shared font the part loads
+ extern float D_004C8CA0[];              // the arrow icon record's height (the icon table at gRadarIcons, entry 4)
 @@ -76,7 +76,11 @@ void cHUDRiderPart::setRect(const tRect& rect, const tRect& area)
      } else {
          textHeight = 30.0f;
@@ -9843,6 +10192,33 @@ index 151ac75..4167826 100644
      PercentPos = t2Vector(area.X + area.W * 0.5f, (area.Y + area.H) - textHeight);
      AheadArrowY = area.Y;
      BehindArrowY = area.Y + area.H - textHeight - arrowHeight;
+@@ -137,7 +141,7 @@ void cHUDRiderPart::renderProgress(cRider* rider)
+     float myDistance = gRadarRiderInfo[me].Distance;
+     float myPos = gRadarRiderInfo[me].LateralPos;
+     int numRiders = ai->NumberOfRidersAllocated;
+-    for (int i = 0; i < 6; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         if (LastAIIndex != me) {
+             gRadarRiderInfo[i].RelLateralValid = 0;
+         }
+@@ -510,7 +514,7 @@ void cHUDRiderPart::renderTracker(cRider* rider, int right)
+     float myDistance = gRadarRiderInfo[me].Distance;
+     float myPos = gRadarRiderInfo[me].LateralPos;
+     int numRiders = ai->NumberOfRidersAllocated;
+-    for (int i = 0; i < 6; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         if (LastAIIndex != me) {
+             gRadarRiderInfo[i].RelLateralValid = 0;
+         }
+@@ -934,7 +938,7 @@ float getRadarRiderLateralPos(int index)
+ void resetRadarRiders()
+ {
+     int i;
+-    for (i = 0; i < 6; i++) {
++    for (i = 0; i < PORT_MAX_RIDERS; i++) {
+         gRadarRiderInfo[i].Reset();
+     }
+     gRadarRidersReset = 1;
 diff --git a/src/fe/messagecenter.cpp b/src/fe/messagecenter.cpp
 index e979d53..27a0b3c 100644
 --- a/src/fe/messagecenter.cpp
@@ -9883,7 +10259,7 @@ index 010b7a6..d517251 100644
  
  cOVState_AUTOSAVE::cOVState_AUTOSAVE(cUIEngine* engine, int parentScreen) : cFEMemCard(engine, 0)
 diff --git a/src/fe/ovstateeventresults.cpp b/src/fe/ovstateeventresults.cpp
-index c75bb24..5e4c4ca 100644
+index c75bb24..b439335 100644
 --- a/src/fe/ovstateeventresults.cpp
 +++ b/src/fe/ovstateeventresults.cpp
 @@ -33,7 +33,8 @@
@@ -9896,6 +10272,15 @@ index c75bb24..5e4c4ca 100644
  char D_004A2150[] = "total";
  char D_004A2158[] = "heat1";
  char D_004A2160[] = "DNF";
+@@ -125,7 +126,7 @@ void cOVState_HEAT_STANDINGS::onCreateScreen()
+     char total[0x20];
+     int human = players->getHumanRider(false);
+     human2 = players->getHumanRider(true);
+-    for (int i = 1; i < modes->iNumberAI + 2; i++) {
++    for (int i = 1; i < modes->iNumberAI + 2 && i <= 6; i++) {
+         int rider = cGameModeMan::iCharRank[i - 1];
+         sprintf(name, "rider_%d", i);
+         bool dnf = false;
 diff --git a/src/fe/ovstatehiscorelist.cpp b/src/fe/ovstatehiscorelist.cpp
 index 4008405..83ad4f2 100644
 --- a/src/fe/ovstatehiscorelist.cpp
@@ -10510,7 +10895,7 @@ index 35e5e0c..51d6838 100644
      m_OldTime = now;
  }
 diff --git a/src/inline/ovstatehud_21CBA0.cpp b/src/inline/ovstatehud_21CBA0.cpp
-index b685d71..a2dca62 100644
+index b685d71..22ba6bc 100644
 --- a/src/inline/ovstatehud_21CBA0.cpp
 +++ b/src/inline/ovstatehud_21CBA0.cpp
 @@ -3,6 +3,7 @@
@@ -10540,7 +10925,23 @@ index b685d71..a2dca62 100644
  
  void cOVStateHUD1P::renderWipeoutMeter(const tHUDDef* defs, const tBarConfig* bar, float fill, int idx, bool help,
                                         t2Vector& scaleMul, float alpha)
-@@ -704,11 +706,11 @@ void cOVStateHUD1P::renderUberChar(const tHUDDef* defs, tHUDRiderInfo* info, int
+@@ -464,6 +466,15 @@ void cOVStateHUD1P::renderRank(const tHUDDef* defs, tHUDRiderInfo* info, int fla
+     scale.y = 1.0f;
+     float grow = 1.0f;
+     cRider* rider = SSXApp->Game->AI->Riders[info->rider];
++    if (cBENewRaceInterface::newRace.iNumberRiders > 6) { // PORT: there are only pictures for six places
++        char place[16];
++        sprintf(place, "%d/%d", rider->RaceRanking + 1, cBENewRaceInterface::newRace.iNumberRiders);
++        defs[kHUD_Rank].getPos(pos);
++        cGraphicsMan::TheGraphicsMan->CurrentDrawState()->setDrawLayer(defs[kHUD_Rank].layer);
++        mpHUDFont->setColor(tARGB(1.0f, 1.0f, 1.0f, 1.0f));
++        mpHUDFont->text(pos.x, pos.y, place);
++        return;
++    }
+     D_00477F30[rider->RaceRanking].getColour(colour);
+     float frame = info->rankAnimFrame;
+     if (frame >= 0.0f) {
+@@ -704,11 +715,11 @@ void cOVStateHUD1P::renderUberChar(const tHUDDef* defs, tHUDRiderInfo* info, int
  }
  
  // The icon colours by count (1 to 5); runtime-initialised tARGB globals in .bss, descriptive names.
@@ -10557,7 +10958,7 @@ index b685d71..a2dca62 100644
  
  void cOVStateHUD1P::renderTrickLevel(const tHUDDef* defs, int count, int flags, const t2Vector* pos,
                                    const t2Vector* scaleMul, float alpha)
-@@ -748,7 +750,7 @@ void cOVStateHUD1P::renderTrickLevel(const tHUDDef* defs, int count, int flags,
+@@ -748,7 +759,7 @@ void cOVStateHUD1P::renderTrickLevel(const tHUDDef* defs, int count, int flags,
  }
  
  // The finish text colour (a runtime-initialised tARGB global in .bss, not yet named).
@@ -10566,7 +10967,7 @@ index b685d71..a2dca62 100644
  
  // The "fini" banner with the rider's final time (hh:mm:ss in the timed modes) or score centred under it, or the
  // "timeup" banner alone.
-@@ -808,7 +810,7 @@ void cOVStateHUD1P::renderFinishMessage(const tHUDDef* defs, tHUDRiderInfo* info
+@@ -808,7 +819,7 @@ void cOVStateHUD1P::renderFinishMessage(const tHUDDef* defs, tHUDRiderInfo* info
  
  
  
@@ -10575,7 +10976,7 @@ index b685d71..a2dca62 100644
  
  void cOVStateHUD1P::renderSectionStatus(float alpha, const tHUDDef* defs, cRider* rider, int flags)
  {
-@@ -854,10 +856,10 @@ void cOVStateHUD1P::renderSectionStatus(float alpha, const tHUDDef* defs, cRider
+@@ -854,10 +865,10 @@ void cOVStateHUD1P::renderSectionStatus(float alpha, const tHUDDef* defs, cRider
      mpHUDFont->setScale(one);
  }
  
@@ -10590,7 +10991,7 @@ index b685d71..a2dca62 100644
  
  // A component read by value (the const t2vect::x() and y() of the PSP build; no PS2 source name). GCC expands the
  // inline call before the other operand, so this component is loaded first.
-@@ -912,7 +914,7 @@ void cOVStateHUD1P::renderMissionIndicator(const tHUDDef* defs)
+@@ -912,7 +923,7 @@ void cOVStateHUD1P::renderMissionIndicator(const tHUDDef* defs)
      mpHUDFont->setScale(1.0f, 1.0f);
  }
  
@@ -10599,7 +11000,7 @@ index b685d71..a2dca62 100644
  
  void cOVStateHUD1P::renderSpeed(const tHUDDef* defs, cRider* rider, int flags)
  {
-@@ -963,9 +965,9 @@ void cOVStateHUD1P::renderSpeed(const tHUDDef* defs, cRider* rider, int flags)
+@@ -963,9 +974,9 @@ void cOVStateHUD1P::renderSpeed(const tHUDDef* defs, cRider* rider, int flags)
  
  // The big radio text colours: lines past the song lines, the first line and the other song lines (runtime-initialised
  // tARGB globals in .bss, descriptive names).
@@ -10612,7 +11013,7 @@ index b685d71..a2dca62 100644
  
  // Draws the big radio box at HUD element 60: the background (the left, middle and right pieces of mpGenTexElem[20]
  // to [22]), sliding in while mBigRadioBkgdAnimFrame is under 1, then the text lines, the first one in the HUD
-@@ -994,7 +996,7 @@ void cOVStateHUD1P::renderBigRadio(const tHUDDef* defs, bool sideways)
+@@ -994,7 +1005,7 @@ void cOVStateHUD1P::renderBigRadio(const tHUDDef* defs, bool sideways)
          float k = 1.0f - mBigRadioBkgdAnimFrame;
          k = k * k;
          if (sideways) {
@@ -12164,8 +12565,47 @@ index 84c781f..05ebbc1 100644
      /* 0xB0 */ cGFEventStartState mEventStartState;
      /* 0xD0 */ cGFPreEventState mPreEventState;
      /* 0xE0 */ cGFGateState mGateState;
+diff --git a/src/main/gamemode.cpp b/src/main/gamemode.cpp
+index 3e36a63..6f39c46 100644
+--- a/src/main/gamemode.cpp
++++ b/src/main/gamemode.cpp
+@@ -118,6 +118,7 @@ void cGameModeMan::initGameMode(int gameEvent)
+ {
+     cBENewRaceInterface* newRace = static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace));
+     aHandler[iCurrModeHandler]->purge();
++    port_choose_riders();
+     iCurrentGameEvent = gameEvent;
+     iCurrentGamePath = newRace->getGamePath();
+     if (iCurrentGamePath == 2) {
+@@ -192,7 +193,7 @@ void cGameModeMan::riderDNF(int rider)
+ void cGameModeMan::restartHeat()
+ {
+     aHandler[iCurrModeHandler]->init();
+-    for (int i = 0; i < 6; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         bGiveUp[i] = false;
+     }
+ }
+@@ -310,7 +311,7 @@ void cGameModeMan::readFromReplayFrame(cReplayFramePtr* frame)
+ 
+ void cGameModeMan::sortScores(int count)
+ {
+-    for (int i = 0; i < 10; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         cGameModeMan::iRanking[i] = i;
+         cGameModeMan::iCharRank[i] = i;
+     }
+@@ -320,7 +321,7 @@ void cGameModeMan::sortScores(int count)
+ 
+ void cGameModeMan::sortTimes(int count)
+ {
+-    for (int i = 0; i < 10; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         cGameModeMan::iRanking[i] = i;
+         cGameModeMan::iCharRank[i] = i;
+     }
 diff --git a/src/main/gamemodehandler.cpp b/src/main/gamemodehandler.cpp
-index e67df7a..8d80d82 100644
+index e67df7a..6f98fd0 100644
 --- a/src/main/gamemodehandler.cpp
 +++ b/src/main/gamemodehandler.cpp
 @@ -370,12 +370,12 @@ int cGMFreestyleHandler::getHeatScore(int aiIndex, int heat)
@@ -12183,6 +12623,33 @@ index e67df7a..8d80d82 100644
  }
  
  void cGMMPSlopeHandler::init()
+@@ -521,7 +521,7 @@ void cGMRaceHandler::init()
+         cGameModeHandler::pManager->iNextHeat = 2;
+         cGameModeHandler::pManager->iRestoreHeat = 2;
+         memset(cGameModeMan::uiFinalScores, 9, sizeof(cGameModeMan::uiFinalScores));
+-        memset(cGameModeMan::iRanking, 0, 40);
++        memset(cGameModeMan::iRanking, 0, sizeof(cGameModeMan::iRanking));
+         memset(uiTime[1], 9, sizeof(uiTime[1]));
+         cGameModeHandler::pManager->uiTimeLimit = 0;
+         cGameModeHandler::pManager->bIsEventDone = false;
+@@ -533,7 +533,7 @@ void cGMRaceHandler::init()
+         bHeat3Ready = 0;
+         break;
+     case 3:
+-        cGameModeHandler::pManager->iNumberAI = 5;
++        cGameModeHandler::pManager->iNumberAI = singleEvent != kGAMEPATH_WORLDCIRCUIT ? port_ai_riders() : 5;
+         cGameModeHandler::pManager->iSimAI = 0;
+         cGameModeHandler::pManager->bIsLastHeat = true;
+         if (bHeat3Ready == 0) {
+@@ -556,7 +556,7 @@ void cGMRaceHandler::init()
+         cGameModeHandler::pManager->iNextHeat = 3;
+         cGameModeHandler::pManager->iRestoreHeat = 3;
+         memset(cGameModeMan::uiFinalScores, 9, sizeof(cGameModeMan::uiFinalScores));
+-        memset(cGameModeMan::iRanking, 9, 40);
++        memset(cGameModeMan::iRanking, 9, sizeof(cGameModeMan::iRanking));
+         memset(uiTime[2], 9, sizeof(uiTime[2]));
+         cGameModeHandler::pManager->uiTimeLimit = 0;
+         cGameModeHandler::pManager->bIsEventDone = false;
 @@ -613,7 +613,7 @@ void cGMRaceHandler::setHeatRoster()
      int human = players->getHumanRider(false);
      int humanChar = players->getRiderCharID(human);
@@ -12192,6 +12659,109 @@ index e67df7a..8d80d82 100644
      for (int i = 0; i < 6; i++) {
          int character = iHeatRoster[heat][i];
          if (character >= 10) {
+@@ -627,6 +627,12 @@ void cGMRaceHandler::setHeatRoster()
+             cGameModeHandler::pManager->iCheatCharacters[i] = humanCheat;
+         }
+     }
++    // PORT: anyone for the riders past the sixth.
++    for (int i = 6; i <= port_ai_riders(); i++) {
++        int character = GMrand() % 17;
++        cGameModeHandler::pManager->iCheatCharacters[i] = character >= 10 ? character : 0;
++        cGameModeHandler::pManager->iCharacters[i] = character >= 10 ? humanChar : character;
++    }
+ }
+ 
+ // Records the rider's time for this heat. When the player finishes, the riders still racing get estimated
+@@ -656,7 +662,7 @@ void cGMRaceHandler::raceFinish(int aiIndex)
+             }
+             cGameModeMan::uiFinalScores[i] = uiTime[heat][i];
+         }
+-        cGameModeHandler::pManager->sortTimes(10);
++        cGameModeHandler::pManager->sortTimes(PORT_MAX_RIDERS);
+         cGameModeHandler::pManager->iRestoreHeat = cGameModeHandler::pManager->iNextHeat;
+         if (cGameModeMan::iRanking[human] < 3) {
+             cGameModeHandler::pManager->iNextHeat = cGameModeHandler::pManager->iHeatNum + 1;
+@@ -782,7 +788,7 @@ void cGMCommonBase::raceFinish(int aiIndex)
+             }
+             cGameModeMan::uiFinalScores[i] = uiTime[i];
+         }
+-        cGameModeHandler::pManager->sortTimes(10);
++        cGameModeHandler::pManager->sortTimes(PORT_MAX_RIDERS);
+         if (cGameModeMan::iRanking[aiIndex] >= 3) {
+             SSXApp->Game->getAI()->getRider(aiIndex)->ShouldCelebrateAtFinish = 0;
+         }
+@@ -1009,7 +1015,7 @@ void cGMRivalTimeHandler::raceFinish(int aiIndex)
+     if (SSXApp->getGame()->getAI()->isRaceFinished() && SSXApp->getGame()->getAI()->getRider(aiIndex)->isHuman()) {
+         cBENewRaceInterface* race = static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace));
+         if (race->getGamePath() == kGAMEPATH_MULTIPLAYER) {
+-            cGameModeHandler::pManager->sortTimes(10);
++            cGameModeHandler::pManager->sortTimes(PORT_MAX_RIDERS);
+             cGameModeHandler::pManager->bAreResultsLocked = true;
+             int winner = 1;
+             if (cGameModeMan::uiFinalScores[0] < cGameModeMan::uiFinalScores[1]) {
+@@ -1027,7 +1033,7 @@ void cGMRivalTimeHandler::raceFinish(int aiIndex)
+             int human = static_cast<cBENewPlayerInterface*>(cBE::getBE()->getInterface(kInt_Newplayer))
+                             ->getHumanRider(false);
+             cGameModeHandler::pManager->bAreResultsLocked = true;
+-            cGameModeHandler::pManager->sortTimes(10);
++            cGameModeHandler::pManager->sortTimes(PORT_MAX_RIDERS);
+             if (cGameModeMan::iRanking[human] == 0 && !SSXApp->getGame()->getAI()->getRider(aiIndex)->DidNotFinish) {
+                 SSXApp->getGame()->getAI()->getRider(aiIndex)->ShouldCelebrateAtFinish = 1;
+                 cGameModeHandler::pManager->Unknown84 = 1;
+diff --git a/src/main/gamemodeman.h b/src/main/gamemodeman.h
+index ae7f53d..46dbb0e 100644
+--- a/src/main/gamemodeman.h
++++ b/src/main/gamemodeman.h
+@@ -72,8 +72,8 @@ public:
+     /* 0x04 */ char Unknown04[4];
+     /* 0x08 */ int bHeat2Ready;
+     /* 0x0C */ int bHeat3Ready;
+-    /* 0x10 */ int iHeatRoster[3][6];
+-    /* 0x58 */ unsigned int uiTime[3][10]; // [heat][rider] (PSP [62][3])
++    /* 0x10 */ int iHeatRoster[3][PORT_MAX_RIDERS];
++    /* 0x58 */ unsigned int uiTime[3][PORT_MAX_RIDERS]; // [heat][rider] (PSP [62][3])
+ };
+ 
+ // The base of the timed race modes (PSP name). Only what decompiled code uses is declared.
+@@ -81,7 +81,7 @@ class cGMCommonBase : public cGameModeHandler {
+ public:
+     virtual void raceFinish(int aiIndex);
+ 
+-    /* 0x4 */ unsigned int uiTime[10]; // PSP keeps it in the derived classes
++    /* 0x4 */ unsigned int uiTime[PORT_MAX_RIDERS]; // PSP keeps it in the derived classes
+ };
+ 
+ // The multiplayer race rules (PSP name; identified by its overrides and size, 0x2C with ten times where the
+@@ -234,13 +234,13 @@ public:
+     int getTimeLimitSec() const { return (unsigned int)(uiTimeLimit * (1.0f / 60.0f)); } // PSP name
+ 
+     static cGameModeMan* instance;
+-    static unsigned int uiFinalScores[10];
++    static unsigned int uiFinalScores[PORT_MAX_RIDERS];
+     // PSP names (62 entries each there).
+-    static int iCharRank[10]; // sortScores/sortTimes order it by score or time
+-    static int iRanking[10]; // ordered by iCharRank (cmpRanks); the results screens read a medal 0-2 from it
+-    static bool bDidNotFinish[10];
++    static int iCharRank[PORT_MAX_RIDERS]; // sortScores/sortTimes order it by score or time
++    static int iRanking[PORT_MAX_RIDERS]; // ordered by iCharRank (cmpRanks); the results screens read a medal 0-2 from it
++    static bool bDidNotFinish[PORT_MAX_RIDERS];
+     static cGameModeHandler* aHandler[10];
+-    static bool bGiveUp[6]; // 4 in the PSP build
++    static bool bGiveUp[PORT_MAX_RIDERS]; // 4 in the PSP build
+ 
+     /* 0x00 */ int iHeatNum; // PSP 0x218
+     /* 0x04 */ int iCurrModeHandler; // PSP 0x0
+@@ -248,8 +248,8 @@ public:
+     /* 0x0C */ int iCurrentGamePath;
+     /* 0x10 */ int iNumberAI;
+     /* 0x14 */ int iSimAI;
+-    /* 0x18 */ int iCharacters[10]; // 62 in the PSP build
+-    /* 0x40 */ int iCheatCharacters[10]; // 62 in the PSP build
++    /* 0x18 */ int iCharacters[PORT_MAX_RIDERS]; // 62 in the PSP build
++    /* 0x40 */ int iCheatCharacters[PORT_MAX_RIDERS]; // 62 in the PSP build
+     /* 0x68 */ int iLocation; // PSP 0x224
+     /* 0x6C */ int iNextLocation; // PSP 0x228
+     /* 0x70 */ int iNextHeat; // PSP 0x21C
 diff --git a/src/main/gamerender.cpp b/src/main/gamerender.cpp
 index 3f01f27..92cbbc3 100644
 --- a/src/main/gamerender.cpp
@@ -15853,7 +16423,7 @@ index 9541606..366f888 100644
  
  #endif /* RENDER_BXPS2INTC_H */
 diff --git a/src/render/bxps2tex.cpp b/src/render/bxps2tex.cpp
-index 3b9b2ea..a15d2c2 100644
+index 3b9b2ea..e8a03dd 100644
 --- a/src/render/bxps2tex.cpp
 +++ b/src/render/bxps2tex.cpp
 @@ -53,7 +53,7 @@ static inline int texLevelSize(const tPS2TexInfo* info, int level)
@@ -15865,6 +16435,22 @@ index 3b9b2ea..a15d2c2 100644
      0x0000000000000000, 0x1100000000000000, 0x0000000000000000, 0x5000000100000000,
      0x1000000000008000, 0x000000000000000E, 0x0000000000000000, 0x1300000000000000,
      0x0000000000000000, 0x0600000000000000, 0x0000000000000000, 0x0000000000000000,
+@@ -81,12 +81,12 @@ void tTexMemMan::init(int base, int size, tPS2TexSlot* slots)
+     mBlocks[0].mPrev = -1;
+     mBlocks[0].mNext = -1;
+     mBlocks[0].mId = -1;
+-    for (int i = 1; i < 291; i++) {
++    for (int i = 1; i < 3999; i++) {
+         mBlocks[i].mBlockAddr &= ~1;
+         mBlocks[i].mNext = i + 1;
+     }
+-    mBlocks[291].mNext = -1;
+-    for (int j = 0; j < 17; j++) {
++    mBlocks[3999].mNext = -1;
++    for (int j = 0; j < 24; j++) {
+         mBucketHeads[j].mSNext = -1;
+         mBucketHeads[j].mSPrev = -1;
+         mFreeHeads[j].mSNext = -1;
 @@ -313,14 +313,14 @@ void tTexMemMan::freeAll()
  // The bytes of scratchpad from gpScratchpadWork to its end (retail has this twice).
  static inline unsigned int scratchpadBytesLeft()
@@ -15882,6 +16468,55 @@ index 3b9b2ea..a15d2c2 100644
          u_long128 quad;
      } empty;
      empty.entries[1] = empty.entries[0] = 0xFFFFFFFF;
+@@ -333,17 +333,17 @@ void resetTextureUsage()
+     int count = scratchpadBytesLeft() / sizeof(tTexUsage);
+     int i = 0;
+     do {
+-        if (2000 - i < count) {
+-            count = 2000 - i;
++        if (16000 - i < count) {
++            count = 16000 - i;
+         }
+         storeScratchpad(&mTexStats[i], count * sizeof(tTexUsage), 2);
+         i += count;
+-    } while (i < 2000);
++    } while (i < 16000);
+ }
+ 
+ int tTexMemMan::findFree(int size)
+ {
+-    for (int bucket = INLINE_intlog2(size) - 6; bucket < 17; bucket++) {
++    for (int bucket = INLINE_intlog2(size) - 6; bucket < 24; bucket++) {
+         for (int i = mFreeHeads[bucket].mSNext; i >= 0; i = mBlocks[i].mSNext) {
+             if (mBlocks[i].mBlockSize >= size)
+                 return i;
+@@ -450,7 +450,7 @@ void tTexMemMan::evictCheapestRun(int size, int id, int id2, int frame)
+         bestCost = cost;
+     }
+ 
+-    int blocks[292];
++    int blocks[4000];
+     int count = 0;
+     int freed = 0;
+     for (int i = best; freed < size; i = mBlocks[i].mNext) {
+@@ -532,7 +532,7 @@ void cPS2TexMan::Init()
+     for (int i = 1; i >= 0; i--)
+         Unknown1F4C[i] = -1;
+     Unknown1F54 = -1;
+-    mTexMem.init(0, 0x400000, m_pTexInfo);
++    mTexMem.init(0, 0x4000000, m_pTexInfo);
+     mTexMem2.init(0, 0x1000, m_pTexInfo);
+ }
+ 
+@@ -551,7 +551,7 @@ void cPS2TexMan::InitTexInfo()
+     NumNonBindTextures = 0;
+     MEM_fill(m_pTexInfo, 0, sizeof(m_pTexInfo));
+     m_pNonBindFreeTexInfo = &m_pTexInfo[1500];
+-    for (int i = 0; i < 499; i++)
++    for (int i = 0; i < 14499; i++)
+         m_pNonBindFreeTexInfo[i].NextFree = &m_pNonBindFreeTexInfo[i + 1];
+ }
+ 
 @@ -783,24 +783,24 @@ int cPS2TexMan::AddTexture(const char* data, const char* name, unsigned int widt
          mmin = 1;
      }
@@ -16218,7 +16853,7 @@ index 3b9b2ea..a15d2c2 100644
              p += 8;
          }
 diff --git a/src/render/bxps2tex.h b/src/render/bxps2tex.h
-index 5722139..82be43b 100644
+index 5722139..170847c 100644
 --- a/src/render/bxps2tex.h
 +++ b/src/render/bxps2tex.h
 @@ -7,33 +7,33 @@
@@ -16287,6 +16922,43 @@ index 5722139..82be43b 100644
  };
  
  // One entry of the texture slot table. A free slot holds the link to the next free one.
+@@ -80,10 +80,10 @@ struct tTexUsage {
+     /* 0x4 */ int Count;
+ };
+ 
+-// Indexed by texture ID (2000 entries, as cPS2TexMan::m_pTexInfo). July 17 name (resetTextureUsage's assert
++// Indexed by texture ID (16000 entries, as cPS2TexMan::m_pTexInfo). July 17 name (resetTextureUsage's assert
+ // "!((int)mTexStats & 0xf)").
+ void resetTextureUsage(); // unnamed (bxps2tex)
+-extern tTexUsage mTexStats[2000];
++extern tTexUsage mTexStats[16000];
+ 
+ // A texture memory manager (no source name). Size 0x23F0; only what decompiled code uses is declared. The
+ // block table is used through mBlocks, which can point at its uncached address.
+@@ -111,11 +111,11 @@ struct tTexMemMan {
+     int findBlock(int id);     // the used block holding id, or -1
+     void freeTexture(int id);    // frees a texture's blocks
+ 
+-    /* 0x0000 */ tTexBlock mBlockData[292];
++    /* 0x0000 */ tTexBlock mBlockData[4000];
+     /* 0x1FF0 */ tTexBlock* mBlocks;
+     /* 0x1FF4 */ int mSize;
+-    /* 0x1FF8 */ tTexBlock mBucketHeads[17];
+-    /* 0x21D4 */ tTexBlock mFreeHeads[17];
++    /* 0x1FF8 */ tTexBlock mBucketHeads[24];
++    /* 0x21D4 */ tTexBlock mFreeHeads[24];
+     /* 0x23B0 */ tTexBlock mListHead;
+     /* 0x23CC */ tTexBlock mUnusedHead;
+     /* 0x23E8 */ tPS2TexSlot* mSlots;
+@@ -159,7 +159,7 @@ public:
+     bool IsValidTexture(int id)
+     {
+         if (id >= 0) {
+-            if (id < 2000) {
++            if (id < 16000) {
+                 return m_pTexInfo[id].pTexInfo != 0;
+             }
+             return false;
 @@ -176,20 +176,20 @@ public:
      void UnlockTexture(int id); // descriptive name
      void RemoveTexture(int id); // frees a texture's slot and memory
@@ -16315,6 +16987,15 @@ index 5722139..82be43b 100644
      void ClearActiveTextures(); // unnamed: sets Unknown1F4C and Unknown1F54 to -1
      void EvictTexture(int id); // descriptive name
      void SetTextureFilter(int id, int mmin, int mmag, int l, int k); // sets the texture's TEX1 filtering
+@@ -198,7 +198,7 @@ public:
+     // "!m_pTexInfo[texid].pTexInfo", "m_pNonBindFreeTexInfo"), at the same offsets there.
+     /* 0x0 */ int m_iNumBindTextures;
+     /* 0x4 */ int NumNonBindTextures;
+-    /* 0x0008 */ tPS2TexSlot m_pTexInfo[2000];
++    /* 0x0008 */ tPS2TexSlot m_pTexInfo[16000];
+     /* 0x1F48 */ tPS2TexSlot* m_pNonBindFreeTexInfo; // the head of the free list
+     /* 0x1F4C */ int Unknown1F4C[2];
+     /* 0x1F54 */ int Unknown1F54;
 diff --git a/src/render/dmautil.cpp b/src/render/dmautil.cpp
 index e4c30f8..5d3a12c 100644
 --- a/src/render/dmautil.cpp
@@ -16705,6 +17386,23 @@ index 8ed55c4..b96e00e 100644
  }
  
  // Draws a cubic as a strip of count points through RenderLineStrip: point i is (t^3, t^2, t, 1) times the matrix at
+diff --git a/src/render/graphicsman.h b/src/render/graphicsman.h
+index 36d972b..9363d65 100644
+--- a/src/render/graphicsman.h
++++ b/src/render/graphicsman.h
+@@ -17,9 +17,9 @@ enum eRenderStateQueryId {
+     eRSPlayer3 = 3,
+     eRSPlayer4 = 4,
+     eRSPlayer5 = 5,
+-    eRSCamera0 = 6,
+-    eRSCamera1 = 7,
+-    kNumRenderStateQueryIds = 8,
++    eRSCamera0 = PORT_MAX_RIDERS,
++    eRSCamera1 = PORT_MAX_RIDERS + 1,
++    kNumRenderStateQueryIds = PORT_MAX_RIDERS + 2,
+ };
+ 
+ // The textures of a draw state (PSP name; the PS2 has two ids). Size 0x4.
 diff --git a/src/render/mdfblendedmatrix.h b/src/render/mdfblendedmatrix.h
 index b405396..4f6790a 100644
 --- a/src/render/mdfblendedmatrix.h
@@ -20541,7 +21239,7 @@ index 541e9f9..f9fe67d 100644
  
  // 94.53%: same logic; register allocation differs (retail keeps the return slot in s0, a 0x10 bigger frame).
 diff --git a/src/render/ps2graphicsman.h b/src/render/ps2graphicsman.h
-index 28bdc4e..6a4c9ba 100644
+index 28bdc4e..827e467 100644
 --- a/src/render/ps2graphicsman.h
 +++ b/src/render/ps2graphicsman.h
 @@ -82,38 +82,38 @@ struct tLightMats;
@@ -20691,6 +21389,21 @@ index 28bdc4e..6a4c9ba 100644
      int GetBufferBlocks(int width, int height, int psm1, int psm2, int zpsm); // GS memory for the buffers, in blocks
      bool IsFrameReady();
      bool IsFlipIdle();
+@@ -435,11 +435,11 @@ public:
+     /* 0x13E8 */ t4Matrix* BlendedMatrixBuffer; // descriptive: where GenerateBlendedMatrices writes when given no output (the scratchpad, Init)
+     // PSP and July 17 names (assert "mNumShdw < kMaxShadow" in AddProjectiveTexture; GetNumProjTextures returns it).
+     /* 0x13EC */ int mNumShdw;
+-    /* 0x13F0 */ tShdwRend mShdwRend[8];
++    /* 0x13F0 */ tShdwRend mShdwRend[PORT_MAX_RIDERS + 8];
+     /* 0x18F0 */ cPS2DeferManager* mpDeferMan; // GetDeferMan in the July 17 prototype (next to the texture manager)
+     /* 0x18F4 */ cPS2TexMan* mTexMan; // July 17 asserts "mTexMan->GetTextureWidth(iTexId) == pShp->width" (its 0xD24, next to the defer manager)
+-    /* 0x18F8 */ int TextureUsed[2000];
+-    /* 0x3838 */ int TextureUsedSaved[2000];
++    /* 0x18F8 */ int TextureUsed[16000];
++    /* 0x3838 */ int TextureUsedSaved[16000];
+     /* 0x5778 */ char Unknown5778[0x8];
+     // The view state from ViewMatrix to ScreenOffset is read as one block by cPS2DeferManager::SelectViewState
+     // (as a tDeferViewState) and saved in sViewportStack by PushViewport.
 @@ -470,66 +470,57 @@ public:
      /* 0x59E8 */ int FilterEnabled; // descriptive: the July 17 inlines EnableFilter and DisableFilter set it
      /* 0x59EC */ unsigned int RGBScale[3]; // descriptive: an RGB scale, 128 is 1.0 (SetRGBScale/GetRGBScale)
@@ -21843,7 +22556,7 @@ index f5fcd77..85f91bd 100644
  
  // Out-of-line copies in inline/datamanager_2847A8 (#pragma implementation).
 diff --git a/src/scripter/scriptdbobject.cpp b/src/scripter/scriptdbobject.cpp
-index 201f005..8d8b922 100644
+index 201f005..4056608 100644
 --- a/src/scripter/scriptdbobject.cpp
 +++ b/src/scripter/scriptdbobject.cpp
 @@ -4,12 +4,14 @@
@@ -21863,6 +22576,87 @@ index 201f005..8d8b922 100644
  char D_004A34E0[] = "buffer";
  
  cBXScriptEngine* cBXScriptEngine::mpScriptEngine = 0;
+@@ -18,10 +20,10 @@ cBXScriptEngine* cBXScriptEngine::mpScriptEngine = 0;
+ cScriptDatabaseObject::cScriptDatabaseObject()
+ {
+     mpDatabaseObject = this;
+-    for (int i = 0; i < 20; i++) {
++    for (int i = 0; i < 200; i++) {
+         mpObjectDatabase[i] = 0;
+     }
+-    for (int i = 0; i < 30; i++) {
++    for (int i = 0; i < 300; i++) {
+         mEntityDatabase[i].pEntity = 0;
+         mEntityDatabase[i].objID = -1;
+         mEntityDatabase[i].playerID = -1;
+@@ -36,12 +38,12 @@ cScriptDatabaseObject::~cScriptDatabaseObject()
+     mpDatabaseObject = 0;
+ }
+ 
+-// Stores the object in the first free slot and files its entities under it. Returns the object's ID (20
++// Stores the object in the first free slot and files its entities under it. Returns the object's ID (200
+ // when the database is full).
+ int cScriptDatabaseObject::AddObject(cScriptObject* pObject)
+ {
+     int objID;
+-    for (objID = 0; objID < 20; objID++) {
++    for (objID = 0; objID < 200; objID++) {
+         if (mpObjectDatabase[objID] == 0) {
+             mpObjectDatabase[objID] = pObject;
+             break;
+@@ -71,7 +73,7 @@ bool cScriptDatabaseObject::RemoveObject(int objID)
+ 
+ void cScriptDatabaseObject::RemoveObjectAll()
+ {
+-    for (int i = 0; i < 20; i++) {
++    for (int i = 0; i < 200; i++) {
+         if (mpObjectDatabase[i] != 0) {
+             RemoveObject(i);
+         }
+@@ -134,11 +136,11 @@ cScriptObject* cScriptDatabaseObject::GetObject(int objID)
+     return mpObjectDatabase[objID];
+ }
+ 
+-// Files the entity under the object in the first free record and returns its database ID (30 when full).
++// Files the entity under the object in the first free record and returns its database ID (300 when full).
+ int cScriptDatabaseObject::AddEntity(int objID, cScriptEntity* pEntity)
+ {
+     int i;
+-    for (i = 0; i < 30; i++) {
++    for (i = 0; i < 300; i++) {
+         tScriptEntityRecord* record = &mEntityDatabase[i];
+         if (record->pEntity == 0) {
+             record->objID = objID;
+@@ -200,12 +202,12 @@ void cScriptDatabaseObject::MarkEntityAsUnreserved(cScriptEntity* pEntity)
+ }
+ 
+ // Lists up to maxEntities entities that aren't in use and aren't reserved for another player. The PSP build's
+-// shape: the record is indexed at the top of a plain 30-pass loop, the count test breaks out and each check
++// shape: the record is indexed at the top of a plain 300-pass loop, the count test breaks out and each check
+ // continues.
+ int cScriptDatabaseObject::GetAvailableEntities(int playerID, cScriptEntity** pEntities, int maxEntities)
+ {
+     int count = 0;
+-    for (int i = 0; i < 30; i++) {
++    for (int i = 0; i < 300; i++) {
+         tScriptEntityRecord* record = &mEntityDatabase[i];
+         if (count == maxEntities) {
+             break;
+diff --git a/src/scripter/scriptdbobject.h b/src/scripter/scriptdbobject.h
+index e3294fa..29caace 100644
+--- a/src/scripter/scriptdbobject.h
++++ b/src/scripter/scriptdbobject.h
+@@ -47,8 +47,8 @@ public:
+ 
+     static cScriptDatabaseObject* mpDatabaseObject;
+ 
+-    /* 0x000 */ cScriptObject* mpObjectDatabase[20];
+-    /* 0x050 */ tScriptEntityRecord mEntityDatabase[30];
++    /* 0x000 */ cScriptObject* mpObjectDatabase[200];
++    /* 0x050 */ tScriptEntityRecord mEntityDatabase[300];
+     // vtable pointer at 0x2A8
+ };
+ 
 diff --git a/src/scripter/ssxscriptengine.cpp b/src/scripter/ssxscriptengine.cpp
 index 22a1e6d..e1c5dbb 100644
 --- a/src/scripter/ssxscriptengine.cpp
@@ -26490,7 +27284,7 @@ index 07f56da..1b328c3 100644
  }
  
 diff --git a/src/sound/ssxSFX.cpp b/src/sound/ssxSFX.cpp
-index 1b053ad..1194e07 100644
+index 1b053ad..97a56ff 100644
 --- a/src/sound/ssxSFX.cpp
 +++ b/src/sound/ssxSFX.cpp
 @@ -326,7 +326,7 @@ void cSSXAudio::StopRiderSound(cRider* rider)
@@ -26511,7 +27305,76 @@ index 1b053ad..1194e07 100644
      if (mTurboRef > 0) {
          GetStreamSys()->BANKMONITOR_StopHandle(mTurboHandle, 0.0f, MONITOR_BANK);
          mTurboRef = 0;
-@@ -875,7 +875,7 @@ void cSSXAudio::ResetLift()
+@@ -409,6 +409,27 @@ void cSSXAudio::HandleGlide(cBankMonitorInstance* instance, float value)
+     instance->PitchUpdate(pitch);
+ }
+ 
++// PORT: how loud each computer rider is, so that a crowd of them is as loud as the PS2's five: less, the more
++// of them are near the camera.
++static float crowdVolume(cSSXAudio* audio)
++{
++    static int lastTick = -1;
++    static float volume = 1.0f;
++    cAI* ai = cAudioInterface::getAI();
++    if (ai->getAITick() != lastTick) {
++        lastTick = ai->getAITick();
++        int near = 0;
++        for (int i = 0; i < ai->getNumRiders(); i++) {
++            cRider* rider = ai->getRider(i);
++            if (rider && rider->isComputer() && audio->CameraInRange(rider->getPosition(), 50.0f) >= 0) {
++                near++;
++            }
++        }
++        volume = near > 5 ? EA::Math::fSqrt(5.0f / near) : 1.0f;
++    }
++    return volume;
++}
++
+ // The computer riders' glide loop: only on the ground or a rail, with no wipeout check.
+ void cSSXAudio::HandleAIGlide(cBankMonitorInstance* instance, float value)
+ {
+@@ -432,6 +453,7 @@ void cSSXAudio::HandleAIGlide(cBankMonitorInstance* instance, float value)
+     if (paused) {
+         vol = 0;
+     }
++    vol = static_cast<int>(vol * crowdVolume(this));
+     instance->UpdateVol(vol);
+     instance->PitchUpdate(pitch);
+ }
+@@ -838,7 +860,7 @@ void cSSXAudio::LiftWithAirTime(cRider* rider)
+ // Plays the lift sound for each rider that still needs it; a slot without a rider is cleared.
+ void cSSXAudio::UpdateLift()
+ {
+-    for (int i = 0; i < 6; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         if (mNeedLift[i] && i < cAudioInterface::getAI()->getNumRiders()) {
+             cRider* rider = cAudioInterface::getAI()->getRider(i);
+             if (rider) {
+@@ -854,7 +876,7 @@ void cSSXAudio::UpdateLift()
+ 
+ bool cSSXAudio::GetNeedLift(int index)
+ {
+-    if (index < 6) {
++    if (index < PORT_MAX_RIDERS) {
+         return mNeedLift[index];
+     }
+     return false;
+@@ -862,20 +884,20 @@ bool cSSXAudio::GetNeedLift(int index)
+ 
+ void cSSXAudio::SetNeedLift(int index, bool needLift)
+ {
+-    if (index < 6) {
++    if (index < PORT_MAX_RIDERS) {
+         mNeedLift[index] = needLift;
+     }
+ }
+ 
+ void cSSXAudio::ResetLift()
+ {
+-    for (int i = 5; i >= 0; i--) {
++    for (int i = PORT_MAX_RIDERS - 1; i >= 0; i--) {
+         mNeedLift[i] = false;
+     }
  }
  
  // A rider landed. For the rider being listened to the crowd reacts to the landing speed; the landing sound for
@@ -26520,7 +27383,17 @@ index 1b053ad..1194e07 100644
  // from the rider's last landing speed.
  void cSSXAudio::Land(cRider* rider, float speed)
  {
-@@ -919,10 +919,10 @@ void cSSXAudio::Land(cRider* rider, float speed)
+@@ -912,6 +934,9 @@ void cSSXAudio::Land(cRider* rider, float speed)
+     if (vol < 0) {
+         vol = 0;
+     }
++    if (rider->isComputer()) {
++        vol = static_cast<int>(vol * crowdVolume(this));
++    }
+     int patch;
+     if (rider->isLocalHuman()) {
+         patch = Surface(rider) * 8 + 1;
+@@ -919,10 +944,10 @@ void cSSXAudio::Land(cRider* rider, float speed)
          patch = Surface(rider) * 8 + 5;
      }
      SNDSYS_entercritical();
@@ -26533,7 +27406,7 @@ index 1b053ad..1194e07 100644
      }
      bool twoPlayer = false;
      if (rider->isLocalHuman()) {
-@@ -941,7 +941,7 @@ void cSSXAudio::Land(cRider* rider, float speed)
+@@ -941,7 +966,7 @@ void cSSXAudio::Land(cRider* rider, float speed)
          GetStreamSys()->mTwoPlayerPan[GetStreamSys()->mInst] = true;
          GetStreamSys()->mTwoPlayerSide[GetStreamSys()->mInst] = rider->ViewIndex;
      }
@@ -26542,7 +27415,7 @@ index 1b053ad..1194e07 100644
  }
  
  // Plays the pause sound: the one cBankSys virtual (slot 1), with both arguments 0.
-@@ -1066,13 +1066,10 @@ void cSSXAudio::PlayHistoryUpdate()
+@@ -1066,13 +1091,10 @@ void cSSXAudio::PlayHistoryUpdate()
  // Adds an entry, first dropping (and stopping) the oldest when the history is full.
  void cSSXAudio::PlayHistoryAdd(int instance, int handle, int time, int unknown, int mesh)
  {
@@ -26560,7 +27433,7 @@ index 1b053ad..1194e07 100644
      mPlayHistory.Push(instance);
      mPlayHistory.Push(handle);
      mPlayHistory.Push(time);
-@@ -1136,7 +1133,7 @@ void cSSXAudio::CollisionSound(const cRider* rider, tInstanceRecord* inst, int m
+@@ -1136,7 +1158,7 @@ void cSSXAudio::CollisionSound(const cRider* rider, tInstanceRecord* inst, int m
      if (CameraInRange(being->getPosition(), 100.0f) < 0) {
          return;
      }
@@ -26569,7 +27442,7 @@ index 1b053ad..1194e07 100644
          return;
      }
      int vol = (int)TABLE_Scale(0, ~being->getVelocity());
-@@ -1154,11 +1151,11 @@ void cSSXAudio::CollisionSound(const cRider* rider, tInstanceRecord* inst, int m
+@@ -1154,11 +1176,11 @@ void cSSXAudio::CollisionSound(const cRider* rider, tInstanceRecord* inst, int m
      if (sounds[mesh]) {
          sounds = &sounds[mesh];
      }
@@ -26583,7 +27456,37 @@ index 1b053ad..1194e07 100644
  }
  
  // The rider being listened to wiped out: the crowd reacts to how much boost was lost.
-@@ -1337,7 +1334,7 @@ void cSSXAudio::WipeoutTumbleStart(cWipeoutControl* control)
+@@ -1209,6 +1231,9 @@ void cSSXAudio::WipeoutHit(cRider* rider)
+     if (vol < 0) {
+         vol = 0;
+     }
++    if (rider->isComputer()) {
++        vol = static_cast<int>(vol * crowdVolume(this));
++    }
+     int bank = 0;
+     int patch;
+     eSurfaceType surface = rider->SurfaceType;
+@@ -1263,6 +1288,9 @@ void cSSXAudio::WipeoutSlideStart(cWipeoutControl* wipeout)
+     if (vol < 0) {
+         vol = 0;
+     }
++    if (wipeout->isComputer()) {
++        vol = static_cast<int>(vol * crowdVolume(this));
++    }
+     int patch = 0x33; // the PSP uses 0x54
+     bool twoPlayer = false;
+     if (wipeout->isLocalHuman()) {
+@@ -1322,6 +1350,9 @@ void cSSXAudio::WipeoutTumbleStart(cWipeoutControl* control)
+     if (vol < 0) {
+         vol = 0;
+     }
++    if (control->isComputer()) {
++        vol = static_cast<int>(vol * crowdVolume(this));
++    }
+     int bank = 0;
+     int patch = 0x34;
+     bool twoPlayer = false;
+@@ -1337,7 +1368,7 @@ void cSSXAudio::WipeoutTumbleStart(cWipeoutControl* control)
      GetStreamSys()->OPTS_Position(&control->Orientation.P);
      GetStreamSys()->OPTS_Viewport(GetClosestCamera(control));
      GetStreamSys()->OPTS_Ptr(control);
@@ -26592,7 +27495,7 @@ index 1b053ad..1194e07 100644
      GetStreamSys()->OPTS_CloseOnEnd(false);
      if (twoPlayer) {
          GetStreamSys()->mTwoPlayerPan[GetStreamSys()->mInst] = true;
-@@ -1378,7 +1375,7 @@ void cSSXAudio::WorldSound(tInstanceRecord* inst, int sound)
+@@ -1378,7 +1409,7 @@ void cSSXAudio::WorldSound(tInstanceRecord* inst, int sound)
      if (Unknown62A8 >= 0) {
          return;
      }
@@ -26601,7 +27504,7 @@ index 1b053ad..1194e07 100644
          return;
      }
      int maxVol = 80;
-@@ -1406,7 +1403,7 @@ void cSSXAudio::WorldSound(tInstanceRecord* inst, int sound)
+@@ -1406,7 +1437,7 @@ void cSSXAudio::WorldSound(tInstanceRecord* inst, int sound)
      GetStreamSys()->OPTS_Viewport(GetClosestCamera(&pos));
      GetStreamSys()->OPTS_MapToMaxVol(maxVol);
      int handle = SFX_End();
@@ -26610,7 +27513,7 @@ index 1b053ad..1194e07 100644
  }
  
  // Attaches a looping bank sound to a world instance (at its root transform, one of its animated meshes, or
-@@ -1430,21 +1427,24 @@ void cSSXAudio::AttachSound(tInstanceRecord* inst, int sound, int mesh)
+@@ -1430,21 +1461,24 @@ void cSSXAudio::AttachSound(tInstanceRecord* inst, int sound, int mesh)
          return;
      }
      int i;
@@ -26639,7 +27542,7 @@ index 1b053ad..1194e07 100644
      }
      AttachedSounds[i].inst = inst;
      if (mesh == -1) {
-@@ -1492,7 +1492,7 @@ void cSSXAudio::AttachSound(tInstanceRecord* inst, int sound, int mesh)
+@@ -1492,7 +1526,7 @@ void cSSXAudio::AttachSound(tInstanceRecord* inst, int sound, int mesh)
  // Stops the sound attached to the instance. mesh is not looked at.
  void cSSXAudio::DetachSound(tInstanceRecord* inst, int soundId, int mesh)
  {
@@ -26648,7 +27551,7 @@ index 1b053ad..1194e07 100644
          if (AttachedSounds[i].used == true && AttachedSounds[i].inst == inst && AttachedSounds[i].patch == soundId) {
              GetStreamSys()->BANKMONITOR_StopHandle(AttachedSounds[i].handle, 0.0f, MONITOR_BANK);
              AttachedSounds[i].used = false;
-@@ -1505,7 +1505,7 @@ void cSSXAudio::InitAttachedSounds()
+@@ -1505,7 +1539,7 @@ void cSSXAudio::InitAttachedSounds()
  {
      int i;
  
@@ -26657,7 +27560,7 @@ index 1b053ad..1194e07 100644
          AttachedSounds[i].used = false;
      }
  }
-@@ -1514,7 +1514,7 @@ void cSSXAudio::InitAttachedSounds()
+@@ -1514,7 +1548,7 @@ void cSSXAudio::InitAttachedSounds()
  // no active node any more is stopped.
  void cSSXAudio::UpdateAttachedSounds()
  {
@@ -26666,7 +27569,7 @@ index 1b053ad..1194e07 100644
          if (AttachedSounds[i].used == true) {
              cInstanceNode* node = AttachedSounds[i].inst->m_pActiveNode;
              if (node == 0) {
-@@ -1532,12 +1532,13 @@ void cSSXAudio::UpdateAttachedSounds()
+@@ -1532,12 +1566,13 @@ void cSSXAudio::UpdateAttachedSounds()
              }
          }
      }
@@ -26681,7 +27584,7 @@ index 1b053ad..1194e07 100644
          if (AttachedSounds[i].used == true) {
              GetStreamSys()->BANKMONITOR_StopHandle(AttachedSounds[i].handle, 0.0f, MONITOR_BANK);
              AttachedSounds[i].used = false;
-@@ -1630,7 +1631,7 @@ void cSSXAudio::TurboOn(cRider* rider, bool on)
+@@ -1630,7 +1665,7 @@ void cSSXAudio::TurboOn(cRider* rider, bool on)
      }
      if (rider->isLocalHuman()) {
          GetStreamSys()->MONITOR_DestroyAll(
@@ -26690,7 +27593,7 @@ index 1b053ad..1194e07 100644
          int loopPatch = 122;
          if (mTurboRef == 0) {
              static_cast<cBankSys*>(this)->SFX_Begin(0, loopPatch);
-@@ -1672,7 +1673,7 @@ void cSSXAudio::TurboDeny(cRider* rider)
+@@ -1672,7 +1707,7 @@ void cSSXAudio::TurboDeny(cRider* rider)
      }
      if (rider->isLocalHuman()) {
          GetStreamSys()->MONITOR_DestroyAll(
@@ -26699,7 +27602,7 @@ index 1b053ad..1194e07 100644
          static_cast<cBankSys*>(this)->SFX_Begin(0, 108);
          GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_ArcadeSFX, 0));
          SFX_End();
-@@ -1702,10 +1703,10 @@ void cSSXAudio::MaxPowerEvent(cRider* rider)
+@@ -1702,10 +1737,10 @@ void cSSXAudio::MaxPowerEvent(cRider* rider)
          PlayFinishSpeech(rider, 4);
      }
      GetStreamSys()->MONITOR_DestroyAll(
@@ -26712,7 +27615,7 @@ index 1b053ad..1194e07 100644
              rider, 0, 0, 0, 0);
      }
  }
-@@ -1977,8 +1978,8 @@ void cSSXAudio::LandedMonsterCombo(cRider* rider)
+@@ -1977,8 +2012,8 @@ void cSSXAudio::LandedMonsterCombo(cRider* rider)
  }
  
  extern const char D_004A36C8[]; // ".bnk"
@@ -26723,7 +27626,7 @@ index 1b053ad..1194e07 100644
  extern const char D_00482DC8[]; // "%s%s%s%s"
  
  // The case order and returns come from the GameCube build, whose copy compiles to identical code from this source with CodeWarrior.
-@@ -2156,7 +2157,7 @@ void cSSXAudio::UpdateTimedEvent()
+@@ -2156,7 +2191,7 @@ void cSSXAudio::UpdateTimedEvent()
          if (left == 10 || left == 8 || left == 6 || left < 5) {
              GetStreamSys()->MONITOR_Create(
                  0x1C2,
@@ -26732,7 +27635,7 @@ index 1b053ad..1194e07 100644
                  GetCurrAppliedVolumePtr(keVolumeControl_ArcadeSFX, 0), 0, 0x4E, 0x7F, 0);
          }
      }
-@@ -2308,11 +2309,11 @@ void cSSXAudio::BigChallengeBegin(unsigned int missionId)
+@@ -2308,11 +2343,11 @@ void cSSXAudio::BigChallengeBegin(unsigned int missionId)
      int state = GetMusicSys()->MUSIC_GetState();
      if (state >= 1 && state <= 3) {
          GetStreamSys()->MONITOR_DestroyAll(
@@ -26747,7 +27650,7 @@ index 1b053ad..1194e07 100644
          SetMusicState(0x12);
          PickRandomSong();
          StartEventMusic(0, 0, -1, 0);
-@@ -2459,7 +2460,7 @@ void cSSXAudio::PlayWipeoutRecoverHit(cRider* rider, float percent)
+@@ -2459,7 +2494,7 @@ void cSSXAudio::PlayWipeoutRecoverHit(cRider* rider, float percent)
      }
      if (rider->isLocalHuman()) {
          int view = rider->getViewIndex();
@@ -26756,7 +27659,7 @@ index 1b053ad..1194e07 100644
          static_cast<cBankSys*>(this)->SFX_Begin(0, 95);
          GetStreamSys()->OPTS_Vol(127);
          GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_ArcadeSFX, 0));
-@@ -2538,7 +2539,7 @@ void cSSXAudio::OpenSpeechLanguage(int restart)
+@@ -2538,7 +2573,7 @@ void cSSXAudio::OpenSpeechLanguage(int restart)
      Unknown572C = mode;
      if (restart) {
          static_cast<cSpeechSys*>(this)->SPEECH_Init();
@@ -26999,7 +27902,7 @@ index 5e0626f..3cb2601 100644
      }
      return 0;
 diff --git a/src/sound/ssxaudio.h b/src/sound/ssxaudio.h
-index a7017a1..c239ee8 100644
+index a7017a1..51d012b 100644
 --- a/src/sound/ssxaudio.h
 +++ b/src/sound/ssxaudio.h
 @@ -278,7 +278,7 @@ public:
@@ -27020,11 +27923,19 @@ index a7017a1..c239ee8 100644
      int GetNumPlayLists() { return mNumPlayLists; }
      char* GetPlayListName(int index) { return mPlayListNames[index]; }
      int GetPlayListIndex() { return mPlayListIndex; }
-@@ -532,7 +532,7 @@ public:
+@@ -527,12 +527,12 @@ public:
+     // one more value and the mesh (PSP name).
+     /* 0x597C */ cCircBuffer mPlayHistory;
+     /* 0x598C */ int mRailType; // the surface Surface() uses in motion state 4 (SetRailSurface)
+-    /* 0x5990 */ float mLastCarveEdging[10]; // each rider's smoothed edging + braking (by AI index)
+-    /* 0x59B8 */ float mLastGlide[10]; // the smoothed pressure of each rider's glide (by AI index)
++    /* 0x5990 */ float mLastCarveEdging[PORT_MAX_RIDERS]; // each rider's smoothed edging + braking (by AI index)
++    /* 0x59B8 */ float mLastGlide[PORT_MAX_RIDERS]; // the smoothed pressure of each rider's glide (by AI index)
      /* 0x59E0 */ int mTurboHandle; // the looping turbo sound (PSP name)
      /* 0x59E4 */ int mTurboRef; // how many local humans have turbo on (PSP name)
-     /* 0x59E8 */ bool mNeedLift[6]; // PSP 0x1D0
+-    /* 0x59E8 */ bool mNeedLift[6]; // PSP 0x1D0
 -    /* 0x5A00 */ tAttachSoundStruct AttachedSounds[30]; // PSP 0x1E0
++    /* 0x59E8 */ bool mNeedLift[PORT_MAX_RIDERS]; // PSP 0x1D0
 +    /* 0x5A00 */ PortPool<tAttachSoundStruct, 30> AttachedSounds; // PSP 0x1E0
      /* 0x5FA0 */ cWorldPainterQuery* mpAmbienceQuery[2]; // PSP name; per view
      /* 0x5FA8 */ int mPointsLastValue;   // the last trick points, modulo 100 (PSP name, PSP 0x788)
@@ -27918,7 +28829,7 @@ index e6437c6..2d79988 100644
  
      if (mRenderSparks) {
 diff --git a/src/visualfx/boardtrailfx.cpp b/src/visualfx/boardtrailfx.cpp
-index 77368f6..2f63760 100644
+index 77368f6..381bc3e 100644
 --- a/src/visualfx/boardtrailfx.cpp
 +++ b/src/visualfx/boardtrailfx.cpp
 @@ -77,7 +77,7 @@ void cBoardTrailFX::reset()
@@ -27954,6 +28865,24 @@ index 77368f6..2f63760 100644
      BufVerts[2][prev].Position = topEdge - outerWidth + depth + depth;
      BufVerts[0][prev].Position = topEdge - innerWidth * LeftRandWidth + height;
      BufVerts[3][prev].Position = topEdge + depth;
+@@ -428,7 +428,7 @@ struct BoardTrailInfoT {
+ // RenderMultipleBoardTrails.
+ void renderBoardTrails(cBoardTrailFX** trails, int count)
+ {
+-    BoardTrailInfoT strips[16];
++    BoardTrailInfoT strips[PORT_MAX_RIDERS];
+     int numStrips = 0;
+     cGraphicsMan* graphics = cGraphicsMan::getGraphicsMan();
+ 
+@@ -453,7 +453,7 @@ void renderBoardTrails(cBoardTrailFX** trails, int count)
+             }
+             int index = start % 54;
+             float fade = 1.0f / static_cast<float>(cBoardTrail::m_NumFadeSegments);
+-            if (numStrips < 16) {
++            if (numStrips < PORT_MAX_RIDERS) {
+                 strips[numStrips].verts = trail->BufVerts;
+                 strips[numStrips].startIndex = index;
+                 strips[numStrips].stripLength = segments;
 diff --git a/src/visualfx/boardwakefx.cpp b/src/visualfx/boardwakefx.cpp
 index 5dbdd10..1c9a7dd 100644
 --- a/src/visualfx/boardwakefx.cpp

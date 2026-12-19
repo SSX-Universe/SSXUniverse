@@ -63,7 +63,7 @@ typedef void (*SsxAudioPull)(int16_t* frames, int count, void* user);
  * sees a graphics API. Textures are named by the module (small integers, 0 .. SSX_GFX_MAX_TEXTURES-1).
  */
 
-#define SSX_GFX_MAX_TEXTURES 4096
+#define SSX_GFX_MAX_TEXTURES 16384
 
 /* Every target, the frame and textures alike: clip-space y up, z 0 near .. 1 far after the divide, and row 0 (v 0
  * when the texture is sampled) at the top. */

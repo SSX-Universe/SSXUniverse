@@ -7,7 +7,7 @@ namespace ssx::games::ssx3 {
 // SSX 3's own options, shown on the launcher's Settings > Games page. A stand-in for the
 // per-game settings the host API will carry: the launcher stores the values, and the game
 // reads them once it can run. Each one may change how the game looks or loads, never how it
-// plays (ADR 0004).
+// plays (ADR 0004); the exception is race_riders, asked for by the project owner.
 struct OptionChoice {
   const char* id;
   const char* label;
