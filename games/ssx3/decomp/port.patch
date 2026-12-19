@@ -14727,7 +14727,7 @@ index 19ed3c4..84634e4 100644
      cAnimSegment* segment;
      int* seg = Seg;
 diff --git a/src/object/meshanimnode.cpp b/src/object/meshanimnode.cpp
-index c717e8a..fcfb64b 100644
+index c717e8a..04a4d12 100644
 --- a/src/object/meshanimnode.cpp
 +++ b/src/object/meshanimnode.cpp
 @@ -48,7 +48,7 @@ cMeshAnimNode::cMeshAnimNode(const int id, tInstanceRecord* instance, tMakeMeshA
@@ -14739,7 +14739,17 @@ index c717e8a..fcfb64b 100644
          t4Vector scale(Instance->m_fScale, Instance->m_fScale, Instance->m_fScale, 1.0f);
          for (int i = 0; i < model->m_iNumMeshes; i++, mesh++) {
              if (mesh->m_iParentID != -1) {
-@@ -172,9 +172,9 @@ void cMeshAnimNode::render()
+@@ -133,7 +133,8 @@ void cMeshAnimNode::update()
+         }
+         for (int i = 0; i < model->m_iNumMeshes; i++) {
+             Pos[i] += Vel[i];
+-            Vel[i] += t4Vector(0.0f, 0.0f, Drag * -980.0f * cAppMan::TheAppMan->TimerPeriod, 0.0f);
++            // PORT: Vel is a distance per update, so a faster rate scales the gravity added to it twice.
++            Vel[i] += t4Vector(0.0f, 0.0f, tickStep(Drag * -980.0f * cAppMan::TheAppMan->TimerPeriod), 0.0f);
+         }
+     }
+ }
+@@ -172,9 +173,9 @@ void cMeshAnimNode::render()
          return;
      }
      int numMaterials =
@@ -14751,7 +14761,7 @@ index c717e8a..fcfb64b 100644
          tResourceID id(0xFF, block->m_Materials[i].m_pMaterial->m_sTexture);
          if (!cWorld::getTheWorld()->isValidResouce(kBxStreamData_Image, id)) {
              return;
-@@ -191,7 +191,7 @@ void cMeshAnimNode::render()
+@@ -191,7 +192,7 @@ void cMeshAnimNode::render()
          alpha = Life;
      }
      GrMan->RenderModel(
