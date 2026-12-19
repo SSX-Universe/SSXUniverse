@@ -18,6 +18,7 @@
 SSX_DECLARE_SHADER(game_draw)
 SSX_DECLARE_SHADER(game_post)
 SSX_DECLARE_SHADER(game_fog)
+SSX_DECLARE_SHADER(game_visible)
 
 namespace ssx::host {
 namespace {
@@ -60,7 +61,16 @@ struct FogUniforms {
 };
 static_assert(sizeof(FogUniforms) % 16 == 0);
 
-enum class Program : u8 { Draw, Post, Fog };
+struct VisibleUniforms {
+  float rect[4];
+  float bounds[4];
+  float depth;
+  float scale;
+  float unused[2];
+};
+static_assert(sizeof(VisibleUniforms) % 16 == 0);
+
+enum class Program : u8 { Draw, DrawVisible, Post, Fog };
 
 // Everything a pipeline depends on, packed for hashing.
 struct PipelineKey {
@@ -146,7 +156,7 @@ struct GfxPlayer::Impl {
   ~Impl();
 
   rhi::Device& device;
-  rhi::ShaderHandle drawVs, drawFs, postVs, postFs, fogVs, fogFs;
+  rhi::ShaderHandle drawVs, drawFs, visibleVs, postVs, postFs, fogVs, fogFs;
   std::unordered_map<u64, rhi::PipelineHandle> pipelines;
   std::unordered_map<u32, rhi::SamplerHandle> samplers;
   std::vector<GameTexture> textures = std::vector<GameTexture>(SSX_GFX_MAX_TEXTURES);
@@ -193,7 +203,7 @@ GfxPlayer::Impl::~Impl() {
   }
   if (vertices) device.DestroyBuffer(vertices);
   if (indices) device.DestroyBuffer(indices);
-  for (rhi::ShaderHandle s : {drawVs, drawFs, postVs, postFs, fogVs, fogFs}) {
+  for (rhi::ShaderHandle s : {drawVs, drawFs, visibleVs, postVs, postFs, fogVs, fogFs}) {
     if (s) device.DestroyShader(s);
   }
 }
@@ -211,7 +221,8 @@ rhi::PipelineHandle GfxPlayer::Impl::Pipeline(const PipelineKey& key) {
   desc.depthFormat = key.depthFormat;
   switch (key.program) {
     case Program::Draw:
-      desc.vertexShader = drawVs;
+    case Program::DrawVisible:
+      desc.vertexShader = key.program == Program::DrawVisible ? visibleVs : drawVs;
       desc.fragmentShader = drawFs;
       desc.vertexStride = sizeof(SsxGfxVertex);
       desc.vertexAttributes = {
@@ -399,10 +410,15 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
   const rhi::TextureHandle target = TargetTexture(pass.target);
   if (!target) return;
   const bool toFrame = pass.target < 0;
-  BeginTarget(cl, pass.target, rhi::LoadOp::Load, true);
-  cl.SetVertexBuffer(vertices, 0);
-  cl.SetIndexBuffer(indices, 0, rhi::IndexType::U32);
   rhi::PipelineHandle bound;
+  bool withDepth = true;
+  auto begin = [&] {
+    BeginTarget(cl, pass.target, rhi::LoadOp::Load, withDepth);
+    cl.SetVertexBuffer(vertices, 0);
+    cl.SetIndexBuffer(indices, 0, rhi::IndexType::U32);
+    bound = rhi::PipelineHandle{};
+  };
+  begin();
   for (u32 i = pass.first; i < pass.first + pass.count && i < frame.draw_count; ++i) {
     const SsxGfxDraw& d = frame.draws[i];
     if (d.index_count == 0 || d.first_index + d.index_count > frame.index_count) continue;
@@ -415,26 +431,30 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
       }
       continue;
     }
+    // A draw that fades by what the frame's depth leaves in view reads the depth, so it is left off the pass.
+    const bool visible = toFrame && d.visible_rect[2] > 0.0f;
+    if (toFrame && visible == withDepth) {
+      withDepth = !visible;
+      cl.EndRendering();
+      begin();
+    }
     const bool destAlpha = toFrame && d.dest_alpha_test != 0;
     if (destAlpha) {
       // The destination alpha test reads the frame as it is now: copied aside (outside the pass), then the pass
       // goes on.
       cl.EndRendering();
       CopyFrameAside(cl);
-      BeginTarget(cl, pass.target, rhi::LoadOp::Load, true);
-      cl.SetVertexBuffer(vertices, 0);
-      cl.SetIndexBuffer(indices, 0, rhi::IndexType::U32);
-      bound = rhi::PipelineHandle{};
+      begin();
     }
     PipelineKey key;
-    key.program = Program::Draw;
+    key.program = visible ? Program::DrawVisible : Program::Draw;
     key.lines = d.lines != 0;
     key.blend = d.blend != 0;
     if (key.blend) {
       key.blendState = {ToRhiOp(d.blend_op), ToRhi(d.blend_src), ToRhi(d.blend_dst),
                         ToRhiOp(d.alpha_op), ToRhi(d.alpha_src), ToRhi(d.alpha_dst)};
     }
-    if (toFrame) {
+    if (toFrame && withDepth) {
       key.depthFormat = kDepthFormat;
       key.depth.test = d.depth_test != SSX_GFX_COMPARE_ALWAYS;
       key.depth.compare = ToRhiCompare(d.depth_test);
@@ -477,6 +497,20 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
     u.rgbFromAlpha = d.rgb_from_alpha;
     u.destAlphaTest = destAlpha ? d.dest_alpha_test : 0;
     cl.PushFragmentUniforms(0, &u, sizeof(u));
+    if (visible) {
+      const rhi::TextureSamplerBinding depth{frameDepth, Sampler(true, true, false, false, false)};
+      cl.SetVertexSamplers(0, &depth, 1);
+      VisibleUniforms v{};
+      std::memcpy(v.rect, d.visible_rect, sizeof(v.rect));
+      const bool clipped = d.scissor[2] > 0 && d.scissor[3] > 0;
+      v.bounds[0] = static_cast<float>(clipped ? std::max(d.scissor[0], 0) : 0);
+      v.bounds[1] = static_cast<float>(clipped ? std::max(d.scissor[1], 0) : 0);
+      v.bounds[2] = static_cast<float>(clipped ? std::min(d.scissor[0] + d.scissor[2], frameWidth) : frameWidth);
+      v.bounds[3] = static_cast<float>(clipped ? std::min(d.scissor[1] + d.scissor[3], frameHeight) : frameHeight);
+      v.depth = d.visible_depth;
+      v.scale = static_cast<float>(renderScale);
+      cl.PushVertexUniforms(0, &v, sizeof(v));
+    }
     ScissorRect(cl, pass.target, d.scissor);
     cl.DrawIndexed(d.index_count, d.first_index, 0);
   }
@@ -645,6 +679,7 @@ bool GfxPlayer::Init() {
   Impl& s = *impl_;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_draw), 0, 0, s.drawVs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_FRAGMENT(game_draw), 3, 1, s.drawFs)) return false;
+  if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_visible), 1, 1, s.visibleVs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_post), 0, 0, s.postVs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_FRAGMENT(game_post), 1, 1, s.postFs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_fog), 0, 0, s.fogVs)) return false;

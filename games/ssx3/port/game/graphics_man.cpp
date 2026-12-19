@@ -712,10 +712,20 @@ bool cPS2GraphicsMan::IsFlipIdle()
     return true;
 }
 
+// The next sprites fade by how much of a halo's rectangle is in view (visualfx/lensfx, sunfx); none: drawn as they are.
+void portSetVisibility(const tRect* rect, float z)
+{
+    port::gfx::visible_next = {};
+    if (rect) {
+        port::gfx::visible_next = {(int)rect->X, (int)rect->Y, (int)rect->W, (int)rect->H, z};
+    }
+}
+
 void cPS2GraphicsMan::SetLensFXCallBack(void (*callback)(void* data), void* data)
 {
-    // Kept but never called: retail called it from the render thread between the two DMA phases, and the lens
-    // effect it runs (cPS2LensFxMan::ProcessLens) reads the GS z buffer through GS registers.
+    // Kept but never called: retail called it from the render thread between the two DMA phases to read the GS z buffer
+    // around the sun and the light halos (cPS2LensFxMan::sampleZBuffer). Here their sprites carry the rectangle to
+    // look at (portSetVisibility) and the host reads its depth buffer as it draws them.
     m_lensFxCallback = callback;
     m_lensFxCallbackArg = data;
 }

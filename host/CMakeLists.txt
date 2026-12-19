@@ -10,5 +10,6 @@ target_link_libraries(ssx_host PUBLIC ssx_rhi ssx_platform ssx_core)
 ssx_target_defaults(ssx_host)
 
 ssx_add_shaders(ssx_host NAME game_draw SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_draw.hlsl")
+ssx_add_shaders(ssx_host NAME game_visible SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_visible.hlsl")
 ssx_add_shaders(ssx_host NAME game_post SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_post.hlsl")
 ssx_add_shaders(ssx_host NAME game_fog SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_fog.hlsl")

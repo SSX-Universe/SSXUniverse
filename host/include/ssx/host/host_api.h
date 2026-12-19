@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 8u
+#define SSX_HOST_API_VERSION 9u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -162,6 +162,13 @@ typedef struct SsxGfxDraw {
     float alpha_scale;        /* the alpha written (and used by blending) is the combined alpha times this, clamped
                                  to 1 */
     int32_t scissor[4];       /* x, y, w, h in target pixels (top-left origin); w <= 0: none */
+    /* Frame draws without a depth test or depth writes only. With visible_rect's w > 0 the colour's alpha is multiplied
+     * by how much of that rectangle of the frame (x, y, w, h in whole frame pixels, w and h up to 16) is in view at
+     * visible_depth (0 near .. 1 far): of its w * h pixels, the share whose depth so far is visible_depth or further.
+     * Where part of it lies outside the scissor, what is in view counts above half of them instead (0 at worst). For
+     * light halos and the sun, which fade as they go behind things. */
+    float visible_rect[4];
+    float visible_depth;
 } SsxGfxDraw;
 
 typedef enum SsxGfxPassKind {

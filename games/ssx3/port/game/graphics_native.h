@@ -96,7 +96,8 @@ extern bool lightmap_next;
 // right after the patch.
 extern bool overlay_next;
 // Draws queued while set (and the overlays over them) are drawn after the rest of the world: after every draw below
-// layer 5 that isn't late, before the lightning flash and the depth fog, so that they are depth tested against the whole course.
+// layer 5 that isn't late, before the lightning flash and the depth fog, so that they are depth tested against the
+// whole course.
 extern bool late_next;
 // The GS's destination alpha test (TEST DATE/DATM) for the next draws to the frame: 0 off, 1 drawn only where the
 // frame's alpha has its top bit set, 2 only where it hasn't.
@@ -105,6 +106,13 @@ extern int dest_alpha_next;
 extern bool fba_next;
 // The next draws leave the frame's alpha as it is: the GS's second context (FRAME_2) masks it.
 extern bool keep_alpha_next;
+// With w set, the next draws to the frame fade by how much of this rectangle (screen pixels, up to 16 x 16) the depth
+// buffer leaves in view at GS depth z: the sun and the light halos (visualfx/lensfx).
+struct Visibility {
+    int x, y, w, h;
+    float z;
+};
+extern Visibility visible_next;
 
 Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int scissorY, int scissorW, int scissorH,
                  Primitive primitive, bool textured, int count);

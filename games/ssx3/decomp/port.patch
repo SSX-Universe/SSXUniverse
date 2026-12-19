@@ -29788,6 +29788,45 @@ index e2fdc38..e3db1e2 100644
  };
  
  #endif /* VISUALFX_FOGPARTICLEMAN_H */
+diff --git a/src/visualfx/lensfx.cpp b/src/visualfx/lensfx.cpp
+index 79a686b..87eca73 100644
+--- a/src/visualfx/lensfx.cpp
++++ b/src/visualfx/lensfx.cpp
+@@ -4,6 +4,11 @@
+ #include "world/chunkresolve.h"
+ #include "eamath.h"
+ 
++#ifdef SSX3_PORT
++// PORT: the next sprites fade by how much of the rectangle the depth buffer leaves in view (port/game/graphics_man.cpp).
++void portSetVisibility(const tRect* rect, float z);
++#endif
++
+ // Set while the lens effect manager exists (small data, unnamed).
+ 
+ // The world radius of a halo of the given type (bits 4-6 of its flags). Out of line in the PSP build, where it
+@@ -58,7 +63,12 @@ void cLightHalo::Render(int view)
+     colour.B = rgb.z;
+     cGraphicsMan* graphics = GrMan;
+     if (mbRequestZSample) {
++#ifdef SSX3_PORT
++        colour.A = 1.0f; // PORT: the renderer fades it by what it samples as it draws
++        portSetVisibility(&mZRect, mZDist);
++#else
+         colour.A = mpHalo->m_fOcclude[view];
++#endif
+         graphics->SetPixelTest(2, 0, 0x14);
+     } else {
+         colour.A = 1.0f;
+@@ -84,6 +94,9 @@ void cLightHalo::Render(int view)
+     }
+     graphics->DrawRotatedSprite(t4Vector(mpHalo->m_fvWorldPos, 1.0f), t2Vector(radius, radius), t2Vector(0.0f, 0.0f),
+                                t2Vector(1.0f, 1.0f), colour, mAngle, 2);
++#ifdef SSX3_PORT
++    portSetVisibility(0, 0.0f);
++#endif
+ }
+ 
+ // Projects the halo: off-screen halos are dropped, near ones get a box around them to sample the Z buffer in, and
 diff --git a/src/visualfx/lensfx.h b/src/visualfx/lensfx.h
 index a67e98e..bcc0883 100644
 --- a/src/visualfx/lensfx.h
@@ -30208,6 +30247,48 @@ index e880f15..2993749 100644
      }
  }
  
+diff --git a/src/visualfx/sunfx.cpp b/src/visualfx/sunfx.cpp
+index 7f58ffb..0bbebf7 100644
+--- a/src/visualfx/sunfx.cpp
++++ b/src/visualfx/sunfx.cpp
+@@ -5,6 +5,11 @@
+ #include "render/graphicsman.h"
+ #include "confman/cmrender.h"
+ 
++#ifdef SSX3_PORT
++// PORT: the next sprites fade by how much of the rectangle the depth buffer leaves in view (port/game/graphics_man.cpp).
++void portSetVisibility(const tRect* rect, float z);
++#endif
++
+ // The flare colours (PSP names; set up by the static initialiser func_002F6B88).
+ extern tARGB kLens0Colour;
+ extern tARGB kLens1Colour;
+@@ -133,6 +138,9 @@ void cSunHalo::Render(tViewInfo& viewInfo, int view)
+         return;
+     }
+     eRenderStateQueryId id = view == 0 ? eRSCamera0 : eRSCamera1;
++#ifdef SSX3_PORT
++    mfOcclude = 1.0f; // PORT: the renderer fades the sun and its flares by what it samples as it draws
++#endif
+     tARGB colour;
+     colour = tARGB(1.0f, cRenderStateMan::SunColorR(id), cRenderStateMan::SunColorG(id),
+                    cRenderStateMan::SunColorB(id));
+@@ -159,9 +167,15 @@ void cSunHalo::Render(tViewInfo& viewInfo, int view)
+     graphics->SetBlendMode(7);
+     graphics->SetDrawLayer(8);
+     graphics->SetTexture(graphics->getEffectTexMap(type + 51), 0);
++#ifdef SSX3_PORT
++    portSetVisibility(&mZRect, mZDist);
++#endif
+     t4Vector position(mScreenPosition.x, mScreenPosition.y, 0.0f, 1.0f);
+     graphics->DrawSprite(position, t2Vector(radius, radius), t2Vector(0.0f, 0.0f), t2Vector(1.0f, 1.0f), colour);
+     RenderLens(viewInfo);
++#ifdef SSX3_PORT
++    portSetVisibility(0, 0.0f);
++#endif
+     graphics->PopDrawState();
+     graphics->PopView();
+     graphics->PopViewport();
 diff --git a/src/visualfx/transitionman.cpp b/src/visualfx/transitionman.cpp
 index f0f8040..ab2d045 100644
 --- a/src/visualfx/transitionman.cpp

@@ -78,6 +78,13 @@ struct TestFrame {
     constant.scissor[2] = 100;
     constant.scissor[3] = 100;
     draws.push_back(constant);
+    SsxGfxDraw halo = blended;  // fades by the frame's depth, which takes it off the pass it is in
+    halo.depth_test = SSX_GFX_COMPARE_ALWAYS;
+    halo.depth_write = 0;
+    halo.visible_rect[0] = -4.0f;
+    halo.visible_rect[2] = halo.visible_rect[3] = 16.0f;
+    halo.visible_depth = 0.5f;
+    draws.push_back(halo);
 
     SsxGfxPass p{};
     p.kind = SSX_GFX_PASS_CLEAR;
@@ -95,7 +102,7 @@ struct TestFrame {
     passes.push_back(p);
     p.target = -1;
     p.first = 1;
-    p.count = 2;
+    p.count = 3;
     passes.push_back(p);
     p = {};
     p.kind = SSX_GFX_PASS_CLEAR;
@@ -188,7 +195,7 @@ SSX_TEST(GfxPlayerIgnoresBadReferences) {
   p.count = 1;
   t.passes.push_back(p);
   p.target = 2;
-  p.first = 3;
+  p.first = 4;
   p.count = 2;
   t.passes.push_back(p);
   t.frame.textures = t.textures.data();

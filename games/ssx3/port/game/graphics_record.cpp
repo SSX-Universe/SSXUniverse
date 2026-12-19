@@ -59,6 +59,7 @@ bool late_next = false;
 int dest_alpha_next = 0;
 bool fba_next = false;
 bool keep_alpha_next = false;
+Visibility visible_next = {};
 namespace {
 
 const int kMaxTextures = 16000;
@@ -89,6 +90,7 @@ struct Draw {
     int destAlpha;    // dest_alpha_next
     bool fba;         // fba_next
     bool keepAlpha;   // keep_alpha_next
+    Visibility visible; // visible_next
     int firstStrip, stripCount; // in stripLengths, when the draw is several strips (split_strips)
 };
 
@@ -429,6 +431,14 @@ SsxGfxDraw host_draw(cPS2TexMan* texMan, const Draw& q, bool toTexture)
         if (q.keepAlpha) {
             d.alpha_src = SSX_GFX_BLEND_ZERO;
             d.alpha_dst = SSX_GFX_BLEND_ONE;
+        }
+        if (q.visible.w > 0) {
+            d.visible_rect[0] = (float)(q.visible.x + screen_margin());
+            d.visible_rect[1] = (float)q.visible.y;
+            d.visible_rect[2] = (float)q.visible.w;
+            d.visible_rect[3] = (float)q.visible.h;
+            // Half a z unit of slack: the depth buffer's floats round.
+            d.visible_depth = 1.0f - (q.visible.z + 0.5f) / kZMax;
         }
     }
 
@@ -989,6 +999,7 @@ Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int sciss
     d.destAlpha = dest_alpha_next;
     d.fba = fba_next;
     d.keepAlpha = keep_alpha_next;
+    d.visible = visible_next;
     s.draws.push_back(d);
     s.vertices.resize(s.vertices.size() + count);
     return &s.vertices[d.first];
@@ -1262,8 +1273,8 @@ void execute_frame(cPS2TexMan* texMan)
         if (!overlay) lastBase = index;
     }
     // The order: base groups by sort key (the first queued first when equal), each followed by its overlay groups (in
-    // the loop below). Late groups go after every other group below layer 5 (the lightning flash, which covers them), the rest keep
-    // their order.
+    // the loop below). Late groups go after every other group below layer 5 (the lightning flash, which covers them), the
+    // rest keep their order.
     order.clear();
     for (int i = 0; i < (int)groups.size(); i++) {
         if (groups[i].base < 0) order.push_back(i);
@@ -1317,7 +1328,8 @@ void execute_frame(cPS2TexMan* texMan)
                 const Draw& o = s.draws[openSource];
                 if (o.textured != d.textured || o.lightmap != d.lightmap || o.destAlpha != d.destAlpha ||
                     o.fba != d.fba || o.keepAlpha != d.keepAlpha ||
-                    memcmp(o.scissor, d.scissor, sizeof(o.scissor)) != 0 || open != (int)s.outDraws.size() - 1) {
+                    memcmp(o.scissor, d.scissor, sizeof(o.scissor)) != 0 ||
+                    memcmp(&o.visible, &d.visible, sizeof(o.visible)) != 0 || open != (int)s.outDraws.size() - 1) {
                     open = -1;
                 }
             }
