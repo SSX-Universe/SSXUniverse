@@ -18,15 +18,11 @@ foreach(weight Regular SemiBold Bold)
   target_sources(ssxuniverse PRIVATE "${font_source}")
 endforeach()
 
-# Shaders live next to the executable. This runs on every build (only changed
-# files are copied), not as a POST_BUILD step: that only ran when the executable
-# relinked, so a shader-only change never reached the app folder.
+# The font licence goes with the program.
 add_custom_target(ssx_runtime_files ALL
-  COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${SSX_SHADER_OUT_DIR}" "$<TARGET_FILE_DIR:ssxuniverse>/shaders"
   COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:ssxuniverse>/licenses"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_SOURCE_DIR}/assets/fonts/OFL.txt" "$<TARGET_FILE_DIR:ssxuniverse>/licenses/BarlowCondensed-OFL.txt"
-  COMMENT "Copying shaders and the font licence")
-add_dependencies(ssx_runtime_files ssx_shaders)
+  COMMENT "Copying the font licence")
 add_dependencies(ssxuniverse ssx_runtime_files)
 
 # Game modules built in their own projects (games/<title>/CMakeLists.txt) land in modules/ next to the executable.

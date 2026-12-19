@@ -48,8 +48,8 @@ public:
   Canvas(const Canvas&) = delete;
   Canvas& operator=(const Canvas&) = delete;
 
-  // Creates the pipeline and GPU resources. `shaderDir` holds ui.{vert,frag}.{spv,dxil}; the device picks the format.
-  bool Init(const std::string& shaderDir);
+  // Creates the pipeline and GPU resources.
+  bool Init();
 
   void Begin(float width, float height);
 

@@ -1,5 +1,6 @@
 add_library(ssx_rhi STATIC
   src/device_factory.cpp
+  src/embedded_shader.cpp
   src/null/null_device.cpp
   src/sdlgpu/sdlgpu_device.cpp
 )

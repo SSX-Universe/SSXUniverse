@@ -45,7 +45,7 @@ struct AppHarness {
     theme.fontSemiBold = load("BarlowCondensed-SemiBold.ttf");
     theme.fontBold = load("BarlowCondensed-Bold.ttf");
     canvas = std::make_unique<render::Canvas>(*device, *fonts);
-    canvas->Init("unused");
+    canvas->Init();
 
     SettingsEnvironment env;
     env.renderer = "Null";

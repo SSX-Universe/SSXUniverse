@@ -157,6 +157,7 @@ Versions and licences of dependencies are in `third_party/README.md`. The provis
 ### Shaders
 
 - One authoring language for all backends (proposed: HLSL via DXC to SPIR-V and DXIL; Slang under evaluation). Do not write backend-specific shader sources unless an ADR allows it.
+- Shaders and the launcher's fonts are built into the program (`ssx_add_shaders`, `cmake/EmbedFile.cmake`, `ssx/rhi/embedded_shader.h`): the launcher must start from the executable alone. Don't add files it needs beside it; only game modules live there.
 - The software backend may use hand-written CPU pipelines for the finite set of pipelines actually in use rather than interpreting shaders.
 
 ## Code conventions

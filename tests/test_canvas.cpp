@@ -31,7 +31,7 @@ struct Fixture {
       font = fonts->AddFont("test", std::move(bytes));
     }
     canvas = std::make_unique<Canvas>(*device, *fonts);
-    canvas->Init("unused");
+    canvas->Init();
     canvas->Begin(1280, 720);
   }
 };

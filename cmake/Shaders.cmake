@@ -10,11 +10,11 @@ endif()
 
 set(SSX_SHADER_OUT_DIR "${CMAKE_BINARY_DIR}/generated/shaders")
 
-# ssx_add_shaders(<target> NAME <base> SOURCE <file.hlsl>)
-# Expects entry points VSMain and PSMain.
+# ssx_add_shaders(<library> NAME <base> SOURCE <file.hlsl>)
+# Expects entry points VSMain and PSMain. The bytecode is built into the library, so the program needs no shader files;
+# ssx/rhi/embedded_shader.h gives the code access to it.
 function(ssx_add_shaders target)
   cmake_parse_arguments(ARG "" "NAME;SOURCE" "" ${ARGN})
-  set(outputs "")
   foreach(stage vert frag)
     if(stage STREQUAL "vert")
       set(profile vs_6_0)
@@ -40,11 +40,15 @@ function(ssx_add_shaders target)
       DEPENDS "${ARG_SOURCE}"
       COMMENT "DXC (DXIL) ${ARG_NAME}.${stage}"
       VERBATIM)
-    list(APPEND outputs "${spv}" "${dxil}")
+    foreach(format spv dxil)
+      set(bytecode "${SSX_SHADER_OUT_DIR}/${ARG_NAME}.${stage}.${format}")
+      add_custom_command(
+        OUTPUT "${bytecode}.cpp"
+        COMMAND "${CMAKE_COMMAND}" "-DINPUT=${bytecode}" "-DOUTPUT=${bytecode}.cpp" "-DNAME=kShader_${ARG_NAME}_${stage}_${format}" -P "${CMAKE_SOURCE_DIR}/cmake/EmbedFile.cmake"
+        DEPENDS "${bytecode}" "${CMAKE_SOURCE_DIR}/cmake/EmbedFile.cmake"
+        COMMENT "Embedding ${ARG_NAME}.${stage}.${format}"
+        VERBATIM)
+      target_sources(${target} PRIVATE "${bytecode}.cpp")
+    endforeach()
   endforeach()
-  if(NOT TARGET ${target})
-    add_custom_target(${target})
-  endif()
-  add_custom_target(${target}_${ARG_NAME} DEPENDS ${outputs})
-  add_dependencies(${target} ${target}_${ARG_NAME})
 endfunction()

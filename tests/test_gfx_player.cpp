@@ -151,7 +151,7 @@ void PlayAndShow(Fixture& f, const SsxGfxFrame& frame) {
 
 SSX_TEST(GfxPlayerPlaysEveryPassKind) {
   Fixture f;
-  CHECK(f.player->Init("unused"));
+  CHECK(f.player->Init());
   CHECK(!f.player->HasPicture());
   TestFrame t;
   PlayAndShow(f, t.frame);
@@ -160,7 +160,7 @@ SSX_TEST(GfxPlayerPlaysEveryPassKind) {
 
 SSX_TEST(GfxPlayerKeepsThePictureOnSkippedFrames) {
   Fixture f;
-  CHECK(f.player->Init("unused"));
+  CHECK(f.player->Init());
   TestFrame t;
   PlayAndShow(f, t.frame);
   SsxGfxFrame skip{};
@@ -173,7 +173,7 @@ SSX_TEST(GfxPlayerKeepsThePictureOnSkippedFrames) {
 
 SSX_TEST(GfxPlayerIgnoresBadReferences) {
   Fixture f;
-  CHECK(f.player->Init("unused"));
+  CHECK(f.player->Init());
   TestFrame t;
   // Out-of-range texture ids, a draw past the indices, a pass at a texture that is not a render target, and a draw
   // that samples the target it draws into: all left out, none fatal.
@@ -203,7 +203,7 @@ SSX_TEST(GfxPlayerIgnoresBadReferences) {
 
 SSX_TEST(GfxPlayerResizesWithTheFrame) {
   Fixture f;
-  CHECK(f.player->Init("unused"));
+  CHECK(f.player->Init());
   f.player->SetRenderScale(2);
   TestFrame t;
   PlayAndShow(f, t.frame);

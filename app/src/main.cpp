@@ -406,7 +406,7 @@ int Run(Options opt) {
   theme.fontBold = addFont("BarlowCondensed-Bold", kFontBold, kFontBoldSize);
 
   render::Canvas canvas(*device, fonts);
-  if (!canvas.Init(platform::JoinPath(base, "shaders"))) return 1;
+  if (!canvas.Init()) return 1;
 
   launcher::SettingsEnvironment env;
   if (device->GetBackend() == rhi::Backend::SdlGpu) {
@@ -536,7 +536,7 @@ int Run(Options opt) {
     launch.options = gameOptionsFor(gameId);
     if (!gamePlayer) {
       gamePlayer = std::make_unique<host::GfxPlayer>(*device);
-      if (!gamePlayer->Init(platform::JoinPath(base, "shaders"))) {
+      if (!gamePlayer->Init()) {
         gamePlayer.reset();
         return false;
       }

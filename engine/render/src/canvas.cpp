@@ -5,55 +5,18 @@
 #include "ssx/core/log.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/render/utf8.h"
+#include "ssx/rhi/embedded_shader.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <format>
+
+SSX_DECLARE_SHADER(ui)
 
 namespace ssx::render {
 namespace {
 
 constexpr float kEdgePad = 1.0f;  // extra pixels around each shape so the anti-aliased edge is not clipped
-
-// Loads one stage of a shader in the bytecode this device wants (SPIR-V or DXIL).
-bool LoadShader(rhi::Device& device, const std::string& shaderDir, const char* baseName, rhi::ShaderStage stage,
-                u32 numSamplers, u32 numUniformBuffers, rhi::ShaderHandle& out) {
-  const bool vertex = stage == rhi::ShaderStage::Vertex;
-  const char* entry = vertex ? "VSMain" : "PSMain";  // entry points in the HLSL source
-  rhi::ShaderDesc desc;
-  desc.stage = stage;
-  desc.entryPoint = entry;
-  desc.numSamplers = numSamplers;
-  desc.numUniformBuffers = numUniformBuffers;
-  desc.debugName = baseName;
-
-  const char* extension = nullptr;
-  switch (device.GetShaderFormat()) {
-    case rhi::ShaderFormat::None: {
-      static const u32 kDummy = 0;  // the null backend ignores shader code
-      desc.code = &kDummy;
-      desc.codeSize = sizeof(kDummy);
-      out = device.CreateShader(desc);
-      return out.IsValid();
-    }
-    case rhi::ShaderFormat::SPIRV: extension = "spv"; break;
-    case rhi::ShaderFormat::DXIL: extension = "dxil"; break;
-    case rhi::ShaderFormat::MSL:
-      log::Error("Metal shaders are not built yet");
-      return false;
-  }
-  const std::string path = platform::JoinPath(shaderDir, std::format("{}.{}.{}", baseName, vertex ? "vert" : "frag", extension));
-  std::vector<u8> bytes;
-  if (!platform::ReadFile(path, bytes)) {
-    log::Error("Cannot read shader '{}'", path);
-    return false;
-  }
-  desc.code = bytes.data();
-  desc.codeSize = bytes.size();
-  out = device.CreateShader(desc);
-  return out.IsValid();
-}
 
 }  // namespace
 
@@ -73,11 +36,11 @@ Canvas::~Canvas() {
   if (fragmentShader_.IsValid()) device_.DestroyShader(fragmentShader_);
 }
 
-bool Canvas::Init(const std::string& shaderDir) {
+bool Canvas::Init() {
   // ui.hlsl: the vertex stage reads one uniform block; the fragment stage samples the glyph
   // atlas (slot 0) and the current image (slot 1).
-  if (!LoadShader(device_, shaderDir, "ui", rhi::ShaderStage::Vertex, 0, 1, vertexShader_)) return false;
-  if (!LoadShader(device_, shaderDir, "ui", rhi::ShaderStage::Fragment, 2, 0, fragmentShader_)) return false;
+  if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_VERTEX(ui), 0, 1, vertexShader_)) return false;
+  if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_FRAGMENT(ui), 2, 0, fragmentShader_)) return false;
 
   white_ = device_.CreateTexture({.width = 1, .height = 1, .format = rhi::Format::RGBA8_Unorm, .debugName = "ui white"});
   const u8 white[4] = {255, 255, 255, 255};

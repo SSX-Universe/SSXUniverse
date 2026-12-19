@@ -7,14 +7,17 @@
 #include "ssx/host/gfx_player.h"
 
 #include "ssx/core/log.h"
-#include "ssx/platform/filesystem.h"
+#include "ssx/rhi/embedded_shader.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <format>
 #include <unordered_map>
 #include <vector>
+
+SSX_DECLARE_SHADER(game_draw)
+SSX_DECLARE_SHADER(game_post)
+SSX_DECLARE_SHADER(game_fog)
 
 namespace ssx::host {
 namespace {
@@ -126,42 +129,6 @@ rhi::CompareOp ToRhiCompare(u8 c) {
 }
 
 bool UsesConstant(u8 f) { return f == SSX_GFX_BLEND_CONSTANT || f == SSX_GFX_BLEND_ONE_MINUS_CONSTANT; }
-
-bool LoadShader(rhi::Device& device, const std::string& shaderDir, const char* baseName, rhi::ShaderStage stage,
-                u32 numSamplers, u32 numUniformBuffers, rhi::ShaderHandle& out) {
-  const bool vertex = stage == rhi::ShaderStage::Vertex;
-  rhi::ShaderDesc desc;
-  desc.stage = stage;
-  desc.entryPoint = vertex ? "VSMain" : "PSMain";
-  desc.numSamplers = numSamplers;
-  desc.numUniformBuffers = numUniformBuffers;
-  desc.debugName = baseName;
-  const char* extension = nullptr;
-  switch (device.GetShaderFormat()) {
-    case rhi::ShaderFormat::None: {
-      static const u32 kDummy = 0;  // the null backend ignores shader code
-      desc.code = &kDummy;
-      desc.codeSize = sizeof(kDummy);
-      out = device.CreateShader(desc);
-      return out.IsValid();
-    }
-    case rhi::ShaderFormat::SPIRV: extension = "spv"; break;
-    case rhi::ShaderFormat::DXIL: extension = "dxil"; break;
-    case rhi::ShaderFormat::MSL:
-      log::Error("Metal shaders are not built yet");
-      return false;
-  }
-  const std::string path = platform::JoinPath(shaderDir, std::format("{}.{}.{}", baseName, vertex ? "vert" : "frag", extension));
-  std::vector<u8> bytes;
-  if (!platform::ReadFile(path, bytes)) {
-    log::Error("Cannot read shader '{}'", path);
-    return false;
-  }
-  desc.code = bytes.data();
-  desc.codeSize = bytes.size();
-  out = device.CreateShader(desc);
-  return out.IsValid();
-}
 
 struct GameTexture {
   rhi::TextureHandle handle;
@@ -674,14 +641,14 @@ void GfxPlayer::Impl::RunTint(rhi::CommandList& cl, const SsxGfxPass& pass) {
 GfxPlayer::GfxPlayer(rhi::Device& device) : impl_(std::make_unique<Impl>(device)) {}
 GfxPlayer::~GfxPlayer() = default;
 
-bool GfxPlayer::Init(const std::string& shaderDir) {
+bool GfxPlayer::Init() {
   Impl& s = *impl_;
-  if (!LoadShader(s.device, shaderDir, "game_draw", rhi::ShaderStage::Vertex, 0, 0, s.drawVs)) return false;
-  if (!LoadShader(s.device, shaderDir, "game_draw", rhi::ShaderStage::Fragment, 3, 1, s.drawFs)) return false;
-  if (!LoadShader(s.device, shaderDir, "game_post", rhi::ShaderStage::Vertex, 0, 0, s.postVs)) return false;
-  if (!LoadShader(s.device, shaderDir, "game_post", rhi::ShaderStage::Fragment, 1, 1, s.postFs)) return false;
-  if (!LoadShader(s.device, shaderDir, "game_fog", rhi::ShaderStage::Vertex, 0, 0, s.fogVs)) return false;
-  if (!LoadShader(s.device, shaderDir, "game_fog", rhi::ShaderStage::Fragment, 1, 1, s.fogFs)) return false;
+  if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_draw), 0, 0, s.drawVs)) return false;
+  if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_FRAGMENT(game_draw), 3, 1, s.drawFs)) return false;
+  if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_post), 0, 0, s.postVs)) return false;
+  if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_FRAGMENT(game_post), 1, 1, s.postFs)) return false;
+  if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_fog), 0, 0, s.fogVs)) return false;
+  if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_FRAGMENT(game_fog), 1, 1, s.fogFs)) return false;
   s.white = s.device.CreateTexture({.width = 1, .height = 1, .format = kColourFormat, .debugName = "game white"});
   const u8 white[4] = {255, 255, 255, 255};
   s.device.UpdateTexture(s.white, {0, 0, 1, 1}, white, sizeof(white));

@@ -371,7 +371,7 @@ SSX_TEST(CanvasLoadsImagesWithMipsAndBatchesByImage) {
   auto device = rhi::CreateDevice(desc);
   render::FontAtlas fonts(*device, 256);
   render::Canvas canvas(*device, fonts);
-  CHECK(canvas.Init("unused"));
+  CHECK(canvas.Init());
 
   const render::CanvasImage* a = canvas.LoadImageFile(dir.Str("a.tga"));
   const render::CanvasImage* b = canvas.LoadImageFile(dir.Str("b.tga"));

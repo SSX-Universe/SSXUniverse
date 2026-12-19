@@ -18,8 +18,8 @@ public:
   GfxPlayer(const GfxPlayer&) = delete;
   GfxPlayer& operator=(const GfxPlayer&) = delete;
 
-  // Loads the shaders (game_draw, game_post, game_fog) from shaderDir.
-  bool Init(const std::string& shaderDir);
+  // Creates the shaders (game_draw, game_post, game_fog).
+  bool Init();
 
   // The frame is drawn this many times its own size (1..8).
   void SetRenderScale(int scale);
