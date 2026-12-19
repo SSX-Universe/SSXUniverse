@@ -11,6 +11,7 @@ and once checked in the game it moves to "Done" at the bottom.
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Gameplay | Rider physics breaks down at uncapped frame rates | open | Reported by the owner. Not looked at yet: find out which settings do it (Unlimited, or races at 120 to 240 updates a second). Check 60 as well: whether riders move as the original code was aiming for, not only the same at every rate. |
+| Gameplay | Computer riders sometimes fall much further behind than they should | open | Reported by the owner. Not looked at yet: check their path following (`ai/computer.cpp`, `ai/riderpath.cpp`), recovery after falls, and the difficulty and catch-up rules against the PS2's code, at 60 and at higher frame rates. |
 | Effects | Some animations and effects that use gravity fall too fast | open | Reported by the owner; which ones isn't noted yet. Compare with the PS2's code, and at 60 against higher frame rates: gravity added once per update instead of by time would make things fall faster the higher the rate. |
 | Gameplay | Wind on Ruthless feels much too strong | open | Reported by the owner; not looked at yet. Compare with the PS2's code, and at 60 and higher frame rates: a push added on every update would grow with the rate. |
 | Replays | Replays saved to a memory card | open | Found while fixing replays, not tried. A saved replay holds memory addresses that are only right until the game closes, and not the rate the race ran at, so loading one later may crash or go wrong. |
