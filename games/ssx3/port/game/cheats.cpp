@@ -16,6 +16,7 @@
 #include "ai/ai.h"
 #include "ai/player.h"
 #include "ai/rider.h"
+#include "ai/riderhandler.h"
 #include "animation/animmodel.h"
 #include "main/game.h"
 #include "main/sectionman.h"
@@ -52,6 +53,7 @@ const float kSizeFactors[] = {1.0f, 0.5f, 0.75f, 1.5f, 2.5f};
 
 const SsxCheat kCheats[] = {
     {"unlimited_boost", "Unlimited boost", nullptr, SSX_CHEAT_TOGGLE},
+    {"spectral", "Spectral mode", "Ultra Uber: a ghostly rider with endless, much faster boost.", SSX_CHEAT_TOGGLE},
     {"max_stats", "Full rider stats", "Every stat of your rider at its highest.", SSX_CHEAT_TOGGLE},
     {"quick_recovery", "Quick recovery from wipeouts", nullptr, SSX_CHEAT_TOGGLE},
     {"rider_size", "Rider size", nullptr, SSX_CHEAT_CHOICE, kSizes},
@@ -79,6 +81,7 @@ struct Value {
     std::atomic<int> value;
 };
 Value g_unlimitedBoost{"unlimited_boost", {0}};
+Value g_spectral{"spectral", {0}};
 Value g_maxStats{"max_stats", {0}};
 Value g_quickRecovery{"quick_recovery", {0}};
 Value g_riderSize{"rider_size", {0}};
@@ -90,7 +93,7 @@ Value g_freezeOthers{"freeze_others", {0}};
 Value g_hideHud{"hide_hud", {0}};
 Value g_hideSky{"hide_sky", {0}};
 Value g_hideTrails{"hide_trails", {0}};
-Value* const kValues[] = {&g_unlimitedBoost, &g_maxStats, &g_quickRecovery, &g_riderSize, &g_othersSize, &g_sky,
+Value* const kValues[] = {&g_unlimitedBoost, &g_spectral, &g_maxStats, &g_quickRecovery, &g_riderSize, &g_othersSize, &g_sky,
                           &g_milliseconds, &g_freeze, &g_freezeOthers, &g_hideHud, &g_hideSky, &g_hideTrails};
 std::atomic<bool> g_saveSpot{false};
 std::atomic<bool> g_goSpot{false};
@@ -151,6 +154,36 @@ template <typename T> struct Override {
 Override<int> g_boostModes[PORT_MAX_RIDERS];
 Override<int> g_statLevels[PORT_MAX_RIDERS];
 Override<int> g_recoveries[PORT_MAX_RIDERS];
+
+// The game's own hidden Ultra Uber, which a button code turned on: cCheatFX keeps it up while its state is 1.
+struct Spectral {
+    bool on = false;
+    int boostMode = kBOOST_Normal; // the event's own
+
+    void update(cRider* rider, bool want, const Override<int>& boost)
+    {
+        tCheatState& cheat = rider->RiderHandler->cCheatFX::m_cheatState;
+        if (want && cheat.m_state != 1) { // also again for each race
+            boostMode = boost.on ? boost.own : rider->mBoostMode;
+            cheat.m_state = 1;
+            on = true;
+        } else if (!want && on) {
+            cheat.m_state = 0;
+            on = false;
+            if (rider->UberState == eUS_UltraUber) {
+                // As cCheatFX::update ends it, but back to the event's boost rather than always the normal one.
+                rider->UberState = eUS_None;
+                rider->mAllowNaturalAir = 1;
+                rider->BoostPowerBar = 0.0f;
+                rider->UberStateSec = 0.0f;
+                rider->TrickBoostSec = 0.0f;
+                rider->SpeedBoostSec = 0.0f;
+                rider->mBoostMode = boostMode;
+            }
+        }
+    }
+};
+Spectral g_spectrals[PORT_MAX_RIDERS];
 
 // A rider's size: the scale the game gave the model, and the one set here (0 while it has the game's).
 struct Size {
@@ -352,6 +385,7 @@ void port_cheats_after_update(cAI* ai)
         }
         const bool computer = r->isComputer();
         g_frozen[i].update(r, computer ? g_freezeOthers.value != 0 : r == rider && g_freeze.value != 0);
+        g_spectrals[i].update(r, !computer && g_spectral.value, g_boostModes[i]);
         g_boostModes[i].update(r->mBoostMode, !computer && g_unlimitedBoost.value, kBOOST_Unlimited);
         g_statLevels[i].update(r->mForcedAttribLevel, !computer && g_maxStats.value, 11); // the most a stat can be
         g_recoveries[i].update(r->mWipeoutRecoveryMode, !computer && g_quickRecovery.value, kWRM_Faster);
