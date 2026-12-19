@@ -1,6 +1,7 @@
 // SSX 3's cheats and test tools (cheats.h).
 #include "cheats.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,6 +16,14 @@
 #include "ai/ai.h"
 #include "ai/player.h"
 #include "ai/rider.h"
+#include "animation/animmodel.h"
+#include "main/game.h"
+#include "main/sectionman.h"
+#include "main/ssxapp.h"
+#include "object/skybox.h"
+#include "ps2/cheats.h"
+#include "ps2/riders.h"
+#include "render/rendertoggles.h"
 
 #include "../core/log.h"
 
@@ -34,10 +43,28 @@ const RenderSwitch kRenderSwitches[] = {
     {"hide_lightmaps", "SSX3AR_NO_LIGHTMAPS"},
 };
 
+// The skies are the first sections' of each group of courses, named here after its race (cSectionMan::mLocationMap).
+const char* const kSkies[] = {"The course's own", "Snow Jam", "Metro-City", "Ruthless Ridge", "Intimidator", "Gravitude", 0};
+constexpr int kFirstSky = 44;
+
+const char* const kSizes[] = {"Normal", "Tiny", "Small", "Big", "Giant", 0};
+const float kSizeFactors[] = {1.0f, 0.5f, 0.75f, 1.5f, 2.5f};
+
 const SsxCheat kCheats[] = {
+    {"unlimited_boost", "Unlimited boost", nullptr, SSX_CHEAT_TOGGLE},
+    {"max_stats", "Full rider stats", "Every stat of your rider at its highest.", SSX_CHEAT_TOGGLE},
+    {"quick_recovery", "Quick recovery from wipeouts", nullptr, SSX_CHEAT_TOGGLE},
+    {"rider_size", "Rider size", nullptr, SSX_CHEAT_CHOICE, kSizes},
+    {"others_size", "Computer riders' size", nullptr, SSX_CHEAT_CHOICE, kSizes},
+    {"sky", "Sky", "Takes a moment to load.", SSX_CHEAT_CHOICE, kSkies},
+    {"milliseconds", "Show times with milliseconds", nullptr, SSX_CHEAT_TOGGLE},
     {"freeze", "Freeze rider", "Holds your rider where they are; everything else carries on.", SSX_CHEAT_TOGGLE},
+    {"freeze_others", "Freeze computer riders", nullptr, SSX_CHEAT_TOGGLE},
     {"save_spot", "Save this spot", "Remembers where your rider is and which way they face.", SSX_CHEAT_ACTION},
     {"go_spot", "Go to saved spot", "Puts your rider back at the saved spot.", SSX_CHEAT_ACTION},
+    {"hide_hud", "Hide race display", nullptr, SSX_CHEAT_TOGGLE},
+    {"hide_sky", "Hide sky", nullptr, SSX_CHEAT_TOGGLE},
+    {"hide_trails", "Hide board trails", nullptr, SSX_CHEAT_TOGGLE},
     {"hide_glow", "Hide light glow", nullptr, SSX_CHEAT_TOGGLE},
     {"hide_reflections", "Hide course reflections", nullptr, SSX_CHEAT_TOGGLE},
     {"hide_rider_shine", "Hide rider shine", nullptr, SSX_CHEAT_TOGGLE},
@@ -47,14 +74,112 @@ const SsxCheat kCheats[] = {
 };
 
 // Set by the host's thread while the game waits in present; read by the game's after its next update.
-std::atomic<bool> g_freeze{false};
+struct Value {
+    const char* key;
+    std::atomic<int> value;
+};
+Value g_unlimitedBoost{"unlimited_boost", {0}};
+Value g_maxStats{"max_stats", {0}};
+Value g_quickRecovery{"quick_recovery", {0}};
+Value g_riderSize{"rider_size", {0}};
+Value g_othersSize{"others_size", {0}};
+Value g_sky{"sky", {0}};
+Value g_milliseconds{"milliseconds", {0}};
+Value g_freeze{"freeze", {0}};
+Value g_freezeOthers{"freeze_others", {0}};
+Value g_hideHud{"hide_hud", {0}};
+Value g_hideSky{"hide_sky", {0}};
+Value g_hideTrails{"hide_trails", {0}};
+Value* const kValues[] = {&g_unlimitedBoost, &g_maxStats, &g_quickRecovery, &g_riderSize, &g_othersSize, &g_sky,
+                          &g_milliseconds, &g_freeze, &g_freezeOthers, &g_hideHud, &g_hideSky, &g_hideTrails};
 std::atomic<bool> g_saveSpot{false};
 std::atomic<bool> g_goSpot{false};
 
 // The game thread's own.
-bool g_frozen = false;
-t4Vector g_frozenPos;
-t4Vector g_frozenQ;
+struct Frozen {
+    bool on = false;
+    t4Vector pos;
+    t4Vector q;
+
+    void take(const cRider* rider)
+    {
+        pos = rider->Orientation.P;
+        q = rider->Orientation.Q;
+    }
+
+    void update(cRider* rider, bool freeze)
+    {
+        if (freeze && !on) {
+            take(rider);
+        }
+        on = freeze;
+        if (on) {
+            rider->Orientation.P = pos;
+            rider->Orientation.Q = q;
+            rider->Velocity = t4Vector(0.0f, 0.0f, 0.0f, 0.0f);
+            rider->GroundVelocity = t4Vector(0.0f, 0.0f, 0.0f, 0.0f);
+            rider->updateOrientationImplicit();
+        }
+    }
+};
+Frozen g_frozen[PORT_MAX_RIDERS];
+
+// A value of a rider's that a cheat replaces while it is on. The game sets its own again for each race, which is seen
+// by the value no longer being the cheat's.
+template <typename T> struct Override {
+    bool on = false;
+    T own;
+    T set;
+
+    void update(T& value, bool want, T replacement)
+    {
+        if (on && value != set) {
+            on = false; // the game has set it anew
+        }
+        if (want && (!on || set != replacement)) {
+            if (!on) {
+                own = value;
+            }
+            value = set = replacement;
+            on = true;
+        } else if (!want && on) {
+            value = own;
+            on = false;
+        }
+    }
+};
+Override<int> g_boostModes[PORT_MAX_RIDERS];
+Override<int> g_statLevels[PORT_MAX_RIDERS];
+Override<int> g_recoveries[PORT_MAX_RIDERS];
+
+// A rider's size: the scale the game gave the model, and the one set here (0 while it has the game's).
+struct Size {
+    float ownLength = 1.0f, ownWidth = 1.0f;
+    float set = 0.0f;
+
+    void update(cAnimModel* model, float factor)
+    {
+        if (set != 0.0f && model->ScaleVect.x != set) {
+            set = 0.0f; // a new model
+        }
+        if (set == 0.0f) {
+            if (factor == 1.0f) {
+                return;
+            }
+            ownLength = model->ScaleVect.x;
+            ownWidth = model->ScaleVect.y;
+        }
+        const float length = ownLength * factor;
+        if (model->ScaleVect.x != length) {
+            model->setScale(length, ownWidth * factor);
+        }
+        set = factor == 1.0f ? 0.0f : length;
+    }
+};
+Size g_sizes[PORT_MAX_RIDERS];
+
+int g_skyTaken = 0;        // the choice last acted on
+bool g_skyPending = false; // the new one isn't up yet
 bool g_haveSpot = false;
 t4Vector g_spotPos;
 t4Vector g_spotFront;
@@ -64,7 +189,69 @@ float g_spotPathParam = 0.0f;
 float g_spotPrevPathParam = 0.0f;
 t4Vector g_spotPathPos;
 
+float size_factor(const Value& size)
+{
+    const int i = size.value;
+    return i >= 0 && i < (int)(sizeof(kSizeFactors) / sizeof(kSizeFactors[0])) ? kSizeFactors[i] : 1.0f;
+}
+
+// Brings a newly chosen sky in during play, the way the game changes it between peaks: load it beside the old one,
+// swap, unload the old one. Later loads get it from port_choose_sky.
+void update_sky()
+{
+    if (g_sky.value != g_skyTaken) {
+        g_skyTaken = g_sky.value;
+        g_skyPending = true;
+    }
+    if (!g_skyPending) {
+        return;
+    }
+    cSectionMan* sections = SSXApp->getGame()->getSectionMan();
+    const int sky = port_choose_sky(cSectionMan::mLocationMap[sections->mBELocationID].iBESkySectionID);
+    const int world = sky >= 0 ? sections->getWorldSectionIDFromBESectionID((eBESectionID)sky) : -1;
+    if (world < 0 || (SSXApp->getGame()->getSkyBox()->getSection() == world && !sections->m_bSkySwapPending)) {
+        g_skyPending = false;
+        return;
+    }
+    if (cSectionMan::mSectionMap[sky].State == 2) {
+        sections->skyLoadComplete((eBESectionID)sky); // already in
+    } else {
+        sections->activateSection((eBESectionID)sky);
+    }
+    sections->tiggerskyswap();
+}
+
 } // namespace
+
+int port_choose_sky(int sky)
+{
+    const int choice = g_sky.value;
+    return sky >= 0 && choice >= 1 && choice <= 5 ? kFirstSky + choice - 1 : sky;
+}
+
+bool port_time_milliseconds()
+{
+    return g_milliseconds.value != 0;
+}
+
+char* port_time_text(int ticks)
+{
+    static char text[32];
+    const int seconds = ticks / 60;
+    const int hours = seconds / 3600;
+    const int milliseconds = ticks % 60 * 1000 / 60;
+    if (hours > 0) {
+        snprintf(text, sizeof(text), "%02d:%02d:%02d.%03d", hours, seconds / 60 % 60, seconds % 60, milliseconds);
+    } else {
+        snprintf(text, sizeof(text), "%02d:%02d.%03d", seconds / 60, seconds % 60, milliseconds);
+    }
+    return text;
+}
+
+bool port_hud_hidden()
+{
+    return g_hideHud.value != 0;
+}
 
 bool& port::debug_switch(const char* name)
 {
@@ -87,7 +274,9 @@ const SsxCheat* port::cheats::list(uint32_t* count)
 int32_t port::cheats::get(const char* key)
 {
     if (!key) return 0;
-    if (strcmp(key, "freeze") == 0) return g_freeze ? 1 : 0;
+    for (const Value* v : kValues) {
+        if (strcmp(key, v->key) == 0) return v->value;
+    }
     for (const RenderSwitch& s : kRenderSwitches) {
         if (strcmp(key, s.key) == 0) return port::debug_switch(s.env) ? 1 : 0;
     }
@@ -97,9 +286,13 @@ int32_t port::cheats::get(const char* key)
 void port::cheats::set(const char* key, int32_t value)
 {
     if (!key) return;
-    if (strcmp(key, "freeze") == 0) {
-        g_freeze = value != 0;
-    } else if (strcmp(key, "save_spot") == 0) {
+    for (Value* v : kValues) {
+        if (strcmp(key, v->key) == 0) {
+            v->value = value;
+            return;
+        }
+    }
+    if (strcmp(key, "save_spot") == 0) {
         g_saveSpot = true;
     } else if (strcmp(key, "go_spot") == 0) {
         g_goSpot = true;
@@ -110,13 +303,17 @@ void port::cheats::set(const char* key, int32_t value)
     }
 }
 
-// After the AI's update (cGame::update): the rider tools act on player 1's rider.
+// After the AI's update (cGame::update). The saved spot and Freeze rider act on player 1's rider; the other rider
+// cheats on every player's, or every computer rider's.
 void port_cheats_after_update(cAI* ai)
 {
+    cRenderToggles::m_DisableSkyBox = g_hideSky.value;
+    cRenderToggles::m_DisableBoardTrail = g_hideTrails.value;
     if (!ai || ai->getNumRiders() <= 0) {
-        g_frozen = false;
+        for (Frozen& f : g_frozen) f.on = false;
         return;
     }
+    update_sky();
     cRider* rider = ai->getPlayer(0);
     if (!rider) {
         return;
@@ -142,26 +339,24 @@ void port_cheats_after_update(cAI* ai)
             rider->cleanupAfterPutAt(true);
             rider->setControlState(CS_NaturalAir);
             rider->setMotionState(MS_Air);
-            if (g_frozen) {
-                g_frozenPos = rider->Orientation.P;
-                g_frozenQ = rider->Orientation.Q;
-            }
+            g_frozen[rider->getAIIndex()].take(rider);
             PORT_LOGI("cheats: back to the saved spot");
         } else {
             PORT_LOGW("cheats: no spot saved yet");
         }
     }
-    const bool freeze = g_freeze;
-    if (freeze && !g_frozen) {
-        g_frozenPos = rider->Orientation.P;
-        g_frozenQ = rider->Orientation.Q;
-    }
-    g_frozen = freeze;
-    if (g_frozen) {
-        rider->Orientation.P = g_frozenPos;
-        rider->Orientation.Q = g_frozenQ;
-        rider->Velocity = t4Vector(0.0f, 0.0f, 0.0f, 0.0f);
-        rider->GroundVelocity = t4Vector(0.0f, 0.0f, 0.0f, 0.0f);
-        rider->updateOrientationImplicit();
+    for (int i = 0; i < ai->getNumRiders() && i < PORT_MAX_RIDERS; i++) {
+        cRider* r = ai->getRider(i);
+        if (!r) {
+            continue;
+        }
+        const bool computer = r->isComputer();
+        g_frozen[i].update(r, computer ? g_freezeOthers.value != 0 : r == rider && g_freeze.value != 0);
+        g_boostModes[i].update(r->mBoostMode, !computer && g_unlimitedBoost.value, kBOOST_Unlimited);
+        g_statLevels[i].update(r->mForcedAttribLevel, !computer && g_maxStats.value, 11); // the most a stat can be
+        g_recoveries[i].update(r->mWipeoutRecoveryMode, !computer && g_quickRecovery.value, kWRM_Faster);
+        if (r->getAnimModel()) {
+            g_sizes[i].update(r->getAnimModel(), size_factor(computer ? g_othersSize : g_riderSize));
+        }
     }
 }

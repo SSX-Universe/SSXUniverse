@@ -35,10 +35,7 @@ and once checked in the game it moves to "Done" at the bottom.
 | Saving | Auto saving | open | Asked for by the owner: save the player's progress without going through the save menu. When it saves (after an event, on leaving the game) is still to be agreed. |
 | Mods | Bolt outfits saved so that added items don't change them | open | Asked for by the owner, for mod support: a saved outfit must stay the same when mods put more items in the list. Not looked at yet; if the save holds list positions, it needs a lasting id per item, and old saves carried over. |
 | Launcher | Launcher styles that match the games | open | Asked for by the owner: a setting that switches the launcher's look. The current one is the default; each installed game adds its own style, drawn with assets from the player's own install, starting with an SSX 3 style. A game's importer would supply the style (colours, pictures, fonts, sounds), so the launcher names no game and nothing is shipped with it. |
-| Cheats | More cheats on the F1 menu's Cheats page | open | Asked for by the owner, who will pick which ones. |
 | Improvements | Photo mode | open | Asked for by the owner. What it needs (free camera, hiding the HUD, saving a picture) is to be agreed. |
-| Cheats | Change the loaded skybox | open | Asked for by the owner: an option on the F1 menu's Cheats page. |
-| Settings | Time display as minutes, seconds and milliseconds | open | Asked for by the owner: a per-game setting under Improvements. The game shows hundredths. |
 | Rendering | Shadows on props | open | Not a gap: on the PS2 only the ground (cPS2BezierMan) takes the riders' shadows, models never do. It would be an enhancement, and would need to leave out what is above the rider. |
 
 ### Performance and memory
@@ -69,6 +66,9 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Cheats | Change the loaded skybox | F1 > Cheats > Sky: the course's own or that of any of the five groups of courses. It loads in the middle of a race and stays for the next ones. The light on the snow stays the course's own. |
+| Cheats | More cheats | Unlimited boost, full rider stats, quick recovery, rider size (yours and the computer's), freeze computer riders, and hides for the race display, sky and board trails. They last until the game is left. Turning one that changes riding on or off in a race can make that race's replay go its own way. |
+| Cheats | Show times with milliseconds | F1 > Cheats. The race clock, the finish and the results; the game counts in 60ths of a second. Best times stay in whole seconds, as that is all the game saves, and so do split times. The results table hasn't been looked at. |
 | Menus | Menus and loading screens fill wide pictures | The installed layouts are patched with anchors; the install updates itself at the next start. Checked by screenshot at 4:3 (unchanged), 16:9 and 21:9. |
 | Crash | Crash on Peak 2 with fog in view | From the owner's crash dump (the game crashed drawing a screen fade). The list that sorts the fog had room for 128 pieces and no check, as on the PS2; the race had about 180. The rest went over the slots the screen fades are kept in. There is room for 1,024 now, and it stops there. A test race on Intimidator reached 143, so it went over too. |
 | Rendering | Snow particle effects sometimes fail on Ruthless | Reported by the owner. The same overrun, a little further on, switched on a developers' test mode for the falling snow, with a strength of almost nothing, until the game was closed; the crash dump shows it switched on. If other snow effects (spray, trails) fail as well, that is something else. |

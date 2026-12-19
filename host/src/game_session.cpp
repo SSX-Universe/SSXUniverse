@@ -263,7 +263,12 @@ std::vector<GameSession::Cheat> GameSession::Cheats() const {
   for (uint32_t i = 0; i < m->cheat_count; ++i) {
     const SsxCheat& c = m->cheats[i];
     if (!c.key || !c.label) continue;
-    list.push_back({c.key, c.label, c.note ? c.note : "", c.kind == SSX_CHEAT_TOGGLE});
+    Cheat cheat{c.key, c.label, c.note ? c.note : "", c.kind == SSX_CHEAT_TOGGLE, {}};
+    if (c.kind == SSX_CHEAT_CHOICE) {
+      for (const char* const* choice = c.choices; choice && *choice; ++choice) cheat.choices.push_back(*choice);
+      if (cheat.choices.empty()) continue;
+    }
+    list.push_back(std::move(cheat));
   }
   return list;
 }

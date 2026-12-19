@@ -61,6 +61,7 @@ public:
     std::string label;
     std::string note;
     bool toggle = false;
+    std::vector<std::string> choices;  // a choice: its labels (else empty)
   };
   std::vector<Cheat> Cheats() const;
   int GetCheat(const std::string& key) const;

@@ -25,8 +25,10 @@ struct GameCheat {
   std::string key;
   std::string label;
   std::string note;
-  bool toggle = false;  // else an action
+  bool toggle = false;  // else a choice when it has any, else an action
   bool on = false;      // a toggle's value
+  std::vector<std::string> choices = {};
+  int choice = 0;       // the one in force
 };
 
 struct AppResult {
@@ -139,6 +141,8 @@ private:
   std::vector<std::pair<std::string, int>> cheatChanges_;
   bool cheatsShown_ = false;       // the Cheats page beside the bar
   bool cheatsFocus_ = false;       // focus its first row on the next frame
+  int cheatsScroll_ = 0;           // how far the page is scrolled (virtual units)
+  ui::WidgetId cheatsLastFocus_ = ui::kNoWidget;
 };
 
 }  // namespace ssx::launcher

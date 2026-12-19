@@ -71,6 +71,7 @@ void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> chea
   cheatChanges_.clear();
   cheatsShown_ = false;
   cheatsFocus_ = false;
+  cheatsLastFocus_ = ui::kNoWidget;
   gameMenuSettings_ = false;
   gameMenuFocus_ = true;
   gameMenuTime_ = 0.0f;
@@ -149,27 +150,56 @@ GameMenuAction LauncherApp::UpdateGameMenu(ui::Context& ui, render::Canvas& canv
     const float pageTitlePx = 64 * s;
     canvas.DrawTextBaseline(theme_.fontBold, pageTitlePx, Vec2(contentLeft * s, f.CapBaseline(theme_.fontBold, pageTitlePx, 104 * s)),
                             theme_.textPrimary, "CHEATS");
-    float y = 170.0f;
+    // Scrolls as Settings > Games does: the wheel, the bar, or moving the focus, whose row is kept in view.
+    const float listTop = 160.0f;
+    const float viewH = f.H - listTop - 24.0f;
+    const auto idOf = [](size_t i) { return ui::HashId("game_cheat", static_cast<int>(i)); };
+    const auto heightOf = [this](size_t i) { return 72.0f + (cheats_[i].note.empty() ? 0.0f : 40.0f); };
+    float total = 0.0f;
+    for (size_t i = 0; i < cheats_.size(); ++i) total += heightOf(i);
+    if (cheatsFocus_) {
+      ui.SetFocus(idOf(0));
+      cheatsFocus_ = false;
+      cheatsScroll_ = 0;
+    }
+    const Rect view = f.R(contentLeft - 8, listTop, contentWidth + 40, viewH);
+    if (const ui::InputFrame& in = ui.Input(); in.wheel != 0.0f && view.Contains(in.mousePos)) {
+      cheatsScroll_ -= static_cast<int>(std::lround(in.wheel * 72.0f));
+    }
+    if (const ui::WidgetId focus = ui.FocusedId(); focus != cheatsLastFocus_) {
+      cheatsLastFocus_ = focus;
+      float from = 0.0f;
+      for (size_t i = 0; ui.UsingNav() && i < cheats_.size(); ++i) {
+        const float to = from + heightOf(i);
+        if (idOf(i) == focus) cheatsScroll_ = std::clamp(cheatsScroll_, std::min(static_cast<int>(std::ceil(to - viewH)), static_cast<int>(from)), static_cast<int>(from));
+        from = to;
+      }
+    }
+    const int maxScroll = std::max(0, static_cast<int>(std::ceil(total - viewH)));
+    cheatsScroll_ = std::clamp(cheatsScroll_, 0, maxScroll);
+    ui::ScrollBar(ui, canvas, theme_, ui::HashId("cheats_scroll"), f.R(contentLeft + contentWidth + 18, listTop, 8, viewH - 8), cheatsScroll_,
+                  static_cast<int>(viewH), static_cast<int>(viewH) + maxScroll);
+
+    canvas.PushClip(view);
+    ui.SetPointerArea(view);
+    float y = listTop - static_cast<float>(cheatsScroll_);
     for (size_t i = 0; i < cheats_.size(); ++i) {
       GameCheat& c = cheats_[i];
-      const ui::WidgetId id = ui::HashId("game_cheat", static_cast<int>(i));
-      if (cheatsFocus_ && i == 0) {
-        ui.SetFocus(id);
-        cheatsFocus_ = false;
-      }
+      const ui::WidgetId id = idOf(i);
       const Rect row = f.R(contentLeft, y, contentWidth, 64.0f);
       if (c.toggle) {
         if (ui::ToggleRow(ui, canvas, theme_, id, row, c.label, c.on)) cheatChanges_.emplace_back(c.key, c.on ? 1 : 0);
+      } else if (!c.choices.empty()) {
+        if (ui::OptionRow(ui, canvas, theme_, id, row, c.label, c.choice, c.choices)) cheatChanges_.emplace_back(c.key, c.choice);
       } else if (ui::ButtonRow(ui, canvas, theme_, id, row, c.label, "Go")) {
         cheatChanges_.emplace_back(c.key, 1);
       }
       onCheatPage = onCheatPage || ui.FocusedId() == id;
-      y += 64.0f + 8.0f;
-      if (!c.note.empty()) {
-        detail::DrawNote(f, theme_, contentLeft + 24.0f, y + 14.0f, c.note);
-        y += 40.0f;
-      }
+      if (!c.note.empty()) detail::DrawNote(f, theme_, contentLeft + 24.0f, y + 86.0f, c.note);
+      y += heightOf(i);
     }
+    ui.ClearPointerArea();
+    canvas.PopClip();
   }
 
   if (ui.Input().navCancel && pressed < 0) {

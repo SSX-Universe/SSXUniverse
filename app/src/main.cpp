@@ -605,7 +605,8 @@ int Run(Options opt) {
       const auto& entries = app.Main().Entries();
       std::vector<launcher::GameCheat> cheats;
       for (const host::GameSession::Cheat& c : game->Cheats()) {
-        cheats.push_back({c.key, c.label, c.note, c.toggle, c.toggle && game->GetCheat(c.key) != 0});
+        const int value = c.toggle || !c.choices.empty() ? game->GetCheat(c.key) : 0;
+        cheats.push_back({c.key, c.label, c.note, c.toggle, c.toggle && value != 0, c.choices, value});
       }
       app.OpenGameMenu(gameEntry >= 0 && gameEntry < static_cast<int>(entries.size())
                            ? entries[static_cast<size_t>(gameEntry)].name

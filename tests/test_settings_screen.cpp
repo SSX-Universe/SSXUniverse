@@ -1022,6 +1022,30 @@ SSX_TEST(GameMenuCheatsPageReportsChangesAndBackReturnsToTheBar) {
   CHECK(h.MenuPress(false, false, false, true) == GameMenuAction::Resume);
 }
 
+SSX_TEST(GameMenuCheatChoicesStepAndLongListsScroll) {
+  AppHarness h;
+  std::vector<GameCheat> cheats = {{"sky", "Sky", "", false, false, {"Own", "Night", "Day"}, 1}};
+  for (int i = 0; i < 30; ++i) cheats.push_back({"t" + std::to_string(i), "Toggle", "", true, false});
+  h.app->OpenGameMenu("Test Game", cheats);
+  h.MenuPress(false, false, false);
+  h.MenuPress(false, true, false);
+  h.MenuPress(false, true, false);
+  h.MenuPress(false, false, true);
+  h.MenuPress(false, false, false);
+  h.MenuPress(false, false, true);  // steps on to the next choice
+  auto changes = h.app->TakeCheatChanges();
+  CHECK_EQ(changes.size(), size_t(1));
+  CHECK(changes[0].first == "sky" && changes[0].second == 2);
+  for (int i = 1; i <= 30; ++i) {  // every row can be reached, also those below the screen
+    h.MenuPress(false, true, false);
+    CHECK_EQ(h.ctx.FocusedId(), ui::HashId("game_cheat", i));
+  }
+  h.MenuPress(false, false, true);
+  changes = h.app->TakeCheatChanges();
+  CHECK_EQ(changes.size(), size_t(1));
+  CHECK(changes[0].first == "t29" && changes[0].second == 1);
+}
+
 SSX_TEST(GameMenuWithoutCheatsHasNoCheatsRow) {
   AppHarness h;
   h.app->OpenGameMenu("Test Game");

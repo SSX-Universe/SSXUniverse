@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 7u
+#define SSX_HOST_API_VERSION 8u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -267,14 +267,16 @@ typedef struct SsxHostApi {
 
 /* --- The module's table ------------------------------------------------------------------------------------ */
 
-/* A cheat or test tool the game offers on the in-game menu's Cheats page: an action (a button) or an on/off toggle. */
-typedef enum SsxCheatKind { SSX_CHEAT_ACTION = 0, SSX_CHEAT_TOGGLE = 1 } SsxCheatKind;
+/* A cheat or test tool the game offers on the in-game menu's Cheats page: an action (a button), an on/off toggle or one
+ * of a list of choices. */
+typedef enum SsxCheatKind { SSX_CHEAT_ACTION = 0, SSX_CHEAT_TOGGLE = 1, SSX_CHEAT_CHOICE = 2 } SsxCheatKind;
 
 typedef struct SsxCheat {
     const char* key;    /* stable id */
     const char* label;  /* shown (UTF-8) */
     const char* note;   /* a line saying what it does, or null */
     uint32_t kind;      /* SsxCheatKind */
+    const char* const* choices; /* SSX_CHEAT_CHOICE: what can be chosen (UTF-8), ending in a null; else null */
 } SsxCheat;
 
 #define SSX_RUN_STILL_BUSY (-1000)
@@ -291,7 +293,8 @@ typedef struct SsxGameModule {
     int (*run)(const SsxHostApi* host, int argc, char** argv);
 
     /* The Cheats page (none: count 0). get_cheat and set_cheat are called on the host's thread, only while the game
-     * is paused (waiting in present); a toggle's value is 0 or 1, an action's is 1. The game should take a change up
+     * is paused (waiting in present); a toggle's value is 0 or 1, a
+     * choice's is its place in the list from 0, an action's is 1. The game should take a change up
      * on its own thread once it goes on. Either may be null when there are no cheats. */
     uint32_t cheat_count;
     const SsxCheat* cheats;
