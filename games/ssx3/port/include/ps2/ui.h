@@ -14,7 +14,7 @@ enum ePortUIAnchor {
     kPortUIAnchorNone = 0,
     kPortUIAnchorLeft = 1,    // moves out to the picture's left edge
     kPortUIAnchorRight = 2,   // and to the right edge
-    kPortUIAnchorStretch = 3, // vector shapes: the left half's corners go left and the right half's right
+    kPortUIAnchorStretch = 3, // vector shapes: the left half's corners go left and the right half's right; icons: both sides
     kPortUIAnchorSpread = 4,  // moves as if the screen were as wide as the picture, keeping its size
     kPortUIAnchorEdges = 5,   // vector shapes: corners past a side of the screen go to that side of the picture
     kPortUIAnchorInside = 6,  // stays, and isn't drawn while beside the screen: the game parks it there to hide it
@@ -56,6 +56,20 @@ static inline float portUICornerOffset(int anchor, float x)
         return x <= 4.0f ? -port_ui_margin() : x >= 636.0f ? port_ui_margin() : 0.0f;
     }
     return 0.0f;
+}
+
+// How far the race HUD's element at x moves (cOVStateHUD1P::tHUDDef, placed by code rather than a file). Each player's
+// elements are near a side or in the middle: of the screen, or in split screen of its left half, x 160 (the right half
+// is the mirror image).
+static inline float portHUDOffset(float x)
+{
+    if (x < 90.0f) {
+        return -port_ui_margin();
+    }
+    if (x < 230.0f) {
+        return -port_ui_margin() * 0.5f;
+    }
+    return x > 540.0f ? port_ui_margin() : 0.0f;
 }
 
 #endif /* PS2_UI_H */

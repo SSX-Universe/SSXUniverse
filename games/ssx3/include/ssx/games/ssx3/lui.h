@@ -20,7 +20,7 @@ enum class LuiAnchor : u32 {
   None = 0,
   Left = 1,     // moves out to the picture's left edge
   Right = 2,    // and to the right edge
-  Stretch = 3,  // vector shapes: the left half's corners go left and the right half's right
+  Stretch = 3,  // vector shapes: the left half's corners go left and the right half's right; icons: both sides
   Spread = 4,   // moves as if the screen were as wide as the picture, keeping its size
   Edges = 5,    // vector shapes: corners past a side of the screen go to that side of the picture
   Inside = 6,   // stays, and isn't drawn while beside the screen: the game parks it there to hide it

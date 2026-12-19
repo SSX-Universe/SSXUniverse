@@ -4,6 +4,7 @@
 // cPS2PadDevice walks libpad's setup steps (open, find the pad, set analog mode, enter pressure mode, set the
 // motors' alignment) and then reads 20 bytes of pad data a frame. A native pad is always a DualShock 2 that is
 // already in analog/pressure mode, so every request succeeds at once and the data comes from read_pad.
+#include <stdlib.h>
 #include <string.h>
 
 #include "libpad.h"
@@ -18,10 +19,29 @@ constexpr int PAD_RSTAT_COMPLETE = 0;
 // Mode IDs: 7 = analog (DualShock).
 constexpr int PAD_TYPE_ANALOG = 7;
 
+bool read(int port, port::PadState* state)
+{
+    if (port < 0 || port >= 2) {
+        return false;
+    }
+    if (port::read_pad(port, state)) {
+        return true;
+    }
+    // A split screen test race (host/module.cpp) goes on without a second controller: nothing is pressed on it.
+    static const bool pretend = getenv("SSX3AR_RACE_PLAYERS") != nullptr;
+    if (port != 1 || !pretend) {
+        return false;
+    }
+    memset(state, 0, sizeof(*state));
+    state->buttons = 0xFFFF;
+    state->rx = state->ry = state->lx = state->ly = 0x80;
+    return true;
+}
+
 bool connected(int port)
 {
     port::PadState state;
-    return port >= 0 && port < 2 && port::read_pad(port, &state);
+    return read(port, &state);
 }
 
 } // namespace
@@ -120,7 +140,7 @@ int func_003FFA58(int port, int slot, unsigned char* data)
     (void)slot;
     port::PadState state;
     memset(data, 0, 32);
-    if (port < 0 || port >= 2 || !port::read_pad(port, &state)) {
+    if (!read(port, &state)) {
         data[0] = 0xFF;
         return 0;
     }

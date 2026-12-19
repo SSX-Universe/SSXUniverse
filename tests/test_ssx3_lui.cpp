@@ -25,10 +25,10 @@ struct TestElement {
   std::vector<u32> children;             // groups
   u32 texture = 0;                       // icons
   std::vector<std::pair<int, int>> set;  // channel, value
-  u32 animation = 0;                     // placed by this one instead
+  u32 animation = 0;                     // then moved by this one
 };
 constexpr u16 kGroup = 0x10, kIcon = 0x11, kText = 0x17, kVector = 0x18;
-constexpr u32 kAnimation = 77;
+constexpr u32 kAnimation = 77, kSlide = 78;
 constexpr u32 kFlags = 0x2C8;  // layer 8, visible and more: has to survive
 
 std::vector<std::pair<int, int>> Box(int x0, int y0, int x1, int y1) {
@@ -67,25 +67,31 @@ std::vector<u8> MakeScreen(u32 name, const std::vector<TestElement>& elements) {
   b.U32(0);
   b.U32(0);
   b.U16(0);
-  b.U16(static_cast<int>(elements.size()));
+  const size_t packets = b.d.size();
+  int count = 0;
+  b.U16(0);
   for (const TestElement& e : elements) {
+    if (!e.set.empty() || !e.animation) {
+      b.U16(0x21);
+      b.U16(static_cast<int>(12 + e.set.size() * 4));
+      b.U32(e.name);
+      b.U32(static_cast<u32>(e.set.size()));
+      for (const auto& [channel, value] : e.set) {
+        b.U16(channel);
+        b.U16(value);
+      }
+      ++count;
+    }
     if (e.animation) {
       b.U16(0x20);
       b.U16(16);
       b.U32(e.animation);
       b.U32(e.name);
       b.U32(1);
-      continue;
-    }
-    b.U16(0x21);
-    b.U16(static_cast<int>(12 + e.set.size() * 4));
-    b.U32(e.name);
-    b.U32(static_cast<u32>(e.set.size()));
-    for (const auto& [channel, value] : e.set) {
-      b.U16(channel);
-      b.U16(value);
+      ++count;
     }
   }
+  b.d[packets] = static_cast<u8>(count);
   b.Set32(frame + 4, static_cast<u32>(b.d.size() - frame));
   return b.d;
 }
@@ -96,22 +102,26 @@ std::vector<u8> MakeFile(const std::vector<std::vector<u8>>& screens) {
   b.U32(0x40799A00);
   b.U32(0x18);
   for (int i = 0; i < 3; ++i) b.U32(0);
-  b.U32(1);  // one animation: the shape Box(0, 0, 640, 480) coming in from the left
-  const auto box = Box(0, 0, 640, 480);
-  b.U16(0x50);
-  b.U16(9);
-  b.U32(static_cast<u32>(box.size()));
-  b.U32(kAnimation);
-  b.U32(static_cast<u32>(16 + box.size() * 16));
-  for (const auto& [channel, value] : box) {
-    b.U16(0x51);
-    b.U16(channel);
-    b.U16(16);
-    b.U16(2);
-    b.U16(0);
-    b.U16(value - 600);
-    b.U16(8);
-    b.U16(value);
+  // Two animations: the shape Box(0, 0, 640, 480) coming in from the left, and a group ending at -20, 80.
+  const std::pair<u32, std::vector<std::pair<int, int>>> animations[] = {{kAnimation, Box(0, 0, 640, 480)},
+                                                                         {kSlide, {{0, -20}, {1, 80}}}};
+  b.U32(static_cast<u32>(std::size(animations)));
+  for (const auto& [animation, box] : animations) {
+    b.U16(0x50);
+    b.U16(9);
+    b.U32(static_cast<u32>(box.size()));
+    b.U32(animation);
+    b.U32(static_cast<u32>(16 + box.size() * 16));
+    for (const auto& [channel, value] : box) {
+      b.U16(0x51);
+      b.U16(channel);
+      b.U16(16);
+      b.U16(2);
+      b.U16(0);
+      b.U16(value - 600);
+      b.U16(8);
+      b.U16(value);
+    }
   }
   b.Set32(0x0C, static_cast<u32>(b.d.size()));
   const size_t block = b.d.size();
@@ -200,9 +210,14 @@ SSX_TEST(Ssx3LuiAnchorsMenus) {
                   {kVector, 20, {}, 0, Box(-56, 160, 240, 182)},                       // a highlight from the left side
                   {kText, 21, {}, 0, {{0, 493}, {1, 397}, {6, 96}, {7, 40}}},          // loading progress
                   {kIcon, 22, {}, 5, {{0, 335}, {1, 209}, {6, 306}, {7, 271}}}}),      // a picture in the corner
+      MakeScreen(LuiHash("PDATemplate"), {{kIcon, 0x0d5d60b4, {}, 5, {{0, 0}, {1, 450}, {6, 256}, {7, 30}}},  // the trim
+                                          {kIcon, 0x0bd5d754, {}, 5, {{0, 256}, {1, 461}, {6, 127}, {7, 19}}},
+                                          {kIcon, 0x05dc4a54, {}, 5, {{0, 383}, {1, 450}, {6, 256}, {7, 30}}}}),
+      // A panel against the left side, in a group that slides in from a distance.
+      MakeScreen(LuiHash("pause"), {{kVector, 30, {}, 0, Box(0, 0, 200, 290)}, {kGroup, 31, {30}, 0, {{0, -300}, {1, 80}}, kSlide}}),
   });
   const std::vector<u8> before = file;
-  CHECK(ssx3::AnchorLui(file) == 14);
+  CHECK(ssx3::AnchorLui(file) == 18);
 
   CHECK(Anchors(ScreenOf(file, 0))[1] == 4);
   auto menu = Anchors(ScreenOf(file, 1));
@@ -211,13 +226,16 @@ SSX_TEST(Ssx3LuiAnchorsMenus) {
   CHECK(menu[15] == 1 && menu[16] == 1 && menu[17] == 0);
   CHECK(menu[0x0aba3a9f] == 2 && menu[0x00acd7a5] == 3 && menu[18] == 0);
   CHECK(menu[19] == 5);
+  auto trim = Anchors(ScreenOf(file, 2));
+  CHECK(trim[0x0d5d60b4] == 1 && trim[0x0bd5d754] == 3 && trim[0x05dc4a54] == 2);
+  CHECK(Anchors(ScreenOf(file, 3))[30] == 5);
   CHECK(menu[20] == 5 && menu[21] == 2 && menu[22] == 2);
   // Nothing but the flags changed, and what follows the screens is still found.
   CHECK(ScreenOf(file, 1).size() == ScreenOf(before, 1).size());
   CHECK(Get32(file, Get32(file, 0x10)) == 0xAAAAAAAA && Get32(file, Get32(file, 0x14)) == 0xBBBBBBBB);
   // Doing it again changes nothing.
   std::vector<u8> again = file;
-  CHECK(ssx3::AnchorLui(again) == 14);
+  CHECK(ssx3::AnchorLui(again) == 18);
   CHECK(again == file);
 }
 

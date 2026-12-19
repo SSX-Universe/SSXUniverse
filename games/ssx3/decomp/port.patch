@@ -8090,7 +8090,7 @@ index 23c9f97..5a96b01 100644
 -int gSystemInitiatedPauseMenu[2] = {1, 13};
 +extern const int gSystemInitiatedPauseMenu[2] = {1, 13}; // PORT: const, as ovstatepause declares it
 diff --git a/src/fe/debugfe.cpp b/src/fe/debugfe.cpp
-index a42ba7b..fef2429 100644
+index a42ba7b..9ab6132 100644
 --- a/src/fe/debugfe.cpp
 +++ b/src/fe/debugfe.cpp
 @@ -2,6 +2,9 @@
@@ -8123,7 +8123,7 @@ index a42ba7b..fef2429 100644
  char D_004A12E8[] = "HDTV: ";
  char D_004A12F0[] = "%s";
  char D_004A12F8[] = "Host";
-@@ -502,6 +507,42 @@ cDebugMenuScreen::cDebugMenuScreen()
+@@ -502,6 +507,51 @@ cDebugMenuScreen::cDebugMenuScreen()
      CurrentMap = newPlayer->getControllerMapping(0);
      cAudioInterface::bxAudio()->SetActivePlayList(cAudioInterface::bxAudio()->mPlayListNames[CurrentPlayList]);
      newPlayer->submit();
@@ -8153,6 +8153,15 @@ index a42ba7b..fef2429 100644
 +            newRace->setGameMode(kGAMEMODE_RACE);
 +            newRace->setGameEvent(kGAMEEVENT_RACE);
 +        }
++        // SSX3AR_RACE_PLAYERS=2 races in split screen.
++        const char* players = getenv("SSX3AR_RACE_PLAYERS");
++        if (players && atoi(players) == 2) {
++            newRace->setGamePath(kGAMEPATH_MULTIPLAYER); // its modes have two players
++            newRace->setGameMode(kGAMEMODE_RACE);
++            newRace->setGameEvent(kGAMEEVENT_RACE);
++            newPlayer->setPlayerCharID(1, 4);
++            newPlayer->submit();
++        }
 +        if (const char* who = getenv("SSX3AR_RACE_CHAR")) {
 +            CurrentChar = atoi(who);
 +            newPlayer->setPlayerCharID(0, CurrentChar);
@@ -8166,7 +8175,7 @@ index a42ba7b..fef2429 100644
      newRace->submit();
  }
  
-@@ -529,6 +570,15 @@ static inline bool debugCommBusy(cCommSystem* comm)
+@@ -529,6 +579,15 @@ static inline bool debugCommBusy(cCommSystem* comm)
  // while there is no connection), and changes the selected setting with left and right.
  void cDebugMenuScreen::update()
  {
@@ -8182,7 +8191,7 @@ index a42ba7b..fef2429 100644
      if (SSXApp->getInput(0)->getState(kIS_FEAdvance)) {
          connectNetworkGame();
          if (SelectedItem == 14) {
-@@ -1535,7 +1585,7 @@ void cDebugLobbyScreen::joinRoom(const char* room)
+@@ -1535,7 +1594,7 @@ void cDebugLobbyScreen::joinRoom(const char* room)
          menus->popMenu();
      }
      LobbyState = 11;
@@ -9871,11 +9880,38 @@ index c75bb24..5e4c4ca 100644
  char D_004A2150[] = "total";
  char D_004A2158[] = "heat1";
  char D_004A2160[] = "DNF";
+diff --git a/src/fe/ovstatehiscorelist.cpp b/src/fe/ovstatehiscorelist.cpp
+index 4008405..83ad4f2 100644
+--- a/src/fe/ovstatehiscorelist.cpp
++++ b/src/fe/ovstatehiscorelist.cpp
+@@ -1,4 +1,5 @@
+ #include "common.h"
++#include "ps2/ui.h"
+ #include "fe/ovstatehiscorelist.h"
+ #include "fe/ovstatehud.h"
+ #include "ui/uiscreen.h"
+@@ -79,7 +80,7 @@ void cOVStateHUD1P::tHUDDef::getColour(t4Vector& colour) const
+ 
+ void cOVStateHUD1P::tHUDDef::getPos(t2Vector& pos) const
+ {
+-    pos.x = px;
++    pos.x = px + portHUDOffset(px); // PORT: anchors
+     pos.y = py;
+ }
+ 
 diff --git a/src/fe/ovstatehud.cpp b/src/fe/ovstatehud.cpp
-index 173c515..386ff34 100644
+index 173c515..422063d 100644
 --- a/src/fe/ovstatehud.cpp
 +++ b/src/fe/ovstatehud.cpp
-@@ -110,7 +110,7 @@ void splitTextPictLine(tTextPictLine* line)
+@@ -2,6 +2,7 @@
+ // events, 2D render, the text, time and multi-line text renderers) and cBXLoadIndicator. The HUD's deferred
+ // constructors, destructors and render helpers are inline/ovstatehud_21CBA0.
+ #include "common.h"
++#include "ps2/ui.h"
+ #include "fe/textpictline.h"
+ #include "render/font.h"
+ #include "util/menu.h"
+@@ -110,7 +111,7 @@ void splitTextPictLine(tTextPictLine* line)
      line->numElems = count;
      float textHeight = font->getMaxCharHeight() * line->fontScaleBase.y;
      line->width = width;
@@ -9884,7 +9920,15 @@ index 173c515..386ff34 100644
      line->fontOffsetY = (line->height - textHeight) * 0.5f;
  }
  
-@@ -490,10 +490,10 @@ extern const cOVStateHUD1P::tHUDDef D_00476BEC; // HUD element 19 (1P table): th
+@@ -339,6 +340,7 @@ void cOVStateHUD1P::onCreateScreen()
+         t2Vector size;
+         t2Vector scale;
+         D_00477000.getPos(pos);
++        pos.x = D_00477000.px; // PORT: moved when it is drawn, as the picture's shape can change
+         D_00477000.getSize(size, 0);
+         D_00477000.getScale(scale);
+         size.x *= scale.x;
+@@ -490,10 +492,10 @@ extern const cOVStateHUD1P::tHUDDef D_00476BEC; // HUD element 19 (1P table): th
  extern const char* kpBigRadioFirstLine; // the big radio box's first line
  extern char D_004A2138[];      // "%d"
  // The uber glow colours by uber level: under 5, under 10, 10 and above.
@@ -9899,7 +9943,7 @@ index 173c515..386ff34 100644
  void updateRadarRiders(); // clears the unnamed rider table (updateRadarRiders.cpp)
  extern int gHUDTrackerShown; // set to whether the HUD shows its 0x40 part (read back by isHUDTrackerShown)
  
-@@ -624,7 +624,7 @@ void cOVStateHUD1P::onUpdate()
+@@ -624,7 +626,7 @@ void cOVStateHUD1P::onUpdate()
              mpHUDFont->setShadowOffset(small);
              mpFEFont->setShadowOffset(small);
          } else {
@@ -9908,7 +9952,7 @@ index 173c515..386ff34 100644
              if (frame < 0.400000006f) {
                  mBigRadioTextAnimFrame = 0.0f;
                  mBigRadioBkgdAnimFrame = frame * 2.5f;
-@@ -706,7 +706,7 @@ void cOVStateHUD1P::onUpdate()
+@@ -706,7 +708,7 @@ void cOVStateHUD1P::onUpdate()
              timer = 2;
          }
      }
@@ -9917,7 +9961,7 @@ index 173c515..386ff34 100644
          mEventStateFrame = 0.0f;
          mEventStateHFX = 0x50;
      }
-@@ -759,7 +759,7 @@ void cOVStateHUD1P::onUpdate()
+@@ -759,7 +761,7 @@ void cOVStateHUD1P::onUpdate()
                  if (mTimeAlertAnimFrame < 0.0f) {
                      mTimeAlertAnimFrame = 0.0f;
                  } else {
@@ -9926,7 +9970,7 @@ index 173c515..386ff34 100644
                  }
              } else {
                  mTimeAlertAnimFrame = 0.5f;
-@@ -770,8 +770,8 @@ void cOVStateHUD1P::onUpdate()
+@@ -770,8 +772,8 @@ void cOVStateHUD1P::onUpdate()
      }
      if (mMailAlertActive && !mbHideHUD && !mHideHUDOV) {
          mRenderFlags |= 0x80000;
@@ -9937,7 +9981,7 @@ index 173c515..386ff34 100644
              mMailAlertActive = 0;
              mMailAlertFlashFrame = 0.0f;
              mRenderFlags &= ~0x80000;
-@@ -932,7 +932,7 @@ void cOVStateHUD1P::onUpdate()
+@@ -932,7 +934,7 @@ void cOVStateHUD1P::onUpdate()
              int points = rider->getMetrix()->getTotals().TotalPoints;
              int target = gameModeMan->uiPointTarget;
              if (info.pointChallengeSuccessAnimFrame >= 0.0f) {
@@ -9946,7 +9990,7 @@ index 173c515..386ff34 100644
              } else if (!info.beatPointChallenge) {
                  if (points >= target) {
                      info.pointChallengeSuccessAnimFrame = 0.0f;
-@@ -1124,26 +1124,26 @@ extern const float kComboCountOffsetY;
+@@ -1124,26 +1126,26 @@ extern const float kComboCountOffsetY;
  extern const float kComboIconGap;
  extern const float kComboSingleIconGap;
  // The HUD colours (runtime-initialised tARGB globals in .bss, not yet named).
@@ -9993,7 +10037,20 @@ index 173c515..386ff34 100644
  extern const cOVStateHUD1P::tHUDDef gHUD1P[kHUD_Num]; // the one player HUD layout
  extern const cOVStateHUD1P::tHUDDef gHUDSplitScreen[kHUD_Num]; // the split screen HUD layout (descriptive name)
  
-@@ -2997,7 +2997,7 @@ void cBXLoadIndicator::DeInit()
+@@ -2140,7 +2142,12 @@ void cOVStateHUD1P::onRender2D()
+         }
+         if (showTracker) {
+             if (numViews < 2) {
++                // PORT: anchored like the rest of the HUD.
++                float offset = portHUDOffset(D_00477000.px);
++                cGraphicsMan::TheGraphicsMan->SetViewportOrthographic(-offset, 0.0f, 640.0f - offset, 480.0f, 0.0f, 1.0f,
++                                                                      true, false);
+                 info->riderPart.renderProgress(rider);
++                cGraphicsMan::TheGraphicsMan->SetViewportOrthographic(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1.0f, true, false);
+             } else {
+                 info->riderPart.renderTracker(rider, i != 0);
+             }
+@@ -2997,7 +3004,7 @@ void cBXLoadIndicator::DeInit()
  // While something is loading, the indicator animates over two seconds, wrapping round.
  void cBXLoadIndicator::Update()
  {
@@ -10437,10 +10494,18 @@ index 35e5e0c..51d6838 100644
      m_OldTime = now;
  }
 diff --git a/src/inline/ovstatehud_21CBA0.cpp b/src/inline/ovstatehud_21CBA0.cpp
-index b685d71..4208e19 100644
+index b685d71..a2dca62 100644
 --- a/src/inline/ovstatehud_21CBA0.cpp
 +++ b/src/inline/ovstatehud_21CBA0.cpp
-@@ -34,7 +34,8 @@
+@@ -3,6 +3,7 @@
+ // ovstateeventresults.h) and the HUD render helpers GCC emitted out of line here. cOVStateHUD1P's own code is
+ // fe/ovstatehud (0x1E92A8).
+ #include "common.h"
++#include "ps2/ui.h"
+ #include "be/beintmission.h"
+ #include "main/sectionman.h"
+ #include "eamath.h"
+@@ -34,7 +35,8 @@
  #include "main/gamemodeman.h"
  #include "confman/cmfe.h"
  
@@ -10450,7 +10515,7 @@ index b685d71..4208e19 100644
  char D_004A22E8[] = "*";
  // The next two are cOVStateHUD1P::renderTime's (fe/ovstatehud, 0x1F1840): retail puts them between
  // this unit's own .sdata strings, so they are defined here.
-@@ -293,7 +294,7 @@ void cOVStateHUD1P::renderBar(float fill, float sx, float sy, const tHUDDef* def
+@@ -293,7 +295,7 @@ void cOVStateHUD1P::renderBar(float fill, float sx, float sy, const tHUDDef* def
  }
  
  // The wipeout bar fill colour (a runtime-initialised tARGB global in .bss, not yet named).
@@ -10459,7 +10524,7 @@ index b685d71..4208e19 100644
  
  void cOVStateHUD1P::renderWipeoutMeter(const tHUDDef* defs, const tBarConfig* bar, float fill, int idx, bool help,
                                         t2Vector& scaleMul, float alpha)
-@@ -704,11 +705,11 @@ void cOVStateHUD1P::renderUberChar(const tHUDDef* defs, tHUDRiderInfo* info, int
+@@ -704,11 +706,11 @@ void cOVStateHUD1P::renderUberChar(const tHUDDef* defs, tHUDRiderInfo* info, int
  }
  
  // The icon colours by count (1 to 5); runtime-initialised tARGB globals in .bss, descriptive names.
@@ -10476,7 +10541,7 @@ index b685d71..4208e19 100644
  
  void cOVStateHUD1P::renderTrickLevel(const tHUDDef* defs, int count, int flags, const t2Vector* pos,
                                    const t2Vector* scaleMul, float alpha)
-@@ -748,7 +749,7 @@ void cOVStateHUD1P::renderTrickLevel(const tHUDDef* defs, int count, int flags,
+@@ -748,7 +750,7 @@ void cOVStateHUD1P::renderTrickLevel(const tHUDDef* defs, int count, int flags,
  }
  
  // The finish text colour (a runtime-initialised tARGB global in .bss, not yet named).
@@ -10485,7 +10550,7 @@ index b685d71..4208e19 100644
  
  // The "fini" banner with the rider's final time (hh:mm:ss in the timed modes) or score centred under it, or the
  // "timeup" banner alone.
-@@ -808,7 +809,7 @@ void cOVStateHUD1P::renderFinishMessage(const tHUDDef* defs, tHUDRiderInfo* info
+@@ -808,7 +810,7 @@ void cOVStateHUD1P::renderFinishMessage(const tHUDDef* defs, tHUDRiderInfo* info
  
  
  
@@ -10494,7 +10559,7 @@ index b685d71..4208e19 100644
  
  void cOVStateHUD1P::renderSectionStatus(float alpha, const tHUDDef* defs, cRider* rider, int flags)
  {
-@@ -854,10 +855,10 @@ void cOVStateHUD1P::renderSectionStatus(float alpha, const tHUDDef* defs, cRider
+@@ -854,10 +856,10 @@ void cOVStateHUD1P::renderSectionStatus(float alpha, const tHUDDef* defs, cRider
      mpHUDFont->setScale(one);
  }
  
@@ -10509,7 +10574,7 @@ index b685d71..4208e19 100644
  
  // A component read by value (the const t2vect::x() and y() of the PSP build; no PS2 source name). GCC expands the
  // inline call before the other operand, so this component is loaded first.
-@@ -912,7 +913,7 @@ void cOVStateHUD1P::renderMissionIndicator(const tHUDDef* defs)
+@@ -912,7 +914,7 @@ void cOVStateHUD1P::renderMissionIndicator(const tHUDDef* defs)
      mpHUDFont->setScale(1.0f, 1.0f);
  }
  
@@ -10518,7 +10583,7 @@ index b685d71..4208e19 100644
  
  void cOVStateHUD1P::renderSpeed(const tHUDDef* defs, cRider* rider, int flags)
  {
-@@ -963,9 +964,9 @@ void cOVStateHUD1P::renderSpeed(const tHUDDef* defs, cRider* rider, int flags)
+@@ -963,9 +965,9 @@ void cOVStateHUD1P::renderSpeed(const tHUDDef* defs, cRider* rider, int flags)
  
  // The big radio text colours: lines past the song lines, the first line and the other song lines (runtime-initialised
  // tARGB globals in .bss, descriptive names).
@@ -10531,6 +10596,15 @@ index b685d71..4208e19 100644
  
  // Draws the big radio box at HUD element 60: the background (the left, middle and right pieces of mpGenTexElem[20]
  // to [22]), sliding in while mBigRadioBkgdAnimFrame is under 1, then the text lines, the first one in the HUD
+@@ -994,7 +996,7 @@ void cOVStateHUD1P::renderBigRadio(const tHUDDef* defs, bool sideways)
+         float k = 1.0f - mBigRadioBkgdAnimFrame;
+         k = k * k;
+         if (sideways) {
+-            box.x -= k * (box.x + 30.0f + size.x);
++            box.x -= k * (box.x + 30.0f + size.x + port_ui_margin()); // PORT: from outside the picture
+         } else {
+             box.y += k * (510.0f - box.y);
+         }
 diff --git a/src/inline/ps2graphicsman_3950C0.cpp b/src/inline/ps2graphicsman_3950C0.cpp
 index 34f5a98..5ef7cf9 100644
 --- a/src/inline/ps2graphicsman_3950C0.cpp
@@ -26563,6 +26637,27 @@ index 0dbce71..67b5755 100644
              }
              child = static_cast<cUIThing*>(child->next());
          } while (!child->isSentinel());
+diff --git a/src/ui/uiicon.cpp b/src/ui/uiicon.cpp
+index 76a2b2b..9eb2d6c 100644
+--- a/src/ui/uiicon.cpp
++++ b/src/ui/uiicon.cpp
+@@ -1,4 +1,5 @@
+ #include "common.h"
++#include "ps2/ui.h"
+ #include "ui/uiicon.h"
+ #include "ui/uiscreen.h"
+ #include "ui/uistate.h"
+@@ -100,6 +101,10 @@ void cUIIcon::render2D(float x, float y)
+     applyPivot(&pos, size);
+     pos.x += x;
+     pos.y += y;
++    if (mAttr.mAnchor == kPortUIAnchorStretch) { // PORT: anchors
++        pos.x -= port_ui_margin();
++        size.x += 2.0f * port_ui_margin();
++    }
+ 
+     t3Matrix rotation;
+     rotation.setIdentity();
 diff --git a/src/ui/uilistbox.cpp b/src/ui/uilistbox.cpp
 index ea92b4d..14dda1f 100644
 --- a/src/ui/uilistbox.cpp

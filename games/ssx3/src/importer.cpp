@@ -259,7 +259,8 @@ public:
   //   5: also the other riders' head shots, cut from the CharsOnline sheets in DATA/UI/FE_1.SSH.
   //   6: Churchill's head shot (CharsOnline05).
   //   7: DATA/UI/*.LUI get anchors, for pictures wider than 4:3 (lui.h).
-  int ImporterVersion() const override { return 7; }
+  //   8: anchors for the in-race menus' metal trim, and panels whose group slides in.
+  int ImporterVersion() const override { return 8; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry& e) { return e.path != "PAD0.000" && e.path != "PAD1.000"; })) {

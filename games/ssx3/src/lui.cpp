@@ -31,6 +31,12 @@ constexpr u32 kHelpBar = 0x01702662;     // in the frame's group in most screens
 constexpr u32 kLoadingTrail = 0x08804894;  // the trail that crosses the loading screens
 constexpr u32 kMountainTexture = 0x000074ae;                  // the mountains behind the menus
 constexpr u32 kFlakeTextures[] = {0x02e8e267, 0x0f97a867};  // the snowflakes
+// The metal trim of the in-race menus (OV.LUI, PDATemplate): at the top and bottom, in pieces.
+constexpr u32 kTrimLeft[] = {0x0d5d60b4, 0x00006d43, 0x055b6514};
+constexpr u32 kTrimMiddle[] = {0x0bd5d754, 0x00006d42, 0x0655b714};  // plain enough to widen
+constexpr u32 kTrimRight[] = {0x05dc4a54, 0x00006d41, 0x05bc1154,
+                              0x072fdfb3, 0x093e3fd4,   // groups: the lights and the temperature on the top one
+                              0x03a64367};              // the logo in front of the mountains
 
 // Little-endian reads that stay inside the data: one outside gives 0 and clears `ok`, which loops over counts from the
 // file check so that a damaged one can't keep them going.
@@ -62,6 +68,7 @@ struct Element {
   int parent = -1;
   bool placed = false;
   float x = 0, y = 0;           // where the screen first puts it, in its parent
+  float endX = 0, endY = 0;     // and last
   std::vector<Extent> extents;  // what it covers (in its parent) each time the screen sets it
   LuiAnchor anchor = LuiAnchor::None;
 };
@@ -74,7 +81,10 @@ void Place(const Channels& channels, Element& e) {
   std::fill(std::begin(lo), std::end(lo), std::numeric_limits<float>::max());
   std::fill(std::begin(hi), std::end(hi), std::numeric_limits<float>::lowest());
   for (const auto& [channel, value] : channels) {
-    if (channel == 0 || channel == 1) pos[channel] = value;
+    if (channel == 0 || channel == 1) {
+      pos[channel] = value;
+      (channel == 0 ? e.endX : e.endY) = value;
+    }
     else if (channel == 6 || channel == 7) size[channel - 6] = value;
     else if (channel == 9 || channel == 10) scale[channel - 9] = value / 100.0f;
     else if (channel >= 21 && (channel - 21) % 9 < 2) {
@@ -188,6 +198,7 @@ public:
   void Anchor(bool frontEnd) {
     const bool map = frontEnd && r_.U32(0) == LuiHash("Map");
     if (HasFrame() || map) AnchorFrame();
+    if (r_.U32(0) == LuiHash("PDATemplate")) AnchorTrim();
     for (Element& e : elements_) {
       if (e.tag == kIcon && !Anchored(e)) AnchorIcon(e);
     }
@@ -228,13 +239,14 @@ private:
     return false;
   }
 
-  // The extent on the screen.
-  Extent OnScreen(const Element& e, Extent x) const {
+  // The extent on the screen, with the groups it is in where they start or end up.
+  Extent OnScreen(const Element& e, Extent x, bool end = false) const {
     for (const Element* p = Parent(e); p; p = Parent(*p)) {
-      x.x0 += p->x;
-      x.x1 += p->x;
-      x.y0 += p->y;
-      x.y1 += p->y;
+      const float dx = end ? p->endX : p->x, dy = end ? p->endY : p->y;
+      x.x0 += dx;
+      x.x1 += dx;
+      x.y0 += dy;
+      x.y1 += dy;
     }
     return x;
   }
@@ -297,6 +309,17 @@ private:
     }
   }
 
+  void AnchorTrim() {
+    const auto set = [this](std::span<const u32> names, LuiAnchor anchor) {
+      for (Element& e : elements_) {
+        if (std::find(names.begin(), names.end(), e.name) != names.end()) e.anchor = anchor;
+      }
+    };
+    set(kTrimLeft, LuiAnchor::Left);
+    set(kTrimMiddle, LuiAnchor::Stretch);
+    set(kTrimRight, LuiAnchor::Right);
+  }
+
   static bool IsPanel(const Element& e) {
     if (e.tag != kVector || e.extents.empty()) return false;
     const Extent& x = e.extents.front();
@@ -320,9 +343,12 @@ private:
   // and bars that come in from one side.
   void AnchorShape(Element& e) {
     for (const Extent& extent : e.extents) {
-      const Extent x = OnScreen(e, extent);
-      const bool left = x.x0 <= 4.0f && x.x1 > 4.0f, right = x.x1 >= 636.0f && x.x0 < 636.0f;
-      if (left || right) e.anchor = LuiAnchor::Edges;
+      for (const bool end : {false, true}) {
+        const Extent x = OnScreen(e, extent, end);
+        if (end && x.x1 - x.x0 < 100.0f) continue;  // not icons parked beside the screen
+        const bool left = x.x0 <= 4.0f && x.x1 > 4.0f, right = x.x1 >= 636.0f && x.x0 < 636.0f;
+        if (left || right) e.anchor = LuiAnchor::Edges;
+      }
     }
   }
 
