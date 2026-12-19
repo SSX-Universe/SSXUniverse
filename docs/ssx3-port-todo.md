@@ -59,7 +59,7 @@ and once checked in the game it moves to "Done" at the bottom.
 | Area | Item | Notes |
 | --- | --- | --- |
 | UI | Hide Online in the SSX 3 menu | Patch FE.LUI at install, not in code. The code edits were reverted. |
-| UI | UI changes for other resolutions and aspect ratios | Install-time LUI patching, with the Online item above. |
+| UI | Pause menu trim and race HUD in wide pictures | The menus and loading screens fill the picture through anchors (games/ssx3/src/lui.cpp). Left: the in-race pause menu's metal trim (OV.LUI), the HUD, which the code places (fe/ovstatehud.cpp), and the Online screens. |
 
 ## Waiting for an in-game check
 
@@ -67,6 +67,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Menus | Menus and loading screens fill wide pictures | The installed layouts are patched with anchors; the install updates itself at the next start. Checked by screenshot at 4:3 (unchanged), 16:9 and 21:9. |
 | Crash | Crash on Peak 2 with fog in view | From the owner's crash dump (the game crashed drawing a screen fade). The list that sorts the fog had room for 128 pieces and no check, as on the PS2; the race had about 180. The rest went over the slots the screen fades are kept in. There is room for 1,024 now, and it stops there. A test race on Intimidator reached 143, so it went over too. |
 | Rendering | Snow particle effects sometimes fail on Ruthless | Reported by the owner. The same overrun, a little further on, switched on a developers' test mode for the falling snow, with a strength of almost nothing, until the game was closed; the crash dump shows it switched on. If other snow effects (spray, trails) fail as well, that is something else. |
 | Crash | A rider touching an object by exactly nothing crashed the race | Found while testing rails at 240 updates a second, though it isn't tied to the frame rate. The contact had no direction, and scaling it divided by zero: zero on the PS2, "not a number" here. The rider's position went bad, every nearby-object test then matched, and the list ran past its end over the rider's data. Dividing a vector by zero now gives the PS2's answer, and the lists stop at their end. The crashing test race now finishes. It may also explain some random crashes. |

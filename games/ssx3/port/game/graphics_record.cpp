@@ -21,6 +21,7 @@
 #include "render/bxps2tex.h"
 #include "render/ps2defermanager.h"
 #include "vu0micro.h"
+#include "ps2/ui.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -881,6 +882,13 @@ int screen_margin()
     return (s.frameWidth - s.screenWidth) >> 1;
 }
 
+// For the UI's anchors (ps2/ui.h): screen_margin in the units of the 640-wide UI.
+float ui_margin()
+{
+    const State& s = S();
+    return s.screenWidth > 0 ? (float)screen_margin() * 640.0f / (float)s.screenWidth : 0.0f;
+}
+
 void set_display_aspect(float aspect)
 {
     State& s = S();
@@ -1152,12 +1160,6 @@ void execute_frame(cPS2TexMan* texMan)
             p.kind = SSX_GFX_PASS_GRAB;
             p.target = d.target;
             p.colour[3] = 128.0f / 255.0f;
-            if (s.frameWidth > s.screenWidth) {
-                // The game's screen, centred in the wider picture (the transitions draw it back over the screen).
-                p.rect[0] = (s.frameWidth - s.screenWidth) >> 1;
-                p.rect[2] = s.screenWidth;
-                p.rect[3] = s.frameHeight;
-            }
             push_pass(p);
         } else if (d.count > 0) {
             SsxGfxDraw hd = host_draw(texMan, d, true);
@@ -1379,3 +1381,5 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
 
 } // namespace gfx
 } // namespace port
+
+float port_ui_margin() { return port::gfx::ui_margin(); }

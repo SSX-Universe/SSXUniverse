@@ -5,6 +5,7 @@
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/ssx3/events.h"
+#include "ssx/games/ssx3/lui.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
@@ -198,6 +199,34 @@ void ExtractPictures(install::ImportContext& ctx) {
   ExtractPictureArchive(ctx, kCoursePictures, install::kArtCoursesDir, courses);
 }
 
+// The UI layouts (lui.h): the front end, the in-race overlays, and the loading and start-up screens.
+constexpr const char* kLayouts[] = {"DATA/UI/FE.LUI", "DATA/UI/OV.LUI", "DATA/UI/GL.LUI", "DATA/UI/FL.LUI", "DATA/UI/SU.LUI"};
+
+// Anchors the unpacked UI layouts for wide pictures. One that can't be read stays as it is on the disc: the menus then
+// just look as they did on the PS2. False only if a changed file could not be written.
+bool AnchorLayouts(install::ImportContext& ctx) {
+  for (const char* name : kLayouts) {
+    const std::string path = platform::JoinPath(ctx.outputDir, name);
+    std::vector<u8> bytes;
+    if (!platform::PathExists(path) || !platform::ReadFile(path, bytes)) {
+      log::Warn("SSX 3: {} not found; its screens stay 4:3", name);
+      continue;
+    }
+    std::string error;
+    const int anchors = AnchorLui(bytes, &error);
+    if (anchors < 0) {
+      log::Warn("SSX 3: {}: {}; its screens stay 4:3", name, error);
+      continue;
+    }
+    if (!platform::WriteFile(path, std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()))) {
+      ctx.error = "Could not write " + path + ".";
+      return false;
+    }
+    log::Info("SSX 3: {}: {} elements anchored for wide pictures", name, anchors);
+  }
+  return true;
+}
+
 class Ssx3Importer final : public install::GameImporter {
 public:
   Ssx3Importer() {
@@ -229,12 +258,14 @@ public:
   //      pictures (DATA/UI/COURSPIC.BIG) for the event lobby.
   //   5: also the other riders' head shots, cut from the CharsOnline sheets in DATA/UI/FE_1.SSH.
   //   6: Churchill's head shot (CharsOnline05).
-  int ImporterVersion() const override { return 6; }
+  //   7: DATA/UI/*.LUI get anchors, for pictures wider than 4:3 (lui.h).
+  int ImporterVersion() const override { return 7; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry& e) { return e.path != "PAD0.000" && e.path != "PAD1.000"; })) {
       return false;
     }
+    if (!AnchorLayouts(ctx)) return false;
     if (!ctx.artDir.empty()) {
       ExtractLogos(ctx);
       ExtractPictures(ctx);

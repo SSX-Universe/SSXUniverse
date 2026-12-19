@@ -2,6 +2,7 @@
 # that genuinely serve more than one game belong here.
 add_library(ssx_game_common STATIC
   src/ea_big.cpp
+  src/ea_refpack.cpp
   src/ea_shape.cpp
 )
 target_include_directories(ssx_game_common PUBLIC include)

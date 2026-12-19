@@ -10,6 +10,7 @@ add_executable(ssx_tests
   test_settings.cpp
   test_settings_screen.cpp
   test_ssx3_importer.cpp
+  test_ssx3_lui.cpp
 )
 target_include_directories(ssx_tests PRIVATE .)
 target_link_libraries(ssx_tests PRIVATE ssx_launcher ssx_host ssx_game_ssx3 ssx_game_common)

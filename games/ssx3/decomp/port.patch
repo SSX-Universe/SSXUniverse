@@ -12363,10 +12363,16 @@ index 9dc3556..f7016c5 100644
      cGame* game = SSXApp->getGame();
      cWorld* world = game->getWorld();
 diff --git a/src/main/loadscreens.cpp b/src/main/loadscreens.cpp
-index e6e9667..2b5a4d7 100644
+index e6e9667..58add35 100644
 --- a/src/main/loadscreens.cpp
 +++ b/src/main/loadscreens.cpp
-@@ -37,7 +37,8 @@
+@@ -1,4 +1,5 @@
+ #include "common.h"
++#include "ps2/ui.h"
+ #include "render/2drender.h"
+ #include "render/graphicsman.h"
+ #include "eamath.h"
+@@ -37,7 +38,8 @@
  
  extern char D_0047BA00[];
  extern char D_004A2B30[];
@@ -12376,7 +12382,7 @@ index e6e9667..2b5a4d7 100644
  char D_004A2AB8[] = "FELoad";
  char D_004A2AC0[] = "Title";
  char D_004A2AC8[] = "yes";
-@@ -56,7 +57,8 @@ char D_004A2B28[] = "viggo";
+@@ -56,7 +58,8 @@ char D_004A2B28[] = "viggo";
  char D_004A2B30[] = "_flat";
  const char* D_004A2B38 = D_004A2B30;
  const char* kpLoadScreenTexSuffix = D_0047BA00 + 0x18;
@@ -12386,7 +12392,7 @@ index e6e9667..2b5a4d7 100644
  char D_004A2B40[] = "ARA1";
  char D_004A2B48[] = "BRA2";
  char D_004A2B50[] = "CRA3";
-@@ -161,9 +163,9 @@ bool cFadeScreen::loseFocus()
+@@ -161,9 +164,9 @@ bool cFadeScreen::loseFocus()
  void cFadeScreen::update()
  {
      if (IsEnding) {
@@ -12398,7 +12404,18 @@ index e6e9667..2b5a4d7 100644
          if (FadeTimer < 0.0f) {
              FadeTimer = 0.0f;
          }
-@@ -191,7 +193,7 @@ int cFadeScreen::drawFade()
+@@ -181,7 +184,9 @@ int cFadeScreen::drawFade()
+         cGraphicsMan::TheGraphicsMan->SetDrawLayer(31);
+         cGraphicsMan::TheGraphicsMan->SetPixelTest(2, 0, 0);
+         float alpha = bracket(0.0f, FadeTimer * 5.0f, 1.0f);
+-        G2D->drawRect(t2Vector(-1.0f, -1.0f), t2Vector(1.0f, 1.0f), tARGB(alpha, 0.0f, 0.0f, 0.0f), 0.0f);
++        // PORT: from the picture's left edge, which is further out than the screen's when it isn't 4:3 (the right is covered).
++        G2D->drawRect(t2Vector(-1.0f - port_ui_margin() / 640.0f, -1.0f), t2Vector(1.0f, 1.0f),
++                      tARGB(alpha, 0.0f, 0.0f, 0.0f), 0.0f);
+         cGraphicsMan::TheGraphicsMan->PopDrawState();
+         return alpha >= 1.0f;
+     }
+@@ -191,7 +196,7 @@ int cFadeScreen::drawFade()
  // Advances the spinner's phase, kept in [0, 1).
  void cLoadIndicator::update()
  {
@@ -12407,7 +12424,7 @@ index e6e9667..2b5a4d7 100644
      phase -= EA::Math::fFloor(phase);
  }
  
-@@ -238,7 +240,7 @@ void cPreStartScreen::update()
+@@ -238,7 +243,7 @@ void cPreStartScreen::update()
          nextscreen = new ("InitLoadScreen", 0x100, 0) cInitLoadScreen;
          SSXApp->setNextModule(nextscreen);
      }
@@ -12416,7 +12433,7 @@ index e6e9667..2b5a4d7 100644
      if (PadCache->numPads() > 0) {
          progressivetimer += 0.15f;
          if (PadCache->numButtons(0) >= 11) {
-@@ -378,6 +380,9 @@ bool cPreFELoadScreen::render()
+@@ -378,6 +383,9 @@ bool cPreFELoadScreen::render()
  
  void cPreGameLoadScreen::update()
  {
@@ -12426,7 +12443,7 @@ index e6e9667..2b5a4d7 100644
      SSXApp->getLoadIndicator()->update();
      if (ending) {
          SSXApp->getLoadIndicator()->fadeout();
-@@ -392,6 +397,9 @@ void cPreGameLoadScreen::update()
+@@ -392,6 +400,9 @@ void cPreGameLoadScreen::update()
  // Fades the loading text, and moves on to the front end's loading screen once nothing is loading.
  void cPreFELoadScreen::update()
  {
@@ -12436,7 +12453,7 @@ index e6e9667..2b5a4d7 100644
      SSXApp->getLoadIndicator()->update();
      if (ending) {
          SSXApp->getLoadIndicator()->fadeout();
-@@ -475,7 +483,7 @@ bool cStartScreen::render()
+@@ -475,7 +486,7 @@ bool cStartScreen::render()
  
  // Set to show the leaving-the-lodge loading screen next (cleared once shown), and a second flag cleared with the
  // world circuit one (small data; unnamed).
@@ -26522,6 +26539,30 @@ index 8fd6386..555a8e5 100644
  char D_004A4770[] = "%s.lui";
  char D_004A4778[] = "UITPage";
  char D_004A4780[] = "UI Font";
+diff --git a/src/ui/uigroup.cpp b/src/ui/uigroup.cpp
+index 0dbce71..67b5755 100644
+--- a/src/ui/uigroup.cpp
++++ b/src/ui/uigroup.cpp
+@@ -1,4 +1,5 @@
+ #include "common.h"
++#include "ps2/ui.h"
+ #include "ui/uimenu.h"
+ 
+ void cUIGroup::setUIData(tUIBaseObject* data)
+@@ -71,7 +72,12 @@ void cUIGroup::render2D(float x, float y)
+     if (child != 0) {
+         do {
+             if (child->isVisible()) {
+-                child->render2D(mPosition.x + x, mPosition.y + y);
++                // PORT: anchors.
++                float childX = child->mPosition.x + mPosition.x + x;
++                if (!portUIAnchorHides(child->mAttr.mAnchor, childX, child->mSize.x)) {
++                    float offset = portUIAnchorOffset(child->mAttr.mAnchor, childX);
++                    child->render2D(mPosition.x + x + offset, mPosition.y + y);
++                }
+             }
+             child = static_cast<cUIThing*>(child->next());
+         } while (!child->isSentinel());
 diff --git a/src/ui/uilistbox.cpp b/src/ui/uilistbox.cpp
 index ea92b4d..14dda1f 100644
 --- a/src/ui/uilistbox.cpp
@@ -26623,11 +26664,64 @@ index d5e6842..75974ea 100644
              string = gpUINumChars;
          }
          if (isEllipses() && mNumLines >= 2) {
+diff --git a/src/ui/uithing.cpp b/src/ui/uithing.cpp
+index a2631fc..7c60dc0 100644
+--- a/src/ui/uithing.cpp
++++ b/src/ui/uithing.cpp
+@@ -1,4 +1,5 @@
+ #include "common.h"
++#include "ps2/ui.h"
+ #include "ui/uiscreen.h"
+ #include "ui/uithread.h"
+ #include "vector.h"
+@@ -77,6 +78,7 @@ void cUIThing::setUIData(tUIBaseObject* data)
+     setOrientation(static_cast<tOrientation>(static_cast<int>((data->mBaseFlags & 0x40) != 0)));
+     setVisible((data->mBaseFlags & 0x200) != 0);
+     setWrap((data->mBaseFlags & 0x80) != 0);
++    mAttr.mAnchor = portUIAnchorOfFlags(data->mBaseFlags); // PORT
+     mpEvents = data->mEventAnims;
+ }
+ 
+diff --git a/src/ui/uithing.h b/src/ui/uithing.h
+index 5eba852..4168a5a 100644
+--- a/src/ui/uithing.h
++++ b/src/ui/uithing.h
+@@ -193,6 +193,7 @@ public:
+             mEnabled = 1;
+             mActive = mVisible = 1;
+             mPivot = 9;
++            mAnchor = 0;
+         }
+ 
+         unsigned int mOrientation : 1;
+@@ -205,6 +206,7 @@ public:
+         unsigned int mWrap : 1;
+         unsigned int mLayer : 5;
+         unsigned int mPivot : 6;
++        unsigned int mAnchor : 3; // PORT: ePortUIAnchor (ps2/ui.h)
+     };
+ 
+     /* 0x0C */ cUIAnimation* mpAnim;
 diff --git a/src/ui/uivector.cpp b/src/ui/uivector.cpp
-index 5bdd650..2c84ed0 100644
+index 5bdd650..95cba89 100644
 --- a/src/ui/uivector.cpp
 +++ b/src/ui/uivector.cpp
-@@ -303,6 +303,10 @@ t2Vector gTextShadowOffset(2.0f, 2.0f);    // the text shadow offset (cUIText::r
+@@ -1,4 +1,5 @@
+ #include "common.h"
++#include "ps2/ui.h"
+ #include "bx/memman.h"
+ #include "render/graphicsman.h"
+ #include "ui/uivector.h"
+@@ -207,6 +208,8 @@ void cUIVector::render2D(float x, float y)
+         mpVertexPositionRender[i] = mpVertexPosition[i];
+         mpVertexPositionRender[i].x *= mScale.x;
+         mpVertexPositionRender[i].y *= mScale.y;
++        // PORT: anchors.
++        mpVertexPositionRender[i].x += portUICornerOffset(mAttr.mAnchor, mpVertexPositionRender[i].x + mPosition.x + x);
+     }
+     // cUIThing::getDrawLayer (only declared): retail loads mAttr's second byte.
+     cGraphicsMan::TheGraphicsMan->SetDrawLayer((reinterpret_cast<const unsigned char*>(&mAttr)[1] & 0x1F) + 9);
+@@ -303,6 +306,10 @@ t2Vector gTextShadowOffset(2.0f, 2.0f);    // the text shadow offset (cUIText::r
  // The static initialiser and destructor, which GCC builds from the colours and the globals above. Its symbol gets
  // this name through config/static_inits.txt (scripts/rename_static_init.py); its stubs func_003A6648 and
  // func_003A6668 are other _Unknown files.
@@ -28100,10 +28194,28 @@ index e880f15..3482b99 100644
  }
  
 diff --git a/src/visualfx/transitionman.cpp b/src/visualfx/transitionman.cpp
-index f0f8040..5db4a58 100644
+index f0f8040..ab2d045 100644
 --- a/src/visualfx/transitionman.cpp
 +++ b/src/visualfx/transitionman.cpp
-@@ -276,7 +276,7 @@ void cTransitionObj::InitializeBuffers()
+@@ -1,4 +1,5 @@
+ #include "common.h"
++#include "ps2/ui.h"
+ #include "visualfx/transitionman.h"
+ #include "bx/appman.h"
+ #include "render/graphicsman.h"
+@@ -217,7 +218,10 @@ void cTransitionMan::render()
+     graphicsMan->PushViewport();
+     graphicsMan->PushView();
+     graphicsMan->IdentityView();
+-    graphicsMan->SetViewportOrthographic(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1.0f, false, false);
++    // PORT: 0 to 640 is the whole picture, which is wider than the screen when it isn't 4:3.
++    float right = 640.0f * 640.0f / (640.0f + 2.0f * port_ui_margin());
++    float left = port_ui_margin() * right / 640.0f;
++    graphicsMan->SetViewportOrthographic(left, 0.0f, right, 480.0f, 0.0f, 1.0f, false, false);
+     graphicsMan->SetDrawLayer(GM_DRAWLAYER_TRAIL);
+     graphicsMan->SetDepthMask(1);
+     graphicsMan->SetPixelTest(2, 0, 0x14);
+@@ -276,7 +280,7 @@ void cTransitionObj::InitializeBuffers()
  
  
  // Hands out the first free buffer. With none free, retail returns an unnamed small-data word.
