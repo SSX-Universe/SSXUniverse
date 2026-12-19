@@ -15,9 +15,8 @@ and once checked in the game it moves to "Done" at the bottom.
 | Gameplay | Riders can clip through the floor on a wipe-out | open | Reported by the owner, who suspects the higher frame rates. First check: the same fall at 60 and at 120 or more updates a second. |
 | Gameplay | Some tricks on rails while boosting wipe out when they don't on the PS2 | open | Reported by the owner; not looked at yet. Compare at 60 and at higher frame rates too. |
 | Animation | Face morphs are slow everywhere, and broken on the career finals win screen | open | Reported by the owner; not looked at yet. Check whether the morph weights still step at the PS2's rate since races update more often. |
-| Sound | The radio's DJ may not be working correctly | open | Reported by the owner, who isn't sure; not looked at yet. Check when the DJ should talk and what they say against the PS2. |
-| Sound | Sound is a bit crackly | open | Reported by the owner; not looked at yet. First suspects: the mixer running out of data when a frame is long, and the audio device's buffer size. |
-| Sound | Many sounds don't play, at random | open | Reported by the owner: first noticed with the pause menu's sounds, but it seems to happen all over. First suspects: no free voice in the mixer, or a sound asked for before its bank is loaded. May be the same fault as the crackle and the DJ. |
+| Sound | The radio's DJ may not be working correctly | needs details | Logged every line: the DJ's intro, artist intro and first-run lines are asked for and played, the music is turned down under them, and their volume is right. Still needed: what sounded wrong, and where. |
+| Sound | Many sounds don't play, at random | open | Not found yet. Logged at 60 and 240 updates: the same sounds are asked for at both, all 60 presses in the pause menu got their sound at full volume, and no voice ran out in normal play. Check again now that the crackle is gone, and note which sound is missing and what was happening. |
 
 ### Rendering accuracy
 
@@ -74,6 +73,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Sound | Sound was crackly | Two causes. Looping sounds stored compressed (MicroTalk) had one wrong sample in every 432, about 70 clicks a second each: the decoder read the frame from where it is in the PS2's memory layout. And busy moments went up to twice over full scale and were cut off; they are turned down now. Not checked in game by the owner yet. |
 | Movies | Videos during play lagged | A video during play paused itself on every drawn frame that had no update since the last, which above 60 updates a second is most of them: at 240 it showed 3 pictures a second in place of 30, and its sound stopped and started. Only a missed update pauses it now. The decoder itself takes about 2.6 ms a picture. Not checked in game by the owner yet. |
 | Movies | F1 during a video froze it | While the in-game menu was open, the game's clock and its sound kept going without the picture. Both now wait with the game, and so does the music. Not checked in game by the owner yet. |
 | Rendering | Everything loaded was drawn, in view or not | The PS2's visibility tests (off screen, past the far distance, behind a vis curtain) are worked out from its VU0 programs (include/vu0micro.h); before, they always answered "visible". The side planes move out with the launcher's picture on wide screens. Uncapped in release at 1080p, Snow Jam went from about 285 to 1,030-1,660 frames a second and Metro-City from 270-380 to 900-1,400, so this also covers the report that the frame rate seemed lower. `SSX3AR_NO_CULLING=1` in the environment turns the tests off to compare. Not checked in game by the owner yet. |
