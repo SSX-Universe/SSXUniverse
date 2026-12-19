@@ -6228,6 +6228,46 @@ index 2996271..9f7079a 100644
      MEM_copy(this + gBackupCharacter, &BackupCharProfile, 0xF88);
 +#endif
  }
+diff --git a/src/be/bestate.cpp b/src/be/bestate.cpp
+index eaaa6cf..dd3a062 100644
+--- a/src/be/bestate.cpp
++++ b/src/be/bestate.cpp
+@@ -80,7 +80,7 @@ void cBEPostRaceState::onExit()
+     cBEOptionInterface::instance->bIsActive = false;
+     cBESaveInterface::instance->bIsActive = false;
+     cBENetworkInterface::instance->bIsActive = false;
+-    cBEScoreInterface::instance->bIsActive = false;
++    cBEBoltInterface::instance->bIsActive = false;
+     cBEBAGTInterface::instance->bIsActive = false;
+     cBEEconInterface::instance->bIsActive = false;
+     cBEAggressionInterface::instance->bIsActive = false;
+@@ -96,7 +96,7 @@ void cBEPostRaceState::onEnter()
+     cBEOptionInterface::instance->bIsActive = true;
+     cBESaveInterface::instance->bIsActive = true;
+     cBENetworkInterface::instance->bIsActive = true;
+-    cBEScoreInterface::instance->bIsActive = true;
++    cBEBoltInterface::instance->bIsActive = true;
+     cBEBAGTInterface::instance->bIsActive = true;
+     cBEEconInterface::instance->bIsActive = true;
+     cBEAggressionInterface::instance->bIsActive = true;
+@@ -158,7 +158,7 @@ void cBEPreRaceState::onExit()
+     cBEOptionInterface::instance->bIsActive = false;
+     cBESaveInterface::instance->bIsActive = false;
+     cBENetworkInterface::instance->bIsActive = false;
+-    cBEScoreInterface::instance->bIsActive = false;
++    cBEBoltInterface::instance->bIsActive = false;
+     cBEBAGTInterface::instance->bIsActive = false;
+     cBEEconInterface::instance->bIsActive = false;
+     cBEAggressionInterface::instance->bIsActive = false;
+@@ -175,7 +175,7 @@ void cBEPreRaceState::onEnter()
+     cBEOptionInterface::instance->bIsActive = true;
+     cBESaveInterface::instance->bIsActive = true;
+     cBENetworkInterface::instance->bIsActive = true;
+-    cBEScoreInterface::instance->bIsActive = true;
++    cBEBoltInterface::instance->bIsActive = true;
+     cBEBAGTInterface::instance->bIsActive = true;
+     cBEEconInterface::instance->bIsActive = true;
+     cBEAggressionInterface::instance->bIsActive = true;
 diff --git a/src/bx/appman.cpp b/src/bx/appman.cpp
 index 69e8287..f475994 100644
 --- a/src/bx/appman.cpp
@@ -26686,7 +26726,7 @@ index 337dada..e376b3a 100644
          return false;
      }
 diff --git a/src/sound/midisys.cpp b/src/sound/midisys.cpp
-index ddedea0..ef8e438 100644
+index ddedea0..0affa01 100644
 --- a/src/sound/midisys.cpp
 +++ b/src/sound/midisys.cpp
 @@ -2,12 +2,13 @@
@@ -26754,6 +26794,20 @@ index ddedea0..ef8e438 100644
                             vol, 0);
          }
      }
+@@ -103,9 +103,9 @@ struct tEchoMonitor {
+ // monitor sequence again at its volume through the crowd system.
+ int cCrowdSys::EchoCallback(tEchoMonitor* obj)
+ {
+-    gpCrowdSys->MIDI_Open(obj->Unknown1C, obj->Unknown20);
+-    gpCrowdSys->OPTS_VolControl(obj->Unknown18);
+-    gpCrowdSys->OPTS_Vol(obj->Unknown24);
+-    gpCrowdSys->MIDI_Play();
++    static_cast<cCrowdSys*>(gpMidiSys)->MIDI_Open(obj->Unknown1C, obj->Unknown20);
++    gpMidiSys->OPTS_VolControl(obj->Unknown18);
++    gpMidiSys->OPTS_Vol(obj->Unknown24);
++    static_cast<cCrowdSys*>(gpMidiSys)->MIDI_Play();
+     return 1;
+ }
 diff --git a/src/sound/midisys.h b/src/sound/midisys.h
 index 73bc517..c6d429e 100644
 --- a/src/sound/midisys.h
