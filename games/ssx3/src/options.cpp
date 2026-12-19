@@ -25,6 +25,8 @@ const std::vector<Option>& Options() {
       // Read as each event is set up.
       {"race_riders", "Race riders", false,
        {{"6", "6 (original)"}, {"12", "12"}, {"32", "32"}, {"64", "64"}, {"128", "128"}}, "6", kRaces},
+      // Every course the other way round, left for right, with the steering to match. Changes at once, also in a race.
+      {"mirror_mode", "Mirror mode", false, {}, "", kRaces},
       // The race clock, the finish and the results with thousandths; the PS2 showed whole seconds.
       {"time_milliseconds", "Show times with milliseconds", false, {}, "", kRaces},
       // Computer riders drawn from all thirty characters, the hidden ones and the player's own included; the PS2 always

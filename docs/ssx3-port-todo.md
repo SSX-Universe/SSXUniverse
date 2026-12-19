@@ -54,6 +54,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Settings | Mirror mode | Settings > Games > SSX 3, also from the F1 menu. Every course is shown left for right, with the steering, spins, rail balance, punches and stereo sound swapped to match; the HUD and menus aren't. The race underneath is the same, so a replay plays either way. Checked by screenshot in wide and split screen races. Signs in the course read backwards. |
 | Cheats | Cheats in categories | The F1 menu's Cheats page lists them under Your rider, Computer riders, Places and Look. The headings come from the game's module. |
 | Menus | The blank rewards screen is back | The screen's opening gives it the focus twice, half a second apart, and Continue pressed just before the second one put the closing screen back, emptied, where a second press opened the results twice. A closing screen no longer takes the focus. A rewards screen that is ever opened again with nothing to list now goes on to the results. Both reproduced on Ruthless's after-event screens; what left it up for good in the owner's race wasn't seen itself. |
 | Menus | The artist line in Edit Playlist | Not a fault: the playlist's first two songs, Deep End and All Night, are both by Swollen Members. |

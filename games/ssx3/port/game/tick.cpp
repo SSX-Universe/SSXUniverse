@@ -1,4 +1,5 @@
 // The game's update rate (ps2/tick.h): 60 in the front end, the launcher's Frame rate setting (60 to 240) in a race.
+#include <atomic>
 #include <stdlib.h>
 #include <string.h>
 
@@ -34,6 +35,7 @@ tPadEdges g_seen[2];  // since the last 60 Hz frame
 tPadEdges g_saved[2]; // this update's, while the pads show g_seen
 bool g_clearSeen = false;
 bool g_race = false;   // a race is loading or on
+std::atomic<bool> g_mirror{false}; // read by the sound thread too
 int g_sinceReplay = 0; // updates since the replay last asked
 
 int wanted_hz();
@@ -59,6 +61,7 @@ void collect_pads()
 
 void port_tick_begin_update()
 {
+    g_mirror.store(g_race && port::option_on("mirror_mode", false), std::memory_order_relaxed);
     port::memory_watch_tick();
     // Races that aren't being recorded, and pauses, take a new rate at once.
     if (g_race && ++g_sinceReplay > 2 * port_tick_hz && wanted_hz() != port_tick_hz) {
@@ -317,6 +320,11 @@ void port_tick_playback(int tick)
 {
     g_sinceReplay = 0;
     set_replay_update(tick - 1); // the one that led there
+}
+
+bool port_mirror_mode()
+{
+    return g_mirror.load(std::memory_order_relaxed);
 }
 
 int port_rider_lod(int lod)

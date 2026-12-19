@@ -989,6 +989,13 @@ void cPS2GraphicsMan::SetViewportPerspective(float fov, float nearZ, float farZ)
         ScreenMatrix.Matrix.M[2][0] += (right - left) * 8.0f;
         cx += (right - left) * 0.5f;
     }
+    // Mirror mode: the view's x the other way round, so that everything placed in the world lands mirrored and what is
+    // drawn on the screen (the HUD, menus) doesn't. No winding depends on it: nothing is culled by its facing.
+    if (port_mirror_mode()) {
+        px = -px;
+        ScreenMatrix.Matrix.M[0][0] = -ScreenMatrix.Matrix.M[0][0];
+        ProjMatrix.Matrix.M[0][0] = -ProjMatrix.Matrix.M[0][0];
+    }
     ScreenOffset.x = cx + 2047.5f;
     ScreenOffset.y = cy + 2047.5f;
     ScreenOffset.z = zCentre + viewport->ZBias;

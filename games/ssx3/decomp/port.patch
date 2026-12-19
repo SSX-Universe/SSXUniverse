@@ -3817,7 +3817,7 @@ index caaaafb..94cdd9a 100644
      float spin = angSpeed + (~Velocity * 0.0125f - angSpeed) * 5.0f * timeStep;
      if (angSpeed > 0.001f) {
 diff --git a/src/ai/player.cpp b/src/ai/player.cpp
-index ee45011..2a1d9bb 100644
+index ee45011..b06664e 100644
 --- a/src/ai/player.cpp
 +++ b/src/ai/player.cpp
 @@ -30,16 +30,17 @@ void updateRumble(float* rumble, cPadDevice* pad, bool on)
@@ -3870,6 +3870,136 @@ index ee45011..2a1d9bb 100644
      SSXApp->getGame()->getReplay()->removeCache(ReplayCache);
  }
  
+@@ -182,6 +201,13 @@ void cPlayer::vibrationUpdate()
+     }
+ }
+ 
++// PORT: with the course shown mirrored (the mirror_mode setting), left on the pad is the rider's right. What is recorded
++// for a replay is what the rider did, so it plays the same either way.
++static inline float portSideValue(float value)
++{
++    return port_mirror_mode() ? -value : value;
++}
++
+ // Reads the pad into this frame's command, packed for the rider's control state (buttons 1 bit, sticks 6 bits
+ // scaled by 31), and passes it to the replay recorder when there is one.
+ void cPlayer::getControlCmd(tControlCmd& cmd)
+@@ -197,9 +223,9 @@ void cPlayer::getControlCmd(tControlCmd& cmd)
+         cruise.JumpHeld = Input->getState(kIS_JumpHeld);
+         cruise.BoostPressed = Input->getState(kIS_BoostPressed);
+         cruise.BoostHeld = Input->getState(kIS_BoostHeld);
+-        cruise.AttackLeft = Input->getState(kIS_AttackLeft);
+-        cruise.AttackRight = Input->getState(kIS_AttackRight);
+-        cruise.CruiseTurn = static_cast<int>(Input->getValue(kIS_CruiseTurn) * k);
++        cruise.AttackLeft = Input->getState(port_mirror_mode() ? kIS_AttackRight : kIS_AttackLeft);
++        cruise.AttackRight = Input->getState(port_mirror_mode() ? kIS_AttackLeft : kIS_AttackRight);
++        cruise.CruiseTurn = static_cast<int>(portSideValue(Input->getValue(kIS_CruiseTurn)) * k);
+         cruise.CruiseCrouch = static_cast<int>(Input->getValue(kIS_CruiseCrouch) * k);
+         cruise.CruiseBrake = static_cast<int>(Input->getValue(kIS_CruiseBrake) * k);
+         cruise.BoardPress = static_cast<int>(Input->getValue(kIS_BoardPress) * k);
+@@ -209,7 +235,7 @@ void cPlayer::getControlCmd(tControlCmd& cmd)
+         tHandplantCmd& handplant = reinterpret_cast<tHandplantCmd&>(cmd);
+         handplant.Reset = Input->getState(kIS_ResetPath);
+         handplant.Handplant = Input->getState(kIS_Handplant);
+-        handplant.HandplantBalance = static_cast<int>(Input->getValue(kIS_HandplantBalance) * 31.0f);
++        handplant.HandplantBalance = static_cast<int>(portSideValue(Input->getValue(kIS_HandplantBalance)) * 31.0f);
+         break;
+     }
+     case CS_BoardPress: {
+@@ -221,10 +247,10 @@ void cPlayer::getControlCmd(tControlCmd& cmd)
+         boardPress.JumpPressed = Input->getState(kIS_JumpPressed);
+         boardPress.JumpHeld = Input->getState(kIS_JumpHeld);
+         boardPress.OllieHeld = Input->getState(kIS_OllieHeld);
+-        boardPress.RailBalance = static_cast<int>(Input->getValue(kIS_RailBalance) * k);
+-        boardPress.CruiseTurn = static_cast<int>(Input->getValue(kIS_CruiseTurn) * k);
++        boardPress.RailBalance = static_cast<int>(portSideValue(Input->getValue(kIS_RailBalance)) * k);
++        boardPress.CruiseTurn = static_cast<int>(portSideValue(Input->getValue(kIS_CruiseTurn)) * k);
+         boardPress.BoardPress = static_cast<int>(Input->getValue(kIS_BoardPress) * k);
+-        boardPress.BoardPivot = static_cast<int>(Input->getValue(kIS_BoardPivot) * k);
++        boardPress.BoardPivot = static_cast<int>(portSideValue(Input->getValue(kIS_BoardPivot)) * k);
+         break;
+     }
+     case CS_Gate: {
+@@ -241,8 +267,8 @@ void cPlayer::getControlCmd(tControlCmd& cmd)
+         railslide.BoostPressed = Input->getState(kIS_BoostPressed);
+         railslide.BoostHeld = Input->getState(kIS_BoostHeld);
+         railslide.UberGrindID = getUberGrindHeld();
+-        railslide.RailBalance = static_cast<int>(Input->getValue(kIS_RailBalance) * k);
+-        railslide.RailSpin = static_cast<int>(Input->getValue(kIS_RailSpin) * k);
++        railslide.RailBalance = static_cast<int>(portSideValue(Input->getValue(kIS_RailBalance)) * k);
++        railslide.RailSpin = static_cast<int>(portSideValue(Input->getValue(kIS_RailSpin)) * k);
+         railslide.BoardPress = static_cast<int>(Input->getValue(kIS_BoardPress) * k);
+         break;
+     }
+@@ -252,7 +278,7 @@ void cPlayer::getControlCmd(tControlCmd& cmd)
+         uberGrind.BoostPressed = Input->getState(kIS_BoostPressed);
+         uberGrind.BoostHeld = Input->getState(kIS_BoostHeld);
+         uberGrind.UberGrindID = getUberGrindHeld();
+-        uberGrind.RailBalance = static_cast<int>(Input->getValue(kIS_RailBalance) * 31.0f);
++        uberGrind.RailBalance = static_cast<int>(portSideValue(Input->getValue(kIS_RailBalance)) * 31.0f);
+         break;
+     }
+     case CS_Prewind: {
+@@ -261,10 +287,10 @@ void cPlayer::getControlCmd(tControlCmd& cmd)
+         prewind.Reset = Input->getState(kIS_ResetPath);
+         prewind.JumpHeld = Input->getState(kIS_JumpHeld);
+         prewind.BoostHeld = Input->getState(kIS_BoostHeld);
+-        prewind.PrewindSpin = static_cast<int>(Input->getValue(kIS_PrewindSpin) * k);
++        prewind.PrewindSpin = static_cast<int>(portSideValue(Input->getValue(kIS_PrewindSpin)) * k);
+         prewind.PrewindFlip = static_cast<int>(Input->getValue(kIS_PrewindFlip) * k);
+-        prewind.PrewindTurn = static_cast<int>(Input->getValue(kIS_PrewindTurn) * k);
+-        prewind.RailBalance = static_cast<int>(Input->getValue(kIS_RailBalance) * k);
++        prewind.PrewindTurn = static_cast<int>(portSideValue(Input->getValue(kIS_PrewindTurn)) * k);
++        prewind.RailBalance = static_cast<int>(portSideValue(Input->getValue(kIS_RailBalance)) * k);
+         break;
+     }
+     case CS_Bump: {
+@@ -273,8 +299,8 @@ void cPlayer::getControlCmd(tControlCmd& cmd)
+         bump.Reset = Input->getState(kIS_ResetPath);
+         bump.BoostPressed = Input->getState(kIS_BoostPressed);
+         bump.BoostHeld = Input->getState(kIS_BoostHeld);
+-        bump.CruiseTurn = static_cast<int>(Input->getValue(kIS_CruiseTurn) * k);
+-        bump.RailBalance = static_cast<int>(Input->getValue(kIS_RailBalance) * k);
++        bump.CruiseTurn = static_cast<int>(portSideValue(Input->getValue(kIS_CruiseTurn)) * k);
++        bump.RailBalance = static_cast<int>(portSideValue(Input->getValue(kIS_RailBalance)) * k);
+         break;
+     }
+     case CS_NaturalAir: {
+@@ -282,10 +308,10 @@ void cPlayer::getControlCmd(tControlCmd& cmd)
+         float k = 31.0f;
+         naturalAir.Reset = Input->getState(kIS_ResetPath);
+         naturalAir.Handplant = Input->getState(kIS_Handplant);
+-        naturalAir.AttackLeft = Input->getState(kIS_AttackLeft);
+-        naturalAir.AttackRight = Input->getState(kIS_AttackRight);
++        naturalAir.AttackLeft = Input->getState(port_mirror_mode() ? kIS_AttackRight : kIS_AttackLeft);
++        naturalAir.AttackRight = Input->getState(port_mirror_mode() ? kIS_AttackLeft : kIS_AttackRight);
+         naturalAir.GrabID = getGrabHeld();
+-        naturalAir.CruiseTurn = static_cast<int>(Input->getValue(kIS_CruiseTurn) * k);
++        naturalAir.CruiseTurn = static_cast<int>(portSideValue(Input->getValue(kIS_CruiseTurn)) * k);
+         naturalAir.CruiseCrouch = static_cast<int>(Input->getValue(kIS_CruiseCrouch) * k);
+         break;
+     }
+@@ -297,9 +323,9 @@ void cPlayer::getControlCmd(tControlCmd& cmd)
+         spin.Tweak = Input->getState(kIS_Tweak);
+         spin.LateSpin = Input->getState(kIS_LateSpin);
+         spin.GrabID = getGrabHeld();
+-        spin.SpinAdjust = static_cast<int>(Input->getValue(kIS_Spin) * k);
++        spin.SpinAdjust = static_cast<int>(portSideValue(Input->getValue(kIS_Spin)) * k);
+         spin.FlipAdjust = static_cast<int>(Input->getValue(kIS_Flip) * k);
+-        spin.AirAdjRotLR = static_cast<int>(Input->getValue(kIS_AirAdjRotLR) * k);
++        spin.AirAdjRotLR = static_cast<int>(portSideValue(Input->getValue(kIS_AirAdjRotLR)) * k);
+         spin.AirAdjRotFB = static_cast<int>(Input->getValue(kIS_AirAdjRotFB) * k);
+         float axisValue = Input->getValue(kIS_BoardPress);
+         int axisDir;
+@@ -319,7 +345,7 @@ void cPlayer::getControlCmd(tControlCmd& cmd)
+     }
+     case CS_FinishLine: {
+         tFinishLineCmd& finishLine = reinterpret_cast<tFinishLineCmd&>(cmd);
+-        finishLine.CruiseTurn = static_cast<int>(Input->getValue(kIS_CruiseTurn) * 31.0f);
++        finishLine.CruiseTurn = static_cast<int>(portSideValue(Input->getValue(kIS_CruiseTurn)) * 31.0f);
+         break;
+     }
+     case CS_Void:
 diff --git a/src/ai/player.h b/src/ai/player.h
 index 8e74674..560ec52 100644
 --- a/src/ai/player.h
@@ -7395,7 +7525,7 @@ index ad190d9..1272565 100644
      return 0.0f;
  }
 diff --git a/src/camera/cameraalgorithms.cpp b/src/camera/cameraalgorithms.cpp
-index 20d4729..b788df2 100644
+index 20d4729..96f41db 100644
 --- a/src/camera/cameraalgorithms.cpp
 +++ b/src/camera/cameraalgorithms.cpp
 @@ -56,10 +56,10 @@ void cManualCameraAlgorithm::update()
@@ -7430,7 +7560,15 @@ index 20d4729..b788df2 100644
          }
      } else {
          CurrRollJitterTime = 0.0f;
-@@ -192,19 +192,19 @@ void cManualChaseAlgorithm::update()
+@@ -187,24 +187,27 @@ void cManualChaseAlgorithm::update()
+     setupChaseData(setup, cfm_sav::Camera_Chase_Common_Setup_knormalVelMinSmoothness_COMMON, 0.9f, cfm_sav::Camera_Chase_Common_Setup_knormalVelStartSlope_COMMON, cfm_sav::Camera_Chase_Common_Setup_knormalVelEndSlope_COMMON, 0.85f, 0.97f, 0.1f, 0.6f);
+     cInput* input = SSXApp->getInput(SSXApp->getGame()->getReplay()->PadNum);
+     float forward = input->getValue(kIS_ChaseManualCamHeading);
++    if (port_mirror_mode()) { // PORT
++        forward = -forward;
++    }
+     float side = input->getValue(kIS_ChaseManualCamPitch);
+     float zoom = -input->getValue(kIS_ChaseManualCamStrafe);
      forward *= EA::Math::fAbs(forward);
      side *= EA::Math::fAbs(side);
      zoom *= EA::Math::fAbs(zoom);
@@ -7453,7 +7591,7 @@ index 20d4729..b788df2 100644
      look /= ~look;
      distance = bracket(150.0f, distance * scale, 850.0f);
      CamTargetPos = setup.TPos;
-@@ -319,7 +319,7 @@ void cRelativeChaseAlgorithm::update()
+@@ -319,7 +322,7 @@ void cRelativeChaseAlgorithm::update()
      side /= ~side;
      CamTargetPos = Target->getPosition() + t4Vector::ZAxis * 0.0f;
      if (Initialized) {
@@ -7462,7 +7600,7 @@ index 20d4729..b788df2 100644
      }
      LastCamTargetPos = CamTargetPos;
      float radius = 385.9184f;
-@@ -327,7 +327,7 @@ void cRelativeChaseAlgorithm::update()
+@@ -327,7 +330,7 @@ void cRelativeChaseAlgorithm::update()
                 t4Vector::ZAxis * cfm_sav::Camera_Chase_Relative_kVerticalPositionOffset_RELATIVE;
      if (Initialized) {
          t4Vector look = CamTargetPos - Position;
@@ -7471,7 +7609,7 @@ index 20d4729..b788df2 100644
          Position = CamTargetPos - smoothed;
      }
      LastLook = CamTargetPos - Position;
-@@ -398,8 +398,8 @@ void cSplineCamAlgorithm::getRaceCamFinalPhaseData(cRaceCamFinalPhaseData* data)
+@@ -398,8 +401,8 @@ void cSplineCamAlgorithm::getRaceCamFinalPhaseData(cRaceCamFinalPhaseData* data)
  
  void cSplineCamAlgorithm::update()
  {
@@ -7482,7 +7620,7 @@ index 20d4729..b788df2 100644
      {
          t4Vector last = Position;
          t4Vector point(XOfT.evaluate(time), YOfT.evaluate(time), ZOfT.evaluate(time), 1.0f);
-@@ -407,7 +407,7 @@ void cSplineCamAlgorithm::update()
+@@ -407,7 +410,7 @@ void cSplineCamAlgorithm::update()
          float distance = ~delta;
          if (0.0f < distance) {
              float evaluated = LastEvaluatedTime;

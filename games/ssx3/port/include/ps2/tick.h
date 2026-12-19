@@ -86,6 +86,9 @@ int port_tick_record_time(int tick);
 void port_tick_playback(int tick);
 // The terrain detail setting: what the distances of the coarser grids are multiplied by.
 float port_terrain_detail();
+// Whether the race on is shown mirrored, left for right (the mirror_mode setting). The course and the riders stay as
+// they are: the picture, the stereo sound and the players' sideways input are what is swapped.
+bool port_mirror_mode();
 // The rider detail setting: the level of detail a rider is drawn at, given the PS2's choice for its distance.
 int port_rider_lod(int lod);
 // How many times the PS2's distance scenery is drawn to, and streamed in for (Settings > Games > Render distance).
