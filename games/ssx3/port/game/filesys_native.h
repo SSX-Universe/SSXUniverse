@@ -30,6 +30,10 @@ void device_close(int fh);
 // Read or write size bytes at offset; return the number of bytes moved (-1 on an error). Writes to the disc fail.
 int device_read(int fh, int offset, void* data, int size);
 int device_write(int fh, int offset, const void* data, int size);
+// For the main thread while it has nothing else to do: whether files are being read (or were a moment ago), and
+// runs what is queued for a little while. Returns whether there was anything.
+bool busy();
+bool pump_idle();
 // Closes every host file and forgets the disc entries (FILESYS_restore).
 void device_restore();
 

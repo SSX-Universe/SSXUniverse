@@ -14,6 +14,7 @@
 
 #include "bx/appman.h"
 #include "bx/appmodule.h"
+#include "filesys_native.h"
 #include "port_game.h"
 #include "../core/threads.h"
 
@@ -33,6 +34,14 @@ public:
         std::unique_lock<std::mutex> lock(mMutex);
         port::wait_or_leave(mCond, lock, [this] { return mCount > 0; });
         mCount--;
+    }
+    // As wait, but gives up after a while: returns whether it got one.
+    bool wait_for(std::chrono::milliseconds time)
+    {
+        std::unique_lock<std::mutex> lock(mMutex);
+        if (!mCond.wait_for(lock, time, [this] { return mCount > 0; })) return false;
+        mCount--;
+        return true;
     }
     // Takes every pending signal without waiting.
     void drain()
@@ -66,11 +75,20 @@ public:
         if (mLoadThread.joinable()) mLoadThread.join();
     }
 
-    // Sleeps the main thread until wakeup() (the timer thread's tick, or a finished load).
+    // Sleeps the main thread until wakeup() (the timer thread's tick, or a finished load). While files are being
+    // read it keeps the file queue moving meanwhile: that otherwise happens once per pass of the main loop, which
+    // made loading slower the lower the update rate.
     void wait() override
     {
         mWaiting = true;
         prepause();
+        while (port::filesys::busy()) {
+            if (mWakeupSema.wait_for(std::chrono::milliseconds(port::filesys::pump_idle() ? 0 : 1))) {
+                mWakeupSema.signal();
+                break;
+            }
+            port::check_leaving();
+        }
         mWakeupSema.wait();
         mWaiting = false;
         mWakeupSema.drain();

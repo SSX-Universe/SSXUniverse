@@ -75,6 +75,7 @@ std::vector<int> g_atomic_limits;  // the limits of the FILESYS_atomic calls in 
 int g_base_limit = 0xFF;           // FILESYS_setminpriority's
 int g_op_count = 1;                // the next operation's use count, 1 to 0xFFFFF
 Clock::time_point g_last_activity; // the last pump, or when the queue last stopped being empty
+Clock::time_point g_last_run; // an operation ran
 std::thread* g_service = nullptr;
 bool g_quit = false;
 bool g_memory_from_arena = false;
@@ -497,6 +498,7 @@ bool pump(Clock::duration budget, int waitOp)
         iFILESYS_CommandCompleteCallback(run(fop));
         ran = true;
         lock.lock();
+        g_last_run = Clock::now();
         if (budget != Clock::duration::zero() && Clock::now() - start >= budget) break;
     }
     g_last_activity = Clock::now();
@@ -537,6 +539,23 @@ void service_main()
 }
 
 } // namespace
+
+namespace port {
+namespace filesys {
+
+bool busy()
+{
+    std::lock_guard<std::mutex> lock(g_lock);
+    return gFileDevice.opqhead != nullptr || Clock::now() - g_last_run < std::chrono::milliseconds(100);
+}
+
+bool pump_idle()
+{
+    return pump(kSyncTaskBudget, 0);
+}
+
+} // namespace filesys
+} // namespace port
 
 // --- set-up --------------------------------------------------------------------------------------------------
 
