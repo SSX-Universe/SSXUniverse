@@ -1,0 +1,12 @@
+# SSX Online's own engine (docs/adr/0006-ssx-online-engine.md). It names no game and links no game's code: a game
+# joins through the interfaces here, from games/<title>/online/.
+add_library(ssx_online STATIC
+  src/course.cpp
+  src/course_renderer.cpp
+  src/free_camera.cpp
+)
+target_include_directories(ssx_online PUBLIC include)
+target_link_libraries(ssx_online PUBLIC ssx_rhi)
+ssx_target_defaults(ssx_online)
+
+ssx_add_shaders(ssx_online NAME course SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course.hlsl")

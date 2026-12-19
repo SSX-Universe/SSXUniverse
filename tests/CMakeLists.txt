@@ -6,6 +6,7 @@ add_executable(ssx_tests
   test_gfx_player.cpp
   test_launcher.cpp
   test_net.cpp
+  test_online.cpp
   test_images.cpp
   test_install.cpp
   test_settings.cpp
@@ -15,7 +16,7 @@ add_executable(ssx_tests
   test_ssx3_lui.cpp
 )
 target_include_directories(ssx_tests PRIVATE .)
-target_link_libraries(ssx_tests PRIVATE ssx_launcher ssx_audio ssx_net ssx_host ssx_game_ssx3 ssx_game_common)
+target_link_libraries(ssx_tests PRIVATE ssx_launcher ssx_audio ssx_net ssx_host ssx_game_ssx3 ssx_game_ssx3_online ssx_online ssx_game_common)
 target_compile_definitions(ssx_tests PRIVATE SSX_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")
 ssx_target_defaults(ssx_tests)
 
