@@ -5540,11 +5540,70 @@ index 0a707a1..c21d1ca 100644
      int calculateCollectibleMedal(int peak, int count) const;
      int calculateBigChallengeMedal(int peak, int count) const;
      int calculateEarningMedal(int peak, unsigned int earned) const;
+diff --git a/src/be/beintsavefile.cpp b/src/be/beintsavefile.cpp
+index 08f858f..386c75c 100644
+--- a/src/be/beintsavefile.cpp
++++ b/src/be/beintsavefile.cpp
+@@ -86,6 +86,19 @@ char* cBESaveInterface::generateSaveGame()
+     return buffer;
+ }
+ 
++#ifdef SSX3_PORT
++// PORT: the save files have the PS2's fixed sizes, so what goes into them must too: a record that is bigger here
++// cuts off the end of the file and its CRC, and the save can't be loaded.
++static_assert(sizeof(cBEProfileLib) == 0xF88, "a career is 0xF88 bytes in a save");
++static_assert(sizeof(cBELibrary::playerDB[0].strUserName) + sizeof(cBELibrary::profileLib[0])
++                      + sizeof(cBELibrary::playerDB[0].cCharacterID) + 4
++                  == 0x9B61,
++              "getSaveProfileSize");
++static_assert(sizeof(cBELibrary::optionDB) + sizeof(cBELibrary::highScores) + 6 * sizeof(tSavedPlayerControl) + 4
++                  == 0xCCC,
++              "getSaveGameSize");
++#endif
++
+ int cBESaveInterface::getSaveGameSize()
+ {
+     return 0xCCC;
+diff --git a/src/be/belibrary.cpp b/src/be/belibrary.cpp
+index 8897283..872d88e 100644
+--- a/src/be/belibrary.cpp
++++ b/src/be/belibrary.cpp
+@@ -693,6 +693,14 @@ void func_0014A180() {}
+ 
+ // The save data: the race setup, the players, the first two players' careers, the third career row and the
+ // rules, packed one after another.
++#ifdef SSX3_PORT
++// PORT: see beintsavefile.cpp. cBE::getDataSize is 0xBB78, with the CRC.
++static_assert(sizeof(cBELibrary::raceDB) + 6 * sizeof(cBEPlayerDB) + 12 * sizeof(cBEProfileLib)
++                      + sizeof(cBERules::mRules) + 4
++                  <= 0xBB78,
++              "the back end's data in a replay");
++#endif
++
+ void cBELibrary::writeToData(void* data)
+ {
+     char* out = static_cast<char*>(data);
 diff --git a/src/be/belibrary.h b/src/be/belibrary.h
-index 6f57fe4..eef222e 100644
+index 6f57fe4..e7b0528 100644
 --- a/src/be/belibrary.h
 +++ b/src/be/belibrary.h
-@@ -366,7 +366,12 @@ extern int gTotalNumBolts;
+@@ -236,10 +236,11 @@ class cBEPlayerDB {
+ public:
+     /* 0x00 */ char strUserName[12];
+     /* 0x0C */ int iControllerID;
+-    /* 0x10 */ unsigned int iHumanID : 1; // a full int in the PSP build
+-    /* 0x10 */ unsigned int iUseDualShock : 1;
+-    /* 0x10 */ unsigned int iIsMissionMan : 1;
+-    /* 0x10 */ unsigned int iIsHelpDone : 1;
++    // PORT: chars, as the Windows compiler puts nothing else in an int of bit-fields (saves rely on the size).
++    /* 0x10 */ unsigned char iHumanID : 1; // a full int in the PSP build
++    /* 0x10 */ unsigned char iUseDualShock : 1;
++    /* 0x10 */ unsigned char iIsMissionMan : 1;
++    /* 0x10 */ unsigned char iIsHelpDone : 1;
+     /* 0x11 */ char cCharacterID;
+     /* 0x12 */ char cCheatCharacterID;
+     /* 0x13 */ char cControlMap;
+@@ -366,7 +367,12 @@ extern int gTotalNumBolts;
  struct tBEProfileCollectBits {
      /* 0x0 */ char cTotalCollected;
      /* 0x4 */ unsigned int uiCollectedBits[2];
@@ -5557,7 +5616,16 @@ index 6f57fe4..eef222e 100644
      bool isSet(int bit) const { return (uiCollectedBits[bit / 32] & (1 << (bit % 32))) != 0; }
      int countSet() const
      {
-@@ -557,7 +562,7 @@ public:
+@@ -497,7 +503,7 @@ public:
+     /* 0x284 */ short FreestyleDifficulty; // getDifficultyLevel(false) (descriptive name)
+     /* 0x286 */ short FreestyleDifference; // as RaceDifference
+     // Descriptive names (the PSP record keeps its unlocks in other tables).
+-    /* 0x288 */ short* mpSlotIndex; // maps a bolt ID back to its slot in mSlots; each record keeps its own
++    /* 0x288 */ ps2::ptr32<short> mpSlotIndex; // maps a bolt ID back to its slot in mSlots; each record keeps its own
+     /* 0x28C */ int mNumSlots; // entries of mSlots in use, by its use
+     /* 0x290 */ tBEProfileSlot mSlots[525];
+     tBEProfileSlot* getSlot(int id) { return &mSlots[mpSlotIndex[id]]; } // no source name
+@@ -557,7 +563,7 @@ public:
      /* 0xF5A */ char bOwnedSongList[8];
      /* 0xF62 */ char bPlayList[8];
      /* 0xF6A */ char UnknownF6A[0x6];
@@ -5566,6 +5634,15 @@ index 6f57fe4..eef222e 100644
      /* 0xF78 */ char iPlayList[0x8]; // a bit per song in the playlist (an unsigned long long in the PSP build)
      /* 0xF80 */ int mRadioMode; // cBERewardInterface::getRadioMode
      /* 0xF84 */ char UnknownF84[0x4];
+@@ -677,7 +683,7 @@ struct tBEOptionDB {
+     /* 0x00 */ unsigned int iBrightness : 4;
+     /* 0x00 */ unsigned int iReplayOption : 1;
+     /* 0x00 */ unsigned int iHUDDetail : 2;
+-    /* 0x04 */ unsigned int Unknown04 : 2; // reset with the sound settings
++    /* 0x04 */ unsigned char Unknown04 : 2; // PORT: a char, as in cBEPlayerDB; reset with the sound settings
+     /* 0x05 */ signed char iVtDelta;
+     /* 0x06 */ signed char iHzDelta;
+     /* 0x07 */ char QuickKeyMessage[10][64];
 diff --git a/src/be/beprofilelib.cpp b/src/be/beprofilelib.cpp
 index 2996271..9f7079a 100644
 --- a/src/be/beprofilelib.cpp
@@ -26084,7 +26161,7 @@ index 85ebc03..af045e3 100644
  // The $I stub of func_002D40C0's unit: it runs the construction half of that unit's static initialiser.
  // Unnamed (src/util/all_in_one_util2): the unit's initialiser; the second argument is compared with 0xFFFF.
 diff --git a/src/util/bxps2memcard.cpp b/src/util/bxps2memcard.cpp
-index 1489456..37ff211 100644
+index 1489456..a59be1d 100644
 --- a/src/util/bxps2memcard.cpp
 +++ b/src/util/bxps2memcard.cpp
 @@ -14,7 +14,8 @@ int gMcInfoType = 0;
@@ -26106,6 +26183,19 @@ index 1489456..37ff211 100644
          sprintf(text, SSXApp->getFELocale()->getStringByHash(GetHashValue32("kT_MEMFreePS2")), freeSpace);
          break;
      }
+@@ -1004,7 +1005,12 @@ void cPS2MemCard::Update()
+         SetState(10);
+         return;
+     case 10:
++#ifdef SSX3_PORT
++        // PORT: what gMcIconTitle is on the PS2, inside the icon.sys state 10 reads.
++        ShiftJISToAscii(this, Files[FileSlot].Title, reinterpret_cast<const short*>(gMemCardIconSys.Title));
++#else
+         ShiftJISToAscii(this, Files[FileSlot].Title, gMcIconTitle);
++#endif
+         SetState(9);
+         return;
+     case 9:
 diff --git a/src/util/consoleconfig.cpp b/src/util/consoleconfig.cpp
 index 01d8e55..432dabb 100644
 --- a/src/util/consoleconfig.cpp
