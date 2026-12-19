@@ -263,7 +263,8 @@ public:
   //   7: DATA/UI/*.LUI get anchors, for pictures wider than 4:3 (lui.h).
   //   8: anchors for the in-race menus' metal trim, and panels whose group slides in.
   //   9: the launcher style (art/style), from the menus' textures and font.
-  int ImporterVersion() const override { return 9; }
+  //   10: the launcher style's pages are greyer.
+  int ImporterVersion() const override { return 10; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry& e) { return e.path != "PAD0.000" && e.path != "PAD1.000"; })) {

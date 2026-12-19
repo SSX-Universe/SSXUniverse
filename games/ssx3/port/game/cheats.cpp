@@ -48,8 +48,9 @@ const RenderSwitch kRenderSwitches[] = {
 const char* const kSkies[] = {"The course's own", "Snow Jam", "Metro-City", "Ruthless Ridge", "Intimidator", "Gravitude", 0};
 constexpr int kFirstSky = 44;
 
-const char* const kSizes[] = {"Normal", "Tiny", "Small", "Big", "Giant", 0};
-const float kSizeFactors[] = {1.0f, 0.5f, 0.75f, 1.5f, 2.5f};
+const char* const kSizes[] = {"Tiny", "Small", "Normal", "Big", "Giant", 0};
+const float kSizeFactors[] = {0.5f, 0.75f, 1.0f, 1.5f, 2.5f};
+constexpr int kNormalSize = 2;
 
 const SsxCheat kCheats[] = {
     {"unlimited_boost", "Unlimited boost", nullptr, SSX_CHEAT_TOGGLE},
@@ -84,8 +85,8 @@ Value g_unlimitedBoost{"unlimited_boost", {0}};
 Value g_spectral{"spectral", {0}};
 Value g_maxStats{"max_stats", {0}};
 Value g_quickRecovery{"quick_recovery", {0}};
-Value g_riderSize{"rider_size", {0}};
-Value g_othersSize{"others_size", {0}};
+Value g_riderSize{"rider_size", {kNormalSize}};
+Value g_othersSize{"others_size", {kNormalSize}};
 Value g_sky{"sky", {0}};
 Value g_milliseconds{"milliseconds", {0}};
 Value g_freeze{"freeze", {0}};
