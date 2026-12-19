@@ -25,7 +25,7 @@ What this means when you write code:
 - Do not assume a hosting route (decomp, reimplementation, emulated core) for any title other than SSX 3. That is decided per title in an ADR.
 - Do not add emulator cores or handheld support to engine layers. The later GBA, N-Gage, Gizmondo, Symbian and plug-and-play titles, if they happen, are separate modules behind the host API.
 - Platform lists for the original games in the docs are from memory. Verify before depending on them.
-- **SSX Online** is a menu entry in the same game list (ROADMAP Phase 9), not a separate app. It will mix courses and assets across installed games. Do not special-case it in engine layers, and keep asset access behind per-game content providers so mixing stays possible.
+- **SSX Online** is a menu entry in the same game list (ROADMAP Phase 9), not a separate app. It has its own engine, `online/`, which never loads, links or includes a game's module or the decomp: what it needs is ported, with the source files named (ADR 0006). Each game's content readers and style of play go in `games/<title>/online/`. It is built for SSX 3 only until another game has a decomp, but no SSX 3 names, types, units or ids go into `online/` or `engine/net` (metres, seconds, radians, z up; content ids like `ssx3/course/<code>`). Do not special-case it in engine layers, and don't change the normal game for it.
 
 ## Non-negotiable rules
 
@@ -33,7 +33,7 @@ What this means when you write code:
 2. **No graphics-API types outside their backend.** SDL_GPU calls and types live only in `engine/rhi/src/sdlgpu/`; a future native or software backend gets its own folder the same way. No `SDL_GPU*`, `Vk*`, `ID3D12*`, `HWND` or similar in RHI public headers, the renderer, the UI, the launcher or any game. The window reaches the RHI only as an opaque pointer in `SurfaceInfo`.
 3. **No platform types outside the platform layer.** Windows, POSIX, SDL or other OS/library types do not appear above `engine/platform/`. Use PAL types.
 4. **Respect the layer order.** Dependencies point downward only:
-   `core` ← `platform` ← `rhi` ← `render` / `audio` / `vfs` ← `install` ← `ui` ← `launcher`, with `host` as the boundary games see. Games depend on the host API and, for their importer only, the install API (`engine/install`); nothing deeper. Lower layers must never include or link higher ones. Enforce this in the build system, not just by convention.
+   `core` ← `platform` ← `rhi` / `net` ← `render` / `audio` / `vfs` ← `install` ← `ui` ← `launcher`, with `host` as the boundary games see. Games depend on the host API and, for their importer only, the install API (`engine/install`); nothing deeper. Lower layers must never include or link higher ones. Enforce this in the build system, not just by convention.
 5. **Keep the software backend possible.** Before adding an RHI feature, ask whether a CPU rasteriser could implement it. If the answer is no, raise it rather than adding it silently.
 6. **No copyrighted assets, ever.** Never commit game data, disc images, extracted or converted assets, ripped textures, models, audio, fonts with restrictive licences, or anything derived directly from them. Test fixtures must be synthetic or original.
 7. **Every game is a guest.** Keep changes to any game's source (starting with the SSX 3 decomp) minimal and upstreamable. Adaptation goes in that game's shim layer under `games/<title>/`, not in the game's own files. Never reformat or restyle decomp code. No game-specific special cases in engine, RHI, host or launcher code.
@@ -44,7 +44,7 @@ What this means when you write code:
 
 ## Planned repository layout
 
-Partly real. Exists today: `engine/core`, `engine/platform`, `engine/rhi` (null and sdlgpu), `engine/vfs` (ISO 9660), `engine/install` (importer interface, identification, library, install jobs), `engine/render` (shaders are in `engine/render/shaders`), `engine/ui`, `engine/audio` (the mixer for the launcher's own sound), `games/common` (EA shape and sound decoders, BIG archive reader), `games/ssx3` (importer, and the game module: `decomp/`, `port/`, `module/`), `host` (host API, game session, frame player), `launcher`, `app`, `tests`, `tools/ssx3` (decomp preparation), `cmake`, `assets/fonts`, `third_party`, `docs/adr`. Not yet created: the other titles. `upstream/` holds local clones of game sources and is never committed. Confirm against the actual tree before relying on the rest.
+Partly real. Exists today: `engine/core`, `engine/platform`, `engine/rhi` (null and sdlgpu), `engine/vfs` (ISO 9660), `engine/install` (importer interface, identification, library, install jobs), `engine/render` (shaders are in `engine/render/shaders`), `engine/ui`, `engine/audio` (the mixer for the launcher's own sound), `engine/net` (network sessions, for SSX Online), `games/common` (EA shape and sound decoders, BIG archive reader), `games/ssx3` (importer, and the game module: `decomp/`, `port/`, `module/`), `host` (host API, game session, frame player), `launcher`, `app`, `tests`, `tools/ssx3` (decomp preparation), `cmake`, `assets/fonts`, `third_party`, `docs/adr`. Not yet created: the other titles. `upstream/` holds local clones of game sources and is never committed. Confirm against the actual tree before relying on the rest.
 
 ```
 engine/core        types, memory, logging, assertions, containers, jobs
@@ -53,9 +53,11 @@ engine/rhi         RHI interface + sdlgpu/ (Vulkan, D3D12, Metal) software/ null
 engine/shader      shader sources and compile pipeline
 engine/render      renderer, 2D/UI batching
 engine/audio
+engine/net         network sessions (SSX Online)
 engine/vfs         virtual filesystem, game-data discovery and verification
 host               game module API and loader
 launcher           in-engine launcher UI and screens
+online             SSX Online's own engine (ADR 0006)
 games/common       shared shim code (only when 2+ titles need it)
 games/ssx3         decomp integration and compat shims (pilot)
 games/<title>      one folder per title: ssx, tricky, ontour, blur, ssx2012
@@ -153,6 +155,12 @@ Versions and licences of dependencies are in `third_party/README.md`. The provis
 - `run` returns only once every thread the module started has ended; the host then unloads it. In SSX 3's port, start threads and wait through `core/threads.h`, so that they end when the player leaves.
 - A game must not be able to leave state behind that breaks the next launch. State isolation and clean unload are design requirements, not nice-to-haves.
 - Games reach graphics, audio, input, files and timing only through the host API.
+
+### Network (`engine/net`)
+
+- Everything that arrives is untrusted: read packets only through `net::Reader`, which stops at the end, and check every value before use. A bad packet is dropped, never an assertion.
+- Sockets exist only in `engine/platform` (`udp.h`). A `Session` takes a `Transport`, so tests run on an in-memory one that loses, repeats and reorders packets.
+- Only the session's players are ever contacted, and never with game data: send content ids.
 
 ### Shaders
 

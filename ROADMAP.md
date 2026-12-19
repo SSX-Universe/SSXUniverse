@@ -183,22 +183,26 @@ Exit criteria: all six committed titles launch from the launcher and reach gamep
 
 ## Phase 9: SSX Online
 
-Goal: an **SSX Online** entry in the game selection menu, with its own set of menus. It plays regular courses from the installed games online, and lets players mix and match courses and all other assets freely across those games.
+Goal: an **SSX Online** entry in the game selection menu, with its own set of menus and its own engine (ADR 0006). Players choose the game (physics, HUD and style of play), the map, their outfits and the event type separately. It is built with SSX 3 alone first; other games join as their decomps are ready.
 
-Depends on Phase 8: mixing only means something once several titles are hosted and their content can be read.
+Depends on SSX 3 being installable and playable (Phase 7), as the source of the content and the reference for the physics. No longer on Phase 8.
 
-- [ ] Product definition: which modes and player counts, what "regular course play" covers, and exactly which assets are mixable (courses, riders, boards, outfits, music, effects). Rules for fairness when assets from different games differ in handling
 - [~] In-engine online menu set, gamepad-first. Done: the front menu (Online Play, Single Event, Tournament, Speedrun) and a username box that stands in for sign-in, saved with the settings. Single Event opens an event lobby: Game, Map, Character, Event settings (event type, opponents) and Leaderboard on the left, the selected character and map below them, the lobby on the right, Start at the bottom right and an X at the top right to leave. A second controller joins for splitscreen with Start, picks its own character with Left/Right and leaves with its back button. Map opens a dropdown and Character a popup grid of portraits with the name under each; both have a tab per installed game plus Custom (empty until mod support), so an event can use any installed game's maps and characters. SSX 3's 20 courses (code, name, short name, peak and type, as given by the project owner; not yet read from the game's files) and its 30 riders in id order (the 10 main riders' ids 0-9 and names from the disc's `DATA/BE/CHARDB.DBL`; ids and executable names for the 20 unlockables, 10-29, as given by the project owner) come from `games/ssx3` (`EventCourses` and `EventCharacters`, courses shown with their peak and type, passed in by the app as `GameEventLists` until the host API carries them); other games' maps and characters are numbered placeholders until each game's content provider supplies them; the lobby is built to be reused for Online Play. SSX 3's installs also extract the main riders' portraits (`DATA/UI/CHARPIC.BIG`) and the 17 coded courses' pictures (`DATA/UI/COURSPIC.BIG`), shown in the character popup and the preview cards; the other riders' portraits are stored elsewhere and not extracted yet. An Outfits row is in place but only explains itself; the outfit system it will open is planned in Phase 13 (one outfit model filled in by each game's module, SSX 3's from its bolt database). The other riders' head shots are cut from the "CharsOnline" sheets in `DATA/UI/FE_1.SSH` (100x128 cells; the cell for each rider is listed in the SSX 3 importer). The map and character lists scroll with the mouse wheel and a scroll bar as well as by focus. The other modes show a "coming" message for now.
 
 Settings has per-game options supplied by each game's module (SSX 3: skip intro videos, enable debug menu, render distance, load entire mountain, quick transport loading; options are on/off or a list of choices), saved now and read by the game once it can run. A Mods page with per-game tabs is a placeholder for the mod system planned in Phase 13 (ADR 0004). To do: browse and join, create a session, mix-and-match picker (course and loadout), ready-up, results, an on-screen keyboard for controller-only players, and replacing the username with a real login
-- [ ] Cross-game content layer: stable content IDs, a content-provider interface that each hosted game implements to expose its assets, and a common runtime representation that per-game formats map onto. Compatibility rules (rigs, animations, physics differences between games)
-- [ ] Gameplay runtime for mixed sessions. Decide between driving the existing game modules with foreign assets and building a shared runtime (ADR, see Open decisions)
-- [ ] Netcode: model, tick rate, and the determinism requirements this puts on hosted game code across platforms; NAT traversal and relay
-- [ ] Content verification: a session advertises the content IDs it needs, and every player must already own that content locally. Assets are never transmitted between players
-- [ ] Lobby and matchmaking service, plus identity, privacy, moderation, reconnects, version compatibility and basic anti-cheat. Decide self-hosted versus official servers
+- [~] Network layer (`engine/net`): sessions of one host and those who joined by address, over UDP, with reliable messages and state updates
+- [ ] SSX 3 courses: read an installed course into the online engine's own types (surface, objects, rails, paths, start and finish) and draw it, with a free camera
+- [ ] SSX 3 riders and outfits: model, skeleton and animations from the install
+- [ ] SSX 3 style: riding, controls, tricks, scoring, camera and HUD ported from the decomp, checked against rides recorded in the hosted game
+- [ ] Online riders: each machine sends its own riders' state, the others show them smoothed; contact between players
+- [ ] Host and join from the Online Play lobby: address, name, choices, ready-up, countdown, results, someone leaving
+- [ ] Content check: a session names the content it needs, and every player must have it installed. Nothing of it is ever sent
+- [ ] Event types: race first, then the others SSX 3 has
+- [ ] More games, one at a time: content first, then the style once a decomp exists. The first mixed event proves the split
+- [ ] Server: join codes and no port forwarding; then identity, privacy, moderation, anti-cheat, reconnects. Self-hosted or official is still open
 - [ ] Legal review before any public release
 
-Exit criteria: two players on different machines race the same course from one game. Then a mixed session works, with a course from one game and a rider and board from another, each machine using only its own installed content.
+Exit criteria: two players on different machines race an SSX 3 course in SSX Online, each using only their own install. Then a mixed event works, with the course, rider and physics not all from one game.
 
 ## Phase 10: Direct3D 12 backend
 
@@ -386,8 +390,8 @@ Each should become an ADR in Phase 0. The right-hand column is a starting sugges
 | Hosting route per title | Only SSX 3 has a decomp. Other titles may need reimplementation or an emulated core, and the later handheld titles almost certainly do | One ADR per title after the Phase 0 survey. Do not assume a route by default |
 | Render feature ceiling | SSX (2012) needs far more than PS2-era rendering | Make the RHI programmable-shader, multi-target and compute-capable by design; build features as titles need them |
 | Motion input mapping | SSX Blur was designed around Wii motion controls | Motion and pointer sources in the input layer; decide the default mapping when Blur is scheduled |
-| SSX Online runtime | Mixed sessions need courses and assets from several games running together | ADR in Phase 0 sketch, decided before Phase 9. Options: drive game modules with foreign assets, or a new shared runtime |
-| SSX Online netcode model | Lockstep, rollback and authoritative server put very different demands on hosted game code | Decide with the runtime choice. Check what determinism the decomp can offer |
+| SSX Online runtime | Mixed sessions need courses and assets from several games running together | Decided (ADR 0006): an engine of its own, with each game's content and style ported to it. SSX 3 first |
+| SSX Online netcode model | Lockstep, rollback and authoritative server put very different demands on the game code | Decided (ADR 0006): each machine simulates its own riders and sends their state; joining by address first. Still open: the server |
 | Cross-game asset format | Mix-and-match needs one view of assets from different engines | Content IDs plus per-game content providers. Each install is unpacked into PC formats (PNG, FLAC, glTF; ADR 0004), which also gives mixing a common starting point |
 | Working copy retention | Keeping the copied image costs disk space but allows repair without the disc | Ask the user after a verified install; default to keeping it |
 | Image formats supported | PS2, GameCube, Xbox, PSP and Wii images are all different containers | ISO 9660 first, others per title as importers need them |

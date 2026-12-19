@@ -38,7 +38,7 @@ The first game to be hosted is **SSX 3**, via the community decompilation projec
 
 \* Platform lists are from memory and need verifying before anything depends on them. "Not started" means this project has no source for the title yet. It says nothing about whether other community work exists.
 
-**SSX Online** also appears in the game selection menu, with its own set of menus. It plays regular courses from the installed games online and allows full mix-and-matching of courses and all other assets across those games. Every player uses their own installed copies: assets are never sent between players, only content identifiers. It depends on several titles being hosted first. See Phase 9 in [ROADMAP.md](ROADMAP.md).
+**SSX Online** also appears in the game selection menu, with its own set of menus. It plays regular courses from the installed games online and allows full mix-and-matching of courses and all other assets across those games. Every player uses their own installed copies: assets are never sent between players, only content identifiers. It runs on an engine of its own (`docs/adr/0006-ssx-online-engine.md`), built with SSX 3 first. See Phase 9 in [ROADMAP.md](ROADMAP.md).
 
 ## Adding games
 

@@ -1,0 +1,7 @@
+add_library(ssx_net STATIC
+  src/session.cpp
+  src/transport.cpp
+)
+target_include_directories(ssx_net PUBLIC include)
+target_link_libraries(ssx_net PUBLIC ssx_platform)
+ssx_target_defaults(ssx_net)
