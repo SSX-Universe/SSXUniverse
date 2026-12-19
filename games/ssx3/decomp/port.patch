@@ -26093,6 +26093,25 @@ index 650a1e4..051af03 100644
  char D_004A4788[] = "UIIcon";
  char D_004A4790[] = "UIMenu";
  char D_004A4798[] = "UIPair";
+diff --git a/src/ui/uistatestack.cpp b/src/ui/uistatestack.cpp
+index 14b61b3..7b4c4b2 100644
+--- a/src/ui/uistatestack.cpp
++++ b/src/ui/uistatestack.cpp
+@@ -256,7 +256,14 @@ void cUIStateStack::pushSpecial(cUIState* state, bool enabled, bool pendingDelet
+ {
+     cUIState* current = getCurrentState();
+     if (current != 0) {
++#ifdef SSX3_PORT
++        // PORT: also a state whose opening animation has just given it the focus again (cUIScreen::parseScreenFocusGain).
++        // A press in that one update left it open under the new state: the rewards came up twice, the second time blank.
++        if (current->isEnabled() &&
++            (current->getMode() == cUIState::kUPDATE || current->getMode() == cUIState::kGAINFOCUS)) {
++#else
+         if (current->isEnabled() && current->getMode() == cUIState::kUPDATE) {
++#endif
+             current->setMode(cUIState::kLOSEFOCUS);
+             current->setPendingDelete(pendingDelete);
+         }
 diff --git a/src/ui/uitext.cpp b/src/ui/uitext.cpp
 index d5e6842..75974ea 100644
 --- a/src/ui/uitext.cpp

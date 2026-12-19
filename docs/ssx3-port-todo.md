@@ -11,7 +11,6 @@ and once checked in the game it moves to "Done" at the bottom.
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Replays | Replays are broken | open | Reported by the owner; what goes wrong is still to be described. Not looked at yet. First suspects: races at more than 60 updates a second, and the replay data whose size was corrected with the saves. |
-| Menus | A blank rewards screen follows the real one | open | Reported by the owner with a screenshot: after the Snow Jam race, a second Rewards screen says "Congratulations! You've been awarded:" with nothing listed. Not looked at yet. |
 | Menus | Check the artist line in Edit Playlist | open | Seen in a test: moving from the first song to the second left the same "Song by" name. May be right for those two songs; compare with the PS2. |
 | Movies | F1 during a video freezes it for good | open | Reported by the owner: opening the in-game menu while a video plays stops the video, and it doesn't carry on after Resume. First suspect: the movie player times its frames by a clock or the sound stream, which the pause leaves out of step. |
 | Movies | Videos lag | open | Reported by the owner: seen on the Peak 2 video now that it no longer crashes, and probably the decoder in general. Check how long it takes for a frame and whether it runs on the game's thread. |
@@ -79,6 +78,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Menus | A blank rewards screen followed the real one | Pressing Continue in the one update when the screen's opening animation gives it the focus left it open under the next screen, so it came back once its list had been cleared. Reproduced by forcing the press onto that update, and gone with the fix; not checked in game by the owner yet. |
 | Stability | Start-up sometimes stopped with `ref32: ... is not a reference` | The online voice module's set-up took a buffer's address for a 4-byte number and cut it in two, which only worked when Windows happened to load the game low enough. The keyboard module and DirtySock's ELF loader had the same mistake. The conversion now refuses to compile when it is given a pointer. |
 | Menus | Menus stuck on their first item | After an event only Transport could be picked, and down did nothing in Conquer the Mountain's menu. A menu's switches were cleared at a fixed PS2 address, which is elsewhere here, so they kept whatever was in memory. When the scrolling one came up on, menus that don't scroll skipped every item but the first. Checked in game by the owner. |
 | Rendering | Gaps between terrain patches | Where a finer patch meets a coarser one, their edges were up to 1.4 m apart: the fine edge cut across the coarse one's bends, and three-sided patches weren't fitted at all. They now share the same points, as on the PS2 (within 1 mm on Snow Jam and Metro-City). A few edges still differ by about 10 cm at every detail level; that looks like the course's own data. Checked in game by the owner. |
