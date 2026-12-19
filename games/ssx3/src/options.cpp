@@ -5,7 +5,6 @@ namespace ssx::games::ssx3 {
 const std::vector<Option>& Options() {
   static const char* const kGraphics = "Graphics";
   static const char* const kStart = "Start-up";
-  static const char* const kTesting = "Testing";
   // Offered (and saved) already, but nothing in the port reads them yet.
   static const char* const kPlanned = "Planned (no effect yet)";
   static const std::vector<Option> kOptions = {
@@ -18,10 +17,6 @@ const std::vector<Option>& Options() {
       {"rider_detail", "Rider detail", false, {{"original", "Original"}, {"high", "High"}}, "high", kGraphics},
       // Go straight to the front end, past the publisher and studio videos.
       {"skip_intros", "Skip intro videos", false, {}, "", kStart},
-      // For measuring performance: draws as many frames as the machine can, with no new
-      // movement between updates, and logs where the time goes. Needs VSync off and
-      // Frame rate on Match display.
-      {"uncapped", "Uncapped drawing (benchmark)", false, {}, "", kTesting},
       // How far away scenery is drawn. Original is the PS2's distance; the others draw
       // further without changing what the rider collides with.
       {"render_distance", "Render distance", false,

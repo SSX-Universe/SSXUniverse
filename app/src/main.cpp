@@ -382,7 +382,7 @@ int Run(Options opt) {
   deviceDesc.width = static_cast<u32>(pixelW);
   deviceDesc.height = static_cast<u32>(pixelH);
   deviceDesc.enableValidation = opt.validation;
-  deviceDesc.vsync = settings.graphics.vsync;
+  deviceDesc.vsync = settings.graphics.vsync && settings.graphics.frameLimit != launcher::kUnlimitedFrameRate;
   deviceDesc.offscreen = opt.background;
   deviceDesc.gpuDriver = opt.gpuDriver.empty() ? settings.graphics.gpuDriver : opt.gpuDriver;
   std::unique_ptr<rhi::Device> device = rhi::CreateDevice(deviceDesc);
@@ -476,6 +476,11 @@ int Run(Options opt) {
     app.SetShowFps(show);
     fps.shown = show;
   };
+  const auto unlimited = [&] { return app.GetSettings().graphics.frameLimit == launcher::kUnlimitedFrameRate; };
+  // VSync would hold an unlimited game to the display's rate.
+  const auto vsyncFor = [](const launcher::Settings& s) {
+    return s.graphics.vsync && s.graphics.frameLimit != launcher::kUnlimitedFrameRate;
+  };
   // Graphics > Frame rate in frames a second; Match display asks the window's display, which it can be moved off.
   const auto wantedRate = [&]() -> int {
     const int chosen = app.GetSettings().graphics.frameLimit;
@@ -543,6 +548,7 @@ int Run(Options opt) {
     }
     game = std::make_unique<host::GameSession>(*gamePlayer);
     game->SetFrameRate(wantedRate());
+    game->SetFrameRateUnlimited(unlimited());
     if (!game->Start(launch)) {
       game.reset();
       return false;
@@ -576,7 +582,7 @@ int Run(Options opt) {
     if (!(current.display == applied.display)) {
       window->SetWindowMode(current.display.mode, current.display.width, current.display.height);
     }
-    if (current.graphics.vsync != applied.graphics.vsync) device->SetVSync(current.graphics.vsync);
+    if (vsyncFor(current) != vsyncFor(applied)) device->SetVSync(vsyncFor(current));
     if (!(current.controls == applied.controls)) input.SetControls(current.controls);
     if (game && !opt.mute && current.audio.master != applied.audio.master) {
       game->SetVolume(static_cast<float>(current.audio.master) / 100.0f);
@@ -751,6 +757,7 @@ int Run(Options opt) {
                                      launcher::AspectRatioValue(app.GetSettings().display.aspectRatio));
       if (picture.h > 0.0f) game->SetDisplayAspect(picture.w / picture.h);
       game->SetFrameRate(wantedRate());
+      game->SetFrameRateUnlimited(unlimited());
       bool overlay = fps.shown;
       launcher::GameMenuAction menuAction = launcher::GameMenuAction::None;
       if (menuOpen) {

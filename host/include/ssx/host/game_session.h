@@ -78,6 +78,8 @@ public:
 
   // The frame rate the player asked for, for the game's frame_rate.
   void SetFrameRate(int rate);
+  // Whether the game should draw as often as it can as well, for its frame_rate_unlimited.
+  void SetFrameRateUnlimited(bool unlimited);
 
 private:
   struct Impl;

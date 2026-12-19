@@ -102,7 +102,7 @@ void apply_test_options(const SsxHostApi* host)
 
 // Settings > Games options the game code reads, as switches. skip_intros (default off) leaves the front end's
 // intro movies out (SSX3AR_SKIP_INTROS, read by port::run_game). The others are read as they are used, so that they can
-// change while the game runs: terrain_detail (port/game/tick.cpp), uncapped (port/game/profile.cpp).
+// change while the game runs: terrain_detail (port/game/tick.cpp).
 void apply_options(const SsxHostApi* host)
 {
     const char* skip = host->option ? host->option(host->host, "skip_intros") : nullptr;
@@ -227,6 +227,12 @@ int frame_rate()
 {
     const int rate = (g_host && g_host->frame_rate) ? g_host->frame_rate(g_host->host) : 60;
     return option_int("frame_rate", rate); // the option: test runs only (--game-option)
+}
+
+bool frame_rate_unlimited()
+{
+    return (g_host && g_host->frame_rate_unlimited && g_host->frame_rate_unlimited(g_host->host)) ||
+           option_on("uncapped", false); // the option: test runs only (--game-option)
 }
 
 float display_aspect()

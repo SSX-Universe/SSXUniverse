@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 6u
+#define SSX_HOST_API_VERSION 7u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -259,6 +259,10 @@ typedef struct SsxHostApi {
      * display's own rate is the default): how often a game that can choose should update and draw. It can change at any
      * time. A game may run faster than a low one; the host then leaves frames out. */
     int (*frame_rate)(void* host);
+
+    /* Whether the player asked for no limit at all: 1 when a game should draw as often as the machine can, also between
+     * updates, which keep to frame_rate. It can change at any time. */
+    int (*frame_rate_unlimited)(void* host);
 } SsxHostApi;
 
 /* --- The module's table ------------------------------------------------------------------------------------ */

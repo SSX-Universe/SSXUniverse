@@ -128,7 +128,7 @@ void port_profile_frame()
 {
     static int recheck = 0;
     if (!(recheck++ & 31)) {
-        const bool on = port::option_on("uncapped", false);
+        const bool on = port::frame_rate_unlimited();
         if (on != g_on) {
             g_on = on;
             g_since = g_start = Clock::now();

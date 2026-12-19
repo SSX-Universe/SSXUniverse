@@ -77,4 +77,7 @@ void call_stack(uintptr_t* calls, int count, int skip);
 // The frame rate the player asked for in the launcher (it may change while the game runs).
 int frame_rate();
 
+// Whether to draw as often as the machine can (the launcher's Frame rate on Unlimited, or the test option uncapped).
+bool frame_rate_unlimited();
+
 } // namespace port

@@ -20,7 +20,8 @@ const char* MenuActionId(MenuAction action);     // "up", "confirm", ... (settin
 const char* MenuActionLabel(MenuAction action);  // "Menu up", "Confirm", ... (UI)
 
 // Allowed values for option-style settings. Anything else in a settings file snaps to these.
-inline constexpr std::array<int, 7> kFrameLimits = {0, 30, 60, 120, 144, 165, 240};  // 0 = the display's own rate
+inline constexpr int kUnlimitedFrameRate = -1;  // games draw as fast as they can, VSync or not; menus keep the display's rate
+inline constexpr std::array<int, 8> kFrameLimits = {0, 30, 60, 120, 144, 165, 240, kUnlimitedFrameRate};  // 0 = the display's own rate
 inline constexpr std::array<int, 5> kUiScales = {75, 90, 100, 110, 125};              // percent
 
 struct GraphicsSettings {

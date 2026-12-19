@@ -228,6 +228,11 @@ SSX_TEST(LeftAndRightChangeAnOptionWithoutLeavingTheRow) {
   CHECK_EQ(h.app->GetSettings().graphics.frameLimit, 60);
   h.Press(false, false, true, false, false);  // 60 -> 30
   CHECK_EQ(h.app->GetSettings().graphics.frameLimit, 30);
+  h.Press(false, false, true, false, false);  // 30 -> Match display
+  h.Press(false, false, true, false, false);  // wraps to Unlimited
+  CHECK_EQ(h.app->GetSettings().graphics.frameLimit, kUnlimitedFrameRate);
+  const Settings loaded = ParseSettings(SerializeSettings(h.app->GetSettings()));
+  CHECK_EQ(loaded.graphics.frameLimit, kUnlimitedFrameRate);
 }
 
 SSX_TEST(SliderStepsWithLeftAndRight) {
