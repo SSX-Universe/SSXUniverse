@@ -16,6 +16,8 @@ FetchContent_Declare(
   GIT_SHALLOW    TRUE
 )
 FetchContent_MakeAvailable(SDL3)
+include(PatchSdl)
+ssx_patch_sdl("${sdl3_SOURCE_DIR}")
 
 if(TARGET SDL3::SDL3)
   set(SSX_SDL3_TARGET SDL3::SDL3)
