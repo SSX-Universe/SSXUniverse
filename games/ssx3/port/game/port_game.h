@@ -28,6 +28,10 @@ int run_game(int argc, char** argv);
 // has taken it.
 void present_frame(const SsxGfxFrame& frame);
 
+// Whether the host is holding the game: it took no frame for a while (the in-game menu is open). The game's clocks and its
+// mixer wait too, or a movie or the music would run on without its picture. Any thread.
+bool host_holding();
+
 // True once the player has asked to leave the game.
 bool quit_requested();
 

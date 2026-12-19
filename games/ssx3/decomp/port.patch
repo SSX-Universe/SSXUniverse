@@ -21499,6 +21499,56 @@ index 22a1e6d..e1c5dbb 100644
              }
          }
      }
+diff --git a/src/scripter/ssxscriptengine.h b/src/scripter/ssxscriptengine.h
+index 85522ae..44fda3b 100644
+--- a/src/scripter/ssxscriptengine.h
++++ b/src/scripter/ssxscriptengine.h
+@@ -198,6 +198,9 @@ public:
+     // restores it; the flag makes ResetVideoEngine switch back to cut-scene mode.
+     /* 0x10 */ int mSavedDisplayMode;
+     /* 0x14 */ int mRestoreCutSceneMode;
++#ifdef SSX3_PORT
++    int mLastUpdateTick = 0; // PORT: the timer tick of the last UpdateVideo
++#endif
+     /* 0x18 */ // vtable pointer (size 0x1C, 0xC more than the PSP build)
+ };
+ 
+diff --git a/src/scripter/videngine.cpp b/src/scripter/videngine.cpp
+index a9063f5..41bc61c 100644
+--- a/src/scripter/videngine.cpp
++++ b/src/scripter/videngine.cpp
+@@ -2,6 +2,7 @@
+ #include "scripter/ssxscriptengine.h"
+ #include "movie/movieplayer.h"
+ #include "bx/memman.h"
++#include "realtimer.h"
+ #include "main/game.h"
+ #include "main/ssxapp.h"
+ #include "render/graphicsman.h"
+@@ -100,6 +101,9 @@ void cVidEngine::UpdateVideo()
+     if (mpPlayer != 0 && mIsPlaying != 0 && mNumPause == 0) {
+         mpPlayer->asyncUpdate();
+         mFrameUpdated = true;
++#ifdef SSX3_PORT
++        mLastUpdateTick = TIMER_gettick();
++#endif
+     }
+ }
+ 
+@@ -111,7 +115,13 @@ void cVidEngine::RenderVideo()
+             if (mpPlayer->isAsyncPaused()) {
+                 mpPlayer->asyncResume();
+             }
++#ifdef SSX3_PORT
++        // PORT: the game may draw several times for each 60 Hz update, so only a missed update pauses the movie. Pausing
++        // on every draw between two updates stopped its clock and sound most of the time.
++        } else if (TIMER_gettick() - mLastUpdateTick > 6) {
++#else
+         } else {
++#endif
+             if (!mpPlayer->isAsyncPaused()) {
+                 mpPlayer->asyncPause();
+             }
 diff --git a/src/shape/cmn/shpclone.cpp b/src/shape/cmn/shpclone.cpp
 index 2469da3..b3b8537 100644
 --- a/src/shape/cmn/shpclone.cpp

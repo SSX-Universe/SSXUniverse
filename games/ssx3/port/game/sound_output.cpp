@@ -5,7 +5,8 @@
 // library's timers and mixed. Here a std::thread does the same, paced by the output device: it renders a frame
 // whenever the buffer the device pulls from runs below its target, so the library's clock follows the speakers as
 // it followed the SPU2. When no device pulls (none present, or start_audio never calls back) the thread paces itself
-// with the wall clock and drops what nobody plays, so the library's timers, fades and streams still run.
+// with the wall clock and drops what nobody plays, so the library's timers, fades and streams still run. While the host
+// holds the game (the in-game menu), it waits instead.
 //
 // The device's audio thread only copies from that buffer: it never waits for the sound library's mutex. The state
 // shared between the threads is allocated once and never freed, so neither thread can see it destroyed at exit.
@@ -181,6 +182,12 @@ void thread_main(Run* run)
                 s.cond.wait_for(lock, period);
                 continue;
             }
+        } else if (port::host_holding()) {
+            // The in-game menu is open and the output paused: the music and the movies' sound wait with the game.
+            std::unique_lock<std::mutex> lock(s.mutex);
+            s.cond.wait_for(lock, period);
+            next = Clock::now();
+            continue;
         } else if (now < next) {
             std::unique_lock<std::mutex> lock(s.mutex);
             s.cond.wait_until(lock, next);

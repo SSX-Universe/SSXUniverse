@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <string>
 
@@ -28,6 +29,7 @@ namespace {
 
 const SsxHostApi* g_host = nullptr;
 std::atomic<bool> g_quit{false};
+std::atomic<int64_t> g_present_start{0}; // when the game thread started waiting in present (steady clock), 0 outside
 std::string g_save_dir;
 
 // The audio the host pulls (stereo s16 at kAudioRate), from the callback sound_output.cpp registers.
@@ -199,9 +201,18 @@ int option_int(const char* key, int fallback)
 
 void present_frame(const SsxGfxFrame& frame)
 {
+    g_present_start = std::chrono::steady_clock::now().time_since_epoch().count();
     if (g_host && g_host->present && g_host->present(g_host->host, &frame) != 0) {
         g_quit = true;
     }
+    g_present_start = 0;
+}
+
+bool host_holding()
+{
+    using Clock = std::chrono::steady_clock;
+    const int64_t start = g_present_start.load();
+    return start != 0 && Clock::now() - Clock::time_point(Clock::duration(start)) > std::chrono::milliseconds(150);
 }
 
 int frame_rate()

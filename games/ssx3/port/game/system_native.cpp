@@ -489,6 +489,10 @@ int TIMER_init(int hz)
         while (!g_timer_stop) {
             std::this_thread::sleep_until(next);
             next += period;
+            if (port::host_holding()) {
+                next = std::chrono::steady_clock::now() + period; // the in-game menu is open: the time waits
+                continue;
+            }
             tmrint(10);
         }
     });
