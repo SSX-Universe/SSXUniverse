@@ -22220,6 +22220,47 @@ index 6e463ce..70c8eb1 100644
      p[9] = SCE_GS_SCISSOR_1;
      p += 10;
      *packet = reinterpret_cast<char*>(p);
+diff --git a/src/render/screentint.cpp b/src/render/screentint.cpp
+index 20c74b7..52cc34e 100644
+--- a/src/render/screentint.cpp
++++ b/src/render/screentint.cpp
+@@ -3,6 +3,7 @@
+ #include "util/menu.h"
+ #include "render/screentint.h"
+ #include "bx/bxutil.h"
++#include "ps2/ui.h"
+ 
+ int cScreenTint::m_Enable = 1;
+ int cScreenTint::m_OverrideWP = 0;
+@@ -64,6 +65,9 @@ int cScreenTint::m_timeTillThunder = -1;
+ // Starts a lightning flash at random, and steps the current one: fade in, hold, second colour, fade out.
+ void cScreenTint::update()
+ {
++    if (!tickFrame60()) { // PORT: flashes and thunder are counted in 60ths of a second
++        return;
++    }
+     if (m_LightningEnable) {
+         if (m_timeTillThunder > 0) {
+             m_timeTillThunder--;
+@@ -173,11 +177,14 @@ void cScreenTint::render()
+         graphics->CurrentDrawState()->blendMode(m_blendMode);
+         graphics->SetTexture(-1, 0);
+ 
++        // PORT: out to the sides of a picture wider than the screen.
++        const float x0 = left - (left == 0.0f ? port_ui_margin() : 0.0f);
++        const float x1 = left + width + (left + width == 640.0f ? port_ui_margin() : 0.0f);
+         tBxVertex verts[4];
+-        verts[0].p = t4Vector(left, 0.0f, 0.0f, 1.0f);
+-        verts[1].p = t4Vector(left + width, 0.0f, 0.0f, 1.0f);
+-        verts[2].p = t4Vector(left, 480.0f, 0.0f, 1.0f);
+-        verts[3].p = t4Vector(left + width, 480.0f, 0.0f, 1.0f);
++        verts[0].p = t4Vector(x0, 0.0f, 0.0f, 1.0f);
++        verts[1].p = t4Vector(x1, 0.0f, 0.0f, 1.0f);
++        verts[2].p = t4Vector(x0, 480.0f, 0.0f, 1.0f);
++        verts[3].p = t4Vector(x1, 480.0f, 0.0f, 1.0f);
+         if (lightning) {
+             int red = static_cast<int>(LightningRedColour() * 255.0f);
+             int green = static_cast<int>(LightningGreenColour() * 255.0f);
 diff --git a/src/render/vifpacket.cpp b/src/render/vifpacket.cpp
 index 4e965a4..8771877 100644
 --- a/src/render/vifpacket.cpp

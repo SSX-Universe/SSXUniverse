@@ -25,7 +25,6 @@ and once checked in the game it moves to "Done" at the bottom.
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Rendering | Compare all rendering with the PS2 and close the gaps, with enhancements | doing | Pass by pass against what retail queued for the GS and VU1. Course reflections and sparkles are in; the open rendering items below are the rest found so far. |
-| Rendering | The lightning flash on Intimidator is too fast and doesn't fill a wide screen | open | Reported by the owner. |
 
 ### Improvements and new features
 
@@ -67,6 +66,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | The lightning flash was too fast and didn't fill a wide screen | Reported by the owner on Intimidator. Its steps, how often it strikes and the delay to the thunder were counted in updates, four times too fast at 240; it was drawn 640 wide; and board trails were drawn over it. A forced flash now lasts as long at 240 as at 60 and covers the whole picture, trails included. |
 | Rendering | Trails changed with the frame rate | The boost trail and the groove behind the board got new points on every update, so above 60 the boost trail was cut short (a quarter as far back at 240) and the groove's slices were spaced differently. Both now get them 60 times a second and follow the board in between. The snow that builds up under the board also grew faster. The mauve tint of the groove is the game's own setting. Boost trail lengths measured the same at 60 and 240. |
 | Settings | Render distance | Settings > Games > SSX 3: 2, 4 or 8 times the PS2's distance, which can change during a race. The course streams in that far too, after the start, so the far end can appear a few seconds into a race. Races come out exactly the same at every distance. |
 | Settings | No music restrictions | Any of the default playlist's songs in any event; the game keeps each to the kinds of event in MUSIC.INF. Takes effect from the next song. The player's own request list and the peaks' own music are as before. |

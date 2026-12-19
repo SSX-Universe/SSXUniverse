@@ -1262,7 +1262,7 @@ void execute_frame(cPS2TexMan* texMan)
         if (!overlay) lastBase = index;
     }
     // The order: base groups by sort key (the first queued first when equal), each followed by its overlay groups (in
-    // the loop below). Late groups go after every other group below layer 6 (before the depth fog), the rest keep
+    // the loop below). Late groups go after every other group below layer 5 (the lightning flash, which covers them), the rest keep
     // their order.
     order.clear();
     for (int i = 0; i < (int)groups.size(); i++) {
@@ -1273,7 +1273,7 @@ void execute_frame(cPS2TexMan* texMan)
         return x.late != y.late ? y.late : x.key != y.key ? x.key < y.key : a < b;
     });
     auto firstLate = std::find_if(order.begin(), order.end(), [&](int g) { return groups[g].late; });
-    auto fogPoint = std::find_if(order.begin(), firstLate, [&](int g) { return groups[g].layer >= 6; });
+    auto fogPoint = std::find_if(order.begin(), firstLate, [&](int g) { return groups[g].layer >= 5; });
     std::rotate(fogPoint, firstLate, order.end());
 
     // Consecutive draws of a group with the same scissor and texturing go to the host as one draw (the PS2 sent

@@ -96,7 +96,7 @@ extern bool lightmap_next;
 // right after the patch.
 extern bool overlay_next;
 // Draws queued while set (and the overlays over them) are drawn after the rest of the world: after every draw below
-// layer 6 that isn't late, before the depth fog, so that they are depth tested against the whole course.
+// layer 5 that isn't late, before the lightning flash and the depth fog, so that they are depth tested against the whole course.
 extern bool late_next;
 // The GS's destination alpha test (TEST DATE/DATM) for the next draws to the frame: 0 off, 1 drawn only where the
 // frame's alpha has its top bit set, 2 only where it hasn't.
