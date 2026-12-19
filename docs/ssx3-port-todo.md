@@ -25,7 +25,6 @@ and once checked in the game it moves to "Done" at the bottom.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Rendering | Everything loaded is drawn, in view or not (culling and vis curtains) | open | Noticed by the owner. The PS2 left out cells, patches, props, fog volumes and riders that are off screen, past the far distance or hidden by a vis curtain, with VU0 programs. The port came from an AR version that wanted the whole course in view, so its stand-ins (include/vu0micro.h) always answer "visible": about 660 patches are drawn in every frame of Snow Jam's start, wherever the camera looks. They need working out for real, from the retail programs (0x570, 0x828, 0x948, 0xDB8, 0xEF0). Should also save a lot of time per frame, and Render distance would build on it. Vis curtains were listed as done by mistake. |
 | Rendering | Compare all rendering with the PS2 and close the gaps, with enhancements | doing | Pass by pass against what retail queued for the GS and VU1. Course reflections and sparkles are in; the open rendering items below are the rest found so far. |
 | Rendering | Trails don't match the PS2 | open | Reported by the owner; which part looks wrong isn't noted yet. Compare the board trail with the PS2's own code: shape, width, fade, colour and how it sits on the snow. Two earlier trail faults (clipping, showing through patches) are under Done. |
 
@@ -47,7 +46,6 @@ and once checked in the game it moves to "Done" at the bottom.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Performance | Frame rate seems lower than before | open | Reported by the owner on 2026-12-19 with the release of 3ef1a9a. Fast test runs were using the machine at the time, so measure with nothing else running: uncapped, against b598972, then with Rider detail on Original (High draws six full riders at any distance). Culling (under Rendering accuracy) should win back far more. |
 | Performance | Look each model's decoded strips up once, not on every draw | open | Small win: about 10% of the game's main thread (decode_chain's table and the strip recount in draw_chain, graphics_model.cpp). |
 | Performance | Work out rider models on the other cores too | open | Small win: about 4% of the main thread (draw_chain in graphics_char.cpp, as add_vertex_job does for scenery). |
 | Memory | Consider a well-known allocator | open | Suggested by the owner. The game's heap is the port's own first-fit allocator over a fixed 192 MB (port/game/dynamicmem_native.cpp); mimalloc (MIT) could replace it over the same address space, as the game's references are 32-bit offsets into it. It wouldn't have caught the leak or the overrun found on 2026-12-19 (the memory check does that), but it resists fragmentation and has no fixed size. |
@@ -78,6 +76,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Everything loaded was drawn, in view or not | The PS2's visibility tests (off screen, past the far distance, behind a vis curtain) are worked out from its VU0 programs (include/vu0micro.h); before, they always answered "visible". The side planes move out with the launcher's picture on wide screens. Uncapped in release at 1080p, Snow Jam went from about 285 to 1,030-1,660 frames a second and Metro-City from 270-380 to 900-1,400, so this also covers the report that the frame rate seemed lower. `SSX3AR_NO_CULLING=1` in the environment turns the tests off to compare. Not checked in game by the owner yet. |
 | Menus | A blank rewards screen followed the real one | Pressing Continue in the one update when the screen's opening animation gives it the focus left it open under the next screen, so it came back once its list had been cleared. Reproduced by forcing the press onto that update, and gone with the fix; not checked in game by the owner yet. |
 | Stability | Start-up sometimes stopped with `ref32: ... is not a reference` | The online voice module's set-up took a buffer's address for a 4-byte number and cut it in two, which only worked when Windows happened to load the game low enough. The keyboard module and DirtySock's ELF loader had the same mistake. The conversion now refuses to compile when it is given a pointer. |
 | Menus | Menus stuck on their first item | After an event only Transport could be picked, and down did nothing in Conquer the Mountain's menu. A menu's switches were cleared at a fixed PS2 address, which is elsewhere here, so they kept whatever was in memory. When the scrolling one came up on, menus that don't scroll skipped every item but the first. Checked in game by the owner. |

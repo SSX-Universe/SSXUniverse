@@ -20,6 +20,7 @@
 #include "render/graphicsman.h"
 #include "render/bxps2tex.h"
 #include "render/ps2defermanager.h"
+#include "vu0micro.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -41,6 +42,11 @@
 #include "port_game.h"
 #include "graphics_native.h"
 #include "../core/workers.h"
+
+// The visibility tests' state (vu0micro.h).
+float gVu0ClipWiden = 1.0f;
+bool gVu0CullOff = false;
+tVu0CullState gVu0Cull;
 
 namespace port {
 namespace gfx {
@@ -861,6 +867,13 @@ void widen_rect(const State& s, int* rect)
 
 } // namespace
 
+// What the frame shows at the sides of the screen has to pass the game's visibility tests too (vu0micro.h).
+static void widen_culling(const State& s)
+{
+    gVu0ClipWiden = s.screenWidth > 0 ? (float)s.frameWidth / (float)s.screenWidth : 1.0f;
+    gVu0CullOff = PORT_ENV_ONCE("SSX3AR_NO_CULLING");
+}
+
 int screen_margin()
 {
     const State& s = S();
@@ -879,6 +892,7 @@ void set_display_aspect(float aspect)
         s.targetWidth = w;
         g_target_width = w;
     }
+    widen_culling(s);
 }
 
 void set_frame_size(int width, int height)
@@ -888,6 +902,7 @@ void set_frame_size(int width, int height)
         s.frameWidth = widened_width(width, height, display_aspect());
         s.screenWidth = width;
         s.frameHeight = height;
+        widen_culling(s);
         if (s.target < 0) {
             s.targetWidth = s.frameWidth;
             s.targetHeight = height;

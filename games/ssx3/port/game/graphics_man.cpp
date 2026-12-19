@@ -1191,7 +1191,7 @@ t4Vector cPS2GraphicsMan::GetScreenCoord(const t4Vector& pos)
     return p;
 }
 
-// Retail clipped the box on VU0 (micro subroutine 0x570); the port's vu0Micro570 reports every box visible.
+// 1 when the box is outside transform's view, 2 when it crosses its edge, 0 inside (VU0 micro subroutine 0x570).
 int cPS2GraphicsMan::ClipBoundBox(const t4Vector& min, const t4Vector& max, const t4Matrix& transform)
 {
     int vi1;

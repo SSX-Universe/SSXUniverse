@@ -1895,32 +1895,30 @@ index 3c095b0..5b79013 100644
  };
  
 diff --git a/include/vu0micro.h b/include/vu0micro.h
-index 136f202..5ae3750 100644
+index 136f202..9270914 100644
 --- a/include/vu0micro.h
 +++ b/include/vu0micro.h
-@@ -3,209 +3,88 @@
+@@ -1,211 +1,173 @@
+ #ifndef VU0MICRO_H
+ #define VU0MICRO_H
  
++#include <string.h>
++
  #include "vector.h"
  
 -// VU0 microprogram calls (docs/style_guide.md, "VU0 microprogram calls").
-+// VU0 microprogram calls.
- //
+-//
 -// Retail calls VU0 micro subroutines with a fixed sequence GCC can't generate: the arguments go into fixed
 -// vf registers (lqc2), the subroutine's micro-memory address >> 3 goes into vi27 (ctc2), then vnop, vnop,
 -// vcallmsr vi27, and the results come back from vi registers (cfc2). Each subroutine gets one inline helper
 -// here, with that exact register interface; game code calls the helper and keeps everything else in C++.
-+// On the PS2 these load fixed vf registers and run a VU0 micro subroutine (vcallms). The port has no VU0, so
-+// each helper is C++ with the same interface.
++// VU0 microprogram calls.
  //
 -// The entry symbols are VU0 micro-memory byte addresses, not EE data: their "address" is the micro address
 -// (D_570 = 0x570, D_6E0 = 0x6E0, D_828 = 0x828, from config/undefined_syms_auto.txt). Namespace-scope variables aren't
 -// mangled, so these declarations produce the same %hi/%lo relocations as retail. They keep their placeholder
 -// names until a build names them (docs/unnamed_symbols.md).
-+// Most of them are visibility tests (frustum, vis curtains, nash cells). In the AR port the player looks at the
-+// whole course from outside, so the game's camera frustum no longer decides what is on screen: the culling
-+// helpers report "visible", and the port's renderer culls against the headset's own views. The one test that
-+// changes game behaviour, the point-in-triangle test used by collision, is computed for real.
- 
+-
 -extern unsigned char D_570[]; // micro subroutine used by cPS2GraphicsMan::ClipBoundBox (vu0Micro570)
 -extern unsigned char D_6E0[]; // micro subroutine used by gIsPointInsideTri
 -extern unsigned char D_828[]; // micro subroutine used by cOcclusionMan::isSphereOccluded (vu0Micro828)
@@ -1935,7 +1933,19 @@ index 136f202..5ae3750 100644
 -// Micro subroutine 0x570: clips the box min..max through the matrix rows (cPS2GraphicsMan::ClipBoundBox).
 -// In: vf15 = min, vf16 = max, vf10-vf13 = the matrix rows. Out: vi1 and vi2 (ClipBoundBox returns 1 when vi2
 -// is set, else 2 when vi1 is set, else 0).
-+// Box clip (cPS2GraphicsMan::ClipBoundBox): vi1/vi2 = 0 means the box needs no clipping.
++// On the PS2 these load fixed vf registers and run a VU0 micro subroutine (vcallms). The port has no VU0, so each
++// helper is C++ with the same interface, worked out from the microcode retail uploads (the chain at 0x43BD00): the
++// same tests and the same result codes. One difference: the launcher can show more to the left and right than the
++// PS2's 4:3 screen, so the box clip's side planes move out with it (gVu0ClipWiden).
++
++// The picture's width over the 4:3 screen's, 1 or more (port/game/graphics_record.cpp).
++extern float gVu0ClipWiden;
++// Testing: every test answers "visible" (SSX3AR_NO_CULLING).
++extern bool gVu0CullOff;
++
++// Micro subroutine 0x570: the box min..max against the clip volume of m. Each corner gets the VU's six CLIP bits
++// (+x -x +y -y +z -z against |w|). vi1 = all corners' bits or'd (0: wholly inside), vi2 = and'd (not 0: wholly
++// outside one plane).
  inline void vu0Micro570(const t4Vector& min, const t4Vector& max, const t4Matrix& m, int& vi1, int& vi2)
  {
 -    unsigned int entry = reinterpret_cast<unsigned int>(D_570) >> 3;
@@ -1969,11 +1979,35 @@ index 136f202..5ae3750 100644
 -                   "m"(m.Matrix.M[3][0]), "r"(entry));
 -    vi1 = out1;
 -    vi2 = out2;
-+    (void)min;
-+    (void)max;
-+    (void)m;
-+    vi1 = 0;
-+    vi2 = 0;
++    int any = 0;
++    int all = 0x3F;
++    if (gVu0CullOff) {
++        vi1 = 0;
++        vi2 = 0;
++        return;
++    }
++    const float(*r)[4] = m.Matrix.M;
++    const float xs[2] = { min.x, max.x };
++    const float ys[2] = { min.y, max.y };
++    const float zs[2] = { min.z, max.z };
++    for (int i = 0; i < 8; i++) {
++        float x = xs[i & 1];
++        float y = ys[(i >> 1) & 1];
++        float z = zs[i >> 2];
++        float cx = r[3][0] + r[2][0] * z + r[1][0] * y + r[0][0] * x;
++        float cy = r[3][1] + r[2][1] * z + r[1][1] * y + r[0][1] * x;
++        float cz = r[3][2] + r[2][2] * z + r[1][2] * y + r[0][2] * x;
++        float w = r[3][3] + r[2][3] * z + r[1][3] * y + r[0][3] * x;
++        if (w < 0.0f) {
++            w = -w;
++        }
++        float side = w * gVu0ClipWiden;
++        int code = (cx > side) | (cx < -side) << 1 | (cy > w) << 2 | (cy < -w) << 3 | (cz > w) << 4 | (cz < -w) << 5;
++        any |= code;
++        all &= code;
++    }
++    vi1 = any;
++    vi2 = all;
  }
  
 -// Micro subroutine 0x6E0: the point-in-triangle test behind gIsPointInsideTri. In: vf10-vf12 = the corners,
@@ -2004,11 +2038,18 @@ index 136f202..5ae3750 100644
 +    float s1 = ((bc % (point - b)) * n);
 +    float s2 = ((ca % (point - c)) * n);
 +    return (s0 >= 0.0f && s1 >= 0.0f && s2 >= 0.0f) ? 1 : 0;
++}
++
++// The sphere's distance from a plane.
++inline float vu0PlaneDistance(const t4Vector& plane, const t4Vector& sphere)
++{
++    return plane.x * sphere.x + plane.y * sphere.y + plane.z * sphere.z + plane.w;
  }
  
 -// Micro subroutine 0x828: tests a sphere against one vis curtain's planes (cOcclusionMan::isSphereOccluded).
 -// In: vf1-vf5 = the five quadwords at planes, vf6 = the sphere. Out: vi1 (1 = occluded).
-+// Sphere against a vis curtain (cOcclusionMan::isSphereOccluded): 1 = occluded.
++// Micro subroutine 0x828: a sphere against a vis curtain (cOcclusionMan::isSphereOccluded): 1 = hidden, the sphere is
++// wholly on the inner side of all five planes (the curtain's own and the four through the eye and its edges).
  inline int vu0Micro828(const t4Vector* planes, const t4Vector& sphere)
  {
 -    int entry = reinterpret_cast<int>(D_828) >> 3;
@@ -2029,14 +2070,21 @@ index 136f202..5ae3750 100644
 -                   "r"(entry)
 -                 : "memory"); // isSphereOccluded's loop rereads m_iNumActive after each call, as retail does
 -    return result;
-+    (void)planes;
-+    (void)sphere;
-+    return 0;
++    if (gVu0CullOff) {
++        return 0;
++    }
++    for (int i = 0; i < 5; i++) {
++        if (vu0PlaneDistance(planes[i], sphere) - sphere.w < 0.0f) {
++            return 0;
++        }
++    }
++    return 1;
  }
  
 -// Micro subroutine 0x948: sorts a sphere against one vis curtain's planes (FrustumCallback). In: vf1-vf5 = the five
 -// quadwords at planes, vf6 = the sphere. Out: vi1 (0 = hidden by the curtain, 2 = crossing it, else clear of it).
-+// Sphere sorted against a vis curtain (FrustumCallback): 0 = hidden, 2 = crossing, else clear.
++// Micro subroutine 0x948: a sphere sorted against a vis curtain (FrustumCallback): 0 = hidden, 1 = clear of it
++// (wholly on the outer side of a plane), 2 = crossing it.
  inline int vu0Micro948(const t4Vector* planes, const t4Vector& sphere)
  {
 -    int entry = reinterpret_cast<int>(D_948) >> 3;
@@ -2056,17 +2104,39 @@ index 136f202..5ae3750 100644
 -                 : "m"(planes[0]), "m"(planes[1]), "m"(planes[2]), "m"(planes[3]), "m"(planes[4]), "m"(sphere),
 -                   "r"(entry)
 -                 : "memory");
--    return result;
-+    (void)planes;
-+    (void)sphere;
-+    return 1;
++    if (gVu0CullOff) {
++        return 1;
++    }
++    int result = 0;
++    for (int i = 0; i < 5; i++) {
++        float distance = vu0PlaneDistance(planes[i], sphere);
++        if (distance + sphere.w < 0.0f) {
++            return 1;
++        }
++        if (distance - sphere.w < 0.0f) {
++            result = 2;
++        }
++    }
+     return result;
  }
  
 -// Micro subroutine 0x570 (vu0Micro570's box clip) started through the immediate (vcallms) on a nash cell: VU0
 -// turns the cell key's x, y and z into floats and builds the box itself, min = (key + corners[0]) * size and
 -// max = (key + corners[1]) * size, with the cell size (a float) in key[3]. The micro program runs while the EE
 -// goes on; vu0Micro570Result picks up its codes.
-+// Nash cell box clip, started asynchronously; vu0Micro570Result picks up the codes.
++// What retail keeps in VU0's data memory and registers between calls (main/gamerender.cpp).
++struct tVu0CullState {
++    const t4Matrix* clip = 0;         // quadword 0x40: the view's clip matrix (loadClipMatrices)
++    const t4Matrix* guardband = 0;    // quadword 0x44: the guard band's
++    const t4Vector* curtains[2] = {}; // from quadword 0x50: the active curtains' planes (loadOcclusionSlot)
++    int cellAny = 0;                  // vi1 and vi2 of the last vu0Micro570Cell
++    int cellAll = 0;
++    int code = 0;                     // vi1 of the last vu0MicroDB8
++};
++extern tVu0CullState gVu0Cull;
++
++// Nash cell box clip, started asynchronously on the PS2: the box is (key + corners[0]) to (key + corners[1]) cell
++// sizes, the size a float in key[3]. vu0Micro570Result picks up the codes.
  inline void vu0Micro570Cell(const int* key, const t4Vector* corners, const t4Matrix& m)
  {
 -    asm volatile("lqc2 $vf1, 0x0(%0)\n"
@@ -2085,9 +2155,11 @@ index 136f202..5ae3750 100644
 -                 :
 -                 : "r"(key), "r"(corners), "r"(&m)
 -                 : "memory");
-+    (void)key;
-+    (void)corners;
-+    (void)m;
++    float size;
++    memcpy(&size, &key[3], sizeof(size));
++    t4Vector min((key[0] + corners[0].x) * size, (key[1] + corners[0].y) * size, (key[2] + corners[0].z) * size, 1.0f);
++    t4Vector max((key[0] + corners[1].x) * size, (key[1] + corners[1].y) * size, (key[2] + corners[1].z) * size, 1.0f);
++    vu0Micro570(min, max, m, gVu0Cull.cellAny, gVu0Cull.cellAll);
  }
  
 -// The codes the last vu0Micro570Cell test left in vi1 and vi2.
@@ -2100,8 +2172,8 @@ index 136f202..5ae3750 100644
 -                 : "=r"(out1), "=r"(out2));
 -    vi1 = out1;
 -    vi2 = out2;
-+    vi1 = 0;
-+    vi2 = 0;
++    vi1 = gVu0Cull.cellAny;
++    vi2 = gVu0Cull.cellAll;
  }
  
 -// Micro subroutine 0xEF0, called through the immediate (vcallms): tests the bounding sphere against the frustum
@@ -2109,7 +2181,7 @@ index 136f202..5ae3750 100644
 -// Out: vi1 (2 = outside).
 -// Two asm statements, not one (the approved exception in docs/style_guide.md): with the cfc2 in the same block
 -// GCC puts the result in v0 (or adds a move), where retail reads it into v1.
-+// Bounding sphere against the frustum planes in visMask: 2 = outside.
++// Micro subroutine 0xEF0: 2 = one of the curtains in visMask hides the sphere, else 0.
  inline int vu0MicroEF0(const t4Vector& sphere, unsigned int visMask)
  {
 -    int result;
@@ -2120,8 +2192,11 @@ index 136f202..5ae3750 100644
 -                 : "r"(&sphere), "r"(visMask));
 -    asm volatile("cfc2.i %0, $vi1" : "=r"(result));
 -    return result;
-+    (void)sphere;
-+    (void)visMask;
++    for (int i = 0; i < 2; i++) {
++        if ((visMask & (1u << i)) && gVu0Cull.curtains[i] && vu0Micro828(gVu0Cull.curtains[i], sphere) == 1) {
++            return 2;
++        }
++    }
 +    return 0;
  }
  
@@ -2129,7 +2204,9 @@ index 136f202..5ae3750 100644
 -// sphere against the planes in visMask. The micro program runs while the EE goes on, so the caller picks the code
 -// up later with vu0MicroDB8Result (FrustumIntersector's crossing functions sort each item one call late).
 -// In: vf20 = min, vf21 = max, vf22 = the sphere, vi14 = visMask. Out: vi1.
-+// Box and sphere against the frustum planes in visMask, started asynchronously.
++// Micro subroutine 0xDB8, started asynchronously on the PS2: a box and its sphere against the view and the curtains
++// in visMask. The code is 1 = outside the view, 2 = hidden by a curtain, 0 = wholly inside, 3 = inside the guard band,
++// so it needs no clipping, 4 = crossing that too.
  inline void vu0MicroDB8(const t4Vector& min, const t4Vector& max, const t4Vector& sphere, unsigned int visMask)
  {
 -    asm volatile("lqc2 $vf20, 0(%0)\n"
@@ -2139,10 +2216,19 @@ index 136f202..5ae3750 100644
 -                 "vcallms 0xDB8"
 -                 :
 -                 : "r"(&min), "r"(&max), "r"(&sphere), "r"(visMask));
-+    (void)min;
-+    (void)max;
-+    (void)sphere;
-+    (void)visMask;
++    int any;
++    int all;
++    vu0Micro570(min, max, *gVu0Cull.clip, any, all);
++    if (all != 0) {
++        gVu0Cull.code = 1;
++    } else if (vu0MicroEF0(sphere, visMask) == 2) {
++        gVu0Cull.code = 2;
++    } else if (any == 0) {
++        gVu0Cull.code = 0;
++    } else {
++        vu0Micro570(min, max, *gVu0Cull.guardband, any, all);
++        gVu0Cull.code = any == 0 ? 3 : 4;
++    }
  }
  
 -// The code the last vu0MicroDB8 test left in vi1: 0 or 3 = inside, 4 = crossing, anything else = not visible.
@@ -2152,8 +2238,8 @@ index 136f202..5ae3750 100644
 -    asm volatile("cfc2.i %0, $vi1" : "=r"(result));
 -    return result;
 -}
-+// The code the last vu0MicroDB8 test left: 0 or 3 = inside, 4 = crossing, anything else = not visible.
-+inline int vu0MicroDB8Result() { return 0; }
++// The code the last vu0MicroDB8 test left.
++inline int vu0MicroDB8Result() { return gVu0Cull.code; }
  
  #endif /* VU0MICRO_H */
 diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
@@ -11801,16 +11887,16 @@ index 86f688d..fa6c333 100644
              for (int i = 0; i < AI->getNumRiders(); i++) {
                  AI->getRider(i)->vibrationUpdate();
 diff --git a/src/main/game.h b/src/main/game.h
-index 84c781f..8e87a76 100644
+index 84c781f..05ebbc1 100644
 --- a/src/main/game.h
 +++ b/src/main/game.h
 @@ -27,6 +27,21 @@ struct CellClipT {
      /* 0x4 */ unsigned int uVisMask;
  };
  
-+// PORT: the frustum lists. The port's culling stand-ins (vu0micro.h) report every cell visible, because in AR the
-+// whole course is in view, so the lists hold all of a course's cells, instances and patches rather than retail's
-+// culled view (512 cells); and frustumPush drops what doesn't fit instead of overrunning the next list.
++// PORT: the frustum lists. Larger than retail's (512 cells): a wide screen shows more at once, and with the culling off
++// for a test (SSX3AR_NO_CULLING) they hold all of a course. frustumPush drops what doesn't fit instead of overrunning
++// the next list.
 +#ifdef SSX3_PORT
 +#define SSX3_FRUSTUM_SIZE(retail) ((retail) * 16)
 +#else
@@ -11900,7 +11986,7 @@ index e67df7a..b859d0a 100644
          int character = iHeatRoster[heat][i];
          if (character >= 10) {
 diff --git a/src/main/gamerender.cpp b/src/main/gamerender.cpp
-index 3f01f27..98663a8 100644
+index 3f01f27..92cbbc3 100644
 --- a/src/main/gamerender.cpp
 +++ b/src/main/gamerender.cpp
 @@ -1,3 +1,4 @@
@@ -11908,15 +11994,13 @@ index 3f01f27..98663a8 100644
  #include "common.h"
  #include "main/game.h"
  #include "intersect/nash.h"
-@@ -45,56 +46,27 @@ float kFrustumCellBounds[2][4] = {
+@@ -45,56 +46,25 @@ float kFrustumCellBounds[2][4] = {
      { 1.2f, 1.2f, 1.2f, 1.2f },
  };
  
 -// EA hand-written VU0 code: copies the two matrices to VU0 data memory from quadword 0x40 on.
 +// Hands the clip and guard band matrices to the frustum tests. On the PS2 this copied them to VU0 data memory
-+// (from quadword 0x40 on) for the VU0 micro programs; the port's stand-ins in vu0micro.h never read that memory, so
-+// there is nothing to store.
-+// PORT TODO: if the vu0micro.h frustum tests are ever computed for real, they will need these two matrices.
++// (from quadword 0x40 on) for the VU0 micro programs; the port's versions (vu0micro.h) read them in place.
  void loadClipMatrices(const t4Matrix& clipmatrix, const t4Matrix& guardbandmat)
  {
 -    asm volatile(".set push\n"
@@ -11942,17 +12026,16 @@ index 3f01f27..98663a8 100644
 -                 :
 -                 : "r"(0x40), "r"(&clipmatrix), "r"(&guardbandmat)
 -                 : "memory");
-+    (void)clipmatrix;
-+    (void)guardbandmat;
++    gVu0Cull.clip = &clipmatrix;
++    gVu0Cull.guardband = &guardbandmat;
  }
  
  void func_00229F80(const tBoundBox& box) {}
  
 -// EA hand-written VU0 code: copies a vector and a matrix to VU0 data memory, five quadwords per slot from 0x50 on.
-+// Hands a vis curtain's vector and matrix to the occlusion tests. On the PS2 this copied them to VU0 data memory
-+// (five quadwords per slot from 0x50 on) for the VU0 micro programs; the port's stand-ins in vu0micro.h never read
-+// that memory, so there is nothing to store.
-+// PORT TODO: if the vu0micro.h occlusion tests are ever computed for real, they will need these slots.
++// Hands a vis curtain's planes to the occlusion tests. On the PS2 this copied them to VU0 data memory (five quadwords
++// per slot from 0x50 on) for the VU0 micro programs; the port's versions (vu0micro.h) read them in place: the four
++// edge planes (the matrix) follow the curtain's own in its record.
  void loadOcclusionSlot(int slot, const t4Vector& vector, const t4Matrix& matrix)
  {
 -    asm volatile(".set push\n"
@@ -11972,13 +12055,14 @@ index 3f01f27..98663a8 100644
 -                 :
 -                 : "r"(slot * 5 + 0x50), "r"(&vector), "r"(&matrix)
 -                 : "memory");
-+    (void)slot;
-+    (void)vector;
 +    (void)matrix;
++    if (slot >= 0 && slot < 2) {
++        gVu0Cull.curtains[slot] = &vector;
++    }
  }
  
  // Whether the instance can be drawn: both low flag bits set and its section and hull page loaded (PSP name).
-@@ -126,12 +98,12 @@ void FrustumIntersector::crossinginstance(tInstanceRecord* instance, unsigned in
+@@ -126,12 +96,12 @@ void FrustumIntersector::crossinginstance(tInstanceRecord* instance, unsigned in
      case 0:
      case 3:
          if (lastinstance) {
@@ -11993,7 +12077,7 @@ index 3f01f27..98663a8 100644
          }
          break;
      case 1:
-@@ -161,12 +133,12 @@ void FrustumIntersector::crossingpatch(tPatchRecord* patch, unsigned int visMask
+@@ -161,12 +131,12 @@ void FrustumIntersector::crossingpatch(tPatchRecord* patch, unsigned int visMask
      case 0:
      case 3:
          if (lastpatch) {
@@ -12008,7 +12092,7 @@ index 3f01f27..98663a8 100644
          }
          break;
      case 1:
-@@ -193,12 +165,12 @@ void FrustumIntersector::crossingfogvolume(tParticleInstanceRecord* volume, unsi
+@@ -193,12 +163,12 @@ void FrustumIntersector::crossingfogvolume(tParticleInstanceRecord* volume, unsi
      case 0:
      case 3:
          if (lastfogvolume) {
@@ -12023,7 +12107,7 @@ index 3f01f27..98663a8 100644
          }
          break;
      case 1:
-@@ -263,7 +235,7 @@ inline void FrustumIntersector::insideinstance(tInstanceRecord* instance, unsign
+@@ -263,7 +233,7 @@ inline void FrustumIntersector::insideinstance(tInstanceRecord* instance, unsign
      if (visMask != 0 && vu0MicroEF0(instance->m_fvBSphere, visMask) == 2) {
          return;
      }
@@ -12032,7 +12116,7 @@ index 3f01f27..98663a8 100644
  }
  
  // Adds every drawable instance in the inside cells.
-@@ -286,7 +258,7 @@ inline void FrustumIntersector::insidepatch(tPatchRecord* patch, unsigned int vi
+@@ -286,7 +256,7 @@ inline void FrustumIntersector::insidepatch(tPatchRecord* patch, unsigned int vi
      if (visMask != 0 && vu0MicroEF0(patch->m_fvBSphere, visMask) == 2) {
          return;
      }
@@ -12041,7 +12125,7 @@ index 3f01f27..98663a8 100644
  }
  
  // Adds every loaded patch in the inside cells.
-@@ -306,7 +278,7 @@ inline void FrustumIntersector::insidefogvolume(tParticleInstanceRecord* volume,
+@@ -306,7 +276,7 @@ inline void FrustumIntersector::insidefogvolume(tParticleInstanceRecord* volume,
      if (visMask != 0 && vu0MicroEF0(*reinterpret_cast<const t4Vector*>(volume->m_fvBSphere), visMask) == 2) {
          return;
      }
@@ -12050,7 +12134,7 @@ index 3f01f27..98663a8 100644
  }
  
  // Adds every fog volume and light halo in the inside cells.
-@@ -407,11 +379,17 @@ void FrustumCallback::operator()(const nash::Cell& cell, const nash::CellKey& ke
+@@ -407,11 +377,17 @@ void FrustumCallback::operator()(const nash::Cell& cell, const nash::CellKey& ke
          return;
      }
      if (clip == 0) {
@@ -12068,7 +12152,7 @@ index 3f01f27..98663a8 100644
          frustumintersector.cellscrossing[frustumintersector.numcellscrossing].pCell = &cell;
          frustumintersector.cellscrossing[frustumintersector.numcellscrossing].uVisMask = mask;
          frustumintersector.numcellscrossing++;
-@@ -534,7 +512,13 @@ bool cGame::render()
+@@ -534,7 +510,13 @@ bool cGame::render()
          cGraphicsMan::TheGraphicsMan->SetDrawLayer(4);
          tBoundBox box;
          calcboundboxfromfrustum(box, cGraphicsMan::TheGraphicsMan->GetNetMatrix(), camera->Near, camera->Far);
@@ -12082,7 +12166,7 @@ index 3f01f27..98663a8 100644
          renderBuckets();
          Unknown38->renderFlashes();
          Unknown3C->render();
-@@ -574,9 +558,11 @@ bool cGame::render()
+@@ -574,9 +556,11 @@ bool cGame::render()
      ScriptEngine->Render();
      LoadIndicator->Render();
      cGraphicsMan::TheGraphicsMan->DrawFrame();
@@ -12097,7 +12181,7 @@ index 3f01f27..98663a8 100644
      return true;
  }
  
-@@ -782,9 +768,11 @@ void cGame::renderVideo()
+@@ -782,9 +766,11 @@ void cGame::renderVideo()
      cDepthFog::Enable() = 0;
      cGraphicsMan::TheGraphicsMan->DrawFrame();
      cDepthFog::Enable() = depthFog;
