@@ -10,6 +10,7 @@
 namespace ssx::games::ssx3 {
 namespace {
 
+constexpr u32 kVisible = 0x200;     // tUIBaseObject::mBaseFlags
 constexpr u32 kAnchorShift = 10;  // tUIBaseObject::mBaseFlags; retail uses no bit above 9
 constexpr u32 kAnchorMask = 7u << kAnchorShift;
 
@@ -218,6 +219,24 @@ public:
     return count;
   }
 
+  // Takes Online, whose servers are gone, off the main menu: out of the menu's list, so that nothing can select it, and
+  // out of sight. The element stays, as the game's code looks it up.
+  void HideOnline(std::vector<u8>& data) const {
+    const u32 online = LuiHash("5online");
+    if (r_.U32(0) != LuiHash("07main_men")) return;
+    for (const Element& e : elements_) {
+      if (e.name == online) Put32(data, e.at + 8, r_.U32(e.at + 8) & ~kVisible);
+      if (e.tag != kMenu) continue;
+      const u8 count = r_.U8(e.at + 0x20);
+      u8 kept = 0;
+      for (u8 c = 0; c < count; ++c) {
+        const u32 child = r_.U32(e.at + 0x24 + size_t{c} * 4);
+        if (child != online) Put32(data, e.at + 0x24 + size_t{kept++} * 4, child);
+      }
+      data[e.at + 0x20] = kept;
+    }
+  }
+
 private:
   // Others only fade or change colour.
   static bool MovesX(const Channels& channels) {
@@ -396,6 +415,7 @@ int Anchor(const std::vector<u8>& in, std::vector<u8>& out) {
     if (!screen.Valid()) return -1;
     screen.Anchor(frontEnd);
     anchors += screen.Write(changed);
+    screen.HideOnline(changed);
     Put32(out, size_t{block} + 8 + size_t{s.entry} * 8, static_cast<u32>(out.size() - block));
     const std::vector<u8> packed = common::RefPackCompress(changed);
     out.insert(out.end(), packed.begin(), packed.end());

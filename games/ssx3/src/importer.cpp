@@ -264,7 +264,8 @@ public:
   //   8: anchors for the in-race menus' metal trim, and panels whose group slides in.
   //   9: the launcher style (art/style), from the menus' textures and font.
   //   10: the launcher style's pages are greyer.
-  int ImporterVersion() const override { return 10; }
+  //   11: no Online in the main menu (FE.LUI).
+  int ImporterVersion() const override { return 11; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry& e) { return e.path != "PAD0.000" && e.path != "PAD1.000"; })) {

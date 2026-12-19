@@ -1,6 +1,7 @@
 #pragma once
 
-// Install-time changes to SSX 3's UI layouts (DATA/UI/*.LUI), so that the menus suit pictures wider than 4:3.
+// Install-time changes to SSX 3's UI layouts (DATA/UI/*.LUI), so that the menus suit pictures wider than 4:3
+// and the main menu leaves out Online.
 //
 // The layouts are 640x480. Each element can say what it does with the space beside that screen: its anchor, read by
 // the game's UI code (games/ssx3/port/include/ps2/ui.h, the same values). At 4:3 there is no such space and every
@@ -29,7 +30,7 @@ enum class LuiAnchor : u32 {
 // The hash the files store names as (bx/hashname.cpp, GetHashValue32).
 u32 LuiHash(std::string_view name);
 
-// Sets the anchors of every screen in a .lui file. Returns how many elements got one, or -1 (with `error`) if the
+// Sets the anchors of every screen in a .lui file, and takes Online off the main menu if it is in there. Returns how many elements got one, or -1 (with `error`) if the
 // file is not understood; `file` is then unchanged.
 int AnchorLui(std::vector<u8>& file, std::string* error = nullptr);
 

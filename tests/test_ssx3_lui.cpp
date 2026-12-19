@@ -27,7 +27,7 @@ struct TestElement {
   std::vector<std::pair<int, int>> set;  // channel, value
   u32 animation = 0;                     // then moved by this one
 };
-constexpr u16 kGroup = 0x10, kIcon = 0x11, kText = 0x17, kVector = 0x18;
+constexpr u16 kGroup = 0x10, kIcon = 0x11, kMenu = 0x13, kText = 0x17, kVector = 0x18;
 constexpr u32 kAnimation = 77, kSlide = 78;
 constexpr u32 kFlags = 0x2C8;  // layer 8, visible and more: has to survive
 
@@ -51,6 +51,9 @@ std::vector<u8> MakeScreen(u32 name, const std::vector<TestElement>& elements) {
     for (int i = 0; i < 10; ++i) b.U16(0);
     if (e.tag == kGroup) {
       b.U32(static_cast<u32>(e.children.size()));
+      for (u32 c : e.children) b.U32(c);
+    } else if (e.tag == kMenu) {
+      b.U32(static_cast<u32>(e.children.size()));  // a byte, then padding
       for (u32 c : e.children) b.U32(c);
     } else if (e.tag == kIcon) {
       b.U32(0);
@@ -237,6 +240,29 @@ SSX_TEST(Ssx3LuiAnchorsMenus) {
   std::vector<u8> again = file;
   CHECK(ssx3::AnchorLui(again) == 18);
   CHECK(again == file);
+}
+
+SSX_TEST(Ssx3LuiHidesOnline) {
+  const u32 online = ssx3::LuiHash("5online");
+  const std::vector<TestElement> elements = {{kText, 1, {}, 0, {{0, 300}, {1, 100}}},
+                                             {kText, online, {}, 0, {{0, 300}, {1, 130}}},
+                                             {kText, 3, {}, 0, {{0, 300}, {1, 160}}},
+                                             {kMenu, 9, {1, online, 3}}};
+  std::vector<u8> file = MakeFile({MakeScreen(ssx3::LuiHash("07main_men"), elements), MakeScreen(ssx3::LuiHash("other"), elements)});
+  CHECK(ssx3::AnchorLui(file) >= 0);
+  const auto at = [](const std::vector<u8>& screen, int element) {
+    size_t at = Get32(screen, 4) + 4;
+    while (element--) at += screen[at + 2];
+    return at;
+  };
+  const std::vector<u8> menu = ScreenOf(file, 0), other = ScreenOf(file, 1);
+  CHECK((Get32(menu, at(menu, 0) + 8) & 0x200) != 0);
+  CHECK((Get32(menu, at(menu, 1) + 8) & 0x200) == 0);
+  CHECK(menu[at(menu, 3) + 0x20] == 2);
+  CHECK(Get32(menu, at(menu, 3) + 0x24) == 1 && Get32(menu, at(menu, 3) + 0x28) == 3);
+  CHECK(other[at(other, 3) + 0x20] == 3 && (Get32(other, at(other, 1) + 8) & 0x200) != 0);  // only there
+  const std::vector<u8> once = file;
+  CHECK(ssx3::AnchorLui(file) >= 0 && file == once);
 }
 
 SSX_TEST(Ssx3LuiLeavesDamagedFilesAlone) {
