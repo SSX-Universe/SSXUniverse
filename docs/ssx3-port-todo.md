@@ -31,10 +31,10 @@ and once checked in the game it moves to "Done" at the bottom.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
+| Launcher | Menu sounds and music for launcher styles | open | Left out of the first version of styles: the launcher has no sound of its own yet. |
 | Settings | Options with no effect yet | open | Render distance, Load entire mountain, Quick transport loading, Debug menu, No music restrictions and No AI racer character restrictions are offered (under their own heading) but nothing in the port reads them. The last two were asked for by the owner as options only, not to be made to work yet. |
 | Saving | Auto saving | open | Asked for by the owner: save the player's progress without going through the save menu. When it saves (after an event, on leaving the game) is still to be agreed. |
 | Mods | Bolt outfits saved so that added items don't change them | open | Asked for by the owner, for mod support: a saved outfit must stay the same when mods put more items in the list. Not looked at yet; if the save holds list positions, it needs a lasting id per item, and old saves carried over. |
-| Launcher | Launcher styles that match the games | open | Asked for by the owner: a setting that switches the launcher's look. The current one is the default; each installed game adds its own style, drawn with assets from the player's own install, starting with an SSX 3 style. A game's importer would supply the style (colours, pictures, fonts, sounds), so the launcher names no game and nothing is shipped with it. |
 | Improvements | Photo mode | open | Asked for by the owner. What it needs (free camera, hiding the HUD, saving a picture) is to be agreed. |
 | Rendering | Shadows on props | open | Not a gap: on the PS2 only the ground (cPS2BezierMan) takes the riders' shadows, models never do. It would be an enhancement, and would need to leave out what is above the rider. |
 
@@ -66,6 +66,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Launcher | Launcher styles that match the games | Settings > Display > Launcher style, also from the F1 menu. SSX 3's is made at install from the player's disc: the menus' colours, mountain, frame, snowflakes and lettering. The launcher's own look stays the default. Installs update themselves at the next start. Checked by screenshot at 4:3, 16:9 and 21:9. |
 | Cheats | Change the loaded skybox | F1 > Cheats > Sky: the course's own or that of any of the five groups of courses. It loads in the middle of a race and stays for the next ones. The light on the snow stays the course's own. |
 | Cheats | More cheats | Unlimited boost, full rider stats, quick recovery, rider size (yours and the computer's), freeze computer riders, and hides for the race display, sky and board trails. They last until the game is left. Turning one that changes riding on or off in a race can make that race's replay go its own way. |
 | Cheats | Show times with milliseconds | F1 > Cheats. The race clock, the finish and the results; the game counts in 60ths of a second. Best times stay in whole seconds, as that is all the game saves, and so do split times. The results table hasn't been looked at. |

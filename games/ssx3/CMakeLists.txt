@@ -1,6 +1,7 @@
 # SSX 3 (pilot title). Install-time importer for now; the decomp integration lands here later.
 add_library(ssx_game_ssx3 STATIC
   src/importer.cpp
+  src/launcher_style.cpp
   src/lui.cpp
   src/events.cpp
   src/options.cpp

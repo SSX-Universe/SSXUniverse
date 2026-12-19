@@ -31,11 +31,13 @@ RowState RowBegin(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId 
   const float s = ctx.Scale();
   const float dim = enabled ? 1.0f : 0.45f;
 
-  c.FillRect(row, Color(1, 1, 1, (0.04f + 0.07f * st.hot) * dim), kRadius * s);
-  if (st.ia.focused && ctx.UsingNav()) c.StrokeRect(row, theme.accent, 2 * s, kRadius * s);
+  c.FillRect(row, theme.RowFill(theme.Ink((0.04f + 0.07f * st.hot) * dim), st.hot), theme.Round(kRadius * s));
+  if (st.ia.focused && ctx.UsingNav() && !theme.FillsFocus()) c.StrokeRect(row, theme.accent, 2 * s, theme.Round(kRadius * s));
 
-  const Color text = Color::Lerp(theme.textDim, theme.textPrimary, 0.55f + 0.45f * st.hot).MulAlpha(dim);
-  const float px = kLabelPx * s;
+  const Color text = theme.OnRow(Color::Lerp(theme.textDim, theme.textPrimary, 0.55f + 0.45f * st.hot).MulAlpha(dim), st.hot);
+  float px = kLabelPx * s;
+  const float room = row.w * 0.62f;
+  if (const float w = c.MeasureText(theme.fontSemiBold, px, label); w > room) px *= room / w;
   c.DrawTextBaseline(theme.fontSemiBold, px, Vec2(row.x + kPad * s, CapBaseline(c, theme.fontSemiBold, px, row.Center().y)),
                      text, label);
   return st;
@@ -48,8 +50,12 @@ void DrawTextRight(render::Canvas& c, render::FontId font, float px, float right
 }
 
 void DrawTextCentered(render::Canvas& c, render::FontId font, float px, float centerX, float centerY, Color col,
-                      std::string_view text) {
-  const float w = c.MeasureText(font, px, text);
+                      std::string_view text, float room = 0.0f) {
+  float w = c.MeasureText(font, px, text);
+  if (room > 0.0f && w > room) {  // shrunk to fit
+    px *= room / w;
+    w = c.MeasureText(font, px, text);
+  }
   c.DrawTextBaseline(font, px, Vec2(centerX - w * 0.5f, CapBaseline(c, font, px, centerY)), col, text);
 }
 
@@ -86,8 +92,8 @@ bool ScrollBar(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id,
 
   const float hot = ctx.Animate(id ^ 0x27D4EB2Fu, ia.hovered || ctx.IsDragging(id) ? 1.0f : 0.0f);
   const float y = track.y + travel * static_cast<float>(first) / static_cast<float>(maxFirst);
-  c.FillRect(track, Color(1, 1, 1, 0.06f), track.w * 0.5f);
-  c.FillRect(Rect(track.x, y, track.w, thumbH), Color::Lerp(Color(1, 1, 1, 0.35f), theme.accent, hot), track.w * 0.5f);
+  c.FillRect(track, theme.Ink(0.06f), theme.Round(track.w * 0.5f));
+  c.FillRect(Rect(track.x, y, track.w, thumbH), Color::Lerp(theme.Ink(0.35f), theme.accent, hot), theme.Round(track.w * 0.5f));
   return first != old;
 }
 
@@ -102,10 +108,11 @@ bool ToggleRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id,
   const float s = ctx.Scale();
   const float on = ctx.Animate(id ^ 0x27D4EB2Fu, value ? 1.0f : 0.0f);
   const Rect pill(row.Right() - kPad * s - 88 * s, row.Center().y - 20 * s, 88 * s, 40 * s);
-  c.FillRect(pill, Color::Lerp(Color(1, 1, 1, 0.18f), theme.accent, on), 20 * s);
-  c.FillCircle(Vec2(pill.x + 20 * s + on * (pill.w - 40 * s), pill.Center().y), 15 * s, Color(1, 1, 1, 1));
-  DrawTextRight(c, theme.fontSemiBold, kValuePx * s * 0.85f, pill.x - 18 * s, row.Center().y, theme.textDim,
-                value ? "ON" : "OFF");
+  c.FillRect(pill, theme.OnRow(Color::Lerp(theme.Ink(0.18f), theme.accent, on), st.hot), 20 * s);
+  const Color knob = theme.FillsFocus() ? Color::Lerp(Color(1, 1, 1, 1), theme.focusFill, st.hot * on) : Color(1, 1, 1, 1);
+  c.FillCircle(Vec2(pill.x + 20 * s + on * (pill.w - 40 * s), pill.Center().y), 15 * s, knob);
+  DrawTextRight(c, theme.fontSemiBold, kValuePx * s * 0.85f, pill.x - 18 * s, row.Center().y,
+                theme.OnRow(theme.textDim, st.hot), value ? "ON" : "OFF");
   return value != old;
 }
 
@@ -133,12 +140,12 @@ bool SliderRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id,
 
   const float frac = maxValue > minValue ? static_cast<float>(value - minValue) / static_cast<float>(maxValue - minValue) : 0.0f;
   const Rect track(trackLeft, row.Center().y - 4 * s, trackW, 8 * s);
-  c.FillRect(track, Color(1, 1, 1, 0.18f), 4 * s);
-  c.FillRect(Rect(track.x, track.y, track.w * frac, track.h), theme.accent, 4 * s);
+  c.FillRect(track, theme.OnRow(theme.Ink(0.18f), st.hot), 4 * s);
+  c.FillRect(Rect(track.x, track.y, track.w * frac, track.h), theme.OnRow(theme.accent, st.hot), 4 * s);
   c.FillCircle(Vec2(trackLeft + trackW * frac, row.Center().y), (11 + 3 * st.hot) * s, Color(1, 1, 1, 1));
 
-  DrawTextRight(c, theme.fontSemiBold, kValuePx * s, row.Right() - kPad * s, row.Center().y, theme.textPrimary,
-                std::format("{}{}", value, suffix));
+  DrawTextRight(c, theme.fontSemiBold, kValuePx * s, row.Right() - kPad * s, row.Center().y,
+                theme.OnRow(theme.textPrimary, st.hot), std::format("{}{}", value, suffix));
   return value != old;
 }
 
@@ -167,11 +174,11 @@ bool OptionRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id,
   }
 
   const float dim = enabled ? 1.0f : 0.45f;
-  const Color chevron = Color::Lerp(theme.textDim, theme.accent, st.hot).MulAlpha(dim);
+  const Color chevron = theme.OnRow(Color::Lerp(theme.textDim, theme.accent, st.hot).MulAlpha(dim), st.hot);
   DrawChevron(c, Vec2(areaLeft + 10 * s, row.Center().y), 6 * s, true, chevron, 3 * s);
   DrawChevron(c, Vec2(areaRight - 10 * s, row.Center().y), 6 * s, false, chevron, 3 * s);
-  DrawTextCentered(c, theme.fontSemiBold, kValuePx * s, centerX, row.Center().y, theme.textPrimary.MulAlpha(dim),
-                   options[static_cast<size_t>(index)]);
+  DrawTextCentered(c, theme.fontSemiBold, kValuePx * s, centerX, row.Center().y, theme.OnRow(theme.textPrimary.MulAlpha(dim), st.hot),
+                   options[static_cast<size_t>(index)], areaW - 56 * s);
   return index != old;
 }
 
@@ -181,7 +188,7 @@ bool ButtonRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id,
   if (!hint.empty()) {
     const float s = ctx.Scale();
     DrawTextRight(c, theme.fontSemiBold, kValuePx * s * 0.85f, row.Right() - kPad * s, row.Center().y,
-                  Color::Lerp(theme.textDim, theme.accent, st.hot), hint);
+                  theme.OnRow(Color::Lerp(theme.textDim, theme.accent, st.hot), st.hot), hint);
   }
   return st.ia.clicked;
 }
@@ -191,16 +198,16 @@ bool Button(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id, co
   const Interaction ia = ctx.Interact(id, rect);
   const float hot = ctx.Animate(id ^ 0x2545F491u, ia.focused ? 1.0f : 0.0f);
   const float s = ctx.Scale();
-  const float radius = 12 * s;
+  const float radius = theme.Round(12 * s);
   Color text = theme.textPrimary;
   if (primary) {
     c.FillRect(rect, Color::Lerp(theme.accent, Color(1, 1, 1, 1), 0.18f * hot), radius);
     text = theme.accentText;
   } else {
-    c.FillRect(rect, Color(1, 1, 1, 0.08f + 0.10f * hot), radius);
+    c.FillRect(rect, theme.Ink(0.08f + 0.10f * hot), radius);
   }
-  if (ia.focused && ctx.UsingNav()) c.StrokeRect(rect.Inflated(5 * s), Color(1, 1, 1, 0.9f), 2 * s, radius + 5 * s);
-  DrawTextCentered(c, theme.fontBold, 36 * s, rect.Center().x, rect.Center().y, text, label);
+  if (ia.focused && ctx.UsingNav()) c.StrokeRect(rect.Inflated(5 * s), theme.Ink(0.9f), 2 * s, theme.Round(17 * s));
+  DrawTextCentered(c, theme.fontBold, 36 * s, rect.Center().x, rect.Center().y, text, label, rect.w - 24 * s);
   return ia.clicked;
 }
 
@@ -273,10 +280,12 @@ bool TextField(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id,
 
   const float s = ctx.Scale();
   const float hot = ctx.Animate(id ^ 0x6C8E9CF5u, (ia.focused || isEditing) ? 1.0f : 0.0f);
-  const float radius = 12 * s;
-  c.FillRect(rect, Color(0, 0, 0, 0.35f + 0.10f * hot), radius);
-  c.StrokeRect(rect, isEditing ? theme.accent : Color(1, 1, 1, 0.15f + 0.20f * hot), isEditing ? 2.5f * s : 1.5f * s, radius);
-  if (ia.focused && ctx.UsingNav() && !isEditing) c.StrokeRect(rect.Inflated(5 * s), theme.accent, 2 * s, radius + 5 * s);
+  const float radius = theme.Round(12 * s);
+  // A field is darker than its surroundings; with dark ink on a light style, lighter.
+  const bool light = theme.ink.r + theme.ink.g + theme.ink.b < 1.5f;
+  c.FillRect(rect, light ? Color(1, 1, 1, 0.45f + 0.20f * hot) : Color(0, 0, 0, 0.35f + 0.10f * hot), radius);
+  c.StrokeRect(rect, isEditing ? theme.accent : theme.Ink(0.15f + 0.20f * hot), isEditing ? 2.5f * s : 1.5f * s, radius);
+  if (ia.focused && ctx.UsingNav() && !isEditing) c.StrokeRect(rect.Inflated(5 * s), theme.accent, 2 * s, theme.Round(17 * s));
 
   const float px = 34 * s;
   const float padX = 22 * s;
@@ -304,7 +313,7 @@ bool TextField(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id,
 void InfoRow(Context& ctx, render::Canvas& c, const Theme& theme, const Rect& row, std::string_view label,
              std::string_view value) {
   const float s = ctx.Scale();
-  c.FillRect(row, Color(1, 1, 1, 0.025f), kRadius * s);
+  c.FillRect(row, theme.Ink(0.025f), theme.Round(kRadius * s));
   const float px = kLabelPx * s;
   c.DrawTextBaseline(theme.fontSemiBold, px, Vec2(row.x + kPad * s, CapBaseline(c, theme.fontSemiBold, px, row.Center().y)),
                      theme.textDim, label);
@@ -342,12 +351,12 @@ bool KeyBindRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id
   const float w = std::max(170 * s, c.MeasureText(theme.fontSemiBold, px, text) + 40 * s);
   const Rect pill(row.Right() - kPad * s - w, row.Center().y - 22 * s, w, 44 * s);
   if (listening) {
-    c.FillRect(pill, theme.accent.WithAlpha(0.18f), 10 * s);
-    c.StrokeRect(pill, theme.accent, 2 * s, 10 * s);
+    c.FillRect(pill, theme.OnRow(theme.accent.WithAlpha(0.18f), st.hot), theme.Round(10 * s));
+    c.StrokeRect(pill, theme.OnRow(theme.accent, st.hot), 2 * s, theme.Round(10 * s));
   } else {
-    c.FillRect(pill, Color(1, 1, 1, 0.10f + 0.06f * st.hot), 10 * s);
+    c.FillRect(pill, theme.OnRow(theme.Ink(0.10f + 0.06f * st.hot), st.hot), theme.Round(10 * s));
   }
-  DrawTextCentered(c, theme.fontSemiBold, px, pill.Center().x, pill.Center().y, listening ? theme.accent : theme.textPrimary,
+  DrawTextCentered(c, theme.fontSemiBold, px, pill.Center().x, pill.Center().y, theme.OnRow(listening ? theme.accent : theme.textPrimary, st.hot),
                    text);
   return changed;
 }

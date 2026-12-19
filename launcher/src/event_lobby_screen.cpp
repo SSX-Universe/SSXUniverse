@@ -63,7 +63,7 @@ int Wrap(int value, int count) { return count <= 0 ? 0 : ((value % count) + coun
 void DrawPicture(render::Canvas& c, const ui::Theme& theme, float s, Rect box, const std::string& name, const std::string& image,
                  float initialPx) {
   if (const render::CanvasImage* picture = image.empty() ? nullptr : c.LoadImageFile(image)) {
-    c.FillRect(box, Color(0, 0, 0, 0.25f), 12 * s);
+    c.FillRect(box, Color(0, 0, 0, 0.25f), theme.Round(12 * s));
     // Cover: scale to fill, centred, cropping what spills over.
     const float scale = std::max(box.w / static_cast<float>(picture->width), box.h / static_cast<float>(picture->height));
     const float w = static_cast<float>(picture->width) * scale;
@@ -71,17 +71,17 @@ void DrawPicture(render::Canvas& c, const ui::Theme& theme, float s, Rect box, c
     c.PushClip(box);
     c.DrawImage(*picture, Rect(box.Center().x - w * 0.5f, box.Center().y - h * 0.5f, w, h));
     c.PopClip();
-    c.StrokeRect(box, Color(1, 1, 1, 0.10f), 1.5f * s, 12 * s);
+    c.StrokeRect(box, theme.Ink(0.10f), 1.5f * s, theme.Round(12 * s));
     return;
   }
-  c.FillRect(box, Color(1, 1, 1, 0.05f), 12 * s);
+  c.FillRect(box, theme.Ink(0.05f), theme.Round(12 * s));
   c.PushClip(box);
   for (int i = -2; i < static_cast<int>(box.w / (70 * s)) + 4; ++i) {
     const Vec2 centre(box.x + static_cast<float>(i) * 70 * s, box.Center().y);
-    c.FillRotatedRect(centre, Vec2(18 * s, box.h * 1.6f), 0.45f, Color(1, 1, 1, 0.025f), 0);
+    c.FillRotatedRect(centre, Vec2(18 * s, box.h * 1.6f), 0.45f, theme.Ink(0.025f), 0);
   }
   c.PopClip();
-  c.StrokeRect(box, Color(1, 1, 1, 0.10f), 1.5f * s, 12 * s);
+  c.StrokeRect(box, theme.Ink(0.10f), 1.5f * s, theme.Round(12 * s));
   if (name.empty()) return;
   const std::string initial = name.substr(0, 1);
   const float iw = c.MeasureText(theme.fontBold, initialPx, initial);
@@ -352,14 +352,14 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   const Panel panel = panel_;
 
   HandleSeats(in);
-  detail::DrawBackground(f);
+  detail::DrawBackground(f, theme_, true);
 
   // --- Title ---
   const float titlePx = 80 * s;
   const char* title = kind_ == LobbyKind::Online ? "ONLINE PLAY" : "SINGLE EVENT";
   canvas.DrawTextBaseline(theme_.fontBold, titlePx, Vec2(kMargin * s, f.CapBaseline(theme_.fontBold, titlePx, kTitleY * s)),
                           theme_.textPrimary, title);
-  canvas.FillRect(f.R(kMargin, 160, 160, 6), theme_.accent, 3 * s);
+  canvas.FillRect(f.R(kMargin, 160, 160, 6), theme_.accent, theme_.Round(3 * s));
   // Say which of the lists in view are stand-ins: those of the games the selected map and
   // the host's character come from.
   const int characterTab = seats_[0].character.tab;
@@ -522,9 +522,9 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
   // Room on the right for the scroll bar when the list scrolls.
   const bool scrolls = count > kPickerVisible;
   const float entryW = kListWidth - 2 * kPickerPad - (scrolls ? 22.0f : 0.0f);
-  c.FillRect(f.R(x - 6, y - 2, kListWidth + 12, h + 14), Color(0, 0, 0, 0.35f), 18 * s);  // shadow
-  c.FillRect(f.R(x, y, kListWidth, h), Color::Hex(0x0F2236), 14 * s);
-  c.StrokeRect(f.R(x, y, kListWidth, h), Color(1, 1, 1, 0.12f), 1.5f * s, 14 * s);
+  c.FillRect(f.R(x - 6, y - 2, kListWidth + 12, h + 14), Color(0, 0, 0, 0.35f), theme_.Round(18 * s));  // shadow
+  c.FillRect(f.R(x, y, kListWidth, h), theme_.panel, theme_.Round(14 * s));
+  c.StrokeRect(f.R(x, y, kListWidth, h), theme_.Ink(0.12f), 1.5f * s, theme_.Round(14 * s));
 
   DrawTabs(f, x + kPickerPad, y + kPickerPad, kListWidth - 2 * kPickerPad, &MapTabId, count > 0 ? MapEntryId(pickerScroll_) : ui::kNoWidget);
 
@@ -552,19 +552,19 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
     const ui::Interaction ia = ui.Interact(id, rect, inView ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
     const bool chosen = map_ == MapChoice{pickerTab_, i};
     const float hot = ui.Animate(id ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
-    c.FillRect(rect, Color(1, 1, 1, 0.03f + 0.08f * hot), 10 * s);
+    c.FillRect(rect, theme_.RowFill(theme_.Ink(0.03f + 0.08f * hot), hot), theme_.Round(10 * s));
     if (chosen) c.FillRect(Rect(rect.x, rect.y + 14 * s, 5 * s, rect.h - 28 * s), theme_.accent, 2.5f * s);
-    if (ia.focused && ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, 10 * s);
+    if (ia.focused && ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, theme_.Round(10 * s));
     const float px = 30 * s;
     c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(rect.x + 24 * s, f.CapBaseline(theme_.fontSemiBold, px, rect.Center().y)),
-                       Color::Lerp(theme_.textDim, theme_.textPrimary, std::max(hot, chosen ? 1.0f : 0.5f)), maps[static_cast<size_t>(i)].name);
+                       theme_.OnRow(Color::Lerp(theme_.textDim, theme_.textPrimary, std::max(hot, chosen ? 1.0f : 0.5f)), hot), maps[static_cast<size_t>(i)].name);
     // The map's detail on the right, in the accent colour for the selected one.
     const std::string& detail = maps[static_cast<size_t>(i)].detail;
     if (!detail.empty()) {
       const float hpx = 24 * s;
       const float tw = c.MeasureText(theme_.fontSemiBold, hpx, detail);
       c.DrawTextBaseline(theme_.fontSemiBold, hpx, Vec2(rect.x + rect.w - 20 * s - tw, f.CapBaseline(theme_.fontSemiBold, hpx, rect.Center().y)),
-                         chosen ? theme_.accent : theme_.textDim, detail);
+                         theme_.OnRow(chosen ? theme_.accent : theme_.textDim, hot), detail);
     }
     if (ia.clicked) {
       map_ = {pickerTab_, i};
@@ -606,9 +606,9 @@ void EventLobbyScreen::DrawTabs(Frame& f, float x, float y, float width, ui::Wid
     }
     const bool selected = pickerTab_ == t;
     const float hot = ui.Animate(id ^ 0x3C3C3C3Cu, ia.focused ? 1.0f : 0.0f);
-    c.FillRect(rect, Color(1, 1, 1, 0.04f + (selected ? 0.08f : 0.0f) + 0.06f * hot), 10 * s);
-    if (selected) c.FillRect(Rect(rect.x + 12 * s, rect.y + rect.h - 6 * s, rect.w - 24 * s, 4 * s), theme_.accent, 2 * s);
-    if (ia.focused && ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, 10 * s);
+    c.FillRect(rect, theme_.Ink(0.04f + (selected ? 0.08f : 0.0f) + 0.06f * hot), theme_.Round(10 * s));
+    if (selected) c.FillRect(Rect(rect.x + 12 * s, rect.y + rect.h - 6 * s, rect.w - 24 * s, 4 * s), theme_.accent, theme_.Round(2 * s));
+    if (ia.focused && ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, theme_.Round(10 * s));
     const std::string name = TabName(t);
     float px = 26 * s;
     const float w = c.MeasureText(theme_.fontSemiBold, px, name);
@@ -666,9 +666,9 @@ void EventLobbyScreen::DrawCharacterPicker(Frame& f) {
   }
   pickerFocus_ = ui.FocusedId();
   pickerScroll_ = std::clamp(pickerScroll_, 0, std::max(0, rows - kCharRowsVisible));
-  c.FillRect(f.R(x - 6, y - 2, w + 12, h + 14), Color(0, 0, 0, 0.35f), 22 * s);  // shadow
-  c.FillRect(f.R(x, y, w, h), Color::Hex(0x0F2236), 16 * s);
-  c.StrokeRect(f.R(x, y, w, h), Color(1, 1, 1, 0.12f), 1.5f * s, 16 * s);
+  c.FillRect(f.R(x - 6, y - 2, w + 12, h + 14), Color(0, 0, 0, 0.35f), theme_.Round(22 * s));  // shadow
+  c.FillRect(f.R(x, y, w, h), theme_.panel, theme_.Round(16 * s));
+  c.StrokeRect(f.R(x, y, w, h), theme_.Ink(0.12f), 1.5f * s, theme_.Round(16 * s));
   const float titlePx = 30 * s;
   c.DrawTextBaseline(theme_.fontBold, titlePx, Vec2((x + kCharPad) * s, f.CapBaseline(theme_.fontBold, titlePx, (y + kCharPad + 14) * s)),
                      theme_.textPrimary, "CHOOSE A CHARACTER");
@@ -707,10 +707,10 @@ void EventLobbyScreen::DrawCharacterPicker(Frame& f) {
     const float hot = ui.Animate(id ^ 0x2B7E1516u, ia.focused ? 1.0f : 0.0f);
     const std::string& name = names[static_cast<size_t>(i)].name;
 
-    c.FillRect(card, Color(1, 1, 1, 0.03f + 0.07f * hot), 12 * s);
+    c.FillRect(card, theme_.Ink(0.03f + 0.07f * hot), theme_.Round(12 * s));
     DrawPicture(c, theme_, s, f.R(cx, cy, kCharCardWidth, kCharPortraitHeight), name, names[static_cast<size_t>(i)].image, 110 * s);
-    if (chosen) c.FillRect(f.R(cx + 16, cy + kCharPortraitHeight - 8, kCharCardWidth - 32, 4), theme_.accent, 2 * s);
-    if (ia.focused && ui.UsingNav()) c.StrokeRect(card, theme_.accent, 2.5f * s, 12 * s);
+    if (chosen) c.FillRect(f.R(cx + 16, cy + kCharPortraitHeight - 8, kCharCardWidth - 32, 4), theme_.accent, theme_.Round(2 * s));
+    if (ia.focused && ui.UsingNav()) c.StrokeRect(card, theme_.accent, 2.5f * s, theme_.Round(12 * s));
 
     // Name under the portrait, shrunk to fit.
     float px = 26 * s;
@@ -757,11 +757,11 @@ void EventLobbyScreen::DrawPreviews(Frame& f) {
     }
     // The name on a band along the bottom.
     const Rect band(box.x, box.y + box.h - 84 * s, box.w, 84 * s);
-    c.FillRect(band, Color(0, 0, 0, image.empty() ? 0.30f : 0.65f), 12 * s);  // darker over a picture, to stay readable
+    c.FillRect(band, Color(0, 0, 0, image.empty() && !theme_.FillsFocus() ? 0.30f : 0.65f), theme_.Round(12 * s));  // darker over a picture, to stay readable
     const float namePx = 34 * s;
-    c.DrawTextBaseline(theme_.fontBold, namePx, Vec2(band.x + 20 * s, band.y + 42 * s), theme_.textPrimary, Upper(name));
+    c.DrawTextBaseline(theme_.fontBold, namePx, Vec2(band.x + 20 * s, band.y + 42 * s), theme_.barText, Upper(name));
     const float subPx = 22 * s;
-    c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2(band.x + 20 * s, band.y + 70 * s), theme_.textDim, sub);
+    c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2(band.x + 20 * s, band.y + 70 * s), theme_.barTextDim, sub);
   };
 
   card(kMargin, "CHARACTER", CharacterName(0), CharacterSourceName(0), CharacterImage(0));
@@ -796,8 +796,8 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
     const Rect rect = f.R(x, y, kLobbyWidth, kSeatHeight);
 
     if (!seat.taken) {
-      c.FillRect(rect, Color(1, 1, 1, 0.02f), 12 * s);
-      c.StrokeRect(rect, Color(1, 1, 1, 0.10f), 1.5f * s, 12 * s);
+      c.FillRect(rect, theme_.Ink(0.02f), theme_.Round(12 * s));
+      c.StrokeRect(rect, theme_.Ink(0.10f), 1.5f * s, theme_.Round(12 * s));
       const float px = 30 * s;
       const char* text = "Press START on another controller to join";
       const float w = c.MeasureText(theme_.fontSemiBold, px, text);
@@ -806,12 +806,12 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
       continue;
     }
 
-    c.FillRect(rect, Color(1, 1, 1, i == 0 ? 0.09f : 0.07f), 12 * s);
-    c.FillRect(f.R(x, y + 18, 6, kSeatHeight - 36), theme_.accent.MulAlpha(i == 0 ? 1.0f : 0.6f), 3 * s);
+    c.FillRect(rect, theme_.Ink(i == 0 ? 0.09f : 0.07f), theme_.Round(12 * s));
+    c.FillRect(f.R(x, y + 18, 6, kSeatHeight - 36), theme_.accent.MulAlpha(i == 0 ? 1.0f : 0.6f), theme_.Round(3 * s));
 
     // Seat number in a circle.
     const Vec2 badge((x + 58) * s, rect.Center().y);
-    c.FillCircle(badge, 28 * s, i == 0 ? theme_.accent : Color(1, 1, 1, 0.16f));
+    c.FillCircle(badge, 28 * s, i == 0 ? theme_.accent : theme_.Ink(0.16f));
     const std::string number = std::to_string(i + 1);
     const float npx = 32 * s;
     const float nw = c.MeasureText(theme_.fontBold, npx, number);

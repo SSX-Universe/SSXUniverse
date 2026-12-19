@@ -57,6 +57,7 @@ public:
   void FillRect(const Rect& r, Color c, float radius = 0.0f);
   void StrokeRect(const Rect& r, Color c, float thickness, float radius = 0.0f);
   void FillRectGradientV(const Rect& r, Color top, Color bottom);
+  void FillRectGradientH(const Rect& r, Color left, Color right);
   void FillCircle(Vec2 center, float radius, Color c);
   void StrokeCircle(Vec2 center, float radius, Color c, float thickness);
   // Capsule with round caps.

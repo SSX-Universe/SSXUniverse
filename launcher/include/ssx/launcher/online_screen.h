@@ -27,6 +27,7 @@ struct OnlineResult {
 class OnlineScreen {
 public:
   explicit OnlineScreen(ui::Theme theme) : theme_(theme) {}
+  void SetTheme(const ui::Theme& theme) { theme_ = theme; }
 
   // Edits `online` (the username) in place.
   OnlineResult Update(ui::Context& ui, render::Canvas& canvas, OnlineSettings& online);

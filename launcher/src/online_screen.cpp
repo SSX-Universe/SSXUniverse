@@ -52,14 +52,14 @@ OnlineResult OnlineScreen::Update(ui::Context& ui, render::Canvas& canvas, Onlin
   const float s = f.s;
   OnlineResult result;
 
-  detail::DrawBackground(f);
+  detail::DrawBackground(f, theme_, true);
   ui.SetDefaultFocus(ModeId(OnlineMode::OnlinePlay));  // the top option
 
   // --- Title ---
   const float titlePx = 80 * s;
   canvas.DrawTextBaseline(theme_.fontBold, titlePx, Vec2(80 * s, f.CapBaseline(theme_.fontBold, titlePx, 110 * s)),
                           theme_.textPrimary, "SSX ONLINE");
-  canvas.FillRect(f.R(80, 160, 160, 6), theme_.accent, 3 * s);
+  canvas.FillRect(f.R(80, 160, 160, 6), theme_.accent, theme_.Round(3 * s));
   detail::DrawNote(f, theme_, 80, 200, "Preview: the menus are in place; the modes arrive with the hosted games.");
 
   // --- Mode options, centred ---
@@ -76,15 +76,15 @@ OnlineResult OnlineScreen::Update(ui::Context& ui, render::Canvas& canvas, Onlin
     if (ia.clicked) result = {OnlineAction::Start, mode};
 
     const float hot = ui.Animate(id ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
-    canvas.FillRect(rect, Color(1, 1, 1, 0.05f + 0.09f * hot), 14 * s);
-    canvas.FillRect(f.R(x, y + 22, 6, kOptionHeight - 44), theme_.accent.MulAlpha(hot), 3 * s);
-    if (ia.focused && ui.UsingNav()) canvas.StrokeRect(rect, theme_.accent, 2 * s, 14 * s);
+    canvas.FillRect(rect, theme_.RowFill(theme_.Ink(0.05f + 0.09f * hot), hot), theme_.Round(14 * s));
+    canvas.FillRect(f.R(x, y + 22, 6, kOptionHeight - 44), theme_.accent.MulAlpha(hot), theme_.Round(3 * s));
+    if (ia.focused && ui.UsingNav()) canvas.StrokeRect(rect, theme_.accent, 2 * s, theme_.Round(14 * s));
 
     const float px = 48 * s;
     const char* name = OnlineModeName(mode);
     const float w = canvas.MeasureText(theme_.fontBold, px, name);
     canvas.DrawTextBaseline(theme_.fontBold, px, Vec2(rect.Center().x - w * 0.5f, f.CapBaseline(theme_.fontBold, px, rect.Center().y)),
-                            Color::Lerp(theme_.textDim, theme_.textPrimary, 0.6f + 0.4f * hot), name);
+                            theme_.OnRow(Color::Lerp(theme_.textDim, theme_.textPrimary, 0.6f + 0.4f * hot), hot), name);
   }
 
   // Description of the focused mode, under the list.

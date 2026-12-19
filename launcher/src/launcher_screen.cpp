@@ -96,17 +96,17 @@ LauncherResult LauncherScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   return result;
 }
 
-void LauncherScreen::DrawBackground(Frame& f) { detail::DrawBackground(f); }
+void LauncherScreen::DrawBackground(Frame& f) { detail::DrawBackground(f, theme_); }
 
 void LauncherScreen::DrawGameList(Frame& f) {
-  detail::DrawSideBar(f);
+  detail::DrawSideBar(f, theme_);
 
   float y = kListTop;
   for (int i = 0; i < static_cast<int>(entries_.size()); ++i) {
     const GameEntry& e = entries_[i];
     if (e.kind == EntryKind::Online && i > 0) {
       y += 20.0f;  // SSX Online is set apart from the games
-      detail::DrawSideBarDivider(f, y);
+      detail::DrawSideBarDivider(f, theme_, y);
       y += 20.0f;
     }
     const render::CanvasImage* logo = e.logoPath.empty() ? nullptr : f.canvas.LoadImageFile(e.logoPath);
@@ -123,7 +123,7 @@ bool LauncherScreen::IconButton(Frame& f, ui::WidgetId id, const Rect& rect, boo
   float hot = 0.0f;
   const ui::Interaction ia = detail::IconButtonPlate(f, theme_, id, rect, &hot);
   const Vec2 ctr = rect.Center();
-  const Color col = detail::IconColor(hot);
+  const Color col = detail::IconColor(theme_, hot);
   {
     c.StrokeCircle(ctr, 11 * s, col, 5 * s);
     for (int k = 0; k < 8; ++k) {
@@ -180,7 +180,7 @@ void LauncherScreen::DrawLogo(Frame& f) {
                        title);
   }
 
-  c.FillRect(Rect(right - 160 * s, centerY + px * 0.5f + 20 * s, 160 * s, 6 * s), theme_.accent, 3 * s);
+  c.FillRect(Rect(right - 160 * s, centerY + px * 0.5f + 20 * s, 160 * s, 6 * s), theme_.accent, theme_.Round(3 * s));
 
   std::string subtitle;
   if (e.kind == EntryKind::Online) {
@@ -244,18 +244,18 @@ LauncherAction LauncherScreen::DrawPlayButton(Frame& f) {
   const float hot = f.ui.Animate(id ^ 0x9E3779B9u, ia.focused ? 1.0f : 0.0f);
   const float grow = 5 * s * hot;
   rect = rect.Inflated(grow);
-  const float radius = 16 * s;
+  const float radius = theme_.Round(16 * s);
 
   Color textColor = theme_.accent;
   if (!enabled || progress >= 0.0f) {
-    c.FillRect(rect, Color(1, 1, 1, 0.07f + 0.05f * hot), radius);
+    c.FillRect(rect, theme_.Ink(0.07f + 0.05f * hot), radius);
     if (progress >= 0.0f) {
       c.PushClip(Rect(rect.x, rect.y, rect.w * progress, rect.h));
       c.FillRect(rect, theme_.accent.WithAlpha(0.35f), radius);
       c.PopClip();
     }
-    c.StrokeRect(rect, Color(1, 1, 1, 0.18f), 2 * s, radius);
-    textColor = Color(1, 1, 1, progress >= 0.0f ? 0.9f : 0.4f);
+    c.StrokeRect(rect, theme_.Ink(0.18f), 2 * s, radius);
+    textColor = theme_.Ink(progress >= 0.0f ? 0.9f : 0.4f);
   } else if (filled) {
     c.FillRect(rect, Color::Lerp(theme_.accent, Color(1, 1, 1, 1), 0.18f * hot), radius);
     textColor = theme_.accentText;
@@ -263,7 +263,7 @@ LauncherAction LauncherScreen::DrawPlayButton(Frame& f) {
     c.FillRect(rect, theme_.accent.WithAlpha(0.12f + 0.12f * hot), radius);
     c.StrokeRect(rect, theme_.accent, 3 * s, radius);
   }
-  if (ia.focused && f.ui.UsingNav()) c.StrokeRect(rect.Inflated(6 * s), Color(1, 1, 1, 0.9f), 2 * s, radius + 6 * s);
+  if (ia.focused && f.ui.UsingNav()) c.StrokeRect(rect.Inflated(6 * s), theme_.Ink(0.9f), 2 * s, radius + 6 * s);
 
   const float px = 52 * s;
   const float width = c.MeasureText(theme_.fontBold, px, label);

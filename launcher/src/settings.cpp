@@ -189,7 +189,8 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("display.mode = {}\n", WindowModeId(s.display.mode));
   out += std::format("display.width = {}\n", s.display.width);
   out += std::format("display.height = {}\n", s.display.height);
-  out += std::format("display.aspect_ratio = {}\n\n", s.display.aspectRatio);
+  out += std::format("display.aspect_ratio = {}\n", s.display.aspectRatio);
+  out += std::format("launcher.style = {}\n\n", s.launcherStyle);
 
   out += std::format("audio.master = {}\n", s.audio.master);
   out += std::format("audio.music = {}\n", s.audio.music);
@@ -251,6 +252,11 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "display.aspect_ratio") {
       s.display.aspectRatio = std::string(value);
       ok = std::any_of(kAspectRatios.begin(), kAspectRatios.end(), [&](const AspectRatioPreset& p) { return value == p.id; });
+    }
+    else if (key == "launcher.style") {
+      // A game's id; one that isn't installed (any more) shows the launcher's own look.
+      ok = !value.empty() && value.size() <= 64;
+      if (ok) s.launcherStyle = std::string(value);
     }
     else if (key == "audio.master") ok = ParseInt(value, s.audio.master);
     else if (key == "audio.music") ok = ParseInt(value, s.audio.music);

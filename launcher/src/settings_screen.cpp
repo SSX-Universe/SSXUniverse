@@ -1,6 +1,7 @@
 #include "ssx/launcher/settings_screen.h"
 
 #include "screen_common.h"
+#include "ssx/launcher/style.h"
 #include "ssx/ui/widgets.h"
 
 #include <algorithm>
@@ -115,8 +116,8 @@ bool SettingsScreen::Update(ui::Context& ui, render::Canvas& canvas, Settings& s
     else if (!wasSideBar && isSideBar) ui.SetFocus(TabId(page_));
   }
 
-  detail::DrawBackground(f);
-  detail::DrawSideBar(f);
+  detail::DrawBackground(f, theme_, true);
+  detail::DrawSideBar(f, theme_);
 
   // --- Tabs ---
   bool leave = false;
@@ -129,7 +130,7 @@ bool SettingsScreen::Update(ui::Context& ui, render::Canvas& canvas, Settings& s
     y += kRowHeight + kRowGap;
   }
   y += 20.0f;
-  detail::DrawSideBarDivider(f, y);
+  detail::DrawSideBarDivider(f, theme_, y);
   y += 20.0f;
   if (detail::SideBarRow(f, theme_, ui::HashId("settings_back"), y, "Back", false).clicked) leave = true;
 
@@ -145,7 +146,7 @@ bool SettingsScreen::Update(ui::Context& ui, render::Canvas& canvas, Settings& s
 
   switch (page_) {
     case SettingsPage::Graphics: DrawGraphics(f, settings.graphics); break;
-    case SettingsPage::Display: DrawDisplay(f, settings.display); break;
+    case SettingsPage::Display: DrawDisplay(f, settings.display, settings.launcherStyle); break;
     case SettingsPage::Audio: DrawAudio(f, settings.audio); break;
     case SettingsPage::Controls: DrawControls(f, settings.controls); break;
     case SettingsPage::Games: DrawGames(f, settings.gameOptions); break;
@@ -211,7 +212,7 @@ void SettingsScreen::DrawGraphics(Frame& f, GraphicsSettings& g) {
                    "Graphics API changes apply the next time SSX Universe starts. The software renderer is not built yet.");
 }
 
-void SettingsScreen::DrawDisplay(Frame& f, DisplaySettings& d) {
+void SettingsScreen::DrawDisplay(Frame& f, DisplaySettings& d, std::string& launcherStyle) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
 
@@ -257,11 +258,23 @@ void SettingsScreen::DrawDisplay(Frame& f, DisplaySettings& d) {
     d.aspectRatio = kAspectRatios[static_cast<size_t>(aspect)].id;
   }
 
-  if (ui::ButtonRow(ui, c, theme_, ui::HashId("disp_reset"), f.Row(3), "Reset display settings", "Reset")) d = DisplaySettings{};
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(4), "Display changes apply immediately.");
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(4) + 40,
+  // The launcher's look: its own, or one from an installed game. The choice is kept while its game isn't installed.
+  std::vector<std::string> styleLabels = {"SSX Universe"};
+  int style = 0;
+  for (const StyleChoice& choice : styles_) {
+    if (choice.id == launcherStyle) style = static_cast<int>(styleLabels.size());
+    styleLabels.push_back(choice.name);
+  }
+  if (ui::OptionRow(ui, c, theme_, ui::HashId("disp_style"), f.Row(3), "Launcher style", style, styleLabels)) {
+    launcherStyle = style == 0 ? std::string(kDefaultStyle) : styles_[static_cast<size_t>(style - 1)].id;
+  }
+
+  if (ui::ButtonRow(ui, c, theme_, ui::HashId("disp_reset"), f.Row(4), "Reset display settings", "Reset")) d = DisplaySettings{};
+  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5), "Display changes apply immediately.");
+  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 40,
                    "Aspect ratio draws the picture in that shape with black bars around it. 4:3 is how these games looked on");
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(4) + 76, "the TVs of the PS2 and GameCube era.");
+  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 76, "the TVs of the PS2 and GameCube era.");
+  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 116, "Launcher style: installed games can bring their own, made from your copy of the game.");
 }
 
 void SettingsScreen::DrawAudio(Frame& f, AudioSettings& a) {
@@ -311,10 +324,10 @@ ui::Interaction SettingsScreen::GameTab(Frame& f, const GameEntry& game, const R
   const float sel = f.ui.Animate(id ^ 0xA5A5A5A5u, selected ? 1.0f : 0.0f);
   const float hot = f.ui.Animate(id ^ 0x3C3C3C3Cu, ia.focused ? 1.0f : 0.0f);
 
-  c.FillRect(rect, Color(1, 1, 1, 0.04f + 0.08f * sel + 0.06f * hot), 10 * s);
+  c.FillRect(rect, theme_.RowFill(theme_.Ink(0.04f + 0.08f * sel + 0.06f * hot), hot), theme_.Round(10 * s));
   // Accent bar along the bottom of the selected tab.
-  c.FillRect(Rect(rect.x + 14 * s, rect.y + rect.h - 6 * s, rect.w - 28 * s, 4 * s), theme_.accent.MulAlpha(sel), 2 * s);
-  if (ia.focused && f.ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, 10 * s);
+  c.FillRect(Rect(rect.x + 14 * s, rect.y + rect.h - 6 * s, rect.w - 28 * s, 4 * s), theme_.accent.MulAlpha(sel), theme_.Round(2 * s));
+  if (ia.focused && f.ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, theme_.Round(10 * s));
 
   // Name centred, shrunk to fit narrow tabs; installed games read brighter.
   float px = 28 * s;
@@ -323,7 +336,7 @@ ui::Interaction SettingsScreen::GameTab(Frame& f, const GameEntry& game, const R
   if (w > maxW && w > 0.0f) px *= maxW / w;
   const float width = c.MeasureText(theme_.fontSemiBold, px, game.name);
   const bool installed = game.state != InstallState::NotInstalled;
-  const Color color = Color::Lerp(theme_.textDim, theme_.textPrimary, std::max({sel, hot * 0.8f, installed ? 0.45f : 0.0f}));
+  const Color color = theme_.OnRow(Color::Lerp(theme_.textDim, theme_.textPrimary, std::max({sel, hot * 0.8f, installed ? 0.45f : 0.0f})), hot);
   c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(rect.Center().x - width * 0.5f, f.CapBaseline(theme_.fontSemiBold, px, rect.Center().y - 1 * s)),
                      color, game.name);
   return ia;
@@ -455,7 +468,7 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values) {
         const std::string text = Upper(std::string(line.text));
         c.DrawTextBaseline(theme_.fontBold, px, Vec2(x, f.CapBaseline(theme_.fontBold, px, centre)), theme_.accent, text);
         const float lineX = x + c.MeasureText(theme_.fontBold, px, text) + 16 * f.s;
-        c.FillRect(Rect(lineX, centre - f.s, row.Right() - lineX, 2 * f.s), Color(1, 1, 1, 0.12f));
+        c.FillRect(Rect(lineX, centre - f.s, row.Right() - lineX, 2 * f.s), theme_.Ink(0.12f));
         break;
       }
       case Line::Option: {

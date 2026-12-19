@@ -1,5 +1,7 @@
 #include "ssx/games/ssx3/importer.h"
 
+#include "launcher_style.h"
+
 #include "ssx/core/image.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_big.h"
@@ -260,7 +262,8 @@ public:
   //   6: Churchill's head shot (CharsOnline05).
   //   7: DATA/UI/*.LUI get anchors, for pictures wider than 4:3 (lui.h).
   //   8: anchors for the in-race menus' metal trim, and panels whose group slides in.
-  int ImporterVersion() const override { return 8; }
+  //   9: the launcher style (art/style), from the menus' textures and font.
+  int ImporterVersion() const override { return 9; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry& e) { return e.path != "PAD0.000" && e.path != "PAD1.000"; })) {
@@ -270,6 +273,7 @@ public:
     if (!ctx.artDir.empty()) {
       ExtractLogos(ctx);
       ExtractPictures(ctx);
+      ExtractStyle(ctx);
     }
     return true;
   }

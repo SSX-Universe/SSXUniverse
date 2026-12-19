@@ -1,7 +1,10 @@
+#include "ssx/core/image.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/install/library.h"
 #include "ssx/launcher/launcher_app.h"
+#include "ssx/launcher/style.h"
+#include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/rhi/device.h"
 #include "test_catalog.h"
@@ -309,6 +312,7 @@ SSX_TEST(ResolutionIsDisabledInBorderlessMode) {
   h.Frame();
   h.Press(false, false, false, true, false);  // -> Window mode
   h.Press(false, true, false, false, false);  // Down skips the disabled Resolution row -> Aspect ratio
+  h.Press(false, true, false, false, false);  // -> Launcher style
   h.Press(false, true, false, false, false);  // -> Reset
   h.Press(false, false, false, false, true);
   CHECK(h.app->GetSettings().display.mode == platform::WindowMode::Windowed);  // reset to defaults
@@ -1053,4 +1057,68 @@ SSX_TEST(GameMenuWithoutCheatsHasNoCheatsRow) {
   h.MenuPress(false, true, false);
   h.MenuPress(false, true, false);
   CHECK_EQ(h.ctx.FocusedId(), ui::HashId("game_menu", 3));  // Quit straight after Settings
+}
+
+// --- Launcher styles ---------------------------------------------------------
+SSX_TEST(LauncherStyleIsReadAndBadLinesAreSkipped) {
+  std::random_device rd;
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("ssx_universe_style_" + std::to_string(rd()));
+  std::filesystem::create_directories(dir);
+  const std::string path = dir.string();
+  CHECK(ReadStyleName(path).empty());
+
+  // A 4x4 solid letter, 4 tall, in a sheet of its own.
+  Image sheet;
+  sheet.width = sheet.height = 4;
+  sheet.rgba.assign(4 * 4 * 4, 255);
+  const std::vector<u8> tga = EncodeTga(sheet);
+  platform::WriteFile(platform::JoinPath(path, "f.tga"), std::string_view(reinterpret_cast<const char*>(tga.data()), tga.size()));
+  platform::WriteFile(platform::JoinPath(path, "style.cfg"),
+                      "# a test\nname = Test Style\naccent = FF0000\npanel = 00FF0080\ntext = nonsense\nroundness = 0\n"
+                      "gradient = 1 FFFFFF\ngradient = 0.5 000000\ngradient = x FFFFFF\n"
+                      "picture = ../evil.tga FFFFFF 0 0 1 1\npicture = p.tga FFFFFF 1 -2 3 4 bottom front\nfill = FFFFFF 1 2 3\n"
+                      "snow = s.tga 5 10 0.5\nunknown = 1\nfont = f.tga 4 4 1 1\nglyph = 65 0 0 4 4 0 0 5\n");
+  CHECK_EQ(ReadStyleName(path), std::string("Test Style"));
+
+  AppHarness h;
+  ui::Theme base;
+  base.fontSemiBold = 0;
+  const ui::Theme t = LoadStyle(path, base, *h.fonts);
+  CHECK(t.accent.r == 1.0f && t.accent.g == 0.0f);
+  CHECK(std::abs(t.panel.a - 128.0f / 255.0f) < 1e-4f);
+  CHECK(t.textPrimary.r == base.textPrimary.r);
+  CHECK(t.backdrop != nullptr);
+  CHECK_EQ(t.backdrop->gradient.size(), size_t(2));
+  CHECK(t.backdrop->gradient[0].at == 0.5f);  // in order
+  CHECK_EQ(t.backdrop->pieces.size(), size_t(1));  // never a file from another folder
+  CHECK(t.backdrop->pieces[0].bottom && t.backdrop->pieces[0].front && !t.backdrop->pieces[0].right);
+  CHECK_EQ(t.backdrop->snow.size(), size_t(1));
+
+  // The letter comes from the sheet at the size of the launcher's capitals, others from the launcher's font.
+  const float cap = h.fonts->CapHeight(0, 100);
+  CHECK(std::abs(h.fonts->CapHeight(t.fontBold, 100) - cap) < 1e-3f);
+  CHECK(std::abs(h.fonts->MeasureWidth(t.fontBold, 100, "A") - cap * 5.0f / 4.0f) < 0.01f);
+  CHECK(h.fonts->MeasureWidth(t.fontBold, 100, "B") == h.fonts->MeasureWidth(0, 100, "B"));
+  const render::GlyphInfo* a = h.fonts->GetGlyph(t.fontBold, 100, U'A');
+  CHECK(a && std::abs(-a->yOffset - cap) < cap * 0.2f);
+  std::filesystem::remove_all(dir);
+}
+
+SSX_TEST(FontAtlasMakesRoomWhenItFills) {
+  AppHarness h;
+  render::FontAtlas atlas(*h.device, 128);
+  std::vector<u8> bytes;
+  platform::ReadFile(std::string(SSX_ASSETS_DIR) + "/fonts/BarlowCondensed-Bold.ttf", bytes);
+  const render::FontId font = atlas.AddFont("bold", std::move(bytes));
+  const auto frame = [&] {
+    atlas.BeginFrame();
+    int missing = 0;
+    for (char32_t c = U'A'; c <= U'Z'; ++c) missing += atlas.GetGlyph(font, 60, c)->width == 0.0f;
+    atlas.Flush();
+    return missing;
+  };
+  CHECK(frame() > 0);
+  for (int i = 0; i < 5; ++i) frame();
+  CHECK_EQ(frame(), 0);
+  CHECK(atlas.Size() > 128);
 }

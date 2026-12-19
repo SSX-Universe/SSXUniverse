@@ -108,6 +108,7 @@ void SetGameOptionValue(GameOptionValues& values, std::string_view gameId, std::
 bool IsGameOptionKey(std::string_view key);
 
 struct Settings {
+  std::string launcherStyle = "default";  // the launcher's look: kDefaultStyle or a game's id (ssx/launcher/style.h)
   GraphicsSettings graphics;
   DisplaySettings display;
   AudioSettings audio;

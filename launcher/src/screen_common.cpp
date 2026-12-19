@@ -1,6 +1,7 @@
 #include "screen_common.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace ssx::launcher::detail {
 
@@ -9,22 +10,69 @@ ScreenFrame MakeFrame(ui::Context& ui, render::Canvas& canvas) {
   return ScreenFrame{ui, canvas, s, ui.ScreenSize().x / s, ui.ScreenSize().y / s};
 }
 
-void DrawBackground(const ScreenFrame& f) {
+namespace {
+
+void DrawPieces(const ScreenFrame& f, const ui::Backdrop& backdrop, bool front) {
+  for (const ui::Backdrop::Piece& p : backdrop.pieces) {
+    if (p.front != front) continue;
+    const Rect box = f.R(p.box.x + (p.right ? f.W : 0.0f), p.box.y + (p.bottom ? f.H : 0.0f), p.box.w, p.box.h);
+    if (p.file.empty()) f.canvas.FillRect(box, p.color);
+    else if (const render::CanvasImage* image = f.canvas.LoadImageFile(p.file)) f.canvas.DrawImage(*image, box, p.color);
+  }
+}
+
+// Flakes drift down and a little sideways, each at its own pace, and come round again at the top.
+void DrawSnow(const ScreenFrame& f, const ui::Backdrop::Snow& snow, int firstFlake) {
+  const render::CanvasImage* image = f.canvas.LoadImageFile(snow.file);
+  if (!image || image->width == 0) return;
+  const auto wrap = [](double v) { return static_cast<float>(v - std::floor(v)); };
+  const double t = f.ui.Time();
+  for (int i = firstFlake; i < firstFlake + snow.count; ++i) {
+    // Evenly spread, never repeating: multiples of irrational numbers.
+    const float a = wrap(i * 0.61803399), b = wrap(i * 0.41421356 + 0.2), c = wrap(i * 0.73205081 + 0.5);
+    const float size = snow.size * (0.45f + 0.75f * c);
+    const float x = wrap(a + t * (0.004 + 0.006 * b)) * (f.W + size) - size;
+    const float y = wrap(b + t * (0.012 + 0.020 * c)) * (f.H + size) - size;
+    const float h = size * static_cast<float>(image->height) / static_cast<float>(image->width);
+    f.canvas.DrawImage(*image, f.R(x, y, size, h), Color(1, 1, 1, snow.alpha * (0.4f + 0.6f * a)));
+  }
+}
+
+}  // namespace
+
+void DrawBackground(const ScreenFrame& f, const ui::Theme& theme, bool page) {
+  if (theme.backdrop) {
+    const ui::Backdrop& b = *theme.backdrop;
+    const float W = f.W * f.s, H = f.H * f.s;
+    float x = 0.0f;
+    for (size_t i = 0; i < b.gradient.size(); ++i) {
+      // Solid up to the first stop, then from each to the next.
+      const float to = std::round(std::clamp(b.gradient[i].at, 0.0f, 1.0f) * W);
+      f.canvas.FillRectGradientH(Rect(x, 0, to - x, H), b.gradient[i == 0 ? 0 : i - 1].color, b.gradient[i].color);
+      x = to;
+    }
+    f.canvas.FillRect(Rect(x, 0, W - x, H), b.gradient.back().color);
+    DrawPieces(f, b, false);
+    for (size_t i = 0; i < b.snow.size(); ++i) DrawSnow(f, b.snow[i], static_cast<int>(i) * 1000);
+    if (page) f.canvas.FillRect(Rect(0, 0, W, H), theme.page);
+    return;
+  }
   f.canvas.FillRectGradientV(Rect(0, 0, f.W * f.s, f.H * f.s), Color::Hex(0x0A1626), Color::Hex(0x10375A));
   // Two faint slope-like bands; stand-ins until key art exists.
   f.canvas.FillRotatedRect(Vec2(f.W * 0.65f * f.s, f.H * 0.52f * f.s), Vec2(f.W * 1.8f * f.s, 300 * f.s), -0.38f,
-                           Color(1, 1, 1, 0.03f));
+                           theme.Ink(0.03f));
   f.canvas.FillRotatedRect(Vec2(f.W * 0.75f * f.s, f.H * 0.86f * f.s), Vec2(f.W * 1.8f * f.s, 140 * f.s), -0.38f,
-                           Color(1, 1, 1, 0.025f));
+                           theme.Ink(0.025f));
 }
 
-void DrawSideBar(const ScreenFrame& f) {
-  f.canvas.FillRect(f.R(0, 0, kBarWidth, f.H), Color(0, 0, 0, 0.38f));
-  f.canvas.FillRect(f.R(kBarWidth - 1.5f, 0, 1.5f, f.H), Color(1, 1, 1, 0.08f));
+void DrawSideBar(const ScreenFrame& f, const ui::Theme& theme) {
+  f.canvas.FillRect(f.R(0, 0, kBarWidth, f.H), theme.bar);
+  f.canvas.FillRect(f.R(kBarWidth - 1.5f, 0, 1.5f, f.H), theme.barText.WithAlpha(0.08f));
+  if (theme.backdrop) DrawPieces(f, *theme.backdrop, true);
 }
 
-void DrawSideBarDivider(const ScreenFrame& f, float y) {
-  f.canvas.FillRect(f.R(kBarPad + 8, y, kBarWidth - 2 * kBarPad - 16, 1.5f), Color(1, 1, 1, 0.12f));
+void DrawSideBarDivider(const ScreenFrame& f, const ui::Theme& theme, float y) {
+  f.canvas.FillRect(f.R(kBarPad + 8, y, kBarWidth - 2 * kBarPad - 16, 1.5f), theme.barText.WithAlpha(0.12f));
 }
 
 ui::Interaction SideBarRow(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, float y, std::string_view text,
@@ -38,8 +86,9 @@ ui::Interaction SideBarRow(const ScreenFrame& f, const ui::Theme& theme, ui::Wid
   const float hot = f.ui.Animate(id ^ 0x3C3C3C3Cu, ia.focused ? 1.0f : 0.0f);
   const float availability = available ? 1.0f : 0.55f;
 
-  c.FillRect(rect, Color(1, 1, 1, (0.03f + 0.07f * sel + 0.06f * hot) * availability), 10 * s);
-  c.FillRect(f.R(kBarPad, y + 16, 6, kRowHeight - 32), theme.accent.MulAlpha(sel), 3 * s);
+  const Color plate = theme.barText.WithAlpha((0.03f + 0.07f * sel + 0.06f * hot) * availability);
+  c.FillRect(rect, theme.RowFill(plate, std::max(sel, 0.35f * hot)), theme.Round(10 * s));
+  if (!theme.FillsFocus()) c.FillRect(f.R(kBarPad, y + 16, 6, kRowHeight - 32), theme.accent.MulAlpha(sel), 3 * s);
 
   if (image && image->width > 0 && image->height > 0) {
     // Fit the logo to the row, left-aligned where the text would start. Dimmed a little until
@@ -52,13 +101,15 @@ ui::Interaction SideBarRow(const ScreenFrame& f, const ui::Theme& theme, ui::Wid
     const float alpha = (0.72f + 0.28f * std::max(sel, hot)) * availability;
     c.DrawImage(*image, Rect(rect.x + 28 * s, rect.Center().y - h * 0.5f, w, h), Color(1, 1, 1, alpha));
   } else {
-    const Color color = Color::Lerp(theme.textDim, theme.textPrimary, std::max(sel, hot * 0.8f)).MulAlpha(availability);
-    const float px = 38 * s;
+    const Color color = Color::Lerp(theme.barTextDim, theme.barText, std::max(sel, hot * 0.8f)).MulAlpha(availability);
+    float px = 38 * s;
+    const float room = rect.w - 48 * s;
+    if (const float w = c.MeasureText(theme.fontSemiBold, px, text); w > room) px *= room / w;
     c.DrawTextBaseline(theme.fontSemiBold, px, Vec2(rect.x + 28 * s, f.CapBaseline(theme.fontSemiBold, px, rect.Center().y)),
                        color, text);
   }
 
-  if (ia.focused && f.ui.UsingNav()) c.StrokeRect(rect, theme.accent, 2 * s, 10 * s);
+  if (ia.focused && f.ui.UsingNav()) c.StrokeRect(rect, theme.accent, 2 * s, theme.Round(10 * s));
   return ia;
 }
 
@@ -67,8 +118,8 @@ ui::Interaction IconButtonPlate(const ScreenFrame& f, const ui::Theme& theme, ui
   const float s = f.s;
   const ui::Interaction ia = f.ui.Interact(id, rect);
   *hot = f.ui.Animate(id ^ 0x9E3779B9u, ia.focused ? 1.0f : 0.0f);
-  c.FillRect(rect, Color(1, 1, 1, 0.06f + 0.14f * *hot), 14 * s);
-  if (ia.focused && f.ui.UsingNav()) c.StrokeRect(rect, theme.accent, 2 * s, 14 * s);
+  c.FillRect(rect, theme.Ink(0.06f + 0.14f * *hot), theme.Round(14 * s));
+  if (ia.focused && f.ui.UsingNav()) c.StrokeRect(rect, theme.accent, 2 * s, theme.Round(14 * s));
   return ia;
 }
 
@@ -77,13 +128,15 @@ bool CloseButton(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, 
   const ui::Interaction ia = IconButtonPlate(f, theme, id, rect, &hot);
   const float s = f.s;
   const Vec2 ctr = rect.Center();
-  f.canvas.DrawLine(ctr + Vec2(-10 * s, -10 * s), ctr + Vec2(10 * s, 10 * s), 4 * s, IconColor(hot));
-  f.canvas.DrawLine(ctr + Vec2(-10 * s, 10 * s), ctr + Vec2(10 * s, -10 * s), 4 * s, IconColor(hot));
+  f.canvas.DrawLine(ctr + Vec2(-10 * s, -10 * s), ctr + Vec2(10 * s, 10 * s), 4 * s, IconColor(theme, hot));
+  f.canvas.DrawLine(ctr + Vec2(-10 * s, 10 * s), ctr + Vec2(10 * s, -10 * s), 4 * s, IconColor(theme, hot));
   return ia.clicked;
 }
 
 void DrawNote(const ScreenFrame& f, const ui::Theme& theme, float x, float y, std::string_view text) {
-  const float px = 26 * f.s;
+  float px = 26 * f.s;
+  const float room = (f.W - x - 24.0f) * f.s;
+  if (const float w = f.canvas.MeasureText(theme.fontRegular, px, text); w > room && room > 0.0f) px *= room / w;
   f.canvas.DrawTextBaseline(theme.fontRegular, px, Vec2(x * f.s, f.CapBaseline(theme.fontRegular, px, y * f.s)),
                             theme.textDim, text);
 }

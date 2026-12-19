@@ -45,11 +45,20 @@ struct GameOptionList {
   std::vector<GameOption> options;
 };
 
+// A look from an installed game (ssx/launcher/style.h).
+struct StyleChoice {
+  std::string id;  // the game's
+  std::string name;
+};
+
 // Settings screen: page tabs in the left bar (same look as the game list), the page's
 // rows on the right. Edits are applied to the Settings passed to Update immediately.
 class SettingsScreen {
 public:
   SettingsScreen(ui::Theme theme, SettingsEnvironment env);
+  // The looks offered beside the launcher's own (Settings > Display).
+  void SetStyles(std::vector<StyleChoice> styles) { styles_ = std::move(styles); }
+  void SetTheme(const ui::Theme& theme) { theme_ = theme; }
 
   // Returns true when the user asks to leave (Back row, Esc or gamepad Back).
   bool Update(ui::Context& ui, render::Canvas& canvas, Settings& settings);
@@ -81,7 +90,7 @@ public:
 private:
   struct Frame;
   void DrawGraphics(Frame& f, GraphicsSettings& g);
-  void DrawDisplay(Frame& f, DisplaySettings& d);
+  void DrawDisplay(Frame& f, DisplaySettings& d, std::string& launcherStyle);
   void DrawAudio(Frame& f, AudioSettings& a);
   void DrawControls(Frame& f, ControlSettings& c);
   void DrawGames(Frame& f, GameOptionValues& values);
@@ -94,6 +103,7 @@ private:
   ui::WidgetId FirstRowId(SettingsPage page) const;
 
   ui::Theme theme_;
+  std::vector<StyleChoice> styles_;
   SettingsEnvironment env_;
   SettingsPage page_ = SettingsPage::Graphics;
   ui::WidgetId capturing_ = ui::kNoWidget;

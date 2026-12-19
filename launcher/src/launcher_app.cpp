@@ -4,6 +4,7 @@
 #include "ssx/core/log.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
+#include "ssx/launcher/style.h"
 #include "ssx/ui/widgets.h"
 
 #include <algorithm>
@@ -39,6 +40,7 @@ std::string FitText(render::Canvas& c, render::FontId font, float px, const std:
 LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settings settings, SettingsEnvironment env,
                          std::string settingsPath, InstallController* installer)
     : theme_(theme),
+      baseTheme_(theme),
       main_(std::move(entries), theme),
       settingsScreen_(theme, std::move(env)),
       online_(theme),
@@ -66,6 +68,7 @@ bool LauncherApp::ToggleUnstartedGames() {
 }
 
 void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats) {
+  if (installer_) installer_->Update(main_.MutableEntries());  // a game started at once (--play) comes before any Update
   gameMenuName_ = std::move(gameName);
   cheats_ = std::move(cheats);
   cheatChanges_.clear();
@@ -77,7 +80,38 @@ void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> chea
   gameMenuTime_ = 0.0f;
 }
 
+void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
+  // Only when the choice or an install changed: everything else here reads files.
+  std::string state = settings_.launcherStyle;
+  for (const GameEntry& e : main_.Entries()) {
+    if (!e.artDir.empty()) state += '\n' + e.id + '\t' + e.artDir;
+  }
+  if (state == styleState_) return;
+  styleState_ = state;
+
+  std::vector<StyleChoice> choices;
+  const ui::Theme* theme = &baseTheme_;
+  for (const GameEntry& e : main_.Entries()) {
+    if (e.artDir.empty()) continue;
+    const std::string dir = platform::JoinPath(e.artDir, install::kArtStyleDir);
+    const std::string name = ReadStyleName(dir);
+    if (name.empty()) continue;
+    choices.push_back({e.id, name});
+    if (e.id != settings_.launcherStyle) continue;
+    auto it = styles_.find(dir);  // kept: its letters stay in the font atlas
+    if (it == styles_.end()) it = styles_.emplace(dir, LoadStyle(dir, baseTheme_, fonts)).first;
+    theme = &it->second;
+  }
+  settingsScreen_.SetStyles(std::move(choices));
+  theme_ = *theme;
+  main_.SetTheme(theme_);
+  settingsScreen_.SetTheme(theme_);
+  online_.SetTheme(theme_);
+  lobby_.SetTheme(theme_);
+}
+
 GameMenuAction LauncherApp::UpdateGameMenu(ui::Context& ui, render::Canvas& canvas) {
+  RefreshStyle(canvas.Fonts());
   if (gameMenuSettings_) {
     if (focusOnEnter_) {
       ui.SetFocus(settingsScreen_.TabId(settingsScreen_.Page()));
@@ -113,16 +147,16 @@ GameMenuAction LauncherApp::UpdateGameMenu(ui::Context& ui, render::Canvas& canv
   const float titleH = 150.0f;
 
   canvas.FillRect(Rect(0, 0, f.W * s, f.H * s), Color(0, 0, 0, 0.45f * ease));
-  canvas.FillRect(f.R(left, 0, detail::kBarWidth, f.H), Color(0.035f, 0.075f, 0.13f, 0.96f), 0);
-  canvas.FillRect(f.R(left + detail::kBarWidth - 1.5f, 0, 1.5f, f.H), Color(1, 1, 1, 0.08f));
+  canvas.FillRect(f.R(left, 0, detail::kBarWidth, f.H), theme_.menuBar, 0);
+  canvas.FillRect(f.R(left + detail::kBarWidth - 1.5f, 0, 1.5f, f.H), theme_.barText.WithAlpha(0.08f));
 
   const float titlePx = 40 * s;
   const std::string name = FitText(canvas, theme_.fontBold, titlePx, gameMenuName_, (detail::kBarWidth - 2 * 52.0f) * s);
   canvas.DrawTextBaseline(theme_.fontBold, titlePx, Vec2((left + 52) * s, f.CapBaseline(theme_.fontBold, titlePx, (top + 64) * s)),
-                          theme_.textPrimary, name);
+                          theme_.barText, name);
   const float notePx = 26 * s;
   canvas.DrawTextBaseline(theme_.fontRegular, notePx, Vec2((left + 52) * s, f.CapBaseline(theme_.fontRegular, notePx, (top + 112) * s)),
-                          theme_.textDim, "Paused");
+                          theme_.barTextDim, "Paused");
 
   // Resume, Settings, Cheats (when the game has any), Quit.
   enum Row { kResume, kSettings, kCheats, kQuit };
@@ -146,7 +180,7 @@ GameMenuAction LauncherApp::UpdateGameMenu(ui::Context& ui, render::Canvas& canv
   if (cheatsShown_) {
     const float contentLeft = detail::kBarWidth + 68.0f;
     const float contentWidth = std::min(f.W - contentLeft - 84.0f, 1100.0f);
-    canvas.FillRect(f.R(detail::kBarWidth, 0, f.W - detail::kBarWidth, f.H), Color(0.02f, 0.05f, 0.09f, 0.55f));
+    canvas.FillRect(f.R(detail::kBarWidth, 0, f.W - detail::kBarWidth, f.H), theme_.menuPage);
     const float pageTitlePx = 64 * s;
     canvas.DrawTextBaseline(theme_.fontBold, pageTitlePx, Vec2(contentLeft * s, f.CapBaseline(theme_.fontBold, pageTitlePx, 104 * s)),
                             theme_.textPrimary, "CHEATS");
@@ -384,6 +418,7 @@ AppResult LauncherApp::Update(ui::Context& ui, render::Canvas& canvas) {
 
   if (installer_) {
     installer_->Update(main_.MutableEntries());
+    RefreshStyle(canvas.Fonts());
     if (auto f = installer_->TakeFinished(); f && !f->ok && (f->uninstall || screen_ != Screen::Settings)) {
       const GameEntry* e = nullptr;
       for (const GameEntry& g : main_.Entries()) {
@@ -552,8 +587,8 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
   const float panelY = (f.H - panelH) * 0.5f;
 
   canvas.FillRect(Rect(0, 0, f.W * s, f.H * s), Color(0, 0, 0, 0.6f));
-  canvas.FillRect(f.R(panelX, panelY, panelW, panelH), Color::Hex(0x0F2236), 18 * s);
-  canvas.StrokeRect(f.R(panelX, panelY, panelW, panelH), Color(1, 1, 1, 0.10f), 1.5f * s, 18 * s);
+  canvas.FillRect(f.R(panelX, panelY, panelW, panelH), theme_.panel, theme_.Round(18 * s));
+  canvas.StrokeRect(f.R(panelX, panelY, panelW, panelH), theme_.Ink(0.10f), 1.5f * s, theme_.Round(18 * s));
 
   const float pad = 56.0f;
   const float titlePx = 56 * s;

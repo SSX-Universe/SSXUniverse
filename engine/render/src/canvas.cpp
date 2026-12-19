@@ -108,6 +108,7 @@ bool Canvas::Init(const std::string& shaderDir) {
   return pipeline_.IsValid();
 }
 void Canvas::Begin(float width, float height) {
+  fonts_.BeginFrame();
   width_ = width;
   height_ = height;
   clip_ = Rect(0, 0, width, height);
@@ -193,6 +194,12 @@ void Canvas::StrokeRect(const Rect& r, Color c, float thickness, float radius) {
 void Canvas::FillRectGradientV(const Rect& r, Color top, Color bottom) {
   if (r.Empty()) return;
   const Color corners[4] = {top, top, bottom, bottom};
+  AddShape(r.Center(), {r.w * 0.5f, r.h * 0.5f}, 0.0f, 0.0f, 0.0f, corners);
+}
+
+void Canvas::FillRectGradientH(const Rect& r, Color left, Color right) {
+  if (r.Empty()) return;
+  const Color corners[4] = {left, right, right, left};
   AddShape(r.Center(), {r.w * 0.5f, r.h * 0.5f}, 0.0f, 0.0f, 0.0f, corners);
 }
 

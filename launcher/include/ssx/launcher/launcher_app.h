@@ -9,6 +9,7 @@
 #include "ssx/launcher/settings_screen.h"
 
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace ssx::launcher {
@@ -116,7 +117,13 @@ private:
   void DrawDialog(ui::Context& ui, render::Canvas& canvas);
   void SelectGame(const std::string& gameId);
 
+  // Takes the look chosen in Settings > Display and lists those there are.
+  void RefreshStyle(render::FontAtlas& fonts);
+
   ui::Theme theme_;
+  ui::Theme baseTheme_;                              // the launcher's own look
+  std::unordered_map<std::string, ui::Theme> styles_;  // loaded so far, by folder
+  std::string styleState_;                           // what theme_ was chosen from
   LauncherScreen main_;
   SettingsScreen settingsScreen_;
   OnlineScreen online_;

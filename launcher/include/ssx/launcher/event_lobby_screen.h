@@ -112,6 +112,7 @@ struct LobbyResult {
 class EventLobbyScreen {
 public:
   EventLobbyScreen(ui::Theme theme, LobbyKind kind);
+  void SetTheme(const ui::Theme& theme) { theme_ = theme; }
 
   // Keeps the selections where the same game, map and character still exist.
   void SetContent(LobbyContent content);

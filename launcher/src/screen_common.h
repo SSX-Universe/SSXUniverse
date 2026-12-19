@@ -32,11 +32,12 @@ struct ScreenFrame {
 
 ScreenFrame MakeFrame(ui::Context& ui, render::Canvas& canvas);
 
-void DrawBackground(const ScreenFrame& f);
-// Dark panel down the left edge that holds the game list or the settings tabs.
-void DrawSideBar(const ScreenFrame& f);
+// `page`: the screen holds rows or text right across it, so a style may wash its pictures out.
+void DrawBackground(const ScreenFrame& f, const ui::Theme& theme, bool page = false);
+// Panel down the left edge that holds the game list or the settings tabs.
+void DrawSideBar(const ScreenFrame& f, const ui::Theme& theme);
 // Thin divider inside the side bar at virtual y.
-void DrawSideBarDivider(const ScreenFrame& f, float y);
+void DrawSideBarDivider(const ScreenFrame& f, const ui::Theme& theme, float y);
 
 // One row of the side bar (a game, a settings tab, Back). `y` is in virtual units.
 // With `image`, the image is drawn in place of the text (fitted to the row).
@@ -50,11 +51,11 @@ inline constexpr float kIconGap = 12.0f;
 // Draws the button's plate and focus ring; returns the interaction so the caller can draw the
 // icon (in IconColor) and act on a click.
 ui::Interaction IconButtonPlate(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& rect, float* hot);
-inline Color IconColor(float hot) { return Color(1, 1, 1, 0.85f + 0.15f * hot); }
+inline Color IconColor(const ui::Theme& theme, float hot) { return theme.Ink(0.85f + 0.15f * hot); }
 // An X button, as in the top-right corner of the main screen.
 bool CloseButton(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& rect);
 
-// Small dim line of text, used for notes under a settings page.
+// Small dim line of text, used for notes under a settings page. Shrunk if the screen ends first.
 void DrawNote(const ScreenFrame& f, const ui::Theme& theme, float x, float y, std::string_view text);
 
 }  // namespace ssx::launcher::detail

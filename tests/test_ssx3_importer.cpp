@@ -1,3 +1,4 @@
+#include "../games/ssx3/src/launcher_style.h"
 #include "iso_builder.h"
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/install/identify.h"
@@ -48,4 +49,27 @@ SSX_TEST(Ssx3ImporterIdentifiesNtscUAndSkipsPadding) {
 
   std::error_code ec;
   std::filesystem::remove_all(dir, ec);
+}
+
+// The game's fonts, for the launcher style: a made-up one with a 2x2 letter at (1, 0) on a 4x2 sheet.
+SSX_TEST(Ssx3StyleFontReadsLettersAndRefusesDamage) {
+  using games::ssx3::ReadStyleFont;
+  std::vector<u8> f(0x20 + 12 + 16 + 4, 0);
+  f[0x0A] = 1;
+  f[0x14] = 0x20;
+  f[0x1C] = 0x2C;
+  const u8 glyph[12] = {'A', 0, 2, 2, 1, 0, 0, 0, 3, 0xFF, 5, 0};
+  std::copy(std::begin(glyph), std::end(glyph), f.begin() + 0x20);
+  f[0x2C + 4] = 4;
+  f[0x2C + 6] = 2;
+  f[0x2C + 16] = 0xF0;  // the second pixel solid: the high half is the right one of a pair
+  Image sheet;
+  std::string lines;
+  CHECK(ReadStyleFont(f, sheet, lines));
+  CHECK_EQ(sheet.width, 4u);
+  CHECK(sheet.rgba[3] == 0 && sheet.rgba[7] == 255);
+  CHECK_EQ(lines, std::string("glyph = 65 1 0 2 2 -1 5 3\n"));
+  for (size_t n = 0; n < f.size(); ++n) CHECK(!ReadStyleFont(std::span(f).first(n), sheet, lines));  // cut short
+  f[0x20 + 4] = 3;  // the letter runs off the sheet
+  CHECK(!ReadStyleFont(f, sheet, lines));
 }

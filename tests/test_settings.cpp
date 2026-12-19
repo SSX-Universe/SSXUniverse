@@ -99,6 +99,14 @@ SSX_TEST(AspectRatioSettingAcceptsPresetsOnly) {
   CHECK(AspectRatioValue("nonsense") == 0.0f);
 }
 
+SSX_TEST(LauncherStyleRoundTripsAndKeepsGamesNotInstalled) {
+  Settings s;
+  CHECK(s.launcherStyle == "default");
+  s.launcherStyle = "ssx3";
+  CHECK(ParseSettings(SerializeSettings(s)).launcherStyle == "ssx3");
+  CHECK(ParseSettings("launcher.style = \n").launcherStyle == "default");
+}
+
 SSX_TEST(FitAspectLetterboxesAndPillarboxes) {
   const Rect pillar = FitAspect(1920, 1080, 4.0f / 3.0f);  // bars left and right
   CHECK(pillar == Rect(240, 0, 1440, 1080));

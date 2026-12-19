@@ -25,6 +25,7 @@ struct LauncherResult {
 class LauncherScreen {
 public:
   LauncherScreen(std::vector<GameEntry> entries, ui::Theme theme);
+  void SetTheme(const ui::Theme& theme) { theme_ = theme; }
 
   // Builds and draws one frame. Returns what the user asked for, if anything.
   LauncherResult Update(ui::Context& ui, render::Canvas& canvas);

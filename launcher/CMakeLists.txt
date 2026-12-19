@@ -8,6 +8,7 @@ add_library(ssx_launcher STATIC
   src/screen_common.cpp
   src/settings.cpp
   src/settings_screen.cpp
+  src/style.cpp
 )
 target_include_directories(ssx_launcher PUBLIC include PRIVATE src)
 target_link_libraries(ssx_launcher PUBLIC ssx_ui ssx_install)
