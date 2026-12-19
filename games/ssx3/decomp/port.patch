@@ -22640,7 +22640,7 @@ index eb37ffc..5afa907 100644
      return CODANew[0](size);
  }
 diff --git a/src/snd/extern/coda/cmn/mtdecf.cpp b/src/snd/extern/coda/cmn/mtdecf.cpp
-index 72b93a5..28615eb 100644
+index 72b93a5..53a212e 100644
 --- a/src/snd/extern/coda/cmn/mtdecf.cpp
 +++ b/src/snd/extern/coda/cmn/mtdecf.cpp
 @@ -102,7 +102,7 @@ DECODETABLEENTRY decode_table[29] = {
@@ -22657,7 +22657,7 @@ index 72b93a5..28615eb 100644
          bytes = chunk * 4;
          rem -= chunk;
 -        memcpy(mpDst, (char*)((0x1B0 - mbufframes) * 4 + (int)this) + 0x684, bytes);
-+        memcpy(mpDst, (char*)this + (0x1B0 - mbufframes) * 4 + 0x684, bytes);
++        memcpy(mpDst, &mutstate.data[432 - mbufframes], bytes); // PORT: was this + 0x684, the PS2 layout's offset
          mpDst = (float*)((char*)mpDst + bytes);
          mbufframes -= chunk;
          if (rem > 0) {
