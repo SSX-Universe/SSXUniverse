@@ -94,6 +94,34 @@ std::vector<u8> UnswizzlePalette(std::span<const u8> pal, u32 colourCount) {
   return out;
 }
 
+// Pixels of an indexed format (kFourBit or kEightBit) through an RGBA palette in plain order.
+bool DecodeIndexed(u8 format, u32 w, u32 h, bool swizzled, std::span<const u8> data, std::span<const u8> palette, Image& img,
+                   std::string& error) {
+  const size_t pixels = static_cast<size_t>(w) * h;
+  const size_t colours = palette.size() / 4;
+  const size_t bytes = format == kEightBit ? pixels : pixels / 2;
+  if (data.size() < bytes) {
+    error = "truncated image";
+    return false;
+  }
+  const std::vector<u8> stored(data.begin(), data.begin() + static_cast<std::ptrdiff_t>(bytes));
+  std::vector<u8> indices;
+  if (format == kEightBit) {
+    indices = swizzled ? Unswizzle8(data, w, h) : stored;
+  } else {  // 4-bit, two pixels per byte, low nibble first
+    const std::vector<u8> packed = swizzled ? Unswizzle4bpp(data, w, h) : stored;
+    indices.resize(pixels);
+    for (size_t i = 0; i / 2 < packed.size() && i < pixels; ++i) indices[i] = (i & 1) ? (packed[i >> 1] >> 4) : (packed[i >> 1] & 0xF);
+  }
+  img.width = w;
+  img.height = h;
+  img.rgba.assign(pixels * 4, 0);
+  for (size_t i = 0; i < pixels; ++i) {
+    if (indices[i] < colours) std::memcpy(img.rgba.data() + i * 4, palette.data() + static_cast<size_t>(indices[i]) * 4, 4);
+  }
+  return true;
+}
+
 const Record* FindRecord(const std::vector<Record>& records, u8 type) {
   for (const Record& r : records) {
     if (r.type == type) return &r;
@@ -167,33 +195,35 @@ void DecodeShape(const std::vector<Record>& records, ShapeImage& shape) {
     }
   }
 
-  std::vector<u8> indices;
-  if (matrix->type == kEightBit) {
-    if (matrix->data.size() < pixels) {
-      shape.error = "truncated image";
-      return;
-    }
-    indices = swizzled ? Unswizzle8(matrix->data, w, h) : std::vector<u8>(matrix->data.begin(), matrix->data.begin() + static_cast<std::ptrdiff_t>(pixels));
-  } else {  // 4-bit, two pixels per byte, low nibble first
-    if (matrix->data.size() < pixels / 2) {
-      shape.error = "truncated image";
-      return;
-    }
-    const std::vector<u8> packed = swizzled ? Unswizzle4bpp(matrix->data, w, h)
-                                            : std::vector<u8>(matrix->data.begin(), matrix->data.begin() + static_cast<std::ptrdiff_t>(pixels / 2));
-    indices.resize(pixels);
-    for (size_t i = 0; i < pixels; ++i) indices[i] = (i & 1) ? (packed[i >> 1] >> 4) : (packed[i >> 1] & 0xF);
-  }
-
-  img.width = w;
-  img.height = h;
-  img.rgba.assign(pixels * 4, 0);
-  for (size_t i = 0; i < pixels; ++i) {
-    if (indices[i] < colours) std::memcpy(img.rgba.data() + i * 4, palette.data() + static_cast<size_t>(indices[i]) * 4, 4);
-  }
+  std::string error;
+  if (!DecodeIndexed(matrix->type, w, h, swizzled, matrix->data, palette, img, error)) shape.error = std::move(error);
 }
 
 }  // namespace
+
+bool DecodeRawShape(const RawShape& shape, Image& out, std::string* error) {
+  const auto fail = [&](std::string why) {
+    if (error) *error = std::move(why);
+    return false;
+  };
+  if (shape.width == 0 || shape.height == 0 || shape.width > 4096 || shape.height > 4096) {
+    return fail(std::format("bad size {}x{}", shape.width, shape.height));
+  }
+  const size_t bytes = static_cast<size_t>(shape.width) * shape.height * 4;
+  if (shape.format == kFullColor) {
+    if (shape.pixels.size() < bytes) return fail("truncated image");
+    out.width = shape.width;
+    out.height = shape.height;
+    out.rgba.assign(shape.pixels.begin(), shape.pixels.begin() + static_cast<std::ptrdiff_t>(bytes));
+    return true;
+  }
+  if (shape.format != kFourBit && shape.format != kEightBit) return fail(std::format("unknown format {}", shape.format));
+  const u32 colours = static_cast<u32>(std::min<size_t>(shape.palette.size() / 4, shape.format == kEightBit ? 256 : 16));
+  std::vector<u8> palette(shape.palette.begin(), shape.palette.begin() + static_cast<std::ptrdiff_t>(colours * 4));
+  if (shape.paletteSwizzled) palette = UnswizzlePalette(palette, colours);
+  std::string why;
+  return DecodeIndexed(shape.format, shape.width, shape.height, shape.swizzled, shape.pixels, palette, out, why) || fail(std::move(why));
+}
 
 bool ReadShapeFile(std::span<const u8> d, std::vector<ShapeImage>& out, std::string* error) {
   out.clear();

@@ -31,6 +31,21 @@ struct ShapeImage {
 // an unsupported format come back with an empty image and an error.
 bool ReadShapeFile(std::span<const u8> data, std::vector<ShapeImage>& out, std::string* error = nullptr);
 
+// One picture whose container the caller has read itself (SSX 3's world files hold shapes in a form of their own).
+struct RawShape {
+  u8 format = 0;  // the container's: 1 4-bit and 2 8-bit indexed, 5 32-bit RGBA
+  u32 width = 0;
+  u32 height = 0;
+  bool swizzled = false;           // `pixels` (indexed formats)
+  std::span<const u8> pixels;
+  std::span<const u8> palette;     // RGBA
+  bool paletteSwizzled = false;
+};
+
+// Decodes it with the console's alpha as stored, where 128 is opaque. False (with `error`) for an unknown format, a
+// bad size or too little data.
+bool DecodeRawShape(const RawShape& shape, Image& out, std::string* error = nullptr);
+
 // Finds a shape by short or long name (exact match).
 const ShapeImage* FindShape(const std::vector<ShapeImage>& shapes, std::string_view name);
 
