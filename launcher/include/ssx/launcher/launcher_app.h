@@ -30,6 +30,7 @@ struct GameCheat {
   bool on = false;      // a toggle's value
   std::vector<std::string> choices = {};
   int choice = 0;       // the one in force
+  std::string category = {};  // heading it is listed under; cheats of one category come together
 };
 
 struct AppResult {

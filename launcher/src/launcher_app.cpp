@@ -189,8 +189,12 @@ GameMenuAction LauncherApp::UpdateGameMenu(ui::Context& ui, render::Canvas& canv
     const float viewH = f.H - listTop - 24.0f;
     const auto idOf = [](size_t i) { return ui::HashId("game_cheat", static_cast<int>(i)); };
     const auto heightOf = [this](size_t i) { return 72.0f + (cheats_[i].note.empty() ? 0.0f : 40.0f); };
+    const auto headingOf = [this](size_t i) {  // what the heading above it takes, if it starts a category
+      const bool starts = !cheats_[i].category.empty() && (i == 0 || cheats_[i].category != cheats_[i - 1].category);
+      return starts ? detail::kHeadingHeight : 0.0f;
+    };
     float total = 0.0f;
-    for (size_t i = 0; i < cheats_.size(); ++i) total += heightOf(i);
+    for (size_t i = 0; i < cheats_.size(); ++i) total += headingOf(i) + heightOf(i);
     if (cheatsFocus_) {
       ui.SetFocus(idOf(0));
       cheatsFocus_ = false;
@@ -204,7 +208,7 @@ GameMenuAction LauncherApp::UpdateGameMenu(ui::Context& ui, render::Canvas& canv
       cheatsLastFocus_ = focus;
       float from = 0.0f;
       for (size_t i = 0; ui.UsingNav() && i < cheats_.size(); ++i) {
-        const float to = from + heightOf(i);
+        const float to = from + headingOf(i) + heightOf(i);
         if (idOf(i) == focus) cheatsScroll_ = std::clamp(cheatsScroll_, std::min(static_cast<int>(std::ceil(to - viewH)), static_cast<int>(from)), static_cast<int>(from));
         from = to;
       }
@@ -220,6 +224,10 @@ GameMenuAction LauncherApp::UpdateGameMenu(ui::Context& ui, render::Canvas& canv
     for (size_t i = 0; i < cheats_.size(); ++i) {
       GameCheat& c = cheats_[i];
       const ui::WidgetId id = idOf(i);
+      if (const float heading = headingOf(i); heading > 0.0f) {
+        detail::DrawHeading(f, theme_, contentLeft, y, contentWidth, c.category);
+        y += heading;
+      }
       const Rect row = f.R(contentLeft, y, contentWidth, 64.0f);
       if (c.toggle) {
         if (ui::ToggleRow(ui, canvas, theme_, id, row, c.label, c.on)) cheatChanges_.emplace_back(c.key, c.on ? 1 : 0);

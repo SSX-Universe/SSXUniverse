@@ -20,7 +20,6 @@ and once checked in the game it moves to "Done" at the bottom.
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Launcher | Menu sounds and music for launcher styles | open | Left out of the first version of styles: the launcher has no sound of its own yet. |
-| Cheats | Put the cheats into categories | open | Asked for by the owner: the Cheats page in the F1 menu is one long list. Group it under headings, as the game settings are; the headings would come from the game's module with its cheats. |
 | Settings | Options with no effect yet | open | Load entire mountain, Quick transport loading and Debug menu are offered (under their own heading) but nothing in the port reads them. |
 | Saving | Auto saving | open | Asked for by the owner: save the player's progress without going through the save menu. When it saves (after an event, on leaving the game) is still to be agreed. |
 | Mods | Bolt outfits saved so that added items don't change them | open | Asked for by the owner, for mod support: a saved outfit must stay the same when mods put more items in the list. Not looked at yet; if the save holds list positions, it needs a lasting id per item, and old saves carried over. |
@@ -55,6 +54,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Cheats | Cheats in categories | The F1 menu's Cheats page lists them under Your rider, Computer riders, Places and Look. The headings come from the game's module. |
 | Menus | The blank rewards screen is back | The screen's opening gives it the focus twice, half a second apart, and Continue pressed just before the second one put the closing screen back, emptied, where a second press opened the results twice. A closing screen no longer takes the focus. A rewards screen that is ever opened again with nothing to list now goes on to the results. Both reproduced on Ruthless's after-event screens; what left it up for good in the owner's race wasn't seen itself. |
 | Menus | The artist line in Edit Playlist | Not a fault: the playlist's first two songs, Deep End and All Night, are both by Swollen Members. |
 | Gameplay | Rider physics breaks down at uncapped frame rates | Riders stayed on the ground and steered differently by the update, and some sums could divide by nothing. After the fixes 16 computer riders on Snow Jam, Metro-City and The Throne rode alike at 60, 120 and 240: within 3 km/h on average, with similar air time and falls. |

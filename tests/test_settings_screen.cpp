@@ -1029,7 +1029,7 @@ SSX_TEST(GameMenuCheatsPageReportsChangesAndBackReturnsToTheBar) {
 SSX_TEST(GameMenuCheatChoicesStepAndLongListsScroll) {
   AppHarness h;
   std::vector<GameCheat> cheats = {{"sky", "Sky", "", false, false, {"Own", "Night", "Day"}, 1}};
-  for (int i = 0; i < 30; ++i) cheats.push_back({"t" + std::to_string(i), "Toggle", "", true, false});
+  for (int i = 0; i < 30; ++i) cheats.push_back({"t" + std::to_string(i), "Toggle", "", true, false, {}, 0, i < 15 ? "One" : "Two"});
   h.app->OpenGameMenu("Test Game", cheats);
   h.MenuPress(false, false, false);
   h.MenuPress(false, true, false);

@@ -26,7 +26,7 @@ constexpr float kPageTitleY = 104.0f;  // cap centre of the page title
 constexpr float kFirstRowY = 170.0f;
 constexpr float kPageRowHeight = 64.0f;
 constexpr float kPageRowGap = 8.0f;
-constexpr float kPageHeadingHeight = 62.0f;
+constexpr float kPageHeadingHeight = detail::kHeadingHeight;
 
 constexpr const char* kPageNames[] = {"Graphics", "Display", "Audio", "Controls", "Games", "Mods"};
 static_assert(std::size(kPageNames) == static_cast<size_t>(SettingsPage::Count));
@@ -461,16 +461,9 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values) {
         ui::InfoRow(ui, c, theme_, row, "Installed version", version);
         break;
       }
-      case Line::Heading: {
-        const float px = 30 * f.s;
-        const float x = (f.contentLeft + 4) * f.s;
-        const float centre = (y + kPageHeadingHeight - 26) * f.s;
-        const std::string text = Upper(std::string(line.text));
-        c.DrawTextBaseline(theme_.fontBold, px, Vec2(x, f.CapBaseline(theme_.fontBold, px, centre)), theme_.accent, text);
-        const float lineX = x + c.MeasureText(theme_.fontBold, px, text) + 16 * f.s;
-        c.FillRect(Rect(lineX, centre - f.s, row.Right() - lineX, 2 * f.s), theme_.Ink(0.12f));
+      case Line::Heading:
+        detail::DrawHeading(f, theme_, f.contentLeft, y, f.contentWidth, line.text);
         break;
-      }
       case Line::Option: {
         // Saved now, installed or not, and read by the game when it runs.
         const GameOption& o = *line.option;

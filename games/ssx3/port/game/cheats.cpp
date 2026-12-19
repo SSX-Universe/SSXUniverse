@@ -53,27 +53,33 @@ const char* const kSizes[] = {"Tiny", "Small", "Normal", "Big", "Giant", 0};
 const float kSizeFactors[] = {0.5f, 0.75f, 1.0f, 1.5f, 2.5f};
 constexpr int kNormalSize = 2;
 
+// The headings they are listed under.
+const char kCatRider[] = "Your rider";
+const char kCatOthers[] = "Computer riders";
+const char kCatPlaces[] = "Places";
+const char kCatLooks[] = "Look";
+
 const SsxCheat kCheats[] = {
-    {"unlimited_boost", "Unlimited boost", nullptr, SSX_CHEAT_TOGGLE},
-    {"spectral", "Spectral mode", "Ultra Uber: a ghostly rider with endless, much faster boost.", SSX_CHEAT_TOGGLE},
-    {"max_stats", "Full rider stats", "Every stat of your rider at its highest.", SSX_CHEAT_TOGGLE},
-    {"quick_recovery", "Quick recovery from wipeouts", nullptr, SSX_CHEAT_TOGGLE},
-    {"rider_size", "Rider size", nullptr, SSX_CHEAT_CHOICE, kSizes},
-    {"others_size", "Computer riders' size", nullptr, SSX_CHEAT_CHOICE, kSizes},
-    {"sky", "Sky", "Takes a moment to load.", SSX_CHEAT_CHOICE, kSkies},
-    {"freeze", "Freeze rider", "Holds your rider where they are; everything else carries on.", SSX_CHEAT_TOGGLE},
-    {"freeze_others", "Freeze computer riders", nullptr, SSX_CHEAT_TOGGLE},
-    {"save_spot", "Save this spot", "Remembers where your rider is and which way they face.", SSX_CHEAT_ACTION},
-    {"go_spot", "Go to saved spot", "Puts your rider back at the saved spot.", SSX_CHEAT_ACTION},
-    {"hide_hud", "Hide race display", nullptr, SSX_CHEAT_TOGGLE},
-    {"hide_sky", "Hide sky", nullptr, SSX_CHEAT_TOGGLE},
-    {"hide_trails", "Hide board trails", nullptr, SSX_CHEAT_TOGGLE},
-    {"hide_glow", "Hide light glow", nullptr, SSX_CHEAT_TOGGLE},
-    {"hide_reflections", "Hide course reflections", nullptr, SSX_CHEAT_TOGGLE},
-    {"hide_rider_shine", "Hide rider shine", nullptr, SSX_CHEAT_TOGGLE},
-    {"hide_sparkles", "Hide snow sparkles", nullptr, SSX_CHEAT_TOGGLE},
-    {"hide_shadows", "Hide shadows", nullptr, SSX_CHEAT_TOGGLE},
-    {"hide_lightmaps", "Hide light maps", nullptr, SSX_CHEAT_TOGGLE},
+    {"unlimited_boost", "Unlimited boost", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatRider},
+    {"spectral", "Spectral mode", "Ultra Uber: a ghostly rider with endless, much faster boost.", SSX_CHEAT_TOGGLE, nullptr, kCatRider},
+    {"max_stats", "Full rider stats", "Every stat of your rider at its highest.", SSX_CHEAT_TOGGLE, nullptr, kCatRider},
+    {"quick_recovery", "Quick recovery from wipeouts", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatRider},
+    {"rider_size", "Rider size", nullptr, SSX_CHEAT_CHOICE, kSizes, kCatRider},
+    {"freeze", "Freeze rider", "Holds your rider where they are; everything else carries on.", SSX_CHEAT_TOGGLE, nullptr, kCatRider},
+    {"others_size", "Computer riders' size", nullptr, SSX_CHEAT_CHOICE, kSizes, kCatOthers},
+    {"freeze_others", "Freeze computer riders", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatOthers},
+    {"save_spot", "Save this spot", "Remembers where your rider is and which way they face.", SSX_CHEAT_ACTION, nullptr, kCatPlaces},
+    {"go_spot", "Go to saved spot", "Puts your rider back at the saved spot.", SSX_CHEAT_ACTION, nullptr, kCatPlaces},
+    {"sky", "Sky", "Takes a moment to load.", SSX_CHEAT_CHOICE, kSkies, kCatLooks},
+    {"hide_hud", "Hide race display", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
+    {"hide_sky", "Hide sky", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
+    {"hide_trails", "Hide board trails", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
+    {"hide_glow", "Hide light glow", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
+    {"hide_reflections", "Hide course reflections", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
+    {"hide_rider_shine", "Hide rider shine", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
+    {"hide_sparkles", "Hide snow sparkles", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
+    {"hide_shadows", "Hide shadows", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
+    {"hide_lightmaps", "Hide light maps", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
 };
 
 // Set by the host's thread while the game waits in present; read by the game's after its next update.

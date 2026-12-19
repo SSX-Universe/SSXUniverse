@@ -62,6 +62,7 @@ public:
     std::string note;
     bool toggle = false;
     std::vector<std::string> choices;  // a choice: its labels (else empty)
+    std::string category;              // the heading it is listed under, or empty
   };
   std::vector<Cheat> Cheats() const;
   int GetCheat(const std::string& key) const;

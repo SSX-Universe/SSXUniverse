@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 9u
+#define SSX_HOST_API_VERSION 10u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -284,6 +284,7 @@ typedef struct SsxCheat {
     const char* note;   /* a line saying what it does, or null */
     uint32_t kind;      /* SsxCheatKind */
     const char* const* choices; /* SSX_CHEAT_CHOICE: what can be chosen (UTF-8), ending in a null; else null */
+    const char* category; /* the heading it is listed under (UTF-8; those of one category come together), or null */
 } SsxCheat;
 
 #define SSX_RUN_STILL_BUSY (-1000)

@@ -268,6 +268,7 @@ std::vector<GameSession::Cheat> GameSession::Cheats() const {
       for (const char* const* choice = c.choices; choice && *choice; ++choice) cheat.choices.push_back(*choice);
       if (cheat.choices.empty()) continue;
     }
+    if (c.category) cheat.category = c.category;
     list.push_back(std::move(cheat));
   }
   return list;

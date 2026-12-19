@@ -602,7 +602,7 @@ int Run(Options opt) {
       std::vector<launcher::GameCheat> cheats;
       for (const host::GameSession::Cheat& c : game->Cheats()) {
         const int value = c.toggle || !c.choices.empty() ? game->GetCheat(c.key) : 0;
-        cheats.push_back({c.key, c.label, c.note, c.toggle, c.toggle && value != 0, c.choices, value});
+        cheats.push_back({c.key, c.label, c.note, c.toggle, c.toggle && value != 0, c.choices, value, c.category});
       }
       app.OpenGameMenu(gameEntry >= 0 && gameEntry < static_cast<int>(entries.size())
                            ? entries[static_cast<size_t>(gameEntry)].name

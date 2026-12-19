@@ -55,6 +55,10 @@ inline Color IconColor(const ui::Theme& theme, float hot) { return theme.Ink(0.8
 // An X button, as in the top-right corner of the main screen.
 bool CloseButton(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& rect);
 
+// A heading over a group of rows, with a line to the end of `width`. It takes kHeadingHeight of the list.
+inline constexpr float kHeadingHeight = 62.0f;
+void DrawHeading(const ScreenFrame& f, const ui::Theme& theme, float x, float y, float width, std::string_view text);
+
 // Small dim line of text, used for notes under a settings page. Shrunk if the screen ends first.
 void DrawNote(const ScreenFrame& f, const ui::Theme& theme, float x, float y, std::string_view text);
 

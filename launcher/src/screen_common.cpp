@@ -1,5 +1,7 @@
 #include "screen_common.h"
 
+#include <string>
+
 #include <algorithm>
 #include <cmath>
 
@@ -131,6 +133,19 @@ bool CloseButton(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, 
   f.canvas.DrawLine(ctr + Vec2(-10 * s, -10 * s), ctr + Vec2(10 * s, 10 * s), 4 * s, IconColor(theme, hot));
   f.canvas.DrawLine(ctr + Vec2(-10 * s, 10 * s), ctr + Vec2(10 * s, -10 * s), 4 * s, IconColor(theme, hot));
   return ia.clicked;
+}
+
+void DrawHeading(const ScreenFrame& f, const ui::Theme& theme, float x, float y, float width, std::string_view text) {
+  std::string upper(text);
+  for (char& c : upper) {
+    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+  }
+  const float px = 30 * f.s;
+  const float left = (x + 4) * f.s;
+  const float centre = (y + kHeadingHeight - 26) * f.s;
+  f.canvas.DrawTextBaseline(theme.fontBold, px, Vec2(left, f.CapBaseline(theme.fontBold, px, centre)), theme.accent, upper);
+  const float lineX = left + f.canvas.MeasureText(theme.fontBold, px, upper) + 16 * f.s;
+  f.canvas.FillRect(Rect(lineX, centre - f.s, (x + width) * f.s - lineX, 2 * f.s), theme.Ink(0.12f));
 }
 
 void DrawNote(const ScreenFrame& f, const ui::Theme& theme, float x, float y, std::string_view text) {
