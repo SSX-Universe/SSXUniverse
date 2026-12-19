@@ -51,6 +51,7 @@ and once checked in the game it moves to "Done" at the bottom.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
+| Performance | Frame rate seems lower than before | open | Reported by the owner on 2026-12-19 with the release of 3ef1a9a. Fast test runs were using the machine at the time, so measure with nothing else running: uncapped, against b598972, then with Rider detail on Original (High draws six full riders at any distance). Culling (under Rendering accuracy) should win back far more. |
 | Performance | Look each model's decoded strips up once, not on every draw | open | Small win: about 10% of the game's main thread (decode_chain's table and the strip recount in draw_chain, graphics_model.cpp). |
 | Performance | Work out rider models on the other cores too | open | Small win: about 4% of the main thread (draw_chain in graphics_char.cpp, as add_vertex_job does for scenery). |
 | Memory | Consider a well-known allocator | open | Suggested by the owner. The game's heap is the port's own first-fit allocator over a fixed 192 MB (port/game/dynamicmem_native.cpp); mimalloc (MIT) could replace it over the same address space, as the game's references are 32-bit offsets into it. It wouldn't have caught the leak or the overrun found on 2026-12-19 (the memory check does that), but it resists fragmentation and has no fixed size. |
