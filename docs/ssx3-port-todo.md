@@ -25,6 +25,7 @@ and once checked in the game it moves to "Done" at the bottom.
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Rendering | Compare all rendering with the PS2 and close the gaps, with enhancements | doing | Pass by pass against what retail queued for the GS and VU1. Course reflections and sparkles are in; the open rendering items below are the rest found so far. |
+| Rendering | The lightning flash on Intimidator is too fast and doesn't fill a wide screen | open | Reported by the owner. |
 | Rendering | Trails don't match the PS2 | open | Reported by the owner; which part looks wrong isn't noted yet. Compare the board trail with the PS2's own code: shape, width, fade, colour and how it sits on the snow. Two earlier trail faults (clipping, showing through patches) are under Done. |
 
 ### Improvements and new features
