@@ -3459,7 +3459,7 @@ index 2c454c5..8b8ea22 100644
              float maxAngle = TimeWarp * deg2rad(80.0f);
              if (getControlState() == CS_Spin && isAirAdjusting(RiderHandler->AirAdjSpin)) {
 diff --git a/src/ai/motion/groundmotion.cpp b/src/ai/motion/groundmotion.cpp
-index 061289d..141181c 100644
+index 061289d..3970e0d 100644
 --- a/src/ai/motion/groundmotion.cpp
 +++ b/src/ai/motion/groundmotion.cpp
 @@ -73,7 +73,7 @@ void cGroundMotion::gainFocus(eMotionState prev)
@@ -3568,15 +3568,19 @@ index 061289d..141181c 100644
      if (turn != 0.0f) {
          rotateOrientation(GroundNormal, turn);
      }
-@@ -517,7 +517,7 @@ void cGroundMotion::step()
+@@ -517,9 +517,9 @@ void cGroundMotion::step()
      if (SurfaceType != 2 && SurfaceType != 3 && SurfaceType != 13) {
          float into = relVel * GroundNormal;
          float oldSpeed = ~relVel;
 -        t4Vector bounce = GroundNormal * (into * -0.4f);
+-        if (bounce.z < -40.0f) {
+-            bounce.z = -40.0f;
 +        t4Vector bounce = GroundNormal * (into * -tickPart(0.4f));
-         if (bounce.z < -40.0f) {
-             bounce.z = -40.0f;
++        if (bounce.z < tickStep(-40.0f)) {
++            bounce.z = tickStep(-40.0f);
          }
+         relVel += bounce;
+         float newSpeed = ~relVel;
 @@ -541,7 +541,7 @@ void cGroundMotion::step()
              float sine = ~axis;
              if (sine > 0.001f) {
@@ -3595,7 +3599,21 @@ index 061289d..141181c 100644
          if (ChatterTime >= deg2rad(360.0f)) {
              ChatterTime -= deg2rad(360.0f);
          }
-@@ -630,17 +630,17 @@ void cGroundMotion::loseFocus(eMotionState next)
+@@ -606,7 +606,13 @@ void cGroundMotion::resolve()
+         setMotionState(MS_Air);
+         gSSXAudio->Lift(this);
+     }
++#ifdef SSX3_PORT
++    // PORT: the new normal's weight per 60 Hz update is a third (0.5 / 1.5).
++    const float part = tickPart(1.0f / 3.0f);
++    DampGroundNormal = !(DampGroundNormal + GroundNormal * (port_tick_hz == 60 ? 0.5f : part / (1.0f - part)));
++#else
+     DampGroundNormal = !(DampGroundNormal + GroundNormal * 0.5f);
++#endif
+     float speed = ~Velocity;
+     if (TerminalVelocity < speed) {
+         Velocity *= TerminalVelocity / speed;
+@@ -630,17 +636,17 @@ void cGroundMotion::loseFocus(eMotionState next)
      {
          cRider* rider = this;
          rider->BoardAlign.Terminus = 0.0f;
