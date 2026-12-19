@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ssx/online/vec3.h"
+#include "ssx/online/course.h"
 
 namespace ssx::online {
 
@@ -28,8 +28,8 @@ struct FreeCameraInput {
 // A camera that flies anywhere, for looking at a course.
 class FreeCamera {
 public:
-  // Puts it behind and above a place, looking along `direction`.
-  void LookFrom(Vec3 place, Vec3 direction);
+  // Puts it behind and above a place, looking along `direction`, and closer if something in `mesh` is in between.
+  void LookFrom(Vec3 place, Vec3 direction, const CourseMesh& mesh);
   void Update(const FreeCameraInput& input, float dt);
   // Turns it at once, in radians (a mouse).
   void Turn(float right, float up);

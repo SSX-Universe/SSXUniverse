@@ -122,7 +122,7 @@ OnlineView::State OnlineView::Update(float dt) {
     if (ok_ && renderer_.SetCourse(course_)) {
       state_ = State::Showing;
       courseName_ = course_.name;
-      camera_.LookFrom(course_.start, course_.startDirection);
+      camera_.LookFrom(course_.start, course_.startDirection, course_.world);
     } else {
       state_ = State::Failed;
       if (error_.empty()) error_ = "The course can't be drawn.";

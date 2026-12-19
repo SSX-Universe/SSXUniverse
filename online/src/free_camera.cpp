@@ -20,11 +20,14 @@ Vec3 CameraView::Forward() const {
 
 Vec3 CameraView::Right() const { return {std::sin(yaw), -std::cos(yaw), 0.0f}; }
 
-void FreeCamera::LookFrom(Vec3 place, Vec3 direction) {
+void FreeCamera::LookFrom(Vec3 place, Vec3 direction, const CourseMesh& mesh) {
   view_.yaw = std::atan2(direction.y, direction.x);
   view_.pitch = -0.1f;
   const Vec3 level = {std::cos(view_.yaw), std::sin(view_.yaw), 0.0f};
-  view_.position = place - level * 5.0f + Vec3{0.0f, 0.0f, 2.5f};
+  const Vec3 above = place + Vec3{0.0f, 0.0f, 2.5f};
+  const Vec3 back = level * -5.0f;
+  const float clear = FirstHit(mesh, above, above + back);
+  view_.position = above + back * (clear < 1.0f ? clear * 0.8f : 1.0f);  // not right up against a hillside
   velocity_ = {};
 }
 

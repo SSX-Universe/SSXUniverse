@@ -58,6 +58,23 @@ bool ValidCourse(const Course& course, std::string* error) {
   return true;
 }
 
+float FirstHit(const CourseMesh& mesh, Vec3 from, Vec3 to) {
+  // Moeller and Trumbore's test, from both sides.
+  const Vec3 line = to - from;
+  float first = 1.0f;
+  for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+    const Vec3 a = mesh.vertices[mesh.indices[i]].position;
+    const Vec3 ab = mesh.vertices[mesh.indices[i + 1]].position - a, ac = mesh.vertices[mesh.indices[i + 2]].position - a;
+    const Vec3 p = Cross(line, ac);
+    const float det = Dot(ab, p);
+    if (std::abs(det) < 1e-8f) continue;
+    const Vec3 s = from - a, q = Cross(s, ab);
+    const float u = Dot(s, p) / det, v = Dot(line, q) / det, t = Dot(ac, q) / det;
+    if (u >= 0.0f && v >= 0.0f && u + v <= 1.0f && t >= 0.0f && t < first) first = t;
+  }
+  return first;
+}
+
 std::string_view ContentGame(std::string_view id) {
   const size_t slash = id.find('/');
   return slash == std::string_view::npos ? std::string_view{} : id.substr(0, slash);

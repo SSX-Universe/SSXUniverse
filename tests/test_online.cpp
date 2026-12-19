@@ -88,7 +88,17 @@ SSX_TEST(ContentIdsNameTheirGame) {
 
 SSX_TEST(FreeCameraFliesWhereItLooks) {
   FreeCamera camera;
-  camera.LookFrom({100, 50, 10}, {0, 1, 0});
+  // A wall across the way back keeps it on this side.
+  CourseMesh wall;
+  for (const Vec3 corner : {Vec3{0, 48, 0}, Vec3{200, 48, 0}, Vec3{100, 48, 100}}) wall.vertices.push_back({.position = corner});
+  wall.indices = {0, 1, 2};
+  CHECK(Near(FirstHit(wall, {100, 50, 10}, {100, 46, 10}), 0.5f));
+  CHECK_EQ(FirstHit(wall, {100, 50, 10}, {100, 49, 10}), 1.0f);
+  CHECK_EQ(FirstHit(wall, {100, 50, 110}, {100, 46, 110}), 1.0f);
+  camera.LookFrom({100, 50, 10}, {0, 1, 0}, wall);
+  CHECK(camera.View().position.y > 48.0f && camera.View().position.y < 50.0f);
+
+  camera.LookFrom({100, 50, 10}, {0, 1, 0}, {});
   CHECK(camera.View().position.y < 50.0f && camera.View().position.z > 10.0f);  // behind and above
   CHECK(Near(camera.View().Forward().x, 0) && camera.View().Forward().y > 0.9f);
   CHECK(Near(camera.View().Right().x, 1));

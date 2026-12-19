@@ -93,4 +93,8 @@ struct Course {
 // takes only courses that pass.
 bool ValidCourse(const Course& course, std::string* error = nullptr);
 
+// How far along the line from `from` to `to` its first triangle is, 0 to 1; 1 if nothing is in the way. Looks at every
+// triangle, so it is for once in a while, not for every frame.
+float FirstHit(const CourseMesh& mesh, Vec3 from, Vec3 to);
+
 }  // namespace ssx::online
