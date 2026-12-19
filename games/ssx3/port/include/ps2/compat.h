@@ -78,6 +78,7 @@ static inline auto ps2_max(A a, B b) -> typename std::decay<decltype(a > b ? a :
 // C-style spelling for .c units and macros: a pointer's reference, and the pointer an int references.
 #define PS2_PTR2INT(p) ((int)ps2_encode((const void*)(p)))
 #define PS2_PTR2UINT(p) ((unsigned int)ps2_encode((const void*)(p)))
-#define PS2_INT2PTR(type, v) ((type)ps2_decode((uint32_t)(v)))
+// Only for 4-byte values: given a pointer by mistake, the address would be cut in two, so that does not compile.
+#define PS2_INT2PTR(type, v) ((type)ps2_decode((uint32_t)(v) + 0 * (uint32_t)sizeof(char[sizeof(v) <= 4 ? 1 : -1])))
 
 #endif // PS2_COMPAT_H

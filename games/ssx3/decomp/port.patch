@@ -7485,7 +7485,7 @@ index 9faa684..e6762e2 100644
 -
 -
 diff --git a/src/dirtysock/dirtyelf.c b/src/dirtysock/dirtyelf.c
-index c77c431..b3d4df5 100644
+index c77c431..1c771dd 100644
 --- a/src/dirtysock/dirtyelf.c
 +++ b/src/dirtysock/dirtyelf.c
 @@ -73,9 +73,9 @@ void _DirtyElfRelocateSection(DirtyElfT* elf, const char* name, const char* relN
@@ -7506,7 +7506,7 @@ index c77c431..b3d4df5 100644
      if (elf->symbols != 0 && elf->strings != 0) {
          // Indexed in integer arithmetic: symbols + index changes the register allocation.
 -        symbol = (DirtyElfSymbolT*)(index * sizeof(DirtyElfSymbolT) + (int)elf->symbols);
-+        symbol = PS2_INT2PTR(DirtyElfSymbolT*, (index * sizeof(DirtyElfSymbolT) + PS2_PTR2INT(elf->symbols)));
++        symbol = &((DirtyElfSymbolT*)elf->symbols)[index]; // PORT: plain indexing
          strcpy(name, elf->strings + symbol->name);
          address = elf->image + _DirtyElfGetSectionOffset(elf, symbol->shndx) + symbol->value;
      }
@@ -11050,7 +11050,7 @@ index 3910256..8417b72 100644
  
      // Whether the sphere reaches the plane through point with this normal; dist is the centre's distance from it.
 diff --git a/src/lib/ioprpc/ioprpc.c b/src/lib/ioprpc/ioprpc.c
-index 3f7a512..3025d53 100644
+index 3f7a512..3546d1e 100644
 --- a/src/lib/ioprpc/ioprpc.c
 +++ b/src/lib/ioprpc/ioprpc.c
 @@ -35,8 +35,8 @@ void IopRpcInit()
@@ -11059,7 +11059,7 @@ index 3f7a512..3025d53 100644
      func_00426B48(&_IopRpc_Client2, 0x237, 0);
 -    _IopRpc_pRecv = (int*)(((unsigned int)_IopRpc_RecvBuf & 0x0FFFFFFF) | 0x20000000); // the uncached address
 -    IopRpcCall(0, (int)_IopRpc_pRecv, 0, _IopRpc_RecvData, 0x80);
-+    _IopRpc_pRecv = PS2_INT2PTR(int*, _IopRpc_RecvBuf); // PORT: was its uncached address (| 0x20000000)
++    _IopRpc_pRecv = (int*)_IopRpc_RecvBuf; // PORT: was its uncached address (| 0x20000000)
 +    IopRpcCall(0, PS2_PTR2INT(_IopRpc_pRecv), 0, _IopRpc_RecvData, 0x80);
  }
  
@@ -11632,7 +11632,7 @@ index 41df02e..8ffd90c 100644
      return result;
  }
 diff --git a/src/lib/usbkbd/usbkbd.c b/src/lib/usbkbd/usbkbd.c
-index eaa40d9..75f020e 100644
+index eaa40d9..66e4f5c 100644
 --- a/src/lib/usbkbd/usbkbd.c
 +++ b/src/lib/usbkbd/usbkbd.c
 @@ -317,7 +317,7 @@ void UsbKbdUpdate(void)
@@ -11640,7 +11640,7 @@ index eaa40d9..75f020e 100644
  struct tKbRead* UsbKbdFetch(int index)
  {
 -    struct tKbRead* entry = (struct tKbRead*)(index * sizeof(struct tKbRead) + (int)usbkbdstate.UnknownA8);
-+    struct tKbRead* entry = PS2_INT2PTR(struct tKbRead*, (index * sizeof(struct tKbRead) + PS2_PTR2INT(usbkbdstate.UnknownA8)));
++    struct tKbRead* entry = &usbkbdstate.UnknownA8[index]; // PORT: plain indexing
      if (entry->Ready == 1) {
          entry->Ready = 0;
          return &usbkbdstate.UnknownA8[index];
