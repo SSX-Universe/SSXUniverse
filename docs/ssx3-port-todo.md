@@ -22,6 +22,7 @@ and once checked in the game it moves to "Done" at the bottom.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
+| Rendering | Snow particle effects sometimes fail on Ruthless | open | Reported by the owner, seen during the Peak 2 race; not looked at yet. Check whether the effects run out of room (particles or emitters) as a race goes on, and whether the frame rate matters. |
 | Rendering | Compare all rendering with the PS2 and close the gaps, with enhancements | doing | Pass by pass against what retail queued for the GS and VU1. Course reflections and sparkles are in; the open rendering items below are the rest found so far. |
 | Rendering | Trails don't match the PS2 | open | Reported by the owner; which part looks wrong isn't noted yet. Compare the board trail with the PS2's own code: shape, width, fade, colour and how it sits on the snow. Two earlier trail faults (clipping, showing through patches) are under Done. |
 
