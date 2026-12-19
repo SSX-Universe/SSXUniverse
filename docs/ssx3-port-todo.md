@@ -18,6 +18,7 @@ and once checked in the game it moves to "Done" at the bottom.
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Settings | Options with no effect yet | open | Load entire mountain, Quick transport loading and Debug menu are offered (under their own heading) but nothing in the port reads them. |
+| Settings | SSX 3's own option menus give way to the launcher's | open | Asked for by the owner: take the built-in options out of the game's main menu and pause menu, move those the launcher doesn't have yet into it, and have choosing Options in either menu bring up the launcher's menu (as F1 does) instead. |
 | Saving | Auto saving | open | Asked for by the owner: save the player's progress without going through the save menu. When it saves (after an event, on leaving the game) is still to be agreed. |
 | Mods | Bolt outfits saved so that added items don't change them | open | Asked for by the owner, for mod support: a saved outfit must stay the same when mods put more items in the list. Not looked at yet; if the save holds list positions, it needs a lasting id per item, and old saves carried over. |
 | Improvements | Photo mode | open | Asked for by the owner. What it needs (free camera, hiding the HUD, saving a picture) is to be agreed. |
