@@ -8772,7 +8772,7 @@ index 5bbdda9..ef763dd 100644
                      return string;
                  }
 diff --git a/src/fe/fememcard.cpp b/src/fe/fememcard.cpp
-index dbbbb75..dc6d9a0 100644
+index dbbbb75..a5585fc 100644
 --- a/src/fe/fememcard.cpp
 +++ b/src/fe/fememcard.cpp
 @@ -28,7 +28,8 @@
@@ -8785,6 +8785,50 @@ index dbbbb75..dc6d9a0 100644
  char D_004A2030[] = "off";
  char D_004A2038[] = "on";
  
+@@ -193,6 +194,17 @@ void cFEMemCard::onDestroyScreen()
+     cOVState::onDestroyScreen();
+ }
+ 
++#ifdef SSX3_PORT
++// PORT: mixed into the checksum of a replay file's back end data. A saved replay holds addresses that are only right
++// until the game closes, so one from another session fails its check, before anything is loaded, instead of crashing.
++#include <time.h>
++static int portReplaySession()
++{
++    static int session = static_cast<int>(time(0)) | 1;
++    return session;
++}
++#endif
++
+ // Writes the settings, replay or profile file, then shows the memory card manager message.
+ void cFEMemCard::writeStart()
+ {
+@@ -211,6 +223,15 @@ void cFEMemCard::writeStart()
+         int size = cBE::getBE()->getDataSize();
+         mInstance->createReadBuffer(size);
+         cBE::getBE()->writeToData(mInstance->mpStartReadBuffer);
++#ifdef SSX3_PORT
++        {
++            char* stored = mInstance->mpStartReadBuffer + size - 4;
++            int crc;
++            memcpy(&crc, stored, 4);
++            crc ^= portReplaySession();
++            memcpy(stored, &crc, 4);
++        }
++#endif
+         manager->getFileName(kMCFileType_Replay, name, 65);
+         strcpy(replayFormat, "%s-%s%04d");
+         getProductCode(prefix, 256);
+@@ -250,6 +271,9 @@ bool cFEMemCard::callbackReadUpdate(int size)
+             mInstance->mpReadBuffer += cBE::getBE()->getDataSize() - 4;
+             int savedCrc = 0;
+             memcpy(&savedCrc, mInstance->mpReadBuffer, 4);
++#ifdef SSX3_PORT
++            savedCrc ^= portReplaySession();
++#endif
+             mInstance->mpReadBuffer += 4;
+             if (crc != savedCrc) {
+                 cBESaveInterface* save = static_cast<cBESaveInterface*>(cBE::getBE()->getInterface(kInt_Save));
 diff --git a/src/fe/fepopup.cpp b/src/fe/fepopup.cpp
 index 4e275b7..1f58952 100644
 --- a/src/fe/fepopup.cpp
