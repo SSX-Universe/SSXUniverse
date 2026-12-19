@@ -3885,7 +3885,7 @@ index 8e74674..560ec52 100644
      virtual void getControlCmd(tControlCmd& cmd);
      // cRider slots 16 to 19 (PS2 only; empty on cRider): the pad rumble.
 diff --git a/src/ai/rider.cpp b/src/ai/rider.cpp
-index 7b2b3f0..478edcf 100644
+index 7b2b3f0..3dddf82 100644
 --- a/src/ai/rider.cpp
 +++ b/src/ai/rider.cpp
 @@ -62,7 +62,8 @@
@@ -3976,6 +3976,15 @@ index 7b2b3f0..478edcf 100644
      } else if (UberStateSec > 0.0f) {
          UberStateSec = rateslide(UberStateSec, step);
          if (UberStateSec == 0.0f) {
+@@ -1314,7 +1317,7 @@ void cRider::updateAnimSpeeds()
+         RiderAnim->getCurrentAnimSequence(kSEQR_LegsRel2nd)->TimeScale = timeScale;
+     }
+ 
+-    if (AITick() % 6 != AIIndex) {
++    if (AITick() % 6 != AIIndex % 6) { // PORT: the riders past the sixth too
+         return;
+     }
+ 
 @@ -1432,9 +1435,9 @@ void cRider::updateLegIK()
      if (category == kANCAT_Uber || category == kANCAT_UberGrind || category == kANCAT_WHitNoBoard ||
          category == kANCAT_WHitLoseBoard || category == kANCAT_WTumbleNoBoard || category == kANCAT_WSlideNoBoard ||
