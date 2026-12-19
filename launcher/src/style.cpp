@@ -104,6 +104,30 @@ std::string ReadStyleName(const std::string& dir) {
   return name;
 }
 
+StyleSounds ReadStyleSounds(const std::string& dir) {
+  constexpr std::pair<std::string_view, ui::Cue> kCues[] = {
+      {"move", ui::Cue::Move}, {"change", ui::Cue::Change}, {"accept", ui::Cue::Accept}, {"back", ui::Cue::Back}};
+  StyleSounds out;
+  ForEachLine(dir, [&](std::string_view key, std::string_view value) {
+    if (key != "sound" && key != "music") return;
+    Words w = Split(value);
+    StyleSound* target = key == "music" ? &out.music : nullptr;
+    if (!target && !w.empty()) {
+      for (const auto& [name, cue] : kCues) {
+        if (w[0] == name) target = &out.cues[static_cast<int>(cue)];
+      }
+      w.erase(w.begin());
+    }
+    float gain = 0.0f;
+    if (!target || w.size() != 2 || !PlainFileName(w[0]) || !ParseNumber(w[1], gain)) {
+      log::Warn("{}: unusable '{}'", dir, key);
+      return;
+    }
+    *target = {platform::JoinPath(dir, std::string(w[0])), std::clamp(gain, 0.0f, 2.0f)};
+  });
+  return out;
+}
+
 ui::Theme LoadStyle(const std::string& dir, const ui::Theme& base, render::FontAtlas& fonts) {
   ui::Theme t = base;
   auto backdrop = std::make_shared<ui::Backdrop>();

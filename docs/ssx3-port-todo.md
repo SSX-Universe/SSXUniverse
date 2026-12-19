@@ -19,7 +19,6 @@ and once checked in the game it moves to "Done" at the bottom.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Launcher | Menu sounds and music for launcher styles | open | Left out of the first version of styles: the launcher has no sound of its own yet. |
 | Settings | Options with no effect yet | open | Load entire mountain, Quick transport loading and Debug menu are offered (under their own heading) but nothing in the port reads them. |
 | Saving | Auto saving | open | Asked for by the owner: save the player's progress without going through the save menu. When it saves (after an event, on leaving the game) is still to be agreed. |
 | Mods | Bolt outfits saved so that added items don't change them | open | Asked for by the owner, for mod support: a saved outfit must stay the same when mods put more items in the list. Not looked at yet; if the save holds list positions, it needs a lasting id per item, and old saves carried over. |
@@ -52,6 +51,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Launcher | Menu sounds and music for launcher styles | The SSX 3 style plays the game's main menu song and its menu sounds, made at install from the player's disc. The music fades out for a game and carries on after it. Settings > Audio has their volumes, and Mute when in background now works, for games too. The song was compared with a recording of the game's own menu: the same order, mix and level. The install updates itself at the next start. |
 | Menus | Hide Online in the SSX 3 menu | FE.LUI is patched at install: the main menu lists only Single Event, Conquer the Mountain, Multi Play and Previews, and the highlight wraps past the last. The install updates itself at the next start. |
 | Settings | Mirror mode | Settings > Games > SSX 3, also from the F1 menu. Every course is shown left for right, with the steering, spins, rail balance, punches and stereo sound swapped to match; the HUD and menus aren't. The race underneath is the same, so a replay plays either way. Checked by screenshot in wide and split screen races. Signs in the course read backwards. |
 | Cheats | Cheats in categories | The F1 menu's Cheats page lists them under Your rider, Computer riders, Places and Look. The headings come from the game's module. |

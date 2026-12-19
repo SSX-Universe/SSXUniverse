@@ -48,6 +48,8 @@ public:
               std::string settingsPath, InstallController* installer = nullptr);
 
   AppResult Update(ui::Context& ui, render::Canvas& canvas);
+  // The folder of the launcher style in use, for its sounds (empty: the launcher's own look).
+  const std::string& StyleDir() const { return styleDir_; }
 
   // A file was dragged onto the window (or passed with --install).
   void OnFileDropped(const std::string& path);
@@ -96,6 +98,9 @@ public:
   bool SaveIfChanged();
 
 private:
+  AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
+  GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
+
   enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message };
   struct Dialog {
     DialogKind kind = DialogKind::None;
@@ -124,6 +129,7 @@ private:
   ui::Theme theme_;
   ui::Theme baseTheme_;                              // the launcher's own look
   std::unordered_map<std::string, ui::Theme> styles_;  // loaded so far, by folder
+  std::string styleDir_;                             // the one in use
   std::string styleState_;                           // what theme_ was chosen from
   LauncherScreen main_;
   SettingsScreen settingsScreen_;

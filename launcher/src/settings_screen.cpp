@@ -289,7 +289,7 @@ void SettingsScreen::DrawAudio(Frame& f, AudioSettings& a) {
   if (ui::ButtonRow(ui, c, theme_, ui::HashId("aud_reset"), f.Row(5), "Reset audio settings", "Reset")) a = AudioSettings{};
 
   detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(6),
-                   "Audio output is not built yet. These values are saved and will apply once it is.");
+                   "Music and Sound effects are for the launcher's own menus, with a style that has them. Games follow the master volume.");
 }
 
 void SettingsScreen::DrawControls(Frame& f, ControlSettings& ctl) {

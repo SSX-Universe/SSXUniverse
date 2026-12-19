@@ -55,6 +55,8 @@ public:
   virtual std::vector<DisplayMode> GetDisplayModes() const = 0;
   // How often the window's display refreshes now, in whole Hz (59.94 gives 60); 0 if unknown.
   virtual int GetRefreshRate() const = 0;
+  // Whether it is the one the player is using (it takes the keyboard).
+  virtual bool HasFocus() const = 0;
   // Size of the desktop on the window's display, in pixels.
   virtual void GetDesktopSize(int& width, int& height) const = 0;
   // Windowed: `width` x `height` window. Borderless: covers the desktop, size ignored.

@@ -1,5 +1,7 @@
 #include "ssx/games/common/ea_big.h"
 
+#include <algorithm>
+
 namespace ssx::games::common {
 namespace {
 
@@ -15,8 +17,9 @@ char Fold(char c) {
 
 }  // namespace
 
-bool ReadBigArchive(std::span<const u8> d, std::vector<BigMember>& out, std::string* error) {
+bool ReadBigArchive(std::span<const u8> d, std::vector<BigMember>& out, std::string* error, u64 archiveSize) {
   out.clear();
+  archiveSize = std::max<u64>(archiveSize, d.size());
   auto fail = [&](const char* why) {
     if (error) *error = why;
     out.clear();
@@ -42,8 +45,8 @@ bool ReadBigArchive(std::span<const u8> d, std::vector<BigMember>& out, std::str
     ++at;  // NUL
     // BIGF4.cs skips zero offsets and paths with '*' (placeholders).
     if (m.offset == 0 || m.path.find('*') != std::string::npos) continue;
-    if (static_cast<u64>(m.offset) + m.size > d.size()) continue;
-    m.compressed = m.size >= 2 && d[m.offset] == 0x10 && d[m.offset + 1] == 0xFB;
+    if (static_cast<u64>(m.offset) + m.size > archiveSize) continue;
+    m.compressed = m.size >= 2 && u64{m.offset} + 2 <= d.size() && d[m.offset] == 0x10 && d[m.offset + 1] == 0xFB;
     out.push_back(std::move(m));
   }
   return true;

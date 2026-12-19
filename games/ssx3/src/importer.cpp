@@ -265,7 +265,8 @@ public:
   //   9: the launcher style (art/style), from the menus' textures and font.
   //   10: the launcher style's pages are greyer.
   //   11: no Online in the main menu (FE.LUI).
-  int ImporterVersion() const override { return 11; }
+  //   12: the launcher style has the menus' sounds and music.
+  int ImporterVersion() const override { return 12; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry& e) { return e.path != "PAD0.000" && e.path != "PAD1.000"; })) {

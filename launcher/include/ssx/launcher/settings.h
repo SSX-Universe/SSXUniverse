@@ -61,7 +61,8 @@ struct DisplaySettings {
   bool operator==(const DisplaySettings&) const = default;
 };
 
-// Volumes are percentages. Stored now; there is no audio output yet.
+// Volumes are percentages. Master is for everything, a game included; music and effects are the launcher's own so far (a
+// launcher style's menu music and sounds), and nothing uses voice yet.
 struct AudioSettings {
   int master = 80;
   int music = 70;

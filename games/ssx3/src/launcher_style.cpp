@@ -1,10 +1,14 @@
 #include "launcher_style.h"
 
 #include "ssx/core/log.h"
+#include "ssx/core/sound.h"
+#include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_shape.h"
+#include "ssx/games/common/ea_sound.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
+#include <algorithm>
 #include <format>
 #include <vector>
 
@@ -63,6 +67,19 @@ bool ReadDiscFile(install::ImportContext& ctx, const char* path, std::vector<u8>
   return entry && entry->size <= (16u << 20) && ctx.image.ReadFile(*entry, bytes);
 }
 
+// Part of a file in one of the disc's archives, without reading the rest (the music's are 450 MB each).
+bool ReadArchived(install::ImportContext& ctx, const char* archive, const char* name, u64 offset, size_t size, std::vector<u8>& bytes) {
+  const vfs::IsoEntry* entry = ctx.image.Find(archive);
+  if (!entry) return false;
+  std::vector<u8> head(std::min<size_t>(entry->size, 64u << 10));
+  std::vector<common::BigMember> members;
+  if (!ctx.image.ReadFileRange(*entry, 0, head.data(), head.size()) || !common::ReadBigArchive(head, members, nullptr, entry->size)) return false;
+  const common::BigMember* member = common::FindBigMember(members, name);
+  if (!member || offset > member->size) return false;
+  bytes.resize(std::min<u64>(size, member->size - offset));
+  return ctx.image.ReadFileRange(*entry, member->offset + offset, bytes.data(), bytes.size());
+}
+
 bool Write(const std::string& dir, const char* name, std::string_view bytes) {
   return platform::WriteFile(platform::JoinPath(dir, name), bytes);
 }
@@ -70,6 +87,71 @@ bool Write(const std::string& dir, const char* name, std::string_view bytes) {
 bool WritePicture(const std::string& dir, const char* name, const Image& image) {
   const std::vector<u8> tga = EncodeTga(image);
   return Write(dir, name, std::string_view(reinterpret_cast<const char*>(tga.data()), tga.size()));
+}
+
+// The main menu's music: what the game plays there, found by watching it read and record its output on the NTSC-U disc.
+// The song is in pieces of 1.92 seconds, of which the menu plays these three runs, one after the other, over and over.
+struct MusicRun {
+  u64 offset;  // in charsel.mus
+  int pieces;
+};
+constexpr MusicRun kMenuMusic[] = {{23630720, 32}, {36393856, 8}, {39584640, 16}};
+constexpr u32 kPieceFrames = 61440;
+
+// Its six channels are front left, centre, front right, the rears and the bass, which the game's stereo leaves out.
+bool WriteMusic(install::ImportContext& ctx, const std::string& dir, const char* name) {
+  common::EaSound song;
+  std::vector<u8> bytes;
+  for (const MusicRun& run : kMenuMusic) {
+    if (ctx.cancel) return false;
+    if (!ReadArchived(ctx, "DATA/AUDIO/MUSIC2.BIG", "data/audio/charsel.mus", run.offset, static_cast<size_t>(run.pieces) * (256u << 10), bytes)) return false;
+    size_t at = 0;
+    for (int i = 0; i < run.pieces; ++i) {
+      if (!common::ReadEaStream(bytes, at, song)) return false;
+    }
+  }
+  if (song.channels.size() != 6 || song.channels[0].size() != size_t{kPieceFrames} * 56) return false;
+  Sound mix{song.rate, 2, {}};
+  mix.samples.reserve(song.channels[0].size() * 2);
+  for (size_t i = 0; i < song.channels[0].size(); ++i) {
+    const float centre = song.channels[1][i] * 0.7071f;
+    for (const int side : {0, 1}) {
+      const float v = (song.channels[side ? 2 : 0][i] + song.channels[side ? 4 : 3][i] + centre) * 0.68f;  // the level as recorded
+      mix.samples.push_back(static_cast<i16>(std::clamp(v, -32768.0f, 32767.0f)));
+    }
+  }
+  const std::vector<u8> wav = EncodeWav(mix);
+  return Write(dir, name, std::string_view(reinterpret_cast<const char*>(wav.data()), wav.size()));
+}
+
+// The menus' sounds (cSSXAudio::MenuSound in the decomp; up and down and left and right have one and the same), with the
+// style's lines for them. The gain puts them beside the music as in the game.
+struct MenuSound {
+  u32 index;  // in SSX3Menu.bnk
+  const char* file;
+  std::vector<const char*> cues;
+};
+
+std::string ExtractSounds(install::ImportContext& ctx, const std::string& dir) {
+  std::string lines;
+  std::vector<u8> bank;
+  if (ReadArchived(ctx, "DATA/AUDIO/AUDIO.BIG", "data/audio/SSX3Menu.bnk", 0, 4u << 20, bank)) {
+    for (const MenuSound& m : {MenuSound{1, "move.wav", {"move", "change"}}, MenuSound{3, "accept.wav", {"accept"}}, MenuSound{4, "back.wav", {"back"}}}) {
+      common::EaSound sound;
+      if (!common::ReadEaBankSound(bank, m.index, sound)) continue;
+      Sound out{sound.rate, static_cast<int>(sound.channels.size()), {}};
+      for (size_t i = 0; i < sound.channels[0].size(); ++i) {
+        for (const std::vector<i16>& c : sound.channels) out.samples.push_back(c[i]);
+      }
+      const std::vector<u8> wav = EncodeWav(out);
+      if (!Write(dir, m.file, std::string_view(reinterpret_cast<const char*>(wav.data()), wav.size()))) continue;
+      for (const char* cue : m.cues) lines += std::format("sound = {} {} {:.2f}\n", cue, m.file, sound.volume * 0.8f);
+    }
+  }
+  if (lines.empty()) log::Warn("SSX 3: launcher style: no menu sounds");
+  if (WriteMusic(ctx, dir, "music.wav")) lines += "music = music.wav 1.0\n";
+  else log::Warn("SSX 3: launcher style: no menu music");
+  return lines;
 }
 
 }  // namespace
@@ -128,7 +210,7 @@ void ExtractStyle(install::ImportContext& ctx) {
     }
   }
 
-  std::string style = kStyle;
+  std::string style = kStyle + ExtractSounds(ctx, dir);
   Image sheet;
   std::string glyphs;
   if (ReadDiscFile(ctx, "DATA/FONTS/FEFONT.SFN", bytes) && ReadStyleFont(bytes, sheet, glyphs) && WritePicture(dir, "font.tga", sheet)) {

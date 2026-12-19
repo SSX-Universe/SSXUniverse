@@ -64,6 +64,7 @@ void Context::BeginFrame(const InputFrame& input, Vec2 screenSize, float scale, 
   links_.clear();
   prevFocusables_.swap(focusables_);
   focusables_.clear();
+  cue_ = Cue::None;
   capturedLeft_ = false;
   capturedRight_ = false;
 
@@ -92,6 +93,7 @@ void Context::BeginFrame(const InputFrame& input, Vec2 screenSize, float scale, 
     // Nothing valid is focused: the first press only establishes focus.
     if (defaultFocus_ != kNoWidget && Contains(prevFocusables_, defaultFocus_)) focus_ = defaultFocus_;
     else if (!prevFocusables_.empty()) focus_ = prevFocusables_.front().id;
+    if (focus_ != kNoWidget) AddCue(Cue::Move);
     return;
   }
 
@@ -113,7 +115,10 @@ void Context::BeginFrame(const InputFrame& input, Vec2 screenSize, float scale, 
       if (link.from == focus_ && link.dir == dir && Contains(prevFocusables_, link.to)) next = link.to;
     }
     if (next == kNoWidget) next = FindNeighbor(prevFocusables_, focus_, dir);
-    if (next != kNoWidget) focus_ = next;
+    if (next != kNoWidget) {
+      focus_ = next;
+      AddCue(Cue::Move);
+    }
   }
 }
 
@@ -148,7 +153,9 @@ Interaction Context::Interact(WidgetId id, Rect rect, InteractFlags flags) {
   if (r.focused && HasFlag(flags, InteractFlags::CaptureHorizontal)) {
     r.navLeft = capturedLeft_;
     r.navRight = capturedRight_;
+    if (r.navLeft || r.navRight) AddCue(Cue::Change);
   }
+  if (r.clicked && !noFocus) AddCue(Cue::Accept);
   return r;
 }
 

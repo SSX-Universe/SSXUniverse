@@ -91,6 +91,7 @@ void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
 
   std::vector<StyleChoice> choices;
   const ui::Theme* theme = &baseTheme_;
+  styleDir_.clear();
   for (const GameEntry& e : main_.Entries()) {
     if (e.artDir.empty()) continue;
     const std::string dir = platform::JoinPath(e.artDir, install::kArtStyleDir);
@@ -101,6 +102,7 @@ void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
     auto it = styles_.find(dir);  // kept: its letters stay in the font atlas
     if (it == styles_.end()) it = styles_.emplace(dir, LoadStyle(dir, baseTheme_, fonts)).first;
     theme = &it->second;
+    styleDir_ = dir;
   }
   settingsScreen_.SetStyles(std::move(choices));
   theme_ = *theme;
@@ -111,6 +113,11 @@ void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
 }
 
 GameMenuAction LauncherApp::UpdateGameMenu(ui::Context& ui, render::Canvas& canvas) {
+  if (ui.Input().navCancel) ui.AddCue(ui::Cue::Back);  // it always leads somewhere here
+  return UpdateGameMenuScreens(ui, canvas);
+}
+
+GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas) {
   RefreshStyle(canvas.Fonts());
   if (gameMenuSettings_) {
     if (focusOnEnter_) {
@@ -422,6 +429,14 @@ void LauncherApp::OnFileDropped(const std::string& path) {
 // Frame
 // ---------------------------------------------------------------------------
 AppResult LauncherApp::Update(ui::Context& ui, render::Canvas& canvas) {
+  const Screen screen = screen_;
+  const DialogKind dialog = dialog_.kind;
+  const AppResult result = UpdateScreens(ui, canvas);
+  if (ui.Input().navCancel && (screen_ != screen || dialog_.kind != dialog)) ui.AddCue(ui::Cue::Back);
+  return result;
+}
+
+AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   AppResult result;
 
   if (installer_) {

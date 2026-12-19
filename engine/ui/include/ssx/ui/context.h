@@ -93,6 +93,9 @@ struct InputFrame {
   std::vector<NavPress> claimedNav;
 };
 
+// What the player did in a frame, for the launcher's sounds. The later ones win when several happen at once.
+enum class Cue { None, Move, Change, Accept, Back, Count };
+
 struct Interaction {
   bool hovered = false;
   bool held = false;
@@ -150,6 +153,11 @@ public:
   // Smoothly moves a per-widget value toward `target`. Starts at the first target seen.
   float Animate(WidgetId id, float target, float rate = 16.0f);
 
+  // What happened this frame. Widgets give Move (the focus, with keys or a controller), Change (left or right on a
+  // value) and Accept; whoever handles Back reports it here.
+  void AddCue(Cue cue) { cue_ = cue > cue_ ? cue : cue_; }
+  Cue FrameCue() const { return cue_; }
+
   Vec2 ScreenSize() const { return screenSize_; }
   float Scale() const { return scale_; }
   float DeltaTime() const { return dt_; }
@@ -190,6 +198,7 @@ private:
   bool textInput_ = false;
   bool capturedLeft_ = false;
   bool capturedRight_ = false;
+  Cue cue_ = Cue::None;
   std::unordered_map<WidgetId, float> anim_;
 };
 

@@ -13,8 +13,11 @@
 //   snow     = <file> <count> <size> <0..1>
 //   font     = <file> <cap height> <baseline> <size> <width>  a sheet of letters (coverage in alpha); size and width are
 //                                                             relative to the launcher's own font
+//   sound    = <move|change|accept|back> <file> <gain>         a WAV file (16-bit PCM) for that press in the menus
+//   music    = <file> <gain>                                  one to loop while no game is running
 //   glyph    = <code> <x> <y> <w> <h> <x offset> <y offset> <advance>
 #include "ssx/render/font_atlas.h"
+#include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
 
 #include <string>
@@ -28,5 +31,15 @@ std::string ReadStyleName(const std::string& dir);
 
 // `base` with the style in `dir` applied. Letters the style's font lacks come from the base's fonts.
 ui::Theme LoadStyle(const std::string& dir, const ui::Theme& base, render::FontAtlas& fonts);
+
+struct StyleSound {
+  std::string file;  // its path, or empty
+  float gain = 1.0f;
+};
+struct StyleSounds {
+  StyleSound cues[static_cast<int>(ui::Cue::Count)];
+  StyleSound music;
+};
+StyleSounds ReadStyleSounds(const std::string& dir);
 
 }  // namespace ssx::launcher

@@ -26,8 +26,9 @@ struct BigMember {
 };
 
 // Reads the member table. False (with `error`) if the data is not a BIGF/BIG4 archive or the
-// table runs past the end; members whose data lies outside the archive are left out.
-bool ReadBigArchive(std::span<const u8> data, std::vector<BigMember>& out, std::string* error = nullptr);
+// table runs past the end; members whose data lies outside the archive are left out. `data` can be just the start of a
+// large archive, with the table in it, when `archiveSize` gives the whole size.
+bool ReadBigArchive(std::span<const u8> data, std::vector<BigMember>& out, std::string* error = nullptr, u64 archiveSize = 0);
 
 // The member's bytes inside `data` (empty for a member outside it).
 std::span<const u8> BigMemberData(std::span<const u8> data, const BigMember& member);

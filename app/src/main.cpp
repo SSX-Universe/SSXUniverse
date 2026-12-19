@@ -1,5 +1,6 @@
 // SSX Universe entry point. Boots the platform layer, a render device, and the in-engine launcher.
 #include "input_mapper.h"
+#include "launcher_sound.h"
 #include "pad_tracker.h"
 #include "screenshot.h"
 #include "ssx/core/log.h"
@@ -516,6 +517,18 @@ int Run(Options opt) {
     }
     return options;
   };
+  // Settings > Audio: the master volume, silent in the background if the player wants that.
+  const auto masterVolume = [&]() -> float {
+    const launcher::AudioSettings& a = app.GetSettings().audio;
+    return opt.mute || (a.muteInBackground && !window->HasFocus()) ? 0.0f : static_cast<float>(a.master) / 100.0f;
+  };
+  app::LauncherSound sound;
+  const auto updateSound = [&](ui::Cue cue) {
+    if (opt.mute) return;
+    const launcher::AudioSettings& a = app.GetSettings().audio;
+    const float master = masterVolume();
+    sound.Update({app.StyleDir(), !game, master * static_cast<float>(a.music) / 100.0f, master * static_cast<float>(a.effects) / 100.0f}, cue);
+  };
   std::string runningGameId;  // the game in `game`
   const auto startGame = [&](const std::string& gameId, int entryIndex) -> bool {
     const GameModuleInfo* info = FindGameModule(gameId);
@@ -550,7 +563,7 @@ int Run(Options opt) {
       return false;
     }
     runningGameId = gameId;
-    game->SetVolume(opt.mute ? 0.0f : static_cast<float>(app.GetSettings().audio.master) / 100.0f);
+    game->SetVolume(masterVolume());
     window->SetTextInput(false);
     gameEntry = entryIndex;
     return true;
@@ -580,9 +593,6 @@ int Run(Options opt) {
     }
     if (vsyncFor(current) != vsyncFor(applied)) device->SetVSync(vsyncFor(current));
     if (!(current.controls == applied.controls)) input.SetControls(current.controls);
-    if (game && !opt.mute && current.audio.master != applied.audio.master) {
-      game->SetVolume(static_cast<float>(current.audio.master) / 100.0f);
-    }
     if (game && current.gameOptions != applied.gameOptions) game->SetOptions(gameOptionsFor(runningGameId));
     applied = current;
   };
@@ -755,6 +765,8 @@ int Run(Options opt) {
       if (picture.h > 0.0f) game->SetDisplayAspect(picture.w / picture.h);
       game->SetFrameRate(wantedRate());
       game->SetFrameRateUnlimited(unlimited());
+      game->SetVolume(masterVolume());
+      ui::Cue cue = ui::Cue::None;
       bool overlay = fps.shown;
       launcher::GameMenuAction menuAction = launcher::GameMenuAction::None;
       if (menuOpen) {
@@ -768,6 +780,7 @@ int Run(Options opt) {
         canvas.Begin(picture.w, picture.h);
         uiContext.BeginFrame(frameInput, {picture.w, picture.h}, picture.h / 1080.0f * uiScale, dt);
         menuAction = app.UpdateGameMenu(uiContext, canvas);
+        cue = uiContext.FrameCue();
         for (const auto& [key, value] : app.TakeCheatChanges()) {
           log::Info("Cheat {} = {}", key, value);
           game->SetCheat(key, value);
@@ -779,6 +792,7 @@ int Run(Options opt) {
       } else if (fps.shown) {
         canvas.Begin(picture.w, picture.h);
       }
+      updateSound(cue);
       if (overlay) {
         // Built and uploaded before the pass, drawn over the picture in it.
         if (fps.shown) fps.Draw(canvas, theme.fontSemiBold, picture.h / 1080.0f);
@@ -870,6 +884,7 @@ int Run(Options opt) {
     canvas.Begin(view.w, view.h);
     uiContext.BeginFrame(frameInput, {view.w, view.h}, scale, dt);
     const launcher::AppResult result = app.Update(uiContext, canvas);
+    updateSound(uiContext.FrameCue());
     uiContext.EndFrame();
     fps.CountFrame(frameStart);
     fps.Draw(canvas, theme.fontSemiBold, scale);
