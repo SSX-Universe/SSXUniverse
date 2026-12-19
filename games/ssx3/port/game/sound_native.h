@@ -18,7 +18,9 @@ namespace port_sound {
 
 // --- sound_voices.cpp ----------------------------------------------------------------------------------------
 
-constexpr int kSpuVoices = 48; // SNDSYSCAP voicesspumax
+// SNDSYSCAP voicesspumax. The SPU2 had 48; here a voice costs nothing until it plays, so there are as many as the
+// library can name: its handles keep the voice in 8 bits, less the 16 IOP and 16 main CPU voices.
+constexpr int kSpuVoices = 256 - 16 - 16;
 constexpr int kIopVoices = 16; // SNDSYSCAP voicesiopcpumax
 constexpr int kSpuRamSize = 0x200000; // the SPU2's sound RAM; SNDPLATFORM_memalloc(8, ...) addresses are offsets in it
 // IOP sound memory (SNDPLATFORM_memalloc(0x100, ...)): addresses are kIopRamBase + an offset, so they stay small

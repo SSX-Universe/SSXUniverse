@@ -19,7 +19,7 @@ and once checked in the game it moves to "Done" at the bottom.
 | Menus | Check the artist line in Edit Playlist | open | Seen in a test: moving from the first song to the second left the same "Song by" name. May be right for those two songs; compare with the PS2. |
 | Gameplay | Some tricks on rails while boosting wipe out when they don't on the PS2 | open | Reported by the owner; cause not found yet. In a test on Metro-City that kept dropping boosting riders onto rails, there were 20 wipe-outs in 218 rail seconds at 240 updates a second against 3 in 133 at 60, so the frame rate looks involved (one run each, not proven). Nearly all were the rider's body touching a solid object beside or under the rail: on a rail any touch counts as a head-on hit at full speed. Next: find which objects, and whether the same contacts happen at 60. |
 | Sound | The radio's DJ may not be working correctly | needs details | Logged every line: the DJ's intro, artist intro and first-run lines are asked for and played, the music is turned down under them, and their volume is right. Still needed: what sounded wrong, and where. |
-| Sound | Many sounds don't play, at random | open | Not found yet. Logged at 60 and 240 updates: the same sounds are asked for at both, all 60 presses in the pause menu got their sound at full volume, and no voice ran out in normal play. Check again now that the crackle is gone, and note which sound is missing and what was happening. |
+| Sound | Many sounds don't play, at random | to check | Four causes fixed, found with a race of 128 riders: the list of recent sounds went out of step after its 39th entry and then held back or stopped other sounds; a rider's landing cut off everyone else's; a board loop whose voice was taken stayed silent for good; and sounds were dropped once 64 were tracked. The sound pools now grow and shrink by themselves and there are 224 voices in place of the PS2's 48. An ordinary race never ran out in testing, so it isn't certain these are what the owner hears: check in game, and if sounds are still missing note which and when. |
 
 ### Rendering accuracy
 
@@ -46,6 +46,7 @@ and once checked in the game it moves to "Done" at the bottom.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
+| Memory | The game's other fixed limits should size themselves | open | Asked for by the owner as a project rule (AGENTS.md 8b). Done for sound. Left: the game heap (192 MB, handed over whole and never given back), the 2,000-entry texture table, the texture memory model's 292 blocks, the 8 shadow slots, and the arrays of six riders. |
 | Performance | Unlimited frame rate changes loading times | open | Reported by the owner; not looked at yet. Time the same loads on Match display and on Unlimited, including with VSync off only: loading screens may be drawing as fast as they can, or waiting differently, while the files load. |
 | Performance | Look each model's decoded strips up once, not on every draw | open | Small win: about 10% of the game's main thread (decode_chain's table and the strip recount in draw_chain, graphics_model.cpp). |
 | Performance | Work out rider models on the other cores too | open | Small win: about 4% of the main thread (draw_chain in graphics_char.cpp, as add_vertex_job does for scenery). |

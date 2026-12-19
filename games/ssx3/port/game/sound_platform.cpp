@@ -47,8 +47,7 @@ struct NativeDriver {
     unsigned char reverbmode;
     unsigned char reverbdepth[2];
     short fxpair[2];
-    uint64_t wetmask; // SNDVOICETABLE 0x000: the SPU voices' effect sends
-    uint64_t drymask; // SNDVOICETABLE 0x008: the SPU voices' dry outputs
+    bool wet[port_sound::kSpuVoices]; // SNDVOICETABLE 0x000: the SPU voices' effect sends
     bool spukeyed[port_sound::kSpuVoices]; // the SPU voices the library has keyed on (Unknown020[].Unknown0 != 0)
     bool iopkeyed[port_sound::kIopVoices]; // the IOP voices likewise (Unknown1A0[].Unknown0 != 0)
     bool mixcreated;
@@ -58,7 +57,7 @@ struct NativeDriver {
 NativeDriver gDrv;
 
 // Each voice's speaker gains (D_0050BB98, SndDrvPs2.UnknownE8C.Unknown0C on the PS2).
-SNDDRVVOICE gVoiceGains[0x60];
+SNDDRVVOICE gVoiceGains[256]; // as many voices as a handle can name
 
 // The software mixer's output, one buffer of 16-bit samples per output channel.
 short gMixOut[6][0x200];
@@ -307,7 +306,7 @@ void SNDPLATFORM_getvoicerange(int rendermode, int* first, int* end)
     }
 }
 
-// Fills in the output capabilities and the default set-up values (48 SPU voices, 3 render modes, a 48 kHz output).
+// Fills in the output capabilities and the default set-up values (kSpuVoices SPU voices, 3 render modes, a 48 kHz output).
 // Native: at most 2 output channels. Returns 0.
 int SNDPLATFORM_outputcaps()
 {
@@ -321,7 +320,7 @@ int SNDPLATFORM_outputcaps()
     cap->outputchannelsmax = 2;
     cap->outputchannelsmin = 1;
     sndgs.sso.set.outputspdifmode = 1;
-    cap->voicesspumax = 0x30;
+    cap->voicesspumax = port_sound::kSpuVoices;
     cap->rendermode[0] = 40;
     cap->numrendermodes = 6;
     sndgs.sso.set.useeax = 0;
@@ -337,7 +336,7 @@ int SNDPLATFORM_outputcaps()
     cap->rendermode[5] = 320;
     sndgs.sso.set.numrendermodes = 3;
     sndgs.sso.set.rendermode[2] = 288;
-    sndgs.sso.set.voicesspu = 0x30;
+    sndgs.sso.set.voicesspu = port_sound::kSpuVoices;
     sndgs.sso.set.maxstreams = 8;
     sndgs.sso.set.outputrateiopcpu = 48000;
     sndgs.sso.set.outputchannels = 2;
@@ -421,9 +420,7 @@ int SNDPLATFORM_outputset()
     if (set.voicesiopcpu > cap->voicesiopcpumax) {
         set.voicesiopcpu = cap->voicesiopcpumax;
     }
-    if (cap->voicesspumax < set.voicesspu) {
-        set.voicesspu = cap->voicesspumax;
-    }
+    set.voicesspu = cap->voicesspumax; // not the game's 48 (or 24): that was what the SPU2 had
     if (set.maxstreams > 0x20) {
         set.maxstreams = 0x20;
     }
@@ -550,8 +547,7 @@ int SNDPLATFORM_init()
     } else {
         gDrv.blockframes = 0x200;
     }
-    gDrv.drymask = 0xFFFFFFFFFFFFULL;
-    gDrv.wetmask = 0;
+    memset(gDrv.wet, 0, sizeof(gDrv.wet));
     for (i = 0; i < port_sound::kSpuVoices; i++) {
         gDrv.spukeyed[i] = false;
     }
@@ -705,12 +701,8 @@ int SNDPLATFORM_setfxlevel(int key, int bus)
     if (chan->rendermode & 8) {
         for (i = 0; i < chan->numchan; i++) {
             int voice = chan->voices[i];
-            if (voice < 0 || voice >= 64) continue;
-            if (chan->Unknown62[0] != 0) {
-                gDrv.wetmask |= 1ULL << voice;
-            } else {
-                gDrv.wetmask &= ~(1ULL << voice);
-            }
+            if (voice < 0 || voice >= port_sound::kSpuVoices) continue;
+            gDrv.wet[voice] = chan->Unknown62[0] != 0;
         }
     } else if (chan->rendermode & 0x100) {
         // The IOP effect send level (finalvol * level scaled to 127): no IOP effect natively.
@@ -769,12 +761,7 @@ void SNDPLATFORM_setdrylevel(int idx)
     if (channel->rendermode & 8) {
         for (i = 0; i < channel->numchan; i++) {
             int voice = channel->voices[i];
-            if (voice < 0 || voice >= 64) continue;
-            if (channel->drylevel) {
-                gDrv.drymask |= 1ULL << voice;
-            } else {
-                gDrv.drymask &= ~(1ULL << voice);
-            }
+            if (voice < 0 || voice >= port_sound::kSpuVoices) continue;
             port_sound::spu_setdry(voice, channel->drylevel != 0);
         }
     } else {

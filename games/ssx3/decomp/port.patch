@@ -3685,7 +3685,7 @@ index 8e74674..560ec52 100644
      virtual void getControlCmd(tControlCmd& cmd);
      // cRider slots 16 to 19 (PS2 only; empty on cRider): the pad rumble.
 diff --git a/src/ai/rider.cpp b/src/ai/rider.cpp
-index 7b2b3f0..521915e 100644
+index 7b2b3f0..3a067b8 100644
 --- a/src/ai/rider.cpp
 +++ b/src/ai/rider.cpp
 @@ -62,7 +62,8 @@
@@ -3712,7 +3712,15 @@ index 7b2b3f0..521915e 100644
      }
  }
  
-@@ -597,7 +599,7 @@ void cRider::loadRider()
+@@ -218,6 +220,7 @@ cRider::cRider()
+     InitScriptObject();
+     mWipeoutSlideHandle = -1;
+     mWipeoutTumbleHandle = -1;
++    mPortLandHandle = -1;
+     cAudioInterface::bxAudio()->RiderCreated(this);
+     mInitialBoostPower = 0.0f;
+     mBoostMode = kBOOST_Normal;
+@@ -597,7 +600,7 @@ void cRider::loadRider()
          GraftFromLowerSpine = AnimModel->getGraftMask(0, D_00457A90);
          ReactionGraftingMask = AnimModel->getGraftMask(0, D_00457B38);
          GraftFromClavicles = AnimModel->getGraftMask(0, D_00457BC8);
@@ -3721,7 +3729,7 @@ index 7b2b3f0..521915e 100644
          GraftFromLowerSpine |= morph;
          ReactionGraftingMask |= morph;
          switch (cBELibrary::getCharacterID(AIIndex)) {
-@@ -860,7 +862,7 @@ void cRider::putAt(const t4Vector& pos, const t4Vector& desFront, float height,
+@@ -860,7 +863,7 @@ void cRider::putAt(const t4Vector& pos, const t4Vector& desFront, float height,
      float sinangle = ~axis;
      if (sinangle > 0.001f) {
          axis /= sinangle;
@@ -3730,7 +3738,7 @@ index 7b2b3f0..521915e 100644
          tquat rot;
          rot.setrotation(axis, angle);
          Orientation.Q = rot * Orientation.Q;
-@@ -1061,7 +1063,7 @@ void cRider::updateSkeleton()
+@@ -1061,7 +1064,7 @@ void cRider::updateSkeleton()
          float sine = ~axis;
          if (sine > 1e-8f) {
              axis /= sine;
@@ -3739,7 +3747,7 @@ index 7b2b3f0..521915e 100644
              tquat turn;
              if (DampGroundNormal * boardSide < 0.0f) {
                  tquat q;
-@@ -1253,15 +1255,15 @@ inline float rateslide(float cur, float rate)
+@@ -1253,15 +1256,15 @@ inline float rateslide(float cur, float rate)
  // Runs down the boost and uber timers and drains the boost power bar in the draining boost modes.
  void cRider::updateBoost()
  {
@@ -3759,7 +3767,7 @@ index 7b2b3f0..521915e 100644
      } else if (UberStateSec > 0.0f) {
          UberStateSec = rateslide(UberStateSec, step);
          if (UberStateSec == 0.0f) {
-@@ -1432,9 +1434,9 @@ void cRider::updateLegIK()
+@@ -1432,9 +1435,9 @@ void cRider::updateLegIK()
      if (category == kANCAT_Uber || category == kANCAT_UberGrind || category == kANCAT_WHitNoBoard ||
          category == kANCAT_WHitLoseBoard || category == kANCAT_WTumbleNoBoard || category == kANCAT_WSlideNoBoard ||
          category == kANCAT_WStuckNoBoard) {
@@ -3771,7 +3779,7 @@ index 7b2b3f0..521915e 100644
      }
  }
  
-@@ -1498,7 +1500,7 @@ void cRider::updateSplit1()
+@@ -1498,7 +1501,7 @@ void cRider::updateSplit1()
      IntersectRIDList[0].m_ID = 0xFFFFFFFF;
      updateTerminalVelocity();
      if (PostFinishSec >= 0.0f) {
@@ -3780,7 +3788,7 @@ index 7b2b3f0..521915e 100644
      }
  }
  
-@@ -1518,9 +1520,9 @@ void cRider::updateSplit3()
+@@ -1518,9 +1521,9 @@ void cRider::updateSplit3()
      const float kMaxDivergence = 4.5f;
      const float kMaxBouncey = 5.0f;
      const float kBounceyDecay = 1.3f;
@@ -3793,7 +3801,7 @@ index 7b2b3f0..521915e 100644
      if (NormalDivergence > kMaxDivergence) {
          checkForReset(false, eAR_Stuck);
      } else if (getMotionState() == MS_Air ||
-@@ -1638,7 +1640,7 @@ void cRider::updateSplit12()
+@@ -1638,7 +1641,7 @@ void cRider::updateSplit12()
          } else if (delta < -EA::Math::kPi) {
              delta += EA::Math::kPi * 2.0f;
          }
@@ -3802,7 +3810,7 @@ index 7b2b3f0..521915e 100644
      }
      updateDangerLevel();
  }
-@@ -1658,7 +1660,7 @@ void cRider::alignRiderAxis(const t4Vector& axis, const t4Vector& velocity, floa
+@@ -1658,7 +1661,7 @@ void cRider::alignRiderAxis(const t4Vector& axis, const t4Vector& velocity, floa
      float angle;
      t4Vector turnAxis;
      delta.getAngleAxis(angle, turnAxis);
@@ -3811,7 +3819,7 @@ index 7b2b3f0..521915e 100644
      // The turn reuses delta (retail keeps both in one stack slot), built w first as tquat::setrotation does.
      {
          float s, c;
-@@ -1778,7 +1780,12 @@ void cRider::renderBody()
+@@ -1778,7 +1781,12 @@ void cRider::renderBody()
          cGraphicsMan::TheGraphicsMan->SetIrradiance(PlayerIrradiance, 1);
          cGraphicsMan::TheGraphicsMan->SetBlendMode(5);
          cGraphicsMan::TheGraphicsMan->SetViewportZBias(0.0f, Orientation.P);
@@ -3824,7 +3832,7 @@ index 7b2b3f0..521915e 100644
          cGraphicsMan::TheGraphicsMan->SetViewportZBias(0.0f, t4Vector::Zero);
      }
      if (SSXApp->getGame()->getCurrentRenderViewNum() == 0 || mUpdateMinAnimOnly) {
-@@ -1896,13 +1903,15 @@ void cRider::RenderShadow()
+@@ -1896,13 +1904,15 @@ void cRider::RenderShadow()
  
  // GCC 2.x named return value ("return pos"): retail builds the vector straight into the caller's result, which
  // a local plus "return" doesn't reproduce (it builds on the stack and copies with lq/sq).
@@ -3841,7 +3849,7 @@ index 7b2b3f0..521915e 100644
  }
  
  // The same limit isInVertZone tests (about 53 degrees in radians; no natural expression gives its bits).
-@@ -2310,6 +2319,7 @@ void cRider::OnEndObjectUse(int playerId)
+@@ -2310,6 +2320,7 @@ void cRider::OnEndObjectUse(int playerId)
  void cRider::OnInSeqUpdate(cScriptPlayerEntity* pEntity, int channel, float currFrame, float frameDelta, int flags)
  {
      if (mPlayingNIS) {
@@ -3849,7 +3857,7 @@ index 7b2b3f0..521915e 100644
          tSSXFrameActor frame;
          GetSSXActorFrame(pEntity, &frame);
          DoInSeqAnimUpdate(&frame, currFrame, frameDelta, flags);
-@@ -2334,8 +2344,8 @@ void cRider::OnInSeqKeyEvent(cScriptPlayerEntity* pEntity, int type, float time,
+@@ -2334,8 +2345,8 @@ void cRider::OnInSeqKeyEvent(cScriptPlayerEntity* pEntity, int type, float time,
                      // OnInSeqKeyEvent placeholder signature takes the two riders as ints.
                      id -= 0x64;
                      cAudioInterface::bxAudio()->OnInSeqKeyEvent(
@@ -3860,7 +3868,7 @@ index 7b2b3f0..521915e 100644
                  }
                  mHasTriggeredSpeechEvents = true;
              }
-@@ -2736,7 +2746,7 @@ void cRider::updateWind()
+@@ -2736,7 +2747,7 @@ void cRider::updateWind()
              cSinCosTable::sincos(angle, direction.y, direction.x);
              float deficit = speed - Velocity * direction;
              if (deficit > direction.z) { // retail compares with the stored zero z, not a constant
@@ -3870,10 +3878,18 @@ index 7b2b3f0..521915e 100644
              }
          }
 diff --git a/src/ai/rider.h b/src/ai/rider.h
-index 32ba2c7..bf290b1 100644
+index 32ba2c7..7db8a2d 100644
 --- a/src/ai/rider.h
 +++ b/src/ai/rider.h
-@@ -769,9 +769,9 @@ public:
+@@ -736,6 +736,7 @@ public:
+     /* 0x770 */ float LastLandSpeed; // PSP 0x1380; cSSXAudio::Land's volume follows it
+     /* 0x774 */ int mWipeoutSlideHandle;  // PSP 0x1384
+     /* 0x778 */ int mWipeoutTumbleHandle; // PSP 0x1388
++    int mPortLandHandle; // PORT: the rider's landing sound (cSSXAudio::Land)
+     /* 0x77C */ cRiderHandler* RiderHandler; // PSP 0x138C
+     /* 0x780 */ cAnimModel* AnimModel;
+     /* 0x784 */ cRiderAnim* RiderAnim; // PSP 0x1394
+@@ -769,9 +770,9 @@ public:
      /* 0x8B4 */ int LForearmSkelIndex; // PSP 0x1464
      /* 0x8B8 */ int RHandSkelIndex;    // PSP 0x1468
      /* 0x8BC */ int RForearmSkelIndex; // PSP 0x146C
@@ -25171,8 +25187,44 @@ index e580d17..c64ba0a 100644
              }
          }
      } else if (channel->rendermode & 0x100) {
+diff --git a/src/sound/asyncsys.h b/src/sound/asyncsys.h
+index 9843b8c..7b191c7 100644
+--- a/src/sound/asyncsys.h
++++ b/src/sound/asyncsys.h
+@@ -28,6 +28,31 @@ public:
+     bool Empty() const { return Head == Tail; }
+     bool Full() const { return (Head + 1) % ArraySize == Tail; }
+     int Used() const { return (Head - Tail + ArraySize) % ArraySize; }
++    // PORT: makes room for count more values, keeping the order, and takes less memory again once little of it is
++    // used (never less than the 200 values the play history starts with).
++    void Fit(int count)
++    {
++        int used = Used();
++        int size = ArraySize;
++        while (used + count >= size) {
++            size *= 2;
++        }
++        while (size >= 400 && (used + count) * 8 < size) {
++            size /= 2;
++        }
++        if (size == ArraySize) {
++            return;
++        }
++        int* array = new (D_00482820, 0, 0) int[size];
++        for (int i = 0; i < used; i++) {
++            array[i] = Peek(i);
++        }
++        delete[] Array;
++        Array = array;
++        ArraySize = size;
++        Tail = 0;
++        Head = used;
++    }
+     void Push(int value)
+     {
+         if (!Full()) {
 diff --git a/src/sound/bankmonitor.cpp b/src/sound/bankmonitor.cpp
-index b006197..2761166 100644
+index b006197..045a2ca 100644
 --- a/src/sound/bankmonitor.cpp
 +++ b/src/sound/bankmonitor.cpp
 @@ -125,7 +125,10 @@ void cBankMonitorInstance::SetBank(int Bank, int Patch)
@@ -25196,7 +25248,21 @@ index b006197..2761166 100644
      int delta = Pitch - mLastPitch;
      if (delta > -256 && delta < 256) {
          return;
-@@ -363,11 +366,11 @@ void cBankMonitorInstance::Update3D(cBankMonitor* monitor, float delta)
+@@ -316,6 +319,13 @@ bool cBankMonitorInstance::CheckActive(cBankMonitor* monitor, float dist)
+             StopSound();
+             return false;
+         }
++        // PORT: a loop whose voice was taken by another sound starts again; it stayed silent for good before.
++        if (mMonitorType == MONITOR_BANK && !mCloseOnEnd && !mFading && DonePlaying()) {
++            RestartSound(monitor);
++            mLastVolume = -1;
++            mLastPitch = 0x8000;
++            mLastAzimuth = -30000;
++        }
+         return true;
+     }
+     if (dist < mRadius) {
+@@ -363,11 +373,11 @@ void cBankMonitorInstance::Update3D(cBankMonitor* monitor, float delta)
                  }
                  if (mMapToMaxVol != 127) {
                      vol = vol * 127 / mMapToMaxVol;
@@ -25210,7 +25276,7 @@ index b006197..2761166 100644
          mLastDist = dist;
      } else {
          vol = mBaseVol;
-@@ -419,7 +422,7 @@ void cBankMonitorInstance::Fade(float time, int volume, bool stopAtEnd)
+@@ -419,7 +429,7 @@ void cBankMonitorInstance::Fade(float time, int volume, bool stopAtEnd)
      if (volume == -1) {
          mFading = 1;
      } else {
@@ -25219,8 +25285,144 @@ index b006197..2761166 100644
      }
      switch (mMonitorType) {
      case MONITOR_BANK:
+@@ -450,23 +460,22 @@ void cBankMonitorInstance::Fade(float time, int volume, bool stopAtEnd)
+     }
+ }
+ 
+-cBankMonitor::cBankMonitor(eSOUNDDEF_MODE mode) : cSoundSys(mode), cMonitor(mode)
++cBankMonitor::cBankMonitor(eSOUNDDEF_MODE mode)
++    : cSoundSys(mode), cMonitor(mode), mBankMonitorInstance("bank monitors")
+ {
+     mReEntry = 0;
+     mDopplerEnable = true;
+     mPositionalEnable = true;
+-    mBankMonitorInstance = new ("mBankMonitorInstance", 0, 0) cBankMonitorInstance[64];
+ }
+ 
+ cBankMonitor::~cBankMonitor()
+ {
+-    delete[] mBankMonitorInstance;
+ }
+ 
+ // The index of the which-th free instance (counting from 1), or -1.
+ int cBankMonitor::FindFreeInstance(int which)
+ {
+-    for (int i = 0; i < 64; i++) {
++    for (int i = 0; i < mBankMonitorInstance.size(); i++) {
+         if (mBankMonitorInstance[i].IsFree() && --which == 0) {
+             return i;
+         }
+@@ -477,8 +486,12 @@ int cBankMonitor::FindFreeInstance(int which)
+ cBankMonitorInstance* cBankMonitor::BANKMONITOR_Create(int handle, int vol, eMonitorType type)
+ {
+     cBankMonitorInstance* instance = 0;
++    SNDSYS_entercritical(); // PORT: the sound thread makes monitors too (delayed sounds), and the pool may grow
+     mReEntry++;
+     int index = FindFreeInstance(mReEntry);
++    if (index < 0 && mBankMonitorInstance.grow()) {
++        index = FindFreeInstance(mReEntry);
++    }
+     if (index >= 0) {
+         instance = &mBankMonitorInstance[index];
+         instance->Reset();
+@@ -517,13 +530,14 @@ cBankMonitorInstance* cBankMonitor::BANKMONITOR_Create(int handle, int vol, eMon
+         }
+     }
+     mReEntry--;
++    SNDSYS_leavecritical();
+     return instance;
+ }
+ 
+ void cBankMonitor::BANKMONITOR_Pause()
+ {
+     mPaused = 1;
+-    for (int i = 0; i < 64; i++) {
++    for (int i = 0; i < mBankMonitorInstance.size(); i++) {
+         mBankMonitorInstance[i].Pause();
+     }
+ }
+@@ -531,7 +545,7 @@ void cBankMonitor::BANKMONITOR_Pause()
+ // Resumes every instance and clears the pause flag.
+ void cBankMonitor::BANKMONITOR_Resume()
+ {
+-    for (int i = 0; i < 64; i++) {
++    for (int i = 0; i < mBankMonitorInstance.size(); i++) {
+         mBankMonitorInstance[i].Resume();
+     }
+     mPaused = 0;
+@@ -552,14 +566,14 @@ void cBankMonitor::BANKMONITOR_Destroy(int index)
+ 
+ void cBankMonitor::BANKMONITOR_DestroyAll()
+ {
+-    for (int i = 0; i < 64; i++) {
++    for (int i = 0; i < mBankMonitorInstance.size(); i++) {
+         BANKMONITOR_Destroy(i);
+     }
+ }
+ 
+ void cBankMonitor::BANKMONITOR_DestroyAll(tSndPlayCallback callback)
+ {
+-    for (int i = 0; i < 64; i++) {
++    for (int i = 0; i < mBankMonitorInstance.size(); i++) {
+         if (mBankMonitorInstance[i].Calls(callback)) {
+             mBankMonitorInstance[i].Reset();
+         }
+@@ -568,7 +582,7 @@ void cBankMonitor::BANKMONITOR_DestroyAll(tSndPlayCallback callback)
+ 
+ void cBankMonitor::BANKMONITOR_DestroyAllWithPtr(void* ptr)
+ {
+-    for (int i = 0; i < 64; i++) {
++    for (int i = 0; i < mBankMonitorInstance.size(); i++) {
+         if (mBankMonitorInstance[i].mPtr == ptr) {
+             mBankMonitorInstance[i].Reset();
+         }
+@@ -578,7 +592,7 @@ void cBankMonitor::BANKMONITOR_DestroyAllWithPtr(void* ptr)
+ // The instance playing this handle, or 0.
+ cBankMonitorInstance* cBankMonitor::BANKMONITOR_GetHandle(int handle, eMonitorType type)
+ {
+-    for (int i = 0; i < 64; i++) {
++    for (int i = 0; i < mBankMonitorInstance.size(); i++) {
+         if (!mBankMonitorInstance[i].IsFree() && mBankMonitorInstance[i].mMonitorType == type &&
+             mBankMonitorInstance[i].mHandle == handle) {
+             return &mBankMonitorInstance[i];
+@@ -603,7 +617,7 @@ void cBankMonitor::BANKMONITOR_StopHandle(int handle, float fadeTime, eMonitorTy
+ // A zero fade time stops the sounds at once.
+ void cBankMonitor::BANKMONITOR_StopBank(int bank, float fadeTime)
+ {
+-    for (int i = 0; i < 64; i++) {
++    for (int i = 0; i < mBankMonitorInstance.size(); i++) {
+         if (!mBankMonitorInstance[i].IsFree() && mBankMonitorInstance[i].mMonitorType == MONITOR_BANK
+             && mBankMonitorInstance[i].mRestartBank == bank) {
+             if (fadeTime != 0.0f) {
+@@ -618,7 +632,7 @@ void cBankMonitor::BANKMONITOR_StopBank(int bank, float fadeTime)
+ int cBankMonitor::BANKMONITOR_Active()
+ {
+     int count = 0;
+-    for (int i = 0; i < 64; i++) {
++    for (int i = 0; i < mBankMonitorInstance.size(); i++) {
+         if (!mBankMonitorInstance[i].IsFree() && mBankMonitorInstance[i].mActive) {
+             count++;
+         }
+@@ -629,7 +643,7 @@ int cBankMonitor::BANKMONITOR_Active()
+ int cBankMonitor::BANKMONITOR_Used()
+ {
+     int count = 0;
+-    for (int i = 0; i < 64; i++) {
++    for (int i = 0; i < mBankMonitorInstance.size(); i++) {
+         if (!mBankMonitorInstance[i].IsFree()) {
+             count++;
+         }
+@@ -640,7 +654,7 @@ int cBankMonitor::BANKMONITOR_Used()
+ // Forgets every instance's last distance, so the Doppler shift doesn't jump on the new camera.
+ void cBankMonitor::BANKMONITOR_CameraChange()
+ {
+-    for (int i = 0; i < 64; i++) {
++    for (int i = 0; i < mBankMonitorInstance.size(); i++) {
+         mBankMonitorInstance[i].InvalidateDoppler();
+     }
+ }
 diff --git a/src/sound/bankmonitor.h b/src/sound/bankmonitor.h
-index 40a320f..294805b 100644
+index 40a320f..19c46ce 100644
 --- a/src/sound/bankmonitor.h
 +++ b/src/sound/bankmonitor.h
 @@ -90,7 +90,7 @@ public:
@@ -25232,6 +25434,15 @@ index 40a320f..294805b 100644
      };
      union {
          /* 0x10 */ int mRestartPatch;
+@@ -163,7 +163,7 @@ public:
+     /* 0x8E0 */ bool mDopplerEnable;
+     /* 0x8E4 */ bool mPositionalEnable;
+     /* 0x8E8 */ int mPaused;
+-    /* 0x8EC */ cBankMonitorInstance* mBankMonitorInstance;
++    /* 0x8EC */ PortPool<cBankMonitorInstance, 64> mBankMonitorInstance; // PORT: 64 at first, as the PS2
+ };
+ 
+ #endif /* SOUND_BANKMONITOR_H */
 diff --git a/src/sound/banksys.cpp b/src/sound/banksys.cpp
 index 0520338..1ace52f 100644
 --- a/src/sound/banksys.cpp
@@ -25257,7 +25468,7 @@ index 0520338..1ace52f 100644
              }
          }
 diff --git a/src/sound/controller.cpp b/src/sound/controller.cpp
-index 86a014e..b112015 100644
+index 86a014e..19b1a4f 100644
 --- a/src/sound/controller.cpp
 +++ b/src/sound/controller.cpp
 @@ -31,7 +31,12 @@ void cBankMonitorInstance::Update(cController* controller, float delta)
@@ -25270,6 +25481,34 @@ index 86a014e..b112015 100644
 +#else
          Update3D(controller != 0 ? **reinterpret_cast<cBankManager***>(reinterpret_cast<char*>(controller) + 0x118) : 0, delta);
 +#endif
+     }
+ }
+ 
+@@ -41,9 +46,12 @@ void cController::BANKMONITOR_Update(float dt)
+     if (mPaused) {
+         dt = 0.0f;
+     }
+-    for (int i = 0; i < 64; i++) {
++    for (int i = 0; i < mBankMonitorInstance.size(); i++) {
+         mBankMonitorInstance[i].Update(this, dt);
+     }
++    SNDSYS_entercritical();
++    mBankMonitorInstance.trim([](cBankMonitorInstance& m) { return m.mMonitorType != MONITOR_NONE; });
++    SNDSYS_leavecritical();
+ }
+ 
+ void cMonitorInstance::Update(cController* controller)
+@@ -67,9 +75,12 @@ void cController::MONITOR_Update()
+ {
+     if (!MONITOR_Paused()) {
+         cMonitor::MONITOR_Update();
+-        for (int i = 0; i < 48; i++) {
++        SNDSYS_entercritical();
++        for (int i = 0; i < mMonitorInstance.size(); i++) {
+             mMonitorInstance[i].Update(this);
+         }
++        mMonitorInstance.trim([](cMonitorInstance& m) { return !m.IsFree(); });
++        SNDSYS_leavecritical();
      }
  }
  
@@ -25465,11 +25704,73 @@ index 73bc517..c6d429e 100644
  };
  
  // The MIDI system, set by its constructor and cleared by its destructor (gp-relative; see docs/unnamed_symbols.md).
+diff --git a/src/sound/monitor.cpp b/src/sound/monitor.cpp
+index 61c62d2..c853366 100644
+--- a/src/sound/monitor.cpp
++++ b/src/sound/monitor.cpp
+@@ -66,7 +66,8 @@ void MONITOR_Callback()
+ 
+ // mPaused is left as it is on the PS2.
+ cMonitor::cMonitor(eSOUNDDEF_MODE mode)
+-    : cSoundSys(mode), cSndPlayOpts(mode), mCounter(0), mLastCounter(0), mReEntryCheck(0)
++    : cSoundSys(mode), cSndPlayOpts(mode), mCounter(0), mLastCounter(0), mReEntryCheck(0),
++      mMonitorInstance("sound monitors")
+ {
+     gMonitor = this;
+ }
+@@ -114,7 +115,7 @@ void cMonitor::MONITOR_Update()
+ 
+ int cMonitor::MONITOR_GetFreeInstance(int nth)
+ {
+-    for (int i = 0; i < 48; i++) {
++    for (int i = 0; i < mMonitorInstance.size(); i++) {
+         if (mMonitorInstance[i].IsFree()) {
+             if (--nth == 0) {
+                 return i;
+@@ -128,11 +129,16 @@ int cMonitor::MONITOR_GetFreeInstance(int nth)
+ int cMonitor::MONITOR_Create(int delayMs, int (cController::*callback)(cController&, cMonitorInstance*), void* ptr,
+                              int data1, int data2, int data3, int data4)
+ {
++    SNDSYS_entercritical(); // PORT: the sound thread runs the monitors, and the pool may grow
+     int slot = MONITOR_GetFreeInstance(++mReEntryCheck);
++    if (slot < 0 && mMonitorInstance.grow()) {
++        slot = MONITOR_GetFreeInstance(mReEntryCheck);
++    }
+     if (slot >= 0) {
+         mMonitorInstance[slot].Create(delayMs, callback, ptr, data1, data2, data3, data4);
+     }
+     mReEntryCheck--;
++    SNDSYS_leavecritical();
+     return slot;
+ }
+ 
+@@ -144,7 +150,7 @@ void cMonitor::MONITOR_Destroy(int slot)
+ // Resets every instance.
+ void cMonitor::MONITOR_DestroyAll()
+ {
+-    for (int i = 0; i < 48; i++) {
++    for (int i = 0; i < mMonitorInstance.size(); i++) {
+         mMonitorInstance[i].Reset();
+     }
+ }
+@@ -154,7 +160,7 @@ void cMonitor::MONITOR_DestroyAll()
+ // assert keeps GCC from turning the loop into a count-down.
+ void cMonitor::MONITOR_DestroyAll(int (cController::*callback)(cController&, cMonitorInstance*))
+ {
+-    for (int i = 0; i < 48; i++) {
++    for (int i = 0; i < mMonitorInstance.size(); i++) {
+         cMonitorInstance* inst = &mMonitorInstance[i];
+         int (cController::*cb)(cController&, cMonitorInstance*) = callback;
+         bool same = cb == inst->mCallback;
 diff --git a/src/sound/monitor.h b/src/sound/monitor.h
-index 6598fd8..613b586 100644
+index 6598fd8..62e5716 100644
 --- a/src/sound/monitor.h
 +++ b/src/sound/monitor.h
-@@ -6,6 +6,20 @@
+@@ -3,9 +3,24 @@
+ 
+ #pragma interface
+ 
++#include "ps2/pool.h"
  #include "common.h"
  #include "sound/sndplayopts.h"
  
@@ -25490,6 +25791,15 @@ index 6598fd8..613b586 100644
  // One periodic callback slot of cMonitor (PSP layout). Size 0x2C.
  class cMonitorInstance {
  public:
+@@ -71,7 +86,7 @@ public:
+     /* 0x8C */ volatile int mLastCounter;
+     /* 0x90 */ volatile int mReEntryCheck;
+     /* 0x94 */ int mPaused;
+-    /* 0x98 */ cMonitorInstance mMonitorInstance[48];
++    /* 0x98 */ PortPool<cMonitorInstance, 48> mMonitorInstance; // PORT: 48 at first, as the PS2
+     // vtable pointer at 0x8D8
+ };
+ 
 diff --git a/src/sound/musicsys.cpp b/src/sound/musicsys.cpp
 index 7aa3aae..45601bc 100644
 --- a/src/sound/musicsys.cpp
@@ -25681,6 +25991,25 @@ index a9cdf50..6eb03ab 100644
  {
      return mDefaultActiveMap;
  }
+diff --git a/src/sound/ps2soundman.cpp b/src/sound/ps2soundman.cpp
+index 668baef..c84e4bb 100644
+--- a/src/sound/ps2soundman.cpp
++++ b/src/sound/ps2soundman.cpp
+@@ -20,10 +20,12 @@ cPS2SoundManager::~cPS2SoundManager()
+ 
+ void cPS2SoundManager::Init(eSOUNDDEF_MODE mode)
+ {
+-    mSoundHeap = new ("mSoundHeap", 0, 0) char[0x32000];
+     SNDSYS_vectortoreal();
+     SetMode(mode);
+-    SNDSYSI_init(mSoundHeap, 0x32000, 0x80303);
++    // PORT: the port's driver offers more voices than the PS2's 48, and each takes a channel of this heap.
++    int heapSize = 0x32000 + sndgs.voicestotal * sizeof(CHANPUB);
++    mSoundHeap = new ("mSoundHeap", 0, 0) char[heapSize];
++    SNDSYSI_init(mSoundHeap, heapSize, 0x80303);
+     mUnusedHead = 31;
+     mFreedHead = -1;
+     for (int i = 31; i >= 0; i--) {
 diff --git a/src/sound/sndplayopts.cpp b/src/sound/sndplayopts.cpp
 index 1c97b2b..cf97f61 100644
 --- a/src/sound/sndplayopts.cpp
@@ -26020,7 +26349,7 @@ index 34c2bef..09e8e90 100644
      void SPEECH_ClearRequests(int index); // descriptive name
      // Monitor callbacks.
 diff --git a/src/sound/ssxAudio.cpp b/src/sound/ssxAudio.cpp
-index c7aa743..ef2abd6 100644
+index c7aa743..dc35a15 100644
 --- a/src/sound/ssxAudio.cpp
 +++ b/src/sound/ssxAudio.cpp
 @@ -82,7 +82,8 @@ const char* kpSoundBankConfigFilename = D_00482820 + 0x28;
@@ -26048,6 +26377,15 @@ index c7aa743..ef2abd6 100644
  
  void SSXAUDIO_Init(int mode)
  {
+@@ -161,7 +159,7 @@ cSSXAudio::cSSXAudio(int maxBanks, int numStreams, eSOUNDDEF_MODE mode)
+       Unknown5734(0), Unknown5740(0), Unknown5744(0), Unknown574C(0), Unknown5750(0), Unknown5754(0), Unknown5758(0),
+       Unknown5764(-1), Unknown5768(0), Unknown576C(0), Unknown5770(0), Unknown5774(0), Unknown577C(0), Unknown5780(1),
+       Unknown5784(0), Unknown5788(0), Unknown578C(0), mFirstTimeOnPeak(1), Unknown5794(1), Unknown5798(-1), Unknown5818(0),
+-      mLastUberState(-1), mLastUberView(0), Unknown5828(0), mPlayHistory(200), mLastPatchRID(0xFFFFFFFF),
++      mLastUberState(-1), mLastUberView(0), Unknown5828(0), mPlayHistory(200), mLastPatchRID(0xFFFFFFFF), AttachedSounds("attached sounds"),
+       mToneHandle(-1), mInBigChallenge(0), mBigChallengeStarting(0), mUberSpinHandle(-1), mAvalancheHitIndex(-1), mAvalancheInstanceCount(0),
+       mRadioModeID(0), Unknown6090(0), mRadioPlayList(0), Unknown6254(0), Unknown627C(1), mTransportTrack(23),
+       Unknown6294(0), Unknown6298(0), Unknown62A4(-1), Unknown62A8(-1), mArcadeSFX(0),
 @@ -204,7 +202,7 @@ cSSXAudio::cSSXAudio(int maxBanks, int numStreams, eSOUNDDEF_MODE mode)
      ResetResultsSpeech(1);
      OpenSpeechLanguage(0);
@@ -26152,7 +26490,7 @@ index 07f56da..1b328c3 100644
  }
  
 diff --git a/src/sound/ssxSFX.cpp b/src/sound/ssxSFX.cpp
-index 1b053ad..65a4df2 100644
+index 1b053ad..1194e07 100644
 --- a/src/sound/ssxSFX.cpp
 +++ b/src/sound/ssxSFX.cpp
 @@ -326,7 +326,7 @@ void cSSXAudio::StopRiderSound(cRider* rider)
@@ -26173,7 +26511,56 @@ index 1b053ad..65a4df2 100644
      if (mTurboRef > 0) {
          GetStreamSys()->BANKMONITOR_StopHandle(mTurboHandle, 0.0f, MONITOR_BANK);
          mTurboRef = 0;
-@@ -1136,7 +1136,7 @@ void cSSXAudio::CollisionSound(const cRider* rider, tInstanceRecord* inst, int m
+@@ -875,7 +875,7 @@ void cSSXAudio::ResetLift()
+ }
+ 
+ // A rider landed. For the rider being listened to the crowd reacts to the landing speed; the landing sound for
+-// the surface then replaces the last one when the rider is a local human or a camera is in range, its volume
++// the surface then replaces the rider's last one (PORT: retail kept one for all, so riders cut each other off) when the rider is a local human or a camera is in range, its volume
+ // from the rider's last landing speed.
+ void cSSXAudio::Land(cRider* rider, float speed)
+ {
+@@ -919,10 +919,10 @@ void cSSXAudio::Land(cRider* rider, float speed)
+         patch = Surface(rider) * 8 + 5;
+     }
+     SNDSYS_entercritical();
+-    bool over = SNDover(mCharLandHandle) != 0;
++    bool over = SNDover(rider->mPortLandHandle) != 0;
+     SNDSYS_leavecritical();
+     if (!over) {
+-        GetStreamSys()->BANKMONITOR_StopHandle(mCharLandHandle, 0.0f, MONITOR_BANK);
++        GetStreamSys()->BANKMONITOR_StopHandle(rider->mPortLandHandle, 0.0f, MONITOR_BANK);
+     }
+     bool twoPlayer = false;
+     if (rider->isLocalHuman()) {
+@@ -941,7 +941,7 @@ void cSSXAudio::Land(cRider* rider, float speed)
+         GetStreamSys()->mTwoPlayerPan[GetStreamSys()->mInst] = true;
+         GetStreamSys()->mTwoPlayerSide[GetStreamSys()->mInst] = rider->ViewIndex;
+     }
+-    mCharLandHandle = SFX_End();
++    rider->mPortLandHandle = SFX_End();
+ }
+ 
+ // Plays the pause sound: the one cBankSys virtual (slot 1), with both arguments 0.
+@@ -1066,13 +1066,10 @@ void cSSXAudio::PlayHistoryUpdate()
+ // Adds an entry, first dropping (and stopping) the oldest when the history is full.
+ void cSSXAudio::PlayHistoryAdd(int instance, int handle, int time, int unknown, int mesh)
+ {
+-    if (mPlayHistory.Full()) {
+-        mPlayHistory.Pop();
+-        GetStreamSys()->BANKMONITOR_StopHandle(mPlayHistory.Pop(), 0.0f, MONITOR_BANK);
+-        mPlayHistory.Pop();
+-        mPlayHistory.Pop();
+-        mPlayHistory.Pop();
+-    }
++    // PORT: grows when an entry doesn't fit. Retail asked whether it was quite full, which its 200 words never are
++    // between entries: the 40th entry lost its last word and every later one was read out of step, so sounds were
++    // held back or stopped for others' entries.
++    mPlayHistory.Fit(5);
+     mPlayHistory.Push(instance);
+     mPlayHistory.Push(handle);
+     mPlayHistory.Push(time);
+@@ -1136,7 +1133,7 @@ void cSSXAudio::CollisionSound(const cRider* rider, tInstanceRecord* inst, int m
      if (CameraInRange(being->getPosition(), 100.0f) < 0) {
          return;
      }
@@ -26182,7 +26569,7 @@ index 1b053ad..65a4df2 100644
          return;
      }
      int vol = (int)TABLE_Scale(0, ~being->getVelocity());
-@@ -1154,11 +1154,11 @@ void cSSXAudio::CollisionSound(const cRider* rider, tInstanceRecord* inst, int m
+@@ -1154,11 +1151,11 @@ void cSSXAudio::CollisionSound(const cRider* rider, tInstanceRecord* inst, int m
      if (sounds[mesh]) {
          sounds = &sounds[mesh];
      }
@@ -26196,7 +26583,7 @@ index 1b053ad..65a4df2 100644
  }
  
  // The rider being listened to wiped out: the crowd reacts to how much boost was lost.
-@@ -1337,7 +1337,7 @@ void cSSXAudio::WipeoutTumbleStart(cWipeoutControl* control)
+@@ -1337,7 +1334,7 @@ void cSSXAudio::WipeoutTumbleStart(cWipeoutControl* control)
      GetStreamSys()->OPTS_Position(&control->Orientation.P);
      GetStreamSys()->OPTS_Viewport(GetClosestCamera(control));
      GetStreamSys()->OPTS_Ptr(control);
@@ -26205,7 +26592,7 @@ index 1b053ad..65a4df2 100644
      GetStreamSys()->OPTS_CloseOnEnd(false);
      if (twoPlayer) {
          GetStreamSys()->mTwoPlayerPan[GetStreamSys()->mInst] = true;
-@@ -1378,7 +1378,7 @@ void cSSXAudio::WorldSound(tInstanceRecord* inst, int sound)
+@@ -1378,7 +1375,7 @@ void cSSXAudio::WorldSound(tInstanceRecord* inst, int sound)
      if (Unknown62A8 >= 0) {
          return;
      }
@@ -26214,7 +26601,7 @@ index 1b053ad..65a4df2 100644
          return;
      }
      int maxVol = 80;
-@@ -1406,7 +1406,7 @@ void cSSXAudio::WorldSound(tInstanceRecord* inst, int sound)
+@@ -1406,7 +1403,7 @@ void cSSXAudio::WorldSound(tInstanceRecord* inst, int sound)
      GetStreamSys()->OPTS_Viewport(GetClosestCamera(&pos));
      GetStreamSys()->OPTS_MapToMaxVol(maxVol);
      int handle = SFX_End();
@@ -26223,7 +26610,78 @@ index 1b053ad..65a4df2 100644
  }
  
  // Attaches a looping bank sound to a world instance (at its root transform, one of its animated meshes, or
-@@ -1630,7 +1630,7 @@ void cSSXAudio::TurboOn(cRider* rider, bool on)
+@@ -1430,21 +1427,24 @@ void cSSXAudio::AttachSound(tInstanceRecord* inst, int sound, int mesh)
+         return;
+     }
+     int i;
+-    for (i = 0; i < 30; i++) {
++    for (i = 0; i < AttachedSounds.size(); i++) {
+         if (AttachedSounds[i].used == true && AttachedSounds[i].inst == inst && AttachedSounds[i].patch == sound) {
+             GetStreamSys()->BANKMONITOR_StopHandle(AttachedSounds[i].handle, 0.0f, MONITOR_BANK);
+             AttachedSounds[i].used = false;
+             break;
+         }
+     }
+-    for (i = 0; i < 30; i++) {
++    for (i = 0; i < AttachedSounds.size(); i++) {
+         if (!AttachedSounds[i].used) {
+             AttachedSounds[i].used = true;
+             break;
+         }
+     }
+-    if (i == 30) {
+-        return;
++    if (i == AttachedSounds.size()) { // PORT: full: the pool grows, and i is the first of the new ones
++        if (!AttachedSounds.grow()) {
++            return;
++        }
++        AttachedSounds[i].used = true;
+     }
+     AttachedSounds[i].inst = inst;
+     if (mesh == -1) {
+@@ -1492,7 +1492,7 @@ void cSSXAudio::AttachSound(tInstanceRecord* inst, int sound, int mesh)
+ // Stops the sound attached to the instance. mesh is not looked at.
+ void cSSXAudio::DetachSound(tInstanceRecord* inst, int soundId, int mesh)
+ {
+-    for (int i = 0; i < 30; i++) {
++    for (int i = 0; i < AttachedSounds.size(); i++) {
+         if (AttachedSounds[i].used == true && AttachedSounds[i].inst == inst && AttachedSounds[i].patch == soundId) {
+             GetStreamSys()->BANKMONITOR_StopHandle(AttachedSounds[i].handle, 0.0f, MONITOR_BANK);
+             AttachedSounds[i].used = false;
+@@ -1505,7 +1505,7 @@ void cSSXAudio::InitAttachedSounds()
+ {
+     int i;
+ 
+-    for (i = 29; i >= 0; i--) {
++    for (i = AttachedSounds.size() - 1; i >= 0; i--) {
+         AttachedSounds[i].used = false;
+     }
+ }
+@@ -1514,7 +1514,7 @@ void cSSXAudio::InitAttachedSounds()
+ // no active node any more is stopped.
+ void cSSXAudio::UpdateAttachedSounds()
+ {
+-    for (int i = 0; i < 30; i++) {
++    for (int i = 0; i < AttachedSounds.size(); i++) {
+         if (AttachedSounds[i].used == true) {
+             cInstanceNode* node = AttachedSounds[i].inst->m_pActiveNode;
+             if (node == 0) {
+@@ -1532,12 +1532,13 @@ void cSSXAudio::UpdateAttachedSounds()
+             }
+         }
+     }
++    AttachedSounds.trim([](tAttachSoundStruct& sound) { return sound.used; });
+ }
+ 
+ // Stops every attached sound.
+ void cSSXAudio::ResetAttachedSounds()
+ {
+-    for (int i = 0; i < 30; i++) {
++    for (int i = 0; i < AttachedSounds.size(); i++) {
+         if (AttachedSounds[i].used == true) {
+             GetStreamSys()->BANKMONITOR_StopHandle(AttachedSounds[i].handle, 0.0f, MONITOR_BANK);
+             AttachedSounds[i].used = false;
+@@ -1630,7 +1631,7 @@ void cSSXAudio::TurboOn(cRider* rider, bool on)
      }
      if (rider->isLocalHuman()) {
          GetStreamSys()->MONITOR_DestroyAll(
@@ -26232,7 +26690,7 @@ index 1b053ad..65a4df2 100644
          int loopPatch = 122;
          if (mTurboRef == 0) {
              static_cast<cBankSys*>(this)->SFX_Begin(0, loopPatch);
-@@ -1672,7 +1672,7 @@ void cSSXAudio::TurboDeny(cRider* rider)
+@@ -1672,7 +1673,7 @@ void cSSXAudio::TurboDeny(cRider* rider)
      }
      if (rider->isLocalHuman()) {
          GetStreamSys()->MONITOR_DestroyAll(
@@ -26241,7 +26699,7 @@ index 1b053ad..65a4df2 100644
          static_cast<cBankSys*>(this)->SFX_Begin(0, 108);
          GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_ArcadeSFX, 0));
          SFX_End();
-@@ -1702,10 +1702,10 @@ void cSSXAudio::MaxPowerEvent(cRider* rider)
+@@ -1702,10 +1703,10 @@ void cSSXAudio::MaxPowerEvent(cRider* rider)
          PlayFinishSpeech(rider, 4);
      }
      GetStreamSys()->MONITOR_DestroyAll(
@@ -26254,7 +26712,7 @@ index 1b053ad..65a4df2 100644
              rider, 0, 0, 0, 0);
      }
  }
-@@ -1977,8 +1977,8 @@ void cSSXAudio::LandedMonsterCombo(cRider* rider)
+@@ -1977,8 +1978,8 @@ void cSSXAudio::LandedMonsterCombo(cRider* rider)
  }
  
  extern const char D_004A36C8[]; // ".bnk"
@@ -26265,7 +26723,7 @@ index 1b053ad..65a4df2 100644
  extern const char D_00482DC8[]; // "%s%s%s%s"
  
  // The case order and returns come from the GameCube build, whose copy compiles to identical code from this source with CodeWarrior.
-@@ -2156,7 +2156,7 @@ void cSSXAudio::UpdateTimedEvent()
+@@ -2156,7 +2157,7 @@ void cSSXAudio::UpdateTimedEvent()
          if (left == 10 || left == 8 || left == 6 || left < 5) {
              GetStreamSys()->MONITOR_Create(
                  0x1C2,
@@ -26274,7 +26732,7 @@ index 1b053ad..65a4df2 100644
                  GetCurrAppliedVolumePtr(keVolumeControl_ArcadeSFX, 0), 0, 0x4E, 0x7F, 0);
          }
      }
-@@ -2308,11 +2308,11 @@ void cSSXAudio::BigChallengeBegin(unsigned int missionId)
+@@ -2308,11 +2309,11 @@ void cSSXAudio::BigChallengeBegin(unsigned int missionId)
      int state = GetMusicSys()->MUSIC_GetState();
      if (state >= 1 && state <= 3) {
          GetStreamSys()->MONITOR_DestroyAll(
@@ -26289,7 +26747,7 @@ index 1b053ad..65a4df2 100644
          SetMusicState(0x12);
          PickRandomSong();
          StartEventMusic(0, 0, -1, 0);
-@@ -2459,7 +2459,7 @@ void cSSXAudio::PlayWipeoutRecoverHit(cRider* rider, float percent)
+@@ -2459,7 +2460,7 @@ void cSSXAudio::PlayWipeoutRecoverHit(cRider* rider, float percent)
      }
      if (rider->isLocalHuman()) {
          int view = rider->getViewIndex();
@@ -26298,7 +26756,7 @@ index 1b053ad..65a4df2 100644
          static_cast<cBankSys*>(this)->SFX_Begin(0, 95);
          GetStreamSys()->OPTS_Vol(127);
          GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_ArcadeSFX, 0));
-@@ -2538,7 +2538,7 @@ void cSSXAudio::OpenSpeechLanguage(int restart)
+@@ -2538,7 +2539,7 @@ void cSSXAudio::OpenSpeechLanguage(int restart)
      Unknown572C = mode;
      if (restart) {
          static_cast<cSpeechSys*>(this)->SPEECH_Init();
@@ -26541,7 +26999,7 @@ index 5e0626f..3cb2601 100644
      }
      return 0;
 diff --git a/src/sound/ssxaudio.h b/src/sound/ssxaudio.h
-index a7017a1..1ff81d6 100644
+index a7017a1..c239ee8 100644
 --- a/src/sound/ssxaudio.h
 +++ b/src/sound/ssxaudio.h
 @@ -278,7 +278,7 @@ public:
@@ -26562,6 +27020,15 @@ index a7017a1..1ff81d6 100644
      int GetNumPlayLists() { return mNumPlayLists; }
      char* GetPlayListName(int index) { return mPlayListNames[index]; }
      int GetPlayListIndex() { return mPlayListIndex; }
+@@ -532,7 +532,7 @@ public:
+     /* 0x59E0 */ int mTurboHandle; // the looping turbo sound (PSP name)
+     /* 0x59E4 */ int mTurboRef; // how many local humans have turbo on (PSP name)
+     /* 0x59E8 */ bool mNeedLift[6]; // PSP 0x1D0
+-    /* 0x5A00 */ tAttachSoundStruct AttachedSounds[30]; // PSP 0x1E0
++    /* 0x5A00 */ PortPool<tAttachSoundStruct, 30> AttachedSounds; // PSP 0x1E0
+     /* 0x5FA0 */ cWorldPainterQuery* mpAmbienceQuery[2]; // PSP name; per view
+     /* 0x5FA8 */ int mPointsLastValue;   // the last trick points, modulo 100 (PSP name, PSP 0x788)
+     /* 0x5FAC */ int mPointsEventHandle; // PSP name
 @@ -571,7 +571,7 @@ public:
      /* 0x608C */ int mRadioModeID; // world painter ambience is needed when this is 2 (the PSP build never needs it)
      /* 0x6090 */ int Unknown6090;
