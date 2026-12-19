@@ -36,6 +36,10 @@
 
 using namespace ssx;
 
+// The launcher's fonts (assets/fonts), built in by app/CMakeLists.txt.
+extern const unsigned char kFontRegular[], kFontSemiBold[], kFontBold[];
+extern const unsigned kFontRegularSize, kFontSemiBoldSize, kFontBoldSize;
+
 namespace {
 
 struct Options {
@@ -258,16 +262,6 @@ bool InjectKey(app::InputMapper& mapper, const std::string& key) {
   return true;
 }
 
-render::FontId LoadFont(render::FontAtlas& atlas, const std::string& assetsDir, const char* file) {
-  std::vector<u8> bytes;
-  const std::string path = platform::JoinPath(platform::JoinPath(assetsDir, "fonts"), file);
-  if (!platform::ReadFile(path, bytes)) {
-    log::Error("Cannot read font '{}'", path);
-    return render::kInvalidFont;
-  }
-  return atlas.AddFont(file, std::move(bytes));
-}
-
 // The frame-rate counter (F3, for testing): frames a second, measured over half-second spans, drawn in the
 // picture's top-left corner over whatever is there. Not localised: it is a developer readout, like the log.
 struct FpsCounter {
@@ -400,18 +394,16 @@ int Run(Options opt) {
   log::Info("Backend: {} on {}", rhi::BackendName(device->GetBackend()), device->GetAdapterName());
 
   const std::string base = platform::GetBasePath();
-  const std::string assetsDir = platform::JoinPath(base, "assets");
 
   // Declared in dependency order so they are destroyed in reverse: launcher, canvas, fonts, device, window.
   render::FontAtlas fonts(*device);
   ui::Theme theme;
-  theme.fontRegular = LoadFont(fonts, assetsDir, "BarlowCondensed-Regular.ttf");
-  theme.fontSemiBold = LoadFont(fonts, assetsDir, "BarlowCondensed-SemiBold.ttf");
-  theme.fontBold = LoadFont(fonts, assetsDir, "BarlowCondensed-Bold.ttf");
-  if (theme.fontRegular == render::kInvalidFont || theme.fontSemiBold == render::kInvalidFont ||
-      theme.fontBold == render::kInvalidFont) {
-    return 1;
-  }
+  const auto addFont = [&](const char* name, const unsigned char* data, unsigned size) {
+    return fonts.AddFont(name, std::vector<u8>(data, data + size));
+  };
+  theme.fontRegular = addFont("BarlowCondensed-Regular", kFontRegular, kFontRegularSize);
+  theme.fontSemiBold = addFont("BarlowCondensed-SemiBold", kFontSemiBold, kFontSemiBoldSize);
+  theme.fontBold = addFont("BarlowCondensed-Bold", kFontBold, kFontBoldSize);
 
   render::Canvas canvas(*device, fonts);
   if (!canvas.Init(platform::JoinPath(base, "shaders"))) return 1;
