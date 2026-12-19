@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -76,6 +77,42 @@ int16_t to_s16(float v)
     int s = (int)(v * 32768.0f);
     return (int16_t)std::min(32767, std::max(-32768, s));
 }
+
+// Keeps loud moments below full scale by turning them down instead of cutting their peaks off (which is heard as a
+// crackle; the SPU2 did cut them). Works on whole frames, one frame late, so the gain is already down when a peak
+// comes: at the border of two frames it is low enough for both, and a straight line between borders stays low enough.
+struct Limiter {
+    std::vector<float> left, right; // the frame held back
+    float need = 1.0f;              // the gain that frame's peak allows
+    float gain = 1.0f;              // the gain at its start
+
+    explicit Limiter(int frames) : left(frames), right(frames) {}
+
+    // Swaps the new frame for the held-back one, with the gain applied.
+    void process(std::vector<float>& newLeft, std::vector<float>& newRight)
+    {
+        constexpr float kCeiling = 0.98f;
+        constexpr float kRecovery = 0.04f; // per frame of about 10 ms: from half to full volume in an eighth of a second
+        float peak = 0.0f;
+        for (size_t i = 0; i < newLeft.size(); i++) {
+            peak = std::max(peak, std::max(std::abs(newLeft[i]), std::abs(newRight[i])));
+        }
+        float newNeed = peak > kCeiling ? kCeiling / peak : 1.0f;
+        float end = std::min(std::min(need, newNeed), gain + kRecovery);
+        if (gain != 1.0f || end != 1.0f) {
+            float step = (end - gain) / (float)left.size();
+            for (size_t i = 0; i < left.size(); i++) {
+                float g = gain + step * (float)i;
+                left[i] *= g;
+                right[i] *= g;
+            }
+        }
+        gain = end;
+        need = newNeed;
+        left.swap(newLeft);
+        right.swap(newRight);
+    }
+};
 
 // The platform's audio thread: copies what is buffered and pads with silence.
 void pull(int16_t* frames, int count, void* user)
@@ -167,6 +204,7 @@ void thread_main(Run* run)
     const int blockDevice = (int)((int64_t)blockFrames * deviceRate / mixRate) + 2;
     std::vector<int16_t> out((blockDevice + 2) * 2);
     const auto period = std::chrono::nanoseconds((int64_t)1000000000 * blockFrames / mixRate);
+    Limiter limiter(blockFrames);
     Resampler rs;
     auto next = Clock::now();
 
@@ -200,6 +238,7 @@ void thread_main(Run* run)
         if (gGeneration.load() != run->generation) {
             break; // stopped while it rendered: the frame belongs to nobody
         }
+        limiter.process(left, right);
         int n = resample(rs, left.data(), right.data(), blockFrames, out.data(), mixRate, deviceRate);
         // Without a device nobody drains the buffer: keep only what a device that appears would play first.
         push(out.data(), n, device ? kRingFrames : std::max(target, 2 * blockDevice));
