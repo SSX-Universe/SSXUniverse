@@ -16562,7 +16562,7 @@ index f9b5061..07a3837 100644
          float phase = i * 0.125f;
          float sway = m_SwayAmplitude * EA::Math::fSin(phase + time * m_SwayFrequency * (1.0f / 600.0f)) + m_SwayOffset;
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 98bdd9f..4518bba 100644
+index 98bdd9f..8468aff 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
 @@ -11,11 +11,26 @@
@@ -16578,7 +16578,7 @@ index 98bdd9f..4518bba 100644
 +// PORT: the native renderer draws a cached patch grid (port/game/graphics_patch.cpp) in place of the VIF packets
 +// that called the VU1 bezier programs.
 +void portDrawPatchGrid(cPS2GraphicsMan* graphics, const t3Vector* pos, const t2Vector* uv, const t2Vector* lightUV, int n);
-+void portStitchPatchEdges(t3Vector* pos, int n, const unsigned char* lod, const t3Vector* corners);
++void portStitchPatchEdges(t3Vector* pos, t2Vector* uv, t2Vector* lightUV, int n, const unsigned char* lod);
 +void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n, const tShdwRend& projTex,
 +                          const t3Vector& boxMin, const t3Vector& boxMax);
 +void portDrawPatchSparkles(cPS2GraphicsMan* graphics, const t4Vector* bm, int count, const t4Matrix& rotation,
@@ -17092,7 +17092,7 @@ index 98bdd9f..4518bba 100644
      if (cRenderToggles::m_DisableSparkles == 0) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
          graphics->PushDrawState();
-@@ -857,5 +952,62 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
+@@ -857,5 +952,69 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
  
  
  
@@ -17126,16 +17126,23 @@ index 98bdd9f..4518bba 100644
 +    const t3Vector* pos = (&mCache.m4x4PosCache)[level] + index * count;
 +    // A mixed patch (its edges at different levels of detail) is drawn at the finest level; the VU program fitted
 +    // its coarser edges to the neighbours' grids, which portStitchPatchEdges does natively so no cracks open.
++    const t2Vector* uv = (&mCache.m4x4UVCache)[level] + index * count;
++    const t2Vector* lightUV = (&mCache.m4x4LMUVCache)[level] + index * count;
 +    t3Vector stitched[64];
++    t2Vector stitchedUV[64];
++    t2Vector stitchedLightUV[64];
 +    if (lod && count <= 64) {
 +        for (int i = 0; i < count; i++) {
 +            stitched[i] = pos[i];
++            stitchedUV[i] = uv[i];
++            stitchedLightUV[i] = lightUV[i];
 +        }
-+        portStitchPatchEdges(stitched, n, lod, reinterpret_cast<const t3Vector*>(patch->Unknown170));
++        portStitchPatchEdges(stitched, stitchedUV, stitchedLightUV, n, lod);
 +        pos = stitched;
++        uv = stitchedUV;
++        lightUV = stitchedLightUV;
 +    }
-+    portDrawPatchGrid(graphics, pos, (&mCache.m4x4UVCache)[level] + index * count,
-+                      (&mCache.m4x4LMUVCache)[level] + index * count, n);
++    portDrawPatchGrid(graphics, pos, uv, lightUV, n);
 +    // The reflection pass (DrawSpecularPass): the patch's texture 2, or the course's specular texture, added over
 +    // it at coordinates from its normals through mSpecularMatrix. Only patches cached with normals have one.
 +    const tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[level][index];

@@ -93,51 +93,28 @@ void portDrawPatchGrid(cPS2GraphicsMan* graphics, const t3Vector* pos, const t2V
 }
 
 // A mixed patch's grid (n x n, the finest level) fitted to its neighbours: lod[e] is the grid size (4, 6 or 8) the
-// neighbour across edge e draws, the edges being corners 0-1, 2-3, 0-2 and 1-3 (cTerrainPatchPass::addPatch). On an
-// edge coarser than n the neighbour's points are the edge curve at k / (lod - 1) joined by straight lines, so this
-// edge's points are moved onto those lines. A patch edge is a cubic in the evenly spaced grid parameter, so the
-// neighbour's points come exactly from four of this edge's own. The grid side of each edge is found from the
-// patch's corner points, whichever way the grid runs.
-void portStitchPatchEdges(t3Vector* pos, int n, const unsigned char* lod, const t3Vector* corners)
+// neighbour across edge e draws, the edges being corners 0-1, 2-3, 0-2 and 1-3 (cTerrainPatchPass::addPatch). Retail
+// gave the VU1 program the patch's control points with those sizes (QueueMixedPatch), to work the edge out where the
+// neighbour has its points. So on an edge coarser than n each of this edge's points moves onto the neighbour's point
+// nearest to it, with its texture and light map coordinates; every one of the neighbour's is used, so the two edges
+// are the same line. (Sliding them onto the neighbour's segments instead cut across its bends and left gaps.)
+// A patch edge is a cubic in the evenly spaced grid parameter, so the neighbour's points come exactly from four of
+// this edge's own. Coordinates run evenly along an edge.
+void portStitchPatchEdges(t3Vector* pos, t2Vector* uv, t2Vector* lightUV, int n, const unsigned char* lod)
 {
-    if (!pos || !lod || !corners || n < 4) {
+    if (!pos || !uv || !lightUV || !lod || n < 4 || n > 8) {
         return;
     }
-    // The grid corner nearest each patch corner: (row, column) as 0 or n - 1.
-    const int gridCorner[4][2] = {{0, 0}, {0, n - 1}, {n - 1, 0}, {n - 1, n - 1}};
-    int at[4][2];
-    for (int c = 0; c < 4; c++) {
-        float best = 0.0f;
-        int which = 0;
-        for (int g = 0; g < 4; g++) {
-            const t3Vector& p = pos[gridCorner[g][0] * n + gridCorner[g][1]];
-            float dx = p.x - corners[c].x, dy = p.y - corners[c].y, dz = p.z - corners[c].z;
-            float d = dx * dx + dy * dy + dz * dz;
-            if (g == 0 || d < best) {
-                best = d;
-                which = g;
-            }
-        }
-        at[c][0] = gridCorner[which][0];
-        at[c][1] = gridCorner[which][1];
-    }
+    // The corners in grid order: the rows run from corners 0-1 to 2-3 on every patch.
+    const int gridCorner[4] = {0, n - 1, (n - 1) * n, n * n - 1};
     static const int kEdges[4][2] = {{0, 1}, {2, 3}, {0, 2}, {1, 3}};
     for (int e = 0; e < 4; e++) {
-        int coarse = lod[e];
+        const int coarse = lod[e];
         if (coarse < 2 || coarse >= n) {
             continue;
         }
-        const int* a = at[kEdges[e][0]];
-        const int* b = at[kEdges[e][1]];
-        int dr = b[0] == a[0] ? 0 : (b[0] > a[0] ? 1 : -1);
-        int dc = b[1] == a[1] ? 0 : (b[1] > a[1] ? 1 : -1);
-        if ((dr == 0) == (dc == 0)) {
-            continue; // the corners didn't land on one side of the grid
-        }
-        t3Vector* edge[8];
-        for (int i = 0; i < n; i++) {
-            edge[i] = &pos[(a[0] + dr * i) * n + (a[1] + dc * i)];
-        }
+        const int start = gridCorner[kEdges[e][0]];
+        const int step = (gridCorner[kEdges[e][1]] - start) / (n - 1);
         // The cubic through four of the edge's points (Lagrange), at parameter t in [0, 1].
         const float m = (float)(n - 1);
         const int pick[4] = {0, (n - 1) / 3, (2 * (n - 1) + 2) / 3, n - 1};
@@ -145,7 +122,7 @@ void portStitchPatchEdges(t3Vector* pos, int n, const unsigned char* lod, const 
         t3Vector pk[4];
         for (int k = 0; k < 4; k++) {
             tk[k] = pick[k] / m;
-            pk[k] = *edge[pick[k]];
+            pk[k] = pos[start + step * pick[k]];
         }
         auto curve = [&](float t) {
             t3Vector r(0.0f, 0.0f, 0.0f);
@@ -160,20 +137,18 @@ void portStitchPatchEdges(t3Vector* pos, int n, const unsigned char* lod, const 
             }
             return r;
         };
-        t3Vector q[8];
-        for (int k = 0; k < coarse; k++) {
-            q[k] = curve((float)k / (float)(coarse - 1));
-        }
-        // The end points stay as they are (shared exactly by every neighbour); the ones between move onto the
-        // neighbour's straight segments.
+        const t2Vector uv0 = uv[start], uv1 = uv[start + step * (n - 1)];
+        const t2Vector light0 = lightUV[start], light1 = lightUV[start + step * (n - 1)];
+        // The end points stay as they are (shared exactly by every neighbour).
         for (int i = 1; i < n - 1; i++) {
-            float s = (float)i / m * (float)(coarse - 1);
-            int k = (int)s;
-            if (k >= coarse - 1) k = coarse - 2;
-            float f = s - (float)k;
-            edge[i]->x = q[k].x + (q[k + 1].x - q[k].x) * f;
-            edge[i]->y = q[k].y + (q[k + 1].y - q[k].y) * f;
-            edge[i]->z = q[k].z + (q[k + 1].z - q[k].z) * f;
+            const int at = start + step * i;
+            const int k = (2 * i * (coarse - 1) + (n - 1)) / (2 * (n - 1)); // the nearest of the neighbour's points
+            const float t = (float)k / (float)(coarse - 1);
+            pos[at] = k == 0 ? pk[0] : k == coarse - 1 ? pk[3] : curve(t);
+            uv[at].x = uv0.x + (uv1.x - uv0.x) * t;
+            uv[at].y = uv0.y + (uv1.y - uv0.y) * t;
+            lightUV[at].x = light0.x + (light1.x - light0.x) * t;
+            lightUV[at].y = light0.y + (light1.y - light0.y) * t;
         }
     }
 }
