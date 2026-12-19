@@ -29175,19 +29175,20 @@ index e6437c6..2d79988 100644
  
      if (mRenderSparks) {
 diff --git a/src/visualfx/boardtrailfx.cpp b/src/visualfx/boardtrailfx.cpp
-index 77368f6..381bc3e 100644
+index 77368f6..9afe46e 100644
 --- a/src/visualfx/boardtrailfx.cpp
 +++ b/src/visualfx/boardtrailfx.cpp
-@@ -77,7 +77,7 @@ void cBoardTrailFX::reset()
+@@ -76,6 +76,9 @@ void cBoardTrailFX::reset()
+ 
  bool cBoardTrailFX::shouldSample(float cosTurn)
  {
++    if (!tickFrame60()) { // PORT: the trail's slices are as far apart as on the PS2
++        return false;
++    }
      if (DelaySampling > 0) {
--        DelaySampling--;
-+        DelaySampling -= tickFrame60();
+         DelaySampling--;
          return false;
-     }
-     float dist = ~(SurfacePos - LastCen);
-@@ -210,9 +210,9 @@ void cBoardTrailFX::update()
+@@ -210,9 +213,9 @@ void cBoardTrailFX::update()
              }
          }
          if (0.0f < pressSide) {
@@ -29199,7 +29200,7 @@ index 77368f6..381bc3e 100644
          }
          corner0 = front + halfWidth;
          corner2 = back + halfWidth;
-@@ -313,9 +313,9 @@ void cBoardTrailFX::update()
+@@ -313,9 +316,9 @@ void cBoardTrailFX::update()
      t4Vector bottomEdge = centre + across * bottomSide;
      t4Vector edgeDir = !(bottomEdge - topEdge);
      t4Vector innerWidth = edgeDir * cBoardTrail::InnerWidthScale();
@@ -29211,7 +29212,18 @@ index 77368f6..381bc3e 100644
      BufVerts[2][prev].Position = topEdge - outerWidth + depth + depth;
      BufVerts[0][prev].Position = topEdge - innerWidth * LeftRandWidth + height;
      BufVerts[3][prev].Position = topEdge + depth;
-@@ -428,7 +428,7 @@ struct BoardTrailInfoT {
+@@ -394,7 +397,9 @@ void cBoardTrailFX::update()
+         }
+         State = eBTSNormal;
+     }
+-    LastVel = dir;
++    if (tickFrame60()) { // PORT: a slice is added when it turns this much in a 60th of a second
++        LastVel = dir;
++    }
+     BufId = 1 - BufId;
+ }
+ 
+@@ -428,7 +433,7 @@ struct BoardTrailInfoT {
  // RenderMultipleBoardTrails.
  void renderBoardTrails(cBoardTrailFX** trails, int count)
  {
@@ -29220,7 +29232,7 @@ index 77368f6..381bc3e 100644
      int numStrips = 0;
      cGraphicsMan* graphics = cGraphicsMan::getGraphicsMan();
  
-@@ -453,7 +453,7 @@ void renderBoardTrails(cBoardTrailFX** trails, int count)
+@@ -453,7 +458,7 @@ void renderBoardTrails(cBoardTrailFX** trails, int count)
              }
              int index = start % 54;
              float fade = 1.0f / static_cast<float>(cBoardTrail::m_NumFadeSegments);
@@ -29348,7 +29360,7 @@ index 9b28ec6..4865bfb 100644
          anim->m_iCurrentFrame = nextAnimFrame(anim, anim->m_iCurrentFrame, gCrowdTexSets[step->Set].iNumFrame,
                                          reinterpret_cast<eAnimPlayType*>(&anim->m_CurrentPlayType));
 diff --git a/src/visualfx/dynamicsprayfx.cpp b/src/visualfx/dynamicsprayfx.cpp
-index 18c39bd..7f9a17a 100644
+index 18c39bd..90af20e 100644
 --- a/src/visualfx/dynamicsprayfx.cpp
 +++ b/src/visualfx/dynamicsprayfx.cpp
 @@ -20,7 +20,7 @@ static inline float clampf(float x, float lo, float hi)
@@ -29537,7 +29549,7 @@ index 18c39bd..7f9a17a 100644
      } else {
          growing = true;
 -        SnowBuildup = (SnowBuildup + 0.6f / 60.0f) <? Surface->SnowBuildupAmount;
-+        SnowBuildup = ps2_min((SnowBuildup + 0.6f / 60.0f), Surface->SnowBuildupAmount);
++        SnowBuildup = ps2_min((SnowBuildup + tickStep(0.6f / 60.0f)), Surface->SnowBuildupAmount);
      }
      if (!CanSpray && getVelocity().z < -kph2cps(120.0f)) {
          SnowBuildup = 0;
@@ -29949,7 +29961,7 @@ index a24abdf..ae2bf39 100644
  
  void cSnowBox::render(t4Matrix& view, float minX, float minY, float minZ)
 diff --git a/src/visualfx/speedboostfx.cpp b/src/visualfx/speedboostfx.cpp
-index ab08245..3040f88 100644
+index ab08245..4486e60 100644
 --- a/src/visualfx/speedboostfx.cpp
 +++ b/src/visualfx/speedboostfx.cpp
 @@ -79,21 +79,23 @@ void cSpeedBoostFX::update()
@@ -29990,7 +30002,51 @@ index ab08245..3040f88 100644
              if (mVOffset < 0.0f) {
                  mVOffset += 1.0f;
              }
-@@ -339,7 +341,7 @@ void cSpeedBoostFX::render()
+@@ -148,6 +150,16 @@ void cSpeedBoostFX::UpdateSpeedBoostTrail()
+     if (0.0f < mTrailLength || 0.0f < mSpeedBoostTrailCurrentLength) {
+         if (0.0f < ~Velocity) {
+             tSpeedBoostTrailSeg* ring;
++#ifdef SSX3_PORT
++            // PORT: the trail gets a segment 60 times a second, as on the PS2, or its 30 wouldn't reach back as far;
++            // in between, the newest one follows the board.
++            const bool newSegment = tickFrame60() || mSpeedBoostTrailNumSegs < 2;
++            if (!newSegment) {
++                ring = mSpeedBoostTrail;
++                mSpeedBoostTrailCurrentLength -= ring[(mSpeedBoostTrailCurrentSeg + 1) % 30].mLength;
++                mSpeedBoostTrailLastPos = mPortTrailAnchor;
++            } else
++#endif
+             if (mSpeedBoostTrailNumSegs == 30) {
+                 mSpeedBoostTrailCurrentLength -= mSpeedBoostTrail[(mSpeedBoostTrailCurrentSeg + 29) % 30].mLength;
+                 ring = mSpeedBoostTrail;
+@@ -155,6 +167,9 @@ void cSpeedBoostFX::UpdateSpeedBoostTrail()
+                 ring = mSpeedBoostTrail;
+                 mSpeedBoostTrailNumSegs++;
+             }
++#ifdef SSX3_PORT
++            if (newSegment)
++#endif
+             mSpeedBoostTrailCurrentSeg = (mSpeedBoostTrailCurrentSeg + 29) % 30;
+             t4Vector pos = getPosition();
+             // One reference per row, as in update (retail recomputes each address with the buffer first).
+@@ -173,6 +188,7 @@ void cSpeedBoostFX::UpdateSpeedBoostTrail()
+             } else {
+                 dist = 0.0f;
+             }
++            mPortTrailAnchor = mSpeedBoostTrailLastPos;
+             mSpeedBoostTrailLastPos = pos;
+             ring[mSpeedBoostTrailCurrentSeg].mLength = 0.0f;
+             ring[(mSpeedBoostTrailCurrentSeg + 1) % 30].mLength = dist;
+@@ -296,7 +312,7 @@ void cSpeedBoostFX::render()
+         tBxVertex left[42];
+         tBxVertex right[42];
+         int numVerts = 0;
+-        float fadeScale = 1.0f / static_cast<float>((mStreamBufLen - 1) * (mStreamBufLen - 1));
++        float fadeScale = t4Divide(1.0f, static_cast<float>((mStreamBufLen - 1) * (mStreamBufLen - 1)));
+         const t4Matrix& hipMat = AnimModel->SkelMatrices[HipSkelIndex];
+         t4Vector hipOffset = hipMat.getOffset() * 0.7f;
+         tARGB colour(1.0f, 1.0f, 1.0f, 1.0f);
+@@ -339,13 +355,13 @@ void cSpeedBoostFX::render()
      if (mSpeedBoostTrailNumSegs >= 2) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
          tBxVertex* tv = graphics->BeginMenuVertices(mSpeedBoostTrailNumSegs * 2);
@@ -29999,6 +30055,25 @@ index ab08245..3040f88 100644
          float dist = 0.0f;
          int k;
          int vert = 0;
+         for (k = 0; k < mSpeedBoostTrailNumSegs; k++) {
+             dist += mSpeedBoostTrail[k].mLength;
+-            float t = dist / length;
++            float t = t4Divide(dist, length);
+             float v = mVOffset + t;
+             tARGB c(bracket(0.0f, bracket(0.0f, mAlpha * (1.0f - t), 1.0f), 1.0f), 1.0f, 1.0f, 1.0f);
+             int idx = (mSpeedBoostTrailCurrentSeg + k) % 30;
+diff --git a/src/visualfx/speedboostfx.h b/src/visualfx/speedboostfx.h
+index c5de724..e409a04 100644
+--- a/src/visualfx/speedboostfx.h
++++ b/src/visualfx/speedboostfx.h
+@@ -47,6 +47,7 @@ public:
+     /* 0x014 */ int mSpeedBoostTrailNumSegs;
+     /* 0x018 */ float mSpeedBoostTrailCurrentLength;
+     /* 0x020 */ t4Vector mSpeedBoostTrailLastPos;
++    t4Vector mPortTrailAnchor; // PORT: where the rider was when the trail last got a segment
+     /* 0x030 */ int mSpeedBoostTrailCurrentSeg;
+     /* 0x040 */ t4Vector mLastSide;
+     /* 0x050 */ tSpeedBoostTrailSeg mSpeedBoostTrail[30];
 diff --git a/src/visualfx/splashfx.cpp b/src/visualfx/splashfx.cpp
 index e880f15..3482b99 100644
 --- a/src/visualfx/splashfx.cpp
