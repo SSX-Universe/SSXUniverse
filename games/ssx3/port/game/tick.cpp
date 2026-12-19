@@ -250,6 +250,11 @@ void port_tick_playback(int tick)
     set_rate(rate_before(tick));
 }
 
+int port_rider_lod(int lod)
+{
+    return port::option_is("rider_detail", "original") ? lod : 0;
+}
+
 float port_terrain_detail()
 {
     const int detail = port::option_is("terrain_detail", "original") ? 1 : port::option_is("terrain_detail", "maximum") ? 4 : 2;

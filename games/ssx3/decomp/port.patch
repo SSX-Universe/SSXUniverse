@@ -3568,7 +3568,7 @@ index 8e74674..560ec52 100644
      virtual void getControlCmd(tControlCmd& cmd);
      // cRider slots 16 to 19 (PS2 only; empty on cRider): the pad rumble.
 diff --git a/src/ai/rider.cpp b/src/ai/rider.cpp
-index 7b2b3f0..dcda58e 100644
+index 7b2b3f0..d75758c 100644
 --- a/src/ai/rider.cpp
 +++ b/src/ai/rider.cpp
 @@ -62,7 +62,8 @@
@@ -3694,7 +3694,20 @@ index 7b2b3f0..dcda58e 100644
      // The turn reuses delta (retail keeps both in one stack slot), built w first as tquat::setrotation does.
      {
          float s, c;
-@@ -1896,13 +1898,15 @@ void cRider::RenderShadow()
+@@ -1778,7 +1780,12 @@ void cRider::renderBody()
+         cGraphicsMan::TheGraphicsMan->SetIrradiance(PlayerIrradiance, 1);
+         cGraphicsMan::TheGraphicsMan->SetBlendMode(5);
+         cGraphicsMan::TheGraphicsMan->SetViewportZBias(0.0f, Orientation.P);
++#ifdef SSX3_PORT
++        // PORT: the Rider detail setting; mRiderLOD stays the PS2's for the spray and the animation.
++        AnimModel->render(port_rider_lod(mRiderLOD), boardAdditive, playerAdditive);
++#else
+         AnimModel->render(mRiderLOD, boardAdditive, playerAdditive);
++#endif
+         cGraphicsMan::TheGraphicsMan->SetViewportZBias(0.0f, t4Vector::Zero);
+     }
+     if (SSXApp->getGame()->getCurrentRenderViewNum() == 0 || mUpdateMinAnimOnly) {
+@@ -1896,13 +1903,15 @@ void cRider::RenderShadow()
  
  // GCC 2.x named return value ("return pos"): retail builds the vector straight into the caller's result, which
  // a local plus "return" doesn't reproduce (it builds on the stack and copies with lq/sq).
@@ -3711,7 +3724,7 @@ index 7b2b3f0..dcda58e 100644
  }
  
  // The same limit isInVertZone tests (about 53 degrees in radians; no natural expression gives its bits).
-@@ -2334,8 +2338,8 @@ void cRider::OnInSeqKeyEvent(cScriptPlayerEntity* pEntity, int type, float time,
+@@ -2334,8 +2343,8 @@ void cRider::OnInSeqKeyEvent(cScriptPlayerEntity* pEntity, int type, float time,
                      // OnInSeqKeyEvent placeholder signature takes the two riders as ints.
                      id -= 0x64;
                      cAudioInterface::bxAudio()->OnInSeqKeyEvent(
@@ -3722,7 +3735,7 @@ index 7b2b3f0..dcda58e 100644
                  }
                  mHasTriggeredSpeechEvents = true;
              }
-@@ -2736,7 +2740,7 @@ void cRider::updateWind()
+@@ -2736,7 +2745,7 @@ void cRider::updateWind()
              cSinCosTable::sincos(angle, direction.y, direction.x);
              float deficit = speed - Velocity * direction;
              if (deficit > direction.z) { // retail compares with the stored zero z, not a constant

@@ -10,10 +10,12 @@ const std::vector<Option>& Options() {
   static const char* const kPlanned = "Planned (no effect yet)";
   static const std::vector<Option> kOptions = {
       // How far out the course's slopes keep their full detail. The PS2 dropped to coarser grids
-      // past 30 m, and the seams where a fine patch meets a coarse one can open small gaps;
-      // the higher settings move those changes further away, where they are too small to see.
+      // past 30 m; the higher settings move those changes further away, where they are too small to see.
       {"terrain_detail", "Terrain detail", false,
        {{"original", "Original"}, {"high", "High"}, {"maximum", "Maximum"}}, "high", kGraphics},
+      // Riders keep their full model at any distance. The PS2 drew simpler ones from 6 m and 10 m,
+      // and some of the simplest are the wrong colour on the disc itself.
+      {"rider_detail", "Rider detail", false, {{"original", "Original"}, {"high", "High"}}, "high", kGraphics},
       // Go straight to the front end, past the publisher and studio videos.
       {"skip_intros", "Skip intro videos", false, {}, "", kStart},
       // For measuring performance: draws as many frames as the machine can, with no new

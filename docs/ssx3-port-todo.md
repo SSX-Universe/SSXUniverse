@@ -17,10 +17,10 @@ and once checked in the game it moves to "Done" at the bottom.
 | Movies | F1 during a video freezes it for good | open | Reported by the owner: opening the in-game menu while a video plays stops the video, and it doesn't carry on after Resume. First suspect: the movie player times its frames by a clock or the sound stream, which the pause leaves out of step. |
 | Menus | In the menu, after selecting Conquer the Mountain, pressing down does nothing | open | Reported by the owner; not looked at yet. |
 | Stability | A test run stopped at start-up with `ref32: ... is not a reference` | open | Seen once, on two debug runs started at the same moment with the same saves folder; a run on its own and two with separate saves folders were fine. Not looked at yet. |
-| Rendering | Rider shows another outfit for a moment after Go to saved spot | open | Seen in a test run right after the jump back (a shirtless model in place of the rider's), gone a second later. Possibly a level-of-detail model picked for the old camera distance. |
 | Gameplay | Riders can clip through the floor on a wipe-out | open | Reported by the owner, who suspects the higher frame rates. First check: the same fall at 60 and at 120 or more updates a second. |
 | Gameplay | Some tricks on rails while boosting wipe out when they don't on the PS2 | open | Reported by the owner; not looked at yet. Compare at 60 and at higher frame rates too. |
 | Animation | Face morphs are slow everywhere, and broken on the career finals win screen | open | Reported by the owner; not looked at yet. Check whether the morph weights still step at the PS2's rate since races update more often. |
+| Sound | The radio's DJ may not be working correctly | open | Reported by the owner, who isn't sure; not looked at yet. Check when the DJ should talk and what they say against the PS2. |
 | Sound | Sound is a bit crackly | open | Reported by the owner; not looked at yet. First suspects: the mixer running out of data when a frame is long, and the audio device's buffer size. |
 | Sound | Pause menu sounds sometimes don't play | open | Reported by the owner; not looked at yet. |
 | Rendering | HUD textures and fonts that differ from the PS2 | open | Needs a list of which ones. |
@@ -30,7 +30,7 @@ and once checked in the game it moves to "Done" at the bottom.
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Rendering | Compare all rendering with the PS2 and close the gaps, with enhancements | doing | Pass by pass against what retail queued for the GS and VU1. Course reflections and sparkles are in; the open rendering items below are the rest found so far. |
-| Rendering | Gaps between patches from the level of detail | open | Better with the edge fitting and the Terrain detail setting (High by default); small gaps may remain. |
+| Rendering | Trails don't match the PS2 | open | Reported by the owner; which part looks wrong isn't noted yet. Compare the board trail with the PS2's own code: shape, width, fade, colour and how it sits on the snow. Two earlier trail faults (clipping, showing through patches) are under Done. |
 
 ### Improvements and new features
 
@@ -74,6 +74,8 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Gaps between terrain patches | Where a finer patch meets a coarser one, their edges were up to 1.4 m apart: the fine edge cut across the coarse one's bends, and three-sided patches weren't fitted at all. They now share the same points, as on the PS2 (within 1 mm on Snow Jam and Metro-City). A few edges still differ by about 10 cm at every detail level; that looks like the course's own data. |
+| Rendering | Riders looked wrong from a distance | New option, Settings > Games > Rider detail. The PS2 swaps in simpler riders from 6 m and 10 m, and some of the simplest are the wrong colour on the disc (Nate's green coat turns dark brown). High, the default, always draws the full rider; Original is the PS2's way. The other outfit once seen after Go to saved spot was probably one of these; it couldn't be made to happen again. |
 | Rendering | Gondola and rail cables were hairlines | A PS2 line is one pixel of its 448-line picture; ours were one pixel of the whole screen. They now have the PS2's thickness at any resolution. |
 | Rendering | Snow wake behind the board too strong at its start | The PS2's program (0x3A08) holds the wake's fade to 1.0; the port let the 1.25 it starts from through. |
 | Saving | Load failed after saving | Every save was written wrong: a pointer in each career record is 8 bytes here and 4 on the PS2, so the ten careers outgrew the save's fixed size, which cut off the end and the checksum. Saved options were 4 bytes over too, and the back end's data in a replay 24. All three have the PS2's sizes again, checked when the game is built; saving and loading a game and the options works in test runs (replays not tried). The save list shows each save's name, which was blank. Saves made before this fix don't load. |
@@ -82,13 +84,13 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 | Crashes | The Peak 2 video crashed the game | The game's own heap had no room for a video frame. The port's decoded models filled it, course after course, and were never let go. They and the video decoder now use the system's memory, unused models are dropped, and a full heap falls back to the port's memory instead of crashing. 16 events in a row now need the same memory each time. |
 | Crashes | Random crash on a loading screen | The loading screen looked text up in a language file that was still being loaded. Seen once in a test between two heats. |
 | Settings | One frame rate setting | Graphics > Frame rate sets both the launcher's and a game's; Match display is the default. SSX 3's own option is gone. At 30 a race still updates at 60 and every other frame is shown. |
-| Rendering | Patch lighting: rider shadows and course reflections | The base texture and light map already matched the PS2 exactly; the passes on top didn't. Shadows took a quarter of the light off, so they were too dark on bright snow: they now take off the PS2's fixed amount. Reflections flipped the normals of some patches, which mirrored and brightened them there. If a spot still looks too strong, note the course and place. |
 | Settings | Settings change while a game runs | Race frame rate, Terrain detail, Frame rate limit and Show FPS counter now take effect in the game from the F1 menu (F3 switches the same counter setting). Only Graphics API needs a restart, and Skip intro videos only matters at start-up. |
 
 ## Done
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Patch lighting: rider shadows and course reflections | The base texture and light map already matched the PS2 exactly; the passes on top didn't. Shadows took a quarter of the light off, so they were too dark on bright snow: they now take off the PS2's fixed amount. Reflections flipped the normals of some patches, which mirrored and brightened them there. Checked in game by the owner. |
 | Rendering | Skybox seams | Not a fault. On Snow Jam the line across the mountains is where the sky's side panels meet its lower ones. A measuring pattern on those textures showed the port draws both edges exactly, and a picture worked out from the disc's textures alone has the same line: the lower panels are stretched to about half the detail. Hiding it would be an enhancement. |
 | Rendering | Vis curtains | The course's invisible planes that stop what is behind hills and buildings from being drawn (occlude.cpp). Working; checked by the owner. |
 | Rendering | Dark wedge at the start gate | Not seen any more on Snow Jam, from the countdown to the start. If it still shows, note the course and a screenshot. Checked in game by the owner. |

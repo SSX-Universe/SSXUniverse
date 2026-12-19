@@ -64,6 +64,8 @@ int port_tick_record_time(int tick);
 void port_tick_playback(int tick);
 // The terrain detail setting: what the distances of the coarser grids are multiplied by.
 float port_terrain_detail();
+// The rider detail setting: the level of detail a rider is drawn at, given the PS2's choice for its distance.
+int port_rider_lod(int lod);
 
 // For code that runs per drawn frame: whether a 60th of a second has begun since it last asked.
 bool port_tick_new_frame60();
