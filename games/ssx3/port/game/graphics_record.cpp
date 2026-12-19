@@ -851,19 +851,21 @@ int widened_width(int width, int height, float aspect)
     return w > width ? (w < 4 * width ? w : 4 * width) : width;
 }
 
-// A rectangle in the game's screen pixels as the host frame's: a screen-wide one spans the frame (a widened 3D
-// view), any other moves over by the margin, so it stays where it was on the centred screen.
+// A rectangle in the game's screen pixels as the host frame's: a 3D view's is widened (view_margin), any other moves
+// over by the margin, so it stays where it was on the centred screen.
 void widen_rect(const State& s, int* rect)
 {
     int pad = (s.frameWidth - s.screenWidth) >> 1;
     if (pad <= 0 || rect[2] <= 0) {
         return;
     }
-    if (rect[0] <= 0 && rect[0] + rect[2] >= s.screenWidth) {
+    const int left = view_margin(rect, false), right = view_margin(rect, true);
+    if (left && right) {
         rect[0] = 0;
         rect[2] = s.frameWidth;
     } else {
-        rect[0] += pad;
+        rect[0] += pad - left;
+        rect[2] += left + right;
     }
 }
 
@@ -874,6 +876,17 @@ static void widen_culling(const State& s)
 {
     gVu0ClipWiden = s.screenWidth > 0 ? (float)s.frameWidth / (float)s.screenWidth : 1.0f;
     gVu0CullOff = PORT_ENV_ONCE("SSX3AR_NO_CULLING");
+}
+
+int view_margin(const int* rect, bool right)
+{
+    const State& s = S();
+    const bool atLeft = rect[0] <= 0, atRight = rect[0] + rect[2] >= s.screenWidth;
+    const bool half = rect[2] == s.screenWidth / 2 && rect[1] <= 0 && rect[1] + rect[3] >= s.frameHeight;
+    if (!(atLeft && atRight) && !half) {
+        return 0;
+    }
+    return (right ? atRight : atLeft) ? screen_margin() : 0;
 }
 
 int screen_margin()

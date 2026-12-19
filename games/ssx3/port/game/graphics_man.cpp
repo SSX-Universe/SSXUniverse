@@ -967,13 +967,17 @@ void cPS2GraphicsMan::SetViewportPerspective(float fov, float nearZ, float farZ)
     // display's shape): the clip matrix takes in margin more pixels each side at the same scale (Hor+), so the
     // game's culling, which uses it, keeps what is now in view; ScreenScale maps its x back to the same pixels.
     // ScreenMatrix and the guard band are in pixels already, and stay.
-    int margin = port::gfx::screen_margin();
-    if (margin > 0 && x <= 0.0f && x + w >= width) {
-        float widen = w / (w + 2.0f * (float)margin);
+    // Split screen's halves take what is on their own side, and their centres move with it.
+    int rect[4] = {(int)x, (int)y, (int)w, (int)h};
+    float left = (float)port::gfx::view_margin(rect, false), right = (float)port::gfx::view_margin(rect, true);
+    if (left > 0.0f || right > 0.0f) {
+        float widen = w / (w + left + right);
         ProjMatrix.Matrix.M[0][0] *= widen;
         ScreenScale.x /= widen;
-        ScreenMin.x -= (float)margin * 16.0f;
-        ScreenMax.x += (float)margin * 16.0f;
+        ScreenMin.x -= left * 16.0f;
+        ScreenMax.x += right * 16.0f;
+        ScreenMatrix.Matrix.M[2][0] += (right - left) * 8.0f;
+        cx += (right - left) * 0.5f;
     }
     ScreenOffset.x = cx + 2047.5f;
     ScreenOffset.y = cy + 2047.5f;

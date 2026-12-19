@@ -58,6 +58,9 @@ void set_frame_size(int width, int height);
 // full-screen passes).
 void set_display_aspect(float aspect);
 int screen_margin();
+// How much of it a view at rect (x, y, width, height on the screen) takes in on its left or right: all of it for one
+// that spans the screen, the outer side's for a half of split screen, none for any other.
+int view_margin(const int* rect, bool right);
 
 // Where draws queued from now on go: -1 the frame, else a locked frame texture (cPS2GraphicsMan::LockFrameToTexture).
 void set_target(int textureId, int width, int height);
