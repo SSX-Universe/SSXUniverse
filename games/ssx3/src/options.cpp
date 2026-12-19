@@ -4,9 +4,8 @@ namespace ssx::games::ssx3 {
 
 const std::vector<Option>& Options() {
   static const char* const kGraphics = "Graphics";
-  static const char* const kRaces = "Races";
-  static const char* const kMusic = "Music";
-  static const char* const kStart = "Start-up";
+  static const char* const kEvent = "Event";
+  static const char* const kQuality = "Quality of Life";
   // Offered (and saved) already, but nothing in the port reads them yet.
   static const char* const kPlanned = "Planned (no effect yet)";
   static const std::vector<Option> kOptions = {
@@ -24,19 +23,19 @@ const std::vector<Option>& Options() {
       // Riders in a single event race, the player included; career, two-player and other events keep theirs.
       // Read as each event is set up.
       {"race_riders", "Race riders", false,
-       {{"6", "6 (original)"}, {"12", "12"}, {"32", "32"}, {"64", "64"}, {"128", "128"}}, "6", kRaces},
+       {{"6", "6 (original)"}, {"12", "12"}, {"32", "32"}, {"64", "64"}, {"128", "128"}}, "6", kEvent},
       // Every course the other way round, left for right, with the steering to match. Changes at once, also in a race.
-      {"mirror_mode", "Mirror mode", false, {}, "", kRaces},
-      // The race clock, the finish and the results with thousandths; the PS2 showed whole seconds.
-      {"time_milliseconds", "Show times with milliseconds", false, {}, "", kRaces},
+      {"mirror_mode", "Mirror mode", false, {}, "", kEvent},
       // Computer riders drawn from all thirty characters, the hidden ones and the player's own included; the PS2 always
       // sent two of the seven lesser known riders and none of the hidden ones. Read as each race is set up.
-      {"no_ai_restrictions", "No AI racer character restrictions", false, {}, "", kRaces},
+      {"no_ai_restrictions", "No AI racer character restrictions", false, {}, "", kEvent},
+      // The race clock, the finish and the results with thousandths; the PS2 showed whole seconds.
+      {"time_milliseconds", "Show times with milliseconds", false, {}, "", kQuality},
       // Any song of the default playlist anywhere; the PS2 kept each to the kinds of event it was meant for. Read as
       // each song is picked.
-      {"no_music_restrictions", "No music restrictions", false, {}, "", kMusic},
+      {"no_music_restrictions", "No music restrictions", false, {}, "", kQuality},
       // Go straight to the front end, past the publisher and studio videos.
-      {"skip_intros", "Skip intro videos", false, {}, "", kStart},
+      {"skip_intros", "Skip intro videos", false, {}, "", kQuality},
       // Keep the whole mountain loaded instead of streaming it in sections, as the PS2 had
       // to; uses more memory and makes moving between areas seamless.
       {"load_entire_mountain", "Load entire mountain", false, {}, "", kPlanned},
