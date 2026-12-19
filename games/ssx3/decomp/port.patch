@@ -70,7 +70,7 @@ index d33e30f..0000000
 -
 -#endif /* CTYPE_H */
 diff --git a/include/eamath.h b/include/eamath.h
-index e3da052..d5671c8 100644
+index e3da052..0ecdb90 100644
 --- a/include/eamath.h
 +++ b/include/eamath.h
 @@ -2,6 +2,7 @@
@@ -81,7 +81,7 @@ index e3da052..d5671c8 100644
  #include "vector.h"
  
  // EA's shared float math helpers. fSin, fCos, fSinCos, fASin and fATan are real functions; the rest are inline
-@@ -23,26 +24,11 @@ inline float fExp(float x) { return expf(x); }
+@@ -23,26 +24,12 @@ inline float fExp(float x) { return expf(x); }
  inline float fLog(float x) { return logf(x); }
  // The arc cosine, as pi/2 less the arc sine (EA::Math::fACos in the PSP build is a real function; the PS2 inlines it).
  inline float fACos(float x) { return kPi / 2.0f - fASin(x); }
@@ -98,7 +98,8 @@ index e3da052..d5671c8 100644
 -    return r;
 -}
 +inline float fAbs(float x) { return fabsf(x); }
-+inline float fSqrt(float x) { return sqrtf(x); }
++// PORT: the EE's square root takes a negative number's size (1 - x * x just below 0, in fASin), not NaN.
++inline float fSqrt(float x) { return sqrtf(fabsf(x)); }
  
  // Truncates towards zero without leaving the FPU.
 -inline float fTrunc(float x)
@@ -111,7 +112,7 @@ index e3da052..d5671c8 100644
  
  inline float fFloor(float x)
  {
-@@ -65,34 +51,23 @@ inline float fCeil(float x)
+@@ -65,34 +52,23 @@ inline float fCeil(float x)
  // The next VU0 R-register random number after seeding R with `seed` (result in [1, 2)).
  inline float fVURandom(float seed)
  {
@@ -158,7 +159,7 @@ index e3da052..d5671c8 100644
  
  inline float fATan2(float y, float x)
  {
-@@ -123,36 +98,31 @@ inline float fATan2(float y, float x)
+@@ -123,36 +99,31 @@ inline float fATan2(float y, float x)
  // floor(log2(x)) for x > 0. PSP name (INLINE_intlog2(int), which takes the float exponent); on the PS2 retail has the
  // MMI plzcw (count leading sign bits) sequence inlined, with the xori and the -1 kept apart from the caller's
  // arithmetic (texture memory size classes in render/bxps2tex).
@@ -204,7 +205,7 @@ index e3da052..d5671c8 100644
          if (angle >= 1e-5f) {
              axis = t4Vector(x, y, z, 0.0f) / EA::Math::fSin(angle * -0.5f);
          } else {
-@@ -184,8 +154,9 @@ inline float t3Vector::operator~() const
+@@ -184,8 +155,9 @@ inline float t3Vector::operator~() const
  
  // The unit vector, or the vector itself when its length is 0. Retail keeps the components in registers for the
  // length and the scaling (hence the locals) but reloads them for the zero case.
@@ -215,7 +216,7 @@ index e3da052..d5671c8 100644
      float vx = x;
      float vy = y;
      float vz = z;
-@@ -200,6 +171,7 @@ inline t3Vector t3Vector::operator!() const return result
+@@ -200,6 +172,7 @@ inline t3Vector t3Vector::operator!() const return result
          result.y = y;
          result.z = z;
      }
@@ -223,7 +224,7 @@ index e3da052..d5671c8 100644
  }
  
  // Degrees to radians (a global helper in the PSP build). Its pi has six digits, not kPi: retail's factor is
-@@ -273,7 +245,7 @@ inline float bracket(float lo, float x, float hi)
+@@ -273,7 +246,7 @@ inline float bracket(float lo, float x, float hi)
  {
      float result;
      if (lo <= x) {
@@ -232,7 +233,7 @@ index e3da052..d5671c8 100644
      } else {
          result = lo;
      }
-@@ -281,7 +253,7 @@ inline float bracket(float lo, float x, float hi)
+@@ -281,7 +254,7 @@ inline float bracket(float lo, float x, float hi)
  }
  
  // The int overload (bracket(int, int, int) in the PSP build): a conditional expression with the g++ minimum.
@@ -11807,7 +11808,7 @@ index 61c57d3..68c63e0 100644
              }
          }
 diff --git a/src/intersect/worldinttypes.cpp b/src/intersect/worldinttypes.cpp
-index 66083b6..ac1b602 100644
+index 66083b6..fab81ee 100644
 --- a/src/intersect/worldinttypes.cpp
 +++ b/src/intersect/worldinttypes.cpp
 @@ -12,63 +12,37 @@ bool gIsPointInsideTri(const t4Vector& a, const t4Vector& b, const t4Vector& c,
@@ -11889,7 +11890,7 @@ index 66083b6..ac1b602 100644
 -        : "memory");
 -    return inverseLength.value;
 +    t4Vector cross = (*a - *b) % (*b - *c);
-+    float inverseLength = 1.0f / sqrtf(t4LengthSquared4(cross));
++    float inverseLength = t4Divide(1.0f, sqrtf(t4LengthSquared4(cross))); // a cell of no size: zero, not NaN
 +    *out = cross * inverseLength;
 +    return inverseLength;
  }
