@@ -15,6 +15,7 @@
 
 #include "../core/arena.h"
 #include "../core/log.h"
+#include "../core/threads.h"
 #include "../game/cheats.h"
 #include "../game/port_game.h"
 #include "../vfs/iso9660.h"
@@ -138,8 +139,15 @@ int run(const SsxHostApi* host, int argc, char** argv)
     PORT_LOGI("running from %s, saves in %s", image.c_str(), g_save_dir.c_str());
     apply_test_options(host);
     apply_options(host);
-    int result = port::run_game(argc, argv);
-    PORT_LOGI("the game returned %d", result);
+    int result = port::run_until_left(port::run_game, argc, argv);
+    g_quit = true; // whichever way it ended, its other threads end too
+    if (!port::stop_threads(std::chrono::seconds(4))) {
+        PORT_LOGE("a thread of the game did not stop");
+        return SSX_RUN_STILL_BUSY;
+    }
+    port::close_files();
+    port::close_card_files();
+    PORT_LOGI("the game ended (%d)", result);
     return result;
 }
 

@@ -24,6 +24,7 @@
 #include "snd.h"
 #include <string.h>
 
+#include "../core/threads.h"
 #include "sound_native.h"
 
 // The sound library's global state (snddrv.cpp defined it on the PS2).
@@ -604,6 +605,7 @@ int SNDPLATFORM_restore()
     while (sndgs.audiotick < end && port_sound::output_running() && std::chrono::steady_clock::now() < deadline) {
         SNDSYS_service();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        port::check_leaving();
     }
     // Off under the lock, so no sound frame runs from here on (one already running finishes first), then the thread
     // is stopped (without waiting long: see output_stop).
@@ -1322,7 +1324,7 @@ void SNDI_mutexlock()
         gMutex.count++;
         return;
     }
-    gMutex.cv.wait(lock, [] { return gMutex.sem > 0; });
+    port::wait_or_leave(gMutex.cv, lock, [] { return gMutex.sem > 0; });
     gMutex.sem--;
     gMutex.owner = self;
     gMutex.count++;

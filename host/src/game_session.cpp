@@ -30,6 +30,7 @@ struct GameSession::Impl {
   std::mutex lock;
   std::condition_variable changed;
   const SsxGfxFrame* pending = nullptr;
+  std::vector<void*> reserved;  // the module's address space (the game thread, then Stop once that has ended)
 
   std::atomic<bool> quit{false};
   std::atomic<bool> finished{false};
@@ -62,9 +63,11 @@ struct GameSession::Impl {
   static int Present(void* host, const SsxGfxFrame* frame) {
     Impl& s = From(host);
     std::unique_lock<std::mutex> guard(s.lock);
+    if (s.quit) return 1;
     s.pending = frame;
     s.changed.notify_all();
-    s.changed.wait(guard, [&] { return s.pending == nullptr; });
+    s.changed.wait(guard, [&] { return s.pending == nullptr || s.quit; });
+    s.pending = nullptr;
     return s.quit ? 1 : 0;
   }
 
@@ -111,7 +114,11 @@ struct GameSession::Impl {
     return nullptr;
   }
 
-  static void* ReserveMemory(void*, uint64_t size) { return platform::ReserveAddressSpace(size); }
+  static void* ReserveMemory(void* host, uint64_t size) {
+    void* address = platform::ReserveAddressSpace(size);
+    if (address) From(host).reserved.push_back(address);
+    return address;
+  }
   static int CommitMemory(void*, void* address, uint64_t size) {
     return platform::CommitAddressSpace(address, size) ? 1 : 0;
   }
@@ -120,7 +127,7 @@ struct GameSession::Impl {
 GameSession::GameSession(GfxPlayer& player) : impl_(std::make_unique<Impl>(player)) {}
 
 GameSession::~GameSession() {
-  // A running game cannot be stopped from outside; the process ends with it (see the header).
+  // Only a game that would not stop (Stop returned false): the process ends with it.
   if (impl_->thread.joinable()) impl_->thread.detach();
 }
 
@@ -166,10 +173,10 @@ bool GameSession::Start(const GameLaunch& launch) {
     for (std::string& a : argStrings) argv.push_back(a.data());
     argv.push_back(nullptr);
     const int code = s.module->run(&s.api, static_cast<int>(argStrings.size()), argv.data());
-    s.exitCode = code;
-    s.finished = true;
     log::Info("The game returned {}", code);
     std::lock_guard<std::mutex> guard(s.lock);
+    s.exitCode = code;
+    s.finished = true;
     s.changed.notify_all();
   });
   return true;
@@ -202,8 +209,36 @@ void GameSession::SetPad(int player, const SsxPadState& state, bool connected) {
   s.padConnected[player] = connected;
 }
 
-void GameSession::RequestQuit() { impl_->quit = true; }
-bool GameSession::QuitRequested() const { return impl_->quit; }
+bool GameSession::Stop(double timeoutSeconds) {
+  Impl& s = *impl_;
+  {
+    std::unique_lock<std::mutex> guard(s.lock);
+    s.quit = true;
+    s.changed.notify_all();
+    if (s.thread.joinable() &&
+        !s.changed.wait_for(guard, std::chrono::duration<double>(timeoutSeconds), [&] { return s.finished.load(); })) {
+      log::Error("The game did not stop");
+      return false;
+    }
+  }
+  if (s.thread.joinable()) s.thread.join();
+  if (s.exitCode == SSX_RUN_STILL_BUSY) return false;
+  {
+    // The output calls into the module.
+    std::lock_guard<std::mutex> guard(s.audioLock);
+    s.audio.reset();
+  }
+  s.module = nullptr;
+  if (s.library && !s.library->Unload(timeoutSeconds)) {
+    log::Error("The game's module could not be unloaded");
+    return false;
+  }
+  s.library.reset();
+  for (void* address : s.reserved) platform::ReleaseAddressSpace(address);
+  s.reserved.clear();
+  return true;
+}
+
 bool GameSession::Finished() const { return impl_->finished; }
 int GameSession::ExitCode() const { return impl_->exitCode; }
 

@@ -368,4 +368,7 @@ void device_restore()
 }
 
 } // namespace filesys
+
+void close_files() { filesys::device_restore(); }
+
 } // namespace port

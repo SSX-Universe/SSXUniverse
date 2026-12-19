@@ -45,6 +45,7 @@
 
 #include "../core/arena.h"
 #include "../core/log.h"
+#include "../core/threads.h"
 #include "filesys.h"
 #include "filesys_native.h"
 #include "synctask.h"
@@ -517,7 +518,7 @@ void service_main()
 {
     bool warned = false;
     std::unique_lock<std::mutex> lock(g_lock);
-    while (!g_quit) {
+    while (!g_quit && !port::leaving()) {
         g_changed.wait_for(lock, std::chrono::milliseconds(50));
         if (g_quit) break;
         FILEOPERATION_def* head = gFileDevice.opqhead;
@@ -606,7 +607,7 @@ int FILESYS_initadr(int handles, int names, int ops, void* buffer)
         currentfilesystem = 2;
     }
     SYNCTASK_add((void*)filesys_synctask, -1, 0);
-    g_service = new std::thread(service_main);
+    g_service = new std::thread(port::start_thread(service_main));
     return 1;
 }
 
@@ -785,6 +786,7 @@ int FILESYS_waitop(int op)
             if (fop->status != 0) return fop->status;
         }
         lock.unlock();
+        port::check_leaving();
         bool ran = pump(Clock::duration::zero(), op);
         if (!ran && is_main_thread()) SYNCTASK_run(0);
         lock.lock();

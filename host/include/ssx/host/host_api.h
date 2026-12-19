@@ -5,7 +5,7 @@
  * version and size; a side only reads the fields the other side's size covers.
  *
  * Threads: the module's run function is called on a thread of its own (the game thread) and returns when the game
- * ends. Every host function may be called from the game thread; the audio pull is called on the host's audio
+ * ends or the player leaves it. Every host function may be called from the game thread; the audio pull is called on the host's audio
  * thread.
  *
  * Draft: version 1 is what SSX 3 needs to boot and play. It is revised with the second title (ROADMAP Phase 8).
@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 5u
+#define SSX_HOST_API_VERSION 6u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -273,12 +273,17 @@ typedef struct SsxCheat {
     uint32_t kind;      /* SsxCheatKind */
 } SsxCheat;
 
+#define SSX_RUN_STILL_BUSY (-1000)
+
 typedef struct SsxGameModule {
     uint32_t version;  /* SSX_HOST_API_VERSION the module was built against */
     uint32_t size;     /* sizeof(SsxGameModule) */
     const char* game_id;
 
-    /* Runs the game on the calling thread until it ends. Returns 0 on a normal exit. */
+    /* Runs the game on the calling thread until it ends by itself or the host asks it to quit (quit_requested, or what
+     * present returns). When it returns, every thread the module started has ended, its files are closed and the host
+     * unloads it, so the next launch starts afresh. Returns 0 on a normal exit, or SSX_RUN_STILL_BUSY when a thread
+     * would not end: the module then can't be unloaded. */
     int (*run)(const SsxHostApi* host, int argc, char** argv);
 
     /* The Cheats page (none: count 0). get_cheat and set_cheat are called on the host's thread, only while the game

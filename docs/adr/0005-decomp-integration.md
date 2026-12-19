@@ -80,7 +80,11 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 **Threads and leaving.**
 
 - The module runs on a thread of its own and blocks in `present` until the main thread has played its frame. The main thread keeps the window, the device and the input.
-- A module cannot be unloaded: it owns threads and memory at fixed addresses. Leaving the game (Escape, or Back and Start held for a second) therefore saves the launcher's settings, starts the launcher again in a new process with the game's entry selected, and ends this one. This is the "Decomp isolation" fallback the ROADMAP already allowed.
+- Leaving the game (Quit in the in-game menu, Escape, or Back and Start held for a second) ends it and unloads its module, and the launcher carries on in the same window. The decomp has no way to return from where it is, so the module's threads end where they wait:
+  - every thread of the module is started and waits through `games/ssx3/port/core/threads.h`; once the host asks to quit, each ends at its next wait, and the game thread jumps back out of the game to the module's `run`;
+  - `run` waits for them, closes the game's files and returns. The host then unloads the library, which resets all of the decomp's global state, and gives the game's address space back;
+  - the port's own allocations are on a heap of the module's, destroyed with it (`core/sys_alloc.h`);
+  - if a thread doesn't end within a few seconds, the launcher falls back to starting itself again in a new process, with the game's entry selected. That was the only way out at first.
 - Starting a game needs no new window or device.
 
 **Versions.** Only the NTSC-U executable is supported; the PAL builds are ignored.
@@ -92,7 +96,7 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - **Committing the converted source,** or vendoring the decomp as a submodule or subtree. Either gives two copies of the game's source that drift apart. The owner asked for one source of truth, outside this repository.
 - **Committing the generated retail data.** It is data read from the retail executable, so it is game data (AGENTS.md rule 6). It is generated on each machine at build time instead.
 - **Building the module with MSVC.** The decomp's C and C++ lean on GCC behaviour: GNU extensions, member-pointer casts, aliasing. Clang in its GNU mode, simulating the MSVC ABI, is what SSX3AR proved.
-- **Clean unload and reload of the module.** Not possible with the decomp's global state, threads and fixed-address memory. Revisit when the host API is revised for the second title (ROADMAP Phase 8).
+- **Ending the process to leave a game.** This was the first version: the window closed and reopened. Kept only for a game that will not stop.
 
 ## Consequences
 
@@ -110,7 +114,8 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 
   Only Snow Jam was tested there.
 - The fixed-function graphics stream is the first draft of the host API's graphics. It is revised with the second title. SSX (2012) will need programmable shaders through the host, which this does not yet offer.
-- Leaving a game restarts the launcher process. The window closes and reopens for a moment.
+- New port code that starts a thread or blocks has to go through `core/threads.h`, or leaving the game falls back to restarting the process.
+- Quitting in the middle of a save stops it there, as ending the process did.
 - Later work (ROADMAP Phase 7):
   - modern install formats: bigless, glTF, PNG, streamable audio, and an open level format;
   - rendering decoupled from the 60 Hz tick;

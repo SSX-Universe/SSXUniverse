@@ -39,6 +39,7 @@
 
 #include "../core/log.h"
 #include "../core/sys_alloc.h"
+#include "../core/threads.h"
 #include "port_game.h"
 #include "graphics_native.h"
 #include "../core/workers.h"
@@ -122,7 +123,7 @@ struct ShownFrame {
     void wait()
     {
         std::unique_lock<std::mutex> guard(lock);
-        changed.wait(guard, [this] { return !busy; });
+        wait_or_leave(changed, guard, [this] { return !busy; });
     }
 
     // Hands over f, which points into the vectors above.
@@ -133,17 +134,17 @@ struct ShownFrame {
         busy = true;
         if (!running) {
             running = true;
-            std::thread([this] {
+            start_thread([this] {
                 std::unique_lock<std::mutex> guard(lock);
                 for (;;) {
-                    changed.wait(guard, [this] { return busy; });
+                    wait_or_leave(changed, guard, [this] { return busy; });
                     guard.unlock();
                     present_frame(frame);
                     guard.lock();
                     busy = false;
                     changed.notify_all();
                 }
-            }).detach(); // the process ends with the game (ADR 0005)
+            }).detach();
         }
         changed.notify_all();
     }

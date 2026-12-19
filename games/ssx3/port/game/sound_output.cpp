@@ -25,6 +25,7 @@
 #include <thread>
 #include <vector>
 
+#include "../core/threads.h"
 #include "port_game.h"
 #include "sound_native.h"
 
@@ -208,7 +209,7 @@ void thread_main(Run* run)
     Resampler rs;
     auto next = Clock::now();
 
-    while (gGeneration.load() == run->generation) {
+    while (gGeneration.load() == run->generation && !port::leaving()) {
         auto now = Clock::now();
         int64_t lastPull = gLastPull.load();
         bool device =
@@ -277,6 +278,7 @@ void stop_run(std::chrono::milliseconds timeout)
 // At exit (the game may never shut the sound system down): stops the thread, but doesn't wait long for it.
 void stop_at_exit()
 {
+    if (port::threads_stopped()) return; // the module is being unloaded: the thread is gone
     stop_run(std::chrono::milliseconds(100));
 }
 
@@ -295,7 +297,7 @@ void output_start(int mixRate, int blockFrames, RenderFn render)
     run->render = render;
     gRun = run;
     gRunning.store(true);
-    run->thread = std::thread(thread_main, run);
+    run->thread = port::start_thread([run] { thread_main(run); });
     if (!gAtExit) {
         gAtExit = true;
         atexit(stop_at_exit);

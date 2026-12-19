@@ -60,8 +60,25 @@ std::wstring QuoteArgument(const std::wstring& arg) {
 class WinLibrary final : public DynamicLibrary {
 public:
   explicit WinLibrary(HMODULE module) : module_(module) {}
-  // Never unloaded: a module's threads and memory outlive any point where unloading would be safe.
   void* Find(const char* name) override { return reinterpret_cast<void*>(GetProcAddress(module_, name)); }
+
+  bool Unload(double timeoutSeconds) override {
+    if (!module_) return true;
+    // Each thread started inside the library holds it too, until it has ended.
+    const void* inside = reinterpret_cast<const void*>(module_);
+    FreeLibrary(module_);
+    module_ = nullptr;
+    const ULONGLONG end = GetTickCount64() + static_cast<ULONGLONG>(timeoutSeconds * 1000.0);
+    for (;;) {
+      HMODULE still = nullptr;
+      if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                              static_cast<LPCWSTR>(inside), &still)) {
+        return true;
+      }
+      if (GetTickCount64() >= end) return false;
+      Sleep(1);
+    }
+  }
 
 private:
   HMODULE module_;
@@ -93,6 +110,14 @@ bool CommitAddressSpace(void* address, u64 size) {
   (void)address;
   (void)size;
   return false;
+#endif
+}
+
+void ReleaseAddressSpace(void* address) {
+#if defined(_WIN32)
+  VirtualFree(address, 0, MEM_RELEASE);
+#else
+  (void)address;
 #endif
 }
 

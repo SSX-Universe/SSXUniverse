@@ -64,6 +64,7 @@ struct Options {
   std::string savesPath;       // empty = <user data>/Saves; each game writes in <saves>/<game id>/
   std::vector<std::pair<int, u32>> gameKeys;  // scripted game presses: (game frame, SSX_PAD_* button) (testing)
   int gameLeaveFrame = -1;     // scripted leave (testing)
+  int playAgain = 0;           // how often --play starts its game again after leaving it (testing)
   std::vector<int> gameMenuFrames;  // scripted in-game menu toggles (testing)
   std::vector<std::pair<int, std::string>> gameMenuKeys;  // scripted menu navigation: (frame, --keys name) (testing)
   bool background = false;     // the window is never shown and never takes the focus (testing)
@@ -95,6 +96,7 @@ void PrintUsage() {
       "  --select=N              preselect launcher entry N (for testing)\n"
       "  --keys=a,b,c            scripted nav: up,down,left,right,accept,back, or join (Start on a second controller)\n"
       "  --play=GAME             start an installed game at once (its id, e.g. ssx3)\n"
+      "  --play-again=N          start --play's game again N times after leaving it (for testing)\n"
       "  --saves=PATH            games write their saves under PATH instead of the user data folder\n"
       "  --game-keys=B@F,...     press pad button B (start, south, east, west, north, up, down, left, right, l1, r1,\n"
       "                          back; leave leaves the game; menu opens or closes the in-game menu, ui-K presses\n"
@@ -222,6 +224,8 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       }
     } else if (StartsWith(arg, "--render-scale=", v)) {
       opt.renderScale = std::clamp(std::atoi(v.c_str()), 1, 8);
+    } else if (StartsWith(arg, "--play-again=", v)) {
+      opt.playAgain = std::atoi(v.c_str());
     } else if (StartsWith(arg, "--select=", v)) {
       opt.select = std::atoi(v.c_str());
     } else if (StartsWith(arg, "--keys=", v)) {
@@ -324,9 +328,9 @@ const GameModuleInfo* FindGameModule(std::string_view gameId) {
   return nullptr;
 }
 
-// Leaving a game: a module cannot be unloaded, so the launcher starts again in a new process (with the game's entry
-// selected) and this one ends (docs/adr/0005-decomp-integration.md).
-[[noreturn]] void ReturnToLauncher(const Options& opt, launcher::LauncherApp& app, int entryIndex) {
+// The way out of a game that would not stop (host::GameSession::Stop): the launcher starts again in a new process, with
+// the game's entry selected, and this one ends with the game (docs/adr/0005-decomp-integration.md).
+[[noreturn]] void RestartLauncher(const Options& opt, launcher::LauncherApp& app, int entryIndex) {
   app.SaveIfChanged();
   std::vector<std::string> args;
   for (const std::string& a : opt.args) {
@@ -338,12 +342,12 @@ const GameModuleInfo* FindGameModule(std::string_view gameId) {
     args.push_back(a);
   }
   if (entryIndex >= 0) args.push_back(std::format("--select={}", entryIndex));
-  log::Info("Back to the launcher");
+  log::Warn("Starting the launcher again");
   platform::StartProcess(platform::GetExecutablePath(), args);
   platform::TerminateProcessNow(0);
 }
 
-int Run(const Options& opt) {
+int Run(Options opt) {
   // --- Settings ---
   std::string settingsPath = opt.settingsFile;
   if (settingsPath.empty()) {
@@ -611,8 +615,35 @@ int Run(const Options& opt) {
     }
   };
 
-  bool running = true;
+  // Leaving a game: it ends and is unloaded, and the launcher goes on in the same window (with the game's entry
+  // selected).
   int frame = 0;
+  const auto leaveGame = [&] {
+    const double start = platform::NowSeconds();
+    app.SaveIfChanged();
+    if (!game->Stop(5.0)) RestartLauncher(opt, app, gameEntry);
+    game.reset();
+    gamePlayer.reset();  // the game's textures
+    log::Info("Back to the launcher ({:.0f} ms)", (platform::NowSeconds() - start) * 1000.0);
+    menuOpen = false;
+    gameFrames = menuFrames = 0;
+    std::fill(std::begin(heldAtResume), std::end(heldAtResume), 0u);
+    pads = {};
+    runningGameId.clear();
+    window->SetTextInput(false);
+    if (gameEntry >= 0) app.Main().Select(gameEntry);
+    frame = 0;
+    if (opt.playAgain > 0) {  // scripted: the same again
+      --opt.playAgain;
+      if (startGame(opt.play, gameEntry)) return;
+    }
+    // Scripted input was for the game.
+    opt.keys.clear();
+    opt.gameKeys.clear();
+    opt.gameLeaveFrame = -1;
+  };
+
+  bool running = true;
   double last = platform::NowSeconds();
   int exitCode = 0;
 
@@ -673,7 +704,10 @@ int Run(const Options& opt) {
         game->SetPad(p, state, connected);
       }
       const bool scriptedLeave = opt.gameLeaveFrame >= 0 && scriptFrame >= opt.gameLeaveFrame;
-      if (pads.LeaveRequested() || scriptedLeave || game->Finished()) ReturnToLauncher(opt, app, gameEntry);
+      if (pads.LeaveRequested() || scriptedLeave || game->Finished()) {
+        leaveGame();
+        continue;
+      }
 
       // The game sets the pace. Without a new picture the old one is drawn again, but only a few times a second
       // (the window may have been resized), so that it doesn't take GPU time from the game's.
@@ -762,7 +796,10 @@ int Run(const Options& opt) {
       }
       applySettings();
       if (menuAction == launcher::GameMenuAction::Resume) setMenu(false);
-      else if (menuAction == launcher::GameMenuAction::Quit) ReturnToLauncher(opt, app, gameEntry);
+      else if (menuAction == launcher::GameMenuAction::Quit) {
+        leaveGame();
+        continue;
+      }
       ++frame;
       // With the game paused nothing paces the loop but the display. A running game paces itself: under a lower limit
       // it waits here to hand its next frame over, and leaves frames out without slowing down.

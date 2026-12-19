@@ -21,7 +21,7 @@ struct GameLaunch {
 
 // A game module running on a thread of its own inside the launcher's process and window (ROADMAP Phase 6,
 // docs/adr/0005-decomp-integration.md). The game hands over a frame at a time; the main thread plays it through
-// the RHI (GfxPlayer) and draws the picture. Modules cannot be unloaded: leaving a game ends the process.
+// the RHI (GfxPlayer) and draws the picture. Leaving a game (Stop) unloads its module, so each launch starts afresh.
 class GameSession {
 public:
   explicit GameSession(GfxPlayer& player);
@@ -43,9 +43,9 @@ public:
   // Controller state for player 0, 1, ... (connected false: no controller there).
   void SetPad(int player, const SsxPadState& state, bool connected);
 
-  // Asks the game to stop (its next frame returns the request). The game may not end on its own.
-  void RequestQuit();
-  bool QuitRequested() const;
+  // Ends the game and unloads its module, waiting for it. False when the game would not end in time: it still runs,
+  // and the only way out is to end the process.
+  bool Stop(double timeoutSeconds);
   // The module's run function returned, with this code.
   bool Finished() const;
   int ExitCode() const;

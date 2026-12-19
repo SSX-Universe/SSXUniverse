@@ -14,6 +14,7 @@
 #include <string.h>
 #include <time.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -22,15 +23,10 @@
 #include <mutex>
 #include <thread>
 
-#ifdef _WIN32
-extern "C" __declspec(dllimport) void __stdcall ExitThread(unsigned long code);
-#else
-#include <pthread.h>
-#endif
-
 #include "memory_watch.h"
 #include "../core/arena.h"
 #include "../core/log.h"
+#include "../core/threads.h"
 #include "abortmsg.h"
 #include "asyncfile.h"
 #include "bx/appman.h"
@@ -165,7 +161,7 @@ int WaitSema(int semaId)
         return KE_UNKNOWN_SEMID;
     }
     std::unique_lock<std::mutex> guard(s->lock);
-    s->cond.wait(guard, [&] { return s->count > 0 || !s->used.load(std::memory_order_relaxed); });
+    port::wait_or_leave(s->cond, guard, [&] { return s->count > 0 || !s->used.load(std::memory_order_relaxed); });
     if (!s->used.load(std::memory_order_relaxed)) {
         return KE_UNKNOWN_SEMID; // deleted while waiting
     }
@@ -221,14 +217,15 @@ int timer_hz()
     return TIMERhz > 0 ? TIMERhz : 60;
 }
 
-[[noreturn]] void exit_this_thread()
+// Sleeps for a duration, a little at a time so that the player can leave meanwhile.
+void sleep_or_leave(std::chrono::microseconds duration)
 {
-#ifdef _WIN32
-    ExitThread(0);
-#else
-    pthread_exit(nullptr);
-#endif
+    const auto end = std::chrono::steady_clock::now() + duration;
     for (;;) {
+        port::check_leaving();
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= end) return;
+        std::this_thread::sleep_until(std::min(end, now + std::chrono::milliseconds(20)));
     }
 }
 
@@ -267,7 +264,7 @@ int THREAD_createparam(THREAD* thread, void (*entry)(void* arg), void* arg, void
     }
     thread->reserved[0] = THREAD_MAGIC;
     thread->reserved[1] = id;
-    std::thread([t, id, entry, arg] {
+    port::start_thread([t, id, entry, arg] {
         t_thread_id = id;
         entry(arg);
         t->done = true;
@@ -309,7 +306,7 @@ int THREAD_release(THREAD* thread)
         if (t) {
             t->done = true;
         }
-        exit_this_thread();
+        port::leave_thread();
     }
     return 1;
 }
@@ -328,7 +325,7 @@ void THREAD_exit(void)
     if (t) {
         t->done = true;
     }
-    exit_this_thread();
+    port::leave_thread();
 }
 
 // Sleeps for a number of timer ticks (1/TIMERhz s each).
@@ -338,7 +335,7 @@ void THREAD_yieldticks(int ticks)
         std::this_thread::yield();
         return;
     }
-    std::this_thread::sleep_for(std::chrono::microseconds((long long)ticks * 1000000 / timer_hz()));
+    sleep_or_leave(std::chrono::microseconds((long long)ticks * 1000000 / timer_hz()));
 }
 
 // Sleeps ms milliseconds; 0 just lets other threads run.
@@ -347,7 +344,7 @@ void THREAD_yield(int ms)
     if (ms <= 0) {
         std::this_thread::yield();
     } else {
-        std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+        sleep_or_leave(std::chrono::milliseconds(ms));
     }
 }
 
@@ -404,7 +401,7 @@ int THREAD_waitexit(THREAD* thread, int ticks)
         if (ticks != 0 && std::chrono::steady_clock::now() >= end) {
             return 0;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        sleep_or_leave(std::chrono::milliseconds(1));
     }
     return 1;
 }
@@ -483,10 +480,10 @@ int TIMER_init(int hz)
     hTimerId = 1;
     g_timer_stop = false;
     int rate = TIMERhz;
-    g_timer_thread = std::thread([rate] {
+    g_timer_thread = port::start_thread([rate] {
         auto period = std::chrono::nanoseconds(1000000000LL / rate);
         auto next = std::chrono::steady_clock::now() + period;
-        while (!g_timer_stop) {
+        while (!g_timer_stop && !port::leaving()) {
             std::this_thread::sleep_until(next);
             next += period;
             if (port::host_holding()) {

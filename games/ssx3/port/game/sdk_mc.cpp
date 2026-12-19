@@ -223,6 +223,17 @@ int func_00409E70(int fd)
     return finish(0);
 }
 
+// Closes what the game left open (it was left in the middle of a save or load).
+extern "C++" void port::close_card_files()
+{
+    for (McFile& f : g_files) {
+        if (f.fp) {
+            fclose(f.fp);
+            f.fp = nullptr;
+        }
+    }
+}
+
 // sceMcSeek: the new position.
 int func_00409F28(int fd, int offset, int origin)
 {

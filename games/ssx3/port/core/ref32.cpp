@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "log.h"
+#include "sys_alloc.h"
 
 namespace ps2 {
 
@@ -57,7 +58,7 @@ size_t hash(uintptr_t a)
 void grow_locked()
 {
     size_t count = g_slot_count ? g_slot_count * 2 : 1024;
-    Slot* slots = (Slot*)calloc(count, sizeof(Slot));
+    Slot* slots = (Slot*)port::sys_calloc(count, sizeof(Slot));
     if (!slots) {
         PORT_LOGE("ref32: out of memory for the reference table");
         __builtin_trap();
@@ -69,7 +70,7 @@ void grow_locked()
             slots[j] = g_slots[i];
         }
     }
-    free(g_slots);
+    port::sys_free(g_slots);
     g_slots = slots;
     g_slot_count = count;
 }
@@ -91,7 +92,7 @@ uint32_t table_ref(uintptr_t a)
     }
     uintptr_t* c = g_chunks[chunk].load(std::memory_order_relaxed);
     if (!c) {
-        c = (uintptr_t*)calloc(kChunkSize, sizeof(uintptr_t));
+        c = (uintptr_t*)port::sys_calloc(kChunkSize, sizeof(uintptr_t));
         if (!c) {
             PORT_LOGE("ref32: out of memory for the reference table");
             __builtin_trap();

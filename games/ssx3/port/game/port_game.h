@@ -18,9 +18,13 @@ namespace port {
 // The native execution manager (timer and load threads), used in place of cPS2ExecutionMan.
 cExecutionMan* create_execution_man();
 
-// Boots the game (the native systemInit) and runs its main loop; returns when the game exits or the host asks to
-// quit. Called on the game thread.
+// Boots the game (the native systemInit) and runs its main loop; returns when the game exits. Called on
+// the game thread, through run_until_left (core/threads.h), which ends it when the host asks to quit.
 int run_game(int argc, char** argv);
+
+// Closes the files the game still has open, once its threads have stopped.
+void close_files();      // filesys_device.cpp
+void close_card_files(); // sdk_mc.cpp
 
 // --- provided by the host bridge (host/module.cpp) ------------------------------------------------------------
 

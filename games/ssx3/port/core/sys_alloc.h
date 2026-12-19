@@ -13,6 +13,11 @@
 
 namespace port {
 
+// The port's own heap (sys_alloc.cpp), freed as a whole when the module is unloaded.
+void* sys_malloc(size_t size);
+void* sys_calloc(size_t count, size_t size);
+void sys_free(void* p);
+
 template <class T>
 struct SysAllocator {
     using value_type = T;
@@ -23,13 +28,13 @@ struct SysAllocator {
     }
     T* allocate(size_t n)
     {
-        void* p = malloc(n * sizeof(T) > 0 ? n * sizeof(T) : 1);
+        void* p = sys_malloc(n * sizeof(T) > 0 ? n * sizeof(T) : 1);
         if (!p) abort(); // the module builds without exceptions
         return static_cast<T*>(p);
     }
     void deallocate(T* p, size_t)
     {
-        free(p);
+        sys_free(p);
     }
     template <class U>
     bool operator==(const SysAllocator<U>&) const

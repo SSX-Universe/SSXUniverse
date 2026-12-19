@@ -1,4 +1,5 @@
 #include "workers.h"
+#include "threads.h"
 
 #include <atomic>
 #include <condition_variable>
@@ -26,7 +27,7 @@ struct Pool {
         const int cores = (int)std::thread::hardware_concurrency();
         workers = cores >= 8 ? 3 : cores >= 4 ? 1 : 0;
         for (int i = 0; i < workers; i++) {
-            std::thread([this] { work(); }).detach(); // the process ends with the game (ADR 0005)
+            start_thread([this] { work(); }).detach();
         }
     }
 
@@ -42,7 +43,7 @@ struct Pool {
         unsigned int seen = 0;
         std::unique_lock<std::mutex> guard(lock);
         for (;;) {
-            start.wait(guard, [&] { return loop != seen; });
+            wait_or_leave(start, guard, [&] { return loop != seen; });
             seen = loop;
             if (!open) continue; // woke too late: the others did it all
             working++;

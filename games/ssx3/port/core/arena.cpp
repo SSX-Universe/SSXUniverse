@@ -9,6 +9,7 @@
 // as on the PS2), so this sees a modest number of mostly large requests: simple beats clever.
 // Memory is committed in 4 MB steps from the bottom of the window.
 #include "arena.h"
+#include "sys_alloc.h"
 
 #include <mutex>
 #include <stdio.h>
@@ -122,7 +123,7 @@ constexpr uint64_t EARLY_MAGIC = 0x594C524145535241ull;
 
 void* early_alloc(size_t size, size_t align)
 {
-    char* raw = (char*)malloc(size + align + sizeof(EarlyHeader));
+    char* raw = (char*)sys_malloc(size + align + sizeof(EarlyHeader));
     if (!raw) return nullptr;
     char* payload = (char*)(((uintptr_t)raw + sizeof(EarlyHeader) + align - 1) & ~(uintptr_t)(align - 1));
     EarlyHeader* h = (EarlyHeader*)payload - 1;
@@ -214,7 +215,7 @@ void arena_free(void* p)
     if (!p) return;
     if (!arena_contains(p)) {
         if (const EarlyHeader* h = early_header(p)) {
-            free(h->original);
+            sys_free(h->original);
         } else {
             PORT_LOGE("arena: freeing %p, which is not an arena block", p);
         }

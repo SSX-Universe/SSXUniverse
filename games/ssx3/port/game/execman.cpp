@@ -15,6 +15,7 @@
 #include "bx/appman.h"
 #include "bx/appmodule.h"
 #include "port_game.h"
+#include "../core/threads.h"
 
 namespace {
 
@@ -30,7 +31,7 @@ public:
     void wait()
     {
         std::unique_lock<std::mutex> lock(mMutex);
-        mCond.wait(lock, [this] { return mCount > 0; });
+        port::wait_or_leave(mCond, lock, [this] { return mCount > 0; });
         mCount--;
     }
     // Takes every pending signal without waiting.
@@ -53,8 +54,8 @@ public:
         mHz = hz > 0 ? hz : 60;
         mQuit = false;
         mMainThread = std::this_thread::get_id();
-        mLoadThread = std::thread([this] { loadThread(); });
-        mTimerThread = std::thread([this] { timerThread(); });
+        mLoadThread = port::start_thread([this] { loadThread(); });
+        mTimerThread = port::start_thread([this] { timerThread(); });
     }
 
     void purge() override
@@ -119,7 +120,8 @@ public:
     {
         mHaltSema.signal();
         for (;;) {
-            std::this_thread::sleep_for(std::chrono::hours(1));
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            port::check_leaving();
         }
     }
 
@@ -134,6 +136,7 @@ private:
         while (!mQuit) {
             const auto period = std::chrono::nanoseconds(1000000000LL / mHz / speed);
             std::this_thread::sleep_until(next);
+            if (port::leaving()) break;
             next += period;
             if (clock::now() > next + period * 4) {
                 next = clock::now() + period; // fell far behind (debugger, suspend): don't burst
