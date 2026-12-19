@@ -1,12 +1,14 @@
 // SSX Universe entry point. Boots the platform layer, a render device, and the in-engine launcher.
 #include "input_mapper.h"
 #include "launcher_sound.h"
+#include "online_view.h"
 #include "pad_tracker.h"
 #include "screenshot.h"
 #include "ssx/core/log.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/games/ssx3/module.h"
+#include "ssx/games/ssx3/online/content.h"
 #include "ssx/games/ssx3/options.h"
 #include "ssx/host/game_session.h"
 #include "ssx/host/gfx_player.h"
@@ -60,6 +62,8 @@ struct Options {
   bool watchDiscs = true;
   bool openOnline = false;     // start on the SSX Online menu
   bool openSingleEvent = false;  // start in the Single Event lobby
+  std::string onlineCourse;    // open this SSX Online course at once, by its content id (testing)
+  std::optional<online::CameraView> onlineCamera;  // look at it from here (testing)
   std::optional<launcher::SettingsPage> settingsPage;  // open settings on this page at start
   std::string screenshotPath;  // when set: render, save a PNG, exit
   int screenshotFrame = 40;    // frame to capture, so animations have settled
@@ -95,6 +99,8 @@ void PrintUsage() {
       "  --no-disc-watch         do not watch the optical drives\n"
       "  --online                start on the SSX Online menu\n"
       "  --single-event          start in the Single Event lobby\n"
+      "  --online-course=ID      open an SSX Online course at once (e.g. ssx3/course/ARA1)\n"
+      "  --online-camera=X,Y,Z,YAW,PITCH  look at it from there (metres and degrees; for screenshots)\n"
       "  --settings=PAGE         open settings at start: graphics, display, audio, controls or games\n"
       "  --screenshot=PATH       render a few frames, save a PNG and exit\n"
       "  --frames=N              frame to capture with --screenshot (default 40)\n"
@@ -157,6 +163,18 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.openOnline = true;
     } else if (arg == "--single-event") {
       opt.openSingleEvent = true;
+    } else if (StartsWith(arg, "--online-course=", v)) {
+      opt.onlineCourse = v;
+    } else if (StartsWith(arg, "--online-camera=", v)) {
+      online::CameraView view;
+      const std::string text(v);
+      if (std::sscanf(text.c_str(), "%f,%f,%f,%f,%f", &view.position.x, &view.position.y, &view.position.z, &view.yaw, &view.pitch) != 5) {
+        std::fprintf(stderr, "Bad --online-camera: %s\n", text.c_str());
+        return false;
+      }
+      view.yaw *= 0.0174532925f;
+      view.pitch *= 0.0174532925f;
+      opt.onlineCamera = view;
     } else if (arg == "--no-disc-watch") {
       opt.watchDiscs = false;
     } else if (StartsWith(arg, "--settings=", v)) {
@@ -433,7 +451,8 @@ int Run(Options opt) {
     launcher::GameEventLists ssx3{"ssx3", {}, {}};
     for (const games::ssx3::EventCourse& course : games::ssx3::EventCourses()) {
       ssx3.maps.push_back({course.name, std::format("Peak {}  \xC2\xB7  {}",course.peak, games::ssx3::CourseTypeName(course.type)),
-                            *course.code ? std::format("{}/{}.tga", install::kArtCoursesDir, course.code) : std::string()});
+                            *course.code ? std::format("{}/{}.tga", install::kArtCoursesDir, course.code) : std::string(),
+                            *course.code ? games::ssx3::OnlineCourseId(course.code) : std::string()});
     }
     for (const games::ssx3::EventCharacter& character : games::ssx3::EventCharacters()) {
       ssx3.characters.push_back(
@@ -576,6 +595,29 @@ int Run(Options opt) {
     }
     if (!startGame(opt.play, index)) return 1;
   }
+
+  // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
+  std::unique_ptr<app::OnlineView> onlineView;
+  const auto startOnline = [&](const std::string& courseId) -> bool {
+    const std::string gameId(online::ContentGame(courseId));
+    const install::Manifest* installed = installer.InstalledVersion(gameId);
+    if (!installed || installer.Busy()) {
+      log::Warn("{} is not installed, or the library is busy", gameId);
+      return false;
+    }
+    const std::string files = install::InstallPaths::For(installer.LibraryRoot(), gameId, installed->versionId).files;
+    std::unique_ptr<online::Content> content;
+    if (gameId == "ssx3") content = games::ssx3::MakeOnlineContent(files);
+    if (!content) {
+      log::Warn("{} has nothing for SSX Online yet", gameId);
+      return false;
+    }
+    onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), courseId);
+    if (opt.onlineCamera) onlineView->SetCamera(*opt.onlineCamera);
+    window->SetTextInput(false);
+    return true;
+  };
+  if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse)) return 1;
 
   ui::Context uiContext;
   app::InputMapper input;
@@ -832,6 +874,69 @@ int Run(Options opt) {
       continue;
     }
 
+    if (onlineView) {
+      input.BeginFrame();  // so that nothing pressed here reaches the launcher afterwards
+      events.clear();
+      window->PollEvents(events);
+      for (const platform::Event& e : events) {
+        if (e.type == platform::EventType::Quit) running = false;
+        else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
+        else onlineView->OnEvent(e);
+      }
+      const app::OnlineView::State state = onlineView->Update(dt);
+      if (state == app::OnlineView::State::Failed || onlineView->LeaveRequested()) {
+        if (state == app::OnlineView::State::Failed) app.OnEventFailed(onlineView->Error());
+        onlineView.reset();
+        if (!opt.onlineCourse.empty() && !opt.screenshotPath.empty()) return 1;
+        frame = 0;
+        continue;
+      }
+      window->GetPixelSize(pixelW, pixelH);
+      device->Resize(static_cast<u32>(pixelW), static_cast<u32>(pixelH));
+      const bool showing = state == app::OnlineView::State::Showing;
+      const bool capture = !opt.screenshotPath.empty() && showing && frame == opt.screenshotFrame;
+      if (capture) device->CaptureNextFrame();
+      rhi::CommandList* cl = device->BeginFrame();
+      if (!cl) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        continue;
+      }
+      u32 bw = 0, bh = 0;
+      device->GetBackbufferSize(bw, bh);
+      const Rect view = FitAspect(static_cast<float>(bw), static_cast<float>(bh),
+                                  launcher::AspectRatioValue(app.GetSettings().display.aspectRatio));
+      canvas.Begin(view.w, view.h);
+      onlineView->DrawOverlay(canvas, theme, Vec2(view.w, view.h));
+      fps.CountFrame(frameStart);
+      fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
+      updateSound(ui::Cue::None);
+      canvas.Upload(*cl);
+      if (showing) {
+        onlineView->Prepare(*cl, dt);
+        onlineView->Draw(*cl, view);
+      }
+      rhi::RenderPassDesc pass;
+      pass.colorLoad = showing ? rhi::LoadOp::Load : rhi::LoadOp::Clear;
+      cl->BeginRendering(pass);
+      canvas.Draw(*cl, Vec2(view.x, view.y));
+      cl->EndRendering();
+      device->EndFrame();
+      if (capture) {
+        rhi::ImageData image;
+        const bool saved = device->TakeCapturedFrame(image) && app::WritePng(opt.screenshotPath, image);
+        if (saved) log::Info("Saved screenshot {} ({}x{})", opt.screenshotPath, image.width, image.height);
+        else log::Error("Screenshot failed");
+        exitCode = saved ? 0 : 1;
+        running = false;
+      }
+      if (showing) ++frame;
+      applySettings();
+      const launcher::Settings& now = app.GetSettings();
+      const bool paced = now.graphics.frameLimit == 0 && now.graphics.vsync && !opt.background;
+      LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : paced ? 0 : wantedRate());
+      continue;
+    }
+
     input.SetClaimedSources(app.ClaimedSources());
     input.BeginFrame();
     events.clear();
@@ -920,6 +1025,11 @@ int Run(Options opt) {
         if (!startGame(entry.id, result.entryIndex)) log::Warn("{} could not be started", entry.name);
         break;
       }
+      case launcher::AppAction::StartEvent:
+        log::Info("SSX Online: {}", result.courseId);
+        if (startOnline(result.courseId)) frame = 0;
+        else app.OnEventFailed("Its game isn't installed, or is being installed right now.");
+        break;
       case launcher::AppAction::BrowseForImage:
         if (!window->ShowOpenFileDialog({{"Disc images (.iso)", "iso"}, {"All files", "*"}})) app.OnFilePickerUnavailable();
         break;

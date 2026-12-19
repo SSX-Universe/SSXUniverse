@@ -682,6 +682,36 @@ SSX_TEST(SingleEventOpensTheLobbyAndBackReturns) {
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::SingleEvent));
 }
 
+SSX_TEST(LobbyStartsAnEventOnTheMapsCourse) {
+  AppHarness h;
+  h.app->SetEventLists({{"tricky", {{"Course A", "", "", "tricky/course/A"}, {"Course B", "", ""}}, {{"Rider", ""}}}});
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.Frame();
+  CHECK_EQ(h.app->LobbyUi().MapContentId(), "tricky/course/A");
+  h.ctx.SetFocus(EventLobbyScreen::StartId());
+  h.Frame();
+  const AppResult started = h.Press(false, false, false, false, true);
+  CHECK(started.action == AppAction::StartEvent);
+  CHECK_EQ(started.courseId, "tricky/course/A");
+  CHECK(h.app->InLobby());  // which the event comes back to
+  h.app->OnEventFailed("No such file");
+  h.Frame();
+  h.Press(false, false, false, false, true);  // the message's only button
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::StartId());
+}
+
+SSX_TEST(LobbySaysSoWhenAMapCannotBePlayed) {
+  AppHarness h;
+  h.app->OpenSingleEvent();  // stand-in maps, which nothing can load
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::StartId());
+  h.Frame();
+  CHECK(h.app->LobbyUi().MapContentId().empty());
+  CHECK(h.Press(false, false, false, false, true).action == AppAction::None);
+}
+
 SSX_TEST(LobbyChoicesCycleWithLeftAndRight) {
   AppHarness h;
   h.app->OpenSingleEvent();

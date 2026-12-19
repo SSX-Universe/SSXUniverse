@@ -16,7 +16,8 @@ namespace ssx::launcher {
 
 // BrowseForImage: the player asked to pick a disc image; the app opens the system file
 // dialog and passes the result to OnFileChosen (or calls OnFilePickerUnavailable).
-enum class AppAction { None, Quit, Play, BrowseForImage };
+// StartEvent: an SSX Online event on AppResult::courseId.
+enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Quit };
@@ -36,6 +37,7 @@ struct GameCheat {
 struct AppResult {
   AppAction action = AppAction::None;
   int entryIndex = -1;
+  std::string courseId = {};  // StartEvent
 };
 
 // The whole launcher: the main screen, the settings screen, install dialogs and the shared
@@ -70,6 +72,8 @@ public:
   void OpenOnline();
   // Single Event's lobby, with the installed games.
   void OpenSingleEvent();
+  // Back in the lobby after its event could not start, with the reason.
+  void OnEventFailed(const std::string& reason);
   // Maps and characters the game modules supply for events; others get stand-ins.
   void SetEventLists(std::vector<GameEventLists> lists);
   // Each game's own options for the Settings > Games page, from the game modules.

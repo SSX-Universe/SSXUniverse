@@ -402,6 +402,10 @@ void LauncherApp::OnOnlineModeChosen(OnlineMode mode) {
               {OnlineModeDescription(mode), "It needs the hosted game code, which isn't ready yet."}, OnlineScreen::ModeId(mode));
 }
 
+void LauncherApp::OnEventFailed(const std::string& reason) {
+  OpenMessage("The event couldn't start", {reason}, EventLobbyScreen::StartId());
+}
+
 void LauncherApp::OnFileChosen(const std::string& path) {
   if (path.empty()) return;  // cancelled
   OnFileDropped(path);
@@ -531,8 +535,12 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
           ui.SetFocus(OnlineScreen::ModeId(OnlineMode::SingleEvent));  // where the player came from
           break;
         case LobbyAction::Start:
-          OpenMessage("Events can't start yet", {"Starting an event needs the hosted game code, which isn't ready yet."},
-                      EventLobbyScreen::StartId());
+          if (const std::string course = lobby_.MapContentId(); !course.empty()) {
+            result.action = AppAction::StartEvent;
+            result.courseId = course;
+          } else {
+            OpenMessage("This map can't be played yet", {"SSX Online can't load it yet. Pick another one."}, EventLobbyScreen::StartId());
+          }
           break;
         case LobbyAction::Outfits:
           OpenMessage("Outfits are coming", {"Each game has its own outfit menu. The launcher will open it for your rider once",

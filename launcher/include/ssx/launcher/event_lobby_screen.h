@@ -22,6 +22,7 @@ struct LobbyMap {
   std::string name;
   std::string detail;  // a short line beside it, e.g. "Peak 1 · Race"; may be empty
   std::string image;
+  std::string contentId = {};  // what SSX Online loads it by ("<game>/course/<code>"); empty if it can't yet
   bool operator==(const LobbyMap&) const = default;
 };
 struct LobbyCharacter {
@@ -129,6 +130,7 @@ public:
   std::string MapName() const;
   std::string MapDetail() const;
   std::string MapSourceName() const;
+  std::string MapContentId() const;
   const LobbySeat& Seat(int i) const { return seats_[static_cast<size_t>(i)]; }
   // A seat's character, and the game (or "Custom") it comes from; empty if none.
   std::string CharacterName(int seat) const;

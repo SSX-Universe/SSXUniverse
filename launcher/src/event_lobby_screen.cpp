@@ -241,6 +241,12 @@ std::string EventLobbyScreen::MapDetail() const {
   return (*maps)[static_cast<size_t>(map_.index)].detail;
 }
 
+std::string EventLobbyScreen::MapContentId() const {
+  const std::vector<LobbyMap>* maps = TabMaps(map_.tab);
+  if (!maps || map_.index < 0 || map_.index >= static_cast<int>(maps->size())) return {};
+  return (*maps)[static_cast<size_t>(map_.index)].contentId;
+}
+
 std::string EventLobbyScreen::MapSourceName() const { return MapName().empty() ? std::string() : TabName(map_.tab); }
 
 std::string EventLobbyScreen::CharacterName(int seat) const {
