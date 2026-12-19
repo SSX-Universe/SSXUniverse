@@ -10,13 +10,11 @@ and once checked in the game it moves to "Done" at the bottom.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Menus | After an event, only Transport can be selected | open | Reported by the owner: the ending screen won't let anything else be picked. Not looked at yet; may share a cause with Conquer the Mountain's menu, where down does nothing. |
 | Replays | Replays are broken | open | Reported by the owner; what goes wrong is still to be described. Not looked at yet. First suspects: races at more than 60 updates a second, and the replay data whose size was corrected with the saves. |
 | Menus | A blank rewards screen follows the real one | open | Reported by the owner with a screenshot: after the Snow Jam race, a second Rewards screen says "Congratulations! You've been awarded:" with nothing listed. Not looked at yet. |
 | Menus | Check the artist line in Edit Playlist | open | Seen in a test: moving from the first song to the second left the same "Song by" name. May be right for those two songs; compare with the PS2. |
 | Movies | F1 during a video freezes it for good | open | Reported by the owner: opening the in-game menu while a video plays stops the video, and it doesn't carry on after Resume. First suspect: the movie player times its frames by a clock or the sound stream, which the pause leaves out of step. |
 | Movies | The Peak 2 video lags | open | Reported by the owner now that it no longer crashes. Check how long the decoder takes for a frame, whether it runs on the game's thread, and whether other videos lag too. |
-| Menus | In the menu, after selecting Conquer the Mountain, pressing down does nothing | open | Reported by the owner; not looked at yet. |
 | Stability | A test run stopped at start-up with `ref32: ... is not a reference` | open | Seen once, on two debug runs started at the same moment with the same saves folder; a run on its own and two with separate saves folders were fine. Not looked at yet. |
 | Gameplay | Riders can clip through the floor on a wipe-out | open | Reported by the owner, who suspects the higher frame rates. First check: the same fall at 60 and at 120 or more updates a second. |
 | Gameplay | Some tricks on rails while boosting wipe out when they don't on the PS2 | open | Reported by the owner; not looked at yet. Compare at 60 and at higher frame rates too. |
@@ -61,7 +59,6 @@ and once checked in the game it moves to "Done" at the bottom.
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Testing | Two races at different frame rates can't be compared exactly | open | Test races repeat exactly at one rate (quick_race_ai); across rates the physics steps differ, so contacts send riders different ways. |
-| Testing | Test runs take as long as the race | open | A scripted race runs in real time, so reaching the results takes four minutes. A test option that runs updates as fast as the machine can would cut that to seconds. |
 
 ## Later (agreed to wait)
 
@@ -76,6 +73,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Menus | Menus stuck on their first item | After an event only Transport could be picked, and down did nothing in Conquer the Mountain's menu. A menu's switches were cleared at a fixed PS2 address, which is elsewhere here, so they kept whatever was in memory. When the scrolling one came up on, menus that don't scroll skipped every item but the first. |
 | Rendering | Gaps between terrain patches | Where a finer patch meets a coarser one, their edges were up to 1.4 m apart: the fine edge cut across the coarse one's bends, and three-sided patches weren't fitted at all. They now share the same points, as on the PS2 (within 1 mm on Snow Jam and Metro-City). A few edges still differ by about 10 cm at every detail level; that looks like the course's own data. |
 | Rendering | Riders looked wrong from a distance | New option, Settings > Games > Rider detail. The PS2 swaps in simpler riders from 6 m and 10 m, and some of the simplest are the wrong colour on the disc (one rider's green coat turns dark brown). High, the default, always draws the full rider; Original is the PS2's way. The other outfit once seen after Go to saved spot was probably one of these; it couldn't be made to happen again. |
 | Rendering | Gondola and rail cables were hairlines | A PS2 line is one pixel of its 448-line picture; ours were one pixel of the whole screen. They now have the PS2's thickness at any resolution. |
@@ -87,6 +85,7 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Testing | Faster test runs | `--game-option=test_speed=10` runs the game up to ten times as fast, with the same updates: a whole race takes well under a minute. |
 | Crashes | The Peak 2 video crashed the game | The game's own heap had no room for a video frame. The port's decoded models filled it, course after course, and were never let go. They and the video decoder now use the system's memory, unused models are dropped, and a full heap falls back to the port's memory instead of crashing. 16 events in a row now need the same memory each time. Checked in game by the owner. |
 | Rendering | Player shadows broke the longer you played | Two causes fixed. A model loaded over an old one's memory was taken for the old one when their first 32 bytes matched, so the wrong shape was drawn: models are now checked whole, once a frame. And the shadow's square was placed by one body part, so the others could hang over its edge and smear: it now fits the whole rider. Checked in game by the owner. |
 | Settings | Settings change while a game runs | Race frame rate, Terrain detail, Frame rate limit and Show FPS counter now take effect in the game from the F1 menu (F3 switches the same counter setting). Only Graphics API needs a restart, and Skip intro videos only matters at start-up. Checked in game by the owner. |

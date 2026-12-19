@@ -26053,10 +26053,10 @@ index ea92b4d..14dda1f 100644
          corner.x += x;
          corner.y += y;
 diff --git a/src/ui/uimenu.h b/src/ui/uimenu.h
-index 0ddb738..09943cd 100644
+index 0ddb738..302274c 100644
 --- a/src/ui/uimenu.h
 +++ b/src/ui/uimenu.h
-@@ -92,7 +92,7 @@ public:
+@@ -92,13 +92,21 @@ public:
          unsigned char mScrollMenu : 1;
          unsigned char mDisableDirSound : 1;
          // Constructs it in place over the bits (not a PSP member).
@@ -26065,6 +26065,20 @@ index 0ddb738..09943cd 100644
      };
  
      // PSP name.
+     cUIMenu(cUIScreen* screen, cUIThing* parent) : cUIGroup(screen, parent)
+     {
++#ifdef SSX3_PORT
++        // PORT: the bits by name; they are not at 0x90 here, and left as they were a menu could skip its items.
++        mCreateThread = 0;
++        mFlipInput = 0;
++        mScrollMenu = 0;
++        mDisableDirSound = 0;
++#else
+         new (reinterpret_cast<char*>(this) + 0x90) tAttrMenu;
++#endif
+         mScrollItemCurrent = 0;
+         mScrollItemNum = 0;
+         mScrollItemNumVisible = 0;
 diff --git a/src/ui/uiscreen.cpp b/src/ui/uiscreen.cpp
 index 650a1e4..051af03 100644
 --- a/src/ui/uiscreen.cpp
