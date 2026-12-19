@@ -982,7 +982,7 @@ index 7ab2062..0000000
 -
 -#endif /* TIME_H */
 diff --git a/include/vector.h b/include/vector.h
-index 3c095b0..5b79013 100644
+index 3c095b0..aabebf0 100644
 --- a/include/vector.h
 +++ b/include/vector.h
 @@ -281,111 +281,43 @@ inline tquat tquat::invert() const
@@ -1116,7 +1116,7 @@ index 3c095b0..5b79013 100644
  }
  
  inline t3Vector::t3Vector(const t4Vector& v)
-@@ -403,284 +335,58 @@ inline t3Vector& t3Vector::operator=(const t4Vector& v)
+@@ -403,287 +335,69 @@ inline t3Vector& t3Vector::operator=(const t4Vector& v)
      return *this;
  }
  
@@ -1197,8 +1197,16 @@ index 3c095b0..5b79013 100644
 -                 : "memory");
 -    return result;
 -}
++// PORT: the PS2 has no infinity or NaN: dividing by 0 gives the largest float, so a zero vector scaled to a length
++// stays zero. Here 0 * infinity would be NaN, which then spreads (a rider touching an object at a depth of exactly 0).
++#ifdef SSX3_PORT
++inline float t4Divide(float a, float b) { return b != 0.0f ? a / b : (a < 0.0f ? -3.4028235e38f : 3.4028235e38f); }
++#else
++#define t4Divide(a, b) ((a) / (b))
++#endif
++
 +// VU0 divides once (Q = 1 / divisor) and multiplies.
-+inline t4Vector operator/(const t4Vector& a, float divisor) { return a * (1.0f / divisor); }
++inline t4Vector operator/(const t4Vector& a, float divisor) { return a * t4Divide(1.0f, divisor); }
  
  // The cross product of the x, y and z components, with w set to 0 (t4vect::operator% in the PSP build).
  inline t4Vector operator%(const t4Vector& a, const t4Vector& b)
@@ -1259,7 +1267,9 @@ index 3c095b0..5b79013 100644
 -        : "memory");
 -    return a;
 -}
--
++// The sum of the squares of all four components (the VU0 code's accumulate).
++inline float t4LengthSquared4(const t4Vector& a) { return a.x * a.x + a.y * a.y + a.z * a.z + a.w * a.w; }
+ 
 -// noreorder around the store only, as in operator-=: retail keeps the sqc2 out of a following delay slot
 -// (tAvalancheNode::calculate, before fixVelocity).
 -inline t4Vector& operator*=(t4Vector& a, float scale)
@@ -1282,7 +1292,9 @@ index 3c095b0..5b79013 100644
 -        : "memory");
 -    return a;
 -}
--
++// The length of the vector over all four components (t4vect::operator~ in the PSP build).
++inline float operator~(const t4Vector& a) { return sqrtf(t4LengthSquared4(a)); }
+ 
 -// Divides all four components by divisor in place (t4vect::operator/= in the PSP build): VU0 vdiv, as in operator/,
 -// with the result in vf5.
 -inline t4Vector& operator/=(t4Vector& a, float divisor)
@@ -1300,8 +1312,8 @@ index 3c095b0..5b79013 100644
 -                 : "memory");
 -    return a;
 -}
-+// The sum of the squares of all four components (the VU0 code's accumulate).
-+inline float t4LengthSquared4(const t4Vector& a) { return a.x * a.x + a.y * a.y + a.z * a.z + a.w * a.w; }
++// Scales the vector to the given length (t4vect::makeLength in the PSP build).
++inline void t4Vector::makeLength(float length) { *this *= t4Divide(length, ~*this); }
  
 -// The length of the vector (t4vect::operator~ in the PSP build).
 -inline float operator~(const t4Vector& a)
@@ -1322,14 +1334,11 @@ index 3c095b0..5b79013 100644
 -                 : "m"(a));
 -    return result;
 -}
-+// The length of the vector over all four components (t4vect::operator~ in the PSP build).
-+inline float operator~(const t4Vector& a) { return sqrtf(t4LengthSquared4(a)); }
- 
+-
 -// Scales the vector to the given length (t4vect::makeLength in the PSP build; its assert that the length is above 0
 -// is compiled out here).
-+// Scales the vector to the given length (t4vect::makeLength in the PSP build).
- inline void t4Vector::makeLength(float length) { *this *= length / ~*this; }
- 
+-inline void t4Vector::makeLength(float length) { *this *= length / ~*this; }
+-
 -// Scales the quaternion to unit length in place (tquat::normalize in the PSP build; same VU0 code as operator!).
 +// Scales the quaternion to unit length in place (tquat::normalize in the PSP build).
  inline void tquat::normalize()
@@ -1347,7 +1356,7 @@ index 3c095b0..5b79013 100644
 -        : "+m"(*this)
 -        :
 -        : "memory");
-+    float s = 1.0f / sqrtf(t4LengthSquared4(*this));
++    float s = t4Divide(1.0f, sqrtf(t4LengthSquared4(*this)));
 +    x *= s;
 +    y *= s;
 +    z *= s;
@@ -1373,7 +1382,7 @@ index 3c095b0..5b79013 100644
 -        : "memory");
 -    return result;
 -}
-+inline t4Vector operator!(const t4Vector& a) { return a * (1.0f / sqrtf(t4LengthSquared4(a))); }
++inline t4Vector operator!(const t4Vector& a) { return a * t4Divide(1.0f, sqrtf(t4LengthSquared4(a))); }
  
  // Divides all four components by the length.
 -inline void t4Vector::normalizeInPlace()
@@ -1395,7 +1404,7 @@ index 3c095b0..5b79013 100644
 -        : "=m"(*this), "=&r"(bits)
 -        : "f"(length), "m"(*this));
 -}
-+inline void t4Vector::normalizeInPlace() { *this = *this * (1.0f / ~*this); }
++inline void t4Vector::normalizeInPlace() { *this = *this * t4Divide(1.0f, ~*this); }
  
  // The dot product of all four components (t4vect::operator* in the PSP build).
 -inline float operator*(const t4Vector& a, const t4Vector& b)
@@ -1426,8 +1435,12 @@ index 3c095b0..5b79013 100644
 +inline float operator*(const t4Vector& a, const t4Vector& b) { return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w; }
  
  // The component of the vector along onto (t4vect::projectedOnto in the PSP build).
- inline t4Vector t4Vector::projectedOnto(const t4Vector& onto) const { return onto * ((*this * onto) / (onto * onto)); }
-@@ -955,21 +661,7 @@ struct __attribute__((aligned(16))) t4Matrix {
+-inline t4Vector t4Vector::projectedOnto(const t4Vector& onto) const { return onto * ((*this * onto) / (onto * onto)); }
++inline t4Vector t4Vector::projectedOnto(const t4Vector& onto) const { return onto * t4Divide(*this * onto, onto * onto); }
+ 
+ // An axis-aligned bounding box (names from the PSP debug info). Size 0x20.
+ struct tBoundBox {
+@@ -955,21 +669,7 @@ struct __attribute__((aligned(16))) t4Matrix {
          Matrix.M[2][3] = m23;
          Matrix.M[3][3] = m33;
      }
@@ -1450,7 +1463,7 @@ index 3c095b0..5b79013 100644
  
      // PSP names (t4mat's anonymous union): the elements by row and column, the 16 elements in a row, and the rows
      // as vectors (the axes and the translation).
-@@ -991,145 +683,48 @@ struct __attribute__((aligned(16))) t4Matrix {
+@@ -991,145 +691,48 @@ struct __attribute__((aligned(16))) t4Matrix {
      static const t4Matrix Zero;
      static const t4Matrix Identity;
  
@@ -1613,7 +1626,7 @@ index 3c095b0..5b79013 100644
      // Rotation by the Euler angles in rot (x, then y, then z) with pos as the offset row (t4mat::makeAnimMat in the
      // PSP build). Defined in eamath.h.
      inline void makeAnimMat(const t3Vector& pos, const t3Vector& rot);
-@@ -1143,64 +738,20 @@ struct __attribute__((aligned(16))) t4Matrix {
+@@ -1143,64 +746,20 @@ struct __attribute__((aligned(16))) t4Matrix {
      // eamath.h.
      inline void preRotate(const t4Vector& axis, float angle);
  
@@ -1686,7 +1699,7 @@ index 3c095b0..5b79013 100644
      // The first three rows (t4mat::getXAxis, getYAxis and getZAxis in the PSP build).
      t4Vector getXAxis() const { return static_cast<const t4Vector&>(Rows.XAxis); }
      t4Vector getYAxis() const { return static_cast<const t4Vector&>(Rows.YAxis); }
-@@ -1232,33 +783,16 @@ struct __attribute__((aligned(16))) t4Matrix {
+@@ -1232,33 +791,16 @@ struct __attribute__((aligned(16))) t4Matrix {
      void setYAxis(const t4Vector& axis) { Rows.YAxis = axis; }
      void setZAxis(const t4Vector& axis) { Rows.ZAxis = axis; }
  
@@ -1727,7 +1740,7 @@ index 3c095b0..5b79013 100644
      // Inverts the matrix in place, assuming its first three rows are a rotation (t4mat::transposeInverse in the
      // PSP build). Defined after operator*(const t4Matrix&, const t4Vector&).
      inline void transposeInverse();
-@@ -1276,50 +810,19 @@ struct __attribute__((aligned(16))) t4Matrix {
+@@ -1276,50 +818,19 @@ struct __attribute__((aligned(16))) t4Matrix {
          return result;
      }
  
@@ -1787,7 +1800,7 @@ index 3c095b0..5b79013 100644
  }
  
  inline void t4Matrix::transposeInverse()
-@@ -1360,49 +863,18 @@ inline t4Matrix animscalemult(const t4Matrix& parent, const t4Matrix& local, con
+@@ -1360,49 +871,18 @@ inline t4Matrix animscalemult(const t4Matrix& parent, const t4Matrix& local, con
  }
  
  // The rotation as a matrix: three rows from the quaternion (which must be unit length), then (0, 0, 0, 1)
@@ -1846,7 +1859,7 @@ index 3c095b0..5b79013 100644
  // A bone's pose: position, then rotation (a quaternion, not declared yet). Size 0x20.
  // Four floats read as a vector or a quaternion (PSP names; cAnimModel::compile reads its bones' rest pose so).
  inline const t4Vector& as4Vector(const float* f) { return *reinterpret_cast<const t4Vector*>(f); }
-@@ -1457,45 +929,8 @@ struct tPose {
+@@ -1457,45 +937,8 @@ struct tPose {
      // assembler move the last sqc2 into a following delay slot.
      void matrix(t4Matrix& m) const
      {
@@ -11057,6 +11070,49 @@ index dc039f4..6d78f96 100644
  
  // Where a cell lies relative to a query's test (PSP names).
  enum ProximityResult {
+diff --git a/src/intersect/nashcallbacks.h b/src/intersect/nashcallbacks.h
+index cf198e9..a2eaf17 100644
+--- a/src/intersect/nashcallbacks.h
++++ b/src/intersect/nashcallbacks.h
+@@ -49,7 +49,8 @@ struct OverlapPatchesCallback {
+     {
+         for (nash::Node* node = cell.getinsidehead(nash::kNodeType1); node; node = node->getnextnode()) {
+             tPatchRecord* patch = reinterpret_cast<tPatchRecord*>(node);
+-            if (box.isOverlaping(patch->m_fvMin, patch->m_fvMax)) {
++            // PORT: never past the end, here and in the other two (the PS2 had no check)
++            if (number < maximum && box.isOverlaping(patch->m_fvMin, patch->m_fvMax)) {
+                 patches[number++] = patch;
+             }
+         }
+@@ -74,7 +75,9 @@ struct OverlapTypedCallback {
+     void operator()(const nash::Cell& cell) const
+     {
+         for (nash::Node* node = cell.getinsidehead(nash::kNodeType2); node; node = node->getnextnode()) {
+-            typed[number++] = static_cast<cTypedSpaceNode*>(node);
++            if (number < maximum) {
++                typed[number++] = static_cast<cTypedSpaceNode*>(node);
++            }
+         }
+     }
+ 
+diff --git a/src/intersect/overlaplist.cpp b/src/intersect/overlaplist.cpp
+index 61c57d3..68c63e0 100644
+--- a/src/intersect/overlaplist.cpp
++++ b/src/intersect/overlaplist.cpp
+@@ -19,11 +19,11 @@ void OverlapInstancesCallback::operator()(const nash::Cell& cell) const
+     for (nash::Node* node = cell.nodesinside[nash::instance].head; node; node = node->next) {
+         tInstanceRecord* inst = reinterpret_cast<tInstanceRecord*>(node);
+         if (inst->m_iFlags & 0x20) {
+-            if (box.isOverlaping(inst->m_fvMin, inst->m_fvMax)) {
++            if (number < maximum && box.isOverlaping(inst->m_fvMin, inst->m_fvMax)) {
+                 instances[number++] = inst;
+             }
+         } else if (inst->m_iFlags & 0x40) {
+-            if (inst->m_pActiveNode->hasBoundBox() && box.isOverlaping(*inst->m_pActiveNode->getBoundBox())) {
++            if (number < maximum && inst->m_pActiveNode->hasBoundBox() && box.isOverlaping(*inst->m_pActiveNode->getBoundBox())) {
+                 instances[number++] = inst;
+             }
+         }
 diff --git a/src/intersect/worldinttypes.cpp b/src/intersect/worldinttypes.cpp
 index 66083b6..ac1b602 100644
 --- a/src/intersect/worldinttypes.cpp
