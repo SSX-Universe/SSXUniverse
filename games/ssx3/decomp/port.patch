@@ -10855,7 +10855,7 @@ index befb0d6..8ea6d5f 100644
  char D_004A24F8[] = "topTime";
  char D_004A2500[] = "bullet1";
 diff --git a/src/fe/ovstaterewardslist.cpp b/src/fe/ovstaterewardslist.cpp
-index 09cf1f2..b42ae9b 100644
+index 09cf1f2..a367699 100644
 --- a/src/fe/ovstaterewardslist.cpp
 +++ b/src/fe/ovstaterewardslist.cpp
 @@ -25,7 +25,8 @@
@@ -10868,7 +10868,22 @@ index 09cf1f2..b42ae9b 100644
  char D_004A2570[] = "up";
  char D_004A2578[] = "down";
  char D_004A2580[] = "0";
-@@ -212,7 +213,7 @@ void cOVState_REWARDS::checkRewardList(unsigned short* rewards, int index)
+@@ -90,6 +91,14 @@ void cOVState_REWARDS::onCreateScreen()
+     }
+     hideObjSafe("up");
+     hideObjSafe("down");
++#ifdef SSX3_PORT
++    // PORT: opened again after the player moved on, with the awards cleared (a state that closes with none waiting
++    // brings back the last one closed): straight on to the results instead of an empty list.
++    if (mDoneTransition && mItemSize == 0) {
++        hideScreens();
++        cOVStateManager::setStatus(kOVSTATUS_GOTONEXT);
++    }
++#endif
+ }
+ 
+ void cOVState_REWARDS::onGainFocus(cUIState* previous)
+@@ -212,7 +221,7 @@ void cOVState_REWARDS::checkRewardList(unsigned short* rewards, int index)
                                  strcpy(label, SSXApp->FELocale->getStringByHash(GetHashValue32("kT_REWAccessory")));
                              }
                              usprintf(text, "      %s", label);
@@ -10877,7 +10892,7 @@ index 09cf1f2..b42ae9b 100644
                              return;
                          }
                      }
-@@ -274,8 +275,8 @@ void cOVState_REWARDS::checkRewardList(unsigned short* rewards, int index)
+@@ -274,8 +283,8 @@ void cOVState_REWARDS::checkRewardList(unsigned short* rewards, int index)
  
  // The arrows' names, "up" and "down", in retail small data (splat leaves their address raw, so a literal
  // of our own can't be compared).
@@ -10888,6 +10903,23 @@ index 09cf1f2..b42ae9b 100644
  
  // Fills the nine reward lines from the first one shown, and shows the arrows for the rest of the list.
  void cOVState_REWARDS::updateMenu(int selection)
+diff --git a/src/fe/ovstates.cpp b/src/fe/ovstates.cpp
+index dd2c107..925bdf8 100644
+--- a/src/fe/ovstates.cpp
++++ b/src/fe/ovstates.cpp
+@@ -713,6 +713,12 @@ void cOVStateManager::gotoNextOverlay()
+         break;
+     case kOVSTATE_REWARDS:
+         triggerOverlay(static_cast<tOVStateEnum>(getResultsOverlay(gameEvent, heat)));
++#ifdef SSX3_PORT
++        // PORT: also when it is still opening (cOVState_REWARDS::onCreateScreen).
++        if (state->getMode() < cUIState::kUPDATE) {
++            state->setMode(cUIState::kLOSEFOCUS);
++        }
++#endif
+         break;
+     case kOVSTATE_HEAT_PREEVENT:
+     case kOVSTATE_Unknown472778:
 diff --git a/src/inline/focusbox_144368.cpp b/src/inline/focusbox_144368.cpp
 index d707e96..d8a3040 100644
 --- a/src/inline/focusbox_144368.cpp
@@ -28468,7 +28500,7 @@ index 0ddb738..302274c 100644
          mScrollItemNum = 0;
          mScrollItemNumVisible = 0;
 diff --git a/src/ui/uiscreen.cpp b/src/ui/uiscreen.cpp
-index 650a1e4..051af03 100644
+index 650a1e4..9bd2621 100644
 --- a/src/ui/uiscreen.cpp
 +++ b/src/ui/uiscreen.cpp
 @@ -16,7 +16,8 @@
@@ -28481,6 +28513,21 @@ index 650a1e4..051af03 100644
  char D_004A4788[] = "UIIcon";
  char D_004A4790[] = "UIMenu";
  char D_004A4798[] = "UIPair";
+@@ -274,6 +275,14 @@ void cUIScreen::parseEventTrigger(tUIFrameHeader* pHeader, tUIKCPBase* pKCP, cUI
+ 
+ void cUIScreen::parseScreenFocusGain(tUIFrameHeader* pHeader, tUIKCPBase* pKCP, cUIThread* pThread)
+ {
++#ifdef SSX3_PORT
++    // PORT: not to a state that is closing. Opening animations give the focus twice, half a second apart, and a press
++    // just before the second one had its screen back for a moment: the rewards with nothing listed, and a second press
++    // opened the next screen twice.
++    if (mpState && mpState->getMode() >= cUIState::kLOSETRANSITION) {
++        return;
++    }
++#endif
+     if (mpState) {
+         mpState->setMode(cUIState::kGAINFOCUS);
+     }
 diff --git a/src/ui/uistatestack.cpp b/src/ui/uistatestack.cpp
 index 14b61b3..7b4c4b2 100644
 --- a/src/ui/uistatestack.cpp

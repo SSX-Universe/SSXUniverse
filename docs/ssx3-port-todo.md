@@ -10,21 +10,10 @@ and once checked in the game it moves to "Done" at the bottom.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Gameplay | Rider physics breaks down at uncapped frame rates | open | Reported by the owner. Not looked at yet: find out which settings do it (Unlimited, or races at 120 to 240 updates a second). Check 60 as well: whether riders move as the original code was aiming for, not only the same at every rate. |
-| Gameplay | Computer riders sometimes fall much further behind than they should | open | Reported by the owner. Not looked at yet: check their path following (`ai/computer.cpp`, `ai/riderpath.cpp`), recovery after falls, and the difficulty and catch-up rules against the PS2's code, at 60 and at higher frame rates. |
-| Effects | Some animations and effects that use gravity fall too fast | open | Reported by the owner; which ones isn't noted yet. Compare with the PS2's code, and at 60 against higher frame rates: gravity added once per update instead of by time would make things fall faster the higher the rate. |
-| Gameplay | Wind on Ruthless feels much too strong | open | Reported by the owner; not looked at yet. Compare with the PS2's code, and at 60 and higher frame rates: a push added on every update would grow with the rate. |
+| Gameplay | Wind on Ruthless feels much too strong | needs details | The push is the original code's and the same at 60 and 240. The course's own data blows at 40 km/h sideways for about ten seconds, from 35 seconds into the ride, and hardly at all in the rest of the first minute. Still needed: whether it was there or somewhere else, and how it compares with the PS2. |
 | Replays | Replays saved to a memory card | open | Found while fixing replays, not tried. A saved replay holds memory addresses that are only right until the game closes, and not the rate the race ran at, so loading one later may crash or go wrong. |
-| Menus | The blank rewards screen is back | open | Reported by the owner after a race on Ruthless: "Congratulations! You've been awarded:" with an empty list and only Continue. An earlier fix (6612826) stopped one cause, pressing Continue in the one update when the screen's opening animation gives it the focus, so there is another. Find what else opens the screen, or leaves it open, with nothing to show. |
-| Menus | Check the artist line in Edit Playlist | open | Seen in a test: moving from the first song to the second left the same "Song by" name. May be right for those two songs; compare with the PS2. |
 | Gameplay | Some tricks on rails while boosting wipe out when they don't on the PS2 | open | Reported by the owner; cause not found yet. In a test on Metro-City that kept dropping boosting riders onto rails, there were 20 wipe-outs in 218 rail seconds at 240 updates a second against 3 in 133 at 60, so the frame rate looks involved (one run each, not proven). Nearly all were the rider's body touching a solid object beside or under the rail: on a rail any touch counts as a head-on hit at full speed. Next: find which objects, and whether the same contacts happen at 60. |
 | Sound | The radio's DJ may not be working correctly | needs details | Logged every line: the DJ's intro, artist intro and first-run lines are asked for and played, the music is turned down under them, and their volume is right. Still needed: what sounded wrong, and where. |
-
-### Rendering accuracy
-
-| Area | Item | Status | Notes |
-| --- | --- | --- | --- |
-| Rendering | Compare all rendering with the PS2 and close the gaps, with enhancements | doing | Pass by pass against what retail queued for the GS and VU1. Course reflections and sparkles are in; the open rendering items below are the rest found so far. |
 
 ### Improvements and new features
 
@@ -66,6 +55,12 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Menus | The blank rewards screen is back | The screen's opening gives it the focus twice, half a second apart, and Continue pressed just before the second one put the closing screen back, emptied, where a second press opened the results twice. A closing screen no longer takes the focus. A rewards screen that is ever opened again with nothing to list now goes on to the results. Both reproduced on Ruthless's after-event screens; what left it up for good in the owner's race wasn't seen itself. |
+| Menus | The artist line in Edit Playlist | Not a fault: the playlist's first two songs, Deep End and All Night, are both by Swollen Members. |
+| Gameplay | Rider physics breaks down at uncapped frame rates | Riders stayed on the ground and steered differently by the update, and some sums could divide by nothing. After the fixes 16 computer riders on Snow Jam, Metro-City and The Throne rode alike at 60, 120 and 240: within 3 km/h on average, with similar air time and falls. |
+| Gameplay | Computer riders sometimes fell much further behind than they should | Their catch-up pace and how often they decide were tied to the update rate; both now match 60. Riders past the sixth also look around them. |
+| Effects | Some effects that use gravity fell too fast | Debris from broken objects fell four times as fast at 240. No other effect found that falls by the update. |
+| Rendering | Compare all rendering with the PS2 and close the gaps, with enhancements | Every drawing function of the PS2's renderer has a native one, and nothing that draws depends on PS2 hardware any more; the sun and its flares were the last gap found. |
 | Rendering | The sun, its lens flares and nearby light halos were never drawn | The PS2 read its depth buffer back to see how much of each was in view; the port left that step out, so they stayed invisible. The host now fades them by the depth as it draws them (host API 9). Seen at Snow Jam's start: the gate's lights, then the sun with its flares; on Direct3D 12 and Vulkan. |
 | Rendering | Snow splashes on the camera only covered the middle of a wide screen | They are now spread over the whole picture, as many for the same area. Found while fixing the lightning. |
 | Rendering | The lightning flash was too fast and didn't fill a wide screen | Reported by the owner on Intimidator. Its steps, how often it strikes and the delay to the thunder were counted in updates, four times too fast at 240; it was drawn 640 wide; and board trails were drawn over it. A forced flash now lasts as long at 240 as at 60 and covers the whole picture, trails included. |
