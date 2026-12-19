@@ -3705,7 +3705,7 @@ index a1e7e74..81423de 100644
      }
      updateOrientationImplicit();
 diff --git a/src/ai/motion/railslidemotion.cpp b/src/ai/motion/railslidemotion.cpp
-index a7c9ffd..591531c 100644
+index a7c9ffd..0bcd80d 100644
 --- a/src/ai/motion/railslidemotion.cpp
 +++ b/src/ai/motion/railslidemotion.cpp
 @@ -47,7 +47,7 @@ void cRailslideMotion::gainFocus(eMotionState prev)
@@ -3726,7 +3726,17 @@ index a7c9ffd..591531c 100644
      ForceNaturalAir = true;
      RidingFlexRail = false;
      const t4Vector& boardPos = AnimModel->getSkelPose()[BoardRootSkelIndex].P;
-@@ -161,7 +161,7 @@ void cRailslideMotion::step()
+@@ -125,6 +125,9 @@ void cRailslideMotion::step()
+         Orientation.P += getUp() * upOffset;
+         t4Vector railVel = info.Inorm * along;
+         float blend = dt * 30.0f;
++        if (port_tick_scale != 1.0f) { // PORT: half the way per 60 Hz update, so as not to lag more on a curve
++            blend = tickPart(ps2_min(TimeWarp * 0.5f, 1.0f));
++        }
+         float relSpeedWas = ~relVel;
+         relVel = railVel * blend + relVel * (1.0f - blend);
+         float relSpeedNow = ~relVel;
+@@ -161,7 +164,7 @@ void cRailslideMotion::step()
              if (doubled) {
                  drift += drift;
              } else if (EA::Math::fAbs(sideOffset) < 2.5f) {
@@ -3735,7 +3745,7 @@ index a7c9ffd..591531c 100644
              }
              drift *= 1.0f / (static_cast<cBEStatInterface*>(cBE::getBE()->getInterface(kInt_Stat))
                                       ->getBalanceAttrib(AIIndex, mForcedAttribLevel) *
-@@ -176,9 +176,9 @@ void cRailslideMotion::step()
+@@ -176,9 +179,9 @@ void cRailslideMotion::step()
          bool upsideDown = getUp().z < 0.0f && EA::Math::fAbs(sideOffset) < 20.0f;
          if (upsideDown) {
              if (sideOffset > 0.0f) {
@@ -3747,7 +3757,7 @@ index a7c9ffd..591531c 100644
              }
          }
          Orientation.P += getSide() * (slide * dt);
-@@ -277,7 +277,7 @@ void cRailslideMotion::resolve()
+@@ -277,7 +280,7 @@ void cRailslideMotion::resolve()
  {
      updateBoundBox(0);
      if (ForceNaturalAir) {
@@ -3756,8 +3766,12 @@ index a7c9ffd..591531c 100644
          applyJumpPop(-1.0f);
      }
      // The spheres that collide during each uber grind (the PSP build also has a table for skis).
-@@ -330,7 +330,7 @@ void cRailslideMotion::checkTerrainCollisions()
-     if (2.0f < ~moved) {
+@@ -327,10 +330,10 @@ void cRailslideMotion::checkTerrainCollisions()
+     updateOrientationImplicit();
+     t4Vector moved = PrevPos - Orientation.P;
+     PrevPos = Orientation.P;
+-    if (2.0f < ~moved) {
++    if (tickStep(2.0f) < ~moved) {
          StuckSec = 0.0f;
      } else {
 -        StuckSec += 1.0f / 60.0f;
@@ -3765,7 +3779,7 @@ index a7c9ffd..591531c 100644
          if (0.5f < StuckSec) {
              const t4Vector& front = getFront();
              float stuckSpeed = 1111.1111f; // kph2cps(40) in the PSP build
-@@ -370,7 +370,7 @@ void cRailslideMotion::loseFocus(eMotionState next)
+@@ -370,7 +373,7 @@ void cRailslideMotion::loseFocus(eMotionState next)
      {
          cRider* rider = this;
          rider->RailBoardTolScale.Terminus = 1.0f;

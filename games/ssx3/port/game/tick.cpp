@@ -8,6 +8,10 @@
 #include "../core/log.h"
 #include "ai/ai.h"
 #include "ai/rider.h"
+#include "ai/riderhandler.h"
+#include "animation/animmodel.h"
+#include "intersect/intersectinfo.h"
+#include "intersect/overlaplist.h"
 #include "be/be.h"
 #include "be/beintnewrace.h"
 #include "be/beintplayer.h"
@@ -162,8 +166,21 @@ struct tRideTotals {
     int air, rail, wipeout;                      // updates spent so
     int takeoffs, hops, rails, wipeouts, resets; // hops: landings within 40 60ths of taking off, which cost speed
     int last[PORT_MAX_RIDERS], left[PORT_MAX_RIDERS], control[PORT_MAX_RIDERS];
+    // Rail rides by how they ended: jumped off, ran off (the rail's end), slid off sideways, knocked off.
+    int railJumps, railEnds, railSlips, railFalls;
+    int railBumps, railStuck;        // bumps while on a rail, and updates held in place by the ground beside it
 };
 tRideTotals g_ride;
+
+// For a rider that has just left a rail: whether the rail goes on beside them, not behind (its end) or nowhere near.
+bool beside_rail(cRider* rider)
+{
+    const t4Vector board = rider->AnimModel->getSkelPose()[rider->BoardRootSkelIndex].P;
+    tIntersectInfo info;
+    if (!rider->OverlapList->splineIntersect(board, &info, 1, 300.0f)) return false;
+    const t4Vector away = board - info.Ipos;
+    return fabsf(away * info.Inorm) < 0.5f * ~away;
+}
 } // namespace
 
 void port_test_race_update()
@@ -183,6 +200,20 @@ void port_test_race_update()
         g_ride.air += state == MS_Air;
         g_ride.rail += state == MS_Railslide;
         g_ride.wipeout += state == MS_Wipeout;
+        if (state == MS_Railslide) {
+            g_ride.railBumps += control == CS_Bump && g_ride.control[i] != CS_Bump;
+            g_ride.railStuck += rider->getRiderHandler()->StuckSec > 0.5f;
+        } else if (g_ride.last[i] == MS_Railslide) {
+            if (state == MS_Wipeout) {
+                g_ride.railFalls++;
+            } else if (rider->DidPop) {
+                g_ride.railJumps++;
+            } else if (beside_rail(rider)) {
+                g_ride.railSlips++;
+            } else {
+                g_ride.railEnds++;
+            }
+        }
         if (state != g_ride.last[i]) {
             if (state == MS_Air && g_ride.last[i] == MS_Ground) {
                 g_ride.takeoffs++;
@@ -226,6 +257,10 @@ void port_test_race_tick()
               ai->getAITick() / 60, g_ride.speed / updates, 100.0 * g_ride.air / updates, 100.0 * g_ride.rail / updates,
               100.0 * g_ride.wipeout / updates, g_ride.takeoffs, g_ride.hops, g_ride.rails, g_ride.wipeouts,
               g_ride.resets);
+    PORT_LOGI("race rails at %d s: %d rides of %.2f s; %d jumped off, %d ran off, %d slid off, %d knocked off; %d bumps, "
+              "%d updates stuck",
+              ai->getAITick() / 60, g_ride.rails, g_ride.rail / double(port_tick_hz) / ps2_max(g_ride.rails, 1),
+              g_ride.railJumps, g_ride.railEnds, g_ride.railSlips, g_ride.railFalls, g_ride.railBumps, g_ride.railStuck);
 }
 
 void port_tick_pads_begin()
