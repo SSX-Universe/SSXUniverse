@@ -1,6 +1,7 @@
 #include "ssx/platform/file.h"
 
 #include "ssx/core/log.h"
+#include "ssx/platform/filesystem.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -224,6 +225,7 @@ std::string FileName(const std::string& path) {
 }
 
 std::string GetLocalDataPath() {
+  if (std::string portable = PortableDataPath(GetBasePath()); !portable.empty()) return portable;
   std::string base;
 #if defined(_WIN32)
   wchar_t buffer[MAX_PATH * 2];

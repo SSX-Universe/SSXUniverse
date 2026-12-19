@@ -36,7 +36,18 @@ bool ReadFile(const std::string& path, std::vector<u8>& out) {
   return true;
 }
 
+std::string PortableDataPath(const std::string& base) {
+  const auto toPath = [](const std::string& s) { return std::filesystem::path(reinterpret_cast<const char8_t*>(s.c_str())); };
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(toPath(JoinPath(base, "portable.ini")), ec)) return {};
+  // No falling back to the user's folders if this can't be made: portable means nothing is left there.
+  const std::string data = JoinPath(base, "Data") + "/";
+  std::filesystem::create_directories(toPath(data), ec);
+  return data;
+}
+
 std::string GetUserDataPath() {
+  if (std::string portable = PortableDataPath(GetBasePath()); !portable.empty()) return portable;
   // %APPDATA%\SSX Universe\Launcher\ on Windows; the platform's equivalent elsewhere.
   char* pref = SDL_GetPrefPath("SSX Universe", "Launcher");
   if (!pref) return {};

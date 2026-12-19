@@ -11,6 +11,11 @@ namespace ssx::platform {
 // Directory containing the running executable, with a trailing separator.
 std::string GetBasePath();
 
+// Portable mode: with a file named portable.ini (its contents don't matter) in `base`, the program's folder, everything
+// is kept in "Data" beside it instead of the user's folders. Returns that folder, with a trailing separator, or an
+// empty string when not portable. GetUserDataPath and GetLocalDataPath follow it.
+std::string PortableDataPath(const std::string& base);
+
 // Per-user writable folder for settings and other launcher data, with a trailing
 // separator. Created if missing. Empty string if the platform has none.
 std::string GetUserDataPath();

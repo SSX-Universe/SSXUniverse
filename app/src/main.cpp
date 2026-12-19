@@ -348,6 +348,10 @@ const GameModuleInfo* FindGameModule(std::string_view gameId) {
 }
 
 int Run(Options opt) {
+  if (const std::string portable = platform::PortableDataPath(platform::GetBasePath()); !portable.empty()) {
+    log::Info("Portable: settings, saves and games are kept in {}", portable);
+  }
+
   // --- Settings ---
   std::string settingsPath = opt.settingsFile;
   if (settingsPath.empty()) {

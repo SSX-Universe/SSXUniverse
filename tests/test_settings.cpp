@@ -1,9 +1,12 @@
+#include "ssx/platform/filesystem.h"
 #include "ssx/core/math.h"
 #include "ssx/launcher/settings.h"
 #include "test_framework.h"
 
 #include <cmath>
 
+#include <filesystem>
+#include <random>
 using namespace ssx;
 using namespace ssx::launcher;
 
@@ -131,4 +134,17 @@ SSX_TEST(KeyIdsRoundTrip) {
     CHECK(platform::KeyFromId(platform::KeyId(k)) == k);
   }
   CHECK(platform::KeyFromId("nonsense") == platform::Key::Unknown);
+}
+
+SSX_TEST(PortableIniKeepsDataBesideTheProgram) {
+  std::random_device rd;
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("ssx_universe_portable_" + std::to_string(rd()));
+  std::filesystem::create_directories(dir);
+  const std::string base = dir.string() + "/";
+  CHECK(platform::PortableDataPath(base).empty());
+  CHECK(platform::WriteFile(base + "portable.ini", ""));  // an empty file is enough
+  const std::string data = platform::PortableDataPath(base);
+  CHECK(data == base + "Data/");
+  CHECK(std::filesystem::is_directory(data));
+  std::filesystem::remove_all(dir);
 }
