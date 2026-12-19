@@ -2,7 +2,7 @@
 
 A working list for the project owner and the agent: everything asked for while bringing SSX 3 up in the launcher,
 and where each stands. Open work is at the top. Once an item is done it moves to "Waiting for an in-game check",
-and once checked in the game it moves to "Done" at the bottom.
+and once checked in the game it moves to "Done" at the bottom. SSX Online has [a list of its own](online-todo.md).
 
 ## Open
 
@@ -22,7 +22,6 @@ and once checked in the game it moves to "Done" at the bottom.
 | Saving | Auto saving | open | Asked for by the owner: save the player's progress without going through the save menu. When it saves (after an event, on leaving the game) is still to be agreed. |
 | Mods | Bolt outfits saved so that added items don't change them | open | Asked for by the owner, for mod support: a saved outfit must stay the same when mods put more items in the list. Not looked at yet; if the save holds list positions, it needs a lasting id per item, and old saves carried over. |
 | Improvements | Photo mode | open | Asked for by the owner. What it needs (free camera, hiding the HUD, saving a picture) is to be agreed. |
-| Online | Conquer the Mountain online | open | An idea of the owner's: play Conquer the Mountain with others. SSX 3's own Online menu entry, which the install hides for now (the FE.LUI patch), may be reused or redone as the way in. What it needs is to be agreed. |
 | Rendering | Shadows on props | open | Not a gap: on the PS2 only the ground (cPS2BezierMan) takes the riders' shadows, models never do. It would be an enhancement, and would need to leave out what is above the rider. |
 
 ### Performance and memory

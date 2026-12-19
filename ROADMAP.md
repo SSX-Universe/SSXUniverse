@@ -183,7 +183,7 @@ Exit criteria: all six committed titles launch from the launcher and reach gamep
 
 ## Phase 9: SSX Online
 
-Goal: an **SSX Online** entry in the game selection menu, with its own set of menus and its own engine (ADR 0006). Players choose the game (physics, HUD and style of play), the map, their outfits and the event type separately. It is built with SSX 3 alone first; other games join as their decomps are ready.
+Goal: an **SSX Online** entry in the game selection menu, with its own set of menus and its own engine (ADR 0006). Players choose the game (physics, HUD and style of play), the map, their outfits and the event type separately. It is built with SSX 3 alone first; other games join as their decomps are ready. The working list is `docs/online-todo.md`.
 
 Depends on SSX 3 being installable and playable (Phase 7), as the source of the content and the reference for the physics. No longer on Phase 8.
 
