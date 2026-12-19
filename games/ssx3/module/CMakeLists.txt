@@ -54,6 +54,9 @@ target_compile_options(ssx3_game_code PRIVATE
     -w
     -Wno-error
     $<$<COMPILE_LANGUAGE:CXX>:-fno-threadsafe-statics>
+    # The game's global objects are never destroyed. The PS2 never did it with a race still going, as happens when the
+    # player leaves one, and they would reach for things that are gone; unloading the module frees everything anyway.
+    $<$<COMPILE_LANGUAGE:CXX>:-fno-c++-static-destructors>
     # The decomp's C units still pass loosely typed pointers between functions whose types aren't settled; harmless
     # here, every game address is below 2 GB. Implicit function declarations stay errors (they would truncate
     # returned pointers).
