@@ -7248,10 +7248,26 @@ index 1c56963..71f502c 100644
 -                         : "$8", "$9", "memory");
  }
 diff --git a/src/camera/camera.cpp b/src/camera/camera.cpp
-index ad190d9..655b2cf 100644
+index ad190d9..1272565 100644
 --- a/src/camera/camera.cpp
 +++ b/src/camera/camera.cpp
-@@ -485,7 +485,7 @@ void cCamera::avoidGround()
+@@ -435,6 +435,7 @@ void cCamera::updateCamMat()
+     View = bracket(0.0f, View, MaxView);
+     Near = bracket(MinNear, Near, MaxFar);
+     Far = bracket(MinNear, Far, MaxFar);
++    Far *= port_render_distance(); // PORT: the Render distance setting
+ }
+ 
+ // Keeps the world loaded around the camera and records whether enough of it is in.
+@@ -448,6 +449,7 @@ void cCamera::updateStreamFocus()
+         distance = clamped;
+     }
+     float radius = distance * 1.5f;
++    distance /= port_render_distance(); // PORT: play only ever waits for what the PS2 waited for
+     float safeDistance = bracket(15000.0f, distance * (2.0f / 3.0f), 30000.0f);
+ 
+     cWorld* world = cWorld::getTheWorld();
+@@ -485,7 +487,7 @@ void cCamera::avoidGround()
      float distance = ~(ResultAlgorithm.CamTargetPos - ResultAlgorithm.Position);
      float ratio = flatLength / EA::Math::fSqrt(flatLength * flatLength + fullLength * fullLength);
      t4Vector middle = ResultAlgorithm.Position + t4Vector::ZAxis * LastGroundMove;
@@ -7260,7 +7276,7 @@ index ad190d9..655b2cf 100644
      float reach = scalar * 300.0f;
      float margin = scalar * 50.0f;
      t4Vector vertical = t4Vector::ZAxis * reach;
-@@ -540,7 +540,7 @@ void cCamera::avoidGround()
+@@ -540,7 +542,7 @@ void cCamera::avoidGround()
      t4Vector back = ResultAlgorithm.CamTargetPos - ResultAlgorithm.Position;
      back *= distance / ~back;
      ResultAlgorithm.Position = ResultAlgorithm.CamTargetPos - back;
@@ -7269,7 +7285,7 @@ index ad190d9..655b2cf 100644
      if (ChaseController->shouldDoExtraGroundTest()) {
          t4Vector probeStart = ResultAlgorithm.CamTargetPos + t4Vector::ZAxis * 100.0f;
          t4Vector probeEnd = ResultAlgorithm.Position;
-@@ -701,7 +701,7 @@ float cRiderCameraTarget::getLandingAngle() const
+@@ -701,7 +703,7 @@ float cRiderCameraTarget::getLandingAngle() const
              return 0.0f;
          }
          float sine = (normal * dir) / length;
@@ -12741,7 +12757,7 @@ index 3e36a63..6f39c46 100644
          cGameModeMan::iCharRank[i] = i;
      }
 diff --git a/src/main/gamemodehandler.cpp b/src/main/gamemodehandler.cpp
-index e67df7a..6f98fd0 100644
+index e67df7a..1a9a05c 100644
 --- a/src/main/gamemodehandler.cpp
 +++ b/src/main/gamemodehandler.cpp
 @@ -370,12 +370,12 @@ int cGMFreestyleHandler::getHeatScore(int aiIndex, int heat)
@@ -12786,7 +12802,27 @@ index e67df7a..6f98fd0 100644
          memset(uiTime[2], 9, sizeof(uiTime[2]));
          cGameModeHandler::pManager->uiTimeLimit = 0;
          cGameModeHandler::pManager->bIsEventDone = false;
-@@ -613,7 +613,7 @@ void cGMRaceHandler::setHeatRoster()
+@@ -594,6 +594,19 @@ void cGMRaceHandler::buildHeatRosters()
+         }
+     }
+     mixArray(roster, 10);
++    if (port_any_characters()) { // PORT: the No AI racer character restrictions setting
++        int all[30];
++        int numAll = 0;
++        for (int i = 0; i < 30; i++) {
++            if (i != rivalChar || race->getGamePath() != kGAMEPATH_WORLDCIRCUIT) { // the rival waits in the final
++                all[numAll++] = i;
++            }
++        }
++        mixArray(all, numAll);
++        for (int i = 0; i < 10; i++) {
++            roster[i] = all[i];
++        }
++    }
+     iHeatRoster[0][0] = playerChar;
+     iHeatRoster[0][1] = roster[0];
+     iHeatRoster[0][2] = roster[1];
+@@ -613,7 +626,7 @@ void cGMRaceHandler::setHeatRoster()
      int human = players->getHumanRider(false);
      int humanChar = players->getRiderCharID(human);
      int humanCheat = players->getRiderCheatCharID(human);
@@ -12795,20 +12831,20 @@ index e67df7a..6f98fd0 100644
      for (int i = 0; i < 6; i++) {
          int character = iHeatRoster[heat][i];
          if (character >= 10) {
-@@ -627,6 +627,12 @@ void cGMRaceHandler::setHeatRoster()
+@@ -627,6 +640,12 @@ void cGMRaceHandler::setHeatRoster()
              cGameModeHandler::pManager->iCheatCharacters[i] = humanCheat;
          }
      }
 +    // PORT: anyone for the riders past the sixth.
 +    for (int i = 6; i <= port_ai_riders(); i++) {
-+        int character = GMrand() % 17;
++        int character = GMrand() % (port_any_characters() ? 30 : 17);
 +        cGameModeHandler::pManager->iCheatCharacters[i] = character >= 10 ? character : 0;
 +        cGameModeHandler::pManager->iCharacters[i] = character >= 10 ? humanChar : character;
 +    }
  }
  
  // Records the rider's time for this heat. When the player finishes, the riders still racing get estimated
-@@ -656,7 +662,7 @@ void cGMRaceHandler::raceFinish(int aiIndex)
+@@ -656,7 +675,7 @@ void cGMRaceHandler::raceFinish(int aiIndex)
              }
              cGameModeMan::uiFinalScores[i] = uiTime[heat][i];
          }
@@ -12817,7 +12853,7 @@ index e67df7a..6f98fd0 100644
          cGameModeHandler::pManager->iRestoreHeat = cGameModeHandler::pManager->iNextHeat;
          if (cGameModeMan::iRanking[human] < 3) {
              cGameModeHandler::pManager->iNextHeat = cGameModeHandler::pManager->iHeatNum + 1;
-@@ -782,7 +788,7 @@ void cGMCommonBase::raceFinish(int aiIndex)
+@@ -782,7 +801,7 @@ void cGMCommonBase::raceFinish(int aiIndex)
              }
              cGameModeMan::uiFinalScores[i] = uiTime[i];
          }
@@ -12826,7 +12862,7 @@ index e67df7a..6f98fd0 100644
          if (cGameModeMan::iRanking[aiIndex] >= 3) {
              SSXApp->Game->getAI()->getRider(aiIndex)->ShouldCelebrateAtFinish = 0;
          }
-@@ -1009,7 +1015,7 @@ void cGMRivalTimeHandler::raceFinish(int aiIndex)
+@@ -1009,7 +1028,7 @@ void cGMRivalTimeHandler::raceFinish(int aiIndex)
      if (SSXApp->getGame()->getAI()->isRaceFinished() && SSXApp->getGame()->getAI()->getRider(aiIndex)->isHuman()) {
          cBENewRaceInterface* race = static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace));
          if (race->getGamePath() == kGAMEPATH_MULTIPLAYER) {
@@ -12835,7 +12871,7 @@ index e67df7a..6f98fd0 100644
              cGameModeHandler::pManager->bAreResultsLocked = true;
              int winner = 1;
              if (cGameModeMan::uiFinalScores[0] < cGameModeMan::uiFinalScores[1]) {
-@@ -1027,7 +1033,7 @@ void cGMRivalTimeHandler::raceFinish(int aiIndex)
+@@ -1027,7 +1046,7 @@ void cGMRivalTimeHandler::raceFinish(int aiIndex)
              int human = static_cast<cBENewPlayerInterface*>(cBE::getBE()->getInterface(kInt_Newplayer))
                              ->getHumanRider(false);
              cGameModeHandler::pManager->bAreResultsLocked = true;
@@ -27407,7 +27443,7 @@ index c7aa743..dc35a15 100644
      switch (control) {
      case keVolumeControl_Master:
 diff --git a/src/sound/ssxMusic.cpp b/src/sound/ssxMusic.cpp
-index 07f56da..1b328c3 100644
+index 07f56da..5438729 100644
 --- a/src/sound/ssxMusic.cpp
 +++ b/src/sound/ssxMusic.cpp
 @@ -32,13 +32,14 @@ extern char* kpLoadingScreenAudio;
@@ -27445,7 +27481,22 @@ index 07f56da..1b328c3 100644
              if (cur < end) {
                  float ratio = cur / end;
                  int max = 127;
-@@ -1018,7 +1019,7 @@ void cSSXAudio::UpdateMusicFadeIn()
+@@ -426,11 +427,12 @@ void cSSXAudio::PickRandomSong()
+     int numSongs = GetMusicSys()->mNumFESongs;
+     GetMusicSys()->CurrentSong = (GetStreamSys()->SndRand() & 0x7FFF) * numSongs / 0x7FFFu;
+     int steps = (GetStreamSys()->SndRand() & 0x7FFF) * 10 / 0x7FFFu + 1;
++    const int byEvent = !(mRadioModeID == 0 && port_any_music()); // PORT: the No music restrictions setting
+     for (int i = 0; i < steps; i++) {
+-        GetMusicSys()->MUSIC_NextSong(1, GetSongGroup());
++        GetMusicSys()->MUSIC_NextSong(byEvent, GetSongGroup());
+     }
+     if (previous == GetMusicSys()->CurrentSong) {
+-        GetMusicSys()->MUSIC_NextSong(1, GetSongGroup());
++        GetMusicSys()->MUSIC_NextSong(byEvent, GetSongGroup());
+         if (previous == GetMusicSys()->CurrentSong) {
+             GetMusicSys()->MUSIC_NextSong(0, 0);
+         }
+@@ -1018,7 +1020,7 @@ void cSSXAudio::UpdateMusicFadeIn()
      } else {
          Unknown628C = length;
      }

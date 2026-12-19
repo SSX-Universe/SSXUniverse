@@ -32,7 +32,7 @@ and once checked in the game it moves to "Done" at the bottom.
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Launcher | Menu sounds and music for launcher styles | open | Left out of the first version of styles: the launcher has no sound of its own yet. |
-| Settings | Options with no effect yet | open | Render distance, Load entire mountain, Quick transport loading, Debug menu, No music restrictions and No AI racer character restrictions are offered (under their own heading) but nothing in the port reads them. The last two were asked for by the owner as options only, not to be made to work yet. |
+| Settings | Options with no effect yet | open | Load entire mountain, Quick transport loading and Debug menu are offered (under their own heading) but nothing in the port reads them. |
 | Saving | Auto saving | open | Asked for by the owner: save the player's progress without going through the save menu. When it saves (after an event, on leaving the game) is still to be agreed. |
 | Mods | Bolt outfits saved so that added items don't change them | open | Asked for by the owner, for mod support: a saved outfit must stay the same when mods put more items in the list. Not looked at yet; if the save holds list positions, it needs a lasting id per item, and old saves carried over. |
 | Improvements | Photo mode | open | Asked for by the owner. What it needs (free camera, hiding the HUD, saving a picture) is to be agreed. |
@@ -66,6 +66,9 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Settings | Render distance | Settings > Games > SSX 3: 2, 4 or 8 times the PS2's distance, which can change during a race. The course streams in that far too, after the start, so the far end can appear a few seconds into a race. Races come out exactly the same at every distance. |
+| Settings | No music restrictions | Any of the default playlist's songs in any event; the game keeps each to the kinds of event in MUSIC.INF. Takes effect from the next song. The player's own request list and the peaks' own music are as before. |
+| Settings | No AI racer character restrictions | Computer riders in races come from all thirty characters, hidden ones included, from the next race set up. In Conquer the Mountain the rival still waits in the final. |
 | Launcher | Launcher styles that match the games | Settings > Display > Launcher style, also from the F1 menu. SSX 3's is made at install from the player's disc: the menus' colours, mountain, frame, snowflakes and lettering. The launcher's own look stays the default. Installs update themselves at the next start. Checked by screenshot at 4:3, 16:9 and 21:9. |
 | Cheats | More cheats | Unlimited boost, spectral mode (the hidden Ultra Uber), full rider stats, quick recovery, rider size (yours and the computer's), freeze computer riders, and hides for the race display, sky and board trails. They last until the game is left. Turning one that changes riding on or off in a race can make that race's replay go its own way. |
 | Menus | Menus and loading screens fill wide pictures | The installed layouts are patched with anchors; the install updates itself at the next start. Checked by screenshot at 4:3 (unchanged), 16:9 and 21:9. |

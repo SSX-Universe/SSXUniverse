@@ -88,6 +88,12 @@ void port_tick_playback(int tick);
 float port_terrain_detail();
 // The rider detail setting: the level of detail a rider is drawn at, given the PS2's choice for its distance.
 int port_rider_lod(int lod);
+// How many times the PS2's distance scenery is drawn to, and streamed in for (Settings > Games > Render distance).
+float port_render_distance();
+// Whether the default playlist may play any of its songs anywhere, not only those meant for the kind of event.
+bool port_any_music();
+// Whether a race's computer riders may be anyone, the hidden characters included.
+bool port_any_characters();
 
 // For code that runs per drawn frame: whether a 60th of a second has begun since it last asked.
 bool port_tick_new_frame60();

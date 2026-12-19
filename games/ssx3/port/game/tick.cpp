@@ -275,6 +275,24 @@ int port_rider_lod(int lod)
     return port::option_is("rider_detail", "original") ? lod : 0;
 }
 
+float port_render_distance()
+{
+    return port::option_is("render_distance", "maximum")    ? 8.0f
+           : port::option_is("render_distance", "very_far") ? 4.0f
+           : port::option_is("render_distance", "far")      ? 2.0f
+                                                             : 1.0f;
+}
+
+bool port_any_music()
+{
+    return port::option_on("no_music_restrictions", false);
+}
+
+bool port_any_characters()
+{
+    return port::option_on("no_ai_restrictions", false);
+}
+
 float port_terrain_detail()
 {
     const int detail = port::option_is("terrain_detail", "original") ? 1 : port::option_is("terrain_detail", "maximum") ? 4 : 2;
