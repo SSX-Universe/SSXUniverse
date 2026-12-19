@@ -27645,10 +27645,22 @@ index 18c39bd..7f9a17a 100644
  }
  
 diff --git a/src/visualfx/fog.cpp b/src/visualfx/fog.cpp
-index f206a2f..b5d1c81 100644
+index f206a2f..87368da 100644
 --- a/src/visualfx/fog.cpp
 +++ b/src/visualfx/fog.cpp
-@@ -160,8 +160,31 @@ static inline int floatBits(float f)
+@@ -121,6 +121,11 @@ void cPS2FogParticleMan::addFogInstance(const tParticleInstanceRecord** volumes,
+                         }
+                         float alpha = fade * nearFade;
+                         if (alpha != 0.0f) {
++#ifdef SSX3_PORT
++                            if (miNumSphere >= kMaxSprites) { // PORT: see mSortKey
++                                return;
++                            }
++#endif
+                             viewPos.w = 1.0f / viewPos.w;
+                             unsigned short id = miNumSphere;
+                             mSortKey[id].mIdx = id;
+@@ -160,8 +165,31 @@ static inline int floatBits(float f)
  
  // Draws the sorted fog sprites (PSP name, slot 3): one GS packet per batch of sprites that fits the scratchpad
  // buffer, each sprite a textured SPRITE pair (ST, RGBAQ and XYZ2 per corner), queued with the current draw state.
@@ -27680,7 +27692,7 @@ index f206a2f..b5d1c81 100644
      int left = miNumSphere;
      int start = 0;
      // The size is read as a signed 28-bit field.
-@@ -173,12 +196,12 @@ void cPS2FogParticleMan::platformrender()
+@@ -173,12 +201,12 @@ void cPS2FogParticleMan::platformrender()
      float one = 1.0f;
      do {
          int n = max;
@@ -27696,7 +27708,7 @@ index f206a2f..b5d1c81 100644
          int odd;
          int qwc;
          float st0[2];
-@@ -197,36 +220,49 @@ void cPS2FogParticleMan::platformrender()
+@@ -197,36 +225,49 @@ void cPS2FogParticleMan::platformrender()
          packet[0] = (qwc + 1) | DMA_TAG_CNT;
          packet[1] = 0;
          packet[2] = 0;
@@ -27762,6 +27774,36 @@ index f206a2f..b5d1c81 100644
          graphics->VifPtr = end + 2;
          left = rest;
          start += n;
+diff --git a/src/visualfx/fogparticleman.h b/src/visualfx/fogparticleman.h
+index e2fdc38..e3db1e2 100644
+--- a/src/visualfx/fogparticleman.h
++++ b/src/visualfx/fogparticleman.h
+@@ -27,7 +27,13 @@ public:
+     // Orders two sort keys by depth, farthest first (PSP name; qsort's compare function).
+     static int _FogSortFuc(const void* a, const void* b);
+ 
++#ifdef SSX3_PORT
++    // PORT: the PS2 had 128 keys for 256 sprites and checked neither, so a foggy view wrote over what follows them.
++    enum { kMaxSprites = 1024 };
++    static tFogSortKey mSortKey[kMaxSprites];
++#else
+     static tFogSortKey mSortKey[128]; // PSP name
++#endif
+ 
+     /* 0x0 */ int miNumSphere;
+ };
+@@ -50,7 +56,11 @@ public:
+     virtual void addFogInstance(const tParticleInstanceRecord** volumes, int count, GMClipCodes clipCodes);
+     virtual void platformrender(); // slot 3 (PSP name): draws the sorted sprites
+     /* 0x008 */ char Unknown008[0x8];
++#ifdef SSX3_PORT
++    tFogParticle Unknown010[kMaxSprites];
++#else
+     /* 0x010 */ tFogParticle Unknown010[256];
++#endif
+ };
+ 
+ #endif /* VISUALFX_FOGPARTICLEMAN_H */
 diff --git a/src/visualfx/lensfx.h b/src/visualfx/lensfx.h
 index a67e98e..bcc0883 100644
 --- a/src/visualfx/lensfx.h

@@ -22,7 +22,6 @@ and once checked in the game it moves to "Done" at the bottom.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Rendering | Snow particle effects sometimes fail on Ruthless | open | Reported by the owner, seen during the Peak 2 race; not looked at yet. Check whether the effects run out of room (particles or emitters) as a race goes on, and whether the frame rate matters. |
 | Rendering | Compare all rendering with the PS2 and close the gaps, with enhancements | doing | Pass by pass against what retail queued for the GS and VU1. Course reflections and sparkles are in; the open rendering items below are the rest found so far. |
 | Rendering | Trails don't match the PS2 | open | Reported by the owner; which part looks wrong isn't noted yet. Compare the board trail with the PS2's own code: shape, width, fade, colour and how it sits on the snow. Two earlier trail faults (clipping, showing through patches) are under Done. |
 
@@ -67,6 +66,8 @@ Done and built; tick off by moving to "Done" once seen working in the game.
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Crash | Crash on Peak 2 with fog in view | From the owner's crash dump (the game crashed drawing a screen fade). The list that sorts the fog had room for 128 pieces and no check, as on the PS2; the race had about 180. The rest went over the slots the screen fades are kept in. There is room for 1,024 now, and it stops there. A test race on Intimidator reached 143, so it went over too. |
+| Rendering | Snow particle effects sometimes fail on Ruthless | Reported by the owner. The same overrun, a little further on, switched on a developers' test mode for the falling snow, with a strength of almost nothing, until the game was closed; the crash dump shows it switched on. If other snow effects (spray, trails) fail as well, that is something else. |
 | Launcher | Unlimited frame rate | Asked for by the owner. The Uncapped drawing (benchmark) toggle under Settings > Games is now Settings > Graphics > Frame rate > Unlimited (Not recommended). It ignores VSync, and races still update at the display's rate, drawing as often as possible in between. It still logs the benchmark figures. |
 | Crash | A rider touching an object by exactly nothing crashed the race | Found while testing rails at 240 updates a second, though it isn't tied to the frame rate. The contact had no direction, and scaling it divided by zero: zero on the PS2, "not a number" here. The rider's position went bad, every nearby-object test then matched, and the list ran past its end over the rider's data. Dividing a vector by zero now gives the PS2's answer, and the lists stop at their end. The crashing test race now finishes. It may also explain some random crashes. |
 | Rendering | Snow wake behind the board too strong at its start | The PS2's program (0x3A08) holds the wake's fade to 1.0; the port let the 1.25 it starts from through. |
