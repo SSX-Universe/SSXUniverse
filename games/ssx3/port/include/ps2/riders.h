@@ -9,5 +9,8 @@
 // was when the event was set up (port_choose_riders, called by cGameModeMan::initGameMode).
 int port_ai_riders();
 void port_choose_riders();
+// A saved replay's riders: into its header as it is saved, and back before the race it loads makes them.
+void port_save_replay_riders(struct tReplayManSaveHeader* header);
+void port_load_replay_riders(const struct tReplayManSaveHeader* header);
 
 #endif

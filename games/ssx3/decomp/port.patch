@@ -2257,7 +2257,7 @@ index 136f202..9270914 100644
  
  #endif /* VU0MICRO_H */
 diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
-index 276aa73..d6962b5 100644
+index 276aa73..0ce2b95 100644
 --- a/src/ai/ai.cpp
 +++ b/src/ai/ai.cpp
 @@ -65,13 +65,13 @@ void cAI::init()
@@ -2376,7 +2376,7 @@ index 276aa73..d6962b5 100644
  void cAI::readFromReplayFrame(cReplayFramePtr* frame)
  {
 -    frame->read(reinterpret_cast<char*>(this), 0x28); // the cAIState base
-+    frame->read(reinterpret_cast<char*>(this), reinterpret_cast<char*>(Riders) - reinterpret_cast<char*>(this)); // the cAIState base
++    frame->readObject(this, reinterpret_cast<char*>(Riders) - reinterpret_cast<char*>(this)); // PORT: the cAIState base
      tAIState state = CurrentAIState;
      forceAIState(PreviousAIState);
      PreviousAIStateHandler = CurrentAIStateHandler;
@@ -4260,7 +4260,7 @@ index 32ba2c7..af5cc68 100644
      /* 0x8E0 */ tLegInfo RightLeg; // PSP 0x1490
      /* 0x910 */ tLegInfo LeftLeg;  // PSP 0x14C0
 diff --git a/src/ai/rideranim.cpp b/src/ai/rideranim.cpp
-index 8452bc9..a6a7944 100644
+index 8452bc9..0bc2ca0 100644
 --- a/src/ai/rideranim.cpp
 +++ b/src/ai/rideranim.cpp
 @@ -140,7 +140,7 @@ int cRiderAnim::updatePosNegSlider(cAnimSequencer* sequencer, cAnimSequence* seq
@@ -4389,7 +4389,7 @@ index 8452bc9..a6a7944 100644
  void cRiderAnim::readFromReplayFrame(cReplayFramePtr* frame)
  {
 -    frame->read(reinterpret_cast<char*>(this), 0x50);
-+    frame->read(reinterpret_cast<char*>(this), reinterpret_cast<char*>(&Sequencer) - reinterpret_cast<char*>(this));
++    frame->readObject(this, reinterpret_cast<char*>(&Sequencer) - reinterpret_cast<char*>(this)); // PORT
      for (int i = 0; i < kSEQR_Num; i++) {
          Sequencer[i].expireAll();
          Sequencer[i].readFromReplayFrame(frame);
@@ -6175,9 +6175,23 @@ index 0a707a1..c21d1ca 100644
      int calculateBigChallengeMedal(int peak, int count) const;
      int calculateEarningMedal(int peak, unsigned int earned) const;
 diff --git a/src/be/beintsavefile.cpp b/src/be/beintsavefile.cpp
-index 08f858f..386c75c 100644
+index 08f858f..d3439bb 100644
 --- a/src/be/beintsavefile.cpp
 +++ b/src/be/beintsavefile.cpp
+@@ -29,11 +29,11 @@ cBESaveInterface* cBESaveInterface::getThis()
+     return instance;
+ }
+ 
+-char* cBESaveInterface::getReplayBuffer()
++char* cBESaveInterface::getReplayBuffer(int size)
+ {
+     bDoReplay = true;
+     if (replayBuffer == 0) {
+-        replayBuffer = new ("save file buffer", 0x100, 0) char[0x80000];
++        replayBuffer = new ("save file buffer", 0x100, 0) char[size]; // PORT: was 0x80000
+     }
+     return replayBuffer;
+ }
 @@ -86,6 +86,19 @@ char* cBESaveInterface::generateSaveGame()
      return buffer;
  }
@@ -6198,6 +6212,19 @@ index 08f858f..386c75c 100644
  int cBESaveInterface::getSaveGameSize()
  {
      return 0xCCC;
+diff --git a/src/be/beintsavefile.h b/src/be/beintsavefile.h
+index 02b8c0e..a339daa 100644
+--- a/src/be/beintsavefile.h
++++ b/src/be/beintsavefile.h
+@@ -21,7 +21,7 @@ public:
+     bool loadSaveProfile(char* data, int player);
+     void releaseBuffer();
+     void releaseReplayBuffer();
+-    char* getReplayBuffer();
++    char* getReplayBuffer(int size = 0x80000); // PORT: the size
+     char* getGameReplayBuffer();
+     static int getSaveGameSize();
+     static int getSaveProfileSize();
 diff --git a/src/be/belibrary.cpp b/src/be/belibrary.cpp
 index 8897283..0e8c30f 100644
 --- a/src/be/belibrary.cpp
@@ -8910,10 +8937,18 @@ index 5bbdda9..ef763dd 100644
                      return string;
                  }
 diff --git a/src/fe/fememcard.cpp b/src/fe/fememcard.cpp
-index dbbbb75..a5585fc 100644
+index dbbbb75..b59e23a 100644
 --- a/src/fe/fememcard.cpp
 +++ b/src/fe/fememcard.cpp
-@@ -28,7 +28,8 @@
+@@ -2,6 +2,7 @@
+ #include "bx/memman.h"
+ #include "main/ssxapp.h"
+ #include "main/memcard.h"
++#include "util/bxps2memcard.h" // PORT
+ #include "fe/fememcard.h"
+ #include "ui/uitext.h"
+ #include "ui/uimenu.h"
+@@ -28,7 +29,8 @@
  #include "fe/felocale.h"
  
  cFEMemCard* cFEMemCard::mInstance = 0;
@@ -8923,25 +8958,36 @@ index dbbbb75..a5585fc 100644
  char D_004A2030[] = "off";
  char D_004A2038[] = "on";
  
-@@ -193,6 +194,17 @@ void cFEMemCard::onDestroyScreen()
+@@ -193,6 +195,28 @@ void cFEMemCard::onDestroyScreen()
      cOVState::onDestroyScreen();
  }
  
 +#ifdef SSX3_PORT
-+// PORT: mixed into the checksum of a replay file's back end data. A saved replay holds addresses that are only right
-+// until the game closes, so one from another session fails its check, before anything is loaded, instead of crashing.
-+#include <time.h>
-+static int portReplaySession()
++// PORT: mixed into the checksum of a replay file's back end data. A saved replay holds the game's objects as they are
++// in memory, so one from a build that lays them out differently has to fail its check, before anything is loaded.
++// Raise the first number when what a replay holds changes in a way the sizes don't show.
++#include "ai/ai.h"
++#include "ai/rider.h"
++#include "ai/airpredictor.h"
++#include "ai/riderhandler.h"
++#include "ai/rideranim.h"
++#include "animation/animsequencer.h"
++static int portReplayFormat()
 +{
-+    static int session = static_cast<int>(time(0)) | 1;
-+    return session;
++    static const int parts[] = {1, PORT_MAX_RIDERS, sizeof(cAI), sizeof(cRiderHandler), sizeof(cRiderAnim),
++                                sizeof(cAnimSequence), sizeof(cAirPredictor), sizeof(cGame), sizeof(cBE)};
++    unsigned int format = 2166136261u;
++    for (int part : parts) {
++        format = (format ^ part) * 16777619u;
++    }
++    return static_cast<int>(format);
 +}
 +#endif
 +
  // Writes the settings, replay or profile file, then shows the memory card manager message.
  void cFEMemCard::writeStart()
  {
-@@ -211,6 +223,15 @@ void cFEMemCard::writeStart()
+@@ -211,6 +235,16 @@ void cFEMemCard::writeStart()
          int size = cBE::getBE()->getDataSize();
          mInstance->createReadBuffer(size);
          cBE::getBE()->writeToData(mInstance->mpStartReadBuffer);
@@ -8950,23 +8996,37 @@ index dbbbb75..a5585fc 100644
 +            char* stored = mInstance->mpStartReadBuffer + size - 4;
 +            int crc;
 +            memcpy(&crc, stored, 4);
-+            crc ^= portReplaySession();
++            crc ^= portReplayFormat();
 +            memcpy(stored, &crc, 4);
++            manager->mSize = 0x7FFFFFFF; // until writePadStart knows it
 +        }
 +#endif
          manager->getFileName(kMCFileType_Replay, name, 65);
          strcpy(replayFormat, "%s-%s%04d");
          getProductCode(prefix, 256);
-@@ -250,6 +271,9 @@ bool cFEMemCard::callbackReadUpdate(int size)
+@@ -250,6 +284,9 @@ bool cFEMemCard::callbackReadUpdate(int size)
              mInstance->mpReadBuffer += cBE::getBE()->getDataSize() - 4;
              int savedCrc = 0;
              memcpy(&savedCrc, mInstance->mpReadBuffer, 4);
 +#ifdef SSX3_PORT
-+            savedCrc ^= portReplaySession();
++            savedCrc ^= portReplayFormat();
 +#endif
              mInstance->mpReadBuffer += 4;
              if (crc != savedCrc) {
                  cBESaveInterface* save = static_cast<cBESaveInterface*>(cBE::getBE()->getInterface(kInt_Save));
+@@ -305,7 +342,11 @@ void cFEMemCard::readStart()
+     }
+     case 1:
+         mInstance->mBufferState = keBufferState_ReplayExternal;
+-        mInstance->mpStartReadBuffer = mInstance->mpReadBuffer = save->getReplayBuffer();
++#ifdef SSX3_PORT
++        manager->mSize = static_cast<cPS2MemCard*>(manager->mpMemCard)->Files[mInstance->mSlot].ReplaySteps * 0x80000;
++        save->releaseReplayBuffer(); // PORT: one from a cancelled load may be smaller
++#endif
++        mInstance->mpStartReadBuffer = mInstance->mpReadBuffer = save->getReplayBuffer(manager->mSize);
+         manager->readFile(mInstance->mSlot, mInstance->mpReadBuffer, cBE::getBE()->getDataSize());
+         mInstance->mLoadBEData = true;
+         break;
 diff --git a/src/fe/fepopup.cpp b/src/fe/fepopup.cpp
 index 4e275b7..1f58952 100644
 --- a/src/fe/fepopup.cpp
@@ -12851,10 +12911,18 @@ index 61c8f61..470f2d5 100644
              tMeshRecord* record = meshes[mesh].m_Mesh.m_pMesh;
              if (context < record->m_iNumContexts) {
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 86f688d..fa6c333 100644
+index 86f688d..c144a81 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
-@@ -104,7 +104,8 @@ unsigned int cPauseState::FlagsTable[kPauseState_Num + 1] = {
+@@ -3,6 +3,7 @@
+ #include "camera/cameracontroller.h"
+ #include "scripter/ssxscriptengine.h"
+ #include "main/game.h"
++#include "ps2/riders.h" // PORT
+ #include "synctask.h"
+ #include "visualfx/renderstateman.h"
+ #include "visualfx/lensfx.h"
+@@ -104,7 +105,8 @@ unsigned int cPauseState::FlagsTable[kPauseState_Num + 1] = {
  };
  
  
@@ -12864,7 +12932,7 @@ index 86f688d..fa6c333 100644
  char D_004A2A58[] = "Nash";
  char D_004A2A60[] = "World";
  char D_004A2A68[] = "BigFile";
-@@ -302,6 +303,9 @@ void cGame::load()
+@@ -302,6 +304,9 @@ void cGame::load()
          InputSync = new ("InputSync", 0, 0) cInputSync(bufferTicks, cGameComm::mGameComm->mNumSamples);
      } else {
          GMsrand(BXrand());
@@ -12874,7 +12942,17 @@ index 86f688d..fa6c333 100644
      }
      AI = new ("AI", 0, 0) cAI;
      AI->init();
-@@ -799,8 +803,11 @@ inline void cGame::updateAI()
+@@ -312,6 +317,9 @@ void cGame::load()
+     cBESaveInterface* save = static_cast<cBESaveInterface*>(SSXApp->BE->getInterface(kInt_Save));
+     bool replay = cBESaveInterface::bDoReplay;
+     if (replay) {
++#ifdef SSX3_PORT
++        port_load_replay_riders(reinterpret_cast<tReplayManSaveHeader*>(save->getGameReplayBuffer())); // PORT
++#endif
+         AI->initAIRiders();
+         SSXApp->GameModeMan->initGameMode(race->getGameEvent());
+         AI->setPodiumActorList(reinterpret_cast<tReplayManSaveHeader*>(save->getGameReplayBuffer())->PodiumActorList);
+@@ -799,8 +807,11 @@ inline void cGame::updateAI()
          if (!cPauseState::isPaused(1)) {
              Replay->update();
          }
@@ -12887,7 +12965,7 @@ index 86f688d..fa6c333 100644
          }
      }
      bool frozen = false;
-@@ -828,7 +835,9 @@ inline void cGame::updateAI()
+@@ -828,7 +839,9 @@ inline void cGame::updateAI()
          if (!cPauseState::isPaused(4)) {
              gBucketMan.updateBucket(3);
          }
@@ -12898,7 +12976,7 @@ index 86f688d..fa6c333 100644
          Unknown38->update();
          Unknown3C->update();
          MultiParticleMan->update();
-@@ -850,8 +859,17 @@ inline void cGame::updateAI()
+@@ -850,8 +863,17 @@ inline void cGame::updateAI()
  }
  
  // One game frame.
@@ -12916,7 +12994,7 @@ index 86f688d..fa6c333 100644
      if (ViewMan->getNumView() >= 2) {
          cAppMan::getAppMan()->mLock30Fps = true;
      } else {
-@@ -859,6 +877,7 @@ void cGame::update()
+@@ -859,6 +881,7 @@ void cGame::update()
          cAppMan* appMan = cAppMan::getAppMan();
          appMan->mLock30Fps = rotation > 0.9f;
      }
@@ -12924,7 +13002,7 @@ index 86f688d..fa6c333 100644
      preUpdateOnline();
      ScriptEngine->UpdateLoad();
      cFadeScreen::update();
-@@ -873,8 +892,19 @@ void cGame::update()
+@@ -873,8 +896,19 @@ void cGame::update()
          if (InputSync) {
              InputSync->preupdate();
          }
@@ -22847,16 +22925,24 @@ index dbd3df3..128178e 100644
          instance->m_iFlags = (instance->m_iFlags & 0xFFFF0300) | (save.Flags & 0xFCFF);
      }
 diff --git a/src/replay/frameptr.h b/src/replay/frameptr.h
-index f038507..af08dd2 100644
+index f038507..052944f 100644
 --- a/src/replay/frameptr.h
 +++ b/src/replay/frameptr.h
-@@ -67,6 +67,10 @@ public:
+@@ -67,6 +67,18 @@ public:
  
      void initBlock(int size);
      void purgeBlock();
 +#ifdef SSX3_PORT
 +    void growBlock(int size); // PORT: makes room for that many bytes
 +    int Capacity; // of Block, when initBlock made it; 0 otherwise
++    // PORT: reads an object that was saved with its vtable pointer at the start, which may come from another session:
++    // the object keeps its own.
++    void readObject(void* object, int size)
++    {
++        void* vtable = *static_cast<void**>(object);
++        read(static_cast<char*>(object), size);
++        *static_cast<void**>(object) = vtable;
++    }
 +#endif
      void clearBlock() { WriteData = 0; ReadData = 0; Size = 0; }
      bool loadBlock(char** data, tFramePtrSave* save);
@@ -22926,6 +23012,20 @@ index f1c2d94..7e02ae2 100644
      }
  }
  
+diff --git a/src/replay/replay.h b/src/replay/replay.h
+index ecbac79..d1f9ef2 100644
+--- a/src/replay/replay.h
++++ b/src/replay/replay.h
+@@ -68,6 +68,9 @@ struct tReplayManSaveHeader {
+     /* 0x18 */ int Players;
+     /* 0x1C */ int Player;
+     /* 0x20 */ eBECharacters PodiumActorList[2];
++#ifdef SSX3_PORT
++    unsigned char Characters[PORT_MAX_RIDERS][2]; // PORT: each rider's character and cheat character (port_replay_riders)
++#endif
+ };
+ 
+ // Written before an input cache's commands in a saved replay (PSP layout: tReplaySaveType, then the cursor).
 diff --git a/src/replay/replaycache.cpp b/src/replay/replaycache.cpp
 index 835f5b2..8dc6320 100644
 --- a/src/replay/replaycache.cpp
@@ -23025,10 +23125,20 @@ index 0860c48..0d9f58e 100644
  
  #endif /* REPLAY_REPLAYCACHE_H */
 diff --git a/src/replay/replaysaveload.cpp b/src/replay/replaysaveload.cpp
-index 55ee530..031314e 100644
+index 55ee530..b856cc1 100644
 --- a/src/replay/replaysaveload.cpp
 +++ b/src/replay/replaysaveload.cpp
-@@ -55,7 +55,7 @@ void cReplay::purgeLoad() {}
+@@ -12,6 +12,9 @@
+ #include "ai/ai.h"
+ #include "main/game.h"
+ #include "main/ssxapp.h"
++#include "main/memcard.h" // PORT
++#include "ps2/riders.h" // PORT
++#include "ps2/tick.h"   // PORT
+ #include "confman/cfm_sav.h"
+ #include "worldpainter/worldpainterquery.h"
+ 
+@@ -55,7 +58,7 @@ void cReplay::purgeLoad() {}
  void cReplay::allocSaveSpace()
  {
      WriteBlock = static_cast<char*>(operator new(0x4000, "WriteBlock", 0x20000000, 0));
@@ -23037,7 +23147,7 @@ index 55ee530..031314e 100644
  }
  
  // Frees the memory card write buffers.
-@@ -73,7 +73,7 @@ void cReplay::purgeSaveSpace()
+@@ -73,7 +76,7 @@ void cReplay::purgeSaveSpace()
  void cReplay::writeBuffered()
  {
      if (WriteSrc && WriteSrcSize > 0) {
@@ -23046,7 +23156,26 @@ index 55ee530..031314e 100644
          if (size > 0) {
              MEM_copy(WriteData, WriteSrc, size);
              WriteData += size;
-@@ -283,7 +283,7 @@ void cReplay::writeInput()
+@@ -168,6 +171,9 @@ void cReplay::writeHeaderStart()
+     header->EndRecordTick = EndRecordTick;
+     header->Players = SSXApp->getGame()->getAI()->getNumPlayers();
+     header->Version = 0xABCD0002;
++#ifdef SSX3_PORT
++    port_save_replay_riders(header); // PORT
++#endif
+     SSXApp->getGame()->getAI()->getPodiumActorList(header->PodiumActorList);
+     WriteSrc = 0;
+     WriteSrcSize = 0;
+@@ -176,7 +182,7 @@ void cReplay::writeHeaderStart()
+ 
+ void cReplay::writeHeader()
+ {
+-    writeSetup(WriteTmp, 0x28);
++    writeSetup(WriteTmp, sizeof(tReplayManSaveHeader)); // PORT: was 0x28
+     WriteState++;
+ }
+ 
+@@ -283,7 +289,7 @@ void cReplay::writeInput()
          cReplayCache* cache = InputCache[WriteIndex];
          if (cache) {
              WriteCmdFrame = cache->CmdFrame;
@@ -23055,6 +23184,43 @@ index 55ee530..031314e 100644
              WriteCacheSave = reinterpret_cast<tReplayCacheSave*>(WriteTmp);
              WriteCacheSave->Type = 0x11111112;
              WriteCacheSave->RecordCursor = cache->RecordCursor;
+@@ -300,11 +306,26 @@ void cReplay::writeInput()
+     }
+ }
+ 
++#ifdef SSX3_PORT
++static char PortRates[0x1000];
++#endif
++
+ // Clears the staging buffer and works out how much padding brings the save up to its full size.
+ void cReplay::writePadStart()
+ {
+     MEM_fill(WriteTmp, 0, 0xC800);
++#ifdef SSX3_PORT
++    writeSetup(PortRates, port_tick_save_rates(PortRates, sizeof(PortRates))); // PORT: before the padding
++#endif
++#ifdef SSX3_PORT
++    // PORT: the PS2's 512 KB, and as many more as a race with more riders or updates takes.
++    int used = cBE::getBE()->getDataSize() + WriteSaveSize + sizeof(WriteCheckSum);
++    int total = (used + 0x7FFFF) / 0x80000 * 0x80000;
++    SSXApp->getMCManager()->mSize = total;
++    WriteRemaining = total - used;
++#else
+     WriteRemaining = 0x7FFF8 - (cBE::getBE()->getDataSize() + WriteSaveSize);
++#endif
+     WriteState++;
+ }
+ 
+@@ -365,6 +386,9 @@ bool cReplay::load(char* data)
+             InputCache[j]->load(cursor);
+         }
+     }
++#ifdef SSX3_PORT
++    port_tick_load_rates(data); // PORT: the rates it was recorded at
++#endif
+     State = kPlaybackLoad;
+     Cmd = 1;
+     return true;
 diff --git a/src/scripter/bxscriptengine.cpp b/src/scripter/bxscriptengine.cpp
 index 8e24a5e..fb49724 100644
 --- a/src/scripter/bxscriptengine.cpp
@@ -28884,7 +29050,7 @@ index 85ebc03..af045e3 100644
  // The $I stub of func_002D40C0's unit: it runs the construction half of that unit's static initialiser.
  // Unnamed (src/util/all_in_one_util2): the unit's initialiser; the second argument is compared with 0xFFFF.
 diff --git a/src/util/bxps2memcard.cpp b/src/util/bxps2memcard.cpp
-index 1489456..a59be1d 100644
+index 1489456..20e0b28 100644
 --- a/src/util/bxps2memcard.cpp
 +++ b/src/util/bxps2memcard.cpp
 @@ -14,7 +14,8 @@ int gMcInfoType = 0;
@@ -28906,7 +29072,7 @@ index 1489456..a59be1d 100644
          sprintf(text, SSXApp->getFELocale()->getStringByHash(GetHashValue32("kT_MEMFreePS2")), freeSpace);
          break;
      }
-@@ -1004,7 +1005,12 @@ void cPS2MemCard::Update()
+@@ -1004,14 +1005,25 @@ void cPS2MemCard::Update()
          SetState(10);
          return;
      case 10:
@@ -28919,6 +29085,32 @@ index 1489456..a59be1d 100644
          SetState(9);
          return;
      case 9:
+         SetState(11);
+         return;
+     case 11:
++#ifdef SSX3_PORT
++        // PORT: a replay takes as many times 512 KB as it needs (cReplay::writePadStart).
++        Files[FileSlot].ReplaySteps = FileSize / 0x80000;
++        if (FileSize != SaveDataSize && !(SaveDataSize == 0x80000 && FileSize > 0 && FileSize % 0x80000 == 0)) {
++#else
+         if (FileSize != SaveDataSize) {
++#endif
+             SetBrokenFile(FileSlot);
+             SetState(0x10);
+         }
+diff --git a/src/util/bxps2memcard.h b/src/util/bxps2memcard.h
+index 9ae8c11..c1dd9ab 100644
+--- a/src/util/bxps2memcard.h
++++ b/src/util/bxps2memcard.h
+@@ -35,7 +35,7 @@ struct tMemCardFile {
+     /* 0x72 */ unsigned char Day;
+     /* 0x73 */ unsigned char Month;
+     /* 0x74 */ unsigned short Year;
+-    /* 0x76 */ char Unknown76[0x2];
++    /* 0x76 */ unsigned short ReplaySteps; // PORT: a replay's size, in 512 KB (unused on the PS2)
+ };
+ 
+ // libmc's file time (Sony's names).
 diff --git a/src/util/consoleconfig.cpp b/src/util/consoleconfig.cpp
 index 01d8e55..432dabb 100644
 --- a/src/util/consoleconfig.cpp

@@ -8,6 +8,11 @@
 #include "../core/log.h"
 #include "ai/ai.h"
 #include "ai/rider.h"
+#include "be/be.h"
+#include "be/beintnewrace.h"
+#include "be/beintplayer.h"
+#include "be/beintsavefile.h"
+#include "be/belibrary.h"
 #include "bx/appman.h"
 #include "bx/bxutil.h"
 #include "input/inputpad.h"
@@ -17,6 +22,7 @@
 #include "main/ssxapp.h"
 #include "memory_watch.h"
 #include "port_game.h"
+#include "replay/replay.h"
 
 int port_tick_hz = 60;
 float port_tick_dt = 1.0f / 60.0f;
@@ -87,6 +93,12 @@ static int g_ai_riders = 5;
 // race with another number of riders than it has.
 void port_choose_riders()
 {
+    cBESaveInterface* save = cBESaveInterface::getThis();
+    if (cBESaveInterface::bDoReplay && save->replayBuffer) { // as many as the saved replay has
+        const int saved = reinterpret_cast<tReplayManSaveHeader*>(save->getGameReplayBuffer())->Player;
+        g_ai_riders = saved < 1 ? 1 : saved > PORT_MAX_RIDERS - 1 ? PORT_MAX_RIDERS - 1 : saved;
+        return;
+    }
     const int riders = port::option_int("race_riders", 6);
     g_ai_riders = (riders < 2 ? 2 : riders > PORT_MAX_RIDERS ? PORT_MAX_RIDERS : riders) - 1;
 }
@@ -96,9 +108,35 @@ int port_ai_riders()
     return g_ai_riders;
 }
 
+// The race has to be set up with as many riders, and the same ones. The back end's own data holds only the first six.
+void port_save_replay_riders(tReplayManSaveHeader* header)
+{
+    header->Player = g_ai_riders;
+    const int riders = SSXApp->getGame()->getAI()->NumberOfRidersAllocated;
+    memset(header->Characters, 0, sizeof(header->Characters));
+    for (int i = 0; i < riders && i < PORT_MAX_RIDERS; i++) {
+        header->Characters[i][0] = (unsigned char)cBELibrary::getCharacterID(i);
+        header->Characters[i][1] = (unsigned char)cBELibrary::getCheatCharacterID(i);
+    }
+}
+
+void port_load_replay_riders(const tReplayManSaveHeader* header)
+{
+    cBENewRaceInterface* race = static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace));
+    cBENewPlayerInterface* players = static_cast<cBENewPlayerInterface*>(cBE::getBE()->getInterface(kInt_Newplayer));
+    const int riders = race->getAIRiders_Num() + cBENewRaceInterface::newRace.iNumberHumans;
+    for (int i = 6; i < riders && i < PORT_MAX_RIDERS; i++) {
+        race->assignPlayer(i, i);
+        race->submit();
+        players->setRiderCharID(i, header->Characters[i][0]);
+        players->setRiderCheatCharID(i, header->Characters[i][1]);
+    }
+    players->submit();
+}
+
 bool port_test_auto_player()
 {
-    return getenv("SSX3AR_RACE") && getenv("SSX3AR_RACE_AI");
+    return getenv("SSX3AR_RACE_AI");
 }
 
 void port_test_race_start()
@@ -130,7 +168,7 @@ tRideTotals g_ride;
 
 void port_test_race_update()
 {
-    if (!getenv("SSX3AR_RACE") || !SSXApp || !SSXApp->Game) return;
+    if ((!getenv("SSX3AR_RACE") && !getenv("SSX3AR_RACE_AI")) || !SSXApp || !SSXApp->Game) return;
     cAI* ai = SSXApp->Game->getAI();
     if (!ai) return;
     if (ai->getAITick() < 240) { // the start gate
@@ -162,7 +200,7 @@ void port_test_race_update()
 
 void port_test_race_tick()
 {
-    if (!getenv("SSX3AR_RACE") || !SSXApp || !SSXApp->Game) return;
+    if ((!getenv("SSX3AR_RACE") && !getenv("SSX3AR_RACE_AI")) || !SSXApp || !SSXApp->Game) return;
     cAI* ai = SSXApp->Game->getAI();
     if (!ai) return;
     const char* loop = getenv("SSX3AR_RACE_LOOP");
@@ -226,6 +264,8 @@ struct tRate {
     int tick, hz;
 };
 std::vector<tRate> g_rates;
+std::vector<tRate> g_loadedRates; // a saved replay's, while g_loaded
+std::atomic<bool> g_loaded{false};
 
 int wanted_hz()
 {
@@ -287,6 +327,7 @@ void port_tick_race(bool race)
 
 bool port_tick_record(int tick)
 {
+    g_loaded.store(false, std::memory_order_relaxed);
     g_sinceReplay = 0;
     // An instant replay may have gone past a change, and a new recording starts the list again.
     while (!g_rates.empty() && g_rates.back().tick > tick) g_rates.pop_back();
@@ -319,7 +360,36 @@ int port_tick_record_time(int tick)
 void port_tick_playback(int tick)
 {
     g_sinceReplay = 0;
+    if (g_loaded.exchange(false, std::memory_order_acquire)) g_rates.swap(g_loadedRates);
     set_replay_update(tick - 1); // the one that led there
+}
+
+// How many, then each (native byte order, as the rest of the file).
+int port_tick_save_rates(char* out, int size)
+{
+    // More changes than fit would take pressing the setting hundreds of times in one race: keep the latest.
+    const size_t room = (size - sizeof(int)) / sizeof(tRate);
+    const int count = (int)(g_rates.size() < room ? g_rates.size() : room);
+    memcpy(out, &count, sizeof(count));
+    memcpy(out + sizeof(count), g_rates.data() + g_rates.size() - count, count * sizeof(tRate));
+    return (int)(sizeof(count) + count * sizeof(tRate));
+}
+
+// Comes from the thread that loads the race, while the load screen still runs: playback takes them when it starts.
+void port_tick_load_rates(const char* data)
+{
+    g_loaded.store(false, std::memory_order_relaxed);
+    int count;
+    memcpy(&count, data, sizeof(count));
+    std::vector<tRate> rates;
+    for (int i = 0; i < count && i < 4096; i++) {
+        tRate rate;
+        memcpy(&rate, data + sizeof(count) + i * sizeof(rate), sizeof(rate));
+        if (rate.hz < 60 || rate.hz > 240) return;
+        rates.push_back(rate);
+    }
+    g_loadedRates.swap(rates);
+    g_loaded.store(true, std::memory_order_release);
 }
 
 bool port_mirror_mode()
