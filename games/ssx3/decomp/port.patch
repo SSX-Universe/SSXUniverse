@@ -30116,10 +30116,60 @@ index c5de724..e409a04 100644
      /* 0x040 */ t4Vector mLastSide;
      /* 0x050 */ tSpeedBoostTrailSeg mSpeedBoostTrail[30];
 diff --git a/src/visualfx/splashfx.cpp b/src/visualfx/splashfx.cpp
-index e880f15..3482b99 100644
+index e880f15..2993749 100644
 --- a/src/visualfx/splashfx.cpp
 +++ b/src/visualfx/splashfx.cpp
-@@ -270,7 +270,7 @@ static inline float randomBelow(const int& count)
+@@ -1,4 +1,5 @@
+ #include "common.h"
++#include "ps2/ui.h"
+ #include "visualfx/splashfx.h"
+ #include "main/ssxapp.h"
+ #include "main/game.h"
+@@ -34,6 +35,10 @@ void tDrop::init(t2Vector position, const t2Vector& maxSize)
+     mColour = cSplashToggles::DropTintMin() * (1.0f - blend) + cSplashToggles::DropTintMax() * blend;
+ }
+ 
++// PORT: the sides of the view being updated, in its 640 units: a picture wider than the screen goes past them.
++static float gPortSplashLeft = 0.0f;
++static float gPortSplashRight = 640.0f;
++
+ // Stands for the reference-returning t2vect::x()/y() of the PSP build: a write through it may change the random
+ // stream's state, as retail's reloads show.
+ static inline float& component(float& value) { return value; }
+@@ -66,7 +71,7 @@ void tDrop::update(float speed)
+                          component(mVelocity.y) * cSplashToggles::DropMaxVelocityUsage());
+     mPosition += t2Vector(moveX, moveY);
+ 
+-    if (mAge >= mDeath || mPosition.x + mSize.x <= 0.0f || mPosition.x - mSize.x >= 640.0f ||
++    if (mAge >= mDeath || mPosition.x + mSize.x <= gPortSplashLeft || mPosition.x - mSize.x >= gPortSplashRight ||
+         mPosition.y + mSize.y <= 0.0f || mPosition.y - mSize.y >= 480.0f) {
+         mActive = false;
+     }
+@@ -158,7 +163,7 @@ void tCrystal::update(float speed)
+ 
+     mPosition += mVelocity;
+ 
+-    if (mAge >= mDeath || mPosition.x + mSize.x <= 0.0f || mPosition.x - mSize.x >= 640.0f ||
++    if (mAge >= mDeath || mPosition.x + mSize.x <= gPortSplashLeft || mPosition.x - mSize.x >= gPortSplashRight ||
+         mPosition.y + mSize.y <= 0.0f || mPosition.y - mSize.y >= 480.0f) {
+         mActive = false;
+     }
+@@ -225,10 +230,11 @@ void cSplashManager::AddDrop(const t2Vector& position, const t2Vector& velocity)
+ 
+ void cSplashManager::AddSplashes()
+ {
+-    int count = static_cast<int>(mNumSplashesToAdd);
+-    mNumSplashesToAdd -= count;
++    const float wider = (gPortSplashRight - gPortSplashLeft) / 640.0f; // PORT: as many for the same area
++    int count = static_cast<int>(mNumSplashesToAdd * wider);
++    mNumSplashesToAdd -= count / wider;
+     while (count > 0) {
+-        t2Vector position(FXRand(640.0f), FXRand(480.0f));
++        t2Vector position(FXRand(gPortSplashLeft, gPortSplashRight), FXRand(480.0f));
+         if (FXRand(1.0f) < cSplashToggles::PercentageIceCrystal()) {
+             int grouping = cSplashToggles::IceCrystalMinGrouping() +
+                            BXrand() % (cSplashToggles::IceCrystalMaxGrouping() - cSplashToggles::IceCrystalMinGrouping());
+@@ -270,7 +276,7 @@ static inline float randomBelow(const int& count)
  // the drops and crystals. Now and then one random crystal sheds a drop.
  void cSplashManager::update()
  {
@@ -30128,7 +30178,19 @@ index e880f15..3482b99 100644
          return;
      }
      if (mViewIndex >= SSXApp->getGame()->getNumGameView()) {
-@@ -392,7 +392,7 @@ void cSplashManager::ReportImpactLocal(float speed, const t4Vector& position)
+@@ -289,6 +295,11 @@ void cSplashManager::update()
+         mLastCameraSpeed = 0.0f;
+     }
+     mLastCameraPosition = position;
++    // PORT: split screen views are 640 units wide too, with the picture's extra width on their outer side.
++    const bool split = SSXApp->getGame()->getNumGameView() > 1;
++    const float margin = port_ui_margin() * (split ? 2.0f : 1.0f);
++    gPortSplashLeft = split && mViewIndex != 0 ? 0.0f : -margin;
++    gPortSplashRight = split && mViewIndex == 0 ? 640.0f : 640.0f + margin;
+     AddSplashes();
+ 
+     for (int i = 0; i < mNumActiveDrops;) {
+@@ -392,7 +403,7 @@ void cSplashManager::ReportImpactLocal(float speed, const t4Vector& position)
                                    (speed * 0.036f - cSplashToggles::LowestImpactItensity()) /
                                        (120.0f - cSplashToggles::LowestImpactItensity()),
                                    hi);
@@ -30137,7 +30199,7 @@ index e880f15..3482b99 100644
      }
  }
  
-@@ -401,7 +401,7 @@ void cSplashManager::ReportSnowfall(float intensity)
+@@ -401,7 +412,7 @@ void cSplashManager::ReportSnowfall(float intensity)
  {
      mLastSnowfallIntensity = intensity;
      if (intensity > cSplashToggles::LowestSnowfallAmount()) {
