@@ -10,6 +10,7 @@ and once checked in the game it moves to "Done" at the bottom.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
+| Gameplay | Wind on Ruthless feels much too strong | open | Reported by the owner; not looked at yet. Compare with the PS2's code, and at 60 and higher frame rates: a push added on every update would grow with the rate. |
 | Replays | Replays saved to a memory card | open | Found while fixing replays, not tried. A saved replay holds memory addresses that are only right until the game closes, and not the rate the race ran at, so loading one later may crash or go wrong. |
 | Menus | Check the artist line in Edit Playlist | open | Seen in a test: moving from the first song to the second left the same "Song by" name. May be right for those two songs; compare with the PS2. |
 | Gameplay | Some tricks on rails while boosting wipe out when they don't on the PS2 | open | Reported by the owner; cause not found yet. In a test on Metro-City that kept dropping boosting riders onto rails, there were 20 wipe-outs in 218 rail seconds at 240 updates a second against 3 in 133 at 60, so the frame rate looks involved (one run each, not proven). Nearly all were the rider's body touching a solid object beside or under the rail: on a rail any touch counts as a head-on hit at full speed. Next: find which objects, and whether the same contacts happen at 60. |
