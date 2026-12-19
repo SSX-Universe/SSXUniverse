@@ -436,7 +436,7 @@ void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT* trails, int cou
 
 // The board wake, natively: for each pair of neighbouring strips (seg, seg + 1), numLines lines of the ring of
 // maxLines from currentLine as a textured triangle strip, the alpha tapering from taperStart by taperStep per line
-// (SendWakeRibbon's VU1 program), in the draw state cBoardWakeFX::render set.
+// (SendWakeRibbon's VU1 program, 0x3A08, which keeps the taper between 0 and 1), in the draw state cBoardWakeFX::render set.
 void cPS2GraphicsMan::RenderBoardWake(tBoardWakeVertex** verts, int numSegs, int currentLine, int maxLines,
                                       int numLines, float taperStart, float taperStep)
 {
@@ -447,7 +447,7 @@ void cPS2GraphicsMan::RenderBoardWake(tBoardWakeVertex** verts, int numSegs, int
     }
     for (int i = 0; i < numSegs - 1; i++) {
         draw_ribbon(this, reinterpret_cast<const tBxVertex*>(verts[i]), reinterpret_cast<const tBxVertex*>(verts[i + 1]),
-                    currentLine, numLines, maxLines, taperStart, taperStep, 2.0f);
+                    currentLine, numLines, maxLines, taperStart, taperStep, 1.0f);
     }
     CurrentDrawState()->Unknown0[0] &= ~0x3C0;
     CurrentDrawState()->UnknownC &= 0xC0000000;

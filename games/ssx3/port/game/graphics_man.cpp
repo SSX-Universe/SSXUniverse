@@ -1489,8 +1489,29 @@ void cPS2GraphicsMan::RenderIndexedTriList(int numTriangles, int numVertices, co
     }
 }
 
+// The point between in and out (beyond the camera) where w is cut.
+static Vertex LineCut(const Vertex& in, const Vertex& out, float cut)
+{
+    const float t = (in.w - cut) / (in.w - out.w);
+    Vertex v = in;
+    v.x += (out.x - in.x) * t;
+    v.y += (out.y - in.y) * t;
+    v.z += (out.z - in.z) * t;
+    v.w = cut;
+    v.s += (out.s - in.s) * t;
+    v.t += (out.t - in.t) * t;
+    v.r += (out.r - in.r) * t;
+    v.g += (out.g - in.g) * t;
+    v.b += (out.b - in.b) * t;
+    v.a += (out.a - in.a) * t;
+    return v;
+}
+
 // A line strip through the vertices' positions and the screen matrix (untextured, gouraud: retail's cLineBuilder
-// primitive). Retail clipped each segment to the clip bounds itself; GL clips the same lines.
+// primitive). A GS line is one pixel of the PS2's frame thick: as tall as a row where it runs mostly sideways, as
+// wide as a column where it runs mostly up. The host's lines would be one pixel of a much larger picture, so each
+// segment is two triangles of that thickness. Retail clipped the segments to the clip bounds itself; here only what
+// is behind the camera has to go first, the rest is the GPU's work.
 void cPS2GraphicsMan::RenderLineStrip(int numVertices, const tBxVertex* vertex, int unknown)
 {
     if (NetMatrixValid == 0) {
@@ -1499,12 +1520,48 @@ void cPS2GraphicsMan::RenderLineStrip(int numVertices, const tBxVertex* vertex, 
     if (numVertices < 2) {
         return;
     }
-    Vertex* v = port::gfx::queue_draw(this, port::gfx::kLineStrip, false, numVertices);
+    constexpr float kMinW = 1.0e-3f;
+    const float columns = (float)FrameWidth, rows = (float)FrameHeight;
+    Vertex* v = port::gfx::queue_draw(this, port::gfx::kTriangles, false, (numVertices - 1) * 6);
+    Vertex last;
     for (int i = 0; i < numVertices; i++) {
-        ScreenVertex(this, vertex[i].p, v[i]);
-        v[i].s = vertex[i].u;
-        v[i].t = vertex[i].v;
-        fill_colour(v[i], (float)vertex[i].r, (float)vertex[i].g, (float)vertex[i].b, (float)vertex[i].a);
+        Vertex here;
+        ScreenVertex(this, vertex[i].p, here);
+        here.s = vertex[i].u;
+        here.t = vertex[i].v;
+        fill_colour(here, (float)vertex[i].r, (float)vertex[i].g, (float)vertex[i].b, (float)vertex[i].a);
+        if (i > 0) {
+            Vertex a = last, b = here;
+            const bool hidden = a.w < kMinW && b.w < kMinW;
+            if (hidden) {
+                b = a; // a segment of no size
+            } else if (a.w < kMinW) {
+                a = LineCut(b, a, kMinW);
+            } else if (b.w < kMinW) {
+                b = LineCut(a, b, kMinW);
+            }
+            float offsetX = 0.0f, offsetY = 0.0f; // half a PS2 pixel in clip space (which is 2 wide), for w 1
+            if (!hidden) {
+                const float across = fabsf(b.x / b.w - a.x / a.w) * columns;
+                const float down = fabsf(b.y / b.w - a.y / a.w) * rows;
+                if (across >= down) {
+                    offsetY = 1.0f / rows;
+                } else {
+                    offsetX = 1.0f / columns;
+                }
+            }
+            Vertex corners[4] = {a, a, b, b};
+            for (int k = 0; k < 4; k++) {
+                const float side = k & 1 ? 1.0f : -1.0f;
+                corners[k].x += offsetX * side * corners[k].w;
+                corners[k].y += offsetY * side * corners[k].w;
+            }
+            static const int kOrder[6] = {0, 1, 2, 1, 2, 3};
+            for (int k = 0; k < 6; k++) {
+                *v++ = corners[kOrder[k]];
+            }
+        }
+        last = here;
     }
 }
 
