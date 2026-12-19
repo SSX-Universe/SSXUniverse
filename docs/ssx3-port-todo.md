@@ -31,6 +31,7 @@ and once checked in the game it moves to "Done" at the bottom.
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Rendering | Compare all rendering with the PS2 and close the gaps, with enhancements | doing | Pass by pass against what retail queued for the GS and VU1. Course reflections and sparkles are in; the open rendering items below are the rest found so far. |
+| Rendering | Some animated props are lit wrongly | open | Reported by the owner: some instances with animations attached have the wrong lighting. Not looked at yet; which props and course isn't noted. First suspect: props that move are lit as they are drawn instead of using baked light, and that light was changed recently (Reflections and light on props, under Done). |
 | Rendering | Trails don't match the PS2 | open | Reported by the owner; which part looks wrong isn't noted yet. Compare the board trail with the PS2's own code: shape, width, fade, colour and how it sits on the snow. Two earlier trail faults (clipping, showing through patches) are under Done. |
 
 ### Improvements and new features
