@@ -31204,7 +31204,7 @@ index 1473d1d..58b5172 100644
      cWorldPainterLayer* getWPLayer(int layer) { return getWPLayers()[layer]; }
      // Whether the section's data is resolved and has any layers.
 diff --git a/src/wscript/wscriptfunc.cpp b/src/wscript/wscriptfunc.cpp
-index 1599828..3d9fe77 100644
+index 1599828..8df7650 100644
 --- a/src/wscript/wscriptfunc.cpp
 +++ b/src/wscript/wscriptfunc.cpp
 @@ -543,7 +543,7 @@ luno::cLunoVar AddRollerFunc(int numArgs, luno::cLunoCArg* args)
@@ -31318,6 +31318,42 @@ index 1599828..3d9fe77 100644
          if (node != 0 && node->isMoveNode()) {
              node->addRail(*params);
          }
+@@ -1301,7 +1301,7 @@ luno::cLunoVar CollectPoolFunc(int numArgs, luno::cLunoCArg* args)
+ luno::cLunoVar CollectInstFunc(int numArgs, luno::cLunoCArg* args)
+ {
+     static tCollectInstData init = tCollectInstData(WScriptNullType());
+-    static const luno::eLunoVarType types[] = {luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex, luno::kLunoVarIndex};
++    static const luno::eLunoVarType types[] = {luno::kLunoVarIndex, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt, luno::kLunoVarInt};
+     tCollectInstData data;
+     tCollectInstData* params = &data;
+     GET_SCRIPT_ARGS(params, &init, types, numArgs, args);
+@@ -1387,7 +1387,7 @@ luno::cLunoVar CollectCountFunc(int numArgs, luno::cLunoCArg* args)
+ luno::cLunoVar AnimFrameFunc(int numArgs, luno::cLunoCArg* args)
+ {
+     static tAnimFrameData init = tAnimFrameData(WScriptNullType());
+-    static const luno::eLunoVarType types[] = {luno::kLunoVarIndex};
++    static const luno::eLunoVarType types[] = {luno::kLunoVarInt};
+     tAnimFrameData data;
+     tAnimFrameData* params = &data;
+     GET_SCRIPT_ARGS(params, &init, types, numArgs, args);
+@@ -1404,7 +1404,7 @@ luno::cLunoVar AnimFrameFunc(int numArgs, luno::cLunoCArg* args)
+ luno::cLunoVar AnimDirFunc(int numArgs, luno::cLunoCArg* args)
+ {
+     static tAnimDirData init = tAnimDirData(WScriptNullType());
+-    static const luno::eLunoVarType types[] = {luno::kLunoVarIndex};
++    static const luno::eLunoVarType types[] = {luno::kLunoVarInt};
+     tAnimDirData data;
+     tAnimDirData* params = &data;
+     GET_SCRIPT_ARGS(params, &init, types, numArgs, args);
+@@ -1465,7 +1465,7 @@ luno::cLunoVar AdvanceToTaskFunc(int numArgs, luno::cLunoCArg* args)
+ luno::cLunoVar RiderInVolumeFunc(int numArgs, luno::cLunoCArg* args)
+ {
+     static tRiderInVolumeData init = tRiderInVolumeData(WScriptNullType());
+-    static const luno::eLunoVarType types[] = {luno::kLunoVarIndex};
++    static const luno::eLunoVarType types[] = {luno::kLunoVarInt};
+     tRiderInVolumeData data;
+     tRiderInVolumeData* params = &data;
+     GET_SCRIPT_ARGS(params, &init, types, numArgs, args);
 @@ -1575,7 +1575,7 @@ luno::cLunoVar RemoveModifierFunc(int numArgs, luno::cLunoCArg* args)
          int type = params->Type;
          if (node != 0) {
@@ -31327,7 +31363,90 @@ index 1599828..3d9fe77 100644
                  switch (type) {
                  case 0:
                      if (move->ModifierBlock != 0) {
-@@ -1790,7 +1790,7 @@ luno::cLunoVar HasActiveObjectFunc(int numArgs, luno::cLunoCArg* args)
+@@ -1705,62 +1705,63 @@ luno::cLunoVar RiderActionFunc(int numArgs, luno::cLunoCArg* args)
+ 
+     cRider* rider = GetScriptRider();
+     int value;
++    // PORT: the scripts' own numbers, not eMissionQuery's (fixed upstream in e8867bfb).
+     switch (params->Type) {
+-    case kMQ_Wipeout:
++    case 3: // Wipeout
+         value = rider->getMissionInt(kMQ_Wipeout);
+         break;
+-    case kMQ_Reset:
++    case 4: // Reset
+         value = rider->getMissionInt(kMQ_Reset);
+         break;
+-    case kMQ_Air:
++    case 1: // Air
+         value = rider->getMissionInt(kMQ_Air);
+         break;
+-    case kMQ_Ground:
++    case 0: // Ground
+         value = rider->getMissionInt(kMQ_Ground);
+         break;
+-    case kMQ_Railslide:
++    case 2: // Railslide
+         value = rider->getMissionInt(kMQ_Railslide);
+         break;
+-    case kMQ_GrabHeld:
++    case 5: // GrabHeld
+         value = rider->getMissionInt(kMQ_GrabHeld);
+         break;
+-    case kMQ_TweakHeld:
++    case 6: // TweakHeld
+         value = rider->getMissionInt(kMQ_TweakHeld);
+         break;
+-    case kMQ_UberHeld:
++    case 7: // UberHeld
+         value = rider->getMissionInt(kMQ_UberHeld);
+         break;
+-    case kMQ_TotalPoints:
++    case 9: // TotalPoints
+         value = rider->getMissionInt(kMQ_TotalPoints);
+         break;
+-    case kMQ_NosePress:
++    case 10: // NosePress
+         value = rider->getMissionInt(kMQ_NosePress);
+         break;
+-    case kMQ_TailPress:
++    case 11: // TailPress
+         value = rider->getMissionInt(kMQ_TailPress);
+         break;
+-    case kMQ_Boosting:
++    case 12: // Boosting
+         value = rider->getMissionInt(kMQ_Boosting);
+         break;
+-    case kMQ_Stall:
++    case 13: // Stall
+         value = rider->getMissionInt(kMQ_Stall);
+         break;
+-    case kMQ_OffAxis:
++    case 14: // OffAxis
+         value = rider->getMissionInt(kMQ_OffAxis);
+         break;
+-    case kMQ_Inverted:
++    case 15: // Inverted
+         value = rider->getMissionInt(kMQ_Inverted);
+         break;
+-    case kMQ_NumPerfectLanding:
++    case 16: // NumPerfectLanding
+         value = rider->getMissionInt(kMQ_NumPerfectLanding);
+         break;
+-    case kMQ_NumLastSecondLanding:
++    case 17: // NumLastSecondLanding
+         value = rider->getMissionInt(kMQ_NumLastSecondLanding);
+         break;
+-    case kMQ_TotalStylePoints:
++    case 8: // TotalStylePoints
+         value = rider->getMissionInt(kMQ_TotalStylePoints);
+         break;
+-    case kMQ_Punching:
++    case 18: // Punching
+         value = rider->getMissionInt(kMQ_Punching);
+         break;
+     default:
+@@ -1790,7 +1791,7 @@ luno::cLunoVar HasActiveObjectFunc(int numArgs, luno::cLunoCArg* args)
  luno::cLunoVar RiderDistanceFunc(int numArgs, luno::cLunoCArg* args)
  {
      cRider* rider = GetScriptRider();
@@ -31336,7 +31455,90 @@ index 1599828..3d9fe77 100644
  }
  
  luno::cLunoVar RiderSpeedFunc(int numArgs, luno::cLunoCArg* args)
-@@ -2142,7 +2142,7 @@ luno::cLunoVar AddFadeFunc(int numArgs, luno::cLunoCArg* args)
+@@ -1867,62 +1868,63 @@ luno::cLunoVar RiderMetricFunc(int numArgs, luno::cLunoCArg* args)
+ 
+     cRider* rider = GetScriptRider();
+     int value;
++    // PORT: the scripts' own numbers, not eMissionQuery's (fixed upstream in e8867bfb).
+     switch (params->Cmd) {
+-    case kMQ_Wipeout:
++    case 3: // Wipeout
+         value = rider->getMissionInt(kMQ_Wipeout);
+         break;
+-    case kMQ_Reset:
++    case 4: // Reset
+         value = rider->getMissionInt(kMQ_Reset);
+         break;
+-    case kMQ_Air:
++    case 1: // Air
+         value = rider->getMissionInt(kMQ_Air);
+         break;
+-    case kMQ_Ground:
++    case 0: // Ground
+         value = rider->getMissionInt(kMQ_Ground);
+         break;
+-    case kMQ_Railslide:
++    case 2: // Railslide
+         value = rider->getMissionInt(kMQ_Railslide);
+         break;
+-    case kMQ_GrabHeld:
++    case 5: // GrabHeld
+         value = rider->getMissionInt(kMQ_GrabHeld);
+         break;
+-    case kMQ_TweakHeld:
++    case 6: // TweakHeld
+         value = rider->getMissionInt(kMQ_TweakHeld);
+         break;
+-    case kMQ_UberHeld:
++    case 7: // UberHeld
+         value = rider->getMissionInt(kMQ_UberHeld);
+         break;
+-    case kMQ_TotalPoints:
++    case 9: // TotalPoints
+         value = rider->getMissionInt(kMQ_TotalPoints);
+         break;
+-    case kMQ_NosePress:
++    case 10: // NosePress
+         value = rider->getMissionInt(kMQ_NosePress);
+         break;
+-    case kMQ_TailPress:
++    case 11: // TailPress
+         value = rider->getMissionInt(kMQ_TailPress);
+         break;
+-    case kMQ_Boosting:
++    case 12: // Boosting
+         value = rider->getMissionInt(kMQ_Boosting);
+         break;
+-    case kMQ_Stall:
++    case 13: // Stall
+         value = rider->getMissionInt(kMQ_Stall);
+         break;
+-    case kMQ_OffAxis:
++    case 14: // OffAxis
+         value = rider->getMissionInt(kMQ_OffAxis);
+         break;
+-    case kMQ_Inverted:
++    case 15: // Inverted
+         value = rider->getMissionInt(kMQ_Inverted);
+         break;
+-    case kMQ_NumPerfectLanding:
++    case 16: // NumPerfectLanding
+         value = rider->getMissionInt(kMQ_NumPerfectLanding);
+         break;
+-    case kMQ_NumLastSecondLanding:
++    case 17: // NumLastSecondLanding
+         value = rider->getMissionInt(kMQ_NumLastSecondLanding);
+         break;
+-    case kMQ_TotalStylePoints:
++    case 8: // TotalStylePoints
+         value = rider->getMissionInt(kMQ_TotalStylePoints);
+         break;
+-    case kMQ_Punching:
++    case 18: // Punching
+         value = rider->getMissionInt(kMQ_Punching);
+         break;
+     default:
+@@ -2142,7 +2144,7 @@ luno::cLunoVar AddFadeFunc(int numArgs, luno::cLunoCArg* args)
      GET_SCRIPT_ARGS(params, &init, types, numArgs, args);
  
      tInstanceRecord* inst = GetScriptInstance(params->InstId);
@@ -31345,7 +31547,7 @@ index 1599828..3d9fe77 100644
      if (node == 0 || !node->isMoveNode()) {
          return luno::gLunoNil;
      }
-@@ -2198,7 +2198,7 @@ luno::cLunoVar AddDebounceFunc(int numArgs, luno::cLunoCArg* args)
+@@ -2198,7 +2200,7 @@ luno::cLunoVar AddDebounceFunc(int numArgs, luno::cLunoCArg* args)
      GET_SCRIPT_ARGS(params, &init, types, numArgs, args);
  
      tInstanceRecord* inst = GetScriptInstance(params->InstId);
@@ -31354,7 +31556,7 @@ index 1599828..3d9fe77 100644
      if (node == 0 || !node->isMoveNode()) {
          return luno::gLunoNil;
      }
-@@ -2279,7 +2279,7 @@ luno::cLunoVar AddMagnetFunc(int numArgs, luno::cLunoCArg* args)
+@@ -2279,7 +2281,7 @@ luno::cLunoVar AddMagnetFunc(int numArgs, luno::cLunoCArg* args)
  
      tInstanceRecord* inst = GetScriptInstance(params->InstId);
      if (inst != 0) {
@@ -31363,7 +31565,7 @@ index 1599828..3d9fe77 100644
          if (node != 0 && node->isMoveNode()) {
              node->addMagnet(*node->getRootTransform(), params->Radius, params->Speed);
          }
-@@ -2319,7 +2319,7 @@ luno::cLunoVar AddHaloFunc(int numArgs, luno::cLunoCArg* args)
+@@ -2319,7 +2321,7 @@ luno::cLunoVar AddHaloFunc(int numArgs, luno::cLunoCArg* args)
  
      tInstanceRecord* inst = GetScriptInstance(params->InstId);
      if (inst != 0) {
@@ -31372,7 +31574,7 @@ index 1599828..3d9fe77 100644
          if (node != 0 && node->isMoveNode()) {
              node->addHalo(*params);
          }
-@@ -2395,7 +2395,7 @@ luno::cLunoVar AddAvaSplineFunc(int numArgs, luno::cLunoCArg* args)
+@@ -2395,7 +2397,7 @@ luno::cLunoVar AddAvaSplineFunc(int numArgs, luno::cLunoCArg* args)
  
      tInstanceRecord* inst = GetScriptInstance(params->InstId);
      if (inst != 0) {
@@ -31381,6 +31583,15 @@ index 1599828..3d9fe77 100644
          if (node != 0 && node->isMoveNode()) {
              node->addAvaSpline(inst);
          }
+@@ -2645,7 +2647,7 @@ struct tShowMessageIconData {
+ luno::cLunoVar ShowMessageIconFunc(int numArgs, luno::cLunoCArg* args)
+ {
+     static tShowMessageIconData init = tShowMessageIconData(WScriptNullType());
+-    static const luno::eLunoVarType types[] = {luno::kLunoVarInt, luno::kLunoVarInt};
++    static const luno::eLunoVarType types[] = {luno::kLunoVarIndex, luno::kLunoVarIndex};
+     tShowMessageIconData data;
+     tShowMessageIconData* params = &data;
+     GET_SCRIPT_ARGS(params, &init, types, numArgs, args);
 diff --git a/src/wscript/wscriptman.cpp b/src/wscript/wscriptman.cpp
 index 69742f2..03bdf1e 100644
 --- a/src/wscript/wscriptman.cpp
