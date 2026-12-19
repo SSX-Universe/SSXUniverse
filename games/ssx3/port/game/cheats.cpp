@@ -27,6 +27,7 @@
 #include "render/rendertoggles.h"
 
 #include "../core/log.h"
+#include "port_game.h"
 
 namespace {
 
@@ -60,7 +61,6 @@ const SsxCheat kCheats[] = {
     {"rider_size", "Rider size", nullptr, SSX_CHEAT_CHOICE, kSizes},
     {"others_size", "Computer riders' size", nullptr, SSX_CHEAT_CHOICE, kSizes},
     {"sky", "Sky", "Takes a moment to load.", SSX_CHEAT_CHOICE, kSkies},
-    {"milliseconds", "Show times with milliseconds", nullptr, SSX_CHEAT_TOGGLE},
     {"freeze", "Freeze rider", "Holds your rider where they are; everything else carries on.", SSX_CHEAT_TOGGLE},
     {"freeze_others", "Freeze computer riders", nullptr, SSX_CHEAT_TOGGLE},
     {"save_spot", "Save this spot", "Remembers where your rider is and which way they face.", SSX_CHEAT_ACTION},
@@ -88,14 +88,13 @@ Value g_quickRecovery{"quick_recovery", {0}};
 Value g_riderSize{"rider_size", {kNormalSize}};
 Value g_othersSize{"others_size", {kNormalSize}};
 Value g_sky{"sky", {0}};
-Value g_milliseconds{"milliseconds", {0}};
 Value g_freeze{"freeze", {0}};
 Value g_freezeOthers{"freeze_others", {0}};
 Value g_hideHud{"hide_hud", {0}};
 Value g_hideSky{"hide_sky", {0}};
 Value g_hideTrails{"hide_trails", {0}};
 Value* const kValues[] = {&g_unlimitedBoost, &g_spectral, &g_maxStats, &g_quickRecovery, &g_riderSize, &g_othersSize, &g_sky,
-                          &g_milliseconds, &g_freeze, &g_freezeOthers, &g_hideHud, &g_hideSky, &g_hideTrails};
+                          &g_freeze, &g_freezeOthers, &g_hideHud, &g_hideSky, &g_hideTrails};
 std::atomic<bool> g_saveSpot{false};
 std::atomic<bool> g_goSpot{false};
 
@@ -265,7 +264,7 @@ int port_choose_sky(int sky)
 
 bool port_time_milliseconds()
 {
-    return g_milliseconds.value != 0;
+    return port::option_on("time_milliseconds", false);
 }
 
 char* port_time_text(int ticks)
