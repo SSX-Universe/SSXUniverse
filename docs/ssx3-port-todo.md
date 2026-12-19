@@ -6,35 +6,60 @@ and once checked in the game it moves to "Done" at the bottom.
 
 ## Open
 
+### Bugs
+
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Performance | Look each model's decoded strips up once, not on every draw | open | Small win: about 10% of the game's main thread (decode_chain's table and the strip recount in draw_chain, graphics_model.cpp). |
-| Performance | Work out rider models on the other cores too | open | Small win: about 4% of the main thread (draw_chain in graphics_char.cpp, as add_vertex_job does for scenery). |
-| Settings | Options with no effect yet | open | Render distance, Load entire mountain, Quick transport loading, Debug menu, No music restrictions and No AI racer character restrictions are offered (under their own heading) but nothing in the port reads them. The last two were asked for by the owner as options only, not to be made to work yet. |
-| Testing | Two races at different frame rates can't be compared exactly | open | Test races repeat exactly at one rate (quick_race_ai); across rates the physics steps differ, so contacts send riders different ways. |
-| Saving | Auto saving | open | Asked for by the owner: save the player's progress without going through the save menu. When it saves (after an event, on leaving the game) is still to be agreed. |
-| Mods | Bolt outfits saved so that added items don't change them | open | Asked for by the owner, for mod support: a saved outfit must stay the same when mods put more items in the list. Not looked at yet; if the save holds list positions, it needs a lasting id per item, and old saves carried over. |
+| Menus | After an event, only Transport can be selected | open | Reported by the owner: the ending screen won't let anything else be picked. Not looked at yet; may share a cause with Conquer the Mountain's menu, where down does nothing. |
+| Replays | Replays are broken | open | Reported by the owner; what goes wrong is still to be described. Not looked at yet. First suspects: races at more than 60 updates a second, and the replay data whose size was corrected with the saves. |
+| Menus | A blank rewards screen follows the real one | open | Reported by the owner with a screenshot: after the Snow Jam race, a second Rewards screen says "Congratulations! You've been awarded:" with nothing listed. Not looked at yet. |
 | Menus | Check the artist line in Edit Playlist | open | Seen in a test: moving from the first song to the second left the same "Song by" name. May be right for those two songs; compare with the PS2. |
-| Testing | Test runs take as long as the race | open | A scripted race runs in real time, so reaching the results takes four minutes. A test option that runs updates as fast as the machine can would cut that to seconds. |
 | Movies | F1 during a video freezes it for good | open | Reported by the owner: opening the in-game menu while a video plays stops the video, and it doesn't carry on after Resume. First suspect: the movie player times its frames by a clock or the sound stream, which the pause leaves out of step. |
-| Memory | Consider a well-known allocator | open | Suggested by the owner. The game's heap is the port's own first-fit allocator over a fixed 192 MB (port/game/dynamicmem_native.cpp); mimalloc (MIT) could replace it over the same address space, as the game's references are 32-bit offsets into it. It wouldn't have caught the leak or the overrun found on 2026-12-19 (the memory check does that), but it resists fragmentation and has no fixed size. |
-| Launcher | Launcher styles that match the games | open | Asked for by the owner: a setting that switches the launcher's look. The current one is the default; each installed game adds its own style, drawn with assets from the player's own install, starting with an SSX 3 style. A game's importer would supply the style (colours, pictures, fonts, sounds), so the launcher names no game and nothing is shipped with it. |
-| Cheats | More cheats on the F1 menu's Cheats page | open | Asked for by the owner, who will pick which ones. |
 | Menus | In the menu, after selecting Conquer the Mountain, pressing down does nothing | open | Reported by the owner; not looked at yet. |
 | Stability | A test run stopped at start-up with `ref32: ... is not a reference` | open | Seen once, on two debug runs started at the same moment with the same saves folder; a run on its own and two with separate saves folders were fine. Not looked at yet. |
 | Rendering | Rider shows another outfit for a moment after Go to saved spot | open | Seen in a test run right after the jump back (a shirtless model in place of the rider's), gone a second later. Possibly a level-of-detail model picked for the old camera distance. |
 | Gameplay | Riders can clip through the floor on a wipe-out | open | Reported by the owner, who suspects the higher frame rates. First check: the same fall at 60 and at 120 or more updates a second. |
 | Gameplay | Some tricks on rails while boosting wipe out when they don't on the PS2 | open | Reported by the owner; not looked at yet. Compare at 60 and at higher frame rates too. |
 | Animation | Face morphs are slow everywhere, and broken on the career finals win screen | open | Reported by the owner; not looked at yet. Check whether the morph weights still step at the PS2's rate since races update more often. |
+| Sound | Sound is a bit crackly | open | Reported by the owner; not looked at yet. First suspects: the mixer running out of data when a frame is long, and the audio device's buffer size. |
+| Sound | Pause menu sounds sometimes don't play | open | Reported by the owner; not looked at yet. |
+| Rendering | HUD textures and fonts that differ from the PS2 | open | Needs a list of which ones. |
+
+### Rendering accuracy
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| Rendering | Compare all rendering with the PS2 and close the gaps, with enhancements | doing | Pass by pass against what retail queued for the GS and VU1. Course reflections and sparkles are in; the open rendering items below are the rest found so far. |
+| Rendering | Gaps between patches from the level of detail | open | Better with the edge fitting and the Terrain detail setting (High by default); small gaps may remain. |
+
+### Improvements and new features
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| Settings | Options with no effect yet | open | Render distance, Load entire mountain, Quick transport loading, Debug menu, No music restrictions and No AI racer character restrictions are offered (under their own heading) but nothing in the port reads them. The last two were asked for by the owner as options only, not to be made to work yet. |
+| Saving | Auto saving | open | Asked for by the owner: save the player's progress without going through the save menu. When it saves (after an event, on leaving the game) is still to be agreed. |
+| Mods | Bolt outfits saved so that added items don't change them | open | Asked for by the owner, for mod support: a saved outfit must stay the same when mods put more items in the list. Not looked at yet; if the save holds list positions, it needs a lasting id per item, and old saves carried over. |
+| Launcher | Launcher styles that match the games | open | Asked for by the owner: a setting that switches the launcher's look. The current one is the default; each installed game adds its own style, drawn with assets from the player's own install, starting with an SSX 3 style. A game's importer would supply the style (colours, pictures, fonts, sounds), so the launcher names no game and nothing is shipped with it. |
+| Cheats | More cheats on the F1 menu's Cheats page | open | Asked for by the owner, who will pick which ones. |
 | Improvements | Photo mode | open | Asked for by the owner. What it needs (free camera, hiding the HUD, saving a picture) is to be agreed. |
 | Cheats | Change the loaded skybox | open | Asked for by the owner: an option on the F1 menu's Cheats page. |
 | Settings | Time display as minutes, seconds and milliseconds | open | Asked for by the owner: a per-game setting under Improvements. The game shows hundredths. |
-| Sound | Sound is a bit crackly | open | Reported by the owner; not looked at yet. First suspects: the mixer running out of data when a frame is long, and the audio device's buffer size. |
-| Sound | Pause menu sounds sometimes don't play | open | Reported by the owner; not looked at yet. |
-| Rendering | Compare all rendering with the PS2 and close the gaps, with enhancements | doing | Pass by pass against what retail queued for the GS and VU1. Course reflections and sparkles are in; the open rendering items below are the rest found so far. |
-| Rendering | Gaps between patches from the level of detail | open | Better with the edge fitting and the Terrain detail setting (High by default); small gaps may remain. |
 | Rendering | Shadows on props | open | Not a gap: on the PS2 only the ground (cPS2BezierMan) takes the riders' shadows, models never do. It would be an enhancement, and would need to leave out what is above the rider. |
-| Rendering | HUD textures and fonts that differ from the PS2 | open | Needs a list of which ones. |
+
+### Performance and memory
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| Performance | Look each model's decoded strips up once, not on every draw | open | Small win: about 10% of the game's main thread (decode_chain's table and the strip recount in draw_chain, graphics_model.cpp). |
+| Performance | Work out rider models on the other cores too | open | Small win: about 4% of the main thread (draw_chain in graphics_char.cpp, as add_vertex_job does for scenery). |
+| Memory | Consider a well-known allocator | open | Suggested by the owner. The game's heap is the port's own first-fit allocator over a fixed 192 MB (port/game/dynamicmem_native.cpp); mimalloc (MIT) could replace it over the same address space, as the game's references are 32-bit offsets into it. It wouldn't have caught the leak or the overrun found on 2026-12-19 (the memory check does that), but it resists fragmentation and has no fixed size. |
+
+### Testing and tools
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| Testing | Two races at different frame rates can't be compared exactly | open | Test races repeat exactly at one rate (quick_race_ai); across rates the physics steps differ, so contacts send riders different ways. |
+| Testing | Test runs take as long as the race | open | A scripted race runs in real time, so reaching the results takes four minutes. A test option that runs updates as fast as the machine can would cut that to seconds. |
 
 ## Later (agreed to wait)
 
