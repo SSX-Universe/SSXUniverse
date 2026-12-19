@@ -3654,7 +3654,7 @@ index 8e74674..560ec52 100644
      virtual void getControlCmd(tControlCmd& cmd);
      // cRider slots 16 to 19 (PS2 only; empty on cRider): the pad rumble.
 diff --git a/src/ai/rider.cpp b/src/ai/rider.cpp
-index 7b2b3f0..d75758c 100644
+index 7b2b3f0..521915e 100644
 --- a/src/ai/rider.cpp
 +++ b/src/ai/rider.cpp
 @@ -62,7 +62,8 @@
@@ -3810,7 +3810,15 @@ index 7b2b3f0..d75758c 100644
  }
  
  // The same limit isInVertZone tests (about 53 degrees in radians; no natural expression gives its bits).
-@@ -2334,8 +2343,8 @@ void cRider::OnInSeqKeyEvent(cScriptPlayerEntity* pEntity, int type, float time,
+@@ -2310,6 +2319,7 @@ void cRider::OnEndObjectUse(int playerId)
+ void cRider::OnInSeqUpdate(cScriptPlayerEntity* pEntity, int channel, float currFrame, float frameDelta, int flags)
+ {
+     if (mPlayingNIS) {
++        tTickAs60 as60; // PORT: scripts run on the 60 Hz frames, and frameDelta counts those
+         tSSXFrameActor frame;
+         GetSSXActorFrame(pEntity, &frame);
+         DoInSeqAnimUpdate(&frame, currFrame, frameDelta, flags);
+@@ -2334,8 +2344,8 @@ void cRider::OnInSeqKeyEvent(cScriptPlayerEntity* pEntity, int type, float time,
                      // OnInSeqKeyEvent placeholder signature takes the two riders as ints.
                      id -= 0x64;
                      cAudioInterface::bxAudio()->OnInSeqKeyEvent(
@@ -3821,7 +3829,7 @@ index 7b2b3f0..d75758c 100644
                  }
                  mHasTriggeredSpeechEvents = true;
              }
-@@ -2736,7 +2745,7 @@ void cRider::updateWind()
+@@ -2736,7 +2746,7 @@ void cRider::updateWind()
              cSinCosTable::sincos(angle, direction.y, direction.x);
              float deficit = speed - Velocity * direction;
              if (deficit > direction.z) { // retail compares with the stored zero z, not a constant
@@ -8588,7 +8596,7 @@ index 0bf9b7c..3aefe42 100644
  char D_004A1978[] = "hips";
  char D_004A1980[] = "allegra";
 diff --git a/src/fe/feridermanager.cpp b/src/fe/feridermanager.cpp
-index b83f7a9..3d1b435 100644
+index b83f7a9..e98880d 100644
 --- a/src/fe/feridermanager.cpp
 +++ b/src/fe/feridermanager.cpp
 @@ -52,6 +52,19 @@ void cFERiderManager::setHumanVisible(int index, bool visible)
@@ -8611,7 +8619,7 @@ index b83f7a9..3d1b435 100644
      char* base = (char*)cGraphicsMan::TheGraphicsMan;
      *(int*)(base + 0x24) = 46;
      *(int*)(base + 0x84) = 47;
-@@ -62,6 +75,7 @@ void cFERiderManager::render()
+@@ -62,10 +75,12 @@ void cFERiderManager::render()
              ((cFERider*)base)->render();
          }
      }
@@ -8619,6 +8627,11 @@ index b83f7a9..3d1b435 100644
  }
  
  void cFERiderManager::update()
+ {
++    tTickAs60 as60; // PORT: the menus run on the 60 Hz frames, also during a race
+     for (int i = 0; i < 2; i++) {
+         mRiders[i].update();
+     }
 diff --git a/src/fe/festatebigradio.cpp b/src/fe/festatebigradio.cpp
 index 005773d..3031021 100644
 --- a/src/fe/festatebigradio.cpp

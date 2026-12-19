@@ -48,6 +48,27 @@ struct tTickGate {
     }
 };
 
+// For code the scripts and menus call on the 60 Hz frames that shares its time steps with the race's updates (a rider's
+// animation): while one of these exists, the steps are those of a 60 Hz update.
+struct tTickAs60 {
+    int hz = port_tick_hz;
+    float dt = port_tick_dt, scale = port_tick_scale;
+    tTickAs60()
+    {
+        port_tick_hz = 60;
+        port_tick_dt = 1.0f / 60.0f;
+        port_tick_scale = 1.0f;
+    }
+    ~tTickAs60()
+    {
+        port_tick_hz = hz;
+        port_tick_dt = dt;
+        port_tick_scale = scale;
+    }
+    tTickAs60(const tTickAs60&) = delete;
+    tTickAs60& operator=(const tTickAs60&) = delete;
+};
+
 // cAppMan::mainLoop: before each update. The load screens: whether a race (its rate from the setting) or the front
 // end (60) is next.
 //
