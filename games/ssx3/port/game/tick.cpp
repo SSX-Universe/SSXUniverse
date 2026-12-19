@@ -114,6 +114,49 @@ void port_test_race_start()
     port_tick_frame60 = g_frame60.due();
 }
 
+namespace {
+// Over all the riders of a test race, since its start.
+struct tRideTotals {
+    double updates, speed;
+    int air, rail, wipeout;                      // updates spent so
+    int takeoffs, hops, rails, wipeouts, resets; // hops: landings within 40 60ths of taking off, which cost speed
+    int last[PORT_MAX_RIDERS], left[PORT_MAX_RIDERS], control[PORT_MAX_RIDERS];
+};
+tRideTotals g_ride;
+} // namespace
+
+void port_test_race_update()
+{
+    if (!getenv("SSX3AR_RACE") || !SSXApp || !SSXApp->Game) return;
+    cAI* ai = SSXApp->Game->getAI();
+    if (!ai) return;
+    if (ai->getAITick() < 240) { // the start gate
+        memset(&g_ride, 0, sizeof(g_ride));
+        return;
+    }
+    for (int i = 0; i < ai->NumberOfRidersAllocated; i++) {
+        cRider* rider = ai->Riders[i];
+        const int state = rider->getMotionState(), control = rider->getControlState();
+        g_ride.updates++;
+        g_ride.speed += ~rider->Velocity * 0.036;
+        g_ride.air += state == MS_Air;
+        g_ride.rail += state == MS_Railslide;
+        g_ride.wipeout += state == MS_Wipeout;
+        if (state != g_ride.last[i]) {
+            if (state == MS_Air && g_ride.last[i] == MS_Ground) {
+                g_ride.takeoffs++;
+                g_ride.left[i] = ai->getAITick();
+            }
+            g_ride.hops += state == MS_Ground && g_ride.last[i] == MS_Air && ai->getAITick() - g_ride.left[i] <= 40;
+            g_ride.rails += state == MS_Railslide;
+            g_ride.wipeouts += state == MS_Wipeout;
+            g_ride.last[i] = state;
+        }
+        g_ride.resets += control == CS_Reset && g_ride.control[i] != CS_Reset;
+        g_ride.control[i] = control;
+    }
+}
+
 void port_test_race_tick()
 {
     if (!getenv("SSX3AR_RACE") || !SSXApp || !SSXApp->Game) return;
@@ -136,6 +179,12 @@ void port_test_race_tick()
         at += snprintf(text + at, sizeof(text) - at, " %.0f", left / 100.0f);
     }
     PORT_LOGI("race check at %d s: %08x, metres left%s", ai->getAITick() / 60, hash, text);
+    const double updates = ps2_max(g_ride.updates, 1.0);
+    PORT_LOGI("race ride at %d s: %.1f km/h, air %.1f%%, rails %.1f%%, down %.1f%%; %d take-offs, %d quick landings, "
+              "%d rails, %d wipe-outs, %d resets",
+              ai->getAITick() / 60, g_ride.speed / updates, 100.0 * g_ride.air / updates, 100.0 * g_ride.rail / updates,
+              100.0 * g_ride.wipeout / updates, g_ride.takeoffs, g_ride.hops, g_ride.rails, g_ride.wipeouts,
+              g_ride.resets);
 }
 
 void port_tick_pads_begin()

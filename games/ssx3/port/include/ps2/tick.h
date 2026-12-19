@@ -104,6 +104,9 @@ bool port_tick_new_frame60();
 bool port_test_auto_player();
 void port_test_race_start();
 void port_test_race_tick();
+// Every update of a test race: adds up how the riders ride, which the ten-second log shows ("race ride"), to compare
+// races at different update rates.
+void port_test_race_update();
 
 // The pads, for code that only runs on the 60 Hz frames: between begin and end their buttons also show the presses of
 // the updates since the last one.

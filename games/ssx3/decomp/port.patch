@@ -2256,7 +2256,7 @@ index 136f202..9270914 100644
  
  #endif /* VU0MICRO_H */
 diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
-index 276aa73..0846734 100644
+index 276aa73..d6962b5 100644
 --- a/src/ai/ai.cpp
 +++ b/src/ai/ai.cpp
 @@ -65,13 +65,13 @@ void cAI::init()
@@ -2295,11 +2295,14 @@ index 276aa73..0846734 100644
      if (NumberOfMissionRidersLoaded > 0 && NumberOfPlayersAllocated > 0) {
          cPlaybackMan* playbackMan = SSXApp->getGame()->getPlaybackMan();
          if (playbackMan && playbackMan->isIdle()) {
-@@ -255,7 +257,12 @@ void cAI::update()
+@@ -255,7 +257,15 @@ void cAI::update()
      }
      FocusMan->update();
      DangerMan->Update();
 -    AITick++;
++#ifdef SSX3_PORT
++    port_test_race_update();
++#endif
 +    if (tickFrame60()) {
 +        AITick++;
 +#ifdef SSX3_PORT
@@ -2309,7 +2312,7 @@ index 276aa73..0846734 100644
  }
  
  void cAI::updateAnimation()
-@@ -271,11 +278,11 @@ void cAI::updateAnimation()
+@@ -271,11 +281,11 @@ void cAI::updateAnimation()
  // players, computers and actors.
  void cAI::render()
  {
@@ -2326,7 +2329,7 @@ index 276aa73..0846734 100644
      int i;
  
      int count;
-@@ -403,6 +410,9 @@ void cAI::restart(tAIState mode)
+@@ -403,6 +413,9 @@ void cAI::restart(tAIState mode)
  void cAI::commonInit(bool shouldInitHuman)
  {
      InitGroupAI();
@@ -2336,7 +2339,7 @@ index 276aa73..0846734 100644
      AITick = 0;
      if (shouldInitHuman) {
          EventTimerTick = 0;
-@@ -441,7 +451,12 @@ void cAI::InitPlayers()
+@@ -441,7 +454,12 @@ void cAI::InitPlayers()
      int count = cBENewRaceInterface::newRace.iNumberHumans;
      for (; i < count; i++) {
          int controller = players->getRiderCtrlID(i);
@@ -2349,7 +2352,7 @@ index 276aa73..0846734 100644
          Riders[riderIndex] = player;
          Riders[riderIndex]->setAIIndex(riderIndex);
          Riders[riderIndex]->setViewIndex(riderIndex);
-@@ -589,7 +604,7 @@ bool cAI::isAILoadedAndReady()
+@@ -589,7 +607,7 @@ bool cAI::isAILoadedAndReady()
  bool cAI::isRiderStillNeeded(int aiIndex)
  {
      bool found = false;
@@ -2358,7 +2361,7 @@ index 276aa73..0846734 100644
          if (SSXApp->getGameManager()->iCharacters[aiIndex] == cGameModeMan::iCharRank[i]) {
              found = true;
          }
-@@ -1056,7 +1071,7 @@ void cAI::updateOverlapList()
+@@ -1056,7 +1074,7 @@ void cAI::updateOverlapList()
  
  void cAI::writeToReplayFrame(cReplayFramePtr* frame)
  {
@@ -2367,7 +2370,7 @@ index 276aa73..0846734 100644
  
      for (int i = 0; i < NumberOfPlayersAllocated; i++) {
          Players[i]->getRiderHandler()->writeToReplayFrame(frame);
-@@ -1072,7 +1087,7 @@ void cAI::writeToReplayFrame(cReplayFramePtr* frame)
+@@ -1072,7 +1090,7 @@ void cAI::writeToReplayFrame(cReplayFramePtr* frame)
  
  void cAI::readFromReplayFrame(cReplayFramePtr* frame)
  {
