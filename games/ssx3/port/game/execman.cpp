@@ -9,6 +9,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
+#include <stdlib.h>
 #include <thread>
 
 #include "bx/appman.h"
@@ -126,9 +127,12 @@ private:
     void timerThread()
     {
         using clock = std::chrono::steady_clock;
-        auto next = clock::now() + std::chrono::nanoseconds(1000000000LL / mHz);
+        // Test runs (the launcher's --game-option=test_speed=<n>): the same updates, n times as many a second.
+        const char* text = getenv("SSX3AR_TEST_SPEED");
+        const int speed = text && atoi(text) > 1 ? atoi(text) : 1;
+        auto next = clock::now() + std::chrono::nanoseconds(1000000000LL / mHz / speed);
         while (!mQuit) {
-            const auto period = std::chrono::nanoseconds(1000000000LL / mHz);
+            const auto period = std::chrono::nanoseconds(1000000000LL / mHz / speed);
             std::this_thread::sleep_until(next);
             next += period;
             if (clock::now() > next + period * 4) {

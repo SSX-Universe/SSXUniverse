@@ -70,6 +70,7 @@ void set_env(const char* name, const char* value)
 // quick_race_char=<n> picks the rider and quick_race_mode a freeride or a career race. quick_race_ai=1 lets the
 // computer drive the player's rider, and quick_race_seed=<n> picks other random numbers than the usual fixed ones.
 // quick_race_loop=<n> leaves each race after n seconds and starts the next, to look for leaks (memory_watch.h).
+// test_speed=<n> runs the game up to n times as fast, so that a test gets to the end of a race sooner.
 void apply_test_options(const SsxHostApi* host)
 {
     static const struct {
@@ -82,6 +83,7 @@ void apply_test_options(const SsxHostApi* host)
         {"quick_race_ai", "SSX3AR_RACE_AI"},
         {"quick_race_seed", "SSX3AR_RACE_SEED"},
         {"quick_race_loop", "SSX3AR_RACE_LOOP"},
+        {"test_speed", "SSX3AR_TEST_SPEED"},
     };
     if (!host->option) {
         return;
