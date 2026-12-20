@@ -28,6 +28,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Snow spray | open | The snow boards throw up when they carve and land. |
 | Tunnel light on riders | open | SSX 3's scripts say when a rider is in a tunnel, which has light of its own; those aren't read yet. |
 | Flames, smoke and sparks to wear | open | SSX 3's Special FX (Flaming Head, Flaming Hands, Hand Flares, Flaming Board, Smoking Board). The outfit screen leaves them out until they are drawn, and a few pieces that also give off something show only their model. |
+| Remove the outfit bar | open | How much can be worn at once was limited by the PS2's memory, which is no issue on modern hardware. Take away the bar and the limit behind it. To check first: the game's animation code has room for 64 bones and shaped parts in all. |
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided. |
 | Choosing ubers | open | Riders do the two ubers SSX 3 gives each of them at the start for a grab; the game sells others. |
 | Reflections on riders | open | The shine on boards and goggles, are left out. |
