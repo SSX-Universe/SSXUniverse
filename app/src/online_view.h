@@ -27,10 +27,10 @@ namespace ssx::app {
 
 // An SSX Online event on the launcher's window. So far that is one rider's race against the clock: the course loads on a
 // thread of its own while the window keeps drawing, then a countdown, the ride, and the time at the finish, from where A or
-// Enter goes again. Start or Escape asks for the menu, which the app draws over it while it is paused; pressing the right stick, or C, changes between riding and a camera that flies
+// Enter goes again. Start or Escape asks for the menu, which the app draws over it while it is paused; C changes between riding and a camera that flies
 // anywhere.
-//   riding      as the style of play has it, which gets the whole controller but for those two buttons. The keyboard stands
-//               in for one: W A S D the left stick, the arrows the directional pad, Space, E, Q and F the buttons below,
+//   riding      as the style of play has it, which gets the whole controller but for Start. The keyboard stands
+//               in for one: W A S D the left stick, Y G H J the right one, the arrows the directional pad, Space, E, Q and F the buttons below,
 //               left, right and above, I and K the left shoulder and trigger, O and L the right ones, R for Back
 //   flying      left stick moves, right stick looks, triggers go down and up, A or RB is faster. On the keyboard: W A S D,
 //               arrows, Q and E, Space; with the mouse, hold the left button to look

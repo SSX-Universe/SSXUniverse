@@ -118,7 +118,6 @@ void OnlineView::OnEvent(const platform::Event& e) {
       const bool down = e.type == EventType::GamepadButtonDown;
       if (const size_t button = static_cast<size_t>(e.gamepadButton); button < std::size(FindPad(e.gamepadId).down)) FindPad(e.gamepadId).down[button] = down;
       if (down && e.gamepadButton == GamepadButton::Start) menu();
-      if (down && e.gamepadButton == GamepadButton::RightStick) flying_ = !flying_;
       if (down && e.gamepadButton == GamepadButton::South) again_ = true;
       break;
     }
@@ -194,6 +193,7 @@ online::RideInput OnlineView::ReadRiding() const {
   const auto held = [&](Key key) { return keys_[static_cast<size_t>(key)]; };
   const auto way = [&](Key less, Key more) { return (held(more) ? 1.0f : 0.0f) - (held(less) ? 1.0f : 0.0f); };
   in.left = {way(Key::A, Key::D), way(Key::S, Key::W)};
+  in.right = {way(Key::G, Key::J), way(Key::H, Key::Y)};
   in.leftTrigger = held(Key::K) ? 1.0f : 0.0f;
   in.rightTrigger = held(Key::L) ? 1.0f : 0.0f;
   constexpr std::pair<Key, PadButton> kKeys[] = {
@@ -208,7 +208,7 @@ online::RideInput OnlineView::ReadRiding() const {
       {GamepadButton::North, PadButton::North}, {GamepadButton::LeftShoulder, PadButton::LeftShoulder},
       {GamepadButton::RightShoulder, PadButton::RightShoulder}, {GamepadButton::DPadUp, PadButton::Up}, {GamepadButton::DPadDown, PadButton::Down},
       {GamepadButton::DPadLeft, PadButton::Left}, {GamepadButton::DPadRight, PadButton::Right}, {GamepadButton::Back, PadButton::Back},
-      {GamepadButton::LeftStick, PadButton::LeftStick}};
+      {GamepadButton::LeftStick, PadButton::LeftStick}, {GamepadButton::RightStick, PadButton::RightStick}};
   for (const Pad& p : pads_) {
     in.left = in.left + Vec2(Stick(p.axes[0]), -Stick(p.axes[1]));
     in.right = in.right + Vec2(Stick(p.axes[2]), -Stick(p.axes[3]));

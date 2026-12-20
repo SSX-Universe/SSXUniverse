@@ -233,6 +233,8 @@ public:
     using enum online::PadButton;
     if (what == "grab2") in.leftTrigger = 1.0f;
     else if (what == "grab4") in.rightTrigger = 1.0f;
+    else if (what == "press-nose") in.right.y = 1.0f;
+    else if (what == "press-tail") in.right.y = -1.0f;
     else {
       constexpr std::pair<std::string_view, online::PadButton> kWords[] = {
           {"jump", South}, {"boost", West}, {"reset", Back}, {"spin-left", Left}, {"spin-right", Right},
