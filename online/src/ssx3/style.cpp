@@ -357,8 +357,12 @@ public:
 
   // The game's limits (cBENewRaceInterface::getTimeLimit, from cBELibrary::simDB in the player's program): for a slopestyle
   // event on one of its slopestyle, big air, superpipe or backcountry courses, as in a single event (heat 3, else 1).
-  // Races, and the race courses that have none, last until the riders are down.
+  // The game has none for its race courses, so SSX Online gives them its own (kRaceCourseLimits). Races last until the
+  // riders are down.
   std::optional<double> TimeLimit(std::string_view courseId, const online::EventRules& rules) const override {
+    // Seconds for a slopestyle event on each race course: SSX Online's choice, three minutes to start with, to be set
+    // course by course as the owner tries them.
+    static constexpr std::pair<std::string_view, double> kRaceCourseLimits[] = {{"ARA1", 180.0}, {"BRA2", 180.0}, {"CRA3", 180.0}, {"DRA4", 180.0}, {"ERA5", 180.0}};
     constexpr u32 kSimAt = 0x00440B38;  // NTSC-U (the decomp's symbol_addrs.txt); 30 rows of 8 shorts
     constexpr size_t kRows = 30, kRow = 16;
     const std::string_view code = courseId.substr(std::min(courseId.rfind('/') + 1, courseId.size()));
@@ -368,6 +372,9 @@ public:
     if (rules.kind != online::EventKind::Slopestyle || online::ContentGame(courseId) != "ssx3" || course == courses.end() || code.empty() ||
         !platform::ReadFile(platform::JoinPath(filesDir_, kProgram), program)) {
       return std::nullopt;
+    }
+    for (const auto& [race, seconds] : kRaceCourseLimits) {
+      if (code == race) return seconds;
     }
     const Bytes d(program);
     const size_t at = InProgram(d, kSimAt, kRows * kRow);
