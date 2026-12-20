@@ -1,5 +1,6 @@
 #include "ssx/online/course_renderer.h"
 
+#include "course_uniforms.h"
 #include "marks.h"
 #include "picture.h"
 #include "sprites.h"
@@ -37,16 +38,6 @@ struct FrameUniforms {
   float eye[3];
   float unused1 = 0.0f;
   float groundTurn[4];
-};
-struct MaterialUniforms {
-  float alphaCutoff;
-  float lit;
-  float addsLight;
-  float reflects;
-  float reflectsByAlpha;
-  float strength;
-  float hides;
-  float unused = 0.0f;
 };
 
 // World to clip space for a view. Depth is reversed (1 near, 0 endlessly far): a float depth buffer then tells

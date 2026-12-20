@@ -1,5 +1,6 @@
 #include "ssx/online/figure_picture.h"
 
+#include "course_uniforms.h"
 #include "ssx/core/log.h"
 #include "ssx/rhi/embedded_shader.h"
 
@@ -26,10 +27,6 @@ struct FrameUniforms {
   float fog[8] = {0, 0, 0, 0, 1, 1, 0, 0};  // none of it
   float eye[4] = {};
   float groundTurn[4] = {};
-};
-struct MaterialUniforms {
-  float alphaCutoff = 0.0f;
-  float unused[7] = {};
 };
 
 }  // namespace
