@@ -10,8 +10,9 @@ Placement Between(const Placement& from, const Placement& to, float part) {
   const auto mix = [part](Vec3 a, Vec3 b) { return a * (1.0f - part) + b * part; };
   const float size = Length(to.y);
   Vec3 y = Normalised(mix(from.y, to.y)), x = Normalised(Cross(y, mix(from.z, to.z)));
-  // Turned right round within a step: there is nothing in between.
-  if (!(Length(y) > 0.5f) || !(Length(x) > 0.5f)) return {to.x, to.y, to.z, mix(from.offset, to.offset)};
+  // Turned (almost) right round within a step: there is nothing in between.
+  const float turned = 0.5f * size * size;
+  if (Dot(from.x, to.x) + Dot(from.y, to.y) + Dot(from.z, to.z) < -turned || !(Length(y) > 0.5f) || !(Length(x) > 0.5f)) return {to.x, to.y, to.z, mix(from.offset, to.offset)};
   return {x * size, y * size, Cross(x, y) * size, mix(from.offset, to.offset)};
 }
 

@@ -541,28 +541,11 @@ void Riding::Animate() {
       board.turn = Quat::About(axis * (1.0f / sine), (Dot(f.ground, side) < 0.0f ? -angle : angle) * f.flat.value) * board.turn;
     }
     if (f.chatter > 0.0f) board.place = board.place + b_.normal * (f.chatter * f.flat.value);
-    if (b_.motion == Motion::Ground) KeepBoardOut();
     f.placed[static_cast<size_t>(m.boardMiddle)] = board * bones[static_cast<size_t>(m.boardMiddle)];
   }
   m.StandOnBoard(f.onBoard, f.placed);
-  if (b_.motion == Motion::Ground) f.ground = Normalised(f.ground + b_.normal * 0.5f);
-}
-
-// As a rider lands or gets going, the game tips the board with the body, one end into the snow, where its trail's trough
-// shows it. Nothing cuts a trough here yet, so the board comes up until neither end is under. Powder does cover it.
-void Riding::KeepBoardOut() {
-  if (Powder(b_.kind)) return;
-  Figure& f = *figure_;
-  ssx3::Pose& board = f.placed[static_cast<size_t>(f.moves->board)];
-  constexpr float kEnd = 70.0f, kOver = 2.5f, kMost = 25.0f;  // cm
-  float under = 0.0f;
-  for (const float end : {-kEnd, 0.0f, kEnd}) {
-    const Vec3 at = board.Point({end * f.moves->size, 0, 0});
-    online::GroundHit hit;
-    if (!ground_.Nearest((at - b_.normal * 60.0f) * kMetres, (at + b_.normal * 60.0f) * kMetres, 0.5f, hit)) continue;
-    under = std::max(under, Dot(hit.place * 100.0f - at, b_.normal) + kOver);
-  }
-  board.place = board.place + b_.normal * std::min(under, kMost);
+  // Going over a lip, the last ground found can be the steep face under it, which would throw the board on its side.
+  if (b_.motion == Motion::Ground && Dot(f.ground, b_.normal) > 0.5f) f.ground = Normalised(f.ground + b_.normal * 0.5f);
 }
 
 void Riding::NewStep() {
