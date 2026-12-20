@@ -76,6 +76,7 @@ struct Options {
   std::string onlineSound;     // write what is heard of the ride to this WAV file (testing)
   std::string onlineCheck;     // hold its riding against this ride recorded in the game, and leave (testing)
   std::string onlineRide;      // how to ride there (testing)
+  online::EventChoices onlineChoices;  // of the options of the game it is played as (testing)
   int onlineOpponents = 0;     // against this many computer riders (testing)
   std::string onlineRider;     // and as whom, by their content id (testing)
   std::string onlineOutfit;    // in what, as the settings file has it (testing)
@@ -127,6 +128,7 @@ void PrintUsage() {
       "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac)\n"
       "  --online-outfit=TEXT    in this outfit, as the settings file has it, instead of the one chosen\n"
       "  --online-opponents=N    with this many computer riders\n"
+      "  --online-options=LIST   with these of its game's event options (abilities=11;difficulty=2)\n"
       "  --online-ride=LIST      ride there by a script, a step a frame (e.g. right@60-120,jump@200-230)\n"
       "  --online-start=X,Y,Z,YAW      set off from there (metres and degrees)\n"
       "  --online-camera=X,Y,Z,YAW,PITCH  look at it from there (metres and degrees; for screenshots)\n"
@@ -210,6 +212,8 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.onlineSound = v;
     } else if (StartsWith(arg, "--online-check-ride=", v)) {
       opt.onlineCheck = v;
+    } else if (StartsWith(arg, "--online-options=", v)) {
+      opt.onlineChoices = online::ReadChoices(v);
     } else if (StartsWith(arg, "--online-opponents=", v)) {
       opt.onlineOpponents = std::clamp(std::atoi(v.c_str()), 0, launcher::kMaxOpponents);
     } else if (StartsWith(arg, "--online-rider=", v)) {
@@ -614,6 +618,13 @@ int Run(Options opt) {
         if (!c.contentId.empty()) onlineRiders[lists->gameId].push_back(c.contentId);
       }
     }
+    for (launcher::GameEventLists* lists : {&ssx3}) {
+      const OnlineGame* game = FindOnlineGame(lists->gameId);
+      for (online::EventOption& o : game ? game->style({})->Options() : std::vector<online::EventOption>{}) {
+        launcher::LobbyOption& option = lists->options.emplace_back(launcher::LobbyOption{o.key, o.name, {}, o.standard, o.forOpponents});
+        for (online::EventOption::Choice& c : o.choices) option.choices.emplace_back(std::move(c.id), std::move(c.name));
+      }
+    }
     app.SetEventLists({std::move(ssx3)});
 
     launcher::GameOptionList ssx3Options{"ssx3", {}};
@@ -779,7 +790,7 @@ int Run(Options opt) {
 
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
   // `playId` is the game whose riding, controls, scoring and HUD the event has. The course may be another's.
-  const auto startOnline = [&](const std::string& courseId, std::string characterId, const std::string& playId, int opponents, online::Party* party = nullptr) -> bool {
+  const auto startOnline = [&](const std::string& courseId, std::string characterId, const std::string& playId, int opponents, online::EventChoices choices, online::Party* party = nullptr) -> bool {
     const std::string gameId(online::ContentGame(courseId));
     const OnlineGame* game = FindOnlineGame(gameId);
     const OnlineGame* play = FindOnlineGame(playId);
@@ -818,7 +829,7 @@ int Run(Options opt) {
     std::mt19937 chance(opt.onlineRide.empty() ? std::random_device{}() : 1u);
     std::shuffle(choice.begin(), choice.end(), chance);
     for (int i = 0; i < opponents && !choice.empty(); ++i) computers.push_back(choice[static_cast<size_t>(i) % choice.size()]);
-    onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId, characterId, outfitOf(characterId), std::move(computers), party);
+    onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId, characterId, outfitOf(characterId), std::move(computers), party, std::move(choices));
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
     if (!opt.onlineSound.empty()) onlineView->RecordSound(opt.onlineSound);
@@ -832,7 +843,7 @@ int Run(Options opt) {
     const std::string name = settings.online.username.empty() ? "Player" : settings.online.username;
     if (opt.onlineHost > 0) partyLink.Host(name);
     else partyLink.Join(opt.onlineJoin, name);
-  } else if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider, std::string(online::ContentGame(opt.onlineCourse)), opt.onlineOpponents)) return 1;
+  } else if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider, std::string(online::ContentGame(opt.onlineCourse)), opt.onlineOpponents, opt.onlineChoices)) return 1;
 
   ui::Context uiContext, waitingUi;  // the second for screens nobody can press anything on
   app::InputMapper input;
@@ -1130,7 +1141,7 @@ int Run(Options opt) {
         if (!onlineView || !onlineView->NextRound()) {
           close();
           const online::PartyMember* me = party->Find(party->Me());
-          if (!startOnline(party->Event().courseId, me->characterId, party->Event().playId, 0, party)) {
+          if (!startOnline(party->Event().courseId, me->characterId, party->Event().playId, 0, online::ReadChoices(party->Event().choices), party)) {
             party->LeaveRace();
             app.OnEventFailed("Its game isn't installed, or is being installed right now.");
           }
@@ -1352,7 +1363,7 @@ int Run(Options opt) {
       }
       case launcher::AppAction::StartEvent:
         log::Info("SSX Online: {}", result.courseId);
-        if (startOnline(result.courseId, result.characterId, std::string(online::ContentGame(result.courseId)), result.opponents)) frame = 0;
+        if (startOnline(result.courseId, result.characterId, std::string(online::ContentGame(result.courseId)), result.opponents, result.choices)) frame = 0;
         else app.OnEventFailed("Its game isn't installed, or is being installed right now.");
         break;
       case launcher::AppAction::OpenOutfits: openOutfits(result.characterId); break;
@@ -1376,7 +1387,7 @@ int Run(Options opt) {
         if (party->IsHost()) lobby.PickMap(opt.onlineCourse);
         lobby.SetReady(lobby.CanPlay());
       }
-      party->SetEvent({lobby.CurrentGame()->id, lobby.MapContentId()});
+      party->SetEvent({lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices())});
       party->SetMine(lobby.CharacterContentId(0), outfitOf(lobby.CharacterContentId(0)), lobby.Ready(), lobby.CanPlay());
       if (partyScripted && party->IsHost() && static_cast<int>(party->Members().size()) >= opt.onlineHost) party->Start();
     }

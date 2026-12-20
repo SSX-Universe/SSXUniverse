@@ -17,6 +17,7 @@ namespace ssx::online {
 struct PartyEvent {
   std::string playId;    // the game it is played as
   std::string courseId;
+  std::string choices;   // of that game's options (WriteChoices)
   bool operator==(const PartyEvent&) const = default;
 };
 

@@ -4,6 +4,7 @@
 #include "show.h"
 #include "song.h"
 #include "sounds.h"
+#include "ubers.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/online/ssx3/content.h"
@@ -302,7 +303,7 @@ public:
   const char* GameId() const override { return "sled"; }
   double StepSeconds() const override { return 0.1; }
   double StartSeconds() const override { return 1.0; }
-  std::unique_ptr<Riders> NewRiders(const Ground&, const CourseRoute&, std::string_view, std::span<const RiderSetup> riders) const override {
+  std::unique_ptr<Riders> NewRiders(const Ground&, const CourseRoute&, std::string_view, std::span<const RiderSetup> riders, const EventChoices&) const override {
     auto sled = std::make_unique<Sled>();
     sled->state.board.offset = riders[0].start;
     return sled;
@@ -1029,7 +1030,7 @@ SSX_TEST(Ssx3RidersMeet) {
   const auto style = online::ssx3::MakeOnlineStyle();
   const auto pair = [&](MovedBy other, float beside, const CourseRoute& route = kNoRoute) {
     const RiderSetup both[] = {{nullptr, {5, 165, 0}, {1, 0, 0}}, {nullptr, {5, 165 + beside, 0}, {1, 0, 0}, other}};
-    return style->NewRiders(ground, route, "ssx3/course/ARA1", both);
+    return style->NewRiders(ground, route, "ssx3/course/ARA1", both, {});
   };
   const RideInput none[2];
   // Two in the same place push each other apart; two who are far enough from each other ride as if alone.
@@ -1382,6 +1383,49 @@ SSX_TEST(Ssx3RacesEndWithTheirOwnResults) {
       }
     }
   }
+}
+
+SSX_TEST(EventChoicesAreSentAsText) {
+  const EventChoices some{{"abilities", "7"}, {"difficulty", "2"}};
+  CHECK(ReadChoices(WriteChoices(some)) == some);
+  CHECK(ReadChoices("").empty() && WriteChoices({}).empty());
+  CHECK((ReadChoices("a=1;;=;b;c=;=d;E=1;a b=2;x=y=z;d=4") == EventChoices{{"a", "1"}, {"d", "4"}}));
+  CHECK(WriteChoices({{"a;b", "1"}, {"c", "="}}).empty());
+  CHECK(ReadChoices(std::string(100000, 'a') + "=1").empty());
+}
+
+SSX_TEST(Ssx3RidersAreAsAbleAsChosen) {
+  const Ground ground(Slope(40, 11, 0.3f));
+  const auto style = online::ssx3::MakeOnlineStyle();
+  const auto gets = [&](const EventChoices& choices, const char* course) {
+    const RiderSetup one{nullptr, {5, 165, 0}, {1, 0, 0}};
+    const auto riders = style->NewRiders(ground, kNoRoute, course, {&one, 1}, choices);
+    for (int i = 0; i < 400; ++i) riders->Step(std::array<RideInput, 1>{RideInput{.left = {0.0f, 1.0f}}});
+    return riders->State(0).board.offset.x;
+  };
+  const float first = gets({{"abilities", "1"}}, "ssx3/course/ARA1");
+  CHECK(gets({{"abilities", "11"}}, "ssx3/course/ARA1") > first + 0.1f);
+  CHECK_EQ(gets({}, "ssx3/course/ARA1"), first);  // as the peak has it
+  CHECK_EQ(gets({}, "ssx3/course/DRA4"), gets({{"abilities", "7"}}, "ssx3/course/DRA4"));
+  for (const char* odd : {"0", "12", "-1", "x", "99999999999999"}) CHECK_EQ(gets({{"abilities", odd}}, "ssx3/course/ARA1"), first);
+  for (const EventOption& o : style->Options()) {
+    CHECK(std::any_of(o.choices.begin(), o.choices.end(), [&](const EventOption::Choice& c) { return c.id == o.standard; }));
+  }
+}
+
+SSX_TEST(Ssx3UbersAreKeptWithTheOutfit) {
+  using namespace online::ssx3;
+  CHECK_EQ(UberGrabs().size(), 6u);
+  for (const int grab : UberGrabs()) CHECK(UbersFor(grab).size() >= 4 && !GrabName(grab).empty() && !UbersFor(grab)[0].name.empty());
+  std::string_view outfit = "+12-5~4.6~0.3~5.2~0.99~x~1.~~2.2.2~9";
+  const UberChoices ubers = TakeUbers(outfit);
+  CHECK(outfit == "+12-5");
+  CHECK(ubers.second[4] == 6 && ubers.second[0] == 3 && ubers.second[5] == -1 && ubers.second[1] == -1 && ubers.second[2] == -1);
+  const std::string text = UbersText(ubers);
+  std::string_view again = text;
+  CHECK(TakeUbers(again) == ubers && again.empty());
+  CHECK_EQ(ChosenUber(0, ubers, 4), 6);
+  CHECK_EQ(ChosenUber(0, {}, 4), 7);  // what the rider begins with
 }
 
 SSX_TEST(Ssx3RidersFeelTheWind) {

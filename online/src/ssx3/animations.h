@@ -40,11 +40,20 @@ struct Skeleton {
 // riding needs, or with more than there are bits for (64 bones and shaped parts in all, as in the game).
 bool MendSkeleton(Skeleton& skeleton, std::string* error);
 
+// Every grab that has ubers has two: a rider's own, held a short while, and one to choose (cBEBAGTInterface). The choices
+// for those by the game's numbers for the grabs, as numbers into their ubers; -1 for what the rider begins with.
+struct UberChoices {
+  static constexpr size_t kGrabs = 15;
+  std::array<i8, kGrabs> second{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+  bool operator==(const UberChoices&) const = default;
+};
+
 struct Build {
   int who = 0;         // the game's number for the rider
   float size = 1.0f;   // 1 being the game's usual
   bool goofy = false;  // rides with the right foot in front
   int weight = 0;      // what the game has for it
+  UberChoices ubers = {};
 };
 
 // What SSX 3's content gives SSX 3's style of play.

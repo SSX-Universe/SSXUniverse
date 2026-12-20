@@ -16,6 +16,7 @@ add_library(ssx_online STATIC
   src/route.cpp
   src/sounds.cpp
   src/sprites.cpp
+  src/options.cpp
   src/style.cpp
 )
 target_include_directories(ssx_online PUBLIC include)

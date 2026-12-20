@@ -122,7 +122,10 @@ eBEPeakID cBENewRaceInterface::getLocationPeak() const
 
 static const tRiderBuild& buildOf(int rider) { return SSXApp->Build[rider < 0 ? 0 : rider]; }
 int cBELibrary::getCharacterID(int rider) { return buildOf(rider).CharacterID < 10 ? buildOf(rider).CharacterID : 0; }
+int cBELibrary::getCheatCharacterID(int rider) { return buildOf(rider).CharacterID < 10 ? 0 : buildOf(rider).CharacterID; }
+int cBENewPlayerInterface::getRiderCheatCharID(int rider) const { return cBELibrary::getCheatCharacterID(rider); }
 int cBENewPlayerInterface::getRiderCharID(int rider) const { return cBELibrary::getCharacterID(rider); }
+int cBENewPlayerInterface::getDifficultyLevel(bool) const { return SSXApp->Difficulty; }
 float cBECharacterInterface::getScale(int rider) const { return buildOf(rider).Scale; }
 bool cBECharacterInterface::getIsGoofyFoot(int rider) const { return buildOf(rider).IsGoofy; }
 int cBECharacterInterface::getWeight(int rider) const { return buildOf(rider).Weight; }

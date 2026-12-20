@@ -44,6 +44,7 @@ struct AppResult {
   std::string courseId = {};  // StartEvent
   std::string characterId = {};  // StartEvent, OpenOutfits: empty for whoever the event's game has for that
   int opponents = 0;             // StartEvent: computer riders
+  std::map<std::string, std::string> choices = {};  // StartEvent: of the game's event options
 };
 
 // The whole launcher: the main screen, the settings screen, install dialogs and the shared

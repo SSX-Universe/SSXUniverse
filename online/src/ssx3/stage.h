@@ -44,13 +44,19 @@ struct Doing {
   static Doing Unpack(u16 from) { return {from & 15, from >> 4 & 31, (from & 512) != 0, (from & 1024) != 0, (from & 2048) != 0}; }
 };
 
+// What can be chosen about an event.
+struct StageRules {
+  int abilities = 0;   // the level of all seven of a player's, 1 to 11; 0 for what computer riders have on that peak
+  int difficulty = 1;  // how well computer riders do: 0 to 2
+};
+
 class Stage {
 public:
   static constexpr size_t kMostRiders = PORT_MAX_RIDERS;
 
   // `controls` is the install's INPUT.MAP, or empty for controls like it. The camera follows the first player, unless
   // nobody is `filmed`. At most kMostRiders.
-  Stage(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, const std::string& controls, bool filmed = true);
+  Stage(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, const std::string& controls, bool filmed = true, const StageRules& rules = {});
   // One rider alone.
   Stage(const online::Ground& ground, const online::CourseRoute& route, online::Vec3 start, online::Vec3 direction, bool filmed = true);
   ~Stage();
@@ -81,6 +87,7 @@ private:
     bool began = false;
   };
   void Add(const StageRider& setup, bool filmed);
+  StageRules rules_;
   void NewStep();
   void Follow();
   void StartOnTheCourse(Riding& riding);

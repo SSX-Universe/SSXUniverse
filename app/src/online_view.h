@@ -43,7 +43,7 @@ public:
   // `opponents` are the characters of computer riders, who race along. With a `party` the race is everybody's who is in its round: it starts for all at once, never stands still and has the
   // others on the course. It must outlive the view, and belongs to the same thread.
   OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId,
-             std::string characterId, std::string outfit, std::vector<std::string> opponents = {}, online::Party* party = nullptr);
+             std::string characterId, std::string outfit, std::vector<std::string> opponents = {}, online::Party* party = nullptr, online::EventChoices choices = {});
   ~OnlineView();  // waits for a course that is still loading
 
   void OnEvent(const platform::Event& event);
@@ -136,6 +136,7 @@ private:
   std::vector<Placed> Standings() const;  // the first first; of those who race against each other
   std::pair<online::Vec3, online::Vec3> StartOf(size_t place, size_t count) const;
   online::Party* party_;
+  online::EventChoices choices_;
   std::vector<Other> others_;
   std::map<std::pair<std::string, std::string>, online::Character> otherCharacters_;  // by who and in what; the loader's
   bool waiting_ = false;

@@ -30,14 +30,11 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Flames, smoke and sparks to wear | open | SSX 3's Special FX (Flaming Head, Flaming Hands, Hand Flares, Flaming Board, Smoking Board). The outfit screen leaves them out until they are drawn, and a few pieces that also give off something show only their model. |
 | Remove the outfit bar | open | How much can be worn at once was limited by the PS2's memory, which is no issue on modern hardware. Take away the bar and the limit behind it. To check first: the game's animation code has room for 64 bones and shaped parts in all. |
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided. |
-| Choosing ubers | open | Riders do the two ubers SSX 3 gives each of them at the start for a grab; the game sells others. |
 | Reflections on riders | open | The shine on boards and goggles, are left out. |
 | Boards coming off in hard crashes | open | Crashing onto rock throws the board clear in the game. Here the rider keeps it. |
 | Knocking things over | open | In the game some signs, snowmen and barriers give way, and glass breaks. Here the first stand firm and the second lets riders through. |
 | Keeping best times | open | They last until you leave the event. The lobby's Leaderboard entry needs them saved. |
 | The camera's course zones | open | The few that switch the camera on a course (one on R&B, one on Launch Time) aren't read yet. |
-| How good opponents are | open | They are as in the game's single events at its middle difficulty. The lobby has no choice for it yet. |
-| Riders' abilities | open | Everyone rides at level 1 of 11 in everything, as in a quick race of the game. Choosing or earning more is to be decided. |
 | Two players on one screen | open | The lobby lets a second one join; riding is for one so far. |
 
 ### Menus
@@ -72,6 +69,9 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Riders' abilities | Event settings > Rider abilities: level 1 to 11 in everything, the same for every player in the event, or By peak (as it is until it is changed), which gives players what the game gives computer riders: 1, 4 and 7 on the three peaks. |
+| How good opponents are | Event settings > Opponents ride: Easy, Medium or Hard, the game's own three. |
+| Choosing ubers | Outfits > Ubers: for each of the six grabs that have ubers, the second one can be any that the game sells, as on its own screen; the first is the rider's own. Kept and sent with the outfit. The cheat characters that have ubers of their own do those now. |
 | Wind | It pushes players where the game has it blow hard enough: at 40 km/h on parts of one backcountry course of peak 2 (DBC2) and at 14 on one of peak 3 (EBC3). Computer riders don't feel it, as in the game. |
 | SSX 3's own results screen | After the finish come the game's own screens: the place and the time, then the standings with Return to lobby, Restart and Quit (back to the SSX Online menu), alone, with computer riders and in a party, where the rest fills in as they arrive and the host restarts. Left out of the game's menu: Next event, Replay and Records. |
 | Choosing an outfit | The lobby's Outfits row opens SSX 3's equipment screen: its lists, names, pictures, rules and outfit bar, with the rider standing there and the board spinning. What is chosen is saved for each rider, worn in races and seen by the others in a party. Cheat characters have no other clothes and say so. |

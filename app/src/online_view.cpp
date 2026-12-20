@@ -31,8 +31,8 @@ std::string TimeText(double seconds) {
 }  // namespace
 
 OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId,
-                       std::string characterId, std::string outfit, std::vector<std::string> opponents, online::Party* party)
-    : device_(device), content_(std::move(content)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), outfit_(std::move(outfit)), party_(party), renderer_(device) {
+                       std::string characterId, std::string outfit, std::vector<std::string> opponents, online::Party* party, online::EventChoices choices)
+    : device_(device), content_(std::move(content)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), outfit_(std::move(outfit)), party_(party), choices_(std::move(choices)), renderer_(device) {
   if (party_) {
     for (const online::PartyMember& m : party_->Members()) {
       if (m.races && m.id != party_->Me()) others_.push_back({.id = m.id, .name = m.name, .characterId = m.characterId, .outfit = m.outfit});
@@ -303,7 +303,7 @@ void OnlineView::StartRace() {
     const auto [at, along] = StartOf(other.Computer() ? setups.size() : place(other.id), count);
     setups.push_back({other.moves, at, along, other.Computer() ? online::MovedBy::Computer : online::MovedBy::Elsewhere});
   }
-  riders_ = style_->NewRiders(ground_, route_, courseId_, setups);
+  riders_ = style_->NewRiders(ground_, route_, courseId_, setups, choices_);
   before_ = shown_ = Me();
   stepsDue_ = 0.0;
   steps_ = 0;

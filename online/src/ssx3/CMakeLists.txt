@@ -18,6 +18,7 @@ add_library(ssx_online_ssx3 STATIC
   sounds.cpp
   stage.cpp
   style.cpp
+  ubers.cpp
   wardrobe.cpp
   words.cpp
   world_file.cpp

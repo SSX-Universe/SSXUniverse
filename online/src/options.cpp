@@ -1,0 +1,36 @@
+#include "ssx/online/options.h"
+
+#include <algorithm>
+
+namespace ssx::online {
+namespace {
+
+bool Plain(std::string_view word) {
+  return !word.empty() && std::all_of(word.begin(), word.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
+}
+
+}  // namespace
+
+std::string WriteChoices(const EventChoices& choices) {
+  std::string text;
+  for (const auto& [key, choice] : choices) {
+    const std::string next = key + "=" + choice + ";";
+    if (Plain(key) && Plain(choice) && text.size() + next.size() <= kLongestChoices) text += next;
+  }
+  return text;
+}
+
+EventChoices ReadChoices(std::string_view text) {
+  EventChoices choices;
+  text = text.substr(0, kLongestChoices);
+  while (!text.empty()) {
+    const std::string_view one = text.substr(0, text.find(';'));
+    text.remove_prefix(std::min(one.size() + 1, text.size()));
+    const size_t is = one.find('=');
+    if (is == std::string_view::npos || !Plain(one.substr(0, is)) || !Plain(one.substr(is + 1))) continue;
+    choices[std::string(one.substr(0, is))] = one.substr(is + 1);
+  }
+  return choices;
+}
+
+}  // namespace ssx::online

@@ -1,5 +1,7 @@
 #include "stage.h"
 
+#include "ubers.h"
+
 #include "ai/airpredictor.h"
 #include "replay/replaycache.h"
 #include "ai/computer.h"
@@ -340,8 +342,8 @@ void Stage::Enter() const {
 Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, Vec3 start, Vec3 direction, bool filmed)
     : Stage(ground, route, {}, std::array<StageRider, 1>{StageRider{nullptr, start, direction}}, "", filmed) {}
 
-Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, const std::string& controls, bool filmed)
-    : set_(std::make_unique<Set>(ground)), app_(&set_->app) {
+Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, const std::string& controls, bool filmed, const StageRules& rules)
+    : rules_(rules), set_(std::make_unique<Set>(ground)), app_(&set_->app) {
   riders = riders.first(std::min(riders.size(), kMostRiders));
   for (const StageRider& r : riders) {
     if (!moves_) moves_ = r.moves;
@@ -360,6 +362,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
 
   app_->Location = LocationOf(courseId);
   app_->Current = -1;
+  app_->Difficulty = rules.difficulty;
   for (auto& feelings : app_->Aggression) std::fill(std::begin(feelings), std::end(feelings), game::tBERelationDB{game::kAGG_NEUTRAL, game::kAGG_NONE, 0});
   s.ai.RaceRankType = game::AI_RR_DistToFinish;
   s.ai.CountdownTicksLeft = 180;
@@ -444,11 +447,17 @@ void Stage::Add(const StageRider& setup, bool filmed) {
   const RiderMoves& moves = *me.setup.moves;
 
   const Build& build = moves.Who();
-  constexpr signed char kLevel = 1;  // of 11 in everything, as riders are without a career behind them
   me.size = build.size;
   app_->Build[index] = {.CharacterID = build.who, .Scale = build.size, .IsGoofy = build.goofy, .Weight = build.weight,
-                        .Stats = {kLevel, kLevel, kLevel, kLevel, kLevel, kLevel, kLevel}};
+                        .Stats = {}};
+  // As cComputer::setAttributeLevels, unless something else was chosen for the players.
+  const game::eBEPeakID peak = game::cBENewRaceInterface().getLocationPeak();
+  const int byPeak = peak == game::kPEAK_3 ? 7 : peak == game::kPEAK_2 ? 4 : 1;
+  game::cBEStatInterface().setStatLevel(index, setup.by != MovedBy::Computer && rules_.abilities > 0 ? rules_.abilities : byPeak);
   game::initDefaultUberVariants(game::cBELibrary::getCharacterID(index), &app_->UberChoices[index]);
+  for (const int grab : UberGrabs()) {
+    if (const int chosen = build.ubers.second[static_cast<size_t>(grab)]; IsUber(grab, chosen)) app_->UberChoices[index].Slots[grab].UberVar[1] = static_cast<unsigned char>(chosen);
+  }
 
   game::cComputer* computer = nullptr;
   if (setup.by == MovedBy::Computer) {

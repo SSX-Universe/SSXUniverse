@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <format>
 
@@ -203,8 +204,8 @@ private:
 
 class Ssx3Riders final : public online::Riders {
 public:
-  Ssx3Riders(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, const std::string& controls)
-      : setups_(riders.begin(), riders.end()), stage_(ground, route, courseId, riders, controls) {
+  Ssx3Riders(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, const std::string& controls, const StageRules& rules)
+      : setups_(riders.begin(), riders.end()), stage_(ground, route, courseId, riders, controls, true, rules) {
     stage_.Enter();
     if (stage_.Camera()) stage_.Camera()->update();
     shown_.reserve(stage_.Count());
@@ -288,7 +289,7 @@ public:
     return true;
   }
   std::unique_ptr<online::Riders> NewRiders(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId,
-                                            std::span<const online::RiderSetup> riders) const override {
+                                            std::span<const online::RiderSetup> riders, const online::EventChoices& choices) const override {
     std::vector<StageRider> all;
     for (const online::RiderSetup& r : riders) {
       // Moves of this game are RiderMoves: its content makes no others.
@@ -297,10 +298,29 @@ public:
     }
     std::vector<u8> controls;
     if (!filesDir_.empty()) (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/CONFIG/INPUT.MAP"), controls);
-    return std::make_unique<Ssx3Riders>(ground, route, courseId, all, std::string(controls.begin(), controls.end()));
+    return std::make_unique<Ssx3Riders>(ground, route, courseId, all, std::string(controls.begin(), controls.end()), RulesFrom(choices));
+  }
+
+  std::vector<online::EventOption> Options() const override {
+    online::EventOption abilities{.key = kAbilities, .name = "Rider abilities", .choices = {{kByPeak, "By peak"}}, .standard = kByPeak};
+    for (int i = 1; i <= kMostAbility; ++i) abilities.choices.push_back({std::to_string(i), std::format("Level {} of {}", i, kMostAbility)});
+    return {std::move(abilities),
+            {.key = kDifficulty, .name = "Opponents ride", .choices = {{"0", "Easy"}, {"1", "Medium"}, {"2", "Hard"}}, .standard = "1", .forOpponents = true}};
   }
 
 private:
+  static constexpr const char *kAbilities = "abilities", *kDifficulty = "difficulty", *kByPeak = "peak";
+  static constexpr int kMostAbility = 11;
+  static StageRules RulesFrom(const online::EventChoices& choices) {
+    const auto number = [&](const char* key, int low, int high, int standard) {
+      const auto found = choices.find(key);
+      int n = standard;
+      if (found != choices.end()) (void)std::from_chars(found->second.data(), found->second.data() + found->second.size(), n);
+      return n >= low && n <= high ? n : standard;
+    };
+    return {.abilities = number(kAbilities, 1, kMostAbility, 0), .difficulty = number(kDifficulty, 0, 2, 1)};
+  }
+
   std::string filesDir_;
 };
 

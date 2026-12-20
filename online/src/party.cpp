@@ -140,7 +140,8 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       PartyEvent event;
       event.playId = r.Text();
       event.courseId = r.Text();
-      if (!fromHost || !r.Ok() || event.playId.size() > kLongestId || event.courseId.size() > kLongestId) return;
+      event.choices = r.Text();
+      if (!fromHost || !r.Ok() || event.choices.size() > kLongestChoices || event.playId.size() > kLongestId || event.courseId.size() > kLongestId) return;
       if (event != event_) {
         for (PartyMember& m : members_) m.ready = m.ready && m.id == from;
         ready_ = false;
@@ -243,6 +244,7 @@ void Party::SendEvent(net::PlayerId to) {
   w.U8(kEvent);
   w.Text(event_.playId);
   w.Text(event_.courseId);
+  w.Text(event_.choices);
   session_.Send(to, out, Delivery::Reliable);
 }
 

@@ -4,6 +4,7 @@
 #include "bytes.h"
 #include "outfit.h"
 #include "program.h"
+#include "ubers.h"
 #include "rider_model.h"
 #include "wardrobe.h"
 #include "ssx/core/log.h"
@@ -115,6 +116,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   if (!who) return fail(std::format("SSX 3 has no rider {}", key));
   out.name = who->name;
 
+  const UberChoices ubers = TakeUbers(wear);
   std::optional<Clothes> clothes;
   if (!ReadClothes(filesDir, who->id, wear, clothes)) return fail("the riders' outfits can't be read");
   const OutfitFiles outfit = clothes->Files();
@@ -139,7 +141,9 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   std::vector<u8> program;
   (void)platform::ReadFile(platform::JoinPath(filesDir, kProgram), program);
   out.figure = std::move(model.figure);
-  auto moves = std::make_shared<RiderMoves>(std::move(motion), program, std::move(model.skeleton), BuildOf(filesDir, who->id));
+  Build build = BuildOf(filesDir, who->id);
+  build.ubers = ubers;
+  auto moves = std::make_shared<RiderMoves>(std::move(motion), program, std::move(model.skeleton), build);
   if (moves->Clips() == 0) return fail("the riders' animations are damaged");
   out.moves = std::move(moves);
   return online::ValidFigure(out.figure, error);
@@ -153,6 +157,7 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
   const games::ssx3::EventCharacter* who = Find(key);
   std::optional<Clothes> clothes;
   if (!who) return fail(std::format("SSX 3 has no rider {}", key));
+  const UberChoices ubers = TakeUbers(outfit);
   if (!ReadClothes(filesDir, who->id, outfit, clothes)) return fail("The riders' outfits can't be read.");
   if (!clothes->HasChoice()) return fail(std::format("{} has no other clothes to wear.", who->name));
   // cBEBoltInterface::getIconFile
@@ -173,7 +178,7 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
   } else {
     log::Warn("SSX 3: the pictures of {}'s clothes can't be read", who->name);
   }
-  return MakeWardrobe(std::move(*clothes), filesDir, std::move(pictures), names);
+  return MakeWardrobe(std::move(*clothes), who->id, ubers, filesDir, std::move(pictures), names);
 }
 
 std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& rider, const online::LightAround& light, std::string* error) {

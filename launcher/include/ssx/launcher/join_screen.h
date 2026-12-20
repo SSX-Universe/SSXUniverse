@@ -5,6 +5,7 @@
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,7 @@ struct PartyView {
   int most = 0;             // players there is room for
   std::string address;      // for the host to give to the others; while connecting, where to
   std::string gameId, courseId;  // what the host chose
+  std::map<std::string, std::string> choices;  // of the game's event options
   std::vector<PartyPlayer> players;
 };
 

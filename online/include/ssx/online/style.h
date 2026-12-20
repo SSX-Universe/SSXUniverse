@@ -3,6 +3,7 @@
 #include "ssx/online/figure.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/online/ground.h"
+#include "ssx/online/options.h"
 #include "ssx/online/placement.h"
 #include "ssx/online/race.h"
 #include "ssx/online/route.h"
@@ -119,9 +120,12 @@ public:
   virtual double StepSeconds() const = 0;
   // How long riders wait at the start of a race before they may go.
   virtual double StartSeconds() const = 0;
+  // What players can choose about its events. The menus ask before a game's files are known.
+  virtual std::vector<EventOption> Options() const { return {}; }
   // Moves of another game are for a style to leave alone. `ground` and `route` must outlive the riders. `courseId` is there
   // for what a game has to say about one of its own courses. The first player is who the camera follows.
-  virtual std::unique_ptr<Riders> NewRiders(const Ground& ground, const CourseRoute& route, std::string_view courseId, std::span<const RiderSetup> riders) const = 0;
+  virtual std::unique_ptr<Riders> NewRiders(const Ground& ground, const CourseRoute& route, std::string_view courseId, std::span<const RiderSetup> riders,
+                                             const EventChoices& choices) const = 0;
   std::unique_ptr<Rider> NewRider(const Ground& ground, const CourseRoute& route, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const;
   // What its races show over the picture. Null (with `error`) if it can't be read; races then show something plain.
   virtual std::unique_ptr<Hud> LoadHud(std::string* error) const = 0;

@@ -180,9 +180,9 @@ public:
     bool isFirstTimeWC(int) const { return false; }
     bool getUseDualShock(int) const { return false; }
     int getRiderCharID(int rider) const;
-    int getRiderCheatCharID(int) const { return 0; }
+    int getRiderCheatCharID(int rider) const;
     static bool isMissionMan(int) { return false; }
-    int getDifficultyLevel(bool) const { return 1; } // as it begins in the game (cBEProfileLib::RaceDifficulty)
+    int getDifficultyLevel(bool) const; // cBEProfileLib::RaceDifficulty: 0 to 2
 };
 
 class cBECharacterInterface : public cBEInterface {
@@ -262,7 +262,7 @@ struct tBEGrabPointsDB {
 struct cBELibrary {
     static int getProfileIndex(int) { return 0; }
     static int getCharacterID(int rider);
-    static int getCheatCharacterID(int) { return 0; }
+    static int getCheatCharacterID(int rider); // 0 for the ten who are none
     static tBEGrabPointsDB grabPointsDB[85];
     static tBEStatDefault statDefault[10];
 };
@@ -609,6 +609,7 @@ public:
         bool Known;
         float Speed, Rotation;
     } Wind[PORT_MAX_RIDERS];
+    int Difficulty;
     int Current; // whose turn it is in the step
     // Who was punched in this step and is moved by another machine, which has to be told.
     struct tBlow {

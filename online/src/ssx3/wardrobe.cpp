@@ -1,5 +1,6 @@
 #include "wardrobe.h"
 
+#include "ubers.h"
 #include "words.h"
 
 #include "common.h"
@@ -22,8 +23,8 @@ constexpr i32 kBoards = 3;           // the list in which the board comes into t
 
 class Equipment final : public online::Wardrobe {
 public:
-  Equipment(Clothes clothes, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& names)
-      : clothes_(std::move(clothes)), pictures_(std::move(pictures)) {
+  Equipment(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& names)
+      : clothes_(std::move(clothes)), rider_(rider), ubers_(ubers), pictures_(std::move(pictures)) {
     const Words words(filesDir);
     for (const Piece& p : clothes_.Pieces()) {
       if (!p.IsList() || lists_.contains(p.id)) continue;
@@ -35,6 +36,7 @@ public:
 
   // cFEStateCharEquip::buildItemList
   std::vector<Entry> List(i32 id) const override {
+    if (id >= kUbers) return ListUbers(id);
     std::vector<const Piece*> found;
     for (const Piece& p : clothes_.Pieces()) {
       if (p.list == id && !p.name.empty() && (p.IsList() ? HasAny(p.id, 0) : p.CanBeChosen())) found.push_back(&p);
@@ -57,14 +59,16 @@ public:
       e.takes = static_cast<float>(then.Weight() - weight) / static_cast<float>(Clothes::kMostWeight - kLeastWeight);
       if (const auto icon = icons_.find(p->icon); icon != icons_.end()) e.picture = icon->second;
     }
+    if (id == kTop) entries.push_back({.id = kUbers, .name = "Ubers", .opens = true});
     return entries;
   }
 
   bool Press(i32 id) override {
+    if (id >= kUbers) return ChooseUber(id);
     const Piece* p = clothes_.Find(id);
     if (!p || !p->CanBeChosen()) return false;
     Clothes then = clothes_;
-    if (!then.Wear(id, !p->worn) || then.Weight() > Clothes::kMostWeight || then.Text().size() > kLongestOutfit) return false;
+    if (!then.Wear(id, !p->worn) || then.Weight() > Clothes::kMostWeight || then.Text().size() + UbersText(ubers_).size() > kLongestOutfit) return false;
     clothes_ = std::move(then);
     return true;
   }
@@ -73,9 +77,35 @@ public:
     return std::clamp(static_cast<float>(clothes_.Weight() - kLeastWeight) / static_cast<float>(Clothes::kMostWeight - kLeastWeight), 0.0f, 1.0f);
   }
   const std::vector<Image>& Pictures() const override { return pictures_; }
-  std::string Outfit() const override { return clothes_.Text(); }
+  std::string Outfit() const override { return clothes_.Text() + UbersText(ubers_); }
 
 private:
+  // After all the table's numbers: the list of grabs, then each grab's list, then the ubers in those, a hundred apart.
+  static constexpr i32 kUbers = 1 << 16, kGrabs = kUbers + 1, kInGrabs = kUbers + 1000, kApart = 100;
+
+  std::vector<Entry> ListUbers(i32 id) const {
+    std::vector<Entry> entries;
+    for (const int grab : UberGrabs()) {
+      if (id == kUbers) entries.push_back({.id = kGrabs + grab, .name = GrabName(grab), .opens = true});
+      if (id != kGrabs + grab) continue;
+      const int chosen = ChosenUber(rider_, ubers_, grab);
+      for (const UberName& uber : UbersFor(grab)) {
+        entries.push_back({.id = kInGrabs + grab * kApart + uber.variant, .name = uber.name, .worn = uber.variant == chosen});
+      }
+    }
+    return entries;
+  }
+  bool ChooseUber(i32 id) {
+    const int grab = (id - kInGrabs) / kApart, variant = (id - kInGrabs) % kApart;
+    if (id < kInGrabs || !IsUber(grab, variant) || ChosenUber(rider_, ubers_, grab) == variant) return false;
+    UberChoices then = ubers_;
+    then.second[static_cast<size_t>(grab)] = -1;
+    if (ChosenUber(rider_, then, grab) != variant) then.second[static_cast<size_t>(grab)] = static_cast<i8>(variant);
+    if (clothes_.Text().size() + UbersText(then).size() > kLongestOutfit) return false;
+    ubers_ = then;
+    return true;
+  }
+
   bool HasAny(i32 list, int depth) const {
     constexpr int kDeepest = 8;
     return depth < kDeepest && std::any_of(clothes_.Pieces().begin(), clothes_.Pieces().end(), [&](const Piece& p) {
@@ -84,6 +114,8 @@ private:
   }
 
   Clothes clothes_;
+  int rider_;
+  UberChoices ubers_;
   std::map<i32, std::string> lists_;
   std::map<std::string, i32> icons_;
   std::vector<Image> pictures_;
@@ -223,8 +255,8 @@ private:
 
 }  // namespace
 
-std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& pictureNames) {
-  return std::make_unique<Equipment>(std::move(clothes), filesDir, std::move(pictures), pictureNames);
+std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& pictureNames) {
+  return std::make_unique<Equipment>(std::move(clothes), rider, ubers, filesDir, std::move(pictures), pictureNames);
 }
 
 std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::span<const u8> program, const online::LightAround& light) {

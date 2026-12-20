@@ -8,7 +8,9 @@
 #include "ssx/ui/theme.h"
 
 #include <array>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ssx::launcher {
@@ -33,11 +35,20 @@ struct LobbyCharacter {
   bool operator==(const LobbyCharacter&) const = default;
 };
 
+// Something to choose about events that are played as a game, which only that game knows the meaning of.
+struct LobbyOption {
+  std::string key, name;
+  std::vector<std::pair<std::string, std::string>> choices;  // id and name
+  std::string standard;
+  bool forOpponents = false;  // only matters with computer riders
+};
+
 struct LobbyGame {
   std::string id;    // game id, e.g. "ssx3"
   std::string name;  // shown to the player
   std::vector<LobbyMap> maps;
   std::vector<LobbyCharacter> characters;
+  std::vector<LobbyOption> options;
   // Lists that are numbered stand-ins (the game gave none); the screen says so.
   bool placeholderMaps = false;
   bool placeholderCharacters = false;
@@ -55,6 +66,7 @@ struct GameEventLists {
   std::string gameId;
   std::vector<LobbyMap> maps;
   std::vector<LobbyCharacter> characters;
+  std::vector<LobbyOption> options = {};
 };
 
 // The lobby's content: every installed game, with the lists its module gave and numbered
@@ -62,7 +74,7 @@ struct GameEventLists {
 // without one they are dropped.
 LobbyContent BuildLobbyContent(const std::vector<GameEntry>& entries, const std::vector<GameEventLists>& lists);
 
-// Event settings every SSX game shares. Game-specific ones arrive with the host API.
+// Event settings every SSX game shares; the others are each game's LobbyOptions.
 enum class EventType { Race, Freestyle, Count };
 const char* EventTypeName(EventType type);
 inline constexpr int kMaxOpponents = 5;
@@ -155,6 +167,8 @@ public:
   // Devices the app should claim for guests (InputMapper::SetClaimedSources).
   std::vector<ui::InputSource> GuestSources() const;
   const EventSettings& Settings() const { return settings_; }
+  // What was chosen of the current game's options; nothing for those that are as the game has them.
+  std::map<std::string, std::string> Choices() const;
   bool InEventSettings() const { return panel_ == Panel::EventSettings; }
   bool MapPickerOpen() const { return panel_ == Panel::MapPicker; }
   bool CharacterPickerOpen() const { return panel_ == Panel::CharacterPicker; }
@@ -166,6 +180,7 @@ public:
   static ui::WidgetId StartId();
   static ui::WidgetId CloseId();
   static ui::WidgetId SettingsDoneId();
+  static ui::WidgetId OptionId(const std::string& key);
   static ui::WidgetId MapTabId(int tab);
   static ui::WidgetId MapEntryId(int index);
   static ui::WidgetId CharacterTabId(int tab);
@@ -211,6 +226,9 @@ private:
   int game_ = 0;
   MapChoice map_;
   EventSettings settings_;
+  std::map<std::string, std::map<std::string, std::string>> choices_;  // by game and option
+  std::vector<const LobbyOption*> Options() const;  // that matter in this kind of event
+  std::string EventSummary() const;
   std::array<LobbySeat, kMaxLocalPlayers> seats_{};
   ui::InputSource hostSource_ = ui::kNoInputSource;
   Panel panel_ = Panel::None;

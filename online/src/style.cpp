@@ -20,7 +20,7 @@ Placement Between(const Placement& from, const Placement& to, float part) {
 
 std::unique_ptr<Rider> Style::NewRider(const Ground& ground, const CourseRoute& route, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const {
   const RiderSetup setup{std::move(moves), start, direction};
-  return std::make_unique<Rider>(NewRiders(ground, route, {}, {&setup, 1}));
+  return std::make_unique<Rider>(NewRiders(ground, route, {}, {&setup, 1}, {}));
 }
 
 RiderState Between(const RiderState& from, const RiderState& to, float part) {

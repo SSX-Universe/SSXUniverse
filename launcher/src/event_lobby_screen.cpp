@@ -106,6 +106,7 @@ LobbyContent BuildLobbyContent(const std::vector<GameEntry>& entries, const std:
       if (l.gameId != e.id) continue;
       g.maps = l.maps;
       g.characters = l.characters;
+      g.options = l.options;
       for (LobbyMap& m : g.maps) resolve(m.image);
       for (LobbyCharacter& c : g.characters) resolve(c.image);
     }
@@ -142,6 +143,7 @@ ui::WidgetId EventLobbyScreen::ItemId(Item item) { return ui::HashId("lobby_item
 ui::WidgetId EventLobbyScreen::StartId() { return ui::HashId("lobby_start"); }
 ui::WidgetId EventLobbyScreen::CloseId() { return ui::HashId("lobby_close"); }
 ui::WidgetId EventLobbyScreen::SettingsDoneId() { return ui::HashId("lobby_settings_done"); }
+ui::WidgetId EventLobbyScreen::OptionId(const std::string& key) { return ui::HashId("lobby_option_" + key); }
 ui::WidgetId EventLobbyScreen::MapTabId(int tab) { return ui::HashId("lobby_map_tab", tab); }
 ui::WidgetId EventLobbyScreen::MapEntryId(int index) { return ui::HashId("lobby_map_entry", index); }
 ui::WidgetId EventLobbyScreen::CharacterTabId(int tab) { return ui::HashId("lobby_character_tab", tab); }
@@ -193,8 +195,41 @@ void EventLobbyScreen::SetParty(const PartyView& party) {
     if (content_.games[static_cast<size_t>(i)].id != party.gameId) continue;
     game_ = i;
     hasEvent_ = PickMap(party.courseId);
+    choices_[party.gameId] = party.choices;
   }
   if (!hasEvent_) ready_ = false;
+}
+
+std::vector<const LobbyOption*> EventLobbyScreen::Options() const {
+  std::vector<const LobbyOption*> options;
+  const LobbyGame* game = CurrentGame();
+  for (size_t i = 0; game && i < game->options.size(); ++i) {
+    if (kind_ == LobbyKind::SingleEvent || !game->options[i].forOpponents) options.push_back(&game->options[i]);
+  }
+  return options;
+}
+
+std::map<std::string, std::string> EventLobbyScreen::Choices() const {
+  const LobbyGame* game = CurrentGame();
+  const auto found = game ? choices_.find(game->id) : choices_.end();
+  return found != choices_.end() ? found->second : std::map<std::string, std::string>{};
+}
+
+std::string EventLobbyScreen::EventSummary() const {
+  if (kind_ == LobbyKind::SingleEvent) {
+    return settings_.opponents == 0 ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
+                                    : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, settings_.opponents, settings_.opponents == 1 ? "" : "s");
+  }
+  // For those who can't look it up in the event settings: what isn't as usual.
+  std::string summary = "Race";
+  const auto chosen = Choices();
+  for (const LobbyOption* o : Options()) {
+    const auto mine = chosen.find(o->key);
+    for (const auto& [id, name] : o->choices) {
+      if (mine != chosen.end() && mine->second == id && id != o->standard) summary += std::string(kDot) + name;
+    }
+  }
+  return summary;
 }
 
 bool EventLobbyScreen::CanPlay() const { return Follows() ? hasEvent_ : CurrentGame() && !MapContentId().empty(); }
@@ -497,12 +532,8 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   // What there is to wear is the game's; the app opens the outfit screen for it.
   if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Outfits), f.Row(3), "Outfits")) result.action = LobbyAction::Outfits;
 
-  const std::string summary = kind_ == LobbyKind::Online ? std::string("Race")
-                              : settings_.opponents == 0
-                                  ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
-                                  : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, settings_.opponents,
-                                                settings_.opponents == 1 ? "" : "s");
-  if (int only = 0; kind_ == LobbyKind::Online) {  // races are all there is so far
+  const std::string summary = EventSummary();
+  if (int only = 0; follows) {
     ui::OptionRow(ui, c, theme_, ItemId(Item::EventSettings), f.Row(4), "Event settings", only, {summary}, false);
   } else if (ui::ButtonRow(ui, c, theme_, ItemId(Item::EventSettings), f.Row(4), "Event settings", summary)) {
     OpenPanel(Panel::EventSettings);
@@ -538,12 +569,32 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     for (int i = 0; i < static_cast<int>(EventType::Count); ++i) v.push_back(EventTypeName(static_cast<EventType>(i)));
     return v;
   }();
-  int type = static_cast<int>(settings_.type);
-  if (ui::OptionRow(ui, c, theme_, first, f.Row(0), "Event", type, kTypes)) settings_.type = static_cast<EventType>(type);
-  ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(1), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
-  if (ui::ButtonRow(ui, c, theme_, SettingsDoneId(), f.Row(2), "Done")) ClosePanel();
-  detail::DrawNote(f, theme_, kMargin, kListTop + 3 * (kRowHeight + kRowGap) + 20,
-                   "More settings come from each game once it can run.");
+  int row = 0;
+  if (kind_ == LobbyKind::SingleEvent) {
+    int type = static_cast<int>(settings_.type);
+    if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) settings_.type = static_cast<EventType>(type);
+    ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
+  } else {  // races are all there is so far, and only between players
+    int only = 0;
+    ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", only, {EventTypeName(EventType::Race)});
+  }
+  for (const LobbyOption* o : Options()) {
+    auto& chosen = choices_[CurrentGame()->id];
+    const auto mine = chosen.find(o->key);
+    const std::string& now = mine != chosen.end() ? mine->second : o->standard;
+    std::vector<std::string> names;
+    int index = 0;
+    for (const auto& [id, name] : o->choices) {
+      if (id == now) index = static_cast<int>(names.size());
+      names.push_back(name);
+    }
+    const bool matters = !o->forOpponents || settings_.opponents > 0;
+    if (!ui::OptionRow(ui, c, theme_, OptionId(o->key), f.Row(row++), o->name, index, names, matters)) continue;
+    const std::string& id = o->choices[static_cast<size_t>(index)].first;
+    if (id == o->standard) chosen.erase(o->key);
+    else chosen[o->key] = id;
+  }
+  if (ui::ButtonRow(ui, c, theme_, SettingsDoneId(), f.Row(row++), "Done")) ClosePanel();
 
   ui.LinkNav(SettingsDoneId(), ui::NavDirection::Down, StartId());
   ui.LinkNav(StartId(), ui::NavDirection::Up, SettingsDoneId());
