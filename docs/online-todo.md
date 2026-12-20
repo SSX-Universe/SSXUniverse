@@ -52,6 +52,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Hearing the others | open | Other riders make no sound yet. |
 | Finding each other without addresses | open | Parties on the same network could be listed by themselves; over the internet it takes the official server. |
 | A username without a keyboard | open | Online Play asks for one, and a controller alone can't type it yet. |
+| How well computer riders do | open | Asked for by the owner: settings for the computer riders' difficulty in SSX Online. Single Event has Easy, Medium and Hard ("Opponents ride") so far; more steps or harder ones are to be agreed. |
 | Computer riders in a party | open | They race in Single Event only; in a party the host would have to ride them and send them to the others. |
 | Two players of one machine in a party | open | Comes with two players on one screen. |
 | Event types | open | Race first, then the others SSX 3 has. |

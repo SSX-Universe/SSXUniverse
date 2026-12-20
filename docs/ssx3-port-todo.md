@@ -24,6 +24,7 @@ and once checked in the game it moves to "Done" at the bottom. SSX Online and th
 | Mods | Bolt outfits saved so that added items don't change them | open | Asked for by the owner, for mod support: a saved outfit must stay the same when mods put more items in the list. Not looked at yet; if the save holds list positions, it needs a lasting id per item, and old saves carried over. |
 | Improvements | Photo mode | open | Asked for by the owner. What it needs (free camera, hiding the HUD, saving a picture) is to be agreed. |
 | Rendering | Shadows on props | open | Not a gap: on the PS2 only the ground (cPS2BezierMan) takes the riders' shadows, models never do. It would be an enhancement, and would need to leave out what is above the rider. |
+| Settings | Harder computer riders | open | Asked for by the owner: options among SSX 3's per-game settings for computer riders harder than the game's own hard. |
 
 ### Performance and memory
 
