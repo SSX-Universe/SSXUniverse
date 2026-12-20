@@ -1,5 +1,6 @@
 // Holds our riding against the game's own, from rides the hosted game wrote down (record_ride in
-// games/ssx3/port/game/tick.cpp: keep the two in step).
+// games/ssx3/port/game/tick.cpp: keep the two in step). With what record_view wrote of the same race beside it, named after
+// the ride with ".view" added, our camera too.
 #include "riding.h"
 #include "surfaces.h"
 #include "ssx/core/log.h"
@@ -67,6 +68,71 @@ struct Spread {
     return text;
   }
 };
+
+// The same race's camera (record_view), held against ours following the recorded rider.
+void CheckCamera(const online::Ground& ground, const std::vector<Line>& ride, int count, const std::string& path) {
+  constexpr size_t kHips = 0;  // which bone
+  constexpr int kMotionCrash = 2, kMotionRail = 4, kControlFinish = 10, kSettles = 300;
+  std::vector<u8> bytes;
+  if (!platform::ReadFile(path, bytes)) return;
+  std::istringstream in(std::string(bytes.begin(), bytes.end()));
+  size_t cursor = 0;
+  RideCamera camera(ground);
+  Flight flight;
+  Filmed f;
+  f.riders = count;
+  Vec3 place, velocity;
+  Spread eyes[4], looks[4];  // by Filmed::Motion
+  int steps = 0, last = -1;
+  for (std::string text; std::getline(in, text);) {
+    std::istringstream line(text);
+    int tick = 0, motion = 0, control = 0, shapes = 0;
+    Vec3 eye, forward;
+    float skip = 0.0f;
+    line >> tick >> motion >> control >> eye.x >> eye.y >> eye.z >> forward.x >> forward.y >> forward.z >> skip >> shapes;
+    for (int i = 0; i < shapes * 4 + 40; ++i) line >> skip;
+    line >> shapes;
+    for (size_t i = 0; i < kHips * 7; ++i) line >> skip;
+    line >> f.hips.x >> f.hips.y >> f.hips.z;
+    if (!line) continue;
+    if (tick < last && eyes[0].all.size() > 600) break;  // its replay, with cameras we do not have
+    last = tick;
+    while (cursor < ride.size() && ride[cursor].tick < tick) ++cursor;
+    if (cursor == ride.size() || ride[cursor].tick != tick) continue;
+    const Riding::Body& b = ride[cursor].body;
+    const bool wasInAir = f.motion == Filmed::Motion::Air;
+    f.at = b.at, f.velocity = b.velocity, f.normal = b.normal, f.lastNormal = b.lastNormal, f.kind = b.kind;
+    f.boost = b.boost, f.crouch = b.crouch.value, f.lean = b.lean.value;
+    f.motion = motion == kMotionAir ? Filmed::Motion::Air : motion == kMotionRail ? Filmed::Motion::Rail : motion == kMotionCrash ? Filmed::Motion::Crash : Filmed::Motion::Ground;
+    const bool inAir = f.motion == Filmed::Motion::Air;
+    if (inAir && !wasInAir) {
+      place = b.at.offset, velocity = b.velocity;
+      flight.Start(place, velocity);
+      f.jump = JumpOf(b.velocity, b.normal);
+      f.pipeNormal = online::Normalised(Vec3{b.lastNormal.x, b.lastNormal.y, 0.0f});
+    } else if (inAir) {
+      flight.Step(ground, place, velocity);
+    }
+    SeeFlight(flight, f);
+    // The recorder runs after the riders have moved but before the camera follows, so it wrote down the last step's view.
+    if (steps >= kSettles) {
+      const Vec3 look = camera.Way(), theirs = online::Normalised(forward);
+      const size_t kind = static_cast<size_t>(f.motion);
+      eyes[kind].all.push_back(Length(camera.Eye() - eye));
+      looks[kind].all.push_back(Length(look - theirs) * 57.29578f);
+      log::Debug("  camera: step {}, motion {}, off by {:.1f} cm, {:.2f} degrees, {:.2f} of them up, ours {:.1f} from the hips, theirs {:.1f}", tick, motion, eyes[kind].all.back(),
+                 looks[kind].all.back(), (look.z - theirs.z) * 57.3f, Length(camera.Eye() - f.hips), Length(eye - f.hips));
+    }
+    ++steps;
+    if (control == kControlFinish) camera.Finish();
+    camera.Step(f);
+  }
+  const char* const names[] = {"on the ground", "in the air", "crashing", "on rails"};
+  for (size_t i = 0; i < 4; ++i) {
+    log::Info("  camera {}, {} steps, place (cm): {}", names[i], eyes[i].all.size(), eyes[i].Text());
+    log::Info("  camera {}, way it looks (degrees): {}", names[i], looks[i].Text());
+  }
+}
 
 }  // namespace
 
@@ -176,6 +242,7 @@ bool CheckRide(const online::Ground& ground, const std::string& path) {
   log::Info("  after up to a second on the ground, {} times, place (cm): {}", results[0].after.all.size(), results[0].after.Text());
   log::Info("  after up to a second in the air, {} times, place (cm): {}", results[1].after.all.size(), results[1].after.Text());
   log::Info("  hits: {} there and here ({} of them ending the same way), {} there only, {} here only", both, sameWay, onlyThere, onlyHere);
+  if (riders.contains(0)) CheckCamera(ground, riders[0], static_cast<int>(riders.size()), path + ".view");
   return !riders.empty();
 }
 

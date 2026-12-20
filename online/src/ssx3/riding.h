@@ -7,6 +7,7 @@
 // Not here yet: hitting each other, handplants, presses and grinds, boards that come off in a crash. A rider without a
 // figure has no animations, which time landings, bumps, crashes and grabs in the game; then those last about as long as
 // they do there, and nobody grabs.
+#include "ride_camera.h"
 #include "scoring.h"
 #include "ssx/online/style.h"
 
@@ -58,6 +59,7 @@ public:
   bool Landing() const { return landing_; }  // it is known where the flight ends
   bool Endless() const { return total_ > 60.0f; }
   float Left() const { return total_ - now_; }
+  float Flown() const { return now_; }
   Vec3 LandingNormal() const { return landNormal_; }
   Vec3 LandingVelocity() const { return landVelocity_; }
   u32 LandingPatch() const { return landPatch_; }
@@ -73,6 +75,10 @@ private:
   Vec3 landNormal_{0, 0, 1}, landVelocity_, landPlace_;
   u32 landPatch_ = 0;
 };
+
+// How hard somebody goes up who jumps like this (cRider::VerticalJump), and what a flight means to the camera.
+float JumpOf(online::Vec3 velocity, online::Vec3 normal);
+void SeeFlight(const Flight& flight, Filmed& out);
 
 class Riding final : public online::Rider {
 public:
@@ -226,6 +232,7 @@ private:
   void SteerCrash(bool pressed);
   void ToAir();
   void ToGround();
+  Filmed Seen() const;
   void Show();
   void Heard(u32 what) { noise_.happened |= what; }
   void ShowNoise(RideShow& show);
@@ -314,8 +321,9 @@ private:
   int goodAt_ = 0;
   float resetPart_ = 0.0f;
   bool putBack_ = false, askedBack_ = false;
-  Vec3 look_;  // which way the camera looks
-  bool snapCamera_ = true;
+  RideCamera camera_;
+  Vec3 pipeNormal_{1, 0, 0};  // out of the wall they last jumped off
+  float jumped_ = 0.0f;       // and how hard, cm/s
   const Balls* pose_ = nullptr;
   std::array<online::Ball, 10> balls_;  // the body, in metres
   online::Ball around_;

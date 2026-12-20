@@ -114,6 +114,7 @@ public:
   // What a piece of ground is like. Solid things that are ridden on come after the patches, and have no curve.
   const GroundPatch& Patch(u32 index) const { return index < patches_.size() ? patches_[index].from : solidGround_[index - patches_.size()]; }
   size_t Count() const { return patches_.size() + solidGround_.size(); }
+  size_t PatchCount() const { return patches_.size(); }  // without the things
   // Adds everything to ride on that the line from `start` to `end` meets to `hits`: one hit for each patch and each
   // triangle of a thing.
   void Hits(Vec3 start, Vec3 end, std::vector<GroundHit>& hits) const;

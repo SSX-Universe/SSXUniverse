@@ -37,7 +37,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | SSX 3's own results and pause screens | open | At the finish the HUD's banner shows the time; the game then opens a results screen. Start and Esc leave at once, where the game has a pause menu. |
 | Opponents | open | The lobby's Event settings offer up to five, but you race alone for now. |
 | Keeping best times | open | They last until you leave the event. The lobby's Leaderboard entry needs them saved. |
-| SSX 3's own camera | open | A plain camera follows for now. |
+| SSX 3's own camera | done | The game's code (`online/src/ssx3/game/camera`). Not in yet: the course zones that switch it (one on R&B), and handplants and bending rails, which the riding doesn't have. |
 | Handplants, board presses and grinds | open | What is left of SSX 3's tricks, and what they earn. Uber grinds on rails are among them. |
 | The small wobble while holding a grab or uber | open | The game shakes the arms and body a little on top of the grab. |
 | Cheers and sulks at the finish | open | Riders stop and stand at the finish without the game's reactions. |

@@ -15,7 +15,7 @@ What there is to build from:
 
 ## Decision
 
-**An engine of its own.** SSX Online runs in `online/`, a library of this project that draws through the renderer and the RHI like the launcher does, in the same window. It does not load, link or include a game's module. Code it needs from a game is ported: rewritten in this project's C++ on the online engine's own types, with the source files it came from named in a header comment, as with SSX-Library (ADR 0003). The game's source (the decomp, its prepared tree and `port.patch`) is only read for this, never changed, so nothing done for SSX Online can change or break the normal game.
+**An engine of its own.** SSX Online runs in `online/`, a library of this project that draws through the renderer and the RHI like the launcher does, in the same window. It does not load, link or include a game's module. Code it needs from a game is copied from that game's source into `online/src/<title>/game/` and changed only where it has to be to run there (see the amendment below). The game's source (the decomp, its prepared tree and `port.patch`) is only read for this, never changed, so nothing done for SSX Online can change or break the normal game.
 
 **A game joins in two ways**, both from its own folder, `online/src/<title>/` (the owner's choice: it is apart from that game's port in `games/<title>/`):
 
@@ -51,3 +51,11 @@ The engine only sees these through interfaces, and names no game. No game is its
 - Cheating is possible, as each machine is trusted about its own riders. That is accepted for games between people who know each other; a public server needs an answer first.
 - Joining over the internet needs a forwarded port on the host's side or a VPN, until there is a server.
 - The decomp has no licence file. Its owner, who is this project's owner, needs to state one compatible with GPL-3.0 before ported code is published (see `third_party/README.md`).
+
+## Amendment: copy, don't rewrite (2026-12-20, project owner)
+
+At first each part of SSX 3 was rewritten on the online engine's own types. The result was close but did not feel the same, and each difference had to be found by hand. The owner decided that SSX 3's systems in SSX Online are to be the game's own code, copied and changed only as needed: its camera first, then riding, controls and tricks, animation, scoring, HUD and sound. What was rewritten stays only until its copy replaces it.
+
+- A copy keeps the original's path, names and style, in a namespace and library of its own (`online/src/ssx3/game/README.md`). It still doesn't load, link or include the game's module, and the game's source still isn't changed for it.
+- The rest of the engine stays as decided: neutral types, no console units, and games that plug in through `Content` and `Style`. Copied code meets them only in small classes of ours.
+- The licence question above matters more now, as this is the decomp's code itself.

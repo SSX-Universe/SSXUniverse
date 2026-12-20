@@ -64,7 +64,7 @@ struct Riding::Figure {
 Riding::~Riding() = default;
 
 Riding::Riding(const online::Ground& ground, const online::CourseRoute& route, std::shared_ptr<const RiderMoves> moves, Vec3 start, Vec3 direction)
-    : ground_(ground), route_(route), line_(route.lines) {
+    : ground_(ground), route_(route), line_(route.lines), camera_(ground) {
   if (moves) {
     figure_ = std::make_unique<Figure>(std::move(moves));
     abilities_.size = figure_->moves->size;

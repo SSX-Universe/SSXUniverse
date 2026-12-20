@@ -822,9 +822,10 @@ void Riding::Jump(float strength) {
       b_.velocity = b_.velocity - change * std::clamp((speed / b_.topSpeed - 0.5f) / 0.2f, 0.0f, 1.0f);
     }
   }
+  Vec3 out = Normalised(Vec3{b_.lastNormal.x, b_.lastNormal.y, 0.0f});
+  if (out == Vec3{}) out = {1, 0, 0};
+  pipeNormal_ = out;
   if (std::abs(b_.lastNormal.z) < 0.05f) {  // off an upright wall: straight up, and clear of it
-    Vec3 out = Normalised(Vec3{b_.lastNormal.x, b_.lastNormal.y, 0.0f});
-    if (out == Vec3{}) out = {1, 0, 0};
     b_.velocity = Along(b_.velocity, out);
     b_.at.offset = b_.at.offset + out * 4.0f;
     if (b_.patch >= ground_.Count() || !ground_.Patch(b_.patch).lip) b_.velocity = b_.velocity * kMissedLip;
@@ -835,6 +836,7 @@ void Riding::Jump(float strength) {
     const float part = std::clamp((grounded - kMinHopTime) / (kMaxHopTime - kMinHopTime), 0.0f, 1.0f);
     b_.velocity = b_.velocity * (part + (1.0f - part) * kHopPenalty);
   }
+  jumped_ = JumpOf(b_.velocity, b_.normal);
 }
 
 // cRider::isChangeFakieGround: who slides backwards turns to ride the other way round.
@@ -906,7 +908,10 @@ void Riding::Steer(const Ask& input) {
     b_.control = Control::Finish;
     stopping_ = Length(b_.velocity) > 10.0f * kKmh || b_.normal.z < 0.8f ? Stopping::Brake : Stopping::Settle;
   }
-  if (input.phase == online::RidePhase::Finished) scoring_.Finish();
+  if (input.phase == online::RidePhase::Finished) {
+    scoring_.Finish();
+    camera_.Finish();
+  }
   const bool pressed = input.boost && !boostHeld_;
   boostHeld_ = input.boost;
   if (pressed && b_.boostBar <= 0.0f && (b_.control == Control::Cruise || b_.control == Control::WindUp || b_.control == Control::Bump || b_.control == Control::Rail)) Heard(RideNoise::NoBoost);
@@ -1092,7 +1097,7 @@ void Riding::PutAt(Vec3 place, Vec3 direction, float height) {
   const Surface& s = SurfaceOf(b_.kind);
   b_.depth1 = s.depth1 * abilities_.size;
   b_.depth3 = s.depth3 * abilities_.size;
-  snapCamera_ = true;
+  camera_.Snap();
   line_.Start(b_.at.offset * kMetres, b_.at.y);
   ResetBody();
 }
@@ -1229,7 +1234,28 @@ static online::Placement Fallen(const online::Placement& stood, float down, floa
   return p;
 }
 
-// What the picture needs, in metres. The camera is a plain one that follows; the game's own comes later.
+float JumpOf(Vec3 velocity, Vec3 normal) { return Dot(velocity, normal) * Length(Cross(Normalised(Cross(kUp, velocity)), normal)); }
+
+void SeeFlight(const Flight& flight, Filmed& out) {
+  out.landing = flight.Landing(), out.flight = flight.Whole(), out.flown = flight.Flown();
+  out.landNormal = flight.LandingNormal(), out.landVelocity = flight.LandingVelocity();
+}
+
+// What the camera goes by.
+Filmed Riding::Seen() const {
+  Filmed f;
+  Vec3 spine;
+  HipsNow(f.hips, spine);
+  f.at = b_.at, f.velocity = b_.velocity, f.normal = b_.normal, f.lastNormal = b_.lastNormal, f.pipeNormal = pipeNormal_;
+  f.kind = b_.kind;
+  f.motion = b_.motion == Motion::Air ? Filmed::Motion::Air : b_.motion == Motion::Rail ? Filmed::Motion::Rail : b_.motion == Motion::Crash ? Filmed::Motion::Crash : Filmed::Motion::Ground;
+  f.slides = f.motion == Filmed::Motion::Crash && FallNow() != RideNoise::Fall::None;
+  f.boost = b_.boost, f.crouch = b_.crouch.value, f.lean = b_.lean.value, f.jump = jumped_;
+  SeeFlight(flight_, f);
+  return f;
+}
+
+// What the picture needs, in metres.
 void Riding::Show() {
   state_.board = Root();
   // The board carves beside the rider's way and rolls onto its edge (cRider::doLeanPoseAdjust).
@@ -1258,24 +1284,8 @@ void Riding::Show() {
   state_.details = show;
   state_.fade = b_.control == Control::Reset ? 1.0f - std::abs(resetPart_ * 2.0f - 1.0f) : 0.0f;
 
-  Vec3 wanted = Length(b_.velocity) > 100.0f ? Normalised(b_.velocity) : b_.at.y;
-  wanted.z = std::clamp(wanted.z * (state_.inAir ? 0.5f : 1.0f) - 0.12f, -0.8f, 0.35f);
-  wanted = Normalised(wanted);
-  look_ = snapCamera_ ? wanted : Normalised(look_ + (wanted - look_) * 0.08f);
-  snapCamera_ = false;
-  online::CameraView& camera = state_.camera;
-  const Vec3 target = b_.at.offset * kMetres + kUp * 1.5f;
-  camera.position = target - look_ * 4.5f + kUp * 0.4f;
-  GroundHit hit;
-  if (ground_.Nearest(target, camera.position, 0.0f, hit) && Dot(camera.position - target, hit.normal) < 0.0f) {  // behind a wall
-    camera.position = hit.place + hit.normal * 0.3f;
-  }
-  if (ground_.Nearest(camera.position - kUp * 2.0f, camera.position + kUp * 6.0f, 0.25f, hit) && hit.normal.z > 0.0f) {
-    camera.position.z = std::max(camera.position.z, hit.place.z + 0.6f);
-  }
-  const Vec3 to = target + look_ * 2.0f - camera.position;
-  camera.yaw = std::atan2(to.y, to.x);
-  camera.pitch = std::atan2(to.z, std::hypot(to.x, to.y));
+  camera_.Step(Seen());
+  state_.camera = camera_.View();
 }
 
 // What the rider can be heard by (cGroundMotion::resolve). A rail, a fall and the air leave it as the ground had it.
