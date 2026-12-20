@@ -239,6 +239,7 @@ public:
     race.EventTimerTick = static_cast<int>(time * 60.0 + 1e-6);
     race.TimeMs = static_cast<int>(time * 1000.0 + 0.5);
     race.EndOfRaceTimer = v.endsIn > 0.0 ? static_cast<int>(std::min(v.endsIn, 3600.0) * 60.0 + 0.999) : 0;
+    race.TimeLimitTicks = v.limit > 0.0 ? static_cast<int>(std::min(v.limit, 360000.0) * 60.0 + 0.5) : 0;
     if (v.starts && clock_ < 0.0 && clock_ > -1.0 && v.clock >= 0.0) hud_->handleEvent(6, nullptr);  // GO
     clock_ = v.clock;
 

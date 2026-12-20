@@ -72,6 +72,8 @@ public:
   bool CanStart() const;
   // The host's: characters for computer riders, of which each race takes the event's number (PartyEvent::opponents).
   void SetComputers(std::vector<std::string> characters) { computers_ = std::move(characters); }
+  // How long the event may last (Style::TimeLimit), which every machine works out for itself.
+  void SetTimeLimit(std::optional<double> seconds) { limit_ = seconds; }
   void Start();  // the host's: a race with everybody who is there, also right after another
   static constexpr net::PlayerId kFirstComputer = net::kLastPlayerId + 1;  // their ids, one after the other
   static constexpr size_t kMostComputers = 8;
@@ -101,7 +103,7 @@ public:
   bool AllDone() const;  // everybody in it has finished, left or run out of time
   // When the race is over for those still in it, by Clock: kToFinish after the first finish. Nothing before that.
   std::optional<double> EndsAt() const;
-  bool Out(const PartyMember& m) const;  // didn't finish in time
+  bool Out(const PartyMember& m) const;  // didn't finish in time, or within the time limit
   // Who is in front: those who finished by their times, then the others by how far they have to go. Who left comes last.
   std::vector<const PartyMember*> Standings() const;
 
@@ -126,6 +128,7 @@ private:
   PartyEvent event_;
   std::string myCharacter_, myOutfit_;
   std::vector<std::string> computers_;
+  std::optional<double> limit_;
   bool ready_ = false, canPlay_ = false;
   u32 round_ = 0;
   double now_ = 0.0;

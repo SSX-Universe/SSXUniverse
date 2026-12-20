@@ -308,6 +308,9 @@ void OnlineView::StartRace() {
     setups.push_back({other.moves, at, along, other.Computer() ? online::MovedBy::Computer : online::MovedBy::Elsewhere});
   }
   riders_ = style_->NewRiders(ground_, route_, courseId_, setups, rules_);
+  limit_ = style_->TimeLimit(courseId_, rules_);
+  if (party_) party_->SetTimeLimit(limit_);
+  if (limit_) log::Info("SSX Online: {:.0f} seconds to ride", *limit_);
   watched_ = 0;
   before_ = shown_ = Me();
   stepsDue_ = 0.0;
@@ -415,8 +418,8 @@ void OnlineView::Ride(float dt) {
       log::Info("SSX Online: {} finished in {}", others_[i].name, TimeText(others_[i].race->Time()));
       if (others_[i].hosted) party_->Finish(others_[i].race->Time(), at.points, others_[i].id);
     }
-    // Out of time: who hasn't finished a minute after the first is done.
-    if (const std::optional<double> ends = EndsAt(); ends && race_ && race_->Clock() >= *ends) {
+    // Out of time: who hasn't finished a minute after the first is done, or within the event's limit.
+    if (const std::optional<double> ends = EndsAt(); race_ && ((ends && race_->Clock() >= *ends) || (limit_ && race_->Clock() >= *limit_))) {
       for (Other& other : others_) {
         if (other.race) other.race->Stop();
       }
@@ -757,6 +760,7 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
   view.phase = race_->Phase();
   view.starts = counted_;
   view.event = rules_.kind;
+  view.limit = limit_ ? *limit_ : -1.0;
   view.watching = watched_ != 0;
   view.clock = race_->Clock();
   if (const std::optional<double> ends = EndsAt(); ends && *ends > view.clock && (!party_ || !party_->AllDone())) view.endsIn = *ends - view.clock;

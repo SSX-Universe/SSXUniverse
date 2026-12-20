@@ -54,6 +54,7 @@ struct HudView {
   double best = 0.0;     // and the best so far, 0 for none
   bool watching = false;  // after the finish, somebody else still riding: the results wait
   double endsIn = -1.0;  // seconds until the race is over for who is still in it, once somebody has finished; below zero before
+  double limit = -1.0;   // how long the event lasts (Style::TimeLimit), below zero without a limit
   bool bestNow = false;  // whether this one beat an earlier one
   float distance = 0.0f, length = 0.0f;  // how far down the course they are, and how far that goes, in metres
   float speed = 0.0f;                    // m/s

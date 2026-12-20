@@ -191,6 +191,11 @@ SSX_TEST(PartiesChooseStartAndRaceTogether) {
   // The others have a minute from then, by the race's clock, and are out after it.
   CHECK(host.EndsAt() && b.EndsAt() && std::abs(*host.EndsAt() - (61.234 + Party::kToFinish)) < 1e-6);
   CHECK(!host.AllDone() && !host.Out(*host.Find(b.Me())));
+  // A time limit (Style::TimeLimit) that is over puts them out sooner; none, and it is the minute again.
+  host.SetTimeLimit(*host.Clock() - 0.1);
+  CHECK(host.Out(*host.Find(b.Me())) && !host.Out(*host.Find(a.Me())));
+  host.SetTimeLimit(std::nullopt);
+  CHECK(!host.Out(*host.Find(b.Me())));
   t.Run(*host.EndsAt() - *host.Clock() + 0.5);
   CHECK(host.Out(*host.Find(b.Me())) && host.Out(*host.Find(host.Me())) && !host.Out(*host.Find(a.Me())) && host.AllDone() && b.AllDone());
 

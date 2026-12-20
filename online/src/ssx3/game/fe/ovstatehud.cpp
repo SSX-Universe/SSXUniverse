@@ -523,8 +523,12 @@ void cOVStateHUD1P::onUpdate()
     if (timer) {
         mRenderFlags |= 4;
         int ticks;
-        bool countDown = false; // ONLINE: there are no time limits yet
+        // ONLINE: the event's limit is the style's (gameModeMan->uiTimeLimit, in ticks)
         ticks = HUDWorld->Race.getEventTimerTick();
+        bool countDown = HUDWorld->Race.TimeLimitTicks > 0;
+        if (countDown) {
+            ticks = HUDWorld->Race.TimeLimitTicks - ticks;
+        }
         if (ticks <= 0) {
             mTimeHour = 0;
             mTimeMin = 0;
@@ -544,8 +548,10 @@ void cOVStateHUD1P::onUpdate()
                 mTimeSecFrac = static_cast<int>((secs - whole) * 100.0f);
             }
             if (port_time_milliseconds()) { // PORT: the part of the second in thousandths, in every race
-                whole = HUDWorld->Race.TimeMs / 1000; // ONLINE: it is known exactly
-                mTimeSecFrac = HUDWorld->Race.TimeMs % 1000;
+                // ONLINE: it is known exactly
+                const int ms = countDown ? HUDWorld->Race.TimeLimitTicks * 50 / 3 - HUDWorld->Race.TimeMs : HUDWorld->Race.TimeMs;
+                whole = ms / 1000;
+                mTimeSecFrac = ms % 1000;
             }
             mTimeHour = whole / 3600;
             whole %= 3600;

@@ -11,6 +11,7 @@
 #include "ssx/online/route.h"
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -132,6 +133,12 @@ public:
   virtual double StepSeconds() const = 0;
   // How long riders wait at the start of a race before they may go.
   virtual double StartSeconds() const = 0;
+  // How long an event on a course may last, in seconds from the start, if the game has a limit: who hasn't finished by then
+  // is out, and its display can count down. The same on every machine, so it isn't sent.
+  virtual std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules) const {
+    (void)courseId, (void)rules;
+    return std::nullopt;
+  }
   // What players can choose about its events. The menus ask before a game's files are known.
   virtual std::vector<EventOption> Options() const { return {}; }
   // Moves of another game are for a style to leave alone. `ground` and `route` must outlive the riders. `courseId` is there

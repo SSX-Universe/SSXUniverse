@@ -15,6 +15,8 @@
 #include "camera/camera.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_shape.h"
+#include "ssx/games/ssx3/events.h"
+#include "ssx/online/content.h"
 #include "ssx/net/wire.h"
 #include "ssx/platform/filesystem.h"
 
@@ -351,6 +353,33 @@ public:
     std::vector<u8> controls;
     if (!filesDir_.empty()) (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/CONFIG/INPUT.MAP"), controls);
     return std::make_unique<Ssx3Riders>(ground, route, courseId, all, std::string(controls.begin(), controls.end()), RulesFrom(rules));
+  }
+
+  // The game's limits (cBENewRaceInterface::getTimeLimit, from cBELibrary::simDB in the player's program): for a slopestyle
+  // event on one of its slopestyle, big air, superpipe or backcountry courses, as in a single event (heat 3, else 1).
+  // Races, and the race courses that have none, last until the riders are down.
+  std::optional<double> TimeLimit(std::string_view courseId, const online::EventRules& rules) const override {
+    constexpr u32 kSimAt = 0x00440B38;  // NTSC-U (the decomp's symbol_addrs.txt); 30 rows of 8 shorts
+    constexpr size_t kRows = 30, kRow = 16;
+    const std::string_view code = courseId.substr(std::min(courseId.rfind('/') + 1, courseId.size()));
+    const auto& courses = games::ssx3::EventCourses();
+    const auto course = std::find_if(courses.begin(), courses.end(), [&](const games::ssx3::EventCourse& c) { return code == c.code; });
+    std::vector<u8> program;
+    if (rules.kind != online::EventKind::Slopestyle || online::ContentGame(courseId) != "ssx3" || course == courses.end() || code.empty() ||
+        !platform::ReadFile(platform::JoinPath(filesDir_, kProgram), program)) {
+      return std::nullopt;
+    }
+    const Bytes d(program);
+    const size_t at = InProgram(d, kSimAt, kRows * kRow);
+    const i32 location = static_cast<i32>(course - courses.begin());
+    for (const i32 heat : {3, 1}) {
+      for (size_t row = 0; at != 0 && row < kRows; ++row) {
+        const size_t r = at + row * kRow;
+        const i32 seconds = static_cast<i16>(d.U16(r + 14));
+        if (static_cast<i16>(d.U16(r)) == location && static_cast<i16>(d.U16(r + 2)) == heat && seconds > 0 && seconds <= 3600) return seconds;
+      }
+    }
+    return std::nullopt;
   }
 
   std::vector<online::EventOption> Options() const override {

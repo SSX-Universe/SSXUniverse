@@ -491,7 +491,7 @@ std::optional<double> Party::EndsAt() const {
 
 bool Party::Out(const PartyMember& m) const {
   const std::optional<double> ends = EndsAt(), now = Clock();
-  return m.races && m.here && !m.time && ends && now && *now >= *ends;
+  return m.races && m.here && !m.time && now && ((ends && *now >= *ends) || (limit_ && *now >= *limit_));
 }
 
 std::vector<const PartyMember*> Party::Standings() const {

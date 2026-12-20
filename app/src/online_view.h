@@ -151,6 +151,7 @@ private:
   std::pair<online::Vec3, online::Vec3> StartOf(size_t place, size_t count) const;
   online::Party* party_;
   online::EventRules rules_;
+  std::optional<double> limit_;  // how long the event may last (Style::TimeLimit)
   std::vector<Other> others_;
   std::vector<const online::RiderState*> othersHeard_;  // the others, for the sounds
   std::map<std::pair<std::string, std::string>, online::Character> otherCharacters_;  // by who and in what; the loader's

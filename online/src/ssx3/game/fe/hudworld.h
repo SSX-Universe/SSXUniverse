@@ -66,6 +66,7 @@ public:
     int EventTimerTick = 0, CountdownTicksLeft = 0;
     int TimeMs = 0; // the rider's, which is exact here
     int EndOfRaceTimer = 0; // ticks left for those still riding, once somebody has finished
+    int TimeLimitTicks = 0; // how long the event lasts; 0 for no limit
 };
 
 struct tBEOptionDB {
