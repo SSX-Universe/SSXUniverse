@@ -103,6 +103,7 @@ public:
 // Restores an instance that was hidden (PSP name). Size 0x1C.
 class cRestoreNode : public cInstanceNode {
 public:
+    virtual bool pose(t4Matrix*, float&) { return false; } // ONLINE: nothing is drawn of it
     cRestoreNode(tInstanceRecord* instance);
     virtual ~cRestoreNode();
     void expire(const bool runScript); // PSP vtable slot (empty on the PS2)
