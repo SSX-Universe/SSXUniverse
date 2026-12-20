@@ -88,6 +88,7 @@ struct Options {
   bool background = false;     // the window is never shown and never takes the focus (testing)
   bool mute = false;           // a running game plays no sound (testing)
   bool allGames = false;       // list the games whose work hasn't begun too (U toggles it)
+  bool label = false;          // the picture says what is running, to tell screenshots apart (testing)
   bool showFps = false;        // the frame-rate counter starts shown (F3 toggles it; testing)
   std::vector<std::pair<std::string, std::string>> gameOptions;  // passed to the game as its options (testing)
   int renderScale = 3;         // a running game's frame is drawn this many times its own size
@@ -134,6 +135,7 @@ void PrintUsage() {
       "  --mute                  a running game plays no sound\n"
       "  --all-games             list the games that aren't started yet (U toggles it)\n"
       "  --fps                   show the frame-rate counter (F3 toggles it)\n"
+      "  --label                 write on the picture what is running: the game itself, SSX Online or the launcher\n"
       "  --game-option=KEY=VAL   give the game this option, over its saved one (testing; e.g. SSX 3's\n"
       "                          quick_race=1 starts a race on Snow Jam at once)");
 }
@@ -237,6 +239,8 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.mute = true;
     } else if (arg == "--all-games") {
       opt.allGames = true;
+    } else if (arg == "--label") {
+      opt.label = true;
     } else if (arg == "--fps") {
       opt.showFps = true;
     } else if (StartsWith(arg, "--game-option=", v)) {
@@ -346,6 +350,15 @@ struct FpsCounter {
     canvas.DrawTextBaseline(font, px, Vec2(pad * 2.0f, pad + px * 0.85f), Color(0.6f, 1.0f, 0.6f, 1.0f), text);
   }
 };
+
+// --label: what the picture is of, bottom centre, for telling screenshots apart. Not localised, like the counter.
+void DrawLabel(render::Canvas& canvas, render::FontId font, Vec2 size, const std::string& text) {
+  if (font == render::kInvalidFont) return;
+  const float s = size.y / 1080.0f, px = 30.0f * s, pad = 10.0f * s;
+  const float w = canvas.MeasureText(font, px, text), x = (size.x - w) * 0.5f, y = size.y - px - pad * 2.0f;
+  canvas.FillRect(Rect(x - pad, y, w + pad * 2.0f, px + pad), Color(0.0f, 0.0f, 0.0f, 0.7f), 4.0f * s);
+  canvas.DrawTextBaseline(font, px, Vec2(x, y + px * 0.97f), Color(1.0f, 0.85f, 0.3f, 1.0f), text);
+}
 
 // Sleeps until `frameStart + 1/limit`. Sleeps coarsely, then yields for the last millisecond.
 void LimitFrameRate(double frameStart, int limit) {
@@ -923,7 +936,7 @@ int Run(Options opt) {
       game->SetFrameRateUnlimited(unlimited());
       game->SetVolume(masterVolume());
       ui::Cue cue = ui::Cue::None;
-      bool overlay = fps.shown;
+      bool overlay = fps.shown || opt.label;
       launcher::GameMenuAction menuAction = launcher::GameMenuAction::None;
       if (menuOpen) {
         canvas.Begin(picture.w, picture.h);
@@ -934,13 +947,18 @@ int Run(Options opt) {
         }
         overlay = true;
         ++menuFrames;
-      } else if (fps.shown) {
+      } else if (overlay) {
         canvas.Begin(picture.w, picture.h);
       }
       updateSound(cue);
       if (overlay) {
         // Built and uploaded before the pass, drawn over the picture in it.
         if (fps.shown) fps.Draw(canvas, theme.fontSemiBold, picture.h / 1080.0f);
+        if (opt.label) {
+          const auto& entries = app.Main().Entries();
+          const auto entry = std::find_if(entries.begin(), entries.end(), [&](const launcher::GameEntry& e) { return e.id == runningGameId; });
+          DrawLabel(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h), (entry == entries.end() ? runningGameId : entry->name) + " (the game itself)");
+        }
         canvas.Upload(*cl);
       }
       cl->BeginRenderingBackbuffer({0.0f, 0.0f, 0.0f, 1.0f});
@@ -1065,6 +1083,7 @@ int Run(Options opt) {
       const launcher::GameMenuAction menuAction = menuOpen ? showMenu(view, dt, frame, cue) : launcher::GameMenuAction::None;
       fps.CountFrame(frameStart);
       fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
+      if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "SSX ONLINE");
       updateSound(cue);
       canvas.Upload(*cl);
       if (showing) {
@@ -1163,6 +1182,7 @@ int Run(Options opt) {
     uiContext.EndFrame();
     fps.CountFrame(frameStart);
     fps.Draw(canvas, theme.fontSemiBold, scale);
+    if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
     window->SetTextInput(uiContext.TextInputActive());
 
     canvas.Upload(*cl);  // uploads must come before the render pass
