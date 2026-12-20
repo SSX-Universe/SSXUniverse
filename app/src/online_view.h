@@ -174,6 +174,7 @@ private:
   std::unique_ptr<online::Riders> riders_;  // this player, then the others; none if there is nothing to ride on
   const online::RiderState& Me() const { return riders_->State(0); }
   online::RiderState before_, shown_;     // at the last step but one, and as drawn
+  online::ThingsNow thingsBefore_;  // and its things then
   double stepsDue_ = 0.0;
   i32 steps_ = 0;
   struct Held {

@@ -14,6 +14,7 @@
 #include "intersect/worldrider.h"
 #include "intersect/worldinttypes.h"
 #include "outside.h"
+#include "object/instancenode.h"
 #include "util/surfprop.h"
 #include "eamath.h"
 #include "animation/animsequencer.h"

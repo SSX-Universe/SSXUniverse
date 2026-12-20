@@ -6,6 +6,7 @@
 #include "ai/airpredictor.h"
 #include "animation/animmodel.h"
 #include "intersect/intersectinfo.h"
+#include "object/spline3d.h"
 
 namespace ssx::online::ssx3::game {
 

@@ -77,6 +77,11 @@ bool ValidCourse(const Course& course, std::string* error) {
     if (!inList(m.parent, i)) return fail("something moves with what comes after it");
     if (!inList(m.path, course.paths.size())) return fail("a motion's path is missing");
   }
+  for (const CourseMesh* mesh : {&course.world, &course.sky}) {
+    for (const CoursePart& part : mesh->parts) {
+      if (!inList(part.thing, course.things.size()) || (part.thing >= 0 && part.piece >= course.things[static_cast<size_t>(part.thing)].pieces.size())) return fail("a part's thing is missing");
+    }
+  }
   for (const GroundPatch& patch : course.ground) {
     constexpr float kFar = 1e5f;  // metres
     const auto near = [](Vec3 c) { return std::abs(c.x) < kFar && std::abs(c.y) < kFar && std::abs(c.z) < kFar; };
@@ -93,6 +98,7 @@ bool ValidCourse(const Course& course, std::string* error) {
   }
   for (const CourseSolid& solid : course.solids) {
     if (solid.shape >= course.solidShapes.size() || solid.kind >= GroundKind::Count) return fail("a solid thing has no shape");
+    if (!inList(solid.thing, course.things.size())) return fail("a solid thing belongs to nothing");
     if (!inList(solid.motion, course.motions.size())) return fail("a solid thing's motion is missing");
     const Placement& p = solid.place;
     if (!(std::abs(p.offset.x) + std::abs(p.offset.y) + std::abs(p.offset.z) < 1e6f) || !(solid.size > 0.0f && solid.size < 1e3f) ||

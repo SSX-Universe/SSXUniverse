@@ -8,11 +8,13 @@
 #include "ssx/online/course_effects.h"
 #include "ssx/online/course_motion.h"
 #include "ssx/online/ground.h"
+#include "ssx/online/things.h"
 #include "ssx/online/vec3.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -73,6 +75,8 @@ struct CoursePart {
   u32 indexCount = 0;
   Vec3 centre;  // what see-through parts are sorted by
   i32 motion = -1;  // in Course::motions: what moves it, its vertices and centre being in that one's space
+  i32 thing = -1;   // in Course::things: what it is part of, its vertices and centre being in the space of the thing's
+  u32 piece = 0;    // piece
 };
 
 struct CourseMesh {
@@ -171,6 +175,7 @@ struct Course {
   std::vector<CoursePath> paths;
   std::vector<CourseRail> rails;
   std::vector<CourseMotion> motions;
+  std::vector<CourseThing> things;
   std::vector<CourseCable> cables;
   std::vector<CourseCloth> cloths;
   float gusts = 0.3f;  // how much the wind changes from one second to the next, 0 to 1
@@ -195,6 +200,7 @@ struct Course {
   CourseAreas<CourseGlitter> glitter;
   CourseAreas<CourseRiderLight> riderLight;
   CourseAreas<CourseWind> wind;
+  std::shared_ptr<const CourseDetails> details;  // may be null
   CourseRoute route;    // the way down; a course without one can be ridden but not raced
   Vec3 start;           // where riders set off
   Vec3 startDirection;  // and which way (unit length)

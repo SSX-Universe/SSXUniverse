@@ -9,6 +9,8 @@
 #include "intersect/worldrider.h"
 #include "intersect/overlaplist.h"
 #include "intersect/intersectinfo.h"
+#include "object/instancenode.h"
+#include "object/spline3d.h"
 #include "animation/animmodel.h"
 #include "path/pathsys.h"
 

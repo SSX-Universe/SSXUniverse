@@ -1,5 +1,6 @@
 #include "stage.h"
 
+#include "things.h"
 #include "ubers.h"
 
 #include "ai/airpredictor.h"
@@ -19,6 +20,8 @@
 #include "intersect/overlaplist.h"
 #include "intersect/riderspheretree.h"
 #include "intersect/worldinttypes.h"
+#include "intersect/worldrider.h"
+#include "object/railmodifier.h"
 #include "path/pathsys.h"
 #include "util/surfprop.h"
 
@@ -43,7 +46,8 @@ static_assert(static_cast<int>(online::GroundKind::Count) == game::eST_Num && st
 class Nash final : public game::cBXNash {
 public:
   // `snowOnly`: without what stands on the snow, which the camera goes by.
-  Nash(const online::Ground& ground, bool snowOnly) : ground_(ground), snowOnly_(snowOnly) {
+  // `things` may be null.
+  Nash(const online::Ground& ground, LiveThings* things, bool snowOnly) : ground_(ground), things_(things), snowOnly_(snowOnly) {
     patches_.resize(ground.Count());
     for (u32 i = 0; i < patches_.size(); ++i) {
       const online::GroundPatch& from = ground.Patch(i);
@@ -61,16 +65,34 @@ public:
       ground_.Hits(Three(line->p0) * kMetres, Three(line->p0 + line->dp) * kMetres, hits_);
       for (const online::GroundHit& hit : hits_) {
         if (count == max) break;
-        if (!snowOnly_ || hit.patch < ground_.PatchCount()) Found(hit, info[count++]);
+        if (!Apart(hit.solid) && (!snowOnly_ || hit.patch < ground_.PatchCount())) Found(hit, info[count++]);
       }
-    } else if (test.spheres() && Touching(*test.spheres())) {
+      if (!things_ || snowOnly_) return count;
+      hits_.clear();
+      things_->Solids().Hits(Three(line->p0) * kMetres, Three(line->p0 + line->dp) * kMetres, hits_);
+      for (const online::GroundHit& hit : hits_) {
+        if (count == max) break;
+        Found(hit, info[count]);
+        Thing(hit.solid, info[count++]);
+      }
+    } else if (Touching(test)) {
+      const Vec3 floor = test.useRejectNormal ? Three(test.rejectNormal) : Vec3{};
       touches_.clear();
-      ground_.TouchesGround(body_, test.useRejectNormal ? Three(test.rejectNormal) : Vec3{}, touches_);
+      ground_.TouchesGround(body_, floor, touches_);
       for (const online::Touch& touch : touches_) {
         if (count == max) break;
+        if (Apart(touch.solid)) continue;
         game::tIntersectInfo& to = info[count++];
         Found(touch, to);
         OnPatch(touch.patch, to);
+      }
+      if (!things_ || snowOnly_) return count;
+      touches_.clear();
+      things_->Solids().TouchesGround(body_, floor, touches_);
+      for (const online::Touch& touch : touches_) {
+        if (count == max) break;
+        Found(touch, info[count]);
+        Thing(touch.solid, info[count++]);
       }
     }
     return count;
@@ -83,28 +105,79 @@ public:
       ground_.HitsThings(Three(line->p0) * kMetres, Three(line->p0 + line->dp) * kMetres, hits_);
       for (const online::GroundHit& hit : hits_) {
         if (count == max) break;
+        if (Apart(hit.solid)) continue;
         game::tIntersectInfo& to = info[count];
         Found(hit, to);
-        Thing(0.0f, count++, to);
+        Still(0.0f, count++, to);
       }
-    } else if (test.spheres() && Touching(*test.spheres())) {
+      if (!things_) return count;
+      hits_.clear();
+      things_->Solids().HitsThings(Three(line->p0) * kMetres, Three(line->p0 + line->dp) * kMetres, hits_);
+      for (const online::GroundHit& hit : hits_) {
+        if (count == max) break;
+        Found(hit, info[count]);
+        Thing(hit.solid, info[count++]);
+      }
+    } else if (Touching(test)) {
       touches_.clear();
       ground_.TouchesThings(body_, touches_);
       for (const online::Touch& touch : touches_) {
         if (count == max) break;
+        if (Apart(touch.solid)) continue;
         game::tIntersectInfo& to = info[count];
         Found(touch, to);
-        Thing(touch.bounce, count++, to);
+        Still(touch.bounce, count++, to);
       }
+      if (!things_) return count;
+      touches_.clear();
+      things_->Solids().TouchesThings(body_, touches_);
+      for (const online::Touch& touch : touches_) {
+        if (count == max) break;
+        Found(touch, info[count]);
+        Thing(touch.solid, info[count++]);
+      }
+      things_->ForMagnets([&](game::tInstanceRecord& thing) {
+        constexpr int kStands = 1;
+        if (count < max && (thing.m_iFlags & kMet) != 0) count += thing.m_pActiveNode->intersect(test, &info[count], max - count, kStands);
+      });
     }
     return count;
+  }
+
+  int boxIntersect(game::cWorldIntersectType& test, const game::tBoundBox& box, game::tIntersectInfo* info, int max) override {
+    if (max < 1 || !Touching(test)) return 0;
+    const Vec3 low = Three(box.MinPoint) * kMetres, high = Three(box.MaxPoint) * kMetres, at = body_.around.centre;
+    const Vec3 nearest{std::clamp(at.x, low.x, high.x), std::clamp(at.y, low.y, high.y), std::clamp(at.z, low.z, high.z)};
+    const float away = online::Length(at - nearest);
+    if (!(away < body_.around.radius)) return 0;
+    info->Ipos = Four(nearest * 100.0f, 1.0f), info->Inorm = away > 0.0f ? Four((at - nearest) * (1.0f / away)) : game::t4Vector::ZAxis;
+    info->Iparam = (body_.around.radius - away) * 100.0f;
+    return 1;
+  }
+
+  void addrail(game::cRailModifier* rail) override {
+    if (things_) things_->rails.push_back(rail);
+  }
+  void remrail(game::cRailModifier* rail) override {
+    if (things_) std::erase(things_->rails, rail);
+  }
+  void enablespline(game::tResourceID id, bool enable) override {
+    if (things_) things_->EnableRail(id.m_ID, enable);
   }
 
   int splineIntersect(const game::t4Vector& point, game::tIntersectInfo* info, unsigned int flags, float radius) override {
     constexpr unsigned int kRail = 1;
     constexpr int kSlippery = 4;
     online::RailHit hit;
-    if ((flags & kRail) == 0 || !ground_.NearestRail(Three(point) * kMetres, radius * kMetres, hit)) return 0;
+    // One that goes along with something, if it is nearer.
+    bool found = false;
+    float nearest = radius;
+    const auto moving = [&] {
+      const game::t4Vector reach(radius, radius, radius, 0.0f);
+      for (game::cRailModifier* rail : things_->rails) rail->splineIntersect(point - reach, point + reach, point, flags, found, nearest, info);
+      return found ? 1 : 0;
+    };
+    if ((flags & kRail) == 0 || !ground_.NearestRail(Three(point) * kMetres, radius * kMetres, hit, things_ ? things_->RailsGone() : std::span<const u8>{})) return things_ ? moving() : 0;
     const online::CourseRail& rail = ground_.Rail(hit.rail);
     info->Init();
     info->Ipos = Four(hit.place * 100.0f, 1.0f);
@@ -115,6 +188,8 @@ public:
     spline_.m_iFlags = static_cast<int>(kRail) | (rail.slippery ? kSlippery : 0);
     spline_.m_eSurfaceType = info->Stype;
     info->Spline = &spline_;
+    nearest = info->Iparam;
+    if (things_) (void)moving();
     return 1;
   }
 
@@ -144,20 +219,44 @@ private:
     to.Ipos = Four(touch.place * 100.0f, 1.0f), to.Inorm = Four(touch.normal), to.Ivel = Four(touch.velocity * 100.0f);
     to.Iparam = touch.depth * 100.0f;
   }
-  // Every thing is solid and doesn't give way.
-  void Thing(float bounce, int index, game::tIntersectInfo& to) {
+  // Those that something can happen to are met where they are now, not where the course has them.
+  bool Apart(i32 solid) const { return things_ && solid >= 0 && ground_.Solid(solid).thing >= 0; }
+  void Thing(i32 solid, game::tIntersectInfo& to) {
+    game::tInstanceRecord* thing = things_->Thing(solid);
+    const int mesh = things_->Mesh(solid);
+    game::bxSphereTree& tree = thing->m_pCollideRecord->Trees[static_cast<size_t>(mesh)];
+    to.HitType = game::kHITTYPE_MODEL;
+    to.Patch = nullptr, to.Stype = thing->m_pCollideRecord->meshCollide(mesh).SurfaceType;
+    to.Inst = thing, to.Mesh = mesh;
+    to.SphTree = tree.treeInfo ? &tree : nullptr;
+  }
+  // Every other thing is solid and doesn't give way.
+  void Still(float bounce, int index, game::tIntersectInfo& to) {
     constexpr short kSolid = 1;
-    const size_t i = static_cast<size_t>(index) % things_.size();
-    shapes_[i].Mesh = {.Mass = 1000.0f, .Elasticity = bounce, .Flags = kSolid, .SurfaceType = -1};
-    things_[i].m_RID = game::tResourceID(0, static_cast<unsigned int>(i));
-    things_[i].m_iFlags = 0;
-    things_[i].m_pCollideRecord = &shapes_[i];
-    things_[i].m_pActiveNode = nullptr;
+    const size_t i = static_cast<size_t>(index) % still_.size();
+    still_[i] = {};
+    shapes_[i].Meshes.assign(1, {.Mass = 1000.0f, .Elasticity = bounce, .Flags = kSolid, .SurfaceType = -1});
+    still_[i].m_RID = game::tResourceID(0xFF, static_cast<unsigned int>(i));  // no section has that number
+    still_[i].m_pCollideRecord = &shapes_[i];
     to.HitType = game::kHITTYPE_MODEL;
     to.Patch = nullptr, to.Stype = -1;
-    to.Inst = &things_[i], to.Mesh = 0;
+    to.Inst = &still_[i], to.Mesh = 0;
+    to.SphTree = nullptr;
   }
   // The balls of a body that count now.
+  bool Touching(const game::cWorldIntersectType& test) {
+    if (const game::bxSphereTree* tree = test.tree()) {
+      if (!tree->treeInfo) return false;
+      rolling_.clear();
+      for (const game::t4Vector& ball : tree->treeInfo->leaves) {
+        const game::t4Vector at = tree->At * game::t4Vector(ball.x * tree->scale, ball.y * tree->scale, ball.z * tree->scale, 1.0f);
+        rolling_.push_back({Three(at) * kMetres, ball.w * tree->scale * kMetres});
+      }
+      body_ = {{Three(tree->Center()) * kMetres, tree->GetRadius() * kMetres}, rolling_};
+      return !rolling_.empty();
+    }
+    return test.spheres() && Touching(*test.spheres());
+  }
   bool Touching(const game::cRiderSphereTree& tree) {
     size_t count = 0;
     for (int i = 0; i < tree.listLen && count < balls_.size(); ++i) {
@@ -168,14 +267,17 @@ private:
     return count > 0;
   }
 
+  static constexpr int kMet = 0x60;  // in a thing's flags: it can be
   const online::Ground& ground_;
+  LiveThings* things_;
   bool snowOnly_;
   std::vector<game::tPatchRecord> patches_;
   std::vector<online::GroundHit> hits_;
   std::vector<online::Touch> touches_;
   std::array<online::Ball, 16> balls_;
+  std::vector<online::Ball> rolling_;
   online::Body body_;
-  std::array<game::tInstanceRecord, 64> things_{};
+  std::array<game::tInstanceRecord, 64> still_{};
   std::array<game::tCollideRecord, 64> shapes_{};
   game::tSplineRecord spline_{};
 };
@@ -307,13 +409,20 @@ constexpr int kDebounce = 3;  // steps in which a button keeps still before the 
 }  // namespace
 
 struct Stage::Set {
-  Set(const online::Ground& ground) : world(ground, false), snow(ground, true) {}
+  Set(const online::Ground& ground) : things(ThingsOf(ground)), world(ground, things.get(), false), snow(ground, things.get(), true) {}
+  static std::unique_ptr<LiveThings> ThingsOf(const online::Ground& ground) {
+    const online::CourseDetails* details = ground.Details();
+    if (!details || std::string_view(details->GameId()) != "ssx3") return nullptr;
+    return std::make_unique<LiveThings>(static_cast<const SceneThings&>(*details), ground.RailCount());
+  }
   game::cSSXApp app{};
   game::cGame game{};
   game::cGameModeMan mode{};
   game::cGameViewMan views{};
   game::cAI ai{};
   game::cSurfPropCache surfaces;
+  game::cBucketMan buckets;
+  std::unique_ptr<LiveThings> things;  // null for another game's course
   Nash world, snow;
   // The paths.
   game::cPathSys paths{};
@@ -353,6 +462,8 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   Set& s = *set_;
   app_->Game = &s.game, app_->GameModeMan = &s.mode, app_->Paths = &s.paths;
   s.game.AI = &s.ai, s.game.Nash = &s.world, s.game.SurfProps = &s.surfaces;
+  app_->World = s.things.get(), app_->Buckets = &s.buckets;
+  s.buckets.init(9), s.buckets.setsortflag(1);
   Enter();
   static const bool ready = (game::InitTerminalVelocityTable(), true);
   (void)ready;
@@ -431,6 +542,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
     s.game.ViewMan = &s.views;
   }
   s.ai.InitGroupAI();
+  if (s.things) s.things->Begin();
   for (size_t i = 0; i < riders_.size(); ++i) {
     if (riders_[i].setup.by == online::MovedBy::Elsewhere) Place(i, nullptr);
   }
@@ -513,6 +625,7 @@ Stage::~Stage() {
   set_->game.ViewMan = nullptr;
   camera_.reset();
   riders_.clear();
+  set_->things.reset();  // they take themselves off the buckets
   if (game::SSXApp == app_) game::SSXApp = nullptr;
 }
 
@@ -595,6 +708,7 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
   Follow();
 
   app_->Current = -1;
+  if (s.things) s.things->Update();
   s.ai.UpdateGroupAI();
   const auto all = [&](auto split) {
     for (size_t i = 0; i < riders_.size(); ++i) {
@@ -615,6 +729,12 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
   all([](game::cPlayer& r) { r.updateSplit10(); });
   all([](game::cPlayer& r) { r.updateSplit11(); });
   all([](game::cPlayer& r) { r.updateSplit12(); });
+  if (s.things) {
+    for (const Riding& me : riders_) {
+      if (me.setup.by == MovedBy::Elsewhere && me.there) MeetThings(*me.rider);
+    }
+    s.things->Settle();
+  }
   app_->Current = -1;
   ++s.ai.AITick;
   told_ = true;
@@ -624,6 +744,28 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     camera_->update();
     s.game.Nash = &s.world;
   }
+}
+
+// What somebody whom another machine moves runs into gives way here, too. What it does to them they know themselves
+// (cRider::checkObjectCollisions and updateSplit10).
+void Stage::MeetThings(game::cPlayer& r) {
+  constexpr int kTells = 2, kNoScript = 0x2000;
+  game::tIntersectInfo info;
+  game::cWorldRider test(r.SphereTree, true);
+  if (r.getControlState() == game::CS_Reset || !(r.objectIntersect(test, info) >= 0.0f) || !info.Inst || !info.Inst->m_pModel) return;
+  if ((info.Inst->m_pCollideRecord->meshCollide(info.Mesh).Flags & kTells) == 0 || (info.Inst->m_iFlags & kNoScript) != 0) return;
+  game::tCollideInfo collide;
+  collide.Pos = info.Ipos;
+  collide.Direct = ~r.Velocity > 0.001f ? !r.Velocity : r.getFront();
+  collide.Reflect = info.Inorm;
+  collide.Vel = std::max((-info.Inorm) * (r.Velocity - info.Ivel), 0.0f);
+  if (info.Inst->m_pActiveNode) info.Inst->m_pActiveNode->onCollide(&collide, &info, &r);
+  else game::cWScriptMan::TheWScriptMan->doOnCollideScript(&collide, &info, &r);
+}
+
+const online::ThingsNow& Stage::Things() const {
+  static const online::ThingsNow kNone;
+  return set_->things ? set_->things->Now() : kNone;
 }
 
 void Stage::Place(size_t rider, const online::RiderState* state) {
@@ -636,6 +778,7 @@ void Stage::Place(size_t rider, const online::RiderState* state) {
     theirs.IsValid = r.Opponents[i].IsValid = state != nullptr;
     if (!state) theirs.XYDist = 1.0e10f;
   }
+  riders_[rider].there = state != nullptr;
   if (!state) return;
   const auto pose = [](const online::Placement& from) {
     game::t4Matrix m = game::t4Matrix::Identity;

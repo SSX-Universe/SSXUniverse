@@ -68,6 +68,25 @@ add_library(ssx_online_ssx3_game STATIC
   intersect/riderspheretree.cpp
   intersect/worldline.cpp
   intersect/worldrider.cpp
+  object/animnode.cpp
+  object/animobject.cpp
+  object/animteeter.cpp
+  object/boostmodifier.cpp
+  object/boostnode.cpp
+  object/debouncenode.cpp
+  object/effectmodifier.cpp
+  object/instancenode.cpp
+  object/keyframeanim.cpp
+  object/meshanimnode.cpp
+  object/modifierblock.cpp
+  object/movenode.cpp
+  object/objnode.cpp
+  object/parentmodifier.cpp
+  object/particlenode.cpp
+  object/railmodifier.cpp
+  object/rollermodifier.cpp
+  object/spline3d.cpp
+  object/splinemodifier.cpp
   path/aipath.cpp
   path/basepath.cpp
   path/pathsys.cpp
@@ -94,7 +113,9 @@ add_library(ssx_online_ssx3_game STATIC
   ui/uitext.cpp
   ui/uithing.cpp
   ui/uivector.cpp
+  util/objectinterface.cpp
   util/surfprop.cpp
+  wscript/wscriptfunc.cpp
   outside.cpp
   tables.cpp
 )

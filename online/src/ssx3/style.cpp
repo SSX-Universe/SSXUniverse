@@ -221,6 +221,7 @@ public:
     }
   }
   void Place(size_t rider, const online::RiderState* state) override { stage_.Place(rider, state); }
+  const online::ThingsNow& Things() const override { return stage_.Things(); }
 
   // A punch: how hard (f32) and which way (3 f32).
   std::vector<online::Blow> TakeBlows() override {

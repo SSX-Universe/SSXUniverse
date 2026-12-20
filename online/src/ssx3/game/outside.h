@@ -73,40 +73,14 @@ struct tPatchRecord {
     tResourceID m_RID;
 };
 
-struct tMeshCollideRecord {
-    float Mass;
-    float Elasticity;
-    short Flags;
-    short SurfaceType; // -1 for none
-};
-
-struct tCollideRecord {
-    tMeshCollideRecord Mesh; // every mesh is alike here
-    const tMeshCollideRecord& meshCollide(int) const { return Mesh; }
-};
-
-// Things that react to riders. There are none here: what moves does so by the clock (online::CourseMotion).
-class cInstanceNode {
-public:
-    bool isFlexRail() const { return false; }
-    bool shouldRebound() const { return true; }
-    void updateIntersectInfo(tIntersectInfo&) {}
-    void applyForce(const tIntersectInfo&, const t4Vector&) {}
-    void onCollide(tCollideInfo*, tIntersectInfo*, cRider*) {}
-};
-
-struct tInstanceRecord {
-    tResourceID m_RID;
-    int m_iFlags;
-    tCollideRecord* m_pCollideRecord;
-    cInstanceNode* m_pActiveNode; // 0
-};
-
-struct tSplineRecord {
-    tResourceID m_RID;
-    int m_iFlags; // 1 a rail, 2 for handplants, 4 twice as hard to balance on
-    int m_eSurfaceType;
-};
+// Things, their models and paths are in object/worldrecords.h and object/spline3d.h.
+class cBucketMan;
+class cInstanceNode;
+class cRailModifier;
+class cWScriptMan;
+class cWorld;
+struct tInstanceRecord;
+struct tSplineRecord;
 
 // The course (intersect/intersect.h). Answered by the online engine's Ground (../stage.cpp).
 struct tIntHint;
@@ -119,6 +93,12 @@ public:
     // The place on a spline nearest to the point; 0 if there is none within the radius.
     virtual int splineIntersect(const t4Vector& point, tIntersectInfo* info, unsigned int flags, float radius) = 0;
     // The wind there: km/h, degrees, and the part of a change to it that is made in a tick. False if there is none.
+    // A rail that goes along with a thing, from now on and no longer, and one of the course's own off or on.
+    virtual void addrail(cRailModifier* rail) = 0;
+    virtual void remrail(cRailModifier* rail) = 0;
+    virtual void enablespline(tResourceID id, bool enable) = 0;
+    // What of a body is in a box that stands straight.
+    virtual int boxIntersect(cWorldIntersectType& test, const tBoundBox& box, tIntersectInfo* info, int max) = 0;
     virtual bool wind(float x, float y, float& speed, float& rotation, float& part) = 0;
     // The hit nearest to what the shape wants (defined in intersect/overlaplist.cpp).
     float terrainIntersect(cWorldIntersectType& test, tIntersectInfo& info, tIntHint* hint);
@@ -244,6 +224,10 @@ public:
 struct cBERules {
     static bool getNoCheckPoints() { return true; }
     static constexpr struct { int MyRules; } mRules = { 0 };
+    // Whether the power-ups of each kind are left out.
+    static bool getUnknownBit6() { return false; }
+    static bool getUnknownBit7() { return false; }
+    static bool getUnknownBit8() { return false; }
 };
 
 struct tBEBAGTData {
@@ -314,6 +298,7 @@ struct cRenderStateMan {
     static float WindRotation(eRenderStateQueryId rider);
 };
 
+// The scripts of the course's things (wscript/wscriptman.h).
 class cWScriptMan {
 public:
     static cWScriptMan* TheWScriptMan;
@@ -322,7 +307,25 @@ public:
     void eventLand() {}
     void eventWipeout() {}
     void eventReset() {}
-    void doOnCollideScript(tCollideInfo*, tIntersectInfo*, cRider*) {}
+    void doOnCollideScript(const tCollideInfo* collide, const tIntersectInfo* intersect, cRider* being);
+    bool hasOnFocusScript(tInstanceRecord* instance) const;
+    void doOnFocusScript(tInstanceRecord* instance);
+    bool hasOnLoseFocusScript(tInstanceRecord* instance) const;
+    void doOnLoseFocusScript(tInstanceRecord* instance);
+    bool hasOnExpireScript(tInstanceRecord* instance) const;
+    void doOnExpireScript(tInstanceRecord* instance);
+    void doOnInitScript(tInstanceRecord* instance);
+    void doOnFrameUpdateScript(tInstanceRecord* instance);
+    void upFocusScript(tInstanceRecord* instance);
+    void downFocusScript(tInstanceRecord* instance);
+
+    tInstanceRecord* Inst = 0;
+    const tCollideInfo* CollideInfo = 0;
+    const tIntersectInfo* IntersectInfo = 0;
+    int Being = -1;
+
+private:
+    void runOf(tInstanceRecord* instance, int which);
 };
 
 struct cCamTriggerMan {
@@ -438,6 +441,9 @@ public:
     template <class... A> void PlayCheckpointSpeech(A...) {}
     template <class... A> void PlayFinishSpeech(A...) {}
     template <class... A> void PlayIconSound(A...) {}
+    template <class... A> void WorldSound(A...) {}
+    template <class... A> void AttachSound(A...) {}
+    template <class... A> void DetachSound(A...) {}
     template <class... A> void PlayReactionSpeech(A...) {}
     template <class... A> void PlayWipeoutEndSpeech(A...) {}
     template <class... A> void RiderCreated(A...) {}
@@ -591,7 +597,7 @@ struct tRiderBuild {
 
 class cSSXApp {
 public:
-    enum { TimerHz = 60 };
+    static constexpr int TimerHz = 60;
     int getTimerHz() const { return TimerHz; }
     cGame* getGame() { return Game; }
     cGameModeMan* getGameManager() { return GameModeMan; }
@@ -599,6 +605,8 @@ public:
     cGame* Game;
     cGameModeMan* GameModeMan;
     cPathSys* Paths; // gPaths in the game
+    cWorld* World;
+    cBucketMan* Buckets; // gBucketMan in the game
     eBELocationID Location;
     // Each rider's, by their number in the race (cRider::AIIndex).
     tRiderBuild Build[PORT_MAX_RIDERS];

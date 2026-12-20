@@ -4,9 +4,11 @@
 #include "ssx/online/areas.h"
 #include "ssx/online/course_motion.h"
 #include "ssx/online/placement.h"
+#include "ssx/online/things.h"
 #include "ssx/online/vec3.h"
 
 #include <array>
+#include <memory>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -60,6 +62,8 @@ struct CourseSolid {
   bool ridden = false;  // it counts as ground
   GroundKind kind = GroundKind::PackedSnow;
   float bounce = 0.0f;  // how much of the speed against it comes back, 0 to 1
+  i32 thing = -1;       // in Course::things, for part of one
+  bool loose = false;   // moved with Ground::Put
 };
 
 // A rail to slide along: one of Course::paths.
@@ -82,6 +86,7 @@ struct GroundHit {
   u32 patch = 0;       // which piece of the ground, for Ground::Patch
   Vec3 velocity;       // of what was hit, m/s
   float u = 0.5f, v = 0.5f;  // where on the patch
+  i32 solid = -1;      // for Ground::Solid, if it is something solid
 };
 
 // Where a body is inside something.
@@ -92,6 +97,7 @@ struct Touch {
   u32 patch = 0;       // for Ground::Patch, if it is ground
   float bounce = 0.0f;
   Vec3 velocity;       // of what is touched, m/s
+  i32 solid = -1;      // for Ground::Solid, if it is something solid
 };
 
 // A body as balls: the first holds all the others, and is looked at first.
@@ -101,7 +107,7 @@ struct Body {
 };
 
 // A course's ground and the solid things on it, made to be asked where a line or a body meets them. Safe to ask from
-// several threads while nobody calls MoveTo.
+// several threads while nobody calls MoveTo or Put.
 class Ground {
 public:
   Ground() = default;
@@ -111,9 +117,15 @@ public:
   void SetWind(CourseAreas<CourseWind> wind) { wind_ = std::move(wind); }
   const CourseWind* WindAt(Vec3 place) const { return wind_.At(place); }  // null where none ever blows
 
+  void SetDetails(std::shared_ptr<const CourseDetails> details) { details_ = std::move(details); }
+  const CourseDetails* Details() const { return details_.get(); }  // may be null
+
   // Puts what moves where it is at that time on the course. `step` (seconds) is how long it is until the next time.
   void MoveTo(double time, double step);
   size_t Moving() const { return moving_; }
+  // Puts a loose solid somewhere, or takes it away.
+  void Put(u32 solid, bool there, const Placement& place);
+  const CourseSolid& Solid(i32 index) const { return solids_[static_cast<size_t>(index)].from; }
 
   // What a piece of ground is like. Solid things that are ridden on come after the patches, and have no curve.
   const GroundPatch& Patch(u32 index) const { return index < patches_.size() ? patches_[index].from : solidGround_[index - patches_.size()]; }
@@ -130,8 +142,10 @@ public:
   float Sun(Vec3 place) const;
 
   // The place on a rail nearest to `place`, looking about `within` metres around. False if no rail is that close.
-  bool NearestRail(Vec3 place, float within, RailHit& hit) const;
+  // Rails that `without` has a 1 for don't count.
+  bool NearestRail(Vec3 place, float within, RailHit& hit, std::span<const u8> without = {}) const;
   const CourseRail& Rail(u32 index) const { return rails_[index]; }
+  size_t RailCount() const { return rails_.size(); }
 
   // Adds what of the ground the body is in to `touches`, but for what faces within about 37 degrees of `floor`: that is
   // ridden on, not run into.
@@ -146,27 +160,30 @@ private:
     Vec3 low, high;
     std::array<Vec3, kPoints * kPoints> points;
   };
-  struct Solid {
+  struct Standing {
     CourseSolid from;
     Placement place;    // now, on the course
     Placement next;     // and a step later
     Vec3 low, high;     // the box around it, as `place` has it
     float step = 1.0f;  // seconds from one to the other
     u32 ground = 0;     // its number for Patch
+    bool there = true;
+    bool adrift = false;  // put somewhere else
   };
   using Squares = std::unordered_map<u64, std::vector<u32>>;  // of the map seen from above: what is over each
-  void Place(Solid& solid) const;
-  Vec3 VelocityAt(const Solid& solid, Vec3 place) const;
-  void HitsSolid(Vec3 start, Vec3 end, const Solid& solid, const SolidShape& shape, std::vector<GroundHit>& hits) const;
-  void TouchesSolid(const Body& body, const Vec3* floor, const Solid& solid, const SolidShape& shape, std::vector<Touch>& touches) const;
+  void Place(Standing& solid) const;
+  Vec3 VelocityAt(const Standing& solid, Vec3 place) const;
+  void HitsSolid(Vec3 start, Vec3 end, const Standing& solid, const SolidShape& shape, std::vector<GroundHit>& hits) const;
+  void TouchesSolid(const Body& body, const Vec3* floor, const Standing& solid, const SolidShape& shape, std::vector<Touch>& touches) const;
   template <typename Use> void ForSolids(Vec3 low, Vec3 high, bool ridden, Use&& use) const;
 
   std::vector<Cell> patches_;
   Squares squares_;
   std::vector<SolidShape> shapes_;
-  std::vector<Solid> solids_;  // those that move first
+  std::vector<Standing> solids_;  // those that move first
   size_t moving_ = 0;
   Squares solidSquares_;       // without those that move
+  std::vector<u32> adrift_;    // of the loose ones
   std::vector<GroundPatch> solidGround_;
   std::vector<CourseMotion> motions_;
   std::vector<CoursePath> paths_;
@@ -180,6 +197,7 @@ private:
   std::vector<RailPiece> railPieces_;
   Squares railSquares_;
   CourseAreas<CourseWind> wind_;
+  std::shared_ptr<const CourseDetails> details_;
 };
 
 }  // namespace ssx::online

@@ -23,6 +23,23 @@ std::unique_ptr<Rider> Style::NewRider(const Ground& ground, const CourseRoute& 
   return std::make_unique<Rider>(NewRiders(ground, route, {}, {&setup, 1}, {}));
 }
 
+ThingsNow Between(const ThingsNow& from, const ThingsNow& to, float part) {
+  ThingsNow at = to;
+  const auto mix = [&](Vec3 a, Vec3 b) { return a + (b - a) * part; };
+  for (size_t i = 0; i < std::min(from.things.size(), to.things.size()); ++i) {
+    const ThingNow& before = from.things[i];
+    if (!before.shown || !to.things[i].shown || before.pieces.size() != to.things[i].pieces.size()) continue;
+    at.things[i].strength = before.strength + (to.things[i].strength - before.strength) * part;
+    for (size_t k = 0; k < before.pieces.size(); ++k) {
+      const Placement &a = before.pieces[k], &b = to.things[i].pieces[k];
+      // Put somewhere else rather than moved there.
+      if (Length(b.offset - a.offset) > 5.0f) continue;
+      at.things[i].pieces[k] = {mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z), mix(a.offset, b.offset)};
+    }
+  }
+  return at;
+}
+
 RiderState Between(const RiderState& from, const RiderState& to, float part) {
   const auto mix = [part](auto a, auto b) { return a * (1.0f - part) + b * part; };
   RiderState s = to;

@@ -12,12 +12,14 @@ add_library(ssx_online_ssx3 STATIC
   rider_model.cpp
   riders.cpp
   screens.cpp
+  script_machine.cpp
   scripts.cpp
   solids.cpp
   song.cpp
   sounds.cpp
   stage.cpp
   style.cpp
+  things.cpp
   ubers.cpp
   wardrobe.cpp
   words.cpp

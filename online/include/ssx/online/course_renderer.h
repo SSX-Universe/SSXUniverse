@@ -51,6 +51,9 @@ public:
   // Who is on the course, from now on. Each keeps their place in the list while they are there.
   void SetFigures(std::span<const CourseFigure> figures) { figures_.assign(figures.begin(), figures.end()); }
 
+  // How the course's things are, from now on. Until it is told, they are as the course has them.
+  void SetThings(const ThingsNow& things) { things_ = things; }
+
   // Before the frame's render passes: uploads what isn't there yet and gets ready for a picture as big as `area`. `dt`
   // is the time since the last frame, over which haze, glow and tint fade into those of a new area. `time` (seconds) is
   // the course's own: everything that moves is where it belongs at that time, so players who agree on it see the same.
@@ -66,6 +69,8 @@ private:
     Vec3 centre;
     i32 motion = -1;
     bool cloth = false;  // in the cloths' buffers
+    i32 thing = -1;
+    u32 piece = 0;
   };
   // Shapes made afresh every frame. The buffers grow with them, and shrink again when far too big.
   struct Changing {
@@ -87,6 +92,9 @@ private:
     bool needsMipmaps = false;
   };
   void Release();
+  // Where what a draw is part of is now; null if it isn't to be seen.
+  const Placement* PlaceOf(const Draws& d) const;
+  float StrengthOf(const Draws& d) const;
   void BuildMesh(const CourseMesh& from, bool keepOrder, const char* name, Mesh& to);
   rhi::TextureHandle MakeTexture(const Image& image, bool mipmaps, const char* name);
   void DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const Mesh& mesh, const rhi::PipelineHandle (&pipelines)[4]);
@@ -113,6 +121,8 @@ private:
   std::vector<CourseFlipbook> flipbooks_;
   std::vector<CoursePath> paths_;
   std::vector<CourseMotion> motions_;
+  std::vector<CourseThing> standing_;
+  ThingsNow things_;
   std::vector<CourseCable> cables_;
   std::vector<CourseCloth> cloths_;
   float gusts_ = 0.0f;

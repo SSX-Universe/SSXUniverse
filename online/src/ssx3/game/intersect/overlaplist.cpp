@@ -6,6 +6,8 @@
 #include "outside.h"
 #include "intersect/worldinttypes.h"
 #include "eamath.h"
+#include "object/railmodifier.h"
+#include "object/spline3d.h"
 
 namespace ssx::online::ssx3::game {
 

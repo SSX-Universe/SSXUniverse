@@ -11,7 +11,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Objects riders set off | open | What a script does when a rider touches something, such as breaking glass or falling ice. Comes with riding and the event types. |
+| Avalanches | open | SSX 3 sets some off as riders pass. The slides themselves, and what they do to riders, are left out. |
 
 ### Courses: riding
 
@@ -32,7 +32,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided. |
 | Reflections on riders | open | The shine on boards and goggles, are left out. |
 | Boards coming off in hard crashes | open | Crashing onto rock throws the board clear in the game. Here the rider keeps it. |
-| Knocking things over | open | In the game some signs, snowmen and barriers give way, and glass breaks. Here the first stand firm and the second lets riders through. |
 | Keeping best times | open | They last until you leave the event. The lobby's Leaderboard entry needs them saved. |
 | The camera's course zones | open | The few that switch the camera on a course (one on R&B, one on Launch Time) aren't read yet. |
 | Two players on one screen | open | The lobby lets a second one join; riding is for one so far. |
@@ -71,6 +70,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Things that react to riders | Power-ups to pick up, signs and glass that break, things that are knocked over or fall, and the invisible walls that put riders back on the course, all by SSX 3's own objects and scripts. Their sounds come with the rest of the sound. |
 | Riders' abilities | Event settings > Rider abilities: level 1 to 11 in everything, the same for every player in the event, or By peak (as it is until it is changed), which gives players what the game gives computer riders: 1, 4 and 7 on the three peaks. |
 | How good opponents are | Event settings > Opponents ride: Easy, Medium or Hard, the game's own three. |
 | Choosing ubers | Outfits > Ubers: for each of the six grabs that have ubers, the second one can be any that the game sells, as on its own screen; the first is the rider's own. Kept and sent with the outfit. The cheat characters that have ubers of their own do those now. |

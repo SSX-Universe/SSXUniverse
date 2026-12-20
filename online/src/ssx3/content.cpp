@@ -17,6 +17,7 @@
 #include "riders.h"
 #include "scripts.h"
 #include "solids.h"
+#include "things.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/ssx3/events.h"
@@ -507,7 +508,7 @@ constexpr const char* kEffectNames[] = {"part", "ftr0", "ftr1", "ftr2", "fog0", 
                                         "ftr5", "star", "tmb1", "tmb2", "tmb3", "tmb4", "tmb5", "tmb6", "tmb7", "tmb8", "sprk", "exlm",
                                         "ospk", "brth", "spx0", "spx1", "spx2", "spx3", "spx4", "spx5", "spx6", "mnav", "ftr7", "ftr8",
                                         "ftr9", "blha", "bsha", "gcha", "orha", "rdha", "whha"};
-constexpr i32 kFirstHaloEffect = 37;
+static_assert(std::size(kEffectNames) == kEffects);
 
 i32 EffectNumber(i32 number, EffectTextures& effects, Course& course) {
   return number >= 0 && static_cast<size_t>(number) < std::size(kEffectNames) ? effects.Find(kEffectNames[number], course) : -1;
@@ -578,39 +579,9 @@ void AddCloud(const std::vector<u8>& data, const std::unordered_map<u32, const s
 
 // What a script's particle call describes (tParticleData), from something standing at `stands`.
 void AddParticles(const ScriptCall& call, const Placement& stands, EffectTextures& effects, Course& course) {
-  const auto turned = [&](u32 index) { return stands.Direction(Vec3{call.F(index), call.F(index + 1), call.F(index + 2)} * kMetres); };
-  const auto colour = [&](u32 index, float alpha, float rest) {
-    return std::array<float, 4>{call.F(index + 1, rest), call.F(index + 2, rest), call.F(index + 3, rest), call.F(index, alpha)};
-  };
   if (call.F(2, -1.0f) >= 0.0f) return;  // a single burst: over by the time anyone sees it
-  online::CourseEmitter e;
-  const i32 first = call.I(49, 16), pictures = std::clamp(call.I(52, 1), 1, 16);
-  for (i32 i = 0; i < pictures; ++i) {
-    const i32 texture = EffectNumber(first + i, effects, course);
-    if (texture >= 0) e.textures.push_back(texture);
-  }
-  if (e.textures.empty()) return;
-  e.texturesPerSecond = std::max(call.F(53, 20.0f), 0.0f);
-  const i32 blend = call.I(50);
-  e.blend = blend == 0 ? online::SpriteBlend::Add : blend == 2 ? online::SpriteBlend::Subtract : online::SpriteBlend::Alpha;
-  e.count = static_cast<u32>(std::clamp(call.I(0, 1), 0, 1024));
-  e.trail = static_cast<u32>(std::clamp(call.I(1), 1, 32));
-  e.trailStep = call.F(8);
-  e.pace = std::max(call.F(3, 1.0f), 0.01f);
-  e.life = call.F(5);
-  e.lifeRange = std::min(call.F(7), e.life);
-  e.size = call.F(4, 4.0f) * kMetres;
-  e.sizeRange = call.F(6) * kMetres;
-  e.endSize = call.F(51) * kMetres;
-  e.place = stands.Point(Vec3{call.F(9), call.F(10), call.F(11)} * kMetres);
-  e.spread = {turned(12), turned(15)};
-  e.velocity = turned(18);
-  e.velocitySpread = {turned(21), turned(24), turned(27)};
-  e.force = Vec3{call.F(30), call.F(31), call.F(32)} * kMetres;
-  e.colour = colour(33, 1.0f, 0.0f);
-  e.endColour = colour(37, 1.0f, 1.0f);
-  e.colourSpread = {colour(41, 1.0f, 0.0f), colour(45, 1.0f, 0.0f)};
-  course.emitters.push_back(std::move(e));
+  online::CourseEmitter e = EmitterFrom(call, stands, [&](i32 number) { return EffectNumber(number, effects, course); });
+  if (!e.textures.empty()) course.emitters.push_back(std::move(e));
 }
 
 // The flares the sun makes in the game's lens: which quarter of their picture, where on the line to the sun, how large
@@ -644,8 +615,9 @@ void AddFlares(EffectTextures& effects, Course& course) {
 // Adds standing models to a course, with what their scripts make of them.
 class InstanceReader {
 public:
-  InstanceReader(const Records& records, const TextureList& textures, EffectTextures& effects, Course& course)
-      : records_(records), textures_(textures), effects_(effects), course_(course) {}
+  // `things` is what riders can do something to, or null for none.
+  InstanceReader(const Records& records, const TextureList& textures, EffectTextures& effects, Course& course, SceneThings* things)
+      : records_(records), textures_(textures), effects_(effects), course_(course), things_(things) {}
 
   // `place` is whether it stands somewhere (a sky goes with the camera).
   void Add(u32 id, const std::vector<u8>& data, bool place, CourseMesh& mesh) {
@@ -658,12 +630,17 @@ public:
     const std::vector<ScriptCall>& calls = place ? records_.scripts.For(id) : kNoCalls;
 
     if (const ScriptCall* flag = Last(calls, ScriptFunction::MakeFlag)) AddCloth(*flag, d, model, stands);
+    const bool thing = place && things_ && things_->Has(id);
     for (const ScriptCall& call : calls) {
-      if (call.function == ScriptFunction::MakeParticle || call.function == ScriptFunction::AddParticle) AddParticles(call, stands, effects_, course_);
+      if (!thing && (call.function == ScriptFunction::MakeParticle || call.function == ScriptFunction::AddParticle)) AddParticles(call, stands, effects_, course_);
       if (call.function != ScriptFunction::MultiParticleInst || call.I(2) != 0) continue;
       // One shared by many: the way it faces stays that of the course.
       const auto shared = records_.scripts.SharedParticles().find(call.I(0));
       if (shared != records_.scripts.SharedParticles().end()) AddParticles(shared->second, {.offset = stands.offset}, effects_, course_);
+    }
+    if (thing) {
+      AddThing(id, d, model, stands, calls, mesh);
+      return;
     }
     const bool shown = !place || records_.scripts.Shown(id), solid = place && records_.scripts.Solid(id);
     if (!shown && !solid) return;
@@ -754,8 +731,8 @@ private:
   }
 
   // intersect::instanceIntersect: what its mesh `number`, whose record is at `meshAt` of the model, is as a solid thing.
-  void AddSolid(Solids& s, u32 number, const Bytes& model, size_t meshAt, float size, const Spot& spot) {
-    constexpr u32 kBox = 2, kStops = 1, kRideable = 0xFFFF;
+  void AddSolid(Solids& s, u32 number, const Bytes& model, size_t meshAt, float size, const Spot& spot, i32 thing = -1) {
+    constexpr u32 kBox = 2, kStops = 1, kTells = 2, kRideable = 0xFFFF;
     const size_t setting = 16 + size_t{number} * 12;
     const float mass = s.record.F32(setting), bounce = s.record.F32(setting + 4);
     const u32 flags = s.record.U16(setting + 8), surface = s.record.U16(setting + 10);
@@ -768,7 +745,8 @@ private:
       shape = s.shapes[s.next++];
     }
     // The others only tell their scripts that someone was there, or break.
-    if (!ridden && ((flags & kStops) == 0 || mass == 0.0f)) return;
+    if (thing < 0 && !ridden && ((flags & kStops) == 0 || mass == 0.0f)) return;
+    if (thing >= 0 && !ridden && (flags & (kStops | kTells)) == 0) return;
     if (s.way == kBox) {
       shape = static_cast<u32>(course_.solidShapes.size());
       course_.solidShapes.emplace_back();
@@ -779,11 +757,28 @@ private:
     to.bothSides = (model.U32(meshAt + 0x18) & 1) != 0;
     online::CourseSolid solid{.shape = shape, .place = spot.place, .size = size, .motion = spot.motion, .ridden = ridden, .bounce = std::clamp(bounce, 0.0f, 1.0f)};
     solid.kind = KindOf(surface, online::GroundKind::PackedSnow);
+    if (thing >= 0) {
+      solid.loose = true;
+      things_->AddSolid(number, solid, to);
+      solid.thing = thing;
+      if (!ridden && ((flags & kStops) == 0 || mass == 0.0f)) return;  // for a style that knows nothing of its scripts
+    }
     course_.solids.push_back(solid);
   }
 
-  // Adds what is seen of it to `seen`, if that is given.
-  void AddModel(u32 id, const Bytes& d, const Bytes& model, const Spot& root, const std::vector<ScriptCall>& calls, CourseMesh* seen, bool solid) {
+  // What riders can do something to: each of its pieces in a space of its own, and all that can be met of it. The rest is the
+  // business of the scripts during the race (things.h).
+  void AddThing(u32 id, const Bytes& d, const Bytes& model, const Placement& stands, const std::vector<ScriptCall>& calls, CourseMesh& mesh) {
+    const u32 index = static_cast<u32>(course_.things.size());
+    const Bytes tested(records_.scripts.CollisionRecord(id));
+    const auto shapes = records_.solids.find(tested.U32(12));
+    const bool whole = things_->Add(index, id, d, d.U32(0x80), model, records_.scripts, shapes != records_.solids.end() ? Bytes(*shapes->second) : Bytes{{}});
+    course_.things.push_back({.shown = records_.scripts.Shown(id)});
+    AddModel(id, d, model, {-1, stands}, calls, &mesh, whole, static_cast<i32>(index));
+  }
+
+  // Adds what is seen of it to `seen`, if that is given. `thing` is which of Course::things it is, if it is one.
+  void AddModel(u32 id, const Bytes& d, const Bytes& model, const Spot& root, const std::vector<ScriptCall>& calls, CourseMesh* seen, bool solid, i32 thing = -1) {
     const float size = d.F32(0x84);
     const size_t instancePackets = d.U32(0x98);
     const u32 meshCount = model.U32(0x4);
@@ -792,7 +787,7 @@ private:
     const float animationTime = model.F32(0x14);
     const Vec3 scale = model.V3(0x18);
     if (meshCount > kMaxMeshes || !model.Has(hierarchy, size_t{meshCount} * 16)) return;
-    const ScriptCall* animates = Last(calls, ScriptFunction::MakeAnimObject);
+    const ScriptCall* animates = thing < 0 ? Last(calls, ScriptFunction::MakeAnimObject) : nullptr;
     std::optional<online::CourseScroll> scroll;
     if (const ScriptCall* slides = Last(calls, ScriptFunction::AddUVScroll)) scroll = Scroll(*slides);
 
@@ -815,9 +810,10 @@ private:
         bones[i] = {on.motion, Combine(own, on.place)};
       }
 
+      if (thing >= 0) course_.things[static_cast<size_t>(thing)].pieces.push_back(bones[i].place);
       const size_t meshAt = model.U32(node + 4);
       if (meshAt == 0 || !model.Has(meshAt, 0x24)) continue;
-      if (solid) AddSolid(solids, i, model, meshAt, size, bones[i]);
+      if (solid) AddSolid(solids, i, model, meshAt, size, bones[i], thing);
       if (!seen) continue;
       CourseMesh& mesh = *seen;
       const u32 contexts = model.U32(meshAt + 0x1C);
@@ -833,7 +829,7 @@ private:
 
         const size_t firstVertex = mesh.vertices.size();
         const u32 firstIndex = static_cast<u32>(mesh.indices.size());
-        AddTriangles(ReadChain(model, modelPackets, d, instancePackets, model.U32(context + 4)), scale * (size * kMetres), bones[i].place, mesh);
+        AddTriangles(ReadChain(model, modelPackets, d, instancePackets, model.U32(context + 4)), scale * (size * kMetres), thing < 0 ? bones[i].place : Placement{}, mesh);
         const u32 count = static_cast<u32>(mesh.indices.size()) - firstIndex;
         if (count == 0) continue;
         CourseMaterial material = ModelMaterial(record->second, (model.U16(context + 2) & 8) != 0, glows, shiny, textures_);
@@ -844,10 +840,11 @@ private:
           material.flipbook = records_.crowd;
           if (i == 0 && c == 0 && bones[i].motion < 0) AddFlashes(mesh, firstVertex);
         }
-        mesh.parts.push_back({MaterialIndex(course_, material), firstIndex, count, PartCentre(mesh, firstVertex), bones[i].motion});
+        mesh.parts.push_back({MaterialIndex(course_, material), firstIndex, count, PartCentre(mesh, firstVertex), bones[i].motion, thing, i});
       }
     }
 
+    if (thing >= 0) return;  // what hangs on it comes from its scripts
     for (const ScriptCall& call : calls) {
       if (seen && call.function == ScriptFunction::AddHalo) AddObjectHalo(call, root, bones);
       if (call.function != ScriptFunction::AddChild) continue;
@@ -990,6 +987,7 @@ private:
   const TextureList& textures_;
   EffectTextures& effects_;
   Course& course_;
+  SceneThings* things_;
   std::unordered_map<u32, Spot> carried_;
 };
 
@@ -1442,6 +1440,7 @@ private:
     TextureList textures, lightMaps;
     Records records;
     std::unordered_map<u32, const std::vector<u8>*> clouds;
+    auto things = std::make_shared<SceneThings>();
     for (const WorldResource& r : resources) {
       const Bytes d(r.data);
       if (r.type == WorldResourceType::Shape) textures.Add(r, false, out.textures);
@@ -1457,6 +1456,7 @@ private:
         out.paths.push_back(std::move(path));
       } else if (r.type == WorldResourceType::Scripts && !sky) {
         records.scripts.Run(r.id & 0xFF, r.data);
+        things->AddScripts(r.id & 0xFF, r.data);
       }
     }
     if (!sky) {
@@ -1465,14 +1465,20 @@ private:
         // The flags of cOverlapList::splineIntersect and cRailslideMotion::step.
         constexpr u32 kRail = 1, kSlippery = 4;
         const SceneScripts::Spline spline = records.scripts.OfSpline(r.id);
+        if (r.type == WorldResourceType::Spline && path != records.paths.end()) things->AddPath(r.id, r.data, spline);
         if (r.type != WorldResourceType::Spline || path == records.paths.end() || (spline.flags & kRail) == 0) continue;
+        things->SetRail(r.id, static_cast<u32>(out.rails.size()));
         out.rails.push_back({path->second, KindOf(spline.surface, online::GroundKind::Metal), (spline.flags & kSlippery) != 0});
       }
     }
-    if (!sky) records.crowd = ReadCrowd(out);
+    if (!sky) {
+      records.crowd = ReadCrowd(out);
+      things->Choose(records.scripts);
+      for (const i32 effect : things->Effects()) things->SetEffect(effect, EffectNumber(effect, effects, out));
+    }
 
     const i32 glint = sky ? -1 : effects.Find("spec", out);
-    InstanceReader instances(records, textures, effects, out);
+    InstanceReader instances(records, textures, effects, out, sky ? nullptr : things.get());
     for (const WorldResource& r : resources) {
       if (r.type == WorldResourceType::Patch && !sky) AddPatch(r.data, textures, lightMaps, glint, out);
       if (r.type == WorldResourceType::Instance) instances.NoteCarried(r.id);
@@ -1484,6 +1490,10 @@ private:
       for (const WorldResource& r : resources) {
         if (r.type == WorldResourceType::Instance && instances.Carried(r.id) == carried) instances.Add(r.id, r.data, !sky, sky ? out.sky : out.world);
       }
+    }
+    if (!sky) {
+      log::Info("SSX 3: {} things on the course can be set off", out.things.size());
+      out.details = std::move(things);
     }
   }
 

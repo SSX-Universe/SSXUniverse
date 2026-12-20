@@ -219,18 +219,18 @@ Ground::Ground(std::span<const GroundPatch> patches, std::span<const SolidShape>
   for (const bool moves : {true, false}) {
     for (const CourseSolid& from : solids) {
       if ((from.motion >= 0) != moves || from.shape >= shapes_.size()) continue;
-      Solid& solid = solids_.emplace_back();
+      Standing& solid = solids_.emplace_back();
       solid.from = from;
       solid.place = solid.next = from.place;
       if (from.ridden) {
         solid.ground = static_cast<u32>(patches_.size() + solidGround_.size());
         solidGround_.push_back({.c = {}, .kind = from.kind});
       }
+      Place(solid);
       if (moves) {
         ++moving_;
         continue;
       }
-      Place(solid);
       const u32 index = static_cast<u32>(solids_.size() - 1);
       for (i32 x = Square(solid.low.x); x <= Square(solid.high.x); ++x) {
         for (i32 y = Square(solid.low.y); y <= Square(solid.high.y); ++y) solidSquares_[SquareKey(x, y)].push_back(index);
@@ -241,7 +241,7 @@ Ground::Ground(std::span<const GroundPatch> patches, std::span<const SolidShape>
 }
 
 // Its box on the course, from that of its shape.
-void Ground::Place(Solid& solid) const {
+void Ground::Place(Standing& solid) const {
   const SolidShape& shape = shapes_[solid.from.shape];
   const Vec3 middle = (shape.low + shape.high) * 0.5f, half = (shape.high - shape.low) * 0.5f;
   const Vec3 centre = solid.place.Point(middle * solid.from.size);
@@ -258,7 +258,7 @@ void Ground::MoveTo(double time, double step) {
   EvaluateMotions(motions_, paths_, time, places_);
   EvaluateMotions(motions_, paths_, time + step, nextPlaces_);
   for (size_t i = 0; i < moving_; ++i) {
-    Solid& solid = solids_[i];
+    Standing& solid = solids_[i];
     const size_t motion = static_cast<size_t>(solid.from.motion);
     solid.place = Combine(solid.from.place, places_[motion]);
     solid.next = Combine(solid.from.place, nextPlaces_[motion]);
@@ -267,18 +267,34 @@ void Ground::MoveTo(double time, double step) {
   }
 }
 
+void Ground::Put(u32 index, bool there, const Placement& place) {
+  if (index >= solids_.size() || !solids_[index].from.loose) return;
+  Standing& solid = solids_[index];
+  const bool known = std::abs(place.offset.x) + std::abs(place.offset.y) + std::abs(place.offset.z) < 1e6f && Length(place.x) + Length(place.y) + Length(place.z) < 4.0f;
+  solid.there = there && known;
+  const Placement& now = solid.place;
+  if (!solid.there || (now.offset == place.offset && now.x == place.x && now.y == place.y && now.z == place.z)) return;
+  // The squares know it where it stood at first; from now on it is looked at by itself.
+  if (!solid.adrift) adrift_.push_back(index);
+  solid.adrift = true;
+  solid.place = solid.next = place;
+  Place(solid);
+}
+
 template <typename Use> void Ground::ForSolids(Vec3 low, Vec3 high, bool ridden, Use&& use) const {
-  const auto look = [&](const Solid& solid) {
-    if (solid.from.ridden == ridden && !Apart(low, high, solid.low, solid.high)) use(solid, shapes_[solid.from.shape]);
+  const auto look = [&](const Standing& solid) {
+    if (solid.there && solid.from.ridden == ridden && !Apart(low, high, solid.low, solid.high)) use(solid, shapes_[solid.from.shape]);
   };
   for (size_t i = 0; i < moving_; ++i) look(solids_[i]);
+  for (const u32 index : adrift_) look(solids_[index]);
   const i32 x0 = Square(low.x), y0 = Square(low.y);
   for (i32 x = x0; x <= Square(high.x); ++x) {
     for (i32 y = y0; y <= Square(high.y); ++y) {
       const auto found = solidSquares_.find(SquareKey(x, y));
       if (found == solidSquares_.end()) continue;
       for (const u32 index : found->second) {
-        const Solid& solid = solids_[index];
+        const Standing& solid = solids_[index];
+        if (solid.adrift) continue;
         // One over several squares counts in the first that both are in.
         if (x == std::max(x0, Square(solid.low.x)) && y == std::max(y0, Square(solid.low.y))) look(solid);
       }
@@ -319,19 +335,22 @@ void Ground::TouchesGround(const Body& body, Vec3 floor, std::vector<Touch>& tou
       }
     }
   }
-  ForSolids(low, high, true, [&](const Solid& solid, const SolidShape& shape) { TouchesSolid(body, &floor, solid, shape, touches); });
+  ForSolids(low, high, true, [&](const Standing& solid, const SolidShape& shape) { TouchesSolid(body, &floor, solid, shape, touches); });
 }
 
 void Ground::TouchesThings(const Body& body, std::vector<Touch>& touches) const {
   const Vec3 low = body.around.centre - Wide(body.around.radius), high = body.around.centre + Wide(body.around.radius);
   if (!std::isfinite(Dot(low, low)) || !std::isfinite(Dot(high, high))) return;
-  ForSolids(low, high, false, [&](const Solid& solid, const SolidShape& shape) { TouchesSolid(body, nullptr, solid, shape, touches); });
+  ForSolids(low, high, false, [&](const Standing& solid, const SolidShape& shape) { TouchesSolid(body, nullptr, solid, shape, touches); });
 }
 
-void Ground::TouchesSolid(const Body& body, const Vec3* floor, const Solid& solid, const SolidShape& shape, std::vector<Touch>& touches) const {
+void Ground::TouchesSolid(const Body& body, const Vec3* floor, const Standing& solid, const SolidShape& shape, std::vector<Touch>& touches) const {
   const float size = solid.from.size;
-  std::array<Ball, 16> balls;
-  const size_t count = std::min(balls.size(), body.balls.size());
+  std::array<Ball, 16> few;
+  std::vector<Ball> many;  // for things that roll: riders have few
+  const size_t count = body.balls.size();
+  if (count > few.size()) many.resize(count);
+  const std::span<Ball> balls = count > few.size() ? std::span(many) : std::span(few);
   for (size_t i = 0; i < count; ++i) balls[i] = {Into(solid.place, size, body.balls[i].centre), body.balls[i].radius / size};
   const Body inside{{Into(solid.place, size, body.around.centre), body.around.radius / size}, {balls.data(), count}};
   const Vec3 up = floor ? Vec3{Dot(*floor, solid.place.x), Dot(*floor, solid.place.y), Dot(*floor, solid.place.z)} : Vec3{};
@@ -341,6 +360,7 @@ void Ground::TouchesSolid(const Body& body, const Vec3* floor, const Solid& soli
     touch.normal = solid.place.Direction(touch.normal);
     touch.depth *= size;
     touch.patch = solid.ground;
+    touch.solid = static_cast<i32>(&solid - solids_.data());
     touch.bounce = solid.from.bounce;
     if (solid.from.motion >= 0) touch.velocity = VelocityAt(solid, touch.place);
     touches.push_back(touch);
@@ -369,12 +389,12 @@ void Ground::TouchesSolid(const Body& body, const Vec3* floor, const Solid& soli
 }
 
 // Of the place on it that is here now.
-Vec3 Ground::VelocityAt(const Solid& solid, Vec3 place) const {
+Vec3 Ground::VelocityAt(const Standing& solid, Vec3 place) const {
   if (solid.from.motion < 0) return {};
   return (solid.next.Point(Into(solid.place, 1.0f, place)) - place) * (1.0f / solid.step);
 }
 
-void Ground::HitsSolid(Vec3 start, Vec3 end, const Solid& solid, const SolidShape& shape, std::vector<GroundHit>& hits) const {
+void Ground::HitsSolid(Vec3 start, Vec3 end, const Standing& solid, const SolidShape& shape, std::vector<GroundHit>& hits) const {
   const Vec3 from = Into(solid.place, solid.from.size, start), to = Into(solid.place, solid.from.size, end), along = to - from;
   const Vec3 low = Least(from, to), high = Most(from, to);
   for (const auto& face : shape.faces) {
@@ -386,6 +406,7 @@ void Ground::HitsSolid(Vec3 start, Vec3 end, const Solid& solid, const SolidShap
     hit.place = solid.place.Point(hit.place * solid.from.size);
     hit.normal = solid.place.Direction(hit.normal);
     hit.velocity = VelocityAt(solid, hit.place);
+    hit.solid = static_cast<i32>(&solid - solids_.data());
     hits.push_back(hit);
   }
 }
@@ -426,13 +447,13 @@ void Ground::Hits(Vec3 start, Vec3 end, std::vector<GroundHit>& hits) const {
       }
     }
   }
-  ForSolids(low, high, true, [&](const Solid& solid, const SolidShape& shape) { HitsSolid(start, end, solid, shape, hits); });
+  ForSolids(low, high, true, [&](const Standing& solid, const SolidShape& shape) { HitsSolid(start, end, solid, shape, hits); });
 }
 
 void Ground::HitsThings(Vec3 start, Vec3 end, std::vector<GroundHit>& hits) const {
   const Vec3 low = Least(start, end), high = Most(start, end);
   if (!std::isfinite(Dot(low, low)) || !std::isfinite(Dot(high, high))) return;
-  ForSolids(low, high, false, [&](const Solid& solid, const SolidShape& shape) { HitsSolid(start, end, solid, shape, hits); });
+  ForSolids(low, high, false, [&](const Standing& solid, const SolidShape& shape) { HitsSolid(start, end, solid, shape, hits); });
 }
 
 bool Ground::Nearest(Vec3 start, Vec3 end, float wanted, GroundHit& hit) const {
@@ -448,7 +469,7 @@ bool Ground::Nearest(Vec3 start, Vec3 end, float wanted, GroundHit& hit) const {
 }
 
 // The decomp's intersect::staticSplineSegmentIntersect: the nearest of four chords, then ever less of the curve around it.
-bool Ground::NearestRail(Vec3 place, float within, RailHit& hit) const {
+bool Ground::NearestRail(Vec3 place, float within, RailHit& hit, std::span<const u8> without) const {
   const Vec3 low = place - Wide(within), high = place + Wide(within);
   if (!std::isfinite(Dot(low, low)) || !std::isfinite(Dot(high, high))) return false;
   const i32 x0 = Square(low.x), y0 = Square(low.y);
@@ -460,7 +481,7 @@ bool Ground::NearestRail(Vec3 place, float within, RailHit& hit) const {
       if (square == railSquares_.end()) continue;
       for (const u32 index : square->second) {
         const RailPiece& piece = railPieces_[index];
-        if (Apart(low, high, piece.low, piece.high)) continue;
+        if (Apart(low, high, piece.low, piece.high) || (piece.rail < without.size() && without[piece.rail] != 0)) continue;
         if (x != std::max(x0, Square(piece.low.x)) || y != std::max(y0, Square(piece.low.y))) continue;
         const auto away = [&](float u) { return Length(place - OnCurve(piece.c, u)); };
         Vec3 last = piece.c[3];

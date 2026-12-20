@@ -10,6 +10,7 @@
 #include <bit>
 #include <cmath>
 #include <cstddef>
+#include <tuple>
 
 SSX_DECLARE_SHADER(course)
 
@@ -43,7 +44,9 @@ struct MaterialUniforms {
   float addsLight;
   float reflects;
   float reflectsByAlpha;
-  float unused[3] = {};
+  float strength;
+  float hides;
+  float unused = 0.0f;
 };
 
 // World to clip space for a view. Depth is reversed (1 near, 0 endlessly far): a float depth buffer then tells
@@ -209,18 +212,19 @@ void CourseRenderer::BuildMesh(const CourseMesh& from, bool keepOrder, const cha
       continue;
     }
     (keepOrder ? to.solid : to.seeThrough)
-        .push_back({part.material, static_cast<u32>(to.indexData.size()), part.indexCount, part.centre, part.motion});
+        .push_back({part.material, static_cast<u32>(to.indexData.size()), part.indexCount, part.centre, part.motion, false, part.thing, part.piece});
     add(part);
   }
   // Opaque before cut-out: a cut-out's soft edges need what is behind them drawn already.
   std::stable_sort(solid.begin(), solid.end(), [&](const CoursePart* a, const CoursePart* b) {
     const CourseBlend ba = materials_[a->material].blend, bb = materials_[b->material].blend;
     if (ba != bb) return ba < bb;
-    return a->material != b->material ? a->material < b->material : a->motion < b->motion;
+    return a->material != b->material ? a->material < b->material : std::tie(a->motion, a->thing, a->piece) < std::tie(b->motion, b->thing, b->piece);
   });
   for (const CoursePart* part : solid) {
-    if (to.solid.empty() || to.solid.back().material != part->material || to.solid.back().motion != part->motion) {
-      to.solid.push_back({part->material, static_cast<u32>(to.indexData.size()), 0, {}, part->motion});
+    const auto same = [&](const Draws& d) { return d.material == part->material && d.motion == part->motion && d.thing == part->thing && d.piece == part->piece; };
+    if (to.solid.empty() || !same(to.solid.back())) {
+      to.solid.push_back({part->material, static_cast<u32>(to.indexData.size()), 0, {}, part->motion, false, part->thing, part->piece});
     }
     to.solid.back().indexCount += part->indexCount;
     add(*part);
@@ -242,6 +246,8 @@ bool CourseRenderer::SetCourse(const Course& course) {
   flipbooks_ = course.flipbooks;
   paths_ = course.paths;
   motions_ = course.motions;
+  standing_ = course.things;
+  things_ = {};
   cables_ = course.cables;
   cloths_ = course.cloths;
   looks_.clear();
@@ -365,7 +371,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
     step(now.driftColour, to.driftColour);
   });
   Approach(glitterAreas_, view.position, atOnce, dt, glitter_, [](CourseGlitter& now, const CourseGlitter& to, auto step) { step(now.part, to.part); });
-  sprites_->Prepare(cl, {view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), time, dt, placements_, sun_, snowfall_, glitter_.part});
+  sprites_->Prepare(cl, {view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), time, dt, placements_, sun_, snowfall_, glitter_.part, things_});
 }
 
 // Every cloth as a grid of triangles.
@@ -559,6 +565,21 @@ void CourseRenderer::UploadChanging(rhi::CommandList& cl, Changing& shapes, cons
   put(shapes.indices, shapes.indexSpace, shapes.indexData.data(), shapes.indexData.size() * sizeof(u32), rhi::BufferUsage::Index);
 }
 
+const Placement* CourseRenderer::PlaceOf(const Draws& d) const {
+  static constexpr Placement kStill{};
+  if (d.thing >= 0) {
+    const size_t i = static_cast<size_t>(d.thing);
+    const bool told = i < things_.things.size() && things_.things[i].pieces.size() == standing_[i].pieces.size();
+    if (!(told ? things_.things[i].shown : standing_[i].shown)) return nullptr;
+    return &(told ? things_.things[i].pieces : standing_[i].pieces)[d.piece];
+  }
+  return d.motion >= 0 ? &placements_[static_cast<size_t>(d.motion)] : &kStill;
+}
+
+float CourseRenderer::StrengthOf(const Draws& d) const {
+  return d.thing >= 0 && static_cast<size_t>(d.thing) < things_.things.size() ? things_.things[static_cast<size_t>(d.thing)].strength : 1.0f;
+}
+
 void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const Mesh& mesh,
                               const rhi::PipelineHandle (&pipelines)[4]) {
   rhi::PipelineHandle bound;
@@ -570,14 +591,19 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
   };
   buffers(false);
   for (const Draws& d : draws) {
+    const Placement* const placed = PlaceOf(d);
+    if (!placed) continue;
     const CourseMaterial& m = materials_[d.material];
-    const rhi::PipelineHandle pipeline = pipelines[static_cast<size_t>(m.blend)];
+    const float strength = StrengthOf(d);
+    if (strength <= 0.0f || (strength < 1.0f && &draws == &mesh.solid)) continue;  // that is drawn with what is seen through
+    const CourseBlend blend = strength < 1.0f && m.blend == CourseBlend::Opaque ? CourseBlend::Cutout : m.blend;
+    const rhi::PipelineHandle pipeline = pipelines[static_cast<size_t>(blend)];
     if (!(pipeline == bound)) {
       cl.SetPipeline(pipeline);
       bound = pipeline;
     }
     if (d.cloth != cloth) buffers(d.cloth);
-    const Placement place = d.motion >= 0 ? placements_[static_cast<size_t>(d.motion)] : Placement{};
+    const Placement place = *placed;
     const Vec2 uv = m.scroll.At(time_);
     const PlaceUniforms where{{{place.x.x, place.y.x, place.z.x, place.offset.x},
                                {place.x.y, place.y.y, place.z.y, place.offset.y},
@@ -597,7 +623,7 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
     };
     cl.SetFragmentSamplers(0, bindings, 3);
     const MaterialUniforms u{m.alphaCutoff, m.lightMap >= 0 ? 1.0f : 0.0f, m.blend == CourseBlend::Add ? 1.0f : 0.0f,
-                             reflects ? static_cast<float>(m.reflects) : 0.0f, m.reflectsByAlpha ? 1.0f : 0.0f};
+                             reflects ? static_cast<float>(m.reflects) : 0.0f, m.reflectsByAlpha ? 1.0f : 0.0f, strength, m.blend == CourseBlend::Opaque ? 1.0f : 0.0f};
     cl.PushFragmentUniforms(1, &u, sizeof(u));
     cl.DrawIndexed(d.indexCount, d.firstIndex, 0);
   }
@@ -648,8 +674,11 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
       }
       if (!figureDraws_.empty()) DrawList(cl, figureDraws_, world_, worldPipelines_);
       sorted_ = world_.seeThrough;
+      for (const Draws& d : world_.solid) {
+        if (StrengthOf(d) < 1.0f) sorted_.push_back(d);
+      }
       for (Draws& d : sorted_) {
-        if (d.motion >= 0) d.centre = placements_[static_cast<size_t>(d.motion)].Point(d.centre);
+        if (const Placement* place = PlaceOf(d)) d.centre = place->Point(d.centre);
       }
       constexpr u32 kClothIndices = (kClothColumns - 1) * (kClothRows - 1) * 6;
       for (size_t i = 0; i < cloths_.size(); ++i) {

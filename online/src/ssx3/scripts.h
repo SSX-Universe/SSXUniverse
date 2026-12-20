@@ -60,6 +60,8 @@ public:
   const std::vector<ScriptCall>& For(u32 object) const;
   // Whether an object is there to be seen: the file says how it starts out, and the scripts may change that.
   bool Shown(u32 object) const;
+  // Whether it is not part of a race at all.
+  bool Gone(u32 object) const { return gone_.contains(object); }
   // Whether it can be bumped into or ridden on, seen or not.
   bool Solid(u32 object) const;
   // The file's collision record of an object, to its end: the way it is tested, some flags, its scripts, its shapes'

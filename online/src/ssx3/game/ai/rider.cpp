@@ -11,6 +11,7 @@
 #include "animation/animsequencer.h"
 #include "ai/ridermetrix.h"
 #include "ai/rider.h"
+#include "object/instancenode.h"
 #include "path/pathsys.h"
 #include "ai/riderhandler.h"
 #include "intersect/overlaplist.h"

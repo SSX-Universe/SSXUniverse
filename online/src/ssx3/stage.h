@@ -75,6 +75,7 @@ public:
   bool Filmed(size_t i) const { return camera_ && Rider(i).getViewIndex() == 0; }
   game::cCamera* Camera() const { return camera_.get(); }
   game::cSSXApp& App() const { return *app_; }
+  const online::ThingsNow& Things() const;
 
 private:
   struct Set;
@@ -85,10 +86,12 @@ private:
     StageRider setup;
     float size = 1.0f;
     bool began = false;
+    bool there = false;  // for one whom another machine moves
   };
   void Add(const StageRider& setup, bool filmed);
   StageRules rules_;
   void NewStep();
+  void MeetThings(game::cPlayer& rider);
   void Follow();
   void StartOnTheCourse(Riding& riding);
   std::unique_ptr<Set> set_;

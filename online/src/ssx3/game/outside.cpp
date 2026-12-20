@@ -4,6 +4,8 @@
 #include "ai/rider.h"
 #include "be/beintbagt.h"
 #include "eamath.h"
+#include "intersect/intersectinfo.h"
+#include "object/instancenode.h"
 
 #include <cmath>
 
@@ -63,8 +65,67 @@ void cRenderStateMan::update(eRenderStateQueryId rider, float x, float y, float)
 float cRenderStateMan::PlayerWindIntensity(eRenderStateQueryId rider) { return SSXApp->Wind[rider].Speed; }
 float cRenderStateMan::WindRotation(eRenderStateQueryId rider) { return SSXApp->Wind[rider].Rotation; }
 
+// wscript/wscriptman.cpp, without the mountain's challenges.
 static cWScriptMan sWScriptMan;
 cWScriptMan* cWScriptMan::TheWScriptMan = &sWScriptMan;
+
+void cWScriptMan::runOf(tInstanceRecord* instance, int which)
+{
+    if (instance->Programs[which] < 0) {
+        return;
+    }
+    tInstanceRecord* previous = Inst;
+    Inst = instance;
+    cWorld::getTheWorld()->run(instance->Programs[which]);
+    Inst = previous;
+}
+
+bool cWScriptMan::hasOnFocusScript(tInstanceRecord* instance) const { return instance->Programs[1] >= 0; }
+bool cWScriptMan::hasOnLoseFocusScript(tInstanceRecord* instance) const { return instance->Programs[3] >= 0; }
+bool cWScriptMan::hasOnExpireScript(tInstanceRecord* instance) const { return instance->Programs[4] >= 0; }
+void cWScriptMan::doOnInitScript(tInstanceRecord* instance) { runOf(instance, 0); }
+void cWScriptMan::doOnFocusScript(tInstanceRecord* instance) { runOf(instance, 1); }
+void cWScriptMan::doOnLoseFocusScript(tInstanceRecord* instance) { runOf(instance, 3); }
+void cWScriptMan::doOnExpireScript(tInstanceRecord* instance) { runOf(instance, 4); }
+void cWScriptMan::doOnFrameUpdateScript(tInstanceRecord* instance) { runOf(instance, 5); }
+
+void cWScriptMan::doOnCollideScript(const tCollideInfo* collide, const tIntersectInfo* intersect, cRider* being)
+{
+    tInstanceRecord* instance = intersect->Inst;
+    if (instance == 0 || instance->m_pModel == 0) {
+        return;
+    }
+    instance->Touched = true;
+    Being = being->getAIIndex();
+    CollideInfo = collide;
+    IntersectInfo = intersect;
+    runOf(instance, 2);
+    if (instance->m_pActiveNode) {
+        instance->m_pActiveNode->setDebounce(0.5f);
+    }
+    Being = -1;
+    CollideInfo = 0;
+    IntersectInfo = 0;
+}
+
+void cWScriptMan::upFocusScript(tInstanceRecord* instance)
+{
+    if (instance->m_pActiveNode == 0) {
+        doOnFocusScript(instance);
+    }
+}
+
+void cWScriptMan::downFocusScript(tInstanceRecord* instance)
+{
+    if (instance->m_pActiveNode != 0 && instance->m_pActiveNode->ObjNodeType == ATYPE_DEAD) {
+        return;
+    }
+    if (hasOnLoseFocusScript(instance)) {
+        doOnLoseFocusScript(instance);
+    } else if (instance->m_pActiveNode != 0) {
+        instance->m_pActiveNode->loseFocus();
+    }
+}
 
 // ---- be/
 

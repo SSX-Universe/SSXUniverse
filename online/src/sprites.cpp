@@ -135,11 +135,12 @@ void Sprites::AddPuffs() {
 // Every particle is worked out from its number and the time, so an emitter needs no memory. Ported from the maths SSX 3's
 // emitters do on the console's vector unit (its tParticleEmitter): the air slows a particle to a stop within seconds,
 // after which only `force` moves it.
-void Sprites::AddEmitter(const CourseEmitter& e, u32 number) {
+void Sprites::AddEmitter(const CourseEmitter& e, u32 number, const CourseBurst* burst) {
   const float longest = (e.life + e.lifeRange * 0.5f) * e.pace;
   if (!(longest > 0.0f) || e.count == 0 || e.textures.empty()) return;
-  const double now = time_ * e.pace, step = longest / static_cast<double>(e.count);
-  const double newest = std::floor(now / step);
+  const bool once = burst && burst->lasts >= 0.0f;  // each of its particles comes once
+  const double now = (burst ? static_cast<double>(burst->age) : time_) * e.pace, step = (once ? burst->lasts * e.pace : longest) / static_cast<double>(e.count);
+  const double newest = once ? static_cast<double>(e.count) - 1.0 : std::floor(now / step);
   const size_t frame = static_cast<size_t>(std::fmod(time_ * e.texturesPerSecond, static_cast<double>(e.textures.size())));
   const i32 texture = e.textures[std::min(frame, e.textures.size() - 1)];
   const Vec3 force = e.force * (1.0f / (e.pace * e.pace));
@@ -147,12 +148,16 @@ void Sprites::AddEmitter(const CourseEmitter& e, u32 number) {
     const double index = newest - k + e.count;  // so that the first of them have numbers too
     const u64 particle = static_cast<u64>(index);
     const float age = static_cast<float>(now - (newest - k) * step);
+    if (burst && newest - k < 0.0) break;
     const auto own = [&](u32 which) { return OwnHalf(number, particle, which); };
     const float life = (e.life + e.lifeRange * own(0)) * e.pace;
-    if (age < 0.0f || age >= life) continue;
-    const Vec3 start = e.place + e.spread[0] * own(1) + e.spread[1] * own(2);
+    if (age < 0.0f || age >= life || (burst && age < burst->stopped * e.pace)) continue;
+    const bool moves = burst && !burst->past.empty() && burst->every > 0.0f;
+    const CourseBurst::Then from = moves ? burst->past[burst->past.size() - 1 - std::min(static_cast<size_t>(age / e.pace / burst->every), burst->past.size() - 1)]
+                                         : CourseBurst::Then{e.place, e.velocity};
+    const Vec3 start = from.place + e.spread[0] * own(1) + e.spread[1] * own(2);
     const Vec3 velocity =
-        (e.velocity + e.velocitySpread[0] * own(3) + e.velocitySpread[1] * own(4) + e.velocitySpread[2] * own(5)) * (1.0f / e.pace);
+        (from.velocity + e.velocitySpread[0] * own(3) + e.velocitySpread[1] * own(4) + e.velocitySpread[2] * own(5)) * (1.0f / e.pace);
     const float size = e.size + e.sizeRange * own(6) + (e.endSize - e.size) * (age / life);
     std::array<float, 4> colour;
     for (size_t c = 0; c < 4; ++c) {
@@ -215,8 +220,8 @@ void Sprites::AddSnow(const CourseSnowfall& s, float dt) {
   }
 }
 
-void Sprites::AddHalos(const std::vector<Placement>& motions) {
-  for (const CourseHalo& h : halos_) {
+void Sprites::AddHalos(const std::vector<CourseHalo>& halos, const std::vector<Placement>& motions) {
+  for (const CourseHalo& h : halos) {
     const Vec3 place = h.motion >= 0 ? motions[static_cast<size_t>(h.motion)].Point(h.place) : h.place;
     const Vec3 to = place - eye_;
     const float distance = Dot(to, forward_);
@@ -325,7 +330,11 @@ void Sprites::Prepare(rhi::CommandList& cl, const Now& now) {
   }
   std::sort(order_.begin(), order_.end());
   for (const auto& [behind, i] : order_) AddEmitter(emitters_[i], i);
-  AddHalos(now.motions);
+  for (const CourseBurst& burst : now.things.bursts) {
+    if (Length(burst.emitter.place - eye_) < kFurthestEmitter) AddEmitter(burst.emitter, burst.number + static_cast<u32>(emitters_.size()), &burst);
+  }
+  AddHalos(halos_, now.motions);
+  AddHalos(now.things.halos, now.motions);
   AddSnow(now.snowfall, now.dt);
   AddSun(now.sun);
 

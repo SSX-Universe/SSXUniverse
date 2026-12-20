@@ -6,6 +6,7 @@
 #include "ai/airpredictor.h"
 #include "intersect/riderspheretree.h"
 #include "animation/animmodel.h"
+#include "object/instancenode.h"
 #include "intersect/worldinttypes.h"
 #include "intersect/worldrider.h"
 #include "intersect/overlaplist.h"

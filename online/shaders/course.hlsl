@@ -36,7 +36,9 @@ cbuffer MaterialUniforms : register(b1, space3) {
   float addsLight; // 1: drawn on top as light, which shines through the haze
   float reflects;        // CourseReflection: 0 nothing, 1 what is around, 2 as the ground does
   float reflectsByAlpha; // 1: as much as the texture is opaque
-  float3 unused2;
+  float strength;        // below 1 for what is fading away
+  float hides;           // 1: the texture's alpha isn't opacity
+  float unused2;
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]] Texture2D<float4> baseTexture : register(t0, space2);
@@ -114,5 +116,6 @@ float4 PSMain(VSOutput i) : SV_Target {
   const float far = saturate((fogInverseNear - 1.0 / max(i.distance, 0.001)) * fogInverseRange);
   const float clear = exp(-fogDensity * max(far, fogAlways));
   if (addsLight < 0.5) c.rgb = lerp(fogColour, c.rgb, clear);
+  c.a = hides > 0.5 ? (strength < 1.0 ? strength : c.a) : c.a * strength;
   return c;
 }

@@ -73,9 +73,10 @@ public:
     // The hit parameter this test prefers when several hits are found.
     virtual float GetIdealParam() const = 0;
     virtual ~cWorldIntersectType() {}
-    // ONLINE: which of the two shapes it is.
+    // ONLINE: which of the three shapes it is.
     virtual const class cWorldLine* line() const { return 0; }
     virtual const class cRiderSphereTree* spheres() const { return 0; }
+    virtual const class bxSphereTree* tree() const { return 0; }
     // Slots 4-9 (PSP names and signatures, in the order of cWorldLine's retail vtable).
     // Intersects a sphere tree, filling in up to max hits; returns the number of hits.
     // Intersects the box with corners min and max, filling in up to max hits; returns the number of hits.

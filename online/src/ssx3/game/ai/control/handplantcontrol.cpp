@@ -3,6 +3,7 @@
 #include "outside.h"
 #include "ai/control/handplantcontrol.h"
 #include "intersect/intersectinfo.h"
+#include "object/spline3d.h"
 #include "eamath.h"
 #include "ai/rideranim.h"
 #include "ai/ridermetrix.h"

@@ -10,7 +10,7 @@
 namespace ssx::online::ssx3 {
 
 // One shape for each of the model's meshes that has one, in its space and in metres. Their boxes are left to be set.
-// Damaged data gives fewer shapes.
-std::vector<online::SolidShape> ReadSolidShapes(const Bytes& record);
+// Damaged data gives fewer shapes. `starts` is where in the record each of them is.
+std::vector<online::SolidShape> ReadSolidShapes(const Bytes& record, std::vector<size_t>* starts = nullptr);
 
 }  // namespace ssx::online::ssx3

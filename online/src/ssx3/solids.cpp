@@ -70,16 +70,18 @@ size_t ReadBalls(const Bytes& d, size_t at, online::SolidShape& shape) {
 
 }  // namespace
 
-std::vector<online::SolidShape> ReadSolidShapes(const Bytes& d) {
+std::vector<online::SolidShape> ReadSolidShapes(const Bytes& d, std::vector<size_t>* starts) {
   std::vector<online::SolidShape> shapes;
   const u32 kind = d.U16(0), count = d.U16(2);
   if ((kind != kTriangles && kind != kBalls) || count > kMaxMeshes) return shapes;
   size_t at = d.U32(4);
   for (u32 i = 0; i < count; ++i) {
     online::SolidShape shape;
+    const size_t start = at;
     at = kind == kTriangles ? ReadTriangles(d, at, shape) : ReadBalls(d, at, shape);
     if (at == 0) break;
     shapes.push_back(std::move(shape));
+    if (starts) starts->push_back(start);
   }
   return shapes;
 }

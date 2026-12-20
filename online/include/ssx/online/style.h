@@ -94,6 +94,11 @@ public:
   // The blows of the last step for other machines to hear of, and one from there.
   virtual std::vector<Blow> TakeBlows() { return {}; }
   virtual void Receive(const Blow& blow) { (void)blow; }
+  // How the course's things are after the last step.
+  virtual const ThingsNow& Things() const {
+    static const ThingsNow kNone;
+    return kNone;
+  }
 };
 
 // Somebody who rides alone.

@@ -12,6 +12,7 @@
 #include "intersect/riderspheretree.h"
 #include "intersect/worldrider.h"
 #include "intersect/overlaplist.h"
+#include "object/instancenode.h"
 #include "confman/cmphysics.h"
 
 namespace ssx::online::ssx3::game {

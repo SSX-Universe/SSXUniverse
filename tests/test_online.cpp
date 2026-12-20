@@ -68,6 +68,8 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   };
   CHECK(broken([](Course& c) { c.materials[0].texture = 1; }));
   CHECK(broken([](Course& c) { c.materials[0].lightMap = 1; }));
+  CHECK(broken([](Course& c) { c.world.parts[0].thing = 0; }));
+  CHECK(broken([](Course& c) { c.things.emplace_back(), c.world.parts[0].thing = 0; }));  // one without pieces
   CHECK(broken([](Course& c) { c.textures[0].rgba.pop_back(); }));
   CHECK(broken([](Course& c) { c.world.parts[0].material = 3; }));
   CHECK(broken([](Course& c) { c.world.parts[0].firstIndex = 0xFFFFFFFF; }));
@@ -548,6 +550,7 @@ std::vector<u8> TestScripts() {
   s.U32(0x1C, 0xA0);
   s.U32(0xA0, 0xFFFFFFFF);
   s.U32(0xA4, 0);
+  for (size_t i = 2; i < 6; ++i) s.U32(0xA0 + i * 4, 0xFFFFFFFF);  // and none for anything else
   s.U32(0x38, 1);
   s.U32(0x3C, 0xB8);
   s.U32(0xB8, 0xC0);
@@ -1608,6 +1611,97 @@ SSX_TEST(Ssx3ChallengesPutTheirGatesAway) {
   Course course;
   CHECK(online::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, nullptr));
   CHECK_EQ(course.world.parts.size(), 1u);  // only the ground
+}
+
+SSX_TEST(Ssx3RidersSetThingsOff) {
+  // Two boxes in the way that only say when they are met: one's program takes it away, the other's does nothing.
+  constexpr u32 kTells = 2;
+  Blob s(0x5C);
+  s.U16(0, 0x1000);
+  s.U32(0x1C, 0xB0);   // what their programs are: the first has one for being hit
+  s.U32(0x38, 1);
+  s.U32(0x3C, 0xE0);
+  s.U32(0x40, 0x70);
+  s.U32(0x44, 2);
+  s.U32(0x48, 0x60);
+  s.U32(0x4C, 2);
+  s.U32(0x50, 0x68);
+  s.U16(0x62, 1);
+  s.U32(0x6C, 0x20);
+  const size_t records = s.bytes.size();
+  CHECK_EQ(records, 0x70u);
+  for (const size_t at : {size_t{0x70}, size_t{0x90}}) {
+    s.U32(at, 2);  // met by its box
+    s.U32(at + 4, 0x00210000);
+    s.U32(at + 8, at == 0x70 ? 0u : 0xFFFFFFFF);
+    s.F32(at + 16, 100);
+    s.U16(at + 24, kTells);
+    s.U16(at + 26, 0xFFFF);
+  }
+  for (size_t i = 0; i < 12; ++i) s.U32(0xB0 + i * 4, i == 2 ? 0u : 0xFFFFFFFF);
+  s.U32(0xE0, 0xF0);
+  s.U32(0xF4, 16 + 2 * 4);
+  s.U32(0x100, 33 | 29 << 16);  // hides itself
+  s.U32(0x104, 42);
+  s.Grow(0x108 + 16);
+
+  auto world = SmallWorld();
+  for (TestResource& r : world[0].second) {
+    Blob b;
+    b.bytes = r.data;
+    if (r.type == 16) b.bytes = s.bytes;
+    if (r.type == 2) b.V3(0x40, -200, -200, -200), b.V3(0x4C, 200, 200, 200);
+    if (r.type == 3) b.V3(0x40, 4000, 16500, -1200);
+    r.data = b.bytes;
+  }
+  const TestInstall install(TestWorld(world));
+  Course course;
+  CHECK(online::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, nullptr));
+  CHECK_EQ(course.things.size(), 1u);  // nothing happens to the other
+  if (course.things.size() != 1) return;
+  CHECK(course.things[0].shown && course.things[0].pieces.size() == 1 && Near(course.things[0].pieces[0].offset.x, 40));
+  CHECK(course.world.parts.size() == 3 && course.world.parts[1].thing == 0 && course.world.parts[2].thing == -1);
+
+  Ground ground(Slope(40, 11, 0.3f), course.solidShapes, course.solids);
+  ground.SetDetails(course.details);
+  const auto style = online::ssx3::MakeOnlineStyle();
+  const auto ride = [&](float y, auto&& see) {
+    const RiderSetup setup{nullptr, {5, y, 0}, {1, 0, 0}};
+    const auto riders = style->NewRiders(ground, kNoRoute, {}, {&setup, 1}, {});
+    for (int i = 0; i < 400; ++i) {
+      const RideInput input = Hold{.y = 1.0f};
+      riders->Step({&input, 1});
+      CHECK_EQ(riders->Things().things.size(), 1u);
+      see(riders->State(0), riders->Things().things.at(0));
+    }
+  };
+  float goneAt = 0.0f;
+  bool down = false;
+  ride(165, [&](const RiderState& r, const ThingNow& thing) {
+    if (!thing.shown && goneAt == 0.0f) goneAt = r.board.offset.x;
+    down |= Show(r).down > 0.0f;
+  });
+  CHECK(goneAt > 35.0f && goneAt < 43.0f && !down);
+  // Past it, nothing happens.
+  ride(185, [&](const RiderState&, const ThingNow& thing) { CHECK(thing.shown); });
+  // A style of another game leaves them standing, and damaged programs do no more than nothing.
+  for (size_t at = 0xF0; at < 0x108; ++at) {
+    Blob bad;
+    bad.bytes = s.bytes;
+    bad.U8(at, 0xFF);
+    for (TestResource& r : world[0].second) {
+      if (r.type == 16) r.data = bad.bytes;
+    }
+    const TestInstall damaged(TestWorld(world));
+    Course odd;
+    CHECK(online::ssx3::MakeOnlineContent(damaged.dir.string())->LoadCourse("ssx3/course/ARA1", odd, nullptr));
+    Ground under(Slope(4, 11, 0.3f), odd.solidShapes, odd.solids);
+    under.SetDetails(odd.details);
+    const RiderSetup setup{nullptr, {35, 165, -9}, {1, 0, 0}};
+    const auto riders = style->NewRiders(under, kNoRoute, {}, {&setup, 1}, {});
+    const RideInput input = Hold{.y = 1.0f};
+    for (int i = 0; i < 60; ++i) riders->Step({&input, 1});
+  }
 }
 
 SSX_TEST(Ssx3PickupsStayOutOfRaces) {

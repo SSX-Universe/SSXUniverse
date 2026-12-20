@@ -31,6 +31,7 @@ public:
     const CourseSun& sun;
     const CourseSnowfall& snowfall;
     float glitter;  // the part of the glints that shows
+    const ThingsNow& things;
   };
   // Outside a render pass: makes and uploads this moment's sprites.
   void Prepare(rhi::CommandList& cl, const Now& now);
@@ -66,9 +67,9 @@ private:
   };
   void Add(const Sprite& sprite);
   void AddPuffs();
-  void AddEmitter(const CourseEmitter& emitter, u32 number);
+  void AddEmitter(const CourseEmitter& emitter, u32 number, const CourseBurst* burst = nullptr);
   void AddSnow(const CourseSnowfall& snowfall, float dt);
-  void AddHalos(const std::vector<Placement>& motions);
+  void AddHalos(const std::vector<CourseHalo>& halos, const std::vector<Placement>& motions);
   void AddFlashes();
   void AddGlints(float part);
   void AddSun(const CourseSun& sun);

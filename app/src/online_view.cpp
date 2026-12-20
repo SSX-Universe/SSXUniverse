@@ -50,6 +50,7 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
     if (ok_ && online::ValidCourse(course_, &error_)) {
       ground_ = online::Ground(course_.ground, course_.solidShapes, course_.solids, course_.motions, course_.paths, course_.rails);
       ground_.SetWind(course_.wind);
+      ground_.SetDetails(course_.details);
       log::Info("SSX Online: {} read in {:.0f} ms ({} materials, {} textures, {} light maps, {} pieces of ground, {} solid things of which {} move)", courseId_,
                 (platform::NowSeconds() - start) * 1000.0, course_.materials.size(), course_.textures.size(), course_.lightMaps.size(),
                 course_.ground.size(), course_.solids.size(), ground_.Moving());
@@ -369,6 +370,7 @@ void OnlineView::Ride(float dt) {
   online::RideInput input = flying_ ? online::RideInput{} : ReadRiding();
   for (; stepsDue_ >= 1.0; stepsDue_ -= 1.0, ++steps_) {
     before_ = Me();
+    thingsBefore_ = riders_->Things();
     ground_.MoveTo(time_ + dt - (stepsDue_ - 1.0) * step, step);
     const online::RidePhase phase = race_ ? race_->Phase() : online::RidePhase::Riding;
     if (!script_.empty()) input = ReadRiding();
@@ -452,6 +454,7 @@ void OnlineView::Ride(float dt) {
     figures.push_back(r ? looks(r->bones.size() == other.bones ? other.figure : -1, *r) : online::CourseFigure{.shown = false});
   }
   renderer_.SetFigures(figures);
+  renderer_.SetThings(script_.empty() || party_ ? online::Between(thingsBefore_, riders_->Things(), static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0))) : riders_->Things());
 }
 
 OnlineView::State OnlineView::Update(float dt) {

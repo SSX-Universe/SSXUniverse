@@ -1,7 +1,8 @@
 #include "scripts.h"
 
+#include "script_machine.h"
+
 #include <algorithm>
-#include <array>
 #include <cmath>
 
 namespace ssx::online::ssx3 {
@@ -9,29 +10,6 @@ namespace {
 
 constexpr u32 kFormat = 0x1000;
 constexpr u32 kNone = 0xFFFFFFFF;
-// Far more than any of the game's programs takes to run once; a damaged one may never end.
-constexpr u32 kMaxSteps = 20000;
-
-struct Value {
-  enum class Kind : u8 { Nil, Int, Float };
-  Kind kind = Kind::Nil;
-  double number = 0.0;
-
-  static Value Int(i32 v) { return {Kind::Int, static_cast<double>(v)}; }
-  static Value Float(float v) { return {Kind::Float, static_cast<double>(v)}; }
-  static Value Bool(bool v) { return Int(v ? 1 : 0); }
-  bool True() const { return kind != Kind::Nil && number != 0.0; }
-};
-
-i32 ToInt(double v) {
-  if (!(v > -2147483648.0)) return INT32_MIN;
-  return v < 2147483647.0 ? static_cast<i32>(v) : INT32_MAX;
-}
-
-Value Number(const Value& a, const Value& b, double result) {
-  const bool whole = a.kind == Value::Kind::Int && b.kind == Value::Kind::Int;
-  return whole ? Value::Int(ToInt(result)) : Value::Float(static_cast<float>(result));
-}
 
 const ScriptCall::Argument* Find(const ScriptCall& call, u32 index) {
   for (size_t i = call.arguments.size(); i-- > 0;) {
@@ -62,7 +40,7 @@ float ScriptCall::F(u32 index, float standard) const {
 
 i32 ScriptCall::I(u32 index, i32 standard) const {
   const Argument* a = Find(*this, index);
-  return a ? ToInt(a->value) : standard;
+  return a ? ScriptInt(a->value) : standard;
 }
 
 bool ScriptCall::Given(u32 index) const { return Find(*this, index) != nullptr; }
@@ -73,86 +51,13 @@ public:
 
   // Runs the program at `chunk` for an object. With `sharedOnly`, only the definitions of shared effects count.
   void Run(size_t chunk, u32 object, bool sharedOnly) {
-    if (!d_.Has(chunk, 16)) return;
-    const size_t functions = chunk + d_.U32(chunk + 4), code = chunk + 16;
-    if (functions < code || !d_.Has(functions, 16)) return;
-    const u32 count = static_cast<u32>((functions - code) / 4);
-    u32 pc = d_.U32(functions + 4);
-    std::array<Value, 256> r;
-    std::vector<ScriptCall::Argument> arguments;
-    const auto push = [&](u32 index, const Value& v) {
-      if (arguments.size() < 1024) arguments.push_back({index, v.number});
-    };
-    const auto next = [&] { return pc < count ? d_.U32(code + size_t{pc++} * 4) : 0u; };
-    const auto real = [](u32 bits) {
-      float v;
-      std::memcpy(&v, &bits, sizeof(v));
-      return std::isfinite(v) ? v : 0.0f;
-    };
-    for (u32 step = 0; step < kMaxSteps && pc < count; ++step) {
-      const u32 word = next();
-      const u32 op = word & 0xFF, a = (word >> 8) & 0xFF, b = (word >> 16) & 0xFF, c = word >> 24, target = word >> 16;
-      const double x = r[b].number, y = r[c].number;
-      switch (op) {
-        case 0: pc = target; break;
-        case 1: if (r[a].True()) pc = target; break;
-        case 2: if (!r[a].True()) pc = target; break;
-        case 3: r[a] = Value::Bool(x == y); break;
-        case 4: r[a] = Value::Bool(x != y); break;
-        case 5: r[a] = Value::Bool(x >= y); break;
-        case 6: r[a] = Value::Bool(x > y); break;
-        case 7: r[a] = Value::Bool(x <= y); break;
-        case 8: r[a] = Value::Bool(x < y); break;
-        case 9: r[a] = Value::Bool(r[b].True() || r[c].True()); break;
-        case 10: r[a] = Value::Bool(r[b].True() && r[c].True()); break;
-        case 11:
-        case 19: r[a] = r[b]; break;
-        case 12: r[a] = Number(r[b], r[c], x + y); break;
-        case 13: r[a] = Number(r[b], r[c], x - y); break;
-        case 14: r[a] = Number(r[b], r[c], x * y); break;
-        case 15: r[a] = Number(r[b], r[c], y != 0.0 ? x / y : 0.0); break;
-        case 16: r[a] = Number(r[b], r[c], std::isfinite(std::pow(x, y)) ? std::pow(x, y) : 0.0); break;
-        case 17: r[a] = Number(r[b], r[c], y != 0.0 ? std::fmod(x, y) : 0.0); break;
-        case 20:
-        case 21:
-        case 22: r[a] = Value::Int(static_cast<i32>(next())); break;
-        case 23: r[a] = Value::Float(real(next())); break;
-        case 24:  // out of a table, and what another program returns: nothing seen needs them
-        case 27:
-        case 30: r[a] = {}; break;
-        case 18:
-        case 28: break;
-        case 25: r[a] = {}; break;
-        case 29: next(); r[a] = {}; break;
-        case 32: push(a, r[b]); break;
-        case 33: r[a] = Call(b, c, arguments, object, sharedOnly); break;
-        case 34: r[a] = Value::Bool(!r[b].True()); break;
-        case 35: r[a] = {r[b].kind, -x}; break;
-        case 36: {
-          const u32 again = next();
-          if (y < 0.0 ? r[a].number >= x : r[a].number <= x) {
-            r[a] = Number(r[a], r[c], r[a].number + y);
-            pc = again;
-          }
-          break;
-        }
-        case 37:
-        case 39: push(a, Value::Int(static_cast<i32>(next()))); break;
-        case 38: push(a, Value::Float(real(next()))); break;
-        case 40: push(a, Value::Int(static_cast<i32>(b))); break;
-        case 41: push(a, Value::Float(static_cast<float>(b))); break;
-        case 31:
-        case 42: return;
-        default: break;
-      }
-    }
+    RunScript(d_, chunk, [&](u32 function, std::span<const ScriptArgument> arguments) { return Call(function, arguments, object, sharedOnly); });
   }
 
 private:
-  Value Call(u32 function, u32 count, std::vector<ScriptCall::Argument>& arguments, u32 object, bool sharedOnly) {
-    const size_t given = std::min<size_t>(count, arguments.size());
-    ScriptCall call{static_cast<ScriptFunction>(function), {arguments.end() - static_cast<std::ptrdiff_t>(given), arguments.end()}};
-    arguments.resize(arguments.size() - given);
+  ScriptValue Call(u32 function, std::span<const ScriptArgument> arguments, u32 object, bool sharedOnly) {
+    ScriptCall call{static_cast<ScriptFunction>(function), {}};
+    for (const ScriptArgument& a : arguments) call.arguments.push_back({a.index, a.value.number});
     if (call.function == ScriptFunction::MultiParticle) {
       scene_.shared_[call.I(54)] = std::move(call);
       return {};
@@ -166,13 +71,13 @@ private:
       return {};
     }
     if (sharedOnly) return {};
-    if (function == kIsGameMode) return Value::Bool(call.I(0, -1) == 0);  // a race
-    if (function == kMission) return Value::Int(0);  // nobody is on one, or has done it
-    if (function == kIsIconEnabled) return Value::Bool(true);
-    if (function == kRandom) return Value::Float((call.F(0, 0.0f) + call.F(1, 1.0f)) * 0.5f);
+    if (function == kIsGameMode) return ScriptValue::Bool(call.I(0, -1) == 0);  // a race
+    if (function == kMission) return ScriptValue::Int(0);  // nobody is on one, or has done it
+    if (function == kIsIconEnabled) return ScriptValue::Bool(true);
+    if (function == kRandom) return ScriptValue::Float((call.F(0, 0.0f) + call.F(1, 1.0f)) * 0.5f);
     if (function == kHasActiveObject) {
       const u32 other = static_cast<u32>(call.I(0, static_cast<i32>(object)));
-      return Value::Bool(scene_.calls_.contains(other));
+      return ScriptValue::Bool(scene_.calls_.contains(other));
     }
 
     const u32 at = ObjectArgument(call.function);
