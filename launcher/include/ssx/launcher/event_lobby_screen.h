@@ -38,7 +38,11 @@ struct LobbyCharacter {
 // Something to choose about events that are played as a game, which only that game knows the meaning of.
 struct LobbyOption {
   std::string key, name;
-  std::vector<std::pair<std::string, std::string>> choices;  // id and name
+  struct Choice {
+    std::string id, name;
+    std::string about = {};  // what it does, in a line under the settings
+  };
+  std::vector<Choice> choices;
   std::string standard;
   bool forOpponents = false;  // only matters with computer riders
 };

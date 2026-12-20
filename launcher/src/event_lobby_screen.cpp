@@ -225,8 +225,8 @@ std::string EventLobbyScreen::EventSummary() const {
   const auto chosen = Choices();
   for (const LobbyOption* o : Options()) {
     const auto mine = chosen.find(o->key);
-    for (const auto& [id, name] : o->choices) {
-      if (mine != chosen.end() && mine->second == id && id != o->standard) summary += std::string(kDot) + name;
+    for (const LobbyOption::Choice& c : o->choices) {
+      if (mine != chosen.end() && mine->second == c.id && c.id != o->standard) summary += std::string(kDot) + c.name;
     }
   }
   return summary;
@@ -578,23 +578,33 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     int only = 0;
     ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", only, {EventTypeName(EventType::Race)});
   }
+  std::string about;
   for (const LobbyOption* o : Options()) {
     auto& chosen = choices_[CurrentGame()->id];
     const auto mine = chosen.find(o->key);
     const std::string& now = mine != chosen.end() ? mine->second : o->standard;
     std::vector<std::string> names;
     int index = 0;
-    for (const auto& [id, name] : o->choices) {
-      if (id == now) index = static_cast<int>(names.size());
-      names.push_back(name);
+    for (const LobbyOption::Choice& choice : o->choices) {
+      if (choice.id == now) index = static_cast<int>(names.size());
+      names.push_back(choice.name);
     }
     const bool matters = !o->forOpponents || settings_.opponents > 0;
-    if (!ui::OptionRow(ui, c, theme_, OptionId(o->key), f.Row(row++), o->name, index, names, matters)) continue;
-    const std::string& id = o->choices[static_cast<size_t>(index)].first;
+    const bool changed = ui::OptionRow(ui, c, theme_, OptionId(o->key), f.Row(row++), o->name, index, names, matters);
+    if (ui.FocusedId() == OptionId(o->key) && static_cast<size_t>(index) < o->choices.size()) about = o->choices[static_cast<size_t>(index)].about;
+    if (!changed) continue;
+    const std::string& id = o->choices[static_cast<size_t>(index)].id;
     if (id == o->standard) chosen.erase(o->key);
     else chosen[o->key] = id;
   }
   if (ui::ButtonRow(ui, c, theme_, SettingsDoneId(), f.Row(row++), "Done")) ClosePanel();
+  if (!about.empty()) {
+    float size = 26 * f.s;
+    const Rect under = f.Row(row);
+    const float room = under.w * 1.6f;  // up to the list of who is there
+    if (const float w = c.MeasureText(theme_.fontRegular, size, about); w > room) size *= room / w;
+    c.DrawTextBaseline(theme_.fontRegular, size, Vec2(under.x, under.y + 34 * f.s), theme_.textDim, about);
+  }
 
   ui.LinkNav(SettingsDoneId(), ui::NavDirection::Down, StartId());
   ui.LinkNav(StartId(), ui::NavDirection::Up, SettingsDoneId());

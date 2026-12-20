@@ -12,6 +12,7 @@ namespace ssx::online {
 struct EventOption {
   struct Choice {
     std::string id, name;
+    std::string about = {};  // what it does, in a line for who looks at it
   };
   std::string key, name;
   std::vector<Choice> choices;

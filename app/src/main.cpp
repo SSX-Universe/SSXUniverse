@@ -621,7 +621,7 @@ int Run(Options opt) {
       const OnlineGame* game = FindOnlineGame(lists->gameId);
       for (online::EventOption& o : game ? game->style({})->Options() : std::vector<online::EventOption>{}) {
         launcher::LobbyOption& option = lists->options.emplace_back(launcher::LobbyOption{o.key, o.name, {}, o.standard, o.forOpponents});
-        for (online::EventOption::Choice& c : o.choices) option.choices.emplace_back(std::move(c.id), std::move(c.name));
+        for (online::EventOption::Choice& c : o.choices) option.choices.push_back({std::move(c.id), std::move(c.name), std::move(c.about)});
       }
     }
     app.SetEventLists({std::move(ssx3)});

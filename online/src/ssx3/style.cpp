@@ -303,10 +303,14 @@ public:
   }
 
   std::vector<online::EventOption> Options() const override {
-    online::EventOption abilities{.key = kAbilities, .name = "Rider abilities", .choices = {{kByPeak, "By peak"}}, .standard = kByPeak};
-    for (int i = 1; i <= kMostAbility; ++i) abilities.choices.push_back({std::to_string(i), std::format("Level {} of {}", i, kMostAbility)});
+    online::EventOption abilities{.key = kAbilities, .name = "Players' abilities", .choices = {{kByPeak, "Better on higher peaks", "Low on Peak 1 (level 1), middling on Peak 2 (4), good on Peak 3 (7), as SSX 3 has its own riders."}}, .standard = kByPeak};
+    for (int i = 1; i <= kMostAbility; ++i) {
+      const char* word = i == 1 ? " (beginner)" : i == kMostAbility ? " (the best)" : "";
+      abilities.choices.push_back({std::to_string(i), std::format("Level {} of {}{}", i, kMostAbility, word),
+                                   std::format("Every player has {} of {} in speed, tricks and all other abilities, on any peak.", i, kMostAbility)});
+    }
     return {std::move(abilities),
-            {.key = kDifficulty, .name = "Opponents ride", .choices = {{"0", "Easy"}, {"1", "Medium"}, {"2", "Hard"}}, .standard = "1", .forOpponents = true}};
+            {.key = kDifficulty, .name = "Opponents ride", .choices = {{"0", "Easy", "As SSX 3 has it on easy."}, {"1", "Medium", "As SSX 3 has it on medium."}, {"2", "Hard", "As SSX 3 has it on hard."}}, .standard = "1", .forOpponents = true}};
   }
 
 private:
