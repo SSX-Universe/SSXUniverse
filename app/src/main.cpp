@@ -634,7 +634,7 @@ int Run(Options opt) {
     std::unique_ptr<online::Content> content;
     std::unique_ptr<online::Style> style;
     if (gameId == "ssx3") {
-      content = games::ssx3::MakeOnlineContent(files);
+      content = games::ssx3::MakeOnlineContent(files, gameOptionsFor(gameId));
       style = games::ssx3::MakeOnlineStyle();
     }
     if (!opt.onlineCheck.empty() && content) {
@@ -661,7 +661,7 @@ int Run(Options opt) {
   };
   if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider)) return 1;
 
-  ui::Context uiContext;
+  ui::Context uiContext, waitingUi;  // the second for screens nobody can press anything on
   app::InputMapper input;
   input.SetControls(settings.controls);
   launcher::Settings applied = settings;  // what the window, device and input currently use
@@ -936,7 +936,7 @@ int Run(Options opt) {
       window->GetPixelSize(pixelW, pixelH);
       device->Resize(static_cast<u32>(pixelW), static_cast<u32>(pixelH));
       const bool showing = state == app::OnlineView::State::Showing;
-      const bool capture = !opt.screenshotPath.empty() && showing && frame == opt.screenshotFrame;
+      const bool capture = !opt.screenshotPath.empty() && (showing ? frame == opt.screenshotFrame : opt.screenshotFrame < 2);  // 1: while it loads
       if (capture) device->CaptureNextFrame();
       rhi::CommandList* cl = device->BeginFrame();
       if (!cl) {
@@ -948,7 +948,13 @@ int Run(Options opt) {
       const Rect view = FitAspect(static_cast<float>(bw), static_cast<float>(bh),
                                   launcher::AspectRatioValue(app.GetSettings().display.aspectRatio));
       canvas.Begin(view.w, view.h);
-      onlineView->DrawOverlay(canvas, theme, Vec2(view.w, view.h));
+      if (showing) {
+        onlineView->DrawOverlay(canvas, theme, Vec2(view.w, view.h));
+      } else {
+        waitingUi.BeginFrame({}, {view.w, view.h}, view.h / 1080.0f, dt);
+        app.DrawLoading(waitingUi, canvas, "Loading course");
+        waitingUi.EndFrame();
+      }
       fps.CountFrame(frameStart);
       fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
       updateSound(ui::Cue::None);

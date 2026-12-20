@@ -14,6 +14,7 @@
 #include "ssx/games/ssx3/online/content.h"
 
 #include "bytes.h"
+#include "hud.h"
 #include "riders.h"
 #include "scripts.h"
 #include "solids.h"
@@ -1294,7 +1295,7 @@ bool BelongsTo(std::string_view section, std::string_view code) {
 
 class OnlineContent final : public online::Content {
 public:
-  explicit OnlineContent(std::string filesDir) : filesDir_(std::move(filesDir)) {}
+  OnlineContent(std::string filesDir, OnlineOptions options) : filesDir_(std::move(filesDir)), options_(std::move(options)) {}
 
   const char* GameId() const override { return "ssx3"; }
 
@@ -1353,6 +1354,18 @@ public:
     out = {};
     out.id = std::string(kRiderPrefix) + std::string(key);
     return LoadRider(filesDir_, key, out, error);
+  }
+
+  std::unique_ptr<online::Hud> LoadHud(std::string* error) const override {
+    std::array<std::vector<u8>, 4> files;
+    constexpr std::array<const char*, 4> kPaths{"DATA/UI/OV.LUI", "DATA/UI/OV_1.SSH", "DATA/FONTS/HUDFONT.SFN", "DATA/FONTS/FEFONT.SFN"};
+    for (size_t i = 0; i < files.size(); ++i) {
+      if (platform::ReadFile(platform::JoinPath(filesDir_, kPaths[i]), files[i])) continue;
+      if (error) *error = std::format("{} is missing", kPaths[i]);
+      return nullptr;
+    }
+    const bool exact = std::any_of(options_.begin(), options_.end(), [](const auto& o) { return o.first == "time_milliseconds" && (o.second == "true" || o.second == "1"); });
+    return MakeHud({files[0], files[1], files[2], files[3]}, exact, error);
   }
 
 private:
@@ -1428,6 +1441,7 @@ private:
   }
 
   std::string filesDir_;
+  OnlineOptions options_;
 };
 
 }  // namespace
@@ -1435,8 +1449,8 @@ private:
 std::string OnlineCourseId(std::string_view code) { return std::string(kCoursePrefix) + std::string(code); }
 std::string OnlineRiderId(std::string_view key) { return std::string(kRiderPrefix) + std::string(key); }
 
-std::unique_ptr<online::Content> MakeOnlineContent(std::string filesDir) {
-  return std::make_unique<OnlineContent>(std::move(filesDir));
+std::unique_ptr<online::Content> MakeOnlineContent(std::string filesDir, OnlineOptions options) {
+  return std::make_unique<OnlineContent>(std::move(filesDir), std::move(options));
 }
 
 }  // namespace ssx::games::ssx3

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ssx/core/image.h"
 #include "ssx/core/math.h"
 #include "ssx/render/font_atlas.h"
 #include "ssx/rhi/device.h"
@@ -37,6 +38,10 @@ struct CanvasImage {
   };
   std::vector<Level> levels;
 };
+
+// Makes one from a picture whose alpha is not multiplied in yet. Whoever makes it destroys it, before the device.
+CanvasImage MakeCanvasImage(rhi::Device& device, Image image);
+void DestroyCanvasImage(rhi::Device& device, CanvasImage& image);
 
 // Immediate-mode 2D drawing. All coordinates are in pixels with the origin at the
 // top left. Typical frame: Begin, any number of Fill*/Stroke*/Draw* calls, then Upload before
@@ -76,6 +81,8 @@ public:
   const CanvasImage* LoadImageFile(const std::string& path);
   // Draws image stretched to dst, multiplied by 	int.
   void DrawImage(const CanvasImage& image, const Rect& dst, Color tint = Color(1, 1, 1, 1));
+  // Only `part` of it (0 to 1 both ways), as it is in the picture itself: sheets of small pictures don't mix when shrunk.
+  void DrawImagePart(const CanvasImage& image, const Rect& part, const Rect& dst, Color tint = Color(1, 1, 1, 1));
   FontAtlas& Fonts() { return fonts_; }
 
   // --- Clipping ---
@@ -104,6 +111,7 @@ private:
 
   void AddShape(Vec2 center, Vec2 half, float angle, float radius, float border, const Color corners[4]);
   void AddGlyphQuad(float x0, float y0, float x1, float y1, const GlyphInfo& g, Color c);
+  void AddImageQuad(rhi::TextureHandle texture, const Rect& part, const Rect& dst, Color tint);
   void NoteIndices(u32 count, rhi::TextureHandle image = {});
   void EnsureBuffer(rhi::BufferHandle& buffer, u64& capacity, u64 needed, rhi::BufferUsage usage, const char* name);
 

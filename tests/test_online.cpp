@@ -495,17 +495,18 @@ std::vector<u8> TestWorld(const std::vector<std::pair<std::string, std::vector<T
 // A folder of unpacked files with that world in it, gone again afterwards.
 struct TestInstall {
   std::filesystem::path dir = std::filesystem::temp_directory_path() / "ssx_online_test";
-  explicit TestInstall(const std::vector<u8>& world) {
-    std::filesystem::create_directories(dir / "DATA" / "WORLDS");
+  explicit TestInstall(const std::vector<u8>& world) { Write("DATA/WORLDS/BAM.BIG", world); }
+  void Write(const char* path, const std::vector<u8>& bytes) const {
+    std::filesystem::create_directories((dir / path).parent_path());
     std::FILE* f = nullptr;
 #ifdef _MSC_VER
-    fopen_s(&f, (dir / "DATA" / "WORLDS" / "BAM.BIG").string().c_str(), "wb");
+    fopen_s(&f, (dir / path).string().c_str(), "wb");
 #else
-    f = std::fopen((dir / "DATA" / "WORLDS" / "BAM.BIG").string().c_str(), "wb");
+    f = std::fopen((dir / path).string().c_str(), "wb");
 #endif
     CHECK(f != nullptr);
     if (!f) return;
-    std::fwrite(world.data(), 1, world.size(), f);
+    std::fwrite(bytes.data(), 1, bytes.size(), f);
     std::fclose(f);
   }
   ~TestInstall() {
@@ -823,6 +824,134 @@ SSX_TEST(Ssx3RidersRide) {
 
   auto lost = style->NewRider(none, kNoRoute, nullptr, {}, {});
   for (int i = 0; i < 300; ++i) lost->Step({.x = NAN, .y = 1.0f, .jump = i % 7 == 0});
+}
+
+// A font of 2 x 2 letters, from the space to the Z.
+std::vector<u8> TestFont() {
+  constexpr u32 kFirst = 32, kLetters = 59, kTable = 0x20, kShape = kTable + kLetters * 12;
+  Blob f(kShape + 16 + 16 * 16 / 2);
+  f.U16(0xA, kLetters);
+  f.U32(0x14, kTable);
+  f.U32(0x1C, kShape);
+  for (u32 i = 0; i < kLetters; ++i) {
+    f.U16(kTable + i * 12, kFirst + i);
+    f.U8(kTable + i * 12 + 2, 2);
+    f.U8(kTable + i * 12 + 3, 10);
+    f.U8(kTable + i * 12 + 8, 3);
+  }
+  f.U16(kShape + 4, 16);
+  f.U16(kShape + 6, 16);
+  return f.bytes;
+}
+
+// One sheet of 4 x 4 in 32 bits, and where on it the pieces of the race display are: all of them in the same place.
+std::vector<u8> TestSheet() {
+  Blob s(0x30 + 16 + 64);
+  const std::string_view magic = "SHPS", directory = "G355", name = "ov01";
+  for (size_t i = 0; i < 4; ++i) s.U8(i, static_cast<u8>(magic[i])), s.U8(12 + i, static_cast<u8>(directory[i])), s.U8(16 + i, static_cast<u8>(name[i]));
+  s.U32(4, static_cast<u32>(s.bytes.size()));
+  s.U32(8, 1);
+  s.U32(20, 0x30);
+  s.U8(0x30, 5);
+  s.U16(0x34, 4);
+  s.U16(0x36, 4);
+  for (size_t i = 0; i < 64; ++i) s.U8(0x40 + i, 128);
+  return s.bytes;
+}
+std::vector<u8> TestLayout(size_t leaveOut) {
+  const char* const names[] = {"go", "nm1w", "nm2w", "nm3w", "Sphere", "fini", "switch", "radarline", "radar1P ply", "chkstart", "Empty Coil Top", "Empty Coil Mid Stacker",
+                               "Empty Coil Bottom", "Empty Stem BG Top", "Empty Stem BG Mid Stacker", "Empty Stem BG Bottom", "White Coil Top", "White Coil Mid Stacker",
+                               "White Coil Bottom", "White Stem Fill Top", "White Stem Fill Mid Stacker", "White Stem Fill Bottom"};
+  Blob l(0x18);
+  l.U32(0x10, 0x14);
+  u32 count = 0;
+  for (size_t i = 0; i < std::size(names); ++i) {
+    if (i == leaveOut) continue;
+    u32 hash = 0;
+    for (const char* c = names[i]; *c; ++c) {
+      hash = (hash << 4) + static_cast<u8>(*c);
+      if (const u32 top = hash & 0xF0000000) hash = (hash ^ (top >> 23)) ^ top;
+    }
+    const size_t at = 0x18 + size_t{count++} * 24;
+    l.U32(at, hash);
+    l.F32(at + 8, 0.25f);
+    l.F32(at + 16, 0.75f);
+    l.F32(at + 20, 1.0f);
+  }
+  l.U32(0x14, count);
+  return l.bytes;
+}
+
+SSX_TEST(Ssx3RacesShowTheirOwnHud) {
+  const TestInstall install(TestWorld(SmallWorld()));
+  const auto content = games::ssx3::MakeOnlineContent(install.dir.string());
+  std::string error;
+  CHECK(!content->LoadHud(&error) && !error.empty());  // not all of its files are there
+  install.Write("DATA/UI/OV.LUI", TestLayout(99));
+  install.Write("DATA/UI/OV_1.SSH", TestSheet());
+  install.Write("DATA/FONTS/HUDFONT.SFN", TestFont());
+  install.Write("DATA/FONTS/FEFONT.SFN", TestFont());
+  const auto hud = content->LoadHud(&error);
+  CHECK(hud != nullptr);
+  if (!hud) return;
+  CHECK_EQ(hud->Pictures().size(), 3u);  // two fonts and the sheet
+  CHECK_EQ(hud->Pictures()[2].rgba[3], 255);
+
+  const auto draw = [&](HudView view) {
+    std::vector<HudQuad> quads;
+    hud->Draw(view, quads);
+    for (const HudQuad& q : quads) CHECK(q.picture < 3 && q.size.x >= 0.0f && q.size.y >= 0.0f && std::isfinite(q.at.x) && std::isfinite(q.at.y));
+    return quads;
+  };
+  // The boost meter's coil and stem fill from below.
+  const auto topOf = [](const std::vector<HudQuad>& quads, i32 layer) {
+    float top = 480.0f;
+    for (const HudQuad& q : quads) {
+      if (q.layer == layer && q.at.x > 500.0f && q.at.x < 600.0f && q.picture == 2) top = std::min(top, q.at.y);
+    }
+    return top;
+  };
+  const HudView racing{.clock = 5.0, .time = 5.0, .distance = 100.0f, .length = 1000.0f, .boost = 0.5f, .boostComing = 1.0f};
+  CHECK(Near(topOf(draw(racing), 14), 392.0f - 121.0f, 0.01f));
+  CHECK(Near(topOf(draw(racing), 13), 392.0f - 242.0f, 0.01f));
+  // On a wide screen what is at the right stays at the right.
+  HudView wide = racing;
+  wide.width = 853.0f;
+  const auto right = [](const std::vector<HudQuad>& quads) {
+    float most = 0.0f;
+    for (const HudQuad& q : quads) most = std::max(most, q.at.x + q.size.x);
+    return most;
+  };
+  CHECK(Near(right(draw(wide)) - right(draw(racing)), 213.0f, 0.01f));
+  // The countdown only while it lasts, and nothing strange however odd the numbers.
+  const auto middle = [&](double clock) {
+    HudView v = racing;
+    v.clock = clock;
+    const auto quads = draw(v);
+    return std::count_if(quads.begin(), quads.end(), [](const HudQuad& q) { return q.layer == 15 && q.picture == 2; });
+  };
+  CHECK(middle(-4.0) == 0 && middle(-2.5) == 1 && middle(0.5) == 1 && middle(5.0) == 0);
+  draw({.phase = RidePhase::Finished, .time = 3600.5, .best = 3600.5, .bestNow = true, .lines = {"A \xC2\xB7 B", "\xC2"}});
+  draw({.boost = 7.0f, .boostComing = -3.0f, .lines = {""}});
+
+  install.Write("DATA/UI/OV.LUI", TestLayout(5));
+  CHECK(!content->LoadHud(&error));
+  // Damaged files are refused or look wrong, no more.
+  const std::vector<u8> layout = TestLayout(99), sheet = TestSheet(), font = TestFont();
+  for (size_t i = 0; i < 64; ++i) {
+    const auto damaged = [&](std::vector<u8> bytes) {
+      bytes[(i * 7) % bytes.size()] ^= static_cast<u8>(0x5D + i);
+      if (i % 4 == 0) bytes.resize(bytes.size() * i / 64);
+      return bytes;
+    };
+    install.Write("DATA/UI/OV.LUI", i % 3 == 0 ? damaged(layout) : layout);
+    install.Write("DATA/UI/OV_1.SSH", i % 3 == 1 ? damaged(sheet) : sheet);
+    install.Write("DATA/FONTS/HUDFONT.SFN", i % 3 == 2 ? damaged(font) : font);
+    if (const auto odd = content->LoadHud(&error)) {
+      std::vector<HudQuad> quads;
+      odd->Draw(racing, quads);
+    }
+  }
 }
 
 SSX_TEST(Ssx3ChallengesPutTheirGatesAway) {

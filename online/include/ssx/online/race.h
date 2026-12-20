@@ -20,6 +20,7 @@ public:
   double Time() const { return finished_ ? finishedAt_ : time_ > 0.0 ? time_ : 0.0; }
   double Clock() const { return time_; }                            // goes on after the finish
   float Left() const { return finished_ ? 0.0f : least_; }          // metres to the finish, from the furthest they have come
+  float Whole() const { return whole_; }                            // how far it is from the start to there
   float Done() const;                                               // 0 at the start to 1 at the finish
 
 private:

@@ -81,35 +81,60 @@ void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> chea
 }
 
 void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
-  // Only when the choice or an install changed: everything else here reads files.
-  std::string state = settings_.launcherStyle;
+  // What there is, only looked up again when an install changed, as that reads files.
+  std::string installs;
   for (const GameEntry& e : main_.Entries()) {
-    if (!e.artDir.empty()) state += '\n' + e.id + '\t' + e.artDir;
+    if (!e.artDir.empty()) installs += '\n' + e.id + '\t' + e.artDir;
   }
-  if (state == styleState_) return;
-  styleState_ = state;
+  const bool changed = installs != styleInstalls_;
+  if (changed) {
+    styleInstalls_ = installs;
+    styleDirs_.clear();
+    std::vector<StyleChoice> choices;
+    for (const GameEntry& e : main_.Entries()) {
+      if (e.artDir.empty()) continue;
+      const std::string dir = platform::JoinPath(e.artDir, install::kArtStyleDir);
+      const std::string name = ReadStyleName(dir);
+      if (name.empty()) continue;
+      choices.push_back({e.id, name});
+      styleDirs_.emplace_back(e.id, dir);
+    }
+    settingsScreen_.SetStyles(std::move(choices));
+  }
 
-  std::vector<StyleChoice> choices;
+  const auto dirOf = [&](const std::string& gameId) {
+    const auto it = std::find_if(styleDirs_.begin(), styleDirs_.end(), [&](const auto& s) { return s.first == gameId; });
+    return it == styleDirs_.end() ? std::string() : it->second;
+  };
+  std::string dir = dirOf(settings_.launcherStyle);
+  // SSX Online's screens look like the game the event is played as, if it has a look of its own.
+  if (screen_ == Screen::Online || screen_ == Screen::Lobby) {
+    const LobbyGame* game = lobby_.CurrentGame();
+    if (const std::string own = game ? dirOf(game->id) : std::string(); !own.empty()) dir = own;
+  }
+  if (!changed && dir == styleDir_) return;
+  styleDir_ = dir;
   const ui::Theme* theme = &baseTheme_;
-  styleDir_.clear();
-  for (const GameEntry& e : main_.Entries()) {
-    if (e.artDir.empty()) continue;
-    const std::string dir = platform::JoinPath(e.artDir, install::kArtStyleDir);
-    const std::string name = ReadStyleName(dir);
-    if (name.empty()) continue;
-    choices.push_back({e.id, name});
-    if (e.id != settings_.launcherStyle) continue;
+  if (!dir.empty()) {
     auto it = styles_.find(dir);  // kept: its letters stay in the font atlas
     if (it == styles_.end()) it = styles_.emplace(dir, LoadStyle(dir, baseTheme_, fonts)).first;
     theme = &it->second;
-    styleDir_ = dir;
   }
-  settingsScreen_.SetStyles(std::move(choices));
   theme_ = *theme;
   main_.SetTheme(theme_);
   settingsScreen_.SetTheme(theme_);
   online_.SetTheme(theme_);
   lobby_.SetTheme(theme_);
+}
+
+void LauncherApp::DrawLoading(ui::Context& ui, render::Canvas& canvas, const std::string& text) {
+  if (installer_) installer_->Update(main_.MutableEntries());  // an event started at once comes before any Update
+  RefreshStyle(canvas.Fonts());
+  const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
+  detail::DrawBackground(f, theme_);
+  const float px = 56.0f * f.s;
+  const std::string shown = FitText(canvas, theme_.fontBold, px, text, (f.W - 160.0f) * f.s);
+  canvas.DrawTextBaseline(theme_.fontBold, px, Vec2(80.0f * f.s, (f.H - 90.0f) * f.s), theme_.textPrimary, shown);
 }
 
 GameMenuAction LauncherApp::UpdateGameMenu(ui::Context& ui, render::Canvas& canvas) {
@@ -276,6 +301,7 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
 }
 
 void LauncherApp::OpenOnline() {
+  lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));  // the event's game gives the screen its look
   screen_ = Screen::Online;
   focusOnEnter_ = true;
 }
@@ -445,6 +471,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
 
   if (installer_) {
     installer_->Update(main_.MutableEntries());
+    if (screen_ == Screen::Online && !lobby_.CurrentGame()) lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));  // opened before the installs were known
     RefreshStyle(canvas.Fonts());
     if (auto f = installer_->TakeFinished(); f && !f->ok && (f->uninstall || screen_ != Screen::Settings)) {
       const GameEntry* e = nullptr;

@@ -235,6 +235,33 @@ Image Halve(const Image& src) {
 
 }  // namespace
 
+CanvasImage MakeCanvasImage(rhi::Device& device, Image level) {
+  CanvasImage result;
+  for (size_t i = 0; i < level.rgba.size(); i += 4) {  // premultiply
+    const u32 a = level.rgba[i + 3];
+    for (int c = 0; c < 3; ++c) level.rgba[i + c] = static_cast<u8>((level.rgba[i + c] * a + 127) / 255);
+  }
+  result.width = level.width;
+  result.height = level.height;
+  if (level.Empty()) return result;
+  for (;;) {
+    CanvasImage::Level l;
+    l.width = level.width;
+    l.height = level.height;
+    l.texture = device.CreateTexture({.width = level.width, .height = level.height, .format = rhi::Format::RGBA8_Unorm, .debugName = "ui image"});
+    device.UpdateTexture(l.texture, {0, 0, level.width, level.height}, level.rgba.data(), level.rgba.size());
+    result.levels.push_back(l);
+    if (level.width <= 8 || level.height <= 8) break;
+    level = Halve(level);
+  }
+  return result;
+}
+
+void DestroyCanvasImage(rhi::Device& device, CanvasImage& image) {
+  for (const CanvasImage::Level& level : image.levels) device.DestroyTexture(level.texture);
+  image.levels.clear();
+}
+
 const CanvasImage* Canvas::LoadImageFile(const std::string& path) {
   if (auto it = images_.find(path); it != images_.end()) return it->second.get();
 
@@ -242,23 +269,7 @@ const CanvasImage* Canvas::LoadImageFile(const std::string& path) {
   std::vector<u8> bytes;
   Image level;
   if (platform::ReadFile(path, bytes) && DecodeTga(bytes, level)) {
-    for (size_t i = 0; i < level.rgba.size(); i += 4) {  // premultiply
-      const u32 a = level.rgba[i + 3];
-      for (int c = 0; c < 3; ++c) level.rgba[i + c] = static_cast<u8>((level.rgba[i + c] * a + 127) / 255);
-    }
-    result = std::make_unique<CanvasImage>();
-    result->width = level.width;
-    result->height = level.height;
-    for (;;) {
-      CanvasImage::Level l;
-      l.width = level.width;
-      l.height = level.height;
-      l.texture = device_.CreateTexture({.width = level.width, .height = level.height, .format = rhi::Format::RGBA8_Unorm, .debugName = "ui image"});
-      device_.UpdateTexture(l.texture, {0, 0, level.width, level.height}, level.rgba.data(), level.rgba.size());
-      result->levels.push_back(l);
-      if (level.width <= 8 || level.height <= 8) break;
-      level = Halve(level);
-    }
+    result = std::make_unique<CanvasImage>(MakeCanvasImage(device_, std::move(level)));
   } else if (platform::ReadFile(path, bytes)) {
     log::Warn("Image '{}' is not a readable TGA", path);
   }
@@ -275,11 +286,20 @@ void Canvas::DrawImage(const CanvasImage& image, const Rect& dst, Color tint) {
   for (const CanvasImage::Level& l : image.levels) {
     if (static_cast<float>(l.height) >= dst.h) level = &l;
   }
+  AddImageQuad(level->texture, Rect(0, 0, 1, 1), dst, tint);
+}
+
+void Canvas::DrawImagePart(const CanvasImage& image, const Rect& part, const Rect& dst, Color tint) {
+  if (image.levels.empty() || dst.Empty() || tint.a <= 0.0f) return;
+  AddImageQuad(image.levels.front().texture, part, dst, tint);
+}
+
+void Canvas::AddImageQuad(rhi::TextureHandle texture, const Rect& part, const Rect& dst, Color tint) {
   const u32 base = static_cast<u32>(vertices_.size());
   const float xs[4] = {dst.x, dst.Right(), dst.Right(), dst.x};
   const float ys[4] = {dst.y, dst.y, dst.Bottom(), dst.Bottom()};
-  const float us[4] = {0, 1, 1, 0};
-  const float vs[4] = {0, 0, 1, 1};
+  const float us[4] = {part.x, part.Right(), part.Right(), part.x};
+  const float vs[4] = {part.y, part.y, part.Bottom(), part.Bottom()};
   for (int k = 0; k < 4; ++k) {
     CanvasVertex v{};
     v.x = xs[k];
@@ -291,7 +311,7 @@ void Canvas::DrawImage(const CanvasImage& image, const Rect& dst, Color tint) {
     vertices_.push_back(v);
   }
   for (u32 idx : {0u, 1u, 2u, 0u, 2u, 3u}) indices_.push_back(base + idx);
-  NoteIndices(6, level->texture);
+  NoteIndices(6, texture);
 }
 
 // --- Clipping -------------------------------------------------------------

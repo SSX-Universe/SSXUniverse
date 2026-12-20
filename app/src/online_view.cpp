@@ -31,7 +31,7 @@ std::string TimeText(double seconds) {
 
 OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId,
                        std::string characterId)
-    : content_(std::move(content)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), renderer_(device) {
+    : device_(device), content_(std::move(content)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), renderer_(device) {
   if (!renderer_.Init()) {
     error_ = "The course can't be drawn on this graphics card.";
     loaded_ = true;
@@ -55,12 +55,17 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
     } else if (ok_) {
       log::Warn("SSX Online: riding without a figure: {}", why);
     }
+    if (ok_) {
+      hud_ = content_->LoadHud(&why);
+      if (!hud_) log::Warn("SSX Online: a plain race display, as the game's own can't be read: {}", why);
+    }
     loaded_ = true;
   });
 }
 
 OnlineView::~OnlineView() {
   if (loader_.joinable()) loader_.join();
+  for (render::CanvasImage& image : hudImages_) render::DestroyCanvasImage(device_, image);
 }
 
 OnlineView::Pad& OnlineView::FindPad(u32 id) {
@@ -207,12 +212,13 @@ void OnlineView::StartRace() {
   stepsDue_ = 0.0;
   steps_ = 0;
   bestNow_ = again_ = false;
+  counted_ = script_.empty() || Scripted("race");
   line_ = std::make_unique<online::RouteFollower>(route_.lines);
   line_->Start(start_, startDirection_);
   race_.reset();
   if (!route_.Known()) return;
   race_ = std::make_unique<online::Race>(route_, style_->StepSeconds());
-  race_->Start(start_, startDirection_, script_.empty() || Scripted("race") ? kCountdown + kBeforeCountdown : 0.0);
+  race_->Start(start_, startDirection_, counted_ ? kCountdown + kBeforeCountdown : 0.0);
 }
 
 bool OnlineView::SetScript(const std::string& script) {
@@ -305,7 +311,7 @@ OnlineView::State OnlineView::Update(float dt) {
   return state_;
 }
 
-void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const {
+void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) {
   const float s = size.y / 1080.0f;
   const auto line = [&](render::FontId font, float px, float y, const std::string& text, float alpha) {
     const Vec2 at(64.0f * s, y * s);
@@ -314,27 +320,60 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
     canvas.DrawTextBaseline(font, px * s, at + Vec2(2.0f * s, 2.0f * s), Color(0, 0, 0, 0.6f * alpha), text);
     canvas.DrawTextBaseline(font, px * s, at, Color(1, 1, 1, alpha), text);
   };
-  if (state_ == State::Loading) {
-    line(theme.fontBold, 56, 980, "Loading course", 1.0f);
+  if (state_ != State::Showing) return;
+  if (!flying_ && !fixedView_ && shown_.fade > 0.0f) canvas.FillRect(Rect(0, 0, size.x, size.y), Color(1, 1, 1, shown_.fade));
+  const float alpha = std::clamp(kHintSeconds - shownFor_, 0.0f, 1.0f);
+  const bool pad = !pads_.empty(), racing = !flying_ && !fixedView_ && race_;
+  std::vector<std::string> hints{
+      courseName_,
+      pad ? "Left stick steers \xC2\xB7 hold and let go A to jump \xC2\xB7 X boosts" : "W A S D steers \xC2\xB7 hold and let go Space to jump \xC2\xB7 E boosts",
+      pad ? "D-pad spins and flips in the air \xC2\xB7 shoulders and triggers grab" : "Arrows spin and flip in the air \xC2\xB7 I K O L grab",
+      pad ? "Land on rails to slide \xC2\xB7 Back resets \xC2\xB7 Y flies around" : "Land on rails to slide \xC2\xB7 R resets \xC2\xB7 C flies around"};
+  if (racing && hud_) {
+    const bool finished = race_->Phase() == online::RidePhase::Finished;
+    if (finished) hints = {pad ? "A to race again  \xC2\xB7  Start to leave" : "Enter to race again  \xC2\xB7  Esc to leave"};
+    DrawHud(canvas, size, hints, finished ? 1.0f : alpha);
     return;
   }
-  if (!flying_ && !fixedView_ && shown_.fade > 0.0f) canvas.FillRect(Rect(0, 0, size.x, size.y), Color(1, 1, 1, shown_.fade));
-  if (!flying_ && !fixedView_ && race_) DrawRace(canvas, theme, size);
-  const float alpha = std::clamp(kHintSeconds - shownFor_, 0.0f, 1.0f);
+  if (racing) DrawRace(canvas, theme, size);
   if (alpha <= 0.0f) return;
-  line(theme.fontBold, 56, 905, courseName_, alpha);
-  line(theme.fontSemiBold, 30, 950,
-       pads_.empty() ? "W A S D to ride  \xC2\xB7  hold and let go Space to jump  \xC2\xB7  E boosts  \xC2\xB7  R resets  \xC2\xB7  C to fly around  \xC2\xB7  Esc to leave"
-                     : "Left stick to ride  \xC2\xB7  hold and let go A to jump  \xC2\xB7  X boosts  \xC2\xB7  Back resets  \xC2\xB7  Y to fly around  \xC2\xB7  Start to leave",
-       alpha);
-  line(theme.fontSemiBold, 30, 990,
-       pads_.empty() ? "Arrows while winding up or in the air to spin and flip  \xC2\xB7  I K O L to grab  \xC2\xB7  land on a rail to slide it"
-                     : "D-pad while winding up or in the air to spin and flip  \xC2\xB7  shoulders and triggers to grab  \xC2\xB7  land on a rail to slide it",
-       alpha);
+  line(theme.fontBold, 56, 865, hints[0], alpha);
+  for (size_t i = 1; i < hints.size(); ++i) line(theme.fontSemiBold, 30, 870.0f + 40.0f * static_cast<float>(i), hints[i], alpha);
 }
 
-// The countdown, the clock, how far down the course the rider is, how fast, and the time at the finish. A plain one: each
-// game's own comes with its style later.
+// The race as the game itself shows it.
+void OnlineView::DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines, float lineFade) {
+  if (hudImages_.empty()) {
+    for (const Image& picture : hud_->Pictures()) hudImages_.push_back(render::MakeCanvasImage(device_, picture));
+  }
+  const float scale = std::min(size.y / 480.0f, size.x / 640.0f), top = (size.y - 480.0f * scale) * 0.5f;  // a tall window has bars of its own
+  online::HudView view;
+  view.width = size.x / scale;
+  view.phase = race_->Phase();
+  view.starts = counted_;
+  view.clock = race_->Clock();
+  view.time = race_->Time();
+  view.best = best_;
+  view.bestNow = bestNow_;
+  view.length = race_->Whole();
+  view.distance = view.length - race_->Left();
+  view.speed = online::Length(shown_.velocity);
+  view.boost = shown_.boost;
+  view.boostComing = shown_.boostComing;
+  view.backwards = shown_.backwards;
+  view.lines = std::move(lines);
+  view.lineFade = lineFade;
+  hudQuads_.clear();
+  hud_->Draw(view, hudQuads_);
+  for (const online::HudQuad& q : hudQuads_) {
+    const Rect at(q.at.x * scale, top + q.at.y * scale, q.size.x * scale, q.size.y * scale);
+    if (q.picture < 0) canvas.FillRect(at, q.colour);
+    else if (static_cast<size_t>(q.picture) < hudImages_.size()) canvas.DrawImagePart(hudImages_[static_cast<size_t>(q.picture)], Rect(q.from.x, q.from.y, q.to.x - q.from.x, q.to.y - q.from.y), at, q.colour);
+  }
+}
+
+// The countdown, the clock, how far down the course the rider is, how fast, and the time at the finish: a plain one, for
+// when the game's own can't be read.
 void OnlineView::DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const {
   const float s = size.y / 1080.0f;
   const auto text = [&](render::FontId font, float px, Vec2 at, float align, const std::string& what, Color colour) {
@@ -369,7 +408,7 @@ void OnlineView::DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 s
   if (clock < 0.0 && clock >= -kCountdown) {
     const double left = std::ceil(-clock), part = left + clock;  // 0 to 1 within each second
     text(theme.fontBold, 260.0f - 60.0f * static_cast<float>(part), middle, 0.5f, std::format("{:.0f}", left), Color(1, 1, 1, static_cast<float>(1.0 - part * 0.6)));
-  } else if (clock >= 0.0 && clock < kGoShows && (script_.empty() || Scripted("race"))) {
+  } else if (clock >= 0.0 && clock < kGoShows && counted_) {
     text(theme.fontBold, 260, middle, 0.5f, "GO", Color(gold.r, gold.g, gold.b, static_cast<float>(1.0 - clock / kGoShows)));
   }
 }

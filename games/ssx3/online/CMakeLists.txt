@@ -4,6 +4,7 @@ add_library(ssx_game_ssx3_online STATIC
   src/animator.cpp
   src/clips.cpp
   src/content.cpp
+  src/hud.cpp
   src/outfit.cpp
   src/ride_check.cpp
   src/rider_model.cpp

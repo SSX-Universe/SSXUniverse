@@ -1131,6 +1131,8 @@ void Riding::Show() {
   state_.crouch = b_.crouch.value;
   state_.velocity = b_.velocity * kMetres;
   state_.boost = b_.boostBar;
+  state_.boostComing = std::min(b_.boostBar + score_.power, 1.0f);
+  state_.backwards = b_.fakie != b_.goofy;
   state_.inAir = b_.motion == Motion::Air || (b_.motion == Motion::Crash && !b_.crashGround);
   state_.onRail = b_.motion == Motion::Rail;
   state_.down = 0.0f;

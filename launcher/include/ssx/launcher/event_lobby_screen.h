@@ -126,6 +126,7 @@ public:
   LobbyResult Update(ui::Context& ui, render::Canvas& canvas, const OnlineSettings& online);
 
   int Game() const { return game_; }
+  const LobbyGame* CurrentGame() const;  // null without any
   const MapChoice& Map() const { return map_; }
   // Name and detail of the selected map, and the game (or "Custom") it comes from; empty if none.
   std::string MapName() const;
@@ -177,7 +178,6 @@ private:
   void DrawLobby(Frame& f, const OnlineSettings& online);
   void OpenPanel(Panel panel);
   void ClosePanel();
-  const LobbyGame* CurrentGame() const;
   const std::vector<LobbyMap>* TabMaps(int tab) const;
   const std::vector<LobbyCharacter>* TabCharacters(int tab) const;
   // The selected map's and a seat's character's picture paths; empty if none.

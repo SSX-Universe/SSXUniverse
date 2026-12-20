@@ -52,7 +52,7 @@ public:
   bool SetScript(const std::string& script);
 
   // The words over the picture, into the canvas.
-  void DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
+  void DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size);
   // Before the frame's render passes.
   void Prepare(rhi::CommandList& cl, const Rect& area, float dt);
   // The course in the backbuffer's `area`, in a pass of its own; nothing of the frame is kept.
@@ -70,9 +70,11 @@ private:
   void Ride(float dt);
   void StartRace();
   bool Scripted(std::string_view what) const;
+  void DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines, float lineFade);
   void DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
   const online::CameraView& View() const { return fixedView_ ? *fixedView_ : flying_ ? camera_.View() : shown_.camera; }
 
+  rhi::Device& device_;
   std::unique_ptr<online::Content> content_;
   std::unique_ptr<online::Style> style_;
   std::string courseId_, characterId_;
@@ -87,6 +89,7 @@ private:
   online::Ground ground_;
   online::Character character_;
   bool hasCharacter_ = false;
+  std::unique_ptr<online::Hud> hud_;  // none if it can't be read
   std::string error_;
   bool ok_ = false;
   std::atomic<bool> loaded_{false};
@@ -101,6 +104,7 @@ private:
   online::Vec3 followedFrom_;                    // where it was a while ago, to see that it is stuck
   double best_ = 0.0;                         // the best time since the event began, in seconds; 0 for none
   bool bestNow_ = false;                      // and whether this race set it
+  bool counted_ = false;                      // it began with a countdown
   bool again_ = false;                        // asked to race again
   std::unique_ptr<online::Rider> rider_;  // none if there is nothing to ride on
   online::RiderState before_, shown_;     // at the last step but one, and as drawn
@@ -112,6 +116,8 @@ private:
   };
   std::vector<Held> script_;
   bool flying_ = false;
+  std::vector<render::CanvasImage> hudImages_;
+  std::vector<online::HudQuad> hudQuads_;
 
   State state_ = State::Loading;
   std::string courseName_;

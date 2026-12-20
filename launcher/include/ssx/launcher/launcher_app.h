@@ -97,6 +97,8 @@ public:
   void OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats = {});
   std::vector<std::pair<std::string, int>> TakeCheatChanges() { return std::move(cheatChanges_); }
   GameMenuAction UpdateGameMenu(ui::Context& ui, render::Canvas& canvas);
+  // A whole screen that only says what is being waited for, in the look of the screen that started it.
+  void DrawLoading(ui::Context& ui, render::Canvas& canvas, const std::string& text);
   bool InGameMenuSettings() const { return gameMenuSettings_; }
 
   // Writes the settings file if anything changed since the last save. Returns true if written.
@@ -135,7 +137,8 @@ private:
   ui::Theme baseTheme_;                              // the launcher's own look
   std::unordered_map<std::string, ui::Theme> styles_;  // loaded so far, by folder
   std::string styleDir_;                             // the one in use
-  std::string styleState_;                           // what theme_ was chosen from
+  std::vector<std::pair<std::string, std::string>> styleDirs_;  // those there are: a game's id and the folder
+  std::string styleInstalls_;                        // what that was made from
   LauncherScreen main_;
   SettingsScreen settingsScreen_;
   OnlineScreen online_;

@@ -37,6 +37,8 @@ struct RiderState {
   float down = 0.0f;     // how far they have fallen over, 0 to 1
   float tumble = 0.0f;   // and how far they have rolled since, in radians
   float boost = 0.0f;    // how full their boost is, 0 to 1
+  float boostComing = 0.0f;  // and how full it would be if what they are doing paid off now
+  bool backwards = false;    // riding the other way round than they like to
   float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course
   CameraView camera;
 };

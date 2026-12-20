@@ -32,6 +32,7 @@ RiderState Between(const RiderState& from, const RiderState& to, float part) {
   s.down = mix(from.down, to.down);
   s.tumble = mix(from.tumble, to.tumble);
   s.boost = mix(from.boost, to.boost);
+  s.boostComing = mix(from.boostComing, to.boostComing);
   s.fade = mix(from.fade, to.fade);
   s.camera.position = mix(from.camera.position, to.camera.position);
   s.camera.yaw = from.camera.yaw + std::remainder(to.camera.yaw - from.camera.yaw, 6.2831853f) * part;
