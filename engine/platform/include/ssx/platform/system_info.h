@@ -15,5 +15,7 @@ void LogCrashes(const std::string& message);
 
 // Tells the player something without our own renderer, for when there is none. Waits until it is closed.
 void ShowErrorBox(const std::string& title, const std::string& text);
+// Opens a web page in the system's browser. False if it can't.
+bool OpenLink(const std::string& link);
 
 }  // namespace ssx::platform

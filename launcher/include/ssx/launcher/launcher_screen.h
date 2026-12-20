@@ -10,7 +10,10 @@
 
 namespace ssx::launcher {
 
-enum class LauncherAction { None, Quit, OpenSettings, Play, Install };
+enum class LauncherAction { None, Quit, OpenSettings, OpenDiscord, Play, Install };
+
+// The project's Discord server.
+inline constexpr const char* kDiscordLink = "https://discord.gg/vxpH7uenwR";
 
 struct LauncherResult {
   LauncherAction action = LauncherAction::None;
@@ -19,7 +22,7 @@ struct LauncherResult {
 
 // The main launcher screen. Layout (all in a 1080-unit-high virtual space, scaled to the window):
 //   left          game selection bar (text for now, icons later), SSX Online at the bottom
-//   top right     settings and close buttons
+//   top right     Discord, settings and close buttons
 //   middle right  logo of the selected entry (text placeholder)
 //   bottom right  Play / Install button
 class LauncherScreen {
@@ -46,6 +49,7 @@ private:
   LauncherAction DrawTopRightButtons(Frame& f);
   void DrawLogo(Frame& f);
   LauncherAction DrawPlayButton(Frame& f);
+  bool DiscordButton(Frame& f, ui::WidgetId id, const Rect& rect);
   bool IconButton(Frame& f, ui::WidgetId id, const Rect& rect, bool gear);
 
   std::vector<GameEntry> entries_;

@@ -105,7 +105,8 @@ SSX_TEST(PlayOnSsxOnlineOpensItsMenu) {
   AppHarness h;
   h.app->Main().Select(static_cast<int>(h.app->Main().Entries().size()) - 1);
   h.Frame();
-  h.Press(false, false, false, true, false);  // list -> settings gear
+  h.Press(false, false, false, true, false);  // list -> Discord
+  h.Press(false, false, false, true, false);  // -> settings gear
   h.Press(false, true, false, false, false);  // -> Play
   const AppResult r = h.Press(false, false, false, false, true);
   CHECK(r.action == AppAction::None);  // handled inside the launcher, not a game launch
@@ -280,7 +281,8 @@ SSX_TEST(UsernameStopsAtSixteenCharacters) {
 SSX_TEST(GearOpensSettingsAndBackReturns) {
   AppHarness h;
   h.Frame();
-  h.Press(false, false, false, true, false);  // list -> settings gear
+  h.Press(false, false, false, true, false);  // list -> Discord
+  h.Press(false, false, false, true, false);  // -> settings gear
   h.Press(false, false, false, false, true);  // accept
   CHECK(h.app->InSettings());
   h.Frame();

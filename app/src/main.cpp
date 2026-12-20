@@ -1376,6 +1376,11 @@ int Run(Options opt) {
       case launcher::AppAction::BrowseForImage:
         if (!window->ShowOpenFileDialog({{"Disc images (.iso)", "iso"}, {"All files", "*"}})) app.OnFilePickerUnavailable();
         break;
+      case launcher::AppAction::OpenDiscord:
+        // Test runs only say so.
+        if (opt.background) log::Info("Would open {}", launcher::kDiscordLink);
+        else platform::OpenLink(launcher::kDiscordLink);
+        break;
       case launcher::AppAction::None: break;
     }
 

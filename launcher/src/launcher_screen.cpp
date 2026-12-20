@@ -135,10 +135,42 @@ bool LauncherScreen::IconButton(Frame& f, ui::WidgetId id, const Rect& rect, boo
   return ia.clicked;
 }
 
+// A face with ears and a smile, like the one Discord is known by.
+bool LauncherScreen::DiscordButton(Frame& f, ui::WidgetId id, const Rect& rect) {
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  float hot = 0.0f;
+  const ui::Interaction ia = detail::IconButtonPlate(f, theme_, id, rect, &hot);
+  const Vec2 ctr = rect.Center();
+  const Color col = detail::IconColor(theme_, hot);
+  const auto line = [&](float x0, float y0, float x1, float y1) {
+    for (const float side : {-1.0f, 1.0f}) {
+      const Vec2 a = ctr + Vec2(side * x0, y0) * s, b = ctr + Vec2(side * x1, y1) * s;
+      c.DrawLine(a, b, 3.5f * s, col);
+      c.FillCircle(b, 1.75f * s, col);
+    }
+  };
+  line(0, -9, 6, -9.5f);    // forehead
+  line(6, -9.5f, 8, -12);   // up the ear
+  line(8, -12, 13, -10);
+  line(13, -10, 17, 2);     // down the cheek
+  line(17, 2, 17, 8);
+  line(17, 8, 11, 12);
+  line(11, 12, 8.5f, 8);    // and along the jaw
+  line(8.5f, 8, 0, 9.5f);
+  c.FillCircle(ctr + Vec2(-6.5f, 0) * s, 3.4f * s, col);
+  c.FillCircle(ctr + Vec2(6.5f, 0) * s, 3.4f * s, col);
+  return ia.clicked;
+}
+
 LauncherAction LauncherScreen::DrawTopRightButtons(Frame& f) {
   const float closeX = f.W - kIconMargin - kIconSize;
   const float settingsX = closeX - kIconGap - kIconSize;
+  const float discordX = settingsX - kIconGap - kIconSize;
   LauncherAction action = LauncherAction::None;
+  if (DiscordButton(f, ui::HashId("discord"), f.R(discordX, kIconMargin, kIconSize, kIconSize))) {
+    action = LauncherAction::OpenDiscord;
+  }
   if (IconButton(f, ui::HashId("settings"), f.R(settingsX, kIconMargin, kIconSize, kIconSize), true)) {
     action = LauncherAction::OpenSettings;
   }

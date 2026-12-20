@@ -609,6 +609,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     } else if (screen_ == Screen::Main) {
       switch (r.action) {
         case LauncherAction::OpenSettings: OpenSettings(settingsScreen_.Page()); break;
+        case LauncherAction::OpenDiscord: result.action = AppAction::OpenDiscord; break;
         case LauncherAction::Quit: result.action = AppAction::Quit; break;
         case LauncherAction::Play:
           if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Online) OpenOnline();

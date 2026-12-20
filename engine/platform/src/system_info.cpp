@@ -143,6 +143,12 @@ void LogCrashes(const std::string& message) {
   });
 }
 
+bool OpenLink(const std::string& link) {
+  if (SDL_OpenURL(link.c_str())) return true;
+  log::Error("{} can't be opened: {}", link, SDL_GetError());
+  return false;
+}
+
 void ShowErrorBox(const std::string& title, const std::string& text) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), text.c_str(), nullptr); }
 
 }  // namespace ssx::platform

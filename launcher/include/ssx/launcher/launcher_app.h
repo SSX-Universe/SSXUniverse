@@ -21,7 +21,7 @@ namespace ssx::launcher {
 // HostParty, JoinParty (at the settings' joinAddress), LeaveParty: an online party, which the app tells of through SetParty.
 // StartParty: the host's, for everybody in it.
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
-enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits };
+enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenDiscord };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
