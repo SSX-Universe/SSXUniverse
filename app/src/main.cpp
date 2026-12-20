@@ -163,10 +163,9 @@ bool StartsWith(const std::string& s, const char* prefix, std::string& value) {
   return true;
 }
 
-bool ParseOptions(int argc, char** argv, Options& opt) {
-  for (int i = 1; i < argc; ++i) opt.args.emplace_back(argv[i]);
-  for (int i = 1; i < argc; ++i) {
-    const std::string arg = argv[i];
+bool ParseOptions(std::vector<std::string> args, Options& opt) {
+  opt.args = std::move(args);
+  for (const std::string& arg : opt.args) {
     std::string v;
     if (arg == "--help" || arg == "-h") {
       PrintUsage();
@@ -1411,7 +1410,7 @@ int Run(Options opt) {
 
 int main(int argc, char** argv) {
   Options opt;
-  if (!ParseOptions(argc, argv, opt)) return 2;
+  if (!ParseOptions(platform::CommandLineArguments(argc, argv), opt)) return 2;
   if (opt.log) StartLogFile(opt);
   platform::LogCrashes(opt.background ? "" : opt.log ? "The log says where: " + g_logPath : "Starting it with --log writes a log that says where.");
   if (opt.log) {

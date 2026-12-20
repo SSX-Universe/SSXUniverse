@@ -12,6 +12,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#include <shellapi.h>
 #endif
 
 namespace ssx::platform {
@@ -153,6 +154,21 @@ std::string GetExecutablePath() {
   return Narrow(buffer);
 #else
   return {};
+#endif
+}
+
+std::vector<std::string> CommandLineArguments(int argc, char** argv) {
+#if defined(_WIN32)
+  (void)argc;
+  (void)argv;
+  std::vector<std::string> out;
+  int count = 0;
+  wchar_t** const wide = CommandLineToArgvW(GetCommandLineW(), &count);
+  for (int i = 1; wide && i < count; ++i) out.push_back(Narrow(wide[i]));
+  LocalFree(wide);
+  return out;
+#else
+  return std::vector<std::string>(argv + std::min(argc, 1), argv + argc);
 #endif
 }
 

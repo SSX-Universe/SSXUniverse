@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../core/log.h"
+#include "../core/open_file.h"
 #include "ai/ai.h"
 #include "ai/rider.h"
 #include "ai/riderhandler.h"
@@ -193,7 +194,7 @@ bool beside_rail(cRider* rider)
 // Online's online/src/ssx3/ride_check.cpp: keep the two in step.
 void record_ride(cAI* ai, const char* path)
 {
-    static FILE* file = fopen(path, "w");
+    static FILE* file = port::open_file(path, "w");
     if (!file) return;
     cBEStatInterface* stats = static_cast<cBEStatInterface*>(cBE::getBE()->getInterface(kInt_Stat));
     for (int i = 0; i < ai->NumberOfRidersAllocated; i++) {
@@ -225,7 +226,7 @@ void record_ride(cAI* ai, const char* path)
 // and every bone (place and quaternion).
 void record_view(cAI* ai, const char* path)
 {
-    static FILE* file = fopen(path, "w");
+    static FILE* file = port::open_file(path, "w");
     if (!file) return;
     cRider* r = ai->Riders[0];
     cCamera* camera = SSXApp->Game->getViewMan()->getView(0);

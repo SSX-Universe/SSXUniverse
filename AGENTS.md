@@ -119,6 +119,7 @@ Versions and licences of dependencies are in `third_party/README.md`. The provis
 ### Platform layer
 
 - Small interface, one backend per OS (or per library such as SDL if ADR'd). All OS access goes through it: windowing, events, input, audio output, files, threads, timing, dynamic library loading.
+- Every path and text is UTF-8, whatever the computer's language: take arguments from `CommandLineArguments`, and never give a path to `fopen`, a `...A` Windows function or a library that opens files itself (use the platform layer; in SSX 3's port `core/open_file.h`). Try it from a folder named in another alphabet.
 - Handle platforms that forbid dynamic code loading. Do not assume games are always DLLs or shared objects.
 
 ### Launcher and UI

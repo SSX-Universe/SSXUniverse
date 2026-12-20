@@ -15,4 +15,8 @@ bool StartProcess(const std::string& executable, const std::vector<std::string>&
 // be unloaded (docs/adr/0005-decomp-integration.md); save anything that matters first.
 [[noreturn]] void TerminateProcessNow(int code);
 
+// What the program was started with, without its own name, as UTF-8. On Windows main's argv has lost every letter that
+// the computer's own code page doesn't know.
+std::vector<std::string> CommandLineArguments(int argc, char** argv);
+
 }  // namespace ssx::platform

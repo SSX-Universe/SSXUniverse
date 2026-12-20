@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../core/log.h"
+#include "../core/open_file.h"
 #include "libmc.h"
 #include "port_game.h"
 
@@ -197,7 +198,7 @@ int func_00409D10(int port, int slot, const char* name, int mode)
         return finish(MC_NOT_FOUND);
     }
     const char* how = (mode & 3) == MC_RDONLY ? "rb" : (exists ? "r+b" : "w+b");
-    FILE* fp = fopen(path.u8string().c_str(), how);
+    FILE* fp = port::open_file(path.u8string(), how);
     if (!fp) {
         return finish(MC_NOT_FOUND);
     }

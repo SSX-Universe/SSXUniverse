@@ -27,6 +27,12 @@ std::string Utf8(const wchar_t* text) {
   return out;
 }
 
+std::wstring Wide(const std::string& text) {
+  std::wstring out(static_cast<size_t>(MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0)), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, out.data(), static_cast<int>(out.size()));
+  return out;
+}
+
 std::string RegistryText(HKEY root, const std::wstring& key, const wchar_t* value) {
   wchar_t text[256] = {};
   DWORD size = sizeof(text) - sizeof(wchar_t);
@@ -99,7 +105,7 @@ LONG WINAPI OnCrash(EXCEPTION_POINTERS* info) {
       }
     }
 #endif
-    if (!g_message.empty()) MessageBoxA(nullptr, std::format("{}\n\n{}", g_message, about).c_str(), "SSX Universe crashed", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+    if (!g_message.empty()) MessageBoxW(nullptr, Wide(std::format("{}\n\n{}", g_message, about)).c_str(), L"SSX Universe crashed", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
   }
   return g_before ? g_before(info) : EXCEPTION_CONTINUE_SEARCH;
 }

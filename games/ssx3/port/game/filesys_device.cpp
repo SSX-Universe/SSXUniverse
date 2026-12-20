@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "../core/log.h"
+#include "../core/open_file.h"
 #include "../vfs/game_files.h"
 #include "filesys.h"
 #include "filesys_native.h"
@@ -131,21 +132,21 @@ bool host_open(const char* folder, const char* path, int mode, port::filesys::De
     FILE* f = nullptr;
     switch (mode & 7) {
     case 1: // read
-        f = fopen(full.c_str(), "rb");
+        f = port::open_file(full, "rb");
         break;
     case 0: // update an existing file
-        f = fopen(full.c_str(), "r+b");
+        f = port::open_file(full, "r+b");
         break;
     case 2: // update, creating it if needed
-        f = fopen(full.c_str(), "r+b");
+        f = port::open_file(full, "r+b");
         if (f == nullptr) {
             make_parent_dirs(full, base.size());
-            f = fopen(full.c_str(), "w+b");
+            f = port::open_file(full, "w+b");
         }
         break;
     case 6: // create or truncate
         make_parent_dirs(full, base.size());
-        f = fopen(full.c_str(), "w+b");
+        f = port::open_file(full, "w+b");
         break;
     default:
         return false;
