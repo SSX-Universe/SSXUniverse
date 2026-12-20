@@ -10,7 +10,11 @@
 #include "ai/ai.h"
 #include "ai/rider.h"
 #include "ai/riderhandler.h"
+#include "ai/rideranim.h"
 #include "animation/animmodel.h"
+#include "animation/animsequencer.h"
+#include "camera/camera.h"
+#include "render/irradiance.h"
 #include "intersect/intersectinfo.h"
 #include "intersect/overlaplist.h"
 #include "intersect/riderspheretree.h"
@@ -214,6 +218,36 @@ void record_ride(cAI* ai, const char* path)
     }
     fflush(file);
 }
+
+// record_view: a line for each update with what the first rider looks like and from where they are seen, for SSX Online's
+// animation and lighting to be compared with: the tick, motion and control, the camera (place, forward, field of view),
+// the animations playing (count, then id, time, weight, mirrored), the light on them (ten rows of three and the rim's ten)
+// and every bone (place and quaternion).
+void record_view(cAI* ai, const char* path)
+{
+    static FILE* file = fopen(path, "w");
+    if (!file) return;
+    cRider* r = ai->Riders[0];
+    cCamera* camera = SSXApp->Game->getViewMan()->getView(0);
+    const t4Vector eye = camera->getPosition(), forward = camera->getDirection();
+    fprintf(file, "%d %d %d %.9g %.9g %.9g %.9g %.9g %.9g %.9g", ai->getAITick(), r->getMotionState(), r->getControlState(), eye.x, eye.y, eye.z,
+            forward.x, forward.y, forward.z, camera->getFOV());
+    cAnimSequencer* body = r->getRiderAnim()->getSequencer(kSEQR_Body);
+    fprintf(file, " %d", body->NumPlaying);
+    for (int i = 0; i < body->NumPlaying; i++) {
+        cAnimSequence* s = body->getSequence(i);
+        fprintf(file, " %d %.5g %.5g %d", s->SequenceID, s->getTime(0), s->CurrentWeight, int(s->IsFlipped));
+    }
+    for (int i = 0; i < 10; i++) fprintf(file, " %.5g %.5g %.5g %.5g", r->PlayerIrradiance.Data[i][0], r->PlayerIrradiance.Data[i][1], r->PlayerIrradiance.Data[i][2], r->PlayerIrradiance.Data[i][3]);
+    const int bones = r->AnimModel->TotalBones;
+    fprintf(file, " %d", bones);
+    for (int i = 0; i < bones; i++) {
+        const tPose& p = r->AnimModel->getSkelPose()[i];
+        fprintf(file, " %.7g %.7g %.7g %.6g %.6g %.6g %.6g", p.P.x, p.P.y, p.P.z, p.Q.x, p.Q.y, p.Q.z, p.Q.w);
+    }
+    fputc('\n', file);
+    fflush(file);
+}
 } // namespace
 
 void port_test_race_update()
@@ -226,6 +260,7 @@ void port_test_race_update()
         return;
     }
     if (const char* path = getenv("SSX3AR_RECORD_RIDE")) record_ride(ai, path);
+    if (const char* path = getenv("SSX3AR_RECORD_VIEW")) record_view(ai, path);
     for (int i = 0; i < ai->NumberOfRidersAllocated; i++) {
         cRider* rider = ai->Riders[i];
         const int state = rider->getMotionState(), control = rider->getControlState();
