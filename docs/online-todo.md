@@ -17,7 +17,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Rails, paths, resets and the finish | open | Read from the install along with the riding that uses them. Until the path is read, a reset puts the rider back where they were a second or two before. |
+| Rails | open | Read from the install along with the riding that uses them. |
 | The three SSX 3 courses without a code | open | In the lobby's list, but Start says they can't be played yet. The owner's list has no code for them. |
 
 ### Riders and riding
@@ -57,6 +57,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Racing against the clock | Start puts you at the gate: a countdown, the clock, how far down the course you are, your speed, and your time and best time at the finish, from where A (Enter) races again. Leaning forward at the gate gets you off sooner. Resets put you back on the course where SSX 3 would. All 17 courses were ridden from gate to finish by a simple steering script. Best times are kept until you leave the event. |
 | Real SSX 3 riders | The rider picked in the lobby, with their own model, starting outfit and animations from the install: cruising, carving, braking, winding up, jumping, landing, bumps, the ways of crashing and getting up, riding backwards, and hair in the wind, boards that flex and faces that move. Lit by the course as in the game. The ten riders were looked at, the cheat characters not. Compared with the game by eye on Snow Jam. Bumps and crashes now last as long as their animations. |
 | Solid objects and crashes | Fences, rocks, trees, buildings and gondolas stop you; ramps and bridges that are objects can be ridden. Glancing hits bump, hard ones knock you down (pressing A over and over gets you up sooner, as in the game). Held against rides recorded in the game: nothing is hit here that isn't there. |
 | Challenge gates are gone from races | The red banners and gates of Conquer the Mountain's challenges stood on the courses; the game puts them away in races. |

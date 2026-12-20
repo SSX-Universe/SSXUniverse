@@ -73,13 +73,15 @@ struct Riding::Figure {
 
 Riding::~Riding() = default;
 
-Riding::Riding(const online::Ground& ground, std::shared_ptr<const RiderMoves> moves, Vec3 start, Vec3 direction) : ground_(ground) {
+Riding::Riding(const online::Ground& ground, const online::CourseRoute& route, std::shared_ptr<const RiderMoves> moves, Vec3 start, Vec3 direction)
+    : ground_(ground), route_(route), line_(route.lines) {
   if (moves) {
     figure_ = std::make_unique<Figure>(std::move(moves));
     abilities_.size = figure_->moves->size;
     b_.goofy = figure_->moves->goofy;
   }
-  PutAt(start * 100.0f, direction, 0.0f);
+  // Tall riders stand a little further forward (cRider::getStartGateHorizOffset).
+  PutAt(start * 100.0f + Normalised(direction) * ((abilities_.size - 1.0f) * 90.0f), direction, 0.0f);
   goodPlace_ = nextPlace_ = b_.at.offset;
   goodDirection_ = nextDirection_ = b_.at.y;
   Animate();
@@ -192,6 +194,18 @@ void Riding::WindUpBody(float turn) {
     LeanTo(turn);
     if (f.anim.Now() != Anim::WindUp) f.anim.Play(Anim::WindUp);
   }
+}
+
+void Riding::PlayIfNew(int anim) {
+  if (figure_ && figure_->anim.Now() != static_cast<Anim>(anim)) figure_->anim.Play(static_cast<Anim>(anim));
+}
+
+void Riding::GateBody(float lean) {
+  if (!figure_) return;
+  Figure& f = *figure_;
+  if (f.anim.Now() == Anim::GateRock) f.anim.SetPart(lean);
+  f.knee.value = f.knee.target = f.moves->size * -90.0f + 75.0f;  // cRider::getStartGateKneeOffset
+  f.knee.rate = 0.0f;
 }
 
 // cNaturalAirControl::update
@@ -441,7 +455,7 @@ void Riding::Animate() {
     f.chatterTurn = std::fmod(f.chatterTurn + amount * 2.65f, 2.0f * kPi);
     f.chatter = amount * std::cos(f.chatterTurn) * 7.5f;
   } else {
-    f.knee.To(0.0f, kStep * 100.0f);
+    if (b_.control != Control::Gate) f.knee.To(0.0f, kStep * 100.0f);
     f.tilt.To(0.0f, kStep * 3.0f);
     f.flat.To(0.0f, kStep * 3.0f);
   }

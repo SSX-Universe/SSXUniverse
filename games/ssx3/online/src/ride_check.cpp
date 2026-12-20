@@ -20,6 +20,7 @@ using online::Length;
 using online::Vec3;
 
 // The game's own numbers (ai/riderstates.h).
+const online::CourseRoute kNoRoute;  // the recording says which way is along the course
 constexpr int kMotionGround = 0, kMotionAir = 1;
 constexpr int kControlCruise = 0, kControlWindUp = 2, kControlBump = 3, kControlCrash = 8;
 
@@ -87,7 +88,7 @@ bool CheckRide(const online::Ground& ground, const std::string& path) {
   // Steps on which a rider begins to bump into something or to crash, there and here.
   int both = 0, onlyThere = 0, onlyHere = 0, sameWay = 0;
   for (const auto& [number, lines] : riders) {
-    Riding riding(ground, nullptr, {}, {1, 0, 0});
+    Riding riding(ground, kNoRoute, nullptr, {}, {1, 0, 0});
     const auto set = [&](const Line& from) {
       riding.SetAbilities(from.abilities);
       Riding::Body body = from.body;

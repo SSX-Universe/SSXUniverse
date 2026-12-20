@@ -3,6 +3,7 @@
 #include "ssx/core/image.h"
 #include "ssx/core/math.h"
 #include "ssx/core/types.h"
+#include "ssx/online/route.h"
 #include "ssx/online/course_effects.h"
 #include "ssx/online/course_motion.h"
 #include "ssx/online/ground.h"
@@ -181,6 +182,7 @@ struct Course {
   CourseAreas<CourseSnowfall> snowfall;
   CourseAreas<CourseGlitter> glitter;
   CourseAreas<CourseRiderLight> riderLight;
+  CourseRoute route;    // the way down; a course without one can be ridden but not raced
   Vec3 start;           // where riders set off
   Vec3 startDirection;  // and which way (unit length)
 };

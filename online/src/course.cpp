@@ -130,6 +130,7 @@ bool ValidCourse(const Course& course, std::string* error) {
   for (const CourseFog& f : course.fog.values) {
     if (!(f.nearDistance > 0.0f) || !(f.farDistance > f.nearDistance)) return fail("a fog has no depth");
   }
+  if (!ValidRoute(course.route)) return fail("the way down is broken");
   return true;
 }
 

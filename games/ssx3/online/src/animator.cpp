@@ -22,6 +22,7 @@ constexpr size_t kMostChannels = 255;
 constexpr std::array<const char*, static_cast<size_t>(Anim::Count)> kNames{
     "RNORM_FWD_CYC", "RCROUCH_FWD_CYC", "RCROUCHSLOW_FWD_CYC", "RFAST_FWD_CYC", "RAIR_NORM_CYC", "RAIR_CROUCH_CYC", "R_BRAKE_FWD_CYC",
     "R_BRAKE_TS_STOP_CYC", "R_BRAKE_HS_STOP_CYC", "RICE_FWD_CYC", "RICECROUCH_FWD_CYC",
+    "G_GATEROCK", "FL_CRUISE_INTO_STAND", "FL_STAND_CYC",
     "RNORM_BOB_HS_1_CYC", "RNORM_BOB_TS_1_CYC",
     "R_SWITCH", "R_GET_GOING",
     "B_FROM_BEHIND", "B_FROM_FRONT", "B_FROM_TS", "B_HARD_FROM_TS", "B_FROM_HS", "B_HARD_FROM_HS",
@@ -53,7 +54,7 @@ constexpr std::array<const char*, static_cast<size_t>(Anim::Count)> kNames{
 };
 
 // How an animation goes on (the game's update rules).
-enum class Goes : u8 { Once, Loops, LeansFive, LeansThree, Brakes, AirCycle };
+enum class Goes : u8 { Once, Loops, Held, LeansFive, LeansThree, Brakes, AirCycle };
 
 struct Attributes {
   AnimKind kind = AnimKind::None;
@@ -83,6 +84,9 @@ Attributes Of(Anim a) {
   if (a >= BumpBehind) return {AnimKind::Bump, Goes::Once, 0.1f};
   if (a >= ChangeFakie) return {AnimKind::Cruise, Goes::Once, 0.23f, Cruise, true};
   if (a >= BobbleHeels) return {AnimKind::Bobble, Goes::Once, 0.1f, Cruise};
+  if (a == GateRock) return {AnimKind::Cruise, Goes::Held, 0.23f};  // SetPart says where in it
+  if (a == IntoStand) return {AnimKind::Cruise, Goes::Once, 0.23f, Stand};
+  if (a == Stand) return {AnimKind::Cruise, Goes::Loops, 0.23f};
   if (a == CrouchSlow || a == AirCruise || a == AirCrouch) return {AnimKind::Cruise, Goes::LeansThree, 0.23f};
   if (a == Brake) return {AnimKind::Cruise, Goes::Brakes, 0.23f};
   if (a == BrakeStopToes || a == BrakeStopHeels) return {AnimKind::Cruise, Goes::Loops, 0.4f};
@@ -169,7 +173,7 @@ void Animator::Start(Layer layer, Anim anim) {
   s.tracks[0].loops = a.goes == Goes::Loops;
   s.follows = a.next != Anim::None;
   if (!playing.empty()) {
-    const bool led = a.goes != Goes::Once && a.goes != Goes::Loops;
+    const bool led = a.goes != Goes::Once && a.goes != Goes::Loops && a.goes != Goes::Held;
     size_t match = playing.size();
     for (size_t i = 0; i < playing.size(); ++i) {
       Sequence& old = playing[i];
@@ -292,6 +296,7 @@ bool Animator::Update(Sequence& s, float seconds, const Led& led) {
   switch (Of(s.anim).goes) {
     case Goes::Once:
     case Goes::Loops: Advance(s.tracks[0], step, s); break;
+    case Goes::Held: break;
     case Goes::LeansFive:
       Five(s, step, s.anim == Anim::Crouch ? m.crouch : s.anim == Anim::Fast ? m.fast : s.anim == Anim::Ice ? m.ice : s.anim == Anim::CrouchIce ? m.crouchIce : m.cruise, led.lean);
       break;

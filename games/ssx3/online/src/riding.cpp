@@ -825,7 +825,9 @@ void Riding::Steer(const online::RideInput& input) {
     resetPart_ = Towards(resetPart_, 1.0f, 1.5f * kStep);
     if (resetPart_ > 0.5f && !putBack_) {
       putBack_ = true;
-      PutAt(goodPlace_, goodDirection_, 200.0f);
+      Vec3 place = goodPlace_, heading = goodDirection_, found;
+      if (online::FindResetPlace(route_, b_.at.offset * kMetres, found, heading)) place = found * 100.0f;
+      PutAt(place, heading, 200.0f);
       b_.velocity = b_.at.y * (30.0f * kKmh);
       b_.velocity.z = 0.0f;
       b_.motion = Motion::Still;
@@ -839,6 +841,18 @@ void Riding::Steer(const online::RideInput& input) {
   if (input.reset) {
     StartReset();
     return;
+  }
+  if (input.phase == online::RidePhase::Waiting && b_.control == Control::Cruise) {
+    b_.control = Control::Gate;
+    b_.motion = Motion::Still;
+    b_.velocity = {};
+    gate_ = {};
+    PlayIfNew(static_cast<int>(Anim::GateRock));
+  }
+  // cRider::checkForFinishLine
+  if (input.phase == online::RidePhase::Finished && (b_.control == Control::Cruise || b_.control == Control::WindUp || b_.control == Control::Bump)) {
+    b_.control = Control::Finish;
+    stopping_ = Length(b_.velocity) > 10.0f * kKmh || b_.normal.z < 0.8f ? Stopping::Brake : Stopping::Settle;
   }
   const bool pressed = input.jump && !jumpHeld_;
   jumpHeld_ = input.jump;
@@ -888,8 +902,90 @@ void Riding::Steer(const online::RideInput& input) {
       for (Slider* s : {&b_.lean, &b_.crouch, &b_.brake}) s->To(0.0f, 3.0f * kStep);
       AirBody();
       break;
+    case Control::Gate: SteerGate(up, input.phase != online::RidePhase::Waiting); break;
+    case Control::Finish: SteerFinish(); break;
     case Control::Reset: break;
   }
+}
+
+// cGateControl: who already leans forward as the gate opens is off sooner. Rocking back and then forward pushes harder too,
+// though with the game's numbers never by more than everyone gets.
+void Riding::SteerGate(float push, bool open) {
+  constexpr float kMostLean = 0.62f, kLeastRate = 0.2f, kRate = 4.5f, kSlowest = 20.0f * kKmh;
+  SetBoost(false);
+  if (gate_.open) {
+    gate_.lean = Towards(gate_.lean, 1.0f, kRate * kLeastRate * kStep);
+    CrouchAndBrake(1.0f, 0.0f);
+    if (b_.motion == Motion::Still && gate_.lean >= kMostLean) {
+      b_.velocity = b_.at.y * gate_.speed;
+      ToGround();
+      b_.velocity = b_.at.y * gate_.speed;
+    }
+    if (gate_.lean == 1.0f) {
+      PlayIfNew(static_cast<int>(Anim::Crouch));
+      b_.control = b_.motion == Motion::Air ? Control::Air : Control::Cruise;
+      return;
+    }
+  } else {
+    const float target = push > 0.0f ? kMostLean : push < 0.0f ? 0.0f : kMostLean * 0.5f, before = gate_.lean;
+    gate_.lean = Towards(gate_.lean, target, kRate * std::max(std::abs(target - gate_.lean), kLeastRate) * kStep);
+    gate_.still += kStep;
+    if (before != gate_.lean) {
+      gate_.still = 0.0f;
+      (before < gate_.lean ? gate_.most : gate_.least) = gate_.lean;
+    }
+    if (open) {
+      gate_.speed = kSlowest;
+      if (target > 0.5f && gate_.still < 0.4f) {
+        gate_.speed = std::max(73.0f * kKmh * (gate_.most - gate_.least) * (1.0f - gate_.lean) / (gate_.still + 1.0f), kSlowest);
+      }
+      gate_.open = true;
+    }
+  }
+  GateBody(gate_.lean);
+}
+
+// cFinishLineControl
+void Riding::SteerFinish() {
+  if (b_.motion == Motion::Air) return;
+  SetBoost(false);
+  switch (stopping_) {
+    case Stopping::Brake:
+      if (TurnRound()) {
+        CrouchAndBrake(0.0f, 0.0f);
+        break;
+      }
+      LeanTo(b_.lean.value > 0.0f ? 0.1f : -0.1f);
+      PlayIfNew(static_cast<int>(Anim::Brake));
+      if (b_.normal.z < 0.8f) {  // too steep to stand
+        CrouchAndBrake(0.0f, 0.0f);
+        break;
+      }
+      b_.velocity = b_.velocity * 0.97f;
+      if (std::abs(b_.brake.value) == 1.0f || Length(b_.velocity) < 10.0f * kKmh) stopping_ = Stopping::Settle;
+      else CrouchAndBrake(0.0f, 1.0f);
+      break;
+    case Stopping::Settle:
+      CrouchAndBrake(0.0f, 0.0f);
+      LeanTo(0.0f);
+      b_.velocity = b_.velocity * 0.93f;
+      if (std::abs(b_.brake.value) < 0.2f && std::abs(b_.lean.value) < 0.001f) {
+        stopping_ = Stopping::Done;
+        b_.motion = Motion::Still;
+        PlayIfNew(static_cast<int>(Anim::IntoStand));
+      }
+      break;
+    case Stopping::Done: b_.velocity = {}; break;
+  }
+}
+
+// cRider::updateAIPath: facing along the course is what boosting wants.
+void Riding::FollowRoute(bool look) {
+  if (!line_.Line()) return;
+  line_.Step(b_.at.offset * kMetres, b_.velocity * kMetres, look);
+  const Vec3 way = line_.Heading();
+  const float off = std::abs(std::remainder(std::atan2(b_.at.y.y, b_.at.y.x) - std::atan2(way.y, way.x), 2.0f * kPi));
+  b_.onPath = std::max(1.0f - off / (kPi * 0.5f), 0.0f);
 }
 
 void Riding::StartReset() {
@@ -932,6 +1028,7 @@ void Riding::PutAt(Vec3 place, Vec3 direction, float height) {
   b_.depth1 = s.depth1 * abilities_.size;
   b_.depth3 = s.depth3 * abilities_.size;
   snapCamera_ = true;
+  line_.Start(b_.at.offset * kMetres, b_.at.y);
   ResetBody();
 }
 
@@ -967,8 +1064,8 @@ void Riding::Step(const online::RideInput& input) {
   NewStep();
   Move();
   Animate();
-  // Where to go back to after a reset. The game uses the course's path; until that is read, a place from a second ago.
-  if (b_.motion == Motion::Ground && step_ - goodAt_ >= 60 && b_.kind != GroundKind::OffTrack && step_ - b_.groundedAt > 30) {
+  FollowRoute(step_ % 60 == 0);
+  if (!line_.Line() && b_.motion == Motion::Ground && step_ - goodAt_ >= 60 && b_.kind != GroundKind::OffTrack && step_ - b_.groundedAt > 30) {
     goodPlace_ = nextPlace_;
     goodDirection_ = nextDirection_;
     nextPlace_ = b_.at.offset;
@@ -1024,10 +1121,10 @@ class Ssx3Style final : public online::Style {
 public:
   const char* GameId() const override { return "ssx3"; }
   double StepSeconds() const override { return 1.0 / 60.0; }
-  std::unique_ptr<online::Rider> NewRider(const online::Ground& ground, std::shared_ptr<const online::Moves> moves, Vec3 start, Vec3 direction) const override {
+  std::unique_ptr<online::Rider> NewRider(const online::Ground& ground, const online::CourseRoute& route, std::shared_ptr<const online::Moves> moves, Vec3 start, Vec3 direction) const override {
     // Moves of this game are RiderMoves: its content makes no others.
     const bool ours = moves && std::string_view(moves->GameId()) == GameId();
-    return std::make_unique<Riding>(ground, ours ? std::static_pointer_cast<const RiderMoves>(std::move(moves)) : nullptr, start, direction);
+    return std::make_unique<Riding>(ground, route, ours ? std::static_pointer_cast<const RiderMoves>(std::move(moves)) : nullptr, start, direction);
   }
 };
 

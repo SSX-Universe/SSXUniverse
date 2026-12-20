@@ -1,0 +1,34 @@
+#pragma once
+
+#include "ssx/online/route.h"
+
+namespace ssx::online {
+
+// What riders may do: wait at the start, ride, or come to a stop past the finish.
+enum class RidePhase : u8 { Waiting, Riding, Finished };
+
+// One rider's race against the clock: from a countdown to the finish line, in steps of a fixed length.
+class Race {
+public:
+  // `route` must outlive it.
+  Race(const CourseRoute& route, double stepSeconds) : way_(route.ways), step_(stepSeconds) {}
+  void Start(Vec3 at, Vec3 direction, double countdown);
+  void Step(Vec3 at, Vec3 velocity);
+
+  RidePhase Phase() const { return finished_ ? RidePhase::Finished : time_ < 0.0 ? RidePhase::Waiting : RidePhase::Riding; }
+  double Countdown() const { return time_ < 0.0 ? -time_ : 0.0; }  // seconds until the start
+  double Time() const { return finished_ ? finishedAt_ : time_ > 0.0 ? time_ : 0.0; }
+  double Clock() const { return time_; }                            // goes on after the finish
+  float Left() const { return finished_ ? 0.0f : least_; }          // metres to the finish, from the furthest they have come
+  float Done() const;                                               // 0 at the start to 1 at the finish
+
+private:
+  RouteFollower way_;
+  double step_;
+  double time_ = 0.0, finishedAt_ = 0.0;
+  float whole_ = 0.0f, least_ = 0.0f;
+  u32 steps_ = 0;
+  bool finished_ = false;
+};
+
+}  // namespace ssx::online

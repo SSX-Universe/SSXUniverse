@@ -4,6 +4,8 @@
 #include "ssx/online/free_camera.h"
 #include "ssx/online/ground.h"
 #include "ssx/online/placement.h"
+#include "ssx/online/race.h"
+#include "ssx/online/route.h"
 
 #include <memory>
 #include <vector>
@@ -17,6 +19,7 @@ struct RideInput {
   bool jump = false;  // held
   bool boost = false;
   bool reset = false;
+  RidePhase phase = RidePhase::Riding;
 };
 
 // How a rider is right now: all that is needed to draw them.
@@ -48,9 +51,9 @@ public:
   virtual ~Style() = default;
   virtual const char* GameId() const = 0;
   virtual double StepSeconds() const = 0;
-  // `moves` is the rider's character's, from this same game, or null for a rider without a figure. `ground` must outlive
-  // the rider.
-  virtual std::unique_ptr<Rider> NewRider(const Ground& ground, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const = 0;
+  // `moves` is the rider's character's, from this same game, or null for a rider without a figure. `ground` and
+  // `route` must outlive the rider.
+  virtual std::unique_ptr<Rider> NewRider(const Ground& ground, const CourseRoute& route, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const = 0;
 };
 
 // Between two states, for a picture taken between two steps.

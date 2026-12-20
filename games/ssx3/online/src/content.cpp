@@ -1208,21 +1208,58 @@ void ReadPainter(const std::vector<u8>& data, const LightSets& lights, EffectTex
 
 // --- Start ---
 
-// The places riders set off from come last in a path file, after the computer riders' paths, the course's own paths and
-// its checkpoints, so those are stepped over.
-bool ReadStart(const std::vector<u8>& data, Course& course) {
-  const Bytes d(data);
-  size_t at = 4;
-  const auto skipPaths = [&](size_t header, size_t countsAt) {  // each a header, then its points and events
-    const u32 count = d.U32(at);
+// A path file: the lines computer riders take, the course's own, its checkpoints and the places riders set off from
+// (path/pathsys.cpp, path/basepath.cpp).
+size_t ReadLines(const Bytes& d, size_t at, std::vector<online::RouteLine>& out) {
+  constexpr u32 kMost = 4096;
+  constexpr u32 kLeft = 0, kResets = 101;                                                 // settings
+  constexpr u32 kResetFrom = 100, kResetTo = 102, kJump = 110, kUserFork = 112, kFork = 300;  // marks
+  const u32 count = std::min(d.U32(at), kMost);
+  at += 4;
+  for (u32 i = 0; i < count && d.Has(at, 48); ++i) {
+    online::RouteLine line;
+    const u32 settings = std::min(d.U32(at), kMost);
     at += 4;
-    for (u32 i = 0; i < count; ++i) {
-      if (!d.Has(at, header)) return false;
-      at += header + (size_t{d.U32(at + countsAt)} + d.U32(at + countsAt + 4)) * 16;
+    for (u32 k = 0; k < settings && d.Has(at, 8); ++k) {
+      const u32 what = d.U32(at), size = d.U32(at + 4);
+      if (what == kLeft) line.left = d.F32(at + 8) * kMetres;
+      if (what == kResets) line.resets = d.U32(at + 8) != 0;
+      at += 8 + size_t{size};
     }
-    return d.Has(at, 4);
-  };
-  if (!skipPaths(72, 28) || !skipPaths(60, 16)) return false;
+    const u32 parts = d.U32(at), marks = d.U32(at + 4);
+    if (!d.Has(at, 44) || !d.Has(at + 44, (size_t{parts} + marks) * 16)) return d.Size();
+    Vec3 place = d.V3(at + 8) * kMetres;
+    at += 44;  // and the box around it
+    line.points.push_back(place);
+    line.along.push_back(0.0f);
+    // The length of a part is the game's measure of it: its direction isn't always of unit length.
+    for (u32 k = 0; k < parts; ++k, at += 16) {
+      const float length = d.F32(at + 12) * kMetres;
+      line.points.push_back(place = place + d.V3(at) * length);
+      line.along.push_back(line.along.back() + length);
+    }
+    for (u32 k = 0; k < marks; ++k, at += 16) {
+      using Kind = online::RouteMark::Kind;
+      const u32 what = d.U32(at);
+      const float from = d.F32(at + 8) * kMetres, to = d.F32(at + 12) * kMetres;
+      if (what == kJump) line.marks.push_back({Kind::Jump, from, to});
+      else if (what == kResetFrom) line.marks.push_back({Kind::ResetFrom, from, to});
+      else if (what == kResetTo) line.marks.push_back({Kind::ResetTo, from, to});
+      else if (what == kFork || what == kUserFork) line.marks.push_back({Kind::Fork, from, to});
+    }
+    if (parts > 0) out.push_back(std::move(line));
+  }
+  return at;
+}
+
+bool ReadRoute(const std::vector<u8>& data, Course& course) {
+  const Bytes d(data);
+  online::CourseRoute route;
+  size_t at = ReadLines(d, 4, route.lines);
+  at = ReadLines(d, at, route.ways);
+  // Damaged: a course can still be ridden without it.
+  if (online::ValidRoute(route)) course.route = std::move(route);
+  else log::Warn("SSX 3: {} has a broken way down", course.id);
   at += 4 + size_t{d.U32(at)} * 8;  // checkpoints
   constexpr size_t kStartBytes = 40;
   constexpr u32 kEventStart = 0;
@@ -1293,7 +1330,7 @@ public:
       if (r.type == WorldResourceType::Instance || r.type == WorldResourceType::Patch) continue;
       if (r.type == WorldResourceType::WorldPainter && SectionName(world, r.id) == code) ReadPainter(r.data, lights, effects, out);
       // Its first path file; the others are for races down the whole peak.
-      if (r.type == WorldResourceType::Paths && SectionName(world, r.id) == code && (r.id >> 8) == 0) ReadStart(r.data, out);
+      if (r.type == WorldResourceType::Paths && SectionName(world, r.id) == code && (r.id >> 8) == 0) ReadRoute(r.data, out);
     }
     if (online::Length(out.startDirection) == 0.0f) {
       log::Warn("SSX 3: {} has no start; looking from its first surface", code);

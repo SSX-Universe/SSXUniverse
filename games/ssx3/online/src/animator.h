@@ -15,6 +15,7 @@ namespace ssx::games::ssx3 {
 // The animations SSX Online plays so far (tAIAnimID). Which come one after another is made use of.
 enum class Anim : u8 {
   Cruise, Crouch, CrouchSlow, Fast, AirCruise, AirCrouch, Brake, BrakeStopToes, BrakeStopHeels, Ice, CrouchIce,
+  GateRock, IntoStand, Stand,  // at the start gate, and past the finish
   BobbleHeels, BobbleToes,
   ChangeFakie, GetGoing,
   BumpBehind, BumpFront, BumpToes, BumpHardToes, BumpHeels, BumpHardHeels,

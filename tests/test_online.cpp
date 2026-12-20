@@ -49,6 +49,8 @@ Course SmallCourse() {
   return c;
 }
 
+const CourseRoute kNoRoute;
+
 SSX_TEST(CourseChecksItsOwnReferences) {
   std::string error;
   CHECK(ValidCourse(SmallCourse(), &error));
@@ -389,11 +391,40 @@ std::vector<u8> TestScripts() {
   return s.bytes;
 }
 
-// No paths, one checkpoint and three starts: a practice one, the second rider's and the first rider's.
+// Two lines, a way of 20 m whose finish is 15 m along, one checkpoint and three starts: a practice one, the second rider's
+// and the first rider's.
 std::vector<u8> TestPaths() {
   Blob p;
-  p.U32(12, 1);
-  size_t at = 24;
+  const auto line = [&](u32 setting, float value, float x, float metres, std::vector<std::array<float, 3>> marks) {
+    size_t at = p.bytes.size();
+    p.U32(at, 1);
+    p.U32(at + 4, setting);
+    p.U32(at + 8, 4);
+    if (setting == 0) p.F32(at + 12, value);
+    else p.U32(at + 12, static_cast<u32>(value));
+    p.U32(at += 16, 2);
+    p.U32(at + 4, static_cast<u32>(marks.size()));
+    p.V3(at + 8, x, 0, 0);
+    p.Grow(at += 44);
+    for (int i = 0; i < 2; ++i, at += 16) {
+      p.V3(at, 0, -1, 0);
+      p.F32(at + 12, metres * 50.0f);
+    }
+    for (const auto& m : marks) {
+      p.U32(at, static_cast<u32>(m[0]));
+      p.F32(at + 8, m[1]);
+      p.F32(at + 12, m[2]);
+      p.Grow(at += 16);
+    }
+  };
+  p.U32(4, 2);
+  line(101, 0, 0, 20, {});
+  line(101, 1, 300, 20, {{110, 500, 800}, {16, 0, 0}});  // a jump, and something that isn't used
+  p.U32(p.bytes.size(), 1);
+  line(0, 1500, 300, 20, {});
+  size_t at = p.bytes.size();
+  p.U32(at, 1);
+  at += 12;
   p.U32(at, 3);
   at += 4;
   const struct { u32 rider, kind; float x; } starts[] = {{0, 1, 100}, {1, 0, 200}, {0, 0, 300}};
@@ -546,6 +577,17 @@ SSX_TEST(Ssx3CourseLoadsFromItsWorld) {
   CHECK(corner.colour[0] == 64 && corner.colour[3] == kLightOne);
 
   CHECK(Near(course.start.x, 3) && Near(course.startDirection.y, -1));
+  const CourseRoute& route = course.route;
+  CHECK(route.lines.size() == 2 && route.ways.size() == 1);
+  if (route.lines.size() == 2 && route.ways.size() == 1) {
+    CHECK(Near(route.ways[0].left, 15) && Near(LengthOf(route.ways[0]), 20) && route.ways[0].points.size() == 3);
+    CHECK(!route.lines[0].resets && route.lines[1].resets && route.lines[1].marks.size() == 1);
+    CHECK(Near(route.lines[1].points[2].x, 3) && Near(route.lines[1].points[2].y, -20));
+    // Beside the first line, but put back on the one that allows it, past the jump.
+    Vec3 place, heading;
+    CHECK(FindResetPlace(route, {0, -6, 0}, place, heading));
+    CHECK(Near(place.x, 3) && Near(place.y, -8) && Near(heading.y, -1));
+  }
   CHECK(ValidCourse(course, &error));
 }
 
@@ -640,7 +682,7 @@ SSX_TEST(Ssx3RidersHitThings) {
   const auto ride = [&](const CourseSolid& thing, int steps, auto&& see) {
     const std::vector<SolidShape> shapes{TriangleBox({1, 20, 8})};
     const Ground ground(slope, shapes, {&thing, 1});
-    auto rider = style->NewRider(ground, nullptr, {5, 165, 0}, {1, 0, 0});
+    auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
     for (int i = 0; i < steps; ++i) {
       rider->Step({.y = 1.0f});
       see(rider->State());
@@ -670,7 +712,7 @@ SSX_TEST(Ssx3RidersRide) {
   const Ground ground(Slope(40, 11, 0.3f));
   const auto style = games::ssx3::MakeOnlineStyle();
   const auto ride = [&](int steps, auto&& input) {
-    auto rider = style->NewRider(ground, nullptr, {5, 165, 0}, {1, 0, 0});
+    auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
     for (int i = 0; i < steps; ++i) rider->Step(input(i));
     return rider;
   };
@@ -697,7 +739,7 @@ SSX_TEST(Ssx3RidersRide) {
   // Off the side of the world, and then back on it.
   const auto off = [](int i) { return RideInput{.x = i < 400 ? 1.0f : 0.0f, .boost = true}; };
   bool faded = false, back = false;
-  auto rider = style->NewRider(ground, nullptr, {5, 8, 0}, {0, -1, 0});
+  auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 8, 0}, {0, -1, 0});
   for (int i = 0; i < 1200; ++i) {
     rider->Step(off(i));
     faded |= rider->State().fade > 0.9f;
@@ -706,7 +748,21 @@ SSX_TEST(Ssx3RidersRide) {
   CHECK(faded && back);
   // Nothing to ride on is no reason to crash.
   const Ground none;
-  auto lost = style->NewRider(none, nullptr, {}, {});
+  // Held at the gate until it opens, off sooner for leaning forward, and stopped past the finish.
+  float pushed[2] = {};
+  for (int leans = 0; leans < 2; ++leans) {
+    auto racer = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
+    const Vec3 at = racer->State().board.offset;
+    for (int i = 0; i < 60; ++i) racer->Step({.y = leans ? 1.0f : 0.0f, .phase = RidePhase::Waiting});
+    CHECK(Near(Length(racer->State().board.offset - at), 0, 0.01f));
+    for (int i = 0; i < 30; ++i) racer->Step({});
+    pushed[leans] = Length(racer->State().board.offset - at);
+    for (int i = 0; i < 600; ++i) racer->Step({.x = 1, .boost = true, .phase = RidePhase::Finished});
+    CHECK(Length(racer->State().velocity) == 0.0f);
+  }
+  CHECK(pushed[0] > 0.5f && pushed[1] > pushed[0] + 1.0f);
+
+  auto lost = style->NewRider(none, kNoRoute, nullptr, {}, {});
   for (int i = 0; i < 300; ++i) lost->Step({.x = NAN, .y = 1.0f, .jump = i % 7 == 0});
 }
 
@@ -786,6 +842,55 @@ SSX_TEST(Ssx3CourseRefusesWhatItCannotRead) {
 }  // namespace
 
 // --- Riders ---
+
+SSX_TEST(RoutesAreFollowed) {
+  // One way that ends where the next two begin: straight on, and off to the side.
+  std::vector<RouteLine> ways(3);
+  ways[0] = {.points = {{0, 0, 0}, {50, 0, 0}, {100, 0, 0}}, .left = 200};
+  ways[1] = {.points = {{100, 0, 0}, {250, 0, 0}}, .left = 100};
+  ways[2] = {.points = {{100, 0, 0}, {100, 100, 0}}, .left = 120};
+  for (RouteLine& way : ways) MeasureLine(way);
+  CHECK(Near(LengthOf(ways[0]), 100) && PlaceAlong(ways[0], 60) == (Vec3{60, 0, 0}) && PlaceAlong(ways[0], 999) == (Vec3{100, 0, 0}));
+  const NearestOnLine near = FindNearest(ways[0], {70, 3, 40});
+  CHECK(Near(near.along, 70) && Near(near.aside, 3) && near.part == 1);
+
+  RouteFollower on(ways);
+  on.Start({10, 1, 0}, {1, 0, 0});
+  CHECK(on.Line() == &ways[0] && Near(on.Left(), 190) && Near(on.Heading().x, 1));
+  for (float x = 11; x <= 99; x += 1) on.Step({x, 1, 0}, {60, 0, 0}, false);
+  CHECK(on.Line() == &ways[1] && Near(on.Left(), 100));
+  for (float y = 1; y <= 20; y += 1) on.Step({101, y, 0}, {0, 60, 0}, static_cast<int>(y) % 10 == 0);  // the other way after all
+  CHECK(on.Line() == &ways[2]);
+
+  Race race(kNoRoute, 1.0 / 60.0);
+  race.Start({}, {1, 0, 0}, 0.0);
+  race.Step({}, {});
+  CHECK(race.Phase() == RidePhase::Riding);  // and never ends
+
+  const CourseRoute route{.ways = ways};
+  Race real(route, 0.5);
+  real.Start({0, 0, 0}, {1, 0, 0}, 1.0);
+  CHECK(real.Phase() == RidePhase::Waiting && Near(static_cast<float>(real.Countdown()), 1));
+  real.Step({0, 0, 0}, {});
+  real.Step({0, 0, 0}, {});
+  CHECK(real.Phase() == RidePhase::Riding && real.Time() == 0.0);
+  float x = 0;
+  while (x < 190) real.Step({x += 10, 0, 0}, {20, 0, 0});
+  CHECK(real.Phase() == RidePhase::Riding && Near(real.Left(), 10) && Near(real.Done(), 0.95f));
+  real.Step({150, 0, 0}, {-20, 0, 0});  // going back doesn't count
+  CHECK(Near(real.Left(), 10));
+  real.Step({230, 0, 0}, {20, 0, 0});  // 10 m to go and 40 m in half a second
+  CHECK(real.Phase() == RidePhase::Finished && Near(static_cast<float>(real.Time()), 10.125f) && real.Left() == 0.0f);
+  real.Step({240, 0, 0}, {20, 0, 0});
+  CHECK(Near(static_cast<float>(real.Time()), 10.125f));
+
+  CourseRoute bad = route;
+  bad.ways[0].points.resize(1);
+  CHECK(!ValidRoute(bad));
+  bad = route;
+  bad.ways[0].along[1] = 500;
+  CHECK(!ValidRoute(bad));
+}
 
 SSX_TEST(FiguresFollowTheirBones) {
   Figure figure;
@@ -1035,7 +1140,7 @@ SSX_TEST(Ssx3RidersAreReadAndRide) {
   Course course;
   CHECK(content->LoadCourse("ssx3/course/ARA1", course, &error));
   const Ground ground(course.ground, {}, {}, {}, {});
-  const auto rider = games::ssx3::MakeOnlineStyle()->NewRider(ground, zoe.moves, {5, 5, 0}, {1, 0, 0});
+  const auto rider = games::ssx3::MakeOnlineStyle()->NewRider(ground, kNoRoute, zoe.moves, {5, 5, 0}, {1, 0, 0});
   const RiderState& state = rider->State();
   CHECK_EQ(state.bones.size(), 4u);
   if (state.bones.size() == 4) CHECK(Near(Length(state.bones[0].offset - state.bones[2].offset), 0.8f, 0.05f));
@@ -1059,7 +1164,7 @@ SSX_TEST(Ssx3RidersAreReadAndRide) {
     Character character;
     if (!content->LoadCharacter("ssx3/rider/zoe", character, nullptr)) continue;
     CHECK(ValidFigure(character.figure, nullptr));
-    const auto odd = games::ssx3::MakeOnlineStyle()->NewRider(ground, character.moves, {5, 5, 0}, {1, 0, 0});
+    const auto odd = games::ssx3::MakeOnlineStyle()->NewRider(ground, kNoRoute, character.moves, {5, 5, 0}, {1, 0, 0});
     for (int i = 0; i < 30; ++i) odd->Step({.x = 1.0f});
   }
 }

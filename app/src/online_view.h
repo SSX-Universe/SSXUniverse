@@ -19,10 +19,11 @@
 
 namespace ssx::app {
 
-// An SSX Online event on the launcher's window. So far that is one rider on its course, with no one to race: the course
-// loads on a thread of its own while the window keeps drawing. Start or Escape leaves; Y or C changes between riding and
-// a camera that flies anywhere.
-//   riding      left stick or directional pad steers, forward crouches, back brakes; hold A and let go to jump; X boosts;
+// An SSX Online event on the launcher's window. So far that is one rider's race against the clock: the course loads on a
+// thread of its own while the window keeps drawing, then a countdown, the ride, and the time at the finish, from where A or
+// Enter goes again. Start or Escape leaves; Y or C changes between riding and a camera that flies anywhere.
+//   riding      at the gate, leaning forward gets a rider off sooner; left stick or directional pad steers,
+//               forward crouches, back brakes; hold A and let go to jump; X boosts;
 //               Back puts the rider back on the course. On the keyboard: W A S D or arrows, Space, E, R
 //   flying      left stick moves, right stick looks, triggers go down and up, A or RB is faster. On the keyboard: W A S D,
 //               arrows, Q and E, Space; with the mouse, hold the left button to look
@@ -42,7 +43,9 @@ public:
   // Puts the camera somewhere (test runs).
   void SetCamera(const online::CameraView& view) { fixedView_ = std::make_unique<online::CameraView>(view); }
   // Rides by a script instead of the player, one step for every frame (test runs): "right@60-120,jump@200-230", with
-  // the steps from and to which each of left, right, up, down, jump, boost and reset is held. False if it can't be read.
+  // the steps from and to which each of left, right, up, down, jump, boost and reset is held. "race" starts with the
+  // countdown, rather than riding at once, and "follow" steers along the course, with a reset when
+  // stuck; "fast" takes 20 steps a frame. False if it can't be read.
   bool SetScript(const std::string& script);
 
   // The words over the picture, into the canvas.
@@ -62,6 +65,9 @@ private:
   online::FreeCameraInput ReadInput() const;
   online::RideInput ReadRiding() const;
   void Ride(float dt);
+  void StartRace();
+  bool Scripted(std::string_view what) const;
+  void DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
   const online::CameraView& View() const { return fixedView_ ? *fixedView_ : flying_ ? camera_.View() : shown_.camera; }
 
   std::unique_ptr<online::Content> content_;
@@ -83,6 +89,15 @@ private:
   std::thread loader_;
 
   i32 figure_ = -1;                       // the rider's, in the renderer; -1 for the plain one
+  online::CourseRoute route_;
+  online::Vec3 start_, startDirection_;
+  std::shared_ptr<const online::Moves> moves_;
+  std::unique_ptr<online::Race> race_;        // none on a course without a route
+  std::unique_ptr<online::RouteFollower> line_;  // for a script that steers along the course
+  online::Vec3 followedFrom_;                    // where it was a while ago, to see that it is stuck
+  double best_ = 0.0;                         // the best time since the event began, in seconds; 0 for none
+  bool bestNow_ = false;                      // and whether this race set it
+  bool again_ = false;                        // asked to race again
   std::unique_ptr<online::Rider> rider_;  // none if there is nothing to ride on
   online::RiderState before_, shown_;     // at the last step but one, and as drawn
   double stepsDue_ = 0.0;

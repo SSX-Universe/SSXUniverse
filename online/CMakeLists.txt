@@ -8,6 +8,8 @@ add_library(ssx_online STATIC
   src/free_camera.cpp
   src/ground.cpp
   src/picture.cpp
+  src/race.cpp
+  src/route.cpp
   src/sprites.cpp
   src/style.cpp
 )

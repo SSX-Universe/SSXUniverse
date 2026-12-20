@@ -1,0 +1,83 @@
+#pragma once
+
+#include "ssx/core/types.h"
+#include "ssx/online/vec3.h"
+
+#include <vector>
+
+namespace ssx::online {
+
+// The way down a course, as lines that riders are followed along. Everyone's own machine works out from it how far a
+// rider still has to go, where a lost one is put back, and which way is forward.
+
+// A stretch of a line, by how far along it is. One that has no length is a place that is passed.
+struct RouteMark {
+  enum class Kind : u8 {
+    Jump,       // nothing to stand on: who is put back here is put past it
+    ResetFrom,  // who is put back here is put where it begins
+    ResetTo,    // or where it ends
+    Fork,       // another line may suit better from here
+  } kind = Kind::Jump;
+  float from = 0.0f, to = 0.0f;
+};
+
+struct RouteLine {
+  std::vector<Vec3> points;  // two or more
+  // How far along the line each point is, in metres from the first and never falling. A game may measure this its own way,
+  // such as on the level, so that it isn't always the distance between them.
+  std::vector<float> along;
+  std::vector<RouteMark> marks;
+  float left = 0.0f;         // of those in `ways`: how far it is to the finish from the first point
+  bool resets = true;        // of those in `lines`: whether riders may be put back on it
+};
+
+struct CourseRoute {
+  std::vector<RouteLine> ways;   // the course in pieces, one after another, by which progress is measured
+  std::vector<RouteLine> lines;  // ways to ride it, side by side
+  bool Known() const { return !ways.empty(); }
+};
+
+// For a line whose places are measured the plain way.
+void MeasureLine(RouteLine& line);
+
+bool ValidRoute(const CourseRoute& route);
+
+float LengthOf(const RouteLine& line);
+Vec3 PlaceAlong(const RouteLine& line, float along);  // past its end, its last point
+Vec3 HeadingAlong(const RouteLine& line, float along);
+
+struct NearestOnLine {
+  float along = 0.0f;  // how far along it
+  Vec3 place;
+  float aside = 0.0f;  // how far away that is, seen from above
+  u32 part = 0;        // between which two points
+};
+// The nearest place as seen from above. With `from`, what was found last time, it looks on from there.
+NearestOnLine FindNearest(const RouteLine& line, Vec3 at, const NearestOnLine* from = nullptr);
+
+// Follows someone along a set of lines, and changes to another line when that suits better.
+class RouteFollower {
+public:
+  // `lines` must outlive it.
+  explicit RouteFollower(const std::vector<RouteLine>& lines) : lines_(&lines) {}
+  void Start(Vec3 at, Vec3 velocity);
+  // `look`: now and then, so that someone who has strayed looks for a nearer line.
+  void Step(Vec3 at, Vec3 velocity, bool look);
+
+  const RouteLine* Line() const { return line_; }  // null if there are none
+  const NearestOnLine& Now() const { return now_; }
+  Vec3 Ahead(float by = 7.96f) const;                // a place further along
+  Vec3 Heading() const;                              // towards it, level
+  float Left() const { return line_ ? line_->left - now_.along : 0.0f; }
+
+private:
+  void Change(Vec3 at, Vec3 velocity, bool other);
+  const std::vector<RouteLine>* lines_;
+  const RouteLine* line_ = nullptr;
+  NearestOnLine now_;
+};
+
+// Where to put a rider who is lost at `at`, and which way they face. False if the route has no line for that.
+bool FindResetPlace(const CourseRoute& route, Vec3 at, Vec3& place, Vec3& heading);
+
+}  // namespace ssx::online

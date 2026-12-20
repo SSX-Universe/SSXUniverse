@@ -4,8 +4,7 @@
 // each part in riding.cpp. In here the units are the game's own, centimetres and 60ths of a second, so that every number
 // can be held against the original; what State() gives is in the online engine's.
 //
-// Not here yet: rails, hitting each other, tricks and the boost they earn, resets onto the course's path, boards that come
-// off in a crash. A rider without a figure has no animations, which time landings, bumps and crashes in the game; then
+// Not here yet: rails, hitting each other, tricks and the boost they earn, boards that come off in a crash. A rider without a figure has no animations, which time landings, bumps and crashes in the game; then
 // those last about as long as they do there.
 #include "ssx/online/style.h"
 
@@ -55,7 +54,7 @@ class Riding final : public online::Rider {
 public:
   using Vec3 = online::Vec3;
   enum class Motion { Ground, Air, Still, Crash };
-  enum class Control { Cruise, WindUp, Bump, Air, Crash, Reset };
+  enum class Control { Cruise, WindUp, Bump, Air, Crash, Reset, Gate, Finish };
 
   struct Body {
     online::Placement at;  // x right, y front, z up
@@ -84,7 +83,7 @@ public:
   };
 
   // `moves` may be null, for a rider without a figure.
-  Riding(const online::Ground& ground, std::shared_ptr<const RiderMoves> moves, Vec3 start, Vec3 direction);
+  Riding(const online::Ground& ground, const online::CourseRoute& route, std::shared_ptr<const RiderMoves> moves, Vec3 start, Vec3 direction);
   ~Riding() override;
   void Step(const online::RideInput& input) override;
   const online::RiderState& State() const override { return state_; }
@@ -104,6 +103,9 @@ private:
   void UpdateTopSpeed();
   void Steer(const online::RideInput& input);
   void StartReset();
+  void SteerGate(float push, bool open);
+  void SteerFinish();
+  void FollowRoute(bool look);
   void SetBoost(bool held);
   void LeanTo(float lean);
   void CrouchAndBrake(float crouch, float brake);
@@ -160,6 +162,8 @@ private:
   ssx3::Pose Leaning() const;
   void BlowLoose();
   void NewStep();
+  void GateBody(float lean);
+  void PlayIfNew(int anim);  // plays it unless it plays already
   void Animate();
   void MoveBones(Vec3 by);
   bool BodyBalls(std::array<Vec3, 10>& out) const;  // false if there are no bones
@@ -172,11 +176,19 @@ private:
   float DigForce(const Surface& s, float edge, float speed, float lean) const;
 
   const online::Ground& ground_;
+  const online::CourseRoute& route_;
+  online::RouteFollower line_;  // the one they ride, to face along and be put back on
   Abilities abilities_;
   Body b_;
   Flight flight_;
   int step_ = 0;
-  // Where to go back to: places ridden over without trouble, of which the older one is used.
+  // At the start gate (cGateControl): how far forward they lean, how long they have kept still, how far they rocked.
+  struct Gate {
+    float lean = 0.0f, still = 0.0f, least = 0.0f, most = 0.0f, speed = 0.0f;
+    bool open = false;
+  } gate_;
+  enum class Stopping { Brake, Settle, Done } stopping_ = Stopping::Brake;
+  // Where to go back to on a course without a route: places ridden over without trouble, of which the older one is used.
   Vec3 goodPlace_, goodDirection_, nextPlace_, nextDirection_;
   int goodAt_ = 0;
   float resetPart_ = 0.0f;
