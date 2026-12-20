@@ -1,6 +1,6 @@
 // What is sent between a party's machines. Every message starts with what it is (u8).
 //   Event   host to all: the game (text), the course (text)
-//   Mine    to all: the sender's character (text), flags (u8)
+//   Mine    to all: the sender's character and outfit (texts), flags (u8)
 //   Ask     to the host, may get lost: the sender's clock (u64, microseconds)
 //   Answer  back: that clock, the host's (u64 each)
 //   Begin   host to all: a round (u32) and who is in it (u8 and ids)
@@ -11,6 +11,8 @@
 //   Blow    to whom it hit: the round (u32), then what it was, for their game to read
 //   Out     to all: the round (u32): the sender left it; from the host it is over for everybody
 #include "ssx/online/party.h"
+
+#include "ssx/online/outfit.h"
 
 #include "ssx/net/wire.h"
 
@@ -70,7 +72,7 @@ void Party::Update(double now) {
   for (const net::SessionPlayer& p : session_.Players()) {
     if (Get(p.id)) continue;
     PartyMember m{.id = p.id, .name = p.name};
-    if (p.id == Me()) m.characterId = myCharacter_, m.ready = ready_, m.canPlay = canPlay_;
+    if (p.id == Me()) m.characterId = myCharacter_, m.outfit = myOutfit_, m.ready = ready_, m.canPlay = canPlay_;
     members_.push_back(std::move(m));
   }
   std::sort(members_.begin(), members_.end(), [](const PartyMember& a, const PartyMember& b) { return a.id < b.id; });
@@ -147,10 +149,11 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       break;
     }
     case kMine: {
-      std::string character = r.Text();
+      std::string character = r.Text(), outfit = r.Text();
       const u8 flags = r.U8();
-      if (!r.Ok() || character.size() > kLongestId) return;
+      if (!r.Ok() || character.size() > kLongestId || !ValidOutfit(outfit)) return;
       who->characterId = std::move(character);
+      who->outfit = std::move(outfit);
       who->ready = (flags & 1) != 0;
       who->canPlay = (flags & 2) != 0;
       break;
@@ -248,6 +251,7 @@ void Party::SendMine(net::PlayerId to) {
   net::Writer w(out);
   w.U8(kMine);
   w.Text(myCharacter_);
+  w.Text(myOutfit_);
   w.U8(static_cast<u8>((ready_ ? 1 : 0) | (canPlay_ ? 2 : 0)));
   session_.Send(to, out, Delivery::Reliable);
 }
@@ -259,12 +263,13 @@ void Party::SetEvent(const PartyEvent& event) {
   SendEvent(net::kEveryone);
 }
 
-void Party::SetMine(const std::string& characterId, bool ready, bool canPlay) {
-  if (characterId == myCharacter_ && ready == ready_ && canPlay == canPlay_) return;
+void Party::SetMine(const std::string& characterId, const std::string& outfit, bool ready, bool canPlay) {
+  if (characterId == myCharacter_ && outfit == myOutfit_ && ready == ready_ && canPlay == canPlay_) return;
   myCharacter_ = characterId;
+  myOutfit_ = ValidOutfit(outfit) ? outfit : std::string();
   ready_ = ready;
   canPlay_ = canPlay;
-  if (PartyMember* me = Get(Me())) me->characterId = characterId, me->ready = ready, me->canPlay = canPlay;
+  if (PartyMember* me = Get(Me())) me->characterId = characterId, me->outfit = myOutfit_, me->ready = ready, me->canPlay = canPlay;
   if (session_.GetState() == net::Session::State::Open) SendMine(net::kEveryone);
 }
 

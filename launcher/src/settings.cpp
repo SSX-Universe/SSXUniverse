@@ -136,6 +136,14 @@ const char* GpuDriverLabel(std::string_view driver) {
   return "Unknown";
 }
 
+bool IsOutfit(std::string_view characterId, std::string_view outfit) {
+  constexpr size_t kIdMaxChars = 200;
+  const auto plain = [](std::string_view text, size_t most) {
+    return !text.empty() && text.size() <= most && std::all_of(text.begin(), text.end(), [](char c) { return c > ' ' && c < 0x7F; });
+  };
+  return plain(characterId, kIdMaxChars) && characterId.find('=') == std::string_view::npos && plain(outfit, kOutfitMaxChars);
+}
+
 void Sanitize(Settings& s) {
   if (s.graphics.gpuDriver != "vulkan" && s.graphics.gpuDriver != "direct3d12" && s.graphics.gpuDriver != "metal") {
     s.graphics.gpuDriver.clear();
@@ -156,6 +164,7 @@ void Sanitize(Settings& s) {
   s.controls.stickDeadzone = std::clamp(s.controls.stickDeadzone, 0, 50);
   s.online.username = SanitizeUsername(s.online.username);
   s.online.joinAddress = SanitizeAddress(s.online.joinAddress);
+  std::erase_if(s.online.outfits, [](const auto& o) { return !IsOutfit(o.first, o.second); });
 
   const auto defaults = ControlSettings::DefaultMenuKeys();
   for (size_t i = 0; i < s.controls.menuKeys.size(); ++i) {
@@ -216,6 +225,7 @@ std::string SerializeSettings(const Settings& s) {
   }
   out += std::format("\nonline.username = {}\n", s.online.username);
   out += std::format("online.join_address = {}\n", s.online.joinAddress);
+  for (const auto& [who, outfit] : s.online.outfits) out += std::format("outfit.{} = {}\n", who, outfit);
   if (!s.gameOptions.empty()) out += "\n";
   for (const auto& [key, value] : s.gameOptions) out += std::format("game.{} = {}\n", key, value);
 
@@ -278,6 +288,11 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "controls.swap_confirm_back") ok = ParseBool(value, s.controls.swapConfirmBack);
     else if (key == "online.username") s.online.username = std::string(value);
     else if (key == "online.join_address") s.online.joinAddress = std::string(value);
+    else if (key.starts_with("outfit.")) {
+      // outfit.<character's content id>
+      ok = IsOutfit(key.substr(7), value);
+      if (ok) s.online.outfits[std::string(key.substr(7))] = std::string(value);
+    }
     else if (key.starts_with("game.")) {
       // game.<game id>.<option key>
       const std::string_view rest = key.substr(5);

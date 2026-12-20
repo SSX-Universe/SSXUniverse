@@ -1154,6 +1154,7 @@ public:
     int onUpdateASYNC_BP_PIVOT(cAnimSequencer* sequencer, cAnimSequence* sequence, float time);
 
     /* 0x60 */ cRider* Rider;
+    unsigned int FEFilter = 0; // ONLINE: FERider->mAnimFilter, for who stands in a menu
 };
 
 // Out-of-line copies in inline/rideranim_144610 (#pragma implementation).

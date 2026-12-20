@@ -5,6 +5,7 @@
 #include "ssx/launcher/install_controller.h"
 #include "ssx/launcher/launcher_screen.h"
 #include "ssx/launcher/online_screen.h"
+#include "ssx/launcher/outfit_screen.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/launcher/settings_screen.h"
 
@@ -19,7 +20,8 @@ namespace ssx::launcher {
 // StartEvent: an SSX Online event on AppResult::courseId, ridden as characterId.
 // HostParty, JoinParty (at the settings' joinAddress), LeaveParty: an online party, which the app tells of through SetParty.
 // StartParty: the host's, for everybody in it.
-enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent, HostParty, JoinParty, LeaveParty, StartParty };
+// OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
+enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -40,7 +42,7 @@ struct AppResult {
   AppAction action = AppAction::None;
   int entryIndex = -1;
   std::string courseId = {};  // StartEvent
-  std::string characterId = {};  // StartEvent: empty for whoever the event's game has for that
+  std::string characterId = {};  // StartEvent, OpenOutfits: empty for whoever the event's game has for that
   int opponents = 0;             // StartEvent: computer riders
 };
 
@@ -77,6 +79,12 @@ public:
   void OpenOnline();
   // Single Event's lobby, with the installed games.
   void OpenSingleEvent();
+  // The outfit screen, over the lobby. `outfits` has to be there for as long as InOutfits says so.
+  void OpenOutfits(OutfitSource& outfits);
+  void CloseOutfits();  // back in the lobby
+  bool InOutfits() const { return screen_ == Screen::Outfit; }
+  // There is nothing to choose for this character, with the reason.
+  void OnNoOutfits(const std::string& reason);
   // Back in the lobby after its event could not start, with the reason.
   void OnEventFailed(const std::string& reason);
   // Back in the lobby after its event.
@@ -157,6 +165,8 @@ private:
   OnlineScreen online_;
   JoinScreen join_;
   EventLobbyScreen lobby_;
+  OutfitScreen outfit_;
+  OutfitSource* outfits_ = nullptr;
   PartyView party_;
   bool leaveParty_ = false;  // reported as AppAction::LeaveParty at the end of Update
   std::vector<GameEventLists> eventLists_;
@@ -167,7 +177,7 @@ private:
   Dialog dialog_;
   bool focusDialog_ = false;
   bool browseRequested_ = false;  // reported as AppAction::BrowseForImage at the end of Update
-  enum class Screen { Main, Settings, Online, Join, Lobby };
+  enum class Screen { Main, Settings, Online, Join, Lobby, Outfit };
   Screen screen_ = Screen::Main;
   bool focusOnEnter_ = false;
   bool focusStart_ = false;  // the lobby's Start, where the player came from

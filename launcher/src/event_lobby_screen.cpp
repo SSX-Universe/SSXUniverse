@@ -494,8 +494,7 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   const std::string characterHint = character.empty() ? std::string(kEmDash) : character + kDot + CharacterSourceName(0);
   if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Character), f.Row(2), "Character", characterHint)) OpenPanel(Panel::CharacterPicker);
 
-  // Every game lets riders change outfits in its own menu; the launcher will open that menu
-  // through the host API (see ROADMAP), so this only asks for it.
+  // What there is to wear is the game's; the app opens the outfit screen for it.
   if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Outfits), f.Row(3), "Outfits")) result.action = LobbyAction::Outfits;
 
   const std::string summary = kind_ == LobbyKind::Online ? std::string("Race")

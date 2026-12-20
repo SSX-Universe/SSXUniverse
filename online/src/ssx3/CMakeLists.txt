@@ -17,6 +17,8 @@ add_library(ssx_online_ssx3 STATIC
   sounds.cpp
   stage.cpp
   style.cpp
+  wardrobe.cpp
+  words.cpp
   world_file.cpp
 )
 target_include_directories(ssx_online_ssx3 PUBLIC include PRIVATE .)

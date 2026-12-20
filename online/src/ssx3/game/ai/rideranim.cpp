@@ -633,7 +633,7 @@ void cRiderAnim::triggerAnimSound(unsigned short tag)
 // Which animation data plays for an AI animation, for this rider's animation set.
 tGameAnimDataID cRiderAnim::mapAIDToGAD(tAIAnimID anim) const
 {
-    unsigned int filter = 0;
+    unsigned int filter = FEFilter;
     if (Rider)
     {
         filter = Rider->getAnimFilter();

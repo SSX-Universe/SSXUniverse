@@ -1066,7 +1066,7 @@ SSX_TEST(LobbyStartAndLeaderboardExplainWhatIsMissing) {
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::StartId());
 }
 
-SSX_TEST(LobbyOutfitsExplainsWhereOutfitsWillComeFrom) {
+SSX_TEST(LobbyOutfitsSaysWhenThereAreNone) {
   AppHarness h;
   h.app->OpenSingleEvent();
   h.Frame();
@@ -1079,6 +1079,60 @@ SSX_TEST(LobbyOutfitsExplainsWhereOutfitsWillComeFrom) {
   h.Press(false, false, false, false, true);  // OK
   CHECK(!h.app->DialogOpen());
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Outfits));
+}
+
+namespace {
+
+// Two lists: hats (one of them too much), and one thing to wear.
+struct TestOutfits final : OutfitSource {
+  std::string name = "Somebody";
+  std::vector<Row> rows;
+  int pressed = 0;
+  const std::string& Name() const override { return name; }
+  const std::vector<Row>& List(int id) override {
+    if (id == kTop) rows = {{.id = 1, .name = "Hats", .opens = true}, {.id = 2, .name = "Scarf", .worn = pressed == 2}};
+    else rows = {{.id = 11, .name = "Cap"}, {.id = 12, .name = "Anvil", .allowed = false, .takes = 2.0f}};
+    return rows;
+  }
+  bool Press(int id) override { return pressed = id, true; }
+  float Fullness() const override { return 0.5f; }
+  const render::CanvasImage* Picture(Vec2, const Rect&, int) override { return nullptr; }
+  bool Changing() const override { return true; }
+};
+
+}  // namespace
+
+SSX_TEST(OutfitScreenOpensListsAndPutsThingsOn) {
+  AppHarness h;
+  TestOutfits outfits;
+  h.app->OpenOutfits(outfits);
+  CHECK(!h.app->InOutfits());  // only from the lobby
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.app->OpenOutfits(outfits);
+  h.Frame();
+  h.Frame();
+  CHECK(h.app->InOutfits());
+  CHECK_EQ(h.ctx.FocusedId(), OutfitScreen::RowId(1));
+  h.Press(false, false, false, false, true);  // into the hats
+  h.Frame();
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), OutfitScreen::RowId(11));
+  h.Press(false, false, false, false, true);
+  CHECK_EQ(outfits.pressed, 11);
+  h.Press(false, true, false, false, false);
+  h.Press(false, false, false, false, true);  // there is no room for that one
+  CHECK_EQ(outfits.pressed, 11);
+  h.Press(false, false, false, false, false, true);  // Back: the list it is in, then the lobby
+  h.Frame();
+  CHECK(h.app->InOutfits());
+  CHECK_EQ(h.ctx.FocusedId(), OutfitScreen::RowId(1));
+  h.Press(false, false, false, false, false, true);
+  CHECK(h.app->InLobby());
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Outfits));
+  h.app->OnNoOutfits("They have none.");
+  CHECK(h.app->DialogOpen());
 }
 
 SSX_TEST(LobbyCloseButtonIsUpFromTheList) {

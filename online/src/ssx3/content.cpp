@@ -1188,6 +1188,10 @@ class LightSets {
 public:
   explicit LightSets(const std::string& filesDir) { platform::ReadFile(platform::JoinPath(filesDir, "DATA/WORLDS/IRR.DAT"), data_); }
 
+  online::LightAround Named(std::string_view name) const {
+    std::vector<u8> bytes(name.begin(), name.end());
+    return Find(Bytes(bytes), 0);
+  }
   // An unknown name gives the first one, as it does there.
   online::LightAround Find(const Bytes& from, size_t nameAt) const {
     online::LightAround light;
@@ -1404,18 +1408,26 @@ public:
     return online::ValidCourse(out, error);
   }
 
-  bool LoadCharacter(std::string_view id, online::Character& out, std::string* error) const override {
-    if (!id.empty() && !id.starts_with(kRiderPrefix)) {
-      if (error) *error = std::format("SSX 3 has no rider {}", id);
-      return false;
-    }
-    const std::string_view key = id.empty() ? kUsualRider : id.substr(kRiderPrefix.size());
+  bool LoadCharacter(std::string_view id, std::string_view outfit, online::Character& out, std::string* error) const override {
+    const std::string_view key = RiderKey(id);
     out = {};
     out.id = std::string(kRiderPrefix) + std::string(key);
-    return LoadRider(filesDir_, key, out, error);
+    return LoadRider(filesDir_, key, outfit, out, error);
+  }
+
+  std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
+    return ssx3::OpenWardrobe(filesDir_, RiderKey(id), outfit, error);
+  }
+
+  std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override {
+    return StandRider(filesDir_, character, LightSets(filesDir_).Named(FrontEndLight(character)), error);
   }
 
 private:
+  // Of another game's riders it is their whole id, which nobody here has.
+  static std::string_view RiderKey(std::string_view id) {
+    return id.empty() ? kUsualRider : id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : id;
+  }
   static std::string_view SectionName(const WorldFile& world, u32 id) {
     const size_t section = id & 0xFF;
     return section < world.SectionNames().size() ? std::string_view(world.SectionNames()[section]) : std::string_view{};

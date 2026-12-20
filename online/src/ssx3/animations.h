@@ -7,11 +7,17 @@
 
 #include <array>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <string>
 #include <vector>
 
 namespace ssx::online::ssx3 {
+
+// The game's animation code keeps what it works with in globals. Whoever makes riders, or steps them outside a race, has
+// this meanwhile: outfits load on a thread of their own while a rider stands there in the last one. In a race nothing is
+// loaded.
+std::recursive_mutex& AnimationLock();
 
 // The game's numbers for the parts everybody has; the others hang from them.
 inline constexpr u8 kBodyPart = 0, kBoardPart = 1;

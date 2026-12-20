@@ -5,6 +5,7 @@ add_library(ssx_online STATIC
   src/course_motion.cpp
   src/course_renderer.cpp
   src/figure.cpp
+  src/figure_picture.cpp
   src/free_camera.cpp
   src/ground.cpp
   src/marks.cpp

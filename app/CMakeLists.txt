@@ -3,6 +3,7 @@ add_executable(ssxuniverse
   src/input_mapper.cpp
   src/launcher_sound.cpp
   src/online_view.cpp
+  src/outfit_room.cpp
   src/pad_tracker.cpp
   src/party_link.cpp
   src/screenshot.cpp

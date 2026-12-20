@@ -1,12 +1,14 @@
 #pragma once
 
-// What an SSX 3 rider wears: the outfit table (DATA/CHAR/BOLTPS2.DAT), in which every piece is a model, a texture or only a
-// rule, and the rules for wearing them together. Ported from the decomp's be/bedbbolt.cpp (the table), bedbprofile.cpp
-// (wearing) and beintbolt.cpp (texture names).
+// What an SSX 3 rider wears: the outfit table (DATA/CHAR/BOLTPS2.DAT), in which every piece is a model, a texture, a list
+// of other pieces or only a rule, and the rules for wearing them together. Ported from the decomp's be/bedbbolt.cpp (the
+// table), be/bedbprofile.cpp (wearing) and be/beintbolt.cpp (choosing, texture names).
 #include "ssx/core/types.h"
 
 #include <span>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace ssx::online::ssx3 {
@@ -21,8 +23,78 @@ struct OutfitFiles {
   std::vector<std::string> textures;
 };
 
-// What a rider wears before anything is bought: the ten riders by the game's numbers, and 10 to 29 for the cheat characters,
-// who wear all they have. Empty if the table has nothing for them.
-OutfitFiles DefaultOutfit(std::span<const u8> table, int rider);
+// A piece of the table (tCharBolt).
+struct Piece {
+  enum : u32 { kOneOfItsKind = 1, kForSale = 4, kRulesAnyway = 8, kCovers = 0x10, kList = 0x20, kRulesAgain = 0x1000 };
+  i32 id = 0, parent = 0;
+  i32 list = 0;    // the one it is in, -1 for the first (GroupID)
+  i32 order = 0;   // in that list
+  i32 weight = 0;  // of what can be worn at once (ItemLimitWeight)
+  u8 kind = 0;     // of texture; 255 for none
+  i32 cost = 0;
+  u32 flags = 0;
+  std::string name, icon, modelName, model, texture;
+  bool worn = false;
+
+  bool IsList() const { return (flags & kList) != 0; }
+  // Those that are only flames, smoke or sparks are left out until SSX Online draws them (docs/online-todo.md).
+  bool Shows() const { return !model.empty() || (kind != 255 && !texture.empty()); }
+  bool CanBeChosen() const { return (flags & kForSale) != 0 && !IsList() && !name.empty() && Shows(); }
+};
+
+// All one rider has, and what of it they wear.
+class Clothes {
+public:
+  static constexpr i32 kMostWeight = 3392;  // gMaxRowWidth
+
+  // In what they wear before anything is bought: the ten riders by the game's numbers, and 10 to 29 for the cheat
+  // characters, who wear all they have. Empty if the table has nothing for them.
+  Clothes(std::span<const u8> table, int rider);
+
+  const std::vector<Piece>& Pieces() const { return pieces_; }
+  const Piece* Find(i32 id) const;
+  // Whether there is anything to choose, which cheat characters don't have.
+  bool HasChoice() const;
+  // Puts a piece on or takes it off, with all that the rules make of it (cBEBoltInterface::setEquipped). False, with
+  // nothing changed, if that can't be.
+  bool Wear(i32 id, bool on);
+  i32 Weight() const;
+
+  // What is worn, as it differs from what they wear at first: "+564-458", by the pieces' ids, so that it stays the same
+  // whatever else is in the table. Empty for no difference.
+  std::string Text() const;
+  // From such a text. What isn't known is left out; what can't be worn together is refused.
+  bool Read(std::string_view text);
+
+  OutfitFiles Files() const;
+
+private:
+  // Which piece is worn and which isn't, in their order.
+  using Worn = std::vector<bool>;
+  Worn WornNow() const;
+  void Put(const Worn& worn);
+  Piece* Get(i32 id) { return const_cast<Piece*>(Find(id)); }
+  void Set(i32 id, bool on);
+  void Follow(i32 id, bool on);
+  void WearMissing();
+  bool CoveredUnder(i32 id, int depth) const;
+
+  // When a piece is put on or taken off, and another is worn or not, a third goes on or comes off.
+  struct Rule {
+    i32 piece = 0, other = 0, target = 0;
+    bool on = false, otherWorn = false, targetOn = false;
+  };
+  struct Pair {
+    i32 first = 0, second = 0;
+  };
+  bool cheat_ = false;
+  std::vector<Piece> pieces_;
+  std::unordered_map<i32, size_t> byId_;
+  std::vector<Rule> rules_;
+  std::vector<Pair> closeUps_;  // what is worn on the mountain for what is worn close up
+  std::vector<Pair> usual_;     // under each of the first something is always worn: the second if nothing else is
+  Worn first_;
+  int steps_ = 0;
+};
 
 }  // namespace ssx::online::ssx3

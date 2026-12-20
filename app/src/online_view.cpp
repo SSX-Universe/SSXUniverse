@@ -31,11 +31,11 @@ std::string TimeText(double seconds) {
 }  // namespace
 
 OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId,
-                       std::string characterId, std::vector<std::string> opponents, online::Party* party)
-    : device_(device), content_(std::move(content)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), party_(party), renderer_(device) {
+                       std::string characterId, std::string outfit, std::vector<std::string> opponents, online::Party* party)
+    : device_(device), content_(std::move(content)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), outfit_(std::move(outfit)), party_(party), renderer_(device) {
   if (party_) {
     for (const online::PartyMember& m : party_->Members()) {
-      if (m.races && m.id != party_->Me()) others_.push_back({.id = m.id, .name = m.name, .characterId = m.characterId});
+      if (m.races && m.id != party_->Me()) others_.push_back({.id = m.id, .name = m.name, .characterId = m.characterId, .outfit = m.outfit});
     }
   }
   for (std::string& character : opponents) others_.emplace_back().characterId = std::move(character);
@@ -55,7 +55,7 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
     }
     const double riderStart = platform::NowSeconds();
     std::string why;
-    hasCharacter_ = ok_ && content_->LoadCharacter(characterId_, character_, &why);
+    hasCharacter_ = ok_ && content_->LoadCharacter(characterId_, outfit_, character_, &why);
     if (hasCharacter_) {
       log::Info("SSX Online: {} read in {:.0f} ms ({} bones, {} triangles, {} textures)", character_.id, (platform::NowSeconds() - riderStart) * 1000.0,
                 character_.figure.intoBones.size(), character_.figure.indices.size() / 3, character_.figure.textures.size());
@@ -63,9 +63,9 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
       log::Warn("SSX Online: riding without a figure: {}", why);
     }
     for (const Other& other : others_) {
-      if (!ok_ || otherCharacters_.contains(other.characterId)) continue;
-      online::Character& character = otherCharacters_[other.characterId];
-      if (content_->LoadCharacter(other.characterId, character, &why)) continue;
+      if (!ok_ || otherCharacters_.contains({other.characterId, other.outfit})) continue;
+      online::Character& character = otherCharacters_[{other.characterId, other.outfit}];
+      if (content_->LoadCharacter(other.characterId, other.outfit, character, &why)) continue;
       log::Warn("SSX Online: {} rides without a figure: {}", other.characterId, why);
       character = {};
     }
@@ -437,7 +437,7 @@ OnlineView::State OnlineView::Update(float dt) {
         if (!route_.Known()) log::Warn("SSX Online: {} has no way to its finish", courseId_);
         std::map<std::string, i32> figures;  // one for everybody who looks the same
         for (Other& other : others_) {
-          const online::Character& character = otherCharacters_[other.characterId];
+          const online::Character& character = otherCharacters_[{other.characterId, other.outfit}];
           const auto [at, added] = figures.try_emplace(other.characterId, -1);
           if (added && !character.figure.vertices.empty()) at->second = renderer_.AddFigure(character.figure);
           other.figure = at->second;
@@ -505,7 +505,7 @@ bool OnlineView::NextRound() {
   for (const online::PartyMember& m : party_->Members()) {
     if (!m.races || m.id == party_->Me()) continue;
     ++found;
-    if (std::none_of(others_.begin(), others_.end(), [&](const Other& o) { return o.id == m.id && o.characterId == m.characterId; })) return false;
+    if (std::none_of(others_.begin(), others_.end(), [&](const Other& o) { return o.id == m.id && o.characterId == m.characterId && o.outfit == m.outfit; })) return false;
   }
   if (found != others_.size()) return false;
   waiting_ = true;

@@ -27,7 +27,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | The rest of the sound | open | Crowds, sounds of the place and its machines, things that make a sound of their own when hit, the announcer and what riders say, and the drum loops that take over the song in long jumps. Other riders' sounds come with opponents. |
 | Snow spray | open | The snow boards throw up when they carve and land. |
 | Tunnel light on riders | open | SSX 3's scripts say when a rider is in a tunnel, which has light of its own; those aren't read yet. |
-| Choosing an outfit | open | Riders wear what SSX 3 gives them at the start. The rules for wearing pieces together are in; the lobby's Outfits entry still says it is coming. |
+| Flames, smoke and sparks to wear | open | SSX 3's Special FX (Flaming Head, Flaming Hands, Hand Flares, Flaming Board, Smoking Board). The outfit screen leaves them out until they are drawn, and a few pieces that also give off something show only their model. |
+| Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided. |
 | Choosing ubers | open | Riders do the two ubers SSX 3 gives each of them at the start for a grab; the game sells others. |
 | Reflections on riders | open | The shine on boards and goggles, are left out. |
 | Boards coming off in hard crashes | open | Crashing onto rock throws the board clear in the game. Here the rider keeps it. |
@@ -63,6 +64,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Choosing an outfit | check | The lobby's Outfits row opens SSX 3's equipment screen: its lists, names, pictures, rules and outfit bar, with the rider standing there and the board spinning. What is chosen is saved for each rider, worn in races and seen by the others in a party. Cheat characters have no other clothes and say so. |
 | Opponents in Single Event | Event settings > Opponents, up to five, who are somebody else each time: they start from the gates beside you and ride with the game's own computer riders' code, with the place on the HUD and everybody's times at the finish. All of them reached the finish of all 17 courses in a test, at about the pace of a recorded race of the game on Snow Jam. |
 | Bumping and punching | Riders push each other apart, hard hits knock down, and the attack buttons (a shoulder or trigger while riding, both sides together to block) punch, all by the game's own code. A knockdown fills the boost bar. In a party, too: tried with two players on one machine, where a punch was felt once by the one it hit. Not tried over a real network, where the delay may show. |
 | Games' settings stay with the games | Settings > Games options (Show times with milliseconds was the one that came through) no longer do anything in SSX Online, whether you race alone or together. |

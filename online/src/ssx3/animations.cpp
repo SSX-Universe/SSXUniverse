@@ -208,6 +208,11 @@ bool MendSkeleton(Skeleton& skeleton, std::string* error) {
   return true;
 }
 
+std::recursive_mutex& AnimationLock() {
+  static std::recursive_mutex lock;
+  return lock;
+}
+
 struct RiderMoves::Library {
   std::vector<u8> clips, still;
   std::unique_ptr<game::cAdfDataSource> source, stillSource;
@@ -219,7 +224,9 @@ struct RiderMoves::Library {
 };
 
 RiderMoves::RiderMoves(std::vector<u8> clips, std::span<const u8> program, Skeleton skeleton, const Build& build)
-    : skeleton_(std::move(skeleton)), build_(build), library_(std::make_unique<Library>()) {
+    : skeleton_(std::move(skeleton)), build_(build) {
+  const std::lock_guard lock(AnimationLock());
+  library_ = std::make_unique<Library>();
   Library& l = *library_;
   l.still = StillClip();
   l.stillSource = std::make_unique<game::cAdfDataSource>(l.still.data());
@@ -244,7 +251,9 @@ RiderMoves::RiderMoves(std::vector<u8> clips, std::span<const u8> program, Skele
 }
 
 RiderMoves::~RiderMoves() {
-  game::cRiderAnimBase::AIAnimEventMap = nullptr;
+  const std::lock_guard lock(AnimationLock());
+  if (game::cRiderAnimBase::AIAnimEventMap == &library_->events) game::cRiderAnimBase::AIAnimEventMap = nullptr;
+  library_.reset();
 }
 
 size_t RiderMoves::Clips() const { return library_->found; }

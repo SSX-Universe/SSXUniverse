@@ -1,5 +1,6 @@
 // SSX Online: the course type, its renderer on the Null backend (which asserts on RHI misuse), the free camera, and
 // SSX 3's content reader on a small world made up here.
+#include "outfit.h"
 #include "show.h"
 #include "song.h"
 #include "sounds.h"
@@ -1729,6 +1730,96 @@ struct TestRider {
 
 }  // namespace
 
+namespace {
+
+// An outfit table with made-up pieces: two hats, of which one is always worn, and a hood that takes hats off.
+struct TestClothes {
+  struct Made {
+    u32 id, parent, weight, flags;
+    const char* name;
+    u32 cost = 100;
+  };
+  static std::vector<u8> Table() {
+    const std::vector<Made> made{{1, 0xFFFF, 0, 0x20, "Heads"}, {10, 1, 500, 0x15, "Cap", 0xFFFF}, {11, 1, 700, 0x15, "Helmet"},
+                                 {12, 0xFFFF, 300, 0x14, "Hood"}, {13, 0xFFFF, 3000, 0x14, "Wardrobe"}};
+    Blob t, names;
+    t.U32(4, static_cast<u32>(made.size()));
+    const auto name = [&](const std::string& text) {
+      const size_t at = names.bytes.size();
+      TestText(names, at, text);
+      return static_cast<u32>(at + 1);
+    };
+    for (size_t i = 0; i < made.size(); ++i) {
+      const size_t at = 8 + i * 56;
+      const Made& m = made[i];
+      t.U8(at + 3, 255);
+      t.U16(at + 4, m.id);
+      t.U16(at + 6, m.parent);
+      t.U16(at + 8, m.id == 10 || m.id == 11 ? 1 : 0xFFFF);
+      t.U16(at + 12, m.weight);
+      t.U16(at + 14, m.cost);
+      t.U32(at + 20, name(m.name));
+      t.U32(at + 40, name("a.big|" + std::string(m.name)));
+      t.U32(at + 52, m.flags);
+      t.Grow(at + 56);
+    }
+    // With the helmet on, the hood comes off.
+    const size_t rules = t.bytes.size();
+    t.U32(rules, 1);
+    t.U8(rules + 4 + 1, 1);
+    t.U16(rules + 4 + 2, 11);
+    t.U16(rules + 4 + 6, 0xFFFF);
+    t.U16(rules + 4 + 10, 12);
+    t.Grow(rules + 4 + 12);
+    t.U32(t.bytes.size(), 0);
+    const size_t usual = t.bytes.size();  // under the heads the cap is worn when nothing else is
+    t.U32(usual, 1);
+    t.U16(usual + 4 + 4, 1);
+    t.U16(usual + 4 + 6, 10);
+    t.U32(t.bytes.size(), 0);
+    t.Add(names.bytes);
+    return t.bytes;
+  }
+};
+
+}  // namespace
+
+SSX_TEST(Ssx3ClothesFollowTheGamesRules) {
+  using online::ssx3::Clothes;
+  const std::vector<u8> table = TestClothes::Table();
+  Clothes c(table, 0);
+  const auto worn = [&](i32 id) { return c.Find(id) && c.Find(id)->worn; };
+  CHECK(c.HasChoice() && worn(10) && !worn(11) && !worn(12));
+  CHECK(c.Text().empty() && c.Weight() == 500);
+  CHECK(c.Wear(12, true) && worn(12));
+  CHECK_EQ(c.Text(), "+12");
+  CHECK(c.Wear(11, true) && worn(11) && !worn(10) && !worn(12));  // one hat at a time, and no hood with it
+  CHECK_EQ(c.Text(), "-10+11");
+  Clothes same(table, 0);
+  CHECK(same.Read("-10+11+999") && same.Text() == "-10+11");  // what isn't known is left out
+  CHECK(c.Wear(11, false) && worn(10));  // never without
+  CHECK(c.Wear(10, false) && worn(10));
+  CHECK(!c.Wear(999, true));
+  CHECK(!same.Read("+12+13+11") && same.Text() == "-10+11");  // more than can be worn
+  CHECK(!same.Read("12") && !same.Read("+") && !same.Read("+12 ") && !same.Read("<script>"));
+  CHECK_EQ(c.Files().models.size(), 1u);
+  CHECK(!Clothes(table, 12).HasChoice());
+
+  u32 random = 7;
+  for (int round = 0; round < 200; ++round) {  // a damaged one may look wrong, and no more than that
+    std::vector<u8> bad = table;
+    for (int i = 0; i < 6; ++i) {
+      random = random * 1664525 + 1013904223;
+      bad[(random >> 8) % bad.size()] = static_cast<u8>(random >> 3);
+    }
+    if (round % 5 == 0) bad.resize(bad.size() / 2);
+    Clothes odd(bad, 0);
+    for (const i32 id : {10, 11, 12, 13}) odd.Wear(id, true);
+    Clothes(bad, 0).Read(odd.Text());
+    (void)odd.Files();
+  }
+}
+
 SSX_TEST(Ssx3RidersAreReadAndRide) {
   const TestInstall install(TestWorld(SmallWorld()));
   TestRider files;
@@ -1736,7 +1827,7 @@ SSX_TEST(Ssx3RidersAreReadAndRide) {
   const auto content = online::ssx3::MakeOnlineContent(install.dir.string());
   std::string error;
   Character zoe;
-  CHECK(content->LoadCharacter("", zoe, &error));  // who picks nobody gets her
+  CHECK(content->LoadCharacter("", "", zoe, &error));  // who picks nobody gets her
   CHECK_EQ(zoe.id, "ssx3/rider/zoe");
   CHECK_EQ(zoe.figure.intoBones.size(), 18u);
   CHECK_EQ(zoe.figure.indices.size(), 6u);
@@ -1759,8 +1850,8 @@ SSX_TEST(Ssx3RidersAreReadAndRide) {
   for (int i = 0; i < 900; ++i) rider->Step(Hold{.x = i % 200 < 100 ? 1.0f : -1.0f, .y = i % 300 < 150 ? 1.0f : -1.0f, .jump = i % 90 < 40});
   for (const Placement& bone : rider->State().bones) CHECK(std::isfinite(bone.offset.x) && std::isfinite(bone.y.y));
 
-  CHECK(!content->LoadCharacter("ssx3/rider/nobody", zoe, &error) && !error.empty());
-  CHECK(!content->LoadCharacter("tricky/rider/zoe", zoe, &error));
+  CHECK(!content->LoadCharacter("ssx3/rider/nobody", "", zoe, &error) && !error.empty());
+  CHECK(!content->LoadCharacter("tricky/rider/zoe", "", zoe, &error));
 
   // Damaged files are refused or look wrong, and no more than that.
   u32 random = 1;
@@ -1774,7 +1865,7 @@ SSX_TEST(Ssx3RidersAreReadAndRide) {
     if (round % 4 == 0) one.resize(one.size() * 2 / 3);
     bad.Write(install.dir);
     Character character;
-    if (!content->LoadCharacter("ssx3/rider/zoe", character, nullptr)) continue;
+    if (!content->LoadCharacter("ssx3/rider/zoe", "", character, nullptr)) continue;
     CHECK(ValidFigure(character.figure, nullptr));
     const auto odd = online::ssx3::MakeOnlineStyle()->NewRider(ground, kNoRoute, character.moves, {5, 5, 0}, {1, 0, 0});
     for (int i = 0; i < 30; ++i) odd->Step(Hold{.x = 1.0f});

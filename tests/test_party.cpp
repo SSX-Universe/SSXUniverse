@@ -131,25 +131,26 @@ SSX_TEST(PartiesChooseStartAndRaceTogether) {
   CHECK(host.GetStage() == Party::Stage::Lobby && host.Members().size() == 3);
   CHECK(a.GetStage() == Party::Stage::Lobby && a.Members().size() == 3 && b.Members().size() == 3);
   host.SetEvent({"game", "game/course/one"});
-  host.SetMine("game/rider/x", false, true);
-  a.SetMine("game/rider/y", false, true);
-  b.SetMine("other/rider/z", false, false);
+  host.SetMine("game/rider/x", "", false, true);
+  a.SetMine("game/rider/y", "+12-7", false, true);
+  b.SetMine("other/rider/z", "", false, false);
   t.Run(1.0);
   CHECK(a.Event().courseId == "game/course/one" && host.Find(a.Me())->characterId == "game/rider/y");
+  CHECK(host.Find(a.Me())->outfit == "+12-7" && a.Find(b.Me())->outfit.empty());
   CHECK(a.Find(b.Me())->characterId == "other/rider/z");
-  a.SetMine("game/rider/y", true, true);
-  b.SetMine("other/rider/z", true, false);
+  a.SetMine("game/rider/y", "", true, true);
+  b.SetMine("other/rider/z", "", true, false);
   t.Run(1.0);
   CHECK(!host.CanStart());  // one of them hasn't what it takes
-  b.SetMine("other/rider/z", true, true);
+  b.SetMine("other/rider/z", "", true, true);
   t.Run(1.0);
   CHECK(host.CanStart());
   host.SetEvent({"game", "game/course/two"});
   CHECK(!host.CanStart());  // they were ready for something else
   t.Run(1.0);
   CHECK(!a.Find(a.Me())->ready);
-  a.SetMine("game/rider/y", true, true);
-  b.SetMine("other/rider/z", true, true);
+  a.SetMine("game/rider/y", "", true, true);
+  b.SetMine("other/rider/z", "", true, true);
   t.Run(1.0);
   host.Start();
   t.Run(0.5);

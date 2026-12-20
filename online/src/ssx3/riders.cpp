@@ -5,9 +5,11 @@
 #include "outfit.h"
 #include "program.h"
 #include "rider_model.h"
+#include "wardrobe.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_refpack.h"
+#include "ssx/games/common/ea_shape.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
@@ -17,6 +19,7 @@
 #include <cstring>
 #include <format>
 #include <map>
+#include <optional>
 
 namespace ssx::online::ssx3 {
 namespace {
@@ -81,21 +84,40 @@ Build BuildOf(const std::string& filesDir, int rider) {
   return {.who = rider, .size = hundredths >= 10 && hundredths <= 300 ? static_cast<float>(hundredths) * 0.01f : 1.0f, .goofy = d.U32(at + 0x44) != 0, .weight = std::clamp(d.I32(at + 0x40), 0, 1000)};
 }
 
+// How one of this game's riders moves; null for another's.
+const RiderMoves* MovesOf(const online::Character& rider) {
+  return rider.moves && std::string_view(rider.moves->GameId()) == "ssx3" ? static_cast<const RiderMoves*>(rider.moves.get()) : nullptr;
+}
+
+// Who goes by this key, or null.
+const games::ssx3::EventCharacter* Find(std::string_view key) {
+  const std::vector<games::ssx3::EventCharacter>& all = games::ssx3::EventCharacters();
+  const auto who = std::find_if(all.begin(), all.end(), [&](const games::ssx3::EventCharacter& c) { return !key.empty() && key == c.artKey; });
+  return who == all.end() ? nullptr : &*who;
+}
+
+bool ReadClothes(const std::string& filesDir, int who, std::string_view outfit, std::optional<Clothes>& out) {
+  std::vector<u8> table;
+  if (!platform::ReadFile(platform::JoinPath(filesDir, "DATA/CHAR/BOLTPS2.DAT"), table)) return false;
+  out.emplace(table, who);
+  if (!out->Read(outfit)) log::Warn("SSX 3: this can't be worn: {}", outfit);
+  return true;
+}
+
 }  // namespace
 
-bool LoadRider(const std::string& filesDir, std::string_view key, online::Character& out, std::string* error) {
+bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error) {
   const auto fail = [&](std::string why) {
     if (error) *error = std::move(why);
     return false;
   };
-  const std::vector<games::ssx3::EventCharacter>& all = games::ssx3::EventCharacters();
-  const auto who = std::find_if(all.begin(), all.end(), [&](const games::ssx3::EventCharacter& c) { return !key.empty() && key == c.artKey; });
-  if (who == all.end()) return fail(std::format("SSX 3 has no rider {}", key));
+  const games::ssx3::EventCharacter* who = Find(key);
+  if (!who) return fail(std::format("SSX 3 has no rider {}", key));
   out.name = who->name;
 
-  std::vector<u8> table;
-  if (!platform::ReadFile(platform::JoinPath(filesDir, "DATA/CHAR/BOLTPS2.DAT"), table)) return fail("the riders' outfits can't be read");
-  const OutfitFiles outfit = DefaultOutfit(table, who->id);
+  std::optional<Clothes> clothes;
+  if (!ReadClothes(filesDir, who->id, wear, clothes)) return fail("the riders' outfits can't be read");
+  const OutfitFiles outfit = clothes->Files();
   Archives archives(filesDir);
   std::vector<ModelFile> models;
   std::vector<std::vector<u8>> textures;
@@ -121,6 +143,55 @@ bool LoadRider(const std::string& filesDir, std::string_view key, online::Charac
   if (moves->Clips() == 0) return fail("the riders' animations are damaged");
   out.moves = std::move(moves);
   return online::ValidFigure(out.figure, error);
+}
+
+std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error) {
+  const auto fail = [&](std::string why) {
+    if (error) *error = std::move(why);
+    return nullptr;
+  };
+  const games::ssx3::EventCharacter* who = Find(key);
+  std::optional<Clothes> clothes;
+  if (!who) return fail(std::format("SSX 3 has no rider {}", key));
+  if (!ReadClothes(filesDir, who->id, outfit, clothes)) return fail("The riders' outfits can't be read.");
+  if (!clothes->HasChoice()) return fail(std::format("{} has no other clothes to wear.", who->name));
+  // cBEBoltInterface::getIconFile
+  constexpr const char* kIcons[] = {"moby", "kaori", "arielle", "mac", "zoe", "grommet", "elise", "rocco", "psymon", "deiter"};
+  constexpr const char* kArchives[] = {"moby", "kaori", "alleg", "mac", "zoe", "griff", "elise", "nate", "psymo", "viggo"};
+  std::vector<Image> pictures;
+  std::vector<std::string> names;
+  const size_t i = static_cast<size_t>(who->id);
+  std::vector<u8> bytes;
+  std::vector<games::common::ShapeImage> shapes;
+  if (i < std::size(kIcons) && Archives(filesDir).Read(std::format("data/char/{}txp.big|{}_icons.ssh", kArchives[i], kIcons[i]), bytes) && games::common::ReadShapeFile(bytes, shapes)) {
+    for (games::common::ShapeImage& s : shapes) {
+      if (s.image.Empty()) continue;
+      for (size_t a = 3; s.storedAlpha && a < s.image.rgba.size(); a += 4) s.image.rgba[a] = static_cast<u8>(std::min(255, s.image.rgba[a] * 2));
+      pictures.push_back(std::move(s.image));
+      names.push_back(std::move(s.shortName));
+    }
+  } else {
+    log::Warn("SSX 3: the pictures of {}'s clothes can't be read", who->name);
+  }
+  return MakeWardrobe(std::move(*clothes), filesDir, std::move(pictures), names);
+}
+
+std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& rider, const online::LightAround& light, std::string* error) {
+  const RiderMoves* moves = MovesOf(rider);
+  std::vector<u8> motion, program;
+  if (!moves || !Archives(filesDir).Read("data/char/anm.big|data/char/fe.afl", motion)) {
+    if (error) *error = "the menus' animations can't be read";
+    return nullptr;
+  }
+  (void)platform::ReadFile(platform::JoinPath(filesDir, kProgram), program);
+  return MakeStanding(*moves, std::move(motion), program, light);
+}
+
+std::string_view FrontEndLight(const online::Character& rider) {
+  const RiderMoves* moves = MovesOf(rider);
+  constexpr std::string_view kLights[] = {"moby", "kaori", "allegra", "mac", "zoe", "griff", "elise", "elise", "elise", "viggo"};
+  const size_t who = moves ? static_cast<size_t>(moves->Who().who) : std::size(kLights);
+  return who < std::size(kLights) ? kLights[who] : "fe_map";
 }
 
 }  // namespace ssx::online::ssx3

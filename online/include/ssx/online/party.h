@@ -23,7 +23,7 @@ struct PartyEvent {
 struct PartyMember {
   net::PlayerId id = net::kNobody;
   std::string name;
-  std::string characterId;
+  std::string characterId, outfit;  // Wardrobe::Outfit
   bool ready = false;
   bool canPlay = false;  // has everything the event needs
   // In the race that is on, or was last.
@@ -61,7 +61,7 @@ public:
   const PartyEvent& Event() const { return event_; }
   void SetEvent(const PartyEvent& event);  // the host's; nobody is ready for another one than they said
   // This machine's player. Sent when any of it changes.
-  void SetMine(const std::string& characterId, bool ready, bool canPlay);
+  void SetMine(const std::string& characterId, const std::string& outfit, bool ready, bool canPlay);
   // Whether everybody else is ready and able.
   bool CanStart() const;
   void Start();  // the host's: a race with everybody who is there, also right after another
@@ -109,7 +109,7 @@ private:
   std::vector<PartyMember> members_;
   std::vector<PartyMember> gone_;  // who raced this round and then left the party, for the standings
   PartyEvent event_;
-  std::string myCharacter_;
+  std::string myCharacter_, myOutfit_;
   bool ready_ = false, canPlay_ = false;
   u32 round_ = 0;
   double now_ = 0.0;

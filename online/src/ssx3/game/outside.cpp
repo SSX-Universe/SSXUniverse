@@ -32,7 +32,8 @@ void note(eSoundCall what, cRider* rider, float a, int b)
 void cSoundNotes::RiderCollision(cRider* rider, cRider* other) { note(kSC_RiderCollision, rider, ~(rider->getVelocity() + other->getVelocity())); }
 
 int AITick() { return SSXApp->Game->AI->AITick; }
-unsigned int _AIrand() { return SSXApp->Game->AI->Random.random(); }
+// Without a race somebody stands in a menu, where nothing is left to chance.
+unsigned int _AIrand() { return SSXApp ? SSXApp->Game->AI->Random.random() : 0; }
 float AIfrand(float lo, float hi)
 {
     union {

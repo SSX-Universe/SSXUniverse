@@ -2,6 +2,7 @@
 #include "input_mapper.h"
 #include "launcher_sound.h"
 #include "online_view.h"
+#include "outfit_room.h"
 #include "pad_tracker.h"
 #include "party_link.h"
 #include "screenshot.h"
@@ -77,6 +78,7 @@ struct Options {
   std::string onlineRide;      // how to ride there (testing)
   int onlineOpponents = 0;     // against this many computer riders (testing)
   std::string onlineRider;     // and as whom, by their content id (testing)
+  std::string onlineOutfit;    // in what, as the settings file has it (testing)
   std::optional<online::CameraView> onlineStart;   // set off from there, the yaw being the way they face (testing)
   std::optional<online::CameraView> onlineCamera;  // look at it from here (testing)
   std::optional<launcher::SettingsPage> settingsPage;  // open settings on this page at start
@@ -123,6 +125,7 @@ void PrintUsage() {
       "  --online-record-sound=FILE  write what there is to hear of an SSX Online ride to a WAV file, step by step\n"
       "  --online-check-ride=FILE  hold SSX Online's riding against one recorded with --game-option=record_ride=FILE\n"
       "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac)\n"
+      "  --online-outfit=TEXT    in this outfit, as the settings file has it, instead of the one chosen\n"
       "  --online-opponents=N    with this many computer riders\n"
       "  --online-ride=LIST      ride there by a script, a step a frame (e.g. right@60-120,jump@200-230)\n"
       "  --online-start=X,Y,Z,YAW      set off from there (metres and degrees)\n"
@@ -211,6 +214,8 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.onlineOpponents = std::clamp(std::atoi(v.c_str()), 0, launcher::kMaxOpponents);
     } else if (StartsWith(arg, "--online-rider=", v)) {
       opt.onlineRider = v;
+    } else if (StartsWith(arg, "--online-outfit=", v)) {
+      opt.onlineOutfit = v;
     } else if (StartsWith(arg, "--online-ride=", v)) {
       opt.onlineRide = v;
     } else if (StartsWith(arg, "--online-start=", v)) {
@@ -752,6 +757,26 @@ int Run(Options opt) {
     if (!startGame(opt.play, index)) return 1;
   }
 
+  // What somebody wears in SSX Online, as chosen on the outfit screen.
+  const auto outfitOf = [&](const std::string& characterId) -> std::string {
+    if (!opt.onlineOutfit.empty()) return opt.onlineOutfit;
+    const auto& outfits = app.GetSettings().online.outfits;
+    const auto found = outfits.find(characterId);
+    return found == outfits.end() ? std::string() : found->second;
+  };
+  std::unique_ptr<app::OutfitRoom> outfitRoom;  // while that screen is open
+  const auto openOutfits = [&](const std::string& characterId) {
+    const OnlineGame* game = FindOnlineGame(std::string(online::ContentGame(characterId)));
+    const install::Manifest* installed = game && !installer.Busy() ? installer.InstalledVersion(game->id) : nullptr;
+    if (!installed) return app.OnNoOutfits("Its game isn't installed, or is being installed right now.");
+    std::unique_ptr<online::Content> content = game->content(install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files);
+    std::string error;
+    std::unique_ptr<online::Wardrobe> wardrobe = content->OpenWardrobe(characterId, outfitOf(characterId), &error);
+    if (!wardrobe) return app.OnNoOutfits(error);
+    outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(content), std::move(wardrobe), characterId, app.LobbyUi().CharacterName(0));
+    app.OpenOutfits(*outfitRoom);
+  };
+
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
   // `playId` is the game whose riding, controls, scoring and HUD the event has. The course may be another's.
   const auto startOnline = [&](const std::string& courseId, std::string characterId, const std::string& playId, int opponents, online::Party* party = nullptr) -> bool {
@@ -785,13 +810,15 @@ int Run(Options opt) {
       log::Warn("SSX Online: {} is from another game than the event, which isn't possible yet", characterId);
       characterId.clear();  // whoever the event's game has for that
     }
+    app.CloseOutfits();  // a party's race can begin meanwhile
+    outfitRoom.reset();
     std::vector<std::string> computers;  // others than the player, by chance
     std::vector<std::string> choice = onlineRiders[gameId];
     std::erase(choice, characterId);
     std::mt19937 chance(opt.onlineRide.empty() ? std::random_device{}() : 1u);
     std::shuffle(choice.begin(), choice.end(), chance);
     for (int i = 0; i < opponents && !choice.empty(); ++i) computers.push_back(choice[static_cast<size_t>(i) % choice.size()]);
-    onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId, std::move(characterId), std::move(computers), party);
+    onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId, characterId, outfitOf(characterId), std::move(computers), party);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
     if (!opt.onlineSound.empty()) onlineView->RecordSound(opt.onlineSound);
@@ -1227,8 +1254,12 @@ int Run(Options opt) {
                                      e.type == platform::EventType::MouseButtonUp ||
                                      e.type == platform::EventType::MouseWheel)) {
         // Scripted runs (--keys) ignore the real mouse so a cursor over the window can't move focus.
-      } else input.OnEvent(e);
+      } else {
+        input.OnEvent(e);
+        if (outfitRoom) outfitRoom->OnEvent(e);
+      }
     }
+    if (outfitRoom) outfitRoom->Update(dt);
     input.Update(dt);
     // Scripted input starts after a few frames so the first layout exists to navigate.
     if (frame >= 3 && static_cast<size_t>(frame - 3) < opt.keys.size()) {
@@ -1273,6 +1304,7 @@ int Run(Options opt) {
     window->SetTextInput(uiContext.TextInputActive());
 
     canvas.Upload(*cl);  // uploads must come before the render pass
+    if (outfitRoom) outfitRoom->Draw(*cl);
     cl->BeginRenderingBackbuffer({0.0f, 0.0f, 0.0f, 1.0f});  // black bars outside the picture
     canvas.Draw(*cl, Vec2(view.x, view.y));
     cl->EndRendering();
@@ -1288,6 +1320,16 @@ int Run(Options opt) {
         log::Info("Saved screenshot {} ({}x{})", opt.screenshotPath, image.width, image.height);
       }
       running = false;
+    }
+
+    if (outfitRoom) {
+      auto& outfits = app.MutableSettings().online.outfits;
+      if (const std::string outfit = outfitRoom->Outfit(); outfit.empty()) outfits.erase(outfitRoom->CharacterId());
+      else if (opt.onlineOutfit.empty()) outfits[outfitRoom->CharacterId()] = outfit;
+      if (!app.InOutfits()) {
+        outfitRoom.reset();
+        app.SaveIfChanged();
+      }
     }
 
     // Apply settings the player changed this frame.
@@ -1307,6 +1349,7 @@ int Run(Options opt) {
         if (startOnline(result.courseId, result.characterId, std::string(online::ContentGame(result.courseId)), result.opponents)) frame = 0;
         else app.OnEventFailed("Its game isn't installed, or is being installed right now.");
         break;
+      case launcher::AppAction::OpenOutfits: openOutfits(result.characterId); break;
       case launcher::AppAction::HostParty: partyLink.Host(current.online.username); break;
       case launcher::AppAction::JoinParty: partyLink.Join(current.online.joinAddress, current.online.username); break;
       case launcher::AppAction::LeaveParty: partyLink.Leave(); break;
@@ -1321,14 +1364,14 @@ int Run(Options opt) {
 
     // What is chosen in the lobby, for the others in the party.
     launcher::EventLobbyScreen& lobby = app.LobbyUi();
-    if (online::Party* party = partyLink.Get(); party && app.InLobby() && lobby.Kind() == launcher::LobbyKind::Online && lobby.CurrentGame()) {
+    if (online::Party* party = partyLink.Get(); party && (app.InLobby() || app.InOutfits()) && lobby.Kind() == launcher::LobbyKind::Online && lobby.CurrentGame()) {
       if (partyScripted) {
         lobby.PickCharacter(opt.onlineRider);
         if (party->IsHost()) lobby.PickMap(opt.onlineCourse);
         lobby.SetReady(lobby.CanPlay());
       }
       party->SetEvent({lobby.CurrentGame()->id, lobby.MapContentId()});
-      party->SetMine(lobby.CharacterContentId(0), lobby.Ready(), lobby.CanPlay());
+      party->SetMine(lobby.CharacterContentId(0), outfitOf(lobby.CharacterContentId(0)), lobby.Ready(), lobby.CanPlay());
       if (partyScripted && party->IsHost() && static_cast<int>(party->Members().size()) >= opt.onlineHost) party->Start();
     }
 

@@ -46,6 +46,7 @@ LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settin
       online_(theme),
       join_(theme),
       lobby_(theme, LobbyKind::SingleEvent),
+      outfit_(theme),
       settings_(settings),
       saved_(settings),
       settingsPath_(std::move(settingsPath)),
@@ -111,7 +112,7 @@ void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
   };
   std::string dir = dirOf(settings_.launcherStyle);
   // SSX Online's screens look like the game the event is played as, if it has a look of its own.
-  if (screen_ == Screen::Online || screen_ == Screen::Join || screen_ == Screen::Lobby) {
+  if (screen_ == Screen::Online || screen_ == Screen::Join || screen_ == Screen::Lobby || screen_ == Screen::Outfit) {
     const LobbyGame* game = lobby_.CurrentGame();
     if (const std::string own = game ? dirOf(game->id) : std::string(); !own.empty()) dir = own;
   }
@@ -129,6 +130,7 @@ void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
   online_.SetTheme(theme_);
   join_.SetTheme(theme_);
   lobby_.SetTheme(theme_);
+  outfit_.SetTheme(theme_);
 }
 
 void LauncherApp::DrawLoading(ui::Context& ui, render::Canvas& canvas, const std::string& text) {
@@ -444,8 +446,25 @@ void LauncherApp::OpenOnlinePlay() {
   focusOnEnter_ = true;
 }
 
+void LauncherApp::OpenOutfits(OutfitSource& outfits) {
+  if (screen_ != Screen::Lobby) return;
+  outfits_ = &outfits;
+  outfit_.Open();
+  screen_ = Screen::Outfit;
+}
+
+void LauncherApp::CloseOutfits() {
+  if (screen_ == Screen::Outfit) screen_ = Screen::Lobby;
+  outfits_ = nullptr;
+}
+
+void LauncherApp::OnNoOutfits(const std::string& reason) {
+  OpenMessage("Outfits unavailable", {reason}, EventLobbyScreen::ItemId(EventLobbyScreen::Item::Outfits));
+}
+
 void LauncherApp::OnPartyClosed(const std::string& title, const std::string& reason) {
   party_ = {};
+  CloseOutfits();
   if (screen_ == Screen::Lobby) screen_ = Screen::Join;
   OpenMessage(title, {reason}, screen_ == Screen::Join ? JoinScreen::JoinId() : ui::kNoWidget);
 }
@@ -566,6 +585,15 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       if (ids(content) != ids(lobby_.Content())) lobby_.SetContent(std::move(content));
       if (lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);
       lobby = lobby_.Update(ui, canvas, settings_.online);
+    } else if (screen_ == Screen::Outfit) {
+      if (lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);  // the event can change meanwhile
+      if (!outfit_.Update(ui, canvas, *outfits_)) {
+        CloseOutfits();
+        ui.SetFocus(EventLobbyScreen::ItemId(EventLobbyScreen::Item::Outfits));
+        SaveIfChanged();
+        ui.SetInteractionEnabled(true);
+        return result;
+      }
     } else if (screen_ == Screen::Join) {
       if (focusOnEnter_) {
         ui.SetFocus(JoinScreen::HostId());
@@ -630,9 +658,12 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
           }
           break;
         case LobbyAction::Outfits:
-          OpenMessage("Outfits are coming", {"Each game has its own outfit menu. The launcher will open it for your rider once",
-                                             "games can run, and keep the outfit you pick with the rest of the event."},
-                      EventLobbyScreen::ItemId(EventLobbyScreen::Item::Outfits));
+          if (lobby_.CharacterContentId(0).empty()) {
+            OnNoOutfits(std::format("{} has no outfits to choose from yet.", lobby_.CharacterName(0)));
+          } else {
+            result.action = AppAction::OpenOutfits;
+            result.characterId = lobby_.CharacterContentId(0);
+          }
           break;
         case LobbyAction::Leaderboard:
           OpenMessage("Leaderboards are coming", {"They arrive with SSX Online's services (ROADMAP Phase 9)."},

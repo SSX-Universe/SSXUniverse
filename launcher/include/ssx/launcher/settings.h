@@ -90,8 +90,14 @@ inline constexpr size_t kUsernameMaxChars = 16;
 struct OnlineSettings {
   std::string username;  // empty = not set; see SanitizeUsername
   std::string joinAddress;  // the last one joined; see SanitizeAddress
+  // What each character wears, by their content id, as their game writes it. Those in their usual clothes aren't here.
+  std::map<std::string, std::string> outfits;
   bool operator==(const OnlineSettings&) const = default;
 };
+
+// Whether an outfit and whose it is can be in the settings file: printable, without spaces, and not endless.
+inline constexpr size_t kOutfitMaxChars = 800;
+bool IsOutfit(std::string_view characterId, std::string_view outfit);
 
 // Keeps letters, digits, spaces and _ - . (any script), trims and collapses spaces, and
 // cuts to kUsernameMaxChars characters.

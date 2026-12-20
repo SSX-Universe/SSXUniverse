@@ -10,7 +10,7 @@ namespace ssx::app {
 namespace {
 
 // Raise it when what a party sends changes (online/src/party.cpp, online/src/rider_wire.cpp): only the same play together.
-constexpr const char* kCompatibility = "ssx-universe party 2";
+constexpr const char* kCompatibility = "ssx-universe party 3";
 
 }  // namespace
 

@@ -85,6 +85,10 @@ SSX_TEST(UsernameRoundTripsAndIsSanitised) {
   CHECK(SanitizeUsername("ABCDEFGHIJKLMNOPQRSTUVWXYZ") == "ABCDEFGHIJKLMNOP");  // 16 characters
   CHECK(SanitizeUsername("\xE3\x83\x9E\xE3\x83\x83\xE3\x82\xAF") == "\xE3\x83\x9E\xE3\x83\x83\xE3\x82\xAF");  // non-Latin kept
   CHECK(SanitizeUsername("tab\there") == "tab here");
+  s.online.outfits["game/rider/x"] = "+12-7";
+  CHECK(ParseSettings(SerializeSettings(s)).online.outfits == s.online.outfits);
+  CHECK(ParseSettings("outfit. = a\noutfit.game/rider/x = a b\noutfit.game/rider/y =\n").online.outfits.empty());
+  CHECK(ParseSettings("outfit.game/rider/x = " + std::string(kOutfitMaxChars + 1, 'a') + "\n").online.outfits.empty());
   CHECK(ParseSettings("online.username = ##bad name!!\n").online.username == "bad name");
 }
 
