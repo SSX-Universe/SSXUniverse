@@ -3,6 +3,7 @@
 // how the board lies on the snow).
 #include "animator.h"
 #include "riding.h"
+#include "riding_math.h"
 #include "surfaces.h"
 
 #include <algorithm>
@@ -11,22 +12,8 @@
 namespace ssx::games::ssx3 {
 namespace {
 
-using online::Cross;
-using online::Dot;
-using online::GroundKind;
-using online::Length;
-using online::Normalised;
-using online::Vec3;
-
-constexpr float kStep = 1.0f / 60.0f;  // seconds
-constexpr float kMetres = 0.01f;
-constexpr float kPi = 3.14159265f;
-constexpr float kKmh = 100.0f / 3.6f;  // in cm/s
 constexpr float kFollow = 1.0f / 30.0f;  // how fast the body follows the board's lean, per step
-constexpr Vec3 kUp{0, 0, 1};
 constexpr Graph kPowderTilt{{{{0.0f, 0.2f}, {40.5176f, 0.805553f}, {50.9451f, 0.356078f}, {120.0f, 0.250163f}}}};
-
-constexpr float Radians(float degrees) { return degrees * (kPi / 180.0f); }
 
 bool Powder(GroundKind k) { return k == GroundKind::Powder || k == GroundKind::DeepPowder; }
 
@@ -36,6 +23,9 @@ int WayDown(Anim hit) {
   if (hit >= Anim::HitLeft && hit <= Anim::AirHitFrontBackDown) return kWays[static_cast<size_t>(Between(Anim::HitLeft, hit) % 10)];
   switch (hit) {
     case Anim::OnHead: return 2;
+    case Anim::OnFeetCart: return 4;
+    case Anim::TiltedBack: return 7;
+    case Anim::OnFeetBack: return 9;
     case Anim::OnBack: return 8;
     case Anim::OnLeft: return 1;
     case Anim::OnRight: return 0;
@@ -123,14 +113,12 @@ void Riding::BodyTurnedRound() {
 }
 
 void Riding::PlayLanding(bool turned, float closing) {
-  if (!figure_) return;
   const bool hard = closing < -80.0f * kKmh;
+  if (hard) tricks_.spinSpeed = 0.0f;
+  if (!figure_) return;
   if (turned) figure_->anim.Play(hard ? Anim::LandFakieHard : Anim::LandFakie);
+  else if (!hard && std::abs(tricks_.spinSpeed) > kPi) figure_->anim.Play(tricks_.spinSpeed < 0.0f ? Anim::LandSpinLeft : Anim::LandSpinRight);
   else figure_->anim.Play(hard ? Anim::LandHard : closing < -45.0f * kKmh ? Anim::LandMedium : Anim::Land);
-}
-
-void Riding::PlayIntoAir() {
-  if (figure_) figure_->anim.Play(Anim::IntoAir);
 }
 
 // cCruiseControl::update, from the choice of the animation on. `turn` and `crouch` are the stick's.
@@ -176,28 +164,90 @@ void Riding::CruiseBody(float turn, float crouch) {
   if (wanted != now) f.anim.Play(wanted);
 }
 
-// cPrewindControl::update, while the jump is held.
-void Riding::WindUpBody(float turn) {
-  if (!figure_) {
-    if (b_.motion != Motion::Ground || !TurnRound()) LeanTo(turn);
-    return;
-  }
-  Figure& f = *figure_;
-  f.lean.To(0.0f, kFollow);
-  if (f.anim.Kind() == AnimKind::Land) {
-    LeanTo(turn);
-  } else if (f.anim.Now() == Anim::ChangeFakie) {
-    LeanTo(0.0f);
-  } else if (b_.motion == Motion::Ground && TurnRound()) {
-    f.anim.Play(Anim::ChangeFakie);
-  } else {
-    LeanTo(turn);
-    if (f.anim.Now() != Anim::WindUp) f.anim.Play(Anim::WindUp);
-  }
-}
-
 void Riding::PlayIfNew(int anim) {
   if (figure_ && figure_->anim.Now() != static_cast<Anim>(anim)) figure_->anim.Play(static_cast<Anim>(anim));
+}
+
+void Riding::PlayBody(int anim, float speed) {
+  if (!figure_) return;
+  figure_->anim.Play(static_cast<Anim>(anim));
+  figure_->anim.SetSpeed(Animator::Body, speed);
+}
+
+void Riding::SetBodyPace(float speed) {
+  if (figure_) figure_->anim.SetSpeed(Animator::Body, speed);
+}
+
+int Riding::BodyAnim() const { return static_cast<int>(figure_ ? figure_->anim.Now() : Anim::None); }
+AnimKind Riding::BodyKind() const { return figure_ ? figure_->anim.Kind() : AnimKind::None; }
+bool Riding::BodyPassed(size_t mark) const { return figure_ && figure_->anim.Passed(mark); }
+bool Riding::BodyEnded() const { return !figure_ || figure_->anim.Ended(); }
+float Riding::BodyLength(int anim) const { return figure_ ? figure_->anim.LengthOf(static_cast<Anim>(anim)) : 0.0f; }
+bool Riding::TurningRound() const { return figure_ && (figure_->anim.Now() == Anim::ChangeFakie || figure_->anim.Now() == Anim::SwitchInAir); }
+
+// Where the hips are from where the rider is.
+Vec3 Riding::HipsFromBoard() const {
+  if (figure_ && figure_->moves->hips >= 0 && !figure_->anim.Bones().empty()) return figure_->anim.Bones()[static_cast<size_t>(figure_->moves->hips)].place;
+  return Vec3{0, 0, 90} * abilities_.size;
+}
+
+void Riding::HipsNow(Vec3& place, Vec3& spine) const {
+  if (figure_ && figure_->moves->hips >= 0 && !figure_->placed.empty()) {
+    const ssx3::Pose& hips = figure_->placed[static_cast<size_t>(figure_->moves->hips)];
+    place = hips.place;
+    spine = hips.turn.Turn({0, 1, 0});
+    return;
+  }
+  const online::Placement root = Root();
+  place = root.Point(HipsFromBoard());
+  spine = root.z;
+}
+
+Riding::Board Riding::BoardNow() const {
+  if (figure_ && figure_->moves->board >= 0 && !figure_->placed.empty()) {
+    const ssx3::Pose& board = figure_->placed[static_cast<size_t>(figure_->moves->board)];
+    return {board.place, board.turn.Turn({1, 0, 0}), board.turn.Turn({0, 1, 0}), board.turn.Turn({0, 0, 1})};
+  }
+  const online::Placement root = Root();
+  const bool across = rail_.stance == Stance::Front || rail_.stance == Stance::Back;
+  Vec3 along = across ? root.x : root.y;
+  if (b_.fakie || rail_.stance == Stance::Back) along = along * -1.0f;
+  return {root.offset, along, root.z, Cross(along, root.z)};
+}
+
+void Riding::TurnBody(float heading) {
+  if (figure_) figure_->anim.Turned(heading);
+}
+
+void Riding::FaceBody(bool mirrored, float heading) {
+  if (figure_) figure_->anim.Face(mirrored, heading);
+}
+
+void Riding::StraightenUp() {
+  if (figure_) {
+    b_.at = ToPlacement(Leaning());
+    figure_->tilt = {};
+  }
+  b_.lean = {};
+}
+
+// cAirMotion::resolve: coming down on anything but the board, with a hand still on it, or too far tipped over.
+int Riding::LandsWrong(Vec3 normal) const {
+  constexpr float kTipped = 0.69996232f, kSkilled = 0.299991f;
+  const float side = Dot(b_.at.x, normal), front = Dot(b_.at.y, normal), up = Dot(b_.at.z, normal);
+  Anim anim = Anim::None;
+  if (HandsFull() || up < 0.0f) {
+    if (std::abs(front) > std::abs(side) && std::abs(front) > std::abs(up)) anim = front < 0.0f ? Anim::OnFace : Anim::OnBack;
+    else if (std::abs(up) <= std::abs(side)) anim = side < 0.0f ? Anim::OnRight : Anim::OnLeft;
+    else if (up < 0.0f) anim = Anim::OnHead;
+    else {
+      constexpr std::array<Anim, 4> kFeet{Anim::OnFeetBack, Anim::OnFeetFront, Anim::OnFeetCart, Anim::OnFeetCart};
+      anim = kFeet[static_cast<size_t>(OneOf(Length(b_.velocity) > 80.0f * kKmh ? 4 : 2))];
+    }
+  } else if (const float tipped = Dot(b_.at.z, b_.slip), most = kTipped * (abilities_.landing * kSkilled + 1.0f); std::abs(tipped) > most) {
+    anim = tipped > 0.0f ? Anim::TiltedFront : Anim::TiltedBack;
+  }
+  return anim == Anim::None ? -1 : static_cast<int>(anim);
 }
 
 void Riding::GateBody(float lean) {
@@ -256,11 +306,13 @@ void Riding::StartFall(int anim) {
 }
 
 // cRider::flagEventWipeout, with reactToCollision's choice of how the rider is thrown.
-void Riding::CrashBody(const Hit* hit) {
+void Riding::CrashBody(const Hit* hit, int fall) {
   if (!figure_) return;
   Figure& f = *figure_;
   Anim anim = Anim::HitBackSlide;
-  if (hit) {
+  if (fall >= 0) {
+    anim = static_cast<Anim>(fall);
+  } else if (hit) {
     const float side = Dot(b_.at.x, hit->normal), front = Dot(b_.at.y, hit->normal), up = Dot(b_.at.z, hit->normal);
     const bool air = b_.motion == Motion::Air, fast = Length(b_.velocity) > 80.0f * kKmh;
     const bool fromFront = std::abs(front) > std::abs(side) && std::abs(front) > std::abs(up), fromUp = !fromFront && std::abs(up) > std::abs(side);
@@ -398,7 +450,7 @@ void Riding::SteerFall(bool shaken) {
 ssx3::Pose Riding::Leaning() const {
   const Figure& f = *figure_;
   const auto less = [&](float v) { return std::copysign(std::max(std::abs(v) - std::abs(b_.brake.value) * 2.0f, 0.0f), v); };
-  ssx3::Pose at = ToPose(b_.at);
+  ssx3::Pose at = SpunPose();
   const float tilt = less(f.tilt.value), lean = less(b_.lean.value);
   if ((tilt != 0.0f || lean != 0.0f) && f.moves->board >= 0 && !f.anim.Bones().empty()) {
     const Vec3 centre = f.anim.Bones()[static_cast<size_t>(f.moves->board)].place;
@@ -462,7 +514,9 @@ void Riding::Animate() {
   f.rise = 0.0f;
   for (Slider* s : {&f.lean, &f.knee, &f.tilt, &f.flat}) s->Step();
   BlowLoose();
-  f.anim.Step(kStep, {b_.fakie ? -f.lean.value : f.lean.value, b_.fakie ? b_.brake.value : -b_.brake.value});
+  f.anim.Step(kStep, {b_.fakie ? -f.lean.value : f.lean.value, b_.fakie ? b_.brake.value : -b_.brake.value,
+                      b_.fakie ? -rail_.shown.value : rail_.shown.value, std::max(std::abs(tricks_.tiltSide.value), std::abs(tricks_.tiltFront.value)),
+                      std::max(std::abs(tricks_.windSpin.value), std::abs(tricks_.windFlip.value))});
 
   const std::vector<ssx3::Pose>& bones = f.anim.Bones();
   const ssx3::Pose at = Leaning();

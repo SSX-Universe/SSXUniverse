@@ -27,6 +27,8 @@ void Evaluate(const std::array<Vec3, 16>& c, float u, float v, Vec3& place, Vec3
   alongV = (p[0] * (3.0f * v) + p[1] * 2.0f) * v + p[2];
 }
 
+Vec3 OnCurve(const std::array<Vec3, 4>& c, float u) { return ((c[0] * u + c[1]) * u + c[2]) * u + c[3]; }
+
 bool MeetsTriangle(Vec3 start, Vec3 along, Vec3 a, Vec3 b, Vec3 c, GroundHit& hit) {
   const Vec3 cross = Cross(a - b, b - c);
   const float size = Length(cross);
@@ -172,8 +174,8 @@ constexpr float kFloor = 0.8f;
 }  // namespace
 
 Ground::Ground(std::span<const GroundPatch> patches, std::span<const SolidShape> shapes, std::span<const CourseSolid> solids,
-               std::span<const CourseMotion> motions, std::span<const CoursePath> paths)
-    : shapes_(shapes.begin(), shapes.end()), motions_(motions.begin(), motions.end()), paths_(paths.begin(), paths.end()) {
+               std::span<const CourseMotion> motions, std::span<const CoursePath> paths, std::span<const CourseRail> rails)
+    : shapes_(shapes.begin(), shapes.end()), motions_(motions.begin(), motions.end()), paths_(paths.begin(), paths.end()), rails_(rails.begin(), rails.end()) {
   patches_.reserve(patches.size());
   for (const GroundPatch& patch : patches) {
     const u32 index = static_cast<u32>(patches_.size());
@@ -192,6 +194,25 @@ Ground::Ground(std::span<const GroundPatch> patches, std::span<const SolidShape>
     }
     for (i32 x = Square(cell.low.x); x <= Square(cell.high.x); ++x) {
       for (i32 y = Square(cell.low.y); y <= Square(cell.high.y); ++y) squares_[SquareKey(x, y)].push_back(index);
+    }
+  }
+
+  for (u32 rail = 0; rail < rails_.size(); ++rail) {
+    if (rails_[rail].path < 0 || static_cast<size_t>(rails_[rail].path) >= paths_.size()) continue;
+    for (const CoursePath::Piece& from : paths_[static_cast<size_t>(rails_[rail].path)].pieces) {
+      const u32 index = static_cast<u32>(railPieces_.size());
+      RailPiece piece{.rail = rail, .c = from.c, .low = from.c[3], .high = from.c[3]};
+      constexpr int kParts = 16;
+      for (int i = 1; i <= kParts; ++i) {
+        const Vec3 at = OnCurve(piece.c, static_cast<float>(i) / kParts);
+        piece.low = Least(piece.low, at);
+        piece.high = Most(piece.high, at);
+      }
+      if (!(Length(piece.high - piece.low) < 1e4f)) continue;  // a damaged one: it would be over half the mountain
+      railPieces_.push_back(piece);
+      for (i32 x = Square(piece.low.x); x <= Square(piece.high.x); ++x) {
+        for (i32 y = Square(piece.low.y); y <= Square(piece.high.y); ++y) railSquares_[SquareKey(x, y)].push_back(index);
+      }
     }
   }
 
@@ -418,6 +439,56 @@ bool Ground::Nearest(Vec3 start, Vec3 end, float wanted, GroundHit& hit) const {
     return da != db ? da < db : a.patch < b.patch;
   });
   return true;
+}
+
+// The decomp's intersect::staticSplineSegmentIntersect: the nearest of four chords, then ever less of the curve around it.
+bool Ground::NearestRail(Vec3 place, float within, RailHit& hit) const {
+  const Vec3 low = place - Wide(within), high = place + Wide(within);
+  if (!std::isfinite(Dot(low, low)) || !std::isfinite(Dot(high, high))) return false;
+  const i32 x0 = Square(low.x), y0 = Square(low.y);
+  float best = 0.0f;
+  bool found = false;
+  for (i32 x = x0; x <= Square(high.x); ++x) {
+    for (i32 y = y0; y <= Square(high.y); ++y) {
+      const auto square = railSquares_.find(SquareKey(x, y));
+      if (square == railSquares_.end()) continue;
+      for (const u32 index : square->second) {
+        const RailPiece& piece = railPieces_[index];
+        if (Apart(low, high, piece.low, piece.high)) continue;
+        if (x != std::max(x0, Square(piece.low.x)) || y != std::max(y0, Square(piece.low.y))) continue;
+        const auto away = [&](float u) { return Length(place - OnCurve(piece.c, u)); };
+        Vec3 last = piece.c[3];
+        float nearest = Length(place - last);
+        int chord = 0;
+        for (int i = 1; i < 5; ++i) {
+          const Vec3 next = OnCurve(piece.c, static_cast<float>(i) * 0.25f), along = next - last;
+          const float length = Dot(along, along), at = length > 0.0f ? std::clamp(Dot(place - last, along) / length, 0.0f, 1.0f) : 0.0f;
+          if (const float far = Length(place - (last + along * at)); far < nearest) nearest = far, chord = i;
+          last = next;
+        }
+        constexpr float kGolden = 0.618034f;
+        float from = chord < 3 ? 0.0f : 0.25f, to = chord < 2 ? 0.75f : 1.0f;
+        float a = from + (to - from) * (1.0f - kGolden), b = from + (to - from) * kGolden, awayA = away(a), awayB = away(b);
+        for (int i = 0; i < 24 && to - from > 0.0005f; ++i) {
+          if (awayB < awayA) {
+            from = a, a = b, awayA = awayB;
+            b = a * kGolden + to * (1.0f - kGolden), awayB = away(b);
+          } else {
+            to = b, b = a, awayB = awayA;
+            a = b * kGolden + from * (1.0f - kGolden), awayA = away(a);
+          }
+        }
+        const float u = awayB < awayA ? b : a, far = std::min(awayA, awayB);
+        if (found && far >= best) continue;
+        const Vec3 direction = Normalised((piece.c[0] * (3.0f * u) + piece.c[1] * 2.0f) * u + piece.c[2]);
+        if (direction == Vec3{}) continue;
+        found = true;
+        best = far;
+        hit = {OnCurve(piece.c, u), direction, piece.rail};
+      }
+    }
+  }
+  return found;
 }
 
 float Ground::Sun(Vec3 place) const {

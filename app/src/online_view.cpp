@@ -41,7 +41,7 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
     const double start = platform::NowSeconds();
     ok_ = content_->LoadCourse(courseId_, course_, &error_);
     if (ok_ && online::ValidCourse(course_, &error_)) {
-      ground_ = online::Ground(course_.ground, course_.solidShapes, course_.solids, course_.motions, course_.paths);
+      ground_ = online::Ground(course_.ground, course_.solidShapes, course_.solids, course_.motions, course_.paths, course_.rails);
       log::Info("SSX Online: {} read in {:.0f} ms ({} materials, {} textures, {} light maps, {} pieces of ground, {} solid things of which {} move)", courseId_,
                 (platform::NowSeconds() - start) * 1000.0, course_.materials.size(), course_.textures.size(), course_.lightMaps.size(),
                 course_.ground.size(), course_.solids.size(), ground_.Moving());
@@ -154,6 +154,9 @@ online::RideInput OnlineView::ReadRiding() const {
     steer(now("left"), now("right"), now("up"), now("down"));
     in.jump = now("jump");
     in.boost = now("boost");
+    in.trickX = (now("spin-right") ? 1.0f : 0.0f) - (now("spin-left") ? 1.0f : 0.0f);
+    in.trickY = (now("flip-forward") ? 1.0f : 0.0f) - (now("flip-back") ? 1.0f : 0.0f);
+    for (u8 i = 0; i < 4; ++i) in.grips |= now(std::format("grab{}", i + 1)) ? static_cast<u8>(1 << i) : u8{0};
     in.reset = now("reset");
     if (now("follow") && line_) {
       const online::RiderState& me = rider_->State();
@@ -164,7 +167,14 @@ online::RideInput OnlineView::ReadRiding() const {
     }
     return in;
   }
-  steer(held(Key::A) || held(Key::Left), held(Key::D) || held(Key::Right), held(Key::W) || held(Key::Up), held(Key::S) || held(Key::Down));
+  const auto trick = [&in](bool left, bool right, bool up, bool down) {
+    in.trickX += (right ? 1.0f : 0.0f) - (left ? 1.0f : 0.0f);
+    in.trickY += (up ? 1.0f : 0.0f) - (down ? 1.0f : 0.0f);
+  };
+  steer(held(Key::A), held(Key::D), held(Key::W), held(Key::S));
+  trick(held(Key::Left), held(Key::Right), held(Key::Up), held(Key::Down));
+  const auto grip = [&in](bool held, u8 which) { in.grips |= held ? which : u8{0}; };
+  grip(held(Key::I), 1), grip(held(Key::K), 2), grip(held(Key::O), 4), grip(held(Key::L), 8);
   in.jump = held(Key::Space);
   in.boost = held(Key::E);
   in.reset = held(Key::R);
@@ -172,13 +182,17 @@ online::RideInput OnlineView::ReadRiding() const {
     const auto down = [&](GamepadButton b) { return p.down[static_cast<size_t>(b)]; };
     in.x += Stick(p.axes[0]);
     in.y -= Stick(p.axes[1]);
-    steer(down(GamepadButton::DPadLeft), down(GamepadButton::DPadRight), down(GamepadButton::DPadUp), down(GamepadButton::DPadDown));
+    trick(down(GamepadButton::DPadLeft), down(GamepadButton::DPadRight), down(GamepadButton::DPadUp), down(GamepadButton::DPadDown));
+    constexpr float kPulled = 0.4f;  // of a trigger
+    grip(down(GamepadButton::LeftShoulder), 1), grip(p.axes[4] > kPulled, 2), grip(down(GamepadButton::RightShoulder), 4), grip(p.axes[5] > kPulled, 8);
     in.jump |= down(GamepadButton::South);
     in.boost |= down(GamepadButton::West);
     in.reset |= down(GamepadButton::Back);
   }
   in.x = std::clamp(in.x, -1.0f, 1.0f);
   in.y = std::clamp(in.y, -1.0f, 1.0f);
+  in.trickX = std::clamp(in.trickX, -1.0f, 1.0f);
+  in.trickY = std::clamp(in.trickY, -1.0f, 1.0f);
   return in;
 }
 
@@ -238,8 +252,8 @@ void OnlineView::Ride(float dt) {
     if (steps_ % 240 == 0) followedFrom_ = now.board.offset;
     if (!script_.empty()) line_->Step(now.board.offset, now.velocity, steps_ % 60 == 0);
     if (!script_.empty() && steps_ % 60 == 0) {
-      log::Info("SSX Online: step {}: at {:.2f} {:.2f} {:.2f}, {:.1f} km/h, {:.0f} m left{}{}", steps_, now.board.offset.x, now.board.offset.y,
-                now.board.offset.z, online::Length(now.velocity) * 3.6f, race_ ? race_->Left() : 0.0f, now.inAir ? ", in the air" : "",
+      log::Info("SSX Online: step {}: at {:.2f} {:.2f} {:.2f}, {:.1f} km/h, {:.0f} m left, boost {:.2f}{}{}", steps_, now.board.offset.x, now.board.offset.y,
+                now.board.offset.z, online::Length(now.velocity) * 3.6f, race_ ? race_->Left() : 0.0f, now.boost, now.onRail ? ", on a rail" : now.inAir ? ", in the air" : "",
                 now.down > 0.0f ? ", down" : "");
     }
   }
@@ -262,6 +276,7 @@ OnlineView::State OnlineView::Update(float dt) {
         route_ = std::move(course_.route);
         start_ = course_.start;
         startDirection_ = course_.startDirection;
+        if (from_) std::tie(start_, startDirection_) = *from_;
         if (!route_.Known()) log::Warn("SSX Online: {} has no way to its finish", courseId_);
         StartRace();
       } else {
@@ -307,10 +322,14 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
   if (!flying_ && !fixedView_ && race_) DrawRace(canvas, theme, size);
   const float alpha = std::clamp(kHintSeconds - shownFor_, 0.0f, 1.0f);
   if (alpha <= 0.0f) return;
-  line(theme.fontBold, 56, 940, courseName_, alpha);
-  line(theme.fontSemiBold, 30, 985,
+  line(theme.fontBold, 56, 905, courseName_, alpha);
+  line(theme.fontSemiBold, 30, 950,
        pads_.empty() ? "W A S D to ride  \xC2\xB7  hold and let go Space to jump  \xC2\xB7  E boosts  \xC2\xB7  R resets  \xC2\xB7  C to fly around  \xC2\xB7  Esc to leave"
                      : "Left stick to ride  \xC2\xB7  hold and let go A to jump  \xC2\xB7  X boosts  \xC2\xB7  Back resets  \xC2\xB7  Y to fly around  \xC2\xB7  Start to leave",
+       alpha);
+  line(theme.fontSemiBold, 30, 990,
+       pads_.empty() ? "Arrows while winding up or in the air to spin and flip  \xC2\xB7  I K O L to grab  \xC2\xB7  land on a rail to slide it"
+                     : "D-pad while winding up or in the air to spin and flip  \xC2\xB7  shoulders and triggers to grab  \xC2\xB7  land on a rail to slide it",
        alpha);
 }
 

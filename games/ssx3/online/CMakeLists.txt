@@ -10,6 +10,8 @@ add_library(ssx_game_ssx3_online STATIC
   src/riders.cpp
   src/riding.cpp
   src/riding_body.cpp
+  src/riding_rails.cpp
+  src/riding_tricks.cpp
   src/scripts.cpp
   src/solids.cpp
   src/surfaces.cpp

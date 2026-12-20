@@ -12,7 +12,9 @@
 
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -46,6 +48,7 @@ public:
   // the steps from and to which each of left, right, up, down, jump, boost and reset is held. "race" starts with the
   // countdown, rather than riding at once, and "follow" steers along the course, with a reset when
   // stuck; "fast" takes 20 steps a frame. False if it can't be read.
+  void SetStart(online::Vec3 place, float yaw) { from_ = {place, {std::cos(yaw), std::sin(yaw), 0.0f}}; }
   bool SetScript(const std::string& script);
 
   // The words over the picture, into the canvas.
@@ -77,6 +80,7 @@ private:
   online::FreeCamera camera_;
   double time_ = 0.0;  // the course's, from when it first showed
   std::unique_ptr<online::CameraView> fixedView_;
+  std::optional<std::pair<online::Vec3, online::Vec3>> from_;  // where to set off, and which way, in place of the course's start
 
   // The loader's until `loaded_`, then the view's.
   online::Course course_;

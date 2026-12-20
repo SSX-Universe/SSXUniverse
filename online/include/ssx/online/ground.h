@@ -61,6 +61,19 @@ struct CourseSolid {
   float bounce = 0.0f;  // how much of the speed against it comes back, 0 to 1
 };
 
+// A rail to slide along: one of Course::paths.
+struct CourseRail {
+  i32 path = -1;
+  GroundKind kind = GroundKind::Metal;
+  bool slippery = false;  // harder to keep in the middle of
+};
+
+struct RailHit {
+  Vec3 place;      // on the rail
+  Vec3 direction;  // along it there, unit length
+  u32 rail = 0;    // which one, for Ground::Rail
+};
+
 struct GroundHit {
   Vec3 place;
   Vec3 normal;         // unit length
@@ -92,7 +105,7 @@ class Ground {
 public:
   Ground() = default;
   explicit Ground(std::span<const GroundPatch> patches, std::span<const SolidShape> shapes = {}, std::span<const CourseSolid> solids = {},
-                  std::span<const CourseMotion> motions = {}, std::span<const CoursePath> paths = {});
+                  std::span<const CourseMotion> motions = {}, std::span<const CoursePath> paths = {}, std::span<const CourseRail> rails = {});
 
   // Puts what moves where it is at that time on the course. `step` (seconds) is how long it is until the next time.
   void MoveTo(double time, double step);
@@ -108,6 +121,10 @@ public:
   bool Nearest(Vec3 start, Vec3 end, float wanted, GroundHit& hit) const;
   // How much of the sun gets to someone there, 0 to 1, going by the ground under them.
   float Sun(Vec3 place) const;
+
+  // The place on a rail nearest to `place`, looking about `within` metres around. False if no rail is that close.
+  bool NearestRail(Vec3 place, float within, RailHit& hit) const;
+  const CourseRail& Rail(u32 index) const { return rails_[index]; }
 
   // Adds what of the ground the body is in to `touches`, but for what faces within about 37 degrees of `floor`: that is
   // ridden on, not run into.
@@ -147,6 +164,14 @@ private:
   std::vector<CourseMotion> motions_;
   std::vector<CoursePath> paths_;
   std::vector<Placement> places_, nextPlaces_;
+  struct RailPiece {
+    u32 rail = 0;
+    std::array<Vec3, 4> c;  // as CoursePath::Piece has them
+    Vec3 low, high;
+  };
+  std::vector<CourseRail> rails_;
+  std::vector<RailPiece> railPieces_;
+  Squares railSquares_;
 };
 
 }  // namespace ssx::online

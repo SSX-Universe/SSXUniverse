@@ -18,7 +18,6 @@
 // A course in SSX Online's own terms: metres, z up, nothing of the game it came from (docs/adr/0006). A game's content
 // reader (content.h) fills one in from the player's install; the engine draws and, later, rides it.
 //
-// So far it holds what drawing needs. Rails, paths, surfaces and resets join it with the style of play that uses them.
 namespace ssx::online {
 
 // The value that stands for 1.0 in a baked colour (a vertex's, or a light map's alpha), which can brighten to almost 2.
@@ -161,6 +160,7 @@ struct Course {
   std::vector<CourseSolid> solids;
   std::vector<CourseFlipbook> flipbooks;
   std::vector<CoursePath> paths;
+  std::vector<CourseRail> rails;
   std::vector<CourseMotion> motions;
   std::vector<CourseCable> cables;
   std::vector<CourseCloth> cloths;

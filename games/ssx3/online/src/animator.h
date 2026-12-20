@@ -13,7 +13,7 @@
 namespace ssx::games::ssx3 {
 
 // The animations SSX Online plays so far (tAIAnimID). Which come one after another is made use of.
-enum class Anim : u8 {
+enum class Anim : u16 {
   Cruise, Crouch, CrouchSlow, Fast, AirCruise, AirCrouch, Brake, BrakeStopToes, BrakeStopHeels, Ice, CrouchIce,
   GateRock, IntoStand, Stand,  // at the start gate, and past the finish
   BobbleHeels, BobbleToes,
@@ -34,6 +34,22 @@ enum class Anim : u8 {
   AirUpRollRight, AirUpRollLeft, AirUpRollFront, AirUpRollBack, AirUpCartFront, AirUpCartBack, AirUpFaceDown, AirUpBackDown, AirUpFaceUp, AirUpBackUp,
   ImpactFaceDown, ImpactBackDown, ImpactFaceUp, ImpactBackUp,
   Stuck,
+  // Sliding along a rail: the way they ride, turned to one side and to the other; landing on it in those ways; turning
+  // from one to the next.
+  Rail, RailFront, RailBack,
+  RailLand, RailLandFront, RailLandBack,
+  RegularToFront, RegularToBack, FrontToRegular, BackToRegular, FakieToFront, FakieToBack,
+  // Tricks, eight ways each in the order of Way: winding up, going into one, turning, and out of it again.
+  WindUpWays, WindUpLast = WindUpWays + 7, IntoWays, IntoLast = IntoWays + 7, TurnWays, TurnLast = TurnWays + 7, OutWays, OutLast = OutWays + 7,
+  // The same from a rail, where there are four (a spin each way, a flip each way): winding up as they ride; then for being
+  // turned to the front and to the back, winding up for a plain jump and the four, and going into those.
+  RailWindUp, RailWindUpLast = RailWindUp + 3,
+  FrontWindUp, FrontWindUpLast = FrontWindUp + 4, BackWindUp, BackWindUpLast = BackWindUp + 4,
+  FrontInto, FrontIntoLast = FrontInto + 4, BackInto, BackIntoLast = BackInto + 4,
+  Adjust, AdjustLast = Adjust + 7,  // tilting in the air, eight ways
+  OutOfAir, SwitchInAir, LandSpinLeft, LandSpinRight,
+  TiltedFront, TiltedBack, OnFeetBack, OnFeetFront, OnFeetCart,  // landings that go wrong
+  Grab, GrabLast = Grab + 14, Tweak, TweakLast = Tweak + 14,     // by the buttons that make them
   // Hair, loose tops and loose trousers: still, and as they are blown up, down, left, right, forwards and back.
   HairStill, HairUp, HairDown, HairLeft, HairRight, HairFront, HairBack,
   TopStill, TopUp, TopDown, TopLeft, TopRight, TopFront, TopBack,
@@ -45,12 +61,16 @@ enum class Anim : u8 {
 constexpr Anim After(Anim anim, int by) { return static_cast<Anim>(static_cast<int>(anim) + by); }
 constexpr int Between(Anim first, Anim anim) { return static_cast<int>(anim) - static_cast<int>(first); }
 
-enum class AnimKind : u8 { None, Cruise, Bobble, Bump, Land, WindUp, IntoAir, Air, Hit, Roll, Slide, GetUp, Stuck, Loose };
+// The ways of spinning and flipping: FS and BS are turning the front and the back to the way ahead first.
+enum class Way : u8 { SpinFront, RodeoFront, FlipBack, RodeoBack, MistyFront, FlipFront, MistyBack, SpinBack };
+
+enum class AnimKind : u8 { None, Rail, RailSpin, OutOfAir, Adjust, Grab, Tweak, Cruise, Bobble, Bump, Land, WindUp, IntoAir, Air, Hit, Roll, Slide, GetUp, Stuck, Loose };
 AnimKind KindOf(Anim anim);
 
-// What an animation is played by besides time: how the rider leans and brakes, -1 for the heels to 1 for the toes.
+// What an animation is played by besides time: how the rider leans, brakes and balances on a rail, -1 for the heels to 1 for
+// the toes, and how far they tilt in the air and have wound up, 0 to 1.
 struct Led {
-  float lean = 0.0f, brake = 0.0f;
+  float lean = 0.0f, brake = 0.0f, balance = 0.0f, tilt = 0.0f, wound = 0.0f;
 };
 
 class RiderMoves;
@@ -69,11 +89,17 @@ public:
   bool Ended() const { return layers_[Body].empty() || layers_[Body].front().ended; }
   float Part() const;    // how far through the newest one is, 0 to 1
   float Length() const;  // and how long it is, in seconds
+  float LengthOf(Anim anim) const;
+  bool Passed(size_t mark) const;  // whether the newest one has come to its clip's nth mark
   void SetPart(float part);
   void SetSpeed(Layer layer, float speed);
 
   // What plays from now on is for riding the other way round; what plays already turns as the rider does (doChangeFakie).
   void TurnRound(bool fakie);
+  // What plays from now on is mirrored, and turned this far from the way the rider faces (setIsFlipped, setHeadingOffset).
+  void Face(bool mirrored, float heading);
+  // The rider has turned by this much: what plays already stays as it was (changeHeadingOffset).
+  void Turned(float heading);
   // The rider now is at `by` from where they were; what plays already stays where it was (changeOrientationOffset).
   void MoveRoot(const Pose& by);
   // Where the rider's hips are from where the rider is, as `anim` begins (getFrameRoot). Full size, in centimetres.
@@ -145,6 +171,8 @@ public:
   std::array<std::vector<i32>, static_cast<size_t>(Anim::Count)> clipsOf;  // what each animation can be played by
   std::array<i32, 5> cruise{}, crouch{}, fast{}, ice{}, crouchIce{};  // on the heels, a little, upright, on the toes a little, on them
   std::array<i32, 3> crouchSlow{}, air{}, airCrouch{}, brake{};
+  std::array<std::array<i32, 3>, 3> rail{};  // as they ride, turned to the front and to the back
+  std::array<i32, 8> adjust{};
   i32 airLater = -1;
   i32 hips = -1, head = -1, board = -1, boardMiddle = -1;
   std::array<i32, 10> balls{};  // which bone each ball of the body is on

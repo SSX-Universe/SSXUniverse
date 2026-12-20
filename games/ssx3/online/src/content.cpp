@@ -61,6 +61,11 @@ u32 MaterialIndex(Course& course, const CourseMaterial& material) {
   return static_cast<u32>(course.materials.size() - 1);
 }
 
+// The kinds of ground are the game's own list (eSurfaceType), which the online engine's follows.
+online::GroundKind KindOf(u32 surface, online::GroundKind otherwise) {
+  return surface < static_cast<u32>(online::GroundKind::Count) ? static_cast<online::GroundKind>(surface) : otherwise;
+}
+
 // The flags' texture clamping, the same for patches and materials.
 void SetClamp(u32 flags, CourseMaterial& m) {
   m.clampU = (flags & 0x80000) != 0;
@@ -203,8 +208,7 @@ void AddPatch(const std::vector<u8>& data, const TextureList& textures, const Te
   if ((use & 1) != 0) {
     online::GroundPatch ground{.resets = (use & 2) != 0, .landing = (use & 8) != 0, .boosts = (use & 0x10) != 0, .lip = (use & 0x20) != 0};
     for (size_t i = 0; i < 16; ++i) ground.c[i] = rows[i] * kMetres;
-    // The kinds are the game's own list (eSurfaceType), which the online engine's follows; anything else is snow.
-    if (surface < static_cast<u32>(online::GroundKind::Count)) ground.kind = static_cast<online::GroundKind>(surface);
+    ground.kind = KindOf(surface, online::GroundKind::PackedSnow);
     if (material.lightMap >= 0) {
       const Image& map = course.lightMaps[static_cast<size_t>(material.lightMap)];
       for (size_t i = 0; i < ground.sun.size() && !map.Empty(); ++i) {
@@ -748,7 +752,7 @@ private:
     to.high = high;
     to.bothSides = (model.U32(meshAt + 0x18) & 1) != 0;
     online::CourseSolid solid{.shape = shape, .place = spot.place, .size = size, .motion = spot.motion, .ridden = ridden, .bounce = std::clamp(bounce, 0.0f, 1.0f)};
-    if (surface < static_cast<u32>(online::GroundKind::Count)) solid.kind = static_cast<online::GroundKind>(surface);
+    solid.kind = KindOf(surface, online::GroundKind::PackedSnow);
     course_.solids.push_back(solid);
   }
 
@@ -1376,6 +1380,16 @@ private:
         out.paths.push_back(std::move(path));
       } else if (r.type == WorldResourceType::Scripts && !sky) {
         records.scripts.Run(r.id & 0xFF, r.data);
+      }
+    }
+    if (!sky) {
+      for (const WorldResource& r : resources) {  // in the world's order, which is the same for everyone
+        const auto path = records.paths.find(r.id);
+        // The flags of cOverlapList::splineIntersect and cRailslideMotion::step.
+        constexpr u32 kRail = 1, kSlippery = 4;
+        const SceneScripts::Spline spline = records.scripts.OfSpline(r.id);
+        if (r.type != WorldResourceType::Spline || path == records.paths.end() || (spline.flags & kRail) == 0) continue;
+        out.rails.push_back({path->second, KindOf(spline.surface, online::GroundKind::Metal), (spline.flags & kSlippery) != 0});
       }
     }
     if (!sky) records.crowd = ReadCrowd(out);

@@ -65,6 +65,11 @@ public:
   // The file's collision record of an object, to its end: the way it is tested, some flags, its scripts, its shapes'
   // resource id, and then 12 bytes for each of its model's meshes. Empty if it has none. Valid as long as the file is.
   std::span<const u8> CollisionRecord(u32 object) const;
+  // What the file says about a path: what it can be used for, and what it is made of.
+  struct Spline {
+    u32 flags = 0, surface = 0;
+  };
+  Spline OfSpline(u32 path) const;
   // The effects that several objects share, by their number.
   const std::unordered_map<i32, ScriptCall>& SharedParticles() const { return shared_; }
 
@@ -76,6 +81,7 @@ private:
   std::unordered_map<u32, std::span<const u8>> records_;
   std::unordered_map<u32, bool> solid_;  // where the scripts changed it
   std::unordered_map<u32, bool> shown_;  // where the scripts changed it
+  std::unordered_map<u32, Spline> splines_;
   std::unordered_map<i32, ScriptCall> shared_;
   std::unordered_set<u32> gone_;  // not part of a race at all
 };

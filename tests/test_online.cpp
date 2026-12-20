@@ -76,6 +76,7 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.motions = {{.path = 0}}; }));
   CHECK(broken([](Course& c) { c.paths = {{}}; }));
   CHECK(broken([](Course& c) { c.cables = {{.path = 0}}; }));
+  CHECK(broken([](Course& c) { c.rails = {{.path = 0}}; }));
   CHECK(broken([](Course& c) { c.solids = {{}}; }));
   CHECK(broken([](Course& c) { c.solidShapes = {{.points = {{}}, .faces = {{0, 0, 1}}}}; }));
   CHECK(broken([](Course& c) { c.solidShapes = {{}}, c.solids = {{.size = 0.0f}}; }));
@@ -365,6 +366,9 @@ std::vector<u8> TestInstance() {
 // The first standing model can be seen, the second can't.
 std::vector<u8> TestScripts() {
   Blob s(0x5C);
+  s.U32(0x54, 2);  // and of the two paths only the second is a rail, a slippery one of packed snow
+  s.U32(0x58, 0x58 + 0x400);
+  s.U32(0x458 + 4, 5);
   s.U16(0, 0x1000);
   s.U32(0x40, 0x80);
   s.U32(0x44, 2);
@@ -510,6 +514,16 @@ struct TestInstall {
   }
 };
 
+// A straight line, 20 m along.
+std::vector<u8> TestSpline() {
+  Blob s(0x30 + 0x90);
+  s.U32(0x20, 1);
+  s.F32(0x30 + 0xC, 2000);
+  s.V3(0x30 + 0x30, 2000, 0, 0);
+  s.V3(0x30 + 0x40, 0, 500, 300);
+  return s.bytes;
+}
+
 std::vector<std::pair<std::string, std::vector<TestResource>>> SmallWorld() {
   Blob material(0x10);
   material.U16(0, 7);
@@ -525,6 +539,8 @@ std::vector<std::pair<std::string, std::vector<TestResource>>> SmallWorld() {
         {3, Id(0), TestInstance()},
         {3, Id(1), TestInstance()},
         {14, Id(0), TestPaths()},
+        {8, Id(0), TestSpline()},
+        {8, Id(1), TestSpline()},
         {16, Id(0), TestScripts()}}},
       {"ARA1_B", {{9, 8 << 8 | 0xFF, TestTexture(1, 2, 3, 64)}}},
       {"BRA2", {{9, 9 << 8 | 0xFF, TestTexture(1, 2, 3, 64)}}},
@@ -559,6 +575,9 @@ SSX_TEST(Ssx3CourseLoadsFromItsWorld) {
     CHECK(ice.kind == GroundKind::Ice && ice.landing && ice.lip && !ice.resets && !ice.boosts && !ice.halfpipe);
     CHECK(ice.c[11] == (Vec3{10, 0, 0}) && ice.c[15] == (Vec3{0, 0, 2}));
   }
+  CHECK_EQ(course.paths.size(), 2u);
+  CHECK_EQ(course.rails.size(), 1u);
+  if (course.rails.size() == 1) CHECK(course.rails[0].path == 1 && course.rails[0].slippery && course.rails[0].kind == GroundKind::PackedSnow);
   // The patch and the one model that can be seen.
   CHECK_EQ(course.world.parts.size(), 2u);
   if (course.world.parts.size() != 2) return;
@@ -725,7 +744,23 @@ SSX_TEST(Ssx3RidersRide) {
   const auto right = ride(200, [](int i) { return RideInput{.x = i > 60 ? 0.6f : 0.0f}; })->State();
   CHECK(right.board.offset.y < 160.0f && right.board.y.y < -0.1f && right.board.x.z < -0.1f);
   const auto speed = [&](RideInput input) { return Length(ride(240, [&](int) { return input; })->State().velocity); };
-  CHECK(speed({.y = -1.0f}) < speed({}) && speed({}) < speed({.y = 1.0f}) && speed({.y = 1.0f}) < speed({.y = 1.0f, .boost = true}));
+  CHECK(speed({.y = -1.0f}) < speed({}) && speed({}) < speed({.y = 1.0f}));
+  // Boost has to be earned: none at first, some for landing a jump with a spin.
+  CHECK(speed({.y = 1.0f}) == speed({.y = 1.0f, .boost = true}));
+  const auto spun = [&](float spin, bool boost) {
+    return ride(520, [&](int i) { return RideInput{.y = i > 300 ? 1.0f : 0.0f, .jump = i >= 60 && i < 130, .boost = boost && i > 300, .trickX = i < 160 ? spin : 0.0f}; })->State();
+  };
+  CHECK(spun(0, false).boost == 0.0f && spun(1, false).boost > 0.03f && spun(-1, false).boost == spun(1, false).boost);
+  CHECK(Length(spun(1, true).velocity) > Length(spun(1, false).velocity) && spun(1, true).boost < spun(1, false).boost);
+  CHECK(!spun(1, false).inAir && spun(1, false).down == 0.0f);
+  // A flip that has no time to come round ends on the head.
+  bool fell = false;
+  auto flips = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
+  for (int i = 0; i < 400; ++i) {
+    flips->Step({.jump = i >= 60 && i < 100, .trickY = i > 130 ? 1.0f : 0.0f});
+    fell |= flips->State().down > 0.0f;
+  }
+  CHECK(fell);
 
   // A jump goes up when the button is let go, and comes down again.
   const auto jump = [](int i) { return RideInput{.jump = i >= 100 && i < 150}; };
@@ -746,6 +781,30 @@ SSX_TEST(Ssx3RidersRide) {
     back |= faded && rider->State().fade == 0.0f && rider->State().board.offset.z > -400.0f;
   }
   CHECK(faded && back);
+  // A rail over the slope, along it: a jump that comes down on it slides to its end and falls off.
+  CoursePath path;
+  path.pieces.push_back({.c = {Vec3{}, {}, {50, 0, -15}, {50, 165, -14.4f}}, .length = 52.2f});
+  path.length = 52.2f;
+  const CourseRail rail{.path = 0, .kind = GroundKind::Wood};
+  const Ground railed(Slope(40, 11, 0.3f), {}, {}, {}, {&path, 1}, {&rail, 1});
+  RailHit found;
+  CHECK(railed.NearestRail({70, 166, -20}, 3, found) && Near(found.place.x, 70, 0.3f) && Near(found.direction.x, 0.958f, 0.01f) && found.rail == 0);
+  CHECK(!railed.NearestRail({70, 180, -19}, 3, found) && !ground.NearestRail({70, 166, -19}, 3, found));
+  for (const float turned : {0.0f, 1.0f}) {
+    auto slider = style->NewRider(railed, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
+    int steps = 0;
+    float from = 0.0f, to = 0.0f;
+    for (int i = 0; i < 900; ++i) {
+      slider->Step({.jump = i >= 80 && i < 165, .trickX = steps > 40 ? turned : 0.0f});
+      if (!slider->State().onRail) continue;
+      const Vec3 at = slider->State().board.offset;
+      if (steps++ == 0) from = at.x;
+      to = at.x;
+      if (steps > 20) CHECK(Near(at.y, 165, 0.3f) && Near(at.z, 0.6f - 0.3f * at.x, 0.3f));
+    }
+    CHECK(steps > 60 && to - from > 15.0f && to < 103.0f);
+    CHECK(!slider->State().onRail && slider->State().boost > 0.0f);
+  }
   // Nothing to ride on is no reason to crash.
   const Ground none;
   // Held at the gate until it opens, off sooner for leaning forward, and stopped past the finish.

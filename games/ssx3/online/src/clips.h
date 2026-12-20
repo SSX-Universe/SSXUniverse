@@ -20,6 +20,8 @@ public:
   // By the name the game gives it, such as "RNORM_FWD_CYC"; -1 if there is none.
   i32 Find(std::string_view name) const;
   float Length(i32 clip) const { return Known(clip) ? static_cast<float>(clips_[static_cast<size_t>(clip)].frames - 1) / kPerSecond : 0.0f; }
+  // When the clip's nth mark is (seconds): moments the game goes by, such as a hand reaching the board. -1 if it has no such.
+  float Mark(i32 clip, size_t mark) const;
   // Which parts of a rider it moves.
   size_t Parts(i32 clip) const { return Known(clip) ? clips_[static_cast<size_t>(clip)].parts : 0; }
   u8 PartId(i32 clip, size_t part) const;
@@ -32,12 +34,13 @@ private:
     u32 firstChunk = 0;
     u32 parts = 0, chunks = 0;  // chunks for each part
     u32 frames = 0, chunkFrames = 0;
+    u32 firstMark = 0, marks = 0;
   };
   bool Known(i32 clip) const { return clip >= 0 && static_cast<size_t>(clip) < clips_.size(); }
   std::vector<u8> data_;
   std::vector<Clip> clips_;
   std::unordered_map<u32, i32> names_;
-  size_t chunksAt_ = 0, channelsAt_ = 0;
+  size_t chunksAt_ = 0, marksAt_ = 0, channelsAt_ = 0;
 };
 
 }  // namespace ssx::games::ssx3

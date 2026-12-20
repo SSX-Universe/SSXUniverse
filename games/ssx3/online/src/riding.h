@@ -4,15 +4,23 @@
 // each part in riding.cpp. In here the units are the game's own, centimetres and 60ths of a second, so that every number
 // can be held against the original; what State() gives is in the online engine's.
 //
-// Not here yet: rails, hitting each other, tricks and the boost they earn, boards that come off in a crash. A rider without a figure has no animations, which time landings, bumps and crashes in the game; then
-// those last about as long as they do there.
+// Not here yet: hitting each other, handplants, presses, grinds and ubers, boards that come off in a crash. A rider without a
+// figure has no animations, which time landings, bumps, crashes and grabs in the game; then those last about as long as
+// they do there, and nobody grabs.
 #include "ssx/online/style.h"
+
+#include <array>
+#include <memory>
+#include <span>
+#include <vector>
 
 namespace ssx::games::ssx3 {
 
 struct Surface;
 struct Pose;
 class RiderMoves;
+enum class Anim : u16;
+enum class AnimKind : u8;
 
 // A value that moves towards another at some rate (cSlider).
 struct Slider {
@@ -24,6 +32,7 @@ struct Slider {
 // A rider's abilities, 0 to 1 (cBEStatInterface), and how tall they are, 1 being the game's usual.
 struct Abilities {
   float speed = 0.5f, acceleration = 0.5f, braking = 0.5f, edging = 0.5f;
+  float spin = 0.5f, balance = 0.5f, landing = 0.5f, trick = 0.5f;
   float size = 1.0f;
 };
 
@@ -53,8 +62,10 @@ private:
 class Riding final : public online::Rider {
 public:
   using Vec3 = online::Vec3;
-  enum class Motion { Ground, Air, Still, Crash };
-  enum class Control { Cruise, WindUp, Bump, Air, Crash, Reset, Gate, Finish };
+  enum class Motion { Ground, Air, Still, Crash, Rail };
+  enum class Control { Cruise, WindUp, Bump, Air, Crash, Reset, Gate, Finish, Rail, Trick };
+  // How the board lies on a rail: along it, along it backwards, or across it with the rider's front or back first.
+  enum class Stance : u8 { None, Riding, Fakie, Front, Back };
 
   struct Body {
     online::Placement at;  // x right, y front, z up
@@ -67,7 +78,7 @@ public:
     float depth1 = 0.0f, depth3 = 0.0f;
     float topSpeed = 0.0f;
     float boost = 0.0f;  // how strong, 0 when off
-    float boostBar = 1.0f;
+    float boostBar = 0.0f;  // what tricks have earned, up to 1
     float onPath = 1.0f;  // how much the rider faces along the course's path, 0 to 1
     bool fakie = false, goofy = false;
     Slider lean, crouch, brake;
@@ -103,6 +114,73 @@ private:
   void UpdateTopSpeed();
   void Steer(const online::RideInput& input);
   void StartReset();
+  // On rails (riding_rails.cpp).
+  struct Board {
+    Vec3 place, along, up, side;  // its middle, and towards its nose, off its top and to one side
+  };
+  Board BoardNow() const;
+  bool OnRail(Vec3 place, Vec3 direction) const;
+  bool MeetsRail(online::RailHit& hit) const;
+  bool TouchRail();
+  void ToRail();
+  void FaceStance();
+  void StandStraight(Stance from);
+  void LeaveRail();
+  Vec3 RailUp(Vec3 direction) const;
+  void RailStep();
+  void RailResolve();
+  void RailMeetsGround();
+  void RailAgainstBody();
+  void Balance(float to);
+  void SteerRail(const online::RideInput& input, float turn, float spin);
+  void TurnOnRail(bool left);
+  // Tricks (riding_tricks.cpp).
+  struct Tricks {
+    enum class Turn : u8 { None, Into, Going, OutOf };
+    enum class Stick : u8 { None, Adjust, Spin };  // what the steering stick does in the air
+    enum class Grab : u8 { Reach, Close, Hold, TweakClose, TweakHold, Over };
+    Slider windSpin, windFlip;    // how far they have wound up for each, -1 to 1
+    Slider tiltSide, tiltFront;   // how far over they are tilted, -1 to 1
+    Turn turn = Turn::None;
+    Stick stick = Stick::Adjust;
+    float spin = 0.0f, flip = 0.0f, wantSpin = 0.0f, wantFlip = 0.0f;  // of this trick, in radians
+    float doneSpin = 0.0f, doneFlip = 0.0f;                            // since they took off
+    float adjustSpin = 0.0f, adjustFlip = 0.0f;                        // and what tilting adds to that
+    float totalSpin = 0.0f, totalFlip = 0.0f;
+    float spinSpeed = 0.0f, flipSpeed = 0.0f, mostSpin = 4.4996614f, mostFlip = 4.4996614f;  // a second
+    float tipped = 0.0f;  // how far the axis of a flip is tipped over, 0 to 1
+    float spinHeld = 0.0f, flipHeld = 0.0f, letGo = 0.0f;  // seconds
+    bool partly = false;
+    Grab grabbing = Grab::Reach;
+    int grab = -1;
+  };
+  void SteerWindUp(float turn, float flip, float spin);
+  void LetGo();
+  void PlayWound(bool into);
+  void BeginTrick();
+  void EndTrick();
+  void WantTurns(float flip, float spin);
+  float TipOf() const;
+  ssx3::Pose SpunPose() const;
+  online::Placement Root() const;  // of the rider as they are turned now
+  bool TurnRoundInAir();
+  void SteerTrick(const online::RideInput& input, float adjustX, float adjustY, float flip, float spin);
+  void TrickBody(Tricks::Turn before, float flip, float spin);
+  bool SteerGrab(int grab, bool tweak);
+  bool HandsFull() const;
+  struct Score {
+    float power = 0.0f;              // what the trick is worth so far, in parts of a full boost bar
+    float spin = 0.0f, flip = 0.0f;  // radians
+    float each = 0.0f;               // what holding on adds in each step
+    bool late = false, rail = false, fakie = false;
+    u32 grabs = 0;
+  };
+  void Scored(float spin, float flip);
+  void Earn();
+  void Landed(Stance stance);
+  void TookOff();
+  void Spoilt();
+  void CountBoost();
   void SteerGate(float push, bool open);
   void SteerFinish();
   void FollowRoute(bool look);
@@ -111,6 +189,7 @@ private:
   void CrouchAndBrake(float crouch, float brake);
   void Jump(float strength);
   bool TurnRound();
+  void SwapEnds();
   void Turn(Vec3 axis, float angle);
   void AlignTo(Vec3 up, Vec3 velocity, float part, float fastest);
   bool FindGround(float& aside);
@@ -131,7 +210,8 @@ private:
   void TurnAlong(Vec3 wall);
   void React(const Hit& hit);
   void Bump(const Hit& hit);
-  void Crash(const Hit* hit);
+  static const online::Touch* Deepest(const std::vector<online::Touch>& touches);
+  void Crash(const Hit* hit, int fall = -1);  // `fall`: the animation, where the hit doesn't say
   void EndCrash();
   void CrashGroundStep();
   void CrashResolve();
@@ -148,14 +228,13 @@ private:
   void BodyTurnedRound();
   void KeepBoardOut();
   void PlayLanding(bool turned, float closing);
-  void PlayIntoAir();
   void CruiseBody(float turn, float crouch);  // turns round if need be
-  void WindUpBody(float turn);                // leans, and turns round if need be
   void AirBody();
   bool BumpBody(Vec3 normal, float speed);
   bool BumpOver();
   void StartFall(int anim);
-  void CrashBody(const Hit* hit);
+  void CrashBody(const Hit* hit, int fall);
+  int LandsWrong(Vec3 normal) const;  // the animation of it, or -1 if all is well
   void FallLanded(Vec3 velocity);
   bool SlidesDown() const;
   void SteerFall(bool shaken);
@@ -164,6 +243,19 @@ private:
   void NewStep();
   void GateBody(float lean);
   void PlayIfNew(int anim);  // plays it unless it plays already
+  void PlayBody(int anim, float speed);
+  void SetBodyPace(float speed);
+  int BodyAnim() const;
+  AnimKind BodyKind() const;
+  bool BodyPassed(size_t mark) const;
+  bool BodyEnded() const;
+  float BodyLength(int anim) const;
+  bool TurningRound() const;
+  Vec3 HipsFromBoard() const;
+  void HipsNow(Vec3& place, Vec3& spine) const;
+  void TurnBody(float heading);                // what plays already stays as it was, though the rider turned
+  void FaceBody(bool mirrored, float heading);  // how what comes next is turned from the way the rider faces
+  void StraightenUp();                         // what leaning did to where the rider is stays, the leaning goes
   void Animate();
   void MoveBones(Vec3 by);
   bool BodyBalls(std::array<Vec3, 10>& out) const;  // false if there are no bones
@@ -182,6 +274,20 @@ private:
   Body b_;
   Flight flight_;
   int step_ = 0;
+  struct RailRide {
+    Stance stance = Stance::None;
+    Vec3 direction{0, 1, 0};  // along the rail, the way they go
+    float lean = 0.0f, time = 0.0f, aside = 0.0f, crooked = 0.0f, stuck = 0.0f, turned = 0.0f;
+    bool off = false;         // it no longer holds them
+    int turnsAgain = 0;       // the step from which they can turn once more, without animations
+    Vec3 before;
+    Slider balance, shown;
+    Slider reach{1.0f, 1.0f, 0.0f};  // how far from a rail counts: hardly, for who has just left one
+  } rail_;
+  Tricks tricks_;
+  Score score_;
+  std::array<u64, 10> lately_{};  // the last tricks
+  size_t nextLately_ = 0;
   // At the start gate (cGateControl): how far forward they lean, how long they have kept still, how far they rocked.
   struct Gate {
     float lean = 0.0f, still = 0.0f, least = 0.0f, most = 0.0f, speed = 0.0f;

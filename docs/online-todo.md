@@ -17,7 +17,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Rails | open | Read from the install along with the riding that uses them. |
+| Rails that move or bend | open | The few rails that something on the course moves, lifts or bends are left out for now. |
 | The three SSX 3 courses without a code | open | In the lobby's list, but Start says they can't be played yet. The owner's list has no code for them. |
 
 ### Riders and riding
@@ -30,9 +30,13 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Boards coming off in hard crashes | open | Crashing onto rock throws the board clear in the game. Here the rider keeps it. |
 | Knocking things over | open | In the game some signs, snowmen and barriers give way, and glass breaks. Here the first stand firm and the second lets riders through. |
 | Riders bumping into each other | open | With the other online riders. |
-| Rails, handplants and presses | open | |
-| Tricks, scoring and boost | open | Spins, flips, grabs and ubers, and the boost they earn. Until then the boost bar is always full. |
-| SSX 3's own camera and HUD | open | A plain camera follows for now. |
+| HUD and menus in SSX 3's own look | open | Asked for by the owner: with SSX 3 picked, the race HUD and SSX Online's menus should look like the game's own rather than a plain version. |
+| SSX 3's own camera | open | A plain camera follows for now. |
+| Handplants, board presses, grinds and ubers | open | What is left of SSX 3's tricks, and what they earn. |
+| Trick points and names | open | Tricks fill the boost bar, but nothing says what a trick was or what it scored. |
+| The small wobble while holding a grab | open | The game shakes the arms and body a little on top of the grab. |
+| Cheers and sulks at the finish | open | Riders stop and stand at the finish without the game's reactions. |
+| Put back on the course when stuck | open | The game also resets riders by itself when they are wedged or bounce about in one place. |
 | Wind and the riders' own abilities | open | The wind pushes human riders on some courses. Every rider still counts as average in ability. |
 | Two players on one screen | open | The lobby lets a second one join; riding is for one so far. |
 
@@ -57,6 +61,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Rails and tricks | Jump onto a rail to slide it: the left stick keeps your balance, the D-pad turns you across it or spins you, A jumps off. Hold the D-pad while winding up a jump, or press it in the air, to spin and flip; the left stick tilts; shoulders and triggers, alone or together, make the 15 grabs, with X held for a tweak (keyboard: arrow keys, I K O L, E). Landing badly or with a hand on the board knocks you down. What you land fills the boost bar, which now starts empty and which boosting uses up; doing the same trick again earns less. Ported from the decomp. Tried by script on real rails of three courses, not held against a recording, and not with a real controller. |
 | Racing against the clock | Start puts you at the gate: a countdown, the clock, how far down the course you are, your speed, and your time and best time at the finish, from where A (Enter) races again. Leaning forward at the gate gets you off sooner. Resets put you back on the course where SSX 3 would. All 17 courses were ridden from gate to finish by a simple steering script. Best times are kept until you leave the event. |
 | Real SSX 3 riders | The rider picked in the lobby, with their own model, starting outfit and animations from the install: cruising, carving, braking, winding up, jumping, landing, bumps, the ways of crashing and getting up, riding backwards, and hair in the wind, boards that flex and faces that move. Lit by the course as in the game. The ten riders were looked at, the cheat characters not. Compared with the game by eye on Snow Jam. Bumps and crashes now last as long as their animations. |
 | Solid objects and crashes | Fences, rocks, trees, buildings and gondolas stop you; ramps and bridges that are objects can be ridden. Glancing hits bump, hard ones knock you down (pressing A over and over gets you up sooner, as in the game). Held against rides recorded in the game: nothing is hit here that isn't there. |

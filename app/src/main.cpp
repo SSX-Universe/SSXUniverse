@@ -67,6 +67,7 @@ struct Options {
   std::string onlineCheck;     // hold its riding against this ride recorded in the game, and leave (testing)
   std::string onlineRide;      // how to ride there (testing)
   std::string onlineRider;     // and as whom, by their content id (testing)
+  std::optional<online::CameraView> onlineStart;   // set off from there, the yaw being the way they face (testing)
   std::optional<online::CameraView> onlineCamera;  // look at it from here (testing)
   std::optional<launcher::SettingsPage> settingsPage;  // open settings on this page at start
   std::string screenshotPath;  // when set: render, save a PNG, exit
@@ -107,6 +108,7 @@ void PrintUsage() {
       "  --online-check-ride=FILE  hold SSX Online's riding against one recorded with --game-option=record_ride=FILE\n"
       "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac)\n"
       "  --online-ride=LIST      ride there by a script, a step a frame (e.g. right@60-120,jump@200-230)\n"
+      "  --online-start=X,Y,Z,YAW      set off from there (metres and degrees)\n"
       "  --online-camera=X,Y,Z,YAW,PITCH  look at it from there (metres and degrees; for screenshots)\n"
       "  --settings=PAGE         open settings at start: graphics, display, audio, controls or games\n"
       "  --screenshot=PATH       render a few frames, save a PNG and exit\n"
@@ -178,6 +180,15 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.onlineRider = v;
     } else if (StartsWith(arg, "--online-ride=", v)) {
       opt.onlineRide = v;
+    } else if (StartsWith(arg, "--online-start=", v)) {
+      online::CameraView from;
+      const std::string text(v);
+      if (std::sscanf(text.c_str(), "%f,%f,%f,%f", &from.position.x, &from.position.y, &from.position.z, &from.yaw) != 4) {
+        std::fprintf(stderr, "Bad --online-start: %s\n", text.c_str());
+        return false;
+      }
+      from.yaw *= 3.14159265f / 180.0f;
+      opt.onlineStart = from;
     } else if (StartsWith(arg, "--online-camera=", v)) {
       online::CameraView view;
       const std::string text(v);
@@ -630,7 +641,7 @@ int Run(Options opt) {
       online::Course course;
       std::string error;
       if (!content->LoadCourse(courseId, course, &error)) log::Error("{}", error);
-      else if (!games::ssx3::CheckRide(online::Ground(course.ground, course.solidShapes, course.solids, course.motions, course.paths), opt.onlineCheck)) log::Error("{} can't be read", opt.onlineCheck);
+      else if (!games::ssx3::CheckRide(online::Ground(course.ground, course.solidShapes, course.solids, course.motions, course.paths, course.rails), opt.onlineCheck)) log::Error("{} can't be read", opt.onlineCheck);
       return false;
     }
     if (!content) {
@@ -643,6 +654,7 @@ int Run(Options opt) {
     }
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId, std::move(characterId));
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
+    if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
     if (opt.onlineCamera) onlineView->SetCamera(*opt.onlineCamera);
     window->SetTextInput(false);
     return true;

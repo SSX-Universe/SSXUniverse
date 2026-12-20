@@ -36,6 +36,7 @@ bool Clips::Open(std::vector<u8> data, std::string* error) {
   const Bytes d(data_);
   const size_t count = d.U16(2), kHeader = 16, kClip = 20, kChunk = 8;
   chunksAt_ = d.U32(4);
+  marksAt_ = d.U32(8);
   channelsAt_ = d.U32(12);
   if (!d.Has(kHeader, count * kClip) || chunksAt_ > d.Size() || channelsAt_ > d.Size()) {
     if (error) *error = "the animations are damaged";
@@ -43,7 +44,7 @@ bool Clips::Open(std::vector<u8> data, std::string* error) {
   }
   for (size_t i = 0; i < count; ++i) {
     const size_t at = kHeader + i * kClip;
-    Clip clip{d.U32(at + 4), d.U16(at + 8), d.U16(at + 10), d.U16(at + 12), d.U16(at + 14)};
+    Clip clip{d.U32(at + 4), d.U16(at + 8), d.U16(at + 10), d.U16(at + 12), d.U16(at + 14), d.U16(at + 16), d.U16(at + 18)};
     const u64 chunks = u64{clip.parts} * clip.chunks;
     if (clip.frames < 2 || clip.chunkFrames < 2 || clip.chunks == 0 || !d.Has(chunksAt_ + size_t{clip.firstChunk} * kChunk, static_cast<size_t>(chunks) * kChunk)) {
       clip = {.parts = 0, .chunks = 1, .frames = 2, .chunkFrames = 2};
@@ -62,6 +63,13 @@ i32 Clips::Find(std::string_view name) const {
   }
   const auto found = names_.find(hash);
   return found != names_.end() ? found->second : -1;
+}
+
+float Clips::Mark(i32 clip, size_t mark) const {
+  if (!Known(clip) || mark >= clips_[static_cast<size_t>(clip)].marks) return -1.0f;
+  const Bytes d(data_);
+  const size_t at = marksAt_ + (clips_[static_cast<size_t>(clip)].firstMark + mark) * 4;
+  return d.Has(at, 4) ? static_cast<float>(d.U16(at)) / kPerSecond : -1.0f;
 }
 
 u8 Clips::PartId(i32 clip, size_t part) const {

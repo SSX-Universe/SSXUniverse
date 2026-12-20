@@ -260,12 +260,22 @@ void SceneScripts::Run(u32 section, std::span<const u8> file) {
 
   // The mountain's challenges, each with a program for whenever something about them changes, which puts their own gates
   // and banners out or away. They are run as each event begins (cWScriptMan::updateWorld).
+  const size_t splines = d.U32(0x58);
+  for (u32 i = 0; i < d.U32(0x54) && d.Has(splines + size_t{i} * 4, 4); ++i) {
+    splines_[i << 8 | section] = {static_cast<u16>(d.I16(splines + size_t{i} * 4)), static_cast<u16>(d.I16(splines + size_t{i} * 4 + 2))};
+  }
+
   const size_t missions = d.U32(0x24);
   const u32 missionCount = d.U32(0x20);
   for (u32 i = 0; i < missionCount && d.Has(missions + size_t{i} * 84, 84); ++i) {
     const u32 program = d.U32(missions + size_t{i} * 84 + 76);
     if (program != kNone && (program >> 8) < scriptCount) machine.Run(d.U32(scripts + size_t{program >> 8} * 4), kNone, false);
   }
+}
+
+SceneScripts::Spline SceneScripts::OfSpline(u32 path) const {
+  const auto it = splines_.find(path);
+  return it == splines_.end() ? Spline{} : it->second;
 }
 
 const std::vector<ScriptCall>& SceneScripts::For(u32 object) const {

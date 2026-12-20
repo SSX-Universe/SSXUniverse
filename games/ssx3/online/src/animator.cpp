@@ -48,13 +48,35 @@ constexpr std::array<const char*, static_cast<size_t>(Anim::Count)> kNames{
     "WAR_FROM_CARTWHEEL_BWD", "WAR_FROM_FWD_FACE_DOWN", "WAR_FROM_BWD_FACE_DOWN", "WAR_FROM_FWD_FACE_UP", "WAR_FROM_BWD_FACE_UP",
     "WGI_FWD_FACE_DOWN", "WGI_BWD_FACE_DOWN", "WGI_FWD_FACE_UP", "WGI_BWD_FACE_UP",
     "WS_FWD_FACE_DOWN",
+    "RS_FWD_CYC", "RSFS_FWD_CYC", "RSBS_FWD_CYC", "L_RS_NORMAL", "L_RSFS_NORMAL", "L_RSBS_NORMAL",
+    "RSREG_INTO_FS", "RSREG_INTO_BS", "RSFS_INTO_REG", "RSBS_INTO_REG", "RSFAKIE_INTO_FS", "RSFAKIE_INTO_BS",
+    "PW_SPIN_FS", "PW_RODEO_FS", "PW_FLIP_BWD", "PW_RODEO_BS", "PW_MISTY_FS", "PW_FLIP_FWD", "PW_MISTY_BS", "PW_SPIN_BS",
+    "A_INTO_SPIN_FS", "A_INTO_RODEO_FS", "A_INTO_FLIP_BWD", "A_INTO_RODEO_BS", "A_INTO_MISTY_FS", "A_INTO_FLIP_FWD", "A_INTO_MISTY_BS",
+    "A_INTO_SPIN_BS",
+    "A_SPIN_FS_CYC", "A_RODEO_FS_CYC", "A_FLIP_BWD_CYC", "A_RODEO_BS_CYC", "A_MISTY_FS_CYC", "A_FLIP_FWD_CYC", "A_MISTY_BS_CYC",
+    "A_SPIN_BS_CYC",
+    "A_OUTOF_SPIN_FS", "A_OUTOF_RODEO_FS", "A_OUTOF_FLIP_BWD", "A_OUTOF_RODEO_BS", "A_OUTOF_MISTY_FS", "A_OUTOF_FLIP_FWD",
+    "A_OUTOF_MISTY_BS", "A_OUTOF_SPIN_BS",
+    "PW_RS_SPIN_FS", "PW_RS_SPIN_BS", "PW_RS_FLIP_BWD", "PW_RS_FLIP_FWD",
+    "PW_RSFS", "PW_RSFS_SPIN_FS", "PW_RSFS_SPIN_BS", "PW_RSFS_FLIP_BWD", "PW_RSFS_FLIP_FWD",
+    "PW_RSBS", "PW_RSBS_SPIN_FS", "PW_RSBS_SPIN_BS", "PW_RSBS_FLIP_BWD", "PW_RSBS_FLIP_FWD",
+    "A_INTO_RSFS_AIR", "A_INTO_RSFS_SPIN_FS", "A_INTO_RSFS_SPIN_BS", "A_INTO_RSFS_FLIP_BWD", "A_INTO_RSFS_FLIP_FWD",
+    "A_INTO_RSBS_AIR", "A_INTO_RSBS_SPIN_FS", "A_INTO_RSBS_SPIN_BS", "A_INTO_RSBS_FLIP_BWD", "A_INTO_RSBS_FLIP_FWD",
+    "AADJ_INTO_ROT_L", "AADJ_INTO_ROT_BWDL", "AADJ_INTO_ROT_BWD", "AADJ_INTO_ROT_BWDR", "AADJ_INTO_ROT_FWDL", "AADJ_INTO_ROT_FWD",
+    "AADJ_INTO_ROT_FWDR", "AADJ_INTO_ROT_R",
+    "A_OUTOF_AIR", "A_SWITCH", "L_SPIN_180_CCW", "L_SPIN_180_CW", "WH_LAND_TILT_FWD_TO_FWD_FACE_DOWN", "WH_LAND_TILT_BWD_TO_BWD_FACE_DOWN",
+    "WH_LAND_ON_FEET_TO_BWD_FACE_UP", "WH_LAND_ON_FEET_TO_FWD_FACE_DOWN", "WH_LAND_ON_FEET_TO_CARTWHEEL_FWD",
+    "G_METHOD", "G_MUTE", "G_STALEFISH", "G_INDY", "G_NOSE_GRAB", "G_MELANCHOLY", "G_STIFFY", "G_LEIN", "G_SWISS_CHEESE", "G_TAIL_GRAB",
+    "G_STALEMASKY", "G_SEATBELT", "G_CHICKEN_SALAD", "G_SPAGHETTI", "G_SHIFTY",
+    "TW_METHOD", "TW_MUTE", "TW_STALEFISH", "TW_INDY", "TW_NOSE_GRAB", "TW_MELANCHOLY", "TW_STIFFY", "TW_LEIN", "TW_SWISS_CHEESE",
+    "TW_TAIL_GRAB", "TW_STALEMASKY", "TW_SEATBELT", "TW_CHICKEN_SALAD", "TW_SPAGHETTI", "TW_SHIFTY",
     "SH_STOP_CYC", "SH_UP_CYC", "SH_DOWN_CYC", "SH_LEFT_CYC", "SH_RIGHT_CYC", "SH_FWD_CYC", "SH_BWD_CYC",
     "ST_STOP_CYC", "ST_UP_CYC", "ST_DOWN_CYC", "ST_LEFT_CYC", "ST_RIGHT_CYC", "ST_FWD_CYC", "ST_BWD_CYC",
     "SL_STOP_CYC", "SL_UP_CYC", "SL_DOWN_CYC", "SL_LEFT_CYC", "SL_RIGHT_CYC", "SL_FWD_CYC", "SL_BWD_CYC",
 };
 
 // How an animation goes on (the game's update rules).
-enum class Goes : u8 { Once, Loops, Held, LeansFive, LeansThree, Brakes, AirCycle };
+enum class Goes : u8 { Once, Loops, Held, LeansFive, LeansThree, Brakes, AirCycle, Balances, Tilts };
 
 struct Attributes {
   AnimKind kind = AnimKind::None;
@@ -64,11 +86,40 @@ struct Attributes {
   bool into = false;         // at once, rather than by a blend
 };
 
+// Those on rails and in tricks.
+Attributes TrickOf(Anim a) {
+  using enum Anim;
+  if (a >= Tweak) return {AnimKind::Tweak, Goes::Once, 0.23f, Air};
+  if (a >= Grab) return {AnimKind::Grab, Goes::Once, 0.23f, Air};
+  if (a >= TiltedFront) return {AnimKind::Hit, Goes::Once, 0.1f};
+  if (a >= LandSpinLeft) return {AnimKind::Land, Goes::Once, 0.1f, Cruise};
+  if (a == SwitchInAir) return {AnimKind::Air, Goes::Once, 0.23f, Air, true};
+  if (a == OutOfAir) return {AnimKind::OutOfAir, Goes::Once, 0.23f};
+  if (a >= Adjust) return {AnimKind::Adjust, Goes::Tilts, 0.23f};
+  if (a >= FrontInto) {
+    const bool back = a >= BackInto;
+    const int which = Between(back ? BackInto : FrontInto, a);
+    if (which == 0) return {AnimKind::IntoAir, Goes::Once, 0.1f, Air, true};
+    const Way way = which == 1 ? Way::SpinFront : which == 2 ? Way::SpinBack : which == 3 && !back ? Way::FlipBack : Way::FlipFront;
+    return {AnimKind::IntoAir, Goes::Once, 0.1f, After(TurnWays, static_cast<int>(way)), true};
+  }
+  if (a == FrontWindUp || a == BackWindUp) return {AnimKind::WindUp, Goes::Loops, 0.23f};
+  if (a >= RailWindUp) return {AnimKind::WindUp, Goes::Held, 0.23f};
+  if (a >= OutWays) return {AnimKind::OutOfAir, Goes::Once, 0.23f, Air, true};
+  if (a >= TurnWays) return {AnimKind::Air, Goes::Loops, 0.23f};
+  if (a >= IntoWays) return {AnimKind::IntoAir, Goes::Once, 0.1f, After(TurnWays, Between(IntoWays, a)), true};
+  if (a >= WindUpWays) return {AnimKind::WindUp, Goes::Held, 0.23f};
+  if (a >= RegularToFront) return {AnimKind::RailSpin, Goes::Once, 0.23f, Rail};
+  if (a >= RailLand) return {AnimKind::Land, Goes::Once, 0.1f, After(Rail, Between(RailLand, a))};
+  return {AnimKind::Rail, Goes::Balances, 0.23f};
+}
+
 // cAIAnimEventMap::AnimPlayAttr, for what is played here.
 Attributes Of(Anim a) {
   using enum Anim;
   if (a >= Count) return {};
   if (a >= HairStill) return {AnimKind::Loose, Goes::Loops, 0.23f};
+  if (a > Stuck) return TrickOf(a);
   if (a == Stuck) return {AnimKind::Stuck, Goes::Once, 0.0f};
   if (a >= ImpactFaceDown) return {AnimKind::Slide, Goes::Once, 0.1f};
   if (a >= UpRollRight) return {AnimKind::GetUp, Goes::Once, 0.0f};
@@ -173,7 +224,7 @@ void Animator::Start(Layer layer, Anim anim) {
   s.tracks[0].loops = a.goes == Goes::Loops;
   s.follows = a.next != Anim::None;
   if (!playing.empty()) {
-    const bool led = a.goes != Goes::Once && a.goes != Goes::Loops && a.goes != Goes::Held;
+    const bool led = a.goes != Goes::Once && a.goes != Goes::Loops && a.goes != Goes::Held && a.goes != Goes::Tilts;
     size_t match = playing.size();
     for (size_t i = 0; i < playing.size(); ++i) {
       Sequence& old = playing[i];
@@ -203,8 +254,20 @@ float Animator::Part() const {
 
 float Animator::Length() const { return layers_[Body].empty() ? 0.0f : layers_[Body].front().tracks[0].length; }
 
+float Animator::LengthOf(Anim anim) const {
+  const std::vector<i32>& clips = moves_.clipsOf[static_cast<size_t>(anim)];
+  return clips.empty() ? 0.0f : moves_.clips.Length(clips[0]);
+}
+
 void Animator::SetPart(float part) {
   if (!layers_[Body].empty()) layers_[Body].front().tracks[0].time = part * Length();
+}
+
+bool Animator::Passed(size_t mark) const {
+  if (layers_[Body].empty()) return false;
+  const Track& t = layers_[Body].front().tracks[0];
+  const float at = moves_.clips.Mark(t.clip, mark);
+  return at >= 0.0f && t.time >= at;
 }
 
 void Animator::SetSpeed(Layer layer, float speed) {
@@ -215,6 +278,13 @@ void Animator::MoveRoot(const Pose& by) {
   const Pose back = by.Inverse();
   for (Sequence& s : layers_[Body]) s.offset = back * s.offset;
 }
+
+void Animator::Face(bool mirrored, float heading) {
+  mirrored_ = mirrored;
+  offset_ = {Quat::About({0, 0, 1}, -heading), {}};
+}
+
+void Animator::Turned(float heading) { MoveRoot({Quat::About({0, 0, 1}, heading), {}}); }
 
 void Animator::TurnRound(bool fakie) {
   MoveRoot({HalfTurn().Inverse(), {}});
@@ -296,12 +366,25 @@ bool Animator::Update(Sequence& s, float seconds, const Led& led) {
   switch (Of(s.anim).goes) {
     case Goes::Once:
     case Goes::Loops: Advance(s.tracks[0], step, s); break;
-    case Goes::Held: break;
+    case Goes::Held:  // the gate's says itself where in it; winding up goes by how far that has come
+      if (Of(s.anim).kind == AnimKind::WindUp) s.tracks[0].time = std::clamp(led.wound, 0.0f, 1.0f) * s.tracks[0].length;
+      break;
     case Goes::LeansFive:
       Five(s, step, s.anim == Anim::Crouch ? m.crouch : s.anim == Anim::Fast ? m.fast : s.anim == Anim::Ice ? m.ice : s.anim == Anim::CrouchIce ? m.crouchIce : m.cruise, led.lean);
       break;
     case Goes::LeansThree: Three(s, step, s.anim == Anim::CrouchSlow ? m.crouchSlow : s.anim == Anim::AirCrouch ? m.airCrouch : m.air, led.lean); break;
     case Goes::Brakes: Three(s, step, m.brake, led.brake); break;
+    case Goes::Balances: Three(s, step, m.rail[static_cast<size_t>(Between(Anim::Rail, s.anim))], led.balance); break;
+    case Goes::Tilts: {  // cRiderAnim::onUpdateASYNC_AIR_ADJ
+      const float amount = std::clamp(led.tilt, 0.0f, 1.0f);
+      SetTrack(s.tracks[1], m.adjust[static_cast<size_t>(Between(Anim::Adjust, s.anim))]);
+      s.tracks[1].loops = true;
+      s.tracks[1].weight = amount * 0.75f + 0.25f;
+      s.tracks[0].weight = 1.0f - s.tracks[1].weight;
+      s.tracks[0].time = amount * s.tracks[0].length;
+      Advance(s.tracks[1], step, s);
+      break;
+    }
     case Goes::AirCycle:  // one into the other, which then goes on
       Advance(s.tracks[0], step, s);
       if (!s.tracks[0].loops && s.tracks[0].time >= s.tracks[0].length) {
@@ -414,6 +497,11 @@ RiderMoves::RiderMoves(Clips clipsIn, Skeleton skeletonIn, float sizeIn, bool go
   air = {find("RAIR_HS_CYC"), find("RAIR_NORM_CYC"), find("RAIR_TS_CYC")};
   airCrouch = {air[0], find("RAIR_CROUCH_CYC"), air[2]};
   brake = {find("R_BRAKE_HS2_CYC"), find("R_BRAKE_FWD_CYC"), find("R_BRAKE_TS2_CYC")};
+  rail = {{{find("RS_BAL_R_CYC"), find("RS_FWD_CYC"), find("RS_BAL_L_CYC")},
+           {find("RSFS_BAL_R_CYC"), find("RSFS_FWD_CYC"), find("RSFS_BAL_L_CYC")},
+           {find("RSBS_BAL_R_CYC"), find("RSBS_FWD_CYC"), find("RSBS_BAL_L_CYC")}}};
+  adjust = {find("AADJ_ROT_L_CYC"), find("AADJ_ROT_BWDL_CYC"), find("AADJ_ROT_BWD_CYC"), find("AADJ_ROT_BWDR_CYC"),
+            find("AADJ_ROT_FWDL_CYC"), find("AADJ_ROT_FWD_CYC"), find("AADJ_ROT_FWDR_CYC"), find("AADJ_ROT_R_CYC")};
   airLater = find("A_CYC_2");
 
   const auto bone = [&](const char* name) { return skeleton.Find(kBodyPart, name); };

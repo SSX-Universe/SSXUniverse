@@ -18,6 +18,9 @@ struct RideInput {
   float y = 0.0f;
   bool jump = false;  // held
   bool boost = false;
+  float trickX = 0.0f;  // what starts tricks, such as a pad's arrows: -1 to 1, right and up
+  float trickY = 0.0f;
+  u8 grips = 0;         // what is held to hold on to the board: 1 and 2 the left pair, upper and lower, 4 and 8 the right
   bool reset = false;
   RidePhase phase = RidePhase::Riding;
 };
@@ -30,8 +33,10 @@ struct RiderState {
   float crouch = 0.0f;   // 0 to 1
   Vec3 velocity;         // m/s
   bool inAir = false;
+  bool onRail = false;
   float down = 0.0f;     // how far they have fallen over, 0 to 1
   float tumble = 0.0f;   // and how far they have rolled since, in radians
+  float boost = 0.0f;    // how full their boost is, 0 to 1
   float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course
   CameraView camera;
 };
