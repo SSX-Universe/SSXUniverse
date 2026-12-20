@@ -122,7 +122,7 @@ bool ValidCourse(const Course& course, std::string* error) {
     }
   }
   if (!ValidAreas(course.fog) || !ValidAreas(course.glow) || !ValidAreas(course.tint) || !ValidAreas(course.sun) ||
-      !ValidAreas(course.snowfall) || !ValidAreas(course.glitter))
+      !ValidAreas(course.snowfall) || !ValidAreas(course.glitter) || !ValidAreas(course.riderLight))
     return fail("a map of the course's areas is damaged");
   for (const CourseSun& s : course.sun.values) {
     if (!picture(s.texture)) return fail("the sun's texture is missing");

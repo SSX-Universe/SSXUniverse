@@ -1,5 +1,7 @@
 #include "riding.h"
 
+#include "animator.h"
+
 #include "ssx/games/ssx3/online/style.h"
 #include "surfaces.h"
 
@@ -190,7 +192,7 @@ void Riding::Land() {
   ToGround();
   if (b_.control != Control::WindUp) {
     b_.control = Control::Cruise;
-    TurnRound();
+    PlayLanding(TurnRound(), closing);
   }
 }
 
@@ -203,6 +205,7 @@ void Riding::ToGround() {
   b_.depth1 = s.depth1 * abilities_.size;
   b_.depth3 = s.depth3 * abilities_.size;
   b_.groundedAt = step_;
+  BodyMet();
   const int away = step_ - b_.leftGroundAt;
   b_.velocity = b_.velocity * std::min(away > 40 ? static_cast<float>(away - 40) * 0.01f + 0.7f : 0.7f, 1.0f);
 }
@@ -328,6 +331,7 @@ void Riding::GroundStep() {
     pull = {};
   }
   b_.at.offset = b_.at.offset + b_.velocity * kStep;
+  BodyRose(b_.velocity * kStep);
   b_.velocity = b_.velocity + pull * kStep;
   velocity = b_.velocity;
   speed = Length(velocity);
@@ -370,7 +374,7 @@ void Riding::GroundStep() {
     if (const float sine = Length(axis); sine > 0.001f) Turn(axis * (1.0f / sine), std::asin(std::min(sine, 1.0f)) * kStep * 20.0f);
   }
   if (b_.kind == GroundKind::Hazard) {
-    Crash();
+    Crash(nullptr);
     return;
   }
   if (ground_.Patch(b_.patch).resets) {
@@ -384,9 +388,10 @@ void Riding::GroundStep() {
 
 // --- Hitting things (ai/ridercollide.cpp) ---
 
-// Where the body is. The game has its balls on the bones of the animated rider; these are where those are on average
-// while riding, measured in the game, by how far the rider leans and crouches.
+// Where the body is: its balls are on the bones of the animated rider. For one without bones, they are where those are on
+// average while riding, measured in the game, by how far the rider leans and crouches.
 void Riding::PlaceBody() {
+  Animate();
   struct Part {
     float radius;
     Vec3 ground;             // standing: right, front, up
@@ -402,8 +407,14 @@ void Riding::PlaceBody() {
       {25.0f, {3, -3, 66}, -17, -15, {2, -9, 95}},    {20.0f, {2, -1, 51}, -25, -5, {6, -9, 90}},
   }};
   constexpr Part kLying{0.0f, {0, 0, 45}, 0, 0, {0, 0, 45}};
+  std::array<Vec3, 10> bones;
+  const bool boned = !pose_ && BodyBalls(bones);
   for (size_t i = 0; i < kParts.size(); ++i) {
     const Part& p = kParts[i];
+    if (boned) {
+      balls_[i] = {bones[i] * kMetres, p.radius * kMetres};
+      continue;
+    }
     Vec3 at = b_.motion == Motion::Air ? p.air : p.ground + Vec3{p.lean * b_.lean.value, 0.0f, p.crouch * b_.crouch.value};
     if (b_.motion == Motion::Crash) at = kLying.ground + (p.ground - kParts[0].ground) * 0.3f;
     at = pose_ ? (*pose_)[i] : at * abilities_.size;
@@ -416,6 +427,7 @@ void Riding::PlaceBody() {
 void Riding::Push(Vec3 by) {
   b_.at.offset = b_.at.offset + by;
   for (online::Ball& ball : balls_) ball.centre = ball.centre + by * kMetres;
+  MoveBones(by);
   around_.centre = around_.centre + by * kMetres;
 }
 
@@ -535,22 +547,23 @@ void Riding::React(const Hit& hit) {
     const float scale = std::clamp(b_.at.z.z + 1.0f - std::abs(hit.normal.z), 0.2f, 1.4f);
     crash = !fromUpOrDown && hit.speed > scale * (fromFront ? 1388.8809f : 2083.2273f);
   }
-  if (crash) Crash();
-  else Bump(hit.normal);
+  if (crash) Crash(&hit);
+  else Bump(hit);
 }
 
 // cRider::doBump. How long it takes is how long its animations are: those from ahead and behind are the longer ones.
-void Riding::Bump(Vec3 normal) {
+void Riding::Bump(const Hit& hit) {
   if (b_.motion != Motion::Ground || (b_.control != Control::Cruise && b_.control != Control::WindUp)) return;
   b_.control = Control::Bump;
-  b_.bumpEnds = step_ + (std::abs(Dot(b_.at.y, normal)) > 0.70710677f ? 48 : 31);
+  if (!BumpBody(hit.normal, hit.speed)) b_.bumpEnds = step_ + (std::abs(Dot(b_.at.y, hit.normal)) > 0.70710677f ? 48 : 31);
 }
 
 // --- Crashing (ai/motion/wipeoutmotion.cpp, ai/control/wipeoutcontrol.cpp) ---
 
 // cRider::flagEventWipeout and cWipeoutMotion::gainFocus
-void Riding::Crash() {
+void Riding::Crash(const Hit* hit) {
   if (b_.motion == Motion::Crash || b_.control == Control::Reset) return;
+  CrashBody(hit);
   b_.crashGround = b_.motion == Motion::Ground;
   if (b_.crashGround) b_.velocity = Along(b_.velocity, b_.normal);
   else flight_.Start(b_.at.offset, b_.velocity);
@@ -569,7 +582,7 @@ void Riding::CrashGroundStep() {
   const Vec3 slide = Along(b_.velocity, b_.normal);
   const float speed = Length(slide);
   float friction = s.friction.At(speed * kToKmh) * 3.0f + 1.5f;
-  if (speed < 40.0f * kKmh) {
+  if (speed < 40.0f * kKmh && SlidesDown()) {
     const float t = std::pow(1.0f - speed / (40.0f * kKmh), 4.0f);
     friction = t * 40.0f + (1.0f - t) * friction;
   }
@@ -630,6 +643,7 @@ void Riding::CrashResolve() {
       const bool near = NearestHit(ground_, place - normal * 200.0f, place + normal * 200.0f, 230.0f * 0.5f / 200.0f, hit) && hit.along >= 0.4f;
       const float speed = near ? Dot(b_.velocity, hit.normal) : 0.0f, over = near ? Dot(place - hit.place, hit.normal) : 0.0f;
       if (near && speed <= 0.0f && over <= 10.0f) {
+        FallLanded(b_.velocity);
         b_.normal = b_.lastNormal = hit.normal;
         b_.patch = hit.patch;
         b_.kind = ground_.Patch(hit.patch).kind;
@@ -649,7 +663,19 @@ void Riding::CrashResolve() {
   b_.tumble += std::clamp(Length(b_.velocity) * 0.0125f, 0.0f, 12.0f) * kStep;
 }
 
-// cWipeoutControl::update. The times are those of the game's animations, near enough: about 40 steps until the rider is
+void Riding::EndCrash() {
+  if (b_.crashGround) {
+    b_.control = Control::Cruise;
+    b_.slip = Normalised(Along(b_.at.y, b_.normal));
+    b_.dig = Cross(b_.normal, b_.slip);
+    ToGround();
+  } else {
+    b_.control = Control::Air;
+    ToAir();
+  }
+}
+
+// cWipeoutControl::update. Without animations, the times are those of the game's animations, near enough: about 40 steps until the rider is
 // thrown, a tumble or slide that goes on while they are fast, and 50 to get up.
 void Riding::SteerCrash(bool pressed) {
   constexpr int kThrown = 40, kGetUp = 50;
@@ -657,21 +683,18 @@ void Riding::SteerCrash(bool pressed) {
   if (b_.upAt >= 0) {
     if (step_ < b_.upAt) return;
     b_.upAt = -1;
-    if (b_.crashGround) {
-      b_.control = Control::Cruise;
-      b_.slip = Normalised(Along(b_.at.y, b_.normal));
-      b_.dig = Cross(b_.normal, b_.slip);
-      ToGround();
-    } else {
-      b_.control = Control::Air;
-      ToAir();
-    }
+    EndCrash();
     return;
   }
   b_.recovered = std::max(b_.recovered - kForget, 0.0f);
   if (pressed) b_.recovered += kRecoverRate * kStep;
+  const bool shaken = b_.recovered >= 1.0f;
+  if (figure_) {
+    SteerFall(shaken);
+    return;
+  }
   if (step_ - b_.crashedAt < kThrown) return;
-  const bool shaken = b_.recovered >= 1.0f, slow = Length(b_.velocity) < 25.0f * kKmh;
+  const bool slow = Length(b_.velocity) < 25.0f * kKmh;
   if (b_.kind == GroundKind::Hazard && b_.crashGround && (slow || shaken)) StartReset();  // no place to stand up
   else if (shaken || (b_.crashGround && slow)) b_.upAt = step_ + kGetUp;
 }
@@ -782,6 +805,7 @@ bool Riding::TurnRound() {
   b_.slip = b_.slip * -1.0f;
   b_.dig = b_.dig * -1.0f;
   for (Slider* s : {&b_.lean, &b_.brake}) s->value = -s->value, s->target = -s->target;
+  BodyTurnedRound();
   return true;
 }
 
@@ -828,7 +852,7 @@ void Riding::Steer(const online::RideInput& input) {
         LeanTo(Dot(b_.velocity, b_.slip) < 0.0f ? -turn : turn);
       }
       CrouchAndBrake(0.0f, 0.0f);
-      if (step_ >= b_.bumpEnds) b_.control = b_.motion == Motion::Air ? Control::Air : Control::Cruise;
+      if (BumpOver()) b_.control = b_.motion == Motion::Air ? Control::Air : Control::Cruise;
       break;
     case Control::Crash: SteerCrash(pressed); break;
     case Control::Cruise:  // cCruiseControl::update
@@ -840,11 +864,12 @@ void Riding::Steer(const online::RideInput& input) {
         SetBoost(input.boost);
         LeanTo(turn);
         CrouchAndBrake(std::max(up, 0.0f), Dot(b_.velocity, b_.slip) < 0.0f ? 0.0f : std::max(-up, 0.0f));
-        TurnRound();
+        CruiseBody(turn, std::max(up, 0.0f));
       }
       break;
     case Control::WindUp:  // cPrewindControl::update
       if (!input.jump) {
+        PlayIntoAir();
         if (b_.motion != Motion::Air) {
           Jump(b_.crouch.value);
           ToAir();
@@ -855,12 +880,13 @@ void Riding::Steer(const online::RideInput& input) {
       } else {
         SetBoost(input.boost);
         CrouchAndBrake(1.0f, 0.0f);
-        if (b_.motion != Motion::Ground || !TurnRound()) LeanTo(std::clamp(turn, -0.5f, 0.5f));
+        WindUpBody(std::clamp(turn, -0.5f, 0.5f));
       }
       break;
     case Control::Air:  // cNaturalAirControl::update, without its tricks
       SetBoost(false);
       for (Slider* s : {&b_.lean, &b_.crouch, &b_.brake}) s->To(0.0f, 3.0f * kStep);
+      AirBody();
       break;
     case Control::Reset: break;
   }
@@ -906,13 +932,7 @@ void Riding::PutAt(Vec3 place, Vec3 direction, float height) {
   b_.depth1 = s.depth1 * abilities_.size;
   b_.depth3 = s.depth3 * abilities_.size;
   snapCamera_ = true;
-}
-
-Riding::Riding(const online::Ground& ground, Vec3 start, Vec3 direction) : ground_(ground) {
-  PutAt(start * 100.0f, direction, 0.0f);
-  goodPlace_ = nextPlace_ = b_.at.offset;
-  goodDirection_ = nextDirection_ = b_.at.y;
-  Show();
+  ResetBody();
 }
 
 void Riding::SetNow(const Body& body) {
@@ -944,7 +964,9 @@ void Riding::Step(const online::RideInput& input) {
   Steer(input);
   if ((b_.motion == Motion::Air || (b_.motion == Motion::Crash && !b_.crashGround)) && (flight_.Endless() || (flight_.Landing() && flight_.Left() > 45.0f))) StartReset();
   for (Slider* s : {&b_.lean, &b_.crouch, &b_.brake}) s->Step();
+  NewStep();
   Move();
+  Animate();
   // Where to go back to after a reset. The game uses the course's path; until that is read, a place from a second ago.
   if (b_.motion == Motion::Ground && step_ - goodAt_ >= 60 && b_.kind != GroundKind::OffTrack && step_ - b_.groundedAt > 30) {
     goodPlace_ = nextPlace_;
@@ -964,6 +986,7 @@ void Riding::Show() {
   state_.board.x = Rotated(b_.at.x, b_.at.y, Radians(45.0f) * lean);
   state_.board.z = Rotated(b_.at.z, b_.at.y, Radians(45.0f) * lean);
   state_.board.offset = (b_.at.offset + b_.dig * (45.0f * b_.lean.value * abilities_.size)) * kMetres;
+  ShowBones();
   state_.crouch = b_.crouch.value;
   state_.velocity = b_.velocity * kMetres;
   state_.inAir = b_.motion == Motion::Air || (b_.motion == Motion::Crash && !b_.crashGround);
@@ -1001,8 +1024,10 @@ class Ssx3Style final : public online::Style {
 public:
   const char* GameId() const override { return "ssx3"; }
   double StepSeconds() const override { return 1.0 / 60.0; }
-  std::unique_ptr<online::Rider> NewRider(const online::Ground& ground, Vec3 start, Vec3 direction) const override {
-    return std::make_unique<Riding>(ground, start, direction);
+  std::unique_ptr<online::Rider> NewRider(const online::Ground& ground, std::shared_ptr<const online::Moves> moves, Vec3 start, Vec3 direction) const override {
+    // Moves of this game are RiderMoves: its content makes no others.
+    const bool ours = moves && std::string_view(moves->GameId()) == GameId();
+    return std::make_unique<Riding>(ground, ours ? std::static_pointer_cast<const RiderMoves>(std::move(moves)) : nullptr, start, direction);
   }
 };
 

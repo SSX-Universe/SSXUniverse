@@ -242,6 +242,10 @@ bool CourseRenderer::SetCourse(const Course& course) {
   motions_ = course.motions;
   cables_ = course.cables;
   cloths_ = course.cloths;
+  looks_.clear();
+  lit_.clear();
+  figures_.clear();
+  riderLightAreas_ = course.riderLight;
   gusts_ = course.gusts;
   for (const Image& image : course.textures) {
     textures_.push_back({MakeTexture(image, true, "course texture"), MipLevels(image) > 1});
@@ -264,6 +268,36 @@ bool CourseRenderer::SetCourse(const Course& course) {
   return true;
 }
 
+i32 CourseRenderer::AddFigure(const Figure& figure) {
+  std::string error;
+  if (!ValidFigure(figure, &error)) {
+    log::Error("A rider can't be drawn: {}", error);
+    return -1;
+  }
+  const i32 firstTexture = static_cast<i32>(textures_.size());
+  for (const Image& image : figure.textures) {
+    textures_.push_back({MakeTexture(image, true, "rider texture"), MipLevels(image) > 1});
+    textureHandles_.push_back(textures_.back().handle);
+  }
+  Looks looks{figure, {}};
+  looks.figure.textures = {};
+  for (const FigurePart& part : figure.parts) {
+    looks.materials.push_back(static_cast<u32>(materials_.size()));
+    CourseMaterial material{.texture = part.texture >= 0 ? firstTexture + part.texture : -1};
+    // See-through hair and the like: first what is nearly solid, which hides what is behind it, then the rest over that.
+    if (part.seeThrough) {
+      material.blend = CourseBlend::Cutout;
+      material.alphaCutoff = 0.6f;
+      materials_.push_back(material);
+      material.blend = CourseBlend::Alpha;
+      material.alphaCutoff = 0.02f;
+    }
+    materials_.push_back(material);
+  }
+  looks_.push_back(std::move(looks));
+  return static_cast<i32>(looks_.size() - 1);
+}
+
 void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const Rect& area, double time, float dt) {
   for (Mesh* mesh : {&world_, &sky_}) {
     if (mesh->vertexData.empty()) continue;
@@ -281,7 +315,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
   EvaluateMotions(motions_, paths_, time, placements_);
   MakeCloths();
   MakeCables(view);
-  MakeFigures();
+  MakeFigures(view.position, dt);
   UploadChanging(cl, clothShapes_, "course cloths");
 
   picture_->Resize(static_cast<u32>(std::max(area.w, 1.0f)), static_cast<u32>(std::max(area.h, 1.0f)));
@@ -394,37 +428,73 @@ void CourseRenderer::MakeCables(const CameraView& view) {
   }
 }
 
-// A stand-in rider: a board with boxes for a body, sideways on it as snowboarders stand.
-void CourseRenderer::MakeFigures() {
-  for (const CourseFigure& figure : figures_) {
-    const u32 firstIndex = static_cast<u32>(clothShapes_.indexData.size());
-    const auto box = [&](Vec3 middle, Vec3 half, std::array<u8, 3> colour) {
-      const Vec3 axes[3] = {{half.x, 0, 0}, {0, half.y, 0}, {0, 0, half.z}};
-      for (size_t axis = 0; axis < 3; ++axis) {
-        for (const float way : {-1.0f, 1.0f}) {
-          const Vec3 out = axes[axis] * way, side = axes[(axis + 1) % 3], up = axes[(axis + 2) % 3] * way;
-          // Lit from above, as there is no real light on it yet.
-          const float light = axis == 2 ? (way > 0.0f ? 1.0f : 0.45f) : axis == 1 ? 0.65f : 0.8f;
-          CourseVertex v;
-          for (size_t c = 0; c < 3; ++c) v.colour[c] = static_cast<u8>(static_cast<float>(colour[c]) * light);
-          const u32 first = static_cast<u32>(clothShapes_.vertexData.size());
-          for (const Vec3 corner : {out - side - up, out + side - up, out - side + up, out + side + up}) {
-            v.position = figure.board.Point(middle + corner);
-            clothShapes_.vertexData.push_back(v);
-          }
-          for (const u32 corner : {0u, 1u, 2u, 2u, 1u, 3u}) clothShapes_.indexData.push_back(first + corner);
-        }
+void CourseRenderer::MakeFigures(Vec3 eye, float dt) {
+  freshSeeThrough_.clear();
+  const size_t known = std::min(lit_.size(), figures_.size());
+  lit_.resize(figures_.size());
+  for (size_t i = 0; i < figures_.size(); ++i) {
+    const CourseFigure& figure = figures_[i];
+    if (figure.figure < 0 || static_cast<size_t>(figure.figure) >= looks_.size() || figure.bones.empty()) {
+      MakePlainFigure(figure);
+      continue;
+    }
+    const Looks& looks = looks_[static_cast<size_t>(figure.figure)];
+    const Vec3 middle = figure.bones[0].offset;
+    Lit& lit = lit_[i];
+    Approach(riderLightAreas_, middle, i >= known, dt, lit.light, [](CourseRiderLight& now, const CourseRiderLight& to, auto step) {
+      for (size_t t = 0; t < now.sun.terms.size(); ++t) step(now.sun.terms[t], to.sun.terms[t]), step(now.shade.terms[t], to.shade.terms[t]);
+      step(now.rim, to.rim);
+    });
+    constexpr float kSunRate = 8.0f;  // a second: in and out of small shadows without a flicker
+    lit.sun = i >= known ? figure.sun : lit.sun + (figure.sun - lit.sun) * (1.0f - std::exp(-kSunRate * dt));
+    LightAround light;
+    for (size_t t = 0; t < light.terms.size(); ++t) light.terms[t] = lit.light.shade.terms[t] * (1.0f - lit.sun) + lit.light.sun.terms[t] * lit.sun;
+
+    const u32 firstVertex = static_cast<u32>(clothShapes_.vertexData.size()), firstIndex = static_cast<u32>(clothShapes_.indexData.size());
+    clothShapes_.vertexData.resize(firstVertex + looks.figure.vertices.size());
+    PoseFigure(looks.figure, figure.bones, light, lit.light.rim, eye, clothShapes_.vertexData.data() + firstVertex);
+    for (const u32 index : looks.figure.indices) clothShapes_.indexData.push_back(firstVertex + index);
+    for (size_t p = 0; p < looks.figure.parts.size(); ++p) {
+      const FigurePart& part = looks.figure.parts[p];
+      const Draws draw{looks.materials[p], firstIndex + part.firstIndex, part.indexCount, middle, -1, true};
+      freshDraws_.push_back(draw);
+      if (part.seeThrough) {
+        freshSeeThrough_.push_back(draw);
+        ++freshSeeThrough_.back().material;
       }
-    };
-    const float down = 1.0f - 0.4f * std::clamp(figure.crouch, 0.0f, 1.0f);  // how tall they stand
-    const std::array<u8, 3> board{128, 70, 10}, trousers{24, 28, 40}, jacket{20, 70, 128}, skin{118, 92, 74};
-    box({0, 0, 0.03f}, {0.14f, 0.78f, 0.015f}, board);
-    for (const float foot : {-0.24f, 0.24f}) box({0, foot, 0.05f + 0.38f * down}, {0.08f, 0.08f, 0.38f * down}, trousers);
-    box({0, 0, (0.8f + 0.3f) * down}, {0.12f, 0.2f, 0.32f * down}, jacket);
-    for (const float arm : {-0.34f, 0.34f}) box({0.05f, arm, 1.2f * down}, {0.06f, 0.16f, 0.06f}, jacket);
-    box({0, 0, 1.42f * down + 0.13f}, {0.1f, 0.1f, 0.12f}, skin);
-    freshDraws_.push_back({plain_, firstIndex, static_cast<u32>(clothShapes_.indexData.size()) - firstIndex, {}, -1, true});
+    }
   }
+}
+
+// A stand-in rider: a board with boxes for a body, sideways on it as snowboarders stand.
+void CourseRenderer::MakePlainFigure(const CourseFigure& figure) {
+  const u32 firstIndex = static_cast<u32>(clothShapes_.indexData.size());
+  const auto box = [&](Vec3 middle, Vec3 half, std::array<u8, 3> colour) {
+    const Vec3 axes[3] = {{half.x, 0, 0}, {0, half.y, 0}, {0, 0, half.z}};
+    for (size_t axis = 0; axis < 3; ++axis) {
+      for (const float way : {-1.0f, 1.0f}) {
+        const Vec3 out = axes[axis] * way, side = axes[(axis + 1) % 3], up = axes[(axis + 2) % 3] * way;
+        // Lit from above, as there is no real light on it yet.
+        const float light = axis == 2 ? (way > 0.0f ? 1.0f : 0.45f) : axis == 1 ? 0.65f : 0.8f;
+        CourseVertex v;
+        for (size_t c = 0; c < 3; ++c) v.colour[c] = static_cast<u8>(static_cast<float>(colour[c]) * light);
+        const u32 first = static_cast<u32>(clothShapes_.vertexData.size());
+        for (const Vec3 corner : {out - side - up, out + side - up, out - side + up, out + side + up}) {
+          v.position = figure.board.Point(middle + corner);
+          clothShapes_.vertexData.push_back(v);
+        }
+        for (const u32 corner : {0u, 1u, 2u, 2u, 1u, 3u}) clothShapes_.indexData.push_back(first + corner);
+      }
+    }
+  };
+  const float down = 1.0f - 0.4f * std::clamp(figure.crouch, 0.0f, 1.0f);  // how tall they stand
+  const std::array<u8, 3> board{128, 70, 10}, trousers{24, 28, 40}, jacket{20, 70, 128}, skin{118, 92, 74};
+  box({0, 0, 0.03f}, {0.14f, 0.78f, 0.015f}, board);
+  for (const float foot : {-0.24f, 0.24f}) box({0, foot, 0.05f + 0.38f * down}, {0.08f, 0.08f, 0.38f * down}, trousers);
+  box({0, 0, (0.8f + 0.3f) * down}, {0.12f, 0.2f, 0.32f * down}, jacket);
+  for (const float arm : {-0.34f, 0.34f}) box({0.05f, arm, 1.2f * down}, {0.06f, 0.16f, 0.06f}, jacket);
+  box({0, 0, 1.42f * down + 0.13f}, {0.1f, 0.1f, 0.12f}, skin);
+  freshDraws_.push_back({plain_, firstIndex, static_cast<u32>(clothShapes_.indexData.size()) - firstIndex, {}, -1, true});
 }
 
 void CourseRenderer::UploadChanging(rhi::CommandList& cl, Changing& shapes, const char* name) {
@@ -523,6 +593,7 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
         const Vec3 middle = clothShapes_.vertexData[i * kClothColumns * kClothRows + kClothColumns * kClothRows / 2].position;
         sorted_.push_back({cloths_[i].material, static_cast<u32>(i) * kClothIndices, kClothIndices, middle, -1, true});
       }
+      sorted_.insert(sorted_.end(), freshSeeThrough_.begin(), freshSeeThrough_.end());
       const Vec3 forward = view.Forward();
       std::stable_sort(sorted_.begin(), sorted_.end(),
                        [&](const Draws& a, const Draws& b) { return Dot(a.centre, forward) > Dot(b.centre, forward); });

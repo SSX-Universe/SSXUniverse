@@ -28,6 +28,7 @@ struct LobbyMap {
 struct LobbyCharacter {
   std::string name;
   std::string image;
+  std::string contentId = {};  // what SSX Online loads them by ("<game>/rider/<name>"); empty if it can't yet
   bool operator==(const LobbyCharacter&) const = default;
 };
 
@@ -134,6 +135,7 @@ public:
   const LobbySeat& Seat(int i) const { return seats_[static_cast<size_t>(i)]; }
   // A seat's character, and the game (or "Custom") it comes from; empty if none.
   std::string CharacterName(int seat) const;
+  std::string CharacterContentId(int seat) const;  // empty if SSX Online can't load them
   std::string CharacterSourceName(int seat) const;
   int PlayerCount() const;
   // Devices the app should claim for guests (InputMapper::SetClaimedSources).

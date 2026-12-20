@@ -256,6 +256,13 @@ std::string EventLobbyScreen::CharacterName(int seat) const {
   return (*names)[static_cast<size_t>(choice.index)].name;
 }
 
+std::string EventLobbyScreen::CharacterContentId(int seat) const {
+  const CharacterChoice& choice = seats_[static_cast<size_t>(seat)].character;
+  const std::vector<LobbyCharacter>* names = TabCharacters(choice.tab);
+  if (!names || choice.index < 0 || choice.index >= static_cast<int>(names->size())) return {};
+  return (*names)[static_cast<size_t>(choice.index)].contentId;
+}
+
 std::string EventLobbyScreen::CharacterImage(int seat) const {
   const CharacterChoice& choice = seats_[static_cast<size_t>(seat)].character;
   const std::vector<LobbyCharacter>* names = TabCharacters(choice.tab);

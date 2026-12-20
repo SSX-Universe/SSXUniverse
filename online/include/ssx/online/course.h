@@ -9,6 +9,7 @@
 #include "ssx/online/vec3.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -27,7 +28,8 @@ struct CourseVertex {
   Vec2 uv;
   Vec2 lightUv;                                             // in the material's light map
   u8 colour[4] = {kLightOne, kLightOne, kLightOne, kLightOne};  // r, g, b, a: baked light, kLightOne = 1.0
-  u8 normal[4] = {128, 128, 255, 0};  // 0 to 255 for -1 to 1; only for surfaces that reflect
+  // 0 to 255 for -1 to 1, only for surfaces that reflect; the last is light added on top, 255 for 1.0.
+  u8 normal[4] = {128, 128, 255, 0};
 };
 
 void SetNormal(CourseVertex& vertex, Vec3 normal);
@@ -100,6 +102,24 @@ struct CourseAreas {
   }
 };
 
+// Light from all around on something that moves, by which way its surface faces: a constant, then what the squares and the
+// products of the normal's parts, and the parts themselves, add to it.
+struct LightAround {
+  std::array<Vec3, 10> terms{Vec3{0.62f, 0.62f, 0.62f}, {}, {}, {}, {}, {}, {}, {}, {}, {0.3f, 0.3f, 0.3f}};
+
+  Vec3 At(Vec3 n) const {
+    return terms[0] + terms[1] * (n.x * n.x) + terms[2] * (n.y * n.y) + terms[3] * (n.z * n.z) + terms[4] * (n.x * n.y) + terms[5] * (n.x * n.z) +
+           terms[6] * (n.y * n.z) + terms[7] * n.x + terms[8] * n.y + terms[9] * n.z;
+  }
+};
+
+// The light on riders: out in the sun and in the shade, and how much their edges glow.
+struct CourseRiderLight {
+  LightAround sun, shade;
+  float rim = 0.5f;
+  float blendRate = 1.5f;
+};
+
 // Haze that thickens with distance. Nothing at `nearDistance`; thickest from `farDistance` on.
 struct CourseFog {
   Vec3 colour;            // r, g, b, 0 to 1
@@ -160,6 +180,7 @@ struct Course {
   CourseAreas<CourseSun> sun;
   CourseAreas<CourseSnowfall> snowfall;
   CourseAreas<CourseGlitter> glitter;
+  CourseAreas<CourseRiderLight> riderLight;
   Vec3 start;           // where riders set off
   Vec3 startDirection;  // and which way (unit length)
 };

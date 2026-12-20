@@ -27,7 +27,7 @@ struct Line {
   int tick = 0, rider = 0, motion = 0, control = 0;
   Riding::Body body;
   Abilities abilities;
-  Riding::Pose pose;
+  Riding::Balls pose;
   float spin = 0.0f, speedBoost = 0.0f, pace = 1.0f;
 };
 
@@ -87,7 +87,7 @@ bool CheckRide(const online::Ground& ground, const std::string& path) {
   // Steps on which a rider begins to bump into something or to crash, there and here.
   int both = 0, onlyThere = 0, onlyHere = 0, sameWay = 0;
   for (const auto& [number, lines] : riders) {
-    Riding riding(ground, {}, {1, 0, 0});
+    Riding riding(ground, nullptr, {}, {1, 0, 0});
     const auto set = [&](const Line& from) {
       riding.SetAbilities(from.abilities);
       Riding::Body body = from.body;

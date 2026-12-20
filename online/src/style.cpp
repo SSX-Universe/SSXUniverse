@@ -4,16 +4,27 @@
 
 namespace ssx::online {
 
+namespace {
+
+Placement Between(const Placement& from, const Placement& to, float part) {
+  const auto mix = [part](Vec3 a, Vec3 b) { return a * (1.0f - part) + b * part; };
+  const float size = Length(to.y);
+  Vec3 y = Normalised(mix(from.y, to.y)), x = Normalised(Cross(y, mix(from.z, to.z)));
+  // Turned right round within a step: there is nothing in between.
+  if (!(Length(y) > 0.5f) || !(Length(x) > 0.5f)) return {to.x, to.y, to.z, mix(from.offset, to.offset)};
+  return {x * size, y * size, Cross(x, y) * size, mix(from.offset, to.offset)};
+}
+
+}  // namespace
+
 RiderState Between(const RiderState& from, const RiderState& to, float part) {
   const auto mix = [part](auto a, auto b) { return a * (1.0f - part) + b * part; };
   RiderState s = to;
   if (Length(to.board.offset - from.board.offset) > 20.0f) return s;  // put somewhere else, not moved there
-  s.board.offset = mix(from.board.offset, to.board.offset);
-  s.board.y = Normalised(mix(from.board.y, to.board.y));
-  s.board.x = Normalised(Cross(s.board.y, mix(from.board.z, to.board.z)));
-  // Turned right round within a step: there is nothing in between.
-  if (!(Length(s.board.y) > 0.5f) || !(Length(s.board.x) > 0.5f)) s.board.x = to.board.x, s.board.y = to.board.y;
-  s.board.z = Cross(s.board.x, s.board.y);
+  s.board = Between(from.board, to.board, part);
+  if (from.bones.size() == to.bones.size()) {
+    for (size_t i = 0; i < s.bones.size(); ++i) s.bones[i] = Between(from.bones[i], to.bones[i], part);
+  }
   s.crouch = mix(from.crouch, to.crouch);
   s.down = mix(from.down, to.down);
   s.tumble = mix(from.tumble, to.tumble);

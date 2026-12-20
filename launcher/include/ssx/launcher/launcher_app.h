@@ -16,7 +16,7 @@ namespace ssx::launcher {
 
 // BrowseForImage: the player asked to pick a disc image; the app opens the system file
 // dialog and passes the result to OnFileChosen (or calls OnFilePickerUnavailable).
-// StartEvent: an SSX Online event on AppResult::courseId.
+// StartEvent: an SSX Online event on AppResult::courseId, ridden as characterId.
 enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
@@ -38,6 +38,7 @@ struct AppResult {
   AppAction action = AppAction::None;
   int entryIndex = -1;
   std::string courseId = {};  // StartEvent
+  std::string characterId = {};  // StartEvent: empty for whoever the event's game has for that
 };
 
 // The whole launcher: the main screen, the settings screen, install dialogs and the shared

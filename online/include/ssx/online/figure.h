@@ -1,0 +1,64 @@
+#pragma once
+
+#include "ssx/core/image.h"
+#include "ssx/core/math.h"
+#include "ssx/online/course.h"
+#include "ssx/online/placement.h"
+
+#include <array>
+#include <memory>
+#include <span>
+#include <string>
+#include <vector>
+
+// Somebody on the course, in the engine's own terms: a skin over bones. Where the bones are is up to the style of play,
+// which also knows how to move them.
+namespace ssx::online {
+
+struct FigureVertex {
+  Vec3 position;  // as the figure is modelled, in metres
+  Vec3 normal;
+  Vec2 uv;
+  std::array<u8, 3> bones{};  // up to three bones pull it along, by these shares, which add up to 1
+  std::array<float, 3> shares{1.0f, 0.0f, 0.0f};
+};
+
+// Triangles of one texture. Both sides are drawn.
+struct FigurePart {
+  i32 texture = -1;  // in Figure::textures, or -1 for plain white
+  bool seeThrough = false;
+  u32 firstIndex = 0;
+  u32 indexCount = 0;
+};
+
+struct Figure {
+  std::vector<Placement> intoBones;  // for each bone, from the space the figure is modelled in to the bone's own
+  std::vector<FigureVertex> vertices;
+  std::vector<u32> indices;
+  std::vector<FigurePart> parts;
+  std::vector<Image> textures;  // at half their brightness, as kLightOne has it
+};
+
+// How a game's characters move: its animations, for its own style of play, which is the only one that can look inside.
+class Moves {
+public:
+  virtual ~Moves() = default;
+  virtual const char* GameId() const = 0;
+};
+
+// A character as a game's content brings them.
+struct Character {
+  std::string id;    // "<game>/rider/<name>"
+  std::string name;  // for the player
+  Figure figure;
+  std::shared_ptr<const Moves> moves;
+};
+
+// Checks every index in a figure. Content comes from files, so nothing is drawn without this.
+bool ValidFigure(const Figure& figure, std::string* error);
+
+// The figure's skin with its bones at `bones` on the course, lit by `light`, as seen from `eye`. `rim` is how bright its
+// edges glow. `out` gets one vertex for each of the figure's.
+void PoseFigure(const Figure& figure, std::span<const Placement> bones, const LightAround& light, float rim, Vec3 eye, CourseVertex* out);
+
+}  // namespace ssx::online

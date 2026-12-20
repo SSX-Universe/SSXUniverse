@@ -1,10 +1,12 @@
 #pragma once
 
+#include "ssx/online/figure.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/online/ground.h"
 #include "ssx/online/placement.h"
 
 #include <memory>
+#include <vector>
 
 namespace ssx::online {
 
@@ -19,6 +21,7 @@ struct RideInput {
 
 // How a rider is right now: all that is needed to draw them.
 struct RiderState {
+  std::vector<Placement> bones;  // of their figure; none if they have none, and then only the board is known
   Placement board;       // x its right side, y its front, z up off it
   float crouch = 0.0f;   // 0 to 1
   Vec3 velocity;         // m/s
@@ -44,8 +47,9 @@ public:
   virtual ~Style() = default;
   virtual const char* GameId() const = 0;
   virtual double StepSeconds() const = 0;
-  // `ground` must outlive the rider.
-  virtual std::unique_ptr<Rider> NewRider(const Ground& ground, Vec3 start, Vec3 direction) const = 0;
+  // `moves` is the rider's character's, from this same game, or null for a rider without a figure. `ground` must outlive
+  // the rider.
+  virtual std::unique_ptr<Rider> NewRider(const Ground& ground, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const = 0;
 };
 
 // Between two states, for a picture taken between two steps.

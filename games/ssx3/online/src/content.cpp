@@ -14,6 +14,7 @@
 #include "ssx/games/ssx3/online/content.h"
 
 #include "bytes.h"
+#include "riders.h"
 #include "scripts.h"
 #include "solids.h"
 #include "ssx/core/log.h"
@@ -46,7 +47,8 @@ constexpr float kMetres = 0.01f;  // the game's unit is a centimetre
 constexpr float kTicksPerSecond = 60.0f;
 constexpr float kMostGlitter = 4.0f;   // glints in the snow: the most a course asks for, which ours are a part of
 constexpr float kHalfScreen = 224.0f;  // half the height of its picture, which its flat sizes are measured on
-constexpr std::string_view kCoursePrefix = "ssx3/course/";
+constexpr std::string_view kCoursePrefix = "ssx3/course/", kRiderPrefix = "ssx3/rider/";
+constexpr std::string_view kUsualRider = "zoe";
 
 // A matrix as the game keeps it: a point is a row vector, so the last row moves it. The offset comes out in metres.
 Placement ReadPlacement(const Bytes& d, size_t at) { return {d.V3(at), d.V3(at + 16), d.V3(at + 32), d.V3(at + 48) * kMetres}; }
@@ -164,6 +166,17 @@ private:
 // same number of steps, so neighbours meet without gaps.
 constexpr u32 kPatchSteps = 12;
 
+// How much light a spot of a light map lets through, 0 to 1 as riders take it: from a tenth lit to not quite half is all the
+// way from shade to sun (cRenderStateMan::calculatePatchColour and calculateIrradianceBlend, for snow of the usual colour).
+float SunThrough(const Image& map, Vec2 at) {
+  constexpr float kSnow = 0.45f, kShade = 0.1f, kSun = 0.45f, kCurve = 0.6f;
+  const auto pixel = [](float v, u32 size) { return std::min(static_cast<u32>(std::clamp(v, 0.0f, 1.0f) * static_cast<float>(size)), size - 1); };
+  const u8* p = &map.rgba[(size_t{pixel(at.y, map.height)} * map.width + pixel(at.x, map.width)) * 4];
+  const float taken = (static_cast<float>(p[0]) * 0.299f + static_cast<float>(p[1]) * 0.587f + static_cast<float>(p[2]) * 0.114f) / 255.0f;
+  const float lit = std::max(1.0f - taken / kSnow, 0.0f) * static_cast<float>(p[3]) / static_cast<float>(kLightOne);
+  return std::pow(std::clamp((lit - kShade) / (kSun - kShade), 0.0f, 1.0f), kCurve);
+}
+
 void AddPatch(const std::vector<u8>& data, const TextureList& textures, const TextureList& lightMaps, i32 glint, Course& course) {
   const Bytes d(data);
   if (d.Size() < 0x1A8) return;
@@ -192,6 +205,13 @@ void AddPatch(const std::vector<u8>& data, const TextureList& textures, const Te
     for (size_t i = 0; i < 16; ++i) ground.c[i] = rows[i] * kMetres;
     // The kinds are the game's own list (eSurfaceType), which the online engine's follows; anything else is snow.
     if (surface < static_cast<u32>(online::GroundKind::Count)) ground.kind = static_cast<online::GroundKind>(surface);
+    if (material.lightMap >= 0) {
+      const Image& map = course.lightMaps[static_cast<size_t>(material.lightMap)];
+      for (size_t i = 0; i < ground.sun.size() && !map.Empty(); ++i) {
+        const float u = (static_cast<float>(i % 4) + 0.5f) / 4.0f, v = (static_cast<float>(i / 4) + 0.5f) / 4.0f;
+        ground.sun[i] = static_cast<u8>(SunThrough(map, Vec2(lightStart.x + lightSize.x * u, lightStart.y + lightSize.y * v)) * 255.0f);
+      }
+    }
     course.ground.push_back(ground);
   }
 
@@ -973,7 +993,7 @@ bool ReadPath(const std::vector<u8>& data, online::CoursePath& out) {
 
 // The world painter's layers: for each kind of setting, areas of the course seen from above, kept in a quadtree over
 // 32768 x 32768 cells. A layer is turned into a plain grid, fine enough that an edge is at most a few metres off.
-enum class PaintLayer : u32 { Fog = 5, Glow = 6, Tint = 7, Sun = 9, Surface = 10, Weather = 12 };
+enum class PaintLayer : u32 { Fog = 5, Glow = 6, Tint = 7, Sun = 9, Surface = 10, Lighting = 11, Weather = 12 };
 
 // The console's 8-bit strengths, 128 for 1.0, as the game rounds them.
 float Strength(float value, float parts = 1.0f) { return std::floor(value * 127.5f / parts) * parts / 128.0f; }
@@ -1027,9 +1047,8 @@ bool ReadLayer(const Bytes& d, PaintLayer kind, size_t settingBytes, PaintedLaye
 
 // `read` makes a setting from where its own values start. Places nobody painted get `unpainted`, at once, as does all of
 // a course without the layer.
-template <class T>
-void ReadAreas(const std::vector<u8>& data, PaintLayer kind, size_t valueBytes, online::CourseAreas<T>& out, T (*read)(const Bytes&, size_t),
-               T unpainted = {}) {
+template <class T, class Read>
+void ReadAreas(const std::vector<u8>& data, PaintLayer kind, size_t valueBytes, online::CourseAreas<T>& out, const Read& read, T unpainted = {}) {
   unpainted.blendRate = 1000.0f;
   const Bytes d(data);
   PaintedLayer layer;
@@ -1131,7 +1150,44 @@ online::CourseSnowfall WeatherSetting(const Bytes& d, size_t at) {
 
 online::CourseGlitter GlitterSetting(const Bytes& d, size_t at) { return {.part = std::clamp(d.F32(at) / kMostGlitter, 0.0f, 1.0f)}; }
 
-void ReadPainter(const std::vector<u8>& data, EffectTextures& effects, Course& course) {
+// The game's lighting sets (render/irradiance.cpp, cIrradianceDataBase): their names, then ten rows of red, green, blue and
+// an unused number for each.
+class LightSets {
+public:
+  explicit LightSets(const std::string& filesDir) { platform::ReadFile(platform::JoinPath(filesDir, "DATA/WORLDS/IRR.DAT"), data_); }
+
+  // An unknown name gives the first one, as it does there.
+  online::LightAround Find(const Bytes& from, size_t nameAt) const {
+    online::LightAround light;
+    const Bytes d(data_);
+    constexpr size_t kName = 8, kSet = 160;
+    const size_t count = d.U32(0);
+    if (count == 0 || count > d.Size() / kSet || !d.Has(4, count * (kName + kSet))) return light;
+    size_t pick = 0;
+    for (size_t i = 0; i < count && pick == 0; ++i) {
+      bool same = true;
+      for (size_t k = 0; k < kName && same; ++k) {
+        const u8 a = d.U8(4 + i * kName + k);
+        same = a == from.U8(nameAt + k);
+        if (a == 0) break;
+      }
+      if (same) pick = i;
+    }
+    for (size_t row = 0; row < light.terms.size(); ++row) light.terms[row] = d.V3(4 + count * kName + pick * kSet + row * 16);
+    return light;
+  }
+
+private:
+  std::vector<u8> data_;
+};
+
+void ReadPainter(const std::vector<u8>& data, const LightSets& lights, EffectTextures& effects, Course& course) {
+  // How riders are lit: the names of the sets for light and shade (and for tunnels and objects, which aren't used), then how
+  // strong the light and the glow at the edges are (cRenderStateMan::update, cRider::SetRiderLights).
+  ReadAreas(data, PaintLayer::Lighting, 40, course.riderLight, [&](const Bytes& d, size_t at) {
+    constexpr float kRim = 0.75f;
+    return online::CourseRiderLight{.sun = lights.Find(d, at), .shade = lights.Find(d, at + 8), .rim = std::clamp(d.F32(at + 36), 0.0f, 2.0f) * kRim};
+  });
   ReadAreas(data, PaintLayer::Fog, 24, course.fog, &FogSetting);
   ReadAreas(data, PaintLayer::Glow, 28, course.glow, &GlowSetting);
   ReadAreas(data, PaintLayer::Tint, 24, course.tint, &TintSetting);
@@ -1225,6 +1281,7 @@ public:
     // Each peak has one sky, named by the letter its courses start with.
     if (!world.ReadSection(std::string(code.substr(0, 1)) + "SKY", sky, error)) return false;
     EffectTextures effects(filesDir_);
+    const LightSets lights(filesDir_);
     Build(resources, false, effects, out);
     Build(sky, true, effects, out);
     if (code.substr(1).starts_with("HP")) {  // cRider::isOnHalfPipeCourse
@@ -1234,7 +1291,7 @@ public:
     // The course's own section has the start and the painted areas; the stretches beside it have theirs.
     for (const WorldResource& r : resources) {
       if (r.type == WorldResourceType::Instance || r.type == WorldResourceType::Patch) continue;
-      if (r.type == WorldResourceType::WorldPainter && SectionName(world, r.id) == code) ReadPainter(r.data, effects, out);
+      if (r.type == WorldResourceType::WorldPainter && SectionName(world, r.id) == code) ReadPainter(r.data, lights, effects, out);
       // Its first path file; the others are for races down the whole peak.
       if (r.type == WorldResourceType::Paths && SectionName(world, r.id) == code && (r.id >> 8) == 0) ReadStart(r.data, out);
     }
@@ -1244,6 +1301,17 @@ public:
       out.startDirection = {1.0f, 0.0f, 0.0f};
     }
     return online::ValidCourse(out, error);
+  }
+
+  bool LoadCharacter(std::string_view id, online::Character& out, std::string* error) const override {
+    if (!id.empty() && !id.starts_with(kRiderPrefix)) {
+      if (error) *error = std::format("SSX 3 has no rider {}", id);
+      return false;
+    }
+    const std::string_view key = id.empty() ? kUsualRider : id.substr(kRiderPrefix.size());
+    out = {};
+    out.id = std::string(kRiderPrefix) + std::string(key);
+    return LoadRider(filesDir_, key, out, error);
   }
 
 private:
@@ -1314,6 +1382,7 @@ private:
 }  // namespace
 
 std::string OnlineCourseId(std::string_view code) { return std::string(kCoursePrefix) + std::string(code); }
+std::string OnlineRiderId(std::string_view key) { return std::string(kRiderPrefix) + std::string(key); }
 
 std::unique_ptr<online::Content> MakeOnlineContent(std::string filesDir) {
   return std::make_unique<OnlineContent>(std::move(filesDir));

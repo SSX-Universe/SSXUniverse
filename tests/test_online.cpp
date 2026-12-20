@@ -229,7 +229,7 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   course.puffs = {{.texture = 0, .place = {30, 0, 0}, .radius = 5}};
   course.emitters = {{.textures = {0, 0}, .texturesPerSecond = 5, .count = 20, .trail = 3, .trailStep = 0.1f, .place = {20, 0, 0}, .velocity = {0, 0, 4}}};
   CHECK(renderer.SetCourse(course));  // another in its place
-  const CourseFigure figure{{.offset = {0, 0, 1}}, 0.5f};
+  const CourseFigure figure{.board = {.offset = {0, 0, 1}}, .crouch = 0.5f};
   renderer.SetFigures({&figure, 1});
   frame();
   course.materials.clear();
@@ -640,7 +640,7 @@ SSX_TEST(Ssx3RidersHitThings) {
   const auto ride = [&](const CourseSolid& thing, int steps, auto&& see) {
     const std::vector<SolidShape> shapes{TriangleBox({1, 20, 8})};
     const Ground ground(slope, shapes, {&thing, 1});
-    auto rider = style->NewRider(ground, {5, 165, 0}, {1, 0, 0});
+    auto rider = style->NewRider(ground, nullptr, {5, 165, 0}, {1, 0, 0});
     for (int i = 0; i < steps; ++i) {
       rider->Step({.y = 1.0f});
       see(rider->State());
@@ -670,7 +670,7 @@ SSX_TEST(Ssx3RidersRide) {
   const Ground ground(Slope(40, 11, 0.3f));
   const auto style = games::ssx3::MakeOnlineStyle();
   const auto ride = [&](int steps, auto&& input) {
-    auto rider = style->NewRider(ground, {5, 165, 0}, {1, 0, 0});
+    auto rider = style->NewRider(ground, nullptr, {5, 165, 0}, {1, 0, 0});
     for (int i = 0; i < steps; ++i) rider->Step(input(i));
     return rider;
   };
@@ -697,7 +697,7 @@ SSX_TEST(Ssx3RidersRide) {
   // Off the side of the world, and then back on it.
   const auto off = [](int i) { return RideInput{.x = i < 400 ? 1.0f : 0.0f, .boost = true}; };
   bool faded = false, back = false;
-  auto rider = style->NewRider(ground, {5, 8, 0}, {0, -1, 0});
+  auto rider = style->NewRider(ground, nullptr, {5, 8, 0}, {0, -1, 0});
   for (int i = 0; i < 1200; ++i) {
     rider->Step(off(i));
     faded |= rider->State().fade > 0.9f;
@@ -706,7 +706,7 @@ SSX_TEST(Ssx3RidersRide) {
   CHECK(faded && back);
   // Nothing to ride on is no reason to crash.
   const Ground none;
-  auto lost = style->NewRider(none, {}, {});
+  auto lost = style->NewRider(none, nullptr, {}, {});
   for (int i = 0; i < 300; ++i) lost->Step({.x = NAN, .y = 1.0f, .jump = i % 7 == 0});
 }
 
@@ -784,3 +784,273 @@ SSX_TEST(Ssx3CourseRefusesWhatItCannotRead) {
 }
 
 }  // namespace
+
+// --- Riders ---
+
+SSX_TEST(FiguresFollowTheirBones) {
+  Figure figure;
+  figure.intoBones = {{}, {.offset = {0, 0, -1}}};  // the second is a metre up
+  figure.vertices = {{.position = {0, 0, 1}, .normal = {0, 0, 1}, .bones = {1, 0, 0}},
+                     {.position = {1, 0, 0}, .normal = {0, 0, 1}, .bones = {0, 1, 0}, .shares = {0.5f, 0.5f, 0}},
+                     {.position = {0, 1, 0}, .normal = {1, 0, 0}}};
+  figure.indices = {0, 1, 2};
+  figure.parts = {{.seeThrough = true, .indexCount = 3}};
+  CHECK(ValidFigure(figure, nullptr));
+
+  const Placement bones[] = {{.offset = {10, 0, 0}}, {.offset = {20, 0, 5}}};
+  LightAround light;
+  light.terms = {};
+  light.terms[0] = {0.25f, 0.25f, 0.25f};
+  light.terms[9] = {0.5f, 0, 0};  // from above
+  CourseVertex posed[3];
+  PoseFigure(figure, bones, light, 1.0f, {0, 0, 100}, posed);
+  CHECK(Near(posed[0].position.x, 20) && Near(posed[0].position.z, 5));
+  CHECK(Near(posed[1].position.x, 16) && Near(posed[1].position.z, 2));
+  CHECK_EQ(int(posed[0].colour[0]), 191);
+  CHECK_EQ(int(posed[0].colour[1]), 64);
+  CHECK_EQ(int(posed[2].colour[0]), 64);
+  CHECK_EQ(int(posed[0].normal[3]), 0);  // faces the eye
+  CHECK(posed[2].normal[3] > 100);       // edge on
+
+  std::string error;
+  Figure bad = figure;
+  bad.vertices[0].bones[2] = 2;
+  CHECK(!ValidFigure(bad, &error) && !error.empty());
+  bad = figure;
+  bad.indices[0] = 3;
+  CHECK(!ValidFigure(bad, nullptr));
+  bad = figure;
+  bad.parts[0].texture = 0;
+  CHECK(!ValidFigure(bad, nullptr));
+
+  rhi::DeviceDesc desc;
+  desc.backend = rhi::Backend::Null;
+  const auto device = rhi::CreateDevice(desc);
+  CourseRenderer renderer(*device);
+  CHECK(renderer.Init());
+  CHECK(renderer.SetCourse(SmallCourse()));
+  CHECK_EQ(renderer.AddFigure(bad), -1);
+  CHECK_EQ(renderer.AddFigure(figure), 0);
+}
+
+namespace {
+
+// Files in an archive of the kind the game keeps them in.
+std::vector<u8> TestArchive(const std::vector<std::pair<std::string, std::vector<u8>>>& files) {
+  size_t offset = 16;
+  for (const auto& [name, data] : files) offset += 8 + name.size() + 1;
+  Blob big;
+  big.Add({'B', 'I', 'G', 'F'});
+  big.U32BE(8, static_cast<u32>(files.size()));
+  big.U32BE(12, static_cast<u32>(offset));
+  for (const auto& [name, data] : files) {
+    const size_t at = big.bytes.size();
+    big.U32BE(at, static_cast<u32>(offset));
+    big.U32BE(at + 4, static_cast<u32>(data.size()));
+    big.Add({name.begin(), name.end()});
+    big.U8(big.bytes.size(), 0);
+    offset += data.size();
+  }
+  for (const auto& [name, data] : files) big.Add(data);
+  big.U32(4, static_cast<u32>(big.bytes.size()));
+  return big.bytes;
+}
+
+void TestText(Blob& b, size_t at, const std::string& text) {
+  for (size_t i = 0; i <= text.size(); ++i) b.U8(at + i, i < text.size() ? static_cast<u8>(text[i]) : 0u);
+}
+
+// A model of one triangle on its first bone, with that bone and maybe one that hangs from it.
+std::vector<u8> TestRiderModel(u32 part, const std::string& bone, const std::string& child) {
+  Blob d;
+  TestText(d, 0, "suit");
+  const size_t bones = 0x20, groups = 0xC0, tracks = 0xE0, keys = 0xF0, refs = 0x100, ids = 0x110, weights = 0x120, parts = 0x130, packets = 0x140;
+  const size_t count = child.empty() ? 1 : 2;
+  for (size_t i = 0; i < count; ++i) {
+    const size_t at = bones + i * 0x50;
+    TestText(d, at, i == 0 ? bone : child);
+    d.U16(at + 16, i == 0 ? 0xFFFF : part);
+    d.U16(at + 18, i == 0 ? 0xFFFF : 0);
+    d.U16(at + 20, i == 0 ? 3 : 0);  // an animation moves and turns the first
+    for (u32 k = 0; k < 4; ++k) d.U8(at + 24 + k, k);
+    d.V3(at + 32, 0, 0, i == 0 ? 0.0f : 10.0f);
+    d.F32(at + 60, 1);
+    d.V3(at + 64, 1, 1, 1);
+  }
+  d.U32(groups, 1);
+  d.U32(groups + 12, 1);
+  d.U32(groups + 16, static_cast<u32>(tracks));
+  d.U32(tracks, static_cast<u32>(keys));
+  d.U32(tracks + 4, 1);
+  d.U32(keys, static_cast<u32>(packets));
+  d.U32(refs, 1);
+  d.U32(refs + 4, static_cast<u32>(ids));
+  d.U32(weights, 1);
+  d.U32(weights + 4, static_cast<u32>(parts));
+  d.U16(parts, 100);
+  d.U8(parts + 3, part);
+  // One transfer: the header, then texture places, normals and positions, then go.
+  Blob p(16);
+  const auto unpack = [&](u32 command, u32 address, u32 number) { p.U32(p.bytes.size(), command << 24 | number << 16 | address); };
+  unpack(0x6C, 0, 3);
+  const size_t head = p.bytes.size();
+  p.Grow(head + 48);
+  p.U32(head + 16, 1);
+  p.U32(head + 28, 3);
+  p.U32(head + 32, 3);
+  unpack(0x6D, 1, 3);
+  for (int i = 0; i < 3; ++i) {
+    const size_t at = p.bytes.size();
+    p.U16(at, i == 1 ? 4096 : 0);
+    p.U16(at + 4, 0x11);
+    p.Grow(at + 8);
+  }
+  unpack(0x69, 2, 3);
+  for (int i = 0; i < 3; ++i) {
+    const size_t at = p.bytes.size();
+    p.U16(at + 4, 32767);
+  }
+  p.Align(4);
+  unpack(0x68, 3, 3);
+  for (int i = 0; i < 3; ++i) p.V3(p.bytes.size(), i == 1 ? 50.0f : 0.0f, i == 2 ? 50.0f : 0.0f, 0);
+  p.U32(p.bytes.size(), 0x14u << 24);
+  p.Align(16);
+  p.U32(0, 7u << 28 | static_cast<u32>(p.bytes.size() / 16 - 1));
+  d.Grow(packets);
+  d.Add(p.bytes);
+
+  Blob m(12 + 0x60);
+  m.U16(4, 1);
+  m.U16(6, 12);
+  m.U32(8, 12 + 0x60);
+  TestText(m, 12, "piece_H");
+  const size_t h = 12;
+  m.U32(h + 0x14, static_cast<u32>(d.bytes.size()));
+  m.U32(h + 0x18, static_cast<u32>(bones));
+  m.U32(h + 0x20, static_cast<u32>(groups));
+  m.U32(h + 0x30, static_cast<u32>(refs));
+  m.U32(h + 0x34, static_cast<u32>(weights));
+  for (const size_t at : {0x44, 0x46, 0x48}) m.U16(h + at, 1);
+  m.U16(h + 0x4A, static_cast<u32>(count));
+  m.U8(h + 0x52, part);
+  m.Add(d.bytes);
+  return m.bytes;
+}
+
+// One animation, "RNORM_FWD_CYC": the hips 80 cm up, the board where the rider is, both upright.
+std::vector<u8> TestClips() {
+  Blob b(16);
+  const size_t chunks = 16 + 20, channels = chunks + 2 * 8;
+  b.U16(2, 1);
+  b.U32(4, static_cast<u32>(chunks));
+  b.U32(12, static_cast<u32>(channels));
+  b.U32(16, 97705971);  // the name's hash
+  b.U16(16 + 8, 2);
+  b.U16(16 + 10, 1);
+  b.U16(16 + 12, 31);
+  b.U16(16 + 14, 31);
+  b.Grow(channels);
+  for (u32 part = 0; part < 2; ++part) {
+    const size_t at = b.bytes.size() - channels;
+    b.U32(chunks + part * 8, static_cast<u32>(at));
+    b.U8(chunks + part * 8 + 4, part);
+    b.U16(chunks + part * 8 + 6, 31);
+    b.Add({6, 0, 0, 0});
+    if (part != 0) continue;
+    b.U8(b.bytes.size() - 2, 0x10);  // the third channel is a constant
+    b.Add({0x00, 0xA0, 0x42});       // 80.0
+  }
+  return b.bytes;
+}
+
+void WriteTestFile(const std::filesystem::path& path, const std::vector<u8>& data) {
+  std::filesystem::create_directories(path.parent_path());
+  CHECK(platform::WriteFile(path.string(), std::string_view(reinterpret_cast<const char*>(data.data()), data.size())));
+}
+
+struct TestRider {
+  std::vector<u8> outfits, models, clips;
+
+  TestRider() {
+    Blob t;
+    t.U32(4, 3);
+    const size_t pieces = 8;
+    Blob names;
+    const auto name = [&](const std::string& text) {
+      const size_t at = names.bytes.size();
+      TestText(names, at, text);
+      return static_cast<u32>(at + 1);
+    };
+    for (u32 i = 0; i < 3; ++i) {  // the third costs something, so nobody has it yet
+      const size_t at = pieces + i * 56;
+      t.U8(at, 4);  // Zoe
+      t.U8(at + 3, 255);
+      t.U16(at + 4, i + 1);
+      t.U16(at + 6, 0xFFFF);
+      t.U16(at + 14, i < 2 ? 0xFFFF : 500);
+      t.U32(at + 24, name("piece_H"));
+      t.U32(at + 40, name("data/char/mdlps2.big|" + std::string(i == 1 ? "board" : "body") + ".mpf"));
+      t.Grow(at + 56);
+    }
+    t.Grow(t.bytes.size() + 12 + 4);  // no rules
+    t.Add(names.bytes);
+    outfits = t.bytes;
+    models = TestArchive({{"body.mpf", TestRiderModel(0, "hips", "head")}, {"board.mpf", TestRiderModel(1, "board_rootg", "board_childg")}});
+    clips = TestArchive({{"data/char/basic.afl", TestClips()}});
+  }
+  void Write(const std::filesystem::path& install) const {
+    WriteTestFile(install / "DATA/CHAR/BOLTPS2.DAT", outfits);
+    WriteTestFile(install / "DATA/CHAR/MDLPS2.BIG", models);
+    WriteTestFile(install / "DATA/CHAR/ANM.BIG", clips);
+  }
+};
+
+}  // namespace
+
+SSX_TEST(Ssx3RidersAreReadAndRide) {
+  const TestInstall install(TestWorld(SmallWorld()));
+  TestRider files;
+  files.Write(install.dir);
+  const auto content = games::ssx3::MakeOnlineContent(install.dir.string());
+  std::string error;
+  Character zoe;
+  CHECK(content->LoadCharacter("", zoe, &error));  // who picks nobody gets her
+  CHECK_EQ(zoe.id, "ssx3/rider/zoe");
+  CHECK_EQ(zoe.figure.intoBones.size(), 4u);
+  CHECK_EQ(zoe.figure.indices.size(), 6u);
+  CHECK(zoe.figure.vertices.size() == 6 && Near(zoe.figure.vertices[1].position.x, 0.5f) && Near(zoe.figure.vertices[1].uv.x, 1.0f));
+  CHECK(zoe.moves != nullptr);
+  if (!zoe.moves) return;
+
+  // The hips ride 80 cm above the board.
+  Course course;
+  CHECK(content->LoadCourse("ssx3/course/ARA1", course, &error));
+  const Ground ground(course.ground, {}, {}, {}, {});
+  const auto rider = games::ssx3::MakeOnlineStyle()->NewRider(ground, zoe.moves, {5, 5, 0}, {1, 0, 0});
+  const RiderState& state = rider->State();
+  CHECK_EQ(state.bones.size(), 4u);
+  if (state.bones.size() == 4) CHECK(Near(Length(state.bones[0].offset - state.bones[2].offset), 0.8f));
+  for (int i = 0; i < 900; ++i) rider->Step({.x = i % 200 < 100 ? 1.0f : -1.0f, .y = i % 300 < 150 ? 1.0f : -1.0f, .jump = i % 90 < 40});
+  for (const Placement& bone : rider->State().bones) CHECK(std::isfinite(bone.offset.x) && std::isfinite(bone.y.y));
+
+  CHECK(!content->LoadCharacter("ssx3/rider/nobody", zoe, &error) && !error.empty());
+  CHECK(!content->LoadCharacter("tricky/rider/zoe", zoe, &error));
+
+  // Damaged files are refused or look wrong, and no more than that.
+  u32 random = 1;
+  for (int round = 0; round < 60; ++round) {
+    TestRider bad = files;
+    std::vector<u8>& one = round % 3 == 0 ? bad.outfits : round % 3 == 1 ? bad.models : bad.clips;
+    for (int i = 0; i < 4; ++i) {
+      random = random * 1664525 + 1013904223;
+      one[(random >> 8) % one.size()] = static_cast<u8>(random >> 3);
+    }
+    if (round % 4 == 0) one.resize(one.size() * 2 / 3);
+    bad.Write(install.dir);
+    Character character;
+    if (!content->LoadCharacter("ssx3/rider/zoe", character, nullptr)) continue;
+    CHECK(ValidFigure(character.figure, nullptr));
+    const auto odd = games::ssx3::MakeOnlineStyle()->NewRider(ground, character.moves, {5, 5, 0}, {1, 0, 0});
+    for (int i = 0; i < 30; ++i) odd->Step({.x = 1.0f});
+  }
+}

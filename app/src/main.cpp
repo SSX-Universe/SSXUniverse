@@ -66,6 +66,7 @@ struct Options {
   std::string onlineCourse;    // open this SSX Online course at once, by its content id (testing)
   std::string onlineCheck;     // hold its riding against this ride recorded in the game, and leave (testing)
   std::string onlineRide;      // how to ride there (testing)
+  std::string onlineRider;     // and as whom, by their content id (testing)
   std::optional<online::CameraView> onlineCamera;  // look at it from here (testing)
   std::optional<launcher::SettingsPage> settingsPage;  // open settings on this page at start
   std::string screenshotPath;  // when set: render, save a PNG, exit
@@ -104,6 +105,7 @@ void PrintUsage() {
       "  --single-event          start in the Single Event lobby\n"
       "  --online-course=ID      open an SSX Online course at once (e.g. ssx3/course/ARA1)\n"
       "  --online-check-ride=FILE  hold SSX Online's riding against one recorded with --game-option=record_ride=FILE\n"
+      "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac)\n"
       "  --online-ride=LIST      ride there by a script, a step a frame (e.g. right@60-120,jump@200-230)\n"
       "  --online-camera=X,Y,Z,YAW,PITCH  look at it from there (metres and degrees; for screenshots)\n"
       "  --settings=PAGE         open settings at start: graphics, display, audio, controls or games\n"
@@ -172,6 +174,8 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.onlineCourse = v;
     } else if (StartsWith(arg, "--online-check-ride=", v)) {
       opt.onlineCheck = v;
+    } else if (StartsWith(arg, "--online-rider=", v)) {
+      opt.onlineRider = v;
     } else if (StartsWith(arg, "--online-ride=", v)) {
       opt.onlineRide = v;
     } else if (StartsWith(arg, "--online-camera=", v)) {
@@ -465,7 +469,8 @@ int Run(Options opt) {
     }
     for (const games::ssx3::EventCharacter& character : games::ssx3::EventCharacters()) {
       ssx3.characters.push_back(
-          {character.name, *character.artKey ? std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey) : std::string()});
+          {character.name, *character.artKey ? std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey) : std::string(),
+           *character.artKey ? games::ssx3::OnlineRiderId(character.artKey) : std::string()});
     }
     app.SetEventLists({std::move(ssx3)});
 
@@ -607,7 +612,7 @@ int Run(Options opt) {
 
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
   std::unique_ptr<app::OnlineView> onlineView;
-  const auto startOnline = [&](const std::string& courseId) -> bool {
+  const auto startOnline = [&](const std::string& courseId, std::string characterId) -> bool {
     const std::string gameId(online::ContentGame(courseId));
     const install::Manifest* installed = installer.InstalledVersion(gameId);
     if (!installed || installer.Busy()) {
@@ -632,13 +637,17 @@ int Run(Options opt) {
       log::Warn("{} has nothing for SSX Online yet", gameId);
       return false;
     }
-    onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId);
+    if (!characterId.empty() && online::ContentGame(characterId) != gameId) {
+      log::Warn("SSX Online: {} is from another game than the event, which isn't possible yet", characterId);
+      characterId.clear();  // whoever the event's game has for that
+    }
+    onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId, std::move(characterId));
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineCamera) onlineView->SetCamera(*opt.onlineCamera);
     window->SetTextInput(false);
     return true;
   };
-  if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse)) return 1;
+  if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider)) return 1;
 
   ui::Context uiContext;
   app::InputMapper input;
@@ -1048,7 +1057,7 @@ int Run(Options opt) {
       }
       case launcher::AppAction::StartEvent:
         log::Info("SSX Online: {}", result.courseId);
-        if (startOnline(result.courseId)) frame = 0;
+        if (startOnline(result.courseId, result.characterId)) frame = 0;
         else app.OnEventFailed("Its game isn't installed, or is being installed right now.");
         break;
       case launcher::AppAction::BrowseForImage:

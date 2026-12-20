@@ -4,13 +4,16 @@
 // each part in riding.cpp. In here the units are the game's own, centimetres and 60ths of a second, so that every number
 // can be held against the original; what State() gives is in the online engine's.
 //
-// Not here yet: rails, hitting each other, tricks and the boost they earn, resets onto the course's path. Crashes last
-// about as long as in the game, whose own go by their animations.
+// Not here yet: rails, hitting each other, tricks and the boost they earn, resets onto the course's path, boards that come
+// off in a crash. A rider without a figure has no animations, which time landings, bumps and crashes in the game; then
+// those last about as long as they do there.
 #include "ssx/online/style.h"
 
 namespace ssx::games::ssx3 {
 
 struct Surface;
+struct Pose;
+class RiderMoves;
 
 // A value that moves towards another at some rate (cSlider).
 struct Slider {
@@ -80,7 +83,9 @@ public:
     float recovered = 0.0f, tumble = 0.0f;
   };
 
-  Riding(const online::Ground& ground, Vec3 start, Vec3 direction);
+  // `moves` may be null, for a rider without a figure.
+  Riding(const online::Ground& ground, std::shared_ptr<const RiderMoves> moves, Vec3 start, Vec3 direction);
+  ~Riding() override;
   void Step(const online::RideInput& input) override;
   const online::RiderState& State() const override { return state_; }
 
@@ -89,8 +94,8 @@ public:
   void SetNow(const Body& body);
   void Steered(const Body& body) { b_ = body; }  // as SetNow, without starting a flight afresh
   // Where the ten balls of the body are from the board, right, front and up; as they usually are if null.
-  using Pose = std::array<Vec3, 10>;
-  void SetPose(const Pose* pose) { pose_ = pose; }
+  using Balls = std::array<Vec3, 10>;
+  void SetPose(const Balls* pose) { pose_ = pose; }
   void SetAbilities(const Abilities& abilities) { abilities_ = abilities; }
   void Move();
 
@@ -123,14 +128,41 @@ private:
   void MeetThings(const Vec3* flat);
   void TurnAlong(Vec3 wall);
   void React(const Hit& hit);
-  void Bump(Vec3 normal);
-  void Crash();
+  void Bump(const Hit& hit);
+  void Crash(const Hit* hit);
+  void EndCrash();
   void CrashGroundStep();
   void CrashResolve();
   void SteerCrash(bool pressed);
   void ToAir();
   void ToGround();
   void Show();
+  // The body (riding_body.cpp). Without a figure these do nothing, or what is said.
+  struct Figure;
+  int OneOf(int count) const;
+  void ResetBody();
+  void BodyMet();                         // a new piece of ground
+  void BodyRose(Vec3 by);
+  void BodyTurnedRound();
+  void PlayLanding(bool turned, float closing);
+  void PlayIntoAir();
+  void CruiseBody(float turn, float crouch);  // turns round if need be
+  void WindUpBody(float turn);                // leans, and turns round if need be
+  void AirBody();
+  bool BumpBody(Vec3 normal, float speed);
+  bool BumpOver();
+  void StartFall(int anim);
+  void CrashBody(const Hit* hit);
+  void FallLanded(Vec3 velocity);
+  bool SlidesDown() const;
+  void SteerFall(bool shaken);
+  ssx3::Pose Leaning() const;
+  void BlowLoose();
+  void NewStep();
+  void Animate();
+  void MoveBones(Vec3 by);
+  bool BodyBalls(std::array<Vec3, 10>& out) const;  // false if there are no bones
+  void ShowBones();
   bool InHalfpipe() const { return b_.patch < ground_.Count() && ground_.Patch(b_.patch).halfpipe; }
 
   float SnowForce(const Surface& s, float depth, float depthSpeed) const;
@@ -150,11 +182,12 @@ private:
   bool putBack_ = false;
   Vec3 look_;  // which way the camera looks
   bool snapCamera_ = true;
-  const Pose* pose_ = nullptr;
+  const Balls* pose_ = nullptr;
   std::array<online::Ball, 10> balls_;  // the body, in metres
   online::Ball around_;
   bool jumpHeld_ = false;
   online::RiderState state_;
+  std::unique_ptr<Figure> figure_;
 };
 
 }  // namespace ssx::games::ssx3

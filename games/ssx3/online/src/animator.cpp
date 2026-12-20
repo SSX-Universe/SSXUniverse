@@ -1,0 +1,458 @@
+#include "animator.h"
+
+#include "ssx/core/log.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace ssx::games::ssx3 {
+namespace {
+
+using online::Cross;
+using online::Dot;
+using online::Length;
+using online::Normalised;
+using online::Vec3;
+
+constexpr float kPi = std::numbers::pi_v<float>;
+constexpr size_t kMostChannels = 255;
+
+// The game's names for them, in Anim's order.
+constexpr std::array<const char*, static_cast<size_t>(Anim::Count)> kNames{
+    "RNORM_FWD_CYC", "RCROUCH_FWD_CYC", "RCROUCHSLOW_FWD_CYC", "RFAST_FWD_CYC", "RAIR_NORM_CYC", "RAIR_CROUCH_CYC", "R_BRAKE_FWD_CYC",
+    "R_BRAKE_TS_STOP_CYC", "R_BRAKE_HS_STOP_CYC", "RICE_FWD_CYC", "RICECROUCH_FWD_CYC",
+    "RNORM_BOB_HS_1_CYC", "RNORM_BOB_TS_1_CYC",
+    "R_SWITCH", "R_GET_GOING",
+    "B_FROM_BEHIND", "B_FROM_FRONT", "B_FROM_TS", "B_HARD_FROM_TS", "B_FROM_HS", "B_HARD_FROM_HS",
+    "L_NORMAL", "L_MEDIUM", "L_HARD", "L_SWITCH", "L_SWITCH_HARD",
+    "PW_JUMP", "A_INTO_AIR", "A_CYC_1",
+    "WH_GRND_FROM_LEFT_TO_ROLL_RIGHT_SIDE", "WH_GRND_FROM_RIGHT_TO_ROLL_LEFT_SIDE", "WH_GRND_FROM_BACK_TO_ROLL_FWD",
+    "WH_GRND_FROM_BACK_TO_FWD_FACE_DOWN", "WH_GRND_FROM_FRONT_LOW_TO_CARTWHEEL_FWD", "WH_GRND_FROM_FRONT_TO_CARTWHEEL_BWD",
+    "WH_GRND_FROM_FRONT_TO_FWD_FACE_UP", "WH_GRND_FROM_FRONT_TO_BWD_FACE_UP", "WH_GRND_FROM_FRONT_TO_ROLL_BWD",
+    "WH_GRND_FROM_FRONT_TO_BWD_FACE_DOWN",
+    "WH_AIR_FROM_LEFT_TO_ROLL_RIGHT_SIDE", "WH_AIR_FROM_RIGHT_TO_ROLL_LEFT_SIDE", "WH_AIR_FROM_BACK_TO_ROLL_FWD",
+    "WH_AIR_FROM_BACK_TO_FWD_FACE_DOWN", "WH_AIR_FROM_FRONT_LOW_TO_CARTWHEEL_FWD", "WH_AIR_FROM_FRONT_TO_CARTWHEEL_BWD",
+    "WH_AIR_FROM_FRONT_TO_FWD_FACE_UP", "WH_AIR_FROM_FRONT_TO_BWD_FACE_UP", "WH_AIR_FROM_FRONT_TO_ROLL_BWD",
+    "WH_AIR_FROM_FRONT_TO_BWD_FACE_DOWN",
+    "WH_LAND_ON_HEAD_TO_ROLL_FWD", "WH_LAND_ON_FACE_TO_FWD_FACE_DOWN", "WH_LAND_ON_BACK_TO_FWD_FACE_UP",
+    "WH_LAND_ON_LEFT_TO_ROLL_LEFT_SIDE", "WH_LAND_ON_RIGHT_TO_ROLL_RIGHT_SIDE",
+    "WG_ROLL_RIGHT_SIDE", "WG_ROLL_LEFT_SIDE", "WG_ROLL_FWD", "WG_ROLL_BWD", "WG_CARTWHEEL_FWD", "WG_CARTWHEEL_BWD", "WG_FWD_FACE_DOWN",
+    "WG_BWD_FACE_DOWN", "WG_FWD_FACE_UP", "WG_BWD_FACE_UP",
+    "WA_ROLL_RIGHT_SIDE", "WA_ROLL_LEFT_SIDE", "WA_ROLL_FWD", "WA_ROLL_BWD", "WA_CARTWHEEL_FWD", "WA_CARTWHEEL_BWD", "WA_FWD_FACE_DOWN",
+    "WA_BWD_FACE_DOWN", "WA_FWD_FACE_UP", "WA_BWD_FACE_UP",
+    "WGR_FROM_ROLL_RIGHT_SIDE", "WGR_FROM_ROLL_LEFT_SIDE", "WGR_FROM_ROLL_FWD", "WGR_FROM_ROLL_BWD", "WGR_FROM_CARTWHEEL_FWD",
+    "WGR_FROM_CARTWHEEL_BWD", "WGR_FROM_FWD_FACE_DOWN", "WGR_FROM_BWD_FACE_DOWN", "WGR_FROM_FWD_FACE_UP", "WGR_FROM_BWD_FACE_UP",
+    "WAR_FROM_ROLL_RIGHT_SIDE", "WAR_FROM_ROLL_LEFT_SIDE", "WAR_FROM_ROLL_FWD", "WAR_FROM_ROLL_BWD", "WAR_FROM_CARTWHEEL_FWD",
+    "WAR_FROM_CARTWHEEL_BWD", "WAR_FROM_FWD_FACE_DOWN", "WAR_FROM_BWD_FACE_DOWN", "WAR_FROM_FWD_FACE_UP", "WAR_FROM_BWD_FACE_UP",
+    "WGI_FWD_FACE_DOWN", "WGI_BWD_FACE_DOWN", "WGI_FWD_FACE_UP", "WGI_BWD_FACE_UP",
+    "WS_FWD_FACE_DOWN",
+    "SH_STOP_CYC", "SH_UP_CYC", "SH_DOWN_CYC", "SH_LEFT_CYC", "SH_RIGHT_CYC", "SH_FWD_CYC", "SH_BWD_CYC",
+    "ST_STOP_CYC", "ST_UP_CYC", "ST_DOWN_CYC", "ST_LEFT_CYC", "ST_RIGHT_CYC", "ST_FWD_CYC", "ST_BWD_CYC",
+    "SL_STOP_CYC", "SL_UP_CYC", "SL_DOWN_CYC", "SL_LEFT_CYC", "SL_RIGHT_CYC", "SL_FWD_CYC", "SL_BWD_CYC",
+};
+
+// How an animation goes on (the game's update rules).
+enum class Goes : u8 { Once, Loops, LeansFive, LeansThree, Brakes, AirCycle };
+
+struct Attributes {
+  AnimKind kind = AnimKind::None;
+  Goes goes = Goes::Once;
+  float blend = 0.1f;        // seconds over which it takes over
+  Anim next = Anim::None;    // what comes after it
+  bool into = false;         // at once, rather than by a blend
+};
+
+// cAIAnimEventMap::AnimPlayAttr, for what is played here.
+Attributes Of(Anim a) {
+  using enum Anim;
+  if (a >= Count) return {};
+  if (a >= HairStill) return {AnimKind::Loose, Goes::Loops, 0.23f};
+  if (a == Stuck) return {AnimKind::Stuck, Goes::Once, 0.0f};
+  if (a >= ImpactFaceDown) return {AnimKind::Slide, Goes::Once, 0.1f};
+  if (a >= UpRollRight) return {AnimKind::GetUp, Goes::Once, 0.0f};
+  if (a >= GroundRollRight) {
+    const int way = Between(GroundRollRight, a) % 10;
+    return {way < 6 ? AnimKind::Roll : AnimKind::Slide, Goes::Loops, 0.23f};
+  }
+  if (a >= HitLeft) return {AnimKind::Hit, Goes::Once, 0.1f};
+  if (a == Air) return {AnimKind::Air, Goes::AirCycle, 0.23f};
+  if (a == IntoAir) return {AnimKind::IntoAir, Goes::Once, 0.1f, Air, true};
+  if (a == WindUp) return {AnimKind::WindUp, Goes::Loops, 0.23f};
+  if (a >= Land) return {AnimKind::Land, Goes::Once, 0.1f, Cruise};
+  if (a >= BumpBehind) return {AnimKind::Bump, Goes::Once, 0.1f};
+  if (a >= ChangeFakie) return {AnimKind::Cruise, Goes::Once, 0.23f, Cruise, true};
+  if (a >= BobbleHeels) return {AnimKind::Bobble, Goes::Once, 0.1f, Cruise};
+  if (a == CrouchSlow || a == AirCruise || a == AirCrouch) return {AnimKind::Cruise, Goes::LeansThree, 0.23f};
+  if (a == Brake) return {AnimKind::Cruise, Goes::Brakes, 0.23f};
+  if (a == BrakeStopToes || a == BrakeStopHeels) return {AnimKind::Cruise, Goes::Loops, 0.4f};
+  return {AnimKind::Cruise, Goes::LeansFive, 0.23f};
+}
+
+Animator::Layer LayerOf(Anim a) {
+  return a >= Anim::LegsStill ? Animator::Legs : a >= Anim::TopStill ? Animator::Top : a >= Anim::HairStill ? Animator::Hair : Animator::Body;
+}
+
+// A rotation from three numbers (DecodeQuat): whole quarter turns in each, and how much of one is left over.
+Quat Rotation(const float* from) {
+  std::array<float, 3> a, b;
+  for (size_t k = 0; k < 3; ++k) {
+    const float f = std::clamp(from[k], -1e6f, 1e6f);
+    const int n = static_cast<int>(f) - (f <= 0.0f ? 1 : 0);
+    const float u = f - static_cast<float>(n >> 1) * 2.0f, s = (u - 2.0f) * u;
+    a[k] = (n & 2) != 0 ? s : -s;
+    const float root = std::sqrt(std::abs(1.0f - s * s));
+    b[k] = ((n + 1) & 2) == 0 ? root : -root;
+  }
+  return {b[0], a[0] * a[1] * b[2], a[0] * b[1], a[0] * a[1] * a[2]};
+}
+
+Quat Mirrored(const Quat& q, const std::array<u8, 4>& picks) {
+  const std::array<float, 4> parts{q.x, q.y, q.z, q.w};
+  const auto pick = [&](size_t i) { return picks[i] < 4 ? parts[picks[i]] : -parts[picks[i] - 4u]; };
+  return {pick(0), pick(1), pick(2), pick(3)};
+}
+
+// What a bone's channels say about it.
+Pose FromChannels(const Bone& bone, std::span<const float> channels, bool mirrored, const Pose& offset) {
+  Pose p = bone.rest;
+  size_t at = mirrored ? bone.mirrorChannel : bone.channel;
+  if (bone.moves && at + 3 <= channels.size()) {
+    p.place = {channels[at], channels[at + 1], channels[at + 2]};
+    at += 3;
+    if (mirrored) p.place = {p.place.x * bone.mirrorPlace.x, p.place.y * bone.mirrorPlace.y, p.place.z * bone.mirrorPlace.z};
+    if (bone.rider) p.place = offset.Point(p.place);
+  }
+  if (bone.turns && at + 3 <= channels.size()) {
+    p.turn = Rotation(&channels[at]);
+    if (mirrored) p.turn = Mirrored(p.turn, bone.mirrorTurn);
+    if (bone.rider) p.turn = offset.turn * p.turn;
+  }
+  return p;
+}
+
+bool Same(const Pose& a, const Pose& b) {
+  return a.place == b.place && a.turn.x == b.turn.x && a.turn.y == b.turn.y && a.turn.z == b.turn.z && a.turn.w == b.turn.w;
+}
+
+Quat HalfTurn() { return Quat::About({0, 0, 1}, -kPi); }
+
+}  // namespace
+
+AnimKind KindOf(Anim anim) { return Of(anim).kind; }
+
+void Animator::Reset(bool fakie) {
+  for (Playing& playing : layers_) playing.clear();
+  now_.fill(Anim::None);
+  mirrored_ = fakie;
+  offset_ = {fakie ? HalfTurn() : Quat{}, {}};
+}
+
+void Animator::SetTrack(Track& track, i32 clip) const {
+  if (!track.on) track = {.on = true};
+  track.clip = clip;
+  track.length = moves_.clips.Length(clip);
+}
+
+void Animator::Play(Anim anim) { Start(LayerOf(anim), anim); }
+
+// cRiderAnimBase::onInput
+void Animator::Start(Layer layer, Anim anim) {
+  const Attributes a = Of(anim);
+  const std::vector<i32>& clips = moves_.clipsOf[static_cast<size_t>(anim)];
+  Playing& playing = layers_[layer];
+  if (a.blend == 0.0f) playing.clear();
+  now_[layer] = anim;
+  Sequence s{.anim = anim, .offset = offset_, .mirrored = mirrored_};
+  if (layer != Body) s.offset = {};
+  SetTrack(s.tracks[0], clips.empty() ? -1 : clips[played_++ % clips.size()]);
+  s.tracks[0].loops = a.goes == Goes::Loops;
+  s.follows = a.next != Anim::None;
+  if (!playing.empty()) {
+    const bool led = a.goes != Goes::Once && a.goes != Goes::Loops;
+    size_t match = playing.size();
+    for (size_t i = 0; i < playing.size(); ++i) {
+      Sequence& old = playing[i];
+      old.follows = false;
+      if (old.target != 0.0f || old.fade == 0.0f || a.blend < old.fade) old.fade = a.blend;
+      old.target = 0.0f;
+      old.leaves = true;
+      if (old.anim == anim && old.mirrored == s.mirrored && Same(old.offset, s.offset) && (led || old.tracks[0].clip == s.tracks[0].clip)) match = i;
+    }
+    s.weight = 0.0f;
+    s.fade = a.blend;
+    if (match < playing.size()) {  // the same one is still fading out: go on with it
+      s.tracks = playing[match].tracks;
+      s.weight = playing[match].weight;
+      s.fade = a.blend * (1.0f - s.weight);
+      playing.erase(playing.begin() + static_cast<std::ptrdiff_t>(match));
+    }
+  }
+  playing.insert(playing.begin(), s);
+}
+
+float Animator::Part() const {
+  if (layers_[Body].empty()) return 1.0f;
+  const Track& t = layers_[Body].front().tracks[0];
+  return t.length > 0.0f ? t.time / t.length : 1.0f;
+}
+
+float Animator::Length() const { return layers_[Body].empty() ? 0.0f : layers_[Body].front().tracks[0].length; }
+
+void Animator::SetPart(float part) {
+  if (!layers_[Body].empty()) layers_[Body].front().tracks[0].time = part * Length();
+}
+
+void Animator::SetSpeed(Layer layer, float speed) {
+  if (!layers_[layer].empty()) layers_[layer].front().speed = speed;
+}
+
+void Animator::MoveRoot(const Pose& by) {
+  const Pose back = by.Inverse();
+  for (Sequence& s : layers_[Body]) s.offset = back * s.offset;
+}
+
+void Animator::TurnRound(bool fakie) {
+  MoveRoot({HalfTurn().Inverse(), {}});
+  mirrored_ = fakie;
+  offset_ = {fakie ? HalfTurn() : Quat{}, {}};
+}
+
+Pose Animator::RootOf(Anim anim) const {
+  const std::vector<i32>& clips = moves_.clipsOf[static_cast<size_t>(anim)];
+  if (clips.empty() || moves_.hips < 0) return {};
+  std::array<float, kMostChannels> channels{};
+  for (size_t part = 0; part < moves_.clips.Parts(clips[0]); ++part) {
+    if (moves_.clips.PartId(clips[0], part) != kBodyPart) continue;
+    const size_t count = moves_.clips.Sample(clips[0], part, 0.0f, channels);
+    return FromChannels(moves_.skeleton.bones[static_cast<size_t>(moves_.hips)], std::span(channels).first(count), mirrored_, offset_);
+  }
+  return {};
+}
+
+// cAnimSequence::updateSubAnim
+void Animator::Advance(Track& track, float seconds, Sequence& of) {
+  const float time = track.time + seconds;
+  of.ended = time <= 0.0f || time >= track.length;
+  if (!track.loops) {
+    track.time = std::clamp(time, 0.0f, track.length);
+  } else {
+    if (time == 0.0f) of.ended = false;
+    track.time = track.length > 0.0f ? time - track.length * std::floor(time / track.length) : 0.0f;
+  }
+}
+
+// cAnimSequence::updateWeight. True once it is gone.
+bool Animator::Fade(Sequence& s, float seconds) {
+  if (s.fade == 0.0f) return s.leaves;
+  if (s.fade <= seconds) {
+    s.weight = s.target;
+    s.fade = 0.0f;
+    return s.leaves;
+  }
+  s.weight += seconds / s.fade * (s.target - s.weight);
+  s.fade -= seconds;
+  return false;
+}
+
+// cRiderAnim::update3Cycle
+void Animator::Three(Sequence& s, float seconds, const std::array<i32, 3>& clips, float value) {
+  Track &middle = s.tracks[0], &side = s.tracks[1];
+  SetTrack(middle, clips[1]);
+  SetTrack(side, value > 0.0f ? clips[2] : clips[0]);
+  side.weight = std::min(std::abs(value), 1.0f);
+  middle.weight = 1.0f - side.weight;
+  middle.loops = true;
+  Advance(middle, seconds, s);
+  side.time = middle.length > 0.0f ? middle.time / middle.length * side.length : 0.0f;
+}
+
+// cRiderAnim::update5Cycle
+void Animator::Five(Sequence& s, float seconds, const std::array<i32, 5>& clips, float value) {
+  const float at = (std::clamp(value, -1.0f, 1.0f) + 1.0f) * 2.0f;
+  const size_t below = static_cast<size_t>(std::clamp(std::ceil(at) - 1.0f, 0.0f, 3.0f));
+  Track &upper = s.tracks[0], &lower = s.tracks[1];
+  if (upper.clip != clips[below + 1]) {
+    const float part = upper.length > 0.0f ? upper.time / upper.length : 0.0f;
+    SetTrack(upper, clips[below + 1]);
+    upper.time = upper.length * part;
+  }
+  SetTrack(lower, clips[below]);
+  upper.weight = at - static_cast<float>(below);
+  lower.weight = 1.0f - upper.weight;
+  upper.loops = true;
+  Advance(upper, seconds, s);
+  lower.time = upper.length > 0.0f ? upper.time / upper.length * lower.length : 0.0f;
+}
+
+// cRiderAnim::updateRule. True once it has faded out.
+bool Animator::Update(Sequence& s, float seconds, const Led& led) {
+  const float step = seconds * s.speed;
+  const RiderMoves& m = moves_;
+  switch (Of(s.anim).goes) {
+    case Goes::Once:
+    case Goes::Loops: Advance(s.tracks[0], step, s); break;
+    case Goes::LeansFive:
+      Five(s, step, s.anim == Anim::Crouch ? m.crouch : s.anim == Anim::Fast ? m.fast : s.anim == Anim::Ice ? m.ice : s.anim == Anim::CrouchIce ? m.crouchIce : m.cruise, led.lean);
+      break;
+    case Goes::LeansThree: Three(s, step, s.anim == Anim::CrouchSlow ? m.crouchSlow : s.anim == Anim::AirCrouch ? m.airCrouch : m.air, led.lean); break;
+    case Goes::Brakes: Three(s, step, m.brake, led.brake); break;
+    case Goes::AirCycle:  // one into the other, which then goes on
+      Advance(s.tracks[0], step, s);
+      if (!s.tracks[0].loops && s.tracks[0].time >= s.tracks[0].length) {
+        s.tracks[0] = {};
+        SetTrack(s.tracks[0], m.airLater);
+        s.tracks[0].loops = true;
+      }
+      break;
+  }
+  return Fade(s, seconds);
+}
+
+void Animator::Step(float seconds, const Led& led) {
+  for (Playing& playing : layers_) std::erase_if(playing, [&](Sequence& s) { return Update(s, seconds, led); });
+  // What comes next (cRiderAnimBase::expireAnimation).
+  if (Playing& body = layers_[Body]; !body.empty() && body.front().ended && body.front().follows) {
+    const Attributes a = Of(body.front().anim);
+    if (a.into) {  // playInto: it takes the other's place, however far that had come
+      const Sequence old = body.front();
+      body.erase(body.begin());
+      Start(Body, a.next);
+      Sequence& s = body.front();
+      s.weight = old.weight;
+      s.target = old.fade != 0.0f ? old.target : old.weight;
+      s.fade = old.fade;
+    } else {
+      Start(Body, a.next);
+    }
+  }
+  Blend();
+}
+
+// cAnimModel::blend
+void Animator::Blend() {
+  const std::vector<Bone>& bones = moves_.skeleton.bones;
+  bones_.resize(bones.size());
+  for (size_t i = 0; i < bones.size(); ++i) bones_[i] = bones[i].rest;
+  constexpr float kLeast = 0.03f;
+  std::vector<float> taken(bones.size(), 0.0f), pending(bones.size(), 0.0f);
+  std::array<float, kMostChannels> channels{};
+  for (size_t layer = 0; layer < kLayers; ++layer) {
+    if (layer == Hair) {  // what hangs loose gets what the body leaves of each bone
+      for (size_t i = 0; i < bones.size(); ++i) {
+        taken[i] = std::min(pending[i], 1.0f);
+        pending[i] = 0.0f;
+      }
+    }
+    for (const Sequence& s : layers_[layer]) {
+      for (const Track& t : s.tracks) {
+        const float weight = s.weight * t.weight;
+        if (!t.on || weight < kLeast) continue;
+        for (size_t part = 0; part < moves_.clips.Parts(t.clip); ++part) {
+          const u8 id = moves_.clips.PartId(t.clip, part);
+          bool sampled = false;
+          size_t count = 0;
+          for (size_t i = 0; i < bones.size(); ++i) {
+            if (bones[i].part != id) continue;
+            if (!sampled) count = moves_.clips.Sample(t.clip, part, t.time, channels);
+            sampled = true;
+            pending[i] += weight;
+            float share = (1.0f - taken[i]) * weight / pending[i];
+            if (share < kLeast) continue;
+            if (share >= 1.0f - kLeast) share = 1.0f;
+            const Pose to = FromChannels(bones[i], std::span(channels).first(count), s.mirrored, s.offset);
+            bones_[i] = share == 1.0f ? to : Pose{ssx3::Blend(bones_[i].turn, to.turn, share), bones_[i].place + (to.place - bones_[i].place) * share};
+          }
+        }
+      }
+    }
+  }
+  for (Pose& bone : bones_) bone.place = bone.place * moves_.size;
+}
+
+// --- What a rider brings ---
+
+RiderMoves::RiderMoves(Clips clipsIn, Skeleton skeletonIn, float sizeIn, bool goofyIn)
+    : clips(std::move(clipsIn)), skeleton(std::move(skeletonIn)), size(sizeIn), goofy(goofyIn) {
+  const auto find = [&](const char* name) {
+    const i32 clip = clips.Find(name);
+    if (clip < 0) log::Warn("SSX 3 has no animation {}", name);
+    return clip;
+  };
+  for (size_t i = 0; i < clipsOf.size(); ++i) clipsOf[i] = {find(kNames[i])};
+  clipsOf[static_cast<size_t>(Anim::LandMedium)] = {find("L_MEDIUM"), find("L_NORMAL"), find("L_MEDIUM_2")};
+  cruise = {find("RNORM_TURN_HS_2_CYC"), find("RNORM_TURN_HS_1_CYC"), find("RNORM_FWD_CYC"), find("RNORM_TURN_TS_1_CYC"), find("RNORM_TURN_TS_2_CYC")};
+  crouch = {find("RCROUCH_TURN_HS_2_CYC"), find("RCROUCH_TURN_HS_1_CYC"), find("RCROUCH_FWD_CYC"), find("RCROUCH_TURN_TS_1_CYC"), find("RCROUCH_TURN_TS_2_CYC")};
+  fast = {find("RFAST_TURN_HS_2_CYC"), find("RFAST_TURN_HS_1_CYC"), find("RFAST_FWD_CYC"), find("RFAST_TURN_TS_1_CYC"), find("RFAST_TURN_TS_2_CYC")};
+  ice = {find("RICE_HS_2_CYC"), find("RICE_HS_1_CYC"), find("RICE_FWD_CYC"), find("RICE_TS_1_CYC"), find("RICE_TS_2_CYC")};
+  crouchIce = ice;
+  crouchIce[2] = find("RICECROUCH_FWD_CYC");
+  crouchSlow = {find("RCROUCHSLOW_TURN_HS_CYC"), find("RCROUCHSLOW_FWD_CYC"), find("RCROUCHSLOW_TURN_TS_CYC")};
+  air = {find("RAIR_HS_CYC"), find("RAIR_NORM_CYC"), find("RAIR_TS_CYC")};
+  airCrouch = {air[0], find("RAIR_CROUCH_CYC"), air[2]};
+  brake = {find("R_BRAKE_HS2_CYC"), find("R_BRAKE_FWD_CYC"), find("R_BRAKE_TS2_CYC")};
+  airLater = find("A_CYC_2");
+
+  const auto bone = [&](const char* name) { return skeleton.Find(kBodyPart, name); };
+  hips = bone("hips"), head = bone("head");
+  board = skeleton.Find(kBoardPart, "board_rootg"), boardMiddle = skeleton.Find(kBoardPart, "board_childg");
+  legs[0] = {bone("thighright"), bone("shinright"), bone("footright"), {}};
+  legs[1] = {bone("thighleft"), bone("shinleft"), bone("footleft"), {}};
+  balls = {bone("lowerspine"), head, bone("bicepleft"), bone("forearmleft"), bone("bicepright"), bone("forearmright"),
+           legs[1].thigh, legs[1].shin, legs[0].thigh, legs[0].shin};
+  const auto hangs = [&](i32 from, u8 first, u8 last) {
+    Loose l{.bone = from};
+    for (u8 part = first; part <= last && from >= 0; ++part) l.worn = l.worn || skeleton.Has(part);
+    return l;
+  };
+  loose = {hangs(head, 15, 29), hangs(bone("middlespine"), 30, 34), hangs(hips, 36, 42)};
+
+  // Standing as the rider does when nothing happens: how the feet are on the board, and which way the rest faces.
+  Animator still(*this);
+  std::vector<Pose> placed;
+  for (const bool fakie : {false, true}) {
+    still.Reset(fakie);
+    still.Play(Anim::Cruise);
+    still.Step(0.0f, {});
+    Place(still.Bones(), {}, {}, placed);
+    for (Loose& l : loose) {
+      if (l.bone >= 0) (fakie ? l.fakie : l.usual) = placed[static_cast<size_t>(l.bone)].turn.Inverse();
+    }
+    if (fakie || boardMiddle < 0) continue;
+    const Pose back = placed[static_cast<size_t>(boardMiddle)].Inverse();
+    for (Leg& leg : legs) {
+      if (leg.foot >= 0) leg.onBoard = back * placed[static_cast<size_t>(leg.foot)];
+    }
+  }
+}
+
+void RiderMoves::Place(const std::vector<Pose>& bones, const Pose& riderAt, const Pose& boardAt, std::vector<Pose>& out) const {
+  out.resize(skeleton.bones.size());
+  for (size_t i = 0; i < out.size(); ++i) {
+    const Bone& bone = skeleton.bones[i];
+    const Pose& from = bone.parent >= 0 ? out[static_cast<size_t>(bone.parent)] : bone.part == kBoardPart ? boardAt : riderAt;
+    const Pose placed = from * (i < bones.size() ? bones[i] : bone.rest);
+    out[i] = {placed.turn.Unit(), placed.place};
+  }
+}
+
+void RiderMoves::StandOnBoard(float part, std::vector<Pose>& placed) const {
+  if (part <= 0.0f || boardMiddle < 0) return;
+  for (const Leg& leg : legs) {
+    if (leg.thigh < 0 || leg.shin < 0 || leg.foot < 0) continue;
+    const Pose target = placed[static_cast<size_t>(boardMiddle)] * leg.onBoard;
+    Pose &foot = placed[static_cast<size_t>(leg.foot)], &shin = placed[static_cast<size_t>(leg.shin)], &thigh = placed[static_cast<size_t>(leg.thigh)];
+    foot = {Blend(foot.turn, target.turn, part), foot.place + (target.place - foot.place) * part};
+    const float upper = skeleton.bones[static_cast<size_t>(leg.shin)].rest.place.x * size, lower = skeleton.bones[static_cast<size_t>(leg.foot)].rest.place.x * size;
+    if (!(upper > 0.0f) || !(lower > 0.0f)) continue;
+    const Vec3 toFoot = foot.place - thigh.place;
+    const float bend = (Dot(toFoot, toFoot) - upper * upper - lower * lower) * 0.5f / (upper * lower);
+    const Pose knee{Quat::About({0, 0, 1}, std::asin(std::clamp(bend, -1.0f, 1.0f)) - kPi * 0.5f), {upper, 0, 0}};
+    const Vec3 reach = (thigh * knee).Point({lower, 0, 0}) - thigh.place;
+    const Vec3 axis = Cross(Normalised(reach), Normalised(toFoot));
+    if (const float sine = Length(axis); sine > 1e-5f) thigh.turn = Quat::About(axis * (1.0f / sine), std::asin(std::min(sine, 1.0f))) * thigh.turn;
+    shin = thigh * knee;
+  }
+}
+
+}  // namespace ssx::games::ssx3

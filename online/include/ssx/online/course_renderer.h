@@ -2,6 +2,7 @@
 
 #include "ssx/core/math.h"
 #include "ssx/online/course.h"
+#include "ssx/online/figure.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/rhi/device.h"
 
@@ -16,6 +17,9 @@ class Sprites;
 
 // Somebody on a board.
 struct CourseFigure {
+  i32 figure = -1;               // from CourseRenderer::AddFigure; a plain one stands in for -1, with only its board known
+  std::vector<Placement> bones;  // of the figure, on the course
+  float sun = 1.0f;              // how much of the sun gets to them
   Placement board;      // x its right side, y its front, z up off it
   float crouch = 0.0f;  // 0 to 1
 };
@@ -36,7 +40,9 @@ public:
   // Takes a course (ValidCourse) in place of the one it had; the course itself isn't needed afterwards.
   bool SetCourse(const Course& course);
 
-  // Who is on the course, from now on. Plain figures stand in for the riders until their models are read.
+  // Takes a figure (ValidFigure) riders can have from now on, until the next course. Returns its number, or -1 for a damaged one.
+  i32 AddFigure(const Figure& figure);
+  // Who is on the course, from now on. Each keeps their place in the list while they are there.
   void SetFigures(std::span<const CourseFigure> figures) { figures_.assign(figures.begin(), figures.end()); }
 
   // Before the frame's render passes: uploads what isn't there yet and gets ready for a picture as big as `area`. `dt`
@@ -80,7 +86,8 @@ private:
   void DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const Mesh& mesh, const rhi::PipelineHandle (&pipelines)[4]);
   void MakeCloths();
   void MakeCables(const CameraView& view);
-  void MakeFigures();
+  void MakeFigures(Vec3 eye, float dt);
+  void MakePlainFigure(const CourseFigure& figure);
   void UploadChanging(rhi::CommandList& cl, Changing& shapes, const char* name);
 
   rhi::Device& device_;
@@ -119,6 +126,19 @@ private:
   CourseGlitter glitter_;
   bool areasSet_ = false;
   std::vector<CourseFigure> figures_;
+  // What figures look like: each with the materials of its parts, two for a see-through one.
+  struct Looks {
+    Figure figure;
+    std::vector<u32> materials;
+  };
+  std::vector<Looks> looks_;
+  CourseAreas<CourseRiderLight> riderLightAreas_;
+  struct Lit {
+    CourseRiderLight light;
+    float sun = 1.0f;
+  };
+  std::vector<Lit> lit_;  // the light where each figure is
+  std::vector<Draws> freshSeeThrough_;
   u32 plain_ = 0;                  // the material that is only its vertices' colours
   std::vector<Draws> freshDraws_;  // cables and figures, with the cloths
   std::vector<Draws> sorted_;

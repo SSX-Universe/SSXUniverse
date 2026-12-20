@@ -65,6 +65,7 @@ struct VSOutput {
   float distance : TEXCOORD3;
   float3 world : TEXCOORD4;
   float3 normal : TEXCOORD5;
+  float glow : TEXCOORD6;  // light added on top
 };
 
 VSOutput VSMain(VSInput i) {
@@ -77,6 +78,7 @@ VSOutput VSMain(VSInput i) {
   o.colour = i.colour;
   o.distance = o.position.w;
   o.world = p.xyz;
+  o.glow = i.normal.w;
   const float3 n = i.normal.xyz * 2.0 - 1.0;
   o.normal = float3(dot(worldRows[0].xyz, n), dot(worldRows[1].xyz, n), dot(worldRows[2].xyz, n));
   return o;
@@ -101,6 +103,7 @@ float4 PSMain(VSOutput i) : SV_Target {
   if (c.a < alphaCutoff) discard;
   if (lit > 0.5) c.rgb = max(c.rgb - light.rgb, 0.0) * light.a * kLightScale;
   c = saturate(c);
+  c.rgb = saturate(c.rgb + i.glow);
   if (reflects > 0.5) {
     float3 mirrored = surroundings.Sample(surroundingsSampler, ReflectionAt(i.world, i.normal)).rgb;
     if (reflects < 1.5) mirrored *= saturate(i.colour.rgb * kLightScale);

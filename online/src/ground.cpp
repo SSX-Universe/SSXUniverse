@@ -65,6 +65,8 @@ void Refine(const std::array<Vec3, 16>& c, Vec3 start, Vec3 along, float u, floa
   }
   hit.place = at;
   hit.normal = Normalised(Cross(dv, du));
+  hit.u = u;
+  hit.v = v;
 }
 
 // --- Bodies (the decomp's intersect/riderspheretree.cpp, worldrider.cpp, treedef.cpp and intersect.cpp) ---
@@ -393,6 +395,8 @@ void Ground::Hits(Vec3 start, Vec3 end, std::vector<GroundHit>& hits) const {
             met = MeetsTriangle(start, along, p11, p10, p01, hit) || MeetsTriangle(start, along, p01, p10, p00, hit);
             if (met) {
               constexpr float kCell = 1.0f / (kPoints - 1);
+              hit.u = (static_cast<float>(i) + 0.5f) * kCell;
+              hit.v = (static_cast<float>(j) + 0.5f) * kCell;
               Refine(cell.from.c, start, along, (static_cast<float>(i) + 0.5f) * kCell, (static_cast<float>(j) + 0.5f) * kCell, hit);
             }
           }
@@ -414,6 +418,17 @@ bool Ground::Nearest(Vec3 start, Vec3 end, float wanted, GroundHit& hit) const {
     return da != db ? da < db : a.patch < b.patch;
   });
   return true;
+}
+
+float Ground::Sun(Vec3 place) const {
+  GroundHit hit;
+  if (!Nearest(place + Vec3{0, 0, 1.0f}, place - Vec3{0, 0, 60.0f}, 0.0f, hit)) return 1.0f;
+  const std::array<u8, 16>& sun = Patch(hit.patch).sun;
+  const float u = std::clamp(hit.u * 4.0f - 0.5f, 0.0f, 3.0f), v = std::clamp(hit.v * 4.0f - 0.5f, 0.0f, 3.0f);
+  const size_t i = std::min(static_cast<size_t>(u), size_t{2}), j = std::min(static_cast<size_t>(v), size_t{2});
+  const float a = u - static_cast<float>(i), b = v - static_cast<float>(j);
+  const auto at = [&](size_t x, size_t y) { return static_cast<float>(sun[y * 4 + x]) / 255.0f; };
+  return (at(i, j) * (1.0f - a) + at(i + 1, j) * a) * (1.0f - b) + (at(i, j + 1) * (1.0f - a) + at(i + 1, j + 1) * a) * b;
 }
 
 }  // namespace ssx::online

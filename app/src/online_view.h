@@ -30,7 +30,8 @@ class OnlineView {
 public:
   enum class State { Loading, Showing, Failed };
 
-  OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId);
+  OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId,
+             std::string characterId);
   ~OnlineView();  // waits for a course that is still loading
 
   void OnEvent(const platform::Event& event);
@@ -65,7 +66,7 @@ private:
 
   std::unique_ptr<online::Content> content_;
   std::unique_ptr<online::Style> style_;
-  std::string courseId_;
+  std::string courseId_, characterId_;
   online::CourseRenderer renderer_;
   online::FreeCamera camera_;
   double time_ = 0.0;  // the course's, from when it first showed
@@ -74,11 +75,14 @@ private:
   // The loader's until `loaded_`, then the view's.
   online::Course course_;
   online::Ground ground_;
+  online::Character character_;
+  bool hasCharacter_ = false;
   std::string error_;
   bool ok_ = false;
   std::atomic<bool> loaded_{false};
   std::thread loader_;
 
+  i32 figure_ = -1;                       // the rider's, in the renderer; -1 for the plain one
   std::unique_ptr<online::Rider> rider_;  // none if there is nothing to ride on
   online::RiderState before_, shown_;     // at the last step but one, and as drawn
   double stepsDue_ = 0.0;

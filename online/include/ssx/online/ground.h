@@ -32,6 +32,8 @@ struct GroundPatch {
   bool boosts = false;   // it speeds riders up
   bool lip = false;      // the edge of a halfpipe, to take off from
   bool halfpipe = false;  // part of a course that is all halfpipe
+  // How much of the sun gets to it, 255 for all: in four by four spots, u first.
+  std::array<u8, 16> sun{255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255};
 };
 
 struct Ball {
@@ -65,6 +67,7 @@ struct GroundHit {
   float along = 0.0f;  // how far along the line, 0 to 1
   u32 patch = 0;       // which piece of the ground, for Ground::Patch
   Vec3 velocity;       // of what was hit, m/s
+  float u = 0.5f, v = 0.5f;  // where on the patch
 };
 
 // Where a body is inside something.
@@ -103,6 +106,8 @@ public:
   void Hits(Vec3 start, Vec3 end, std::vector<GroundHit>& hits) const;
   // The hit nearest `wanted` along the line. False if there is none.
   bool Nearest(Vec3 start, Vec3 end, float wanted, GroundHit& hit) const;
+  // How much of the sun gets to someone there, 0 to 1, going by the ground under them.
+  float Sun(Vec3 place) const;
 
   // Adds what of the ground the body is in to `touches`, but for what faces within about 37 degrees of `floor`: that is
   // ridden on, not run into.

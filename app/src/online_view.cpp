@@ -21,8 +21,9 @@ float Stick(float value) {
 
 }  // namespace
 
-OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId)
-    : content_(std::move(content)), style_(std::move(style)), courseId_(std::move(courseId)), renderer_(device) {
+OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId,
+                       std::string characterId)
+    : content_(std::move(content)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), renderer_(device) {
   if (!renderer_.Init()) {
     error_ = "The course can't be drawn on this graphics card.";
     loaded_ = true;
@@ -36,6 +37,15 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
       log::Info("SSX Online: {} read in {:.0f} ms ({} materials, {} textures, {} light maps, {} pieces of ground, {} solid things of which {} move)", courseId_,
                 (platform::NowSeconds() - start) * 1000.0, course_.materials.size(), course_.textures.size(), course_.lightMaps.size(),
                 course_.ground.size(), course_.solids.size(), ground_.Moving());
+    }
+    const double riderStart = platform::NowSeconds();
+    std::string why;
+    hasCharacter_ = ok_ && content_->LoadCharacter(characterId_, character_, &why);
+    if (hasCharacter_) {
+      log::Info("SSX Online: {} read in {:.0f} ms ({} bones, {} triangles, {} textures)", character_.id, (platform::NowSeconds() - riderStart) * 1000.0,
+                character_.figure.intoBones.size(), character_.figure.indices.size() / 3, character_.figure.textures.size());
+    } else if (ok_) {
+      log::Warn("SSX Online: riding without a figure: {}", why);
     }
     loaded_ = true;
   });
@@ -186,7 +196,8 @@ void OnlineView::Ride(float dt) {
     }
   }
   shown_ = script_.empty() ? online::Between(before_, rider_->State(), static_cast<float>(stepsDue_)) : rider_->State();
-  const online::CourseFigure figure{online::Standing(shown_), shown_.crouch};
+  const online::CourseFigure figure{figure_, shown_.bones, ground_.Sun(shown_.bones.empty() ? shown_.board.offset : shown_.bones[0].offset),
+                                    shown_.bones.empty() ? online::Standing(shown_) : shown_.board, shown_.crouch};
   renderer_.SetFigures({&figure, 1});
 }
 
@@ -198,7 +209,8 @@ OnlineView::State OnlineView::Update(float dt) {
       courseName_ = course_.name;
       camera_.LookFrom(course_.start, course_.startDirection, course_.world);
       if (style_ && ground_.Count() > 0) {
-        rider_ = style_->NewRider(ground_, course_.start, course_.startDirection);
+        figure_ = hasCharacter_ ? renderer_.AddFigure(character_.figure) : -1;
+        rider_ = style_->NewRider(ground_, figure_ >= 0 ? character_.moves : nullptr, course_.start, course_.startDirection);
         before_ = shown_ = rider_->State();
       } else {
         flying_ = true;
@@ -209,6 +221,7 @@ OnlineView::State OnlineView::Update(float dt) {
       log::Error("SSX Online: {}", error_);
     }
     course_ = {};  // the graphics card has it now
+    character_ = {};
   }
   if (state_ == State::Showing) {
     shownFor_ += dt;

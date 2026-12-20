@@ -684,7 +684,7 @@ SSX_TEST(SingleEventOpensTheLobbyAndBackReturns) {
 
 SSX_TEST(LobbyStartsAnEventOnTheMapsCourse) {
   AppHarness h;
-  h.app->SetEventLists({{"tricky", {{"Course A", "", "", "tricky/course/A"}, {"Course B", "", ""}}, {{"Rider", ""}}}});
+  h.app->SetEventLists({{"tricky", {{"Course A", "", "", "tricky/course/A"}, {"Course B", "", ""}}, {{"Rider", "", "tricky/rider/one"}}}});
   h.app->OpenSingleEvent();
   h.Frame();
   h.Frame();
@@ -694,6 +694,7 @@ SSX_TEST(LobbyStartsAnEventOnTheMapsCourse) {
   const AppResult started = h.Press(false, false, false, false, true);
   CHECK(started.action == AppAction::StartEvent);
   CHECK_EQ(started.courseId, "tricky/course/A");
+  CHECK_EQ(started.characterId, "tricky/rider/one");
   CHECK(h.app->InLobby());  // which the event comes back to
   h.app->OnEventFailed("No such file");
   h.Frame();
