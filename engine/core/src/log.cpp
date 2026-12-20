@@ -6,7 +6,7 @@
 namespace ssx::log {
 namespace {
 
-std::mutex g_mutex;
+std::recursive_mutex g_mutex;  // a crash can come from inside a sink
 Sink g_sink = nullptr, g_copy = nullptr;
 Level g_minLevel = Level::Debug;
 
@@ -37,8 +37,9 @@ void SetMinLevel(Level level) {
   g_minLevel = level;
 }
 
-void Write(Level level, std::string_view message) {
-  std::lock_guard lock(g_mutex);
+namespace {
+
+void Give(Level level, std::string_view message) {
   if (level < g_minLevel) return;
   if (g_copy) g_copy(level, message);
   if (g_sink) {
@@ -47,6 +48,18 @@ void Write(Level level, std::string_view message) {
   }
   std::fprintf(stderr, "[%s] %.*s\n", LevelTag(level), static_cast<int>(message.size()), message.data());
   std::fflush(stderr);
+}
+
+}  // namespace
+
+void Write(Level level, std::string_view message) {
+  std::lock_guard lock(g_mutex);
+  Give(level, message);
+}
+
+void WriteFromCrash(std::string_view message) {
+  const std::unique_lock lock(g_mutex, std::try_to_lock);
+  Give(Level::Error, message);
 }
 
 }  // namespace ssx::log

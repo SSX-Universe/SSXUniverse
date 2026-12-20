@@ -18,6 +18,8 @@ void SetCopy(Sink copy);
 const char* LevelTag(Level level);  // five letters: "WARN "
 void SetMinLevel(Level level);
 void Write(Level level, std::string_view message);
+// An error, while the program is going down: never waits for a thread that was just logging.
+void WriteFromCrash(std::string_view message);
 
 template <class... Args>
 void Debug(std::format_string<Args...> fmt, Args&&... args) {

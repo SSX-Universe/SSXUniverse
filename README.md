@@ -53,7 +53,7 @@ The working copy of the disc is kept, so if the way a game is unpacked changes, 
 
 Planned: mods. Each game gets a mods folder for zip files with a `mod.json` manifest and an icon, turned on and ordered from Settings > Mods. Installs will be unpacked into PC formats (PNG textures, FLAC audio, glTF models) so most mods are plain file swaps. See ROADMAP Phase 13 and `docs/adr/0004-mod-system.md`.
 
-To keep a log of a run, for a bug report, start `ssxuniverse.exe --log`: it lands in `Logs` in the user data folder, or in `Data\Logs` beside a portable build.
+To keep a log of a run, for a bug report or when it doesn't start, run `ssxuniverse.exe --log`. It has every step of the start, the system, processor, graphics cards and their drivers, and where a crash was. It lands in `Logs` in the user data folder, or in `Data\Logs` beside a portable build.
 
 So far only SSX 3 for PlayStation 2 (NTSC-U, `SLUS_207.72`) can be installed. The game runs from the files the install unpacks, so a pressed or burned disc is only needed once; the kept disc image is there to unpack from again when a new version of the launcher needs to. The install also extracts the game's logos from your disc (`DATA/UI/FE_1.SSH`) into the library, and the launcher shows them in place of the game's name. Right now the unpack step extracts the disc's files as-is, leaving out two 256 MB padding files (`PAD0.000`, `PAD1.000`, every byte `0x30`); the menu layouts (`DATA/UI/*.LUI`) then get anchors, so that the menus fill pictures wider than 4:3. Converting the rest waits on what the SSX 3 decomp needs.
 

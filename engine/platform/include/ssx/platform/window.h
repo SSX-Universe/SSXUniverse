@@ -38,7 +38,8 @@ struct DisplayMode {
 };
 
 // Initialises and shuts down the platform layer. Call Init before creating windows.
-bool Init();
+// With `verbose` the system library underneath logs all it has to say, such as why a graphics card won't do.
+bool Init(bool verbose = false);
 void Shutdown();
 
 class Window {

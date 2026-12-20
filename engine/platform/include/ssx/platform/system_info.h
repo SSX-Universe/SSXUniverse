@@ -1,0 +1,19 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace ssx::platform {
+
+// What a log should say of the machine it is from: the system, processor, memory, graphics cards with their drivers, and
+// displays, a line each. Nothing that says whose it is.
+std::vector<std::string> DescribeSystem();
+
+// From now on a crash is logged with its place in the program and what called it, before the system deals with it as usual.
+// With a `message`, a box says that and where it was, too.
+void LogCrashes(const std::string& message);
+
+// Tells the player something without our own renderer, for when there is none. Waits until it is closed.
+void ShowErrorBox(const std::string& title, const std::string& text);
+
+}  // namespace ssx::platform

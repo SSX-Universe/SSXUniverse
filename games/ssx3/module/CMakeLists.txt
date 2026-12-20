@@ -8,6 +8,7 @@ project(ssx3game LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 11)
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)  # inside the module, as in the launcher (../../../CMakeLists.txt)
 
 set(SSX3_GAME_DIR "" CACHE PATH "The prepared game tree (<prepare.py --out>/game)")
 set(SSX_HOST_INCLUDE_DIR "" CACHE PATH "host/include of SSX Universe")

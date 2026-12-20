@@ -376,14 +376,26 @@ private:
 
 }  // namespace
 
-bool Init() {
+bool Init(bool verbose) {
   if (g_initialised) return true;
   SDL_SetLogOutputFunction(SdlLogOutput, nullptr);
+  if (verbose) {
+    SDL_SetLogPriorities(SDL_LOG_PRIORITY_DEBUG);
+    SDL_SetLogPriority(SDL_LOG_CATEGORY_INPUT, SDL_LOG_PRIORITY_INFO);  // it lists controllers by their serial numbers
+  }
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
     log::Error("SDL_Init failed: {}", SDL_GetError());
     return false;
   }
   g_initialised = true;
+  log::Debug("Video: {}, gamepads ready", SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "none");
+  int displays = 0;
+  if (SDL_DisplayID* const ids = SDL_GetDisplays(&displays)) {
+    for (int i = 0; i < displays; ++i) {
+      if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(ids[i])) log::Debug("Display {}: {}x{} at {:.0f} Hz, scaled {:.2f}", i + 1, mode->w, mode->h, mode->refresh_rate, SDL_GetDisplayContentScale(ids[i]));
+    }
+    SDL_free(ids);
+  }
   return true;
 }
 

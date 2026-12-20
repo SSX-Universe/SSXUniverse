@@ -1,0 +1,148 @@
+#include "ssx/platform/system_info.h"
+
+#include "ssx/core/log.h"
+#include "ssx/core/types.h"
+
+#include <SDL3/SDL.h>
+
+#include <cstdlib>
+#include <exception>
+#include <format>
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
+namespace ssx::platform {
+namespace {
+
+#if defined(_WIN32)
+
+std::string Utf8(const wchar_t* text) {
+  const int size = WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr);
+  if (size <= 1) return {};
+  std::string out(static_cast<size_t>(size), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, text, -1, out.data(), size, nullptr, nullptr);
+  out.resize(static_cast<size_t>(size) - 1);
+  return out;
+}
+
+std::string RegistryText(HKEY root, const std::wstring& key, const wchar_t* value) {
+  wchar_t text[256] = {};
+  DWORD size = sizeof(text) - sizeof(wchar_t);
+  return RegGetValueW(root, key.c_str(), value, RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS ? Utf8(text) : std::string();
+}
+
+void DescribeWindows(std::vector<std::string>& out) {
+  const std::wstring version = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+  std::string system = RegistryText(HKEY_LOCAL_MACHINE, version, L"ProductName");
+  const std::string build = RegistryText(HKEY_LOCAL_MACHINE, version, L"CurrentBuildNumber");
+  if (system.starts_with("Windows 10") && std::atoi(build.c_str()) >= 22000) system.replace(0, 10, "Windows 11");  // which still calls itself 10 there
+  out.push_back(std::format("{} {}, build {}", system, RegistryText(HKEY_LOCAL_MACHINE, version, L"DisplayVersion"), build));
+  // Wine says so in its ntdll.
+  if (const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll"); ntdll && GetProcAddress(ntdll, "wine_get_version")) out.push_back("Running under Wine or Proton");
+  out.push_back("Processor: " + RegistryText(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString"));
+  MEMORYSTATUSEX memory{};
+  memory.dwLength = sizeof(memory);
+  if (GlobalMemoryStatusEx(&memory)) out.push_back(std::format("Memory: {} MB free of {} MB", memory.ullAvailPhys >> 20, memory.ullTotalPhys >> 20));
+  // The display adapters' class, where each installed one has a key of its own, also those that are switched off.
+  const std::wstring adapters = L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
+  for (int i = 0; i < 16; ++i) {
+    const std::wstring key = adapters + std::format(L"\\{:04}", i);
+    const std::string name = RegistryText(HKEY_LOCAL_MACHINE, key, L"DriverDesc");
+    if (!name.empty()) out.push_back(std::format("Graphics card: {}, driver {} of {}", name, RegistryText(HKEY_LOCAL_MACHINE, key, L"DriverVersion"), RegistryText(HKEY_LOCAL_MACHINE, key, L"DriverDate")));
+  }
+  for (const wchar_t* name : {L"d3d12.dll", L"dxgi.dll", L"vulkan-1.dll"}) {
+    const HMODULE library = LoadLibraryExW(name, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    out.push_back(std::format("{}: {}", Utf8(name), library ? "there" : std::format("missing (error {})", GetLastError())));
+    if (library) FreeLibrary(library);
+  }
+}
+
+// "ssxuniverse.exe+0x1234", which the build's symbols turn into a function.
+std::string PlaceOf(const void* address) {
+  HMODULE module = nullptr;
+  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<const wchar_t*>(address), &module)) {
+    return std::format("{}", address);
+  }
+  wchar_t path[MAX_PATH] = {};
+  GetModuleFileNameW(module, path, MAX_PATH);
+  const std::string name = Utf8(path);
+  return std::format("{}+0x{:X}", name.substr(name.find_last_of('\\') + 1), reinterpret_cast<uintptr_t>(address) - reinterpret_cast<uintptr_t>(module));
+}
+
+LPTOP_LEVEL_EXCEPTION_FILTER g_before = nullptr;
+std::string g_message;
+
+LONG WINAPI OnCrash(EXCEPTION_POINTERS* info) {
+  static LONG busy = 0;
+  if (InterlockedExchange(&busy, 1) == 0) {
+    const EXCEPTION_RECORD& what = *info->ExceptionRecord;
+    std::string about = std::format("Crashed: exception 0x{:08X} at {}", what.ExceptionCode, PlaceOf(what.ExceptionAddress));
+    if (what.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && what.NumberParameters >= 2) {
+      about += std::format(", {} address 0x{:X}", what.ExceptionInformation[0] == 0 ? "reading" : what.ExceptionInformation[0] == 1 ? "writing" : "running", what.ExceptionInformation[1]);
+    }
+    log::WriteFromCrash(about);
+#if defined(_M_X64)
+    CONTEXT at = *info->ContextRecord;
+    for (int depth = 0; depth < 40 && at.Rip != 0; ++depth) {
+      log::WriteFromCrash("  " + PlaceOf(reinterpret_cast<const void*>(at.Rip)));
+      DWORD64 base = 0;
+      if (RUNTIME_FUNCTION* function = RtlLookupFunctionEntry(at.Rip, &base, nullptr)) {
+        void* data = nullptr;
+        DWORD64 frame = 0;
+        RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, at.Rip, function, &at, &data, &frame, nullptr);
+      } else {  // one that calls nothing, or a jump to nowhere: what called it is on top of the stack
+        if (IsBadReadPtr(reinterpret_cast<const void*>(at.Rsp), 8)) break;
+        at.Rip = *reinterpret_cast<const DWORD64*>(at.Rsp);
+        at.Rsp += 8;
+      }
+    }
+#endif
+    if (!g_message.empty()) MessageBoxA(nullptr, std::format("{}\n\n{}", g_message, about).c_str(), "SSX Universe crashed", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+  }
+  return g_before ? g_before(info) : EXCEPTION_CONTINUE_SEARCH;
+}
+
+#endif
+
+}  // namespace
+
+std::vector<std::string> DescribeSystem() {
+  std::vector<std::string> out;
+#if defined(_WIN32)
+  DescribeWindows(out);
+#else
+  out.push_back(SDL_GetPlatform());
+#endif
+  const int sdl = SDL_GetVersion();
+  out.push_back(std::format("{} processor threads, AVX2 {}; SDL {}.{}.{}", SDL_GetNumLogicalCPUCores(), SDL_HasAVX2() ? "yes" : "no", SDL_VERSIONNUM_MAJOR(sdl), SDL_VERSIONNUM_MINOR(sdl),
+                            SDL_VERSIONNUM_MICRO(sdl)));
+  return out;
+}
+
+void LogCrashes(const std::string& message) {
+#if defined(_WIN32)
+  g_message = message;
+  g_before = SetUnhandledExceptionFilter(OnCrash);
+#endif
+  (void)message;
+  std::set_terminate([] {
+    std::string why = "std::terminate";
+    if (const std::exception_ptr thrown = std::current_exception()) {
+      try {
+        std::rethrow_exception(thrown);
+      } catch (const std::exception& e) {
+        why = e.what();
+      } catch (...) {
+        why = "an exception of another kind";
+      }
+    }
+    log::WriteFromCrash("Ended by an error nobody handled: " + why);
+    std::abort();
+  });
+}
+
+void ShowErrorBox(const std::string& title, const std::string& text) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), text.c_str(), nullptr); }
+
+}  // namespace ssx::platform

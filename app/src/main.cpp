@@ -20,6 +20,7 @@
 #include "ssx/platform/filesystem.h"
 #include "ssx/platform/module.h"
 #include "ssx/platform/process.h"
+#include "ssx/platform/system_info.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/time.h"
 #include "ssx/platform/window.h"
@@ -40,6 +41,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace ssx;
@@ -445,6 +447,52 @@ const GameModuleInfo* FindGameModule(std::string_view gameId) {
   platform::TerminateProcessNow(0);
 }
 
+// The log file of --log. The last lines before a crash are what it is for, so each goes out at once.
+platform::FileWriter g_logFile;
+std::string g_logPath;
+
+void StartLogFile(const Options& opt) {
+  std::string path = opt.logPath;
+  if (path.empty()) {
+    const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
+    std::string name;
+    try {
+      name = std::format("{:%Y-%m-%d_%H-%M-%S}", std::chrono::current_zone()->to_local(now));
+    } catch (const std::exception&) {  // a system without time zones
+      name = std::format("{:%Y-%m-%d_%H-%M-%S}", now);
+    }
+    path = platform::JoinPath(platform::JoinPath(platform::GetUserDataPath(), "Logs"), name + ".log");
+  }
+  if (!g_logFile.Open(path)) {
+    log::Error("The log file {} can't be written", path);
+    path = platform::JoinPath(platform::GetBasePath(), "ssxuniverse.log");  // the user data folder may be what is wrong
+    if (!opt.logPath.empty() || !g_logFile.Open(path)) return;
+  }
+  g_logPath = path;
+  log::SetCopy([](log::Level level, std::string_view message) {
+    static const double start = platform::NowSeconds();
+    const std::string line = std::format("{:9.3f} [{}] {}\n", platform::NowSeconds() - start, log::LevelTag(level), message);
+    g_logFile.Write(line.data(), line.size());
+    g_logFile.Flush();
+  });
+  log::Info("This log is kept in {}", path);
+  // Which build: everything is in the one file.
+  const std::string exe = platform::GetExecutablePath();
+  if (platform::FileReader program; program.Open(exe)) log::Info("Program: {}, {} bytes, main built on {} {}", exe, program.Size(), __DATE__, __TIME__);
+  std::string command;
+  for (const std::string& arg : opt.args) command += " " + arg;
+  log::Info("Started with{}", command);
+}
+
+// Says why there is no launcher. Returns the program's exit code.
+int CantStart(const Options& opt, const std::string& why) {
+  log::Error("SSX Universe can't start: {}", why);
+  if (!opt.background) {
+    platform::ShowErrorBox("SSX Universe can't start", why + (opt.log ? "\n\nThe log says more: " + g_logPath : "\n\nStarting it with --log writes a log that says more."));
+  }
+  return 1;
+}
+
 int Run(Options opt) {
   if (const std::string portable = platform::PortableDataPath(platform::GetBasePath()); !portable.empty()) {
     log::Info("Portable: settings, saves and games are kept in {}", portable);
@@ -462,6 +510,7 @@ int Run(Options opt) {
   }
 
   // --- Window ---
+  log::Debug("Startup: opening the window");
   platform::WindowDesc windowDesc;
   windowDesc.title = "SSX Universe";
   windowDesc.width = opt.width > 0 ? opt.width : settings.display.width;
@@ -469,7 +518,7 @@ int Run(Options opt) {
   windowDesc.hidden = opt.background;
   windowDesc.graphicsApi = platform::GraphicsApi::None;  // SDL_GPU sets the window up itself
   std::unique_ptr<platform::Window> window = platform::Window::Create(windowDesc);
-  if (!window) return 1;
+  if (!window) return CantStart(opt, "The window can't be opened.");
   if (settings.display.mode != platform::WindowMode::Windowed && opt.width == 0 && !opt.background) {
     window->SetWindowMode(settings.display.mode, settings.display.width, settings.display.height);
   }
@@ -494,11 +543,19 @@ int Run(Options opt) {
     deviceDesc.gpuDriver.clear();
     device = rhi::CreateDevice(deviceDesc);
   }
-  if (!device) return 1;
+  // It found none that will do: ask each by name, so that the log says what is wrong with it.
+  if (!device && opt.backend == rhi::Backend::SdlGpu) {
+    for (const std::string& driver : rhi::AvailableGpuDrivers()) {
+      deviceDesc.gpuDriver = driver;
+      if ((device = rhi::CreateDevice(deviceDesc))) break;
+    }
+  }
+  if (!device) return CantStart(opt, "This computer's graphics card can't be used. It needs Vulkan or Direct3D 12 (with Shader Model 6): updating its driver may help.");
   log::Info("Backend: {} on {}", rhi::BackendName(device->GetBackend()), device->GetAdapterName());
 
   const std::string base = platform::GetBasePath();
 
+  log::Debug("Startup: fonts and shaders");
   // Declared in dependency order so they are destroyed in reverse: launcher, canvas, fonts, device, window.
   render::FontAtlas fonts(*device);
   ui::Theme theme;
@@ -510,7 +567,7 @@ int Run(Options opt) {
   theme.fontBold = addFont("BarlowCondensed-Bold", kFontBold, kFontBoldSize);
 
   render::Canvas canvas(*device, fonts);
-  if (!canvas.Init()) return 1;
+  if (!canvas.Init()) return CantStart(opt, "The graphics card doesn't take the launcher's shaders.");
 
   launcher::SettingsEnvironment env;
   if (device->GetBackend() == rhi::Backend::SdlGpu) {
@@ -522,11 +579,13 @@ int Run(Options opt) {
   env.displayModes = window->GetDisplayModes();
   window->GetDesktopSize(env.desktopWidth, env.desktopHeight);
 
+  log::Debug("Startup: the game library");
   // Game library and installs. Each hosted game contributes its importer.
   std::string libraryPath = opt.libraryPath;
   if (libraryPath.empty()) libraryPath = platform::JoinPath(platform::GetLocalDataPath(), "Library");
   launcher::InstallController installer(libraryPath, {&games::ssx3::Importer()});
   installer.Start(opt.watchDiscs);
+  log::Debug("Startup: the launcher");
 
   launcher::LauncherApp app(launcher::CreateDefaultCatalog(), theme, settings, std::move(env),
                             opt.noSave ? std::string() : settingsPath, &installer);
@@ -859,6 +918,8 @@ int Run(Options opt) {
   double last = platform::NowSeconds();
   int exitCode = 0;
 
+  log::Debug("Startup: the first picture");
+  bool shown = false;
   while (running) {
     const double frameStart = platform::NowSeconds();
     const float dt = static_cast<float>(std::min(frameStart - last, 0.1));
@@ -991,6 +1052,7 @@ int Run(Options opt) {
       if (overlay) canvas.Draw(*cl, Vec2(picture.x, picture.y));
       cl->EndRendering();
       device->EndFrame();
+    if (!std::exchange(shown, true)) log::Info("Startup: done");
       rateFinish += platform::NowSeconds() - playEnd;
       if (capture) {
         rhi::ImageData image;
@@ -1280,44 +1342,18 @@ int Run(Options opt) {
   return exitCode;
 }
 
-// The log file of --log. The last lines before a crash are what it is for, so each goes out at once.
-platform::FileWriter g_logFile;
-
-void StartLogFile(const Options& opt) {
-  std::string path = opt.logPath;
-  if (path.empty()) {
-    const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-    std::string name;
-    try {
-      name = std::format("{:%Y-%m-%d_%H-%M-%S}", std::chrono::current_zone()->to_local(now));
-    } catch (const std::exception&) {  // a system without time zones
-      name = std::format("{:%Y-%m-%d_%H-%M-%S}", now);
-    }
-    path = platform::JoinPath(platform::JoinPath(platform::GetUserDataPath(), "Logs"), name + ".log");
-  }
-  if (!g_logFile.Open(path)) {
-    log::Error("The log file {} can't be written", path);
-    return;
-  }
-  log::SetCopy([](log::Level level, std::string_view message) {
-    static const double start = platform::NowSeconds();
-    const std::string line = std::format("{:9.3f} [{}] {}\n", platform::NowSeconds() - start, log::LevelTag(level), message);
-    g_logFile.Write(line.data(), line.size());
-    g_logFile.Flush();
-  });
-  log::Info("This log is kept in {}", path);
-  std::string command;
-  for (const std::string& arg : opt.args) command += " " + arg;
-  log::Info("Started with{}", command);
-}
-
 }  // namespace
 
 int main(int argc, char** argv) {
   Options opt;
   if (!ParseOptions(argc, argv, opt)) return 2;
-  if (!platform::Init()) return 1;
   if (opt.log) StartLogFile(opt);
+  platform::LogCrashes(opt.background ? "" : opt.log ? "The log says where: " + g_logPath : "Starting it with --log writes a log that says where.");
+  if (opt.log) {
+    for (const std::string& line : platform::DescribeSystem()) log::Info("{}", line);
+  }
+  log::Debug("Startup: windows and input");
+  if (!platform::Init(opt.log)) return CantStart(opt, "The system gives it no window or input.");
   const int code = Run(opt);
   platform::Shutdown();
   log::SetCopy(nullptr);

@@ -272,6 +272,12 @@ bool SdlGpuDevice::Init(const DeviceDesc& desc) {
   // The formats our shader build produces (cmake/Shaders.cmake).
   SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
   SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, true);
+  // Nothing here needs these, and older cards lack them.
+  SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, false);
+  SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN, false);
+  SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, false);
+  SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_D3D12_ALLOW_FEWER_RESOURCE_SLOTS_BOOLEAN, true);
+  log::Debug("Startup: opening the graphics card with {}", desc.gpuDriver.empty() ? "whichever of its APIs suits" : desc.gpuDriver);
   if (!desc.gpuDriver.empty()) SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, desc.gpuDriver.c_str());
   device_ = SDL_CreateGPUDeviceWithProperties(props);
   SDL_DestroyProperties(props);
@@ -279,6 +285,7 @@ bool SdlGpuDevice::Init(const DeviceDesc& desc) {
     log::Error("Could not create a GPU device{}: {}", desc.gpuDriver.empty() ? "" : " (" + desc.gpuDriver + ")", SDL_GetError());
     return false;
   }
+  log::Debug("Startup: giving it the window");
   if (!SDL_ClaimWindowForGPUDevice(device_, window_)) {
     log::Error("SDL_ClaimWindowForGPUDevice failed: {}", SDL_GetError());
     return false;
@@ -287,6 +294,9 @@ bool SdlGpuDevice::Init(const DeviceDesc& desc) {
   driver_ = SDL_GetGPUDeviceDriver(device_);
   const char* name = SDL_GetStringProperty(SDL_GetGPUDeviceProperties(device_), SDL_PROP_GPU_DEVICE_NAME_STRING, nullptr);
   adapter_ = name ? name : driver_;
+
+  const auto about = [&](const char* property) { return SDL_GetStringProperty(SDL_GetGPUDeviceProperties(device_), property, "?"); };
+  log::Debug("Graphics driver: {} {} ({})", about(SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING), about(SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING), about(SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING));
 
   const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(device_);
   if (driver_ == "direct3d12" && (formats & SDL_GPU_SHADERFORMAT_DXIL)) shaderFormat_ = ShaderFormat::DXIL;
