@@ -238,7 +238,7 @@ void Session::HandlePacket(const platform::NetAddress& from, std::span<const u8>
       Reader w(body);
       const PlayerId id = w.U8();
       const std::string name = w.Text();
-      if (!w.Ok() || id == kHostId || id >= kEveryone) return;
+      if (!w.Ok() || id == kHostId || id > kLastPlayerId) return;
       localId_ = id;
       state_ = State::Open;
       players_ = {{kHostId, CleanPlayerName(name)}, {id, config_.name}};
@@ -373,7 +373,7 @@ void Session::OpenMessage(Peer& peer, std::span<const u8> body) {
   }
   if (host_ || data.empty()) return;
   const PlayerId who = data[0];
-  if (who == localId_ || who == kHostId || who >= kEveryone) return;
+  if (who == localId_ || who == kHostId || who > kLastPlayerId) return;
   if (kind == kJoined) {
     AddPlayer(who, CleanPlayerName({reinterpret_cast<const char*>(data.data()) + 1, data.size() - 1}));
   } else if (kind == kLeft) {
@@ -513,7 +513,7 @@ void Session::DropPeer(size_t index) {
 // newcomer's.
 PlayerId Session::FreeId() {
   do {
-    lastGivenId_ = lastGivenId_ + 1 >= kEveryone ? PlayerId{kHostId + 1} : static_cast<PlayerId>(lastGivenId_ + 1);
+    lastGivenId_ = lastGivenId_ + 1 > kLastPlayerId ? PlayerId{kHostId + 1} : static_cast<PlayerId>(lastGivenId_ + 1);
   } while (HasPlayer(lastGivenId_));
   return lastGivenId_;
 }

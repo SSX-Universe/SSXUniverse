@@ -10,7 +10,7 @@ namespace ssx::app {
 namespace {
 
 // Raise it when what a party sends changes (online/src/party.cpp, online/src/rider_wire.cpp): only the same play together.
-constexpr const char* kCompatibility = "ssx-universe party 8";
+constexpr const char* kCompatibility = "ssx-universe party 9";
 
 }  // namespace
 
@@ -89,7 +89,9 @@ launcher::PartyView PartyLink::View() const {
   view.choices = online::ReadChoices(party_->Event().choices);
   view.eventType = static_cast<launcher::EventType>(party_->Event().kind);
   view.raceOn = party_->RaceOn();
+  view.opponents = party_->Event().opponents;
   for (const online::PartyMember& m : party_->Members()) {
+    if (m.computer) continue;  // there for a race
     const bool riding = view.raceOn && m.races && m.here;
     view.players.push_back({.name = m.name, .characterId = m.characterId, .me = m.id == party_->Me(), .host = m.id == net::kHostId, .ready = m.ready, .canPlay = m.canPlay, .riding = riding});
   }

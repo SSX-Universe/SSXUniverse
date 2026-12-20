@@ -214,3 +214,60 @@ SSX_TEST(PartiesChooseStartAndRaceTogether) {
   t.Run(12.0);
   CHECK(t.all[0]->GetStage() == Party::Stage::Closed && !t.all[0]->WhyClosed().empty());
 }
+
+// The host rides computer riders for everybody: the others get them like players, but only from the host.
+SSX_TEST(PartiesHaveComputerRiders) {
+  Together t(2);
+  t.Run(3.0);
+  Party &host = *t.all[0], &a = *t.all[1];
+  host.SetComputers({"game/rider/c1", "game/rider/c2", "game/rider/c3"});
+  host.SetEvent({"game", "game/course/one", "", EventKind::Race, 2});
+  host.SetMine("game/rider/x", "", false, true);
+  a.SetMine("game/rider/y", "", true, true);
+  t.Run(1.0);
+  CHECK(a.Event().opponents == 2);
+  host.Start();
+  t.Run(1.0);
+  const net::PlayerId first = Party::kFirstComputer, second = Party::kFirstComputer + 1;
+  for (Party* p : {&host, &a}) {
+    CHECK(p->Members().size() == 4 && p->Find(first) && p->Find(first)->computer && p->Find(second)->characterId == "game/rider/c2");
+    CHECK(!p->Find(Party::kFirstComputer + 2));
+  }
+  host.Loaded(1.0);
+  a.Loaded(1.0);
+  t.Run(3.0);
+  CHECK(host.Clock() && a.Clock() && *a.Clock() > 0.0);
+  t.Run(1.0, [&](size_t i, Party& p) {
+    if (i != 0) return;
+    RiderState bot = SomeRider(5.0f, 0.0f);
+    bot.velocity = {};  // or it is seen on from there
+    p.SendRider(bot, *p.Clock(), 500.0f, first);
+  });
+  const RiderState* seen = a.RiderOf(first);
+  CHECK(seen && std::abs(seen->board.offset.x - 5.0f) < 1.0f && std::abs(a.Find(first)->left - 500.0f) < 0.01f);
+  // Only the host speaks for them.
+  a.SendRider(SomeRider(9.0f, 0.0f), *a.Clock(), 1.0f, first);
+  a.Finish(30.0, 0, first);
+  t.Run(0.5);
+  CHECK(!host.Find(first)->time && !a.Find(first)->time);
+  host.Finish(42.5, 1200, second);
+  t.Run(0.5);
+  CHECK(a.Find(second)->time && std::abs(*a.Find(second)->time - 42.5) < 1e-6 && a.Find(second)->points == 1200);
+  CHECK(a.EndsAt() && std::abs(*a.EndsAt() - (42.5 + Party::kToFinish)) < 1e-6);
+  // A blow on one of them goes to the host.
+  const u8 blow[] = {7};
+  a.SendBlow(first, blow);
+  t.Run(1.0);
+  const auto taken = host.TakeBlows();
+  CHECK(taken.size() == 1 && taken[0].from == a.Me() && taken[0].to == first && a.TakeBlows().empty());
+  // And they are there for this round alone.
+  host.SetEvent({"game", "game/course/one", "", EventKind::Race, 0});
+  host.LeaveRace();
+  a.SetMine("game/rider/y", "", false, true);
+  t.Run(0.5);
+  a.SetMine("game/rider/y", "", true, true);
+  t.Run(1.0);
+  host.Start();
+  t.Run(1.0);
+  CHECK(!a.Find(first) && !host.Find(first) && a.Members().size() == 2);
+}

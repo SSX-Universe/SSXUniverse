@@ -19,6 +19,7 @@ struct PartyEvent {
   std::string courseId;
   std::string choices;   // of that game's options (WriteChoices)
   EventKind kind = EventKind::Race;
+  u8 opponents = 0;      // computer riders, whom the host rides
   bool operator==(const PartyEvent&) const = default;
 };
 
@@ -28,6 +29,7 @@ struct PartyMember {
   std::string characterId, outfit;  // Wardrobe::Outfit
   bool ready = false;
   bool canPlay = false;  // has everything the event needs
+  bool computer = false;  // a computer rider, whom the host moves: no name of its own, never in the lobby
   // In the race that is on, or was last.
   bool races = false;
   bool here = false;     // still in it
@@ -68,7 +70,11 @@ public:
   void SetMine(const std::string& characterId, const std::string& outfit, bool ready, bool canPlay);
   // Whether everybody else is ready and able.
   bool CanStart() const;
+  // The host's: characters for computer riders, of which each race takes the event's number (PartyEvent::opponents).
+  void SetComputers(std::vector<std::string> characters) { computers_ = std::move(characters); }
   void Start();  // the host's: a race with everybody who is there, also right after another
+  static constexpr net::PlayerId kFirstComputer = net::kLastPlayerId + 1;  // their ids, one after the other
+  static constexpr size_t kMostComputers = 8;
 
   // --- The race ---
   u32 Round() const { return round_; }  // another one for each race
@@ -78,17 +84,18 @@ public:
   // Seconds since the start by the host's clock, below zero before it. Nothing until everybody has loaded.
   std::optional<double> Clock() const;
   // After a step, with the race's time at it. Sent only as often as it is worth it.
-  void SendRider(const RiderState& rider, double clock, float left);
+  // `who`: one of the host's computer riders instead of this machine's player.
+  void SendRider(const RiderState& rider, double clock, float left, net::PlayerId who = net::kNobody);
   // Somebody else's, to be drawn now. Null when nothing is known of them.
   const RiderState* RiderOf(net::PlayerId id, const Ground* ground = nullptr);  // `ground`: what they ride on, for what is guessed
   // What one of this machine's riders did to somebody else's (online::Blow), and what was done to this one's.
   struct TakenBlow {
-    net::PlayerId from = net::kNobody;
+    net::PlayerId from = net::kNobody, to = net::kNobody;  // `to` is this player, or at the host one of its computer riders
     std::vector<u8> what;
   };
-  void SendBlow(net::PlayerId to, std::span<const u8> what);
+  void SendBlow(net::PlayerId to, std::span<const u8> what, net::PlayerId by = net::kNobody);  // `by`: a computer rider of the host's
   std::vector<TakenBlow> TakeBlows() { return std::exchange(blows_, {}); }
-  void Finish(double time, u32 points);
+  void Finish(double time, u32 points, net::PlayerId who = net::kNobody);
   // Out of the race, back in the lobby. When it is the host, the race is over for all.
   void LeaveRace();
   bool AllDone() const;  // everybody in it has finished, left or run out of time
@@ -105,7 +112,8 @@ private:
   void SendEvent(net::PlayerId to);
   void SendMine(net::PlayerId to);
   void SendRound(net::PlayerId to);
-  void BeginRound(u32 round, const std::vector<net::PlayerId>& who);
+  void BeginRound(u32 round, const std::vector<net::PlayerId>& who, const std::vector<std::string>& computers);
+  bool IsComputer(net::PlayerId id) const;
   void Go(double at);
   PartyMember* Get(net::PlayerId id);
   double HostNow() const { return now_ + offset_; }
@@ -117,6 +125,7 @@ private:
   std::vector<PartyMember> gone_;  // who raced this round and then left the party, for the standings
   PartyEvent event_;
   std::string myCharacter_, myOutfit_;
+  std::vector<std::string> computers_;
   bool ready_ = false, canPlay_ = false;
   u32 round_ = 0;
   double now_ = 0.0;
@@ -128,7 +137,7 @@ private:
   double offset_ = 0.0, nextAsk_ = -1e9;
   double waits_ = 0.0, loadBy_ = 0.0;
   std::optional<double> startsAt_;  // on the host's clock
-  double nextRider_ = -1e9;
+  std::map<net::PlayerId, double> nextRider_;
   std::map<net::PlayerId, RemoteRider> riders_;
   std::vector<TakenBlow> blows_;
 };

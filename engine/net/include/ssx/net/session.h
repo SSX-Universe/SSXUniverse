@@ -20,7 +20,8 @@ using PlayerId = u8;
 inline constexpr PlayerId kHostId = 0;
 inline constexpr PlayerId kNobody = 0xFF;
 inline constexpr PlayerId kEveryone = 0xFE;  // to: all the others
-inline constexpr int kMaxPlayers = 0xFE;     // the ids there are
+inline constexpr PlayerId kLastPlayerId = 0xBF;  // players' ids go up to here; those above are for the application's own use
+inline constexpr int kMaxPlayers = kLastPlayerId + 1;  // the ids there are
 
 struct SessionConfig {
   std::string name;  // this machine's player

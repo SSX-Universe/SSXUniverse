@@ -1396,7 +1396,17 @@ int Run(Options opt) {
         if (party->IsHost()) lobby.PickMap(opt.onlineCourse), lobby.SetEventType(static_cast<launcher::EventType>(opt.onlineEvent));
         lobby.SetReady(lobby.CanPlay());
       }
-      party->SetEvent({lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices()), static_cast<online::EventKind>(lobby.Settings().type)});
+      const int opponents = partyScripted ? opt.onlineOpponents : lobby.Settings().opponents;
+      party->SetEvent({lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices()),
+                       static_cast<online::EventKind>(lobby.Settings().type), static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers)))});
+      // The host's computer riders: the course's game's characters, in an order of chance for each course.
+      if (static std::string shuffledFor; party->IsHost() && shuffledFor != lobby.MapContentId()) {
+        shuffledFor = lobby.MapContentId();
+        std::vector<std::string> characters = onlineRiders[std::string(online::ContentGame(shuffledFor))];
+        std::mt19937 chance(partyScripted ? 1u : std::random_device{}());
+        std::shuffle(characters.begin(), characters.end(), chance);
+        party->SetComputers(std::move(characters));
+      }
       party->SetMine(lobby.CharacterContentId(0), outfitOf(lobby.CharacterContentId(0)), lobby.Ready(), lobby.CanPlay());
       if (partyScripted && party->IsHost() && static_cast<int>(party->Members().size()) >= opt.onlineHost) party->Start();
     }

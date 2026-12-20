@@ -35,7 +35,7 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
     : device_(device), content_(std::move(content)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), outfit_(std::move(outfit)), party_(party), rules_(std::move(rules)), renderer_(device) {
   if (party_) {
     for (const online::PartyMember& m : party_->Members()) {
-      if (m.races && m.id != party_->Me()) others_.push_back({.id = m.id, .name = m.name, .characterId = m.characterId, .outfit = m.outfit});
+      if (m.races && m.id != party_->Me()) others_.push_back({.id = m.id, .name = m.name, .characterId = m.characterId, .outfit = m.outfit, .hosted = m.computer && party_->IsHost()});
     }
   }
   for (std::string& character : opponents) others_.emplace_back().characterId = std::move(character);
@@ -302,7 +302,7 @@ void OnlineView::StartRace() {
   const auto [from, way] = StartOf(party_ ? place(party_->Me()) : 0, count);
   std::vector<online::RiderSetup> setups{{moves_, from, way, online::MovedBy::Player}};
   for (const Other& other : others_) {
-    const auto [at, along] = StartOf(other.Computer() ? setups.size() : place(other.id), count);
+    const auto [at, along] = StartOf(party_ ? place(other.id) : setups.size(), count);
     setups.push_back({other.moves, at, along, other.Computer() ? online::MovedBy::Computer : online::MovedBy::Elsewhere});
   }
   riders_ = style_->NewRiders(ground_, route_, courseId_, setups, rules_);
@@ -390,24 +390,28 @@ void OnlineView::Ride(float dt) {
     const auto numberOf = [&](net::PlayerId id) { return static_cast<size_t>(std::find_if(others_.begin(), others_.end(), [&](const Other& o) { return o.id == id; }) - others_.begin()) + 1; };
     if (party_) {
       for (online::Party::TakenBlow& blow : party_->TakeBlows()) {
-        const size_t from = numberOf(blow.from);
-        if (from > others_.size()) continue;
-        log::Debug("SSX Online: hit by {}", others_[from - 1].name);
-        riders_->Receive({from, 0, std::move(blow.what)});
+        const size_t from = numberOf(blow.from), to = blow.to == party_->Me() ? 0 : numberOf(blow.to);
+        if (from > others_.size() || to > others_.size()) continue;
+        log::Debug("SSX Online: {} hit by {}", to ? others_[to - 1].name : "you", others_[from - 1].name);
+        riders_->Receive({from, to, std::move(blow.what)});
       }
     }
     riders_->Step(inputs);
     for (const online::Blow& blow : riders_->TakeBlows()) {
-      if (!party_ || blow.from != 0 || blow.to < 1 || blow.to > others_.size()) continue;
+      // Those of this machine's riders, on another's: the player's, and the computer riders it hosts.
+      if (!party_ || blow.to < 1 || blow.to > others_.size() || others_[blow.to - 1].Computer()) continue;
+      if (blow.from != 0 && (blow.from > others_.size() || !others_[blow.from - 1].hosted)) continue;
       log::Debug("SSX Online: hit {}", others_[blow.to - 1].name);
-      party_->SendBlow(others_[blow.to - 1].id, blow.what);
+      party_->SendBlow(others_[blow.to - 1].id, blow.what, blow.from ? others_[blow.from - 1].id : net::kNobody);
     }
     for (size_t i = 0; i < others_.size(); ++i) {
       if (!others_[i].race) continue;
       const online::RiderState& at = riders_->State(i + 1);
       const bool rode = others_[i].race->Phase() == online::RidePhase::Riding;
       others_[i].race->Step(at.board.offset, at.velocity);
-      if (rode && others_[i].race->Phase() == online::RidePhase::Finished) log::Info("SSX Online: {} finished in {}", others_[i].name, TimeText(others_[i].race->Time()));
+      if (!rode || others_[i].race->Phase() != online::RidePhase::Finished || others_[i].race->Out()) continue;
+      log::Info("SSX Online: {} finished in {}", others_[i].name, TimeText(others_[i].race->Time()));
+      if (others_[i].hosted) party_->Finish(others_[i].race->Time(), at.points, others_[i].id);
     }
     // Out of time: who hasn't finished a minute after the first is done.
     if (const std::optional<double> ends = EndsAt(); ends && race_ && race_->Clock() >= *ends) {
@@ -438,6 +442,9 @@ void OnlineView::Ride(float dt) {
       if (sounds_) std::for_each(hudSounds_.begin(), hudSounds_.end(), [&](i32 sound) { sounds_->Play(sound, stage_); });
     }
     if (party_) party_->SendRider(now, RaceClock() + step, race_ ? race_->Left() : 0.0f);
+    for (size_t i = 0; party_ && i < others_.size(); ++i) {
+      if (others_[i].hosted) party_->SendRider(riders_->State(i + 1), RaceClock() + step, others_[i].race ? others_[i].race->Left() : 0.0f, others_[i].id);
+    }
     if (steps_ % 240 == 0) followedFrom_ = now.board.offset;
     if (!script_.empty()) line_->Step(now.board.offset, now.velocity, steps_ % 60 == 0);
     if (!script_.empty() && steps_ % 60 == 0) {
@@ -686,7 +693,13 @@ std::optional<double> OnlineView::EndsAt() const {
 std::vector<OnlineView::Placed> OnlineView::Standings() const {
   std::vector<Placed> all;
   if (party_) {  // which everybody sees the same
-    for (const online::PartyMember* m : party_->Standings()) all.push_back({m->name, m->id == party_->Me(), m->here, m->time, m->left, m->points, party_->Out(*m)});
+    for (const online::PartyMember* m : party_->Standings()) {
+      std::string name = m->name;
+      for (const Other& o : others_) {
+        if (o.id == m->id && name.empty()) name = o.name;  // computer riders go by their characters' names
+      }
+      all.push_back({std::move(name), m->id == party_->Me(), m->here, m->time, m->left, m->points, party_->Out(*m)});
+    }
     return all;
   }
   const auto add = [&](std::string name, bool me, const online::Race& race, size_t rider) {

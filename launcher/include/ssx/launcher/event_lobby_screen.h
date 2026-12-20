@@ -230,6 +230,7 @@ private:
   int game_ = 0;
   MapChoice map_;
   EventSettings settings_;
+  int otherOpponents_ = 0;  // of the other kind of lobby
   std::map<std::string, std::map<std::string, std::string>> choices_;  // by game and option
   std::vector<const LobbyOption*> Options() const;  // that matter in this kind of event
   std::string EventSummary() const;

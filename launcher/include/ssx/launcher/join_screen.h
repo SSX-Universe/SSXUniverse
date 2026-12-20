@@ -36,6 +36,7 @@ struct PartyView {
   std::string gameId, courseId;  // what the host chose
   std::map<std::string, std::string> choices;  // of the game's event options
   EventType eventType = EventType::Race;
+  int opponents = 0;  // computer riders, whom the host rides
   std::vector<PartyPlayer> players;
 };
 

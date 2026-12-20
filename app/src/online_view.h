@@ -128,7 +128,8 @@ private:
     // A computer rider's.
     std::unique_ptr<online::Race> race;
     online::RiderState before, shown;
-    bool Computer() const { return id == net::kNobody; }
+    bool hosted = false;  // a party's computer rider, moved here as this machine hosts it
+    bool Computer() const { return id == net::kNobody || hosted; }
   };
   const online::RiderState* Seen(const Other& other) const { return other.Computer() ? &other.shown : party_->RiderOf(other.id, &ground_); }
   struct Placed {

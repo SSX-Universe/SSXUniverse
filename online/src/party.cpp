@@ -1,14 +1,15 @@
 // What is sent between a party's machines. Every message starts with what it is (u8).
-//   Event   host to all: the game (text), the course (text)
+//   Event   host to all: the game (text), the course (text), the options (text), the kind (u8), computer riders (u8)
 //   Mine    to all: the sender's character and outfit (texts), flags (u8)
 //   Ask     to the host, may get lost: the sender's clock (u64, microseconds)
 //   Answer  back: that clock, the host's (u64 each)
-//   Begin   host to all: a round (u32) and who is in it (u8 and ids)
+//   Begin   host to all: a round (u32), who is in it (u8 and ids), and the computer riders' characters (u8 and texts)
 //   Loaded  to the host: the round (u32), how long the sender's game waits at the start (u32, ms)
 //   Go      host to all: the round (u32), when its time is 0 on the host's clock (u64)
-//   Rider   to all, may get lost: the round (u32), the race's time (i32, ms), metres left (f32), then the rider (rider_wire.h)
-//   Done    to all: the round (u32), the time (u32, ms)
-//   Blow    to whom it hit: the round (u32), then what it was, for their game to read
+//   Rider   to all, may get lost: the round (u32), whose (u8), the race's time (i32, ms), metres left (f32), points (u32), then the
+//           rider (rider_wire.h). Whose is the sender's own, or from the host one of its computer riders
+//   Done    to all: the round (u32), whose (u8), the time (u32, ms), points (u32)
+//   Blow    to whom it hit (the host for its computer riders): the round (u32), by and to whom (u8 each), then what it was
 //   Out     to all: the round (u32): the sender left it; from the host it is over for everybody
 #include "ssx/online/party.h"
 
@@ -25,7 +26,7 @@ namespace {
 enum : u8 { kEvent = 1, kMine, kAsk, kAnswer, kBegin, kLoaded, kGo, kRider, kDone, kOut, kBlow };
 constexpr size_t kLongestBlow = 64, kMostBlows = 32;  // bytes; kept at once
 constexpr size_t kLongestId = 200;
-constexpr size_t kRiderHeader = 1 + 4 + 4 + 4 + 4;
+constexpr size_t kRiderHeader = 1 + 4 + 1 + 4 + 4 + 4;
 constexpr double kAskEvery = 0.2, kAskLaterEvery = 1.0;
 constexpr size_t kAnswersKept = 12;
 constexpr double kLongestLoad = 60.0;  // then it starts without those who aren't there yet
@@ -65,6 +66,7 @@ void Party::Update(double now) {
 
   // Those the session has, each with what is known of them.
   std::erase_if(members_, [&](const PartyMember& m) {
+    if (m.computer) return false;  // as long as the round
     const bool left = std::none_of(session_.Players().begin(), session_.Players().end(), [&](const net::SessionPlayer& p) { return p.id == m.id; });
     if (left && m.races) gone_.push_back(m), gone_.back().here = false;
     return left;
@@ -142,7 +144,8 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       event.courseId = r.Text();
       event.choices = r.Text();
       event.kind = static_cast<EventKind>(r.U8());
-      if (!fromHost || !r.Ok() || event.kind >= EventKind::Count || event.choices.size() > kLongestChoices || event.playId.size() > kLongestId || event.courseId.size() > kLongestId) return;
+      event.opponents = r.U8();
+      if (!fromHost || !r.Ok() || event.kind >= EventKind::Count || event.opponents > kMostComputers || event.choices.size() > kLongestChoices || event.playId.size() > kLongestId || event.courseId.size() > kLongestId) return;
       if (event != event_) {
         for (PartyMember& m : members_) m.ready = m.ready && m.id == from;
         ready_ = false;
@@ -183,8 +186,11 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       const u32 round = r.U32();
       std::vector<net::PlayerId> ids;
       for (int count = r.U8(); count > 0; --count) ids.push_back(r.U8());
-      if (!fromHost || !r.Ok()) return;
-      BeginRound(round, ids);
+      std::vector<std::string> computers;
+      for (int count = r.U8(); count > 0 && computers.size() <= kMostComputers; --count) computers.push_back(r.Text());
+      if (!fromHost || !r.Ok() || computers.size() > kMostComputers ||
+          std::any_of(computers.begin(), computers.end(), [](const std::string& c) { return c.size() > kLongestId; })) return;
+      BeginRound(round, ids, computers);
       break;
     }
     case kLoaded: {
@@ -204,32 +210,42 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
     }
     case kRider: {
       const u32 round = r.U32();
+      const net::PlayerId whose = r.U8();
       const double clock = static_cast<double>(static_cast<i32>(r.U32())) / 1000.0;
       const float left = r.F32();
       const u32 points = r.U32();
       const std::optional<double> now = Clock();
       RiderState rider;
-      if (!r.Ok() || round != round_ || !who->races || !who->here || from == Me() || !now || !ReadRider(data.subspan(kRiderHeader), rider)) return;
-      if (std::isfinite(left) && !who->time) who->left = std::max(left, 0.0f);
-      if (!who->time) who->points = points;
-      riders_[from].Add(clock, *now, std::move(rider));
+      if (whose != from && (!fromHost || !IsComputer(whose))) return;
+      PartyMember* about = Get(whose);
+      if (!r.Ok() || round != round_ || !about || !about->races || !about->here || from == Me() || !now || !ReadRider(data.subspan(kRiderHeader), rider)) return;
+      if (std::isfinite(left) && !about->time) about->left = std::max(left, 0.0f);
+      if (!about->time) about->points = points;
+      riders_[whose].Add(clock, *now, std::move(rider));
       break;
     }
     case kDone: {
       const u32 round = r.U32();
+      const net::PlayerId whose = r.U8();
       const double time = static_cast<double>(r.U32()) / 1000.0;
       const u32 points = r.U32();
-      if (!r.Ok() || round != round_ || !who->races || who->time) return;
-      who->time = time;
-      who->points = points;
-      who->left = 0.0f;
+      if (whose != from && (!fromHost || !IsComputer(whose))) return;
+      PartyMember* about = Get(whose);
+      if (!r.Ok() || round != round_ || !about || !about->races || about->time) return;
+      about->time = time;
+      about->points = points;
+      about->left = 0.0f;
       break;
     }
     case kBlow: {
       const u32 round = r.U32();
-      if (!r.Ok() || round != round_ || !who->races || !who->here || !Racing() || from == Me()) return;
-      const std::span<const u8> blow = data.subspan(1 + 4);
-      if (blow.size() <= kLongestBlow && blows_.size() < kMostBlows) blows_.push_back({from, {blow.begin(), blow.end()}});
+      const net::PlayerId by = r.U8(), to = r.U8();
+      const PartyMember* hitter = Find(by);
+      if (!r.Ok() || round != round_ || !hitter || !hitter->races || !hitter->here || !Racing() || from == Me()) return;
+      if (by != from && (!fromHost || !IsComputer(by))) return;
+      if (to != Me() && (!IsHost() || !IsComputer(to))) return;
+      const std::span<const u8> blow = data.subspan(1 + 4 + 2);
+      if (blow.size() <= kLongestBlow && blows_.size() < kMostBlows) blows_.push_back({by, to, {blow.begin(), blow.end()}});
       break;
     }
     case kOut: {
@@ -251,6 +267,7 @@ void Party::SendEvent(net::PlayerId to) {
   w.Text(event_.courseId);
   w.Text(event_.choices);
   w.U8(static_cast<u8>(event_.kind));
+  w.U8(event_.opponents);
   session_.Send(to, out, Delivery::Reliable);
 }
 
@@ -283,21 +300,28 @@ void Party::SetMine(const std::string& characterId, const std::string& outfit, b
 
 bool Party::CanStart() const {
   return IsHost() && stage_ != Stage::Closed && canPlay_ && !event_.courseId.empty() &&
-         std::all_of(members_.begin(), members_.end(), [&](const PartyMember& m) { return m.id == Me() || (m.ready && m.canPlay); });
+         std::all_of(members_.begin(), members_.end(), [&](const PartyMember& m) { return m.id == Me() || m.computer || (m.ready && m.canPlay); });
 }
 
 void Party::Start() {
   if (!CanStart()) return;
   std::vector<net::PlayerId> ids;
-  for (const PartyMember& m : members_) ids.push_back(m.id);
-  BeginRound(round_ + 1, ids);
+  for (const PartyMember& m : members_) {
+    if (!m.computer) ids.push_back(m.id);
+  }
+  std::vector<std::string> computers = computers_;
+  computers.resize(std::min<size_t>(computers.size(), std::min<size_t>(event_.opponents, kMostComputers)));
+  std::erase_if(computers, [](const std::string& c) { return c.size() > kLongestId; });
+  BeginRound(round_ + 1, ids, computers);
   SendRound(net::kEveryone);
 }
 
 void Party::SendRound(net::PlayerId to) {
   std::vector<net::PlayerId> ids;
+  std::vector<const std::string*> computers;
   for (const PartyMember& m : members_) {
-    if (m.races && m.here) ids.push_back(m.id);
+    if (m.computer) computers.push_back(&m.characterId);
+    else if (m.races && m.here) ids.push_back(m.id);
   }
   std::vector<u8> out;
   net::Writer w(out);
@@ -305,16 +329,23 @@ void Party::SendRound(net::PlayerId to) {
   w.U32(round_);
   w.U8(static_cast<u8>(ids.size()));
   w.Bytes(ids);
+  w.U8(static_cast<u8>(computers.size()));
+  for (const std::string* c : computers) w.Text(*c);
   session_.Send(to, out, Delivery::Reliable);
 }
 
-void Party::BeginRound(u32 round, const std::vector<net::PlayerId>& who) {
+bool Party::IsComputer(net::PlayerId id) const {
+  const PartyMember* m = Find(id);
+  return m && m->computer;
+}
+
+void Party::BeginRound(u32 round, const std::vector<net::PlayerId>& who, const std::vector<std::string>& computers) {
   round_ = round;
   stage_ = Stage::Loading;
   startsAt_.reset();
   waits_ = 0.0;
   loadBy_ = now_ + kLongestLoad;
-  nextRider_ = -1e9;
+  nextRider_.clear();
   riders_.clear();
   gone_.clear();
   blows_.clear();
@@ -324,6 +355,11 @@ void Party::BeginRound(u32 round, const std::vector<net::PlayerId>& who) {
     m.left = 0.0f;
     m.points = 0;
     m.time.reset();
+  }
+  // Computer riders are there for this round alone, and loaded with the host.
+  std::erase_if(members_, [](const PartyMember& m) { return m.computer; });
+  for (size_t i = 0; i < computers.size() && i < kMostComputers; ++i) {
+    members_.push_back({.id = static_cast<net::PlayerId>(kFirstComputer + i), .characterId = computers[i], .canPlay = true, .computer = true, .races = true, .here = true, .loaded = true});
   }
 }
 
@@ -361,14 +397,18 @@ std::optional<double> Party::Clock() const {
   return HostNow() - *startsAt_;
 }
 
-void Party::SendRider(const RiderState& rider, double clock, float left) {
-  if (!Racing() || clock < nextRider_) return;
-  nextRider_ = clock + kRiderEvery - 0.001;
-  if (PartyMember* me = Get(Me()); me && !me->time) me->left = left, me->points = rider.points;
+void Party::SendRider(const RiderState& rider, double clock, float left, net::PlayerId who) {
+  if (who == net::kNobody) who = Me();
+  else if (!IsHost() || !IsComputer(who)) return;
+  double& next = nextRider_.try_emplace(who, -1e9).first->second;
+  if (!Racing() || clock < next) return;
+  next = clock + kRiderEvery - 0.001;
+  if (PartyMember* m = Get(who); m && !m->time) m->left = left, m->points = rider.points;
   std::vector<u8> out;
   net::Writer w(out);
   w.U8(kRider);
   w.U32(round_);
+  w.U8(who);
   w.U32(static_cast<u32>(static_cast<i32>(std::lround(clock * 1000.0))));
   w.F32(left);
   w.U32(rider.points);
@@ -389,20 +429,26 @@ const RiderState* Party::RiderOf(net::PlayerId id, const Ground* ground) {
   return it == riders_.end() || !clock ? nullptr : it->second.At(*clock, ground);
 }
 
-void Party::SendBlow(net::PlayerId to, std::span<const u8> what) {
+void Party::SendBlow(net::PlayerId to, std::span<const u8> what, net::PlayerId by) {
+  if (by == net::kNobody) by = Me();
+  else if (!IsHost() || !IsComputer(by)) return;
   const PartyMember* whom = Find(to);
-  if (!Racing() || !whom || !whom->races || !whom->here || what.size() > kLongestBlow) return;
+  if (!Racing() || !whom || !whom->races || !whom->here || what.size() > kLongestBlow || (whom->computer && IsHost())) return;
   std::vector<u8> out;
   net::Writer w(out);
   w.U8(kBlow);
   w.U32(round_);
+  w.U8(by);
+  w.U8(to);
   w.Bytes(what);
-  session_.Send(to, out, Delivery::Reliable);
+  session_.Send(whom->computer ? net::kHostId : to, out, Delivery::Reliable);
 }
 
-void Party::Finish(double time, u32 points) {
-  PartyMember* me = Get(Me());
-  if (!Racing() || me->time) return;
+void Party::Finish(double time, u32 points, net::PlayerId who) {
+  if (who == net::kNobody) who = Me();
+  else if (!IsHost() || !IsComputer(who)) return;
+  PartyMember* me = Get(who);
+  if (!Racing() || !me || me->time) return;
   const u32 ms = static_cast<u32>(std::lround(std::max(time, 0.0) * 1000.0));
   me->time = ms / 1000.0;
   me->left = 0.0f;
@@ -411,6 +457,7 @@ void Party::Finish(double time, u32 points) {
   net::Writer w(out);
   w.U8(kDone);
   w.U32(round_);
+  w.U8(who);
   w.U32(ms);
   w.U32(points);
   session_.Send(net::kEveryone, out, Delivery::Reliable);

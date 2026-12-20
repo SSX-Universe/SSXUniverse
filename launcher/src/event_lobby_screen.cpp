@@ -137,7 +137,10 @@ struct EventLobbyScreen::Frame : detail::ScreenFrame {
   Rect Row(int i) const { return R(kMargin, kListTop + static_cast<float>(i) * (kRowHeight + kRowGap), kListWidth, kRowHeight); }
 };
 
-EventLobbyScreen::EventLobbyScreen(ui::Theme theme, LobbyKind kind) : theme_(theme), kind_(kind) { Reset(kind); }
+EventLobbyScreen::EventLobbyScreen(ui::Theme theme, LobbyKind kind) : theme_(theme), kind_(kind) {
+  if (kind == LobbyKind::Online) std::swap(settings_.opponents, otherOpponents_);
+  Reset(kind);
+}
 
 ui::WidgetId EventLobbyScreen::ItemId(Item item) { return ui::HashId("lobby_item", static_cast<int>(item)); }
 ui::WidgetId EventLobbyScreen::StartId() { return ui::HashId("lobby_start"); }
@@ -151,6 +154,8 @@ ui::WidgetId EventLobbyScreen::CharacterEntryId(int index) { return ui::HashId("
 ui::WidgetId EventLobbyScreen::ScrollBarId() { return ui::HashId("lobby_picker_scroll"); }
 
 void EventLobbyScreen::Reset(LobbyKind kind) {
+  // A party has no computer riders unless the host asks for them; Single Event keeps its own number.
+  if (kind != kind_) std::swap(settings_.opponents, otherOpponents_);
   kind_ = kind;
   party_ = {};
   ready_ = false;
@@ -191,6 +196,7 @@ void EventLobbyScreen::SetParty(const PartyView& party) {
   if (!Follows()) return;
   if (changed) ready_ = false;  // they were ready for something else
   settings_.type = party.eventType;
+  settings_.opponents = party.opponents;
   hasEvent_ = false;
   for (int i = 0; i < CustomTab(); ++i) {
     if (content_.games[static_cast<size_t>(i)].id != party.gameId) continue;
@@ -205,7 +211,7 @@ std::vector<const LobbyOption*> EventLobbyScreen::Options() const {
   std::vector<const LobbyOption*> options;
   const LobbyGame* game = CurrentGame();
   for (size_t i = 0; game && i < game->options.size(); ++i) {
-    if (kind_ == LobbyKind::SingleEvent || !game->options[i].forOpponents) options.push_back(&game->options[i]);
+    options.push_back(&game->options[i]);
   }
   return options;
 }
@@ -223,6 +229,7 @@ std::string EventLobbyScreen::EventSummary() const {
   }
   // For those who can't look it up in the event settings: what isn't as usual.
   std::string summary = EventTypeName(settings_.type);
+  if (settings_.opponents > 0) summary += std::format("{}{} computer rider{}", kDot, settings_.opponents, settings_.opponents == 1 ? "" : "s");
   const auto chosen = Choices();
   for (const LobbyOption* o : Options()) {
     const auto mine = chosen.find(o->key);
@@ -578,6 +585,8 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
   } else {  // only between players; who doesn't host sees what the host chose
     int type = static_cast<int>(settings_.type);
     if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes) && !Follows()) settings_.type = static_cast<EventType>(type);
+    int opponents = settings_.opponents;
+    if (ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", opponents, 0, kMaxOpponents, 1, "") && !Follows()) settings_.opponents = opponents;
   }
   std::string about;
   for (const LobbyOption* o : Options()) {
