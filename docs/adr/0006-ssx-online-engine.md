@@ -50,7 +50,7 @@ The engine only sees these through interfaces, and names no game. No game is its
 - Fixes to SSX 3's physics in the decomp do not reach the online engine by themselves. The check against the original is what shows when they differ.
 - Cheating is possible, as each machine is trusted about its own riders. That is accepted for games between people who know each other; a public server needs an answer first.
 - Joining over the internet needs a forwarded port on the host's side or a VPN, until there is a server.
-- The decomp has no licence file. Its owner, who is this project's owner, needs to state one compatible with GPL-3.0 before ported code is published (see `third_party/README.md`).
+- The decomp is GPL-3.0, like this project, so its code can be ported and copied here (its owner, who is this project's owner, added the licence in December 2026; see `third_party/README.md`).
 
 ## Amendment: copy, don't rewrite (2026-12-20, project owner)
 
@@ -58,4 +58,3 @@ At first each part of SSX 3 was rewritten on the online engine's own types. The 
 
 - A copy keeps the original's path, names and style, in a namespace and library of its own (`online/src/ssx3/game/README.md`). It still doesn't load, link or include the game's module, and the game's source still isn't changed for it.
 - The rest of the engine stays as decided: neutral types, no console units, and games that plug in through `Content` and `Style`. Copied code meets them only in small classes of ours.
-- The licence question above matters more now, as this is the decomp's code itself.
