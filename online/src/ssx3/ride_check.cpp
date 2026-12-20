@@ -1,11 +1,19 @@
 // Holds our riding against the game's own, from rides the hosted game wrote down (record_ride in
-// games/ssx3/port/game/tick.cpp: keep the two in step). With what record_view wrote of the same race beside it, named after
-// the ride with ".view" added, our camera too.
-#include "riding.h"
-#include "surfaces.h"
+// games/ssx3/port/game/tick.cpp: keep the two in step). Ours is a copy of the game's code, so what is off comes from what it
+// is given: the course, above all. With what record_view wrote of the same race beside it, named after the ride with ".view"
+// added, our camera too.
+#include "stage.h"
+
+#include "ai/airpredictor.h"
+#include "bx/math3d.h"
+#include "intersect/worldinttypes.h"
+#include "ai/riderhandler.h"
+#include "camera/cameracontroller.h"
+#include "eamath.h"
 #include "ssx/core/log.h"
 #include "ssx/online/ssx3/style.h"
 #include "ssx/platform/filesystem.h"
+#include "util/surfprop.h"
 
 #include <algorithm>
 #include <cmath>
@@ -20,41 +28,76 @@ namespace {
 using online::Length;
 using online::Vec3;
 
-// The game's own numbers (ai/riderstates.h).
 const online::CourseRoute kNoRoute;  // the recording says which way is along the course
-constexpr int kMotionGround = 0, kMotionAir = 1;
-constexpr int kControlCruise = 0, kControlWindUp = 2, kControlBump = 3, kControlCrash = 8;
 
+// A rider on one step of the race.
 struct Line {
-  int tick = 0, rider = 0, motion = 0, control = 0;
-  Riding::Body body;
-  Abilities abilities;
-  Riding::Balls pose;
-  float spin = 0.0f, speedBoost = 0.0f, pace = 1.0f;
+  int tick = 0, rider = 0, motion = 0, control = 0, surface = 0, fakie = 0, goofy = 0;
+  Vec3 place, front, up, velocity, normal, lastNormal, slip, dig;
+  float lean = 0, crouch = 0, brake = 0, boost = 0, snow = 0, topSpeed = 0, spin = 0, heading = 0, speedBoost = 0, pace = 1, size = 1;
+  float speed = 0, acceleration = 0, braking = 0, edging = 0;
 };
 
 bool Read(const std::string& text, Line& out) {
   std::istringstream in(text);
-  int kind = 0, fakie = 0, goofy = 0;
-  in >> out.tick >> out.rider >> out.motion >> out.control >> kind >> fakie >> goofy;
-  Riding::Body& b = out.body;
-  for (Vec3* v : {&b.at.offset, &b.at.y, &b.at.z, &b.velocity, &b.normal, &b.lastNormal, &b.slip, &b.dig}) in >> v->x >> v->y >> v->z;
-  float heading = 0.0f;
-  in >> b.lean.value >> b.crouch.value >> b.brake.value >> b.boost >> b.snow >> b.topSpeed >> out.spin >> heading >> out.speedBoost >> out.pace >>
-      out.abilities.size >> out.abilities.speed >> out.abilities.acceleration >> out.abilities.braking >> out.abilities.edging;
-  for (Vec3& v : out.pose) in >> v.x >> v.y >> v.z;
-  if (!in) return false;
-  b.at.x = online::Cross(b.at.y, b.at.z);
-  b.kind = kind >= 0 && kind < static_cast<int>(online::GroundKind::Count) ? static_cast<online::GroundKind>(kind) : online::GroundKind::PackedSnow;
-  // Not written down: they follow the surface within a few steps.
-  b.depth1 = SurfaceOf(b.kind).depth1 * out.abilities.size;
-  b.depth3 = SurfaceOf(b.kind).depth3 * out.abilities.size;
-  b.fakie = fakie != 0;
-  b.goofy = goofy != 0;
-  b.onPath = std::max(1.0f - std::abs(heading) / 1.5707963f, 0.0f);
-  b.motion = out.motion == kMotionGround ? Riding::Motion::Ground : out.motion == kMotionAir ? Riding::Motion::Air : Riding::Motion::Still;
-  b.control = out.control == kControlWindUp ? Riding::Control::WindUp : out.control == kControlCruise ? Riding::Control::Cruise : Riding::Control::Air;
-  return true;
+  in >> out.tick >> out.rider >> out.motion >> out.control >> out.surface >> out.fakie >> out.goofy;
+  for (Vec3* v : {&out.place, &out.front, &out.up, &out.velocity, &out.normal, &out.lastNormal, &out.slip, &out.dig}) in >> v->x >> v->y >> v->z;
+  for (float* v : {&out.lean, &out.crouch, &out.brake, &out.boost, &out.snow, &out.topSpeed, &out.spin, &out.heading, &out.speedBoost, &out.pace, &out.size, &out.speed, &out.acceleration,
+                   &out.braking, &out.edging}) in >> *v;
+  return static_cast<bool>(in) && out.surface >= 0 && out.surface < game::eST_Num;
+}
+
+void Place(game::cRider& r, const Line& l) {
+  r.Orientation.P = Four(l.place, 1.0f);
+  game::t4Matrix m(game::t4Matrix::Identity);
+  m.setXAxis(Four(online::Cross(l.front, l.up))), m.setYAxis(Four(l.front)), m.setZAxis(Four(l.up));
+  static_cast<game::tquat&>(r.Orientation.Q) = game::matrixToQuat(m);
+  r.updateOrientationImplicit();
+  r.Velocity = Four(l.velocity);
+  r.GroundNormal = r.DampGroundNormal = Four(l.normal), r.LastGroundNormal = Four(l.lastNormal);
+  r.SlipDir = Four(l.slip), r.DigDir = Four(l.dig);
+  r.SurfaceType = static_cast<game::eSurfaceType>(l.surface);
+  r.SnowOffset = l.snow, r.SpinAngVel = l.spin, r.TimeWarp = l.pace;
+  r.IsRidingFakie = l.fakie != 0, r.IsGoofyStance = l.goofy != 0;
+}
+
+// What the rider does in a step was settled before they moved.
+void Steer(Stage& stage, const Line& l) {
+  game::cRider& r = stage.Rider();
+  r.Lean.Set(l.lean), r.Crouch.Set(l.crouch), r.Brake.Set(l.brake);
+  r.BoostWarp = l.boost, r.TerminalVelocity = l.topSpeed, r.SpeedBoostSec = l.speedBoost;
+  r.PathHeading = game::EA::Math::fATan2(r.getFront().y, r.getFront().x) - l.heading;
+  stage.Rider().ControlState = static_cast<game::eControlState>(l.control);
+}
+
+void Set(Stage& stage, const Line& l) {
+  stage.Enter();
+  game::cPlayer& r = stage.Rider();
+  game::tRiderBuild& build = stage.App().Build;
+  build.Fixed = true, build.Speed = l.speed, build.Accel = l.acceleration, build.Braking = l.braking, build.Edging = l.edging, build.Scale = l.size;
+  r.AnimModel->setScale(l.size, l.size);
+  Place(r, l);
+  r.SectionID = stage.App().Game->Sections.getBESectionIDFromWorldSectionID(0);
+  r.PostFinishSec = l.control == game::CS_FinishLine ? 0.0f : -1.0f;
+  r.MotionState = static_cast<game::eMotionState>(l.motion);
+  r.ResolveOffset = game::t4Vector::Zero;
+  // Not written down: it follows the surface within a few steps.
+  const game::tSurfData& surface = *stage.App().Game->SurfProps->getSurfData(r.SurfaceType);
+  r.PowderDepth1G = surface.PowderDepth1G * l.size, r.PowderDepth3G = surface.PowderDepth3G * l.size;
+  r.LineHint->Clear();
+  if (l.motion == game::MS_Air) r.AirPredictor->startLaunchIntoAir(r.Orientation.P, r.Velocity, l.topSpeed);
+  Steer(stage, l);
+  r.updateSkeleton();
+}
+
+// The part of a step in which the rider moves (cRider::updateSplit5 to 9).
+void Move(Stage& stage) {
+  game::cPlayer& r = stage.Rider();
+  r.ResolveOffset = game::t4Vector::Zero;
+  r.updateSplit5();
+  r.updateSplit7();
+  r.updateSplit8();
+  ++stage.App().Game->AI->AITick;
 }
 
 struct Spread {
@@ -71,61 +114,61 @@ struct Spread {
 
 // The same race's camera (record_view), held against ours following the recorded rider.
 void CheckCamera(const online::Ground& ground, const std::vector<Line>& ride, int count, const std::string& path) {
-  constexpr size_t kHips = 0;  // which bone
-  constexpr int kMotionCrash = 2, kMotionRail = 4, kControlFinish = 10, kSettles = 300;
+  constexpr int kSettles = 300;
   std::vector<u8> bytes;
-  if (!platform::ReadFile(path, bytes)) return;
+  if (!platform::ReadFile(path, bytes) || ride.empty()) return;
   std::istringstream in(std::string(bytes.begin(), bytes.end()));
   size_t cursor = 0;
-  RideCamera camera(ground);
-  Flight flight;
-  Filmed f;
-  f.riders = count;
-  Vec3 place, velocity;
-  Spread eyes[4], looks[4];  // by Filmed::Motion
+  Stage stage(ground, kNoRoute, nullptr, "", ride.front().place * 0.01f, ride.front().front);
+  stage.Enter();
+  game::cPlayer& r = stage.Rider();
+  game::cCamera& camera = *stage.Camera();
+  stage.App().Game->AI->NumRiders = count;
+  r.ControlState = game::CS_Cruise;
+  r.SectionID = stage.App().Game->Sections.getBESectionIDFromWorldSectionID(0);
+  game::t4Vector place, velocity;
+  Spread eyes[4], looks[4];
   int steps = 0, last = -1;
+  bool finished = false;
   for (std::string text; std::getline(in, text);) {
     std::istringstream line(text);
     int tick = 0, motion = 0, control = 0, shapes = 0;
-    Vec3 eye, forward;
+    Vec3 eye, forward, hips;
     float skip = 0.0f;
     line >> tick >> motion >> control >> eye.x >> eye.y >> eye.z >> forward.x >> forward.y >> forward.z >> skip >> shapes;
     for (int i = 0; i < shapes * 4 + 40; ++i) line >> skip;
-    line >> shapes;
-    for (size_t i = 0; i < kHips * 7; ++i) line >> skip;
-    line >> f.hips.x >> f.hips.y >> f.hips.z;
+    line >> shapes >> hips.x >> hips.y >> hips.z;  // the first of the bones
     if (!line) continue;
     if (tick < last && eyes[0].all.size() > 600) break;  // its replay, with cameras we do not have
     last = tick;
     while (cursor < ride.size() && ride[cursor].tick < tick) ++cursor;
     if (cursor == ride.size() || ride[cursor].tick != tick) continue;
-    const Riding::Body& b = ride[cursor].body;
-    const bool wasInAir = f.motion == Filmed::Motion::Air;
-    f.at = b.at, f.velocity = b.velocity, f.normal = b.normal, f.lastNormal = b.lastNormal, f.kind = b.kind;
-    f.boost = b.boost, f.crouch = b.crouch.value, f.lean = b.lean.value;
-    f.motion = motion == kMotionAir ? Filmed::Motion::Air : motion == kMotionRail ? Filmed::Motion::Rail : motion == kMotionCrash ? Filmed::Motion::Crash : Filmed::Motion::Ground;
-    const bool inAir = f.motion == Filmed::Motion::Air;
+    const Line& l = ride[cursor];
+    const bool wasInAir = r.MotionState == game::MS_Air, inAir = motion == game::MS_Air;
+    Place(r, l);
+    r.Lean.Set(l.lean), r.Crouch.Set(l.crouch), r.BoostWarp = l.boost;
+    r.MotionState = static_cast<game::eMotionState>(motion);
+    r.AnimModel->getSkelPose()[r.HipSkelIndex].P = Four(hips, 1.0f);
     if (inAir && !wasInAir) {
-      place = b.at.offset, velocity = b.velocity;
-      flight.Start(place, velocity);
-      f.jump = JumpOf(b.velocity, b.normal);
-      f.pipeNormal = online::Normalised(Vec3{b.lastNormal.x, b.lastNormal.y, 0.0f});
+      place = r.Orientation.P, velocity = r.Velocity;
+      r.AirPredictor->startLaunchIntoAir(place, velocity, 120.0f * (100000.0f / 3600.0f));
+      const Vec3 aside = online::Normalised(online::Cross({0, 0, 1}, l.velocity));
+      r.VerticalJump = online::Dot(l.velocity, l.normal) * Length(online::Cross(aside, l.normal));
+      r.HalfPipeNormal = Four(online::Normalised(Vec3{l.lastNormal.x, l.lastNormal.y, 0.0f}));
     } else if (inAir) {
-      flight.Step(ground, place, velocity);
+      r.AirPredictor->updateFlightPath(1.0f / 60.0f, place, velocity);
     }
-    SeeFlight(flight, f);
     // The recorder runs after the riders have moved but before the camera follows, so it wrote down the last step's view.
     if (steps >= kSettles) {
-      const Vec3 look = camera.Way(), theirs = online::Normalised(forward);
-      const size_t kind = static_cast<size_t>(f.motion);
-      eyes[kind].all.push_back(Length(camera.Eye() - eye));
+      const Vec3 look = online::Normalised(Three(camera.getDirection())), theirs = online::Normalised(forward);
+      const size_t kind = motion == game::MS_Air ? 1 : motion == game::MS_Wipeout ? 2 : motion == game::MS_Railslide ? 3 : 0;
+      eyes[kind].all.push_back(Length(Three(camera.getPosition()) - eye));
       looks[kind].all.push_back(Length(look - theirs) * 57.29578f);
-      log::Debug("  camera: step {}, motion {}, off by {:.1f} cm, {:.2f} degrees, {:.2f} of them up, ours {:.1f} from the hips, theirs {:.1f}", tick, motion, eyes[kind].all.back(),
-                 looks[kind].all.back(), (look.z - theirs.z) * 57.3f, Length(camera.Eye() - f.hips), Length(eye - f.hips));
     }
     ++steps;
-    if (control == kControlFinish) camera.Finish();
-    camera.Step(f);
+    if (control == game::CS_FinishLine && !finished) camera.getChaseController()->switchCamera_EndRace(), finished = true;
+    ++stage.App().Game->AI->AITick;
+    camera.update();
   }
   const char* const names[] = {"on the ground", "in the air", "crashing", "on rails"};
   for (size_t i = 0; i < 4; ++i) {
@@ -151,85 +194,42 @@ bool CheckRide(const online::Ground& ground, const std::string& path) {
     Spread place, speed, turn, up, after;
     int steps = 0, otherMotion = 0;
   } results[2];
-  // Steps on which a rider begins to bump into something or to crash, there and here.
-  int both = 0, onlyThere = 0, onlyHere = 0, sameWay = 0;
   for (const auto& [number, lines] : riders) {
-    Riding riding(ground, kNoRoute, nullptr, {}, {1, 0, 0});
-    const auto set = [&](const Line& from) {
-      riding.SetAbilities(from.abilities);
-      Riding::Body body = from.body;
-      online::GroundHit hit;
-      const Vec3 place = body.at.offset * 0.01f, normal = body.normal;
-      if (ground.Nearest(place - normal, place + normal * 2.0f, 0.333f, hit)) body.patch = hit.patch;
-      riding.SetNow(body);
-    };
-    // What the rider does in a step was settled before they moved, so it comes from the line after.
-    const auto steer = [&](const Line& to) {
-      Riding::Body b = riding.Now();
-      b.lean = to.body.lean;
-      b.crouch = to.body.crouch;
-      b.brake = to.body.brake;
-      b.boost = to.body.boost;
-      b.topSpeed = to.body.topSpeed;
-      b.onPath = to.body.onPath;
-      b.control = to.body.control;
-      riding.Steered(b);
-      riding.SetPose(&to.pose);
-    };
-    const auto plain = [&](size_t i) {  // nothing in it that isn't ported yet
+    Stage stage(ground, kNoRoute, nullptr, "", lines.front().place * 0.01f, lines.front().front, false);
+    const game::cRider& r = stage.Rider();
+    const auto plain = [&](size_t i) {
       const Line &a = lines[i], &b = lines[i + 1];
-      return b.tick == a.tick + 1 && a.motion == b.motion && (a.motion == kMotionGround || a.motion == kMotionAir) && a.body.fakie == b.body.fakie &&
-             a.spin == 0.0f && b.spin == 0.0f && a.speedBoost == 0.0f && a.pace == 1.0f && b.pace == 1.0f;
+      return b.tick == a.tick + 1 && a.motion == b.motion && (a.motion == game::MS_Ground || a.motion == game::MS_Air) && a.fakie == b.fakie && a.spin == 0.0f && b.spin == 0.0f && a.pace == 1.0f &&
+             b.pace == 1.0f;
     };
     for (size_t i = 0; i + 1 < lines.size(); ++i) {
-      if (!plain(i) || lines[i].motion != kMotionGround) continue;
-      Result& r = results[0];
-      set(lines[i]);
-      steer(lines[i + 1]);
-      riding.Move();
-      ++r.steps;
-      const Riding::Body &ours = riding.Now(), &theirs = lines[i + 1].body;
-      if (ours.motion != Riding::Motion::Ground) {
-        ++r.otherMotion;
+      if (!plain(i) || lines[i].motion != game::MS_Ground) continue;
+      Result& one = results[0];
+      Set(stage, lines[i]);
+      Steer(stage, lines[i + 1]);
+      Move(stage);
+      ++one.steps;
+      const Line& theirs = lines[i + 1];
+      if (r.getMotionState() != game::MS_Ground) {
+        ++one.otherMotion;
         continue;
       }
-      const float off = Length(ours.at.offset - theirs.at.offset), speed = Length(ours.velocity - theirs.velocity);
-      r.place.all.push_back(off);
-      r.speed.all.push_back(speed);
-      r.turn.all.push_back(Length(ours.at.y - theirs.at.y) * 57.29578f);
-      r.up.all.push_back(Length(ours.at.z - theirs.at.z) * 57.29578f);
-    }
-    for (size_t i = 0; i + 1 < lines.size(); ++i) {
-      const Line &from = lines[i], &to = lines[i + 1];
-      const auto hit = [](int control) { return control == kControlBump || control == kControlCrash; };
-      if (to.tick != from.tick + 1 || (from.motion != kMotionGround && from.motion != kMotionAir) || hit(from.control)) continue;
-      set(from);
-      Line before = to;
-      before.body.control = from.body.control;
-      steer(before);
-      riding.Move();
-      const Riding::Control now = riding.Now().control;
-      const bool here = now == Riding::Control::Bump || now == Riding::Control::Crash, there = hit(to.control);
-      if (here && there) ++both, sameWay += (now == Riding::Control::Crash) == (to.control == kControlCrash);
-      else if (here) ++onlyHere;
-      else if (there) ++onlyThere;
-      if (here || there) {
-        log::Debug("  hit: step {}, rider {}, {} there, {} here, at {:.1f} {:.1f} {:.1f}, speed {:.0f} to {:.0f} there, {:.0f} here", to.tick, number, to.control,
-                   static_cast<int>(now), from.body.at.offset.x * 0.01f, from.body.at.offset.y * 0.01f, from.body.at.offset.z * 0.01f,
-                   Length(from.body.velocity), Length(to.body.velocity), Length(riding.Now().velocity));
-      }
+      one.place.all.push_back(Length(Three(r.Orientation.P) - theirs.place));
+      one.speed.all.push_back(Length(Three(r.Velocity) - theirs.velocity));
+      one.turn.all.push_back(Length(Three(r.getFront()) - theirs.front) * 57.29578f);
+      one.up.all.push_back(Length(Three(r.getUp()) - theirs.up) * 57.29578f);
     }
     for (size_t i = 0; i + 1 < lines.size();) {  // stretches of up to a second in one way of moving
       size_t end = i;
       while (end + 1 < lines.size() && end - i < 60 && plain(end) && lines[end].motion == lines[i].motion) ++end;
       if (end - i >= 20) {
-        Result& r = results[lines[i].motion == kMotionAir ? 1 : 0];
-        set(lines[i]);
+        Result& stretch = results[lines[i].motion == game::MS_Air ? 1 : 0];
+        Set(stage, lines[i]);
         for (size_t k = i; k < end; ++k) {
-          steer(lines[k + 1]);
-          riding.Move();
+          Steer(stage, lines[k + 1]);
+          Move(stage);
         }
-        r.after.all.push_back(Length(riding.Now().at.offset - lines[end].body.at.offset));
+        stretch.after.all.push_back(Length(Three(r.Orientation.P) - lines[end].place));
       }
       i = std::max(end, i + 1);
     }
@@ -241,7 +241,6 @@ bool CheckRide(const online::Ground& ground, const std::string& path) {
   log::Info("  after one step, up (degrees): {}", results[0].up.Text());
   log::Info("  after up to a second on the ground, {} times, place (cm): {}", results[0].after.all.size(), results[0].after.Text());
   log::Info("  after up to a second in the air, {} times, place (cm): {}", results[1].after.all.size(), results[1].after.Text());
-  log::Info("  hits: {} there and here ({} of them ending the same way), {} there only, {} here only", both, sameWay, onlyThere, onlyHere);
   if (riders.contains(0)) CheckCamera(ground, riders[0], static_cast<int>(riders.size()), path + ".view");
   return !riders.empty();
 }

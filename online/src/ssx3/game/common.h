@@ -25,6 +25,22 @@ static inline float tickStep(float amount) { return amount; }
 static inline float tickKeep(float keep) { return keep; }
 static inline float tickPart(float part) { return part; }
 static inline int tickFrames(int frames) { return frames; }
+static constexpr int port_tick_hz = 60;
+static constexpr float port_tick_scale = 1.0f;
+static inline bool port_mirror_mode() { return false; }
+
+static inline int strncasecmp(const char* a, const char* b, size_t length)
+{
+    for (; length > 0; a++, b++, length--) {
+        int x = *a >= 'A' && *a <= 'Z' ? *a + 32 : *a;
+        int y = *b >= 'A' && *b <= 'Z' ? *b + 32 : *b;
+        if (x != y || x == 0) {
+            return x - y;
+        }
+    }
+    return 0;
+}
+static inline int strcasecmp(const char* a, const char* b) { return strncasecmp(a, b, ~static_cast<size_t>(0)); }
 
 // g++ 2.95's minimum and maximum operators.
 template <class A, class B>
@@ -47,6 +63,8 @@ struct cZeroed {
         memset(p, 0, size);
         return p;
     }
+    static void* operator new[](size_t size) { return operator new(size); }
+    static void operator delete[](void* p) { operator delete(p); }
     static void operator delete(void* p) { ::operator delete(p, std::align_val_t(16)); }
 };
 

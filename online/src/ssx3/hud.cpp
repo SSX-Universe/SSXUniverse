@@ -2,13 +2,13 @@
 // goes and how it moves), fe/hudradar.cpp (how far down the course they are), fe/all_in_one_fe2.cpp (names and colours),
 // ui/uiengine.cpp (the pictures' places in their sheets) and render/font.cpp. The pictures and letters are the install's.
 //
-// What it says of tricks, ubers and crashes is kept by scoring.cpp.
+// What it says of tricks, ubers and crashes comes from the game's cRiderMetrix (style.cpp).
 //
 // Not here yet: the places of other riders, and what comes with events other than races.
 #include "hud.h"
 
 #include "bytes.h"
-#include "scoring.h"
+#include "show.h"
 
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
@@ -530,8 +530,6 @@ private:
     } else if (crashed) {
       Recovering(d, crashed->Part(), 1.0f, 1.0f);
       Help(d, {{"RECOVER = "}, {{}, kSquare, Vec2(21, 20)}}, 435);
-    } else if (show.uberGlow >= 0.0f && !Find(show, Kind::TrickName)) {
-      Help(d, {{"UBER TRICK = "}, {{}, show.otherHelp ? kRightShoulder : kLeftShoulder, Vec2(28, 16)}, {" + "}, {{}, kSquare, Vec2(21, 20)}}, 460);
     }
   }
 

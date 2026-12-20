@@ -5,7 +5,10 @@
 #include "eamath.h"
 #include "camera/cameracontroller.h"
 #include "camera/cameratarget.h"
+#include "ai/airpredictor.h"
 #include "ai/rider.h"
+#include "ai/riderhandler.h"
+#include "intersect/worldinttypes.h"
 
 namespace ssx::online::ssx3::game {
 
@@ -327,7 +330,7 @@ void cCamera::switchChaseControllerTargetRider(cRider* rider)
 void cCamera::avoidGround()
 {
     tIntersectInfo info;
-    cGroundTest* nash = ChaseController->getRider()->World; // ONLINE: the course, through the online engine
+    cBXNash* nash = SSXApp->Game->getNash();
     float lowest = 0.0f;
     float one = 1.0f;
     t4Vector raised = ResultAlgorithm.Position + t4Vector::ZAxis * LastGroundMove;
@@ -353,8 +356,8 @@ void cCamera::avoidGround()
     float sideLength = ~sideways;
     float scale = sign * 50.0f / sideLength;
     sideways *= scale;
-    cWorldLine line(top + sideways, bottom + sideways, 0.5f);
-    float overlap = nash->terrainIntersect(line, info);
+    cWorldLine line(top + sideways, bottom + sideways, 0.5f, kIntPrecision_High);
+    float overlap = nash->terrainIntersect(line, info, 0);
     if (lowest < overlap) {
         float adjust;
         if (0.5f < overlap) {
@@ -398,9 +401,9 @@ void cCamera::avoidGround()
     if (ChaseController->shouldDoExtraGroundTest()) {
         t4Vector probeStart = ResultAlgorithm.CamTargetPos + t4Vector::ZAxis * 100.0f;
         t4Vector probeEnd = ResultAlgorithm.Position;
-        cWorldLine probe(probeStart, probeEnd, 0.5f);
+        cWorldLine probe(probeStart, probeEnd, 0.5f, kIntPrecision_High);
         tIntersectInfo probeInfo;
-        if (nash->terrainIntersect(probe, probeInfo) > 0.0f) {
+        if (SSXApp->Game->getNash()->terrainIntersect(probe, probeInfo, 0) > 0.0f) {
             if (LastSafePositionInvalid) {
                 ResultAlgorithm.Position = ResultAlgorithm.CamTargetPos + t4Vector::ZAxis * 180.0f
                     + t4Vector::XAxis * 180.0f;

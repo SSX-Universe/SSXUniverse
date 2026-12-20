@@ -1,6 +1,6 @@
 #include "sounds.h"
 
-#include "scoring.h"
+#include "show.h"
 #include "song.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_big.h"

@@ -37,12 +37,9 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | SSX 3's own results and pause screens | open | At the finish the HUD's banner shows the time; the game then opens a results screen. Start and Esc leave at once, where the game has a pause menu. |
 | Opponents | open | The lobby's Event settings offer up to five, but you race alone for now. |
 | Keeping best times | open | They last until you leave the event. The lobby's Leaderboard entry needs them saved. |
-| SSX 3's own camera | done | The game's code (`online/src/ssx3/game/camera`). Not in yet: the course zones that switch it (one on R&B), and handplants and bending rails, which the riding doesn't have. |
-| Handplants, board presses and grinds | open | What is left of SSX 3's tricks, and what they earn. Uber grinds on rails are among them. |
-| The small wobble while holding a grab or uber | open | The game shakes the arms and body a little on top of the grab. |
-| Cheers and sulks at the finish | open | Riders stop and stand at the finish without the game's reactions. |
-| Put back on the course when stuck | open | The game also resets riders by itself when they are wedged or bounce about in one place. |
-| Wind and the riders' own abilities | open | The wind pushes human riders on some courses. Every rider still counts as average in ability. |
+| The camera's course zones | open | The few that switch the camera on a course (one on R&B, one on Launch Time) aren't read yet. |
+| Wind | open | The wind pushes human riders on some courses. |
+| Riders' abilities | open | Everyone rides at level 1 of 11 in everything, as in a quick race of the game. Choosing or earning more is to be decided. |
 | Two players on one screen | open | The lobby lets a second one join; riding is for one so far. |
 
 ### Playing together
@@ -66,6 +63,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Riding, tricks, animation, points and camera are SSX 3's own code | No longer rewritten: copied from the decomp and changed only where needed, so it should feel like the game. Held against a race recorded in the game on Snow Jam, half of all steps on the snow are the same to a thousandth of a centimetre per second. Comes with what was missing: handplants, board presses, grinds on rails, taunts and cheers, getting put back when stuck, ubers that take the feet off the board, and no more stances that change by themselves. Every course was raced to the finish by script. Handplants and board presses weren't seen in a test, and none of it was tried with a real controller. |
+| No more uber hints | The line about which buttons make an uber is gone. |
 | Sound in races | The countdown and gate, the board on whatever is under it, take-offs and landings, crashes, the riders' grunts, boost, points, ubers, wind in long jumps, and a song from the game's list that suits the event, which grows as you ride and changes at the finish. All from the install, and at the volumes of Settings > Audio. Held against the game by measuring, not by ear: the countdown's beeps are as loud and as far apart. Hitting a wall, tweaks and ubers weren't met on the test rides. |
 | Riders' light, shadow and track in the snow | Lamps on the course light riders; sun and shade reach them as fast as in the game, in the air too; they throw a shadow and leave a track. Compared with the game by eye. |
 | Riders' joltiness | Legs no longer jump on landings, nor boards at take-offs. |

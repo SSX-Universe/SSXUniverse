@@ -215,7 +215,7 @@ void cLookAtChaseAlgorithm::setupHalfPipeCam(cChaseSetup& setup)
         }
         AirborneLastFrame = true;
         const int kMinGroundFrames = 30;
-        bool longEnough = Target->getRider()->Tick - LastAirFrame > kMinGroundFrames;
+        bool longEnough = AITick() - LastAirFrame > kMinGroundFrames;
         if (!ApplyingAirFunc && longEnough) {
             AirCamSetupCountdown = 15;
         }
@@ -225,7 +225,7 @@ void cLookAtChaseAlgorithm::setupHalfPipeCam(cChaseSetup& setup)
         HalfPipeCamInitialized = false;
     }
     if (setup.Airborne) {
-        LastAirFrame = Target->getRider()->Tick;
+        LastAirFrame = AITick();
     }
 }
 

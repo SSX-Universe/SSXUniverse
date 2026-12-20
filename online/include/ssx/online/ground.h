@@ -118,6 +118,8 @@ public:
   // Adds everything to ride on that the line from `start` to `end` meets to `hits`: one hit for each patch and each
   // triangle of a thing.
   void Hits(Vec3 start, Vec3 end, std::vector<GroundHit>& hits) const;
+  // The same for things to bump into, of those that are made of triangles.
+  void HitsThings(Vec3 start, Vec3 end, std::vector<GroundHit>& hits) const;
   // The hit nearest `wanted` along the line. False if there is none.
   bool Nearest(Vec3 start, Vec3 end, float wanted, GroundHit& hit) const;
   // How much of the sun gets to someone there, 0 to 1, going by the ground under them.

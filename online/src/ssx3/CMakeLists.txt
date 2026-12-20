@@ -3,25 +3,19 @@
 add_subdirectory(game)
 
 add_library(ssx_online_ssx3 STATIC
-  animator.cpp
-  clips.cpp
+  animations.cpp
   content.cpp
   hud.cpp
   outfit.cpp
-  ride_camera.cpp
   ride_check.cpp
   rider_model.cpp
   riders.cpp
-  riding.cpp
-  riding_body.cpp
-  riding_rails.cpp
-  riding_tricks.cpp
-  scoring.cpp
   scripts.cpp
   solids.cpp
   song.cpp
   sounds.cpp
-  surfaces.cpp
+  stage.cpp
+  style.cpp
   world_file.cpp
 )
 target_include_directories(ssx_online_ssx3 PUBLIC include PRIVATE .)

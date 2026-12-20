@@ -1,6 +1,6 @@
 #include "riders.h"
 
-#include "animator.h"
+#include "animations.h"
 #include "bytes.h"
 #include "outfit.h"
 #include "rider_model.h"
@@ -62,27 +62,22 @@ private:
   std::map<std::string, Archive> open_;
 };
 
-struct Build {
-  float size = 1.0f;
-  bool goofy = false;
-};
-
-// How tall they are and which foot they ride with: DATA/BE/CHARDB.DBL (tBECharacterDB), and for the cheat characters, who
+// How tall they are, which foot they ride with and how heavy they are: DATA/BE/CHARDB.DBL (tBECharacterDB), and for the cheat characters, who
 // aren't in it, cBECharacterInterface::getScale.
 Build BuildOf(const std::string& filesDir, int rider) {
   constexpr size_t kRecord = 0x88;
-  constexpr int kInTheTable = 10;
+  constexpr int kInTheTable = 10, kWeight = 100;
   if (rider >= kInTheTable) {
     constexpr std::array<float, 20> kSizes{0.98f, 0.85f, 0.9f, 1.0f, 0.85f, 0.75f, 0.9f, 0.75f, 1.0f, 1.0f, 1.2f, 1.0f, 1.3f, 1.3f, 0.9f, 0.9f, 1.5f, 0.9f, 0.7f, 2.0f};
     const size_t i = static_cast<size_t>(rider - kInTheTable);
-    return {i < kSizes.size() ? kSizes[i] : 1.0f, false};
+    return {.who = rider, .size = i < kSizes.size() ? kSizes[i] : 1.0f, .weight = kWeight};
   }
   std::vector<u8> bytes;
-  if (!platform::ReadFile(platform::JoinPath(filesDir, "DATA/BE/CHARDB.DBL"), bytes)) return {};
+  if (!platform::ReadFile(platform::JoinPath(filesDir, "DATA/BE/CHARDB.DBL"), bytes)) return {.who = rider, .weight = kWeight};
   const Bytes d(bytes);
   const size_t at = static_cast<size_t>(rider) * kRecord;
   const u32 hundredths = d.U32(at + 0x48);
-  return {hundredths >= 10 && hundredths <= 300 ? static_cast<float>(hundredths) * 0.01f : 1.0f, d.U32(at + 0x44) != 0};
+  return {.who = rider, .size = hundredths >= 10 && hundredths <= 300 ? static_cast<float>(hundredths) * 0.01f : 1.0f, .goofy = d.U32(at + 0x44) != 0, .weight = std::clamp(d.I32(at + 0x40), 0, 1000)};
 }
 
 }  // namespace
@@ -117,12 +112,13 @@ bool LoadRider(const std::string& filesDir, std::string_view key, online::Charac
   if (!BuildRider(models, textures, model, &why)) return fail(std::format("{} can't be put together: {}", who->name, why));
 
   std::vector<u8> motion;
-  Clips clips;
   if (!archives.Read("data/char/anm.big|data/char/basic.afl", motion)) return fail("the riders' animations can't be read");
-  if (!clips.Open(std::move(motion), &why)) return fail(why);
-  const Build build = BuildOf(filesDir, who->id);
+  std::vector<u8> program;
+  (void)platform::ReadFile(platform::JoinPath(filesDir, "SLUS_207.72"), program);
   out.figure = std::move(model.figure);
-  out.moves = std::make_shared<RiderMoves>(std::move(clips), std::move(model.skeleton), build.size, build.goofy, who->id);
+  auto moves = std::make_shared<RiderMoves>(std::move(motion), program, std::move(model.skeleton), BuildOf(filesDir, who->id));
+  if (moves->Clips() == 0) return fail("the riders' animations are damaged");
+  out.moves = std::move(moves);
   return online::ValidFigure(out.figure, error);
 }
 

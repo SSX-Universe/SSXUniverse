@@ -175,17 +175,6 @@ bool ReadPart(const ModelFile& file, u8& id, Part& out) {
 
 }  // namespace
 
-i32 Skeleton::Find(u8 part, std::string_view name) const {
-  for (size_t i = 0; i < bones.size(); ++i) {
-    if (bones[i].part == part && bones[i].name == name) return static_cast<i32>(i);
-  }
-  return -1;
-}
-
-bool Skeleton::Has(u8 part) const {
-  return std::any_of(bones.begin(), bones.end(), [&](const Bone& b) { return b.part == part; });
-}
-
 bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u8>> textures, RiderModel& out, std::string* error) {
   out = {};
   std::map<u8, Part> parts;  // in the order of their numbers, as their bones are laid out
@@ -198,67 +187,39 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
     }
     if (std::find(kCloseUpParts.begin(), kCloseUpParts.end(), id) == kCloseUpParts.end()) parts[id] = std::move(part);
   }
-  constexpr size_t kMostBones = 256;
   constexpr size_t kMostVertices = size_t{1} << 20;  // far beyond any rider: a damaged file could go round in circles
-  constexpr size_t kMostShapes = 128;
-  size_t total = 0;
-  for (auto& [id, part] : parts) {
-    if (part.shapeCount > 0 && out.skeleton.shapeCount + part.shapeCount <= kMostShapes) {
-      const Bytes d(part.data);
-      ShapePart shapes{.part = id, .first = out.skeleton.shapeCount};
-      for (size_t i = 0; i < part.shapeCount; ++i) shapes.mirror.push_back(std::min(d.U32(part.shapes + i * 4), static_cast<u32>(part.shapeCount - 1)));
-      part.firstShape = shapes.first;
-      out.skeleton.shapeCount += part.shapeCount;
-      out.skeleton.shapes.push_back(std::move(shapes));
-    } else {
-      part.shapeCount = 0;
-    }
-    part.firstBone = total;
-    total += part.boneCount;
-  }
-  if (total == 0 || total > kMostBones) {
-    if (error) *error = "the rider has no skeleton";
-    return false;
-  }
-
-  out.figure.shapes.resize(out.skeleton.shapeCount);
-  std::vector<Pose> rests;
   for (const auto& [id, part] : parts) {
     const Bytes d(part.data);
-    size_t channel = 0;
-    std::vector<size_t> channels;
+    SkeletonPart to{.id = id};
     for (size_t i = 0; i < part.boneCount; ++i) {
-      const u32 mask = d.U16(part.bones + i * kBone + 20);
-      channels.push_back(channel);
-      channel += ((mask & 1) != 0 ? 3u : 0u) + ((mask & 2) != 0 ? 3u : 0u);
+      auto& bone = to.bones.emplace_back();
+      std::memcpy(bone.data(), part.data.data() + part.bones + i * kBone, bone.size());
     }
-    for (size_t i = 0; i < part.boneCount; ++i) {
-      const size_t at = part.bones + i * kBone;
-      Bone bone{.name = Name(d, at, 16), .part = id};
-      const i32 parentPart = d.I16(at + 16), parent = d.I16(at + 18);
-      bone.rider = parentPart == -1;
-      if (parent >= 0) {
-        const auto of = parts.find(static_cast<u8>(parentPart));
-        const size_t index = of != parts.end() && static_cast<size_t>(parent) < of->second.boneCount ? of->second.firstBone + static_cast<size_t>(parent) : kMostBones;
-        // What hangs from something not worn hangs from the rider's middle.
-        bone.parent = index < part.firstBone + i ? static_cast<i32>(index) : part.firstBone + i > 0 ? 0 : -1;
-      }
-      const u32 mask = d.U16(at + 20);
-      bone.moves = (mask & 1) != 0, bone.turns = (mask & 2) != 0;
-      bone.channel = channels[i];
-      const size_t mirror = d.U16(at + 22);
-      bone.mirrorChannel = mirror < channels.size() ? channels[mirror] : channels[i];
-      for (size_t k = 0; k < 4; ++k) bone.mirrorTurn[k] = d.U8(at + 24 + k) & 7;
-      bone.rest = {Quat{d.F32(at + 48), d.F32(at + 52), d.F32(at + 56), d.F32(at + 60)}.Unit(), d.V3(at + 32)};
-      bone.mirrorPlace = d.V3(at + 64);
-      rests.push_back(bone.parent >= 0 ? rests[static_cast<size_t>(bone.parent)] * bone.rest : bone.rest);
+    for (size_t i = 0; i < part.shapeCount; ++i) to.shapes.push_back(d.I32(part.shapes + i * 4));
+    out.skeleton.parts.push_back(std::move(to));
+  }
+  if (!MendSkeleton(out.skeleton, error)) return false;
+
+  size_t total = 0, shapeCount = 0;
+  std::vector<Pose> rests;
+  for (const SkeletonPart& from : out.skeleton.parts) {
+    Part& part = parts[from.id];
+    part.firstBone = total, part.firstShape = shapeCount, part.shapeCount = from.shapes.size();
+    total += part.boneCount, shapeCount += part.shapeCount;
+  }
+  for (const SkeletonPart& from : out.skeleton.parts) {
+    for (const auto& bone : from.bones) {
+      const Bytes d(bone);
+      const i32 parent = d.I16(18);
+      const Pose rest{Quat{d.F32(48), d.F32(52), d.F32(56), d.F32(60)}.Unit(), d.V3(32)};
+      rests.push_back(parent >= 0 ? rests[parts[static_cast<u8>(d.I16(16))].firstBone + static_cast<size_t>(parent)] * rest : rest);
       // The figure is in metres and full size; the bones it is put on carry the rider's own size.
       Pose into = rests.back().Inverse();
       into.place = into.place * kMetres;
       out.figure.intoBones.push_back(ToPlacement(into));
-      out.skeleton.bones.push_back(std::move(bone));
     }
   }
+  out.figure.shapes.resize(shapeCount);
 
   std::vector<games::common::ShapeImage> shapes;
   for (const std::vector<u8>& file : textures) {

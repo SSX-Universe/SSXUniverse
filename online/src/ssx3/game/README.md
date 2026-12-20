@@ -5,8 +5,10 @@ The files in here are copies of the decomp's, at the same paths and with the sam
 - Copies come from the prepared tree (`build/ssx3/src/game`), which has the port's fixes. They are copies: nothing here is built into the game, and nothing in the game changes because of them.
 - Change only what it takes to run here, and mark it `// ONLINE:` where it isn't plain. Keep the original's style, names and comments.
 - Everything is in the namespace `ssx::online::ssx3::game`, so that another game's copy can have classes of the same names.
-- `common.h` and `ai/rider.h` are ours. They stand in for the parts of the game that are not here.
+- `common.h`, `outside.h` and `outside.cpp` are ours. They stand in for the parts of the game that are not here: what a copy calls and SSX Online has no use for does nothing, and what it asks of the rest of the game comes from a `cSSXApp` that `../stage.cpp` fills in.
+- Classes whose members the game doesn't all set derive from `cZeroed`, so that the same ride is always the same.
 - What the preparation writes into the tree from the player's disc ("provisional retail data") must never be copied here.
-- Code outside this folder talks to it through small classes such as `RideCamera` (`../ride_camera.h`), in the online engine's units.
+- The game's code trusts its files and its course. What it is given is checked first (`../animations.cpp`), never in the copies.
+- Code outside this folder uses it through `Stage` (`../stage.h`), one for each rider, and turns its centimetres into the online engine's units.
 
 Check a copy against the game with `--online-check-ride` (AGENTS.md).

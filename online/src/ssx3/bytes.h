@@ -23,6 +23,7 @@ public:
   i32 I16(size_t at) const { return static_cast<i16>(U16(at)); }
   u32 U24(size_t at) const { return Has(at, 3) ? U16(at) | u32{data_[at + 2]} << 16 : 0; }
   u32 U32(size_t at) const { return Has(at, 4) ? U16(at) | U16(at + 2) << 16 : 0; }
+  i32 I32(size_t at) const { return static_cast<i32>(U32(at)); }
   float F32(size_t at) const {
     const u32 bits = U32(at);
     float value;

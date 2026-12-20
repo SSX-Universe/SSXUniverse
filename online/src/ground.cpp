@@ -429,6 +429,12 @@ void Ground::Hits(Vec3 start, Vec3 end, std::vector<GroundHit>& hits) const {
   ForSolids(low, high, true, [&](const Solid& solid, const SolidShape& shape) { HitsSolid(start, end, solid, shape, hits); });
 }
 
+void Ground::HitsThings(Vec3 start, Vec3 end, std::vector<GroundHit>& hits) const {
+  const Vec3 low = Least(start, end), high = Most(start, end);
+  if (!std::isfinite(Dot(low, low)) || !std::isfinite(Dot(high, high))) return;
+  ForSolids(low, high, false, [&](const Solid& solid, const SolidShape& shape) { HitsSolid(start, end, solid, shape, hits); });
+}
+
 bool Ground::Nearest(Vec3 start, Vec3 end, float wanted, GroundHit& hit) const {
   std::vector<GroundHit> hits;
   Hits(start, end, hits);

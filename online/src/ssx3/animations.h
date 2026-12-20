@@ -1,0 +1,68 @@
+#pragma once
+
+// What a rider of SSX 3 moves by: their skeleton and the animations of the player's install, held the way the game's own
+// animation code (game/animation, copied from it) wants them. That code trusts its files, so they are checked here.
+#include "ssx/core/types.h"
+#include "ssx/online/figure.h"
+
+#include <array>
+#include <memory>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace ssx::online::ssx3 {
+
+// The game's numbers for the parts everybody has; the others hang from them.
+inline constexpr u8 kBodyPart = 0, kBoardPart = 1;
+
+// A part of a rider: its bones as the game's files have them (tMdfBone, 80 bytes each), and for each of its shapes the one
+// that stands for it when riding the other way round.
+struct SkeletonPart {
+  static constexpr size_t kBoneBytes = 80;
+  u8 id = 0;
+  std::vector<std::array<u8, kBoneBytes>> bones;
+  std::vector<i32> shapes;
+};
+
+// In the order of the parts' numbers.
+struct Skeleton {
+  std::vector<SkeletonPart> parts;
+};
+
+// Makes sure that the game's code can work with it: mends what only looks wrong, and refuses one without the bones that
+// riding needs, or with more than there are bits for (64 bones and shaped parts in all, as in the game).
+bool MendSkeleton(Skeleton& skeleton, std::string* error);
+
+struct Build {
+  int who = 0;         // the game's number for the rider
+  float size = 1.0f;   // 1 being the game's usual
+  bool goofy = false;  // rides with the right foot in front
+  int weight = 0;      // what the game has for it
+};
+
+// What SSX 3's content gives SSX 3's style of play.
+class RiderMoves final : public online::Moves {
+public:
+  // `clips` is the unpacked animation file. `program` is the game's executable, which says which animations can stand for
+  // which; without it riders move oddly.
+  RiderMoves(std::vector<u8> clips, std::span<const u8> program, Skeleton skeleton, const Build& build);
+  ~RiderMoves() override;
+  const char* GameId() const override { return "ssx3"; }
+  const Skeleton& Bones() const { return skeleton_; }
+  const Build& Who() const { return build_; }
+  size_t Clips() const;  // how many of the game's animations there are
+  // Has the game's code play these from now on. Whoever calls into it does this first.
+  void Use() const;
+
+private:
+  struct Library;
+  Skeleton skeleton_;
+  Build build_;
+  std::unique_ptr<Library> library_;
+};
+
+// For a rider without a figure: a plain skeleton that stands still.
+std::shared_ptr<const RiderMoves> PlainMoves();
+
+}  // namespace ssx::online::ssx3

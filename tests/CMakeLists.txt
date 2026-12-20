@@ -15,7 +15,7 @@ add_executable(ssx_tests
   test_ssx3_importer.cpp
   test_ssx3_lui.cpp
 )
-# scoring.h is inside the game's library: what tricks are worth can't be seen well enough from outside.
+# show.h is inside SSX 3's library: what its style tells its own display can't be seen from outside.
 target_include_directories(ssx_tests PRIVATE . ${CMAKE_SOURCE_DIR}/online/src/ssx3)
 target_link_libraries(ssx_tests PRIVATE ssx_launcher ssx_audio ssx_net ssx_host ssx_game_ssx3 ssx_online_ssx3 ssx_online ssx_game_common)
 target_compile_definitions(ssx_tests PRIVATE SSX_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")

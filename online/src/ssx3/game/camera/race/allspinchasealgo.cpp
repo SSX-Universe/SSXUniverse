@@ -136,7 +136,7 @@ void cPOST_RACE_1ChaseAlgorithm::update()
     rotation.setrotation(t4Vector::ZAxis, angle);
     t4Vector look = rotation.xform(StartDir);
     CamTargetPos = Target->getPosition() + t4Vector::ZAxis * -3.0f;
-    bool multiplayer = Target->getRider()->NumRiders >= 2;
+    bool multiplayer = SSXApp->Game->AI->getNumRiders() >= 2;
     float height = 0.0f;
     if (multiplayer) {
         height = 150.0f;
