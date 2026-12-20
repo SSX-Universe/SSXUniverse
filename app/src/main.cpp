@@ -590,6 +590,7 @@ int Run(Options opt) {
     return opt.mute || (a.muteInBackground && !window->HasFocus()) ? 0.0f : static_cast<float>(a.master) / 100.0f;
   };
   std::unique_ptr<app::OnlineView> onlineView;
+  std::string onlineGameId;  // the game it is played as
   app::LauncherSound sound;
   const auto updateSound = [&](ui::Cue cue) {
     if (opt.mute) return;
@@ -680,6 +681,7 @@ int Run(Options opt) {
       log::Warn("SSX Online: {} is from another game than the event, which isn't possible yet", characterId);
       characterId.clear();  // whoever the event's game has for that
     }
+    onlineGameId = playId;
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId, std::move(characterId));
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
@@ -707,6 +709,7 @@ int Run(Options opt) {
     if (vsyncFor(current) != vsyncFor(applied)) device->SetVSync(vsyncFor(current));
     if (!(current.controls == applied.controls)) input.SetControls(current.controls);
     if (game && current.gameOptions != applied.gameOptions) game->SetOptions(gameOptionsFor(runningGameId));
+    if (onlineView && current.gameOptions != applied.gameOptions) onlineView->SetOptions(gameOptionsFor(onlineGameId));
     applied = current;
   };
 
@@ -715,8 +718,15 @@ int Run(Options opt) {
   int menuFrames = 0;     // frames shown with the menu open (scripted runs count them with the game's)
   u32 heldAtResume[4]{};  // buttons held as the menu closed, kept from the game until released
   const auto setMenu = [&](bool open) {
-    if (!game || open == menuOpen) return;
+    if ((!game && !onlineView) || open == menuOpen) return;
     menuOpen = open;
+    window->SetTextInput(false);
+    if (onlineView) {
+      onlineView->SetPaused(open);
+      log::Info("SSX Online: {}", open ? "paused" : "resumed");
+      if (open) app.OpenGameMenu("SSX Online", {}, true);
+      return;
+    }
     game->SetPaused(open);
     if (open) log::Info("Game paused (in-game menu)");
     else log::Info("Game resumed");
@@ -731,15 +741,35 @@ int Run(Options opt) {
                            ? entries[static_cast<size_t>(gameEntry)].name
                            : std::string("Game"),
                        std::move(cheats));
-      window->SetTextInput(false);
     } else {
       for (int p = 0; p < 4; ++p) {
         SsxPadState state;
         heldAtResume[p] = pads.State(p, state) ? state.buttons : 0;
       }
-      window->SetTextInput(false);
     }
   };
+  // One frame of it, into the canvas. `scriptFrame` is the one that scripted presses go by.
+  const auto showMenu = [&](const Rect& picture, float dt, int scriptFrame, ui::Cue& cue) {
+    input.Update(dt);
+    for (const auto& [at, key] : opt.gameMenuKeys) {
+      if (at == scriptFrame && !InjectKey(input, key)) log::Warn("Unknown scripted key '{}'", key);
+    }
+    ui::InputFrame frameInput = input.Frame();
+    frameInput.mousePos = frameInput.mousePos - Vec2(picture.x, picture.y);
+    const float uiScale = static_cast<float>(app.GetSettings().graphics.uiScale) / 100.0f;
+    uiContext.BeginFrame(frameInput, {picture.w, picture.h}, picture.h / 1080.0f * uiScale, dt);
+    const launcher::GameMenuAction action = app.UpdateGameMenu(uiContext, canvas);
+    cue = uiContext.FrameCue();
+    uiContext.EndFrame();
+    window->SetTextInput(uiContext.TextInputActive());
+    return action;
+  };
+  // Scripted runs ignore the real mouse, so a cursor over the window can't move the focus.
+  const auto ignoresMouse = [&](const platform::Event& e) {
+    return (!opt.keys.empty() || !opt.gameMenuKeys.empty()) && (e.type == platform::EventType::MouseMove || e.type == platform::EventType::MouseButtonDown ||
+                                                                e.type == platform::EventType::MouseButtonUp || e.type == platform::EventType::MouseWheel);
+  };
+  const auto menuAsked = [&](int scriptFrame) { return std::find(opt.gameMenuFrames.begin(), opt.gameMenuFrames.end(), scriptFrame) != opt.gameMenuFrames.end(); };
 
   // Leaving a game: it ends and is unloaded, and the launcher goes on in the same window (with the game's entry
   // selected).
@@ -781,7 +811,7 @@ int Run(Options opt) {
     if (game) {
       // A game has the window: its picture, its controls. Closing the window ends the process with it.
       const int scriptFrame = gameFrames + menuFrames;  // scripted runs: game frames, and frames with the menu open
-      bool toggleMenu = std::find(opt.gameMenuFrames.begin(), opt.gameMenuFrames.end(), scriptFrame) != opt.gameMenuFrames.end();
+      bool toggleMenu = menuAsked(scriptFrame);
       // Every frame, so presses from an earlier visit to the menu never reach the next one.
       input.SetClaimedSources({});
       input.BeginFrame();
@@ -801,12 +831,7 @@ int Run(Options opt) {
         }
         if (menuOpen) {
           // The menu takes the input; the game only hears buttons being let go (so none stays held).
-          if (!opt.keys.empty() || !opt.gameMenuKeys.empty()) {
-            if (e.type == platform::EventType::MouseMove || e.type == platform::EventType::MouseButtonDown ||
-                e.type == platform::EventType::MouseButtonUp || e.type == platform::EventType::MouseWheel) {
-              continue;
-            }
-          }
+          if (ignoresMouse(e)) continue;
           input.OnEvent(e);
           if (e.type == platform::EventType::KeyDown || e.type == platform::EventType::GamepadButtonDown) continue;
         }
@@ -883,23 +908,12 @@ int Run(Options opt) {
       bool overlay = fps.shown;
       launcher::GameMenuAction menuAction = launcher::GameMenuAction::None;
       if (menuOpen) {
-        input.Update(dt);
-        for (const auto& [at, key] : opt.gameMenuKeys) {
-          if (at == scriptFrame && !InjectKey(input, key)) log::Warn("Unknown scripted key '{}'", key);
-        }
-        ui::InputFrame frameInput = input.Frame();
-        frameInput.mousePos = frameInput.mousePos - Vec2(picture.x, picture.y);
-        const float uiScale = static_cast<float>(app.GetSettings().graphics.uiScale) / 100.0f;
         canvas.Begin(picture.w, picture.h);
-        uiContext.BeginFrame(frameInput, {picture.w, picture.h}, picture.h / 1080.0f * uiScale, dt);
-        menuAction = app.UpdateGameMenu(uiContext, canvas);
-        cue = uiContext.FrameCue();
+        menuAction = showMenu(picture, dt, scriptFrame, cue);
         for (const auto& [key, value] : app.TakeCheatChanges()) {
           log::Info("Cheat {} = {}", key, value);
           game->SetCheat(key, value);
         }
-        uiContext.EndFrame();
-        window->SetTextInput(uiContext.TextInputActive());
         overlay = true;
         ++menuFrames;
       } else if (fps.shown) {
@@ -946,15 +960,27 @@ int Run(Options opt) {
     }
 
     if (onlineView) {
+      input.SetClaimedSources({});
       input.BeginFrame();  // so that nothing pressed here reaches the launcher afterwards
       events.clear();
+      bool toggleMenu = menuAsked(frame);
       window->PollEvents(events);
       for (const platform::Event& e : events) {
         if (e.type == platform::EventType::Quit) running = false;
         else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
-        else onlineView->OnEvent(e);
+        else if ((e.type == platform::EventType::KeyDown && e.key == platform::Key::F1 && !e.repeat) ||
+                 (e.type == platform::EventType::GamepadButtonDown &&
+                  (e.gamepadButton == platform::GamepadButton::Guide ||
+                   (menuOpen && e.gamepadButton == platform::GamepadButton::Start && !app.InGameMenuSettings())))) {
+          toggleMenu = true;
+        } else {
+          if (menuOpen && !ignoresMouse(e)) input.OnEvent(e);
+          onlineView->OnEvent(e);
+        }
       }
       const app::OnlineView::State state = onlineView->Update(dt);
+      toggleMenu = onlineView->TakeMenuRequest() || toggleMenu;
+      if (toggleMenu && state == app::OnlineView::State::Showing) setMenu(!menuOpen);
       if (state == app::OnlineView::State::Failed || onlineView->LeaveRequested()) {
         if (state == app::OnlineView::State::Failed) app.OnEventFailed(onlineView->Error());
         onlineView.reset();
@@ -984,9 +1010,11 @@ int Run(Options opt) {
         app.DrawLoading(waitingUi, canvas, "Loading course");
         waitingUi.EndFrame();
       }
+      ui::Cue cue = ui::Cue::None;
+      const launcher::GameMenuAction menuAction = menuOpen ? showMenu(view, dt, frame, cue) : launcher::GameMenuAction::None;
       fps.CountFrame(frameStart);
       fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
-      updateSound(ui::Cue::None);
+      updateSound(cue);
       canvas.Upload(*cl);
       if (showing) {
         onlineView->Prepare(*cl, view, dt);
@@ -1008,6 +1036,18 @@ int Run(Options opt) {
       }
       if (showing) ++frame;
       applySettings();
+      if (menuAction == launcher::GameMenuAction::Resume) setMenu(false);
+      else if (menuAction == launcher::GameMenuAction::Restart) {
+        setMenu(false);
+        onlineView->Restart();
+      } else if (menuAction == launcher::GameMenuAction::Quit) {
+        app.SaveIfChanged();
+        window->SetTextInput(false);
+        menuOpen = false;
+        onlineView.reset();
+        frame = 0;
+        continue;
+      }
       const launcher::Settings& now = app.GetSettings();
       const bool paced = now.graphics.frameLimit == 0 && now.graphics.vsync && !opt.background;
       LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : paced ? 0 : wantedRate());

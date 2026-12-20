@@ -222,10 +222,11 @@ public:
       if (error) *error = std::format("{} is missing", kPaths[i]);
       return nullptr;
     }
-    const bool exact = std::any_of(options_.begin(), options_.end(), [](const auto& o) { return o.first == "time_milliseconds" && (o.second == "true" || o.second == "1"); });
     std::vector<u8> effects;
     (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/TEXTURES/PARTICLE.SSH"), effects);
-    return MakeHud({files[0], files[1], files[2], files[3], files[4], effects}, exact, error);
+    auto hud = MakeHud({files[0], files[1], files[2], files[3], files[4], effects}, error);
+    if (hud) hud->SetOptions(options_);
+    return hud;
   }
 
   bool Do(std::string_view what, online::RideInput& in) const override {

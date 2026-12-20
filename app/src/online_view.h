@@ -20,13 +20,14 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace ssx::app {
 
 // An SSX Online event on the launcher's window. So far that is one rider's race against the clock: the course loads on a
 // thread of its own while the window keeps drawing, then a countdown, the ride, and the time at the finish, from where A or
-// Enter goes again. Start or Escape leaves; pressing the right stick, or C, changes between riding and a camera that flies
+// Enter goes again. Start or Escape asks for the menu, which the app draws over it while it is paused; pressing the right stick, or C, changes between riding and a camera that flies
 // anywhere.
 //   riding      as the style of play has it, which gets the whole controller but for those two buttons. The keyboard stands
 //               in for one: W A S D the left stick, the arrows the directional pad, Space, E, Q and F the buttons below,
@@ -45,7 +46,13 @@ public:
   // Once a frame, before drawing.
   State Update(float dt);
   const std::string& Error() const { return error_; }  // Failed
-  bool LeaveRequested() const { return leave_; }
+  bool LeaveRequested() const { return leave_; }  // only while it loads: after that the menu leaves
+  bool TakeMenuRequest() { return std::exchange(menu_, false); }
+  // Paused, nothing moves and nothing but buttons being let go is heard of.
+  void SetPaused(bool paused);
+  void Restart();  // the race from its start, and not paused
+  // The player's settings of the game it is played as, as they change.
+  void SetOptions(std::vector<std::pair<std::string, std::string>> options) { options_ = std::move(options); }
   // Puts the camera somewhere (test runs).
   void SetCamera(const online::CameraView& view) { fixedView_ = std::make_unique<online::CameraView>(view); }
   // Rides by a script instead of the player, one step for every frame (test runs): "right@60-120,jump@200-230", with
@@ -142,7 +149,8 @@ private:
   bool musicHeard_ = false;
 
   State state_ = State::Loading;
-  bool leave_ = false;
+  bool leave_ = false, menu_ = false, paused_ = false;
+  std::optional<std::vector<std::pair<std::string, std::string>>> options_;  // not yet given to the display
   std::array<bool, static_cast<size_t>(platform::Key::Count)> keys_{};
   std::vector<Pad> pads_;
   bool looking_ = false;  // the mouse button is held

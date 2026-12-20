@@ -67,7 +67,7 @@ bool LauncherApp::ToggleUnstartedGames() {
   return true;
 }
 
-void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats) {
+void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats, bool canRestart) {
   if (installer_) installer_->Update(main_.MutableEntries());  // a game started at once (--play) comes before any Update
   gameMenuName_ = std::move(gameName);
   cheats_ = std::move(cheats);
@@ -77,6 +77,7 @@ void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> chea
   cheatsLastFocus_ = ui::kNoWidget;
   gameMenuSettings_ = false;
   gameMenuFocus_ = true;
+  gameMenuRestart_ = canRestart;
   gameMenuTime_ = 0.0f;
 }
 
@@ -190,9 +191,11 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
   canvas.DrawTextBaseline(theme_.fontRegular, notePx, Vec2((left + 52) * s, f.CapBaseline(theme_.fontRegular, notePx, (top + 112) * s)),
                           theme_.barTextDim, "Paused");
 
-  // Resume, Settings, Cheats (when the game has any), Quit.
-  enum Row { kResume, kSettings, kCheats, kQuit };
-  std::vector<std::pair<Row, const char*>> rows = {{kResume, "Resume"}, {kSettings, "Settings"}};
+  // Resume, Restart (where there is something to start over), Settings, Cheats (when the game has any), Quit.
+  enum Row { kResume, kSettings, kCheats, kQuit, kRestart };
+  std::vector<std::pair<Row, const char*>> rows = {{kResume, "Resume"}};
+  if (gameMenuRestart_) rows.push_back({kRestart, "Restart"});
+  rows.push_back({kSettings, "Settings"});
   if (!cheats_.empty()) rows.push_back({kCheats, "Cheats"});
   rows.push_back({kQuit, "Quit"});
   int pressed = -1;
@@ -295,6 +298,7 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
       cheatsShown_ = true;
       cheatsFocus_ = true;
       return GameMenuAction::None;
+    case kRestart: return GameMenuAction::Restart;
     case kQuit: return GameMenuAction::Quit;
     default: return GameMenuAction::None;
   }

@@ -1021,6 +1021,14 @@ SSX_TEST(GameMenuQuitIsTheLastRow) {
   CHECK(h.MenuPress(false, false, true) == GameMenuAction::Quit);
 }
 
+SSX_TEST(GameMenuRestartsWhatCanStartOver) {
+  AppHarness h;
+  h.app->OpenGameMenu("Test Game", {}, true);
+  h.MenuPress(false, false, false);
+  h.MenuPress(false, true, false);
+  CHECK(h.MenuPress(false, false, true) == GameMenuAction::Restart);
+}
+
 SSX_TEST(GameMenuSettingsOpensTheLauncherSettingsAndComesBack) {
   AppHarness h;
   h.app->OpenGameMenu("Test Game");

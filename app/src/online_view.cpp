@@ -88,13 +88,16 @@ OnlineView::Pad& OnlineView::FindPad(u32 id) {
 void OnlineView::OnEvent(const platform::Event& e) {
   using platform::EventType;
   using platform::GamepadButton;
+  if (e.type == EventType::KeyDown && e.repeat) return;
+  if (paused_ && (e.type == EventType::KeyDown || e.type == EventType::GamepadButtonDown || e.type == EventType::MouseButtonDown)) return;  // the menu's
+  const auto menu = [&] { (state_ == State::Showing ? menu_ : leave_) = true; };
   switch (e.type) {
     case EventType::KeyDown:
     case EventType::KeyUp:
       if (e.key < platform::Key::Count) keys_[static_cast<size_t>(e.key)] = e.type == EventType::KeyDown;
-      if (e.type == EventType::KeyDown && !e.repeat && e.key == platform::Key::Escape) leave_ = true;
-      if (e.type == EventType::KeyDown && !e.repeat && e.key == platform::Key::C) flying_ = !flying_;
-      if (e.type == EventType::KeyDown && !e.repeat && e.key == platform::Key::Enter) again_ = true;
+      if (e.type == EventType::KeyDown && e.key == platform::Key::Escape) menu();
+      if (e.type == EventType::KeyDown && e.key == platform::Key::C) flying_ = !flying_;
+      if (e.type == EventType::KeyDown && e.key == platform::Key::Enter) again_ = true;
       break;
     case EventType::GamepadDisconnected:
       std::erase_if(pads_, [&](const Pad& p) { return p.id == e.gamepadId; });
@@ -114,7 +117,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
     case EventType::GamepadButtonUp: {
       const bool down = e.type == EventType::GamepadButtonDown;
       if (const size_t button = static_cast<size_t>(e.gamepadButton); button < std::size(FindPad(e.gamepadId).down)) FindPad(e.gamepadId).down[button] = down;
-      if (down && e.gamepadButton == GamepadButton::Start) leave_ = true;
+      if (down && e.gamepadButton == GamepadButton::Start) menu();
       if (down && e.gamepadButton == GamepadButton::RightStick) flying_ = !flying_;
       if (down && e.gamepadButton == GamepadButton::South) again_ = true;
       break;
@@ -130,6 +133,17 @@ void OnlineView::OnEvent(const platform::Event& e) {
       break;
     default: break;
   }
+}
+
+void OnlineView::SetPaused(bool paused) {
+  if (paused == paused_) return;
+  paused_ = paused;
+  if (sounds_ && state_ == State::Showing) sounds_->Pause(paused, stage_);
+}
+
+void OnlineView::Restart() {
+  paused_ = flying_ = false;
+  if (rider_) StartRace();
 }
 
 online::FreeCameraInput OnlineView::ReadInput() const {
@@ -327,7 +341,11 @@ OnlineView::State OnlineView::Update(float dt) {
     course_ = {};  // the graphics card has it now
     character_ = {};
   }
-  if (state_ == State::Showing) {
+  if (state_ == State::Showing && options_ && hud_) {
+    hud_->SetOptions(*options_);
+    options_.reset();
+  }
+  if (state_ == State::Showing && !paused_) {
     if (!rider_) flying_ = true;
     if (again_ && race_ && race_->Phase() == online::RidePhase::Finished && race_->Clock() - race_->Time() > 1.0) StartRace();
     again_ = false;
@@ -347,7 +365,7 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
   const bool pad = !pads_.empty(), racing = !flying_ && !fixedView_ && race_;
   if (racing && hud_) {
     std::vector<std::string> lines;
-    if (race_->Phase() == online::RidePhase::Finished) lines = {pad ? "A to race again  \xC2\xB7  Start to leave" : "Enter to race again  \xC2\xB7  Esc to leave"};
+    if (race_->Phase() == online::RidePhase::Finished) lines = {pad ? "A to race again  \xC2\xB7  Start for the menu" : "Enter to race again  \xC2\xB7  Esc for the menu"};
     DrawHud(canvas, size, std::move(lines));
   } else if (racing) {
     DrawRace(canvas, theme, size);
@@ -410,7 +428,7 @@ void OnlineView::DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 s
     text(theme.fontBold, 130, Vec2(x, 330.0f * s), 0.5f, TimeText(race_->Time()), Color(gold.r, gold.g, gold.b, in));
     text(theme.fontSemiBold, 34, Vec2(x, 400.0f * s), 0.5f, bestNow_ ? "Best time so far" : "Best " + TimeText(best_), Color(1, 1, 1, in));
     text(theme.fontSemiBold, 30, Vec2(x, 470.0f * s), 0.5f,
-         pads_.empty() ? "Enter to race again  \xC2\xB7  Esc to leave" : "A to race again  \xC2\xB7  Start to leave", Color(1, 1, 1, 0.8f * in));
+         pads_.empty() ? "Enter to race again  \xC2\xB7  Esc for the menu" : "A to race again  \xC2\xB7  Start for the menu", Color(1, 1, 1, 0.8f * in));
     return;
   }
   text(theme.fontBold, 64, Vec2(right, 110.0f * s), 1.0f, TimeText(race_->Time()), white);
@@ -431,6 +449,7 @@ void OnlineView::DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 s
 }
 
 void OnlineView::Prepare(rhi::CommandList& cl, const Rect& area, float dt) {
+  if (paused_) dt = 0.0f;
   time_ += dt;
   renderer_.Prepare(cl, View(), area, time_, dt);
 }

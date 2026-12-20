@@ -93,7 +93,13 @@ class RaceHud final : public online::Hud {
 public:
   const std::vector<Image>& Pictures() const override { return pictures_; }
 
-  bool Load(const HudFiles& files, bool exactTimes, std::string* error) {
+  void SetOptions(const std::vector<std::pair<std::string, std::string>>& options) override {
+    for (const auto& [key, value] : options) {
+      if (key == "time_milliseconds") world_->Options.bMilliseconds = value == "true" || value == "1";
+    }
+  }
+
+  bool Load(const HudFiles& files, std::string* error) {
     const auto fail = [&](const char* why) {
       if (error) *error = why;
       return false;
@@ -102,7 +108,6 @@ public:
     if (!ReadFont(files.hudFont, numbers_, pictures_) || !ReadFont(files.textFont, text_, pictures_)) return fail("a font of its HUD can't be read");
     if (!ReadLayout(files.program, *layout_)) return fail("where its HUD goes can't be read from the game's program");
     w.HUDFont = &numbers_, w.FEFont = &text_, w.Layout = layout_.get();
-    w.Options.bMilliseconds = exactTimes;
 
     std::vector<games::common::ShapeImage> sheets;
     if (!Unpacked(files.textures, [&](std::span<const u8> bytes) { return games::common::ReadShapeFile(bytes, sheets); })) return fail("the pictures of its HUD can't be read");
@@ -302,9 +307,9 @@ private:
 
 }  // namespace
 
-std::unique_ptr<online::Hud> MakeHud(const HudFiles& files, bool exactTimes, std::string* error) {
+std::unique_ptr<online::Hud> MakeHud(const HudFiles& files, std::string* error) {
   auto hud = std::make_unique<RaceHud>();
-  if (!hud->Load(files, exactTimes, error)) return nullptr;
+  if (!hud->Load(files, error)) return nullptr;
   return hud;
 }
 

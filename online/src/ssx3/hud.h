@@ -17,7 +17,7 @@ struct HudFiles {
   std::span<const u8> effects;   // DATA/TEXTURES/PARTICLE.SSH, for a glow; it does without
 };
 
-// SSX 3's race HUD; `exactTimes` shows thousandths of a second. Null (with `error`) if the files are damaged.
-std::unique_ptr<online::Hud> MakeHud(const HudFiles& files, bool exactTimes, std::string* error);
+// SSX 3's race HUD. Null (with `error`) if the files are damaged.
+std::unique_ptr<online::Hud> MakeHud(const HudFiles& files, std::string* error);
 
 }  // namespace ssx::online::ssx3

@@ -20,7 +20,7 @@ namespace ssx::launcher {
 enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
-enum class GameMenuAction { None, Resume, Quit };
+enum class GameMenuAction { None, Resume, Restart, Quit };
 
 // One of a running game's cheats or test tools, as its module lists them (the launcher never names them itself).
 struct GameCheat {
@@ -92,9 +92,10 @@ public:
   bool DialogOpen() const { return dialog_.kind != DialogKind::None; }
 
   // The menu over a running game (F1): Resume, Settings (the launcher's own settings screen) and Quit, drawn over
-  // the game's picture. Open it, then call UpdateGameMenu each frame until it returns Resume or Quit.
+  // the game's picture. Open it, then call UpdateGameMenu each frame until it returns Resume, Restart or Quit.
+  // canRestart: what runs can be started over (an SSX Online race), which gives the menu a row for it.
   // cheats: the game's Cheats page (none: no Cheats row). Changes the player makes come back from TakeCheatChanges.
-  void OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats = {});
+  void OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats = {}, bool canRestart = false);
   std::vector<std::pair<std::string, int>> TakeCheatChanges() { return std::move(cheatChanges_); }
   GameMenuAction UpdateGameMenu(ui::Context& ui, render::Canvas& canvas);
   // A whole screen that only says what is being waited for, in the look of the screen that started it.
@@ -158,6 +159,7 @@ private:
   std::string gameMenuName_;
   bool gameMenuSettings_ = false;  // the settings screen, opened from the in-game menu
   bool gameMenuFocus_ = false;     // focus Resume on the next frame
+  bool gameMenuRestart_ = false;  // it has a row to start over
   float gameMenuTime_ = 0.0f;      // since the menu opened
   std::vector<GameCheat> cheats_;
   std::vector<std::pair<std::string, int>> cheatChanges_;
