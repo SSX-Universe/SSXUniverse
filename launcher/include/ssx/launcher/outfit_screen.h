@@ -10,8 +10,8 @@
 
 namespace ssx::launcher {
 
-// What somebody can wear, as the app has it from their game. The launcher only shows names, pictures and how full the
-// outfit is; what goes with what is the game's business.
+// What somebody can wear, as the app has it from their game. The launcher only shows names and pictures;
+// what goes with what is the game's business.
 class OutfitSource {
 public:
   static constexpr int kTop = -1;  // the list all others are in
@@ -21,14 +21,12 @@ public:
     bool opens = false;   // a list of its own
     bool worn = false;
     bool allowed = true;  // can be put on or taken off as things are
-    float takes = 0.0f;   // how much fuller the outfit would be for it, below 0 for less full
     const render::CanvasImage* picture = nullptr;
   };
   virtual ~OutfitSource() = default;
   virtual const std::string& Name() const = 0;  // whose
   virtual const std::vector<Row>& List(int id) = 0;  // good until something is pressed or another list asked for
   virtual bool Press(int id) = 0;
-  virtual float Fullness() const = 0;  // 0 to 1, below 0 where there is no limit
   // Them in it, drawn for `area` (pixels) of a `screen` of that size, with the colours multiplied by their opacity. Null
   // while there is nothing to show yet.
   virtual const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int openList) = 0;

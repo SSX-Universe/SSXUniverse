@@ -112,7 +112,7 @@ const std::vector<launcher::OutfitSource::Row>& OutfitRoom::List(int id) {
   listed_ = id;
   rows_.clear();
   for (online::Wardrobe::Entry& e : wardrobe_->List(id)) {
-    rows_.push_back({.id = e.id, .name = std::move(e.name), .opens = e.opens, .worn = e.worn, .allowed = e.allowed, .takes = e.takes});
+    rows_.push_back({.id = e.id, .name = std::move(e.name), .opens = e.opens, .worn = e.worn, .allowed = e.allowed});
     if (e.picture >= 0 && static_cast<size_t>(e.picture) < pictures_.size()) rows_.back().picture = &pictures_[static_cast<size_t>(e.picture)];
   }
   return rows_;

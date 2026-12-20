@@ -29,7 +29,6 @@ struct Piece {
   i32 id = 0, parent = 0;
   i32 list = 0;    // the one it is in, -1 for the first (GroupID)
   i32 order = 0;   // in that list
-  i32 weight = 0;  // of what can be worn at once (ItemLimitWeight)
   u8 kind = 0;     // of texture; 255 for none
   i32 cost = 0;
   u32 flags = 0;
@@ -42,11 +41,10 @@ struct Piece {
   bool CanBeChosen() const { return (flags & kForSale) != 0 && !IsList() && !name.empty() && Shows(); }
 };
 
-// All one rider has, and what of it they wear.
+// All one rider has, and what of it they wear. The game allows only so many polygons at once (ItemLimitWeight and
+// gMaxRowWidth), for the PS2's memory; there is no such limit here.
 class Clothes {
 public:
-  static constexpr i32 kMostWeight = 3392;  // gMaxRowWidth
-
   // In what they wear before anything is bought: the ten riders by the game's numbers, and 10 to 29 for the cheat
   // characters, who wear all they have. Empty if the table has nothing for them.
   Clothes(std::span<const u8> table, int rider);
@@ -58,12 +56,11 @@ public:
   // Puts a piece on or takes it off, with all that the rules make of it (cBEBoltInterface::setEquipped). False, with
   // nothing changed, if that can't be.
   bool Wear(i32 id, bool on);
-  i32 Weight() const;
 
   // What is worn, as it differs from what they wear at first: "+564-458", by the pieces' ids, so that it stays the same
   // whatever else is in the table. Empty for no difference.
   std::string Text() const;
-  // From such a text. What isn't known is left out; what can't be worn together is refused.
+  // From such a text. What isn't known is left out.
   bool Read(std::string_view text);
 
   OutfitFiles Files() const;

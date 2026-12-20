@@ -2220,7 +2220,7 @@ SSX_TEST(Ssx3ClothesFollowTheGamesRules) {
   Clothes c(table, 0);
   const auto worn = [&](i32 id) { return c.Find(id) && c.Find(id)->worn; };
   CHECK(c.HasChoice() && worn(10) && !worn(11) && !worn(12));
-  CHECK(c.Text().empty() && c.Weight() == 500);
+  CHECK(c.Text().empty());
   CHECK(c.Wear(12, true) && worn(12));
   CHECK_EQ(c.Text(), "+12");
   CHECK(c.Wear(11, true) && worn(11) && !worn(10) && !worn(12));  // one hat at a time, and no hood with it
@@ -2230,7 +2230,8 @@ SSX_TEST(Ssx3ClothesFollowTheGamesRules) {
   CHECK(c.Wear(11, false) && worn(10));  // never without
   CHECK(c.Wear(10, false) && worn(10));
   CHECK(!c.Wear(999, true));
-  CHECK(!same.Read("+12+13+11") && same.Text() == "-10+11");  // more than can be worn
+  CHECK(same.Read("+13-10+11") && same.Text() == "-10+11+13");  // as much at once as they like, whatever it weighs on a PS2
+  CHECK(same.Read("-10+11"));
   CHECK(!same.Read("12") && !same.Read("+") && !same.Read("+12 ") && !same.Read("<script>"));
   CHECK_EQ(c.Files().models.size(), 1u);
   CHECK(!Clothes(table, 12).HasChoice());

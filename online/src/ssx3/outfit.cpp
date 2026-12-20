@@ -54,7 +54,7 @@ Clothes::Clothes(std::span<const u8> table, int rider) : cheat_(rider >= kRiders
     const size_t p = piecesAt + i * kPiece;
     if (static_cast<i8>(d.U8(p)) != rider) continue;
     const auto text = [&](size_t field) { return TextAt(d, strings, d.U32(p + field)); };
-    pieces_.push_back({.id = d.I16(p + 4), .parent = d.I16(p + 6), .list = d.I16(p + 8), .order = d.I16(p + 10), .weight = d.I16(p + 12), .kind = d.U8(p + 3),
+    pieces_.push_back({.id = d.I16(p + 4), .parent = d.I16(p + 6), .list = d.I16(p + 8), .order = d.I16(p + 10), .kind = d.U8(p + 3),
                        .cost = d.I16(p + 14), .flags = d.U32(p + 52), .name = text(20), .icon = text(48), .modelName = text(24), .model = text(40), .texture = text(44)});
   }
   for (size_t i = 0; i < pieces_.size(); ++i) byId_[pieces_[i].id] = i;
@@ -168,12 +168,6 @@ bool Clothes::Wear(i32 id, bool on) {
   return true;
 }
 
-i32 Clothes::Weight() const {
-  i32 sum = 0;
-  for (const Piece& p : pieces_) sum += p.worn ? p.weight : 0;
-  return sum;
-}
-
 std::string Clothes::Text() const {
   std::string text;
   for (size_t i = 0; i < first_.size(); ++i) {
@@ -199,9 +193,7 @@ bool Clothes::Read(std::string_view text) {
   }
   WearMissing();
   steps_ = 0;
-  if (Weight() <= kMostWeight) return true;
-  Put(before);
-  return false;
+  return true;
 }
 
 OutfitFiles Clothes::Files() const {

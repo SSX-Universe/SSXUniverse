@@ -18,7 +18,6 @@
 namespace ssx::online::ssx3 {
 namespace {
 
-constexpr i32 kLeastWeight = 1500;   // what the bar starts at (cFEStateCharEquip::updatePolyBar)
 constexpr i32 kBoards = 3;           // the list in which the board comes into the picture (gEquipCameraFolder)
 
 class Equipment final : public online::Wardrobe {
@@ -42,7 +41,6 @@ public:
       if (p.list == id && !p.name.empty() && (p.IsList() ? HasAny(p.id, 0) : p.CanBeChosen())) found.push_back(&p);
     }
     std::stable_sort(found.begin(), found.end(), [](const Piece* a, const Piece* b) { return a->order < b->order; });
-    const i32 weight = clothes_.Weight();
     std::vector<Entry> entries;
     for (const Piece* p : found) {
       Entry& e = entries.emplace_back();
@@ -55,8 +53,7 @@ public:
       e.name = p->name;
       e.worn = p->worn;
       Clothes then = clothes_;  // cFEStateCharEquip::drawEquipRow tries it on as well
-      e.allowed = then.Wear(p->id, !p->worn) && then.Weight() <= Clothes::kMostWeight;
-      e.takes = static_cast<float>(then.Weight() - weight) / static_cast<float>(Clothes::kMostWeight - kLeastWeight);
+      e.allowed = then.Wear(p->id, !p->worn);
       if (const auto icon = icons_.find(p->icon); icon != icons_.end()) e.picture = icon->second;
     }
     if (id == kTop) entries.push_back({.id = kUbers, .name = "Ubers", .opens = true});
@@ -68,14 +65,11 @@ public:
     const Piece* p = clothes_.Find(id);
     if (!p || !p->CanBeChosen()) return false;
     Clothes then = clothes_;
-    if (!then.Wear(id, !p->worn) || then.Weight() > Clothes::kMostWeight || then.Text().size() + UbersText(ubers_).size() > kLongestOutfit) return false;
+    if (!then.Wear(id, !p->worn) || then.Text().size() + UbersText(ubers_).size() > kLongestOutfit) return false;
     clothes_ = std::move(then);
     return true;
   }
 
-  float Fullness() const override {
-    return std::clamp(static_cast<float>(clothes_.Weight() - kLeastWeight) / static_cast<float>(Clothes::kMostWeight - kLeastWeight), 0.0f, 1.0f);
-  }
   const std::vector<Image>& Pictures() const override { return pictures_; }
   std::string Outfit() const override { return clothes_.Text() + UbersText(ubers_); }
 

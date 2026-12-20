@@ -1085,7 +1085,7 @@ SSX_TEST(LobbyOutfitsSaysWhenThereAreNone) {
 
 namespace {
 
-// Two lists: hats (one of them too much), and one thing to wear.
+// Two lists: hats (one of them can't be worn), and one thing to wear.
 struct TestOutfits final : OutfitSource {
   std::string name = "Somebody";
   std::vector<Row> rows;
@@ -1093,11 +1093,10 @@ struct TestOutfits final : OutfitSource {
   const std::string& Name() const override { return name; }
   const std::vector<Row>& List(int id) override {
     if (id == kTop) rows = {{.id = 1, .name = "Hats", .opens = true}, {.id = 2, .name = "Scarf", .worn = pressed == 2}};
-    else rows = {{.id = 11, .name = "Cap"}, {.id = 12, .name = "Anvil", .allowed = false, .takes = 2.0f}};
+    else rows = {{.id = 11, .name = "Cap"}, {.id = 12, .name = "Anvil", .allowed = false}};
     return rows;
   }
   bool Press(int id) override { return pressed = id, true; }
-  float Fullness() const override { return 0.5f; }
   const render::CanvasImage* Picture(Vec2, const Rect&, int) override { return nullptr; }
   bool Changing() const override { return true; }
 };
@@ -1123,7 +1122,7 @@ SSX_TEST(OutfitScreenOpensListsAndPutsThingsOn) {
   h.Press(false, false, false, false, true);
   CHECK_EQ(outfits.pressed, 11);
   h.Press(false, true, false, false, false);
-  h.Press(false, false, false, false, true);  // there is no room for that one
+  h.Press(false, false, false, false, true);  // that one can't be worn
   CHECK_EQ(outfits.pressed, 11);
   h.Press(false, false, false, false, false, true);  // Back: the list it is in, then the lobby
   h.Frame();

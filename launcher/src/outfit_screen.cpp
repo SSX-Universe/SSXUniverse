@@ -16,7 +16,6 @@ constexpr float kListWidth = 720.0f;
 constexpr float kRow = 72.0f;
 constexpr float kGap = 6.0f;
 constexpr float kBottom = 64.0f;
-constexpr float kBar = 18.0f;
 
 std::string Upper(std::string s) {
   for (char& c : s) {
@@ -62,8 +61,7 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
 
   // The list.
   const std::vector<OutfitSource::Row>& rows = outfits.List(open_.back().id);
-  const bool limited = outfits.Fullness() >= 0.0f;
-  const float listH = f.H - kListTop - kBottom - (limited ? 96.0f : 40.0f);
+  const float listH = f.H - kListTop - kBottom;
   const auto topOf = [](size_t i) { return static_cast<float>(i) * (kRow + kGap); };
   if (focusFirst_ || focusNext_ != ui::kNoWidget) {
     ui.SetFocus(focusNext_ != ui::kNoWidget ? focusNext_ : rows.empty() ? CloseId() : RowId(rows.front().id));
@@ -87,7 +85,6 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
                 static_cast<int>(listH) + most);
 
   int pressed = -1;
-  const OutfitSource::Row* focused = nullptr;
   canvas.PushClip(view);
   ui.SetPointerArea(view);
   for (size_t i = 0; i < rows.size(); ++i) {
@@ -97,7 +94,6 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
     const ui::WidgetId id = RowId(row.id);
     const ui::Interaction ia = ui.Interact(id, rect);
     if (ia.clicked) pressed = static_cast<int>(i);
-    if (ia.focused) focused = &row;
     if (y > kListTop + listH || y + kRow < kListTop) continue;
     const float hot = ui.Animate(id ^ 0x3C3C3C3Cu, ia.focused ? 1.0f : 0.0f);
     const float strength = row.allowed ? 1.0f : 0.45f;
@@ -125,18 +121,6 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
   ui.ClearPointerArea();
   canvas.PopClip();
 
-  // How full the outfit is, with what the row in focus would make of it.
-  const float below = kListTop + listH + 36.0f;
-  if (limited) {
-    const float now = std::clamp(outfits.Fullness(), 0.0f, 1.0f), then = std::clamp(now + (focused ? focused->takes : 0.0f), 0.0f, 1.0f);
-    const bool refused = focused && !focused->allowed;
-    const std::string label = refused ? "No room for it: take something off first" : "Outfit";
-    text(theme_.fontSemiBold, 26, kMargin, below, refused ? theme_.textPrimary : theme_.textDim, label, kListWidth);
-    const float y = below + 26.0f;
-    canvas.FillRect(f.R(kMargin, y, kListWidth, kBar), theme_.Ink(0.14f), theme_.Round(kBar * 0.5f * s));
-    canvas.FillRect(f.R(kMargin, y, kListWidth * std::max(now, then), kBar), theme_.accent.MulAlpha(0.45f), theme_.Round(kBar * 0.5f * s));
-    canvas.FillRect(f.R(kMargin, y, kListWidth * std::min(now, then), kBar), theme_.accent, theme_.Round(kBar * 0.5f * s));
-  }
   text(theme_.fontRegular, 26, left, f.H - 48.0f, theme_.textDim, "Right stick or A and D: turn    Shoulder buttons or Q and E: closer", f.W - left - kMargin);
   if (outfits.Changing()) text(theme_.fontSemiBold, 28, left, f.H - 92.0f, theme_.textDim, "Changing\xE2\x80\xA6", 300.0f);
 

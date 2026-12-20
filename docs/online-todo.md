@@ -28,8 +28,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Tunnel light on riders | open | SSX 3's scripts say when a rider is in a tunnel, which has light of its own; those aren't read yet. |
 | Flames, smoke and sparks to wear | open | SSX 3's Special FX (Flaming Head, Flaming Hands, Hand Flares, Flaming Board, Smoking Board). The outfit screen leaves them out until they are drawn, and a few pieces that also give off something show only their model. |
 | Previews of ubers in the outfits menu | open | Outfits > Ubers lists only names, which tell nobody what they look like. The character shown beside the list should do the uber that is looked at, on their board. |
-| Clearer rider abilities | open | Event settings > Rider abilities offers level 1 to 11 or By peak, and By peak says nothing to anyone who doesn't know that SSX 3 gives riders more ability on each of its three peaks. Name the choices by what they do, with a line under them that says what is in force. |
-| Remove the outfit bar | open | How much can be worn at once was limited by the PS2's memory, which is no issue on modern hardware. Take away the bar and the limit behind it. To check first: the game's animation code has room for 64 bones and shaped parts in all. |
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided. |
 | Reflections on riders | open | The shine on boards and goggles, are left out. |
 | Keeping best times | open | They last until you leave the event. The lobby's Leaderboard entry needs them saved. |
@@ -41,6 +39,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | --- | --- | --- |
 | A popup when no games are installed | open | Opening SSX Online without any installed game says so ("No games installed") and how to install one, instead of menus that lead nowhere. |
 | F1 opens the settings in the menus | open | F1 does so during a race, but not yet on SSX Online's menus and lobbies. |
+| Gravitude's map picture | open | Its picture in the lobby is wrong. The one unpacked from the disc (art/courses/ERA5.tga) looks whole, so it is likely how the lobby shows it. |
 | Character and map pictures are cut off | open | The lobby shows SSX 3's riders and courses with bits missing at the edges. They should be shown whole. |
 
 ### Playing together
@@ -74,7 +73,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | The camera's course zone | Under the rock overhang on R&B the camera rises to keep clear of it, as in the game. Launch Time's zone asks for the camera that is there anyway. |
 | What the ground does | Patches that put riders back, the invisible walls that do, rock to crash on, boosts and each kind of snow, ice and rock were tried on all 17 courses by dropping a rider on up to 60 of each. Triggers no longer flash when hit, and power-ups no longer drown in their own glow. |
 | Things that react to riders | Power-ups to pick up, signs and glass that break, things that are knocked over or fall, and the invisible walls that put riders back on the course, all by SSX 3's own objects and scripts. Their sounds come with the rest of the sound. |
-| Riders' abilities | Event settings > Rider abilities: level 1 to 11 in everything, the same for every player in the event, or By peak (as it is until it is changed), which gives players what the game gives computer riders: 1, 4 and 7 on the three peaks. |
+| Riders' abilities | Event settings > Players' abilities: Better on higher peaks (as it is until it is changed), which gives players what the game gives computer riders, levels 1, 4 and 7 on the three peaks, or one level from 1 (beginner) to 11 (the best) for everybody. A line under the settings says what the choice in focus does. |
+| Outfits without a limit | The bar and the limit behind it are gone. Every rider was dressed in as much as goes together in 40 ways: at most 34 of the 64 bones there is room for. |
 | How good opponents are | Event settings > Opponents ride: Easy, Medium or Hard, the game's own three. |
 | Choosing ubers | Outfits > Ubers: for each of the six grabs that have ubers, the second one can be any that the game sells, as on its own screen; the first is the rider's own. Kept and sent with the outfit. The cheat characters that have ubers of their own do those now. |
 | Wind | It pushes players where the game has it blow hard enough: at 40 km/h on parts of one backcountry course of peak 2 (DBC2) and at 14 on one of peak 3 (EBC3). Computer riders don't feel it, as in the game. |
@@ -102,7 +102,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
-| Choosing an outfit | The lobby's Outfits row opens SSX 3's equipment screen: its lists, names, pictures, rules and outfit bar, with the rider standing there and the board spinning. What is chosen is saved for each rider, worn in races and seen by the others in a party. Cheat characters have no other clothes and say so. |
+| Choosing an outfit | The lobby's Outfits row opens SSX 3's equipment screen: its lists, names, pictures and rules, with the rider standing there and the board spinning. What is chosen is saved for each rider, worn in races and seen by the others in a party. Cheat characters have no other clothes and say so. |
 | SSX 3's own results screen | After the finish come the game's own screens: the place and the time, then the standings with Return to lobby, Restart and Quit (back to the SSX Online menu), alone, with computer riders and in a party, where the rest fills in as they arrive and the host restarts. Left out of the game's menu: Next event, Replay and Records. |
 | Bumping and punching | Riders push each other apart, hard hits knock down, and the attack buttons (a shoulder or trigger while riding, both sides together to block) punch, all by the game's own code. A knockdown fills the boost bar. In a party, too: tried with two players on one machine, where a punch was felt once by the one it hit. Not tried over a real network, where the delay may show. |
 | Playing together | SSX Online > Online Play: one hosts, the others join by the address the host's lobby shows (a name of a machine works too), up to eight. The host picks the game and map, everybody their rider, the others press Ready, the host Start. All start at the same moment; you see the others ride with their names over them, your place, them on the course bar, and everybody's times at the finish, from where the host can start again. Quit in the menu goes back to the lobby; when the host quits, the race ends for all. The menu doesn't stop a shared race. Somebody who joins during a race is in the next one. Anybody without the game or map is told so; only names of content are sent. The first time you host, Windows may ask whether to allow it on the network. Over the internet the host needs UDP port 27020 forwarded, or a VPN. Tried with two and three copies on one machine, not between machines, and by script. |
