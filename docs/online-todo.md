@@ -40,6 +40,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | F1 opens the settings in the menus | open | F1 does so during a race, but not yet on SSX Online's menus and lobbies. |
 | Gravitude's map picture | open | Its picture in the lobby is wrong. The one unpacked from the disc (art/courses/ERA5.tga) looks whole, so it is likely how the lobby shows it. |
 | Character and map pictures are cut off | open | The lobby shows SSX 3's riders and courses with bits missing at the edges. They should be shown whole. |
+| Visual curtains | open | Asked for by the owner: the sheets a course has that say what behind them can't be seen, so that it isn't drawn (SSX 3's `main/occlude.cpp`). They need to work in SSX Online as in the game. |
+| Settings of its own | open | Asked for by the owner, among the per-game settings: render distance, the level of detail of riders, and whether riders' names show through what is in front of them. They are SSX Online's alone, apart from SSX 3's own. |
 
 ### Playing together
 
