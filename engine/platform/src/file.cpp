@@ -167,6 +167,11 @@ bool FileWriter::Write(const void* data, size_t size) {
   return !impl_->failed;
 }
 
+bool FileWriter::Flush() {
+  if (!impl_->failed && !impl_->stream.flush()) impl_->failed = true;
+  return !impl_->failed;
+}
+
 bool FileWriter::Close() {
   if (!impl_->stream.is_open()) return !impl_->failed;
   impl_->stream.flush();

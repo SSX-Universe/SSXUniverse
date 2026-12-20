@@ -41,6 +41,8 @@ public:
   // Creates or truncates the file (and its parent folders).
   bool Open(const std::string& path);
   bool Write(const void* data, size_t size);
+  // Hands everything over to the system, so that it is in the file even if the program dies.
+  bool Flush();
   // Flushes and closes. False if any write or the flush failed.
   bool Close();
 

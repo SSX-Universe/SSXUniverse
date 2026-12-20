@@ -20,6 +20,7 @@
 #include "ssx/platform/filesystem.h"
 #include "ssx/platform/module.h"
 #include "ssx/platform/process.h"
+#include "ssx/platform/file.h"
 #include "ssx/platform/time.h"
 #include "ssx/platform/window.h"
 #include "ssx/render/canvas.h"
@@ -79,6 +80,8 @@ struct Options {
   int select = -1;             // preselect an entry (testing)
   std::vector<std::string> keys;  // scripted navigation, one per frame (testing)
   std::string play;            // start this game at once (its id, e.g. ssx3)
+  bool log = false;            // keep what is logged in a file
+  std::string logPath;         // which; empty = a new one in <user data>/Logs
   std::string savesPath;       // empty = <user data>/Saves; each game writes in <saves>/<game id>/
   std::vector<std::pair<int, u32>> gameKeys;  // scripted game presses: (game frame, SSX_PAD_* button) (testing)
   int gameLeaveFrame = -1;     // scripted leave (testing)
@@ -131,6 +134,8 @@ void PrintUsage() {
       "                          --keys name K in it) at game frame F (testing); with --screenshot, --frames counts\n"
       "                          game frames, and frames with the menu open\n"
       "  --render-scale=N        draw a running game at N times its own resolution (1-8, default 3)\n"
+      "  --log                   also write the log to a file: a new one for each run in Logs, in the user data folder\n"
+      "  --log=PATH              or to this one\n"
       "  --background            never show the window or take the focus (for test runs)\n"
       "  --mute                  a running game plays no sound\n"
       "  --all-games             list the games that aren't started yet (U toggles it)\n"
@@ -155,6 +160,11 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
     if (arg == "--help" || arg == "-h") {
       PrintUsage();
       return false;
+    } else if (arg == "--log") {
+      opt.log = true;
+    } else if (StartsWith(arg, "--log=", v)) {
+      opt.log = true;
+      opt.logPath = v;
     } else if (StartsWith(arg, "--backend=", v)) {
       if (!rhi::ParseBackend(v, opt.backend)) {
         std::fprintf(stderr, "Unknown backend '%s'\n", v.c_str());
@@ -418,7 +428,7 @@ const GameModuleInfo* FindGameModule(std::string_view gameId) {
   for (const std::string& a : opt.args) {
     // The new launcher starts on its own menu: no game, no scripted input or capture carried over.
     if (a.rfind("--play=", 0) == 0 || a.rfind("--select=", 0) == 0 || a.rfind("--game-keys=", 0) == 0 ||
-        a.rfind("--keys=", 0) == 0) {
+        a.rfind("--keys=", 0) == 0 || a.rfind("--log=", 0) == 0) {  // the new one would write over the log
       continue;
     }
     args.push_back(a);
@@ -1252,13 +1262,46 @@ int Run(Options opt) {
   return exitCode;
 }
 
+// The log file of --log. The last lines before a crash are what it is for, so each goes out at once.
+platform::FileWriter g_logFile;
+
+void StartLogFile(const Options& opt) {
+  std::string path = opt.logPath;
+  if (path.empty()) {
+    const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
+    std::string name;
+    try {
+      name = std::format("{:%Y-%m-%d_%H-%M-%S}", std::chrono::current_zone()->to_local(now));
+    } catch (const std::exception&) {  // a system without time zones
+      name = std::format("{:%Y-%m-%d_%H-%M-%S}", now);
+    }
+    path = platform::JoinPath(platform::JoinPath(platform::GetUserDataPath(), "Logs"), name + ".log");
+  }
+  if (!g_logFile.Open(path)) {
+    log::Error("The log file {} can't be written", path);
+    return;
+  }
+  log::SetCopy([](log::Level level, std::string_view message) {
+    static const double start = platform::NowSeconds();
+    const std::string line = std::format("{:9.3f} [{}] {}\n", platform::NowSeconds() - start, log::LevelTag(level), message);
+    g_logFile.Write(line.data(), line.size());
+    g_logFile.Flush();
+  });
+  log::Info("This log is kept in {}", path);
+  std::string command;
+  for (const std::string& arg : opt.args) command += " " + arg;
+  log::Info("Started with{}", command);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   Options opt;
   if (!ParseOptions(argc, argv, opt)) return 2;
   if (!platform::Init()) return 1;
+  if (opt.log) StartLogFile(opt);
   const int code = Run(opt);
   platform::Shutdown();
+  log::SetCopy(nullptr);
   return code;
 }

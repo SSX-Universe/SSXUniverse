@@ -13,6 +13,9 @@ using Sink = void (*)(Level level, std::string_view message);
 
 // Replaces the default sink (stderr). Pass nullptr to restore the default.
 void SetSink(Sink sink);
+// Gets every message as well, wherever it goes otherwise. Called by one thread at a time. Pass nullptr for none.
+void SetCopy(Sink copy);
+const char* LevelTag(Level level);  // five letters: "WARN "
 void SetMinLevel(Level level);
 void Write(Level level, std::string_view message);
 
