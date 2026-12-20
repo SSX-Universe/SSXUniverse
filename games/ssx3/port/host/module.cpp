@@ -74,6 +74,8 @@ void set_env(const char* name, const char* value)
 // computer drive the player's rider, and quick_race_seed=<n> picks other random numbers than the usual fixed ones.
 // quick_race_players=2 is a split screen race.
 // quick_race_loop=<n> leaves each race after n seconds and starts the next, to look for leaks (memory_watch.h).
+// record_ride=<file> writes down how the riders of a race move, for SSX Online's physics to be checked against
+// (docs/adr/0006-ssx-online-engine.md).
 // test_speed=<n> runs the game up to n times as fast, so that a test gets to the end of a race sooner.
 void apply_test_options(const SsxHostApi* host)
 {
@@ -89,6 +91,7 @@ void apply_test_options(const SsxHostApi* host)
         {"quick_race_loop", "SSX3AR_RACE_LOOP"},
         {"quick_race_players", "SSX3AR_RACE_PLAYERS"},
         {"test_speed", "SSX3AR_TEST_SPEED"},
+        {"record_ride", "SSX3AR_RECORD_RIDE"},
     };
     if (!host->option) {
         return;

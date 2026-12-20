@@ -1,5 +1,6 @@
 // The game's update rate (ps2/tick.h): 60 in the front end, the launcher's Frame rate setting (60 to 240) in a race.
 #include <atomic>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,6 +17,7 @@
 #include "be/beintnewrace.h"
 #include "be/beintplayer.h"
 #include "be/beintsavefile.h"
+#include "be/beintstat.h"
 #include "be/belibrary.h"
 #include "bx/appman.h"
 #include "bx/bxutil.h"
@@ -181,6 +183,31 @@ bool beside_rail(cRider* rider)
     const t4Vector away = board - info.Ipos;
     return fabsf(away * info.Inorm) < 0.5f * ~away;
 }
+
+// record_ride: a line for each rider and update, with everything the next one of theirs starts from. Read by SSX
+// Online's games/ssx3/online/src/ride_check.cpp: keep the two in step.
+void record_ride(cAI* ai, const char* path)
+{
+    static FILE* file = fopen(path, "w");
+    if (!file) return;
+    cBEStatInterface* stats = static_cast<cBEStatInterface*>(cBE::getBE()->getInterface(kInt_Stat));
+    for (int i = 0; i < ai->NumberOfRidersAllocated; i++) {
+        cRider* r = ai->Riders[i];
+        fprintf(file, "%d %d %d %d %d %d %d", ai->getAITick(), i, r->getMotionState(), r->getControlState(), int(r->SurfaceType),
+                int(r->IsRidingFakie), int(r->IsGoofyStance));
+        const t4Vector vectors[] = {r->Orientation.P, r->getFront(), r->getUp(), r->Velocity, r->GroundNormal, r->LastGroundNormal,
+                                    r->SlipDir, r->DigDir};
+        for (const t4Vector& v : vectors) fprintf(file, " %.9g %.9g %.9g", v.x, v.y, v.z);
+        const float heading = minradian(EA::Math::fATan2(r->getFront().y, r->getFront().x) - r->PathHeading);
+        const float numbers[] = {r->Lean.Value, r->Crouch.Value, r->Brake.Value, r->BoostWarp, r->SnowOffset, r->TerminalVelocity,
+                                 r->SpinAngVel, heading, r->SpeedBoostSec, r->TimeWarp, r->AnimModel->ScaleVect.x,
+                                 stats->getSpeedAttrib(i, r->mForcedAttribLevel), stats->getAccelerationAttrib(i, r->mForcedAttribLevel),
+                                 stats->getBrakingAttrib(i, r->mForcedAttribLevel), stats->getEdgingAttrib(i, r->mForcedAttribLevel)};
+        for (const float v : numbers) fprintf(file, " %.9g", v);
+        fputc('\n', file);
+    }
+    fflush(file);
+}
 } // namespace
 
 void port_test_race_update()
@@ -192,6 +219,7 @@ void port_test_race_update()
         memset(&g_ride, 0, sizeof(g_ride));
         return;
     }
+    if (const char* path = getenv("SSX3AR_RECORD_RIDE")) record_ride(ai, path);
     for (int i = 0; i < ai->NumberOfRidersAllocated; i++) {
         cRider* rider = ai->Riders[i];
         const int state = rider->getMotionState(), control = rider->getControlState();
