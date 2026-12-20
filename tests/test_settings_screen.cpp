@@ -977,8 +977,8 @@ SSX_TEST(EventSettingsReplaceTheListAndBackReturns) {
   h.Press(false, false, false, false, true);
   CHECK(h.app->LobbyUi().InEventSettings());
   h.Frame();
-  h.Press(false, false, false, true, false);  // Race -> Freestyle
-  CHECK(h.app->LobbyUi().Settings().type == EventType::Freestyle);
+  h.Press(false, false, false, true, false);  // Race -> Slopestyle
+  CHECK(h.app->LobbyUi().Settings().type == EventType::Slopestyle);
   h.Press(false, true, false, false, false);  // -> Opponents
   CHECK_EQ(h.app->LobbyUi().Settings().opponents, 5);  // a full field by default
   h.Press(false, false, true, false, false);  // 5 -> 4

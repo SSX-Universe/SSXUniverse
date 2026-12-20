@@ -306,7 +306,7 @@ public:
   const char* GameId() const override { return "sled"; }
   double StepSeconds() const override { return 0.1; }
   double StartSeconds() const override { return 1.0; }
-  std::unique_ptr<Riders> NewRiders(const Ground&, const CourseRoute&, std::string_view, std::span<const RiderSetup> riders, const EventChoices&) const override {
+  std::unique_ptr<Riders> NewRiders(const Ground&, const CourseRoute&, std::string_view, std::span<const RiderSetup> riders, const EventRules&) const override {
     auto sled = std::make_unique<Sled>();
     sled->state.board.offset = riders[0].start;
     return sled;
@@ -1447,7 +1447,7 @@ SSX_TEST(Ssx3RidersAreAsAbleAsChosen) {
   const auto style = online::ssx3::MakeOnlineStyle();
   const auto gets = [&](const EventChoices& choices, const char* course) {
     const RiderSetup one{nullptr, {5, 165, 0}, {1, 0, 0}};
-    const auto riders = style->NewRiders(ground, kNoRoute, course, {&one, 1}, choices);
+    const auto riders = style->NewRiders(ground, kNoRoute, course, {&one, 1}, {.choices = choices});
     for (int i = 0; i < 400; ++i) riders->Step(std::array<RideInput, 1>{RideInput{.left = {0.0f, 1.0f}}});
     return riders->State(0).board.offset.x;
   };

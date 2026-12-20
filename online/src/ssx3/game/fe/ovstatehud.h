@@ -351,6 +351,8 @@ public:
     /* 0x3D0 */ float mTimeAlertAnimFrame;
     /* 0x3D4 */ int mbHideHUD; // bool in the PSP build
     /* 0x3D8 */ int mHideHUDOV;
+    /* 0x3DC */ tSSPlaceInfo mSlopeStylePlaceInfo[3]; // PSP name
+    /* 0x424 */ float mMaxScoreTextWidth;              // PSP name
     /* 0x428 */ cFont* mpFEFont; // July 17 name (assert "mpFEFont" in onCreateScreen, the font found just before mpHUDFont): the "fefont" font (the help lines' font)
     /* 0x42C */ cFont* mpHUDFont; // PSP name (PSP offset 0x3DC)
     /* 0x430 */ const char* mpTimeDivider; // drawn between the time's digit pairs (the PSP build has char dividers)

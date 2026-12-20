@@ -61,6 +61,7 @@ struct RiderState {
   float sun = 1.0f;      // how much of the sun gets to them, 0 to 1
   float inside = 0.0f;   // how far they are in a tunnel or the like, 0 to 1, where neither sky nor snow gets in
   Pressing pressing;
+  u32 points = 0;       // for tricks, which every SSX game gives
   u16 doing = 0;         // in their own game's numbers, what others who ride by the same game have to know: whether they duck, say
   std::shared_ptr<const RiderSpray> spray;  // what they throw up; null for nothing
   float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course
@@ -134,7 +135,7 @@ public:
   // Moves of another game are for a style to leave alone. `ground` and `route` must outlive the riders. `courseId` is there
   // for what a game has to say about one of its own courses. The first player is who the camera follows.
   virtual std::unique_ptr<Riders> NewRiders(const Ground& ground, const CourseRoute& route, std::string_view courseId, std::span<const RiderSetup> riders,
-                                             const EventChoices& choices) const = 0;
+                                             const EventRules& rules) const = 0;
   std::unique_ptr<Rider> NewRider(const Ground& ground, const CourseRoute& route, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const;
   // What its races show over the picture. Null (with `error`) if it can't be read; races then show something plain.
   virtual std::unique_ptr<Hud> LoadHud(std::string* error) const = 0;

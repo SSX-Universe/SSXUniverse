@@ -83,8 +83,10 @@ public:
 
     auto show = std::make_shared<RideShow>();
     ShowTricks(*show);
+    show->gameMode = stage_.GameMode(), show->gameEvent = stage_.GameEvent();
     ShowNoise(show->noise);
     state_.details = std::move(show);
+    state_.points = static_cast<u32>(std::max(r.RiderMetrix->getTotals().TotalPoints, 0));
 
     state_.doing = Doing{r.getMotionState(), r.getControlState(), r.isBlocking(), r.isPunching(), r.isPastFinishLine(), r.Lean.Value}.Pack();
 
@@ -335,7 +337,7 @@ public:
     return true;
   }
   std::unique_ptr<online::Riders> NewRiders(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId,
-                                            std::span<const online::RiderSetup> riders, const online::EventChoices& choices) const override {
+                                            std::span<const online::RiderSetup> riders, const online::EventRules& rules) const override {
     std::vector<StageRider> all;
     for (const online::RiderSetup& r : riders) {
       // Moves of this game are RiderMoves: its content makes no others.
@@ -344,7 +346,7 @@ public:
     }
     std::vector<u8> controls;
     if (!filesDir_.empty()) (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/CONFIG/INPUT.MAP"), controls);
-    return std::make_unique<Ssx3Riders>(ground, route, courseId, all, std::string(controls.begin(), controls.end()), RulesFrom(choices));
+    return std::make_unique<Ssx3Riders>(ground, route, courseId, all, std::string(controls.begin(), controls.end()), RulesFrom(rules));
   }
 
   std::vector<online::EventOption> Options() const override {
@@ -361,14 +363,15 @@ public:
 private:
   static constexpr const char *kAbilities = "abilities", *kDifficulty = "difficulty", *kByPeak = "peak";
   static constexpr int kMostAbility = 11;
-  static StageRules RulesFrom(const online::EventChoices& choices) {
+  static StageRules RulesFrom(const online::EventRules& rules) {
+    const online::EventChoices& choices = rules.choices;
     const auto number = [&](const char* key, int low, int high, int standard) {
       const auto found = choices.find(key);
       int n = standard;
       if (found != choices.end()) (void)std::from_chars(found->second.data(), found->second.data() + found->second.size(), n);
       return n >= low && n <= high ? n : standard;
     };
-    return {.abilities = number(kAbilities, 1, kMostAbility, 0), .difficulty = number(kDifficulty, 0, 2, 1)};
+    return {.kind = rules.kind, .abilities = number(kAbilities, 1, kMostAbility, 0), .difficulty = number(kDifficulty, 0, 2, 1)};
   }
 
   std::string filesDir_;

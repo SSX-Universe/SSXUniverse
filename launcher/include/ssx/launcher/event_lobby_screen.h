@@ -79,7 +79,6 @@ struct GameEventLists {
 LobbyContent BuildLobbyContent(const std::vector<GameEntry>& entries, const std::vector<GameEventLists>& lists);
 
 // Event settings every SSX game shares; the others are each game's LobbyOptions.
-enum class EventType { Race, Freestyle, Count };
 const char* EventTypeName(EventType type);
 inline constexpr int kMaxOpponents = 5;
 struct EventSettings {
@@ -171,6 +170,7 @@ public:
   // Devices the app should claim for guests (InputMapper::SetClaimedSources).
   std::vector<ui::InputSource> GuestSources() const;
   const EventSettings& Settings() const { return settings_; }
+  void SetEventType(EventType type) { settings_.type = type; }
   // What was chosen of the current game's options; nothing for those that are as the game has them.
   std::map<std::string, std::string> Choices() const;
   bool InEventSettings() const { return panel_ == Panel::EventSettings; }

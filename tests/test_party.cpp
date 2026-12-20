@@ -184,9 +184,10 @@ SSX_TEST(PartiesChooseStartAndRaceTogether) {
   const auto taken = b.TakeBlows();
   CHECK(taken.size() == 1 && taken[0].from == a.Me() && taken[0].what == std::vector<u8>({1, 2, 3}));
   CHECK(b.TakeBlows().empty() && host.TakeBlows().empty() && a.TakeBlows().empty());
-  a.Finish(61.234);
+  a.Finish(61.234, 4200);
   t.Run(0.5);
   CHECK(host.Standings()[0]->id == a.Me() && host.Standings()[0]->time && std::abs(*host.Standings()[0]->time - 61.234) < 1e-9);
+  CHECK(host.Standings()[0]->points == 4200);
 
   // One goes back to the lobby, then the host ends it for all and starts again.
   b.LeaveRace();

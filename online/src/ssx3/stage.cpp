@@ -450,6 +450,7 @@ struct Stage::Set {
 
 void Stage::Enter() const {
   game::SSXApp = app_;
+  game::cBENewRaceInterface::newRace.cGameMode = mode_, game::cBENewRaceInterface::newRace.cGameEvent = event_;
   moves_->Use();
 }
 
@@ -489,6 +490,14 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   size_t pipe = 0;
   for (u32 i = 0; i < ground.PatchCount(); ++i) pipe += ground.Patch(i).halfpipe;
   s.game.Sections.Section = pipe * 4 > ground.PatchCount() ? game::kLOCATION_BHP1 : app_->Location;
+  // A slopestyle event is played as the game has it on that kind of course: a superpipe in a pipe, big air on its courses.
+  if (rules.kind == online::EventKind::Slopestyle) {
+    const std::string_view code = online::ContentGame(courseId) == "ssx3" ? courseId.substr(courseId.rfind('/') + 1) : std::string_view{};
+    if (s.game.Sections.Section == game::kLOCATION_BHP1) mode_ = game::kGAMEMODE_HALFPIPE, event_ = game::kGAMEEVENT_SUPERPIPE;
+    else if (code.size() == 4 && code.substr(1, 2) == "BA") mode_ = game::kGAMEMODE_BIGAIR, event_ = game::kGAMEEVENT_BIGAIR;
+    else mode_ = game::kGAMEMODE_SLOPESTYLE, event_ = game::kGAMEEVENT_SLOPESTYLE;
+    Enter();
+  }
 
   // The way down. Without one there are a line ahead to face along, and a short one to be put back on.
   s.known = route.Known() && !route.lines.empty();

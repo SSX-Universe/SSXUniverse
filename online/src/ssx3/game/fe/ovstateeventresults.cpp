@@ -89,7 +89,19 @@ void cOVState_FINAL_STANDINGS::fillIn()
         at += USTR_length(at);
         strcpy(at, " - ");
         at += 3;
-        unsigned short* event = locale->getStringByHash(GetHashValue32("kT_cmnRaceCaps"));
+        const char* name = "kT_cmnRaceCaps";
+        switch (cBENewRaceInterface::newRace.cGameMode) {
+        case kGAMEMODE_SLOPESTYLE:
+            name = "kT_cmnSlopeCaps";
+            break;
+        case kGAMEMODE_BIGAIR:
+            name = "kT_cmnBigAirCaps";
+            break;
+        case kGAMEMODE_HALFPIPE:
+            name = "kT_cmnPipeCaps";
+            break;
+        }
+        unsigned short* event = locale->getStringByHash(GetHashValue32(name));
         if (event && USTR_length(event) < 64) {
             USTR_copy(at, event);
         }
@@ -99,9 +111,10 @@ void cOVState_FINAL_STANDINGS::fillIn()
     if (text) {
         text->setUnicodeStringByID(GetHashValue32(results.Party ? "kT_OVRCMNMultiPlayResults" : "kT_OVRCMNQuickPlayResults"));
     }
+    const bool points = cBENewRaceInterface::newRace.cGameMode != kGAMEMODE_RACE; // ONLINE: an event of tricks
     text = textOf(mpScreen, "finalScoreTime");
     if (text) {
-        text->setUnicodeStringByID(GetHashValue32("kT_OVRCMNTime"));
+        text->setUnicodeStringByID(GetHashValue32(points ? "kT_OVRCMNScore" : "kT_OVRCMNTime"));
     }
 
     char name[0x30];
@@ -129,7 +142,10 @@ void cOVState_FINAL_STANDINGS::fillIn()
             text = textOf(mpScreen, name);
             if (text) {
                 char time[32];
-                if (row.TimeMs >= 0) {
+                if (points) {
+                    snprintf(time, sizeof(time), "%d", row.Points);
+                    text->setAsciiString(row.Here ? time : "DNF");
+                } else if (row.TimeMs >= 0) {
                     port_time_text(row.TimeMs, time, sizeof(time));
                     text->setAsciiString(time);
                 } else {
@@ -322,7 +338,11 @@ void cOVState_RACE_FINISHOV::onCreateScreen()
     cUIText* points = textOf(mpScreen, "pointstotal");
     if (points) {
         char time[32];
-        port_time_text(results.MyTimeMs, time, sizeof(time));
+        if (cBENewRaceInterface::newRace.cGameMode == kGAMEMODE_RACE) {
+            port_time_text(results.MyTimeMs, time, sizeof(time));
+        } else { // ONLINE: by points, as the game's own events of tricks
+            snprintf(time, sizeof(time), "%d", results.MyPoints);
+        }
         points->setAsciiString(time);
     }
     char name[0x20];

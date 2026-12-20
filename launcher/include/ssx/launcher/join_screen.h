@@ -23,6 +23,9 @@ struct PartyPlayer {
 };
 
 // The online party this player is in, as the app tells the launcher every frame: the launcher knows nothing of networks.
+// The kinds of event every SSX game has, as online::EventKind.
+enum class EventType { Race, Slopestyle, Count };
+
 struct PartyView {
   enum class State { None, Connecting, Open };
   State state = State::None;
@@ -32,6 +35,7 @@ struct PartyView {
   std::string address;      // for the host to give to the others; while connecting, where to
   std::string gameId, courseId;  // what the host chose
   std::map<std::string, std::string> choices;  // of the game's event options
+  EventType eventType = EventType::Race;
   std::vector<PartyPlayer> players;
 };
 

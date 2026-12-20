@@ -55,7 +55,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | How well computer riders do | open | Asked for by the owner: settings for the computer riders' difficulty in SSX Online. Single Event has Easy, Medium and Hard ("Opponents ride") so far; more steps or harder ones are to be agreed. |
 | Computer riders in a party | open | They race in Single Event only; in a party the host would have to ride them and send them to the others. |
 | Two players of one machine in a party | open | Comes with two players on one screen. |
-| Event types | open | Race first, then the others SSX 3 has. |
 | Conquer the Mountain online | open | An idea of the owner's. What it needs is to be agreed; SSX 3's own Online menu entry, hidden for now, may become the way in. |
 | Official server | later | Join codes and no port forwarding, then real sign-in, moderation and anti-cheat. |
 
@@ -69,6 +68,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Event types | Race or Slopestyle, on any map, chosen in Event settings (by the host in a party). A slopestyle event goes by trick points: SSX 3 plays it as its own slopestyle, or as superpipe or big air on those courses, with the game's top three on the display and its results by score. Not yet: the game's time limit in slopestyle (checkpoints that add time), and computer riders scored nothing in a short superpipe run. |
 | Snow spray | The game's own wake, chunks, clouds, landings, snow on riders, stones and breath, in the colour of the ground they come from (within a few hundredths of the game's at eleven places on two courses), for every rider. Other players' are worked out from what is known of them, so they can differ a little from what those see themselves. Drops of it on the camera and sparks from rails are still missing. |
 | Tunnel light on riders | Where a course's scripts say a rider is in a tunnel, the light on them turns to the tunnel's own, and falling snow stops, as fast as in the game. Faint where the place is dark anyway: seen in the cave at the start of the backcountry course DBC2, the only one of five courses ridden where it came up. Not compared side by side with the game. |
 | Rails that tip and move | The see-saw rails and logs (Snow Jam has five) tip as you slide along them and ease back, and rails on things that fall move along with them. Tried on one log of Snow Jam; an ordinary rail near one is no longer passed over for it. |

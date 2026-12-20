@@ -45,6 +45,7 @@ struct RideShow final : online::RideDetails {
   float boost = 0.0f;       // how full their boost is, 0 to 1
   bool backwards = false;   // riding the other way round than they like to
   float down = 0.0f;        // how far they have fallen over, 0 to 1
+  int gameMode = 0, gameEvent = 0;  // what the game plays (be/belibrary.h)
   RideNoise noise;
 };
 

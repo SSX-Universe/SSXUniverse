@@ -649,6 +649,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
             result.courseId = course;
             result.characterId = lobby_.CharacterContentId(0);
             result.opponents = lobby_.Settings().opponents;
+            result.eventType = lobby_.Settings().type;
             result.choices = lobby_.Choices();
           } else {
             OpenMessage("This map can't be played yet", {"SSX Online can't load it yet. Pick another one."}, EventLobbyScreen::StartId());

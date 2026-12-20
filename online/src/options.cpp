@@ -11,6 +11,15 @@ bool Plain(std::string_view word) {
 
 }  // namespace
 
+const char* EventKindName(EventKind kind) {
+  switch (kind) {
+    case EventKind::Race: return "Race";
+    case EventKind::Slopestyle: return "Slopestyle";
+    case EventKind::Count: break;
+  }
+  return "";
+}
+
 std::string WriteChoices(const EventChoices& choices) {
   std::string text;
   for (const auto& [key, choice] : choices) {

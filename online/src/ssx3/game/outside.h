@@ -119,9 +119,9 @@ enum eBELocationID {
 enum eBEPeakID { kPEAK_1 = 0, kPEAK_2 = 1, kPEAK_3 = 2 };
 enum eBEGamePath { kGAMEPATH_WORLDCIRCUIT = 0, kGAMEPATH_SINGLEEVENT = 1, kGAMEPATH_MULTIPLAYER = 2 };
 enum eBEGameMode {
-    kGAMEMODE_RACE = 0, kGAMEMODE_SLOPESTYLE, kGAMEMODE_BIGAIR, kGAMEMODE_HALFPIPE, kGAMEMODE_FREERIDE, kGAMEMODE_TIMECHALLENGE, kGAMEMODE_PNTSCHALLENGE,
+    kGAMEMODE_RACE = 0, kGAMEMODE_SLOPESTYLE, kGAMEMODE_BIGAIR, kGAMEMODE_HALFPIPE, kGAMEMODE_FREERIDE, kGAMEMODE_TIMECHALLENGE, kGAMEMODE_PNTSCHALLENGE, kGAMEMODE_NUM,
 };
-enum eBEGameEvent { kGAMEEVENT_RACE = 0, kGAMEEVENT_SLOPESTYLE = 1, kGAMEEVENT_RIVALTIME = 4, kGAMEEVENT_RIVALPOINTS = 5 };
+enum eBEGameEvent { kGAMEEVENT_RACE = 0, kGAMEEVENT_SLOPESTYLE = 1, kGAMEEVENT_SUPERPIPE = 2, kGAMEEVENT_BIGAIR = 3, kGAMEEVENT_RIVALTIME = 4, kGAMEEVENT_RIVALPOINTS = 5, kGAMEEVENT_NUM = 14 };
 enum eBESectionID { kSECTION_SKY_F = 49 };
 enum { kAGG_NONE = 0, kAGG_MILD = 1, kAGG_MOD = 2, kAGG_HARD = 3, kAGG_CHASE = 4, kAGG_NUMLEVELS = 5 }; // eBEAggLevel
 enum { kAGG_FRIEND = 0, kAGG_NEUTRAL = 1, kAGG_RIVAL = 2, kAGG_ENEMY = 3 };                           // eBEAggState
@@ -140,13 +140,13 @@ struct tBELocationDB {
     eBELocationID locationID;
 };
 
-// Every event here is a race by itself.
+// What is played: set by the stage, and by the race display from what the rider's style tells it.
 class cBENewRaceInterface : public cBEInterface {
 public:
     struct tRace {
         int cGameMode, cGamePath, cGameEvent;
     };
-    static constexpr tRace newRace = { kGAMEMODE_RACE, kGAMEPATH_SINGLEEVENT, kGAMEEVENT_RACE };
+    static inline tRace newRace = { kGAMEMODE_RACE, kGAMEPATH_SINGLEEVENT, kGAMEEVENT_RACE };
     int getGameMode() const { return newRace.cGameMode; }
     int getGamePath() const { return newRace.cGamePath; }
     int getGameEvent() const { return newRace.cGameEvent; }

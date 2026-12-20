@@ -18,6 +18,7 @@ struct PartyEvent {
   std::string playId;    // the game it is played as
   std::string courseId;
   std::string choices;   // of that game's options (WriteChoices)
+  EventKind kind = EventKind::Race;
   bool operator==(const PartyEvent&) const = default;
 };
 
@@ -32,6 +33,7 @@ struct PartyMember {
   bool here = false;     // still in it
   bool loaded = false;
   float left = 0.0f;     // m to the finish, once anything came of them
+  u32 points = 0;        // so far, or at the finish
   std::optional<double> time;  // seconds, once they finished
 };
 
@@ -85,7 +87,7 @@ public:
   };
   void SendBlow(net::PlayerId to, std::span<const u8> what);
   std::vector<TakenBlow> TakeBlows() { return std::exchange(blows_, {}); }
-  void Finish(double time);
+  void Finish(double time, u32 points);
   // Out of the race, back in the lobby. When it is the host, the race is over for all.
   void LeaveRace();
   bool AllDone() const;  // everybody in it has finished or left

@@ -252,6 +252,9 @@ void cOVStateHUD1P::onCreateScreen()
         mRiderInfo[i].renderCenterAreaDisplay = tHUDRiderInfo::keRenderCenterAreaDisplay_None;
         mRiderInfo[i].pointOffset = 0;
     }
+    for (int i = 0; i < 3; i++) {
+        mSlopeStylePlaceInfo[i].aiIndex = -1;
+    }
     mRiderInfo[0].playerID = 0; // ONLINE: there is one
     mRiderInfo[0].rider = 0;
     tRect screen(0.0f, 0.0f, 640.0f, 480.0f);
@@ -484,7 +487,30 @@ void cOVStateHUD1P::onUpdate()
         }
     }
 
-    // ONLINE: the places of a slopestyle event and missions are left out; nothing here has them yet.
+    if (mRenderFlags & 0x10) {
+        // ONLINE: the three best of everybody in the event, as SSX Online ranks them; the player's place has their name
+        HUDWorld->Layout->HUD1P[23].getScale(zero);
+        mpHUDFont->setScale(zero);
+        mMaxScoreTextWidth = 0.0f;
+        for (signed char i = 0; i < 3; i++) {
+            const tHUDPlace& place = HUDWorld->Places[i];
+            mSlopeStylePlaceInfo[i].aiIndex = i < HUDWorld->NumPlaces && place.Me ? 0 : -1;
+            if (i < HUDWorld->NumPlaces) {
+                sprintf(mSlopeStylePlaceInfo[i].scoreText, "%d", place.Points);
+            } else {
+                mSlopeStylePlaceInfo[i].scoreText[0] = 0;
+            }
+            float width = mSlopeStylePlaceInfo[i].scoreOffsetX = mpHUDFont->textExtent(mSlopeStylePlaceInfo[i].scoreText, 0, false);
+            if (mMaxScoreTextWidth < width) {
+                mMaxScoreTextWidth = width;
+            }
+        }
+        for (signed char i = 0; i < 3; i++) {
+            mSlopeStylePlaceInfo[i].scoreOffsetX = mMaxScoreTextWidth - mSlopeStylePlaceInfo[i].scoreOffsetX;
+        }
+    }
+
+    // ONLINE: missions are left out; nothing here has them yet.
     if (mEventStateHFX != 0x50 && !updateAnimPlayOnce(mEventStateFrame, 1.0f / 60.0f, 1.0f)) {
         mEventStateFrame = 0.0f;
         mEventStateHFX = 0x50;
@@ -914,6 +940,53 @@ void cOVStateHUD1P::onRender2D()
                         t2Vector scale(cashScale, cashScale);
                         tARGB colour = kLandTrickPointColourPeak;
                         renderText(mpHUDFont, defs, kHUD_TotalPts, buf, i, &scale, 0, &colour);
+                    }
+                    if (flags & 0x10) {
+                        const char* places[3] = {"ST", "ND", "RD"};
+                        t2Vector pos;
+                        t2Vector scale;
+                        tARGB colour;
+                        defs[23].getPos(pos);
+                        defs[23].getScale(scale);
+                        float lineHeight = mpHUDFont->getMaxCharHeight() * scale.y;
+                        defs[23].getColour(colour);
+                        mpHUDFont->Color = colour;
+                        mpHUDFont->setScale(scale);
+                        float x = pos.x + scale.x * cfm_sav::FE_HUD_SlopeStyle_kSSPlayerRankScoreOffsetX;
+                        float y = pos.y;
+                        for (int k = 0; k < 3; k++) {
+                            HUDWorld->Graphics.SetDrawLayer(defs[23].layer);
+                            mpHUDFont->text(x + mSlopeStylePlaceInfo[k].scoreOffsetX, y,
+                                            mSlopeStylePlaceInfo[k].scoreText);
+                            y += lineHeight;
+                        }
+                        t2Vector half(scale.x * 0.5f, scale.y * 0.5f);
+                        for (int k = 0; k < 3; k++) {
+                            char name[16];
+                            if (mSlopeStylePlaceInfo[k].aiIndex < 0) {
+                                HUDWorld->Graphics.SetDrawLayer(defs[23].layer);
+                                name[0] = k + '1';
+                                name[1] = 0;
+                                mpHUDFont->setScale(scale);
+                                mpHUDFont->text(pos.x, pos.y, name);
+                                float width = mpHUDFont->textExtent(mpHUDFont->Scale.x, mpHUDFont->Scale.y, name, 0,
+                                                                    false);
+                                mpHUDFont->setScale(half);
+                                mpHUDFont->text(pos.x + 1.0f + width, pos.y + cfm_sav::FE_HUD_SlopeStyle_kSSPlayerRankOrdinalOffsetY, places[k]);
+                            } else {
+                                HUDWorld->Graphics.SetDrawLayer(defs[23].layer);
+                                mpHUDFont->setScale(scale);
+                                snprintf(name, sizeof(name), "%s", HUDWorld->Places[k].Short); // ONLINE: who they are
+                                name[3] = 0;
+                                mpHUDFont->text(pos.x, pos.y, name);
+                                t2Vector boxPos(pos.x, pos.y);
+                                t2Vector boxSize((x - pos.x) + mMaxScoreTextWidth, lineHeight);
+                                tARGB boxColour = cfm_sav::FE_HUD_SlopeStyle_kSSPlayerRankBoxColour;
+                                HUDWorld->Graphics.SetDrawLayer(defs[23].layer - 1);
+                                renderQuad(boxPos, boxSize, one, boxColour);
+                            }
+                            pos.y += lineHeight;
+                        }
                     }
                 }
                 break;

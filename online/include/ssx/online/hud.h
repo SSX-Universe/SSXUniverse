@@ -35,6 +35,7 @@ struct HudPlaced {
   std::string name;  // UTF-8
   bool me = false, here = true;  // whether they are still in the race
   std::optional<double> time;    // at the finish, in seconds
+  u32 points = 0;                // so far, or at the finish
 };
 
 // What a menu of the display's is told to do, and what was chosen on it.
@@ -44,6 +45,7 @@ enum class HudChoice { None, Again, Lobby, Leave };
 
 struct HudView {
   float width = 640.0f;  // of the screen, in units of which it is 480 high; at least 640
+  EventKind event = EventKind::Race;  // a slopestyle event goes by points
   RidePhase phase = RidePhase::Riding;
   bool starts = true;    // whether there is a countdown
   double clock = 0.0;    // seconds since the start, below zero before it; goes on after the finish
@@ -57,7 +59,7 @@ struct HudView {
   std::shared_ptr<const RideDetails> details;  // what else there is to the rider, from the same game's style; may be null
   std::shared_ptr<const SongPlaying> song;  // what can be heard of music, if anything
   std::string course;                    // its name; UTF-8
-  // From the rider's finish on, for a display that shows the results:
+  // From the rider's finish on, for a display that shows the results (in a slopestyle event all along):
   std::vector<HudPlaced> standings;  // of those who race against each other, the first first
   bool party = false;                // whether they are people, on machines of their own
   bool offersAgain = true;           // whether racing again is up to this player,

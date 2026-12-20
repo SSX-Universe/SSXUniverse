@@ -126,7 +126,7 @@ LobbyContent BuildLobbyContent(const std::vector<GameEntry>& entries, const std:
 const char* EventTypeName(EventType type) {
   switch (type) {
     case EventType::Race: return "Race";
-    case EventType::Freestyle: return "Freestyle";
+    case EventType::Slopestyle: return "Slopestyle";
     case EventType::Count: break;
   }
   return "";
@@ -186,10 +186,11 @@ bool EventLobbyScreen::PickCharacter(const std::string& contentId) {
 }
 
 void EventLobbyScreen::SetParty(const PartyView& party) {
-  const bool changed = party.gameId != party_.gameId || party.courseId != party_.courseId;
+  const bool changed = party.gameId != party_.gameId || party.courseId != party_.courseId || (Follows() && party.eventType != settings_.type);
   party_ = party;
   if (!Follows()) return;
   if (changed) ready_ = false;  // they were ready for something else
+  settings_.type = party.eventType;
   hasEvent_ = false;
   for (int i = 0; i < CustomTab(); ++i) {
     if (content_.games[static_cast<size_t>(i)].id != party.gameId) continue;
@@ -221,7 +222,7 @@ std::string EventLobbyScreen::EventSummary() const {
                                     : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, settings_.opponents, settings_.opponents == 1 ? "" : "s");
   }
   // For those who can't look it up in the event settings: what isn't as usual.
-  std::string summary = "Race";
+  std::string summary = EventTypeName(settings_.type);
   const auto chosen = Choices();
   for (const LobbyOption* o : Options()) {
     const auto mine = chosen.find(o->key);
@@ -574,9 +575,9 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     int type = static_cast<int>(settings_.type);
     if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) settings_.type = static_cast<EventType>(type);
     ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
-  } else {  // races are all there is so far, and only between players
-    int only = 0;
-    ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", only, {EventTypeName(EventType::Race)});
+  } else {  // only between players; who doesn't host sees what the host chose
+    int type = static_cast<int>(settings_.type);
+    if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes) && !Follows()) settings_.type = static_cast<EventType>(type);
   }
   std::string about;
   for (const LobbyOption* o : Options()) {

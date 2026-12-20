@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ssx/core/types.h"
+
 #include <map>
 #include <string>
 #include <string_view>
@@ -22,6 +24,17 @@ struct EventOption {
 
 // What was chosen, by the options' keys. What isn't in here, or means nothing to the game, is as the game has it.
 using EventChoices = std::map<std::string, std::string>;
+
+// The kinds of event every SSX game has, on any course: a race to the finish, or tricks for points on the way down. How a
+// game plays one on a course of its own kind, such as a pipe, is up to its style.
+enum class EventKind : u8 { Race, Slopestyle, Count };
+const char* EventKindName(EventKind kind);  // English, as the menus show it
+
+// What is played: the kind of event and the game's own options.
+struct EventRules {
+  EventKind kind = EventKind::Race;
+  EventChoices choices;
+};
 
 // As a text to send, and from one that may be anything: what makes no sense is left out.
 inline constexpr size_t kLongestChoices = 400;

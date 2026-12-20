@@ -86,15 +86,23 @@ struct tHUDResults {
         int Rank = 1;
         unsigned short Name[64] = {};
         int TimeMs = -1;                // below zero without one
+        int Points = 0;
         bool Me = false, Here = true;   // and whether they are still in the race
     } Rows[6];
     int NumRows = 0;
     unsigned short Track[96] = {};
     unsigned short Status[200] = {};    // what is to be waited for; empty for nothing
-    int MyPlace = 1, MyTimeMs = 0;
+    int MyPlace = 1, MyTimeMs = 0, MyPoints = 0;
     bool NewRecord = false, Party = false, AllDone = false;
     bool OffersAgain = false, CanAgain = false; // whether this player decides to race again, and can now
     bool operator==(const tHUDResults& other) const;
+};
+
+// One of the three best of a slopestyle event (cOVStateHUD1P's places).
+struct tHUDPlace {
+    int Points = 0;
+    char Short[4] = {}; // the first three letters of their name
+    bool Me = false;
 };
 
 struct cHUDWorld {
@@ -116,6 +124,8 @@ struct cHUDWorld {
     int TrackerShown = 0;
     tHUDPictureDB TextPictDB[10];
     tHUDResults Results;
+    tHUDPlace Places[3];
+    int NumPlaces = 0;
     int Chosen = 0;              // what was picked of kOverlayOptionLabelNames; 0 for nothing
     std::vector<int> MenuSounds; // to be heard (eMenuSoundType)
 };

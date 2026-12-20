@@ -25,7 +25,7 @@ namespace {
 enum : u8 { kEvent = 1, kMine, kAsk, kAnswer, kBegin, kLoaded, kGo, kRider, kDone, kOut, kBlow };
 constexpr size_t kLongestBlow = 64, kMostBlows = 32;  // bytes; kept at once
 constexpr size_t kLongestId = 200;
-constexpr size_t kRiderHeader = 1 + 4 + 4 + 4;
+constexpr size_t kRiderHeader = 1 + 4 + 4 + 4 + 4;
 constexpr double kAskEvery = 0.2, kAskLaterEvery = 1.0;
 constexpr size_t kAnswersKept = 12;
 constexpr double kLongestLoad = 60.0;  // then it starts without those who aren't there yet
@@ -141,7 +141,8 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       event.playId = r.Text();
       event.courseId = r.Text();
       event.choices = r.Text();
-      if (!fromHost || !r.Ok() || event.choices.size() > kLongestChoices || event.playId.size() > kLongestId || event.courseId.size() > kLongestId) return;
+      event.kind = static_cast<EventKind>(r.U8());
+      if (!fromHost || !r.Ok() || event.kind >= EventKind::Count || event.choices.size() > kLongestChoices || event.playId.size() > kLongestId || event.courseId.size() > kLongestId) return;
       if (event != event_) {
         for (PartyMember& m : members_) m.ready = m.ready && m.id == from;
         ready_ = false;
@@ -205,18 +206,22 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       const u32 round = r.U32();
       const double clock = static_cast<double>(static_cast<i32>(r.U32())) / 1000.0;
       const float left = r.F32();
+      const u32 points = r.U32();
       const std::optional<double> now = Clock();
       RiderState rider;
       if (!r.Ok() || round != round_ || !who->races || !who->here || from == Me() || !now || !ReadRider(data.subspan(kRiderHeader), rider)) return;
       if (std::isfinite(left) && !who->time) who->left = std::max(left, 0.0f);
+      if (!who->time) who->points = points;
       riders_[from].Add(clock, *now, std::move(rider));
       break;
     }
     case kDone: {
       const u32 round = r.U32();
       const double time = static_cast<double>(r.U32()) / 1000.0;
+      const u32 points = r.U32();
       if (!r.Ok() || round != round_ || !who->races || who->time) return;
       who->time = time;
+      who->points = points;
       who->left = 0.0f;
       break;
     }
@@ -245,6 +250,7 @@ void Party::SendEvent(net::PlayerId to) {
   w.Text(event_.playId);
   w.Text(event_.courseId);
   w.Text(event_.choices);
+  w.U8(static_cast<u8>(event_.kind));
   session_.Send(to, out, Delivery::Reliable);
 }
 
@@ -316,6 +322,7 @@ void Party::BeginRound(u32 round, const std::vector<net::PlayerId>& who) {
     m.races = m.here = std::find(who.begin(), who.end(), m.id) != who.end();
     m.loaded = false;
     m.left = 0.0f;
+    m.points = 0;
     m.time.reset();
   }
 }
@@ -357,13 +364,14 @@ std::optional<double> Party::Clock() const {
 void Party::SendRider(const RiderState& rider, double clock, float left) {
   if (!Racing() || clock < nextRider_) return;
   nextRider_ = clock + kRiderEvery - 0.001;
-  if (PartyMember* me = Get(Me()); me && !me->time) me->left = left;
+  if (PartyMember* me = Get(Me()); me && !me->time) me->left = left, me->points = rider.points;
   std::vector<u8> out;
   net::Writer w(out);
   w.U8(kRider);
   w.U32(round_);
   w.U32(static_cast<u32>(static_cast<i32>(std::lround(clock * 1000.0))));
   w.F32(left);
+  w.U32(rider.points);
   WriteRider(rider, out);
   if (out.size() > net::kMaxMessage) {  // a figure with too many bones for a packet: only where they are
     out.resize(kRiderHeader);
@@ -392,17 +400,19 @@ void Party::SendBlow(net::PlayerId to, std::span<const u8> what) {
   session_.Send(to, out, Delivery::Reliable);
 }
 
-void Party::Finish(double time) {
+void Party::Finish(double time, u32 points) {
   PartyMember* me = Get(Me());
   if (!Racing() || me->time) return;
   const u32 ms = static_cast<u32>(std::lround(std::max(time, 0.0) * 1000.0));
   me->time = ms / 1000.0;
   me->left = 0.0f;
+  me->points = points;
   std::vector<u8> out;
   net::Writer w(out);
   w.U8(kDone);
   w.U32(round_);
   w.U32(ms);
+  w.U32(points);
   session_.Send(net::kEveryone, out, Delivery::Reliable);
 }
 
@@ -427,7 +437,9 @@ std::vector<const PartyMember*> Party::Standings() const {
     if (m.races) out.push_back(&m);
   }
   for (const PartyMember& m : gone_) out.push_back(&m);
-  std::stable_sort(out.begin(), out.end(), [](const PartyMember* a, const PartyMember* b) {
+  const bool points = event_.kind == EventKind::Slopestyle;
+  std::stable_sort(out.begin(), out.end(), [points](const PartyMember* a, const PartyMember* b) {
+    if (points) return a->here != b->here ? a->here : a->points > b->points;  // who has left is out of it
     if (a->time.has_value() != b->time.has_value()) return a->time.has_value();
     if (a->time) return *a->time < *b->time;
     if (a->here != b->here) return a->here;

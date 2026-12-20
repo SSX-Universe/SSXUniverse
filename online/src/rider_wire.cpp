@@ -80,7 +80,7 @@ u8 Share(float value) { return static_cast<u8>(std::lround(std::clamp(std::isfin
 
 }  // namespace
 
-// Flags (u8), the board's place (f32 x 3) and turn, velocity, how much sun and white (u8 each), what they are doing (u16); while they press a track,
+// Flags (u8), the board's place (f32 x 3) and turn, velocity, how much sun and white (u8 each), what they are doing (u16), their points (u32); while they press a track,
 // its edges from the board, up and how far aside; the shapes (u16 and u8 each); the bones (u16), how big they are and how
 // far from the board they get (f32 each), then each one's turn and place.
 void WriteRider(const RiderState& rider, std::vector<u8>& out) {
@@ -94,6 +94,7 @@ void WriteRider(const RiderState& rider, std::vector<u8>& out) {
   w.U8(Share(rider.inside));
   w.U8(Share(rider.fade));
   w.U16(rider.doing);
+  w.U32(rider.points);
   if (rider.pressing.on) {
     Put(w, rider.pressing.left - at, kNear);
     Put(w, rider.pressing.right - at, kNear);
@@ -135,6 +136,7 @@ bool ReadRider(std::span<const u8> data, RiderState& out) {
   s.inside = static_cast<float>(r.U8()) / 255.0f;
   s.fade = static_cast<float>(r.U8()) / 255.0f;
   s.doing = r.U16();
+  s.points = r.U32();
   if (s.pressing.on) {
     s.pressing.left = Get(r, kNear) + at;
     s.pressing.right = Get(r, kNear) + at;

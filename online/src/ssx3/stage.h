@@ -7,6 +7,7 @@
 // be used by one thread at a time.
 #include "animations.h"
 #include "ssx/online/ground.h"
+#include "ssx/online/options.h"
 #include "ssx/online/route.h"
 #include "ssx/online/style.h"
 
@@ -50,6 +51,7 @@ struct Doing {
 
 // What can be chosen about an event.
 struct StageRules {
+  online::EventKind kind = online::EventKind::Race;
   int abilities = 0;   // the level of all seven of a player's, 1 to 11; 0 for what computer riders have on that peak
   int difficulty = 1;  // how well computer riders do: 0 to 2
 };
@@ -79,6 +81,9 @@ public:
   bool Filmed(size_t i) const { return camera_ && Rider(i).getViewIndex() == 0; }
   // What a rider threw up in the last step: nothing while nobody looks.
   const game::tRiderEffects& Effects(size_t i) const { return app_->Effects[i]; }
+  // What the game plays (be/belibrary.h).
+  int GameMode() const { return mode_; }
+  int GameEvent() const { return event_; }
   game::cCamera* Camera() const { return camera_.get(); }
   game::cSSXApp& App() const { return *app_; }
   const online::ThingsNow& Things() const;
@@ -97,6 +102,7 @@ private:
   };
   void Add(const StageRider& setup, bool filmed);
   StageRules rules_;
+  int mode_ = game::kGAMEMODE_RACE, event_ = game::kGAMEEVENT_RACE;
   void NewStep();
   void MeetThings(game::cPlayer& rider);
   void Follow();

@@ -31,8 +31,8 @@ std::string TimeText(double seconds) {
 }  // namespace
 
 OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId,
-                       std::string characterId, std::string outfit, std::vector<std::string> opponents, online::Party* party, online::EventChoices choices)
-    : device_(device), content_(std::move(content)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), outfit_(std::move(outfit)), party_(party), choices_(std::move(choices)), renderer_(device) {
+                       std::string characterId, std::string outfit, std::vector<std::string> opponents, online::Party* party, online::EventRules rules)
+    : device_(device), content_(std::move(content)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), outfit_(std::move(outfit)), party_(party), rules_(std::move(rules)), renderer_(device) {
   if (party_) {
     for (const online::PartyMember& m : party_->Members()) {
       if (m.races && m.id != party_->Me()) others_.push_back({.id = m.id, .name = m.name, .characterId = m.characterId, .outfit = m.outfit});
@@ -305,7 +305,7 @@ void OnlineView::StartRace() {
     const auto [at, along] = StartOf(other.Computer() ? setups.size() : place(other.id), count);
     setups.push_back({other.moves, at, along, other.Computer() ? online::MovedBy::Computer : online::MovedBy::Elsewhere});
   }
-  riders_ = style_->NewRiders(ground_, route_, courseId_, setups, choices_);
+  riders_ = style_->NewRiders(ground_, route_, courseId_, setups, rules_);
   before_ = shown_ = Me();
   stepsDue_ = 0.0;
   steps_ = 0;
@@ -414,8 +414,8 @@ void OnlineView::Ride(float dt) {
       if (phase == online::RidePhase::Riding && race_->Phase() == online::RidePhase::Finished) {
         bestNow_ = best_ > 0.0 && race_->Time() < best_;
         if (bestNow_ || best_ == 0.0) best_ = race_->Time();
-        log::Info("SSX Online: finished in {}", TimeText(race_->Time()));
-        if (party_) party_->Finish(race_->Time());
+        log::Info("SSX Online: finished in {} with {} points", TimeText(race_->Time()), now.points);
+        if (party_) party_->Finish(race_->Time(), now.points);
       }
     }
     Sound(now, race_ ? race_->Phase() : phase);
@@ -621,18 +621,20 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
 std::vector<OnlineView::Placed> OnlineView::Standings() const {
   std::vector<Placed> all;
   if (party_) {  // which everybody sees the same
-    for (const online::PartyMember* m : party_->Standings()) all.push_back({m->name, m->id == party_->Me(), m->here, m->time, m->left});
+    for (const online::PartyMember* m : party_->Standings()) all.push_back({m->name, m->id == party_->Me(), m->here, m->time, m->left, m->points});
     return all;
   }
-  const auto add = [&](std::string name, bool me, const online::Race& race) {
+  const auto add = [&](std::string name, bool me, const online::Race& race, size_t rider) {
     const bool finished = race.Phase() == online::RidePhase::Finished;
-    all.push_back({std::move(name), me, true, finished ? std::optional(race.Time()) : std::nullopt, race.Left()});
+    all.push_back({std::move(name), me, true, finished ? std::optional(race.Time()) : std::nullopt, race.Left(), riders_ ? riders_->State(rider).points : 0});
   };
-  add("You", true, *race_);
-  for (const Other& other : others_) {
-    if (other.race) add(other.name, false, *other.race);
+  add("You", true, *race_, 0);
+  for (size_t i = 0; i < others_.size(); ++i) {
+    if (others_[i].race) add(others_[i].name, false, *others_[i].race, i + 1);
   }
-  std::stable_sort(all.begin(), all.end(), [](const Placed& a, const Placed& b) {
+  const bool points = rules_.kind == online::EventKind::Slopestyle;
+  std::stable_sort(all.begin(), all.end(), [points](const Placed& a, const Placed& b) {
+    if (points) return a.points > b.points;
     if (a.time.has_value() != b.time.has_value()) return a.time.has_value();
     return a.time ? *a.time < *b.time : a.left < b.left;
   });
@@ -649,7 +651,7 @@ void OnlineView::DrawStandings(render::Canvas& canvas, const ui::Theme& theme, V
     const Placed& m = all[i];
     const float y = top + row * (static_cast<float>(i) + 0.5f) + 12.0f * s, px = 34.0f * s;
     const Color colour = m.me ? Color(1.0f, 0.82f, 0.25f, in) : Color(1, 1, 1, in);
-    const std::string result = m.time ? TimeText(*m.time) : !m.here ? "Left" : std::format("{:.0f} m to go", m.left);
+    const std::string result = !m.here ? "Left" : rules_.kind == online::EventKind::Slopestyle ? std::format("{} points", m.points) : m.time ? TimeText(*m.time) : std::format("{:.0f} m to go", m.left);
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(left + 28.0f * s, y), colour, std::to_string(i + 1));
     canvas.DrawTextBaseline(theme.fontSemiBold, px, Vec2(left + 80.0f * s, y), colour, m.name);
     canvas.DrawTextBaseline(theme.fontSemiBold, px, Vec2(left + width - 28.0f * s - canvas.MeasureText(theme.fontSemiBold, px, result), y), colour, result);
@@ -661,6 +663,7 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
   view.width = hudWidth_;
   view.phase = race_->Phase();
   view.starts = counted_;
+  view.event = rules_.kind;
   view.clock = race_->Clock();
   view.time = race_->Time();
   view.best = best_;
@@ -677,8 +680,11 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
     }
   }
   view.course = courseName_;
+  if (view.phase != online::RidePhase::Finished && rules_.kind == online::EventKind::Slopestyle && !others_.empty()) {  // who is best so far
+    for (Placed& p : Standings()) view.standings.push_back({p.me && !party_ && !myName_.empty() ? myName_ : std::move(p.name), p.me, p.here, p.time, p.points});
+  }
   if (view.phase == online::RidePhase::Finished) {
-    for (Placed& p : Standings()) view.standings.push_back({p.me && !party_ && !myName_.empty() ? myName_ : std::move(p.name), p.me, p.here, p.time});
+    for (Placed& p : Standings()) view.standings.push_back({p.me && !party_ && !myName_.empty() ? myName_ : std::move(p.name), p.me, p.here, p.time, p.points});
     view.party = party_ != nullptr;
     view.status = WaitsFor();
     view.offersAgain = !party_ || party_->IsHost();
