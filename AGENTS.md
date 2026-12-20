@@ -166,7 +166,7 @@ Versions and licences of dependencies are in `third_party/README.md`. The provis
 
 - A game plugs in through `online::Content` (`online/include/ssx/online/content.h`), made by its `games/<title>/online/`. Only the app knows which games have one (`startOnline` in `app/src/main.cpp`); the engine and the launcher see content ids (`LobbyMap::contentId`, `AppResult::courseId`).
 - `online::Course` holds what every game's courses have in common. When a game needs something new, add it there in neutral terms; never a game's flags or numbers. A reader's output must pass `ValidCourse`, and a damaged file must be refused or give a wrong picture, never a crash.
-- What moves on a course by itself (`course_motion.h`) is worked out from the course's time alone, never step by step, so that every player sees the same without it being sent.
+- What moves on a course by itself (`course_motion.h`) is worked out from the course's time alone, never step by step, so that every player sees the same without it being sent. Particles follow the same rule (`course_effects.h`); only falling snow is each player's own.
 - Content readers read the install's unpacked files and nothing else. Test them on files built in the test (`tests/test_online.cpp`).
 
 ### Shaders

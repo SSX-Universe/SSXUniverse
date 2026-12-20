@@ -42,6 +42,22 @@ bool ValidCourse(const Course& course, std::string* error) {
                                    [&](i32 texture) { return texture >= 0 && inList(texture, course.textures.size()); });
     if (f.textures.empty() || !found || !(f.perSecond >= 0.0f)) return fail("a flipbook's texture is missing");
   }
+  const auto picture = [&](i32 texture) { return inList(texture, course.textures.size()); };
+  for (const CourseHalo& h : course.halos) {
+    if (!picture(h.texture) || !inList(h.motion, course.motions.size())) return fail("a halo's texture or motion is missing");
+  }
+  for (const CoursePuff& p : course.puffs) {
+    if (!picture(p.texture)) return fail("a cloud's texture is missing");
+  }
+  for (const CourseFlare& f : course.flares) {
+    if (!picture(f.texture)) return fail("a flare's texture is missing");
+  }
+  for (const CourseEmitter& e : course.emitters) {
+    constexpr u32 kMost = 4096;  // far beyond any game's; a damaged file can ask for anything
+    if (!std::all_of(e.textures.begin(), e.textures.end(), picture)) return fail("an emitter's texture is missing");
+    if (e.count > kMost || e.trail > kMost || !(e.pace > 0.0f) || !(e.texturesPerSecond >= 0.0f)) return fail("an emitter is damaged");
+  }
+  if (!picture(course.flake)) return fail("the snow's texture is missing");
   for (size_t i = 0; i < course.motions.size(); ++i) {
     const CourseMotion& m = course.motions[i];
     if (!inList(m.parent, i)) return fail("something moves with what comes after it");
@@ -72,7 +88,12 @@ bool ValidCourse(const Course& course, std::string* error) {
       if (index >= mesh->vertices.size()) return fail("a triangle's corner is missing");
     }
   }
-  if (!ValidAreas(course.fog) || !ValidAreas(course.glow) || !ValidAreas(course.tint)) return fail("a map of the course's areas is damaged");
+  if (!ValidAreas(course.fog) || !ValidAreas(course.glow) || !ValidAreas(course.tint) || !ValidAreas(course.sun) ||
+      !ValidAreas(course.snowfall))
+    return fail("a map of the course's areas is damaged");
+  for (const CourseSun& s : course.sun.values) {
+    if (!picture(s.texture)) return fail("the sun's texture is missing");
+  }
   for (const CourseFog& f : course.fog.values) {
     if (!(f.nearDistance > 0.0f) || !(f.farDistance > f.nearDistance)) return fail("a fog has no depth");
   }

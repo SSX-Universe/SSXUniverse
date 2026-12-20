@@ -1,6 +1,7 @@
 #include "ssx/online/course_renderer.h"
 
 #include "picture.h"
+#include "sprites.h"
 #include "ssx/core/log.h"
 #include "ssx/rhi/embedded_shader.h"
 
@@ -121,6 +122,8 @@ void CourseRenderer::Release() {
 bool CourseRenderer::Init() {
   picture_ = std::make_unique<Picture>(device_);
   if (!picture_->Init()) return false;
+  sprites_ = std::make_unique<Sprites>(device_);
+  if (!sprites_->Init(Picture::kFormat)) return false;
   if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_VERTEX(course), 0, 2, vertexShader_)) return false;
   if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_FRAGMENT(course), 3, 2, fragmentShader_)) return false;
 
@@ -246,6 +249,11 @@ bool CourseRenderer::SetCourse(const Course& course) {
   fogAreas_ = course.fog;
   glowAreas_ = course.glow;
   tintAreas_ = course.tint;
+  sunAreas_ = course.sun;
+  snowfallAreas_ = course.snowfall;
+  sprites_->SetCourse(course);
+  textureHandles_.clear();
+  for (const Texture& t : textures_) textureHandles_.push_back(t.handle);
   areasSet_ = false;
   log::Info("{} ready to draw: {} triangles, {} solid draws, {} see-through, {} textures", course.id,
             world_.indexData.size() / 3, world_.solid.size(), world_.seeThrough.size(), textures_.size());
@@ -292,6 +300,25 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
     step(now.scale, to.scale);
     step(now.add, to.add);
   });
+  Approach(sunAreas_, view.position, atOnce, dt, sun_, [](CourseSun& now, const CourseSun& to, auto step) {
+    now.texture = to.texture;
+    step(now.direction, to.direction);
+    step(now.colour, to.colour);
+    step(now.strength, to.strength);
+    step(now.size, to.size);
+    step(now.flares, to.flares);
+  });
+  Approach(snowfallAreas_, view.position, atOnce, dt, snowfall_, [](CourseSnowfall& now, const CourseSnowfall& to, auto step) {
+    for (float CourseSnowfall::* part :
+         {&CourseSnowfall::flakes, &CourseSnowfall::flakeSize, &CourseSnowfall::flakeStrength, &CourseSnowfall::drifts,
+          &CourseSnowfall::driftStrength, &CourseSnowfall::wind, &CourseSnowfall::driftWind, &CourseSnowfall::windDirection,
+          &CourseSnowfall::gusts, &CourseSnowfall::fall}) {
+      step(now.*part, to.*part);
+    }
+    step(now.flakeColour, to.flakeColour);
+    step(now.driftColour, to.driftColour);
+  });
+  sprites_->Prepare(cl, {view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), time, dt, placements_, sun_, snowfall_});
 }
 
 // Every cloth as a grid of triangles.
@@ -430,6 +457,12 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
     }
   }
   cl.EndRendering();
+  if (area.w >= 1.0f && area.h >= 1.0f) {
+    cl.BeginRendering({.color = picture_->Colour(), .colorLoad = rhi::LoadOp::Load});
+    sprites_->Draw(cl, ClipRows(view, area.w / area.h, false).clipRows, kNear, picture_->Depth(), picture_->Width(), picture_->Height(),
+                   textureHandles_);
+    cl.EndRendering();
+  }
   picture_->Show(cl, glow_, tint_, area);
 }
 

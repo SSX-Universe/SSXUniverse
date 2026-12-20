@@ -8,7 +8,9 @@
 //   can be seen), world/chunkresolve.h, object/instancenode.h, worldpainter/quadtree.cpp, worldpainterquery.cpp and wpingamedata.h (painted areas),
 //   main/sectionman.cpp (which sections a course is), path/pathsys.cpp (starts), games/ssx3/port/game/graphics_model.cpp
 //   (packets and material flags),
-//   graphics_3d.cpp (what the glow and tint settings do).
+//   graphics_3d.cpp (what the glow and tint settings do), visualfx/lensfx.cpp, sunfx.cpp, fog.cpp, snowfall.cpp,
+//   object/effectmodifier.cpp and render/particle.cpp (halos, sun, clouds, snow, particles), object/splinemodifier.cpp,
+//   keyframeanim.cpp, flagnode.cpp and uvscrollmodifier.cpp (what moves).
 #include "ssx/games/ssx3/online/content.h"
 
 #include "bytes.h"
@@ -41,6 +43,7 @@ using online::Vec3;
 
 constexpr float kMetres = 0.01f;  // the game's unit is a centimetre
 constexpr float kTicksPerSecond = 60.0f;
+constexpr float kHalfScreen = 224.0f;  // half the height of its picture, which its flat sizes are measured on
 constexpr std::string_view kCoursePrefix = "ssx3/course/";
 
 // A matrix as the game keeps it: a point is a row vector, so the last row moves it. The offset comes out in metres.
@@ -429,10 +432,127 @@ i32 AddMotion(Course& course, CourseMotion motion) {
   return static_cast<i32>(course.motions.size() - 1);
 }
 
+// --- What hangs in the air ---
+
+// The game's effect pictures by their numbers, as scripts name them (its effect texture table).
+constexpr const char* kEffectNames[] = {"part", "ftr0", "ftr1", "ftr2", "fog0", "spry", "impt", "nois", "sfal", "ftr3", "ftr4", "spla",
+                                        "ftr5", "star", "tmb1", "tmb2", "tmb3", "tmb4", "tmb5", "tmb6", "tmb7", "tmb8", "sprk", "exlm",
+                                        "ospk", "brth", "spx0", "spx1", "spx2", "spx3", "spx4", "spx5", "spx6", "mnav", "ftr7", "ftr8",
+                                        "ftr9", "blha", "bsha", "gcha", "orha", "rdha", "whha"};
+constexpr i32 kFirstHaloEffect = 37;
+
+i32 EffectNumber(i32 number, EffectTextures& effects, Course& course) {
+  return number >= 0 && static_cast<size_t>(number) < std::size(kEffectNames) ? effects.Find(kEffectNames[number], course) : -1;
+}
+
+// The light around a lamp.
+void AddLampHalo(const std::vector<u8>& data, EffectTextures& effects, Course& course) {
+  const Bytes d(data);
+  const u32 kind = d.U32(0xC) & 0x70;
+  online::CourseHalo halo;
+  halo.radius = (kind == 0x10 ? 180.0f : kind == 0x20 ? 100.0f : kind == 0x40 ? 350.0f : 0.0f) * kMetres;
+  if (!(halo.radius > 0.0f) || !d.Has(0, 0x28)) return;
+  halo.texture = effects.Find(kind == 0x20 ? "mhal" : "shal", course);
+  halo.colour = online::Normalised(d.V3(0x10));
+  halo.place = d.V3(0x1C) * kMetres;
+  halo.strength = 2.0f;  // the game draws each twice
+  halo.glare = true;
+  if (halo.texture >= 0) course.halos.push_back(halo);
+}
+
+// A cloud: balls of fog in the shape of a model, standing somewhere.
+void AddCloud(const std::vector<u8>& data, const std::unordered_map<u32, const std::vector<u8>*>& models, EffectTextures& effects, Course& course) {
+  const Bytes d(data);
+  const auto found = models.find(d.U32(0x64));
+  if (found == models.end()) return;
+  const Bytes model(*found->second);
+  const Placement stands = ReadPlacement(d, 0x10);
+  const size_t mesh = model.U32(size_t{model.U32(0x8)} + 4);
+  if (model.U32(0x4) == 0 || mesh == 0 || !model.Has(mesh, 0x24)) return;
+  const u32 count = model.U32(mesh + 0x1C);
+  const size_t balls = mesh + model.U32(mesh + 0x20);
+  if (!model.Has(balls, size_t{count} * 0x1C)) return;
+  for (u32 i = 0; i < count; ++i) {
+    const size_t at = balls + size_t{i} * 0x1C;
+    online::CoursePuff puff;
+    puff.texture = effects.Find("fog0", course);
+    puff.place = stands.Point(model.V3(at) * kMetres);
+    puff.colour = model.V3(at + 12);
+    puff.radius = model.F32(at + 24) * kMetres;
+    if (puff.texture >= 0 && puff.radius > 0.0f) course.puffs.push_back(puff);
+  }
+}
+
+// What a script's particle call describes (tParticleData), from something standing at `stands`.
+void AddParticles(const ScriptCall& call, const Placement& stands, EffectTextures& effects, Course& course) {
+  const auto turned = [&](u32 index) { return stands.Direction(Vec3{call.F(index), call.F(index + 1), call.F(index + 2)} * kMetres); };
+  const auto colour = [&](u32 index, float alpha, float rest) {
+    return std::array<float, 4>{call.F(index + 1, rest), call.F(index + 2, rest), call.F(index + 3, rest), call.F(index, alpha)};
+  };
+  if (call.F(2, -1.0f) >= 0.0f) return;  // a single burst: over by the time anyone sees it
+  online::CourseEmitter e;
+  const i32 first = call.I(49, 16), pictures = std::clamp(call.I(52, 1), 1, 16);
+  for (i32 i = 0; i < pictures; ++i) {
+    const i32 texture = EffectNumber(first + i, effects, course);
+    if (texture >= 0) e.textures.push_back(texture);
+  }
+  if (e.textures.empty()) return;
+  e.texturesPerSecond = std::max(call.F(53, 20.0f), 0.0f);
+  const i32 blend = call.I(50);
+  e.blend = blend == 0 ? online::SpriteBlend::Add : blend == 2 ? online::SpriteBlend::Subtract : online::SpriteBlend::Alpha;
+  e.count = static_cast<u32>(std::clamp(call.I(0, 1), 0, 1024));
+  e.trail = static_cast<u32>(std::clamp(call.I(1), 1, 32));
+  e.trailStep = call.F(8);
+  e.pace = std::max(call.F(3, 1.0f), 0.01f);
+  e.life = call.F(5);
+  e.lifeRange = std::min(call.F(7), e.life);
+  e.size = call.F(4, 4.0f) * kMetres;
+  e.sizeRange = call.F(6) * kMetres;
+  e.endSize = call.F(51) * kMetres;
+  e.place = stands.Point(Vec3{call.F(9), call.F(10), call.F(11)} * kMetres);
+  e.spread = {turned(12), turned(15)};
+  e.velocity = turned(18);
+  e.velocitySpread = {turned(21), turned(24), turned(27)};
+  e.force = Vec3{call.F(30), call.F(31), call.F(32)} * kMetres;
+  e.colour = colour(33, 1.0f, 0.0f);
+  e.endColour = colour(37, 1.0f, 1.0f);
+  e.colourSpread = {colour(41, 1.0f, 0.0f), colour(45, 1.0f, 0.0f)};
+  course.emitters.push_back(std::move(e));
+}
+
+// The flares the sun makes in the game's lens: which quarter of their picture, where on the line to the sun, how large
+// (the game's 300 pixels for 1) and what colour.
+void AddFlares(EffectTextures& effects, Course& course) {
+  struct Flare {
+    u32 quarter;
+    float along, size, strength;
+    Vec3 colour;
+  };
+  constexpr Flare kFlares[] = {
+      {1, 1.3f, 0.04f, 0.499868f, {1, 1, 0}},
+      {3, 0.59541333f, 0.03453768f, 0.129517f, {1, 1, 0}},
+      {0, 0.5f, 0.2f, 0.224269f, {0.940231f, 0.542506f, 0.000403f}},
+      {2, 0.2f, 0.025077051f, 0.465208f, {0.321705f, 0.994344f, 0}},
+      {0, 0.0f, 0.04f, 0.177926f, {1, 1, 0}},
+      {0, -0.51415157f, 0.069980957f, 0.441174f, {0.413886f, 0.321126f, 0.439824f}},
+      {1, -0.40145567f, 0.03011895f, 0.500997f, {0.248496f, 1, 1}},
+      {3, -0.61608493f, 0.04f, 0.276873f, {0.639562f, 0.134239f, 0}},
+      {1, -1.0f, 0.020689219f, 0.893644f, {0.526347f, 0.505145f, 0.86873f}},
+  };
+  const i32 texture = effects.Find("lens", course);
+  if (texture < 0) return;
+  for (const Flare& f : kFlares) {
+    const Vec2 from(f.quarter % 2 == 1 ? 0.5f : 0.0f, f.quarter >= 2 ? 0.5f : 0.0f);
+    course.flares.push_back({.texture = texture, .uvFrom = from, .uvTo = from + Vec2{0.5f, 0.5f}, .along = f.along,
+                             .size = f.size * 300.0f / kHalfScreen, .colour = f.colour, .strength = f.strength});
+  }
+}
+
 // Adds standing models to a course, with what their scripts make of them.
 class InstanceReader {
 public:
-  InstanceReader(const Records& records, const TextureList& textures, Course& course) : records_(records), textures_(textures), course_(course) {}
+  InstanceReader(const Records& records, const TextureList& textures, EffectTextures& effects, Course& course)
+      : records_(records), textures_(textures), effects_(effects), course_(course) {}
 
   // `place` is whether it stands somewhere (a sky goes with the camera).
   void Add(u32 id, const std::vector<u8>& data, bool place, CourseMesh& mesh) {
@@ -445,6 +565,13 @@ public:
     const std::vector<ScriptCall>& calls = place ? records_.scripts.For(id) : kNoCalls;
 
     if (const ScriptCall* flag = Last(calls, ScriptFunction::MakeFlag)) AddCloth(*flag, d, model, stands);
+    for (const ScriptCall& call : calls) {
+      if (call.function == ScriptFunction::MakeParticle || call.function == ScriptFunction::AddParticle) AddParticles(call, stands, effects_, course_);
+      if (call.function != ScriptFunction::MultiParticleInst || call.I(2) != 0) continue;
+      // One shared by many: the way it faces stays that of the course.
+      const auto shared = records_.scripts.SharedParticles().find(call.I(0));
+      if (shared != records_.scripts.SharedParticles().end()) AddParticles(shared->second, {.offset = stands.offset}, effects_, course_);
+    }
     if (place && !records_.scripts.Shown(id)) return;
 
     if (const ScriptCall* along = Last(calls, ScriptFunction::AddMultiSpline)) {
@@ -558,6 +685,7 @@ private:
     }
 
     for (const ScriptCall& call : calls) {
+      if (call.function == ScriptFunction::AddHalo) AddObjectHalo(call, root, bones);
       if (call.function != ScriptFunction::AddChild) continue;
       const u32 at = static_cast<u32>(std::max(call.I(2), 0));
       if (at >= bones.size()) continue;
@@ -618,6 +746,22 @@ private:
     return s;
   }
 
+  // A shine a script hangs on an object, or on one of its parts.
+  void AddObjectHalo(const ScriptCall& call, const Spot& root, const std::vector<Spot>& bones) {
+    const i32 mesh = call.I(2, -1), kind = call.I(1);
+    const Spot& on = mesh >= 0 && static_cast<size_t>(mesh) < bones.size() ? bones[static_cast<size_t>(mesh)] : root;
+    online::CourseHalo halo;
+    halo.texture = EffectNumber(kind + kFirstHaloEffect, effects_, course_);
+    halo.place = on.place.offset;
+    halo.motion = on.motion;
+    halo.radius = call.F(7, 100.0f) * kMetres;
+    halo.colour = {call.F(4, 1.0f), call.F(5, 1.0f), call.F(6, 1.0f)};
+    halo.strength = std::clamp(call.F(3, 1.0f), 0.0f, 4.0f);
+    halo.spin = call.F(8) * kTicksPerSecond * kRadians;
+    halo.twin = halo.spin != 0.0f && (kind == 1 || kind == 4);
+    if (halo.texture >= 0) course_.halos.push_back(halo);
+  }
+
   // Whether a piece of a model is a crowd, whose people move.
   bool Cheers(const std::vector<ScriptCall>& calls, u32 mesh, u32 context) const {
     return records_.crowd >= 0 && std::any_of(calls.begin(), calls.end(), [&](const ScriptCall& call) {
@@ -666,6 +810,7 @@ private:
 
   const Records& records_;
   const TextureList& textures_;
+  EffectTextures& effects_;
   Course& course_;
   std::unordered_map<u32, Spot> carried_;
 };
@@ -700,7 +845,7 @@ bool ReadPath(const std::vector<u8>& data, online::CoursePath& out) {
 
 // The world painter's layers: for each kind of setting, areas of the course seen from above, kept in a quadtree over
 // 32768 x 32768 cells. A layer is turned into a plain grid, fine enough that an edge is at most a few metres off.
-enum class PaintLayer : u32 { Fog = 5, Glow = 6, Tint = 7 };
+enum class PaintLayer : u32 { Fog = 5, Glow = 6, Tint = 7, Sun = 9, Weather = 12 };
 
 // The console's 8-bit strengths, 128 for 1.0, as the game rounds them.
 float Strength(float value, float parts = 1.0f) { return std::floor(value * 127.5f / parts) * parts / 128.0f; }
@@ -721,7 +866,7 @@ bool ReadLayer(const Bytes& d, PaintLayer kind, size_t settingBytes, PaintedLaye
   const size_t tree = size_t{layer} + d.U32(layer), regions = size_t{layer} + d.U32(layer + 8);
   const u32 regionCount = d.U32(layer + 4);
   const float scale = d.F32(tree);  // cells per unit
-  if (regionCount == 0 || regionCount > 256 || !d.Has(regions, size_t{regionCount} * 8) || !d.Has(tree, 0x28) || !(scale > 0.0f)) return false;
+  if (regionCount == 0 || regionCount > 255 || !d.Has(regions, size_t{regionCount} * 8) || !d.Has(tree, 0x28) || !(scale > 0.0f)) return false;
   for (u32 i = 0; i < regionCount; ++i) {
     const u32 offset = d.U32(regions + size_t{i} * 8 + 4);
     const size_t at = size_t{layer} + offset;
@@ -746,18 +891,24 @@ bool ReadLayer(const Bytes& d, PaintLayer kind, size_t settingBytes, PaintedLaye
         bitsY <<= 1;
       }
       const u32 region = d.U32(node + 4);
-      out.cells[size_t{y} * kGrid + x] = region < regionCount ? static_cast<u8>(region) : u8{0};
+      out.cells[size_t{y} * kGrid + x] = static_cast<u8>(std::min(region, regionCount));
     }
   }
   return true;
 }
 
-// `read` makes a setting from where its own values start.
+// `read` makes a setting from where its own values start. Places nobody painted get `unpainted`, at once, as does all of
+// a course without the layer.
 template <class T>
-void ReadAreas(const std::vector<u8>& data, PaintLayer kind, size_t valueBytes, online::CourseAreas<T>& out, T (*read)(const Bytes&, size_t)) {
+void ReadAreas(const std::vector<u8>& data, PaintLayer kind, size_t valueBytes, online::CourseAreas<T>& out, T (*read)(const Bytes&, size_t),
+               T unpainted = {}) {
+  unpainted.blendRate = 1000.0f;
   const Bytes d(data);
   PaintedLayer layer;
-  if (!ReadLayer(d, kind, 4 + valueBytes, layer)) return;
+  if (!ReadLayer(d, kind, 4 + valueBytes, layer)) {
+    out = {.values = {unpainted}, .width = 1, .height = 1, .cells = {0}};
+    return;
+  }
   for (const size_t at : layer.settings) {
     T value;
     if (d.Has(at, 4 + valueBytes)) {
@@ -769,6 +920,7 @@ void ReadAreas(const std::vector<u8>& data, PaintLayer kind, size_t valueBytes, 
     }
     out.values.push_back(value);
   }
+  out.values.push_back(unpainted);
   out.originX = layer.originX;
   out.originY = layer.originY;
   out.cellSize = layer.cellSize;
@@ -807,10 +959,63 @@ online::CourseTint TintSetting(const Bytes& d, size_t at) {
   return tint;
 }
 
-void ReadPainter(const std::vector<u8>& data, Course& course) {
+Vec3 SunDirection(float pitch, float yaw) {
+  if (pitch == 0.0f && yaw == 0.0f) {  // the game's own choice
+    pitch = 16.0f;
+    yaw = 107.0f;
+  }
+  pitch *= kRadians;
+  yaw *= kRadians;
+  return {std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)};
+}
+
+// The number of its picture is left in `texture`, for the caller to look up.
+online::CourseSun SunSetting(const Bytes& d, size_t at) {
+  online::CourseSun sun;
+  float size = d.F32(at + 32);
+  if (size == 1.0f) size = 320.0f;
+  sun.direction = SunDirection(d.F32(at), d.F32(at + 4));
+  sun.colour = d.V3(at + 8);
+  sun.strength = d.F32(at + 20);
+  sun.texture = static_cast<i32>(d.U32(at + 24));
+  sun.flares = d.F32(at + 28);
+  sun.size = size / kHalfScreen;
+  return sun;
+}
+
+online::CourseSnowfall WeatherSetting(const Bytes& d, size_t at) {
+  const auto value = [&](size_t index) { return d.F32(at + index * 4); };
+  online::CourseSnowfall snow;
+  snow.flakes = std::max(value(0), 0.0f);
+  snow.flakeSize = value(1) * kMetres;
+  snow.wind = value(2) * 5.0f;
+  snow.windDirection = value(3) * kRadians;
+  snow.gusts = std::clamp(value(6), 0.0f, 1.0f);
+  snow.fall = value(7) * 2.0f;
+  snow.drifts = std::max(value(8), 0.0f);
+  snow.driftWind = value(9) * 2.5f;
+  snow.flakeStrength = value(11);
+  snow.flakeColour = d.V3(at + 12 * 4);
+  snow.driftStrength = value(15);
+  snow.driftColour = d.V3(at + 16 * 4);
+  return snow;
+}
+
+void ReadPainter(const std::vector<u8>& data, EffectTextures& effects, Course& course) {
   ReadAreas(data, PaintLayer::Fog, 24, course.fog, &FogSetting);
   ReadAreas(data, PaintLayer::Glow, 28, course.glow, &GlowSetting);
   ReadAreas(data, PaintLayer::Tint, 24, course.tint, &TintSetting);
+  online::CourseSun unpainted;
+  unpainted.direction = SunDirection(0.0f, 0.0f);
+  unpainted.texture = 0;
+  unpainted.size = 320.0f / kHalfScreen;
+  ReadAreas(data, PaintLayer::Sun, 36, course.sun, &SunSetting, unpainted);
+  for (online::CourseSun& sun : course.sun.values) {
+    sun.texture = sun.texture == 0 ? effects.Find("sun1", course) : sun.texture == 1 ? effects.Find("sun2", course) : -1;
+  }
+  if (!course.sun.values.empty()) AddFlares(effects, course);
+  ReadAreas(data, PaintLayer::Weather, 76, course.snowfall, &WeatherSetting);
+  course.flake = effects.Find("sfal", course);
 }
 
 // --- Start ---
@@ -887,13 +1092,14 @@ public:
     }
     // Each peak has one sky, named by the letter its courses start with.
     if (!world.ReadSection(std::string(code.substr(0, 1)) + "SKY", sky, error)) return false;
-    Build(resources, false, out);
-    Build(sky, true, out);
+    EffectTextures effects(filesDir_);
+    Build(resources, false, effects, out);
+    Build(sky, true, effects, out);
 
     // The course's own section has the start and the painted areas; the stretches beside it have theirs.
     for (const WorldResource& r : resources) {
       if (r.type == WorldResourceType::Instance || r.type == WorldResourceType::Patch) continue;
-      if (r.type == WorldResourceType::WorldPainter && SectionName(world, r.id) == code) ReadPainter(r.data, out);
+      if (r.type == WorldResourceType::WorldPainter && SectionName(world, r.id) == code) ReadPainter(r.data, effects, out);
       // Its first path file; the others are for races down the whole peak.
       if (r.type == WorldResourceType::Paths && SectionName(world, r.id) == code && (r.id >> 8) == 0) ReadStart(r.data, out);
     }
@@ -911,15 +1117,17 @@ private:
     return section < world.SectionNames().size() ? std::string_view(world.SectionNames()[section]) : std::string_view{};
   }
 
-  void Build(const std::vector<WorldResource>& resources, bool sky, Course& out) const {
+  void Build(const std::vector<WorldResource>& resources, bool sky, EffectTextures& effects, Course& out) const {
     TextureList textures, lightMaps;
     Records records;
+    std::unordered_map<u32, const std::vector<u8>*> clouds;
     for (const WorldResource& r : resources) {
       const Bytes d(r.data);
       if (r.type == WorldResourceType::Shape) textures.Add(r, false, out.textures);
       else if (r.type == WorldResourceType::LightMap) lightMaps.Add(r, true, out.lightMaps);
       else if (r.type == WorldResourceType::Material) records.materials[r.id] = {d.I16(0), d.I16(2), d.U32(0xC)};
       else if (r.type == WorldResourceType::Model) records.models[r.id] = &r.data;
+      else if (r.type == WorldResourceType::ParticleModel) clouds[r.id] = &r.data;
       else if (r.type == WorldResourceType::Spline) {
         online::CoursePath path;
         if (!ReadPath(r.data, path)) continue;
@@ -931,12 +1139,13 @@ private:
     }
     if (!sky) records.crowd = ReadCrowd(out);
 
-    EffectTextures effects(filesDir_);
     const i32 glint = sky ? -1 : effects.Find("spec", out);
-    InstanceReader instances(records, textures, out);
+    InstanceReader instances(records, textures, effects, out);
     for (const WorldResource& r : resources) {
       if (r.type == WorldResourceType::Patch && !sky) AddPatch(r.data, textures, lightMaps, glint, out);
       if (r.type == WorldResourceType::Instance) instances.NoteCarried(r.id);
+      if (r.type == WorldResourceType::Halo) AddLampHalo(r.data, effects, out);
+      if (r.type == WorldResourceType::ParticleInstance) AddCloud(r.data, clouds, effects, out);
     }
     for (const bool carried : {false, true}) {
       for (const WorldResource& r : resources) {

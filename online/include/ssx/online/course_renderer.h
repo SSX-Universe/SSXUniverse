@@ -11,6 +11,7 @@
 namespace ssx::online {
 
 class Picture;
+class Sprites;
 
 // Draws a course: its sky, its solid parts, then its see-through ones from back to front, all in the haze, glow and tint
 // of where the camera is.
@@ -77,6 +78,7 @@ private:
   rhi::SamplerHandle lightSampler_;
   rhi::TextureHandle white_, noLight_;
   std::unique_ptr<Picture> picture_;
+  std::unique_ptr<Sprites> sprites_;
 
   std::vector<Texture> textures_;
   std::vector<rhi::TextureHandle> lightMaps_;
@@ -93,11 +95,16 @@ private:
   CourseAreas<CourseFog> fogAreas_;
   CourseAreas<CourseGlow> glowAreas_;
   CourseAreas<CourseTint> tintAreas_;
+  CourseAreas<CourseSun> sunAreas_;
+  CourseAreas<CourseSnowfall> snowfallAreas_;
   CourseFog fog_;  // where the camera is
   CourseGlow glow_;
   CourseTint tint_;
+  CourseSun sun_;
+  CourseSnowfall snowfall_;
   bool areasSet_ = false;
   std::vector<Draws> sorted_;
+  std::vector<rhi::TextureHandle> textureHandles_;  // textures_, for the sprites
 };
 
 }  // namespace ssx::online

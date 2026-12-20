@@ -3,6 +3,7 @@
 #include "ssx/core/image.h"
 #include "ssx/core/math.h"
 #include "ssx/core/types.h"
+#include "ssx/online/course_effects.h"
 #include "ssx/online/course_motion.h"
 #include "ssx/online/vec3.h"
 
@@ -138,10 +139,17 @@ struct Course {
   std::vector<CourseMotion> motions;
   std::vector<CourseCloth> cloths;
   float gusts = 0.3f;  // how much the wind changes from one second to the next, 0 to 1
+  std::vector<CourseHalo> halos;
+  std::vector<CoursePuff> puffs;
+  std::vector<CourseEmitter> emitters;
+  std::vector<CourseFlare> flares;
+  i32 flake = -1;    // the picture of a snowflake
   CourseMesh sky;    // drawn around the camera, behind everything
   CourseAreas<CourseFog> fog;
   CourseAreas<CourseGlow> glow;
   CourseAreas<CourseTint> tint;
+  CourseAreas<CourseSun> sun;
+  CourseAreas<CourseSnowfall> snowfall;
   Vec3 start;           // where riders set off
   Vec3 startDirection;  // and which way (unit length)
 };

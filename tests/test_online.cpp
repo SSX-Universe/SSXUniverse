@@ -74,6 +74,16 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.cloths = {{.material = 99}}; }));
   CHECK(broken([](Course& c) { c.glow = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
   CHECK(broken([](Course& c) { c.tint = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
+  CHECK(broken([](Course& c) { c.sun = {.values = {{.texture = 9}}, .width = 1, .height = 1, .cells = {0}}; }));
+  CHECK(broken([](Course& c) { c.snowfall = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
+  CHECK(broken([](Course& c) { c.halos = {{.texture = 9}}; }));
+  CHECK(broken([](Course& c) { c.halos = {{.texture = 0, .motion = 0}}; }));
+  CHECK(broken([](Course& c) { c.puffs = {{.texture = 9}}; }));
+  CHECK(broken([](Course& c) { c.flares = {{.texture = 9}}; }));
+  CHECK(broken([](Course& c) { c.flake = 9; }));
+  CHECK(broken([](Course& c) { c.emitters = {{.textures = {9}}}; }));
+  CHECK(broken([](Course& c) { c.emitters = {{.textures = {0}, .count = 0xFFFFFFFF}}; }));
+  CHECK(broken([](Course& c) { c.emitters = {{.textures = {0}, .pace = 0}}; }));
   CHECK(broken([](Course& c) { c.fog = {.values = {{}}, .width = 2, .height = 1, .cells = {0}}; }));
   CHECK(broken([](Course& c) { c.fog = {.values = {{.nearDistance = 5, .farDistance = 5}}, .width = 1, .height = 1, .cells = {0}}; }));
 }
@@ -192,6 +202,13 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   course.motions = {{.base = {.offset = {1, 2, 3}}}};
   course.world.parts[0].motion = 0;
   course.cloths = {{}, {}};
+  course.sun = {.values = {{.texture = 0}}, .width = 1, .height = 1, .cells = {0}};
+  course.flares = {{.texture = 0, .along = 0.5f}};
+  course.flake = 0;
+  course.snowfall = {.values = {{.flakes = 1, .drifts = 1, .wind = 5, .gusts = 1}}, .width = 1, .height = 1, .cells = {0}};
+  course.halos = {{.texture = 0, .place = {10, 0, 0}, .strength = 2, .glare = true}, {.texture = 0, .place = {10, 1, 0}, .motion = 0, .spin = 1, .twin = true}};
+  course.puffs = {{.texture = 0, .place = {30, 0, 0}, .radius = 5}};
+  course.emitters = {{.textures = {0, 0}, .texturesPerSecond = 5, .count = 20, .trail = 3, .trailStep = 0.1f, .place = {20, 0, 0}, .velocity = {0, 0, 4}}};
   CHECK(renderer.SetCourse(course));  // another in its place
   frame();
   course.materials.clear();
