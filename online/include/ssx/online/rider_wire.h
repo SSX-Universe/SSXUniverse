@@ -1,0 +1,38 @@
+#pragma once
+
+#include "ssx/online/style.h"
+
+#include <span>
+#include <vector>
+
+// A rider as another machine gets to see them: what it takes to draw them, whichever game they ride as. What only their
+// own game knows about them (RideDetails) and their camera stay behind.
+namespace ssx::online {
+
+// A few hundred bytes: places to a fraction of a millimetre, turns to a few thousandths of a degree.
+void WriteRider(const RiderState& rider, std::vector<u8>& out);
+// What somebody sent, which may be anything. False if it can't be a rider; everything in one that is taken is a sound
+// number, but it may have another count of bones or shapes than their figure.
+bool ReadRider(std::span<const u8> data, RiderState& out);
+
+// Somebody else's rider, from what arrives of them now and then: shown a little in the past, between two things that are
+// known, and carried on the way they went when nothing has come for a while. How far in the past follows the connection.
+class RemoteRider {
+public:
+  // `clock` is the sender's time in the race at that state, `now` this machine's as it came.
+  void Add(double clock, double now, RiderState state);
+  // As they are at `now`. Null before anything came.
+  const RiderState* At(double now);
+  double Delay() const { return delay_; }
+
+private:
+  struct Known {
+    double clock;
+    RiderState state;
+  };
+  std::vector<Known> known_;  // oldest first
+  double delay_ = 0.1, late_ = 0.0, shownAt_ = -1e9, every_ = 0.05;
+  RiderState shown_;
+};
+
+}  // namespace ssx::online

@@ -1,0 +1,115 @@
+#pragma once
+
+#include "ssx/net/session.h"
+#include "ssx/online/rider_wire.h"
+
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace ssx::online {
+
+// What a party is going to play, as its host chose it: content ids, which only name what everybody has to have themselves.
+struct PartyEvent {
+  std::string playId;    // the game it is played as
+  std::string courseId;
+  bool operator==(const PartyEvent&) const = default;
+};
+
+struct PartyMember {
+  net::PlayerId id = net::kNobody;
+  std::string name;
+  std::string characterId;
+  bool ready = false;
+  bool canPlay = false;  // has everything the event needs
+  // In the race that is on, or was last.
+  bool races = false;
+  bool here = false;     // still in it
+  bool loaded = false;
+  float left = 0.0f;     // m to the finish, once anything came of them
+  std::optional<double> time;  // seconds, once they finished
+};
+
+// People who play an event together, over a net::Session: who is there and what they chose, then a race that begins for
+// all at the same moment, with each machine moving its own rider and showing the others'. It knows no game, loads nothing
+// and draws nothing. Call Update every frame.
+//
+// The host decides what is played, when it starts and when it is over. Everybody else's word is only taken about
+// themselves.
+class Party {
+public:
+  enum class Stage { Connecting, Lobby, Loading, Racing, Closed };
+  static constexpr int kMostPlayers = 8;  // the host sends everybody to everybody: about 3 Mbit/s up with this many
+
+  // `compatibility`: two play together only when theirs are the same.
+  static std::unique_ptr<Party> Host(std::unique_ptr<net::Transport> transport, std::string name, std::string compatibility);
+  static std::unique_ptr<Party> Join(std::unique_ptr<net::Transport> transport, const platform::NetAddress& host, std::string name, std::string compatibility);
+
+  void Update(double now);  // seconds, on any clock of this machine that begins at 0 or later
+  Stage GetStage() const { return stage_; }
+  const std::string& WhyClosed() const { return why_; }
+  bool IsHost() const { return session_.IsHost(); }
+  net::PlayerId Me() const { return session_.LocalId(); }
+  const std::vector<PartyMember>& Members() const { return members_; }  // this one included, the host first
+  const PartyMember* Find(net::PlayerId id) const;
+
+  // --- The lobby ---
+  const PartyEvent& Event() const { return event_; }
+  void SetEvent(const PartyEvent& event);  // the host's; nobody is ready for another one than they said
+  // This machine's player. Sent when any of it changes.
+  void SetMine(const std::string& characterId, bool ready, bool canPlay);
+  // Whether everybody else is ready and able.
+  bool CanStart() const;
+  void Start();  // the host's: a race with everybody who is there, also right after another
+
+  // --- The race ---
+  u32 Round() const { return round_; }  // another one for each race
+  bool Racing() const;                  // this machine's player is in the race that loads or is on
+  void Loaded(double waits);            // ready to go, with a wait of this many seconds at the start
+  // Seconds since the start by the host's clock, below zero before it. Nothing until everybody has loaded.
+  std::optional<double> Clock() const;
+  // After a step, with the race's time at it. Sent only as often as it is worth it.
+  void SendRider(const RiderState& rider, double clock, float left);
+  // Somebody else's, to be drawn now. Null when nothing is known of them.
+  const RiderState* RiderOf(net::PlayerId id);
+  void Finish(double time);
+  // Out of the race, back in the lobby. When it is the host, the race is over for all.
+  void LeaveRace();
+  // Who is in front: those who finished by their times, then the others by how far they have to go. Who left comes last.
+  std::vector<const PartyMember*> Standings() const;
+
+private:
+  Party(net::Session session);
+  void Handle(const net::SessionEvent& event);
+  void HandleMessage(net::PlayerId from, std::span<const u8> data);
+  void SendEvent(net::PlayerId to);
+  void SendMine(net::PlayerId to);
+  void BeginRound(u32 round, const std::vector<net::PlayerId>& who);
+  void Go(double at);
+  PartyMember* Get(net::PlayerId id);
+  double HostNow() const { return now_ + offset_; }
+
+  net::Session session_;
+  Stage stage_ = Stage::Connecting;
+  std::string why_;
+  std::vector<PartyMember> members_;
+  PartyEvent event_;
+  std::string myCharacter_;
+  bool ready_ = false, canPlay_ = false;
+  u32 round_ = 0;
+  double now_ = 0.0;
+  // How far the host's clock is ahead of this one, from the quickest answer of the last few.
+  struct Answer {
+    double took, offset;
+  };
+  std::vector<Answer> answers_;
+  double offset_ = 0.0, nextAsk_ = -1e9;
+  double waits_ = 0.0, loadBy_ = 0.0;
+  std::optional<double> startsAt_;  // on the host's clock
+  double nextRider_ = -1e9;
+  std::map<net::PlayerId, RemoteRider> riders_;
+};
+
+}  // namespace ssx::online

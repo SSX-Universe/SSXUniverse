@@ -7,6 +7,7 @@ add_executable(ssx_tests
   test_launcher.cpp
   test_net.cpp
   test_online.cpp
+  test_party.cpp
   test_images.cpp
   test_install.cpp
   test_settings.cpp

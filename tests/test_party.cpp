@@ -1,0 +1,199 @@
+#include "ssx/online/party.h"
+
+#include "fake_network.h"
+#include "test_framework.h"
+
+#include <cmath>
+#include <random>
+
+using namespace ssx;
+using namespace ssx::online;
+using test::FakeNetwork;
+using test::FakeTransport;
+
+namespace {
+
+Placement Turned(float yaw, float pitch, Vec3 at, float size = 1.0f) {
+  const float c = std::cos(yaw), s = std::sin(yaw), cp = std::cos(pitch), sp = std::sin(pitch);
+  const Vec3 y{-s * cp, c * cp, sp}, x{c, s, 0};
+  return {x * size, y * size, Cross(x, y) * size, at};
+}
+
+RiderState SomeRider(float along, float yaw) {
+  RiderState r;
+  r.board = Turned(yaw, 0.3f, {along, 2, 3});
+  for (int i = 0; i < 27; ++i) {
+    const float n = static_cast<float>(i);
+    r.bones.push_back(Turned(yaw + n * 0.7f, n * 1.3f, r.board.offset + Vec3{0.1f * n, -0.3f, 1.0f}, 0.94f));
+  }
+  r.bones[3].z = r.bones[3].z * -1.0f;  // a mirrored one
+  r.shapes = {0.0f, 0.5f, 1.0f};
+  r.velocity = {20, -3, 1};
+  r.pressing = {.on = true, .left = r.board.offset + Vec3{0, 1, 0}, .right = r.board.offset - Vec3{0, 1, 0}, .up = {0, 0, 1}, .aside = 0.4f};
+  r.sun = 0.5f;
+  r.onRail = true;
+  return r;
+}
+
+bool Close(Vec3 a, Vec3 b, float within) { return Length(a - b) < within; }
+bool Close(const Placement& a, const Placement& b) {
+  return Close(a.x, b.x, 3e-4f) && Close(a.y, b.y, 3e-4f) && Close(a.z, b.z, 3e-4f) && Close(a.offset, b.offset, 1e-3f);
+}
+
+// A party on a bad network, with clocks that have nothing to do with each other.
+struct Together {
+  FakeNetwork net;
+  std::vector<std::unique_ptr<Party>> all;
+  std::vector<double> ahead{100.0, 1234.5, 23.0};
+
+  explicit Together(size_t count) {
+    net.delay = 0.04, net.jitter = 0.03, net.lossPercent = 10, net.doublePercent = 5;
+    all.push_back(Party::Host(std::make_unique<FakeTransport>(net, u16{100}), "Host", "v1"));
+    for (size_t i = 1; i < count; ++i) {
+      all.push_back(Party::Join(std::make_unique<FakeTransport>(net, static_cast<u16>(100 + i)), {1, 100}, "Guest", "v1"));
+    }
+  }
+  template <class Each>
+  void Run(double seconds, Each&& each) {
+    for (const double end = net.now + seconds; net.now < end; net.now += 1.0 / 60.0) {
+      for (size_t i = 0; i < all.size(); ++i) all[i]->Update(net.now + ahead[i]);
+      for (size_t i = 0; i < all.size(); ++i) each(i, *all[i]);
+    }
+  }
+  void Run(double seconds) {
+    Run(seconds, [](size_t, Party&) {});
+  }
+};
+
+}  // namespace
+
+SSX_TEST(RidersSurviveTheWire) {
+  const RiderState sent = SomeRider(-1441.25f, 2.0f);
+  std::vector<u8> bytes;
+  WriteRider(sent, bytes);
+  CHECK(bytes.size() < 450);
+  RiderState got;
+  CHECK(ReadRider(bytes, got));
+  CHECK(got.bones.size() == sent.bones.size() && got.shapes.size() == 3 && got.onRail && !got.inAir && got.pressing.on);
+  CHECK(Close(got.board, sent.board) && Close(got.velocity, sent.velocity, 0.02f) && Close(got.pressing.left, sent.pressing.left, 2e-3f));
+  CHECK(std::abs(got.shapes[1] - 0.5f) < 0.01f);
+  bool same = true;
+  for (size_t i = 0; i < sent.bones.size(); ++i) same = same && Close(got.bones[i], sent.bones[i]);
+  CHECK(same);
+
+  // Any other bytes are refused or give a sound rider.
+  std::mt19937 random(5);
+  bool sound = true;
+  for (int i = 0; i < 4000; ++i) {
+    std::vector<u8> bad = bytes;
+    if (i % 2) bad.resize(random() % bad.size());
+    for (int n = 0; n < 4 && !bad.empty(); ++n) bad[random() % bad.size()] = static_cast<u8>(random());
+    RiderState r;
+    if (!ReadRider(bad, r)) continue;
+    for (const Placement& b : r.bones) sound = sound && std::isfinite(Length(b.x) + Length(b.y) + Length(b.z) + Length(b.offset));
+  }
+  CHECK(sound);
+}
+
+SSX_TEST(RemoteRidersMoveSmoothly) {
+  RemoteRider r;
+  CHECK(r.At(0.0) == nullptr);
+  std::mt19937 random(3);
+  struct Flying {
+    double arrives, clock;
+  };
+  std::vector<Flying> flying;
+  for (double t = 0.0; t < 10.0; t += 0.05) {
+    if (random() % 10 != 0) flying.push_back({t + 0.05 + static_cast<double>(random() % 30) / 1000.0, t});
+  }
+  float before = 0.0f, worst = 0.0f;
+  size_t next = 0;
+  for (double now = 0.0; now < 9.5; now += 1.0 / 60.0) {
+    for (; next < flying.size() && flying[next].arrives <= now; ++next) {
+      RiderState s;
+      s.board.offset = {static_cast<float>(flying[next].clock * 20.0), 0, 0};
+      s.velocity = {20, 0, 0};
+      r.Add(flying[next].clock, now, std::move(s));
+    }
+    const RiderState* s = r.At(now);
+    if (!s) continue;
+    if (now > 2.0) worst = std::max(worst, std::abs(s->board.offset.x - before - 20.0f / 60.0f));
+    before = s->board.offset.x;
+  }
+  CHECK(worst < 0.07f);  // a third of a metre a frame, give or take
+  CHECK(r.Delay() > 0.08 && r.Delay() < 0.25);
+}
+
+SSX_TEST(PartiesChooseStartAndRaceTogether) {
+  Together t(3);
+  t.Run(3.0);
+  Party &host = *t.all[0], &a = *t.all[1], &b = *t.all[2];
+  CHECK(host.GetStage() == Party::Stage::Lobby && host.Members().size() == 3);
+  CHECK(a.GetStage() == Party::Stage::Lobby && a.Members().size() == 3 && b.Members().size() == 3);
+  host.SetEvent({"game", "game/course/one"});
+  host.SetMine("game/rider/x", false, true);
+  a.SetMine("game/rider/y", false, true);
+  b.SetMine("other/rider/z", false, false);
+  t.Run(1.0);
+  CHECK(a.Event().courseId == "game/course/one" && host.Find(a.Me())->characterId == "game/rider/y");
+  CHECK(a.Find(b.Me())->characterId == "other/rider/z");
+  a.SetMine("game/rider/y", true, true);
+  b.SetMine("other/rider/z", true, false);
+  t.Run(1.0);
+  CHECK(!host.CanStart());  // one of them hasn't what it takes
+  b.SetMine("other/rider/z", true, true);
+  t.Run(1.0);
+  CHECK(host.CanStart());
+  host.SetEvent({"game", "game/course/two"});
+  CHECK(!host.CanStart());  // they were ready for something else
+  t.Run(1.0);
+  CHECK(!a.Find(a.Me())->ready);
+  a.SetMine("game/rider/y", true, true);
+  b.SetMine("other/rider/z", true, true);
+  t.Run(1.0);
+  host.Start();
+  t.Run(0.5);
+  CHECK(a.GetStage() == Party::Stage::Loading && a.Racing() && b.Racing() && a.Round() == host.Round());
+  host.Loaded(3.0);
+  a.Loaded(4.5);
+  t.Run(1.0);
+  CHECK(!host.Clock());  // b isn't there yet
+  b.Loaded(3.0);
+  t.Run(1.0);
+  CHECK(host.GetStage() == Party::Stage::Racing && a.Clock() && b.Clock());
+  CHECK(*host.Clock() < -2.0);  // long enough for who waits longest
+  CHECK(std::abs(*a.Clock() - *host.Clock()) < 0.03 && std::abs(*b.Clock() - *host.Clock()) < 0.03);  // whatever their own clocks say
+
+  // Everybody goes their own speed; each sees the others where they were a moment ago.
+  t.Run(8.0, [](size_t i, Party& p) {
+    const double clock = *p.Clock(), speed = 10.0 + static_cast<double>(i);
+    p.SendRider(SomeRider(static_cast<float>(std::max(clock, 0.0) * speed), 0.0f), clock, 1000.0f - static_cast<float>(i) * 10.0f);
+  });
+  const RiderState* seen = a.RiderOf(b.Me());
+  CHECK(seen != nullptr && seen->bones.size() == 27);
+  CHECK(seen && std::abs(seen->board.offset.x - static_cast<float>(*a.Clock() * 12.0)) < 4.0f);
+  CHECK(a.Standings()[0]->id == b.Me() && a.Standings()[2]->id == host.Me());
+  a.Finish(61.234);
+  t.Run(0.5);
+  CHECK(host.Standings()[0]->id == a.Me() && host.Standings()[0]->time && std::abs(*host.Standings()[0]->time - 61.234) < 1e-9);
+
+  // One goes back to the lobby, then the host ends it for all and starts again.
+  b.LeaveRace();
+  t.Run(0.5);
+  CHECK(b.GetStage() == Party::Stage::Lobby && a.GetStage() == Party::Stage::Racing);
+  CHECK(!a.Find(b.Me())->here && a.RiderOf(b.Me()) == nullptr);
+  host.LeaveRace();
+  t.Run(0.5);
+  CHECK(a.GetStage() == Party::Stage::Lobby);
+  host.Start();
+  t.Run(0.5);
+  CHECK(a.Racing() && b.Racing() && !a.Find(a.Me())->time);
+
+  t.all.pop_back();  // b leaves
+  t.Run(1.0);
+  CHECK(host.Members().size() == 2);
+  t.all.erase(t.all.begin());  // and the host
+  t.ahead.erase(t.ahead.begin());
+  t.Run(12.0);
+  CHECK(t.all[0]->GetStage() == Party::Stage::Closed && !t.all[0]->WhyClosed().empty());
+}
