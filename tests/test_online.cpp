@@ -7,6 +7,7 @@
 #include "ubers.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
+#include "ssx/games/common/ea_big.h"
 #include "ssx/online/ssx3/content.h"
 #include "ssx/online/ssx3/style.h"
 #include "ssx/online/content.h"
@@ -2281,6 +2282,25 @@ SSX_TEST(Ssx3RidersAreReadAndRide) {
 
   CHECK(!content->LoadCharacter("ssx3/rider/nobody", "", zoe, &error) && !error.empty());
   CHECK(!content->LoadCharacter("tricky/rider/zoe", "", zoe, &error));
+
+  // A modified disc can have files by themselves instead of in an archive, and say so in its table.
+  TestRider loose = files;
+  for (const char* name : {"body.mpf", "board.mpf"}) {
+    const std::string before = std::string("data/char/mdlps2.big|") + name, after = std::string("data/char/mdlps2/") + name;
+    const auto at = std::search(loose.outfits.begin(), loose.outfits.end(), before.begin(), before.end());
+    CHECK(at != loose.outfits.end());
+    if (at == loose.outfits.end()) return;
+    std::fill(std::copy(after.begin(), after.end(), at), at + static_cast<std::ptrdiff_t>(before.size()), u8{0});
+  }
+  loose.Write(install.dir);
+  CHECK(!content->LoadCharacter("ssx3/rider/zoe", "", zoe, &error));
+  std::vector<games::common::BigMember> members;
+  CHECK(games::common::ReadBigArchive(files.models, members));
+  for (const games::common::BigMember& m : members) {
+    const auto data = games::common::BigMemberData(files.models, m);
+    WriteTestFile(install.dir / "DATA/CHAR/MDLPS2" / (m.path == "body.mpf" ? "BODY.MPF" : "BOARD.MPF"), {data.begin(), data.end()});
+  }
+  CHECK(content->LoadCharacter("ssx3/rider/zoe", "", zoe, &error));
 
   // Damaged files are refused or look wrong, and no more than that.
   u32 random = 1;

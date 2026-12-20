@@ -32,12 +32,32 @@ class Archives {
 public:
   explicit Archives(std::string filesDir) : filesDir_(std::move(filesDir)) {}
 
-  // `path` is as the game writes it: "data/char/mdlps2.big|zoe_topa.mpf".
+  // `path` is as the game writes it: "data/char/mdlps2.big|zoe_topa.mpf". Modified discs also have files by themselves,
+  // as "data/char/mdlps2/zoe_topa.mpf", which the game opens as well (filesys.cpp).
   bool Read(std::string_view path, std::vector<u8>& out) {
+    std::vector<u8> packed;
     const size_t bar = path.find('|');
-    if (bar == std::string_view::npos) return false;
-    std::string archive(path.substr(0, bar));
-    std::transform(archive.begin(), archive.end(), archive.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    if (bar == std::string_view::npos ? !ReadLoose(path, packed) : !ReadMember(std::string(path.substr(0, bar)), path.substr(bar + 1), packed)) return false;
+    if (!games::common::IsRefPack(packed)) {
+      out = std::move(packed);
+      return true;
+    }
+    return games::common::RefPackDecompress(packed, out);
+  }
+
+private:
+  // Names on the disc are in capitals.
+  static std::string Capitals(std::string name) {
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(c == '\\' ? '/' : std::toupper(c)); });
+    return name;
+  }
+  bool ReadLoose(std::string_view path, std::vector<u8>& out) const {
+    // From the disc's own table, which may be damaged: nothing but a plain name within the install.
+    const bool plain = std::all_of(path.begin(), path.end(), [](char c) { return c > ' ' && c < 0x7F && c != ':'; });
+    return plain && !path.empty() && path.find("..") == std::string_view::npos && platform::ReadFile(platform::JoinPath(filesDir_, Capitals(std::string(path))), out);
+  }
+  bool ReadMember(std::string archive, std::string_view name, std::vector<u8>& out) {
+    archive = Capitals(std::move(archive));
     const auto [found, added] = open_.try_emplace(archive);
     Archive& a = found->second;
     if (added) {
@@ -47,18 +67,12 @@ public:
       }
       if (a.members.empty()) log::Warn("SSX 3: {} can't be read", archive);
     }
-    const games::common::BigMember* member = games::common::FindBigMember(a.members, path.substr(bar + 1));
+    const games::common::BigMember* member = games::common::FindBigMember(a.members, name);
     if (!member) return false;
-    std::vector<u8> packed(member->size);
-    if (!a.file.ReadAt(member->offset, packed.data(), packed.size())) return false;
-    if (!games::common::IsRefPack(packed)) {
-      out = std::move(packed);
-      return true;
-    }
-    return games::common::RefPackDecompress(packed, out);
+    out.resize(member->size);
+    return a.file.ReadAt(member->offset, out.data(), out.size());
   }
 
-private:
   struct Archive {
     platform::FileReader file;
     std::vector<games::common::BigMember> members;
