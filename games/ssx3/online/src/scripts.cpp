@@ -41,7 +41,7 @@ const ScriptCall::Argument* Find(const ScriptCall& call, u32 index) {
 }
 
 // The functions that only ask something, by the game's numbers.
-constexpr u32 kIsGameMode = 43, kHasActiveObject = 52, kRandom = 77, kIsIconEnabled = 99;
+constexpr u32 kMission = 40, kIsGameMode = 43, kHasActiveObject = 52, kRandom = 77, kIsIconEnabled = 99;
 
 // Which argument says what object a call is about; without it, it is the one whose program it is.
 u32 ObjectArgument(ScriptFunction f) {
@@ -167,6 +167,7 @@ private:
     }
     if (sharedOnly) return {};
     if (function == kIsGameMode) return Value::Bool(call.I(0, -1) == 0);  // a race
+    if (function == kMission) return Value::Int(0);  // nobody is on one, or has done it
     if (function == kIsIconEnabled) return Value::Bool(true);
     if (function == kRandom) return Value::Float((call.F(0, 0.0f) + call.F(1, 1.0f)) * 0.5f);
     if (function == kHasActiveObject) {
@@ -190,6 +191,7 @@ private:
         // Kind 1 puts an object back as it started out.
         if (call.function == ScriptFunction::MakeDead && call.I(1) != 0) scene_.shown_.erase(about);
         else show(false);
+        if (call.function == ScriptFunction::HideInstance) scene_.calls_.erase(about);  // with all that was on it
         break;
       case ScriptFunction::MakeFlag:
       case ScriptFunction::MakeParticle: show(false); break;  // only the cloth, or the particles, are drawn
@@ -247,6 +249,15 @@ void SceneScripts::Run(u32 section, std::span<const u8> file) {
       if (program == kNone || (program >> 8) >= scriptCount) continue;
       machine.Run(d.U32(scripts + size_t{program >> 8} * 4), object, false);
     }
+  }
+
+  // The mountain's challenges, each with a program for whenever something about them changes, which puts their own gates
+  // and banners out or away. They are run as each event begins (cWScriptMan::updateWorld).
+  const size_t missions = d.U32(0x24);
+  const u32 missionCount = d.U32(0x20);
+  for (u32 i = 0; i < missionCount && d.Has(missions + size_t{i} * 84, 84); ++i) {
+    const u32 program = d.U32(missions + size_t{i} * 84 + 76);
+    if (program != kNone && (program >> 8) < scriptCount) machine.Run(d.U32(scripts + size_t{program >> 8} * 4), kNone, false);
   }
 }
 

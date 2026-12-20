@@ -54,6 +54,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Challenge gates are gone from races | The red banners and gates of Conquer the Mountain's challenges stood on the courses; the game puts them away in races. |
 | Riding on the snow | Start now puts you on a board, a plain figure for now. Left stick steers, forward crouches, back brakes, hold A and let go to jump, X boosts, Back resets, Y flies around instead; on the keyboard W A S D, Space, E, R and C. Moves as SSX 3 does: held against rides recorded in the game on Snow Jam, Gravitude and Perpendiculous, 99% of steps on the snow are within 0.3 cm/s. Not tried with a real controller. |
 | SSX 3's 17 coded courses load and draw | SSX Online > Single Event, pick a map, Start. Compared with the game by eye on Snow Jam's start only; flying with a real controller or mouse not tried. |
 | Screen tint and glow | Both come from the course's painted areas, as the haze does, and fade from one area to the next at the game's speed. Compared with the game at three starts. |

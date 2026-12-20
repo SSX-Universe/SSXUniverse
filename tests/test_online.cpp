@@ -625,6 +625,29 @@ SSX_TEST(Ssx3RidersRide) {
   for (int i = 0; i < 300; ++i) lost->Step({.x = NAN, .y = 1.0f, .jump = i % 7 == 0});
 }
 
+SSX_TEST(Ssx3ChallengesPutTheirGatesAway) {
+  // A challenge whose program hides the object while nobody is on it.
+  Blob s;
+  s.bytes = TestScripts();
+  s.U32(0x38, 2);
+  s.U32(0x3C, 0x100);
+  s.U32(0x100, 0xC0);
+  s.U32(0x104, 0x110);
+  const u32 code[] = {37, Id(0), 33 | 29 << 16 | 1u << 24, 42};
+  for (size_t i = 0; i < 4; ++i) s.U32(0x120 + i * 4, code[i]);
+  s.U32(0x114, 16 + 4 * 4);
+  s.U32(0x20, 1);
+  s.U32(0x24, 0x160);
+  s.U32(0x160 + 76, 1 << 8);
+  s.Grow(0x160 + 84);
+  auto world = SmallWorld();
+  world[0].second.back().data = s.bytes;
+  const TestInstall install(TestWorld(world));
+  Course course;
+  CHECK(games::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, nullptr));
+  CHECK_EQ(course.world.parts.size(), 1u);  // only the ground
+}
+
 SSX_TEST(Ssx3PickupsStayOutOfRaces) {
   // A second program of the section's own, which lists the one standing model as something to be found.
   Blob s;
