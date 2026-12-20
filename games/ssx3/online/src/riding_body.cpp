@@ -396,11 +396,15 @@ void Riding::SteerFall(bool shaken) {
       } else if (f.anim.Ended() || slides) {
         if (speed < (slides ? 25.0f : 60.0f) * kKmh || shaken) {
           if (b_.kind == GroundKind::Hazard) {  // no place to stand up
-            if (shaken) StartReset();
+            if (shaken) {
+              StartReset();
+              PowerUp(scoring_.Recover(true));
+            }
             else if (speed < 10.0f * kKmh) stuck();
           } else {
             f.fall = Fall::Up;
             f.anim.Play(After(Anim::UpRollRight, f.way));
+            PowerUp(scoring_.Recover(shaken));
           }
         } else if (!b_.crashGround || f.anim.Ended()) {
           down(b_.crashGround);
@@ -427,6 +431,7 @@ void Riding::SteerFall(bool shaken) {
         if (shaken) {
           f.fall = Fall::Up;
           f.anim.Play(After(Anim::AirUpRollRight, f.way));
+          PowerUp(scoring_.Recover(true));
         } else {
           down(b_.crashGround);
         }
@@ -439,10 +444,16 @@ void Riding::SteerFall(bool shaken) {
       }
       break;
     case Fall::Stuck:
-      if (f.anim.Ended() || shaken) StartReset();
+      if (f.anim.Ended() || shaken) {
+        StartReset();
+        PowerUp(scoring_.Recover(shaken));
+      }
       break;
   }
 }
+
+int Riding::Who() const { return figure_ ? figure_->moves->who : 0; }
+bool Riding::GettingUp() const { return figure_ ? figure_->fall == Figure::Fall::Up : b_.upAt >= 0; }
 
 // --- Where the bones are ---
 

@@ -3,7 +3,9 @@
 #include "ssx/core/image.h"
 #include "ssx/core/math.h"
 #include "ssx/online/race.h"
+#include "ssx/online/style.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -33,8 +35,8 @@ struct HudView {
   float speed = 0.0f;                    // m/s
   float boost = 0.0f, boostComing = 0.0f;  // 0 to 1: what they have, and with what they would get for landing now
   bool backwards = false;                // riding the other way round than they like to
+  std::shared_ptr<const RideDetails> details;  // the rider's, from the game they ride in; may be null
   std::vector<std::string> lines;        // what else to say, at the bottom; UTF-8
-  float lineFade = 1.0f;                 // how much of them can be seen
 };
 
 class Hud {

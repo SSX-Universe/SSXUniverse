@@ -153,7 +153,7 @@ void Riding::Land() {
   if (closing >= 0.0f) return;
   const online::GroundPatch& on = ground_.Patch(hit.patch);
   if (on.resets) {
-    StartReset();
+    StartReset(false, true);
     return;
   }
   if (b_.control == Control::Trick) {
@@ -386,7 +386,7 @@ void Riding::GroundStep() {
     return;
   }
   if (ground_.Patch(b_.patch).resets) {
-    StartReset();
+    StartReset(false, true);
     return;
   }
   MeetWalls();
@@ -579,7 +579,7 @@ void Riding::Bump(const Hit& hit) {
 void Riding::Crash(const Hit* hit, int fall) {
   if (b_.motion == Motion::Crash || b_.control == Control::Reset) return;
   EndTrick();
-  Spoilt();
+  PowerUp(scoring_.Wipeout());
   StandStraight(rail_.stance);
   rail_.stance = Stance::None;
   CrashBody(hit, fall);
@@ -630,7 +630,7 @@ void Riding::CrashGroundStep() {
       b_.velocity = b_.velocity - hit.normal * into;
     }
     air = over > 10.0f;
-    if (ground_.Patch(hit.patch).resets) StartReset();
+    if (ground_.Patch(hit.patch).resets) StartReset(false, true);
   }
   if (air && b_.motion == Motion::Crash) {
     b_.crashGround = false;
@@ -716,6 +716,8 @@ void Riding::SteerCrash(bool pressed) {
   const bool slow = Length(b_.velocity) < 25.0f * kKmh;
   if (b_.kind == GroundKind::Hazard && b_.crashGround && (slow || shaken)) StartReset();  // no place to stand up
   else if (shaken || (b_.crashGround && slow)) b_.upAt = step_ + kGetUp;
+  else return;
+  PowerUp(scoring_.Recover(shaken));
 }
 
 // --- Steering (ai/ridercontrol.cpp, ai/rider.cpp, ai/control/) ---
@@ -771,12 +773,13 @@ void Riding::SetBoost(bool held) {
   } else if (b_.boost == 0.0f) {
     b_.boost = b_.boostBar > 0.6666667f ? 1.0f : b_.boostBar > 0.33333334f ? 0.625f : 0.25f;
   }
-  if (b_.boost > 0.0f) b_.boostBar = std::max(b_.boostBar - 0.0015067994f, 0.0f);
+  if (b_.boost > 0.0f && uber_ < 10) b_.boostBar = std::max(b_.boostBar - 0.0015067994f, 0.0f);
 }
 
 // cRider::applyJumpPop; a strength below 0 is running off an edge.
 void Riding::Jump(float strength) {
-  TookOff();
+  const bool backwards = b_.fakie != b_.goofy, wasGoofy = b_.goofy;
+  bool pipe = false;
   const float speed = Length(b_.velocity);
   const Vec3 before = b_.velocity;
   float pop = kNaturalPop * kKmh;
@@ -790,12 +793,14 @@ void Riding::Jump(float strength) {
   if (b_.slip.z < 0.0f || steep < 0.0f || b_.velocity.z < 0.0f) {
     b_.velocity = b_.velocity + normal * pop;
   } else {  // up a steep wall, such as a halfpipe's: along it rather than off it
+    pipe = true;
     const Vec3 across = Normalised(Vec3{b_.normal.x, b_.normal.y, 0.0f});
     const Vec3 slip = Normalised(Along(b_.slip, across)), direction = Normalised(Along(b_.velocity, across));
     const float blend = std::clamp(steep * slip.z / std::sin(Radians(20.0f)), 0.0f, 0.95f);
     const Vec3 up = Normalised(normal * (1.0f - blend) + slip * blend);
     b_.velocity = b_.velocity * (1.0f - blend) + direction * (blend * speed) + up * (pop * 0.5f);
   }
+  PowerUp(scoring_.TakeOff(backwards, pipe, wasGoofy));
   // Near level ground a jump doesn't slow a fast rider down.
   if (b_.normal.z > cosMax + 0.02f) {
     const Vec3 start{before.x, before.y, 0.0f}, change{b_.velocity.x - before.x, b_.velocity.y - before.y, 0.0f};
@@ -855,6 +860,7 @@ void Riding::Steer(const online::RideInput& input) {
       Vec3 place = goodPlace_, heading = goodDirection_, found;
       if (online::FindResetPlace(route_, b_.at.offset * kMetres, found, heading)) place = found * 100.0f;
       PutAt(place, heading, 200.0f);
+      PowerUp(scoring_.Reset(askedBack_, b_.boostBar));
       b_.velocity = b_.at.y * (30.0f * kKmh);
       b_.velocity.z = 0.0f;
       b_.motion = Motion::Still;
@@ -866,7 +872,7 @@ void Riding::Steer(const online::RideInput& input) {
     return;
   }
   if (input.reset) {
-    StartReset();
+    StartReset(true);
     return;
   }
   if (input.phase == online::RidePhase::Waiting && b_.control == Control::Cruise) {
@@ -882,8 +888,9 @@ void Riding::Steer(const online::RideInput& input) {
     b_.control = Control::Finish;
     stopping_ = Length(b_.velocity) > 10.0f * kKmh || b_.normal.z < 0.8f ? Stopping::Brake : Stopping::Settle;
   }
-  const bool pressed = input.jump && !jumpHeld_;
-  jumpHeld_ = input.jump;
+  if (input.phase == online::RidePhase::Finished) scoring_.Finish();
+  const bool pressed = input.boost && !boostHeld_;
+  boostHeld_ = input.boost;
   switch (b_.control) {
     case Control::Bump:  // cBumpControl::update
       if (b_.motion == Motion::Air) {
@@ -1019,9 +1026,10 @@ void Riding::FollowRoute(bool look) {
   b_.onPath = std::max(1.0f - off / (kPi * 0.5f), 0.0f);
 }
 
-void Riding::StartReset() {
+void Riding::StartReset(bool asked, bool offLimits) {
   EndTrick();
-  score_ = {};
+  if (offLimits) scoring_.OffLimits();
+  askedBack_ = asked;
   b_.control = Control::Reset;
   b_.motion = Motion::Still;
   b_.velocity = {};
@@ -1131,7 +1139,8 @@ void Riding::Show() {
   state_.crouch = b_.crouch.value;
   state_.velocity = b_.velocity * kMetres;
   state_.boost = b_.boostBar;
-  state_.boostComing = std::min(b_.boostBar + score_.power, 1.0f);
+  state_.boostComing = std::min(b_.boostBar + scoring_.Power(), 1.0f);
+  state_.details = scoring_.Show();
   state_.backwards = b_.fakie != b_.goofy;
   state_.inAir = b_.motion == Motion::Air || (b_.motion == Motion::Crash && !b_.crashGround);
   state_.onRail = b_.motion == Motion::Rail;

@@ -1,8 +1,9 @@
 // Spins, flips and grabs, and the boost they earn. Ported from the decomp's ai/control/prewindcontrol.cpp (winding up),
-// ai/control/spincontrol.cpp (turning and grabbing in the air), ai/ridercontrol.cpp (isChangeFakieAir), ai/ridermetrix.cpp
-// and ai/riderevent.cpp (what a trick is worth), with the grabs of be/all_in_one_be.cpp and be/belibrary.cpp.
+// ai/control/spincontrol.cpp (turning and grabbing in the air), ai/ridercontrol.cpp (isChangeFakieAir), ai/riderevent.cpp
+// and ai/rider.cpp (boost and ubers), with the grabs and ubers of be/all_in_one_be.cpp and be/beintbagt.cpp. What they are worth is
+// in scoring.cpp.
 //
-// Not here yet: handplants, presses, ubers, and the points themselves.
+// Not here yet: handplants and presses, and the small movements while a grab or uber is held.
 #include "animator.h"
 #include "riding.h"
 #include "riding_math.h"
@@ -60,9 +61,29 @@ int GrabOf(u8 grips) {
   constexpr std::array<i8, 16> kGrabs{-1, 0, 1, 4, 2, 5, 7, 10, 3, 6, 8, 11, 9, 12, 13, 14};
   return kGrabs[grips & 15];
 }
-constexpr std::array<float, 15> kGrabWorth{200, 200, 200, 200, 250, 300, 250, 300, 300, 250, 300, 300, 300, 300, 350};
-constexpr float kTweakWorth = 200.0f, kGrabEach = 400.0f, kTweakEach = 500.0f;  // and what holding on adds each second
-constexpr float kPower = 1.0f / 10000.0f;  // of a full bar of boost, for a point
+constexpr std::array<u8, 15> kGrabNames{4, 5, 6, 3, 7, 12, 9, 11, 17, 8, 16, 13, 10, 15, 14};  // where each is in the list of names; tweaks are 16 further on
+constexpr float kUberLasts = 20.0f;  // seconds
+constexpr int kMostUbers = 10;       // eUS_SuperUberMax
+
+// The uber a rider does from a grab: its animation from Anim::Uber on, and its name.
+struct UberTrick {
+  int anim = -1, name = 0;
+};
+UberTrick UberOf(int who, int grab, bool second) {
+  if (grab > 4 && grab != 9) return {};
+  // Which of a grab's ubers are each rider's first and second (initDefaultUberVariants); the last is for everyone else.
+  constexpr u8 kTheirs[10][6][2] = {
+      {{1, 3}, {0, 2}, {0, 2}, {1, 2}, {0, 7}, {1, 3}}, {{0, 2}, {0, 2}, {1, 3}, {0, 3}, {1, 2}, {0, 9}},
+      {{1, 3}, {1, 3}, {0, 2}, {0, 2}, {0, 8}, {1, 3}}, {{1, 2}, {0, 3}, {0, 3}, {1, 2}, {0, 2}, {1, 6}},
+      {{1, 3}, {1, 2}, {0, 2}, {1, 2}, {1, 10}, {1, 3}}, {{0, 2}, {0, 3}, {0, 2}, {0, 2}, {0, 3}, {1, 7}},
+      {{0, 2}, {0, 2}, {1, 3}, {0, 3}, {1, 2}, {0, 8}}, {{1, 3}, {1, 2}, {0, 2}, {1, 3}, {0, 9}, {0, 2}},
+      {{1, 3}, {1, 2}, {0, 3}, {1, 2}, {0, 3}, {0, 10}}, {{0, 2}, {1, 3}, {0, 3}, {1, 3}, {1, 6}, {1, 2}}};
+  constexpr std::array<int, 6> kFamily{1, 2, 3, 0, 4, 5}, kNames{47, 53, 35, 41, 65, 59}, kOrder{0, 3, 1, 4, 2, 5};
+  const size_t from = grab == 9 ? 5 : static_cast<size_t>(grab);
+  const int which = kTheirs[who >= 0 && who < 9 ? who : 9][from][second ? 1 : 0];
+  if (which >= 6) return from == 4 ? UberTrick{41 + which - 6, 71 + which - 6} : UberTrick{36 + which - 6, 76 + which - 6};
+  return {kFamily[from] * 6 + kOrder[static_cast<size_t>(which)], kNames[from] + which};
+}
 
 float Sign(float v) { return v > 0.0f ? 1.0f : v < 0.0f ? -1.0f : 0.0f; }
 
@@ -168,7 +189,6 @@ void Riding::EndTrick() {
   if (tricks_.spin > tricks_.wantSpin) tricks_.spinSpeed = -tricks_.spinSpeed;
   tricks_.flipSpeed = 0.0f;
   tricks_.doneSpin = tricks_.doneFlip = tricks_.adjustSpin = tricks_.adjustFlip = 0.0f;
-  score_.each = 0.0f;
 }
 
 // cSpinControl::initDesSpin: half a turn, or a whole flip, the way they point.
@@ -257,7 +277,7 @@ void Riding::SteerTrick(const online::RideInput& input, float adjustX, float adj
     t.mostSpin = t.spinSpeed = kMaxLateSpin;
     t.mostFlip = t.flipSpeed = kMaxLateFlip;
     t.turn = Turn::Into;
-    if (score_.power > 0.0f) score_.spin = score_.flip = 0.0f, score_.late = true;
+    scoring_.TurnLate(b_.fakie != b_.goofy);
   }
 
   if (t.turn == Turn::Into) {
@@ -306,6 +326,7 @@ void Riding::SteerTrick(const online::RideInput& input, float adjustX, float adj
     }
   }
 
+  t.pullSpin = spin, t.pullFlip = flip;
   const float skill = abilities_.spin * 0.5002591609954834f + 1.0f, stall = kStall / (abilities_.spin * 0.349495530128479f + 1.0f);
   const auto pace = [&](float now, float want, float stick, float other, float most) {
     if (want == now) return 0.0f;
@@ -333,7 +354,7 @@ void Riding::SteerTrick(const online::RideInput& input, float adjustX, float adj
   turn(adjustY, kMostForward, 0.05000609531998634f, t.adjustFlip, t.flip, t.wantFlip, t.flipSpeed, t.doneFlip);
   t.totalSpin += t.spin - startSpin;
   t.totalFlip += t.flip - startFlip;
-  Scored(t.totalSpin, t.totalFlip);
+  scoring_.Turned(t.totalSpin, t.totalFlip);
   t.tiltSide.To(t.adjustSpin / kMostAdjust, 1.0f / 6.0f);
   t.tiltFront.To(t.adjustFlip / kMostAdjust, 1.0f / 6.0f);
   if (figure_ && !grabbing && !TurningRound()) TrickBody(before, flip, spin);
@@ -394,12 +415,10 @@ bool Riding::SteerGrab(int grab, bool tweak) {
   Tricks& t = tricks_;
   const float speed = abilities_.trick * 0.29988325f + 1.0f;
   const auto play = [&](Anim first) { PlayBody(static_cast<int>(After(first, t.grab)), speed); };
-  const auto hold = [&](float worth, float each, int bit) {
-    score_.power += worth * kPower;
-    score_.each = each * kPower * kStep;
-    score_.grabs |= 1u << bit;
-    SetBodyPace(0.0f);
-  };
+  const auto uber = [&] { return UberOf(Who(), t.grab, uber_ >= kMostUbers / 2); };
+  const auto name = [&] { return kGrabNames[static_cast<size_t>(t.grab)]; };
+  // What the tweak that plays is called: the plain one, or an uber.
+  const auto tweaked = [&] { return BodyKind() == AnimKind::Uber ? uber().name : name() + 16; };
   if (t.grabbing == Grab::Reach) {
     if (grab == -1) {
       if (t.grab != -1) {
@@ -414,97 +433,109 @@ bool Riding::SteerGrab(int grab, bool tweak) {
     }
   }
   if (t.grabbing == Grab::Close && BodyPassed(1)) {
-    hold(kGrabWorth[static_cast<size_t>(t.grab)], kGrabEach, t.grab);
+    scoring_.Hold(name());
+    SetBodyPace(0.0f);
     t.grabbing = Grab::Hold;
   }
   if (t.grabbing == Grab::Hold) {
     if (grab != t.grab) {
-      score_.each = 0.0f;
+      scoring_.Release(name());
       SetBodyPace(speed);
       t.grabbing = Grab::Over;
     } else if (tweak) {
-      score_.each = 0.0f;
-      play(Anim::Tweak);
+      if (uberLeft_ > 0.0f && uber().anim >= 0) PlayBody(static_cast<int>(After(Anim::Uber, uber().anim)), speed);
+      else play(Anim::Tweak);
       t.grabbing = Grab::TweakClose;
     }
   }
   if (t.grabbing == Grab::TweakClose) {
     if (grab == t.grab && tweak && BodyPassed(1)) {
-      hold(kTweakWorth, kTweakEach, 15 + t.grab);
+      scoring_.Hold(tweaked());
+      SetBodyPace(0.0f);
       t.grabbing = Grab::TweakHold;
     } else if (BodyPassed(1) || BodyPassed(2) || BodyPassed(3)) {
-      score_.power += kTweakWorth * kPower;
-      score_.grabs |= 1u << (15 + t.grab);
+      scoring_.Hold(tweaked());
+      scoring_.Release(tweaked());
       t.grabbing = Grab::Over;
     }
   }
   if (t.grabbing == Grab::TweakHold && (grab != t.grab || !tweak)) {
-    score_.each = 0.0f;
+    scoring_.Release(tweaked());
     SetBodyPace(speed);
     t.grabbing = Grab::Over;
   }
   const AnimKind kind = BodyKind();
   if (t.grabbing == Grab::Over && (kind == AnimKind::Air || BodyPassed(3))) {
-    t.grabbing = Grab::Reach;
-    t.grab = -1;
+    if (kind == AnimKind::Uber && tweak && grab != -1 && (t.grab = grab, uber().anim >= 0)) {  // one uber after the other
+      PlayBody(static_cast<int>(After(Anim::Uber, uber().anim)), speed);
+      t.grabbing = Grab::TweakClose;
+    } else {
+      t.grabbing = Grab::Reach;
+      t.grab = -1;
+    }
   }
-  return kind == AnimKind::Grab || kind == AnimKind::Tweak;
+  return kind == AnimKind::Grab || kind == AnimKind::Tweak || kind == AnimKind::Uber;
 }
 
 // Whether a hand holds the board, or is on its way: no way to land.
 bool Riding::HandsFull() const {
   const AnimKind kind = BodyKind();
-  return !BodyPassed(2) && (kind == AnimKind::Tweak || (kind == AnimKind::Grab && BodyPassed(0)));
+  return !BodyPassed(2) && (kind == AnimKind::Tweak || kind == AnimKind::Uber || (kind == AnimKind::Grab && BodyPassed(0)));
 }
 
-// --- What tricks are worth (cRiderMetrix) ---
+// --- What tricks earn ---
 
-// How far they have turned since the trick began.
-void Riding::Scored(float spin, float flip) {
-  constexpr float kSpinWorth = 500.0f * kPower / kPi, kFlipWorth = 900.0f * kPower / kPi;
-  score_.power += (std::abs(spin) - std::abs(score_.spin)) * kSpinWorth + (std::abs(flip) - std::abs(score_.flip)) * kFlipWorth;
-  score_.power = std::max(score_.power, 0.0f);
-  score_.spin = spin;
-  score_.flip = flip;
-}
-
-// earnNameAndPoints: the trick so far goes into the boost bar, less of it if it was done lately.
-void Riding::Earn() {
-  if (score_.power * 10000.0f + 5.0f < 10.0f) return;
-  int repeats = 0;
-  if (!score_.late && !score_.rail && rail_.stance == Stance::None) {
-    const auto halves = [](float turned) { return static_cast<u64>(static_cast<u8>(static_cast<i8>(std::round(turned / kPi)))); };
-    const u64 trick = halves(score_.spin) << 48 | halves(score_.flip) << 40 | u64{score_.fakie} << 39 | u64{b_.fakie != b_.goofy} << 38 | score_.grabs | u64{1} << 63;
-    repeats = static_cast<int>(std::count(lately_.begin(), lately_.end(), trick));
-    lately_[nextLately_++ % lately_.size()] = trick;
+// cRider::flagEventBoostPowerUp: a bar that becomes full gives a while to do ubers in.
+void Riding::PowerUp(float amount) {
+  if (amount == 0.0f) return;
+  b_.boostBar = std::clamp(b_.boostBar + amount, 0.0f, 1.0f);
+  if (b_.boostBar == 1.0f && amount > 0.0f) {
+    uber_ = std::max(uber_, 1);
+    if (uber_ < kMostUbers) uberLeft_ = std::max(uberLeft_, kUberLasts);
+  } else if (amount < 0.0f && uber_ < kMostUbers) {
+    uberLeft_ = 0.0f;
   }
-  b_.boostBar = std::clamp(b_.boostBar + score_.power / static_cast<float>(repeats + 1), 0.0f, 1.0f);
 }
 
-// evLand: on a rail if it has a way of sliding.
+// cRider::flagEventLand: every uber they land lights another letter; with all of them boost doesn't run out for a minute.
 void Riding::Landed(Stance stance) {
-  if (stance != Stance::None && score_.power > 0.0f) score_.power += 0.13f;
-  Earn();
-  score_ = {.rail = stance != Stance::None, .fakie = b_.fakie != b_.goofy};
+  const int before = scoring_.Ubers();
+  const bool pipe = stance == Stance::None && b_.normal.z < 0.7f;
+  const float earned = scoring_.Land(b_.fakie != b_.goofy, pipe, static_cast<int>(stance), b_.goofy);
+  if (const int landed = scoring_.Ubers() - before; landed > 0 && uber_ < kMostUbers) {
+    uber_ = std::min(uber_ + landed, kMostUbers);
+    if (uber_ == kMostUbers) uberLeft_ = 60.0f;
+  }
+  PowerUp(earned);
 }
 
-void Riding::TookOff() {
-  Earn();
-  score_ = {.fakie = b_.fakie != b_.goofy};
-}
-
-// evWipeout
-void Riding::Spoilt() {
-  if (score_.power * 10000.0f + 5.0f >= 10.0f) b_.boostBar = std::max(b_.boostBar - 0.25f, 0.0f);
-  score_ = {};
-}
-
-// cRiderMetrix::update and the bar's part of cRider::updateSplit: holding on and sliding along add up, and the bar leaks.
+// cRider::updateBoost, cRiderMetrix::update: the bar leaks, time for ubers passes, and what goes on adds up.
 void Riding::CountBoost() {
   constexpr float kLeak = 0.005f;
-  score_.power += score_.each;
-  if (score_.rail && b_.motion == Motion::Rail) score_.power += Length(b_.velocity) * kStep * 0.5f * kPower;
-  if (b_.control != Control::Gate) b_.boostBar = std::max(b_.boostBar - kLeak * kStep, 0.0f);
+  if (uberLeft_ > 0.0f && !(b_.motion == Motion::Air && uberLeft_ <= kStep)) uberLeft_ = std::max(uberLeft_ - kStep, 0.0f);
+  if (uber_ == kMostUbers) {
+    b_.boostBar = 1.0f;
+    if (uberLeft_ == 0.0f) uber_ = kMostUbers / 2, uberLeft_ = kUberLasts;
+  } else if (b_.control != Control::Gate) {
+    b_.boostBar = std::max(b_.boostBar - kLeak * kStep, 0.0f);
+  }
+  const Tricks& t = tricks_;
+  const auto sign = [](float v) { return v > 0.0f ? 1.0f : v < 0.0f ? -1.0f : 0.0f; };
+  Scoring::Now now{.speed = Length(b_.velocity), .upsideDown = Root().z.z < 0.0f, .onGround = b_.motion == Motion::Ground, .windingUp = b_.control == Control::WindUp};
+  if (b_.control == Control::Crash && !GettingUp()) now.recovered = b_.recovered;
+  if (b_.control == Control::Trick && (t.spin != 0.0f || t.flip != 0.0f)) {
+    now.turning = true;
+    now.turnWay = std::atan2(sign(t.flip), sign(t.spin));
+    now.pulling = t.pullSpin != 0.0f || t.pullFlip != 0.0f;
+    now.stickWay = std::atan2(t.pullFlip, t.pullSpin);
+    now.inverted = std::max(std::abs(std::remainder(t.flip, kFull)) / kPi - 0.5f, 0.0f) * 2.0f;
+    const float side = std::abs(std::remainder(t.spin, kFull)) * 2.0f / kPi;
+    now.offAxis = std::max((side > 1.0f ? 2.0f - side : side) - 0.25f, 0.0f) / 0.75f;
+  }
+  now.boost = b_.boostBar;
+  now.uber = uber_;
+  now.uberLeft = uberLeft_;
+  scoring_.Step(now);
 }
 
 }  // namespace ssx::games::ssx3

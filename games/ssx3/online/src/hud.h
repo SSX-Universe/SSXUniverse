@@ -13,6 +13,7 @@ struct HudFiles {
   std::span<const u8> textures;  // DATA/UI/OV_1.SSH
   std::span<const u8> hudFont;   // DATA/FONTS/HUDFONT.SFN
   std::span<const u8> textFont;  // DATA/FONTS/FEFONT.SFN
+  std::span<const u8> effects;   // DATA/TEXTURES/PARTICLE.SSH, for a glow; it does without
 };
 
 // SSX 3's race HUD; `exactTimes` shows thousandths of a second. Null (with `error`) if the files are damaged.

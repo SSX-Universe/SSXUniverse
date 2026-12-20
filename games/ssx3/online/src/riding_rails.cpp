@@ -347,7 +347,7 @@ void Riding::TurnOnRail(bool left) {
     case Stance::Back: to(left ? Stance::Riding : Stance::Fakie, Anim::BackToRegular, !left, left ? 0.0f : kPi); break;
     case Stance::None: break;
   }
-  Scored(rail_.turned, 0.0f);
+  scoring_.TurnedOnRail(rail_.turned, static_cast<int>(rail_.stance));
 }
 
 }  // namespace ssx::games::ssx3

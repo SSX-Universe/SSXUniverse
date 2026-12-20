@@ -25,6 +25,13 @@ struct RideInput {
   RidePhase phase = RidePhase::Riding;
 };
 
+// What else a game keeps about a rider, such as their points: only that game's own parts look into it.
+class RideDetails {
+public:
+  virtual ~RideDetails() = default;
+  virtual const char* GameId() const = 0;
+};
+
 // How a rider is right now: all that is needed to draw them.
 struct RiderState {
   std::vector<float> shapes;     // how much of each of their figure's shapes
@@ -40,6 +47,7 @@ struct RiderState {
   float boostComing = 0.0f;  // and how full it would be if what they are doing paid off now
   bool backwards = false;    // riding the other way round than they like to
   float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course
+  std::shared_ptr<const RideDetails> details;  // may be null
   CameraView camera;
 };
 
@@ -51,7 +59,7 @@ public:
   virtual const RiderState& State() const = 0;
 };
 
-// How a game plays: for now its riding; tricks, scoring and what is on the screen later. One implementation per game, in
+// How a game plays: its riding, tricks and scoring. One implementation per game, in
 // games/<title>/online/. It sees a course only through this engine's types.
 class Style {
 public:

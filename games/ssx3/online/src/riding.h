@@ -4,9 +4,10 @@
 // each part in riding.cpp. In here the units are the game's own, centimetres and 60ths of a second, so that every number
 // can be held against the original; what State() gives is in the online engine's.
 //
-// Not here yet: hitting each other, handplants, presses, grinds and ubers, boards that come off in a crash. A rider without a
+// Not here yet: hitting each other, handplants, presses and grinds, boards that come off in a crash. A rider without a
 // figure has no animations, which time landings, bumps, crashes and grabs in the game; then those last about as long as
 // they do there, and nobody grabs.
+#include "scoring.h"
 #include "ssx/online/style.h"
 
 #include <array>
@@ -87,7 +88,7 @@ public:
     int groundedAt = -500, leftGroundAt = -500;  // steps
     int bumpEnds = 0;
     // A crash: whether it is on the ground, when it began and when the rider is up again (-1 for not yet), how much of
-    // it has been shaken off by pressing jump, and how far round they have tumbled.
+    // it has been shaken off by pressing boost, and how far round they have tumbled.
     bool crashGround = false;
     int crashedAt = 0, upAt = -1;
     float recovered = 0.0f, tumble = 0.0f;
@@ -113,7 +114,8 @@ private:
   void PutAt(Vec3 place, Vec3 direction, float height);
   void UpdateTopSpeed();
   void Steer(const online::RideInput& input);
-  void StartReset();
+  // `asked` by the player; `offLimits` for having ridden where nobody may.
+  void StartReset(bool asked = false, bool offLimits = false);
   // On rails (riding_rails.cpp).
   struct Board {
     Vec3 place, along, up, side;  // its middle, and towards its nose, off its top and to one side
@@ -150,6 +152,7 @@ private:
     float spinSpeed = 0.0f, flipSpeed = 0.0f, mostSpin = 4.4996614f, mostFlip = 4.4996614f;  // a second
     float tipped = 0.0f;  // how far the axis of a flip is tipped over, 0 to 1
     float spinHeld = 0.0f, flipHeld = 0.0f, letGo = 0.0f;  // seconds
+    float pullSpin = 0.0f, pullFlip = 0.0f;                // what the stick asks for
     bool partly = false;
     Grab grabbing = Grab::Reach;
     int grab = -1;
@@ -168,18 +171,8 @@ private:
   void TrickBody(Tricks::Turn before, float flip, float spin);
   bool SteerGrab(int grab, bool tweak);
   bool HandsFull() const;
-  struct Score {
-    float power = 0.0f;              // what the trick is worth so far, in parts of a full boost bar
-    float spin = 0.0f, flip = 0.0f;  // radians
-    float each = 0.0f;               // what holding on adds in each step
-    bool late = false, rail = false, fakie = false;
-    u32 grabs = 0;
-  };
-  void Scored(float spin, float flip);
-  void Earn();
+  void PowerUp(float amount);
   void Landed(Stance stance);
-  void TookOff();
-  void Spoilt();
   void CountBoost();
   void SteerGate(float push, bool open);
   void SteerFinish();
@@ -238,6 +231,8 @@ private:
   void FallLanded(Vec3 velocity);
   bool SlidesDown() const;
   void SteerFall(bool shaken);
+  int Who() const;          // the game's number for the rider
+  bool GettingUp() const;  // from a crash, so that there is nothing more to shake off
   ssx3::Pose Leaning() const;
   void BlowLoose();
   void NewStep();
@@ -285,9 +280,9 @@ private:
     Slider reach{1.0f, 1.0f, 0.0f};  // how far from a rail counts: hardly, for who has just left one
   } rail_;
   Tricks tricks_;
-  Score score_;
-  std::array<u64, 10> lately_{};  // the last tricks
-  size_t nextLately_ = 0;
+  Scoring scoring_;
+  int uber_ = 0;           // how far they are with ubers: 0 for never a full bar, then one more than they landed, up to 10
+  float uberLeft_ = 0.0f;  // seconds in which a tweak is an uber
   // At the start gate (cGateControl): how far forward they lean, how long they have kept still, how far they rocked.
   struct Gate {
     float lean = 0.0f, still = 0.0f, least = 0.0f, most = 0.0f, speed = 0.0f;
@@ -298,13 +293,13 @@ private:
   Vec3 goodPlace_, goodDirection_, nextPlace_, nextDirection_;
   int goodAt_ = 0;
   float resetPart_ = 0.0f;
-  bool putBack_ = false;
+  bool putBack_ = false, askedBack_ = false;
   Vec3 look_;  // which way the camera looks
   bool snapCamera_ = true;
   const Balls* pose_ = nullptr;
   std::array<online::Ball, 10> balls_;  // the body, in metres
   online::Ball around_;
-  bool jumpHeld_ = false;
+  bool boostHeld_ = false;
   online::RiderState state_;
   std::unique_ptr<Figure> figure_;
 };

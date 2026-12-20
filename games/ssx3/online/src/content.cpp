@@ -1365,7 +1365,9 @@ public:
       return nullptr;
     }
     const bool exact = std::any_of(options_.begin(), options_.end(), [](const auto& o) { return o.first == "time_milliseconds" && (o.second == "true" || o.second == "1"); });
-    return MakeHud({files[0], files[1], files[2], files[3]}, exact, error);
+    std::vector<u8> effects;
+    (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/TEXTURES/PARTICLE.SSH"), effects);
+    return MakeHud({files[0], files[1], files[2], files[3], effects}, exact, error);
   }
 
 private:

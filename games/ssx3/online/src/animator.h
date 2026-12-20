@@ -50,6 +50,7 @@ enum class Anim : u16 {
   OutOfAir, SwitchInAir, LandSpinLeft, LandSpinRight,
   TiltedFront, TiltedBack, OnFeetBack, OnFeetFront, OnFeetCart,  // landings that go wrong
   Grab, GrabLast = Grab + 14, Tweak, TweakLast = Tweak + 14,     // by the buttons that make them
+  Uber, UberLast = Uber + 45,  // in the order of the game's numbers for them: indy, method, mute, stalefish, nose and tail grab, six each, then five tails and five noses
   // Hair, loose tops and loose trousers: still, and as they are blown up, down, left, right, forwards and back.
   HairStill, HairUp, HairDown, HairLeft, HairRight, HairFront, HairBack,
   TopStill, TopUp, TopDown, TopLeft, TopRight, TopFront, TopBack,
@@ -64,7 +65,7 @@ constexpr int Between(Anim first, Anim anim) { return static_cast<int>(anim) - s
 // The ways of spinning and flipping: FS and BS are turning the front and the back to the way ahead first.
 enum class Way : u8 { SpinFront, RodeoFront, FlipBack, RodeoBack, MistyFront, FlipFront, MistyBack, SpinBack };
 
-enum class AnimKind : u8 { None, Rail, RailSpin, OutOfAir, Adjust, Grab, Tweak, Cruise, Bobble, Bump, Land, WindUp, IntoAir, Air, Hit, Roll, Slide, GetUp, Stuck, Loose };
+enum class AnimKind : u8 { None, Rail, RailSpin, OutOfAir, Adjust, Grab, Tweak, Uber, Cruise, Bobble, Bump, Land, WindUp, IntoAir, Air, Hit, Roll, Slide, GetUp, Stuck, Loose };
 AnimKind KindOf(Anim anim);
 
 // What an animation is played by besides time: how the rider leans, brakes and balances on a rail, -1 for the heels to 1 for
@@ -161,13 +162,14 @@ public:
     bool worn = false;
   };
 
-  RiderMoves(Clips clips, Skeleton skeleton, float size, bool goofy);
+  RiderMoves(Clips clips, Skeleton skeleton, float size, bool goofy, int who = 0);
   const char* GameId() const override { return "ssx3"; }
 
   Clips clips;
   Skeleton skeleton;
   float size = 1.0f;   // 1 being the game's usual
   bool goofy = false;  // rides with the right foot in front
+  int who = 0;         // the game's number for the rider, by which they have their own ubers
   std::array<std::vector<i32>, static_cast<size_t>(Anim::Count)> clipsOf;  // what each animation can be played by
   std::array<i32, 5> cruise{}, crouch{}, fast{}, ice{}, crouchIce{};  // on the heels, a little, upright, on the toes a little, on them
   std::array<i32, 3> crouchSlow{}, air{}, airCrouch{}, brake{};

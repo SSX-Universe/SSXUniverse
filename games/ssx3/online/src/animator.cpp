@@ -70,6 +70,13 @@ constexpr std::array<const char*, static_cast<size_t>(Anim::Count)> kNames{
     "G_STALEMASKY", "G_SEATBELT", "G_CHICKEN_SALAD", "G_SPAGHETTI", "G_SHIFTY",
     "TW_METHOD", "TW_MUTE", "TW_STALEFISH", "TW_INDY", "TW_NOSE_GRAB", "TW_MELANCHOLY", "TW_STIFFY", "TW_LEIN", "TW_SWISS_CHEESE",
     "TW_TAIL_GRAB", "TW_STALEMASKY", "TW_SEATBELT", "TW_CHICKEN_SALAD", "TW_SPAGHETTI", "TW_SHIFTY",
+    "UBER_INDY_1_L1", "UBER_INDY_1_L2", "UBER_INDY_1_L3", "UBER_INDY_2_L1", "UBER_INDY_2_L2", "UBER_INDY_2_L3", "UBER_METHOD_1_L1",
+    "UBER_METHOD_1_L2", "UBER_METHOD_1_L3", "UBER_METHOD_2_L1", "UBER_METHOD_2_L2", "UBER_METHOD_2_L3", "UBER_MUTE_1_L1", "UBER_MUTE_1_L2",
+    "UBER_MUTE_1_L3", "UBER_MUTE_2_L1", "UBER_MUTE_2_L2", "UBER_MUTE_2_L3", "UBER_STALEFISH_1_L1", "UBER_STALEFISH_1_L2", "UBER_STALEFISH_1_L3",
+    "UBER_STALEFISH_2_L1", "UBER_STALEFISH_2_L2", "UBER_STALEFISH_2_L3", "UBER_NOSEGRAB_1_L1", "UBER_NOSEGRAB_1_L2", "UBER_NOSEGRAB_1_L3",
+    "UBER_NOSEGRAB_2_L1", "UBER_NOSEGRAB_2_L2", "UBER_NOSEGRAB_2_L3", "UBER_TAILGRAB_1_L1", "UBER_TAILGRAB_1_L2", "UBER_TAILGRAB_1_L3",
+    "UBER_TAILGRAB_2_L1", "UBER_TAILGRAB_2_L2", "UBER_TAILGRAB_2_L3", "UBER_TAIL_MAC", "UBER_TAIL_GROMMET", "UBER_TAIL_ELISE", "UBER_TAIL_KAORI",
+    "UBER_TAIL_PSYMON", "UBER_NOSE_DEITER", "UBER_NOSE_MOBY", "UBER_NOSE_AERIEL", "UBER_NOSE_ROCO", "UBER_NOSE_ZOE",
     "SH_STOP_CYC", "SH_UP_CYC", "SH_DOWN_CYC", "SH_LEFT_CYC", "SH_RIGHT_CYC", "SH_FWD_CYC", "SH_BWD_CYC",
     "ST_STOP_CYC", "ST_UP_CYC", "ST_DOWN_CYC", "ST_LEFT_CYC", "ST_RIGHT_CYC", "ST_FWD_CYC", "ST_BWD_CYC",
     "SL_STOP_CYC", "SL_UP_CYC", "SL_DOWN_CYC", "SL_LEFT_CYC", "SL_RIGHT_CYC", "SL_FWD_CYC", "SL_BWD_CYC",
@@ -89,6 +96,7 @@ struct Attributes {
 // Those on rails and in tricks.
 Attributes TrickOf(Anim a) {
   using enum Anim;
+  if (a >= Uber) return {AnimKind::Uber, Goes::Once, 0.23f, Air};
   if (a >= Tweak) return {AnimKind::Tweak, Goes::Once, 0.23f, Air};
   if (a >= Grab) return {AnimKind::Grab, Goes::Once, 0.23f, Air};
   if (a >= TiltedFront) return {AnimKind::Hit, Goes::Once, 0.1f};
@@ -478,8 +486,8 @@ void Animator::Blend() {
 
 // --- What a rider brings ---
 
-RiderMoves::RiderMoves(Clips clipsIn, Skeleton skeletonIn, float sizeIn, bool goofyIn)
-    : clips(std::move(clipsIn)), skeleton(std::move(skeletonIn)), size(sizeIn), goofy(goofyIn) {
+RiderMoves::RiderMoves(Clips clipsIn, Skeleton skeletonIn, float sizeIn, bool goofyIn, int whoIn)
+    : clips(std::move(clipsIn)), skeleton(std::move(skeletonIn)), size(sizeIn), goofy(goofyIn), who(whoIn) {
   const auto find = [&](const char* name) {
     const i32 clip = clips.Find(name);
     if (clip < 0) log::Warn("SSX 3 has no animation {}", name);

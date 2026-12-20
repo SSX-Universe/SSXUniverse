@@ -70,7 +70,7 @@ private:
   void Ride(float dt);
   void StartRace();
   bool Scripted(std::string_view what) const;
-  void DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines, float lineFade);
+  void DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines);
   void DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
   const online::CameraView& View() const { return fixedView_ ? *fixedView_ : flying_ ? camera_.View() : shown_.camera; }
 
@@ -120,8 +120,6 @@ private:
   std::vector<online::HudQuad> hudQuads_;
 
   State state_ = State::Loading;
-  std::string courseName_;
-  float shownFor_ = 0.0f;  // seconds since the course appeared
   bool leave_ = false;
   std::array<bool, static_cast<size_t>(platform::Key::Count)> keys_{};
   std::vector<Pad> pads_;

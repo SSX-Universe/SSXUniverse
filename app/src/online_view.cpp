@@ -12,7 +12,6 @@ namespace {
 
 constexpr float kDeadZone = 0.15f;
 constexpr float kLookPerPixel = 0.0025f;  // radians
-constexpr float kHintSeconds = 8.0f;
 constexpr double kCountdown = 3.0;       // seconds that are counted
 constexpr double kBeforeCountdown = 1.5;  // and to look around before that
 constexpr double kGoShows = 1.0;
@@ -274,7 +273,6 @@ OnlineView::State OnlineView::Update(float dt) {
     if (loader_.joinable()) loader_.join();
     if (ok_ && renderer_.SetCourse(course_)) {
       state_ = State::Showing;
-      courseName_ = course_.name;
       camera_.LookFrom(course_.start, course_.startDirection, course_.world);
       if (style_ && ground_.Count() > 0) {
         figure_ = hasCharacter_ ? renderer_.AddFigure(character_.figure) : -1;
@@ -297,7 +295,6 @@ OnlineView::State OnlineView::Update(float dt) {
     character_ = {};
   }
   if (state_ == State::Showing) {
-    shownFor_ += dt;
     if (!rider_) flying_ = true;
     if (again_ && race_ && race_->Phase() == online::RidePhase::Finished && race_->Clock() - race_->Time() > 1.0) StartRace();
     again_ = false;
@@ -312,37 +309,20 @@ OnlineView::State OnlineView::Update(float dt) {
 }
 
 void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) {
-  const float s = size.y / 1080.0f;
-  const auto line = [&](render::FontId font, float px, float y, const std::string& text, float alpha) {
-    const Vec2 at(64.0f * s, y * s);
-    const float room = size.x - 2.0f * at.x, width = canvas.MeasureText(font, px * s, text);
-    if (width > room && room > 0.0f) px *= room / width;  // a narrow picture
-    canvas.DrawTextBaseline(font, px * s, at + Vec2(2.0f * s, 2.0f * s), Color(0, 0, 0, 0.6f * alpha), text);
-    canvas.DrawTextBaseline(font, px * s, at, Color(1, 1, 1, alpha), text);
-  };
   if (state_ != State::Showing) return;
   if (!flying_ && !fixedView_ && shown_.fade > 0.0f) canvas.FillRect(Rect(0, 0, size.x, size.y), Color(1, 1, 1, shown_.fade));
-  const float alpha = std::clamp(kHintSeconds - shownFor_, 0.0f, 1.0f);
   const bool pad = !pads_.empty(), racing = !flying_ && !fixedView_ && race_;
-  std::vector<std::string> hints{
-      courseName_,
-      pad ? "Left stick steers \xC2\xB7 hold and let go A to jump \xC2\xB7 X boosts" : "W A S D steers \xC2\xB7 hold and let go Space to jump \xC2\xB7 E boosts",
-      pad ? "D-pad spins and flips in the air \xC2\xB7 shoulders and triggers grab" : "Arrows spin and flip in the air \xC2\xB7 I K O L grab",
-      pad ? "Land on rails to slide \xC2\xB7 Back resets \xC2\xB7 Y flies around" : "Land on rails to slide \xC2\xB7 R resets \xC2\xB7 C flies around"};
   if (racing && hud_) {
-    const bool finished = race_->Phase() == online::RidePhase::Finished;
-    if (finished) hints = {pad ? "A to race again  \xC2\xB7  Start to leave" : "Enter to race again  \xC2\xB7  Esc to leave"};
-    DrawHud(canvas, size, hints, finished ? 1.0f : alpha);
-    return;
+    std::vector<std::string> lines;
+    if (race_->Phase() == online::RidePhase::Finished) lines = {pad ? "A to race again  \xC2\xB7  Start to leave" : "Enter to race again  \xC2\xB7  Esc to leave"};
+    DrawHud(canvas, size, std::move(lines));
+  } else if (racing) {
+    DrawRace(canvas, theme, size);
   }
-  if (racing) DrawRace(canvas, theme, size);
-  if (alpha <= 0.0f) return;
-  line(theme.fontBold, 56, 865, hints[0], alpha);
-  for (size_t i = 1; i < hints.size(); ++i) line(theme.fontSemiBold, 30, 870.0f + 40.0f * static_cast<float>(i), hints[i], alpha);
 }
 
 // The race as the game itself shows it.
-void OnlineView::DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines, float lineFade) {
+void OnlineView::DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines) {
   if (hudImages_.empty()) {
     for (const Image& picture : hud_->Pictures()) hudImages_.push_back(render::MakeCanvasImage(device_, picture));
   }
@@ -361,8 +341,8 @@ void OnlineView::DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::str
   view.boost = shown_.boost;
   view.boostComing = shown_.boostComing;
   view.backwards = shown_.backwards;
+  view.details = shown_.details;
   view.lines = std::move(lines);
-  view.lineFade = lineFade;
   hudQuads_.clear();
   hud_->Draw(view, hudQuads_);
   for (const online::HudQuad& q : hudQuads_) {

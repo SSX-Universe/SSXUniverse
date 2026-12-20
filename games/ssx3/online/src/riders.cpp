@@ -122,7 +122,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, online::Charac
   if (!clips.Open(std::move(motion), &why)) return fail(why);
   const Build build = BuildOf(filesDir, who->id);
   out.figure = std::move(model.figure);
-  out.moves = std::make_shared<RiderMoves>(std::move(clips), std::move(model.skeleton), build.size, build.goofy);
+  out.moves = std::make_shared<RiderMoves>(std::move(clips), std::move(model.skeleton), build.size, build.goofy, who->id);
   return online::ValidFigure(out.figure, error);
 }
 

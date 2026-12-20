@@ -1,5 +1,6 @@
 // SSX Online: the course type, its renderer on the Null backend (which asserts on RHI misuse), the free camera, and
 // SSX 3's content reader on a small world made up here.
+#include "scoring.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/ssx3/online/content.h"
@@ -861,7 +862,9 @@ std::vector<u8> TestSheet() {
 std::vector<u8> TestLayout(size_t leaveOut) {
   const char* const names[] = {"go", "nm1w", "nm2w", "nm3w", "Sphere", "fini", "switch", "radarline", "radar1P ply", "chkstart", "Empty Coil Top", "Empty Coil Mid Stacker",
                                "Empty Coil Bottom", "Empty Stem BG Top", "Empty Stem BG Mid Stacker", "Empty Stem BG Bottom", "White Coil Top", "White Coil Mid Stacker",
-                               "White Coil Bottom", "White Stem Fill Top", "White Stem Fill Mid Stacker", "White Stem Fill Bottom"};
+                               "White Coil Bottom", "White Stem Fill Top", "White Stem Fill Mid Stacker", "White Stem Fill Bottom",
+                               "White Stem BG Top", "White Stem BG Mid Stacker", "White Stem BG Bottom", "ubercharbkgd", "ptstar", "cc_bg", "cc_25", "cc_50", "cc_75", "cc_100",
+                               "Wipeout Bar Cap", "Wipeout Bar Mid", "square NML", "bsl1", "bsr1", "stylebonus", "monster trick", "Off Limits"};
   Blob l(0x18);
   l.U32(0x10, 0x14);
   u32 count = 0;
@@ -880,6 +883,87 @@ std::vector<u8> TestLayout(size_t leaveOut) {
   }
   l.U32(0x14, count);
   return l.bytes;
+}
+
+SSX_TEST(Ssx3TricksHaveNamesAndPoints) {
+  using games::ssx3::Effect;
+  using games::ssx3::Scoring;
+  constexpr float kTurn = 2.0f * 3.14159265f;
+  const auto has = [](const Scoring& s, Effect::Kind kind) -> const Effect* {
+    static std::shared_ptr<const games::ssx3::RideShow> show;
+    show = s.Show();
+    for (const Effect& e : show->effects) {
+      if (e.kind == kind) return &e;
+    }
+    return nullptr;
+  };
+  const auto wait = [](Scoring& s, int steps, Scoring::Now now) {
+    for (int i = 0; i < steps; ++i) s.Step(now);
+  };
+  // A whole spin: a thousand points, shown as it is done and theirs once landed.
+  Scoring s;
+  s.TakeOff(false, false, false);
+  s.Turned(kTurn, 0.0f);
+  wait(s, 10, {});
+  CHECK(has(s, Effect::Kind::TrickPoints) && has(s, Effect::Kind::TrickPoints)->data == 1 && s.Total() == 0);
+  CHECK(Near(s.Land(false, false, 0, false), 0.1f, 1e-4f));
+  CHECK_EQ(s.Last().Text(), std::string("BS 360"));
+  CHECK_EQ(s.Total(), 1000);
+  // The same again is worth half, and makes a chain, which is theirs after a while on the ground.
+  s.TakeOff(false, false, false);
+  s.Turned(kTurn, 0.0f);
+  CHECK(Near(s.Land(false, false, 0, false), 0.05f, 1e-4f));
+  CHECK_EQ(s.Total(), 1500);
+  CHECK(has(s, Effect::Kind::ComboPoints) && has(s, Effect::Kind::ComboPoints)->data == 2);
+  wait(s, 60, {.onGround = true});
+  CHECK_EQ(s.Total(), 1500);
+  wait(s, 60, {.onGround = true});
+  CHECK_EQ(s.Total(), 1500 + 550 + 300);
+  CHECK(!has(s, Effect::Kind::ComboPoints) && has(s, Effect::Kind::EarnCombo));
+  // Grabs are named after the turn, and late ones after that; a short slide is a bonk.
+  s.TakeOff(true, false, false);
+  s.Turned(0.0f, kTurn);
+  s.Hold(4);
+  s.Release(4);
+  s.Hold(7);
+  s.Release(7);
+  s.Land(false, false, 1, false);
+  CHECK(s.Last().takeoff == 1 && s.Last().grab == 4 && s.Last().lateGrab == 7 && s.Last().toLate && s.Last().land == 3);
+  wait(s, 1, {.speed = 2400.0f});
+  s.TurnedOnRail(0.0f, 1);
+  s.TakeOff(false, false, false);
+  CHECK(s.Last().rail == 5);
+  // Long in the air pays more; ubers are counted once landed; a crash loses it all and some boost.
+  wait(s, 60 * 6 + 5, {});
+  CHECK(has(s, Effect::Kind::BigAir) && has(s, Effect::Kind::BonusPoints));
+  s.Hold(games::ssx3::kFirstUber);
+  wait(s, 5, {.uber = 1, .uberLeft = 10.0f});
+  CHECK(has(s, Effect::Kind::AirUber) && has(s, Effect::Kind::UberState) && s.Show()->uberGlow >= 0.0f);
+  s.Release(games::ssx3::kFirstUber);
+  CHECK_EQ(s.Ubers(), 0);
+  Scoring crashed = s;
+  s.Land(false, false, 0, false);
+  CHECK_EQ(s.Ubers(), 1);
+  const int before = crashed.Total();
+  CHECK(Near(crashed.Wipeout(), -0.25f, 1e-6f) && crashed.Total() == before && crashed.Power() == 0.0f);
+  CHECK(has(crashed, Effect::Kind::LosePoints) && has(crashed, Effect::Kind::LoseBonus) && !has(crashed, Effect::Kind::BigAir));
+  CHECK(crashed.Recover(false) == 0.0f && crashed.Recover(true) == 0.1f);
+  // Nothing is earned past the finish, and no turn is too much to name.
+  s.Finish();
+  const int total = s.Total();
+  for (int i = -40; i <= 40; ++i) {
+    for (int k = -12; k <= 12; ++k) {
+      Scoring odd;
+      odd.TakeOff(i % 2 == 0, k % 2 == 0, true);
+      odd.Turned(static_cast<float>(i) * 0.5f * kTurn, static_cast<float>(k) * kTurn);
+      odd.Land(k % 3 == 0, k % 2 == 0, 0, true);
+      CHECK((i == 0 && k == 0) || !odd.Last().Text().empty());
+    }
+  }
+  s.TakeOff(false, false, false);
+  s.Turned(kTurn, 0.0f);
+  s.Land(false, false, 0, false);
+  CHECK_EQ(s.Total(), total);
 }
 
 SSX_TEST(Ssx3RacesShowTheirOwnHud) {
@@ -933,6 +1017,20 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
   CHECK(middle(-4.0) == 0 && middle(-2.5) == 1 && middle(0.5) == 1 && middle(5.0) == 0);
   draw({.phase = RidePhase::Finished, .time = 3600.5, .best = 3600.5, .bestNow = true, .lines = {"A \xC2\xB7 B", "\xC2"}});
   draw({.boost = 7.0f, .boostComing = -3.0f, .lines = {""}});
+  // Whatever there is to say of a trick, at any moment of it.
+  for (u8 kind = 0; kind < static_cast<u8>(games::ssx3::Effect::Kind::None); ++kind) {
+    for (const float at : {0.0f, 0.1f, 0.5f, 0.99f, 1.0f}) {
+      auto show = std::make_shared<games::ssx3::RideShow>();
+      for (const int number : {1, 2, 12}) {
+        show->effects.push_back({.kind = static_cast<games::ssx3::Effect::Kind>(kind), .lasts = 1.0f, .age = at, .number = number * 100, .data = number, .more = number % 5,
+                                 .text = std::string(static_cast<size_t>(number) * 9, 'A') + " A " + std::string(60, 'A')});
+      }
+      show->uberGlow = at * 2.0f, show->uberSpin = at, show->levelUp = at;
+      HudView v = racing;
+      v.details = show;
+      CHECK(draw(v).size() >= draw(racing).size());
+    }
+  }
 
   install.Write("DATA/UI/OV.LUI", TestLayout(5));
   CHECK(!content->LoadHud(&error));
