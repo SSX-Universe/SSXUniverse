@@ -6,6 +6,7 @@
 #include "common.h"
 #include "ai/rideranim.h"
 #include "animation/animmodel.h"
+#include "be/beintbagt.h"
 #include "bx/math3d.h"
 #include "confman/cmfe.h"
 #include "eamath.h"
@@ -19,6 +20,17 @@ namespace ssx::online::ssx3 {
 namespace {
 
 constexpr i32 kBoards = 3;           // the list in which the board comes into the picture (gEquipCameraFolder)
+
+// After all the table's numbers: the list of grabs, then each grab's list, then the ubers in those, a hundred apart.
+constexpr i32 kUbers = 1 << 16, kGrabs = kUbers + 1, kInGrabs = kUbers + 1000, kApart = 100;
+struct UberEntry {
+  int grab = -1, variant = -1;
+};
+// Which uber an entry is; nothing for any other.
+UberEntry UberOf(i32 id) {
+  const UberEntry e{(id - kInGrabs) / kApart, (id - kInGrabs) % kApart};
+  return id >= kInGrabs && IsUber(e.grab, e.variant) ? e : UberEntry{};
+}
 
 class Equipment final : public online::Wardrobe {
 public:
@@ -74,9 +86,6 @@ public:
   std::string Outfit() const override { return clothes_.Text() + UbersText(ubers_); }
 
 private:
-  // After all the table's numbers: the list of grabs, then each grab's list, then the ubers in those, a hundred apart.
-  static constexpr i32 kUbers = 1 << 16, kGrabs = kUbers + 1, kInGrabs = kUbers + 1000, kApart = 100;
-
   std::vector<Entry> ListUbers(i32 id) const {
     std::vector<Entry> entries;
     for (const int grab : UberGrabs()) {
@@ -90,8 +99,8 @@ private:
     return entries;
   }
   bool ChooseUber(i32 id) {
-    const int grab = (id - kInGrabs) / kApart, variant = (id - kInGrabs) % kApart;
-    if (id < kInGrabs || !IsUber(grab, variant) || ChosenUber(rider_, ubers_, grab) == variant) return false;
+    const auto [grab, variant] = UberOf(id);
+    if (grab < 0 || ChosenUber(rider_, ubers_, grab) == variant) return false;
     UberChoices then = ubers_;
     then.second[static_cast<size_t>(grab)] = -1;
     if (ChosenUber(rider_, then, grab) != variant) then.second[static_cast<size_t>(grab)] = static_cast<i8>(variant);
@@ -123,7 +132,10 @@ unsigned int FilterOf(int who) {
   return who >= 0 && who < static_cast<int>(std::size(kFilters)) ? kFilters[who] : 0;
 }
 
-// cFERider, with cFEStateCharEquip's camera.
+// The game's animations for them in its menus: standing to be dressed, and standing on the board to show an uber.
+constexpr game::tAIAnimID kStands = static_cast<game::tAIAnimID>(0x1B2), kStandsOnBoard = static_cast<game::tAIAnimID>(0x1B4);
+
+// cFERider, with cFEStateCharEquip's camera, or cFEStateUberTrick's while ubers are looked at.
 class FrontEndRider final : public online::Standing {
 public:
   FrontEndRider(const RiderMoves& rider, std::vector<u8> clips, std::span<const u8> program, const online::LightAround& light)
@@ -147,7 +159,7 @@ public:
     anim_ = std::make_unique<game::cRiderAnim>();
     anim_->AnimModel = model_.get();
     anim_->FEFilter = FilterOf(moves_.Who().who);
-    anim_->play(static_cast<game::tAIAnimID>(0x1B2), false, -1.0f);
+    anim_->play(kStands, false, -1.0f);
     anim_->setupAnimation(false);
     Show({});
   }
@@ -170,6 +182,7 @@ public:
     moves_.Use();
     due_ = std::min(due_ + seconds, kStep * kMostAtOnce);
     for (; due_ >= kStep; due_ -= kStep) {
+      Perform(look);
       anim_->updateAnimation(1.0f, false);
       anim_->expireAnimation();
       Move(look);
@@ -184,6 +197,29 @@ private:
   static constexpr online::Vec3 kRiderAway{-250.0f, -650.0f, -215.0f}, kBoardAt{-100.0f, 45.0f, 15.0f};
   // Four times as far aside as in the game, to be out of sight on a wide screen too.
   static constexpr online::Vec3 kBoardAway{4.0f * game::cfm_sav::FE_EquipScreen_kBoardFarPosition_X, game::cfm_sav::FE_EquipScreen_kBoardFarPosition_Y, -232.0f};
+
+  // In the game a button shows an uber; here the one that is looked at is shown over and over.
+  void Perform(const Look& look) {
+    constexpr int kFirstWait = 20, kWait = 45;  // steps
+    if (const bool ubers = look.list >= kUbers; ubers != ubers_) {
+      ubers_ = ubers;
+      anim_->reset();
+      anim_->play(ubers ? kStandsOnBoard : kStands, false, -1.0f);
+      shownUber_ = {};
+    }
+    if (!ubers_) return;
+    const UberEntry now = UberOf(look.entry);
+    if (now.grab != shownUber_.grab || now.variant != shownUber_.variant) shownUber_ = now, wait_ = kFirstWait;
+    if (now.grab < 0) return;
+    const auto uber = static_cast<game::tAIAnimID>(game::kGrabDB[now.grab].UberVars[now.variant].Anim);
+    const game::tAIAnimID playing = anim_->getCurrentAnimID(game::kSEQR_Body);
+    if (wait_ > 0 && --wait_ == 0) anim_->play(uber, true, -1.0f);
+    else if (wait_ == 0 && playing != uber) {
+      // It would go on through the air, for which the menus have no animation.
+      anim_->play(kStandsOnBoard, true, 0.0f);
+      wait_ = kWait;
+    }
+  }
 
   void Move(const Look& look) {
     const bool board = look.list == kBoards;
@@ -203,6 +239,17 @@ private:
   void Show(const Look& look) {
     using game::t4Vector;
     game::tPose poses[2] = {game::tPose::Identity, game::tPose::Identity};
+    if (ubers_) {
+      // As far across the picture when they are closer. Nearer and lower than in the game, which has lists under them.
+      constexpr float kEyeAway = 660.0f, kAcross = -190.0f, kAlong = 30.0f, kCloser = 200.0f, kHeight = -10.0f;
+      const float along = kAlong + look.closer * kCloser;
+      poses[0].P = t4Vector(kAcross * (kEyeAway - along) / (kEyeAway - kAlong), along, kHeight + look.up * look.closer * 40.0f, 1.0f);
+      static_cast<game::tquat&>(poses[0].Q).rotate(t4Vector::ZAxis, look.turn + game::deg2rad(62.0f));
+      poses[1] = poses[0];
+      model_->transform(poses);
+      Out({0.0f, kEyeAway, 80.0f}, {0.0f, 0.0f, 80.0f});
+      return;
+    }
     poses[0].P = t4Vector(riderAt_.x, riderAt_.y, riderAt_.z, 1.0f);
     static_cast<game::tquat&>(poses[0].Q).rotate(t4Vector::ZAxis, look.turn + game::deg2rad(80.0f));
     poses[1].P = t4Vector(boardAt_.x, boardAt_.y, boardAt_.z, 1.0f);
@@ -217,7 +264,10 @@ private:
       static_cast<game::tquat*>(model_->BoneQuaternion)[bone] = game::tquat::Identity;
     }
     model_->transform(poses);
+    Out({-110.0f, 394.0f, 0.0f}, {-35.0f, 0.0f, 0.0f});
+  }
 
+  void Out(online::Vec3 eye, online::Vec3 to) {
     state_.bones.resize(static_cast<size_t>(model_->TotalBones));
     for (size_t i = 0; i < state_.bones.size(); ++i) {
       game::t4Matrix m;
@@ -228,10 +278,9 @@ private:
     for (int i = 0; i < model_->NumModelParts; ++i) shapes += static_cast<size_t>(model_->ModelRefs[i].NumMorphTargs);
     state_.shapes.assign(model_->MorphChannels, model_->MorphChannels + shapes);
 
-    constexpr online::Vec3 kEye{-110.0f, 394.0f, 0.0f}, kTo{-35.0f, 0.0f, 0.0f};
-    const online::Vec3 way = online::Normalised(kTo - kEye);
+    const online::Vec3 way = online::Normalised(to - eye);
     // The game's angle is half of what a 4:3 picture shows across; ours is the whole of what any shows up and down.
-    state_.camera = {.position = kEye * 0.01f, .yaw = std::atan2(way.y, way.x), .pitch = 0.0f, .fieldOfView = 2.0f * std::atan(std::tan(game::deg2rad(25.0f)) * 0.75f)};
+    state_.camera = {.position = eye * 0.01f, .yaw = std::atan2(way.y, way.x), .pitch = 0.0f, .fieldOfView = 2.0f * std::atan(std::tan(game::deg2rad(25.0f)) * 0.75f)};
   }
 
   RiderMoves moves_;
@@ -242,6 +291,9 @@ private:
   int root_ = -1, child_ = -1;
   online::Vec3 riderAt_ = RiderAt({}), boardAt_ = kBoardAway;
   bool board_ = false, settled_ = true;
+  bool ubers_ = false;
+  UberEntry shownUber_;
+  int wait_ = 0;
   float boardTurn_ = 0.0f;
   float due_ = 0.0f;
   State state_;

@@ -53,7 +53,7 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
   // The character, under everything else.
   const float left = kMargin + kListWidth + 40.0f;
   const Rect stage = f.R(left, 0, f.W - left, f.H);
-  if (const render::CanvasImage* picture = outfits.Picture({f.W * s, f.H * s}, stage, open_.back().id)) canvas.DrawImage(*picture, stage);
+  if (const render::CanvasImage* picture = outfits.Picture({f.W * s, f.H * s}, stage, open_.back().id, focusedRow_)) canvas.DrawImage(*picture, stage);
 
   text(theme_.fontBold, 80, kMargin, 110, theme_.textPrimary, Upper(outfits.Name()), kListWidth);
   canvas.FillRect(f.R(kMargin, 160, 160, 6), theme_.accent, theme_.Round(3 * s));
@@ -85,6 +85,7 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
                 static_cast<int>(listH) + most);
 
   int pressed = -1;
+  focusedRow_ = OutfitSource::kTop;
   canvas.PushClip(view);
   ui.SetPointerArea(view);
   for (size_t i = 0; i < rows.size(); ++i) {
@@ -94,6 +95,7 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
     const ui::WidgetId id = RowId(row.id);
     const ui::Interaction ia = ui.Interact(id, rect);
     if (ia.clicked) pressed = static_cast<int>(i);
+    if (ia.focused) focusedRow_ = row.id;
     if (y > kListTop + listH || y + kRow < kListTop) continue;
     const float hot = ui.Animate(id ^ 0x3C3C3C3Cu, ia.focused ? 1.0f : 0.0f);
     const float strength = row.allowed ? 1.0f : 0.45f;

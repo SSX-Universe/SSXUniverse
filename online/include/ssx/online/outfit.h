@@ -50,6 +50,7 @@ public:
     float closer = 0.0f;  // 0 all of them, 1 as close as it gets
     float up = -1.0f;   // when close: -1 the lower end to 1 the upper one
     i32 list = Wardrobe::kTop;  // the one that is open, as some games show what is in it
+    i32 entry = Wardrobe::kTop;  // the one in it that the player is looking at; kTop for none
   };
   struct State {
     std::vector<Placement> bones;  // of the character's figure

@@ -27,7 +27,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Snow spray | open | The snow boards throw up when they carve and land. |
 | Tunnel light on riders | open | SSX 3's scripts say when a rider is in a tunnel, which has light of its own; those aren't read yet. |
 | Flames, smoke and sparks to wear | open | SSX 3's Special FX (Flaming Head, Flaming Hands, Hand Flares, Flaming Board, Smoking Board). The outfit screen leaves them out until they are drawn, and a few pieces that also give off something show only their model. |
-| Previews of ubers in the outfits menu | open | Outfits > Ubers lists only names, which tell nobody what they look like. The character shown beside the list should do the uber that is looked at, on their board. |
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided. |
 | Reflections on riders | open | The shine on boards and goggles, are left out. |
 | Keeping best times | open | They last until you leave the event. The lobby's Leaderboard entry needs them saved. |
@@ -77,6 +76,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Outfits without a limit | The bar and the limit behind it are gone. Every rider was dressed in as much as goes together in 40 ways: at most 34 of the 64 bones there is room for. |
 | How good opponents are | Event settings > Opponents ride: Easy, Medium or Hard, the game's own three. |
 | Choosing ubers | Outfits > Ubers: for each of the six grabs that have ubers, the second one can be any that the game sells, as on its own screen; the first is the rider's own. Kept and sent with the outfit. The cheat characters that have ubers of their own do those now. |
+| Ubers shown in the outfits menu | The rider beside the list does the uber that is looked at, board and all, again and again, as a button does on the game's own screen. They can be turned and looked at closer as usual. |
 | Wind | It pushes players where the game has it blow hard enough: at 40 km/h on parts of one backcountry course of peak 2 (DBC2) and at 14 on one of peak 3 (EBC3). Computer riders don't feel it, as in the game. |
 | Opponents in Single Event | Event settings > Opponents, up to five, who are somebody else each time: they start from the gates beside you and ride with the game's own computer riders' code, with the place on the HUD and everybody's times at the finish. All of them reached the finish of all 17 courses in a test, at about the pace of a recorded race of the game on Snow Jam. |
 | Games' settings stay with the games | Settings > Games options (Show times with milliseconds was the one that came through) no longer do anything in SSX Online, whether you race alone or together. |

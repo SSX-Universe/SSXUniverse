@@ -1097,7 +1097,7 @@ struct TestOutfits final : OutfitSource {
     return rows;
   }
   bool Press(int id) override { return pressed = id, true; }
-  const render::CanvasImage* Picture(Vec2, const Rect&, int) override { return nullptr; }
+  const render::CanvasImage* Picture(Vec2, const Rect&, int, int) override { return nullptr; }
   bool Changing() const override { return true; }
 };
 

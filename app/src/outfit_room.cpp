@@ -125,8 +125,8 @@ bool OutfitRoom::Press(int id) {
   return true;
 }
 
-const render::CanvasImage* OutfitRoom::Picture(Vec2 screen, const Rect& area, int openList) {
-  look_.list = openList;
+const render::CanvasImage* OutfitRoom::Picture(Vec2 screen, const Rect& area, int openList, int row) {
+  look_.list = openList, look_.entry = row;
   stage_ = area;
   if (!canDraw_ || !standing_) return nullptr;
   figure_.Resize(screen, area);

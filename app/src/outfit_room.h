@@ -33,7 +33,7 @@ public:
   const std::string& Name() const override { return name_; }
   const std::vector<Row>& List(int id) override;
   bool Press(int id) override;
-  const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int openList) override;
+  const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int openList, int row) override;
   bool Changing() const override { return worn_ != shown_ && !failed_; }
 
 private:

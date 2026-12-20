@@ -28,8 +28,8 @@ public:
   virtual const std::vector<Row>& List(int id) = 0;  // good until something is pressed or another list asked for
   virtual bool Press(int id) = 0;
   // Them in it, drawn for `area` (pixels) of a `screen` of that size, with the colours multiplied by their opacity. Null
-  // while there is nothing to show yet.
-  virtual const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int openList) = 0;
+  // while there is nothing to show yet. `row` is the one of `openList` that is looked at, or kTop.
+  virtual const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int openList, int row) = 0;
   virtual bool Changing() const = 0;  // what was chosen last isn't on them yet
 };
 
@@ -57,6 +57,7 @@ private:
   bool focusFirst_ = true;
   int scroll_ = 0;  // virtual units
   ui::WidgetId lastFocus_ = ui::kNoWidget;
+  int focusedRow_ = OutfitSource::kTop;
 };
 
 }  // namespace ssx::launcher
