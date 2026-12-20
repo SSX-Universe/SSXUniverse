@@ -28,6 +28,23 @@ bool ValidCourse(const Course& course, std::string* error) {
   for (const CourseMaterial& m : course.materials) {
     if (!inList(m.texture, course.textures.size())) return fail("a material's texture is missing");
     if (!inList(m.lightMap, course.lightMaps.size())) return fail("a material's light map is missing");
+    if (!inList(m.flipbook, course.flipbooks.size())) return fail("a material's flipbook is missing");
+  }
+  for (const CourseFlipbook& f : course.flipbooks) {
+    const bool found = std::all_of(f.textures.begin(), f.textures.end(),
+                                   [&](i32 texture) { return texture >= 0 && inList(texture, course.textures.size()); });
+    if (f.textures.empty() || !found || !(f.perSecond >= 0.0f)) return fail("a flipbook's texture is missing");
+  }
+  for (size_t i = 0; i < course.motions.size(); ++i) {
+    const CourseMotion& m = course.motions[i];
+    if (!inList(m.parent, i)) return fail("something moves with what comes after it");
+    if (!inList(m.path, course.paths.size())) return fail("a motion's path is missing");
+  }
+  for (const CoursePath& path : course.paths) {
+    if (path.pieces.empty() || !(path.length > 0.0f)) return fail("a path goes nowhere");
+  }
+  for (const CourseCloth& cloth : course.cloths) {
+    if (cloth.material >= course.materials.size()) return fail("a cloth's material is missing");
   }
   const auto validImages = [](const std::vector<Image>& images) {
     return std::all_of(images.begin(), images.end(), [](const Image& i) {
@@ -42,6 +59,7 @@ bool ValidCourse(const Course& course, std::string* error) {
           part.indexCount > mesh->indices.size() - part.firstIndex) {
         return fail("a part runs past its mesh");
       }
+      if (!inList(part.motion, course.motions.size())) return fail("a part's motion is missing");
     }
     for (const u32 index : mesh->indices) {
       if (index >= mesh->vertices.size()) return fail("a triangle's corner is missing");

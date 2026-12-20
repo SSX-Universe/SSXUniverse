@@ -3,6 +3,7 @@
 #include "ssx/core/image.h"
 #include "ssx/core/math.h"
 #include "ssx/core/types.h"
+#include "ssx/online/course_motion.h"
 #include "ssx/online/vec3.h"
 
 #include <algorithm>
@@ -42,6 +43,8 @@ struct CourseMaterial {
   bool clampU = false;
   bool clampV = false;
   float alphaCutoff = 0.0f;  // what is less opaque than this isn't drawn at all
+  CourseScroll scroll;
+  i32 flipbook = -1;         // in Course::flipbooks, in place of `texture`
   friend bool operator==(const CourseMaterial&, const CourseMaterial&) = default;
 };
 
@@ -51,6 +54,7 @@ struct CoursePart {
   u32 firstIndex = 0;
   u32 indexCount = 0;
   Vec3 centre;  // what see-through parts are sorted by
+  i32 motion = -1;  // in Course::motions: what moves it, its vertices and centre being in that one's space
 };
 
 struct CourseMesh {
@@ -116,6 +120,11 @@ struct Course {
   std::vector<Image> lightMaps;
   std::vector<CourseMaterial> materials;
   CourseMesh world;
+  std::vector<CourseFlipbook> flipbooks;
+  std::vector<CoursePath> paths;
+  std::vector<CourseMotion> motions;
+  std::vector<CourseCloth> cloths;
+  float gusts = 0.3f;  // how much the wind changes from one second to the next, 0 to 1
   CourseMesh sky;    // drawn around the camera, behind everything
   CourseAreas<CourseFog> fog;
   CourseAreas<CourseGlow> glow;

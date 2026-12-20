@@ -2,6 +2,7 @@
 # online engine's types. Nothing here is part of the game module, and it only reads the install.
 add_library(ssx_game_ssx3_online STATIC
   src/content.cpp
+  src/scripts.cpp
   src/world_file.cpp
 )
 target_include_directories(ssx_game_ssx3_online PUBLIC include)

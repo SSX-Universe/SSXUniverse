@@ -12,6 +12,7 @@
 #include "ssx/games/ssx3/online/content.h"
 
 #include "bytes.h"
+#include "scripts.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/ssx3/events.h"
@@ -22,6 +23,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <unordered_map>
 
 namespace ssx::games::ssx3 {
@@ -31,28 +33,18 @@ using online::Course;
 using online::CourseBlend;
 using online::CourseMaterial;
 using online::CourseMesh;
+using online::CourseMotion;
 using online::CourseVertex;
 using online::kLightOne;
+using online::Placement;
 using online::Vec3;
 
 constexpr float kMetres = 0.01f;  // the game's unit is a centimetre
 constexpr float kTicksPerSecond = 60.0f;
 constexpr std::string_view kCoursePrefix = "ssx3/course/";
 
-// Rows as the game keeps them: a point is a row vector, so the last row moves it.
-struct Matrix {
-  Vec3 x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1}, offset;
-
-  Vec3 Point(Vec3 p) const { return x * p.x + y * p.y + z * p.z + offset; }
-  Vec3 Direction(Vec3 p) const { return x * p.x + y * p.y + z * p.z; }
-};
-
-Matrix ReadMatrix(const Bytes& d, size_t at) { return {d.V3(at), d.V3(at + 16), d.V3(at + 32), d.V3(at + 48)}; }
-
-// First `first`, then `then`.
-Matrix Combine(const Matrix& first, const Matrix& then) {
-  return {then.Direction(first.x), then.Direction(first.y), then.Direction(first.z), then.Point(first.offset)};
-}
+// A matrix as the game keeps it: a point is a row vector, so the last row moves it. The offset comes out in metres.
+Placement ReadPlacement(const Bytes& d, size_t at) { return {d.V3(at), d.V3(at + 16), d.V3(at + 32), d.V3(at + 48) * kMetres}; }
 
 // Finds or adds a material, so that equal ones are drawn together.
 u32 MaterialIndex(Course& course, const CourseMaterial& material) {
@@ -99,6 +91,11 @@ bool DecodeTexture(const std::vector<u8>& data, Image& out, std::string* error) 
   return common::DecodeRawShape(shape, out, error);
 }
 
+// From the console's alpha, 128 for opaque, to the usual one.
+void WidenAlpha(Image& image) {
+  for (size_t i = 3; i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>(std::min(255, image.rgba[i] * 2));
+}
+
 // Textures by the number the records use, added to the course once.
 struct TextureList {
   std::unordered_map<u32, i32> index;
@@ -112,9 +109,7 @@ struct TextureList {
       log::Warn("SSX 3: texture {} is left out: {}", number, why);
       return;
     }
-    if (!lightMap) {  // a light map keeps the console's scale, which is also the engine's
-      for (size_t i = 3; i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>(std::min(255, image.rgba[i] * 2));
-    }
+    if (!lightMap) WidenAlpha(image);  // a light map keeps the console's scale, which is also the engine's
     index[number] = static_cast<i32>(images.size());
     images.push_back(std::move(image));
   }
@@ -308,96 +303,318 @@ CourseMaterial ModelMaterial(const MaterialRecord& record, bool blended, bool gl
 struct Records {
   std::unordered_map<u32, MaterialRecord> materials;
   std::unordered_map<u32, const std::vector<u8>*> models;
+  std::unordered_map<u32, i32> paths;  // in Course::paths
+  SceneScripts scripts;
+  i32 crowd = -1;  // the flipbook of people who cheer, in Course::flipbooks
 };
 
 constexpr u32 kMaxMeshes = 256;
+constexpr float kRadians = 3.14159265f / 180.0f;
+constexpr float kFrame = 1.0f / 30.0f;     // the unit of scripts' animation times
+constexpr float kKmh = 1.0f / 3.6f;
 
-// A section's script file says how each of its standing models starts out. Many are there for the game alone
-// (triggers, collision shapes, planes that send a rider back) or appear only when a script wants them.
-class StartStates {
+// Where a piece of a model belongs: in a motion's space, or the course's.
+struct Spot {
+  i32 motion = -1;
+  Placement place;
+};
+
+// An animation's curves: a place and three angles, each a constant or cubic pieces.
+bool ReadCurves(const Bytes& d, size_t at, float size, CourseMotion& out) {
+  if (!d.Has(at, 0x24)) return false;
+  const u32 mask = d.U32(at + 0x18), count = d.U32(at + 0x1C);
+  const size_t channels = d.U32(at + 0x20);
+  u32 next = 0;
+  for (u32 k = 0; k < 6; ++k) {
+    // Angles are kept in degrees and the other way round.
+    const float unit = k < 3 ? size * kMetres : -kRadians;
+    online::CourseCurve& curve = out.curves[k];
+    curve.constant = d.F32(at + size_t{k} * 4) * unit;
+    if ((mask >> k & 1) == 0 || next >= count) continue;
+    const size_t channel = d.U32(channels + size_t{next++} * 4);
+    const u32 pieces = d.U32(channel);
+    const size_t first = d.U32(channel + 4);
+    if (!d.Has(first, size_t{pieces} * 0x18)) continue;
+    for (u32 i = 0; i < pieces; ++i) {
+      const size_t p = first + size_t{i} * 0x18;
+      curve.pieces.push_back({{d.F32(p) * unit, d.F32(p + 4) * unit, d.F32(p + 8) * unit, d.F32(p + 12) * unit}, d.F32(p + 16), d.F32(p + 20)});
+    }
+  }
+  return true;
+}
+
+// A number from 0 to 1 that is an object's own, where the game would take a random one.
+float OwnPart(u32 object) { return static_cast<float>((object * 2654435761u) >> 16) / 65535.0f; }
+
+i32 AddMotion(Course& course, CourseMotion motion) {
+  course.motions.push_back(std::move(motion));
+  return static_cast<i32>(course.motions.size() - 1);
+}
+
+// Adds standing models to a course, with what their scripts make of them.
+class InstanceReader {
 public:
-  explicit StartStates(const std::vector<u8>* scripts) : d_(scripts ? std::span<const u8>(*scripts) : std::span<const u8>{}) {}
+  InstanceReader(const Records& records, const TextureList& textures, Course& course) : records_(records), textures_(textures), course_(course) {}
 
-  bool Visible(u32 instance) const {
-    constexpr u32 kFormat = 0x1000;
-    if (d_.U16(0) != kFormat || instance >= d_.U32(0x44)) return true;
-    const u32 record = d_.U16(size_t{d_.U32(0x48)} + size_t{instance} * 2);
-    if (record >= d_.U32(0x4C)) return true;
-    const size_t at = size_t{d_.U32(0x40)} + d_.U32(size_t{d_.U32(0x50)} + size_t{record} * 4);
-    return !d_.Has(at, 8) || ((d_.U32(at + 4) >> 16) & 1) != 0;
+  // `place` is whether it stands somewhere (a sky goes with the camera).
+  void Add(u32 id, const std::vector<u8>& data, bool place, CourseMesh& mesh) {
+    const Bytes d(data);
+    if (d.Size() < 0xA0) return;
+    const auto found = records_.models.find(d.U32(0x80));
+    if (found == records_.models.end()) return;
+    const Bytes model(*found->second);
+    const Placement stands = place ? ReadPlacement(d, 0x10) : Placement{};
+    const std::vector<ScriptCall>& calls = place ? records_.scripts.For(id) : kNoCalls;
+
+    if (const ScriptCall* flag = Last(calls, ScriptFunction::MakeFlag)) AddCloth(*flag, d, model, stands);
+    if (place && !records_.scripts.Shown(id)) return;
+
+    if (const ScriptCall* along = Last(calls, ScriptFunction::AddMultiSpline)) {
+      const i32 count = std::clamp(along->I(11, 2), 1, 256);
+      for (i32 i = 0; i < count; ++i) {
+        const Spot root = OnPath(*along, 2, 3, 4, static_cast<float>(i) / static_cast<float>(count), stands);
+        AddModel(id, d, model, root, calls, mesh);
+      }
+      return;
+    }
+    Spot root{-1, stands};
+    if (const ScriptCall* along = Last(calls, ScriptFunction::AddSpline)) {
+      if (along->I(8, 1) != 0) root = OnPath(*along, 3, 4, 5, 0.0f, stands);
+    } else if (const auto carried = carried_.find(id); carried != carried_.end()) {
+      root = carried->second;
+    }
+    AddModel(id, d, model, root, calls, mesh);
+  }
+
+  // The objects that go along with another one, which has to be added first.
+  bool Carried(u32 id) const { return carried_.contains(id); }
+  void NoteCarried(u32 parent) {
+    for (const ScriptCall& call : records_.scripts.For(parent)) {
+      if (call.function == ScriptFunction::AddChild) carried_.try_emplace(static_cast<u32>(call.I(1, -1)), Spot{});
+    }
   }
 
 private:
-  Bytes d_;
-};
+  static inline const std::vector<ScriptCall> kNoCalls;
 
-// Adds a standing model's triangles. `place` is where it stands (a sky's is left out, as it goes with the camera).
-void AddInstance(const std::vector<u8>& instanceData, const Records& records, const TextureList& textures, bool useTransform,
-                 Course& course, CourseMesh& mesh) {
-  const Bytes d(instanceData);
-  if (d.Size() < 0xA0) return;
-  const auto found = records.models.find(d.U32(0x80));
-  if (found == records.models.end()) return;
-  const Bytes model(*found->second);
-  const Matrix place = useTransform ? ReadMatrix(d, 0x10) : Matrix{};
-  const float size = d.F32(0x84);
-  const size_t instancePackets = d.U32(0x98);
+  static const ScriptCall* Last(const std::vector<ScriptCall>& calls, ScriptFunction f) {
+    for (size_t i = calls.size(); i-- > 0;) {
+      if (calls[i].function == f) return &calls[i];
+    }
+    return nullptr;
+  }
 
-  const u32 meshCount = model.U32(0x4);
-  const size_t hierarchy = model.U32(0x8), materialBlock = model.U32(0xC), modelPackets = model.U32(0x24);
-  const bool glows = (model.U32(0x10) & 8) != 0;
-  const Vec3 scale = model.V3(0x18);
-  if (meshCount > kMaxMeshes || !model.Has(hierarchy, size_t{meshCount} * 16)) return;
-  std::vector<Matrix> bones(meshCount);
-  for (u32 i = 0; i < meshCount; ++i) {
-    const size_t node = hierarchy + size_t{i} * 16;
-    const u32 parent = model.U32(node), matrixAt = model.U32(node + 12);
-    if (matrixAt != 0xFFFFFFFF && matrixAt != 0 && model.Has(matrixAt, 64)) bones[i] = ReadMatrix(model, matrixAt);
-    bones[i].offset = bones[i].offset * size;
-    if (parent < i) bones[i] = Combine(bones[i], bones[parent]);
+  // On its way along a path, `ahead` of it (0 to 1) further on. The arguments' numbers are those of the two functions.
+  Spot OnPath(const ScriptCall& call, u32 turning, u32 speed, u32 heading, float ahead, const Placement& stands) {
+    const auto path = records_.paths.find(static_cast<u32>(call.I(1, -1)));
+    if (path == records_.paths.end()) return {-1, stands};
+    CourseMotion m;
+    m.path = path->second;
+    const i32 kind = call.I(turning, 3);
+    m.tilts = kind == 1 || kind == 3;
+    m.turns = kind == 2 || kind == 3;
+    m.speed = call.F(speed, 20.0f) * kKmh;
+    m.heading = call.F(heading) * kRadians;
+    m.distance = call.F(heading + 1) * kMetres + course_.paths[static_cast<size_t>(m.path)].length * ahead;
+    return {AddMotion(course_, std::move(m)), {}};
+  }
 
-    const size_t meshAt = model.U32(node + 4);
-    if (meshAt == 0 || !model.Has(meshAt, 0x24)) continue;
-    const u32 contexts = model.U32(meshAt + 0x1C);
-    const size_t list = model.U32(meshAt + 0x20);
-    if (!model.Has(list, size_t{contexts} * 4)) continue;
-    const Matrix toWorld = Combine(bones[i], place);
-    for (u32 c = 0; c < contexts; ++c) {
-      const size_t context = model.U32(list + size_t{c} * 4);
-      if (!model.Has(context, 8)) continue;
-      const u32 materialNumber = model.U16(context);
-      if (materialNumber >= model.U32(materialBlock)) continue;
-      const auto record = records.materials.find(model.U32(materialBlock + 4 + size_t{materialNumber} * 4));
-      if (record == records.materials.end()) continue;
-      const bool blended = (model.U16(context + 2) & 8) != 0;
+  void AddModel(u32 id, const Bytes& d, const Bytes& model, const Spot& root, const std::vector<ScriptCall>& calls, CourseMesh& mesh) {
+    const float size = d.F32(0x84);
+    const size_t instancePackets = d.U32(0x98);
+    const u32 meshCount = model.U32(0x4);
+    const size_t hierarchy = model.U32(0x8), materialBlock = model.U32(0xC), modelPackets = model.U32(0x24);
+    const bool glows = (model.U32(0x10) & 8) != 0;
+    const float animationTime = model.F32(0x14);
+    const Vec3 scale = model.V3(0x18);
+    if (meshCount > kMaxMeshes || !model.Has(hierarchy, size_t{meshCount} * 16)) return;
+    const ScriptCall* animates = Last(calls, ScriptFunction::MakeAnimObject);
+    std::optional<online::CourseScroll> scroll;
+    if (const ScriptCall* slides = Last(calls, ScriptFunction::AddUVScroll)) scroll = Scroll(*slides);
 
-      const size_t firstVertex = mesh.vertices.size();
-      const u32 firstIndex = static_cast<u32>(mesh.indices.size());
-      for (const Batch& batch : ReadChain(model, modelPackets, d, instancePackets, model.U32(context + 4))) {
-        const u32 base = static_cast<u32>(mesh.vertices.size());
-        for (const Batch::Point& p : batch.points) {
-          CourseVertex v;
-          v.position = toWorld.Point({p.position.x * scale.x * size, p.position.y * scale.y * size, p.position.z * scale.z * size}) * kMetres;
-          v.uv = p.uv;
-          for (u32 k = 0; k < 3; ++k) v.colour[k] = static_cast<u8>(((p.colour >> (5 * k)) & 0x1F) << 3);
-          v.colour[3] = (p.colour & 0x8000) != 0 ? kLightOne : u8{0};
-          mesh.vertices.push_back(v);
-        }
-        u32 at = 0;
-        for (const u32 length : batch.strips) {
-          if (at + length > batch.points.size()) break;
-          for (u32 k = 2; k < length; ++k) {
-            for (const u32 corner : {at + k - 2, at + k - 1, at + k}) mesh.indices.push_back(base + corner);
-          }
-          at += length;
-        }
+    std::vector<Spot> bones(meshCount);
+    for (u32 i = 0; i < meshCount; ++i) {
+      const size_t node = hierarchy + size_t{i} * 16;
+      const u32 parent = model.U32(node), curvesAt = model.U32(node + 8), matrixAt = model.U32(node + 12);
+      const Spot& on = parent < i ? bones[parent] : root;
+      CourseMotion motion;
+      if (animates && curvesAt != 0 && curvesAt != 0xFFFFFFFF && ReadCurves(model, curvesAt, size, motion)) {
+        motion.parent = on.motion;
+        motion.base = on.place;
+        Play(*animates, animationTime, id, motion);
+        bones[i] = {AddMotion(course_, std::move(motion)), {}};
+      } else {
+        Placement own;
+        if (matrixAt != 0xFFFFFFFF && matrixAt != 0 && model.Has(matrixAt, 64)) own = ReadPlacement(model, matrixAt);
+        own.offset = own.offset * size;
+        bones[i] = {on.motion, Combine(own, on.place)};
       }
-      const u32 count = static_cast<u32>(mesh.indices.size()) - firstIndex;
-      if (count == 0) continue;
-      const CourseMaterial material = ModelMaterial(record->second, blended, glows, textures);
-      mesh.parts.push_back({MaterialIndex(course, material), firstIndex, count, PartCentre(mesh, firstVertex)});
+
+      const size_t meshAt = model.U32(node + 4);
+      if (meshAt == 0 || !model.Has(meshAt, 0x24)) continue;
+      const u32 contexts = model.U32(meshAt + 0x1C);
+      const size_t list = model.U32(meshAt + 0x20);
+      if (!model.Has(list, size_t{contexts} * 4)) continue;
+      for (u32 c = 0; c < contexts; ++c) {
+        const size_t context = model.U32(list + size_t{c} * 4);
+        if (!model.Has(context, 8)) continue;
+        const u32 materialNumber = model.U16(context);
+        if (materialNumber >= model.U32(materialBlock)) continue;
+        const auto record = records_.materials.find(model.U32(materialBlock + 4 + size_t{materialNumber} * 4));
+        if (record == records_.materials.end()) continue;
+
+        const size_t firstVertex = mesh.vertices.size();
+        const u32 firstIndex = static_cast<u32>(mesh.indices.size());
+        AddTriangles(ReadChain(model, modelPackets, d, instancePackets, model.U32(context + 4)), scale * (size * kMetres), bones[i].place, mesh);
+        const u32 count = static_cast<u32>(mesh.indices.size()) - firstIndex;
+        if (count == 0) continue;
+        CourseMaterial material = ModelMaterial(record->second, (model.U16(context + 2) & 8) != 0, glows, textures_);
+        if (scroll) material.scroll = *scroll;
+        if (Cheers(calls, i, c)) {
+          material.blend = CourseBlend::Cutout;
+          material.alphaCutoff = 0x5C / 128.0f;
+          material.flipbook = records_.crowd;
+        }
+        mesh.parts.push_back({MaterialIndex(course_, material), firstIndex, count, PartCentre(mesh, firstVertex), bones[i].motion});
+      }
+    }
+
+    for (const ScriptCall& call : calls) {
+      if (call.function != ScriptFunction::AddChild) continue;
+      const u32 at = static_cast<u32>(std::max(call.I(2), 0));
+      if (at >= bones.size()) continue;
+      Spot spot = bones[at];
+      spot.place.offset = spot.place.Point(Vec3{call.F(3), call.F(4), call.F(5)} * kMetres);
+      carried_[static_cast<u32>(call.I(1, -1))] = spot;
     }
   }
+
+  static void AddTriangles(const std::vector<Batch>& batches, Vec3 scale, const Placement& place, CourseMesh& mesh) {
+    for (const Batch& batch : batches) {
+      const u32 base = static_cast<u32>(mesh.vertices.size());
+      for (const Batch::Point& p : batch.points) {
+        CourseVertex v;
+        v.position = place.Point({p.position.x * scale.x, p.position.y * scale.y, p.position.z * scale.z});
+        v.uv = p.uv;
+        BakedColour(p.colour, v.colour);
+        mesh.vertices.push_back(v);
+      }
+      u32 at = 0;
+      for (const u32 length : batch.strips) {
+        if (at + length > batch.points.size()) break;
+        for (u32 k = 2; k < length; ++k) {
+          for (const u32 corner : {at + k - 2, at + k - 1, at + k}) mesh.indices.push_back(base + corner);
+        }
+        at += length;
+      }
+    }
+  }
+
+  static void BakedColour(u32 packed, u8 (&out)[4]) {
+    for (u32 k = 0; k < 3; ++k) out[k] = static_cast<u8>(((packed >> (5 * k)) & 0x1F) << 3);
+    out[3] = (packed & 0x8000) != 0 ? kLightOne : u8{0};
+  }
+
+  static void Play(const ScriptCall& call, float length, u32 object, CourseMotion& m) {
+    m.keyed = true;
+    const i32 kind = call.I(1, 1);
+    m.repeat = kind == 0 ? CourseMotion::Repeat::Once : kind == 2 ? CourseMotion::Repeat::BackAndForth : CourseMotion::Repeat::Loop;
+    const float from = call.F(3, -1.0f), to = call.F(4, -1.0f), begin = call.F(7, -1.0f);
+    m.from = from >= 0.0f ? from * kFrame : 0.0f;
+    m.to = std::max(m.from, to >= 0.0f ? to * kFrame : length);
+    m.rate = call.F(5, 30.0f) * kFrame * (call.I(2) == 1 ? -1.0f : 1.0f);
+    if (call.I(8) != 0) m.begin = OwnPart(object) * (m.to - m.from);
+    else if (begin >= 0.0f) m.begin = begin * kFrame - m.from;
+    else if (m.rate < 0.0f) m.begin = m.to - m.from;
+  }
+
+  static online::CourseScroll Scroll(const ScriptCall& call) {
+    online::CourseScroll s;
+    const i32 kind = call.I(1, 5);
+    s.kind = kind == 2 ? online::CourseScroll::Kind::BackAndForth : kind == 6 ? online::CourseScroll::Kind::Eased : online::CourseScroll::Kind::Steady;
+    s.start = {call.F(2), call.F(3)};
+    s.speed = Vec2{call.F(4, 1.0f / 60.0f), call.F(5, 1.0f / 60.0f)} * kTicksPerSecond;
+    s.on = std::max(call.F(6, 1.0f), 0.0f);
+    s.off = std::max(call.F(7), 0.0f);
+    return s;
+  }
+
+  // Whether a piece of a model is a crowd, whose people move.
+  bool Cheers(const std::vector<ScriptCall>& calls, u32 mesh, u32 context) const {
+    return records_.crowd >= 0 && std::any_of(calls.begin(), calls.end(), [&](const ScriptCall& call) {
+             return call.function == ScriptFunction::Crowd2d && call.I(1) == 0 && call.I(2) == static_cast<i32>(mesh) &&
+                    call.I(3) == static_cast<i32>(context);
+           });
+  }
+
+  // A flag or banner: its model's first quad, as a cloth in the wind.
+  void AddCloth(const ScriptCall& call, const Bytes& d, const Bytes& model, const Placement& stands) {
+    const size_t hierarchy = model.U32(0x8), meshAt = model.U32(hierarchy + 4), materialBlock = model.U32(0xC);
+    const size_t context = model.U32(model.U32(meshAt + 0x20));
+    if (!model.Has(context, 8) || !model.Has(materialBlock, 8)) return;
+    const std::vector<Batch> batches = ReadChain(model, model.U32(0x24), d, d.U32(0x98), model.U32(context + 4));
+    if (batches.empty() || batches[0].points.size() < 4) return;
+    const auto record = records_.materials.find(model.U32(materialBlock + 4));
+    if (record == records_.materials.end()) return;
+
+    online::CourseCloth cloth;
+    CourseMaterial material = ModelMaterial(record->second, true, false, textures_);
+    material.alphaCutoff = 0.0f;
+    cloth.material = MaterialIndex(course_, material);
+    cloth.place = stands;
+    const Vec3 scale = model.V3(0x18);
+    for (size_t i = 0; i < 4; ++i) {
+      const Batch::Point& p = batches[0].points[i];
+      cloth.corners[i] = Vec3{p.position.x * scale.x, p.position.y * scale.y, p.position.z * scale.z} * kMetres;
+      cloth.uv[i] = p.uv;
+      u8 colour[4];
+      BakedColour(p.colour, colour);
+      cloth.colours[i] = {colour[0], colour[1], colour[2], kLightOne};
+    }
+    cloth.firstHeld = call.I(1, 1) != 0;
+    cloth.lastHeld = call.I(2) != 0;
+    cloth.topHeld = call.I(3) != 0;
+    for (u32 i = 0; i < 4; ++i) {
+      const bool first = i == 0;
+      cloth.waves[i] = {call.F(4 + i * 3, 1.0f), call.F(5 + i * 3, first ? 25.0f : 0.0f) * kMetres, call.F(6 + i * 3, 1.0f)};
+    }
+    cloth.calm = Vec3{call.F(16), call.F(17), call.F(18)} * kMetres;
+    cloth.windy = Vec3{call.F(19), call.F(20), call.F(21)} * kMetres;
+    cloth.leastWind = std::clamp(call.F(22), 0.0f, 1.0f);
+    cloth.scroll = {call.F(23), call.F(24)};
+    course_.cloths.push_back(cloth);
+  }
+
+  const Records& records_;
+  const TextureList& textures_;
+  Course& course_;
+  std::unordered_map<u32, Spot> carried_;
+};
+
+// --- Paths ---
+
+// A path things move along, or riders slide on: cubic pieces, each with the cubic that turns a distance into it into
+// the number the first one takes.
+bool ReadPath(const std::vector<u8>& data, online::CoursePath& out) {
+  constexpr size_t kHeader = 0x30, kPiece = 0x90;
+  const Bytes d(data);
+  const u32 count = d.U32(0x20);
+  if (count == 0 || !d.Has(kHeader, size_t{count} * kPiece)) return false;
+  for (u32 i = 0; i < count; ++i) {
+    const size_t at = kHeader + size_t{i} * kPiece;
+    online::CoursePath::Piece piece;
+    for (size_t k = 0; k < 4; ++k) {
+      piece.c[k] = d.V3(at + 0x10 + k * 16) * kMetres;
+      // Per centimetre to per metre: a hundred times for each power of the distance.
+      piece.along[k] = d.F32(at + 0x50 + k * 4) * (k == 0 ? 1e6f : k == 1 ? 1e4f : k == 2 ? 1e2f : 1.0f);
+    }
+    piece.start = d.F32(at + 0x84) * kMetres;
+    piece.length = d.F32(at + 0xC) * kMetres;
+    if (!(piece.length >= 0.0f) || !(piece.start >= (out.pieces.empty() ? 0.0f : out.pieces.back().start))) return false;
+    out.pieces.push_back(piece);
+  }
+  out.length = out.pieces.back().start + out.pieces.back().length;
+  return out.length > 0.0f && std::isfinite(out.length);
 }
 
 // --- Painted areas ---
@@ -615,25 +832,54 @@ private:
     return section < world.SectionNames().size() ? std::string_view(world.SectionNames()[section]) : std::string_view{};
   }
 
-  static void Build(const std::vector<WorldResource>& resources, bool sky, Course& out) {
+  void Build(const std::vector<WorldResource>& resources, bool sky, Course& out) const {
     TextureList textures, lightMaps;
     Records records;
-    std::unordered_map<u32, const std::vector<u8>*> scripts;  // by section
     for (const WorldResource& r : resources) {
       const Bytes d(r.data);
       if (r.type == WorldResourceType::Shape) textures.Add(r, false, out.textures);
       else if (r.type == WorldResourceType::LightMap) lightMaps.Add(r, true, out.lightMaps);
       else if (r.type == WorldResourceType::Material) records.materials[r.id] = {d.I16(0), d.U32(0xC)};
       else if (r.type == WorldResourceType::Model) records.models[r.id] = &r.data;
-      else if (r.type == WorldResourceType::Scripts) scripts[r.id & 0xFF] = &r.data;
+      else if (r.type == WorldResourceType::Spline) {
+        online::CoursePath path;
+        if (!ReadPath(r.data, path)) continue;
+        records.paths[r.id] = static_cast<i32>(out.paths.size());
+        out.paths.push_back(std::move(path));
+      } else if (r.type == WorldResourceType::Scripts && !sky) {
+        records.scripts.Run(r.id & 0xFF, r.data);
+      }
     }
+    if (!sky) records.crowd = ReadCrowd(out);
+
+    InstanceReader instances(records, textures, out);
     for (const WorldResource& r : resources) {
       if (r.type == WorldResourceType::Patch && !sky) AddPatch(r.data, textures, lightMaps, out);
-      if (r.type != WorldResourceType::Instance) continue;
-      const auto script = scripts.find(r.id & 0xFF);
-      const StartStates states(script != scripts.end() ? script->second : nullptr);
-      if (sky || states.Visible(r.id >> 8)) AddInstance(r.data, records, textures, !sky, out, sky ? out.sky : out.world);
+      if (r.type == WorldResourceType::Instance) instances.NoteCarried(r.id);
     }
+    for (const bool carried : {false, true}) {
+      for (const WorldResource& r : resources) {
+        if (r.type == WorldResourceType::Instance && instances.Carried(r.id) == carried) instances.Add(r.id, r.data, !sky, sky ? out.sky : out.world);
+      }
+    }
+  }
+
+  // The pictures of people cheering, which the game shows one after the other wherever a crowd sits.
+  i32 ReadCrowd(Course& out) const {
+    constexpr float kTicksEach = 3.0f;
+    std::vector<u8> bytes;
+    std::vector<common::ShapeImage> shapes;
+    if (!platform::ReadFile(platform::JoinPath(filesDir_, "DATA/TEXTURES/CRWD.SSH"), bytes) || !common::ReadShapeFile(bytes, shapes)) return -1;
+    online::CourseFlipbook book{.perSecond = kTicksPerSecond / kTicksEach};
+    for (common::ShapeImage& shape : shapes) {
+      if (shape.image.Empty()) continue;
+      if (shape.storedAlpha) WidenAlpha(shape.image);
+      book.textures.push_back(static_cast<i32>(out.textures.size()));
+      out.textures.push_back(std::move(shape.image));
+    }
+    if (book.textures.empty()) return -1;
+    out.flipbooks.push_back(std::move(book));
+    return static_cast<i32>(out.flipbooks.size() - 1);
   }
 
   std::string filesDir_;

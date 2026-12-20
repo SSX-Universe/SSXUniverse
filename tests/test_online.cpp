@@ -64,6 +64,13 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.world.parts[0].indexCount = 4; }));
   CHECK(broken([](Course& c) { c.sky.indices[2] = 3; }));
   CHECK(broken([](Course& c) { c.fog = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
+  CHECK(broken([](Course& c) { c.materials[0].flipbook = 0; }));
+  CHECK(broken([](Course& c) { c.flipbooks = {{}}; }));
+  CHECK(broken([](Course& c) { c.world.parts[0].motion = 0; }));
+  CHECK(broken([](Course& c) { c.motions = {{.parent = 0}}; }));
+  CHECK(broken([](Course& c) { c.motions = {{.path = 0}}; }));
+  CHECK(broken([](Course& c) { c.paths = {{}}; }));
+  CHECK(broken([](Course& c) { c.cloths = {{.material = 99}}; }));
   CHECK(broken([](Course& c) { c.glow = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
   CHECK(broken([](Course& c) { c.tint = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
   CHECK(broken([](Course& c) { c.fog = {.values = {{}}, .width = 2, .height = 1, .cells = {0}}; }));
@@ -79,6 +86,48 @@ SSX_TEST(CourseFogIsFoundByPlace) {
   CHECK_EQ(map.At({-9999, -9999, 0})->density, 1.0f);  // the nearest cell counts outside
   CHECK_EQ(map.At({9999, -9999, 0})->density, 2.0f);
   CHECK(CourseAreas<CourseFog>{}.At({}) == nullptr);
+}
+
+SSX_TEST(CourseTexturesScroll) {
+  CourseScroll s{.speed = {0.5f, 0}};
+  CHECK(Near(s.At(1).x, 0.5f) && Near(s.At(3).x, 0.5f) && Near(s.At(1).y, 0));
+  s.off = 1;  // a second on, a second off
+  CHECK(Near(s.At(1.5).x, 0.5f) && Near(s.At(2.5).x, 0.75f));
+  s.kind = CourseScroll::Kind::BackAndForth;
+  CHECK(Near(s.At(1.5).x, 0.5f) && Near(s.At(2.5).x, 0.25f) && Near(s.At(3.5).x, 0));
+  s.kind = CourseScroll::Kind::Eased;
+  CHECK(Near(s.At(1).x, 0.125f) && Near(s.At(0.5).x, 0.0625f) && Near(s.At(3.5).x, 0));
+  s.on = 0;
+  CHECK(Near(s.At(5).x, 0));
+}
+
+SSX_TEST(CourseMotionsFollowCurvesAndPaths) {
+  // Ten metres up in two seconds, over and over; and something ten metres beside it that goes along.
+  CourseMotion lift{.base = {.offset = {100, 0, 0}}, .keyed = true, .to = 2};
+  lift.curves[2].pieces = {{{0, 0, 5, 0}, 0, 2}};
+  CourseMotion rider{.parent = 0, .base = {.offset = {0, 10, 0}}};
+  // A straight path of 20 metres along y.
+  CoursePath path{.pieces = {{.c = {Vec3{}, Vec3{}, Vec3{0, 20, 0}, Vec3{5, 0, 0}}, .along = {0, 0, 0.05f, 0}, .length = 20}}, .length = 20};
+  CourseMotion car{.path = 0, .speed = 4, .distance = 2};
+  std::vector<Placement> at;
+  EvaluateMotions({lift, rider, car}, {path}, 3, at);
+  CHECK_EQ(at.size(), 3u);
+  CHECK(Near(at[0].offset.x, 100) && Near(at[0].offset.z, 5));
+  CHECK(Near(at[1].offset.y, 10) && Near(at[1].offset.z, 5));
+  CHECK(Near(at[2].offset.x, 5) && Near(at[2].offset.y, 14));
+  CHECK(Near(at[2].Direction({1, 0, 0}).y, 1));  // faces the way it goes
+  EvaluateMotions({lift, rider, car}, {path}, 1000.5, at);  // round and round
+  CHECK(Near(at[0].offset.z, 2.5f) && at[2].offset.y >= 0 && at[2].offset.y <= 20);
+}
+
+SSX_TEST(CourseClothStaysHeld) {
+  CourseCloth cloth;
+  cloth.corners = {Vec3{0, 0, 2}, Vec3{3, 0, 2}, Vec3{0, 0, 0}, Vec3{3, 0, 0}};
+  for (CourseCloth::Wave& w : cloth.waves) w = {1, 0.3f, 1};
+  const ClothPoints points = ClothAt(cloth, 0.3, WindAt(0.3, 0.3f));
+  for (size_t row = 0; row < kClothRows; ++row) CHECK(Near(points[row * kClothColumns].x, 0));
+  CHECK(Length(points[kClothColumns - 1] - cloth.corners[1]) > 0.05f);  // the other side is free
+  for (double t = 0; t < 20; t += 0.37) CHECK(WindAt(t, 1) >= 0 && WindAt(t, 1) <= 1);
 }
 
 SSX_TEST(ContentIdsNameTheirGame) {
@@ -123,7 +172,7 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
     rhi::CommandList* cl = device->BeginFrame();
     CHECK(cl != nullptr);
     if (!cl) return;
-    renderer.Prepare(*cl, {}, {0, 0, 320, 180}, 0.016f);
+    renderer.Prepare(*cl, {}, {0, 0, 320, 180}, 1.0, 0.016f);
     renderer.Draw(*cl, {}, {0, 0, 320, 180});
     device->EndFrame();
   };
@@ -135,6 +184,11 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   course.fog = {.values = {{.density = 1}}, .width = 1, .height = 1, .cells = {0}};
   course.glow = {.values = {{.wide = 0.5f, .widest = 1}}, .width = 1, .height = 1, .cells = {0}};
   course.tint = {.values = {{.add = {0, 0, 0.1f}}}, .width = 1, .height = 1, .cells = {0}};
+  course.flipbooks = {{.textures = {0}, .perSecond = 10}};
+  course.materials[0].flipbook = 0;
+  course.motions = {{.base = {.offset = {1, 2, 3}}}};
+  course.world.parts[0].motion = 0;
+  course.cloths = {{}, {}};
   CHECK(renderer.SetCourse(course));  // another in its place
   frame();
   course.materials.clear();
@@ -276,7 +330,19 @@ std::vector<u8> TestScripts() {
   s.U32(0x6C, 0x10);
   s.U32(0x84, 0x00210000);
   s.U32(0x94, 0x00200000);
-  s.Grow(0xA0);
+  s.U32(0x98, 0xFFFFFFFF);
+  // The first one's program, for when a rider comes near: makes it an object and slides its texture.
+  s.U32(0x1C, 0xA0);
+  s.U32(0xA0, 0xFFFFFFFF);
+  s.U32(0xA4, 0);
+  s.U32(0x38, 1);
+  s.U32(0x3C, 0xB8);
+  s.U32(0xB8, 0xC0);
+  const u32 code[] = {33, 38 | 4 << 8, 0, 33 | 21 << 16 | 1u << 24, 42};
+  for (size_t i = 0; i < 5; ++i) s.U32(0xD0 + i * 4, code[i]);
+  s.F32(0xD8, 0.5f);
+  s.U32(0xC4, 16 + 5 * 4);
+  s.Grow(0xE4 + 16);
   return s.bytes;
 }
 
@@ -424,6 +490,7 @@ SSX_TEST(Ssx3CourseLoadsFromItsWorld) {
   const CourseMaterial& cutout = course.materials[model.material];
   CHECK(cutout.blend == CourseBlend::Cutout && cutout.texture == 0 && cutout.lightMap == -1 && cutout.alphaCutoff > 0.5f);
   CHECK_EQ(model.indexCount, 3u);
+  CHECK(Near(cutout.scroll.speed.x, 30) && Near(cutout.scroll.speed.y, 1));  // textures per second, from a tick's worth
   const CourseVertex& corner = course.world.vertices[course.world.indices[model.firstIndex + 1]];
   CHECK(Near(corner.position.x, 21) && Near(corner.position.y, 0));
   CHECK(corner.colour[0] == 64 && corner.colour[3] == kLightOne);

@@ -161,7 +161,10 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
        alpha);
 }
 
-void OnlineView::Prepare(rhi::CommandList& cl, const Rect& area, float dt) { renderer_.Prepare(cl, View(), area, dt); }
+void OnlineView::Prepare(rhi::CommandList& cl, const Rect& area, float dt) {
+  time_ += dt;
+  renderer_.Prepare(cl, View(), area, time_, dt);
+}
 void OnlineView::Draw(rhi::CommandList& cl, const Rect& area) { renderer_.Draw(cl, View(), area); }
 
 }  // namespace ssx::app

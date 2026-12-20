@@ -59,6 +59,7 @@ private:
   std::string courseId_;
   online::CourseRenderer renderer_;
   online::FreeCamera camera_;
+  double time_ = 0.0;  // the course's, from when it first showed
   std::unique_ptr<online::CameraView> fixedView_;
 
   // The loader's until `loaded_`, then the view's.

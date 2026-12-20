@@ -19,6 +19,11 @@ constexpr float kNear = 0.2f;        // m
 struct VertexUniforms {
   float clipRows[4][4];
 };
+struct PlaceUniforms {
+  float worldRows[3][4];
+  float uvOffset[2];
+  float unused[2] = {};
+};
 struct FrameUniforms {
   float fogColour[3];
   float fogDensity;
@@ -102,12 +107,15 @@ void CourseRenderer::Release() {
     if (mesh->indices) device_.DestroyBuffer(mesh->indices);
     *mesh = {};
   }
+  if (clothShapes_.vertices) device_.DestroyBuffer(clothShapes_.vertices);
+  if (clothShapes_.indices) device_.DestroyBuffer(clothShapes_.indices);
+  clothShapes_ = {};
 }
 
 bool CourseRenderer::Init() {
   picture_ = std::make_unique<Picture>(device_);
   if (!picture_->Init()) return false;
-  if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_VERTEX(course), 0, 1, vertexShader_)) return false;
+  if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_VERTEX(course), 0, 2, vertexShader_)) return false;
   if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_FRAGMENT(course), 2, 2, fragmentShader_)) return false;
 
   rhi::GraphicsPipelineDesc desc;
@@ -188,17 +196,19 @@ void CourseRenderer::BuildMesh(const CourseMesh& from, bool keepOrder, const cha
       solid.push_back(&part);
       continue;
     }
-    (keepOrder ? to.solid : to.seeThrough).push_back({part.material, static_cast<u32>(to.indexData.size()), part.indexCount, part.centre});
+    (keepOrder ? to.solid : to.seeThrough)
+        .push_back({part.material, static_cast<u32>(to.indexData.size()), part.indexCount, part.centre, part.motion});
     add(part);
   }
   // Opaque before cut-out: a cut-out's soft edges need what is behind them drawn already.
   std::stable_sort(solid.begin(), solid.end(), [&](const CoursePart* a, const CoursePart* b) {
     const CourseBlend ba = materials_[a->material].blend, bb = materials_[b->material].blend;
-    return ba != bb ? ba < bb : a->material < b->material;
+    if (ba != bb) return ba < bb;
+    return a->material != b->material ? a->material < b->material : a->motion < b->motion;
   });
   for (const CoursePart* part : solid) {
-    if (to.solid.empty() || to.solid.back().material != part->material) {
-      to.solid.push_back({part->material, static_cast<u32>(to.indexData.size()), 0, {}});
+    if (to.solid.empty() || to.solid.back().material != part->material || to.solid.back().motion != part->motion) {
+      to.solid.push_back({part->material, static_cast<u32>(to.indexData.size()), 0, {}, part->motion});
     }
     to.solid.back().indexCount += part->indexCount;
     add(*part);
@@ -215,6 +225,11 @@ bool CourseRenderer::SetCourse(const Course& course) {
   }
   Release();
   materials_ = course.materials;
+  flipbooks_ = course.flipbooks;
+  paths_ = course.paths;
+  motions_ = course.motions;
+  cloths_ = course.cloths;
+  gusts_ = course.gusts;
   for (const Image& image : course.textures) {
     textures_.push_back({MakeTexture(image, true, "course texture"), MipLevels(image) > 1});
   }
@@ -230,7 +245,7 @@ bool CourseRenderer::SetCourse(const Course& course) {
   return true;
 }
 
-void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const Rect& area, float dt) {
+void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const Rect& area, double time, float dt) {
   for (Mesh* mesh : {&world_, &sky_}) {
     if (mesh->vertexData.empty()) continue;
     cl.UploadBuffer(mesh->vertices, 0, mesh->vertexData.data(), mesh->vertexData.size() * sizeof(CourseVertex));
@@ -242,6 +257,11 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
     if (t.needsMipmaps) cl.GenerateMipmaps(t.handle);
     t.needsMipmaps = false;
   }
+
+  time_ = time;
+  EvaluateMotions(motions_, paths_, time, placements_);
+  MakeCloths();
+  UploadChanging(cl, clothShapes_, "course cloths");
 
   picture_->Resize(static_cast<u32>(std::max(area.w, 1.0f)), static_cast<u32>(std::max(area.h, 1.0f)));
 
@@ -267,8 +287,64 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
   });
 }
 
-void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const rhi::PipelineHandle (&pipelines)[4]) {
+// Every cloth as a grid of triangles.
+void CourseRenderer::MakeCloths() {
+  clothShapes_.vertexData.clear();
+  clothShapes_.indexData.clear();
+  const float wind = WindAt(time_, gusts_);
+  for (const CourseCloth& cloth : cloths_) {
+    const u32 first = static_cast<u32>(clothShapes_.vertexData.size());
+    const ClothPoints points = ClothAt(cloth, time_, wind);
+    for (size_t i = 0; i < points.size(); ++i) {
+      const float across = static_cast<float>(i % kClothColumns) / (kClothColumns - 1);
+      const float down = static_cast<float>(i / kClothColumns) / (kClothRows - 1);
+      const float part[4] = {(1.0f - across) * (1.0f - down), across * (1.0f - down), (1.0f - across) * down, across * down};
+      CourseVertex v;
+      v.position = points[i];
+      for (size_t k = 0; k < 4; ++k) v.uv = v.uv + cloth.uv[k] * part[k];
+      for (size_t c = 0; c < 4; ++c) {
+        float sum = 0.5f;
+        for (size_t k = 0; k < 4; ++k) sum += static_cast<float>(cloth.colours[k][c]) * part[k];
+        v.colour[c] = static_cast<u8>(sum);
+      }
+      v.uv = v.uv + Vec2{std::fmod(cloth.scroll.x * static_cast<float>(std::fmod(time_, 1024.0)), 1.0f),
+                         std::fmod(cloth.scroll.y * static_cast<float>(std::fmod(time_, 1024.0)), 1.0f)};
+      clothShapes_.vertexData.push_back(v);
+    }
+    constexpr u32 kRow = kClothColumns;
+    for (u32 j = 0; j + 1 < kClothRows; ++j) {
+      for (u32 i = 0; i + 1 < kClothColumns; ++i) {
+        const u32 a = first + j * kRow + i;
+        for (const u32 corner : {a, a + 1, a + kRow, a + kRow, a + 1, a + kRow + 1}) clothShapes_.indexData.push_back(corner);
+      }
+    }
+  }
+}
+
+void CourseRenderer::UploadChanging(rhi::CommandList& cl, Changing& shapes, const char* name) {
+  const auto put = [&](rhi::BufferHandle& buffer, size_t& space, const void* data, size_t bytes, rhi::BufferUsage usage) {
+    if (bytes == 0) return;
+    if (bytes > space || bytes * 8 < space) {
+      if (buffer) device_.DestroyBuffer(buffer);
+      space = bytes + bytes / 2;
+      buffer = device_.CreateBuffer({space, usage, name});
+    }
+    cl.UploadBuffer(buffer, 0, data, bytes);
+  };
+  put(shapes.vertices, shapes.vertexSpace, shapes.vertexData.data(), shapes.vertexData.size() * sizeof(CourseVertex), rhi::BufferUsage::Vertex);
+  put(shapes.indices, shapes.indexSpace, shapes.indexData.data(), shapes.indexData.size() * sizeof(u32), rhi::BufferUsage::Index);
+}
+
+void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const Mesh& mesh,
+                              const rhi::PipelineHandle (&pipelines)[4]) {
   rhi::PipelineHandle bound;
+  bool cloth = false;
+  const auto buffers = [&](bool cloths) {
+    cl.SetVertexBuffer(cloths ? clothShapes_.vertices : mesh.vertices, 0);
+    cl.SetIndexBuffer(cloths ? clothShapes_.indices : mesh.indices, 0, rhi::IndexType::U32);
+    cloth = cloths;
+  };
+  buffers(false);
   for (const Draws& d : draws) {
     const CourseMaterial& m = materials_[d.material];
     const rhi::PipelineHandle pipeline = pipelines[static_cast<size_t>(m.blend)];
@@ -276,8 +352,21 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
       cl.SetPipeline(pipeline);
       bound = pipeline;
     }
+    if (d.cloth != cloth) buffers(d.cloth);
+    const Placement place = d.motion >= 0 ? placements_[static_cast<size_t>(d.motion)] : Placement{};
+    const Vec2 uv = m.scroll.At(time_);
+    const PlaceUniforms where{{{place.x.x, place.y.x, place.z.x, place.offset.x},
+                               {place.x.y, place.y.y, place.z.y, place.offset.y},
+                               {place.x.z, place.y.z, place.z.z, place.offset.z}},
+                              {uv.x, uv.y}};
+    cl.PushVertexUniforms(1, &where, sizeof(where));
+    i32 texture = m.texture;
+    if (m.flipbook >= 0) {
+      const CourseFlipbook& book = flipbooks_[static_cast<size_t>(m.flipbook)];
+      texture = book.textures[static_cast<size_t>(std::fmod(time_ * book.perSecond, static_cast<double>(book.textures.size())))];
+    }
     const rhi::TextureSamplerBinding bindings[2] = {
-        {m.texture >= 0 ? textures_[static_cast<size_t>(m.texture)].handle : white_, samplers_[(m.clampU ? 1 : 0) | (m.clampV ? 2 : 0)]},
+        {texture >= 0 ? textures_[static_cast<size_t>(texture)].handle : white_, samplers_[(m.clampU ? 1 : 0) | (m.clampV ? 2 : 0)]},
         {m.lightMap >= 0 ? lightMaps_[static_cast<size_t>(m.lightMap)] : noLight_, lightSampler_},
     };
     cl.SetFragmentSamplers(0, bindings, 2);
@@ -305,20 +394,26 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
     const auto drawMesh = [&](const Mesh& mesh, bool sky) {
       const VertexUniforms clip = ClipRows(view, aspect, sky);
       frame.fogAlways = sky ? 1.0f : 0.0f;
-      cl.SetVertexBuffer(mesh.vertices, 0);
-      cl.SetIndexBuffer(mesh.indices, 0, rhi::IndexType::U32);
       cl.PushVertexUniforms(0, &clip, sizeof(clip));
       cl.PushFragmentUniforms(0, &frame, sizeof(frame));
-      DrawList(cl, mesh.solid, sky ? skyPipelines_ : worldPipelines_);
+      DrawList(cl, mesh.solid, mesh, sky ? skyPipelines_ : worldPipelines_);
     };
     if (sky_.vertices) drawMesh(sky_, true);
     if (world_.vertices) {
       drawMesh(world_, false);
       sorted_ = world_.seeThrough;
+      for (Draws& d : sorted_) {
+        if (d.motion >= 0) d.centre = placements_[static_cast<size_t>(d.motion)].Point(d.centre);
+      }
+      constexpr u32 kClothIndices = (kClothColumns - 1) * (kClothRows - 1) * 6;
+      for (size_t i = 0; i < cloths_.size(); ++i) {
+        const Vec3 middle = clothShapes_.vertexData[i * kClothColumns * kClothRows + kClothColumns * kClothRows / 2].position;
+        sorted_.push_back({cloths_[i].material, static_cast<u32>(i) * kClothIndices, kClothIndices, middle, -1, true});
+      }
       const Vec3 forward = view.Forward();
       std::stable_sort(sorted_.begin(), sorted_.end(),
                        [&](const Draws& a, const Draws& b) { return Dot(a.centre, forward) > Dot(b.centre, forward); });
-      DrawList(cl, sorted_, worldPipelines_);
+      DrawList(cl, sorted_, world_, worldPipelines_);
     }
   }
   cl.EndRendering();

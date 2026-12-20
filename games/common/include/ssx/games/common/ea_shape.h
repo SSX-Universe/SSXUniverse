@@ -25,6 +25,7 @@ struct ShapeImage {
   std::string longName;   // from the long-name record, e.g. "ssxtext"; may be empty
   Image image;            // empty if the format is not supported (see `error`)
   std::string error;
+  bool storedAlpha = false;  // its alpha is as the console has it, 128 for opaque; otherwise it was widened to 255
 };
 
 // Reads every shape. False only if the container itself is unreadable; individual shapes in

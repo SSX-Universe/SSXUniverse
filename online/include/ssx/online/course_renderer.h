@@ -29,8 +29,9 @@ public:
   bool SetCourse(const Course& course);
 
   // Before the frame's render passes: uploads what isn't there yet and gets ready for a picture as big as `area`. `dt`
-  // is the time since the last frame, over which haze, glow and tint fade into those of a new area.
-  void Prepare(rhi::CommandList& cl, const CameraView& view, const Rect& area, float dt);
+  // is the time since the last frame, over which haze, glow and tint fade into those of a new area. `time` (seconds) is
+  // the course's own: everything that moves is where it belongs at that time, so players who agree on it see the same.
+  void Prepare(rhi::CommandList& cl, const CameraView& view, const Rect& area, double time, float dt);
   // Draws the backbuffer's `area` (pixels) in passes of its own, which clear all of it to black first.
   void Draw(rhi::CommandList& cl, const CameraView& view, const Rect& area);
 
@@ -40,11 +41,20 @@ private:
     u32 firstIndex = 0;
     u32 indexCount = 0;
     Vec3 centre;
+    i32 motion = -1;
+    bool cloth = false;  // in the cloths' buffers
+  };
+  // Shapes made afresh every frame. The buffers grow with them, and shrink again when far too big.
+  struct Changing {
+    rhi::BufferHandle vertices, indices;
+    size_t vertexSpace = 0, indexSpace = 0;  // bytes
+    std::vector<CourseVertex> vertexData;
+    std::vector<u32> indexData;
   };
   struct Mesh {
     rhi::BufferHandle vertices;
     rhi::BufferHandle indices;
-    std::vector<Draws> solid;    // one per material
+    std::vector<Draws> solid;    // one per material, then the moving ones
     std::vector<Draws> seeThrough;
     std::vector<CourseVertex> vertexData;  // until uploaded
     std::vector<u32> indexData;
@@ -56,7 +66,9 @@ private:
   void Release();
   void BuildMesh(const CourseMesh& from, bool keepOrder, const char* name, Mesh& to);
   rhi::TextureHandle MakeTexture(const Image& image, bool mipmaps, const char* name);
-  void DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const rhi::PipelineHandle (&pipelines)[4]);
+  void DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const Mesh& mesh, const rhi::PipelineHandle (&pipelines)[4]);
+  void MakeCloths();
+  void UploadChanging(rhi::CommandList& cl, Changing& shapes, const char* name);
 
   rhi::Device& device_;
   rhi::ShaderHandle vertexShader_, fragmentShader_;
@@ -70,6 +82,14 @@ private:
   std::vector<rhi::TextureHandle> lightMaps_;
   std::vector<CourseMaterial> materials_;
   Mesh world_, sky_;
+  std::vector<CourseFlipbook> flipbooks_;
+  std::vector<CoursePath> paths_;
+  std::vector<CourseMotion> motions_;
+  std::vector<CourseCloth> cloths_;
+  float gusts_ = 0.0f;
+  double time_ = 0.0;
+  std::vector<Placement> placements_;  // of the motions, now
+  Changing clothShapes_;
   CourseAreas<CourseFog> fogAreas_;
   CourseAreas<CourseGlow> glowAreas_;
   CourseAreas<CourseTint> tintAreas_;

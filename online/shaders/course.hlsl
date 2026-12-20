@@ -3,12 +3,18 @@
 // brighten as well as shade.
 //
 // SDL_GPU binding layout (docs/adr/0002-sdl-gpu-backend.md):
-//   vertex uniforms     SPIR-V set 1 / DXIL b0, space1
+//   vertex uniforms     SPIR-V set 1 / DXIL space1: b0 for the frame, b1 for the part
 //   fragment samplers   SPIR-V set 2 / DXIL space2: slot 0 the texture, slot 1 the light map
 //   fragment uniforms   SPIR-V set 3 / DXIL space3: b0 for the frame, b1 for the material
 
 cbuffer VertexUniforms : register(b0, space1) {
   float4 clipRows[4];  // world to clip space, a row each
+};
+
+cbuffer PlaceUniforms : register(b1, space1) {
+  float4 worldRows[3];  // a part's own space to the world, a row each
+  float2 uvOffset;
+  float2 unusedPlace;
 };
 
 cbuffer FrameUniforms : register(b0, space3) {
@@ -50,10 +56,11 @@ struct VSOutput {
 };
 
 VSOutput VSMain(VSInput i) {
-  const float4 p = float4(i.position, 1.0);
+  const float4 own = float4(i.position, 1.0);
+  const float4 p = float4(dot(worldRows[0], own), dot(worldRows[1], own), dot(worldRows[2], own), 1.0);
   VSOutput o;
   o.position = float4(dot(clipRows[0], p), dot(clipRows[1], p), dot(clipRows[2], p), dot(clipRows[3], p));
-  o.uv = i.uv;
+  o.uv = i.uv + uvOffset;
   o.lightUv = i.lightUv;
   o.colour = i.colour;
   o.distance = o.position.w;

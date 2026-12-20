@@ -164,6 +164,7 @@ void DecodeShape(const std::vector<Record>& records, ShapeImage& shape) {
     img.width = w;
     img.height = h;
     img.rgba.assign(matrix->data.begin(), matrix->data.begin() + static_cast<std::ptrdiff_t>(pixels * 4));
+    shape.storedAlpha = true;
     return;
   }
 
@@ -179,6 +180,7 @@ void DecodeShape(const std::vector<Record>& records, ShapeImage& shape) {
   std::vector<u8> palette(paletteRecord->data.begin(), paletteRecord->data.begin() + static_cast<std::ptrdiff_t>(colours * 4));
   if (paletteRecord->flags & kSwizzledFlag) palette = UnswizzlePalette(palette, colours);
 
+  shape.storedAlpha = true;
   if (!FindRecord(records, kMetalAlpha)) {  // AlphaFix: only when every alpha is in PS2 range
     bool ps2Alpha = true;
     for (u32 i = 0; i < colours; ++i) {
@@ -188,6 +190,7 @@ void DecodeShape(const std::vector<Record>& records, ShapeImage& shape) {
       }
     }
     if (ps2Alpha) {
+      shape.storedAlpha = false;
       for (u32 i = 0; i < colours; ++i) {
         u8& a = palette[static_cast<size_t>(i) * 4 + 3];
         a = static_cast<u8>(std::min(255, a * 2));

@@ -2,6 +2,7 @@
 # joins through the interfaces here, from games/<title>/online/.
 add_library(ssx_online STATIC
   src/course.cpp
+  src/course_motion.cpp
   src/course_renderer.cpp
   src/free_camera.cpp
   src/picture.cpp
