@@ -2,7 +2,7 @@
 
 A working list for the project owner and the agent: everything asked for while bringing SSX 3 up in the launcher,
 and where each stands. Open work is at the top. Once an item is done it moves to "Waiting for an in-game check",
-and once checked in the game it moves to "Done" at the bottom. SSX Online has [a list of its own](online-todo.md).
+and once checked in the game it moves to "Done" at the bottom. SSX Online and the launcher have lists of their own: [online-todo.md](online-todo.md), [launcher-todo.md](launcher-todo.md).
 
 ## Open
 
