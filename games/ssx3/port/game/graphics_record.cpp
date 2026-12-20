@@ -12,7 +12,8 @@
 //   host's blend factors are the GS's As / 128 and Ad / 128.
 // - ALPHA_1 (cGSPacket::setAlpha's modes, (A - B) * C + D): host blend ops and factors (blend_mode below).
 // - TEST_1: the alpha test (AFAIL is FB_ONLY: a failing pixel still writes colour, only z is kept, so the test only
-//   applies when depth writes are on); the depth test as above.
+//   applies when depth writes are on, and the failing pixels are then drawn again without them: failing_pixels); the
+//   depth test as above.
 // - SCISSOR_1: the draw's scissor rectangle.
 // - locked frame textures (render targets: screen grabs, shadows): host render-target textures, rows top first like
 //   every other texture.
@@ -491,6 +492,24 @@ SsxGfxDraw host_draw(cPS2TexMan* texMan, const Draw& q, bool toTexture)
         }
     }
     return d;
+}
+
+// AFAIL FB_ONLY for a draw with an alpha test: the pixels that fail it are drawn too, they only leave the depth as it
+// is (the lenses of glasses, whose alpha is under the test's). The host drops them, so they are drawn again by
+// themselves, after the others. False when there is nothing to draw again.
+bool failing_pixels(const SsxGfxDraw& d, SsxGfxDraw& out)
+{
+    if (d.alpha_test == SSX_GFX_COMPARE_ALWAYS || d.index_count == 0) return false;
+    // Blended by an alpha of 0 they change nothing.
+    if (d.alpha_test == SSX_GFX_COMPARE_GREATER && d.alpha_ref <= 0.0f && d.blend &&
+        d.blend_src == SSX_GFX_BLEND_SRC_ALPHA &&
+        (d.blend_dst == SSX_GFX_BLEND_ONE_MINUS_SRC_ALPHA || d.blend_dst == SSX_GFX_BLEND_ONE)) {
+        return false;
+    }
+    out = d;
+    out.alpha_test = d.alpha_test == SSX_GFX_COMPARE_GREATER ? SSX_GFX_COMPARE_LESS_EQUAL : SSX_GFX_COMPARE_GREATER_EQUAL;
+    out.depth_write = 0;
+    return true;
 }
 
 // A game vertex in the host's terms (see host_api.h): depth 0..1, colours 0..1, and for texture targets the rows the
@@ -1309,19 +1328,24 @@ void execute_frame(cPS2TexMan* texMan)
         }
         int open = -1;      // the draw in s.outDraws later ones may still join
         int openSource = -1; // the queued draw it was made from
+        auto close = [&] {
+            SsxGfxDraw failing;
+            if (open >= 0 && failing_pixels(s.outDraws[open], failing)) push_draw(failing, -1);
+            open = -1;
+        };
         for (int i = g.firstDraw; i >= 0; i = nextDraw[i]) {
             const Draw& d = s.draws[i];
             if (d.count <= 0) {
                 continue;
             }
             if (d.primitive == kLineStrip) {
+                close();
                 SsxGfxDraw hd = host_draw(texMan, d, false);
                 hd.first_index = (uint32_t)s.outIndices.size();
                 emit_indices(d, false);
                 hd.index_count = (uint32_t)s.outIndices.size() - hd.first_index;
                 hd.lines = 1;
                 push_draw(hd, -1);
-                open = -1;
                 continue;
             }
             if (open >= 0) {
@@ -1330,7 +1354,7 @@ void execute_frame(cPS2TexMan* texMan)
                     o.fba != d.fba || o.keepAlpha != d.keepAlpha ||
                     memcmp(o.scissor, d.scissor, sizeof(o.scissor)) != 0 ||
                     memcmp(&o.visible, &d.visible, sizeof(o.visible)) != 0 || open != (int)s.outDraws.size() - 1) {
-                    open = -1;
+                    close();
                 }
             }
             if (open < 0) {
@@ -1349,6 +1373,7 @@ void execute_frame(cPS2TexMan* texMan)
                 s.outDraws[open].index_count = (uint32_t)s.outIndices.size() - s.outDraws[open].first_index;
             }
         }
+        close();
     }
     if (!fogDone) {
         push_fog_passes();

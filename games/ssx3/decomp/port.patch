@@ -8741,7 +8741,7 @@ index 23c9f97..3331dc9 100644
 -int gSystemInitiatedPauseMenu[2] = {1, 13};
 +extern const int gSystemInitiatedPauseMenu[2] = {1, 13}; // PORT: const, as ovstatepause declares it
 diff --git a/src/fe/debugfe.cpp b/src/fe/debugfe.cpp
-index a42ba7b..9ab6132 100644
+index a42ba7b..c8ef2da 100644
 --- a/src/fe/debugfe.cpp
 +++ b/src/fe/debugfe.cpp
 @@ -2,6 +2,9 @@
@@ -8774,7 +8774,7 @@ index a42ba7b..9ab6132 100644
  char D_004A12E8[] = "HDTV: ";
  char D_004A12F0[] = "%s";
  char D_004A12F8[] = "Host";
-@@ -502,6 +507,51 @@ cDebugMenuScreen::cDebugMenuScreen()
+@@ -502,6 +507,55 @@ cDebugMenuScreen::cDebugMenuScreen()
      CurrentMap = newPlayer->getControllerMapping(0);
      cAudioInterface::bxAudio()->SetActivePlayList(cAudioInterface::bxAudio()->mPlayListNames[CurrentPlayList]);
      newPlayer->submit();
@@ -8815,6 +8815,10 @@ index a42ba7b..9ab6132 100644
 +        }
 +        if (const char* who = getenv("SSX3AR_RACE_CHAR")) {
 +            CurrentChar = atoi(who);
++            if (CurrentChar >= 10) { // a hidden character, on top of one of the ten
++                newPlayer->setPlayerCheatCharID(0, CurrentChar);
++                CurrentChar = 2;
++            }
 +            newPlayer->setPlayerCharID(0, CurrentChar);
 +            newPlayer->submit();
 +        }
@@ -8826,7 +8830,7 @@ index a42ba7b..9ab6132 100644
      newRace->submit();
  }
  
-@@ -529,6 +579,15 @@ static inline bool debugCommBusy(cCommSystem* comm)
+@@ -529,6 +583,15 @@ static inline bool debugCommBusy(cCommSystem* comm)
  // while there is no connection), and changes the selected setting with left and right.
  void cDebugMenuScreen::update()
  {
@@ -8842,7 +8846,7 @@ index a42ba7b..9ab6132 100644
      if (SSXApp->getInput(0)->getState(kIS_FEAdvance)) {
          connectNetworkGame();
          if (SelectedItem == 14) {
-@@ -1535,7 +1594,7 @@ void cDebugLobbyScreen::joinRoom(const char* room)
+@@ -1535,7 +1598,7 @@ void cDebugLobbyScreen::joinRoom(const char* room)
          menus->popMenu();
      }
      LobbyState = 11;
