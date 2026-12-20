@@ -24,6 +24,7 @@ struct CourseFigure {
   std::vector<Placement> bones;  // of the figure, on the course
   std::vector<float> shapes;     // how much of each of its shapes
   float sun = 1.0f;              // how much of the sun gets to them
+  bool shown = true;             // or only there to keep their place in the list
   bool offGround = false;        // then what they stand on has a shadow as well
   Pressing pressing;
   Placement board;      // x its right side, y its front, z up off it

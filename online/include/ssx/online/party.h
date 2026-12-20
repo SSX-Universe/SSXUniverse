@@ -66,6 +66,7 @@ public:
 
   // --- The race ---
   u32 Round() const { return round_; }  // another one for each race
+  bool RaceOn() const;                  // one is, with or without this machine's player
   bool Racing() const;                  // this machine's player is in the race that loads or is on
   void Loaded(double waits);            // ready to go, with a wait of this many seconds at the start
   // Seconds since the start by the host's clock, below zero before it. Nothing until everybody has loaded.
@@ -77,6 +78,7 @@ public:
   void Finish(double time);
   // Out of the race, back in the lobby. When it is the host, the race is over for all.
   void LeaveRace();
+  bool AllDone() const;  // everybody in it has finished or left
   // Who is in front: those who finished by their times, then the others by how far they have to go. Who left comes last.
   std::vector<const PartyMember*> Standings() const;
 
@@ -86,6 +88,7 @@ private:
   void HandleMessage(net::PlayerId from, std::span<const u8> data);
   void SendEvent(net::PlayerId to);
   void SendMine(net::PlayerId to);
+  void SendRound(net::PlayerId to);
   void BeginRound(u32 round, const std::vector<net::PlayerId>& who);
   void Go(double at);
   PartyMember* Get(net::PlayerId id);
@@ -95,6 +98,7 @@ private:
   Stage stage_ = Stage::Connecting;
   std::string why_;
   std::vector<PartyMember> members_;
+  std::vector<PartyMember> gone_;  // who raced this round and then left the party, for the standings
   PartyEvent event_;
   std::string myCharacter_;
   bool ready_ = false, canPlay_ = false;

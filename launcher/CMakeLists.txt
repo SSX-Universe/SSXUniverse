@@ -2,6 +2,7 @@ add_library(ssx_launcher STATIC
   src/event_lobby_screen.cpp
   src/game_catalog.cpp
   src/install_controller.cpp
+  src/join_screen.cpp
   src/launcher_app.cpp
   src/launcher_screen.cpp
   src/online_screen.cpp

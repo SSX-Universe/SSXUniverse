@@ -3,6 +3,7 @@
 #include "launcher_sound.h"
 #include "online_view.h"
 #include "pad_tracker.h"
+#include "party_link.h"
 #include "screenshot.h"
 #include "ssx/core/log.h"
 #include "ssx/games/ssx3/events.h"
@@ -64,6 +65,8 @@ struct Options {
   bool openOnline = false;     // start on the SSX Online menu
   bool openSingleEvent = false;  // start in the Single Event lobby
   std::string onlineCourse;    // open this SSX Online course at once, by its content id (testing)
+  int onlineHost = 0;          // host a party and start it once this many are in it and ready (testing)
+  std::string onlineJoin;      // join the party at this address, ready at once (testing)
   std::string onlineSound;     // write what is heard of the ride to this WAV file (testing)
   std::string onlineCheck;     // hold its riding against this ride recorded in the game, and leave (testing)
   std::string onlineRide;      // how to ride there (testing)
@@ -106,6 +109,8 @@ void PrintUsage() {
       "  --online                start on the SSX Online menu\n"
       "  --single-event          start in the Single Event lobby\n"
       "  --online-course=ID      open an SSX Online course at once (e.g. ssx3/course/ARA1)\n"
+      "  --online-host=N         host an online party on --online-course, which starts once N players are in it\n"
+      "  --online-join=ADDRESS   join the online party hosted there, and be ready (with --background, both only on this machine)\n"
       "  --online-record-sound=FILE  write what there is to hear of an SSX Online ride to a WAV file, step by step\n"
       "  --online-check-ride=FILE  hold SSX Online's riding against one recorded with --game-option=record_ride=FILE\n"
       "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac)\n"
@@ -176,6 +181,10 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.openSingleEvent = true;
     } else if (StartsWith(arg, "--online-course=", v)) {
       opt.onlineCourse = v;
+    } else if (StartsWith(arg, "--online-host=", v)) {
+      opt.onlineHost = std::max(1, std::atoi(v.c_str()));
+    } else if (StartsWith(arg, "--online-join=", v)) {
+      opt.onlineJoin = v;
     } else if (StartsWith(arg, "--online-record-sound=", v)) {
       opt.onlineSound = v;
     } else if (StartsWith(arg, "--online-check-ride=", v)) {
@@ -591,6 +600,8 @@ int Run(Options opt) {
   };
   std::unique_ptr<app::OnlineView> onlineView;
   std::string onlineGameId;  // the game it is played as
+  app::PartyLink partyLink(opt.background);  // the online party, which onlineView may be a race of
+  u32 partyRound = 0;                        // the last of its races that was taken up here
   app::LauncherSound sound;
   const auto updateSound = [&](ui::Cue cue) {
     if (opt.mute) return;
@@ -650,7 +661,7 @@ int Run(Options opt) {
 
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
   // `playId` is the game whose riding, controls, scoring and HUD the event has. The course may be another's.
-  const auto startOnline = [&](const std::string& courseId, std::string characterId, const std::string& playId) -> bool {
+  const auto startOnline = [&](const std::string& courseId, std::string characterId, const std::string& playId, online::Party* party = nullptr) -> bool {
     const std::string gameId(online::ContentGame(courseId));
     const OnlineGame* game = FindOnlineGame(gameId);
     const OnlineGame* play = FindOnlineGame(playId);
@@ -682,7 +693,7 @@ int Run(Options opt) {
       characterId.clear();  // whoever the event's game has for that
     }
     onlineGameId = playId;
-    onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId, std::move(characterId));
+    onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId, std::move(characterId), party);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
     if (!opt.onlineSound.empty()) onlineView->RecordSound(opt.onlineSound);
@@ -690,7 +701,13 @@ int Run(Options opt) {
     window->SetTextInput(false);
     return true;
   };
-  if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider, std::string(online::ContentGame(opt.onlineCourse)))) return 1;
+  bool partyScripted = opt.onlineHost > 0 || !opt.onlineJoin.empty();  // until its race starts
+  if (partyScripted) {
+    app.OpenOnlinePlay();
+    const std::string name = settings.online.username.empty() ? "Player" : settings.online.username;
+    if (opt.onlineHost > 0) partyLink.Host(name);
+    else partyLink.Join(opt.onlineJoin, name);
+  } else if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider, std::string(online::ContentGame(opt.onlineCourse)))) return 1;
 
   ui::Context uiContext, waitingUi;  // the second for screens nobody can press anything on
   app::InputMapper input;
@@ -723,8 +740,9 @@ int Run(Options opt) {
     window->SetTextInput(false);
     if (onlineView) {
       onlineView->SetPaused(open);
-      log::Info("SSX Online: {}", open ? "paused" : "resumed");
-      if (open) app.OpenGameMenu("SSX Online", {}, true);
+      log::Info("SSX Online: menu {}", open ? "opened" : "closed");
+      const bool shared = partyLink.Get() != nullptr;  // a party's race waits for nobody
+      if (open) app.OpenGameMenu("SSX Online", {}, !shared, shared ? "The race goes on" : "Paused");
       return;
     }
     game->SetPaused(open);
@@ -959,6 +977,38 @@ int Run(Options opt) {
       continue;
     }
 
+    // The online party goes on whatever is shown, and says when its races begin and end.
+    partyLink.Update(frameStart);
+    if (online::Party* party = partyLink.Get(); party || partyRound > 0) {
+      const auto close = [&] {
+        window->SetTextInput(false);
+        menuOpen = false;
+        onlineView.reset();
+        app.OnEventEnded();
+        frame = 0;
+      };
+      if (onlineView && (!party || !party->Racing())) {
+        close();
+        log::Info("SSX Online: back in the lobby");
+      }
+      if (party && party->Racing() && party->Round() != partyRound) {
+        partyRound = party->Round();
+        partyScripted = false;
+        setMenu(false);
+        if (!onlineView || !onlineView->NextRound()) {
+          close();
+          const online::PartyMember* me = party->Find(party->Me());
+          if (!startOnline(party->Event().courseId, me->characterId, party->Event().playId, party)) {
+            party->LeaveRace();
+            app.OnEventFailed("Its game isn't installed, or is being installed right now.");
+          }
+        }
+      }
+      if (!party) partyRound = 0;
+    }
+    if (const auto end = partyLink.TakeEnd()) app.OnPartyClosed(end->title, end->reason);
+    app.SetParty(partyLink.View());
+
     if (onlineView) {
       input.SetClaimedSources({});
       input.BeginFrame();  // so that nothing pressed here reaches the launcher afterwards
@@ -983,6 +1033,7 @@ int Run(Options opt) {
       if (toggleMenu && state == app::OnlineView::State::Showing) setMenu(!menuOpen);
       if (state == app::OnlineView::State::Failed || onlineView->LeaveRequested()) {
         if (state == app::OnlineView::State::Failed) app.OnEventFailed(onlineView->Error());
+        if (partyLink.Get()) partyLink.Get()->LeaveRace();
         onlineView.reset();
         if (!opt.onlineCourse.empty() && !opt.screenshotPath.empty()) return 1;
         frame = 0;
@@ -1007,7 +1058,7 @@ int Run(Options opt) {
         onlineView->DrawOverlay(canvas, theme, Vec2(view.w, view.h));
       } else {
         waitingUi.BeginFrame({}, {view.w, view.h}, view.h / 1080.0f, dt);
-        app.DrawLoading(waitingUi, canvas, "Loading course");
+        app.DrawLoading(waitingUi, canvas, onlineView->Waiting() ? "Waiting for the others" : "Loading course");
         waitingUi.EndFrame();
       }
       ui::Cue cue = ui::Cue::None;
@@ -1045,6 +1096,8 @@ int Run(Options opt) {
         window->SetTextInput(false);
         menuOpen = false;
         onlineView.reset();
+        if (partyLink.Get()) partyLink.Get()->LeaveRace();
+        app.OnEventEnded();
         frame = 0;
         continue;
       }
@@ -1147,10 +1200,29 @@ int Run(Options opt) {
         if (startOnline(result.courseId, result.characterId, std::string(online::ContentGame(result.courseId)))) frame = 0;
         else app.OnEventFailed("Its game isn't installed, or is being installed right now.");
         break;
+      case launcher::AppAction::HostParty: partyLink.Host(current.online.username); break;
+      case launcher::AppAction::JoinParty: partyLink.Join(current.online.joinAddress, current.online.username); break;
+      case launcher::AppAction::LeaveParty: partyLink.Leave(); break;
+      case launcher::AppAction::StartParty:
+        if (partyLink.Get()) partyLink.Get()->Start();
+        break;
       case launcher::AppAction::BrowseForImage:
         if (!window->ShowOpenFileDialog({{"Disc images (.iso)", "iso"}, {"All files", "*"}})) app.OnFilePickerUnavailable();
         break;
       case launcher::AppAction::None: break;
+    }
+
+    // What is chosen in the lobby, for the others in the party.
+    launcher::EventLobbyScreen& lobby = app.LobbyUi();
+    if (online::Party* party = partyLink.Get(); party && app.InLobby() && lobby.Kind() == launcher::LobbyKind::Online && lobby.CurrentGame()) {
+      if (partyScripted) {
+        lobby.PickCharacter(opt.onlineRider);
+        if (party->IsHost()) lobby.PickMap(opt.onlineCourse);
+        lobby.SetReady(lobby.CanPlay());
+      }
+      party->SetEvent({lobby.CurrentGame()->id, lobby.MapContentId()});
+      party->SetMine(lobby.CharacterContentId(0), lobby.Ready(), lobby.CanPlay());
+      if (partyScripted && party->IsHost() && static_cast<int>(party->Members().size()) >= opt.onlineHost) party->Start();
     }
 
     ++frame;

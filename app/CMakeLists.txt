@@ -4,6 +4,7 @@ add_executable(ssxuniverse
   src/launcher_sound.cpp
   src/online_view.cpp
   src/pad_tracker.cpp
+  src/party_link.cpp
   src/screenshot.cpp
 )
 target_link_libraries(ssxuniverse PRIVATE ssx_launcher ssx_audio ssx_host ssx_game_ssx3 ssx_online_ssx3 ssx_online ssx_stb)

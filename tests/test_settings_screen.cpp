@@ -143,6 +143,102 @@ SSX_TEST(OnlinePlayNeedsAUsername) {
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());  // sent straight to the box
 }
 
+SSX_TEST(OnlinePlayHostsAndJoinsWithAController) {
+  AppHarness h;
+  h.app->MutableSettings().online.username = "Mac";
+  h.app->OpenOnline();
+  h.Frame();
+  h.Press(false, false, false, false, true);  // Online Play
+  h.Frame();
+  CHECK(h.app->InJoin());
+  CHECK_EQ(h.ctx.FocusedId(), JoinScreen::HostId());
+  CHECK(h.Press(false, false, false, false, true).action == AppAction::HostParty);
+  for (const int key : {0, 9, 1}) {  // "1.2" on the keypad
+    h.ctx.SetFocus(JoinScreen::KeyId(key));
+    h.Press(false, false, false, false, true);
+  }
+  CHECK(h.app->GetSettings().online.joinAddress == "1.2");
+  h.ctx.SetFocus(JoinScreen::JoinId());
+  CHECK(h.Press(false, false, false, false, true).action == AppAction::JoinParty);
+
+  // While it connects there is only a way out.
+  PartyView party;
+  party.state = PartyView::State::Connecting;
+  h.app->SetParty(party);
+  h.Frame();
+  CHECK(h.Press(false, false, false, false, true).action == AppAction::LeaveParty);
+  h.app->SetParty({});
+  h.Press(false, false, false, false, false, true);
+  CHECK(h.app->InOnline());
+}
+
+SSX_TEST(APartysLobbyFollowsItsHost) {
+  AppHarness h;
+  h.app->SetEventLists({{"ssx3", {{"One", "", "", "ssx3/course/one"}, {"Two", "", "", "ssx3/course/two"}}, {{"Mac", "", "ssx3/rider/mac"}, {"Zoe", "", "ssx3/rider/zoe"}}}});
+  h.app->OpenOnlinePlay();
+  PartyView party;
+  party.state = PartyView::State::Open;
+  party.most = 8;
+  party.gameId = "ssx3";
+  party.courseId = "ssx3/course/two";
+  party.players = {{.name = "Host", .characterId = "ssx3/rider/zoe", .host = true, .canPlay = true}, {.name = "Mac", .me = true}};
+  h.app->SetParty(party);
+  h.Frame();
+  h.Frame();
+  CHECK(h.app->InLobby());
+  EventLobbyScreen& lobby = h.app->LobbyUi();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(EventLobbyScreen::Item::Character));  // the first that is theirs to choose
+  CHECK(lobby.MapName() == "Two" && lobby.CanPlay());
+  h.ctx.SetFocus(EventLobbyScreen::StartId());
+  CHECK(h.Press(false, false, false, false, true).action == AppAction::None);
+  CHECK(lobby.Ready());
+  party.courseId = "ssx3/course/one";  // ready for something else
+  h.app->SetParty(party);
+  h.Frame();
+  CHECK(lobby.MapName() == "One" && !lobby.Ready());
+  party.courseId = "other/course/x";
+  h.app->SetParty(party);
+  h.Frame();
+  CHECK(!lobby.CanPlay());
+  h.Press(false, false, false, false, true);
+  CHECK(!lobby.Ready());
+
+  // Leaving asks first. The party's end leads back too, and says why.
+  h.Press(false, false, false, false, false, true);
+  CHECK(h.app->DialogOpen());
+  h.Frame();
+  h.Press(false, false, false, false, true);  // Stay
+  CHECK(!h.app->DialogOpen() && h.app->InLobby());
+  h.app->SetParty({});
+  h.app->OnPartyClosed("The party is over", "The host left.");
+  h.Frame();
+  CHECK(h.app->InJoin() && h.app->DialogOpen());
+}
+
+SSX_TEST(APartysHostStartsOnceAllAreReady) {
+  AppHarness h;
+  h.app->SetEventLists({{"ssx3", {{"One", "", "", "ssx3/course/one"}}, {{"Mac", "", "ssx3/rider/mac"}}}});
+  h.app->OpenOnlinePlay();
+  PartyView party;
+  party.state = PartyView::State::Open;
+  party.host = true;
+  party.most = 8;
+  party.players = {{.name = "Mac", .me = true, .host = true, .canPlay = true}, {.name = "Zoe", .canPlay = true}};
+  h.app->SetParty(party);
+  h.Frame();
+  CHECK(h.app->LobbyUi().PickMap("ssx3/course/one"));
+  h.ctx.SetFocus(EventLobbyScreen::StartId());
+  CHECK(h.Press(false, false, false, false, true).action == AppAction::None);
+  CHECK(h.app->DialogOpen());
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  party.players[1].ready = true;
+  h.app->SetParty(party);
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::StartId());
+  CHECK(h.Press(false, false, false, false, true).action == AppAction::StartParty);
+}
+
 SSX_TEST(UsernameBoxTypesWithoutMovingFocusAndIsSanitised) {
   AppHarness h;
   h.app->OpenOnline();

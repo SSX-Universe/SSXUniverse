@@ -32,8 +32,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Reflections on riders | open | The shine on boards and goggles, are left out. |
 | Boards coming off in hard crashes | open | Crashing onto rock throws the board clear in the game. Here the rider keeps it. |
 | Knocking things over | open | In the game some signs, snowmen and barriers give way, and glass breaks. Here the first stand firm and the second lets riders through. |
-| Riders bumping into each other | open | With the other online riders. |
-| Places among riders | open | The HUD's "3rd of 6" needs somebody to race: it comes with opponents and online riders. SSX 3's split times belong to its peak races and its time bonuses to Slopestyle, so they come with those; a race on one course has neither. |
+| Riders bumping into each other | open | Online riders go through each other for now. |
+| Places among riders | open | The HUD's "3rd of 6" needs somebody to race: it is there in an online party, and comes to Single Event with opponents. SSX 3's split times belong to its peak races and its time bonuses to Slopestyle, so they come with those; a race on one course has neither. |
 | SSX 3's own results screen | open | At the finish the HUD's banner shows the time; the game then opens a results screen. |
 | Opponents | open | The lobby's Event settings offer up to five, but you race alone for now. |
 | Keeping best times | open | They last until you leave the event. The lobby's Leaderboard entry needs them saved. |
@@ -46,9 +46,10 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Online riders | open | Each machine sends its own riders' state, the others show them smoothed; contact between players. |
-| Host and join from the Online Play lobby | open | By address first: name, choices, ready-up, countdown, results, someone leaving. The network layer under it is done. |
-| Content check | open | Every player must have what the event uses installed. No game data is ever sent. |
+| Hearing the others | open | Other riders make no sound yet. |
+| Finding each other without addresses | open | Parties on the same network could be listed by themselves; over the internet it takes the official server. |
+| A username without a keyboard | open | Online Play asks for one, and a controller alone can't type it yet. |
+| Two players of one machine in a party | open | Comes with two players on one screen. |
 | Event types | open | Race first, then the others SSX 3 has. |
 | Conquer the Mountain online | open | An idea of the owner's. What it needs is to be agreed; SSX 3's own Online menu entry, hidden for now, may become the way in. |
 | Official server | later | Join codes and no port forwarding, then real sign-in, moderation and anti-cheat. |
@@ -63,6 +64,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Playing together | SSX Online > Online Play: one hosts, the others join by the address the host's lobby shows (a name of a machine works too), up to eight. The host picks the game and map, everybody their rider, the others press Ready, the host Start. All start at the same moment; you see the others ride with their names over them, your place, them on the course bar, and everybody's times at the finish, from where the host can start again. Quit in the menu goes back to the lobby; when the host quits, the race ends for all. The menu doesn't stop a shared race. Somebody who joins during a race is in the next one. Anybody without the game or map is told so; only names of content are sent. The first time you host, Windows may ask whether to allow it on the network. Over the internet the host needs UDP port 27020 forwarded, or a VPN. Tried with two and three copies on one machine, not between machines, and by script. |
 | Riding, tricks, animation, points and camera are SSX 3's own code | No longer rewritten: copied from the decomp and changed only where needed, so it should feel like the game. Held against a race recorded in the game on Snow Jam, half of all steps on the snow are the same to a thousandth of a centimetre per second. Comes with what was missing: handplants, board presses, grinds on rails, taunts and cheers, getting put back when stuck, ubers that take the feet off the board, and no more stances that change by themselves. Every course was raced to the finish by script. Handplants and board presses weren't seen in a test, and none of it was tried with a real controller. |
 | No more uber hints | The line about which buttons make an uber is gone. |
 | The race display is SSX 3's own code too | Copied from the decomp instead of rewritten, with the places and sizes of everything read from the player's own copy of the game. It also brings the soundtrack pop-up (EA RADIO BIG: song, artist and album) that slides in at the start of a race, unless music is turned down to nothing. The clock and everything else is now gone at the finish, as in the game, but for the banner and the time. Looked at on Snow Jam. |
@@ -93,4 +95,4 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
-| Network layer | Sessions of one host and those who join by address. Tested in memory only, with lost and repeated packets; nothing uses it yet. |
+| Network layer | Sessions of one host and those who join by address. Tested in memory, with lost and repeated packets. Online Play uses it. |

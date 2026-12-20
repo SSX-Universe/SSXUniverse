@@ -34,6 +34,8 @@ struct HudView {
   bool bestNow = false;  // whether this one is it
   float distance = 0.0f, length = 0.0f;  // how far down the course they are, and how far that goes, in metres
   float speed = 0.0f;                    // m/s
+  i32 place = 1;                         // among everybody in the race, 1 for who is in front
+  std::vector<float> others;             // how far down the course each of the others is, in metres; empty when riding alone
   std::shared_ptr<const RideDetails> details;  // what else there is to the rider, from the same game's style; may be null
   std::shared_ptr<const SongPlaying> song;  // what can be heard of music, if anything
   std::vector<std::string> lines;        // what else to say, at the bottom; UTF-8

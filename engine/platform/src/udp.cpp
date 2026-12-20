@@ -129,6 +129,21 @@ std::optional<NetAddress> ResolveAddress(const std::string& text, u16 defaultPor
   return address;
 }
 
+std::optional<NetAddress> LocalNetworkAddress(u16 port) {
+  if (!StartSockets()) return std::nullopt;
+  const SocketHandle handle = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  if (handle == INVALID_SOCKET) return std::nullopt;
+  // Naming who to talk to makes the system pick the way out, which says this end's address; a datagram is never sent.
+  const sockaddr_in away = ToSystem({0xC0000201u, 9});  // 192.0.2.1: kept for documentation, nobody's
+  sockaddr_in here{};
+  SocketLength length = sizeof(here);
+  const bool found = connect(handle, reinterpret_cast<const sockaddr*>(&away), sizeof(away)) == 0 &&
+                     getsockname(handle, reinterpret_cast<sockaddr*>(&here), &length) == 0;
+  Close(handle);
+  const NetAddress address{FromSystem(here).ip, port};
+  return found && address.ip != 0 ? std::optional(address) : std::nullopt;
+}
+
 std::unique_ptr<UdpSocket> OpenUdpSocket(u16 port, bool loopbackOnly) {
   if (!StartSockets()) {
     log::Error("The network could not be started");

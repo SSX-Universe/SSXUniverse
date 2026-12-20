@@ -186,8 +186,8 @@ public:
     int getCountdownTicksLeft() const { return CountdownTicksLeft; }
     bool isRaceFinished() const { return State == AIS_EndRace; }
 
-    cHUDRider Rider;
-    cHUDRider* Riders[PORT_MAX_RIDERS] = {}; // the first is Rider
+    cHUDRider Rider, Other;
+    cHUDRider* Riders[PORT_MAX_RIDERS] = {}; // the first is Rider, the rest are Other: only where they are is shown
     int NumberOfRidersAllocated = 1;
     tAIState State = AIS_PreRace;
     int EventTimerTick = 0, CountdownTicksLeft = 0;

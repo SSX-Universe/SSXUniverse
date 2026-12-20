@@ -445,6 +445,7 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
   lit_.resize(figures_.size());
   for (size_t i = 0; i < figures_.size(); ++i) {
     const CourseFigure& figure = figures_[i];
+    if (!figure.shown) continue;
     if (figure.figure < 0 || static_cast<size_t>(figure.figure) >= looks_.size() || figure.bones.empty()) {
       MakePlainFigure(figure);
       continue;

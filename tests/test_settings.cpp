@@ -75,6 +75,9 @@ SSX_TEST(UsernameRoundTripsAndIsSanitised) {
   s.online.username = "Mac Fraser";
   CHECK(ParseSettings(SerializeSettings(s)).online.username == "Mac Fraser");
   CHECK(ParseSettings("").online.username.empty());
+  s.online.joinAddress = "my-pc.example:27020";
+  CHECK(ParseSettings(SerializeSettings(s)).online.joinAddress == "my-pc.example:27020");
+  CHECK(ParseSettings("online.join_address = 1.2 .3<4>\n").online.joinAddress == "1.2.34");
 
   CHECK(SanitizeUsername("  Elise   Riggs  ") == "Elise Riggs");             // trimmed, spaces collapsed
   CHECK(SanitizeUsername("Zoe<script>") == "Zoescript");                    // symbols dropped

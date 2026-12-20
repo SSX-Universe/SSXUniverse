@@ -128,6 +128,7 @@ public:
     std::copy(std::begin(game::kRadarIcons), std::end(game::kRadarIcons), w.RadarIcons);
     for (game::tRadarRiderInfo& rider : w.RadarRiderInfo) rider.Reset();
     w.Race = {};
+    std::fill(std::begin(w.Race.Riders), std::end(w.Race.Riders), &w.Race.Other);
     w.Race.Riders[0] = &w.Race.Rider;
     w.Race.Rider.Velocity = game::t4Vector(0.0f, 0.0f, 0.0f, 0.0f);
     w.Song = {};
@@ -161,6 +162,13 @@ public:
     w.RadarMarkers[1].Distance = length;
     w.RadarRiderInfo[0].Distance = std::clamp(v.distance * 100.0f, 0.0f, length);
     w.RadarRiderInfo[0].NeedsReset = 0;
+    const size_t others = std::min(v.others.size(), std::size(w.RadarRiderInfo) - 1);
+    race.NumberOfRidersAllocated = static_cast<int>(others) + 1;
+    rider.RaceRanking = std::clamp(v.place - 1, 0, static_cast<int>(others));
+    for (size_t i = 0; i < others; ++i) {
+      w.RadarRiderInfo[i + 1].Distance = std::clamp(v.others[i] * 100.0f, 0.0f, length);
+      w.RadarRiderInfo[i + 1].NeedsReset = 0;
+    }
     Tricks(v);
 
     if (v.song && v.song != song_) {

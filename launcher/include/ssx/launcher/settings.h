@@ -89,12 +89,17 @@ struct ControlSettings {
 inline constexpr size_t kUsernameMaxChars = 16;
 struct OnlineSettings {
   std::string username;  // empty = not set; see SanitizeUsername
+  std::string joinAddress;  // the last one joined; see SanitizeAddress
   bool operator==(const OnlineSettings&) const = default;
 };
 
 // Keeps letters, digits, spaces and _ - . (any script), trims and collapses spaces, and
 // cuts to kUsernameMaxChars characters.
 std::string SanitizeUsername(std::string_view name);
+
+// What can be in a machine's address: ASCII letters, digits, dots, hyphens and a colon before the port.
+inline constexpr size_t kAddressMaxChars = 64;
+std::string SanitizeAddress(std::string_view address);
 
 // Values of the options each game's module offers (GameOption), keyed "<game id>.<option
 // key>": "true"/"false" for on/off options, a choice id for the others. Only options the

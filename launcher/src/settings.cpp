@@ -76,6 +76,15 @@ int Nearest(const std::array<int, N>& options, int value) {
 
 }  // namespace
 
+std::string SanitizeAddress(std::string_view address) {
+  std::string out;
+  for (const char c : address) {
+    const bool fits = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == ':' || c == '-';
+    if (fits && out.size() < kAddressMaxChars) out += c;
+  }
+  return out;
+}
+
 std::string SanitizeUsername(std::string_view name) {
   std::string out;
   size_t chars = 0;
@@ -146,6 +155,7 @@ void Sanitize(Settings& s) {
 
   s.controls.stickDeadzone = std::clamp(s.controls.stickDeadzone, 0, 50);
   s.online.username = SanitizeUsername(s.online.username);
+  s.online.joinAddress = SanitizeAddress(s.online.joinAddress);
 
   const auto defaults = ControlSettings::DefaultMenuKeys();
   for (size_t i = 0; i < s.controls.menuKeys.size(); ++i) {
@@ -205,6 +215,7 @@ std::string SerializeSettings(const Settings& s) {
     out += std::format("controls.key.{} = {}\n", MenuActionId(a), platform::KeyId(s.controls.KeyFor(a)));
   }
   out += std::format("\nonline.username = {}\n", s.online.username);
+  out += std::format("online.join_address = {}\n", s.online.joinAddress);
   if (!s.gameOptions.empty()) out += "\n";
   for (const auto& [key, value] : s.gameOptions) out += std::format("game.{} = {}\n", key, value);
 
@@ -266,6 +277,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "controls.stick_deadzone") ok = ParseInt(value, s.controls.stickDeadzone);
     else if (key == "controls.swap_confirm_back") ok = ParseBool(value, s.controls.swapConfirmBack);
     else if (key == "online.username") s.online.username = std::string(value);
+    else if (key == "online.join_address") s.online.joinAddress = std::string(value);
     else if (key.starts_with("game.")) {
       // game.<game id>.<option key>
       const std::string_view rest = key.substr(5);

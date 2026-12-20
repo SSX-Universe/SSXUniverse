@@ -44,6 +44,7 @@ LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settin
       main_(std::move(entries), theme),
       settingsScreen_(theme, std::move(env)),
       online_(theme),
+      join_(theme),
       lobby_(theme, LobbyKind::SingleEvent),
       settings_(settings),
       saved_(settings),
@@ -67,9 +68,10 @@ bool LauncherApp::ToggleUnstartedGames() {
   return true;
 }
 
-void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats, bool canRestart) {
+void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats, bool canRestart, std::string note) {
   if (installer_) installer_->Update(main_.MutableEntries());  // a game started at once (--play) comes before any Update
   gameMenuName_ = std::move(gameName);
+  gameMenuNote_ = std::move(note);
   cheats_ = std::move(cheats);
   cheatChanges_.clear();
   cheatsShown_ = false;
@@ -109,7 +111,7 @@ void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
   };
   std::string dir = dirOf(settings_.launcherStyle);
   // SSX Online's screens look like the game the event is played as, if it has a look of its own.
-  if (screen_ == Screen::Online || screen_ == Screen::Lobby) {
+  if (screen_ == Screen::Online || screen_ == Screen::Join || screen_ == Screen::Lobby) {
     const LobbyGame* game = lobby_.CurrentGame();
     if (const std::string own = game ? dirOf(game->id) : std::string(); !own.empty()) dir = own;
   }
@@ -125,6 +127,7 @@ void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
   main_.SetTheme(theme_);
   settingsScreen_.SetTheme(theme_);
   online_.SetTheme(theme_);
+  join_.SetTheme(theme_);
   lobby_.SetTheme(theme_);
 }
 
@@ -189,7 +192,7 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
                           theme_.barText, name);
   const float notePx = 26 * s;
   canvas.DrawTextBaseline(theme_.fontRegular, notePx, Vec2((left + 52) * s, f.CapBaseline(theme_.fontRegular, notePx, (top + 112) * s)),
-                          theme_.barTextDim, "Paused");
+                          theme_.barTextDim, gameMenuNote_);
 
   // Resume, Restart (where there is something to start over), Settings, Cheats (when the game has any), Quit.
   enum Row { kResume, kSettings, kCheats, kQuit, kRestart };
@@ -428,8 +431,23 @@ void LauncherApp::OnOnlineModeChosen(OnlineMode mode) {
                 OnlineScreen::UsernameId());
     return;
   }
+  if (mode == OnlineMode::OnlinePlay) {
+    OpenOnlinePlay();
+    return;
+  }
   OpenMessage(std::format("{} is coming", OnlineModeName(mode)),
               {OnlineModeDescription(mode), "It needs the hosted game code, which isn't ready yet."}, OnlineScreen::ModeId(mode));
+}
+
+void LauncherApp::OpenOnlinePlay() {
+  screen_ = Screen::Join;
+  focusOnEnter_ = true;
+}
+
+void LauncherApp::OnPartyClosed(const std::string& title, const std::string& reason) {
+  party_ = {};
+  if (screen_ == Screen::Lobby) screen_ = Screen::Join;
+  OpenMessage(title, {reason}, screen_ == Screen::Join ? JoinScreen::JoinId() : ui::kNoWidget);
 }
 
 void LauncherApp::OnEventFailed(const std::string& reason) {
@@ -475,7 +493,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
 
   if (installer_) {
     installer_->Update(main_.MutableEntries());
-    if (screen_ == Screen::Online && !lobby_.CurrentGame()) lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));  // opened before the installs were known
+    if ((screen_ == Screen::Online || screen_ == Screen::Join) && !lobby_.CurrentGame()) lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));  // opened before the installs were known
     RefreshStyle(canvas.Fonts());
     if (auto f = installer_->TakeFinished(); f && !f->ok && (f->uninstall || screen_ != Screen::Settings)) {
       const GameEntry* e = nullptr;
@@ -521,11 +539,21 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     LauncherResult r;
     OnlineResult online;
     LobbyResult lobby;
+    JoinAction join = JoinAction::None;
+    if (screen_ == Screen::Join && party_.state == PartyView::State::Open) {
+      lobby_.Reset(LobbyKind::Online);
+      lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
+      screen_ = Screen::Lobby;
+      focusOnEnter_ = true;
+    }
+    if (focusStart_ && screen_ == Screen::Lobby && !modal) ui.SetFocus(EventLobbyScreen::StartId());
+    focusStart_ = false;
     if (screen_ == Screen::Main) {
       r = main_.Update(ui, canvas);
     } else if (screen_ == Screen::Lobby) {
       if (focusOnEnter_) {
-        ui.SetFocus(EventLobbyScreen::ItemId(EventLobbyScreen::Item::Game));
+        const bool follows = lobby_.Kind() == LobbyKind::Online && !party_.host;  // the rows above are the host's
+        ui.SetFocus(EventLobbyScreen::ItemId(follows ? EventLobbyScreen::Item::Character : EventLobbyScreen::Item::Game));
         focusOnEnter_ = false;
       }
       // Games can finish installing or be uninstalled while the lobby is open.
@@ -536,7 +564,14 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         return v;
       };
       if (ids(content) != ids(lobby_.Content())) lobby_.SetContent(std::move(content));
+      if (lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);
       lobby = lobby_.Update(ui, canvas, settings_.online);
+    } else if (screen_ == Screen::Join) {
+      if (focusOnEnter_) {
+        ui.SetFocus(JoinScreen::HostId());
+        focusOnEnter_ = false;
+      }
+      join = join_.Update(ui, canvas, settings_.online, party_);
     } else {
       if (focusOnEnter_) {
         ui.SetFocus(OnlineScreen::ModeId(OnlineMode::OnlinePlay));  // the top option
@@ -562,11 +597,30 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     } else if (screen_ == Screen::Lobby) {
       switch (lobby.action) {
         case LobbyAction::Back:
+          if (lobby_.Kind() == LobbyKind::Online) {
+            if (party_.players.size() > 1) {
+              dialog_ = {};
+              dialog_.kind = DialogKind::LeaveParty;
+              dialog_.title = "Leave the party?";
+              dialog_.lines = {party_.host ? "You host it, so it ends for everybody." : "The others go on without you."};
+              dialogReturnFocus_ = EventLobbyScreen::StartId();
+              focusDialog_ = true;
+            } else {
+              leaveParty_ = true;
+            }
+            break;
+          }
           screen_ = Screen::Online;
           ui.SetFocus(OnlineScreen::ModeId(OnlineMode::SingleEvent));  // where the player came from
           break;
         case LobbyAction::Start:
           if (const std::string course = lobby_.MapContentId(); !course.empty()) {
+            if (lobby_.Kind() == LobbyKind::Online) {
+              const auto holdsUp = std::find_if(party_.players.begin(), party_.players.end(), [](const PartyPlayer& p) { return !p.host && (!p.ready || !p.canPlay); });
+              if (holdsUp == party_.players.end()) result.action = AppAction::StartParty;
+              else OpenMessage("Not everybody is ready", {std::format("{} {}", holdsUp->name, holdsUp->canPlay ? "hasn't pressed Ready yet." : "doesn't have this game or map.")}, EventLobbyScreen::StartId());
+              break;
+            }
             result.action = AppAction::StartEvent;
             result.courseId = course;
             result.characterId = lobby_.CharacterContentId(0);
@@ -585,6 +639,21 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
           break;
         case LobbyAction::None: break;
       }
+    } else if (screen_ == Screen::Join) {
+      switch (join) {
+        case JoinAction::Back:
+          screen_ = Screen::Online;
+          ui.SetFocus(OnlineScreen::ModeId(OnlineMode::OnlinePlay));
+          SaveIfChanged();  // the address
+          break;
+        case JoinAction::Host: result.action = AppAction::HostParty; break;
+        case JoinAction::Join:
+          result.action = AppAction::JoinParty;
+          SaveIfChanged();
+          break;
+        case JoinAction::Cancel: leaveParty_ = true; break;
+        case JoinAction::None: break;
+      }
     } else if (online.action == OnlineAction::Back) {
       screen_ = Screen::Main;
       ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : ui::HashId("play"));
@@ -595,6 +664,12 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     }
   }
 
+  if (leaveParty_) {
+    leaveParty_ = false;
+    party_ = {};
+    if (screen_ == Screen::Lobby) OpenOnlinePlay();
+    result.action = AppAction::LeaveParty;
+  }
   if (browseRequested_ && result.action == AppAction::None) result.action = AppAction::BrowseForImage;
   browseRequested_ = false;
   return result;
@@ -608,7 +683,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
   struct ButtonSpec {
     const char* label;
     bool primary;
-    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse
+    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party
   };
   std::vector<ButtonSpec> buttons;
   std::vector<std::string> lines = dialog_.lines;
@@ -634,6 +709,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case DialogKind::ConfirmUninstall:
       // The safe choice is the primary, focused button.
       buttons = {{"Cancel", true, 0}, {"Uninstall", false, 4}};
+      break;
+    case DialogKind::LeaveParty:
+      buttons = {{"Stay", true, 0}, {"Leave", false, 6}};
       break;
     case DialogKind::Message:
       buttons = {{"OK", true, 0}};
@@ -713,6 +791,11 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     }
     case 5:
       browseRequested_ = true;  // the dialog stays open; a chosen image replaces it
+      break;
+    case 6:
+      leaveParty_ = true;
+      CloseDialog();
+      dialogReturnFocus_ = ui::kNoWidget;
       break;
     case 3:
       installer_->CancelCurrent();

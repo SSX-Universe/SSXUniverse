@@ -60,7 +60,7 @@ OnlineResult OnlineScreen::Update(ui::Context& ui, render::Canvas& canvas, Onlin
   canvas.DrawTextBaseline(theme_.fontBold, titlePx, Vec2(80 * s, f.CapBaseline(theme_.fontBold, titlePx, 110 * s)),
                           theme_.textPrimary, "SSX ONLINE");
   canvas.FillRect(f.R(80, 160, 160, 6), theme_.accent, theme_.Round(3 * s));
-  detail::DrawNote(f, theme_, 80, 200, "Preview: Single Event races SSX 3's courses against the clock. Playing with others comes later.");
+  detail::DrawNote(f, theme_, 80, 200, "Preview: races on SSX 3's courses, against the clock or with others over a network.");
 
   // --- Mode options, centred ---
   const float listH = kModeCount * kOptionHeight + (kModeCount - 1) * kOptionGap;

@@ -17,7 +17,9 @@ namespace ssx::launcher {
 // BrowseForImage: the player asked to pick a disc image; the app opens the system file
 // dialog and passes the result to OnFileChosen (or calls OnFilePickerUnavailable).
 // StartEvent: an SSX Online event on AppResult::courseId, ridden as characterId.
-enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent };
+// HostParty, JoinParty (at the settings' joinAddress), LeaveParty: an online party, which the app tells of through SetParty.
+// StartParty: the host's, for everybody in it.
+enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent, HostParty, JoinParty, LeaveParty, StartParty };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -68,6 +70,7 @@ public:
   Settings& MutableSettings() { return settings_; }
   bool InSettings() const { return screen_ == Screen::Settings; }
   bool InOnline() const { return screen_ == Screen::Online; }
+  bool InJoin() const { return screen_ == Screen::Join; }
   bool InLobby() const { return screen_ == Screen::Lobby; }
   void OpenSettings(SettingsPage page);
   void OpenOnline();
@@ -75,6 +78,13 @@ public:
   void OpenSingleEvent();
   // Back in the lobby after its event could not start, with the reason.
   void OnEventFailed(const std::string& reason);
+  // Back in the lobby after its event.
+  void OnEventEnded() { focusStart_ = true; }
+  // The online party there is, every frame. Online Play's screens follow it.
+  void SetParty(PartyView party) { party_ = std::move(party); }
+  // It couldn't be hosted or joined, or is over, with the reason.
+  void OnPartyClosed(const std::string& title, const std::string& reason);
+  void OpenOnlinePlay();  // its first screen
   // Maps and characters the game modules supply for events; others get stand-ins.
   void SetEventLists(std::vector<GameEventLists> lists);
   // Each game's own options for the Settings > Games page, from the game modules.
@@ -95,7 +105,8 @@ public:
   // the game's picture. Open it, then call UpdateGameMenu each frame until it returns Resume, Restart or Quit.
   // canRestart: what runs can be started over (an SSX Online race), which gives the menu a row for it.
   // cheats: the game's Cheats page (none: no Cheats row). Changes the player makes come back from TakeCheatChanges.
-  void OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats = {}, bool canRestart = false);
+  // `note` is under the name: whether what runs stands still.
+  void OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats = {}, bool canRestart = false, std::string note = "Paused");
   std::vector<std::pair<std::string, int>> TakeCheatChanges() { return std::move(cheatChanges_); }
   GameMenuAction UpdateGameMenu(ui::Context& ui, render::Canvas& canvas);
   // A whole screen that only says what is being waited for, in the look of the screen that started it.
@@ -109,7 +120,7 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty };
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
@@ -143,7 +154,10 @@ private:
   LauncherScreen main_;
   SettingsScreen settingsScreen_;
   OnlineScreen online_;
+  JoinScreen join_;
   EventLobbyScreen lobby_;
+  PartyView party_;
+  bool leaveParty_ = false;  // reported as AppAction::LeaveParty at the end of Update
   std::vector<GameEventLists> eventLists_;
   Settings settings_;
   Settings saved_;
@@ -152,11 +166,13 @@ private:
   Dialog dialog_;
   bool focusDialog_ = false;
   bool browseRequested_ = false;  // reported as AppAction::BrowseForImage at the end of Update
-  enum class Screen { Main, Settings, Online, Lobby };
+  enum class Screen { Main, Settings, Online, Join, Lobby };
   Screen screen_ = Screen::Main;
   bool focusOnEnter_ = false;
+  bool focusStart_ = false;  // the lobby's Start, where the player came from
   ui::WidgetId dialogReturnFocus_ = ui::kNoWidget;  // where focus goes when a dialog closes
   std::string gameMenuName_;
+  std::string gameMenuNote_;
   bool gameMenuSettings_ = false;  // the settings screen, opened from the in-game menu
   bool gameMenuFocus_ = false;     // focus Resume on the next frame
   bool gameMenuRestart_ = false;  // it has a row to start over

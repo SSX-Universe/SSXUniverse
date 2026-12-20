@@ -136,7 +136,7 @@ struct EventLobbyScreen::Frame : detail::ScreenFrame {
   Rect Row(int i) const { return R(kMargin, kListTop + static_cast<float>(i) * (kRowHeight + kRowGap), kListWidth, kRowHeight); }
 };
 
-EventLobbyScreen::EventLobbyScreen(ui::Theme theme, LobbyKind kind) : theme_(theme), kind_(kind) { Reset(); }
+EventLobbyScreen::EventLobbyScreen(ui::Theme theme, LobbyKind kind) : theme_(theme), kind_(kind) { Reset(kind); }
 
 ui::WidgetId EventLobbyScreen::ItemId(Item item) { return ui::HashId("lobby_item", static_cast<int>(item)); }
 ui::WidgetId EventLobbyScreen::StartId() { return ui::HashId("lobby_start"); }
@@ -148,13 +148,56 @@ ui::WidgetId EventLobbyScreen::CharacterTabId(int tab) { return ui::HashId("lobb
 ui::WidgetId EventLobbyScreen::CharacterEntryId(int index) { return ui::HashId("lobby_character_entry", index); }
 ui::WidgetId EventLobbyScreen::ScrollBarId() { return ui::HashId("lobby_picker_scroll"); }
 
-void EventLobbyScreen::Reset() {
+void EventLobbyScreen::Reset(LobbyKind kind) {
+  kind_ = kind;
+  party_ = {};
+  ready_ = false;
   seats_ = {};
   seats_[0].taken = true;  // the host is always in
   panel_ = Panel::None;
   closedPanel_ = Panel::None;
   focusPanel_ = false;
 }
+
+bool EventLobbyScreen::PickMap(const std::string& contentId) {
+  for (int tab = 0; !contentId.empty() && tab < TabCount(); ++tab) {
+    const std::vector<LobbyMap>& maps = *TabMaps(tab);
+    for (size_t i = 0; i < maps.size(); ++i) {
+      if (maps[i].contentId != contentId) continue;
+      map_ = {tab, static_cast<int>(i)};
+      return true;
+    }
+  }
+  return false;
+}
+
+bool EventLobbyScreen::PickCharacter(const std::string& contentId) {
+  for (int tab = 0; !contentId.empty() && tab < TabCount(); ++tab) {
+    const std::vector<LobbyCharacter>& names = *TabCharacters(tab);
+    for (size_t i = 0; i < names.size(); ++i) {
+      if (names[i].contentId != contentId) continue;
+      seats_[0].character = {tab, static_cast<int>(i)};
+      return true;
+    }
+  }
+  return false;
+}
+
+void EventLobbyScreen::SetParty(const PartyView& party) {
+  const bool changed = party.gameId != party_.gameId || party.courseId != party_.courseId;
+  party_ = party;
+  if (!Follows()) return;
+  if (changed) ready_ = false;  // they were ready for something else
+  hasEvent_ = false;
+  for (int i = 0; i < CustomTab(); ++i) {
+    if (content_.games[static_cast<size_t>(i)].id != party.gameId) continue;
+    game_ = i;
+    hasEvent_ = PickMap(party.courseId);
+  }
+  if (!hasEvent_) ready_ = false;
+}
+
+bool EventLobbyScreen::CanPlay() const { return Follows() ? hasEvent_ : CurrentGame() && !MapContentId().empty(); }
 
 void EventLobbyScreen::SetContent(LobbyContent content) {
   // Keep the player's picks if they still exist: remember each by its tab's game id (or
@@ -313,6 +356,7 @@ void EventLobbyScreen::ClosePanel() {
 // back button (or unplugging it) gives the seat up.
 // ---------------------------------------------------------------------------
 void EventLobbyScreen::HandleSeats(const ui::InputFrame& in) {
+  if (kind_ == LobbyKind::Online) return;  // one player a machine so far
   auto guestWith = [&](ui::InputSource source) -> LobbySeat* {
     for (size_t i = 1; i < seats_.size(); ++i) {
       if (seats_[i].taken && seats_[i].source == source) return &seats_[i];
@@ -383,6 +427,9 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
                      : stubCharacters           ? "Preview: characters are placeholders until this game can supply its own."
                                                 : nullptr;
   if (note) detail::DrawNote(f, theme_, kMargin, 200, note);
+  else if (kind_ == LobbyKind::Online && party_.host && !party_.address.empty()) {
+    detail::DrawNote(f, theme_, kMargin, 200, "Others on your network join at " + party_.address + ". Over the internet they need your public address and that port open.");
+  }
 
   // Everything behind a picker is inert while it is open.
   const bool enabled = ui.InteractionEnabled();
@@ -391,9 +438,14 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   if (panel == Panel::EventSettings) DrawEventSettings(f);
   else DrawMenu(f, result);
   DrawPreviews(f);
-  DrawLobby(f, online);
+  if (kind_ == LobbyKind::Online) DrawParty(f);
+  else DrawLobby(f, online);
   const Rect start = f.R(f.W - kMargin - kStartWidth, f.H - kBottomMargin - kStartHeight, kStartWidth, kStartHeight);
-  if (ui::Button(ui, canvas, theme_, StartId(), start, "Start", true) && CurrentGame()) result.action = LobbyAction::Start;
+  if (Follows()) {
+    if (ui::Button(ui, canvas, theme_, StartId(), start, ready_ ? "Not ready" : "Ready", !ready_)) ready_ = !ready_ && hasEvent_;
+  } else if (ui::Button(ui, canvas, theme_, StartId(), start, "Start", true) && CurrentGame()) {
+    result.action = LobbyAction::Start;
+  }
   const Rect close = f.R(f.W - detail::kIconMargin - detail::kIconSize, detail::kIconMargin, detail::kIconSize, detail::kIconSize);
   const bool backClicked = detail::CloseButton(f, theme_, CloseId(), close);
   ui.SetInteractionEnabled(enabled);
@@ -418,7 +470,9 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
                                                                 : Item::EventSettings));
     closedPanel_ = Panel::None;
   }
-  ui.SetDefaultFocus(ItemId(Item::Game));
+  const bool follows = Follows();
+  const Item top = follows ? Item::Character : Item::Game;  // the first row that can be changed
+  ui.SetDefaultFocus(ItemId(top));
 
   const bool haveGame = CurrentGame() != nullptr;
 
@@ -426,11 +480,15 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   for (const LobbyGame& g : content_.games) games.push_back(g.name);
   if (games.empty()) games.push_back("No games installed");
   // Map and characters stay when the game changes: they mix across games.
-  ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game_, games, haveGame);
+  ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game_, games, haveGame && !follows);
 
   const std::string map = MapName();
-  const std::string mapHint = map.empty() ? std::string(kEmDash) : map + kDot + MapSourceName();
-  if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Map), f.Row(1), "Map", mapHint)) OpenPanel(Panel::MapPicker);
+  const std::string mapHint = follows && !hasEvent_ ? "Not on this machine" : map.empty() ? std::string(kEmDash) : map + kDot + MapSourceName();
+  if (int only = 0; follows) {
+    ui::OptionRow(ui, c, theme_, ItemId(Item::Map), f.Row(1), "Map", only, {mapHint}, false);
+  } else if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Map), f.Row(1), "Map", mapHint)) {
+    OpenPanel(Panel::MapPicker);
+  }
 
   const std::string character = CharacterName(0);
   const std::string characterHint = character.empty() ? std::string(kEmDash) : character + kDot + CharacterSourceName(0);
@@ -440,11 +498,14 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   // through the host API (see ROADMAP), so this only asks for it.
   if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Outfits), f.Row(3), "Outfits")) result.action = LobbyAction::Outfits;
 
-  const std::string summary = settings_.opponents == 0
+  const std::string summary = kind_ == LobbyKind::Online ? std::string("Race")
+                              : settings_.opponents == 0
                                   ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
                                   : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, settings_.opponents,
                                                 settings_.opponents == 1 ? "" : "s");
-  if (ui::ButtonRow(ui, c, theme_, ItemId(Item::EventSettings), f.Row(4), "Event settings", summary)) {
+  if (int only = 0; kind_ == LobbyKind::Online) {  // races are all there is so far
+    ui::OptionRow(ui, c, theme_, ItemId(Item::EventSettings), f.Row(4), "Event settings", only, {summary}, false);
+  } else if (ui::ButtonRow(ui, c, theme_, ItemId(Item::EventSettings), f.Row(4), "Event settings", summary)) {
     OpenPanel(Panel::EventSettings);
   }
   if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Leaderboard), f.Row(5), "Leaderboard")) result.action = LobbyAction::Leaderboard;
@@ -454,9 +515,9 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   ui.LinkNav(ItemId(Item::Leaderboard), ui::NavDirection::Down, StartId());
   ui.LinkNav(StartId(), ui::NavDirection::Up, ItemId(Item::Leaderboard));
   ui.LinkNav(StartId(), ui::NavDirection::Left, ItemId(Item::Leaderboard));
-  ui.LinkNav(ItemId(Item::Game), ui::NavDirection::Up, CloseId());
-  ui.LinkNav(CloseId(), ui::NavDirection::Down, ItemId(Item::Game));
-  ui.LinkNav(CloseId(), ui::NavDirection::Left, ItemId(Item::Game));
+  ui.LinkNav(ItemId(top), ui::NavDirection::Up, CloseId());
+  ui.LinkNav(CloseId(), ui::NavDirection::Down, ItemId(top));
+  ui.LinkNav(CloseId(), ui::NavDirection::Left, ItemId(top));
 }
 
 void EventLobbyScreen::DrawEventSettings(Frame& f) {
@@ -869,6 +930,58 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
   } else {
     detail::DrawNote(f, theme_, x, noteY, "Splitscreen: up to two players on this machine.");
   }
+}
+
+// Everybody in the online party, where the local seats are otherwise.
+void EventLobbyScreen::DrawParty(Frame& f) {
+  render::Canvas& c = f.canvas;
+  const float s = f.s, x = f.W - kMargin - kLobbyWidth;
+  constexpr float kGapBetween = 8.0f;
+  // Seats shrink to fit the room above Start.
+  const float room = f.H - kBottomMargin - kStartHeight - 60.0f - kListTop;
+  const float height = std::min(80.0f, room / static_cast<float>(std::max(party_.most, 1)) - kGapBetween);
+
+  const float headPx = 24 * s, headY = f.CapBaseline(theme_.fontSemiBold, headPx, (kListTop - 24) * s);
+  c.DrawTextBaseline(theme_.fontSemiBold, headPx, Vec2(x * s, headY), theme_.textDim, "PARTY");
+  const std::string count = std::format("{} / {}", party_.players.size(), party_.most);
+  c.DrawTextBaseline(theme_.fontSemiBold, headPx, Vec2((x + kLobbyWidth) * s - c.MeasureText(theme_.fontSemiBold, headPx, count), headY), theme_.textDim, count);
+
+  const auto nameOf = [&](const std::string& id) -> std::string {
+    for (int tab = 0; !id.empty() && tab < TabCount(); ++tab) {
+      for (const LobbyCharacter& character : *TabCharacters(tab)) {
+        if (character.contentId == id) return character.name;
+      }
+    }
+    return kEmDash;
+  };
+  float y = kListTop;
+  for (const PartyPlayer& p : party_.players) {
+    const Rect rect = f.R(x, y, kLobbyWidth, height);
+    c.FillRect(rect, theme_.Ink(p.me ? 0.10f : 0.06f), theme_.Round(12 * s));
+    c.FillRect(f.R(x, y + height * 0.2f, 6, height * 0.6f), theme_.accent.MulAlpha(p.me ? 1.0f : 0.4f), theme_.Round(3 * s));
+    const float namePx = height * 0.42f * s, subPx = height * 0.28f * s;
+    c.DrawTextBaseline(theme_.fontBold, namePx, Vec2((x + 28) * s, (y + height * 0.47f) * s), theme_.textPrimary, p.name);
+    c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2((x + 28) * s, (y + height * 0.82f) * s), theme_.textDim, nameOf(p.characterId) + (p.host ? std::string(kDot) + "Host" : std::string()));
+    const char* state = p.riding ? "RIDING" : !p.canPlay ? "DOESN'T HAVE THIS EVENT" : p.host ? "" : p.ready ? "READY" : "CHOOSING";
+    const float px = 24 * s;
+    c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(rect.x + rect.w - 24 * s - c.MeasureText(theme_.fontSemiBold, px, state), f.CapBaseline(theme_.fontSemiBold, px, rect.Center().y)),
+                       p.ready && p.canPlay && !p.riding ? theme_.accent : theme_.textDim, state);
+    y += height + kGapBetween;
+  }
+
+  // What is being waited for, beside Start.
+  const size_t others = party_.players.size() > 1 ? party_.players.size() - 1 : 0;
+  const bool all = std::all_of(party_.players.begin(), party_.players.end(), [](const PartyPlayer& p) { return p.host || (p.ready && p.canPlay); });
+  const char* what = party_.raceOn                ? "A race is on. You are in the next one."
+                     : Follows() && !hasEvent_    ? "You need the host's game and map installed."
+                     : Follows()                  ? (ready_ ? "Waiting for the host to start." : "Press Ready when you are.")
+                     : others == 0                ? "Waiting for others to join."
+                     : all                        ? "Everybody is ready."
+                                                  : "Waiting until everybody is ready.";
+  const float px = 28 * s, w = c.MeasureText(theme_.fontSemiBold, px, what);
+  c.DrawTextBaseline(theme_.fontSemiBold, px,
+                     Vec2((f.W - kMargin - kStartWidth - 28) * s - w, f.CapBaseline(theme_.fontSemiBold, px, (f.H - kBottomMargin - kStartHeight * 0.5f) * s)),
+                     theme_.textDim, what);
 }
 
 }  // namespace ssx::launcher

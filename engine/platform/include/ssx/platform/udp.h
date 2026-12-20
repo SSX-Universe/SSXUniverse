@@ -22,6 +22,9 @@ std::string ToString(const NetAddress& address);
 // the UI thread. Nothing when it is no address or the name isn't found.
 std::optional<NetAddress> ResolveAddress(const std::string& text, u16 defaultPort);
 
+// Where other machines on its network can reach this one, with the given port. Nothing when it is on none. Sends nothing.
+std::optional<NetAddress> LocalNetworkAddress(u16 port);
+
 class UdpSocket {
 public:
   virtual ~UdpSocket() = default;

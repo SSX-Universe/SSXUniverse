@@ -5,6 +5,7 @@
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/online/hud.h"
+#include "ssx/online/party.h"
 #include "ssx/online/sounds.h"
 #include "ssx/online/style.h"
 #include "ssx/platform/audio.h"
@@ -16,6 +17,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -38,17 +40,23 @@ class OnlineView {
 public:
   enum class State { Loading, Showing, Failed };
 
+  // With a `party` the race is everybody's who is in its round: it starts for all at once, never stands still and has the
+  // others on the course. It must outlive the view, and belongs to the same thread.
   OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId,
-             std::string characterId);
+             std::string characterId, online::Party* party = nullptr);
   ~OnlineView();  // waits for a course that is still loading
 
   void OnEvent(const platform::Event& event);
   // Once a frame, before drawing.
   State Update(float dt);
+  // Ready, but somebody else isn't yet: Update says Loading.
+  bool Waiting() const { return waiting_; }
+  // The party's next race. False if it isn't on this course with these people, which takes a new view.
+  bool NextRound();
   const std::string& Error() const { return error_; }  // Failed
   bool LeaveRequested() const { return leave_; }  // only while it loads: after that the menu leaves
   bool TakeMenuRequest() { return std::exchange(menu_, false); }
-  // Paused, nothing moves and nothing but buttons being let go is heard of.
+  // Paused, nothing moves and nothing but buttons being let go is heard of. A party's race goes on, with nobody at the controls.
   void SetPaused(bool paused);
   void Restart();  // the race from its start, and not paused
   // The player's settings of the game it is played as, as they change.
@@ -85,6 +93,10 @@ private:
   online::RideInput ReadRiding() const;
   void Ride(float dt);
   void StartRace();
+  double RaceClock() const { return startedAt_ + steps_ * style_->StepSeconds(); }  // a party's
+  void DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 size);
+  void DrawStandings(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
+  std::string WhatNow() const;  // at the finish
   void Sound(const online::RiderState& now, online::RidePhase phase);
   bool Scripted(std::string_view what) const;
   void DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines);
@@ -96,6 +108,18 @@ private:
   std::unique_ptr<online::Content> content_;
   std::unique_ptr<online::Style> style_;
   std::string courseId_, characterId_;
+  // Those in a party's race but this player.
+  struct Other {
+    net::PlayerId id = net::kNobody;
+    std::string name, characterId;
+    i32 figure = -1;
+    size_t bones = 0;
+  };
+  online::Party* party_;
+  std::vector<Other> others_;
+  std::map<std::string, online::Character> otherCharacters_;  // the loader's
+  bool waiting_ = false;
+  double startedAt_ = 0.0;  // the party's clock at the first step
   online::CourseRenderer renderer_;
   online::FreeCamera camera_;
   double time_ = 0.0;  // the course's, from when it first showed

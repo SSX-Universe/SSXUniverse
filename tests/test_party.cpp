@@ -191,7 +191,7 @@ SSX_TEST(PartiesChooseStartAndRaceTogether) {
 
   t.all.pop_back();  // b leaves
   t.Run(1.0);
-  CHECK(host.Members().size() == 2);
+  CHECK(host.Members().size() == 2 && host.Standings().size() == 3);  // who raced stays in the results
   t.all.erase(t.all.begin());  // and the host
   t.ahead.erase(t.ahead.begin());
   t.Run(12.0);

@@ -61,7 +61,9 @@ void Party::Update(double now) {
 
   // Those the session has, each with what is known of them.
   std::erase_if(members_, [&](const PartyMember& m) {
-    return std::none_of(session_.Players().begin(), session_.Players().end(), [&](const net::SessionPlayer& p) { return p.id == m.id; });
+    const bool left = std::none_of(session_.Players().begin(), session_.Players().end(), [&](const net::SessionPlayer& p) { return p.id == m.id; });
+    if (left && m.races) gone_.push_back(m), gone_.back().here = false;
+    return left;
   });
   for (const net::SessionPlayer& p : session_.Players()) {
     if (Get(p.id)) continue;
@@ -102,7 +104,10 @@ void Party::Handle(const net::SessionEvent& event) {
   switch (event.kind) {
     case Kind::Connected: SendMine(net::kEveryone); break;
     case Kind::PlayerJoined:
-      if (IsHost()) SendEvent(event.player);
+      if (IsHost()) {
+        SendEvent(event.player);
+        if (RaceOn()) SendRound(event.player);  // without them: for the next one
+      }
       SendMine(event.player);
       break;
     case Kind::PlayerLeft: break;  // Update finds out
@@ -263,14 +268,22 @@ void Party::Start() {
   if (!CanStart()) return;
   std::vector<net::PlayerId> ids;
   for (const PartyMember& m : members_) ids.push_back(m.id);
+  BeginRound(round_ + 1, ids);
+  SendRound(net::kEveryone);
+}
+
+void Party::SendRound(net::PlayerId to) {
+  std::vector<net::PlayerId> ids;
+  for (const PartyMember& m : members_) {
+    if (m.races && m.here) ids.push_back(m.id);
+  }
   std::vector<u8> out;
   net::Writer w(out);
   w.U8(kBegin);
-  w.U32(round_ + 1);
+  w.U32(round_);
   w.U8(static_cast<u8>(ids.size()));
   w.Bytes(ids);
-  session_.Send(net::kEveryone, out, Delivery::Reliable);
-  BeginRound(round_ + 1, ids);
+  session_.Send(to, out, Delivery::Reliable);
 }
 
 void Party::BeginRound(u32 round, const std::vector<net::PlayerId>& who) {
@@ -281,12 +294,18 @@ void Party::BeginRound(u32 round, const std::vector<net::PlayerId>& who) {
   loadBy_ = now_ + kLongestLoad;
   nextRider_ = -1e9;
   riders_.clear();
+  gone_.clear();
   for (PartyMember& m : members_) {
     m.races = m.here = std::find(who.begin(), who.end(), m.id) != who.end();
     m.loaded = false;
     m.left = 0.0f;
     m.time.reset();
   }
+}
+
+bool Party::RaceOn() const {
+  const PartyMember* host = Find(net::kHostId);  // it lasts as long as the host is in it
+  return host && host->races && host->here;
 }
 
 bool Party::Racing() const {
@@ -370,11 +389,16 @@ void Party::LeaveRace() {
   stage_ = Stage::Lobby;
 }
 
+bool Party::AllDone() const {
+  return std::all_of(members_.begin(), members_.end(), [](const PartyMember& m) { return !m.races || !m.here || m.time; });
+}
+
 std::vector<const PartyMember*> Party::Standings() const {
   std::vector<const PartyMember*> out;
   for (const PartyMember& m : members_) {
     if (m.races) out.push_back(&m);
   }
+  for (const PartyMember& m : gone_) out.push_back(&m);
   std::stable_sort(out.begin(), out.end(), [](const PartyMember* a, const PartyMember* b) {
     if (a->time.has_value() != b->time.has_value()) return a->time.has_value();
     if (a->time) return *a->time < *b->time;

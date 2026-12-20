@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/launcher/game_catalog.h"
+#include "ssx/launcher/join_screen.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/render/canvas.h"
 #include "ssx/ui/context.h"
@@ -70,8 +71,8 @@ struct EventSettings {
   int opponents = kMaxOpponents;  // computer-controlled riders; a full field by default
 };
 
-// Single Event uses this lobby locally; Online Play is meant to reuse it with a bigger lobby
-// and remote players.
+// Single Event uses this lobby locally. In an online party the right side lists everybody in it, only the host chooses
+// the game and the map, and the others say that they are ready instead of starting.
 enum class LobbyKind { SingleEvent, Online };
 
 // An entry picked from a tabbed list: a tab per installed game, then Custom. Maps and
@@ -93,6 +94,7 @@ struct LobbySeat {
   CharacterChoice character;
 };
 
+// Start: in a party, the host's only. Ready itself is kept by the screen.
 enum class LobbyAction { None, Back, Start, Outfits, Leaderboard };
 struct LobbyResult {
   LobbyAction action = LobbyAction::None;
@@ -121,7 +123,18 @@ public:
   const LobbyContent& Content() const { return content_; }
 
   // Call when the lobby opens: clears guests and closes any open panel.
-  void Reset();
+  void Reset(LobbyKind kind = LobbyKind::SingleEvent);
+  LobbyKind Kind() const { return kind_; }
+  // The party this lobby is for, each frame before Update. A guest's game and map follow its host's.
+  void SetParty(const PartyView& party);
+  // This player said that they are ready, for what the host has chosen now.
+  bool Ready() const { return ready_; }
+  void SetReady(bool ready) { ready_ = ready; }
+  // Whether the party's event can be played here: its game and course are installed.
+  bool CanPlay() const;
+  // Selects by content id. False if there is none such here.
+  bool PickMap(const std::string& contentId);
+  bool PickCharacter(const std::string& contentId);
 
   LobbyResult Update(ui::Context& ui, render::Canvas& canvas, const OnlineSettings& online);
 
@@ -176,6 +189,8 @@ private:
   void SyncTabWithFocus(ui::Context& ui, ui::WidgetId (*tabId)(int));
   void DrawPreviews(Frame& f);
   void DrawLobby(Frame& f, const OnlineSettings& online);
+  void DrawParty(Frame& f);
+  bool Follows() const { return kind_ == LobbyKind::Online && !party_.host; }  // the host chooses, not this player
   void OpenPanel(Panel panel);
   void ClosePanel();
   const std::vector<LobbyMap>* TabMaps(int tab) const;
@@ -189,6 +204,9 @@ private:
 
   ui::Theme theme_;
   LobbyKind kind_;
+  PartyView party_;
+  bool ready_ = false;
+  bool hasEvent_ = false;  // what the host chose is there
   LobbyContent content_;
   int game_ = 0;
   MapChoice map_;
