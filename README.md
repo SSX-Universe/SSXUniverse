@@ -168,6 +168,8 @@ build\windows-msvc-debug\tests\ssx_tests.exe
 build\windows-msvc-debug\app\ssxuniverse.exe
 ```
 
+The keys to play with are in [docs/controls.md](docs/controls.md).
+
 Useful options for the app: `--backend=null`, `--size=1920x1080`, `--no-validation`, `--settings=graphics|display|audio|controls|games|mods` (open a settings page), `--screenshot=out.png` (render, save a PNG, exit), `--select=N` and `--keys=down,right,accept,back` (scripted input for testing). Run with `--help` for the full list.
 
 Settings are saved to `%APPDATA%\SSX Universe\Launcher\settings.cfg` on Windows (a plain text file you can edit). Use `--settings-file=PATH` or `--no-save` to keep test runs away from your real settings.
