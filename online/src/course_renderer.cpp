@@ -251,6 +251,7 @@ bool CourseRenderer::SetCourse(const Course& course) {
   tintAreas_ = course.tint;
   sunAreas_ = course.sun;
   snowfallAreas_ = course.snowfall;
+  glitterAreas_ = course.glitter;
   sprites_->SetCourse(course);
   textureHandles_.clear();
   for (const Texture& t : textures_) textureHandles_.push_back(t.handle);
@@ -318,7 +319,8 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
     step(now.flakeColour, to.flakeColour);
     step(now.driftColour, to.driftColour);
   });
-  sprites_->Prepare(cl, {view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), time, dt, placements_, sun_, snowfall_});
+  Approach(glitterAreas_, view.position, atOnce, dt, glitter_, [](CourseGlitter& now, const CourseGlitter& to, auto step) { step(now.part, to.part); });
+  sprites_->Prepare(cl, {view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), time, dt, placements_, sun_, snowfall_, glitter_.part});
 }
 
 // Every cloth as a grid of triangles.

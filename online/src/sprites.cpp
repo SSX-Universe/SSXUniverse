@@ -64,10 +64,10 @@ bool Sprites::Init(rhi::Format colourFormat) {
   desc.colorFormat = colourFormat;
   desc.blend = rhi::BlendMode::Custom;
   desc.debugName = "course sprites";
-  for (size_t i = 0; i < 3; ++i) {
+  for (size_t i = 0; i < 4; ++i) {
     const auto blend = static_cast<SpriteBlend>(i);
     desc.blendState = {.colorOp = blend == SpriteBlend::Subtract ? rhi::BlendOp::ReverseSubtract : rhi::BlendOp::Add,
-                       .srcColor = rhi::BlendFactor::SrcAlpha,
+                       .srcColor = blend == SpriteBlend::Brighten ? rhi::BlendFactor::DstColor : rhi::BlendFactor::One,
                        .dstColor = blend == SpriteBlend::Alpha ? rhi::BlendFactor::OneMinusSrcAlpha : rhi::BlendFactor::One,
                        .srcAlpha = rhi::BlendFactor::Zero,
                        .dstAlpha = rhi::BlendFactor::One};
@@ -85,6 +85,10 @@ void Sprites::SetCourse(const Course& course) {
   puffs_ = course.puffs;
   emitters_ = course.emitters;
   flake_ = course.flake;
+  flashes_ = course.flashes;
+  glints_ = course.glints;
+  glintGroups_ = course.glintGroups;
+  glint_ = course.glint;
   // Three sizes of box, so that near flakes are many and far ones aren't missing, and two for the drifts.
   snow_.clear();
   for (const float side : {15.0f, 15.0f, 20.0f, 30.0f}) snow_.push_back({.side = side, .drifts = false});
@@ -109,7 +113,7 @@ void Sprites::Add(const Sprite& s) {
     v.seen[2] = s.seen.z;
     v.seen[3] = s.seenAround;
     v.edge[0] = s.softness;
-    v.edge[1] = s.endless ? 1.0f : 0.0f;
+    v.edge[1] = s.blend == SpriteBlend::Brighten ? 2.0f : s.endless ? 1.0f : 0.0f;
     vertices_.push_back(v);
   }
 }
@@ -245,6 +249,43 @@ void Sprites::AddHalos(const std::vector<Placement>& motions) {
   }
 }
 
+void Sprites::AddFlashes() {
+  constexpr float kLasts = 0.05f;
+  for (u32 i = 0; i < flashes_.size(); ++i) {
+    const CourseFlashes& f = flashes_[i];
+    const double turn = time_ / f.pause + i * 0.37;
+    const u64 number = static_cast<u64>(turn);
+    const float since = static_cast<float>(turn - static_cast<double>(number)) * f.pause - (OwnHalf(i, number, 1) + 0.5f) * (f.pause - kLasts);
+    if (since < 0.0f || since > kLasts) continue;
+    const Vec3 place = f.middle + f.across * (OwnHalf(i, number, 2) * 2.0f) + f.up * (OwnHalf(i, number, 3) * 2.0f);
+    if (Dot(place - eye_, forward_) <= 0.2f) continue;
+    Add({.texture = f.texture, .blend = SpriteBlend::Add, .place = place, .halfWidth = f.radius, .halfHeight = f.radius});
+  }
+}
+
+// Ported from SSX 3's snow sparkles: each grain faces its own way, and the light turns as the eye moves.
+void Sprites::AddGlints(float part) {
+  constexpr float kFurthest = 30.0f, kSize = 0.1f, kLargest = 3.0f / 224.0f, kTurns = 0.45f;  // m, m, of half the picture, radians a metre
+  if (!(part > 0.0f) || glint_ < 0) return;
+  const Placement turned =
+      FromAngles({}, {std::fmod(eye_.y * kTurns, kTwoPi), std::fmod(eye_.x * kTurns, kTwoPi), std::fmod(eye_.z * kTurns, kTwoPi)});
+  const Vec3 light = turned.Direction(forward_);
+  for (const CourseGlints& g : glintGroups_) {
+    if (Length(g.middle - eye_) > g.radius + kFurthest) continue;
+    const u32 count = static_cast<u32>(static_cast<float>(g.count) * std::min(part, 1.0f));
+    for (u32 i = g.first; i < g.first + count; ++i) {
+      const float shine = Dot(glints_[i].facing, light);
+      if (shine <= 0.02f) continue;
+      const float distance = Dot(glints_[i].place - eye_, forward_);
+      if (distance <= 0.2f || distance > kFurthest) continue;
+      const float half = std::min(kSize, kLargest * halfHeight_ * distance);
+      const float near = std::min(1.0f, (kFurthest - distance) * 0.2f);
+      Add({.texture = glint_, .blend = SpriteBlend::Brighten, .place = glints_[i].place, .halfWidth = half, .halfHeight = half,
+           .colour = {1, 1, 1, std::min(shine, 1.0f) * near}});
+    }
+  }
+}
+
 void Sprites::AddSun(const CourseSun& sun) {
   const Vec3 to = Normalised(sun.direction);
   const float ahead = Dot(to, forward_);
@@ -279,6 +320,8 @@ void Sprites::Prepare(rhi::CommandList& cl, const Now& now) {
   vertices_.clear();
   batches_.clear();
 
+  AddGlints(now.glitter);
+  AddFlashes();
   AddPuffs();
   order_.clear();
   for (u32 i = 0; i < emitters_.size(); ++i) {

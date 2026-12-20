@@ -27,14 +27,14 @@ struct VSInput {
   float2 uv : TEXCOORD1;
   float4 colour : TEXCOORD2;
   float4 seen : TEXCOORD3;  // a place, and how far around it (of the picture's half height) to look for what hides it
-  float2 edge : TEXCOORD4;  // how deep it fades where it meets a surface: metres, or below 0 for no test; 1 for the sun
+  float2 edge : TEXCOORD4;  // how deep it fades where it meets a surface: metres, or below 0 for no test; 1 for the sun, 2 for a glint
 };
 
 struct VSOutput {
   float4 position : SV_Position;
   float2 uv : TEXCOORD0;
   float4 colour : TEXCOORD1;
-  float3 edge : TEXCOORD2;  // the fade, 1 / depthSize.x and .y
+  float4 edge : TEXCOORD2;  // the fade, 1 / depthSize.x and .y, and the kind above
   float distance : TEXCOORD3;
 };
 
@@ -48,7 +48,7 @@ VSOutput VSMain(VSInput i) {
   o.position = Clip(i.position);
   o.uv = i.uv;
   o.colour = i.colour;
-  o.edge = float3(i.edge.x, 1.0 / depthSize);
+  o.edge = float4(i.edge.x, 1.0 / depthSize, i.edge.y);
   o.distance = o.position.w;
   if (i.seen.w > 0.0) {
     const float4 c = Clip(i.seen.xyz);
@@ -56,7 +56,7 @@ VSOutput VSMain(VSInput i) {
     if (c.w > nearPlane) {
       const float2 middle = c.xy / c.w;
       // The sun is behind everything; a lamp is at its own distance.
-      const float depth = i.edge.y > 0.5 ? 0.0 : c.z / c.w;
+      const float depth = i.edge.y > 0.5 && i.edge.y < 1.5 ? 0.0 : c.z / c.w;
       for (int y = 0; y < 4; ++y) {
         for (int x = 0; x < 4; ++x) {
           const float2 at = middle + (float2(x, y) - 1.5) / 1.5 * i.seen.w * float2(1.0 / aspect, 1.0);
@@ -83,5 +83,7 @@ float4 PSMain(VSOutput i) : SV_Target {
       c.a *= saturate(room / i.edge.x);
     }
   }
-  return saturate(c);
+  c = saturate(c);
+  if (i.edge.w > 1.5) c.rgb = 1.0;  // only its strength counts
+  return float4(c.rgb * c.a, c.a);
 }

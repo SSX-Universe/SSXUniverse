@@ -43,6 +43,7 @@ using online::Vec3;
 
 constexpr float kMetres = 0.01f;  // the game's unit is a centimetre
 constexpr float kTicksPerSecond = 60.0f;
+constexpr float kMostGlitter = 4.0f;   // glints in the snow: the most a course asks for, which ours are a part of
 constexpr float kHalfScreen = 224.0f;  // half the height of its picture, which its flat sizes are measured on
 constexpr std::string_view kCoursePrefix = "ssx3/course/";
 
@@ -215,6 +216,36 @@ void AddPatch(const std::vector<u8>& data, const TextureList& textures, const Te
   }
   mesh.parts.push_back({MaterialIndex(course, material), firstIndex, static_cast<u32>(mesh.indices.size()) - firstIndex,
                         PartCentre(mesh, first)});
+
+  // Grains that glint, 12 cm above the snow (the game's cPS2BezierMan::DrawSparkles and the microprogram behind it). The
+  // game's own random numbers start from the patch, so that they stay where they are; so do these.
+  if ((flags & 0x800000) == 0) return;
+  Vec3 low = mesh.vertices[first].position, high = low;
+  for (size_t v = first; v < mesh.vertices.size(); ++v) {
+    const Vec3 p = mesh.vertices[v].position;
+    low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+    high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+  }
+  const Vec3 size = high - low;
+  const float wanted = Dot(size, size) * (8.0f / 300.0f) * kMostGlitter;
+  if (!(wanted > 0.0f)) return;
+  online::CourseGlints group{(low + high) * 0.5f, Length(size) * 0.5f, static_cast<u32>(course.glints.size()),
+                             static_cast<u32>(std::min(wanted, 4096.0f))};
+  u32 state = first * 2654435761u + 1;
+  const auto random = [&state] {
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    return static_cast<float>(state & 0xFFFFFF) / 16777216.0f;
+  };
+  for (u32 k = 0; k < group.count; ++k) {
+    const float u = random(), v = random();
+    std::array<Vec3, 4> partial;
+    for (size_t q = 0; q < 4; ++q) partial[q] = rows[4 * q] * (u * u * u) + rows[4 * q + 1] * (u * u) + rows[4 * q + 2] * u + rows[4 * q + 3];
+    const Vec3 place = (partial[0] * (v * v * v) + partial[1] * (v * v) + partial[2] * v + partial[3]) * kMetres + Vec3{0, 0, 0.12f};
+    course.glints.push_back({place, {random() - 0.5f, random() - 0.5f, random() - 0.5f}});
+  }
+  course.glintGroups.push_back(group);
 }
 
 // --- Models ---
@@ -679,6 +710,7 @@ private:
           material.blend = CourseBlend::Cutout;
           material.alphaCutoff = 0x5C / 128.0f;
           material.flipbook = records_.crowd;
+          if (i == 0 && c == 0 && bones[i].motion < 0) AddFlashes(mesh, firstVertex);
         }
         mesh.parts.push_back({MaterialIndex(course_, material), firstIndex, count, PartCentre(mesh, firstVertex), bones[i].motion});
       }
@@ -760,6 +792,19 @@ private:
     halo.spin = call.F(8) * kTicksPerSecond * kRadians;
     halo.twin = halo.spin != 0.0f && (kind == 1 || kind == 4);
     if (halo.texture >= 0) course_.halos.push_back(halo);
+  }
+
+  // Camera flashes over a crowd's picture, from its first four corners (the game's cCrowdMan2d::setSlot), as often as
+  // it has them while nothing happens.
+  void AddFlashes(const CourseMesh& mesh, size_t firstVertex) {
+    if (mesh.vertices.size() < firstVertex + 4) return;
+    const auto corner = [&](size_t i) { return mesh.vertices[firstVertex + i].position; };
+    online::CourseFlashes f;
+    f.texture = effects_.Find("flsh", course_);
+    f.middle = (corner(0) + corner(3)) * 0.5f + Vec3{0, 0, 1.5f};
+    f.across = (corner(2) - corner(0)) * 0.45f;
+    f.up = (corner(1) - corner(0)) * 0.45f;
+    if (f.texture >= 0) course_.flashes.push_back(f);
   }
 
   // Whether a piece of a model is a crowd, whose people move.
@@ -845,7 +890,7 @@ bool ReadPath(const std::vector<u8>& data, online::CoursePath& out) {
 
 // The world painter's layers: for each kind of setting, areas of the course seen from above, kept in a quadtree over
 // 32768 x 32768 cells. A layer is turned into a plain grid, fine enough that an edge is at most a few metres off.
-enum class PaintLayer : u32 { Fog = 5, Glow = 6, Tint = 7, Sun = 9, Weather = 12 };
+enum class PaintLayer : u32 { Fog = 5, Glow = 6, Tint = 7, Sun = 9, Surface = 10, Weather = 12 };
 
 // The console's 8-bit strengths, 128 for 1.0, as the game rounds them.
 float Strength(float value, float parts = 1.0f) { return std::floor(value * 127.5f / parts) * parts / 128.0f; }
@@ -1001,6 +1046,8 @@ online::CourseSnowfall WeatherSetting(const Bytes& d, size_t at) {
   return snow;
 }
 
+online::CourseGlitter GlitterSetting(const Bytes& d, size_t at) { return {.part = std::clamp(d.F32(at) / kMostGlitter, 0.0f, 1.0f)}; }
+
 void ReadPainter(const std::vector<u8>& data, EffectTextures& effects, Course& course) {
   ReadAreas(data, PaintLayer::Fog, 24, course.fog, &FogSetting);
   ReadAreas(data, PaintLayer::Glow, 28, course.glow, &GlowSetting);
@@ -1016,6 +1063,8 @@ void ReadPainter(const std::vector<u8>& data, EffectTextures& effects, Course& c
   if (!course.sun.values.empty()) AddFlares(effects, course);
   ReadAreas(data, PaintLayer::Weather, 76, course.snowfall, &WeatherSetting);
   course.flake = effects.Find("sfal", course);
+  ReadAreas(data, PaintLayer::Surface, 4, course.glitter, &GlitterSetting, {.part = 1.0f / kMostGlitter});
+  course.glint = effects.Find("gltr", course);
 }
 
 // --- Start ---

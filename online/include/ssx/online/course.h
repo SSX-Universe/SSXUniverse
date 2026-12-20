@@ -143,6 +143,10 @@ struct Course {
   std::vector<CoursePuff> puffs;
   std::vector<CourseEmitter> emitters;
   std::vector<CourseFlare> flares;
+  std::vector<CourseFlashes> flashes;
+  std::vector<CourseGlint> glints;
+  std::vector<CourseGlints> glintGroups;
+  i32 glint = -1;    // the picture of one
   i32 flake = -1;    // the picture of a snowflake
   CourseMesh sky;    // drawn around the camera, behind everything
   CourseAreas<CourseFog> fog;
@@ -150,6 +154,7 @@ struct Course {
   CourseAreas<CourseTint> tint;
   CourseAreas<CourseSun> sun;
   CourseAreas<CourseSnowfall> snowfall;
+  CourseAreas<CourseGlitter> glitter;
   Vec3 start;           // where riders set off
   Vec3 startDirection;  // and which way (unit length)
 };

@@ -12,7 +12,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Status | Notes |
 | --- | --- | --- |
 | Objects riders set off | open | What a script does when a rider touches something, such as breaking glass or falling ice. Comes with riding and the event types. |
-| Small extras in the snow and crowd | open | Glints in the snow near the rider and the crowd's camera flashes. |
 
 ### Courses: riding
 
@@ -55,6 +54,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Reflections on ice and shiny objects | Seen on the Intimidator's tubes and on Gravitude's and Much-2-Much's ice. Not compared side by side with the game. |
 | Light halos, sun and lens flares | Lamps, coloured shines and the sun's flares, fading as they go behind something. Compared with the game at three starts. |
 | Fog clouds, falling snow and other particles | Cloud banks, snow with its wind, waterfall spray, steam, flames and snow machines. Seen on a few courses; snow and a flame compared with the game. Each player's snowflakes are their own; everything else is the same for all. |
+| Snow glints and camera flashes | Both faint and quick, as in the game. Not compared side by side. |
 | Faint seam low in the sky | It is in the game's own pictures: where two of them meet on Snow Jam they differ by a few shades. Nothing to fix in the drawing, so it stays. |
 
 ## Done

@@ -81,6 +81,10 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.puffs = {{.texture = 9}}; }));
   CHECK(broken([](Course& c) { c.flares = {{.texture = 9}}; }));
   CHECK(broken([](Course& c) { c.flake = 9; }));
+  CHECK(broken([](Course& c) { c.glint = 9; }));
+  CHECK(broken([](Course& c) { c.glintGroups = {{.first = 1, .count = 0xFFFFFFFF}}; }));
+  CHECK(broken([](Course& c) { c.flashes = {{.texture = 9}}; }));
+  CHECK(broken([](Course& c) { c.flashes = {{.texture = 0, .pause = 0}}; }));
   CHECK(broken([](Course& c) { c.emitters = {{.textures = {9}}}; }));
   CHECK(broken([](Course& c) { c.emitters = {{.textures = {0}, .count = 0xFFFFFFFF}}; }));
   CHECK(broken([](Course& c) { c.emitters = {{.textures = {0}, .pace = 0}}; }));
@@ -207,6 +211,11 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   course.flake = 0;
   course.snowfall = {.values = {{.flakes = 1, .drifts = 1, .wind = 5, .gusts = 1}}, .width = 1, .height = 1, .cells = {0}};
   course.halos = {{.texture = 0, .place = {10, 0, 0}, .strength = 2, .glare = true}, {.texture = 0, .place = {10, 1, 0}, .motion = 0, .spin = 1, .twin = true}};
+  course.flashes = {{.texture = 0, .middle = {20, 0, 0}, .across = {0, 1, 0}, .up = {0, 0, 1}}};
+  course.glints = {{{5, 0, 0}, {0.5f, 0, 0}}, {{6, 0, 0}, {-0.5f, 0, 0}}};
+  course.glintGroups = {{.middle = {5, 0, 0}, .radius = 1, .count = 2}};
+  course.glint = 0;
+  course.glitter = {.values = {{.part = 1}}, .width = 1, .height = 1, .cells = {0}};
   course.puffs = {{.texture = 0, .place = {30, 0, 0}, .radius = 5}};
   course.emitters = {{.textures = {0, 0}, .texturesPerSecond = 5, .count = 20, .trail = 3, .trailStep = 0.1f, .place = {20, 0, 0}, .velocity = {0, 0, 4}}};
   CHECK(renderer.SetCourse(course));  // another in its place

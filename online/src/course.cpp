@@ -57,6 +57,13 @@ bool ValidCourse(const Course& course, std::string* error) {
     if (!std::all_of(e.textures.begin(), e.textures.end(), picture)) return fail("an emitter's texture is missing");
     if (e.count > kMost || e.trail > kMost || !(e.pace > 0.0f) || !(e.texturesPerSecond >= 0.0f)) return fail("an emitter is damaged");
   }
+  for (const CourseFlashes& f : course.flashes) {
+    if (!picture(f.texture) || !(f.pause > 0.0f)) return fail("a crowd's flashes are damaged");
+  }
+  for (const CourseGlints& g : course.glintGroups) {
+    if (g.first > course.glints.size() || g.count > course.glints.size() - g.first) return fail("the snow's glints are damaged");
+  }
+  if (!picture(course.glint)) return fail("the glints' texture is missing");
   if (!picture(course.flake)) return fail("the snow's texture is missing");
   for (size_t i = 0; i < course.motions.size(); ++i) {
     const CourseMotion& m = course.motions[i];
@@ -89,7 +96,7 @@ bool ValidCourse(const Course& course, std::string* error) {
     }
   }
   if (!ValidAreas(course.fog) || !ValidAreas(course.glow) || !ValidAreas(course.tint) || !ValidAreas(course.sun) ||
-      !ValidAreas(course.snowfall))
+      !ValidAreas(course.snowfall) || !ValidAreas(course.glitter))
     return fail("a map of the course's areas is damaged");
   for (const CourseSun& s : course.sun.values) {
     if (!picture(s.texture)) return fail("the sun's texture is missing");

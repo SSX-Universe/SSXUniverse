@@ -97,11 +97,13 @@ private:
   CourseAreas<CourseTint> tintAreas_;
   CourseAreas<CourseSun> sunAreas_;
   CourseAreas<CourseSnowfall> snowfallAreas_;
+  CourseAreas<CourseGlitter> glitterAreas_;
   CourseFog fog_;  // where the camera is
   CourseGlow glow_;
   CourseTint tint_;
   CourseSun sun_;
   CourseSnowfall snowfall_;
+  CourseGlitter glitter_;
   bool areasSet_ = false;
   std::vector<Draws> sorted_;
   std::vector<rhi::TextureHandle> textureHandles_;  // textures_, for the sprites

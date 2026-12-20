@@ -12,7 +12,8 @@ namespace ssx::online {
 // What hangs in a course's air: light around lamps, the sun, clouds of fog, steam, sparks and falling snow. All of it is
 // drawn as pictures that face the eye. Textures are in Course::textures; colours are 0 to 1, and may be brighter.
 
-enum class SpriteBlend : u8 { Alpha, Add, Subtract };
+// Brighten multiplies what is under it, by up to two.
+enum class SpriteBlend : u8 { Alpha, Add, Subtract, Brighten };
 
 // The light around a lamp, or a shine on something.
 struct CourseHalo {
@@ -77,6 +78,29 @@ struct CourseEmitter {
   Vec3 force;
   std::array<float, 4> colour{1, 1, 1, 1}, endColour{1, 1, 1, 0};  // r, g, b, opacity
   std::array<std::array<float, 4>, 2> colourSpread{};
+};
+
+// Where a crowd's cameras flash, about every `pause` seconds.
+struct CourseFlashes {
+  i32 texture = -1;
+  Vec3 middle, across, up;  // anywhere up to `across` and `up` either way from the middle
+  float radius = 1.0f;
+  float pause = 1.9f;
+};
+
+// A grain of snow that catches the light when it faces the eye. The ones near each other are kept together.
+struct CourseGlint {
+  Vec3 place, facing;
+};
+struct CourseGlints {
+  Vec3 middle;
+  float radius = 0.0f;  // all of them are this close to it
+  u32 first = 0, count = 0;
+};
+// How many of them show.
+struct CourseGlitter {
+  float part = 0.0f;  // 0 to 1
+  float blendRate = 1.5f;
 };
 
 // Snow falling around the eye.

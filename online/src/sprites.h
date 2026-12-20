@@ -30,6 +30,7 @@ public:
     const std::vector<Placement>& motions;
     const CourseSun& sun;
     const CourseSnowfall& snowfall;
+    float glitter;  // the part of the glints that shows
   };
   // Outside a render pass: makes and uploads this moment's sprites.
   void Prepare(rhi::CommandList& cl, const Now& now);
@@ -68,12 +69,14 @@ private:
   void AddEmitter(const CourseEmitter& emitter, u32 number);
   void AddSnow(const CourseSnowfall& snowfall, float dt);
   void AddHalos(const std::vector<Placement>& motions);
+  void AddFlashes();
+  void AddGlints(float part);
   void AddSun(const CourseSun& sun);
   float Random() { return std::uniform_real_distribution<float>(0.0f, 1.0f)(random_); }
 
   rhi::Device& device_;
   rhi::ShaderHandle vertexShader_, fragmentShader_;
-  rhi::PipelineHandle pipelines_[3];  // by SpriteBlend
+  rhi::PipelineHandle pipelines_[4];  // by SpriteBlend
   rhi::SamplerHandle pictureSampler_, depthSampler_;
   rhi::BufferHandle vertexBuffer_, indexBuffer_;
   size_t vertexSpace_ = 0, indexSpace_ = 0;  // sprites they hold
@@ -84,7 +87,10 @@ private:
   std::vector<CourseFlare> flares_;
   std::vector<CoursePuff> puffs_;
   std::vector<CourseEmitter> emitters_;
-  i32 flake_ = -1;
+  std::vector<CourseFlashes> flashes_;
+  std::vector<CourseGlint> glints_;
+  std::vector<CourseGlints> glintGroups_;
+  i32 flake_ = -1, glint_ = -1;
 
   // The view being prepared.
   Vec3 eye_, forward_, right_, up_;
