@@ -123,8 +123,9 @@ void Riding::PlayLanding(bool turned, float closing) {
 
 // cCruiseControl::update, from the choice of the animation on. `turn` and `crouch` are the stick's.
 void Riding::CruiseBody(float turn, float crouch) {
+  const bool settled = tricks_.spinSpeed == 0.0f;  // not while a spin goes on after a landing
   if (!figure_) {
-    TurnRound();
+    if (settled) TurnRound();
     return;
   }
   Figure& f = *figure_;
@@ -134,7 +135,7 @@ void Riding::CruiseBody(float turn, float crouch) {
     f.lean.To(0.0f, kFollow);
     b_.brake.To(0.0f, kFollow);
     b_.crouch.To(0.0f, kFollow);
-  } else if (now == Anim::ChangeFakie || TurnRound()) {
+  } else if (now == Anim::ChangeFakie || (settled && TurnRound())) {
     wanted = Anim::ChangeFakie;
     f.lean.To(0.0f, kFollow);
     b_.brake.To(0.0f, kFollow);

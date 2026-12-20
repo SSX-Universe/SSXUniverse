@@ -602,6 +602,7 @@ void Riding::Crash(const Hit* hit, int fall) {
   b_.control = Control::Crash;
   b_.boost = 0.0f;
   b_.lean = b_.crouch = b_.brake = {};
+  tricks_.spinSpeed = 0.0f;
   b_.crashedAt = step_;
   b_.upAt = -1;
   b_.recovered = b_.tumble = 0.0f;
@@ -843,10 +844,14 @@ bool Riding::TurnRound() {
   return true;
 }
 
-// cRider::doChangeFakie, with the half turn that goes with it.
 void Riding::SwapEnds() {
   b_.at.x = b_.at.x * -1.0f;
   b_.at.y = b_.at.y * -1.0f;
+  SwapStance();
+}
+
+// cRider::doChangeFakie: the rider counts as facing the other way; whoever calls this turns what they face along.
+void Riding::SwapStance() {
   b_.fakie = !b_.fakie;
   b_.slip = b_.slip * -1.0f;
   b_.dig = b_.dig * -1.0f;
@@ -1003,12 +1008,14 @@ void Riding::SteerFinish() {
   SetBoost(false);
   switch (stopping_) {
     case Stopping::Brake:
-      if (TurnRound()) {
+      if (BodyAnim() == static_cast<int>(Anim::ChangeFakie) || (tricks_.spinSpeed == 0.0f && TurnRound())) {
+        PlayIfNew(static_cast<int>(Anim::ChangeFakie));
         CrouchAndBrake(0.0f, 0.0f);
         break;
       }
       LeanTo(b_.lean.value > 0.0f ? 0.1f : -0.1f);
       PlayIfNew(static_cast<int>(Anim::Brake));
+      tricks_.spinSpeed = 0.0f;
       if (b_.normal.z < 0.8f) {  // too steep to stand
         CrouchAndBrake(0.0f, 0.0f);
         break;

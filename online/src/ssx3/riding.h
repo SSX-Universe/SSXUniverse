@@ -197,6 +197,7 @@ private:
   void Jump(float strength);
   bool TurnRound();
   void SwapEnds();
+  void SwapStance();
   void Turn(Vec3 axis, float angle);
   void AlignTo(Vec3 up, Vec3 velocity, float part, float fastest);
   bool FindGround(float& aside);

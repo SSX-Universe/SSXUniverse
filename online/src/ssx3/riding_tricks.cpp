@@ -237,7 +237,7 @@ bool Riding::TurnRoundInAir() {
   Vec3 hips = HipsFromBoard();
   hips.z = 0.0f;
   b_.at.offset = b_.at.offset + (b_.at.x * hips.x + b_.at.y * hips.y) * 2.0f;
-  SwapEnds();
+  SwapStance();  // the trick's spin makes the half turn
   flight_.Start(b_.at.offset, b_.velocity);
   Tricks& t = tricks_;
   t.doneSpin = std::remainder(t.doneSpin + kPi, kFull);

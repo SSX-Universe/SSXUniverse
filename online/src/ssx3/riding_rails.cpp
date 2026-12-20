@@ -93,6 +93,7 @@ bool Riding::TouchRail() {
 // cRailslideMotion::gainFocus
 void Riding::ToRail() {
   StraightenUp();
+  tricks_.spinSpeed = 0.0f;
   b_.motion = Motion::Rail;
   const Slider reach{rail_.reach.value, 0.0f, 3.0f * kStep};
   rail_ = {.stance = rail_.stance, .before = b_.at.offset, .balance = rail_.balance, .shown = rail_.shown, .reach = reach};

@@ -938,6 +938,19 @@ SSX_TEST(Ssx3RidersRide) {
   CHECK(Show(spun(0, false)).boost == 0.0f && Show(spun(1, false)).boost > 0.03f && Show(spun(-1, false)).boost == Show(spun(1, false)).boost);
   CHECK(Length(spun(1, true).velocity) > Length(spun(1, false).velocity) && Show(spun(1, true)).boost < Show(spun(1, false)).boost);
   CHECK(!spun(1, false).inAir && Show(spun(1, false)).down == 0.0f);
+  // Half a turn comes down backwards: they ride on the other way round, having changed over once and for all.
+  for (const float turned : {-1.0f, 1.0f}) {
+    auto half = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
+    int changes = 0;
+    bool was = false;
+    for (int i = 0; i < 700; ++i) {
+      half->Step(Hold{.jump = i >= 60 && i < 130, .trickX = i >= 120 && i < 135 ? turned : 0.0f});
+      const bool now = Show(half->State()).backwards;
+      changes += now != was;
+      was = now;
+    }
+    CHECK(changes == 1 && was && !half->State().inAir && half->State().board.y.x > 0.9f);
+  }
   // A flip that has no time to come round ends on the head.
   bool fell = false;
   auto flips = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
