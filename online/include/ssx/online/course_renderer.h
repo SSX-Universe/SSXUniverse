@@ -29,6 +29,8 @@ struct CourseFigure {
   bool offGround = false;        // then what they stand on has a shadow as well
   Pressing pressing;
   Placement board;      // x its right side, y its front, z up off it
+  std::shared_ptr<const RiderSpray> spray;  // null for nothing
+  float sprayBack = 0.0f;                   // how much of its last step it is seen before, 0 to 1
 };
 
 // Draws a course: its sky, its solid parts, then its see-through ones from back to front, all in the haze, glow and tint
@@ -49,6 +51,8 @@ public:
 
   // Takes a figure (ValidFigure) riders can have from now on, until the next course. Returns its number, or -1 for a damaged one.
   i32 AddFigure(const Figure& figure);
+  // The pictures of what riders throw up, until the next course.
+  void SetSprayPictures(std::span<const Image> pictures);
   // Who is on the course, from now on. Each keeps their place in the list while they are there.
   void SetFigures(std::span<const CourseFigure> figures) { figures_.assign(figures.begin(), figures.end()); }
 
@@ -161,6 +165,7 @@ private:
   std::vector<CourseLamp> lamps_;
   CourseTracks trackLook_;
   CourseLook look_;
+  u32 firstSpray_ = 0, sprayCount_ = 0;  // their pictures, in textures_
   std::vector<Track> tracks_;  // of each figure
   std::vector<Draws> figureDraws_;
   std::vector<Draws> freshSeeThrough_;

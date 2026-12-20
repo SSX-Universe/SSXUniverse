@@ -37,6 +37,12 @@ struct GroundPatch {
   bool halfpipe = false;  // part of a course that is all halfpipe
   // How much of the sun gets to it, 255 for all: in four by four spots, u first.
   std::array<u8, 16> sun{255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255};
+  // The colour it has in that light, in the same spots: what is thrown up from it looks the same. 255 is white.
+  std::array<std::array<u8, 3>, 16> colour = [] {
+    std::array<std::array<u8, 3>, 16> white;
+    white.fill({255, 255, 255});
+    return white;
+  }();
 };
 
 struct Ball {
@@ -140,6 +146,8 @@ public:
   bool Nearest(Vec3 start, Vec3 end, float wanted, GroundHit& hit) const;
   // How much of the sun gets to someone there, 0 to 1, going by the ground under them.
   float Sun(Vec3 place) const;
+  // The ground under a place: what it is and what colour it has in its light. False where there is none.
+  bool Under(Vec3 place, GroundKind& kind, Vec3& colour) const;
 
   // The place on a rail nearest to `place`, looking about `within` metres around. False if no rail is that close.
   // Rails that `without` has a 1 for don't count.

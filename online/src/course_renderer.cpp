@@ -263,12 +263,25 @@ bool CourseRenderer::SetCourse(const Course& course) {
   snowfallAreas_ = course.snowfall;
   glitterAreas_ = course.glitter;
   sprites_->SetCourse(course);
+  firstSpray_ = sprayCount_ = 0;
   textureHandles_.clear();
   for (const Texture& t : textures_) textureHandles_.push_back(t.handle);
   areasSet_ = false;
   log::Info("{} ready to draw: {} triangles, {} solid draws, {} see-through, {} textures", course.id,
             world_.indexData.size() / 3, world_.solid.size(), world_.seeThrough.size(), textures_.size());
   return true;
+}
+
+void CourseRenderer::SetSprayPictures(std::span<const Image> pictures) {
+  firstSpray_ = static_cast<u32>(textures_.size());
+  sprayCount_ = static_cast<u32>(pictures.size());
+  for (const Image& image : pictures) {
+    // One that is missing is there but not to be seen.
+    const Image none{.width = 1, .height = 1, .rgba = {0, 0, 0, 0}};
+    const Image& one = image.Empty() ? none : image;
+    textures_.push_back({MakeTexture(one, true, "rider spray"), MipLevels(one) > 1});
+    textureHandles_.push_back(textures_.back().handle);
+  }
 }
 
 i32 CourseRenderer::AddFigure(const Figure& figure) {
@@ -364,7 +377,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
   Approach(glitterAreas_, view.position, atOnce, dt, glitter_, [](CourseGlitter& now, const CourseGlitter& to, auto step) { step(now.part, to.part); });
   CourseSnowfall snowfall = snowfall_;
   snowfall.flakes *= 1.0f - inside_, snowfall.drifts *= 1.0f - inside_;
-  sprites_->Prepare(cl, {view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), time, dt, placements_, sun_, snowfall, glitter_.part, things_});
+  sprites_->Prepare(cl, {view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), time, dt, placements_, sun_, snowfall, glitter_.part, things_, figures_, firstSpray_, sprayCount_});
 }
 
 // Every cloth as a grid of triangles.

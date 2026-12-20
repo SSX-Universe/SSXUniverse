@@ -93,6 +93,7 @@ add_library(ssx_online_ssx3_game STATIC
   path/pathsys.cpp
   path/trackpath.cpp
   render/font.cpp
+  render/particle.cpp
   sound/bankmonitor.cpp
   sound/banksys.cpp
   sound/monitor.cpp
@@ -116,6 +117,9 @@ add_library(ssx_online_ssx3_game STATIC
   ui/uivector.cpp
   util/objectinterface.cpp
   util/surfprop.cpp
+  visualfx/boardwakefx.cpp
+  visualfx/dynamicsprayfx.cpp
+  visualfx/fxworld.cpp
   wscript/wscriptfunc.cpp
   outside.cpp
   tables.cpp

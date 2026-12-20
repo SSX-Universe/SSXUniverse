@@ -75,6 +75,7 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
       hud_ = style_ ? style_->LoadHud(&why) : nullptr;
       if (!hud_) log::Warn("SSX Online: a plain race display, as the game's own can't be read: {}", why);
       const double soundStart = platform::NowSeconds();
+      if (style_) pictures_ = style_->LoadPictures();
       sounds_ = style_ ? style_->LoadSounds(courseId_, hasCharacter_ ? character_.id : characterId_, &why) : nullptr;
       if (sounds_) log::Info("SSX Online: sounds read in {:.0f} ms", (platform::NowSeconds() - soundStart) * 1000.0);
       else log::Warn("SSX Online: a silent race: {}", why);
@@ -448,10 +449,17 @@ void OnlineView::Ride(float dt) {
   const auto looks = [](i32 figure, const online::RiderState& r) {
     return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = r.sun, .inside = r.inside, .offGround = r.inAir, .pressing = r.pressing, .board = r.board};
   };
-  std::vector<online::CourseFigure> figures{looks(figure_, shown_)};
+  // What riders throw up is worked out here for everybody, also for those whom another machine moves.
+  const float back = script_.empty() || party_ ? 1.0f - static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0)) : 0.0f;
+  const auto throws = [&](online::CourseFigure figure, size_t rider) {
+    figure.spray = riders_->State(rider).spray;
+    figure.sprayBack = back;
+    return figure;
+  };
+  std::vector<online::CourseFigure> figures{throws(looks(figure_, shown_), 0)};
   for (const Other& other : others_) {
     const online::RiderState* r = Seen(other);
-    figures.push_back(r ? looks(r->bones.size() == other.bones ? other.figure : -1, *r) : online::CourseFigure{.shown = false});
+    figures.push_back(r ? throws(looks(r->bones.size() == other.bones ? other.figure : -1, *r), figures.size()) : online::CourseFigure{.shown = false});
   }
   renderer_.SetFigures(figures);
   renderer_.SetInside(shown_.inside);
@@ -465,6 +473,8 @@ OnlineView::State OnlineView::Update(float dt) {
       state_ = State::Showing;
       camera_.LookFrom(course_.start, course_.startDirection, course_.world);
       if (style_ && ground_.Count() > 0) {
+        renderer_.SetSprayPictures(pictures_);
+        pictures_.clear();
         figure_ = hasCharacter_ ? renderer_.AddFigure(character_.figure) : -1;
         moves_ = figure_ >= 0 ? character_.moves : nullptr;
         route_ = std::move(course_.route);

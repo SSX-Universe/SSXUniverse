@@ -518,15 +518,37 @@ bool Ground::NearestRail(Vec3 place, float within, RailHit& hit, std::span<const
   return found;
 }
 
+namespace {
+
+// A value from a patch's four by four spots, of which `at` gives one.
+template <class At>
+auto FromSpots(const GroundHit& hit, At at) {
+  const float u = std::clamp(hit.u * 4.0f - 0.5f, 0.0f, 3.0f), v = std::clamp(hit.v * 4.0f - 0.5f, 0.0f, 3.0f);
+  const size_t i = std::min(static_cast<size_t>(u), size_t{2}), j = std::min(static_cast<size_t>(v), size_t{2});
+  const float a = u - static_cast<float>(i), b = v - static_cast<float>(j);
+  const auto spot = [&](size_t x, size_t y) { return at(y * 4 + x); };
+  return (spot(i, j) * (1.0f - a) + spot(i + 1, j) * a) * (1.0f - b) + (spot(i, j + 1) * (1.0f - a) + spot(i + 1, j + 1) * a) * b;
+}
+
+}  // namespace
+
 float Ground::Sun(Vec3 place) const {
   GroundHit hit;
   if (!Nearest(place + Vec3{0, 0, 1.0f}, place - Vec3{0, 0, 60.0f}, 0.0f, hit)) return 1.0f;
   const std::array<u8, 16>& sun = Patch(hit.patch).sun;
-  const float u = std::clamp(hit.u * 4.0f - 0.5f, 0.0f, 3.0f), v = std::clamp(hit.v * 4.0f - 0.5f, 0.0f, 3.0f);
-  const size_t i = std::min(static_cast<size_t>(u), size_t{2}), j = std::min(static_cast<size_t>(v), size_t{2});
-  const float a = u - static_cast<float>(i), b = v - static_cast<float>(j);
-  const auto at = [&](size_t x, size_t y) { return static_cast<float>(sun[y * 4 + x]) / 255.0f; };
-  return (at(i, j) * (1.0f - a) + at(i + 1, j) * a) * (1.0f - b) + (at(i, j + 1) * (1.0f - a) + at(i + 1, j + 1) * a) * b;
+  return FromSpots(hit, [&](size_t spot) { return static_cast<float>(sun[spot]) / 255.0f; });
+}
+
+bool Ground::Under(Vec3 place, GroundKind& kind, Vec3& colour) const {
+  GroundHit hit;
+  if (!Nearest(place + Vec3{0, 0, 1.0f}, place - Vec3{0, 0, 60.0f}, 0.0f, hit)) return false;
+  const GroundPatch& patch = Patch(hit.patch);
+  kind = patch.kind;
+  colour = FromSpots(hit, [&](size_t spot) {
+    const std::array<u8, 3>& c = patch.colour[spot];
+    return Vec3{static_cast<float>(c[0]), static_cast<float>(c[1]), static_cast<float>(c[2])} * (1.0f / 255.0f);
+  });
+  return true;
 }
 
 }  // namespace ssx::online

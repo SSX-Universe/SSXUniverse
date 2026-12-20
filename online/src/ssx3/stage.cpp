@@ -412,12 +412,13 @@ constexpr int kDebounce = 3;  // steps in which a button keeps still before the 
 }  // namespace
 
 struct Stage::Set {
-  Set(const online::Ground& ground) : things(ThingsOf(ground)), world(ground, things.get(), false), snow(ground, things.get(), true) {}
+  Set(const online::Ground& ground) : ground(ground), things(ThingsOf(ground)), world(ground, things.get(), false), snow(ground, things.get(), true) {}
   static std::unique_ptr<LiveThings> ThingsOf(const online::Ground& ground) {
     const online::CourseDetails* details = ground.Details();
     if (!details || std::string_view(details->GameId()) != "ssx3") return nullptr;
     return std::make_unique<LiveThings>(static_cast<const SceneThings&>(*details), ground.RailCount());
   }
+  const online::Ground& ground;
   game::cSSXApp app{};
   game::cGame game{};
   game::cGameModeMan mode{};
@@ -749,7 +750,43 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     s.game.Nash = &s.snow;
     camera_->update();
     s.game.Nash = &s.world;
+    ThrowUp();
   }
+}
+
+// The snow, stones and breath around riders (cRider::updateRiderFX and render), for somebody to look at. Nothing of it
+// reaches the ride.
+void Stage::ThrowUp() {
+  constexpr float kNear = 6.0f, kMiddling = 10.0f;  // cRider::updateLOD
+  const game::t4Vector eye = camera_->getPosition(), ahead = camera_->getDirection();
+  const float across = std::tan(camera_->getFOV());
+  for (size_t i = 0; i < riders_.size(); ++i) {
+    const Riding& me = riders_[i];
+    game::cPlayer& r = *me.rider;
+    game::tRiderEffects& effects = app_->Effects[i];
+    effects.Puffs.clear(), effects.Edges.clear(), effects.Ribbons.clear();
+    if (me.setup.by == online::MovedBy::Elsewhere && (!me.there || !me.seen)) continue;
+    // The colour the ground sends back (cRenderStateMan::update): full light in the air, and the last one on a rail.
+    const Vec3 place = Three(r.Orientation.P) * kMetres;
+    game::tARGB& colour = app_->GroundColour[i];
+    Vec3 under{0.5f, 0.5f, 0.5f};
+    online::GroundKind kind{};
+    const auto towards = [&](Vec3 to, float part) {
+      colour = {1.0f, colour.R + (to.x - colour.R) * part, colour.G + (to.y - colour.G) * part, colour.B + (to.z - colour.B) * part};
+    };
+    const bool ground = set_->ground.Under(place, kind, under);
+    if (r.getMotionState() == game::MS_Air) towards({1, 1, 1}, 0.02f);
+    else if (r.getMotionState() != game::MS_Railslide && ground) towards(under * 0.5f, 0.9f);
+    if (me.setup.by == online::MovedBy::Elsewhere && ground) r.SurfaceType = static_cast<game::eSurfaceType>(kind);
+    const online::CourseWind* air = set_->ground.WindAt(place);
+    app_->Temperature[i] = air ? air->degrees : online::CourseWind{}.degrees;
+    const float far = (r.Orientation.P - eye) * ahead * across * kMetres;
+    r.mRiderLOD = far < kNear ? 0 : far < kMiddling ? 1 : 2;
+    app_->Current = static_cast<int>(i);
+    r.updateRiderFX(false);
+    r.RiderHandler->renderRiderFX();
+  }
+  app_->Current = -1;
 }
 
 // What somebody whom another machine moves runs into gives way here, too. What it does to them they know themselves
@@ -804,7 +841,10 @@ void Stage::Place(size_t rider, const online::RiderState* state) {
   if (state->bones.size() == static_cast<size_t>(model.TotalBones)) {
     for (size_t i = 0; i < state->bones.size(); ++i) model.SkelPoses[i] = pose(state->bones[i]);
     r.SphereTree->Update();
+    model.buildSkelMatrices();
+    riders_[rider].seen = true;
   } else {  // who they are isn't known here: a body that moves along
+    riders_[rider].seen = false;
     r.SphereTree->ApplyOffset(r.Orientation.P - before);
   }
   const Doing doing = Doing::Unpack(state->doing);
@@ -813,6 +853,11 @@ void Stage::Place(size_t rider, const online::RiderState* state) {
   r.ElsewhereBlocks = doing.blocks, r.ElsewherePunches = doing.punches;
   r.PostFinishSec = doing.finished ? 0.0f : -1.0f;
   r.updateTrackPath();  // how far they have to go
+  // What they throw up goes by these.
+  r.Lean.Value = doing.lean;
+  r.SlipDir = r.Transform.getYAxis();
+  r.DigDir = r.GroundNormal % r.SlipDir;
+  r.IsRidingFakie = r.Velocity * model.SkelMatrices[r.BoardChildSkelIndex].getXAxis() < 0.0f;
 }
 
 void Stage::Punched(size_t by, size_t rider, float strength, Vec3 direction) {

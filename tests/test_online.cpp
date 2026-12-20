@@ -1476,6 +1476,33 @@ SSX_TEST(Ssx3UbersAreKeptWithTheOutfit) {
   CHECK_EQ(ChosenUber(0, {}, 4), 7);  // what the rider begins with
 }
 
+// Riding throws up snow in the colour of the ground, and nothing of it changes the ride.
+SSX_TEST(Ssx3RidersThrowUpSnow) {
+  std::vector<GroundPatch> patches = Slope(40, 11, 0.3f);
+  for (GroundPatch& p : patches) p.kind = GroundKind::LooseSnow, p.colour.fill({255, 128, 0});
+  const Ground ground(patches);
+  GroundKind kind{};
+  Vec3 colour;
+  CHECK(ground.Under({5, 165, 0}, kind, colour) && kind == GroundKind::LooseSnow);
+  CHECK(std::abs(colour.x - 1.0f) < 0.01f && std::abs(colour.y - 0.5f) < 0.01f && colour.z < 0.01f);
+  CHECK(!ground.Under({-5000, 165, 0}, kind, colour));
+  const auto style = online::ssx3::MakeOnlineStyle();
+  auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
+  size_t puffs = 0, ribbons = 0;
+  bool known = true;
+  for (int i = 0; i < 400; ++i) {
+    RideInput in;
+    in.left = {i > 200 ? 1.0f : 0.0f, i > 200 ? 0.0f : 1.0f};
+    rider->Step(in);
+    const RiderSpray* spray = rider->State().spray.get();
+    if (!spray) continue;
+    puffs += spray->puffs.size(), ribbons += spray->ribbons.size();
+    for (const RiderSpray::Ribbon& r : spray->ribbons) known = known && r.first + r.count <= spray->edges.size();
+    for (const RiderSpray::Puff& p : spray->puffs) known = known && std::isfinite(Length(p.place)) && p.radius < 10.0f && p.colour[2] <= p.colour[0];
+  }
+  CHECK(puffs > 100 && ribbons > 10 && known);
+}
+
 SSX_TEST(Ssx3RidersFeelTheWind) {
   const auto aside = [](float speed) {
     Ground ground(Slope(40, 11, 0.3f));

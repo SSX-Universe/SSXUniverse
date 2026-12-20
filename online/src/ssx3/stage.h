@@ -40,8 +40,12 @@ struct StageRider {
 struct Doing {
   int motion = 0, control = 0;
   bool blocks = false, punches = false, finished = false;
-  u16 Pack() const { return static_cast<u16>((motion & 15) | (control & 31) << 4 | (blocks ? 512 : 0) | (punches ? 1024 : 0) | (finished ? 2048 : 0)); }
-  static Doing Unpack(u16 from) { return {from & 15, from >> 4 & 31, (from & 512) != 0, (from & 1024) != 0, (from & 2048) != 0}; }
+  float lean = 0.0f;  // -1 to 1
+  u16 Pack() const {
+    const int leans = lean > -1.0f && lean < 1.0f ? static_cast<int>(lean * 7.0f + 7.5f) : lean >= 1.0f ? 14 : 0;
+    return static_cast<u16>((motion & 15) | (control & 31) << 4 | (blocks ? 512 : 0) | (punches ? 1024 : 0) | (finished ? 2048 : 0) | leans << 12);
+  }
+  static Doing Unpack(u16 from) { return {from & 15, from >> 4 & 31, (from & 512) != 0, (from & 1024) != 0, (from & 2048) != 0, static_cast<float>(from >> 12) / 7.0f - 1.0f}; }
 };
 
 // What can be chosen about an event.
@@ -73,6 +77,8 @@ public:
   size_t Count() const { return riders_.size(); }
   game::cPlayer& Rider(size_t i = 0) const { return *riders_[i].rider; }
   bool Filmed(size_t i) const { return camera_ && Rider(i).getViewIndex() == 0; }
+  // What a rider threw up in the last step: nothing while nobody looks.
+  const game::tRiderEffects& Effects(size_t i) const { return app_->Effects[i]; }
   game::cCamera* Camera() const { return camera_.get(); }
   game::cSSXApp& App() const { return *app_; }
   const online::ThingsNow& Things() const;
@@ -87,12 +93,14 @@ private:
     float size = 1.0f;
     bool began = false;
     bool there = false;  // for one whom another machine moves
+    bool seen = false;   // and whether where their bones are is known
   };
   void Add(const StageRider& setup, bool filmed);
   StageRules rules_;
   void NewStep();
   void MeetThings(game::cPlayer& rider);
   void Follow();
+  void ThrowUp();
   void StartOnTheCourse(Riding& riding);
   std::unique_ptr<Set> set_;
   game::cSSXApp* app_;

@@ -31,10 +31,11 @@ struct CourseAreas {
   }
 };
 
-// Wind that pushes riders along.
+// The air riders are in: wind that pushes them along, and how warm it is.
 struct CourseWind {
   float speed = 0.0f;      // m/s
   float direction = 0.0f;  // which way it blows: radians from x towards y
+  float degrees = 10.0f;   // Celsius
   float blendRate = 1.5f;
 };
 

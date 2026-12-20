@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/online/course.h"
+#include "ssx/online/course_renderer.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/rhi/device.h"
 
@@ -32,6 +33,8 @@ public:
     const CourseSnowfall& snowfall;
     float glitter;  // the part of the glints that shows
     const ThingsNow& things;
+    std::span<const CourseFigure> figures;  // for what they throw up
+    u32 firstSpray, sprayCount;             // where its pictures are in the textures
   };
   // Outside a render pass: makes and uploads this moment's sprites.
   void Prepare(rhi::CommandList& cl, const Now& now);
@@ -68,6 +71,7 @@ private:
   void Add(const Sprite& sprite);
   void AddPuffs();
   void AddEmitter(const CourseEmitter& emitter, u32 number, const CourseBurst* burst = nullptr);
+  void AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u32 pictures);
   void AddSnow(const CourseSnowfall& snowfall, float dt);
   void AddHalos(const std::vector<CourseHalo>& halos, const std::vector<Placement>& motions);
   void AddFlashes();

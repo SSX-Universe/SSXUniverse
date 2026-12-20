@@ -184,6 +184,29 @@ float SunThrough(const Image& map, Vec2 at) {
   return std::pow(std::clamp((lit - kShade) / (kSun - kShade), 0.0f, 1.0f), kCurve);
 }
 
+// The usual colour of a texture: the middle of spots spread over it.
+Vec3 UsualColour(const Image& image) {
+  constexpr u32 kSpots = 8;
+  Vec3 sum;
+  for (u32 y = 0; y < kSpots; ++y) {
+    for (u32 x = 0; x < kSpots; ++x) {
+      const u8* p = &image.rgba[(size_t{(2 * y + 1) * image.height / (2 * kSpots)} * image.width + (2 * x + 1) * image.width / (2 * kSpots)) * 4];
+      sum = sum + Vec3{static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])};
+    }
+  }
+  return sum * (1.0f / (255.0f * kSpots * kSpots));
+}
+
+// The colour of ground in its light (cRenderStateMan::calculatePatchColour), twice as bright, as what is thrown up from it has it.
+std::array<u8, 3> LitColour(Vec3 base, const Image& map, Vec2 at) {
+  constexpr Vec3 kScale{0.55f, 0.535f, 0.55f};
+  const auto pixel = [](float v, u32 size) { return std::min(static_cast<u32>(std::clamp(v, 0.0f, 1.0f) * static_cast<float>(size)), size - 1); };
+  const u8* p = &map.rgba[(size_t{pixel(at.y, map.height)} * map.width + pixel(at.x, map.width)) * 4];
+  const float scale = static_cast<float>(p[3]) / static_cast<float>(kLightOne) * 2.0f * 255.0f;
+  const auto lit = [&](float own, u8 taken, float part) { return static_cast<u8>(std::clamp((own - static_cast<float>(taken) / 255.0f) * part * scale, 0.0f, 255.0f)); };
+  return {lit(base.x, p[0], kScale.x), lit(base.y, p[1], kScale.y), lit(base.z, p[2], kScale.z)};
+}
+
 void AddPatch(const std::vector<u8>& data, const TextureList& textures, const TextureList& lightMaps, i32 glint, Course& course) {
   const Bytes d(data);
   if (d.Size() < 0x1A8) return;
@@ -213,9 +236,13 @@ void AddPatch(const std::vector<u8>& data, const TextureList& textures, const Te
     ground.kind = KindOf(surface, online::GroundKind::PackedSnow);
     if (material.lightMap >= 0) {
       const Image& map = course.lightMaps[static_cast<size_t>(material.lightMap)];
+      const bool textured = material.texture >= 0 && !course.textures[static_cast<size_t>(material.texture)].Empty();
+      const Vec3 base = textured ? UsualColour(course.textures[static_cast<size_t>(material.texture)]) : Vec3{1, 1, 1};
       for (size_t i = 0; i < ground.sun.size() && !map.Empty(); ++i) {
         const float u = (static_cast<float>(i % 4) + 0.5f) / 4.0f, v = (static_cast<float>(i / 4) + 0.5f) / 4.0f;
-        ground.sun[i] = static_cast<u8>(SunThrough(map, Vec2(lightStart.x + lightSize.x * u, lightStart.y + lightSize.y * v)) * 255.0f);
+        const Vec2 at(lightStart.x + lightSize.x * u, lightStart.y + lightSize.y * v);
+        ground.sun[i] = static_cast<u8>(SunThrough(map, at) * 255.0f);
+        ground.colour[i] = LitColour(base, map, at);
       }
     }
     course.ground.push_back(ground);
@@ -1182,7 +1209,9 @@ online::CourseSnowfall WeatherSetting(const Bytes& d, size_t at) {
 }
 
 // Wind below 10 km/h doesn't push, and above 50 it pushes no harder (cRider::updateWind).
-online::CourseWind WindSetting(const Bytes& d, size_t at) { return {.speed = std::clamp(d.F32(at + 16) / 3.6f, 0.0f, 50.0f / 3.6f), .direction = d.F32(at + 12) * kRadians}; }
+online::CourseWind WindSetting(const Bytes& d, size_t at) {
+  return {.speed = std::clamp(d.F32(at + 16) / 3.6f, 0.0f, 50.0f / 3.6f), .direction = d.F32(at + 12) * kRadians, .degrees = std::clamp(d.F32(at + 20), -100.0f, 100.0f)};
+}
 
 online::CourseGlitter GlitterSetting(const Bytes& d, size_t at) { return {.part = std::clamp(d.F32(at) / kMostGlitter, 0.0f, 1.0f)}; }
 

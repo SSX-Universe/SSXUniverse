@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ssx/core/image.h"
+#include "ssx/online/course_effects.h"
 #include "ssx/online/figure.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/online/ground.h"
@@ -60,6 +62,7 @@ struct RiderState {
   float inside = 0.0f;   // how far they are in a tunnel or the like, 0 to 1, where neither sky nor snow gets in
   Pressing pressing;
   u16 doing = 0;         // in their own game's numbers, what others who ride by the same game have to know: whether they duck, say
+  std::shared_ptr<const RiderSpray> spray;  // what they throw up; null for nothing
   float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course
   std::shared_ptr<const RideDetails> details;  // may be null
   CameraView camera;
@@ -135,6 +138,8 @@ public:
   std::unique_ptr<Rider> NewRider(const Ground& ground, const CourseRoute& route, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const;
   // What its races show over the picture. Null (with `error`) if it can't be read; races then show something plain.
   virtual std::unique_ptr<Hud> LoadHud(std::string* error) const = 0;
+  // The pictures of what its riders throw up (RiderSpray).
+  virtual std::vector<Image> LoadPictures() const { return {}; }
   // What a race sounds like, with the character's own voice: content ids, which may be another game's. Null (with `error`)
   // if it can't be read; races are then silent.
   virtual std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view characterId, std::string* error) const = 0;

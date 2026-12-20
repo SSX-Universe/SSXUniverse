@@ -185,6 +185,7 @@ private:
   bool flying_ = false;
   static constexpr int kSoundRate = 48000;
   audio::Stage stage_{kSoundRate};
+  std::vector<Image> pictures_;  // of what riders throw up, until the renderer has them
   std::unique_ptr<online::RideSounds> sounds_;  // the loader's first; none if they can't be read
   std::string recordTo_;
   std::vector<i16> recorded_;

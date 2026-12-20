@@ -26,6 +26,8 @@
 #include "ai/control/ubergrindcontrol.h"
 #include "ai/control/voidcontrol.h"
 #include "outside.h"
+#include "visualfx/boardwakefx.h"
+#include "visualfx/dynamicsprayfx.h"
 
 namespace ssx::online::ssx3::game {
 

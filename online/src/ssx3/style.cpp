@@ -13,6 +13,8 @@
 #include "ai/riderhandler.h"
 #include "ai/ridermetrix.h"
 #include "camera/camera.h"
+#include "ssx/core/log.h"
+#include "ssx/games/common/ea_shape.h"
 #include "ssx/net/wire.h"
 #include "ssx/platform/filesystem.h"
 
@@ -84,7 +86,7 @@ public:
     ShowNoise(show->noise);
     state_.details = std::move(show);
 
-    state_.doing = Doing{r.getMotionState(), r.getControlState(), r.isBlocking(), r.isPunching(), r.isPastFinishLine()}.Pack();
+    state_.doing = Doing{r.getMotionState(), r.getControlState(), r.isBlocking(), r.isPunching(), r.isPastFinishLine(), r.Lean.Value}.Pack();
 
     if (!stage_.Filmed(index_)) return;
     game::cCamera& camera = *stage_.Camera();
@@ -94,6 +96,23 @@ public:
                      .yaw = std::atan2(way.y, way.x),
                      .pitch = std::atan2(way.z, std::hypot(way.x, way.y)),
                      .fieldOfView = 2.0f * std::atan(std::tan(camera.getFOV()) * 0.75f)};
+  }
+
+  // What they throw up, with the pictures as LoadPictures has them.
+  void ShowSpray() {
+    const game::tRiderEffects& from = stage_.Effects(index_);
+    if (from.Puffs.empty() && from.Edges.empty()) {
+      state_.spray = nullptr;
+      return;
+    }
+    auto spray = std::make_shared<online::RiderSpray>();
+    const auto colour = [](const float (&c)[4]) { return std::array<float, 4>{c[0], c[1], c[2], c[3]}; };
+    spray->puffs.reserve(from.Puffs.size());
+    for (const auto& p : from.Puffs) spray->puffs.push_back({p.Texture, Three(p.P) * kMetres, Three(p.Moved) * kMetres, p.Size * kMetres, colour(p.Colour)});
+    spray->edges.reserve(from.Edges.size());
+    for (const auto& e : from.Edges) spray->edges.push_back({Three(e.P) * kMetres, Three(e.Moved) * kMetres, {e.U, e.V}, colour(e.Colour)});
+    for (const auto& r : from.Ribbons) spray->ribbons.push_back({r.Texture, static_cast<u32>(r.First), static_cast<u32>(r.Count)});
+    state_.spray = std::move(spray);
   }
 
 private:
@@ -221,6 +240,7 @@ public:
     stage_.Step(inputs);
     for (size_t i = 0; i < shown_.size(); ++i) {
       if (setups_[i].by != online::MovedBy::Elsewhere) shown_[i].Show();
+      shown_[i].ShowSpray();
     }
   }
   void Place(size_t rider, const online::RiderState* state) override { stage_.Place(rider, state); }
@@ -274,6 +294,28 @@ public:
     (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/TEXTURES/PARTICLE.SSH"), effects);
     const Words words(filesDir_);
     return MakeHud({files[0], files[1], files[2], files[3], files[4], &words, effects}, error);
+  }
+
+  // By the game's numbers for its effect textures (its table in visualfx/boardtrailfx.cpp): only those that riders throw up.
+  std::vector<Image> LoadPictures() const override {
+    constexpr std::pair<size_t, const char*> kThrown[] = {{5, "spry"}, {6, "impt"}, {14, "tmb1"}, {15, "tmb2"}, {16, "tmb3"}, {17, "tmb4"}, {18, "tmb5"},
+                                                          {19, "tmb6"}, {20, "tmb7"}, {21, "tmb8"}, {25, "brth"}, {56, "wake"}};
+    std::vector<Image> pictures(57);
+    for (const char* file : {"DATA/TEXTURES/PARTICLE.SSH", "DATA/TEXTURES/EFFECTS.SSH"}) {
+      std::vector<u8> bytes;
+      std::vector<games::common::ShapeImage> shapes;
+      if (!platform::ReadFile(platform::JoinPath(filesDir_, file), bytes) || !games::common::ReadShapeFile(bytes, shapes)) continue;
+      for (const auto& [number, name] : kThrown) {
+        const games::common::ShapeImage* shape = games::common::FindShape(shapes, name);
+        if (!shape || shape->image.Empty() || !pictures[number].Empty()) continue;
+        Image& image = pictures[number] = shape->image;
+        for (size_t i = 3; shape->storedAlpha && i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>(std::min(255, image.rgba[i] * 2));
+      }
+    }
+    for (const auto& [number, name] : kThrown) {
+      if (pictures[number].Empty()) log::Warn("SSX Online: the picture {} of what riders throw up is missing", name);
+    }
+    return pictures;
   }
 
   bool Do(std::string_view what, online::RideInput& in) const override {

@@ -179,6 +179,36 @@ void Sprites::AddEmitter(const CourseEmitter& e, u32 number, const CourseBurst* 
   }
 }
 
+// Puffs and ribbons where they were `back` of a step ago.
+void Sprites::AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u32 pictures) {
+  const auto texture = [&](i32 picture) { return picture >= 0 && static_cast<u32>(picture) < pictures ? static_cast<i32>(firstPicture) + picture : -1; };
+  for (const RiderSpray::Ribbon& r : spray.ribbons) {
+    const i32 at = texture(r.picture);
+    if (at < 0 || r.first > spray.edges.size() || r.count > spray.edges.size() - r.first) continue;
+    for (u32 i = r.first; i + 3 < r.first + r.count; i += 2) {
+      const RiderSpray::Edge* e = &spray.edges[i];
+      if (e[0].colour[3] + e[1].colour[3] + e[2].colour[3] + e[3].colour[3] <= 0.0f) continue;
+      if (batches_.empty() || batches_.back().texture != at || batches_.back().blend != SpriteBlend::Alpha) batches_.push_back({at, SpriteBlend::Alpha, static_cast<u32>(vertices_.size() / 4 * 6), 0});
+      batches_.back().indexCount += 6;
+      const float whole = std::floor(std::min(e[0].uv.x, e[2].uv.x));  // the picture repeats, which the sampler doesn't
+      for (int corner = 0; corner < 4; ++corner) {
+        Vertex v{};
+        v.position = e[corner].place - e[corner].moved * back;
+        v.uv = {e[corner].uv.x - whole, e[corner].uv.y};
+        std::copy(e[corner].colour.begin(), e[corner].colour.end(), v.colour);
+        vertices_.push_back(v);
+      }
+    }
+  }
+  for (const RiderSpray::Puff& p : spray.puffs) {
+    const Vec3 place = p.place - p.moved * back;
+    const float distance = Dot(place - eye_, forward_);
+    if (distance <= 0.2f) continue;
+    const float half = std::min(p.radius, look_.largestParticle * halfHeight_ * distance);
+    Add({.texture = texture(p.picture), .place = place, .halfWidth = half, .halfHeight = half, .colour = p.colour, .softness = half * 0.2f});
+  }
+}
+
 void Sprites::AddSnow(const CourseSnowfall& s, float dt) {
   for (SnowBox& box : snow_) {
     const float wind = box.drifts ? s.driftWind : s.wind;
@@ -332,6 +362,9 @@ void Sprites::Prepare(rhi::CommandList& cl, const Now& now) {
   for (const auto& [behind, i] : order_) AddEmitter(emitters_[i], i);
   for (const CourseBurst& burst : now.things.bursts) {
     if (Length(burst.emitter.place - eye_) < kFurthestEmitter) AddEmitter(burst.emitter, burst.number + static_cast<u32>(emitters_.size()), &burst);
+  }
+  for (const CourseFigure& f : now.figures) {
+    if (f.shown && f.spray) AddSpray(*f.spray, f.sprayBack, now.firstSpray, now.sprayCount);
   }
   AddHalos(halos_, now.motions);
   AddHalos(now.things.halos, now.motions);

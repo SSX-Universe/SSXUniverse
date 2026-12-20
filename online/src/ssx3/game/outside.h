@@ -268,7 +268,6 @@ public:
     void render() {}
     void addLanding(const t4Vector&, const t4Vector&, int, float, int) {}
 };
-struct cBoardWakeFX : cRiderFX<0> {};
 struct cBoardSparkFX : cRiderFX<1> {};
 struct cBoardTrailFX : cRiderFX<2> {};
 struct cSpeedBoostFX : cRiderFX<3> {};
@@ -276,7 +275,6 @@ struct cTrickBoostFX : cRiderFX<4> {};
 struct cAirStreamerFX : cRiderFX<5> {};
 struct cAngerFX : cRiderFX<6> {};
 struct cPlayerIndicatorFX : cRiderFX<7> {};
-struct cDynamicSprayFX : cRiderFX<8> {};
 struct cPunchFX : cRiderFX<9> {};
 struct cCheatFX : cRiderFX<10> {
     void setCheatInput(int) {}
@@ -536,6 +534,7 @@ public:
 };
 class cSplashManager {
 public:
+    static void ReportImpact(const t4Vector&, float) {}
     void reset() {}
 };
 class cSectionMan {
@@ -597,6 +596,28 @@ struct tRiderBuild {
     float Speed, Accel, Braking, Edging;
 };
 
+// What a rider throws up, drawn by the online engine: pictures that face the eye, and ribbons between pairs of points.
+// Moved is how far each came in the last step, and colours are 0 to 1.
+struct tRiderEffects {
+    struct tPuff {
+        int Texture; // an effect texture's number
+        t4Vector P, Moved;
+        float Size;  // from the middle to an edge
+        float Colour[4];
+    };
+    struct tEdge {
+        t4Vector P, Moved;
+        float U, V;
+        float Colour[4];
+    };
+    struct tRibbon {
+        int Texture, First, Count; // in Edges
+    };
+    std::vector<tPuff> Puffs;
+    std::vector<tEdge> Edges;
+    std::vector<tRibbon> Ribbons;
+};
+
 class cSSXApp {
 public:
     static constexpr int TimerHz = 60;
@@ -619,6 +640,9 @@ public:
         bool Known;
         float Speed, Rotation;
     } Wind[PORT_MAX_RIDERS];
+    tARGB GroundColour[PORT_MAX_RIDERS];  // of the ground around them in its light, as it is sent back
+    float Temperature[PORT_MAX_RIDERS];   // of the air, degrees
+    tRiderEffects Effects[PORT_MAX_RIDERS];
     int Difficulty;
     int Current; // whose turn it is in the step
     // Who was punched in this step and is moved by another machine, which has to be told.

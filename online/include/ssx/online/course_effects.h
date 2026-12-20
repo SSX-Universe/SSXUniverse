@@ -116,6 +116,30 @@ struct CourseLook {
   float glintReach = 0.0f, glintSize = 0.1f, glintLargest = 1.0f, glintTurns = 0.0f;
 };
 
+// What a rider throws up or trails behind them, as their style of play has it after a step: pictures that face the eye, and
+// ribbons. Pictures are numbers in Style::LoadPictures, and `moved` is how far something came in that step (m), for when
+// the eye sees it between two.
+struct RiderSpray {
+  struct Puff {
+    i32 picture = -1;
+    Vec3 place, moved;
+    float radius = 0.1f;  // m
+    std::array<float, 4> colour{1, 1, 1, 1};
+  };
+  struct Edge {
+    Vec3 place, moved;
+    Vec2 uv;  // u along the ribbon; the picture repeats
+    std::array<float, 4> colour{1, 1, 1, 1};
+  };
+  struct Ribbon {
+    i32 picture = -1;
+    u32 first = 0, count = 0;  // in `edges`: one on each side in turn
+  };
+  std::vector<Puff> puffs;
+  std::vector<Edge> edges;
+  std::vector<Ribbon> ribbons;
+};
+
 // Snow falling around the eye.
 struct CourseSnowfall {
   float flakes = 0.0f;      // how many in each of the few boxes around the eye, which are 15 to 30 m wide
