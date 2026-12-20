@@ -9,6 +9,8 @@
 #include "bx/bxutil.h"
 #include "vector.h"
 
+#include <vector>
+
 namespace ssx::online::ssx3::game {
 
 class cCamera;
@@ -331,77 +333,109 @@ public:
     void setActuator(int, float) {}
 };
 
-// ---- Sound: what there is to hear is noted down, for ../sounds.cpp
+// ---- Sound: what there is to hear is noted down, for ../sounds.cpp to tell the sound system
 
-enum { keCharGruntLength_Short, keCharGruntLength_Long };
+enum { keCharGruntLength_Short, keCharGruntLength_Long, keCharGruntLength_Cycle };
 enum { keIcon_SpeedBoost, keIcon_TrickBoost, keIcon_TrickMultiplier, keIcon_Points };
 
-struct tHeard {
-    bool Lift, Land, Crash, CrashHit, Bump, Object, Wall, GetsUp, Tweak, TurboDeny, Reset, Boosting, Slides, Tumbles;
-    int RailSurface;
-    float LandSpeed; // cm/s into the ground
-    void clear() // what happened; what goes on stays
-    {
-        Lift = Land = Crash = CrashHit = Bump = Object = Wall = GetsUp = Tweak = TurboDeny = Reset = false;
-    }
+enum eSoundCall {
+    kSC_Lift,
+    kSC_Land,
+    kSC_Wipeout,
+    kSC_WipeoutHit,
+    kSC_WipeoutSlideStart,
+    kSC_WipeoutSlideEnd,
+    kSC_WipeoutTumbleStart,
+    kSC_WipeoutTumbleEnd,
+    kSC_ResetWipeoutRecoverHit,
+    kSC_PlayWipeoutRecoverHit,
+    kSC_PlayWipeoutRecoverFull,
+    kSC_WallCollision,
+    kSC_HandPlantSound,
+    kSC_PlayerResetEvent,
+    kSC_PlayAniTag,
+    kSC_PlayGrunt,
+    kSC_PlayBumpGrunt,
+    kSC_TurboOn,
+    kSC_TurboOff,
+    kSC_TurboDeny,
+    kSC_BoostBar,
+    kSC_Tweak,
+    kSC_PointsEvent,
+    kSC_MaxPowerEvent,
+    kSC_LoseMaxPowerEvent,
+    kSC_UberRailDeny,
+    kSC_StartUberSpin,
+    kSC_EndUberSpin,
+    kSC_LandedUberTrick,
+    kSC_SetRailSurface,
 };
-tHeard& heard(); // the race's
+// Something the sound system was told of, with what the rider was on just then.
+struct tSoundCall {
+    eSoundCall What;
+    float A; // what came with it
+    int B;
+    int Motion, Surface; // eMotionState, eSurfaceType
+};
+void note(eSoundCall what, cRider* rider, float a = 0.0f, int b = 0);
 
-class cSSXAudio {
+// Stands in for the game's sound system (sound/ssxaudio.h): the ride never waits for what is heard.
+class cSoundNotes {
 public:
-    void Lift(cRider*) { heard().Lift = true; }
-    void Land(cRider* rider, float boost);
-    void Wipeout(cRider*, float) { heard().Crash = true; }
-    void WipeoutHit(cRider*) { heard().CrashHit = true; }
-    void WipeoutSlideStart(cRider*) { heard().Slides = true; }
-    void WipeoutSlideEnd(cRider*) { heard().Slides = false; }
-    void WipeoutTumbleStart(cRider*) { heard().Tumbles = true; }
-    void WipeoutTumbleEnd(cRider*) { heard().Tumbles = false; }
-    void PlayWipeoutRecoverFull(cRider*) { heard().GetsUp = true; }
-    void RiderCollision(cRider*, cRider*) { heard().Bump = true; }
-    template <class... A> void CollisionSound(cRider*, A...) { heard().Object = true; }
-    void WallCollision(cRider*) { heard().Wall = true; }
-    void Tweak(cRider*) { heard().Tweak = true; }
-    void TurboDeny(cRider*) { heard().TurboDeny = true; }
-    template <class... A> void TurboOn(cRider*, A...) { heard().Boosting = true; }
-    void TurboOff(cRider*) { heard().Boosting = false; }
-    void PlayerResetEvent(cRider*) { heard().Reset = true; }
-    void SetRailSurface(int surface) { heard().RailSurface = surface; }
-    template <class... A> void PlayAniTag(A...) {}
-    template <class... A> void BoostBar(A...) {}
-    template <class... A> void StartUberSpin(A...) {}
-    template <class... A> void EndUberSpin(A...) {}
-    template <class... A> void HandPlantSound(A...) {}
+    void Lift(cRider* rider) { note(kSC_Lift, rider); }
+    void WipeoutHit(cRider* rider) { note(kSC_WipeoutHit, rider); }
+    void WipeoutSlideStart(cRider* rider) { note(kSC_WipeoutSlideStart, rider); }
+    void WipeoutSlideEnd(cRider* rider) { note(kSC_WipeoutSlideEnd, rider); }
+    void WipeoutTumbleStart(cRider* rider) { note(kSC_WipeoutTumbleStart, rider); }
+    void WipeoutTumbleEnd(cRider* rider) { note(kSC_WipeoutTumbleEnd, rider); }
+    void ResetWipeoutRecoverHit(cRider* rider) { note(kSC_ResetWipeoutRecoverHit, rider); }
+    void PlayWipeoutRecoverFull(cRider* rider) { note(kSC_PlayWipeoutRecoverFull, rider); }
+    void WallCollision(cRider* rider) { note(kSC_WallCollision, rider); }
+    void HandPlantSound(cRider* rider) { note(kSC_HandPlantSound, rider); }
+    void PlayerResetEvent(cRider* rider) { note(kSC_PlayerResetEvent, rider); }
+    void TurboOff(cRider* rider) { note(kSC_TurboOff, rider); }
+    void TurboDeny(cRider* rider) { note(kSC_TurboDeny, rider); }
+    void Tweak(cRider* rider) { note(kSC_Tweak, rider); }
+    void MaxPowerEvent(cRider* rider) { note(kSC_MaxPowerEvent, rider); }
+    void LoseMaxPowerEvent(cRider* rider) { note(kSC_LoseMaxPowerEvent, rider); }
+    void UberRailDeny(cRider* rider) { note(kSC_UberRailDeny, rider); }
+    void StartUberSpin(cRider* rider) { note(kSC_StartUberSpin, rider); }
+    void EndUberSpin(cRider* rider) { note(kSC_EndUberSpin, rider); }
+    void Land(cRider* rider, float speed) { note(kSC_Land, rider, speed); }
+    void Wipeout(cRider* rider, float boost) { note(kSC_Wipeout, rider, boost); }
+    void PlayWipeoutRecoverHit(cRider* rider, float percent) { note(kSC_PlayWipeoutRecoverHit, rider, percent); }
+    void PlayAniTag(cRider* rider, int tag) { note(kSC_PlayAniTag, rider, 0.0f, tag); }
+    void PlayGrunt(cRider* rider, int kind, int) { note(kSC_PlayGrunt, rider, 0.0f, kind); }
+    void PlayBumpGrunt(cRider* rider, int local) { note(kSC_PlayBumpGrunt, rider, 0.0f, local); }
+    void TurboOn(cRider* rider, bool on) { note(kSC_TurboOn, rider, 0.0f, on); }
+    void BoostBar(cRider* rider, float bar, float) { note(kSC_BoostBar, rider, bar); }
+    void PointsEvent(cRider* rider, int points) { note(kSC_PointsEvent, rider, 0.0f, points); }
+    void LandedUberTrick(cRider* rider, int numUbers, int totalUbers) { note(kSC_LandedUberTrick, rider, static_cast<float>(totalUbers), numUbers); }
+    void SetRailSurface(int surface) { note(kSC_SetRailSurface, 0, 0.0f, surface); }
+    // Nothing to be heard of here yet: other riders, objects, speech, the crowd.
+    template <class... A> void CollisionSound(A...) {}
     template <class... A> void KnockdownSFX(A...) {}
     template <class... A> void LandedMonsterCombo(A...) {}
-    template <class... A> void LandedUberTrick(A...) {}
-    template <class... A> void LoseMaxPowerEvent(A...) {}
-    template <class... A> void MaxPowerEvent(A...) {}
     template <class... A> void OnFinishEvent(A...) {}
     template <class... A> void PlayBoardPressWipeoutSpeech(A...) {}
     template <class... A> void PlayBoostSpeech(A...) {}
-    template <class... A> void PlayBumpGrunt(A...) {}
     template <class... A> void PlayBumpSpeech(A...) {}
     template <class... A> void PlayCheckpointSpeech(A...) {}
     template <class... A> void PlayFinishSpeech(A...) {}
-    template <class... A> void PlayGrunt(A...) {}
     template <class... A> void PlayIconSound(A...) {}
     template <class... A> void PlayReactionSpeech(A...) {}
     template <class... A> void PlayWipeoutEndSpeech(A...) {}
-    template <class... A> void PlayWipeoutRecoverHit(A...) {}
-    template <class... A> void ResetWipeoutRecoverHit(A...) {}
-    template <class... A> void PointsEvent(A...) {}
     template <class... A> void Punch(A...) {}
     template <class... A> void RiderCreated(A...) {}
     template <class... A> void RiderDeleted(A...) {}
     template <class... A> void SetCurTrickPower(A...) {}
-    template <class... A> void UberRailDeny(A...) {}
     template <class... A> void UpdateAudioWorldPainter(A...) {}
+    void RiderCollision(cRider*, cRider*) {}
 };
-inline cSSXAudio sSSXAudio;
-inline cSSXAudio* const gSSXAudio = &sSSXAudio;
+inline cSoundNotes sSoundNotes;
+inline cSoundNotes* const gSSXAudio = &sSoundNotes;
 struct cAudioInterface {
-    static cSSXAudio* bxAudio() { return &sSSXAudio; }
+    static cSoundNotes* bxAudio() { return &sSoundNotes; }
 };
 
 // ---- The race (main/ssxapp.h, main/game.h, ai/ai.h)
@@ -539,7 +573,7 @@ public:
     cPathSys* Paths; // gPaths in the game
     tRiderBuild Build;
     tBEBAGTData UberChoices;
-    tHeard Heard;
+    std::vector<tSoundCall> Heard; // in this step
 };
 extern cSSXApp* SSXApp; // whose turn it is
 

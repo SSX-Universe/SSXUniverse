@@ -67,6 +67,15 @@ add_library(ssx_online_ssx3_game STATIC
   path/pathsys.cpp
   path/trackpath.cpp
   render/font.cpp
+  sound/bankmonitor.cpp
+  sound/banksys.cpp
+  sound/monitor.cpp
+  sound/musicsys.cpp
+  sound/sndplayopts.cpp
+  sound/soundworld.cpp
+  sound/ssxAudio.cpp
+  sound/ssxMusic.cpp
+  sound/ssxSFX.cpp
   util/surfprop.cpp
   outside.cpp
   tables.cpp

@@ -10,14 +10,17 @@
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
+#include "ai/ridermetrix.h"
+#include "sound/ssxaudio.h"
+
 #include <algorithm>
 #include <cmath>
-#include <random>
-
-#include "ai/ridermetrix.h"
+#include <map>
 
 namespace ssx::online::ssx3 {
 namespace {
+
+using audio::Stage;
 
 // The game's letters are a byte each (Windows-1252, of which its songs use what Latin-1 has too).
 std::string Utf8(const std::string& text) {
@@ -30,21 +33,26 @@ std::string Utf8(const std::string& text) {
   return out;
 }
 
-using audio::Stage;
-using On = RideNoise::On;
-
 // --- The recordings ---
 
-// The banks that are in memory during a race (data/config/banks.inf, [WORLD]), and the rider's grunts.
-enum class Bank : u8 { Main, Board, BoardOnSnow, Land, Grunts, Count };
-constexpr std::array<const char*, 4> kBanks{"data/audio/zbxsfx.bnk", "data/audio/zboard.bnk", "data/audio/zboardSPU.bnk", "data/audio/land.bnk"};
-
-// Sounds of the main bank, by what the game plays them for.
-enum Sound : int {
-  kWind = 32, kCrashHit = 48, kSlide = 51, kTumble = 52, kWall = 54, kBoostStart = 74, kPoints = 77, kCount = 78, kGo = 94, kGate = 98, kBoostTick = 101,
-  kUberSpin = 102, kUberLanded = 103, kUberEnds = 104, kUberLost = 105, kUberReady = 107, kDenied = 108, kTweak = 119, kBoosting = 122, kPutBack = 123
+// The banks that are in memory during a race (data/config/banks.inf, [WORLD]), by the numbers the game loads them as.
+struct Bank {
+  int number;
+  const char* file;  // in DATA/AUDIO/AUDIO.BIG
 };
-constexpr int kCrashInPowder = 9;  // in the bank of landings
+constexpr Bank kBanks[] = {{0, "data/audio/zbxsfx.bnk"}, {1, "data/audio/zboard.bnk"}, {16, "data/audio/zboardSPU.bnk"}, {10, "data/audio/land.bnk"}};
+constexpr int kGruntBank = 14;
+
+// The rider's grunts, and the number the game knows them by (cRider::getIdentity).
+struct Grunts {
+  const char* rider;
+  const char* file;
+  int identity;
+};
+constexpr Grunts kGrunts[] = {{"moby", "GRNT_MOB.BNK", 0}, {"kaori", "GRNT_KAO.BNK", 1}, {"allegra", "GRNT_ARI.BNK", 2}, {"mac", "GRNT_MAC.BNK", 3}, {"zoe", "GRNT_ZOE.BNK", 4},
+                              {"griff", "GRNT_GRF.BNK", 5}, {"elise", "GRNT_ELI.BNK", 6}, {"nate", "GRNT_NAT.BNK", 7}, {"psymon", "GRNT_PSY.BNK", 8}, {"viggo", "GRNT_VIG.BNK", 9}};
+
+using Patches = std::vector<std::shared_ptr<const audio::Patch>>;
 
 std::shared_ptr<const audio::Patch> ToPatch(games::common::EaPatch&& in) {
   auto patch = std::make_shared<audio::Patch>();
@@ -67,58 +75,112 @@ std::shared_ptr<const audio::Patch> ToPatch(games::common::EaPatch&& in) {
   return patch;
 }
 
-// --- How loud ---
+// The game's sound library, over the stage: what it is told of a sound in a step reaches the stage at the end of it.
+class Library final : public game::cSoundLibrary {
+public:
+  std::map<int, Patches> banks;
+  std::string filesDir;
+  std::vector<SongEntry> songs;
+  std::shared_ptr<Song> song;
+  int songNumber = -1;
+  u32 songsStarted = 0;
 
-constexpr float kFull = 127.0f;
-// Each kind's level on the mountain (InitSoundLevels(1)), with its volume and the one for everything where the game has
-// them to begin with, at 10 of 11. Held against a recording of the game.
-constexpr float kSet = 10.0f / 11.0f * (10.0f / 11.0f), kSfx = 0.8f * kSet, kBoard = 0.75f * kSet, kArcade = 0.75f * kSet, kVoice = 0.8f * kSet, kMusic = kSet;
-
-struct Grunts {
-  const char* rider;
-  const char* file;
-  float level;
-};
-constexpr Grunts kGrunts[] = {{"moby", "GRNT_MOB.BNK", 0.9f}, {"kaori", "GRNT_KAO.BNK", 0.9f}, {"allegra", "GRNT_ARI.BNK", 0.9f}, {"mac", "GRNT_MAC.BNK", 0.9f},
-                              {"zoe", "GRNT_ZOE.BNK", 0.8f},  {"griff", "GRNT_GRF.BNK", 0.85f}, {"elise", "GRNT_ELI.BNK", 0.9f},  {"nate", "GRNT_NAT.BNK", 1.0f},
-                              {"psymon", "GRNT_PSY.BNK", 1.0f}, {"viggo", "GRNT_VIG.BNK", 0.95f}};
-
-// What a board does on a kind of surface (GetSurfaceProgramType).
-enum class Feel : u8 { Hard, Soft, Rail };
-Feel FeelOf(int surface, bool rail) {
-  if (surface == 1 || surface == 2) return Feel::Soft;
-  if (surface == 3) return rail ? Feel::Rail : Feel::Hard;
-  return surface >= 4 ? Feel::Rail : Feel::Hard;
-}
-
-constexpr Curve kChatter{{0.00024549f, 0.0025536099f, 0.02695501f, 0.1500098f, 0.19995706f}, {0, 101, 61, 0, 0}};
-constexpr std::array<Curve, 3> kGlide{{{{0.0185f, 0.094604343f, 0.3431811f, 0.70002645f, 1.0f}, {0, 16, 28, 86, 104}},
-                                       {{0.0185f, 0.1f, 0.5f, 0.70002532f, 0.95100772f}, {2, 15, 32, 97, 127}},
-                                       {{0.0185f, 0.1f, 0.5f, 0.6f, 0.95f}, {2, 15, 30, 50, 80}}}};
-constexpr Curve kCarveHard{{0.01004235f, 0.25000069f, 0.49990532f, 0.75877541f, 1.0f}, {0, 11, 36, 71, 107}};
-constexpr Curve kCarveSoft{{0.01f, 0.250008225f, 0.500005841f, 0.9f, 1.0f}, {0, 49, 59, 70, 127}};
-constexpr Curve kLanding{{100, 300, 800, 1200, 2000}, {10, 28, 34, 80, 127}};
-constexpr Curve kGruntLoud{{500, 1000, 1500, 2000, 2500}, {60, 75, 90, 100, 127}};
-
-// Towards a new value, where it changes by much at once.
-float Eased(float last, float now, float down, float up) {
-  if (std::abs(last - now) <= 0.1f) return now;
-  return last + (now - last) * (now < last ? down : up);
-}
-
-const Effect* Find(const RideShow& show, int id) {
-  for (const Effect& e : show.effects) {
-    if (e.id == id) return &e;
+  void Reach(Stage& stage) { stage_ = &stage; }
+  void Forget() {
+    stage_->StopAll(0.02f);
+    stage_->SetMusic(nullptr, 0.0f);
+    song.reset();
+    sounds_.clear();
   }
-  return nullptr;
-}
+  void Flush() {
+    for (auto it = sounds_.begin(); it != sounds_.end();) {
+      Sound& s = it->second;
+      if (s.patch) {
+        s.id = s.stop >= 0.0f ? 0 : stage_->Play(s.patch, Now(s));
+        s.patch = nullptr;
+      } else if (s.changed) {
+        const Stage::Playing now = Now(s);
+        stage_->Change(s.id, now.volume, now.pitch, now.azimuth);
+      }
+      if (s.stop >= 0.0f && !s.stopped) stage_->Stop(s.id, s.stop), s.stopped = true;
+      s.changed = false;
+      it = stage_->Plays(s.id) ? std::next(it) : sounds_.erase(it);
+    }
+  }
+
+  int SNDBANK_play(int bank, int patch, const game::SNDPLAYOPTS* opts) override {
+    const auto from = banks.find(bank);
+    if (from == banks.end() || patch < 0 || static_cast<size_t>(patch) >= from->second.size() || !from->second[static_cast<size_t>(patch)]) return -1;
+    const int handle = next_++;
+    sounds_[handle] = {.patch = from->second[static_cast<size_t>(patch)], .voice = bank == kGruntBank, .volume = opts->vol, .pitch = opts->pitchmult, .azimuth = opts->azimuth};
+    return handle;
+  }
+  int SNDover(int handle) override {
+    const auto it = sounds_.find(handle);
+    return it == sounds_.end() || (!it->second.patch && !stage_->Plays(it->second.id)) ? 1 : 0;
+  }
+  void SNDstop(int handle) override { SNDautovol(handle, 0, -1); }
+  void SNDvol(int handle, int vol) override {
+    if (Sound* s = Find(handle)) s->volume = vol, s->changed = true;
+  }
+  void SNDautovol(int handle, int ticks, int vol) override {
+    if (vol >= 0) return SNDvol(handle, vol);
+    if (Sound* s = Find(handle)) s->stop = static_cast<float>(ticks) / 100.0f;
+  }
+  void SND3dpos(int handle, int azimuth, int) override {
+    if (Sound* s = Find(handle)) s->azimuth = azimuth, s->changed = true;
+  }
+  void SNDpitchmult(int handle, int mult) override {
+    if (Sound* s = Find(handle)) s->pitch = mult, s->changed = true;
+  }
+  void SNDmastervol(int vol) override { master_ = static_cast<float>(vol) / kFull; }
+
+  void SongStart(int number) override {
+    songNumber = number;
+    ++songsStarted;
+    song = std::make_shared<Song>(filesDir, songs[static_cast<size_t>(number)]);
+    stage_->SetMusic(song, 0.0f);
+  }
+  void SongEvent(int value) override {
+    if (song) song->Happens(value);
+  }
+  void SongControl(int value) override {
+    if (song) song->SetGoing(value);
+  }
+  void SongVolume(int vol) override { stage_->SetMusicVolume(static_cast<float>(vol) / kFull * master_); }
+  void SongPause(bool paused) override {
+    if (song) song->Pause(paused);
+  }
+
+private:
+  static constexpr float kFull = 127.0f;
+  struct Sound {
+    std::shared_ptr<const audio::Patch> patch;  // until it plays
+    Stage::Id id = 0;
+    bool voice = false, changed = false, stopped = false;
+    int volume = 127, pitch = 0x1000, azimuth = 0;
+    float stop = -1.0f;  // seconds to fade away in, or less than 0
+  };
+  Sound* Find(int handle) {
+    const auto it = sounds_.find(handle);
+    return it == sounds_.end() ? nullptr : &it->second;
+  }
+  Stage::Playing Now(const Sound& s) const {
+    return {.volume = std::clamp(static_cast<float>(s.volume) / kFull, 0.0f, 1.0f) * master_, .pitch = static_cast<float>(s.pitch) / 4096.0f,
+            .azimuth = static_cast<float>(s.azimuth & 0xFFFF) / 65536.0f * 6.2831853f, .group = s.voice ? Stage::Group::Voice : Stage::Group::Effects};
+  }
+
+  Stage* stage_ = nullptr;
+  std::map<int, Sound> sounds_;
+  int next_ = 0;
+  float master_ = 1.0f;
+};
 
 // --- The race ---
 
 class Sounds final : public online::RideSounds {
 public:
   bool Load(const std::string& filesDir, std::string_view courseId, std::string_view characterId, std::string* error) {
-    filesDir_ = filesDir;
     const auto fail = [&](const char* why) {
       if (error) *error = why;
       return false;
@@ -128,88 +190,94 @@ public:
     if (!file.Open(platform::JoinPath(filesDir, "DATA/AUDIO/AUDIO.BIG"))) return fail("the game's sounds aren't there");
     std::vector<u8> bytes(static_cast<size_t>(std::min<u64>(file.Size(), 64u << 10)));
     if (!file.ReadAt(0, bytes.data(), bytes.size()) || !games::common::ReadBigArchive(bytes, members, nullptr, file.Size())) return fail("the game's sounds can't be read");
-    for (size_t i = 0; i < kBanks.size(); ++i) {
-      const games::common::BigMember* bank = games::common::FindBigMember(members, kBanks[i]);
+    for (const Bank& b : kBanks) {
+      const games::common::BigMember* bank = games::common::FindBigMember(members, b.file);
       if (!bank || bank->size > (8u << 20)) return fail("a bank of the game's sounds is missing");
       bytes.resize(bank->size);
       if (!file.ReadAt(bank->offset, bytes.data(), bytes.size())) return fail("a bank of the game's sounds can't be read");
-      AddBank(static_cast<Bank>(i), bytes);
+      AddBank(b.number, bytes);
     }
     const std::string_view rider = characterId.substr(std::min(characterId.rfind('/') + 1, characterId.size()));
     for (const Grunts& g : kGrunts) {
       if (online::ContentGame(characterId) != "ssx3" || rider != g.rider) continue;  // another game's rider has no voice in this one
-      if (platform::ReadFile(platform::JoinPath(filesDir, std::string("DATA/AUDIO/") + g.file), bytes)) AddBank(Bank::Grunts, bytes);
-      gruntLevel_ = kVoice * g.level;
+      if (platform::ReadFile(platform::JoinPath(filesDir, std::string("DATA/AUDIO/") + g.file), bytes)) AddBank(kGruntBank, bytes);
+      identity_ = g.identity;
     }
-    if (platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/MUSIC.INF"), bytes)) songs_ = ReadSongs({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
-    ChooseSongs(courseId);
-    if (songs_.empty()) log::Warn("SSX 3: no songs for this race");
+    library_.filesDir = filesDir;
+    if (platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/MUSIC.INF"), bytes)) library_.songs = ReadSongs({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    if (library_.songs.empty()) log::Warn("SSX 3: no songs for this race");
+    group_ = GroupOf(courseId);
     return true;
   }
 
+  // cSSXAudio::InGameInit, as it is for a single event.
   void Begin(Stage& stage) override {
-    stage.StopAll(0.02f);
-    stage.SetMusic(nullptr, 0.0f);
-    song_.reset();
-    playing_.reset();
-    ride_ = {};
-    if (songs_.empty()) return;
-    size_t pick = std::uniform_int_distribution<size_t>(0, songs_.size() - 1)(chance_);
-    if (pick == lastSong_) pick = (pick + 1) % songs_.size();  // another one than the last time, if there is
-    lastSong_ = pick;
-    song_ = std::make_shared<Song>(filesDir_, songs_[pick], kStarts);
-    stage.SetMusic(song_, kMusic * songs_[pick].level);
-    playing_ = std::make_shared<online::SongPlaying>(online::SongPlaying{Utf8(songs_[pick].title), Utf8(songs_[pick].artist), Utf8(songs_[pick].album), ++turn_});
-    log::Info("SSX 3: the song is {}", playing_->title);
-  }
-
-  std::shared_ptr<const online::SongPlaying> Playing() const override { return playing_; }
-
-  void Step(const online::SoundMoment& now, Stage& stage) override {
-    if (!now.rider.details || std::string_view(now.rider.details->GameId()) != "ssx3") return;
-    const RideShow& show = static_cast<const RideShow&>(*now.rider.details);
-    const RideNoise& n = show.noise;
-    now_ = &now;
-    stage_ = &stage;
-    ++ride_.step;
-    Race();
-    Board(n);
-    Happenings(n);
-    Wind(n);
-    Boost(n, show);
-    Points(show);
-    if (song_) {
-      // The song is calm at first and after a crash, and gathers itself over some thirteen seconds (UpdateMusicFadeIn).
-      if ((n.happened & (RideNoise::Crashes | RideNoise::PutBack)) != 0) ride_.going = 0;
-      song_->SetGoing(ride_.going * 127 / kGathers);
-      if (now.phase != online::RidePhase::Waiting) ride_.going = std::min(ride_.going + 1, kGathers);
+    library_.Reach(stage);
+    library_.Forget();
+    const int lastSong = audio_ ? audio_->Unknown62A4 : -1;
+    audio_.reset();
+    world_ = std::make_unique<game::cSoundWorld>();
+    world_->Library = &library_;
+    world_->SongGroup = group_;
+    world_->Rider.Identity = identity_;
+    game::SoundWorld = world_.get();
+    audio_ = std::make_unique<game::cSSXAudio>();
+    audio_->Unknown62A4 = lastSong;
+    for (const SongEntry& s : library_.songs) {
+      game::tSong song{.mPathLevel = static_cast<int>(std::lround(s.level * 100.0f))};
+      for (const int kind : s.kinds) {
+        if (kind >= 0 && kind < 5) song.Groups[kind] = true;
+      }
+      audio_->mSongs.push_back(song);
+      audio_->mNumFESongs = audio_->mNumSongs = static_cast<int>(audio_->mSongs.size());
+      audio_->MUSIC_AddActiveSong(audio_->mNumSongs - 1);
+    }
+    began_ = done_ = false;
+    clock_ = 0.0;
+    ticks_ = 0.0f;
+    if (audio_->mNumSongs > 0) {
+      audio_->PickRandomSong();
+      audio_->StartEventMusic(0x24);
+      log::Info("SSX 3: the song is {}", Utf8(library_.songs[static_cast<size_t>(library_.songNumber)].title));
     }
   }
 
+  std::shared_ptr<const online::SongPlaying> Playing() const override {
+    if (!library_.song) return nullptr;
+    if (!playing_ || playing_->turn != library_.songsStarted) {
+      const SongEntry& s = library_.songs[static_cast<size_t>(library_.songNumber)];
+      playing_ = std::make_shared<online::SongPlaying>(online::SongPlaying{Utf8(s.title), Utf8(s.artist), Utf8(s.album), library_.songsStarted});
+    }
+    return playing_;
+  }
+
+  void Step(const online::SoundMoment& now, Stage& stage) override {
+    if (!audio_ || !now.rider.details || std::string_view(now.rider.details->GameId()) != "ssx3") return;
+    const RideShow& show = static_cast<const RideShow&>(*now.rider.details);
+    Enter(stage);
+    Look(now, show);
+    if (!began_) audio_->BeginAllRiderSound();
+    Race(now);
+    for (const RideNoise::Call& call : show.noise.calls) Tell(call);
+    // A hundred times a second, whatever the race's steps are.
+    for (ticks_ += now.step * 100.0f; ticks_ >= 1.0f; ticks_ -= 1.0f) audio_->MONITOR_Update();
+    audio_->Update(now.step);
+    library_.Flush();
+    began_ = true;
+  }
+
+  void Pause(bool paused, Stage& stage) override {
+    if (!audio_) return;
+    Enter(stage);
+    world_->Paused = paused;
+    if (paused) audio_->PauseAudio();
+    else audio_->ResumeAudio();
+    library_.Flush();
+  }
+
 private:
-  static constexpr int kStarts = 0, kFinishes = 10;  // what songs are told (MUSIC_Event)
-  static constexpr int kGathers = 800;               // steps
-
-  struct Loop {
-    Stage::Id id = 0;
-    int surface = -1;
-  };
-  struct Ride {
-    int step = 0;
-    double clock = -1e9;
-    bool done = false, goes = false;
-    Loop glide, carve;
-    float lastGlide = 0.0f, lastCarve = 0.0f;
-    Stage::Id chatter = 0, lift = 0, land = 0, slide = 0, tumble = 0, boost = 0, spin = 0, points = 0, wind = 0;
-    int gruntsAt = 0, wallsAt = 0, cycle = 0;
-    float windAir = 0.0f, windEnds = 0.0f;
-    bool boosts = false, uber = false;
-    int tenths = -1, uberHalves = 0, ubers = 0, hundreds = 0, going = 0;
-    float tick = 1.0f;
-  };
-
-  void AddBank(Bank bank, std::span<const u8> bytes) {
-    auto& sounds = banks_[static_cast<size_t>(bank)];
+  void AddBank(int number, std::span<const u8> bytes) {
+    Patches& sounds = library_.banks[number];
     const u32 count = bytes.size() >= 8 ? u32{bytes[6]} | u32{bytes[7]} << 8 : 0;
     sounds.assign(count, nullptr);
     for (u32 i = 0; i < count; ++i) {
@@ -218,237 +286,120 @@ private:
     }
   }
 
-  // Songs that suit the event, or all if none does (GetSongGroup). Another game's course is a race.
-  void ChooseSongs(std::string_view courseId) {
-    int kind = 0;
+  // Which songs suit the event (cSSXAudio::GetSongGroup). Another game's course is a race.
+  static int GroupOf(std::string_view courseId) {
     const std::string_view code = courseId.substr(std::min(courseId.rfind('/') + 1, courseId.size()));
     for (const games::ssx3::EventCourse& c : games::ssx3::EventCourses()) {
       if (online::ContentGame(courseId) != "ssx3" || code != c.code) continue;
       using games::ssx3::CourseType;
-      kind = c.type == CourseType::Slopestyle ? 1 : c.type == CourseType::BigAir ? 2 : c.type == CourseType::HalfPipe ? 3 : c.type == CourseType::Backcountry ? 4 : 0;
+      return c.type == CourseType::Slopestyle ? 1 : c.type == CourseType::BigAir ? 2 : c.type == CourseType::HalfPipe ? 3 : c.type == CourseType::Backcountry ? 4 : 0;
     }
-    const auto suits = [&](const SongEntry& s) { return std::find(s.kinds.begin(), s.kinds.end(), kind) != s.kinds.end(); };
-    if (std::any_of(songs_.begin(), songs_.end(), suits)) std::erase_if(songs_, [&](const SongEntry& s) { return !suits(s); });
+    return 0;
   }
 
-  Stage::Id Play(Bank bank, int sound, Stage::Playing how) {
-    const auto& sounds = banks_[static_cast<size_t>(bank)];
-    if (sound < 0 || static_cast<size_t>(sound) >= sounds.size()) return 0;
-    how.volume = std::clamp(how.volume, 0.0f, 1.0f);
-    return stage_->Play(sounds[static_cast<size_t>(sound)], how);
-  }
-  // With no place of its own.
-  Stage::Id Plain(int sound, float level, float after = 0.0f, float pitch = 1.0f) { return Play(Bank::Main, sound, {.volume = level, .pitch = pitch, .after = after}); }
-  // Where the rider is, heard as far as `reach` metres (cBankMonitorInstance::Dist2Vol, cSSXAudio::Calc3DPos).
-  Stage::Playing AtRider(float volume, float level, float reach) const {
-    const float far = std::max(Length(now_->rider.board.offset - now_->ear.position) - 1.5f, 0.0f), part = std::max(1.0f - far / reach, 0.0f);
-    return {.volume = volume / kFull * level * part * part, .azimuth = online::AzimuthFrom(now_->ear, now_->rider.board.offset)};
-  }
-  void Instead(Stage::Id& last, Stage::Id now) {
-    stage_->Stop(last, 0.01f);
-    last = now;
+  void Enter(Stage& stage) {
+    library_.Reach(stage);
+    game::SoundWorld = world_.get();
   }
 
-  // The countdown, the gate and the finish (CountdownBeep, CountdownGateDrop, OnFinishEvent).
-  void Race() {
-    const double before = ride_.clock, clock = now_->clock;
-    ride_.clock = clock;
-    if (now_->starts && before > -1e8) {
-      for (const double beep : {-3.0, -2.0, -1.0}) {
-        if (before < beep && clock >= beep) Plain(kCount, kSfx);
+  // How the rider is now, and where they are heard from.
+  void Look(const online::SoundMoment& now, const RideShow& show) {
+    const RideNoise& n = show.noise;
+    game::cSoundRider& r = world_->Rider;
+    r.Motion = static_cast<game::eMotionState>(n.motion);
+    r.SurfaceType = static_cast<game::eSurfaceType>(n.surface);
+    r.Orientation.P = game::t4Vector(n.at.x, n.at.y, n.at.z, 1.0f);
+    r.Velocity = game::t4Vector(n.velocity.x, n.velocity.y, n.velocity.z, 0.0f);
+    r.AudioSpeed = n.speed, r.AudioPressure = n.pressure, r.AudioEdging = n.edging, r.AudioBraking = n.braking;
+    r.LastLandSpeed = n.landed;
+    r.UberStateSec = n.uberLeft;
+    r.BoostBar = show.boost;
+    for (const Effect& e : show.effects) {
+      if (e.id == game::kHFX_CurrentPower && e.lasts > 0.0f) r.BoostBar = e.Part();
+    }
+    r.AirPredictor.SimDone = n.flightKnown;
+    r.AirPredictor.TotalAirTime = n.flight, r.AirPredictor.CurAirTime = n.flown, r.AirPredictor.ApexTime = n.top;
+    r.PostFinishSec = now.phase == online::RidePhase::Finished ? 0.0f : -1.0f;
+    world_->State = now.phase == online::RidePhase::Riding ? 4 : 0;
+    const Vec3 right = now.ear.Right(), forward = now.ear.Forward(), up = Cross(right, forward), at = now.ear.position * 100.0f;
+    const auto three = [](Vec3 v) { return game::t3Vector(v.x, v.y, v.z); };
+    world_->CamMat.Right = three(right), world_->CamMat.Up = three(up), world_->CamMat.Forward = three(forward), world_->CamMat.P = three(at);
+    world_->CameraPos = game::t4Vector(at.x, at.y, at.z, 1.0f);
+  }
+
+  // The countdown, the gate and the finish (main/gamestate.cpp, cGFGateState).
+  void Race(const online::SoundMoment& now) {
+    const double before = began_ ? clock_ : now.clock - static_cast<double>(now.step);
+    clock_ = now.clock;
+    if (now.starts) {
+      for (const int count : {3, 2, 1}) {
+        if (before < -count && now.clock >= -count) audio_->CountdownBeep(count);
       }
-      if (before < 0.0 && clock >= 0.0) {
-        Plain(kGate, kSfx);
-        Plain(kGo, kArcade);
-      }
+      if (before < 0.0 && now.clock >= 0.0) audio_->CountdownGateDrop();
+    } else if (!began_) {
+      audio_->MUSIC_EventIfChanged(0);
     }
-    if (song_ && !ride_.goes && (clock >= 0.0 || !now_->starts)) {
-      ride_.goes = true;
-      song_->Go();
-    }
-    if (!ride_.done && now_->phase == online::RidePhase::Finished) {
-      ride_.done = true;
-      if (song_) song_->Happens(kFinishes);
+    if (!done_ && now.phase == online::RidePhase::Finished) {
+      done_ = true;
+      audio_->OnFinishEvent(&world_->Rider);
     }
   }
 
-  // The board: it chatters when slow, glides, and carves, each a loop with a sound for every surface (HandleChatter,
-  // HandleGlide, HandleCarve).
-  void Board(const RideNoise& n) {
-    const bool rides = n.on == On::Ground || n.on == On::Rail;
-    const int surface = SurfaceSounds(n.kind);
-    const auto loop = [&](Loop& l, int which, float volume) {
-      if (n.on == On::Air && FeelOf(surface, false) == Feel::Rail) l.surface = -1;  // from its start again, after a jump off it
-      if (rides && l.surface != surface) {
-        stage_->Stop(l.id, 0.25f);
-        l.surface = surface;
-        l.id = Play(surface > 3 ? Bank::Board : Bank::BoardOnSnow, surface * 8 + which, {.volume = 0.0f});
-      }
-      const Stage::Playing how = AtRider(rides ? volume : 0.0f, kBoard, 100.0f);
-      stage_->Change(l.id, how.volume, 1.0f, how.azimuth);
-    };
-    if (rides && ride_.chatter == 0) ride_.chatter = Play(Bank::BoardOnSnow, 0, {.volume = 0.0f});
-    const Stage::Playing chatter = AtRider(n.on == On::Ground && !ride_.done ? kChatter.At(n.speed) : 0.0f, kBoard, 100.0f);
-    stage_->Change(ride_.chatter, chatter.volume, 1.0f, chatter.azimuth);
-
-    const Feel feel = FeelOf(surface, n.on == On::Rail);
-    const float slow = n.speed < 0.1f ? n.speed * 10.0f : 1.0f, turns = n.edging + n.braking;
-    float glide = 0.0f, carve = 0.0f;
-    if (rides) {
-      ride_.lastGlide = Eased(ride_.lastGlide, n.pressure * (1.0f - turns) * slow, 0.25f, 0.25f);
-      glide = kGlide[static_cast<size_t>(feel)].At(ride_.lastGlide);
-      ride_.lastCarve = Eased(ride_.lastCarve, feel == Feel::Soft ? turns * slow : turns, 0.5f, 0.125f);
-      carve = feel == Feel::Soft ? kCarveSoft.At(ride_.lastCarve) : feel == Feel::Hard ? kCarveHard.At(ride_.lastCarve) * slow : kFull * slow;
+  // What the ride told the game's sound system, with what the rider was on just then.
+  void Tell(const RideNoise::Call& c) {
+    game::cSSXAudio& a = *audio_;
+    game::cSoundRider* r = &world_->Rider;
+    const game::eMotionState motion = r->Motion;
+    const game::eSurfaceType surface = r->SurfaceType;
+    r->Motion = static_cast<game::eMotionState>(c.motion);
+    r->SurfaceType = static_cast<game::eSurfaceType>(c.surface);
+    switch (static_cast<game::eSoundCall>(c.what)) {
+      case game::kSC_Lift: a.Lift(r); break;
+      case game::kSC_Land: a.Land(r, c.a); break;
+      case game::kSC_Wipeout: a.Wipeout(r, c.a); break;
+      case game::kSC_WipeoutHit: a.WipeoutHit(r); break;
+      case game::kSC_WipeoutSlideStart: a.WipeoutSlideStart(r); break;
+      case game::kSC_WipeoutSlideEnd: a.WipeoutSlideEnd(r); break;
+      case game::kSC_WipeoutTumbleStart: a.WipeoutTumbleStart(r); break;
+      case game::kSC_WipeoutTumbleEnd: a.WipeoutTumbleEnd(r); break;
+      case game::kSC_ResetWipeoutRecoverHit: a.ResetWipeoutRecoverHit(r); break;
+      case game::kSC_PlayWipeoutRecoverHit: a.PlayWipeoutRecoverHit(r, c.a); break;
+      case game::kSC_PlayWipeoutRecoverFull: a.PlayWipeoutRecoverFull(r); break;
+      case game::kSC_WallCollision: a.WallCollision(r); break;
+      case game::kSC_HandPlantSound: a.HandPlantSound(r); break;
+      case game::kSC_PlayerResetEvent: a.PlayerResetEvent(r); break;
+      case game::kSC_PlayAniTag: a.PlayAniTag(r, c.b); break;
+      case game::kSC_PlayGrunt: a.PlayGrunt(r, c.b, 0); break;
+      case game::kSC_PlayBumpGrunt: a.PlayBumpGrunt(r, c.b); break;
+      case game::kSC_TurboOn: a.TurboOn(r, c.b != 0); break;
+      case game::kSC_TurboOff: a.TurboOff(r); break;
+      case game::kSC_TurboDeny: a.TurboDeny(r); break;
+      case game::kSC_BoostBar: a.BoostBar(r, c.a, 0.0f); break;
+      case game::kSC_Tweak: a.Tweak(r); break;
+      case game::kSC_PointsEvent: a.PointsEvent(r, c.b); break;
+      case game::kSC_MaxPowerEvent: a.MaxPowerEvent(r); break;
+      case game::kSC_LoseMaxPowerEvent: a.LoseMaxPowerEvent(r); break;
+      case game::kSC_UberRailDeny: a.UberRailDeny(r); break;
+      case game::kSC_StartUberSpin: a.StartUberSpin(r); break;
+      case game::kSC_EndUberSpin: a.EndUberSpin(r); break;
+      case game::kSC_LandedUberTrick: a.LandedUberTrick(r, c.b, static_cast<int>(c.a)); break;
+      case game::kSC_SetRailSurface: a.SetRailSurface(c.b); break;
     }
-    loop(ride_.glide, 4, glide);
-    loop(ride_.carve, 3, carve);
+    r->Motion = motion;
+    r->SurfaceType = surface;
   }
 
-  void Grunt(const RideNoise& n, int sound) {
-    constexpr int kRest = 30;  // steps from one to the next
-    if (ride_.done || ride_.step < ride_.gruntsAt) return;
-    ride_.gruntsAt = ride_.step + kRest;
-    Stage::Playing how = AtRider(kGruntLoud.At(n.pace), gruntLevel_, 30.0f);
-    how.group = Stage::Group::Voice;
-    Play(Bank::Grunts, sound, how);
-  }
-  int OneOf(int count) { return std::uniform_int_distribution<int>(0, count - 1)(chance_); }
-
-  // Lift, Land, WallCollision, WipeoutHit, WipeoutSlideStart, WipeoutTumbleStart, Tweak, PlayerResetEvent, PlayGrunt.
-  void Happenings(const RideNoise& n) {
-    const auto has = [&](u32 what) { return (n.happened & what) != 0; };
-    const int surface = SurfaceSounds(n.kind);
-    if (has(RideNoise::Lands)) Instead(ride_.land, Play(Bank::Land, surface * 8 + 1, AtRider(kLanding.At(n.landed), kBoard, 30.0f)));
-    if (has(RideNoise::Lifts)) Instead(ride_.lift, Play(Bank::Land, surface * 8 + 2, AtRider(std::clamp(n.speed * kFull, 64.0f, kFull), kBoard, 30.0f)));
-    if (has(RideNoise::Hits) && ride_.step >= ride_.wallsAt) {
-      constexpr int kRest = 30;
-      ride_.wallsAt = ride_.step + kRest;
-      Play(Bank::Main, kWall, AtRider(kFull, kSfx, 100.0f));
-    }
-    if (has(RideNoise::HitsGround)) {
-      const bool powder = n.kind == online::GroundKind::Powder || n.kind == online::GroundKind::DeepPowder;
-      Play(powder ? Bank::Land : Bank::Main, powder ? kCrashInPowder : kCrashHit + OneOf(3), AtRider(kFull, kSfx, 30.0f));
-    }
-    if (has(RideNoise::Crashes)) Grunt(n, 3 + OneOf(3));  // a short one
-    if (has(RideNoise::GetsUp)) Grunt(n, OneOf(3));       // a long one
-    if (has(RideNoise::Bumps)) Grunt(n, ride_.cycle++ % 6);
-    if (has(RideNoise::Tweaks)) Plain(kTweak, kArcade);
-    if (has(RideNoise::PutBack)) Plain(kPutBack, kSfx);
-    const auto fall = [&](Stage::Id& id, RideNoise::Fall which, int sound) {
-      const Stage::Playing how = AtRider(kFull, kSfx, 30.0f);
-      if (n.fall == which && id == 0) {
-        id = Play(Bank::Main, sound, how);
-      } else if (n.fall != which && id != 0) {
-        stage_->Stop(id, 0.75f);
-        id = 0;
-      } else if (id != 0) {
-        stage_->Change(id, how.volume, 1.0f, how.azimuth);
-      }
-    };
-    fall(ride_.slide, RideNoise::Fall::Slides, kSlide);
-    fall(ride_.tumble, RideNoise::Fall::Tumbles, kTumble);
-  }
-
-  // In jumps of over two seconds the wind rises until halfway to the top (UpdateMusic).
-  void Wind(const RideNoise& n) {
-    if (n.on != On::Air || (ride_.wind == 0 && n.flight <= 2.0f)) {
-      stage_->Stop(ride_.wind, 0.25f);
-      ride_.wind = 0;
-      return;
-    }
-    if (ride_.wind == 0) {
-      ride_.windAir = n.flight;
-      ride_.windEnds = n.flown + std::max(n.rises * 0.5f, 0.5f);
-      ride_.wind = Plain(kWind, 0.0f);
-    }
-    const float most = 1.0f - std::clamp(1.0f - ride_.windAir * 0.8425197f * 0.5f, 20.0f / kFull, 1.0f);
-    stage_->Change(ride_.wind, most * std::min(n.flown / ride_.windEnds, 1.0f) * kSfx, 1.0f, 0.0f);
-  }
-
-  // TurboOn, TurboOff, TurboDeny, UpdateBoostBar.
-  void Boost(const RideNoise& n, const RideShow& show) {
-    if (n.boosts && !ride_.boosts) {
-      ride_.boost = Plain(kBoosting, kArcade);
-      Plain(kBoostStart, kArcade);
-    } else if (!n.boosts && ride_.boosts) {
-      stage_->Stop(ride_.boost, 0.05f);
-    }
-    ride_.boosts = n.boosts;
-    if ((n.happened & RideNoise::NoBoost) != 0) Plain(kDenied, kArcade);
-    if ((n.happened & RideNoise::Earns) != 0) ride_.tick = 1.0f;
-    // A tick for every tenth of the bar, each a little higher.
-    const Effect* bar = Find(show, game::kHFX_CurrentPower);
-    const int tenths = static_cast<int>((bar ? bar->Part() : show.boost) * 10.0f);
-    if (ride_.tenths >= 0 && tenths > ride_.tenths && tenths > 0) {
-      Plain(kBoostTick, kArcade, 0.15f, ride_.tick);
-      ride_.tick += 1.0f / 16.0f;
-    }
-    ride_.tenths = tenths;
-  }
-
-  // PointsEvent, MaxPowerEvent, LoseMaxPowerEvent, StartUberSpin, LandedUberTrick, and the last seconds for ubers.
-  void Points(const RideShow& show) {
-    if (const Effect* points = Find(show, game::kHFX_PotentialPoints)) {
-      const int part = points->number % 100;
-      if (part < ride_.hundreds) Instead(ride_.points, Plain(kPoints, kArcade));
-      ride_.hundreds = part;
-    }
-    const Effect* uber = Find(show, game::kHFX_UberState);
-    if (uber && !ride_.uber && !ride_.done) Plain(kUberReady, kArcade, 0.4f);
-    if (!uber && ride_.uber && !ride_.done && now_->phase == online::RidePhase::Riding) Plain(kUberLost, kArcade);
-    ride_.uber = uber != nullptr;
-    const int halves = static_cast<int>(show.uberLeft * 2.0f);
-    if (halves > 0 && halves == ride_.uberHalves - 1 && halves < 13 && (halves % 2 == 0 || halves < 5) && now_->phase == online::RidePhase::Riding) Plain(kUberEnds, kArcade);
-    ride_.uberHalves = halves;
-    if (const bool spins = Find(show, game::kHFX_AirUber) != nullptr && !ride_.done; spins != (ride_.spin != 0)) {
-      if (spins) {
-        ride_.spin = Plain(kUberSpin, kArcade);
-      } else {
-        stage_->Stop(ride_.spin, 0.05f);
-        ride_.spin = 0;
-      }
-    }
-    if (show.noise.ubers > ride_.ubers) Plain(kUberLanded, kArcade);
-    ride_.ubers = show.noise.ubers;
-  }
-
-  std::string filesDir_;
-  std::array<std::vector<std::shared_ptr<const audio::Patch>>, static_cast<size_t>(Bank::Count)> banks_;
-  float gruntLevel_ = kVoice;
-  std::vector<SongEntry> songs_;
-  size_t lastSong_ = ~size_t{0};
-  std::shared_ptr<const online::SongPlaying> playing_;
-  u32 turn_ = 0;
-  std::shared_ptr<Song> song_;
-  std::mt19937 chance_{std::random_device{}()};  // what a player hears is their own; the ride never depends on it
-  Ride ride_;
-  const online::SoundMoment* now_ = nullptr;  // during a step
-  Stage* stage_ = nullptr;
+  Library library_;
+  std::unique_ptr<game::cSoundWorld> world_;
+  std::unique_ptr<game::cSSXAudio> audio_;
+  mutable std::shared_ptr<const online::SongPlaying> playing_;
+  int identity_ = 10, group_ = 0;
+  bool began_ = false, done_ = false;
+  double clock_ = 0.0;
+  float ticks_ = 0.0f;
 };
 
 }  // namespace
-
-float Curve::At(float value) const {
-  if (value < from[0]) return to[0];
-  for (size_t i = 1; i < from.size(); ++i) {
-    if (from[i - 1] <= value && value < from[i]) return to[i - 1] + (value - from[i - 1]) * (to[i] - to[i - 1]) / (from[i] - from[i - 1]);
-  }
-  return to.back();
-}
-
-int SurfaceSounds(online::GroundKind kind) {
-  using online::GroundKind;
-  switch (kind) {
-    case GroundKind::Powder: case GroundKind::DeepPowder: case GroundKind::OffTrack: return 1;
-    case GroundKind::LooseSnow: return 2;
-    case GroundKind::Ice: return 3;
-    case GroundKind::Rock: case GroundKind::Gravel: case GroundKind::Hazard: return 7;
-    case GroundKind::Wood: return 5;
-    case GroundKind::Metal: return 4;
-    case GroundKind::Glass: return 8;
-    default: return 0;
-  }
-}
 
 std::unique_ptr<online::RideSounds> MakeSounds(const std::string& filesDir, std::string_view courseId, std::string_view characterId, std::string* error) {
   auto sounds = std::make_unique<Sounds>();

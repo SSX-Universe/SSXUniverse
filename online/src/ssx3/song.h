@@ -73,13 +73,13 @@ private:
 // A song as it plays, read by a thread of its own.
 class Song final : public audio::Stream {
 public:
-  Song(std::string filesDir, SongEntry song, int event);
+  Song(std::string filesDir, SongEntry song);  // begins with the first thing that happens
   ~Song() override;
   int Rate() const override { return kRate; }
   void Read(float* out, int frames, bool waits) override;
 
-  void Go();  // silent until then, though ready
   void Happens(int event);
+  void Pause(bool paused);
   void SetGoing(int going);  // 0 to 127
 
 private:
@@ -92,8 +92,8 @@ private:
   std::condition_variable more_, ready_;
   std::vector<float> frames_;  // stereo, yet to be played
   size_t at_ = 0;
-  int event_, going_ = 0;
-  bool goes_ = false, over_ = false, stop_ = false;
+  int event_ = -1, going_ = 0;
+  bool paused_ = false, over_ = false, stop_ = false;
   std::thread worker_;
 };
 

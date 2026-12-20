@@ -215,7 +215,7 @@ int SongMap::Event(int event, int piece, int going) {
   return next;
 }
 
-Song::Song(std::string filesDir, SongEntry song, int event) : filesDir_(std::move(filesDir)), song_(std::move(song)), event_(event), worker_([this] { Work(); }) {}
+Song::Song(std::string filesDir, SongEntry song) : filesDir_(std::move(filesDir)), song_(std::move(song)), worker_([this] { Work(); }) {}
 
 Song::~Song() {
   {
@@ -227,13 +227,16 @@ Song::~Song() {
   worker_.join();
 }
 
-void Song::Go() {
+void Song::Pause(bool paused) {
   std::lock_guard<std::mutex> guard(lock_);
-  goes_ = true;
+  paused_ = paused;
 }
 void Song::Happens(int event) {
-  std::lock_guard<std::mutex> guard(lock_);
-  event_ = event;
+  {
+    std::lock_guard<std::mutex> guard(lock_);
+    event_ = event;
+  }
+  more_.notify_one();
 }
 void Song::SetGoing(int going) {
   std::lock_guard<std::mutex> guard(lock_);
@@ -244,7 +247,7 @@ void Song::Read(float* out, int frames, bool waits) {
   const size_t wanted = static_cast<size_t>(std::max(frames, 0)) * 2;
   std::unique_lock<std::mutex> guard(lock_);
   size_t have = 0;
-  if (goes_) {
+  if (!paused_) {
     if (waits) ready_.wait(guard, [&] { return frames_.size() - at_ >= wanted || over_ || stop_; });
     have = std::min(wanted, frames_.size() - at_);
     std::copy_n(frames_.begin() + static_cast<std::ptrdiff_t>(at_), have, out);
@@ -282,7 +285,7 @@ void Song::Work() {
     int event = -1, going = 0;
     {
       std::unique_lock<std::mutex> guard(lock_);
-      more_.wait(guard, [&] { return stop_ || frames_.size() - at_ < kAhead; });
+      more_.wait(guard, [&] { return stop_ || (frames_.size() - at_ < kAhead && (piece >= 0 || event_ >= 0)); });
       if (stop_) return;
       std::swap(event, event_);
       going = going_;

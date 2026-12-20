@@ -1,0 +1,224 @@
+// The game's audio system (sound/ssxaudio.h, with its bases from controller.h and banksys.h), as far as races need it. The
+// declarations are ours, the code in ssxSFX.cpp, ssxMusic.cpp, ssxAudio.cpp and banksys.cpp is the game's.
+//
+// ONLINE: there is one rider, the player's own; the crowd, speech, the sounds of objects and places, challenges, the
+// front end and the mixes of the world painter aren't here yet. What tells it of a ride is ../../sounds.cpp.
+#ifndef SOUND_SSXAUDIO_H
+#define SOUND_SSXAUDIO_H
+
+#include "sound/bankmonitor.h"
+#include "sound/musicsys.h"
+
+namespace ssx::online::ssx3::game {
+
+// The volume controls (PSP names).
+enum eVolumeControl {
+    keVolumeControl_All = -1,
+    keVolumeControl_Master = 0,
+    keVolumeControl_Music = 1,
+    keVolumeControl_DJ = 2,
+    keVolumeControl_PA = 3,
+    keVolumeControl_Character = 4,
+    keVolumeControl_SFX = 5,
+    keVolumeControl_Board = 6,
+    keVolumeControl_Collision = 7,
+    keVolumeControl_Ambient = 8,
+    keVolumeControl_ArcadeSFX = 9,
+    keVolumeControl_ArcadeSpeech = 10,
+    keVolumeControl_Num = 11,
+};
+struct tSoundVolume {
+    float setVolume, curVolume, duckedVolume, appliedVolume;
+};
+
+// A curve of five points for scaling a sound by a 0-1 value (PSP name and layout).
+struct AudioTable {
+    float x[5];
+    float y[5];
+};
+float TABLE_Scale(AudioTable* table, float value);
+float TABLE_Scale(int table, float value);
+
+// A queue (sound/asyncsys.h). ONLINE: that takes whatever comes.
+class cCircBuffer {
+public:
+    int Used() const { return static_cast<int>(Values.size()); }
+    void Fit(int) {}
+    void Push(int value) { Values.push_back(value); }
+    int Pop()
+    {
+        int value = Values.front();
+        Values.pop_front();
+        return value;
+    }
+    int Peek(int index) const { return Values[index]; }
+
+private:
+    std::deque<int> Values;
+};
+
+class cSSXAudio : public cBankMonitor, public cMusicSys {
+public:
+    cSSXAudio();
+
+    // Everything the game's bases are asked for through these is in this one class.
+    cSSXAudio* GetStreamSys() { return this; }
+    cSSXAudio* GetMusicSys() { return this; }
+    static int SndRand();
+    void Call(eSoundCallback callback, cBankMonitorInstance* instance, float value);
+    int Call(eSoundCallback callback, cMonitorInstance* instance);
+
+    // ---- cBankSys and cController
+    void SFX_Begin(int bank, int patch)
+    {
+        OPTS_Open();
+        mBank[mInst] = bank;
+        mPatch[mInst] = patch;
+    }
+    int SFX_End();
+    int SFX_Play2D(int bank, int patch);
+    int Play2DCallback(cMonitorInstance* instance);
+    int Play2DCallbackWithPitchMult(cMonitorInstance* instance);
+    void BANKMONITOR_Update(float dt);
+    void MONITOR_Update(); // a hundred times a second
+
+    // ---- The race
+    void Update(float elapsed); // each frame
+    void BeginAllRiderSound();
+    void ResetAudioVariables();
+    void OnFinishEvent(cSoundRider* rider);
+    void CountdownBeep(int count);
+    void CountdownGateDrop();
+    void PauseAudio();
+    void ResumeAudio();
+    void PauseSFX();
+    void ResumeSFX();
+    cSoundRider* GetFocusRider(int view);
+    int GetClosestCamera(const void*) { return 0; }
+    int CameraInRange(const t4Vector& position, float range);
+    float Calc3DPos(const cBankMonitorInstance* instance, SNDPLAYOPTS* opts);
+    int GetCharacterLevel(cSoundRider* rider);
+
+    // ---- Volumes
+    void InitSoundLevels(int state); // 0 for the front end, 1 for the mountain
+    void SetCurrVolume(eVolumeControl control, float volume);
+    float GetCurrSetVolume(eVolumeControl control);
+    float GetCurrAppliedVolume(eVolumeControl control, int channel);
+    float* GetCurrAppliedVolumePtr(eVolumeControl control, int channel);
+
+    // ---- Music
+    void UpdateMusic();
+    void StartEventMusic(int unknown1);
+    void PickRandomSong();
+    int GetSongGroup();
+    void UpdateMusicFadeIn();
+    int ResetMusicLevel(cSoundRider* rider);
+    void MUSIC_Event(int value);
+    int MUSIC_EventIfChanged(int value);
+
+    // ---- A rider's board
+    int Surface(cSoundRider* rider);
+    int GetBoardBank(int surface);
+    void BeginWind();
+    void EndWind();
+    void BeginChatter(cSoundRider* rider);
+    void BeginGlide(cSoundRider* rider, int surface);
+    void BeginCarve(cSoundRider* rider, int surface);
+    void BeginRiderSound(cSoundRider* rider);
+    void StopAllRiderSounds();
+    void HandleWind(cBankMonitorInstance* instance, float value);
+    void HandleChatter(cBankMonitorInstance* instance, float value);
+    void HandleGlide(cBankMonitorInstance* instance, float value);
+    void HandleAIGlide(cBankMonitorInstance* instance, float value);
+    void HandleCarve(cBankMonitorInstance* instance, float value);
+    void HandleWipeoutSlide(cBankMonitorInstance* instance, float value);
+    void HandleWipeoutTumble(cBankMonitorInstance* instance, float value);
+    void ChatterProgram(cSoundRider* rider, int& vol, int& pitch);
+    void GlideProgram(int surface, cSoundRider* rider, int& vol, int& pitch);
+    void AIGlideProgram(int surface, cSoundRider* rider, int& vol, int& pitch);
+    void CarveProgram(int surface, cSoundRider* rider, int& vol, int& pitch);
+    int GetSurfaceProgramType(int surface, cSoundRider* rider);
+    void HardGlideProgram(cSoundRider* rider, int& vol, int& pitch);
+    void SoftGlideProgram(cSoundRider* rider, int& vol, int& pitch);
+    void RailGlideProgram(cSoundRider* rider, int& vol, int& pitch);
+    void AIHardGlideProgram(cSoundRider* rider, int& vol, int& pitch);
+    void AISoftGlideProgram(cSoundRider* rider, int& vol, int& pitch);
+    void AIRailGlideProgram(cSoundRider* rider, int& vol, int& pitch);
+    void HardCarveProgram(cSoundRider* rider, int& vol, int& pitch);
+    void SoftCarveProgram(cSoundRider* rider, int& vol, int& pitch);
+    void RailCarveProgram(cSoundRider* rider, int& vol, int& pitch);
+
+    // ---- What happens to a rider
+    int PlayHistoryExists(int instance, int mesh);
+    void PlayHistoryUpdate();
+    void PlayHistoryAdd(int instance, int handle, int time, int unknown, int mesh);
+    void SetRailSurface(int surface) { mRailType = surface; }
+    void Lift(cSoundRider* rider);
+    void Land(cSoundRider* rider, float speed);
+    void Wipeout(cSoundRider* rider, float boost);
+    void WipeoutHit(cSoundRider* rider);
+    void WipeoutSlideStart(cSoundRider* wipeout);
+    void WipeoutSlideEnd(cSoundRider* rider);
+    void WipeoutTumbleStart(cSoundRider* control);
+    void WipeoutTumbleEnd(cSoundRider* rider);
+    void ResetWipeoutRecoverHit(cSoundRider* rider);
+    void PlayWipeoutRecoverHit(cSoundRider* rider, float percent);
+    void PlayWipeoutRecoverFull(cSoundRider* rider);
+    void WallCollision(cSoundRider* rider);
+    void HandPlantSound(cSoundRider* rider);
+    void PlayerResetEvent(cSoundRider* rider);
+    void PlayAniTag(cSoundRider* rider, int tag);
+    void BindingsOn(cSoundRider* rider);
+    void BindingsOff(cSoundRider* rider);
+    void UndoBindings(cSoundRider* rider);
+    int GetGruntVol(cSoundRider* rider);
+    int GetGruntBank(cSoundRider* rider);
+    void PlayGrunt(cSoundRider* rider, int kind, int force);
+    void PlayBumpGrunt(cSoundRider* rider, int local);
+
+    // ---- Boost, points and ubers
+    int TurboUseCheck(cMonitorInstance* instance);
+    void TurboOn(cSoundRider* rider, bool on);
+    void TurboOff(cSoundRider* rider);
+    void TurboDeny(cSoundRider* rider);
+    void BoostBar(cSoundRider* rider, float bar, float amount);
+    void UpdateBoostBar();
+    void Tweak(cSoundRider* rider);
+    void PointsEvent(cSoundRider* rider, int points);
+    void MaxPowerEvent(cSoundRider* rider);
+    void LoseMaxPowerEvent(cSoundRider* rider);
+    void UberRailDeny(cSoundRider* rider);
+    void StartUberSpin(cSoundRider* rider);
+    void EndUberSpin(cSoundRider* rider);
+    void LandedUberTrick(cSoundRider* rider, int numUbers, int totalUbers);
+
+    int mBank[4] = {}, mPatch[4] = {};
+    int Unknown5734 = 0;
+    float mWindVolume = 0.0f;
+    bool mWindPlaying = false;
+    cCircBuffer mPlayHistory;
+    int mRailType = 0;
+    float mLastCarveEdging[1] = {}; // ONLINE: of the one rider
+    float mLastGlide[1] = {};
+    int mTurboHandle = -1, mTurboRef = 0;
+    int mPointsLastValue = 0, mPointsEventHandle = -1;
+    int mCharLiftHandle = -1;
+    int mUberSpinHandle = -1;
+    int mBoostBarPreviousValue[1] = {};
+    unsigned short mBoostBarPitchMult[1] = { 0x1000 };
+    int mUberSecPreviousValue[1] = {};
+    float mLastWipeoutRecoverPercent[1] = {};
+    float Unknown60A0 = 0.0f;
+    float Unknown6244 = 0.0f, Unknown6248 = 0.0f, Unknown624C = 0.0f;
+    int Unknown627C = 1;
+    int Unknown6288 = 0, Unknown628C = 0;
+    int Unknown62A4 = -1; // the last song
+    int gLongJumpPredicted = 0, gLongJumpActive = 0;
+    bool mSFXPaused = false, mAudioPaused = false;
+    tSoundVolume mSoundVolume[keVolumeControl_Num] = {};
+    float mCharacterAppliedVolume[10] = {};
+};
+
+} // namespace ssx::online::ssx3::game
+
+#endif /* SOUND_SSXAUDIO_H */

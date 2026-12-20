@@ -234,6 +234,9 @@ SSX_TEST(StageMusicKeepsItsOwnRate) {
   bool even = true;
   for (size_t i = 4; i + 2 < out.size(); i += 2) even = even && std::abs(out[i + 2] - out[i] - 2.5f) < 1.1f && out[i + 1] == 0;
   CHECK(even && out[798] > 950);
+  stage.SetMusicVolume(0.0f);  // fades within a hundredth of a second
+  stage.Render(out.data(), 50);
+  CHECK(out[0] > 900 && out[98] == 0);
   stage.SetMusic(nullptr, 1.0f);
   stage.Render(out.data(), 50);
   CHECK(out[60] == 0);

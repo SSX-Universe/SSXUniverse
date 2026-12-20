@@ -1,0 +1,136 @@
+// What the sound system's copies ask of the rest of the game and of its sound library, by the game's names. This file is
+// ours, like ../outside.h: ../../sounds.cpp makes a cSoundWorld for each race, says in it how the rider is after each step
+// and puts it into SoundWorld before it calls the copies. What they play goes to its library, over audio::Stage.
+#ifndef SOUND_SOUNDWORLD_H
+#define SOUND_SOUNDWORLD_H
+
+#include "outside.h"
+
+#include "ai/rider.h"
+
+namespace ssx::online::ssx3::game {
+
+class cSSXAudio;
+
+// (confman/cmaudio.h)
+const float kMinFlightTime = 3.99949861f;    // Audio_Music_kMinFlightTime
+const float kCharSpeechRadius = 29.99771309f; // Audio_Speech_kCharSpeechRadius
+
+// How the library plays a sound (snd.h).
+struct SNDPLAYOPTS {
+    signed char vol;
+    signed char bend;
+    signed char keynum;
+    signed char velocity;
+    unsigned short azimuth; // 0x10000 all the way round, from straight ahead to the right
+    short elevation;
+    unsigned short pitchmult; // 0x1000 for as it is
+    unsigned short lowpasscutoff;
+};
+inline void SNDplaysetdef(SNDPLAYOPTS* opts) { *opts = { 127, 0, 60, 127, 0, 0, 0x1000, 0xFFFF }; }
+
+// The sound library (snd.h), as far as it is asked for here: sounds from banks by handles from 0 on, and a song.
+class cSoundLibrary {
+public:
+    virtual ~cSoundLibrary() {}
+    virtual int SNDBANK_play(int bank, int patch, const SNDPLAYOPTS* opts) = 0; // -1 if there is no such sound
+    virtual int SNDover(int handle) = 0;
+    virtual void SNDstop(int handle) = 0;
+    virtual void SNDvol(int handle, int vol) = 0;
+    virtual void SNDautovol(int handle, int ticks, int vol) = 0; // over hundredths of a second; -1 ends it
+    virtual void SND3dpos(int handle, int azimuth, int elevation) = 0;
+    virtual void SNDpitchmult(int handle, int mult) = 0;
+    virtual void SNDmastervol(int vol) = 0;
+    // The song, by its number in cMusicSys::mSongs.
+    virtual void SongStart(int song) = 0;
+    virtual void SongEvent(int value) = 0;
+    virtual void SongControl(int value) = 0; // 0 to 127
+    virtual void SongVolume(int vol) = 0;
+    virtual void SongPause(bool paused) = 0;
+};
+
+// The methods that are handed over to be called later, by name.
+enum eSoundCallback {
+    kCB_None,
+    kCB_HandleWind,
+    kCB_HandleChatter,
+    kCB_HandleGlide,
+    kCB_HandleAIGlide,
+    kCB_HandleCarve,
+    kCB_HandleWipeoutSlide,
+    kCB_HandleWipeoutTumble,
+    kCB_Play2DCallback,
+    kCB_Play2DCallbackWithPitchMult,
+    kCB_TurboUseCheck,
+};
+typedef eSoundCallback tSndPlayCallback;
+
+// A rider, as far as they can be heard.
+struct cSoundRider {
+    eMotionState Motion = MS_Static;
+    eSurfaceType SurfaceType = eST_Snow_Packed;
+    struct {
+        t4Vector P = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
+    } Orientation;
+    t4Vector Velocity = t4Vector(0.0f, 0.0f, 0.0f, 0.0f);
+    float AudioSpeed = 0.0f, AudioPressure = 0.0f, AudioEdging = 0.0f, AudioBraking = 0.0f;
+    float LastLandSpeed = 0.0f;
+    float UberStateSec = 0.0f;
+    float BoostBar = 0.0f; // as it is shown (the metrix' HUDfx 6)
+    float PostFinishSec = -1.0f;
+    struct tAir {
+        bool SimDone = false;
+        float TotalAirTime = 0.0f, CurAirTime = 0.0f, ApexTime = 0.0f;
+        bool isSimDone() const { return SimDone; }
+    } AirPredictor;
+    bool Human = true, Local = true;
+    int ViewIndex = 0, RaceRanking = 1, StatLevel = 1;
+    int Identity = 10; // a number past the game's ten for others
+    // The sound system's own.
+    int LastMotionType[2] = {}, LastSnowType[2] = {};
+    int mWipeoutSlideHandle = -1, mWipeoutTumbleHandle = -1, mPortLandHandle = -1;
+
+    eMotionState getMotionState() const { return Motion; }
+    const t4Vector& getPosition() const { return Orientation.P; }
+    t4Vector* getPositionPointer() { return &Orientation.P; }
+    const t4Vector& getVelocity() const { return Velocity; }
+    const tAir* getAirPredictor() const { return &AirPredictor; }
+    float getAudioSpeed_0_to_1() const { return AudioSpeed; }
+    bool isLocalHuman() const { return Human && Local; }
+    bool isComputer() const { return !Human; }
+    bool isLocal() const { return Local; }
+    bool isPastFinishLine() const { return PostFinishSec >= 0.0f; }
+    int getViewIndex() const { return ViewIndex; }
+    int getAIIndex() const { return 0; }
+    int getIdentity() const { return Identity; }
+    int GetWipeoutSlideHandle() const { return mWipeoutSlideHandle; }
+    void SetWipeoutSlideHandle(int handle) { mWipeoutSlideHandle = handle; }
+};
+
+// The race, with the one rider whose sounds are heard.
+struct cSoundWorld {
+    cSoundLibrary* Library = 0;
+    cSoundRider Rider;
+    bool Paused = false;
+    int State = 0;     // of the game: 4 for riding (kGFSM_Riding)
+    int SongGroup = 0; // of the event (cSSXAudio::GetSongGroup)
+    t4Vector CameraPos = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
+    struct tCamera { // its view matrix, from its axes
+        t3Vector Right, Up, Forward, P;
+        t4Vector operator*(const t4Vector& p) const
+        {
+            float x = p.x - P.x, y = p.y - P.y, z = p.z - P.z;
+            return t4Vector(Right.x * x + Right.y * y + Right.z * z, Up.x * x + Up.y * y + Up.z * z,
+                            Forward.x * x + Forward.y * y + Forward.z * z, 1.0f);
+        }
+    } CamMat;
+
+    int getNumRiders() const { return 1; }
+    int getNumPlayers() const { return 1; }
+    cSoundRider* getRider(int) { return &Rider; }
+};
+extern cSoundWorld* SoundWorld; // the one that is played
+
+} // namespace ssx::online::ssx3::game
+
+#endif /* SOUND_SOUNDWORLD_H */

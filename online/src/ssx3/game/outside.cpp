@@ -21,12 +21,9 @@ static const bool sSinTableFilled = [] {
     return true;
 }();
 
-tHeard& heard() { return SSXApp->Heard; }
-
-void cSSXAudio::Land(cRider* rider, float)
+void note(eSoundCall what, cRider* rider, float a, int b)
 {
-    heard().Land = true;
-    heard().LandSpeed = rider->LastLandSpeed;
+    SSXApp->Heard.push_back({ what, a, b, rider ? rider->getMotionState() : 0, rider ? rider->SurfaceType : 0 });
 }
 
 int AITick() { return SSXApp->Game->AI->AITick; }

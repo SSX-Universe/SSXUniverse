@@ -83,9 +83,14 @@ bool Stage::Plays(Id id) const {
 void Stage::SetMusic(std::shared_ptr<Stream> music, float volume) {
   std::lock_guard<std::mutex> guard(lock_);
   std::swap(music_, music);  // the old one ends after the lock
-  musicGain_ = volume;
+  musicGain_ = musicTo_ = volume;
   musicAt_ = 0.0;
   musicFrames_.assign(2, 0.0f);
+}
+
+void Stage::SetMusicVolume(float volume) {
+  std::lock_guard<std::mutex> guard(lock_);
+  musicTo_ = volume;
 }
 
 void Stage::SetVolumes(float music, float effects, float voice) {
@@ -175,8 +180,9 @@ void Stage::Tick(std::vector<float>& mix, int frames, bool waits) {
       musicFrames_.resize(need * 2);
       music_->Read(musicFrames_.data() + have * 2, static_cast<int>(need - have), waits);
     }
-    const float gain = musicGain_ * musicVolume_;
+    const float by = (musicTo_ - musicGain_) / static_cast<float>(frames);
     for (int f = 0; f < frames; ++f) {
+      const float gain = (musicGain_ + by * static_cast<float>(f)) * musicVolume_;
       const double at = musicAt_ + step * f;
       const size_t i = static_cast<size_t>(at);
       const float part = static_cast<float>(at - static_cast<double>(i));
@@ -185,6 +191,7 @@ void Stage::Tick(std::vector<float>& mix, int frames, bool waits) {
         mix[static_cast<size_t>(f) * 2 + side] += (a + (b - a) * part) * gain;
       }
     }
+    musicGain_ = musicTo_;
     const size_t gone = static_cast<size_t>(last);
     musicFrames_.erase(musicFrames_.begin(), musicFrames_.begin() + static_cast<std::ptrdiff_t>(gone * 2));
     musicAt_ = last - static_cast<double>(gone);

@@ -77,6 +77,7 @@ public:
 
   // In place of what plays now, at once (null: none).
   void SetMusic(std::shared_ptr<Stream> music, float volume);
+  void SetMusicVolume(float volume);  // of what plays
   // The player's settings, 0 to 1, for what is playing too.
   void SetVolumes(float music, float effects, float voice);
 
@@ -109,7 +110,7 @@ private:
   u32 chance_ = 0x2545F491u;
   float musicVolume_ = 1.0f, effectsVolume_ = 1.0f, voiceVolume_ = 1.0f;
   std::shared_ptr<Stream> music_;
-  float musicGain_ = 1.0f;
+  float musicGain_ = 1.0f, musicTo_ = 1.0f;
   double musicAt_ = 0.0;
   std::vector<float> musicFrames_;  // read from it, of which the first is the last one that was played
   // What is mixed goes out in other amounts than it comes in.

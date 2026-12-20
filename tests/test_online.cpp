@@ -360,12 +360,6 @@ SSX_TEST(SoundsComeFromWhereTheyAre) {
   CHECK(std::abs(AzimuthFrom(ear, {0, 5, 0})) < 0.001f && AzimuthFrom(ear, {5, 0, 0}) > 1.57f && AzimuthFrom(ear, {-5, 0, 0}) < -1.57f);
 }
 
-SSX_TEST(Ssx3SoundCurvesAndSurfaces) {
-  const online::ssx3::Curve curve{{1, 2, 3, 4, 4}, {10, 20, 40, 80, 100}};
-  CHECK(curve.At(0) == 10.0f && curve.At(1.5f) == 15.0f && curve.At(3.5f) == 60.0f && curve.At(9) == 100.0f);
-  CHECK(online::ssx3::SurfaceSounds(GroundKind::Powder) == 1 && online::ssx3::SurfaceSounds(GroundKind::Ice) == 3 && online::ssx3::SurfaceSounds(GroundKind::PackedSnow) == 0);
-}
-
 SSX_TEST(Ssx3SongListIsRead) {
   const auto songs = online::ssx3::ReadSongs("# a comment\r\n[One]\r\n  TITLE = \"A Song\"\r\n PATHDATA = a.mpf\r\n MUSDATA=a.mus\r\n Pathlevel = 80\r\n CATEGORY = 1\r\n CATEGORY = 3\r\n SONGBIG = 2\r\n ADDTOFE = 1\r\n"
                                              "[Two]\nPATHDATA = b.mpf\nMUSDATA = b.mus\nADDTOFE = 0\n[Three]\nADDTOFE = 1\n");

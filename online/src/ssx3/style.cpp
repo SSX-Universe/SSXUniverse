@@ -176,37 +176,23 @@ private:
       if (!fx.isFree()) show.effects.push_back({i, fx.getID(), fx.MaxDecay, fx.CurDecay, fx.getDisplayInt(), fx.getData(), fx.getAdditionalData(), fx.getDisplayStr()});
     }
     show.boost = r.BoostPowerBar;
-    show.uberLeft = r.UberStateSec;
     show.backwards = r.IsRidingFakie != r.IsGoofyStance;
     downFor_ = Down() ? downFor_ + 1 : 0;
     show.down = std::min(static_cast<float>(downFor_) / 25.0f, 1.0f);
   }
 
-  // What there is to hear (cRider's Audio members and cSSXAudio).
+  // What there is to hear (cRider's Audio members and what the ride told cSSXAudio).
   void ShowNoise(RideNoise& n) {
     const game::cPlayer& r = R();
-    const game::tHeard& heard = stage_.App().Heard;
+    n.motion = r.getMotionState(), n.surface = r.SurfaceType;
+    n.at = Three(r.Orientation.P), n.velocity = Three(r.getVelocity());
     n.speed = r.AudioSpeed, n.pressure = r.AudioPressure, n.edging = r.AudioEdging, n.braking = r.AudioBraking;
-    n.pace = Length(Three(r.getVelocity()));
-    using On = RideNoise::On;
-    n.on = Down() ? On::Crash : state_.onRail ? On::Rail : state_.inAir ? On::Air : r.getMotionState() == game::MS_Ground ? On::Ground : On::None;
-    n.kind = static_cast<GroundKind>(std::clamp(static_cast<int>(r.SurfaceType), 0, static_cast<int>(GroundKind::Count) - 1));
-    n.fall = !DownOnTheGround() ? RideNoise::Fall::None : heard.Slides ? RideNoise::Fall::Slides : heard.Tumbles ? RideNoise::Fall::Tumbles : RideNoise::Fall::None;
-    n.boosts = r.BoostWarp > 0.0f;
-    n.ubers = r.RiderMetrix->getTotals().NumUberTricks + r.RiderMetrix->getTotals().NumSuperUberTricks;
-    if (r.getMotionState() == game::MS_Air) {
-      n.flight = r.AirPredictor->isSimDone() ? r.AirPredictor->TotalAirTime : 0.0f;
-      n.flown = r.AirPredictor->getCurrentAirTime();
-      n.rises = std::max(r.getVelocity().z, 0.0f) / 980.0f;
-    }
-    if (heard.Land) landed_ = heard.LandSpeed;
-    n.landed = landed_;
-    const float boost = r.BoostPowerBar;
-    n.happened = (heard.Lift ? RideNoise::Lifts : 0) | (heard.Land ? RideNoise::Lands : 0) | (heard.Wall ? RideNoise::Hits : 0) | (heard.Crash ? RideNoise::Crashes : 0) |
-                 (heard.CrashHit ? RideNoise::HitsGround : 0) | (heard.Bump || heard.Object ? RideNoise::Bumps : 0) | (heard.GetsUp ? RideNoise::GetsUp : 0) |
-                 (heard.Tweak ? RideNoise::Tweaks : 0) | (heard.TurboDeny ? RideNoise::NoBoost : 0) | (heard.Reset ? RideNoise::PutBack : 0) |
-                 (boost > boost_ ? RideNoise::Earns : 0);
-    boost_ = boost;
+    const game::cAirPredictor& flight = *r.AirPredictor;
+    n.flightKnown = flight.isSimDone();
+    n.flight = flight.TotalAirTime, n.flown = flight.CurAirTime, n.top = flight.ApexTime;
+    n.landed = r.LastLandSpeed;
+    n.uberLeft = r.UberStateSec;
+    for (const game::tSoundCall& c : stage_.App().Heard) n.calls.push_back({c.What, c.A, c.B, c.Motion, c.Surface});
   }
 
   const online::Ground& ground_;
@@ -215,7 +201,6 @@ private:
   online::RiderState state_;
   float sun_ = -1.0f;
   int downFor_ = 0;
-  float landed_ = 0.0f, boost_ = 0.0f;
 };
 
 class Ssx3Style final : public online::Style {
