@@ -21,6 +21,7 @@ struct RideInput {
 
 // How a rider is right now: all that is needed to draw them.
 struct RiderState {
+  std::vector<float> shapes;     // how much of each of their figure's shapes
   std::vector<Placement> bones;  // of their figure; none if they have none, and then only the board is known
   Placement board;       // x its right side, y its front, z up off it
   float crouch = 0.0f;   // 0 to 1

@@ -144,6 +144,7 @@ private:
   void BodyMet();                         // a new piece of ground
   void BodyRose(Vec3 by);
   void BodyTurnedRound();
+  void KeepBoardOut();
   void PlayLanding(bool turned, float closing);
   void PlayIntoAir();
   void CruiseBody(float turn, float crouch);  // turns round if need be

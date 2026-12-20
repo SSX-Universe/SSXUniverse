@@ -31,8 +31,17 @@ struct Bone {
   Pose rest;
 };
 
+// What an animation says about a part's shapes: one channel for each, before any of the part's bones.
+struct ShapePart {
+  u8 part = 0;
+  size_t first = 0;         // in the figure's
+  std::vector<u32> mirror;  // for each, the one that stands for it when riding the other way
+};
+
 struct Skeleton {
   std::vector<Bone> bones;
+  std::vector<ShapePart> shapes;
+  size_t shapeCount = 0;
   i32 Find(u8 part, std::string_view name) const;
   bool Has(u8 part) const;
 };

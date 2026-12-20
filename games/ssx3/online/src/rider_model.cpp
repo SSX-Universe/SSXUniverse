@@ -26,6 +26,7 @@ struct Part {
   size_t refs = 0, refCount = 0;
   size_t weights = 0, weightCount = 0;
   size_t firstBone = 0;
+  size_t shapes = 0, shapeCount = 0, firstShape = 0;
 };
 
 std::string Name(const Bytes& d, size_t at, size_t most) {
@@ -117,6 +118,37 @@ private:
   bool started_ = false;
 };
 
+// How far one shape moves the vertices of a batch, whose first in the figure is `first` (the port's apply_morph_block).
+void ReadShape(const Bytes& d, size_t at, size_t end, u32 first, u32 vertices, online::FigureShape& out) {
+  u32 code = 0;
+  size_t p = at + 8;
+  for (; p + 4 <= end; p += 4) {
+    code = d.U32(p);
+    const u32 command = code >> 24 & 0x7F;
+    if (command >= 0x60) break;
+    if (command == 0x14 || command == 0x15 || command == 0x17) return;  // it moves nothing here
+  }
+  const u32 command = code >> 24 & 0x7F, number = (code >> 16 & 0xFF) != 0 ? code >> 16 & 0xFF : 256;
+  if (p + 4 > end || (command >> 2 & 3) != 3 || (command & 3) == 3) return;
+  p += 4;
+  const size_t bytes = 4u >> (command & 3);
+  const bool whole = (code & 0x4000) != 0;  // no signs
+  const auto read = [&](size_t entry, size_t part) -> i32 {
+    const size_t from = p + (entry * 4 + part) * bytes;
+    if (bytes == 4) return static_cast<i32>(d.U32(from));
+    if (bytes == 2) return whole ? static_cast<i32>(d.U16(from)) : d.I16(from);
+    return whole ? i32{d.U8(from)} : i32{static_cast<i8>(d.U8(from))};
+  };
+  const i32 count = std::min(read(0, 0), static_cast<i32>(number) - 1);
+  constexpr float kShift = 12800.0f / 32768.0f * kMetres;
+  for (i32 i = 1; i <= count && p + (static_cast<size_t>(i) + 1) * 4 * bytes <= end; ++i) {
+    const size_t e = static_cast<size_t>(i);
+    const u32 vertex = static_cast<u32>(read(e, 3) & 255) / 3;
+    if (vertex >= vertices) continue;
+    out.shifts.push_back({first + vertex, Vec3{static_cast<float>(read(e, 0)), static_cast<float>(read(e, 1)), static_cast<float>(read(e, 2))} * kShift});
+  }
+}
+
 // Picks a model out of its file and unpacks it.
 bool ReadPart(const ModelFile& file, u8& id, Part& out) {
   const Bytes d(file.data);
@@ -136,8 +168,9 @@ bool ReadPart(const ModelFile& file, u8& id, Part& out) {
   out.groups = d.U32(pick + 0x20), out.groupCount = d.U16(pick + 0x48);
   out.refs = d.U32(pick + 0x30), out.refCount = d.U16(pick + 0x46);
   out.weights = d.U32(pick + 0x34), out.weightCount = d.U16(pick + 0x44);
+  out.shapes = d.U32(pick + 0x2C), out.shapeCount = d.U16(pick + 0x50);
   const Bytes own(out.data);
-  return own.Has(out.bones, out.boneCount * kBone) && own.Has(out.groups, out.groupCount * 20) && own.Has(out.refs, out.refCount * 8) && own.Has(out.weights, out.weightCount * 12);
+  return own.Has(out.shapes, out.shapeCount * 4) && own.Has(out.bones, out.boneCount * kBone) && own.Has(out.groups, out.groupCount * 20) && own.Has(out.refs, out.refCount * 8) && own.Has(out.weights, out.weightCount * 12);
 }
 
 }  // namespace
@@ -167,8 +200,19 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
   }
   constexpr size_t kMostBones = 256;
   constexpr size_t kMostVertices = size_t{1} << 20;  // far beyond any rider: a damaged file could go round in circles
+  constexpr size_t kMostShapes = 128;
   size_t total = 0;
   for (auto& [id, part] : parts) {
+    if (part.shapeCount > 0 && out.skeleton.shapeCount + part.shapeCount <= kMostShapes) {
+      const Bytes d(part.data);
+      ShapePart shapes{.part = id, .first = out.skeleton.shapeCount};
+      for (size_t i = 0; i < part.shapeCount; ++i) shapes.mirror.push_back(std::min(d.U32(part.shapes + i * 4), static_cast<u32>(part.shapeCount - 1)));
+      part.firstShape = shapes.first;
+      out.skeleton.shapeCount += part.shapeCount;
+      out.skeleton.shapes.push_back(std::move(shapes));
+    } else {
+      part.shapeCount = 0;
+    }
     part.firstBone = total;
     total += part.boneCount;
   }
@@ -177,6 +221,7 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
     return false;
   }
 
+  out.figure.shapes.resize(out.skeleton.shapeCount);
   std::vector<Pose> rests;
   for (const auto& [id, part] : parts) {
     const Bytes d(part.data);
@@ -248,7 +293,18 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
         const size_t track = size_t{d.U32(group + 16)} + size_t{t} * 8, matrices = part.refs + ref * 8;
         const u32 keys = (flags & 1) != 0 ? std::min(d.U32(track + 4), 1u) : (flags & 0x100) != 0 ? d.U32(track + 4) : 0;
         for (u32 k = 0; k < keys && out.figure.vertices.size() < kMostVertices && d.Has(size_t{d.U32(track)} + size_t{k} * 8, 8); ++k) {
-          const Packets packets(d, d.U32(size_t{d.U32(track)} + size_t{k} * 8));
+          const size_t key = size_t{d.U32(track)} + size_t{k} * 8, chain = d.U32(key);
+          const Packets packets(d, chain);
+          // What its shapes do to it comes one after another, if it is in one piece.
+          if (packets.batches.size() == 1 && (flags & 1) == 0 && d.U32(key + 4) != 0) {
+            size_t block = chain + size_t{d.U32(key + 4)};
+            for (size_t s = 0; s < part.shapeCount && d.Has(block, 16); ++s) {
+              const size_t end = block + (size_t{d.U16(block)} + 1) * 16;
+              ReadShape(d, block, std::min(end, d.Size()), static_cast<u32>(out.figure.vertices.size()),
+                        static_cast<u32>(packets.batches[0].vertices.size()), out.figure.shapes[part.firstShape + s]);
+              block = end;
+            }
+          }
           for (const Packets::Batch& batch : packets.batches) {
             const u32 first = static_cast<u32>(out.figure.vertices.size());
             for (const Packets::Vertex& v : batch.vertices) {

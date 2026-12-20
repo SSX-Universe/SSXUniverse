@@ -21,6 +21,11 @@ bool ValidFigure(const Figure& figure, std::string* error) {
       if (v.bones[i] >= figure.intoBones.size() || !std::isfinite(v.shares[i])) return fail("a figure's vertex has no such bone");
     }
   }
+  for (const FigureShape& shape : figure.shapes) {
+    for (const FigureShape::Shift& shift : shape.shifts) {
+      if (shift.vertex >= figure.vertices.size() || !finite(shift.by)) return fail("a figure's shape moves no such vertex");
+    }
+  }
   for (const u32 index : figure.indices) {
     if (index >= figure.vertices.size()) return fail("a figure's index is out of range");
   }
@@ -34,15 +39,22 @@ bool ValidFigure(const Figure& figure, std::string* error) {
   return true;
 }
 
-void PoseFigure(const Figure& figure, std::span<const Placement> bones, const LightAround& light, float rim, Vec3 eye, CourseVertex* out) {
+void PoseFigure(const Figure& figure, std::span<const Placement> bones, std::span<const float> shapes, const LightAround& light, float rim, Vec3 eye, CourseVertex* out) {
   std::vector<Placement> skin(figure.intoBones.size());
   for (size_t i = 0; i < skin.size(); ++i) skin[i] = Combine(figure.intoBones[i], i < bones.size() ? bones[i] : Placement{});
+  std::vector<Vec3> bent;
+  for (size_t i = 0; i < std::min(shapes.size(), figure.shapes.size()); ++i) {
+    if (!(shapes[i] > 0.01f)) continue;
+    if (bent.empty()) bent.resize(figure.vertices.size());
+    for (const FigureShape::Shift& shift : figure.shapes[i].shifts) bent[shift.vertex] = bent[shift.vertex] + shift.by * shapes[i];
+  }
   const auto byte = [](float v) { return static_cast<u8>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
   for (const FigureVertex& v : figure.vertices) {
+    const Vec3 own = bent.empty() ? v.position : v.position + bent[static_cast<size_t>(&v - figure.vertices.data())];
     Vec3 position, normal;
     for (size_t i = 0; i < 3 && v.shares[i] > 0.0f; ++i) {
       const Placement& bone = skin[v.bones[i]];
-      position = position + bone.Point(v.position) * v.shares[i];
+      position = position + bone.Point(own) * v.shares[i];
       normal = normal + bone.Direction(v.normal) * v.shares[i];
     }
     normal = Normalised(normal);

@@ -25,6 +25,9 @@ RiderState Between(const RiderState& from, const RiderState& to, float part) {
   if (from.bones.size() == to.bones.size()) {
     for (size_t i = 0; i < s.bones.size(); ++i) s.bones[i] = Between(from.bones[i], to.bones[i], part);
   }
+  if (from.shapes.size() == to.shapes.size()) {
+    for (size_t i = 0; i < s.shapes.size(); ++i) s.shapes[i] = mix(from.shapes[i], to.shapes[i]);
+  }
   s.crouch = mix(from.crouch, to.crouch);
   s.down = mix(from.down, to.down);
   s.tumble = mix(from.tumble, to.tumble);

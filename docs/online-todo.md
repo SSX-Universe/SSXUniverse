@@ -26,7 +26,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | --- | --- | --- |
 | Riders' shadow, board trail and snow spray | open | The game has all three; here riders leave no mark on the snow yet. |
 | Choosing an outfit | open | Riders wear what SSX 3 gives them at the start. The rules for wearing pieces together are in; the lobby's Outfits entry still says it is coming. |
-| Reflections and faces on riders | open | The shine on boards and goggles, light from lamps on the course, and faces that move are left out. |
+| Reflections on riders | open | The shine on boards and goggles, and light from lamps on the course, are left out. |
 | Boards coming off in hard crashes | open | Crashing onto rock throws the board clear in the game. Here the rider keeps it. |
 | Knocking things over | open | In the game some signs, snowmen and barriers give way, and glass breaks. Here the first stand firm and the second lets riders through. |
 | Riders bumping into each other | open | With the other online riders. |
@@ -57,7 +57,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
-| Real SSX 3 riders | The rider picked in the lobby, with their own model, starting outfit and animations from the install: cruising, carving, braking, winding up, jumping, landing, bumps, the ways of crashing and getting up, riding backwards, and hair in the wind. Lit by the course as in the game. The ten riders were looked at, the cheat characters not. Compared with the game by eye on Snow Jam. Bumps and crashes now last as long as their animations. |
+| Real SSX 3 riders | The rider picked in the lobby, with their own model, starting outfit and animations from the install: cruising, carving, braking, winding up, jumping, landing, bumps, the ways of crashing and getting up, riding backwards, and hair in the wind, boards that flex and faces that move. Lit by the course as in the game. The ten riders were looked at, the cheat characters not. Compared with the game by eye on Snow Jam. Bumps and crashes now last as long as their animations. |
 | Solid objects and crashes | Fences, rocks, trees, buildings and gondolas stop you; ramps and bridges that are objects can be ridden. Glancing hits bump, hard ones knock you down (pressing A over and over gets you up sooner, as in the game). Held against rides recorded in the game: nothing is hit here that isn't there. |
 | Challenge gates are gone from races | The red banners and gates of Conquer the Mountain's challenges stood on the courses; the game puts them away in races. |
 | Riding on the snow | Start now puts you on a board. Left stick steers, forward crouches, back brakes, hold A and let go to jump, X boosts, Back resets, Y flies around instead; on the keyboard W A S D, Space, E, R and C. Moves as SSX 3 does: held against rides recorded in the game on Snow Jam, Gravitude and Perpendiculous, 99% of steps on the snow are within 0.3 cm/s. Not tried with a real controller. |

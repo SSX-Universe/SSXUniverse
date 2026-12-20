@@ -19,6 +19,7 @@ class Sprites;
 struct CourseFigure {
   i32 figure = -1;               // from CourseRenderer::AddFigure; a plain one stands in for -1, with only its board known
   std::vector<Placement> bones;  // of the figure, on the course
+  std::vector<float> shapes;     // how much of each of its shapes
   float sun = 1.0f;              // how much of the sun gets to them
   Placement board;      // x its right side, y its front, z up off it
   float crouch = 0.0f;  // 0 to 1

@@ -196,7 +196,7 @@ void OnlineView::Ride(float dt) {
     }
   }
   shown_ = script_.empty() ? online::Between(before_, rider_->State(), static_cast<float>(stepsDue_)) : rider_->State();
-  const online::CourseFigure figure{figure_, shown_.bones, ground_.Sun(shown_.bones.empty() ? shown_.board.offset : shown_.bones[0].offset),
+  const online::CourseFigure figure{figure_, shown_.bones, shown_.shapes, ground_.Sun(shown_.bones.empty() ? shown_.board.offset : shown_.bones[0].offset),
                                     shown_.bones.empty() ? online::Standing(shown_) : shown_.board, shown_.crouch};
   renderer_.SetFigures({&figure, 1});
 }

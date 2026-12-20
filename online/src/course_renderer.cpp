@@ -452,7 +452,7 @@ void CourseRenderer::MakeFigures(Vec3 eye, float dt) {
 
     const u32 firstVertex = static_cast<u32>(clothShapes_.vertexData.size()), firstIndex = static_cast<u32>(clothShapes_.indexData.size());
     clothShapes_.vertexData.resize(firstVertex + looks.figure.vertices.size());
-    PoseFigure(looks.figure, figure.bones, light, lit.light.rim, eye, clothShapes_.vertexData.data() + firstVertex);
+    PoseFigure(looks.figure, figure.bones, figure.shapes, light, lit.light.rim, eye, clothShapes_.vertexData.data() + firstVertex);
     for (const u32 index : looks.figure.indices) clothShapes_.indexData.push_back(firstVertex + index);
     for (size_t p = 0; p < looks.figure.parts.size(); ++p) {
       const FigurePart& part = looks.figure.parts[p];

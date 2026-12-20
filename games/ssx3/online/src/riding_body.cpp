@@ -454,7 +454,7 @@ void Riding::Animate() {
   const ssx3::Pose at = Leaning();
   m.Place(bones, at * ssx3::Pose{{}, {0, 0, f.knee.value}}, at, f.placed);
   if (m.board < 0 || m.boardMiddle < 0) return;
-  if (f.flat.value != 0.0f) {
+  if (b_.motion == Motion::Ground || f.flat.value != 0.0f) {
     ssx3::Pose& board = f.placed[static_cast<size_t>(m.board)];
     const Vec3 side = board.turn.Turn({1, 0, 0}), axis = Cross(f.ground, side);
     if (const float sine = Length(axis); sine > 1e-8f) {
@@ -462,10 +462,28 @@ void Riding::Animate() {
       board.turn = Quat::About(axis * (1.0f / sine), (Dot(f.ground, side) < 0.0f ? -angle : angle) * f.flat.value) * board.turn;
     }
     if (f.chatter > 0.0f) board.place = board.place + b_.normal * (f.chatter * f.flat.value);
+    if (b_.motion == Motion::Ground) KeepBoardOut();
     f.placed[static_cast<size_t>(m.boardMiddle)] = board * bones[static_cast<size_t>(m.boardMiddle)];
   }
   m.StandOnBoard(f.onBoard, f.placed);
   if (b_.motion == Motion::Ground) f.ground = Normalised(f.ground + b_.normal * 0.5f);
+}
+
+// As a rider lands or gets going, the game tips the board with the body, one end into the snow, where its trail's trough
+// shows it. Nothing cuts a trough here yet, so the board comes up until neither end is under. Powder does cover it.
+void Riding::KeepBoardOut() {
+  if (Powder(b_.kind)) return;
+  Figure& f = *figure_;
+  ssx3::Pose& board = f.placed[static_cast<size_t>(f.moves->board)];
+  constexpr float kEnd = 70.0f, kOver = 2.5f, kMost = 25.0f;  // cm
+  float under = 0.0f;
+  for (const float end : {-kEnd, 0.0f, kEnd}) {
+    const Vec3 at = board.Point({end * f.moves->size, 0, 0});
+    online::GroundHit hit;
+    if (!ground_.Nearest((at - b_.normal * 60.0f) * kMetres, (at + b_.normal * 60.0f) * kMetres, 0.5f, hit)) continue;
+    under = std::max(under, Dot(hit.place * 100.0f - at, b_.normal) + kOver);
+  }
+  board.place = board.place + b_.normal * std::min(under, kMost);
 }
 
 void Riding::NewStep() {
@@ -490,6 +508,7 @@ bool Riding::BodyBalls(std::array<Vec3, 10>& out) const {
 void Riding::ShowBones() {
   if (!figure_) return;
   const Figure& f = *figure_;
+  state_.shapes = f.anim.Shapes();
   state_.bones.resize(f.placed.size());
   for (size_t i = 0; i < f.placed.size(); ++i) {
     online::Placement p = ToPlacement(f.placed[i]);

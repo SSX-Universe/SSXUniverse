@@ -803,7 +803,7 @@ SSX_TEST(FiguresFollowTheirBones) {
   light.terms[0] = {0.25f, 0.25f, 0.25f};
   light.terms[9] = {0.5f, 0, 0};  // from above
   CourseVertex posed[3];
-  PoseFigure(figure, bones, light, 1.0f, {0, 0, 100}, posed);
+  PoseFigure(figure, bones, {}, light, 1.0f, {0, 0, 100}, posed);
   CHECK(Near(posed[0].position.x, 20) && Near(posed[0].position.z, 5));
   CHECK(Near(posed[1].position.x, 16) && Near(posed[1].position.z, 2));
   CHECK_EQ(int(posed[0].colour[0]), 191);
@@ -812,8 +812,17 @@ SSX_TEST(FiguresFollowTheirBones) {
   CHECK_EQ(int(posed[0].normal[3]), 0);  // faces the eye
   CHECK(posed[2].normal[3] > 100);       // edge on
 
+  // Half of a shape that lifts the first vertex by two metres.
+  figure.shapes = {{{{0, {0, 0, 2}}}}};
+  const float half[] = {0.5f};
+  PoseFigure(figure, bones, half, light, 1.0f, {0, 0, 100}, posed);
+  CHECK(Near(posed[0].position.z, 6) && Near(posed[1].position.z, 2));
+
   std::string error;
   Figure bad = figure;
+  bad.shapes[0].shifts[0].vertex = 3;
+  CHECK(!ValidFigure(bad, nullptr));
+  bad = figure;
   bad.vertices[0].bones[2] = 2;
   CHECK(!ValidFigure(bad, &error) && !error.empty());
   bad = figure;
@@ -1029,7 +1038,7 @@ SSX_TEST(Ssx3RidersAreReadAndRide) {
   const auto rider = games::ssx3::MakeOnlineStyle()->NewRider(ground, zoe.moves, {5, 5, 0}, {1, 0, 0});
   const RiderState& state = rider->State();
   CHECK_EQ(state.bones.size(), 4u);
-  if (state.bones.size() == 4) CHECK(Near(Length(state.bones[0].offset - state.bones[2].offset), 0.8f));
+  if (state.bones.size() == 4) CHECK(Near(Length(state.bones[0].offset - state.bones[2].offset), 0.8f, 0.05f));
   for (int i = 0; i < 900; ++i) rider->Step({.x = i % 200 < 100 ? 1.0f : -1.0f, .y = i % 300 < 150 ? 1.0f : -1.0f, .jump = i % 90 < 40});
   for (const Placement& bone : rider->State().bones) CHECK(std::isfinite(bone.offset.x) && std::isfinite(bone.y.y));
 

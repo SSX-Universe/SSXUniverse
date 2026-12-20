@@ -31,11 +31,21 @@ struct FigurePart {
   u32 indexCount = 0;
 };
 
+// A way the skin can be bent besides by its bones, such as a board's flex or a smile: how far it moves some vertices.
+struct FigureShape {
+  struct Shift {
+    u32 vertex = 0;
+    Vec3 by;  // metres
+  };
+  std::vector<Shift> shifts;
+};
+
 struct Figure {
   std::vector<Placement> intoBones;  // for each bone, from the space the figure is modelled in to the bone's own
   std::vector<FigureVertex> vertices;
   std::vector<u32> indices;
   std::vector<FigurePart> parts;
+  std::vector<FigureShape> shapes;
   std::vector<Image> textures;  // at half their brightness, as kLightOne has it
 };
 
@@ -57,8 +67,8 @@ struct Character {
 // Checks every index in a figure. Content comes from files, so nothing is drawn without this.
 bool ValidFigure(const Figure& figure, std::string* error);
 
-// The figure's skin with its bones at `bones` on the course, lit by `light`, as seen from `eye`. `rim` is how bright its
+// The figure's skin with its bones at `bones` on the course and as much of each shape as `shapes` says (0 to 1), lit by `light`, as seen from `eye`. `rim` is how bright its
 // edges glow. `out` gets one vertex for each of the figure's.
-void PoseFigure(const Figure& figure, std::span<const Placement> bones, const LightAround& light, float rim, Vec3 eye, CourseVertex* out);
+void PoseFigure(const Figure& figure, std::span<const Placement> bones, std::span<const float> shapes, const LightAround& light, float rim, Vec3 eye, CourseVertex* out);
 
 }  // namespace ssx::online

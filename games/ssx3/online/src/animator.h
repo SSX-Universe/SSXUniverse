@@ -81,6 +81,7 @@ public:
   // Goes on by `seconds` and blends everything into how each bone is turned and moved from the one it hangs from.
   void Step(float seconds, const Led& led);
   const std::vector<Pose>& Bones() const { return bones_; }  // at the rider's size
+  const std::vector<float>& Shapes() const { return shapes_; }
 
 private:
   struct Track {
@@ -116,6 +117,7 @@ private:
   Pose offset_;
   size_t played_ = 0;  // so that those with several clips take turns
   std::vector<Pose> bones_;
+  std::vector<float> shapes_;
 };
 
 // A rider's animations and skeleton: what SSX 3's content gives SSX 3's style of play.

@@ -334,8 +334,10 @@ void Animator::Blend() {
   const std::vector<Bone>& bones = moves_.skeleton.bones;
   bones_.resize(bones.size());
   for (size_t i = 0; i < bones.size(); ++i) bones_[i] = bones[i].rest;
+  const Skeleton& skeleton = moves_.skeleton;
+  shapes_.assign(skeleton.shapeCount, 0.0f);
   constexpr float kLeast = 0.03f;
-  std::vector<float> taken(bones.size(), 0.0f), pending(bones.size(), 0.0f);
+  std::vector<float> taken(bones.size(), 0.0f), pending(bones.size() + skeleton.shapes.size(), 0.0f);
   std::array<float, kMostChannels> channels{};
   for (size_t layer = 0; layer < kLayers; ++layer) {
     if (layer == Hair) {  // what hangs loose gets what the body leaves of each bone
@@ -352,6 +354,22 @@ void Animator::Blend() {
           const u8 id = moves_.clips.PartId(t.clip, part);
           bool sampled = false;
           size_t count = 0;
+          for (size_t i = 0; i < skeleton.shapes.size() && layer == Body; ++i) {
+            const ShapePart& shapes = skeleton.shapes[i];
+            if (shapes.part != id) continue;
+            count = moves_.clips.Sample(t.clip, part, t.time, channels);
+            sampled = true;
+            float& waiting = pending[bones.size() + i];
+            waiting += weight;
+            float share = weight / waiting;
+            if (share < kLeast) continue;
+            if (share >= 1.0f - kLeast) share = 1.0f;
+            for (size_t k = 0; k < shapes.mirror.size(); ++k) {
+              const size_t channel = s.mirrored ? shapes.mirror[k] : k;
+              float& now = shapes_[shapes.first + k];
+              now += ((channel < count ? channels[channel] : 0.0f) - now) * share;
+            }
+          }
           for (size_t i = 0; i < bones.size(); ++i) {
             if (bones[i].part != id) continue;
             if (!sampled) count = moves_.clips.Sample(t.clip, part, t.time, channels);
