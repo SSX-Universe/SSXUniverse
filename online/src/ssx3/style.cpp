@@ -205,7 +205,7 @@ private:
 
 class Ssx3Style final : public online::Style {
 public:
-  Ssx3Style(std::string filesDir, OnlineOptions options) : filesDir_(std::move(filesDir)), options_(std::move(options)) {}
+  explicit Ssx3Style(std::string filesDir) : filesDir_(std::move(filesDir)) {}
   const char* GameId() const override { return "ssx3"; }
   double StepSeconds() const override { return 1.0 / 60.0; }
   double StartSeconds() const override { return 4.5; }  // a look around, then three that are counted
@@ -224,9 +224,7 @@ public:
     }
     std::vector<u8> effects;
     (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/TEXTURES/PARTICLE.SSH"), effects);
-    auto hud = MakeHud({files[0], files[1], files[2], files[3], files[4], effects}, error);
-    if (hud) hud->SetOptions(options_);
-    return hud;
+    return MakeHud({files[0], files[1], files[2], files[3], files[4], effects}, error);
   }
 
   bool Do(std::string_view what, online::RideInput& in) const override {
@@ -255,13 +253,12 @@ public:
 
 private:
   std::string filesDir_;
-  OnlineOptions options_;
 };
 
 }  // namespace
 
-std::unique_ptr<online::Style> MakeOnlineStyle(std::string filesDir, OnlineOptions options) {
-  return std::make_unique<Ssx3Style>(std::move(filesDir), std::move(options));
+std::unique_ptr<online::Style> MakeOnlineStyle(std::string filesDir) {
+  return std::make_unique<Ssx3Style>(std::move(filesDir));
 }
 
 }  // namespace ssx::online::ssx3

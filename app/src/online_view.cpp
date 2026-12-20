@@ -396,10 +396,6 @@ OnlineView::State OnlineView::Update(float dt) {
     waiting_ = false;
     StartRace();
   }
-  if (state_ == State::Showing && options_ && hud_) {
-    hud_->SetOptions(*options_);
-    options_.reset();
-  }
   if (state_ == State::Showing && (!paused_ || party_)) {
     if (!rider_) flying_ = true;
     if (Scripted("again")) again_ = true;

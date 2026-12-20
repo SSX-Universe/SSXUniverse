@@ -45,8 +45,6 @@ class Hud {
 public:
   virtual ~Hud() = default;
   virtual const std::vector<Image>& Pictures() const = 0;
-  // The player changed the game's settings, which it gives as its own keys and values.
-  virtual void SetOptions(const std::vector<std::pair<std::string, std::string>>&) {}
   // A race is about to begin, or begins again.
   virtual void Begin() {}
   // How things are after each step of the rider (Style::StepSeconds), for what moves on it.

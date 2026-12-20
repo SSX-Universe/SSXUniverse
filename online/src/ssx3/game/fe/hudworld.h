@@ -198,7 +198,6 @@ struct tBEOptionDB {
     int iHUDDetail = 0; // 0 for all, 1 for less, 2 for nothing
     int iLanguage = 0;
     int iUseMetricUnits = 0;
-    bool bMilliseconds = false; // the port's
 };
 
 // The song that plays, by its name and who made it. Empty for none.
@@ -231,7 +230,7 @@ extern cHUDWorld* HUDWorld; // whose turn it is
 
 // The port's ps2/ui.h and ps2/cheats.h
 static inline float port_ui_margin() { return HUDWorld->Margin; }
-static inline bool port_time_milliseconds() { return HUDWorld->Options.bMilliseconds; }
+static inline bool port_time_milliseconds() { return false; }
 void port_time_text(int ms, char* text, size_t size);
 
 } // namespace ssx::online::ssx3::game

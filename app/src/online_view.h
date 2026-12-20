@@ -59,8 +59,6 @@ public:
   // Paused, nothing moves and nothing but buttons being let go is heard of. A party's race goes on, with nobody at the controls.
   void SetPaused(bool paused);
   void Restart();  // the race from its start, and not paused
-  // The player's settings of the game it is played as, as they change.
-  void SetOptions(std::vector<std::pair<std::string, std::string>> options) { options_ = std::move(options); }
   // Puts the camera somewhere (test runs).
   void SetCamera(const online::CameraView& view) { fixedView_ = std::make_unique<online::CameraView>(view); }
   // Rides by a script instead of the player, one step for every frame (test runs): "right@60-120,jump@200-230", with
@@ -174,7 +172,6 @@ private:
 
   State state_ = State::Loading;
   bool leave_ = false, menu_ = false, paused_ = false;
-  std::optional<std::vector<std::pair<std::string, std::string>>> options_;  // not yet given to the display
   std::array<bool, static_cast<size_t>(platform::Key::Count)> keys_{};
   std::vector<Pad> pads_;
   bool looking_ = false;  // the mouse button is held

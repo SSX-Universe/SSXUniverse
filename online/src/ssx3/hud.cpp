@@ -93,12 +93,6 @@ class RaceHud final : public online::Hud {
 public:
   const std::vector<Image>& Pictures() const override { return pictures_; }
 
-  void SetOptions(const std::vector<std::pair<std::string, std::string>>& options) override {
-    for (const auto& [key, value] : options) {
-      if (key == "time_milliseconds") world_->Options.bMilliseconds = value == "true" || value == "1";
-    }
-  }
-
   bool Load(const HudFiles& files, std::string* error) {
     const auto fail = [&](const char* why) {
       if (error) *error = why;

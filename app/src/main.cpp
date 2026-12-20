@@ -388,8 +388,8 @@ constexpr GameModuleInfo kGameModules[] = {
 // no game stands for the others.
 struct OnlineGame {
   const char* id;
-  std::unique_ptr<online::Content> (*content)(std::string filesDir, std::vector<std::pair<std::string, std::string>> options);
-  std::unique_ptr<online::Style> (*style)(std::string filesDir, std::vector<std::pair<std::string, std::string>> options);
+  std::unique_ptr<online::Content> (*content)(std::string filesDir);
+  std::unique_ptr<online::Style> (*style)(std::string filesDir);
   bool (*checkRide)(const online::Ground& ground, const std::string& path);  // --online-check-ride
 };
 constexpr OnlineGame kOnlineGames[] = {
@@ -612,7 +612,6 @@ int Run(Options opt) {
     return opt.mute || (a.muteInBackground && !window->HasFocus()) ? 0.0f : static_cast<float>(a.master) / 100.0f;
   };
   std::unique_ptr<app::OnlineView> onlineView;
-  std::string onlineGameId;  // the game it is played as
   app::PartyLink partyLink(opt.background);  // the online party, which onlineView may be a race of
   u32 partyRound = 0;                        // the last of its races that was taken up here
   app::LauncherSound sound;
@@ -692,8 +691,8 @@ int Run(Options opt) {
       }
       files[i] = install::InstallPaths::For(installer.LibraryRoot(), id, installed->versionId).files;
     }
-    std::unique_ptr<online::Content> content = game->content(files[0], gameOptionsFor(gameId));
-    std::unique_ptr<online::Style> style = play->style(files[1], gameOptionsFor(playId));
+    std::unique_ptr<online::Content> content = game->content(files[0]);  // the Settings > Games options are the games' own: none of them reaches SSX Online
+    std::unique_ptr<online::Style> style = play->style(files[1]);
     if (!opt.onlineCheck.empty()) {
       online::Course course;
       std::string error;
@@ -705,7 +704,6 @@ int Run(Options opt) {
       log::Warn("SSX Online: {} is from another game than the event, which isn't possible yet", characterId);
       characterId.clear();  // whoever the event's game has for that
     }
-    onlineGameId = playId;
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId, std::move(characterId), party);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
@@ -739,7 +737,6 @@ int Run(Options opt) {
     if (vsyncFor(current) != vsyncFor(applied)) device->SetVSync(vsyncFor(current));
     if (!(current.controls == applied.controls)) input.SetControls(current.controls);
     if (game && current.gameOptions != applied.gameOptions) game->SetOptions(gameOptionsFor(runningGameId));
-    if (onlineView && current.gameOptions != applied.gameOptions) onlineView->SetOptions(gameOptionsFor(onlineGameId));
     applied = current;
   };
 

@@ -1332,7 +1332,7 @@ bool BelongsTo(std::string_view section, std::string_view code) {
 
 class OnlineContent final : public online::Content {
 public:
-  OnlineContent(std::string filesDir, OnlineOptions options) : filesDir_(std::move(filesDir)), options_(std::move(options)) {}
+  explicit OnlineContent(std::string filesDir) : filesDir_(std::move(filesDir)) {}
 
   const char* GameId() const override { return "ssx3"; }
 
@@ -1467,7 +1467,6 @@ private:
   }
 
   std::string filesDir_;
-  OnlineOptions options_;
 };
 
 }  // namespace
@@ -1475,8 +1474,8 @@ private:
 std::string OnlineCourseId(std::string_view code) { return std::string(kCoursePrefix) + std::string(code); }
 std::string OnlineRiderId(std::string_view key) { return std::string(kRiderPrefix) + std::string(key); }
 
-std::unique_ptr<online::Content> MakeOnlineContent(std::string filesDir, OnlineOptions options) {
-  return std::make_unique<OnlineContent>(std::move(filesDir), std::move(options));
+std::unique_ptr<online::Content> MakeOnlineContent(std::string filesDir) {
+  return std::make_unique<OnlineContent>(std::move(filesDir));
 }
 
 }  // namespace ssx::online::ssx3
