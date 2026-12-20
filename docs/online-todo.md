@@ -49,6 +49,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
+| Spectating after the finish | open | Who has finished can watch the riders still on the course while waiting for all of them to finish. |
+| A minute to finish once somebody has won | open | When first place crosses the line, a one-minute countdown starts, and the race ends for everybody when it runs out. |
 | Predicted movement of other players | open | While word of another player is late, their movement is guessed from how they last moved. The guess should also take objects and terrain into account, so that they follow the snow and stop at what is solid instead of sliding through it. |
 | Hearing the others | open | Other riders make no sound yet. |
 | Finding each other without addresses | open | Parties on the same network could be listed by themselves; over the internet it takes the official server. |
