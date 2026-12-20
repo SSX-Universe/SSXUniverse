@@ -114,7 +114,7 @@ bool tHUDResults::operator==(const tHUDResults& o) const
             return false;
         }
     }
-    return NumRows == o.NumRows && MyPlace == o.MyPlace && MyTimeMs == o.MyTimeMs && MyPoints == o.MyPoints && NewRecord == o.NewRecord && Party == o.Party &&
+    return NumRows == o.NumRows && MyPlace == o.MyPlace && MyTimeMs == o.MyTimeMs && MyPoints == o.MyPoints && MyOut == o.MyOut && NewRecord == o.NewRecord && Party == o.Party &&
            AllDone == o.AllDone && OffersAgain == o.OffersAgain && CanAgain == o.CanAgain && memcmp(Track, o.Track, sizeof(Track)) == 0 &&
            memcmp(Status, o.Status, sizeof(Status)) == 0;
 }

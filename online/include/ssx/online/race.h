@@ -14,12 +14,14 @@ public:
   Race(const CourseRoute& route, double stepSeconds) : way_(route.ways), step_(stepSeconds) {}
   void Start(Vec3 at, Vec3 direction, double countdown);
   void Step(Vec3 at, Vec3 velocity);
+  void Stop();  // out of time before the finish: done, without a time
 
   RidePhase Phase() const { return finished_ ? RidePhase::Finished : time_ < 0.0 ? RidePhase::Waiting : RidePhase::Riding; }
   double Countdown() const { return time_ < 0.0 ? -time_ : 0.0; }  // seconds until the start
   double Time() const { return finished_ ? finishedAt_ : time_ > 0.0 ? time_ : 0.0; }
   double Clock() const { return time_; }                            // goes on after the finish
-  float Left() const { return finished_ ? 0.0f : least_; }          // metres to the finish, from the furthest they have come
+  bool Out() const { return out_; }
+  float Left() const { return finished_ && !out_ ? 0.0f : least_; }  // metres to the finish, from the furthest they have come
   float Whole() const { return whole_; }                            // how far it is from the start to there
   float Done() const;                                               // 0 at the start to 1 at the finish
 
@@ -29,7 +31,7 @@ private:
   double time_ = 0.0, finishedAt_ = 0.0;
   float whole_ = 0.0f, least_ = 0.0f;
   u32 steps_ = 0;
-  bool finished_ = false;
+  bool finished_ = false, out_ = false;
 };
 
 }  // namespace ssx::online

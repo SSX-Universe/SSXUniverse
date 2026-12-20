@@ -173,7 +173,7 @@ public:
     if (w.UI.mTextureBank.Missing) return fail("a picture of its HUD is missing");
     if (results_ && files.words) {
       locale_.Read(*files.words);
-      for (const char* name : {"kT_cmnRaceCaps", "kT_OVRCMNMultiPlayResults", "kT_OVRCMNQuickPlayResults", "kT_OVRCMNTime", "kT_OVRCMNScore", "kT_cmnSlopeCaps", "kT_cmnBigAirCaps", "kT_cmnPipeCaps", "kT_OVRCMNCongratP1", "kT_OVRCongratulationsGold",
+      for (const char* name : {"kT_cmnRaceCaps", "kT_OVRCMNMultiPlayResults", "kT_OVRCMNQuickPlayResults", "kT_OVRCMNTime", "kT_OVRCMNScore", "kT_OVRCMNTimeLeft", "kT_OVRCMNWaitPlayer", "kT_cmnSlopeCaps", "kT_cmnBigAirCaps", "kT_cmnPipeCaps", "kT_OVRCMNCongratP1", "kT_OVRCongratulationsGold",
                                "kT_OVRCongratulationsSilver", "kT_OVRCongratulationsBronze", "kT_OVRHELPSorryLose", "kT_BTNRestart", "kT_BTNQuit"}) {
         locale_.getStringByHash(game::GetHashValue32(name));
       }
@@ -237,6 +237,7 @@ public:
     const double time = std::clamp(v.time, 0.0, 360000.0);
     race.EventTimerTick = static_cast<int>(time * 60.0 + 1e-6);
     race.TimeMs = static_cast<int>(time * 1000.0 + 0.5);
+    race.EndOfRaceTimer = v.endsIn > 0.0 ? static_cast<int>(std::min(v.endsIn, 3600.0) * 60.0 + 0.999) : 0;
     if (v.starts && clock_ < 0.0 && clock_ > -1.0 && v.clock >= 0.0) hud_->handleEvent(6, nullptr);  // GO
     clock_ = v.clock;
 
@@ -353,12 +354,13 @@ private:
       Write(v.party ? std::string_view(p.name) : ShortName(p.name), row.Name, std::size(row.Name));
       row.TimeMs = p.time ? ms(*p.time) : -1;
       row.Points = static_cast<int>(std::min<u32>(p.points, 99999999));
-      row.Me = p.me, row.Here = p.here;
+      row.Me = p.me, row.Here = p.here && !p.out;
     }
     Write(v.course, r.Track, std::size(r.Track));
     Write(v.status, r.Status, std::size(r.Status));
     r.MyPlace = static_cast<int>(mine) + 1;
     r.MyTimeMs = ms(v.time);
+    r.MyOut = me != v.standings.end() && me->out;
     if (me != v.standings.end()) r.MyPoints = static_cast<int>(std::min<u32>(me->points, 99999999));
     r.NewRecord = v.bestNow, r.Party = v.party;
     r.OffersAgain = v.offersAgain, r.CanAgain = v.canAgain;

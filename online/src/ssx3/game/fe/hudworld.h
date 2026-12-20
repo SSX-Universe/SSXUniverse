@@ -65,6 +65,7 @@ public:
     tAIState State = AIS_PreRace;
     int EventTimerTick = 0, CountdownTicksLeft = 0;
     int TimeMs = 0; // the rider's, which is exact here
+    int EndOfRaceTimer = 0; // ticks left for those still riding, once somebody has finished
 };
 
 struct tBEOptionDB {
@@ -93,6 +94,7 @@ struct tHUDResults {
     unsigned short Track[96] = {};
     unsigned short Status[200] = {};    // what is to be waited for; empty for nothing
     int MyPlace = 1, MyTimeMs = 0, MyPoints = 0;
+    bool MyOut = false; // didn't finish in time
     bool NewRecord = false, Party = false, AllDone = false;
     bool OffersAgain = false, CanAgain = false; // whether this player decides to race again, and can now
     bool operator==(const tHUDResults& other) const;

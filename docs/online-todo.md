@@ -47,7 +47,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Status | Notes |
 | --- | --- | --- |
 | Spectating after the finish | open | Crossing the line moves you on to a spectator screen by itself, to watch the riders still on the course until all of them have finished. |
-| A minute to finish once somebody has won | open | When first place crosses the line, a one-minute countdown starts, and the race ends for everybody when it runs out. |
 | Hearing the others | open | Other riders make no sound yet. |
 | Finding each other without addresses | open | Parties on the same network could be listed by themselves; over the internet it takes the official server. |
 | A username without a keyboard | open | Online Play asks for one, and a controller alone can't type it yet. |
@@ -67,6 +66,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| A minute to finish once somebody has won | From the first finish on, whoever is still riding has a minute (also against computer riders), then is out and shown as DNF. SSX 3 shows it with its own end-of-race countdown ("Time Left", or "Waiting for players" once you are through), as its online races had it. Every machine works out the end from the same finish time, so nothing more is sent. |
 | Predicted movement of other players | While word of another player is late, the guess of where they have got to keeps them as high above the snow as they were and stops them short of walls and solid things, instead of going on in a straight line. Tested on made-up ground; not yet seen over a bad connection. |
 | Event types | Race or Slopestyle, on any map, chosen in Event settings (by the host in a party). A slopestyle event goes by trick points: SSX 3 plays it as its own slopestyle, or as superpipe or big air on those courses, with the game's top three on the display and its results by score. Not yet: the game's time limit in slopestyle (checkpoints that add time), and computer riders scored nothing in a short superpipe run. |
 | Snow spray | The game's own wake, chunks, clouds, landings, snow on riders, stones and breath, in the colour of the ground they come from (within a few hundredths of the game's at eleven places on two courses), for every rider. Other players' are worked out from what is known of them, so they can differ a little from what those see themselves. Drops of it on the camera and sparks from rails are still missing. |

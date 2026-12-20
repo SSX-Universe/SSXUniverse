@@ -47,6 +47,7 @@ class Party {
 public:
   enum class Stage { Connecting, Lobby, Loading, Racing, Closed };
   static constexpr int kMostPlayers = 8;  // the host sends everybody to everybody: about 3 Mbit/s up with this many
+  static constexpr double kToFinish = 60.0;  // seconds for the others once somebody has finished
 
   // `compatibility`: two play together only when theirs are the same.
   static std::unique_ptr<Party> Host(std::unique_ptr<net::Transport> transport, std::string name, std::string compatibility);
@@ -90,7 +91,10 @@ public:
   void Finish(double time, u32 points);
   // Out of the race, back in the lobby. When it is the host, the race is over for all.
   void LeaveRace();
-  bool AllDone() const;  // everybody in it has finished or left
+  bool AllDone() const;  // everybody in it has finished, left or run out of time
+  // When the race is over for those still in it, by Clock: kToFinish after the first finish. Nothing before that.
+  std::optional<double> EndsAt() const;
+  bool Out(const PartyMember& m) const;  // didn't finish in time
   // Who is in front: those who finished by their times, then the others by how far they have to go. Who left comes last.
   std::vector<const PartyMember*> Standings() const;
 

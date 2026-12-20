@@ -1685,6 +1685,18 @@ void cOVStateHUD1P::onRender2D()
         break;
     }
     }
+    int endTimer = HUDWorld->Race.EndOfRaceTimer; // ONLINE: SSX Online's minute, in place of the AI's
+    if (endTimer > 0) {
+        int secs = static_cast<int>(endTimer * 0.016666668f);
+        int mins = secs / 60;
+        int rem = secs % 60;
+        cUILocaleInterface* locale = HUDWorld->UI.getLocaleInterface();
+        unsigned short* title = locale ? locale->getStringByHash(GetHashValue32(HUDWorld->Race.Rider.Finished ? "kT_OVRCMNWaitPlayer" : "kT_OVRCMNTimeLeft")) : 0;
+        if (title) {
+            renderText(mpFEFont, defs, kHUD_EndOfRaceTitle, title, 0, 0, 0);
+        }
+        renderTime(0, mins, rem, 0, 0, defs, kHUD_EndOfRaceTimer, 0, 0, 0, 0);
+    }
     if (!hideAll) {
         if (mRenderFlags & 4) {
             tARGB alert = kTimeExpiryWarningColour;

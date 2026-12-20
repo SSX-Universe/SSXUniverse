@@ -222,6 +222,8 @@ void cOVState_FINAL_STANDINGS::fillIn()
             } else {
                 text->setVisible(false); // ONLINE: nobody to win against
             }
+        } else if (results.MyOut) { // ONLINE: out of time, no medal
+            text->setUnicodeStringByID(GetHashValue32("kT_OVRHELPSorryLose"));
         } else if (results.MyPlace == 1) {
             text->setUnicodeStringByID(GetHashValue32("kT_OVRCongratulationsGold"));
         } else if (results.MyPlace == 2) {

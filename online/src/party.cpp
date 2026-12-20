@@ -428,7 +428,23 @@ void Party::LeaveRace() {
 }
 
 bool Party::AllDone() const {
-  return std::all_of(members_.begin(), members_.end(), [](const PartyMember& m) { return !m.races || !m.here || m.time; });
+  return std::all_of(members_.begin(), members_.end(), [&](const PartyMember& m) { return !m.races || !m.here || m.time || Out(m); });
+}
+
+std::optional<double> Party::EndsAt() const {
+  std::optional<double> first;
+  for (const PartyMember& m : members_) {
+    if (m.races && m.time && (!first || *m.time < *first)) first = m.time;
+  }
+  for (const PartyMember& m : gone_) {
+    if (m.time && (!first || *m.time < *first)) first = m.time;
+  }
+  return first ? std::optional(*first + kToFinish) : std::nullopt;
+}
+
+bool Party::Out(const PartyMember& m) const {
+  const std::optional<double> ends = EndsAt(), now = Clock();
+  return m.races && m.here && !m.time && ends && now && *now >= *ends;
 }
 
 std::vector<const PartyMember*> Party::Standings() const {

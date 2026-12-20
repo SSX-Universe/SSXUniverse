@@ -188,6 +188,11 @@ SSX_TEST(PartiesChooseStartAndRaceTogether) {
   t.Run(0.5);
   CHECK(host.Standings()[0]->id == a.Me() && host.Standings()[0]->time && std::abs(*host.Standings()[0]->time - 61.234) < 1e-9);
   CHECK(host.Standings()[0]->points == 4200);
+  // The others have a minute from then, by the race's clock, and are out after it.
+  CHECK(host.EndsAt() && b.EndsAt() && std::abs(*host.EndsAt() - (61.234 + Party::kToFinish)) < 1e-6);
+  CHECK(!host.AllDone() && !host.Out(*host.Find(b.Me())));
+  t.Run(*host.EndsAt() - *host.Clock() + 0.5);
+  CHECK(host.Out(*host.Find(b.Me())) && host.Out(*host.Find(host.Me())) && !host.Out(*host.Find(a.Me())) && host.AllDone() && b.AllDone());
 
   // One goes back to the lobby, then the host ends it for all and starts again.
   b.LeaveRace();

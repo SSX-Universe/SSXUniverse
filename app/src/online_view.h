@@ -133,8 +133,11 @@ private:
     std::optional<double> time;  // at the finish
     float left = 0.0f;           // metres to it
     u32 points = 0;
+    bool out = false;            // didn't finish in time
   };
-  std::vector<Placed> Standings() const;  // the first first; of those who race against each other
+  std::vector<Placed> Standings() const;
+  // When the race is over for who is still in it, by the race's clock: a minute after the first finish.
+  std::optional<double> EndsAt() const;  // the first first; of those who race against each other
   std::pair<online::Vec3, online::Vec3> StartOf(size_t place, size_t count) const;
   online::Party* party_;
   online::EventRules rules_;

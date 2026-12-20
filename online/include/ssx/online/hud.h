@@ -36,6 +36,7 @@ struct HudPlaced {
   bool me = false, here = true;  // whether they are still in the race
   std::optional<double> time;    // at the finish, in seconds
   u32 points = 0;                // so far, or at the finish
+  bool out = false;              // didn't finish in time
 };
 
 // What a menu of the display's is told to do, and what was chosen on it.
@@ -51,6 +52,7 @@ struct HudView {
   double clock = 0.0;    // seconds since the start, below zero before it; goes on after the finish
   double time = 0.0;     // the rider's, which stops at the finish
   double best = 0.0;     // and the best so far, 0 for none
+  double endsIn = -1.0;  // seconds until the race is over for who is still in it, once somebody has finished; below zero before
   bool bestNow = false;  // whether this one beat an earlier one
   float distance = 0.0f, length = 0.0f;  // how far down the course they are, and how far that goes, in metres
   float speed = 0.0f;                    // m/s
