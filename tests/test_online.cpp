@@ -13,6 +13,7 @@
 #include "ssx/online/content.h"
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/free_camera.h"
+#include "ssx/online/rider_wire.h"
 #include "ssx/online/sounds.h"
 #include "ssx/online/style.h"
 #include "ssx/platform/file.h"
@@ -796,6 +797,32 @@ std::vector<GroundPatch> Slope(int along, int across, float fall) {
     }
   }
   return patches;
+}
+
+// While word of somebody is late, the guess of where they have got to follows the snow and stops at what is solid.
+SSX_TEST(LateRidersAreGuessedAlongTheGround) {
+  std::vector<GroundPatch> patches = Slope(4, 3, 0.5f);  // falls 0.5 m a metre along x
+  GroundPatch wall;
+  wall.c[11] = {0, 0, 200};
+  wall.c[14] = {0, 90, 0};
+  wall.c[15] = {80, 0, -100};
+  patches.push_back(wall);  // across the way at x = 80
+  const Ground ground(patches);
+  const auto guess = [&](float x, const Ground* on) {
+    RemoteRider r;
+    RiderState s;
+    s.board.offset = {x, 45, -x * 0.5f};
+    s.velocity = {20, 0, 0};  // along, not down: the snow has to take them down
+    r.Add(0.0, 0.0, s);
+    (void)r.At(0.0, on);
+    return r.At(0.5, on)->board.offset;  // half a second without word
+  };
+  const Vec3 straight = guess(20, nullptr), along = guess(20, &ground);
+  CHECK(straight.x > 25.0f && std::abs(straight.z + 10.0f) < 0.01f);
+  CHECK(std::abs(along.x - straight.x) < 0.01f && std::abs(along.z + along.x * 0.5f) < 0.1f);
+  const Vec3 walled = guess(77, &ground);
+  CHECK(walled.x < 80.0f && walled.x > 77.0f);
+  CHECK(guess(77, nullptr).x > 80.0f);
 }
 
 SSX_TEST(GroundIsMetWhereItIs) {

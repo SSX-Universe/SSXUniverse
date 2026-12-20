@@ -79,7 +79,7 @@ public:
   // After a step, with the race's time at it. Sent only as often as it is worth it.
   void SendRider(const RiderState& rider, double clock, float left);
   // Somebody else's, to be drawn now. Null when nothing is known of them.
-  const RiderState* RiderOf(net::PlayerId id);
+  const RiderState* RiderOf(net::PlayerId id, const Ground* ground = nullptr);  // `ground`: what they ride on, for what is guessed
   // What one of this machine's riders did to somebody else's (online::Blow), and what was done to this one's.
   struct TakenBlow {
     net::PlayerId from = net::kNobody;

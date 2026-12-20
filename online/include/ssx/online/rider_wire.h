@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ssx/online/ground.h"
 #include "ssx/online/style.h"
 
 #include <span>
@@ -17,12 +18,13 @@ bool ReadRider(std::span<const u8> data, RiderState& out);
 
 // Somebody else's rider, from what arrives of them now and then: how they moved is taken from a little in the past, between
 // two things that are known, and where they are from there on the way they went. How far in the past follows the connection.
+// What is guessed of them follows the snow and stops at what is solid, given the ground they ride on.
 class RemoteRider {
 public:
   // `clock` is the sender's time in the race at that state, `now` this machine's as it came.
   void Add(double clock, double now, RiderState state);
-  // As they are at `now`. Null before anything came.
-  const RiderState* At(double now);
+  // As they are at `now`. Null before anything came. `ground` may be null: then guesses go straight on.
+  const RiderState* At(double now, const Ground* ground = nullptr);
   double Delay() const { return delay_; }
 
 private:

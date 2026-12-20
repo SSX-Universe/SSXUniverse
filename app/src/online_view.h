@@ -126,7 +126,7 @@ private:
     online::RiderState before, shown;
     bool Computer() const { return id == net::kNobody; }
   };
-  const online::RiderState* Seen(const Other& other) const { return other.Computer() ? &other.shown : party_->RiderOf(other.id); }
+  const online::RiderState* Seen(const Other& other) const { return other.Computer() ? &other.shown : party_->RiderOf(other.id, &ground_); }
   struct Placed {
     std::string name;
     bool me = false, here = true;

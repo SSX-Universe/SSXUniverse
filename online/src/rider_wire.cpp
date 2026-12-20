@@ -172,6 +172,30 @@ void Move(RiderState& rider, Vec3 by) {
   rider.pressing.right = rider.pressing.right + by;
 }
 
+// How far somebody gets going `by` from where they are, as far as the ground lets them: along the snow if they ride on it,
+// as far above it as they are now, and no further than what stands in the way.
+Vec3 Guessed(const RiderState& rider, Vec3 by, const Ground* ground) {
+  constexpr float kChest = 0.9f, kAbove = 2.0f, kBelow = 4.0f, kKeptOff = 0.3f, kWall = 0.5f;  // m, and the steepest still ridden
+  if (!ground || !(Length(by) > 1e-3f)) return by;
+  const Vec3 up{0, 0, 1}, from = rider.board.offset;
+  Vec3 to = from + by;
+  if (!rider.inAir && !rider.onRail) {
+    const auto under = [&](Vec3 at, GroundHit& hit) { return ground->Nearest(at + up * kAbove, at - up * kBelow, kAbove / (kAbove + kBelow), hit); };
+    GroundHit here, there;
+    if (under(from, here) && under(to, there) && there.normal.z >= kWall) to.z = from.z + there.place.z - here.place.z;
+  }
+  std::vector<GroundHit> hits;
+  ground->Hits(from + up * kChest, to + up * kChest, hits);
+  ground->HitsThings(from + up * kChest, to + up * kChest, hits);
+  const Vec3 way = to - from;
+  float stop = 1.0f;
+  for (const GroundHit& hit : hits) {
+    if (hit.normal.z < kWall && Dot(hit.normal, way) < 0.0f) stop = std::min(stop, hit.along);
+  }
+  if (stop < 1.0f) to = from + way * std::max(stop - kKeptOff / std::max(Length(way), kKeptOff), 0.0f);
+  return to - from;
+}
+
 }  // namespace
 
 void RemoteRider::Add(double clock, double now, RiderState state) {
@@ -184,7 +208,7 @@ void RemoteRider::Add(double clock, double now, RiderState state) {
   if (known_.size() > kMostKnown) known_.erase(known_.begin());
 }
 
-const RiderState* RemoteRider::At(double now) {
+const RiderState* RemoteRider::At(double now, const Ground* ground) {
   constexpr double kLeast = 0.03, kMost = 0.5, kCarriedOn = 0.25;  // seconds
   if (known_.empty()) return nullptr;
   // One and a half sendings behind the latest: one may get lost before there is nothing to show. Changed a little at a
@@ -203,7 +227,7 @@ const RiderState* RemoteRider::At(double now) {
     known_.erase(known_.begin(), known_.begin() + static_cast<std::ptrdiff_t>(next - 1));
   } else {
     shown_ = known_.back().state;
-    Move(shown_, shown_.velocity * static_cast<float>(std::min(at - known_.back().clock, kCarriedOn)));
+    Move(shown_, Guessed(shown_, shown_.velocity * static_cast<float>(std::min(at - known_.back().clock, kCarriedOn)), ground));
     shown_.pressing.on = false;
   }
   // On from there to where they have got to since, going on as they went: two who ride side by side have to see each other
@@ -213,7 +237,7 @@ const RiderState* RemoteRider::At(double now) {
   const bool moved = Length(shown_.board.offset - lastAt_) > 20.0f;  // put somewhere else
   lastAt_ = shown_.board.offset;
   lead_ = passed >= 0.1 || moved ? wantedLead : lead_ + (wantedLead - lead_) * static_cast<float>(std::min(passed / kTakesUp, 1.0));
-  Move(shown_, lead_);
+  Move(shown_, Guessed(shown_, lead_, ground));
   return &shown_;
 }
 

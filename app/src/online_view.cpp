@@ -384,7 +384,7 @@ void OnlineView::Ride(float dt) {
       in.phase = other.race ? other.race->Phase() : phase;
       in.waits = input.waits;
       if (other.Computer()) other.before = riders_->State(i + 1);
-      else riders_->Place(i + 1, party_->RiderOf(other.id));
+      else riders_->Place(i + 1, party_->RiderOf(other.id, &ground_));
     }
     const auto numberOf = [&](net::PlayerId id) { return static_cast<size_t>(std::find_if(others_.begin(), others_.end(), [&](const Other& o) { return o.id == id; }) - others_.begin()) + 1; };
     if (party_) {
@@ -595,7 +595,7 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
   const float away = size.y * 0.5f / std::tan(view.fieldOfView * 0.5f);  // pixels for a metre a metre off
   for (const Other& other : others_) {
     constexpr float kOverHead = 0.45f, kTall = 1.8f, kFar = 150.0f;  // m
-    const online::RiderState* r = party_->RiderOf(other.id);
+    const online::RiderState* r = party_->RiderOf(other.id, &ground_);
     if (!r) continue;
     // Over whatever of them is highest, crouched or upside down.
     online::Vec3 top = r->board.offset + online::Vec3{0, 0, kTall};
