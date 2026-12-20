@@ -119,19 +119,60 @@ struct TextureList {
   }
 };
 
+// The pictures the game's effects are drawn with, by their short names. One is added to the course when first needed.
+class EffectTextures {
+public:
+  explicit EffectTextures(const std::string& filesDir) : filesDir_(filesDir) {}
+
+  i32 Find(std::string_view name, Course& course) {
+    if (const auto known = index_.find(std::string(name)); known != index_.end()) return known->second;
+    if (shapes_.empty()) Load();
+    i32 at = -1;
+    if (const common::ShapeImage* shape = common::FindShape(shapes_, name); shape && !shape->image.Empty()) {
+      at = static_cast<i32>(course.textures.size());
+      course.textures.push_back(shape->image);
+      if (shape->storedAlpha) WidenAlpha(course.textures.back());
+    }
+    index_.emplace(name, at);
+    return at;
+  }
+
+private:
+  void Load() {
+    for (const char* file : {"DATA/TEXTURES/PARTICLE.SSH", "DATA/TEXTURES/EFFECTS.SSH"}) {
+      std::vector<u8> bytes;
+      std::vector<common::ShapeImage> shapes;
+      if (!platform::ReadFile(platform::JoinPath(filesDir_, file), bytes) || !common::ReadShapeFile(bytes, shapes)) continue;
+      for (common::ShapeImage& s : shapes) shapes_.push_back(std::move(s));
+    }
+    if (shapes_.empty()) shapes_.emplace_back();  // none: don't look again
+  }
+
+  const std::string& filesDir_;
+  std::vector<common::ShapeImage> shapes_;
+  std::unordered_map<std::string, i32> index_;
+};
+
 // --- The surface ---
 
 // A bicubic patch as a grid of triangles, finer than the console's closest level (7 steps a side). Every patch has the
 // same number of steps, so neighbours meet without gaps.
 constexpr u32 kPatchSteps = 12;
 
-void AddPatch(const std::vector<u8>& data, const TextureList& textures, const TextureList& lightMaps, Course& course) {
+void AddPatch(const std::vector<u8>& data, const TextureList& textures, const TextureList& lightMaps, i32 glint, Course& course) {
   const Bytes d(data);
-  if (d.Size() < 0x1A4) return;
+  if (d.Size() < 0x1A8) return;
   CourseMaterial material;
   material.texture = textures.Find(d.I16(0x1A0));
   material.lightMap = lightMaps.Find(d.I16(0x1A2));
-  SetClamp(d.U32(0xC), material);
+  const u32 flags = d.U32(0xC);
+  SetClamp(flags, material);
+  if ((flags & 0x600000) != 0) {
+    const i32 own = textures.Find(d.I16(0x1A4));
+    material.reflection = own >= 0 ? own : glint;
+    material.reflects = material.reflection >= 0 ? online::CourseReflection::Ground : online::CourseReflection::None;
+    material.reflectsByAlpha = (flags & 0x400000) != 0;
+  }
 
   const Vec2 lightStart(d.F32(0x10), d.F32(0x14)), lightSize(d.F32(0x18), d.F32(0x1C));
   std::array<Vec2, 4> uv;
@@ -144,8 +185,9 @@ void AddPatch(const std::vector<u8>& data, const TextureList& textures, const Te
   const u32 firstIndex = static_cast<u32>(mesh.indices.size());
   for (u32 i = 0; i <= kPatchSteps; ++i) {
     const float u = static_cast<float>(i) / kPatchSteps;
-    std::array<Vec3, 4> partial;
+    std::array<Vec3, 4> partial, slope;
     for (size_t k = 0; k < 4; ++k) {
+      slope[k] = rows[4 * k] * (3.0f * u * u) + rows[4 * k + 1] * (2.0f * u) + rows[4 * k + 2];
       partial[k] = rows[4 * k] * (u * u * u) + rows[4 * k + 1] * (u * u) + rows[4 * k + 2] * u + rows[4 * k + 3];
     }
     const Vec2 left = uv[0] + (uv[2] - uv[0]) * u, right = uv[1] + (uv[3] - uv[1]) * u;
@@ -153,6 +195,9 @@ void AddPatch(const std::vector<u8>& data, const TextureList& textures, const Te
       const float v = static_cast<float>(j) / kPatchSteps;
       CourseVertex vertex;
       vertex.position = (partial[0] * (v * v * v) + partial[1] * (v * v) + partial[2] * v + partial[3]) * kMetres;
+      const Vec3 alongU = slope[0] * (v * v * v) + slope[1] * (v * v) + slope[2] * v + slope[3];
+      const Vec3 alongV = partial[0] * (3.0f * v * v) + partial[1] * (2.0f * v) + partial[2];
+      SetNormal(vertex, Cross(alongV, alongU));
       vertex.uv = left + (right - left) * v;
       vertex.lightUv = Vec2(lightStart.x + lightSize.x * u, lightStart.y + lightSize.y * v);
       mesh.vertices.push_back(vertex);
@@ -175,6 +220,7 @@ struct Batch {
   struct Point {
     Vec3 position;  // -1 to 1, in the model's scale
     Vec2 uv;
+    Vec3 normal{0, 0, 1};
     u32 colour = 0x8000 | 16 | 16 << 5 | 16 << 10;  // 5-5-5-1, 16 for 1.0
   };
   std::vector<Point> points;
@@ -187,6 +233,14 @@ struct Batch {
 class PacketReader {
 public:
   std::vector<Batch> batches;
+
+  // Normals that are sent apart from their batch.
+  void ReadNormals(const Bytes& d, size_t at, size_t size, size_t batch) {
+    if (batch >= batches.size()) return;
+    normalsFor_ = &batches[batch];
+    Read(d, at, size);
+    normalsFor_ = nullptr;
+  }
 
   void Read(const Bytes& d, size_t at, size_t size) {
     const size_t end = at + size;
@@ -216,6 +270,16 @@ public:
 
 private:
   void Unpack(const Bytes& d, size_t at, u32 parts, u32 width, u32 count) {
+    const auto vectors = [&](std::vector<Batch::Point>& points, Vec3 Batch::Point::* to) {
+      for (size_t i = 0; i < std::min<size_t>(count, points.size()); ++i) {
+        const auto part = [&](size_t k) { return static_cast<float>(d.I16(at + i * 6 + k * 2)) / 32767.0f; };
+        points[i].*to = {part(0), part(1), part(2)};
+      }
+    };
+    if (normalsFor_) {
+      if (parts == 3 && width == 1) vectors(normalsFor_->points, &Batch::Point::normal);
+      return;
+    }
     if (parts == 4 && width == 0) {  // the header
       batches.emplace_back();
       const u32 points = d.U32(at + 24);
@@ -232,17 +296,15 @@ private:
       for (size_t i = 0; i < n; ++i) {
         b.points[i].uv = Vec2(static_cast<float>(d.I16(at + i * 4)) / 4096.0f, static_cast<float>(d.I16(at + i * 4 + 2)) / 4096.0f);
       }
-    } else if (parts == 3 && width == 1 && !hasPositions_) {  // a second block would be normals, for reflections
-      for (size_t i = 0; i < n; ++i) {
-        const auto part = [&](size_t k) { return static_cast<float>(d.I16(at + i * 6 + k * 2)) / 32767.0f; };
-        b.points[i].position = {part(0), part(1), part(2)};
-      }
+    } else if (parts == 3 && width == 1) {
+      vectors(b.points, hasPositions_ ? &Batch::Point::normal : &Batch::Point::position);
       hasPositions_ = true;
     } else if (parts == 4 && width == 3) {
       for (size_t i = 0; i < n; ++i) b.points[i].colour = d.U16(at + i * 2);
     }
   }
   bool hasPositions_ = false;
+  Batch* normalsFor_ = nullptr;
 };
 
 // The packets one standing model draws a material with. The chain is a list of references: the first of each pair is
@@ -265,21 +327,32 @@ std::vector<Batch> ReadChain(const Bytes& model, size_t modelPackets, const Byte
     read(model, modelPackets);
     read(instance, instancePackets);
     if (!reflects) continue;
-    if (tagKind(at + 16) != kReference) break;  // the normals, then the end
-    read(model, modelPackets);                  // the pair's other half, then both halves' normals
+    const auto normals = [&](size_t batch) {
+      const size_t size = size_t{instance.U16(at)} * 16, address = modelPackets + (instance.U32(at + 4) & 0x7FFFFFFF);
+      if (model.Has(address, size)) reader.ReadNormals(model, address, size, batch);
+      at += 16;
+    };
+    if (tagKind(at + 16) != kReference) {  // only its normals are left
+      normals(reader.batches.size() - 1);
+      break;
+    }
+    const size_t first = reader.batches.size() - 1;
+    read(model, modelPackets);  // the pair's other half, then both halves' normals
     read(instance, instancePackets);
-    at += 32;
+    normals(first);
+    normals(reader.batches.size() - 1);
   }
   return std::move(reader.batches);
 }
 
 struct MaterialRecord {
   i32 texture = -1;
+  i32 reflection = -1;
   u32 flags = 0;
 };
 
 // What a material's flags ask for, as the game's renderer reads them (RenderModel).
-CourseMaterial ModelMaterial(const MaterialRecord& record, bool blended, bool glows, const TextureList& textures) {
+CourseMaterial ModelMaterial(const MaterialRecord& record, bool blended, bool glows, bool shiny, const TextureList& textures) {
   constexpr float kOneAlpha = 128.0f;
   CourseMaterial m;
   m.texture = textures.Find(record.texture);
@@ -296,6 +369,11 @@ CourseMaterial ModelMaterial(const MaterialRecord& record, bool blended, bool gl
     m.alphaCutoff = 0x5C / kOneAlpha;
   } else if (kind == 0x200000) {
     m.alphaCutoff = 0x14 / kOneAlpha;
+  }
+  if (shiny && (kind == 0x200000 || kind == 0x600000)) {
+    m.reflection = textures.Find(record.reflection);
+    m.reflects = m.reflection >= 0 ? online::CourseReflection::Around : online::CourseReflection::None;
+    m.reflectsByAlpha = kind == 0x600000;
   }
   return m;
 }
@@ -424,7 +502,7 @@ private:
     const size_t instancePackets = d.U32(0x98);
     const u32 meshCount = model.U32(0x4);
     const size_t hierarchy = model.U32(0x8), materialBlock = model.U32(0xC), modelPackets = model.U32(0x24);
-    const bool glows = (model.U32(0x10) & 8) != 0;
+    const bool glows = (model.U32(0x10) & 8) != 0, shiny = (model.U32(0x10) & 2) != 0;
     const float animationTime = model.F32(0x14);
     const Vec3 scale = model.V3(0x18);
     if (meshCount > kMaxMeshes || !model.Has(hierarchy, size_t{meshCount} * 16)) return;
@@ -468,7 +546,7 @@ private:
         AddTriangles(ReadChain(model, modelPackets, d, instancePackets, model.U32(context + 4)), scale * (size * kMetres), bones[i].place, mesh);
         const u32 count = static_cast<u32>(mesh.indices.size()) - firstIndex;
         if (count == 0) continue;
-        CourseMaterial material = ModelMaterial(record->second, (model.U16(context + 2) & 8) != 0, glows, textures_);
+        CourseMaterial material = ModelMaterial(record->second, (model.U16(context + 2) & 8) != 0, glows, shiny, textures_);
         if (scroll) material.scroll = *scroll;
         if (Cheers(calls, i, c)) {
           material.blend = CourseBlend::Cutout;
@@ -496,6 +574,7 @@ private:
         CourseVertex v;
         v.position = place.Point({p.position.x * scale.x, p.position.y * scale.y, p.position.z * scale.z});
         v.uv = p.uv;
+        SetNormal(v, place.Direction(p.normal));
         BakedColour(p.colour, v.colour);
         mesh.vertices.push_back(v);
       }
@@ -558,7 +637,7 @@ private:
     if (record == records_.materials.end()) return;
 
     online::CourseCloth cloth;
-    CourseMaterial material = ModelMaterial(record->second, true, false, textures_);
+    CourseMaterial material = ModelMaterial(record->second, true, false, false, textures_);
     material.alphaCutoff = 0.0f;
     cloth.material = MaterialIndex(course_, material);
     cloth.place = stands;
@@ -839,7 +918,7 @@ private:
       const Bytes d(r.data);
       if (r.type == WorldResourceType::Shape) textures.Add(r, false, out.textures);
       else if (r.type == WorldResourceType::LightMap) lightMaps.Add(r, true, out.lightMaps);
-      else if (r.type == WorldResourceType::Material) records.materials[r.id] = {d.I16(0), d.U32(0xC)};
+      else if (r.type == WorldResourceType::Material) records.materials[r.id] = {d.I16(0), d.I16(2), d.U32(0xC)};
       else if (r.type == WorldResourceType::Model) records.models[r.id] = &r.data;
       else if (r.type == WorldResourceType::Spline) {
         online::CoursePath path;
@@ -852,9 +931,11 @@ private:
     }
     if (!sky) records.crowd = ReadCrowd(out);
 
+    EffectTextures effects(filesDir_);
+    const i32 glint = sky ? -1 : effects.Find("spec", out);
     InstanceReader instances(records, textures, out);
     for (const WorldResource& r : resources) {
-      if (r.type == WorldResourceType::Patch && !sky) AddPatch(r.data, textures, lightMaps, out);
+      if (r.type == WorldResourceType::Patch && !sky) AddPatch(r.data, textures, lightMaps, glint, out);
       if (r.type == WorldResourceType::Instance) instances.NoteCarried(r.id);
     }
     for (const bool carried : {false, true}) {

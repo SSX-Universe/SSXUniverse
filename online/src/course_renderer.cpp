@@ -14,7 +14,8 @@ SSX_DECLARE_SHADER(course)
 namespace ssx::online {
 namespace {
 
-constexpr float kNear = 0.2f;        // m
+constexpr float kNear = 0.2f;          // m
+constexpr float kGroundTurn = -0.05f;  // radians a metre: how fast what the ground mirrors slides by
 
 struct VertexUniforms {
   float clipRows[4][4];
@@ -31,12 +32,17 @@ struct FrameUniforms {
   float fogInverseRange;
   float fogAlways;
   float unused = 0.0f;
+  float eye[3];
+  float unused1 = 0.0f;
+  float groundTurn[4];
 };
 struct MaterialUniforms {
   float alphaCutoff;
   float lit;
   float addsLight;
-  float unused = 0.0f;
+  float reflects;
+  float reflectsByAlpha;
+  float unused[3] = {};
 };
 
 // World to clip space for a view. Depth is reversed (1 near, 0 endlessly far): a float depth buffer then tells
@@ -116,7 +122,7 @@ bool CourseRenderer::Init() {
   picture_ = std::make_unique<Picture>(device_);
   if (!picture_->Init()) return false;
   if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_VERTEX(course), 0, 2, vertexShader_)) return false;
-  if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_FRAGMENT(course), 2, 2, fragmentShader_)) return false;
+  if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_FRAGMENT(course), 3, 2, fragmentShader_)) return false;
 
   rhi::GraphicsPipelineDesc desc;
   desc.vertexShader = vertexShader_;
@@ -127,6 +133,7 @@ bool CourseRenderer::Init() {
       {.location = 1, .format = rhi::VertexFormat::Float2, .offset = offsetof(CourseVertex, uv)},
       {.location = 2, .format = rhi::VertexFormat::Float2, .offset = offsetof(CourseVertex, lightUv)},
       {.location = 3, .format = rhi::VertexFormat::UByte4_Unorm, .offset = offsetof(CourseVertex, colour)},
+      {.location = 4, .format = rhi::VertexFormat::UByte4_Unorm, .offset = offsetof(CourseVertex, normal)},
   };
   desc.colorFormat = Picture::kFormat;
   desc.depthFormat = rhi::Format::D32_Float;
@@ -365,12 +372,15 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
       const CourseFlipbook& book = flipbooks_[static_cast<size_t>(m.flipbook)];
       texture = book.textures[static_cast<size_t>(std::fmod(time_ * book.perSecond, static_cast<double>(book.textures.size())))];
     }
-    const rhi::TextureSamplerBinding bindings[2] = {
+    const bool reflects = m.reflects != CourseReflection::None && m.reflection >= 0;
+    const rhi::TextureSamplerBinding bindings[3] = {
         {texture >= 0 ? textures_[static_cast<size_t>(texture)].handle : white_, samplers_[(m.clampU ? 1 : 0) | (m.clampV ? 2 : 0)]},
         {m.lightMap >= 0 ? lightMaps_[static_cast<size_t>(m.lightMap)] : noLight_, lightSampler_},
+        {reflects ? textures_[static_cast<size_t>(m.reflection)].handle : white_, samplers_[3]},
     };
-    cl.SetFragmentSamplers(0, bindings, 2);
-    const MaterialUniforms u{m.alphaCutoff, m.lightMap >= 0 ? 1.0f : 0.0f, m.blend == CourseBlend::Add ? 1.0f : 0.0f};
+    cl.SetFragmentSamplers(0, bindings, 3);
+    const MaterialUniforms u{m.alphaCutoff, m.lightMap >= 0 ? 1.0f : 0.0f, m.blend == CourseBlend::Add ? 1.0f : 0.0f,
+                             reflects ? static_cast<float>(m.reflects) : 0.0f, m.reflectsByAlpha ? 1.0f : 0.0f};
     cl.PushFragmentUniforms(1, &u, sizeof(u));
     cl.DrawIndexed(d.indexCount, d.firstIndex, 0);
   }
@@ -390,7 +400,10 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
     const float aspect = area.w / area.h;
     const float inverseNear = 1.0f / fog_.nearDistance;
     FrameUniforms frame{{fog_.colour.x, fog_.colour.y, fog_.colour.z}, fog_.density, inverseNear,
-                        1.0f / (inverseNear - 1.0f / fog_.farDistance), 1.0f};
+                        1.0f / (inverseNear - 1.0f / fog_.farDistance), 1.0f, 0.0f,
+                        {view.position.x, view.position.y, view.position.z}, 0.0f,
+                        {std::sin(view.position.y * kGroundTurn), std::cos(view.position.y * kGroundTurn),
+                         std::sin(view.position.x * kGroundTurn), std::cos(view.position.x * kGroundTurn)}};
     const auto drawMesh = [&](const Mesh& mesh, bool sky) {
       const VertexUniforms clip = ClipRows(view, aspect, sky);
       frame.fogAlways = sky ? 1.0f : 0.0f;

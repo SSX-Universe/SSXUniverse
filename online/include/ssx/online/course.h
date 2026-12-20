@@ -25,13 +25,23 @@ struct CourseVertex {
   Vec2 uv;
   Vec2 lightUv;                                             // in the material's light map
   u8 colour[4] = {kLightOne, kLightOne, kLightOne, kLightOne};  // r, g, b, a: baked light, kLightOne = 1.0
+  u8 normal[4] = {128, 128, 255, 0};  // 0 to 255 for -1 to 1; only for surfaces that reflect
 };
+
+void SetNormal(CourseVertex& vertex, Vec3 normal);
 
 enum class CourseBlend : u8 {
   Opaque,
   Cutout,  // blended at its edges, but still hides what is behind it (fences, branches)
   Alpha,   // over what is behind it
   Add,     // light on top of what is behind it
+};
+
+// What a shiny surface mirrors: a picture of the surroundings, added to the surface's own.
+enum class CourseReflection : u8 {
+  None,
+  Around,  // as a sphere would show it, by which way the surface is turned from the eye
+  Ground,  // the same but fixed to the ground, sliding a little as the eye passes over
 };
 
 struct CourseMaterial {
@@ -43,6 +53,9 @@ struct CourseMaterial {
   bool clampU = false;
   bool clampV = false;
   float alphaCutoff = 0.0f;  // what is less opaque than this isn't drawn at all
+  CourseReflection reflects = CourseReflection::None;
+  bool reflectsByAlpha = false;  // only where the texture is opaque, and as much; otherwise all over
+  i32 reflection = -1;           // the picture, in Course::textures
   CourseScroll scroll;
   i32 flipbook = -1;         // in Course::flipbooks, in place of `texture`
   friend bool operator==(const CourseMaterial&, const CourseMaterial&) = default;

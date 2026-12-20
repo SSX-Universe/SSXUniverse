@@ -64,6 +64,7 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.world.parts[0].indexCount = 4; }));
   CHECK(broken([](Course& c) { c.sky.indices[2] = 3; }));
   CHECK(broken([](Course& c) { c.fog = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
+  CHECK(broken([](Course& c) { c.materials[0].reflection = 1; }));
   CHECK(broken([](Course& c) { c.materials[0].flipbook = 0; }));
   CHECK(broken([](Course& c) { c.flipbooks = {{}}; }));
   CHECK(broken([](Course& c) { c.world.parts[0].motion = 0; }));
@@ -186,6 +187,8 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   course.tint = {.values = {{.add = {0, 0, 0.1f}}}, .width = 1, .height = 1, .cells = {0}};
   course.flipbooks = {{.textures = {0}, .perSecond = 10}};
   course.materials[0].flipbook = 0;
+  course.materials[0].reflection = 0;
+  course.materials[0].reflects = CourseReflection::Around;
   course.motions = {{.base = {.offset = {1, 2, 3}}}};
   course.world.parts[0].motion = 0;
   course.cloths = {{}, {}};

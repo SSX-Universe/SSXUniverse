@@ -12,7 +12,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Status | Notes |
 | --- | --- | --- |
 | Objects riders set off | open | What a script does when a rider touches something, such as breaking glass or falling ice. Comes with riding and the event types. |
-| Reflections on ice and shiny objects | in progress | |
 | Light halos | in progress | |
 | Fog clouds, falling snow and other particles | in progress | |
 
@@ -54,6 +53,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | SSX 3's 17 coded courses load and draw | SSX Online > Single Event, pick a map, Start. Only to fly around so far. Compared with the game by eye on Snow Jam's start only; flying with a real controller or mouse not tried. |
 | Screen tint and glow | Both come from the course's painted areas, as the haze does, and fade from one area to the next at the game's speed. |
 | Animated textures, moving objects | Sliding textures, moving crowds, searchlights, cable cars and vehicles on their paths, flags and banners in the wind. The course's own scripts say what does what. Seen working on a few courses; not every object was looked at. |
+| Reflections on ice and shiny objects | Seen on the Intimidator's tubes and on Gravitude's and Much-2-Much's ice. Not compared side by side with the game. |
 | Faint seam low in the sky | It is in the game's own pictures: where two of them meet on Snow Jam they differ by a few shades. Nothing to fix in the drawing, so it stays. |
 
 ## Done

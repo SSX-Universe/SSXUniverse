@@ -19,6 +19,12 @@ bool ValidAreas(const CourseAreas<T>& areas) {
 
 }  // namespace
 
+void SetNormal(CourseVertex& vertex, Vec3 normal) {
+  const Vec3 n = Normalised(normal);
+  const float parts[3] = {n.x, n.y, n.z};
+  for (int i = 0; i < 3; ++i) vertex.normal[i] = static_cast<u8>(std::clamp(parts[i] * 127.5f + 128.0f, 0.0f, 255.0f));
+}
+
 bool ValidCourse(const Course& course, std::string* error) {
   const auto fail = [&](std::string why) {
     if (error) *error = std::move(why);
@@ -27,6 +33,7 @@ bool ValidCourse(const Course& course, std::string* error) {
   const auto inList = [](i32 index, size_t count) { return index < 0 || static_cast<size_t>(index) < count; };
   for (const CourseMaterial& m : course.materials) {
     if (!inList(m.texture, course.textures.size())) return fail("a material's texture is missing");
+    if (!inList(m.reflection, course.textures.size())) return fail("a material's reflection is missing");
     if (!inList(m.lightMap, course.lightMaps.size())) return fail("a material's light map is missing");
     if (!inList(m.flipbook, course.flipbooks.size())) return fail("a material's flipbook is missing");
   }
