@@ -1041,6 +1041,58 @@ std::vector<u8> TestFont() {
   return f.bytes;
 }
 
+// A program with nothing in it but tables, each at its place in memory.
+std::vector<u8> TestElf(const std::vector<std::pair<u32, std::vector<u8>>>& tables) {
+  Blob elf(0x40 + 32 * tables.size());
+  elf.U32(0, 0x464C457F);
+  elf.U32(28, 0x40);
+  elf.U16(42, 32);
+  elf.U16(44, static_cast<u32>(tables.size()));
+  for (size_t i = 0; i < tables.size(); ++i) {
+    const size_t head = 0x40 + i * 32;
+    elf.U32(head + 4, static_cast<u32>(elf.bytes.size()));
+    elf.U32(head + 8, tables[i].first);
+    elf.U32(head + 16, static_cast<u32>(tables[i].second.size()));
+    elf.Add(tables[i].second);
+  }
+  return elf.bytes;
+}
+// What the game's program is read for: which of the 472 animations each thing a rider does may use. Here each has its own,
+// which gives riding straight on the one above.
+std::vector<u8> TestProgram() {
+  Blob table;
+  for (u32 i = 0; i < 472; ++i) table.U32(i * 4, std::min(i, 436u));
+  return TestElf({{0x489D60, table.bytes}});
+}
+
+// Where things go on the race display: each element in a place of its own, and the few a test looks for.
+std::vector<u8> TestPlaces() {
+  struct Place {
+    int x, y, w, h;
+    float scale;
+    int sideX, sideY, layer;
+  };
+  const auto put = [](Blob& b, size_t at, const Place& p, float shade) {
+    b.U16(at, static_cast<u32>(p.x)), b.U16(at + 2, static_cast<u32>(p.y)), b.U16(at + 4, static_cast<u32>(p.w)), b.U16(at + 6, static_cast<u32>(p.h));
+    for (const size_t k : {8, 12}) b.F32(at + k, p.scale);
+    for (const size_t k : {16, 20, 24, 28}) b.F32(at + k, shade);
+    b.U8(at + 32, static_cast<u8>(p.sideX)), b.U8(at + 33, static_cast<u8>(p.sideY)), b.U8(at + 34, static_cast<u8>(p.layer));
+    b.Grow(at + 36);
+  };
+  Blob places, ranks, events;
+  for (int i = 0; i < 80; ++i) {
+    Place p{300 + i % 3, 100 + i, 30, 20, 1.0f, 0, 0, 10};
+    if (i >= 4 && i <= 7) p = {580, 400, i == 4 || i == 6 ? 50 : 8, 240, 1.0f, 0, 1, i == 6 ? 14 : 12};
+    if (i >= 8 && i <= 11) p = {320, 120, 50, 50, 1.0f, 0, -1, 15};
+    if (i == 17) p = {620, 20, -1, -1, 1.0f, 1, -1, 19};
+    if (i == 60) p = {20, 460, -1, -1, 0.8f, -1, 1, 20};
+    put(places, static_cast<size_t>(i) * 36, p, 1.0f);
+  }
+  for (int i = 0; i < 9; ++i) put(ranks, static_cast<size_t>(i) * 36, {0, 0, 26, 42, 1.0f, 0, -1, 10}, 1.0f);
+  for (size_t i = 0; i < 14; ++i) events.U32(i * 4, 0x1530C047);
+  return TestElf({{0x4768B0, places.bytes}, {0x477F30, ranks.bytes}, {0x478078, events.bytes}});
+}
+
 // One sheet of 4 x 4 in 32 bits, and where on it the pieces of the race display are: all of them in the same place.
 std::vector<u8> TestSheet() {
   Blob s(0x30 + 16 + 64);
@@ -1056,11 +1108,13 @@ std::vector<u8> TestSheet() {
   return s.bytes;
 }
 std::vector<u8> TestLayout(size_t leaveOut) {
-  const char* const names[] = {"go", "nm1w", "nm2w", "nm3w", "Sphere", "fini", "switch", "radarline", "radar1P ply", "chkstart", "Empty Coil Top", "Empty Coil Mid Stacker",
-                               "Empty Coil Bottom", "Empty Stem BG Top", "Empty Stem BG Mid Stacker", "Empty Stem BG Bottom", "White Coil Top", "White Coil Mid Stacker",
-                               "White Coil Bottom", "White Stem Fill Top", "White Stem Fill Mid Stacker", "White Stem Fill Bottom",
-                               "White Stem BG Top", "White Stem BG Mid Stacker", "White Stem BG Bottom", "ubercharbkgd", "ptstar", "cc_bg", "cc_25", "cc_50", "cc_75", "cc_100",
-                               "Wipeout Bar Cap", "Wipeout Bar Mid", "square NML", "bsl1", "bsr1", "stylebonus", "monster trick", "Off Limits"};
+  const char* const names[] = {"go", "nm1w", "nm2w", "nm3w", "Sphere", "fini", "switch", "nm4w", "nm5w", "nm6w", "st_w", "nd_w", "rd_w", "th_w", "slash",
+                               "radarline", "radar1P ply", "radar1P encpu", "radar1P enply", "offup", "chkstart", "chkpt", "radar2P ply", "radar2P encpu", "radar2P enply",
+                               "Empty Coil Top", "Empty Coil Mid Stacker", "Empty Coil Bottom", "Empty Stem BG Top", "Empty Stem BG Mid Stacker", "Empty Stem BG Bottom",
+                               "White Coil Top", "White Coil Mid Stacker", "White Coil Bottom", "White Stem Fill Top", "White Stem Fill Mid Stacker", "White Stem Fill Bottom",
+                               "White Stem BG Top", "White Stem BG Mid Stacker", "White Stem BG Bottom", "ubercharbkgd", "knkd", "timeup", "ptstar", "mail_icon", "collectibles_icon",
+                               "ckpt", "tmbo", "cc_bg", "cc_25", "cc_50", "cc_75", "cc_100", "bigc", "bigcCIRC", "Wipeout Bar Cap", "Wipeout Bar Mid", "square NML", "x NML",
+                               "circle NML", "triangle NML", "chyronleft", "chyron", "chyronright", "bsl1", "bsl2", "bsr1", "bsr2", "stylebonus", "monster trick", "Off Limits"};
   Blob l(0x18);
   l.U32(0x10, 0x14);
   u32 count = 0;
@@ -1082,6 +1136,9 @@ std::vector<u8> TestLayout(size_t leaveOut) {
 }
 
 // What the tricks are worth is the game's own code; here that it reaches the race display.
+// The game's numbers for what there is on the race display (eHUDFXID).
+enum : int { kTrickName = 0, kTrickPoints = 1, kBoostToCome = 5, kBoostNow = 6, kTotalPoints = 7, kEffects = 52 };
+
 SSX_TEST(Ssx3TricksHaveNamesAndPoints) {
   using online::ssx3::Effect;
   const Ground ground(Slope(40, 11, 0.3f));
@@ -1092,15 +1149,16 @@ SSX_TEST(Ssx3TricksHaveNamesAndPoints) {
   for (int i = 0; i < 700; ++i) {
     rider->Step(Hold{.jump = i >= 60 && i < 130, .trickX = i >= 120 && i < 160 ? 1.0f : 0.0f});
     for (const Effect& e : Show(rider->State()).effects) {
-      counting |= e.kind == Effect::Kind::TrickPoints && e.number > 0;
-      named |= e.kind == Effect::Kind::TrickName && e.text.find('0') != std::string::npos;  // 180, 360 and so on
-      if (e.kind == Effect::Kind::TotalPoints) total = e.number;
-      CHECK(e.lasts < 0.0f || (e.age >= 0.0f && std::isfinite(e.age)));
+      counting |= e.id == kTrickPoints && e.number > 0;
+      named |= e.id == kTrickName && e.text.find('0') != std::string::npos;  // 180, 360 and so on
+      if (e.id == kTotalPoints) total = e.number;
+      CHECK(std::isfinite(e.Part()));
     }
   }
   CHECK(named && counting && total > 0);
 }
 
+// The race display is the game's own code; here that it is told what it has to be, and that it stays within bounds.
 SSX_TEST(Ssx3RacesShowTheirOwnHud) {
   const TestInstall install(TestWorld(SmallWorld()));
   const auto style = online::ssx3::MakeOnlineStyle(install.dir.string());
@@ -1110,19 +1168,35 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
   install.Write("DATA/UI/OV_1.SSH", TestSheet());
   install.Write("DATA/FONTS/HUDFONT.SFN", TestFont());
   install.Write("DATA/FONTS/FEFONT.SFN", TestFont());
+  CHECK(!style->LoadHud(&error));
+  install.Write("SLUS_207.72", TestPlaces());
   const auto hud = style->LoadHud(&error);
   CHECK(hud != nullptr);
   if (!hud) return;
   CHECK_EQ(hud->Pictures().size(), 3u);  // two fonts and the sheet
   CHECK_EQ(hud->Pictures()[2].rgba[3], 255);
 
-  const auto draw = [&](HudView view) {
+  const auto draw = [&](const HudView& view) {
     std::vector<HudQuad> quads;
     hud->Draw(view, quads);
-    for (const HudQuad& q : quads) CHECK(q.picture < 3 && q.size.x >= 0.0f && q.size.y >= 0.0f && std::isfinite(q.at.x) && std::isfinite(q.at.y));
+    for (const HudQuad& q : quads) {
+      CHECK(q.picture < 3 && q.size.x >= 0.0f && q.size.y >= 0.0f && std::isfinite(q.at.x) && std::isfinite(q.at.y));
+      CHECK(q.colour.a >= 0.0f && q.colour.a <= 1.0f && q.colour.r >= 0.0f && q.colour.r <= 1.0f);
+    }
     return quads;
   };
-  // The boost meter's coil and stem fill from below.
+  const auto shown = [&](const HudView& view) {  // as if it had just become so
+    hud->Begin();
+    hud->Step(view);
+    return draw(view);
+  };
+  CHECK(draw({}).empty());  // nothing was said yet
+  const auto boosted = [](float boost, float coming) {
+    auto show = std::make_shared<online::ssx3::RideShow>();
+    show->effects = {{.slot = kBoostToCome, .id = kBoostToCome, .lasts = 1.0f, .age = coming}, {.slot = kBoostNow, .id = kBoostNow, .lasts = 1.0f, .age = boost}};
+    return show;
+  };
+  // The boost meter fills from below.
   const auto topOf = [](const std::vector<HudQuad>& quads, i32 layer) {
     float top = 480.0f;
     for (const HudQuad& q : quads) {
@@ -1130,14 +1204,9 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
     }
     return top;
   };
-  const auto boosted = [](float boost, float coming) {
-    auto show = std::make_shared<online::ssx3::RideShow>();
-    show->boost = boost, show->boostComing = coming;
-    return show;
-  };
   const HudView racing{.clock = 5.0, .time = 5.0, .distance = 100.0f, .length = 1000.0f, .details = boosted(0.5f, 1.0f)};
-  CHECK(Near(topOf(draw(racing), 14), 392.0f - 121.0f, 0.01f));
-  CHECK(Near(topOf(draw(racing), 13), 392.0f - 242.0f, 0.01f));
+  CHECK(Near(topOf(shown(racing), 14), 400.0f - 120.0f, 0.01f));
+  CHECK(Near(topOf(shown(racing), 12), 400.0f - 240.0f, 0.01f));
   // On a wide screen what is at the right stays at the right.
   HudView wide = racing;
   wide.width = 853.0f;
@@ -1146,47 +1215,66 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
     for (const HudQuad& q : quads) most = std::max(most, q.at.x + q.size.x);
     return most;
   };
-  CHECK(Near(right(draw(wide)) - right(draw(racing)), 213.0f, 0.01f));
-  // The countdown only while it lasts, and nothing strange however odd the numbers.
-  const auto middle = [&](double clock) {
+  CHECK(Near(right(shown(wide)) - right(shown(racing)), 213.0f, 0.01f));
+  // The countdown only while it lasts, then that they may go.
+  hud->Begin();
+  for (int i = -270; i < 120; ++i) {
     HudView v = racing;
-    v.clock = clock;
+    v.phase = i < 0 ? RidePhase::Waiting : RidePhase::Riding;
+    v.clock = i / 60.0, v.time = std::max(v.clock, 0.0);
+    hud->Step(v);
     const auto quads = draw(v);
-    return std::count_if(quads.begin(), quads.end(), [](const HudQuad& q) { return q.layer == 15 && q.picture == 2; });
+    const auto middle = std::count_if(quads.begin(), quads.end(), [](const HudQuad& q) { return q.layer == 15 && q.picture == 2; });
+    if (std::abs(i % 60) > 2 && std::abs(i % 60) < 58) CHECK_EQ(middle, i > -180 && i < 60 ? 1 : 0);
+  }
+  // A song is said for eight seconds when it begins, and not again.
+  HudView playing = racing;
+  playing.song = std::make_shared<const SongPlaying>(SongPlaying{std::string(300, 'A') + " AA A", "\xC3\xA9", "A", 1});
+  hud->Begin();
+  const auto box = [&] {
+    const auto quads = draw(playing);
+    return std::count_if(quads.begin(), quads.end(), [](const HudQuad& q) { return q.layer == 20; });
   };
-  CHECK(middle(-4.0) == 0 && middle(-2.5) == 1 && middle(0.5) == 1 && middle(5.0) == 0);
-  draw({.phase = RidePhase::Finished, .time = 3600.5, .best = 3600.5, .bestNow = true, .lines = {"A \xC2\xB7 B", "\xC2"}});
-  draw({.details = boosted(7.0f, -3.0f), .lines = {""}});
+  for (int i = 0; i < 900; ++i) {
+    hud->Step(playing);
+    if (i == 2 || i == 240) CHECK_EQ(box(), 3);
+    if (i == 600 || i == 899) CHECK_EQ(box(), 0);
+  }
+  // Nothing strange however odd the numbers.
+  shown({.phase = RidePhase::Finished, .time = 3600.5, .best = 3600.5, .bestNow = true, .lines = {"A \xC2\xB7 B", "\xC2"}});
+  shown({.clock = 1e30, .time = 1e30, .distance = -5.0f, .length = 1e30f, .speed = 1e30f, .details = boosted(7.0f, -3.0f), .lines = {""}});
+  shown({.clock = -1e30, .time = -1.0, .details = boosted(NAN, INFINITY)});
   // Whatever there is to say of a trick, at any moment of it.
-  for (u8 kind = 0; kind < static_cast<u8>(online::ssx3::Effect::Kind::None); ++kind) {
+  for (int id = -1; id <= kEffects; ++id) {
     for (const float at : {0.0f, 0.1f, 0.5f, 0.99f, 1.0f}) {
       auto show = boosted(0.5f, 1.0f);
       for (const int number : {1, 2, 12}) {
-        show->effects.push_back({.kind = static_cast<online::ssx3::Effect::Kind>(kind), .lasts = 1.0f, .age = at, .number = number * 100, .data = number, .more = number % 5,
+        show->effects.push_back({.slot = 40 + number, .id = id, .lasts = 1.0f, .age = at, .number = number * 100, .data = number, .more = number % 5,
                                  .text = std::string(static_cast<size_t>(number) * 9, 'A') + " A " + std::string(60, 'A')});
       }
-      show->uberGlow = at * 2.0f, show->uberSpin = at, show->levelUp = at;
       HudView v = racing;
       v.details = show;
-      CHECK(!draw(v).empty());
+      CHECK(!shown(v).empty());
     }
   }
 
   install.Write("DATA/UI/OV.LUI", TestLayout(5));
   CHECK(!style->LoadHud(&error));
   // Damaged files are refused or look wrong, no more.
-  const std::vector<u8> layout = TestLayout(99), sheet = TestSheet(), font = TestFont();
-  for (size_t i = 0; i < 64; ++i) {
+  const std::vector<u8> layout = TestLayout(99), sheet = TestSheet(), font = TestFont(), places = TestPlaces();
+  for (size_t i = 0; i < 80; ++i) {
     const auto damaged = [&](std::vector<u8> bytes) {
       bytes[(i * 7) % bytes.size()] ^= static_cast<u8>(0x5D + i);
-      if (i % 4 == 0) bytes.resize(bytes.size() * i / 64);
+      if (i % 5 == 0) bytes.resize(bytes.size() * i / 80);
       return bytes;
     };
-    install.Write("DATA/UI/OV.LUI", i % 3 == 0 ? damaged(layout) : layout);
-    install.Write("DATA/UI/OV_1.SSH", i % 3 == 1 ? damaged(sheet) : sheet);
-    install.Write("DATA/FONTS/HUDFONT.SFN", i % 3 == 2 ? damaged(font) : font);
+    install.Write("DATA/UI/OV.LUI", i % 4 == 0 ? damaged(layout) : layout);
+    install.Write("DATA/UI/OV_1.SSH", i % 4 == 1 ? damaged(sheet) : sheet);
+    install.Write("DATA/FONTS/HUDFONT.SFN", i % 4 == 2 ? damaged(font) : font);
+    install.Write("SLUS_207.72", i % 4 == 3 ? damaged(places) : places);
     if (const auto odd = style->LoadHud(&error)) {
       std::vector<HudQuad> quads;
+      odd->Step(racing);
       odd->Draw(racing, quads);
     }
   }
@@ -1507,23 +1595,6 @@ std::vector<u8> TestClips() {
     b.Add({0x00, 0xA0, 0x42});       // 80.0
   }
   return b.bytes;
-}
-
-// What the game's program is read for: which of the 472 animations each thing a rider does may use. Here each has its own,
-// which gives riding straight on the one above.
-std::vector<u8> TestProgram() {
-  constexpr u32 kAt = 0x489D60, kCount = 472, kMostThings = 436;
-  Blob elf(0x40 + 32);
-  elf.U32(0, 0x464C457F);
-  elf.U32(28, 0x40);
-  elf.U16(42, 32);
-  elf.U16(44, 1);
-  const u32 table = static_cast<u32>(elf.bytes.size());
-  elf.U32(0x44, table);
-  elf.U32(0x48, kAt);
-  elf.U32(0x50, kCount * 4);
-  for (u32 i = 0; i < kCount; ++i) elf.U32(table + i * 4, std::min(i, kMostThings));
-  return elf.bytes;
 }
 
 void WriteTestFile(const std::filesystem::path& path, const std::vector<u8>& data) {

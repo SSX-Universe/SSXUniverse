@@ -13,6 +13,7 @@ struct HudFiles {
   std::span<const u8> textures;  // DATA/UI/OV_1.SSH
   std::span<const u8> hudFont;   // DATA/FONTS/HUDFONT.SFN
   std::span<const u8> textFont;  // DATA/FONTS/FEFONT.SFN
+  std::span<const u8> program;   // SLUS_207.72, for where everything goes
   std::span<const u8> effects;   // DATA/TEXTURES/PARTICLE.SSH, for a glow; it does without
 };
 

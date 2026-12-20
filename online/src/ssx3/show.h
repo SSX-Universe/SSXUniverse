@@ -9,19 +9,13 @@
 
 namespace ssx::online::ssx3 {
 
-// Something on the race display (cHUDFX): how far through it is, 0 to 1, or how full, and what it says.
+// Something on the race display (cHUDFX), as the game keeps it.
 struct Effect {
-  // In the order they are drawn. Each up to the last of the first group is there once at most.
-  enum class Kind : u8 {
-    TrickName, TrickPoints, BonusPoints, ComboPoints, BoostComing, Boost, TotalPoints, BuildUber, UberState, AirUber, Recover, StyleLabel,
-    PointsAdded, BigAir, LongRail, LongGrab, Recovered, kSingle,
-    EarnPoints = kSingle, EarnRepeatPoints, LosePoints, EarnCombo, LoseCombo, LoseBonus, MonsterTrick, OffLimits, None
-  };
-  Kind kind = Kind::None;
-  float lasts = -1.0f, age = 0.0f;  // seconds; -1 for as long as it is wanted, and then `age` is how far through
+  int slot = 0, id = 0;             // its place in the rider's list (cRiderMetrix::HUDfx), and what it is (eHUDFXID)
+  float lasts = -1.0f, age = 0.0f;  // seconds; how far through it is, or how full, is the one over the other
   int number = 0, data = 0, more = 0;
   std::string text;
-  float Part() const { return lasts < 0.0f ? age : age / lasts; }
+  float Part() const { return age / lasts; }
 };
 
 // What there is to hear of a rider (cRider's Audio members, and what the game tells its sound system).
@@ -45,14 +39,10 @@ struct RideNoise {
 struct RideShow final : online::RideDetails {
   const char* GameId() const override { return "ssx3"; }
   std::vector<Effect> effects;
-  // How far through their turns the glow of an uber, the letters of one being done and the stars of a better trick are;
-  // less than 0 for not at all.
-  float uberGlow = -1.0f, uberSpin = -1.0f, levelUp = -1.0f;
-  float boost = 0.0f;        // how full their boost is, 0 to 1
-  float boostComing = 0.0f;  // and how full it would be if what they are doing paid off now
-  bool backwards = false;    // riding the other way round than they like to
-  float down = 0.0f;         // how far they have fallen over, 0 to 1
-  float uberLeft = 0.0f;     // seconds for ubers
+  float boost = 0.0f;       // how full their boost is, 0 to 1
+  bool backwards = false;   // riding the other way round than they like to
+  float down = 0.0f;        // how far they have fallen over, 0 to 1
+  float uberLeft = 0.0f;    // seconds for ubers
   RideNoise noise;
 };
 

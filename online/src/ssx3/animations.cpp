@@ -1,6 +1,7 @@
 #include "animations.h"
 
 #include "bytes.h"
+#include "program.h"
 #include "ssx/core/log.h"
 
 #include "common.h"
@@ -104,23 +105,11 @@ bool MendClips(std::vector<u8>& data) {
 
 constexpr u32 kVariantsAt = 0x489D60;  // in SLUS-207.72's memory
 
-// Where that is in the file, which is an ELF; 0 if nowhere.
-size_t InFile(const Bytes& d, u32 address, size_t size) {
-  if (d.U32(0) != 0x464C457F) return 0;
-  const size_t headers = d.U32(28), each = d.U16(42), count = d.U16(44);
-  for (size_t i = 0; i < count; ++i) {
-    const size_t at = headers + i * each;
-    const u32 offset = d.U32(at + 4), start = d.U32(at + 8), has = d.U32(at + 16);
-    if (address >= start && address - start <= has && size <= has - (address - start) && d.Has(size_t{offset} + (address - start), size)) return size_t{offset} + (address - start);
-  }
-  return 0;
-}
-
 bool ReadVariants(std::span<const u8> program, game::tAnimVariantList& out) {
   const size_t count = std::size(out.AIDs);
   for (size_t i = 0; i < count; ++i) out.AIDs[i] = static_cast<int>(std::min<size_t>(i, game::kAID_Num - 1));
   const Bytes d(program);
-  const size_t at = InFile(d, kVariantsAt, count * 4);
+  const size_t at = InProgram(d, kVariantsAt, count * 4);
   if (at == 0) return false;
   game::tAnimVariantList read;
   std::vector<bool> seen(game::kAID_Num);

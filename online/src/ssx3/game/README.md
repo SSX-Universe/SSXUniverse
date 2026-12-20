@@ -6,6 +6,7 @@ The files in here are copies of the decomp's, at the same paths and with the sam
 - Change only what it takes to run here, and mark it `// ONLINE:` where it isn't plain. Keep the original's style, names and comments.
 - Everything is in the namespace `ssx::online::ssx3::game`, so that another game's copy can have classes of the same names.
 - `common.h`, `outside.h` and `outside.cpp` are ours. They stand in for the parts of the game that are not here: what a copy calls and SSX Online has no use for does nothing, and what it asks of the rest of the game comes from a `cSSXApp` that `../stage.cpp` fills in.
+- `fe/hudworld.h` and `.cpp` are ours too: the same for the race display, which draws into a list of rectangles. What it shows of missions, slopestyle events, split screen, mail and other players' games was left out of `fe/ovstatehud.cpp`; copy it back when there is something for it to show.
 - Classes whose members the game doesn't all set derive from `cZeroed`, so that the same ride is always the same.
 - What the preparation writes into the tree from the player's disc ("provisional retail data") must never be copied here.
 - The game's code trusts its files and its course. What it is given is checked first (`../animations.cpp`), never in the copies.

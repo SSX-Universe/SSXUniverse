@@ -81,6 +81,7 @@ private:
   void Sound(const online::RiderState& now, online::RidePhase phase);
   bool Scripted(std::string_view what) const;
   void DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines);
+  online::HudView Told(const online::RiderState& rider) const;  // what the display is told of the race
   void DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
   const online::CameraView& View() const { return fixedView_ ? *fixedView_ : flying_ ? camera_.View() : shown_.camera; }
 
@@ -137,6 +138,8 @@ private:
 
   std::vector<render::CanvasImage> hudImages_;
   std::vector<online::HudQuad> hudQuads_;
+  float hudWidth_ = 640.0f;  // of the picture, in the display's units
+  bool musicHeard_ = false;
 
   State state_ = State::Loading;
   bool leave_ = false;

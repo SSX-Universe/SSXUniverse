@@ -49,6 +49,11 @@ add_library(ssx_online_ssx3_game STATIC
   camera/race/fromfrontchasealgo.cpp
   camera/race/racealgorithms.cpp
   camera/race/racecontroller.cpp
+  fe/hudradar.cpp
+  fe/hudworld.cpp
+  fe/ovstatehud.cpp
+  fe/ovstatehudinline.cpp
+  fe/ovstatehudtables.cpp
   input/input.cpp
   input/inputmap.cpp
   input/inputpad.cpp
@@ -61,6 +66,7 @@ add_library(ssx_online_ssx3_game STATIC
   path/basepath.cpp
   path/pathsys.cpp
   path/trackpath.cpp
+  render/font.cpp
   util/surfprop.cpp
   outside.cpp
   tables.cpp

@@ -61,6 +61,8 @@ std::vector<SongEntry> ReadSongs(std::string_view text) {
     const int number = std::atoi(value.c_str());
     if (Same(key, "ADDTOFE")) plays = number != 0;
     else if (Same(key, "TITLE")) song.title = value;
+    else if (Same(key, "ARTIST")) song.artist = value;
+    else if (Same(key, "ALBUM")) song.album = value;
     else if (Same(key, "PATHDATA")) song.map = value;
     else if (Same(key, "MUSDATA")) song.pieces = value;
     else if (Same(key, "PATHLEVEL")) song.level = static_cast<float>(std::clamp(number, 0, 127)) * 0.01f;

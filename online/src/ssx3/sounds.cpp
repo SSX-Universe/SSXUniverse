@@ -14,8 +14,21 @@
 #include <cmath>
 #include <random>
 
+#include "ai/ridermetrix.h"
+
 namespace ssx::online::ssx3 {
 namespace {
+
+// The game's letters are a byte each (Windows-1252, of which its songs use what Latin-1 has too).
+std::string Utf8(const std::string& text) {
+  std::string out;
+  for (const char c : text) {
+    const u8 b = static_cast<u8>(c);
+    if (b < 0x80) out += c;
+    else out += static_cast<char>(0xC0 | b >> 6), out += static_cast<char>(0x80 | (b & 0x3F));
+  }
+  return out;
+}
 
 using audio::Stage;
 using On = RideNoise::On;
@@ -93,9 +106,9 @@ float Eased(float last, float now, float down, float up) {
   return last + (now - last) * (now < last ? down : up);
 }
 
-const Effect* Find(const RideShow& show, Effect::Kind kind) {
+const Effect* Find(const RideShow& show, int id) {
   for (const Effect& e : show.effects) {
-    if (e.kind == kind) return &e;
+    if (e.id == id) return &e;
   }
   return nullptr;
 }
@@ -138,6 +151,7 @@ public:
     stage.StopAll(0.02f);
     stage.SetMusic(nullptr, 0.0f);
     song_.reset();
+    playing_.reset();
     ride_ = {};
     if (songs_.empty()) return;
     size_t pick = std::uniform_int_distribution<size_t>(0, songs_.size() - 1)(chance_);
@@ -145,8 +159,11 @@ public:
     lastSong_ = pick;
     song_ = std::make_shared<Song>(filesDir_, songs_[pick], kStarts);
     stage.SetMusic(song_, kMusic * songs_[pick].level);
-    log::Info("SSX 3: the song is {}", songs_[pick].title);
+    playing_ = std::make_shared<online::SongPlaying>(online::SongPlaying{Utf8(songs_[pick].title), Utf8(songs_[pick].artist), Utf8(songs_[pick].album), ++turn_});
+    log::Info("SSX 3: the song is {}", playing_->title);
   }
+
+  std::shared_ptr<const online::SongPlaying> Playing() const override { return playing_; }
 
   void Step(const online::SoundMoment& now, Stage& stage) override {
     if (!now.rider.details || std::string_view(now.rider.details->GameId()) != "ssx3") return;
@@ -360,7 +377,7 @@ private:
     if ((n.happened & RideNoise::NoBoost) != 0) Plain(kDenied, kArcade);
     if ((n.happened & RideNoise::Earns) != 0) ride_.tick = 1.0f;
     // A tick for every tenth of the bar, each a little higher.
-    const Effect* bar = Find(show, Effect::Kind::Boost);
+    const Effect* bar = Find(show, game::kHFX_CurrentPower);
     const int tenths = static_cast<int>((bar ? bar->Part() : show.boost) * 10.0f);
     if (ride_.tenths >= 0 && tenths > ride_.tenths && tenths > 0) {
       Plain(kBoostTick, kArcade, 0.15f, ride_.tick);
@@ -371,19 +388,19 @@ private:
 
   // PointsEvent, MaxPowerEvent, LoseMaxPowerEvent, StartUberSpin, LandedUberTrick, and the last seconds for ubers.
   void Points(const RideShow& show) {
-    if (const Effect* points = Find(show, Effect::Kind::TrickPoints)) {
+    if (const Effect* points = Find(show, game::kHFX_PotentialPoints)) {
       const int part = points->number % 100;
       if (part < ride_.hundreds) Instead(ride_.points, Plain(kPoints, kArcade));
       ride_.hundreds = part;
     }
-    const Effect* uber = Find(show, Effect::Kind::UberState);
+    const Effect* uber = Find(show, game::kHFX_UberState);
     if (uber && !ride_.uber && !ride_.done) Plain(kUberReady, kArcade, 0.4f);
     if (!uber && ride_.uber && !ride_.done && now_->phase == online::RidePhase::Riding) Plain(kUberLost, kArcade);
     ride_.uber = uber != nullptr;
     const int halves = static_cast<int>(show.uberLeft * 2.0f);
     if (halves > 0 && halves == ride_.uberHalves - 1 && halves < 13 && (halves % 2 == 0 || halves < 5) && now_->phase == online::RidePhase::Riding) Plain(kUberEnds, kArcade);
     ride_.uberHalves = halves;
-    if (const bool spins = Find(show, Effect::Kind::AirUber) != nullptr && !ride_.done; spins != (ride_.spin != 0)) {
+    if (const bool spins = Find(show, game::kHFX_AirUber) != nullptr && !ride_.done; spins != (ride_.spin != 0)) {
       if (spins) {
         ride_.spin = Plain(kUberSpin, kArcade);
       } else {
@@ -400,6 +417,8 @@ private:
   float gruntLevel_ = kVoice;
   std::vector<SongEntry> songs_;
   size_t lastSong_ = ~size_t{0};
+  std::shared_ptr<const online::SongPlaying> playing_;
+  u32 turn_ = 0;
   std::shared_ptr<Song> song_;
   std::mt19937 chance_{std::random_device{}()};  // what a player hears is their own; the ride never depends on it
   Ride ride_;

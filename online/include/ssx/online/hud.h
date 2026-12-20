@@ -3,6 +3,7 @@
 #include "ssx/core/image.h"
 #include "ssx/core/math.h"
 #include "ssx/online/race.h"
+#include "ssx/online/song.h"
 #include "ssx/online/style.h"
 
 #include <memory>
@@ -34,6 +35,7 @@ struct HudView {
   float distance = 0.0f, length = 0.0f;  // how far down the course they are, and how far that goes, in metres
   float speed = 0.0f;                    // m/s
   std::shared_ptr<const RideDetails> details;  // what else there is to the rider, from the same game's style; may be null
+  std::shared_ptr<const SongPlaying> song;  // what can be heard of music, if anything
   std::vector<std::string> lines;        // what else to say, at the bottom; UTF-8
 };
 
@@ -41,6 +43,10 @@ class Hud {
 public:
   virtual ~Hud() = default;
   virtual const std::vector<Image>& Pictures() const = 0;
+  // A race is about to begin, or begins again.
+  virtual void Begin() {}
+  // How things are after each step of the rider (Style::StepSeconds), for what moves on it.
+  virtual void Step(const HudView&) {}
   // Adds what is to be drawn, what comes first furthest back.
   virtual void Draw(const HudView& view, std::vector<HudQuad>& out) const = 0;
 };

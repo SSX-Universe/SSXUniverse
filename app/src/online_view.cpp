@@ -214,6 +214,7 @@ bool OnlineView::Scripted(std::string_view what) const {
 
 void OnlineView::SetVolumes(float music, float effects, float voice) {
   stage_.SetVolumes(music, effects, voice);
+  musicHeard_ = music > 0.0f;
   if (state_ != State::Showing || !sounds_ || heard_ || !recordTo_.empty()) return;
   heard_ = true;
   output_ = platform::OpenAudioOutput(
@@ -245,6 +246,7 @@ void OnlineView::StartRace() {
   line_ = std::make_unique<online::RouteFollower>(route_.lines);
   line_->Start(start_, startDirection_);
   if (sounds_) sounds_->Begin(stage_);
+  if (hud_) hud_->Begin();
   race_.reset();
   if (!route_.Known()) return;
   race_ = std::make_unique<online::Race>(route_, style_->StepSeconds());
@@ -286,6 +288,7 @@ void OnlineView::Ride(float dt) {
       }
     }
     Sound(now, race_ ? race_->Phase() : phase);
+    if (hud_ && race_) hud_->Step(Told(now));
     if (steps_ % 240 == 0) followedFrom_ = now.board.offset;
     if (!script_.empty()) line_->Step(now.board.offset, now.velocity, steps_ % 60 == 0);
     if (!script_.empty() && steps_ % 60 == 0) {
@@ -351,14 +354,9 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
   }
 }
 
-// The race as the game itself shows it.
-void OnlineView::DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines) {
-  if (hudImages_.empty()) {
-    for (const Image& picture : hud_->Pictures()) hudImages_.push_back(render::MakeCanvasImage(device_, picture));
-  }
-  const float scale = std::min(size.y / 480.0f, size.x / 640.0f), top = (size.y - 480.0f * scale) * 0.5f;  // a tall window has bars of its own
+online::HudView OnlineView::Told(const online::RiderState& rider) const {
   online::HudView view;
-  view.width = size.x / scale;
+  view.width = hudWidth_;
   view.phase = race_->Phase();
   view.starts = counted_;
   view.clock = race_->Clock();
@@ -367,8 +365,20 @@ void OnlineView::DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::str
   view.bestNow = bestNow_;
   view.length = race_->Whole();
   view.distance = view.length - race_->Left();
-  view.speed = online::Length(shown_.velocity);
-  view.details = shown_.details;
+  view.speed = online::Length(rider.velocity);
+  view.details = rider.details;
+  if (sounds_ && musicHeard_) view.song = sounds_->Playing();
+  return view;
+}
+
+// The race as the game itself shows it.
+void OnlineView::DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines) {
+  if (hudImages_.empty()) {
+    for (const Image& picture : hud_->Pictures()) hudImages_.push_back(render::MakeCanvasImage(device_, picture));
+  }
+  const float scale = std::min(size.y / 480.0f, size.x / 640.0f), top = (size.y - 480.0f * scale) * 0.5f;  // a tall window has bars of its own
+  hudWidth_ = size.x / scale;
+  online::HudView view = Told(shown_);
   view.lines = std::move(lines);
   hudQuads_.clear();
   hud_->Draw(view, hudQuads_);

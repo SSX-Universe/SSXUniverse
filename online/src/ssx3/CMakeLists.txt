@@ -7,6 +7,7 @@ add_library(ssx_online_ssx3 STATIC
   content.cpp
   hud.cpp
   outfit.cpp
+  program.cpp
   ride_check.cpp
   rider_model.cpp
   riders.cpp

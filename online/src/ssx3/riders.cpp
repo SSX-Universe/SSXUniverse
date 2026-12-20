@@ -3,6 +3,7 @@
 #include "animations.h"
 #include "bytes.h"
 #include "outfit.h"
+#include "program.h"
 #include "rider_model.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_big.h"
@@ -114,7 +115,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, online::Charac
   std::vector<u8> motion;
   if (!archives.Read("data/char/anm.big|data/char/basic.afl", motion)) return fail("the riders' animations can't be read");
   std::vector<u8> program;
-  (void)platform::ReadFile(platform::JoinPath(filesDir, "SLUS_207.72"), program);
+  (void)platform::ReadFile(platform::JoinPath(filesDir, kProgram), program);
   out.figure = std::move(model.figure);
   auto moves = std::make_shared<RiderMoves>(std::move(motion), program, std::move(model.skeleton), BuildOf(filesDir, who->id));
   if (moves->Clips() == 0) return fail("the riders' animations are damaged");

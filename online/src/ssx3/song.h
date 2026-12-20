@@ -22,7 +22,8 @@ namespace ssx::online::ssx3 {
 
 // A song in the game's list (DATA/CONFIG/MUSIC.INF).
 struct SongEntry {
-  std::string title, map, pieces;  // its files in the archive
+  std::string title, artist, album;
+  std::string map, pieces;         // its files in the archive
   bool secondArchive = false;      // MUSIC2.BIG rather than MUSIC.BIG
   float level = 1.0f;
   std::vector<int> kinds;          // of event it suits (cSSXAudio::GetSongGroup)

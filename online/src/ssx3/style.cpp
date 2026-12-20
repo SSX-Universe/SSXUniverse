@@ -3,6 +3,7 @@
 #include "ssx/online/ssx3/style.h"
 
 #include "hud.h"
+#include "program.h"
 #include "show.h"
 #include "sounds.h"
 #include "stage.h"
@@ -30,13 +31,6 @@ using online::Normalised;
 using online::Vec3;
 
 constexpr float kStep = 1.0f / 60.0f;
-
-// Goes round from 0 to `most` (updateAnimPlayCycle), and once from 0 to 1 (updateAnimPlayOnce).
-void GoRound(float& frame, float by, float most) {
-  frame += by;
-  while (frame > most) frame -= most;
-}
-void GoOnce(float& frame, float by) { frame = frame >= 1.0f ? -1.0f : std::min(frame + by, 1.0f); }
 
 online::Placement ToPlacement(const game::tPose& pose, float size) {
   game::t4Matrix m;
@@ -173,71 +167,15 @@ private:
     return t;
   }
 
-  // What the race display goes by (cRiderMetrix's cHUDFX), and what fe/ovstatehud.cpp keeps from one picture to the next.
+  // What the race display goes by (cRiderMetrix's cHUDFX).
   void ShowTricks(RideShow& show) {
-    game::cPlayer& r = R();
+    const game::cPlayer& r = R();
     game::cRiderMetrix& metrix = *r.RiderMetrix;
-    const auto kindOf = [](game::eHUDFXID id) {
-      using Kind = Effect::Kind;
-      switch (id) {
-        case game::kHFX_TrickName: return Kind::TrickName;
-        case game::kHFX_PotentialPoints: return Kind::TrickPoints;
-        case game::kHFX_PotentialBonusPoints: return Kind::BonusPoints;
-        case game::kHFX_PotentialComboPoints: return Kind::ComboPoints;
-        case game::kHFX_PotentialPower: return Kind::BoostComing;
-        case game::kHFX_CurrentPower: return Kind::Boost;
-        case game::kHFX_TotalPoints: return Kind::TotalPoints;
-        case game::kHFX_BuildUber: return Kind::BuildUber;
-        case game::kHFX_UberState: return Kind::UberState;
-        case game::kHFX_AirUber: return Kind::AirUber;
-        case game::kHFX_WipeoutRecover: return Kind::Recover;
-        case game::kHFX_StyleLabel: return Kind::StyleLabel;
-        case game::kHFX_CashOrPointsAdded: return Kind::PointsAdded;
-        case game::kHFX_EarnAirTimePoints: return Kind::BigAir;
-        case game::kHFX_EarnLongRailPoints: return Kind::LongRail;
-        case game::kHFX_EarnLongGrabPoints: return Kind::LongGrab;
-        case game::kHFX_EarnWipeoutRecover: return Kind::Recovered;
-        case game::kHFX_EarnPoints: return Kind::EarnPoints;
-        case game::kHFX_EarnRepeatPoints: return Kind::EarnRepeatPoints;
-        case game::kHFX_LosePoints: return Kind::LosePoints;
-        case game::kHFX_EarnComboPoints: return Kind::EarnCombo;
-        case game::kHFX_LoseComboBonusPoints: return Kind::LoseCombo;
-        case game::kHFX_LoseBonusPoints: return Kind::LoseBonus;
-        case game::kHFX_EarnMonsterTrick: return Kind::MonsterTrick;
-        case game::kHFX_WrongWay: return Kind::OffLimits;
-        default: return Kind::None;
-      }
-    };
-    const Effect *points = nullptr, *uber = nullptr, *doing = nullptr;
-    show.effects.reserve(static_cast<size_t>(metrix.getNumHUDfx()));
     for (int i = 0; i < metrix.getNumHUDfx(); ++i) {
       const game::cHUDFX& fx = *metrix.getHUDfx(i);
-      if (fx.isFree()) continue;
-      const Effect::Kind kind = kindOf(fx.getID());
-      if (kind == Effect::Kind::None) continue;
-      const Effect& e = show.effects.emplace_back(Effect{kind, fx.MaxDecay, fx.MaxDecay < 0.0f ? fx.getAnimPercent() : fx.CurDecay, fx.getDisplayInt(), fx.getData(), fx.getAdditionalData(), fx.getDisplayStr()});
-      if (kind == Effect::Kind::TrickPoints) points = &e;
-      if (kind == Effect::Kind::UberState) uber = &e;
-      if (kind == Effect::Kind::AirUber) doing = &e;
+      if (!fx.isFree()) show.effects.push_back({i, fx.getID(), fx.MaxDecay, fx.CurDecay, fx.getDisplayInt(), fx.getData(), fx.getAdditionalData(), fx.getDisplayStr()});
     }
-    // The stars pop when there are more of them.
-    if (points) {
-      if (levelUp_ >= 0.0f) GoOnce(levelUp_, 1.0f / 48.0f);
-      if (level_ >= 0 && level_ != points->data) levelUp_ = 0.0f;
-      level_ = points->data;
-    } else {
-      levelUp_ = -1.0f, level_ = -1;
-    }
-    if (!doing) uberSpin_ = -1.0f;
-    else if (uberSpin_ < 0.0f) uberSpin_ = 0.5f;
-    else GoRound(uberSpin_, 0.0879163444f, 1.0f);
-    if (!uber || uber->Part() >= 1.0f) uberGlow_ = -1.0f;
-    else if (uberGlow_ < 0.0f) uberGlow_ = 1.0f;
-    else GoRound(uberGlow_, 0.0333333351f / (std::clamp(1.0f - uber->Part(), 0.0f, 1.0f) * 0.9104143977f + 0.02997256f), 2.0f);
-    show.uberGlow = uberGlow_, show.uberSpin = uberSpin_, show.levelUp = levelUp_;
-
     show.boost = r.BoostPowerBar;
-    show.boostComing = std::min(r.BoostPowerBar + metrix.getCurTrickPower(), 1.0f);
     show.uberLeft = r.UberStateSec;
     show.backwards = r.IsRidingFakie != r.IsGoofyStance;
     downFor_ = Down() ? downFor_ + 1 : 0;
@@ -276,8 +214,7 @@ private:
   Stage stage_;
   online::RiderState state_;
   float sun_ = -1.0f;
-  float uberGlow_ = -1.0f, uberSpin_ = -1.0f, levelUp_ = -1.0f;
-  int level_ = -1, downFor_ = 0;
+  int downFor_ = 0;
   float landed_ = 0.0f, boost_ = 0.0f;
 };
 
@@ -293,8 +230,8 @@ public:
   }
 
   std::unique_ptr<online::Hud> LoadHud(std::string* error) const override {
-    std::array<std::vector<u8>, 4> files;
-    constexpr std::array<const char*, 4> kPaths{"DATA/UI/OV.LUI", "DATA/UI/OV_1.SSH", "DATA/FONTS/HUDFONT.SFN", "DATA/FONTS/FEFONT.SFN"};
+    std::array<std::vector<u8>, 5> files;
+    constexpr std::array<const char*, 5> kPaths{"DATA/UI/OV.LUI", "DATA/UI/OV_1.SSH", "DATA/FONTS/HUDFONT.SFN", "DATA/FONTS/FEFONT.SFN", kProgram};
     for (size_t i = 0; i < files.size(); ++i) {
       if (platform::ReadFile(platform::JoinPath(filesDir_, kPaths[i]), files[i])) continue;
       if (error) *error = std::format("{} is missing", kPaths[i]);
@@ -303,7 +240,7 @@ public:
     const bool exact = std::any_of(options_.begin(), options_.end(), [](const auto& o) { return o.first == "time_milliseconds" && (o.second == "true" || o.second == "1"); });
     std::vector<u8> effects;
     (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/TEXTURES/PARTICLE.SSH"), effects);
-    return MakeHud({files[0], files[1], files[2], files[3], effects}, exact, error);
+    return MakeHud({files[0], files[1], files[2], files[3], files[4], effects}, exact, error);
   }
 
   bool Do(std::string_view what, online::RideInput& in) const override {

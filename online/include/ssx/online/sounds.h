@@ -2,7 +2,10 @@
 
 #include "ssx/audio/stage.h"
 #include "ssx/online/race.h"
+#include "ssx/online/song.h"
 #include "ssx/online/style.h"
+
+#include <memory>
 
 namespace ssx::online {
 
@@ -25,6 +28,8 @@ public:
   // A race is about to begin, or begins again: what still plays from the last one is its own to stop.
   virtual void Begin(audio::Stage& stage) = 0;
   virtual void Step(const SoundMoment& now, audio::Stage& stage) = 0;
+  // The music that plays; null for none, or none to speak of.
+  virtual std::shared_ptr<const SongPlaying> Playing() const { return nullptr; }
 };
 
 // Which way a place is from a camera, from straight ahead to the right, in radians, for audio::Stage.
