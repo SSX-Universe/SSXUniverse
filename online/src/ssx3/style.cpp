@@ -110,7 +110,9 @@ public:
     auto spray = std::make_shared<online::RiderSpray>();
     const auto colour = [](const float (&c)[4]) { return std::array<float, 4>{c[0], c[1], c[2], c[3]}; };
     spray->puffs.reserve(from.Puffs.size());
-    for (const auto& p : from.Puffs) spray->puffs.push_back({p.Texture, Three(p.P) * kMetres, Three(p.Moved) * kMetres, p.Size * kMetres, colour(p.Colour)});
+    for (const auto& p : from.Puffs) {
+      spray->puffs.push_back({p.Texture, Three(p.P) * kMetres, Three(p.Moved) * kMetres, p.Size * kMetres, colour(p.Colour), p.Adds ? online::SpriteBlend::Add : online::SpriteBlend::Alpha});
+    }
     spray->edges.reserve(from.Edges.size());
     for (const auto& e : from.Edges) spray->edges.push_back({Three(e.P) * kMetres, Three(e.Moved) * kMetres, {e.U, e.V}, colour(e.Colour)});
     for (const auto& r : from.Ribbons) spray->ribbons.push_back({r.Texture, static_cast<u32>(r.First), static_cast<u32>(r.Count)});
@@ -302,7 +304,7 @@ public:
   // By the game's numbers for its effect textures (its table in visualfx/boardtrailfx.cpp): only those that riders throw up.
   std::vector<Image> LoadPictures() const override {
     constexpr std::pair<size_t, const char*> kThrown[] = {{5, "spry"}, {6, "impt"}, {14, "tmb1"}, {15, "tmb2"}, {16, "tmb3"}, {17, "tmb4"}, {18, "tmb5"},
-                                                          {19, "tmb6"}, {20, "tmb7"}, {21, "tmb8"}, {25, "brth"}, {56, "wake"}};
+                                                          {19, "tmb6"}, {20, "tmb7"}, {21, "tmb8"}, {22, "sprk"}, {25, "brth"}, {56, "wake"}};
     std::vector<Image> pictures(57);
     for (const char* file : {"DATA/TEXTURES/PARTICLE.SSH", "DATA/TEXTURES/EFFECTS.SSH"}) {
       std::vector<u8> bytes;

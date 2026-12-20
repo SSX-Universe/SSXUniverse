@@ -268,7 +268,6 @@ public:
     void render() {}
     void addLanding(const t4Vector&, const t4Vector&, int, float, int) {}
 };
-struct cBoardSparkFX : cRiderFX<1> {};
 struct cBoardTrailFX : cRiderFX<2> {};
 struct cSpeedBoostFX : cRiderFX<3> {};
 struct cTrickBoostFX : cRiderFX<4> {};
@@ -604,6 +603,7 @@ struct tRiderEffects {
         t4Vector P, Moved;
         float Size;  // from the middle to an edge
         float Colour[4];
+        bool Adds = false; // light on top, as sparks are (blend 7: Cs * As + Cd)
     };
     struct tEdge {
         t4Vector P, Moved;

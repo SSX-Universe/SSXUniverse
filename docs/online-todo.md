@@ -26,7 +26,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | The rest of the sound | open | The owner tried races: the sounds of the course itself aren't all there. Crowds, sounds of the place and its machines, things that make a sound of their own when hit, the announcer and what riders say, and the drum loops that take over the song in long jumps. Other riders' sounds come with opponents. |
 | Flames, smoke and sparks to wear | open | SSX 3's Special FX (Flaming Head, Flaming Hands, Hand Flares, Flaming Board, Smoking Board). The outfit screen leaves them out until they are drawn, and a few pieces that also give off something show only their model. |
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided. |
-| Sparks from rails and snow on the camera | open | What grinding and hard landings do in the game besides the snow spray. |
+| Snow on the camera | open | What hard landings and deep snow do to the picture in the game (`visualfx/splashfx`, `lensfx`). |
 | Two players on one screen | open | The lobby lets a second one join; riding is for one so far. |
 
 ### Menus
@@ -61,6 +61,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Sparks from rails and rock | The game's own `cBoardSparkFX`: sparks off the board's edge on rails and on surfaces that spark, flashes while grinding, and chunks thrown up from snow rails, drawn as light on top. Seen on CRA3's first rail. Not compared side by side with the game. |
 | Reflections on riders | Riders shine as the game's second pass does: each material mirrors one of the game's ten specular maps (`env0` to `env9` from its effect textures), tinted by the rider's light and added by the texture's alpha; see-through ones by their name record's own amount. Seen working when forced on everywhere; with the game's rule Mac's clothes stay matte, as their textures say. Not compared side by side with the game, and not checked on boards and goggles up close. |
 | Keeping best times | Your ten best runs on each map, for Race (by time) and Slopestyle (by points), are saved with the saves (`online/records.txt`) and shown by the lobby's Leaderboard for the map and event chosen. The best time on the finish screen is the saved one. Everybody's leaderboards wait for SSX Online's services. |
 | Hearing the others | Every other rider goes through SSX 3's own sound code as the game's riders who aren't its local human: their board on the snow, landings, wipeouts and grunts, only near the camera. Computer riders say all they did; of players on another machine only lifting off and landing are made out from how they move (no wipeout or grunt sounds for them yet, and their snow is always packed snow). |

@@ -102,6 +102,67 @@ void drawParticles(const cDynamicColourEmitter& emitter, tRiderEffects& to)
     }
 }
 
+void drawSparks(const tParticleEmitter& e, tRiderEffects& to)
+{
+    // Each of the nine seeds steps once for each particle (graphics_particles.cpp, Seeds(e)).
+    float seeds[9] = {e.SeedX0, e.SeedX1, e.SeedV0, e.SeedV1, e.SeedV2, e.SeedC0, e.SeedC1, e.SeedSize, e.SeedLife};
+    const auto step = [&] {
+        for (float& seed : seeds) seed = EA::Math::fVURandom(seed);
+    };
+    step();
+    for (int k = 0; k < e.NumParticles; k++, step()) {
+        const float t = e.EndTime - static_cast<float>(k) * e.TimeStep;
+        if (t < 0.0f) {
+            break;
+        }
+        const float life = e.Life0 + e.LifeR * seeds[8];
+        if (t >= life) {
+            continue;
+        }
+        const t4Vector start = e.Position + e.Xr0 * seeds[0] + e.Xr1 * seeds[1] + e.Xi * static_cast<float>(k);
+        const t4Vector velocity = e.V0 + e.Vr0 * seeds[2] + e.Vr1 * seeds[3] + e.Vr2 * seeds[4];
+        const t4Vector c = e.C0 + e.Cr0 * seeds[5] + e.Cr1 * seeds[6] + e.Ct * t;
+        const float size = std::abs(e.Size0 + e.SizeR * seeds[7] + e.SizeFinalDelta * (t / life));
+        const auto at = [&](float time) {
+            const float slowed = ps2_min(time, 2.7f);
+            return start + e.Force * time + (e.Force - velocity) * (slowed * (slowed * 0.113f - 0.73f));
+        };
+        // Its blur copies, each fainter by BlurAlpha.
+        float fade = 1.0f;
+        for (int b = 0; b < (e.NumBlur > 0 ? e.NumBlur : 1); b++, fade -= e.BlurAlpha) {
+            const float tb = t - e.BlurStep * static_cast<float>(b);
+            if (tb < 0.0f) {
+                break;
+            }
+            tRiderEffects::tPuff puff;
+            puff.Texture = kSparkTexture;
+            puff.P = at(tb);
+            puff.Moved = puff.P - at(tb - TICK_DT * e.Damp);
+            puff.Size = size;
+            puff.Colour[0] = share(c.x / 255.0f);
+            puff.Colour[1] = share(c.y / 255.0f);
+            puff.Colour[2] = share(c.z / 255.0f);
+            puff.Colour[3] = share(c.w * fade / 128.0f);
+            puff.Adds = true;
+            if (puff.Colour[3] > 0.0f) {
+                to.Puffs.push_back(puff);
+            }
+        }
+    }
+}
+
+void drawFlash(const t4Vector& at, float size, tRiderEffects& to)
+{
+    tRiderEffects::tPuff puff;
+    puff.Texture = kSparkTexture;
+    puff.P = at;
+    puff.Moved = t4Vector(0.0f, 0.0f, 0.0f, 0.0f);
+    puff.Size = size;
+    for (float& c : puff.Colour) c = 1.0f;
+    puff.Adds = true;
+    to.Puffs.push_back(puff);
+}
+
 void drawBoardWake(const cBoardWakeFX& wake, int lines, float taperStart, float taperStep, tRiderEffects& to)
 {
     const auto edge = [&](int strip, int k) {

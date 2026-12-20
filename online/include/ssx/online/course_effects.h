@@ -125,6 +125,7 @@ struct RiderSpray {
     Vec3 place, moved;
     float radius = 0.1f;  // m
     std::array<float, 4> colour{1, 1, 1, 1};
+    SpriteBlend blend = SpriteBlend::Alpha;
   };
   struct Edge {
     Vec3 place, moved;

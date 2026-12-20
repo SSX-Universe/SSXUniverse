@@ -205,7 +205,7 @@ void Sprites::AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u3
     const float distance = Dot(place - eye_, forward_);
     if (distance <= 0.2f) continue;
     const float half = std::min(p.radius, look_.largestParticle * halfHeight_ * distance);
-    Add({.texture = texture(p.picture), .place = place, .halfWidth = half, .halfHeight = half, .colour = p.colour, .softness = half * 0.2f});
+    Add({.texture = texture(p.picture), .blend = p.blend, .place = place, .halfWidth = half, .halfHeight = half, .colour = p.colour, .softness = half * 0.2f});
   }
 }
 

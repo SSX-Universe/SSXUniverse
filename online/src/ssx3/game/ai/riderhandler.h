@@ -26,6 +26,7 @@
 #include "ai/control/ubergrindcontrol.h"
 #include "ai/control/voidcontrol.h"
 #include "outside.h"
+#include "visualfx/boardsparkfx.h"
 #include "visualfx/boardwakefx.h"
 #include "visualfx/dynamicsprayfx.h"
 

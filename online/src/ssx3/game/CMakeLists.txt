@@ -117,6 +117,7 @@ add_library(ssx_online_ssx3_game STATIC
   ui/uivector.cpp
   util/objectinterface.cpp
   util/surfprop.cpp
+  visualfx/boardsparkfx.cpp
   visualfx/boardwakefx.cpp
   visualfx/dynamicsprayfx.cpp
   visualfx/fxworld.cpp
