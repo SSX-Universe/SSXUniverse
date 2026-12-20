@@ -468,10 +468,10 @@ OnlineView::State OnlineView::Update(float dt) {
         starts_ = std::move(course_.starts);
         if (from_) std::tie(start_, startDirection_) = *from_;
         if (!route_.Known()) log::Warn("SSX Online: {} has no way to its finish", courseId_);
-        std::map<std::string, i32> figures;  // one for everybody who looks the same
+        std::map<std::pair<std::string, std::string>, i32> figures;  // one for everybody who looks the same
         for (Other& other : others_) {
           const online::Character& character = otherCharacters_[{other.characterId, other.outfit}];
-          const auto [at, added] = figures.try_emplace(other.characterId, -1);
+          const auto [at, added] = figures.try_emplace({other.characterId, other.outfit}, -1);
           if (added && !character.figure.vertices.empty()) at->second = renderer_.AddFigure(character.figure);
           other.figure = at->second;
           other.bones = character.figure.intoBones.size();
