@@ -76,7 +76,7 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
       if (!hud_) log::Warn("SSX Online: a plain race display, as the game's own can't be read: {}", why);
       const double soundStart = platform::NowSeconds();
       if (style_) pictures_ = style_->LoadPictures();
-      sounds_ = style_ ? style_->LoadSounds(courseId_, hasCharacter_ ? character_.id : characterId_, &why) : nullptr;
+      sounds_ = style_ ? style_->LoadSounds(courseId_, hasCharacter_ ? character_.id : characterId_, course_.details.get(), &why) : nullptr;
       if (sounds_) log::Info("SSX Online: sounds read in {:.0f} ms", (platform::NowSeconds() - soundStart) * 1000.0);
       else log::Warn("SSX Online: a silent race: {}", why);
     }

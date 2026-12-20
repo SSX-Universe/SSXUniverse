@@ -99,6 +99,8 @@ add_library(ssx_online_ssx3_game STATIC
   sound/monitor.cpp
   sound/musicsys.cpp
   sound/sndplayopts.cpp
+  sound/worldsound.cpp
+  sound/worldtriggermanager.cpp
   sound/soundworld.cpp
   sound/ssxAudio.cpp
   sound/ssxMusic.cpp

@@ -283,8 +283,9 @@ public:
   double StepSeconds() const override { return 1.0 / 60.0; }
   double StartSeconds() const override { return 4.5; }  // a look around, then three that are counted
 
-  std::unique_ptr<online::RideSounds> LoadSounds(std::string_view courseId, std::string_view characterId, std::string* error) const override {
-    return MakeSounds(filesDir_, courseId, characterId, error);
+  std::unique_ptr<online::RideSounds> LoadSounds(std::string_view courseId, std::string_view characterId, const online::CourseDetails* details,
+                                                 std::string* error) const override {
+    return MakeSounds(filesDir_, courseId, characterId, details, error);
   }
 
   std::unique_ptr<online::Hud> LoadHud(std::string* error) const override {

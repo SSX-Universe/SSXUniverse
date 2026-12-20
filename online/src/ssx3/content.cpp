@@ -1488,6 +1488,10 @@ private:
         out.paths.push_back(std::move(path));
       } else if (r.type == WorldResourceType::CameraZones && !sky) {
         things->AddCameraZones(r.data);
+      } else if (r.type == WorldResourceType::Sounds && !sky) {
+        things->AddSounds(r.data);
+      } else if (r.type == WorldResourceType::Instance && !sky && d.Has(0x10, 0x40)) {
+        things->SetStands(r.id, {d.F32(0x40), d.F32(0x44), d.F32(0x48)});  // its transform's offset (tInstanceRecord::m_fmTransform)
       } else if (r.type == WorldResourceType::Scripts && !sky) {
         records.scripts.Run(r.id & 0xFF, r.data);
         things->AddScripts(r.id & 0xFF, r.data);

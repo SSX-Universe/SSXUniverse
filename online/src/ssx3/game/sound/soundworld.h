@@ -7,6 +7,7 @@
 #include "outside.h"
 
 #include "ai/rider.h"
+#include "sound/worldsound.h"
 #include <deque>
 
 namespace ssx::online::ssx3::game {
@@ -48,6 +49,8 @@ public:
     virtual void SongControl(int value) = 0; // 0 to 127
     virtual void SongVolume(int vol) = 0;
     virtual void SongPause(bool paused) = 0;
+    // A bank by its name in the bank folder (the swap bank of the course's sounds, cSSXAudio::LoadTriggerBank).
+    virtual bool BANK_LoadNamed(int bank, const char* name) = 0;
 };
 
 // The methods that are handed over to be called later, by name.
@@ -111,9 +114,12 @@ struct cSoundRider {
 // The race: this machine's player, whose sounds are heard as the game's local human's, and the others.
 struct cSoundWorld {
     cSoundLibrary* Library = 0;
+    cSSXAudio* Audio = 0; // what plays the course's own sounds
     cSoundRider Rider;
     std::deque<cSoundRider> Others; // a deque: the sound system keeps pointers to them
     bool Paused = false;
+    cWorldSound WorldSound;          // the places on the course that sound
+    cWorldTriggerManager Triggers;   // what they play now (gWorldTriggerManager)
     int State = 0;     // of the game: 4 for riding (kGFSM_Riding)
     int SongGroup = 0; // of the event (cSSXAudio::GetSongGroup)
     t4Vector CameraPos = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);

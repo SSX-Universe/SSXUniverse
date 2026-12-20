@@ -60,6 +60,11 @@ public:
   const std::vector<game::tCameraTrigger>& CameraZones() const { return zones_; }
   void SetRail(u32 pathId, u32 rail) { rails_[pathId] = rail; }
   void SetEffect(i32 number, i32 texture) { pictures_[static_cast<size_t>(number)] = texture; }
+  // The places on the course that sound: each section's file of them, and where the things they belong to stand (cm).
+  void AddSounds(const std::vector<u8>& file) { soundFiles_.push_back(file); }
+  void SetStands(u32 id, std::array<float, 3> at) { stands_[id] = at; }
+  const std::vector<std::vector<u8>>& SoundFiles() const { return soundFiles_; }
+  const std::unordered_map<u32, std::array<float, 3>>& Stands() const { return stands_; }
 
 private:
   friend class LiveThings;
@@ -99,6 +104,8 @@ private:
   const Model* ModelOf(u32 id, const Bytes& d);
 
   std::vector<std::vector<u8>> files_;
+  std::vector<std::vector<u8>> soundFiles_;
+  std::unordered_map<u32, std::array<float, 3>> stands_;
   std::unordered_map<u32, u32> fileOf_;  // of sections
   std::vector<Program> programs_;
   std::vector<int> missions_;  // the mountain's challenges' programs for when something about them changes

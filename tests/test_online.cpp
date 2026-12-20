@@ -323,7 +323,7 @@ public:
       stage.Play(bell, {});
     }
   };
-  std::unique_ptr<RideSounds> LoadSounds(std::string_view, std::string_view, std::string*) const override { return std::make_unique<Bell>(); }
+  std::unique_ptr<RideSounds> LoadSounds(std::string_view, std::string_view, const CourseDetails*, std::string*) const override { return std::make_unique<Bell>(); }
   bool Do(std::string_view what, RideInput& in) const override {
     if (what == "push") in.Press(PadButton::North);
     return what == "push";
@@ -350,7 +350,7 @@ SSX_TEST(AnyGameCanPlay) {
   sled.LoadHud(nullptr)->Draw({.speed = 15}, quads);
   CHECK(quads.size() == 1 && quads[0].size.x == 15.0f);
   audio::Stage stage(1000);
-  const auto bell = sled.LoadSounds("", "", nullptr);
+  const auto bell = sled.LoadSounds("", "", nullptr, nullptr);
   bell->Begin(stage);
   const CameraView ear;
   bell->Step({.rider = rider->State(), .ear = ear}, stage);
@@ -358,7 +358,7 @@ SSX_TEST(AnyGameCanPlay) {
   stage.Render(out.data(), 20);
   CHECK(out[0] > 690 && out[0] < 720 && out[0] == out[1]);
   std::string why;
-  CHECK(!ssx3->LoadSounds("ssx3/course/ARA1", "", &why) && !why.empty());  // it has no install to read them from here
+  CHECK(!ssx3->LoadSounds("ssx3/course/ARA1", "", nullptr, &why) && !why.empty());  // it has no install to read them from here
 }
 
 // --- Sounds ---

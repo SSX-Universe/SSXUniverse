@@ -3,10 +3,27 @@
 #include "eamath.h"
 
 #include <random>
+#include <string.h>
 
 namespace ssx::online::ssx3::game {
 
 cSoundWorld* SoundWorld = 0;
+cWorldTriggerManager* gWorldTriggerManager = 0;
+
+// sound/ssxSFX.cpp: the game starts loading the bank and the trigger waits; here it is read at once.
+int cSSXAudio::LoadTriggerBank(char* name, int& bank)
+{
+    bank = 3;
+    if (strcmp(name, mUsedBank) == 0) {
+        return 1;
+    }
+    mUsedBank[0] = 0;
+    if (!SoundWorld->Library->BANK_LoadNamed(bank, name)) {
+        return -1;
+    }
+    strncpy(mUsedBank, name, sizeof(mUsedBank) - 1);
+    return 1;
+}
 
 // What each player hears is their own, so this may be left to chance.
 int cSSXAudio::SndRand()

@@ -2,6 +2,7 @@
 
 #include "show.h"
 #include "song.h"
+#include "things.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_sound.h"
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace ssx::online::ssx3 {
 namespace {
@@ -40,7 +42,10 @@ struct Bank {
   int number;
   const char* file;  // in DATA/AUDIO/AUDIO.BIG
 };
-constexpr Bank kBanks[] = {{0, "data/audio/zbxsfx.bnk"}, {1, "data/audio/zboard.bnk"}, {16, "data/audio/zboardSPU.bnk"}, {10, "data/audio/land.bnk"}};
+// The WORLD section of data/config/banks.inf (cSSXAudio::InGameLoad): the slots and what is in them. The crowd's (5) is left out
+// until the crowd is heard.
+constexpr Bank kBanks[] = {{0, "data/audio/zbxsfx.bnk"}, {1, "data/audio/zboard.bnk"}, {16, "data/audio/zboardSPU.bnk"}, {10, "data/audio/land.bnk"},
+                           {2, "data/audio/Mtn.bnk"}, {4, "data/audio/Transport.bnk"}};
 constexpr int kGruntBank = 14;
 
 // The rider's grunts, and the number the game knows them by (cRider::getIdentity).
@@ -53,6 +58,17 @@ constexpr Grunts kGrunts[] = {{"moby", "GRNT_MOB.BNK", 0}, {"kaori", "GRNT_KAO.B
                               {"griff", "GRNT_GRF.BNK", 5}, {"elise", "GRNT_ELI.BNK", 6}, {"nate", "GRNT_NAT.BNK", 7}, {"psymon", "GRNT_PSY.BNK", 8}, {"viggo", "GRNT_VIG.BNK", 9}};
 
 using Patches = std::vector<std::shared_ptr<const audio::Patch>>;
+std::shared_ptr<const audio::Patch> ToPatch(games::common::EaPatch&& in);
+
+Patches ReadBank(std::span<const u8> bytes) {
+  const u32 count = bytes.size() >= 8 ? u32{bytes[6]} | u32{bytes[7]} << 8 : 0;
+  Patches sounds(count);
+  for (u32 i = 0; i < count; ++i) {
+    games::common::EaPatch patch;
+    if (games::common::ReadEaBankPatch(bytes, i, patch)) sounds[i] = ToPatch(std::move(patch));
+  }
+  return sounds;
+}
 
 std::shared_ptr<const audio::Patch> ToPatch(games::common::EaPatch&& in) {
   auto patch = std::make_shared<audio::Patch>();
@@ -80,6 +96,7 @@ class Library final : public game::cSoundLibrary {
 public:
   std::map<int, Patches> banks;
   std::string filesDir;
+  std::vector<games::common::BigMember> members;  // of AUDIO.BIG
   std::vector<SongEntry> songs;
   std::shared_ptr<Song> song;
   int songNumber = -1;
@@ -134,6 +151,19 @@ public:
     if (Sound* s = Find(handle)) s->pitch = mult, s->changed = true;
   }
   void SNDmastervol(int vol) override { master_ = static_cast<float>(vol) / kFull; }
+  // In the bank folder (mSwapBasePath): data\audio\<name>.bnk in AUDIO.BIG. The game's slot holds 0x19000 bytes.
+  bool BANK_LoadNamed(int bank, const char* name) override {
+    constexpr u32 kMost = 0x19000;
+    const games::common::BigMember* found = games::common::FindBigMember(members, std::string("data/audio/") + name + ".bnk");
+    platform::FileReader file;
+    std::vector<u8> bytes(found ? found->size : 0);
+    if (!found || found->size > kMost || !file.Open(platform::JoinPath(filesDir, "DATA/AUDIO/AUDIO.BIG")) || !file.ReadAt(found->offset, bytes.data(), bytes.size())) {
+      if (unreadable_.insert(name).second) log::Warn("SSX 3: the sound bank {} can't be read", name);
+      return false;
+    }
+    banks[bank] = ReadBank(bytes);
+    return true;
+  }
 
   void SongStart(int number) override {
     songNumber = number;
@@ -171,16 +201,72 @@ private:
   }
 
   Stage* stage_ = nullptr;
+  std::set<std::string> unreadable_;  // banks, said once
   std::map<int, Sound> sounds_;
   int next_ = 0;
   float master_ = 1.0f;
 };
 
+// --- The course's own sounds ---
+
+// The trigger settings (data/config/watrig.adl, cWorldTriggerManager::LoadTriggerInfo), checked as the game's code trusts
+// them: each type's settings whole and a swap bank's name short enough for the game's 31 bytes. Empty if they aren't.
+std::vector<u8> ReadTriggers(std::vector<u8> file, i32* count) {
+  const Bytes d(file);
+  *count = 0;
+  if (!d.Has(0, 0xC) || d.U8(0) != 0 || d.I32(8) < 0) return {};
+  size_t at = 0xC;
+  for (i32 i = 0; i < d.I32(8); ++i) {
+    const i32 type = d.I32(at);
+    const size_t size = type == game::eTRIGGERTYPE_Banked ? 0x18 : type == game::eTRIGGERTYPE_Random ? 0x38 : type == game::eTRIGGERTYPE_Swap ? 0x30 : type == game::eTRIGGERTYPE_Advanced ? 0x10 : 0;
+    if (size == 0 || !d.Has(at, size)) return {};
+    if (type == game::eTRIGGERTYPE_Swap && std::memchr(file.data() + at + 0x10, 0, 31) == nullptr) return {};
+    at += size;
+  }
+  *count = d.I32(8) + 2;
+  return file;
+}
+
+// A section's places that sound (cWorldSound::ResolveAudioFile), each where its thing stands, once every record is checked
+// as the game's code trusts it: whole, of a known kind, with a trigger there are settings for, and no more than the game's
+// four to a thing.
+void ReadAreas(std::vector<u8>& file, const SceneThings& things, i32 triggers, std::vector<game::tInstanceAudio>& out) {
+  constexpr i32 kMostVolumes = 4;  // the game's TriggerGridAudioNode keeps them in an array of four
+  const Bytes d(file);
+  if (!d.Has(0, 0x10) || d.U8(0) != 0) return;
+  const i32 count = d.I32(0xC);
+  for (i32 i = 0; i >= 0 && i < count && d.Has(0x10 + static_cast<size_t>(i) * 0x18, 0x18); ++i) {
+    const size_t record = 0x10 + static_cast<size_t>(i) * 0x18;
+    const auto stands = things.Stands().find(d.U32(record + 0xC));
+    const u32 at = d.U32(record + 0x10);
+    if (stands == things.Stands().end() || at % 4 != 0 || !d.Has(at, 8)) continue;
+    const i32 words = d.I32(at), volumes = d.I32(at + 4);
+    if (words < 0 || volumes <= 0 || !d.Has(at + 8, static_cast<size_t>(words) * 4)) continue;
+    if (volumes > kMostVolumes) log::Warn("SSX 3: a thing has {} places that sound; the game hears {}", volumes, kMostVolumes);
+    size_t cursor = at + 8 + static_cast<size_t>(words) * 4;
+    bool whole = true;
+    for (i32 v = 0; v < std::min(volumes, kMostVolumes) && whole; ++v) {
+      const i32 type = d.I32(cursor), trigger = d.I32(cursor + 4);
+      const size_t size = type == game::kAUDIO_VOLUME_SPHERE ? 0x1C : type == game::kAUDIO_VOLUME_ELLIPSE || type == game::kAUDIO_VOLUME_CONE ? 0x30 : type == game::kAUDIO_VOLUME_AMBIENT ? 0x18 : 0;
+      whole = size != 0 && d.Has(cursor, size) && trigger >= 0 && trigger < triggers;
+      for (size_t f = 8; whole && f < size; f += 4) whole = std::isfinite(d.F32(cursor + f)) && std::abs(d.F32(cursor + f)) < 1e7f;
+      cursor += size;
+    }
+    if (!whole) continue;
+    auto* data = reinterpret_cast<game::tInstanceAudioData*>(file.data() + at);
+    data->NumVolumes = std::min(volumes, kMostVolumes);
+    game::tInstanceAudio& a = out.emplace_back();
+    a.ObjectRef = static_cast<int>(d.U32(record + 0xC));
+    a.Origin = game::t3Vector(stands->second[0], stands->second[1], stands->second[2]);
+    a.Unknown10 = data;
+  }
+}
+
 // --- The race ---
 
 class Sounds final : public online::RideSounds {
 public:
-  bool Load(const std::string& filesDir, std::string_view courseId, std::string_view characterId, std::string* error) {
+  bool Load(const std::string& filesDir, std::string_view courseId, std::string_view characterId, const online::CourseDetails* details, std::string* error) {
     const auto fail = [&](const char* why) {
       if (error) *error = why;
       return false;
@@ -204,9 +290,17 @@ public:
       identity_ = g.identity;
     }
     library_.filesDir = filesDir;
+    library_.members = members;
     if (platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/MUSIC.INF"), bytes)) library_.songs = ReadSongs({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
     if (library_.songs.empty()) log::Warn("SSX 3: no songs for this race");
     group_ = GroupOf(courseId);
+    if (details && std::string_view(details->GameId()) == "ssx3" && platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/WATRIG.ADL"), bytes)) {
+      triggers_ = ReadTriggers(std::move(bytes), &numTriggers_);
+      const SceneThings& things = static_cast<const SceneThings&>(*details);
+      areaFiles_.assign(things.SoundFiles().begin(), things.SoundFiles().end());
+      for (std::vector<u8>& areas : areaFiles_) ReadAreas(areas, things, numTriggers_, areas_);
+      log::Debug("SSX 3: {} things on the course sound, with {} kinds of sound", areas_.size(), numTriggers_);
+    }
     return true;
   }
 
@@ -222,6 +316,11 @@ public:
     world_->Rider.Identity = identity_;
     game::SoundWorld = world_.get();
     audio_ = std::make_unique<game::cSSXAudio>();
+    world_->Audio = audio_.get();
+    if (!triggers_.empty()) world_->Triggers.LoadTriggerInfo(reinterpret_cast<char*>(triggers_.data()));
+    world_->WorldSound.Areas = areas_;
+    for (game::tInstanceAudio& a : world_->WorldSound.Areas) world_->WorldSound.CalcInstAudioBoundingBox(&a, a.Min, a.Max);
+    game::gWorldTriggerManager = &world_->Triggers;
     audio_->Unknown62A4 = lastSong;
     for (const SongEntry& s : library_.songs) {
       game::tSong song{.mPathLevel = static_cast<int>(std::lround(s.level * 100.0f))};
@@ -264,6 +363,14 @@ public:
     Look(now, show);
     Others(now);
     if (!began_) audio_->BeginAllRiderSound();
+    // What the camera is in on the course (cGame's update, then its render).
+    world_->WorldSound.TriggerWorldAudio(world_->CameraPos, 0);
+    world_->Triggers.Update();
+    for (const game::cWorldTriggerInstance& t : world_->Triggers.m_aWorldTriggerInstances) {
+      const bool on = t.InUse() && t.m_iAudioHandle >= 0;
+      if (on && !heardThings_.contains(t.m_iObjectRef << 4 | t.m_iVolNum)) log::Debug("SSX 3: thing {:x} sounds, kind {}", t.m_iObjectRef, t.m_eAudioTrigger);
+      if (on) heardThings_.insert(t.m_iObjectRef << 4 | t.m_iVolNum);
+    }
     Race(now);
     for (const RideNoise::Call& call : show.noise.calls) Tell(call, world_->Rider);
     for (size_t i = 0; i < heard_.size(); ++i) {
@@ -286,15 +393,7 @@ public:
   }
 
 private:
-  void AddBank(int number, std::span<const u8> bytes) {
-    Patches& sounds = library_.banks[number];
-    const u32 count = bytes.size() >= 8 ? u32{bytes[6]} | u32{bytes[7]} << 8 : 0;
-    sounds.assign(count, nullptr);
-    for (u32 i = 0; i < count; ++i) {
-      games::common::EaPatch patch;
-      if (games::common::ReadEaBankPatch(bytes, i, patch)) sounds[i] = ToPatch(std::move(patch));
-    }
-  }
+  void AddBank(int number, std::span<const u8> bytes) { library_.banks[number] = ReadBank(bytes); }
 
   // Which songs suit the event (cSSXAudio::GetSongGroup). Another game's course is a race.
   static int GroupOf(std::string_view courseId) {
@@ -310,6 +409,7 @@ private:
   void Enter(Stage& stage) {
     library_.Reach(stage);
     game::SoundWorld = world_.get();
+    game::gWorldTriggerManager = world_ ? &world_->Triggers : nullptr;
   }
 
   // How a rider is now.
@@ -458,6 +558,12 @@ private:
   mutable std::shared_ptr<const online::SongPlaying> playing_;
   std::vector<std::vector<RideNoise::Call>> heard_;  // what each of the others did in this step
   std::vector<float> fallSpeed_;                     // cm/s up, of those whom another machine moves
+  std::vector<u8> triggers_;                        // the trigger settings, which the game's code reads in place
+  i32 numTriggers_ = 0;
+  std::set<int> heardThings_;
+  int tmp_ = 0;                       // for the debug log
+  std::vector<std::vector<u8>> areaFiles_;          // the course's, checked, which the areas point into
+  std::vector<game::tInstanceAudio> areas_;
   int identity_ = 10, group_ = 0;
   bool began_ = false, done_ = false;
   double clock_ = 0.0;
@@ -466,9 +572,10 @@ private:
 
 }  // namespace
 
-std::unique_ptr<online::RideSounds> MakeSounds(const std::string& filesDir, std::string_view courseId, std::string_view characterId, std::string* error) {
+std::unique_ptr<online::RideSounds> MakeSounds(const std::string& filesDir, std::string_view courseId, std::string_view characterId, const online::CourseDetails* details,
+                                              std::string* error) {
   auto sounds = std::make_unique<Sounds>();
-  if (!sounds->Load(filesDir, courseId, characterId, error)) return nullptr;
+  if (!sounds->Load(filesDir, courseId, characterId, details, error)) return nullptr;
   return sounds;
 }
 

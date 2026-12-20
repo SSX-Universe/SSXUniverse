@@ -98,6 +98,10 @@ public:
     cSoundRider* GetFocusRider(int view);
     int GetClosestCamera(const void*) { return 0; }
     int CameraInRange(const t4Vector& position, float range);
+    // The course's own sounds' swap bank (sound/ssxSFX.cpp): 1 once the named bank is there.
+    int LoadTriggerBank(char* name, int& bank);
+    void SwapBankStopped(char*) {}
+    char mUsedBank[0x40] = {};
     float Calc3DPos(const cBankMonitorInstance* instance, SNDPLAYOPTS* opts);
     int GetCharacterLevel(cSoundRider* rider);
 

@@ -30,6 +30,7 @@ enum class WorldResourceType : u8 {
   Shape = 9,
   LightMap = 10,
   CollideModel = 12,
+  Sounds = 13,  // the places that sound (the game's IcePick files)
   Paths = 14,
   WorldPainter = 15,
   Scripts = 16,

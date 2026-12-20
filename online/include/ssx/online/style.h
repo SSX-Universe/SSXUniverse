@@ -143,9 +143,11 @@ public:
   virtual std::unique_ptr<Hud> LoadHud(std::string* error) const = 0;
   // The pictures of what its riders throw up (RiderSpray).
   virtual std::vector<Image> LoadPictures() const { return {}; }
-  // What a race sounds like, with the character's own voice: content ids, which may be another game's. Null (with `error`)
-  // if it can't be read; races are then silent.
-  virtual std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view characterId, std::string* error) const = 0;
+  // What a race sounds like, with the character's own voice: content ids, which may be another game's, and the course's
+  // details (Course::details, which may be null or another game's), for what the course itself sounds like. Null (with
+  // `error`) if it can't be read; races are then silent.
+  virtual std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view characterId, const CourseDetails* details,
+                                                 std::string* error) const = 0;
   // Holds the controller as it takes to do something the game has a word for, such as "jump" (scripted test runs). False
   // if it knows no such word.
   virtual bool Do(std::string_view what, RideInput& input) const = 0;

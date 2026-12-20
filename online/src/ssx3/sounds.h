@@ -14,6 +14,7 @@
 
 namespace ssx::online::ssx3 {
 
-std::unique_ptr<online::RideSounds> MakeSounds(const std::string& filesDir, std::string_view courseId, std::string_view characterId, std::string* error);
+std::unique_ptr<online::RideSounds> MakeSounds(const std::string& filesDir, std::string_view courseId, std::string_view characterId, const online::CourseDetails* details,
+                                              std::string* error);
 
 }  // namespace ssx::online::ssx3

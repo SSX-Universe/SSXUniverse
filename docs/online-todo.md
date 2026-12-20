@@ -23,7 +23,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| The rest of the sound | open | The owner tried races: the sounds of the course itself aren't all there. Crowds, sounds of the place and its machines, things that make a sound of their own when hit, the announcer and what riders say, and the drum loops that take over the song in long jumps. Other riders' sounds come with opponents. |
+| The rest of the sound | open | The owner tried races: the sounds of the course itself aren't all there. Now there: the places on a course that sound while the camera is in them (waterfalls, flags, birds, wind, machines), by the game's own trigger code and banks. Still missing: the crowds (most of Snow Jam's places are crowds, which the game plays as music of its own), what the announcer says over the PA, things that sound only once hit, sounds kept in time with a thing's animation (they start once), and the drum loops that take over the song in long jumps. |
 | Flames, smoke and sparks to wear | open | SSX 3's Special FX (Flaming Head, Flaming Hands, Hand Flares, Flaming Board, Smoking Board). The outfit screen leaves them out until they are drawn, and a few pieces that also give off something show only their model. |
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided. |
 | Snow on the camera | open | What hard landings and deep snow do to the picture in the game (`visualfx/splashfx`, `lensfx`). |
