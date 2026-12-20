@@ -46,7 +46,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Hearing the others | open | Other riders make no sound yet. |
 | Finding each other without addresses | open | Parties on the same network could be listed by themselves; over the internet it takes the official server. |
 | A username without a keyboard | open | Online Play asks for one, and a controller alone can't type it yet. |
 | How well computer riders do | open | Asked for by the owner: settings for the computer riders' difficulty in SSX Online. Single Event has Easy, Medium and Hard ("Opponents ride") so far; more steps or harder ones are to be agreed. |
@@ -64,6 +63,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Hearing the others | Every other rider goes through SSX 3's own sound code as the game's riders who aren't its local human: their board on the snow, landings, wipeouts and grunts, only near the camera. Computer riders say all they did; of players on another machine only lifting off and landing are made out from how they move (no wipeout or grunt sounds for them yet, and their snow is always packed snow). |
 | Computer riders in a party | The host chooses how many (Opponents in Event settings, with how well they ride) and rides them; the others get them like players, from the host only, and can bump into them. They are the course's game's characters, picked by chance. Seen in a party of two with two of them. |
 | Spectating after the finish | Four seconds after your finish the camera goes by itself to a rider still on the course (the game's own camera, as its replays follow others), on to the next once they are through; Left and Right switch between them. SSX 3's results come up once nobody is riding. Seen against computer riders and another player in a party. |
 | A minute to finish once somebody has won | From the first finish on, whoever is still riding has a minute (also against computer riders), then is out and shown as DNF. SSX 3 shows it with its own end-of-race countdown ("Time Left", or "Waiting for players" once you are through), as its online races had it. Every machine works out the end from the same finish time, so nothing more is sent. |

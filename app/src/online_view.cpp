@@ -282,8 +282,10 @@ void OnlineView::SetVolumes(float music, float effects, float voice) {
 void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
   if (!sounds_) return;
   const double step = style_->StepSeconds();
+  othersHeard_.clear();
+  for (size_t i = 0; i < others_.size(); ++i) othersHeard_.push_back(others_[i].Computer() || !party_ ? &riders_->State(i + 1) : party_->RiderOf(others_[i].id, &ground_));
   sounds_->Step({.rider = now, .ear = fixedView_ || flying_ ? View() : now.camera, .phase = phase, .starts = counted_ && race_,
-                 .clock = race_ ? race_->Clock() : steps_ * step, .step = static_cast<float>(step)}, stage_);
+                 .clock = race_ ? race_->Clock() : steps_ * step, .step = static_cast<float>(step), .others = othersHeard_}, stage_);
   if (recordTo_.empty()) return;
   recordDue_ += step * kSoundRate;
   const int frames = static_cast<int>(recordDue_);

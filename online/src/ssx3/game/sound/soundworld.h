@@ -7,6 +7,7 @@
 #include "outside.h"
 
 #include "ai/rider.h"
+#include <deque>
 
 namespace ssx::online::ssx3::game {
 
@@ -107,10 +108,11 @@ struct cSoundRider {
     void SetWipeoutSlideHandle(int handle) { mWipeoutSlideHandle = handle; }
 };
 
-// The race, with the one rider whose sounds are heard.
+// The race: this machine's player, whose sounds are heard as the game's local human's, and the others.
 struct cSoundWorld {
     cSoundLibrary* Library = 0;
     cSoundRider Rider;
+    std::deque<cSoundRider> Others; // a deque: the sound system keeps pointers to them
     bool Paused = false;
     int State = 0;     // of the game: 4 for riding (kGFSM_Riding)
     int SongGroup = 0; // of the event (cSSXAudio::GetSongGroup)
@@ -125,9 +127,9 @@ struct cSoundWorld {
         }
     } CamMat;
 
-    int getNumRiders() const { return 1; }
+    int getNumRiders() const { return 1 + static_cast<int>(Others.size()); }
     int getNumPlayers() const { return 1; }
-    cSoundRider* getRider(int) { return &Rider; }
+    cSoundRider* getRider(int i) { return i <= 0 || i > static_cast<int>(Others.size()) ? &Rider : &Others[static_cast<size_t>(i - 1)]; }
 };
 extern cSoundWorld* SoundWorld; // the one that is played
 

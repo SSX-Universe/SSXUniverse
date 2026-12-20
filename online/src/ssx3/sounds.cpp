@@ -262,9 +262,13 @@ public:
     const RideShow& show = static_cast<const RideShow&>(*now.rider.details);
     Enter(stage);
     Look(now, show);
+    Others(now);
     if (!began_) audio_->BeginAllRiderSound();
     Race(now);
-    for (const RideNoise::Call& call : show.noise.calls) Tell(call);
+    for (const RideNoise::Call& call : show.noise.calls) Tell(call, world_->Rider);
+    for (size_t i = 0; i < heard_.size(); ++i) {
+      for (const RideNoise::Call& call : heard_[i]) Tell(call, world_->Others[i]);
+    }
     // A hundred times a second, whatever the race's steps are.
     for (ticks_ += now.step * 100.0f; ticks_ >= 1.0f; ticks_ -= 1.0f) audio_->MONITOR_Update();
     audio_->Update(now.step);
@@ -308,10 +312,8 @@ private:
     game::SoundWorld = world_.get();
   }
 
-  // How the rider is now, and where they are heard from.
-  void Look(const online::SoundMoment& now, const RideShow& show) {
-    const RideNoise& n = show.noise;
-    game::cSoundRider& r = world_->Rider;
+  // How a rider is now.
+  static void Hear(game::cSoundRider& r, const RideNoise& n) {
     r.Motion = static_cast<game::eMotionState>(n.motion);
     r.SurfaceType = static_cast<game::eSurfaceType>(n.surface);
     r.Orientation.P = game::t4Vector(n.at.x, n.at.y, n.at.z, 1.0f);
@@ -319,18 +321,70 @@ private:
     r.AudioSpeed = n.speed, r.AudioPressure = n.pressure, r.AudioEdging = n.edging, r.AudioBraking = n.braking;
     r.LastLandSpeed = n.landed;
     r.UberStateSec = n.uberLeft;
+    r.AirPredictor.SimDone = n.flightKnown;
+    r.AirPredictor.TotalAirTime = n.flight, r.AirPredictor.CurAirTime = n.flown, r.AirPredictor.ApexTime = n.top;
+  }
+
+  // How the player is now, and where they are heard from.
+  void Look(const online::SoundMoment& now, const RideShow& show) {
+    game::cSoundRider& r = world_->Rider;
+    Hear(r, show.noise);
     r.BoostBar = show.boost;
     for (const Effect& e : show.effects) {
       if (e.id == game::kHFX_CurrentPower && e.lasts > 0.0f) r.BoostBar = e.Part();
     }
-    r.AirPredictor.SimDone = n.flightKnown;
-    r.AirPredictor.TotalAirTime = n.flight, r.AirPredictor.CurAirTime = n.flown, r.AirPredictor.ApexTime = n.top;
     r.PostFinishSec = now.phase == online::RidePhase::Finished ? 0.0f : -1.0f;
     world_->State = now.phase == online::RidePhase::Riding ? 4 : 0;
     const Vec3 right = now.ear.Right(), forward = now.ear.Forward(), up = Cross(right, forward), at = now.ear.position * 100.0f;
     const auto three = [](Vec3 v) { return game::t3Vector(v.x, v.y, v.z); };
     world_->CamMat.Right = three(right), world_->CamMat.Up = three(up), world_->CamMat.Forward = three(forward), world_->CamMat.P = three(at);
     world_->CameraPos = game::t4Vector(at.x, at.y, at.z, 1.0f);
+  }
+
+  // The others, as the game hears riders who aren't its local human: their glide loops, landings, wipeouts and grunts, only
+  // near the camera. Computer riders here say all they did; of those whom another machine moves, only how they move is
+  // known, so lifting off and landing are made out from that.
+  void Others(const online::SoundMoment& now) {
+    while (world_->Others.size() < now.others.size()) {
+      game::cSoundRider& r = world_->Others.emplace_back();
+      r.Human = false, r.Local = false;
+      r.ViewIndex = -1;
+      r.Orientation.P = game::t4Vector(0.0f, 0.0f, -1.0e7f, 1.0f);  // nowhere to be heard until they are there
+      r.Motion = game::MS_Static;
+      if (began_) audio_->BeginRiderSound(&r);
+    }
+    heard_.resize(world_->Others.size());
+    fallSpeed_.resize(world_->Others.size());
+    for (size_t i = 0; i < world_->Others.size(); ++i) {
+      game::cSoundRider& r = world_->Others[i];
+      heard_[i].clear();
+      const online::RiderState* them = i < now.others.size() ? now.others[i] : nullptr;
+      if (!them) {
+        r.Motion = game::MS_Static;
+        continue;
+      }
+      if (them->details && std::string_view(them->details->GameId()) == "ssx3") {
+        const RideNoise& n = static_cast<const RideShow&>(*them->details).noise;
+        Hear(r, n);
+        heard_[i] = n.calls;
+        continue;
+      }
+      const game::eMotionState was = r.Motion;
+      const int doing = them->doing & 15;
+      r.Motion = doing < game::MS_Num ? static_cast<game::eMotionState>(doing) : them->onRail ? game::MS_Railslide : them->inAir ? game::MS_Air : game::MS_Ground;
+      const Vec3 at = them->board.offset * 100.0f, velocity = them->velocity * 100.0f;
+      r.Orientation.P = game::t4Vector(at.x, at.y, at.z, 1.0f);
+      r.Velocity = game::t4Vector(velocity.x, velocity.y, velocity.z, 0.0f);
+      r.AudioSpeed = std::clamp(Length(velocity) / 3333.3335f, 0.0f, 1.0f);  // as cGroundMotion has it
+      r.AudioPressure = 0.5f, r.AudioEdging = 0.0f, r.AudioBraking = 0.0f;
+      const auto call = [&](game::eSoundCall what, float a) { heard_[i].push_back({what, a, 0, r.Motion, r.SurfaceType}); };
+      if (was == game::MS_Ground && r.Motion == game::MS_Air) call(game::kSC_Lift, 0.0f);
+      if (was == game::MS_Air && (r.Motion == game::MS_Ground || r.Motion == game::MS_Railslide)) {
+        r.LastLandSpeed = std::abs(fallSpeed_[i]);
+        call(game::kSC_Land, 0.0f);
+      }
+      fallSpeed_[i] = velocity.z;
+    }
   }
 
   // The countdown, the gate and the finish (main/gamestate.cpp, cGFGateState).
@@ -352,9 +406,9 @@ private:
   }
 
   // What the ride told the game's sound system, with what the rider was on just then.
-  void Tell(const RideNoise::Call& c) {
+  void Tell(const RideNoise::Call& c, game::cSoundRider& rider) {
     game::cSSXAudio& a = *audio_;
-    game::cSoundRider* r = &world_->Rider;
+    game::cSoundRider* r = &rider;  // what only the game's local human hears, its sound system's own code keeps to them
     const game::eMotionState motion = r->Motion;
     const game::eSurfaceType surface = r->SurfaceType;
     r->Motion = static_cast<game::eMotionState>(c.motion);
@@ -402,6 +456,8 @@ private:
   std::unique_ptr<game::cSoundWorld> world_;
   std::unique_ptr<game::cSSXAudio> audio_;
   mutable std::shared_ptr<const online::SongPlaying> playing_;
+  std::vector<std::vector<RideNoise::Call>> heard_;  // what each of the others did in this step
+  std::vector<float> fallSpeed_;                     // cm/s up, of those whom another machine moves
   int identity_ = 10, group_ = 0;
   bool began_ = false, done_ = false;
   double clock_ = 0.0;

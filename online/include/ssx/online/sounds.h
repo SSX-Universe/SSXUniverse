@@ -6,6 +6,7 @@
 #include "ssx/online/style.h"
 
 #include <memory>
+#include <span>
 
 namespace ssx::online {
 
@@ -17,6 +18,8 @@ struct SoundMoment {
   bool starts = true;     // whether there is a countdown
   double clock = 0.0;     // seconds since the start, below zero before it; goes on after the finish
   float step = 0.0f;      // seconds
+  // Everybody else in the race, in the same order at every step; null for who isn't there just now.
+  std::span<const RiderState* const> others = {};
 };
 
 // What a race sounds like in the game that is played: its effects, voices and music, with recordings from the player's

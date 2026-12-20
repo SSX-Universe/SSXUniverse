@@ -149,6 +149,7 @@ private:
   online::Party* party_;
   online::EventRules rules_;
   std::vector<Other> others_;
+  std::vector<const online::RiderState*> othersHeard_;  // the others, for the sounds
   std::map<std::pair<std::string, std::string>, online::Character> otherCharacters_;  // by who and in what; the loader's
   bool waiting_ = false;
   double startedAt_ = 0.0;  // the party's clock at the first step
