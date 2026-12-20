@@ -8,8 +8,8 @@
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/games/ssx3/module.h"
-#include "ssx/games/ssx3/online/content.h"
-#include "ssx/games/ssx3/online/style.h"
+#include "ssx/online/ssx3/content.h"
+#include "ssx/online/ssx3/style.h"
 #include "ssx/games/ssx3/options.h"
 #include "ssx/host/game_session.h"
 #include "ssx/host/gfx_player.h"
@@ -358,6 +358,25 @@ constexpr GameModuleInfo kGameModules[] = {
     {"ssx3", games::ssx3::kModuleName},
 };
 
+// What each game brings to SSX Online: its courses and riders, and how it plays. They are chosen apart from each other, and
+// no game stands for the others.
+struct OnlineGame {
+  const char* id;
+  std::unique_ptr<online::Content> (*content)(std::string filesDir, std::vector<std::pair<std::string, std::string>> options);
+  std::unique_ptr<online::Style> (*style)(std::string filesDir, std::vector<std::pair<std::string, std::string>> options);
+  bool (*checkRide)(const online::Ground& ground, const std::string& path);  // --online-check-ride
+};
+constexpr OnlineGame kOnlineGames[] = {
+    {"ssx3", online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle, online::ssx3::CheckRide},
+};
+
+const OnlineGame* FindOnlineGame(std::string_view id) {
+  for (const OnlineGame& g : kOnlineGames) {
+    if (id == g.id) return &g;
+  }
+  return nullptr;
+}
+
 const GameModuleInfo* FindGameModule(std::string_view gameId) {
   for (const GameModuleInfo& m : kGameModules) {
     if (gameId == m.gameId) return &m;
@@ -476,12 +495,12 @@ int Run(Options opt) {
     for (const games::ssx3::EventCourse& course : games::ssx3::EventCourses()) {
       ssx3.maps.push_back({course.name, std::format("Peak {}  \xC2\xB7  {}",course.peak, games::ssx3::CourseTypeName(course.type)),
                             *course.code ? std::format("{}/{}.tga", install::kArtCoursesDir, course.code) : std::string(),
-                            *course.code ? games::ssx3::OnlineCourseId(course.code) : std::string()});
+                            *course.code ? online::ssx3::OnlineCourseId(course.code) : std::string()});
     }
     for (const games::ssx3::EventCharacter& character : games::ssx3::EventCharacters()) {
       ssx3.characters.push_back(
           {character.name, *character.artKey ? std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey) : std::string(),
-           *character.artKey ? games::ssx3::OnlineRiderId(character.artKey) : std::string()});
+           *character.artKey ? online::ssx3::OnlineRiderId(character.artKey) : std::string()});
     }
     app.SetEventLists({std::move(ssx3)});
 
@@ -623,29 +642,32 @@ int Run(Options opt) {
 
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
   std::unique_ptr<app::OnlineView> onlineView;
-  const auto startOnline = [&](const std::string& courseId, std::string characterId) -> bool {
+  // `playId` is the game whose riding, controls, scoring and HUD the event has. The course may be another's.
+  const auto startOnline = [&](const std::string& courseId, std::string characterId, const std::string& playId) -> bool {
     const std::string gameId(online::ContentGame(courseId));
-    const install::Manifest* installed = installer.InstalledVersion(gameId);
-    if (!installed || installer.Busy()) {
-      log::Warn("{} is not installed, or the library is busy", gameId);
+    const OnlineGame* game = FindOnlineGame(gameId);
+    const OnlineGame* play = FindOnlineGame(playId);
+    if (!game || !play) {
+      log::Warn("{} has nothing for SSX Online yet", game ? playId : gameId);
       return false;
     }
-    const std::string files = install::InstallPaths::For(installer.LibraryRoot(), gameId, installed->versionId).files;
-    std::unique_ptr<online::Content> content;
-    std::unique_ptr<online::Style> style;
-    if (gameId == "ssx3") {
-      content = games::ssx3::MakeOnlineContent(files, gameOptionsFor(gameId));
-      style = games::ssx3::MakeOnlineStyle();
+    std::string files[2];
+    for (size_t i = 0; i < 2; ++i) {
+      const char* id = i == 0 ? game->id : play->id;
+      const install::Manifest* installed = installer.InstalledVersion(id);
+      if (!installed || installer.Busy()) {
+        log::Warn("{} is not installed, or the library is busy", id);
+        return false;
+      }
+      files[i] = install::InstallPaths::For(installer.LibraryRoot(), id, installed->versionId).files;
     }
-    if (!opt.onlineCheck.empty() && content) {
+    std::unique_ptr<online::Content> content = game->content(files[0], gameOptionsFor(gameId));
+    std::unique_ptr<online::Style> style = play->style(files[1], gameOptionsFor(playId));
+    if (!opt.onlineCheck.empty()) {
       online::Course course;
       std::string error;
       if (!content->LoadCourse(courseId, course, &error)) log::Error("{}", error);
-      else if (!games::ssx3::CheckRide(online::Ground(course.ground, course.solidShapes, course.solids, course.motions, course.paths, course.rails), opt.onlineCheck)) log::Error("{} can't be read", opt.onlineCheck);
-      return false;
-    }
-    if (!content) {
-      log::Warn("{} has nothing for SSX Online yet", gameId);
+      else if (!play->checkRide(online::Ground(course.ground, course.solidShapes, course.solids, course.motions, course.paths, course.rails), opt.onlineCheck)) log::Error("{} can't be read", opt.onlineCheck);
       return false;
     }
     if (!characterId.empty() && online::ContentGame(characterId) != gameId) {
@@ -659,7 +681,7 @@ int Run(Options opt) {
     window->SetTextInput(false);
     return true;
   };
-  if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider)) return 1;
+  if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider, std::string(online::ContentGame(opt.onlineCourse)))) return 1;
 
   ui::Context uiContext, waitingUi;  // the second for screens nobody can press anything on
   app::InputMapper input;
@@ -1075,7 +1097,7 @@ int Run(Options opt) {
       }
       case launcher::AppAction::StartEvent:
         log::Info("SSX Online: {}", result.courseId);
-        if (startOnline(result.courseId, result.characterId)) frame = 0;
+        if (startOnline(result.courseId, result.characterId, std::string(online::ContentGame(result.courseId)))) frame = 0;
         else app.OnEventFailed("Its game isn't installed, or is being installed right now.");
         break;
       case launcher::AppAction::BrowseForImage:

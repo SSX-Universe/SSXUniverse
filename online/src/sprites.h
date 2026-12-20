@@ -84,6 +84,7 @@ private:
   std::vector<Batch> batches_;
 
   std::vector<CourseHalo> halos_;
+  CourseLook look_;
   std::vector<CourseFlare> flares_;
   std::vector<CoursePuff> puffs_;
   std::vector<CourseEmitter> emitters_;

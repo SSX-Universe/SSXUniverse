@@ -78,6 +78,8 @@ GamepadButton MapGamepadButton(Uint8 button) {
     case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return GamepadButton::DPadLeft;
     case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return GamepadButton::DPadRight;
     case SDL_GAMEPAD_BUTTON_GUIDE: return GamepadButton::Guide;
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return GamepadButton::LeftStick;
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return GamepadButton::RightStick;
     default: return GamepadButton::Unknown;
   }
 }

@@ -190,7 +190,7 @@ bool beside_rail(cRider* rider)
 }
 
 // record_ride: a line for each rider and update, with everything the next one of theirs starts from. Read by SSX
-// Online's games/ssx3/online/src/ride_check.cpp: keep the two in step.
+// Online's online/src/ssx3/ride_check.cpp: keep the two in step.
 void record_ride(cAI* ai, const char* path)
 {
     static FILE* file = fopen(path, "w");

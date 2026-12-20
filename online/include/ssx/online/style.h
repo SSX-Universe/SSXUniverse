@@ -8,44 +8,53 @@
 #include "ssx/online/route.h"
 
 #include <memory>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace ssx::online {
 
-// What a player's device asks of their rider. What it means is up to the style.
+// A controller's buttons, by where they are. A keyboard stands in for one.
+enum class PadButton : u8 { South, East, West, North, LeftShoulder, RightShoulder, Up, Down, Left, Right, Back, LeftStick, RightStick, Count };
+
+// How a player holds their controller. Only the style of play knows what any of it means: there is no button for jumping
+// here, as the games don't agree on one, nor on what there is to do at all.
 struct RideInput {
-  float x = 0.0f;  // the stick: -1 to 1, right and up
-  float y = 0.0f;
-  bool jump = false;  // held
-  bool boost = false;
-  float trickX = 0.0f;  // what starts tricks, such as a pad's arrows: -1 to 1, right and up
-  float trickY = 0.0f;
-  u8 grips = 0;         // what is held to hold on to the board: 1 and 2 the left pair, upper and lower, 4 and 8 the right
-  bool reset = false;
+  Vec2 left, right;                          // the sticks: -1 to 1, right and up
+  float leftTrigger = 0.0f, rightTrigger = 0.0f;  // 0 to 1
+  u32 buttons = 0;                           // a bit for each PadButton
   RidePhase phase = RidePhase::Riding;
+
+  bool Down(PadButton b) const { return (buttons >> static_cast<u32>(b) & 1) != 0; }
+  void Press(PadButton b) { buttons |= 1u << static_cast<u32>(b); }
 };
 
-// What else a game keeps about a rider, such as their points: only that game's own parts look into it.
+// What a game keeps about a rider besides, such as their points or a boost meter: only that game's own style and HUD look
+// into it.
 class RideDetails {
 public:
   virtual ~RideDetails() = default;
   virtual const char* GameId() const = 0;
 };
 
-// How a rider is right now: all that is needed to draw them.
+// The track a rider presses into the snow right now.
+struct Pressing {
+  bool on = false;
+  Vec3 left, right;   // its edges, on the snow
+  Vec3 up{0, 0, 1};   // off the snow there
+  float aside = 0.3f;  // m: how far beyond the edges the snow is pushed
+};
+
+// How a rider is right now: what it takes to draw them, and the few things true in any game.
 struct RiderState {
   std::vector<float> shapes;     // how much of each of their figure's shapes
-  std::vector<Placement> bones;  // of their figure; none if they have none, and then only the board is known
+  std::vector<Placement> bones;  // of their figure; none if they have none, and then something plain stands on the board
   Placement board;       // x its right side, y its front, z up off it
-  float crouch = 0.0f;   // 0 to 1
   Vec3 velocity;         // m/s
   bool inAir = false;
   bool onRail = false;
-  float down = 0.0f;     // how far they have fallen over, 0 to 1
-  float tumble = 0.0f;   // and how far they have rolled since, in radians
-  float boost = 0.0f;    // how full their boost is, 0 to 1
-  float boostComing = 0.0f;  // and how full it would be if what they are doing paid off now
-  bool backwards = false;    // riding the other way round than they like to
+  float sun = 1.0f;      // how much of the sun gets to them, 0 to 1
+  Pressing pressing;
   float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course
   std::shared_ptr<const RideDetails> details;  // may be null
   CameraView camera;
@@ -59,22 +68,29 @@ public:
   virtual const RiderState& State() const = 0;
 };
 
-// How a game plays: its riding, tricks and scoring. One implementation per game, in
-// games/<title>/online/. It sees a course only through this engine's types.
+class Hud;
+
+// How a game plays: its controls, riding, tricks, scoring, camera and HUD. One implementation per game, in
+// online/src/<title>/, and none of them is the usual one: what a game doesn't say here, it doesn't have. A style sees a
+// course only through this engine's types, as the course may be another game's.
 class Style {
 public:
   virtual ~Style() = default;
   virtual const char* GameId() const = 0;
   virtual double StepSeconds() const = 0;
-  // `moves` is the rider's character's, from this same game, or null for a rider without a figure. `ground` and
-  // `route` must outlive the rider.
+  // How long riders wait at the start of a race before they may go.
+  virtual double StartSeconds() const = 0;
+  // `moves` is the rider's character's, or null for a rider without a figure. Another game's are for its style to leave
+  // alone. `ground` and `route` must outlive the rider.
   virtual std::unique_ptr<Rider> NewRider(const Ground& ground, const CourseRoute& route, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const = 0;
+  // What its races show over the picture. Null (with `error`) if it can't be read; races then show something plain.
+  virtual std::unique_ptr<Hud> LoadHud(std::string* error) const = 0;
+  // Holds the controller as it takes to do something the game has a word for, such as "jump" (scripted test runs). False
+  // if it knows no such word.
+  virtual bool Do(std::string_view what, RideInput& input) const = 0;
 };
 
 // Between two states, for a picture taken between two steps.
 RiderState Between(const RiderState& from, const RiderState& to, float part);
-
-// Where to draw them standing: on the board, or lying and rolling once they have fallen.
-Placement Standing(const RiderState& state);
 
 }  // namespace ssx::online

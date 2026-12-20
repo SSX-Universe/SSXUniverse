@@ -1,5 +1,5 @@
 # SSX Online's own engine (docs/adr/0006-ssx-online-engine.md). It names no game and links no game's code: a game
-# joins through the interfaces here, from games/<title>/online/.
+# joins through the interfaces here, from its own folder, src/<title>/, which is a library of its own.
 add_library(ssx_online STATIC
   src/course.cpp
   src/course_motion.cpp
@@ -7,6 +7,7 @@ add_library(ssx_online STATIC
   src/figure.cpp
   src/free_camera.cpp
   src/ground.cpp
+  src/marks.cpp
   src/picture.cpp
   src/race.cpp
   src/route.cpp
@@ -20,3 +21,7 @@ ssx_target_defaults(ssx_online)
 ssx_add_shaders(ssx_online NAME course SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course.hlsl")
 ssx_add_shaders(ssx_online NAME course_sprite SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course_sprite.hlsl")
 ssx_add_shaders(ssx_online NAME course_post SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course_post.hlsl")
+ssx_add_shaders(ssx_online NAME course_mark SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course_mark.hlsl")
+
+# The games. Each is a choice of equal standing: the engine above never names, includes or links one.
+add_subdirectory(src/ssx3)

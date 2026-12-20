@@ -27,6 +27,7 @@ struct FigureVertex {
 struct FigurePart {
   i32 texture = -1;  // in Figure::textures, or -1 for plain white
   bool seeThrough = false;
+  bool underfoot = false;  // what they stand on: it has no shadow of its own while it is on the ground
   u32 firstIndex = 0;
   u32 indexCount = 0;
 };

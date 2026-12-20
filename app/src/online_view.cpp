@@ -12,8 +12,7 @@ namespace {
 
 constexpr float kDeadZone = 0.15f;
 constexpr float kLookPerPixel = 0.0025f;  // radians
-constexpr double kCountdown = 3.0;       // seconds that are counted
-constexpr double kBeforeCountdown = 1.5;  // and to look around before that
+constexpr double kCountdown = 3.0;       // seconds that are counted, where the game has no display of its own
 constexpr double kGoShows = 1.0;
 
 float Stick(float value) {
@@ -55,7 +54,7 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
       log::Warn("SSX Online: riding without a figure: {}", why);
     }
     if (ok_) {
-      hud_ = content_->LoadHud(&why);
+      hud_ = style_ ? style_->LoadHud(&why) : nullptr;
       if (!hud_) log::Warn("SSX Online: a plain race display, as the game's own can't be read: {}", why);
     }
     loaded_ = true;
@@ -106,7 +105,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
       const bool down = e.type == EventType::GamepadButtonDown;
       if (const size_t button = static_cast<size_t>(e.gamepadButton); button < std::size(FindPad(e.gamepadId).down)) FindPad(e.gamepadId).down[button] = down;
       if (down && e.gamepadButton == GamepadButton::Start) leave_ = true;
-      if (down && e.gamepadButton == GamepadButton::North) flying_ = !flying_;
+      if (down && e.gamepadButton == GamepadButton::RightStick) flying_ = !flying_;
       if (down && e.gamepadButton == GamepadButton::South) again_ = true;
       break;
     }
@@ -144,59 +143,58 @@ online::FreeCameraInput OnlineView::ReadInput() const {
   return in;
 }
 
+// What is held, on all controllers together and the keyboard, which stands in for one. The style knows what it means.
 online::RideInput OnlineView::ReadRiding() const {
+  using online::PadButton;
   using platform::GamepadButton;
   using platform::Key;
   online::RideInput in;
-  const auto held = [&](Key key) { return keys_[static_cast<size_t>(key)]; };
-  const auto steer = [&in](bool left, bool right, bool up, bool down) {
-    in.x += (right ? 1.0f : 0.0f) - (left ? 1.0f : 0.0f);
-    in.y += (up ? 1.0f : 0.0f) - (down ? 1.0f : 0.0f);
-  };
   if (!script_.empty()) {
-    const auto now = [&](std::string_view what) { return Scripted(what); };
-    steer(now("left"), now("right"), now("up"), now("down"));
-    in.jump = now("jump");
-    in.boost = now("boost");
-    in.trickX = (now("spin-right") ? 1.0f : 0.0f) - (now("spin-left") ? 1.0f : 0.0f);
-    in.trickY = (now("flip-forward") ? 1.0f : 0.0f) - (now("flip-back") ? 1.0f : 0.0f);
-    for (u8 i = 0; i < 4; ++i) in.grips |= now(std::format("grab{}", i + 1)) ? static_cast<u8>(1 << i) : u8{0};
-    in.reset = now("reset");
-    if (now("follow") && line_) {
+    for (const Held& h : script_) {
+      if (steps_ < h.from || steps_ >= h.to) continue;
+      if (h.what == "left") in.left.x -= 1.0f;
+      else if (h.what == "right") in.left.x += 1.0f;
+      else if (h.what == "up") in.left.y += 1.0f;
+      else if (h.what == "down") in.left.y -= 1.0f;
+      else if (h.what != "follow" && h.what != "race" && h.what != "fast" && !style_->Do(h.what, in) && steps_ == h.from) log::Warn("SSX Online: nothing in this game is called {}", h.what);
+    }
+    if (Scripted("follow") && line_) {
       const online::RiderState& me = rider_->State();
       const online::Vec3 way = line_->Ahead(8.0f + online::Length(me.velocity) * 0.5f) - me.board.offset;
       const online::Vec3 going = online::Length(me.velocity) > 2.0f ? me.velocity : me.board.y;
-      if (steps_ % 240 == 239 && online::Length(me.board.offset - followedFrom_) < 5.0f && (!race_ || race_->Phase() == online::RidePhase::Riding)) in.reset = true;
-      in.x = std::clamp(std::remainder(std::atan2(going.y, going.x) - std::atan2(way.y, way.x), 6.2831853f) * 2.5f, -1.0f, 1.0f);
+      if (steps_ % 240 == 239 && online::Length(me.board.offset - followedFrom_) < 5.0f && (!race_ || race_->Phase() == online::RidePhase::Riding)) (void)style_->Do("reset", in);
+      in.left.x = std::clamp(std::remainder(std::atan2(going.y, going.x) - std::atan2(way.y, way.x), 6.2831853f) * 2.5f, -1.0f, 1.0f);
     }
     return in;
   }
-  const auto trick = [&in](bool left, bool right, bool up, bool down) {
-    in.trickX += (right ? 1.0f : 0.0f) - (left ? 1.0f : 0.0f);
-    in.trickY += (up ? 1.0f : 0.0f) - (down ? 1.0f : 0.0f);
-  };
-  steer(held(Key::A), held(Key::D), held(Key::W), held(Key::S));
-  trick(held(Key::Left), held(Key::Right), held(Key::Up), held(Key::Down));
-  const auto grip = [&in](bool held, u8 which) { in.grips |= held ? which : u8{0}; };
-  grip(held(Key::I), 1), grip(held(Key::K), 2), grip(held(Key::O), 4), grip(held(Key::L), 8);
-  in.jump = held(Key::Space);
-  in.boost = held(Key::E);
-  in.reset = held(Key::R);
-  for (const Pad& p : pads_) {
-    const auto down = [&](GamepadButton b) { return p.down[static_cast<size_t>(b)]; };
-    in.x += Stick(p.axes[0]);
-    in.y -= Stick(p.axes[1]);
-    trick(down(GamepadButton::DPadLeft), down(GamepadButton::DPadRight), down(GamepadButton::DPadUp), down(GamepadButton::DPadDown));
-    constexpr float kPulled = 0.4f;  // of a trigger
-    grip(down(GamepadButton::LeftShoulder), 1), grip(p.axes[4] > kPulled, 2), grip(down(GamepadButton::RightShoulder), 4), grip(p.axes[5] > kPulled, 8);
-    in.jump |= down(GamepadButton::South);
-    in.boost |= down(GamepadButton::West);
-    in.reset |= down(GamepadButton::Back);
+  const auto held = [&](Key key) { return keys_[static_cast<size_t>(key)]; };
+  const auto way = [&](Key less, Key more) { return (held(more) ? 1.0f : 0.0f) - (held(less) ? 1.0f : 0.0f); };
+  in.left = {way(Key::A, Key::D), way(Key::S, Key::W)};
+  in.leftTrigger = held(Key::K) ? 1.0f : 0.0f;
+  in.rightTrigger = held(Key::L) ? 1.0f : 0.0f;
+  constexpr std::pair<Key, PadButton> kKeys[] = {
+      {Key::Space, PadButton::South}, {Key::Q, PadButton::East}, {Key::E, PadButton::West}, {Key::F, PadButton::North},
+      {Key::I, PadButton::LeftShoulder}, {Key::O, PadButton::RightShoulder}, {Key::R, PadButton::Back},
+      {Key::Up, PadButton::Up}, {Key::Down, PadButton::Down}, {Key::Left, PadButton::Left}, {Key::Right, PadButton::Right}};
+  for (const auto& [key, button] : kKeys) {
+    if (held(key)) in.Press(button);
   }
-  in.x = std::clamp(in.x, -1.0f, 1.0f);
-  in.y = std::clamp(in.y, -1.0f, 1.0f);
-  in.trickX = std::clamp(in.trickX, -1.0f, 1.0f);
-  in.trickY = std::clamp(in.trickY, -1.0f, 1.0f);
+  constexpr std::pair<GamepadButton, PadButton> kButtons[] = {
+      {GamepadButton::South, PadButton::South}, {GamepadButton::East, PadButton::East}, {GamepadButton::West, PadButton::West},
+      {GamepadButton::North, PadButton::North}, {GamepadButton::LeftShoulder, PadButton::LeftShoulder},
+      {GamepadButton::RightShoulder, PadButton::RightShoulder}, {GamepadButton::DPadUp, PadButton::Up}, {GamepadButton::DPadDown, PadButton::Down},
+      {GamepadButton::DPadLeft, PadButton::Left}, {GamepadButton::DPadRight, PadButton::Right}, {GamepadButton::Back, PadButton::Back},
+      {GamepadButton::LeftStick, PadButton::LeftStick}};
+  for (const Pad& p : pads_) {
+    in.left = in.left + Vec2(Stick(p.axes[0]), -Stick(p.axes[1]));
+    in.right = in.right + Vec2(Stick(p.axes[2]), -Stick(p.axes[3]));
+    in.leftTrigger = std::max(in.leftTrigger, p.axes[4]);
+    in.rightTrigger = std::max(in.rightTrigger, p.axes[5]);
+    for (const auto& [from, to] : kButtons) {
+      if (p.down[static_cast<size_t>(from)]) in.Press(to);
+    }
+  }
+  for (float* axis : {&in.left.x, &in.left.y, &in.right.x, &in.right.y}) *axis = std::clamp(*axis, -1.0f, 1.0f);
   return in;
 }
 
@@ -217,7 +215,7 @@ void OnlineView::StartRace() {
   race_.reset();
   if (!route_.Known()) return;
   race_ = std::make_unique<online::Race>(route_, style_->StepSeconds());
-  race_->Start(start_, startDirection_, counted_ ? kCountdown + kBeforeCountdown : 0.0);
+  race_->Start(start_, startDirection_, counted_ ? style_->StartSeconds() : 0.0);
 }
 
 bool OnlineView::SetScript(const std::string& script) {
@@ -257,14 +255,12 @@ void OnlineView::Ride(float dt) {
     if (steps_ % 240 == 0) followedFrom_ = now.board.offset;
     if (!script_.empty()) line_->Step(now.board.offset, now.velocity, steps_ % 60 == 0);
     if (!script_.empty() && steps_ % 60 == 0) {
-      log::Info("SSX Online: step {}: at {:.2f} {:.2f} {:.2f}, {:.1f} km/h, {:.0f} m left, boost {:.2f}{}{}", steps_, now.board.offset.x, now.board.offset.y,
-                now.board.offset.z, online::Length(now.velocity) * 3.6f, race_ ? race_->Left() : 0.0f, now.boost, now.onRail ? ", on a rail" : now.inAir ? ", in the air" : "",
-                now.down > 0.0f ? ", down" : "");
+      log::Info("SSX Online: step {}: at {:.2f} {:.2f} {:.2f}, {:.1f} km/h, {:.0f} m left{}", steps_, now.board.offset.x, now.board.offset.y,
+                now.board.offset.z, online::Length(now.velocity) * 3.6f, race_ ? race_->Left() : 0.0f, now.onRail ? ", on a rail" : now.inAir ? ", in the air" : "");
     }
   }
   shown_ = script_.empty() ? online::Between(before_, rider_->State(), static_cast<float>(stepsDue_)) : rider_->State();
-  const online::CourseFigure figure{figure_, shown_.bones, shown_.shapes, ground_.Sun(shown_.bones.empty() ? shown_.board.offset : shown_.bones[0].offset),
-                                    shown_.bones.empty() ? online::Standing(shown_) : shown_.board, shown_.crouch};
+  const online::CourseFigure figure{figure_, shown_.bones, shown_.shapes, shown_.sun, shown_.inAir, shown_.pressing, shown_.board};
   renderer_.SetFigures({&figure, 1});
 }
 
@@ -338,9 +334,6 @@ void OnlineView::DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::str
   view.length = race_->Whole();
   view.distance = view.length - race_->Left();
   view.speed = online::Length(shown_.velocity);
-  view.boost = shown_.boost;
-  view.boostComing = shown_.boostComing;
-  view.backwards = shown_.backwards;
   view.details = shown_.details;
   view.lines = std::move(lines);
   hudQuads_.clear();

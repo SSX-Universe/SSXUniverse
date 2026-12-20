@@ -4,6 +4,7 @@
 #include "ssx/online/course.h"
 #include "ssx/online/figure.h"
 #include "ssx/online/free_camera.h"
+#include "ssx/online/style.h"
 #include "ssx/rhi/device.h"
 
 #include <memory>
@@ -12,7 +13,9 @@
 
 namespace ssx::online {
 
+class Marks;
 class Picture;
+class Track;
 class Sprites;
 
 // Somebody on a board.
@@ -21,8 +24,9 @@ struct CourseFigure {
   std::vector<Placement> bones;  // of the figure, on the course
   std::vector<float> shapes;     // how much of each of its shapes
   float sun = 1.0f;              // how much of the sun gets to them
+  bool offGround = false;        // then what they stand on has a shadow as well
+  Pressing pressing;
   Placement board;      // x its right side, y its front, z up off it
-  float crouch = 0.0f;  // 0 to 1
 };
 
 // Draws a course: its sky, its solid parts, then its see-through ones from back to front, all in the haze, glow and tint
@@ -87,7 +91,7 @@ private:
   void DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const Mesh& mesh, const rhi::PipelineHandle (&pipelines)[4]);
   void MakeCloths();
   void MakeCables(const CameraView& view);
-  void MakeFigures(Vec3 eye, float dt);
+  void MakeFigures(const CameraView& view, float aspect, float dt);
   void MakePlainFigure(const CourseFigure& figure);
   void UploadChanging(rhi::CommandList& cl, Changing& shapes, const char* name);
 
@@ -99,6 +103,7 @@ private:
   rhi::TextureHandle white_, noLight_;
   std::unique_ptr<Picture> picture_;
   std::unique_ptr<Sprites> sprites_;
+  std::unique_ptr<Marks> marks_;
 
   std::vector<Texture> textures_;
   std::vector<rhi::TextureHandle> lightMaps_;
@@ -136,12 +141,16 @@ private:
   CourseAreas<CourseRiderLight> riderLightAreas_;
   struct Lit {
     CourseRiderLight light;
-    float sun = 1.0f;
   };
   std::vector<Lit> lit_;  // the light where each figure is
+  std::vector<CourseLamp> lamps_;
+  CourseTracks trackLook_;
+  CourseLook look_;
+  std::vector<Track> tracks_;  // of each figure
+  std::vector<Draws> figureDraws_;
   std::vector<Draws> freshSeeThrough_;
   u32 plain_ = 0;                  // the material that is only its vertices' colours
-  std::vector<Draws> freshDraws_;  // cables and figures, with the cloths
+  std::vector<Draws> freshDraws_;  // cables, with the cloths
   std::vector<Draws> sorted_;
   std::vector<rhi::TextureHandle> textureHandles_;  // textures_, for the sprites
 };

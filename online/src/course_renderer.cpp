@@ -1,5 +1,6 @@
 #include "ssx/online/course_renderer.h"
 
+#include "marks.h"
 #include "picture.h"
 #include "sprites.h"
 #include "ssx/core/log.h"
@@ -16,7 +17,6 @@ namespace ssx::online {
 namespace {
 
 constexpr float kNear = 0.2f;          // m
-constexpr float kGroundTurn = -0.05f;  // radians a metre: how fast what the ground mirrors slides by
 
 struct VertexUniforms {
   float clipRows[4][4];
@@ -124,6 +124,8 @@ bool CourseRenderer::Init() {
   if (!picture_->Init()) return false;
   sprites_ = std::make_unique<Sprites>(device_);
   if (!sprites_->Init(Picture::kFormat)) return false;
+  marks_ = std::make_unique<Marks>(device_);
+  if (!marks_->Init(Picture::kFormat)) return false;
   if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_VERTEX(course), 0, 2, vertexShader_)) return false;
   if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_FRAGMENT(course), 3, 2, fragmentShader_)) return false;
 
@@ -246,6 +248,10 @@ bool CourseRenderer::SetCourse(const Course& course) {
   lit_.clear();
   figures_.clear();
   riderLightAreas_ = course.riderLight;
+  lamps_ = course.lamps;
+  trackLook_ = course.tracks;
+  look_ = course.look;
+  tracks_.clear();
   gusts_ = course.gusts;
   for (const Image& image : course.textures) {
     textures_.push_back({MakeTexture(image, true, "course texture"), MipLevels(image) > 1});
@@ -315,7 +321,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
   EvaluateMotions(motions_, paths_, time, placements_);
   MakeCloths();
   MakeCables(view);
-  MakeFigures(view.position, dt);
+  MakeFigures(view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), dt);
   UploadChanging(cl, clothShapes_, "course cloths");
 
   picture_->Resize(static_cast<u32>(std::max(area.w, 1.0f)), static_cast<u32>(std::max(area.h, 1.0f)));
@@ -352,7 +358,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
     for (float CourseSnowfall::* part :
          {&CourseSnowfall::flakes, &CourseSnowfall::flakeSize, &CourseSnowfall::flakeStrength, &CourseSnowfall::drifts,
           &CourseSnowfall::driftStrength, &CourseSnowfall::wind, &CourseSnowfall::driftWind, &CourseSnowfall::windDirection,
-          &CourseSnowfall::gusts, &CourseSnowfall::fall}) {
+          &CourseSnowfall::gusts, &CourseSnowfall::fall, &CourseSnowfall::driftFall, &CourseSnowfall::driftSize}) {
       step(now.*part, to.*part);
     }
     step(now.flakeColour, to.flakeColour);
@@ -398,7 +404,7 @@ void CourseRenderer::MakeCloths() {
 
 // Every cable as a ribbon turned to the eye, after the cloths.
 void CourseRenderer::MakeCables(const CameraView& view) {
-  constexpr u32 kSteps = 10;  // a piece, as SSX 3 draws them
+  constexpr u32 kSteps = 10;  // a piece
   const float line = std::tan(view.fieldOfView * 0.5f) / 448.0f;
   const Vec3 forward = view.Forward();
   freshDraws_.clear();
@@ -428,8 +434,13 @@ void CourseRenderer::MakeCables(const CameraView& view) {
   }
 }
 
-void CourseRenderer::MakeFigures(Vec3 eye, float dt) {
+void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt) {
+  constexpr size_t kMostLamps = 8;  // on a figure: the strongest there
+  const Vec3 eye = view.position;
   freshSeeThrough_.clear();
+  figureDraws_.clear();
+  std::vector<Marks::Shadow> shadows;
+  tracks_.resize(figures_.size());
   const size_t known = std::min(lit_.size(), figures_.size());
   lit_.resize(figures_.size());
   for (size_t i = 0; i < figures_.size(); ++i) {
@@ -444,26 +455,62 @@ void CourseRenderer::MakeFigures(Vec3 eye, float dt) {
     Approach(riderLightAreas_, middle, i >= known, dt, lit.light, [](CourseRiderLight& now, const CourseRiderLight& to, auto step) {
       for (size_t t = 0; t < now.sun.terms.size(); ++t) step(now.sun.terms[t], to.sun.terms[t]), step(now.shade.terms[t], to.shade.terms[t]);
       step(now.rim, to.rim);
+      step(now.strength, to.strength);
     });
-    constexpr float kSunRate = 8.0f;  // a second: in and out of small shadows without a flicker
-    lit.sun = i >= known ? figure.sun : lit.sun + (figure.sun - lit.sun) * (1.0f - std::exp(-kSunRate * dt));
     LightAround light;
-    for (size_t t = 0; t < light.terms.size(); ++t) light.terms[t] = lit.light.shade.terms[t] * (1.0f - lit.sun) + lit.light.sun.terms[t] * lit.sun;
+    const float sun = figure.sun * lit.light.strength;
+    for (size_t t = 0; t < light.terms.size(); ++t) light.terms[t] = lit.light.shade.terms[t] * (1.0f - sun) + lit.light.sun.terms[t] * sun;
+    struct Shine {
+      Vec3 from, colour;
+      float strength = 0.0f;
+    };
+    std::array<Shine, kMostLamps> strongest;
+    for (const CourseLamp& lamp : lamps_) {
+      Shine shine{.colour = lamp.colour};
+      const float power = LampAt(lamp, middle, shine.from);
+      if (!(power > 0.0f)) continue;
+      shine.colour = lamp.colour * std::min(power, 5.0f);
+      shine.strength = power * Length(lamp.colour);
+      for (Shine& s : strongest) {
+        if (shine.strength > s.strength) std::swap(shine, s);
+      }
+    }
+    for (const Shine& s : strongest) {
+      if (s.strength > 0.0f) light.Add(s.from, s.colour);
+    }
 
     const u32 firstVertex = static_cast<u32>(clothShapes_.vertexData.size()), firstIndex = static_cast<u32>(clothShapes_.indexData.size());
     clothShapes_.vertexData.resize(firstVertex + looks.figure.vertices.size());
     PoseFigure(looks.figure, figure.bones, figure.shapes, light, lit.light.rim, eye, clothShapes_.vertexData.data() + firstVertex);
     for (const u32 index : looks.figure.indices) clothShapes_.indexData.push_back(firstVertex + index);
+    Marks::Shadow shadow{.low = middle, .high = middle};
+    for (size_t v = firstVertex; v < clothShapes_.vertexData.size(); ++v) {
+      const Vec3 at = clothShapes_.vertexData[v].position;
+      shadow.low = {std::min(shadow.low.x, at.x), std::min(shadow.low.y, at.y), std::min(shadow.low.z, at.z)};
+      shadow.high = {std::max(shadow.high.x, at.x), std::max(shadow.high.y, at.y), std::max(shadow.high.z, at.z)};
+    }
     for (size_t p = 0; p < looks.figure.parts.size(); ++p) {
       const FigurePart& part = looks.figure.parts[p];
+      if (figure.offGround || !part.underfoot) shadow.triangles.push_back({firstIndex + part.firstIndex, part.indexCount});
       const Draws draw{looks.materials[p], firstIndex + part.firstIndex, part.indexCount, middle, -1, true};
-      freshDraws_.push_back(draw);
+      figureDraws_.push_back(draw);
       if (part.seeThrough) {
         freshSeeThrough_.push_back(draw);
         ++freshSeeThrough_.back().material;
       }
     }
+    if (look_.shadow > 0.0f) shadows.push_back(std::move(shadow));
   }
+
+  // Last, so that their triangles are in one piece.
+  const VertexUniforms clip = ClipRows(view, aspect, false);
+  marks_->Begin(std::move(shadows), {view, aspect, clip.clipRows, kNear}, clothShapes_.vertexData, clothShapes_.indexData);
+  const u32 firstTrack = static_cast<u32>(clothShapes_.indexData.size());
+  for (size_t i = 0; i < figures_.size(); ++i) {
+    tracks_[i].Follow(figures_[i].pressing, trackLook_);
+    tracks_[i].Shape(trackLook_, clothShapes_.vertexData, clothShapes_.indexData);
+  }
+  marks_->SetTracks(firstTrack, static_cast<u32>(clothShapes_.indexData.size()) - firstTrack);
 }
 
 // A stand-in rider: a board with boxes for a body, sideways on it as snowboarders stand.
@@ -487,14 +534,14 @@ void CourseRenderer::MakePlainFigure(const CourseFigure& figure) {
       }
     }
   };
-  const float down = 1.0f - 0.4f * std::clamp(figure.crouch, 0.0f, 1.0f);  // how tall they stand
+  constexpr float down = 0.85f;  // how tall they stand
   const std::array<u8, 3> board{128, 70, 10}, trousers{24, 28, 40}, jacket{20, 70, 128}, skin{118, 92, 74};
   box({0, 0, 0.03f}, {0.14f, 0.78f, 0.015f}, board);
   for (const float foot : {-0.24f, 0.24f}) box({0, foot, 0.05f + 0.38f * down}, {0.08f, 0.08f, 0.38f * down}, trousers);
   box({0, 0, (0.8f + 0.3f) * down}, {0.12f, 0.2f, 0.32f * down}, jacket);
   for (const float arm : {-0.34f, 0.34f}) box({0.05f, arm, 1.2f * down}, {0.06f, 0.16f, 0.06f}, jacket);
   box({0, 0, 1.42f * down + 0.13f}, {0.1f, 0.1f, 0.12f}, skin);
-  freshDraws_.push_back({plain_, firstIndex, static_cast<u32>(clothShapes_.indexData.size()) - firstIndex, {}, -1, true});
+  figureDraws_.push_back({plain_, firstIndex, static_cast<u32>(clothShapes_.indexData.size()) - firstIndex, {}, -1, true});
 }
 
 void CourseRenderer::UploadChanging(rhi::CommandList& cl, Changing& shapes, const char* name) {
@@ -556,6 +603,8 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
 }
 
 void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Rect& area) {
+  const bool marks = marks_->Any() && world_.vertices && clothShapes_.vertices && area.w >= 1.0f && area.h >= 1.0f;
+  if (marks) marks_->DrawShapes(cl, clothShapes_.vertices, clothShapes_.indices, white_);
   rhi::RenderPassDesc pass;
   pass.color = picture_->Colour();
   pass.colorLoad = rhi::LoadOp::Clear;
@@ -571,8 +620,8 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
     FrameUniforms frame{{fog_.colour.x, fog_.colour.y, fog_.colour.z}, fog_.density, inverseNear,
                         1.0f / (inverseNear - 1.0f / fog_.farDistance), 1.0f, 0.0f,
                         {view.position.x, view.position.y, view.position.z}, 0.0f,
-                        {std::sin(view.position.y * kGroundTurn), std::cos(view.position.y * kGroundTurn),
-                         std::sin(view.position.x * kGroundTurn), std::cos(view.position.x * kGroundTurn)}};
+                        {std::sin(view.position.y * look_.mirrorTurns), std::cos(view.position.y * look_.mirrorTurns),
+                         std::sin(view.position.x * look_.mirrorTurns), std::cos(view.position.x * look_.mirrorTurns)}};
     const auto drawMesh = [&](const Mesh& mesh, bool sky) {
       const VertexUniforms clip = ClipRows(view, aspect, sky);
       frame.fogAlways = sky ? 1.0f : 0.0f;
@@ -584,6 +633,19 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
     if (world_.vertices) {
       drawMesh(world_, false);
       if (!freshDraws_.empty()) DrawList(cl, freshDraws_, world_, worldPipelines_);
+      if (marks) {
+        // On the ground, before the riders themselves are in the picture. The depth is read for it, so it can't be a target.
+        cl.EndRendering();
+        cl.BeginRendering({.color = picture_->Colour(), .colorLoad = rhi::LoadOp::Load});
+        const VertexUniforms clip = ClipRows(view, aspect, false);
+        marks_->Draw(cl, {view, aspect, clip.clipRows, kNear}, clothShapes_.vertices, clothShapes_.indices, picture_->Depth(), picture_->Width(),
+                     picture_->Height(), trackLook_.texture >= 0 ? textures_[static_cast<size_t>(trackLook_.texture)].handle : white_, trackLook_.brightness, look_.shadow);
+        cl.EndRendering();
+        cl.BeginRendering({.color = picture_->Colour(), .colorLoad = rhi::LoadOp::Load, .depth = picture_->Depth(), .depthLoad = rhi::LoadOp::Load});
+        cl.PushVertexUniforms(0, &clip, sizeof(clip));
+        cl.PushFragmentUniforms(0, &frame, sizeof(frame));
+      }
+      if (!figureDraws_.empty()) DrawList(cl, figureDraws_, world_, worldPipelines_);
       sorted_ = world_.seeThrough;
       for (Draws& d : sorted_) {
         if (d.motion >= 0) d.centre = placements_[static_cast<size_t>(d.motion)].Point(d.centre);

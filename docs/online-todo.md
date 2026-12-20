@@ -24,10 +24,11 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Riders' shadow, board trail and snow spray | open | The game has all three; here riders leave no mark on the snow yet. |
+| Snow spray | open | The snow boards throw up when they carve and land. |
+| Tunnel light on riders | open | SSX 3's scripts say when a rider is in a tunnel, which has light of its own; those aren't read yet. |
 | Choosing an outfit | open | Riders wear what SSX 3 gives them at the start. The rules for wearing pieces together are in; the lobby's Outfits entry still says it is coming. |
 | Choosing ubers | open | Riders do the two ubers SSX 3 gives each of them at the start for a grab; the game sells others. |
-| Reflections on riders | open | The shine on boards and goggles, and light from lamps on the course, are left out. |
+| Reflections on riders | open | The shine on boards and goggles, are left out. |
 | Boards coming off in hard crashes | open | Crashing onto rock throws the board clear in the game. Here the rider keeps it. |
 | Knocking things over | open | In the game some signs, snowmen and barriers give way, and glass breaks. Here the first stand firm and the second lets riders through. |
 | Riders bumping into each other | open | With the other online riders. |
@@ -64,6 +65,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Riders' light, shadow and track in the snow | Lamps on the course light riders; sun and shade reach them as fast as in the game, in the air too; they throw a shadow and leave a track. Compared with the game by eye. |
+| Riders' joltiness | Legs no longer jump on landings, nor boards at take-offs. |
 | Points, trick names and ubers | The rest of SSX 3's HUD for a race: points as a trick goes on and as they fly up to the total, stars, the trick's name, combos, bonuses, style calls such as STALLED!, what a crash throws away, the recovery meter, the Off Limits and monster trick banners. A full boost bar lights the meter up for 20 seconds: a tweak (X or E with a grab) is then an uber, and each one landed lights a letter of UBER SUPER; with all of them boost lasts for a minute. Getting up from a crash is on X (E) now, as the game has it, not A. Asking to be put back costs most of the boost, as there. Ported from the decomp and compared with pictures of the game. Landing an uber was tested in code, not seen on a course: no scripted ride managed it. The list of controls at the start of a race is gone. |
 | SSX 3's own HUD and menus | With SSX 3 as the event's game, the race shows the game's own clock, countdown, GO, boost meter, speed, distance bar and finish banner, made from the install's pictures and letters and placed as the game places them, wide screens included. SSX Online's menus, their sounds and music and the loading screen take the game's look too, whatever style is picked in Settings. Show times with milliseconds works here as well. Compared with the game side by side on Snow Jam. |
 | Rails and tricks | Jump onto a rail to slide it: the left stick keeps your balance, the D-pad turns you across it or spins you, A jumps off. Hold the D-pad while winding up a jump, or press it in the air, to spin and flip; the left stick tilts; shoulders and triggers, alone or together, make the 15 grabs, with X held for a tweak (keyboard: arrow keys, I K O L, E). Landing badly or with a hand on the board knocks you down. What you land fills the boost bar, which now starts empty and which boosting uses up; doing the same trick again earns less. Ported from the decomp. Tried by script on real rails of three courses, not held against a recording, and not with a real controller. |
@@ -71,7 +74,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Real SSX 3 riders | The rider picked in the lobby, with their own model, starting outfit and animations from the install: cruising, carving, braking, winding up, jumping, landing, bumps, the ways of crashing and getting up, riding backwards, and hair in the wind, boards that flex and faces that move. Lit by the course as in the game. The ten riders were looked at, the cheat characters not. Compared with the game by eye on Snow Jam. Bumps and crashes now last as long as their animations. |
 | Solid objects and crashes | Fences, rocks, trees, buildings and gondolas stop you; ramps and bridges that are objects can be ridden. Glancing hits bump, hard ones knock you down (pressing X over and over gets you up sooner, as in the game). Held against rides recorded in the game: nothing is hit here that isn't there. |
 | Challenge gates are gone from races | The red banners and gates of Conquer the Mountain's challenges stood on the courses; the game puts them away in races. |
-| Riding on the snow | Start now puts you on a board. Left stick steers, forward crouches, back brakes, hold A and let go to jump, X boosts, Back resets, Y flies around instead; on the keyboard W A S D, Space, E, R and C. Moves as SSX 3 does: held against rides recorded in the game on Snow Jam, Gravitude and Perpendiculous, 99% of steps on the snow are within 0.3 cm/s. Not tried with a real controller. |
+| Riding on the snow | Start now puts you on a board. Left stick steers, forward crouches, back brakes, hold A and let go to jump, X boosts, Back resets, pressing the right stick flies around instead; on the keyboard W A S D, Space, E, R and C. Moves as SSX 3 does: held against rides recorded in the game on Snow Jam, Gravitude and Perpendiculous, 99% of steps on the snow are within 0.3 cm/s. Not tried with a real controller. |
 | SSX 3's 17 coded courses load and draw | SSX Online > Single Event, pick a map, Start. Compared with the game by eye on Snow Jam's start only; flying with a real controller or mouse not tried. |
 | Screen tint and glow | Both come from the course's painted areas, as the haze does, and fade from one area to the next at the game's speed. Compared with the game at three starts. |
 | Animated textures, moving objects | Sliding textures, moving crowds, searchlights, cable cars and vehicles on their paths, the cables, flags and banners in the wind. The course's own scripts say what does what. Seen working on a few courses; not every object was looked at. |

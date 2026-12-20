@@ -17,14 +17,14 @@ What there is to build from:
 
 **An engine of its own.** SSX Online runs in `online/`, a library of this project that draws through the renderer and the RHI like the launcher does, in the same window. It does not load, link or include a game's module. Code it needs from a game is ported: rewritten in this project's C++ on the online engine's own types, with the source files it came from named in a header comment, as with SSX-Library (ADR 0003). The game's source (the decomp, its prepared tree and `port.patch`) is only read for this, never changed, so nothing done for SSX Online can change or break the normal game.
 
-**A game joins in two ways**, both from its own folder, `games/<title>/online/`:
+**A game joins in two ways**, both from its own folder, `online/src/<title>/` (the owner's choice: it is apart from that game's port in `games/<title>/`):
 
 | Part | What it gives | SSX 3 |
 |------|---------------|-------|
 | Content | Reads the game's installed courses, riders and outfits into the online engine's types | from the player's install |
 | Style | How it plays: physics, controls, tricks, scoring, camera, HUD | ported from the decomp |
 
-The engine only sees these through interfaces, and names no game. A style never sees a game's file formats, and content never knows which style rides it: that separation is what makes mixing possible later. Game, map and event type are chosen for the whole event; outfits for each player.
+The engine only sees these through interfaces, and names no game. No game is its default: rules, controls and numbers that are one game's are that game's to bring. A style never sees a game's file formats, and content never knows which style rides it: that separation is what makes mixing possible later. Game, map and event type are chosen for the whole event; outfits for each player.
 
 **SSX 3 only, for now.** No registry, conversion table or option is built for another game until there is one to use it. What has to be right from the start, because changing it later would touch everything, is:
 

@@ -111,13 +111,43 @@ struct LightAround {
     return terms[0] + terms[1] * (n.x * n.x) + terms[2] * (n.y * n.y) + terms[3] * (n.z * n.z) + terms[4] * (n.x * n.y) + terms[5] * (n.x * n.z) +
            terms[6] * (n.y * n.z) + terms[7] * n.x + terms[8] * n.y + terms[9] * n.z;
   }
+  // More light, from one way (`from`, unit length): as much of it as dull surfaces send back.
+  void Add(Vec3 from, Vec3 colour);
 };
 
 // The light on riders: out in the sun and in the shade, and how much their edges glow.
 struct CourseRiderLight {
   LightAround sun, shade;
+  float strength = 1.0f;  // of the sun's share, where the sun gets to them
   float rim = 0.5f;
   float blendRate = 1.5f;
+};
+
+// A lamp, which lights whoever comes near. What stands around it has its light baked in.
+struct CourseLamp {
+  Vec3 place;
+  Vec3 direction;         // which way it shines (unit length); none: all round
+  Vec3 colour{1.0f, 1.0f, 1.0f};
+  float strength = 1.0f;  // a metre away and nearer
+  float reach = 50.0f;    // m: nothing beyond
+  float fadesFrom = 50.0f;  // m: it fades to nothing from here to its reach
+  float inner = -1.0f, outer = -1.0f;  // a beam's: the cosines it is at its brightest within, and nothing beyond
+  u8 falloff = 2;         // it loses strength with the distance to this power
+  u8 narrowing = 0;       // and from the middle of its beam outwards with the cosine to this one
+};
+// How strong it is at a place, and which way it is seen from there.
+float LampAt(const CourseLamp& lamp, Vec3 place, Vec3& towards);
+
+// What boards leave in the snow: a texture across the track, from the outer edge of the snow pushed aside to the left to
+// that on the right, which shades what is under it.
+struct CourseTracks {
+  i32 texture = -1;  // in Course::textures; none: no tracks
+  float inner = 0.0f, base = 0.0f;  // how far across the texture the crest of that snow is, and the board's edge
+  float crest = 0.0f;         // m from the board's edge to the crest, at least
+  float crestVaries = 0.0f;   // and up to this much more
+  float brightness = 1.0f;
+  float spacing = 1.0f;       // m between two of its points, when straight
+  u32 points = 50, fading = 1;  // how long it is, and how much of that fades out
 };
 
 // Haze that thickens with distance. Nothing at `nearDistance`; thickest from `farDistance` on.
@@ -166,6 +196,9 @@ struct Course {
   std::vector<CourseCloth> cloths;
   float gusts = 0.3f;  // how much the wind changes from one second to the next, 0 to 1
   std::vector<CourseHalo> halos;
+  std::vector<CourseLamp> lamps;
+  CourseTracks tracks;
+  CourseLook look;
   std::vector<CoursePuff> puffs;
   std::vector<CourseEmitter> emitters;
   std::vector<CourseFlare> flares;

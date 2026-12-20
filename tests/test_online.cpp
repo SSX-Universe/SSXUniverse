@@ -3,8 +3,8 @@
 #include "scoring.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
-#include "ssx/games/ssx3/online/content.h"
-#include "ssx/games/ssx3/online/style.h"
+#include "ssx/online/ssx3/content.h"
+#include "ssx/online/ssx3/style.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/free_camera.h"
@@ -91,6 +91,10 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.halos = {{.texture = 9}}; }));
   CHECK(broken([](Course& c) { c.halos = {{.texture = 0, .motion = 0}}; }));
   CHECK(broken([](Course& c) { c.puffs = {{.texture = 9}}; }));
+  CHECK(broken([](Course& c) { c.lamps = {{.place = {NAN, 0, 0}}}; }));
+  CHECK(broken([](Course& c) { c.lamps = {{.reach = 0}}; }));
+  CHECK(broken([](Course& c) { c.tracks.texture = 9; }));
+  CHECK(broken([](Course& c) { c.tracks.spacing = 0; }));
   CHECK(broken([](Course& c) { c.flares = {{.texture = 9}}; }));
   CHECK(broken([](Course& c) { c.flake = 9; }));
   CHECK(broken([](Course& c) { c.glint = 9; }));
@@ -161,7 +165,7 @@ SSX_TEST(ContentIdsNameTheirGame) {
   CHECK_EQ(ContentGame("ssx3/course/ARA1"), "ssx3");
   CHECK_EQ(ContentGame("ssx3"), "");
   CHECK_EQ(ContentGame(""), "");
-  CHECK_EQ(games::ssx3::OnlineCourseId("ARA1"), "ssx3/course/ARA1");
+  CHECK_EQ(online::ssx3::OnlineCourseId("ARA1"), "ssx3/course/ARA1");
 }
 
 SSX_TEST(FreeCameraFliesWhereItLooks) {
@@ -233,12 +237,96 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   course.puffs = {{.texture = 0, .place = {30, 0, 0}, .radius = 5}};
   course.emitters = {{.textures = {0, 0}, .texturesPerSecond = 5, .count = 20, .trail = 3, .trailStep = 0.1f, .place = {20, 0, 0}, .velocity = {0, 0, 4}}};
   CHECK(renderer.SetCourse(course));  // another in its place
-  const CourseFigure figure{.board = {.offset = {0, 0, 1}}, .crouch = 0.5f};
-  renderer.SetFigures({&figure, 1});
+  const CourseFigure plain{.board = {.offset = {0, 0, 1}}};
+  renderer.SetFigures({&plain, 1});
   frame();
+  // Somebody with a shadow, a lamp beside them and a track behind, for longer than a track lasts.
+  course.look = {.shadow = 0.2f};
+  course.tracks = {.texture = 0, .points = 4, .fading = 2};
+  course.lamps = {{.place = {1, 0, 1}}};
+  CHECK(renderer.SetCourse(course));
+  const Figure skin{.intoBones = {{}}, .vertices = {{.position = {0, 0, 0}, .normal = {0, 0, 1}}, {.position = {1, 0, 1}, .normal = {0, 0, 1}}, {.position = {0, 1, 1}, .normal = {0, 0, 1}}},
+                    .indices = {0, 1, 2}, .parts = {{.indexCount = 3}, {.underfoot = true, .indexCount = 3}}};
+  const i32 number = renderer.AddFigure(skin);
+  CHECK(number >= 0);
+  for (int i = 0; i < 12; ++i) {
+    const float x = static_cast<float>(i);
+    const CourseFigure figure{.figure = number, .bones = {{.offset = {x, 0, 1}}}, .offGround = i == 6, .pressing = {.on = i != 6, .left = {x, 0.2f, 0}, .right = {x, -0.2f, 0}}};
+    const std::array<CourseFigure, 5> all{figure, figure, plain, figure, figure};
+    renderer.SetFigures(std::span(all).first(i % 2 == 0 ? 1 : 5));
+    frame();
+  }
   course.materials.clear();
   CHECK(!renderer.SetCourse(course));
   frame();
+}
+
+SSX_TEST(LampsLightWhatFacesThem) {
+  Vec3 way;
+  const CourseLamp lamp{.place = {0, 0, 10}, .direction = {0, 0, -1}, .strength = 8, .reach = 20, .fadesFrom = 16, .inner = 0.9f, .outer = 0.7f, .falloff = 1};
+  CHECK(Near(LampAt(lamp, {0, 0, 8}, way), 4.0f) && Near(way.z, 1));
+  CHECK(Near(LampAt(lamp, {0, 0, 9.5f}, way), 8.0f));       // no stronger than a metre away
+  CHECK(Near(LampAt(lamp, {0, 0, -8}, way), 8.0f / 18.0f * 0.5f));
+  CHECK(LampAt(lamp, {0, 0, -11}, way) == 0.0f && LampAt(lamp, {0, 0, 12}, way) == 0.0f && LampAt(lamp, {8, 0, 8}, way) == 0.0f);
+  LightAround light{.terms = {}};
+  light.Add({0, 0, 1}, {1, 0.5f, 0});
+  CHECK(light.At({0, 0, 1}).x > 0.9f && Near(light.At({0, 0, 1}).y, light.At({0, 0, 1}).x * 0.5f) && light.At({0, 0, 1}).z == 0.0f);
+  CHECK(light.At({0, 0, 1}).x > light.At({1, 0, 0}).x && light.At({1, 0, 0}).x > light.At({0, 0, -1}).x - 0.1f);
+}
+
+// --- How another game plays ---
+
+// No game is the usual one: this one has its own buttons, speed, rules and display, and shares nothing with SSX 3.
+class SledStyle final : public Style {
+public:
+  struct Sled final : Rider {
+    RiderState state;
+    void Step(const RideInput& in) override {
+      if (in.phase == RidePhase::Waiting) return;
+      state.velocity = {in.right.y * 10.0f + (in.Down(PadButton::North) ? 5.0f : 0.0f), 0, 0};
+      state.board.offset = state.board.offset + state.velocity * 0.1f;
+    }
+    const RiderState& State() const override { return state; }
+  };
+  struct Board final : Hud {
+    std::vector<Image> none;
+    const std::vector<Image>& Pictures() const override { return none; }
+    void Draw(const HudView& view, std::vector<HudQuad>& out) const override { out.push_back({.size = {view.speed, 10}}); }
+  };
+  const char* GameId() const override { return "sled"; }
+  double StepSeconds() const override { return 0.1; }
+  double StartSeconds() const override { return 1.0; }
+  std::unique_ptr<Rider> NewRider(const Ground&, const CourseRoute&, std::shared_ptr<const Moves>, Vec3 start, Vec3) const override {
+    auto sled = std::make_unique<Sled>();
+    sled->state.board.offset = start;
+    return sled;
+  }
+  std::unique_ptr<Hud> LoadHud(std::string*) const override { return std::make_unique<Board>(); }
+  bool Do(std::string_view what, RideInput& in) const override {
+    if (what == "push") in.Press(PadButton::North);
+    return what == "push";
+  }
+};
+
+SSX_TEST(AnyGameCanPlay) {
+  const SledStyle sled;
+  const auto ssx3 = ssx3::MakeOnlineStyle();
+  const Ground ground;
+  for (const Style* style : {static_cast<const Style*>(&sled), static_cast<const Style*>(ssx3.get())}) {
+    const auto rider = style->NewRider(ground, kNoRoute, nullptr, {1, 2, 3}, {1, 0, 0});
+    for (int i = 0; i < 10; ++i) rider->Step({.phase = RidePhase::Waiting});
+    CHECK(Length(rider->State().board.offset - Vec3{1, 2, 3}) < 1.0f);
+  }
+  // Each has words of its own for what there is to do.
+  RideInput in;
+  CHECK(sled.Do("push", in) && !sled.Do("jump", in) && ssx3->Do("jump", in) && !ssx3->Do("push", in));
+  CHECK(in.Down(PadButton::North) && in.Down(PadButton::South) && !in.Down(PadButton::West));
+  const auto rider = sled.NewRider(ground, kNoRoute, nullptr, {}, {1, 0, 0});
+  rider->Step({.right = {0, 1}, .buttons = in.buttons});
+  CHECK(Near(rider->State().velocity.x, 15) && rider->State().details == nullptr);
+  std::vector<HudQuad> quads;
+  sled.LoadHud(nullptr)->Draw({.speed = 15}, quads);
+  CHECK(quads.size() == 1 && quads[0].size.x == 15.0f);
 }
 
 // --- Pictures ---
@@ -552,7 +640,7 @@ std::vector<std::pair<std::string, std::vector<TestResource>>> SmallWorld() {
 
 SSX_TEST(Ssx3CourseLoadsFromItsWorld) {
   const TestInstall install(TestWorld(SmallWorld()));
-  const auto content = games::ssx3::MakeOnlineContent(install.dir.string());
+  const auto content = online::ssx3::MakeOnlineContent(install.dir.string());
   CHECK_EQ(std::string(content->GameId()), "ssx3");
   Course course;
   std::string error;
@@ -697,15 +785,33 @@ SSX_TEST(SolidThingsAreMet) {
   CHECK(touches({110, 0, 1.1f}, true).empty());  // its top is to ride on, not to bump into
 }
 
+// What SSX 3's players do, on the controller as that game has it.
+struct Hold {
+  float x = 0.0f, y = 0.0f;
+  bool jump = false, boost = false;
+  float trickX = 0.0f, trickY = 0.0f;
+  RidePhase phase = RidePhase::Riding;
+  operator RideInput() const {
+    RideInput in{.left = {x, y}, .phase = phase};
+    if (jump) in.Press(PadButton::South);
+    if (boost) in.Press(PadButton::West);
+    if (trickX != 0.0f) in.Press(trickX < 0.0f ? PadButton::Left : PadButton::Right);
+    if (trickY != 0.0f) in.Press(trickY < 0.0f ? PadButton::Down : PadButton::Up);
+    return in;
+  }
+};
+// By value: the state it is from may be gone by the time it is looked at.
+online::ssx3::RideShow Show(const RiderState& s) { return static_cast<const online::ssx3::RideShow&>(*s.details); }
+
 SSX_TEST(Ssx3RidersHitThings) {
   const std::vector<GroundPatch> slope = Slope(40, 11, 0.3f);
-  const auto style = games::ssx3::MakeOnlineStyle();
+  const auto style = online::ssx3::MakeOnlineStyle();
   const auto ride = [&](const CourseSolid& thing, int steps, auto&& see) {
     const std::vector<SolidShape> shapes{TriangleBox({1, 20, 8})};
     const Ground ground(slope, shapes, {&thing, 1});
     auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
     for (int i = 0; i < steps; ++i) {
-      rider->Step({.y = 1.0f});
+      rider->Step(Hold{.y = 1.0f});
       see(rider->State());
     }
   };
@@ -714,8 +820,8 @@ SSX_TEST(Ssx3RidersHitThings) {
   bool down = false, up = false;
   ride({.place = {.offset = {100, 165, -30}}}, 1000, [&](const RiderState& s) {
     if (std::abs(s.board.offset.y - 165.0f) < 19.0f) furthest = std::max(furthest, s.board.offset.x);
-    down |= s.down > 0.9f;
-    up |= down && s.down == 0.0f;
+    down |= Show(s).down > 0.9f;
+    up |= down && Show(s).down == 0.0f;
   });
   CHECK(furthest > 95.0f && furthest < 100.0f && down && up);
   // Along one at a narrow angle: off it and on.
@@ -724,48 +830,48 @@ SSX_TEST(Ssx3RidersHitThings) {
   down = false;
   ride({.place = beside}, 700, [&](const RiderState& s) {
     furthest = std::max(furthest, s.board.offset.x);
-    down |= s.down > 0.0f;
+    down |= Show(s).down > 0.0f;
   });
   CHECK(furthest > 150.0f && !down);
 }
 
 SSX_TEST(Ssx3RidersRide) {
   const Ground ground(Slope(40, 11, 0.3f));
-  const auto style = games::ssx3::MakeOnlineStyle();
+  const auto style = online::ssx3::MakeOnlineStyle();
   const auto ride = [&](int steps, auto&& input) {
     auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
     for (int i = 0; i < steps; ++i) rider->Step(input(i));
     return rider;
   };
-  const auto straight = ride(300, [](int) { return RideInput{}; })->State();
+  const auto straight = ride(300, [](int) { return Hold{}; })->State();
   CHECK(straight.board.offset.x > 60.0f && Near(straight.board.offset.y, 165.0f, 0.5f));
   CHECK(Near(straight.board.offset.z, -0.3f * straight.board.offset.x, 0.1f) && !straight.inAir);
   CHECK(Length(straight.velocity) > 10.0f && Length(straight.velocity) < 28.0f);  // 36 to 100 km/h
 
   // Right is right, crouching is faster than standing, braking slower, boosting fastest.
-  const auto right = ride(200, [](int i) { return RideInput{.x = i > 60 ? 0.6f : 0.0f}; })->State();
+  const auto right = ride(200, [](int i) { return Hold{.x = i > 60 ? 0.6f : 0.0f}; })->State();
   CHECK(right.board.offset.y < 160.0f && right.board.y.y < -0.1f && right.board.x.z < -0.1f);
-  const auto speed = [&](RideInput input) { return Length(ride(240, [&](int) { return input; })->State().velocity); };
+  const auto speed = [&](Hold input) { return Length(ride(240, [&](int) { return input; })->State().velocity); };
   CHECK(speed({.y = -1.0f}) < speed({}) && speed({}) < speed({.y = 1.0f}));
   // Boost has to be earned: none at first, some for landing a jump with a spin.
   CHECK(speed({.y = 1.0f}) == speed({.y = 1.0f, .boost = true}));
   const auto spun = [&](float spin, bool boost) {
-    return ride(520, [&](int i) { return RideInput{.y = i > 300 ? 1.0f : 0.0f, .jump = i >= 60 && i < 130, .boost = boost && i > 300, .trickX = i < 160 ? spin : 0.0f}; })->State();
+    return ride(520, [&](int i) { return Hold{.y = i > 300 ? 1.0f : 0.0f, .jump = i >= 60 && i < 130, .boost = boost && i > 300, .trickX = i < 160 ? spin : 0.0f}; })->State();
   };
-  CHECK(spun(0, false).boost == 0.0f && spun(1, false).boost > 0.03f && spun(-1, false).boost == spun(1, false).boost);
-  CHECK(Length(spun(1, true).velocity) > Length(spun(1, false).velocity) && spun(1, true).boost < spun(1, false).boost);
-  CHECK(!spun(1, false).inAir && spun(1, false).down == 0.0f);
+  CHECK(Show(spun(0, false)).boost == 0.0f && Show(spun(1, false)).boost > 0.03f && Show(spun(-1, false)).boost == Show(spun(1, false)).boost);
+  CHECK(Length(spun(1, true).velocity) > Length(spun(1, false).velocity) && Show(spun(1, true)).boost < Show(spun(1, false)).boost);
+  CHECK(!spun(1, false).inAir && Show(spun(1, false)).down == 0.0f);
   // A flip that has no time to come round ends on the head.
   bool fell = false;
   auto flips = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
   for (int i = 0; i < 400; ++i) {
-    flips->Step({.jump = i >= 60 && i < 100, .trickY = i > 130 ? 1.0f : 0.0f});
-    fell |= flips->State().down > 0.0f;
+    flips->Step(Hold{.jump = i >= 60 && i < 100, .trickY = i > 130 ? 1.0f : 0.0f});
+    fell |= Show(flips->State()).down > 0.0f;
   }
   CHECK(fell);
 
   // A jump goes up when the button is let go, and comes down again.
-  const auto jump = [](int i) { return RideInput{.jump = i >= 100 && i < 150}; };
+  const auto jump = [](int i) { return Hold{.jump = i >= 100 && i < 150}; };
   CHECK(!ride(150, jump)->State().inAir);
   const auto up = ride(170, jump)->State();
   CHECK(up.inAir && up.board.offset.z > -0.3f * up.board.offset.x + 0.5f);
@@ -774,7 +880,7 @@ SSX_TEST(Ssx3RidersRide) {
   CHECK(ride(300, jump)->State().board.offset == ride(300, jump)->State().board.offset);
 
   // Off the side of the world, and then back on it.
-  const auto off = [](int i) { return RideInput{.x = i < 400 ? 1.0f : 0.0f, .boost = true}; };
+  const auto off = [](int i) { return Hold{.x = i < 400 ? 1.0f : 0.0f, .boost = true}; };
   bool faded = false, back = false;
   auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 8, 0}, {0, -1, 0});
   for (int i = 0; i < 1200; ++i) {
@@ -797,7 +903,7 @@ SSX_TEST(Ssx3RidersRide) {
     int steps = 0;
     float from = 0.0f, to = 0.0f;
     for (int i = 0; i < 900; ++i) {
-      slider->Step({.jump = i >= 80 && i < 165, .trickX = steps > 40 ? turned : 0.0f});
+      slider->Step(Hold{.jump = i >= 80 && i < 165, .trickX = steps > 40 ? turned : 0.0f});
       if (!slider->State().onRail) continue;
       const Vec3 at = slider->State().board.offset;
       if (steps++ == 0) from = at.x;
@@ -805,7 +911,7 @@ SSX_TEST(Ssx3RidersRide) {
       if (steps > 20) CHECK(Near(at.y, 165, 0.3f) && Near(at.z, 0.6f - 0.3f * at.x, 0.3f));
     }
     CHECK(steps > 60 && to - from > 15.0f && to < 103.0f);
-    CHECK(!slider->State().onRail && slider->State().boost > 0.0f);
+    CHECK(!slider->State().onRail && Show(slider->State()).boost > 0.0f);
   }
   // Nothing to ride on is no reason to crash.
   const Ground none;
@@ -814,17 +920,17 @@ SSX_TEST(Ssx3RidersRide) {
   for (int leans = 0; leans < 2; ++leans) {
     auto racer = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
     const Vec3 at = racer->State().board.offset;
-    for (int i = 0; i < 60; ++i) racer->Step({.y = leans ? 1.0f : 0.0f, .phase = RidePhase::Waiting});
+    for (int i = 0; i < 60; ++i) racer->Step(Hold{.y = leans ? 1.0f : 0.0f, .phase = RidePhase::Waiting});
     CHECK(Near(Length(racer->State().board.offset - at), 0, 0.01f));
-    for (int i = 0; i < 30; ++i) racer->Step({});
+    for (int i = 0; i < 30; ++i) racer->Step(Hold{});
     pushed[leans] = Length(racer->State().board.offset - at);
-    for (int i = 0; i < 600; ++i) racer->Step({.x = 1, .boost = true, .phase = RidePhase::Finished});
+    for (int i = 0; i < 600; ++i) racer->Step(Hold{.x = 1, .boost = true, .phase = RidePhase::Finished});
     CHECK(Length(racer->State().velocity) == 0.0f);
   }
   CHECK(pushed[0] > 0.5f && pushed[1] > pushed[0] + 1.0f);
 
   auto lost = style->NewRider(none, kNoRoute, nullptr, {}, {});
-  for (int i = 0; i < 300; ++i) lost->Step({.x = NAN, .y = 1.0f, .jump = i % 7 == 0});
+  for (int i = 0; i < 300; ++i) lost->Step(Hold{.x = NAN, .y = 1.0f, .jump = i % 7 == 0});
 }
 
 // A font of 2 x 2 letters, from the space to the Z.
@@ -886,11 +992,11 @@ std::vector<u8> TestLayout(size_t leaveOut) {
 }
 
 SSX_TEST(Ssx3TricksHaveNamesAndPoints) {
-  using games::ssx3::Effect;
-  using games::ssx3::Scoring;
+  using online::ssx3::Effect;
+  using online::ssx3::Scoring;
   constexpr float kTurn = 2.0f * 3.14159265f;
   const auto has = [](const Scoring& s, Effect::Kind kind) -> const Effect* {
-    static std::shared_ptr<const games::ssx3::RideShow> show;
+    static std::shared_ptr<const online::ssx3::RideShow> show;
     show = s.Show();
     for (const Effect& e : show->effects) {
       if (e.kind == kind) return &e;
@@ -936,10 +1042,10 @@ SSX_TEST(Ssx3TricksHaveNamesAndPoints) {
   // Long in the air pays more; ubers are counted once landed; a crash loses it all and some boost.
   wait(s, 60 * 6 + 5, {});
   CHECK(has(s, Effect::Kind::BigAir) && has(s, Effect::Kind::BonusPoints));
-  s.Hold(games::ssx3::kFirstUber);
+  s.Hold(online::ssx3::kFirstUber);
   wait(s, 5, {.uber = 1, .uberLeft = 10.0f});
   CHECK(has(s, Effect::Kind::AirUber) && has(s, Effect::Kind::UberState) && s.Show()->uberGlow >= 0.0f);
-  s.Release(games::ssx3::kFirstUber);
+  s.Release(online::ssx3::kFirstUber);
   CHECK_EQ(s.Ubers(), 0);
   Scoring crashed = s;
   s.Land(false, false, 0, false);
@@ -968,14 +1074,14 @@ SSX_TEST(Ssx3TricksHaveNamesAndPoints) {
 
 SSX_TEST(Ssx3RacesShowTheirOwnHud) {
   const TestInstall install(TestWorld(SmallWorld()));
-  const auto content = games::ssx3::MakeOnlineContent(install.dir.string());
+  const auto style = online::ssx3::MakeOnlineStyle(install.dir.string());
   std::string error;
-  CHECK(!content->LoadHud(&error) && !error.empty());  // not all of its files are there
+  CHECK(!style->LoadHud(&error) && !error.empty());  // not all of its files are there
   install.Write("DATA/UI/OV.LUI", TestLayout(99));
   install.Write("DATA/UI/OV_1.SSH", TestSheet());
   install.Write("DATA/FONTS/HUDFONT.SFN", TestFont());
   install.Write("DATA/FONTS/FEFONT.SFN", TestFont());
-  const auto hud = content->LoadHud(&error);
+  const auto hud = style->LoadHud(&error);
   CHECK(hud != nullptr);
   if (!hud) return;
   CHECK_EQ(hud->Pictures().size(), 3u);  // two fonts and the sheet
@@ -995,7 +1101,12 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
     }
     return top;
   };
-  const HudView racing{.clock = 5.0, .time = 5.0, .distance = 100.0f, .length = 1000.0f, .boost = 0.5f, .boostComing = 1.0f};
+  const auto boosted = [](float boost, float coming) {
+    auto show = std::make_shared<online::ssx3::RideShow>();
+    show->boost = boost, show->boostComing = coming;
+    return show;
+  };
+  const HudView racing{.clock = 5.0, .time = 5.0, .distance = 100.0f, .length = 1000.0f, .details = boosted(0.5f, 1.0f)};
   CHECK(Near(topOf(draw(racing), 14), 392.0f - 121.0f, 0.01f));
   CHECK(Near(topOf(draw(racing), 13), 392.0f - 242.0f, 0.01f));
   // On a wide screen what is at the right stays at the right.
@@ -1016,13 +1127,13 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
   };
   CHECK(middle(-4.0) == 0 && middle(-2.5) == 1 && middle(0.5) == 1 && middle(5.0) == 0);
   draw({.phase = RidePhase::Finished, .time = 3600.5, .best = 3600.5, .bestNow = true, .lines = {"A \xC2\xB7 B", "\xC2"}});
-  draw({.boost = 7.0f, .boostComing = -3.0f, .lines = {""}});
+  draw({.details = boosted(7.0f, -3.0f), .lines = {""}});
   // Whatever there is to say of a trick, at any moment of it.
-  for (u8 kind = 0; kind < static_cast<u8>(games::ssx3::Effect::Kind::None); ++kind) {
+  for (u8 kind = 0; kind < static_cast<u8>(online::ssx3::Effect::Kind::None); ++kind) {
     for (const float at : {0.0f, 0.1f, 0.5f, 0.99f, 1.0f}) {
-      auto show = std::make_shared<games::ssx3::RideShow>();
+      auto show = boosted(0.5f, 1.0f);
       for (const int number : {1, 2, 12}) {
-        show->effects.push_back({.kind = static_cast<games::ssx3::Effect::Kind>(kind), .lasts = 1.0f, .age = at, .number = number * 100, .data = number, .more = number % 5,
+        show->effects.push_back({.kind = static_cast<online::ssx3::Effect::Kind>(kind), .lasts = 1.0f, .age = at, .number = number * 100, .data = number, .more = number % 5,
                                  .text = std::string(static_cast<size_t>(number) * 9, 'A') + " A " + std::string(60, 'A')});
       }
       show->uberGlow = at * 2.0f, show->uberSpin = at, show->levelUp = at;
@@ -1033,7 +1144,7 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
   }
 
   install.Write("DATA/UI/OV.LUI", TestLayout(5));
-  CHECK(!content->LoadHud(&error));
+  CHECK(!style->LoadHud(&error));
   // Damaged files are refused or look wrong, no more.
   const std::vector<u8> layout = TestLayout(99), sheet = TestSheet(), font = TestFont();
   for (size_t i = 0; i < 64; ++i) {
@@ -1045,7 +1156,7 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
     install.Write("DATA/UI/OV.LUI", i % 3 == 0 ? damaged(layout) : layout);
     install.Write("DATA/UI/OV_1.SSH", i % 3 == 1 ? damaged(sheet) : sheet);
     install.Write("DATA/FONTS/HUDFONT.SFN", i % 3 == 2 ? damaged(font) : font);
-    if (const auto odd = content->LoadHud(&error)) {
+    if (const auto odd = style->LoadHud(&error)) {
       std::vector<HudQuad> quads;
       odd->Draw(racing, quads);
     }
@@ -1071,7 +1182,7 @@ SSX_TEST(Ssx3ChallengesPutTheirGatesAway) {
   world[0].second.back().data = s.bytes;
   const TestInstall install(TestWorld(world));
   Course course;
-  CHECK(games::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, nullptr));
+  CHECK(online::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, nullptr));
   CHECK_EQ(course.world.parts.size(), 1u);  // only the ground
 }
 
@@ -1092,7 +1203,7 @@ SSX_TEST(Ssx3PickupsStayOutOfRaces) {
   world[0].second.back().data = s.bytes;
   const TestInstall install(TestWorld(world));
   Course course;
-  CHECK(games::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, nullptr));
+  CHECK(online::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, nullptr));
   CHECK_EQ(course.world.parts.size(), 1u);  // only the ground
 }
 
@@ -1102,7 +1213,7 @@ SSX_TEST(Ssx3CourseRefusesWhatItCannotRead) {
   const auto refuses = [&](const std::vector<u8>& world, const char* id) {
     const TestInstall install(world);
     error.clear();
-    return !games::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse(id, course, &error) && !error.empty();
+    return !online::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse(id, course, &error) && !error.empty();
   };
   const std::vector<u8> good = TestWorld(SmallWorld());
   CHECK(refuses(good, "ssx3/course/NOPE"));
@@ -1120,7 +1231,7 @@ SSX_TEST(Ssx3CourseRefusesWhatItCannotRead) {
       auto damaged = world;
       damaged[0].second[r].data[at] ^= 0xFF;
       const TestInstall install(TestWorld(damaged));
-      if (games::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, &error)) CHECK(ValidCourse(course));
+      if (online::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, &error)) CHECK(ValidCourse(course));
     }
   }
 }
@@ -1411,7 +1522,7 @@ SSX_TEST(Ssx3RidersAreReadAndRide) {
   const TestInstall install(TestWorld(SmallWorld()));
   TestRider files;
   files.Write(install.dir);
-  const auto content = games::ssx3::MakeOnlineContent(install.dir.string());
+  const auto content = online::ssx3::MakeOnlineContent(install.dir.string());
   std::string error;
   Character zoe;
   CHECK(content->LoadCharacter("", zoe, &error));  // who picks nobody gets her
@@ -1426,11 +1537,11 @@ SSX_TEST(Ssx3RidersAreReadAndRide) {
   Course course;
   CHECK(content->LoadCourse("ssx3/course/ARA1", course, &error));
   const Ground ground(course.ground, {}, {}, {}, {});
-  const auto rider = games::ssx3::MakeOnlineStyle()->NewRider(ground, kNoRoute, zoe.moves, {5, 5, 0}, {1, 0, 0});
+  const auto rider = online::ssx3::MakeOnlineStyle()->NewRider(ground, kNoRoute, zoe.moves, {5, 5, 0}, {1, 0, 0});
   const RiderState& state = rider->State();
   CHECK_EQ(state.bones.size(), 4u);
   if (state.bones.size() == 4) CHECK(Near(Length(state.bones[0].offset - state.bones[2].offset), 0.8f, 0.05f));
-  for (int i = 0; i < 900; ++i) rider->Step({.x = i % 200 < 100 ? 1.0f : -1.0f, .y = i % 300 < 150 ? 1.0f : -1.0f, .jump = i % 90 < 40});
+  for (int i = 0; i < 900; ++i) rider->Step(Hold{.x = i % 200 < 100 ? 1.0f : -1.0f, .y = i % 300 < 150 ? 1.0f : -1.0f, .jump = i % 90 < 40});
   for (const Placement& bone : rider->State().bones) CHECK(std::isfinite(bone.offset.x) && std::isfinite(bone.y.y));
 
   CHECK(!content->LoadCharacter("ssx3/rider/nobody", zoe, &error) && !error.empty());
@@ -1450,7 +1561,7 @@ SSX_TEST(Ssx3RidersAreReadAndRide) {
     Character character;
     if (!content->LoadCharacter("ssx3/rider/zoe", character, nullptr)) continue;
     CHECK(ValidFigure(character.figure, nullptr));
-    const auto odd = games::ssx3::MakeOnlineStyle()->NewRider(ground, kNoRoute, character.moves, {5, 5, 0}, {1, 0, 0});
-    for (int i = 0; i < 30; ++i) odd->Step({.x = 1.0f});
+    const auto odd = online::ssx3::MakeOnlineStyle()->NewRider(ground, kNoRoute, character.moves, {5, 5, 0}, {1, 0, 0});
+    for (int i = 0; i < 30; ++i) odd->Step(Hold{.x = 1.0f});
   }
 }

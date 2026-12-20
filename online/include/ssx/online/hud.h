@@ -11,7 +11,7 @@
 
 namespace ssx::online {
 
-// What a race shows over the picture, in a game's own look. A game reads it from the player's install and lays it out; the
+// What a race shows over the picture, in the look of the game that is played, whichever game the course is from. It reads it from the player's install and lays it out; the
 // engine only draws what comes back, so that it needs to know nothing of any game's fonts or meters.
 
 // A part of a picture somewhere on the screen.
@@ -33,9 +33,7 @@ struct HudView {
   bool bestNow = false;  // whether this one is it
   float distance = 0.0f, length = 0.0f;  // how far down the course they are, and how far that goes, in metres
   float speed = 0.0f;                    // m/s
-  float boost = 0.0f, boostComing = 0.0f;  // 0 to 1: what they have, and with what they would get for landing now
-  bool backwards = false;                // riding the other way round than they like to
-  std::shared_ptr<const RideDetails> details;  // the rider's, from the game they ride in; may be null
+  std::shared_ptr<const RideDetails> details;  // what else there is to the rider, from the same game's style; may be null
   std::vector<std::string> lines;        // what else to say, at the bottom; UTF-8
 };
 

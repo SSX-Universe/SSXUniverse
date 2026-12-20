@@ -46,6 +46,13 @@ bool ValidCourse(const Course& course, std::string* error) {
   for (const CourseHalo& h : course.halos) {
     if (!picture(h.texture) || !inList(h.motion, course.motions.size())) return fail("a halo's texture or motion is missing");
   }
+  for (const CourseLamp& l : course.lamps) {
+    if (!(l.reach > 0.0f && l.reach < 1e4f) || !(l.strength >= 0.0f && l.strength < 1e6f) || !(std::abs(l.place.x) + std::abs(l.place.y) + std::abs(l.place.z) < 1e6f) ||
+        !(Length(l.direction) < 2.0f) || !(Length(l.colour) < 1e3f)) {
+      return fail("a lamp is damaged");
+    }
+  }
+  if (!picture(course.tracks.texture) || course.tracks.points > 1024 || !(course.tracks.spacing > 0.0f)) return fail("the tracks are damaged");
   for (const CoursePuff& p : course.puffs) {
     if (!picture(p.texture)) return fail("a cloud's texture is missing");
   }
@@ -135,6 +142,38 @@ bool ValidCourse(const Course& course, std::string* error) {
   }
   if (!ValidRoute(course.route)) return fail("the way down is broken");
   return true;
+}
+
+// Ravi Ramamoorthi and Pat Hanrahan, An Efficient Representation for Irradiance Environment Maps (2001): the light's first
+// nine spherical harmonics, as what dull surfaces do to them, worked out for the terms At adds up.
+void LightAround::Add(Vec3 from, Vec3 colour) {
+  constexpr float kEven = 0.886227f * 0.282095f, kLinear = 1.023328f * 0.488603f, kProducts = 0.858086f * 1.092548f;
+  constexpr float kUp = 0.315392f, kAcross = 0.429043f * 0.546274f;
+  const float up = kUp * (3.0f * from.z * from.z - 1.0f), across = kAcross * (from.x * from.x - from.y * from.y);
+  const float add[10] = {kEven - 0.247708f * up, across, -across, 0.743125f * up, kProducts * from.x * from.y, kProducts * from.x * from.z,
+                         kProducts * from.y * from.z, kLinear * from.x, kLinear * from.y, kLinear * from.z};
+  for (size_t i = 0; i < terms.size(); ++i) terms[i] = terms[i] + colour * add[i];
+}
+
+float LampAt(const CourseLamp& lamp, Vec3 place, Vec3& towards) {
+  const Vec3 way = lamp.place - place;
+  const float distance = Length(way);
+  if (distance > lamp.reach) return 0.0f;
+  towards = distance > 1e-4f ? way * (1.0f / distance) : Vec3{0, 0, 1};
+  const auto power = [](float v, u8 n) {
+    float p = 1.0f;
+    for (u8 i = 0; i < n; ++i) p *= v;
+    return p;
+  };
+  float strength = lamp.strength * power(1.0f / std::max(distance, 1.0f), lamp.falloff);
+  if (distance > lamp.fadesFrom && lamp.reach > lamp.fadesFrom) strength *= (lamp.reach - distance) / (lamp.reach - lamp.fadesFrom);
+  if (Length(lamp.direction) > 0.5f) {
+    const float facing = -Dot(towards, lamp.direction);
+    if (facing < lamp.outer) return 0.0f;
+    if (facing >= lamp.inner) strength *= power(facing, lamp.narrowing);
+    else strength *= power(lamp.inner, lamp.narrowing) * (facing - lamp.outer) / (lamp.inner - lamp.outer);
+  }
+  return std::max(strength, 0.0f);
 }
 
 float FirstHit(const CourseMesh& mesh, Vec3 from, Vec3 to) {

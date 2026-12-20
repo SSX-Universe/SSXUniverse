@@ -4,6 +4,7 @@
 #include "ssx/online/content.h"
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/free_camera.h"
+#include "ssx/online/hud.h"
 #include "ssx/online/style.h"
 #include "ssx/platform/event.h"
 #include "ssx/render/canvas.h"
@@ -23,10 +24,11 @@ namespace ssx::app {
 
 // An SSX Online event on the launcher's window. So far that is one rider's race against the clock: the course loads on a
 // thread of its own while the window keeps drawing, then a countdown, the ride, and the time at the finish, from where A or
-// Enter goes again. Start or Escape leaves; Y or C changes between riding and a camera that flies anywhere.
-//   riding      at the gate, leaning forward gets a rider off sooner; left stick or directional pad steers,
-//               forward crouches, back brakes; hold A and let go to jump; X boosts;
-//               Back puts the rider back on the course. On the keyboard: W A S D or arrows, Space, E, R
+// Enter goes again. Start or Escape leaves; pressing the right stick, or C, changes between riding and a camera that flies
+// anywhere.
+//   riding      as the style of play has it, which gets the whole controller but for those two buttons. The keyboard stands
+//               in for one: W A S D the left stick, the arrows the directional pad, Space, E, Q and F the buttons below,
+//               left, right and above, I and K the left shoulder and trigger, O and L the right ones, R for Back
 //   flying      left stick moves, right stick looks, triggers go down and up, A or RB is faster. On the keyboard: W A S D,
 //               arrows, Q and E, Space; with the mouse, hold the left button to look
 class OnlineView {
@@ -45,7 +47,8 @@ public:
   // Puts the camera somewhere (test runs).
   void SetCamera(const online::CameraView& view) { fixedView_ = std::make_unique<online::CameraView>(view); }
   // Rides by a script instead of the player, one step for every frame (test runs): "right@60-120,jump@200-230", with
-  // the steps from and to which each of left, right, up, down, jump, boost and reset is held. "race" starts with the
+  // the steps from and to which each is held: left, right, up and down are the left stick, the rest what the style has
+  // a word for. "race" starts with the
   // countdown, rather than riding at once, and "follow" steers along the course, with a reset when
   // stuck; "fast" takes 20 steps a frame. False if it can't be read.
   void SetStart(online::Vec3 place, float yaw) { from_ = {place, {std::cos(yaw), std::sin(yaw), 0.0f}}; }

@@ -71,6 +71,3 @@ else()
     DEPENDS ssx3_sources)
   set(SSX3_MODULE_TARGET ssx3_module CACHE INTERNAL "")
 endif()
-
-# SSX 3 in SSX Online: apart from the game module above, which it neither uses nor changes.
-add_subdirectory(online)

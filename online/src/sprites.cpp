@@ -13,9 +13,6 @@ namespace {
 
 constexpr float kTwoPi = 6.2831853f;
 constexpr float kFurthestEmitter = 300.0f;  // m: beyond it their particles are specks
-constexpr float kLargestParticle = 0.29f;   // of half the picture's height, so that none fills it
-// Clouds of fog thin out between these distances, and right around the eye.
-constexpr float kPuffFar = 180.0f, kPuffFurthest = 250.0f, kPuffNearest = 5.0f, kPuffNear = 25.0f;
 
 struct SpriteUniforms {
   float clipRows[4][4];
@@ -81,6 +78,7 @@ bool Sprites::Init(rhi::Format colourFormat) {
 
 void Sprites::SetCourse(const Course& course) {
   halos_ = course.halos;
+  look_ = course.look;
   flares_ = course.flares;
   puffs_ = course.puffs;
   emitters_ = course.emitters;
@@ -122,13 +120,13 @@ void Sprites::AddPuffs() {
   order_.clear();
   for (u32 i = 0; i < puffs_.size(); ++i) {
     const float distance = Dot(puffs_[i].place - eye_, forward_);
-    if (distance > kPuffNearest && distance < kPuffFurthest) order_.push_back({-distance, i});
+    if (distance > look_.puffNearest && distance < look_.puffFurthest) order_.push_back({-distance, i});
   }
   std::sort(order_.begin(), order_.end());
   for (const auto& [behind, i] : order_) {
     const CoursePuff& p = puffs_[i];
     const float distance = -behind;
-    const float there = std::min((distance - kPuffNearest) / (kPuffNear - kPuffNearest), (kPuffFurthest - distance) / (kPuffFurthest - kPuffFar));
+    const float there = std::min((distance - look_.puffNearest) / std::max(look_.puffNear - look_.puffNearest, 0.1f), (look_.puffFurthest - distance) / std::max(look_.puffFurthest - look_.puffFar, 0.1f));
     Add({.texture = p.texture, .place = p.place, .halfWidth = p.radius, .halfHeight = p.radius,
          .colour = {p.colour.x, p.colour.y, p.colour.z, p.strength * std::min(there, 1.0f)}, .softness = p.radius * 0.25f});
   }
@@ -168,7 +166,7 @@ void Sprites::AddEmitter(const CourseEmitter& e, u32 number) {
       const Vec3 place = start + force * t + (force - velocity) * drag;
       const float distance = Dot(place - eye_, forward_);
       if (distance <= 0.2f) continue;
-      const float half = std::min(std::abs(size), kLargestParticle * halfHeight_ * distance);
+      const float half = std::min(std::abs(size), look_.largestParticle * halfHeight_ * distance);
       std::array<float, 4> c = colour;
       c[3] *= 1.0f - static_cast<float>(b) / static_cast<float>(std::max(e.trail, 1u));
       Add({.texture = texture, .blend = e.blend, .place = place, .halfWidth = half, .halfHeight = half, .colour = c, .softness = half * 0.5f});
@@ -177,8 +175,6 @@ void Sprites::AddEmitter(const CourseEmitter& e, u32 number) {
 }
 
 void Sprites::AddSnow(const CourseSnowfall& s, float dt) {
-  constexpr float kFlakes = 500.0f, kDrifts = 6.0f;  // a box at its fullest
-  constexpr float kDriftSize = 6.0f;                 // m
   for (SnowBox& box : snow_) {
     const float wind = box.drifts ? s.driftWind : s.wind;
     box.windLeft -= dt;
@@ -192,17 +188,17 @@ void Sprites::AddSnow(const CourseSnowfall& s, float dt) {
       box.windLeft = box.windTime = 1.0f + 4.0f * Random();
     }
     const float part = box.windLeft / box.windTime;
-    box.moved = box.moved + (box.windAfter * (1.0f - part) + box.windBefore * part + Vec3{0, 0, box.drifts ? -0.5f * s.fall : -s.fall}) * dt;
+    box.moved = box.moved + (box.windAfter * (1.0f - part) + box.windBefore * part + Vec3{0, 0, box.drifts ? -s.driftFall : -s.fall}) * dt;
     const auto wrap = [&](float v) { return v - std::floor(v / box.side) * box.side; };
     box.moved = {wrap(box.moved.x), wrap(box.moved.y), wrap(box.moved.z)};
 
-    const size_t count = static_cast<size_t>(std::clamp(box.drifts ? s.drifts * kDrifts : s.flakes * kFlakes, 0.0f, 20000.0f));
+    const size_t count = static_cast<size_t>(std::clamp(box.drifts ? s.drifts : s.flakes, 0.0f, 20000.0f));
     while (box.flakes.size() < count) box.flakes.push_back({Random(), Random(), Random()});
     box.flakes.resize(count);
     // The box reaches further ahead of the eye than behind it.
     const Vec3 corner = eye_ + (forward_ * 0.6f - Vec3{0.5f, 0.5f, 0.5f}) * box.side;
     const Vec3 colour = box.drifts ? s.driftColour : s.flakeColour;
-    const float half = box.drifts ? kDriftSize : s.flakeSize, strength = box.drifts ? s.driftStrength : s.flakeStrength;
+    const float half = box.drifts ? s.driftSize : s.flakeSize, strength = box.drifts ? s.driftStrength : s.flakeStrength;
     for (const Vec3 flake : box.flakes) {
       const Vec3 at = flake * box.side + box.moved - corner;
       const Vec3 place = corner + Vec3{wrap(at.x), wrap(at.y), wrap(at.z)};
@@ -265,21 +261,20 @@ void Sprites::AddFlashes() {
 
 // Ported from SSX 3's snow sparkles: each grain faces its own way, and the light turns as the eye moves.
 void Sprites::AddGlints(float part) {
-  constexpr float kFurthest = 30.0f, kSize = 0.1f, kLargest = 3.0f / 224.0f, kTurns = 0.45f;  // m, m, of half the picture, radians a metre
-  if (!(part > 0.0f) || glint_ < 0) return;
+  if (!(look_.glintReach > 0.0f) || !(part > 0.0f) || glint_ < 0) return;
   const Placement turned =
-      FromAngles({}, {std::fmod(eye_.y * kTurns, kTwoPi), std::fmod(eye_.x * kTurns, kTwoPi), std::fmod(eye_.z * kTurns, kTwoPi)});
+      FromAngles({}, {std::fmod(eye_.y * look_.glintTurns, kTwoPi), std::fmod(eye_.x * look_.glintTurns, kTwoPi), std::fmod(eye_.z * look_.glintTurns, kTwoPi)});
   const Vec3 light = turned.Direction(forward_);
   for (const CourseGlints& g : glintGroups_) {
-    if (Length(g.middle - eye_) > g.radius + kFurthest) continue;
+    if (Length(g.middle - eye_) > g.radius + look_.glintReach) continue;
     const u32 count = static_cast<u32>(static_cast<float>(g.count) * std::min(part, 1.0f));
     for (u32 i = g.first; i < g.first + count; ++i) {
       const float shine = Dot(glints_[i].facing, light);
       if (shine <= 0.02f) continue;
       const float distance = Dot(glints_[i].place - eye_, forward_);
-      if (distance <= 0.2f || distance > kFurthest) continue;
-      const float half = std::min(kSize, kLargest * halfHeight_ * distance);
-      const float near = std::min(1.0f, (kFurthest - distance) * 0.2f);
+      if (distance <= 0.2f || distance > look_.glintReach) continue;
+      const float half = std::min(look_.glintSize, look_.glintLargest * halfHeight_ * distance);
+      const float near = std::min(1.0f, (look_.glintReach - distance) * 0.2f);
       Add({.texture = glint_, .blend = SpriteBlend::Brighten, .place = glints_[i].place, .halfWidth = half, .halfHeight = half,
            .colour = {1, 1, 1, std::min(shine, 1.0f) * near}});
     }

@@ -103,19 +103,33 @@ struct CourseGlitter {
   float blendRate = 1.5f;
 };
 
+// How a course's game draws what hangs in its air and lies on its ground, where that is the same all over the course. What
+// a game leaves out it doesn't have: there are no usual values.
+struct CourseLook {
+  float shadow = 0.0f;           // how much of the picture's light a rider's shadow takes away, 0 to 1
+  float mirrorTurns = 0.0f;      // radians a metre: how fast what the ground mirrors slides by
+  float largestParticle = 1.0f;  // of half the picture's height, so that none fills it
+  // Clouds of fog thin out between these distances (m), and right around the eye.
+  float puffNearest = 0.0f, puffNear = 0.0f, puffFar = 1000.0f, puffFurthest = 1000.0f;
+  // Glints: how far they are seen (m), their size (m) and the most of half the picture's height one fills, and how fast
+  // they change as the eye moves (radians a metre).
+  float glintReach = 0.0f, glintSize = 0.1f, glintLargest = 1.0f, glintTurns = 0.0f;
+};
+
 // Snow falling around the eye.
 struct CourseSnowfall {
-  float flakes = 0.0f;      // how thick: 0 none, 1 a flake in every couple of cubic metres
+  float flakes = 0.0f;      // how many in each of the few boxes around the eye, which are 15 to 30 m wide
   float flakeSize = 0.03f;  // metres from the middle to an edge
   Vec3 flakeColour{1, 1, 1};
   float flakeStrength = 1.0f;
-  float drifts = 0.0f;      // how much loose snow blows past in soft clouds, the same way
+  float drifts = 0.0f;      // how many soft clouds of loose snow blow past, the same way
+  float driftSize = 5.0f;   // metres from the middle to an edge
   Vec3 driftColour{1, 1, 1};
   float driftStrength = 0.06f;
   float wind = 0.0f, driftWind = 0.0f;  // m/s
   float windDirection = 0.0f;           // radians from +x towards +y
   float gusts = 0.0f;                   // 0 a steady wind to 1 any way at all
-  float fall = 2.0f;                    // m/s, for the flakes; the drifts sink half as fast
+  float fall = 2.0f, driftFall = 1.0f;  // m/s
   float blendRate = 1.5f;
 };
 
