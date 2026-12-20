@@ -306,6 +306,7 @@ void OnlineView::StartRace() {
     setups.push_back({other.moves, at, along, other.Computer() ? online::MovedBy::Computer : online::MovedBy::Elsewhere});
   }
   riders_ = style_->NewRiders(ground_, route_, courseId_, setups, rules_);
+  watched_ = 0;
   before_ = shown_ = Me();
   stepsDue_ = 0.0;
   steps_ = 0;
@@ -447,6 +448,7 @@ void OnlineView::Ride(float dt) {
       }
     }
   }
+  Spectate();
   const auto between = [&](const online::RiderState& before, const online::RiderState& now) {
     return script_.empty() || party_ ? online::Between(before, now, static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0))) : now;
   };
@@ -553,7 +555,8 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
   DrawNames(canvas, theme, size);
   if (racing && hud_) {
     std::vector<std::string> lines;
-    if (race_->Phase() == online::RidePhase::Finished && !hud_->ShowsResults()) lines = {WhatNow()};
+    if (watched_) lines = {std::format("Watching {}  \xC2\xB7  {} for the others", others_[watched_ - 1].name, pads_.empty() ? "Left and Right" : "D-pad")};
+    else if (race_->Phase() == online::RidePhase::Finished && !hud_->ShowsResults()) lines = {WhatNow()};
     DrawHud(canvas, size, std::move(lines));
   } else if (racing) {
     DrawRace(canvas, theme, size);
@@ -626,6 +629,49 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
   }
 }
 
+void OnlineView::Press(online::HudKey key) {
+  if (AtResults()) hud_->Press(key);
+  else if (watched_ && (key == online::HudKey::Left || key == online::HudKey::Right)) WatchNext(key == online::HudKey::Left ? -1 : 1);
+}
+
+bool OnlineView::StillRiding(size_t rider) const {
+  if (rider == 0 || rider > others_.size()) return false;
+  const Other& other = others_[rider - 1];
+  if (other.Computer()) return other.race && other.race->Phase() == online::RidePhase::Riding;
+  const online::PartyMember* m = party_ ? party_->Find(other.id) : nullptr;
+  return m && m->races && m->here && !m->time && !party_->Out(*m);
+}
+
+// Once this player is through, the camera goes on to who is still riding, until nobody is.
+void OnlineView::Spectate() {
+  constexpr double kFirst = 4.0, kStays = 3.0;  // seconds: after the finish, and on somebody who has just finished
+  if (!race_ || !riders_ || race_->Phase() != online::RidePhase::Finished) {
+    if (watched_) riders_->Watch(0);
+    watched_ = 0;
+    return;
+  }
+  const double now = race_->Clock();
+  if (now - race_->Time() < kFirst) return;
+  if (watched_ && StillRiding(watched_)) watchedSince_ = now;  // they are seen to their finish
+  if (watched_ && now - watchedSince_ < kStays) return;
+  WatchNext(1);
+}
+
+void OnlineView::WatchNext(int way) {
+  const size_t count = others_.size() + 1, from = watched_;
+  size_t next = 0;
+  for (size_t i = 1; i < count && !next; ++i) {
+    const size_t at = (from + count + static_cast<size_t>(way > 0 ? i : count - i)) % count;
+    if (StillRiding(at)) next = at;
+  }
+  if (!next && StillRiding(from)) return;  // the only one
+  if (next == watched_) return;
+  watched_ = next;
+  watchedSince_ = race_ ? race_->Clock() : 0.0;
+  riders_->Watch(watched_);
+  if (watched_) log::Info("SSX Online: watching {}", others_[watched_ - 1].name);
+}
+
 std::optional<double> OnlineView::EndsAt() const {
   if (party_) return party_->EndsAt();
   std::optional<double> first;
@@ -683,6 +729,7 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
   view.phase = race_->Phase();
   view.starts = counted_;
   view.event = rules_.kind;
+  view.watching = watched_ != 0;
   view.clock = race_->Clock();
   if (const std::optional<double> ends = EndsAt(); ends && *ends > view.clock && (!party_ || !party_->AllDone())) view.endsIn = *ends - view.clock;
   view.time = race_->Time();

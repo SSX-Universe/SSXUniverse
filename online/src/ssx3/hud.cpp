@@ -219,6 +219,7 @@ public:
     w.MenuSounds.clear();
     finish_ = nullptr;
     sinceFinish_ = 0;
+    standingsDue_ = standingsUp_ = false;
     hud_.reset(new game::cOVStateHUD1P(&w.UI, 0));
     hud_->onCreateScreen();
     clock_ = -1e9;
@@ -334,7 +335,16 @@ private:
     if (finish_ && finish_->Done) {
       finish_ = nullptr;
       w.UI.getStateStack()->purgeNormalStates();
+      standingsDue_ = true;
+    }
+    // ONLINE: while the player watches somebody still riding, the standings wait for them.
+    if (v.watching && standingsUp_) {
+      w.UI.getStateStack()->purgeNormalStates();
+      standingsUp_ = false, standingsDue_ = true;
+    }
+    if (standingsDue_ && !v.watching) {
       w.UI.getStateStack()->push(new game::cOVState_FINAL_STANDINGS(&w.UI));
+      standingsDue_ = false, standingsUp_ = true;
     }
   }
 
@@ -494,6 +504,7 @@ private:
   game::cOVSound sound_;
   bool results_ = false;
   game::cOVState_RACE_FINISHOV* finish_ = nullptr;  // while it shows
+  bool standingsDue_ = false, standingsUp_ = false;
   int sinceFinish_ = 0;                             // steps
   std::unique_ptr<game::cHUDWorld> world_ = std::make_unique<game::cHUDWorld>();
   std::unique_ptr<game::cOVStateHUD1P> hud_;

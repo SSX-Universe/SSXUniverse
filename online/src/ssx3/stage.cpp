@@ -820,6 +820,13 @@ const online::ThingsNow& Stage::Things() const {
   return set_->things ? set_->things->Now() : kNone;
 }
 
+// The game's own way of looking at somebody else (as its replays do).
+void Stage::Watch(size_t rider) {
+  if (!camera_ || rider >= riders_.size()) return;
+  Enter();
+  camera_->switchChaseControllerTargetRider(riders_[rider].rider.get());
+}
+
 void Stage::Place(size_t rider, const online::RiderState* state) {
   if (rider >= riders_.size() || riders_[rider].setup.by != online::MovedBy::Elsewhere) return;
   Enter();

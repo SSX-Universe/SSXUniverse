@@ -73,6 +73,7 @@ public:
   void Step(std::span<const online::RideInput> inputs);
   // A rider whom another machine moves: where they are now, or null for nowhere.
   void Place(size_t rider, const online::RiderState* state);
+  void Watch(size_t rider);  // whom the camera follows
   // One of them punched a rider of this machine. Nothing happens if it can't have.
   void Punched(size_t by, size_t rider, float strength, online::Vec3 direction);
 

@@ -96,6 +96,8 @@ public:
   virtual const RiderState& State(size_t rider) const = 0;
   // Where somebody is whom another machine moves, before each step; null while nothing is known of them or they are gone.
   virtual void Place(size_t rider, const RiderState* state) { (void)rider, (void)state; }
+  // Whom the first player's camera shows from now on (RiderState::camera): 0 for themself, another to watch them.
+  virtual void Watch(size_t rider) { (void)rider; }
   // The blows of the last step for other machines to hear of, and one from there.
   virtual std::vector<Blow> TakeBlows() { return {}; }
   virtual void Receive(const Blow& blow) { (void)blow; }

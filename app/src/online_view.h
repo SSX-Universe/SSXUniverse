@@ -100,8 +100,12 @@ private:
   void DrawStandings(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
   std::string WhatNow() const;  // at the finish
   std::string WaitsFor() const;  // before a party can race again; empty if it can
-  bool AtResults() const { return hud_ && hud_->ShowsResults() && race_ && race_->Phase() == online::RidePhase::Finished; }
-  void Press(online::HudKey key) { if (AtResults()) hud_->Press(key); }
+  bool AtResults() const { return hud_ && hud_->ShowsResults() && race_ && race_->Phase() == online::RidePhase::Finished && !watched_; }
+  void Press(online::HudKey key);
+  // After this player's finish: whom to watch of those still riding, 0 for nobody.
+  bool StillRiding(size_t rider) const;
+  void Spectate();
+  void WatchNext(int way);
   void RaceAgain();
   void Sound(const online::RiderState& now, online::RidePhase phase);
   bool Scripted(std::string_view what) const;
@@ -135,6 +139,8 @@ private:
     u32 points = 0;
     bool out = false;            // didn't finish in time
   };
+  size_t watched_ = 0;          // 1 on for one of others_
+  double watchedSince_ = 0.0;   // when they were last seen riding, by the race's clock
   std::vector<Placed> Standings() const;
   // When the race is over for who is still in it, by the race's clock: a minute after the first finish.
   std::optional<double> EndsAt() const;  // the first first; of those who race against each other
