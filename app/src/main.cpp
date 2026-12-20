@@ -912,7 +912,7 @@ int Run(Options opt) {
       updateSound(ui::Cue::None);
       canvas.Upload(*cl);
       if (showing) {
-        onlineView->Prepare(*cl, dt);
+        onlineView->Prepare(*cl, view, dt);
         onlineView->Draw(*cl, view);
       }
       rhi::RenderPassDesc pass;

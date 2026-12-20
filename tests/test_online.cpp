@@ -63,20 +63,22 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.world.parts[0].firstIndex = 0xFFFFFFFF; }));
   CHECK(broken([](Course& c) { c.world.parts[0].indexCount = 4; }));
   CHECK(broken([](Course& c) { c.sky.indices[2] = 3; }));
-  CHECK(broken([](Course& c) { c.fog = {.fogs = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
-  CHECK(broken([](Course& c) { c.fog = {.fogs = {{}}, .width = 2, .height = 1, .cells = {0}}; }));
-  CHECK(broken([](Course& c) { c.fog = {.fogs = {{.nearDistance = 5, .farDistance = 5}}, .width = 1, .height = 1, .cells = {0}}; }));
+  CHECK(broken([](Course& c) { c.fog = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
+  CHECK(broken([](Course& c) { c.glow = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
+  CHECK(broken([](Course& c) { c.tint = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
+  CHECK(broken([](Course& c) { c.fog = {.values = {{}}, .width = 2, .height = 1, .cells = {0}}; }));
+  CHECK(broken([](Course& c) { c.fog = {.values = {{.nearDistance = 5, .farDistance = 5}}, .width = 1, .height = 1, .cells = {0}}; }));
 }
 
 SSX_TEST(CourseFogIsFoundByPlace) {
-  CourseFogMap map{.fogs = {{.density = 1}, {.density = 2}}, .originX = -10, .originY = 100, .cellSize = 10, .width = 2, .height = 2,
+  CourseAreas<CourseFog> map{.values = {{.density = 1}, {.density = 2}}, .originX = -10, .originY = 100, .cellSize = 10, .width = 2, .height = 2,
                    .cells = {0, 1, 1, 0}};
   CHECK_EQ(map.At({-5, 105, 0})->density, 1.0f);
   CHECK_EQ(map.At({5, 105, 0})->density, 2.0f);
   CHECK_EQ(map.At({-5, 115, 0})->density, 2.0f);
   CHECK_EQ(map.At({-9999, -9999, 0})->density, 1.0f);  // the nearest cell counts outside
   CHECK_EQ(map.At({9999, -9999, 0})->density, 2.0f);
-  CHECK(CourseFogMap{}.At({}) == nullptr);
+  CHECK(CourseAreas<CourseFog>{}.At({}) == nullptr);
 }
 
 SSX_TEST(ContentIdsNameTheirGame) {
@@ -121,7 +123,7 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
     rhi::CommandList* cl = device->BeginFrame();
     CHECK(cl != nullptr);
     if (!cl) return;
-    renderer.Prepare(*cl, {}, 0.016f);
+    renderer.Prepare(*cl, {}, {0, 0, 320, 180}, 0.016f);
     renderer.Draw(*cl, {}, {0, 0, 320, 180});
     device->EndFrame();
   };
@@ -130,7 +132,9 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   CHECK(renderer.SetCourse(course));
   frame();
   frame();
-  course.fog = {.fogs = {{.density = 1}}, .width = 1, .height = 1, .cells = {0}};
+  course.fog = {.values = {{.density = 1}}, .width = 1, .height = 1, .cells = {0}};
+  course.glow = {.values = {{.wide = 0.5f, .widest = 1}}, .width = 1, .height = 1, .cells = {0}};
+  course.tint = {.values = {{.add = {0, 0, 0.1f}}}, .width = 1, .height = 1, .cells = {0}};
   CHECK(renderer.SetCourse(course));  // another in its place
   frame();
   course.materials.clear();

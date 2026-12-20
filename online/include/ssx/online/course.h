@@ -5,6 +5,8 @@
 #include "ssx/core/types.h"
 #include "ssx/online/vec3.h"
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -57,23 +59,54 @@ struct CourseMesh {
   std::vector<CoursePart> parts;
 };
 
+// Something that is one way here and another there, as a grid over the course seen from above. Outside it, the nearest
+// cell counts. Every kind of value says how fast it takes over from the one before it when the camera comes in:
+// `blendRate`, in parts of the difference per second.
+template <class T>
+struct CourseAreas {
+  std::vector<T> values;        // empty: the same, T's defaults, everywhere
+  float originX = 0.0f, originY = 0.0f;
+  float cellSize = 1.0f;
+  u32 width = 0, height = 0;
+  std::vector<u8> cells;        // width * height indices into `values`, rows along x
+
+  const T* At(Vec3 position) const {
+    if (values.empty()) return nullptr;
+    if (width == 0 || height == 0) return &values[0];
+    const auto cell = [&](float at, float origin, u32 count) {
+      const float c = std::floor((at - origin) / cellSize);
+      return static_cast<size_t>(std::clamp(c, 0.0f, static_cast<float>(count - 1)));
+    };
+    return &values[cells[cell(position.y, originY, height) * width + cell(position.x, originX, width)]];
+  }
+};
+
 // Haze that thickens with distance. Nothing at `nearDistance`; thickest from `farDistance` on.
 struct CourseFog {
   Vec3 colour;            // r, g, b, 0 to 1
   float nearDistance = 1.0f;
   float farDistance = 1000.0f;
   float density = 0.0f;   // at the far distance, exp(-density) of the picture is left
+  float blendRate = 1.5f;
 };
 
-// Which haze applies where, as a grid over the course seen from above. Outside it, the nearest cell counts.
-struct CourseFogMap {
-  std::vector<CourseFog> fogs;  // empty: no haze anywhere
-  float originX = 0.0f, originY = 0.0f;
-  float cellSize = 1.0f;
-  u32 width = 0, height = 0;
-  std::vector<u8> cells;        // width * height indices into `fogs`, rows along x
+// Bright parts of the picture that spill over what is around them: a small copy of the picture, less `threshold`, is
+// blurred step by step, each half the size of the last, and the two widest are added back.
+struct CourseGlow {
+  float threshold = 0.5f;  // off the copy's brightness, after `gain`
+  float gain = 1.0f;       // the copy's brightness
+  float blurGain = 1.0f;   // and how much of it each blur keeps
+  float picture = 1.0f;    // what the picture itself is dimmed to when a copy is added
+  float wide = 0.0f;       // how much of the two copies is added; nothing glows with both at 0
+  float widest = 0.0f;
+  float blendRate = 1.5f;
+};
 
-  const CourseFog* At(Vec3 position) const;
+// The whole picture's colours: times `scale`, then plus `add`.
+struct CourseTint {
+  Vec3 scale{1.0f, 1.0f, 1.0f};
+  Vec3 add;
+  float blendRate = 1.5f;
 };
 
 struct Course {
@@ -84,7 +117,9 @@ struct Course {
   std::vector<CourseMaterial> materials;
   CourseMesh world;
   CourseMesh sky;    // drawn around the camera, behind everything
-  CourseFogMap fog;
+  CourseAreas<CourseFog> fog;
+  CourseAreas<CourseGlow> glow;
+  CourseAreas<CourseTint> tint;
   Vec3 start;           // where riders set off
   Vec3 startDirection;  // and which way (unit length)
 };

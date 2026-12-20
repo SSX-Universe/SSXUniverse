@@ -1,0 +1,43 @@
+#pragma once
+
+#include "ssx/core/math.h"
+#include "ssx/online/course.h"
+#include "ssx/rhi/device.h"
+
+namespace ssx::online {
+
+// The picture a course is drawn into, and what is done to all of it on its way to the window: glow and tint. All steps
+// are plain texture copies with sums, which a CPU rasteriser can do as well.
+class Picture {
+public:
+  static constexpr rhi::Format kFormat = rhi::Format::RGBA8_Unorm;
+
+  explicit Picture(rhi::Device& device) : device_(device) {}
+  ~Picture();
+  Picture(const Picture&) = delete;
+  Picture& operator=(const Picture&) = delete;
+
+  bool Init();
+  // Makes the targets this many pixels, if they aren't.
+  void Resize(u32 width, u32 height);
+  rhi::TextureHandle Colour() const { return colour_; }
+  rhi::TextureHandle Depth() const { return depth_; }
+  u32 Width() const { return width_; }
+  u32 Height() const { return height_; }
+
+  // Puts the picture into the backbuffer's `area`, the rest of which is cleared to black. Outside a render pass.
+  void Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTint& tint, const Rect& area);
+
+private:
+  static constexpr u32 kCopies = 4;
+
+  rhi::Device& device_;
+  rhi::ShaderHandle vertexShader_, fragmentShader_;
+  rhi::PipelineHandle copyPipeline_, showPipeline_;
+  rhi::SamplerHandle sampler_;
+  rhi::TextureHandle colour_, depth_;
+  rhi::TextureHandle copies_[kCopies];  // each half the size of the one before
+  u32 width_ = 0, height_ = 0;
+};
+
+}  // namespace ssx::online

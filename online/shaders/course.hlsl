@@ -23,7 +23,7 @@ cbuffer FrameUniforms : register(b0, space3) {
 cbuffer MaterialUniforms : register(b1, space3) {
   float alphaCutoff;
   float lit;      // 1: the light map applies
-  float addsLight; // 1: drawn on top as light, which haze dims instead of colouring
+  float addsLight; // 1: drawn on top as light, which shines through the haze
   float unused1;
 };
 
@@ -70,6 +70,6 @@ float4 PSMain(VSOutput i) : SV_Target {
   // The haze thickens with 1 / distance, as a console's depth buffer does, so most of it comes on early.
   const float far = saturate((fogInverseNear - 1.0 / max(i.distance, 0.001)) * fogInverseRange);
   const float clear = exp(-fogDensity * max(far, fogAlways));
-  c.rgb = c.rgb * clear + fogColour * (1.0 - clear) * (1.0 - addsLight);
+  if (addsLight < 0.5) c.rgb = lerp(fogColour, c.rgb, clear);
   return c;
 }

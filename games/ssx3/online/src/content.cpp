@@ -5,9 +5,10 @@
 //   WorldPatch.cs, WorldMaterial.cs, WorldMDR.cs, WorldInstance.cs, WorldSSH.cs, WorldAIP.cs (record layouts)
 // and from the SSX 3 decomp and its port, which say how the game draws them:
 //   render/beziercache.cpp (patches), world/ps2chunkresolve.cpp (a model's chains), world/wscriptcache.cpp (which objects
-//   can be seen), world/chunkresolve.h, object/instancenode.h, worldpainter/quadtree.cpp and wpingamedata.h (fog areas),
+//   can be seen), world/chunkresolve.h, object/instancenode.h, worldpainter/quadtree.cpp, worldpainterquery.cpp and wpingamedata.h (painted areas),
 //   main/sectionman.cpp (which sections a course is), path/pathsys.cpp (starts), games/ssx3/port/game/graphics_model.cpp
-//   (packets and material flags).
+//   (packets and material flags),
+//   graphics_3d.cpp (what the glow and tint settings do).
 #include "ssx/games/ssx3/online/content.h"
 
 #include "bytes.h"
@@ -35,6 +36,7 @@ using online::kLightOne;
 using online::Vec3;
 
 constexpr float kMetres = 0.01f;  // the game's unit is a centimetre
+constexpr float kTicksPerSecond = 60.0f;
 constexpr std::string_view kCoursePrefix = "ssx3/course/";
 
 // Rows as the game keeps them: a point is a row vector, so the last row moves it.
@@ -398,45 +400,48 @@ void AddInstance(const std::vector<u8>& instanceData, const Records& records, co
   }
 }
 
-// --- Fog ---
+// --- Painted areas ---
 
-// The world painter's fog layer: areas of the course seen from above, kept in a quadtree over 32768 x 32768 cells.
-// It is turned into a plain grid, fine enough that an edge is at most a few metres off.
-void ReadFog(const std::vector<u8>& data, online::CourseFogMap& out) {
-  constexpr u32 kVersion = 16, kFogLayer = 5, kGrid = 256, kTreeCells = 32768;
-  const Bytes d(data);
-  if (d.U32(0) != kVersion || d.U32(4) <= kFogLayer) return;
-  const u32 layer = d.U32(8 + kFogLayer * 4);
-  if (layer == 0xFFFFFFFF || !d.Has(layer, 12)) return;
+// The world painter's layers: for each kind of setting, areas of the course seen from above, kept in a quadtree over
+// 32768 x 32768 cells. A layer is turned into a plain grid, fine enough that an edge is at most a few metres off.
+enum class PaintLayer : u32 { Fog = 5, Glow = 6, Tint = 7 };
+
+// The console's 8-bit strengths, 128 for 1.0, as the game rounds them.
+float Strength(float value, float parts = 1.0f) { return std::floor(value * 127.5f / parts) * parts / 128.0f; }
+
+// A layer's settings (where each starts, or past the end for none) and its grid, for the caller to turn into areas.
+struct PaintedLayer {
+  std::vector<size_t> settings;
+  float originX = 0.0f, originY = 0.0f, cellSize = 1.0f;
+  u32 side = 0;
+  std::vector<u8> cells;
+};
+
+bool ReadLayer(const Bytes& d, PaintLayer kind, size_t settingBytes, PaintedLayer& out) {
+  constexpr u32 kVersion = 16, kGrid = 256, kTreeCells = 32768, kStep = kTreeCells / kGrid;
+  if (d.U32(0) != kVersion || d.U32(4) <= static_cast<u32>(kind)) return false;
+  const u32 layer = d.U32(8 + static_cast<size_t>(kind) * 4);
+  if (layer == 0xFFFFFFFF || !d.Has(layer, 12)) return false;
   const size_t tree = size_t{layer} + d.U32(layer), regions = size_t{layer} + d.U32(layer + 8);
   const u32 regionCount = d.U32(layer + 4);
   const float scale = d.F32(tree);  // cells per unit
-  if (regionCount == 0 || regionCount > 256 || !d.Has(regions, size_t{regionCount} * 8) || !d.Has(tree, 0x28) || !(scale > 0.0f)) return;
-
+  if (regionCount == 0 || regionCount > 256 || !d.Has(regions, size_t{regionCount} * 8) || !d.Has(tree, 0x28) || !(scale > 0.0f)) return false;
   for (u32 i = 0; i < regionCount; ++i) {
     const u32 offset = d.U32(regions + size_t{i} * 8 + 4);
-    online::CourseFog fog;
     const size_t at = size_t{layer} + offset;
-    if (offset != 0xFFFFFFFF && d.Has(at, 28)) {
-      // The table the game blends by takes a tenth of the density (BuildDepthFogTable).
-      fog.density = std::max(0.0f, d.F32(at + 4) * 0.1f);
-      fog.nearDistance = std::max(0.1f, d.F32(at + 8) * kMetres);
-      fog.farDistance = std::max(fog.nearDistance + 1.0f, d.F32(at + 12) * kMetres);
-      fog.colour = d.V3(at + 16);
-    }
-    out.fogs.push_back(fog);
+    out.settings.push_back(offset != 0xFFFFFFFF && d.Has(at, settingBytes) ? at : d.Size());
   }
   const size_t nodes = tree + 0x28;
   const u32 root = d.U16(tree + 0x14);
   out.originX = d.F32(tree + 4) * kMetres;
   out.originY = d.F32(tree + 8) * kMetres;
-  out.cellSize = static_cast<float>(kTreeCells / kGrid) / scale * kMetres;
-  out.width = out.height = kGrid;
+  out.cellSize = static_cast<float>(kStep) / scale * kMetres;
+  out.side = kGrid;
   out.cells.resize(size_t{kGrid} * kGrid);
   for (u32 y = 0; y < kGrid; ++y) {
     for (u32 x = 0; x < kGrid; ++x) {
       // One bit of each coordinate a level, from the top; a branch has the lowest bit of its first child set.
-      u32 bitsX = (x * 2 + 1) * (kTreeCells / kGrid / 2), bitsY = (y * 2 + 1) * (kTreeCells / kGrid / 2);
+      u32 bitsX = x * kStep + kStep / 2, bitsY = y * kStep + kStep / 2;
       size_t node = nodes + size_t{root} * 8;
       for (int depth = 0; depth < 15 && (d.U16(node) & 1) != 0; ++depth) {
         const u32 child = ((bitsX >> 14) & 1) << 1 | ((bitsY >> 14) & 1);
@@ -448,6 +453,68 @@ void ReadFog(const std::vector<u8>& data, online::CourseFogMap& out) {
       out.cells[size_t{y} * kGrid + x] = region < regionCount ? static_cast<u8>(region) : u8{0};
     }
   }
+  return true;
+}
+
+// `read` makes a setting from where its own values start.
+template <class T>
+void ReadAreas(const std::vector<u8>& data, PaintLayer kind, size_t valueBytes, online::CourseAreas<T>& out, T (*read)(const Bytes&, size_t)) {
+  const Bytes d(data);
+  PaintedLayer layer;
+  if (!ReadLayer(d, kind, 4 + valueBytes, layer)) return;
+  for (const size_t at : layer.settings) {
+    T value;
+    if (d.Has(at, 4 + valueBytes)) {
+      value = read(d, at + 4);
+      // Below zero, its square is the part of the difference made up each tick; otherwise the change comes at once
+      // (cWorldPainterQuery::queryPosition and the settings' blend functions).
+      const float part = std::clamp(-d.F32(at), 0.0f, 0.99f);
+      value.blendRate = part > 0.0f ? -std::log(1.0f - part * part) * kTicksPerSecond : 1000.0f;
+    }
+    out.values.push_back(value);
+  }
+  out.originX = layer.originX;
+  out.originY = layer.originY;
+  out.cellSize = layer.cellSize;
+  out.width = out.height = layer.side;
+  out.cells = std::move(layer.cells);
+}
+
+online::CourseFog FogSetting(const Bytes& d, size_t at) {
+  online::CourseFog fog;
+  // The table the game blends by takes a tenth of the density (BuildDepthFogTable).
+  fog.density = std::max(0.0f, d.F32(at) * 0.1f);
+  fog.nearDistance = std::max(0.1f, d.F32(at + 4) * kMetres);
+  fog.farDistance = std::max(fog.nearDistance + 1.0f, d.F32(at + 8) * kMetres);
+  fog.colour = d.V3(at + 12);
+  return fog;
+}
+
+// Cutoff, its scale (which the game ignores), copy, source and frame intensity, the last two copies' strengths.
+online::CourseGlow GlowSetting(const Bytes& d, size_t at) {
+  online::CourseGlow glow;
+  glow.threshold = std::floor(d.F32(at) * 127.5f) / 255.0f;
+  glow.blurGain = Strength(d.F32(at + 8), 4.0f);
+  glow.gain = Strength(d.F32(at + 12));
+  glow.picture = Strength(d.F32(at + 16));
+  glow.wide = Strength(d.F32(at + 20));
+  glow.widest = Strength(d.F32(at + 24));
+  return glow;
+}
+
+online::CourseTint TintSetting(const Bytes& d, size_t at) {
+  online::CourseTint tint;
+  const Vec3 scale = d.V3(at), add = d.V3(at + 12);
+  if (scale == Vec3{1.0f, 1.0f, 1.0f} && add == Vec3{}) return tint;  // the game leaves the pass out
+  tint.scale = {Strength(scale.x), Strength(scale.y), Strength(scale.z)};
+  tint.add = Vec3{Strength(add.x), Strength(add.y), Strength(add.z)} * (128.0f / 255.0f);
+  return tint;
+}
+
+void ReadPainter(const std::vector<u8>& data, Course& course) {
+  ReadAreas(data, PaintLayer::Fog, 24, course.fog, &FogSetting);
+  ReadAreas(data, PaintLayer::Glow, 28, course.glow, &GlowSetting);
+  ReadAreas(data, PaintLayer::Tint, 24, course.tint, &TintSetting);
 }
 
 // --- Start ---
@@ -527,10 +594,10 @@ public:
     Build(resources, false, out);
     Build(sky, true, out);
 
-    // The course's own section has the start and the fog; the stretches beside it have theirs.
+    // The course's own section has the start and the painted areas; the stretches beside it have theirs.
     for (const WorldResource& r : resources) {
       if (r.type == WorldResourceType::Instance || r.type == WorldResourceType::Patch) continue;
-      if (r.type == WorldResourceType::WorldPainter && SectionName(world, r.id) == code) ReadFog(r.data, out.fog);
+      if (r.type == WorldResourceType::WorldPainter && SectionName(world, r.id) == code) ReadPainter(r.data, out);
       // Its first path file; the others are for races down the whole peak.
       if (r.type == WorldResourceType::Paths && SectionName(world, r.id) == code && (r.id >> 8) == 0) ReadStart(r.data, out);
     }

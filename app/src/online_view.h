@@ -41,7 +41,7 @@ public:
   // The words over the picture, into the canvas.
   void DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
   // Before the frame's render passes.
-  void Prepare(rhi::CommandList& cl, float dt);
+  void Prepare(rhi::CommandList& cl, const Rect& area, float dt);
   // The course in the backbuffer's `area`, in a pass of its own; nothing of the frame is kept.
   void Draw(rhi::CommandList& cl, const Rect& area);
 

@@ -1,5 +1,6 @@
 #include "ssx/online/course_renderer.h"
 
+#include "picture.h"
 #include "ssx/core/log.h"
 #include "ssx/rhi/embedded_shader.h"
 
@@ -14,7 +15,6 @@ namespace ssx::online {
 namespace {
 
 constexpr float kNear = 0.2f;        // m
-constexpr float kFogBlendRate = 1.5f;  // 1/s
 
 struct VertexUniforms {
   float clipRows[4][4];
@@ -60,11 +60,24 @@ VertexUniforms ClipRows(const CameraView& view, float aspect, bool sky) {
 
 u32 MipLevels(const Image& image) { return static_cast<u32>(std::bit_width(std::max(image.width, image.height))); }
 
+// Takes what is true here a step further towards what its area asks for.
+template <class T, class Mix>
+void Approach(const CourseAreas<T>& areas, Vec3 position, bool atOnce, float dt, T& now, Mix mix) {
+  const T* target = areas.At(position);
+  if (!target) {
+    now = {};
+    return;
+  }
+  const float t = atOnce ? 1.0f : 1.0f - std::exp(-target->blendRate * dt);
+  mix(now, *target, [t](auto& value, auto to) { value = value + (to - value) * t; });
+}
+
 }  // namespace
+
+CourseRenderer::CourseRenderer(rhi::Device& device) : device_(device) {}
 
 CourseRenderer::~CourseRenderer() {
   Release();
-  if (depth_) device_.DestroyTexture(depth_);
   if (white_) device_.DestroyTexture(white_);
   if (noLight_) device_.DestroyTexture(noLight_);
   if (lightSampler_) device_.DestroySampler(lightSampler_);
@@ -92,6 +105,8 @@ void CourseRenderer::Release() {
 }
 
 bool CourseRenderer::Init() {
+  picture_ = std::make_unique<Picture>(device_);
+  if (!picture_->Init()) return false;
   if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_VERTEX(course), 0, 1, vertexShader_)) return false;
   if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_FRAGMENT(course), 2, 2, fragmentShader_)) return false;
 
@@ -105,7 +120,7 @@ bool CourseRenderer::Init() {
       {.location = 2, .format = rhi::VertexFormat::Float2, .offset = offsetof(CourseVertex, lightUv)},
       {.location = 3, .format = rhi::VertexFormat::UByte4_Unorm, .offset = offsetof(CourseVertex, colour)},
   };
-  desc.colorFormat = device_.GetBackbufferFormat();
+  desc.colorFormat = Picture::kFormat;
   desc.depthFormat = rhi::Format::D32_Float;
   for (int i = 0; i < 4; ++i) {
     const auto blend = static_cast<CourseBlend>(i);
@@ -206,14 +221,16 @@ bool CourseRenderer::SetCourse(const Course& course) {
   for (const Image& image : course.lightMaps) lightMaps_.push_back(MakeTexture(image, false, "course light map"));
   BuildMesh(course.world, false, "course world", world_);
   BuildMesh(course.sky, true, "course sky", sky_);
-  fogMap_ = course.fog;
-  fogSet_ = false;
+  fogAreas_ = course.fog;
+  glowAreas_ = course.glow;
+  tintAreas_ = course.tint;
+  areasSet_ = false;
   log::Info("{} ready to draw: {} triangles, {} solid draws, {} see-through, {} textures", course.id,
             world_.indexData.size() / 3, world_.solid.size(), world_.seeThrough.size(), textures_.size());
   return true;
 }
 
-void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, float dt) {
+void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const Rect& area, float dt) {
   for (Mesh* mesh : {&world_, &sky_}) {
     if (mesh->vertexData.empty()) continue;
     cl.UploadBuffer(mesh->vertices, 0, mesh->vertexData.data(), mesh->vertexData.size() * sizeof(CourseVertex));
@@ -226,27 +243,28 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, float
     t.needsMipmaps = false;
   }
 
-  u32 width = 0, height = 0;
-  device_.GetBackbufferSize(width, height);
-  if (!depth_ || width != depthWidth_ || height != depthHeight_) {
-    if (depth_) device_.DestroyTexture(depth_);
-    depth_ = device_.CreateTexture({.width = width, .height = height, .format = rhi::Format::D32_Float,
-                                    .usage = rhi::TextureUsage::DepthTarget, .debugName = "course depth"});
-    depthWidth_ = width;
-    depthHeight_ = height;
-  }
+  picture_->Resize(static_cast<u32>(std::max(area.w, 1.0f)), static_cast<u32>(std::max(area.h, 1.0f)));
 
-  if (const CourseFog* target = fogMap_.At(view.position)) {
-    const float t = fogSet_ ? 1.0f - std::exp(-kFogBlendRate * dt) : 1.0f;
-    const auto mix = [t](float a, float b) { return a + (b - a) * t; };
-    fog_.colour = fog_.colour + (target->colour - fog_.colour) * t;
-    fog_.nearDistance = mix(fog_.nearDistance, target->nearDistance);
-    fog_.farDistance = mix(fog_.farDistance, target->farDistance);
-    fog_.density = mix(fog_.density, target->density);
-    fogSet_ = true;
-  } else {
-    fog_ = {};
-  }
+  const bool atOnce = !areasSet_;
+  areasSet_ = true;
+  Approach(fogAreas_, view.position, atOnce, dt, fog_, [](CourseFog& now, const CourseFog& to, auto step) {
+    step(now.colour, to.colour);
+    step(now.nearDistance, to.nearDistance);
+    step(now.farDistance, to.farDistance);
+    step(now.density, to.density);
+  });
+  Approach(glowAreas_, view.position, atOnce, dt, glow_, [](CourseGlow& now, const CourseGlow& to, auto step) {
+    step(now.threshold, to.threshold);
+    step(now.gain, to.gain);
+    step(now.blurGain, to.blurGain);
+    step(now.picture, to.picture);
+    step(now.wide, to.wide);
+    step(now.widest, to.widest);
+  });
+  Approach(tintAreas_, view.position, atOnce, dt, tint_, [](CourseTint& now, const CourseTint& to, auto step) {
+    step(now.scale, to.scale);
+    step(now.add, to.add);
+  });
 }
 
 void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const rhi::PipelineHandle (&pipelines)[4]) {
@@ -271,15 +289,15 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
 
 void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Rect& area) {
   rhi::RenderPassDesc pass;
+  pass.color = picture_->Colour();
   pass.colorLoad = rhi::LoadOp::Clear;
-  pass.clear = {0.0f, 0.0f, 0.0f, 1.0f};
-  pass.depth = depth_;
+  // Behind the sky's edges, should any show.
+  pass.clear = {fog_.colour.x, fog_.colour.y, fog_.colour.z, 1.0f};
+  pass.depth = picture_->Depth();
   pass.depthLoad = rhi::LoadOp::Clear;
   pass.clearDepth = 0.0f;  // reversed: 0 is far
   cl.BeginRendering(pass);
   if (area.w >= 1.0f && area.h >= 1.0f) {
-    cl.SetViewport(area.x, area.y, area.w, area.h);
-    cl.SetScissor(static_cast<i32>(area.x), static_cast<i32>(area.y), static_cast<u32>(area.w), static_cast<u32>(area.h));
     const float aspect = area.w / area.h;
     const float inverseNear = 1.0f / fog_.nearDistance;
     FrameUniforms frame{{fog_.colour.x, fog_.colour.y, fog_.colour.z}, fog_.density, inverseNear,
@@ -304,6 +322,7 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
     }
   }
   cl.EndRendering();
+  picture_->Show(cl, glow_, tint_, area);
 }
 
 }  // namespace ssx::online

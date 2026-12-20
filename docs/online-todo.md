@@ -11,8 +11,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Screen tint and glow | in progress | The course's painted areas set both, as they do the haze. |
-| Faint seam low in the sky | in progress | Between the sky's lower pieces; seen on Snow Jam. |
 | Animated textures | in progress | Scrolling and flipping ones (screens, lights, water). The course's scripts say which. |
 | Moving objects, and those scripts bring in | in progress | Objects the race itself sets off come with the event types. |
 | Reflections on ice and shiny objects | in progress | |
@@ -55,6 +53,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Notes |
 | --- | --- |
 | SSX 3's 17 coded courses load and draw | SSX Online > Single Event, pick a map, Start. Only to fly around so far. Compared with the game by eye on Snow Jam's start only; flying with a real controller or mouse not tried. |
+| Screen tint and glow | Both come from the course's painted areas, as the haze does, and fade from one area to the next at the game's speed. |
+| Faint seam low in the sky | It is in the game's own pictures: where two of them meet on Snow Jam they differ by a few shades. Nothing to fix in the drawing, so it stays. |
 
 ## Done
 

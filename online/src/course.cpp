@@ -8,15 +8,16 @@
 
 namespace ssx::online {
 
-const CourseFog* CourseFogMap::At(Vec3 position) const {
-  if (fogs.empty()) return nullptr;
-  if (width == 0 || height == 0) return &fogs[0];
-  const auto cell = [&](float at, float origin, u32 count) {
-    const float c = std::floor((at - origin) / cellSize);
-    return static_cast<size_t>(std::clamp(c, 0.0f, static_cast<float>(count - 1)));
-  };
-  return &fogs[cells[cell(position.y, originY, height) * width + cell(position.x, originX, width)]];
+namespace {
+
+template <class T>
+bool ValidAreas(const CourseAreas<T>& areas) {
+  return areas.values.empty() ||
+         (areas.cellSize > 0.0f && areas.cells.size() == static_cast<size_t>(areas.width) * areas.height &&
+          std::all_of(areas.cells.begin(), areas.cells.end(), [&](u8 cell) { return cell < areas.values.size(); }));
 }
+
+}  // namespace
 
 bool ValidCourse(const Course& course, std::string* error) {
   const auto fail = [&](std::string why) {
@@ -46,13 +47,8 @@ bool ValidCourse(const Course& course, std::string* error) {
       if (index >= mesh->vertices.size()) return fail("a triangle's corner is missing");
     }
   }
-  const CourseFogMap& fog = course.fog;
-  if (fog.fogs.empty()) return true;
-  if (!(fog.cellSize > 0.0f) || fog.cells.size() != static_cast<size_t>(fog.width) * fog.height) return fail("the fog map is damaged");
-  for (const u8 cell : fog.cells) {
-    if (cell >= fog.fogs.size()) return fail("the fog map names a fog that is missing");
-  }
-  for (const CourseFog& f : fog.fogs) {
+  if (!ValidAreas(course.fog) || !ValidAreas(course.glow) || !ValidAreas(course.tint)) return fail("a map of the course's areas is damaged");
+  for (const CourseFog& f : course.fog.values) {
     if (!(f.nearDistance > 0.0f) || !(f.farDistance > f.nearDistance)) return fail("a fog has no depth");
   }
   return true;
