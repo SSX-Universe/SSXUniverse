@@ -110,12 +110,7 @@ void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
     const auto it = std::find_if(styleDirs_.begin(), styleDirs_.end(), [&](const auto& s) { return s.first == gameId; });
     return it == styleDirs_.end() ? std::string() : it->second;
   };
-  std::string dir = dirOf(settings_.launcherStyle);
-  // SSX Online's screens look like the game the event is played as, if it has a look of its own.
-  if (screen_ == Screen::Online || screen_ == Screen::Join || screen_ == Screen::Lobby || screen_ == Screen::Outfit) {
-    const LobbyGame* game = lobby_.CurrentGame();
-    if (const std::string own = game ? dirOf(game->id) : std::string(); !own.empty()) dir = own;
-  }
+  const std::string dir = dirOf(settings_.launcherStyle);
   if (!changed && dir == styleDir_) return;
   styleDir_ = dir;
   const ui::Theme* theme = &baseTheme_;
@@ -310,7 +305,7 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
 }
 
 void LauncherApp::OpenOnline() {
-  lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));  // the event's game gives the screen its look
+  lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
   screen_ = Screen::Online;
   focusOnEnter_ = true;
 }
