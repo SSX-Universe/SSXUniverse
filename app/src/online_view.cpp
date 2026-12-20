@@ -446,7 +446,7 @@ void OnlineView::Ride(float dt) {
     if (others_[i].Computer()) others_[i].shown = between(others_[i].before, riders_->State(i + 1));
   }
   const auto looks = [](i32 figure, const online::RiderState& r) {
-    return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = r.sun, .offGround = r.inAir, .pressing = r.pressing, .board = r.board};
+    return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = r.sun, .inside = r.inside, .offGround = r.inAir, .pressing = r.pressing, .board = r.board};
   };
   std::vector<online::CourseFigure> figures{looks(figure_, shown_)};
   for (const Other& other : others_) {
@@ -454,6 +454,7 @@ void OnlineView::Ride(float dt) {
     figures.push_back(r ? looks(r->bones.size() == other.bones ? other.figure : -1, *r) : online::CourseFigure{.shown = false});
   }
   renderer_.SetFigures(figures);
+  renderer_.SetInside(shown_.inside);
   renderer_.SetThings(script_.empty() || party_ ? online::Between(thingsBefore_, riders_->Things(), static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0))) : riders_->Things());
 }
 

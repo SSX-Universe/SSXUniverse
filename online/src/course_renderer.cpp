@@ -362,7 +362,9 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
     step(now.driftColour, to.driftColour);
   });
   Approach(glitterAreas_, view.position, atOnce, dt, glitter_, [](CourseGlitter& now, const CourseGlitter& to, auto step) { step(now.part, to.part); });
-  sprites_->Prepare(cl, {view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), time, dt, placements_, sun_, snowfall_, glitter_.part, things_});
+  CourseSnowfall snowfall = snowfall_;
+  snowfall.flakes *= 1.0f - inside_, snowfall.drifts *= 1.0f - inside_;
+  sprites_->Prepare(cl, {view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), time, dt, placements_, sun_, snowfall, glitter_.part, things_});
 }
 
 // Every cloth as a grid of triangles.
@@ -451,13 +453,13 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
     const Vec3 middle = figure.bones[0].offset;
     Lit& lit = lit_[i];
     Approach(riderLightAreas_, middle, i >= known, dt, lit.light, [](CourseRiderLight& now, const CourseRiderLight& to, auto step) {
-      for (size_t t = 0; t < now.sun.terms.size(); ++t) step(now.sun.terms[t], to.sun.terms[t]), step(now.shade.terms[t], to.shade.terms[t]);
+      for (size_t t = 0; t < now.sun.terms.size(); ++t) step(now.sun.terms[t], to.sun.terms[t]), step(now.shade.terms[t], to.shade.terms[t]), step(now.inside.terms[t], to.inside.terms[t]);
       step(now.rim, to.rim);
       step(now.strength, to.strength);
     });
     LightAround light;
     const float sun = figure.sun * lit.light.strength;
-    for (size_t t = 0; t < light.terms.size(); ++t) light.terms[t] = lit.light.shade.terms[t] * (1.0f - sun) + lit.light.sun.terms[t] * sun;
+    for (size_t t = 0; t < light.terms.size(); ++t) light.terms[t] = (lit.light.shade.terms[t] * (1.0f - sun) + lit.light.sun.terms[t] * sun) * (1.0f - figure.inside) + lit.light.inside.terms[t] * figure.inside;
     struct Shine {
       Vec3 from, colour;
       float strength = 0.0f;

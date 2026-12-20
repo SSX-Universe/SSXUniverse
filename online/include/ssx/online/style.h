@@ -57,6 +57,7 @@ struct RiderState {
   bool inAir = false;
   bool onRail = false;
   float sun = 1.0f;      // how much of the sun gets to them, 0 to 1
+  float inside = 0.0f;   // how far they are in a tunnel or the like, 0 to 1, where neither sky nor snow gets in
   Pressing pressing;
   u16 doing = 0;         // in their own game's numbers, what others who ride by the same game have to know: whether they duck, say
   float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course

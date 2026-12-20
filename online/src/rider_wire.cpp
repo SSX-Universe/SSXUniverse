@@ -91,6 +91,7 @@ void WriteRider(const RiderState& rider, std::vector<u8>& out) {
   PutTurn(w, rider.board);
   Put(w, rider.velocity, kFastest);
   w.U8(Share(rider.sun));
+  w.U8(Share(rider.inside));
   w.U8(Share(rider.fade));
   w.U16(rider.doing);
   if (rider.pressing.on) {
@@ -131,6 +132,7 @@ bool ReadRider(std::span<const u8> data, RiderState& out) {
   s.board.offset = at;
   s.velocity = Get(r, kFastest);
   s.sun = static_cast<float>(r.U8()) / 255.0f;
+  s.inside = static_cast<float>(r.U8()) / 255.0f;
   s.fade = static_cast<float>(r.U8()) / 255.0f;
   s.doing = r.U16();
   if (s.pressing.on) {

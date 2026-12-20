@@ -1222,11 +1222,11 @@ private:
 };
 
 void ReadPainter(const std::vector<u8>& data, const LightSets& lights, EffectTextures& effects, Course& course) {
-  // How riders are lit: the names of the sets for light and shade (and for objects, which isn't used, and tunnels, which
-  // scripts ask for that aren't read yet), then how strong the light and the glow at the edges are (cRenderStateMan::update, cRider::SetRiderLights).
+  // How riders are lit: the names of the sets for light, shade and tunnels, which
+  // scripts say riders are in, then how strong the light and the glow at the edges are (cRenderStateMan::update, cRider::SetRiderLights).
   ReadAreas(data, PaintLayer::Lighting, 40, course.riderLight, [&](const Bytes& d, size_t at) {
     constexpr float kRim = 0.75f;
-    return online::CourseRiderLight{.sun = lights.Find(d, at), .shade = lights.Find(d, at + 8), .strength = std::clamp(d.F32(at + 32), 0.0f, 4.0f), .rim = std::clamp(d.F32(at + 36), 0.0f, 2.0f) * kRim};
+    return online::CourseRiderLight{.sun = lights.Find(d, at), .shade = lights.Find(d, at + 8), .inside = lights.Find(d, at + 16), .strength = std::clamp(d.F32(at + 32), 0.0f, 4.0f), .rim = std::clamp(d.F32(at + 36), 0.0f, 2.0f) * kRim};
   });
   ReadAreas(data, PaintLayer::Fog, 24, course.fog, &FogSetting);
   ReadAreas(data, PaintLayer::Glow, 28, course.glow, &GlowSetting);

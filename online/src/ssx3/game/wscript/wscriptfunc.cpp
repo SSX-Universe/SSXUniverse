@@ -908,6 +908,16 @@ luno::cLunoVar RiderIsHumanFunc(int numArgs, luno::cLunoCArg* args)
     return luno::cLunoVar(0);
 }
 
+// Marks the script's rider as in a tunnel.
+luno::cLunoVar RiderInTunnelFunc(int numArgs, luno::cLunoCArg* args)
+{
+    int being = cWScriptMan::TheWScriptMan->Being;
+    if (cRider* rider = GetRider(being)) { // ONLINE: there may be none
+        rider->InTunnel = true;
+    }
+    return luno::gLunoNil;
+}
+
 // Fades a moving instance.
 luno::cLunoVar AddFadeFunc(int numArgs, luno::cLunoCArg* args)
 {
@@ -1113,6 +1123,7 @@ luno::cLunoVar callScriptFunc(unsigned int function, int numArgs, luno::cLunoCAr
     case 71: return MakeDeadFadeFunc(numArgs, args);
     case 72: return RiderIsHumanFunc(numArgs, args);
     case 73: return DetachAudioFunc(numArgs, args);
+    case 74: return RiderInTunnelFunc(numArgs, args);
     case 77: return AIRandomFunc(numArgs, args);
     case 84: return AddFadeFunc(numArgs, args);
     case 87: return AddDebounceFunc(numArgs, args);

@@ -75,6 +75,7 @@ public:
     state_.onRail = r.getMotionState() == game::MS_Railslide;
     state_.pressing = Track(board);
     LightUp();
+    LightInTunnels();
     const float through = r.FadePercent;  // of being put back
     state_.fade = r.getControlState() == game::CS_Reset ? std::clamp(1.0f - std::abs(through * 2.0f - 1.0f), 0.0f, 1.0f) : 0.0f;
 
@@ -122,6 +123,8 @@ private:
     sun_ += (target - sun_) * part;
     state_.sun += (sun_ - state_.sun) * kTaken;
   }
+  // cRenderStateMan::update, m_inTunnel
+  void LightInTunnels() { state_.inside = state_.inside * 0.9f + (R().InTunnel ? 0.1f : 0.0f); }
 
   // The track they leave: between the corners of the board that stick out furthest to either side of the way they go
   // (visualfx/boardtrailfx.cpp, cBoardTrailFX::shouldPlow and update). Somebody who lies in the snow leaves one as wide as

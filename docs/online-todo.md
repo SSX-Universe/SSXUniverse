@@ -25,7 +25,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | --- | --- | --- |
 | The rest of the sound | open | Crowds, sounds of the place and its machines, things that make a sound of their own when hit, the announcer and what riders say, and the drum loops that take over the song in long jumps. Other riders' sounds come with opponents. |
 | Snow spray | open | The snow boards throw up when they carve and land. |
-| Tunnel light on riders | open | SSX 3's scripts say when a rider is in a tunnel, which has light of its own; those aren't read yet. |
 | Flames, smoke and sparks to wear | open | SSX 3's Special FX (Flaming Head, Flaming Hands, Hand Flares, Flaming Board, Smoking Board). The outfit screen leaves them out until they are drawn, and a few pieces that also give off something show only their model. |
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided. |
 | Reflections on riders | open | The shine on boards and goggles, are left out. |
@@ -69,6 +68,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Tunnel light on riders | Where a course's scripts say a rider is in a tunnel, the light on them turns to the tunnel's own, and falling snow stops, as fast as in the game. Faint where the place is dark anyway: seen in the cave at the start of the backcountry course DBC2, the only one of five courses ridden where it came up. Not compared side by side with the game. |
 | Rails that tip and move | The see-saw rails and logs (Snow Jam has five) tip as you slide along them and ease back, and rails on things that fall move along with them. Tried on one log of Snow Jam; an ordinary rail near one is no longer passed over for it. |
 | Boards coming off in hard crashes | Crashing onto bare rock throws the board clear. |
 | The camera's course zone | Under the rock overhang on R&B the camera rises to keep clear of it, as in the game. Launch Time's zone asks for the camera that is there anyway. |

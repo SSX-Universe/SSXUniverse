@@ -99,9 +99,9 @@ struct LightAround {
   void Add(Vec3 from, Vec3 colour);
 };
 
-// The light on riders: out in the sun and in the shade, and how much their edges glow.
+// The light on riders: out in the sun, in the shade and inside, such as in a tunnel, and how much their edges glow.
 struct CourseRiderLight {
-  LightAround sun, shade;
+  LightAround sun, shade, inside;
   float strength = 1.0f;  // of the sun's share, where the sun gets to them
   float rim = 0.5f;
   float blendRate = 1.5f;

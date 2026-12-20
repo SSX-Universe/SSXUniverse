@@ -24,6 +24,7 @@ struct CourseFigure {
   std::vector<Placement> bones;  // of the figure, on the course
   std::vector<float> shapes;     // how much of each of its shapes
   float sun = 1.0f;              // how much of the sun gets to them
+  float inside = 0.0f;           // how far they are in a tunnel or the like
   bool shown = true;             // or only there to keep their place in the list
   bool offGround = false;        // then what they stand on has a shadow as well
   Pressing pressing;
@@ -53,6 +54,8 @@ public:
 
   // How the course's things are, from now on. Until it is told, they are as the course has them.
   void SetThings(const ThingsNow& things) { things_ = things; }
+  // How far whom the camera follows is in a tunnel or the like, 0 to 1, where it doesn't snow.
+  void SetInside(float inside) { inside_ = inside; }
 
   // Before the frame's render passes: uploads what isn't there yet and gets ready for a picture as big as `area`. `dt`
   // is the time since the last frame, over which haze, glow and tint fade into those of a new area. `time` (seconds) is
@@ -140,6 +143,7 @@ private:
   CourseTint tint_;
   CourseSun sun_;
   CourseSnowfall snowfall_;
+  float inside_ = 0.0f;
   CourseGlitter glitter_;
   bool areasSet_ = false;
   std::vector<CourseFigure> figures_;
