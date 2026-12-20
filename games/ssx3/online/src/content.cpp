@@ -611,6 +611,13 @@ public:
         const Spot root = OnPath(*along, 2, 3, 4, static_cast<float>(i) / static_cast<float>(count), stands);
         AddModel(id, d, model, root, calls, mesh);
       }
+      const auto path = records_.paths.find(static_cast<u32>(along->I(1, -1)));
+      if (along->I(10, 1) != 0 && path != records_.paths.end()) {
+        online::CourseCable cable{.path = path->second, .material = MaterialIndex(course_, {})};
+        for (size_t c = 0; c < 3; ++c) cable.colour[c] = static_cast<u8>(std::clamp(along->F(static_cast<u32>(7 + c)), 0.0f, 1.0f) * kLightOne);
+        cable.colour[3] = kLightOne;
+        course_.cables.push_back(cable);
+      }
       return;
     }
     Spot root{-1, stands};

@@ -73,6 +73,9 @@ bool ValidCourse(const Course& course, std::string* error) {
   for (const CoursePath& path : course.paths) {
     if (path.pieces.empty() || !(path.length > 0.0f)) return fail("a path goes nowhere");
   }
+  for (const CourseCable& cable : course.cables) {
+    if (cable.path < 0 || !inList(cable.path, course.paths.size()) || cable.material >= course.materials.size()) return fail("a cable's path or material is missing");
+  }
   for (const CourseCloth& cloth : course.cloths) {
     if (cloth.material >= course.materials.size()) return fail("a cloth's material is missing");
   }

@@ -50,11 +50,12 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | --- | --- |
 | SSX 3's 17 coded courses load and draw | SSX Online > Single Event, pick a map, Start. Only to fly around so far. Compared with the game by eye on Snow Jam's start only; flying with a real controller or mouse not tried. |
 | Screen tint and glow | Both come from the course's painted areas, as the haze does, and fade from one area to the next at the game's speed. Compared with the game at three starts. |
-| Animated textures, moving objects | Sliding textures, moving crowds, searchlights, cable cars and vehicles on their paths, flags and banners in the wind. The course's own scripts say what does what. Seen working on a few courses; not every object was looked at. |
+| Animated textures, moving objects | Sliding textures, moving crowds, searchlights, cable cars and vehicles on their paths, the cables, flags and banners in the wind. The course's own scripts say what does what. Seen working on a few courses; not every object was looked at. |
 | Reflections on ice and shiny objects | Seen on the Intimidator's tubes and on Gravitude's and Much-2-Much's ice. Not compared side by side with the game. |
 | Light halos, sun and lens flares | Lamps, coloured shines and the sun's flares, fading as they go behind something. Compared with the game at three starts. |
 | Fog clouds, falling snow and other particles | Cloud banks, snow with its wind, waterfall spray, steam, flames and snow machines. Seen on a few courses; snow and a flame compared with the game. Each player's snowflakes are their own; everything else is the same for all. |
 | Snow glints and camera flashes | Both faint and quick, as in the game. Not compared side by side. |
+| The big snowflakes are gone from races | They are Conquer the Mountain's pickups; the game takes them out of every other event, and now so do we. They can come back with Conquer the Mountain online. |
 | Faint seam low in the sky | It is in the game's own pictures: where two of them meet on Snow Jam they differ by a few shades. Nothing to fix in the drawing, so it stays. |
 
 ## Done

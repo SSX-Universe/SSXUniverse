@@ -71,6 +71,7 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.motions = {{.parent = 0}}; }));
   CHECK(broken([](Course& c) { c.motions = {{.path = 0}}; }));
   CHECK(broken([](Course& c) { c.paths = {{}}; }));
+  CHECK(broken([](Course& c) { c.cables = {{.path = 0}}; }));
   CHECK(broken([](Course& c) { c.cloths = {{.material = 99}}; }));
   CHECK(broken([](Course& c) { c.glow = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
   CHECK(broken([](Course& c) { c.tint = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
@@ -206,6 +207,8 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   course.motions = {{.base = {.offset = {1, 2, 3}}}};
   course.world.parts[0].motion = 0;
   course.cloths = {{}, {}};
+  course.paths = {{.pieces = {{.c = {Vec3{}, Vec3{}, Vec3{10, 0, 0}, Vec3{}}, .length = 10}}, .length = 10}};
+  course.cables = {{.path = 0}};
   course.sun = {.values = {{.texture = 0}}, .width = 1, .height = 1, .cells = {0}};
   course.flares = {{.texture = 0, .along = 0.5f}};
   course.flake = 0;
@@ -526,6 +529,27 @@ SSX_TEST(Ssx3CourseLoadsFromItsWorld) {
 
   CHECK(Near(course.start.x, 3) && Near(course.startDirection.y, -1));
   CHECK(ValidCourse(course, &error));
+}
+
+SSX_TEST(Ssx3PickupsStayOutOfRaces) {
+  // A second program of the section's own, which lists the one standing model as something to be found.
+  Blob s;
+  s.bytes = TestScripts();
+  const u32 list = static_cast<u32>(s.bytes.size()), chunk = list + 8;
+  s.U32(0x38, 2);
+  s.U32(0x3C, list);
+  s.U32(list, 0xC0);
+  s.U32(list + 4, chunk);
+  const u32 code[] = {37 | 1 << 8, Id(0), 33 | 38 << 16 | 1u << 24, 42};
+  for (size_t i = 0; i < 4; ++i) s.U32(chunk + 16 + i * 4, code[i]);
+  s.U32(chunk + 4, 16 + 4 * 4);
+  s.Grow(chunk + 32 + 16);
+  auto world = SmallWorld();
+  world[0].second.back().data = s.bytes;
+  const TestInstall install(TestWorld(world));
+  Course course;
+  CHECK(games::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, nullptr));
+  CHECK_EQ(course.world.parts.size(), 1u);  // only the ground
 }
 
 SSX_TEST(Ssx3CourseRefusesWhatItCannotRead) {

@@ -157,6 +157,14 @@ private:
       scene_.shared_[call.I(54)] = std::move(call);
       return {};
     }
+    if (call.function == ScriptFunction::Collect) {
+      // The pickups to be found when riding the mountain: the game takes them out of every other event
+      // (cCollectPool::collectInst).
+      for (u32 i = 1; i <= 20; ++i) {
+        if (call.Given(i)) scene_.gone_.insert(static_cast<u32>(call.I(i)));
+      }
+      return {};
+    }
     if (sharedOnly) return {};
     if (function == kIsGameMode) return Value::Bool(call.I(0, -1) == 0);  // a race
     if (function == kIsIconEnabled) return Value::Bool(true);
@@ -211,13 +219,14 @@ void SceneScripts::Run(u32 section, std::span<const u8> file) {
   if (!d.Has(scripts, size_t{scriptCount} * 4) || !d.Has(ofObjects, size_t{objects} * 2)) return;
   Machine machine(*this, d);
 
-  // Shared effects are set up by a program of the section's own, found by what it calls.
+  // Shared effects and the pickups are listed by programs of the section's own, found by what they call.
   for (u32 i = 0; i < scriptCount; ++i) {
     const size_t chunk = d.U32(scripts + size_t{i} * 4);
     const u32 code = d.U32(chunk + 4) / 4;
     for (u32 k = 4; k < code && d.Has(chunk + size_t{k} * 4, 4); ++k) {
       const u32 word = d.U32(chunk + size_t{k} * 4);
-      if ((word & 0xFF) != 33 || ((word >> 16) & 0xFF) != static_cast<u32>(ScriptFunction::MultiParticle)) continue;
+      const auto called = static_cast<ScriptFunction>((word >> 16) & 0xFF);
+      if ((word & 0xFF) != 33 || (called != ScriptFunction::MultiParticle && called != ScriptFunction::Collect)) continue;
       machine.Run(chunk, 0, true);
       break;
     }
@@ -244,10 +253,11 @@ void SceneScripts::Run(u32 section, std::span<const u8> file) {
 const std::vector<ScriptCall>& SceneScripts::For(u32 object) const {
   static const std::vector<ScriptCall> kNothing;
   const auto found = calls_.find(object);
-  return found != calls_.end() ? found->second : kNothing;
+  return found != calls_.end() && !gone_.contains(object) ? found->second : kNothing;
 }
 
 bool SceneScripts::Shown(u32 object) const {
+  if (gone_.contains(object)) return false;
   if (const auto changed = shown_.find(object); changed != shown_.end()) return changed->second;
   const auto start = startsShown_.find(object);
   return start == startsShown_.end() || start->second;

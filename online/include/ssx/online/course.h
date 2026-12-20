@@ -137,6 +137,7 @@ struct Course {
   std::vector<CourseFlipbook> flipbooks;
   std::vector<CoursePath> paths;
   std::vector<CourseMotion> motions;
+  std::vector<CourseCable> cables;
   std::vector<CourseCloth> cloths;
   float gusts = 0.3f;  // how much the wind changes from one second to the next, 0 to 1
   std::vector<CourseHalo> halos;

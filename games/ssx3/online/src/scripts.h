@@ -12,6 +12,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace ssx::games::ssx3 {
@@ -27,6 +28,7 @@ enum class ScriptFunction : u8 {
   AddSpline = 19,
   AddMultiSpline = 20,
   AddUVScroll = 21,
+  Collect = 38,
   AddParticle = 25,
   HideInstance = 29,
   Crowd2d = 88,
@@ -68,6 +70,7 @@ private:
   std::unordered_map<u32, bool> startsShown_;
   std::unordered_map<u32, bool> shown_;  // where the scripts changed it
   std::unordered_map<i32, ScriptCall> shared_;
+  std::unordered_set<u32> gone_;  // not part of a race at all
 };
 
 }  // namespace ssx::games::ssx3

@@ -69,6 +69,7 @@ private:
   rhi::TextureHandle MakeTexture(const Image& image, bool mipmaps, const char* name);
   void DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const Mesh& mesh, const rhi::PipelineHandle (&pipelines)[4]);
   void MakeCloths();
+  void MakeCables(const CameraView& view);
   void UploadChanging(rhi::CommandList& cl, Changing& shapes, const char* name);
 
   rhi::Device& device_;
@@ -87,6 +88,7 @@ private:
   std::vector<CourseFlipbook> flipbooks_;
   std::vector<CoursePath> paths_;
   std::vector<CourseMotion> motions_;
+  std::vector<CourseCable> cables_;
   std::vector<CourseCloth> cloths_;
   float gusts_ = 0.0f;
   double time_ = 0.0;
@@ -105,6 +107,7 @@ private:
   CourseSnowfall snowfall_;
   CourseGlitter glitter_;
   bool areasSet_ = false;
+  std::vector<Draws> cableDraws_;
   std::vector<Draws> sorted_;
   std::vector<rhi::TextureHandle> textureHandles_;  // textures_, for the sprites
 };

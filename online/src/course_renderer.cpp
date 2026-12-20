@@ -238,6 +238,7 @@ bool CourseRenderer::SetCourse(const Course& course) {
   flipbooks_ = course.flipbooks;
   paths_ = course.paths;
   motions_ = course.motions;
+  cables_ = course.cables;
   cloths_ = course.cloths;
   gusts_ = course.gusts;
   for (const Image& image : course.textures) {
@@ -277,6 +278,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
   time_ = time;
   EvaluateMotions(motions_, paths_, time, placements_);
   MakeCloths();
+  MakeCables(view);
   UploadChanging(cl, clothShapes_, "course cloths");
 
   picture_->Resize(static_cast<u32>(std::max(area.w, 1.0f)), static_cast<u32>(std::max(area.h, 1.0f)));
@@ -354,6 +356,38 @@ void CourseRenderer::MakeCloths() {
         for (const u32 corner : {a, a + 1, a + kRow, a + kRow, a + 1, a + kRow + 1}) clothShapes_.indexData.push_back(corner);
       }
     }
+  }
+}
+
+// Every cable as a ribbon turned to the eye, after the cloths.
+void CourseRenderer::MakeCables(const CameraView& view) {
+  constexpr u32 kSteps = 10;  // a piece, as SSX 3 draws them
+  const float line = std::tan(view.fieldOfView * 0.5f) / 448.0f;
+  const Vec3 forward = view.Forward();
+  cableDraws_.clear();
+  for (const CourseCable& cable : cables_) {
+    const u32 firstIndex = static_cast<u32>(clothShapes_.indexData.size());
+    for (const CoursePath::Piece& piece : paths_[static_cast<size_t>(cable.path)].pieces) {
+      const u32 first = static_cast<u32>(clothShapes_.vertexData.size());
+      for (u32 i = 0; i <= kSteps; ++i) {
+        const float u = static_cast<float>(i) / kSteps;
+        const Vec3 place = ((piece.c[0] * u + piece.c[1]) * u + piece.c[2]) * u + piece.c[3];
+        const Vec3 along = (piece.c[0] * (3.0f * u) + piece.c[1] * 2.0f) * u + piece.c[2];
+        const Vec3 side = Normalised(Cross(along, place - view.position));
+        const float half = std::max(cable.radius, line * std::max(Dot(place - view.position, forward), 0.0f));
+        CourseVertex v;
+        std::copy(cable.colour.begin(), cable.colour.end(), v.colour);
+        for (const float to : {-half, half}) {
+          v.position = place + side * to;
+          clothShapes_.vertexData.push_back(v);
+        }
+        if (i == kSteps) continue;
+        const u32 a = first + i * 2;
+        for (const u32 corner : {a, a + 1, a + 2, a + 2, a + 1, a + 3}) clothShapes_.indexData.push_back(corner);
+      }
+    }
+    const u32 count = static_cast<u32>(clothShapes_.indexData.size()) - firstIndex;
+    if (count > 0) cableDraws_.push_back({cable.material, firstIndex, count, {}, -1, true});
   }
 }
 
@@ -443,6 +477,7 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
     if (sky_.vertices) drawMesh(sky_, true);
     if (world_.vertices) {
       drawMesh(world_, false);
+      if (!cableDraws_.empty()) DrawList(cl, cableDraws_, world_, worldPipelines_);
       sorted_ = world_.seeThrough;
       for (Draws& d : sorted_) {
         if (d.motion >= 0) d.centre = placements_[static_cast<size_t>(d.motion)].Point(d.centre);

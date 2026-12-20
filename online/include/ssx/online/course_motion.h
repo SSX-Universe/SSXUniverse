@@ -63,6 +63,14 @@ struct CoursePath {
   void At(float distance, Vec3& place, Vec3& direction) const;
 };
 
+// A wire along a path, such as a cable car's.
+struct CourseCable {
+  i32 path = -1;           // in Course::paths
+  u32 material = 0;
+  std::array<u8, 4> colour{};
+  float radius = 0.02f;    // metres; far away it stays as wide as a line of a 448-line picture
+};
+
 // Something that moves. Parts that name it have their vertices in its space.
 struct CourseMotion {
   enum class Repeat : u8 { Once, Loop, BackAndForth };
