@@ -596,7 +596,8 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
     const CourseMaterial& m = materials_[d.material];
     const float strength = StrengthOf(d);
     if (strength <= 0.0f || (strength < 1.0f && &draws == &mesh.solid)) continue;  // that is drawn with what is seen through
-    const CourseBlend blend = strength < 1.0f && m.blend == CourseBlend::Opaque ? CourseBlend::Cutout : m.blend;
+    const bool covers = (strength < 1.0f && m.blend == CourseBlend::Opaque) || (m.hides && m.blend == CourseBlend::Alpha);
+    const CourseBlend blend = covers ? CourseBlend::Cutout : m.blend;
     const rhi::PipelineHandle pipeline = pipelines[static_cast<size_t>(blend)];
     if (!(pipeline == bound)) {
       cl.SetPipeline(pipeline);

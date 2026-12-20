@@ -60,6 +60,7 @@ struct CourseMaterial {
   bool clampU = false;
   bool clampV = false;
   float alphaCutoff = 0.0f;  // what is less opaque than this isn't drawn at all
+  bool hides = false;        // with Alpha: what is drawn later doesn't show through it, its own back included
   CourseReflection reflects = CourseReflection::None;
   bool reflectsByAlpha = false;  // only where the texture is opaque, and as much; otherwise all over
   i32 reflection = -1;           // the picture, in Course::textures

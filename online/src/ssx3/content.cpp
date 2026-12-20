@@ -434,6 +434,7 @@ CourseMaterial ModelMaterial(const MaterialRecord& record, bool blended, bool gl
     m.alphaCutoff = 0x14 / kOneAlpha;
   } else if (blended || (kind != 0 && kind != 0x200000 && kind != 0x600000 && kind != 0x20000)) {
     m.blend = CourseBlend::Alpha;
+    m.hides = true;
     m.alphaCutoff = 0x14 / kOneAlpha;
   } else if (kind == 0x20000) {
     m.blend = CourseBlend::Cutout;
@@ -840,7 +841,9 @@ private:
           material.flipbook = records_.crowd;
           if (i == 0 && c == 0 && bones[i].motion < 0) AddFlashes(mesh, firstVertex);
         }
-        mesh.parts.push_back({MaterialIndex(course_, material), firstIndex, count, PartCentre(mesh, firstVertex), bones[i].motion, thing, i});
+        // What is seen through is sorted by where its piece is.
+        const Vec3 centre = material.hides ? (thing < 0 ? bones[i].place.offset : Vec3{}) : PartCentre(mesh, firstVertex);
+        mesh.parts.push_back({MaterialIndex(course_, material), firstIndex, count, centre, bones[i].motion, thing, i});
       }
     }
 
