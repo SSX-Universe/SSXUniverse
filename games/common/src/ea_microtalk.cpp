@@ -198,13 +198,46 @@ void MicroTalk::Decode(std::span<const u8> block, size_t samples, std::vector<i1
   while (samples > 0) {
     Frame();
     const size_t now = std::min<size_t>(samples, kFrame);
-    for (size_t i = 0; i < now; ++i) {
-      const float s = samples_[kBefore + i];
-      out.push_back(std::isfinite(s) ? static_cast<i16>(std::lround(std::clamp(s, -32768.0f, 32767.0f))) : i16{0});
-    }
+    Put(now, out);
     samples -= now;
   }
   data_ = {};
+}
+
+void MicroTalk::DecodeMarked(std::span<const u8> data, size_t samples, size_t loopFrom, std::vector<i16>& out) {
+  data_ = data;
+  at_ = 0;
+  const size_t fresh = loopFrom == kNoLoop ? kNoLoop : (loopFrom + kFrame - 1) / kFrame;
+  const auto two = [&] {
+    const u32 high = Byte();
+    return static_cast<i16>(static_cast<u16>(high << 8 | Byte()));
+  };
+  for (size_t frame = 0; samples > 0; ++frame) {
+    if (frame == fresh) *this = MicroTalk{data_, at_};  // where a loop goes back to, it starts again
+    const bool marked = Byte() == 0xEE;
+    bits_ = Byte();
+    count_ = 8;
+    Frame();
+    --at_;  // the byte read ahead begins what follows
+    if (marked) {
+      const int from = two(), count = two();
+      for (int i = 0; i < count; ++i) {
+        const i16 s = two();
+        if (from >= 0 && from + i < kFrame) samples_[static_cast<size_t>(kBefore + from + i)] = static_cast<float>(s);
+      }
+    }
+    const size_t now = std::min<size_t>(samples, kFrame);
+    Put(now, out);
+    samples -= now;
+  }
+  data_ = {};
+}
+
+void MicroTalk::Put(size_t samples, std::vector<i16>& out) const {
+  for (size_t i = 0; i < samples; ++i) {
+    const float s = samples_[kBefore + i];
+    out.push_back(std::isfinite(s) ? static_cast<i16>(std::lround(std::clamp(s, -32768.0f, 32767.0f))) : i16{0});
+  }
 }
 
 }  // namespace ssx::games::common

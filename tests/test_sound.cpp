@@ -143,6 +143,30 @@ SSX_TEST(MicroTalkDecodesAnything) {
   CHECK(a.size() == 3700 && a == b && std::any_of(a.begin(), a.end(), [](i16 v) { return v != 0; }));
 }
 
+SSX_TEST(MicroTalkThreeTakesSamplesAsTheyAre) {
+  // A frame of nothing but the code for zeros, marked, then two samples as they are at 5 and 6. How long the frame is
+  // isn't said, so every length is tried: only the right one puts them in place, and the frame after is silent.
+  bool found = false;
+  for (size_t length = 1; length < 200 && !found; ++length) {
+    std::vector<u8> d = {0xEE};
+    d.resize(1 + length, 0);
+    const u8 pcm[] = {0, 5, 0, 2, 0x12, 0x34, 0xFF, 0xFE};
+    d.insert(d.end(), std::begin(pcm), std::end(pcm));
+    d.resize(d.size() + 200, 0);
+    common::MicroTalk talk;
+    std::vector<i16> out;
+    talk.DecodeMarked(d, 864, common::MicroTalk::kNoLoop, out);
+    found = out.size() == 864 && out[5] == 0x1234 && out[6] == -2 && out[432 + 5] != 0x1234;
+  }
+  CHECK(found);
+  // Damaged: too many, and past the end, are only zeros.
+  common::MicroTalk talk;
+  std::vector<i16> out;
+  const u8 bad[] = {0xEE, 0, 0, 0x01, 0xAF, 0x7F, 0xFF};
+  talk.DecodeMarked(bad, 2000, 100, out);
+  CHECK(out.size() == 2000);
+}
+
 SSX_TEST(EaBankPatchesKeepAllTheyAreMadeOf) {
   std::vector<u8> d;
   PutTag(d, "BNKl");

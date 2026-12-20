@@ -141,15 +141,21 @@ bool ReadPsAdpcm(std::span<const u8> d, size_t at, u32 frames, std::vector<i16>&
 
 // A sound's samples, at the rate its key and tuning give it.
 bool ReadLayerSound(std::span<const u8> d, const Header& h, EaSound& out, std::string* error) {
-  constexpr u32 kAdpcm = 5, kBytes = 9;
-  if ((h.codec != kAdpcm && h.codec != kBytes) || h.channels > 2 || h.rate == 0) return Fail(error, "not audio of a kind that is known");
+  constexpr u32 kMicroTalk = 4, kAdpcm = 5, kBytes = 9;
+  if ((h.codec != kAdpcm && h.codec != kBytes && (h.codec != kMicroTalk || h.channels != 1)) || h.channels > 2 || h.rate == 0) return Fail(error, "not audio of a kind that is known");
   EaSound sound;
   const double cents = h.detune - (static_cast<double>(h.baseKey) - 60.0) * 100.0;  // played at the middle key
   sound.rate = static_cast<int>(std::lround(h.rate * std::exp2(std::clamp(cents, -4800.0, 4800.0) / 1200.0)));
   sound.volume = static_cast<float>(std::min(h.volume, 127u)) / 127.0f;
   sound.channels.resize(h.channels);
   for (u32 c = 0; c < h.channels; ++c) {
-    if (h.codec == kBytes) {  // plain samples of 8 bits, with a sign
+    if (h.codec == kMicroTalk) {  // in the banks loaded by name; it packs less than eight to a byte
+      if (h.offsets[c] >= d.size() || h.frames / 8 > d.size() - h.offsets[c]) return Fail(error, "cut short");
+      MicroTalk talk;
+      const bool loops = h.loopFrom >= 0 && h.loopTo > h.loopFrom;
+      if (h.version >= 3) talk.DecodeMarked(d.subspan(h.offsets[c]), h.frames, loops ? static_cast<size_t>(h.loopFrom) : MicroTalk::kNoLoop, sound.channels[c]);
+      else talk.Decode(d.subspan(h.offsets[c]), h.frames, sound.channels[c]);
+    } else if (h.codec == kBytes) {  // plain samples of 8 bits, with a sign
       if (h.offsets[c] > d.size() || d.size() - h.offsets[c] < h.frames) return Fail(error, "cut short");
       for (u32 i = 0; i < h.frames; ++i) sound.channels[c].push_back(static_cast<i16>(static_cast<i8>(d[h.offsets[c] + i]) * 256));
     } else if (!ReadPsAdpcm(d, h.offsets[c], h.frames, sound.channels[c])) return Fail(error, "cut short");
