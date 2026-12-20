@@ -30351,7 +30351,7 @@ index 4eb8f2a..1f70db7 100644
      depth = result;
      return true;
 diff --git a/src/visualfx/ps2visualeffectsman.cpp b/src/visualfx/ps2visualeffectsman.cpp
-index 3b662f0..163d440 100644
+index 3b662f0..45ed0ed 100644
 --- a/src/visualfx/ps2visualeffectsman.cpp
 +++ b/src/visualfx/ps2visualeffectsman.cpp
 @@ -23,13 +23,12 @@
@@ -30370,13 +30370,23 @@ index 3b662f0..163d440 100644
  
  cVisualEffectsMan* cVisualEffectsMan::construct()
  {
+@@ -83,7 +82,7 @@ cPS2VisualEffectsMan::~cPS2VisualEffectsMan()
+ // Updates every effect, then each view's render state and full-screen effects.
+ void cPS2VisualEffectsMan::update()
+ {
+-    static const int viewRenderStates[2] = {6, 7};
++    static const int viewRenderStates[2] = {eRSCamera0, eRSCamera1}; // PORT: moved by PORT_MAX_RIDERS
+     m_RenderToggles->update();
+     m_VisualEffectsTest->update();
+     m_LightGlow->update();
 @@ -129,5 +128,5 @@ void cPS2VisualEffectsMan::render()
      m_PathArrow->render();
  }
  
 -// Defined at the end of the file, after the functions that read it (the linked build takes it from the asm piece).
+-int kVisualEffectsViewStates[2] = {6, 7};
 +// The render states update() passes commonUpdate for each view. Defined after the functions that read it.
- int kVisualEffectsViewStates[2] = {6, 7};
++int kVisualEffectsViewStates[2] = {eRSCamera0, eRSCamera1};
 diff --git a/src/visualfx/renderstateman.cpp b/src/visualfx/renderstateman.cpp
 index 8ea522b..762850e 100644
 --- a/src/visualfx/renderstateman.cpp
