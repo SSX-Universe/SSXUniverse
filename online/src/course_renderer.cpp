@@ -300,6 +300,12 @@ i32 CourseRenderer::AddFigure(const Figure& figure) {
   for (const FigurePart& part : figure.parts) {
     looks.materials.push_back(static_cast<u32>(materials_.size()));
     CourseMaterial material{.texture = part.texture >= 0 ? firstTexture + part.texture : -1};
+    if (part.shine >= 0 && part.shineBy > 0.0f) {
+      material.reflects = CourseReflection::Around;
+      material.reflection = firstTexture + part.shine;
+      material.reflectsByAlpha = part.shinesByAlpha;
+      material.reflectsBy = std::min(part.shineBy, 1.0f);
+    }
     // See-through hair and the like: first what is nearly solid, which hides what is behind it, then the rest over that.
     if (part.seeThrough) {
       material.blend = CourseBlend::Cutout;
@@ -630,7 +636,7 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
     };
     cl.SetFragmentSamplers(0, bindings, 3);
     const MaterialUniforms u{m.alphaCutoff, m.lightMap >= 0 ? 1.0f : 0.0f, m.blend == CourseBlend::Add ? 1.0f : 0.0f,
-                             reflects ? static_cast<float>(m.reflects) : 0.0f, m.reflectsByAlpha ? 1.0f : 0.0f, strength, m.blend == CourseBlend::Opaque ? 1.0f : 0.0f};
+                             reflects ? static_cast<float>(m.reflects) : 0.0f, m.reflectsByAlpha ? 1.0f : 0.0f, strength, m.blend == CourseBlend::Opaque ? 1.0f : 0.0f, m.reflectsBy};
     cl.PushFragmentUniforms(1, &u, sizeof(u));
     cl.DrawIndexed(d.indexCount, d.firstIndex, 0);
   }

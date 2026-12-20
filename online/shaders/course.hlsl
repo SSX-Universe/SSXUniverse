@@ -38,7 +38,7 @@ cbuffer MaterialUniforms : register(b1, space3) {
   float reflectsByAlpha; // 1: as much as the texture is opaque
   float strength;        // below 1 for what is fading away
   float hides;           // 1: the texture's alpha isn't opacity
-  float unused2;
+  float reflectsBy;      // how much of what it reflects is added
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]] Texture2D<float4> baseTexture : register(t0, space2);
@@ -109,7 +109,7 @@ float4 PSMain(VSOutput i) : SV_Target {
   if (reflects > 0.5) {
     float3 mirrored = surroundings.Sample(surroundingsSampler, ReflectionAt(i.world, i.normal)).rgb;
     if (reflects < 1.5) mirrored *= saturate(i.colour.rgb * kLightScale);
-    c.rgb = saturate(c.rgb + mirrored * (reflectsByAlpha > 0.5 ? c.a : 1.0));
+    c.rgb = saturate(c.rgb + mirrored * (reflectsByAlpha > 0.5 ? c.a : 1.0) * reflectsBy);
   }
 
   // The haze thickens with 1 / distance, as a console's depth buffer does, so most of it comes on early.

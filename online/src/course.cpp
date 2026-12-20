@@ -34,6 +34,7 @@ bool ValidCourse(const Course& course, std::string* error) {
   for (const CourseMaterial& m : course.materials) {
     if (!inList(m.texture, course.textures.size())) return fail("a material's texture is missing");
     if (!inList(m.reflection, course.textures.size())) return fail("a material's reflection is missing");
+    if (!(m.reflectsBy >= 0.0f && m.reflectsBy <= 1.0f)) return fail("a material reflects by no amount");
     if (!inList(m.lightMap, course.lightMaps.size())) return fail("a material's light map is missing");
     if (!inList(m.flipbook, course.flipbooks.size())) return fail("a material's flipbook is missing");
   }

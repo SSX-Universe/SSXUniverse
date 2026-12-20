@@ -31,7 +31,8 @@ bool ValidFigure(const Figure& figure, std::string* error) {
   }
   for (const FigurePart& part : figure.parts) {
     if (part.firstIndex > figure.indices.size() || part.indexCount > figure.indices.size() - part.firstIndex) return fail("a figure's part is out of range");
-    if (part.texture >= static_cast<i32>(figure.textures.size())) return fail("a figure's part has no such texture");
+    if (part.texture >= static_cast<i32>(figure.textures.size()) || part.shine >= static_cast<i32>(figure.textures.size())) return fail("a figure's part has no such texture");
+    if (!std::isfinite(part.shineBy)) return fail("a figure's part shines by no amount");
   }
   for (const Image& image : figure.textures) {
     if (image.width == 0 || image.height == 0 || image.rgba.size() != size_t{image.width} * image.height * 4) return fail("a figure's texture is damaged");

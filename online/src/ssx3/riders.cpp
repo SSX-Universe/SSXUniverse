@@ -146,9 +146,11 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
     if (std::vector<u8> bytes; archives.Read(path, bytes)) textures.push_back(std::move(bytes));
     else log::Warn("SSX 3: {} has no {}", who->name, path);
   }
+  std::vector<std::vector<u8>> shines(2);
+  for (size_t i = 0; i < shines.size(); ++i) (void)platform::ReadFile(platform::JoinPath(filesDir, i == 0 ? "DATA/TEXTURES/PARTICLE.SSH" : "DATA/TEXTURES/EFFECTS.SSH"), shines[i]);
   RiderModel model;
   std::string why;
-  if (!BuildRider(models, textures, model, &why)) return fail(std::format("{} can't be put together: {}", who->name, why));
+  if (!BuildRider(models, textures, shines, model, &why)) return fail(std::format("{} can't be put together: {}", who->name, why));
 
   std::vector<u8> motion;
   if (!archives.Read("data/char/anm.big|data/char/basic.afl", motion)) return fail("the riders' animations can't be read");

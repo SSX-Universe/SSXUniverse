@@ -63,6 +63,7 @@ struct CourseMaterial {
   bool hides = false;        // with Alpha: what is drawn later doesn't show through it, its own back included
   CourseReflection reflects = CourseReflection::None;
   bool reflectsByAlpha = false;  // only where the texture is opaque, and as much; otherwise all over
+  float reflectsBy = 1.0f;       // how much of it, 0 to 1
   i32 reflection = -1;           // the picture, in Course::textures
   CourseScroll scroll;
   i32 flipbook = -1;         // in Course::flipbooks, in place of `texture`

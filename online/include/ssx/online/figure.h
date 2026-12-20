@@ -28,6 +28,11 @@ struct FigurePart {
   i32 texture = -1;  // in Figure::textures, or -1 for plain white
   bool seeThrough = false;
   bool underfoot = false;  // what they stand on: it has no shadow of its own while it is on the ground
+  // A picture it mirrors (in Figure::textures, or -1 for none), as a sphere would show what is around, tinted by its light
+  // and added: as much as `shineBy`, and with `shinesByAlpha` as much as its texture is opaque too.
+  i32 shine = -1;
+  bool shinesByAlpha = true;
+  float shineBy = 1.0f;
   u32 firstIndex = 0;
   u32 indexCount = 0;
 };

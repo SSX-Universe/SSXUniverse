@@ -12,7 +12,7 @@ struct MaterialUniforms {
   float reflectsByAlpha = 0.0f;
   float strength = 1.0f;
   float hides = 0.0f;
-  float unused = 0.0f;
+  float reflectsBy = 1.0f;
 };
 
 }  // namespace ssx::online

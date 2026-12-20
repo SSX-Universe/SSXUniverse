@@ -175,7 +175,7 @@ bool ReadPart(const ModelFile& file, u8& id, Part& out) {
 
 }  // namespace
 
-bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u8>> textures, RiderModel& out, std::string* error) {
+bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u8>> textures, std::span<const std::vector<u8>> shines, RiderModel& out, std::string* error) {
   out = {};
   std::map<u8, Part> parts;  // in the order of their numbers, as their bones are laid out
   for (const ModelFile& file : models) {
@@ -228,6 +228,21 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
     if (!games::common::ReadShapeFile(file, read, &why)) log::Warn("SSX 3: a rider's texture can't be read: {}", why);
     for (games::common::ShapeImage& shape : read) shapes.push_back(std::move(shape));
   }
+  std::vector<games::common::ShapeImage> shineShapes;
+  for (const std::vector<u8>& file : shines) {
+    std::vector<games::common::ShapeImage> read;
+    if (games::common::ReadShapeFile(file, read, nullptr)) std::move(read.begin(), read.end(), std::back_inserter(shineShapes));
+  }
+  // The character specular maps (cFXLoader: effects 71 to 80, "env0" to "env9", GetCharSpecID).
+  std::map<int, i32> shineUsed;
+  const auto shine = [&](int n) {
+    const auto [found, added] = shineUsed.try_emplace(n, -1);
+    if (!added) return found->second;
+    const games::common::ShapeImage* shape = games::common::FindShape(shineShapes, std::format("env{}", n));
+    if (!shape || shape->image.rgba.empty()) return -1;
+    out.figure.textures.push_back(shape->image);
+    return found->second = static_cast<i32>(out.figure.textures.size() - 1);
+  };
   std::map<std::string, i32> used;
   const auto texture = [&](const std::string& name) {
     const auto [found, added] = used.try_emplace(name, -1);
@@ -250,6 +265,19 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
       const u32 flags = d.U32(group), tracks = d.U32(group + 12);
       const std::string name = Name(d, size_t{d.U32(group + 4)} * 32, 4);
       online::FigurePart drawn{.texture = texture(name), .seeThrough = name == "alph" || name.starts_with("ea"), .underfoot = id == 1 || id == 2, .firstIndex = static_cast<u32>(out.figure.indices.size())};
+      // Its shine (cPS2GraphicsMan::DrawCharModel's second pass): the specular map the name record's second name
+      // ("envN") picks, env0 without one, added by the frame's alpha, which the first pass wrote from the texture's
+      // (blend 0x11); a see-through one (flag 0x8000) adds it by the record's own alpha instead (blend 0xC), so not at all
+      // without a second name.
+      const size_t record = size_t{d.U32(group + 4)} * 32;
+      const std::string second = Name(d, record + 16, 4);
+      const int n = second.size() == 4 && second.starts_with("env") && second[3] >= '0' && second[3] <= '9' ? second[3] - '0' : 0;
+      drawn.shine = shine(n);
+      if (drawn.seeThrough) {
+        drawn.shinesByAlpha = false;
+        const float alpha = d.F32(record + 20);
+        drawn.shineBy = second.empty() || !std::isfinite(alpha) ? 0.0f : std::clamp(std::trunc(std::clamp(alpha, 0.0f, 2.0f) * 128.0f) / 128.0f, 0.0f, 1.0f);
+      }
       for (u32 t = 0; t < tracks && ref < part.refCount; ++t, ++ref) {
         const size_t track = size_t{d.U32(group + 16)} + size_t{t} * 8, matrices = part.refs + ref * 8;
         const u32 keys = (flags & 1) != 0 ? std::min(d.U32(track + 4), 1u) : (flags & 0x100) != 0 ? d.U32(track + 4) : 0;
@@ -301,6 +329,8 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
       if (drawn.indexCount > 0) out.figure.parts.push_back(drawn);
     }
   }
+  const size_t shining = std::count_if(out.figure.parts.begin(), out.figure.parts.end(), [](const online::FigurePart& p) { return p.shine >= 0 && p.shineBy > 0.0f; });
+  log::Debug("SSX 3: {} of a rider's {} parts shine, with {} pictures", shining, out.figure.parts.size(), shineUsed.size());
   return true;
 }
 
