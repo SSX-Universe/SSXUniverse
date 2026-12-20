@@ -56,7 +56,9 @@ public:
   const std::string& Error() const { return error_; }  // Failed
   bool LeaveRequested() const { return leave_; }  // only while it loads: after that the menu leaves
   bool TakeMenuRequest() { return std::exchange(menu_, false); }
-  bool TakeQuitRequest() { return std::exchange(quit_, false); }  // chosen on the results
+  // Chosen on the results: back to where the event was set up, or out of it altogether.
+  bool TakeLobbyRequest() { return std::exchange(lobby_, false); }
+  bool TakeQuitRequest() { return std::exchange(quit_, false); }
   // Paused, nothing moves and nothing but buttons being let go is heard of. A party's race goes on, with nobody at the controls.
   void SetPaused(bool paused);
   void Restart();  // the race from its start, and not paused
@@ -195,7 +197,7 @@ private:
   bool musicHeard_ = false;
 
   State state_ = State::Loading;
-  bool leave_ = false, menu_ = false, quit_ = false, paused_ = false;
+  bool leave_ = false, menu_ = false, lobby_ = false, quit_ = false, paused_ = false;
   std::array<bool, static_cast<size_t>(platform::Key::Count)> keys_{};
   std::vector<Pad> pads_;
   bool looking_ = false;  // the mouse button is held

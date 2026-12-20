@@ -8,6 +8,7 @@ namespace ssx::online::ssx3::game {
 
 // What can be picked after a race: the numbers of kOverlayOptionLabelNames that mean something here.
 enum {
+    kOVOPTION_LOBBY = 3, // ONLINE: in place of the next event
     kOVOPTION_RESTART = 5,
     kOVOPTION_QUIT = 8,
 };

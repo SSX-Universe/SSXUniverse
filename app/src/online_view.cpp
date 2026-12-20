@@ -509,7 +509,8 @@ OnlineView::State OnlineView::Update(float dt) {
       switch (hud_->TakeChoice()) {
         case online::HudChoice::None: break;
         case online::HudChoice::Again: RaceAgain(); break;
-        case online::HudChoice::Leave: (party_ ? menu_ : quit_) = true; break;  // the others wait for who leaves, so ask them first
+        case online::HudChoice::Lobby: lobby_ = true; break;
+        case online::HudChoice::Leave: quit_ = true; break;
       }
     }
     if (riders_) Ride(dt);

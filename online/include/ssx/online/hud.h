@@ -39,7 +39,8 @@ struct HudPlaced {
 
 // What a menu of the display's is told to do, and what was chosen on it.
 enum class HudKey { Up, Down, Left, Right, Accept };
-enum class HudChoice { None, Again, Leave };
+// Lobby is back to where the event was set up, Leave all the way out of it.
+enum class HudChoice { None, Again, Lobby, Leave };
 
 struct HudView {
   float width = 640.0f;  // of the screen, in units of which it is 480 high; at least 640

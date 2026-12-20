@@ -45,6 +45,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Status | Notes |
 | --- | --- | --- |
 | A popup when no games are installed | open | Opening SSX Online without any installed game says so ("No games installed") and how to install one, instead of menus that lead nowhere. |
+| Character and map pictures are cut off | open | The lobby shows SSX 3's riders and courses with bits missing at the edges. They should be shown whole. |
 
 ### Playing together
 
@@ -69,7 +70,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
-| SSX 3's own results screen | After the finish come the game's own screens: the place and the time, then the standings with Restart and Quit, alone, with computer riders and in a party, where the rest fills in as they arrive and the host restarts. Left out of the game's menu: Next event, Replay and Records. |
+| SSX 3's own results screen | After the finish come the game's own screens: the place and the time, then the standings with Return to lobby, Restart and Quit (back to the SSX Online menu), alone, with computer riders and in a party, where the rest fills in as they arrive and the host restarts. Left out of the game's menu: Next event, Replay and Records. |
 | Choosing an outfit | The lobby's Outfits row opens SSX 3's equipment screen: its lists, names, pictures, rules and outfit bar, with the rider standing there and the board spinning. What is chosen is saved for each rider, worn in races and seen by the others in a party. Cheat characters have no other clothes and say so. |
 | Opponents in Single Event | Event settings > Opponents, up to five, who are somebody else each time: they start from the gates beside you and ride with the game's own computer riders' code, with the place on the HUD and everybody's times at the finish. All of them reached the finish of all 17 courses in a test, at about the pace of a recorded race of the game on Snow Jam. |
 | Bumping and punching | Riders push each other apart, hard hits knock down, and the attack buttons (a shoulder or trigger while riding, both sides together to block) punch, all by the game's own code. A knockdown fills the boost bar. In a party, too: tried with two players on one machine, where a punch was felt once by the one it hit. Not tried over a real network, where the delay may show. |

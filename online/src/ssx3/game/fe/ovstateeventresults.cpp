@@ -36,6 +36,20 @@ static cUIText* textOf(cUIScreen* screen, const char* name)
     return thing && thing->getType() == 0x17 ? static_cast<cUIText*>(thing) : 0;
 }
 
+// ONLINE: makes a text narrower if it would be wider than that, for words the game doesn't have.
+static void narrow(cUIText* text, float room)
+{
+    t3Vector scale, size;
+    text->getScale(scale);
+    scale.x = scale.y;
+    text->setScale(scale);
+    text->getTextExtent(size);
+    if (size.x > room) {
+        scale.x *= room / size.x;
+        text->setScale(scale);
+    }
+}
+
 void cOVState_FINAL_STANDINGS::onCreateScreen()
 {
     mpScreen = getEngine()->addScreenByHashName(this, GetHashValue32("43final_standings"), 0);
@@ -108,17 +122,7 @@ void cOVState_FINAL_STANDINGS::fillIn()
             text = textOf(mpScreen, name);
             if (text) {
                 text->setUnicodeString(row.Name);
-                // ONLINE: people pick their names themselves
-                const float kRoom = 205.0f;
-                t3Vector scale, size;
-                text->getScale(scale);
-                scale.x = scale.y;
-                text->setScale(scale);
-                text->getTextExtent(size);
-                if (size.x > kRoom) {
-                    scale.x *= kRoom / size.x;
-                    text->setScale(scale);
-                }
+                narrow(text, 205.0f); // people pick their names themselves
             }
             sprintf(name, "timePoints%d", i + 1);
             showObjSafe(name);
@@ -219,6 +223,7 @@ void cOVState_FINAL_STANDINGS::fillIn()
 
     int options[5] = { 0, 0, 0, 0, 0 };
     int numOptions = 0;
+    options[numOptions++] = kOVOPTION_LOBBY;
     if (results.OffersAgain) {
         options[numOptions++] = kOVOPTION_RESTART;
     }
@@ -228,7 +233,12 @@ void cOVState_FINAL_STANDINGS::fillIn()
         cUIText* option = textOf(mpScreen, name);
         if (option) {
             if (i < numOptions) {
-                option->setUnicodeStringByID(GetHashValue32(kOverlayOptionLabelNames[options[i]]));
+                if (options[i] == kOVOPTION_LOBBY) {
+                    option->setAsciiString("Return to lobby");
+                    narrow(option, 118.0f);
+                } else {
+                    option->setUnicodeStringByID(GetHashValue32(kOverlayOptionLabelNames[options[i]]));
+                }
                 option->setMiscData(options[i]);
                 option->setVisible(true);
                 option->setStatic(false);
@@ -240,10 +250,11 @@ void cOVState_FINAL_STANDINGS::fillIn()
     }
 }
 
+// The overlay menu starts on its second item, as in a single event. ONLINE: if that is to restart.
 void cOVState_FINAL_STANDINGS::onWidgetCreate(cUIThing* thing)
 {
     if (thing->getHashName() == GetHashValue32("overlayMenu") && thing->getType() == 0x13) {
-        static_cast<cUIMenu*>(thing)->setSelectedByIndex(0);
+        static_cast<cUIMenu*>(thing)->setSelectedByIndex(HUDWorld->Results.OffersAgain ? 1 : 0);
     }
 }
 

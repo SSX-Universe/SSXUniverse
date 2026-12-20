@@ -20,6 +20,7 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 | --- | --- | --- |
 | F11 for full screen | open | In the launcher, in a game and in SSX Online, saved as the setting is. |
 | F12 for a screenshot | open | Saves what is on the screen as a picture, in a folder that is easy to find, and says so. |
+| Mute the launcher's background music | open | A setting of its own, so that the menus can be quiet while games keep their music. |
 | Custom control bindings | open | For controller and keyboard, per game. Together with the PC controls on the SSX 3 list: games read actions, so both come from one set of bindings. |
 | Settings for SSX Online | open | Options of its own for each game played there, such as units or the race display. They stay apart from that game's normal options, which never reach SSX Online. |
 

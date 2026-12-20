@@ -1330,14 +1330,21 @@ SSX_TEST(Ssx3RacesEndWithTheirOwnResults) {
   CHECK(hud->TakeChoice() == HudChoice::None);
   hud->Press(HudKey::Accept);
   play(*hud, 2);
-  CHECK(hud->TakeChoice() == HudChoice::Again);
+  CHECK(hud->TakeChoice() == HudChoice::Again);  // which the menu starts on
+  hud->Press(HudKey::Up);
+  play(*hud, 2);
+  hud->Press(HudKey::Accept);
+  play(*hud, 2);
+  CHECK(hud->TakeChoice() == HudChoice::Lobby);
+  hud->Press(HudKey::Down);
+  play(*hud, 2);
   hud->Press(HudKey::Down);
   play(*hud, 2);
   hud->Press(HudKey::Accept);
   play(*hud, 2);
   CHECK(hud->TakeChoice() == HudChoice::Leave);
 
-  // Who has to wait can't race again yet, and whoever isn't asked can only leave.
+  // Who has to wait can't race again yet, and whoever isn't asked starts on the way to the lobby.
   hud->Begin();
   v.party = true, v.canAgain = false, v.status = "A A";
   play(*hud, 400);
@@ -1349,7 +1356,7 @@ SSX_TEST(Ssx3RacesEndWithTheirOwnResults) {
   play(*hud, 400);
   hud->Press(HudKey::Accept);
   play(*hud, 2);
-  CHECK(hud->TakeChoice() == HudChoice::Leave);
+  CHECK(hud->TakeChoice() == HudChoice::Lobby);
 
   // More riders than rows, and then fewer; names of any length.
   for (int i = 0; i < 20; ++i) v.standings.insert(v.standings.begin(), HudPlaced{std::string(static_cast<size_t>(i) * 9, 'A'), false, i % 2 == 0, std::nullopt});

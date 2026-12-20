@@ -187,7 +187,12 @@ public:
   void Press(online::HudKey key) override { presses_.Press(key); }
   online::HudChoice TakeChoice() override {
     const int chosen = std::exchange(world_->Chosen, 0);
-    return chosen == game::kOVOPTION_RESTART ? online::HudChoice::Again : chosen == game::kOVOPTION_QUIT ? online::HudChoice::Leave : online::HudChoice::None;
+    switch (chosen) {
+      case game::kOVOPTION_RESTART: return online::HudChoice::Again;
+      case game::kOVOPTION_LOBBY: return online::HudChoice::Lobby;
+      case game::kOVOPTION_QUIT: return online::HudChoice::Leave;
+      default: return online::HudChoice::None;
+    }
   }
   void TakeSounds(std::vector<i32>& out) override {
     out.insert(out.end(), world_->MenuSounds.begin(), world_->MenuSounds.end());
