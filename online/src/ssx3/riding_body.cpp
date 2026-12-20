@@ -511,7 +511,8 @@ void Riding::Animate() {
 
   const AnimKind kind = f.anim.Kind();
   const bool busy = kind == AnimKind::Land || kind == AnimKind::Bobble || f.anim.Now() == Anim::GetGoing;
-  f.onBoard = std::min(f.onBoard + 3.0f * kStep, 1.0f);
+  // cRider::updateLegIK: an uber takes the feet off the board.
+  f.onBoard = Towards(f.onBoard, kind == AnimKind::Uber ? 0.0f : 1.0f, 3.0f * kStep);
   if (b_.motion == Motion::Ground) {
     const float speed = Length(b_.velocity);
     // The knees soak up the ground's ups and downs.
