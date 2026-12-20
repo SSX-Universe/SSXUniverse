@@ -13,6 +13,7 @@
 #include "animation/animmodel.h"
 #include "intersect/intersectinfo.h"
 #include "intersect/overlaplist.h"
+#include "intersect/riderspheretree.h"
 #include "be/be.h"
 #include "be/beintnewrace.h"
 #include "be/beintplayer.h"
@@ -204,6 +205,11 @@ void record_ride(cAI* ai, const char* path)
                                  stats->getSpeedAttrib(i, r->mForcedAttribLevel), stats->getAccelerationAttrib(i, r->mForcedAttribLevel),
                                  stats->getBrakingAttrib(i, r->mForcedAttribLevel), stats->getEdgingAttrib(i, r->mForcedAttribLevel)};
         for (const float v : numbers) fprintf(file, " %.9g", v);
+        // Where the rider's body is for collisions, seen from the board.
+        for (int k = 0; k < r->SphereTree->listLen; k++) {
+            const t4Vector to = r->SphereTree->sphList[k].cen - r->Orientation.P;
+            fprintf(file, " %.5g %.5g %.5g", to * r->RiderRoot.getXAxis(), to * r->getFront(), to * r->getUp());
+        }
         fputc('\n', file);
     }
     fflush(file);

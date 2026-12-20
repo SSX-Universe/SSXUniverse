@@ -136,6 +136,8 @@ struct Course {
   std::vector<CourseMaterial> materials;
   CourseMesh world;
   std::vector<GroundPatch> ground;  // what can be ridden on; `world` is only to look at
+  std::vector<SolidShape> solidShapes;
+  std::vector<CourseSolid> solids;
   std::vector<CourseFlipbook> flipbooks;
   std::vector<CoursePath> paths;
   std::vector<CourseMotion> motions;

@@ -60,6 +60,11 @@ public:
   const std::vector<ScriptCall>& For(u32 object) const;
   // Whether an object is there to be seen: the file says how it starts out, and the scripts may change that.
   bool Shown(u32 object) const;
+  // Whether it can be bumped into or ridden on, seen or not.
+  bool Solid(u32 object) const;
+  // The file's collision record of an object, to its end: the way it is tested, some flags, its scripts, its shapes'
+  // resource id, and then 12 bytes for each of its model's meshes. Empty if it has none. Valid as long as the file is.
+  std::span<const u8> CollisionRecord(u32 object) const;
   // The effects that several objects share, by their number.
   const std::unordered_map<i32, ScriptCall>& SharedParticles() const { return shared_; }
 
@@ -68,6 +73,8 @@ private:
 
   std::unordered_map<u32, std::vector<ScriptCall>> calls_;
   std::unordered_map<u32, bool> startsShown_;
+  std::unordered_map<u32, std::span<const u8>> records_;
+  std::unordered_map<u32, bool> solid_;  // where the scripts changed it
   std::unordered_map<u32, bool> shown_;  // where the scripts changed it
   std::unordered_map<i32, ScriptCall> shared_;
   std::unordered_set<u32> gone_;  // not part of a race at all

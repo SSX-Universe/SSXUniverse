@@ -181,6 +181,7 @@ private:
     const auto show = [&](bool shown) { scene_.shown_[about] = shown; };
     switch (call.function) {
       case ScriptFunction::MakeObject:
+        if (call.I(1) != 0) scene_.solid_[about] = true;
         if (call.I(2) != 0) show(true);
         break;
       case ScriptFunction::MakeAnimObject:
@@ -189,9 +190,14 @@ private:
       case ScriptFunction::MakeDead:
       case ScriptFunction::HideInstance:
         // Kind 1 puts an object back as it started out.
-        if (call.function == ScriptFunction::MakeDead && call.I(1) != 0) scene_.shown_.erase(about);
-        else show(false);
-        if (call.function == ScriptFunction::HideInstance) scene_.calls_.erase(about);  // with all that was on it
+        if (call.function == ScriptFunction::MakeDead && call.I(1) != 0) {
+          scene_.shown_.erase(about);
+          scene_.solid_.erase(about);
+        } else {
+          show(false);
+          scene_.solid_[about] = false;
+          if (call.function == ScriptFunction::HideInstance) scene_.calls_.erase(about);  // with all that was on it
+        }
         break;
       case ScriptFunction::MakeFlag:
       case ScriptFunction::MakeParticle: show(false); break;  // only the cloth, or the particles, are drawn
@@ -241,6 +247,7 @@ void SceneScripts::Run(u32 section, std::span<const u8> file) {
       const size_t at = records + d.U32(offsets + size_t{record} * 4);
       if (!d.Has(at, 12)) continue;
       const u32 object = i << 8 | section;
+      if (stage == 0) records_[object] = file.subspan(at);
       if (stage == 0 && ((d.U32(at + 4) >> 16) & 1) == 0) startsShown_[object] = false;
       const u32 own = d.U32(at + 8);
       if (own == kNone) continue;
@@ -265,6 +272,17 @@ const std::vector<ScriptCall>& SceneScripts::For(u32 object) const {
   static const std::vector<ScriptCall> kNothing;
   const auto found = calls_.find(object);
   return found != calls_.end() && !gone_.contains(object) ? found->second : kNothing;
+}
+
+std::span<const u8> SceneScripts::CollisionRecord(u32 object) const {
+  const auto found = records_.find(object);
+  return found != records_.end() ? found->second : std::span<const u8>{};
+}
+
+bool SceneScripts::Solid(u32 object) const {
+  if (gone_.contains(object)) return false;
+  if (const auto changed = solid_.find(object); changed != solid_.end()) return changed->second;
+  return ((Bytes(CollisionRecord(object)).U32(4) >> 16) & 0x20) != 0;
 }
 
 bool SceneScripts::Shown(u32 object) const {

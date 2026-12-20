@@ -15,6 +15,7 @@
 
 #include "bytes.h"
 #include "scripts.h"
+#include "solids.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/ssx3/events.h"
@@ -426,6 +427,7 @@ struct Records {
   std::unordered_map<u32, MaterialRecord> materials;
   std::unordered_map<u32, const std::vector<u8>*> models;
   std::unordered_map<u32, i32> paths;  // in Course::paths
+  std::unordered_map<u32, const std::vector<u8>*> solids;  // the shapes to bump into
   SceneScripts scripts;
   i32 crowd = -1;  // the flipbook of people who cheer, in Course::flipbooks
 };
@@ -613,16 +615,18 @@ public:
       const auto shared = records_.scripts.SharedParticles().find(call.I(0));
       if (shared != records_.scripts.SharedParticles().end()) AddParticles(shared->second, {.offset = stands.offset}, effects_, course_);
     }
-    if (place && !records_.scripts.Shown(id)) return;
+    const bool shown = !place || records_.scripts.Shown(id), solid = place && records_.scripts.Solid(id);
+    if (!shown && !solid) return;
+    const auto add = [&](const Spot& root) { AddModel(id, d, model, root, calls, shown ? &mesh : nullptr, solid); };
 
     if (const ScriptCall* along = Last(calls, ScriptFunction::AddMultiSpline)) {
       const i32 count = std::clamp(along->I(11, 2), 1, 256);
       for (i32 i = 0; i < count; ++i) {
         const Spot root = OnPath(*along, 2, 3, 4, static_cast<float>(i) / static_cast<float>(count), stands);
-        AddModel(id, d, model, root, calls, mesh);
+        add(root);
       }
       const auto path = records_.paths.find(static_cast<u32>(along->I(1, -1)));
-      if (along->I(10, 1) != 0 && path != records_.paths.end()) {
+      if (shown && along->I(10, 1) != 0 && path != records_.paths.end()) {
         online::CourseCable cable{.path = path->second, .material = MaterialIndex(course_, {})};
         for (size_t c = 0; c < 3; ++c) cable.colour[c] = static_cast<u8>(std::clamp(along->F(static_cast<u32>(7 + c)), 0.0f, 1.0f) * kLightOne);
         cable.colour[3] = kLightOne;
@@ -636,7 +640,7 @@ public:
     } else if (const auto carried = carried_.find(id); carried != carried_.end()) {
       root = carried->second;
     }
-    AddModel(id, d, model, root, calls, mesh);
+    add(root);
   }
 
   // The objects that go along with another one, which has to be added first.
@@ -672,7 +676,64 @@ private:
     return {AddMotion(course_, std::move(m)), {}};
   }
 
-  void AddModel(u32 id, const Bytes& d, const Bytes& model, const Spot& root, const std::vector<ScriptCall>& calls, CourseMesh& mesh) {
+  // The meshes of an object's model that are in the way, for which it has simpler shapes: triangles, balls, or just the
+  // box around them.
+  struct Solids {
+    Bytes record{{}};
+    u32 way = 0;  // it is tested
+    std::vector<u32> shapes;  // in Course::solidShapes
+    size_t next = 0;
+  };
+
+  Solids SolidsOf(u32 id) {
+    Solids s;
+    s.record = Bytes(records_.scripts.CollisionRecord(id));
+    s.way = s.record.U32(0);
+    const u32 model = s.record.U32(12);
+    const auto found = records_.solids.find(model);
+    if ((s.way != 1 && s.way != 3) || found == records_.solids.end()) return s;
+    auto [known, fresh] = shapes_.try_emplace(model);
+    if (fresh) {
+      for (online::SolidShape& shape : ReadSolidShapes(Bytes(*found->second))) {
+        known->second.push_back(static_cast<u32>(course_.solidShapes.size()));
+        course_.solidShapes.push_back(std::move(shape));
+      }
+    }
+    s.shapes = known->second;
+    return s;
+  }
+
+  // intersect::instanceIntersect: what its mesh `number`, whose record is at `meshAt` of the model, is as a solid thing.
+  void AddSolid(Solids& s, u32 number, const Bytes& model, size_t meshAt, float size, const Spot& spot) {
+    constexpr u32 kBox = 2, kStops = 1, kRideable = 0xFFFF;
+    const size_t setting = 16 + size_t{number} * 12;
+    const float mass = s.record.F32(setting), bounce = s.record.F32(setting + 4);
+    const u32 flags = s.record.U16(setting + 8), surface = s.record.U16(setting + 10);
+    const bool ridden = surface != kRideable;
+    if (!(size > 0.0f)) return;  // the game mirrors a few, and nothing can hit those
+    u32 shape = 0;
+    const Vec3 low = model.V3(meshAt) * kMetres, high = model.V3(meshAt + 12) * kMetres;
+    if (s.way != kBox) {
+      if (s.next >= s.shapes.size()) return;
+      shape = s.shapes[s.next++];
+    }
+    // The others only tell their scripts that someone was there, or break.
+    if (!ridden && ((flags & kStops) == 0 || mass == 0.0f)) return;
+    if (s.way == kBox) {
+      shape = static_cast<u32>(course_.solidShapes.size());
+      course_.solidShapes.emplace_back();
+    }
+    online::SolidShape& to = course_.solidShapes[shape];
+    to.low = low;
+    to.high = high;
+    to.bothSides = (model.U32(meshAt + 0x18) & 1) != 0;
+    online::CourseSolid solid{.shape = shape, .place = spot.place, .size = size, .motion = spot.motion, .ridden = ridden, .bounce = std::clamp(bounce, 0.0f, 1.0f)};
+    if (surface < static_cast<u32>(online::GroundKind::Count)) solid.kind = static_cast<online::GroundKind>(surface);
+    course_.solids.push_back(solid);
+  }
+
+  // Adds what is seen of it to `seen`, if that is given.
+  void AddModel(u32 id, const Bytes& d, const Bytes& model, const Spot& root, const std::vector<ScriptCall>& calls, CourseMesh* seen, bool solid) {
     const float size = d.F32(0x84);
     const size_t instancePackets = d.U32(0x98);
     const u32 meshCount = model.U32(0x4);
@@ -686,6 +747,7 @@ private:
     if (const ScriptCall* slides = Last(calls, ScriptFunction::AddUVScroll)) scroll = Scroll(*slides);
 
     std::vector<Spot> bones(meshCount);
+    Solids solids = solid ? SolidsOf(id) : Solids{};
     for (u32 i = 0; i < meshCount; ++i) {
       const size_t node = hierarchy + size_t{i} * 16;
       const u32 parent = model.U32(node), curvesAt = model.U32(node + 8), matrixAt = model.U32(node + 12);
@@ -705,6 +767,9 @@ private:
 
       const size_t meshAt = model.U32(node + 4);
       if (meshAt == 0 || !model.Has(meshAt, 0x24)) continue;
+      if (solid) AddSolid(solids, i, model, meshAt, size, bones[i]);
+      if (!seen) continue;
+      CourseMesh& mesh = *seen;
       const u32 contexts = model.U32(meshAt + 0x1C);
       const size_t list = model.U32(meshAt + 0x20);
       if (!model.Has(list, size_t{contexts} * 4)) continue;
@@ -734,7 +799,7 @@ private:
     }
 
     for (const ScriptCall& call : calls) {
-      if (call.function == ScriptFunction::AddHalo) AddObjectHalo(call, root, bones);
+      if (seen && call.function == ScriptFunction::AddHalo) AddObjectHalo(call, root, bones);
       if (call.function != ScriptFunction::AddChild) continue;
       const u32 at = static_cast<u32>(std::max(call.I(2), 0));
       if (at >= bones.size()) continue;
@@ -871,6 +936,7 @@ private:
   }
 
   const Records& records_;
+  std::unordered_map<u32, std::vector<u32>> shapes_;  // of the records read so far, in Course::solidShapes
   const TextureList& textures_;
   EffectTextures& effects_;
   Course& course_;
@@ -1197,6 +1263,7 @@ private:
       else if (r.type == WorldResourceType::Material) records.materials[r.id] = {d.I16(0), d.I16(2), d.U32(0xC)};
       else if (r.type == WorldResourceType::Model) records.models[r.id] = &r.data;
       else if (r.type == WorldResourceType::ParticleModel) clouds[r.id] = &r.data;
+      else if (r.type == WorldResourceType::CollideModel) records.solids[r.id] = &r.data;
       else if (r.type == WorldResourceType::Spline) {
         online::CoursePath path;
         if (!ReadPath(r.data, path)) continue;

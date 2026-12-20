@@ -17,7 +17,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Things to ride on and bump into | open | Next: fences, rocks, trees, ramps and bridges that are objects. Until then riders go through them. |
 | Rails, paths, resets and the finish | open | Read from the install along with the riding that uses them. Until the path is read, a reset puts the rider back where they were a second or two before. |
 | The three SSX 3 courses without a code | open | In the lobby's list, but Start says they can't be played yet. The owner's list has no code for them. |
 
@@ -26,7 +25,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Status | Notes |
 | --- | --- | --- |
 | SSX 3 riders and outfits | open | Model, skeleton and animations from the install. |
-| Crashing and bumping | open | With the things to bump into. Until then rock resets the rider at once. |
+| Knocking things over | open | In the game some signs, snowmen and barriers give way, and glass breaks. Here the first stand firm and the second lets riders through. |
+| Riders bumping into each other | open | With the other online riders. |
 | Rails, handplants and presses | open | |
 | Tricks, scoring and boost | open | Spins, flips, grabs and ubers, and the boost they earn. Until then the boost bar is always full. |
 | SSX 3's own camera and HUD | open | A plain camera follows for now. |
@@ -54,6 +54,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Solid objects and crashes | Fences, rocks, trees, buildings and gondolas stop you; ramps and bridges that are objects can be ridden. Glancing hits bump, hard ones knock you down (pressing A over and over gets you up sooner, as in the game). Held against rides recorded in the game: nothing is hit here that isn't there. Crashes take about as long as in the game until its animations are in. |
 | Challenge gates are gone from races | The red banners and gates of Conquer the Mountain's challenges stood on the courses; the game puts them away in races. |
 | Riding on the snow | Start now puts you on a board, a plain figure for now. Left stick steers, forward crouches, back brakes, hold A and let go to jump, X boosts, Back resets, Y flies around instead; on the keyboard W A S D, Space, E, R and C. Moves as SSX 3 does: held against rides recorded in the game on Snow Jam, Gravitude and Perpendiculous, 99% of steps on the snow are within 0.3 cm/s. Not tried with a real controller. |
 | SSX 3's 17 coded courses load and draw | SSX Online > Single Event, pick a map, Start. Compared with the game by eye on Snow Jam's start only; flying with a real controller or mouse not tried. |

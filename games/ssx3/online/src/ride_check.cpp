@@ -21,12 +21,13 @@ using online::Vec3;
 
 // The game's own numbers (ai/riderstates.h).
 constexpr int kMotionGround = 0, kMotionAir = 1;
-constexpr int kControlCruise = 0, kControlWindUp = 2;
+constexpr int kControlCruise = 0, kControlWindUp = 2, kControlBump = 3, kControlCrash = 8;
 
 struct Line {
   int tick = 0, rider = 0, motion = 0, control = 0;
   Riding::Body body;
   Abilities abilities;
+  Riding::Pose pose;
   float spin = 0.0f, speedBoost = 0.0f, pace = 1.0f;
 };
 
@@ -39,6 +40,7 @@ bool Read(const std::string& text, Line& out) {
   float heading = 0.0f;
   in >> b.lean.value >> b.crouch.value >> b.brake.value >> b.boost >> b.snow >> b.topSpeed >> out.spin >> heading >> out.speedBoost >> out.pace >>
       out.abilities.size >> out.abilities.speed >> out.abilities.acceleration >> out.abilities.braking >> out.abilities.edging;
+  for (Vec3& v : out.pose) in >> v.x >> v.y >> v.z;
   if (!in) return false;
   b.at.x = online::Cross(b.at.y, b.at.z);
   b.kind = kind >= 0 && kind < static_cast<int>(online::GroundKind::Count) ? static_cast<online::GroundKind>(kind) : online::GroundKind::PackedSnow;
@@ -82,6 +84,8 @@ bool CheckRide(const online::Ground& ground, const std::string& path) {
     Spread place, speed, turn, up, after;
     int steps = 0, otherMotion = 0;
   } results[2];
+  // Steps on which a rider begins to bump into something or to crash, there and here.
+  int both = 0, onlyThere = 0, onlyHere = 0, sameWay = 0;
   for (const auto& [number, lines] : riders) {
     Riding riding(ground, {}, {1, 0, 0});
     const auto set = [&](const Line& from) {
@@ -103,6 +107,7 @@ bool CheckRide(const online::Ground& ground, const std::string& path) {
       b.onPath = to.body.onPath;
       b.control = to.body.control;
       riding.Steered(b);
+      riding.SetPose(&to.pose);
     };
     const auto plain = [&](size_t i) {  // nothing in it that isn't ported yet
       const Line &a = lines[i], &b = lines[i + 1];
@@ -127,6 +132,26 @@ bool CheckRide(const online::Ground& ground, const std::string& path) {
       r.turn.all.push_back(Length(ours.at.y - theirs.at.y) * 57.29578f);
       r.up.all.push_back(Length(ours.at.z - theirs.at.z) * 57.29578f);
     }
+    for (size_t i = 0; i + 1 < lines.size(); ++i) {
+      const Line &from = lines[i], &to = lines[i + 1];
+      const auto hit = [](int control) { return control == kControlBump || control == kControlCrash; };
+      if (to.tick != from.tick + 1 || (from.motion != kMotionGround && from.motion != kMotionAir) || hit(from.control)) continue;
+      set(from);
+      Line before = to;
+      before.body.control = from.body.control;
+      steer(before);
+      riding.Move();
+      const Riding::Control now = riding.Now().control;
+      const bool here = now == Riding::Control::Bump || now == Riding::Control::Crash, there = hit(to.control);
+      if (here && there) ++both, sameWay += (now == Riding::Control::Crash) == (to.control == kControlCrash);
+      else if (here) ++onlyHere;
+      else if (there) ++onlyThere;
+      if (here || there) {
+        log::Debug("  hit: step {}, rider {}, {} there, {} here, at {:.1f} {:.1f} {:.1f}, speed {:.0f} to {:.0f} there, {:.0f} here", to.tick, number, to.control,
+                   static_cast<int>(now), from.body.at.offset.x * 0.01f, from.body.at.offset.y * 0.01f, from.body.at.offset.z * 0.01f,
+                   Length(from.body.velocity), Length(to.body.velocity), Length(riding.Now().velocity));
+      }
+    }
     for (size_t i = 0; i + 1 < lines.size();) {  // stretches of up to a second in one way of moving
       size_t end = i;
       while (end + 1 < lines.size() && end - i < 60 && plain(end) && lines[end].motion == lines[i].motion) ++end;
@@ -149,6 +174,7 @@ bool CheckRide(const online::Ground& ground, const std::string& path) {
   log::Info("  after one step, up (degrees): {}", results[0].up.Text());
   log::Info("  after up to a second on the ground, {} times, place (cm): {}", results[0].after.all.size(), results[0].after.Text());
   log::Info("  after up to a second in the air, {} times, place (cm): {}", results[1].after.all.size(), results[1].after.Text());
+  log::Info("  hits: {} there and here ({} of them ending the same way), {} there only, {} here only", both, sameWay, onlyThere, onlyHere);
   return !riders.empty();
 }
 

@@ -625,7 +625,7 @@ int Run(Options opt) {
       online::Course course;
       std::string error;
       if (!content->LoadCourse(courseId, course, &error)) log::Error("{}", error);
-      else if (!games::ssx3::CheckRide(online::Ground(course.ground), opt.onlineCheck)) log::Error("{} can't be read", opt.onlineCheck);
+      else if (!games::ssx3::CheckRide(online::Ground(course.ground, course.solidShapes, course.solids, course.motions, course.paths), opt.onlineCheck)) log::Error("{} can't be read", opt.onlineCheck);
       return false;
     }
     if (!content) {

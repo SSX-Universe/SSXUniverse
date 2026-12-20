@@ -23,6 +23,8 @@ struct RiderState {
   float crouch = 0.0f;   // 0 to 1
   Vec3 velocity;         // m/s
   bool inAir = false;
+  float down = 0.0f;     // how far they have fallen over, 0 to 1
+  float tumble = 0.0f;   // and how far they have rolled since, in radians
   float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course
   CameraView camera;
 };
@@ -48,5 +50,8 @@ public:
 
 // Between two states, for a picture taken between two steps.
 RiderState Between(const RiderState& from, const RiderState& to, float part);
+
+// Where to draw them standing: on the board, or lying and rolling once they have fallen.
+Placement Standing(const RiderState& state);
 
 }  // namespace ssx::online

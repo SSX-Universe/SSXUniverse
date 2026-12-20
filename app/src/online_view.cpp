@@ -32,10 +32,10 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
     const double start = platform::NowSeconds();
     ok_ = content_->LoadCourse(courseId_, course_, &error_);
     if (ok_ && online::ValidCourse(course_, &error_)) {
-      ground_ = online::Ground(course_.ground);
-      log::Info("SSX Online: {} read in {:.0f} ms ({} materials, {} textures, {} light maps, {} pieces of ground)", courseId_,
+      ground_ = online::Ground(course_.ground, course_.solidShapes, course_.solids, course_.motions, course_.paths);
+      log::Info("SSX Online: {} read in {:.0f} ms ({} materials, {} textures, {} light maps, {} pieces of ground, {} solid things of which {} move)", courseId_,
                 (platform::NowSeconds() - start) * 1000.0, course_.materials.size(), course_.textures.size(), course_.lightMaps.size(),
-                ground_.Count());
+                course_.ground.size(), course_.solids.size(), ground_.Moving());
     }
     loaded_ = true;
   });
@@ -177,15 +177,16 @@ void OnlineView::Ride(float dt) {
   const online::RideInput input = flying_ ? online::RideInput{} : ReadRiding();
   for (; stepsDue_ >= 1.0; stepsDue_ -= 1.0, ++steps_) {
     before_ = rider_->State();
+    ground_.MoveTo(time_ + dt - (stepsDue_ - 1.0) * step, step);
     rider_->Step(input);
     if (!script_.empty() && steps_ % 60 == 0) {
       const online::RiderState& now = rider_->State();
-      log::Info("SSX Online: step {}: at {:.2f} {:.2f} {:.2f}, {:.1f} km/h{}", steps_, now.board.offset.x, now.board.offset.y, now.board.offset.z,
-                online::Length(now.velocity) * 3.6f, now.inAir ? ", in the air" : "");
+      log::Info("SSX Online: step {}: at {:.2f} {:.2f} {:.2f}, {:.1f} km/h{}{}", steps_, now.board.offset.x, now.board.offset.y, now.board.offset.z,
+                online::Length(now.velocity) * 3.6f, now.inAir ? ", in the air" : "", now.down > 0.0f ? ", down" : "");
     }
   }
   shown_ = script_.empty() ? online::Between(before_, rider_->State(), static_cast<float>(stepsDue_)) : rider_->State();
-  const online::CourseFigure figure{shown_.board, shown_.crouch};
+  const online::CourseFigure figure{online::Standing(shown_), shown_.crouch};
   renderer_.SetFigures({&figure, 1});
 }
 

@@ -77,6 +77,22 @@ bool ValidCourse(const Course& course, std::string* error) {
     // Control points a long way apart: a patch over half the mountain, with its every square to keep.
     if (Length(patch.c[0]) + Length(patch.c[3]) + Length(patch.c[12]) > 3e4f) return fail("a piece of the ground is too large");
   }
+  for (const SolidShape& shape : course.solidShapes) {
+    for (const auto& face : shape.faces) {
+      if (std::any_of(face.begin(), face.end(), [&](u32 i) { return i >= shape.points.size(); })) return fail("a solid thing's corner is missing");
+    }
+    // Further than anything reaches: it would be in the way everywhere.
+    if (!(Length(shape.high - shape.low) < 3e4f)) return fail("a solid thing is too large");
+  }
+  for (const CourseSolid& solid : course.solids) {
+    if (solid.shape >= course.solidShapes.size() || solid.kind >= GroundKind::Count) return fail("a solid thing has no shape");
+    if (!inList(solid.motion, course.motions.size())) return fail("a solid thing's motion is missing");
+    const Placement& p = solid.place;
+    if (!(std::abs(p.offset.x) + std::abs(p.offset.y) + std::abs(p.offset.z) < 1e6f) || !(solid.size > 0.0f && solid.size < 1e3f) ||
+        !(Length(p.x) + Length(p.y) + Length(p.z) < 4.0f)) {
+      return fail("a solid thing is out of place");
+    }
+  }
   for (const CoursePath& path : course.paths) {
     if (path.pieces.empty() || !(path.length > 0.0f)) return fail("a path goes nowhere");
   }

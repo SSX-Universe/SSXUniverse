@@ -74,6 +74,9 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.motions = {{.path = 0}}; }));
   CHECK(broken([](Course& c) { c.paths = {{}}; }));
   CHECK(broken([](Course& c) { c.cables = {{.path = 0}}; }));
+  CHECK(broken([](Course& c) { c.solids = {{}}; }));
+  CHECK(broken([](Course& c) { c.solidShapes = {{.points = {{}}, .faces = {{0, 0, 1}}}}; }));
+  CHECK(broken([](Course& c) { c.solidShapes = {{}}, c.solids = {{.size = 0.0f}}; }));
   CHECK(broken([](Course& c) { c.ground = {{.kind = GroundKind::Count}}; }));
   CHECK(broken([](Course& c) { c.ground = {{}}, c.ground[0].c[3] = {NAN, 0, 0}; }));
   CHECK(broken([](Course& c) { c.cloths = {{.material = 99}}; }));
@@ -579,6 +582,88 @@ SSX_TEST(GroundIsMetWhereItIs) {
   CHECK(hits.size() == 1 && hits[0].patch == 1 && Near(hits[0].place.x, 20.0f));
   CHECK(!ground.Nearest({10, -1, 50}, {10, -1, -50}, 0.0f, hit));
   CHECK(!ground.Nearest({10, 10, 50}, {10, 10, 20}, 0.0f, hit));
+}
+
+// A box of triangles around the origin, facing out.
+SolidShape TriangleBox(Vec3 half) {
+  SolidShape s{.low = half * -1.0f, .high = half};
+  for (u32 i = 0; i < 8; ++i) s.points.push_back({(i & 1) != 0 ? half.x : -half.x, (i & 2) != 0 ? half.y : -half.y, (i & 4) != 0 ? half.z : -half.z});
+  s.faces = {{0, 2, 1}, {1, 2, 3}, {4, 5, 6}, {5, 7, 6}, {0, 1, 4}, {1, 5, 4}, {2, 6, 3}, {3, 6, 7}, {0, 4, 2}, {2, 4, 6}, {1, 3, 5}, {3, 7, 5}};
+  return s;
+}
+
+SSX_TEST(SolidThingsAreMet) {
+  SolidShape box{.low = {-1, -1, -1}, .high = {1, 1, 1}}, ball{.balls = {{{0, 0, 0}, 1.0f}}, .low = {-1, -1, -1}, .high = {1, 1, 1}};
+  const std::vector<SolidShape> shapes{TriangleBox({1, 1, 1}), box, ball};
+  const Placement turned{{0, 1, 0}, {-1, 0, 0}, {0, 0, 1}, {}};
+  const auto at = [&](Vec3 place) { Placement p = turned; p.offset = place; return p; };
+  std::vector<CourseMotion> motions{{.keyed = true, .to = 10.0f}};
+  motions[0].curves[0].pieces = {{.c = {0, 0, 2, 0}, .start = 0, .end = 10}};  // 2 m/s along x
+  const std::vector<CourseSolid> solids{
+      {.shape = 0, .place = at({10, 0, 0}), .size = 2.0f, .bounce = 0.25f},
+      {.shape = 1, .place = at({20, 0, 0})},
+      {.shape = 2, .place = at({30, 0, 0})},
+      {.shape = 0, .place = at({100, 0, 0}), .motion = 0, .ridden = true, .kind = GroundKind::Wood},
+  };
+  Ground ground({}, shapes, solids, motions);
+  CHECK(ground.Count() == 1 && ground.Moving() == 1);
+  const auto touches = [&](Vec3 place, bool floor = false) {
+    const Ball part{place, 0.25f};
+    std::vector<Touch> found;
+    if (floor) ground.TouchesGround({{place, 0.5f}, {&part, 1}}, {0, 0, 1}, found);
+    else ground.TouchesThings({{place, 0.5f}, {&part, 1}}, found);
+    return found;
+  };
+  // Twice its size, so its side is at 8; both of that side's triangles are met.
+  auto t = touches({7.9f, 0, 0});
+  CHECK(t.size() == 2 && Near(t[0].normal.x, -1) && Near(t[0].depth, 0.15f) && Near(t[0].place.x, 8) && Near(t[0].bounce, 0.25f));
+  CHECK(touches({7.7f, 0, 0}).empty() && touches({10, 0, 5}).empty());
+  t = touches({18.9f, 0.5f, 0});
+  CHECK(t.size() == 1 && Near(t[0].normal.x, -1) && Near(t[0].place.x, 19));
+  t = touches({30, 0, 1.2f});
+  CHECK(t.size() == 1 && Near(t[0].normal.z, 1) && Near(t[0].depth, 0.05f));
+
+  // The one that moves is ground: to be ridden on, where it is at the time.
+  GroundHit hit;
+  CHECK(ground.Nearest({100, 0.2f, 5}, {100, 0.2f, 0}, 0, hit) && Near(hit.place.z, 1) && Near(hit.normal.z, 1) && Near(hit.velocity.x, 2));
+  CHECK(ground.Patch(hit.patch).kind == GroundKind::Wood);
+  ground.MoveTo(5, 1.0 / 60.0);
+  CHECK(!ground.Nearest({100, 0.2f, 5}, {100, 0.2f, 0}, 0, hit) && ground.Nearest({110, 0.2f, 5}, {110, 0.2f, 0}, 0, hit));
+  t = touches({108.9f, 0.1f, 0.2f}, true);
+  CHECK(!t.empty() && Near(t[0].normal.x, -1) && Near(t[0].velocity.x, 2));
+  CHECK(touches({110, 0, 1.1f}, true).empty());  // its top is to ride on, not to bump into
+}
+
+SSX_TEST(Ssx3RidersHitThings) {
+  const std::vector<GroundPatch> slope = Slope(40, 11, 0.3f);
+  const auto style = games::ssx3::MakeOnlineStyle();
+  const auto ride = [&](const CourseSolid& thing, int steps, auto&& see) {
+    const std::vector<SolidShape> shapes{TriangleBox({1, 20, 8})};
+    const Ground ground(slope, shapes, {&thing, 1});
+    auto rider = style->NewRider(ground, {5, 165, 0}, {1, 0, 0});
+    for (int i = 0; i < steps; ++i) {
+      rider->Step({.y = 1.0f});
+      see(rider->State());
+    }
+  };
+  // Straight into a wall: down, not through it, and up again.
+  float furthest = 0.0f;
+  bool down = false, up = false;
+  ride({.place = {.offset = {100, 165, -30}}}, 1000, [&](const RiderState& s) {
+    if (std::abs(s.board.offset.y - 165.0f) < 19.0f) furthest = std::max(furthest, s.board.offset.x);
+    down |= s.down > 0.9f;
+    up |= down && s.down == 0.0f;
+  });
+  CHECK(furthest > 95.0f && furthest < 100.0f && down && up);
+  // Along one at a narrow angle: off it and on.
+  const float a = 0.2f;
+  const Placement beside{{std::sin(a), -std::cos(a), 0}, {std::cos(a), std::sin(a), 0}, {0, 0, 1}, {100, 168, -30}};
+  down = false;
+  ride({.place = beside}, 700, [&](const RiderState& s) {
+    furthest = std::max(furthest, s.board.offset.x);
+    down |= s.down > 0.0f;
+  });
+  CHECK(furthest > 150.0f && !down);
 }
 
 SSX_TEST(Ssx3RidersRide) {

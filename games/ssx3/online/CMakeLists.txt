@@ -5,6 +5,7 @@ add_library(ssx_game_ssx3_online STATIC
   src/ride_check.cpp
   src/riding.cpp
   src/scripts.cpp
+  src/solids.cpp
   src/surfaces.cpp
   src/world_file.cpp
 )

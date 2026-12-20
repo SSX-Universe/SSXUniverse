@@ -4,7 +4,8 @@
 // each part in riding.cpp. In here the units are the game's own, centimetres and 60ths of a second, so that every number
 // can be held against the original; what State() gives is in the online engine's.
 //
-// Not here yet: rails, hitting things, crashing, tricks and the boost they earn, resets onto the course's path.
+// Not here yet: rails, hitting each other, tricks and the boost they earn, resets onto the course's path. Crashes last
+// about as long as in the game, whose own go by their animations.
 #include "ssx/online/style.h"
 
 namespace ssx::games::ssx3 {
@@ -50,8 +51,8 @@ private:
 class Riding final : public online::Rider {
 public:
   using Vec3 = online::Vec3;
-  enum class Motion { Ground, Air, Still };
-  enum class Control { Cruise, WindUp, Air, Reset };
+  enum class Motion { Ground, Air, Still, Crash };
+  enum class Control { Cruise, WindUp, Bump, Air, Crash, Reset };
 
   struct Body {
     online::Placement at;  // x right, y front, z up
@@ -71,6 +72,12 @@ public:
     Motion motion = Motion::Ground;
     Control control = Control::Cruise;
     int groundedAt = -500, leftGroundAt = -500;  // steps
+    int bumpEnds = 0;
+    // A crash: whether it is on the ground, when it began and when the rider is up again (-1 for not yet), how much of
+    // it has been shaken off by pressing jump, and how far round they have tumbled.
+    bool crashGround = false;
+    int crashedAt = 0, upAt = -1;
+    float recovered = 0.0f, tumble = 0.0f;
   };
 
   Riding(const online::Ground& ground, Vec3 start, Vec3 direction);
@@ -81,6 +88,9 @@ public:
   const Body& Now() const { return b_; }
   void SetNow(const Body& body);
   void Steered(const Body& body) { b_ = body; }  // as SetNow, without starting a flight afresh
+  // Where the ten balls of the body are from the board, right, front and up; as they usually are if null.
+  using Pose = std::array<Vec3, 10>;
+  void SetPose(const Pose* pose) { pose_ = pose; }
   void SetAbilities(const Abilities& abilities) { abilities_ = abilities; }
   void Move();
 
@@ -100,6 +110,24 @@ private:
   void GroundStep();
   void AirStep();
   void AirResolve();
+  void Land();
+  // Hitting things (ai/ridercollide.cpp).
+  struct Hit {
+    Vec3 place, normal, velocity;
+    float speed = 0.0f;  // into it
+  };
+  void PlaceBody();
+  void Push(Vec3 by);
+  void MeetWalls();
+  bool MeetGround(Vec3& normal);
+  void MeetThings(const Vec3* flat);
+  void TurnAlong(Vec3 wall);
+  void React(const Hit& hit);
+  void Bump(Vec3 normal);
+  void Crash();
+  void CrashGroundStep();
+  void CrashResolve();
+  void SteerCrash(bool pressed);
   void ToAir();
   void ToGround();
   void Show();
@@ -122,6 +150,10 @@ private:
   bool putBack_ = false;
   Vec3 look_;  // which way the camera looks
   bool snapCamera_ = true;
+  const Pose* pose_ = nullptr;
+  std::array<online::Ball, 10> balls_;  // the body, in metres
+  online::Ball around_;
+  bool jumpHeld_ = false;
   online::RiderState state_;
 };
 

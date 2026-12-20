@@ -28,6 +28,7 @@ enum class WorldResourceType : u8 {
   Spline = 8,
   Shape = 9,
   LightMap = 10,
+  CollideModel = 12,
   Paths = 14,
   WorldPainter = 15,
   Scripts = 16,
