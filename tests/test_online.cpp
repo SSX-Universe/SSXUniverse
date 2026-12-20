@@ -3,9 +3,11 @@
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/ssx3/online/content.h"
+#include "ssx/games/ssx3/online/style.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/free_camera.h"
+#include "ssx/online/style.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 #include "test_framework.h"
@@ -72,6 +74,8 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.motions = {{.path = 0}}; }));
   CHECK(broken([](Course& c) { c.paths = {{}}; }));
   CHECK(broken([](Course& c) { c.cables = {{.path = 0}}; }));
+  CHECK(broken([](Course& c) { c.ground = {{.kind = GroundKind::Count}}; }));
+  CHECK(broken([](Course& c) { c.ground = {{}}, c.ground[0].c[3] = {NAN, 0, 0}; }));
   CHECK(broken([](Course& c) { c.cloths = {{.material = 99}}; }));
   CHECK(broken([](Course& c) { c.glow = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
   CHECK(broken([](Course& c) { c.tint = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
@@ -222,6 +226,8 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   course.puffs = {{.texture = 0, .place = {30, 0, 0}, .radius = 5}};
   course.emitters = {{.textures = {0, 0}, .texturesPerSecond = 5, .count = 20, .trail = 3, .trailStep = 0.1f, .place = {20, 0, 0}, .velocity = {0, 0, 4}}};
   CHECK(renderer.SetCourse(course));  // another in its place
+  const CourseFigure figure{{.offset = {0, 0, 1}}, 0.5f};
+  renderer.SetFigures({&figure, 1});
   frame();
   course.materials.clear();
   CHECK(!renderer.SetCourse(course));
@@ -292,6 +298,8 @@ std::vector<u8> TestPatch() {
   p.V3(0x40 + 11 * 16, 1000, 0, 0);  // u
   p.V3(0x40 + 14 * 16, 0, 1000, 0);  // v
   p.V3(0x40 + 15 * 16, 0, 0, 200);
+  p.U16(0x8, 4);      // ice
+  p.U16(0xA, 0x29);   // to ride on, to land on, with a lip
   p.U16(0x1A0, 7);
   p.U16(0x1A2, 3);
   return p.bytes;
@@ -510,6 +518,13 @@ SSX_TEST(Ssx3CourseLoadsFromItsWorld) {
   CHECK_EQ(course.lightMaps.size(), 1u);
   if (!course.lightMaps.empty()) CHECK_EQ(course.lightMaps[0].rgba[3], kLightOne);
 
+  // What is ridden on: the same patch, in metres.
+  CHECK_EQ(course.ground.size(), 1u);
+  if (!course.ground.empty()) {
+    const GroundPatch& ice = course.ground[0];
+    CHECK(ice.kind == GroundKind::Ice && ice.landing && ice.lip && !ice.resets && !ice.boosts && !ice.halfpipe);
+    CHECK(ice.c[11] == (Vec3{10, 0, 0}) && ice.c[15] == (Vec3{0, 0, 2}));
+  }
   // The patch and the one model that can be seen.
   CHECK_EQ(course.world.parts.size(), 2u);
   if (course.world.parts.size() != 2) return;
@@ -529,6 +544,85 @@ SSX_TEST(Ssx3CourseLoadsFromItsWorld) {
 
   CHECK(Near(course.start.x, 3) && Near(course.startDirection.y, -1));
   CHECK(ValidCourse(course, &error));
+}
+
+// A slope of 30 m squares that falls along x, `across` and `along` of them, with its near corner at the origin.
+std::vector<GroundPatch> Slope(int along, int across, float fall) {
+  std::vector<GroundPatch> patches;
+  for (int i = 0; i < along; ++i) {
+    for (int j = 0; j < across; ++j) {
+      GroundPatch p{.landing = true};
+      p.c[11] = {30, 0, -30 * fall};  // v
+      p.c[14] = {0, 30, 0};           // u
+      p.c[15] = {30.0f * static_cast<float>(i), 30.0f * static_cast<float>(j), -30.0f * static_cast<float>(i) * fall};
+      patches.push_back(p);
+    }
+  }
+  return patches;
+}
+
+SSX_TEST(GroundIsMetWhereItIs) {
+  std::vector<GroundPatch> patches = Slope(3, 2, 0.5f);
+  patches[0].c[7] = {0, 0, 4};  // v squared: this one is curved
+  const Ground ground(patches);
+  GroundHit hit;
+  CHECK(ground.Nearest({45, 10, 50}, {45, 10, -100}, 0.0f, hit));
+  CHECK(hit.patch == 2 && Near(hit.place.z, -22.5f) && Near(hit.along, 72.5f / 150.0f));
+  CHECK(Near(hit.normal.x, 0.4472f) && Near(hit.normal.z, 0.8944f));
+  // The true curve, not the grid that finds it.
+  CHECK(ground.Nearest({16, 5, 50}, {16, 5, -100}, 0.0f, hit));
+  const float v = 16.0f / 30.0f;
+  CHECK(hit.patch == 0 && Near(hit.place.z, -15.0f * v + 4.0f * v * v, 0.0005f));
+  // Along the whole of it, through one patch only; beside it; and above it.
+  std::vector<GroundHit> hits;
+  ground.Hits({-5, 40, -10}, {80, 40, -10}, hits);
+  CHECK(hits.size() == 1 && hits[0].patch == 1 && Near(hits[0].place.x, 20.0f));
+  CHECK(!ground.Nearest({10, -1, 50}, {10, -1, -50}, 0.0f, hit));
+  CHECK(!ground.Nearest({10, 10, 50}, {10, 10, 20}, 0.0f, hit));
+}
+
+SSX_TEST(Ssx3RidersRide) {
+  const Ground ground(Slope(40, 11, 0.3f));
+  const auto style = games::ssx3::MakeOnlineStyle();
+  const auto ride = [&](int steps, auto&& input) {
+    auto rider = style->NewRider(ground, {5, 165, 0}, {1, 0, 0});
+    for (int i = 0; i < steps; ++i) rider->Step(input(i));
+    return rider;
+  };
+  const auto straight = ride(300, [](int) { return RideInput{}; })->State();
+  CHECK(straight.board.offset.x > 60.0f && Near(straight.board.offset.y, 165.0f, 0.5f));
+  CHECK(Near(straight.board.offset.z, -0.3f * straight.board.offset.x, 0.1f) && !straight.inAir);
+  CHECK(Length(straight.velocity) > 10.0f && Length(straight.velocity) < 28.0f);  // 36 to 100 km/h
+
+  // Right is right, crouching is faster than standing, braking slower, boosting fastest.
+  const auto right = ride(200, [](int i) { return RideInput{.x = i > 60 ? 0.6f : 0.0f}; })->State();
+  CHECK(right.board.offset.y < 160.0f && right.board.y.y < -0.1f && right.board.x.z < -0.1f);
+  const auto speed = [&](RideInput input) { return Length(ride(240, [&](int) { return input; })->State().velocity); };
+  CHECK(speed({.y = -1.0f}) < speed({}) && speed({}) < speed({.y = 1.0f}) && speed({.y = 1.0f}) < speed({.y = 1.0f, .boost = true}));
+
+  // A jump goes up when the button is let go, and comes down again.
+  const auto jump = [](int i) { return RideInput{.jump = i >= 100 && i < 150}; };
+  CHECK(!ride(150, jump)->State().inAir);
+  const auto up = ride(170, jump)->State();
+  CHECK(up.inAir && up.board.offset.z > -0.3f * up.board.offset.x + 0.5f);
+  CHECK(!ride(300, jump)->State().inAir);
+  // The same again is the same ride.
+  CHECK(ride(300, jump)->State().board.offset == ride(300, jump)->State().board.offset);
+
+  // Off the side of the world, and then back on it.
+  const auto off = [](int i) { return RideInput{.x = i < 400 ? 1.0f : 0.0f, .boost = true}; };
+  bool faded = false, back = false;
+  auto rider = style->NewRider(ground, {5, 8, 0}, {0, -1, 0});
+  for (int i = 0; i < 1200; ++i) {
+    rider->Step(off(i));
+    faded |= rider->State().fade > 0.9f;
+    back |= faded && rider->State().fade == 0.0f && rider->State().board.offset.z > -400.0f;
+  }
+  CHECK(faded && back);
+  // Nothing to ride on is no reason to crash.
+  const Ground none;
+  auto lost = style->NewRider(none, {}, {});
+  for (int i = 0; i < 300; ++i) lost->Step({.x = NAN, .y = 1.0f, .jump = i % 7 == 0});
 }
 
 SSX_TEST(Ssx3PickupsStayOutOfRaces) {

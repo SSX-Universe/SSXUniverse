@@ -235,6 +235,8 @@ bool CourseRenderer::SetCourse(const Course& course) {
   }
   Release();
   materials_ = course.materials;
+  plain_ = static_cast<u32>(materials_.size());
+  materials_.push_back({});
   flipbooks_ = course.flipbooks;
   paths_ = course.paths;
   motions_ = course.motions;
@@ -279,6 +281,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
   EvaluateMotions(motions_, paths_, time, placements_);
   MakeCloths();
   MakeCables(view);
+  MakeFigures();
   UploadChanging(cl, clothShapes_, "course cloths");
 
   picture_->Resize(static_cast<u32>(std::max(area.w, 1.0f)), static_cast<u32>(std::max(area.h, 1.0f)));
@@ -364,7 +367,7 @@ void CourseRenderer::MakeCables(const CameraView& view) {
   constexpr u32 kSteps = 10;  // a piece, as SSX 3 draws them
   const float line = std::tan(view.fieldOfView * 0.5f) / 448.0f;
   const Vec3 forward = view.Forward();
-  cableDraws_.clear();
+  freshDraws_.clear();
   for (const CourseCable& cable : cables_) {
     const u32 firstIndex = static_cast<u32>(clothShapes_.indexData.size());
     for (const CoursePath::Piece& piece : paths_[static_cast<size_t>(cable.path)].pieces) {
@@ -387,7 +390,40 @@ void CourseRenderer::MakeCables(const CameraView& view) {
       }
     }
     const u32 count = static_cast<u32>(clothShapes_.indexData.size()) - firstIndex;
-    if (count > 0) cableDraws_.push_back({cable.material, firstIndex, count, {}, -1, true});
+    if (count > 0) freshDraws_.push_back({cable.material, firstIndex, count, {}, -1, true});
+  }
+}
+
+// A stand-in rider: a board with boxes for a body, sideways on it as snowboarders stand.
+void CourseRenderer::MakeFigures() {
+  for (const CourseFigure& figure : figures_) {
+    const u32 firstIndex = static_cast<u32>(clothShapes_.indexData.size());
+    const auto box = [&](Vec3 middle, Vec3 half, std::array<u8, 3> colour) {
+      const Vec3 axes[3] = {{half.x, 0, 0}, {0, half.y, 0}, {0, 0, half.z}};
+      for (size_t axis = 0; axis < 3; ++axis) {
+        for (const float way : {-1.0f, 1.0f}) {
+          const Vec3 out = axes[axis] * way, side = axes[(axis + 1) % 3], up = axes[(axis + 2) % 3] * way;
+          // Lit from above, as there is no real light on it yet.
+          const float light = axis == 2 ? (way > 0.0f ? 1.0f : 0.45f) : axis == 1 ? 0.65f : 0.8f;
+          CourseVertex v;
+          for (size_t c = 0; c < 3; ++c) v.colour[c] = static_cast<u8>(static_cast<float>(colour[c]) * light);
+          const u32 first = static_cast<u32>(clothShapes_.vertexData.size());
+          for (const Vec3 corner : {out - side - up, out + side - up, out - side + up, out + side + up}) {
+            v.position = figure.board.Point(middle + corner);
+            clothShapes_.vertexData.push_back(v);
+          }
+          for (const u32 corner : {0u, 1u, 2u, 2u, 1u, 3u}) clothShapes_.indexData.push_back(first + corner);
+        }
+      }
+    };
+    const float down = 1.0f - 0.4f * std::clamp(figure.crouch, 0.0f, 1.0f);  // how tall they stand
+    const std::array<u8, 3> board{128, 70, 10}, trousers{24, 28, 40}, jacket{20, 70, 128}, skin{118, 92, 74};
+    box({0, 0, 0.03f}, {0.14f, 0.78f, 0.015f}, board);
+    for (const float foot : {-0.24f, 0.24f}) box({0, foot, 0.05f + 0.38f * down}, {0.08f, 0.08f, 0.38f * down}, trousers);
+    box({0, 0, (0.8f + 0.3f) * down}, {0.12f, 0.2f, 0.32f * down}, jacket);
+    for (const float arm : {-0.34f, 0.34f}) box({0.05f, arm, 1.2f * down}, {0.06f, 0.16f, 0.06f}, jacket);
+    box({0, 0, 1.42f * down + 0.13f}, {0.1f, 0.1f, 0.12f}, skin);
+    freshDraws_.push_back({plain_, firstIndex, static_cast<u32>(clothShapes_.indexData.size()) - firstIndex, {}, -1, true});
   }
 }
 
@@ -477,7 +513,7 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
     if (sky_.vertices) drawMesh(sky_, true);
     if (world_.vertices) {
       drawMesh(world_, false);
-      if (!cableDraws_.empty()) DrawList(cl, cableDraws_, world_, worldPipelines_);
+      if (!freshDraws_.empty()) DrawList(cl, freshDraws_, world_, worldPipelines_);
       sorted_ = world_.seeThrough;
       for (Draws& d : sorted_) {
         if (d.motion >= 0) d.centre = placements_[static_cast<size_t>(d.motion)].Point(d.centre);

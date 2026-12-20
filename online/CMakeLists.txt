@@ -5,8 +5,10 @@ add_library(ssx_online STATIC
   src/course_motion.cpp
   src/course_renderer.cpp
   src/free_camera.cpp
+  src/ground.cpp
   src/picture.cpp
   src/sprites.cpp
+  src/style.cpp
 )
 target_include_directories(ssx_online PUBLIC include)
 target_link_libraries(ssx_online PUBLIC ssx_rhi)

@@ -1,8 +1,11 @@
 # SSX 3's side of SSX Online (docs/adr/0006-ssx-online-engine.md): its content, read from the player's install into the
-# online engine's types. Nothing here is part of the game module, and it only reads the install.
+# online engine's types, and its style of play, ported from the decomp. Nothing here is part of the game module, and it only reads the install.
 add_library(ssx_game_ssx3_online STATIC
   src/content.cpp
+  src/ride_check.cpp
+  src/riding.cpp
   src/scripts.cpp
+  src/surfaces.cpp
   src/world_file.cpp
 )
 target_include_directories(ssx_game_ssx3_online PUBLIC include)

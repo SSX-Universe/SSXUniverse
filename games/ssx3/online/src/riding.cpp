@@ -1,0 +1,671 @@
+#include "riding.h"
+
+#include "ssx/games/ssx3/online/style.h"
+#include "surfaces.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace ssx::games::ssx3 {
+namespace {
+
+using online::Cross;
+using online::Dot;
+using online::GroundHit;
+using online::GroundKind;
+using online::Length;
+using online::Normalised;
+using online::Vec3;
+
+constexpr float kStep = 1.0f / 60.0f;  // seconds
+constexpr float kMetres = 0.01f;
+constexpr float kPi = 3.14159265f;
+constexpr float kKmh = 100.0f / 3.6f;  // in cm/s
+constexpr float kToKmh = 0.036f;
+constexpr Vec3 kUp{0, 0, 1};
+
+constexpr float Radians(float degrees) { return degrees * (kPi / 180.0f); }
+float Towards(float value, float target, float most) {
+  return value < target ? std::min(value + most, target) : std::max(value - most, target);
+}
+Vec3 Rotated(Vec3 v, Vec3 axis, float angle) {
+  const float c = std::cos(angle), s = std::sin(angle);
+  return v * c + Cross(axis, v) * s + axis * (Dot(axis, v) * (1.0f - c));
+}
+Vec3 Along(Vec3 v, Vec3 normal) { return v - normal * Dot(v, normal); }  // what of it lies in the plane
+
+// The turning graphs, by km/h (ai/motion/groundmotion.cpp, values in animation/cfmsavcurves.cpp).
+constexpr Graph kDig{{{{0.0f, 1.75079f}, {49.3754f, 1.73486f}, {79.9712f, 1.75106f}, {120.0f, 0.885143f}}}};
+constexpr Graph kMaxKick{{{{0.0f, 40.9596f}, {20.8278f, 10.0f}, {50.0837f, 10.0f}, {120.0f, 10.0f}}}};
+constexpr Graph kKickSpeed{{{{0.0f, 1.06141f}, {20.6548f, 1.1026f}, {68.0f, 1.02288f}, {120.0f, 1.0f}}}};
+constexpr Graph kSteerLeast{{{{0.0f, 0.80397f}, {40.0975f, 0.764116f}, {90.9056f, 0.765603f}, {120.0f, 0.700026f}}}};
+constexpr Graph kSteerMost{{{{0.0f, 0.951111f}, {45.6113f, 0.952905f}, {100.227f, 0.950553f}, {120.0f, 0.903347f}}}};
+
+// The physics numbers (confman/cmphysics.h), by their names there.
+constexpr float kBoostFactor = 0.1699713f, kBoostDig = 4.0086374f, kBoostWallSpeed = 1052.7748f, kTuckBoost = 56.412979f;
+constexpr float kBrakePower = 3.0004208f, kSlidingFriction = 999.96002f, kUphillFriction = 0.5999583f;
+constexpr float kFakieFriction = 1.1147289f, kImpassableFriction = 34.841446f;
+constexpr float kLeanRate = 12.002403f, kLeanMostRate = 14.001209f, kLeanPowder = 0.75613397f, kCrouchTurn = 0.9955681f;
+constexpr float kMinPop = 13.003312f, kMaxPop = 25.502913f, kMaxPopSpeed = 34.998508f, kNaturalPop = 0.00588234f;  // km/h
+constexpr float kMinHopTime = 0.53888726f, kMaxHopTime = 1.3501327f, kHopPenalty = 0.69398826f, kMissedLip = 0.79997557f;
+constexpr float kFastestFlight = 3333.3335f;
+
+bool Deep(GroundKind k) { return k == GroundKind::Powder || k == GroundKind::DeepPowder || k == GroundKind::OffTrack; }
+
+// Where a line in centimetres meets the ground, in centimetres too.
+bool NearestHit(const online::Ground& ground, Vec3 start, Vec3 end, float wanted, GroundHit& hit) {
+  if (!ground.Nearest(start * kMetres, end * kMetres, wanted, hit)) return false;
+  hit.place = hit.place * 100.0f;
+  return true;
+}
+
+// One step of flying (cAirPredictor::simOneTick).
+void Fly(Vec3& place, Vec3& velocity) {
+  place = place + velocity * kStep;
+  velocity = velocity + Vec3{velocity.x * (-0.2f * kStep), velocity.y * (-0.2f * kStep), (velocity.z > 0.0f ? -850.0f : -1900.0f) * kStep};
+  if (const float speed = Length(velocity); speed > kFastestFlight) velocity = velocity * (kFastestFlight / speed);
+}
+
+}  // namespace
+
+void Slider::Step() { value = Towards(value, target, rate); }
+
+// --- In the air ---
+
+void Flight::Start(Vec3 place, Vec3 velocity) {
+  *this = {};
+  place_ = farPlace_ = place;
+  velocity_ = farVelocity_ = velocity;
+}
+
+// cAirPredictor::simStep: flies on until the flight turns, then looks for ground along that stretch.
+void Flight::Foresee(const online::Ground& ground) {
+  const Vec3 from = farPlace_, before = farVelocity_, direction = Normalised(farVelocity_);
+  float steps = 0.0f;
+  do {
+    total_ += kStep;
+    steps += 1.0f;
+    Fly(farPlace_, farVelocity_);
+  } while (steps <= 270000.0f / kFastestFlight && Dot(direction, farVelocity_) >= Length(farVelocity_) * 0.99f);
+  // Looked for backwards, so that the last of the line is where the stretch begins.
+  const Vec3 more = (farPlace_ - from) * 0.02f;
+  GroundHit hit;
+  if (!NearestHit(ground, farPlace_ + more, from - more, 1.0f, hit) || Dot(more, hit.normal) >= 0.0f) return;
+  landing_ = true;
+  landNormal_ = hit.normal;
+  landVelocity_ = before * hit.along + farVelocity_ * (1.0f - hit.along);
+  landPatch_ = hit.patch;
+  total_ -= steps * hit.along * kStep;
+}
+
+// cAirPredictor::updateFlightPath
+void Flight::Step(const online::Ground& ground, Vec3& place, Vec3& velocity) {
+  if (landing_ && Left() < -0.2f) {  // it missed: look again from here
+    landing_ = false;
+    farPlace_ = place;
+    farVelocity_ = velocity;
+    total_ = now_;
+  }
+  if (!landing_ && !Endless()) {
+    do Foresee(ground);
+    while (!landing_ && total_ < now_ + kStep);
+  }
+  Fly(place_, velocity_);
+  place = place_;
+  velocity = velocity_;
+  now_ += kStep;
+}
+
+// cAirMotion::step: before a landing the rider turns to meet it in time.
+void Riding::AirStep() {
+  flight_.Step(ground_, b_.at.offset, b_.velocity);
+  b_.normal = b_.at.z;
+  if (!flight_.Landing()) return;
+  const online::GroundPatch& on = ground_.Patch(flight_.LandingPatch());
+  if (on.kind == GroundKind::Hazard || !on.landing) return;
+  const float left = flight_.Left(), part = left >= kStep ? 1.0f / left : 60.0f;
+  Vec3 direction;
+  if (flight_.LandingNormal().z < 0.3f) {
+    direction = flight_.LandingVelocity();
+    if (Dot(direction, b_.at.y) < 0.0f) direction = direction * -1.0f;
+  }
+  AlignTo(flight_.LandingNormal(), direction, part, Radians(80.0f));
+}
+
+// cRider::alignRiderAxis: turns towards having `up` upwards (and the front along `velocity`, if it is given).
+void Riding::AlignTo(Vec3 up, Vec3 velocity, float part, float fastest) {
+  Vec3 x = b_.at.x, y = b_.at.y;
+  const Vec3 axis = Cross(b_.at.z, up);
+  if (const float sine = Length(axis); sine > 1e-5f) {
+    const float angle = std::atan2(sine, Dot(b_.at.z, up));
+    x = Rotated(x, axis * (1.0f / sine), angle);
+    y = Rotated(y, axis * (1.0f / sine), angle);
+  }
+  if (!(velocity == Vec3{})) {
+    const float angle = -std::atan2(Dot(velocity, x), Dot(velocity, y));
+    x = Rotated(x, up, angle);
+    y = Rotated(y, up, angle);
+  }
+  // The one turn from here to there.
+  const Vec3 turn = Cross(b_.at.x, x) + Cross(b_.at.y, y) + Cross(b_.at.z, up);
+  const float twice = Length(turn);
+  const float angle = std::atan2(twice, Dot(b_.at.x, x) + Dot(b_.at.y, y) + Dot(b_.at.z, up) - 1.0f);
+  if (twice > 1e-6f) Turn(turn * (1.0f / twice), std::min(fastest, angle * part) * kStep);
+}
+
+// cAirMotion::resolve, for landings on the board.
+void Riding::AirResolve() {
+  GroundHit hit;
+  const Vec3 axis = b_.at.z, place = b_.at.offset;
+  if (!NearestHit(ground_, place - axis * 200.0f, place + axis * 200.0f, 230.0f * 0.5f / 200.0f, hit) || hit.along < 0.5f) return;
+  const float closing = Dot(b_.velocity, hit.normal);
+  if (closing >= 0.0f) return;
+  const online::GroundPatch& on = ground_.Patch(hit.patch);
+  if (on.resets) {
+    StartReset();
+    return;
+  }
+  const Surface& s = SurfaceOf(on.kind);
+  const float sunk = Dot(hit.place - place, hit.normal) - s.depth3;
+  if (sunk > 0.0f) b_.at.offset = place + hit.normal * sunk;
+  b_.normal = b_.lastNormal = hit.normal;
+  b_.patch = hit.patch;
+  b_.kind = on.kind;
+  b_.velocity = b_.velocity + hit.normal * (-closing * s.landingHardness);
+  if (const float into = -Dot(b_.velocity, hit.normal); into > s.landingSink) {
+    b_.velocity = b_.velocity + hit.normal * (into - s.landingSink);
+  }
+  b_.slip = Normalised(Along(b_.at.y, b_.normal));
+  b_.dig = Cross(b_.normal, b_.slip);
+  b_.snow = Dot(b_.at.offset - hit.place, b_.normal);
+  ToGround();
+  if (b_.control != Control::WindUp) {
+    b_.control = Control::Cruise;
+    TurnRound();
+  }
+}
+
+// --- On the ground (ai/motion/groundmotion.cpp) ---
+
+// cGroundMotion::gainFocus: landing again soon after leaving the ground costs speed.
+void Riding::ToGround() {
+  const Surface& s = SurfaceOf(b_.kind);
+  b_.motion = Motion::Ground;
+  b_.depth1 = s.depth1 * abilities_.size;
+  b_.depth3 = s.depth3 * abilities_.size;
+  b_.groundedAt = step_;
+  const int away = step_ - b_.leftGroundAt;
+  b_.velocity = b_.velocity * std::min(away > 40 ? static_cast<float>(away - 40) * 0.01f + 0.7f : 0.7f, 1.0f);
+}
+
+void Riding::ToAir() {
+  b_.leftGroundAt = step_;
+  b_.motion = Motion::Air;
+  flight_.Start(b_.at.offset, b_.velocity);
+}
+
+// How the snow holds a board up.
+float Riding::SnowForce(const Surface& s, float depth, float depthSpeed) const {
+  if (depth > 0.0f) return s.gravity * (depth * -0.033333f) - (depthSpeed > 0.0f ? s.damping * depthSpeed : 0.0f);
+  if (depth > -b_.depth1) return -s.gravity * depth / b_.depth1 - s.damping * depthSpeed;
+  depth = std::max(-b_.depth3, depth);
+  return s.gravity * (1.0f - (depth + b_.depth1) * 2.0f / (b_.depth3 - b_.depth1)) - s.damping * depthSpeed;
+}
+
+// Boosting, and the push that gets a slow rider going. The game weakens the push for who faces away from the course's
+// path; with no paths read yet, everyone counts as facing along it.
+float Riding::BoostForce(const Surface& s) const {
+  if (b_.brake.value != 0.0f) return 0.0f;
+  float force = 0.0f;
+  if (const float boost = b_.boost * kBoostFactor; boost > 0.0f) {
+    const float edge = 0.07999998f - std::abs(b_.lean.value);
+    if (edge > 0.0f) force += boost * edge * (b_.slip.z >= 0.0f ? b_.slip.z * kBoostWallSpeed + 2350.0f : 2350.0f);
+  }
+  float lacking = std::clamp(s.autoSpeed * kKmh - Length(b_.velocity), 0.0f, 1111.1111f);
+  if (InHalfpipe()) lacking *= std::abs(b_.normal.z);
+  force += b_.onPath * lacking;
+  return s.autoBoost * force + b_.crouch.value * kTuckBoost;
+}
+
+// What slows a board that slides along, and the brake.
+float Riding::SlipForce(const Surface& s, float slipSpeed) const {
+  const float brake = std::abs(b_.brake.value), speed = std::abs(slipSpeed);
+  const float quick = 1.0f / (abilities_.acceleration * 0.31941402f + 1.0f);
+  const float fast = std::clamp(speed / 1666.6667f, 0.0f, 1.0f);
+  const float friction = s.friction.At(speed * kToKmh) * (quick * (1.0f - fast) + fast);
+  const float flat = std::clamp((b_.normal.z - 0.1f) / 0.1f, 0.0f, 1.0f);
+  const float braking = flat * brake * kBrakePower * brake * (abilities_.braking * 0.46218693f + 1.0f);
+  const float powder = Deep(b_.kind) ? 0.5f - b_.snow / b_.depth3 : 1.0f;
+  const bool uphill = b_.velocity.z > 0.0f;
+  const float rising = uphill ? kUphillFriction : 1.0f;
+  const float fakie = b_.fakie != b_.goofy && b_.boost == 0.0f ? kFakieFriction : 1.0f;
+  const float climb = slipSpeed > 0.0f && uphill && b_.kind == GroundKind::OffTrack ? kImpassableFriction : 1.0f;
+  return (-slipSpeed * powder * (friction + braking) * rising * fakie - flat * brake * kSlidingFriction) * climb;
+}
+
+// The sideways push of the edge that is dug in.
+float Riding::DigForce(const Surface& s, float edge, float speed, float lean) const {
+  if (!(edge * lean < 0.0f)) return 0.0f;
+  const float hold = b_.boost > 0.0f ? b_.boost * kBoostDig + 1.0f : 1.0f;
+  return edge * std::abs(lean) * kDig.At(std::abs(speed) * kToKmh) * -s.dig / hold;
+}
+
+// cGroundMotion::setupGroundVectors: the ground under the edge the board rides on. `aside` is how far from there the board
+// is, along the ground.
+bool Riding::FindGround(float& aside) {
+  b_.lastNormal = b_.normal;
+  const Vec3 edge = b_.at.offset + b_.dig * (b_.lean.value * 45.0f * abilities_.size);
+  std::vector<GroundHit> hits;
+  ground_.Hits((edge - b_.normal * 100.0f) * kMetres, (edge + b_.normal * 200.0f) * kMetres, hits);
+  const auto align = [&] {
+    b_.slip = Normalised(Along(b_.at.y, b_.normal));
+    b_.dig = Cross(b_.normal, b_.slip);
+  };
+  if (hits.empty()) {
+    b_.normal = kUp;
+    b_.kind = GroundKind::PackedSnow;
+    aside = 0.0f;
+    align();
+    return false;
+  }
+  // Ground that faces much as it did before, if there is any; then what is nearest the middle of the line.
+  const Vec3 was = b_.normal;
+  const GroundHit& best = *std::min_element(hits.begin(), hits.end(), [&](const GroundHit& a, const GroundHit& b) {
+    const bool fa = Dot(a.normal, was) >= 0.3f, fb = Dot(b.normal, was) >= 0.3f;
+    if (fa != fb) return fa;
+    const float da = std::abs(a.along - 0.5f), db = std::abs(b.along - 0.5f);
+    return da != db ? da < db : a.patch < b.patch;
+  });
+  b_.patch = best.patch;
+  b_.kind = ground_.Patch(best.patch).kind;
+  b_.normal = best.normal;
+  align();
+  const Vec3 off = edge - best.place * 100.0f;
+  b_.snow = Dot(off, b_.normal);
+  aside = Length(Along(off, b_.normal));
+  return true;
+}
+
+// cGroundMotion::step and resolve
+void Riding::GroundStep() {
+  float speed = Length(b_.velocity);
+  if (speed > b_.topSpeed) b_.velocity = b_.velocity * (b_.topSpeed / speed);
+  const Surface& s = SurfaceOf(b_.kind);
+  b_.depth1 = Towards(b_.depth1, s.depth1 * abilities_.size, kStep * 100.0f);
+  b_.depth3 = Towards(b_.depth3, s.depth3 * abilities_.size, kStep * 100.0f);
+
+  Vec3 velocity = b_.velocity;
+  const float normalSpeed = Dot(velocity, b_.normal), slipSpeed = Dot(velocity, b_.slip), digSpeed = Dot(velocity, b_.dig);
+  const float lean = -b_.lean.value;
+  float snow = SnowForce(s, b_.snow, normalSpeed);
+  const float push = BoostForce(s), slip = SlipForce(s, slipSpeed), dig = DigForce(s, digSpeed, slipSpeed, lean);
+  if (b_.normal.z < 0.0f && snow < 0.0f) snow = 0.0f;
+  const float least = kSteerLeast.At(speed * kToKmh), range = kSteerMost.At(speed * kToKmh) - least;
+  const float angle = Radians(s.maxLean * (least + (abilities_.edging * range + range))) * lean;
+  const float leanForce = std::min(snow, s.gravity * 2.0f) / std::cos(angle);
+  const Vec3 leaning = b_.normal * std::cos(angle) + b_.dig * std::sin(angle);
+  Vec3 pull = b_.normal * (snow - leanForce) + leaning * leanForce + b_.slip * (slip + push) + b_.dig * dig + Vec3{0, 0, -s.gravity};
+
+  // Out of the packed snow under the powder.
+  if (const float depth = std::max(b_.depth3 + b_.snow, -10.000001f); depth < 0.0f) {
+    b_.at.offset = b_.at.offset - b_.normal * depth;
+    b_.snow -= depth;
+    if (normalSpeed < 0.0f) b_.velocity = velocity = velocity - b_.normal * normalSpeed;
+    if (const float into = Dot(pull, b_.normal); into < 0.0f) pull = pull - b_.normal * into;
+  }
+  // Braking to a stop where it is flat.
+  if (const float square = Dot(velocity, velocity); std::abs(b_.brake.value) > 0.5f && square < 250026.64f && b_.normal.z > 0.8661f) {
+    b_.velocity = velocity * (square < 2.0f ? 0.0f : 0.9f);
+    pull = {};
+  }
+  b_.at.offset = b_.at.offset + b_.velocity * kStep;
+  b_.velocity = b_.velocity + pull * kStep;
+  velocity = b_.velocity;
+  speed = Length(velocity);
+
+  // Leaning kicks the board round, less the further it faces downhill.
+  if ((b_.control != Control::WindUp || b_.normal.z > 0.65f) && speed > 1e-05f) {
+    float off = -std::asin(std::clamp(Dot(Cross(velocity, b_.slip), b_.normal) / speed, -1.0f, 1.0f));
+    const float kick = ((1.0f - lean * lean) * 0.4f + 1.1f) * lean * Radians(kMaxKick.At(speed * kToKmh));
+    off += kick / (b_.crouch.value * kCrouchTurn + 1.0f) * kKickSpeed.At(speed * kToKmh);
+    if (Dot(velocity, b_.slip) < 0.0f) off = -off;
+    Vec3 downhill = b_.at.y;
+    if (const Vec3 side = Cross(b_.normal, kUp); Length(side) > 0.001f) downhill = Cross(b_.normal, Normalised(side));
+    const float down = std::abs(Dot(velocity, downhill)) / speed;
+    const float head = std::min(0.1f + std::max(std::min(speed / (20.0f * kKmh), 1.0f) * (0.5f - down) * 2.2f, 0.0f), 1.0f);
+    const float leaned = (off <= 0.0f ? -lean : lean) * 0.9f;
+    const float rate = std::min(s.turnRate * (speed * 1e-06f) * speed * kStep, 1.0f) * std::max(head, leaned);
+    if (const float turn = std::clamp(off * rate, -kStep * Radians(360.0f), kStep * Radians(360.0f)); turn != 0.0f) Turn(b_.normal, turn);
+  }
+
+  float aside = 0.0f;
+  const bool found = FindGround(aside);
+  // Firm ground takes away what of the speed goes into it, but nothing of how fast it is.
+  if (!Deep(b_.kind)) {
+    const float before = Length(velocity);
+    Vec3 bounce = b_.normal * (Dot(velocity, b_.normal) * -0.4f);
+    bounce.z = std::max(bounce.z, -40.0f);
+    velocity = velocity + bounce;
+    if (const float after = Length(velocity); after != 0.0f) velocity = velocity * (before / after);
+    b_.velocity = velocity;
+  }
+  if (!found || b_.snow > s.airHeight) {  // off an edge
+    Jump(-1.0f);
+    ToAir();
+    return;
+  }
+  if (aside < 5.0f) {  // the board turns to lie along the ground
+    const Vec3 axis = Cross(b_.at.z, Normalised(b_.normal + Vec3{0, 0, b_.normal.z * 0.5f}));
+    if (const float sine = Length(axis); sine > 0.001f) Turn(axis * (1.0f / sine), std::asin(std::min(sine, 1.0f)) * kStep * 20.0f);
+  }
+  if (b_.kind == GroundKind::Hazard || ground_.Patch(b_.patch).resets) {  // in the game rock makes riders crash first
+    StartReset();
+    return;
+  }
+  if (const float now = Length(b_.velocity); now > b_.topSpeed) b_.velocity = b_.velocity * (b_.topSpeed / now);
+}
+
+// --- Steering (ai/ridercontrol.cpp, ai/rider.cpp, ai/control/) ---
+
+// cRider::updateTerminalVelocity: 120 km/h, less something for slow ground, for boosting less than fully, for standing up
+// and for a slower rider.
+void Riding::UpdateTopSpeed() {
+  if (b_.motion != Motion::Ground) {
+    b_.topSpeed = kFastestFlight;
+    return;
+  }
+  const float kind = SurfaceOf(b_.kind).topSpeed;
+  const float ground = kind > 0.0f ? 11.0f * (1.0f - kind) : 20.0f - 9.0f * (kind + 1.0f);
+  const float boost = b_.boost < 0.1f ? 20.0f : b_.boost < 0.4f ? 15.0f : b_.boost < 0.8f ? 10.0f : 0.0f;
+  float target = (120.0f - ground - boost - 5.0f * (1.0f - b_.crouch.value) - 5.0f * (1.0f - abilities_.speed)) * kKmh;
+  if (b_.fakie != b_.goofy && b_.boost <= 0.0f) target *= 0.98f;
+  const float keep = target < b_.topSpeed ? 0.97f : 0.9f;
+  b_.topSpeed = (1.0f - keep) * target + keep * b_.topSpeed;
+}
+
+// cRider::setupLean
+void Riding::LeanTo(float lean) {
+  lean *= std::min(Length(b_.velocity) / 694.5388f, 1.0f);
+  float rate = std::clamp(kLeanRate * std::abs(lean - b_.lean.value), 0.1f, kLeanMostRate);
+  if (Deep(b_.kind)) rate *= kLeanPowder;
+  b_.lean.To(lean, rate * kStep);
+}
+
+// cRider::setupCrouchBrake: one has to be over before the other begins.
+void Riding::CrouchAndBrake(float crouch, float brake) {
+  if (crouch > 0.0f && b_.brake.value != 0.0f) {
+    b_.brake.To(0.0f, 0.041662414f);
+    return;
+  }
+  if (brake > 0.0f && b_.crouch.value != 0.0f) {
+    b_.crouch.To(0.0f, 0.10000183f);
+    return;
+  }
+  const float far = std::abs(crouch - b_.crouch.value);
+  b_.crouch.To(crouch, far >= 0.1f ? far * 0.10000183f : 0.010000183f);
+  if (brake > 0.0f && (b_.crouch.value > 0.0f || Dot(b_.velocity, b_.slip) < 0.0f)) brake = 0.0f;
+  // It slides round to the side it already leans or brakes to.
+  if ((std::abs(b_.brake.value) <= 0.1f && b_.lean.value < 0.0f) || (b_.brake.value < -0.1f && b_.lean.value < 0.1f)) brake = -brake;
+  b_.brake.To(brake, std::clamp(std::abs(brake - b_.brake.value), 0.1f, 1.0f) * 0.041662414f);
+}
+
+// cRider::setupBoostWarp: the fuller the bar as it starts, the stronger the boost. Until tricks can fill the bar, it
+// stays full.
+void Riding::SetBoost(bool held) {
+  if (!held || !(b_.boostBar > 0.0f)) {
+    b_.boost = 0.0f;
+  } else if (b_.boost == 0.0f) {
+    b_.boost = b_.boostBar > 0.6666667f ? 1.0f : b_.boostBar > 0.33333334f ? 0.625f : 0.25f;
+  }
+}
+
+// cRider::applyJumpPop; a strength below 0 is running off an edge.
+void Riding::Jump(float strength) {
+  const float speed = Length(b_.velocity);
+  const Vec3 before = b_.velocity;
+  float pop = kNaturalPop * kKmh;
+  if (strength >= 0.0f) {
+    pop = strength * strength * (kMinPop + std::min(speed / (kMaxPopSpeed * kKmh), 1.0f) * (kMaxPop - kMinPop)) * kKmh;
+    pop = std::clamp(pop, kMinPop * kKmh, kMaxPop * kKmh);
+  }
+  const float cosMin = std::cos(Radians(50.0f)), cosMax = std::cos(Radians(70.0f));
+  const float steep = (b_.normal.z - cosMin) / (cosMax - cosMin);
+  const Vec3 normal = Normalised(b_.normal + b_.slip * 0.2f);
+  if (b_.slip.z < 0.0f || steep < 0.0f || b_.velocity.z < 0.0f) {
+    b_.velocity = b_.velocity + normal * pop;
+  } else {  // up a steep wall, such as a halfpipe's: along it rather than off it
+    const Vec3 across = Normalised(Vec3{b_.normal.x, b_.normal.y, 0.0f});
+    const Vec3 slip = Normalised(Along(b_.slip, across)), direction = Normalised(Along(b_.velocity, across));
+    const float blend = std::clamp(steep * slip.z / std::sin(Radians(20.0f)), 0.0f, 0.95f);
+    const Vec3 up = Normalised(normal * (1.0f - blend) + slip * blend);
+    b_.velocity = b_.velocity * (1.0f - blend) + direction * (blend * speed) + up * (pop * 0.5f);
+  }
+  // Near level ground a jump doesn't slow a fast rider down.
+  if (b_.normal.z > cosMax + 0.02f) {
+    const Vec3 start{before.x, before.y, 0.0f}, change{b_.velocity.x - before.x, b_.velocity.y - before.y, 0.0f};
+    if (Dot(start, change) < 0.0f && b_.topSpeed > 0.0f) {
+      b_.velocity = b_.velocity - change * std::clamp((speed / b_.topSpeed - 0.5f) / 0.2f, 0.0f, 1.0f);
+    }
+  }
+  if (std::abs(b_.lastNormal.z) < 0.05f) {  // off an upright wall: straight up, and clear of it
+    Vec3 out = Normalised(Vec3{b_.lastNormal.x, b_.lastNormal.y, 0.0f});
+    if (out == Vec3{}) out = {1, 0, 0};
+    b_.velocity = Along(b_.velocity, out);
+    b_.at.offset = b_.at.offset + out * 4.0f;
+    if (b_.patch >= ground_.Count() || !ground_.Patch(b_.patch).lip) b_.velocity = b_.velocity * kMissedLip;
+  }
+  if (const float now = Length(b_.velocity); now > b_.topSpeed) b_.velocity = b_.velocity * (b_.topSpeed / now);
+  if (strength >= 0.0f && !InHalfpipe()) {  // hopping along costs speed
+    const float grounded = static_cast<float>(step_ - b_.groundedAt) * kStep;
+    const float part = std::clamp((grounded - kMinHopTime) / (kMaxHopTime - kMinHopTime), 0.0f, 1.0f);
+    b_.velocity = b_.velocity * (part + (1.0f - part) * kHopPenalty);
+  }
+}
+
+// cRider::isChangeFakieGround: who slides backwards turns to ride the other way round.
+bool Riding::TurnRound() {
+  if (b_.brake.value != 0.0f || Dot(b_.velocity, b_.slip) > -4.0f * kKmh) return false;
+  b_.at.x = b_.at.x * -1.0f;
+  b_.at.y = b_.at.y * -1.0f;
+  b_.fakie = !b_.fakie;
+  b_.slip = b_.slip * -1.0f;
+  b_.dig = b_.dig * -1.0f;
+  for (Slider* s : {&b_.lean, &b_.brake}) s->value = -s->value, s->target = -s->target;
+  return true;
+}
+
+// cRider::rotateOrientation
+void Riding::Turn(Vec3 axis, float angle) {
+  const Vec3 z = Rotated(b_.at.z, axis, angle);
+  b_.at.y = Normalised(Rotated(b_.at.y, axis, angle));
+  b_.at.x = Normalised(Cross(b_.at.y, z));
+  b_.at.z = Cross(b_.at.x, b_.at.y);
+}
+
+void Riding::Steer(const online::RideInput& input) {
+  // The pad's five bits and a sign each way (tCruiseCmd).
+  const auto stick = [](float v) { return std::isfinite(v) ? std::trunc(std::clamp(v, -1.0f, 1.0f) * 31.0f) / 31.0f : 0.0f; };
+  const float turn = stick(input.x), up = stick(input.y);
+  if (b_.control == Control::Reset) {  // cResetControl::update
+    resetPart_ = Towards(resetPart_, 1.0f, 1.5f * kStep);
+    if (resetPart_ > 0.5f && !putBack_) {
+      putBack_ = true;
+      PutAt(goodPlace_, goodDirection_, 200.0f);
+      b_.velocity = b_.at.y * (30.0f * kKmh);
+      b_.velocity.z = 0.0f;
+      b_.motion = Motion::Still;
+    }
+    if (resetPart_ >= 1.0f) {
+      b_.control = Control::Air;
+      ToAir();
+    }
+    return;
+  }
+  if (input.reset) {
+    StartReset();
+    return;
+  }
+  switch (b_.control) {
+    case Control::Cruise:  // cCruiseControl::update
+      if (b_.motion == Motion::Air) {
+        b_.control = Control::Air;
+      } else if (input.jump) {
+        b_.control = Control::WindUp;
+      } else {
+        SetBoost(input.boost);
+        LeanTo(turn);
+        CrouchAndBrake(std::max(up, 0.0f), Dot(b_.velocity, b_.slip) < 0.0f ? 0.0f : std::max(-up, 0.0f));
+        TurnRound();
+      }
+      break;
+    case Control::WindUp:  // cPrewindControl::update
+      if (!input.jump) {
+        if (b_.motion != Motion::Air) {
+          Jump(b_.crouch.value);
+          ToAir();
+        }
+        LeanTo(0.0f);
+        CrouchAndBrake(0.0f, 0.0f);
+        b_.control = Control::Air;
+      } else {
+        SetBoost(input.boost);
+        CrouchAndBrake(1.0f, 0.0f);
+        if (b_.motion != Motion::Ground || !TurnRound()) LeanTo(std::clamp(turn, -0.5f, 0.5f));
+      }
+      break;
+    case Control::Air:  // cNaturalAirControl::update, without its tricks
+      SetBoost(false);
+      for (Slider* s : {&b_.lean, &b_.crouch, &b_.brake}) s->To(0.0f, 3.0f * kStep);
+      break;
+    case Control::Reset: break;
+  }
+}
+
+void Riding::StartReset() {
+  b_.control = Control::Reset;
+  b_.motion = Motion::Still;
+  b_.velocity = {};
+  b_.boost = 0.0f;
+  resetPart_ = 0.0f;
+  putBack_ = false;
+}
+
+// --- The whole ---
+
+// cRider::putAt
+void Riding::PutAt(Vec3 place, Vec3 direction, float height) {
+  const Body old = b_;
+  b_ = {};
+  b_.boostBar = old.boostBar;
+  b_.goofy = b_.fakie = old.goofy;
+  b_.control = old.control;
+  GroundHit hit;
+  if (NearestHit(ground_, place - kUp * 7000.0f, place + kUp * 200.0f, 7050.0f / 7200.0f, hit)) {
+    place = hit.place;
+    b_.patch = hit.patch;
+    b_.kind = ground_.Patch(hit.patch).kind;
+  } else {
+    hit.normal = kUp;
+  }
+  b_.at.offset = place + kUp * height;
+  const float heading = std::atan2(direction.y, direction.x);
+  b_.at.y = {std::cos(heading), std::sin(heading), 0.0f};
+  b_.at.x = Cross(b_.at.y, kUp);
+  b_.at.z = kUp;
+  const Vec3 axis = Cross(kUp, hit.normal);
+  if (const float sine = Length(axis); sine > 0.001f) Turn(axis * (1.0f / sine), std::asin(std::min(sine, 1.0f)));
+  b_.normal = b_.lastNormal = hit.normal;
+  b_.slip = Normalised(Along(b_.at.y, b_.normal));
+  b_.dig = Cross(b_.normal, b_.slip);
+  const Surface& s = SurfaceOf(b_.kind);
+  b_.depth1 = s.depth1 * abilities_.size;
+  b_.depth3 = s.depth3 * abilities_.size;
+  snapCamera_ = true;
+}
+
+Riding::Riding(const online::Ground& ground, Vec3 start, Vec3 direction) : ground_(ground) {
+  PutAt(start * 100.0f, direction, 0.0f);
+  goodPlace_ = nextPlace_ = b_.at.offset;
+  goodDirection_ = nextDirection_ = b_.at.y;
+  Show();
+}
+
+void Riding::SetNow(const Body& body) {
+  b_ = body;
+  if (b_.motion == Motion::Air) flight_.Start(b_.at.offset, b_.velocity);
+}
+
+void Riding::Move() {
+  if (b_.motion == Motion::Ground) {
+    GroundStep();
+  } else if (b_.motion == Motion::Air) {
+    AirStep();
+    AirResolve();
+  }
+  ++step_;
+}
+
+// In the order of cRider's updateSplit1 to 12.
+void Riding::Step(const online::RideInput& input) {
+  UpdateTopSpeed();
+  Steer(input);
+  if (b_.motion == Motion::Air && (flight_.Endless() || (flight_.Landing() && flight_.Left() > 45.0f))) StartReset();
+  for (Slider* s : {&b_.lean, &b_.crouch, &b_.brake}) s->Step();
+  Move();
+  // Where to go back to after a reset. The game uses the course's path; until that is read, a place from a second ago.
+  if (b_.motion == Motion::Ground && step_ - goodAt_ >= 60 && b_.kind != GroundKind::OffTrack && step_ - b_.groundedAt > 30) {
+    goodPlace_ = nextPlace_;
+    goodDirection_ = nextDirection_;
+    nextPlace_ = b_.at.offset;
+    nextDirection_ = Length(b_.velocity) > 200.0f ? b_.velocity : b_.at.y;
+    goodAt_ = step_;
+  }
+  Show();
+}
+
+// What the picture needs, in metres. The camera is a plain one that follows; the game's own comes later.
+void Riding::Show() {
+  state_.board = b_.at;
+  // The board carves beside the rider's way and rolls onto its edge (cRider::doLeanPoseAdjust).
+  const float lean = std::copysign(std::max(std::abs(b_.lean.value) - std::abs(b_.brake.value) * 2.0f, 0.0f), b_.lean.value);
+  state_.board.x = Rotated(b_.at.x, b_.at.y, Radians(45.0f) * lean);
+  state_.board.z = Rotated(b_.at.z, b_.at.y, Radians(45.0f) * lean);
+  state_.board.offset = (b_.at.offset + b_.dig * (45.0f * b_.lean.value * abilities_.size)) * kMetres;
+  state_.crouch = b_.crouch.value;
+  state_.velocity = b_.velocity * kMetres;
+  state_.inAir = b_.motion == Motion::Air;
+  state_.fade = b_.control == Control::Reset ? 1.0f - std::abs(resetPart_ * 2.0f - 1.0f) : 0.0f;
+
+  Vec3 wanted = Length(b_.velocity) > 100.0f ? Normalised(b_.velocity) : b_.at.y;
+  wanted.z = std::clamp(wanted.z * (state_.inAir ? 0.5f : 1.0f) - 0.12f, -0.8f, 0.35f);
+  wanted = Normalised(wanted);
+  look_ = snapCamera_ ? wanted : Normalised(look_ + (wanted - look_) * 0.08f);
+  snapCamera_ = false;
+  online::CameraView& camera = state_.camera;
+  const Vec3 target = b_.at.offset * kMetres + kUp * 1.5f;
+  camera.position = target - look_ * 4.5f + kUp * 0.4f;
+  GroundHit hit;
+  if (ground_.Nearest(camera.position - kUp * 2.0f, camera.position + kUp * 6.0f, 0.25f, hit)) {
+    camera.position.z = std::max(camera.position.z, hit.place.z + 0.6f);
+  }
+  const Vec3 to = target + look_ * 2.0f - camera.position;
+  camera.yaw = std::atan2(to.y, to.x);
+  camera.pitch = std::atan2(to.z, std::hypot(to.x, to.y));
+}
+
+namespace {
+
+class Ssx3Style final : public online::Style {
+public:
+  const char* GameId() const override { return "ssx3"; }
+  double StepSeconds() const override { return 1.0 / 60.0; }
+  std::unique_ptr<online::Rider> NewRider(const online::Ground& ground, Vec3 start, Vec3 direction) const override {
+    return std::make_unique<Riding>(ground, start, direction);
+  }
+};
+
+}  // namespace
+
+std::unique_ptr<online::Style> MakeOnlineStyle() { return std::make_unique<Ssx3Style>(); }
+
+}  // namespace ssx::games::ssx3

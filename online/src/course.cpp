@@ -70,6 +70,13 @@ bool ValidCourse(const Course& course, std::string* error) {
     if (!inList(m.parent, i)) return fail("something moves with what comes after it");
     if (!inList(m.path, course.paths.size())) return fail("a motion's path is missing");
   }
+  for (const GroundPatch& patch : course.ground) {
+    constexpr float kFar = 1e5f;  // metres
+    const auto near = [](Vec3 c) { return std::abs(c.x) < kFar && std::abs(c.y) < kFar && std::abs(c.z) < kFar; };
+    if (patch.kind >= GroundKind::Count || !std::all_of(patch.c.begin(), patch.c.end(), near)) return fail("the ground is damaged");
+    // Control points a long way apart: a patch over half the mountain, with its every square to keep.
+    if (Length(patch.c[0]) + Length(patch.c[3]) + Length(patch.c[12]) > 3e4f) return fail("a piece of the ground is too large");
+  }
   for (const CoursePath& path : course.paths) {
     if (path.pieces.empty() || !(path.length > 0.0f)) return fail("a path goes nowhere");
   }

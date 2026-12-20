@@ -4,6 +4,7 @@
 #include "ssx/online/content.h"
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/free_camera.h"
+#include "ssx/online/style.h"
 #include "ssx/platform/event.h"
 #include "ssx/render/canvas.h"
 #include "ssx/rhi/device.h"
@@ -18,16 +19,18 @@
 
 namespace ssx::app {
 
-// An SSX Online event on the launcher's window. So far that is a look around its course with a free camera: the course
-// loads on a thread of its own while the window keeps drawing.
-//   controller  left stick moves, right stick looks, triggers go down and up, A or RB is faster, B or Start leaves
-//   keyboard    W A S D move, arrows look, Q and E go down and up, Space is faster, Escape leaves
-//   mouse       hold the left button to look
+// An SSX Online event on the launcher's window. So far that is one rider on its course, with no one to race: the course
+// loads on a thread of its own while the window keeps drawing. Start or Escape leaves; Y or C changes between riding and
+// a camera that flies anywhere.
+//   riding      left stick or directional pad steers, forward crouches, back brakes; hold A and let go to jump; X boosts;
+//               Back puts the rider back on the course. On the keyboard: W A S D or arrows, Space, E, R
+//   flying      left stick moves, right stick looks, triggers go down and up, A or RB is faster. On the keyboard: W A S D,
+//               arrows, Q and E, Space; with the mouse, hold the left button to look
 class OnlineView {
 public:
   enum class State { Loading, Showing, Failed };
 
-  OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::string courseId);
+  OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId);
   ~OnlineView();  // waits for a course that is still loading
 
   void OnEvent(const platform::Event& event);
@@ -37,6 +40,9 @@ public:
   bool LeaveRequested() const { return leave_; }
   // Puts the camera somewhere (test runs).
   void SetCamera(const online::CameraView& view) { fixedView_ = std::make_unique<online::CameraView>(view); }
+  // Rides by a script instead of the player, one step for every frame (test runs): "right@60-120,jump@200-230", with
+  // the steps from and to which each of left, right, up, down, jump, boost and reset is held. False if it can't be read.
+  bool SetScript(const std::string& script);
 
   // The words over the picture, into the canvas.
   void DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
@@ -49,13 +55,16 @@ private:
   struct Pad {
     u32 id = 0;
     float axes[6] = {};  // by platform::GamepadAxis
-    bool fast = false;
+    bool down[16] = {};
   };
   Pad& FindPad(u32 id);
   online::FreeCameraInput ReadInput() const;
-  const online::CameraView& View() const { return fixedView_ ? *fixedView_ : camera_.View(); }
+  online::RideInput ReadRiding() const;
+  void Ride(float dt);
+  const online::CameraView& View() const { return fixedView_ ? *fixedView_ : flying_ ? camera_.View() : shown_.camera; }
 
   std::unique_ptr<online::Content> content_;
+  std::unique_ptr<online::Style> style_;
   std::string courseId_;
   online::CourseRenderer renderer_;
   online::FreeCamera camera_;
@@ -64,10 +73,22 @@ private:
 
   // The loader's until `loaded_`, then the view's.
   online::Course course_;
+  online::Ground ground_;
   std::string error_;
   bool ok_ = false;
   std::atomic<bool> loaded_{false};
   std::thread loader_;
+
+  std::unique_ptr<online::Rider> rider_;  // none if there is nothing to ride on
+  online::RiderState before_, shown_;     // at the last step but one, and as drawn
+  double stepsDue_ = 0.0;
+  i32 steps_ = 0;
+  struct Held {
+    std::string what;
+    i32 from = 0, to = 0;
+  };
+  std::vector<Held> script_;
+  bool flying_ = false;
 
   State state_ = State::Loading;
   std::string courseName_;

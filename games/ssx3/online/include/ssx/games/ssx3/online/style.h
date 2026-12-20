@@ -1,0 +1,17 @@
+#pragma once
+
+#include "ssx/online/style.h"
+
+#include <memory>
+#include <string>
+
+namespace ssx::games::ssx3 {
+
+// SSX 3's style of play for SSX Online.
+std::unique_ptr<online::Style> MakeOnlineStyle();
+
+// Holds the riding against rides recorded in the game itself (its test option record_ride=<file>) on the same course, and
+// logs how far apart the two are. False if the file can't be read.
+bool CheckRide(const online::Ground& ground, const std::string& path);
+
+}  // namespace ssx::games::ssx3

@@ -5,6 +5,7 @@
 #include "ssx/core/types.h"
 #include "ssx/online/course_effects.h"
 #include "ssx/online/course_motion.h"
+#include "ssx/online/ground.h"
 #include "ssx/online/vec3.h"
 
 #include <algorithm>
@@ -134,6 +135,7 @@ struct Course {
   std::vector<Image> lightMaps;
   std::vector<CourseMaterial> materials;
   CourseMesh world;
+  std::vector<GroundPatch> ground;  // what can be ridden on; `world` is only to look at
   std::vector<CourseFlipbook> flipbooks;
   std::vector<CoursePath> paths;
   std::vector<CourseMotion> motions;

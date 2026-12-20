@@ -17,7 +17,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Rails, paths, surface kinds, resets and the finish | open | Read from the install along with the riding that uses them. |
+| Things to ride on and bump into | open | Next: fences, rocks, trees, ramps and bridges that are objects. Until then riders go through them. |
+| Rails, paths, resets and the finish | open | Read from the install along with the riding that uses them. Until the path is read, a reset puts the rider back where they were a second or two before. |
 | The three SSX 3 courses without a code | open | In the lobby's list, but Start says they can't be played yet. The owner's list has no code for them. |
 
 ### Riders and riding
@@ -25,7 +26,12 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Status | Notes |
 | --- | --- | --- |
 | SSX 3 riders and outfits | open | Model, skeleton and animations from the install. |
-| SSX 3 style | open | Riding, controls, tricks, scoring, camera and HUD, ported from the decomp and checked against rides recorded in the hosted game. |
+| Crashing and bumping | open | With the things to bump into. Until then rock resets the rider at once. |
+| Rails, handplants and presses | open | |
+| Tricks, scoring and boost | open | Spins, flips, grabs and ubers, and the boost they earn. Until then the boost bar is always full. |
+| SSX 3's own camera and HUD | open | A plain camera follows for now. |
+| Wind and the riders' own abilities | open | The wind pushes human riders on some courses. Every rider counts as average until the characters are read. |
+| Two players on one screen | open | The lobby lets a second one join; riding is for one so far. |
 
 ### Playing together
 
@@ -48,7 +54,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
-| SSX 3's 17 coded courses load and draw | SSX Online > Single Event, pick a map, Start. Only to fly around so far. Compared with the game by eye on Snow Jam's start only; flying with a real controller or mouse not tried. |
+| Riding on the snow | Start now puts you on a board, a plain figure for now. Left stick steers, forward crouches, back brakes, hold A and let go to jump, X boosts, Back resets, Y flies around instead; on the keyboard W A S D, Space, E, R and C. Moves as SSX 3 does: held against rides recorded in the game on Snow Jam, Gravitude and Perpendiculous, 99% of steps on the snow are within 0.3 cm/s. Not tried with a real controller. |
+| SSX 3's 17 coded courses load and draw | SSX Online > Single Event, pick a map, Start. Compared with the game by eye on Snow Jam's start only; flying with a real controller or mouse not tried. |
 | Screen tint and glow | Both come from the course's painted areas, as the haze does, and fade from one area to the next at the game's speed. Compared with the game at three starts. |
 | Animated textures, moving objects | Sliding textures, moving crowds, searchlights, cable cars and vehicles on their paths, the cables, flags and banners in the wind. The course's own scripts say what does what. Seen working on a few courses; not every object was looked at. |
 | Reflections on ice and shiny objects | Seen on the Intimidator's tubes and on Gravitude's and Much-2-Much's ice. Not compared side by side with the game. |

@@ -6,12 +6,19 @@
 #include "ssx/rhi/device.h"
 
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace ssx::online {
 
 class Picture;
 class Sprites;
+
+// Somebody on a board.
+struct CourseFigure {
+  Placement board;      // x its right side, y its front, z up off it
+  float crouch = 0.0f;  // 0 to 1
+};
 
 // Draws a course: its sky, its solid parts, then its see-through ones from back to front, all in the haze, glow and tint
 // of where the camera is.
@@ -28,6 +35,9 @@ public:
   bool Init();
   // Takes a course (ValidCourse) in place of the one it had; the course itself isn't needed afterwards.
   bool SetCourse(const Course& course);
+
+  // Who is on the course, from now on. Plain figures stand in for the riders until their models are read.
+  void SetFigures(std::span<const CourseFigure> figures) { figures_.assign(figures.begin(), figures.end()); }
 
   // Before the frame's render passes: uploads what isn't there yet and gets ready for a picture as big as `area`. `dt`
   // is the time since the last frame, over which haze, glow and tint fade into those of a new area. `time` (seconds) is
@@ -70,6 +80,7 @@ private:
   void DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const Mesh& mesh, const rhi::PipelineHandle (&pipelines)[4]);
   void MakeCloths();
   void MakeCables(const CameraView& view);
+  void MakeFigures();
   void UploadChanging(rhi::CommandList& cl, Changing& shapes, const char* name);
 
   rhi::Device& device_;
@@ -107,7 +118,9 @@ private:
   CourseSnowfall snowfall_;
   CourseGlitter glitter_;
   bool areasSet_ = false;
-  std::vector<Draws> cableDraws_;
+  std::vector<CourseFigure> figures_;
+  u32 plain_ = 0;                  // the material that is only its vertices' colours
+  std::vector<Draws> freshDraws_;  // cables and figures, with the cloths
   std::vector<Draws> sorted_;
   std::vector<rhi::TextureHandle> textureHandles_;  // textures_, for the sprites
 };

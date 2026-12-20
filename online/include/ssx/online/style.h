@@ -1,0 +1,52 @@
+#pragma once
+
+#include "ssx/online/free_camera.h"
+#include "ssx/online/ground.h"
+#include "ssx/online/placement.h"
+
+#include <memory>
+
+namespace ssx::online {
+
+// What a player's device asks of their rider. What it means is up to the style.
+struct RideInput {
+  float x = 0.0f;  // the stick: -1 to 1, right and up
+  float y = 0.0f;
+  bool jump = false;  // held
+  bool boost = false;
+  bool reset = false;
+};
+
+// How a rider is right now: all that is needed to draw them.
+struct RiderState {
+  Placement board;       // x its right side, y its front, z up off it
+  float crouch = 0.0f;   // 0 to 1
+  Vec3 velocity;         // m/s
+  bool inAir = false;
+  float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course
+  CameraView camera;
+};
+
+// Someone riding. Moves in steps of a fixed length, so that the same input always gives the same ride.
+class Rider {
+public:
+  virtual ~Rider() = default;
+  virtual void Step(const RideInput& input) = 0;
+  virtual const RiderState& State() const = 0;
+};
+
+// How a game plays: for now its riding; tricks, scoring and what is on the screen later. One implementation per game, in
+// games/<title>/online/. It sees a course only through this engine's types.
+class Style {
+public:
+  virtual ~Style() = default;
+  virtual const char* GameId() const = 0;
+  virtual double StepSeconds() const = 0;
+  // `ground` must outlive the rider.
+  virtual std::unique_ptr<Rider> NewRider(const Ground& ground, Vec3 start, Vec3 direction) const = 0;
+};
+
+// Between two states, for a picture taken between two steps.
+RiderState Between(const RiderState& from, const RiderState& to, float part);
+
+}  // namespace ssx::online

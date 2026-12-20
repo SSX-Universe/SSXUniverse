@@ -9,6 +9,7 @@
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/games/ssx3/module.h"
 #include "ssx/games/ssx3/online/content.h"
+#include "ssx/games/ssx3/online/style.h"
 #include "ssx/games/ssx3/options.h"
 #include "ssx/host/game_session.h"
 #include "ssx/host/gfx_player.h"
@@ -63,6 +64,8 @@ struct Options {
   bool openOnline = false;     // start on the SSX Online menu
   bool openSingleEvent = false;  // start in the Single Event lobby
   std::string onlineCourse;    // open this SSX Online course at once, by its content id (testing)
+  std::string onlineCheck;     // hold its riding against this ride recorded in the game, and leave (testing)
+  std::string onlineRide;      // how to ride there (testing)
   std::optional<online::CameraView> onlineCamera;  // look at it from here (testing)
   std::optional<launcher::SettingsPage> settingsPage;  // open settings on this page at start
   std::string screenshotPath;  // when set: render, save a PNG, exit
@@ -100,6 +103,8 @@ void PrintUsage() {
       "  --online                start on the SSX Online menu\n"
       "  --single-event          start in the Single Event lobby\n"
       "  --online-course=ID      open an SSX Online course at once (e.g. ssx3/course/ARA1)\n"
+      "  --online-check-ride=FILE  hold SSX Online's riding against one recorded with --game-option=record_ride=FILE\n"
+      "  --online-ride=LIST      ride there by a script, a step a frame (e.g. right@60-120,jump@200-230)\n"
       "  --online-camera=X,Y,Z,YAW,PITCH  look at it from there (metres and degrees; for screenshots)\n"
       "  --settings=PAGE         open settings at start: graphics, display, audio, controls or games\n"
       "  --screenshot=PATH       render a few frames, save a PNG and exit\n"
@@ -165,6 +170,10 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.openSingleEvent = true;
     } else if (StartsWith(arg, "--online-course=", v)) {
       opt.onlineCourse = v;
+    } else if (StartsWith(arg, "--online-check-ride=", v)) {
+      opt.onlineCheck = v;
+    } else if (StartsWith(arg, "--online-ride=", v)) {
+      opt.onlineRide = v;
     } else if (StartsWith(arg, "--online-camera=", v)) {
       online::CameraView view;
       const std::string text(v);
@@ -607,12 +616,24 @@ int Run(Options opt) {
     }
     const std::string files = install::InstallPaths::For(installer.LibraryRoot(), gameId, installed->versionId).files;
     std::unique_ptr<online::Content> content;
-    if (gameId == "ssx3") content = games::ssx3::MakeOnlineContent(files);
+    std::unique_ptr<online::Style> style;
+    if (gameId == "ssx3") {
+      content = games::ssx3::MakeOnlineContent(files);
+      style = games::ssx3::MakeOnlineStyle();
+    }
+    if (!opt.onlineCheck.empty() && content) {
+      online::Course course;
+      std::string error;
+      if (!content->LoadCourse(courseId, course, &error)) log::Error("{}", error);
+      else if (!games::ssx3::CheckRide(online::Ground(course.ground), opt.onlineCheck)) log::Error("{} can't be read", opt.onlineCheck);
+      return false;
+    }
     if (!content) {
       log::Warn("{} has nothing for SSX Online yet", gameId);
       return false;
     }
-    onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), courseId);
+    onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId);
+    if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineCamera) onlineView->SetCamera(*opt.onlineCamera);
     window->SetTextInput(false);
     return true;

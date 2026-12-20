@@ -184,6 +184,16 @@ void AddPatch(const std::vector<u8>& data, const TextureList& textures, const Te
   std::array<Vec3, 16> rows;  // the control points already multiplied by the cubic basis
   for (size_t i = 0; i < 16; ++i) rows[i] = d.V3(0x40 + i * 16);
 
+  // What riders ride on: the same curve, where the game lets them (TerrainCallback::intersectpatch).
+  const u32 surface = static_cast<u16>(d.I16(0x8)), use = static_cast<u16>(d.I16(0xA));
+  if ((use & 1) != 0) {
+    online::GroundPatch ground{.resets = (use & 2) != 0, .landing = (use & 8) != 0, .boosts = (use & 0x10) != 0, .lip = (use & 0x20) != 0};
+    for (size_t i = 0; i < 16; ++i) ground.c[i] = rows[i] * kMetres;
+    // The kinds are the game's own list (eSurfaceType), which the online engine's follows; anything else is snow.
+    if (surface < static_cast<u32>(online::GroundKind::Count)) ground.kind = static_cast<online::GroundKind>(surface);
+    course.ground.push_back(ground);
+  }
+
   CourseMesh& mesh = course.world;
   const u32 first = static_cast<u32>(mesh.vertices.size());
   const u32 firstIndex = static_cast<u32>(mesh.indices.size());
@@ -1151,6 +1161,9 @@ public:
     EffectTextures effects(filesDir_);
     Build(resources, false, effects, out);
     Build(sky, true, effects, out);
+    if (code.substr(1).starts_with("HP")) {  // cRider::isOnHalfPipeCourse
+      for (online::GroundPatch& patch : out.ground) patch.halfpipe = true;
+    }
 
     // The course's own section has the start and the painted areas; the stretches beside it have theirs.
     for (const WorldResource& r : resources) {
