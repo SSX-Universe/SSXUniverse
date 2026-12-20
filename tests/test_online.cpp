@@ -8,6 +8,7 @@
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/common/ea_big.h"
+#include "ssx/online/records.h"
 #include "ssx/online/ssx3/content.h"
 #include "ssx/online/ssx3/style.h"
 #include "ssx/online/content.h"
@@ -2374,4 +2375,28 @@ SSX_TEST(Ssx3RidersAreReadAndRide) {
     const auto odd = online::ssx3::MakeOnlineStyle()->NewRider(ground, kNoRoute, character.moves, {5, 5, 0}, {1, 0, 0});
     for (int i = 0; i < 30; ++i) odd->Step(Hold{.x = 1.0f});
   }
+}
+
+// The best runs: ten of each course and kind, in order, and a damaged file loses only the lines it can't read.
+SSX_TEST(OnlineKeepsBestRuns) {
+  using ssx::online::BestRun;
+  using ssx::online::EventKind;
+  using ssx::online::Records;
+  Records records;
+  CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::Race, 62.5, 0}) == 0u);
+  CHECK(records.Add({"g/course/a", "g/rider/y", EventKind::Race, 61.0, 0}) == 0u);
+  CHECK(records.Add({"g/course/b", "g/rider/y", EventKind::Race, 90.0, 0}) == 0u);
+  CHECK(records.Add({"g/course/a", "g/rider/y", EventKind::Slopestyle, 80.0, 4000}) == 0u);
+  CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::Slopestyle, 85.0, 9000}) == 0u);
+  CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::Race, 70.0, 0}) == 2u);
+  for (int i = 0; i < 12; ++i) records.Add({"g/course/a", "g/rider/z", EventKind::Race, 65.0 + i * 0.1, 0});
+  const auto race = records.Best("g/course/a", EventKind::Race);
+  CHECK(race.size() == Records::kKept && race[0].time == 61.0 && race[1].time == 62.5 && race.back().time < 70.0);
+  CHECK(!records.Add({"g/course/a", "g/rider/x", EventKind::Race, 80.0, 0}));
+  CHECK(records.Best("g/course/a", EventKind::Slopestyle)[0].points == 9000);
+  CHECK(!records.Add({"bad id", "g/rider/x", EventKind::Race, 1.0, 0}) && !records.Add({"g/course/a", "g/rider/x", EventKind::Race, -1.0, 0}));
+
+  Records again;
+  again.Read(records.Write() + "nonsense\ng/course/c Race g/rider/x notanumber 0\ng/course/c Downhill g/rider/x 100 0\n\xff\xfe\n");
+  CHECK(again.All() == records.All());
 }

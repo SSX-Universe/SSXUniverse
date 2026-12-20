@@ -430,6 +430,12 @@ void OnlineView::Ride(float dt) {
         bestNow_ = best_ > 0.0 && race_->Time() < best_;
         if (bestNow_ || best_ == 0.0) best_ = race_->Time();
         log::Info("SSX Online: finished in {} with {} points", TimeText(race_->Time()), now.points);
+        if (records_ && !characterId_.empty()) {
+          if (const auto place = records_->Add({courseId_, characterId_, rules_.kind, race_->Time(), now.points})) {
+            log::Info("SSX Online: your {} best on this course", *place + 1);
+            if (!records_->Save()) log::Warn("SSX Online: the best runs can't be saved");
+          }
+        }
         if (party_) party_->Finish(race_->Time(), now.points);
       }
     }
@@ -524,6 +530,7 @@ OnlineView::State OnlineView::Update(float dt) {
       log::Error("SSX Online: {}", error_);
     }
     courseName_ = course_.name, myName_ = character_.name;
+    if (hasCharacter_) characterId_ = character_.id;  // whom the event's game had for none
     course_ = {};  // the graphics card has it now
     character_ = {};
     otherCharacters_.clear();
@@ -571,6 +578,12 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
     DrawRace(canvas, theme, size);
   }
   if (racing && !others_.empty() && !AtResults() && race_->Phase() == online::RidePhase::Finished) DrawStandings(canvas, theme, size);
+}
+
+void OnlineView::SetRecords(online::Records* records) {
+  records_ = records;
+  if (!records_ || rules_.kind != online::EventKind::Race) return;
+  for (const online::BestRun& run : records_->Best(courseId_, rules_.kind)) best_ = best_ > 0.0 ? std::min(best_, run.time) : run.time;
 }
 
 bool OnlineView::NextRound() {

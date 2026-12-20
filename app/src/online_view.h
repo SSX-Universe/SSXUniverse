@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/core/math.h"
+#include "ssx/online/records.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/free_camera.h"
@@ -53,6 +54,8 @@ public:
   bool Waiting() const { return waiting_; }
   // The party's next race. False if it isn't on this course with these people, which takes a new view.
   bool NextRound();
+  // Where this player's finishes are kept, and the best time so far comes from. It must outlive the view.
+  void SetRecords(online::Records* records);
   const std::string& Error() const { return error_; }  // Failed
   bool LeaveRequested() const { return leave_; }  // only while it loads: after that the menu leaves
   bool TakeMenuRequest() { return std::exchange(menu_, false); }
@@ -179,7 +182,8 @@ private:
   std::unique_ptr<online::Race> race_;        // none on a course without a route
   std::unique_ptr<online::RouteFollower> line_;  // for a script that steers along the course
   online::Vec3 followedFrom_;                    // where it was a while ago, to see that it is stuck
-  double best_ = 0.0;                         // the best time since the event began, in seconds; 0 for none
+  double best_ = 0.0;                         // the best time on the course, in seconds; 0 for none
+  online::Records* records_ = nullptr;
   bool bestNow_ = false;                      // and whether this race beat an earlier one
   bool counted_ = false;                      // it began with a countdown
   bool again_ = false;                        // asked to race again

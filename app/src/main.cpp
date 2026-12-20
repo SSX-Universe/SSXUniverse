@@ -10,6 +10,7 @@
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/games/ssx3/module.h"
+#include "ssx/online/records.h"
 #include "ssx/online/ssx3/content.h"
 #include "ssx/online/ssx3/style.h"
 #include "ssx/games/ssx3/options.h"
@@ -604,6 +605,27 @@ int Run(Options opt) {
                             opt.noSave ? std::string() : settingsPath, &installer);
   std::vector<launcher::GameOptionList> gameOptionLists;  // what each game module offers on Settings > Games
   std::map<std::string, std::vector<std::string>> onlineRiders;  // by game: the content ids of whom a computer can ride as
+  std::map<std::string, std::string> characterNames;              // by content id
+  // This player's best runs in SSX Online, with the saves (--saves keeps a test run's apart).
+  online::Records records;
+  records.Load(platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath, "online"), "records.txt"));
+  u32 recordsShown = ~u32{0};
+  const auto showRecords = [&] {
+    if (records.Changes() == recordsShown) return;
+    recordsShown = records.Changes();
+    std::vector<launcher::LauncherApp::Leaderboard> boards;
+    for (const online::BestRun& run : records.All()) {
+      if (boards.empty() || boards.back().courseId != run.courseId || boards.back().type != static_cast<launcher::EventType>(run.kind)) {
+        boards.push_back({run.courseId, static_cast<launcher::EventType>(run.kind), {}});
+      }
+      const i64 hundredths = static_cast<i64>(run.time * 100.0);
+      const auto name = characterNames.find(run.characterId);
+      boards.back().lines.push_back(std::format("{}.  {}{}:{:02}.{:02}  {}", boards.back().lines.size() + 1,
+                                                run.kind == online::EventKind::Slopestyle ? std::format("{} points  ", run.points) : std::string(),
+                                                hundredths / 6000, hundredths / 100 % 60, hundredths % 100, name != characterNames.end() ? name->second : run.characterId));
+    }
+    app.SetLeaderboards(std::move(boards));
+  };
   // What each game module offers for events (until the host API carries this).
   {
     launcher::GameEventLists ssx3{"ssx3", {}, {}};
@@ -619,7 +641,7 @@ int Run(Options opt) {
     }
     for (const launcher::GameEventLists* lists : {&ssx3}) {
       for (const launcher::LobbyCharacter& c : lists->characters) {
-        if (!c.contentId.empty()) onlineRiders[lists->gameId].push_back(c.contentId);
+        if (!c.contentId.empty()) onlineRiders[lists->gameId].push_back(c.contentId), characterNames[c.contentId] = c.name;
       }
     }
     for (launcher::GameEventLists* lists : {&ssx3}) {
@@ -630,6 +652,7 @@ int Run(Options opt) {
       }
     }
     app.SetEventLists({std::move(ssx3)});
+    showRecords();
 
     launcher::GameOptionList ssx3Options{"ssx3", {}};
     for (const games::ssx3::Option& o : games::ssx3::Options()) {
@@ -834,6 +857,7 @@ int Run(Options opt) {
     std::shuffle(choice.begin(), choice.end(), chance);
     for (int i = 0; i < opponents && !choice.empty(); ++i) computers.push_back(choice[static_cast<size_t>(i) % choice.size()]);
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId, characterId, outfitOf(characterId), std::move(computers), party, std::move(rules));
+    onlineView->SetRecords(&records);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
     if (!opt.onlineSound.empty()) onlineView->RecordSound(opt.onlineSound);
@@ -1176,6 +1200,7 @@ int Run(Options opt) {
         }
       }
       const app::OnlineView::State state = onlineView->Update(dt);
+      showRecords();
       const bool lobbyChosen = onlineView->TakeLobbyRequest(), quitChosen = onlineView->TakeQuitRequest();
       toggleMenu = onlineView->TakeMenuRequest() || toggleMenu;
       if (toggleMenu && state == app::OnlineView::State::Showing) setMenu(!menuOpen);

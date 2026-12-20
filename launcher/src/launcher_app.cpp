@@ -663,10 +663,16 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
             result.characterId = lobby_.CharacterContentId(0);
           }
           break;
-        case LobbyAction::Leaderboard:
-          OpenMessage("Leaderboards are coming", {"They arrive with SSX Online's services (ROADMAP Phase 9)."},
+        case LobbyAction::Leaderboard: {
+          // Everybody's arrive with SSX Online's services (ROADMAP Phase 9); until then, this machine's.
+          std::vector<std::string> lines = {"No finished runs here yet."};
+          for (const Leaderboard& b : leaderboards_) {
+            if (b.courseId == lobby_.MapContentId() && b.type == lobby_.Settings().type && !b.lines.empty()) lines = b.lines;
+          }
+          OpenMessage(std::format("Your best: {}, {}", lobby_.MapName(), EventTypeName(lobby_.Settings().type)), std::move(lines),
                       EventLobbyScreen::ItemId(EventLobbyScreen::Item::Leaderboard));
           break;
+        }
         case LobbyAction::None: break;
       }
     } else if (screen_ == Screen::Join) {

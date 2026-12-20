@@ -98,6 +98,13 @@ public:
   void OpenOnlinePlay();  // its first screen
   // Maps and characters the game modules supply for events; others get stand-ins.
   void SetEventLists(std::vector<GameEventLists> lists);
+  // This machine's best runs, as the lobby's Leaderboard shows them: for a map (by content id) and kind of event, best first.
+  struct Leaderboard {
+    std::string courseId;
+    EventType type = EventType::Race;
+    std::vector<std::string> lines;
+  };
+  void SetLeaderboards(std::vector<Leaderboard> boards) { leaderboards_ = std::move(boards); }
   // Each game's own options for the Settings > Games page, from the game modules.
   void SetGameOptions(std::vector<GameOptionList> lists) { settingsScreen_.SetGameOptions(std::move(lists)); }
   LauncherScreen& Main() { return main_; }
@@ -172,6 +179,7 @@ private:
   PartyView party_;
   bool leaveParty_ = false;  // reported as AppAction::LeaveParty at the end of Update
   std::vector<GameEventLists> eventLists_;
+  std::vector<Leaderboard> leaderboards_;
   Settings settings_;
   Settings saved_;
   std::string settingsPath_;

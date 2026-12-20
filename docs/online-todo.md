@@ -28,7 +28,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided. |
 | Sparks from rails and snow on the camera | open | What grinding and hard landings do in the game besides the snow spray. |
 | Reflections on riders | open | The shine on boards and goggles, are left out. |
-| Keeping best times | open | They last until you leave the event. The lobby's Leaderboard entry needs them saved. |
 | Two players on one screen | open | The lobby lets a second one join; riding is for one so far. |
 
 ### Menus
@@ -63,6 +62,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Keeping best times | Your ten best runs on each map, for Race (by time) and Slopestyle (by points), are saved with the saves (`online/records.txt`) and shown by the lobby's Leaderboard for the map and event chosen. The best time on the finish screen is the saved one. Everybody's leaderboards wait for SSX Online's services. |
 | Hearing the others | Every other rider goes through SSX 3's own sound code as the game's riders who aren't its local human: their board on the snow, landings, wipeouts and grunts, only near the camera. Computer riders say all they did; of players on another machine only lifting off and landing are made out from how they move (no wipeout or grunt sounds for them yet, and their snow is always packed snow). |
 | Computer riders in a party | The host chooses how many (Opponents in Event settings, with how well they ride) and rides them; the others get them like players, from the host only, and can bump into them. They are the course's game's characters, picked by chance. Seen in a party of two with two of them. |
 | Spectating after the finish | Four seconds after your finish the camera goes by itself to a rider still on the course (the game's own camera, as its replays follow others), on to the next once they are through; Left and Right switch between them. SSX 3's results come up once nobody is riding. Seen against computer riders and another player in a party. |
