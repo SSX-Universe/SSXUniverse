@@ -65,6 +65,8 @@ public:
   void FillRectGradientH(const Rect& r, Color left, Color right);
   void FillCircle(Vec2 center, float radius, Color c);
   void StrokeCircle(Vec2 center, float radius, Color c, float thickness);
+  // With a colour at each corner. Its edges are not smoothed, so that several of them make a shape without seams.
+  void FillTriangle(const Vec2 (&corners)[3], const Color (&colours)[3]);
   // Capsule with round caps.
   void DrawLine(Vec2 a, Vec2 b, float thickness, Color c);
   // `angle` in radians; the rect's width runs along the rotated x axis.

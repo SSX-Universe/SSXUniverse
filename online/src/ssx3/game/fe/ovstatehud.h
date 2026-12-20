@@ -148,8 +148,6 @@ enum eHUDDef {
 // The single player heads-up display (PSP and July 17 name). Only what decompiled code uses is declared.
 class cOVStateHUD1P : public cUIState {
 public:
-    static void* operator new(size_t size) { return cZeroed::operator new(size); }
-    static void operator delete(void* p) { cZeroed::operator delete(p); }
 
     // How renderUberChar draws a letter of UBER (PSP names).
     enum eUberCharState {

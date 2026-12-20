@@ -267,7 +267,8 @@ public:
     }
     std::vector<u8> effects;
     (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/TEXTURES/PARTICLE.SSH"), effects);
-    return MakeHud({files[0], files[1], files[2], files[3], files[4], effects}, error);
+    const Words words(filesDir_);
+    return MakeHud({files[0], files[1], files[2], files[3], files[4], &words, effects}, error);
   }
 
   bool Do(std::string_view what, online::RideInput& in) const override {

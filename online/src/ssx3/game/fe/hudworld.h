@@ -7,142 +7,15 @@
 #include "outside.h"
 
 #include "ai/ridermetrix.h"
+#include "fe/hudgraphics.h"
 #include "fe/radarriderinfo.h"
 #include "fe/textpictline.h"
+#include "ui/uiengine.h"
+#include "ui/uistate.h"
 
 #include <vector>
 
 namespace ssx::online::ssx3::game {
-
-class cFont;
-
-// 16-bit strings (ustr.h)
-using ::strcpy;
-static inline unsigned short* strcpy(unsigned short* dest, const unsigned short* source)
-{
-    for (unsigned short* d = dest; (*d = *source) != 0; d++, source++) {
-    }
-    return dest;
-}
-static inline unsigned short* strcpy(unsigned short* dest, const char* source)
-{
-    for (unsigned short* d = dest; (*d = static_cast<unsigned char>(*source)) != 0; d++, source++) {
-    }
-    return dest;
-}
-
-// (util/menu.h)
-struct tRect {
-    tRect() {}
-    tRect(float x, float y, float w, float h) : X(x), Y(y), W(w), H(h) {}
-    float X, Y, W, H;
-};
-
-// (bx/bxvertex.h)
-struct tBxVertex {
-    float u, v, one, pad;
-    unsigned int r, g, b, a;
-    t4Vector p;
-};
-
-// A picture: a part of a sheet (ui/uiengine.h).
-class cTextureElement {
-public:
-    cTextureElement() : mSourceShape(-1), mWidth(1.0f), mHeight(1.0f), mTop(0.0f), mLeft(0.0f), mRight(1.0f), mBottom(1.0f), mHashID(0) {}
-    int mSourceShape;
-    float mWidth, mHeight;
-    float mTop, mLeft, mRight, mBottom;
-    unsigned int mHashID;
-    bool Used = false; // whether anything looked for it
-};
-
-// Of the drawing only the layer and the picture matter here: the engine draws everything as the HUD wants it.
-struct sDrawState {
-    int getDrawLayer() const { return Layer; }
-    void setDrawLayer(int layer) { Layer = layer; }
-    void depthTestMode(int) {}
-    void alphaTestMode(int) {}
-    void alphaTestRef(int) {}
-    void blendMode(int) {}
-    struct {
-        int m_texid[1] = { -1 };
-    } m_textureState;
-    int Layer = 0;
-    static const sDrawState s_defaultDrawState;
-};
-inline const sDrawState sDrawState::s_defaultDrawState;
-
-struct tHUDQuad {
-    int Texture; // -1 for none
-    float X, Y, W, H;
-    float U0, V0, U1, V1;
-    tARGB Colour;
-    int Layer;
-};
-
-class cGraphicsMan {
-public:
-    static constexpr int kNothing = -2; // a texture that isn't there: nothing is drawn
-
-    sDrawState* CurrentDrawState() { return m_pCurrentDrawState; }
-    void PushDrawState() { Kept.push_back(State); }
-    void PopDrawState()
-    {
-        State = Kept.back();
-        Kept.pop_back();
-    }
-    void PushView() {}
-    void PopView() {}
-    void SetView(const t4Matrix&) {}
-    void SetDrawLayer(int layer) { State.Layer = layer; }
-    void SetTexture(int texture, int) { State.m_textureState.m_texid[0] = texture; }
-    void SetViewportOrthographic(float x, float, float, float, float, float, bool, bool) { Shift = -x; }
-    void DrawMenuStrip(int numVertices, const tBxVertex* vertices, int); // every four of them a rectangle
-    void DrawString3D(const cFont& font, float x, float y, const char* text, float scaleX, float scaleY, float scaleU, float scaleV,
-                      const tARGB& colour, float z);
-    void DrawString3D(const cFont& font, float x, float y, const unsigned short* text, float scaleX, float scaleY, float scaleU, float scaleV,
-                      const tARGB& colour, float z);
-    void Add(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, const tARGB& colour);
-
-    sDrawState State;
-    sDrawState* const m_pCurrentDrawState = &State;
-    std::vector<sDrawState> Kept;
-    float Shift = 0.0f;
-    std::vector<tHUDQuad> Quads;
-};
-
-// The pictures and writing of the overlays (ui/uiengine.h).
-class cUIEngine {
-public:
-    struct tTextureBank {
-        std::vector<cTextureElement> Elements;
-        bool Missing = false; // whether something was looked for that isn't there
-        cTextureElement Nothing;
-        cTextureElement* getElementByHashname(unsigned int hash)
-        {
-            for (cTextureElement& e : Elements) {
-                if (e.mHashID == hash) {
-                    e.Used = true;
-                    return &e;
-                }
-            }
-            Missing = true;
-            return &Nothing;
-        }
-    } mTextureBank;
-    cTextureElement* getElement(unsigned int hash) { return mTextureBank.getElementByHashname(hash); }
-};
-
-class cUIState {
-public:
-    cUIState(cUIEngine* engine) : mpEngine(engine) {}
-    virtual ~cUIState() {}
-    virtual int handleEvent(int, void*) { return 0; }
-    virtual void onCreateScreen() {}
-    virtual void onUpdate() {}
-    virtual void onRender2D() {}
-    cUIEngine* mpEngine;
-};
 
 // The rider as the display sees them: what it reads of a cRider and its cRiderMetrix, as a picture of the moment.
 class cHUDMetrix {
@@ -207,6 +80,23 @@ struct tHUDSong {
 
 struct tHUDLayout; // fe/ovstatehud.h
 
+// How everybody did, for the screens after the finish (fe/ovstateeventresults.h).
+struct tHUDResults {
+    struct tRow {
+        int Rank = 1;
+        unsigned short Name[64] = {};
+        int TimeMs = -1;                // below zero without one
+        bool Me = false, Here = true;   // and whether they are still in the race
+    } Rows[6];
+    int NumRows = 0;
+    unsigned short Track[96] = {};
+    unsigned short Status[200] = {};    // what is to be waited for; empty for nothing
+    int MyPlace = 1, MyTimeMs = 0;
+    bool NewRecord = false, Party = false, AllDone = false;
+    bool OffersAgain = false, CanAgain = false; // whether this player decides to race again, and can now
+    bool operator==(const tHUDResults& other) const;
+};
+
 struct cHUDWorld {
     cUIEngine UI;
     cFont* FEFont = 0;
@@ -225,11 +115,59 @@ struct cHUDWorld {
     tRadarMarker RadarMarkers[2] = { { 0, 0.0f }, { 2, 0.0f } };
     int TrackerShown = 0;
     tHUDPictureDB TextPictDB[10];
+    tHUDResults Results;
+    int Chosen = 0;              // what was picked of kOverlayOptionLabelNames; 0 for nothing
+    std::vector<int> MenuSounds; // to be heard (eMenuSoundType)
 };
 extern cHUDWorld* HUDWorld; // whose turn it is
 
 // The port's ps2/ui.h and ps2/cheats.h
 static inline float port_ui_margin() { return HUDWorld->Margin; }
+enum ePortUIAnchor {
+    kPortUIAnchorNone = 0,
+    kPortUIAnchorLeft = 1,    // moves out to the picture's left edge
+    kPortUIAnchorRight = 2,   // and to the right edge
+    kPortUIAnchorStretch = 3, // vector shapes: the left half's corners go left and the right half's right; icons: both sides
+    kPortUIAnchorSpread = 4,  // moves as if the screen were as wide as the picture, keeping its size
+    kPortUIAnchorEdges = 5,   // vector shapes: corners past a side of the screen go to that side of the picture
+    kPortUIAnchorInside = 6,  // stays, and isn't drawn while beside the screen: the game parks it there to hide it
+};
+
+static inline int portUIAnchorOfFlags(int baseFlags) { return (baseFlags >> 10) & 7; }
+
+// How far an element at x (on the screen) moves when drawn.
+static inline float portUIAnchorOffset(int anchor, float x)
+{
+    switch (anchor) {
+    case kPortUIAnchorLeft:
+        return -port_ui_margin();
+    case kPortUIAnchorRight:
+        return port_ui_margin();
+    case kPortUIAnchorSpread:
+        return (x - 320.0f) * port_ui_margin() / 320.0f;
+    default:
+        return 0.0f;
+    }
+}
+
+// Whether an element from x to x + width is parked beside the screen.
+static inline bool portUIAnchorHides(int anchor, float x, float width)
+{
+    return anchor == kPortUIAnchorInside && (x >= 640.0f || x + width <= 0.0f);
+}
+
+// How far a shape's corner at x moves.
+static inline float portUICornerOffset(int anchor, float x)
+{
+    if (anchor == kPortUIAnchorStretch) {
+        return x < 320.0f ? -port_ui_margin() : port_ui_margin();
+    }
+    if (anchor == kPortUIAnchorEdges) {
+        return x <= 4.0f ? -port_ui_margin() : x >= 636.0f ? port_ui_margin() : 0.0f;
+    }
+    return 0.0f;
+}
+
 static inline bool port_time_milliseconds() { return false; }
 void port_time_text(int ms, char* text, size_t size);
 

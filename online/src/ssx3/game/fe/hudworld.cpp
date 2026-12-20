@@ -37,6 +37,45 @@ void cGraphicsMan::DrawMenuStrip(int numVertices, const tBxVertex* v, int)
     }
 }
 
+// Filled without a texture, where 255 is all there is of a colour.
+void cGraphicsMan::RenderIndexedTriList(int numTriangles, int numVertices, const unsigned char* triangles, const t3Vector* positions,
+                                        const t2Vector*, const tARGB* colours, const t3Vector& offset)
+{
+    for (int i = 0; i < numTriangles; i++) {
+        tHUDQuad q = { -1, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, tARGB(1.0f, 1.0f, 1.0f, 1.0f), State.Layer, tHUDQuad::kTriangle };
+        bool seen = false;
+        for (int k = 0; k < 3; k++) {
+            int index = triangles[i * 3 + k];
+            if (index >= numVertices) {
+                return;
+            }
+            const tARGB& c = colours[index];
+            q.Points[k] = t2Vector(positions[index].x + offset.x + Shift, positions[index].y + offset.y);
+            q.Colours[k] = tARGB(c.A / 255.0f, c.R / 255.0f, c.G / 255.0f, c.B / 255.0f);
+            seen |= c.A > 0.0f;
+        }
+        if (seen) {
+            Quads.push_back(q);
+        }
+    }
+}
+
+// Lines get half of a colour, as if for a texture; their colour runs from end to end.
+void cGraphicsMan::RenderLineStrip(int numVertices, const tBxVertex* v, int)
+{
+    for (int i = 0; i + 1 < numVertices; i++) {
+        tHUDQuad q = { -1, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, tARGB(1.0f, 1.0f, 1.0f, 1.0f), State.Layer, tHUDQuad::kLine };
+        for (int k = 0; k < 2; k++) {
+            q.Points[k] = t2Vector(v[i + k].p.x + Shift, v[i + k].p.y);
+            q.Colours[k] = tARGB(static_cast<int>(v[i + k].a) / 128.0f, static_cast<int>(v[i + k].r) / 255.0f, static_cast<int>(v[i + k].g) / 255.0f,
+                                 static_cast<int>(v[i + k].b) / 255.0f);
+        }
+        if (v[i].a > 0 || v[i + 1].a > 0) {
+            Quads.push_back(q);
+        }
+    }
+}
+
 template <class T>
 static void drawString(cGraphicsMan& graphics, const cFont& font, float x, float y, const T* text, float scaleX, float scaleY,
                        float scaleU, float scaleV, const tARGB& colour)
@@ -65,6 +104,19 @@ void cGraphicsMan::DrawString3D(const cFont& font, float x, float y, const unsig
                                 float scaleV, const tARGB& colour, float)
 {
     drawString(*this, font, x, y, text, scaleX, scaleY, scaleU, scaleV, colour);
+}
+
+bool tHUDResults::operator==(const tHUDResults& o) const
+{
+    for (int i = 0; i < 6; i++) {
+        const tRow &a = Rows[i], &b = o.Rows[i];
+        if (a.Rank != b.Rank || a.TimeMs != b.TimeMs || a.Me != b.Me || a.Here != b.Here || memcmp(a.Name, b.Name, sizeof(a.Name)) != 0) {
+            return false;
+        }
+    }
+    return NumRows == o.NumRows && MyPlace == o.MyPlace && MyTimeMs == o.MyTimeMs && NewRecord == o.NewRecord && Party == o.Party &&
+           AllDone == o.AllDone && OffersAgain == o.OffersAgain && CanAgain == o.CanAgain && memcmp(Track, o.Track, sizeof(Track)) == 0 &&
+           memcmp(Status, o.Status, sizeof(Status)) == 0;
 }
 
 void port_time_text(int ms, char* text, size_t size)

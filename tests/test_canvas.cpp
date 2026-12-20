@@ -46,6 +46,13 @@ SSX_TEST(CanvasFillRectEmitsOneQuad) {
   CHECK_EQ(f.canvas->DrawCommandCount(), 1u);
 }
 
+SSX_TEST(CanvasFillsTriangles) {
+  Fixture f;
+  f.canvas->FillTriangle({{0, 0}, {10, 0}, {0, 10}}, {Color(1, 0, 0, 1), Color(0, 1, 0, 1), Color(0, 0, 1, 1)});
+  CHECK_EQ(f.canvas->VertexCount(), 3u);
+  CHECK_EQ(f.canvas->IndexCount(), 3u);
+}
+
 SSX_TEST(CanvasSkipsInvisibleShapes) {
   Fixture f;
   f.canvas->FillRect(Rect(0, 0, 0, 10), Color(1, 1, 1, 1));

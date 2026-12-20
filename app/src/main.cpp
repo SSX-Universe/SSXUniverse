@@ -1161,6 +1161,7 @@ int Run(Options opt) {
         }
       }
       const app::OnlineView::State state = onlineView->Update(dt);
+      const bool quitChosen = onlineView->TakeQuitRequest();
       toggleMenu = onlineView->TakeMenuRequest() || toggleMenu;
       if (toggleMenu && state == app::OnlineView::State::Showing) setMenu(!menuOpen);
       if (state == app::OnlineView::State::Failed || onlineView->LeaveRequested()) {
@@ -1224,7 +1225,7 @@ int Run(Options opt) {
       else if (menuAction == launcher::GameMenuAction::Restart) {
         setMenu(false);
         onlineView->Restart();
-      } else if (menuAction == launcher::GameMenuAction::Quit) {
+      } else if (menuAction == launcher::GameMenuAction::Quit || quitChosen) {
         app.SaveIfChanged();
         window->SetTextInput(false);
         menuOpen = false;

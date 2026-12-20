@@ -112,6 +112,14 @@ void OnlineView::OnEvent(const platform::Event& e) {
       if (e.type == EventType::KeyDown && e.key == platform::Key::Escape) menu();
       if (e.type == EventType::KeyDown && e.key == platform::Key::C) flying_ = !flying_;
       if (e.type == EventType::KeyDown && e.key == platform::Key::Enter) again_ = true;
+      if (e.type == EventType::KeyDown) {
+        using platform::Key;
+        if (e.key == Key::Up || e.key == Key::W) Press(online::HudKey::Up);
+        else if (e.key == Key::Down || e.key == Key::S) Press(online::HudKey::Down);
+        else if (e.key == Key::Left) Press(online::HudKey::Left);
+        else if (e.key == Key::Right) Press(online::HudKey::Right);
+        else if (e.key == Key::Enter || e.key == Key::Space) Press(online::HudKey::Accept);
+      }
       break;
     case EventType::GamepadDisconnected:
       std::erase_if(pads_, [&](const Pad& p) { return p.id == e.gamepadId; });
@@ -119,7 +127,14 @@ void OnlineView::OnEvent(const platform::Event& e) {
     case EventType::GamepadAxisMotion:
       switch (e.gamepadAxis) {
         case platform::GamepadAxis::LeftX: FindPad(e.gamepadId).axes[0] = e.axisValue; break;
-        case platform::GamepadAxis::LeftY: FindPad(e.gamepadId).axes[1] = e.axisValue; break;
+        case platform::GamepadAxis::LeftY: {
+          Pad& pad = FindPad(e.gamepadId);
+          pad.axes[1] = e.axisValue;
+          const int leans = std::abs(e.axisValue) < (pad.leans ? 0.35f : 0.6f) ? 0 : e.axisValue < 0.0f ? -1 : 1;
+          if (leans != pad.leans && leans != 0) Press(leans < 0 ? online::HudKey::Up : online::HudKey::Down);
+          pad.leans = leans;
+          break;
+        }
         case platform::GamepadAxis::RightX: FindPad(e.gamepadId).axes[2] = e.axisValue; break;
         case platform::GamepadAxis::RightY: FindPad(e.gamepadId).axes[3] = e.axisValue; break;
         case platform::GamepadAxis::LeftTrigger: FindPad(e.gamepadId).axes[4] = e.axisValue; break;
@@ -133,6 +148,16 @@ void OnlineView::OnEvent(const platform::Event& e) {
       if (const size_t button = static_cast<size_t>(e.gamepadButton); button < std::size(FindPad(e.gamepadId).down)) FindPad(e.gamepadId).down[button] = down;
       if (down && e.gamepadButton == GamepadButton::Start) menu();
       if (down && e.gamepadButton == GamepadButton::South) again_ = true;
+      if (down) {
+        switch (e.gamepadButton) {
+          case GamepadButton::DPadUp: Press(online::HudKey::Up); break;
+          case GamepadButton::DPadDown: Press(online::HudKey::Down); break;
+          case GamepadButton::DPadLeft: Press(online::HudKey::Left); break;
+          case GamepadButton::DPadRight: Press(online::HudKey::Right); break;
+          case GamepadButton::South: Press(online::HudKey::Accept); break;
+          default: break;
+        }
+      }
       break;
     }
     case EventType::MouseButtonDown:
@@ -194,7 +219,7 @@ online::RideInput OnlineView::ReadRiding() const {
       else if (h.what == "right") in.left.x += 1.0f;
       else if (h.what == "up") in.left.y += 1.0f;
       else if (h.what == "down") in.left.y -= 1.0f;
-      else if (h.what != "follow" && h.what != "race" && h.what != "fast" && h.what != "again" && !style_->Do(h.what, in) && steps_ == h.from) log::Warn("SSX Online: nothing in this game is called {}", h.what);
+      else if (h.what != "follow" && h.what != "race" && h.what != "fast" && h.what != "again" && !h.what.starts_with("menu-") && !style_->Do(h.what, in) && steps_ == h.from) log::Warn("SSX Online: nothing in this game is called {}", h.what);
     }
     if (Scripted("follow") && line_) {
       const online::RiderState& me = Me();
@@ -383,14 +408,22 @@ void OnlineView::Ride(float dt) {
     if (race_) {
       race_->Step(now.board.offset, now.velocity);
       if (phase == online::RidePhase::Riding && race_->Phase() == online::RidePhase::Finished) {
-        bestNow_ = best_ == 0.0 || race_->Time() < best_;
-        if (bestNow_) best_ = race_->Time();
+        bestNow_ = best_ > 0.0 && race_->Time() < best_;
+        if (bestNow_ || best_ == 0.0) best_ = race_->Time();
         log::Info("SSX Online: finished in {}", TimeText(race_->Time()));
         if (party_) party_->Finish(race_->Time());
       }
     }
     Sound(now, race_ ? race_->Phase() : phase);
-    if (hud_ && race_) hud_->Step(Told(now));
+    if (hud_ && race_) {
+      for (const auto& [word, key] : {std::pair{"menu-up", online::HudKey::Up}, {"menu-down", online::HudKey::Down}, {"menu-accept", online::HudKey::Accept}}) {
+        if (Scripted(word)) Press(key);
+      }
+      hud_->Step(Told(now));
+      hudSounds_.clear();
+      hud_->TakeSounds(hudSounds_);
+      if (sounds_) std::for_each(hudSounds_.begin(), hudSounds_.end(), [&](i32 sound) { sounds_->Play(sound, stage_); });
+    }
     if (party_) party_->SendRider(now, RaceClock() + step, race_ ? race_->Left() : 0.0f);
     if (steps_ % 240 == 0) followedFrom_ = now.board.offset;
     if (!script_.empty()) line_->Step(now.board.offset, now.velocity, steps_ % 60 == 0);
@@ -456,6 +489,7 @@ OnlineView::State OnlineView::Update(float dt) {
       if (error_.empty()) error_ = "The course can't be drawn.";
       log::Error("SSX Online: {}", error_);
     }
+    courseName_ = course_.name, myName_ = character_.name;
     course_ = {};  // the graphics card has it now
     character_ = {};
     otherCharacters_.clear();
@@ -468,12 +502,16 @@ OnlineView::State OnlineView::Update(float dt) {
   }
   if (state_ == State::Showing && (!paused_ || party_)) {
     if (!riders_) flying_ = true;
-    if (Scripted("again")) again_ = true;
-    if (again_ && !paused_ && race_ && race_->Phase() == online::RidePhase::Finished && race_->Clock() - race_->Time() > 1.0) {
-      if (!party_) StartRace();
-      else if (party_->CanStart() && party_->AllDone()) party_->Start();
-    }
+    if (again_ && !paused_ && !AtResults() && race_ && race_->Phase() == online::RidePhase::Finished && race_->Clock() - race_->Time() > 1.0) RaceAgain();
+    else if (Scripted("again") && race_ && race_->Phase() == online::RidePhase::Finished) RaceAgain();
     again_ = false;
+    if (hud_) {
+      switch (hud_->TakeChoice()) {
+        case online::HudChoice::None: break;
+        case online::HudChoice::Again: RaceAgain(); break;
+        case online::HudChoice::Leave: (party_ ? menu_ : quit_) = true; break;  // the others wait for who leaves, so ask them first
+      }
+    }
     if (riders_) Ride(dt);
     if (flying_) {
       camera_.Update(ReadInput(), dt);
@@ -491,12 +529,12 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
   DrawNames(canvas, theme, size);
   if (racing && hud_) {
     std::vector<std::string> lines;
-    if (race_->Phase() == online::RidePhase::Finished) lines = {WhatNow()};
+    if (race_->Phase() == online::RidePhase::Finished && !hud_->ShowsResults()) lines = {WhatNow()};
     DrawHud(canvas, size, std::move(lines));
   } else if (racing) {
     DrawRace(canvas, theme, size);
   }
-  if (racing && !others_.empty() && race_->Phase() == online::RidePhase::Finished) DrawStandings(canvas, theme, size);
+  if (racing && !others_.empty() && !AtResults() && race_->Phase() == online::RidePhase::Finished) DrawStandings(canvas, theme, size);
 }
 
 bool OnlineView::NextRound() {
@@ -514,12 +552,22 @@ bool OnlineView::NextRound() {
   return true;
 }
 
+void OnlineView::RaceAgain() {
+  if (!party_) StartRace();
+  else if (party_->CanStart() && party_->AllDone()) party_->Start();
+}
+
+std::string OnlineView::WaitsFor() const {
+  if (party_ && !party_->AllDone()) return "The others are still riding";
+  if (party_ && !party_->IsHost()) return "Waiting for the host";
+  if (party_ && !party_->CanStart()) return "Somebody isn't ready";
+  return {};
+}
+
 std::string OnlineView::WhatNow() const {
   const bool pad = !pads_.empty();
   const std::string menu = pad ? "Start for the menu" : "Esc for the menu";
-  if (party_ && !party_->AllDone()) return "The others are still riding  \xC2\xB7  " + menu;
-  if (party_ && !party_->IsHost()) return "Waiting for the host  \xC2\xB7  " + menu;
-  if (party_ && !party_->CanStart()) return "Somebody isn't ready  \xC2\xB7  " + menu;
+  if (const std::string waits = WaitsFor(); !waits.empty()) return waits + "  \xC2\xB7  " + menu;
   return (pad ? "A to race again  \xC2\xB7  " : "Enter to race again  \xC2\xB7  ") + menu;
 }
 
@@ -612,6 +660,14 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
       else if (all[i].here) view.others.push_back(view.length - std::min(all[i].left, view.length));
     }
   }
+  view.course = courseName_;
+  if (view.phase == online::RidePhase::Finished) {
+    for (Placed& p : Standings()) view.standings.push_back({p.me && !party_ && !myName_.empty() ? myName_ : std::move(p.name), p.me, p.here, p.time});
+    view.party = party_ != nullptr;
+    view.status = WaitsFor();
+    view.offersAgain = !party_ || party_->IsHost();
+    view.canAgain = view.status.empty();
+  }
   if (sounds_ && musicHeard_) view.song = sounds_->Playing();
   return view;
 }
@@ -628,6 +684,13 @@ void OnlineView::DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::str
   hudQuads_.clear();
   hud_->Draw(view, hudQuads_);
   for (const online::HudQuad& q : hudQuads_) {
+    if (q.shape != online::HudQuad::Shape::Picture) {
+      Vec2 points[3];
+      for (size_t i = 0; i < 3; ++i) points[i] = Vec2(q.points[i].x * scale, top + q.points[i].y * scale);
+      if (q.shape == online::HudQuad::Shape::Triangle) canvas.FillTriangle(points, q.colours);
+      else canvas.DrawLine(points[0], points[1], scale, q.colours[0]);
+      continue;
+    }
     const Rect at(q.at.x * scale, top + q.at.y * scale, q.size.x * scale, q.size.y * scale);
     if (q.picture < 0) canvas.FillRect(at, q.colour);
     else if (static_cast<size_t>(q.picture) < hudImages_.size()) canvas.DrawImagePart(hudImages_[static_cast<size_t>(q.picture)], Rect(q.from.x, q.from.y, q.to.x - q.from.x, q.to.y - q.from.y), at, q.colour);

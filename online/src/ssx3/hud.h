@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/online/hud.h"
+#include "words.h"
 
 #include <memory>
 #include <span>
@@ -14,6 +15,7 @@ struct HudFiles {
   std::span<const u8> hudFont;   // DATA/FONTS/HUDFONT.SFN
   std::span<const u8> textFont;  // DATA/FONTS/FEFONT.SFN
   std::span<const u8> program;   // SLUS_207.72, for where everything goes
+  const Words* words = nullptr;  // the game's own, for the results
   std::span<const u8> effects;   // DATA/TEXTURES/PARTICLE.SSH, for a glow; it does without
 };
 

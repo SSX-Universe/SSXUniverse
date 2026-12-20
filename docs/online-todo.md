@@ -33,13 +33,18 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Reflections on riders | open | The shine on boards and goggles, are left out. |
 | Boards coming off in hard crashes | open | Crashing onto rock throws the board clear in the game. Here the rider keeps it. |
 | Knocking things over | open | In the game some signs, snowmen and barriers give way, and glass breaks. Here the first stand firm and the second lets riders through. |
-| SSX 3's own results screen | open | At the finish the HUD's banner shows the time; the game then opens a results screen. |
 | Keeping best times | open | They last until you leave the event. The lobby's Leaderboard entry needs them saved. |
 | The camera's course zones | open | The few that switch the camera on a course (one on R&B, one on Launch Time) aren't read yet. |
 | Wind | open | The wind pushes human riders on some courses. |
 | How good opponents are | open | They are as in the game's single events at its middle difficulty. The lobby has no choice for it yet. |
 | Riders' abilities | open | Everyone rides at level 1 of 11 in everything, as in a quick race of the game. Choosing or earning more is to be decided. |
 | Two players on one screen | open | The lobby lets a second one join; riding is for one so far. |
+
+### Menus
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| A popup when no games are installed | open | Opening SSX Online without any installed game says so ("No games installed") and how to install one, instead of menus that lead nowhere. |
 
 ### Playing together
 
@@ -64,7 +69,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
-| Choosing an outfit | check | The lobby's Outfits row opens SSX 3's equipment screen: its lists, names, pictures, rules and outfit bar, with the rider standing there and the board spinning. What is chosen is saved for each rider, worn in races and seen by the others in a party. Cheat characters have no other clothes and say so. |
+| SSX 3's own results screen | After the finish come the game's own screens: the place and the time, then the standings with Restart and Quit, alone, with computer riders and in a party, where the rest fills in as they arrive and the host restarts. Left out of the game's menu: Next event, Replay and Records. |
+| Choosing an outfit | The lobby's Outfits row opens SSX 3's equipment screen: its lists, names, pictures, rules and outfit bar, with the rider standing there and the board spinning. What is chosen is saved for each rider, worn in races and seen by the others in a party. Cheat characters have no other clothes and say so. |
 | Opponents in Single Event | Event settings > Opponents, up to five, who are somebody else each time: they start from the gates beside you and ride with the game's own computer riders' code, with the place on the HUD and everybody's times at the finish. All of them reached the finish of all 17 courses in a test, at about the pace of a recorded race of the game on Snow Jam. |
 | Bumping and punching | Riders push each other apart, hard hits knock down, and the attack buttons (a shoulder or trigger while riding, both sides together to block) punch, all by the game's own code. A knockdown fills the boost bar. In a party, too: tried with two players on one machine, where a punch was felt once by the one it hit. Not tried over a real network, where the delay may show. |
 | Games' settings stay with the games | Settings > Games options (Show times with milliseconds was the one that came through) no longer do anything in SSX Online, whether you race alone or together. |

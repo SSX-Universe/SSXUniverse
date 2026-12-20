@@ -1,16 +1,23 @@
 // SSX 3's race display. What is shown, where, when and how it moves is the game's own code (cOVStateHUD1P, in
 // game/fe/ovstatehud.cpp). Here are the files it is made of, read and checked first as the game trusts them, how a race is
-// told to it, and a few words of ours: the best time, and what can be done after the finish.
+// told to it. After the finish come the game's overlays, in the same way: the time and the place, then the standings with
+// what can be done next (game/fe/ovstateeventresults.cpp, shown by the game's ui/). Without those, a few words of ours say it.
 #include "hud.h"
 
 #include "bytes.h"
 #include "program.h"
+#include "screens.h"
 #include "show.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
+#include "ssx/games/ssx3/events.h"
 
+#include "bx/hashname.h"
 #include "confman/cmfe.h"
+#include "fe/fesound.h"
+#include "fe/ovstateeventresults.h"
 #include "fe/ovstatehud.h"
+#include "ui/uiinput.h"
 
 #include <algorithm>
 #include <array>
@@ -19,6 +26,7 @@
 #include <cstdio>
 #include <format>
 #include <map>
+#include <utility>
 
 namespace ssx::online::ssx3 {
 namespace {
@@ -89,6 +97,58 @@ std::string Plain(std::string_view text) {
   return out;
 }
 
+void Write(std::string_view text, unsigned short* to, size_t size) {
+  size_t n = 0;
+  for (const char c : Plain(text)) {
+    if (n + 1 < size) to[n++] = static_cast<unsigned char>(c);
+  }
+  to[n] = 0;
+}
+
+// cBECharacterInterface::getShortNameByCharacter, as the standings have them.
+std::string_view ShortName(std::string_view name) {
+  for (const games::ssx3::EventCharacter& c : games::ssx3::EventCharacters()) {
+    if (name == c.name) return c.exeName;
+  }
+  return name;
+}
+
+// The game's words, as its UI looks them up.
+class Locale final : public game::cUILocaleInterface {
+public:
+  void Read(const Words& words) { words_ = &words; }
+  void Done() { words_ = nullptr; }  // whatever is asked for from now on has been before
+  unsigned short* getStringByHash(unsigned int hash) override {
+    auto found = known_.find(hash);
+    if (found == known_.end()) {
+      if (!words_) return nullptr;
+      const std::u16string text = words_->Letters(hash);
+      std::vector<unsigned short> letters(text.begin(), text.end());
+      letters.push_back(0);
+      found = known_.emplace(hash, std::move(letters)).first;
+    }
+    return found->second.size() > 1 ? found->second.data() : nullptr;
+  }
+
+private:
+  const Words* words_ = nullptr;
+  std::map<unsigned int, std::vector<unsigned short>> known_;
+};
+
+// What was pressed since the last step, as the first of the two pads that the game asks.
+class Presses final : public game::cUIInput {
+public:
+  void Press(online::HudKey key) { down_[static_cast<size_t>(key)] = true; }
+  void Clear() { down_ = {}; }
+  bool getState(char key) const override { return key >= 0 && key < 4 && down_[static_cast<size_t>(key)]; }  // up, down, left, right
+  bool isNext() const override { return down_[static_cast<size_t>(online::HudKey::Accept)]; }
+  bool keyPressed() const override { return std::find(down_.begin(), down_.end(), true) != down_.end(); }
+  bool isActive() override { return getPadNum() == 0; }
+
+private:
+  std::array<bool, 5> down_{};
+};
+
 class RaceHud final : public online::Hud {
 public:
   const std::vector<Image>& Pictures() const override { return pictures_; }
@@ -111,7 +171,27 @@ public:
     if (!Unpacked(files.layout, [&](std::span<const u8> bytes) { return ReadElements(bytes, sheets); })) return fail("the layout of its HUD is damaged");
     Begin();
     if (w.UI.mTextureBank.Missing) return fail("a picture of its HUD is missing");
+    if (results_ && files.words) {
+      locale_.Read(*files.words);
+      for (const char* name : {"kT_cmnRaceCaps", "kT_OVRCMNMultiPlayResults", "kT_OVRCMNQuickPlayResults", "kT_OVRCMNTime", "kT_OVRCMNCongratP1", "kT_OVRCongratulationsGold",
+                               "kT_OVRCongratulationsSilver", "kT_OVRCongratulationsBronze", "kT_OVRHELPSorryLose", "kT_BTNRestart", "kT_BTNQuit"}) {
+        locale_.getStringByHash(game::GetHashValue32(name));
+      }
+      for (const game::tUIScreenData& screen : w.UI.Screens) Remember(screen.mData);
+      locale_.Done();
+    }
     return true;
+  }
+
+  bool ShowsResults() const override { return results_; }
+  void Press(online::HudKey key) override { presses_.Press(key); }
+  online::HudChoice TakeChoice() override {
+    const int chosen = std::exchange(world_->Chosen, 0);
+    return chosen == game::kOVOPTION_RESTART ? online::HudChoice::Again : chosen == game::kOVOPTION_QUIT ? online::HudChoice::Leave : online::HudChoice::None;
+  }
+  void TakeSounds(std::vector<i32>& out) override {
+    out.insert(out.end(), world_->MenuSounds.begin(), world_->MenuSounds.end());
+    world_->MenuSounds.clear();
   }
 
   void Begin() override {
@@ -126,6 +206,14 @@ public:
     w.Race.Riders[0] = &w.Race.Rider;
     w.Race.Rider.Velocity = game::t4Vector(0.0f, 0.0f, 0.0f, 0.0f);
     w.Song = {};
+    w.UI.mStateStack.destroyStates();
+    w.UI.setFontInterface(&fonts_), w.UI.setInput(&presses_), w.UI.setLocaleInterface(&locale_), w.UI.setSoundInterface(&sound_);
+    fonts_.setFont(0, &text_), fonts_.setFont(1, &numbers_);  // cSSXApp's
+    w.Results = {};
+    w.Chosen = 0;
+    w.MenuSounds.clear();
+    finish_ = nullptr;
+    sinceFinish_ = 0;
     hud_.reset(new game::cOVStateHUD1P(&w.UI, 0));
     hud_->onCreateScreen();
     clock_ = -1e9;
@@ -173,6 +261,8 @@ public:
     song_ = v.song;
     hud_->onUpdate();
     if (length <= 0.0f) w.TrackerShown = 0;
+    if (finished && results_) AfterFinish(v);
+    presses_.Clear();
     stepped_ = true;
   }
 
@@ -182,17 +272,80 @@ public:
     w.Margin = Margin(v);
     w.Graphics.Quads.clear();
     if (stepped_) hud_->onRender2D();
+    if (results_) w.UI.render2D();
     w.Graphics.State = {};
-    if (v.phase == online::RidePhase::Finished) Best(v);
+    if (v.phase == online::RidePhase::Finished && !results_) Best(v);
     Lines(v);
     const size_t first = out.size();
+    const auto colour = [](const game::tARGB& c) { return Color(c.R, c.G, c.B, c.A); };
     for (const game::tHUDQuad& q : w.Graphics.Quads) {
+      if (q.Shape != game::tHUDQuad::kRect) {
+        HudQuad& shape = out.emplace_back();
+        shape.shape = q.Shape == game::tHUDQuad::kLine ? HudQuad::Shape::Line : HudQuad::Shape::Triangle;
+        shape.layer = q.Layer;
+        for (size_t i = 0; i < 3; ++i) shape.points[i] = Vec2(q.Points[i].x + w.Margin, q.Points[i].y), shape.colours[i] = colour(q.Colours[i]);
+        continue;
+      }
       out.push_back({q.Texture, Vec2(q.X + w.Margin, q.Y), Vec2(q.W, q.H), Vec2(q.U0, q.V0), Vec2(q.U1, q.V1), Color(q.Colour.R, q.Colour.G, q.Colour.B, q.Colour.A), q.Layer});
     }
     std::stable_sort(out.begin() + static_cast<std::ptrdiff_t>(first), out.end(), [](const HudQuad& a, const HudQuad& b) { return a.layer < b.layer; });
   }
 
 private:
+  // The texts on a screen have their words by number (tUIText::mStringID).
+  void Remember(const std::vector<char>& screen) {
+    const Bytes d({reinterpret_cast<const u8*>(screen.data()), screen.size()});
+    size_t at = d.U32(4);
+    const u32 count = d.U32(at);
+    at += 4;
+    for (u32 i = 0; i < count; ++i, at += d.U16(at + 2)) {
+      if (d.U16(at) == 0x17) locale_.getStringByHash(d.U32(at + 0x24));
+    }
+    locale_.getStringByHash(0x0EEA5FD5);  // a record
+  }
+
+  // cGFFinishlineState::update, then cOVStateManager: the time and the place 3 seconds after the finish, then the standings.
+  void AfterFinish(const HudView& v) {
+    game::cHUDWorld& w = *world_;
+    Results(v);
+    if (++sinceFinish_ == 180) {
+      hud_->handleEvent(3, nullptr);  // which makes room for overlays
+      finish_ = new game::cOVState_RACE_FINISHOV(&w.UI);
+      w.UI.getStateStack()->push(finish_);
+    }
+    w.UI.update();
+    if (finish_ && finish_->Done) {
+      finish_ = nullptr;
+      w.UI.getStateStack()->purgeNormalStates();
+      w.UI.getStateStack()->push(new game::cOVState_FINAL_STANDINGS(&w.UI));
+    }
+  }
+
+  // Six at most are shown: the first ones, or those down to this player.
+  void Results(const HudView& v) {
+    game::tHUDResults& r = world_->Results;
+    r = {};
+    const auto me = std::find_if(v.standings.begin(), v.standings.end(), [](const online::HudPlaced& p) { return p.me; });
+    const size_t mine = me == v.standings.end() ? 0 : static_cast<size_t>(me - v.standings.begin());
+    const size_t first = mine >= std::size(r.Rows) ? mine + 1 - std::size(r.Rows) : 0;
+    const auto ms = [](double seconds) { return static_cast<int>(std::clamp(seconds, 0.0, 360000.0) * 1000.0 + 0.5); };
+    r.NumRows = static_cast<int>(std::min(v.standings.size() - first, std::size(r.Rows)));
+    for (size_t i = 0; i < static_cast<size_t>(r.NumRows); ++i) {
+      const online::HudPlaced& p = v.standings[first + i];
+      game::tHUDResults::tRow& row = r.Rows[i];
+      row.Rank = static_cast<int>(first + i) + 1;
+      Write(v.party ? std::string_view(p.name) : ShortName(p.name), row.Name, std::size(row.Name));
+      row.TimeMs = p.time ? ms(*p.time) : -1;
+      row.Me = p.me, row.Here = p.here;
+    }
+    Write(v.course, r.Track, std::size(r.Track));
+    Write(v.status, r.Status, std::size(r.Status));
+    r.MyPlace = static_cast<int>(mine) + 1;
+    r.MyTimeMs = ms(v.time);
+    r.NewRecord = v.bestNow, r.Party = v.party;
+    r.OffersAgain = v.offersAgain, r.CanAgain = v.canAgain;
+  }
+
   static float Margin(const HudView& v) { return std::max(v.width - 640.0f, 0.0f) * 0.5f; }
 
   template <class Read>
@@ -229,6 +382,17 @@ private:
     }
     bank.Nothing.mSourceShape = game::cGraphicsMan::kNothing;
     Begin();
+    // Its overlays after the finish, if they can be shown.
+    constexpr const char* kScreens[] = {"finishov", "43final_standings", "OV_darkblue"};
+    results_ = ReadScreens(bytes, kScreens, world_->UI);
+    if (results_) {
+      const bool missing = std::exchange(bank.Missing, false);
+      game::cOVState_RACE_FINISHOV(&world_->UI).onCreateScreen();
+      game::cOVState_FINAL_STANDINGS(&world_->UI).onCreateScreen();
+      results_ = !bank.Missing;
+      bank.Missing = missing;
+    }
+    if (!results_) world_->UI.Screens.clear();
     std::map<int, i32> pictures;
     for (game::cTextureElement& e : bank.Elements) {
       if (!e.Used) continue;
@@ -300,6 +464,14 @@ private:
   std::vector<Image> pictures_;
   mutable game::cFont numbers_, text_;  // writing sets their size and colour
   std::unique_ptr<game::tHUDLayout> layout_ = std::make_unique<game::tHUDLayout>();
+  // The overlays' ways out, which the world below refers to.
+  game::cUIFontInterface fonts_;
+  Locale locale_;
+  Presses presses_;
+  game::cOVSound sound_;
+  bool results_ = false;
+  game::cOVState_RACE_FINISHOV* finish_ = nullptr;  // while it shows
+  int sinceFinish_ = 0;                             // steps
   std::unique_ptr<game::cHUDWorld> world_ = std::make_unique<game::cHUDWorld>();
   std::unique_ptr<game::cOVStateHUD1P> hud_;
   std::shared_ptr<const online::SongPlaying> song_;

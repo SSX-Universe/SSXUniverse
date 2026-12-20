@@ -7,6 +7,7 @@
 #include "ssx/online/style.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,14 +16,30 @@ namespace ssx::online {
 // What a race shows over the picture, in the look of the game that is played, whichever game the course is from. It reads it from the player's install and lays it out; the
 // engine only draws what comes back, so that it needs to know nothing of any game's fonts or meters.
 
-// A part of a picture somewhere on the screen.
+// A part of a picture somewhere on the screen, or a plain triangle or line.
 struct HudQuad {
+  enum class Shape : u8 { Picture, Triangle, Line };
   i32 picture = -1;  // of Hud::Pictures; -1 for a plain one
   Vec2 at, size;
   Vec2 from, to{1, 1};  // which part of the picture, 0 to 1
   Color colour;
   i32 layer = 0;
+  Shape shape = Shape::Picture;
+  // Of a triangle or a line, in place of all the above but the layer: its corners or ends, and the colour at each.
+  Vec2 points[3];
+  Color colours[3];
 };
+
+// How somebody did, or does so far.
+struct HudPlaced {
+  std::string name;  // UTF-8
+  bool me = false, here = true;  // whether they are still in the race
+  std::optional<double> time;    // at the finish, in seconds
+};
+
+// What a menu of the display's is told to do, and what was chosen on it.
+enum class HudKey { Up, Down, Left, Right, Accept };
+enum class HudChoice { None, Again, Leave };
 
 struct HudView {
   float width = 640.0f;  // of the screen, in units of which it is 480 high; at least 640
@@ -31,13 +48,20 @@ struct HudView {
   double clock = 0.0;    // seconds since the start, below zero before it; goes on after the finish
   double time = 0.0;     // the rider's, which stops at the finish
   double best = 0.0;     // and the best so far, 0 for none
-  bool bestNow = false;  // whether this one is it
+  bool bestNow = false;  // whether this one beat an earlier one
   float distance = 0.0f, length = 0.0f;  // how far down the course they are, and how far that goes, in metres
   float speed = 0.0f;                    // m/s
   i32 place = 1;                         // among everybody in the race, 1 for who is in front
   std::vector<float> others;             // how far down the course each of the others is, in metres; empty when riding alone
   std::shared_ptr<const RideDetails> details;  // what else there is to the rider, from the same game's style; may be null
   std::shared_ptr<const SongPlaying> song;  // what can be heard of music, if anything
+  std::string course;                    // its name; UTF-8
+  // From the rider's finish on, for a display that shows the results:
+  std::vector<HudPlaced> standings;  // of those who race against each other, the first first
+  bool party = false;                // whether they are people, on machines of their own
+  bool offersAgain = true;           // whether racing again is up to this player,
+  bool canAgain = true;              // and possible now
+  std::string status;                // what has to be waited for, if anything; UTF-8
   std::vector<std::string> lines;        // what else to say, at the bottom; UTF-8
 };
 
@@ -51,6 +75,13 @@ public:
   virtual void Step(const HudView&) {}
   // Adds what is to be drawn, what comes first furthest back.
   virtual void Draw(const HudView& view, std::vector<HudQuad>& out) const = 0;
+
+  // Whether it shows the results after the finish, and asks there what to do next. If not, the engine does in its own plain way.
+  virtual bool ShowsResults() const { return false; }
+  virtual void Press(HudKey) {}  // for the next step
+  virtual HudChoice TakeChoice() { return HudChoice::None; }
+  // Adds what is to be heard of it since it was last asked, by numbers that only RideSounds::Play of the same game knows.
+  virtual void TakeSounds(std::vector<i32>& out) { (void)out; }
 };
 
 }  // namespace ssx::online

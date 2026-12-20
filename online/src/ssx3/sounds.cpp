@@ -242,6 +242,12 @@ public:
     }
   }
 
+  void Play(i32 sound, audio::Stage& stage) override {
+    (void)stage;  // the library has it
+    game::SoundWorld = world_.get();
+    if (audio_ && sound >= 0 && sound < game::keMenuSoundType_Num) audio_->MenuSound(static_cast<game::eMenuSoundType>(sound));
+  }
+
   std::shared_ptr<const online::SongPlaying> Playing() const override {
     if (!library_.song) return nullptr;
     if (!playing_ || playing_->turn != library_.songsStarted) {

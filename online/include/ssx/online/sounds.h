@@ -28,6 +28,8 @@ public:
   // A race is about to begin, or begins again: what still plays from the last one is its own to stop.
   virtual void Begin(audio::Stage& stage) = 0;
   virtual void Step(const SoundMoment& now, audio::Stage& stage) = 0;
+  // A sound of the display's menus (Hud::TakeSounds).
+  virtual void Play(i32 sound, audio::Stage& stage) { (void)sound, (void)stage; }
   // The race stands still from here on, or goes on: no steps come in between.
   virtual void Pause(bool paused, audio::Stage& stage) { (void)paused, (void)stage; }
   // The music that plays; null for none, or none to speak of.

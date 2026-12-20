@@ -6,6 +6,7 @@
 #ifndef SOUND_SSXAUDIO_H
 #define SOUND_SSXAUDIO_H
 
+#include "fe/fesound.h"
 #include "sound/bankmonitor.h"
 #include "sound/musicsys.h"
 
@@ -76,6 +77,7 @@ public:
         mPatch[mInst] = patch;
     }
     int SFX_End();
+    void MenuSound(eMenuSoundType type);
     int SFX_Play2D(int bank, int patch);
     int Play2DCallback(cMonitorInstance* instance);
     int Play2DCallbackWithPitchMult(cMonitorInstance* instance);

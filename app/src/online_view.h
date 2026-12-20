@@ -56,6 +56,7 @@ public:
   const std::string& Error() const { return error_; }  // Failed
   bool LeaveRequested() const { return leave_; }  // only while it loads: after that the menu leaves
   bool TakeMenuRequest() { return std::exchange(menu_, false); }
+  bool TakeQuitRequest() { return std::exchange(quit_, false); }  // chosen on the results
   // Paused, nothing moves and nothing but buttons being let go is heard of. A party's race goes on, with nobody at the controls.
   void SetPaused(bool paused);
   void Restart();  // the race from its start, and not paused
@@ -84,6 +85,7 @@ private:
   struct Pad {
     u32 id = 0;
     float axes[6] = {};  // by platform::GamepadAxis
+    int leans = 0;       // the left stick, for menus: -1 up, 1 down
     bool down[16] = {};
   };
   Pad& FindPad(u32 id);
@@ -95,6 +97,10 @@ private:
   void DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 size);
   void DrawStandings(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
   std::string WhatNow() const;  // at the finish
+  std::string WaitsFor() const;  // before a party can race again; empty if it can
+  bool AtResults() const { return hud_ && hud_->ShowsResults() && race_ && race_->Phase() == online::RidePhase::Finished; }
+  void Press(online::HudKey key) { if (AtResults()) hud_->Press(key); }
+  void RaceAgain();
   void Sound(const online::RiderState& now, online::RidePhase phase);
   bool Scripted(std::string_view what) const;
   void DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines);
@@ -140,6 +146,7 @@ private:
 
   // The loader's until `loaded_`, then the view's.
   online::Course course_;
+  std::string courseName_, myName_;  // this player's, as the results have them
   online::Ground ground_;
   online::Character character_;
   bool hasCharacter_ = false;
@@ -158,7 +165,7 @@ private:
   std::unique_ptr<online::RouteFollower> line_;  // for a script that steers along the course
   online::Vec3 followedFrom_;                    // where it was a while ago, to see that it is stuck
   double best_ = 0.0;                         // the best time since the event began, in seconds; 0 for none
-  bool bestNow_ = false;                      // and whether this race set it
+  bool bestNow_ = false;                      // and whether this race beat an earlier one
   bool counted_ = false;                      // it began with a countdown
   bool again_ = false;                        // asked to race again
   std::unique_ptr<online::Riders> riders_;  // this player, then the others; none if there is nothing to ride on
@@ -183,11 +190,12 @@ private:
 
   std::vector<render::CanvasImage> hudImages_;
   std::vector<online::HudQuad> hudQuads_;
+  std::vector<i32> hudSounds_;
   float hudWidth_ = 640.0f;  // of the picture, in the display's units
   bool musicHeard_ = false;
 
   State state_ = State::Loading;
-  bool leave_ = false, menu_ = false, paused_ = false;
+  bool leave_ = false, menu_ = false, quit_ = false, paused_ = false;
   std::array<bool, static_cast<size_t>(platform::Key::Count)> keys_{};
   std::vector<Pad> pads_;
   bool looking_ = false;  // the mouse button is held

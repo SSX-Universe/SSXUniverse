@@ -1217,6 +1217,166 @@ std::vector<u8> TestLayout(size_t leaveOut) {
   return l.bytes;
 }
 
+// A .lui's name hash.
+u32 LuiHash(std::string_view name) {
+  u32 hash = 0;
+  for (const char c : name) {
+    hash = (hash << 4) + static_cast<u8>(c);
+    if (const u32 top = hash & 0xF0000000) hash = (hash ^ (top >> 23)) ^ top;
+  }
+  return hash;
+}
+
+// The layout above with the screens that come after the finish, as small as they can be.
+std::vector<u8> TestScreens() {
+  Blob l;
+  l.bytes = TestLayout(99);
+  const auto screen = [](const std::vector<std::string>& texts, std::string_view menu, size_t items) {
+    Blob s(0x14);
+    s.U32(4, 0x10);
+    u32 count = 0;
+    const auto object = [&](u32 tag, std::string_view name, size_t size) {
+      const size_t at = s.bytes.size();
+      s.Grow(at + size);
+      s.U16(at, tag), s.U16(at + 2, static_cast<u32>(size)), s.U32(at + 4, LuiHash(name)), s.U32(at + 8, 0x24C);
+      for (size_t i = 0; i < 10; ++i) s.U16(at + 0xC + i * 2, 0xFFFF);
+      ++count;
+      return at;
+    };
+    for (const std::string& name : texts) object(0x17, name, 0x2C);
+    if (items > 0) {
+      const size_t at = object(0x13, menu, 0x24 + items * 4);
+      s.U8(at + 0x20, static_cast<u32>(items));
+      for (size_t i = 0; i < items; ++i) s.U32(at + 0x24 + i * 4, LuiHash(texts[texts.size() - items + i]));
+    }
+    const size_t shape = object(0x18, "shape", 0x28);
+    s.U8(shape + 0x20, 3), s.U8(shape + 0x21, 1), s.U8(shape + 0x22, 1);
+    s.U8(shape + 0x25, 1), s.U8(shape + 0x26, 2);
+    s.U32(0x10, count);
+    // One keyframe: the shape's corners, the focus, and that this is all.
+    const size_t frames = s.bytes.size(), corners = 3 * 3;
+    s.U32(8, static_cast<u32>(frames));
+    s.U32(frames, 1);
+    const size_t packet = 12 + corners * 4;
+    s.U32(frames + 8, static_cast<u32>(12 + packet + 8)), s.U16(frames + 14, 3);
+    size_t at = frames + 16;
+    s.U8(at, 0x21), s.U16(at + 2, static_cast<u32>(packet)), s.U32(at + 4, LuiHash("shape")), s.U32(at + 8, corners);
+    for (u32 i = 0; i < corners; ++i) {
+      constexpr u32 kParts[] = {0, 1, 5};  // x, y and the alpha of each
+      s.U16(at + 12 + i * 4, 21 + i / 3 * 9 + kParts[i % 3]);
+      s.U16(at + 14 + i * 4, i % 3 == 2 ? 128 : i * 10);
+    }
+    at += packet;
+    s.U8(at, 0x42), s.U16(at + 2, 4), s.U8(at + 4, 0x10), s.U16(at + 6, 4);
+    return s.bytes;
+  };
+  std::vector<std::string> rows{"track_event", "title", "finalScoreTime", "helptext"};
+  for (int i = 1; i <= 6; ++i) {
+    for (const char* what : {"rank", "rider", "timePoints"}) rows.push_back(what + std::to_string(i));
+  }
+  for (int i = 0; i < 5; ++i) rows.push_back("overlayOpt" + std::to_string(i));
+  const std::pair<const char*, std::vector<u8>> screens[] = {
+      {"finishov", screen({"pointstotal", "new_record", "place1", "place2", "place3", "item"}, "Menu0000", 1)},
+      {"43final_standings", screen(rows, "overlayMenu", 5)},
+      {"OV_darkblue", screen({}, "", 0)}};
+  const size_t table = l.bytes.size();
+  l.U32(0xC, static_cast<u32>(table));
+  l.U32(table, 3);
+  l.Grow(table + 4 + 3 * 8);
+  for (size_t i = 0; i < 3; ++i) {
+    l.U32(table + 4 + i * 8, LuiHash(screens[i].first));
+    l.U32(table + 8 + i * 8, static_cast<u32>(l.bytes.size() - table));
+    l.Add(screens[i].second);
+  }
+  // The animations go last, as they are read up to the end: one, which the player's row plays.
+  const size_t moves = l.bytes.size();
+  l.U32(8, static_cast<u32>(moves));
+  l.U32(moves, 1);
+  l.U16(moves + 6, 10), l.U32(moves + 8, 1), l.U32(moves + 12, LuiHash("@TextPulseWhiteOrange")), l.U32(moves + 16, 32);
+  l.U16(moves + 22, 14), l.U16(moves + 24, 16), l.U16(moves + 26, 2);
+  l.U16(moves + 30, 255), l.U16(moves + 32, 10), l.U16(moves + 34, 100);
+  return l.bytes;
+}
+
+// After the finish: the time and the place, then everybody's, with a menu. The screens are the game's own code.
+SSX_TEST(Ssx3RacesEndWithTheirOwnResults) {
+  const TestInstall install(TestWorld(SmallWorld()));
+  install.Write("DATA/UI/OV.LUI", TestScreens());
+  install.Write("DATA/UI/OV_1.SSH", TestSheet());
+  install.Write("DATA/FONTS/HUDFONT.SFN", TestFont());
+  install.Write("DATA/FONTS/FEFONT.SFN", TestFont());
+  install.Write("SLUS_207.72", TestPlaces());
+  const auto style = online::ssx3::MakeOnlineStyle(install.dir.string());
+  std::string error;
+  const auto hud = style->LoadHud(&error);
+  CHECK(hud && hud->ShowsResults());
+  if (!hud) return;
+  HudView v{.phase = RidePhase::Finished, .clock = 100.0, .time = 90.0, .distance = 1000.0f, .length = 1000.0f, .course = "AA"};
+  v.standings = {{"A", false, true, 80.0}, {"AA", true, true, 90.0}, {"AAA", false, true, std::nullopt}};
+  const auto play = [&](Hud& on, int steps) {
+    for (int i = 0; i < steps; ++i) on.Step(v);
+    std::vector<HudQuad> quads;
+    on.Draw(v, quads);
+    for (const HudQuad& q : quads) CHECK(q.layer >= 0);
+    return static_cast<int>(std::count_if(quads.begin(), quads.end(), [](const HudQuad& q) { return q.shape == HudQuad::Shape::Triangle; }));
+  };
+  std::vector<i32> sounds;
+  CHECK_EQ(play(*hud, 170), 0);  // the game waits a while first
+  CHECK_EQ(play(*hud, 30), 1);
+  hud->TakeSounds(sounds);
+  CHECK_EQ(sounds.size(), 1u);
+  hud->Press(HudKey::Accept);    // on to the standings, which have a background too
+  CHECK_EQ(play(*hud, 10), 2);
+  CHECK(hud->TakeChoice() == HudChoice::None);
+  hud->Press(HudKey::Accept);
+  play(*hud, 2);
+  CHECK(hud->TakeChoice() == HudChoice::Again);
+  hud->Press(HudKey::Down);
+  play(*hud, 2);
+  hud->Press(HudKey::Accept);
+  play(*hud, 2);
+  CHECK(hud->TakeChoice() == HudChoice::Leave);
+
+  // Who has to wait can't race again yet, and whoever isn't asked can only leave.
+  hud->Begin();
+  v.party = true, v.canAgain = false, v.status = "A A";
+  play(*hud, 400);
+  hud->Press(HudKey::Accept);
+  play(*hud, 2);
+  CHECK(hud->TakeChoice() == HudChoice::None);
+  hud->Begin();
+  v.offersAgain = false;
+  play(*hud, 400);
+  hud->Press(HudKey::Accept);
+  play(*hud, 2);
+  CHECK(hud->TakeChoice() == HudChoice::Leave);
+
+  // More riders than rows, and then fewer; names of any length.
+  for (int i = 0; i < 20; ++i) v.standings.insert(v.standings.begin(), HudPlaced{std::string(static_cast<size_t>(i) * 9, 'A'), false, i % 2 == 0, std::nullopt});
+  play(*hud, 3);
+  v.standings.clear();
+  v.status = std::string(5000, 'A');
+  play(*hud, 3);
+
+  // A damaged file is refused, shown without results or looks wrong, no more.
+  const std::vector<u8> layout = TestScreens();
+  const size_t from = TestLayout(99).size();
+  for (size_t i = 0; i < 400; ++i) {
+    std::vector<u8> bytes = layout;
+    bytes[from + (i * 13) % (bytes.size() - from)] ^= static_cast<u8>(1u << i % 8);
+    if (i % 10 == 0) bytes.resize(from + (bytes.size() - from) * i / 400);
+    install.Write("DATA/UI/OV.LUI", bytes);
+    if (const auto odd = style->LoadHud(&error)) {
+      odd->Press(HudKey::Accept);
+      play(*odd, 200);
+      for (const HudKey key : {HudKey::Accept, HudKey::Down, HudKey::Up, HudKey::Accept}) {
+        odd->Press(key);
+        play(*odd, 4);
+      }
+    }
+  }
+}
+
 // What the tricks are worth is the game's own code; here that it reaches the race display.
 // The game's numbers for what there is on the race display (eHUDFXID).
 enum : int { kTrickName = 0, kTrickPoints = 1, kBoostToCome = 5, kBoostNow = 6, kTotalPoints = 7, kEffects = 52 };

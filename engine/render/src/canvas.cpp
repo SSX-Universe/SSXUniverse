@@ -174,6 +174,19 @@ void Canvas::StrokeCircle(Vec2 center, float radius, Color c, float thickness) {
   StrokeRect(Rect(center.x - radius, center.y - radius, radius * 2, radius * 2), c, thickness, radius);
 }
 
+void Canvas::FillTriangle(const Vec2 (&corners)[3], const Color (&colours)[3]) {
+  const u32 base = static_cast<u32>(vertices_.size());
+  for (int k = 0; k < 3; ++k) {
+    CanvasVertex v{};
+    v.x = corners[k].x, v.y = corners[k].y;
+    v.halfW = v.halfH = 16.0f;  // the middle of a shape, all over
+    v.color = colours[k].Pack();
+    vertices_.push_back(v);
+    indices_.push_back(base + static_cast<u32>(k));
+  }
+  NoteIndices(3);
+}
+
 void Canvas::DrawLine(Vec2 a, Vec2 b, float thickness, Color c) {
   const Vec2 d = b - a;
   const float len = std::sqrt(d.x * d.x + d.y * d.y);

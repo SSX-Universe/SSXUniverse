@@ -53,11 +53,13 @@ add_library(ssx_online_ssx3_game STATIC
   camera/race/fromfrontchasealgo.cpp
   camera/race/racealgorithms.cpp
   camera/race/racecontroller.cpp
+  fe/fesound.cpp
   fe/hudradar.cpp
   fe/hudworld.cpp
   fe/ovstatehud.cpp
   fe/ovstatehudinline.cpp
   fe/ovstatehudtables.cpp
+  fe/ovstateeventresults.cpp
   input/input.cpp
   input/inputmap.cpp
   input/inputpad.cpp
@@ -80,6 +82,18 @@ add_library(ssx_online_ssx3_game STATIC
   sound/ssxAudio.cpp
   sound/ssxMusic.cpp
   sound/ssxSFX.cpp
+  ui/uianimation.cpp
+  ui/uidef.cpp
+  ui/uiengine.cpp
+  ui/uigroup.cpp
+  ui/uiicon.cpp
+  ui/uimenu.cpp
+  ui/uiscreen.cpp
+  ui/uistate.cpp
+  ui/uistatestack.cpp
+  ui/uitext.cpp
+  ui/uithing.cpp
+  ui/uivector.cpp
   util/surfprop.cpp
   outside.cpp
   tables.cpp

@@ -25,14 +25,19 @@ void AddUtf8(std::string& to, u32 c) {
 }  // namespace
 
 Words::Words(const std::string& filesDir) {
-  for (const char* file : {"DATA/LOCALE/CMNAMER.LOC", "DATA/LOCALE/FEAMER.LOC"}) {
+  for (const char* file : {"DATA/LOCALE/CMNAMER.LOC", "DATA/LOCALE/FEAMER.LOC", "DATA/LOCALE/OVAMER.LOC"}) {
     if (std::vector<u8> bytes; platform::ReadFile(platform::JoinPath(filesDir, file), bytes)) files_.push_back(std::move(bytes));
   }
 }
 
 std::string Words::Find(const std::string& name) const {
+  std::string text;
+  for (const char16_t c : Letters(game::GetHashValue32(name.c_str()))) AddUtf8(text, c);
+  return text;
+}
+
+std::u16string Words::Letters(u32 hash) const {
   constexpr size_t kMostLetters = 512;
-  const u32 hash = game::GetHashValue32(name.c_str());
   for (const std::vector<u8>& file : files_) {
     // A header, the strings' hashes with their numbers, then the strings: where each begins, and 16-bit letters.
     const Bytes d(file);
@@ -43,8 +48,8 @@ std::string Words::Find(const std::string& name) const {
       if (d.U32(pairs + i * 8) != hash) continue;
       const size_t number = d.U32(pairs + i * 8 + 4);
       if (number >= count) break;
-      std::string text;
-      for (size_t at = strings + d.U32(strings + 16 + number * 4), end = at + kMostLetters * 2; at < end && d.U16(at) != 0; at += 2) AddUtf8(text, d.U16(at));
+      std::u16string text;
+      for (size_t at = strings + d.U32(strings + 16 + number * 4), end = at + kMostLetters * 2; at < end && d.U16(at) != 0; at += 2) text += static_cast<char16_t>(d.U16(at));
       return text;
     }
   }

@@ -11,6 +11,7 @@ add_library(ssx_online_ssx3 STATIC
   ride_check.cpp
   rider_model.cpp
   riders.cpp
+  screens.cpp
   scripts.cpp
   solids.cpp
   song.cpp
