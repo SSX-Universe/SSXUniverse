@@ -282,14 +282,16 @@ SSX_TEST(LampsLightWhatFacesThem) {
 // No game is the usual one: this one has its own buttons, speed, rules and display, and shares nothing with SSX 3.
 class SledStyle final : public Style {
 public:
-  struct Sled final : Rider {
+  struct Sled final : Riders {
     RiderState state;
-    void Step(const RideInput& in) override {
+    size_t Count() const override { return 1; }
+    void Step(std::span<const RideInput> inputs) override {
+      const RideInput& in = inputs[0];
       if (in.phase == RidePhase::Waiting) return;
       state.velocity = {in.right.y * 10.0f + (in.Down(PadButton::North) ? 5.0f : 0.0f), 0, 0};
       state.board.offset = state.board.offset + state.velocity * 0.1f;
     }
-    const RiderState& State() const override { return state; }
+    const RiderState& State(size_t) const override { return state; }
   };
   struct Board final : Hud {
     std::vector<Image> none;
@@ -299,9 +301,9 @@ public:
   const char* GameId() const override { return "sled"; }
   double StepSeconds() const override { return 0.1; }
   double StartSeconds() const override { return 1.0; }
-  std::unique_ptr<Rider> NewRider(const Ground&, const CourseRoute&, std::shared_ptr<const Moves>, Vec3 start, Vec3) const override {
+  std::unique_ptr<Riders> NewRiders(const Ground&, const CourseRoute&, std::string_view, std::span<const RiderSetup> riders) const override {
     auto sled = std::make_unique<Sled>();
-    sled->state.board.offset = start;
+    sled->state.board.offset = riders[0].start;
     return sled;
   }
   std::unique_ptr<Hud> LoadHud(std::string*) const override { return std::make_unique<Board>(); }
@@ -576,6 +578,7 @@ std::vector<u8> TestPaths() {
     }
     for (const auto& m : marks) {
       p.U32(at, static_cast<u32>(m[0]));
+      if (m[0] == 110) p.U32(at + 4, 90 << 4 | 2);  // best at 90 km/h, and to spin
       p.F32(at + 8, m[1]);
       p.F32(at + 12, m[2]);
       p.Grow(at += 16);
@@ -762,6 +765,9 @@ SSX_TEST(Ssx3CourseLoadsFromItsWorld) {
   if (route.lines.size() == 2 && route.ways.size() == 1) {
     CHECK(Near(route.ways[0].left, 15) && Near(LengthOf(route.ways[0]), 20) && route.ways[0].points.size() == 3);
     CHECK(!route.lines[0].resets && route.lines[1].resets && route.lines[1].marks.size() == 1);
+    const RouteMark& jump = route.lines[1].marks[0];
+    CHECK(Near(jump.speed, 25) && jump.spins && !jump.flips && !jump.ontoRail);
+    CHECK(course.starts.size() == 2 && Near(course.starts[0].place.x, 3) && Near(course.starts[1].place.x, 2));
     CHECK(Near(route.lines[1].points[2].x, 3) && Near(route.lines[1].points[2].y, -20));
     // Beside the first line, but put back on the one that allows it, past the jump.
     Vec3 place, heading;
@@ -1015,6 +1021,87 @@ SSX_TEST(Ssx3RidersRide) {
 
   auto lost = style->NewRider(none, kNoRoute, nullptr, {}, {});
   for (int i = 0; i < 300; ++i) lost->Step(Hold{.x = NAN, .y = 1.0f, .jump = i % 7 == 0});
+}
+
+SSX_TEST(Ssx3RidersMeet) {
+  const Ground ground(Slope(40, 11, 0.3f));
+  const auto style = online::ssx3::MakeOnlineStyle();
+  const auto pair = [&](MovedBy other, float beside, const CourseRoute& route = kNoRoute) {
+    const RiderSetup both[] = {{nullptr, {5, 165, 0}, {1, 0, 0}}, {nullptr, {5, 165 + beside, 0}, {1, 0, 0}, other}};
+    return style->NewRiders(ground, route, "ssx3/course/ARA1", both);
+  };
+  const RideInput none[2];
+  // Two in the same place push each other apart; two who are far enough from each other ride as if alone.
+  for (const float beside : {0.2f, 10.0f}) {
+    auto two = pair(MovedBy::Player, beside);
+    for (int i = 0; i < 60; ++i) two->Step(none);
+    const float apart = two->State(1).board.offset.y - two->State(0).board.offset.y;
+    CHECK(beside < 1.0f ? apart > 0.4f : Near(apart, beside, 0.01f));
+  }
+
+  // Who is moved elsewhere is only as solid as they are known to be there, and stays where that says.
+  for (const bool known : {true, false}) {
+    auto two = pair(MovedBy::Elsewhere, 10.0f);
+    RiderState there;
+    for (int i = 0; i < 60; ++i) {
+      there.board = two->State(0).board;
+      there.board.offset.y += 0.2f;
+      there.velocity = two->State(0).velocity;
+      two->Place(1, known ? &there : nullptr);
+      two->Step(none);
+    }
+    CHECK(known ? two->State(0).board.offset.y < 164.8f : Near(two->State(0).board.offset.y, 165.0f, 0.01f));
+  }
+
+  // A blow from there is felt, unless it can't have been: from nobody near, or damaged.
+  const auto hit = [&](bool near, float strength, size_t bytes) {
+    auto two = pair(MovedBy::Elsewhere, 10.0f);
+    for (int i = 0; i < 120; ++i) {
+      RiderState there;
+      there.board = two->State(0).board;
+      there.board.offset.y += near ? -1.4f : -30.0f;
+      there.velocity = two->State(0).velocity;
+      two->Place(1, &there);
+      if (i == 60) {
+        std::vector<u8> what;
+        for (const float v : {strength, 0.0f, 1.0f, 0.0f}) {
+          for (int b = 0; b < 4; ++b) what.push_back(static_cast<u8>(std::bit_cast<u32>(v) >> (8 * b)));
+        }
+        what.resize(bytes);
+        two->Receive({1, 0, what});
+        two->Receive({7, 9, what});
+      }
+      two->Step(none);
+    }
+    return two->State(0).board.offset.y - 165.0f;
+  };
+  CHECK(std::abs(hit(true, 400.0f, 16)) > 0.5f);
+  CHECK(std::abs(hit(false, 400.0f, 16)) < 0.01f && std::abs(hit(true, NAN, 16)) < 0.01f && std::abs(hit(true, 400.0f, 7)) < 0.01f);
+
+  // A computer rider waits for the start, finds its own way down, the same each time, and needs no controller.
+  CourseRoute route;
+  RouteLine& line = route.lines.emplace_back();
+  for (int i = 0; i <= 10; ++i) {
+    const float x = 5.0f + static_cast<float>(i) * 35.0f;
+    line.points.push_back({x, 165, -0.3f * x}), line.along.push_back(static_cast<float>(i) * 35.0f * std::sqrt(1.09f));
+  }
+  route.ways.push_back(line);
+  route.ways[0].left = line.along.back();
+  float ends[2] = {};
+  for (float& end : ends) {
+    auto two = pair(MovedBy::Computer, 3.0f, route);
+    RideInput wait[2];
+    for (RideInput& in : wait) in.phase = RidePhase::Waiting;
+    for (int i = 0; i < 180; ++i) {
+      for (RideInput& in : wait) in.waits = static_cast<float>(180 - i) / 60.0f;
+      two->Step(wait);
+    }
+    CHECK(Length(two->State(1).board.offset - Vec3{5, 168, 0}) < 2.5f);
+    for (int i = 0; i < 400; ++i) two->Step(none);
+    end = two->State(1).board.offset.x;
+    CHECK(end > 50.0f && std::abs(two->State(1).board.offset.y - 165.0f) < 10.0f);
+  }
+  CHECK(ends[0] == ends[1]);
 }
 
 // A font of 2 x 2 letters, from the space to the Z.

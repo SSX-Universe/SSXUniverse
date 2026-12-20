@@ -80,7 +80,7 @@ u8 Share(float value) { return static_cast<u8>(std::lround(std::clamp(std::isfin
 
 }  // namespace
 
-// Flags (u8), the board's place (f32 x 3) and turn, velocity, how much sun and white (u8 each); while they press a track,
+// Flags (u8), the board's place (f32 x 3) and turn, velocity, how much sun and white (u8 each), what they are doing (u16); while they press a track,
 // its edges from the board, up and how far aside; the shapes (u16 and u8 each); the bones (u16), how big they are and how
 // far from the board they get (f32 each), then each one's turn and place.
 void WriteRider(const RiderState& rider, std::vector<u8>& out) {
@@ -92,6 +92,7 @@ void WriteRider(const RiderState& rider, std::vector<u8>& out) {
   Put(w, rider.velocity, kFastest);
   w.U8(Share(rider.sun));
   w.U8(Share(rider.fade));
+  w.U16(rider.doing);
   if (rider.pressing.on) {
     Put(w, rider.pressing.left - at, kNear);
     Put(w, rider.pressing.right - at, kNear);
@@ -131,6 +132,7 @@ bool ReadRider(std::span<const u8> data, RiderState& out) {
   s.velocity = Get(r, kFastest);
   s.sun = static_cast<float>(r.U8()) / 255.0f;
   s.fade = static_cast<float>(r.U8()) / 255.0f;
+  s.doing = r.U16();
   if (s.pressing.on) {
     s.pressing.left = Get(r, kNear) + at;
     s.pressing.right = Get(r, kNear) + at;
@@ -156,6 +158,17 @@ bool ReadRider(std::span<const u8> data, RiderState& out) {
   out = std::move(s);
   return true;
 }
+
+namespace {
+
+void Move(RiderState& rider, Vec3 by) {
+  rider.board.offset = rider.board.offset + by;
+  for (Placement& bone : rider.bones) bone.offset = bone.offset + by;
+  rider.pressing.left = rider.pressing.left + by;
+  rider.pressing.right = rider.pressing.right + by;
+}
+
+}  // namespace
 
 void RemoteRider::Add(double clock, double now, RiderState state) {
   constexpr size_t kMostKnown = 64;
@@ -186,11 +199,17 @@ const RiderState* RemoteRider::At(double now) {
     known_.erase(known_.begin(), known_.begin() + static_cast<std::ptrdiff_t>(next - 1));
   } else {
     shown_ = known_.back().state;
-    const Vec3 by = shown_.velocity * static_cast<float>(std::min(at - known_.back().clock, kCarriedOn));
-    shown_.board.offset = shown_.board.offset + by;
-    for (Placement& bone : shown_.bones) bone.offset = bone.offset + by;
+    Move(shown_, shown_.velocity * static_cast<float>(std::min(at - known_.back().clock, kCarriedOn)));
     shown_.pressing.on = false;
   }
+  // On from there to where they have got to since, going on as they went: two who ride side by side have to see each other
+  // there, or they would never touch. The way is taken up smoothly, so that a crash doesn't throw them back.
+  const Vec3 wantedLead = shown_.velocity * static_cast<float>(delay_);
+  constexpr double kTakesUp = 0.08;  // seconds
+  const bool moved = Length(shown_.board.offset - lastAt_) > 20.0f;  // put somewhere else
+  lastAt_ = shown_.board.offset;
+  lead_ = passed >= 0.1 || moved ? wantedLead : lead_ + (wantedLead - lead_) * static_cast<float>(std::min(passed / kTakesUp, 1.0));
+  Move(shown_, lead_);
   return &shown_;
 }
 

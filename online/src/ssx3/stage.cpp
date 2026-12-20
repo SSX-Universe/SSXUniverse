@@ -1,10 +1,14 @@
 #include "stage.h"
 
 #include "ai/airpredictor.h"
+#include "replay/replaycache.h"
+#include "ai/computer.h"
 #include "ai/rideranim.h"
 #include "ai/ridermetrix.h"
 #include "be/beintbagt.h"
+#include "bx/math3d.h"
 #include "camera/cameracontroller.h"
+#include "confman/cmphysics.h"
 #include "eamath.h"
 #include "input/input.h"
 #include "input/inputmap.h"
@@ -15,6 +19,8 @@
 #include "intersect/worldinttypes.h"
 #include "path/pathsys.h"
 #include "util/surfprop.h"
+
+#include "ssx/online/content.h"
 
 #include <algorithm>
 #include <cmath>
@@ -187,8 +193,20 @@ void FillPath(const online::RouteLine& line, game::cPath& path, PathParts& parts
   for (const online::RouteMark& mark : line.marks) {
     using Kind = online::RouteMark::Kind;
     game::tPathEventNode& event = parts.events.emplace_back();
-    event.Type = mark.kind == Kind::Jump ? game::PE_Jump : mark.kind == Kind::ResetFrom ? game::PE_ResetZoneStart : mark.kind == Kind::ResetTo ? game::PE_ResetZoneEnd : game::PE_Fork;
     event.Arg = 0;
+    const int kmh = static_cast<int>(std::lround(std::clamp(mark.speed, 0.0f, 1000.0f) * 3.6f));
+    switch (mark.kind) {
+      case Kind::Jump:
+        event.Type = game::PE_Jump;
+        event.Arg = kmh << 4 | (mark.ontoPipe ? 8 : 0) | (mark.ontoRail ? 4 : 0) | (mark.spins ? 2 : 0) | (mark.flips ? 1 : 0);
+        break;
+      case Kind::ResetFrom: event.Type = game::PE_ResetZoneStart; break;
+      case Kind::ResetTo: event.Type = game::PE_ResetZoneEnd; break;
+      case Kind::Fork: event.Type = game::PE_Fork; break;
+      case Kind::Speed: event.Type = game::PE_SpeedZone, event.Arg = kmh; break;
+      case Kind::Rail: event.Type = game::PE_Railslide; break;
+      case Kind::Press: event.Type = game::PE_BoardPress, event.Arg = mark.back ? 1 : -1; break;
+    }
     event.ParamStart = mark.from * 100.0f, event.ParamEnd = mark.to * 100.0f;
   }
   const auto three = [](Vec3 v) { return game::t3Vector(v.x * 100.0f, v.y * 100.0f, v.z * 100.0f); };
@@ -196,6 +214,14 @@ void FillPath(const online::RouteLine& line, game::cPath& path, PathParts& parts
   path.NumEvents = static_cast<int>(parts.events.size()), path.Events = parts.events.data();
   path.Start = three(line.points.front());
   path.MinBound = three(low), path.MaxBound = three(high);
+}
+
+// A line's word for computer riders (decodePathAttributes and SpeedLimitConvert, which counts in 20 km/h).
+int Attributes(const online::RouteLine& line) {
+  const bool most = line.fastest < 1e6f;
+  const float limit = most ? line.fastest : line.slowest;
+  const int rule = most ? 0 : line.slowest > 0.0f ? 3 : std::clamp(static_cast<int>(std::lround(line.worth * 3.0f)), 1, 2);
+  return (line.easy ? 8 : 0) | (line.medium ? 4 : 0) | (line.hard ? 2 : 0) | (line.shortcut ? 1 : 0) | rule << 4 | std::clamp(static_cast<int>(std::lround(limit * 3.6f / 20.0f)), 0, 6) << 7;
 }
 
 online::RouteLine Straight(Vec3 from, Vec3 way, float length) {
@@ -257,6 +283,15 @@ std::array<float, 24> Buttons(const online::RideInput& in) {
           part(-in.right.x), part(in.right.x), part(in.right.y), part(-in.right.y), part(-in.left.x), part(in.left.x), part(in.left.y), part(-in.left.y)};
 }
 
+// Which of the game's courses it is, or the first for another game's.
+game::eBELocationID LocationOf(std::string_view courseId) {
+  constexpr std::array<std::string_view, 17> kCodes{"ARA1", "BRA2", "CRA3", "DRA4", "ERA5", "ASS1", "DSS2", "ESS3", "ABA1", "CBA2", "EBA3", "BHP1", "CHP2", "EHP3", "ABC1", "DBC2", "EBC3"};
+  static_assert(kCodes.size() == static_cast<size_t>(game::kLOCATION_HUB_A));
+  const std::string_view code = courseId.substr(std::min(courseId.rfind('/') + 1, courseId.size()));
+  const auto at = std::find(kCodes.begin(), kCodes.end(), code);
+  return online::ContentGame(courseId) == "ssx3" && at != kCodes.end() ? static_cast<game::eBELocationID>(at - kCodes.begin()) : game::kLOCATION_ARA1;
+}
+
 constexpr int kDebounce = 3;  // steps in which a button keeps still before the game believes it
 
 }  // namespace
@@ -275,15 +310,18 @@ struct Stage::Set {
   std::vector<game::cAIPath> lines;
   std::vector<game::cTrackPath> ways;
   std::vector<PathParts> parts;
-  game::tPathStartpoint start{};
+  std::vector<game::tPathStartpoint> starts;  // each rider's
   bool known = true;  // whether the course says which way it goes
   // Without that: where to go back to, which is the last but one of the places ridden over without trouble.
   Vec3 goodPlace, goodWay, nextPlace, nextWay;
   int goodAt = 0;
   // The controls.
   std::unique_ptr<game::cInputMap, FreeMap> map;
-  game::cInputPad pad;
-  game::cInput input;
+  struct Controls {
+    game::cInputPad pad;
+    game::cInput input;
+  };
+  std::vector<std::unique_ptr<Controls>> controls;  // each rider's; only the players' are used
 };
 
 void Stage::Enter() const {
@@ -291,8 +329,17 @@ void Stage::Enter() const {
   moves_->Use();
 }
 
-Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std::shared_ptr<const RiderMoves> moves, const std::string& controls, Vec3 start, Vec3 direction, bool filmed)
-    : set_(std::make_unique<Set>(ground)), app_(&set_->app), moves_(moves ? std::move(moves) : PlainMoves()), start_(start), direction_(direction) {
+Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, Vec3 start, Vec3 direction, bool filmed)
+    : Stage(ground, route, {}, std::array<StageRider, 1>{StageRider{nullptr, start, direction}}, "", filmed) {}
+
+Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, const std::string& controls, bool filmed)
+    : set_(std::make_unique<Set>(ground)), app_(&set_->app) {
+  riders = riders.first(std::min(riders.size(), kMostRiders));
+  for (const StageRider& r : riders) {
+    if (!moves_) moves_ = r.moves;
+  }
+  if (!moves_) moves_ = PlainMoves();
+  const Vec3 start = riders.empty() ? Vec3{} : riders[0].start, direction = riders.empty() ? Vec3{0, 1, 0} : riders[0].direction;
   Set& s = *set_;
   app_->Game = &s.game, app_->GameModeMan = &s.mode, app_->Paths = &s.paths;
   s.game.AI = &s.ai, s.game.Nash = &s.world, s.game.SurfProps = &s.surfaces;
@@ -303,16 +350,16 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   s.ai.Random.seed(1);  // chance comes the same for everybody
   s.ai.State = game::AIS_PreRace;
 
-  const Build& build = moves_->Who();
-  constexpr signed char kLevel = 1;  // of 11 in everything, as riders are without a career behind them
-  app_->Build = {.CharacterID = build.who, .Scale = build.size, .IsGoofy = build.goofy, .Weight = build.weight,
-                 .Stats = {kLevel, kLevel, kLevel, kLevel, kLevel, kLevel, kLevel}};
-  game::initDefaultUberVariants(game::cBELibrary::getCharacterID(0), &app_->UberChoices);
+  app_->Location = LocationOf(courseId);
+  app_->Current = -1;
+  for (auto& feelings : app_->Aggression) std::fill(std::begin(feelings), std::end(feelings), game::tBERelationDB{game::kAGG_NEUTRAL, game::kAGG_NONE, 0});
+  s.ai.RaceRankType = game::AI_RR_DistToFinish;
+  s.ai.CountdownTicksLeft = 180;
 
   // The kind of course: the game goes by its number for the halfpipes'.
   size_t pipe = 0;
   for (u32 i = 0; i < ground.PatchCount(); ++i) pipe += ground.Patch(i).halfpipe;
-  s.game.Sections.Section = pipe * 4 > ground.PatchCount() ? game::kLOCATION_BHP1 : game::kLOCATION_ARA1;
+  s.game.Sections.Section = pipe * 4 > ground.PatchCount() ? game::kLOCATION_BHP1 : app_->Location;
 
   // The way down. Without one there are a line ahead to face along, and a short one to be put back on.
   s.known = route.Known() && !route.lines.empty();
@@ -324,7 +371,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   s.lines.resize(lines.size()), s.ways.resize(wayCount), s.parts.resize(lines.size() + wayCount);
   for (size_t i = 0; i < lines.size(); ++i) {
     FillPath(lines[i], s.lines[i], s.parts[i]);
-    s.lines[i].PathAttributes = 0, s.lines[i].IsResetPath = lines[i].resets;
+    s.lines[i].PathAttributes = Attributes(lines[i]), s.lines[i].IsResetPath = lines[i].resets;
   }
   for (size_t i = 0; i < wayCount; ++i) {
     FillPath(ways[i], s.ways[i], s.parts[lines.size() + i]);
@@ -332,81 +379,130 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   }
   s.paths.NumAIPaths = static_cast<int>(s.lines.size()), s.paths.AIPaths = s.lines.data();
   s.paths.NumTrackPaths = static_cast<int>(s.ways.size()), s.paths.TrackPaths = s.ways.data();
-  const auto nearest = [&](auto& paths) {
+  const auto nearest = [&](auto& paths, Vec3 from) {
     auto* best = &paths.front();
     float least = 1e37f;
     for (auto& path : paths) {
       game::t4Vector at;
       float away = 0.0f;
-      path.intersectPath(Four(start * 100.0f, 1.0f), at, away, true);
+      path.intersectPath(Four(from * 100.0f, 1.0f), at, away, true);
       if (away < least) least = away, best = &path;
     }
     return best;
   };
-  s.start.Type = game::kPATH_START_Default, s.start.Arg = 0;
-  s.start.Pos = game::t3Vector(start.x * 100.0f, start.y * 100.0f, start.z * 100.0f);
-  s.start.Dir = game::t3Vector(ahead.x, ahead.y, ahead.z);
-  s.start.InitTrackPath = nearest(s.ways), s.start.InitAIPath = nearest(s.lines);
-  s.paths.NumStartpoints = 1, s.paths.Startpoints = &s.start;
+  s.starts.resize(riders.size());
+  for (size_t i = 0; i < riders.size(); ++i) {
+    const Vec3 from = riders[i].start * 100.0f, way = online::Normalised(riders[i].direction);
+    game::tPathStartpoint& at = s.starts[i];
+    at = {};
+    at.Type = game::kPATH_START_Default, at.Arg = static_cast<int>(i);
+    at.Pos = game::t3Vector(from.x, from.y, from.z);
+    at.Dir = game::t3Vector(way.x, way.y, way.z);
+    at.InitTrackPath = nearest(s.ways, riders[i].start), at.InitAIPath = nearest(s.lines, riders[i].start);
+  }
+  s.paths.NumStartpoints = static_cast<int>(s.starts.size()), s.paths.Startpoints = s.starts.data();
   s.goodPlace = s.nextPlace = start * 100.0f;
   s.goodWay = s.nextWay = ahead;
 
   const bool theirs = controls.find("CruiseTurn") != std::string::npos && controls.find("ResetPath") != std::string::npos;
   const std::string text = theirs ? controls : OwnControls();
   s.map.reset(game::loadInputMap(text.data(), static_cast<int>(text.size())));
-  s.input.setPad(&s.pad), s.input.setMap(s.map.get());
-  const std::array<float, 24> still{};
-  for (int i = 0; i < kDebounce; ++i) s.pad.update(static_cast<int>(still.size()), still.data());
 
-  // The rider (cAI::InitPlayers, cRider::loadRider).
-  rider_ = std::make_unique<game::cPlayer>();
-  game::cRider* r = rider_.get();
-  s.ai.NumRiders = 1, s.ai.Riders[0] = r;
-  r->setAIIndex(0);
-  if (filmed) r->setViewIndex(0);  // which also has their tricks kept for the race display
-  rider_->setInput(&s.input, nullptr);
-  rider_->addRiderMetrix();
+  riders_.reserve(riders.size());
+  for (const StageRider& r : riders) {
+    const bool first = filmed && !camera_ && r.by == online::MovedBy::Player;
+    Add(r, first);
+    if (!first) continue;
+    game::BXsrand(1);  // the shaking is the same each time
+    camera_ = std::make_unique<game::cCamera>(0);
+    camera_->init(game::EA::Math::kPi / 4.0f, 30.0f, 30000.0f, 0, riders_.back().rider.get());  // cGameViewMan
+    s.views.View = camera_.get();
+    s.game.ViewMan = &s.views;
+  }
+  s.ai.InitGroupAI();
+  for (size_t i = 0; i < riders_.size(); ++i) {
+    if (riders_[i].setup.by == online::MovedBy::Elsewhere) Place(i, nullptr);
+  }
+}
+
+// cAI::InitPlayers, cAI::initComputerRiders and cRider::loadRider.
+void Stage::Add(const StageRider& setup, bool filmed) {
+  using online::MovedBy;
+  Set& s = *set_;
+  const int index = static_cast<int>(riders_.size());
+  Riding& me = riders_.emplace_back();
+  me.setup = setup;
+  if (!me.setup.moves) me.setup.moves = PlainMoves();
+  const RiderMoves& moves = *me.setup.moves;
+
+  const Build& build = moves.Who();
+  constexpr signed char kLevel = 1;  // of 11 in everything, as riders are without a career behind them
+  me.size = build.size;
+  app_->Build[index] = {.CharacterID = build.who, .Scale = build.size, .IsGoofy = build.goofy, .Weight = build.weight,
+                        .Stats = {kLevel, kLevel, kLevel, kLevel, kLevel, kLevel, kLevel}};
+  game::initDefaultUberVariants(game::cBELibrary::getCharacterID(index), &app_->UberChoices[index]);
+
+  game::cComputer* computer = nullptr;
+  if (setup.by == MovedBy::Computer) {
+    auto made = std::make_unique<game::cComputer>(false);
+    computer = made.get();
+    me.rider = std::move(made);
+    ++s.ai.NumberOfComputersAllocated;
+  } else {
+    me.rider = std::make_unique<game::cPlayer>();
+  }
+  game::cPlayer* r = me.rider.get();
+  s.ai.Riders[index] = r;
+  s.ai.NumberOfRidersAllocated = index + 1;
+  r->setAIIndex(index);
+  r->setViewIndex(filmed ? 0 : -1);  // who has a view has their tricks kept for the race display, too
+  r->Elsewhere = setup.by == MovedBy::Elsewhere;
+  r->Local = !r->Elsewhere;
+  s.controls.push_back(std::make_unique<Set::Controls>());
+  Set::Controls& controls = *s.controls.back();
+  controls.input.setPad(&controls.pad), controls.input.setMap(s.map.get());
+  const std::array<float, 24> still{};
+  for (int i = 0; i < kDebounce; ++i) controls.pad.update(static_cast<int>(still.size()), still.data());
+  r->setInput(&controls.input, nullptr);
+  r->addRiderMetrix();
+  if (computer) {
+    computer->setAttributeLevels();
+    computer->updateRiderDifficulty();
+  }
+
   auto* model = new game::cAnimModel;
-  const Skeleton& skeleton = moves_->Bones();
+  const Skeleton& skeleton = moves.Bones();
   model->init(static_cast<int>(skeleton.parts.size()), 1);
-  bones_.resize(skeleton.parts.size()), shapes_.resize(skeleton.parts.size());
+  me.bones.resize(skeleton.parts.size()), me.shapes.resize(skeleton.parts.size());
   for (size_t i = 0; i < skeleton.parts.size(); ++i) {
     const SkeletonPart& part = skeleton.parts[i];
-    bones_[i].resize(part.bones.size());
-    for (size_t k = 0; k < part.bones.size(); ++k) std::memcpy(&bones_[i][k], part.bones[k].data(), sizeof(game::tMdfBone));
-    shapes_[i].assign(part.shapes.begin(), part.shapes.end());
-    model->addModelPart(part.id, bones_[i].data(), static_cast<int>(bones_[i].size()), shapes_[i].data(), static_cast<int>(shapes_[i].size()));
+    me.bones[i].resize(part.bones.size());
+    for (size_t k = 0; k < part.bones.size(); ++k) std::memcpy(&me.bones[i][k], part.bones[k].data(), sizeof(game::tMdfBone));
+    me.shapes[i].assign(part.shapes.begin(), part.shapes.end());
+    model->addModelPart(part.id, me.bones[i].data(), static_cast<int>(me.bones[i].size()), me.shapes[i].data(), static_cast<int>(me.shapes[i].size()));
   }
   model->compile(false);
-  rider_->loadRider(model);
-  for (game::tOpponentInfo& other : r->Opponents) other = {}, other.XYDist = 1.0e10f;  // nobody else yet (cAI::RefreshGroupAI)
+  r->loadRider(model);
+  for (game::tOpponentInfo& other : r->Opponents) other = {}, other.XYDist = 1.0e10f;  // until cAI::InitGroupAI
   r->initAlways();
   // Standing as they will be, from the first picture on.
   r->updateAnimation(1.0f);
   r->updateSkeleton();
   r->AnimModel->buildSkelMatrices();
-
-  if (filmed) {
-    game::BXsrand(1);  // the shaking is the same each time
-    camera_ = std::make_unique<game::cCamera>(0);
-    camera_->init(game::EA::Math::kPi / 4.0f, 30.0f, 30000.0f, 0, r);  // cGameViewMan
-    s.views.View = camera_.get();
-    s.game.ViewMan = &s.views;
-  }
 }
 
 Stage::~Stage() {
   Enter();
   set_->game.ViewMan = nullptr;
   camera_.reset();
-  rider_.reset();
+  riders_.clear();
   if (game::SSXApp == app_) game::SSXApp = nullptr;
 }
 
 // Who doesn't wait for a start sets off riding, wherever they are: on the snow, or through the air above it.
-void Stage::StartOnTheCourse() {
-  game::cRider& r = *rider_;
-  const game::t4Vector place = Four(start_ * 100.0f, 1.0f), way = Four(direction_);
+void Stage::StartOnTheCourse(Riding& riding) {
+  game::cRider& r = *riding.rider;
+  const game::t4Vector place = Four(riding.setup.start * 100.0f, 1.0f), way = Four(riding.setup.direction);
   online::GroundHit hit;
   game::tIntersectInfo info;
   game::cWorldLine down(place + game::t4Vector::ZAxis * 50.0f, place - game::t4Vector::ZAxis * 100.0f, 0.5f, game::kIntPrecision_High);
@@ -422,11 +518,12 @@ void Stage::StartOnTheCourse() {
   }
 }
 
-// On a course that doesn't say which way it goes, riders go back to where they last were without trouble.
+// On a course that doesn't say which way it goes, riders go back to where the first last was without trouble.
 void Stage::Follow() {
   Set& s = *set_;
-  const game::cRider& r = *rider_;
-  if (s.known || s.ai.AITick - s.goodAt < 60 || r.getMotionState() != game::MS_Ground || r.SurfaceType == game::eST_Impassable) return;
+  if (s.known || riders_.empty()) return;
+  const game::cRider& r = Rider();
+  if ( s.ai.AITick - s.goodAt < 60 || r.getMotionState() != game::MS_Ground || r.SurfaceType == game::eST_Impassable) return;
   s.goodAt = s.ai.AITick;
   s.goodPlace = s.nextPlace, s.goodWay = s.nextWay;
   s.nextPlace = Three(r.Orientation.P);
@@ -436,46 +533,137 @@ void Stage::Follow() {
   FillPath(Straight(s.goodPlace * kMetres, s.goodWay, 10.0f), s.lines[1], s.parts[1]);
 }
 
-// A step of the game's race: cGame::update, cAI::update and cGameViewMan::updateAll, with one rider.
-void Stage::Step(const online::RideInput& input) {
+// What was heard and done in the last step is forgotten once something new happens.
+void Stage::NewStep() {
+  if (!told_) return;
+  told_ = false;
+  for (std::vector<game::tSoundCall>& heard : app_->Heard) heard.clear();
+  app_->Blows.clear();
+}
+
+// A step of the game's race: cGame::update, cAI::update and cGameViewMan::updateAll.
+void Stage::Step(std::span<const online::RideInput> inputs) {
+  using online::MovedBy;
+  using online::RidePhase;
   Enter();
   Set& s = *set_;
-  game::cRider& r = *rider_;
-  app_->Heard.clear();
-  const std::array<float, 24> buttons = Buttons(input);
-  s.pad.update(static_cast<int>(buttons.size()), buttons.data());
+  NewStep();
 
-  if (!began_ && input.phase == online::RidePhase::Riding) StartOnTheCourse();
-  began_ = true;
-  switch (input.phase) {
-    case online::RidePhase::Waiting: s.ai.State = game::AIS_Countdown; break;
-    case online::RidePhase::Riding: s.ai.State = game::AIS_Race, ++s.ai.EventTimerTick; break;
-    case online::RidePhase::Finished:
-      s.ai.State = game::AIS_EndRace;
-      if (!r.isPastFinishLine()) r.doFinishEvent();
-      break;
+  const online::RideInput none;
+  const auto input = [&](size_t i) -> const online::RideInput& { return i < inputs.size() ? inputs[i] : none; };
+  bool waits = true, done = true;
+  for (size_t i = 0; i < riders_.size(); ++i) {
+    Riding& me = riders_[i];
+    if (me.setup.by == MovedBy::Elsewhere) continue;
+    const online::RideInput& in = input(i);
+    if (me.setup.by == MovedBy::Player) {
+      const std::array<float, 24> buttons = Buttons(in);
+      s.controls[i]->pad.update(static_cast<int>(buttons.size()), buttons.data());
+      done = done && in.phase == RidePhase::Finished;
+    }
+    waits = waits && in.phase == RidePhase::Waiting;
+    s.ai.CountdownTicksLeft = static_cast<int>(std::lround(std::clamp(in.waits, 0.0f, 600.0f) * 60.0f));
+  }
+  // The race is over for the game once no player rides any more.
+  s.ai.State = waits ? game::AIS_Countdown : done ? game::AIS_EndRace : game::AIS_Race;
+  if (s.ai.State == game::AIS_Race) ++s.ai.EventTimerTick;
+  for (size_t i = 0; i < riders_.size(); ++i) {
+    Riding& me = riders_[i];
+    if (me.setup.by == MovedBy::Elsewhere) continue;
+    app_->Current = static_cast<int>(i);
+    if (!me.began && input(i).phase == RidePhase::Riding) StartOnTheCourse(me);
+    me.began = true;
+    if (input(i).phase == RidePhase::Finished && !me.rider->isPastFinishLine()) me.rider->doFinishEvent();
   }
   Follow();
 
-  r.updateSplit1();
-  r.updateSplit2();
-  r.updateSplit3();
-  r.updateSplit4();
-  r.updateSplit5();
-  r.updateSplit6();
-  r.updateSplit7();
-  r.updateSplit8();
-  r.updateSplit9();
-  r.updateSplit10();
-  r.updateSplit11();
-  r.updateSplit12();
+  app_->Current = -1;
+  s.ai.UpdateGroupAI();
+  const auto all = [&](auto split) {
+    for (size_t i = 0; i < riders_.size(); ++i) {
+      if (riders_[i].setup.by == MovedBy::Elsewhere) continue;
+      app_->Current = static_cast<int>(i);
+      split(*riders_[i].rider);
+    }
+  };
+  all([](game::cPlayer& r) { r.updateSplit1(); });
+  all([](game::cPlayer& r) { r.updateSplit2(); });
+  all([](game::cPlayer& r) { r.updateSplit3(); });
+  all([](game::cPlayer& r) { r.updateSplit4(); });
+  all([](game::cPlayer& r) { r.updateSplit5(); });
+  all([](game::cPlayer& r) { r.updateSplit6(); });
+  all([](game::cPlayer& r) { r.updateSplit7(); });
+  all([](game::cPlayer& r) { r.updateSplit8(); });
+  all([](game::cPlayer& r) { r.updateSplit9(); });
+  all([](game::cPlayer& r) { r.updateSplit10(); });
+  all([](game::cPlayer& r) { r.updateSplit11(); });
+  all([](game::cPlayer& r) { r.updateSplit12(); });
+  app_->Current = -1;
   ++s.ai.AITick;
+  told_ = true;
 
   if (camera_) {
     s.game.Nash = &s.snow;
     camera_->update();
     s.game.Nash = &s.world;
   }
+}
+
+void Stage::Place(size_t rider, const online::RiderState* state) {
+  if (rider >= riders_.size() || riders_[rider].setup.by != online::MovedBy::Elsewhere) return;
+  Enter();
+  game::cPlayer& r = *riders_[rider].rider;
+  for (size_t i = 0; i < riders_.size(); ++i) {
+    if (i == rider) continue;
+    game::tOpponentInfo& theirs = riders_[i].rider->Opponents[rider];
+    theirs.IsValid = r.Opponents[i].IsValid = state != nullptr;
+    if (!state) theirs.XYDist = 1.0e10f;
+  }
+  if (!state) return;
+  const auto pose = [](const online::Placement& from) {
+    game::t4Matrix m = game::t4Matrix::Identity;
+    m.setXAxis(Four(online::Normalised(from.x))), m.setYAxis(Four(online::Normalised(from.y))), m.setZAxis(Four(online::Normalised(from.z)));
+    game::tPose to;
+    to.Q = game::matrixToQuat(m);
+    to.P = Four(from.offset * 100.0f, 1.0f);
+    return to;
+  };
+  const game::t4Vector before = r.Orientation.P;
+  r.Orientation = pose(state->board);
+  r.Orientation.matrix(r.Transform);
+  r.RiderRoot = r.Transform;
+  r.GroundNormal = r.Transform.getZAxis();
+  r.Velocity = Four(state->velocity * 100.0f);
+  game::cAnimModel& model = *r.AnimModel;
+  if (state->bones.size() == static_cast<size_t>(model.TotalBones)) {
+    for (size_t i = 0; i < state->bones.size(); ++i) model.SkelPoses[i] = pose(state->bones[i]);
+    r.SphereTree->Update();
+  } else {  // who they are isn't known here: a body that moves along
+    r.SphereTree->ApplyOffset(r.Orientation.P - before);
+  }
+  const Doing doing = Doing::Unpack(state->doing);
+  r.MotionState = static_cast<game::eMotionState>(std::min(doing.motion, static_cast<int>(game::MS_Num) - 1));
+  r.ControlState = static_cast<game::eControlState>(std::min(doing.control, static_cast<int>(game::CS_Num) - 1));
+  r.ElsewhereBlocks = doing.blocks, r.ElsewherePunches = doing.punches;
+  r.PostFinishSec = doing.finished ? 0.0f : -1.0f;
+  r.updateTrackPath();  // how far they have to go
+}
+
+void Stage::Punched(size_t by, size_t rider, float strength, Vec3 direction) {
+  if (by >= riders_.size() || rider >= riders_.size() || riders_[by].setup.by != online::MovedBy::Elsewhere || riders_[rider].setup.by == online::MovedBy::Elsewhere) return;
+  Enter();
+  game::cPlayer &from = *riders_[by].rider, &to = *riders_[rider].rider;
+  // No harder, further or more often than somebody can: the strength is what checkOpponentCollisions makes it at most.
+  const float most = (3.0001144f + 1.0f) * 1.5f * game::cfm_sav::Physics_Collision_kColFallThresh;
+  constexpr float kReach = 1000.0f;  // cm: what is seen of the others is a little off
+  constexpr int kBetween = 20;       // steps
+  game::tOpponentInfo& last = to.Opponents[by];
+  if (!std::isfinite(strength) || !std::isfinite(online::Length(direction)) || online::Length(direction) < 0.01f || !last.IsValid) return;
+  if (to.isBlocking() || ~(from.Orientation.P - to.Orientation.P) > kReach || (last.PunchTick > 0 && last.PunchTick >= set_->ai.AITick - kBetween)) return;
+  last.PunchTick = set_->ai.AITick;
+  NewStep();
+  game::t4Vector way = Four(online::Normalised(direction));
+  to.doOpponentCollision(&from, std::clamp(strength, -most, most), way, true);
 }
 
 }  // namespace ssx::online::ssx3

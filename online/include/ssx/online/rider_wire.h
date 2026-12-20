@@ -15,8 +15,8 @@ void WriteRider(const RiderState& rider, std::vector<u8>& out);
 // number, but it may have another count of bones or shapes than their figure.
 bool ReadRider(std::span<const u8> data, RiderState& out);
 
-// Somebody else's rider, from what arrives of them now and then: shown a little in the past, between two things that are
-// known, and carried on the way they went when nothing has come for a while. How far in the past follows the connection.
+// Somebody else's rider, from what arrives of them now and then: how they moved is taken from a little in the past, between
+// two things that are known, and where they are from there on the way they went. How far in the past follows the connection.
 class RemoteRider {
 public:
   // `clock` is the sender's time in the race at that state, `now` this machine's as it came.
@@ -32,6 +32,7 @@ private:
   };
   std::vector<Known> known_;  // oldest first
   double delay_ = 0.1, late_ = 0.0, shownAt_ = -1e9, every_ = 0.05;
+  Vec3 lead_, lastAt_{1e9f, 0, 0};
   RiderState shown_;
 };
 

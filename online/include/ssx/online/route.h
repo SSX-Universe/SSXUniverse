@@ -17,8 +17,16 @@ struct RouteMark {
     ResetFrom,  // who is put back here is put where it begins
     ResetTo,    // or where it ends
     Fork,       // another line may suit better from here
+    Speed,      // best ridden at `speed`
+    Rail,       // along a rail
+    Press,      // up on one end of the board: the front one, or with `back` the other
   } kind = Kind::Jump;
   float from = 0.0f, to = 0.0f;
+  // For riders whom the machine moves, where a game's courses say it.
+  float speed = 0.0f;                // m/s; with which a jump is best taken, too
+  bool back = false;
+  bool spins = false, flips = false;  // what a jump is good for
+  bool ontoRail = false, ontoPipe = false;  // and where it leads
 };
 
 struct RouteLine {
@@ -29,6 +37,10 @@ struct RouteLine {
   std::vector<RouteMark> marks;
   float left = 0.0f;         // of those in `ways`: how far it is to the finish from the first point
   bool resets = true;        // of those in `lines`: whether riders may be put back on it
+  // Also of those, for riders whom the machine moves: for whom it is, between which speeds (m/s), and how much it is worth.
+  bool easy = true, medium = true, hard = true, shortcut = false;
+  float slowest = 0.0f, fastest = 1e9f;
+  float worth = 0.0f;
 };
 
 struct CourseRoute {

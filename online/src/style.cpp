@@ -18,6 +18,11 @@ Placement Between(const Placement& from, const Placement& to, float part) {
 
 }  // namespace
 
+std::unique_ptr<Rider> Style::NewRider(const Ground& ground, const CourseRoute& route, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const {
+  const RiderSetup setup{std::move(moves), start, direction};
+  return std::make_unique<Rider>(NewRiders(ground, route, {}, {&setup, 1}));
+}
+
 RiderState Between(const RiderState& from, const RiderState& to, float part) {
   const auto mix = [part](auto a, auto b) { return a * (1.0f - part) + b * part; };
   RiderState s = to;

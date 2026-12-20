@@ -606,6 +606,11 @@ public:
     float objectIntersect(cWorldIntersectType& test, tIntersectInfo& info);
     void doOpponentCollision(cRider* opponent, float unknown, t4Vector& normal, bool unknown2);
     void doBump(const tCollideInfo& collide, bool unknown);
+    // ONLINE: a rider whom another machine moves. Here they are put where that one says, before each step.
+    bool isBlocking() const;
+    bool isPunching() const;
+    void doElsewhereCollision(cRider* opponent, float impulse, const t4Vector& direction, bool isPunch);
+    bool Elsewhere = false, ElsewhereBlocks = false, ElsewherePunches = false;
     void doObjectCollision(tInstanceRecord* instance, const tCollideInfo& collide, const tIntersectInfo& info,
                            float unknown);
     bool checkRailBodyCollisions();

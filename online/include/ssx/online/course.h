@@ -218,6 +218,10 @@ struct Course {
   CourseRoute route;    // the way down; a course without one can be ridden but not raced
   Vec3 start;           // where riders set off
   Vec3 startDirection;  // and which way (unit length)
+  struct Start {
+    Vec3 place, direction;
+  };
+  std::vector<Start> starts;  // where each of several does, in the order they take them; empty if the game doesn't say
 };
 
 // Whether everything in the course refers to something that exists. Readers check their work with it, and the renderer

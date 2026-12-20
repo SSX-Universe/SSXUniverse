@@ -1,7 +1,10 @@
 # Code copied from SSX 3 with as few changes as it takes to run here (README.md): it keeps the game's own style, so it
 # is built without this project's stricter warnings.
 add_library(ssx_online_ssx3_game STATIC
+  ai/aigroup.cpp
   ai/airpredictor.cpp
+  ai/cmpturn.cpp
+  ai/computer.cpp
   ai/control/boardpresscontrol.cpp
   ai/control/bumpcontrol.cpp
   ai/control/cruisecontrol.cpp
@@ -37,6 +40,7 @@ add_library(ssx_online_ssx3_game STATIC
   animation/dcmpmain.cpp
   animation/gameanimmap.cpp
   animation/rideranimbase.cpp
+  be/beintaggression.cpp
   be/beintbagt.cpp
   bx/bxutil.cpp
   bx/cubicspline.cpp

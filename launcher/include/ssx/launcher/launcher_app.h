@@ -41,6 +41,7 @@ struct AppResult {
   int entryIndex = -1;
   std::string courseId = {};  // StartEvent
   std::string characterId = {};  // StartEvent: empty for whoever the event's game has for that
+  int opponents = 0;             // StartEvent: computer riders
 };
 
 // The whole launcher: the main screen, the settings screen, install dialogs and the shared

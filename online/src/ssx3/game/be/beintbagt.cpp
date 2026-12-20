@@ -15,13 +15,13 @@ cBEBAGTInterface* cBEBAGTInterface::getThis()
 
 int cBEBAGTInterface::setSecondUber(int rider, int grab, int variant)
 {
-    SSXApp->UberChoices.Slots[grab].UberVar[1] = variant;
+    SSXApp->UberChoices[rider].Slots[grab].UberVar[1] = variant;
     return 1;
 }
 
 int cBEBAGTInterface::clearUberVariantNew(int rider, int grab, int variant)
 {
-    SSXApp->UberChoices.Slots[grab].Unknown2 &= ~(1 << variant);
+    SSXApp->UberChoices[rider].Slots[grab].Unknown2 &= ~(1 << variant);
     return 1;
 }
 
@@ -31,9 +31,9 @@ int cBEBAGTInterface::chooseUberVar(int rider, int grab, bool secondUber) const
         return -1;
     int result;
     if (secondUber)
-        result = SSXApp->UberChoices.Slots[grab].UberVar[1];
+        result = SSXApp->UberChoices[rider].Slots[grab].UberVar[1];
     else
-        result = SSXApp->UberChoices.Slots[grab].UberVar[0];
+        result = SSXApp->UberChoices[rider].Slots[grab].UberVar[0];
     return result;
 }
 
@@ -51,12 +51,12 @@ tBEUber* cBEBAGTInterface::getUberVariants(int rider, int grab, int* count) cons
 
 int cBEBAGTInterface::isUberVariantNew(int rider, int grab, int variant) const
 {
-    return (SSXApp->UberChoices.Slots[grab].Unknown2 >> variant) & 1;
+    return (SSXApp->UberChoices[rider].Slots[grab].Unknown2 >> variant) & 1;
 }
 
 int cBEBAGTInterface::isUberVariantAvailable(int rider, int grab, int variant) const
 {
-    return (SSXApp->UberChoices.Slots[grab].Unknown4 >> variant) & 1;
+    return (SSXApp->UberChoices[rider].Slots[grab].Unknown4 >> variant) & 1;
 }
 
 tAIAnimID cBEBAGTInterface::getGrabAnim(int aiIndex, int grab) const

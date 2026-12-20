@@ -167,12 +167,22 @@ SSX_TEST(PartiesChooseStartAndRaceTogether) {
   // Everybody goes their own speed; each sees the others where they were a moment ago.
   t.Run(8.0, [](size_t i, Party& p) {
     const double clock = *p.Clock(), speed = 10.0 + static_cast<double>(i);
-    p.SendRider(SomeRider(static_cast<float>(std::max(clock, 0.0) * speed), 0.0f), clock, 1000.0f - static_cast<float>(i) * 10.0f);
+    RiderState rider = SomeRider(static_cast<float>(std::max(clock, 0.0) * speed), 0.0f);
+    rider.velocity = {clock < 0.0 ? 0.0f : static_cast<float>(speed), 0, 0};
+    p.SendRider(rider, clock, 1000.0f - static_cast<float>(i) * 10.0f);
   });
   const RiderState* seen = a.RiderOf(b.Me());
   CHECK(seen != nullptr && seen->bones.size() == 27);
-  CHECK(seen && std::abs(seen->board.offset.x - static_cast<float>(*a.Clock() * 12.0)) < 4.0f);
+  CHECK(seen && std::abs(seen->board.offset.x - static_cast<float>(*a.Clock() * 12.0)) < 1.0f);  // carried on to where they are by now
   CHECK(a.Standings()[0]->id == b.Me() && a.Standings()[2]->id == host.Me());
+  // A blow reaches the one it hit, once, and nobody else.
+  const u8 blow[] = {1, 2, 3};
+  a.SendBlow(b.Me(), blow);
+  a.SendBlow(b.Me(), std::vector<u8>(1000));
+  t.Run(1.0);
+  const auto taken = b.TakeBlows();
+  CHECK(taken.size() == 1 && taken[0].from == a.Me() && taken[0].what == std::vector<u8>({1, 2, 3}));
+  CHECK(b.TakeBlows().empty() && host.TakeBlows().empty() && a.TakeBlows().empty());
   a.Finish(61.234);
   t.Run(0.5);
   CHECK(host.Standings()[0]->id == a.Me() && host.Standings()[0]->time && std::abs(*host.Standings()[0]->time - 61.234) < 1e-9);

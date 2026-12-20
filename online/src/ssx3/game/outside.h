@@ -1,6 +1,6 @@
 // What the files copied from SSX 3 ask of the rest of the game, by the game's names. This file is ours: where the real
 // thing is needed it is made outside and put into the cSSXApp of the race (../stage.h), and the rest does nothing here.
-// There is one cSSXApp for each rider; whoever calls into the copies puts theirs into `SSXApp` first.
+// There is one cSSXApp for a race with all who are in it; whoever calls into the copies puts theirs into `SSXApp` first.
 #ifndef OUTSIDE_H
 #define OUTSIDE_H
 
@@ -14,6 +14,7 @@
 namespace ssx::online::ssx3::game {
 
 class cCamera;
+class cAIPath;
 class cPathSys;
 class cRider;
 class cWorldIntersectType;
@@ -22,7 +23,7 @@ struct tIntersectInfo;
 struct tRiderStats;
 struct tTrickNameDef;
 
-#define PORT_MAX_RIDERS 6
+#define PORT_MAX_RIDERS 16 // a party and its computer riders
 
 inline void MEM_fill(void* dest, unsigned int value, int count) { memset(dest, static_cast<int>(value & 0xFF), count); }
 inline void MEM_copy(void* dest, const void* source, int count) { memcpy(dest, source, count); }
@@ -133,13 +134,20 @@ enum eBELocationID {
     kLOCATION_CBA2, kLOCATION_EBA3, kLOCATION_BHP1, kLOCATION_CHP2, kLOCATION_EHP3, kLOCATION_ABC1, kLOCATION_DBC2, kLOCATION_EBC3,
     kLOCATION_HUB_A, kLOCATION_HUB_B, kLOCATION_HUB_C, kLOCATION_HUB_D, kLOCATION_HUB_E,
 };
-enum eBEGamePath { kGAMEPATH_WORLDCIRCUIT = 0, kGAMEPATH_SINGLEEVENT = 1 };
+enum eBEPeakID { kPEAK_1 = 0, kPEAK_2 = 1, kPEAK_3 = 2 };
+enum eBEGamePath { kGAMEPATH_WORLDCIRCUIT = 0, kGAMEPATH_SINGLEEVENT = 1, kGAMEPATH_MULTIPLAYER = 2 };
 enum eBEGameMode {
     kGAMEMODE_RACE = 0, kGAMEMODE_SLOPESTYLE, kGAMEMODE_BIGAIR, kGAMEMODE_HALFPIPE, kGAMEMODE_FREERIDE, kGAMEMODE_TIMECHALLENGE, kGAMEMODE_PNTSCHALLENGE,
 };
-enum eBEGameEvent { kGAMEEVENT_RACE = 0, kGAMEEVENT_SLOPESTYLE = 1 };
+enum eBEGameEvent { kGAMEEVENT_RACE = 0, kGAMEEVENT_SLOPESTYLE = 1, kGAMEEVENT_RIVALTIME = 4, kGAMEEVENT_RIVALPOINTS = 5 };
 enum eBESectionID { kSECTION_SKY_F = 49 };
-enum { kAGG_MILDCONTACT, kAGG_MODCONTACT, kAGG_HARDCONTACT, kAGG_BERTUZZI };
+enum { kAGG_NONE = 0, kAGG_MILD = 1, kAGG_MOD = 2, kAGG_HARD = 3, kAGG_CHASE = 4, kAGG_NUMLEVELS = 5 }; // eBEAggLevel
+enum { kAGG_FRIEND = 0, kAGG_NEUTRAL = 1, kAGG_RIVAL = 2, kAGG_ENEMY = 3 };                           // eBEAggState
+struct tBERelationDB { // how one rider feels about another
+    char aggState;
+    char aggLevel;
+    char tick;
+};
 
 class cBEInterface {
 public:
@@ -160,11 +168,9 @@ public:
     int getGameMode() const { return newRace.cGameMode; }
     int getGamePath() const { return newRace.cGamePath; }
     int getGameEvent() const { return newRace.cGameEvent; }
-    const tBELocationDB* getLocation() const
-    {
-        static constexpr tBELocationDB none = { kLOCATION_ARA1 };
-        return &none;
-    }
+    const tBELocationDB* getLocation() const;
+    eBELocationID getLocationID() const { return getLocation()->locationID; }
+    eBEPeakID getLocationPeak() const;
 };
 
 class cBENewPlayerInterface : public cBEInterface {
@@ -174,6 +180,7 @@ public:
     int getRiderCharID(int rider) const;
     int getRiderCheatCharID(int) const { return 0; }
     static bool isMissionMan(int) { return false; }
+    int getDifficultyLevel(bool) const { return 1; } // as it begins in the game (cBEProfileLib::RaceDifficulty)
 };
 
 class cBECharacterInterface : public cBEInterface {
@@ -208,6 +215,7 @@ public:
     float getCollisionAttrib(int rider, int level) const;
     float getSpinAttrib(int rider, int level) const;
     bool shouldCelebrateTrick(int rider, int trick) const;
+    void setStatLevel(int rider, int level);
 };
 
 class cBEMissionInterface : public cBEInterface {
@@ -225,12 +233,6 @@ public:
     template <class... A> void awardUserCollectible(A...) {}
     template <class... A> int awardUserCash(A...) { return 0; }
 };
-class cBEAggressionInterface : public cBEInterface {
-public:
-    static cBEAggressionInterface* getThis();
-    void applyAggression(int, int, int) {}
-};
-
 class cBE {
 public:
     static cBE* getBE();
@@ -351,6 +353,9 @@ enum eSoundCall {
     kSC_PlayWipeoutRecoverHit,
     kSC_PlayWipeoutRecoverFull,
     kSC_WallCollision,
+    kSC_Punch,
+    kSC_RiderCollision,
+    kSC_KnockdownSFX,
     kSC_HandPlantSound,
     kSC_PlayerResetEvent,
     kSC_PlayAniTag,
@@ -390,6 +395,15 @@ public:
     void WipeoutTumbleEnd(cRider* rider) { note(kSC_WipeoutTumbleEnd, rider); }
     void ResetWipeoutRecoverHit(cRider* rider) { note(kSC_ResetWipeoutRecoverHit, rider); }
     void PlayWipeoutRecoverFull(cRider* rider) { note(kSC_PlayWipeoutRecoverFull, rider); }
+    void Punch(cRider* puncher, cRider* victim)
+    {
+        note(kSC_Punch, puncher);
+        note(kSC_Punch, victim);
+    }
+    void RiderCollision(cRider* rider, cRider* other);
+    void KnockdownSFX(cRider* rider) { note(kSC_KnockdownSFX, rider); }
+    // Nothing is said yet, but who is hit can be heard.
+    void PlayBumpSpeech(cRider*, cRider* victim, int, int) { note(kSC_PlayGrunt, victim, 0.0f, keCharGruntLength_Short); }
     void WallCollision(cRider* rider) { note(kSC_WallCollision, rider); }
     void HandPlantSound(cRider* rider) { note(kSC_HandPlantSound, rider); }
     void PlayerResetEvent(cRider* rider) { note(kSC_PlayerResetEvent, rider); }
@@ -414,23 +428,20 @@ public:
     void SetRailSurface(int surface) { note(kSC_SetRailSurface, 0, 0.0f, surface); }
     // Nothing to be heard of here yet: other riders, objects, speech, the crowd.
     template <class... A> void CollisionSound(A...) {}
-    template <class... A> void KnockdownSFX(A...) {}
     template <class... A> void LandedMonsterCombo(A...) {}
     template <class... A> void OnFinishEvent(A...) {}
     template <class... A> void PlayBoardPressWipeoutSpeech(A...) {}
     template <class... A> void PlayBoostSpeech(A...) {}
-    template <class... A> void PlayBumpSpeech(A...) {}
+    template <class... A> void ChangePosition(A...) {}
     template <class... A> void PlayCheckpointSpeech(A...) {}
     template <class... A> void PlayFinishSpeech(A...) {}
     template <class... A> void PlayIconSound(A...) {}
     template <class... A> void PlayReactionSpeech(A...) {}
     template <class... A> void PlayWipeoutEndSpeech(A...) {}
-    template <class... A> void Punch(A...) {}
     template <class... A> void RiderCreated(A...) {}
     template <class... A> void RiderDeleted(A...) {}
     template <class... A> void SetCurTrickPower(A...) {}
     template <class... A> void UpdateAudioWorldPainter(A...) {}
-    void RiderCollision(cRider*, cRider*) {}
 };
 inline cSoundNotes sSoundNotes;
 inline cSoundNotes* const gSSXAudio = &sSoundNotes;
@@ -440,6 +451,7 @@ struct cAudioInterface {
 
 // ---- The race (main/ssxapp.h, main/game.h, ai/ai.h)
 
+enum tRaceRankType { AI_RR_None = 0, AI_RR_DistToFinish = 1, AI_RR_TotalPoints = 2 };
 enum tAIState { AIS_PreRace = 3, AIS_Countdown = 4, AIS_Race = 5, AIS_EndRace = 6 };
 
 class cDangerMan {
@@ -454,14 +466,27 @@ public:
     float getRaceTimeElapsed() const { return EventTimerTick * TICK_DT; }
     tAIState getAIState() const { return State; }
     bool isRaceFinished() const { return State == AIS_EndRace; }
-    int getNumRiders() const { return NumRiders; }
+    int getNumRiders() const { return NumberOfRidersAllocated; }
     cRider* getRider(int index) const { return Riders[index]; } // 0 for none
+    bool isAILoadedAndReady() const { return true; }
+    // ai/aigroup.cpp: the riders among each other.
+    void InitGroupAI();
+    void RefreshGroupAI();
+    void UpdateGroupAI();
+    void UpdateAggression();
+    void UpdateRankingPlacement();
+    int ridersOnPath(cAIPath* path);
+    int aiRidersOnPath(cAIPath* path);
     cDangerMan* getDangerMan() { return &DangerMan; }
 
     int AITick;
     int EventTimerTick;
     tAIState State;
-    int NumRiders;
+    int CountdownTicksLeft; // to the start
+    tRaceRankType RaceRankType;
+    int NumberOfRidersAllocated; // all of them
+    int NumberOfComputersAllocated;
+    static constexpr int NumberOfActorsAllocated = 0;
     cRider* Riders[PORT_MAX_RIDERS];
     cDangerMan DangerMan;
     cRandom Random;
@@ -519,6 +544,7 @@ public:
     void raceFinish(int, const tRiderStats*) {}
     bool riderCheckpointHit(int, int) { return false; }
     bool bIsLastHeat;
+    int iHeatNum = 3; // the final, as single events are
 };
 class cGameComm {
 public:
@@ -571,11 +597,22 @@ public:
     cGame* Game;
     cGameModeMan* GameModeMan;
     cPathSys* Paths; // gPaths in the game
-    tRiderBuild Build;
-    tBEBAGTData UberChoices;
-    std::vector<tSoundCall> Heard; // in this step
+    eBELocationID Location;
+    // Each rider's, by their number in the race (cRider::AIIndex).
+    tRiderBuild Build[PORT_MAX_RIDERS];
+    tBEBAGTData UberChoices[PORT_MAX_RIDERS];
+    tBERelationDB Aggression[PORT_MAX_RIDERS][PORT_MAX_RIDERS]; // how the second feels about the first
+    std::vector<tSoundCall> Heard[PORT_MAX_RIDERS];             // in this step
+    int Current; // whose turn it is in the step
+    // Who was punched in this step and is moved by another machine, which has to be told.
+    struct tBlow {
+        int From, To;
+        float Strength;
+        t4Vector Direction;
+    };
+    std::vector<tBlow> Blows;
 };
-extern cSSXApp* SSXApp; // whose turn it is
+extern cSSXApp* SSXApp; // the race that is worked on
 
 int AITick();
 // The riders' own random numbers. They start the same each time: a ride has to go the same way for everybody.

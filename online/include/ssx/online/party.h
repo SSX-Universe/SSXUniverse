@@ -6,7 +6,9 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ssx::online {
@@ -75,6 +77,13 @@ public:
   void SendRider(const RiderState& rider, double clock, float left);
   // Somebody else's, to be drawn now. Null when nothing is known of them.
   const RiderState* RiderOf(net::PlayerId id);
+  // What one of this machine's riders did to somebody else's (online::Blow), and what was done to this one's.
+  struct TakenBlow {
+    net::PlayerId from = net::kNobody;
+    std::vector<u8> what;
+  };
+  void SendBlow(net::PlayerId to, std::span<const u8> what);
+  std::vector<TakenBlow> TakeBlows() { return std::exchange(blows_, {}); }
   void Finish(double time);
   // Out of the race, back in the lobby. When it is the host, the race is over for all.
   void LeaveRace();
@@ -114,6 +123,7 @@ private:
   std::optional<double> startsAt_;  // on the host's clock
   double nextRider_ = -1e9;
   std::map<net::PlayerId, RemoteRider> riders_;
+  std::vector<TakenBlow> blows_;
 };
 
 }  // namespace ssx::online

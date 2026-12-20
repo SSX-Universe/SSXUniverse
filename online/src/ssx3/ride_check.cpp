@@ -73,7 +73,7 @@ void Steer(Stage& stage, const Line& l) {
 void Set(Stage& stage, const Line& l) {
   stage.Enter();
   game::cPlayer& r = stage.Rider();
-  game::tRiderBuild& build = stage.App().Build;
+  game::tRiderBuild& build = stage.App().Build[0];
   build.Fixed = true, build.Speed = l.speed, build.Accel = l.acceleration, build.Braking = l.braking, build.Edging = l.edging, build.Scale = l.size;
   r.AnimModel->setScale(l.size, l.size);
   Place(r, l);
@@ -119,11 +119,11 @@ void CheckCamera(const online::Ground& ground, const std::vector<Line>& ride, in
   if (!platform::ReadFile(path, bytes) || ride.empty()) return;
   std::istringstream in(std::string(bytes.begin(), bytes.end()));
   size_t cursor = 0;
-  Stage stage(ground, kNoRoute, nullptr, "", ride.front().place * 0.01f, ride.front().front);
+  Stage stage(ground, kNoRoute, ride.front().place * 0.01f, ride.front().front);
   stage.Enter();
   game::cPlayer& r = stage.Rider();
   game::cCamera& camera = *stage.Camera();
-  stage.App().Game->AI->NumRiders = count;
+  stage.App().Game->AI->NumberOfRidersAllocated = count;
   r.ControlState = game::CS_Cruise;
   r.SectionID = stage.App().Game->Sections.getBESectionIDFromWorldSectionID(0);
   game::t4Vector place, velocity;
@@ -195,7 +195,7 @@ bool CheckRide(const online::Ground& ground, const std::string& path) {
     int steps = 0, otherMotion = 0;
   } results[2];
   for (const auto& [number, lines] : riders) {
-    Stage stage(ground, kNoRoute, nullptr, "", lines.front().place * 0.01f, lines.front().front, false);
+    Stage stage(ground, kNoRoute, lines.front().place * 0.01f, lines.front().front, false);
     const game::cRider& r = stage.Rider();
     const auto plain = [&](size_t i) {
       const Line &a = lines[i], &b = lines[i + 1];

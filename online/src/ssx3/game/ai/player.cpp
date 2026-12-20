@@ -5,6 +5,7 @@
 #include "outside.h"
 #include "ai/player.h"
 #include "input/input.h"
+#include "ai/computer.h"
 #include "ai/control/handplantcontrol.h"
 #include "ai/control/gatecontrol.h"
 #include "ai/control/boardpresscontrol.h"

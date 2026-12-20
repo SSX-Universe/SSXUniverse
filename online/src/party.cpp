@@ -8,6 +8,7 @@
 //   Go      host to all: the round (u32), when its time is 0 on the host's clock (u64)
 //   Rider   to all, may get lost: the round (u32), the race's time (i32, ms), metres left (f32), then the rider (rider_wire.h)
 //   Done    to all: the round (u32), the time (u32, ms)
+//   Blow    to whom it hit: the round (u32), then what it was, for their game to read
 //   Out     to all: the round (u32): the sender left it; from the host it is over for everybody
 #include "ssx/online/party.h"
 
@@ -19,7 +20,8 @@
 namespace ssx::online {
 namespace {
 
-enum : u8 { kEvent = 1, kMine, kAsk, kAnswer, kBegin, kLoaded, kGo, kRider, kDone, kOut };
+enum : u8 { kEvent = 1, kMine, kAsk, kAnswer, kBegin, kLoaded, kGo, kRider, kDone, kOut, kBlow };
+constexpr size_t kLongestBlow = 64, kMostBlows = 32;  // bytes; kept at once
 constexpr size_t kLongestId = 200;
 constexpr size_t kRiderHeader = 1 + 4 + 4 + 4;
 constexpr double kAskEvery = 0.2, kAskLaterEvery = 1.0;
@@ -214,6 +216,13 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       who->left = 0.0f;
       break;
     }
+    case kBlow: {
+      const u32 round = r.U32();
+      if (!r.Ok() || round != round_ || !who->races || !who->here || !Racing() || from == Me()) return;
+      const std::span<const u8> blow = data.subspan(1 + 4);
+      if (blow.size() <= kLongestBlow && blows_.size() < kMostBlows) blows_.push_back({from, {blow.begin(), blow.end()}});
+      break;
+    }
     case kOut: {
       if (const u32 round = r.U32(); !r.Ok() || round != round_) return;
       who->here = false;
@@ -295,6 +304,7 @@ void Party::BeginRound(u32 round, const std::vector<net::PlayerId>& who) {
   nextRider_ = -1e9;
   riders_.clear();
   gone_.clear();
+  blows_.clear();
   for (PartyMember& m : members_) {
     m.races = m.here = std::find(who.begin(), who.end(), m.id) != who.end();
     m.loaded = false;
@@ -362,6 +372,17 @@ const RiderState* Party::RiderOf(net::PlayerId id) {
   const auto it = riders_.find(id);
   const std::optional<double> clock = Clock();
   return it == riders_.end() || !clock ? nullptr : it->second.At(*clock);
+}
+
+void Party::SendBlow(net::PlayerId to, std::span<const u8> what) {
+  const PartyMember* whom = Find(to);
+  if (!Racing() || !whom || !whom->races || !whom->here || what.size() > kLongestBlow) return;
+  std::vector<u8> out;
+  net::Writer w(out);
+  w.U8(kBlow);
+  w.U32(round_);
+  w.Bytes(what);
+  session_.Send(to, out, Delivery::Reliable);
 }
 
 void Party::Finish(double time) {

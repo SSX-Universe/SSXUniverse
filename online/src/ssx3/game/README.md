@@ -11,6 +11,6 @@ The files in here are copies of the decomp's, at the same paths and with the sam
 - Classes whose members the game doesn't all set derive from `cZeroed`, so that the same ride is always the same.
 - What the preparation writes into the tree from the player's disc ("provisional retail data") must never be copied here.
 - The game's code trusts its files and its course. What it is given is checked first (`../animations.cpp`), never in the copies.
-- Code outside this folder uses it through `Stage` (`../stage.h`), one for each rider, and turns its centimetres into the online engine's units.
+- Code outside this folder uses it through `Stage` (`../stage.h`), one for a race with everybody in it, and turns its centimetres into the online engine's units.
 
 Check a copy against the game with `--online-check-ride` (AGENTS.md).

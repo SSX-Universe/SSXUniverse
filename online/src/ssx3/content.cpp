@@ -27,6 +27,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <map>
 #include <optional>
 #include <unordered_map>
 
@@ -1250,12 +1251,22 @@ void ReadPainter(const std::vector<u8>& data, const LightSets& lights, EffectTex
 
 // --- Start ---
 
+// What a line is like for computer riders (decodePathAttributes, SpeedLimitConvert and cComputer::scorePath).
+void ReadAttributes(u32 word, online::RouteLine& line) {
+  const u32 rule = word >> 4 & 7, limit = word >> 7 & 7;
+  const float speed = limit <= 6 ? static_cast<float>(limit) * 20.0f / 3.6f : 0.0f;
+  line.easy = (word & 8) != 0, line.medium = (word & 4) != 0, line.hard = (word & 2) != 0, line.shortcut = (word & 1) != 0;
+  if (rule == 0) line.fastest = speed;
+  if (rule == 3) line.slowest = speed;
+  line.worth = static_cast<float>(rule) / 3.0f;
+}
+
 // A path file: the lines computer riders take, the course's own, its checkpoints and the places riders set off from
 // (path/pathsys.cpp, path/basepath.cpp).
 size_t ReadLines(const Bytes& d, size_t at, std::vector<online::RouteLine>& out) {
   constexpr u32 kMost = 4096;
-  constexpr u32 kLeft = 0, kResets = 101;                                                 // settings
-  constexpr u32 kResetFrom = 100, kResetTo = 102, kJump = 110, kUserFork = 112, kFork = 300;  // marks
+  constexpr u32 kLeft = 0, kAttributes = 100, kResets = 101;                                                 // settings
+  constexpr u32 kResetFrom = 100, kResetTo = 102, kJump = 110, kRail = 103, kSpeed = 111, kUserFork = 112, kPress = 113, kFork = 300;  // marks
   const u32 count = std::min(d.U32(at), kMost);
   at += 4;
   for (u32 i = 0; i < count && d.Has(at, 48); ++i) {
@@ -1265,6 +1276,7 @@ size_t ReadLines(const Bytes& d, size_t at, std::vector<online::RouteLine>& out)
     for (u32 k = 0; k < settings && d.Has(at, 8); ++k) {
       const u32 what = d.U32(at), size = d.U32(at + 4);
       if (what == kLeft) line.left = d.F32(at + 8) * kMetres;
+      if (what == kAttributes) ReadAttributes(d.U32(at + 8), line);
       if (what == kResets) line.resets = d.U32(at + 8) != 0;
       at += 8 + size_t{size};
     }
@@ -1284,7 +1296,13 @@ size_t ReadLines(const Bytes& d, size_t at, std::vector<online::RouteLine>& out)
       using Kind = online::RouteMark::Kind;
       const u32 what = d.U32(at);
       const float from = d.F32(at + 8) * kMetres, to = d.F32(at + 12) * kMetres;
-      if (what == kJump) line.marks.push_back({Kind::Jump, from, to});
+      const i32 more = d.I32(at + 4);
+      if (what == kJump) {  // cComputer::checkForJumpEvent
+        line.marks.push_back({.kind = Kind::Jump, .from = from, .to = to, .speed = static_cast<float>(more >> 4) / 3.6f, .spins = (more & 2) != 0, .flips = (more & 1) != 0,
+                              .ontoRail = (more & 4) != 0, .ontoPipe = (more & 8) != 0});
+      } else if (what == kSpeed) line.marks.push_back({.kind = Kind::Speed, .from = from, .to = to, .speed = static_cast<float>(more) / 3.6f});
+      else if (what == kPress) line.marks.push_back({.kind = Kind::Press, .from = from, .to = to, .back = more > 0});
+      else if (what == kRail) line.marks.push_back({Kind::Rail, from, to});
       else if (what == kResetFrom) line.marks.push_back({Kind::ResetFrom, from, to});
       else if (what == kResetTo) line.marks.push_back({Kind::ResetTo, from, to});
       else if (what == kFork || what == kUserFork) line.marks.push_back({Kind::Fork, from, to});
@@ -1308,16 +1326,20 @@ bool ReadRoute(const std::vector<u8>& data, Course& course) {
   const u32 count = d.U32(at);
   at += 4;
   bool found = false;
+  std::map<u32, online::Course::Start> starts;
   for (u32 i = 0; i < count && d.Has(at, kStartBytes); ++i, at += kStartBytes) {
     // One of the event's own, for the first rider if it is listed; the rest are where practice sessions begin.
     const bool event = d.U32(at + 4) == kEventStart, first = d.U32(at) == 0;
-    if (!event || (found && !first)) continue;
+    if (!event) continue;
     const Vec3 direction = online::Normalised(d.V3(at + 20));
-    if (online::Length(direction) == 0.0f) continue;
+    if (!(online::Length(direction) > 0.0f) || !std::isfinite(online::Length(d.V3(at + 8)))) continue;
+    if (constexpr u32 kMostRiders = 64; d.U32(at) < kMostRiders) starts.try_emplace(d.U32(at), d.V3(at + 8) * kMetres, direction);
+    if (found && !first) continue;
     course.start = d.V3(at + 8) * kMetres;
     course.startDirection = direction;
     found = true;
   }
+  for (const auto& [rider, start] : starts) course.starts.push_back(start);
   return found;
 }
 

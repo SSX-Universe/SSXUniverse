@@ -13,6 +13,7 @@
 #include "ai/riderhandler.h"
 #include "ai/ridermetrix.h"
 #include "camera/camera.h"
+#include "ssx/net/wire.h"
 #include "ssx/platform/filesystem.h"
 
 #include <algorithm>
@@ -38,29 +39,21 @@ online::Placement ToPlacement(const game::tPose& pose, float size) {
   return {Three(m.getXAxis()) * size, Three(m.getYAxis()) * size, Three(m.getZAxis()) * size, Three(pose.P) * kMetres};
 }
 
-class Ssx3Rider final : public online::Rider {
+// What there is to see and hear of one of those on a stage.
+class Shown {
 public:
-  Ssx3Rider(const online::Ground& ground, const online::CourseRoute& route, std::shared_ptr<const RiderMoves> moves, const std::string& controls, Vec3 start, Vec3 direction)
-      : ground_(ground), figure_(moves != nullptr), stage_(ground, route, std::move(moves), controls, start, direction) {
-    stage_.Enter();
-    stage_.Camera()->update();
-    Show();
-  }
-
-  void Step(const online::RideInput& input) override {
-    stage_.Step(input);
-    Show();
-  }
-  const online::RiderState& State() const override { return state_; }
+  Shown(const online::Ground& ground, const Stage& stage, size_t index, bool figure) : ground_(ground), stage_(stage), index_(index), figure_(figure) { Show(); }
+  const online::RiderState& State() const { return state_; }
 
 private:
   bool Down() const { return R().getMotionState() == game::MS_Wipeout; }
   bool DownOnTheGround() const { return Down() && R().getWipeoutMotionState() == game::cWipeoutMotionState::kWMS_Ground; }
   bool InAir() const { return R().getMotionState() == game::MS_Air || (Down() && !DownOnTheGround()); }
-  game::cPlayer& R() const { return stage_.Rider(); }
+  game::cPlayer& R() const { return stage_.Rider(index_); }
   // Along the board, across it and off it.
   online::Placement Board() const { return ToPlacement(R().AnimModel->getSkelPose()[R().BoardRootSkelIndex], 1.0f); }
 
+public:
   void Show() {
     game::cPlayer& r = R();
     const float size = r.AnimModel->getLengthScale();
@@ -89,6 +82,9 @@ private:
     ShowNoise(show->noise);
     state_.details = std::move(show);
 
+    state_.doing = Doing{r.getMotionState(), r.getControlState(), r.isBlocking(), r.isPunching(), r.isPastFinishLine()}.Pack();
+
+    if (!stage_.Filmed(index_)) return;
     game::cCamera& camera = *stage_.Camera();
     const Vec3 way = Normalised(Three(camera.getDirection()));
     // The game's angle is half of what a 4:3 picture shows across; ours is the whole of what any shows up and down.
@@ -98,6 +94,7 @@ private:
                      .fieldOfView = 2.0f * std::atan(std::tan(camera.getFOV()) * 0.75f)};
   }
 
+private:
   // The light the ground around them sends back (cRenderStateMan::update): the snow's under them while they ride, as it was
   // while they are on a rail; in the air it goes towards full light, and near the end of a flight towards that of where they
   // will land.
@@ -192,15 +189,61 @@ private:
     n.flight = flight.TotalAirTime, n.flown = flight.CurAirTime, n.top = flight.ApexTime;
     n.landed = r.LastLandSpeed;
     n.uberLeft = r.UberStateSec;
-    for (const game::tSoundCall& c : stage_.App().Heard) n.calls.push_back({c.What, c.A, c.B, c.Motion, c.Surface});
+    for (const game::tSoundCall& c : stage_.App().Heard[index_]) n.calls.push_back({c.What, c.A, c.B, c.Motion, c.Surface});
   }
 
   const online::Ground& ground_;
+  const Stage& stage_;
+  size_t index_;
   bool figure_;
-  Stage stage_;
   online::RiderState state_;
   float sun_ = -1.0f;
   int downFor_ = 0;
+};
+
+class Ssx3Riders final : public online::Riders {
+public:
+  Ssx3Riders(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, const std::string& controls)
+      : setups_(riders.begin(), riders.end()), stage_(ground, route, courseId, riders, controls) {
+    stage_.Enter();
+    if (stage_.Camera()) stage_.Camera()->update();
+    shown_.reserve(stage_.Count());
+    for (size_t i = 0; i < stage_.Count(); ++i) shown_.emplace_back(ground, stage_, i, setups_[i].moves != nullptr);
+  }
+
+  size_t Count() const override { return shown_.size(); }
+  const online::RiderState& State(size_t rider) const override { return shown_[rider].State(); }
+  void Step(std::span<const online::RideInput> inputs) override {
+    stage_.Step(inputs);
+    for (size_t i = 0; i < shown_.size(); ++i) {
+      if (setups_[i].by != online::MovedBy::Elsewhere) shown_[i].Show();
+    }
+  }
+  void Place(size_t rider, const online::RiderState* state) override { stage_.Place(rider, state); }
+
+  // A punch: how hard (f32) and which way (3 f32).
+  std::vector<online::Blow> TakeBlows() override {
+    std::vector<online::Blow> all;
+    for (const game::cSSXApp::tBlow& b : stage_.App().Blows) {
+      online::Blow& blow = all.emplace_back();
+      blow.from = static_cast<size_t>(b.From), blow.to = static_cast<size_t>(b.To);
+      net::Writer w(blow.what);
+      for (const float v : {b.Strength, b.Direction.x, b.Direction.y, b.Direction.z}) w.F32(v);
+    }
+    stage_.App().Blows.clear();
+    return all;
+  }
+  void Receive(const online::Blow& blow) override {
+    net::Reader r(blow.what);
+    const float strength = r.F32();
+    const float x = r.F32(), y = r.F32(), z = r.F32();
+    if (r.Ok()) stage_.Punched(blow.from, blow.to, strength, {x, y, z});
+  }
+
+private:
+  std::vector<StageRider> setups_;
+  Stage stage_;
+  std::vector<Shown> shown_;
 };
 
 class Ssx3Style final : public online::Style {
@@ -243,12 +286,17 @@ public:
     }
     return true;
   }
-  std::unique_ptr<online::Rider> NewRider(const online::Ground& ground, const online::CourseRoute& route, std::shared_ptr<const online::Moves> moves, Vec3 start, Vec3 direction) const override {
-    // Moves of this game are RiderMoves: its content makes no others.
-    const bool ours = moves && std::string_view(moves->GameId()) == GameId();
+  std::unique_ptr<online::Riders> NewRiders(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId,
+                                            std::span<const online::RiderSetup> riders) const override {
+    std::vector<StageRider> all;
+    for (const online::RiderSetup& r : riders) {
+      // Moves of this game are RiderMoves: its content makes no others.
+      const bool ours = r.moves && std::string_view(r.moves->GameId()) == GameId();
+      all.push_back({ours ? std::static_pointer_cast<const RiderMoves>(r.moves) : nullptr, r.start, r.direction, r.by});
+    }
     std::vector<u8> controls;
     if (!filesDir_.empty()) (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/CONFIG/INPUT.MAP"), controls);
-    return std::make_unique<Ssx3Rider>(ground, route, ours ? std::static_pointer_cast<const RiderMoves>(std::move(moves)) : nullptr, std::string(controls.begin(), controls.end()), start, direction);
+    return std::make_unique<Ssx3Riders>(ground, route, courseId, all, std::string(controls.begin(), controls.end()));
   }
 
 private:

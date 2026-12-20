@@ -164,6 +164,9 @@ public:
     void ResetWipeoutRecoverHit(cSoundRider* rider);
     void PlayWipeoutRecoverHit(cSoundRider* rider, float percent);
     void PlayWipeoutRecoverFull(cSoundRider* rider);
+    void Punch(cSoundRider* rider); // ONLINE: thrown by or at them
+    void RiderCollision(cSoundRider* rider, float together); // ONLINE: how fast both were, added up
+    void KnockdownSFX(cSoundRider* rider);
     void WallCollision(cSoundRider* rider);
     void HandPlantSound(cSoundRider* rider);
     void PlayerResetEvent(cSoundRider* rider);

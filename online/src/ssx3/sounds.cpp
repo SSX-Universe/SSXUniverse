@@ -365,6 +365,9 @@ private:
       case game::kSC_ResetWipeoutRecoverHit: a.ResetWipeoutRecoverHit(r); break;
       case game::kSC_PlayWipeoutRecoverHit: a.PlayWipeoutRecoverHit(r, c.a); break;
       case game::kSC_PlayWipeoutRecoverFull: a.PlayWipeoutRecoverFull(r); break;
+      case game::kSC_Punch: a.Punch(r); break;
+      case game::kSC_RiderCollision: a.RiderCollision(r, c.a); break;
+      case game::kSC_KnockdownSFX: a.KnockdownSFX(r); break;
       case game::kSC_WallCollision: a.WallCollision(r); break;
       case game::kSC_HandPlantSound: a.HandPlantSound(r); break;
       case game::kSC_PlayerResetEvent: a.PlayerResetEvent(r); break;

@@ -8,6 +8,7 @@
 #include "ssx/online/route.h"
 
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -24,6 +25,7 @@ struct RideInput {
   float leftTrigger = 0.0f, rightTrigger = 0.0f;  // 0 to 1
   u32 buttons = 0;                           // a bit for each PadButton
   RidePhase phase = RidePhase::Riding;
+  float waits = 0.0f;                        // seconds until the start, while they wait
 
   bool Down(PadButton b) const { return (buttons >> static_cast<u32>(b) & 1) != 0; }
   void Press(PadButton b) { buttons |= 1u << static_cast<u32>(b); }
@@ -55,17 +57,53 @@ struct RiderState {
   bool onRail = false;
   float sun = 1.0f;      // how much of the sun gets to them, 0 to 1
   Pressing pressing;
+  u16 doing = 0;         // in their own game's numbers, what others who ride by the same game have to know: whether they duck, say
   float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course
   std::shared_ptr<const RideDetails> details;  // may be null
   CameraView camera;
 };
 
-// Someone riding. Moves in steps of a fixed length, so that the same input always gives the same ride.
+// Who moves a rider: a player at this machine, this machine itself, or another machine, which says where they are.
+enum class MovedBy : u8 { Player, Computer, Elsewhere };
+
+struct RiderSetup {
+  std::shared_ptr<const Moves> moves;  // their character's, or null for a rider without a figure
+  Vec3 start, direction;
+  MovedBy by = MovedBy::Player;
+};
+
+// What a rider of this machine did to one of another's, such as a punch, for that machine to let them feel. What it was is
+// their game's to say and to read.
+struct Blow {
+  size_t from = 0, to = 0;  // which riders
+  std::vector<u8> what;
+};
+
+// Everybody who rides in a race, as one machine has them: they can touch each other, as far as their game lets them. Moves
+// in steps of a fixed length, so that the same input always gives the same ride.
+class Riders {
+public:
+  virtual ~Riders() = default;
+  virtual size_t Count() const = 0;
+  // One input for each rider. A computer rider's and one's who is elsewhere hold nothing, but the phase is everybody's own.
+  virtual void Step(std::span<const RideInput> inputs) = 0;
+  virtual const RiderState& State(size_t rider) const = 0;
+  // Where somebody is whom another machine moves, before each step; null while nothing is known of them or they are gone.
+  virtual void Place(size_t rider, const RiderState* state) { (void)rider, (void)state; }
+  // The blows of the last step for other machines to hear of, and one from there.
+  virtual std::vector<Blow> TakeBlows() { return {}; }
+  virtual void Receive(const Blow& blow) { (void)blow; }
+};
+
+// Somebody who rides alone.
 class Rider {
 public:
-  virtual ~Rider() = default;
-  virtual void Step(const RideInput& input) = 0;
-  virtual const RiderState& State() const = 0;
+  explicit Rider(std::unique_ptr<Riders> all) : all_(std::move(all)) {}
+  void Step(const RideInput& input) { all_->Step({&input, 1}); }
+  const RiderState& State() const { return all_->State(0); }
+
+private:
+  std::unique_ptr<Riders> all_;
 };
 
 class Hud;
@@ -81,9 +119,10 @@ public:
   virtual double StepSeconds() const = 0;
   // How long riders wait at the start of a race before they may go.
   virtual double StartSeconds() const = 0;
-  // `moves` is the rider's character's, or null for a rider without a figure. Another game's are for its style to leave
-  // alone. `ground` and `route` must outlive the rider.
-  virtual std::unique_ptr<Rider> NewRider(const Ground& ground, const CourseRoute& route, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const = 0;
+  // Moves of another game are for a style to leave alone. `ground` and `route` must outlive the riders. `courseId` is there
+  // for what a game has to say about one of its own courses. The first player is who the camera follows.
+  virtual std::unique_ptr<Riders> NewRiders(const Ground& ground, const CourseRoute& route, std::string_view courseId, std::span<const RiderSetup> riders) const = 0;
+  std::unique_ptr<Rider> NewRider(const Ground& ground, const CourseRoute& route, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const;
   // What its races show over the picture. Null (with `error`) if it can't be read; races then show something plain.
   virtual std::unique_ptr<Hud> LoadHud(std::string* error) const = 0;
   // What a race sounds like, with the character's own voice: content ids, which may be another game's. Null (with `error`)

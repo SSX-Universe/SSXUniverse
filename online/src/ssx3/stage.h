@@ -1,7 +1,7 @@
 #pragma once
 
-// What SSX 3's own code (game/, copied from it) rides on: for each rider, the parts of the game it asks for (a cSSXApp), with
-// the online engine's course, its way down and the player's controller behind them.
+// What SSX 3's own code (game/, copied from it) rides on: for a race, the parts of the game it asks for (a cSSXApp), with
+// the online engine's course, its way down and the players' controllers behind them, and everybody who rides in it.
 //
 // The copies reach all of it through one pointer, so Enter has to be called before anything of theirs is, and they can only
 // be used by one thread at a time.
@@ -17,7 +17,9 @@
 #include "camera/camera.h"
 
 #include <memory>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ssx::online::ssx3 {
@@ -27,35 +29,67 @@ inline constexpr float kMetres = 0.01f;  // in one of the game's units, a centim
 inline game::t4Vector Four(online::Vec3 v, float w = 0.0f) { return {v.x, v.y, v.z, w}; }
 inline online::Vec3 Three(const game::t4Vector& v) { return {v.x, v.y, v.z}; }
 
+// One of those in a race.
+struct StageRider {
+  std::shared_ptr<const RiderMoves> moves;  // null for one without a figure
+  online::Vec3 start, direction;
+  online::MovedBy by = online::MovedBy::Player;
+};
+
+// What the others' machines have to know of a rider here beyond what shows (RiderState::doing).
+struct Doing {
+  int motion = 0, control = 0;
+  bool blocks = false, punches = false, finished = false;
+  u16 Pack() const { return static_cast<u16>((motion & 15) | (control & 31) << 4 | (blocks ? 512 : 0) | (punches ? 1024 : 0) | (finished ? 2048 : 0)); }
+  static Doing Unpack(u16 from) { return {from & 15, from >> 4 & 31, (from & 512) != 0, (from & 1024) != 0, (from & 2048) != 0}; }
+};
+
 class Stage {
 public:
-  // `controls` is the install's INPUT.MAP, or empty for controls like it. A rider that isn't `filmed` has no camera.
-  Stage(const online::Ground& ground, const online::CourseRoute& route, std::shared_ptr<const RiderMoves> moves, const std::string& controls, online::Vec3 start,
-        online::Vec3 direction, bool filmed = true);
+  static constexpr size_t kMostRiders = PORT_MAX_RIDERS;
+
+  // `controls` is the install's INPUT.MAP, or empty for controls like it. The camera follows the first player, unless
+  // nobody is `filmed`. At most kMostRiders.
+  Stage(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, const std::string& controls, bool filmed = true);
+  // One rider alone.
+  Stage(const online::Ground& ground, const online::CourseRoute& route, online::Vec3 start, online::Vec3 direction, bool filmed = true);
   ~Stage();
   Stage(const Stage&) = delete;
   Stage& operator=(const Stage&) = delete;
 
   void Enter() const;
-  void Step(const online::RideInput& input);
+  void Step(std::span<const online::RideInput> inputs);
+  // A rider whom another machine moves: where they are now, or null for nowhere.
+  void Place(size_t rider, const online::RiderState* state);
+  // One of them punched a rider of this machine. Nothing happens if it can't have.
+  void Punched(size_t by, size_t rider, float strength, online::Vec3 direction);
 
-  game::cPlayer& Rider() const { return *rider_; }
+  size_t Count() const { return riders_.size(); }
+  game::cPlayer& Rider(size_t i = 0) const { return *riders_[i].rider; }
+  bool Filmed(size_t i) const { return camera_ && Rider(i).getViewIndex() == 0; }
   game::cCamera* Camera() const { return camera_.get(); }
   game::cSSXApp& App() const { return *app_; }
 
 private:
   struct Set;
+  struct Riding {
+    std::unique_ptr<game::cPlayer> rider;
+    std::vector<std::vector<game::tMdfBone>> bones;  // what the model is made of, which it keeps to
+    std::vector<std::vector<int>> shapes;
+    StageRider setup;
+    float size = 1.0f;
+    bool began = false;
+  };
+  void Add(const StageRider& setup, bool filmed);
+  void NewStep();
   void Follow();
-  void StartOnTheCourse();
+  void StartOnTheCourse(Riding& riding);
   std::unique_ptr<Set> set_;
   game::cSSXApp* app_;
-  std::shared_ptr<const RiderMoves> moves_;
-  std::unique_ptr<game::cPlayer> rider_;
+  std::shared_ptr<const RiderMoves> moves_;  // whose animations everybody's come from: they are the same for all
+  std::vector<Riding> riders_;
+  bool told_ = false;  // the last step's Heard and Blows are still there
   std::unique_ptr<game::cCamera> camera_;
-  std::vector<std::vector<game::tMdfBone>> bones_;  // what the model is made of, which it keeps to
-  std::vector<std::vector<int>> shapes_;
-  online::Vec3 start_, direction_;
-  bool began_ = false;
 };
 
 }  // namespace ssx::online::ssx3

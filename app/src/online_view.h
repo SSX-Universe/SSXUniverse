@@ -27,7 +27,7 @@
 
 namespace ssx::app {
 
-// An SSX Online event on the launcher's window. So far that is one rider's race against the clock: the course loads on a
+// An SSX Online event on the launcher's window: a race against the clock, computer riders or the others of a party. The course loads on a
 // thread of its own while the window keeps drawing, then a countdown, the ride, and the time at the finish, from where A or
 // Enter goes again. Start or Escape asks for the menu, which the app draws over it while it is paused; C changes between riding and a camera that flies
 // anywhere.
@@ -40,10 +40,10 @@ class OnlineView {
 public:
   enum class State { Loading, Showing, Failed };
 
-  // With a `party` the race is everybody's who is in its round: it starts for all at once, never stands still and has the
+  // `opponents` are the characters of computer riders, who race along. With a `party` the race is everybody's who is in its round: it starts for all at once, never stands still and has the
   // others on the course. It must outlive the view, and belongs to the same thread.
   OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId,
-             std::string characterId, online::Party* party = nullptr);
+             std::string characterId, std::vector<std::string> opponents = {}, online::Party* party = nullptr);
   ~OnlineView();  // waits for a course that is still loading
 
   void OnEvent(const platform::Event& event);
@@ -106,13 +106,27 @@ private:
   std::unique_ptr<online::Content> content_;
   std::unique_ptr<online::Style> style_;
   std::string courseId_, characterId_;
-  // Those in a party's race but this player.
+  // Those in the race but this player: the party's others, or computer riders.
   struct Other {
-    net::PlayerId id = net::kNobody;
+    net::PlayerId id = net::kNobody;  // of a party
     std::string name, characterId;
     i32 figure = -1;
     size_t bones = 0;
+    std::shared_ptr<const online::Moves> moves;
+    // A computer rider's.
+    std::unique_ptr<online::Race> race;
+    online::RiderState before, shown;
+    bool Computer() const { return id == net::kNobody; }
   };
+  const online::RiderState* Seen(const Other& other) const { return other.Computer() ? &other.shown : party_->RiderOf(other.id); }
+  struct Placed {
+    std::string name;
+    bool me = false, here = true;
+    std::optional<double> time;  // at the finish
+    float left = 0.0f;           // metres to it
+  };
+  std::vector<Placed> Standings() const;  // the first first; of those who race against each other
+  std::pair<online::Vec3, online::Vec3> StartOf(size_t place, size_t count) const;
   online::Party* party_;
   std::vector<Other> others_;
   std::map<std::string, online::Character> otherCharacters_;  // the loader's
@@ -138,6 +152,7 @@ private:
   i32 figure_ = -1;                       // the rider's, in the renderer; -1 for the plain one
   online::CourseRoute route_;
   online::Vec3 start_, startDirection_;
+  std::vector<online::Course::Start> starts_;
   std::shared_ptr<const online::Moves> moves_;
   std::unique_ptr<online::Race> race_;        // none on a course without a route
   std::unique_ptr<online::RouteFollower> line_;  // for a script that steers along the course
@@ -146,7 +161,8 @@ private:
   bool bestNow_ = false;                      // and whether this race set it
   bool counted_ = false;                      // it began with a countdown
   bool again_ = false;                        // asked to race again
-  std::unique_ptr<online::Rider> rider_;  // none if there is nothing to ride on
+  std::unique_ptr<online::Riders> riders_;  // this player, then the others; none if there is nothing to ride on
+  const online::RiderState& Me() const { return riders_->State(0); }
   online::RiderState before_, shown_;     // at the last step but one, and as drawn
   double stepsDue_ = 0.0;
   i32 steps_ = 0;

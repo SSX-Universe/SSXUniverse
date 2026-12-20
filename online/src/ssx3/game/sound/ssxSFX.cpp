@@ -921,6 +921,46 @@ void cSSXAudio::WipeoutTumbleEnd(cSoundRider* rider)
     }
 }
 
+// A punch thrown by or at a local human, played at the rider unless one played in the last moments.
+void cSSXAudio::Punch(cSoundRider* rider)
+{
+    if (rider->isLocalHuman()) {
+        if (!PlayHistoryExists(5, 0)) {
+            SFX_Begin(0, 90);
+            GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX, 0));
+            GetStreamSys()->OPTS_Position(&rider->Orientation.P);
+            GetStreamSys()->OPTS_Viewport(GetClosestCamera(rider));
+            int slot = SFX_End();
+            PlayHistoryAdd(5, slot, GetStreamSys()->mCounter + 50, 0, 0);
+        }
+    }
+}
+
+// Two riders hit each other near a camera, one of them a local human: played at the first rider, as loud as
+// their speeds add up to, unless one played in the last moments.
+void cSSXAudio::RiderCollision(cSoundRider* rider, float together)
+{
+    float range = 100.0f;
+    if (CameraInRange(rider->getPosition(), range) < 0) {
+        return;
+    }
+    if (rider->isLocalHuman()) {
+        if (!PlayHistoryExists(7, 0)) {
+            int patch = 54;
+            int speed = (int)together;
+            int vol = (int)TABLE_Scale(1, speed);
+            SFX_Begin(0, patch);
+            GetStreamSys()->OPTS_Vol(vol);
+            GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX, 0));
+            GetStreamSys()->OPTS_Radius(100.0f, -1.0f);
+            GetStreamSys()->OPTS_Viewport(GetClosestCamera(rider));
+            GetStreamSys()->OPTS_Position(&rider->Orientation.P);
+            int slot = SFX_End();
+            PlayHistoryAdd(7, slot, GetStreamSys()->mCounter + 50, 0, 0);
+        }
+    }
+}
+
 // A local human hit a wall: played at the rider, unless one played in the last moments.
 void cSSXAudio::WallCollision(cSoundRider* rider)
 {
@@ -934,6 +974,14 @@ void cSSXAudio::WallCollision(cSoundRider* rider)
             int slot = SFX_End();
             PlayHistoryAdd(6, slot, GetStreamSys()->mCounter + 50, 0, 0);
         }
+    }
+}
+
+void cSSXAudio::KnockdownSFX(cSoundRider* rider)
+{
+    if (rider->isLocalHuman()) {
+        GetStreamSys()->MONITOR_Create(250, kCB_Play2DCallback, GetCurrAppliedVolumePtr(keVolumeControl_ArcadeSFX, 0), 0,
+                                      0x72, 0x7F, 0);
     }
 }
 

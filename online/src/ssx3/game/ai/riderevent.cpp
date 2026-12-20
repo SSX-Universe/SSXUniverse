@@ -1,10 +1,13 @@
 // Copied from SSX 3 (the decomp's src/ai/riderevent.cpp).
 #include "common.h"
+#include "replay/replaycache.h"
 #include "ai/riderhandler.h"
 #include "outside.h"
 #include "ai/ridermetrix.h"
+#include "ai/computer.h"
 #include "ai/control/boardpresscontrol.h"
 #include "eamath.h"
+#include "be/beintaggression.h"
 #include "ai/rider.h"
 #include "path/pathsys.h"
 #include "path/basepath.h"

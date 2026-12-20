@@ -16,21 +16,11 @@ static const float kPathAheadDist = 796.0f;
 // Puts the rider on its default startpoint (when place is set) and finds where it is on the track and AI paths.
 void cRider::initPath(bool place)
 {
-    // PORT: the riders past the sixth stand in rows down the hill, on the path from the start point.
-    const int row = AIIndex / 6;
-    tPathStartpoint* start = SSXApp->Paths->getStartpoint(kPATH_START_Default, AIIndex % 6);
+    tPathStartpoint* start = SSXApp->Paths->getStartpoint(kPATH_START_Default, AIIndex);
     if (place) {
         t4Vector dir(start->Dir, 0.0f);
         t4Vector pos(start->Pos, 1.0f);
         pos += dir * getStartGateHorizOffset();
-        if (row > 0) {
-            t4Vector nearest(0.0f, 0.0f, 0.0f, 1.0f);
-            float away;
-            float along = start->InitTrackPath->intersectPath(pos, nearest, away, true);
-            t4Vector moved = start->InitTrackPath->getPathPos(along + row * 300.0f, 0);
-            pos += moved - nearest;
-            pos.w = 1.0f;
-        }
         putAt(pos, dir, 0.0f, kAID_CruiseFwd);
     }
     AIPathIntersect->NodeID = -1;

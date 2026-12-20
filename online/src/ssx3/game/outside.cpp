@@ -23,8 +23,13 @@ static const bool sSinTableFilled = [] {
 
 void note(eSoundCall what, cRider* rider, float a, int b)
 {
-    SSXApp->Heard.push_back({ what, a, b, rider ? rider->getMotionState() : 0, rider ? rider->SurfaceType : 0 });
+    const int index = rider ? rider->AIIndex : SSXApp->Current;
+    if (index >= 0) {
+        SSXApp->Heard[index].push_back({ what, a, b, rider ? rider->getMotionState() : 0, rider ? rider->SurfaceType : 0 });
+    }
 }
+
+void cSoundNotes::RiderCollision(cRider* rider, cRider* other) { note(kSC_RiderCollision, rider, ~(rider->getVelocity() + other->getVelocity())); }
 
 int AITick() { return SSXApp->Game->AI->AITick; }
 unsigned int _AIrand() { return SSXApp->Game->AI->Random.random(); }
@@ -51,10 +56,8 @@ static cBEStatInterface sStat;
 static cBEMissionInterface sMission;
 static cBEEconInterface sEcon;
 static cBERewardInterface sReward;
-static cBEAggressionInterface sAggression;
 
 cBE* cBE::getBE() { return &sBE; }
-cBEAggressionInterface* cBEAggressionInterface::getThis() { return &sAggression; }
 cBEInterface* cBE::getInterface(eBE_Interface kind)
 {
     switch (kind) {
@@ -80,32 +83,56 @@ static const bool sLibraryReady = [] {
     return true;
 }();
 
-int cBELibrary::getCharacterID(int) { return SSXApp->Build.CharacterID < 10 ? SSXApp->Build.CharacterID : 0; }
+const tBELocationDB* cBENewRaceInterface::getLocation() const
+{
+    static tBELocationDB here;
+    here.locationID = SSXApp->Location;
+    return &here;
+}
+
+// The number at the end of a course's name.
+eBEPeakID cBENewRaceInterface::getLocationPeak() const
+{
+    switch (SSXApp->Location) {
+    case kLOCATION_ARA1: case kLOCATION_ASS1: case kLOCATION_ABA1: case kLOCATION_BHP1: case kLOCATION_ABC1: return kPEAK_1;
+    case kLOCATION_BRA2: case kLOCATION_DSS2: case kLOCATION_CBA2: case kLOCATION_CHP2: case kLOCATION_DBC2: return kPEAK_2;
+    default: return kPEAK_3;
+    }
+}
+
+static const tRiderBuild& buildOf(int rider) { return SSXApp->Build[rider < 0 ? 0 : rider]; }
+int cBELibrary::getCharacterID(int rider) { return buildOf(rider).CharacterID < 10 ? buildOf(rider).CharacterID : 0; }
 int cBENewPlayerInterface::getRiderCharID(int rider) const { return cBELibrary::getCharacterID(rider); }
-float cBECharacterInterface::getScale(int) const { return SSXApp->Build.Scale; }
-bool cBECharacterInterface::getIsGoofyFoot(int) const { return SSXApp->Build.IsGoofy; }
-int cBECharacterInterface::getWeight(int) const { return SSXApp->Build.Weight; }
+float cBECharacterInterface::getScale(int rider) const { return buildOf(rider).Scale; }
+bool cBECharacterInterface::getIsGoofyFoot(int rider) const { return buildOf(rider).IsGoofy; }
+int cBECharacterInterface::getWeight(int rider) const { return buildOf(rider).Weight; }
 
 static float attrib(int level, int own, int most) { return static_cast<float>(level > 0 ? level : own) / most; }
-#define STAT(member) SSXApp->Build.Stats.member, cBELibrary::statDefault[0]
-float cBEStatInterface::getBrakingAttrib(int, int level) const { return SSXApp->Build.Fixed ? SSXApp->Build.Braking : attrib(level, STAT(cEdging).cMaxEdging); }
-float cBEStatInterface::getEdgingAttrib(int, int level) const { return SSXApp->Build.Fixed ? SSXApp->Build.Edging : attrib(level, STAT(cEdging).cMaxEdging); }
-float cBEStatInterface::getCollisionAttrib(int, int level) const { return attrib(level, STAT(cToughness).cMaxToughness); }
-float cBEStatInterface::getStrikingAttrib(int, int level) const { return attrib(level, STAT(cToughness).cMaxToughness); }
-float cBEStatInterface::getLandingAttrib(int, int level) const { return attrib(level, STAT(cStability).cMaxStability); }
-float cBEStatInterface::getBalanceAttrib(int, int level) const { return attrib(level, STAT(cStability).cMaxStability); }
-float cBEStatInterface::getRecoveryAttrib(int, int level) const { return attrib(level, STAT(cStability).cMaxStability); }
-float cBEStatInterface::getAccelerationAttrib(int, int level) const { return SSXApp->Build.Fixed ? SSXApp->Build.Accel : attrib(level, STAT(cAccel).cMaxAccel); }
-float cBEStatInterface::getSpeedAttrib(int, int level) const { return SSXApp->Build.Fixed ? SSXApp->Build.Speed : attrib(level, STAT(cSpeed).cMaxSpeed); }
-float cBEStatInterface::getSpinAttrib(int, int level) const { return attrib(level, STAT(cSpin).cMaxSpin); }
-float cBEStatInterface::getTrickAttrib(int, int level) const { return attrib(level, STAT(cTrick).cMaxTrick); }
+#define STAT(member) buildOf(rider).Stats.member, cBELibrary::statDefault[0]
+float cBEStatInterface::getBrakingAttrib(int rider, int level) const { return buildOf(rider).Fixed ? buildOf(rider).Braking : attrib(level, STAT(cEdging).cMaxEdging); }
+float cBEStatInterface::getEdgingAttrib(int rider, int level) const { return buildOf(rider).Fixed ? buildOf(rider).Edging : attrib(level, STAT(cEdging).cMaxEdging); }
+float cBEStatInterface::getCollisionAttrib(int rider, int level) const { return attrib(level, STAT(cToughness).cMaxToughness); }
+float cBEStatInterface::getStrikingAttrib(int rider, int level) const { return attrib(level, STAT(cToughness).cMaxToughness); }
+float cBEStatInterface::getLandingAttrib(int rider, int level) const { return attrib(level, STAT(cStability).cMaxStability); }
+float cBEStatInterface::getBalanceAttrib(int rider, int level) const { return attrib(level, STAT(cStability).cMaxStability); }
+float cBEStatInterface::getRecoveryAttrib(int rider, int level) const { return attrib(level, STAT(cStability).cMaxStability); }
+float cBEStatInterface::getAccelerationAttrib(int rider, int level) const { return buildOf(rider).Fixed ? buildOf(rider).Accel : attrib(level, STAT(cAccel).cMaxAccel); }
+float cBEStatInterface::getSpeedAttrib(int rider, int level) const { return buildOf(rider).Fixed ? buildOf(rider).Speed : attrib(level, STAT(cSpeed).cMaxSpeed); }
+float cBEStatInterface::getSpinAttrib(int rider, int level) const { return attrib(level, STAT(cSpin).cMaxSpin); }
+float cBEStatInterface::getTrickAttrib(int rider, int level) const { return attrib(level, STAT(cTrick).cMaxTrick); }
 #undef STAT
 
-bool cBEStatInterface::shouldCelebrateTrick(int, int trick) const
+void cBEStatInterface::setStatLevel(int rider, int level)
+{
+    const signed char all = static_cast<signed char>(level);
+    SSXApp->Build[rider].Stats = { all, all, all, all, all, all, all };
+}
+
+bool cBEStatInterface::shouldCelebrateTrick(int rider, int trick) const
 {
     // the trick score a rider needs to celebrate, by stat level
     static const int minScore[11] = { 3000, 5000, 7000, 9000, 12000, 15000, 20000, 25000, 30000, 40000, 50000 };
-    const tBEStatDB& s = SSXApp->Build.Stats;
+    const tBEStatDB& s = buildOf(rider).Stats;
     const int level = (s.cAccel + s.cEdging + s.cSpeed + s.cSpin + s.cToughness + s.cStability + s.cTrick) / 7 - 1;
     return trick >= minScore[level < 0 ? 0 : level > 10 ? 10 : level];
 }

@@ -691,12 +691,11 @@ void cRider::checkOpponentCollisions()
         if (busy) {
             continue;
         }
-        if (mine.PunchTick >= AITick() - 3) {
+        // ONLINE: who is elsewhere isn't pushed away before word of it has gone there and back, so that a punch hits them once.
+        if (mine.PunchTick >= AITick() - (other->Elsewhere ? 30 : 3)) {
             continue;
         }
-        if (other->RiderAnim->getCurrentAnimCategory(kSEQR_Graft) == kANCAT_Block
-            && other->RiderAnim->getCurrentAnimSequence(kSEQR_Graft)->isEventSet(0)
-            && !other->RiderAnim->getCurrentAnimSequence(kSEQR_Graft)->isEventSet(1)) {
+        if (other->isBlocking()) { // ONLINE: the test is there
             continue;
         }
         t4Vector toOther = other->Orientation.P - Orientation.P;
@@ -720,8 +719,61 @@ void cRider::checkOpponentCollisions()
     }
 }
 
+// ONLINE: what shows of it, for riders who are elsewhere too.
+bool cRider::isBlocking() const
+{
+    if (Elsewhere) {
+        return ElsewhereBlocks;
+    }
+    return RiderAnim->getCurrentAnimCategory(kSEQR_Graft) == kANCAT_Block
+        && RiderAnim->getCurrentAnimSequence(kSEQR_Graft)->isEventSet(0)
+        && !RiderAnim->getCurrentAnimSequence(kSEQR_Graft)->isEventSet(1);
+}
+
+bool cRider::isPunching() const
+{
+    if (Elsewhere) {
+        return ElsewherePunches;
+    }
+    return RiderAnim->getCurrentAnimCategory(kSEQR_Graft) == kANCAT_Punch;
+}
+
+// ONLINE: doOpponentCollision for who is moved by another machine. That one works out for itself what a bump does to them,
+// and is told of a punch; here there is only what comes of it for the one who did it.
+void cRider::doElsewhereCollision(cRider* opponent, float impulse, const t4Vector& direction, bool isPunch)
+{
+    if (getControlState() == CS_FinishLine) {
+        return;
+    }
+    if (isPunch) {
+        SSXApp->Blows.push_back({ opponent->AIIndex, AIIndex, impulse, direction });
+    }
+    if (getMotionState() == MS_Wipeout || getControlState() == CS_Reset) {
+        return;
+    }
+    float absImpulse = EA::Math::fAbs(impulse);
+    if (absImpulse < cfm_sav::Physics_Collision_kColBumpThresh) {
+        return;
+    }
+    if (absImpulse > cfm_sav::Physics_Collision_kColFallThresh) {
+        if (isPunch) {
+            flagEventPunchKnockdown(opponent);
+        } else {
+            flagEventBumpKnockdown(opponent);
+        }
+    } else if (isPunch) {
+        flagEventPunch(opponent);
+    } else {
+        flagEventBump(opponent);
+    }
+}
+
 void cRider::doOpponentCollision(cRider* opponent, float impulse, t4Vector& direction, bool isPunch)
 {
+    if (Elsewhere) { // ONLINE
+        doElsewhereCollision(opponent, impulse, direction, isPunch);
+        return;
+    }
     if (getControlState() == 10) {
         return;
     }
