@@ -1028,6 +1028,50 @@ SSX_TEST(Ssx3RidersRide) {
   for (int i = 0; i < 300; ++i) lost->Step(Hold{.x = NAN, .y = 1.0f, .jump = i % 7 == 0});
 }
 
+// What a slope is made of from the third row of pieces on, and what it asks for, is what a rider gets there.
+SSX_TEST(Ssx3GroundDoesWhatItIsFor) {
+  const auto style = online::ssx3::MakeOnlineStyle();
+  struct Came {
+    bool putBack = false, down = false;
+    float speed = 0.0f;
+  };
+  const auto ride = [&](auto change, const CourseRoute& route = kNoRoute, float fall = 0.3f) {
+    std::vector<GroundPatch> patches = Slope(40, 11, fall);
+    for (size_t i = 2 * 11; i < patches.size(); ++i) change(patches[i]);
+    const Ground ground(patches);
+    auto rider = style->NewRider(ground, route, nullptr, {50, 165, -50 * fall}, {1, 0, 0});
+    Came came;
+    for (int i = 0; i < 500; ++i) {
+      rider->Step(Hold{});
+      const RiderState s = rider->State();
+      came.putBack |= s.fade > 0.0f;
+      came.down |= Show(s).down > 0.0f;
+      came.speed = Length(s.velocity);
+    }
+    return came;
+  };
+  const Came plain = ride([](GroundPatch&) {});
+  CHECK(!plain.putBack && !plain.down);
+  for (int kind = 0; kind < static_cast<int>(GroundKind::Count); ++kind) {
+    const Came over = ride([&](GroundPatch& p) { p.kind = static_cast<GroundKind>(kind); });
+    const bool hazard = kind == static_cast<int>(GroundKind::Hazard);
+    CHECK(over.down == hazard);
+    CHECK(!over.putBack || hazard);
+    const Came back = ride([&](GroundPatch& p) { p.kind = static_cast<GroundKind>(kind), p.resets = true; });
+    CHECK(back.putBack || (hazard && back.down));
+  }
+  // Riders are pushed along as far as they face down the course; on these, whichever way they face.
+  RouteLine back;
+  back.points = {{1200, 165, -48}, {0, 165, 0}};
+  MeasureLine(back);
+  back.left = LengthOf(back);
+  const CourseRoute up{.ways = {back}, .lines = {back}};
+  const Came turned = ride([](GroundPatch&) {}, up, 0.04f), boosted = ride([](GroundPatch& p) { p.boosts = true; }, up, 0.04f);
+  CHECK(!turned.putBack && !boosted.putBack);
+  CHECK(boosted.speed > turned.speed + 2.0f);
+  CHECK(ride([](GroundPatch& p) { p.kind = GroundKind::OffTrack; }).speed < plain.speed * 0.8f);
+}
+
 SSX_TEST(Ssx3RidersMeet) {
   const Ground ground(Slope(40, 11, 0.3f));
   const auto style = online::ssx3::MakeOnlineStyle();
