@@ -329,7 +329,7 @@ private:
 };
 
 struct cCamTriggerMan {
-    void checkCollisions(cRider&) {}
+    void checkCollisions(cRider& rider); // of the race's own (camera/trigger)
 };
 inline cCamTriggerMan gCamTriggerMan;
 
@@ -561,6 +561,7 @@ public:
 };
 
 class cSurfPropCache;
+class cCameraTriggerMan;
 class cGame {
 public:
     cAI* getAI() { return AI; }
@@ -578,6 +579,7 @@ public:
     cBXNash* Nash;
     cSurfPropCache* SurfProps;
     cGameViewMan* ViewMan; // 0 when nobody looks
+    cCameraTriggerMan* CameraTriggers;
     cTransitionMan Transition;
     cReplay Replay;
     cPlaybackMan Playback;

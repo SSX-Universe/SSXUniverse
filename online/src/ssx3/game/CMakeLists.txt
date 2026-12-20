@@ -53,6 +53,7 @@ add_library(ssx_online_ssx3_game STATIC
   camera/race/fromfrontchasealgo.cpp
   camera/race/racealgorithms.cpp
   camera/race/racecontroller.cpp
+  camera/trigger/cameratriggerman.cpp
   fe/fesound.cpp
   fe/hudradar.cpp
   fe/hudworld.cpp

@@ -354,6 +354,40 @@ void SceneThings::AddPath(u32 id, const std::vector<u8>& data, SceneScripts::Spl
 
 // ---- A race's
 
+// cCameraTriggerList::loadFromBuffer and what it calls.
+void SceneThings::AddCameraZones(const std::vector<u8>& file) {
+  constexpr u32 kVersion = 7, kDuringPlay = 2, kSwitch = 0, kBounded = 1, kSpline = 2, kNothing = 3, kLine = 2, kPoint = 3;
+  const Bytes d(file);
+  if (d.U32(0) != kVersion) return;
+  const u32 count = d.U32(8);
+  size_t at = 16;
+  const auto read = [&](game::cCTAction& action) {
+    const u32 type = d.U32(at);
+    at += 4;
+    action = {.None = true, .SwitchType = 0, .BlendTime = 0.0f};
+    if (type == kSwitch) action = {.None = false, .SwitchType = d.I32(at + 4), .BlendTime = std::max(d.F32(at), 0.0f)}, at += 8;
+    else if (type == kSpline) at += 5 * 4 + 21 * 4;
+    else if (type == kBounded) {
+      at += 10 * 4;
+      const u32 bound = d.U32(at);
+      at += 4 + (bound == kPoint ? 12u : bound == kLine ? 60u : 36u);
+    } else if (type != kNothing) return false;
+    return d.Has(at, 0) && std::isfinite(action.BlendTime);
+  };
+  for (u32 i = 0; i < count && d.Has(at, 48); ++i) {
+    const u32 when = d.U32(at + 4), shape = d.U32(at + 8);
+    game::tCameraTrigger zone{.TriggerID = static_cast<unsigned>(zones_.size()),
+                              .Volume = {.Type = static_cast<game::eCTVolumeType>(shape), .Pos = ThreeOf(d, at + 12), .Scale = ThreeOf(d, at + 24),
+                                         .Heading = d.F32(at + 36), .Pitch = d.F32(at + 40), .Roll = d.F32(at + 44)},
+                              .EnterAction = {}, .ExitAction = {}};
+    at += 48;
+    if (shape > game::eCTVolumeBox || !read(zone.EnterAction) || !read(zone.ExitAction)) return;
+    const game::cCTVolume& v = zone.Volume;
+    const bool sound = std::isfinite(v.Pos.x + v.Pos.y + v.Pos.z + v.Scale.x + v.Scale.y + v.Scale.z + v.Heading + v.Pitch + v.Roll) && std::min({v.Scale.x, v.Scale.y, v.Scale.z}) > 0.0f;
+    if ((when & kDuringPlay) != 0 && sound) zones_.push_back(zone);
+  }
+}
+
 LiveThings::LiveThings(const SceneThings& scene, size_t rails)
     : scene_(scene), near_(scene.things_.size()), shownFlags_(scene.things_.size()), solidsOf_(scene.things_.size()), railsGone_(rails),
       solids_({}, scene.shapes_, scene.solids_) {

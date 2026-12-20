@@ -422,6 +422,7 @@ struct Stage::Set {
   game::cGame game{};
   game::cGameModeMan mode{};
   game::cGameViewMan views{};
+  game::cCameraTriggerMan zones{};  // of the camera
   game::cAI ai{};
   game::cSurfPropCache surfaces;
   game::cBucketMan buckets;
@@ -465,6 +466,8 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   Set& s = *set_;
   app_->Game = &s.game, app_->GameModeMan = &s.mode, app_->Paths = &s.paths;
   s.game.AI = &s.ai, s.game.Nash = &s.world, s.game.SurfProps = &s.surfaces;
+  if (s.things) s.zones.Triggers = &s.things->Scene().CameraZones();
+  s.game.CameraTriggers = &s.zones;
   app_->World = s.things.get(), app_->Buckets = &s.buckets;
   s.buckets.init(9), s.buckets.setsortflag(1);
   Enter();

@@ -33,6 +33,7 @@ enum class WorldResourceType : u8 {
   Paths = 14,
   WorldPainter = 15,
   Scripts = 16,
+  CameraZones = 17,
 };
 
 struct WorldResource {

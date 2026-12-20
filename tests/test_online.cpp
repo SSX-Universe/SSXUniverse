@@ -1748,6 +1748,72 @@ SSX_TEST(Ssx3RidersSetThingsOff) {
   }
 }
 
+// What only does something when riders are near, such as a see-saw, is alive too; and a course can have the camera be
+// another for a while.
+SSX_TEST(Ssx3SeeSawsAndCameraZones) {
+  Blob s;
+  s.bytes = TestScripts();
+  s.U32(0xD0, 33 | 6 << 16);  // it tips
+  s.U32(0xD4, 42);
+  const auto zones = [](u32 when, u32 count) {
+    Blob z;
+    const auto u = [&](u32 v) { z.U32(z.bytes.size(), v); };
+    const auto f = [&](float v) { z.F32(z.bytes.size(), v); };
+    u(7), u(0), u(count), u(1);
+    u(0), u(when), u(0);                                     // an ellipse
+    f(6000), f(16500), f(-1800), f(4000), f(4000), f(4000);  // where, how large
+    f(0), f(0), f(0);
+    u(0), f(1.0f), u(68);  // in it another camera, then the usual one
+    u(0), f(1.0f), u(42);
+    return z.bytes;
+  };
+  const auto style = online::ssx3::MakeOnlineStyle();
+  const auto ride = [&](std::vector<u8> file, size_t* things) {
+    auto world = SmallWorld();
+    for (TestResource& r : world[0].second) {
+      if (r.type == 16) r.data = s.bytes;
+    }
+    world[0].second.push_back({17, Id(0), file});
+    const TestInstall install(TestWorld(world));
+    Course course;
+    CHECK(online::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, nullptr));
+    *things = course.things.size();
+    Ground ground(Slope(40, 11, 0.3f), course.solidShapes, {});
+    ground.SetDetails(course.details);
+    const RiderSetup setup{nullptr, {5, 165, 0}, {1, 0, 0}};
+    const auto riders = style->NewRiders(ground, kNoRoute, {}, {&setup, 1}, {});
+    std::vector<Vec3> seen;
+    for (int i = 0; i < 1200; ++i) {
+      const RideInput input = Hold{.y = 1.0f};
+      riders->Step({&input, 1});
+      seen.push_back(riders->State(0).camera.position);
+    }
+    return seen;
+  };
+  size_t things = 0;
+  const auto plain = ride({}, &things);
+  CHECK_EQ(things, 1u);
+  const auto apart = [&](const std::vector<Vec3>& other, size_t from, size_t to) {
+    float most = 0.0f;
+    for (size_t i = from; i < to; ++i) most = std::max(most, Length(other[i] - plain[i]));
+    return most;
+  };
+  const auto zoned = ride(zones(2, 1), &things);
+  CHECK(apart(zoned, 0, 60) < 0.001f);      // not there yet
+  CHECK(apart(zoned, 60, 900) > 0.3f);      // in it
+  CHECK(apart(zoned, 1100, 1200) < 0.05f);  // past it
+  CHECK(apart(ride(zones(1, 1), &things), 0, 1200) < 0.001f);  // for replays only
+  // Damaged files do no harm.
+  const std::vector<u8> good = zones(2, 1);
+  for (size_t at = 0; at < good.size(); at += 3) {
+    std::vector<u8> bad = good;
+    bad[at] ^= 0xFF;
+    if (at % 2 == 0) bad.resize(at);
+    (void)ride(bad, &things);
+  }
+  (void)ride(zones(2, 0xFFFFFFFF), &things);
+}
+
 SSX_TEST(Ssx3PickupsStayOutOfRaces) {
   // A second program of the section's own, which lists the one standing model as something to be found.
   Blob s;

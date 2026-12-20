@@ -13,6 +13,7 @@
 #include "ssx/online/things.h"
 
 #include "common.h"
+#include "camera/trigger/cameratriggerman.h"
 #include "object/instancenode.h"
 #include "object/particledata.h"
 #include "object/spline3d.h"
@@ -54,6 +55,9 @@ public:
   // A part of the last one added that can be met. The shape is in metres.
   void AddSolid(u32 mesh, online::CourseSolid solid, const online::SolidShape& shape);
   void AddPath(u32 id, const std::vector<u8>& data, SceneScripts::Spline about);
+  // Where the camera is another for a while. Those for replays are left out.
+  void AddCameraZones(const std::vector<u8>& file);
+  const std::vector<game::tCameraTrigger>& CameraZones() const { return zones_; }
   void SetRail(u32 pathId, u32 rail) { rails_[pathId] = rail; }
   void SetEffect(i32 number, i32 texture) { pictures_[static_cast<size_t>(number)] = texture; }
 
@@ -107,6 +111,7 @@ private:
   std::unordered_map<u32, u32> thingAt_;
   std::unordered_map<u32, std::unique_ptr<Path>> paths_;
   std::unordered_map<u32, u32> rails_;
+  std::vector<game::tCameraTrigger> zones_;
   std::vector<online::SolidShape> shapes_;
   std::vector<online::CourseSolid> solids_;
   std::vector<SolidOf> solidOf_;
@@ -124,6 +129,7 @@ public:
   LiveThings(const SceneThings& scene, size_t rails);
   ~LiveThings() override;
 
+  const SceneThings& Scene() const { return scene_; }
   void Begin();   // as if riders were near all of them
   void Update();  // a step, before the riders'
   void Settle();  // after something may have happened to them

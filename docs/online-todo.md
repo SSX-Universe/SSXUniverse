@@ -17,7 +17,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Rails that move or bend | open | The few rails that something on the course moves, lifts or bends are left out for now. |
 | The three SSX 3 courses without a code | open | In the lobby's list, but Start says they can't be played yet. The owner's list has no code for them. |
 
 ### Riders and riding
@@ -31,9 +30,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Remove the outfit bar | open | How much can be worn at once was limited by the PS2's memory, which is no issue on modern hardware. Take away the bar and the limit behind it. To check first: the game's animation code has room for 64 bones and shaped parts in all. |
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided. |
 | Reflections on riders | open | The shine on boards and goggles, are left out. |
-| Boards coming off in hard crashes | open | Crashing onto rock throws the board clear in the game. Here the rider keeps it. |
 | Keeping best times | open | They last until you leave the event. The lobby's Leaderboard entry needs them saved. |
-| The camera's course zones | open | The few that switch the camera on a course (one on R&B, one on Launch Time) aren't read yet. |
 | Two players on one screen | open | The lobby lets a second one join; riding is for one so far. |
 
 ### Menus
@@ -70,6 +67,10 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Rails that tip and move | The see-saw rails and logs (Snow Jam has five) tip as you slide along them and ease back, and rails on things that fall move along with them. Tried on one log of Snow Jam; an ordinary rail near one is no longer passed over for it. |
+| Boards coming off in hard crashes | Crashing onto bare rock throws the board clear. |
+| The camera's course zone | Under the rock overhang on R&B the camera rises to keep clear of it, as in the game. Launch Time's zone asks for the camera that is there anyway. |
+| What the ground does | Patches that put riders back, the invisible walls that do, rock to crash on, boosts and each kind of snow, ice and rock were tried on all 17 courses by dropping a rider on up to 60 of each. Triggers no longer flash when hit, and power-ups no longer drown in their own glow. |
 | Things that react to riders | Power-ups to pick up, signs and glass that break, things that are knocked over or fall, and the invisible walls that put riders back on the course, all by SSX 3's own objects and scripts. Their sounds come with the rest of the sound. |
 | Riders' abilities | Event settings > Rider abilities: level 1 to 11 in everything, the same for every player in the event, or By peak (as it is until it is changed), which gives players what the game gives computer riders: 1, 4 and 7 on the three peaks. |
 | How good opponents are | Event settings > Opponents ride: Easy, Medium or Hard, the game's own three. |

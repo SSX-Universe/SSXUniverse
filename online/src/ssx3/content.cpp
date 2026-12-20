@@ -1457,6 +1457,8 @@ private:
         if (!ReadPath(r.data, path)) continue;
         records.paths[r.id] = static_cast<i32>(out.paths.size());
         out.paths.push_back(std::move(path));
+      } else if (r.type == WorldResourceType::CameraZones && !sky) {
+        things->AddCameraZones(r.data);
       } else if (r.type == WorldResourceType::Scripts && !sky) {
         records.scripts.Run(r.id & 0xFF, r.data);
         things->AddScripts(r.id & 0xFF, r.data);
