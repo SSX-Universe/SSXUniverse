@@ -118,6 +118,8 @@ public:
     virtual int staticObjectIntersect(cWorldIntersectType& test, tIntersectInfo* info, int max, bool includeridable) = 0;
     // The place on a spline nearest to the point; 0 if there is none within the radius.
     virtual int splineIntersect(const t4Vector& point, tIntersectInfo* info, unsigned int flags, float radius) = 0;
+    // The wind there: km/h, degrees, and the part of a change to it that is made in a tick. False if there is none.
+    virtual bool wind(float x, float y, float& speed, float& rotation, float& part) = 0;
     // The hit nearest to what the shape wants (defined in intersect/overlaplist.cpp).
     float terrainIntersect(cWorldIntersectType& test, tIntersectInfo& info, tIntHint* hint);
     float staticObjectIntersect(cWorldIntersectType& test, tIntersectInfo& info, bool includeridable);
@@ -305,11 +307,11 @@ struct cRenderToggles {
     static constexpr bool m_DisableAIVisualFX = false;
 };
 
-enum eRenderStateQueryId {};
+enum eRenderStateQueryId : int {};
 struct cRenderStateMan {
-    static void update(eRenderStateQueryId, float, float, float) {}
-    static float PlayerWindIntensity(eRenderStateQueryId) { return 0.0f; }
-    static float WindRotation(eRenderStateQueryId) { return 0.0f; }
+    static void update(eRenderStateQueryId rider, float x, float y, float z);
+    static float PlayerWindIntensity(eRenderStateQueryId rider);
+    static float WindRotation(eRenderStateQueryId rider);
 };
 
 class cWScriptMan {
@@ -603,6 +605,10 @@ public:
     tBEBAGTData UberChoices[PORT_MAX_RIDERS];
     tBERelationDB Aggression[PORT_MAX_RIDERS][PORT_MAX_RIDERS]; // how the second feels about the first
     std::vector<tSoundCall> Heard[PORT_MAX_RIDERS];             // in this step
+    struct tWind {
+        bool Known;
+        float Speed, Rotation;
+    } Wind[PORT_MAX_RIDERS];
     int Current; // whose turn it is in the step
     // Who was punched in this step and is moved by another machine, which has to be told.
     struct tBlow {

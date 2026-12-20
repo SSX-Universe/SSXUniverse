@@ -1384,6 +1384,20 @@ SSX_TEST(Ssx3RacesEndWithTheirOwnResults) {
   }
 }
 
+SSX_TEST(Ssx3RidersFeelTheWind) {
+  const auto aside = [](float speed) {
+    Ground ground(Slope(40, 11, 0.3f));
+    ground.SetWind({.values = {CourseWind{.speed = speed, .direction = 1.5707963f}}, .width = 1, .height = 1, .cells = {0}});  // towards y
+    const auto style = online::ssx3::MakeOnlineStyle();
+    auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
+    for (int i = 0; i < 240; ++i) rider->Step(Hold{.jump = i >= 60 && i < 100});
+    return rider->State().board.offset.y - 165.0f;
+  };
+  CHECK(std::abs(aside(0.0f)) < 0.5f);
+  CHECK(std::abs(aside(2.0f)) < 0.5f);  // the game leaves out what is below 10 km/h
+  CHECK(aside(12.0f) > 1.0f);
+}
+
 // What the tricks are worth is the game's own code; here that it reaches the race display.
 // The game's numbers for what there is on the race display (eHUDFXID).
 enum : int { kTrickName = 0, kTrickPoints = 1, kBoostToCome = 5, kBoostNow = 6, kTotalPoints = 7, kEffects = 52 };

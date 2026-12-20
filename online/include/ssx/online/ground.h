@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/core/types.h"
+#include "ssx/online/areas.h"
 #include "ssx/online/course_motion.h"
 #include "ssx/online/placement.h"
 #include "ssx/online/vec3.h"
@@ -107,6 +108,9 @@ public:
   explicit Ground(std::span<const GroundPatch> patches, std::span<const SolidShape> shapes = {}, std::span<const CourseSolid> solids = {},
                   std::span<const CourseMotion> motions = {}, std::span<const CoursePath> paths = {}, std::span<const CourseRail> rails = {});
 
+  void SetWind(CourseAreas<CourseWind> wind) { wind_ = std::move(wind); }
+  const CourseWind* WindAt(Vec3 place) const { return wind_.At(place); }  // null where none ever blows
+
   // Puts what moves where it is at that time on the course. `step` (seconds) is how long it is until the next time.
   void MoveTo(double time, double step);
   size_t Moving() const { return moving_; }
@@ -175,6 +179,7 @@ private:
   std::vector<CourseRail> rails_;
   std::vector<RailPiece> railPieces_;
   Squares railSquares_;
+  CourseAreas<CourseWind> wind_;
 };
 
 }  // namespace ssx::online

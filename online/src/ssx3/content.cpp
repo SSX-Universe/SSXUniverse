@@ -1180,6 +1180,9 @@ online::CourseSnowfall WeatherSetting(const Bytes& d, size_t at) {
   return snow;
 }
 
+// Wind below 10 km/h doesn't push, and above 50 it pushes no harder (cRider::updateWind).
+online::CourseWind WindSetting(const Bytes& d, size_t at) { return {.speed = std::clamp(d.F32(at + 16) / 3.6f, 0.0f, 50.0f / 3.6f), .direction = d.F32(at + 12) * kRadians}; }
+
 online::CourseGlitter GlitterSetting(const Bytes& d, size_t at) { return {.part = std::clamp(d.F32(at) / kMostGlitter, 0.0f, 1.0f)}; }
 
 // The game's lighting sets (render/irradiance.cpp, cIrradianceDataBase): their names, then ten rows of red, green, blue and
@@ -1237,6 +1240,8 @@ void ReadPainter(const std::vector<u8>& data, const LightSets& lights, EffectTex
   }
   if (!course.sun.values.empty()) AddFlares(effects, course);
   ReadAreas(data, PaintLayer::Weather, 76, course.snowfall, &WeatherSetting);
+  ReadAreas(data, PaintLayer::Weather, 76, course.wind, &WindSetting);
+  if (std::all_of(course.wind.values.begin(), course.wind.values.end(), [](const online::CourseWind& w) { return w.speed * 3.6f < 10.0f; })) course.wind = {};
   course.flake = effects.Find("sfal", course);
   ReadAreas(data, PaintLayer::Surface, 4, course.glitter, &GlitterSetting, {.part = 1.0f / kMostGlitter});
   course.glint = effects.Find("gltr", course);

@@ -44,6 +44,25 @@ float AIfrand(float lo, float hi)
     return lo + (hi - lo) * (value.f - 1.0f);
 }
 
+// visualfx/renderstateman.cpp and worldpainter/worldpainterquery.cpp, of which only the wind matters to riders.
+void cRenderStateMan::update(eRenderStateQueryId rider, float x, float y, float)
+{
+    cSSXApp::tWind& wind = SSXApp->Wind[rider];
+    float speed = 0.0f, rotation = 0.0f, part = 1.0f;
+    if (!SSXApp->Game->Nash->wind(x, y, speed, rotation, part)) {
+        wind = {};
+        return;
+    }
+    if (!wind.Known) {
+        part = 1.0f;
+    }
+    wind.Known = true;
+    wind.Speed += (speed - wind.Speed) * part;
+    wind.Rotation += (rotation - wind.Rotation) * part;
+}
+float cRenderStateMan::PlayerWindIntensity(eRenderStateQueryId rider) { return SSXApp->Wind[rider].Speed; }
+float cRenderStateMan::WindRotation(eRenderStateQueryId rider) { return SSXApp->Wind[rider].Rotation; }
+
 static cWScriptMan sWScriptMan;
 cWScriptMan* cWScriptMan::TheWScriptMan = &sWScriptMan;
 

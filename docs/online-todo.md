@@ -35,7 +35,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Knocking things over | open | In the game some signs, snowmen and barriers give way, and glass breaks. Here the first stand firm and the second lets riders through. |
 | Keeping best times | open | They last until you leave the event. The lobby's Leaderboard entry needs them saved. |
 | The camera's course zones | open | The few that switch the camera on a course (one on R&B, one on Launch Time) aren't read yet. |
-| Wind | open | The wind pushes human riders on some courses. |
 | How good opponents are | open | They are as in the game's single events at its middle difficulty. The lobby has no choice for it yet. |
 | Riders' abilities | open | Everyone rides at level 1 of 11 in everything, as in a quick race of the game. Choosing or earning more is to be decided. |
 | Two players on one screen | open | The lobby lets a second one join; riding is for one so far. |
@@ -72,6 +71,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Wind | It pushes players where the game has it blow hard enough: at 40 km/h on parts of one backcountry course of peak 2 (DBC2) and at 14 on one of peak 3 (EBC3). Computer riders don't feel it, as in the game. |
 | SSX 3's own results screen | After the finish come the game's own screens: the place and the time, then the standings with Return to lobby, Restart and Quit (back to the SSX Online menu), alone, with computer riders and in a party, where the rest fills in as they arrive and the host restarts. Left out of the game's menu: Next event, Replay and Records. |
 | Choosing an outfit | The lobby's Outfits row opens SSX 3's equipment screen: its lists, names, pictures, rules and outfit bar, with the rider standing there and the board spinning. What is chosen is saved for each rider, worn in races and seen by the others in a party. Cheat characters have no other clothes and say so. |
 | Opponents in Single Event | Event settings > Opponents, up to five, who are somebody else each time: they start from the gates beside you and ride with the game's own computer riders' code, with the place on the HUD and everybody's times at the finish. All of them reached the finish of all 17 courses in a test, at about the pace of a recorded race of the game on Snow Jam. |

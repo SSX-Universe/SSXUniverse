@@ -49,6 +49,7 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
     ok_ = content_->LoadCourse(courseId_, course_, &error_);
     if (ok_ && online::ValidCourse(course_, &error_)) {
       ground_ = online::Ground(course_.ground, course_.solidShapes, course_.solids, course_.motions, course_.paths, course_.rails);
+      ground_.SetWind(course_.wind);
       log::Info("SSX Online: {} read in {:.0f} ms ({} materials, {} textures, {} light maps, {} pieces of ground, {} solid things of which {} move)", courseId_,
                 (platform::NowSeconds() - start) * 1000.0, course_.materials.size(), course_.textures.size(), course_.lightMaps.size(),
                 course_.ground.size(), course_.solids.size(), ground_.Moving());

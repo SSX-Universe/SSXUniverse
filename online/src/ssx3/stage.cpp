@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace ssx::online::ssx3::game {
 void InitTerminalVelocityTable();
@@ -113,6 +114,13 @@ public:
     spline_.m_eSurfaceType = info->Stype;
     info->Spline = &spline_;
     return 1;
+  }
+
+  bool wind(float x, float y, float& speed, float& rotation, float& part) override {
+    const online::CourseWind* here = ground_.WindAt({x * kMetres, y * kMetres, 0.0f});
+    if (!here) return false;
+    speed = here->speed * 3.6f, rotation = here->direction * 180.0f / std::numbers::pi_v<float>, part = 1.0f - std::exp(-here->blendRate / 60.0f);
+    return true;
   }
 
 private:
