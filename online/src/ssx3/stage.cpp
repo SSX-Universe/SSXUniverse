@@ -171,10 +171,13 @@ public:
     online::RailHit hit;
     // One that goes along with something, if it is nearer.
     bool found = false;
-    float nearest = radius;
+    float nearest = 0.0f;
     const auto moving = [&] {
-      const game::t4Vector reach(radius, radius, radius, 0.0f);
-      for (game::cRailModifier* rail : things_->rails) rail->splineIntersect(point - reach, point + reach, point, flags, found, nearest, info);
+      game::tBoundBox around(point);
+      around.expand(radius);
+      for (game::cRailModifier* rail : things_->rails) {
+        if (around.isOverlaping(rail->BoundBox)) rail->splineIntersect(around.MinPoint, around.MaxPoint, point, flags, found, nearest, info);
+      }
       return found ? 1 : 0;
     };
     if ((flags & kRail) == 0 || !ground_.NearestRail(Three(point) * kMetres, radius * kMetres, hit, things_ ? things_->RailsGone() : std::span<const u8>{})) return things_ ? moving() : 0;
@@ -188,7 +191,7 @@ public:
     spline_.m_iFlags = static_cast<int>(kRail) | (rail.slippery ? kSlippery : 0);
     spline_.m_eSurfaceType = info->Stype;
     info->Spline = &spline_;
-    nearest = info->Iparam;
+    found = true, nearest = info->Iparam;
     if (things_) (void)moving();
     return 1;
   }

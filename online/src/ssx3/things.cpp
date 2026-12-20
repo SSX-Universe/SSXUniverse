@@ -34,7 +34,7 @@ constexpr int kSeen = 1, kStands = 2, kByNode = 4, kMet = 0x60;
 
 // The functions that only ask something, by the game's numbers, and those that name an object somewhere else than first.
 enum : u32 {
-  kAddChild = 18, kAddParent = 17, kMeshAnim = 13, kMakeParticle = 16, kAddParticle = 25, kAddDynamicParticle = 26, kMission = 40, kIsGameMode = 43, kAddHalo = 97,
+  kMakeAnimTeeter = 6, kRail = 35, kAddRail = 48, kAddChild = 18, kAddParent = 17, kMeshAnim = 13, kMakeParticle = 16, kAddParticle = 25, kAddDynamicParticle = 26, kMission = 40, kIsGameMode = 43, kAddHalo = 97,
 };
 
 int Reset(int flags) { return (flags & static_cast<int>(0xFFFF0300)) | static_cast<int>(static_cast<u32>(flags) >> 16) | kStands; }
@@ -167,6 +167,7 @@ void SceneThings::Choose(const SceneScripts& scripts) {
       if (ProgramsAt(d, i) == 0) continue;
       const std::array<int, 6> programs = ProgramsOf(id);
       std::vector<u32>& named = names[id];
+      bool rails = false;  // it moves one, or takes one away
       for (const int program : programs) {
         if (program < 0) continue;
         const Program& p = programs_[static_cast<size_t>(program)];
@@ -177,6 +178,7 @@ void SceneThings::Choose(const SceneScripts& scripts) {
             }
             return standard;
           };
+          rails |= function == kMakeAnimTeeter || function == kRail || function == kAddRail;
           for (const u32 index : ObjectsOf(function)) {
             const u32 other = static_cast<u32>(argument(index, -1));
             if (other == kNone || other == id) continue;
@@ -191,7 +193,7 @@ void SceneThings::Choose(const SceneScripts& scripts) {
           return ScriptValue{};
         });
       }
-      if (programs[kWhenHit] >= 0) waiting.push_back(id);
+      if (programs[kWhenHit] >= 0 || rails) waiting.push_back(id);
     }
   }
   while (!waiting.empty()) {
