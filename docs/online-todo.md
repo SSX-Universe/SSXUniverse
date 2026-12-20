@@ -52,6 +52,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
+| Predicted movement of other players | open | While word of another player is late, their movement is guessed from how they last moved. The guess should also take objects and terrain into account, so that they follow the snow and stop at what is solid instead of sliding through it. |
 | Hearing the others | open | Other riders make no sound yet. |
 | Finding each other without addresses | open | Parties on the same network could be listed by themselves; over the internet it takes the official server. |
 | A username without a keyboard | open | Online Play asks for one, and a controller alone can't type it yet. |
