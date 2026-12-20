@@ -11,11 +11,12 @@ add_library(ssx_online STATIC
   src/picture.cpp
   src/race.cpp
   src/route.cpp
+  src/sounds.cpp
   src/sprites.cpp
   src/style.cpp
 )
 target_include_directories(ssx_online PUBLIC include)
-target_link_libraries(ssx_online PUBLIC ssx_rhi)
+target_link_libraries(ssx_online PUBLIC ssx_rhi ssx_audio)
 ssx_target_defaults(ssx_online)
 
 ssx_add_shaders(ssx_online NAME course SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course.hlsl")

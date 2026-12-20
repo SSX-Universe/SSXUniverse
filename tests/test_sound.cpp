@@ -1,6 +1,8 @@
 #include "ssx/audio/mixer.h"
+#include "ssx/audio/stage.h"
 #include "ssx/core/sound.h"
 #include "ssx/games/common/ea_big.h"
+#include "ssx/games/common/ea_microtalk.h"
 #include "ssx/games/common/ea_sound.h"
 #include "ssx/launcher/style.h"
 #include "ssx/ui/context.h"
@@ -123,6 +125,118 @@ SSX_TEST(EaBankSoundsHaveTheirOwnPitchAndVolume) {
   CHECK(s.channels[0][0] == 256 && s.channels[0][1] == -256);
   CHECK(s.volume > 0.49f && s.volume < 0.52f);
   for (size_t n = 0; n < bank.size(); ++n) CHECK(!common::ReadEaBankSound(std::span(bank).first(n), 1, s));
+}
+
+SSX_TEST(MicroTalkDecodesAnything) {
+  // Nothing at all: no pulses but the code for zeros, so silence.
+  common::MicroTalk quiet;
+  std::vector<i16> out;
+  quiet.Decode(std::vector<u8>(4, 0), 500, out);
+  CHECK(out.size() == 500 && std::all_of(out.begin(), out.end(), [](i16 v) { return v >= -32767 && v <= 32767; }));
+  // Noise gives noise, but the same each time, and goes on from block to block.
+  std::vector<u8> noise;
+  for (u32 i = 0, x = 1; i < 2000; ++i) noise.push_back(static_cast<u8>((x = x * 1664525u + 1013904223u) >> 24));
+  std::vector<i16> a, b;
+  common::MicroTalk one, two;
+  one.Decode(noise, 3000, a), two.Decode(noise, 3000, b);
+  one.Decode(std::span(noise).first(1), 700, a), two.Decode(std::span(noise).first(1), 700, b);
+  CHECK(a.size() == 3700 && a == b && std::any_of(a.begin(), a.end(), [](i16 v) { return v != 0; }));
+}
+
+SSX_TEST(EaBankPatchesKeepAllTheyAreMadeOf) {
+  std::vector<u8> d;
+  PutTag(d, "BNKl");
+  Put(d, 5, 2);
+  Put(d, 1, 2);
+  for (int i = 0; i < 3; ++i) Put(d, 0, 4);
+  Put(d, 4, 4);
+  // Plain bytes that go round, to the left, which last a second and fade for two; then the same samples higher, with a
+  // pitch that moves.
+  const u8 tags[] = {'P', 'T', 5, 0, 0x0C, 1, 0, 0x09, 1, 2, 0x19, 1, 0x80 - 0x23, 0x1C, 1, 127, 0xFD, 0x85, 1, 8, 0x86, 1, 2, 0x87, 1, 5, 0x88, 1, 0x78, 0xA0, 1, 9,
+                     0xFE, 0x20, 1, 0x40, 0x21, 1, 2, 0x22, 1, 50, 0x85, 1, 8, 0x88, 1, 0x78, 0xA0, 1, 9, 0xFF};
+  const size_t from = d.size();
+  d.insert(d.end(), std::begin(tags), std::end(tags));
+  d.resize(0x78);
+  for (int i = 0; i < 8; ++i) d.push_back(static_cast<u8>(i - 4));
+  const size_t envelope = d.size();
+  Put(d, 100, 4), Put(d, 127, 4), Put(d, 200, 4), Put(d, 0, 4);
+  const size_t vibrato = d.size();
+  d.push_back(0), d.push_back(127);
+  // Tables are as far on as they say from that number itself.
+  d[from + 12] = static_cast<u8>(envelope - (from + 12));
+  d[from + 35] = static_cast<u8>(vibrato - (from + 35));
+  common::EaPatch p;
+  std::string why;
+  CHECK(common::ReadEaBankPatch(d, 0, p, &why));
+  CHECK_EQ(p.layers.size(), size_t{2});
+  if (p.layers.size() != 2) return;
+  const common::EaLayer &a = p.layers[0], &b = p.layers[1];
+  CHECK(a.sound.channels[0].size() == 8 && a.sound.channels[0][0] == -1024 && a.sound.channels[0][7] == 768);
+  CHECK(a.loops && a.loopFrom == 2 && a.loopTo == 6 && a.pan == -1.0f && !b.loops && b.pan == 0.0f);
+  CHECK(a.envelope.size() == 2 && a.envelope[0].seconds == 1.0f && a.envelope[0].volume == 1.0f && a.envelope[1].seconds == 2.0f && a.envelope[1].volume == 0.0f);
+  CHECK(b.vibrato.size() == 2 && b.vibrato[0] == -50.0f && b.vibrato[1] > 49.0f && a.vibrato.empty());
+  for (size_t n = 0; n < d.size(); ++n) (void)common::ReadEaBankPatch(std::span(d).first(n), 0, p);
+}
+
+SSX_TEST(StagePlaysManySoundsThatCanBeChanged) {
+  const auto patch = [](size_t frames, bool loops) {
+    auto wave = std::make_shared<audio::Wave>(audio::Wave{.rate = 1000, .channels = {std::vector<i16>(frames, 10000)}, .loops = loops, .loopTo = frames});
+    auto p = std::make_shared<audio::Patch>();
+    p->layers.push_back({.wave = wave});
+    return p;
+  };
+  audio::Stage stage(1000);
+  std::vector<i16> out(2000);
+  const auto render = [&](int frames) { stage.Render(out.data(), frames); };
+  CHECK(stage.Play(nullptr, {}) == 0 && !stage.Plays(0));
+  const auto loop = stage.Play(patch(7, true), {});
+  render(1000);
+  CHECK(stage.Plays(loop) && std::abs(out[1990] - 7071) < 3 && out[1990] == out[1991]);  // as loud on either side
+  stage.Change(loop, 0.5f, 1.0f, 1.5707963f);
+  render(30);
+  CHECK(std::abs(out[50]) < 3 && std::abs(out[51] - 5000) < 3);  // to the right
+  stage.SetVolumes(1, 0, 1);
+  render(30);
+  CHECK(out[51] == 0);
+  stage.SetVolumes(1, 1, 1);
+  stage.Stop(loop, 0.1f);
+  render(50);
+  CHECK(stage.Plays(loop) && out[91] > 1000 && out[91] < 4000);
+  render(80);
+  CHECK(!stage.Plays(loop) && out[151] == 0);
+  // Once, later, twice as fast; another that fades by itself.
+  const auto late = stage.Play(patch(200, false), {.pitch = 2.0f, .after = 0.1f});
+  render(200);
+  CHECK(out[180] == 0 && out[300] > 7000 && out[398] < 7100);
+  render(20);
+  CHECK(!stage.Plays(late));
+  auto fades = patch(100, true);
+  fades->layers[0].envelope = {{0.1f, 1.0f}, {0.1f, 0.0f}};
+  const auto fading = stage.Play(fades, {});
+  render(160);
+  CHECK(out[180] > 7000 && out[310] < 5000 && out[310] > 1000);
+  render(100);
+  CHECK(!stage.Plays(fading) && out[190] == 0);
+}
+
+SSX_TEST(StageMusicKeepsItsOwnRate) {
+  struct Ramp final : audio::Stream {
+    int at = 0;
+    int Rate() const override { return 500; }
+    void Read(float* out, int frames, bool) override {
+      for (int i = 0; i < frames; ++i, ++at) out[i * 2] = static_cast<float>(at * 10), out[i * 2 + 1] = 0.0f;
+    }
+  };
+  audio::Stage stage(1000);
+  stage.SetMusic(std::make_shared<Ramp>(), 0.5f);
+  std::vector<i16> out(800);
+  for (int at = 0; at < 400; at += 37) stage.Render(out.data() + at * 2, std::min(37, 400 - at));
+  bool even = true;
+  for (size_t i = 4; i + 2 < out.size(); i += 2) even = even && std::abs(out[i + 2] - out[i] - 2.5f) < 1.1f && out[i + 1] == 0;
+  CHECK(even && out[798] > 950);
+  stage.SetMusic(nullptr, 1.0f);
+  stage.Render(out.data(), 50);
+  CHECK(out[60] == 0);
 }
 
 SSX_TEST(MixerLoopsMusicFadesItAndEndsSounds) {

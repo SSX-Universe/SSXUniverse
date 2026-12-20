@@ -1,5 +1,7 @@
 #include "riding.h"
 
+#include "sounds.h"
+
 #include "animator.h"
 #include "hud.h"
 
@@ -182,6 +184,7 @@ void Riding::Land() {
     Crash(&how, fall);
     return;
   }
+  noise_.landed = -closing;
   Landed(Stance::None);
   ToGround();
   LeaveRail();
@@ -208,6 +211,7 @@ void Riding::ToGround() {
 }
 
 void Riding::ToAir() {
+  if (b_.motion == Motion::Ground || b_.motion == Motion::Rail) Heard(RideNoise::Lifts);
   b_.leftGroundAt = step_;
   if (b_.motion == Motion::Rail) rail_.reach = {-0.25f, 1.0f, 2.0f * kStep};  // cRailslideMotion::loseFocus
   b_.motion = Motion::Air;
@@ -308,6 +312,7 @@ void Riding::GroundStep() {
   const float normalSpeed = Dot(velocity, b_.normal), slipSpeed = Dot(velocity, b_.slip), digSpeed = Dot(velocity, b_.dig);
   const float lean = -b_.lean.value;
   float snow = SnowForce(s, b_.snow, normalSpeed);
+  noise_.pressure = b_.depth3 > 0.0f ? std::clamp(-b_.snow / b_.depth3, 0.0f, 1.0f) : 0.0f;
   const float push = BoostForce(s), slip = SlipForce(s, slipSpeed), dig = DigForce(s, digSpeed, slipSpeed, lean);
   if (b_.normal.z < 0.0f && snow < 0.0f) snow = 0.0f;
   const float least = kSteerLeast.At(speed * kToKmh), range = kSteerMost.At(speed * kToKmh) - least;
@@ -476,6 +481,7 @@ void Riding::MeetWalls() {
   b_.velocity = b_.velocity + normal * (speed + std::max(speed * 0.05f, kKmh));
   TurnAlong(normal);
   React({touch->place * 100.0f, normal, velocity, speed});
+  Heard(RideNoise::Hits);
 }
 
 // cAirMotion::checkTerrainCollisions. True if it bounced off, with the way it did in `normal`.
@@ -574,6 +580,7 @@ void Riding::React(const Hit& hit) {
 void Riding::Bump(const Hit& hit) {
   if (b_.motion != Motion::Ground || (b_.control != Control::Cruise && b_.control != Control::WindUp)) return;
   b_.control = Control::Bump;
+  Heard(RideNoise::Bumps);
   if (!BumpBody(hit.normal, hit.speed)) b_.bumpEnds = step_ + (std::abs(Dot(b_.at.y, hit.normal)) > 0.70710677f ? 48 : 31);
 }
 
@@ -583,6 +590,7 @@ void Riding::Bump(const Hit& hit) {
 void Riding::Crash(const Hit* hit, int fall) {
   if (b_.motion == Motion::Crash || b_.control == Control::Reset) return;
   EndTrick();
+  Heard(RideNoise::Crashes | RideNoise::HitsGround);
   PowerUp(scoring_.Wipeout());
   StandStraight(rail_.stance);
   rail_.stance = Stance::None;
@@ -667,6 +675,7 @@ void Riding::CrashResolve() {
       const float speed = near ? Dot(b_.velocity, hit.normal) : 0.0f, over = near ? Dot(place - hit.place, hit.normal) : 0.0f;
       if (near && speed <= 0.0f && over <= 10.0f) {
         FallLanded(b_.velocity);
+        Heard(RideNoise::HitsGround);
         b_.normal = b_.lastNormal = hit.normal;
         b_.patch = hit.patch;
         b_.kind = ground_.Patch(hit.patch).kind;
@@ -895,6 +904,7 @@ void Riding::Steer(const Ask& input) {
   if (input.phase == online::RidePhase::Finished) scoring_.Finish();
   const bool pressed = input.boost && !boostHeld_;
   boostHeld_ = input.boost;
+  if (pressed && b_.boostBar <= 0.0f && (b_.control == Control::Cruise || b_.control == Control::WindUp || b_.control == Control::Bump || b_.control == Control::Rail)) Heard(RideNoise::NoBoost);
   switch (b_.control) {
     case Control::Bump:  // cBumpControl::update
       if (b_.motion == Motion::Air) {
@@ -1033,6 +1043,7 @@ void Riding::FollowRoute(bool look) {
 void Riding::StartReset(bool asked, bool offLimits) {
   EndTrick();
   if (offLimits) scoring_.OffLimits();
+  Heard(RideNoise::PutBack);
   askedBack_ = asked;
   b_.control = Control::Reset;
   b_.motion = Motion::Still;
@@ -1107,6 +1118,7 @@ void Riding::Move() {
 
 // In the order of cRider's updateSplit1 to 12.
 void Riding::Step(const online::RideInput& input) {
+  noise_.happened = 0;
   UpdateTopSpeed();
   Steer(AskFrom(input));
   if ((b_.motion == Motion::Air || (b_.motion == Motion::Crash && !b_.crashGround)) && (flight_.Endless() || (flight_.Landing() && flight_.Left() > 45.0f))) StartReset();
@@ -1225,6 +1237,7 @@ void Riding::Show() {
   state_.velocity = b_.velocity * kMetres;
   const std::shared_ptr<RideShow> show = scoring_.Show();
   show->boost = b_.boostBar;
+  show->uberLeft = uberLeft_;
   show->boostComing = std::min(b_.boostBar + scoring_.Power(), 1.0f);
   show->backwards = b_.fakie != b_.goofy;
   state_.inAir = b_.motion == Motion::Air || (b_.motion == Motion::Crash && !b_.crashGround);
@@ -1234,6 +1247,7 @@ void Riding::Show() {
     show->down = std::min(static_cast<float>(b_.upAt >= 0 ? b_.upAt - step_ : since) / 25.0f, 1.0f);
   }
   if (state_.bones.empty()) state_.board = Fallen(state_.board, show->down, b_.tumble);
+  ShowNoise(*show);
   state_.details = show;
   state_.fade = b_.control == Control::Reset ? 1.0f - std::abs(resetPart_ * 2.0f - 1.0f) : 0.0f;
 
@@ -1255,6 +1269,30 @@ void Riding::Show() {
   const Vec3 to = target + look_ * 2.0f - camera.position;
   camera.yaw = std::atan2(to.y, to.x);
   camera.pitch = std::atan2(to.z, std::hypot(to.x, to.y));
+}
+
+// What the rider can be heard by (cGroundMotion::resolve). A rail, a fall and the air leave it as the ground had it.
+void Riding::ShowNoise(RideShow& show) {
+  RideNoise& n = noise_;
+  n.pace = Length(b_.velocity);
+  if (b_.motion == Motion::Ground) {
+    n.speed = std::min(n.pace / 3333.3335f, 1.0f);
+    n.edging = std::abs(b_.lean.value);
+    n.braking = std::abs(b_.brake.value);
+  }
+  using On = RideNoise::On;
+  n.on = b_.motion == Motion::Ground ? On::Ground : b_.motion == Motion::Rail ? On::Rail : b_.motion == Motion::Air ? On::Air : b_.motion == Motion::Crash ? On::Crash : On::None;
+  n.kind = b_.kind;
+  n.fall = FallNow();
+  n.boosts = b_.boost > 0.0f;
+  n.ubers = scoring_.Ubers();
+  n.flight = n.flown = n.rises = 0.0f;
+  if (b_.motion == Motion::Air) {
+    n.flight = flight_.Landing() ? flight_.Whole() : 0.0f;
+    n.flown = flight_.Whole() - flight_.Left();
+    n.rises = std::max(b_.velocity.z, 0.0f) / 980.0f;
+  }
+  show.noise = n;
 }
 
 // The game's own controls on the pad it was made for, as it has them to begin with.
@@ -1284,6 +1322,10 @@ public:
   const char* GameId() const override { return "ssx3"; }
   double StepSeconds() const override { return 1.0 / 60.0; }
   double StartSeconds() const override { return 4.5; }  // a look around, then three that are counted
+
+  std::unique_ptr<online::RideSounds> LoadSounds(std::string_view courseId, std::string_view characterId, std::string* error) const override {
+    return MakeSounds(filesDir_, courseId, characterId, error);
+  }
 
   std::unique_ptr<online::Hud> LoadHud(std::string* error) const override {
     std::array<std::vector<u8>, 4> files;

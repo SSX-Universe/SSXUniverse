@@ -1,5 +1,7 @@
 #include "ssx/games/common/ea_sound.h"
 
+#include "ssx/games/common/ea_microtalk.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -26,14 +28,22 @@ struct Header {
   u32 baseKey = 60, volume = 127, channels = 1, rate = 22050, frames = 0, codec = 5;
   i32 detune = 0;
   u32 offsets[2] = {0, 0};
+  i32 pan = 64, randomVolume = 0, randomCents = 0, randomCentsOfAll = 0, loopFrom = -1, loopTo = -1;
+  i32 points = 1, startVolume = 127, tremoloLength = 0, vibratoLength = 0, vibratoDepth = 0;
+  u32 version = 3;  // of a stream's data, where it isn't said (sgparse.cpp)
+  size_t envelope = 0, tremolo = 0, vibrato = 0;  // where in the data they are; 0 for none
+  bool more = false;                              // another sound's tags follow
 };
 
-bool ReadHeader(std::span<const u8> d, size_t at, Header& h) {
-  if (at + 4 > d.size() || d[at] != 'P' || d[at + 1] != 'T') return false;
-  for (at += 4; at < d.size();) {
+// Reads one sound's tags and moves `at` past them.
+bool ReadTags(std::span<const u8> d, size_t& at, Header& h) {
+  while (at < d.size()) {
     const u8 tag = d[at++];
     if (tag == 0xFC || tag == 0xFD) continue;             // padding; the platform's tags follow
-    if (tag == 0xFF || tag == 0xFE) return h.channels >= 1 && h.channels <= kMaxChannels && h.frames <= kMaxFrames;
+    if (tag == 0xFF || tag == 0xFE) {
+      h.more = tag == 0xFE;
+      return h.channels >= 1 && h.channels <= kMaxChannels && h.frames <= kMaxFrames;
+    }
     if (at >= d.size()) return false;
     size_t size = d[at++];
     if (size == 0xFF) {
@@ -48,13 +58,31 @@ bool ReadHeader(std::span<const u8> d, size_t at, Header& h) {
       for (size_t i = 1; i < size; ++i) value = value * 256 + d[at + i];
     }
     const u32 v = static_cast<u32>(value);
+    const i32 s = static_cast<i32>(value);
+    // Tables are as far from the tag's own data as it says.
+    const size_t table = value >= 0 && static_cast<u64>(value) < d.size() - at ? at + static_cast<size_t>(value) : 0;
     switch (tag) {
     case 0x07: h.baseKey = v; break;
     case 0x0E: h.volume = v; break;
-    case 0x10: h.detune = static_cast<i32>(value); break;
+    case 0x09: h.points = s; break;
+    case 0x0C: h.pan = s; break;
+    case 0x0F: h.randomVolume = s; break;
+    case 0x10: h.detune = s; break;
+    case 0x11: h.randomCents = s; break;
+    case 0x19: h.envelope = table; break;
+    case 0x1C: h.startVolume = s; break;
+    case 0x1D: h.tremolo = table; break;
+    case 0x1E: h.tremoloLength = s & 0xFF; break;
+    case 0x20: h.vibrato = table; break;
+    case 0x21: h.vibratoLength = s & 0xFF; break;
+    case 0x22: h.vibratoDepth = s; break;
+    case 0x24: h.randomCentsOfAll = s; break;
     case 0x82: h.channels = v; break;
     case 0x84: h.rate = v; break;
     case 0x85: h.frames = v; break;
+    case 0x80: h.version = v; break;
+    case 0x86: h.loopFrom = s; break;
+    case 0x87: h.loopTo = s; break;
     case 0x88: h.offsets[0] = v; break;
     case 0x89: h.offsets[1] = v; break;
     case 0xA0: h.codec = v; break;
@@ -63,6 +91,11 @@ bool ReadHeader(std::span<const u8> d, size_t at, Header& h) {
     at += size;
   }
   return false;
+}
+
+bool ReadHeader(std::span<const u8> d, size_t at, Header& h) {
+  if (at + 4 > d.size() || d[at] != 'P' || d[at + 1] != 'T') return false;
+  return ReadTags(d, at += 4, h);
 }
 
 // EA-XA: the last two samples, then groups of 15 bytes for 28 samples: the filter and the shift, then 4 bits each, the
@@ -106,12 +139,33 @@ bool ReadPsAdpcm(std::span<const u8> d, size_t at, u32 frames, std::vector<i16>&
   return true;
 }
 
+// A sound's samples, at the rate its key and tuning give it.
+bool ReadLayerSound(std::span<const u8> d, const Header& h, EaSound& out, std::string* error) {
+  constexpr u32 kAdpcm = 5, kBytes = 9;
+  if ((h.codec != kAdpcm && h.codec != kBytes) || h.channels > 2 || h.rate == 0) return Fail(error, "not audio of a kind that is known");
+  EaSound sound;
+  const double cents = h.detune - (static_cast<double>(h.baseKey) - 60.0) * 100.0;  // played at the middle key
+  sound.rate = static_cast<int>(std::lround(h.rate * std::exp2(std::clamp(cents, -4800.0, 4800.0) / 1200.0)));
+  sound.volume = static_cast<float>(std::min(h.volume, 127u)) / 127.0f;
+  sound.channels.resize(h.channels);
+  for (u32 c = 0; c < h.channels; ++c) {
+    if (h.codec == kBytes) {  // plain samples of 8 bits, with a sign
+      if (h.offsets[c] > d.size() || d.size() - h.offsets[c] < h.frames) return Fail(error, "cut short");
+      for (u32 i = 0; i < h.frames; ++i) sound.channels[c].push_back(static_cast<i16>(static_cast<i8>(d[h.offsets[c] + i]) * 256));
+    } else if (!ReadPsAdpcm(d, h.offsets[c], h.frames, sound.channels[c])) return Fail(error, "cut short");
+  }
+  out = std::move(sound);
+  return true;
+}
+
 }  // namespace
 
 bool ReadEaStream(std::span<const u8> d, size_t& at, EaSound& out, std::string* error) {
   Header h;
   if (!IsTag(d, at, "SCHl") || !ReadHeader(d, at + 8, h)) return Fail(error, "no stream here");
-  if (h.codec != 10) return Fail(error, "not EA-XA audio");
+  constexpr u32 kMicroTalk = 4, kXa = 10;
+  if (h.codec != kXa && (h.codec != kMicroTalk || h.version >= 3)) return Fail(error, "not audio of a kind that is known");
+  std::vector<MicroTalk> talk(h.codec == kMicroTalk ? h.channels : 0);
   if (!out.channels.empty() && (out.channels.size() != h.channels || out.rate != static_cast<int>(h.rate))) {
     return Fail(error, "a piece of another kind");
   }
@@ -128,7 +182,13 @@ bool ReadEaStream(std::span<const u8> d, size_t& at, EaSound& out, std::string* 
       const size_t base = 12 + size_t{h.channels} * 4;
       if (frames > kMaxFrames || base > size) return Fail(error, "a damaged block");
       for (u32 c = 0; c < h.channels; ++c) {
-        if (!ReadXa(block, base + U32(block, 12 + size_t{c} * 4), frames, piece.channels[c])) return Fail(error, "a damaged block");
+        const size_t from = base + U32(block, 12 + size_t{c} * 4);
+        if (h.codec == kMicroTalk) {
+          if (from >= size || frames / 8 > size) return Fail(error, "a damaged block");  // it packs less than that
+          talk[c].Decode(block.subspan(from), frames, piece.channels[c]);
+        } else if (!ReadXa(block, from, frames, piece.channels[c])) {
+          return Fail(error, "a damaged block");
+        }
       }
     }
     const bool end = IsTag(d, next, "SCEl");
@@ -146,22 +206,53 @@ bool ReadEaStream(std::span<const u8> d, size_t& at, EaSound& out, std::string* 
 
 // "BNKl", a version and the number of sounds (16 bits each); from 0x14, where each one's header is, from that entry on
 // (0: none). The samples' offsets are from the start of the bank.
+bool ReadEaBankPatch(std::span<const u8> d, u32 index, EaPatch& out, std::string* error) {
+  if (!IsTag(d, 0, "BNKl") || U16(d, 4) != 5) return Fail(error, "not a bank this version understands");
+  const size_t entry = 0x14 + size_t{index} * 4;
+  if (index >= U16(d, 6) || U32(d, entry) == 0) return Fail(error, "no such sound");
+  size_t at = entry + U32(d, entry);
+  if (at + 4 > d.size() || d[at] != 'P' || d[at + 1] != 'T') return Fail(error, "no such sound");
+  at += 4;
+  EaPatch patch;
+  constexpr size_t kMostLayers = 12;  // as many as the game's library plays (SNDBANKI_playpatch)
+  for (bool more = true; more && patch.layers.size() < kMostLayers;) {
+    Header h;
+    if (!ReadTags(d, at, h)) return Fail(error, "no such sound");
+    EaLayer layer;
+    if (!ReadLayerSound(d, h, layer.sound, error)) return false;
+    if (patch.layers.empty()) patch.randomCents = static_cast<float>(std::abs(h.randomCentsOfAll));
+    layer.loops = h.loopFrom >= 0 && h.loopTo > h.loopFrom && static_cast<u32>(h.loopTo) < h.frames;
+    if (layer.loops) layer.loopFrom = static_cast<size_t>(h.loopFrom), layer.loopTo = static_cast<size_t>(h.loopTo) + 1;
+    layer.pan = static_cast<float>(std::clamp(h.pan, 0, 127) - 64) / 64.0f;
+    layer.randomVolume = static_cast<float>(std::abs(h.randomVolume)) / 127.0f;
+    layer.randomCents = static_cast<float>(std::abs(h.randomCents));
+    const auto level = [](i32 v) { return static_cast<float>(std::clamp(v, 0, 127)) / 127.0f; };
+    if (h.envelope != 0 && h.points > 0 && h.points <= 127 && h.envelope + static_cast<size_t>(h.points) * 8 <= d.size()) {
+      layer.startVolume = level(h.startVolume);
+      for (size_t i = 0; i < static_cast<size_t>(h.points); ++i) {
+        const i32 ticks = static_cast<i32>(U32(d, h.envelope + i * 8));
+        layer.envelope.push_back({static_cast<float>(ticks) * 0.01f, level(static_cast<i32>(U32(d, h.envelope + i * 8 + 4)))});
+      }
+    }
+    const auto wave = [&](size_t from, i32 length, std::vector<float>& to, auto&& value) {
+      if (from == 0 || from + static_cast<size_t>(length) > d.size()) return;
+      for (size_t i = 0; i < static_cast<size_t>(length); ++i) to.push_back(value(static_cast<i8>(d[from + i])));
+    };
+    wave(h.tremolo, h.tremoloLength, layer.tremolo, [&](i8 v) { return level(v); });
+    wave(h.vibrato, h.vibratoLength, layer.vibrato, [&](i8 v) { return static_cast<float>(v - 64) * static_cast<float>(h.vibratoDepth) / 64.0f; });
+    patch.layers.push_back(std::move(layer));
+    more = h.more;
+  }
+  out = std::move(patch);
+  return true;
+}
+
 bool ReadEaBankSound(std::span<const u8> d, u32 index, EaSound& out, std::string* error) {
   if (!IsTag(d, 0, "BNKl") || U16(d, 4) != 5) return Fail(error, "not a bank this version understands");
   const size_t entry = 0x14 + size_t{index} * 4;
   Header h;
   if (index >= U16(d, 6) || U32(d, entry) == 0 || !ReadHeader(d, entry + U32(d, entry), h)) return Fail(error, "no such sound");
-  if (h.codec != 5 || h.channels > 2 || h.rate == 0) return Fail(error, "not PS-ADPCM audio");
-  EaSound sound;
-  const double cents = h.detune - (static_cast<double>(h.baseKey) - 60.0) * 100.0;  // played at the middle key
-  sound.rate = static_cast<int>(std::lround(h.rate * std::exp2(std::clamp(cents, -4800.0, 4800.0) / 1200.0)));
-  sound.volume = static_cast<float>(std::min(h.volume, 127u)) / 127.0f;
-  sound.channels.resize(h.channels);
-  for (u32 c = 0; c < h.channels; ++c) {
-    if (!ReadPsAdpcm(d, h.offsets[c], h.frames, sound.channels[c])) return Fail(error, "cut short");
-  }
-  out = std::move(sound);
-  return true;
+  return ReadLayerSound(d, h, out, error);
 }
 
 }  // namespace ssx::games::common

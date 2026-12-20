@@ -69,8 +69,9 @@ public:
 };
 
 class Hud;
+class RideSounds;
 
-// How a game plays: its controls, riding, tricks, scoring, camera and HUD. One implementation per game, in
+// How a game plays: its controls, riding, tricks, scoring, camera, HUD and sounds. One implementation per game, in
 // online/src/<title>/, and none of them is the usual one: what a game doesn't say here, it doesn't have. A style sees a
 // course only through this engine's types, as the course may be another game's.
 class Style {
@@ -85,6 +86,9 @@ public:
   virtual std::unique_ptr<Rider> NewRider(const Ground& ground, const CourseRoute& route, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const = 0;
   // What its races show over the picture. Null (with `error`) if it can't be read; races then show something plain.
   virtual std::unique_ptr<Hud> LoadHud(std::string* error) const = 0;
+  // What a race sounds like, with the character's own voice: content ids, which may be another game's. Null (with `error`)
+  // if it can't be read; races are then silent.
+  virtual std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view characterId, std::string* error) const = 0;
   // Holds the controller as it takes to do something the game has a word for, such as "jump" (scripted test runs). False
   // if it knows no such word.
   virtual bool Do(std::string_view what, RideInput& input) const = 0;

@@ -5,7 +5,9 @@
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/online/hud.h"
+#include "ssx/online/sounds.h"
 #include "ssx/online/style.h"
+#include "ssx/platform/audio.h"
 #include "ssx/platform/event.h"
 #include "ssx/render/canvas.h"
 #include "ssx/rhi/device.h"
@@ -54,6 +56,10 @@ public:
   void SetStart(online::Vec3 place, float yaw) { from_ = {place, {std::cos(yaw), std::sin(yaw), 0.0f}}; }
   bool SetScript(const std::string& script);
 
+  // How loud it all is, every frame. The first time lets it be heard at all.
+  void SetVolumes(float music, float effects, float voice);
+  // Keeps what there is to hear, step by step, and writes it to a WAV file at the end (test runs).
+  void RecordSound(const std::string& path) { recordTo_ = path; }
   // The words over the picture, into the canvas.
   void DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size);
   // Before the frame's render passes.
@@ -72,6 +78,7 @@ private:
   online::RideInput ReadRiding() const;
   void Ride(float dt);
   void StartRace();
+  void Sound(const online::RiderState& now, online::RidePhase phase);
   bool Scripted(std::string_view what) const;
   void DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines);
   void DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
@@ -119,6 +126,15 @@ private:
   };
   std::vector<Held> script_;
   bool flying_ = false;
+  static constexpr int kSoundRate = 48000;
+  audio::Stage stage_{kSoundRate};
+  std::unique_ptr<online::RideSounds> sounds_;  // the loader's first; none if they can't be read
+  std::string recordTo_;
+  std::vector<i16> recorded_;
+  double recordDue_ = 0.0;                      // frames
+  bool heard_ = false;
+  std::unique_ptr<platform::AudioOutput> output_;  // closed before the stage goes
+
   std::vector<render::CanvasImage> hudImages_;
   std::vector<online::HudQuad> hudQuads_;
 

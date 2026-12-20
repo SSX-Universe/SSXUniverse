@@ -4,6 +4,7 @@ add_library(ssx_game_common STATIC
   src/ea_big.cpp
   src/ea_refpack.cpp
   src/ea_shape.cpp
+  src/ea_microtalk.cpp
   src/ea_sound.cpp
 )
 target_include_directories(ssx_game_common PUBLIC include)

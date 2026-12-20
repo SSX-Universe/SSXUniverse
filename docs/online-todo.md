@@ -24,6 +24,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
+| The rest of the sound | open | Crowds, sounds of the place and its machines, things that make a sound of their own when hit, the announcer and what riders say, and the drum loops that take over the song in long jumps. Other riders' sounds come with opponents. |
 | Snow spray | open | The snow boards throw up when they carve and land. |
 | Tunnel light on riders | open | SSX 3's scripts say when a rider is in a tunnel, which has light of its own; those aren't read yet. |
 | Choosing an outfit | open | Riders wear what SSX 3 gives them at the start. The rules for wearing pieces together are in; the lobby's Outfits entry still says it is coming. |
@@ -65,6 +66,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Sound in races | The countdown and gate, the board on whatever is under it, take-offs and landings, crashes, the riders' grunts, boost, points, ubers, wind in long jumps, and a song from the game's list that suits the event, which grows as you ride and changes at the finish. All from the install, and at the volumes of Settings > Audio. Held against the game by measuring, not by ear: the countdown's beeps are as loud and as far apart. Hitting a wall, tweaks and ubers weren't met on the test rides. |
 | Riders' light, shadow and track in the snow | Lamps on the course light riders; sun and shade reach them as fast as in the game, in the air too; they throw a shadow and leave a track. Compared with the game by eye. |
 | Riders' joltiness | Legs no longer jump on landings, nor boards at take-offs. |
 | Points, trick names and ubers | The rest of SSX 3's HUD for a race: points as a trick goes on and as they fly up to the total, stars, the trick's name, combos, bonuses, style calls such as STALLED!, what a crash throws away, the recovery meter, the Off Limits and monster trick banners. A full boost bar lights the meter up for 20 seconds: a tweak (X or E with a grab) is then an uber, and each one landed lights a letter of UBER SUPER; with all of them boost lasts for a minute. Getting up from a crash is on X (E) now, as the game has it, not A. Asking to be put back costs most of the boost, as there. Ported from the decomp and compared with pictures of the game. Landing an uber was tested in code, not seen on a course: no scripted ride managed it. The list of controls at the start of a race is gone. |

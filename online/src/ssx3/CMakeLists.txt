@@ -16,6 +16,8 @@ add_library(ssx_online_ssx3 STATIC
   scoring.cpp
   scripts.cpp
   solids.cpp
+  song.cpp
+  sounds.cpp
   surfaces.cpp
   world_file.cpp
 )

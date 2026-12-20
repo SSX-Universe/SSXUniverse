@@ -445,6 +445,7 @@ bool Riding::SteerGrab(int grab, bool tweak) {
     } else if (tweak) {
       if (uberLeft_ > 0.0f && uber().anim >= 0) PlayBody(static_cast<int>(After(Anim::Uber, uber().anim)), speed);
       else play(Anim::Tweak);
+      Heard(RideNoise::Tweaks);
       t.grabbing = Grab::TweakClose;
     }
   }
@@ -488,6 +489,7 @@ bool Riding::HandsFull() const {
 // cRider::flagEventBoostPowerUp: a bar that becomes full gives a while to do ubers in.
 void Riding::PowerUp(float amount) {
   if (amount == 0.0f) return;
+  Heard(RideNoise::Earns);
   b_.boostBar = std::clamp(b_.boostBar + amount, 0.0f, 1.0f);
   if (b_.boostBar == 1.0f && amount > 0.0f) {
     uber_ = std::max(uber_, 1);
@@ -499,6 +501,7 @@ void Riding::PowerUp(float amount) {
 
 // cRider::flagEventLand: every uber they land lights another letter; with all of them boost doesn't run out for a minute.
 void Riding::Landed(Stance stance) {
+  if (b_.motion == Motion::Air) Heard(RideNoise::Lands);
   const int before = scoring_.Ubers();
   const bool pipe = stance == Stance::None && b_.normal.z < 0.7f;
   const float earned = scoring_.Land(b_.fakie != b_.goofy, pipe, static_cast<int>(stance), b_.goofy);

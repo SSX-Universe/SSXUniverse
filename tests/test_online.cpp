@@ -1,6 +1,8 @@
 // SSX Online: the course type, its renderer on the Null backend (which asserts on RHI misuse), the free camera, and
 // SSX 3's content reader on a small world made up here.
 #include "scoring.h"
+#include "song.h"
+#include "sounds.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/online/ssx3/content.h"
@@ -8,6 +10,7 @@
 #include "ssx/online/content.h"
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/free_camera.h"
+#include "ssx/online/sounds.h"
 #include "ssx/online/style.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
@@ -302,6 +305,16 @@ public:
     return sled;
   }
   std::unique_ptr<Hud> LoadHud(std::string*) const override { return std::make_unique<Board>(); }
+  struct Bell final : RideSounds {
+    void Begin(audio::Stage& stage) override { stage.StopAll(); }
+    void Step(const SoundMoment& now, audio::Stage& stage) override {
+      auto wave = std::make_shared<audio::Wave>(audio::Wave{.rate = 1000, .channels = {std::vector<i16>(100, 1000)}});
+      auto bell = std::make_shared<audio::Patch>();
+      bell->layers.push_back({.wave = wave, .volume = Length(now.rider.velocity) / 15.0f});
+      stage.Play(bell, {});
+    }
+  };
+  std::unique_ptr<RideSounds> LoadSounds(std::string_view, std::string_view, std::string*) const override { return std::make_unique<Bell>(); }
   bool Do(std::string_view what, RideInput& in) const override {
     if (what == "push") in.Press(PadButton::North);
     return what == "push";
@@ -327,6 +340,70 @@ SSX_TEST(AnyGameCanPlay) {
   std::vector<HudQuad> quads;
   sled.LoadHud(nullptr)->Draw({.speed = 15}, quads);
   CHECK(quads.size() == 1 && quads[0].size.x == 15.0f);
+  audio::Stage stage(1000);
+  const auto bell = sled.LoadSounds("", "", nullptr);
+  bell->Begin(stage);
+  const CameraView ear;
+  bell->Step({.rider = rider->State(), .ear = ear}, stage);
+  std::vector<i16> out(40);
+  stage.Render(out.data(), 20);
+  CHECK(out[0] > 690 && out[0] < 720 && out[0] == out[1]);
+  std::string why;
+  CHECK(!ssx3->LoadSounds("ssx3/course/ARA1", "", &why) && !why.empty());  // it has no install to read them from here
+}
+
+// --- Sounds ---
+
+SSX_TEST(SoundsComeFromWhereTheyAre) {
+  CameraView ear;
+  ear.yaw = 1.5707963f;  // along y
+  CHECK(std::abs(AzimuthFrom(ear, {0, 5, 0})) < 0.001f && AzimuthFrom(ear, {5, 0, 0}) > 1.57f && AzimuthFrom(ear, {-5, 0, 0}) < -1.57f);
+}
+
+SSX_TEST(Ssx3SoundCurvesAndSurfaces) {
+  const online::ssx3::Curve curve{{1, 2, 3, 4, 4}, {10, 20, 40, 80, 100}};
+  CHECK(curve.At(0) == 10.0f && curve.At(1.5f) == 15.0f && curve.At(3.5f) == 60.0f && curve.At(9) == 100.0f);
+  CHECK(online::ssx3::SurfaceSounds(GroundKind::Powder) == 1 && online::ssx3::SurfaceSounds(GroundKind::Ice) == 3 && online::ssx3::SurfaceSounds(GroundKind::PackedSnow) == 0);
+}
+
+SSX_TEST(Ssx3SongListIsRead) {
+  const auto songs = online::ssx3::ReadSongs("# a comment\r\n[One]\r\n  TITLE = \"A Song\"\r\n PATHDATA = a.mpf\r\n MUSDATA=a.mus\r\n Pathlevel = 80\r\n CATEGORY = 1\r\n CATEGORY = 3\r\n SONGBIG = 2\r\n ADDTOFE = 1\r\n"
+                                             "[Two]\nPATHDATA = b.mpf\nMUSDATA = b.mus\nADDTOFE = 0\n[Three]\nADDTOFE = 1\n");
+  CHECK_EQ(songs.size(), size_t{1});
+  CHECK(songs[0].title == "A Song" && songs[0].map == "a.mpf" && songs[0].pieces == "a.mus" && songs[0].secondArchive && songs[0].level > 0.79f && songs[0].level < 0.81f);
+  CHECK(songs[0].kinds == std::vector<int>({1, 3}));
+}
+
+SSX_TEST(Ssx3SongsFollowTheirMap) {
+  // Where it starts (node 0), a piece that goes on to itself while things don't go well (1), and the last piece (2).
+  std::vector<u8> d(0xA4, 0);
+  const auto put = [&](size_t at, u32 v, int bytes = 4) {
+    for (int i = 0; i < bytes; ++i) d[at + static_cast<size_t>(i)] = static_cast<u8>(v >> (8 * i));
+  };
+  put(0, 0x50464478);
+  d[4] = 4, d[0xD] = 1, d[0xF] = 1, d[0x12] = 3;
+  put(0x20, 0x28 / 4, 2), put(0x22, 0x3C / 4, 2), put(0x24, 0x54 / 4, 2);
+  put(0x28 + 4, 1u << 12), put(0x38, 0x00017F00);
+  put(0x3C, 1), put(0x3C + 4, 2u << 12), put(0x4C, 0x00013F00), put(0x50, 0x00027F40);
+  put(0x54, 2);
+  put(0x64, 0x68 / 4, 2);
+  put(0x68 + 14, 1, 2), put(0x78, 1), put(0x78 + 8, 4u << 8), put(0x78 + 12, 0x00FF0000);
+  put(0x88, 0x8C / 4);
+  put(0x94, 0), put(0x9C, 10);
+  online::ssx3::SongMap map;
+  std::string why;
+  CHECK(map.Load(d, &why));
+  const int first = map.Event(0, -1, 0);
+  CHECK_EQ(first, 1);
+  CHECK(map.After(first, 0) == 1 && map.After(first, 100) == 2 && map.After(2, 0) == -1 && map.Event(5, 1, 0) == -1);
+  CHECK(map.Offset(1) == 0 && map.Offset(2) == 1280);
+  for (size_t n = 0; n < d.size(); ++n) {
+    online::ssx3::SongMap cut;
+    if (cut.Load(std::vector<u8>(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(n)), &why)) (void)cut.After(1, 0);
+  }
+  // Only decisions, round and round.
+  put(0x3C, 0), put(0x50, 0x00017F40);
+  CHECK(map.Load(d, &why) && map.Event(0, -1, 0) == -1);
 }
 
 // --- Pictures ---

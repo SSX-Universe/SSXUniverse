@@ -64,6 +64,7 @@ struct Options {
   bool openOnline = false;     // start on the SSX Online menu
   bool openSingleEvent = false;  // start in the Single Event lobby
   std::string onlineCourse;    // open this SSX Online course at once, by its content id (testing)
+  std::string onlineSound;     // write what is heard of the ride to this WAV file (testing)
   std::string onlineCheck;     // hold its riding against this ride recorded in the game, and leave (testing)
   std::string onlineRide;      // how to ride there (testing)
   std::string onlineRider;     // and as whom, by their content id (testing)
@@ -105,6 +106,7 @@ void PrintUsage() {
       "  --online                start on the SSX Online menu\n"
       "  --single-event          start in the Single Event lobby\n"
       "  --online-course=ID      open an SSX Online course at once (e.g. ssx3/course/ARA1)\n"
+      "  --online-record-sound=FILE  write what there is to hear of an SSX Online ride to a WAV file, step by step\n"
       "  --online-check-ride=FILE  hold SSX Online's riding against one recorded with --game-option=record_ride=FILE\n"
       "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac)\n"
       "  --online-ride=LIST      ride there by a script, a step a frame (e.g. right@60-120,jump@200-230)\n"
@@ -174,6 +176,8 @@ bool ParseOptions(int argc, char** argv, Options& opt) {
       opt.openSingleEvent = true;
     } else if (StartsWith(arg, "--online-course=", v)) {
       opt.onlineCourse = v;
+    } else if (StartsWith(arg, "--online-record-sound=", v)) {
+      opt.onlineSound = v;
     } else if (StartsWith(arg, "--online-check-ride=", v)) {
       opt.onlineCheck = v;
     } else if (StartsWith(arg, "--online-rider=", v)) {
@@ -585,12 +589,15 @@ int Run(Options opt) {
     const launcher::AudioSettings& a = app.GetSettings().audio;
     return opt.mute || (a.muteInBackground && !window->HasFocus()) ? 0.0f : static_cast<float>(a.master) / 100.0f;
   };
+  std::unique_ptr<app::OnlineView> onlineView;
   app::LauncherSound sound;
   const auto updateSound = [&](ui::Cue cue) {
     if (opt.mute) return;
     const launcher::AudioSettings& a = app.GetSettings().audio;
     const float master = masterVolume();
-    sound.Update({app.StyleDir(), !game, master * static_cast<float>(a.music) / 100.0f, master * static_cast<float>(a.effects) / 100.0f}, cue);
+    const float music = master * static_cast<float>(a.music) / 100.0f, effects = master * static_cast<float>(a.effects) / 100.0f;
+    sound.Update({app.StyleDir(), !game && !onlineView, music, effects}, cue);
+    if (onlineView) onlineView->SetVolumes(music, effects, master * static_cast<float>(a.voice) / 100.0f);
   };
   std::string runningGameId;  // the game in `game`
   const auto startGame = [&](const std::string& gameId, int entryIndex) -> bool {
@@ -641,7 +648,6 @@ int Run(Options opt) {
   }
 
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
-  std::unique_ptr<app::OnlineView> onlineView;
   // `playId` is the game whose riding, controls, scoring and HUD the event has. The course may be another's.
   const auto startOnline = [&](const std::string& courseId, std::string characterId, const std::string& playId) -> bool {
     const std::string gameId(online::ContentGame(courseId));
@@ -677,6 +683,7 @@ int Run(Options opt) {
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId, std::move(characterId));
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
+    if (!opt.onlineSound.empty()) onlineView->RecordSound(opt.onlineSound);
     if (opt.onlineCamera) onlineView->SetCamera(*opt.onlineCamera);
     window->SetTextInput(false);
     return true;

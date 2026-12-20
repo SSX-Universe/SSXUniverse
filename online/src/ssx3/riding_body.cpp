@@ -354,6 +354,12 @@ void Riding::FallLanded(Vec3 velocity) {
 
 bool Riding::SlidesDown() const { return !figure_ || KindOf(figure_->anim.Now()) == AnimKind::Slide; }
 
+RideNoise::Fall Riding::FallNow() const {
+  if (b_.motion != Motion::Crash || !b_.crashGround || GettingUp()) return RideNoise::Fall::None;
+  if (figure_ && figure_->fall != Figure::Fall::Ground) return RideNoise::Fall::None;
+  return SlidesDown() ? RideNoise::Fall::Slides : RideNoise::Fall::Tumbles;
+}
+
 // cWipeoutControl::update: thrown, then down on the ground or in the air until slow enough or shaken awake, then up again.
 void Riding::SteerFall(bool shaken) {
   using Fall = Figure::Fall;
@@ -402,6 +408,7 @@ void Riding::SteerFall(bool shaken) {
             }
             else if (speed < 10.0f * kKmh) stuck();
           } else {
+            if (!slides) Heard(RideNoise::GetsUp);
             f.fall = Fall::Up;
             f.anim.Play(After(Anim::UpRollRight, f.way));
             PowerUp(scoring_.Recover(shaken));

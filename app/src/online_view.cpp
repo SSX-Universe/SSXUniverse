@@ -1,6 +1,8 @@
 #include "online_view.h"
 
 #include "ssx/core/log.h"
+#include "ssx/core/sound.h"
+#include "ssx/platform/filesystem.h"
 #include "ssx/platform/time.h"
 
 #include <algorithm>
@@ -56,6 +58,10 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
     if (ok_) {
       hud_ = style_ ? style_->LoadHud(&why) : nullptr;
       if (!hud_) log::Warn("SSX Online: a plain race display, as the game's own can't be read: {}", why);
+      const double soundStart = platform::NowSeconds();
+      sounds_ = style_ ? style_->LoadSounds(courseId_, hasCharacter_ ? character_.id : characterId_, &why) : nullptr;
+      if (sounds_) log::Info("SSX Online: sounds read in {:.0f} ms", (platform::NowSeconds() - soundStart) * 1000.0);
+      else log::Warn("SSX Online: a silent race: {}", why);
     }
     loaded_ = true;
   });
@@ -63,6 +69,10 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
 
 OnlineView::~OnlineView() {
   if (loader_.joinable()) loader_.join();
+  if (!recordTo_.empty()) {
+    const std::vector<u8> wav = EncodeWav({kSoundRate, 2, std::move(recorded_)});
+    if (!platform::WriteFile(recordTo_, {reinterpret_cast<const char*>(wav.data()), wav.size()})) log::Error("{} can't be written", recordTo_);
+  }
   for (render::CanvasImage& image : hudImages_) render::DestroyCanvasImage(device_, image);
 }
 
@@ -202,6 +212,28 @@ bool OnlineView::Scripted(std::string_view what) const {
   return std::any_of(script_.begin(), script_.end(), [&](const Held& h) { return h.what == what && steps_ >= h.from && steps_ < h.to; });
 }
 
+void OnlineView::SetVolumes(float music, float effects, float voice) {
+  stage_.SetVolumes(music, effects, voice);
+  if (state_ != State::Showing || !sounds_ || heard_ || !recordTo_.empty()) return;
+  heard_ = true;
+  output_ = platform::OpenAudioOutput(
+      kSoundRate, 2, [](i16* frames, int count, void* user) { static_cast<audio::Stage*>(user)->Render(frames, count); }, &stage_);
+}
+
+// What is heard of a step, from where it is seen.
+void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
+  if (!sounds_) return;
+  const double step = style_->StepSeconds();
+  sounds_->Step({.rider = now, .ear = fixedView_ || flying_ ? View() : now.camera, .phase = phase, .starts = counted_ && race_,
+                 .clock = race_ ? race_->Clock() : steps_ * step, .step = static_cast<float>(step)}, stage_);
+  if (recordTo_.empty()) return;
+  recordDue_ += step * kSoundRate;
+  const int frames = static_cast<int>(recordDue_);
+  recordDue_ -= frames;
+  recorded_.resize(recorded_.size() + static_cast<size_t>(frames) * 2);
+  stage_.Render(recorded_.data() + recorded_.size() - static_cast<size_t>(frames) * 2, frames, true);
+}
+
 // Puts the rider at the start, behind a gate that opens after the countdown.
 void OnlineView::StartRace() {
   rider_ = style_->NewRider(ground_, route_, moves_, start_, startDirection_);
@@ -212,6 +244,7 @@ void OnlineView::StartRace() {
   counted_ = script_.empty() || Scripted("race");
   line_ = std::make_unique<online::RouteFollower>(route_.lines);
   line_->Start(start_, startDirection_);
+  if (sounds_) sounds_->Begin(stage_);
   race_.reset();
   if (!route_.Known()) return;
   race_ = std::make_unique<online::Race>(route_, style_->StepSeconds());
@@ -252,6 +285,7 @@ void OnlineView::Ride(float dt) {
         log::Info("SSX Online: finished in {}", TimeText(race_->Time()));
       }
     }
+    Sound(now, race_ ? race_->Phase() : phase);
     if (steps_ % 240 == 0) followedFrom_ = now.board.offset;
     if (!script_.empty()) line_->Step(now.board.offset, now.velocity, steps_ % 60 == 0);
     if (!script_.empty() && steps_ % 60 == 0) {

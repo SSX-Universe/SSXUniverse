@@ -226,6 +226,8 @@ private:
   void ToAir();
   void ToGround();
   void Show();
+  void Heard(u32 what) { noise_.happened |= what; }
+  void ShowNoise(RideShow& show);
   // The body (riding_body.cpp). Without a figure these do nothing, or what is said.
   struct Figure;
   int OneOf(int count) const;
@@ -243,6 +245,7 @@ private:
   int LandsWrong(Vec3 normal) const;  // the animation of it, or -1 if all is well
   void FallLanded(Vec3 velocity);
   bool SlidesDown() const;
+  RideNoise::Fall FallNow() const;
   void SteerFall(bool shaken);
   int Who() const;          // the game's number for the rider
   bool GettingUp() const;  // from a crash, so that there is nothing more to shake off
@@ -296,6 +299,7 @@ private:
   } rail_;
   Tricks tricks_;
   Scoring scoring_;
+  RideNoise noise_;
   int uber_ = 0;           // how far they are with ubers: 0 for never a full bar, then one more than they landed, up to 10
   float uberLeft_ = 0.0f;  // seconds in which a tweak is an uber
   // At the start gate (cGateControl): how far forward they lean, how long they have kept still, how far they rocked.
