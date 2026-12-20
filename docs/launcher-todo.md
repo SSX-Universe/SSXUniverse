@@ -23,6 +23,8 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 | Mute the launcher's background music | open | A setting of its own, so that the menus can be quiet while games keep their music. |
 | Custom control bindings | open | For controller and keyboard, per game. Together with the PC controls on the SSX 3 list: games read actions, so both come from one set of bindings. |
 | Settings for SSX Online | open | Options of its own for each game played there, such as units or the race display. They stay apart from that game's normal options, which never reach SSX Online. |
+| Touch screen controls | open | Buttons and a stick drawn on the screen for games and SSX Online, and menus that work by touch. Needed for Android support later. |
+| Controller popup | open | A short message when a controller is connected or disconnected, with its name, in the launcher, in a game and in SSX Online. |
 
 ## Waiting for a check
 
