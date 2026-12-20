@@ -45,6 +45,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Status | Notes |
 | --- | --- | --- |
 | A popup when no games are installed | open | Opening SSX Online without any installed game says so ("No games installed") and how to install one, instead of menus that lead nowhere. |
+| F1 opens the settings in the menus | open | F1 does so during a race, but not yet on SSX Online's menus and lobbies. |
 | Character and map pictures are cut off | open | The lobby shows SSX 3's riders and courses with bits missing at the edges. They should be shown whole. |
 
 ### Playing together
