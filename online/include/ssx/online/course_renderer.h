@@ -80,6 +80,7 @@ private:
     bool cloth = false;  // in the cloths' buffers
     i32 thing = -1;
     u32 piece = 0;
+    float reach = -1.0f;  // how far it goes from `centre` (m), for leaving it out when far away; below 0 it never is
   };
   // Shapes made afresh every frame. The buffers grow with them, and shrink again when far too big.
   struct Changing {
@@ -167,6 +168,7 @@ private:
   std::vector<CourseLamp> lamps_;
   CourseTracks trackLook_;
   CourseLook look_;
+  Vec3 eye_;  // of the picture being drawn
   u32 firstSpray_ = 0, sprayCount_ = 0;  // their pictures, in textures_
   std::vector<Track> tracks_;  // of each figure
   std::vector<Draws> figureDraws_;

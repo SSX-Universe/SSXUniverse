@@ -1400,9 +1400,10 @@ std::vector<PeakLeg> PeakLegs(int peak, bool points) {
   const auto add = [&](std::span<const PeakLeg> some) { legs.insert(legs.end(), some.begin(), some.end()); };
   if (peak == 1 && points) return {{"ABC1", 0}, {"ABC1_A", 0}, {"A", 2}, {"A_ASS1", 0}, {"ASS1", 0}};
   if (peak == 2 && points) return {{"DBC2", 0}, {"DBC2_D", 0}, {"D", 2}, {"D_DSS2", 0}, {"DSS2", 0}};
+  // All peaks' showoff follows the race (its file 1).
   if (peak == 1) legs = {{"ABC1", 0}, {"ABC1_A", 0}};
-  if (peak == 3) add(kPeak3);
-  if (peak >= 2) add(kPeak2);
+  if (peak == 3) add(kPeak3), add(std::span(kPeak2).subspan(2));  // from peak 3 it comes down into D, not past peak 2's top
+  if (peak == 2) add(kPeak2);
   add(kBottom);
   return legs;
 }
@@ -1474,27 +1475,32 @@ void MergeAreas(const std::vector<online::CourseAreas<T>>& parts, online::Course
     cell = std::max(maxX - minX, maxY - minY) / kMostSide;
   }
   out = {};
-  std::vector<size_t> first;
+  std::vector<size_t> first;  // each one's values, their unpainted last: what is in a section but not painted is as it has it
   for (const auto& p : parts) {
     first.push_back(out.values.size());
-    out.values.insert(out.values.end(), p.values.begin(), p.values.end() - (p.values.empty() ? 0 : 1));  // all but their unpainted
+    out.values.insert(out.values.end(), p.values.begin(), p.values.end());
   }
   out.values.push_back(parts[0].values.empty() ? T{} : parts[0].values.back());
-  const u16 unpainted = static_cast<u16>(out.values.size() - 1);
+  const u16 unpainted = static_cast<u16>(out.values.size() - 1);  // and outside them all, the first one's
   out.originX = minX, out.originY = minY, out.cellSize = cell;
   out.width = static_cast<u32>(std::ceil((maxX - minX) / cell)), out.height = static_cast<u32>(std::ceil((maxY - minY) / cell));
   out.cells.assign(size_t{out.width} * out.height, unpainted);
   for (u32 y = 0; y < out.height; ++y) {
     for (u32 x = 0; x < out.width; ++x) {
       const float px = minX + (static_cast<float>(x) + 0.5f) * cell, py = minY + (static_cast<float>(y) + 0.5f) * cell;
+      u16& to = out.cells[size_t{y} * out.width + x];
+      bool within = false;
       for (size_t i = 0; i < parts.size(); ++i) {
         const auto& p = parts[i];
         if (p.width <= 1 || p.height <= 1 || p.values.empty()) continue;
         const float cx = std::floor((px - p.originX) / p.cellSize), cy = std::floor((py - p.originY) / p.cellSize);
         if (cx < 0.0f || cy < 0.0f || cx >= static_cast<float>(p.width) || cy >= static_cast<float>(p.height)) continue;
         const u16 v = p.cells[static_cast<size_t>(cy) * p.width + static_cast<size_t>(cx)];
-        if (v + size_t{1} >= p.values.size()) continue;  // not painted there
-        out.cells[size_t{y} * out.width + x] = static_cast<u16>(first[i] + v);
+        if (v + size_t{1} >= p.values.size()) {  // not painted there: another may be
+          if (!within) to = static_cast<u16>(first[i] + p.values.size() - 1), within = true;
+          continue;
+        }
+        to = static_cast<u16>(first[i] + v);
         break;
       }
     }
@@ -1519,7 +1525,7 @@ public:
   bool LoadCourse(std::string_view id, Course& out, std::string* error) const override {
     const std::string_view code = id.starts_with(kCoursePrefix) ? id.substr(kCoursePrefix.size()) : std::string_view{};
     for (int peak = 1; peak <= 3; ++peak) {
-      if (code == std::format("PEAK{}", peak)) return LoadPeak(id, peak, out, error);
+      if (code == std::format("PEAK{}", peak)) return LoadPeak(id, peak, std::nullopt, out, error);
     }
     const std::vector<games::ssx3::EventCourse>& courses = games::ssx3::EventCourses();
     const auto known = std::find_if(courses.begin(), courses.end(), [&](const games::ssx3::EventCourse& c) { return !code.empty() && code == c.code; });
@@ -1580,15 +1586,24 @@ public:
     return StandRider(filesDir_, character, LightSets(filesDir_).Named(FrontEndLight(character)), error);
   }
 
+  bool LoadCourseFor(std::string_view id, online::EventKind kind, Course& out, std::string* error) const override {
+    const std::string_view code = id.starts_with(kCoursePrefix) ? id.substr(kCoursePrefix.size()) : std::string_view{};
+    for (int peak = 1; peak <= 3; ++peak) {
+      if (code == std::format("PEAK{}", peak)) return LoadPeak(id, peak, kind, out, error);
+    }
+    return LoadCourse(id, out, error);
+  }
+
 private:
-  // A whole peak: every section a race or a showoff down it goes through, with both ways down.
-  bool LoadPeak(std::string_view id, int peak, Course& out, std::string* error) const {
+  // A whole peak: the sections its race or its showoff goes through (without `kind`, both), with their ways down.
+  bool LoadPeak(std::string_view id, int peak, std::optional<online::EventKind> kind, Course& out, std::string* error) const {
     WorldFile world;
     if (!world.Open(platform::JoinPath(filesDir_, "DATA/WORLDS/BAM.BIG"), error)) return false;
     out = {};
     out.id = id;
     out.name = peak == 3 ? "All Peaks" : std::format("Peak {}", peak);
-    const std::vector<PeakLeg> race = PeakLegs(peak, false), points = PeakLegs(peak, true);
+    const bool racing = kind != online::EventKind::Slopestyle, showing = kind != online::EventKind::Race;
+    const std::vector<PeakLeg> race = racing ? PeakLegs(peak, false) : std::vector<PeakLeg>{}, points = showing ? PeakLegs(peak, true) : std::vector<PeakLeg>{};
     std::vector<std::string_view> sections;
     for (const auto* legs : {&race, &points}) {
       for (const PeakLeg& leg : *legs) {
@@ -1599,11 +1614,15 @@ private:
     for (const std::string_view section : sections) {
       if (!world.ReadSection(std::string(section), resources, error)) return false;
     }
-    if (!world.ReadSection(std::string(race.front().section.substr(0, 1)) + "SKY", sky, error)) return false;  // the start's
+    if (!world.ReadSection(std::string(sections.front().substr(0, 1)) + "SKY", sky, error)) return false;  // the start's
     EffectTextures effects(filesDir_);
     const LightSets lights(filesDir_);
     Build(resources, false, effects, out);
     Build(sky, true, effects, out);
+    // The game streams a peak's sections in and out as riders go down it (cSectionMan), so that the rest of the mountain
+    // isn't there to be seen. Here all of it is, and only what is near is drawn.
+    constexpr float kPeakSight = 1500.0f;  // m
+    out.look.drawDistance = kPeakSight;
 
     // Each section's painted areas, then one grid of them all.
     std::vector<online::CourseAreas<online::CourseRiderLight>> riderLight;
@@ -1639,8 +1658,9 @@ private:
       }
       return ChainRoute(found, out.start);
     };
-    out.route = routeOf(race);
-    if (peak != 3) out.pointsRoute = routeOf(points);  // all peaks' showoff follows the race (file 1)
+    if (!race.empty()) out.route = routeOf(race);
+    if (!points.empty()) out.pointsRoute = routeOf(points);
+    if (race.empty()) out.route = out.pointsRoute;
     log::Debug("SSX 3: peak {}: {} sections, a race in {} pieces{}", peak, sections.size(), out.route.ways.size(),
                out.pointsRoute.Known() ? std::format(", a showoff in {}", out.pointsRoute.ways.size()) : std::string());
     if (online::Length(out.startDirection) == 0.0f) {

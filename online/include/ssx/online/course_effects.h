@@ -114,6 +114,8 @@ struct CourseLook {
   // Glints: how far they are seen (m), their size (m) and the most of half the picture's height one fills, and how fast
   // they change as the eye moves (radians a metre).
   float glintReach = 0.0f, glintSize = 0.1f, glintLargest = 1.0f, glintTurns = 0.0f;
+  // How far the course is drawn around the eye (m), where its game doesn't show all of it at once; 0 for all of it.
+  float drawDistance = 0.0f;
 };
 
 // What a rider throws up or trails behind them, as their style of play has it after a step: pictures that face the eye, and

@@ -2,6 +2,7 @@
 
 #include "ssx/online/course.h"
 #include "ssx/online/figure.h"
+#include "ssx/online/options.h"
 #include "ssx/online/outfit.h"
 
 #include <memory>
@@ -22,6 +23,9 @@ public:
   // Reads a course by its id. False (with `error`) if the game has no such course or its files can't be read. Slow;
   // safe to call from any thread, one call at a time.
   virtual bool LoadCourse(std::string_view id, Course& out, std::string* error) const = 0;
+  // The same for one kind of event: a course can have parts that only some events go through, which the others needn't
+  // read. Unless the game says otherwise, all of it.
+  virtual bool LoadCourseFor(std::string_view id, EventKind /*kind*/, Course& out, std::string* error) const { return LoadCourse(id, out, error); }
   // The same for a rider. An empty id gives the one the game has for who picks none.
   // `outfit` is from a Wardrobe, maybe somebody else's: what isn't known here is left out of it.
   virtual bool LoadCharacter(std::string_view id, std::string_view outfit, Character& out, std::string* error) const = 0;

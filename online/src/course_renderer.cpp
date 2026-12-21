@@ -184,7 +184,8 @@ rhi::TextureHandle CourseRenderer::MakeTexture(const Image& image, bool mipmaps,
   return texture;
 }
 
-// Joins the solid parts by material, so that each needs one draw. `keepOrder` leaves every part as it is, for a sky,
+// Joins the solid parts by material and by squares of the course, so that each needs one draw and can be left out when
+// far away. `keepOrder` leaves every part as it is, for a sky,
 // whose layers cover each other without a depth test.
 void CourseRenderer::BuildMesh(const CourseMesh& from, bool keepOrder, const char* name, Mesh& to) {
   if (from.vertices.empty() || from.indices.empty()) return;
@@ -194,32 +195,75 @@ void CourseRenderer::BuildMesh(const CourseMesh& from, bool keepOrder, const cha
     to.indexData.insert(to.indexData.end(), from.indices.begin() + part.firstIndex,
                         from.indices.begin() + part.firstIndex + part.indexCount);
   };
-  std::vector<const CoursePart*> solid;
+  // Where a part's corners are; what moves goes where it is taken, and is always drawn.
+  struct Box {
+    Vec3 low{1e30f, 1e30f, 1e30f}, high{-1e30f, -1e30f, -1e30f};
+    void Take(Vec3 p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)}, high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)}; }
+    void Take(const Box& b) { Take(b.low), Take(b.high); }
+    bool Empty() const { return low.x > high.x; }
+  };
+  const auto boxOf = [&](const CoursePart& part) {
+    Box box;
+    if (keepOrder || part.motion >= 0 || part.thing >= 0) return box;
+    for (u32 i = part.firstIndex; i < part.firstIndex + part.indexCount; ++i) box.Take(from.vertices[from.indices[i]].position);
+    return box;
+  };
+  const auto set = [](Draws& d, const Box& box) {
+    if (box.Empty()) return;
+    d.centre = (box.low + box.high) * 0.5f, d.reach = Length(box.high - box.low) * 0.5f;
+  };
+  constexpr float kSquare = 250.0f;  // m
+  const auto square = [&](const Box& box) -> std::pair<i32, i32> {
+    if (box.Empty()) return {INT32_MIN, INT32_MIN};
+    const Vec3 middle = (box.low + box.high) * 0.5f;
+    return {static_cast<i32>(std::floor(middle.x / kSquare)), static_cast<i32>(std::floor(middle.y / kSquare))};
+  };
+  struct Solid {
+    const CoursePart* part;
+    Box box;
+    std::pair<i32, i32> square;
+  };
+  std::vector<Solid> solid;
   for (const CoursePart& part : from.parts) {
     if (part.indexCount == 0) continue;
     const CourseBlend blend = materials_[part.material].blend;
+    const Box box = boxOf(part);
     if (!keepOrder && (blend == CourseBlend::Opaque || blend == CourseBlend::Cutout)) {
-      solid.push_back(&part);
+      solid.push_back({&part, box, square(box)});
       continue;
     }
-    (keepOrder ? to.solid : to.seeThrough)
-        .push_back({part.material, static_cast<u32>(to.indexData.size()), part.indexCount, part.centre, part.motion, false, part.thing, part.piece});
+    Draws& d = (keepOrder ? to.solid : to.seeThrough)
+                   .emplace_back(Draws{part.material, static_cast<u32>(to.indexData.size()), part.indexCount, part.centre, part.motion, false, part.thing, part.piece});
+    if (!box.Empty()) d.reach = Length(box.high - box.low) * 0.5f + Length(part.centre - (box.low + box.high) * 0.5f);
     add(part);
   }
   // Opaque before cut-out: a cut-out's soft edges need what is behind them drawn already.
-  std::stable_sort(solid.begin(), solid.end(), [&](const CoursePart* a, const CoursePart* b) {
+  std::stable_sort(solid.begin(), solid.end(), [&](const Solid& sa, const Solid& sb) {
+    const CoursePart *a = sa.part, *b = sb.part;
     const CourseBlend ba = materials_[a->material].blend, bb = materials_[b->material].blend;
     if (ba != bb) return ba < bb;
-    return a->material != b->material ? a->material < b->material : std::tie(a->motion, a->thing, a->piece) < std::tie(b->motion, b->thing, b->piece);
+    if (a->material != b->material) return a->material < b->material;
+    return std::tie(a->motion, a->thing, a->piece, sa.square) < std::tie(b->motion, b->thing, b->piece, sb.square);
   });
-  for (const CoursePart* part : solid) {
-    const auto same = [&](const Draws& d) { return d.material == part->material && d.motion == part->motion && d.thing == part->thing && d.piece == part->piece; };
+  Box box;
+  const auto close = [&] {
+    if (!to.solid.empty()) set(to.solid.back(), box);
+    box = {};
+  };
+  std::pair<i32, i32> last;
+  for (const Solid& s : solid) {
+    const CoursePart* part = s.part;
+    const auto same = [&](const Draws& d) { return d.material == part->material && d.motion == part->motion && d.thing == part->thing && d.piece == part->piece && last == s.square; };
     if (to.solid.empty() || !same(to.solid.back())) {
+      close();
       to.solid.push_back({part->material, static_cast<u32>(to.indexData.size()), 0, {}, part->motion, false, part->thing, part->piece});
     }
+    last = s.square;
+    box.Take(s.box);
     to.solid.back().indexCount += part->indexCount;
     add(*part);
   }
+  close();
   to.vertices = device_.CreateBuffer({to.vertexData.size() * sizeof(CourseVertex), rhi::BufferUsage::Vertex, name});
   to.indices = device_.CreateBuffer({to.indexData.size() * sizeof(u32), rhi::BufferUsage::Index, name});
 }
@@ -602,7 +646,9 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
     cloth = cloths;
   };
   buffers(false);
+  const float farthest = look_.drawDistance;
   for (const Draws& d : draws) {
+    if (farthest > 0.0f && d.reach >= 0.0f && !d.cloth && Length(d.centre - eye_) - d.reach > farthest) continue;
     const Placement* const placed = PlaceOf(d);
     if (!placed) continue;
     const CourseMaterial& m = materials_[d.material];
@@ -655,6 +701,7 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
   pass.clearDepth = 0.0f;  // reversed: 0 is far
   cl.BeginRendering(pass);
   if (area.w >= 1.0f && area.h >= 1.0f) {
+    eye_ = view.position;
     const float aspect = area.w / area.h;
     const float inverseNear = 1.0f / fog_.nearDistance;
     FrameUniforms frame{{fog_.colour.x, fog_.colour.y, fog_.colour.z}, fog_.density, inverseNear,

@@ -46,7 +46,7 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
   }
   loader_ = std::thread([this] {
     const double start = platform::NowSeconds();
-    ok_ = content_->LoadCourse(courseId_, course_, &error_);
+    ok_ = content_->LoadCourseFor(courseId_, rules_.kind, course_, &error_);
     if (ok_ && online::ValidCourse(course_, &error_)) {
       ground_ = online::Ground(course_.ground, course_.solidShapes, course_.solids, course_.motions, course_.paths, course_.rails);
       ground_.SetWind(course_.wind);
