@@ -18,9 +18,9 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 
 | Item | Status | Notes |
 | --- | --- | --- |
+| Install SSX, SSX Tricky and SSX On Tour (PS2) | open | Asked for by the owner: install every NTSC version of each from an ISO or a disc, so that their assets can be used. Each needs an importer in its `games/<title>/` folder. A version's boot serial and volume label have to be read from a real disc. |
 | F11 for full screen | open | In the launcher, in a game and in SSX Online, saved as the setting is. |
 | F12 for a screenshot | open | Saves what is on the screen as a picture, in a folder that is easy to find, and says so. |
-| Mute the launcher's background music | open | A setting of its own, so that the menus can be quiet while games keep their music. |
 | Custom control bindings | open | For controller and keyboard, per game. Together with the PC controls on the SSX 3 list: games read actions, so both come from one set of bindings. |
 | Settings for SSX Online | open | Options of its own for each game played there, such as units or the race display. They stay apart from that game's normal options, which never reach SSX Online. |
 | Touch screen controls | open | Buttons and a stick drawn on the screen for games and SSX Online, and menus that work by touch. Needed for Android support later. |

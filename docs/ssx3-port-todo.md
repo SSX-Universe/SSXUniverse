@@ -19,6 +19,11 @@ and once checked in the game it moves to "Done" at the bottom. SSX Online and th
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
+| Cheats | Uncapped speed limit | open | Asked for by the owner: a switch on the Cheats page that takes away the limit on how fast a rider can go. |
+| Cheats | Fast acceleration | open | Asked for by the owner: a switch on the Cheats page that makes your rider pick up speed much faster. |
+| Cheats | No reset | open | Asked for by the owner: a switch on the Cheats page that stops the game putting the rider back on the course. |
+| Cheats | Add money | open | Asked for by the owner: a button on the Cheats page that gives the player more money. |
+| Cheats | Unlock everything | open | Asked for by the owner: a button on the Cheats page that unlocks all there is to unlock. The game has cheat codes for much of it (`CheatToggle` in `fe/festateoptions.cpp`), but not for everything. |
 | Settings | Options with no effect yet | open | Load entire mountain, Quick transport loading and Debug menu are offered (under their own heading) but nothing in the port reads them. |
 | Controls | Vibration | open | The port never passes the game's rumble on (`sdk_pad.cpp`), so the game's own vibration option, which went with its option menus, has no row in the launcher yet. Both come together. |
 | Controls | PC controls | open | Asked for by the owner: proper keyboard controls. For now the keyboard only stands in for a controller, with a fixed layout (`docs/controls.md`, `app/src/pad_tracker.cpp`: arrows, Z X A S, Q W, 1 2, I J K L; no right stick, so no board presses). Open questions: the default layout, the mouse, changing the keys in Settings > Controls, and key names in the game's prompts in place of button pictures. |
