@@ -50,6 +50,10 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Peak races don't go on to the next course right | open | Found by the owner in a party: in every peak race, the next course of the peak isn't loaded as it should be. |
 | Watching somebody on another course | open | Found by the owner: when the player watched is on a different course of a peak than this player, the course they are on isn't the one shown. |
 | Other players' riding is jumpy | to try | Found by the owner: the guess of where another machine's rider is between their messages is broken, and they jump about. Two causes found and mended, measured over a connection made bad on purpose (`--online-net=150,60,3`): the guess of where they are by now followed the snow down where it falls away, though they flew on, and snapped back up when word came (jumps of up to 3.7 m in a frame, now 0.2 m); and a guest's idea of the host's clock was put right in jumps of 10 to 20 ms, which threw everybody's riders, its own too, forward or back (now gradually). To be tried by the owner over the internet. |
+| Drawing compared with the port | open | Found by the owner: a pass over how courses, riders and effects are drawn, against the port's pictures; there are many small differences and things not quite right. |
+| Sounds still missing | open | Found by the owner: not every sound plays yet, among them the race display's (HUD) and the course's effects. |
+| The DJ's music | open | Found by the owner: the music doesn't follow the ride as SSX 3's DJ system does. |
+| All Peaks: the next part loads wrongly | open | Found by the owner: going from one part of the mountain to the next in an All Peaks race doesn't load the next one correctly. |
 | Freeze at the finish line | open | Found by the owner: crossing the finish line in SSX Online makes the game freeze. |
 | Riders' sizes in a party | open | Found by the owner: players' sizes don't seem to be the same on every machine. |
 | Riders faster or slower than they should be | open | Found by the owner: some players seem slower than they should be, others faster; something in the riding may be off. |
