@@ -31,6 +31,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
+| Peak races' results show points | open | Found by the owner: the screen at the end of every peak race, and probably of plain races too, shows the score where it should show the time. |
 | A popup when no games are installed | open | Opening SSX Online without any installed game says so ("No games installed") and how to install one, instead of menus that lead nowhere. |
 | F1 opens the settings in the menus | open | F1 does so during a race, but not yet on SSX Online's menus and lobbies. |
 | Gravitude's map picture | open | Its picture in the lobby is wrong. The one unpacked from the disc (art/courses/ERA5.tga) looks whole, so it is likely how the lobby shows it. |
@@ -47,6 +48,11 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | How well computer riders do | open | Asked for by the owner: settings for the computer riders' difficulty in SSX Online. Single Event has Easy, Medium and Hard ("Opponents ride") so far; more steps or harder ones are to be agreed. |
 | Two players of one machine in a party | open | Comes with two players on one screen. |
 | Conquer the Mountain online | open | An idea of the owner's. What it needs is to be agreed; SSX 3's own Online menu entry, hidden for now, may become the way in. |
+| Map voting | open | Asked for by the owner: players in a party vote for the next course. |
+| Peak races don't go on to the next course right | open | Found by the owner in a party: in every peak race, the next course of the peak isn't loaded as it should be. |
+| Watching somebody on another course | open | Found by the owner: when the player watched is on a different course of a peak than this player, the course they are on isn't the one shown. |
+| Other players' riding is jumpy | open | Found by the owner: the guess of where another machine's rider is between their messages is broken, and they jump about. |
+| Lag spikes in a party | open | The owner's thought: the network and the drawing run on the same thread, which may be what makes the picture stall. To be measured first. |
 | Official server | later | Join codes and no port forwarding, then real sign-in, moderation and anti-cheat. |
 
 ### More games
