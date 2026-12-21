@@ -23,6 +23,10 @@ bool cBankMonitorInstance::DonePlaying()
         bool over = SoundWorld->Library->SNDover(mHandle) != 0;
         return over;
     }
+    case MONITOR_MIDI: {
+        int status = SNDseqstatus(mHandle);
+        return status == 2 || status < 0;
+    }
     }
     return true;
 }
@@ -98,6 +102,12 @@ void cBankMonitorInstance::SetBank(int Bank, int Patch)
     mRestartPatch = Patch;
 }
 
+void cBankMonitorInstance::SetMIDI(const char* song, int bank)
+{
+    mRestartSong = song;
+    mRestartPatch = bank;
+}
+
 void cBankMonitorInstance::SetLastDistance(cBankMonitor* monitor)
 {
     SNDPLAYOPTS opts;
@@ -116,6 +126,9 @@ void cBankMonitorInstance::PosUpdate(int azimuth, int elevation)
     case MONITOR_BANK:
         SoundWorld->Library->SND3dpos(mHandle, azimuth, elevation);
         break;
+    case MONITOR_MIDI:
+        SNDMIDI_azimuth(mHandle, azimuth);
+        break;
     }
 }
 
@@ -131,6 +144,9 @@ void cBankMonitorInstance::PitchUpdate(int Pitch)
     switch (mMonitorType) {
     case MONITOR_BANK:
         SoundWorld->Library->SNDpitchmult(mHandle, Pitch);
+        break;
+    case MONITOR_MIDI:
+        SNDMIDI_pitchmult(mHandle, Pitch);
         break;
     }
 }
@@ -157,6 +173,22 @@ void cBankMonitorInstance::VolUpdate(int Vol)
             SoundWorld->Library->SNDvol(mHandle, Vol);
         }
         break;
+    case MONITOR_MIDI: // MIDI sequence
+        if (mVolMultiplier >= 0.0f) {
+            Vol = static_cast<int>(mVolMultiplier * Vol);
+        }
+        Vol = Vol < 128 ? Vol : 127;
+        Vol = Vol > -1 ? Vol : 0;
+        if (mLastVolume >= 0 && static_cast<unsigned int>(Vol - mLastVolume + 4) <= 8) {
+            return;
+        }
+        mLastVolume = Vol;
+        if (requested == -1) {
+            SNDseqstop(mHandle);
+        } else {
+            SNDseqvol(mHandle, Vol);
+        }
+        break;
     }
 }
 
@@ -172,6 +204,9 @@ void cBankMonitorInstance::StopSound()
     case MONITOR_BANK: // bank
         SoundWorld->Library->SNDautovol(mHandle, 25, -1);
         break;
+    case MONITOR_MIDI: // MIDI sequence
+        SNDseqautovol(mHandle, 25, -1);
+        break;
     }
 }
 
@@ -186,6 +221,13 @@ void cBankMonitorInstance::RestartSound(cBankMonitor* monitor)
         monitor->OPTS_VolControl(mVolControl);
         monitor->OPTS_Vol(0);
         mHandle = SoundWorld->Library->SNDBANK_play(mRestartBank, mRestartPatch, monitor->OPTS_Current());
+        monitor->OPTS_Close();
+        break;
+    case MONITOR_MIDI:
+        monitor->OPTS_Open();
+        monitor->OPTS_VolControl(mVolControl);
+        monitor->OPTS_Vol(0);
+        mHandle = SNDMIDI_play(monitor->OPTS_Current(), mRestartSong, mRestartPatch, -1);
         monitor->OPTS_Close();
         break;
     }
@@ -273,6 +315,9 @@ void cBankMonitorInstance::Pause()
     if (!IsFree() && !mFading) {
         PitchUpdate(0);
         VolUpdate(0);
+        if (mMonitorType == MONITOR_MIDI) {
+            SNDseqpause(mHandle);
+        }
     }
 }
 
@@ -280,6 +325,9 @@ void cBankMonitorInstance::Resume()
 {
     if (!IsFree()) {
         PitchUpdate(0x1000);
+        if (mMonitorType == MONITOR_MIDI) {
+            SNDseqresume(mHandle);
+        }
     }
 }
 
@@ -305,6 +353,13 @@ void cBankMonitorInstance::Fade(float time, int volume, bool stopAtEnd)
             SoundWorld->Library->SNDautovol(mHandle, static_cast<int>(time * 100.0f), volume);
         } else {
             SoundWorld->Library->SNDvol(mHandle, volume);
+        }
+        break;
+    case MONITOR_MIDI:
+        if (time != 0.0f) {
+            SNDseqautovol(mHandle, static_cast<int>(time * 100.0f), volume);
+        } else {
+            SNDseqvol(mHandle, volume);
         }
         break;
     }

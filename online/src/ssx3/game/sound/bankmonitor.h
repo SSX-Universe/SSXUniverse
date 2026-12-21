@@ -23,6 +23,7 @@ public:
     void RestartSound(cBankMonitor* monitor);
     bool CheckActive(cBankMonitor* monitor, float dist);
     void SetBank(int Bank, int Patch);
+    void SetMIDI(const char* song, int bank); // ONLINE: the song itself
     float DistSq(const t4Vector& a, const t4Vector& b);
     void Reset();
     // Whether callback is the one this instance calls.
@@ -78,6 +79,7 @@ public:
     bool mActive;
     int mRestartBank;
     int mRestartPatch;
+    const char* mRestartSong = 0; // ONLINE: a MIDI song's, which the game kept in mRestartBank
     int mFading;
     bool mCloseStateLocked;
     float mLastDist;

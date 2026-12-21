@@ -59,6 +59,8 @@ private:
     std::deque<int> Values;
 };
 
+class FileParser;
+
 class cSSXAudio : public cBankMonitor, public cMusicSys {
 public:
     cSSXAudio();
@@ -207,9 +209,13 @@ public:
     int GetAvalancheVolume(tAvalancheNear* avalancheData);
     void HandleAvalanche(cBankMonitorInstance* Inst, float Time);
 
+    void LiftWithAirTime(cSoundRider* rider); // the crowd waits for the landing of a long flight
+    void UpdateLift();
+
     // ---- cCrowdSys (sound/crowdsys.cpp): the crowds' loops where the course's crowds are, and how they react.
     int GetCrowdTrickLevel(int view, int* pitch, int* volume);
-    void CROWD_Init(int numInstances, int bank); // ONLINE: without the files of cheers
+    void CROWD_Init(const char* configName, const char* level, int numInstances, int bank);
+    void CROWD_ReadSection(FileParser& file);
     void CROWD_Free();
     void CROWD_StopAll();
     void UpdateSwellCallback(cBankMonitorInstance* monitor, float delta);
@@ -227,6 +233,10 @@ public:
     int GetInstanceIntensity(int instance);
     void MIDI_Open(int bank, char* data);
     int MIDI_Play();
+    struct tMidiBankEntry {
+        int bank;
+        char* data;
+    } mMidiBanks[4] = {}; // cMidiSys's MIDIBANKS: one for each level of play options (cSndPlayOpts::mCurrent)
     void clearData()
     {
         for (int i = 0; i < 3; i++) {

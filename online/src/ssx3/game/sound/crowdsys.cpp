@@ -1,6 +1,9 @@
 // Copied from SSX 3 (the decomp's src/sound/crowdsys.cpp).
 #include "sound/ssxaudio.h"
 #include "sound/crowdsys.h"
+#include "sound/fileparser.h"
+
+#include <stdio.h>
 
 namespace ssx::online::ssx3::game {
 
@@ -16,6 +19,16 @@ tCrowdFileList::~tCrowdFileList()
     Purge();
 }
 
+bool tCrowdFileList::Load(const char* name, int)
+{
+    size_t size = 0;
+    // One condition with a comma: separate early returns lay out the two return paths differently.
+    if (mNumEventData >= 5 || (mpData[mNumEventData] = const_cast<char*>(SoundWorld->Library->FILE_load(name, &size)), !mpData[mNumEventData]))
+        return false;
+    mNumEventData++;
+    return true;
+}
+
 char* tCrowdFileList::GetRandom()
 {
     if (mNumEventData == 0)
@@ -26,7 +39,6 @@ char* tCrowdFileList::GetRandom()
 void tCrowdFileList::Purge()
 {
     for (int i = 0; i < mNumEventData; i++) {
-        delete[] mpData[i];
         mpData[i] = 0;
     }
     mNumEventData = 0;
@@ -416,13 +428,29 @@ void tCrowdInstance::UpdateSwell(cBankMonitorInstance* monitor, float delta)
         bend = static_cast<int>(data->mMaxBend * (data->mAttack - (mSwellTime - data->mDecay)) / data->mAttack) + 64;
     else if (mSwellTime > 0.0f)
         bend = static_cast<int>(data->mMaxBend * mSwellTime / data->mDecay) + 64;
-    (void)bend; // ONLINE: TODO(sound): the library has no pitch bend yet; only the cheers, which don't play yet, swell
+    SoundWorld->Library->SNDpitchbend(monitor->mHandle, bend);
 }
 
 void cSSXAudio::CROWD_Update()
 {
     for (int i = 0; i < mNumInstances; i++)
         mpCrowdInstances[i].Update();
+}
+
+void cSSXAudio::CROWD_Init(const char* configName, const char* level, int numInstances, int bank)
+{
+    mNumInstances = numInstances;
+    mpCrowdInstances = new tCrowdInstance[numInstances];
+    clearData();
+    for (int i = 0; i < numInstances; i++)
+        mpCrowdInstances[i].mBank = bank;
+    FileParser file(configName, 0x100);
+    file.rewind();
+    if (file.FindSection("GLOBAL"))
+        CROWD_ReadSection(file);
+    file.rewind();
+    if (file.FindSection(level))
+        CROWD_ReadSection(file);
 }
 
 void cSSXAudio::CROWD_Free()
@@ -434,6 +462,50 @@ void cSSXAudio::CROWD_Free()
         mNumInstances = 0;
     }
     clearData();
+}
+
+void cSSXAudio::CROWD_ReadSection(FileParser& file)
+{
+    char value[0x200];
+    while (!file.IsEOF()) {
+        char* key = file.GetName();
+        for (int i = 0; i < 3; i++) {
+            char name[0x200];
+            sprintf(name, "TRICK%d", i + 1);
+            if (strcasecmp(key, name) == 0) {
+                file.AssignString(key, value);
+                CrowdData[i].mTrick.Load(value, 0);
+                break;
+            }
+            sprintf(name, "FALL%d", i + 1);
+            if (strcasecmp(key, name) == 0) {
+                file.AssignString(key, value);
+                CrowdData[i].mFall.Load(value, 0);
+                break;
+            }
+            sprintf(name, "ANTICIPATE%d", i + 1);
+            if (strcasecmp(key, name) == 0) {
+                file.AssignString(key, value);
+                CrowdData[i].mAnticipate.Load(value, 0);
+                break;
+            }
+            sprintf(name, "ATTACK%d", i + 1);
+            if (strcasecmp(key, name) == 0) {
+                file.AssignFloat(key, &CrowdData[i].mAttack);
+                break;
+            }
+            sprintf(name, "DECAY%d", i + 1);
+            if (strcasecmp(key, name) == 0) {
+                file.AssignFloat(key, &CrowdData[i].mDecay);
+                break;
+            }
+            sprintf(name, "MAXBEND%d", i + 1);
+            if (strcasecmp(key, name) == 0) {
+                file.AssignFloat(key, &CrowdData[i].mMaxBend);
+                break;
+            }
+        }
+    }
 }
 
 void cSSXAudio::CROWD_SplitHandle(int handle, int* instance, int* slot)
@@ -524,22 +596,5 @@ int cSSXAudio::GetInstanceIntensity(int instance)
 }
 
 cSSXAudio* gpCrowdSys = 0;
-
-// ONLINE: what CROWD_Init does with one crowd for the one view, without reading the files of cheers (above).
-void cSSXAudio::CROWD_Init(int numInstances, int bank)
-{
-    mNumInstances = numInstances;
-    mpCrowdInstances = new tCrowdInstance[numInstances];
-    for (int i = 0; i < numInstances; i++)
-        mpCrowdInstances[i].mBank = bank;
-}
-
-// TODO(sound): the crowd's cheers are MIDI files, which need the library's MIDI player (snd/cmn/smidi.cpp).
-void cSSXAudio::MIDI_Open(int, char*) { OPTS_Open(); }
-int cSSXAudio::MIDI_Play()
-{
-    OPTS_Close();
-    return -1;
-}
 
 } // namespace ssx::online::ssx3::game

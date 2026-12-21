@@ -691,12 +691,60 @@ void cSSXAudio::Lift(cSoundRider* rider)
         GetStreamSys()->OPTS_Viewport(GetClosestCamera(rider));
         mCharLiftHandle = SFX_End();
     }
+    LiftWithAirTime(rider);
 }
 
-// A rider landed: the landing sound for the surface replaces the rider's last one, its volume from their last landing
-// speed. ONLINE: without the crowd, which has no sounds here yet.
+// While the air prediction runs the rider needs a lift sound; once it is done, the long-air speech and, for the
+// rider in focus after more than 2 seconds of air, the crowd's cheer.
+void cSSXAudio::LiftWithAirTime(cSoundRider* rider)
+{
+    bool simDone = rider->getAirPredictor()->isSimDone();
+    if (!simDone) {
+        rider->NeedLift = true;
+        return;
+    }
+    int view = -1;
+    rider->NeedLift = false;
+    float airTime = rider->getAirPredictor()->TotalAirTime;
+    if (rider->isLocalHuman()) {
+        view = rider->ViewIndex;
+    }
+    if (GetFocusRider(view) == rider && 2.0f < airTime) {
+        CROWD_StartAnticipate(view);
+    }
+}
+
+// Plays the lift sound for each rider that still needs it; a slot without a rider is cleared.
+void cSSXAudio::UpdateLift()
+{
+    for (int i = 0; i < SoundWorld->getNumRiders(); i++) {
+        cSoundRider* rider = SoundWorld->getRider(i);
+        if (rider->NeedLift) {
+            LiftWithAirTime(rider);
+        }
+    }
+}
+
+// A rider landed. For the rider being listened to the crowd reacts to the landing speed; the landing sound for
+// the surface then replaces the rider's last one (PORT: retail kept one for all, so riders cut each other off) when the rider is a local human or a camera is in range, its volume
+// from the rider's last landing speed.
 void cSSXAudio::Land(cSoundRider* rider, float speed)
 {
+    int view = -1;
+    if (rider->isLocalHuman()) {
+        view = rider->ViewIndex;
+    }
+    if (GetFocusRider(view) == rider) {
+        if (speed <= 0.0f) {
+            CROWD_StopAnticipate(view);
+        } else if (speed < 0.25f) {
+            CROWD_PlayTrick(0, view);
+        } else if (speed < 0.65f) {
+            CROWD_PlayTrick(1, view);
+        } else {
+            CROWD_PlayTrick(2, view);
+        }
+    }
     if (rider->isComputer() || !rider->isLocal()) {
         if (CameraInRange(rider->getPosition(), 100.0f) < 0) {
             return;
@@ -796,7 +844,7 @@ void cSSXAudio::PlayHistoryAdd(int instance, int handle, int time, int unknown, 
     mPlayHistory.Push(mesh);
 }
 
-// The rider being listened to wiped out. ONLINE: without the crowd.
+// The rider being listened to wiped out: the crowd reacts to how much boost was lost.
 void cSSXAudio::Wipeout(cSoundRider* rider, float boost)
 {
     int view = -1;
@@ -804,6 +852,15 @@ void cSSXAudio::Wipeout(cSoundRider* rider, float boost)
         view = rider->ViewIndex;
     }
     if (GetFocusRider(view) == rider) {
+        if (EA::Math::fAbs(boost) <= 0.0f) {
+            CROWD_StopAnticipate(view);
+        } else if (EA::Math::fAbs(boost) < 0.25f) {
+            CROWD_PlayFall(0, view);
+        } else if (EA::Math::fAbs(boost) < 0.65f) {
+            CROWD_PlayFall(1, view);
+        } else {
+            CROWD_PlayFall(2, view);
+        }
         ResetMusicLevel(rider);
     }
 }

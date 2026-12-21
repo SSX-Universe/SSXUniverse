@@ -15,6 +15,7 @@
 #include "sound/ssxaudio.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <map>
 #include <set>
@@ -57,7 +58,22 @@ struct Grunts {
 constexpr Grunts kGrunts[] = {{"moby", "GRNT_MOB.BNK", 0}, {"kaori", "GRNT_KAO.BNK", 1}, {"allegra", "GRNT_ARI.BNK", 2}, {"mac", "GRNT_MAC.BNK", 3}, {"zoe", "GRNT_ZOE.BNK", 4},
                               {"griff", "GRNT_GRF.BNK", 5}, {"elise", "GRNT_ELI.BNK", 6}, {"nate", "GRNT_NAT.BNK", 7}, {"psymon", "GRNT_PSY.BNK", 8}, {"viggo", "GRNT_VIG.BNK", 9}};
 
-using Patches = std::vector<std::shared_ptr<const audio::Patch>>;
+// A sound of a bank, and for each of its layers what the library plays it for when it is played as a note (by MIDI).
+struct BankSound {
+  std::shared_ptr<const audio::Patch> patch;
+  struct Keys {
+    int keyMin = 0, keyMax = 127, velocityMin = 0, velocityMax = 127;
+    float bendCents = 0.0f, releaseSeconds = -1.0f;
+  };
+  std::vector<Keys> keys;
+  bool AllKeys() const {
+    for (const Keys& k : keys) {
+      if (k.keyMin > 0 || k.keyMax < 127 || k.velocityMin > 0 || k.velocityMax < 127) return false;
+    }
+    return true;
+  }
+};
+using Patches = std::vector<BankSound>;
 std::shared_ptr<const audio::Patch> ToPatch(games::common::EaPatch&& in);
 
 Patches ReadBank(std::span<const u8> bytes) {
@@ -65,7 +81,11 @@ Patches ReadBank(std::span<const u8> bytes) {
   Patches sounds(count);
   for (u32 i = 0; i < count; ++i) {
     games::common::EaPatch patch;
-    if (games::common::ReadEaBankPatch(bytes, i, patch)) sounds[i] = ToPatch(std::move(patch));
+    if (!games::common::ReadEaBankPatch(bytes, i, patch)) continue;
+    for (const games::common::EaLayer& l : patch.layers) {
+      sounds[i].keys.push_back({l.keyMin, l.keyMax, l.velocityMin, l.velocityMax, l.bendCents, l.releaseSeconds});
+    }
+    sounds[i].patch = ToPatch(std::move(patch));
   }
   return sounds;
 }
@@ -125,11 +145,31 @@ public:
     }
   }
 
+  // SNDBANKI_playpatch: the layers that take the key and velocity, at the key's pitch and as loud as the velocity.
   int SNDBANK_play(int bank, int patch, const game::SNDPLAYOPTS* opts) override {
     const auto from = banks.find(bank);
-    if (from == banks.end() || patch < 0 || static_cast<size_t>(patch) >= from->second.size() || !from->second[static_cast<size_t>(patch)]) return -1;
+    if (from == banks.end() || patch < 0 || static_cast<size_t>(patch) >= from->second.size() || !from->second[static_cast<size_t>(patch)].patch) return -1;
+    const BankSound& sound = from->second[static_cast<size_t>(patch)];
+    const int key = std::clamp<int>(opts->keynum, 0, 127), velocity = std::clamp<int>(opts->velocity, 0, 127);
+    std::shared_ptr<const audio::Patch> played = sound.patch;
+    Sound s{.voice = bank == kGruntBank, .volume = opts->vol, .pitch = opts->pitchmult, .azimuth = opts->azimuth};
+    if (!sound.AllKeys()) {
+      auto some = std::make_shared<audio::Patch>();
+      some->randomCents = sound.patch->randomCents;
+      for (size_t i = 0; i < sound.keys.size() && i < sound.patch->layers.size(); ++i) {
+        const BankSound::Keys& k = sound.keys[i];
+        if (key >= k.keyMin && key <= k.keyMax && velocity >= k.velocityMin && velocity <= k.velocityMax) some->layers.push_back(sound.patch->layers[i]);
+      }
+      if (some->layers.empty()) return -1;
+      played = std::move(some);
+    }
+    for (const BankSound::Keys& k : sound.keys) s.bendCents = std::max(s.bendCents, k.bendCents), s.releaseSeconds = std::max(s.releaseSeconds, k.releaseSeconds);
+    s.patch = std::move(played);
+    s.keyPitch = std::exp2(static_cast<float>(key - 60) / 12.0f);
+    s.loudness = static_cast<float>(velocity) / kFull;
+    s.bend = std::clamp<int>(opts->bend, 0, 127);
     const int handle = next_++;
-    sounds_[handle] = {.patch = from->second[static_cast<size_t>(patch)], .voice = bank == kGruntBank, .volume = opts->vol, .pitch = opts->pitchmult, .azimuth = opts->azimuth};
+    sounds_[handle] = std::move(s);
     return handle;
   }
   int SNDover(int handle) override {
@@ -149,6 +189,48 @@ public:
   }
   void SNDpitchmult(int handle, int mult) override {
     if (Sound* s = Find(handle)) s->pitch = mult, s->changed = true;
+  }
+  void SNDpitchbend(int handle, int bend) override {
+    if (Sound* s = Find(handle)) s->bend = std::clamp(bend, 0, 127), s->changed = true;
+  }
+  void SNDrelease(int handle) override {
+    if (Sound* s = Find(handle)) s->stop = std::max(s->releaseSeconds, 0.0f);
+  }
+  // "|name" is in AUDIO.BIG, anything else among the install's files, whose names are in capitals.
+  const char* FILE_load(const char* name, size_t* size) override {
+    std::string path(name ? name : "");
+    const bool archived = !path.empty() && path[0] == '|';
+    if (archived) path.erase(0, 1);
+    std::replace(path.begin(), path.end(), '\\', '/');
+    if (!archived) std::transform(path.begin(), path.end(), path.begin(), [](char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); });
+    auto it = files_.find(path);
+    if (it == files_.end()) {
+      constexpr u32 kMost = 1u << 20;
+      const games::common::BigMember* found = archived ? games::common::FindBigMember(members, path) : nullptr;
+      platform::FileReader file;
+      std::vector<char> bytes(found && found->size <= kMost ? found->size : 0);
+      bool read = false;
+      if (!archived) {
+        std::vector<u8> plain;
+        read = platform::ReadFile(platform::JoinPath(filesDir, path), plain) && plain.size() <= kMost;
+        bytes.assign(plain.begin(), plain.end());
+      } else {
+        read = found && found->size <= kMost && file.Open(platform::JoinPath(filesDir, "DATA/AUDIO/AUDIO.BIG")) && file.ReadAt(found->offset, bytes.data(), bytes.size());
+      }
+      if (!read) {
+        if (unreadable_.insert(path).second) log::Warn("SSX 3: the sound file {} can't be read", path);
+        return nullptr;
+      }
+      it = files_.emplace(path, std::move(bytes)).first;
+    }
+    *size = it->second.size();
+    return it->second.data();
+  }
+  const char* FILE_data(const char* data, size_t* size) override {
+    for (const auto& [name, bytes] : files_) {
+      if (bytes.data() == data && data) return *size = bytes.size(), data;
+    }
+    return nullptr;
   }
   void SNDmastervol(int vol) override { master_ = static_cast<float>(vol) / kFull; }
   // In the bank folder (mSwapBasePath): data\audio\<name>.bnk in AUDIO.BIG. The game's slot holds 0x19000 bytes.
@@ -190,19 +272,25 @@ private:
     bool voice = false, changed = false, stopped = false;
     int volume = 127, pitch = 0x1000, azimuth = 0;
     float stop = -1.0f;  // seconds to fade away in, or less than 0
+    // Played as a note: the key's pitch, the velocity's loudness, the bend (64 for none) and how far it goes.
+    float keyPitch = 1.0f, loudness = 1.0f, bendCents = 0.0f, releaseSeconds = -1.0f;
+    int bend = 64;
   };
   Sound* Find(int handle) {
     const auto it = sounds_.find(handle);
     return it == sounds_.end() ? nullptr : &it->second;
   }
   Stage::Playing Now(const Sound& s) const {
-    return {.volume = std::clamp(static_cast<float>(s.volume) / kFull, 0.0f, 1.0f) * master_, .pitch = static_cast<float>(s.pitch) / 4096.0f,
+    const float bend = static_cast<float>(s.bend - 64) * s.bendCents / 64.0f;  // iSNDcalcpitch
+    return {.volume = std::clamp(static_cast<float>(s.volume) / kFull, 0.0f, 1.0f) * s.loudness * master_,
+            .pitch = static_cast<float>(s.pitch) / 4096.0f * s.keyPitch * std::exp2(bend / 1200.0f),
             .azimuth = static_cast<float>(s.azimuth & 0xFFFF) / 65536.0f * 6.2831853f, .group = s.voice ? Stage::Group::Voice : Stage::Group::Effects};
   }
 
   Stage* stage_ = nullptr;
   std::set<std::string> unreadable_;  // banks, said once
   std::map<int, Sound> sounds_;
+  std::map<std::string, std::vector<char>> files_;  // FILE_load's
   int next_ = 0;
   float master_ = 1.0f;
 };
@@ -317,8 +405,10 @@ public:
     game::SoundWorld = world_.get();
     audio_ = std::make_unique<game::cSSXAudio>();
     world_->Audio = audio_.get();
+    game::SNDmidiinit();
     game::gpCrowdSys = audio_.get();
-    audio_->CROWD_Init(1, kCrowdBank);  // InGameLoad's: one crowd for the one view
+    char config[] = "data\\config\\crowd.inf";
+    audio_->CROWD_Init(config, "WORLD", 1, kCrowdBank);  // InGameLoad's: one crowd for the one view
     if (!triggers_.empty()) world_->Triggers.LoadTriggerInfo(reinterpret_cast<char*>(triggers_.data()));
     world_->WorldSound.Areas = areas_;
     for (game::tInstanceAudio& a : world_->WorldSound.Areas) world_->WorldSound.CalcInstAudioBoundingBox(&a, a.Min, a.Max);
@@ -379,7 +469,7 @@ public:
       for (const RideNoise::Call& call : heard_[i]) Tell(call, world_->Others[i]);
     }
     // A hundred times a second, whatever the race's steps are.
-    for (ticks_ += now.step * 100.0f; ticks_ >= 1.0f; ticks_ -= 1.0f) audio_->MONITOR_Update();
+    for (ticks_ += now.step * 100.0f; ticks_ >= 1.0f; ticks_ -= 1.0f) audio_->MONITOR_Update(), game::SNDI_midiserver();
     audio_->Update(now.step);
     library_.Flush();
     began_ = true;

@@ -202,6 +202,33 @@ SSX_TEST(EaBankPatchesKeepAllTheyAreMadeOf) {
   for (size_t n = 0; n < d.size(); ++n) (void)common::ReadEaBankPatch(std::span(d).first(n), 0, p);
 }
 
+// Played as an instrument (by MIDI): which keys and velocities each layer is for, how far it bends and how long its release is.
+SSX_TEST(EaBankLayersSayWhichNotesTheyPlay) {
+  std::vector<u8> d;
+  PutTag(d, "BNKl");
+  Put(d, 5, 2);
+  Put(d, 1, 2);
+  for (int i = 0; i < 3; ++i) Put(d, 0, 4);
+  Put(d, 4, 4);
+  // Keys up to 59, let go over the second point of its envelope; then keys from 60, played hard, bending two semitones.
+  const u8 tags[] = {'P', 'T', 5, 0, 0x03, 1, 0, 0x04, 1, 59, 0x08, 1, 1, 0x09, 1, 2, 0x19, 1, 0, 0xFD, 0x85, 1, 8, 0x88, 1, 0x78, 0xA0, 1, 9,
+                     0xFE, 0x03, 1, 60, 0x01, 1, 64, 0x0A, 1, 2, 0x85, 1, 8, 0x88, 1, 0x78, 0xA0, 1, 9, 0xFF};
+  const size_t from = d.size();
+  d.insert(d.end(), std::begin(tags), std::end(tags));
+  d.resize(0x78);
+  for (int i = 0; i < 8; ++i) d.push_back(static_cast<u8>(i));
+  const size_t envelope = d.size();
+  Put(d, 100, 4), Put(d, 127, 4), Put(d, 200, 4), Put(d, 0, 4);
+  d[from + 18] = static_cast<u8>(envelope - (from + 18));
+  common::EaPatch p;
+  CHECK(common::ReadEaBankPatch(d, 0, p));
+  CHECK_EQ(p.layers.size(), size_t{2});
+  if (p.layers.size() != 2) return;
+  const common::EaLayer &a = p.layers[0], &b = p.layers[1];
+  CHECK(a.keyMin == 0 && a.keyMax == 59 && a.velocityMin == 0 && a.velocityMax == 127 && a.bendCents == 0.0f && a.releaseSeconds == 2.0f);
+  CHECK(b.keyMin == 60 && b.keyMax == 127 && b.velocityMin == 64 && b.bendCents == 200.0f && b.releaseSeconds < 0.0f);
+}
+
 SSX_TEST(StagePlaysManySoundsThatCanBeChanged) {
   const auto patch = [](size_t frames, bool loops) {
     auto wave = std::make_shared<audio::Wave>(audio::Wave{.rate = 1000, .channels = {std::vector<i16>(frames, 10000)}, .loops = loops, .loopTo = frames});

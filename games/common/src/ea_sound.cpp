@@ -30,6 +30,7 @@ struct Header {
   u32 offsets[2] = {0, 0};
   i32 pan = 64, randomVolume = 0, randomCents = 0, randomCentsOfAll = 0, loopFrom = -1, loopTo = -1;
   i32 points = 1, startVolume = 127, tremoloLength = 0, vibratoLength = 0, vibratoDepth = 0;
+  i32 velocityMin = 0, velocityMax = 127, keyMin = 0, keyMax = 127, release = -1, bendRange = 0;
   u32 version = 3;  // of a stream's data, where it isn't said (sgparse.cpp)
   size_t envelope = 0, tremolo = 0, vibrato = 0;  // where in the data they are; 0 for none
   bool more = false;                              // another sound's tags follow
@@ -62,7 +63,13 @@ bool ReadTags(std::span<const u8> d, size_t& at, Header& h) {
     // Tables are as far from the tag's own data as it says.
     const size_t table = value >= 0 && static_cast<u64>(value) < d.size() - at ? at + static_cast<size_t>(value) : 0;
     switch (tag) {
+    case 0x01: h.velocityMin = s; break;
+    case 0x02: h.velocityMax = s; break;
+    case 0x03: h.keyMin = s; break;
+    case 0x04: h.keyMax = s; break;
     case 0x07: h.baseKey = v; break;
+    case 0x08: h.release = s; break;
+    case 0x0A: h.bendRange = s; break;
     case 0x0E: h.volume = v; break;
     case 0x09: h.points = s; break;
     case 0x0C: h.pan = s; break;
@@ -239,7 +246,12 @@ bool ReadEaBankPatch(std::span<const u8> d, u32 index, EaPatch& out, std::string
         const i32 ticks = static_cast<i32>(U32(d, h.envelope + i * 8));
         layer.envelope.push_back({static_cast<float>(ticks) * 0.01f, level(static_cast<i32>(U32(d, h.envelope + i * 8 + 4)))});
       }
+      // The point a released note goes to (SNDrelease), over that point's time.
+      if (h.release >= 0 && h.release < h.points) layer.releaseSeconds = std::max(layer.envelope[static_cast<size_t>(h.release)].seconds, 0.0f);
     }
+    layer.keyMin = std::clamp(h.keyMin, 0, 127), layer.keyMax = std::clamp(h.keyMax, 0, 127);
+    layer.velocityMin = std::clamp(h.velocityMin, 0, 127), layer.velocityMax = std::clamp(h.velocityMax, 0, 127);
+    layer.bendCents = static_cast<float>(std::clamp(h.bendRange, 0, 48)) * 100.0f;
     const auto wave = [&](size_t from, i32 length, std::vector<float>& to, auto&& value) {
       if (from == 0 || from + static_cast<size_t>(length) > d.size()) return;
       for (size_t i = 0; i < static_cast<size_t>(length); ++i) to.push_back(value(static_cast<i8>(d[from + i])));

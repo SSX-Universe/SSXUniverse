@@ -53,6 +53,13 @@ void cSSXAudio::Update(float elapsed)
         UpdateMusicFadeIn();
     }
     PlayHistoryUpdate();
+    if (SoundWorld->State == 4) {
+        UpdateLift();
+    } else { // ResetLift
+        for (int i = 0; i < SoundWorld->getNumRiders(); i++) {
+            SoundWorld->getRider(i)->NeedLift = false;
+        }
+    }
     UpdateBoostBar();
 }
 
@@ -94,6 +101,7 @@ cSoundRider* cSSXAudio::GetFocusRider(int view)
 void cSSXAudio::OnFinishEvent(cSoundRider* rider)
 {
     if (rider == GetFocusRider(rider->ViewIndex)) {
+        CROWD_PlayTrick(2, rider->ViewIndex);
         WipeoutSlideEnd(rider);
         WipeoutTumbleEnd(rider);
         EndUberSpin(rider);

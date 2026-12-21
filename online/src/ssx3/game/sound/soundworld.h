@@ -28,8 +28,9 @@ struct SNDPLAYOPTS {
     short elevation;
     unsigned short pitchmult; // 0x1000 for as it is
     unsigned short lowpasscutoff;
+    unsigned short tempomult; // 0x1000 for as written, of a MIDI song
 };
-inline void SNDplaysetdef(SNDPLAYOPTS* opts) { *opts = { 127, 0, 60, 127, 0, 0, 0x1000, 0xFFFF }; }
+inline void SNDplaysetdef(SNDPLAYOPTS* opts) { *opts = { 127, 64, 60, 127, 0, 0, 0x1000, 0xFFFF, 0x1000 }; } // splysdef.cpp
 
 // The sound library (snd.h), as far as it is asked for here: sounds from banks by handles from 0 on, and a song.
 class cSoundLibrary {
@@ -42,6 +43,13 @@ public:
     virtual void SNDautovol(int handle, int ticks, int vol) = 0; // over hundredths of a second; -1 ends it
     virtual void SND3dpos(int handle, int azimuth, int elevation) = 0;
     virtual void SNDpitchmult(int handle, int mult) = 0;
+    virtual void SNDpitchbend(int handle, int bend) = 0; // 0 to 127, 64 for none
+    virtual void SNDrelease(int handle) = 0;             // lets its note go (srelease.cpp)
+    // A file of the game's sounds by the game's name of it ("|data\audio\cheer10.eam"), kept as long as the library;
+    // null if there is none. size gets its length.
+    virtual const char* FILE_load(const char* name, size_t* size) = 0;
+    // The file FILE_load gave that starts at data, and its length; null for anything else.
+    virtual const char* FILE_data(const char* data, size_t* size) = 0;
     virtual void SNDmastervol(int vol) = 0;
     // The song, by its number in cMusicSys::mSongs.
     virtual void SongStart(int song) = 0;
@@ -71,6 +79,62 @@ enum eSoundCallback {
 };
 
 // The avalanches near who is listened to, as the ride has them (visualfx/avalanche.h's tAvalanchePositionalData).
+// The library's MIDI player (snd.h; snd/cmn/smidi.cpp), which plays a song's notes on a bank's sounds. Its numbers are
+// the library's own: a handle keeps the sequence's slot in five bits (SNDI_midigetseqindex), and a note that finds no
+// free partial is left out, as on the PS2.
+struct SNDMIDICHAN {
+    unsigned int azimuth10 : 10;
+    unsigned int vol : 7;
+    unsigned int bend : 7;
+    int patch : 8;
+};
+struct SNDSEQINSTANCE {
+    unsigned int servertick;
+    unsigned int miditick;
+    unsigned char* psongpos;
+    unsigned char* prepeatpos;
+    int seqhandle;
+    int progvol;
+    int fadepertick;
+    int fadetargetvol;
+    unsigned short azimuth;
+    unsigned short pitchmult;
+    unsigned short tempo;
+    unsigned char numrepeats;
+    unsigned char nextevent;
+    signed char status;
+    short bhandle;
+    short drumbhandle;
+    SNDMIDICHAN smc[16]; // MIDI's sixteen channels
+    unsigned char* psongend; // ONLINE: where the song's file ends
+};
+struct SNDMIDIPARTIAL {
+    int shandle;
+    signed char seqindex;
+    signed char channel;
+    signed char key;
+    signed char velocity;
+};
+struct SNDMIDISTATE {
+    SNDSEQINSTANCE ssi[16];
+    SNDMIDIPARTIAL smp[24];
+    int lasthandle;
+    int lastpartial;
+};
+int SNDmidiinit();
+int SNDmidirestore();
+int SNDmidistopall();
+void SNDI_midiserver(); // a hundred times a second
+int SNDMIDI_play(SNDPLAYOPTS* opts, const char* song, int patch, int unknown);
+int SNDMIDI_azimuth(int handle, int azimuth);
+int SNDMIDI_pitchmult(int handle, int pitch);
+int SNDseqstop(int handle);
+int SNDseqstatus(int handle);
+int SNDseqvol(int handle, int volume);
+int SNDseqautovol(int handle, int fadeTime, int volume);
+int SNDseqpause(int handle);
+int SNDseqresume(int handle);
+
 struct tAvalancheNear {
     t4Vector m_averagePosition = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
     float m_averageScale = 0.0f;
@@ -105,6 +169,7 @@ struct cSoundRider {
     // The sound system's own.
     int LastMotionType[2] = {}, LastSnowType[2] = {};
     int mWipeoutSlideHandle = -1, mWipeoutTumbleHandle = -1, mPortLandHandle = -1;
+    bool NeedLift = false; // still to know how long its flight is (cSSXAudio::mNeedLift)
 
     eMotionState getMotionState() const { return Motion; }
     const t4Vector& getPosition() const { return Orientation.P; }
@@ -135,6 +200,7 @@ struct cSoundWorld {
     int State = 0;     // of the game: 4 for riding (kGFSM_Riding)
     int SongGroup = 0; // of the event (cSSXAudio::GetSongGroup)
     tAvalancheNear AvalancheNear; // near this machine's player
+    SNDMIDISTATE Midi = {};       // the MIDI player's (sndms)
     t4Vector CameraPos = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
     struct tCamera { // its view matrix, from its axes
         t3Vector Right, Up, Forward, P;

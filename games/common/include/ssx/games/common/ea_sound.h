@@ -38,6 +38,11 @@ struct EaLayer {
   float startVolume = 1.0f;
   std::vector<Point> envelope;        // empty: none
   std::vector<float> tremolo, vibrato;  // the volume's factor, and cents, every hundredth of a second, over and over
+  // Which notes and how hard they are played, for sounds played as an instrument (by MIDI): the layer plays only for
+  // a key and velocity in these, 0 to 127 (`sound` is at key 60).
+  int keyMin = 0, keyMax = 127, velocityMin = 0, velocityMax = 127;
+  float bendCents = 0.0f;       // how far the pitch bend goes, either way
+  float releaseSeconds = -1.0f; // how long it fades once its note is let go; less than 0 to stop at once
 };
 struct EaPatch {
   std::vector<EaLayer> layers;  // all play together
