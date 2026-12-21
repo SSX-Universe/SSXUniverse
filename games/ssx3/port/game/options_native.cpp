@@ -78,6 +78,40 @@ bool port_options_opened()
     return opened;
 }
 
+unsigned short* port_option_text(unsigned int hash, unsigned short* own)
+{
+    static char16_t button[] = u"Launcher";
+    static char16_t help[] = u"Open the launcher's menu.";
+    // Tips that send the player to "the Options screen" to save, here with that name replaced. Kept apart, as the
+    // loading screen looks strings up while the loading thread does; writing the same again does no harm.
+    static unsigned short tips[2][400];
+    switch (hash) {
+    case 0x073C39F3: return reinterpret_cast<unsigned short*>(button); // kT_BTNOptions
+    case 0x016159D3: return reinterpret_cast<unsigned short*>(help);   // kT_OVRHELPOptions
+    case 0x02763B31:
+    case 0x02726225: {
+        static const char16_t was[] = u"Options screen", now[] = u"Launcher menu";
+        const int wasLength = sizeof(was) / 2 - 1, nowLength = sizeof(now) / 2 - 1;
+        unsigned short* text = tips[hash == 0x02726225];
+        int out = 0;
+        for (int i = 0; own[i] != 0;) {
+            if (out + nowLength >= 400) return own; // longer than any: another version's
+            int same = 0;
+            while (same < wasLength && own[i + same] == was[same]) same++;
+            if (same == wasLength) {
+                for (int c = 0; c < nowLength; c++) text[out++] = now[c];
+                i += wasLength;
+            } else {
+                text[out++] = own[i++];
+            }
+        }
+        text[out] = 0;
+        return text;
+    }
+    default: return own;
+    }
+}
+
 void port_update_options()
 {
     g_canOpenScreen = false; // until the front end or a pause menu says otherwise, later in this update

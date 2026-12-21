@@ -5,7 +5,7 @@ namespace ssx::games::ssx3 {
 const std::vector<Option>& Options() {
   static const char* const kGraphics = "Graphics";
   static const char* const kEvent = "Event";
-  static const char* const kDisplay = "Race display and camera";
+  static const char* const kDisplay = "HUD display and camera";
   static const char* const kSound = "Sound";
   static const char* const kControls = "Controls";
   static const char* const kQuality = "Quality of Life";
@@ -34,7 +34,7 @@ const std::vector<Option>& Options() {
       {"no_ai_restrictions", "No AI racer character restrictions", false, {}, "", kEvent},
       // From here to the control layouts: what the game's own option menus had, which the launcher's stand in for. Its
       // volumes follow Settings > Audio and its screen shape Settings > Display.
-      {"hud_detail", "Race display", false, {{"full", "Full"}, {"minimal", "Minimal"}, {"none", "None"}}, "full", kDisplay},
+      {"hud_detail", "HUD display", false, {{"full", "Full"}, {"minimal", "Minimal"}, {"none", "None"}}, "full", kDisplay},
       {"speed_units", "Speed units", false, {{"mph", "mph"}, {"kmh", "km/h"}}, "mph", kDisplay},
       {"camera", "Camera", false, {{"near", "Near"}, {"mid", "Mid"}, {"far", "Far"}}, "mid", kDisplay},
       {"camera_2", "Player 2 camera", false, {{"near", "Near"}, {"mid", "Mid"}, {"far", "Far"}}, "mid", kDisplay},

@@ -11,6 +11,10 @@ void port_open_options();
 // Whether that happened since the last call: the menu it was pressed in then stays as it is.
 bool port_options_opened();
 
+// The text to show for the string with this hash: `own`, the game's, or what it says now that Options leads to the
+// launcher (the buttons, their help and two tips on the loading screens).
+unsigned short* port_option_text(unsigned int hash, unsigned short* own);
+
 // Every update: brings the game's options up to date with the launcher's.
 void port_update_options();
 // The same for what belongs to a race's riders and views, after the AI's update.

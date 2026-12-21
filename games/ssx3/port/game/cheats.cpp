@@ -75,7 +75,7 @@ const SsxCheat kCheats[] = {
     {"save_spot", "Save this spot", "Remembers where your rider is and which way they face.", SSX_CHEAT_ACTION, nullptr, kCatPlaces},
     {"go_spot", "Go to saved spot", "Puts your rider back at the saved spot.", SSX_CHEAT_ACTION, nullptr, kCatPlaces},
     {"sky", "Sky", "Takes a moment to load.", SSX_CHEAT_CHOICE, kSkies, kCatLooks},
-    {"hide_hud", "Hide race display", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
+    {"hide_hud", "Hide HUD display", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
     {"hide_sky", "Hide sky", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
     {"hide_trails", "Hide board trails", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
     {"hide_glow", "Hide light glow", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatLooks},
