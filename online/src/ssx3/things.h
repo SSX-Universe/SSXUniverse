@@ -137,7 +137,8 @@ public:
   ~LiveThings() override;
 
   const SceneThings& Scene() const { return scene_; }
-  void SetGameMode(int mode) { mode_ = mode; }  // what the scripts are told (IsGameMode): a race unless set
+  // What the scripts are told (IsGameMode, IsGameEvent): a race unless set.
+  void SetGameMode(int mode, int event) { mode_ = mode, event_ = event; }
   void Begin();   // as if riders were near all of them
   void Update();  // a step, before the riders'
   void Settle();  // after something may have happened to them
@@ -164,7 +165,7 @@ public:
   void sound(game::tInstanceRecord*, int, int, int) override {}  // not to be heard yet
 
 private:
-  int mode_ = 0;
+  int mode_ = 0, event_ = 0;
   void Focus();
   void Show(u32 index);
   void ShowEffects();

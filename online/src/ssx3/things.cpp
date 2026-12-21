@@ -34,7 +34,7 @@ constexpr int kSeen = 1, kStands = 2, kByNode = 4, kMet = 0x60;
 
 // The functions that only ask something, by the game's numbers, and those that name an object somewhere else than first.
 enum : u32 {
-  kMakeAnimTeeter = 6, kRiderInTunnel = 74, kRail = 35, kAddRail = 48, kAddChild = 18, kAddParent = 17, kMeshAnim = 13, kMakeParticle = 16, kAddParticle = 25, kAddDynamicParticle = 26, kMission = 40, kIsGameMode = 43, kAddHalo = 97,
+  kMakeAnimTeeter = 6, kRiderInTunnel = 74, kRail = 35, kAddRail = 48, kAddChild = 18, kAddParent = 17, kMeshAnim = 13, kMakeParticle = 16, kAddParticle = 25, kAddDynamicParticle = 26, kMission = 40, kIsGameMode = 43, kIsGameEvent = 108, kAddHalo = 97,
 };
 
 int Reset(int flags) { return (flags & static_cast<int>(0xFFFF0300)) | static_cast<int>(static_cast<u32>(flags) >> 16) | kStands; }
@@ -167,7 +167,7 @@ void SceneThings::Choose(const SceneScripts& scripts) {
       if (ProgramsAt(d, i) == 0) continue;
       const std::array<int, 6> programs = ProgramsOf(id);
       std::vector<u32>& named = names[id];
-      bool needed = false;  // it moves a rail, or takes one away, or is a tunnel's
+      bool needed = false;  // it moves a rail, or takes one away, is a tunnel's, or is there only in some events
       for (const int program : programs) {
         if (program < 0) continue;
         const Program& p = programs_[static_cast<size_t>(program)];
@@ -179,6 +179,9 @@ void SceneThings::Choose(const SceneScripts& scripts) {
             return standard;
           };
           needed |= function == kMakeAnimTeeter || function == kRiderInTunnel || function == kRail || function == kAddRail;
+          // The course is read once for every event: what asks which one it is decides once it is known (fences that
+          // close off a peak's other ways, for one).
+          needed |= function == kIsGameMode || function == kIsGameEvent;
           for (const u32 index : ObjectsOf(function)) {
             const u32 other = static_cast<u32>(argument(index, -1));
             if (other == kNone || other == id) continue;
@@ -608,7 +611,7 @@ game::tSplineRecord* LiveThings::getSplineResource(game::tResourceID id) {
 }
 
 // What the script that runs now is told of the game's mode (a script function can't be told whose it is).
-thread_local int tGameMode = 0;
+thread_local int tGameMode = 0, tGameEvent = 0;
 
 void LiveThings::run(int program) {
   constexpr int kDeepest = 16;  // programs that set off others
@@ -620,7 +623,7 @@ void LiveThings::run(int program) {
     log::Debug("SSX 3: step {}: rider {} sets off {:x} at {:.1f} {:.1f} {:.1f}", ticks_, scripts.Being, scripts.Inst->m_RID.m_ID, at.x, at.y, at.z);
   }
   ++depth_;
-  tGameMode = mode_;
+  tGameMode = mode_, tGameEvent = event_;
   RunScript(Bytes(scene_.files_[p.file]), p.chunk, [](u32 function, std::span<const ScriptArgument> given) {
     const auto first = [&](i32 standard) {
       for (const ScriptArgument& a : given) {
@@ -628,12 +631,8 @@ void LiveThings::run(int program) {
       }
       return standard;
     };
-    {
-      std::string a;
-      for (const ScriptArgument& g : given) a += std::format(" {}={}", g.index, g.value.number);
-      log::Debug("TMP script fn {}{}", function, a);
-    }
     if (function == kIsGameMode) return ScriptValue::Bool(first(-1) == tGameMode);
+    if (function == kIsGameEvent) return ScriptValue::Bool(first(-1) == tGameEvent);
     if (function == kMission) return ScriptValue::Int(0);                   // nobody is on one, or has done it
     std::vector<game::luno::cLunoCArg> arguments(given.size());
     for (size_t i = 0; i < given.size(); ++i) {

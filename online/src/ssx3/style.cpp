@@ -85,7 +85,7 @@ public:
 
     auto show = std::make_shared<RideShow>();
     ShowTricks(*show);
-    show->gameMode = stage_.GameMode(), show->gameEvent = stage_.GameEvent();
+    show->gameMode = stage_.GameMode(), show->gameEvent = stage_.ShownEvent();
     ShowNoise(show->noise);
     state_.points = static_cast<u32>(std::max(r.RiderMetrix->getTotals().TotalPoints, 0));
 

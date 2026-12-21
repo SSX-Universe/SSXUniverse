@@ -85,6 +85,9 @@ public:
   // What the game plays (be/belibrary.h).
   int GameMode() const { return mode_; }
   int GameEvent() const { return event_; }
+  // What the race display goes by: down a whole peak with others, the game's rival races (its peak events are alone, and
+  // show no places).
+  int ShownEvent() const;
   game::cCamera* Camera() const { return camera_.get(); }
   game::cSSXApp& App() const { return *app_; }
   const online::ThingsNow& Things() const;

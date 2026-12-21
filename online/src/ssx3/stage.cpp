@@ -513,7 +513,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
     event_ = (points ? game::kGAMEEVENT_POINTS_PEAK1 : game::kGAMEEVENT_TIME_PEAK1) + peak - 1;
     Enter();
   }
-  if (s.things) s.things->SetGameMode(mode_);
+  if (s.things) s.things->SetGameMode(mode_, event_);
 
   // The way down. Without one there are a line ahead to face along, and a short one to be put back on.
   s.known = route.Known() && !route.lines.empty();
@@ -647,6 +647,12 @@ void Stage::Add(const StageRider& setup, bool filmed) {
   r->loadRider(model);
   for (game::tOpponentInfo& other : r->Opponents) other = {}, other.XYDist = 1.0e10f;  // until cAI::InitGroupAI
   r->initAlways();
+  // Down a whole peak the game puts riders where its path starts, riding (cRider::initAlways); a race here starts from a
+  // countdown, so they wait at the start as at a gate until it is over.
+  if (mode_ == game::kGAMEMODE_TIMECHALLENGE || mode_ == game::kGAMEMODE_PNTSCHALLENGE) {
+    r->setMotionState(game::MS_Static);
+    r->setControlState(game::CS_Gate);
+  }
   // Standing as they will be, from the first picture on.
   r->updateAnimation(1.0f);
   r->updateSkeleton();
@@ -660,6 +666,12 @@ Stage::~Stage() {
   riders_.clear();
   set_->things.reset();  // they take themselves off the buckets
   if (game::SSXApp == app_) game::SSXApp = nullptr;
+}
+
+int Stage::ShownEvent() const {
+  if (event_ >= game::kGAMEEVENT_TIME_PEAK1 && event_ < game::kGAMEEVENT_POINTS_PEAK1) return game::kGAMEEVENT_RIVALTIME;
+  if (event_ >= game::kGAMEEVENT_POINTS_PEAK1 && event_ < game::kGAMEEVENT_POINTS_PEAK1 + 3) return game::kGAMEEVENT_RIVALPOINTS;
+  return event_;
 }
 
 // Who doesn't wait for a start sets off riding, wherever they are: on the snow, or through the air above it.
