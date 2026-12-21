@@ -91,6 +91,8 @@ public:
   game::cCamera* Camera() const { return camera_.get(); }
   game::cSSXApp& App() const { return *app_; }
   const online::ThingsNow& Things() const;
+  // The course as the game draws it (course_picture.h), once its world is loaded; null for another game's course.
+  online::CoursePicture* Picture(rhi::Device& device);
 
 private:
   struct Set;
@@ -118,6 +120,7 @@ private:
   std::vector<Riding> riders_;
   bool told_ = false;  // the last step's Heard and Blows are still there
   std::unique_ptr<game::cCamera> camera_;
+  std::unique_ptr<online::CoursePicture> picture_;  // goes before the world it draws
 };
 
 }  // namespace ssx::online::ssx3

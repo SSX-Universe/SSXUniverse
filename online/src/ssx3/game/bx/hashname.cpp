@@ -1,9 +1,13 @@
 // Copied from SSX 3 (the decomp's src/bx/hashname.cpp).
+#include "common.h"
 #include "bx/hashname.h"
+#include <string.h>
 
 namespace ssx::online::ssx3::game {
 
-unsigned int GetHashValue32(const char* name)
+//100%
+//https://decomp.me/scratch/YWMcE
+unsigned int tHashName32::getHashValue(const char* name)
 {
     unsigned int hash = 0;
     unsigned int top;
@@ -15,7 +19,17 @@ unsigned int GetHashValue32(const char* name)
             hash = (hash ^ (top >> 23)) ^ top;
         }
     }
-    return hash;
+
+    Value = hash;
+    return Value;
+}
+
+//100%
+//https://decomp.me/scratch/VD967
+unsigned int GetHashValue32(const char* name)
+{
+    tHashName32 hash;
+    return hash.getHashValue(name);
 }
 
 } // namespace ssx::online::ssx3::game

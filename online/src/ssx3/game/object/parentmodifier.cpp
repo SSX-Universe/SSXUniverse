@@ -1,9 +1,8 @@
 // Copied from SSX 3 (the decomp's src/object/parentmodifier.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "intersect/worldinttypes.h"
 #include "object/parentmodifier.h"
+#include "object/avasplinemodifier.h"
 #include "outside.h"
 #include "object/magnetmodifier.h"
 #include "object/instancenode.h"
@@ -23,10 +22,9 @@ cParentModifier::cParentModifier(tInstanceRecord* parent, int mesh, const t4Vect
 // Moves the object with the parent's mesh: the mesh's matrix, with the offset applied in its space.
 void cParentModifier::updateRootTransform()
 {
-    RootTransformDirty = false; // ONLINE: first, in case they carry each other
     cInstanceNode* node = ParentInst->m_pActiveNode;
     if (node != 0) {
-        if (node->hasAnimMats() && Mesh >= 0 && Mesh < ParentInst->m_pModel->m_iNumMeshes) {
+        if (node->hasAnimMats()) {
             Transform = *node->getAnimMat(Mesh);
         } else {
             cInstanceNode::buildMeshMat(ParentInst, Mesh, Transform);
@@ -102,7 +100,7 @@ int cMagnetModifier::intersect(cWorldIntersectType& type, tIntersectInfo* info, 
 {
     int count = 0;
     if (flags & 1) {
-        count = cObjectInterface::getNash()->boxIntersect(type, BoundBox, info, maxHits);
+        count = type.IsBoxInt(t3Vector(BoundBox.MinPoint), t3Vector(BoundBox.MaxPoint), info, maxHits);
         for (int i = 0; i < count; i++) {
             tIntersectInfo& hit = info[i];
             hit.Init();
@@ -128,6 +126,18 @@ bool cMagnetModifier::runCollide(int index)
         return AllowCollide;
     }
     return false;
+}
+
+cAvaSplineModifier::cAvaSplineModifier(tInstanceRecord* instance)
+{
+    Instance = instance;
+    Radius = 0.0f;
+    Transform = instance->m_fmTransform;
+}
+
+void cAvaSplineModifier::update()
+{
+    cObjectInterface::getAvaSplineTransform(Instance, Transform);
 }
 
 } // namespace ssx::online::ssx3::game

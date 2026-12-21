@@ -1,9 +1,8 @@
 // Copied from SSX 3 (the decomp's src/object/keyframeanim.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
-#include "outside.h"
+#include "world/chunkresolve.h"
 #include "object/keyframeanim.h"
+#include "outside.h"
 #include "eamath.h"
 
 namespace ssx::online::ssx3::game {
@@ -57,14 +56,14 @@ float cAnimFrame::getStartTime() const
 // order (channel, bit, segment, seg, then the values) gives retail's saved registers.
 void cAnimFrame::update(float time)
 {
-    tChannelID* channel = AnimRecord->m_pChannels;
+    ps2::ptr32<cAnimChannel>* channel = reinterpret_cast<ps2::ptr32<cAnimChannel>*>(AnimRecord->m_pChannels.get()); // PORT: 4-byte entries (ptr32)
     unsigned int bit = 1;
     cAnimSegment* segment;
     int* seg = Seg;
     float* val = Vals;
     for (int i = 0; i < 16; i++, bit <<= 1, val++) {
+        cAnimChannel* current = *channel;
         if (AnimRecord->m_ChannelMask & bit) {
-            cAnimChannel* current = static_cast<cAnimChannel*>(channel->m_pChannel);
             segment = current->getSegment(*seg);
             if (!segment->checkTime(time)) {
                 segment = current->nextSegment(*seg, time);
@@ -79,15 +78,15 @@ void cAnimFrame::update(float time)
 // The rates of change of the position (channels 0-2) and the angles (3-5, negated) at time.
 void cAnimFrame::getDeriv(float time, t4Vector& pos, t4Vector& rot)
 {
-    tChannelID* channel = AnimRecord->m_pChannels;
+    ps2::ptr32<cAnimChannel>* channel = reinterpret_cast<ps2::ptr32<cAnimChannel>*>(AnimRecord->m_pChannels.get()); // PORT: 4-byte entries (ptr32)
     unsigned int bit = 1;
     cAnimSegment* segment;
     int* seg = Seg;
     float vals[16];
     float* val = vals;
     for (int i = 0; i < 16; i++, bit <<= 1, val++) {
+        cAnimChannel* current = *channel;
         if (AnimRecord->m_ChannelMask & bit) {
-            cAnimChannel* current = static_cast<cAnimChannel*>(channel->m_pChannel);
             segment = current->getSegment(*seg);
             if (!segment->checkTime(time)) {
                 segment = current->nextSegment(*seg, time);

@@ -1,10 +1,11 @@
 // Copied from SSX 3 (the decomp's src/animation/animmodel.cpp).
 #include "common.h"
 #include "animation/animmodel.h"
-#include "outside.h"
+#include "animation/mdfarchive.h"
 #include "animation/animdatabase.h"
 #include "animation/animsequencer.h"
 #include "ai/rideranim.h"
+#include "outside.h"
 #include <string.h>
 #include <stdlib.h>
 

@@ -1,7 +1,5 @@
 // Copied from SSX 3 (the decomp's src/object/modifierblock.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "object/transformmodifier.h"
 #include "object/modifierblock.h"
 #include "object/movenode.h"
@@ -10,6 +8,7 @@
 #include "object/parentmodifier.h"
 #include "object/rollermodifier.h"
 #include "object/magnetmodifier.h"
+#include "object/avasplinemodifier.h"
 #include "object/physicsmodifier.h"
 #include "object/effectmodifier.h"
 #include "object/railmodifier.h"
@@ -23,12 +22,16 @@ tModifierBlock::tModifierBlock()
     Rail.Next = 0;
     Rail.Prev = 0;
     RootTransform = 0;
+    UVScroll = 0;
+    TexFlip = 0;
     Physics = 0;
 }
 
 tModifierBlock::~tModifierBlock()
 {
     remTransformModifier();
+    remUVScrollModifier();
+    remTexFlipModifier();
     remPhysicsModifier();
     remEffectModifier();
     tResourceID id;
@@ -72,6 +75,12 @@ void tModifierBlock::preUpdate()
     if (RootTransform) {
         RootTransform->update();
     }
+    if (UVScroll) {
+        UVScroll->update();
+    }
+    if (TexFlip) {
+        TexFlip->update();
+    }
     if (Physics) {
         Physics->update();
         if (!Physics->isActive()) {
@@ -99,6 +108,21 @@ void tModifierBlock::postUpdate()
     }
     if (RootTransform) {
         RootTransform->postUpdate();
+    }
+}
+
+// Renders the effects (each may unlink itself) and then the root transform modifier.
+void tModifierBlock::render()
+{
+    if (Effect.getNext()) {
+        cEffectLink* next;
+        for (cEffectLink* link = Effect.getNext(); link; link = next) {
+            next = link->getNext();
+            static_cast<cEffectModifier*>(link)->render();
+        }
+    }
+    if (RootTransform) {
+        RootTransform->render();
     }
 }
 
@@ -138,6 +162,12 @@ void tModifierBlock::signal(int signal, float value)
     if (RootTransform) {
         RootTransform->signal(signal, value);
     }
+    if (UVScroll) {
+        UVScroll->signal(signal, value);
+    }
+    if (TexFlip) {
+        TexFlip->signal(signal, value);
+    }
     if (Physics) {
         Physics->signal(signal, value);
     }
@@ -173,6 +203,22 @@ void tModifierBlock::remTransformModifier()
     if (RootTransform != 0) {
         delete RootTransform;
         RootTransform = 0;
+    }
+}
+
+void tModifierBlock::remUVScrollModifier()
+{
+    if (UVScroll != 0) {
+        delete UVScroll;
+        UVScroll = 0;
+    }
+}
+
+void tModifierBlock::remTexFlipModifier()
+{
+    if (TexFlip != 0) {
+        delete TexFlip;
+        TexFlip = 0;
     }
 }
 

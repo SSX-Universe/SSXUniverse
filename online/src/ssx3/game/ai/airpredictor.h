@@ -4,7 +4,7 @@
 
 #include "common.h"
 #include "vector.h"
-#include "outside.h"
+#include "wscript/wscriptman.h"
 
 namespace ssx::online::ssx3::game {
 

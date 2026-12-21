@@ -5,6 +5,8 @@ add_subdirectory(game)
 add_library(ssx_online_ssx3 STATIC
   animations.cpp
   content.cpp
+  course_picture.cpp
+  course_world.cpp
   hud.cpp
   outfit.cpp
   program.cpp
@@ -23,8 +25,9 @@ add_library(ssx_online_ssx3 STATIC
   ubers.cpp
   wardrobe.cpp
   words.cpp
+  world_stream.cpp
   world_file.cpp
 )
 target_include_directories(ssx_online_ssx3 PUBLIC include PRIVATE .)
-target_link_libraries(ssx_online_ssx3 PUBLIC ssx_online PRIVATE ssx_online_ssx3_game ssx_game_ssx3 ssx_game_common ssx_platform)
+target_link_libraries(ssx_online_ssx3 PUBLIC ssx_online PRIVATE ssx_online_ssx3_game ssx_game_ssx3 ssx_game_common ssx_platform ssx_host)
 ssx_target_defaults(ssx_online_ssx3)

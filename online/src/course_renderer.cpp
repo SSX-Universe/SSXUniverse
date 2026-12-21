@@ -14,6 +14,7 @@
 #include <tuple>
 
 SSX_DECLARE_SHADER(course)
+SSX_DECLARE_SHADER(course_shot)
 
 namespace ssx::online {
 namespace {
@@ -94,6 +95,11 @@ CourseRenderer::~CourseRenderer() {
     if (worldPipelines_[i]) device_.DestroyPipeline(worldPipelines_[i]);
     if (skyPipelines_[i]) device_.DestroyPipeline(skyPipelines_[i]);
   }
+  if (shotPipeline_) device_.DestroyPipeline(shotPipeline_);
+  if (shotSampler_) device_.DestroySampler(shotSampler_);
+  if (shotDepthSampler_) device_.DestroySampler(shotDepthSampler_);
+  if (shotVertexShader_) device_.DestroyShader(shotVertexShader_);
+  if (shotFragmentShader_) device_.DestroyShader(shotFragmentShader_);
   if (vertexShader_) device_.DestroyShader(vertexShader_);
   if (fragmentShader_) device_.DestroyShader(fragmentShader_);
 }
@@ -156,6 +162,21 @@ bool CourseRenderer::Init() {
     skyPipelines_[i] = device_.CreateGraphicsPipeline(desc);
     if (!worldPipelines_[i] || !skyPipelines_[i]) return false;
   }
+
+  // A course its own game draws: its picture and depth to start from (course_shot.hlsl).
+  if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_VERTEX(course_shot), 0, 0, shotVertexShader_)) return false;
+  if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_FRAGMENT(course_shot), 2, 1, shotFragmentShader_)) return false;
+  rhi::GraphicsPipelineDesc shot;
+  shot.vertexShader = shotVertexShader_;
+  shot.fragmentShader = shotFragmentShader_;
+  shot.colorFormat = Picture::kFormat;
+  shot.depthFormat = rhi::Format::D32_Float;
+  shot.depth = {.test = true, .write = true, .compare = rhi::CompareOp::Always};
+  shot.debugName = "course shot";
+  shotPipeline_ = device_.CreateGraphicsPipeline(shot);
+  if (!shotPipeline_) return false;
+  shotSampler_ = device_.CreateSampler({.debugName = "course shot sampler"});
+  shotDepthSampler_ = device_.CreateSampler({.minFilter = rhi::Filter::Nearest, .magFilter = rhi::Filter::Nearest, .debugName = "course shot depth sampler"});
 
   const auto mode = [](bool clamp) { return clamp ? rhi::AddressMode::ClampToEdge : rhi::AddressMode::Repeat; };
   for (int i = 0; i < 4; ++i) {
@@ -385,6 +406,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
   UploadChanging(cl, clothShapes_, "course cloths");
 
   picture_->Resize(static_cast<u32>(std::max(area.w, 1.0f)), static_cast<u32>(std::max(area.h, 1.0f)));
+  shot_ = coursePicture_ && area.w >= 1.0f && area.h >= 1.0f && coursePicture_->Draw(cl, view, area.w / area.h);
 
   const bool atOnce = !areasSet_;
   areasSet_ = true;
@@ -713,6 +735,15 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
   pass.depthLoad = rhi::LoadOp::Clear;
   pass.clearDepth = 0.0f;  // reversed: 0 is far
   cl.BeginRendering(pass);
+  if (shot_) {
+    const CourseShot shot = coursePicture_->Shot();
+    const float uniforms[4] = {shot.depthNear, shot.depthFar, kNear, 0.0f};
+    cl.SetPipeline(shotPipeline_);
+    const rhi::TextureSamplerBinding bindings[2] = {{shot.colour, shotSampler_}, {shot.depth, shotDepthSampler_}};
+    cl.SetFragmentSamplers(0, bindings, 2);
+    cl.PushFragmentUniforms(0, uniforms, sizeof(uniforms));
+    cl.Draw(3, 0);
+  }
   if (area.w >= 1.0f && area.h >= 1.0f) {
     eye_ = view.position;
     const float aspect = area.w / area.h;
@@ -731,10 +762,18 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
       cl.PushFragmentUniforms(0, &frame, sizeof(frame));
       DrawList(cl, mesh.solid, mesh, sky ? skyPipelines_ : worldPipelines_);
     };
-    if (sky_.vertices) drawMesh(sky_, true);
+    if (sky_.vertices && !shot_) drawMesh(sky_, true);
     if (world_.vertices) {
-      drawMesh(world_, false);
-      if (!freshDraws_.empty()) DrawList(cl, freshDraws_, world_, worldPipelines_);
+      if (shot_) {
+        // The course is the game's picture: the riders' fog and light are still this renderer's.
+        const VertexUniforms clip = ClipRows(view, aspect, false);
+        frame.fogAlways = 0.0f;
+        cl.PushVertexUniforms(0, &clip, sizeof(clip));
+        cl.PushFragmentUniforms(0, &frame, sizeof(frame));
+      } else {
+        drawMesh(world_, false);
+        if (!freshDraws_.empty()) DrawList(cl, freshDraws_, world_, worldPipelines_);
+      }
       if (marks) {
         // On the ground, before the riders themselves are in the picture. The depth is read for it, so it can't be a target.
         cl.EndRendering();
@@ -748,15 +787,18 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
         cl.PushFragmentUniforms(0, &frame, sizeof(frame));
       }
       if (!figureDraws_.empty()) DrawList(cl, figureDraws_, world_, worldPipelines_);
-      sorted_ = world_.seeThrough;
-      for (const Draws& d : world_.solid) {
-        if (StrengthOf(d) < 1.0f) sorted_.push_back(d);
+      sorted_.clear();
+      if (!shot_) {
+        sorted_ = world_.seeThrough;
+        for (const Draws& d : world_.solid) {
+          if (StrengthOf(d) < 1.0f) sorted_.push_back(d);
+        }
       }
       for (Draws& d : sorted_) {
         if (const Placement* place = PlaceOf(d)) d.centre = place->Point(d.centre);
       }
       constexpr u32 kClothIndices = (kClothColumns - 1) * (kClothRows - 1) * 6;
-      for (size_t i = 0; i < cloths_.size(); ++i) {
+      for (size_t i = 0; i < (shot_ ? 0 : cloths_.size()); ++i) {
         const Vec3 middle = clothShapes_.vertexData[i * kClothColumns * kClothRows + kClothColumns * kClothRows / 2].position;
         sorted_.push_back({cloths_[i].material, static_cast<u32>(i) * kClothIndices, kClothIndices, middle, -1, true});
       }
@@ -774,7 +816,8 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
                    textureHandles_);
     cl.EndRendering();
   }
-  picture_->Show(cl, glow_, tint_, area);
+  // The game's picture has its own glow and tint.
+  picture_->Show(cl, shot_ ? CourseGlow{} : glow_, shot_ ? CourseTint{} : tint_, area);
 }
 
 }  // namespace ssx::online

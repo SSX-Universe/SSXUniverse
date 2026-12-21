@@ -5,8 +5,6 @@
 #include "common.h"
 #include "object/instancenode.h"
 
-#include <vector>
-
 namespace ssx::online::ssx3::game {
 
 // The part of a mesh anim node saved in replays (PSP names). Size 0xC.
@@ -24,17 +22,17 @@ public:
     virtual ~cMeshAnimNode();
     virtual void expire(const bool runScript);
     virtual void loseFocus();
+    virtual void render();
     void init();
     void update();
-    virtual bool pose(t4Matrix* mats, float& fade);
 
-    /* 0x030 */ std::vector<tQuaternion> Qrot; // per-mesh rotations
-    /* 0x1B0 */ std::vector<t4Vector> Axis;
-    /* 0x330 */ std::vector<float> Angle;
+    /* 0x030 */ tQuaternion Qrot[24]; // per-mesh rotations
+    /* 0x1B0 */ t4Vector Axis[24];
+    /* 0x330 */ float Angle[24];
     /* 0x390 */ t4Vector Disperse;
     /* 0x3A0 */ t4Vector InitVel;
-    /* 0x3B0 */ std::vector<t4Vector> Pos;
-    /* 0x530 */ std::vector<t4Vector> Vel;
+    /* 0x3B0 */ t4Vector Pos[24];
+    /* 0x530 */ t4Vector Vel[24];
     /* 0x6B0 */ int Type;
     /* 0x6B4 */ float Drag;
     /* 0x6B8 */ char Unknown6B8[0x8]; // the size retail allocates is 0x6C0

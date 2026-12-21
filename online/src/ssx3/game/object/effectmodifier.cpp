@@ -1,8 +1,5 @@
 // Copied from SSX 3 (the decomp's src/object/effectmodifier.cpp).
 #include "common.h"
-#include <algorithm>
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "object/particlenode.h"
 #include "object/effectmodifier.h"
 #include "outside.h"
@@ -64,7 +61,7 @@ cEffectModifier::~cEffectModifier()
     EffectCount--;
 }
 
-cParticleModifier::cParticleModifier(const tParticleData& data, tInstanceRecord* instance) : cEffectModifier(instance)
+cParticleModifier::cParticleModifier(tParticleData* data, tInstanceRecord* instance) : cEffectModifier(instance)
 {
     ParticleData = data;
     if (Instance->m_pActiveNode) {
@@ -72,44 +69,69 @@ cParticleModifier::cParticleModifier(const tParticleData& data, tInstanceRecord*
     } else {
         Transform = Instance->m_fmTransform;
     }
-    Emitter.start(ParticleData);
+    Emitter.setupEmitter(Transform, ParticleData);
     Complete = false;
     ParticleCount++;
 }
 
+// Restores a particle effect. A finished one saved only that it is complete.
 cParticleModifier::~cParticleModifier()
 {
+    if (ParticleData) {
+        delete ParticleData;
+    }
     ParticleCount--;
 }
 
 // A negative duration plays forever; otherwise the effect is complete when its time runs out.
 void cParticleModifier::update()
 {
-    if (!Complete && !Emitter.update(true)) {
-        Complete = true;
+    if (!Complete) {
+        cStaticEmitter* emitter = &Emitter;
+        if (Emitter.Duration < 0.0f) {
+            emitter->update(TICK_DT);
+        } else {
+            emitter->update(TICK_DT);
+            if (Emitter.Duration <= 0.0f) {
+                Complete = true;
+            }
+        }
     }
 }
 
-cDynamicParticleModifier::cDynamicParticleModifier(const tParticleData& data, tInstanceRecord* instance, int mesh,
+void cParticleModifier::render()
+{
+    if (!Complete) {
+        // ONLINE: drawn with the course (TODO)
+    }
+}
+
+// A finished effect saves only that it is complete.
+cDynamicParticleModifier::cDynamicParticleModifier(tParticleData* data, tInstanceRecord* instance, int mesh,
                                                    const t4Vector& offset)
     : cEffectModifier(instance)
 {
     ParticleData = data;
     Mesh = mesh;
     Offset = offset;
+    t4Vector velocity(data->VelX, data->VelY, data->VelZ, 0.0f);
     Fade = 0;
-    InitVel = t4Vector(data.VelX, data.VelY, data.VelZ, 0.0f);
-    ParticleData.VelX = 0.0f;
-    ParticleData.VelY = 0.0f;
-    ParticleData.VelZ = 0.0f;
-    Emitter.start(ParticleData);
+    InitVel = velocity;
+    data->VelX = 0.0f;
+    data->VelY = 0.0f;
+    data->VelZ = 0.0f;
+    Emitter.setupEmitter(ParticleData, -1.0f);
     updatePosition();
     DynamicParticleCount++;
     Complete = 0;
 }
 
+// A finished effect saved only its state.
 cDynamicParticleModifier::~cDynamicParticleModifier()
 {
+    if (ParticleData) {
+        delete ParticleData;
+    }
     DynamicParticleCount--;
 }
 
@@ -120,11 +142,6 @@ void cDynamicParticleModifier::updatePosition()
     cInstanceNode::buildMeshMat(Instance, Mesh, mat);
     Pos = mat * Offset;
     Vel = mat * InitVel;
-    Past.push_back({ Pos, Vel });
-    size_t most = static_cast<size_t>(std::clamp(Emitter.Life * 60.0f + 2.0f, 1.0f, 600.0f));
-    if (Past.size() > most * 2) {
-        Past.erase(Past.begin(), Past.end() - most);
-    }
 }
 
 // A fading effect lives until its last particle is gone; otherwise a negative duration plays forever.
@@ -132,8 +149,19 @@ void cDynamicParticleModifier::update()
 {
     if (!Complete) {
         updatePosition();
-        if (!Emitter.update(Fade == 0)) {
-            Complete = 1;
+        if (Fade > 0) {
+            if (Emitter.getEnabledCount() > 0) {
+                Emitter.update(&Pos, &Vel, false, TICK_DT);
+            } else {
+                Complete = 1;
+            }
+        } else if (Emitter.Duration < 0.0f) {
+            Emitter.update(&Pos, &Vel, true, TICK_DT);
+        } else {
+            Emitter.update(&Pos, &Vel, true, TICK_DT);
+            if (Emitter.Duration <= 0.0f) {
+                Complete = 1;
+            }
         }
     }
 }
@@ -141,6 +169,13 @@ void cDynamicParticleModifier::update()
 void cDynamicParticleModifier::fadeEffect()
 {
     Fade = 1;
+}
+
+void cDynamicParticleModifier::render()
+{
+    if (!Complete) {
+        // ONLINE: drawn with the course (TODO)
+    }
 }
 
 // A finished effect saves only its state.
@@ -167,6 +202,13 @@ void cHaloModifier::update()
     if (Angle >= 360.0f || Angle <= -360.0f) {
         Angle = 0.0f;
     }
+}
+
+void cHaloModifier::render()
+{
+    t4Matrix transform;
+    cInstanceNode::buildMeshMat(Instance, Mesh, transform);
+    cObjectInterface::renderSimpleLightHalo(transform.getOffset(), Color, Type, Radius, Angle);
 }
 
 } // namespace ssx::online::ssx3::game

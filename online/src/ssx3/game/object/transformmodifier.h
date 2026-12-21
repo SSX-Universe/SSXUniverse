@@ -12,10 +12,11 @@ struct tIntersectInfo;
 class cWorldIntersectType;
 struct tInstanceRecord;
 class cMoveNode;
+class cBxReplayFrame;
 
 // The abstract base of every root-transform modifier a cMoveNode owns. Size 0x4 (vptr only). Virtual order
 // from the retail vtable (27 slots, the same order as the PSP build).
-class cTransformModifier : public cZeroed {
+class cTransformModifier {
 public:
     virtual ~cTransformModifier() {}
     virtual void update();
@@ -27,6 +28,7 @@ public:
     virtual bool shouldRebound();
     virtual bool runCollide(int);
     virtual void collide(const tCollideInfo *, const tIntersectInfo *);
+    virtual void render();
     virtual const tBoundBox* getBoundBox() const;
     virtual void setBoundBox(const tBoundBox& box);
     virtual float getRadius() const;
@@ -75,6 +77,8 @@ inline bool cTransformModifier::runCollide(int)
 }
 
 inline void cTransformModifier::collide(const tCollideInfo *, const tIntersectInfo *) {}
+
+inline void cTransformModifier::render() {}
 
 inline const tBoundBox* cTransformModifier::getBoundBox() const
 {

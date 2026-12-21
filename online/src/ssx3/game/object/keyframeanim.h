@@ -3,9 +3,8 @@
 #define OBJECT_KEYFRAMEANIM_H
 
 #include "common.h"
-#include "object/worldrecords.h"
 #include "vector.h"
-#include "outside.h"
+#include "world/chunkresolve.h"
 
 namespace ssx::online::ssx3::game {
 

@@ -7,6 +7,8 @@
 #include "bx/bxutil.h"
 #include "vector.h"
 #include "eamath.h"
+#include "main/sectionman.h"
+#include "argb.h"
 
 namespace ssx::online::ssx3::game {
 

@@ -1,7 +1,5 @@
 // Copied from SSX 3 (the decomp's src/object/movenode.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "object/railmodifier.h"
 #include "object/physicsmodifier.h"
 #include "object/transformmodifier.h"
@@ -14,6 +12,11 @@
 #include "object/rollermodifier.h"
 #include "outside.h"
 #include "util/objectinterface.h"
+#include "intersect/bxnash.h"
+#include "render/graphicsman.h"
+#include "world/worldcache.h"
+#include "object/avasplinemodifier.h"
+#include "visualfx/avalanche.h"
 #include "intersect/worldinttypes.h"
 #include "object/instancenode.h"
 #include "intersect/intersectinfo.h"
@@ -69,6 +72,28 @@ void cMoveNode::addTransformModifier(cTransformModifier* modifier)
 }
 
 // A node has at most one: an existing one is removed first.
+void cMoveNode::addUVScrollModifier(cUVScrollModifier* modifier)
+{
+    if (ModifierBlock == 0) {
+        addModifierBlock();
+    } else {
+        ModifierBlock->remUVScrollModifier();
+    }
+    ModifierBlock->UVScroll = modifier;
+}
+
+// A node has at most one: an existing one is removed first.
+void cMoveNode::addTexFlipModifier(cTexFlipModifier* modifier)
+{
+    if (ModifierBlock == 0) {
+        addModifierBlock();
+    } else {
+        ModifierBlock->remTexFlipModifier();
+    }
+    ModifierBlock->TexFlip = modifier;
+}
+
+// A node has at most one: an existing one is removed first.
 void cMoveNode::addPhysicsModifier(cPhysicsModifier* modifier)
 {
     if (ModifierBlock == 0) {
@@ -114,7 +139,7 @@ void cMoveNode::postUpdateModifierBlock()
 
 // The transform modifier takes the hit first and can reject the rider; the script then runs at most once
 // per half second.
-void cMoveNode::onCollide(const tCollideInfo* collide, const tIntersectInfo* intersect, cRider* being)
+void cMoveNode::onCollide(const tCollideInfo* collide, const tIntersectInfo* intersect, cBeing* being)
 {
     if (ModifierBlock && ModifierBlock->getTransformModifier()) {
         ModifierBlock->getTransformModifier()->collide(collide, intersect);
@@ -124,7 +149,7 @@ void cMoveNode::onCollide(const tCollideInfo* collide, const tIntersectInfo* int
         }
     }
     if (Debounce <= 0) {
-        Debounce = SSXApp->getTimerHz() / 2;
+        Debounce = cAppMan::getAppMan()->getTimerHz() / 2;
         runCollideScript(collide, intersect, being);
     }
 }
@@ -132,7 +157,7 @@ void cMoveNode::onCollide(const tCollideInfo* collide, const tIntersectInfo* int
 // Debounce is kept in timer ticks.
 void cMoveNode::setDebounce(float time)
 {
-    Debounce = static_cast<int>(SSXApp->TimerHz * time);
+    Debounce = static_cast<int>(cAppMan::TheAppMan->TimerHz * time);
 }
 
 void cMoveNode::addFade(const tAddFadeData& data)
@@ -165,9 +190,32 @@ void cMoveNode::addMagnet(const t4Matrix& transform, float radius, float strengt
     addTransformModifier(new cMagnetModifier(Instance, transform, radius, strength));
 }
 
+// No spline modifier is added while cAvalanche::m_badCookie is set. The argument is unused.
+void cMoveNode::addAvaSpline(tInstanceRecord* instance)
+{
+    if (!cAvalanche::m_badCookie) {
+        addTransformModifier(new cAvaSplineModifier(Instance));
+    }
+}
+
 void cMoveNode::addSpline(const tAddSplineData& data)
 {
     addTransformModifier(new cSplineModifier(data));
+}
+
+void cMoveNode::addSpline(const tAddMultiSplineData& data)
+{
+    addTransformModifier(new cMultiSplineModifier(data, Instance));
+}
+
+void cMoveNode::addUVScroll(const tAddUVScrollData& data)
+{
+    addUVScrollModifier(new cUVScrollModifier(data));
+}
+
+void cMoveNode::addTexFlip(const tAddTexFlipData& data)
+{
+    addTexFlipModifier(new cTexFlipModifier(data, Instance));
 }
 
 void cMoveNode::addBoost(const tAddBoostData& data)
@@ -178,10 +226,7 @@ void cMoveNode::addBoost(const tAddBoostData& data)
 // tAddParticleData starts with the fields of tParticleData (PSP layouts), and the modifier takes it as one.
 void cMoveNode::addParticle(tAddParticleData* data)
 {
-    tParticleData particle;
-    MEM_copy(&particle, data, sizeof(particle));
-    addEffectModifier(new cParticleModifier(particle, Instance));
-    delete data;
+    addEffectModifier(new cParticleModifier(reinterpret_cast<tParticleData*>(data), Instance));
 }
 
 // The data is freed here when the model has no such mesh; otherwise the modifier takes it over.
@@ -191,8 +236,7 @@ void cMoveNode::addDynamicParticle(tParticleData* data, int mesh, const t4Vector
         delete data;
         return;
     }
-    addEffectModifier(new cDynamicParticleModifier(*data, Instance, mesh, offset));
-    delete data;
+    addEffectModifier(new cDynamicParticleModifier(data, Instance, mesh, offset));
 }
 
 void cMoveNode::addRoller(const tAddRollerData& data, const tIntersectInfo* intersect, const tCollideInfo* collide)
@@ -294,6 +338,11 @@ void cMoveNode::update()
     if (Debounce > 0) {
         Debounce--;
     }
+    // Once nothing focuses on it, the node goes unless its script keeps it.
+    if (hasFocusCount() && getFocusCount() <= 0 && !runOnLoseFocusScript()) {
+        loseFocus();
+        return;
+    }
     preUpdateModifierBlock();
     if (updateNode()) {
         postUpdateModifierBlock();
@@ -302,6 +351,87 @@ void cMoveNode::update()
             expire(true);
         }
     }
+}
+
+// Runs the modifiers, then draws the model unless it is hidden, off screen or occluded (PSP statement order; the
+// PSP build's collision-volume display is left out of the PS2 build).
+void cMoveNode::render()
+{
+    if (!cWorld::getTheWorld()->isValid(Instance)) {
+        return;
+    }
+    int flags = 0;
+    cGraphicsMan* graphics = GrMan;
+    if (ModifierBlock) {
+        ModifierBlock->render();
+        if (ModifierBlock->getTransformModifier() && ModifierBlock->getTransformModifier()->getTransformType() == 7) {
+            flags |= 0x2000;
+        }
+    }
+    if (!(Instance->m_iFlags & 4)) {
+        return;
+    }
+    if (TransferHack) {
+        return;
+    }
+    bool hasBox = hasBoundBox();
+    int clip;
+    if (hasBox) {
+        const tBoundBox* box = getBoundBox();
+        clip = graphics->ClipBoundBox(box->MinPoint, box->MaxPoint, graphics->GetNetMatrix());
+    } else {
+        clip = graphics->ClipBoundBox(t4Vector(Instance->m_fvMin, 1.0f), t4Vector(Instance->m_fvMax, 1.0f),
+                                      graphics->GetNetMatrix());
+    }
+    if (clip == 1) {
+        return;
+    }
+    flags |= 0x400;
+    if (clip) {
+        flags |= 0x20;
+    }
+    if (!hasBox && cObjectInterface::isSphereOccluded(Instance->m_fvBSphere)) {
+        return;
+    }
+    const t4Matrix* textureMat = 0;
+    const t4Matrix* animMats;
+    const t4Matrix* root;
+    if (hasAnimMats()) {
+        animMats = getAnimMats();
+        root = &t4Matrix::Identity;
+    } else {
+        animMats = 0;
+        root = getRootTransform();
+    }
+    t4Matrix mat;
+    if (hasTextureMat()) {
+        textureMat = getTextureMat(mat);
+        flags |= 2;
+    }
+    const tMaterialBlockRecord* materials = hasMaterialBlock()
+        ? getMaterialBlock()
+        : ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
+    graphics->RenderModel(Instance, materials, *root, Fade, animMats, textureMat, flags);
+}
+
+// Draws the instance's model with the given animation matrices, using the modifiers' material block and
+// texture matrix when there are any (draw flag 2 for the matrix).
+void cMoveNode::renderModel(const t4Matrix* animMats, int flags)
+{
+    if (!cWorld::getTheWorld()->isValid(Instance)) {
+        return;
+    }
+    const t4Matrix* textureMat = 0;
+    cGraphicsMan* graphics = GrMan;
+    t4Matrix mat;
+    if (hasTextureMat()) {
+        textureMat = getTextureMat(mat);
+        flags |= 2;
+    }
+    const tMaterialBlockRecord* materials = hasMaterialBlock()
+        ? getMaterialBlock()
+        : ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
+    graphics->RenderModel(Instance, materials, t4Matrix::Identity, Fade, animMats, textureMat, flags);
 }
 
 // Gives the modifier block the instance's bound box and radius, if it has a transform modifier.
@@ -322,6 +452,7 @@ void cMoveNode::restoreOverlapSystem()
 {
     if (getTransformModifier()) {
         tBoundBox box;
+        tBoundBox oldBox = *ModifierBlock->getBoundBox();
         t4Vector point;
         point.x = Instance->m_fvMin.x;
         point.y = Instance->m_fvMin.y;
@@ -333,7 +464,8 @@ void cMoveNode::restoreOverlapSystem()
         point.z = Instance->m_fvMax.z;
         box.MaxPoint = point;
         ModifierBlock->setBoundBox(box);
-        // ONLINE: ../../things.cpp tells the course where it is now.
+        nash::Node* node = reinterpret_cast<nash::Node*>(Instance); // starts with the node's links
+        cObjectInterface::getNash()->movenode(nash::instance, node, box, oldBox);
     }
 }
 
@@ -344,6 +476,7 @@ void cMoveNode::updateOverlapSystem()
     cTransformModifier* transform = getTransformModifier();
     if (transform) {
         tBoundBox box;
+        tBoundBox oldBox = *ModifierBlock->getBoundBox();
         float radius = ModifierBlock->getRadius();
         t4Vector extent;
         extent.x = radius;
@@ -353,7 +486,8 @@ void cMoveNode::updateOverlapSystem()
         box.MinPoint = getRootTransform()->getOffset() - extent;
         box.MaxPoint = getRootTransform()->getOffset() + extent;
         ModifierBlock->setBoundBox(box);
-        // ONLINE: ../../things.cpp tells the course where it is now.
+        nash::Node* node = reinterpret_cast<nash::Node*>(Instance); // starts with the node's links
+        cObjectInterface::getNash()->movenode(nash::instance, node, box, oldBox);
         transform->updateOverlapSystem();
     }
 }
@@ -418,6 +552,50 @@ void cMoveNode::signal(int signal, float value)
     }
 }
 
+// Whether the node is moved by a multi-spline modifier, which keeps a focus count.
+bool cMoveNode::hasFocusCount() const
+{
+    if (ModifierBlock && ModifierBlock->getTransformModifier()
+        && ModifierBlock->getTransformModifier()->getTransformType() == 2) {
+        return true;
+    }
+    return false;
+}
+
+// Only a node moved along several splines counts focus.
+int cMoveNode::incFocusCount(tInstanceRecord* instance)
+{
+    if (ModifierBlock) {
+        cTransformModifier* transform = ModifierBlock->getTransformModifier();
+        if (transform && transform->getTransformType() == 2) { // a multi-spline modifier
+            return static_cast<cMultiSplineModifier*>(ModifierBlock->getTransformModifier())->incFocusCount(instance);
+        }
+    }
+    return 0;
+}
+
+// The new count of a multi-spline modifier, or 0 for any other node.
+int cMoveNode::decFocusCount(tInstanceRecord* instance)
+{
+    if (ModifierBlock) {
+        cTransformModifier* transform = ModifierBlock->getTransformModifier();
+        if (transform && transform->getTransformType() == 2) { // a multi-spline modifier
+            return static_cast<cMultiSplineModifier*>(ModifierBlock->getTransformModifier())->decFocusCount(instance);
+        }
+    }
+    return 0;
+}
+
+// The focus count of a multi-spline modifier, or 0 for any other node.
+int cMoveNode::getFocusCount() const
+{
+    if (ModifierBlock && ModifierBlock->getTransformModifier()
+        && ModifierBlock->getTransformModifier()->getTransformType() == 2) {
+        return static_cast<cMultiSplineModifier*>(ModifierBlock->getTransformModifier())->getFocusCount();
+    }
+    return 0;
+}
+
 cObjectNode::cObjectNode(const int id, tInstanceRecord* instance, int solid, bool forceVisible)
     : cMoveNode(id, ATYPE_OBJECT, instance)
 {
@@ -447,22 +625,12 @@ cPositionModifier::cPositionModifier(const t4Matrix& transform)
     RootTransformDirty = true;
 }
 
+// Only the state is saved: the matrix starts from the identity and is rebuilt.
 // The transform's translation follows Offset.
 void cPositionModifier::updateRootTransform()
 {
     Transform.setOffset(Offset);
     RootTransformDirty = false;
-}
-
-// ONLINE
-bool cMoveNode::pose(t4Matrix* mats, float& fade)
-{
-    if (TransferHack) {
-        return false;
-    }
-    cInstanceNode::pose(mats, fade);
-    fade = Fade;
-    return true;
 }
 
 } // namespace ssx::online::ssx3::game

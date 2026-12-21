@@ -14,6 +14,7 @@
 #include "animation/animmodel.h"
 #include "bx/bxutil.h"
 #include "intersect/intersectinfo.h"
+#include "wscript/wscriptman.h"
 #include "confman/cmphysics.h"
 
 namespace ssx::online::ssx3::game {

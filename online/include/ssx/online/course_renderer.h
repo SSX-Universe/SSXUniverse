@@ -2,6 +2,7 @@
 
 #include "ssx/core/math.h"
 #include "ssx/online/course.h"
+#include "ssx/online/course_picture.h"
 #include "ssx/online/figure.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/online/style.h"
@@ -58,6 +59,9 @@ public:
 
   // How the course's things are, from now on. Until it is told, they are as the course has them.
   void SetThings(const ThingsNow& things) { things_ = things; }
+  // The course as its own game draws it, from now on; null for the course this renderer was given. Then only the riders
+  // and what they throw up are drawn here, over that game's picture.
+  void SetPicture(CoursePicture* picture) { coursePicture_ = picture; }
   // How far whom the camera follows is in a tunnel or the like, 0 to 1, where it doesn't snow.
   void SetInside(float inside) { inside_ = inside; }
   // How it snows where the eye is now.
@@ -116,6 +120,11 @@ private:
 
   rhi::Device& device_;
   rhi::ShaderHandle vertexShader_, fragmentShader_;
+  rhi::ShaderHandle shotVertexShader_, shotFragmentShader_;
+  rhi::PipelineHandle shotPipeline_;
+  rhi::SamplerHandle shotSampler_, shotDepthSampler_;
+  CoursePicture* coursePicture_ = nullptr;
+  bool shot_ = false;  // the game's picture is there this frame
   rhi::PipelineHandle worldPipelines_[4], skyPipelines_[4];  // by CourseBlend
   rhi::SamplerHandle samplers_[4];  // bit 0 clamps u, bit 1 v
   rhi::SamplerHandle lightSampler_;

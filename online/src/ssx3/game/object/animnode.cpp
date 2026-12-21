@@ -1,13 +1,12 @@
 // Copied from SSX 3 (the decomp's src/object/animnode.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "util/objectinterface.h"
 #include "outside.h"
 #include "object/animnode.h"
 #include "intersect/intersectinfo.h"
 #include "object/instancenode.h"
 #include "object/keyframeanim.h"
+#include "world/chunkresolve.h"
 #include "eamath.h"
 
 namespace ssx::online::ssx3::game {
@@ -55,7 +54,7 @@ void cAnimNode::makeAnimMats(const t4Matrix* root, t4Matrix* mats)
     const t4Matrix* top = root; // the top meshes' parent (a copy, which gives retail's stack slots)
     tModelRecord* model = Instance->m_pModel;
     float s = Instance->m_fScale;
-    tMeshHeirarchyRecord* mesh = (model->m_MeshHeirarchy);
+    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
     t4Vector scale;
     scale.x = s;
     scale.y = s;
@@ -103,7 +102,7 @@ void cAnimNode::cacheFrame()
 void cAnimNode::setAnimMeshCache()
 {
     tModelRecord* model = Instance->m_pModel;
-    tMeshHeirarchyRecord* mesh = (model->m_MeshHeirarchy);
+    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
     NumAnimMeshes = 0;
     int i;
     for (i = 0; i < model->m_iNumMeshes; i++, mesh++) {
@@ -120,7 +119,7 @@ void cAnimNode::setAnimMeshCache()
     tMeshVelocity*& meshVelocity = MeshVelocity;
     meshVelocity = new tMeshVelocity[model->m_iNumMeshes];
     int frame = 0;
-    mesh = (model->m_MeshHeirarchy);
+    mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
     for (i = 0; i < model->m_iNumMeshes; i++, mesh++) {
         if (mesh->m_MeshAnim.m_pAnim) {
             AnimFrames[frame++].setAnimRecord(mesh->m_MeshAnim.m_pAnim);
@@ -135,8 +134,8 @@ void cAnimNode::calcPosition(tInstanceRecord* instance, int mesh, t4Vector& posi
     if (instance == Instance) {
         position = offset = static_cast<const t4Vector&>(getAnimMat(mesh)->Rows.Offset);
     } else {
-        std::vector<t4Matrix> mats(Instance->m_pModel->m_iNumMeshes);
-        makeAnimMats(&instance->m_fmTransform, mats.data());
+        t4Matrix mats[24];
+        makeAnimMats(&instance->m_fmTransform, mats);
         position = offset = static_cast<const t4Vector&>(mats[mesh].Rows.Offset);
     }
 }
@@ -167,7 +166,7 @@ void cAnimNode::updateMeshVelocity()
         updateRootTransform();
     }
     tModelRecord* model = Instance->m_pModel;
-    tMeshHeirarchyRecord* mesh = (model->m_MeshHeirarchy);
+    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
     int frame = 0;
     for (int i = 0; i < model->m_iNumMeshes; i++, mesh++) {
         MeshVelocity[i].Vel = t4Vector::Zero;
@@ -180,8 +179,8 @@ void cAnimNode::updateMeshVelocity()
             t4Vector angles;
             animFrame->getDeriv(CacheTime, pos, rot);
             animFrame->getAngles(angles);
-            pos *= speed * SSXApp->getTimerHz();
-            rot *= speed * SSXApp->getTimerHz() * deg2rad(1.0f);
+            pos *= speed * cAppMan::getAppMan()->getTimerHz();
+            rot *= speed * cAppMan::getAppMan()->getTimerHz() * deg2rad(1.0f);
             t4Matrix deriv;
             deriv.makeAnimDerivMat(t3Vector(angles));
             rot = deriv * rot;

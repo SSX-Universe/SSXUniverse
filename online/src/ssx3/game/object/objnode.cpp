@@ -1,7 +1,5 @@
 // Copied from SSX 3 (the decomp's src/object/objnode.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "outside.h"
 #include "object/objnode.h"
 
@@ -12,12 +10,14 @@ int cTypeObjNode::ObjNodeCount[kNumObjNodeType] = { 0 };
 
 // This unit's .sdata string literals (global char arrays in retail; decompiled code refers to some by their D_
 // names, so they stay defined).
+char D_004A4020[] = "Buckets";
 
 cObjNode::cObjNode(const int id)
 {
     SSXApp->Buckets->add(this, id);
 }
 
+// Used when a node is rebuilt from a replay; the base node reads nothing.
 cObjNode::~cObjNode()
 {
     SSXApp->Buckets->remove(this);
@@ -55,7 +55,6 @@ cBucketMan::cBucketMan()
 {
     Buckets = 0;
     NumBuckets = 0;
-    Upcoming = 0;
 }
 
 void cBucketMan::init(int numBuckets)
@@ -142,9 +141,6 @@ void cBucketMan::mergeBucket(int bucket)
 // Unlinks a node from its bucket list; nodes that aren't linked are left alone.
 void cBucketMan::remove(cObjNode* node)
 {
-    if (node == Upcoming) { // ONLINE: it is gone before its turn
-        Upcoming = node->Next;
-    }
     if (node->Next != 0 && node->Prev != 0) {
         node->Prev->Next = node->Next;
         node->Next->Prev = node->Prev;
@@ -213,17 +209,24 @@ void cBucketMan::updateBucket(int bucket)
 {
     cObjNode* node = first(bucket);
     while (node) {
-        Upcoming = node->Next;
+        cObjNode* nextNode = next(node, bucket);
         node->update();
-        node = Upcoming == &Buckets[bucket].Tail ? 0 : Upcoming;
+        node = nextNode;
     }
-    Upcoming = 0;
+    first(bucket);
 }
 
 void cBucketMan::applyBucket(int bucket)
 {
     for (cObjNode* node = first(bucket); node; node = next(node, bucket)) {
         node->apply();
+    }
+}
+
+void cBucketMan::renderBucket(int bucket)
+{
+    for (cObjNode* node = first(bucket); node; node = next(node, bucket)) {
+        node->render();
     }
 }
 

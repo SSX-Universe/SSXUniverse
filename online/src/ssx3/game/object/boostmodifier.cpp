@@ -1,7 +1,5 @@
 // Copied from SSX 3 (the decomp's src/object/boostmodifier.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "object/physicsmodifier.h"
 #include "outside.h"
 #include "ai/being.h"
@@ -13,7 +11,7 @@ cBoostModifier::cBoostModifier(const tAddBoostData& data, tInstanceRecord* insta
 {
     Instance = instance;
     Type = static_cast<short>(data.Type);
-    BoostTime = static_cast<int>(data.BoostTime * SSXApp->getTimerHz());
+    BoostTime = static_cast<int>(data.BoostTime * cAppMan::getAppMan()->getTimerHz());
     Boost = t4Vector(data.BoostX, data.BoostY, data.BoostZ, 0.0f);
     MaxSpeed = data.MaxSpeed * 100.0f;
     Drag = data.Drag;
@@ -37,7 +35,7 @@ void cBoostModifier::update()
     boostStart();
     if (Type == 1 || Time <= 0) {
         for (int i = 0; i < cObjectInterface::getNumBeings(); i++) {
-            cRider* being = cObjectInterface::getBeing(i);
+            cBeing* being = cObjectInterface::getBeing(i);
             if (being->isIntersecting(Instance)) {
                 Active = true;
                 if (Drag < 0.0f) {
@@ -51,14 +49,14 @@ void cBoostModifier::update()
     boostEnd();
 }
 
-void cBoostModifier::applyDrag(cRider* being)
+void cBoostModifier::applyDrag(cBeing* being)
 {
     const t4Vector& boost = (being->getVelocity() * (Drag + 1.0f)) * cObjectInterface::getUpdateTime();
     being->applyBoost(boost);
 }
 
 // Pushes the being along the boost until its speed that way reaches the maximum.
-void cBoostModifier::applyBoost(cRider* being)
+void cBoostModifier::applyBoost(cBeing* being)
 {
     float excess = MaxSpeed - being->getVelocity() * Boost;
     if (excess > 0.0f) {

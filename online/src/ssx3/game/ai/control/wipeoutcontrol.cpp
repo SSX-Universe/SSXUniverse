@@ -11,6 +11,7 @@
 #include "ai/riderhandler.h"
 #include "ai/rideranim.h"
 #include "ai/ridermetrix.h"
+#include "wscript/wscriptman.h"
 #include "ai/computer.h"
 #include "path/pathsys.h"
 #include "confman/cmphysics.h"

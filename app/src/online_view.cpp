@@ -863,6 +863,8 @@ void OnlineView::DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 s
 void OnlineView::Prepare(rhi::CommandList& cl, const Rect& area, float dt) {
   if (paused_ && !party_) dt = 0.0f;
   time_ += dt;
+  // Where the riders' game draws the course itself, that is what is seen of it.
+  renderer_.SetPicture(riders_ ? riders_->Picture(device_) : nullptr);
   renderer_.Prepare(cl, View(), area, time_, dt);
 }
 void OnlineView::Draw(rhi::CommandList& cl, const Rect& area) { renderer_.Draw(cl, View(), area); }

@@ -29,6 +29,10 @@ public:
 
   // Whether a picture has been made yet, and its aspect (width / height as the game shows it).
   bool HasPicture() const;
+  // The last picture, and the depth its frame was drawn with (1 - the frame's own z, so 0 is near): for drawing more
+  // over it elsewhere.
+  rhi::TextureHandle PictureTexture() const;
+  rhi::TextureHandle DepthTexture() const;
 
   // Draws the last picture into the open backbuffer pass over (x, y, width, height) pixels, then sets the viewport
   // and scissor back to the whole backbuffer.

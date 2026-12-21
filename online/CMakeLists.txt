@@ -27,6 +27,7 @@ ssx_target_defaults(ssx_online)
 ssx_add_shaders(ssx_online NAME course SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course.hlsl")
 ssx_add_shaders(ssx_online NAME course_sprite SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course_sprite.hlsl")
 ssx_add_shaders(ssx_online NAME course_post SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course_post.hlsl")
+ssx_add_shaders(ssx_online NAME course_shot SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course_shot.hlsl")
 ssx_add_shaders(ssx_online NAME course_mark SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course_mark.hlsl")
 
 # The games. Each is a choice of equal standing: the engine above never names, includes or links one.

@@ -7,6 +7,7 @@
 #include "object/particlenode.h"
 #include "util/surfprop.h"
 #include "animation/animmodel.h"
+#include "confman/cmrender.h"
 
 namespace ssx::online::ssx3::game {
 

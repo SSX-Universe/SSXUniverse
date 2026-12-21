@@ -5,22 +5,30 @@
 #include "camera/camera.h"
 #include "camera/cameracontroller.h"
 #include "ai/airpredictor.h"
+#include "render/irradiance.h"
 #include "eamath.h"
 #include "animation/animmodel.h"
 #include "ai/rideranim.h"
 #include "animation/animsequencer.h"
 #include "ai/ridermetrix.h"
+#include "main/occlude.h"
 #include "ai/rider.h"
-#include "object/instancenode.h"
+#include "animation/mdfarchive.h"
 #include "path/pathsys.h"
+#include "intersect/bxnash.h"
+#include "ai/dangerman.h"
+#include "ai/focusbox.h"
 #include "ai/riderhandler.h"
 #include "intersect/overlaplist.h"
 #include "intersect/riderspheretree.h"
 #include "visualfx/boltonfxinterface.h"
 #include "visualfx/attachedemitterfx.h"
+#include "main/sectionman.h"
 #include "util/surfprop.h"
 #include "intersect/worldinttypes.h"
+#include "world/worldcache.h"
 #include "confman/cmai.h"
+#include "render/rendertoggles.h"
 
 namespace ssx::online::ssx3::game {
 
@@ -141,6 +149,7 @@ cRider::cRider()
     BoltOnFX = new cBoltOnFXInterface(this, Unknown88C);
     LineHint = new tIntHint;
     WallHint = new tIntHint;
+    FocusBox = 0;
     DangerLevel = 0;
     mPlayingNIS = false;
     mHasTriggeredSpeechEvents = false;
@@ -185,12 +194,22 @@ cRider::~cRider()
     delete TrackPathIntersect;
     delete AIPathIntersect;
     delete AirPredictor;
+    if (FocusBox) {
+        SSXApp->getGame()->getAI()->FocusMan->removebox(FocusBox);
+    }
+    delete FocusBox;
     delete RiderMetrix;
     delete OverlapList;
     delete WallHint;
     delete LineHint;
     delete BoltOnFX;
     delete Unknown88C;
+}
+
+void cRider::addFocusBox()
+{
+    FocusBox = new cFocusBox;
+    SSXApp->getGame()->getAI()->FocusMan->addbox(FocusBox);
 }
 
 void cRider::addRiderMetrix()
@@ -1088,6 +1107,13 @@ void cRider::updateLegIK()
     }
 }
 
+void cRider::updateFocus()
+{
+    if (FocusBox != 0) {
+        FocusBox->setPosition(Orientation.P);
+    }
+}
+
 void cRider::updateOverlapList()
 {
     OverlapList->geteverything(BoundBox);
@@ -1244,6 +1270,7 @@ void cRider::updateSplit10()
     if (!mPlayingNIS) {
         RiderMetrix->update();
     }
+    updateFocus();
 }
 
 // Looks up the BE section of the ground patch, updates the rider's render state at its surface position and
@@ -1251,7 +1278,7 @@ void cRider::updateSplit10()
 void cRider::updateSplit11()
 {
     if (PatchRID != tResourceID::Invalid()) {
-        SectionID = SSXApp->getGame()->getSectionMan()->getBESectionIDFromWorldSectionID(PatchRID.m_Section);
+        SectionID = SSXApp->getGame()->sectionOfWorld(PatchRID.m_Section); // ONLINE
     }
     cRenderStateMan::update(static_cast<eRenderStateQueryId>(getAIIndex()), SurfacePos.x, SurfacePos.y, -99999.0f);
     static_cast<cPlayerLights*>(RiderHandler)->Clear();

@@ -5,7 +5,7 @@
 #include "common.h"
 #include "intersect/intersectinfo.h"
 #include "object/instancenode.h"
-#include "outside.h"
+#include "world/worldcache.h"
 
 namespace ssx::online::ssx3::game {
 

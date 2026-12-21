@@ -46,6 +46,12 @@ public:
     void ClearSphereMask() { sphMask = 0xFFFFFFFF; }
     // True when the two trees touch; fills the contact vector and position (PSP signature).
     bool IsRiderCollision(const cRiderSphereTree& other, t4Vector& direction, t4Vector& position);
+    // Triangle and box tests against the active spheres; fill the overlap vector and contact position (PSP names).
+    bool IsTriCollision(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& n, t4Vector& overlap,
+                        t4Vector& ipos);
+    bool Is2SidedTriCollision(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& n,
+                              t4Vector& overlap, t4Vector& ipos);
+    bool IsBoxCollision(const t3Vector& bMin, const t3Vector& bMax, t4Vector& overlap, t4Vector& ipos);
 
     /* 0x000 */ const tPose* bonePoses;
     /* 0x010 */ t4Vector boundCen;

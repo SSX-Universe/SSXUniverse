@@ -10,6 +10,8 @@
 
 namespace ssx::online::ssx3::game {
 
+class cBxReplayFrame;
+
 // Names, bases and layout from the PSP build. Size 0x40.
 class cPositionModifierState {
 public:

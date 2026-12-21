@@ -4,13 +4,13 @@
 
 #include "common.h"
 #include "object/instancenode.h"
-#include "outside.h"
+#include "wscript/wscriptman.h"
 #include "object/modifierblock.h"
 
 namespace ssx::online::ssx3::game {
 
 struct tModifierBlock;
-class cMoveNode;
+struct tMaterialBlockRecord;
 
 // A script's particle effect (AddParticleFunc and, as tMakeParticleData, MakeParticleFunc; PSP layout). Size 0xE0.
 // It starts with the fields of tParticleData.
@@ -176,15 +176,20 @@ struct tAddDebounceData {
 // A moving object in the world. Only the members used by decompiled code are declared (PS2 offsets; the PSP
 // build has ModifierBlock at 0x18). Virtual order from the retail vtable (0x00491028, 51 slots): slots 47-51
 // are its new virtuals (slot 48 is setupOverlapSystem by symbol; the others follow the PSP declaration order).
+class cUVScrollModifier;
+class cTexFlipModifier;
 class cPhysicsModifier;
 class cEffectModifier;
 class cTransformModifier;
 class cWorldIntersectType;
 struct tIntersectInfo;
 class cRailModifier;
+struct tAddUVScrollData;
+struct tAddTexFlipData;
 struct tAddBoostData;
 struct tAddHaloData;
 struct tAddRailData;
+struct tAddMultiSplineData;
 struct tAddRollerData;
 struct tAddSplineData;
 struct tParticleData;
@@ -200,24 +205,36 @@ public:
     void addDynamicParticle(tParticleData* data, int mesh, const t4Vector& offset);
     void addMagnet(const t4Matrix& transform, float radius, float strength);
     void addParent(tInstanceRecord* parent, int mesh, const t4Vector& offset);
+    void addUVScroll(const tAddUVScrollData& data);
+    void addTexFlip(const tAddTexFlipData& data);
     void addBoost(const tAddBoostData& data);
     void addHalo(const tAddHaloData& data);
     void addRailModifier(cRailModifier* modifier);
     void addRail(const tAddRailData& data);
+    void addAvaSpline(tInstanceRecord* instance); // the argument is unused
     void addRoller(const tAddRollerData& data, const tIntersectInfo* intersect, const tCollideInfo* collide);
     void transferFromOld(cInstanceNode* oldNode);
     void addPosition(const t4Matrix& transform);
-    void onCollide(const tCollideInfo* collide, const tIntersectInfo* intersect, cRider* being);
+    void onCollide(const tCollideInfo* collide, const tIntersectInfo* intersect, cBeing* being);
+    virtual int incFocusCount(tInstanceRecord* instance);
+    virtual int decFocusCount(tInstanceRecord* instance);
     void addFade(const tAddFadeData& data);
     void addDebounce(const tAddDebounceData& data);
     void addModifierBlock();
     void preUpdateModifierBlock();
     bool hasIntersect() const;
+    virtual void renderModel(const t4Matrix* animMats, int flags);
     // The modifier block's texture matrix and material block (PSP names).
+    bool hasTextureMat() const;
+    const t4Matrix* getTextureMat(t4Matrix& mat) const;
+    bool hasMaterialBlock() const;
+    const tMaterialBlockRecord* getMaterialBlock() const;
     cTransformModifier* getTransformModifier() const;
     int getParentMesh() const;
     // PSP names: forwarders to the modifier block.
     void remTransformModifier();
+    void remUVScrollModifier();
+    void remTexFlipModifier();
     void remPhysicsModifier();
     void remHaloModifier();
     void remEffectModifier();
@@ -225,9 +242,14 @@ public:
     int intersect(cWorldIntersectType& type, tIntersectInfo* info, int mesh, int flags);
     void transferEffectModifier(cMoveNode* node);
     bool shouldRebound();
+    bool hasFocusCount() const;
+    int getFocusCount() const;
     void postUpdateModifierBlock();
     void updateIntersectInfo(tIntersectInfo& info);
     void setDebounce(float time);
+    void addSpline(const tAddMultiSplineData& data);
+    void addUVScrollModifier(cUVScrollModifier* modifier);
+    void addTexFlipModifier(cTexFlipModifier* modifier);
     void addPhysicsModifier(cPhysicsModifier* modifier);
     void addEffectModifier(cEffectModifier* modifier);
     void addTransformModifier(cTransformModifier* modifier);
@@ -238,7 +260,7 @@ public:
     virtual const t4Matrix* getInstAnimMats(tInstanceRecord* instance);
     virtual void signal(int signal, float value);
     virtual void update();
-    virtual bool pose(t4Matrix* mats, float& fade);
+    virtual void render();
     virtual bool hasBoundBox();
     virtual const tBoundBox* getBoundBox() const;
     virtual void updateAnimState();
@@ -305,10 +327,45 @@ inline cTransformModifier* cMoveNode::getTransformModifier() const
     return 0;
 }
 
+inline bool cMoveNode::hasTextureMat() const
+{
+    return ModifierBlock && ModifierBlock->UVScroll;
+}
+
+inline bool cMoveNode::hasMaterialBlock() const
+{
+    return ModifierBlock && ModifierBlock->TexFlip;
+}
+
+inline const tMaterialBlockRecord* cMoveNode::getMaterialBlock() const
+{
+    return hasMaterialBlock() ? ModifierBlock->getMaterialBlock()
+                              : ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
+}
+
+inline const t4Matrix* cMoveNode::getTextureMat(t4Matrix& mat) const
+{
+    return hasTextureMat() ? ModifierBlock->getTextureMat(mat) : 0;
+}
+
 inline void cMoveNode::remTransformModifier()
 {
     if (ModifierBlock) {
         ModifierBlock->remTransformModifier();
+    }
+}
+
+inline void cMoveNode::remUVScrollModifier()
+{
+    if (ModifierBlock) {
+        ModifierBlock->remUVScrollModifier();
+    }
+}
+
+inline void cMoveNode::remTexFlipModifier()
+{
+    if (ModifierBlock) {
+        ModifierBlock->remTexFlipModifier();
     }
 }
 

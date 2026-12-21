@@ -1,6 +1,59 @@
 # Code copied from SSX 3 with as few changes as it takes to run here (README.md): it keeps the game's own style, so it
 # is built without this project's stricter warnings.
 add_library(ssx_online_ssx3_game STATIC
+  object/animcombo.cpp
+  ai/dangerman.cpp
+  ai/focusbox.cpp
+  object/animdelta.cpp
+  object/conveyornode.cpp
+  object/counternode.cpp
+  object/crowdman3d.cpp
+  object/fencenode.cpp
+  object/flagnode.cpp
+  object/flexbridgenode.cpp
+  object/floatingnode.cpp
+  object/railmannode.cpp
+  object/skybox.cpp
+  object/spring.cpp
+  object/texflipmodifier.cpp
+  object/uvscrollmodifier.cpp
+  intersect/aifwddiff.cpp
+  intersect/intersect.cpp
+  intersect/intersect_init.cpp
+  intersect/intersect_tail.cpp
+  intersect/worldinttypes.cpp
+  intersect/worldsphere.cpp
+  intersect/worldsphtree.cpp
+  intersect/bxtree.cpp
+  intersect/runpacki.cpp
+  intersect/treedef.cpp
+  render/vu0patch.cpp
+  object/flexrailnode.cpp
+  wscript/wscriptman.cpp
+  wscript/wscriptman_init.cpp
+  wscript/wscriptprocess.cpp
+  wscript/wscripttask.cpp
+  wscript/wscriptmission.cpp
+  luno/lunovm.cpp
+  luno/lunovar.cpp
+  luno/lunotable.cpp
+  luno/lunofunc.cpp
+  core/arena.cpp
+  ps2/ref32.cpp
+  intersect/nash.cpp
+  intersect/tree.cpp
+  main/occlude.cpp
+  main/sectionman.cpp
+  world/chunkresolve.cpp
+  world/ps2chunkresolve.cpp
+  world/streamman.cpp
+  world/world.cpp
+  world/worldcache.cpp
+  world/worldinterface.cpp
+  world/worldview.cpp
+  world/wscriptcache.cpp
+  bx/bxstring.cpp
+  be/besections.cpp
   ai/aigroup.cpp
   ai/airpredictor.cpp
   ai/cmpturn.cpp
@@ -45,6 +98,43 @@ add_library(ssx_online_ssx3_game STATIC
   bx/bxutil.cpp
   bx/cubicspline.cpp
   bx/hashname.cpp
+  elsewhere.cpp
+  render/tube.cpp
+  visualfx/avalanche.cpp
+  inline/aifwddiff_340970.cpp
+  inline/wscriptcache_3ADC50.cpp
+  inline/dangerman_1441A0.cpp
+  inline/nash_328360.cpp
+  inline/focusbox_144368.cpp
+  render/graphicsman.cpp
+  render/bxps2tex.cpp
+  render/screentint.cpp
+  visualfx/fxloader.cpp
+  visualfx/visualeffectsman.cpp
+  shape/cmn/locatshp.cpp
+  shape/cmn/shplongname.cpp
+  shape/cmn/shpsubs.cpp
+  render/ps2glow.cpp
+  render/ps2screentint.cpp
+  render/bxps2ds.cpp
+  render/bxps2deferman.cpp
+  inline/ps2graphicsman_3950C0.cpp
+  inline/ps2defermanager_394D50.cpp
+  inline/flagnode_394B68.cpp
+  port/graphics_char.cpp
+  port/graphics_particles.cpp
+  render/renderToggles.cpp
+  render/irradiance.cpp
+  render/ps2bezierman.cpp
+  render/beziercache.cpp
+  render/bezierman.cpp
+  main/gamerender.cpp
+  port/graphics_man.cpp
+  port/graphics_record.cpp
+  port/graphics_model.cpp
+  port/graphics_patch.cpp
+  port/graphics_texdecode.cpp
+  port/graphics_3d.cpp
   bx/math3d.cpp
   camera/camera.cpp
   camera/cameraalgolist.cpp
@@ -132,6 +222,9 @@ add_library(ssx_online_ssx3_game STATIC
   outside.cpp
   tables.cpp
 )
+target_link_libraries(ssx_online_ssx3_game PRIVATE ssx_core ssx_platform)
+# The port's frame of draws (SsxGfxFrame), which the engine's player draws.
+target_include_directories(ssx_online_ssx3_game PRIVATE ${CMAKE_SOURCE_DIR}/host/include)
 target_include_directories(ssx_online_ssx3_game SYSTEM INTERFACE .)
 target_include_directories(ssx_online_ssx3_game PRIVATE .)
 target_compile_features(ssx_online_ssx3_game PUBLIC cxx_std_20)

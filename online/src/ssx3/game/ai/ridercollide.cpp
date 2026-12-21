@@ -11,6 +11,7 @@
 #include "bx/bxutil.h"
 #include "outside.h"
 #include "intersect/worldrider.h"
+#include "world/chunkresolve.h"
 #include "ai/airpredictor.h"
 #include "intersect/worldinttypes.h"
 #include "intersect/overlaplist.h"

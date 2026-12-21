@@ -78,6 +78,35 @@ struct tParticleEmitter {
     /* 0x140 */ t4Vector LowerUV;
 };
 
+// An emitter whose particles are computed in one go. The PS2 bools are 4 bytes, so m_initialized takes up
+// 0xC..0x10 and the vtable pointer follows the members at 0x18C. Size 0x190.
+class cStaticEmitter {
+public:
+    cStaticEmitter();
+    void update(float elapsed);
+    virtual ~cStaticEmitter();
+    void setupEmitter(const t4Matrix& transform, const tParticleData* data);
+    // 0 stops the emitter without changing its duration.
+    void setTime(float duration);
+    void render();
+    // Draws with the bounding box and position replaced.
+    void render(const tBoundBox& box, const t4Vector& position);
+    const tBoundBox& getBoundBox() const { return BoundBox; }
+    const t4Vector& getPosition() const { return Emitter.Position; }
+    void setPosition(const t4Vector& position) { Emitter.Position = position; }
+
+    /* 0x000 */ float Duration;
+    /* 0x004 */ int TextureId;
+    /* 0x008 */ int BlendMode;
+    /* 0x00C */ bool m_initialized;
+    /* 0x010 */ tParticleEmitter Emitter;
+    /* 0x160 */ tBoundBox BoundBox;
+    /* 0x180 */ int mNumFlipTextures;
+    /* 0x184 */ float mCurrentFlipTexture;
+    /* 0x188 */ float mFlipTextureRate;
+    // vtable pointer at 0x18C
+};
+
 // Base of the particle emitters whose particles are simulated each frame. Same offsets as the PSP build up
 // to m_initialized; the PS2 bools are 4 bytes, so m_numSubEmitters is at 0x178 (PSP 0x174), and the vtable
 // pointer lands at 0x1F8. Only the members used by decompiled code are declared.

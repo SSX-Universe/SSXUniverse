@@ -6,6 +6,7 @@
 #include "confman/cmfe.h"
 #include "eamath.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 

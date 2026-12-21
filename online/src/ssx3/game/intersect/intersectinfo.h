@@ -4,8 +4,7 @@
 
 #include "common.h"
 #include "vector.h"
-#include "outside.h"
-#include "util/surfprop.h"
+#include "world/worldcache.h"
 
 namespace ssx::online::ssx3::game {
 

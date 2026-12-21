@@ -1,9 +1,13 @@
 // The drawing that the race display's and the overlays' copies ask for, by the game's names. This file is ours, like
-// ../outside.h: what is drawn ends up in cGraphicsMan's list, which ../../hud.cpp hands on.
+// ../outside.h: what is drawn ends up in cHudGraphics's list, which ../../hud.cpp hands on.
+// TODO(drawing): the copies name the game's cGraphicsMan and sDrawState (render/graphicsman.h), which the world's
+// copies have as they are; until the game's own drawing is copied, the HUD's are these, under names of their own so
+// that the two never meet.
 #ifndef FE_HUDGRAPHICS_H
 #define FE_HUDGRAPHICS_H
 
 #include "outside.h"
+#include "bx/bxvertex.h"
 
 #include <string.h>
 
@@ -43,19 +47,6 @@ static inline unsigned short* strcpy(unsigned short* dest, const char* source)
 }
 
 // (util/menu.h)
-struct tRect {
-    tRect() {}
-    tRect(float x, float y, float w, float h) : X(x), Y(y), W(w), H(h) {}
-    float X, Y, W, H;
-};
-
-// (bx/bxvertex.h)
-struct tBxVertex {
-    float u, v, one, pad;
-    unsigned int r, g, b, a;
-    t4Vector p;
-};
-
 // A picture: a part of a sheet (ui/uiengine.h).
 class cTextureElement {
 public:
@@ -68,7 +59,7 @@ public:
 };
 
 // Of the drawing only the layer and the picture matter here: the engine draws everything as the HUD wants it.
-struct sDrawState {
+struct sHudDrawState {
     int getDrawLayer() const { return Layer; }
     void setDrawLayer(int layer) { Layer = layer; }
     void depthTestMode(int) {}
@@ -79,9 +70,9 @@ struct sDrawState {
         int m_texid[1] = { -1 };
     } m_textureState;
     int Layer = 0;
-    static const sDrawState s_defaultDrawState;
+    static const sHudDrawState s_defaultDrawState;
 };
-inline const sDrawState sDrawState::s_defaultDrawState;
+inline const sHudDrawState sHudDrawState::s_defaultDrawState;
 
 struct tHUDQuad {
     enum tShape { kRect, kTriangle, kLine };
@@ -97,11 +88,11 @@ struct tHUDQuad {
     tARGB Colours[3] = {};
 };
 
-class cGraphicsMan {
+class cHudGraphics {
 public:
     static constexpr int kNothing = -2; // a texture that isn't there: nothing is drawn
 
-    sDrawState* CurrentDrawState() { return m_pCurrentDrawState; }
+    sHudDrawState* CurrentDrawState() { return m_pCurrentDrawState; }
     void PushDrawState() { Kept.push_back(State); }
     void PopDrawState()
     {
@@ -135,13 +126,16 @@ public:
                            float rotation, int count);
     void Add(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, const tARGB& colour);
 
-    sDrawState State;
-    sDrawState* const m_pCurrentDrawState = &State;
-    std::vector<sDrawState> Kept;
+    sHudDrawState State;
+    sHudDrawState* const m_pCurrentDrawState = &State;
+    std::vector<sHudDrawState> Kept;
     float Shift = 0.0f;
     std::vector<tHUDQuad> Quads;
 };
 
 } // namespace ssx::online::ssx3::game
+
+#define cGraphicsMan cHudGraphics
+#define sDrawState sHudDrawState
 
 #endif // FE_HUDGRAPHICS_H

@@ -4,8 +4,12 @@
 #include "ai/riderhandler.h"
 #include "outside.h"
 #include "intersect/worldinttypes.h"
+#include "world/worldcache.h"
 #include "ai/airpredictor.h"
 #include "ai/ridermetrix.h"
+#include "ai/focusbox.h"
+#include "world/world.h"
+#include "render/rendertoggles.h"
 
 namespace ssx::online::ssx3::game {
 

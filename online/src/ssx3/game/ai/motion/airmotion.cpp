@@ -17,8 +17,10 @@
 #include "object/instancenode.h"
 #include "util/surfprop.h"
 #include "eamath.h"
+#include "world/worldcache.h"
 #include "animation/animsequencer.h"
 #include "bx/bxutil.h"
+#include "wscript/wscriptman.h"
 
 namespace ssx::online::ssx3::game {
 

@@ -13,9 +13,11 @@
 #include "ai/rideranim.h"
 #include "vector.h"
 #include "eamath.h"
+#include "render/irradiance.h"
 #include "animation/animmodel.h"
 #include "intersect/overlaplist.h"
 #include "intersect/intersectinfo.h"
+#include "wscript/wscriptman.h"
 
 namespace ssx::online::ssx3::game {
 
@@ -512,6 +514,8 @@ public:
     void loadRider(cAnimModel* model); // ONLINE: the model is given
     void updateOverlapList();
     void updateSplit5();
+    void updateFocus();
+    void addFocusBox();
     void setAIIndex(int index) { AIIndex = index; }
     void setViewIndex(int index) { ViewIndex = index; }
     void addRiderMetrix();
@@ -562,6 +566,7 @@ public:
     int GetWipeoutTumbleHandle() { return mWipeoutTumbleHandle; }
     void SetWipeoutTumbleHandle(int handle) { mWipeoutTumbleHandle = handle; }
     int GetRiderLOD() { return mRiderLOD; } // descriptive
+    cFocusBox* getFocusBox() { return FocusBox; }
     float getVertAngle() { return VertAngle; } // descriptive
     bool IsInNIS() { return mPlayingNIS; }
     bool IsRiderOnScreen() { return mIsRiderOnScreen; } // descriptive
@@ -655,6 +660,7 @@ public:
     /* 0x780 */ cAnimModel* AnimModel;
     /* 0x784 */ cRiderAnim* RiderAnim; // PSP 0x1394
     /* 0x788 */ cAirPredictor* AirPredictor;
+    /* 0x78C */ cFocusBox* FocusBox; // PSP 0x139C
     /* 0x790 */ cRiderMetrix* RiderMetrix; // PSP 0x13A0
     /* 0x7B4 */ char Unknown7B4[0xC];
     /* 0x860 */ cOverlapList* OverlapList;

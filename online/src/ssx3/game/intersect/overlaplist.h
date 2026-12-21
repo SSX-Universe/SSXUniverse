@@ -29,12 +29,20 @@ public:
         numpatches = 0xFFFFFFFF;
         numtyped = 0xFFFFFFFF;
     }
-    void geteverything(const tBoundBox& box) {} // ONLINE: nothing is kept
+    void geteverything(const tBoundBox& box);
     // Intersects the terrain (patches and instances) in the test's box (PSP name and signature).
     float terrainIntersect(cWorldIntersectType& test, tIntersectInfo& info, tIntHint* hint);
+    // Collect what is in the box into instances[] (up to 64), typed[] (up to 512), or instances[] and patches[]
+    // (PSP names: the PSP class lists them in this order, and the query templates each one inlines are
+    // instantiated for the matching callback).
+    void getinstances(const tBoundBox& box);
+    void gettyped(const tBoundBox& box);
+    void getpatchesandinstances(const tBoundBox& box);
     // Intersects the splines near a point: queries a box of the radius around it (PSP name and signature).
     int splineIntersect(const t4Vector& point, tIntersectInfo* info, unsigned int flags, float radius);
+    unsigned int getNumTyped() { return numtyped; }
     unsigned int getdeletecount() { return deletecount; } // PSP name
+    cTypedSpaceNode* getTyped(int index) { return typed[index]; }
 
     // Layout from the PSP debug info. Size 0xA14.
     /* 0x000 */ cBXNash* nash;

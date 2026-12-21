@@ -1,10 +1,13 @@
 // Copied from SSX 3 (the decomp's src/ai/airpredictor.cpp).
 #include "common.h"
+#include "util/surfprop.h"
 #include "ai/airpredictor.h"
 #include "eamath.h"
-#include "outside.h"
+#include "intersect/bxnash.h"
 #include "intersect/intersectinfo.h"
 #include "intersect/worldinttypes.h"
+#include "outside.h"
+#include "world/worldcache.h"
 
 namespace ssx::online::ssx3::game {
 

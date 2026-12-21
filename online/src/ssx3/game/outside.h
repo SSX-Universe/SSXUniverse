@@ -5,9 +5,14 @@
 #define OUTSIDE_H
 
 #include "common.h"
+#include "render/rendertoggles.h"
+#include "render/irradiance.h"
+#include "render/screentint.h"
 #include "ai/riderstates.h"
 #include "bx/bxutil.h"
 #include "vector.h"
+#include "argb.h"
+#include "core/arena.h"
 
 #include <vector>
 
@@ -23,58 +28,17 @@ struct tIntersectInfo;
 struct tRiderStats;
 struct tTrickNameDef;
 
-#define PORT_MAX_RIDERS 16 // a party and its computer riders
 
 inline void MEM_fill(void* dest, unsigned int value, int count) { memset(dest, static_cast<int>(value & 0xFF), count); }
 inline void MEM_copy(void* dest, const void* source, int count) { memcpy(dest, source, count); }
 
-// A colour, alpha first (argb.h).
-struct tARGB {
-    tARGB() {}
-    tARGB(float a, float r, float g, float b) : A(a), R(r), G(g), B(b) {}
-    float A, R, G, B;
-};
-// Channel-wise scale and sum (argb.h).
-inline tARGB operator*(const tARGB& colour, float scale) { return tARGB(colour.A * scale, colour.R * scale, colour.G * scale, colour.B * scale); }
-inline tARGB operator+(const tARGB& a, const tARGB& b) { return tARGB(a.A + b.A, a.R + b.R, a.G + b.G, a.B + b.B); }
 
 // ---- The world (wscript/wscriptman.h, world/worldcache.h, world/chunkresolve.h)
 
-// An instance or patch reference.
-struct _tResourceID {
-    union {
-        unsigned int m_ID;
-        struct {
-            unsigned int m_Section : 8;
-            unsigned int m_Index : 24;
-        };
-    };
-};
 
-struct tResourceID : _tResourceID {
-    tResourceID() {}
-    tResourceID(unsigned int id) { m_ID = id; }
-    tResourceID(unsigned int section, unsigned int index) { m_Section = section; m_Index = index; }
-    static tResourceID Invalid() { return tResourceID(0xFFFFFFFF); }
-    bool operator==(const tResourceID& other) const { return m_ID == other.m_ID; }
-    bool operator!=(const tResourceID& other) const { return m_ID != other.m_ID; }
-};
-
-struct tInvalidResourceID : tResourceID {
-    tInvalidResourceID() { m_ID = 0xFFFFFFFF; }
-    tInvalidResourceID& operator=(const tResourceID& id)
-    {
-        m_ID = id.m_ID;
-        return *this;
-    }
-};
-
-// A patch of the ground, only for what it is like.
-struct tPatchRecord {
-    short m_sSurfaceType;
-    short m_sSurfaceFlags;
-    tResourceID m_RID;
-};
+struct tPatchRecord; // world/worldcache.h
+class cSectionMan;  // main/sectionman.h
+class cWorld;       // world/world.h
 
 // Things, their models and paths are in object/worldrecords.h and object/spline3d.h.
 class cBucketMan;
@@ -85,39 +49,20 @@ class cWorld;
 struct tInstanceRecord;
 struct tSplineRecord;
 
-// The course (intersect/intersect.h). Answered by the online engine's Ground (../stage.cpp).
-struct tIntHint;
-class cBXNash {
-public:
-    virtual ~cBXNash() {}
-    // All that the shape meets: what is ridden on, and what is bumped into.
-    virtual int terrainIntersect(cWorldIntersectType& test, tIntersectInfo* info, int max, tIntHint* hint) = 0;
-    virtual int staticObjectIntersect(cWorldIntersectType& test, tIntersectInfo* info, int max, bool includeridable) = 0;
-    // The place on a spline nearest to the point; 0 if there is none within the radius.
-    virtual int splineIntersect(const t4Vector& point, tIntersectInfo* info, unsigned int flags, float radius) = 0;
-    // The wind there: km/h, degrees, and the part of a change to it that is made in a tick. False if there is none.
-    // A rail that goes along with a thing, from now on and no longer, and one of the course's own off or on.
-    virtual void addrail(cRailModifier* rail) = 0;
-    virtual void remrail(cRailModifier* rail) = 0;
-    virtual void enablespline(tResourceID id, bool enable) = 0;
-    // What of a body is in a box that stands straight.
-    virtual int boxIntersect(cWorldIntersectType& test, const tBoundBox& box, tIntersectInfo* info, int max) = 0;
-    virtual bool wind(float x, float y, float& speed, float& rotation, float& part) = 0;
-    // The hit nearest to what the shape wants (defined in intersect/overlaplist.cpp).
-    float terrainIntersect(cWorldIntersectType& test, tIntersectInfo& info, tIntHint* hint);
-    float staticObjectIntersect(cWorldIntersectType& test, tIntersectInfo& info, bool includeridable);
-    unsigned int getdeletecount() const { return 0; }
-};
+class cBXNash;
+// ONLINE: the wind at a place on the course (km/h, degrees, and the part of a change to it made in a tick), until the
+// game's world painter is copied (../stage.cpp). False where there is none.
+bool onlineWind(float x, float y, float& speed, float& rotation, float& part);
 
 // ---- What the game keeps of players and events (be/)
 
 enum eBE_Interface {
-    kInt_Newrace = 0, kInt_Newplayer = 1, kInt_Character = 2, kInt_Stat = 3, kInt_BAGT = 6, kInt_Mission = 10, kInt_Economy = 11, kInt_Reward = 13,
+    kInt_Newrace = 0, kInt_Newplayer = 1, kInt_Character = 2, kInt_Stat = 3, kInt_BAGT = 6, kInt_Network = 7, kInt_Mission = 10, kInt_Economy = 11, kInt_Reward = 13,
 };
 enum eBELocationID {
     kLOCATION_ARA1, kLOCATION_BRA2, kLOCATION_CRA3, kLOCATION_DRA4, kLOCATION_ERA5, kLOCATION_ASS1, kLOCATION_DSS2, kLOCATION_ESS3, kLOCATION_ABA1,
     kLOCATION_CBA2, kLOCATION_EBA3, kLOCATION_BHP1, kLOCATION_CHP2, kLOCATION_EHP3, kLOCATION_ABC1, kLOCATION_DBC2, kLOCATION_EBC3,
-    kLOCATION_HUB_A, kLOCATION_HUB_B, kLOCATION_HUB_C, kLOCATION_HUB_D, kLOCATION_HUB_E,
+    kLOCATION_HUB_A, kLOCATION_HUB_B, kLOCATION_HUB_C, kLOCATION_HUB_D, kLOCATION_HUB_E, kLOCATION_DEBUG, kMAX_LOCATIONS,
 };
 enum eBEPeakID { kPEAK_1 = 0, kPEAK_2 = 1, kPEAK_3 = 2 };
 enum eBEGamePath { kGAMEPATH_WORLDCIRCUIT = 0, kGAMEPATH_SINGLEEVENT = 1, kGAMEPATH_MULTIPLAYER = 2 };
@@ -125,7 +70,79 @@ enum eBEGameMode {
     kGAMEMODE_RACE = 0, kGAMEMODE_SLOPESTYLE, kGAMEMODE_BIGAIR, kGAMEMODE_HALFPIPE, kGAMEMODE_FREERIDE, kGAMEMODE_TIMECHALLENGE, kGAMEMODE_PNTSCHALLENGE, kGAMEMODE_NUM,
 };
 enum eBEGameEvent { kGAMEEVENT_RACE = 0, kGAMEEVENT_SLOPESTYLE = 1, kGAMEEVENT_SUPERPIPE = 2, kGAMEEVENT_BIGAIR = 3, kGAMEEVENT_RIVALTIME = 4, kGAMEEVENT_RIVALPOINTS = 5, kGAMEEVENT_TIME_PEAK1 = 6, kGAMEEVENT_POINTS_PEAK1 = 9, kGAMEEVENT_NUM = 14 };
-enum eBESectionID { kSECTION_SKY_F = 49 };
+enum eBESectionType {
+    kSECTIONTYPE_COURSE = 0, kSECTIONTYPE_HUB = 1, kSECTIONTYPE_SPOKE = 2, kSECTIONTYPE_TRANSPORT = 3, kSECTIONTYPE_SKY = 4, kSECTIONTYPE_NUM = 5,
+};
+// World sections (be/belibrary.h).
+enum eBESectionID {
+    kSECTION_ARA1 = 0,
+    kSECTION_BRA2 = 1,
+    kSECTION_CRA3 = 2,
+    kSECTION_DRA4 = 3,
+    kSECTION_ERA5 = 4,
+    kSECTION_ASS1 = 5,
+    kSECTION_DSS2 = 6,
+    kSECTION_ESS3 = 7,
+    kSECTION_ABA1 = 8,
+    kSECTION_CBA2 = 9,
+    kSECTION_EBA3 = 10,
+    kSECTION_BHP1 = 11,
+    kSECTION_CHP2 = 12,
+    kSECTION_EHP3 = 13,
+    kSECTION_ABC1 = 14,
+    kSECTION_DBC2 = 15,
+    kSECTION_EBC3 = 16,
+    kSECTION_HUB_A = 17,
+    kSECTION_HUB_B = 18,
+    kSECTION_HUB_C = 19,
+    kSECTION_HUB_D = 20,
+    kSECTION_HUB_E = 21,
+    kSECTION_EBC3_E = 22,
+    kSECTION_E_ERA5 = 23,
+    kSECTION_E_ESS3 = 24,
+    kSECTION_E_EHP3 = 25,
+    kSECTION_E_EBA3 = 26,
+    kSECTION_ERA5_C = 27,
+    kSECTION_C_CRA3 = 28,
+    kSECTION_C_CHP2 = 29,
+    kSECTION_C_CBA2 = 30,
+    kSECTION_CRA3_D = 31,
+    kSECTION_DBC2_D = 32,
+    kSECTION_D_DRA4 = 33,
+    kSECTION_D_DSS2 = 34,
+    kSECTION_DRA4_A = 35,
+    kSECTION_ABC1_A = 36,
+    kSECTION_A_ARA1 = 37,
+    kSECTION_A_ASS1 = 38,
+    kSECTION_A_ABA1 = 39,
+    kSECTION_ARA1_B = 40,
+    kSECTION_B_BRA2 = 41,
+    kSECTION_B_BHP1 = 42,
+    kSECTION_TRANSPORT = 43,
+    kSECTION_SKY_A = 44,
+    kSECTION_SKY_B = 45,
+    kSECTION_SKY_C = 46,
+    kSECTION_SKY_D = 47,
+    kSECTION_SKY_E = 48,
+    kSECTION_SKY_F = 49,
+    kSECTION_SKY_G = 50,
+    kSECTION_SKY_H = 51,
+    kSECTION_SKY_I = 52,
+    kSECTION_SKY_J = 53,
+    kSECTION_SKY_K = 54,
+    kSECTION_SKY_L = 55,
+    kSECTION_SKY_M = 56,
+    kSECTION_SKY_N = 57,
+    kSECTION_SKY_O = 58,
+    kSECTION_DEBUG = 59,
+    kMAX_SECTIONS = 60,
+};
+// One world section (be/belibrary.h). Size 0x18.
+struct tBESectionDB {
+    /* 0x00 */ int sectionID; // eBESectionID
+    /* 0x04 */ char fileName[16];
+    /* 0x14 */ eBESectionType type;
+};
 enum { kAGG_NONE = 0, kAGG_MILD = 1, kAGG_MOD = 2, kAGG_HARD = 3, kAGG_CHASE = 4, kAGG_NUMLEVELS = 5 }; // eBEAggLevel
 enum { kAGG_FRIEND = 0, kAGG_NEUTRAL = 1, kAGG_RIVAL = 2, kAGG_ENEMY = 3 };                           // eBEAggState
 struct tBERelationDB { // how one rider feels about another
@@ -139,8 +156,21 @@ public:
     virtual ~cBEInterface() {}
 };
 
+// A medal (be/be.h).
+enum eBEMedalID { kMEDAL_NONE = -1, kMEDAL_PLATINUM = 0, kMEDAL_GOLD = 1, kMEDAL_SILVER = 2, kMEDAL_BRONZE = 3, kMEDAL_NUM = 4 };
+
+enum eBELocationType { kLOCATIONTYPE_COURSE = 0, kLOCATIONTYPE_HUB = 1, kLOCATIONTYPE_NUM = 2 };
+// One location (course or hub; be/belibrary.h). Size 0x64.
 struct tBELocationDB {
-    eBELocationID locationID;
+    /* 0x00 */ eBELocationID locationID;
+    /* 0x04 */ char locationName[32];
+    /* 0x24 */ char shortName[16];
+    /* 0x34 */ char fileName[16];
+    /* 0x44 */ char bigfileName[16];
+    /* 0x54 */ eBEPeakID segmentID;
+    /* 0x58 */ eBELocationType type;
+    /* 0x5C */ int scriptID;
+    /* 0x60 */ int difficulty; // eLocationDifficulty
 };
 
 // What is played: set by the stage, and by the race display from what the rider's style tells it.
@@ -156,6 +186,9 @@ public:
     const tBELocationDB* getLocation() const;
     eBELocationID getLocationID() const { return getLocation()->locationID; }
     eBEPeakID getLocationPeak() const;
+    const char* getSectionFile(int section) const;
+    eBELocationID getLocationIDFromScript(int script) const;
+    eBESectionType getSectionType(int section) const;
 };
 
 class cBENewPlayerInterface : public cBEInterface {
@@ -203,14 +236,37 @@ public:
     void setStatLevel(int rider, int level);
 };
 
+// The mountain's challenges and collectables (be/beintmission.h), which are never on in SSX Online: none is open.
 class cBEMissionInterface : public cBEInterface {
 public:
     bool isSessionPoint(int, int) const { return false; }
+    void setIsShowIcon(unsigned int, bool) {}
+    void setIsReady(unsigned int, bool) {}
+    void setIsLocked(unsigned int, bool) {}
+    void setIsCompleted(unsigned int, bool) {}
+    void setIsAvailable(unsigned int, bool) {}
+    bool isMissionLocked(unsigned int) const { return true; }
+    bool isMissionCompleted(unsigned int) const { return false; }
+    bool isMissionAvailable(unsigned int) const { return false; }
+    unsigned int getNextMissionID(unsigned int) const { return 0xFFFFFFFF; }
+    int getDiffLevel(unsigned int) const { return 0; }
+    void setBit(int, int, unsigned int) {}
+    bool isMissionShowIcon(unsigned int) const { return false; }
+    bool isMissionReady(unsigned int) const { return false; }
+    bool isBitSet(int, int, unsigned int) const { return false; }
+    int getCurrentCollectByType(int, unsigned int) const { return 0; }
 };
 class cBEEconInterface : public cBEInterface {
 public:
     int getMoney(int) const { return 0; }
     void addMoney(int, int) {}
+    int getCollectableCash(eBEPeakID) const { return 0; }
+    int getMissionCash(int) const { return 0; }
+};
+// The network game's settings (be/beintnetwork.h): SSX Online is always one, so nothing posts the front end's messages.
+class cBENetworkInterface : public cBEInterface {
+public:
+    bool getIsNetworkGame() const { return true; }
 };
 class cBERewardInterface : public cBEInterface {
 public:
@@ -252,6 +308,8 @@ struct cBELibrary {
     static int getCheatCharacterID(int rider); // 0 for the ten who are none
     static tBEGrabPointsDB grabPointsDB[85];
     static tBEStatDefault statDefault[10];
+    static tBESectionDB sectionDB[50]; // be/besections.cpp
+    static tBELocationDB locationDB[kMAX_LOCATIONS]; // be/besections.cpp
 };
 void initGrabPoints(tBEGrabPointsDB* grabPointsDB); // tables.cpp
 
@@ -286,46 +344,20 @@ struct cPlayerLights {
 };
 struct cWorldPainterMan {
     static void reset() {}
+    void init(int) {}
 };
-struct cRenderToggles {
-    static constexpr bool m_DisableAIVisualFX = false;
-};
-
-enum eRenderStateQueryId : int {};
 struct cRenderStateMan {
     static void update(eRenderStateQueryId rider, float x, float y, float z);
     static float PlayerWindIntensity(eRenderStateQueryId rider);
     static float WindRotation(eRenderStateQueryId rider);
-};
-
-// The scripts of the course's things (wscript/wscriptman.h).
-class cWScriptMan {
-public:
-    static cWScriptMan* TheWScriptMan;
-    void eventTrick(const tTrickNameDef*) {}
-    void eventJump() {}
-    void eventLand() {}
-    void eventWipeout() {}
-    void eventReset() {}
-    void doOnCollideScript(const tCollideInfo* collide, const tIntersectInfo* intersect, cRider* being);
-    bool hasOnFocusScript(tInstanceRecord* instance) const;
-    void doOnFocusScript(tInstanceRecord* instance);
-    bool hasOnLoseFocusScript(tInstanceRecord* instance) const;
-    void doOnLoseFocusScript(tInstanceRecord* instance);
-    bool hasOnExpireScript(tInstanceRecord* instance) const;
-    void doOnExpireScript(tInstanceRecord* instance);
-    void doOnInitScript(tInstanceRecord* instance);
-    void doOnFrameUpdateScript(tInstanceRecord* instance);
-    void upFocusScript(tInstanceRecord* instance);
-    void downFocusScript(tInstanceRecord* instance);
-
-    tInstanceRecord* Inst = 0;
-    const tCollideInfo* CollideInfo = 0;
-    const tIntersectInfo* IntersectInfo = 0;
-    int Being = -1;
-
-private:
-    void runOf(tInstanceRecord* instance, int which);
+    // TODO(weather): what the course's painted areas say, once the world painter is copied (visualfx/renderstateman).
+    static float SnowFlakeColourR(eRenderStateQueryId) { return 1.0f; }
+    static float SnowFlakeColourG(eRenderStateQueryId) { return 1.0f; }
+    static float SnowFlakeColourB(eRenderStateQueryId) { return 1.0f; }
+    static void calculatePatchColour(struct tPatchRecord*, float, float, tARGB& colour, tARGB& lightMapColour)
+    {
+        colour = lightMapColour = tARGB(1.0f, 1.0f, 1.0f, 1.0f);
+    }
 };
 
 struct cCamTriggerMan {
@@ -343,7 +375,7 @@ public:
 // ---- Sound: what there is to hear is noted down, for ../sounds.cpp to tell the sound system
 
 enum { keCharGruntLength_Short, keCharGruntLength_Long, keCharGruntLength_Cycle };
-enum { keIcon_SpeedBoost, keIcon_TrickBoost, keIcon_TrickMultiplier, keIcon_Points };
+enum { keIcon_SpeedBoost, keIcon_TrickBoost, keIcon_TrickMultiplier, keIcon_Points, keIcon_Collectable };
 
 enum eSoundCall {
     kSC_Lift,
@@ -392,6 +424,12 @@ void note(eSoundCall what, cRider* rider, float a = 0.0f, int b = 0);
 // Stands in for the game's sound system (sound/ssxaudio.h): the ride never waits for what is heard.
 class cSoundNotes {
 public:
+    void StartSpeechCooldown() {}
+    void Avalanche(bool) {}                     // TODO(sound): an avalanche's rumble
+    void AvalancheGroundHit(const t4Vector&) {} // and where it hits the ground
+    void BigChallengeBegin(unsigned int) {} // the mountain's challenges: none online
+    void BigChallengeFailed(bool) {}
+    void BigChallengeComplete() {}
     void Lift(cRider* rider) { note(kSC_Lift, rider); }
     void WipeoutHit(cRider* rider) { note(kSC_WipeoutHit, rider); }
     void WipeoutSlideStart(cRider* rider) { note(kSC_WipeoutSlideStart, rider); }
@@ -462,10 +500,7 @@ struct cAudioInterface {
 enum tRaceRankType { AI_RR_None = 0, AI_RR_DistToFinish = 1, AI_RR_TotalPoints = 2 };
 enum tAIState { AIS_PreRace = 3, AIS_Countdown = 4, AIS_Race = 5, AIS_EndRace = 6 };
 
-class cDangerMan {
-public:
-    int GetRiderDangerLevel(int) const { return 0; }
-};
+class cDangerMan;
 
 class cAI {
 public:
@@ -476,6 +511,7 @@ public:
     bool isRaceFinished() const { return State == AIS_EndRace; }
     int getNumRiders() const { return NumberOfRidersAllocated; }
     cRider* getRider(int index) const { return Riders[index]; } // 0 for none
+    int getNumPlayers() const { return NumPlayers; }
     bool isAILoadedAndReady() const { return true; }
     // ai/aigroup.cpp: the riders among each other.
     void InitGroupAI();
@@ -485,7 +521,7 @@ public:
     void UpdateRankingPlacement();
     int ridersOnPath(cAIPath* path);
     int aiRidersOnPath(cAIPath* path);
-    cDangerMan* getDangerMan() { return &DangerMan; }
+    cDangerMan* getDangerMan() { return DangerMan; }
 
     int AITick;
     int EventTimerTick;
@@ -493,20 +529,45 @@ public:
     int CountdownTicksLeft; // to the start
     tRaceRankType RaceRankType;
     int NumberOfRidersAllocated; // all of them
+    int NumPlayers = 1;          // that people ride (ai/ai.h): the mountain's free-ride challenges are for one
     int NumberOfComputersAllocated;
     static constexpr int NumberOfActorsAllocated = 0;
     cRider* Riders[PORT_MAX_RIDERS];
-    cDangerMan DangerMan;
+    cDangerMan* DangerMan = 0; // ai/dangerman.h
+    // The players (ai/ai.h): online everybody in the race counts, since each machine works the course out from all of them.
+    cRider* getPlayer(int index) const { return Riders[index]; }
+    int& NumberOfPlayersAllocated = NumberOfRidersAllocated;
+    cRider** const Players = Riders;
+    static constexpr int NumberOfMissionRidersLoaded = 0;
+    cRider* MissionRiders[1] = {};
+    class cFocusMan* FocusMan = 0; // what is live near the riders (ai/focusbox.h)
+    class cFocusMan* getFocusMan() { return FocusMan; }
     cRandom Random;
 };
 
 class cGameViewMan {
 public:
     cCamera* getView(int) { return View; }
+    unsigned int getNumView() const { return 1; }
+    cCamera* getCurrentView() { return View; }
     cCamera* View;
+    unsigned int m_uiCurrentView = 0;
 };
 
 enum { eTransitionInitiator_Rider = 1 };
+// visualfx/transitionman.h: a grabbed copy of the screen (PSP layout). Size 0x8.
+struct tScreenGrabHandle {
+    tScreenGrabHandle()
+    {
+        mMemory = 0;
+        mTextureId = -1;
+    }
+    bool initialized() { return mTextureId != -1; }
+
+    /* 0x0 */ char* mMemory;
+    /* 0x4 */ int mTextureId;
+};
+
 class cTransitionMan {
 public:
     bool IsTransitionActive() const { return false; }
@@ -522,23 +583,28 @@ public:
 class cReplay {
 public:
     bool isPlayback() const { return false; }
+    void reset() {}
+    void startRace() {}
     cReplayCache* addCache() { return 0; }
     void removeCache(cReplayCache*) {}
     template <class... A> void eventChapter(A&&...) {}
+    template <class... A> void eventWScript(A&&...) {}
+    cReplay* operator->() { return this; } // cGame keeps one, where the game has a pointer
     template <class... A> void eventJump(A&&...) {}
     template <class... A> void eventLand(A&&...) {}
     template <class... A> void eventReset(A&&...) {}
     template <class... A> void eventWipeout(A&&...) {}
 };
+// Replays and the challenges' previews (replay/playbackman.h): SSX Online has none.
 class cPlaybackMan {
 public:
     bool isActive() const { return false; }
-};
-class cSectionMan {
-public:
-    int getBESectionIDFromWorldSectionID(int) const { return Section; }
-    int Section; // an eBESectionID; 11 to 13 are the halfpipes'
-    int mBELocationID;
+    void stop() {}
+    void reset() {}
+    void purgeLocation() {}
+    void initLocation(const char*) {}
+    bool setupPreview(unsigned int) { return false; }
+    void startPreview() {}
 };
 
 class cGameModeMan {
@@ -547,6 +613,7 @@ public:
     int getTimeLimitSec() const { return 0; }
     void raceFinish(int, const tRiderStats*) {}
     bool riderCheckpointHit(int, int) { return false; }
+    void riderGateHit(int, int) {} // the mountain's slaloms, which aren't online
     bool bIsLastHeat;
     int iHeatNum = 3; // the final, as single events are
 };
@@ -558,6 +625,38 @@ public:
 
 class cSurfPropCache;
 class cCameraTriggerMan;
+class cSkyBox;
+
+// What the course's scripts may ask of the parts of the game that aren't copied yet, which there are none of here:
+// the cutscenes (scripter/ssxscriptengine.h), the flat crowds (main/crowdman2d.h), the lightning (render/screentint.h)
+// and the front end's messages (fe/messagecenter.h).
+enum eSSXScriptCategory { keSSXScriptCategory_Num = 28 };
+enum eNISList { keNISList_Main = 0, keNISList_AuxTransition = 1, keNISList_Num = 2 };
+class cSSXScriptEngine {
+public:
+    void AddToNISListByScriptHashID(eNISList, unsigned int, int, int, int, int) {}
+    void AddToNISListByScriptCategory(eNISList, eSSXScriptCategory, int, bool, int, int, int) {}
+    int ReadyNISList(eNISList) { return 0; }
+    int PlayNISList(eNISList, bool, bool) { return 0; }
+    void AttachAnchorDataTable(int, const char*) {}
+    void DetachAnchorDataTable(int) {}
+    int mPlayingNISList = keNISList_Num;
+};
+inline cSSXScriptEngine sScriptEngine;
+inline cSSXScriptEngine* const ScriptEngine = &sScriptEngine;
+class cCrowdMan2d {
+public:
+    void add(tResourceID) {}
+    void remove(tResourceID) {}
+    void setCrowdMaterial(tResourceID, int, int) {}
+};
+inline cCrowdMan2d sCrowdMan2d;
+inline cCrowdMan2d* const TheCrowdMan2d = &sCrowdMan2d;
+inline void addMessage(unsigned int, unsigned int) {}
+inline bool canPostMessage(int, int) { return false; }
+
+class FrustumIntersector;
+
 class cGame {
 public:
     cAI* getAI() { return AI; }
@@ -567,7 +666,21 @@ public:
     cTransitionMan* getTransitionMan(int) { return &Transition; }
     cReplay* getReplay() { return &Replay; }
     cPlaybackMan* getPlaybackMan() { return &Playback; }
-    cSectionMan* getSectionMan() { return &Sections; }
+    cSectionMan* getSectionMan() { return SectionMan; }
+    cSkyBox* getSkyBox() { return SkyBox; }
+    // ONLINE: the BE section (eBESectionID) of the world's section `worldSection`; on a course that isn't the game's own
+    // world, the section it is played as (CourseSection).
+    int sectionOfWorld(int worldSection);
+    // main/gamerender.cpp: the frustum's models and patches (course_world.cpp draws the course as cGame::render does).
+    void renderModels(const FrustumIntersector& frustum);
+    void renderPatches(const FrustumIntersector& frustum);
+    // ONLINE: the course from a camera (main/gamerender.cpp).
+    void renderView(const t4Matrix& camMat, float view, float nearPlane, float farPlane);
+    int CourseSection = 0;
+    // ONLINE: what game.cpp does when a section comes or goes (the rails, particles and scripts of it).
+    void sectionLoaded(unsigned int section);
+    void sectionUnloading(unsigned int section);
+    cWorld* getWorld() { return World; }
     int getCurrentState() const { return 4; }
 
     cAI* AI;
@@ -578,7 +691,20 @@ public:
     cTransitionMan Transition;
     cReplay Replay;
     cPlaybackMan Playback;
-    cSectionMan Sections;
+    cSectionMan* SectionMan; // ONLINE: the copies' own (main/sectionman.h)
+    cWorld* World;           // and the world they load (world/world.h)
+    cSkyBox* SkyBox = 0;     // object/skybox.h
+    void setState(int, int, bool) {} // the front end's states: a race online has none to go to
+    // This machine's one view (main/game.h): the camera the course is drawn from.
+    unsigned int getCurrentRenderViewNum() { return 0; }
+    cCamera* getGameView(unsigned int) { return ViewMan->View; }
+    unsigned int getNumGameView() { return ViewMan && ViewMan->View ? 1 : 0; }
+    class cInstanceMan* InstanceMan = 0; // object/instancenode.h
+    class cFlagManager* FlagManager = 0; // object/flagnode.h
+    class cInstanceMan* getInstanceMan() const { return InstanceMan; }
+    class cFlagManager* getFlagManager() { return FlagManager; }
+    class cOcclusionMan* OcclusionMan = 0; // the courses' vis curtains (main/occlude.h)
+    class cOcclusionMan* getOcclusionMan() { return OcclusionMan; }
 };
 
 // Who rides (cBECharacterInterface and cBEStatInterface keep it in the game).
@@ -624,6 +750,8 @@ struct tRiderEffects {
 class cSSXApp {
 public:
     static constexpr int TimerHz = 60;
+    static constexpr float TimerPeriod = 1.0f / 60.0f;
+    cBE* getBE() { return cBE::getBE(); }
     int getTimerHz() const { return TimerHz; }
     cGame* getGame() { return Game; }
     cGameModeMan* getGameManager() { return GameModeMan; }
@@ -671,6 +799,61 @@ int AITick();
 unsigned int _AIrand();
 float AIfrand(float lo, float hi);
 
+// ONLINE: the course's things' own random numbers (in place of AIfrand there): the same for everybody, apart from the
+// riders', and started again with each course (outside.cpp).
+cRandom& worldRandom();
+inline float worldFrand(float lo, float hi) { return lo + (hi - lo) * static_cast<float>(worldRandom().random() & 0x7FFFFF) / 8388608.0f; }
+inline float worldRangernd(float value, float range) { return value + worldFrand(-1.0f, 1.0f) * range; }
+inline float worldFrand(float range) { return worldFrand(0.0f, range); }
+inline float worldFrandScaled(float range) { return worldFrand(0.0f, 1.0f) * range; }
+inline unsigned int worldRand() { return worldRandom().random() >> 8; }
+
+// ---- What the world's loading asks of the rest of the game (world/, main/sectionman)
+
+// The app's clocks (bx/appman.h): ticks of the race, and of the timer.
+class cAppMan {
+public:
+    static cAppMan* TheAppMan;
+    static cAppMan* getAppMan() { return TheAppMan; }
+    int getTick() const { return Tick; }
+    int getTimerHz() const { return TimerHz; }
+    float getTimerPeriod() const { return TimerPeriod; }
+    int Tick = 0;
+    int TimerTick = 0;
+    int TimerHz = 60;
+    float TimerPeriod = 1.0f / 60.0f;
+};
+
+// Files, over the install's DATA/WORLDS/BAM.BIG (../world_stream.cpp): "|name" names a member of it. What is loaded is
+// in the world's arena (core/arena.h), as the game's 32-bit references into it need.
+char* FILE_load(const char* name, int memFlags);
+void* FILE_loadz(const char* name, int memFlags);
+int STREAM_overhead(int, int, int);
+int STREAM_create(int, int, int, void* buffer, int bufferSize);
+void STREAM_destroy(int handle);
+int STREAM_queuefile(int handle, const char* fileName, int offset, int id);
+void STREAM_cancelrequest(int handle, int request);
+unsigned char* STREAM_get(int handle);
+void STREAM_release(int handle, void* chunk);
+int STREAM_isendofstream(int handle);
+int ASYNCFILE_load(const char* name, int memtype);
+int ASYNCFILE_getstatus(int handle);
+int ASYNCFILE_release(int handle, void** address, int* size);
+int unpacksizez(const void* src);
+// ONLINE: what the world reads in, in the game's arena (core/arena.h), and what FILE_load and ASYNCFILE_release give.
+inline char* onlineNew(size_t size) { return static_cast<char*>(port::arena_alloc(size)); }
+template <class T> inline void onlineDelete(T* p) { port::arena_free(const_cast<void*>(static_cast<const void*>(p))); }
+inline int MEM_free(void* ptr) { port::arena_free(ptr); return 0; }
+// ONLINE: what the world's loader (world/chunkresolve.cpp) has for the parts of the game that aren't copied yet: a
+// resource of a kind (eBxStreamDataType) it has just read, or is about to free.
+void onlineResolve(int type, tResourceID id, char* data);
+void onlineUnresolve(int type, tResourceID id, char* data);
+// ONLINE: in place of unpack, which trusts what it is given: how much was unpacked, or -1 for what isn't whole.
+int onlineUnpack(const void* src, int srcSize, void* dst, int dstSize);
+
+// The courses' avalanches (visualfx/avalanche.h): to be copied, with what the loader hands them.
+
+// The sky's lighting (render/irradiance.h): to be copied with the drawing.
 } // namespace ssx::online::ssx3::game
 
 #endif // OUTSIDE_H

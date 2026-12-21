@@ -1,11 +1,14 @@
 // Copied from SSX 3 (the decomp's src/object/railmodifier.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "object/railmodifier.h"
 #include "object/instancenode.h"
 #include "util/objectinterface.h"
+#include "intersect/bxnash.h"
 #include "outside.h"
+#include "object/flexrailnode.h"
+#include "world/chunkresolve.h"
+#include "world/world.h"
+#include "world/worldcache.h"
 #include "object/spline3d.h"
 #include "eamath.h"
 #include "intersect/intersectinfo.h"
@@ -64,15 +67,29 @@ cRailModifier::cRailModifier(const tAddRailData& data, tInstanceRecord* instance
     }
     buildXform();
     updateBoundBox();
-    cObjectInterface::getNash()->addrail(this);
-    cObjectInterface::getNash()->enablespline(SplineId, false);
+    cObjectInterface::getNash()->addnode(nash::kNodeType2, Node, BoundBox);
+    tSplineRecord* spline = cObjectInterface::getWorld()->getSplineResource(SplineId);
+    tSplineSegmentRecord* segment = reinterpret_cast<tSplineSegmentRecord*>(spline->mpStartSegment.get());
+    for (int i = 0; i < spline->mNumSegments; i++) {
+        tBoundBox box(segment->m_fvMin, segment->m_fvMax);
+        cObjectInterface::getNash()->remnode(nash::kNodeType2, reinterpret_cast<nash::Node*>(segment), box);
+        segment = segment->m_NextSeg;
+    }
 }
 
+// Loads the saved state and takes the spline's segments out of the collision tree.
 // Puts the spline's segments back into the collision tree and takes the rail's node out.
 cRailModifier::~cRailModifier()
 {
-    cObjectInterface::getNash()->remrail(this);
-    cObjectInterface::getNash()->enablespline(SplineId, true);
+    cObjectInterface::getNash()->remnode(nash::kNodeType2, Node, BoundBox);
+    delete Node;
+    tSplineRecord* spline = cObjectInterface::getWorld()->getSplineResource(SplineId);
+    tSplineSegmentRecord* segment = reinterpret_cast<tSplineSegmentRecord*>(spline->mpStartSegment.get());
+    for (int i = 0; i < spline->mNumSegments; i++) {
+        tBoundBox box(segment->m_fvMin, segment->m_fvMax);
+        cObjectInterface::getNash()->addnode(nash::kNodeType2, reinterpret_cast<nash::Node*>(segment), box);
+        segment = segment->m_NextSeg;
+    }
 }
 
 // Takes the instance node's bounds, grown by 100 on every side.
@@ -104,7 +121,7 @@ static inline t4Matrix animscalemult(const t4Matrix& local, const t4Vector& scal
 void cRailModifier::buildXform()
 {
     tModelRecord* model = Instance->m_pModel;
-    tMeshHeirarchyRecord* meshes = (model->m_MeshHeirarchy);
+    tMeshHeirarchyRecord* meshes = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
     if (Mesh < 0) {
         XForm = Instance->m_fmTransform;
     } else {
@@ -129,6 +146,8 @@ void cRailModifier::buildXform()
         XForm = XForm * Instance->m_fmTransform;
     }
     XForm.transposeInverse();
+    Node = new cRailSpaceNode;
+    Node->Rail = this;
 }
 
 // Recomputes the bounds and moves the rail's octree node to match.
@@ -137,6 +156,7 @@ void cRailModifier::update()
     tBoundBox oldBox = BoundBox;
     const tBoundBox& box = BoundBox;
     updateBoundBox();
+    cObjectInterface::getNash()->movenode(nash::kNodeType2, Node, box, oldBox);
 }
 
 // The mesh's transform, taken through the rail's inverse transform.
@@ -159,7 +179,7 @@ void cRailModifier::splineIntersect(const t4Vector& minPos, const t4Vector& maxP
     }
     t4Matrix invMat;
     getInvMat(invMat);
-    tSplineSegmentRecord* seg = reinterpret_cast<tSplineSegmentRecord*>(spline->mpStartSegment);
+    tSplineSegmentRecord* seg = reinterpret_cast<tSplineSegmentRecord*>(spline->mpStartSegment.get());
     for (int i = 0; i < spline->mNumSegments; i++) {
         float tLo = 0.0f;
         float tHi = 1.0f;
@@ -246,5 +266,7 @@ void cRailModifier::splineIntersect(const t4Vector& minPos, const t4Vector& maxP
         seg = seg->m_NextSeg;
     }
 }
+
+void cRailModifier::render() {}
 
 } // namespace ssx::online::ssx3::game

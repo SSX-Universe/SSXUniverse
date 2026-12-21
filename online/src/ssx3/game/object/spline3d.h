@@ -4,17 +4,19 @@
 
 #include "common.h"
 #include "vector.h"
-#include "outside.h"
+#include "wscript/wscriptman.h"
 
 namespace ssx::online::ssx3::game {
 
 struct tSplineRecord;
+class cBxReplayFrame;
 
 // One cubic segment of a spline, as stored in the world data. Size 0x90. Only the members
 // used by decompiled code are declared.
 class cSplineSegment {
 public:
     float getLength() const { return mLength; }
+    bool isVisible() const; // PSP name
     // The point, direction and change of direction at distance along the spline (PSP name and signature).
     void getPos(float distance, t4Vector& pos, t4Vector& dir, t4Vector& ddir) const;
     float getDistance() const { return mDistance; }
@@ -30,9 +32,9 @@ public:
     /* 0x50 */ t4Vector mInv;
     // In the world data the links are -1 or not; the chunk resolver points them at the neighbours.
     // PORT: ptr32s (the segment is read in place from the world stream).
-    /* 0x60 */ cSplineSegment* mpPrevious;
-    /* 0x64 */ cSplineSegment* mpNext;
-    /* 0x68 */ tSplineRecord* mpSpline;
+    /* 0x60 */ ps2::ptr32<cSplineSegment> mpPrevious;
+    /* 0x64 */ ps2::ptr32<cSplineSegment> mpNext;
+    /* 0x68 */ ps2::ptr32<tSplineRecord> mpSpline;
     /* 0x6C */ t3Vector mBoxMin; // the segment's bounding box
     /* 0x78 */ t3Vector mBoxMax;
     /* 0x84 */ float mDistance; // distance along the spline where this segment starts
@@ -41,12 +43,12 @@ public:
 
 // A spline in the world data.
 struct tSplineRecord {
-    /* 0x00 */ tResourceID m_RID; // PSP name
+    /* 0x00 */ _tResourceID m_RID; // PSP name
     /* 0x04 */ t3Vector mBoxMin; // the spline's bounding box
     /* 0x10 */ t3Vector mBoxMax;
     /* 0x1C */ int m_iFlags; // bit 0: a rail you can handplant on (cHandplantControl::init); PSP name
     /* 0x20 */ int mNumSegments;
-    /* 0x24 */ cSplineSegment* mpStartSegment; // PORT: ptr32 (file record)
+    /* 0x24 */ ps2::ptr32<cSplineSegment> mpStartSegment; // PORT: ptr32 (file record)
     /* 0x28 */ int m_eSurfaceType; // PSP name
     /* 0x2C */ char Unknown2C[0x4]; // size 0x30; the segments follow
 };
@@ -58,14 +60,18 @@ struct tSplineSegmentRecord {
     /* 0x0C */ float m_fLength;
     /* 0x10 */ t4Matrix m_fmBasisMat; // the cubic's coefficient rows
     /* 0x50 */ t4Vector m_fvInv;
-    /* 0x60 */ tSplineSegmentRecord* m_PrevSeg; // PORT: ptr32s (file record)
-    /* 0x64 */ tSplineSegmentRecord* m_NextSeg;
-    /* 0x68 */ tSplineRecord* m_Parent;
+    /* 0x60 */ ps2::ptr32<tSplineSegmentRecord> m_PrevSeg; // PORT: ptr32s (file record)
+    /* 0x64 */ ps2::ptr32<tSplineSegmentRecord> m_NextSeg;
+    /* 0x68 */ ps2::ptr32<tSplineRecord> m_Parent;
     /* 0x6C */ t3Vector m_fvMin;
     /* 0x78 */ t3Vector m_fvMax;
     /* 0x84 */ float m_fDistance;
     /* 0x88 */ char m_PadBytes[0x8];
 };
+
+static_assert(sizeof(cSplineSegment) == 0x90, "a world stream record");
+static_assert(sizeof(tSplineRecord) == 0x30, "a world stream record");
+static_assert(sizeof(tSplineSegmentRecord) == 0x90, "a world stream record");
 
 inline cSplineSegment* cSplineSegment::getStartSegment() const { return mpSpline->mpStartSegment; }
 inline int cSplineSegment::getNumSegments() const { return mpSpline->mNumSegments; }
@@ -76,10 +82,12 @@ struct tARGB;
 class cSpline {
 public:
     float getLength() const { return Length; }
+    bool isVisible() const; // PSP name
     cSplineSegment* getStartSegment() { return Seg->getStartSegment(); }
     int getNumSegments() { return Seg->getNumSegments(); }
     void init(tResourceID splineId);
     float calcLength();
+    void draw(const tARGB& colour);
     // The point, direction and change of direction at distance along the spline (PSP name).
     void getPos(float distance, t4Vector& pos, t4Vector& dir, t4Vector& ddir);
 

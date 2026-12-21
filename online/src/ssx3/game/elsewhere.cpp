@@ -1,0 +1,206 @@
+// What the copies of the game's world, objects and scripts find in parts of the game that aren't copied yet, or in the
+// port. This file is ours, like outside.cpp. Each is copied from where it is named, or (marked) stands in for it.
+#include "common.h"
+#include "outside.h"
+
+#include "ai/focusbox.h"
+#include "bx/bxvertex.h"
+#include "intersect/worldinttypes.h"
+#include "main/sectionman.h"
+#include "object/objnode.h"
+#include "render/garbageman.h"
+#include "render/graphicsman.h"
+#include "render/particle.h"
+#include "render/vu0patch.h"
+#include "wscript/wscriptman.h"
+#include "render/detailsystem.h"
+#include "visualfx/lightglow.h"
+#include "render/bezierman.h"
+#include "render/depthfog.h"
+#include "render/bxps2tex.h"
+#include "render/irradiance.h"
+#include "visualfx/visualeffectsman.h"
+#include "render/ps2graphicsman.h"
+#include "render/tube.h"
+#include "visualfx/avalanche.h"
+#include "eamath.h"
+#include "world/worldinterface.h"
+
+namespace ssx::online::ssx3::game {
+
+// visualfx/visualeffectsman (set by its constructor)
+cVisualEffectsMan* gVisualEffectsMan = 0;
+
+// render/vifpacket.cpp
+sTextureState sTextureState::s_defaultTextureState;
+sDrawState sDrawState::s_defaultDrawState;
+tVu0Patch gVu0Patch;
+
+// visualfx/cheatfx_init.cpp: the lines avalanches draw for the developers.
+tBxVertex vertlist[2048];
+tBxVertex collisionvertlist[64];
+
+// visualfx/cheatfx_init.cpp and avalanche.cpp's zeroed .bss: the avalanches and their parts.
+tActiveAvalancheNode cAvalanche::m_activeNodes[64];
+tAvalancheNode* cAvalanche::m_nodeList[256];
+tActiveAvalanche cAvalanche::m_activeAvalanches[16];
+
+// render/vifpacket.cpp: the tubes' vertices, and the records of the path arrows they draw; a table of sines.
+tBxVertex cSimpleTube::m_vertices[262];
+float* buildSinTable(float* table)
+{
+    for (int i = 0; i < 640; i++) {
+        table[i] = EA::Math::fSin(i * 0.012271846f);
+    }
+    return table;
+}
+
+
+// render/vifpacket.cpp: the patch grids' base matrix, with the grids' texture coordinates kept after it
+// (render/ps2bezierman.cpp's tBezierUvTables), and the VU1 bezier programs' places, which nothing natively runs.
+namespace {
+struct tPatchBase {
+    tPatchBase() : Matrix(0.5f, 0.0f, 0.0f, 0.5f, 0.0f, -0.5f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f) {}
+    t4Matrix Matrix;
+    t2Vector Grid6[8][6];
+    t2Vector Grid8[8][8];
+};
+tPatchBase sPatchBase;
+} // namespace
+t4Matrix& gPatchBaseMatrix = sPatchBase.Matrix;
+int64_t kBezierVUProgramsLevel0[12];
+int64_t kBezierVUProgramsLevel1[12];
+int64_t kBezierVUProgramsLevel2[12];
+int64_t kBezierVUProgramsLevel3[12];
+
+// render/bxshadow.cpp
+cBezierMan* cBezierMan::TheBezierMan = 0;
+int cDepthFog::m_Enable = 1;
+int cDepthFog::m_OverrideWP = 0;
+float cDepthFog::m_NearPlane = 8500.0f;
+float cDepthFog::m_FarPlane = 30000.0f;
+int cDepthFog::m_Exponent = 1;
+float cDepthFog::m_Density = 5.0f;
+float cDepthFog::m_XBoxDensityScale = 0.8f;
+int cDetailSystem::m_Enable = 1;
+float cDetailSystem::m_SpinScale = -0.0045f;
+float cDetailSystem::m_PS2SparkleCount = 8.0f;
+float cDetailSystem::m_PS2SparkleSize = 10.0f;
+float cDetailSystem::m_PS2MinSparkleSize = 0.0f;
+float cDetailSystem::m_PS2MaxSparkleSize = 3.0f;
+float cDetailSystem::m_XBoxNumSparkles = 8.0f;
+float cDetailSystem::m_XBoxSize = 10.0f;
+float cDetailSystem::m_XBoxMinSize = 0.0f;
+float cDetailSystem::m_XBoxMaxSize = 3.0f;
+
+// render/vifpacket.cpp
+tARGB cDepthFog::m_Colour(1.0f, 0.462f, 0.568f, 0.741f);
+t4Vector gLightSetup[3];
+cIrradianceDataBase cIrradianceDataBase::TheDataBase;
+const t4Vector cIrradiance::kv4White(1.0f, 1.0f, 1.0f, 1.0f);
+
+// render/ps2glow.cpp and bxps2ds.cpp: zeroed .bss, as the PS2 had them.
+int gGlowNearIndex[2];
+int gGlowFarIndex[2];
+int gGlowFogColour[2];
+int gGlowFogExponent[2];
+float gGlowFogDensity[2];
+tTexUsage mTexStats[16000];
+
+// ai/all_in_one_ai.cpp
+const t4Vector kRiderBoxOffset(15000.0f, 15000.0f, 15000.0f, 0.0f);
+
+// The game's zeroed globals, which the decomp still takes from the program's .bss (render/graphicsman.cpp,
+// object/objnode.cpp).
+int cGarbageMan::mCurCan;
+cGarbageMan* cGarbageMan::mCan[4];
+unsigned int cSortObjNode::ObjNodeSortIndex;
+unsigned int cSortObjNode::ObjNodeNoSortIndex;
+
+// The folders cSectionMan loads from (main/sectionman.cpp): the world's name follows, after an underscore where the
+// world has more than one section.
+extern const char D_0047B470[] = "data/worlds/_";
+extern const char D_0047B480[] = "data/worlds/";
+
+// The port's (game/graphics_ps2.cpp and graphics_record.cpp): the VU1 programs' addresses, which the loader writes
+// into the world's DMA lists, and whether the VU0 routines cull. Nothing here runs those lists.
+char D_2270[16];
+char D_22C8[16];
+char D_2320[16];
+char D_2358[16];
+char D_2400[16];
+
+// The port's (game/interface_bases.cpp): cWorldIntersectType's own virtuals, which every kind of test overrides.
+void cWorldIntersectType::Transform(const t4Matrix&, float) {}
+void cWorldIntersectType::UnTransform() {}
+float cWorldIntersectType::GetIdealParam() const { return 0.0f; }
+bool cWorldIntersectType::IsTriInt(const t4Vector&, const t4Vector&, const t4Vector&, const t4Vector&, t4Vector&, t4Vector&, float&) const { return false; }
+bool cWorldIntersectType::Is2SidedTriInt(const t4Vector&, const t4Vector&, const t4Vector&, const t4Vector&, t4Vector&, t4Vector&, float&) const { return false; }
+int cWorldIntersectType::IsSphTreeInt(bxSphereTree*, tIntersectInfo*, int) const { return 0; }
+int cWorldIntersectType::IsBoxInt(const t3Vector&, const t3Vector&, tIntersectInfo*, int) const { return 0; }
+bool cWorldIntersectType::IsInBoxTransformed(const t3Vector&, const t3Vector&) const { return false; }
+
+// main/sectionman.cpp's changes of the mode of play, as a race online has them: a peak's scripts move it from one
+// location to the next (cSectionMan::load and activate in another mode). The game's front end isn't there, so what
+// these do to it is left out; what they do to the world and its scripts is the game's.
+// eventbegin only ever starts the world circuit's events in free ride.
+void cSectionMan::eventbegin(eSectionManMode) {}
+
+// The race goes on in the new location (newRace->setLocationID); the game then preloads its front end.
+void cSectionMan::preLoadMode()
+{
+    SSXApp->Location = mBELocationID;
+}
+
+// The front end has nothing to preload here.
+bool cSectionMan::isPreLoadModeDone()
+{
+    return true;
+}
+
+// The location's sky, then what cGFTrackStartState::gainFocus (main/gamestate.cpp) does to the course: its missions and
+// global scripts are set up again, now with the new location's. Online riders ride on, so the AI isn't restarted.
+void cSectionMan::changeMode()
+{
+    setSky(mBELocationID);
+    mModeReset = false;
+    cWScriptMan::TheWScriptMan->initMissions();
+    cWScriptMan::TheWScriptMan->runGlobalScripts();
+}
+
+// TODO(drawing): world/worldinterface.cpp has the course's lights forget what they lit; they come with the drawing.
+void cWorldInterface::flushWorldLightCache() {}
+
+// render/graphicsman.cpp waits for the PS2's render thread here; the port's drawing hands each frame on as it is made.
+void cGraphicsMan::FlushRenderer() {}
+
+// TODO(drawing): render/graphicsman.cpp's characters' textures and plants' sway in a cut scene come with the riders' drawing.
+int cGraphicsMan::GetTextureID(char*) { return -1; }
+void cGraphicsMan::DeformMeshMatrix(t4Matrix&) {}
+
+// TODO(weather): visualfx/worldlightman.cpp lights a model from the world painter's lighting where it stands; until that
+// is copied, every lit model has plain white light all round.
+cIrradiance* getInstanceLights(tInstanceRecord*)
+{
+    static cIrradiance white = [] {
+        cIrradiance lights;
+        lights.Clear();
+        lights.AddAmbient(t3Vector(1.0f, 1.0f, 1.0f));
+        return lights;
+    }();
+    return &white;
+}
+
+// TODO(drawing): the riders' matrices, board trails and falling snow are SSX Online's own for now.
+void cPS2GraphicsMan::InitCharMatrices(float) {}
+void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT*, int) {}
+void cPS2GraphicsMan::RenderSnowBoxFlakes(const tSnowBoxData&) {}
+void cPS2GraphicsMan::RenderSnowBoxFluffs(const tSnowBoxData&) {}
+
+// TODO(drawing): avalanches are drawn with the rest.
+void cAvalanche::render() {}
+
+// TODO(drawing): the courses' particles (render/particle.cpp) are drawn once the game's drawing is copied.
+void cStaticEmitter::render(const tBoundBox&, const t4Vector&) {}
+
+} // namespace ssx::online::ssx3::game

@@ -6,13 +6,14 @@
 #include "object/transformmodifier.h"
 #include "object/spline3d.h"
 #include "object/instancenode.h"
-#include "outside.h"
+#include "argb.h"
 #include "wscript/wscriptnulltype.h"
 
 namespace ssx::online::ssx3::game {
 
 struct tInstanceRecord;
 struct tIntersectInfo;
+class cBxReplayFrame;
 
 // The part of a spline modifier saved in replays (PSP layout; PS2 bools are 4 bytes). Size 0x50.
 struct cSplineModifierState {
@@ -155,6 +156,7 @@ public:
     virtual void setBoundBox(const tBoundBox& box);
     virtual void updateIntersectInfo(tIntersectInfo& info); // slot 22
     void update();
+    void render();
     void updateNodes();
     void postUpdate();
     void allocInstances();

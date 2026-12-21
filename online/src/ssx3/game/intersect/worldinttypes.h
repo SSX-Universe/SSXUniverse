@@ -10,6 +10,7 @@ struct tIntHint;
 struct tAIFwdDiff;
 struct tPatchRecord;
 struct tPolyModelMesh;
+class bxSphereTree;
 
 struct t4Matrix;
 
@@ -44,6 +45,8 @@ struct tIntersectInfo;
 class cWorldIntersectType {
 public:
     // PSP name and signature.
+    bool IsPatchInt(const tPatchRecord* patch, tAIFwdDiff* diff, t4Vector& point, t4Vector& normal, float& dist,
+                    t2Vector& uv, tIntHint* hint);
     // True when the box min-max overlaps the test's box (PSP names; the PSP's assert is compiled out).
     bool IsInBox(const t3Vector& min, const t3Vector& max) const
     {
@@ -70,19 +73,26 @@ public:
     }
 
     // Slots 1-3 of the retail vtable (PSP names, in PSP declaration order).
+    virtual void Transform(const t4Matrix& matrix, float scale);
+    virtual void UnTransform();
     // The hit parameter this test prefers when several hits are found.
-    virtual float GetIdealParam() const = 0;
-    virtual ~cWorldIntersectType() {}
-    // ONLINE: which of the three shapes it is.
-    virtual const class cWorldLine* line() const { return 0; }
-    virtual const class cRiderSphereTree* spheres() const { return 0; }
-    virtual const class bxSphereTree* tree() const { return 0; }
+    virtual float GetIdealParam() const;
     // Slots 4-9 (PSP names and signatures, in the order of cWorldLine's retail vtable).
+    virtual bool IsTriInt(const t4Vector& p0, const t4Vector& p1, const t4Vector& p2, const t4Vector& normal,
+                          t4Vector& point, t4Vector& hitNormal, float& t) const;
+    virtual bool Is2SidedTriInt(const t4Vector& p0, const t4Vector& p1, const t4Vector& p2, const t4Vector& normal,
+                                t4Vector& point, t4Vector& hitNormal, float& t) const;
     // Intersects a sphere tree, filling in up to max hits; returns the number of hits.
+    virtual int IsSphTreeInt(bxSphereTree* tree, tIntersectInfo* info, int max) const;
     // Intersects the box with corners min and max, filling in up to max hits; returns the number of hits.
+    virtual int IsBoxInt(const t3Vector& min, const t3Vector& max, tIntersectInfo* info, int maxHits) const;
+    virtual void IntersectSubPatch(const tPatchRecord* patch, float& u, float& v, t4Vector& point, t4Vector& normal,
+                                   float& t) const;
+    virtual bool IsInBoxTransformed(const t3Vector& min, const t3Vector& max) const;
 
     // Intersects a polygon collision mesh, filling in up to max hits; returns the number of hits (PSP name and
     // signature).
+    int IsMeshInt(tPolyModelMesh* mesh, bool flag, tIntersectInfo* info, int max);
 
     /* 0x00 */ tIntPrecision mPrecision;
     /* 0x04 */ bool isTransformed;
@@ -99,8 +109,18 @@ public:
 class cWorldLine : public cWorldIntersectType {
 public:
     cWorldLine(const t4Vector& start, const t4Vector& end, float ideal, tIntPrecision precision);
+    void Transform(const t4Matrix& matrix, float scale);
+    void UnTransform();
+    bool IsTriInt(const t4Vector& v0, const t4Vector& v1, const t4Vector& v2, const t4Vector& normal,
+                  t4Vector& point, t4Vector& hitNormal, float& t) const;
+    bool Is2SidedTriInt(const t4Vector& v0, const t4Vector& v1, const t4Vector& v2, const t4Vector& normal,
+                        t4Vector& point, t4Vector& hitNormal, float& t) const;
+    bool IsInBoxTransformed(const t3Vector& min, const t3Vector& max) const;
     float GetIdealParam() const;
-    const cWorldLine* line() const { return this; }
+    int IsSphTreeInt(bxSphereTree* tree, tIntersectInfo* info, int max) const;
+    int IsBoxInt(const t3Vector& bMin, const t3Vector& bMax, tIntersectInfo* ti, int num) const;
+    void IntersectSubPatch(const tPatchRecord* patch, float& u, float& v, t4Vector& point, t4Vector& normal,
+                           float& t) const;
 
     /* 0x60 */ t4Vector p0;
     /* 0x70 */ t4Vector dp;
@@ -116,6 +136,15 @@ bool gIsPointInsideTri(const t4Vector& a, const t4Vector& b, const t4Vector& c, 
 inline float cWorldLine::GetIdealParam() const
 {
     return idealParam;
+}
+
+// Inline bodies; their out-of-line copies are in inline/worldinttypes_340A08.cpp.
+
+// The base class default (PSP name and signature): the PSP's body is only an assert, compiled out in retail.
+// cWorldLine overrides it; cWorldSphere's vtable keeps this one.
+inline void cWorldIntersectType::IntersectSubPatch(const tPatchRecord* patch, float& u, float& v, t4Vector& point,
+                                            t4Vector& normal, float& t) const
+{
 }
 
 } // namespace ssx::online::ssx3::game

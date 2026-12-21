@@ -4,7 +4,7 @@
 
 #include "common.h"
 #include "vector.h"
-#include "outside.h"
+#include "wscript/wscriptman.h"
 #include "wscript/wscriptnulltype.h"
 
 namespace ssx::online::ssx3::game {
@@ -68,6 +68,8 @@ public:
     /* 0x20 */ int Type;
 };
 
+class cBeing;
+
 // A boost pad. Size 0x50.
 class cBoostModifier : public cPhysicsModifier, public cBoostModifierState {
 public:
@@ -77,8 +79,8 @@ public:
     virtual void signal(int signal, float value);
     int getPhysicsType() const { return 1; }
     // Slots 7-10, in the PSP order.
-    virtual void applyBoost(cRider* being);
-    virtual void applyDrag(cRider* being);
+    virtual void applyBoost(cBeing* being);
+    virtual void applyDrag(cBeing* being);
     virtual void boostStart() {}
     virtual void boostEnd() {}
 

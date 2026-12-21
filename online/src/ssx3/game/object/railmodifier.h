@@ -6,13 +6,14 @@
 // src/inline/railmodifier_360D40.cpp (#pragma implementation).
 
 #include "common.h"
-#include "outside.h"
+#include "wscript/wscriptman.h"
 #include "vector.h"
 #include "wscript/wscriptnulltype.h"
 
 namespace ssx::online::ssx3::game {
 
 struct tInstanceRecord;
+class cBxReplayFrame;
 class cRailSpaceNode;
 
 // What a script asks for to attach a rail to an object (PSP layout).
@@ -38,7 +39,7 @@ struct tAddRailData {
 
 // A link in an instance's rail list. Size 0xC, vtable pointer at 0x8. The links of a tModifierBlock are
 // zeroed by the block's constructor.
-class cRailLink : public cZeroed {
+class cRailLink {
 public:
     cRailLink() {}
     virtual ~cRailLink() { unlink(); }
@@ -73,8 +74,10 @@ public:
     void updateBoundBox();
     void buildXform();
     void getInvMat(t4Matrix& mat);
+    virtual void render(); // vtable slot 4, empty in retail
 
     /* 0x40 */ tInstanceRecord* Instance;
+    /* 0x44 */ cRailSpaceNode* Node; // the rail's node in the collision octree
     /* 0x48 */ char Unknown48[0x8];
     /* 0x50 */ t4Matrix XForm; // the inverse of the instance's (or mesh's) world transform
 };

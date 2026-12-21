@@ -6,8 +6,15 @@
 
 namespace ssx::online::ssx3::game {
 
+// 32-bit string hash (PJW/ELF-style), used for script, process and resource names.
+struct tHashName32 {
+    unsigned int getHashValue(const char* name);
+
+    /* 0x0 */ unsigned int Value;
+};
+
 unsigned int GetHashValue32(const char* name);
 
 } // namespace ssx::online::ssx3::game
 
-#endif
+#endif /* BX_HASHNAME_H */

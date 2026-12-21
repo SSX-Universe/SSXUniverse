@@ -1,13 +1,14 @@
 // Copied from SSX 3 (the decomp's src/object/rollermodifier.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "object/rollermodifier.h"
 #include "eamath.h"
 #include "wscript/wscriptargs.h"
 #include "util/objectinterface.h"
-#include "outside.h"
+#include "world/world.h"
+#include "world/chunkresolve.h"
+#include "intersect/worldsphtree.h"
 #include "intersect/intersectinfo.h"
+#include "intersect/bxnash.h"
 
 namespace ssx::online::ssx3::game {
 
@@ -136,6 +137,8 @@ void cRollerModifier::Collision(const tCollideInfo* info, const tIntersectInfo* 
     mKineticEnergy = getKineticEnergy();
 }
 
+// Rebuilds a roller from a replay frame: the rigid body, the node state and the instance, then the instance
+// mesh sphere tree and the body values taken from it (PSP build).
 // The inverse moment of inertia in world space: the body's, turned by the pose's rotation (PSP name).
 void cRollerModifier::updateMOI()
 {

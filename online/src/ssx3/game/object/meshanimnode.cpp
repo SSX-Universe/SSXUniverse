@@ -1,13 +1,15 @@
 // Copied from SSX 3 (the decomp's src/object/meshanimnode.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "object/meshanimnode.h"
 #include "object/instancenode.h"
 #include "eamath.h"
 #include "animation/animmodel.h"
 #include "outside.h"
 #include "bx/bxutil.h"
+#include "render/graphicsman.h"
+#include "world/chunkresolve.h"
+#include "world/worldcache.h"
+#include "world/world.h"
 #include "wscript/wscriptargs.h"
 #include "util/objectinterface.h"
 #include "intersect/intersectinfo.h"
@@ -27,14 +29,9 @@ cMeshAnimNode::cMeshAnimNode(const int id, tInstanceRecord* instance, tMakeMeshA
     AngVel = deg2rad(data->AngVel) * cObjectInterface::getUpdateTime();
 
     tModelRecord* model = Instance->m_pModel;
-    std::vector<t4Matrix> local(model->m_iNumMeshes);
-    Qrot.resize(model->m_iNumMeshes);
-    Pos.resize(model->m_iNumMeshes);
-    Vel.resize(model->m_iNumMeshes);
-    Axis.resize(model->m_iNumMeshes);
-    Angle.resize(model->m_iNumMeshes);
+    t4Matrix local[24];
     const t4Matrix* rootMat = &Instance->m_fmTransform;
-    const t4Matrix* mats = local.data();
+    const t4Matrix* mats = local;
     cInstanceNode* root = parent;
     if (data->RootInstId != tResourceID::Invalid()) {
         tInstanceRecord* rootInst = cObjectInterface::getWorld()->getInstanceResource(data->RootInstId);
@@ -44,18 +41,16 @@ cMeshAnimNode::cMeshAnimNode(const int id, tInstanceRecord* instance, tMakeMeshA
     }
     if (root) {
         rootMat = root->getRootTransform();
-        // ONLINE: scripts name any mesh, and the other thing can have fewer of them.
-        int rootMeshes = root->Instance->m_pModel->m_iNumMeshes;
-        if (root->hasAnimMats() && (data->RootMesh == -1 ? rootMeshes >= model->m_iNumMeshes : data->RootMesh >= 0 && data->RootMesh < rootMeshes)) {
+        if (root->hasAnimMats()) {
             mats = root->getAnimMats();
             if (data->RootMesh != -1) {
                 rootMat = &mats[data->RootMesh];
-                mats = local.data();
+                mats = local;
             }
         }
     }
-    if (mats == local.data()) {
-        tMeshHeirarchyRecord* mesh = (model->m_MeshHeirarchy);
+    if (mats == local) {
+        tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
         t4Vector scale(Instance->m_fScale, Instance->m_fScale, Instance->m_fScale, 1.0f);
         for (int i = 0; i < model->m_iNumMeshes; i++, mesh++) {
             if (mesh->m_iParentID != -1) {
@@ -98,16 +93,16 @@ void cMeshAnimNode::init()
         Axis[i] = !Axis[i];
     }
     for (int j = 0; j < model->m_iNumMeshes; j++) {
-        float vx = worldFrandScaled(Disperse.x) * (1.0f / (float)SSXApp->TimerHz);
+        float vx = worldFrandScaled(Disperse.x) * (1.0f / (float)cAppMan::TheAppMan->TimerHz);
         if (worldRand() & 1) {
             vx = -vx;
         }
-        float vy = worldFrandScaled(Disperse.y) * (1.0f / (float)SSXApp->TimerHz);
+        float vy = worldFrandScaled(Disperse.y) * (1.0f / (float)cAppMan::TheAppMan->TimerHz);
         if (worldRand() & 1) {
             vy = -vy;
         }
-        float vz = worldFrandScaled(Disperse.z) * (1.0f / (float)SSXApp->TimerHz);
-        Vel[j] = InitVel * TICK_DT;
+        float vz = worldFrandScaled(Disperse.z) * (1.0f / (float)cAppMan::TheAppMan->TimerHz);
+        Vel[j] = InitVel * cAppMan::TheAppMan->TimerPeriod;
         Vel[j] += t4Vector(vx, vy, vz, 0.0f);
     }
 }
@@ -116,7 +111,7 @@ void cMeshAnimNode::init()
 void cMeshAnimNode::update()
 {
     if (Life > 0.0f) {
-        Life -= TICK_DT;
+        Life -= cAppMan::TheAppMan->TimerPeriod;
         if (Life <= 0.0f) {
             expire(true);
             return;
@@ -135,7 +130,7 @@ void cMeshAnimNode::update()
         for (int i = 0; i < model->m_iNumMeshes; i++) {
             Pos[i] += Vel[i];
             // PORT: Vel is a distance per update, so a faster rate scales the gravity added to it twice.
-            Vel[i] += t4Vector(0.0f, 0.0f, tickStep(Drag * -980.0f * TICK_DT), 0.0f);
+            Vel[i] += t4Vector(0.0f, 0.0f, tickStep(Drag * -980.0f * cAppMan::TheAppMan->TimerPeriod), 0.0f);
         }
     }
 }
@@ -166,18 +161,35 @@ void cMeshAnimNode::loseFocus()
     }
 }
 
-// ONLINE
-bool cMeshAnimNode::pose(t4Matrix* mats, float& fade)
+// Draws each mesh at its own place and rotation once all of the model's textures are loaded; it fades out over the
+// last FadeTime of its life.
+void cMeshAnimNode::render()
 {
     if (Life <= 0.0f) {
-        return false;
+        return;
     }
-    for (int i = 0; i < Instance->m_pModel->m_iNumMeshes; i++) {
-        Qrot[i].matrix(mats[i]);
-        mats[i].setOffset(Pos[i]);
+    int numMaterials =
+        ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_pModel->m_MaterialBlock)->m_iNumMaterials;
+    for (int i = 0; i < numMaterials; i++) {
+        const tMaterialBlockRecord* block = ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
+        tResourceID id(0xFF, block->m_Materials[i].m_pMaterial->m_sTexture);
+        if (!cWorld::getTheWorld()->isValidResouce(kBxStreamData_Image, id)) {
+            return;
+        }
     }
-    fade = 0.0f <= FadeTime && Life <= FadeTime ? Life : 1.0f;
-    return true;
+    t4Matrix mats[24];
+    tModelRecord* model = Instance->m_pModel;
+    for (int j = 0; j < model->m_iNumMeshes; j++) {
+        Qrot[j].matrix(mats[j]);
+        mats[j].setOffset(Pos[j]);
+    }
+    float alpha = 1.0f;
+    if (0.0f <= FadeTime && Life <= FadeTime) {
+        alpha = Life;
+    }
+    GrMan->RenderModel(
+        Instance, ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock), t4Matrix::Identity, alpha,
+        mats, 0, 0x420);
 }
 
 } // namespace ssx::online::ssx3::game

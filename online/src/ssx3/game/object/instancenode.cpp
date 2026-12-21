@@ -1,12 +1,13 @@
 // Copied from SSX 3 (the decomp's src/object/instancenode.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "eamath.h"
 #include "outside.h"
 #include "object/instancenode.h"
 #include "wscript/wscriptargs.h"
 #include "util/objectinterface.h"
+#include "world/worldcache.h"
+#include "world/chunkresolve.h"
+#include "render/graphicsman.h"
 
 namespace ssx::online::ssx3::game {
 
@@ -82,7 +83,7 @@ void cInstanceNode::loseFocus()
     delete this;
 }
 
-void cInstanceNode::runCollideScript(const tCollideInfo* collide, const tIntersectInfo* intersect, cRider* being)
+void cInstanceNode::runCollideScript(const tCollideInfo* collide, const tIntersectInfo* intersect, cBeing* being)
 {
     cObjectInterface::runCollideScript(collide, intersect, being);
 }
@@ -125,7 +126,7 @@ void cInstanceNode::buildMeshMat(const tInstanceRecord* instance, int mesh, t4Ma
         }
         root = instance->m_pActiveNode->getRootTransform();
     }
-    tMeshHeirarchyRecord* meshes = (model->m_MeshHeirarchy);
+    tMeshHeirarchyRecord* meshes = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
     if (mesh >= 0) {
         float s = instance->m_fScale;
         t4Vector scale;
@@ -158,7 +159,7 @@ void cInstanceNode::makeAnimMats(const t4Matrix* root, t4Matrix* mats)
 {
     tModelRecord* model = Instance->m_pModel;
     float s = Instance->m_fScale;
-    tMeshHeirarchyRecord* mesh = (model->m_MeshHeirarchy);
+    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
     t4Vector scale;
     scale.x = s;
     scale.y = s;
@@ -214,7 +215,7 @@ void cInstanceNode::getBoundBoxInfo(tBoundBox& box, float& radius) const
 bool cInstanceNode::hasAnimationChannels(const tInstanceRecord* instance)
 {
     tModelRecord* model = instance->m_pModel;
-    tMeshHeirarchyRecord* mesh = (model->m_MeshHeirarchy);
+    tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
     for (int i = 0; i < model->m_iNumMeshes; i++, mesh++) {
         if (mesh->m_MeshAnim.m_pAnim) {
             return true;
@@ -249,7 +250,7 @@ cDeadFadeNode::cDeadFadeNode(const int id, tInstanceRecord* instance, tMakeDeadF
             root = oldNode->getRootTransform();
         }
         float s = Instance->m_fScale;
-        tMeshHeirarchyRecord* mesh = (model->m_MeshHeirarchy);
+        tMeshHeirarchyRecord* mesh = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
         t4Vector scale;
         scale.x = s;
         scale.y = s;
@@ -293,6 +294,24 @@ void cDeadFadeNode::loseFocus()
     cObjectInterface::makeDead(Instance, &Data);
 }
 
+// Draws the dead instance, sunk by Dist and with the Fade alpha, unless its box is off screen.
+void cDeadFadeNode::render()
+{
+    if (!cWorld::getTheWorld()->isValid(Instance)) {
+        return;
+    }
+    cGraphicsMan* graphics = GrMan;
+    if (graphics->ClipBoundBox(t4Vector(Instance->m_fvMin, 1.0f), t4Vector(Instance->m_fvMax, 1.0f),
+                               graphics->GetNetMatrix()) == 1) {
+        return;
+    }
+    t4Matrix transform;
+    transform.setIdentity();
+    transform.setOffset(t4Vector(0.0f, 0.0f, -Dist, 1.0f));
+    graphics->RenderModel(Instance, ps2_ptr_cast<tMaterialBlockRecord*>(Instance->m_MaterialBlock), transform,
+                          Fade, AnimMats, 0, 0);
+}
+
 cHideNode::cHideNode(tInstanceRecord* instance) : cInstanceNode(1, ATYPE_HIDE, instance)
 {
     Instance->m_iFlags &= ~0x60u;
@@ -305,26 +324,93 @@ cRestoreNode::cRestoreNode(tInstanceRecord* instance) : cInstanceNode(1, ATYPE_R
     Instance->m_iFlags = (Instance->m_iFlags & ~2u) | 4;
 }
 
-// ONLINE
-bool cInstanceNode::pose(t4Matrix* mats, float& fade)
+// Allocates the records and threads them all onto the free list.
+cInstanceMan::cInstanceMan(int instanceSectionId, int numInstances)
 {
-    fade = 1.0f;
-    if (hasAnimMats()) {
-        MEM_copy(mats, getAnimMats(), Instance->m_pModel->m_iNumMeshes * sizeof(t4Matrix));
-    } else {
-        makeAnimMats(getRootTransform(), mats);
+    InstanceSectionId = instanceSectionId;
+    NumInstances = numInstances;
+    tInstanceManRecord*& instances = Instances;
+    instances = new tInstanceManRecord[numInstances];
+    FreeInstances = 0;
+    for (int i = 0; i < NumInstances; i++) {
+        reinterpret_cast<tInstanceList*>(&Instances[i])->Next = FreeInstances;
+        FreeInstances = reinterpret_cast<tInstanceList*>(&Instances[i]);
     }
-    return true;
 }
 
-bool cDeadFadeNode::pose(t4Matrix* mats, float& fade)
+cInstanceMan::~cInstanceMan()
 {
-    fade = Fade;
-    MEM_copy(mats, AnimMats, Instance->m_pModel->m_iNumMeshes * sizeof(t4Matrix));
-    for (int i = 0; i < Instance->m_pModel->m_iNumMeshes; i++) {
-        mats[i].setOffset(mats[i].getOffset() - t4Vector(0.0f, 0.0f, Dist, 0.0f));
+    if (Instances) {
+        delete[] Instances;
     }
-    return Fade > 0.0f;
+}
+
+// Takes the first free record, gives it a resource ID from this section and its index, and flags it 0x2000.
+tInstanceRecord* cInstanceMan::allocInstance()
+{
+    tInstanceList* node = FreeInstances;
+    if (node != 0) {
+        FreeInstances = node->Next;
+    }
+
+    tInstanceRecord* instance = reinterpret_cast<tInstanceRecord*>(node);
+    instance->m_RID.m_Section = InstanceSectionId;
+    int index = reinterpret_cast<tInstanceManRecord*>(instance) - Instances;
+    instance->m_RID.m_ID = instance->m_RID.m_Section | (index << 8);
+    instance->m_iFlags |= 0x2000;
+    return instance;
+}
+
+// Takes the free record at the ID's index, if it is on the free list, as allocInstance() does the first one.
+tInstanceRecord* cInstanceMan::allocInstance(tResourceID id)
+{
+    tInstanceList** link = &FreeInstances;
+    for (tInstanceList* node = *link; node != 0; node = node->Next) {
+        if (reinterpret_cast<tInstanceManRecord*>(node) - Instances == id.m_Index) {
+            *link = node->Next;
+
+            tInstanceRecord* instance = reinterpret_cast<tInstanceRecord*>(node);
+            instance->m_RID.m_Section = InstanceSectionId;
+            int index = reinterpret_cast<tInstanceManRecord*>(instance) - Instances;
+            instance->m_RID.m_ID = instance->m_RID.m_Section | (index << 8);
+            instance->m_iFlags |= 0x2000;
+            return instance;
+        }
+        link = &node->Next;
+    }
+    return 0;
+}
+
+// Puts the record back on the free list.
+void cInstanceMan::freeInstance(tInstanceRecord* instance)
+{
+    tInstanceList* node = reinterpret_cast<tInstanceList*>(instance);
+    node->Next = FreeInstances;
+    FreeInstances = node;
+}
+
+// Copies a record over another, keeping the destination's resource ID, and flags the copy with 0x2000.
+void cInstanceMan::copyInstance(tInstanceRecord* dst, tInstanceRecord* src)
+{
+    tResourceID id = dst->m_RID;
+    MEM_copy(dst, src, sizeof(tInstanceRecord));
+    dst->m_RID = id;
+    dst->m_iFlags |= 0x2000;
+}
+
+// Takes the record at the ID's index when the ID belongs to this manager's section; no free-list check.
+tInstanceRecord* cInstanceMan::getInstanceRecord(tResourceID id)
+{
+    if (id.m_Section == InstanceSectionId) {
+        tInstanceList* node = reinterpret_cast<tInstanceList*>(&Instances[id.m_Index]);
+        tInstanceRecord* instance = reinterpret_cast<tInstanceRecord*>(node);
+        instance->m_RID.m_Section = InstanceSectionId;
+        int index = reinterpret_cast<tInstanceManRecord*>(instance) - Instances;
+        instance->m_RID.m_ID = instance->m_RID.m_Section | (index << 8);
+        instance->m_iFlags |= 0x2000;
+        return instance;
+    }
+    return 0;
 }
 
 } // namespace ssx::online::ssx3::game

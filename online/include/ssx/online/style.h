@@ -2,6 +2,7 @@
 
 #include "ssx/core/image.h"
 #include "ssx/online/course_effects.h"
+#include "ssx/online/course_picture.h"
 #include "ssx/online/figure.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/online/ground.h"
@@ -106,6 +107,12 @@ public:
   virtual const ThingsNow& Things() const {
     static const ThingsNow kNone;
     return kNone;
+  }
+  // The course as the riders' game draws it, where that game has it (course_picture.h); null where the engine draws it.
+  // Lives as long as the riders.
+  virtual CoursePicture* Picture(rhi::Device& device) {
+    (void)device;
+    return nullptr;
   }
 };
 

@@ -207,4 +207,218 @@ bool cRiderSphereTree::IsRiderCollision(const cRiderSphereTree& other, t4Vector&
     return false;
 }
 
+// Whether the sphere (squared radius radSq) reaches the segment from p along edge: v is the sphere's centre
+// relative to p and vv its squared length.
+static inline bool EdgeHitsSphere(const t4Vector& v, float vv, const t4Vector& edge, float radSq)
+{
+    float length = ~edge;
+    float t = (v * edge) / length;
+    if (t < 0.0f) {
+        return false;
+    }
+    float perpSq = vv - t * t;
+    if (radSq < perpSq) {
+        return false;
+    }
+    if (length < t - EA::Math::fSqrt(radSq - perpSq)) {
+        return false;
+    }
+    return true;
+}
+
+// Whether the sphere at centre with radius touches the triangle a, b, c: point (the centre dropped onto the plane)
+// is inside it, the corner a is within the radius, or one of the three edges is.
+static inline int SphereTouchesTri(const t4Vector& centre, float radius, const t4Vector& a, const t4Vector& b,
+                                   const t4Vector& c, const t4Vector& point)
+{
+    if (gIsPointInsideTri(a, b, c, point, 0.0001f)) {
+        return 1;
+    }
+    float radSq = radius * radius;
+    t4Vector v = centre - a;
+    float vv = v * v;
+    if (vv < radSq) {
+        return 1;
+    }
+    if (EdgeHitsSphere(v, vv, b - a, radSq)) {
+        return 1;
+    }
+    if (EdgeHitsSphere(v, vv, c - a, radSq)) {
+        return 1;
+    }
+    t4Vector w = centre - b;
+    if (EdgeHitsSphere(w, w * w, c - b, radSq)) {
+        return 1;
+    }
+    return 0;
+}
+
+// Tests the active spheres against a one-sided triangle; reports the deepest overlap (PSP name and signature).
+bool cRiderSphereTree::IsTriCollision(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& n,
+                                      t4Vector& overlap, t4Vector& ipos)
+{
+    float dist = n * (boundCen - a);
+    float radius = boundRad;
+    if (radius < EA::Math::fAbs(dist)) {
+        return false;
+    }
+    t4Vector point = boundCen - n * dist;
+    if (!SphereTouchesTri(boundCen, radius, a, b, c, point)) {
+        return false;
+    }
+    if (sphMask == 0) {
+        overlap = n * (radius - dist);
+        ipos = point;
+        return true;
+    }
+    float best = 1.0e10f;
+    for (int i = 0; i < listLen; i++) {
+        if (!(sphMask & (1 << i))) {
+            continue;
+        }
+        dist = n * (sphList[i].cen - a);
+        radius = sphList[i].rad;
+        if (EA::Math::fAbs(dist) < radius && dist < best) {
+            point = sphList[i].cen - n * dist;
+            if (SphereTouchesTri(sphList[i].cen, radius, a, b, c, point)) {
+                overlap = n * (radius - dist);
+                ipos = point;
+                best = dist;
+            }
+        }
+    }
+    return best != 1.0e10f;
+}
+
+// Tests the active spheres against a triangle from either side (the normal is flipped when the bound sphere is
+// behind it); reports the deepest overlap (PSP name and signature).
+bool cRiderSphereTree::Is2SidedTriCollision(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& n,
+                                            t4Vector& overlap, t4Vector& ipos)
+{
+    t4Vector flipped = n;
+    float dist = flipped * (boundCen - a);
+    float radius = boundRad;
+    if (radius < EA::Math::fAbs(dist)) {
+        return false;
+    }
+    if (dist < 0.0f) {
+        dist = -dist;
+        flipped = flipped * -1.0f;
+    }
+    t4Vector point = boundCen - flipped * dist;
+    if (!SphereTouchesTri(boundCen, radius, a, b, c, point)) {
+        return false;
+    }
+    if (sphMask == 0) {
+        overlap = flipped * (radius - dist);
+        ipos = point;
+        return true;
+    }
+    float best = 1.0e10f;
+    for (int i = 0; i < listLen; i++) {
+        if (!(sphMask & (1 << i))) {
+            continue;
+        }
+        dist = flipped * (sphList[i].cen - a);
+        radius = sphList[i].rad;
+        if (dist < radius && dist < best) {
+            point = sphList[i].cen - flipped * dist;
+            if (SphereTouchesTri(sphList[i].cen, radius, a, b, c, point)) {
+                overlap = flipped * (radius - dist);
+                ipos = point;
+                best = dist;
+            }
+        }
+    }
+    return best != 1.0e10f;
+}
+
+// Tests the box against the bounding sphere, then once more for each active sphere (retail passes the bounding
+// sphere again each time), keeping the deepest hit.
+bool cRiderSphereTree::IsBoxCollision(const t3Vector& bMin, const t3Vector& bMax, t4Vector& overlap, t4Vector& ipos)
+{
+    t4Vector position;
+    t4Vector normal;
+    float depth;
+    if (!gIsBoxSphereInt(bMin, bMax, boundCen, boundRad, position, normal, depth)) {
+        return false;
+    }
+    if (sphMask == 0) {
+        overlap = normal * depth;
+        ipos = position;
+        return true;
+    }
+    float best = -1.0f;
+    for (int i = 0; i < listLen; i++) {
+        if (sphMask & (1 << i)) {
+            if (gIsBoxSphereInt(bMin, bMax, boundCen, boundRad, position, normal, depth) && depth > best) {
+                overlap = normal * depth;
+                ipos = position;
+                best = depth;
+            }
+        }
+    }
+    return best != -1.0f;
+}
+
+// Draws the spheres in debug builds; empty in retail.
+void cRiderSphereTree::Draw() const {}
+
+// Run-length encodes len bytes of in into out (no source name; DevvyDont: sphTreeRLE, the encoder for the sphere
+// tree data, which nothing calls). Literal blocks are a count byte -n and n bytes, runs of at least max(2, minRun)
+// bytes are n - 1 and the byte, both at most 0x7F long; a 0 ends the data. Returns the bytes written.
+int sphTreeRLE(unsigned char* start, unsigned char* in, int len, int minRun)
+{
+    unsigned char* out = start;
+    unsigned char* end = in + len;
+    int one = 1;
+    int min = 2;
+    if (one < minRun) {
+        min = minRun;
+    }
+    while (in < end) {
+        unsigned char* cursor = in;
+        int run = 0;
+        int lit = 0;
+        unsigned char* runEnd;
+        while (run == 0 && lit < 0x7F && cursor < end) {
+            unsigned char runByte = *cursor;
+            run = 1;
+            runEnd = cursor + 1;
+            if (runByte == cursor[1] && runEnd < end) {
+                do {
+                    runEnd++;
+                    run++;
+                } while (runByte == *runEnd && runEnd < end && run < 0x7F);
+            }
+            if (runEnd == end && run > 1) {
+                run--;
+                runEnd = end - 1;
+            }
+            if (run < min) {
+                lit += run;
+                run = 0;
+                cursor = runEnd;
+            }
+        }
+        if (lit > 0x7F) {
+            lit = 0x7F;
+        }
+        if (lit != 0) {
+            MEM_fill(out++, -lit, 1);
+            while (lit-- != 0) {
+                *out++ = *in++;
+            }
+        }
+        if (run != 0) {
+            run--;
+            MEM_fill(out++, run, 1);
+            *out++ = *in++;
+            in += run;
+        }
+    }
+    MEM_fill(out++, 0, 1);
+    return out - start;
+}
+
 } // namespace ssx::online::ssx3::game

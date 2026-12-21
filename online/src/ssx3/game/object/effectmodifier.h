@@ -3,19 +3,18 @@
 #define OBJECT_EFFECTMODIFIER_H
 
 #include "common.h"
-#include "object/particledata.h"
-#include "object/worldrecords.h"
-
-#include <vector>
+#include "render/particle.h"
 #include "wscript/wscriptnulltype.h"
 #include "outside.h"
+#include "wscript/wscriptman.h"
 
 namespace ssx::online::ssx3::game {
 
 struct tInstanceRecord;
+class cBxReplayFrame;
 
 // A link in an instance's effect list. Size 0xC, vtable pointer at 0x8.
-class cEffectLink : public cZeroed {
+class cEffectLink {
 public:
     cEffectLink() {}
     virtual ~cEffectLink() { unlink(); }
@@ -41,6 +40,7 @@ public:
     cEffectModifier(tInstanceRecord* instance);
     ~cEffectModifier();
     virtual void update() {}
+    virtual void render() {}
     virtual void signal(int signal, float value) {}
 
     static int EffectCount;
@@ -49,45 +49,27 @@ public:
     /* 0xC */ tInstanceRecord* Instance;
 };
 
-// ONLINE: in place of the emitters of render/particle.h: how far one is, for the engine to draw it by (../../things.cpp).
-struct tNotedEmitter {
-    void start(const tParticleData& data)
-    {
-        Number = ++cWorld::getTheWorld()->Emitters;
-        Life = data.Life + data.LifeR * 0.5f;
-        Duration = data.Duration < 0.0f ? data.Duration : data.Duration + Life; // until the last particle dies
-        Age = 0.0f;
-        Stopped = -1.0f;
-    }
-    // False once there is nothing left of it.
-    bool update(bool on)
-    {
-        Age += TICK_DT;
-        if (!on) {
-            Stopped = Stopped < 0.0f ? 0.0f : Stopped + TICK_DT;
-            return Stopped < Life;
-        }
-        return Duration < 0.0f || Age < Duration;
-    }
-    int Number;
-    float Life, Duration, Age, Stopped;
-};
+struct tParticleData;
 
+// A particle effect attached to an instance. Size 0x1F0 in the PSP build.
 class cParticleModifier : public cEffectModifier {
 public:
-    cParticleModifier(const tParticleData& data, tInstanceRecord* instance);
+    cParticleModifier(tInstanceRecord* instance);
+    cParticleModifier(tParticleData* data, tInstanceRecord* instance);
     ~cParticleModifier();
     int getType() { return 1; }
     void update();
+    void render();
 
     static int ParticleCount;
 
     /* 0x010 */ t4Matrix Transform;
-    /* 0x050 */ tNotedEmitter Emitter;
-    /* 0x1E0 */ tParticleData ParticleData;
+    /* 0x050 */ cStaticEmitter Emitter;
+    /* 0x1E0 */ tParticleData* ParticleData;
     /* 0x1E4 */ bool Complete;
 };
 
+// The part of a dynamic particle effect that is saved to a replay (PSP layout). Size 0x50.
 struct cDynamicParticleModifierState {
     /* 0x00 */ int Mesh;
     /* 0x04 */ int Fade;
@@ -98,25 +80,25 @@ struct cDynamicParticleModifierState {
     /* 0x40 */ t4Vector InitVel;
 };
 
+// A particle effect that moves with one mesh of an instance. Size 0x270.
 class cDynamicParticleModifier : public cEffectModifier, public cDynamicParticleModifierState {
 public:
-    cDynamicParticleModifier(const tParticleData& data, tInstanceRecord* instance, int mesh, const t4Vector& offset);
+    cDynamicParticleModifier(tParticleData* data, tInstanceRecord* instance, int mesh, const t4Vector& offset);
     ~cDynamicParticleModifier();
     int getType() { return 2; }
     void fadeEffect();
     void update();
+    void render();
     void updatePosition();
 
     static int DynamicParticleCount;
+    static int getDynamicParticleCount() { return DynamicParticleCount; } 
 
-    struct tThen {
-        t4Vector Pos, Vel;
-    };
-    /* 0x060 */ tNotedEmitter Emitter;
-    /* 0x260 */ tParticleData ParticleData;
-    std::vector<tThen> Past; // the last is now; as far back as its particles live
+    /* 0x060 */ cDynamicEmitter Emitter;
+    /* 0x260 */ tParticleData* ParticleData;
 };
 
+// What it takes to add a halo (PSP layout). Size 0x28.
 struct tAddHaloData {
     tAddHaloData()
     {
@@ -165,6 +147,7 @@ public:
     ~cHaloModifier();
     virtual int getType() { return 3; }
     virtual void update();
+    virtual void render();
 
     static int HaloCount;
 };

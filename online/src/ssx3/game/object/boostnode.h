@@ -8,6 +8,7 @@
 namespace ssx::online::ssx3::game {
 
 struct tMakeBoostData;
+class cBeing;
 
 // A boost pad's state (PSP names). Size 0x30, saved whole in the replay.
 struct cBoostNodeState {
@@ -27,8 +28,8 @@ public:
     virtual void update();
     virtual void signal(int signal, float value);
     // New virtuals, in the PSP declaration order (retail vtable 0x004914E0, slots 47 to 50).
-    virtual void applyBoost(cRider* being);
-    virtual void applyDrag(cRider* being);
+    virtual void applyBoost(cBeing* being);
+    virtual void applyDrag(cBeing* being);
     virtual void boostStart();
     virtual void boostEnd();
 };

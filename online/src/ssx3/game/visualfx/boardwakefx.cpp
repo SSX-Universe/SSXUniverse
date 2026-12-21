@@ -3,6 +3,7 @@
 #include "visualfx/fxworld.h"
 #include "visualfx/boardwakefx.h"
 #include "outside.h"
+#include "render/rendertoggles.h"
 #include "eamath.h"
 #include "path/pathsys.h"
 #include "ai/riderstates.h"

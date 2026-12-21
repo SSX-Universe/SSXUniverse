@@ -1,0 +1,93 @@
+#pragma once
+
+// An SSX 3 course as the game itself has it: its world (game/world/), loaded a location at a time by its section manager
+// (game/main/sectionman) and streamed in pages around where it is looked at; the collision tree its riders ride on
+// (game/intersect/), and the things on it with their scripts (game/object/, game/wscript/). Set up the way cGame's
+// constructor and loadTrack do (main/game.cpp), for one race.
+//
+// The copies reach it through the race's cSSXApp, so that has to be entered while it is made, used and destroyed.
+#include "world_stream.h"
+
+#include "ssx/online/free_camera.h"
+
+#include "common.h"
+#include "outside.h"
+
+#include <memory>
+#include <string>
+
+struct SsxGfxFrame;
+
+namespace ssx::online::ssx3::game {
+class cMultiParticleMan;
+class cGraphicsMan;
+class cBezierMan;
+class cVisualEffectsMan;
+class cFXLoader;
+}
+
+namespace ssx::online::ssx3 {
+
+// The address space kept for what the game's code refers to by 32-bit offsets (game/core/arena.h): only what is used of it
+// is taken.
+inline constexpr size_t kWorldArena = size_t{1} << 30;
+
+class CourseWorld {
+public:
+  // Opens the world in `bigPath` (DATA/WORLDS/BAM.BIG) for the race's game, and waits until `location` (eBELocationID) is
+  // loaded, as the game does before a race starts. Null, with why, if it can't be.
+  static std::unique_ptr<CourseWorld> Open(const std::string& bigPath, int location, game::cGame& game, game::cAI& ai, std::string* error);
+  // For a course that isn't the game's own: a world of the game's own kind with nothing in it, so that its code finds
+  // one (its scripts need one). Null only if the arena can't be had.
+  static std::unique_ptr<CourseWorld> Empty(game::cGame& game, game::cAI& ai);
+  ~CourseWorld();
+  CourseWorld(const CourseWorld&) = delete;
+  CourseWorld& operator=(const CourseWorld&) = delete;
+
+  game::cBXNash& Nash() { return *nash_; }
+  bool Loaded() const { return sections_ != nullptr; }
+  // Where it is looked from, and how far (cm): the world streams in what is near (cCamera::updateStreamFocus).
+  void Focus(const game::t4Vector& at, float far);
+  // A step of the world's: what is streamed in, and the sections the scripts asked for (cGame::updateStreamLoading).
+  // Makes this world's graphics and patch managers the game's (GrMan, cGraphicsMan::TheGraphicsMan, cBezierMan::TheBezierMan): there is one at a
+  // time in the game, and here as many as there are stages.
+  void Use() const;
+  void Update();
+  // The things' part of a step, before the riders' and after (cGame::updateAI): the AI's focus and danger managers are
+  // the stage's.
+  void UpdateThingsBefore();
+  void UpdateThingsAfter(bool scripts);
+  // The things set back to how they start, and their scripts started (cGame::gainFocus and resetWorld).
+  void Begin();
+  // Draws what `view` sees of the course (metres), in a picture `aspect` wide (width / height), with the game's own drawing
+  // (game/main/gamerender.cpp, cGame::renderView), its camera's near and far planes in cm. Gives the frame it made (valid
+  // until the next), or null; and how its depth goes with distance (course_picture.h: near + far / metres).
+  const SsxGfxFrame* Draw(const online::CameraView& view, float aspect, float nearCm, float farCm, float* depthNear, float* depthFar);
+
+private:
+  CourseWorld() = default;
+  static std::unique_ptr<CourseWorld> Make(game::cGame& game, game::cAI& ai, std::string* error);
+  game::cGame* game_ = nullptr;
+  game::cAI* ai_ = nullptr;
+  WorldStream stream_;
+  std::unique_ptr<game::cBXNash> nash_;
+  std::unique_ptr<game::cOcclusionMan> occlusion_;
+  std::unique_ptr<game::cWorld> world_;
+  std::unique_ptr<game::cWScriptMan> scripts_;
+  std::unique_ptr<game::cMultiParticleMan> particles_;
+  std::unique_ptr<game::cInstanceMan> instances_;
+  std::unique_ptr<game::cSkyBox> sky_;
+  std::unique_ptr<game::cSectionMan> sections_;
+  // The game's graphics manager (the port's, game/port/graphics_man.cpp) and its patch drawing, which the world's pages hand
+  // their textures to as they load; made first, gone last.
+  std::unique_ptr<game::cGraphicsMan> graphics_;
+  std::unique_ptr<game::cBezierMan> bezier_;
+  // What cGame::load makes for the drawing: the effects' settings (TODO(weather): their update from the course's render
+  // states) and the effect textures, from the install's DATA/TEXTURES.
+  std::unique_ptr<game::cVisualEffectsMan> effects_;
+  std::unique_ptr<game::cFXLoader> effectTextures_;
+  game::cGameViewMan views_{};
+  int framesSeen_ = 0;  // the graphics manager's frame count at the last Update
+};
+
+}  // namespace ssx::online::ssx3

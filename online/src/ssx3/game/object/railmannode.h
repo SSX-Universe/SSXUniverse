@@ -2,16 +2,42 @@
 #ifndef OBJECT_RAILMANNODE_H
 #define OBJECT_RAILMANNODE_H
 
-#include "outside.h"
+#include "common.h"
+#include "object/objnode.h"
+#include "wscript/wscriptman.h"
 
 namespace ssx::online::ssx3::game {
 
-// Which of the course's rails are off. ONLINE: the course itself keeps that (cBXNash).
-class cRailManNode {
-public:
-    static void addRail(tResourceID railRID, int enable) { SSXApp->getGame()->getNash()->enablespline(railRID, enable != 0); }
+// One rail the rail manager tracks (PSP layout). Size 0x4.
+struct tRailInfo {
+    tRailInfo() { RailRID.m_ID = 0xFFFFFFFF; }
+
+    /* 0x0 */ tResourceID RailRID;
 };
+
+// Keeps the rails of the loaded sections (PSP layout, 4 bytes later on the PS2 because of cSortObjNode).
+// Only what decompiled code uses is declared.
+class cRailManNode : public cSortObjNode {
+public:
+    cRailManNode(const int id);
+    virtual ~cRailManNode();
+    virtual unsigned int getSectionId();
+    void enableRail(int index);
+    void disableRail(int index);
+    static void addRail(tResourceID railRID, int enable);
+    static void unloadSection(unsigned int sectionId);
+
+    /* 0x18 */ tRailInfo RailInfo[128];
+
+    static cRailManNode* ActiveNode;
+};
+
+// Inline bodies (their out-of-line copies are in inline/railmannode_361D78).
+inline unsigned int cRailManNode::getSectionId()
+{
+    return 0xFFFFFFFF;
+}
 
 } // namespace ssx::online::ssx3::game
 
-#endif
+#endif /* OBJECT_RAILMANNODE_H */

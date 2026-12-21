@@ -1,7 +1,5 @@
 // Copied from SSX 3 (the decomp's src/object/boostnode.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "object/boostnode.h"
 #include "wscript/wscriptargs.h"
 #include "outside.h"
@@ -15,7 +13,7 @@ cBoostNode::cBoostNode(const int id, const tObjNodeType type, tInstanceRecord* i
     : cInstanceNode(id, type, instance)
 {
     Type = static_cast<short>(data->Type); // retail loads only the low half
-    BoostTime = static_cast<int>(data->BoostTime * SSXApp->TimerHz);
+    BoostTime = static_cast<int>(data->BoostTime * cAppMan::TheAppMan->TimerHz);
     if (data->BoostX == 0.0f && data->BoostY == 0.0f && data->BoostZ == 0.0f) {
         if (Type == 2) {
             Boost = t4Vector::YAxis;
@@ -55,7 +53,7 @@ void cBoostNode::update()
     boostStart();
     if (Type == 1 || Time <= 0) {
         for (int i = 0; i < cObjectInterface::getNumBeings(); i++) {
-            cRider* being = cObjectInterface::getBeing(i);
+            cBeing* being = cObjectInterface::getBeing(i);
             if (Type == 2 && being->isComputer()) {
                 continue;
             }
@@ -75,7 +73,7 @@ void cBoostNode::update()
     }
 }
 
-void cBoostNode::applyDrag(cRider* being)
+void cBoostNode::applyDrag(cBeing* being)
 {
     t4Vector drag = being->getVelocity() * (Drag + 1.0f) * cObjectInterface::getUpdateTime();
     being->applyBoost(drag);
@@ -83,7 +81,7 @@ void cBoostNode::applyDrag(cRider* being)
 
 // Pushes along Boost, or along the velocity when it has no direction. Type 2 pushes only a being not moving against
 // it; the others push up to MaxSpeed.
-void cBoostNode::applyBoost(cRider* being)
+void cBoostNode::applyBoost(cBeing* being)
 {
     t4Vector velocity = being->getVelocity();
     t4Vector boost = Boost;

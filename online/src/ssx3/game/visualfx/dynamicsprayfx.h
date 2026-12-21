@@ -5,7 +5,7 @@
 #include "common.h"
 #include "ai/rider.h"
 #include "render/particle.h"
-#include "object/particledata.h"
+#include "object/particlenode.h"
 #include "util/surfprop.h"
 
 namespace ssx::online::ssx3::game {

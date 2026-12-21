@@ -843,7 +843,11 @@ int Run(Options opt) {
       online::Course course;
       std::string error;
       if (!content->LoadCourse(courseId, course, &error)) log::Error("{}", error);
-      else if (!play->checkRide(online::Ground(course.ground, course.solidShapes, course.solids, course.motions, course.paths, course.rails), opt.onlineCheck)) log::Error("{} can't be read", opt.onlineCheck);
+      else {
+        online::Ground ground(course.ground, course.solidShapes, course.solids, course.motions, course.paths, course.rails);
+        ground.SetDetails(course.details);  // what the course's own game keeps for itself, as a race has it
+        if (!play->checkRide(ground, opt.onlineCheck)) log::Error("{} can't be read", opt.onlineCheck);
+      }
       return false;
     }
     if (!characterId.empty() && online::ContentGame(characterId) != gameId) {

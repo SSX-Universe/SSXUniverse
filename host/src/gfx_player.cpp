@@ -693,6 +693,8 @@ bool GfxPlayer::Init() {
 void GfxPlayer::SetRenderScale(int scale) { impl_->renderScale = std::clamp(scale, 1, 8); }
 
 bool GfxPlayer::HasPicture() const { return impl_->hasPicture; }
+rhi::TextureHandle GfxPlayer::PictureTexture() const { return impl_->picture; }
+rhi::TextureHandle GfxPlayer::DepthTexture() const { return impl_->frameDepth; }
 
 void GfxPlayer::Play(rhi::CommandList& cl, const SsxGfxFrame& frame) {
   Impl& s = *impl_;

@@ -8,6 +8,7 @@
 
 namespace ssx::online::ssx3::game {
 
+class cBxReplayFrame;
 struct t4Matrix;
 
 // What kind of world object a node drives (names from the PSP build).
@@ -20,7 +21,7 @@ enum tObjNodeType {
 
 // A node in an object bucket list. Size 0x10; the PS2 build has a word before Next that the PSP build
 // doesn't. Virtual order from the retail cObjNode vtable (0x00491F00).
-class cObjNode : public cZeroed {
+class cObjNode {
 public:
     cObjNode() { Next = 0; Prev = 0; }
     cObjNode(const int id);
@@ -28,6 +29,8 @@ public:
     virtual ~cObjNode();
     virtual void update();
     virtual void apply();
+    virtual void render();
+    virtual void renderModel(const t4Matrix* mat, int flags);
     virtual bool compare(cObjNode* node) const;
     virtual bool equal(cObjNode* node) const;
     virtual unsigned int getSortIndex() const;
@@ -49,6 +52,7 @@ public:
     virtual ~cTypeObjNode();
     short getType() const { return ObjNodeType; }
     virtual void update();
+    virtual void render();
     virtual bool isType(int type) const;
     virtual bool shouldRebound();
 
@@ -87,8 +91,8 @@ public:
 
     /* 0x14 */ unsigned int SortIndex; // the cSortObjNodeState base
 
-    static inline unsigned int ObjNodeSortIndex = 1;
-    static inline unsigned int ObjNodeNoSortIndex = 1;
+    static unsigned int ObjNodeSortIndex;
+    static unsigned int ObjNodeNoSortIndex;
 };
 
 // Keeps the objects in buckets. Each bucket has a main list (Head..Tail) and a list of nodes waiting
@@ -116,6 +120,7 @@ public:
     void purgeBucket(int bucket, unsigned int sectionId);
     void mergeBucket(int bucket);
     void applyBucket(int bucket);
+    void renderBucket(int bucket);
     void updateBucket(int bucket);
     void init(int numBuckets);
     void setsortflag(int bucket); // PSP name
@@ -125,10 +130,9 @@ public:
 
     /* 0x0 */ int NumBuckets;
     /* 0x4 */ tBucketHeader* Buckets;
-    cObjNode* Upcoming; // ONLINE: whose turn is next in updateBucket; a node that goes away passes it on
 };
 
-// The one object bucket manager (PSP DWARF name gBucketMan).
+// ONLINE: each race has its own (cSSXApp::Buckets), in place of the one gBucketMan.
 
 // Inline bodies (their out-of-line copies are in inline/objnode_360700).
 // Empty in the base class (slot name from the PSP vtable).
@@ -137,6 +141,13 @@ inline void cObjNode::update()
 }
 
 inline void cObjNode::apply() {}
+
+// Empty in the base class (slot name from the PSP vtable).
+inline void cObjNode::render()
+{
+}
+
+inline void cObjNode::renderModel(const t4Matrix *, int) {}
 
 inline bool cObjNode::compare(cObjNode* node) const
 {
@@ -170,6 +181,11 @@ inline unsigned int cObjNode::getSectionId()
 
 // Empty in the base class (slot name from the PSP vtable).
 inline void cTypeObjNode::update()
+{
+}
+
+// Empty in the base class (slot name from the PSP vtable).
+inline void cTypeObjNode::render()
 {
 }
 

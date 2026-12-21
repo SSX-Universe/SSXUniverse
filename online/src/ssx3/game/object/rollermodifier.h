@@ -3,11 +3,11 @@
 #define OBJECT_ROLLERMODIFIER_H
 
 #include "common.h"
-#include "object/worldrecords.h"
 #include "vector.h"
 #include "object/transformmodifier.h"
 #include "animation/animmodel.h"
 #include "outside.h"
+#include "intersect/tree.h"
 #include "intersect/worldinttypes.h"
 
 namespace ssx::online::ssx3::game {

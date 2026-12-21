@@ -5,6 +5,7 @@
 #include "fe/hudgraphics.h"
 #include "ui/uithing.h"
 #include "ui/uianimation.h"
+#include "bx/bxvertex.h"
 
 namespace ssx::online::ssx3::game {
 

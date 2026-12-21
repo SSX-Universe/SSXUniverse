@@ -1,7 +1,5 @@
 // Copied from SSX 3 (the decomp's src/object/animobject.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "object/animobject.h"
 #include "outside.h"
 #include "object/keyframeanim.h"
@@ -163,7 +161,7 @@ void cAnimObjectNode::expire(const bool runScript)
 void cAnimObjectNode::signal(int signal, float value)
 {
     if (signal == 100) {
-        Delay = static_cast<int>(value * SSXApp->TimerHz);
+        Delay = static_cast<int>(value * cAppMan::TheAppMan->TimerHz);
     } else if (signal == 101) {
         value *= 1.0f / 30.0f;
         if (value >= FromTime && value <= ToTime) {

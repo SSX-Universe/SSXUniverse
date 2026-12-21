@@ -6,6 +6,13 @@
 #include "eamath.h"
 #include "intersect/intersectinfo.h"
 #include "object/instancenode.h"
+#include "object/railmannode.h"
+#include "object/particlenode.h"
+#include "ai/focusbox.h"
+#include "wscript/wscriptman.h"
+#include "main/sectionman.h"
+#include "world/world.h"
+#include "ssx/core/log.h"
 
 #include <cmath>
 
@@ -51,7 +58,7 @@ void cRenderStateMan::update(eRenderStateQueryId rider, float x, float y, float)
 {
     cSSXApp::tWind& wind = SSXApp->Wind[rider];
     float speed = 0.0f, rotation = 0.0f, part = 1.0f;
-    if (!SSXApp->Game->Nash->wind(x, y, speed, rotation, part)) {
+    if (!onlineWind(x, y, speed, rotation, part)) {
         wind = {};
         return;
     }
@@ -64,68 +71,6 @@ void cRenderStateMan::update(eRenderStateQueryId rider, float x, float y, float)
 }
 float cRenderStateMan::PlayerWindIntensity(eRenderStateQueryId rider) { return SSXApp->Wind[rider].Speed; }
 float cRenderStateMan::WindRotation(eRenderStateQueryId rider) { return SSXApp->Wind[rider].Rotation; }
-
-// wscript/wscriptman.cpp, without the mountain's challenges.
-static cWScriptMan sWScriptMan;
-cWScriptMan* cWScriptMan::TheWScriptMan = &sWScriptMan;
-
-void cWScriptMan::runOf(tInstanceRecord* instance, int which)
-{
-    if (instance->Programs[which] < 0) {
-        return;
-    }
-    tInstanceRecord* previous = Inst;
-    Inst = instance;
-    cWorld::getTheWorld()->run(instance->Programs[which]);
-    Inst = previous;
-}
-
-bool cWScriptMan::hasOnFocusScript(tInstanceRecord* instance) const { return instance->Programs[1] >= 0; }
-bool cWScriptMan::hasOnLoseFocusScript(tInstanceRecord* instance) const { return instance->Programs[3] >= 0; }
-bool cWScriptMan::hasOnExpireScript(tInstanceRecord* instance) const { return instance->Programs[4] >= 0; }
-void cWScriptMan::doOnInitScript(tInstanceRecord* instance) { runOf(instance, 0); }
-void cWScriptMan::doOnFocusScript(tInstanceRecord* instance) { runOf(instance, 1); }
-void cWScriptMan::doOnLoseFocusScript(tInstanceRecord* instance) { runOf(instance, 3); }
-void cWScriptMan::doOnExpireScript(tInstanceRecord* instance) { runOf(instance, 4); }
-void cWScriptMan::doOnFrameUpdateScript(tInstanceRecord* instance) { runOf(instance, 5); }
-
-void cWScriptMan::doOnCollideScript(const tCollideInfo* collide, const tIntersectInfo* intersect, cRider* being)
-{
-    tInstanceRecord* instance = intersect->Inst;
-    if (instance == 0 || instance->m_pModel == 0) {
-        return;
-    }
-    instance->Touched = true;
-    Being = being->getAIIndex();
-    CollideInfo = collide;
-    IntersectInfo = intersect;
-    runOf(instance, 2);
-    if (instance->m_pActiveNode) {
-        instance->m_pActiveNode->setDebounce(0.5f);
-    }
-    Being = -1;
-    CollideInfo = 0;
-    IntersectInfo = 0;
-}
-
-void cWScriptMan::upFocusScript(tInstanceRecord* instance)
-{
-    if (instance->m_pActiveNode == 0) {
-        doOnFocusScript(instance);
-    }
-}
-
-void cWScriptMan::downFocusScript(tInstanceRecord* instance)
-{
-    if (instance->m_pActiveNode != 0 && instance->m_pActiveNode->ObjNodeType == ATYPE_DEAD) {
-        return;
-    }
-    if (hasOnLoseFocusScript(instance)) {
-        doOnLoseFocusScript(instance);
-    } else if (instance->m_pActiveNode != 0) {
-        instance->m_pActiveNode->loseFocus();
-    }
-}
 
 // ---- be/
 
@@ -150,6 +95,7 @@ cBEInterface* cBE::getInterface(eBE_Interface kind)
     case kInt_Mission: return &sMission;
     case kInt_Economy: return &sEcon;
     case kInt_Reward: return &sReward;
+    case kInt_Network: { static cBENetworkInterface network; return &network; }
     }
     return 0;
 }
@@ -164,11 +110,16 @@ static const bool sLibraryReady = [] {
     return true;
 }();
 
-const tBELocationDB* cBENewRaceInterface::getLocation() const
+const tBELocationDB* cBENewRaceInterface::getLocation() const { return &cBELibrary::locationDB[SSXApp->Location]; }
+
+eBELocationID cBENewRaceInterface::getLocationIDFromScript(int script) const
 {
-    static tBELocationDB here;
-    here.locationID = SSXApp->Location;
-    return &here;
+    for (int i = 0; i < kMAX_LOCATIONS; i++) {
+        if (cBELibrary::locationDB[i].scriptID == script) {
+            return cBELibrary::locationDB[i].locationID;
+        }
+    }
+    return kLOCATION_DEBUG;
 }
 
 // The number at the end of a course's name.
@@ -219,6 +170,51 @@ bool cBEStatInterface::shouldCelebrateTrick(int rider, int trick) const
     const tBEStatDB& s = buildOf(rider).Stats;
     const int level = (s.cAccel + s.cEdging + s.cSpeed + s.cSpin + s.cToughness + s.cStability + s.cTrick) / 7 - 1;
     return trick >= minScore[level < 0 ? 0 : level > 10 ? 10 : level];
+}
+
+// be/beintnewrace.cpp
+const char* cBENewRaceInterface::getSectionFile(int section) const { return cBELibrary::sectionDB[section].fileName; }
+eBESectionType cBENewRaceInterface::getSectionType(int section) const { return cBELibrary::sectionDB[section].type; }
+
+cRandom& worldRandom()
+{
+    static cRandom random;
+    return random;
+}
+
+// bx/appman.cpp: the race's clocks, which its cSSXApp keeps (../stage.cpp).
+cAppMan* cAppMan::TheAppMan = 0;
+
+// main/game.cpp, without the crowds, which aren't copied yet.
+void cGame::sectionLoaded(unsigned int section)
+{
+    ssx::log::Debug("SSX 3: the world's section {} is loaded", World ? World->getSectionName(section) : "?");
+    if (AI != 0 && AI->getFocusMan() != 0) {
+        AI->getFocusMan()->forceupdate();
+    }
+}
+
+int cGame::sectionOfWorld(int worldSection)
+{
+    return SectionMan != 0 ? SectionMan->getBESectionIDFromWorldSectionID(worldSection) : CourseSection;
+}
+
+void cGame::sectionUnloading(unsigned int section)
+{
+    ssx::log::Debug("SSX 3: the world's section {} goes", World ? World->getSectionName(section) : "?");
+    cRailManNode::unloadSection(section);
+    if (cMultiParticleMan::TheMultiParticleMan != 0) {
+        cMultiParticleMan::TheMultiParticleMan->unloadSection(section);
+    }
+    cBucketMan& buckets = *SSXApp->Buckets;
+    buckets.mergeBucket(1);
+    buckets.purgeBucket(1, section);
+    buckets.purgeBucket(8, section);
+    if (AI != 0 && AI->getFocusMan() != 0) {
+        AI->getFocusMan()->purgesection(section);
+        AI->getFocusMan()->purgesection(0x80);
+    }
+    cWScriptMan::TheWScriptMan->unloadSection(section);
 }
 
 } // namespace ssx::online::ssx3::game

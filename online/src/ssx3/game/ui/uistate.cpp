@@ -5,6 +5,7 @@
 #include "ui/uiscreen.h"
 #include "ui/uiengine.h"
 #include "ui/uiinput.h"
+#include "bx/hashname.h"
 
 #include <stdio.h>
 #include <string.h>

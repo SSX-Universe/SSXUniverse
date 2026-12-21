@@ -3,7 +3,7 @@
 #define CFM_DEF_H
 
 #include "common.h"
-#include "outside.h"
+#include "argb.h"
 #include "vector.h"
 
 namespace ssx::online::ssx3::game {

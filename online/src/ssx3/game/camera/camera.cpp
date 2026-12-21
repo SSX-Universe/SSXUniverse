@@ -8,6 +8,7 @@
 #include "ai/airpredictor.h"
 #include "ai/rider.h"
 #include "ai/riderhandler.h"
+#include "intersect/bxnash.h"
 #include "intersect/worldinttypes.h"
 
 namespace ssx::online::ssx3::game {

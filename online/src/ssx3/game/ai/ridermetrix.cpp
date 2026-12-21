@@ -7,6 +7,7 @@
 #include "eamath.h"
 #include "ai/rider.h"
 #include "be/beintbagt.h"
+#include "wscript/wscriptman.h"
 #include "ai/riderhandler.h"
 
 namespace ssx::online::ssx3::game {

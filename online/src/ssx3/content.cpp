@@ -18,6 +18,7 @@
 #include "scripts.h"
 #include "solids.h"
 #include "things.h"
+#include "outside.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/ssx3/events.h"
@@ -644,8 +645,8 @@ void AddFlares(EffectTextures& effects, Course& course) {
 class InstanceReader {
 public:
   // `things` is what riders can do something to, or null for none.
-  InstanceReader(const Records& records, const TextureList& textures, EffectTextures& effects, Course& course, SceneThings* things)
-      : records_(records), textures_(textures), effects_(effects), course_(course), things_(things) {}
+  InstanceReader(const Records& records, const TextureList& textures, EffectTextures& effects, Course& course)
+      : records_(records), textures_(textures), effects_(effects), course_(course) {}
 
   // `place` is whether it stands somewhere (a sky goes with the camera).
   void Add(u32 id, const std::vector<u8>& data, bool place, CourseMesh& mesh) {
@@ -658,17 +659,12 @@ public:
     const std::vector<ScriptCall>& calls = place ? records_.scripts.For(id) : kNoCalls;
 
     if (const ScriptCall* flag = Last(calls, ScriptFunction::MakeFlag)) AddCloth(*flag, d, model, stands);
-    const bool thing = place && things_ && things_->Has(id);
     for (const ScriptCall& call : calls) {
-      if (!thing && (call.function == ScriptFunction::MakeParticle || call.function == ScriptFunction::AddParticle)) AddParticles(call, stands, effects_, course_);
+      if ((call.function == ScriptFunction::MakeParticle || call.function == ScriptFunction::AddParticle)) AddParticles(call, stands, effects_, course_);
       if (call.function != ScriptFunction::MultiParticleInst || call.I(2) != 0) continue;
       // One shared by many: the way it faces stays that of the course.
       const auto shared = records_.scripts.SharedParticles().find(call.I(0));
       if (shared != records_.scripts.SharedParticles().end()) AddParticles(shared->second, {.offset = stands.offset}, effects_, course_);
-    }
-    if (thing) {
-      AddThing(id, d, model, stands, calls, mesh);
-      return;
     }
     const bool shown = !place || records_.scripts.Shown(id), solid = place && records_.scripts.Solid(id);
     if (!shown && !solid) return;
@@ -787,22 +783,10 @@ private:
     solid.kind = KindOf(surface, online::GroundKind::PackedSnow);
     if (thing >= 0) {
       solid.loose = true;
-      things_->AddSolid(number, solid, to);
       solid.thing = thing;
       if (!ridden && ((flags & kStops) == 0 || mass == 0.0f)) return;  // for a style that knows nothing of its scripts
     }
     course_.solids.push_back(solid);
-  }
-
-  // What riders can do something to: each of its pieces in a space of its own, and all that can be met of it. The rest is the
-  // business of the scripts during the race (things.h).
-  void AddThing(u32 id, const Bytes& d, const Bytes& model, const Placement& stands, const std::vector<ScriptCall>& calls, CourseMesh& mesh) {
-    const u32 index = static_cast<u32>(course_.things.size());
-    const Bytes tested(records_.scripts.CollisionRecord(id));
-    const auto shapes = records_.solids.find(tested.U32(12));
-    const bool whole = things_->Add(index, id, d, d.U32(0x80), model, records_.scripts, shapes != records_.solids.end() ? Bytes(*shapes->second) : Bytes{{}});
-    course_.things.push_back({.shown = records_.scripts.Shown(id)});
-    AddModel(id, d, model, {-1, stands}, calls, &mesh, whole, static_cast<i32>(index));
   }
 
   // Adds what is seen of it to `seen`, if that is given. `thing` is which of Course::things it is, if it is one.
@@ -1017,7 +1001,6 @@ private:
   const TextureList& textures_;
   EffectTextures& effects_;
   Course& course_;
-  SceneThings* things_;
   std::unordered_map<u32, Spot> carried_;
 };
 
@@ -1550,8 +1533,8 @@ public:
     if (!world.ReadSection(std::string(code.substr(0, 1)) + "SKY", sky, error)) return false;
     EffectTextures effects(filesDir_);
     const LightSets lights(filesDir_);
-    Build(resources, false, effects, out);
-    Build(sky, true, effects, out);
+    Build(resources, false, effects, LocationOf(code), out);
+    Build(sky, true, effects, -1, out);
     if (code.substr(1).starts_with("HP")) {  // cRider::isOnHalfPipeCourse
       for (online::GroundPatch& patch : out.ground) patch.halfpipe = true;
     }
@@ -1617,8 +1600,8 @@ private:
     if (!world.ReadSection(std::string(sections.front().substr(0, 1)) + "SKY", sky, error)) return false;  // the start's
     EffectTextures effects(filesDir_);
     const LightSets lights(filesDir_);
-    Build(resources, false, effects, out);
-    Build(sky, true, effects, out);
+    Build(resources, false, effects, LocationOf(std::format("{}BC{}", "ADE"[peak - 1], peak)), out);  // the peak's top
+    Build(sky, true, effects, -1, out);
     // The game streams a peak's sections in and out as riders go down it (cSectionMan), so that the rest of the mountain
     // isn't there to be seen. Here all of it is, and only what is near is drawn.
     constexpr float kPeakSight = 1500.0f;  // m
@@ -1679,7 +1662,16 @@ private:
     return section < world.SectionNames().size() ? std::string_view(world.SectionNames()[section]) : std::string_view{};
   }
 
-  void Build(const std::vector<WorldResource>& resources, bool sky, EffectTextures& effects, Course& out) const {
+  // The location (eBELocationID) the game knows a course by: its place in the game's table, by its file's name.
+  static int LocationOf(std::string_view code) {
+    for (const game::tBELocationDB& l : game::cBELibrary::locationDB) {
+      if (code == l.fileName) return l.locationID;
+    }
+    return -1;
+  }
+
+  // `location` is the course's, for its world to be loaded by the game's code during the race.
+  void Build(const std::vector<WorldResource>& resources, bool sky, EffectTextures& effects, int location, Course& out) const {
     TextureList textures, lightMaps;
     Records records;
     std::unordered_map<u32, const std::vector<u8>*> clouds;
@@ -1705,7 +1697,6 @@ private:
         things->SetStands(r.id, {d.F32(0x40), d.F32(0x44), d.F32(0x48)});  // its transform's offset (tInstanceRecord::m_fmTransform)
       } else if (r.type == WorldResourceType::Scripts && !sky) {
         records.scripts.Run(r.id & 0xFF, r.data);
-        things->AddScripts(r.id & 0xFF, r.data);
       }
     }
     if (!sky) {
@@ -1714,20 +1705,16 @@ private:
         // The flags of cOverlapList::splineIntersect and cRailslideMotion::step.
         constexpr u32 kRail = 1, kSlippery = 4;
         const SceneScripts::Spline spline = records.scripts.OfSpline(r.id);
-        if (r.type == WorldResourceType::Spline && path != records.paths.end()) things->AddPath(r.id, r.data, spline);
         if (r.type != WorldResourceType::Spline || path == records.paths.end() || (spline.flags & kRail) == 0) continue;
-        things->SetRail(r.id, static_cast<u32>(out.rails.size()));
         out.rails.push_back({path->second, KindOf(spline.surface, online::GroundKind::Metal), (spline.flags & kSlippery) != 0});
       }
     }
     if (!sky) {
       records.crowd = ReadCrowd(out);
-      things->Choose(records.scripts);
-      for (const i32 effect : things->Effects()) things->SetEffect(effect, EffectNumber(effect, effects, out));
     }
 
     const i32 glint = sky ? -1 : effects.Find("spec", out);
-    InstanceReader instances(records, textures, effects, out, sky ? nullptr : things.get());
+    InstanceReader instances(records, textures, effects, out);
     for (const WorldResource& r : resources) {
       if (r.type == WorldResourceType::Patch && !sky) AddPatch(r.data, textures, lightMaps, glint, out);
       if (r.type == WorldResourceType::Instance) instances.NoteCarried(r.id);
@@ -1741,7 +1728,7 @@ private:
       }
     }
     if (!sky) {
-      log::Info("SSX 3: {} things on the course can be set off", out.things.size());
+      things->SetWorld(platform::JoinPath(filesDir_, "DATA/WORLDS/BAM.BIG"), location);
       out.details = std::move(things);
     }
   }

@@ -1,7 +1,5 @@
 // Copied from SSX 3 (the decomp's src/object/debouncenode.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "outside.h"
 #include "object/debouncenode.h"
 
@@ -11,7 +9,7 @@ cDebounceNode::cDebounceNode(const int id, tInstanceRecord* instance, const tMak
                              cInstanceNode* oldNode)
     : cMoveNode(id, ATYPE_DEBOUNCE, instance)
 {
-    Life = static_cast<int>(data->Time * SSXApp->getTimerHz());
+    Life = static_cast<int>(data->Time * cAppMan::getAppMan()->getTimerHz());
     Type = data->Type;
     transferFromOld(oldNode);
     // The instance's low four flag bits, by what the debounced instance should still do.

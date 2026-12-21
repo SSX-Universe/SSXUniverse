@@ -1,12 +1,12 @@
 // Copied from SSX 3 (the decomp's src/animation/gameanimmap.cpp).
 #include "common.h"
-#include "bx/hashname.h"
 #include "animation/gameanimmap.h"
-#include "outside.h"
+#include "bx/hashname.h"
 #include <stdlib.h>
 #include <string.h>
 #include "ai/rideranim.h"
 #include "animation/animdatabase.h"
+#include "outside.h"
 
 namespace ssx::online::ssx3::game {
 

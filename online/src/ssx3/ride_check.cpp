@@ -77,7 +77,7 @@ void Set(Stage& stage, const Line& l) {
   build.Fixed = true, build.Speed = l.speed, build.Accel = l.acceleration, build.Braking = l.braking, build.Edging = l.edging, build.Scale = l.size;
   r.AnimModel->setScale(l.size, l.size);
   Place(r, l);
-  r.SectionID = stage.App().Game->Sections.getBESectionIDFromWorldSectionID(0);
+  r.SectionID = stage.App().Game->CourseSection;
   r.PostFinishSec = l.control == game::CS_FinishLine ? 0.0f : -1.0f;
   r.MotionState = static_cast<game::eMotionState>(l.motion);
   r.ResolveOffset = game::t4Vector::Zero;
@@ -125,7 +125,7 @@ void CheckCamera(const online::Ground& ground, const std::vector<Line>& ride, in
   game::cCamera& camera = *stage.Camera();
   stage.App().Game->AI->NumberOfRidersAllocated = count;
   r.ControlState = game::CS_Cruise;
-  r.SectionID = stage.App().Game->Sections.getBESectionIDFromWorldSectionID(0);
+  r.SectionID = stage.App().Game->CourseSection;
   game::t4Vector place, velocity;
   Spread eyes[4], looks[4];
   int steps = 0, last = -1;

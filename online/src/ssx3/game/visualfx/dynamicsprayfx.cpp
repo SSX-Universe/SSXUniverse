@@ -10,6 +10,7 @@
 #include "util/surfprop.h"
 #include "visualfx/attachedemitterfx.h"
 #include "visualfx/dynamicsprayfx.h"
+#include "confman/cmrender.h"
 
 namespace ssx::online::ssx3::game {
 

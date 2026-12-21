@@ -8,6 +8,8 @@
 
 namespace ssx::online::ssx3::game {
 
+class cBxReplayFrame;
+
 // What a script asks for to make a debounce node (PSP layout; only the members used so far).
 struct tMakeDebounceData {
     tMakeDebounceData()
@@ -41,7 +43,7 @@ public:
     virtual void loseFocus();
     virtual void signal(int signal, float value);
     virtual void expire(const bool runScript);
-    virtual void onCollide(const tCollideInfo* collide, const tIntersectInfo* intersect, cRider* being);
+    virtual void onCollide(const tCollideInfo* collide, const tIntersectInfo* intersect, cBeing* being);
 
     /* 0x2C */ int Life; // PSP 0x28
     /* 0x30 */ int Type;
@@ -53,7 +55,7 @@ inline cDebounceNode::~cDebounceNode()
 }
 
 // Empty on the PS2 (slot name from the PSP vtable).
-inline void cDebounceNode::onCollide(const tCollideInfo* collide, const tIntersectInfo* intersect, cRider* being)
+inline void cDebounceNode::onCollide(const tCollideInfo* collide, const tIntersectInfo* intersect, cBeing* being)
 {
 }
 

@@ -1,7 +1,5 @@
 // Copied from SSX 3 (the decomp's src/object/animteeter.cpp).
 #include "common.h"
-#include "object/worldrecords.h"
-#include "ai/rider.h"
 #include "object/animteeter.h"
 #include "object/instancenode.h"
 #include "wscript/wscriptargs.h"
@@ -9,6 +7,7 @@
 #include "object/keyframeanim.h"
 #include "eamath.h"
 #include "intersect/intersectinfo.h"
+#include "world/chunkresolve.h"
 #include "util/objectinterface.h"
 
 namespace ssx::online::ssx3::game {
@@ -26,7 +25,7 @@ cAnimTeeterNode::cAnimTeeterNode(const int id, tInstanceRecord* instance, const 
     ToTime = data->ToTime < 0.0f ? model->m_fAnimTime : data->ToTime * (1.0f / 30.0f);
     BounceFactor = data->BounceFactor;
     TorqueScale = data->TorqueScale * 1.0e-6f;
-    MaxAnimSpeed = data->MaxSpeed * (1.0f / 30.0f) / (float)SSXApp->getTimerHz();
+    MaxAnimSpeed = data->MaxSpeed * (1.0f / 30.0f) / (float)cAppMan::TheAppMan->getTimerHz();
     AnimSign = data->AnimSign;
     PivotTime = data->PivotTime * (1.0f / 30.0f);
     Damp = data->Damp;
@@ -102,7 +101,7 @@ float cAnimTeeterNode::getAnimSpeed()
 void cAnimTeeterNode::applyForce(const tIntersectInfo& info, const t4Vector& force)
 {
     if (info.Mesh >= 0 &&
-        Instance->m_pModel->m_MeshHeirarchy[info.Mesh].m_MeshAnim.m_pAnim != 0) {
+        ps2_ptr_cast<tMeshHeirarchyRecord*>(Instance->m_pModel->m_MeshHeirarchy)[info.Mesh].m_MeshAnim.m_iAnim != 0) {
         const t4Matrix* transform = getAnimMat(info.Mesh);
         const t4Matrix* mat = transform; // retail keeps a second copy of the pointer for the axis
         if (~force > 100.0f) {

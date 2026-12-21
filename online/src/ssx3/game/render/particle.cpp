@@ -273,6 +273,12 @@ void tParticleEmitter::calcBoundBox(tBoundBox& box)
     }
 }
 
+cStaticEmitter::cStaticEmitter()
+{
+    m_initialized = false;
+    mCurrentFlipTexture = 0.0f;
+}
+
 // Sets the emitter up from a particle effect's data, in the space of transform. A seed below 0 picks random seeds;
 // otherwise it becomes SeedX0. An effect with a negative Duration starts at its average life.
 void tParticleEmitter::setupEmitter(const t4Matrix& transform, const tParticleData* data, tBoundBox& box,
@@ -301,6 +307,56 @@ void tParticleEmitter::setupEmitter(const t4Matrix& transform, const tParticleDa
               128.0f * t4Vector(data->R1R, data->R1G, data->R1B, data->R1A), data->Life + data->LifeR * 0.5f);
     setTime(data->Duration < 0.0f ? data->Life + data->LifeR * 0.5f : 0.0f);
     calcBoundBox(box);
+}
+
+void cStaticEmitter::setupEmitter(const t4Matrix& transform, const tParticleData* data)
+{
+    mNumFlipTextures = data->NumFlipTextures;
+    mFlipTextureRate = data->FlipTextureRate;
+    TextureId = data->TextureId;
+    BlendMode = data->BlendMode;
+    // The emitter lasts until its last particle dies.
+    Duration = data->Duration < 0.0f ? data->Duration : data->Duration + data->Life + data->LifeR * 0.5f;
+    float endTime = data->Duration >= 0.0f ? data->Duration : data->Life + data->LifeR * 0.5f;
+    Emitter.init(data->NumParticles, data->NumBlur, endTime, data->BlurStep,
+                 t4Vector(data->ForceX, data->ForceY, data->ForceZ, 0.0f), data->Damp);
+    Emitter.setupEmitter(transform, data, BoundBox, -1.0f);
+}
+
+void cStaticEmitter::setTime(float duration)
+{
+    if (duration == 0.0f) {
+        Emitter.setTime(0.0f);
+    } else {
+        Duration = duration;
+        Emitter.setTime(duration);
+    }
+}
+
+cStaticEmitter::~cStaticEmitter()
+{
+}
+
+// Moves the particles on a tick (a negative duration never runs out) and advances the flipbook texture.
+void cStaticEmitter::update(float elapsed)
+{
+    if (Duration == 0.0f) {
+        return;
+    }
+    if (Duration < 0.0f) {
+        Emitter.stepContinous(1.0f / cAppMan::getAppMan()->getTimerHz());
+    } else {
+        Emitter.step(1.0f / cAppMan::getAppMan()->getTimerHz());
+        Duration -= 1.0f / cAppMan::getAppMan()->getTimerHz();
+        if (Duration < 0.0f) {
+            Duration = 0.0f;
+        }
+    }
+    mCurrentFlipTexture += mFlipTextureRate * elapsed;
+    if (static_cast<int>(mCurrentFlipTexture) >= mNumFlipTextures) {
+        mCurrentFlipTexture = 0.0f;
+    }
+    m_initialized = true;
 }
 
 cBaseClass_DynamicEmitter::cBaseClass_DynamicEmitter()

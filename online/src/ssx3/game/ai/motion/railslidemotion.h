@@ -6,7 +6,7 @@
 #include "vector.h"
 #include "ai/rider.h"
 #include "ai/riderstates.h"
-#include "outside.h"
+#include "wscript/wscriptman.h"
 
 namespace ssx::online::ssx3::game {
 
