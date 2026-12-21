@@ -50,6 +50,24 @@ void cSoundNotes::CollisionSound(const cRider* rider, tInstanceRecord* inst, int
     }
 }
 
+// Which riders are behind and ahead, and who bumped whom, go by their AIIndex.
+void cSoundNotes::ChangePosition(cRider* rider, cRider* behind, cRider* ahead, int ranking, int place)
+{
+    note(kSC_ChangePosition, rider, static_cast<float>(ranking), place);
+    if (rider->AIIndex >= 0 && !SSXApp->Heard[rider->AIIndex].empty()) {
+        SSXApp->Heard[rider->AIIndex].back().With = behind ? behind->AIIndex : -1;
+        SSXApp->Heard[rider->AIIndex].back().With2 = ahead ? ahead->AIIndex : -1;
+    }
+}
+
+void cSoundNotes::PlayBumpSpeech(cRider* attacker, cRider* victim, int arg3, int knockdown)
+{
+    note(kSC_PlayBumpSpeech, victim, 0.0f, (arg3 ? 1 : 0) | (knockdown ? 2 : 0));
+    if (victim->AIIndex >= 0 && !SSXApp->Heard[victim->AIIndex].empty()) {
+        SSXApp->Heard[victim->AIIndex].back().With = attacker ? attacker->AIIndex : -1;
+    }
+}
+
 void noteWorld(eSoundCall what, unsigned int id, int b, const t4Vector* at)
 {
     SSXApp->Heard[0].push_back({ what, 0.0f, b, 0, 0, 0, id, at ? at->x : 0.0f, at ? at->y : 0.0f, at ? at->z : 0.0f });

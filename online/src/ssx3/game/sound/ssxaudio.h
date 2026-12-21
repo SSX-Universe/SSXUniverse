@@ -64,6 +64,9 @@ private:
 
 class FileParser;
 
+int GetSpeakerBit(int identity, int flag);
+int GetRiderSpeakerBit(cSoundRider* rider);
+
 class cSSXAudio : public cBankMonitor, public cMusicSys {
 public:
     cSSXAudio();
@@ -272,6 +275,18 @@ public:
     void UpdateLandedUber();
     void LandedMonsterCombo(cSoundRider* rider);
     void PlayIconSound(int type, cSoundRider* rider, float multiplier);
+    // What riders say.
+    int IsCharacterSpeechOn();
+    int GetRiderRelationship(cSoundRider* rider, cSoundRider* other);
+    int GetLocationPeak(int index);
+    bool IsHubLocation(int location);
+    bool IsBackcountryLocation(int location);
+    void BigAirSpeech(cSoundRider* rider);
+    void PlayReactionSpeech(cSoundRider* rider, int flag);
+    void PlayWipeoutEndSpeech(cSoundRider* rider);
+    void PositionChangeSpeech(cSoundRider* rider, cSoundRider* other);
+    void PlayBumpSpeech(cSoundRider* attacker, cSoundRider* victim, int arg3, int knockdown);
+    void PlayBoardPressWipeoutSpeech(cSoundRider* rider);
     void ChangePosition(cSoundRider* rider1, cSoundRider* rider2, cSoundRider* rider3, int unknown1, int unknown2);
 
     // ---- The course's things that sound (sound/ssxSFX.cpp). ONLINE: by their resource ids, where the ride says they are.

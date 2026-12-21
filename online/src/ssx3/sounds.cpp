@@ -713,6 +713,7 @@ private:
     r.LastLandSpeed = n.landed;
     r.UberStateSec = n.uberLeft;
     r.UberState = n.uber;
+    r.Identity = n.identity, r.PathHeading = n.heading;
     r.AirPredictor.SimDone = n.flightKnown;
     r.AirPredictor.TotalAirTime = n.flight, r.AirPredictor.CurAirTime = n.flown, r.AirPredictor.ApexTime = n.top;
   }
@@ -786,6 +787,7 @@ private:
   void Race(const online::SoundMoment& now) {
     const double before = began_ ? clock_ : now.clock - static_cast<double>(now.step);
     clock_ = now.clock;
+    world_->RaceTicks = static_cast<int>(std::clamp(now.clock, -1.0e6, 1.0e6) * 60.0);
     if (now.starts) {
       for (const int count : {3, 2, 1}) {
         if (before < -count && now.clock >= -count) audio_->CountdownBeep(count);
@@ -800,6 +802,11 @@ private:
     }
   }
 
+  // A rider by their number in the race: this player first, then the others as the race lists them.
+  game::cSoundRider* RiderAt(int index) const {
+    if (index < 0 || index > static_cast<int>(world_->Others.size())) return nullptr;
+    return world_->getRider(index);
+  }
   static game::t4Vector At(const RideNoise::Call& c) { return game::t4Vector(c.at.x, c.at.y, c.at.z, 1.0f); }
 
   // What the ride told the game's sound system, with what the rider was on just then.
@@ -856,7 +863,14 @@ private:
       case game::kSC_PlayCheckpointSpeech: a.PlayCheckpointSpeech(r, c.b); break;
       case game::kSC_LandedMonsterCombo: a.LandedMonsterCombo(r); break;
       case game::kSC_PlayIconSound: a.PlayIconSound(c.b, r, c.a); break;
-      case game::kSC_ChangePosition: a.ChangePosition(r, nullptr, nullptr, static_cast<int>(c.a), c.b); break;
+      case game::kSC_ChangePosition: a.ChangePosition(r, RiderAt(c.with), RiderAt(c.with2), static_cast<int>(c.a), c.b); break;
+      case game::kSC_PlayReactionSpeech: a.PlayReactionSpeech(r, c.b); break;
+      case game::kSC_PlayWipeoutEndSpeech: a.PlayWipeoutEndSpeech(r); break;
+      case game::kSC_PlayBoardPressWipeoutSpeech: a.PlayBoardPressWipeoutSpeech(r); break;
+      case game::kSC_PlayBumpSpeech:
+        if (game::cSoundRider* by = RiderAt(c.with); by && by != r) a.PlayBumpSpeech(by, r, c.b & 1, c.b >> 1 & 1);
+        else a.PlayGrunt(r, game::keCharGruntLength_Short, 1);
+        break;
       case game::kSC_WorldSound: a.WorldSound(c.id, At(c), c.b); break;
       case game::kSC_AttachSound: a.AttachSound(c.id, At(c), c.b, 0); break;
       case game::kSC_MoveAttached: a.MoveAttachedSound(c.id, At(c), c.b); break;

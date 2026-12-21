@@ -1,6 +1,7 @@
 // Copied from SSX 3 (the decomp's src/sound/ssxSFX.cpp).
 #include "sound/ssxaudio.h"
 #include "eamath.h"
+#include "lib/spch/spch.h"
 
 #include <math.h>
 
@@ -706,6 +707,7 @@ void cSSXAudio::LiftWithAirTime(cSoundRider* rider)
     int view = -1;
     rider->NeedLift = false;
     float airTime = rider->getAirPredictor()->TotalAirTime;
+    BigAirSpeech(rider);
     if (rider->isLocalHuman()) {
         view = rider->ViewIndex;
     }
@@ -1840,6 +1842,10 @@ float* cSSXAudio::UpdateSpeechVolume(int channel, int identifier, int unknown2)
     }
     return 0;
 }
+
+// How near the camera a rider has to be to be heard speaking.
+float gSpeechRepeatDelay = 30.0f;
+
 // Plays the sound for a menu event; the front-end and in-game menus share their sounds, and the text scrolling
 // and selecting events have none on the PS2.
 void cSSXAudio::MenuSound(eMenuSoundType type)
@@ -1888,7 +1894,7 @@ void cSSXAudio::MenuSound(eMenuSoundType type)
     }
 }
 
-// ---- sound/ssxSpeech.cpp: the grunts. ONLINE: what riders say isn't here yet; the announcers are in ssxSpeech.cpp.
+// ---- sound/ssxSpeech.cpp: the grunts. What riders and the announcers say is in ssxSpeech.cpp.
 
 int cSSXAudio::GetGruntBank(cSoundRider* rider)
 {
@@ -1956,7 +1962,18 @@ void cSSXAudio::PlayBumpGrunt(cSoundRider* rider, int local)
         if (finished) {
             return;
         }
-        PlayGrunt(rider, keCharGruntLength_Cycle, 0);
+        if (GetSpeechSys()->SPEECH_IsReady(0)) {
+            if (CameraInRange(rider->getPosition(), gSpeechRepeatDelay) >= 0) {
+                PlayGrunt(rider, keCharGruntLength_Cycle, 0);
+                if (local && rider->isLocalHuman()) {
+                    int speaker = GetRiderSpeakerBit(rider);
+                    if (GetSpeechSys()->SPEECH_AddEntry(0, 0x2077, rider, rider->getIdentity(),
+                                                     0.0f, 0, false)) {
+                        gSPCH_AddEvent(SPCH_MakeEventSpec(1, 0, 0x2077), 1, speaker);
+                    }
+                }
+            }
+        }
     }
 }
 

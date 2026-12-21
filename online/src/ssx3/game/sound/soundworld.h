@@ -198,6 +198,7 @@ struct cSoundRider {
     int mWipeoutSlideHandle = -1, mWipeoutTumbleHandle = -1, mPortLandHandle = -1;
     bool NeedLift = false; // still to know how long its flight is (cSSXAudio::mNeedLift)
     int PatchSection = -1, SectionID = 0; // the world's section of the ground under them, and its eBESectionID
+    float PathHeading = 0.0f; // the way down the course where they are (radians)
 
     eMotionState getMotionState() const { return Motion; }
     const t4Vector& getPosition() const { return Orientation.P; }
@@ -228,7 +229,8 @@ struct cSoundWorld {
     int State = 0;     // of the game: 4 for riding (kGFSM_Riding)
     int SongGroup = 0; // of the event (cSSXAudio::GetSongGroup)
     int Location = -1; // of the course (eBELocationID), for the announcer
-    bool Race = true;  // a race, not an event that goes by points
+    bool Race = true;
+    int RaceTicks = 0; // sixtieths of a second since the gate  // a race, not an event that goes by points
     tAvalancheNear AvalancheNear; // near this machine's player
     SNDMIDISTATE Midi = {};       // the MIDI player's (sndms)
     t4Vector CameraPos = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);

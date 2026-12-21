@@ -415,6 +415,11 @@ enum eSoundCall {
     kSC_AttachAudioBank,   // a section's bank came (Id: the bank's resource id)
     kSC_UnAttachAudioBank, // and went
     kSC_Section, // the first rider is on another section of the world (Id), B: its eBESectionID
+    // What riders say (With: the other rider's AIIndex).
+    kSC_PlayReactionSpeech,         // B: the flag
+    kSC_PlayWipeoutEndSpeech,
+    kSC_PlayBoardPressWipeoutSpeech,
+    kSC_PlayBumpSpeech, // to the victim, by With; B: arg3, and 2 for a knockdown
 };
 // Something the sound system was told of, with what the rider was on just then.
 struct tSoundCall {
@@ -425,6 +430,7 @@ struct tSoundCall {
     int Uber;            // eUberState
     unsigned int Id;     // of a thing on the course
     float X, Y, Z;       // where it is
+    int With = -1, With2 = -1; // other riders it concerns, by AIIndex
 };
 void note(eSoundCall what, cRider* rider, float a = 0.0f, int b = 0);
 // What the course does, which this machine's player hears (as kSC_Avalanche).
@@ -460,7 +466,6 @@ public:
     void RiderCollision(cRider* rider, cRider* other);
     void KnockdownSFX(cRider* rider) { note(kSC_KnockdownSFX, rider); }
     // Nothing is said yet, but who is hit can be heard.
-    void PlayBumpSpeech(cRider*, cRider* victim, int, int) { note(kSC_PlayGrunt, victim, 0.0f, keCharGruntLength_Short); }
     void WallCollision(cRider* rider) { note(kSC_WallCollision, rider); }
     void HandPlantSound(cRider* rider) { note(kSC_HandPlantSound, rider); }
     void PlayerResetEvent(cRider* rider) { note(kSC_PlayerResetEvent, rider); }
@@ -488,7 +493,11 @@ public:
     void PlayCheckpointSpeech(cRider* rider, int value) { note(kSC_PlayCheckpointSpeech, rider, 0.0f, value); }
     void PlayFinishSpeech(cRider* rider, int value) { note(kSC_PlayFinishSpeech, rider, 0.0f, value); }
     void PlayIconSound(int type, cRider* rider, float multiplier) { note(kSC_PlayIconSound, rider, multiplier, type); }
-    void ChangePosition(cRider* rider, cRider*, cRider*, int ranking, int place) { note(kSC_ChangePosition, rider, static_cast<float>(ranking), place); }
+    void ChangePosition(cRider* rider, cRider* behind, cRider* ahead, int ranking, int place);
+    void PlayBumpSpeech(cRider* attacker, cRider* victim, int arg3, int knockdown);
+    void PlayReactionSpeech(cRider* rider, int flag) { note(kSC_PlayReactionSpeech, rider, 0.0f, flag); }
+    void PlayWipeoutEndSpeech(cRider* rider) { note(kSC_PlayWipeoutEndSpeech, rider); }
+    void PlayBoardPressWipeoutSpeech(cRider* rider) { note(kSC_PlayBoardPressWipeoutSpeech, rider); }
     // The course's things (wscript/wscriptfunc.cpp, ai/ridercollide.cpp), in course_world.cpp.
     void WorldSound(struct tInstanceRecord* inst, int sound);
     void AttachSound(struct tInstanceRecord* inst, int sound, int mesh);
@@ -503,9 +512,6 @@ public:
     std::vector<tAttached> Attached;
     // Nothing to be heard of here yet: what riders say.
     template <class... A> void OnFinishEvent(A...) {}
-    template <class... A> void PlayBoardPressWipeoutSpeech(A...) {}
-    template <class... A> void PlayReactionSpeech(A...) {}
-    template <class... A> void PlayWipeoutEndSpeech(A...) {}
     template <class... A> void RiderCreated(A...) {}
     template <class... A> void RiderDeleted(A...) {}
     template <class... A> void SetCurTrickPower(A...) {}

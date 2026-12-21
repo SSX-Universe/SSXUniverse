@@ -30,6 +30,8 @@ struct RideNoise {
   float landed = 0.0f;                            // cm/s into the ground, the last time
   float uberLeft = 0.0f;                          // seconds for ubers
   int uber = 0;                                   // eUberState
+  int identity = 10;                              // who they are (cRider::getIdentity), whose voice
+  float heading = 0.0f;                           // the way down the course where they are (cRider::PathHeading)
   // What the ride told the sound system in this step, in order (tSoundCall).
   struct Call {
     int what = 0;
@@ -39,6 +41,7 @@ struct RideNoise {
     int uber = 0;  // eUberState
     u32 id = 0;    // of a thing on the course
     Vec3 at;       // where it is (cm)
+    int with = -1, with2 = -1;  // other riders it concerns, by their number in the race
   };
   std::vector<Call> calls;
   // The avalanches near them (cAvalanche::getAvalancheDataByPosition): where they are on average (cm), how big, how far
