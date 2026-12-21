@@ -20,7 +20,8 @@ bool GamePicture::Draw(rhi::CommandList& cl, const online::CameraView& view, flo
   const SsxGfxFrame* frame = world_.Draw(view, aspect, nearCm, farCm, &depthNear, &depthFar);
   if (!frame) return false;
   player_.Play(cl, *frame);
-  shot_ = {player_.PictureTexture(), player_.DepthTexture(), depthNear, depthFar};
+  // The game's own sun flares, light halos and fog volumes (visualfx/sunfx, lensfx, fog) are in its picture.
+  shot_ = {player_.PictureTexture(), player_.DepthTexture(), depthNear, depthFar, {.sun = true, .halos = true, .fog = true}};
   return player_.HasPicture();
 }
 

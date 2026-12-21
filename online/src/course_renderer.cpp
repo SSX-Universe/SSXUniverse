@@ -449,7 +449,8 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
   Approach(glitterAreas_, view.position, atOnce, dt, glitter_, [](CourseGlitter& now, const CourseGlitter& to, auto step) { step(now.part, to.part); });
   CourseSnowfall snowfall = snowfall_;
   snowfall.flakes *= 1.0f - inside_, snowfall.drifts *= 1.0f - inside_;
-  sprites_->Prepare(cl, {view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), time, dt, placements_, sun_, snowfall, glitter_.part, things_, figures_, firstSpray_, sprayCount_});
+  sprites_->Prepare(cl, {view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), time, dt, placements_, sun_, snowfall, glitter_.part, things_, figures_, firstSpray_, sprayCount_,
+                       shot_ ? coursePicture_->Shot().drawn : CourseAirDrawn{}});
 }
 
 // Every cloth as a grid of triangles.

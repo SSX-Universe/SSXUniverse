@@ -35,6 +35,7 @@ public:
     const ThingsNow& things;
     std::span<const CourseFigure> figures;  // for what they throw up
     u32 firstSpray, sprayCount;             // where its pictures are in the textures
+    CourseAirDrawn drawn;                   // what the course's own picture already has
   };
   // Outside a render pass: makes and uploads this moment's sprites.
   void Prepare(rhi::CommandList& cl, const Now& now);

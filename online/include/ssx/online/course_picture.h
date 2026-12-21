@@ -7,11 +7,20 @@ namespace ssx::online {
 
 // What a course's own game drew of it: the picture, and its depth, which goes with how far a point is in front of the
 // eye (along the view, in metres) as depth = near + far / distance. The engine draws riders, effects and the HUD over it.
+// What of a course's air (course_effects.h) a picture already has, which the engine then doesn't draw again.
+struct CourseAirDrawn {
+  bool sun = false;       // the sun's glow and flares (Course::sun, flares)
+  bool halos = false;     // the light around lamps (Course::halos)
+  bool fog = false;       // the clouds of fog (Course::puffs)
+  bool snowfall = false;  // the snow falling around the eye (Course::snowfall)
+};
+
 struct CourseShot {
   rhi::TextureHandle colour;
   rhi::TextureHandle depth;
   float depthNear = 1.0f;  // `near` above: the depth of what is endlessly far
   float depthFar = 0.0f;   // `far` above
+  CourseAirDrawn drawn;
 };
 
 // A course that its game draws itself (ADR 0006, its amendment of 2026-12-21): what the course is made of stays the game's,

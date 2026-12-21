@@ -352,7 +352,7 @@ void Sprites::Prepare(rhi::CommandList& cl, const Now& now) {
 
   AddGlints(now.glitter);
   AddFlashes();
-  AddPuffs();
+  if (!now.drawn.fog) AddPuffs();
   order_.clear();
   for (u32 i = 0; i < emitters_.size(); ++i) {
     const float distance = Length(emitters_[i].place - eye_);
@@ -366,10 +366,10 @@ void Sprites::Prepare(rhi::CommandList& cl, const Now& now) {
   for (const CourseFigure& f : now.figures) {
     if (f.shown && f.spray) AddSpray(*f.spray, f.sprayBack, now.firstSpray, now.sprayCount);
   }
-  AddHalos(halos_, now.motions);
+  if (!now.drawn.halos) AddHalos(halos_, now.motions);
   AddHalos(now.things.halos, now.motions);
-  AddSnow(now.snowfall, now.dt);
-  AddSun(now.sun);
+  if (!now.drawn.snowfall) AddSnow(now.snowfall, now.dt);
+  if (!now.drawn.sun) AddSun(now.sun);
 
   const size_t sprites = vertices_.size() / 4;
   if (sprites == 0) return;
