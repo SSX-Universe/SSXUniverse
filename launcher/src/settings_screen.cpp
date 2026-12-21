@@ -285,10 +285,11 @@ void SettingsScreen::DrawAudio(Frame& f, AudioSettings& a) {
   ui::SliderRow(ui, c, theme_, ui::HashId("aud_music"), f.Row(1), "Music", a.music, 0, 100, 5, "%");
   ui::SliderRow(ui, c, theme_, ui::HashId("aud_effects"), f.Row(2), "Sound effects", a.effects, 0, 100, 5, "%");
   ui::SliderRow(ui, c, theme_, ui::HashId("aud_voice"), f.Row(3), "Voice", a.voice, 0, 100, 5, "%");
-  ui::ToggleRow(ui, c, theme_, ui::HashId("aud_bg"), f.Row(4), "Mute when in background", a.muteInBackground);
-  if (ui::ButtonRow(ui, c, theme_, ui::HashId("aud_reset"), f.Row(5), "Reset audio settings", "Reset")) a = AudioSettings{};
+  ui::ToggleRow(ui, c, theme_, ui::HashId("aud_launcher_music"), f.Row(4), "Mute launcher background music", a.muteLauncherMusic);
+  ui::ToggleRow(ui, c, theme_, ui::HashId("aud_bg"), f.Row(5), "Mute when in background", a.muteInBackground);
+  if (ui::ButtonRow(ui, c, theme_, ui::HashId("aud_reset"), f.Row(6), "Reset audio settings", "Reset")) a = AudioSettings{};
 
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(6),
+  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(7),
                    "Master is for everything. The others are for the launcher's menus and for games that keep their sounds apart.");
 }
 

@@ -23,6 +23,7 @@ SSX_TEST(SettingsRoundTripThroughText) {
   s.display.aspectRatio = "4:3";
   s.audio.master = 35;
   s.audio.muteInBackground = false;
+  s.audio.muteLauncherMusic = true;
   s.controls.stickDeadzone = 30;
   s.controls.swapConfirmBack = true;
   s.controls.menuKeys[static_cast<size_t>(MenuAction::Up)] = platform::Key::W;

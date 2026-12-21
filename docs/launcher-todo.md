@@ -30,6 +30,7 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 
 | Item | Notes |
 | --- | --- |
+| Mute launcher background music | Settings > Audio. Stops the music behind the launcher's own screens; its menu sounds and the games' music stay. Checked in recordings with it on and off. |
 
 ## Done
 

@@ -215,6 +215,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("audio.music = {}\n", s.audio.music);
   out += std::format("audio.effects = {}\n", s.audio.effects);
   out += std::format("audio.voice = {}\n", s.audio.voice);
+  out += std::format("audio.mute_launcher_music = {}\n", s.audio.muteLauncherMusic);
   out += std::format("audio.mute_in_background = {}\n\n", s.audio.muteInBackground);
 
   out += std::format("controls.stick_deadzone = {}\n", s.controls.stickDeadzone);
@@ -283,6 +284,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "audio.music") ok = ParseInt(value, s.audio.music);
     else if (key == "audio.effects") ok = ParseInt(value, s.audio.effects);
     else if (key == "audio.voice") ok = ParseInt(value, s.audio.voice);
+    else if (key == "audio.mute_launcher_music") ok = ParseBool(value, s.audio.muteLauncherMusic);
     else if (key == "audio.mute_in_background") ok = ParseBool(value, s.audio.muteInBackground);
     else if (key == "controls.stick_deadzone") ok = ParseInt(value, s.controls.stickDeadzone);
     else if (key == "controls.swap_confirm_back") ok = ParseBool(value, s.controls.swapConfirmBack);

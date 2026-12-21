@@ -68,6 +68,7 @@ struct AudioSettings {
   int music = 70;
   int effects = 80;
   int voice = 80;
+  bool muteLauncherMusic = false;  // no music behind the launcher's own screens; its menu sounds and the games keep theirs
   bool muteInBackground = true;
   bool operator==(const AudioSettings&) const = default;
 };
