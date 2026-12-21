@@ -505,7 +505,7 @@ OnlineView::State OnlineView::Update(float dt) {
         pictures_.clear();
         figure_ = hasCharacter_ ? renderer_.AddFigure(character_.figure) : -1;
         moves_ = figure_ >= 0 ? character_.moves : nullptr;
-        route_ = std::move(course_.route);
+        route_ = std::move(rules_.kind == online::EventKind::Slopestyle && course_.pointsRoute.Known() ? course_.pointsRoute : course_.route);
         start_ = course_.start;
         startDirection_ = course_.startDirection;
         starts_ = std::move(course_.starts);

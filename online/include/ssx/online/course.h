@@ -204,6 +204,7 @@ struct Course {
   CourseAreas<CourseWind> wind;
   std::shared_ptr<const CourseDetails> details;  // may be null
   CourseRoute route;    // the way down; a course without one can be ridden but not raced
+  CourseRoute pointsRoute;  // a way of its own for events that go by points (EventKind::Slopestyle), if it has one
   Vec3 start;           // where riders set off
   Vec3 startDirection;  // and which way (unit length)
   struct Start {

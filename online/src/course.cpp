@@ -14,7 +14,7 @@ template <class T>
 bool ValidAreas(const CourseAreas<T>& areas) {
   return areas.values.empty() ||
          (areas.cellSize > 0.0f && areas.cells.size() == static_cast<size_t>(areas.width) * areas.height &&
-          std::all_of(areas.cells.begin(), areas.cells.end(), [&](u8 cell) { return cell < areas.values.size(); }));
+          std::all_of(areas.cells.begin(), areas.cells.end(), [&](u16 cell) { return cell < areas.values.size(); }));
 }
 
 }  // namespace
@@ -147,7 +147,7 @@ bool ValidCourse(const Course& course, std::string* error) {
   for (const CourseFog& f : course.fog.values) {
     if (!(f.nearDistance > 0.0f) || !(f.farDistance > f.nearDistance)) return fail("a fog has no depth");
   }
-  if (!ValidRoute(course.route)) return fail("the way down is broken");
+  if (!ValidRoute(course.route) || !ValidRoute(course.pointsRoute)) return fail("the way down is broken");
   return true;
 }
 

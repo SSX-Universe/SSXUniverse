@@ -368,6 +368,24 @@ public:
     const std::string_view code = courseId.substr(std::min(courseId.rfind('/') + 1, courseId.size()));
     const auto& courses = games::ssx3::EventCourses();
     const auto course = std::find_if(courses.begin(), courses.end(), [&](const games::ssx3::EventCourse& c) { return code == c.code; });
+    // Down a whole peak, a showoff lasts as the game's (cBENewRaceInterface::getPeakTimeLimit, from cBELibrary::peakDB, its
+    // first round); a peak race has no limit.
+    if (rules.kind == online::EventKind::Slopestyle && online::ContentGame(courseId) == "ssx3" && code.size() == 5 && code.starts_with("PEAK") && code[4] >= '1' && code[4] <= '3') {
+      constexpr u32 kPeakAt = 0x00440D18;  // NTSC-U (symbol_addrs.txt); 18 rows of 0x14 bytes, three for each peak event
+      constexpr size_t kPeakRows = 18, kPeakRow = 0x14;
+      constexpr i32 kFirstShowoff = 9;  // kGAMEEVENT_POINTS_PEAK1
+      std::vector<u8> bytes;
+      if (!platform::ReadFile(platform::JoinPath(filesDir_, kProgram), bytes)) return std::nullopt;
+      const Bytes d(bytes);
+      const size_t at = InProgram(d, kPeakAt, kPeakRows * kPeakRow);
+      const i32 event = kFirstShowoff + (code[4] - '1');
+      for (size_t row = 0; at != 0 && row < kPeakRows; ++row) {
+        const size_t r = at + row * kPeakRow;
+        const i32 seconds = d.U16(r + 6);
+        if (static_cast<i16>(d.U16(r)) == event && static_cast<i16>(d.U16(r + 2)) == 1 && seconds > 0 && seconds <= 7200) return seconds;
+      }
+      return std::nullopt;
+    }
     std::vector<u8> program;
     if (rules.kind != online::EventKind::Slopestyle || online::ContentGame(courseId) != "ssx3" || course == courses.end() || code.empty() ||
         !platform::ReadFile(platform::JoinPath(filesDir_, kProgram), program)) {

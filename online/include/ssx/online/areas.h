@@ -18,7 +18,7 @@ struct CourseAreas {
   float originX = 0.0f, originY = 0.0f;
   float cellSize = 1.0f;
   u32 width = 0, height = 0;
-  std::vector<u8> cells;        // width * height indices into `values`, rows along x
+  std::vector<u16> cells;       // width * height indices into `values`, rows along x
 
   const T* At(Vec3 position) const {
     if (values.empty()) return nullptr;

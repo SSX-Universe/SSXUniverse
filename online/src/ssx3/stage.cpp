@@ -398,8 +398,16 @@ std::array<float, 24> Buttons(const online::RideInput& in) {
           part(-in.right.x), part(in.right.x), part(in.right.y), part(-in.right.y), part(-in.left.x), part(in.left.x), part(in.left.y), part(-in.left.y)};
 }
 
-// Which of the game's courses it is, or the first for another game's.
+// Which of the peaks it goes down (1 to 3), for an event down a whole peak; otherwise 0.
+int PeakOf(std::string_view courseId) {
+  const std::string_view code = courseId.substr(std::min(courseId.rfind('/') + 1, courseId.size()));
+  if (online::ContentGame(courseId) != "ssx3" || code.size() != 5 || !code.starts_with("PEAK") || code[4] < '1' || code[4] > '3') return 0;
+  return code[4] - '0';
+}
+
+// Which of the game's courses it is (the backcountry one a peak event begins on), or the first for another game's.
 game::eBELocationID LocationOf(std::string_view courseId) {
+  if (const int peak = PeakOf(courseId)) return static_cast<game::eBELocationID>(game::kLOCATION_ABC1 + peak - 1);
   constexpr std::array<std::string_view, 17> kCodes{"ARA1", "BRA2", "CRA3", "DRA4", "ERA5", "ASS1", "DSS2", "ESS3", "ABA1", "CBA2", "EBA3", "BHP1", "CHP2", "EHP3", "ABC1", "DBC2", "EBC3"};
   static_assert(kCodes.size() == static_cast<size_t>(game::kLOCATION_HUB_A));
   const std::string_view code = courseId.substr(std::min(courseId.rfind('/') + 1, courseId.size()));
@@ -498,6 +506,14 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
     else mode_ = game::kGAMEMODE_SLOPESTYLE, event_ = game::kGAMEEVENT_SLOPESTYLE;
     Enter();
   }
+  // Down a whole peak: the game's peak race (a time challenge), or for points its showoff.
+  if (const int peak = PeakOf(courseId)) {
+    const bool points = rules.kind == online::EventKind::Slopestyle;
+    mode_ = points ? game::kGAMEMODE_PNTSCHALLENGE : game::kGAMEMODE_TIMECHALLENGE;
+    event_ = (points ? game::kGAMEEVENT_POINTS_PEAK1 : game::kGAMEEVENT_TIME_PEAK1) + peak - 1;
+    Enter();
+  }
+  if (s.things) s.things->SetGameMode(mode_);
 
   // The way down. Without one there are a line ahead to face along, and a short one to be put back on.
   s.known = route.Known() && !route.lines.empty();

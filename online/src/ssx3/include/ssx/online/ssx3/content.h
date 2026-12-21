@@ -12,6 +12,9 @@ namespace ssx::online::ssx3 {
 
 // The content id of a course by the game's own code for it ("ARA1" -> "ssx3/course/ARA1").
 std::string OnlineCourseId(std::string_view code);
+// Of the events down a whole peak (1 to 3; 3 is all of them): a race, or for points its own way (the game's peak races and
+// showoffs).
+std::string OnlinePeakCourseId(int peak);
 // And of a rider by the key their portrait goes by ("zoe" -> "ssx3/rider/zoe").
 std::string OnlineRiderId(std::string_view key);
 

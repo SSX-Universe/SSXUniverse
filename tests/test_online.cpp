@@ -116,6 +116,7 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.emitters = {{.textures = {0}, .pace = 0}}; }));
   CHECK(broken([](Course& c) { c.fog = {.values = {{}}, .width = 2, .height = 1, .cells = {0}}; }));
   CHECK(broken([](Course& c) { c.fog = {.values = {{.nearDistance = 5, .farDistance = 5}}, .width = 1, .height = 1, .cells = {0}}; }));
+  CHECK(broken([](Course& c) { c.pointsRoute.ways.push_back({.points = {{0, 0, 0}}}); }));  // a way for points events too
 }
 
 SSX_TEST(CourseFogIsFoundByPlace) {

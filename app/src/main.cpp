@@ -632,7 +632,9 @@ int Run(Options opt) {
     for (const games::ssx3::EventCourse& course : games::ssx3::EventCourses()) {
       ssx3.maps.push_back({course.name, std::format("Peak {}  \xC2\xB7  {}",course.peak, games::ssx3::CourseTypeName(course.type)),
                             *course.code ? std::format("{}/{}.tga", install::kArtCoursesDir, course.code) : std::string(),
-                            *course.code ? online::ssx3::OnlineCourseId(course.code) : std::string()});
+                            *course.code ? online::ssx3::OnlineCourseId(course.code)
+                            : course.type == games::ssx3::CourseType::PeakRace ? online::ssx3::OnlinePeakCourseId(course.peak)
+                                                                               : std::string()});
     }
     for (const games::ssx3::EventCharacter& character : games::ssx3::EventCharacters()) {
       ssx3.characters.push_back(

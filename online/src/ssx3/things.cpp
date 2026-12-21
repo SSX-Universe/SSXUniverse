@@ -607,6 +607,9 @@ game::tSplineRecord* LiveThings::getSplineResource(game::tResourceID id) {
   return &kNowhere->record;
 }
 
+// What the script that runs now is told of the game's mode (a script function can't be told whose it is).
+thread_local int tGameMode = 0;
+
 void LiveThings::run(int program) {
   constexpr int kDeepest = 16;  // programs that set off others
   if (program < 0 || depth_ >= kDeepest) return;
@@ -617,6 +620,7 @@ void LiveThings::run(int program) {
     log::Debug("SSX 3: step {}: rider {} sets off {:x} at {:.1f} {:.1f} {:.1f}", ticks_, scripts.Being, scripts.Inst->m_RID.m_ID, at.x, at.y, at.z);
   }
   ++depth_;
+  tGameMode = mode_;
   RunScript(Bytes(scene_.files_[p.file]), p.chunk, [](u32 function, std::span<const ScriptArgument> given) {
     const auto first = [&](i32 standard) {
       for (const ScriptArgument& a : given) {
@@ -624,7 +628,12 @@ void LiveThings::run(int program) {
       }
       return standard;
     };
-    if (function == kIsGameMode) return ScriptValue::Bool(first(-1) == 0);  // a race
+    {
+      std::string a;
+      for (const ScriptArgument& g : given) a += std::format(" {}={}", g.index, g.value.number);
+      log::Debug("TMP script fn {}{}", function, a);
+    }
+    if (function == kIsGameMode) return ScriptValue::Bool(first(-1) == tGameMode);
     if (function == kMission) return ScriptValue::Int(0);                   // nobody is on one, or has done it
     std::vector<game::luno::cLunoCArg> arguments(given.size());
     for (size_t i = 0; i < given.size(); ++i) {
