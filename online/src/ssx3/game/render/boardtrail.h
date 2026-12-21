@@ -1,0 +1,6 @@
+// Copied from SSX 3 (the decomp's src/render/boardtrail.h).
+//Known file in project
+
+namespace ssx::online::ssx3::game {
+
+} // namespace ssx::online::ssx3::game

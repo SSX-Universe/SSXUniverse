@@ -333,7 +333,6 @@ public:
     void render() {}
     void addLanding(const t4Vector&, const t4Vector&, int, float, int) {}
 };
-struct cBoardTrailFX : cRiderFX<2> {};
 struct cSpeedBoostFX : cRiderFX<3> {};
 struct cTrickBoostFX : cRiderFX<4> {};
 struct cAirStreamerFX : cRiderFX<5> {};

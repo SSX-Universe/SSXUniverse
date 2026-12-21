@@ -29,6 +29,7 @@
 #include "visualfx/boardsparkfx.h"
 #include "visualfx/boardwakefx.h"
 #include "visualfx/dynamicsprayfx.h"
+#include "visualfx/boardtrailfx.h"
 
 namespace ssx::online::ssx3::game {
 

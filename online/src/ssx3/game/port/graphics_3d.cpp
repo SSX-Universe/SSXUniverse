@@ -18,8 +18,9 @@
 #include "animation/animmodel.h"
 #include "animation/mdfarchive.h"
 #include "bx/bxvertex.h"
-#include "outside.h"
+#include "visualfx/boardtrailfx.h"
 #include "visualfx/boardwakefx.h"
+#include "outside.h"
 #include "object/flagnode.h"
 #include "object/instancenode.h"
 #include "render/mdfblendedmatrix.h"
@@ -364,6 +365,72 @@ void draw_ribbon(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, in
 }
 
 } // namespace
+
+// The board trails, natively: retail's passes (RenderMultipleBoardTrails), with the GS registers it set between
+// them as the port's draw state and flags. The trail is a groove whose walls (2-0, 0-3, 3-4, 4-1, 1-5: its profile)
+// dip below the snow, so they are drawn through a hole made in the z buffer where the base ribbon (0-1, on the
+// surface) can be seen:
+//   1. the base ribbon writes alpha 0 (FRAME masked to alpha, z always, no z write);
+//   2. again, depth tested (ZTST GEQUAL) with FBA: the alpha's top bit set where it is seen;
+//   3. again where that bit is set (DATE, DATM 1) at z 0 (the flattened screen scale), z always and written: the
+//      z buffer is pushed to far there, the alpha back to 0;
+//   4. the walls with their own alpha (blend mode 5), depth tested and written, with FBA (the fix-up layer is on);
+//   5. the fix-up layer (cBoardTrail::m_DrawFixupLayer, on by default): the base ribbon with its own alpha where no
+//      wall was drawn (DATE, DATM 0), depth tested and written.
+// Every trail goes through each pass before the next. They are drawn after the rest of the world (late draws: the
+// course's layer 4 sorts after the trails' 3 here, and the hole needs the course in the z buffer), each pass over
+// the first (overlay draws, graphics_record.cpp).
+void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT* trails, int count)
+{
+    SetDefaultDrawState();
+    CurrentDrawState()->setDrawLayer(3);
+    CurrentDrawState()->Unknown0[0] = (CurrentDrawState()->Unknown0[0] & ~0x3C0) | 0xC0;
+    CurrentDrawState()->clearUnknownC();
+    if (NetMatrixValid == 0) {
+        ComputeNetMatrix();
+    }
+    CurrentDrawState()->alphaTestMode(0);
+    CurrentDrawState()->alphaTestRef(0);
+    SetTexture(getEffectTexMap(cBoardTrail::Texture()), 0);
+    static const int kWalls[5][2] = {{2, 0}, {0, 3}, {3, 4}, {4, 1}, {1, 5}};
+    bool fixup = cBoardTrail::DrawFixupLayer() != 0;
+    port::gfx::late_next = true;
+    for (int pass = 0; pass < 5; pass++) {
+        if (pass == 4 && !fixup) {
+            break;
+        }
+        port::gfx::overlay_next = pass > 0;
+        // FRAME's mask (passes 1-3 write only the alpha) as blend mode 3 (the colour kept, the alpha written).
+        CurrentDrawState()->blendMode(pass < 3 ? 3 : 5);
+        CurrentDrawState()->depthTestMode(pass == 0 || pass == 2 ? 2 : 1);
+        CurrentDrawState()->depthMaskMode(pass < 2 ? 1 : 0);
+        port::gfx::dest_alpha_next = pass == 2 ? 1 : pass == 4 ? 2 : 0;
+        port::gfx::fba_next = pass == 1 || (pass == 3 && fixup);
+        for (int t = 0; t < count; t++) {
+            const BoardTrailInfoT& trail = trails[t];
+            if (trail.stripLength < 2) continue;
+            if (pass < 3) {
+                draw_ribbon(this, trail.verts[0], trail.verts[1], trail.startIndex, trail.stripLength, 54, 0.0f, 0.0f,
+                            1.0f, pass == 2);
+            } else if (pass == 3) {
+                for (int w = 0; w < 5; w++) {
+                    draw_ribbon(this, trail.verts[kWalls[w][0]], trail.verts[kWalls[w][1]], trail.startIndex,
+                                trail.stripLength, 54, trail.alphaMultiplier, trail.alphaDelta, 1.0f);
+                }
+            } else {
+                draw_ribbon(this, trail.verts[0], trail.verts[1], trail.startIndex, trail.stripLength, 54,
+                            trail.alphaMultiplier, trail.alphaDelta, 1.0f);
+            }
+        }
+    }
+    port::gfx::overlay_next = false;
+    port::gfx::late_next = false;
+    port::gfx::dest_alpha_next = 0;
+    port::gfx::fba_next = false;
+    CurrentDrawState()->clearUnknown0Bits6();
+    CurrentDrawState()->clearUnknownC();
+    SetDefaultDrawState();
+}
 
 // The board wake, natively: for each pair of neighbouring strips (seg, seg + 1), numLines lines of the ring of
 // maxLines from currentLine as a textured triangle strip, the alpha tapering from taperStart by taperStep per line

@@ -95,6 +95,8 @@ public:
   const online::ThingsNow& Things() const;
   // The course as the game draws it (course_picture.h), once its world is loaded; null for another game's course.
   online::CoursePicture* Picture(rhi::Device& device);
+  // Whether the course is the game's own, which the game draws with the riders' board trails in it (Picture).
+  bool DrawsCourse() const;
 
 private:
   struct Set;

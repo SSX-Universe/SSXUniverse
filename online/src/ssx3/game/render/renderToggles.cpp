@@ -2,7 +2,7 @@
 #include "common.h"
 #include "render/rendertoggles.h"
 #include "render/graphicsman.h"
-#include "outside.h"
+#include "visualfx/boardtrailfx.h"
 
 namespace ssx::online::ssx3::game {
 
@@ -57,6 +57,29 @@ int cRenderToggles::m_DebugNISMemInfo = 0;
 int cRenderToggles::m_DebugGameModeInfo = 0;
 int cRenderToggles::m_ProfileIndividualFX = 0;
 int cRenderToggles::m_ShowSurfaceTypes = 0;
+int cBoardTrail::m_Enable = 1;
+float cBoardTrail::m_InnerWidthScale = 5.0f;
+float cBoardTrail::m_OuterWidthScale = 2.9f;
+float cBoardTrail::m_HeightScale = 9.0f;
+float cBoardTrail::m_Depth2HeightScale = 0.2f;
+float cBoardTrail::m_PackedDepthScale = 5.0f;
+float cBoardTrail::m_LooseDepthScale = 0.0f;
+float cBoardTrail::m_PowderDepthScale = -20.0f;
+float cBoardTrail::m_DeepPowderDepthScale = -40.0f;
+float cBoardTrail::m_TopBiasFront = 0.0f;
+float cBoardTrail::m_TopBiasBehind = 1000.0f;
+float cBoardTrail::m_TopBiasClear = 1000.0f;
+float cBoardTrail::m_InnerPositionJitter = 3.0f;
+float cBoardTrail::m_BaseU = 0.375f;
+float cBoardTrail::m_InnerU = 0.25f;
+float cBoardTrail::m_OuterU = 0.0f;
+float cBoardTrail::m_OuterNormalOffset = -0.5f;
+float cBoardTrail::m_InnerNormalOffset = 0.0f;
+float cBoardTrail::m_BaseNormalOffset = 0.25f;
+int cBoardTrail::m_NumFadeSegments = 16;
+int cBoardTrail::m_DrawFixupLayer = 1;
+int cBoardTrail::m_UseSliceCaps = 0;
+int cBoardTrail::m_Texture = 0;
 
 void cRenderToggles::update()
 {

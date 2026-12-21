@@ -77,7 +77,8 @@ public:
     state_.velocity = Three(r.getVelocity()) * kMetres;
     state_.inAir = InAir();
     state_.onRail = r.getMotionState() == game::MS_Railslide;
-    state_.pressing = Track(board);
+    // Where the game draws the course, its own board trails are in the picture (visualfx/boardtrailfx).
+    state_.pressing = stage_.DrawsCourse() ? online::Pressing{} : Track(board);
     LightUp();
     LightInTunnels();
     const float through = r.FadePercent;  // of being put back

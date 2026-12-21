@@ -3,6 +3,8 @@
 #include "common.h"
 #include "main/frustum.h"
 #include "eamath.h"
+#include "ai/riderhandler.h"
+#include "visualfx/boardtrailfx.h"
 #include "outside.h"
 #include "intersect/nash.h"
 #include "main/occlude.h"
@@ -678,6 +680,17 @@ void cGame::renderView(const t4Matrix& camMat, float view, float nearPlane, floa
         renderModels(frustum);
         renderFogVolumes(frustum);
         renderLightHalos(frustum, view0);
+        // ONLINE: the riders' board trails, as cAI::render draws them after the riders (who are SSX Online's to draw).
+        {
+            cBoardTrailFX* trails[PORT_MAX_RIDERS];
+            int count = 0;
+            for (int i = 0; i < AI->getNumRiders() && count < PORT_MAX_RIDERS; i++) {
+                if (cRider* rider = AI->getRider(i)) {
+                    trails[count++] = rider->RiderHandler;
+                }
+            }
+            renderBoardTrails(trails, count);
+        }
         cGraphicsMan::TheGraphicsMan->SetDrawLayer(2);
         renderPatches(frustum);
     }

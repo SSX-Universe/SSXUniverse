@@ -224,6 +224,7 @@ add_library(ssx_online_ssx3_game STATIC
   visualfx/attachedemittertypes10.cpp
   visualfx/boardsparkfx.cpp
   visualfx/boltonfx.cpp
+  visualfx/boardtrailfx.cpp
   visualfx/boardwakefx.cpp
   visualfx/dynamicsprayfx.cpp
   visualfx/fxworld.cpp

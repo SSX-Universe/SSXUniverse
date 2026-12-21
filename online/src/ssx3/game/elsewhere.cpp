@@ -22,6 +22,7 @@
 #include "visualfx/visualeffectsman.h"
 #include "visualfx/renderstateman.h"
 #include "visualfx/fogparticleman.h"
+#include "visualfx/boardtrailfx.h"
 #include "confman/cfm_sav.h"
 #include "render/ps2graphicsman.h"
 #include "render/tube.h"
@@ -191,6 +192,9 @@ tARGB kDefaultGroundColour = tARGB(1.0f, 1.0f, 1.0f, 1.0f);
 tARGB kDefaultLightMapColour = tARGB(1.0f, 1.0f, 1.0f, 1.0f);
 // visualfx/renderstateman.cpp (.sdata): set up by init.
 bool cRenderStateMan::m_initialized = false;
+// How far above the snow the board trail lies, and how fast it fades (visualfx/transitions.cpp).
+float gBoardTrailTime = 0.0f;
+float kBoardTrailRate = 5.0f;
 // The fog volumes' sort keys (visualfx/fog.cpp): kept with the retail data in the port, as the .bss it was.
 tFogSortKey cFogParticleMan::mSortKey[cFogParticleMan::kMaxSprites];
 // The sun's lens flare colours (visualfx/cheatfx_init.cpp).
@@ -206,7 +210,6 @@ tARGB kLens8Colour = cfm_sav::Render_Halo_SUN_LENS8_kLens8Colour;
 
 // TODO(drawing): the riders' matrices, board trails and falling snow are SSX Online's own for now.
 void cPS2GraphicsMan::InitCharMatrices(float) {}
-void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT*, int) {}
 void cPS2GraphicsMan::RenderSnowBoxFlakes(const tSnowBoxData&) {}
 void cPS2GraphicsMan::RenderSnowBoxFluffs(const tSnowBoxData&) {}
 

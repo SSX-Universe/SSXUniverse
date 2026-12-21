@@ -1,12 +1,13 @@
 // Copied from SSX 3 (the decomp's src/visualfx/visualeffectsman.cpp).
 #include "common.h"
 #include "visualfx/visualeffectsman.h"
-#include "outside.h"
+#include "visualfx/boardtrailfx.h"
 #include "visualfx/lightglow.h"
 #include "render/graphicsman.h"
 #include "render/depthfog.h"
 #include "render/screentint.h"
 #include "visualfx/renderstateman.h"
+#include "outside.h"
 
 namespace ssx::online::ssx3::game {
 
@@ -31,7 +32,7 @@ cVisualEffectsMan::cVisualEffectsMan()
     m_Tube = 0;
     m_PathArrow = 0;
     gVisualEffectsMan = this;
-    // ONLINE: cBoardTrail::Texture() = 0x37; comes with the board trails (TODO(drawing)).
+    cBoardTrail::Texture() = 0x37;
     cLightGlow::Texture() = 0x30;
 
     cGraphicsMan* gm = GrMan;
