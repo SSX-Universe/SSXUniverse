@@ -12,6 +12,8 @@
 #include "world/worldcache.h"
 #include "vu0micro.h"
 #include "world/chunkresolve.h"
+#include "visualfx/fogparticleman.h"
+#include "visualfx/lensfx.h"
 #include "render/graphicsman.h"
 #include "intersect/bxnash.h"
 #include "render/rendertoggles.h"
@@ -590,13 +592,44 @@ void cGame::renderPatches(const FrustumIntersector& frustum)
     }
 }
 
+void cGame::renderFogVolumes(const FrustumIntersector& frustum)
+{
+    int count;
+    tParticleInstanceRecord* const* volumes = frustum.getfogvolumesinside(count);
+    if (count) {
+        FogMan->addFogInstance(const_cast<const tParticleInstanceRecord**>(volumes), count, GM_CLIPCODE_INSIDE);
+    }
+    volumes = frustum.getfogvolumescrossing(count);
+    if (count) {
+        FogMan->addFogInstance(const_cast<const tParticleInstanceRecord**>(volumes), count, GM_CLIPCODE_CROSSING);
+    }
+    FogMan->render();
+}
+
+void cGame::renderLightHalos(const FrustumIntersector& frustum, int view)
+{
+    LensFxMan->mbLocked = 1;
+    LensFxMan->Reset(view);
+    int count;
+    tHaloRecord* const* halos = frustum.gethalorecordsinside(count);
+    if (count) {
+        LensFxMan->AddLightHalos(const_cast<const tHaloRecord**>(halos), count, GM_CLIPCODE_INSIDE, view);
+    }
+    halos = frustum.gethalorecordscrossing(count);
+    if (count) {
+        LensFxMan->AddLightHalos(const_cast<const tHaloRecord**>(halos), count, GM_CLIPCODE_CROSSING, view);
+    }
+    LensFxMan->render(view);
+    LensFxMan->mbLocked = 0;
+}
+
 // .data/.sdata/.rodata at this point of the file in retail (the linked build takes it from the asm piece).
 const unsigned char kPatchLODLevels[4] = {4, 4, 6, 8};
 
 // ONLINE: cGame::render for the one view of a picture of the course: the sky, the things in the buckets, the particles, the
 // models and the patches, then the frame (DrawFrame hands it on: port/port_game.h). camMat, view, nearPlane and farPlane
 // are the camera's (camera/camera.h: CamMat, View, Near, Far). Riders, the HUD and menus are drawn by SSX Online.
-// TODO(drawing): the crowds, flashes, fog volumes and light halos aren't copied yet.
+// TODO(drawing): the crowds and flashes aren't copied yet.
 void cGame::renderView(const t4Matrix& camMat, float view, float nearPlane, float farPlane)
 {
     if (!cGraphicsMan::TheGraphicsMan->IsRenderReady()) {
@@ -607,6 +640,7 @@ void cGame::renderView(const t4Matrix& camMat, float view, float nearPlane, floa
     cGraphicsMan* gfx = cGraphicsMan::TheGraphicsMan;
     gfx->mSpecTexID = gfx->getEffectTexMap(gfx->m_SpecularTextureId[eRSCamera0]);
     gfx->mPatchSpecTexID = gfx->getEffectTexMap(gfx->m_PatchSpecularTextureId[eRSCamera0]);
+    LensFxMan->mNumViews = 1;
     gfx->mNumViews = 1;
     {
         const unsigned int view0 = 0;
@@ -642,6 +676,8 @@ void cGame::renderView(const t4Matrix& camMat, float view, float nearPlane, floa
         }
         cGraphicsMan::TheGraphicsMan->SetDrawLayer(4);
         renderModels(frustum);
+        renderFogVolumes(frustum);
+        renderLightHalos(frustum, view0);
         cGraphicsMan::TheGraphicsMan->SetDrawLayer(2);
         renderPatches(frustum);
     }

@@ -46,6 +46,17 @@ namespace cfm_sav {
     static const tARGB FE_HUD_Trick_kTrickColourLevel5 = tARGB(1.0f, 0.784374f, 0.061328f, 0.039453f);
     static const tARGB FE_HUD_Trick_kTrickMultAnimColour = tARGB(1.0f, 0.0f, 1.0f, 0.0f);
     static const tARGB FE_HUD_WipeoutMeter_kWipeoutRecoverFillColour = tARGB(1.0f, 1.0f, 0.0f, 0.0f);
+
+    // The sun's lens flares (confman/cfm_sav_render.h).
+    static const tARGB Render_Halo_SUN_LENS0_kLens0Colour = tARGB(0.499868f, 1.0f, 1.0f, 0.0f);
+    static const tARGB Render_Halo_SUN_LENS1_kLens1Colour = tARGB(0.129517f, 1.0f, 1.0f, 0.0f);
+    static const tARGB Render_Halo_SUN_LENS2_kLens2Colour = tARGB(0.224269f, 0.940231f, 0.542506f, 0.000403f);
+    static const tARGB Render_Halo_SUN_LENS3_kLens3Colour = tARGB(0.465208f, 0.321705f, 0.994344f, 0.0f);
+    static const tARGB Render_Halo_SUN_LENS4_kLens4Colour = tARGB(0.177926f, 1.0f, 1.0f, 0.0f);
+    static const tARGB Render_Halo_SUN_LENS5_kLens5Colour = tARGB(0.441174f, 0.413886f, 0.321126f, 0.439824f);
+    static const tARGB Render_Halo_SUN_LENS6_kLens6Colour = tARGB(0.500997f, 0.248496f, 1.0f, 1.0f);
+    static const tARGB Render_Halo_SUN_LENS7_kLens7Colour = tARGB(0.276873f, 0.639562f, 0.134239f, 0.0f);
+    static const tARGB Render_Halo_SUN_LENS8_kLens8Colour = tARGB(0.893644f, 0.526347f, 0.505145f, 0.86873f);
 } // namespace cfm_sav
 
 } // namespace ssx::online::ssx3::game

@@ -31,6 +31,8 @@
 #include "world/worldcache.h"
 #include "world/wscriptcache.h"
 #include "wscript/wscriptman.h"
+#include "visualfx/fogparticleman.h"
+#include "visualfx/lensfx.h"
 
 #include <algorithm>
 #include <cmath>
@@ -83,6 +85,9 @@ namespace ssx::online::ssx3 {
 namespace {
 const CourseWorld* gStatesOf = nullptr;  // whose world painter the game's render states ask (cRenderStateMan)
 int gWorlds = 0;                         // worlds there are, which share the game's light sets
+// The fog volumes' and light halos' managers, which cGame makes once (main/game.cpp) and every world shares.
+std::unique_ptr<game::cFogParticleMan> gFog;
+std::unique_ptr<game::cLensFxMan> gLens;
 }  // namespace
 
 std::unique_ptr<CourseWorld> CourseWorld::Make(game::cGame& game, game::cAI& ai, std::string* error) {
@@ -119,6 +124,10 @@ std::unique_ptr<CourseWorld> CourseWorld::Make(game::cGame& game, game::cAI& ai,
   game::SSXApp->World = w->world_.get();
   w->lights_ = std::make_unique<game::cWorldLightMan>(w->nash_.get());
   game.WorldLightMan = w->lights_.get();
+  if (!gFog) gFog = std::make_unique<game::cPS2FogParticleMan>();
+  if (!gLens) gLens.reset(game::cLensFxMan::construct());
+  game.FogMan = gFog.get();
+  game.LensFxMan = gLens.get();
   ++gWorlds;
   if (game::cIrradianceDataBase::GetTheDataBase().mNumItem == 0) LoadLight(nullptr);  // until a world of the game's own is opened
   return w;
@@ -213,6 +222,12 @@ CourseWorld::~CourseWorld() {
   nash_.reset();
   if (game_->ViewMan == &views_) game_->ViewMan = nullptr;
   effectTextures_.reset();
+  if (gWorlds == 1) {  // the last world: they go before the graphics manager, which the lens manager tells
+    game_->FogMan = nullptr;
+    game_->LensFxMan = nullptr;
+    gLens.reset();
+    gFog.reset();
+  }
   effects_.reset();
   bezier_.reset();
   game::cBezierMan::TheBezierMan = nullptr;

@@ -661,6 +661,8 @@ public:
     // main/gamerender.cpp: the frustum's models and patches (course_world.cpp draws the course as cGame::render does).
     void renderModels(const FrustumIntersector& frustum);
     void renderPatches(const FrustumIntersector& frustum);
+    void renderFogVolumes(const FrustumIntersector& frustum);
+    void renderLightHalos(const FrustumIntersector& frustum, int view);
     // ONLINE: the course from a camera (main/gamerender.cpp).
     void renderView(const t4Matrix& camMat, float view, float nearPlane, float farPlane);
     int CourseSection = 0;
@@ -694,6 +696,8 @@ public:
     class cOcclusionMan* getOcclusionMan() { return OcclusionMan; }
     class cWorldLightMan* WorldLightMan = 0; // the lights on the course (visualfx/worldlightman.h)
     class cWorldLightMan* getWorldLightMan() { return WorldLightMan; }
+    class cFogParticleMan* FogMan = 0;  // the fog volumes (visualfx/fogparticleman.h)
+    class cLensFxMan* LensFxMan = 0;    // the light halos and lens flares (visualfx/lensfx.h)
 };
 
 // Who rides (cBECharacterInterface and cBEStatInterface keep it in the game).

@@ -21,6 +21,8 @@
 #include "render/irradiance.h"
 #include "visualfx/visualeffectsman.h"
 #include "visualfx/renderstateman.h"
+#include "visualfx/fogparticleman.h"
+#include "confman/cfm_sav.h"
 #include "render/ps2graphicsman.h"
 #include "render/tube.h"
 #include "visualfx/avalanche.h"
@@ -189,6 +191,18 @@ tARGB kDefaultGroundColour = tARGB(1.0f, 1.0f, 1.0f, 1.0f);
 tARGB kDefaultLightMapColour = tARGB(1.0f, 1.0f, 1.0f, 1.0f);
 // visualfx/renderstateman.cpp (.sdata): set up by init.
 bool cRenderStateMan::m_initialized = false;
+// The fog volumes' sort keys (visualfx/fog.cpp): kept with the retail data in the port, as the .bss it was.
+tFogSortKey cFogParticleMan::mSortKey[cFogParticleMan::kMaxSprites];
+// The sun's lens flare colours (visualfx/cheatfx_init.cpp).
+tARGB kLens0Colour = cfm_sav::Render_Halo_SUN_LENS0_kLens0Colour;
+tARGB kLens1Colour = cfm_sav::Render_Halo_SUN_LENS1_kLens1Colour;
+tARGB kLens2Colour = cfm_sav::Render_Halo_SUN_LENS2_kLens2Colour;
+tARGB kLens3Colour = cfm_sav::Render_Halo_SUN_LENS3_kLens3Colour;
+tARGB kLens4Colour = cfm_sav::Render_Halo_SUN_LENS4_kLens4Colour;
+tARGB kLens5Colour = cfm_sav::Render_Halo_SUN_LENS5_kLens5Colour;
+tARGB kLens6Colour = cfm_sav::Render_Halo_SUN_LENS6_kLens6Colour;
+tARGB kLens7Colour = cfm_sav::Render_Halo_SUN_LENS7_kLens7Colour;
+tARGB kLens8Colour = cfm_sav::Render_Halo_SUN_LENS8_kLens8Colour;
 
 // TODO(drawing): the riders' matrices, board trails and falling snow are SSX Online's own for now.
 void cPS2GraphicsMan::InitCharMatrices(float) {}

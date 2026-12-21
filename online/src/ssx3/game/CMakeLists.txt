@@ -115,6 +115,10 @@ add_library(ssx_online_ssx3_game STATIC
   worldpainter/worldpainterquery.cpp
   visualfx/renderstateman.cpp
   visualfx/worldlightman.cpp
+  visualfx/fog.cpp
+  visualfx/lensfx.cpp
+  visualfx/ps2lensfx.cpp
+  visualfx/sunfx.cpp
   visualfx/fxloader.cpp
   visualfx/visualeffectsman.cpp
   shape/cmn/locatshp.cpp

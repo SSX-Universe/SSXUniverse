@@ -3,8 +3,9 @@
 #include "main/occlude.h"
 #include "render/dmautil.h"
 #include "world/worldinterface.h"
-#include "outside.h"
+#include "visualfx/lensfx.h"
 #include "visualfx/worldlightman.h"
+#include "outside.h"
 #include "ai/rider.h"
 #include "worldpainter/worldpainterquery.h"
 
