@@ -385,6 +385,7 @@ private:
     r.MyTimeMs = ms(v.time);
     r.MyOut = me != v.standings.end() && me->out;
     if (me != v.standings.end()) r.MyPoints = static_cast<int>(std::min<u32>(me->points, 99999999));
+    r.ByPoints = v.event == online::EventKind::Slopestyle;
     r.NewRecord = v.bestNow, r.Party = v.party;
     r.OffersAgain = v.offersAgain, r.CanAgain = v.canAgain;
   }

@@ -95,6 +95,7 @@ struct tHUDResults {
     unsigned short Track[96] = {};
     unsigned short Status[200] = {};    // what is to be waited for; empty for nothing
     int MyPlace = 1, MyTimeMs = 0, MyPoints = 0;
+    bool ByPoints = false; // an event ranked by points (Slopestyle), not by time
     bool MyOut = false; // didn't finish in time
     bool NewRecord = false, Party = false, AllDone = false;
     bool OffersAgain = false, CanAgain = false; // whether this player decides to race again, and can now

@@ -30,7 +30,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Peak races' results show points | open | Found by the owner: the screen at the end of every peak race, and probably of plain races too, shows the score where it should show the time. |
 | A popup when no games are installed | open | Opening SSX Online without any installed game says so ("No games installed") and how to install one, instead of menus that lead nowhere. |
 | F1 opens the settings in the menus | open | F1 does so during a race, but not yet on SSX Online's menus and lobbies. |
 | Gravitude's map picture | open | Its picture in the lobby is wrong. The one unpacked from the disc (art/courses/ERA5.tga) looks whole, so it is likely how the lobby shows it. |
@@ -66,6 +65,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Results by time or points | Found by the owner: peak races' results showed the score. The results now go by the event's kind, not the game's mode (a peak race is SSX 3's time challenge): a Race shows times, a Slopestyle points. Seen on Metro-City as both, and on Peak 1. |
 | Avalanches | SSX 3's own (`visualfx/avalanche.cpp`, with the manager that updates and draws them, `aivisualeffectsman`): the course's scripts set them off as a rider passes, their pieces tumble down their recorded paths throwing up the game's snow, and the player hears their rumble, louder the nearer and bigger, from the course's own sound bank. Seen on Happiness (ABC1), the only course found to set any off on a scripted ride. Riders meet the pieces as they meet anything that moves on a course; nobody was seen being hit. |
 | Sparks from rails and rock | The game's own `cBoardSparkFX`: sparks off the board's edge on rails and on surfaces that spark, flashes while grinding, and chunks thrown up from snow rails, drawn as light on top. Seen on CRA3's first rail. Not compared side by side with the game. |
 | Reflections on riders | Riders shine as the game's second pass does: each material mirrors one of the game's ten specular maps (`env0` to `env9` from its effect textures), tinted by the rider's light and added by the texture's alpha; see-through ones by their name record's own amount. Seen working when forced on everywhere; with the game's rule Mac's clothes stay matte, as their textures say. Not compared side by side with the game, and not checked on boards and goggles up close. |

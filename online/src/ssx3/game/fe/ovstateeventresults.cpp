@@ -111,7 +111,7 @@ void cOVState_FINAL_STANDINGS::fillIn()
     if (text) {
         text->setUnicodeStringByID(GetHashValue32(results.Party ? "kT_OVRCMNMultiPlayResults" : "kT_OVRCMNQuickPlayResults"));
     }
-    const bool points = cBENewRaceInterface::newRace.cGameMode != kGAMEMODE_RACE; // ONLINE: an event of tricks
+    const bool points = results.ByPoints; // ONLINE: by the event's kind, not the game's mode (a peak race is a time challenge)
     text = textOf(mpScreen, "finalScoreTime");
     if (text) {
         text->setUnicodeStringByID(GetHashValue32(points ? "kT_OVRCMNScore" : "kT_OVRCMNTime"));
@@ -340,7 +340,7 @@ void cOVState_RACE_FINISHOV::onCreateScreen()
     cUIText* points = textOf(mpScreen, "pointstotal");
     if (points) {
         char time[32];
-        if (cBENewRaceInterface::newRace.cGameMode == kGAMEMODE_RACE) {
+        if (!results.ByPoints) { // ONLINE: by the event's kind
             port_time_text(results.MyTimeMs, time, sizeof(time));
         } else { // ONLINE: by points, as the game's own events of tricks
             snprintf(time, sizeof(time), "%d", results.MyPoints);
