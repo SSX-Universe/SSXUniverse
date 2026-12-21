@@ -124,6 +124,33 @@ SSX_TEST(RemoteRidersMoveSmoothly) {
   CHECK(r.Delay() > 0.08 && r.Delay() < 0.25);
 }
 
+// The host's clock as a guest knows it is put right gradually, never by a jump: a race is stepped by it, so a jump would
+// throw the guest's own rider, and the others, forward or back.
+SSX_TEST(PartyClocksDontJump) {
+  Together t(2);
+  t.net.jitter = 0.12;  // each answer about the time is off by up to 60 ms another way
+  t.Run(3.0);
+  Party &host = *t.all[0], &guest = *t.all[1];
+  host.SetEvent({"game", "game/course/one"});
+  host.SetMine("game/rider/x", "", true, true);
+  guest.SetMine("game/rider/y", "", true, true);
+  t.Run(1.0);
+  host.Start();
+  t.Run(0.5);
+  host.Loaded(1.0);
+  guest.Loaded(1.0);
+  t.Run(1.0);
+  CHECK(guest.Clock().has_value());
+  double before = guest.Clock().value_or(0.0), most = 0.0;
+  t.Run(30.0, [&](size_t i, Party& p) {
+    if (i != 1 || !p.Clock()) return;
+    most = std::max(most, std::abs(*p.Clock() - before - 1.0 / 60.0));
+    before = *p.Clock();
+  });
+  CHECK(most < 0.002);  // a twentieth of a frame
+  CHECK(std::abs(*guest.Clock() - *host.Clock()) < 0.05);
+}
+
 // What test runs put on a connection: held back, in another order, and some lost.
 SSX_TEST(TroubledConnectionsHoldPacketsBack) {
   static double now = 0.0;

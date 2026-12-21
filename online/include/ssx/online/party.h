@@ -137,7 +137,7 @@ private:
     double took, offset;
   };
   std::vector<Answer> answers_;
-  double offset_ = 0.0, nextAsk_ = -1e9;
+  double offset_ = 0.0, wantedOffset_ = 0.0, nextAsk_ = -1e9;
   double waits_ = 0.0, loadBy_ = 0.0;
   std::optional<double> startsAt_;  // on the host's clock
   std::map<net::PlayerId, double> nextRider_;

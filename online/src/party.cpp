@@ -29,6 +29,8 @@ constexpr size_t kLongestId = 200;
 constexpr size_t kRiderHeader = 1 + 4 + 1 + 4 + 4 + 4;
 constexpr double kAskEvery = 0.2, kAskLaterEvery = 1.0;
 constexpr size_t kAnswersKept = 12;
+// How fast the host's clock as known here is put right, a second a second, and by how much it is put right at once.
+constexpr double kClockCatchesUp = 0.05, kClockJumps = 0.5;
 constexpr double kLongestLoad = 60.0;  // then it starts without those who aren't there yet
 constexpr double kLongestWait = 30.0;
 constexpr double kBeforeGo = 0.5;      // for word of it to reach everybody before the wait at the start begins
@@ -59,7 +61,9 @@ PartyMember* Party::Get(net::PlayerId id) {
 const PartyMember* Party::Find(net::PlayerId id) const { return const_cast<Party*>(this)->Get(id); }
 
 void Party::Update(double now) {
+  const double passed = std::clamp(now - now_, 0.0, 0.1);
   now_ = now;
+  offset_ += std::clamp(wantedOffset_ - offset_, -passed * kClockCatchesUp, passed * kClockCatchesUp);
   session_.Update(now);
   for (net::SessionEvent event; session_.Poll(event);) Handle(event);
   if (session_.GetState() != net::Session::State::Open) return;
@@ -179,7 +183,9 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       if (!fromHost || !r.Ok() || took < 0.0 || took > 5.0) return;
       answers_.push_back({took, host + took * 0.5 - now_});
       if (answers_.size() > kAnswersKept) answers_.erase(answers_.begin());
-      offset_ = std::min_element(answers_.begin(), answers_.end(), [](const Answer& a, const Answer& b) { return a.took < b.took; })->offset;
+      // The answer that took least is the surest. The clock goes over to it gradually (Update): a race is stepped by it.
+      wantedOffset_ = std::min_element(answers_.begin(), answers_.end(), [](const Answer& a, const Answer& b) { return a.took < b.took; })->offset;
+      if (answers_.size() == 1 || std::abs(wantedOffset_ - offset_) > kClockJumps) offset_ = wantedOffset_;
       break;
     }
     case kBegin: {
