@@ -51,8 +51,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Map voting | open | Asked for by the owner: players in a party vote for the next course. |
 | Peak races don't go on to the next course right | open | Found by the owner in a party: in every peak race, the next course of the peak isn't loaded as it should be. |
 | Watching somebody on another course | open | Found by the owner: when the player watched is on a different course of a peak than this player, the course they are on isn't the one shown. |
-| Other players' riding is jumpy | open | Found by the owner: the guess of where another machine's rider is between their messages is broken, and they jump about. |
-| Lag spikes in a party | open | The owner's thought: the network and the drawing run on the same thread, which may be what makes the picture stall. To be measured first. |
+| Other players' riding is jumpy | to try | Found by the owner: the guess of where another machine's rider is between their messages is broken, and they jump about. Two causes found and mended, measured over a connection made bad on purpose (`--online-net=150,60,3`): the guess of where they are by now followed the snow down where it falls away, though they flew on, and snapped back up when word came (jumps of up to 3.7 m in a frame, now 0.2 m); and a guest's idea of the host's clock was put right in jumps of 10 to 20 ms, which threw everybody's riders, its own too, forward or back (now gradually). To be tried by the owner over the internet. |
+| Lag spikes in a party | to try | The owner's thought: the network and the drawing run on the same thread, which may be what makes the picture stall. Measured: a party's network work takes 0.015 ms a frame, at most about 1 ms, so it isn't that. The clock's jumps above stalled or hurried this player's own rider, which may have been what was seen. To be tried by the owner. |
 | Official server | later | Join codes and no port forwarding, then real sign-in, moderation and anti-cheat. |
 
 ### More games

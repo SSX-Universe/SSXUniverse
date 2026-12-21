@@ -803,7 +803,7 @@ std::vector<GroundPatch> Slope(int along, int across, float fall) {
 
 // While word of somebody is late, the guess of where they have got to follows the snow and stops at what is solid.
 SSX_TEST(LateRidersAreGuessedAlongTheGround) {
-  std::vector<GroundPatch> patches = Slope(4, 3, 0.5f);  // falls 0.5 m a metre along x
+  std::vector<GroundPatch> patches = Slope(4, 3, -0.25f);  // rises a quarter of a metre a metre along x
   GroundPatch wall;
   wall.c[11] = {0, 0, 200};
   wall.c[14] = {0, 90, 0};
@@ -813,18 +813,30 @@ SSX_TEST(LateRidersAreGuessedAlongTheGround) {
   const auto guess = [&](float x, const Ground* on) {
     RemoteRider r;
     RiderState s;
-    s.board.offset = {x, 45, -x * 0.5f};
-    s.velocity = {20, 0, 0};  // along, not down: the snow has to take them down
+    s.board.offset = {x, 45, x * 0.25f};
+    s.velocity = {20, 0, 0};  // along, not up: the snow has to take them up
     r.Add(0.0, 0.0, s);
     (void)r.At(0.0, on);
     return r.At(0.5, on)->board.offset;  // half a second without word
   };
   const Vec3 straight = guess(20, nullptr), along = guess(20, &ground);
-  CHECK(straight.x > 25.0f && std::abs(straight.z + 10.0f) < 0.01f);
-  CHECK(std::abs(along.x - straight.x) < 0.01f && std::abs(along.z + along.x * 0.5f) < 0.1f);
+  CHECK(straight.x > 25.0f && std::abs(straight.z - 5.0f) < 0.01f);
+  CHECK(std::abs(along.x - straight.x) < 0.01f && std::abs(along.z - along.x * 0.25f) < 0.1f);
   const Vec3 walled = guess(77, &ground);
   CHECK(walled.x < 80.0f && walled.x > 77.0f);
   CHECK(guess(77, nullptr).x > 80.0f);
+
+  // Where the snow falls away faster than they could fall, they fly on: they aren't pulled down it, to jump back up once word
+  // comes that they were in the air.
+  const Ground steep(Slope(4, 3, 1.0f));
+  RemoteRider r;
+  RiderState s;
+  s.board.offset = {20, 45, -20};
+  s.velocity = {20, 0, -1};
+  r.Add(0.0, 0.0, s);
+  (void)r.At(0.0, &steep);
+  const Vec3 flying = r.At(0.15, &steep)->board.offset;  // 3 m on, where the snow is 3 m lower
+  CHECK(flying.x > 22.0f && flying.z > -20.3f - 0.5f * 9.81f * 0.15f * 0.15f - 0.05f && flying.z < -20.0f);
 }
 
 SSX_TEST(GroundIsMetWhereItIs) {

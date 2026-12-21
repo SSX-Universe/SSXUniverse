@@ -173,16 +173,21 @@ void Move(RiderState& rider, Vec3 by) {
 }
 
 // How far somebody gets going `by` from where they are, as far as the ground lets them: along the snow if they ride on it,
-// as far above it as they are now, and no further than what stands in the way.
+// as far above it as they are now, but no lower than falling would take them in that time (where it falls away faster,
+// they fly on), and no further than what stands in the way.
 Vec3 Guessed(const RiderState& rider, Vec3 by, const Ground* ground) {
   constexpr float kChest = 0.9f, kAbove = 2.0f, kBelow = 4.0f, kKeptOff = 0.3f, kWall = 0.5f;  // m, and the steepest still ridden
+  constexpr float kGravity = 9.81f;  // m/s², the world's, not a game's
   if (!ground || !(Length(by) > 1e-3f)) return by;
   const Vec3 up{0, 0, 1}, from = rider.board.offset;
   Vec3 to = from + by;
   if (!rider.inAir && !rider.onRail) {
     const auto under = [&](Vec3 at, GroundHit& hit) { return ground->Nearest(at + up * kAbove, at - up * kBelow, kAbove / (kAbove + kBelow), hit); };
     GroundHit here, there;
-    if (under(from, here) && under(to, there) && there.normal.z >= kWall) to.z = from.z + there.place.z - here.place.z;
+    if (under(from, here) && under(to, there) && there.normal.z >= kWall) {
+      const float speed = Length(rider.velocity), t = speed > 0.1f ? Length(by) / speed : 0.0f;
+      to.z = std::max(from.z + there.place.z - here.place.z, to.z - 0.5f * kGravity * t * t);
+    }
   }
   std::vector<GroundHit> hits;
   ground->Hits(from + up * kChest, to + up * kChest, hits);
@@ -231,13 +236,14 @@ const RiderState* RemoteRider::At(double now, const Ground* ground) {
     shown_.pressing.on = false;
   }
   // On from there to where they have got to since, going on as they went: two who ride side by side have to see each other
-  // there, or they would never touch. The way is taken up smoothly, so that a crash doesn't throw them back.
-  const Vec3 wantedLead = shown_.velocity * static_cast<float>(delay_);
+  // there, or they would never touch. The way is taken up smoothly, so that a crash, or a guess the ground changes, doesn't
+  // throw them about.
+  const Vec3 wantedLead = Guessed(shown_, shown_.velocity * static_cast<float>(delay_), ground);
   constexpr double kTakesUp = 0.08;  // seconds
   const bool moved = Length(shown_.board.offset - lastAt_) > 20.0f;  // put somewhere else
   lastAt_ = shown_.board.offset;
   lead_ = passed >= 0.1 || moved ? wantedLead : lead_ + (wantedLead - lead_) * static_cast<float>(std::min(passed / kTakesUp, 1.0));
-  Move(shown_, Guessed(shown_, lead_, ground));
+  Move(shown_, lead_);
   return &shown_;
 }
 
