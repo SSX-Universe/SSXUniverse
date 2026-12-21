@@ -60,6 +60,10 @@ public:
   // for a check of a recorded ride, wherever it is.
   void StreamIn(const game::t4Vector& at);
   void Update();
+  // While somebody else is watched: the world goes over to whichever of the locations this race has been on they are on
+  // (`at`, cm), as the course's scripts would have it for this player there (cSectionMan::activate). Somebody between two
+  // leaves it as it is.
+  void Follow(const game::t4Vector& at);
   // The things' part of a step, before the riders' and after (cGame::updateAI): the AI's focus and danger managers are
   // the stage's.
   void UpdateThingsBefore();
@@ -101,6 +105,12 @@ private:
   std::unique_ptr<game::cFXLoader> effectTextures_;
   game::cGameViewMan views_{};
   int framesSeen_ = 0;  // the graphics manager's frame count at the last Update
+  struct Been {
+    int location;  // eBELocationID
+    int mode;      // eSectionManMode it was activated in
+  };
+  std::vector<Been> been_;  // the locations activated this race, first first
+  bool On(int location, const game::t4Vector& at) const;
 };
 
 }  // namespace ssx::online::ssx3

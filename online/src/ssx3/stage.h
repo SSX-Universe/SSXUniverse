@@ -18,6 +18,7 @@
 #include "camera/camera.h"
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -124,6 +125,7 @@ private:
   std::vector<Riding> riders_;
   bool told_ = false;  // the last step's Heard and Blows are still there
   std::unique_ptr<game::cCamera> camera_;
+  std::optional<size_t> watched_;  // who is looked at, once Watch was asked for: the world follows them (CourseWorld::Follow)
   std::unique_ptr<online::CoursePicture> picture_;  // goes before the world it draws
 };
 

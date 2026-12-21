@@ -331,12 +331,50 @@ void CourseWorld::StreamIn(const game::t4Vector& at) {
 // cGame::updateStreamLoading's part once the stream is ready.
 void CourseWorld::Update() {
   if (!sections_) return;
+  if (sections_->mbLocationIsActivated && (been_.empty() || been_.back().location != sections_->mBELocationID)) {
+    std::erase_if(been_, [&](const Been& b) { return b.location == sections_->mBELocationID; });
+    been_.push_back({sections_->mBELocationID, sections_->mMode});
+  }
   // The world lets go of what it no longer needs once some frames have been drawn since (cWorldCache::updatePages). A
   // frame here is in the player's hands as soon as it is made, so a step with none drawn (nobody looking, or a check
   // run) counts as one too.
   Stream();
   sections_->update();
   effects_->update();  // as the visual effects object node does in cGame's update
+}
+
+// Whether `at` is in the location's own section (its course's or station's, not the ways to and from it), going by the box
+// around the section's tree, which the world's index has for every section, loaded or not.
+bool CourseWorld::On(int location, const game::t4Vector& at) const {
+  constexpr float kAboveBelow = 2000.0f;  // cm: riders in the air above it are on it
+  if (location < 0 || location >= static_cast<int>(std::size(game::cSectionMan::mLocationMap))) return false;
+  const game::tLocationMap& map = game::cSectionMan::mLocationMap[location];
+  game::cWorldView& view = world_->m_pWorldCache->m_WorldView;
+  for (int i = 0; i < std::min(map.iNumSection, static_cast<int>(std::size(map.iBESectionID))); ++i) {
+    const int id = map.iBESectionID[i];
+    if (id < 0 || id >= static_cast<int>(std::size(game::cBELibrary::sectionDB))) continue;
+    const game::eBESectionType type = game::cBELibrary::sectionDB[id].type;
+    if (type != game::kSECTIONTYPE_COURSE && type != game::kSECTIONTYPE_HUB) continue;
+    const int section = sections_->getWorldSectionIDFromBESectionID(static_cast<game::eBESectionID>(id));
+    if (section < 0 || static_cast<unsigned int>(section) >= view.getNumSections() || !view.mp_Section[section].m_pRootNode) continue;
+    const game::tBxBSPNode& box = *view.mp_Section[section].m_pRootNode;
+    if (at.x >= box.m_v4BoxMin.x && at.x <= box.m_v4BoxMax.x && at.y >= box.m_v4BoxMin.y && at.y <= box.m_v4BoxMax.y &&
+        at.z >= box.m_v4BoxMin.z - kAboveBelow && at.z <= box.m_v4BoxMax.z + kAboveBelow) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void CourseWorld::Follow(const game::t4Vector& at) {
+  if (!sections_ || !sections_->mbLocationIsActivated || On(sections_->mBELocationID, at)) return;
+  // The latest of them that they are on: places where two meet are left to the one gone on to.
+  for (auto b = been_.rbegin(); b != been_.rend(); ++b) {
+    if (b->location == sections_->mBELocationID || !On(b->location, at)) continue;
+    log::Info("SSX Online: the world goes over to location {}, where the rider watched is", b->location);
+    sections_->activate(static_cast<game::eBELocationID>(b->location), static_cast<game::eSectionManMode>(b->mode));
+    return;
+  }
 }
 
 void CourseWorld::Stream() {

@@ -742,6 +742,7 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     constexpr float kFar = 30000.0f;  // cm, as the camera has it (cGameViewMan)
     if (camera_) s.world->Focus(camera_->getPosition(), camera_->getFar());
     else if (!riders_.empty()) s.world->Focus(riders_[0].rider->Orientation.P, kFar);
+    if (watched_ && *watched_ < riders_.size()) s.world->Follow(riders_[*watched_].rider->Orientation.P);
     s.world->Update();
     s.world->UpdateThingsBefore();
   }
@@ -842,6 +843,7 @@ const online::ThingsNow& Stage::Things() const {
 void Stage::Watch(size_t rider) {
   if (!camera_ || rider >= riders_.size()) return;
   Enter();
+  watched_ = rider;
   camera_->switchChaseControllerTargetRider(riders_[rider].rider.get());
 }
 
