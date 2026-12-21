@@ -1288,7 +1288,9 @@ int Run(Options opt) {
       }
       const launcher::Settings& now = app.GetSettings();
       const bool paced = now.graphics.frameLimit == 0 && now.graphics.vsync && !opt.background;
-      LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : paced ? 0 : wantedRate());
+      // A race on Unlimited draws as fast as it can, as a game does; its menu keeps the display's rate.
+      const bool free = paced || (unlimited() && !menuOpen && showing);
+      LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : free ? 0 : wantedRate());
       continue;
     }
 
