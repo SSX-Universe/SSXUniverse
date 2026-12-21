@@ -332,6 +332,8 @@ int PeakOf(std::string_view courseId) {
   return code[4] - '0';
 }
 
+}  // namespace
+
 // Which of the game's courses it is (the backcountry one a peak event begins on), or the first for another game's.
 game::eBELocationID LocationOf(std::string_view courseId) {
   if (const int peak = PeakOf(courseId)) return static_cast<game::eBELocationID>(game::kLOCATION_ABC1 + peak - 1);
@@ -341,6 +343,8 @@ game::eBELocationID LocationOf(std::string_view courseId) {
   const auto at = std::find(kCodes.begin(), kCodes.end(), code);
   return online::ContentGame(courseId) == "ssx3" && at != kCodes.end() ? static_cast<game::eBELocationID>(at - kCodes.begin()) : game::kLOCATION_ARA1;
 }
+
+namespace {
 
 constexpr int kDebounce = 3;  // steps in which a button keeps still before the game believes it
 

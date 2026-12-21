@@ -1,8 +1,8 @@
 // The game's audio system (sound/ssxaudio.h, with its bases from controller.h and banksys.h), as far as races need it. The
 // declarations are ours, the code in ssxSFX.cpp, ssxMusic.cpp, ssxAudio.cpp and banksys.cpp is the game's.
 //
-// ONLINE: there is one rider, the player's own; the crowd, speech, the sounds of objects and places, challenges, the
-// front end and the mixes of the world painter aren't here yet. What tells it of a ride is ../../sounds.cpp.
+// ONLINE: there is one rider, the player's own; what riders and the DJ say, challenges, the front end and the mixes of
+// the world painter aren't here yet. What tells it of a ride is ../../sounds.cpp.
 #ifndef SOUND_SSXAUDIO_H
 #define SOUND_SSXAUDIO_H
 
@@ -10,6 +10,7 @@
 #include "sound/bankmonitor.h"
 #include "sound/musicsys.h"
 #include "sound/crowdsys.h"
+#include "sound/speechsys.h"
 
 namespace ssx::online::ssx3::game {
 
@@ -212,6 +213,64 @@ public:
     void LiftWithAirTime(cSoundRider* rider); // the crowd waits for the landing of a long flight
     void UpdateLift();
 
+    // ---- cSpeechSys (sound/speechsys.cpp), one of the audio's bases in the game: speech channels, which the speech
+    // library (lib/spch) tells what to say, and the events that are waiting to be said.
+    cSSXAudio* GetSpeechSys() { return this; }
+    void SPEECH_Begin(); // the constructor's
+    void SPEECH_End();   // the destructor's
+    void SPEECH_Init();
+    void SPEECH_Deinit();
+    void SPEECH_CreateChannel(int index, int stream, const char* unknown1, float* unknown2, int unknown3, int unknown4);
+    int SPEECH_FindBank(const void* unknown);
+    void SPEECH_Update();
+    int SPEECH_IsReady(int index);
+    void SPEECH_LoadConfig(int index, const char* unknown);
+    void SPEECH_SetUnknown8C4(int index, int value);
+    void SPEECH_SetPriority(int index, int value);
+    int SPEECH_IsPlaying(int index);
+    int SPEECH_GetStreamHandle(int index);
+    void SPEECH_Choose(int index);
+    void SPEECH_ClearEntries();
+    int SPEECH_PlayEntry(int channel, int id);
+    void SPEECH_RemoveEntry(int channel, int value);
+    void SPEECH_UpdateEntries();
+    int SPEECH_AddEntry(int channel, int id, cSoundRider* unknown3, int unknown4, float unknown5, int unknown6, bool refresh);
+    int PlayPositional(int stream, const char* name, int offset, t4Vector* position, int priority, void* ptr, float radius, int pan, int side);
+    int GetSpeechVolumeIdentifier(int channel, char* name);
+    float* UpdateSpeechVolume(int channel, int identifier, int unknown2);
+    void UpdateQueuedSpeech() {} // ONLINE: the DJ's, who isn't here
+    // cStreamSys's, for the one stream speech has: the library's (soundworld.h).
+    void STREAM_Create(int, float* volume, int, int) { mStreamVolume = volume; }
+    void STREAM_Destroy(int) {} // what is said ends with the library
+    void STREAM_SetBigFile(int, const char*) {}
+    int STREAM_Queue(int, int, const char* name, int offset) { return SoundWorld->Library->STREAM_queue(name, offset, mStreamVolume ? *mStreamVolume : 1.0f); }
+    int STREAM_Requests(int) { return SoundWorld->Library->STREAM_requests(); }
+    bool STREAM_Playing(int) { return SoundWorld->Library->STREAM_playing(); }
+    float STREAM_TimeRemaining(int) { return SoundWorld->Library->STREAM_timeremaining(); }
+    void STREAM_Purge(int) { SoundWorld->Library->STREAM_purge(); }
+    void STREAM_SetVolControl(int, float* volume) { mStreamVolume = volume; }
+    int STREAM_GetCurrActiveSampleHandle(int) { return SoundWorld->Library->STREAM_current(); }
+
+    // ---- What the announcers say (sound/ssxSpeech.cpp)
+    int IsArcadeSpeechOn();
+    int IsPASpeechOn();
+    int GetSpeechLanguageMask();
+    int GetLocationBit(int location, int unknown);
+    int GetRiderSubjectBit(cSoundRider* rider);
+    int GetSubjectBit(int identity, int flag);
+    int GetRiderPlaceBit(cSoundRider* rider);
+    void PlayPAVenueIntro();
+    bool FinishPASpeech(cSoundRider* rider, bool flag, int viewPort);
+    void PlayPAFinishLine(cSoundRider* rider);
+    void PlayBoostSpeech(cSoundRider* rider, int value);
+    void PlayFinishSpeech(cSoundRider* rider, int value);
+    void PlayCheckpointSpeech(cSoundRider* rider, int value);
+    void ArcadeUberSpeech(cSoundRider* rider, int value);
+    void ArcadeIconSpeech(cSoundRider* rider, int value);
+    void UpdateLandedUber();
+    void LandedMonsterCombo(cSoundRider* rider);
+    void PlayIconSound(int type, cSoundRider* rider, float multiplier);
+
     // ---- cCrowdSys (sound/crowdsys.cpp): the crowds' loops where the course's crowds are, and how they react.
     int GetCrowdTrickLevel(int view, int* pitch, int* volume);
     void CROWD_Init(const char* configName, const char* level, int numInstances, int bank);
@@ -281,6 +340,17 @@ public:
     bool mSFXPaused = false, mAudioPaused = false;
     tSoundVolume mSoundVolume[keVolumeControl_Num] = {};
     float mCharacterAppliedVolume[10] = {};
+    // cSpeechSys's
+    cSpeechInstance** mSpeechInstance = 0;
+    void* mBankMem = 0;
+    void (*mQueueSpeechCallback)(int) = 0;
+    int mCallbackIndex = -1;
+    tSpeechEntry mEntries[10] = {};
+    char mBigFiles[5][20] = {};
+    float* mStreamVolume = 0; // cStreamSys's volume control
+    float Unknown5730 = 0.0f; // the DJ's in the front end
+    int Unknown5738 = 4;      // what the speech that plays is (GetSpeechVolumeIdentifier)
+    int mLastUberView = 0, mLastUberState = 0;
 };
 
 } // namespace ssx::online::ssx3::game

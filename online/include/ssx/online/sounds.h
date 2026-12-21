@@ -18,6 +18,8 @@ struct SoundMoment {
   bool starts = true;     // whether there is a countdown
   double clock = 0.0;     // seconds since the start, below zero before it; goes on after the finish
   float step = 0.0f;      // seconds
+  EventKind event = EventKind::Race;
+  i32 place = 0;          // this rider's in the standings once they are finished, from 1; 0 before, or when nobody else rides
   // Everybody else in the race, in the same order at every step; null for who isn't there just now.
   std::span<const RiderState* const> others = {};
 };

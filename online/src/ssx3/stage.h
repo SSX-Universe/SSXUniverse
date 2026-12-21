@@ -129,4 +129,7 @@ private:
   std::unique_ptr<online::CoursePicture> picture_;  // goes before the world it draws
 };
 
+// Which of the game's courses it is (eBELocationID), as the game's code knows it.
+game::eBELocationID LocationOf(std::string_view courseId);
+
 }  // namespace ssx::online::ssx3

@@ -1,3 +1,22 @@
+# EA's speech library, which the game's speech system asks what to say. It is C, as in the game, and has no namespace.
+add_library(ssx_online_ssx3_spch STATIC
+  lib/spch/spchbank.c
+  lib/spch/spchdata.c
+  lib/spch/spchevnt.c
+  lib/spch/spchinit.c
+  lib/spch/spchpick.c
+  lib/spch/spchrand.c
+  lib/spch/spchrslv.c
+  lib/spch/spchrule.c
+  lib/spch/spchsamp.c
+)
+target_include_directories(ssx_online_ssx3_spch PRIVATE .)
+set_target_properties(ssx_online_ssx3_spch PROPERTIES C_STANDARD 11)
+if(MSVC)
+  target_compile_options(ssx_online_ssx3_spch PRIVATE /W3 /utf-8 /wd4133 /wd4244 /wd4267 /wd4334)
+  target_compile_definitions(ssx_online_ssx3_spch PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
 # Code copied from SSX 3 with as few changes as it takes to run here (README.md): it keeps the game's own style, so it
 # is built without this project's stricter warnings.
 add_library(ssx_online_ssx3_game STATIC
@@ -205,12 +224,14 @@ add_library(ssx_online_ssx3_game STATIC
   sound/monitor.cpp
   sound/musicsys.cpp
   sound/sndplayopts.cpp
+  sound/speechsys.cpp
   sound/worldsound.cpp
   sound/worldtriggermanager.cpp
   sound/soundworld.cpp
   sound/ssxAudio.cpp
   sound/ssxMusic.cpp
   sound/ssxSFX.cpp
+  sound/ssxSpeech.cpp
   ui/uianimation.cpp
   ui/uidef.cpp
   ui/uiengine.cpp
@@ -241,7 +262,7 @@ add_library(ssx_online_ssx3_game STATIC
   outside.cpp
   tables.cpp
 )
-target_link_libraries(ssx_online_ssx3_game PRIVATE ssx_core ssx_platform)
+target_link_libraries(ssx_online_ssx3_game PRIVATE ssx_core ssx_platform ssx_online_ssx3_spch)
 # The port's frame of draws (SsxGfxFrame), which the engine's player draws.
 target_include_directories(ssx_online_ssx3_game PRIVATE ${CMAKE_SOURCE_DIR}/host/include)
 target_include_directories(ssx_online_ssx3_game SYSTEM INTERFACE .)

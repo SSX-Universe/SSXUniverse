@@ -1130,6 +1130,13 @@ void cSSXAudio::MaxPowerEvent(cSoundRider* rider)
     }
     GetStreamSys()->MONITOR_Create(400, kCB_Play2DCallback, GetCurrAppliedVolumePtr(keVolumeControl_ArcadeSFX, 0), 0,
                                   0x6B, 0x7F, 0);
+    if (rider->UberState == eUS_SuperUberMax) {
+        PlayFinishSpeech(rider, 16);
+    } else if (rider->UberState >= eUS_SuperUberCapable) {
+        PlayFinishSpeech(rider, 8);
+    } else {
+        PlayFinishSpeech(rider, 4);
+    }
     GetStreamSys()->MONITOR_DestroyAll(kCB_TurboUseCheck);
     if (mTurboRef == 0) {
         GetStreamSys()->MONITOR_Create(
@@ -1297,6 +1304,36 @@ void cSSXAudio::LandedUberTrick(cSoundRider* rider, int numUbers, int totalUbers
         SFX_Begin(0, 103);
         GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_ArcadeSFX, 0));
         SFX_End();
+        int total = totalUbers + numUbers;
+        if (totalUbers < 4 && total >= 4) {
+            if (total < 9) {
+                ArcadeUberSpeech(rider, 1);
+            }
+        }
+    }
+}
+
+// Plays speech 2 when the focus rider reaches the top uber level while riding (not right after the focus moved
+// to another view).
+void cSSXAudio::UpdateLandedUber()
+{
+    cSoundRider* rider = GetFocusRider(-1);
+    if (rider->ViewIndex == mLastUberView) {
+        if (rider->UberState == eUS_SuperUberMax && mLastUberState != eUS_SuperUberMax
+            && SoundWorld->State == 4) {
+            ArcadeUberSpeech(rider, 2);
+        }
+    } else {
+        mLastUberView = rider->ViewIndex;
+    }
+    mLastUberState = rider->UberState;
+}
+
+// Passes a local human rider on to ArcadeUberSpeech with 8.
+void cSSXAudio::LandedMonsterCombo(cSoundRider* rider)
+{
+    if (rider->isLocalHuman()) {
+        ArcadeUberSpeech(rider, 8);
     }
 }
 
@@ -1397,6 +1434,39 @@ void cSSXAudio::ResumeSFX()
     }
 }
 
+// A pickup icon was collected (by a local human, when a rider is given). A trick multiplier also queues the
+// speech for its size.
+void cSSXAudio::PlayIconSound(int type, cSoundRider* rider, float multiplier)
+{
+    if (rider && !rider->isLocalHuman()) {
+        return;
+    }
+    int patch = 116;
+    if (type == keIcon_SpeedBoost) {
+        patch = 112;
+    } else if (type == keIcon_TrickBoost) {
+        patch = 113;
+    } else if (type == keIcon_TrickMultiplier) {
+        patch = 117;
+    } else if (type == keIcon_Points) {
+        patch = 118;
+    }
+    SFX_Begin(0, patch);
+    GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_ArcadeSFX, 0));
+    SFX_End();
+    if (type == keIcon_TrickMultiplier) {
+        if (multiplier == 2.0f) {
+            ArcadeIconSpeech(rider, 1);
+        } else if (multiplier == 3.0f) {
+            ArcadeIconSpeech(rider, 2);
+        } else if (multiplier == 5.0f) {
+            ArcadeIconSpeech(rider, 4);
+        } else if (multiplier == 10.0f) {
+            ArcadeIconSpeech(rider, 8);
+        }
+    }
+}
+
 void cSSXAudio::HandPlantSound(cSoundRider* rider)
 {
     if (rider->isLocalHuman()) {
@@ -1486,6 +1556,40 @@ void cSSXAudio::PlayWipeoutRecoverFull(cSoundRider* rider)
         }
     }
 }
+
+// cSSXAudio's override of the speech system's GetSpeechVolumeIdentifier: speech instance 0 is classed by its
+// file name: "DJ_" is the DJ control in game (2) and 11 in the front end, "PA_" the PA (3), "Arcade" 10, anything else
+// the character (4). Other instances give -1.
+int cSSXAudio::GetSpeechVolumeIdentifier(int channel, char* name)
+{
+    if (channel == 0) {
+        if (name[0] == 'D' && name[1] == 'J' && name[2] == '_') {
+            Unknown5738 = 2; // ONLINE: in a race
+        } else if (name[0] == 'P' && name[1] == 'A' && name[2] == '_') {
+            Unknown5738 = 3;
+        } else if (name[0] == 'A' && name[1] == 'r' && name[2] == 'c' && name[3] == 'a' && name[4] == 'd' &&
+                   name[5] == 'e') {
+            Unknown5738 = 10;
+        } else {
+            Unknown5738 = 4;
+        }
+        return Unknown5738;
+    }
+    return -1;
+}
+
+// cSSXAudio's override of the speech system's UpdateSpeechVolume: the applied volume of the control the
+// identifier names, for speech instance 0 only; control 2 ducks the music first, control 11 has its own value.
+float* cSSXAudio::UpdateSpeechVolume(int channel, int identifier, int unknown2)
+{
+    if (!channel) {
+        if (identifier == 11) {
+            return &Unknown5730;
+        }
+        return GetCurrAppliedVolumePtr(static_cast<eVolumeControl>(identifier), unknown2);
+    }
+    return 0;
+}
 // Plays the sound for a menu event; the front-end and in-game menus share their sounds, and the text scrolling
 // and selecting events have none on the PS2.
 void cSSXAudio::MenuSound(eMenuSoundType type)
@@ -1534,7 +1638,7 @@ void cSSXAudio::MenuSound(eMenuSoundType type)
     }
 }
 
-// ---- sound/ssxSpeech.cpp: the grunts. ONLINE: nobody says anything else yet.
+// ---- sound/ssxSpeech.cpp: the grunts. ONLINE: what riders say isn't here yet; the announcers are in ssxSpeech.cpp.
 
 int cSSXAudio::GetGruntBank(cSoundRider* rider)
 {

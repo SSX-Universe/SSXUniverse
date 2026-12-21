@@ -43,6 +43,10 @@ cSSXAudio::cSSXAudio()
 
 cSSXAudio::~cSSXAudio()
 {
+    if (mSpeechInstance) {
+        SPEECH_Deinit();
+        SPEECH_End();
+    }
     CROWD_Free();
     if (gpCrowdSys == this) gpCrowdSys = 0;
 }

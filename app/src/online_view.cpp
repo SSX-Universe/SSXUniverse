@@ -284,8 +284,16 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
   const double step = style_->StepSeconds();
   othersHeard_.clear();
   for (size_t i = 0; i < others_.size(); ++i) othersHeard_.push_back(others_[i].Computer() || !party_ ? &riders_->State(i + 1) : party_->RiderOf(others_[i].id, &ground_));
+  i32 place = 0;  // at the finish, which is when it is heard
+  if (phase == online::RidePhase::Finished && !others_.empty() && race_) {
+    const auto all = Standings();
+    for (size_t i = 0; i < all.size(); ++i) {
+      if (all[i].me) place = static_cast<i32>(i) + 1;
+    }
+  }
   sounds_->Step({.rider = now, .ear = fixedView_ || flying_ ? View() : now.camera, .phase = phase, .starts = counted_ && race_,
-                 .clock = race_ ? race_->Clock() : steps_ * step, .step = static_cast<float>(step), .others = othersHeard_}, stage_);
+                 .clock = race_ ? race_->Clock() : steps_ * step, .step = static_cast<float>(step), .event = rules_.kind, .place = place,
+                 .others = othersHeard_}, stage_);
   if (recordTo_.empty()) return;
   recordDue_ += step * kSoundRate;
   const int frames = static_cast<int>(recordDue_);

@@ -29,12 +29,14 @@ struct RideNoise {
   float flight = 0.0f, flown = 0.0f, top = 0.0f;  // seconds: a whole jump, so far, and when it is highest
   float landed = 0.0f;                            // cm/s into the ground, the last time
   float uberLeft = 0.0f;                          // seconds for ubers
+  int uber = 0;                                   // eUberState
   // What the ride told the sound system in this step, in order (tSoundCall).
   struct Call {
     int what = 0;
     float a = 0.0f;
     int b = 0;
     int motion = 0, surface = 0;
+    int uber = 0;  // eUberState
   };
   std::vector<Call> calls;
   // The avalanches near them (cAvalanche::getAvalancheDataByPosition): where they are on average (cm), how big, how far

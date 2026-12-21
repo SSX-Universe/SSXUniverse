@@ -36,13 +36,13 @@ void note(eSoundCall what, cRider* rider, float a, int b)
 {
     const int index = rider ? rider->AIIndex : SSXApp->Current;
     if (index >= 0) {
-        SSXApp->Heard[index].push_back({ what, a, b, rider ? rider->getMotionState() : 0, rider ? rider->SurfaceType : 0 });
+        SSXApp->Heard[index].push_back({ what, a, b, rider ? rider->getMotionState() : 0, rider ? rider->SurfaceType : 0, rider ? rider->UberState : 0 });
     }
 }
 
 void cSoundNotes::Avalanche(bool start)
 {
-    SSXApp->Heard[0].push_back({ kSC_Avalanche, 0.0f, start ? 1 : 0, 0, 0 });
+    SSXApp->Heard[0].push_back({ kSC_Avalanche, 0.0f, start ? 1 : 0, 0, 0, 0 });
 }
 
 void cSoundNotes::RiderCollision(cRider* rider, cRider* other) { note(kSC_RiderCollision, rider, ~(rider->getVelocity() + other->getVelocity())); }

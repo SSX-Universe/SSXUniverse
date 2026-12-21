@@ -397,6 +397,12 @@ enum eSoundCall {
     kSC_LandedUberTrick,
     kSC_SetRailSurface,
     kSC_Avalanche, // B: started (1) or ended (0)
+    // What the announcer says (sound/ssxSpeech.cpp): B is what it is told.
+    kSC_PlayBoostSpeech,
+    kSC_PlayFinishSpeech,
+    kSC_PlayCheckpointSpeech,
+    kSC_LandedMonsterCombo,
+    kSC_PlayIconSound, // A: the multiplier, B: the icon (eIconType)
 };
 // Something the sound system was told of, with what the rider was on just then.
 struct tSoundCall {
@@ -404,6 +410,7 @@ struct tSoundCall {
     float A; // what came with it
     int B;
     int Motion, Surface; // eMotionState, eSurfaceType
+    int Uber;            // eUberState
 };
 void note(eSoundCall what, cRider* rider, float a = 0.0f, int b = 0);
 
@@ -458,16 +465,16 @@ public:
     void PointsEvent(cRider* rider, int points) { note(kSC_PointsEvent, rider, 0.0f, points); }
     void LandedUberTrick(cRider* rider, int numUbers, int totalUbers) { note(kSC_LandedUberTrick, rider, static_cast<float>(totalUbers), numUbers); }
     void SetRailSurface(int surface) { note(kSC_SetRailSurface, 0, 0.0f, surface); }
-    // Nothing to be heard of here yet: other riders, objects, speech, the crowd.
+    void LandedMonsterCombo(cRider* rider) { note(kSC_LandedMonsterCombo, rider); }
+    void PlayBoostSpeech(cRider* rider, int value) { note(kSC_PlayBoostSpeech, rider, 0.0f, value); }
+    void PlayCheckpointSpeech(cRider* rider, int value) { note(kSC_PlayCheckpointSpeech, rider, 0.0f, value); }
+    void PlayFinishSpeech(cRider* rider, int value) { note(kSC_PlayFinishSpeech, rider, 0.0f, value); }
+    void PlayIconSound(int type, cRider* rider, float multiplier) { note(kSC_PlayIconSound, rider, multiplier, type); }
+    // Nothing to be heard of here yet: other riders, objects, what riders say, the crowd.
     template <class... A> void CollisionSound(A...) {}
-    template <class... A> void LandedMonsterCombo(A...) {}
     template <class... A> void OnFinishEvent(A...) {}
     template <class... A> void PlayBoardPressWipeoutSpeech(A...) {}
-    template <class... A> void PlayBoostSpeech(A...) {}
     template <class... A> void ChangePosition(A...) {}
-    template <class... A> void PlayCheckpointSpeech(A...) {}
-    template <class... A> void PlayFinishSpeech(A...) {}
-    template <class... A> void PlayIconSound(A...) {}
     template <class... A> void WorldSound(A...) {}
     template <class... A> void AttachSound(A...) {}
     template <class... A> void DetachSound(A...) {}

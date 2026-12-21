@@ -59,7 +59,30 @@ public:
     virtual void SongPause(bool paused) = 0;
     // A bank by its name in the bank folder (the swap bank of the course's sounds, cSSXAudio::LoadTriggerBank).
     virtual bool BANK_LoadNamed(int bank, const char* name) = 0;
+
+    // ---- What the speech system asks for (sound/speechsys.cpp)
+    // As FILE_load, with a zeroed margin past its end that the speech library may read and write in: every offset it
+    // follows in its event and bank files stays inside it (kSpeechMargin).
+    virtual const char* FILE_loadz(const char* name, size_t* size) = 0;
+    // Whether [data, data + size) lies in a file FILE_loadz gave, with its margin.
+    virtual bool FILE_holds(const void* data, size_t size) = 0;
+    // An archive (BIG) that FILE_loadz gave: how many files are in it, and where one is in memory with its name; null
+    // past the end or for one that isn't all there.
+    virtual int BIG_count(const char* big) = 0;
+    virtual const char* BIG_entry(const char* big, int index, const char** name) = 0;
+    virtual const char* BIG_locate(const char* big, const char* name) = 0;
+    // The speech stream (cStreamSys's, of which speech uses one): each request is a sound of a .dat file in one of the
+    // game's archives ("data/audio/speech.big|data\speech\char\Arcade_Uber.dat") at offset, played after the ones
+    // before it, as loud as volume (0 to 1). The handle, or -1 if it can't be read.
+    virtual int STREAM_queue(const char* name, int offset, float volume) = 0;
+    virtual int STREAM_requests() = 0;       // the one that plays and those after it
+    virtual bool STREAM_playing() = 0;
+    virtual float STREAM_timeremaining() = 0; // of the one that plays, in thousandths of a second
+    virtual int STREAM_current() = 0;         // the handle of the one that plays, or -1
+    virtual void STREAM_purge() = 0;          // ends them all
+    virtual unsigned int TIMER_gettick() = 0; // the race's clock, in thousandths of a second
 };
+const size_t kSpeechMargin = 640 << 10; // two 16-bit word offsets (256 KB each) and the records past them
 
 // The methods that are handed over to be called later, by name.
 enum eSoundCallback {
@@ -157,6 +180,7 @@ struct cSoundRider {
     float UberStateSec = 0.0f;
     float BoostBar = 0.0f; // as it is shown (the metrix' HUDfx 6)
     float PostFinishSec = -1.0f;
+    int UberState = 0; // eUberState
     struct tAir {
         bool SimDone = false;
         float TotalAirTime = 0.0f, CurAirTime = 0.0f, ApexTime = 0.0f;
@@ -199,6 +223,8 @@ struct cSoundWorld {
     cWorldTriggerManager Triggers;   // what they play now (gWorldTriggerManager)
     int State = 0;     // of the game: 4 for riding (kGFSM_Riding)
     int SongGroup = 0; // of the event (cSSXAudio::GetSongGroup)
+    int Location = -1; // of the course (eBELocationID), for the announcer
+    bool Race = true;  // a race, not an event that goes by points
     tAvalancheNear AvalancheNear; // near this machine's player
     SNDMIDISTATE Midi = {};       // the MIDI player's (sndms)
     t4Vector CameraPos = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);

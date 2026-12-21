@@ -46,6 +46,7 @@ float cSSXAudio::Calc3DPos(const cBankMonitorInstance* instance, SNDPLAYOPTS* op
 void cSSXAudio::Update(float elapsed)
 {
     CROWD_Update(); // cController::Update's, which comes first in the game
+    SPEECH_Update();
     BANKMONITOR_Update(elapsed);
     MUSIC_Update();
     UpdateMusic();
@@ -61,6 +62,7 @@ void cSSXAudio::Update(float elapsed)
         }
     }
     UpdateBoostBar();
+    UpdateLandedUber();
 }
 
 // The rider the sounds follow. view -1: the local human with the best race ranking; -2: the first local
@@ -97,7 +99,7 @@ cSoundRider* cSSXAudio::GetFocusRider(int view)
     return SoundWorld->getRider(0);
 }
 
-// A rider finished: ends their sounds and, for the focus rider, starts the finish music.
+// A rider finished: ends their sounds and, for the focus rider, starts the finish music and speech.
 void cSSXAudio::OnFinishEvent(cSoundRider* rider)
 {
     if (rider == GetFocusRider(rider->ViewIndex)) {
@@ -106,6 +108,12 @@ void cSSXAudio::OnFinishEvent(cSoundRider* rider)
         WipeoutTumbleEnd(rider);
         EndUberSpin(rider);
         GetMusicSys()->MUSIC_EventIfChanged(10);
+        // ONLINE: everybody's race is one of several players (the game's multiplayer path).
+        if (SoundWorld->Race) {
+            PlayPAFinishLine(rider);
+        } else {
+            FinishPASpeech(rider, false, -1);
+        }
     }
 }
 
@@ -336,6 +344,17 @@ int cSSXAudio::GetCharacterLevel(cSoundRider* rider)
     } else {
         return 2;
     }
+}
+
+int cSSXAudio::PlayPositional(int stream, const char* name, int offset, t4Vector* position, int priority, void* ptr,
+                             float radius, int pan, int side)
+{
+    // ONLINE: what is said is heard as loud wherever it is said, after what was said before it (the library's stream).
+    int handle = GetStreamSys()->STREAM_Queue(stream, priority, name, offset);
+    if (handle < 0) {
+        return handle;
+    }
+    return handle;
 }
 
 } // namespace ssx::online::ssx3::game

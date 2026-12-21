@@ -224,8 +224,8 @@ private:
     n.flightKnown = flight.isSimDone();
     n.flight = flight.TotalAirTime, n.flown = flight.CurAirTime, n.top = flight.ApexTime;
     n.landed = r.LastLandSpeed;
-    n.uberLeft = r.UberStateSec;
-    for (const game::tSoundCall& c : stage_.App().Heard[index_]) n.calls.push_back({c.What, c.A, c.B, c.Motion, c.Surface});
+    n.uberLeft = r.UberStateSec, n.uber = r.UberState;
+    for (const game::tSoundCall& c : stage_.App().Heard[index_]) n.calls.push_back({c.What, c.A, c.B, c.Motion, c.Surface, c.Uber});
     const game::tAvalanchePositionalData near = game::cAvalanche::getAvalancheDataByPosition(game::t3Vector(r.Orientation.P));
     if (near.m_numNodes > 0) {
       n.avalancheAt = Three(near.m_averagePosition), n.avalancheScale = near.m_averageScale;
