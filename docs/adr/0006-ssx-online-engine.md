@@ -58,3 +58,11 @@ At first each part of SSX 3 was rewritten on the online engine's own types. The 
 
 - A copy keeps the original's path, names and style, in a namespace and library of its own (`online/src/ssx3/game/README.md`). It still doesn't load, link or include the game's module, and the game's source still isn't changed for it.
 - The rest of the engine stays as decided: neutral types, no console units, and games that plug in through `Content` and `Style`. Copied code meets them only in small classes of ours.
+
+## Amendment: a game loads and draws its own courses (2026-12-21, project owner)
+
+SSX 3's courses in SSX Online were read into the engine's `Course` all at once and drawn by the engine's own course renderer. That loaded whole peaks at a time, showed parts of the mountain the game never has loaded together, and ran well below the port's frame rate. The owner decided that a course is loaded and drawn by its game's own code, as the riders, HUD and sound already are.
+
+- For SSX 3 that is the game's section manager and world cache (`main/sectionman`, `world/`: what each location loads, and pages of it streamed around the camera) and its drawing (`main/gamerender`: the frustum and occlusion tests, patches tessellated by `render/beziercache`, models), copied into `online/src/ssx3/game/` like the rest. The port's own drawing layer (`games/ssx3/port/game/graphics_*`), which turns those draws into commands for the RHI, is ours and is copied too.
+- Proposed by the implementer: the engine asks the course's game to draw it, through a small interface of `Content`'s, into the picture the engine then draws riders, effects and the HUD over, sharing its depth. What a style needs to know about the course (ground, rails, paths) still comes to it as the engine's neutral types, so a course and a style can still be different games'.
+- The engine's own course renderer stays for courses whose game doesn't draw itself, until there is none.
