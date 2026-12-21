@@ -12,6 +12,8 @@ and once checked in the game it moves to "Done" at the bottom. SSX Online and th
 | --- | --- | --- | --- |
 | Gameplay | Some tricks on rails while boosting wipe out when they don't on the PS2 | needs details | Not the frame rate: computer riders boosting, pressing and uber grinding on rails on three courses hit something 24 times in about 11.5 minutes on rails at 60 updates a second and 33 in 17.5 at 240. The rail code matches the original's. Two causes seen, both the original's rules: an uber grind still held when the rider lands after the rail always wipes out, which boosting brings on sooner; and touching a solid object beside the rail counts as a head-on hit. Still needed: which trick, which rail, and whether the rider falls on the rail or on landing. |
 | Sound | The radio's DJ may not be working correctly | needs details | Logged every line: the DJ's intro, artist intro and first-run lines are asked for and played, the music is turned down under them, and their volume is right. Still needed: what sounded wrong, and where. |
+| Sound | Pressing Launcher plays its sound twice | open | Reported by the owner: the Launcher button in SSX 3's menus, which opens the launcher's menu in place of the game's options, makes a double sound. Not looked at yet; the game's button sound and the launcher's own menu sound may both play. |
+| Sound | Check that the PA announcer works | open | Asked for by the owner. Not looked at yet: see that the announcer's lines at the course are asked for, played and heard at the right moments, compared with the PS2. |
 
 ### Improvements and new features
 
