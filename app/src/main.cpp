@@ -5,6 +5,7 @@
 #include "outfit_room.h"
 #include "pad_tracker.h"
 #include "party_link.h"
+#include "ssx/net/transport.h"
 #include "screenshot.h"
 #include "ssx/core/log.h"
 #include "ssx/games/ssx3/events.h"
@@ -74,6 +75,7 @@ struct Options {
   std::string onlineCourse;    // open this SSX Online course at once, by its content id (testing)
   int onlineHost = 0;          // host a party and start it once this many are in it and ready (testing)
   std::string onlineJoin;      // join the party at this address, ready at once (testing)
+  std::optional<net::Trouble> onlineNet;  // what an internet connection does, put on what this one sends (testing)
   std::string onlineSound;     // write what is heard of the ride to this WAV file (testing)
   std::string onlineCheck;     // hold its riding against this ride recorded in the game, and leave (testing)
   std::string onlineRide;      // how to ride there (testing)
@@ -125,6 +127,7 @@ void PrintUsage() {
       "  --online-course=ID      open an SSX Online course at once (e.g. ssx3/course/ARA1)\n"
       "  --online-host=N         host an online party on --online-course, which starts once N players are in it\n"
       "  --online-join=ADDRESS   join the online party hosted there, and be ready (with --background, both only on this machine)\n"
+      "  --online-net=D,J,L      hold what is sent back D ms and up to J more, and lose L% of it, as over the internet\n"
       "  --online-record-sound=FILE  write what there is to hear of an SSX Online ride to a WAV file, step by step\n"
       "  --online-check-ride=FILE  hold SSX Online's riding against one recorded with --game-option=record_ride=FILE\n"
       "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac)\n"
@@ -208,6 +211,12 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.onlineCourse = v;
     } else if (StartsWith(arg, "--online-host=", v)) {
       opt.onlineHost = std::max(1, std::atoi(v.c_str()));
+    } else if (StartsWith(arg, "--online-net=", v)) {
+      float delay = 0.0f, jitter = 0.0f, loss = 0.0f;
+      if (std::sscanf(v.c_str(), "%f,%f,%f", &delay, &jitter, &loss) >= 1) {
+        opt.onlineNet = net::Trouble{.delay = std::clamp(delay, 0.0f, 5000.0f) / 1000.0, .jitter = std::clamp(jitter, 0.0f, 5000.0f) / 1000.0,
+                                     .loss = std::clamp(loss, 0.0f, 100.0f) / 100.0};
+      }
     } else if (StartsWith(arg, "--online-join=", v)) {
       opt.onlineJoin = v;
     } else if (StartsWith(arg, "--online-record-sound=", v)) {
@@ -739,6 +748,7 @@ int Run(Options opt) {
   };
   std::unique_ptr<app::OnlineView> onlineView;
   app::PartyLink partyLink(opt.background);  // the online party, which onlineView may be a race of
+  if (opt.onlineNet) partyLink.SetTrouble(*opt.onlineNet);
   u32 partyRound = 0;                        // the last of its races that was taken up here
   app::LauncherSound sound;
   const auto updateSound = [&](ui::Cue cue) {

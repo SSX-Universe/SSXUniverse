@@ -1,6 +1,7 @@
 #include "party_link.h"
 
 #include "ssx/core/log.h"
+#include "ssx/platform/time.h"
 #include "ssx/platform/udp.h"
 
 #include <chrono>
@@ -14,6 +15,11 @@ constexpr const char* kCompatibility = "ssx-universe party 9";
 
 }  // namespace
 
+std::unique_ptr<net::Transport> PartyLink::Transport(std::unique_ptr<platform::UdpSocket> socket) const {
+  std::unique_ptr<net::Transport> transport = net::MakeUdpTransport(std::move(socket));
+  return trouble_ ? net::MakeTroubledTransport(std::move(transport), *trouble_, &platform::NowSeconds) : std::move(transport);
+}
+
 void PartyLink::Host(const std::string& name) {
   Leave();
   name_ = name;
@@ -24,7 +30,7 @@ void PartyLink::Host(const std::string& name) {
   const platform::NetAddress here = platform::LocalNetworkAddress(socket->Port()).value_or(platform::NetAddress{0x7F000001, socket->Port()});
   address_ = platform::ToString(here);
   log::Info("SSX Online: hosting a party on UDP port {}", here.port);
-  party_ = online::Party::Host(net::MakeUdpTransport(std::move(socket)), name, kCompatibility);
+  party_ = online::Party::Host(Transport(std::move(socket)), name, kCompatibility);
 }
 
 void PartyLink::Join(const std::string& address, const std::string& name) {
@@ -59,7 +65,7 @@ void PartyLink::Update(double now) {
     if (!host) return Fail("There is no such address: " + joinAddress_);
     std::unique_ptr<platform::UdpSocket> socket = platform::OpenUdpSocket(0, loopbackOnly_);
     if (!socket) return Fail("The network could not be opened.");
-    party_ = online::Party::Join(net::MakeUdpTransport(std::move(socket)), *host, name_, kCompatibility);
+    party_ = online::Party::Join(Transport(std::move(socket)), *host, name_, kCompatibility);
   }
   if (!party_) return;
   party_->Update(now);

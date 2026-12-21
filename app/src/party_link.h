@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/launcher/join_screen.h"
+#include "ssx/net/transport.h"
 #include "ssx/online/party.h"
 
 #include <future>
@@ -16,6 +17,8 @@ class PartyLink {
 public:
   // loopbackOnly: only programs on this machine can take part (test runs, which then need no firewall's leave).
   explicit PartyLink(bool loopbackOnly) : loopbackOnly_(loopbackOnly) {}
+  // For test runs: what an internet connection does to what is sent (--online-net).
+  void SetTrouble(const net::Trouble& trouble) { trouble_ = trouble; }
 
   void Host(const std::string& name);
   void Join(const std::string& address, const std::string& name);
@@ -36,6 +39,8 @@ private:
   void Fail(std::string reason);
 
   bool loopbackOnly_;
+  std::optional<net::Trouble> trouble_;
+  std::unique_ptr<net::Transport> Transport(std::unique_ptr<platform::UdpSocket> socket) const;
   bool joining_ = false;  // not in yet
   std::string name_, joinAddress_;
   std::future<std::optional<platform::NetAddress>> looksUp_;

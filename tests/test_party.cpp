@@ -124,6 +124,30 @@ SSX_TEST(RemoteRidersMoveSmoothly) {
   CHECK(r.Delay() > 0.08 && r.Delay() < 0.25);
 }
 
+// What test runs put on a connection: held back, in another order, and some lost.
+SSX_TEST(TroubledConnectionsHoldPacketsBack) {
+  static double now = 0.0;
+  FakeNetwork net;
+  auto troubled = net::MakeTroubledTransport(std::make_unique<FakeTransport>(net, u16{1}), {.delay = 0.1, .jitter = 0.05, .loss = 0.2}, [] { return now; });
+  FakeTransport other(net, u16{2});
+  const u8 packet[] = {1, 2, 3};
+  for (int i = 0; i < 1000; ++i) troubled->Send({1, 2}, packet);
+  platform::NetAddress from;
+  std::vector<u8> got;
+  now = 0.099;
+  CHECK(!troubled->Receive(from, got));  // what is held goes on being sent or received
+  CHECK(!other.Receive(from, got));
+  now = 0.125;
+  (void)troubled->Receive(from, got);
+  int early = 0, all = 0;
+  while (other.Receive(from, got)) ++early;
+  now = 0.151;
+  (void)troubled->Receive(from, got);
+  for (all = early; other.Receive(from, got); ++all) CHECK(got.size() == 3);
+  CHECK(early > 250 && early < 550);  // about half of them by half the jitter
+  CHECK(all > 740 && all < 860);      // a fifth lost
+}
+
 SSX_TEST(PartiesChooseStartAndRaceTogether) {
   Together t(3);
   t.Run(3.0);
