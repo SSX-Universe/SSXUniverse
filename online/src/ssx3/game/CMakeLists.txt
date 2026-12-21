@@ -228,6 +228,7 @@ add_library(ssx_online_ssx3_game STATIC
   visualfx/boardwakefx.cpp
   visualfx/dynamicsprayfx.cpp
   visualfx/fxworld.cpp
+  visualfx/snowfall.cpp
   visualfx/splashfx.cpp
   wscript/wscriptfunc.cpp
   outside.cpp

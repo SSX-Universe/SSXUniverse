@@ -33,6 +33,7 @@
 #include "wscript/wscriptman.h"
 #include "visualfx/fogparticleman.h"
 #include "visualfx/lensfx.h"
+#include "visualfx/snowfall.h"
 
 #include <algorithm>
 #include <cmath>
@@ -117,6 +118,7 @@ std::unique_ptr<CourseWorld> CourseWorld::Make(game::cGame& game, game::cAI& ai,
   w->particles_ = std::make_unique<game::cMultiParticleMan>();  // TODO(drawing): the crowds come with the drawing
   // cGame::gainFocus's, for its two views: a node in the buckets, which give it back.
   game.FlagManager = new game::cFlagManager(2);
+  game.SnowFall = new game::cSnowFall(2);  // as cGame makes it, after the flags
   w->instances_ = std::make_unique<game::cInstanceMan>(0x80, 0x40);
   game.OcclusionMan = w->occlusion_.get();
   game.World = w->world_.get();
@@ -206,6 +208,7 @@ CourseWorld::~CourseWorld() {
   game_->SkyBox = nullptr;
   instances_.reset();
   game_->FlagManager = nullptr;  // the buckets gave it back
+  game_->SnowFall = nullptr;     // so did the snowfall
   particles_.reset();
   scripts_.reset();
   if (gStatesOf == this) {

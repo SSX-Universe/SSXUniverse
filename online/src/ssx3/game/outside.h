@@ -535,6 +535,7 @@ public:
     cCamera* getView(int) { return View; }
     unsigned int getNumView() const { return 1; }
     cCamera* getCurrentView() { return View; }
+    unsigned int getCurrentViewNum() const { return m_uiCurrentView; }
     cCamera* View;
     unsigned int m_uiCurrentView = 0;
 };
@@ -697,6 +698,8 @@ public:
     class cWorldLightMan* getWorldLightMan() { return WorldLightMan; }
     class cFogParticleMan* FogMan = 0;  // the fog volumes (visualfx/fogparticleman.h)
     class cLensFxMan* LensFxMan = 0;    // the light halos and lens flares (visualfx/lensfx.h)
+    class cSnowFall* SnowFall = 0;      // the falling snow (visualfx/snowfall.h), a node in bucket 2
+    cSnowFall* getSnowFall() { return SnowFall; }
 };
 
 // Who rides (cBECharacterInterface and cBEStatInterface keep it in the game).

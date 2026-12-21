@@ -33,7 +33,7 @@
 #include "eamath.h"
 #include "render/particle.h"
 #include "render/rendertoggles.h"
-#include "outside.h"
+#include "visualfx/snowfall.h"
 #include "port/log.h"
 #include "port/graphics_man_internal.h"
 
@@ -282,7 +282,76 @@ void cPS2GraphicsMan::RenderDynamicParticleEmitter(const cDynamicColourEmitter* 
 
 namespace {
 
+// A snow seed as the R register took it: its low 23 bits.
+float snow_seed(int seed)
+{
+    return 1.0f + (float)(seed & 0x7FFFFF) / (float)0x800000;
+}
+
+// A snow box's flakes, or its fluffs, which fade in from the camera and out again towards the box's far side.
+void draw_snow(cPS2GraphicsMan* gm, const tSnowBoxData& d, bool fluffs)
+{
+    // The box's matrix goes to the camera's space; only the projection follows.
+    const Screen screen = screen_for(gm, gm->ProjMatrix);
+    float r[3] = {EA::Math::fVURandom(snow_seed(d.mRandSeed)), EA::Math::fVURandom(snow_seed(d.mRandSeed2)),
+                  EA::Math::fVURandom(snow_seed(d.mRandSeed3))};
+    const float offset[3] = {d.mParticleOffset.x, d.mParticleOffset.y, d.mParticleOffset.z};
+    const float least[3] = {d.mMinX, d.mMinY, d.mMinZ};
+    const float most[3] = {d.mMaxX, d.mMaxY, d.mMaxZ};
+    const float(*proj)[4] = gm->ProjMatrix.Matrix.M;
+    port::sys_vector<Particle> particles;
+    particles.reserve(d.mNumFlakes > 0 ? d.mNumFlakes : 0);
+    for (int i = 0; i < d.mNumFlakes; i++) {
+        float p[3];
+        float over = 0.0f;
+        for (int a = 0; a < 3; a++) {
+            r[a] = EA::Math::fVURandom(r[a]);
+            p[a] = r[a] + offset[a];
+            if (p[a] < least[a]) p[a] += 1.0f;
+            over = p[a] - most[a];
+            if (over >= 0.0f) p[a] -= 1.0f;
+        }
+        t4Vector pos = d.mSnowBoxToWorldMatrix * t4Vector(p[0], p[1], p[2], 1.0f);
+        pos.w = 1.0f;
+        Particle part;
+        port::gfx::clip_apply(screen.clip, pos, part.pos);
+        if (!in_depth(part.pos)) continue;
+        part.size = d.mFlakeSize;
+        part.rgba[0] = clamp_colour(d.mColour.x);
+        part.rgba[1] = clamp_colour(d.mColour.y);
+        part.rgba[2] = clamp_colour(d.mColour.z);
+        float alpha = d.mColour.w;
+        if (fluffs) {
+            const float depth = (pos.z * proj[2][2] + proj[3][2]) / d.mBoxScale;
+            // The near fade's test reads a register the loop has reused (it holds the last distance past the cell's
+            // far side, over, not the 0.3 it was loaded with), so retail only fades the nearest fluffs.
+            if (over - depth >= 0.0f) {
+                alpha *= clamp_colour(depth * 3.33f, 1.0f);
+            } else if (depth > 0.8f) {
+                alpha *= clamp_colour(1.0f - (depth - 0.8f) * 3.33f, 1.0f);
+            }
+        }
+        part.rgba[3] = clamp_colour(alpha);
+        if (part.rgba[3] > 0.0f) particles.push_back(part);
+    }
+    draw_particles(gm, screen, particles, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0e6f);
+}
+
 } // namespace
+
+void cPS2GraphicsMan::RenderSnowBoxFlakes(const tSnowBoxData& data)
+{
+    SetAlphaSort(2, 0);
+    draw_snow(this, data, false);
+    SetAlphaSort(0, 0);
+}
+
+void cPS2GraphicsMan::RenderSnowBoxFluffs(const tSnowBoxData& data)
+{
+    SetAlphaSort(2, 0);
+    draw_snow(this, data, true);
+    SetAlphaSort(0, 0);
+}
 
 // A course patch's snow sparkles (cPS2BezierMan::DrawSparkles; the microprogram at 0x1460): count points scattered
 // over the patch, 12 units above it, from random numbers that start from the patch's own coefficients, so each stays
