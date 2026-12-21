@@ -13,6 +13,7 @@
 #include "ai/riderhandler.h"
 #include "ai/ridermetrix.h"
 #include "camera/camera.h"
+#include "visualfx/avalanche.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/ssx3/events.h"
@@ -225,6 +226,11 @@ private:
     n.landed = r.LastLandSpeed;
     n.uberLeft = r.UberStateSec;
     for (const game::tSoundCall& c : stage_.App().Heard[index_]) n.calls.push_back({c.What, c.A, c.B, c.Motion, c.Surface});
+    const game::tAvalanchePositionalData near = game::cAvalanche::getAvalancheDataByPosition(game::t3Vector(r.Orientation.P));
+    if (near.m_numNodes > 0) {
+      n.avalancheAt = Three(near.m_averagePosition), n.avalancheScale = near.m_averageScale;
+      n.avalancheDistance = near.m_distance, n.avalancheParts = near.m_numNodes;
+    }
   }
 
   const online::Ground& ground_;

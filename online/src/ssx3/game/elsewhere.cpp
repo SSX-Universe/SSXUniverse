@@ -28,6 +28,7 @@
 #include "render/ps2graphicsman.h"
 #include "render/tube.h"
 #include "visualfx/avalanche.h"
+#include "visualfx/aivisualeffectsman.h"
 #include "eamath.h"
 #include "world/worldinterface.h"
 
@@ -49,6 +50,8 @@ tBxVertex collisionvertlist[64];
 tActiveAvalancheNode cAvalanche::m_activeNodes[64];
 tAvalancheNode* cAvalanche::m_nodeList[256];
 tActiveAvalanche cAvalanche::m_activeAvalanches[16];
+// visualfx/airstreamer.cpp: the manager of the avalanches, made with the course's world (../course_world.cpp).
+cAIVisualEffectsMan* gAIVisualEffectsMan = 0;
 
 // render/vifpacket.cpp: the tubes' vertices, and the records of the path arrows they draw; a table of sines.
 tBxVertex cSimpleTube::m_vertices[262];
@@ -220,8 +223,6 @@ tARGB kLens8Colour = cfm_sav::Render_Halo_SUN_LENS8_kLens8Colour;
 // TODO(drawing): the riders' matrices, board trails and falling snow are SSX Online's own for now.
 void cPS2GraphicsMan::InitCharMatrices(float) {}
 
-// TODO(drawing): avalanches are drawn with the rest.
-void cAvalanche::render() {}
 
 // TODO(drawing): the courses' particles (render/particle.cpp) are drawn once the game's drawing is copied.
 void cStaticEmitter::render(const tBoundBox&, const t4Vector&) {}

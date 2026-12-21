@@ -1326,6 +1326,52 @@ void cSSXAudio::HandPlantSound(cSoundRider* rider)
     }
 }
 
+// Counts the avalanches in progress. The first starts the avalanche loop at the avalanche's average position
+// near the focus rider; when the last ends, the loop fades out over 2 seconds and the hit sounds are forgotten.
+void cSSXAudio::Avalanche(bool start)
+{
+    if (start) {
+        if (++mAvalancheInstanceCount == 1) {
+            cSoundRider* rider = GetFocusRider(-1);
+            mpAvalancheRiderIndex = rider->getAIIndex();
+            mAvalancheData = SoundWorld->AvalancheNear;
+            SFX_Begin(8, 2);
+            GetStreamSys()->OPTS_Vol(GetAvalancheVolume(&mAvalancheData));
+            GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX, 0));
+            GetStreamSys()->OPTS_Position(&mAvalancheData.m_averagePosition);
+            GetStreamSys()->OPTS_Radius(100.0f, -1.0f);
+            GetStreamSys()->OPTS_Callback(kCB_HandleAvalanche);
+            GetStreamSys()->OPTS_Viewport(GetClosestCamera(rider));
+            GetStreamSys()->OPTS_ExternalVol(true);
+            mAvalancheLoopHandle = SFX_End();
+        }
+    } else if (--mAvalancheInstanceCount == 0) {
+        GetStreamSys()->BANKMONITOR_StopHandle(mAvalancheLoopHandle, 2.0f, MONITOR_BANK);
+        GetStreamSys()->BANKMONITOR_DestroyAll(kCB_HandleAvalanche);
+        for (int i = 0; i < 3; i++) {
+            mAvalancheHitHandles[i] = -1;
+        }
+    }
+}
+
+// The avalanche loop's volume: louder the nearer and the bigger the avalanche.
+int cSSXAudio::GetAvalancheVolume(tAvalancheNear* avalancheData)
+{
+    float volume = (100.0f - avalancheData->m_distance * 0.01f) * 1.27f * avalancheData->m_averageScale;
+    volume = SNDOPTS_MAX(SNDOPTS_MIN((int)(volume * 8.466667f), 127), 0);
+    return (int)volume;
+}
+
+// Keeps the avalanche loop's volume up to date with the avalanche around the listening rider.
+void cSSXAudio::HandleAvalanche(cBankMonitorInstance* Inst, float Time)
+{
+    if (mpAvalancheRiderIndex < SoundWorld->getNumRiders()) {
+        cSoundRider* pRider = SoundWorld->getRider(mpAvalancheRiderIndex);
+        mAvalancheData = SoundWorld->AvalancheNear;
+        Inst->UpdateVol(GetAvalancheVolume(&mAvalancheData));
+    }
+}
+
 void cSSXAudio::ResetWipeoutRecoverHit(cSoundRider* rider)
 {
     mLastWipeoutRecoverPercent[rider->getViewIndex()] = 0.0f;

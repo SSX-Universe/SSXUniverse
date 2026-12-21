@@ -200,6 +200,10 @@ public:
     void StartUberSpin(cSoundRider* rider);
     void EndUberSpin(cSoundRider* rider);
     void LandedUberTrick(cSoundRider* rider, int numUbers, int totalUbers);
+    // An avalanche's rumble: one loop while any is going, as loud as the nearest are near and big.
+    void Avalanche(bool start);
+    int GetAvalancheVolume(tAvalancheNear* avalancheData);
+    void HandleAvalanche(cBankMonitorInstance* Inst, float Time);
 
     int mBank[4] = {}, mPatch[4] = {};
     int Unknown5734 = 0;
@@ -213,6 +217,9 @@ public:
     int mPointsLastValue = 0, mPointsEventHandle = -1;
     int mCharLiftHandle = -1;
     int mUberSpinHandle = -1;
+    int mAvalancheInstanceCount = 0, mpAvalancheRiderIndex = 0, mAvalancheLoopHandle = -1;
+    int mAvalancheHitHandles[3] = { -1, -1, -1 };
+    tAvalancheNear mAvalancheData;
     int mBoostBarPreviousValue[1] = {};
     unsigned short mBoostBarPitchMult[1] = { 0x1000 };
     int mUberSecPreviousValue[1] = {};

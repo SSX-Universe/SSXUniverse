@@ -396,6 +396,7 @@ enum eSoundCall {
     kSC_EndUberSpin,
     kSC_LandedUberTrick,
     kSC_SetRailSurface,
+    kSC_Avalanche, // B: started (1) or ended (0)
 };
 // Something the sound system was told of, with what the rider was on just then.
 struct tSoundCall {
@@ -412,8 +413,9 @@ public:
     void StartSpeechCooldown() {}
     // TODO(sound): how loud a crowd cheers (sound/crowdsys's cCrowdSys::GetInstanceIntensity), which its pictures follow.
     int GetInstanceIntensity(int) { return 0; }
-    void Avalanche(bool) {}                     // TODO(sound): an avalanche's rumble
-    void AvalancheGroundHit(const t4Vector&) {} // and where it hits the ground
+    // An avalanche began or ended; this machine's player hears its rumble (cSSXAudio::Avalanche), as the game's focus rider.
+    void Avalanche(bool start);
+    void AvalancheGroundHit(const t4Vector&) {} // empty in the game, too
     void BigChallengeBegin(unsigned int) {} // the mountain's challenges: none online
     void BigChallengeFailed(bool) {}
     void BigChallengeComplete() {}

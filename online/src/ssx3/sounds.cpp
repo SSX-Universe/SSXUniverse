@@ -429,6 +429,9 @@ private:
   void Look(const online::SoundMoment& now, const RideShow& show) {
     game::cSoundRider& r = world_->Rider;
     Hear(r, show.noise);
+    const RideNoise& n = show.noise;
+    world_->AvalancheNear = {.m_averagePosition = game::t4Vector(n.avalancheAt.x, n.avalancheAt.y, n.avalancheAt.z, 1.0f),
+                             .m_averageScale = n.avalancheScale, .m_distance = n.avalancheDistance, .m_numNodes = n.avalancheParts};
     r.BoostBar = show.boost;
     for (const Effect& e : show.effects) {
       if (e.id == game::kHFX_CurrentPower && e.lasts > 0.0f) r.BoostBar = e.Part();
@@ -547,6 +550,7 @@ private:
       case game::kSC_EndUberSpin: a.EndUberSpin(r); break;
       case game::kSC_LandedUberTrick: a.LandedUberTrick(r, c.b, static_cast<int>(c.a)); break;
       case game::kSC_SetRailSurface: a.SetRailSurface(c.b); break;
+      case game::kSC_Avalanche: a.Avalanche(c.b != 0); break;
     }
     r->Motion = motion;
     r->SurfaceType = surface;

@@ -37,6 +37,11 @@ struct RideNoise {
     int motion = 0, surface = 0;
   };
   std::vector<Call> calls;
+  // The avalanches near them (cAvalanche::getAvalancheDataByPosition): where they are on average (cm), how big, how far
+  // the nearest is (cm), how many parts.
+  Vec3 avalancheAt;
+  float avalancheScale = 0.0f, avalancheDistance = 999999.0f;
+  int avalancheParts = 0;
 };
 
 // All of it, for this game's HUD and sounds.

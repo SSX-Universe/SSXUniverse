@@ -101,6 +101,7 @@ add_library(ssx_online_ssx3_game STATIC
   bx/hashname.cpp
   elsewhere.cpp
   render/tube.cpp
+  visualfx/aivisualeffectsman.cpp
   visualfx/avalanche.cpp
   inline/aifwddiff_340970.cpp
   inline/wscriptcache_3ADC50.cpp

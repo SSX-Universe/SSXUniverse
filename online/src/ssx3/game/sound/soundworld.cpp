@@ -51,6 +51,7 @@ void cSSXAudio::Call(eSoundCallback callback, cBankMonitorInstance* instance, fl
     case kCB_HandleCarve: return HandleCarve(instance, value);
     case kCB_HandleWipeoutSlide: return HandleWipeoutSlide(instance, value);
     case kCB_HandleWipeoutTumble: return HandleWipeoutTumble(instance, value);
+    case kCB_HandleAvalanche: return HandleAvalanche(instance, value);
     default: return;
     }
 }

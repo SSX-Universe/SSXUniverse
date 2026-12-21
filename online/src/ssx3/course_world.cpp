@@ -34,6 +34,7 @@
 #include "visualfx/fogparticleman.h"
 #include "visualfx/lensfx.h"
 #include "visualfx/snowfall.h"
+#include "main/gameobjnodes.h"
 #include "main/crowdman2d.h"
 #include "ssx/games/common/ea_shape.h"
 #include "object/crowdman3d.h"
@@ -124,6 +125,7 @@ std::unique_ptr<CourseWorld> CourseWorld::Make(game::cGame& game, game::cAI& ai,
   // cGame::gainFocus's, for its two views: a node in the buckets, which give it back.
   game.FlagManager = new game::cFlagManager(2);
   game.SnowFall = new game::cSnowFall(2);  // as cGame makes it, after the flags
+  new game::cAIVisualEffectsObjNode;       // the avalanches (cGame::load): a node of bucket 6, which frees it
   w->crowd3d_ = std::make_unique<game::cCrowdMan3d>();
   w->instances_ = std::make_unique<game::cInstanceMan>(0x80, 0x40);
   game.OcclusionMan = w->occlusion_.get();
@@ -224,6 +226,7 @@ CourseWorld::~CourseWorld() {
   instances_.reset();
   game_->FlagManager = nullptr;  // the buckets gave it back
   game_->SnowFall = nullptr;     // so did the snowfall
+  game::gAIVisualEffectsMan = nullptr;  // and the avalanches' manager
   particles_.reset();
   crowd2d_.reset();  // its pictures go back to this world's graphics manager
   crowd3d_.reset();

@@ -11,7 +11,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Avalanches | open | SSX 3 sets some off as riders pass. The slides themselves, and what they do to riders, are left out. |
 
 ### Courses: riding
 
@@ -65,6 +64,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Avalanches | SSX 3's own (`visualfx/avalanche.cpp`, with the manager that updates and draws them, `aivisualeffectsman`): the course's scripts set them off as a rider passes, their pieces tumble down their recorded paths throwing up the game's snow, and the player hears their rumble, louder the nearer and bigger, from the course's own sound bank. Seen on Happiness (ABC1), the only course found to set any off on a scripted ride. Riders meet the pieces as they meet anything that moves on a course; nobody was seen being hit. |
 | Sparks from rails and rock | The game's own `cBoardSparkFX`: sparks off the board's edge on rails and on surfaces that spark, flashes while grinding, and chunks thrown up from snow rails, drawn as light on top. Seen on CRA3's first rail. Not compared side by side with the game. |
 | Reflections on riders | Riders shine as the game's second pass does: each material mirrors one of the game's ten specular maps (`env0` to `env9` from its effect textures), tinted by the rider's light and added by the texture's alpha; see-through ones by their name record's own amount. Seen working when forced on everywhere; with the game's rule Mac's clothes stay matte, as their textures say. Not compared side by side with the game, and not checked on boards and goggles up close. |
 | Peak races and showoffs | Asked for by the owner. Three more maps: Peak 1, Peak 2 and All Peaks, each every section a peak event goes through, loaded at once (7 to 13 seconds). A race goes from the peak's backcountry course to the bottom of Metro City along the hubs' peak race paths; a slopestyle event is the peak's showoff, into R&B or Style Mile (All Peaks' follows the race, as in the game), with the game's limits of 12 and 35 minutes. Riding lines are the game's own. A scripted ride of Peak 1's race reached the finish in 11:57 (the game's goal is 13:20). The sky stays the start's, where the game changes it on the way down. Computer riders weren't tried on them. |

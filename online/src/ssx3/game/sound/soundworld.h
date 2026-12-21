@@ -66,6 +66,16 @@ enum eSoundCallback {
     kCB_Play2DCallback,
     kCB_Play2DCallbackWithPitchMult,
     kCB_TurboUseCheck,
+    kCB_HandleAvalanche,
+};
+
+// The avalanches near who is listened to, as the ride has them (visualfx/avalanche.h's tAvalanchePositionalData).
+struct tAvalancheNear {
+    t4Vector m_averagePosition = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
+    float m_averageScale = 0.0f;
+    float m_distance = 999999.0f;
+    int m_numNodes = 0;
+    int m_isRockAvalanche = 0;
 };
 typedef eSoundCallback tSndPlayCallback;
 
@@ -122,6 +132,7 @@ struct cSoundWorld {
     cWorldTriggerManager Triggers;   // what they play now (gWorldTriggerManager)
     int State = 0;     // of the game: 4 for riding (kGFSM_Riding)
     int SongGroup = 0; // of the event (cSSXAudio::GetSongGroup)
+    tAvalancheNear AvalancheNear; // near this machine's player
     t4Vector CameraPos = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
     struct tCamera { // its view matrix, from its axes
         t3Vector Right, Up, Forward, P;

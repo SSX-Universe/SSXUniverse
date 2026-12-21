@@ -1,5 +1,8 @@
 // Copied from SSX 3 (the decomp's src/visualfx/avalanche.cpp).
 #include "common.h"
+#include "render/particle.h"
+#include "ai/rider.h"
+#include "camera/camera.h"
 #include <string.h>
 #include "visualfx/avalanche.h"
 #include "object/particlenode.h"
@@ -670,6 +673,103 @@ void cAvalanche::update()
     }
 }
 
+// Draws the node's path so far as a line strip, coloured by its history.
+void tActiveAvalancheNode::renderLines()
+{
+    if (!isActive()) {
+        return;
+    }
+    t4Matrix rotation = t4Matrix::Identity;
+    cGraphicsMan::TheGraphicsMan->PushDrawState();
+    cGraphicsMan::TheGraphicsMan->SetBlendMode(1);
+    if (cAvalanche::RenderLines()) {
+        int i = 0;
+        t4Vector position = m_node->m_start;
+        for (; i < static_cast<int>(m_node->m_life); i++) {
+            position += t4Vector(m_node->m_history[i].m_x * 2.0f, m_node->m_history[i].m_y * 2.0f,
+                                 m_node->m_history[i].m_z * 2.0f, 0.0f);
+            rotation.preRotate(t4Vector(!t3Vector(m_node->m_history[i].m_rx * (1.0f / 127.0f),
+                                                  m_node->m_history[i].m_ry * (1.0f / 127.0f),
+                                                  m_node->m_history[i].m_rz * (1.0f / 127.0f)),
+                                        0.0f),
+                               m_node->m_history[i].m_rs * ((2.0f * EA::Math::kPi / 3.0f) * (1.0f / 255.0f)));
+            rotation.setOffset(position);
+            vertlist[i].r = m_node->m_history[i].m_r;
+            vertlist[i].g = m_node->m_history[i].m_g;
+            vertlist[i].b = m_node->m_history[i].m_b;
+            vertlist[i].p = position;
+        }
+        cGraphicsMan::TheGraphicsMan->RenderLineStrip(static_cast<int>(m_node->m_life),
+                                                      reinterpret_cast<const tBxVertex*>(vertlist), 0);
+    }
+    cGraphicsMan::TheGraphicsMan->PopDrawState();
+}
+
+// Draws the nodes debug lines and emitters, then a line from each collision to the first rider.
+void tActiveAvalanche::render()
+{
+    cGraphicsMan* graphics = GrMan;
+    if (!isActive()) {
+        return;
+    }
+
+    int i = 0;
+    for (tActiveAvalancheNode* node = m_activeNodeList; node != 0; node = node->m_next, i++) {
+        if (node->isActive()) {
+            if (i < cAvalanche::m_RenderLines) {
+                node->renderLines();
+            }
+            if (cAvalanche::m_RenderEmitters && node->m_node->m_hasEmitter) {
+                node->m_emitter.render(GM_DRAWLAYER_TRACK_MODELS);
+            }
+        }
+    }
+
+    if (!cAvalanche::m_RenderLines) {
+        return;
+    }
+    for (int c = 0; c < m_avalanche->m_numCollisions; c++) {
+        collisionvertlist[c * 2].p = m_avalanche->m_collisions[c].m_inst->m_fmTransform.getOffset();
+        collisionvertlist[c * 2].r = m_avalanche->m_collisions[c].m_time < m_currTime ? 255 : 0;
+        collisionvertlist[c * 2].g = m_currTime <= m_avalanche->m_collisions[c].m_time ? 255 : 0;
+        collisionvertlist[c * 2 + 1].p = SSXApp->getGame()->getAI()->getRider(0)->getPosition();
+        collisionvertlist[c * 2 + 1].r = m_avalanche->m_collisions[c].m_time < m_currTime ? 255 : 0;
+        collisionvertlist[c * 2 + 1].g = m_currTime <= m_avalanche->m_collisions[c].m_time ? 255 : 0;
+    }
+    int depthTest = graphics->CurrentDrawState()->depthTestMode();
+    graphics->CurrentDrawState()->depthTestMode(2);
+    graphics->RenderLineStrip(m_avalanche->m_numCollisions,
+                              reinterpret_cast<const tBxVertex*>(collisionvertlist), 0);
+    graphics->CurrentDrawState()->depthTestMode(depthTest);
+}
+
+// Draws the playing avalanches through the current view's camera.
+void cAvalanche::render()
+{
+    if ((m_Enable && m_resolved) || cPathArrow::m_Enable) {
+        cGraphicsMan* graphics = GrMan;
+        cCamera* camera = SSXApp->getGame()->ViewMan->getCurrentView();
+        graphics->PushDrawState();
+        graphics->SetDefaultDrawState();
+        graphics->SetDrawLayer(7);
+        // SetTexture written through a plain short pointer: retail keeps the view manager loads below the store.
+        short* texid = &graphics->CurrentDrawState()->m_textureState.m_texid[0];
+        *texid = -1;
+        cGameViewMan* viewMan = SSXApp->getGame()->ViewMan;
+        // ONLINE: one view, the whole picture.
+        (void)viewMan;
+        graphics->SetViewportWindow(0.0f, 0.0f, (float)graphics->GetScreenWidth(), (float)graphics->GetScreenHeight(), true);
+        graphics->SetViewportPerspective(camera->View, camera->Near, camera->Far);
+        graphics->SetView(camera->CamMat);
+        if (m_Enable) {
+            for (int i = 0; i < 16; i++) {
+                m_activeAvalanches[i].render();
+            }
+        }
+        graphics->PopDrawState();
+    }
+}
+
 void cAvalanche::addAvalancheNode(int id, tInstanceRecord* instance, float life, float fadein,
                                   float fadeout, float speed, int type)
 {
@@ -1017,6 +1117,33 @@ tAvalanchePositionalData cAvalanche::getAvalancheDataByPosition(t3Vector pos)
     data.m_averagePosition /= (float)data.m_numNodes;
     data.m_averageScale /= (float)data.m_numNodes;
     return data;
+}
+
+// render/particle.cpp's, which the game keeps beside it.
+static const int gBlendTable[4] = { 7, 5, 9, 0 };
+
+// render/particle.cpp: draws the emitter's particles with its texture and blend mode, on that layer. ONLINE: its draw state
+// as cBaseClass_DynamicEmitter::setupEmitter makes it, which the game keeps with it.
+void cDynamicColourEmitter::render(int layer)
+{
+    if (m_enabled && m_enabledCount) {
+        cGraphicsMan* graphics = GrMan;
+        int textureId = graphics->getEffectTexMap(TextureId + static_cast<int>(mCurrentFlipTexture));
+        if (textureId >= 0) {
+            sDrawState mDrawState = sDrawState::s_defaultDrawState;
+            mDrawState.depthMaskMode(1);
+            mDrawState.alphaTestMode(0);
+            mDrawState.alphaSortMode(2);
+            mDrawState.alphaSortRef(0);
+            mDrawState.Unknown0[1] = (mDrawState.Unknown0[1] & ~0x7C) | ((gBlendTable[BlendMode] << 2) & 0x7C);
+            mDrawState.Unknown8 = (mDrawState.Unknown8 & ~0x3E0) | ((layer << 5) & 0x3E0);
+            mDrawState.m_textureState.m_texid[0] = textureId;
+            graphics->PushDrawState();
+            graphics->SetDrawState(mDrawState);
+            graphics->RenderDynamicParticleEmitter(this);
+            graphics->PopDrawState();
+        }
+    }
 }
 
 } // namespace ssx::online::ssx3::game
