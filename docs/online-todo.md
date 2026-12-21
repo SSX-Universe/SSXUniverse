@@ -22,7 +22,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| The rest of the sound | open | The owner tried races: the sounds of the course itself aren't all there. Now there: the places on a course that sound while the camera is in them (waterfalls, flags, birds, wind, machines), by the game's own trigger code and banks. Still missing: the crowds (most of Snow Jam's places are crowds, which the game plays as music of its own), what the announcer says over the PA, things that sound only once hit, sounds kept in time with a thing's animation (they start once), and the drum loops that take over the song in long jumps. |
+| The rest of the sound | open | The owner tried races: the sounds of the course itself aren't all there. Now there: the places on a course that sound while the camera is in them (waterfalls, flags, birds, wind, machines), by the game's own trigger code and banks, and the crowds' murmur where the course has crowds, louder the nearer (`sound/crowdsys.cpp`, the crowd's bank). Still missing: the crowds' cheers and gasps at tricks and falls (MIDI files, which need the sound library's MIDI player), what the announcer says over the PA, things that sound only once hit, sounds kept in time with a thing's animation (they start once), and the drum loops that take over the song in long jumps. |
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided. |
 | Two players on one screen | open | The lobby lets a second one join; riding is for one so far. |
 
@@ -51,7 +51,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Watching somebody on another course | open | Found by the owner: when the player watched is on a different course of a peak than this player, the course they are on isn't the one shown. |
 | Other players' riding is jumpy | to try | Found by the owner: the guess of where another machine's rider is between their messages is broken, and they jump about. Two causes found and mended, measured over a connection made bad on purpose (`--online-net=150,60,3`): the guess of where they are by now followed the snow down where it falls away, though they flew on, and snapped back up when word came (jumps of up to 3.7 m in a frame, now 0.2 m); and a guest's idea of the host's clock was put right in jumps of 10 to 20 ms, which threw everybody's riders, its own too, forward or back (now gradually). To be tried by the owner over the internet. |
 | Drawing compared with the port | open | Found by the owner: a pass over how courses, riders and effects are drawn, against the port's pictures; there are many small differences and things not quite right. |
-| Sounds still missing | open | Found by the owner: not every sound plays yet, among them the race display's (HUD) and the course's effects. |
+| Sounds still missing | open | Found by the owner: not every sound plays yet, among them the race display's (HUD), the course's effects, the Super Uber sounds and the announcer. |
 | The DJ's music | open | Found by the owner: the music doesn't follow the ride as SSX 3's DJ system does. |
 | All Peaks: the next part loads wrongly | open | Found by the owner: going from one part of the mountain to the next in an All Peaks race doesn't load the next one correctly. |
 | Freeze at the finish line | open | Found by the owner: crossing the finish line in SSX Online makes the game freeze. |

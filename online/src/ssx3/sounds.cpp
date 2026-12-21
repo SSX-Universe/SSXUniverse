@@ -42,10 +42,10 @@ struct Bank {
   int number;
   const char* file;  // in DATA/AUDIO/AUDIO.BIG
 };
-// The WORLD section of data/config/banks.inf (cSSXAudio::InGameLoad): the slots and what is in them. The crowd's (5) is left out
-// until the crowd is heard.
+// The WORLD section of data/config/banks.inf (cSSXAudio::InGameLoad): the slots and what is in them.
 constexpr Bank kBanks[] = {{0, "data/audio/zbxsfx.bnk"}, {1, "data/audio/zboard.bnk"}, {16, "data/audio/zboardSPU.bnk"}, {10, "data/audio/land.bnk"},
-                           {2, "data/audio/Mtn.bnk"}, {4, "data/audio/Transport.bnk"}};
+                           {2, "data/audio/Mtn.bnk"}, {5, "data/audio/Crowd.bnk"}, {4, "data/audio/Transport.bnk"}};
+constexpr int kCrowdBank = 5;
 constexpr int kGruntBank = 14;
 
 // The rider's grunts, and the number the game knows them by (cRider::getIdentity).
@@ -317,6 +317,8 @@ public:
     game::SoundWorld = world_.get();
     audio_ = std::make_unique<game::cSSXAudio>();
     world_->Audio = audio_.get();
+    game::gpCrowdSys = audio_.get();
+    audio_->CROWD_Init(1, kCrowdBank);  // InGameLoad's: one crowd for the one view
     if (!triggers_.empty()) world_->Triggers.LoadTriggerInfo(reinterpret_cast<char*>(triggers_.data()));
     world_->WorldSound.Areas = areas_;
     for (game::tInstanceAudio& a : world_->WorldSound.Areas) world_->WorldSound.CalcInstAudioBoundingBox(&a, a.Min, a.Max);

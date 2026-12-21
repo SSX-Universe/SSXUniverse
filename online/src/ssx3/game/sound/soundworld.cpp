@@ -41,6 +41,12 @@ cSSXAudio::cSSXAudio()
     InitSoundLevels(1);
 }
 
+cSSXAudio::~cSSXAudio()
+{
+    CROWD_Free();
+    if (gpCrowdSys == this) gpCrowdSys = 0;
+}
+
 void cSSXAudio::Call(eSoundCallback callback, cBankMonitorInstance* instance, float value)
 {
     switch (callback) {
@@ -52,6 +58,7 @@ void cSSXAudio::Call(eSoundCallback callback, cBankMonitorInstance* instance, fl
     case kCB_HandleWipeoutSlide: return HandleWipeoutSlide(instance, value);
     case kCB_HandleWipeoutTumble: return HandleWipeoutTumble(instance, value);
     case kCB_HandleAvalanche: return HandleAvalanche(instance, value);
+    case kCB_UpdateSwellCallback: return UpdateSwellCallback(instance, value);
     default: return;
     }
 }

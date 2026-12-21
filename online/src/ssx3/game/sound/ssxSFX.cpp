@@ -58,6 +58,29 @@ int cSSXAudio::SFX_Play2D(int bank, int patch)
     return SFX_End();
 }
 
+// 3 normally; in the air with at most 3 seconds left, 0 to 2 by how much trick power the view's rider has.
+int cSSXAudio::GetCrowdTrickLevel(int view, int*, int*)
+{
+    int result = 3;
+    cSoundRider* rider = GetFocusRider(view);
+
+    if (rider->getMotionState() != 1) {
+        return 3;
+    }
+    float power = mCurTrickPower[view];
+    float timeLeft = rider->getAirPredictor()->isSimDone() ? rider->getAirPredictor()->getAirTimeLeft() : 4.0f;
+    if (timeLeft <= 3.0f && power > 0.0f) {
+        if (power < 0.25f) {
+            result = 0;
+        } else if (power < 0.5f) {
+            result = 1;
+        } else {
+            result = 2;
+        }
+    }
+    return result;
+}
+
 // Starts the wind loop once; its volume is mWindVolume.
 void cSSXAudio::BeginWind()
 {

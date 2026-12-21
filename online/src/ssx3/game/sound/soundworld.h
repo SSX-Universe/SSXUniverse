@@ -67,6 +67,7 @@ enum eSoundCallback {
     kCB_Play2DCallbackWithPitchMult,
     kCB_TurboUseCheck,
     kCB_HandleAvalanche,
+    kCB_UpdateSwellCallback,
 };
 
 // The avalanches near who is listened to, as the ride has them (visualfx/avalanche.h's tAvalanchePositionalData).
@@ -96,6 +97,7 @@ struct cSoundRider {
         bool SimDone = false;
         float TotalAirTime = 0.0f, CurAirTime = 0.0f, ApexTime = 0.0f;
         bool isSimDone() const { return SimDone; }
+        float getAirTimeLeft() const { return TotalAirTime - CurAirTime; }
     } AirPredictor;
     bool Human = true, Local = true;
     int ViewIndex = 0, RaceRanking = 1, StatLevel = 1;

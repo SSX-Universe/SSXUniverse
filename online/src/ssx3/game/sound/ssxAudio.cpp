@@ -45,6 +45,7 @@ float cSSXAudio::Calc3DPos(const cBankMonitorInstance* instance, SNDPLAYOPTS* op
 
 void cSSXAudio::Update(float elapsed)
 {
+    CROWD_Update(); // cController::Update's, which comes first in the game
     BANKMONITOR_Update(elapsed);
     MUSIC_Update();
     UpdateMusic();

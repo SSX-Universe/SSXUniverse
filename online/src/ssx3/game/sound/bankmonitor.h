@@ -12,6 +12,7 @@ class cBankMonitor;
 enum eMonitorType {
     MONITOR_NONE = 0,
     MONITOR_BANK = 1,
+    MONITOR_MIDI = 2,
 };
 
 // One sound a bank monitor is tracking.

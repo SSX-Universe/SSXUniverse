@@ -91,7 +91,17 @@ void cWorldTriggerInstance::Update()
                 return;
             }
             if (m_bCrowdTrigger) {
-                m_iAudioHandle = -9999; // ONLINE: the crowd isn't heard yet
+                SoundWorld->Audio->CROWD_Open();
+                SoundWorld->Audio->GetStreamSys()->OPTS_Vol(static_cast<int>(m_fVolume * 127.0f));
+                SoundWorld->Audio->GetStreamSys()->OPTS_VolControl(
+                    SoundWorld->Audio->GetCurrAppliedVolumePtr(keVolumeControl_SFX, 0));
+                if (m_bPositional) {
+                    SoundWorld->Audio->GetStreamSys()->OPTS_Position(&m_vPosition);
+                    SoundWorld->Audio->GetStreamSys()->OPTS_ExternalVol(true);
+                    SoundWorld->Audio->GetStreamSys()->OPTS_CloseOnEnd(false);
+                }
+                SoundWorld->Audio->GetStreamSys()->OPTS_Viewport(m_iViewPort);
+                m_iAudioHandle = SoundWorld->Audio->CROWD_Play(patch);
             } else {
                 SoundWorld->Audio->SFX_Begin(bank, patch);
                 SoundWorld->Audio->GetStreamSys()->OPTS_Vol(static_cast<int>(m_fVolume * 127.0f));
@@ -126,7 +136,8 @@ void cWorldTriggerInstance::Update()
         m_iAudioHandle = SoundWorld->Audio->SFX_End();
     } else if (m_bCrowdTrigger) {
         if (m_iAudioHandle != -9999) {
-            // ONLINE: the crowd isn't heard yet
+            SoundWorld->Audio
+                ->CROWD_SetVolume(m_iAudioHandle, static_cast<int>(m_fVolume * 127.0f));
         }
     } else if (m_iAudioHandle != -9999) {
         cBankMonitorInstance* instance =
@@ -142,7 +153,7 @@ void cWorldTriggerInstance::Stop()
 {
     if (m_bCrowdTrigger) {
         if (m_iAudioHandle != -9999) {
-            // ONLINE: the crowd isn't heard yet
+            SoundWorld->Audio->CROWD_Stop(m_iAudioHandle, 0.25f);
         }
     } else if (m_iAudioHandle != -9999) {
         SoundWorld->Audio->GetStreamSys()->BANKMONITOR_StopHandle(m_iAudioHandle, 0.25f, MONITOR_BANK);

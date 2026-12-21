@@ -197,6 +197,7 @@ add_library(ssx_online_ssx3_game STATIC
   render/font.cpp
   render/particle.cpp
   sound/bankmonitor.cpp
+  sound/crowdsys.cpp
   sound/banksys.cpp
   sound/monitor.cpp
   sound/musicsys.cpp

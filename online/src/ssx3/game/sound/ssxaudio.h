@@ -9,6 +9,7 @@
 #include "fe/fesound.h"
 #include "sound/bankmonitor.h"
 #include "sound/musicsys.h"
+#include "sound/crowdsys.h"
 
 namespace ssx::online::ssx3::game {
 
@@ -61,6 +62,7 @@ private:
 class cSSXAudio : public cBankMonitor, public cMusicSys {
 public:
     cSSXAudio();
+    ~cSSXAudio();
 
     // Everything the game's bases are asked for through these is in this one class.
     cSSXAudio* GetStreamSys() { return this; }
@@ -205,6 +207,38 @@ public:
     int GetAvalancheVolume(tAvalancheNear* avalancheData);
     void HandleAvalanche(cBankMonitorInstance* Inst, float Time);
 
+    // ---- cCrowdSys (sound/crowdsys.cpp): the crowds' loops where the course's crowds are, and how they react.
+    int GetCrowdTrickLevel(int view, int* pitch, int* volume);
+    void CROWD_Init(int numInstances, int bank); // ONLINE: without the files of cheers
+    void CROWD_Free();
+    void CROWD_StopAll();
+    void UpdateSwellCallback(cBankMonitorInstance* monitor, float delta);
+    tCrowdLevelData* CROWD_GetData(eCrowdIntensity intensity) { return &CrowdData[intensity]; }
+    void CROWD_Update();
+    void CROWD_Open();
+    int CROWD_Play(int unknown);
+    void CROWD_SplitHandle(int handle, int* instance, int* slot);
+    void CROWD_Stop(int handle, float fadeTime);
+    void CROWD_SetVolume(int handle, int value);
+    void CROWD_PlayTrick(int intensity, int instance);
+    void CROWD_PlayFall(int intensity, int instance);
+    void CROWD_StartAnticipate(int instance);
+    void CROWD_StopAnticipate(int instance);
+    int GetInstanceIntensity(int instance);
+    void MIDI_Open(int bank, char* data);
+    int MIDI_Play();
+    void clearData()
+    {
+        for (int i = 0; i < 3; i++) {
+            CrowdData[i].mAttack = 0.0f;
+            CrowdData[i].mDecay = 0.0f;
+            CrowdData[i].mMaxBend = 0.0f;
+            CrowdData[i].mAnticipate.Purge();
+            CrowdData[i].mFall.Purge();
+            CrowdData[i].mTrick.Purge();
+        }
+    }
+
     int mBank[4] = {}, mPatch[4] = {};
     int Unknown5734 = 0;
     float mWindVolume = 0.0f;
@@ -219,6 +253,10 @@ public:
     int mUberSpinHandle = -1;
     int mAvalancheInstanceCount = 0, mpAvalancheRiderIndex = 0, mAvalancheLoopHandle = -1;
     int mAvalancheHitHandles[3] = { -1, -1, -1 };
+    float mCurTrickPower[2] = {};
+    int mNumInstances = 0;
+    tCrowdInstance* mpCrowdInstances = 0;
+    tCrowdLevelData CrowdData[3];
     tAvalancheNear mAvalancheData;
     int mBoostBarPreviousValue[1] = {};
     unsigned short mBoostBarPitchMult[1] = { 0x1000 };
