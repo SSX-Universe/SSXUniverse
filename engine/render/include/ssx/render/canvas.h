@@ -84,7 +84,8 @@ public:
   // Draws image stretched to dst, multiplied by 	int.
   void DrawImage(const CanvasImage& image, const Rect& dst, Color tint = Color(1, 1, 1, 1));
   // Only `part` of it (0 to 1 both ways), as it is in the picture itself: sheets of small pictures don't mix when shrunk.
-  void DrawImagePart(const CanvasImage& image, const Rect& part, const Rect& dst, Color tint = Color(1, 1, 1, 1));
+  // `angle` turns it about the middle of dst, in radians from +x towards +y.
+  void DrawImagePart(const CanvasImage& image, const Rect& part, const Rect& dst, Color tint = Color(1, 1, 1, 1), float angle = 0.0f);
   FontAtlas& Fonts() { return fonts_; }
 
   // --- Clipping ---
@@ -113,7 +114,7 @@ private:
 
   void AddShape(Vec2 center, Vec2 half, float angle, float radius, float border, const Color corners[4]);
   void AddGlyphQuad(float x0, float y0, float x1, float y1, const GlyphInfo& g, Color c);
-  void AddImageQuad(rhi::TextureHandle texture, const Rect& part, const Rect& dst, Color tint);
+  void AddImageQuad(rhi::TextureHandle texture, const Rect& part, const Rect& dst, Color tint, float angle = 0.0f);
   void NoteIndices(u32 count, rhi::TextureHandle image = {});
   void EnsureBuffer(rhi::BufferHandle& buffer, u64& capacity, u64 needed, rhi::BufferUsage usage, const char* name);
 

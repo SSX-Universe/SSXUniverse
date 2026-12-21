@@ -131,6 +131,11 @@ struct cHUDWorld {
     int NumPlaces = 0;
     int Chosen = 0;              // what was picked of kOverlayOptionLabelNames; 0 for nothing
     std::vector<int> MenuSounds; // to be heard (eMenuSoundType)
+    // For the drops on the camera (visualfx/splashfx.h): where it is, in the game's units, whether it is indoors, and their
+    // effect textures.
+    t4Vector Eye = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
+    bool Indoors = false;
+    int DropTexture = cGraphicsMan::kNothing, CrystalTexture = cGraphicsMan::kNothing;
 };
 extern cHUDWorld* HUDWorld; // whose turn it is
 

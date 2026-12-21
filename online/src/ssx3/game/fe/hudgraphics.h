@@ -91,6 +91,7 @@ struct tHUDQuad {
     tARGB Colour;
     int Layer;
     tShape Shape = kRect;
+    float Angle = 0.0f; // of a rectangle, turned about its middle, radians
     // The corners of a triangle, or the ends of a line.
     t2Vector Points[3] = {};
     tARGB Colours[3] = {};
@@ -113,6 +114,7 @@ public:
     void PopViewport() {}
     void SetDefaultDrawState() { State = {}; }
     void SetDepthMask(int) {}
+    void SetAlphaSort(int, int) {}
     void SetPixelTest(int, int, int) {}
     void SetBlendMode(int) {}
     void SetTextureClamp(int) {}
@@ -128,6 +130,9 @@ public:
                       const tARGB& colour, float z);
     void DrawString3D(const cFont& font, float x, float y, const unsigned short* text, float scaleX, float scaleY, float scaleU, float scaleV,
                       const tARGB& colour, float z);
+    // A picture size (half of it) around position, turned by rotation, drawn count times.
+    void DrawRotatedSprite(const t4Vector& position, const t2Vector& size, const t2Vector& uv0, const t2Vector& uv1, const tARGB& colour,
+                           float rotation, int count);
     void Add(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, const tARGB& colour);
 
     sDrawState State;

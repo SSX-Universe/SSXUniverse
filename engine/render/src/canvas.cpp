@@ -302,15 +302,22 @@ void Canvas::DrawImage(const CanvasImage& image, const Rect& dst, Color tint) {
   AddImageQuad(level->texture, Rect(0, 0, 1, 1), dst, tint);
 }
 
-void Canvas::DrawImagePart(const CanvasImage& image, const Rect& part, const Rect& dst, Color tint) {
+void Canvas::DrawImagePart(const CanvasImage& image, const Rect& part, const Rect& dst, Color tint, float angle) {
   if (image.levels.empty() || dst.Empty() || tint.a <= 0.0f) return;
-  AddImageQuad(image.levels.front().texture, part, dst, tint);
+  AddImageQuad(image.levels.front().texture, part, dst, tint, angle);
 }
 
-void Canvas::AddImageQuad(rhi::TextureHandle texture, const Rect& part, const Rect& dst, Color tint) {
+void Canvas::AddImageQuad(rhi::TextureHandle texture, const Rect& part, const Rect& dst, Color tint, float angle) {
   const u32 base = static_cast<u32>(vertices_.size());
-  const float xs[4] = {dst.x, dst.Right(), dst.Right(), dst.x};
-  const float ys[4] = {dst.y, dst.y, dst.Bottom(), dst.Bottom()};
+  float xs[4] = {dst.x, dst.Right(), dst.Right(), dst.x};
+  float ys[4] = {dst.y, dst.y, dst.Bottom(), dst.Bottom()};
+  if (angle != 0.0f) {
+    const float c = std::cos(angle), s = std::sin(angle), mx = dst.x + dst.w * 0.5f, my = dst.y + dst.h * 0.5f;
+    for (int k = 0; k < 4; ++k) {
+      const float x = xs[k] - mx, y = ys[k] - my;
+      xs[k] = mx + x * c - y * s, ys[k] = my + x * s + y * c;
+    }
+  }
   const float us[4] = {part.x, part.Right(), part.Right(), part.x};
   const float vs[4] = {part.y, part.y, part.Bottom(), part.Bottom()};
   for (int k = 0; k < 4; ++k) {

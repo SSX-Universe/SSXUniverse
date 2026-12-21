@@ -17,6 +17,7 @@ struct HudFiles {
   std::span<const u8> program;   // SLUS_207.72, for where everything goes
   const Words* words = nullptr;  // the game's own, for the results
   std::span<const u8> effects;   // DATA/TEXTURES/PARTICLE.SSH, for a glow; it does without
+  std::span<const u8> lens;      // DATA/TEXTURES/EFFECTS.SSH, for drops on the camera; it does without
 };
 
 // SSX 3's race HUD. Null (with `error`) if the files are damaged.

@@ -123,6 +123,7 @@ add_library(ssx_online_ssx3_game STATIC
   visualfx/boardwakefx.cpp
   visualfx/dynamicsprayfx.cpp
   visualfx/fxworld.cpp
+  visualfx/splashfx.cpp
   wscript/wscriptfunc.cpp
   outside.cpp
   tables.cpp

@@ -1032,7 +1032,7 @@ void cDynamicSprayFX::updateImpact()
             other = 6;
         }
         if (active == 5 && !mPlayingNIS) {
-            cSplashManager::ReportImpact(LandingPos, LandingStrength);
+            SSXApp->Splashes.push_back({LandingPos, LandingStrength}); // ONLINE: for the HUD's drops (visualfx/splashfx.h)
         }
         t4Vector position = LandingPos;
         float rate = 1.0f;

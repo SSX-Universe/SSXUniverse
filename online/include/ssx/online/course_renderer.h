@@ -60,6 +60,8 @@ public:
   void SetThings(const ThingsNow& things) { things_ = things; }
   // How far whom the camera follows is in a tunnel or the like, 0 to 1, where it doesn't snow.
   void SetInside(float inside) { inside_ = inside; }
+  // How it snows where the eye is now.
+  const CourseSnowfall& Snowfall() const { return snowfall_; }
 
   // Before the frame's render passes: uploads what isn't there yet and gets ready for a picture as big as `area`. `dt`
   // is the time since the last frame, over which haze, glow and tint fade into those of a new area. `time` (seconds) is

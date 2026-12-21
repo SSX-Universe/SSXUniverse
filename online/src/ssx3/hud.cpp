@@ -18,6 +18,7 @@
 #include "fe/ovstateeventresults.h"
 #include "fe/ovstatehud.h"
 #include "ui/uiinput.h"
+#include "visualfx/splashfx.h"
 
 #include <algorithm>
 #include <array>
@@ -168,6 +169,12 @@ public:
     if (std::vector<games::common::ShapeImage> effects; !files.effects.empty() && games::common::ReadShapeFile(files.effects, effects)) {
       if (const games::common::ShapeImage* shape = games::common::FindShape(effects, "part"); shape && !shape->image.Empty()) w.GlowTexture = Add(*shape);
     }
+    // The drops' and ice crystals' (effect textures 0x42 and 0x43).
+    if (std::vector<games::common::ShapeImage> lens; !files.lens.empty() && games::common::ReadShapeFile(files.lens, lens)) {
+      for (const auto& [name, texture] : {std::pair{"ices", &w.DropTexture}, std::pair{"icel", &w.CrystalTexture}}) {
+        if (const games::common::ShapeImage* shape = games::common::FindShape(lens, name); shape && !shape->image.Empty()) *texture = Add(*shape);
+      }
+    }
     if (!Unpacked(files.layout, [&](std::span<const u8> bytes) { return ReadElements(bytes, sheets); })) return fail("the layout of its HUD is damaged");
     Begin();
     if (w.UI.mTextureBank.Missing) return fail("a picture of its HUD is missing");
@@ -217,6 +224,8 @@ public:
     w.Results = {};
     w.Chosen = 0;
     w.MenuSounds.clear();
+    w.Indoors = false;
+    splashes_->reset();
     finish_ = nullptr;
     sinceFinish_ = 0;
     standingsDue_ = standingsUp_ = false;
@@ -260,6 +269,7 @@ public:
       w.RadarRiderInfo[i + 1].NeedsReset = 0;
     }
     Tricks(v);
+    Lens(v);
     // The three best, of a slopestyle event.
     w.NumPlaces = v.event == online::EventKind::Slopestyle ? static_cast<int>(std::min(v.standings.size(), std::size(w.Places))) : 0;
     for (size_t i = 0; i < static_cast<size_t>(w.NumPlaces); ++i) {
@@ -290,6 +300,7 @@ public:
     game::HUDWorld = &w;
     w.Margin = Margin(v);
     w.Graphics.Quads.clear();
+    if (stepped_) splashes_->render();
     if (stepped_) hud_->onRender2D();
     if (results_) w.UI.render2D();
     w.Graphics.State = {};
@@ -306,6 +317,7 @@ public:
         continue;
       }
       out.push_back({q.Texture, Vec2(q.X + w.Margin, q.Y), Vec2(q.W, q.H), Vec2(q.U0, q.V0), Vec2(q.U1, q.V1), Color(q.Colour.R, q.Colour.G, q.Colour.B, q.Colour.A), q.Layer});
+      out.back().angle = q.Angle;
     }
     std::stable_sort(out.begin() + static_cast<std::ptrdiff_t>(first), out.end(), [](const HudQuad& a, const HudQuad& b) { return a.layer < b.layer; });
   }
@@ -458,6 +470,25 @@ private:
     }
   }
 
+  // The drops on the camera (visualfx/splashfx.h), as the game's snowfall (visualfx/snowfall.cpp), landings and camera tell
+  // them: of the one the camera films.
+  void Lens(const HudView& v) {
+    if (!v.details || std::string_view(v.details->GameId()) != "ssx3") return;
+    const RideShow& show = static_cast<const RideShow&>(*v.details);
+    if (!show.lens) return;
+    const RideShow::Lens& lens = *show.lens;
+    game::cHUDWorld& w = *world_;
+    if (lens.wiped) splashes_->reset();
+    w.Eye = game::t4Vector(lens.eye.x, lens.eye.y, lens.eye.z, 1.0f);
+    w.Indoors = lens.indoors;
+    constexpr float kFlakes = 500.0f;  // of the game's snow for each of its weather's (content.cpp, cSnowBox)
+    splashes_->ReportSnowfall(std::isfinite(v.flakes) ? std::clamp(v.flakes / kFlakes, 0.0f, 100.0f) : 0.0f);
+    for (const RideShow::Lens::Splash& s : lens.splashes) {
+      if (std::isfinite(s.speed)) splashes_->ReportImpactLocal(s.speed, game::t4Vector(s.at.x, s.at.y, s.at.z, 1.0f));
+    }
+    splashes_->update();
+  }
+
   // The best time so far, below theirs (renderFinishMessage).
   void Best(const HudView& v) const {
     if (v.best <= 0.0 || !stepped_) return;
@@ -509,6 +540,7 @@ private:
   int sinceFinish_ = 0;                             // steps
   std::unique_ptr<game::cHUDWorld> world_ = std::make_unique<game::cHUDWorld>();
   std::unique_ptr<game::cOVStateHUD1P> hud_;
+  std::unique_ptr<game::cSplashManager> splashes_ = std::make_unique<game::cSplashManager>(0);
   std::shared_ptr<const online::SongPlaying> song_;
   double clock_ = 0.0;
   bool stepped_ = false;

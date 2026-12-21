@@ -4,6 +4,7 @@
 #include "ssx/online/course.h"
 #include "ssx/online/style.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -47,6 +48,18 @@ struct RideShow final : online::RideDetails {
   float down = 0.0f;        // how far they have fallen over, 0 to 1
   int gameMode = 0, gameEvent = 0;  // what the game plays (be/belibrary.h)
   RideNoise noise;
+  // For the drops on the camera, of the one it films: where it is (cm), whether indoors, whether it was wiped, and where
+  // riders landed hard since (cm, and cm/s into the ground).
+  struct Lens {
+    Vec3 eye;
+    bool indoors = false, wiped = false;
+    struct Splash {
+      Vec3 at;
+      float speed = 0.0f;
+    };
+    std::vector<Splash> splashes;
+  };
+  std::optional<Lens> lens;
 };
 
 }  // namespace ssx::online::ssx3

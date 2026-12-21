@@ -770,6 +770,7 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
   view.length = race_->Whole();
   view.distance = view.length - race_->Left();
   view.speed = online::Length(rider.velocity);
+  view.flakes = renderer_.Snowfall().flakes;
   view.details = rider.details;
   if (!others_.empty()) {
     const auto all = Standings();
@@ -814,7 +815,7 @@ void OnlineView::DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::str
     }
     const Rect at(q.at.x * scale, top + q.at.y * scale, q.size.x * scale, q.size.y * scale);
     if (q.picture < 0) canvas.FillRect(at, q.colour);
-    else if (static_cast<size_t>(q.picture) < hudImages_.size()) canvas.DrawImagePart(hudImages_[static_cast<size_t>(q.picture)], Rect(q.from.x, q.from.y, q.to.x - q.from.x, q.to.y - q.from.y), at, q.colour);
+    else if (static_cast<size_t>(q.picture) < hudImages_.size()) canvas.DrawImagePart(hudImages_[static_cast<size_t>(q.picture)], Rect(q.from.x, q.from.y, q.to.x - q.from.x, q.to.y - q.from.y), at, q.colour, q.angle);
   }
 }
 

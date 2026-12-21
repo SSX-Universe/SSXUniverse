@@ -304,10 +304,7 @@ void cRiderHandler::resetRiderFX()
     cWorldPainterMan::reset();
     int viewIndex = getViewIndex();
     if (viewIndex >= 0) {
-        cSplashManager* splashes = SSXApp->getGame()->getSplashManager(viewIndex);
-        if (splashes) {
-            splashes->reset();
-        }
+        SSXApp->LensWiped = true; // ONLINE: the HUD's drops (visualfx/splashfx.h)
     }
 }
 

@@ -87,13 +87,18 @@ public:
     ShowTricks(*show);
     show->gameMode = stage_.GameMode(), show->gameEvent = stage_.GameEvent();
     ShowNoise(show->noise);
-    state_.details = std::move(show);
     state_.points = static_cast<u32>(std::max(r.RiderMetrix->getTotals().TotalPoints, 0));
 
     state_.doing = Doing{r.getMotionState(), r.getControlState(), r.isBlocking(), r.isPunching(), r.isPastFinishLine(), r.Lean.Value}.Pack();
 
+    state_.details = show;
     if (!stage_.Filmed(index_)) return;
     game::cCamera& camera = *stage_.Camera();
+    // What the HUD's drops on the camera are told (visualfx/splashfx.h).
+    game::cSSXApp& app = stage_.App();
+    show->lens = {.eye = Three(camera.getPosition()), .indoors = state_.inside >= 0.5f, .wiped = std::exchange(app.LensWiped, false)};
+    for (const game::cSSXApp::tSplash& s : app.Splashes) show->lens->splashes.push_back({Three(s.At), s.Speed});
+    app.Splashes.clear();
     const Vec3 way = Normalised(Three(camera.getDirection()));
     // The game's angle is half of what a 4:3 picture shows across; ours is the whole of what any shows up and down.
     state_.camera = {.position = Three(camera.getPosition()) * kMetres,
@@ -300,8 +305,10 @@ public:
     }
     std::vector<u8> effects;
     (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/TEXTURES/PARTICLE.SSH"), effects);
+    std::vector<u8> lens;
+    (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/TEXTURES/EFFECTS.SSH"), lens);
     const Words words(filesDir_);
-    return MakeHud({files[0], files[1], files[2], files[3], files[4], &words, effects}, error);
+    return MakeHud({files[0], files[1], files[2], files[3], files[4], &words, effects, lens}, error);
   }
 
   // By the game's numbers for its effect textures (its table in visualfx/boardtrailfx.cpp): only those that riders throw up.

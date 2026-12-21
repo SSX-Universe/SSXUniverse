@@ -34,6 +34,9 @@ struct tARGB {
     tARGB(float a, float r, float g, float b) : A(a), R(r), G(g), B(b) {}
     float A, R, G, B;
 };
+// Channel-wise scale and sum (argb.h).
+inline tARGB operator*(const tARGB& colour, float scale) { return tARGB(colour.A * scale, colour.R * scale, colour.G * scale, colour.B * scale); }
+inline tARGB operator+(const tARGB& a, const tARGB& b) { return tARGB(a.A + b.A, a.R + b.R, a.G + b.G, a.B + b.B); }
 
 // ---- The world (wscript/wscriptman.h, world/worldcache.h, world/chunkresolve.h)
 
@@ -531,11 +534,6 @@ class cPlaybackMan {
 public:
     bool isActive() const { return false; }
 };
-class cSplashManager {
-public:
-    static void ReportImpact(const t4Vector&, float) {}
-    void reset() {}
-};
 class cSectionMan {
 public:
     int getBESectionIDFromWorldSectionID(int) const { return Section; }
@@ -569,7 +567,6 @@ public:
     cTransitionMan* getTransitionMan(int) { return &Transition; }
     cReplay* getReplay() { return &Replay; }
     cPlaybackMan* getPlaybackMan() { return &Playback; }
-    cSplashManager* getSplashManager(int) { return 0; }
     cSectionMan* getSectionMan() { return &Sections; }
     int getCurrentState() const { return 4; }
 
@@ -652,6 +649,14 @@ public:
         t4Vector Direction;
     };
     std::vector<tBlow> Blows;
+    // For the drops on the camera, which the HUD has (visualfx/splashfx.h): where riders landed hard since it last looked
+    // (cSplashManager::ReportImpact), and whether the one it films was put back, which wipes them.
+    struct tSplash {
+        t4Vector At;
+        float Speed;
+    };
+    std::vector<tSplash> Splashes;
+    bool LensWiped = false;
 };
 extern cSSXApp* SSXApp; // the race that is worked on
 

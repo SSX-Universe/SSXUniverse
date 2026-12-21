@@ -25,6 +25,7 @@ struct HudQuad {
   Color colour;
   i32 layer = 0;
   Shape shape = Shape::Picture;
+  float angle = 0.0f;  // of a picture, turned about its middle, radians (towards +y)
   // Of a triangle or a line, in place of all the above but the layer: its corners or ends, and the colour at each.
   Vec2 points[3];
   Color colours[3];
@@ -58,6 +59,7 @@ struct HudView {
   bool bestNow = false;  // whether this one beat an earlier one
   float distance = 0.0f, length = 0.0f;  // how far down the course they are, and how far that goes, in metres
   float speed = 0.0f;                    // m/s
+  float flakes = 0.0f;                   // how hard it snows where the eye is (CourseSnowfall::flakes)
   i32 place = 1;                         // among everybody in the race, 1 for who is in front
   std::vector<float> others;             // how far down the course each of the others is, in metres; empty when riding alone
   std::shared_ptr<const RideDetails> details;  // what else there is to the rider, from the same game's style; may be null
