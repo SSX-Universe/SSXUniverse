@@ -40,13 +40,13 @@ public:
   bool Ended() const { return !streaming_ || ended_; }
   int LoadLater(std::string_view name);
   bool Release(int handle, void** data, int* size);
+  // A file of the install beside the archive (its DATA folder), for what the game reads that isn't in it.
+  bool ReadLoose(std::string_view name, std::vector<u8>& out) const;
 
 private:
   const games::common::BigMember* Find(std::string_view name) const;
   bool Read(const games::common::BigMember& member, std::vector<u8>& out);
 
-  // A file of the install beside the archive (its DATA folder), for what the game reads that isn't in it.
-  bool ReadLoose(std::string_view name, std::vector<u8>& out) const;
   platform::FileReader file_;
   std::string filesDir_;  // the install's files, which hold DATA/WORLDS/BAM.BIG
   std::vector<games::common::BigMember> members_;

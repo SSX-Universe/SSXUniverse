@@ -37,7 +37,7 @@ public:
     t4Vector& Row(int i) { return *reinterpret_cast<t4Vector*>(Data[i]); }
     const t4Vector& Row(int i) const { return *reinterpret_cast<const t4Vector*>(Data[i]); }
 
-    /* 0x00 */ float Data[10][4];
+    /* 0x00 */ alignas(16) float Data[10][4];
 };
 
 cIrradiance operator+(const cIrradiance& a, const cIrradiance& b); // PSP name

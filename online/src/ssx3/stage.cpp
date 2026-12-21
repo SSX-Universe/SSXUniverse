@@ -6,6 +6,7 @@
 #include "ubers.h"
 
 #include "ai/airpredictor.h"
+#include "visualfx/renderstateman.h"
 #include "ai/dangerman.h"
 #include "ai/focusbox.h"
 #include "core/arena.h"
@@ -211,10 +212,6 @@ private:
   game::tSplineRecord spline_{};
 };
 
-// TODO(weather): until the game's world painter is copied, the wind is the course's: that of the race entered last
-// (Stage::Enter).
-const online::Ground* gWindGround = nullptr;
-
 // ---- The way down, as the game's paths
 
 struct PathParts {
@@ -349,6 +346,9 @@ constexpr int kDebounce = 3;  // steps in which a button keeps still before the 
 
 }  // namespace
 
+// On a course that isn't the game's own world the wind is the course's: that of the race entered last (Stage::Enter).
+const online::Ground* gWindGround = nullptr;
+
 bool game::onlineWind(float x, float y, float& speed, float& rotation, float& part) {
   const online::CourseWind* here = gWindGround ? gWindGround->WindAt({x * kMetres, y * kMetres, 0.0f}) : nullptr;
   if (!here) return false;
@@ -403,6 +403,11 @@ void Stage::Enter() const {
   game::cBENewRaceInterface::newRace.cGameMode = mode_, game::cBENewRaceInterface::newRace.cGameEvent = event_;
   moves_->Use();
   if (set_->world) set_->world->Use();
+}
+
+void Stage::StreamIn(Vec3 at) {
+  Enter();
+  if (set_->world) set_->world->StreamIn(Four(at * 100.0f, 1.0f));
 }
 
 Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, Vec3 start, Vec3 direction, bool filmed)
@@ -530,7 +535,12 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
     s.game.ViewMan = &s.views;
   }
   s.ai.InitGroupAI();
-  if (s.world) s.world->Begin();
+  if (s.world) {
+    // Where the one who is looked at starts (nobody is put there before the race's first step).
+    const auto looked = std::find_if(riders_.begin(), riders_.end(), [](const Riding& r) { return r.setup.by == online::MovedBy::Player; });
+    if (!riders_.empty()) s.world->StreamIn(Four((looked != riders_.end() ? *looked : riders_[0]).setup.start * 100.0f, 1.0f));
+    s.world->Begin();
+  }
   for (size_t i = 0; i < riders_.size(); ++i) {
     if (riders_[i].setup.by == online::MovedBy::Elsewhere) Place(i, nullptr);
   }
@@ -784,20 +794,15 @@ void Stage::ThrowUp() {
     game::tRiderEffects& effects = app_->Effects[i];
     effects.Puffs.clear(), effects.Edges.clear(), effects.Ribbons.clear();
     if (me.setup.by == online::MovedBy::Elsewhere && (!me.there || !me.seen)) continue;
-    // The colour the ground sends back (cRenderStateMan::update): full light in the air, and the last one on a rail.
-    const Vec3 place = Three(r.Orientation.P) * kMetres;
-    game::tARGB& colour = app_->GroundColour[i];
-    Vec3 under{0.5f, 0.5f, 0.5f};
-    online::GroundKind kind{};
-    const auto towards = [&](Vec3 to, float part) {
-      colour = {1.0f, colour.R + (to.x - colour.R) * part, colour.G + (to.y - colour.G) * part, colour.B + (to.z - colour.B) * part};
-    };
-    const bool ground = set_->ground.Under(place, kind, under);
-    if (r.getMotionState() == game::MS_Air) towards({1, 1, 1}, 0.02f);
-    else if (r.getMotionState() != game::MS_Railslide && ground) towards(under * 0.5f, 0.9f);
-    if (me.setup.by == online::MovedBy::Elsewhere && ground) r.SurfaceType = static_cast<game::eSurfaceType>(kind);
-    const online::CourseWind* air = set_->ground.WindAt(place);
-    app_->Temperature[i] = air ? air->degrees : online::CourseWind{}.degrees;
+    // Whom another machine moves has their render state (the light and colour of the ground under them, which what they
+    // throw up takes) kept here, as their own step would (cRider::updateSplit11).
+    if (me.setup.by == online::MovedBy::Elsewhere) {
+      const Vec3 place = Three(r.Orientation.P) * kMetres;
+      online::GroundKind kind{};
+      Vec3 under{};
+      if (set_->ground.Under(place, kind, under)) r.SurfaceType = static_cast<game::eSurfaceType>(kind);
+      game::cRenderStateMan::update(static_cast<game::eRenderStateQueryId>(i), r.SurfacePos.x, r.SurfacePos.y, -99999.0f);
+    }
     const float far = (r.Orientation.P - eye) * ahead * across * kMetres;
     r.mRiderLOD = far < kNear ? 0 : far < kMiddling ? 1 : 2;
     app_->Current = static_cast<int>(i);

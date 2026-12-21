@@ -24,6 +24,7 @@ class cGraphicsMan;
 class cBezierMan;
 class cVisualEffectsMan;
 class cFXLoader;
+class cWorldLightMan;
 }
 
 namespace ssx::online::ssx3 {
@@ -52,6 +53,10 @@ public:
   // Makes this world's graphics and patch managers the game's (GrMan, cGraphicsMan::TheGraphicsMan, cBezierMan::TheBezierMan): there is one at a
   // time in the game, and here as many as there are stages.
   void Use() const;
+  // Streams in what is around `at` before a race shows it, as the game does before it lets a heat start
+  // (cGFNextHeatState::update: the start, 45000 cm about it, is waited for until at least 20000 cm of it is in); also
+  // for a check of a recorded ride, wherever it is.
+  void StreamIn(const game::t4Vector& at);
   void Update();
   // The things' part of a step, before the riders' and after (cGame::updateAI): the AI's focus and danger managers are
   // the stage's.
@@ -66,13 +71,16 @@ public:
 
 private:
   CourseWorld() = default;
+  void Stream();  // a step of the world's streaming, counted as a frame (Update)
   static std::unique_ptr<CourseWorld> Make(game::cGame& game, game::cAI& ai, std::string* error);
+  static void LoadLight(const WorldStream* stream);
   game::cGame* game_ = nullptr;
   game::cAI* ai_ = nullptr;
   WorldStream stream_;
   std::unique_ptr<game::cBXNash> nash_;
   std::unique_ptr<game::cOcclusionMan> occlusion_;
   std::unique_ptr<game::cWorld> world_;
+  std::unique_ptr<game::cWorldLightMan> lights_;  // the lights on it (visualfx/worldlightman)
   std::unique_ptr<game::cWScriptMan> scripts_;
   std::unique_ptr<game::cMultiParticleMan> particles_;
   std::unique_ptr<game::cInstanceMan> instances_;

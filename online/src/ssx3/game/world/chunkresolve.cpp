@@ -9,6 +9,7 @@
 #include "intersect/tree.h"
 #include "intersect/nash.h"
 #include "render/graphicsman.h"
+#include "worldpainter/worldpainterman.h"
 #include "world/wscriptcache.h"
 #include "main/occlude.h"
 #include "visualfx/avalanche.h"
@@ -438,7 +439,9 @@ char* cPS2ChunkResolve::resolve(eBxStreamDataType type, tResourceID id, char* da
         onlineResolve(type, id, data); // ONLINE
         break;
     case kBxStreamData_WorldPainter:
-        onlineResolve(type, id, data); // ONLINE
+        if (cWorld::m_pTheWorld) {
+            cWorld::m_pTheWorld->m_pWorldPainterMan->load(id.m_Section, reinterpret_cast<tWPHeader*>(data));
+        }
         break;
     case kBxStreamData_ColdSpell:
         if (cWorld::m_pTheWorld) {
@@ -536,7 +539,9 @@ char* cPS2ChunkResolve::unresolve(eBxStreamDataType type, tResourceID id, char* 
         onlineUnresolve(type, id, data); // ONLINE
         break;
     case kBxStreamData_WorldPainter:
-        onlineUnresolve(type, id, data); // ONLINE
+        if (cWorld::m_pTheWorld) {
+            cWorld::m_pTheWorld->m_pWorldPainterMan->getWPSection(id.m_Section)->unload();
+        }
         break;
     case kBxStreamData_NISTable:
         onlineUnresolve(type, id, data); // ONLINE

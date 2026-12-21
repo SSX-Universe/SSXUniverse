@@ -1,5 +1,7 @@
 #include "course_world.h"
 
+#include <cstring>
+
 #include "ssx/host/host_api.h"
 #include "ssx/core/log.h"
 
@@ -16,7 +18,12 @@
 #include "port/port_game.h"
 #include "render/bezierman.h"
 #include "render/ps2bezierman.h"
+#include "camera/camera.h"
 #include "visualfx/fxloader.h"
+#include "visualfx/renderstateman.h"
+#include "visualfx/worldlightman.h"
+#include "worldpainter/worldpainterman.h"
+#include "render/irradiance.h"
 #include "visualfx/visualeffectsman.h"
 #include "render/ps2graphicsman.h"
 #include "world/chunkresolve.h"
@@ -61,15 +68,22 @@ void onlineUnresolve(int, tResourceID, char*) {}
 // effects themselves (render/plants, shadow, snowsurface and the rest) aren't copied yet: TODO(weather).
 class OnlineEffects : public cVisualEffectsMan {
 public:
-  // cPS2VisualEffectsMan::update's end, for the one view: the effects' settings go to the graphics manager, which the
-  // frame's full-screen passes (fog, glow, tint) read.
-  void update() override { cGraphicsMan::getGraphicsMan()->UpdateFullScreenEffects(0); }
+  // cPS2VisualEffectsMan::update's end, for the one view: the course's render states where the camera is (fog, tint,
+  // glow, draw distance) go to the graphics manager, which the frame's full-screen passes read.
+  void update() override {
+    commonUpdate(eRSCamera0);
+    cGraphicsMan::getGraphicsMan()->UpdateFullScreenEffects(0);
+  }
   void render() override {}
 };
 
 }  // namespace ssx::online::ssx3::game
 
 namespace ssx::online::ssx3 {
+namespace {
+const CourseWorld* gStatesOf = nullptr;  // whose world painter the game's render states ask (cRenderStateMan)
+int gWorlds = 0;                         // worlds there are, which share the game's light sets
+}  // namespace
 
 std::unique_ptr<CourseWorld> CourseWorld::Make(game::cGame& game, game::cAI& ai, std::string* error) {
   std::unique_ptr<CourseWorld> w(new CourseWorld());
@@ -103,6 +117,10 @@ std::unique_ptr<CourseWorld> CourseWorld::Make(game::cGame& game, game::cAI& ai,
   game.World = w->world_.get();
   game.InstanceMan = w->instances_.get();
   game::SSXApp->World = w->world_.get();
+  w->lights_ = std::make_unique<game::cWorldLightMan>(w->nash_.get());
+  game.WorldLightMan = w->lights_.get();
+  ++gWorlds;
+  if (game::cIrradianceDataBase::GetTheDataBase().mNumItem == 0) LoadLight(nullptr);  // until a world of the game's own is opened
   return w;
 }
 
@@ -110,12 +128,15 @@ std::unique_ptr<CourseWorld> CourseWorld::Empty(game::cGame& game, game::cAI& ai
   std::string error;
   std::unique_ptr<CourseWorld> w = Make(game, ai, &error);
   if (!w) log::Error("SSX Online: {}", error);
+  // A world painter of one section with nothing painted in it: every render state is the game's own default.
+  else w->world_->m_pWorldPainterMan->init(1);
   return w;
 }
 
 std::unique_ptr<CourseWorld> CourseWorld::Open(const std::string& bigPath, int location, game::cGame& game, game::cAI& ai, std::string* error) {
   std::unique_ptr<CourseWorld> w = Make(game, ai, error);
   if (!w || !w->stream_.Open(bigPath, error)) return nullptr;
+  LoadLight(&w->stream_);
   game.Nash = w->nash_.get();  // what riders ride on (a course that isn't the game's has its own, ../stage.cpp)
   w->world_->load("data/worlds/BAM", w->nash_.get());
   w->effectTextures_ = std::make_unique<game::cFXLoader>(false);  // as cGame::load, after the world
@@ -153,6 +174,13 @@ void CourseWorld::Use() const {
   game::cGraphicsMan::TheGraphicsMan = graphics_.get();
   game::GrMan = graphics_.get();
   game::cBezierMan::TheBezierMan = bezier_.get();
+  // The render states ask this world's painter (cGame::loadTrack's cRenderStateMan::init); there is one set in the game.
+  if (gStatesOf != this && world_ && game::SSXApp && game::SSXApp->getGame()->getWorld() == world_.get()) {
+    game::cRenderStateMan::purge();
+    game::cWorldPainterMan::m_iCurrSection = 0;  // the section asked about is one of this world's
+    game::cRenderStateMan::init();
+    gStatesOf = this;
+  }
 }
 
 CourseWorld::~CourseWorld() {
@@ -171,6 +199,12 @@ CourseWorld::~CourseWorld() {
   game_->FlagManager = nullptr;  // the buckets gave it back
   particles_.reset();
   scripts_.reset();
+  if (gStatesOf == this) {
+    game::cRenderStateMan::purge();
+    gStatesOf = nullptr;
+  }
+  if (game_->WorldLightMan == lights_.get()) game_->WorldLightMan = nullptr;
+  lights_.reset();
   world_.reset();
   game_->World = nullptr;
   game::SSXApp->World = nullptr;
@@ -185,6 +219,33 @@ CourseWorld::~CourseWorld() {
   game::cGraphicsMan::TheGraphicsMan = nullptr;
   game::GrMan = nullptr;
   graphics_.reset();
+  if (--gWorlds == 0) game::cIrradianceDataBase::GetTheDataBase().Purge();  // given back with the last world
+}
+
+// The named sets of light (cIrradianceDataBase::Load, data/worlds/irr.dat: a count, the names, 8 bytes each, then the
+// sets), checked first: the game's code trusts it. Without a readable file (or a stream) there is one plain white set,
+// as every name asked for then gives the first.
+void CourseWorld::LoadLight(const WorldStream* stream) {
+  game::cIrradianceDataBase& base = game::cIrradianceDataBase::GetTheDataBase();
+  base.Purge();
+  std::vector<u8> file;
+  constexpr size_t kName = 8, kSet = sizeof(game::cIrradiance);
+  i32 count = 0;
+  if (stream && stream->ReadLoose("DATA/WORLDS/IRR.DAT", file) && file.size() >= 4) std::memcpy(&count, file.data(), 4);
+  const bool ok = count > 0 && static_cast<size_t>(count) <= (file.size() - 4) / (kName + kSet);
+  if (!ok && stream) log::Warn("SSX 3: the world's light sets (irr.dat) can't be read; models have plain light");
+  const int n = ok ? count : 1;
+  base.mNumItem = n;
+  base.mIrradianceNames = new char[static_cast<size_t>(n) * kName]();
+  base.mIrradianceArray = reinterpret_cast<game::cIrradiance*>(new char[static_cast<size_t>(n) * kSet]);
+  if (ok) {
+    std::memcpy(base.mIrradianceNames, file.data() + 4, static_cast<size_t>(n) * kName);
+    std::memcpy(base.mIrradianceArray, file.data() + 4 + static_cast<size_t>(n) * kName, static_cast<size_t>(n) * kSet);
+    for (int i = 0; i < n; ++i) base.mIrradianceNames[i * kName + kName - 1] = 0;  // the names are compared as strings
+  } else {
+    base.mIrradianceArray[0].Clear();
+    base.mIrradianceArray[0].AddAmbient(game::t3Vector(1.0f, 1.0f, 1.0f));
+  }
 }
 
 // cCamera::updateStreamFocus, for the one view there is.
@@ -195,12 +256,38 @@ void CourseWorld::Focus(const game::t4Vector& at, float far) {
   world_->setStreamFocus(game::kStreamFocus_0, at, radius);
 }
 
+void CourseWorld::StreamIn(const game::t4Vector& at) {
+  if (!sections_) return;
+  constexpr float kFocus = 45000.0f, kEnough = 20000.0f;  // cm, as cGFNextHeatState has them
+  world_->enableStreamFocus(game::kStreamFocus_0, true);
+  world_->setStreamFocus(game::kStreamFocus_0, at, kFocus);
+  game::cWorldCache& cache = *world_->m_pWorldCache;
+  cache.m_StreamMan.limitBandWidth(false);
+  // As in Open: never longer than it takes to read the whole world, so a damaged file can't keep the race waiting.
+  constexpr int kMostSteps = 100000;
+  int steps = 0;
+  game::t4Vector pos;
+  float radius = 0.0f;
+  while (steps++ < kMostSteps) {
+    Stream();
+    if (cache.m_WorldView.getTestFocus(game::kStreamFocus_0, pos, radius) && radius >= kEnough) break;
+  }
+  cache.m_StreamMan.limitBandWidth(true);
+  if (steps > 1) log::Debug("SSX 3: {:.0f} cm around ({:.0f}, {:.0f}, {:.0f}) streamed in, in {} steps", radius, at.x, at.y, at.z, steps);
+}
+
 // cGame::updateStreamLoading's part once the stream is ready.
 void CourseWorld::Update() {
   if (!sections_) return;
   // The world lets go of what it no longer needs once some frames have been drawn since (cWorldCache::updatePages). A
   // frame here is in the player's hands as soon as it is made, so a step with none drawn (nobody looking, or a check
   // run) counts as one too.
+  Stream();
+  sections_->update();
+  effects_->update();  // as the visual effects object node does in cGame's update
+}
+
+void CourseWorld::Stream() {
   auto& graphics = static_cast<game::cPS2GraphicsMan&>(*graphics_);
   if (graphics.m_iRenderFrame == framesSeen_) {
     ++graphics.m_iRenderFrame;
@@ -210,8 +297,6 @@ void CourseWorld::Update() {
   }
   framesSeen_ = graphics.m_iRenderFrame;
   world_->update();
-  sections_->update();
-  effects_->update();  // as the visual effects object node does in cGame's update (TODO(weather): the course's own settings)
 }
 
 // cGame::updateAI's, around AI->update().
@@ -267,7 +352,16 @@ const SsxGfxFrame* CourseWorld::Draw(const online::CameraView& view, float aspec
   // and down.
   const float half = std::atan(std::tan(view.fieldOfView * 0.5f) / 0.75f);
   if (!game_->ViewMan) game_->ViewMan = &views_;
+  // What is drawn around the camera (the sky, cSkyBox::render; lens flares) goes by the game camera's position, which is
+  // where its last step left it; the view is drawn from between steps, so for the picture the camera is put at its eye.
+  game::cCamera* camera = game_->ViewMan->View;
+  game::t4Vector stepped;
+  if (camera) {
+    stepped = camera->getPose().P;
+    camera->setPosition(game::t4Vector(eye.x, eye.y, eye.z, 1.0f));
+  }
   game_->renderView(camMat, half, nearCm, farCm);
+  if (camera) camera->setPosition(stepped);
   if (!game::port::gFrame) return nullptr;
   // GS z goes as A + B / distance (cm) through the screen matrix of the view (port/graphics_3d.cpp keeps it, as for the
   // depth fog); the host's depth is 1 - z / 2^24.

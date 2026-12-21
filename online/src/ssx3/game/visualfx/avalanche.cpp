@@ -3,7 +3,7 @@
 #include <string.h>
 #include "visualfx/avalanche.h"
 #include "object/particlenode.h"
-#include "outside.h"
+#include "visualfx/renderstateman.h"
 #include "world/world.h"
 #include "world/worldcache.h"
 #include "intersect/worldsphere.h"
@@ -14,6 +14,7 @@
 #include "bx/bxutil.h"
 #include <stdlib.h>
 #include "eamath.h"
+#include "outside.h"
 #include "object/animobject.h"
 #include "ai/dangerman.h"
 #include <string.h>

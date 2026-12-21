@@ -10,6 +10,7 @@
 #include "ai/focusbox.h"
 #include "world/world.h"
 #include "render/rendertoggles.h"
+#include "worldpainter/worldpainterman.h"
 
 namespace ssx::online::ssx3::game {
 

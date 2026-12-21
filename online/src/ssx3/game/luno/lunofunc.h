@@ -38,7 +38,6 @@ public:
     void init(const char* chunk, int funcNum);
     const tChunkHeader* getChunk() const { return Chunk; } // PSP name
     // The chunk is saved as its offset from base.
-    void writeToReplayFrame(cBxReplayFrame* frame, const char* base) const;
 
     /* 0x0 */ const tChunkHeader* Chunk;
     /* 0x4 */ int FuncNum;

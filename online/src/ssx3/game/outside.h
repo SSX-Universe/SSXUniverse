@@ -50,9 +50,13 @@ struct tInstanceRecord;
 struct tSplineRecord;
 
 class cBXNash;
-// ONLINE: the wind at a place on the course (km/h, degrees, and the part of a change to it made in a tick), until the
-// game's world painter is copied (../stage.cpp). False where there is none.
+// ONLINE: the wind at a place on a course that isn't the game's own world, which has no world painter (km/h, degrees, and
+// the part of a change to it made in a tick), from the course (../stage.cpp). False where there is none.
 bool onlineWind(float x, float y, float& speed, float& rotation, float& part);
+// ONLINE: a rider's wind there, kept as cRenderStateMan::update keeps it from the world painter (outside.cpp).
+void onlineUpdateWind(int rider, float x, float y);
+float onlineWindSpeed(int rider);
+float onlineWindRotation(int rider);
 
 // ---- What the game keeps of players and events (be/)
 
@@ -342,24 +346,6 @@ struct cCheatFX : cRiderFX<10> {
 struct cPlayerLights {
     void Clear() {}
 };
-struct cWorldPainterMan {
-    static void reset() {}
-    void init(int) {}
-};
-struct cRenderStateMan {
-    static void update(eRenderStateQueryId rider, float x, float y, float z);
-    static float PlayerWindIntensity(eRenderStateQueryId rider);
-    static float WindRotation(eRenderStateQueryId rider);
-    // TODO(weather): what the course's painted areas say, once the world painter is copied (visualfx/renderstateman).
-    static float SnowFlakeColourR(eRenderStateQueryId) { return 1.0f; }
-    static float SnowFlakeColourG(eRenderStateQueryId) { return 1.0f; }
-    static float SnowFlakeColourB(eRenderStateQueryId) { return 1.0f; }
-    static void calculatePatchColour(struct tPatchRecord*, float, float, tARGB& colour, tARGB& lightMapColour)
-    {
-        colour = lightMapColour = tARGB(1.0f, 1.0f, 1.0f, 1.0f);
-    }
-};
-
 struct cCamTriggerMan {
     void checkCollisions(cRider& rider); // of the race's own (camera/trigger)
 };
@@ -583,6 +569,7 @@ public:
 class cReplay {
 public:
     bool isPlayback() const { return false; }
+    bool isRecordingOrGamePlayback() const { return true; }  // a race is recorded in the game
     void reset() {}
     void startRace() {}
     cReplayCache* addCache() { return 0; }
@@ -705,6 +692,8 @@ public:
     class cFlagManager* getFlagManager() { return FlagManager; }
     class cOcclusionMan* OcclusionMan = 0; // the courses' vis curtains (main/occlude.h)
     class cOcclusionMan* getOcclusionMan() { return OcclusionMan; }
+    class cWorldLightMan* WorldLightMan = 0; // the lights on the course (visualfx/worldlightman.h)
+    class cWorldLightMan* getWorldLightMan() { return WorldLightMan; }
 };
 
 // Who rides (cBECharacterInterface and cBEStatInterface keep it in the game).
@@ -770,9 +759,7 @@ public:
     struct tWind {
         bool Known;
         float Speed, Rotation;
-    } Wind[PORT_MAX_RIDERS];
-    tARGB GroundColour[PORT_MAX_RIDERS];  // of the ground around them in its light, as it is sent back
-    float Temperature[PORT_MAX_RIDERS];   // of the air, degrees
+    } Wind[PORT_MAX_RIDERS]; // ONLINE: on a course that isn't the game's world (onlineUpdateWind)
     tRiderEffects Effects[PORT_MAX_RIDERS];
     int Difficulty;
     int Current; // whose turn it is in the step

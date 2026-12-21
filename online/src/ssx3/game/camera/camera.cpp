@@ -1,5 +1,6 @@
 // Copied from SSX 3 (the decomp's src/camera/camera.cpp).
 #include "common.h"
+#include "visualfx/renderstateman.h"
 #include "camera/race/fromfrontchasealgo.h"
 #include "camera/camera.h"
 #include "eamath.h"
@@ -317,6 +318,10 @@ void cCamera::updateCamMat()
         }
     }
 
+    // The view camera ids (eRSCamera0, eRSCamera1) follow the six player ids.
+    cRenderStateMan::update(static_cast<eRenderStateQueryId>(ViewIndex + eRSCamera0), Pose.P.x, Pose.P.y, -99999.0f);
+    Far = bracket(MinNear, Far, cRenderStateMan::DrawDistance(static_cast<eRenderStateQueryId>(ViewIndex + eRSCamera0)));
+    cRenderStateMan::setFarPlane(Far);
     View = bracket(0.0f, View, MaxView);
     Near = bracket(MinNear, Near, MaxFar);
     Far = bracket(MinNear, Far, MaxFar);

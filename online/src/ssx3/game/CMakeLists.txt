@@ -109,6 +109,12 @@ add_library(ssx_online_ssx3_game STATIC
   render/graphicsman.cpp
   render/bxps2tex.cpp
   render/screentint.cpp
+  worldpainter/quadtree.cpp
+  worldpainter/worldpainterlayer.cpp
+  worldpainter/worldpainterman.cpp
+  worldpainter/worldpainterquery.cpp
+  visualfx/renderstateman.cpp
+  visualfx/worldlightman.cpp
   visualfx/fxloader.cpp
   visualfx/visualeffectsman.cpp
   shape/cmn/locatshp.cpp

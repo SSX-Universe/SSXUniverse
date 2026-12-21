@@ -71,7 +71,7 @@ void Steer(Stage& stage, const Line& l) {
 }
 
 void Set(Stage& stage, const Line& l) {
-  stage.Enter();
+  stage.StreamIn(l.place * 0.01f);  // the course's world is streamed in around where the rider is, as in a race
   game::cPlayer& r = stage.Rider();
   game::tRiderBuild& build = stage.App().Build[0];
   build.Fixed = true, build.Speed = l.speed, build.Accel = l.acceleration, build.Braking = l.braking, build.Edging = l.edging, build.Scale = l.size;
@@ -88,11 +88,15 @@ void Set(Stage& stage, const Line& l) {
   if (l.motion == game::MS_Air) r.AirPredictor->startLaunchIntoAir(r.Orientation.P, r.Velocity, l.topSpeed);
   Steer(stage, l);
   r.updateSkeleton();
+  // What is around the rider, which the ground under them is looked for in (cRider::updateSplit1's overlap list).
+  r.updateBoundBox(0);
+  r.updateOverlapList();
 }
 
-// The part of a step in which the rider moves (cRider::updateSplit5 to 9).
+// The part of a step in which the rider moves (cRider::updateSplit5 to 9), and what it is moved over.
 void Move(Stage& stage) {
   game::cPlayer& r = stage.Rider();
+  if (stage.App().Game->AI->AITick % 3 == static_cast<unsigned>(r.AIIndex % 3)) r.updateOverlapList();  // as cRider::updateSplit1 refreshes it
   r.ResolveOffset = game::t4Vector::Zero;
   r.updateSplit5();
   r.updateSplit7();
@@ -145,6 +149,7 @@ void CheckCamera(const online::Ground& ground, const std::vector<Line>& ride, in
     if (cursor == ride.size() || ride[cursor].tick != tick) continue;
     const Line& l = ride[cursor];
     const bool wasInAir = r.MotionState == game::MS_Air, inAir = motion == game::MS_Air;
+    stage.StreamIn(l.place * 0.01f);
     Place(r, l);
     r.Lean.Set(l.lean), r.Crouch.Set(l.crouch), r.BoostWarp = l.boost;
     r.MotionState = static_cast<game::eMotionState>(motion);

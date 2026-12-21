@@ -9,6 +9,7 @@
 #include "eamath.h"
 #include "main/sectionman.h"
 #include "argb.h"
+#include "worldpainter/worldpainterlayer.h"
 
 namespace ssx::online::ssx3::game {
 

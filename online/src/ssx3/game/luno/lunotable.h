@@ -44,7 +44,6 @@ public:
     void constructTable(int size);
     void destroyTable();
     void emptyTable();
-    void writeToReplayFrame(cBxReplayFrame* frame, const char* scriptBase) const;
     const cLunoVar& get(const cLunoVar& index) const;
     void set(const cLunoVar& index, const cLunoVar& value);
     const cLunoVar& get(unsigned int index) const;
@@ -171,7 +170,6 @@ public:
         Type = kLunoVarFunc;
         return *this;
     }
-    void writeToReplayFrame(cBxReplayFrame* frame, const char* scriptBase) const;
     // Reads a saved value; a script function's chunk is saved as its offset from scriptBase.
 
     int isTrue() const

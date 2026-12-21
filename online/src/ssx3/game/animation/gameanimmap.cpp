@@ -6,6 +6,7 @@
 #include <string.h>
 #include "ai/rideranim.h"
 #include "animation/animdatabase.h"
+#include "worldpainter/worldpainterlayer.h"
 #include "outside.h"
 
 namespace ssx::online::ssx3::game {

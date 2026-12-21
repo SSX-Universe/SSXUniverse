@@ -70,6 +70,8 @@ public:
   Stage& operator=(const Stage&) = delete;
 
   void Enter() const;
+  // Streams the course's world in around `at` (metres), for a check that puts a rider anywhere on it.
+  void StreamIn(Vec3 at);
   void Step(std::span<const online::RideInput> inputs);
   // A rider whom another machine moves: where they are now, or null for nowhere.
   void Place(size_t rider, const online::RiderState* state);

@@ -4,7 +4,9 @@
 #include "render/dmautil.h"
 #include "world/worldinterface.h"
 #include "outside.h"
+#include "visualfx/worldlightman.h"
 #include "ai/rider.h"
+#include "worldpainter/worldpainterquery.h"
 
 namespace ssx::online::ssx3::game {
 

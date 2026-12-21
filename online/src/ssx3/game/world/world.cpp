@@ -6,8 +6,9 @@
 #include "world/wscriptcache.h"
 #include "wscript/wscriptman.h"
 #include "object/instancenode.h"
-#include "outside.h"
+#include "worldpainter/worldpainterman.h"
 #include "bx/bxstring.h"
+#include "outside.h"
 #include <string.h>
 #include "render/graphicsman.h"
 #include "intersect/tree.h"

@@ -10,6 +10,7 @@
 #include "util/surfprop.h"
 #include "visualfx/attachedemitterfx.h"
 #include "visualfx/dynamicsprayfx.h"
+#include "visualfx/renderstateman.h"
 #include "confman/cmrender.h"
 
 namespace ssx::online::ssx3::game {
@@ -791,7 +792,7 @@ void cDynamicSprayFX::update()
     if (LOD != mRiderLOD) {
         updateLOD();
     }
-    const tARGB& colour = SSXApp->GroundColour[getAIIndex()];
+    const tARGB& colour = cRenderStateMan::m_state[getAIIndex()].m_colour;
     SprayColour = t4Vector(colour.R, colour.G, colour.B, colour.A);
     SprayColour *= 2.0f;
     SprayColour.w = 1.0f;
@@ -998,7 +999,7 @@ void cDynamicSprayFX::updateBreathPuffs()
             BreathPeriod = (1.0f - BreathStrength) * 0.6f + 0.4f;
         }
     }
-    float temperature = SSXApp->Temperature[getAIIndex()];
+    float temperature = cRenderStateMan::Temperature(static_cast<eRenderStateQueryId>(getAIIndex()));
     float strength = (BreathStrength + 0.5f) * (1.0f - (temperature + 5.0f) * 0.04f);
     float alpha = clampf(strength, 0.0f, 2.0f);
     t4Vector colour(1.0f, 1.0f, 1.0f, alpha);

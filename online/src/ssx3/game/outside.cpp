@@ -53,10 +53,22 @@ float AIfrand(float lo, float hi)
     return lo + (hi - lo) * (value.f - 1.0f);
 }
 
-// visualfx/renderstateman.cpp and worldpainter/worldpainterquery.cpp, of which only the wind matters to riders.
-void cRenderStateMan::update(eRenderStateQueryId rider, float x, float y, float)
+// visualfx/renderstateman.cpp's wind, on a course that isn't the game's own world.
+namespace {
+cSSXApp::tWind& windOf(int rider)
 {
-    cSSXApp::tWind& wind = SSXApp->Wind[rider];
+    static cSSXApp::tWind none;
+    if (rider < 0 || rider >= PORT_MAX_RIDERS) {
+        none = {};
+        return none;
+    }
+    return SSXApp->Wind[rider];
+}
+} // namespace
+
+void onlineUpdateWind(int rider, float x, float y)
+{
+    cSSXApp::tWind& wind = windOf(rider);
     float speed = 0.0f, rotation = 0.0f, part = 1.0f;
     if (!onlineWind(x, y, speed, rotation, part)) {
         wind = {};
@@ -69,8 +81,8 @@ void cRenderStateMan::update(eRenderStateQueryId rider, float x, float y, float)
     wind.Speed += (speed - wind.Speed) * part;
     wind.Rotation += (rotation - wind.Rotation) * part;
 }
-float cRenderStateMan::PlayerWindIntensity(eRenderStateQueryId rider) { return SSXApp->Wind[rider].Speed; }
-float cRenderStateMan::WindRotation(eRenderStateQueryId rider) { return SSXApp->Wind[rider].Rotation; }
+float onlineWindSpeed(int rider) { return windOf(rider).Speed; }
+float onlineWindRotation(int rider) { return windOf(rider).Rotation; }
 
 // ---- be/
 

@@ -35,6 +35,7 @@
 #include "main/sectionman.h"
 #include "object/crowdman3d.h"
 #include "visualfx/avalanche.h"
+#include "visualfx/worldlightman.h"
 #include "render/screentint.h"
 #include "ai/dangerman.h"
 #include "object/floatrailnode.h"

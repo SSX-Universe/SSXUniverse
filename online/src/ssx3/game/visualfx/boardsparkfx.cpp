@@ -6,6 +6,7 @@
 #include "render/particle.h"
 #include "object/particlenode.h"
 #include "util/surfprop.h"
+#include "visualfx/renderstateman.h"
 #include "animation/animmodel.h"
 #include "confman/cmrender.h"
 
@@ -137,7 +138,7 @@ void cBoardSparkFX::update()
             colour = t4Vector(0.2156f, 0.18f, 0.137f, 1.0f);
             intensity = 0.1f;
         } else {
-            tARGB ground = SSXApp->GroundColour[getAIIndex()];
+            tARGB ground = cRenderStateMan::m_state[getAIIndex()].m_colour;
             colour = t4Vector(ground.R, ground.G, ground.B, ground.A);
             colour *= 2.0f;
             colour.w = 1.0f;

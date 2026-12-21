@@ -20,6 +20,7 @@
 #include "render/bxps2tex.h"
 #include "render/irradiance.h"
 #include "visualfx/visualeffectsman.h"
+#include "visualfx/renderstateman.h"
 #include "render/ps2graphicsman.h"
 #include "render/tube.h"
 #include "visualfx/avalanche.h"
@@ -178,18 +179,16 @@ void cGraphicsMan::FlushRenderer() {}
 int cGraphicsMan::GetTextureID(char*) { return -1; }
 void cGraphicsMan::DeformMeshMatrix(t4Matrix&) {}
 
-// TODO(weather): visualfx/worldlightman.cpp lights a model from the world painter's lighting where it stands; until that
-// is copied, every lit model has plain white light all round.
-cIrradiance* getInstanceLights(tInstanceRecord*)
-{
-    static cIrradiance white = [] {
-        cIrradiance lights;
-        lights.Clear();
-        lights.AddAmbient(t3Vector(1.0f, 1.0f, 1.0f));
-        return lights;
-    }();
-    return &white;
-}
+// visualfx/airstreamer.cpp: how much of the light where a rider is reaches them in a step.
+float kIrradianceBlend = 0.5f;
+// visualfx/cheatfx_init.cpp: the render states, and their colours (cfm_def's, which the saved settings keep).
+tRenderState cRenderStateMan::m_state[kNumRenderStateQueryIds];
+tWPNameField cRenderStateMan::m_customIrradiance;
+tARGB ColourScale = tARGB(1.0f, 0.55f, 0.535f, 0.55f);
+tARGB kDefaultGroundColour = tARGB(1.0f, 1.0f, 1.0f, 1.0f);
+tARGB kDefaultLightMapColour = tARGB(1.0f, 1.0f, 1.0f, 1.0f);
+// visualfx/renderstateman.cpp (.sdata): set up by init.
+bool cRenderStateMan::m_initialized = false;
 
 // TODO(drawing): the riders' matrices, board trails and falling snow are SSX Online's own for now.
 void cPS2GraphicsMan::InitCharMatrices(float) {}

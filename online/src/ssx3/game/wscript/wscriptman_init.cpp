@@ -2,6 +2,7 @@
 #include "common.h"
 #include "outside.h"
 #include "animation/animsequencer.h"
+#include "worldpainter/worldpainterquery.h"
 
 namespace ssx::online::ssx3::game {
 // A variadic stub (retail has its debug printing compiled out) that returns its format string.

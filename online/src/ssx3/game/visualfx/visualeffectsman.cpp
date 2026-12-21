@@ -6,6 +6,7 @@
 #include "render/graphicsman.h"
 #include "render/depthfog.h"
 #include "render/screentint.h"
+#include "visualfx/renderstateman.h"
 
 namespace ssx::online::ssx3::game {
 
@@ -68,6 +69,56 @@ cVisualEffectsMan::cVisualEffectsMan()
     gm->m_ScreenTintOffsetG[eRSCamera1] = 0.0f;
     gm->m_ScreenTintOffsetB[eRSCamera0] = 0.0f;
     gm->m_ScreenTintOffsetB[eRSCamera1] = 0.0f;
+}
+
+void cVisualEffectsMan::commonUpdate(eRenderStateQueryId id)
+{
+    cGraphicsMan* gm = GrMan;
+
+    if (!cDepthFog::m_OverrideWP) {
+        cDepthFog::m_Density = cRenderStateMan::FogDensity(id);
+        cDepthFog::m_Exponent = 1;
+        cDepthFog::m_NearPlane = cRenderStateMan::FogNear(id);
+        cDepthFog::m_FarPlane = cRenderStateMan::FogFar(id);
+        cDepthFog::m_Colour = cRenderStateMan::fogColour(id);
+    }
+
+    if (!cScreenTint::m_OverrideWP) {
+        cScreenTint::m_ColourR = cRenderStateMan::ScreenTintScaleR(id);
+        cScreenTint::m_ColourG = cRenderStateMan::ScreenTintScaleG(id);
+        cScreenTint::m_ColourB = cRenderStateMan::ScreenTintScaleB(id);
+        cScreenTint::m_FillR = cRenderStateMan::ScreenTintOffsetR(id);
+        cScreenTint::m_FillG = cRenderStateMan::ScreenTintOffsetG(id);
+        cScreenTint::m_FillB = cRenderStateMan::ScreenTintOffsetB(id);
+        cScreenTint::LightningChance() = cRenderStateMan::LightningChance(id);
+        cScreenTint::LightningEnable() = SSXApp->getGame()->getReplay()->isRecordingOrGamePlayback();
+    }
+
+    if (!cLightGlow::m_OverrideWP) {
+        cLightGlow::m_PS2MinIntensity = cRenderStateMan::LightGlowCutoff(id);
+        cLightGlow::m_PS2ModIntensity = cRenderStateMan::LightGlowCutoffScale(id);
+        cLightGlow::m_PS2CopyIntensity = cRenderStateMan::LightGlowCopyIntensity(id);
+        cLightGlow::m_PS2FrameSrcScale = cRenderStateMan::LightGlowSourceIntensity(id);
+        cLightGlow::m_PS2FrameDstScale = cRenderStateMan::LightGlowFrameIntensity(id);
+        cLightGlow::m_PS2IntensityTex2 = cRenderStateMan::LightGlowBlend2(id);
+        cLightGlow::m_PS2IntensityTex3 = cRenderStateMan::LightGlowBlend3(id);
+    }
+
+    gm->m_isInNIS[id] = cRenderStateMan::m_inNIS;
+    gm->m_SnowSparkleDensity[id] = cRenderStateMan::SnowSparkleDensity(id);
+    gm->m_DrawDistance[id] = cRenderStateMan::DrawDistance(id);
+    gm->m_FogDensity[id] = cRenderStateMan::FogDensity(id);
+    gm->m_FogColourR[id] = cRenderStateMan::FogColourR(id);
+    gm->m_FogColourG[id] = cRenderStateMan::FogColourG(id);
+    gm->m_FogColourB[id] = cRenderStateMan::FogColourB(id);
+    gm->m_FogNear[id] = cRenderStateMan::FogNear(id);
+    gm->m_FogFar[id] = cRenderStateMan::FogFar(id);
+    gm->m_ScreenTintScaleR[id] = cRenderStateMan::ScreenTintScaleR(id);
+    gm->m_ScreenTintScaleG[id] = cRenderStateMan::ScreenTintScaleG(id);
+    gm->m_ScreenTintScaleB[id] = cRenderStateMan::ScreenTintScaleB(id);
+    gm->m_ScreenTintOffsetR[id] = cRenderStateMan::ScreenTintOffsetR(id);
+    gm->m_ScreenTintOffsetG[id] = cRenderStateMan::ScreenTintOffsetG(id);
+    gm->m_ScreenTintOffsetB[id] = cRenderStateMan::ScreenTintOffsetB(id);
 }
 
 // .data/.sdata/.rodata at this point of the file in retail (the linked build takes it from the asm piece).
