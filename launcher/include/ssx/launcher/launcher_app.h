@@ -38,6 +38,13 @@ struct GameCheat {
   std::string category = {};  // heading it is listed under; cheats of one category come together
 };
 
+// What else a running game's menu has.
+struct GameMenuExtras {
+  std::vector<std::pair<std::string, std::string>> rows;  // the game's own (key, label), after Settings; pressing one resumes
+  std::string gameId;       // whose options Settings shows first; empty: the page it was last on
+  bool onSettings = false;  // starts on Settings rather than on Resume: the player asked for the game's options
+};
+
 struct AppResult {
   AppAction action = AppAction::None;
   int entryIndex = -1;
@@ -123,8 +130,10 @@ public:
   // the game's picture. Open it, then call UpdateGameMenu each frame until it returns Resume, Restart or Quit.
   // canRestart: what runs can be started over (an SSX Online race), which gives the menu a row for it.
   // cheats: the game's Cheats page (none: no Cheats row). Changes the player makes come back from TakeCheatChanges.
-  // `note` is under the name: whether what runs stands still.
-  void OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats = {}, bool canRestart = false, std::string note = "Paused");
+  // `note` is under the name: whether what runs stands still. A row of `extras` that was pressed comes back from
+  // TakeCheatChanges as well, with 1.
+  void OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats = {}, bool canRestart = false, std::string note = "Paused",
+                    GameMenuExtras extras = {});
   std::vector<std::pair<std::string, int>> TakeCheatChanges() { return std::move(cheatChanges_); }
   GameMenuAction UpdateGameMenu(ui::Context& ui, render::Canvas& canvas);
   // A whole screen that only says what is being waited for, in the look of the screen that started it.
@@ -194,6 +203,7 @@ private:
   ui::WidgetId dialogReturnFocus_ = ui::kNoWidget;  // where focus goes when a dialog closes
   std::string gameMenuName_;
   std::string gameMenuNote_;
+  GameMenuExtras gameMenuExtras_;
   bool gameMenuSettings_ = false;  // the settings screen, opened from the in-game menu
   bool gameMenuFocus_ = false;     // focus Resume on the next frame
   bool gameMenuRestart_ = false;  // it has a row to start over

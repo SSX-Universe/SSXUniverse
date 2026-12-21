@@ -241,6 +241,18 @@ bool frame_rate_unlimited()
            option_on("uncapped", false); // the option: test runs only (--game-option)
 }
 
+void open_menu()
+{
+    if (g_host && g_host->open_menu) {
+        g_host->open_menu(g_host->host);
+    }
+}
+
+float sound_volume(int kind)
+{
+    return g_host && g_host->sound_volume ? g_host->sound_volume(g_host->host, kind) : 1.0f;
+}
+
 float display_aspect()
 {
     float aspect = (g_host && g_host->display_aspect) ? g_host->display_aspect(g_host->host) : 0.0f;

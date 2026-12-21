@@ -760,6 +760,11 @@ int Run(Options opt) {
     if (onlineView) onlineView->SetVolumes(music, effects, master * static_cast<float>(a.voice) / 100.0f);
   };
   std::string runningGameId;  // the game in `game`
+  const auto setGameVolumes = [&] {
+    const launcher::AudioSettings& a = app.GetSettings().audio;
+    game->SetVolume(masterVolume());
+    game->SetSoundVolumes(static_cast<float>(a.music) / 100.0f, static_cast<float>(a.effects) / 100.0f, static_cast<float>(a.voice) / 100.0f);
+  };
   const auto startGame = [&](const std::string& gameId, int entryIndex) -> bool {
     const GameModuleInfo* info = FindGameModule(gameId);
     if (!info) {
@@ -788,12 +793,12 @@ int Run(Options opt) {
     game = std::make_unique<host::GameSession>(*gamePlayer);
     game->SetFrameRate(wantedRate());
     game->SetFrameRateUnlimited(unlimited());
+    setGameVolumes();
     if (!game->Start(launch)) {
       game.reset();
       return false;
     }
     runningGameId = gameId;
-    game->SetVolume(masterVolume());
     window->SetTextInput(false);
     gameEntry = entryIndex;
     return true;
@@ -909,11 +914,12 @@ int Run(Options opt) {
     applied = current;
   };
 
-  // The in-game menu (F1, or the controller's Guide button): the game paused under the launcher's own menu.
+  // The in-game menu (F1, or the controller's Guide button): the game paused under the launcher's own menu. A game opens
+  // it too, where its menus say Options (`forOptions`).
   bool menuOpen = false;
   int menuFrames = 0;     // frames shown with the menu open (scripted runs count them with the game's)
   u32 heldAtResume[4]{};  // buttons held as the menu closed, kept from the game until released
-  const auto setMenu = [&](bool open) {
+  const auto setMenu = [&](bool open, bool forOptions = false) {
     if ((!game && !onlineView) || open == menuOpen) return;
     menuOpen = open;
     window->SetTextInput(false);
@@ -930,14 +936,21 @@ int Run(Options opt) {
     if (open) {
       const auto& entries = app.Main().Entries();
       std::vector<launcher::GameCheat> cheats;
+      launcher::GameMenuExtras extras;
+      extras.onSettings = forOptions;
+      if (forOptions) extras.gameId = runningGameId;
       for (const host::GameSession::Cheat& c : game->Cheats()) {
+        if (c.menuRow) {
+          if (game->GetCheat(c.key) != 0) extras.rows.emplace_back(c.key, c.label);
+          continue;
+        }
         const int value = c.toggle || !c.choices.empty() ? game->GetCheat(c.key) : 0;
         cheats.push_back({c.key, c.label, c.note, c.toggle, c.toggle && value != 0, c.choices, value, c.category});
       }
       app.OpenGameMenu(gameEntry >= 0 && gameEntry < static_cast<int>(entries.size())
                            ? entries[static_cast<size_t>(gameEntry)].name
                            : std::string("Game"),
-                       std::move(cheats));
+                       std::move(cheats), false, "Paused", std::move(extras));
     } else {
       for (int p = 0; p < 4; ++p) {
         SsxPadState state;
@@ -1036,7 +1049,9 @@ int Run(Options opt) {
         }
         pads.OnEvent(e);
       }
+      const bool optionsAsked = game->TakeMenuRequest();
       if (toggleMenu) setMenu(!menuOpen);
+      else if (optionsAsked) setMenu(true, true);
       pads.Update(dt);
       for (int p = 0; p < 4; ++p) {
         SsxPadState state;
@@ -1102,7 +1117,7 @@ int Run(Options opt) {
       if (picture.h > 0.0f) game->SetDisplayAspect(picture.w / picture.h);
       game->SetFrameRate(wantedRate());
       game->SetFrameRateUnlimited(unlimited());
-      game->SetVolume(masterVolume());
+      setGameVolumes();
       ui::Cue cue = ui::Cue::None;
       bool overlay = fps.shown || opt.label;
       launcher::GameMenuAction menuAction = launcher::GameMenuAction::None;

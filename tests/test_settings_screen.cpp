@@ -1240,6 +1240,30 @@ SSX_TEST(GameMenuCheatChoicesStepAndLongListsScroll) {
   CHECK(changes[0].first == "t29" && changes[0].second == 1);
 }
 
+SSX_TEST(GameMenuHasTheGamesOwnRowsAndStartsOnSettingsForItsOptions) {
+  AppHarness h;
+  const std::string game = h.app->Main().Entries().front().id;
+  GameMenuExtras extras;
+  extras.rows.emplace_back("save", "Save");
+  extras.rows.emplace_back("load", "Load");
+  extras.gameId = game;
+  extras.onSettings = true;
+  h.app->OpenGameMenu("Test Game", {{"freeze", "Freeze", "", true, false}}, false, "Paused", extras);
+  h.MenuPress(false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("game_menu", 1));  // Settings
+  h.MenuPress(false, false, true);
+  CHECK(h.app->InGameMenuSettings());
+  CHECK(h.app->SettingsUi().Page() == SettingsPage::Games);
+  h.MenuPress(false, false, false);
+  h.MenuPress(false, false, false, true);
+  h.MenuPress(false, false, false);
+  h.MenuPress(false, true, false);
+  h.MenuPress(false, true, false);
+  CHECK(h.MenuPress(false, false, true) == GameMenuAction::Resume);
+  const auto changes = h.app->TakeCheatChanges();
+  CHECK(changes.size() == 1 && changes[0].first == "load" && changes[0].second == 1);
+}
+
 SSX_TEST(GameMenuWithoutCheatsHasNoCheatsRow) {
   AppHarness h;
   h.app->OpenGameMenu("Test Game");

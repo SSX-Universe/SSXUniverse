@@ -50,6 +50,8 @@ struct GameSession::Impl {
   std::atomic<float> displayAspect{4.0f / 3.0f};  // set by the main thread, read by the game's
   std::atomic<int> frameRate{60};                 // the same
   std::atomic<bool> unlimited{false};             // the same
+  std::atomic<float> soundVolumes[3]{1.0f, 1.0f, 1.0f};  // the same, by SsxSoundKind
+  std::atomic<bool> menuRequest{false};           // set by the game's thread, taken by the main one
 
   static Impl& From(void* host) { return *static_cast<Impl*>(host); }
 
@@ -99,6 +101,12 @@ struct GameSession::Impl {
   static int FrameRate(void* host) { return static_cast<Impl*>(host)->frameRate.load(std::memory_order_relaxed); }
 
   static int FrameRateUnlimited(void* host) { return From(host).unlimited.load(std::memory_order_relaxed) ? 1 : 0; }
+
+  static void OpenMenu(void* host) { From(host).menuRequest = true; }
+
+  static float SoundVolume(void* host, int kind) {
+    return kind < 0 || kind >= 3 ? 1.0f : From(host).soundVolumes[kind].load(std::memory_order_relaxed);
+  }
 
   static float DisplayAspect(void* host) {
     return static_cast<Impl*>(host)->displayAspect.load(std::memory_order_relaxed);
@@ -166,6 +174,8 @@ bool GameSession::Start(const GameLaunch& launch) {
   api.display_aspect = &Impl::DisplayAspect;
   api.frame_rate = &Impl::FrameRate;
   api.frame_rate_unlimited = &Impl::FrameRateUnlimited;
+  api.open_menu = &Impl::OpenMenu;
+  api.sound_volume = &Impl::SoundVolume;
 
   log::Info("Starting {} ({})", s.module->game_id ? s.module->game_id : "game", launch.modulePath);
   s.thread = std::thread([&s] {
@@ -263,7 +273,7 @@ std::vector<GameSession::Cheat> GameSession::Cheats() const {
   for (uint32_t i = 0; i < m->cheat_count; ++i) {
     const SsxCheat& c = m->cheats[i];
     if (!c.key || !c.label) continue;
-    Cheat cheat{c.key, c.label, c.note ? c.note : "", c.kind == SSX_CHEAT_TOGGLE, {}};
+    Cheat cheat{c.key, c.label, c.note ? c.note : "", c.kind == SSX_CHEAT_TOGGLE, c.kind == SSX_CHEAT_MENU_ROW, {}, {}};
     if (c.kind == SSX_CHEAT_CHOICE) {
       for (const char* const* choice = c.choices; choice && *choice; ++choice) cheat.choices.push_back(*choice);
       if (cheat.choices.empty()) continue;
@@ -299,6 +309,14 @@ bool GameSession::Paused() const {
   std::lock_guard<std::mutex> guard(impl_->audioLock);
   return impl_->paused;
 }
+
+void GameSession::SetSoundVolumes(float music, float effects, float voice) {
+  impl_->soundVolumes[SSX_SOUND_MUSIC].store(music, std::memory_order_relaxed);
+  impl_->soundVolumes[SSX_SOUND_EFFECTS].store(effects, std::memory_order_relaxed);
+  impl_->soundVolumes[SSX_SOUND_VOICE].store(voice, std::memory_order_relaxed);
+}
+
+bool GameSession::TakeMenuRequest() { return impl_->menuRequest.exchange(false); }
 
 void GameSession::SetVolume(float volume) {
   std::lock_guard<std::mutex> guard(impl_->audioLock);

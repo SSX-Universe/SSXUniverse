@@ -3,6 +3,7 @@
 #include "ssx/games/common/ea_refpack.h"
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <map>
 #include <span>
@@ -171,6 +172,7 @@ public:
           const u32 n = r_.U32(packet + 8);
           for (u32 c = 0; c < n && r_.ok; ++c) {
             channels.emplace_back(r_.I16(packet + 12 + size_t{c} * 4), r_.I16(packet + 14 + size_t{c} * 4));
+            if (channels.back().first == 1) heights_.emplace_back(r_.U32(packet + 4), packet + 14 + size_t{c} * 4);
           }
           if (it != byName.end()) Place(channels, elements_[static_cast<size_t>(it->second)]);
         } else if (tag == kPacketAnim) {
@@ -219,25 +221,51 @@ public:
     return count;
   }
 
-  // Takes Online, whose servers are gone, off the main menu: out of the menu's list, so that nothing can select it, and
-  // out of sight. The element stays, as the game's code looks it up.
-  void HideOnline(std::vector<u8>& data) const {
-    const u32 online = LuiHash("5online");
-    if (r_.U32(0) != LuiHash("07main_men")) return;
+  // Takes entries off the menus. Online, whose servers are gone, off the main menu; and off the Options screen the
+  // options, which are in the launcher (port/game/options_native.cpp), so that saving, loading, cheat codes and the
+  // credits are left, moved up into the space.
+  void HideEntries(std::vector<u8>& data) const {
+    if (r_.U32(0) == LuiHash("07main_men")) {
+      Hide(data, std::array{LuiHash("5online")});
+    } else if (r_.U32(0) == LuiHash("18options")) {
+      const std::array gone = {LuiHash("1"), LuiHash("2"), LuiHash("3"), LuiHash("4")};  // game, sound, controller, HUD
+      // Only from where the disc has them: doing it again moves nothing.
+      const auto shown = [&](const Element& e) { return e.name == gone[0] && (r_.U32(e.at + 8) & kVisible) != 0; };
+      if (std::none_of(elements_.begin(), elements_.end(), shown)) return;
+      Hide(data, gone);
+      constexpr int kRow = 20;  // from one entry to the next
+      for (const u32 name : {LuiHash("Menu"), LuiHash("hl")}) MoveY(data, name, -kRow * static_cast<int>(gone.size()));
+    }
+  }
+
+private:
+  // Out of the menus' lists, so that nothing can select them, and out of sight. The elements stay, as the game's code
+  // looks them up.
+  void Hide(std::vector<u8>& data, std::span<const u32> names) const {
+    const auto hidden = [&](u32 name) { return std::find(names.begin(), names.end(), name) != names.end(); };
     for (const Element& e : elements_) {
-      if (e.name == online) Put32(data, e.at + 8, r_.U32(e.at + 8) & ~kVisible);
+      if (hidden(e.name)) Put32(data, e.at + 8, r_.U32(e.at + 8) & ~kVisible);
       if (e.tag != kMenu) continue;
       const u8 count = r_.U8(e.at + 0x20);
       u8 kept = 0;
       for (u8 c = 0; c < count; ++c) {
         const u32 child = r_.U32(e.at + 0x24 + size_t{c} * 4);
-        if (child != online) Put32(data, e.at + 0x24 + size_t{kept++} * 4, child);
+        if (!hidden(child)) Put32(data, e.at + 0x24 + size_t{kept++} * 4, child);
       }
       data[e.at + 0x20] = kept;
     }
   }
 
-private:
+  // Moves an element everywhere the screen puts it.
+  void MoveY(std::vector<u8>& data, u32 name, int by) const {
+    for (const auto& [element, at] : heights_) {
+      if (element != name) continue;
+      const int y = r_.I16(at) + by;
+      data[at] = static_cast<u8>(y);
+      data[at + 1] = static_cast<u8>(y >> 8);
+    }
+  }
+
   // Others only fade or change colour.
   static bool MovesX(const Channels& channels) {
     return std::any_of(channels.begin(), channels.end(), [](const auto& c) { return c.first == 0; });
@@ -373,6 +401,7 @@ private:
 
   Reader r_;
   std::vector<Element> elements_;
+  std::vector<std::pair<u32, size_t>> heights_;  // every y that the keyframes set: whose, and where in the data
 };
 
 // tUIHeaderBlock: "IYF\0", a version, then the offsets of the animations, screens, textures and fonts. The screens'
@@ -415,7 +444,7 @@ int Anchor(const std::vector<u8>& in, std::vector<u8>& out) {
     if (!screen.Valid()) return -1;
     screen.Anchor(frontEnd);
     anchors += screen.Write(changed);
-    screen.HideOnline(changed);
+    screen.HideEntries(changed);
     Put32(out, size_t{block} + 8 + size_t{s.entry} * 8, static_cast<u32>(out.size() - block));
     const std::vector<u8> packed = common::RefPackCompress(changed);
     out.insert(out.end(), packed.begin(), packed.end());

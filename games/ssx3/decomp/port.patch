@@ -6056,10 +6056,18 @@ index 1a99744..2d968af 100644
          newRace.playerID[i] = i;
          newRace.riderID[i] = i;
 diff --git a/src/be/beintplayer.cpp b/src/be/beintplayer.cpp
-index dd5a01d..d3db709 100644
+index dd5a01d..524e5a5 100644
 --- a/src/be/beintplayer.cpp
 +++ b/src/be/beintplayer.cpp
-@@ -32,7 +32,7 @@ cBENewPlayerInterface* cBENewPlayerInterface::getThis()
+@@ -1,4 +1,7 @@
+ #include "common.h"
++#ifdef SSX3_PORT
++#include "ps2/options.h"
++#endif
+ #include "bx/memman.h"
+ #include "util/bxustr.h"
+ #include "bx/hashname.h"
+@@ -32,7 +35,7 @@ cBENewPlayerInterface* cBENewPlayerInterface::getThis()
  void cBENewPlayerInterface::submit()
  {
      if (instance->bIsActive) {
@@ -6068,7 +6076,7 @@ index dd5a01d..d3db709 100644
      } else {
          ingameSubmit();
      }
-@@ -41,7 +41,7 @@ void cBENewPlayerInterface::submit()
+@@ -41,7 +44,7 @@ void cBENewPlayerInterface::submit()
  // Copies the edited players' names and rumble settings into the library's players.
  void cBENewPlayerInterface::ingameSubmit()
  {
@@ -6077,7 +6085,7 @@ index dd5a01d..d3db709 100644
          cBELibrary::playerDB[i].iUseDualShock = tempPlayers[i].iUseDualShock;
          strncpy(cBELibrary::playerDB[i].strUserName, tempPlayers[i].strUserName, 12);
      }
-@@ -50,13 +50,13 @@ void cBENewPlayerInterface::ingameSubmit()
+@@ -50,13 +53,13 @@ void cBENewPlayerInterface::ingameSubmit()
  // Reloads the working copy of the players from the library.
  void cBENewPlayerInterface::discard()
  {
@@ -6093,7 +6101,7 @@ index dd5a01d..d3db709 100644
          cBELibrary::playerDB[i].cControlMap = 0;
          cBELibrary::playerDB[i].iUseDualShock = 1;
      }
-@@ -344,7 +344,7 @@ void cBENewPlayerInterface::setLastHub(int rider, eBELocationID hub)
+@@ -344,7 +347,7 @@ void cBENewPlayerInterface::setLastHub(int rider, eBELocationID hub)
  int cBENewPlayerInterface::getHumanRider(bool second)
  {
      int found = 0;
@@ -6102,6 +6110,18 @@ index dd5a01d..d3db709 100644
      {
          if (tempPlayers[getPlayerID(rider)].iControllerID >= 0)
          {
+@@ -526,7 +529,11 @@ void cBENewPlayerInterface::setHelpDone(int rider, bool value)
+ 
+ int cBENewPlayerInterface::getControllerMapping(int rider) const
+ {
++#ifdef SSX3_PORT
++    return port_controls(getPlayerID(rider), tempPlayers[getPlayerID(rider)].cControlMap); // PORT: the launcher's setting
++#else
+     return tempPlayers[getPlayerID(rider)].cControlMap;
++#endif
+ }
+ 
+ void cBENewPlayerInterface::setControllerMapping(int rider, int controlMap)
 diff --git a/src/be/beintreward.cpp b/src/be/beintreward.cpp
 index a623220..7742406 100644
 --- a/src/be/beintreward.cpp
@@ -9356,10 +9376,18 @@ index 5a001a8..0eed96b 100644
  
  inline bool cFEPopupScreenPos::onLoseTransition()
 diff --git a/src/fe/fereal.cpp b/src/fe/fereal.cpp
-index 2280a81..5c58f94 100644
+index 2280a81..f420e6d 100644
 --- a/src/fe/fereal.cpp
 +++ b/src/fe/fereal.cpp
-@@ -80,7 +80,7 @@ const char* kIntroMovieFilenames[4] = { D_004612B8, D_004612D0, D_004612E8, D_00
+@@ -1,4 +1,7 @@
+ #include "common.h"
++#ifdef SSX3_PORT
++#include "ps2/options.h"
++#endif
+ #include <string.h>
+ #include "main/loadscreens.h"
+ #include "fe/ovstatemap.h"
+@@ -80,7 +83,7 @@ const char* kIntroMovieFilenames[4] = { D_004612B8, D_004612D0, D_004612E8, D_00
  // This unit's small data, in retail order (see docs/unnamed_symbols.md). D_00460B68 is the front end's character
  // animation list file ("|data/char/fe.afl"); D_004A1408 is the empty string in fe/festatecharsetup's small data.
  extern const char D_00460B68[];
@@ -9368,6 +9396,16 @@ index 2280a81..5c58f94 100644
  bool gResetProfilesOnGainFocus = false;
  const char* kFEAnimListFiles[1] = { D_00460B68 };
  int cRealFE::mStartState = 0;
+@@ -859,6 +862,9 @@ void cRealFE::update()
+     } else {
+         if (!SSXApp->isLoading()) {
+             mpUIEngine->update();
++#ifdef SSX3_PORT
++            port_front_end_updated(mpUIEngine); // PORT: what the launcher's menu asked for
++#endif
+         } else {
+             IsEnding = 1;
+         }
 diff --git a/src/fe/ferider.cpp b/src/fe/ferider.cpp
 index 0bf9b7c..3aefe42 100644
 --- a/src/fe/ferider.cpp
@@ -9579,10 +9617,17 @@ index c9cd753..1f48254 100644
  
  // The character equipment screen (the July 17 prototype's class name, vtable _vt$17cFEStateCharEquip; the
 diff --git a/src/fe/festatecharsetup.cpp b/src/fe/festatecharsetup.cpp
-index 94d0a60..605265d 100644
+index 94d0a60..5b1e92b 100644
 --- a/src/fe/festatecharsetup.cpp
 +++ b/src/fe/festatecharsetup.cpp
-@@ -43,7 +43,8 @@ extern cUISoundInterface gUISoundNull; // the silent default sound interface
+@@ -1,3 +1,6 @@
++#ifdef SSX3_PORT
++#include "ps2/options.h"
++#endif
+ #include "common.h"
+ #include "fe/festatecharsetup.h"
+ #include "fe/festatecharselect.h"
+@@ -43,7 +46,8 @@ extern cUISoundInterface gUISoundNull; // the silent default sound interface
  
  // The character at each place in the names menu (see docs/unnamed_symbols.md).
  extern char kCharSelectOrder[10];
@@ -9592,6 +9637,50 @@ index 94d0a60..605265d 100644
  char D_004A13A8[] = "0pb";
  char D_004A13B0[] = "%.1f";
  char D_004A13B8[] = "overall";
+@@ -162,11 +166,15 @@ void cFEStateCharSelect::onWidgetEvent(cUIThing* widget, unsigned int event)
+             static_cast<cBENewPlayerInterface*>(cBE::getBE()->getInterface(kInt_Newplayer));
+         players->setPlayerCtrlID(mUserNum, mCurrentCtrl);
+         players->submit();
++#ifdef SSX3_PORT
++        port_open_options(); // PORT: the options are in the launcher
++#else
+         cFEStateOptions* options = new ("FEOptions", 0x100, 0) cFEStateOptions(getEngine(), true);
+         options->setMode(cUIState::kPENDINGNEXT);
+         getEngine()->getStateStack()->pushSpecial(options, false, false);
+         SSXApp->m_pAptFE->mRiders.getHuman(mUserNum)->setVisible(false);
+         mbDraw3D = false;
++#endif
+         break;
+     }
+     case cUIState::kONMISC: {
+@@ -530,9 +538,13 @@ void cFEStateCharSetup::onWidgetEvent(cUIThing* widget, unsigned int event)
+         break;
+     }
+     case cUIState::kONOPTION: {
++#ifdef SSX3_PORT
++        port_open_options(); // PORT: the options are in the launcher
++#else
+         cFEStateOptions* options = new ("FEOptions", 0x100, 0) cFEStateOptions(getEngine(), true);
+         options->setMode(cUIState::kPENDINGNEXT);
+         getEngine()->getStateStack()->pushSpecial(options, false, false);
++#endif
+         break;
+     }
+     }
+@@ -773,9 +785,13 @@ void cFEStateRiderDetail::onWidgetEvent(cUIThing* widget, unsigned int event)
+         break;
+     }
+     case cUIState::kONOPTION: {
++#ifdef SSX3_PORT
++        port_open_options(); // PORT: the options are in the launcher
++#else
+         cFEStateOptions* options = new ("FEOptions", 0x100, 0) cFEStateOptions(getEngine(), true);
+         options->setMode(cUIState::kPENDINGNEXT);
+         getEngine()->getStateStack()->pushSpecial(options, false, false);
++#endif
+         break;
+     }
+     }
 diff --git a/src/fe/festateeventselect.cpp b/src/fe/festateeventselect.cpp
 index c0e7d17..bf3e81a 100644
 --- a/src/fe/festateeventselect.cpp
@@ -9607,10 +9696,17 @@ index c0e7d17..bf3e81a 100644
  
  cFEStateEventSelect::cFEStateEventSelect(cUIEngine* engine, char flag) : cFEState(engine)
 diff --git a/src/fe/festatemainmenu.cpp b/src/fe/festatemainmenu.cpp
-index 56c8018..388441a 100644
+index 56c8018..8de1e55 100644
 --- a/src/fe/festatemainmenu.cpp
 +++ b/src/fe/festatemainmenu.cpp
-@@ -26,7 +26,8 @@
+@@ -1,3 +1,6 @@
++#ifdef SSX3_PORT
++#include "ps2/options.h"
++#endif
+ #include "common.h"
+ #include "fe/festatemainmenu.h"
+ #include "fe/ovstatepause.h"
+@@ -26,7 +29,8 @@
  #include "sound/audiointerface.h"
  #include "realmem.h"
  
@@ -9620,6 +9716,20 @@ index 56c8018..388441a 100644
  char D_004A17D8[] = "5online";
  char D_004A17E0[] = "hl";
  char D_004A17E8[] = "4online";
+@@ -212,9 +216,13 @@ void cFEStateMainMenu::onWidgetEvent(cUIThing* widget, unsigned int event)
+         break;
+     }
+     case 7: {
++#ifdef SSX3_PORT
++        port_open_options(); // PORT: the options are in the launcher
++#else
+         cFEStateOptions* options = new ("FEOptions", 0x100, 0) cFEStateOptions(getEngine(), true);
+         options->setMode(cUIState::kPENDINGNEXT);
+         getEngine()->getStateStack()->pushSpecial(options, false, false);
++#endif
+         break;
+     }
+     case 8:
 diff --git a/src/fe/festatememcard.cpp b/src/fe/festatememcard.cpp
 index cdae11d..a430bde 100644
 --- a/src/fe/festatememcard.cpp
@@ -10404,10 +10514,17 @@ index 9d6e108..fe42e38 100644
  char D_004A1618[] = "QNAText";
  char D_004A1620[] = "moby";
 diff --git a/src/fe/festateruleselect.cpp b/src/fe/festateruleselect.cpp
-index eea53d5..dd6ca0a 100644
+index eea53d5..f8a35d2 100644
 --- a/src/fe/festateruleselect.cpp
 +++ b/src/fe/festateruleselect.cpp
-@@ -34,7 +34,8 @@
+@@ -1,3 +1,6 @@
++#ifdef SSX3_PORT
++#include "ps2/options.h"
++#endif
+ #include "common.h"
+ #include "fe/fecustom.h"
+ #include "fe/festateruleselect.h"
+@@ -34,7 +37,8 @@
  signed char kBigAirRuleRows[8] = { 0, 3, 4, 5, 7, 8, 11, 14 };
  signed char kSuperpipeRuleRows[8] = { 0, 3, 4, 5, 7, 8, 11, 14 };
  signed char kRivalPointsRuleRows[8] = { 0, 3, 4, 5, 7, 8, 11, 14 };
@@ -10417,7 +10534,7 @@ index eea53d5..dd6ca0a 100644
  char D_004A16A8[] = "0b";
  char D_004A16B0[] = "0t";
  char D_004A16B8[] = "90%";
-@@ -54,7 +55,8 @@ signed char kBigAirBraggingOptions[8] = { 1, 2, 3, 4, 5, 6, 7, 0 };
+@@ -54,7 +58,8 @@ signed char kBigAirBraggingOptions[8] = { 1, 2, 3, 4, 5, 6, 7, 0 };
  signed char kSuperpipeBraggingOptions[8] = { 1, 2, 3, 4, 5, 6, 7, 0 };
  signed char kRivalTimeBraggingOptions[8] = { 1, 2, 3, 4, 5, 0, 0, 0 };
  signed char kRivalPointsBraggingOptions[8] = { 1, 2, 3, 4, 5, 6, 7, 0 };
@@ -10427,7 +10544,7 @@ index eea53d5..dd6ca0a 100644
  char D_004A1740[] = "w11";
  char D_004A1748[] = "w21";
  char D_004A1750[] = "box1";
-@@ -156,9 +158,9 @@ void cFEStateRuleSelect::setupMenu(signed char first)
+@@ -156,9 +161,9 @@ void cFEStateRuleSelect::setupMenu(signed char first)
                  listBox->addEntryByAsciiString("5s", reinterpret_cast<void*>(5));
                  listBox->addEntryByAsciiString("3s", reinterpret_cast<void*>(3));
                  listBox->addEntryByStringID(GetHashValue32("kT_CMNOff"), reinterpret_cast<void*>(0));
@@ -10440,7 +10557,7 @@ index eea53d5..dd6ca0a 100644
                  break;
              case 5:
                  listBox->addEntryByAsciiString("0", reinterpret_cast<void*>(0));
-@@ -176,7 +178,7 @@ void cFEStateRuleSelect::setupMenu(signed char first)
+@@ -176,7 +181,7 @@ void cFEStateRuleSelect::setupMenu(signed char first)
              }
              if (rule != 0) {
                  unsigned char selected;
@@ -10449,7 +10566,7 @@ index eea53d5..dd6ca0a 100644
                  listBox->setCurrentEntryByIndex(selected);
              } else {
                  listBox->setVisible(false);
-@@ -316,7 +318,7 @@ void cFEStateRuleSelect::onWidgetEvent(cUIThing* widget, unsigned int event)
+@@ -316,14 +321,18 @@ void cFEStateRuleSelect::onWidgetEvent(cUIThing* widget, unsigned int event)
          case cUIState::kONCHANGE: {
              cUIListBox* listBox = static_cast<cUIListBox*>(widget);
              int rule = listBox->getMiscData();
@@ -10458,7 +10575,18 @@ index eea53d5..dd6ca0a 100644
              checkConflictForMenu(listBox);
              break;
          }
-@@ -548,9 +550,11 @@ void cBraggingRightsMenu::setConfirmed(bool confirmed)
+         case cUIState::kONOPTION: {
++#ifdef SSX3_PORT
++            port_open_options(); // PORT: the options are in the launcher
++#else
+             cFEStateOptions* options = new ("FEOptions", 0x100, 0) cFEStateOptions(getEngine(), true);
+             options->setMode(cUIState::kPENDINGNEXT);
+             getEngine()->getStateStack()->pushSpecial(options, false, false);
++#endif
+             break;
+         }
+         }
+@@ -548,9 +557,11 @@ void cBraggingRightsMenu::setConfirmed(bool confirmed)
  }
  
  // No source name. Only a named return value from an inline reproduces how retail builds each colour in the call.
@@ -10471,7 +10599,7 @@ index eea53d5..dd6ca0a 100644
  }
  
  void cBraggingRightsMenu::setMenuItemColor()
-@@ -743,7 +747,7 @@ void cFEStateBraggingRights::onCreateScreen()
+@@ -743,7 +754,7 @@ void cFEStateBraggingRights::onCreateScreen()
              case 6:
                  listBox->addEntryByStringID(GetHashValue32("kT_CMNNo"), reinterpret_cast<void*>(0));
                  listBox->addEntryByStringID(GetHashValue32("kT_CMNYes"), reinterpret_cast<void*>(1));
@@ -10480,7 +10608,7 @@ index eea53d5..dd6ca0a 100644
                  listBox->setCurrentEntryByIndex(index);
                  break;
              case 0:
-@@ -752,7 +756,7 @@ void cFEStateBraggingRights::onCreateScreen()
+@@ -752,7 +763,7 @@ void cFEStateBraggingRights::onCreateScreen()
                  listBox->addEntryByAsciiString("10s", reinterpret_cast<void*>(10));
                  listBox->addEntryByAsciiString("15s", reinterpret_cast<void*>(15));
                  listBox->addEntryByAsciiString("20s", reinterpret_cast<void*>(20));
@@ -10489,7 +10617,7 @@ index eea53d5..dd6ca0a 100644
                  listBox->setCurrentEntryByIndex(index);
                  break;
              case 7:
-@@ -761,7 +765,7 @@ void cFEStateBraggingRights::onCreateScreen()
+@@ -761,7 +772,7 @@ void cFEStateBraggingRights::onCreateScreen()
                  listBox->addEntryByAsciiString("5000", reinterpret_cast<void*>(5000));
                  listBox->addEntryByAsciiString("10000", reinterpret_cast<void*>(10000));
                  listBox->addEntryByAsciiString("15000", reinterpret_cast<void*>(15000));
@@ -10498,7 +10626,7 @@ index eea53d5..dd6ca0a 100644
                  listBox->setCurrentEntryByIndex(index);
                  break;
              }
-@@ -999,13 +1003,13 @@ void cFEStateBraggingRights::onWidgetEvent(cUIThing* widget, unsigned int event)
+@@ -999,13 +1010,13 @@ void cFEStateBraggingRights::onWidgetEvent(cUIThing* widget, unsigned int event)
          if (online) {
              cSetupMan* setup = cSetupMan::mSetupMan;
              int row = mMenuCtrl[0].findListBoxP(listBox);
@@ -10514,7 +10642,7 @@ index eea53d5..dd6ca0a 100644
              }
          }
          break;
-@@ -1187,7 +1191,7 @@ int cFEStateBraggingRights::onNetEvent(int event, void* data)
+@@ -1187,7 +1198,7 @@ int cFEStateBraggingRights::onNetEvent(int event, void* data)
              int option = mpGameEventMapping[row];
              if (option != -1) {
                  int player = message->mPlayer;
@@ -11028,10 +11156,18 @@ index 050a382..4820ac6 100644
  char D_004A2410[] = "points";
  char D_004A2418[] = "ngca";
 diff --git a/src/fe/ovstatepause.cpp b/src/fe/ovstatepause.cpp
-index fb3bf5d..cb74865 100644
+index fb3bf5d..dd364bc 100644
 --- a/src/fe/ovstatepause.cpp
 +++ b/src/fe/ovstatepause.cpp
-@@ -40,7 +40,8 @@
+@@ -1,4 +1,7 @@
+ #include "common.h"
++#ifdef SSX3_PORT
++#include "ps2/options.h"
++#endif
+ #include "ai/ai.h"
+ #include "argb.h"
+ #include <stdio.h>
+@@ -40,7 +43,8 @@
  #include <string.h>
  
  unsigned char cOVTemplate_PauseMenu::mSelectedMenuIndex = 0;
@@ -11041,7 +11177,42 @@ index fb3bf5d..cb74865 100644
  char D_004A2470[] = "Menu";
  char D_004A2478[] = "NewMail";
  char D_004A2480[] = "help0";
-@@ -529,7 +530,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+@@ -256,6 +260,20 @@ void cOVTemplate_PauseMenu::onUpdate()
+         }
+     }
+     cOVState::onUpdate();
++#ifdef SSX3_PORT
++    // PORT: saving in a freeride, which was on the options screen, from the launcher's menu.
++    if (!mScreenExiting
++        && static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace))->getGameMode() == kGAMEMODE_FREERIDE
++        && port_save_chosen()) {
++        UnknownC0->playFrame(UnknownC0->getFrameByLabel(GetHashValue32("trans_out")), cUIThread::kTHREAD_NORMAL);
++        mScreenExiting = true;
++        cOVState_PROFILE* profile = new ("Save Profile", 0x100, 0)
++            cOVState_PROFILE(getEngine(), mCurrentCtrl, static_cast<tOVStateEnum>(0x2A));
++        profile->setMode(cUIState::kPENDINGNEXT);
++        SSXApp->getGame()->getUI()->mStateStack.pushSpecial(profile, false, false);
++        return;
++    }
++#endif
+     if (cGameComm::mGameComm != 0 && cGameComm::mGameComm->isPauseTimeout()) {
+         cGameComm::mGameComm->sendPauseCmd(false);
+         cGameComm::mGameComm->stopPauseTimeout();
+@@ -312,6 +330,13 @@ void cOVTemplate_PauseMenu::onWidgetEvent(cUIThing* widget, unsigned int event)
+         }
+         sound->playSound(6);
+         cOVTemplate_PauseMenu::mSelectedMenuIndex = menu->getSelectedIndex();
++#ifdef SSX3_PORT
++        if (widget->mMiscData == 3) { // PORT: the options are in the launcher, whose menu opens over this one
++            port_open_options();
++            port_options_opened();
++            break;
++        }
++#endif
+         int frame = UnknownC0->getFrameByLabel(GetHashValue32("trans_out"));
+         UnknownC0->playFrame(frame, cUIThread::kTHREAD_NORMAL);
+         mScreenExiting = true;
+@@ -529,7 +554,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
          listBox->addEntryByStringID(GetHashValue32("kT_CMNHUDFull"), reinterpret_cast<void*>(0));
          listBox->addEntryByStringID(GetHashValue32("kT_CMNHUDMinimal"), reinterpret_cast<void*>(1));
          listBox->addEntryByStringID(GetHashValue32("kT_CMNHUDNone"), reinterpret_cast<void*>(2));
@@ -11050,7 +11221,7 @@ index fb3bf5d..cb74865 100644
              listBox->setCurrentEntryByIndex(index);
          }
      }
-@@ -539,7 +540,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+@@ -539,7 +564,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
          listBox->addEntryByStringID(GetHashValue32("kT_OVRCMNMid"), reinterpret_cast<void*>(0x3D));
          listBox->addEntryByStringID(GetHashValue32("kT_OVRCMNFar"), reinterpret_cast<void*>(0x3E));
          if (listBox->getEntryByData(
@@ -11059,7 +11230,7 @@ index fb3bf5d..cb74865 100644
                  &index)) {
              listBox->setCurrentEntryByIndex(index);
          }
-@@ -560,7 +561,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+@@ -560,7 +585,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
          listBox->addEntryByStringID(GetHashValue32("kT_OVRCMNFar"), reinterpret_cast<void*>(0x3E));
          cGameViewMan* views = SSXApp->getGame()->ViewMan;
          if (views->getNumView() >= 2) {
@@ -11068,7 +11239,7 @@ index fb3bf5d..cb74865 100644
                                          &index)) {
                  listBox->setCurrentEntryByIndex(index);
              }
-@@ -598,7 +599,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+@@ -598,7 +623,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
          listBox->addEntryByStringID(GetHashValue32("kT_CMNOff"), reinterpret_cast<void*>(0));
          listBox->addEntryByStringID(GetHashValue32("kT_CMNOn"), reinterpret_cast<void*>(1));
          unsigned char entry;
@@ -11077,7 +11248,7 @@ index fb3bf5d..cb74865 100644
              listBox->setCurrentEntryByIndex(entry);
          }
          cAudioInterface::bxAudio()->SetUseDJSpeech(options->getOptions().iUseDJSpeech);
-@@ -608,7 +609,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+@@ -608,7 +633,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
          listBox->addEntryByStringID(GetHashValue32("kT_CMNOff"), reinterpret_cast<void*>(0));
          listBox->addEntryByStringID(GetHashValue32("kT_CMNOn"), reinterpret_cast<void*>(1));
          unsigned char entry;
@@ -11086,7 +11257,7 @@ index fb3bf5d..cb74865 100644
              listBox->setCurrentEntryByIndex(entry);
          }
          cAudioInterface::bxAudio()->SetArcadeSFX(options->getOptions().iUseArcadeSFX);
-@@ -713,11 +714,11 @@ void cOVState_PAUSE_OPTIONS::onWidgetEvent(cUIThing* widget, unsigned int event)
+@@ -713,11 +738,11 @@ void cOVState_PAUSE_OPTIONS::onWidgetEvent(cUIThing* widget, unsigned int event)
              cBEOptionInterface::mOption.iHUDDetail = static_cast<cUIListBox*>(widget)->mCurrentEntry;
          } else if (widget->getHashName() == GetHashValue32("1lb")) {
              eCamAlgoType type =
@@ -27913,10 +28084,18 @@ index 34c2bef..09e8e90 100644
      void SPEECH_ClearRequests(int index); // descriptive name
      // Monitor callbacks.
 diff --git a/src/sound/ssxAudio.cpp b/src/sound/ssxAudio.cpp
-index c7aa743..dc35a15 100644
+index c7aa743..2213c7a 100644
 --- a/src/sound/ssxAudio.cpp
 +++ b/src/sound/ssxAudio.cpp
-@@ -82,7 +82,8 @@ const char* kpSoundBankConfigFilename = D_00482820 + 0x28;
+@@ -1,4 +1,7 @@
+ #include "common.h"
++#ifdef SSX3_PORT
++#include "ps2/options.h"
++#endif
+ #include "main/gamemodeman.h"
+ #include "sound/bankmanager.h"
+ #include "sound/ssxaudio.h"
+@@ -82,7 +85,8 @@ const char* kpSoundBankConfigFilename = D_00482820 + 0x28;
  const char* kpCrowdConfigFilename = D_00482820 + 0x40;
  const char* kpPlaylistConfigFilename = D_00482820 + 0x58;
  const char* kpAudioMixFilename = D_00482820 + 0x78;
@@ -27926,7 +28105,7 @@ index c7aa743..dc35a15 100644
  char D_004A3568[] = "CHAR";
  char D_004A3570[] = "GLOBAL";
  char D_004A3578[] = "FE";
-@@ -129,13 +130,10 @@ extern char D_004A3588[];
+@@ -129,13 +133,10 @@ extern char D_004A3588[];
  extern char D_004A3590[];
  extern char D_004A3598[];
  // The world painter regions of the three per-view queries.
@@ -27941,7 +28120,7 @@ index c7aa743..dc35a15 100644
  
  void SSXAUDIO_Init(int mode)
  {
-@@ -161,7 +159,7 @@ cSSXAudio::cSSXAudio(int maxBanks, int numStreams, eSOUNDDEF_MODE mode)
+@@ -161,7 +162,7 @@ cSSXAudio::cSSXAudio(int maxBanks, int numStreams, eSOUNDDEF_MODE mode)
        Unknown5734(0), Unknown5740(0), Unknown5744(0), Unknown574C(0), Unknown5750(0), Unknown5754(0), Unknown5758(0),
        Unknown5764(-1), Unknown5768(0), Unknown576C(0), Unknown5770(0), Unknown5774(0), Unknown577C(0), Unknown5780(1),
        Unknown5784(0), Unknown5788(0), Unknown578C(0), mFirstTimeOnPeak(1), Unknown5794(1), Unknown5798(-1), Unknown5818(0),
@@ -27950,7 +28129,7 @@ index c7aa743..dc35a15 100644
        mToneHandle(-1), mInBigChallenge(0), mBigChallengeStarting(0), mUberSpinHandle(-1), mAvalancheHitIndex(-1), mAvalancheInstanceCount(0),
        mRadioModeID(0), Unknown6090(0), mRadioPlayList(0), Unknown6254(0), Unknown627C(1), mTransportTrack(23),
        Unknown6294(0), Unknown6298(0), Unknown62A4(-1), Unknown62A8(-1), mArcadeSFX(0),
-@@ -204,7 +202,7 @@ cSSXAudio::cSSXAudio(int maxBanks, int numStreams, eSOUNDDEF_MODE mode)
+@@ -204,7 +205,7 @@ cSSXAudio::cSSXAudio(int maxBanks, int numStreams, eSOUNDDEF_MODE mode)
      ResetResultsSpeech(1);
      OpenSpeechLanguage(0);
      SPEECH_Init();
@@ -27959,7 +28138,7 @@ index c7aa743..dc35a15 100644
      LoadTransitionBank();
  }
  
-@@ -260,7 +258,7 @@ int cSSXAudio::PlayPositional(int stream, const char* name, int offset, t4Vector
+@@ -260,7 +261,7 @@ int cSSXAudio::PlayPositional(int stream, const char* name, int offset, t4Vector
      cBankMonitorInstance* instance = GetStreamSys()->BANKMONITOR_Create(handle, 0x7F, MONITOR_STREAM);
      if (instance) {
          // The stream instance pointer goes into SetStream's bank int.
@@ -27968,7 +28147,7 @@ index c7aa743..dc35a15 100644
      }
      GetStreamSys()->OPTS_Close();
      return handle;
-@@ -548,7 +546,7 @@ void cSSXAudio::InGameInit()
+@@ -548,7 +549,7 @@ void cSSXAudio::InGameInit()
  {
      cBERewardInterface* reward = static_cast<cBERewardInterface*>(cBE::getBE()->getInterface(kInt_Reward));
      int identity = cAudioInterface::getAI()->getRider(0)->getIdentity();
@@ -27977,7 +28156,7 @@ index c7aa743..dc35a15 100644
      int radioMode = reward->getRadioMode(0, identity);
      SetMusicMode(radioMode);
      SetPlaylist(playList);
-@@ -563,12 +561,12 @@ void cSSXAudio::InGameInit()
+@@ -563,12 +564,12 @@ void cSSXAudio::InGameInit()
      }
      ResetLift();
      cWorldPainterMan* painter = SSXApp->getGame()->World->m_pWorldPainterMan;
@@ -27996,7 +28175,43 @@ index c7aa743..dc35a15 100644
      Unknown626C = 0;
      Unknown6274 = 0;
      mPlayingTone = 0;
-@@ -907,7 +905,7 @@ const int kRoleToFilterEnumMappingTable[22] = {-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+@@ -808,7 +809,11 @@ float cSSXAudio::Volume2Float(int volume)
+ // The music volume: ambience follows it, and so does the DJ while DJ speech is in use.
+ void cSSXAudio::SetMusicVolume(int volume)
+ {
++#ifdef SSX3_PORT
++    float level = port_sound_volume(kPortSoundMusic); // PORT: the launcher's setting
++#else
+     float level = Volume2Float(volume);
++#endif
+     SetCurrVolume(keVolumeControl_Music, level);
+     SetCurrVolume(keVolumeControl_Ambient, level);
+     if (mUseDJSpeech && mRadioModeID != 2) {
+@@ -819,7 +824,11 @@ void cSSXAudio::SetMusicVolume(int volume)
+ // Applies a menu slider step to every effects control; the arcade ones only follow with arcade effects on.
+ void cSSXAudio::SetSFXVolume(int volume)
+ {
++#ifdef SSX3_PORT
++    float level = port_sound_volume(kPortSoundEffects); // PORT: the launcher's setting
++#else
+     float level = Volume2Float(volume);
++#endif
+     SetCurrVolume(keVolumeControl_SFX, level);
+     SetCurrVolume(keVolumeControl_PA, level);
+     SetCurrVolume(keVolumeControl_Board, level);
+@@ -833,7 +842,11 @@ void cSSXAudio::SetSFXVolume(int volume)
+ // The character volume.
+ void cSSXAudio::SetCharacterVolume(int volume)
+ {
++#ifdef SSX3_PORT
++    SetCurrVolume(keVolumeControl_Character, port_sound_volume(kPortSoundVoice)); // PORT: the launcher's setting
++#else
+     SetCurrVolume(keVolumeControl_Character, Volume2Float(volume));
++#endif
+ }
+ 
+ void cSSXAudio::SetUseDJSpeech(bool useDJSpeech)
+@@ -907,7 +920,7 @@ const int kRoleToFilterEnumMappingTable[22] = {-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
  // Sets a control's volume (0 to 1) and reapplies it.
  void cSSXAudio::SetCurrVolume(eVolumeControl control, float volume)
  {
@@ -28838,6 +29053,30 @@ index ea92b4d..14dda1f 100644
          t3Vector corner = mPosition;
          corner.x += x;
          corner.y += y;
+diff --git a/src/ui/uimenu.cpp b/src/ui/uimenu.cpp
+index ea88659..3eda4e5 100644
+--- a/src/ui/uimenu.cpp
++++ b/src/ui/uimenu.cpp
+@@ -1,4 +1,7 @@
+ #include "common.h"
++#ifdef SSX3_PORT
++#include "ps2/options.h"
++#endif
+ #include "ui/uimenu.h"
+ #include "ui/uiscreen.h"
+ #include "ui/uiengine.h"
+@@ -267,6 +270,11 @@ bool cUIMenu::onInput(const cUIInput* input)
+         cUIThing* item = static_cast<cUIThing*>(mList.getByIndex(mScrollItemCurrent - mScrollItemOffset));
+         getScreen()->getParentState()->onWidgetEvent(item, cUIState::kONOPTION);
+         int flags = getScreen()->getParentState()->onWidgetMenu(this, cUIMenu::kONOPTION, mScrollItemCurrent - mScrollItemOffset);
++#ifdef SSX3_PORT
++        if (port_options_opened()) { // PORT: the launcher's menu opens over this one, which stays
++            flags &= ~cUIThing::kDEFAULTFRAMEJUMP;
++        }
++#endif
+         if (flags & cUIThing::kDEFAULTFRAMEJUMP) {
+             unsigned short frame = item->getKeyframerEvent(4);
+             if (frame != 0xFFFF && item->getScreen() != 0) {
 diff --git a/src/ui/uimenu.h b/src/ui/uimenu.h
 index 0ddb738..302274c 100644
 --- a/src/ui/uimenu.h

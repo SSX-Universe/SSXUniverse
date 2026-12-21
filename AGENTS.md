@@ -152,9 +152,10 @@ Versions and licences of dependencies are in `third_party/README.md`. The provis
 
 ### Game host API
 
-- C-compatible, versioned function table at the module boundary (`host/include/ssx/host/host_api.h`, version 10, ADR 0005). No C++ types, exceptions or STL across it. Games include only that header; the session and the frame player in `host/` are the engine's side.
+- C-compatible, versioned function table at the module boundary (`host/include/ssx/host/host_api.h`, version 11, ADR 0005). No C++ types, exceptions or STL across it. Games include only that header; the session and the frame player in `host/` are the engine's side.
 - Graphics cross as a frame of fixed-function commands (`SsxGfxFrame`) that the host plays through the RHI. Console specifics (the PS2's 128 = 1.0 colour unit, its blend modes, its z convention) are converted in the game's shim, never in the host.
 - `run` returns only once every thread the module started has ended; the host then unloads it. In SSX 3's port, start threads and wait through `core/threads.h`, so that they end when the player leaves.
+- A game has no option menus of its own: its options are in the launcher (Settings > Games, with the volumes and the picture's shape in Audio and Display), and where its menus say Options it calls `open_menu`. What else such a menu had goes on the in-game menu as a row of the game's (`SSX_CHEAT_MENU_ROW`). SSX 3's side is `games/ssx3/port/game/options_native.cpp`.
 - A game must not be able to leave state behind that breaks the next launch. State isolation and clean unload are design requirements, not nice-to-haves.
 - Games reach graphics, audio, input, files and timing only through the host API.
 

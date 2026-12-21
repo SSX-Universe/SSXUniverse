@@ -41,7 +41,7 @@ Nose and tail presses need the right stick, which has no keys yet.
 
 | Key | What it does |
 |---|---|
-| F1 | The launcher's own menu over the game: resume, settings, cheats, quit |
+| F1 | The launcher's own menu over the game: resume, settings, cheats, quit. Options in the game's own menus opens it too |
 | F3 | Show the frame rate |
 
 In the launcher: the arrows move, Enter chooses, Escape goes back.

@@ -61,6 +61,7 @@ public:
     std::string label;
     std::string note;
     bool toggle = false;
+    bool menuRow = false;              // a button on the menu itself; its value is whether it can be used now
     std::vector<std::string> choices;  // a choice: its labels (else empty)
     std::string category;              // the heading it is listed under, or empty
   };
@@ -74,6 +75,11 @@ public:
 
   // Linear volume of the game's sound, 0..1.
   void SetVolume(float volume);
+  // The player's volumes for kinds of sound, 0..1 and without the one above, for the game's sound_volume.
+  void SetSoundVolumes(float music, float effects, float voice);
+
+  // Whether the game has asked for the in-game menu (its open_menu) since the last call.
+  bool TakeMenuRequest();
 
   // The shape the picture is shown in (width / height), for the game's display_aspect.
   void SetDisplayAspect(float aspect);

@@ -69,10 +69,11 @@ bool LauncherApp::ToggleUnstartedGames() {
   return true;
 }
 
-void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats, bool canRestart, std::string note) {
+void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> cheats, bool canRestart, std::string note, GameMenuExtras extras) {
   if (installer_) installer_->Update(main_.MutableEntries());  // a game started at once (--play) comes before any Update
   gameMenuName_ = std::move(gameName);
   gameMenuNote_ = std::move(note);
+  gameMenuExtras_ = std::move(extras);
   cheats_ = std::move(cheats);
   cheatChanges_.clear();
   cheatsShown_ = false;
@@ -191,17 +192,20 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
   canvas.DrawTextBaseline(theme_.fontRegular, notePx, Vec2((left + 52) * s, f.CapBaseline(theme_.fontRegular, notePx, (top + 112) * s)),
                           theme_.barTextDim, gameMenuNote_);
 
-  // Resume, Restart (where there is something to start over), Settings, Cheats (when the game has any), Quit.
-  enum Row { kResume, kSettings, kCheats, kQuit, kRestart };
-  std::vector<std::pair<Row, const char*>> rows = {{kResume, "Resume"}};
+  // Resume, Restart (where there is something to start over), Settings, the game's own, Cheats (when it has any), Quit.
+  enum Row { kResume, kSettings, kCheats, kQuit, kRestart, kExtra };
+  std::vector<std::pair<int, const char*>> rows = {{kResume, "Resume"}};
   if (gameMenuRestart_) rows.push_back({kRestart, "Restart"});
   rows.push_back({kSettings, "Settings"});
+  for (size_t i = 0; i < gameMenuExtras_.rows.size(); ++i) {
+    rows.push_back({kExtra + static_cast<int>(i), gameMenuExtras_.rows[i].second.c_str()});
+  }
   if (!cheats_.empty()) rows.push_back({kCheats, "Cheats"});
   rows.push_back({kQuit, "Quit"});
   int pressed = -1;
   for (size_t i = 0; i < rows.size(); ++i) {
-    const ui::WidgetId id = ui::HashId("game_menu", static_cast<int>(rows[i].first));
-    if (gameMenuFocus_ && i == 0) {
+    const ui::WidgetId id = ui::HashId("game_menu", rows[i].first);
+    if (gameMenuFocus_ && rows[i].first == (gameMenuExtras_.onSettings ? kSettings : kResume)) {
       ui.SetFocus(id);
       gameMenuFocus_ = false;
     }
@@ -287,10 +291,19 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
     }
   }
 
+  if (pressed >= kExtra) {
+    cheatChanges_.emplace_back(gameMenuExtras_.rows[static_cast<size_t>(pressed - kExtra)].first, 1);
+    return GameMenuAction::Resume;
+  }
   switch (pressed) {
     case kResume: return GameMenuAction::Resume;
     case kSettings:
       settingsScreen_.SetGames(main_.Entries());
+      if (!gameMenuExtras_.gameId.empty()) {
+        settingsScreen_.SetPage(SettingsPage::Games);
+        settingsScreen_.SelectGame(gameMenuExtras_.gameId);
+        gameMenuExtras_.gameId.clear();  // once: then the page the player left it on
+      }
       gameMenuSettings_ = true;
       focusOnEnter_ = true;
       return GameMenuAction::None;

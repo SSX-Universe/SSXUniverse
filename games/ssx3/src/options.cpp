@@ -5,6 +5,9 @@ namespace ssx::games::ssx3 {
 const std::vector<Option>& Options() {
   static const char* const kGraphics = "Graphics";
   static const char* const kEvent = "Event";
+  static const char* const kDisplay = "Race display and camera";
+  static const char* const kSound = "Sound";
+  static const char* const kControls = "Controls";
   static const char* const kQuality = "Quality of Life";
   // Offered (and saved) already, but nothing in the port reads them yet.
   static const char* const kPlanned = "Planned (no effect yet)";
@@ -29,6 +32,16 @@ const std::vector<Option>& Options() {
       // Computer riders drawn from all thirty characters, the hidden ones and the player's own included; the PS2 always
       // sent two of the seven lesser known riders and none of the hidden ones. Read as each race is set up.
       {"no_ai_restrictions", "No AI racer character restrictions", false, {}, "", kEvent},
+      // From here to the control layouts: what the game's own option menus had, which the launcher's stand in for. Its
+      // volumes follow Settings > Audio and its screen shape Settings > Display.
+      {"hud_detail", "Race display", false, {{"full", "Full"}, {"minimal", "Minimal"}, {"none", "None"}}, "full", kDisplay},
+      {"speed_units", "Speed units", false, {{"mph", "mph"}, {"kmh", "km/h"}}, "mph", kDisplay},
+      {"camera", "Camera", false, {{"near", "Near"}, {"mid", "Mid"}, {"far", "Far"}}, "mid", kDisplay},
+      {"camera_2", "Player 2 camera", false, {{"near", "Near"}, {"mid", "Mid"}, {"far", "Far"}}, "mid", kDisplay},
+      {"dj_speech", "DJ speech", true, {}, "", kSound},
+      {"arcade_sounds", "Arcade sounds", true, {}, "", kSound},
+      {"controls", "Control layout", false, {{"default", "Default"}, {"pro", "Pro"}}, "default", kControls},
+      {"controls_2", "Player 2 control layout", false, {{"default", "Default"}, {"pro", "Pro"}}, "default", kControls},
       // The race clock, the finish and the results with thousandths; the PS2 showed whole seconds.
       {"time_milliseconds", "Show times with milliseconds", false, {}, "", kQuality},
       // Any song of the default playlist anywhere; the PS2 kept each to the kinds of event it was meant for. Read as

@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 10u
+#define SSX_HOST_API_VERSION 11u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -223,6 +223,9 @@ typedef struct SsxGfxFrame {
 
 typedef enum SsxLogLevel { SSX_LOG_INFO = 0, SSX_LOG_WARN = 1, SSX_LOG_ERROR = 2 } SsxLogLevel;
 
+/* The kinds of sound the player has a volume for (the launcher's Settings > Audio). */
+typedef enum SsxSoundKind { SSX_SOUND_MUSIC = 0, SSX_SOUND_EFFECTS = 1, SSX_SOUND_VOICE = 2 } SsxSoundKind;
+
 typedef struct SsxHostApi {
     uint32_t version;  /* SSX_HOST_API_VERSION */
     uint32_t size;     /* sizeof(SsxHostApi) */
@@ -270,13 +273,27 @@ typedef struct SsxHostApi {
     /* Whether the player asked for no limit at all: 1 when a game should draw as often as the machine can, also between
      * updates, which keep to frame_rate. It can change at any time. */
     int (*frame_rate_unlimited)(void* host);
+
+    /* Opens the launcher's in-game menu, on its Settings: what a game does where its own menus say Options, as all
+     * options are in the launcher. Returns at once; the game is paused at its next present until the player goes on. */
+    void (*open_menu)(void* host);
+
+    /* How loud the player wants a kind of sound (SsxSoundKind), 0..1, for games that mix theirs apart. The master volume
+     * isn't in it: the host applies that to all the game's sound. It can change at any time. */
+    float (*sound_volume)(void* host, int kind);
 } SsxHostApi;
 
 /* --- The module's table ------------------------------------------------------------------------------------ */
 
 /* A cheat or test tool the game offers on the in-game menu's Cheats page: an action (a button), an on/off toggle or one
- * of a list of choices. */
-typedef enum SsxCheatKind { SSX_CHEAT_ACTION = 0, SSX_CHEAT_TOGGLE = 1, SSX_CHEAT_CHOICE = 2 } SsxCheatKind;
+ * of a list of choices. A menu row isn't a cheat: it is a button on the menu itself for a screen of the game's own, such
+ * as saving, which closes the menu. Its get_cheat says whether it can be used right now; it isn't shown otherwise. */
+typedef enum SsxCheatKind {
+    SSX_CHEAT_ACTION = 0,
+    SSX_CHEAT_TOGGLE = 1,
+    SSX_CHEAT_CHOICE = 2,
+    SSX_CHEAT_MENU_ROW = 3
+} SsxCheatKind;
 
 typedef struct SsxCheat {
     const char* key;    /* stable id */

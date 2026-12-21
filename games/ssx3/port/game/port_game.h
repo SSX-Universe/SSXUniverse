@@ -77,6 +77,12 @@ void call_stack(uintptr_t* calls, int count, int skip);
 // The frame rate the player asked for in the launcher (it may change while the game runs).
 int frame_rate();
 
+// Opens the launcher's in-game menu on its settings; the game stops at its next present until the player goes on.
+void open_menu();
+
+// How loud the player wants a kind of sound (host_api.h's SsxSoundKind), 0..1 without the master volume.
+float sound_volume(int kind);
+
 // Whether to draw as often as the machine can (the launcher's Frame rate on Unlimited, or the test option uncapped).
 bool frame_rate_unlimited();
 

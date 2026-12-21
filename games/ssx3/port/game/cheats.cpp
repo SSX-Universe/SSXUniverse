@@ -23,10 +23,12 @@
 #include "main/ssxapp.h"
 #include "object/skybox.h"
 #include "ps2/cheats.h"
+#include "ps2/options.h"
 #include "ps2/riders.h"
 #include "render/rendertoggles.h"
 
 #include "../core/log.h"
+#include "options_native.h"
 #include "port_game.h"
 
 namespace {
@@ -60,6 +62,8 @@ const char kCatPlaces[] = "Places";
 const char kCatLooks[] = "Look";
 
 const SsxCheat kCheats[] = {
+    {"game_screen", "Save, load and cheat codes", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr},
+    {"save_progress", "Save", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr},
     {"unlimited_boost", "Unlimited boost", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatRider},
     {"spectral", "Spectral mode", "Ultra Uber: a ghostly rider with endless, much faster boost.", SSX_CHEAT_TOGGLE, nullptr, kCatRider},
     {"max_stats", "Full rider stats", "Every stat of your rider at its highest.", SSX_CHEAT_TOGGLE, nullptr, kCatRider},
@@ -313,6 +317,8 @@ const SsxCheat* port::cheats::list(uint32_t* count)
 int32_t port::cheats::get(const char* key)
 {
     if (!key) return 0;
+    int32_t row = 0;
+    if (menu_rows::get(key, &row)) return row;
     for (const Value* v : kValues) {
         if (strcmp(key, v->key) == 0) return v->value;
     }
@@ -324,7 +330,7 @@ int32_t port::cheats::get(const char* key)
 
 void port::cheats::set(const char* key, int32_t value)
 {
-    if (!key) return;
+    if (!key || menu_rows::set(key)) return;
     for (Value* v : kValues) {
         if (strcmp(key, v->key) == 0) {
             v->value = value;
@@ -346,6 +352,7 @@ void port::cheats::set(const char* key, int32_t value)
 // cheats on every player's, or every computer rider's.
 void port_cheats_after_update(cAI* ai)
 {
+    port_update_race_options(ai);
     cRenderToggles::m_DisableSkyBox = g_hideSky.value;
     cRenderToggles::m_DisableBoardTrail = g_hideTrails.value;
     if (!ai || ai->getNumRiders() <= 0) {

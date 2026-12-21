@@ -265,6 +265,40 @@ SSX_TEST(Ssx3LuiHidesOnline) {
   CHECK(ssx3::AnchorLui(file) >= 0 && file == once);
 }
 
+SSX_TEST(Ssx3LuiKeepsOnlySavingOnTheOptionsScreen) {
+  const auto id = [](const char* name) { return ssx3::LuiHash(name); };
+  std::vector<TestElement> elements;
+  std::vector<u32> rows;
+  for (int i = 0; i < 8; ++i) {
+    rows.push_back(id(std::to_string(i + 1).c_str()));
+    elements.push_back({kText, rows.back(), {}, 0, {{0, 300}, {1, 20 * i}}});
+  }
+  elements.push_back({kMenu, id("Menu"), rows, 0, {{0, 190}, {1, 110}}});
+  elements.push_back({kVector, id("hl"), {}, 0, {{0, 186}, {1, 188}}});
+  std::vector<u8> file = MakeFile({MakeScreen(id("18options"), elements), MakeScreen(id("other"), elements)});
+  const std::vector<u8> before = ScreenOf(file, 0);
+  CHECK(ssx3::AnchorLui(file) >= 0);
+  const std::vector<u8> screen = ScreenOf(file, 0);
+  size_t at = Get32(screen, 4) + 4;
+  for (int i = 0; i < 8; ++i) {
+    CHECK(((Get32(screen, at + 8) & 0x200) != 0) == (i >= 4));
+    at += screen[at + 2];
+  }
+  CHECK(screen[at + 0x20] == 4);
+  for (size_t i = 0; i < 4; ++i) CHECK(Get32(screen, at + 0x24 + i * 4) == rows[i + 4]);
+  // The menu and the highlight go up by the four rows that are gone, and nothing else moves.
+  std::vector<int> moved;
+  for (size_t i = Get32(screen, 8); i + 1 < screen.size(); i += 2) {
+    const auto y = [i](const std::vector<u8>& s) { return static_cast<i16>(s[i] | (s[i + 1] << 8)); };
+    if (y(screen) != y(before)) moved.push_back(y(screen) - y(before));
+  }
+  CHECK(moved == std::vector<int>({-80, -80}));
+  const std::vector<u8> other = ScreenOf(file, 1);
+  CHECK(other[Get32(other, 4) + 4 + (at - Get32(screen, 4) - 4) + 0x20] == 8);
+  const std::vector<u8> once = file;
+  CHECK(ssx3::AnchorLui(file) >= 0 && file == once);
+}
+
 SSX_TEST(Ssx3LuiLeavesDamagedFilesAlone) {
   const std::vector<u8> good = MakeFile({MakeScreen(1, {{kVector, 10, {}, 0, Box(0, 0, 640, 480)}, {kGroup, 11, {10}, 0, {{0, 0}}}})});
   std::string error;
