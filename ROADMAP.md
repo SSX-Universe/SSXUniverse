@@ -1,6 +1,6 @@
 # SSX Universe Roadmap
 
-Status: **Planning.** Nothing below has been started. Phases are ordered by dependency, not by date. No dates are committed until Phase 1 is underway.
+Status: **early implementation.** The engine, the launcher, SSX 3 (Phase 7) and SSX Online (Phase 9) are under way; each item below is marked. Phases are ordered by dependency, not by date, and no dates are committed.
 
 Legend: `[ ]` not started · `[~]` in progress · `[x]` done
 
