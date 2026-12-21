@@ -1693,6 +1693,8 @@ private:
         things->AddCameraZones(r.data);
       } else if (r.type == WorldResourceType::Sounds && !sky) {
         things->AddSounds(r.data);
+      } else if (r.type == WorldResourceType::SoundBank && !sky) {
+        things->AddBank(r.id, r.data);
       } else if (r.type == WorldResourceType::Instance && !sky && d.Has(0x10, 0x40)) {
         things->SetStands(r.id, {d.F32(0x40), d.F32(0x44), d.F32(0x48)});  // its transform's offset (tInstanceRecord::m_fmTransform)
       } else if (r.type == WorldResourceType::Scripts && !sky) {

@@ -37,6 +37,8 @@ struct RideNoise {
     int b = 0;
     int motion = 0, surface = 0;
     int uber = 0;  // eUberState
+    u32 id = 0;    // of a thing on the course
+    Vec3 at;       // where it is (cm)
   };
   std::vector<Call> calls;
   // The avalanches near them (cAvalanche::getAvalancheDataByPosition): where they are on average (cm), how big, how far

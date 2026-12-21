@@ -35,6 +35,7 @@ enum class WorldResourceType : u8 {
   WorldPainter = 15,
   Scripts = 16,
   CameraZones = 17,
+  SoundBank = 20,  // a section's own sounds (the game's audio bank)
 };
 
 struct WorldResource {

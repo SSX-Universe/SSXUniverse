@@ -42,6 +42,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_map>
 #include <format>
 
 namespace ssx::online::ssx3::game {
@@ -65,13 +66,73 @@ bool& debug_switch(const char*) {
 }
 }  // namespace port
 
-// What the world's loader has for the rest of the game (outside.h). Of it, what is copied so far is the scripts.
-void onlineResolve(int type, tResourceID id, char*) {
+namespace {
+std::unordered_map<const void*, unsigned int> gInstanceIds;  // of the things loaded, for what sounds of them
+}  // namespace
+
+// What the world's loader has for the rest of the game (outside.h): the scripts, which things there are, and the
+// sections' banks of sounds, which the sounds have from the course (cSSXAudio::AttachAudioBank).
+void onlineResolve(int type, tResourceID id, char* data) {
   if (type == kBxStreamData_ColdSpell && cWorld::getTheWorld()->getWScriptCache()->hasScriptData(id.m_Section)) {
     cWScriptMan::TheWScriptMan->loadSection(id.m_Section);  // cGame::loadWScriptManSection
   }
+  if (type == kBxStreamData_Instance) gInstanceIds[data] = id.m_ID;
+  if (type == kBxStreamData_AudioBank) noteWorld(kSC_AttachAudioBank, id.m_ID, 0, nullptr);
 }
-void onlineUnresolve(int, tResourceID, char*) {}
+void onlineUnresolve(int type, tResourceID id, char* data) {
+  if (type == kBxStreamData_Instance) {
+    gInstanceIds.erase(data);
+    std::erase_if(sSoundNotes.Attached, [&](const cSoundNotes::tAttached& a) { return a.Inst == reinterpret_cast<tInstanceRecord*>(data); });
+  }
+  if (type == kBxStreamData_AudioBank) noteWorld(kSC_UnAttachAudioBank, id.m_ID, 0, nullptr);
+}
+
+unsigned int onlineInstanceId(const tInstanceRecord* instance) {
+  const auto it = gInstanceIds.find(instance);
+  return it == gInstanceIds.end() ? 0xFFFFFFFF : it->second;
+}
+
+// What sounds of the course's things (sound/ssxSFX.cpp: WorldSound, AttachSound, DetachSound, UpdateAttachedSounds and
+// CollisionSound), noted with where they are; the sounds play it.
+void cSoundNotes::WorldSound(tInstanceRecord* inst, int sound) {
+  if (!inst || sound == 0) return;
+  const t4Vector at = inst->m_fmTransform.getOffset();
+  noteWorld(kSC_WorldSound, onlineInstanceId(inst), sound, &at);
+}
+
+static t4Vector AttachedAt(tInstanceRecord* inst, int mesh) {
+  cInstanceNode* node = inst->m_pActiveNode;
+  if (mesh == -1) return node->getRootTransform()->getOffset();
+  if (node->hasAnimMats()) return node->getAnimMat(mesh)->getOffset();
+  return inst->m_fmTransform.getOffset();
+}
+
+void cSoundNotes::AttachSound(tInstanceRecord* inst, int sound, int mesh) {
+  if (!inst || sound == 0 || inst->m_pActiveNode == 0) return;
+  std::erase_if(Attached, [&](const tAttached& a) { return a.Inst == inst && a.Sound == sound; });
+  Attached.push_back({inst, sound, mesh});
+  const t4Vector at = AttachedAt(inst, mesh);
+  noteWorld(kSC_AttachSound, onlineInstanceId(inst), sound, &at);
+}
+
+void cSoundNotes::DetachSound(tInstanceRecord* inst, int sound, int) {
+  std::erase_if(Attached, [&](const tAttached& a) { return a.Inst == inst && a.Sound == sound; });
+  noteWorld(kSC_DetachSound, onlineInstanceId(inst), sound, nullptr);
+}
+
+void cSoundNotes::UpdateAttachedSounds() {
+  for (size_t i = 0; i < Attached.size();) {
+    const tAttached a = Attached[i];
+    if (a.Inst->m_pActiveNode == 0) {
+      noteWorld(kSC_DetachSound, onlineInstanceId(a.Inst), a.Sound, nullptr);
+      Attached.erase(Attached.begin() + static_cast<std::ptrdiff_t>(i));
+      continue;
+    }
+    const t4Vector at = AttachedAt(a.Inst, a.Mesh);
+    noteWorld(kSC_MoveAttached, onlineInstanceId(a.Inst), a.Sound, &at);
+    ++i;
+  }
+}
 
 // cPS2VisualEffectsMan's part that SSX Online has: the settings its base's constructor gives the graphics manager. The
 // effects themselves (render/plants, shadow, snowsurface and the rest) aren't copied yet: TODO(weather).

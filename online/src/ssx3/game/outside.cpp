@@ -40,6 +40,21 @@ void note(eSoundCall what, cRider* rider, float a, int b)
     }
 }
 
+// A rider hit a thing on the course (ai/ridercollide.cpp): the sounds know which things sound when hit, and how.
+void cSoundNotes::CollisionSound(const cRider* rider, tInstanceRecord* inst, int mesh)
+{
+    cRider* hit = const_cast<cRider*>(rider);
+    const unsigned int id = onlineInstanceId(inst);
+    if (id != 0xFFFFFFFF && hit->AIIndex >= 0) {
+        SSXApp->Heard[hit->AIIndex].push_back({ kSC_CollisionSound, 0.0f, mesh, hit->getMotionState(), hit->SurfaceType, hit->UberState, id, 0.0f, 0.0f, 0.0f });
+    }
+}
+
+void noteWorld(eSoundCall what, unsigned int id, int b, const t4Vector* at)
+{
+    SSXApp->Heard[0].push_back({ what, 0.0f, b, 0, 0, 0, id, at ? at->x : 0.0f, at ? at->y : 0.0f, at ? at->z : 0.0f });
+}
+
 void cSoundNotes::Avalanche(bool start)
 {
     SSXApp->Heard[0].push_back({ kSC_Avalanche, 0.0f, start ? 1 : 0, 0, 0, 0 });

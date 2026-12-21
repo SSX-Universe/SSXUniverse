@@ -124,6 +124,7 @@ private:
   std::shared_ptr<const RiderMoves> moves_;  // whose animations everybody's come from: they are the same for all
   std::vector<Riding> riders_;
   bool told_ = false;  // the last step's Heard and Blows are still there
+  int section_ = -1;   // of the world, that the first rider is on, as the sounds know it
   std::unique_ptr<game::cCamera> camera_;
   std::optional<size_t> watched_;  // who is looked at, once Watch was asked for: the world follows them (CourseWorld::Follow)
   std::unique_ptr<online::CoursePicture> picture_;  // goes before the world it draws

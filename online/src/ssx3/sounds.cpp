@@ -22,6 +22,7 @@
 #include <deque>
 #include <map>
 #include <set>
+#include <tuple>
 
 namespace ssx::online::ssx3 {
 namespace {
@@ -118,6 +119,7 @@ std::shared_ptr<const audio::Patch> ToPatch(games::common::EaPatch&& in) {
 class Library final : public game::cSoundLibrary {
 public:
   std::map<int, Patches> banks;
+  std::map<u32, Patches> courseBanks;  // the sections' own, by their resource ids
   std::string filesDir;
   std::vector<games::common::BigMember> members;  // of AUDIO.BIG
   std::vector<SongEntry> songs;
@@ -320,6 +322,16 @@ public:
   }
   unsigned int TIMER_gettick() override { return static_cast<unsigned int>(clock * 1000.0); }
   // In the bank folder (mSwapBasePath): data\audio\<name>.bnk in AUDIO.BIG. The game's slot holds 0x19000 bytes.
+  bool BANK_LoadCourse(int bank, unsigned int id) override {
+    const auto it = courseBanks.find(id);
+    // A section without sounds has an empty bank: the one there is stays (the world here holds more sections at once
+    // than the game's streaming does, so the last one to come is often not the one ridden on).
+    if (it == courseBanks.end() || it->second.empty()) return false;
+    banks[bank] = it->second;
+    return true;
+  }
+  void BANK_Forget(int bank) override { banks.erase(bank); }
+
   bool BANK_LoadNamed(int bank, const char* name) override {
     constexpr u32 kMost = 0x19000;
     const games::common::BigMember* found = games::common::FindBigMember(members, std::string("data/audio/") + name + ".bnk");
@@ -558,6 +570,7 @@ public:
       const SceneThings& things = static_cast<const SceneThings&>(*details);
       areaFiles_.assign(things.SoundFiles().begin(), things.SoundFiles().end());
       for (std::vector<u8>& areas : areaFiles_) ReadAreas(areas, things, numTriggers_, areas_);
+      for (const auto& [id, bank] : things.Banks()) library_.courseBanks[id] = ReadBank(bank);
       log::Debug("SSX 3: {} things on the course sound, with {} kinds of sound", areas_.size(), numTriggers_);
     }
     return true;
@@ -591,6 +604,8 @@ public:
     world_->WorldSound.Areas = areas_;
     for (game::tInstanceAudio& a : world_->WorldSound.Areas) world_->WorldSound.CalcInstAudioBoundingBox(&a, a.Min, a.Max);
     game::gWorldTriggerManager = &world_->Triggers;
+    library_.banks.erase(8), library_.banks.erase(9);
+    for (const u32 id : attached_) audio_->AttachAudioBank(id);
     audio_->Unknown62A4 = lastSong;
     for (const SongEntry& s : library_.songs) {
       game::tSong song{.mPathLevel = static_cast<int>(std::lround(s.level * 100.0f))};
@@ -785,6 +800,8 @@ private:
     }
   }
 
+  static game::t4Vector At(const RideNoise::Call& c) { return game::t4Vector(c.at.x, c.at.y, c.at.z, 1.0f); }
+
   // What the ride told the game's sound system, with what the rider was on just then.
   void Tell(const RideNoise::Call& c, game::cSoundRider& rider) {
     game::cSSXAudio& a = *audio_;
@@ -795,6 +812,10 @@ private:
     r->SurfaceType = static_cast<game::eSurfaceType>(c.surface);
     const int uber = r->UberState;
     r->UberState = c.uber;
+    const auto what = static_cast<game::eSoundCall>(c.what);
+    if (what >= game::kSC_ChangePosition && what != game::kSC_MoveAttached && heardCalls_.insert({c.what, c.id, c.b}).second) {
+      log::Debug("SSX 3: the course says {} of thing {:x}, {}", c.what, c.id, c.b);
+    }
     switch (static_cast<game::eSoundCall>(c.what)) {
       case game::kSC_Lift: a.Lift(r); break;
       case game::kSC_Land: a.Land(r, c.a); break;
@@ -835,6 +856,15 @@ private:
       case game::kSC_PlayCheckpointSpeech: a.PlayCheckpointSpeech(r, c.b); break;
       case game::kSC_LandedMonsterCombo: a.LandedMonsterCombo(r); break;
       case game::kSC_PlayIconSound: a.PlayIconSound(c.b, r, c.a); break;
+      case game::kSC_ChangePosition: a.ChangePosition(r, nullptr, nullptr, static_cast<int>(c.a), c.b); break;
+      case game::kSC_WorldSound: a.WorldSound(c.id, At(c), c.b); break;
+      case game::kSC_AttachSound: a.AttachSound(c.id, At(c), c.b, 0); break;
+      case game::kSC_MoveAttached: a.MoveAttachedSound(c.id, At(c), c.b); break;
+      case game::kSC_DetachSound: a.DetachSound(c.id, c.b, 0); break;
+      case game::kSC_CollisionSound: a.CollisionSound(r, c.id, c.b); break;
+      case game::kSC_AttachAudioBank: a.AttachAudioBank(c.id), attached_.insert(c.id); break;
+      case game::kSC_UnAttachAudioBank: a.UnAttachAudioBank(c.id), attached_.erase(c.id); break;
+      case game::kSC_Section: rider.PatchSection = static_cast<int>(c.id), rider.SectionID = c.b; break;
     }
     r->Motion = motion;
     r->SurfaceType = surface;
@@ -850,6 +880,8 @@ private:
   std::vector<u8> triggers_;                        // the trigger settings, which the game's code reads in place
   i32 numTriggers_ = 0;
   std::set<int> heardThings_;
+  std::set<std::tuple<int, u32, int>> heardCalls_;  // for the debug log
+  std::set<u32> attached_;  // the sections' banks the world has now, which outlast a race
   int tmp_ = 0;                       // for the debug log
   std::vector<std::vector<u8>> areaFiles_;          // the course's, checked, which the areas point into
   std::vector<game::tInstanceAudio> areas_;

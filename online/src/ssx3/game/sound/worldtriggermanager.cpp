@@ -354,6 +354,44 @@ void cWorldTriggerManager::StopTrigger(int audioTrigger)
     }
 }
 
+// The bank and patch are copied before OPTS_Open (its stores could reach them through the references).
+int cWorldTriggerManager::HandleCollision(int instance, int sound, const cSoundRider* rider, int vol)
+{
+    if (sound < 0 || sound >= m_iNumTriggers) { // ONLINE: the course's files don't say what sounds it makes
+        return -1;
+    }
+    if (m_aTriggerInfo[sound].m_TriggerType == eTRIGGERTYPE_Swap) {
+        return -1;
+    }
+    if (instance) {
+        if (instance != mLastHitObject && HasAfterCollisionTrigger(instance)) {
+            AddHitObject(instance);
+        }
+        mLastHitObject = instance;
+    }
+    int bank;
+    int patch;
+    bool flag;
+    if (TriggerToPatch(sound, bank, patch, flag, 1, eTriggerToPatchCheck_General) && !flag) {
+        cSSXAudio* audio = SoundWorld->Audio;
+        int b = bank;
+        int p = patch;
+        audio->OPTS_Open();
+        audio->mBank[audio->mInst] = b;
+        audio->mPatch[audio->mInst] = p;
+        SoundWorld->Audio->GetStreamSys()->OPTS_Vol(vol);
+        SoundWorld->Audio->GetStreamSys()->OPTS_VolControl(
+            SoundWorld->Audio->GetCurrAppliedVolumePtr(keVolumeControl_Collision, 0));
+        if (rider) {
+            SoundWorld->Audio->GetStreamSys()->OPTS_Position(&rider->Orientation.P);
+            SoundWorld->Audio->GetStreamSys()->OPTS_Viewport(SoundWorld->Audio->GetClosestCamera(rider));
+            SoundWorld->Audio->GetStreamSys()->OPTS_StaticPos();
+        }
+        return SoundWorld->Audio->SFX_End();
+    }
+    return -1;
+}
+
 // Gives the patch and instance a trigger plays; false for an unknown trigger. Advanced (and other) triggers
 // are only resolved for the general check.
 bool cWorldTriggerManager::TriggerToPatch(int trigger, int& patch, int& instance, bool& flag, int index,
@@ -448,6 +486,30 @@ bool cWorldTriggerManager::PlayingTriggerInstance(int objectRef, int volNum, cWo
             && m_aWorldTriggerInstances[i].GetVolNum() == volNum) {
             return true;
         }
+    }
+    return false;
+}
+
+// Whether any of the object's four volume triggers waits for the object to be hit.
+bool cWorldTriggerManager::HasAfterCollisionTrigger(int objectRef)
+{
+    int triggers[4];
+    tInstanceAudio* audio = SoundWorld->WorldSound.Find(objectRef); // ONLINE: the course's, by its id
+    if (!audio) {
+        return false;
+    }
+    SoundWorld->WorldSound.GetAudioVolumeTriggers(audio, triggers[0], triggers[1], triggers[2], triggers[3]);
+    if (AfterCollisionTrigger(triggers[0])) {
+        return true;
+    }
+    if (AfterCollisionTrigger(triggers[1])) {
+        return true;
+    }
+    if (AfterCollisionTrigger(triggers[2])) {
+        return true;
+    }
+    if (AfterCollisionTrigger(triggers[3])) {
+        return true;
     }
     return false;
 }

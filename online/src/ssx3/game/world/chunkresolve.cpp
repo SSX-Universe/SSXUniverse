@@ -379,6 +379,7 @@ char* cPS2ChunkResolve::resolve(eBxStreamDataType type, tResourceID id, char* da
     case kBxStreamData_Instance: {
         tInstanceRecord* instance = reinterpret_cast<tInstanceRecord*>(data);
         resolveInstance(instance);
+        onlineResolve(type, id, data); // ONLINE
         tBoundBox box(instance->m_fvMin, instance->m_fvMax);
         mp_Nash->addnode(nash::instance, reinterpret_cast<nash::Node*>(instance), box);
         break;
@@ -493,6 +494,7 @@ char* cPS2ChunkResolve::unresolve(eBxStreamDataType type, tResourceID id, char* 
         break;
     case kBxStreamData_Instance: {
         tInstanceRecord* instance = reinterpret_cast<tInstanceRecord*>(data);
+        onlineUnresolve(type, id, data); // ONLINE
         tBoundBox box(instance->m_fvMin, instance->m_fvMax);
         mp_Nash->remnode(nash::instance, reinterpret_cast<nash::Node*>(instance), box);
         break;

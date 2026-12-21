@@ -362,6 +362,8 @@ public:
 enum { keCharGruntLength_Short, keCharGruntLength_Long, keCharGruntLength_Cycle };
 enum { keIcon_SpeedBoost, keIcon_TrickBoost, keIcon_TrickMultiplier, keIcon_Points, keIcon_Collectable };
 
+struct tInstanceRecord;
+
 enum eSoundCall {
     kSC_Lift,
     kSC_Land,
@@ -403,6 +405,16 @@ enum eSoundCall {
     kSC_PlayCheckpointSpeech,
     kSC_LandedMonsterCombo,
     kSC_PlayIconSound, // A: the multiplier, B: the icon (eIconType)
+    kSC_ChangePosition, // A: the rider's ranking, B: their new place from 0
+    // The course's things (Id: the thing's resource id; At: where it is).
+    kSC_WorldSound,   // B: the sound
+    kSC_AttachSound,  // B: the sound
+    kSC_MoveAttached, // B: the sound, which goes where the thing went
+    kSC_DetachSound,  // B: the sound
+    kSC_CollisionSound, // a rider hit it; B: the mesh
+    kSC_AttachAudioBank,   // a section's bank came (Id: the bank's resource id)
+    kSC_UnAttachAudioBank, // and went
+    kSC_Section, // the first rider is on another section of the world (Id), B: its eBESectionID
 };
 // Something the sound system was told of, with what the rider was on just then.
 struct tSoundCall {
@@ -411,8 +423,14 @@ struct tSoundCall {
     int B;
     int Motion, Surface; // eMotionState, eSurfaceType
     int Uber;            // eUberState
+    unsigned int Id;     // of a thing on the course
+    float X, Y, Z;       // where it is
 };
 void note(eSoundCall what, cRider* rider, float a = 0.0f, int b = 0);
+// What the course does, which this machine's player hears (as kSC_Avalanche).
+void noteWorld(eSoundCall what, unsigned int id, int b, const t4Vector* at);
+// A thing's resource id, of those the world has; -1 for another.
+unsigned int onlineInstanceId(const struct tInstanceRecord* instance);
 
 // Stands in for the game's sound system (sound/ssxaudio.h): the ride never waits for what is heard.
 class cSoundNotes {
@@ -470,14 +488,22 @@ public:
     void PlayCheckpointSpeech(cRider* rider, int value) { note(kSC_PlayCheckpointSpeech, rider, 0.0f, value); }
     void PlayFinishSpeech(cRider* rider, int value) { note(kSC_PlayFinishSpeech, rider, 0.0f, value); }
     void PlayIconSound(int type, cRider* rider, float multiplier) { note(kSC_PlayIconSound, rider, multiplier, type); }
-    // Nothing to be heard of here yet: other riders, objects, what riders say, the crowd.
-    template <class... A> void CollisionSound(A...) {}
+    void ChangePosition(cRider* rider, cRider*, cRider*, int ranking, int place) { note(kSC_ChangePosition, rider, static_cast<float>(ranking), place); }
+    // The course's things (wscript/wscriptfunc.cpp, ai/ridercollide.cpp), in course_world.cpp.
+    void WorldSound(struct tInstanceRecord* inst, int sound);
+    void AttachSound(struct tInstanceRecord* inst, int sound, int mesh);
+    void DetachSound(struct tInstanceRecord* inst, int sound, int mesh);
+    void CollisionSound(const cRider* rider, struct tInstanceRecord* inst, int mesh);
+    // Each step, where the things that have sounds attached are now (cSSXAudio::UpdateAttachedSounds's part).
+    void UpdateAttachedSounds();
+    struct tAttached {
+        struct tInstanceRecord* Inst;
+        int Sound, Mesh;
+    };
+    std::vector<tAttached> Attached;
+    // Nothing to be heard of here yet: what riders say.
     template <class... A> void OnFinishEvent(A...) {}
     template <class... A> void PlayBoardPressWipeoutSpeech(A...) {}
-    template <class... A> void ChangePosition(A...) {}
-    template <class... A> void WorldSound(A...) {}
-    template <class... A> void AttachSound(A...) {}
-    template <class... A> void DetachSound(A...) {}
     template <class... A> void PlayReactionSpeech(A...) {}
     template <class... A> void PlayWipeoutEndSpeech(A...) {}
     template <class... A> void RiderCreated(A...) {}

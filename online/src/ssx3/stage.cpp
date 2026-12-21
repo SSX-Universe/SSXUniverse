@@ -778,6 +778,15 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
       if (me.setup.by == MovedBy::Elsewhere && me.there) MeetThings(*me.rider);
     }
     s.world->UpdateThingsAfter(true);  // a step is a sixtieth of a second, as the scripts count
+    game::sSoundNotes.UpdateAttachedSounds();
+  }
+  // cSSXAudio::UpdateTrackBanks looks at the first rider's ground.
+  if (!riders_.empty() && riders_[0].setup.by != MovedBy::Elsewhere) {
+    const game::cPlayer& first = *riders_[0].rider;
+    if (first.PatchRID != game::tResourceID::Invalid() && static_cast<int>(first.PatchRID.m_Section) != section_) {
+      section_ = static_cast<int>(first.PatchRID.m_Section);
+      game::noteWorld(game::kSC_Section, first.PatchRID.m_Section, first.SectionID, nullptr);
+    }
   }
   app_->Current = -1;
   ++s.ai.AITick;

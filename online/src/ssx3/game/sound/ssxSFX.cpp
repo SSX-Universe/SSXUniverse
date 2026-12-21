@@ -844,6 +844,43 @@ void cSSXAudio::PlayHistoryAdd(int instance, int handle, int time, int unknown, 
     mPlayHistory.Push(mesh);
 }
 
+// A rider hit an instance with sounds: if the camera is within 100 and this mesh hasn't sounded recently, plays
+// the mesh's sound (or the first one) at a volume from the rider's speed, and remembers it for 1000 ticks.
+void cSSXAudio::CollisionSound(const cSoundRider* rider, unsigned int inst, int mesh)
+{
+    tInstanceAudio* audio = SoundWorld->WorldSound.Find(static_cast<int>(inst)); // ONLINE: the course's, by its id
+    if (!audio) {
+        return;
+    }
+    cSoundRider* being = const_cast<cSoundRider*>(rider);
+    if (CameraInRange(being->getPosition(), 100.0f) < 0) {
+        return;
+    }
+    if (PlayHistoryExists(ThingKey(inst), mesh)) {
+        return;
+    }
+    int vol = (int)TABLE_Scale(0, ~being->getVelocity());
+    tInstanceAudioData* data = audio->Unknown10;
+    if (vol >= 128) {
+        vol = 127;
+    }
+    if (vol <= -1) {
+        vol = 0;
+    }
+    int* sounds = reinterpret_cast<int*>(data->Unknown08);
+    if (mesh >= data->NumUnknown00 || mesh < 0) { // ONLINE: or below
+        mesh = 0;
+    }
+    if (sounds[mesh]) {
+        sounds = &sounds[mesh];
+    }
+    int handle = gWorldTriggerManager->HandleCollision(static_cast<int>(inst), *sounds, rider, vol);
+    if (handle < 0) {
+        return;
+    }
+    PlayHistoryAdd(ThingKey(inst), handle, GetStreamSys()->mCounter + 1000, 0, mesh);
+}
+
 // The rider being listened to wiped out: the crowd reacts to how much boost was lost.
 void cSSXAudio::Wipeout(cSoundRider* rider, float boost)
 {
@@ -998,6 +1035,135 @@ void cSSXAudio::WipeoutTumbleEnd(cSoundRider* rider)
     if (rider->mWipeoutTumbleHandle >= 0) {
         GetStreamSys()->BANKMONITOR_StopHandle(rider->mWipeoutTumbleHandle, 0.75f, MONITOR_BANK);
         rider->mWipeoutTumbleHandle = -1;
+    }
+}
+
+// Plays a world object's sound at the object, unless it played in the last moments. The sound number picks
+// the bank: under 100 bank 2, 100-149 bank 8, 150-199 bank 9, the rest bank 4.
+void cSSXAudio::WorldSound(unsigned int inst, const t4Vector& at, int sound)
+{
+    if (sound == 0) {
+        return;
+    }
+    if (sound == 102) {
+        if (SoundWorld->Location == kLOCATION_ARA1) {
+            return;
+        }
+    }
+    if (Unknown62A8 >= 0) {
+        return;
+    }
+    if (PlayHistoryExists(ThingKey(inst), 0)) {
+        return;
+    }
+    int maxVol = 80;
+    t4Vector pos = at;
+    int bank = 2;
+    int patch;
+    if (sound < 100) {
+        patch = sound;
+    } else if (sound < 150) {
+        patch = sound - 100;
+        bank = 8;
+    } else if (sound < 200) {
+        patch = sound - 150;
+        bank = 9;
+    } else {
+        patch = sound - 200;
+        bank = 4;
+    }
+    SFX_Begin(bank, patch);
+    GetStreamSys()->OPTS_Vol(127);
+    GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX, 0));
+    GetStreamSys()->OPTS_Position(&pos);
+    GetStreamSys()->OPTS_StaticPos();
+    GetStreamSys()->OPTS_Radius(300.0f, -1.0f);
+    GetStreamSys()->OPTS_Viewport(GetClosestCamera(&pos));
+    GetStreamSys()->OPTS_MapToMaxVol(maxVol);
+    int handle = SFX_End();
+    PlayHistoryAdd(ThingKey(inst), handle, GetStreamSys()->mCounter + 50, 0, 0);
+}
+
+// Attaches a looping bank sound to a world instance (at its root transform, one of its animated meshes, or
+// its own transform), replacing the same sound already on it. Sound ids pick the bank in ranges of 50-100
+// as in the play-at-instance sounds above.
+void cSSXAudio::AttachSound(unsigned int inst, const t4Vector& at, int sound, int mesh)
+{
+    if (sound == 0) {
+        return;
+    }
+    if (sound == 102) {
+        if (SoundWorld->Location == kLOCATION_ARA1) {
+            return;
+        }
+    }
+    if (Unknown62A8 >= 0) {
+        return;
+    }
+    int i;
+    for (i = 0; i < static_cast<int>(AttachedSounds.size()); i++) {
+        if (AttachedSounds[i].used == true && AttachedSounds[i].inst == inst && AttachedSounds[i].patch == sound) {
+            GetStreamSys()->BANKMONITOR_StopHandle(AttachedSounds[i].handle, 0.0f, MONITOR_BANK);
+            AttachedSounds[i].used = false;
+            break;
+        }
+    }
+    for (i = 0; i < static_cast<int>(AttachedSounds.size()); i++) {
+        if (!AttachedSounds[i].used) {
+            AttachedSounds[i].used = true;
+            break;
+        }
+    }
+    if (i == static_cast<int>(AttachedSounds.size())) {
+        AttachedSounds.emplace_back();
+        AttachedSounds[i].used = true;
+    }
+    AttachedSounds[i].inst = inst;
+    AttachedSounds[i].pos = at; // ONLINE: where the ride says it is
+    AttachedSounds[i].mesh = mesh;
+    int bank;
+    int patch;
+    if (sound < 100) {
+        bank = 2;
+        patch = sound;
+    } else if (sound < 150) {
+        bank = 8;
+        patch = sound - 100;
+    } else if (sound < 200) {
+        bank = 9;
+        patch = sound - 150;
+    } else {
+        bank = 4;
+        patch = sound - 200;
+    }
+    AttachedSounds[i].patch = sound;
+    float radius = 300.0f;
+    int maxVol = 80;
+    if (sound == 201) {
+        if (SoundWorld->Location == kLOCATION_ABA1) {
+            radius = 400.0f;
+            maxVol = 50;
+        }
+    }
+    SFX_Begin(bank, patch);
+    GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX, 0));
+    GetStreamSys()->OPTS_Position(&AttachedSounds[i].pos);
+    GetStreamSys()->OPTS_Radius(radius, -1.0f);
+    GetStreamSys()->OPTS_MapToMaxVol(maxVol);
+    AttachedSounds[i].handle = SFX_End();
+}
+
+// Stops the sound attached to the instance. mesh is not looked at.
+void cSSXAudio::DetachSound(unsigned int inst, int soundId, int mesh)
+{
+    for (int i = 0; i < static_cast<int>(AttachedSounds.size()); i++) {
+        if (AttachedSounds[i].used == true && AttachedSounds[i].inst == inst && AttachedSounds[i].patch == soundId) {
+            GetStreamSys()->BANKMONITOR_StopHandle(AttachedSounds[i].handle, 0.0f, MONITOR_BANK);
+            AttachedSounds[i].used = false;
+        }
+    }
+    while (!AttachedSounds.empty() && !AttachedSounds.back().used) { // ONLINE: what isn't needed any more goes
+        AttachedSounds.pop_back();
     }
 }
 
@@ -1174,6 +1340,30 @@ void cSSXAudio::UberRailDeny(cSoundRider* rider)
         SFX_Begin(0, 108);
         GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_ArcadeSFX, 0));
         SFX_End();
+    }
+}
+
+// A local human (or the rider being watched) changed race position: plays the position sound when the rider
+// took the lead, and the pass speech for whoever was passed.
+void cSSXAudio::ChangePosition(cSoundRider* rider1, cSoundRider* rider2, cSoundRider* rider3, int unknown1, int unknown2)
+{
+    if (SoundWorld->State != 4) {
+        return;
+    }
+    if (!rider1->isLocalHuman()) {
+        if (GetFocusRider(-1) != rider1) {
+            return;
+        }
+    }
+    int riders = SoundWorld->getNumRiders();
+    if (riders < 2) {
+        return;
+    }
+    if (unknown2 == 0 && !PlayHistoryExists(1, 0)) {
+        SFX_Begin(0, 109);
+        GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_ArcadeSFX, 0));
+        int slot = SFX_End();
+        PlayHistoryAdd(1, slot, GetStreamSys()->mCounter + 200, 0, 0);
     }
 }
 
@@ -1465,6 +1655,66 @@ void cSSXAudio::PlayIconSound(int type, cSoundRider* rider, float multiplier)
             ArcadeIconSpeech(rider, 8);
         }
     }
+}
+
+// When the first rider moves onto a patch of another section: starts the tone in the first 22 sections, and
+// otherwise fades out the tone and the sounds of the two attached banks.
+// PSP name (a tweakable there): cfm_sav::Audio_SFX_kTrackBankFadeTime (confman/cmaudio.h).
+static const float kTrackBankFadeTime = 5.029984f;
+
+void cSSXAudio::UpdateTrackBanks()
+{
+    cSoundRider* rider = SoundWorld->getRider(0);
+    if (rider->PatchSection < 0) {
+        return;
+    }
+    if (rider->PatchSection == mLastPatchSection) {
+        return;
+    }
+    mLastPatchSection = rider->PatchSection;
+    if (rider->SectionID < 22) {
+        StartTone();
+    } else {
+        StopTone(kTrackBankFadeTime);
+        BANKMONITOR_StopBank(8, kTrackBankFadeTime);
+        BANKMONITOR_StopBank(9, kTrackBankFadeTime);
+    }
+}
+
+// Starts the section's looping tone from the second attached bank, if one is attached.
+void cSSXAudio::StartTone()
+{
+    if (mTrackBankLoaded[1]) {
+        SFX_Begin(9, 0);
+        GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX, 0));
+        mToneHandle = SFX_End();
+    }
+    mPlayingTone = 1;
+}
+
+// Stops the tone once its sound has finished.
+void cSSXAudio::UpdateTone()
+{
+    if (!mPlayingTone) {
+        return;
+    }
+    bool over = SoundWorld->Library->SNDover(mToneHandle) != 0;
+    if (over) {
+        StopTone(0.0f);
+        StartTone();
+    }
+}
+
+void cSSXAudio::StopTone(float fadeTime)
+{
+    if (!mPlayingTone) {
+        return;
+    }
+    if (mToneHandle >= 0) {
+        GetStreamSys()->BANKMONITOR_StopHandle(mToneHandle, fadeTime, MONITOR_BANK);
+        mToneHandle = -1;
+    }
+    mPlayingTone = 0;
 }
 
 void cSSXAudio::HandPlantSound(cSoundRider* rider)

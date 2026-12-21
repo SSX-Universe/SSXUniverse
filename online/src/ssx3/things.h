@@ -45,12 +45,16 @@ public:
   void SetStands(u32 id, std::array<float, 3> at) { stands_[id] = at; }
   const std::vector<std::vector<u8>>& SoundFiles() const { return soundFiles_; }
   const std::unordered_map<u32, std::array<float, 3>>& Stands() const { return stands_; }
+  // The sections' own banks of sounds, by their resource id, which the game attaches as the sections come (banks 8 and 9).
+  void AddBank(u32 id, const std::vector<u8>& bank) { banks_[id] = bank; }
+  const std::unordered_map<u32, std::vector<u8>>& Banks() const { return banks_; }
 
 private:
   std::string bigPath_;
   int location_ = -1;
   std::vector<std::vector<u8>> soundFiles_;
   std::unordered_map<u32, std::array<float, 3>> stands_;
+  std::unordered_map<u32, std::vector<u8>> banks_;
   std::vector<game::tCameraTrigger> zones_;
 };
 

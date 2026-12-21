@@ -61,8 +61,10 @@ void cSSXAudio::Update(float elapsed)
             SoundWorld->getRider(i)->NeedLift = false;
         }
     }
+    UpdateTrackBanks();
     UpdateBoostBar();
     UpdateLandedUber();
+    UpdateTone();
 }
 
 // The rider the sounds follow. view -1: the local human with the best race ranking; -2: the first local
@@ -97,6 +99,46 @@ cSoundRider* cSSXAudio::GetFocusRider(int view)
         }
     }
     return SoundWorld->getRider(0);
+}
+
+// Banks 8 and 9 hold the sounds that come with a track section.
+void cSSXAudio::AttachAudioBank(unsigned int id)
+{
+    tResourceID rid(id);
+    int bank = rid.m_Index;
+    if (bank < 0 || bank > 1) { // ONLINE: the game has two
+        return;
+    }
+    if (SoundWorld->Library->BANK_LoadCourse(bank + 8, id)) {
+        mTrackBankLoaded[bank] = 1;
+        mTrackBankLoadedSection[bank] = rid.m_Section;
+    }
+}
+
+// Stops the section's sounds and detaches its bank.
+void cSSXAudio::UnAttachAudioBank(unsigned int id)
+{
+    tResourceID rid(id);
+    int bank = rid.m_Index;
+    if (bank < 0 || bank > 1) { // ONLINE: the game has two
+        return;
+    }
+    if (mTrackBankLoadedSection[bank] == rid.m_Section) {
+        switch (bank) {
+        case 0:
+            BANKMONITOR_StopBank(8, 0.0f);
+            break;
+        default:
+            StopTone(0.0f);
+            BANKMONITOR_StopBank(9, 0.0f);
+            break;
+        }
+        if (mTrackBankLoaded[bank]) {
+            SoundWorld->Library->BANK_Forget(bank + 8);
+            mTrackBankLoaded[bank] = 0;
+            mTrackBankLoadedSection[bank] = -1;
+        }
+    }
 }
 
 // A rider finished: ends their sounds and, for the focus rider, starts the finish music and speech.

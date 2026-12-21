@@ -59,6 +59,9 @@ public:
     virtual void SongPause(bool paused) = 0;
     // A bank by its name in the bank folder (the swap bank of the course's sounds, cSSXAudio::LoadTriggerBank).
     virtual bool BANK_LoadNamed(int bank, const char* name) = 0;
+    // A section's bank of the course, by its resource id (cSSXAudio::AttachAudioBank), and taking one away.
+    virtual bool BANK_LoadCourse(int bank, unsigned int id) = 0;
+    virtual void BANK_Forget(int bank) = 0;
 
     // ---- What the speech system asks for (sound/speechsys.cpp)
     // As FILE_load, with a zeroed margin past its end that the speech library may read and write in: every offset it
@@ -194,6 +197,7 @@ struct cSoundRider {
     int LastMotionType[2] = {}, LastSnowType[2] = {};
     int mWipeoutSlideHandle = -1, mWipeoutTumbleHandle = -1, mPortLandHandle = -1;
     bool NeedLift = false; // still to know how long its flight is (cSSXAudio::mNeedLift)
+    int PatchSection = -1, SectionID = 0; // the world's section of the ground under them, and its eBESectionID
 
     eMotionState getMotionState() const { return Motion; }
     const t4Vector& getPosition() const { return Orientation.P; }

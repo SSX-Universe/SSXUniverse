@@ -93,6 +93,17 @@ public:
 
     cAudioOverlapList m_OverlapLists[1]; // ONLINE: one view
     std::vector<tInstanceAudio> Areas;   // ONLINE: the course's, with their bounds
+    void GetAudioVolumeTriggers(tInstanceAudio* audio, int& trigger0, int& trigger1, int& trigger2, int& trigger3);
+    // ONLINE: a thing's places, by its resource id; null for a thing that has none.
+    tInstanceAudio* Find(int objectRef)
+    {
+        for (tInstanceAudio& a : Areas) {
+            if (a.ObjectRef == objectRef) {
+                return &a;
+            }
+        }
+        return 0;
+    }
 };
 
 // ---- sound/icepick/worldtriggermanager.h
@@ -187,6 +198,8 @@ public:
     bool m_bLastAnimFrameDecrease;
 };
 
+struct cSoundRider;
+
 class cWorldTriggerManager {
 public:
     bool TriggerToPatch(int trigger, int& patch, int& instance, bool& flag, int index, eTriggerToPatchCheck check);
@@ -201,6 +214,8 @@ public:
     void HandleTrigger(int objectRef, int volNum, int viewPort, int audioTrigger, float volume, bool positional,
                        t3Vector position);
     bool AfterCollisionTrigger(int trigger);
+    int HandleCollision(int instance, int sound, const cSoundRider* rider, int vol);
+    bool HasAfterCollisionTrigger(int objectRef);
     bool ObjectHit(int objectRef);
     void AddHitObject(int objectRef);
     void Reset();

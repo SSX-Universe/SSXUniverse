@@ -12,6 +12,8 @@
 #include "sound/crowdsys.h"
 #include "sound/speechsys.h"
 
+#include <deque>
+
 namespace ssx::online::ssx3::game {
 
 // The volume controls (PSP names).
@@ -270,6 +272,47 @@ public:
     void UpdateLandedUber();
     void LandedMonsterCombo(cSoundRider* rider);
     void PlayIconSound(int type, cSoundRider* rider, float multiplier);
+    void ChangePosition(cSoundRider* rider1, cSoundRider* rider2, cSoundRider* rider3, int unknown1, int unknown2);
+
+    // ---- The course's things that sound (sound/ssxSFX.cpp). ONLINE: by their resource ids, where the ride says they are.
+    // A thing's key in the play history, apart from the small numbers the game's other sounds use there.
+    static int ThingKey(unsigned int id) { return static_cast<int>(id | 0x80000000u); }
+    void WorldSound(unsigned int inst, const t4Vector& at, int sound);
+    void AttachSound(unsigned int inst, const t4Vector& at, int sound, int mesh);
+    void DetachSound(unsigned int inst, int soundId, int mesh);
+    // UpdateAttachedSounds's part: the thing a sound is attached to moved.
+    void MoveAttachedSound(unsigned int inst, const t4Vector& at, int sound)
+    {
+        for (tAttachSoundStruct& a : AttachedSounds) {
+            if (a.used && a.inst == inst && a.patch == sound) {
+                a.pos = at;
+            }
+        }
+    }
+    void CollisionSound(const cSoundRider* rider, unsigned int inst, int mesh);
+    // The sections' banks (sound/ssxAudio.cpp), by the bank's resource id.
+    void AttachAudioBank(unsigned int id);
+    void UnAttachAudioBank(unsigned int id);
+    void UpdateTrackBanks();
+    void StartTone();
+    void UpdateTone();
+    void StopTone(float fadeTime);
+    struct tAttachSoundStruct {
+        bool used = false;
+        unsigned int inst = 0;
+        int mesh = 0;
+        t4Vector pos;
+        int patch = 0;
+        int handle = -1;
+    };
+    // ONLINE: as many as it takes (the game has 30). A deque, as the monitors keep where each one is.
+    std::deque<tAttachSoundStruct> AttachedSounds;
+    int mTrackBankLoaded[2] = {};
+    int mTrackBankLoadedSection[2] = {-1, -1};
+    int mLastPatchSection = -1; // ONLINE: the section the first rider was last on (mLastPatchRID's)
+    int mToneHandle = -1;
+    int mPlayingTone = 0;
+    int Unknown62A8 = -1; // a DJ cue that plays (sound/ssxMusic.cpp), which keeps the course's things quiet: not copied
 
     // ---- cCrowdSys (sound/crowdsys.cpp): the crowds' loops where the course's crowds are, and how they react.
     int GetCrowdTrickLevel(int view, int* pitch, int* volume);

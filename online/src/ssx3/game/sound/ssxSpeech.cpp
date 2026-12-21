@@ -152,7 +152,7 @@ int cSSXAudio::GetSubjectBit(int identity, int flag)
 }
 
 // The speech event bit for the rider's finishing place: in a multiplayer race, 1 to 0x10 for the first five
-// (0x200 beyond, and 1 or 2 outside a race event); otherwise from the ranked place (0x200 for the sixth). 
+// (0x200 beyond, and 1 or 2 outside a race event).
 int cSSXAudio::GetRiderPlaceBit(cSoundRider* rider)
 {
     int bit;

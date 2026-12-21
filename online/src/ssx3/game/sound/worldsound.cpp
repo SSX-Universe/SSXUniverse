@@ -167,6 +167,77 @@ void cWorldSound::TriggerGridAudioNode(const t4Vector& position, int view, tInst
     }
 }
 
+// Returns the numbers of an instance's (up to four) audio volumes, 0 for those it doesn't have.
+void cWorldSound::GetAudioVolumeTriggers(tInstanceAudio* audio, int& trigger0, int& trigger1,
+    int& trigger2, int& trigger3)
+{
+    tInstanceAudioData* data = audio->Unknown10;
+    int numVolumes = data->NumVolumes;
+    int numUnknown00 = data->NumUnknown00;
+    char* cursor = data->Unknown08;
+    cursor += numUnknown00 * 4;
+    tAudioVolume* volumes[4];
+
+    for (int i = 0; i < numVolumes; i++) {
+        volumes[i] = reinterpret_cast<tAudioVolume*>(cursor);
+        switch (volumes[i]->m_eType) {
+        case kAUDIO_VOLUME_SPHERE:
+            cursor += 0x1C;
+            break;
+        case kAUDIO_VOLUME_ELLIPSE:
+            cursor += 0x30;
+            break;
+        case kAUDIO_VOLUME_CONE:
+            cursor += 0x30;
+            break;
+        case kAUDIO_VOLUME_AMBIENT:
+            cursor += 0x18;
+            break;
+        }
+    }
+
+    trigger0 = 0;
+    trigger1 = 0;
+    trigger2 = 0;
+    trigger3 = 0;
+
+    for (int j = 0; j < numVolumes; j++) {
+        int trigger;
+        // Retail tests the first volume's type here; every case reads the same word.
+        switch (volumes[0]->m_eType) {
+        case kAUDIO_VOLUME_SPHERE:
+            trigger = volumes[j]->m_eTrigger;
+            break;
+        case kAUDIO_VOLUME_ELLIPSE:
+            trigger = volumes[j]->m_eTrigger;
+            break;
+        case kAUDIO_VOLUME_CONE:
+            trigger = volumes[j]->m_eTrigger;
+            break;
+        case kAUDIO_VOLUME_AMBIENT:
+            trigger = volumes[j]->m_eTrigger;
+            break;
+        default:
+            trigger = volumes[j]->m_eTrigger;
+            break;
+        }
+        switch (j) {
+        case 0:
+            trigger0 = trigger;
+            break;
+        case 1:
+            trigger1 = trigger;
+            break;
+        case 2:
+            trigger2 = trigger;
+            break;
+        case 3:
+            trigger3 = trigger;
+            break;
+        }
+    }
+}
+
 // The volume at a distance (0 at the centre to 1 at the edge) for a falloff curve.
 float cWorldSound::CalculateVolume(float type, float distance)
 {
