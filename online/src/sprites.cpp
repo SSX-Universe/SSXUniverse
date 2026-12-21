@@ -351,7 +351,7 @@ void Sprites::Prepare(rhi::CommandList& cl, const Now& now) {
   batches_.clear();
 
   AddGlints(now.glitter);
-  AddFlashes();
+  if (!now.drawn.flashes) AddFlashes();
   if (!now.drawn.fog) AddPuffs();
   order_.clear();
   for (u32 i = 0; i < emitters_.size(); ++i) {

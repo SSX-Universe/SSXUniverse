@@ -1,5 +1,7 @@
 // What stands in for the rest of SSX 3 (outside.h). Ours, but for the abilities, which are be/beintstat.cpp's.
 #include "outside.h"
+#include "main/crowdman2d.h"
+#include "object/crowdman3d.h"
 
 #include "ai/rider.h"
 #include "be/beintbagt.h"
@@ -215,6 +217,12 @@ void cGame::sectionUnloading(unsigned int section)
 {
     ssx::log::Debug("SSX 3: the world's section {} goes", World ? World->getSectionName(section) : "?");
     cRailManNode::unloadSection(section);
+    if (TheCrowdMan2d != 0) {
+        TheCrowdMan2d->removeSection(section);
+    }
+    if (TheCrowdMan3d != 0) {
+        TheCrowdMan3d->removeSection(section);
+    }
     if (cMultiParticleMan::TheMultiParticleMan != 0) {
         cMultiParticleMan::TheMultiParticleMan->unloadSection(section);
     }

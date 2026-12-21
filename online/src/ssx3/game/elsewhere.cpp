@@ -193,6 +193,11 @@ tARGB kDefaultGroundColour = tARGB(1.0f, 1.0f, 1.0f, 1.0f);
 tARGB kDefaultLightMapColour = tARGB(1.0f, 1.0f, 1.0f, 1.0f);
 // visualfx/renderstateman.cpp (.sdata): set up by init.
 bool cRenderStateMan::m_initialized = false;
+// The 2D crowds' material and the names they load and allocate by (main/crowdman2d.cpp, visualfx/crowdrender2d.cpp).
+tMaterialRecord gCrowdMaterial;
+extern const char D_0047B320[] = "cCrowdRender2D";
+extern const char D_004875C0[] = "data/textures/crwd.ssh";
+extern const char D_004875D8[] = "cCrowdAnim2D";
 // The falling snow's colours (render/vifpacket.cpp).
 tARGB cSnowfallToggles::m_SnowFlakeColour(1.0f, 1.0f, 1.0f, 1.0f);
 tARGB cSnowfallToggles::m_SnowFluffColour(0.06f, 1.0f, 1.0f, 1.0f);

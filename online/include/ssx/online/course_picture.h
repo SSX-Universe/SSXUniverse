@@ -13,6 +13,7 @@ struct CourseAirDrawn {
   bool halos = false;     // the light around lamps (Course::halos)
   bool fog = false;       // the clouds of fog (Course::puffs)
   bool snowfall = false;  // the snow falling around the eye (Course::snowfall)
+  bool flashes = false;   // the crowds' cameras (Course::flashes)
 };
 
 struct CourseShot {

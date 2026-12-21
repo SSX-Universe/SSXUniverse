@@ -410,6 +410,8 @@ void note(eSoundCall what, cRider* rider, float a = 0.0f, int b = 0);
 class cSoundNotes {
 public:
     void StartSpeechCooldown() {}
+    // TODO(sound): how loud a crowd cheers (sound/crowdsys's cCrowdSys::GetInstanceIntensity), which its pictures follow.
+    int GetInstanceIntensity(int) { return 0; }
     void Avalanche(bool) {}                     // TODO(sound): an avalanche's rumble
     void AvalancheGroundHit(const t4Vector&) {} // and where it hits the ground
     void BigChallengeBegin(unsigned int) {} // the mountain's challenges: none online
@@ -631,14 +633,6 @@ public:
 };
 inline cSSXScriptEngine sScriptEngine;
 inline cSSXScriptEngine* const ScriptEngine = &sScriptEngine;
-class cCrowdMan2d {
-public:
-    void add(tResourceID) {}
-    void remove(tResourceID) {}
-    void setCrowdMaterial(tResourceID, int, int) {}
-};
-inline cCrowdMan2d sCrowdMan2d;
-inline cCrowdMan2d* const TheCrowdMan2d = &sCrowdMan2d;
 inline void addMessage(unsigned int, unsigned int) {}
 inline bool canPostMessage(int, int) { return false; }
 

@@ -8,6 +8,7 @@ add_library(ssx_online_ssx3_game STATIC
   object/conveyornode.cpp
   object/counternode.cpp
   object/crowdman3d.cpp
+  main/crowdman2d.cpp
   object/fencenode.cpp
   object/flagnode.cpp
   object/flexbridgenode.cpp
@@ -225,6 +226,7 @@ add_library(ssx_online_ssx3_game STATIC
   visualfx/boardsparkfx.cpp
   visualfx/boltonfx.cpp
   visualfx/boardtrailfx.cpp
+  visualfx/crowdrender2d.cpp
   visualfx/boardwakefx.cpp
   visualfx/dynamicsprayfx.cpp
   visualfx/fxworld.cpp

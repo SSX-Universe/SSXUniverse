@@ -20,6 +20,8 @@ struct SsxGfxFrame;
 
 namespace ssx::online::ssx3::game {
 class cMultiParticleMan;
+class cCrowdMan2d;
+class cCrowdMan3d;
 class cGraphicsMan;
 class cBezierMan;
 class cVisualEffectsMan;
@@ -72,6 +74,7 @@ public:
 private:
   CourseWorld() = default;
   void Stream();  // a step of the world's streaming, counted as a frame (Update)
+  static bool CrowdPictures(const WorldStream& stream);
   static std::unique_ptr<CourseWorld> Make(game::cGame& game, game::cAI& ai, std::string* error);
   static void LoadLight(const WorldStream* stream);
   game::cGame* game_ = nullptr;
@@ -83,6 +86,8 @@ private:
   std::unique_ptr<game::cWorldLightMan> lights_;  // the lights on it (visualfx/worldlightman)
   std::unique_ptr<game::cWScriptMan> scripts_;
   std::unique_ptr<game::cMultiParticleMan> particles_;
+  std::unique_ptr<game::cCrowdMan2d> crowd2d_;  // its flat crowds (main/crowdman2d), when their pictures can be read
+  std::unique_ptr<game::cCrowdMan3d> crowd3d_;  // and its blocks of people (object/crowdman3d)
   std::unique_ptr<game::cInstanceMan> instances_;
   std::unique_ptr<game::cSkyBox> sky_;
   std::unique_ptr<game::cSectionMan> sections_;

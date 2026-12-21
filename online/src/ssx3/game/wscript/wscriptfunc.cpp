@@ -33,6 +33,7 @@
 #include "ai/trickname.h"
 #include "bx/bxutil.h"
 #include "main/sectionman.h"
+#include "main/crowdman2d.h"
 #include "object/crowdman3d.h"
 #include "visualfx/avalanche.h"
 #include "visualfx/worldlightman.h"
@@ -1885,9 +1886,13 @@ luno::cLunoVar Crowd3dFunc(int numArgs, luno::cLunoCArg* args)
     if (inst != 0) {
         tResourceID id = inst->m_RID;
         if (params->Cmd == 0) {
-            TheCrowdMan3d->add(id);
+            if (TheCrowdMan3d != 0) { // ONLINE: none without its pictures
+                TheCrowdMan3d->add(id);
+            }
         } else if (params->Cmd == 1) {
-            TheCrowdMan3d->remove(id);
+            if (TheCrowdMan3d != 0) { // ONLINE: none without its pictures
+                TheCrowdMan3d->remove(id);
+            }
         }
     }
     return luno::gLunoNil;
@@ -1910,12 +1915,18 @@ luno::cLunoVar Crowd2dFunc(int numArgs, luno::cLunoCArg* args)
         int context = params->Context;
         tResourceID id = inst->m_RID;
         if (cmd == 0) {
-            TheCrowdMan2d->setCrowdMaterial(id, mesh, context);
+            if (TheCrowdMan2d != 0) { // ONLINE: none without its pictures
+                TheCrowdMan2d->setCrowdMaterial(id, mesh, context);
+            }
         } else if (cmd == 1) {
         } else if (cmd == 2) {
-            TheCrowdMan2d->add(id);
+            if (TheCrowdMan2d != 0) { // ONLINE: none without its pictures
+                TheCrowdMan2d->add(id);
+            }
         } else if (cmd == 3) {
-            TheCrowdMan2d->remove(id);
+            if (TheCrowdMan2d != 0) { // ONLINE: none without its pictures
+                TheCrowdMan2d->remove(id);
+            }
         }
     }
     return luno::gLunoNil;

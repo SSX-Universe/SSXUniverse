@@ -34,6 +34,10 @@
 #include "visualfx/fogparticleman.h"
 #include "visualfx/lensfx.h"
 #include "visualfx/snowfall.h"
+#include "main/crowdman2d.h"
+#include "ssx/games/common/ea_shape.h"
+#include "object/crowdman3d.h"
+#include "visualfx/crowdrender2d.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,6 +47,7 @@ namespace ssx::online::ssx3::game {
 
 // render/graphicsman.cpp keeps this; the world's graphics manager sets it (CourseWorld).
 cGraphicsMan* GrMan = nullptr;
+extern tMaterialRecord gCrowdMaterial;  // what the flat crowds are drawn with (main/crowdman2d.cpp)
 
 namespace port {
 namespace {
@@ -119,6 +124,7 @@ std::unique_ptr<CourseWorld> CourseWorld::Make(game::cGame& game, game::cAI& ai,
   // cGame::gainFocus's, for its two views: a node in the buckets, which give it back.
   game.FlagManager = new game::cFlagManager(2);
   game.SnowFall = new game::cSnowFall(2);  // as cGame makes it, after the flags
+  w->crowd3d_ = std::make_unique<game::cCrowdMan3d>();
   w->instances_ = std::make_unique<game::cInstanceMan>(0x80, 0x40);
   game.OcclusionMan = w->occlusion_.get();
   game.World = w->world_.get();
@@ -148,6 +154,12 @@ std::unique_ptr<CourseWorld> CourseWorld::Open(const std::string& bigPath, int l
   std::unique_ptr<CourseWorld> w = Make(game, ai, error);
   if (!w || !w->stream_.Open(bigPath, error)) return nullptr;
   LoadLight(&w->stream_);
+  // The flat crowds' pictures, which the game's code takes as they are: made only when every one it asks for is there.
+  if (CrowdPictures(w->stream_)) {
+    w->crowd2d_ = std::make_unique<game::cCrowdMan2d>();
+  } else {
+    log::Warn("SSX Online: the crowds' pictures (data/textures/crwd.ssh) can't be read; the crowds won't cheer");
+  }
   game.Nash = w->nash_.get();  // what riders ride on (a course that isn't the game's has its own, ../stage.cpp)
   w->world_->load("data/worlds/BAM", w->nash_.get());
   w->effectTextures_ = std::make_unique<game::cFXLoader>(false);  // as cGame::load, after the world
@@ -185,6 +197,9 @@ void CourseWorld::Use() const {
   game::cGraphicsMan::TheGraphicsMan = graphics_.get();
   game::GrMan = graphics_.get();
   game::cBezierMan::TheBezierMan = bezier_.get();
+  game::TheCrowdMan2d = crowd2d_.get();
+  game::TheCrowdMan3d = crowd3d_.get();
+  if (crowd2d_) game::gCrowdMaterial.m_sTexture = static_cast<short>(crowd2d_->mAnim->m_iCurrentFrameTexID);  // this world's pictures
   // The render states ask this world's painter (cGame::loadTrack's cRenderStateMan::init); there is one set in the game.
   if (gStatesOf != this && world_ && game::SSXApp && game::SSXApp->getGame()->getWorld() == world_.get()) {
     game::cRenderStateMan::purge();
@@ -210,6 +225,8 @@ CourseWorld::~CourseWorld() {
   game_->FlagManager = nullptr;  // the buckets gave it back
   game_->SnowFall = nullptr;     // so did the snowfall
   particles_.reset();
+  crowd2d_.reset();  // its pictures go back to this world's graphics manager
+  crowd3d_.reset();
   scripts_.reset();
   if (gStatesOf == this) {
     game::cRenderStateMan::purge();
@@ -238,6 +255,20 @@ CourseWorld::~CourseWorld() {
   game::GrMan = nullptr;
   graphics_.reset();
   if (--gWorlds == 0) game::cIrradianceDataBase::GetTheDataBase().Purge();  // given back with the last world
+}
+
+// Whether the flat crowds' pictures are there for the game's code (visualfx/crowdrender2d.cpp's loadCrowdTextures), which
+// looks each one up in data/textures/crwd.ssh by name and draws it as it finds it.
+bool CourseWorld::CrowdPictures(const WorldStream& stream) {
+  std::vector<u8> bytes;
+  std::vector<games::common::ShapeImage> shapes;
+  if (!stream.ReadLoose("data/textures/crwd.ssh", bytes) || !games::common::ReadShapeFile(bytes, shapes)) return false;
+  const game::tCrowdAnim& set = game::gCrowdTexSets[0];
+  for (int i = 0; i < set.iNumFrame; ++i) {
+    const auto found = std::find_if(shapes.begin(), shapes.end(), [&](const games::common::ShapeImage& s) { return s.shortName == set.sFrames[i]; });
+    if (found == shapes.end() || found->image.Empty()) return false;
+  }
+  return set.iNumFrame > 0;
 }
 
 // The named sets of light (cIrradianceDataBase::Load, data/worlds/irr.dat: a count, the names, 8 bytes each, then the
@@ -331,6 +362,8 @@ void CourseWorld::UpdateThingsAfter(bool scripts) {
   buckets.updateBucket(2);
   buckets.updateBucket(3);
   if (scripts) scripts_->update();
+  if (crowd2d_) crowd2d_->update();
+  if (crowd3d_) crowd3d_->update();
   particles_->update();
   buckets.mergeBucket(1);
   buckets.updateBucket(4);
@@ -345,6 +378,8 @@ void CourseWorld::Begin() {
   buckets.purgeBucket(8);
   ai_->FocusMan->reset();
   world_->resetMap();
+  if (crowd2d_) crowd2d_->clear();
+  if (crowd3d_) crowd3d_->reset();
   scripts_->runGlobalScripts();
   scripts_->setupMissions();
 }

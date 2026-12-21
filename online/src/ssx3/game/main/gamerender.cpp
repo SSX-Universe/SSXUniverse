@@ -23,6 +23,7 @@
 #include "object/skybox.h"
 #include "object/crowdman3d.h"
 #include "object/particlenode.h"
+#include "main/crowdman2d.h"
 #include "wscript/wscriptman.h"
 #include "render/bezierman.h"
 #include "render/depthfog.h"
@@ -631,7 +632,6 @@ const unsigned char kPatchLODLevels[4] = {4, 4, 6, 8};
 // ONLINE: cGame::render for the one view of a picture of the course: the sky, the things in the buckets, the particles, the
 // models and the patches, then the frame (DrawFrame hands it on: port/port_game.h). camMat, view, nearPlane and farPlane
 // are the camera's (camera/camera.h: CamMat, View, Near, Far). Riders, the HUD and menus are drawn by SSX Online.
-// TODO(drawing): the crowds and flashes aren't copied yet.
 void cGame::renderView(const t4Matrix& camMat, float view, float nearPlane, float farPlane)
 {
     if (!cGraphicsMan::TheGraphicsMan->IsRenderReady()) {
@@ -672,6 +672,13 @@ void cGame::renderView(const t4Matrix& camMat, float view, float nearPlane, floa
         static const int kRenderBuckets[6] = {1, 5, 6, 2, 3, 4}; // main/game.cpp's gRenderBuckets (renderBuckets)
         for (int i = 0; i < 6; i++) {
             SSXApp->Buckets->renderBucket(kRenderBuckets[i]);
+        }
+        // The 2D crowds' camera flashes and the 3D crowds, as cGame::render draws them after the buckets.
+        if (TheCrowdMan2d) {
+            TheCrowdMan2d->renderFlashes();
+        }
+        if (TheCrowdMan3d) {
+            TheCrowdMan3d->render();
         }
         if (cMultiParticleMan::TheMultiParticleMan) {
             cMultiParticleMan::TheMultiParticleMan->render();
