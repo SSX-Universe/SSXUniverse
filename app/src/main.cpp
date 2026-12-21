@@ -710,8 +710,6 @@ int Run(Options opt) {
   int rateFrames = 0;
   double rateWait = 0.0, rateAcquire = 0.0, ratePlay = 0.0, rateFinish = 0.0;  // seconds, for the log
   double rateStart = platform::NowSeconds();
-  // On Unlimited, frames that take far longer than usual are logged with where the time went, as the game logs its own.
-  double usualFrame = 0.0, lastFrameEnd = 0.0;
   // A game's options as saved (or their defaults), with the command line's --game-option values over them.
   const auto gameOptionsFor = [&](const std::string& gameId) {
     std::vector<std::pair<std::string, std::string>> options;
@@ -1128,18 +1126,6 @@ int Run(Options opt) {
       device->EndFrame();
     if (!std::exchange(shown, true)) log::Info("Startup: done");
       rateFinish += platform::NowSeconds() - playEnd;
-      if (const double now = platform::NowSeconds(); unlimited() && !menuOpen) {
-        const double whole = lastFrameEnd > 0.0 ? now - lastFrameEnd : 0.0;
-        if (whole > 0.0 && usualFrame > 0.0 && whole > std::max(3.0 * usualFrame, 0.004)) {
-          log::Info("Launcher: long frame {:.1f} ms (usual {:.1f}): wait for game {:.1f}, for display {:.1f}, play {:.1f}, finish {:.1f}",
-                    whole * 1e3, usualFrame * 1e3, (drawStart - waitStart) * 1e3, (playStart - drawStart) * 1e3,
-                    (playEnd - playStart) * 1e3, (now - playEnd) * 1e3);
-        }
-        if (whole > 0.0) usualFrame = usualFrame > 0.0 ? usualFrame * 0.99 + whole * 0.01 : whole;
-        lastFrameEnd = now;
-      } else {
-        lastFrameEnd = 0.0;
-      }
       if (capture) {
         rhi::ImageData image;
         const bool saved = device->TakeCapturedFrame(image) && app::WritePng(opt.screenshotPath, image);
