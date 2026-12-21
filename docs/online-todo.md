@@ -24,7 +24,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Status | Notes |
 | --- | --- | --- |
 | The rest of the sound | open | The owner tried races: the sounds of the course itself aren't all there. Now there: the places on a course that sound while the camera is in them (waterfalls, flags, birds, wind, machines), by the game's own trigger code and banks. Still missing: the crowds (most of Snow Jam's places are crowds, which the game plays as music of its own), what the announcer says over the PA, things that sound only once hit, sounds kept in time with a thing's animation (they start once), and the drum loops that take over the song in long jumps. |
-| Flames, smoke and sparks to wear | open | SSX 3's Special FX (Flaming Head, Flaming Hands, Hand Flares, Flaming Board, Smoking Board). The outfit screen leaves them out until they are drawn, and a few pieces that also give off something show only their model. |
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided. |
 | Two players on one screen | open | The lobby lets a second one join; riding is for one so far. |
 
@@ -92,6 +91,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Riding on the snow | Start now puts you on a board. Left stick steers, forward crouches, back brakes, hold A and let go to jump, X boosts, Back resets; on the keyboard W A S D, Space, E and R, and C flies around instead. Moves as SSX 3 does: held against rides recorded in the game on Snow Jam, Gravitude and Perpendiculous, 99% of steps on the snow are within 0.3 cm/s. Not tried with a real controller. |
 | Screen tint and glow | Both come from the course's painted areas, as the haze does, and fade from one area to the next at the game's speed. Compared with the game at three starts. |
 | Reflections on ice and shiny objects | Seen on the Intimidator's tubes and on Gravitude's and Much-2-Much's ice. Not compared side by side with the game. |
+| Flames, smoke and sparks to wear | SSX 3's Special FX pieces can be chosen and burn, smoke and spark in races: the game's emitters on the riders' bones (`visualfx/attachedemitterfx`, `boltonfx`), started by what the outfit wears. Seen with Moby's flaming hands, flaming head and smoking board on Snow Jam. The outfit screen's picture doesn't show them yet. |
 | Snow on the camera | The game's drops and ice crystals on the lens (`visualfx/splashfx`), in SSX 3's HUD: heavy snowfall and hard landings near the camera put them there, and being put back wipes them. Seen on Ruthless Ridge (ERA5); not compared side by side with the game. |
 | Light halos, sun and lens flares | Lamps, coloured shines and the sun's flares, fading as they go behind something. Compared with the game at three starts. |
 | Fog clouds, falling snow and other particles | Cloud banks, snow with its wind, waterfall spray, steam, flames and snow machines. Seen on a few courses; snow and a flame compared with the game. Each player's snowflakes are their own; everything else is the same for all. |

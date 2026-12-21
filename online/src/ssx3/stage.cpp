@@ -594,6 +594,7 @@ void Stage::Add(const StageRider& setup, bool filmed) {
   me.size = build.size;
   app_->Build[index] = {.CharacterID = build.who, .Scale = build.size, .IsGoofy = build.goofy, .Weight = build.weight,
                         .Stats = {}};
+  for (const Build::Effect& e : build.effects) app_->Build[index].Bolts.push_back({e.kind, {e.places[0], e.places[1]}});
   // As cComputer::setAttributeLevels, unless something else was chosen for the players.
   const game::eBEPeakID peak = game::cBENewRaceInterface().getLocationPeak();
   const int byPeak = peak == game::kPEAK_3 ? 7 : peak == game::kPEAK_2 ? 4 : 1;
@@ -808,8 +809,10 @@ void Stage::ThrowUp() {
     const float far = (r.Orientation.P - eye) * ahead * across * kMetres;
     r.mRiderLOD = far < kNear ? 0 : far < kMiddling ? 1 : 2;
     app_->Current = static_cast<int>(i);
+    r.updateSplitMiscFX();  // what they wear that burns, smokes or sparks
     r.updateRiderFX(false);
     r.RiderHandler->renderRiderFX();
+    r.renderMiscFX();
   }
   app_->Current = -1;
 }

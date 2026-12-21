@@ -314,7 +314,8 @@ public:
   // By the game's numbers for its effect textures (its table in visualfx/boardtrailfx.cpp): only those that riders throw up.
   std::vector<Image> LoadPictures() const override {
     constexpr std::pair<size_t, const char*> kThrown[] = {{5, "spry"}, {6, "impt"}, {14, "tmb1"}, {15, "tmb2"}, {16, "tmb3"}, {17, "tmb4"}, {18, "tmb5"},
-                                                          {19, "tmb6"}, {20, "tmb7"}, {21, "tmb8"}, {22, "sprk"}, {25, "brth"}, {56, "wake"}};
+                                                          {19, "tmb6"}, {20, "tmb7"}, {21, "tmb8"}, {22, "sprk"}, {24, "ospk"}, {25, "brth"},
+                                                          {38, "bsha"}, {41, "rdha"}, {56, "wake"}};
     std::vector<Image> pictures(57);
     for (const char* file : {"DATA/TEXTURES/PARTICLE.SSH", "DATA/TEXTURES/EFFECTS.SSH"}) {
       std::vector<u8> bytes;

@@ -216,6 +216,8 @@ enum ePressMode {
 };
 
 // The rider's state, cRider's first base. Size 0x6C0 (up to the cBeing base).
+void updateAttachedEmitters(void* fx); // see docs/unnamed_symbols.md
+void updateBoltOnFX(void* fx); // descriptive name: runs cBoltOnFXInterface::assignCharBolts when an update is pending
 
 class cRiderState {
 public:
@@ -442,6 +444,7 @@ public:
     void doLeanPoseAdjust(tPose& root);
     void doLegIK(tLegInfo& leg, const tPose& target, float blend);
     void updateTimeWarp(float target);
+    void updateSplitMiscFX();
     void updateSplit6();
     void updateSplit7();
     void updateSplit9();
@@ -504,6 +507,7 @@ public:
     void getControlCmd(tControlCmd& cmd);
     float getVertDangerAngleMin();
     void updateRiderFX(bool unknown); // PS2 only: forwards to cRiderHandler::updateRiderFX
+    void renderMiscFX(); // PS2 only: renders Unknown88C's emitters
     bool isLoaded();
     void loadRider(cAnimModel* model); // ONLINE: the model is given
     void updateOverlapList();
@@ -664,6 +668,8 @@ public:
     /* 0x880 */ int LoadingState; // eLoadState in the PSP build (0x1424); 7 = loaded
     /* 0x884 */ bool RenderRider;   // PSP 0x1428
     /* 0x888 */ int SafeRenderTick; // PSP 0x142C
+    /* 0x88C */ cAttachedEmitterFX* Unknown88C; // updated by updateSplitMiscFX, rendered by renderMiscFX
+    /* 0x890 */ cBoltOnFXInterface* BoltOnFX; // descriptive name; its vtable pointer is at 0xC4; passed to updateBoltOnFX in updateSplitMiscFX
     /* 0x898 */ int mRiderLOD; // PSP 0x1434 (const int)
     /* 0x89C */ int HipSkelIndex; // PSP 0x1438
     /* 0x8A0 */ int BoardRootSkelIndex; // PSP 0x143C

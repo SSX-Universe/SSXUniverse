@@ -590,6 +590,12 @@ struct tRiderBuild {
     tBEStatDB Stats; // levels, up to 11
     bool Fixed;      // whether these are the abilities instead, for checking against recorded rides
     float Speed, Accel, Braking, Edging;
+    // What of their outfit burns, smokes or sparks (tCharBolt's SpecialID and SpecialIDs, visualfx/boltonfx.cpp).
+    struct tBolt {
+        int SpecialID;
+        int SpecialIDs[2];
+    };
+    std::vector<tBolt> Bolts;
 };
 
 // What a rider throws up, drawn by the online engine: pictures that face the eye, and ribbons between pairs of points.

@@ -16,6 +16,8 @@
 #include "ai/riderhandler.h"
 #include "intersect/overlaplist.h"
 #include "intersect/riderspheretree.h"
+#include "visualfx/boltonfxinterface.h"
+#include "visualfx/attachedemitterfx.h"
 #include "util/surfprop.h"
 #include "intersect/worldinttypes.h"
 #include "confman/cmai.h"
@@ -135,6 +137,8 @@ cRider::cRider()
     TrackPathIntersect = new tPathIntersectInfo;
     AIPathIntersect = new tPathIntersectInfo;
     OverlapList = new cOverlapList(SSXApp->getGame()->getNash());
+    Unknown88C = new cAttachedEmitterFX(this);
+    BoltOnFX = new cBoltOnFXInterface(this, Unknown88C);
     LineHint = new tIntHint;
     WallHint = new tIntHint;
     DangerLevel = 0;
@@ -185,6 +189,8 @@ cRider::~cRider()
     delete OverlapList;
     delete WallHint;
     delete LineHint;
+    delete BoltOnFX;
+    delete Unknown88C;
 }
 
 void cRider::addRiderMetrix()
@@ -224,6 +230,7 @@ void cRider::loadRider(cAnimModel* model)
     {
         AirPredictor = new cAirPredictor;
         AnimModel = model;
+        Unknown88C->setAnimModel(AnimModel);
         AnimModel->disablePart(5, -1);
         AnimModel->disablePart(6, -1);
         AnimModel->disablePart(8, -1);
@@ -1086,6 +1093,13 @@ void cRider::updateOverlapList()
     OverlapList->geteverything(BoundBox);
 }
 
+// PS2 only: empty in the PSP build.
+void cRider::updateSplitMiscFX()
+{
+    updateAttachedEmitters(Unknown88C);
+    updateBoltOnFX(BoltOnFX);
+}
+
 // PS2 only: forwards to cRiderHandler::updateRiderFX (no PSP counterpart).
 void cRider::updateRiderFX(bool unknown)
 {
@@ -1286,6 +1300,12 @@ void cRider::alignRiderAxis(const t4Vector& axis, const t4Vector& velocity, floa
     }
     static_cast<tquat&>(Orientation.Q) = delta * Orientation.Q;
     updateOrientationImplicit();
+}
+
+// PS2 only: the render step of the effect updateSplitMiscFX updates (called from cAI::render).
+void cRider::renderMiscFX()
+{
+    Unknown88C->render();
 }
 
 // GCC 2.x named return value ("return pos"): retail builds the vector straight into the caller's result, which

@@ -119,7 +119,11 @@ add_library(ssx_online_ssx3_game STATIC
   ui/uivector.cpp
   util/objectinterface.cpp
   util/surfprop.cpp
+  visualfx/attachedemitterfx.cpp
+  visualfx/attachedemittertypes0.cpp
+  visualfx/attachedemittertypes10.cpp
   visualfx/boardsparkfx.cpp
+  visualfx/boltonfx.cpp
   visualfx/boardwakefx.cpp
   visualfx/dynamicsprayfx.cpp
   visualfx/fxworld.cpp

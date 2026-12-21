@@ -8,6 +8,7 @@
 namespace ssx::online::ssx3::game {
 
 class cDynamicColourEmitter;
+class cDynamicEmitter;
 struct tParticleEmitter;
 class cBoardWakeFX;
 
@@ -20,6 +21,7 @@ constexpr int kWakeTexture = 0x38;
 
 // What the microprogram drew of an emitter (the port's graphics_particles.cpp).
 void drawParticles(const cDynamicColourEmitter& emitter, tRiderEffects& to);
+void drawParticles(const cDynamicEmitter& emitter, tRiderEffects& to);
 // What the microprogram drew of a plain emitter, as light on top (the port's RenderParticleEmitter, with the
 // sparks' draw state).
 void drawSparks(const tParticleEmitter& emitter, tRiderEffects& to);

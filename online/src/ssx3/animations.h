@@ -54,6 +54,12 @@ struct Build {
   bool goofy = false;  // rides with the right foot in front
   int weight = 0;      // what the game has for it
   UberChoices ubers = {};
+  // What of their outfit burns, smokes or sparks (OutfitFiles::Effect), checked: kinds and places the game has.
+  struct Effect {
+    i32 kind = -1;
+    i32 places[2] = {-1, -1};
+  };
+  std::vector<Effect> effects;
 };
 
 // What SSX 3's content gives SSX 3's style of play.

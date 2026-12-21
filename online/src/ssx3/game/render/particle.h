@@ -143,6 +143,16 @@ public:
     // Size 0x200: tParticleEmitter holds a t4Vector, so the class is 16-byte aligned and padded to 0x200.
 };
 
+// A dynamic emitter. Only what decompiled code uses is declared.
+class cDynamicEmitter : public cBaseClass_DynamicEmitter {
+public:
+    void update(const t4Vector* position, const t4Vector* velocity, bool enabled, float time)
+    {
+        updateBASE(position, velocity, enabled, time);
+    }
+    // ONLINE: drawn by drawParticles (visualfx/fxworld.h).
+};
+
 // A dynamic emitter whose particles each have a colour.
 // A particle colour as bytes (the real name isn't known; the PSP build keeps t4Vector colours). The empty constructor is
 // retail's: Allocate runs an empty constructor loop over the array.

@@ -159,6 +159,14 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   out.figure = std::move(model.figure);
   Build build = BuildOf(filesDir, who->id);
   build.ubers = ubers;
+  // visualfx/attachedemitterfx.h: 20 kinds, two at once from 50 on, on 26 places (cAttachedEmitterFX::findBones).
+  constexpr i32 kKinds = 20, kPairsFrom = 50, kPlaces = 26;
+  for (const OutfitFiles::Effect& e : outfit.effects) {
+    const bool kind = e.kind >= kPairsFrom ? e.kind - kPairsFrom + 1 < kKinds : e.kind >= 0 && e.kind < kKinds;
+    const auto place = [](i32 p) { return p >= -1 && p < kPlaces; };
+    if (kind && place(e.places[0]) && place(e.places[1])) build.effects.push_back({e.kind, {e.places[0], e.places[1]}});
+    else log::Warn("SSX 3: {} wears an effect the game hasn't ({}, {} {})", who->name, e.kind, e.places[0], e.places[1]);
+  }
   auto moves = std::make_shared<RiderMoves>(std::move(motion), program, std::move(model.skeleton), build);
   if (moves->Clips() == 0) return fail("the riders' animations are damaged");
   out.moves = std::move(moves);

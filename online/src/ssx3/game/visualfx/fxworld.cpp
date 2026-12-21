@@ -54,7 +54,10 @@ float perlinNoise(float x, int octaves)
     return total + last;
 }
 
-void drawParticles(const cDynamicColourEmitter& emitter, tRiderEffects& to)
+namespace {
+
+// What the microprogram drew of a dynamic emitter: with the sub-emitters' colours, or plain (whose colours go up to 255).
+void drawDynamic(const cBaseClass_DynamicEmitter& emitter, const tByteColour* colours, tRiderEffects& to)
 {
     const tParticleEmitter& e = emitter.m_emitter;
     const int groups = emitter.m_numSubEmitters;
@@ -83,7 +86,8 @@ void drawParticles(const cDynamicColourEmitter& emitter, tRiderEffects& to)
                 const float slowed = ps2_min(time, 2.7f);
                 return start + e.Force * time + (e.Force - velocity) * (slowed * (slowed * 0.113f - 0.73f));
             };
-            const tByteColour &a = emitter.m_colours[index], &b = emitter.m_colours[older];
+            static const tByteColour kWhite(255, 255, 255, 255);
+            const tByteColour &a = colours ? colours[index] : kWhite, &b = colours ? colours[older] : kWhite;
             const auto tint = [f](unsigned char x, unsigned char y) { return (static_cast<float>(x) + static_cast<float>(y - x) * f) / 255.0f; };
             const t4Vector spread = e.Cr0 * s.C0 + e.Cr1 * s.C1 + e.Ct * t;
             tRiderEffects::tPuff puff;
@@ -95,12 +99,18 @@ void drawParticles(const cDynamicColourEmitter& emitter, tRiderEffects& to)
             puff.Colour[1] = share((e.C0.y * tint(a.g, b.g) + spread.y) / 128.0f);
             puff.Colour[2] = share((e.C0.z * tint(a.b, b.b) + spread.z) / 128.0f);
             puff.Colour[3] = share((e.C0.w * tint(a.a, b.a) + spread.w) / 128.0f);
+            puff.Adds = emitter.BlendMode == 0; // gBlendTable's 7: light on top
             if (puff.Colour[3] > 0.0f) {
                 to.Puffs.push_back(puff);
             }
         }
     }
 }
+
+} // namespace
+
+void drawParticles(const cDynamicColourEmitter& emitter, tRiderEffects& to) { drawDynamic(emitter, emitter.m_colours, to); }
+void drawParticles(const cDynamicEmitter& emitter, tRiderEffects& to) { drawDynamic(emitter, 0, to); }
 
 void drawSparks(const tParticleEmitter& e, tRiderEffects& to)
 {

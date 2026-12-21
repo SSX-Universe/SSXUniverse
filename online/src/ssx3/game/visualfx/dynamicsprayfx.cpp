@@ -8,6 +8,7 @@
 #include "animation/animmodel.h"
 #include "outside.h"
 #include "util/surfprop.h"
+#include "visualfx/attachedemitterfx.h"
 #include "visualfx/dynamicsprayfx.h"
 
 namespace ssx::online::ssx3::game {
@@ -946,7 +947,7 @@ void cDynamicSprayFX::updateChunkySpray()
 void cDynamicSprayFX::updateSnowTrail()
 {
     cDynamicColourEmitter* emitter = Emitters;
-    int attached = 0; // ONLINE: nothing is attached to them yet
+    int attached = Unknown88C->UnknownA0;
     if (CanSpray && AbsSpeed > kph2cps(8.0f) && Surface->ParticleSnowTrailActive && !attached) {
         t4Vector position = BoardPos + BoardYAxis * 15.0f;
         jitterPosition(position);

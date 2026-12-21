@@ -2239,6 +2239,9 @@ struct TestClothes {
       const size_t at = 8 + i * 56;
       const Made& m = made[i];
       t.U8(at + 3, 255);
+      t.U8(at + 0x11, m.id == 12 ? 5 : 255);  // the hood smokes, on the board (place 25)
+      t.U8(at + 0x12, m.id == 12 ? 25 : 255);
+      t.U8(at + 0x13, 255);
       t.U16(at + 4, m.id);
       t.U16(at + 6, m.parent);
       t.U16(at + 8, m.id == 10 || m.id == 11 ? 1 : 0xFFFF);
@@ -2277,7 +2280,10 @@ SSX_TEST(Ssx3ClothesFollowTheGamesRules) {
   const auto worn = [&](i32 id) { return c.Find(id) && c.Find(id)->worn; };
   CHECK(c.HasChoice() && worn(10) && !worn(11) && !worn(12));
   CHECK(c.Text().empty());
+  CHECK(c.Files().effects.empty());
   CHECK(c.Wear(12, true) && worn(12));
+  const std::vector<online::ssx3::OutfitFiles::Effect> smoke{{5, {25, -1}}};
+  CHECK(c.Files().effects == smoke);
   CHECK_EQ(c.Text(), "+12");
   CHECK(c.Wear(11, true) && worn(11) && !worn(10) && !worn(12));  // one hat at a time, and no hood with it
   CHECK_EQ(c.Text(), "-10+11");

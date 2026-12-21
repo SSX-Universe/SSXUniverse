@@ -21,6 +21,14 @@ struct OutfitFiles {
   };
   std::vector<Model> models;
   std::vector<std::string> textures;
+  // What of it burns, smokes or sparks: each worn piece's effect kind and its two places (tCharBolt's SpecialID and
+  // SpecialIDs; visualfx/boltonfx.cpp makes them emitters).
+  struct Effect {
+    i32 kind = -1;
+    i32 places[2] = {-1, -1};
+    bool operator==(const Effect&) const = default;
+  };
+  std::vector<Effect> effects;
 };
 
 // A piece of the table (tCharBolt).
@@ -30,14 +38,15 @@ struct Piece {
   i32 list = 0;    // the one it is in, -1 for the first (GroupID)
   i32 order = 0;   // in that list
   u8 kind = 0;     // of texture; 255 for none
+  i8 effect = -1;  // what it gives off (SpecialID), -1 for nothing
+  i8 effectPlaces[2] = {-1, -1};
   i32 cost = 0;
   u32 flags = 0;
   std::string name, icon, modelName, model, texture;
   bool worn = false;
 
   bool IsList() const { return (flags & kList) != 0; }
-  // Those that are only flames, smoke or sparks are left out until SSX Online draws them (docs/online-todo.md).
-  bool Shows() const { return !model.empty() || (kind != 255 && !texture.empty()); }
+  bool Shows() const { return !model.empty() || (kind != 255 && !texture.empty()) || effect != -1; }
   bool CanBeChosen() const { return (flags & kForSale) != 0 && !IsList() && !name.empty() && Shows(); }
 };
 
