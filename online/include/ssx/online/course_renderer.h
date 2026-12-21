@@ -169,6 +169,10 @@ private:
   CourseTracks trackLook_;
   CourseLook look_;
   Vec3 eye_;  // of the picture being drawn
+  // What it sees: which way it looks, how wide (the tangents of half its angles) and how far.
+  Vec3 forward_, right_, up_;
+  float wide_ = 1.0f, high_ = 1.0f, farthest_ = 0.0f;
+  bool Unseen(const Draws& d) const;
   u32 firstSpray_ = 0, sprayCount_ = 0;  // their pictures, in textures_
   std::vector<Track> tracks_;  // of each figure
   std::vector<Draws> figureDraws_;

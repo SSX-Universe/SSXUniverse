@@ -636,6 +636,20 @@ float CourseRenderer::StrengthOf(const Draws& d) const {
   return d.thing >= 0 && static_cast<size_t>(d.thing) < things_.things.size() ? things_.things[static_cast<size_t>(d.thing)].strength : 1.0f;
 }
 
+// Whether a part of the course that stays where it is lies wholly outside the picture: behind the eye, off to a side, past
+// the haze's far end, or further than the course is drawn.
+bool CourseRenderer::Unseen(const Draws& d) const {
+  if (d.reach < 0.0f || d.cloth || d.motion >= 0 || d.thing >= 0) return false;
+  const Vec3 to = d.centre - eye_;
+  const float ahead = Dot(to, forward_);
+  if (ahead < -d.reach || (farthest_ > 0.0f && ahead - d.reach > farthest_)) return true;
+  if (look_.drawDistance > 0.0f && Length(to) - d.reach > look_.drawDistance) return true;
+  const auto outside = [&](Vec3 axis, float tangent) {
+    return std::abs(Dot(to, axis)) - tangent * ahead > d.reach * std::sqrt(1.0f + tangent * tangent);
+  };
+  return outside(right_, wide_) || outside(up_, high_);
+}
+
 void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const Mesh& mesh,
                               const rhi::PipelineHandle (&pipelines)[4]) {
   rhi::PipelineHandle bound;
@@ -646,9 +660,8 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
     cloth = cloths;
   };
   buffers(false);
-  const float farthest = look_.drawDistance;
   for (const Draws& d : draws) {
-    if (farthest > 0.0f && d.reach >= 0.0f && !d.cloth && Length(d.centre - eye_) - d.reach > farthest) continue;
+    if (Unseen(d)) continue;
     const Placement* const placed = PlaceOf(d);
     if (!placed) continue;
     const CourseMaterial& m = materials_[d.material];
@@ -703,6 +716,8 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
   if (area.w >= 1.0f && area.h >= 1.0f) {
     eye_ = view.position;
     const float aspect = area.w / area.h;
+    forward_ = view.Forward(), right_ = view.Right(), up_ = Cross(right_, forward_);
+    high_ = std::tan(view.fieldOfView * 0.5f), wide_ = high_ * aspect, farthest_ = fog_.farDistance;
     const float inverseNear = 1.0f / fog_.nearDistance;
     FrameUniforms frame{{fog_.colour.x, fog_.colour.y, fog_.colour.z}, fog_.density, inverseNear,
                         1.0f / (inverseNear - 1.0f / fog_.farDistance), 1.0f, 0.0f,
