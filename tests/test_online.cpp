@@ -1714,7 +1714,7 @@ SSX_TEST(Ssx3ChallengesPutTheirGatesAway) {
   CHECK_EQ(course.world.parts.size(), 1u);  // only the ground
 }
 
-SSX_TEST(Ssx3RidersSetThingsOff) {
+SSX_TEST(Ssx3RidersPassTheWorldsThings) {
   // Two boxes in the way that only say when they are met: one's program takes it away, the other's does nothing.
   constexpr u32 kTells = 2;
   Blob s(0x5C);
@@ -1758,34 +1758,24 @@ SSX_TEST(Ssx3RidersSetThingsOff) {
   const TestInstall install(TestWorld(world));
   Course course;
   CHECK(online::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, nullptr));
-  CHECK_EQ(course.things.size(), 1u);  // nothing happens to the other
-  if (course.things.size() != 1) return;
-  CHECK(course.things[0].shown && course.things[0].pieces.size() == 1 && Near(course.things[0].pieces[0].offset.x, 40));
-  CHECK(course.world.parts.size() == 3 && course.world.parts[1].thing == 0 && course.world.parts[2].thing == -1);
+  // They are the game's world's, which runs their programs and draws them (course_world.h): the course lists none.
+  CHECK(course.things.empty());
 
   Ground ground(Slope(40, 11, 0.3f), course.solidShapes, course.solids);
   ground.SetDetails(course.details);
   const auto style = online::ssx3::MakeOnlineStyle();
-  const auto ride = [&](float y, auto&& see) {
+  // Riding through both is no trouble, and nothing is handed to the engine to move.
+  for (const float y : {165.0f, 185.0f}) {
     const RiderSetup setup{nullptr, {5, y, 0}, {1, 0, 0}};
     const auto riders = style->NewRiders(ground, kNoRoute, {}, {&setup, 1}, {});
     for (int i = 0; i < 400; ++i) {
       const RideInput input = Hold{.y = 1.0f};
       riders->Step({&input, 1});
-      CHECK_EQ(riders->Things().things.size(), 1u);
-      see(riders->State(0), riders->Things().things.at(0));
+      CHECK(riders->Things().things.empty());
     }
-  };
-  float goneAt = 0.0f;
-  bool down = false;
-  ride(165, [&](const RiderState& r, const ThingNow& thing) {
-    if (!thing.shown && goneAt == 0.0f) goneAt = r.board.offset.x;
-    down |= Show(r).down > 0.0f;
-  });
-  CHECK(goneAt > 35.0f && goneAt < 43.0f && !down);
-  // Past it, nothing happens.
-  ride(185, [&](const RiderState&, const ThingNow& thing) { CHECK(thing.shown); });
-  // A style of another game leaves them standing, and damaged programs do no more than nothing.
+    CHECK(riders->State(0).board.offset.x > 35.0f);
+  }
+  // Damaged programs do no more than nothing.
   for (size_t at = 0xF0; at < 0x108; ++at) {
     Blob bad;
     bad.bytes = s.bytes;
@@ -1805,9 +1795,8 @@ SSX_TEST(Ssx3RidersSetThingsOff) {
   }
 }
 
-// What only does something when riders are near, such as a see-saw, is alive too; and a course can have the camera be
-// another for a while.
-SSX_TEST(Ssx3SeeSawsAndCameraZones) {
+// A course can have the camera be another for a while. (Its see-saw is the game's world's, which runs and draws it.)
+SSX_TEST(Ssx3CameraZones) {
   Blob s;
   s.bytes = TestScripts();
   s.U32(0xD0, 33 | 6 << 16);  // it tips
@@ -1849,7 +1838,7 @@ SSX_TEST(Ssx3SeeSawsAndCameraZones) {
   };
   size_t things = 0;
   const auto plain = ride({}, &things);
-  CHECK_EQ(things, 1u);
+  CHECK_EQ(things, 0u);  // the see-saw is the game's world's, which runs and draws it
   const auto apart = [&](const std::vector<Vec3>& other, size_t from, size_t to) {
     float most = 0.0f;
     for (size_t i = from; i < to; ++i) most = std::max(most, Length(other[i] - plain[i]));
