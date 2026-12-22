@@ -224,7 +224,8 @@ def data_owners():
             m = re.match(r'\s*- \[0x([0-9A-Fa-f]+)', line)
             if m:
                 segs.append([int(m.group(1), 16), None])
-    segs.sort()
+    # Two entries can start at the same offset (an empty piece before a unit's): named ones sort last.
+    segs.sort(key=lambda s: (s[0], s[1] is not None, s[1] or ''))
     # yaml offsets are file offsets; .data starts at file offset 0x33DE00 = vram 0x43CE00 (0x100000 apart)
     out = []
     for i, (off, unit) in enumerate(segs):

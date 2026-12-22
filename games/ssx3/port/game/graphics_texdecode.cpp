@@ -1,7 +1,7 @@
 // Texture decoding for the native renderer: a texture manager record (cPS2TexMan, render/bxps2tex.cpp) as RGBA8.
 //
 // The texture manager keeps each texture as the game handed it over, in the form the PS2 uploaded to the GS: the
-// texel format in tPS2TexInfo::Unknown0C (cPS2TexMan::AddTexture's eGMTexelFormat), the GS formats in mTex0. This
+// texel format in tPS2TexInfo::mType (cPS2TexMan::AddTexture's eGMTexelFormat), the GS formats in mTex0. This
 // file reads those bytes the way the GS would have read them out of its memory after the upload, so the picture
 // is the one the PS2 showed:
 //   0  PSMCT32: R, G, B, A bytes (alpha 0x80 = opaque)
@@ -137,11 +137,11 @@ bool decode_texture(const tPS2TexInfo* info, int width, int height, uint8_t* out
         return false;
     }
     const uint8_t* data = static_cast<const uint8_t*>(info->mData);
-    const uint8_t* clut = static_cast<const uint8_t*>(info->mClut);
+    const uint8_t* clut = static_cast<const uint8_t*>(info->mCLUTData);
     bool clut16 = info->mTex0.CPSM == 2;
-    int size = info->mDataSize;
+    int size = info->mSize;
     int texWidth = 1 << info->mTex0.TW;
-    int format = info->Unknown0C;
+    int format = info->mType;
     bool paletted = format == 9 || format == 10 || format == 11 || format == 12;
     if (paletted && !clut) {
         return false;

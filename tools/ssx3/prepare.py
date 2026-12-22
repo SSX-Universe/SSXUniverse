@@ -257,13 +257,13 @@ def rmtree(path):
 def prepare(args):
     out = os.path.abspath(args.out)
     upstream = os.path.abspath(args.upstream)
-    commit = pinned_commit()
+    commit = args.commit or pinned_commit()
     overrides = args.overrides if os.path.exists(args.overrides) else None
     stamp_path = os.path.join(out, 'prepared.stamp')
     stamp = '\n'.join(stamp_lines(args, commit, overrides))
     patch_stamp_path = os.path.join(out, 'patch.stamp')
     if not args.force and os.path.exists(stamp_path) and open(stamp_path).read() == stamp:
-        if os.path.exists(patch_stamp_path) and open(patch_stamp_path).read() != file_hash(PATCH):
+        if os.path.exists(patch_stamp_path) and open(patch_stamp_path).read() != file_hash(args.patch):
             print(f'warning: port.patch is not the one the SSX 3 tree was made from or last saved to (pulled?). '
                   f'The tree in {os.path.join(out, "game")} is kept; run prepare.py --force to rebuild it from '
                   'port.patch (edits not saved with --save-patch are lost), or --save-patch to keep the tree\'s.')
@@ -306,10 +306,10 @@ def prepare(args):
     print('applying port.patch')
     # A plain apply first (seconds); the three-way apply, which looks every file's original up in git's objects
     # (minutes for the whole patch), only when the plain one fails, to merge into a changed upstream.
-    r = git(['apply', '--whitespace=nowarn', PATCH], staging, check=False)
+    r = git(['apply', '--whitespace=nowarn', args.patch], staging, check=False)
     if r.returncode != 0:
         print('  the plain apply failed; trying a three-way apply')
-        r = git(['apply', '--3way', '--whitespace=nowarn', PATCH], staging, check=False)
+        r = git(['apply', '--3way', '--whitespace=nowarn', args.patch], staging, check=False)
     if r.returncode != 0:
         sys.stderr.write(r.stdout + r.stderr)
         raise SystemExit(f'port.patch did not apply cleanly ({game} is unchanged): resolve the conflicts in '
@@ -335,7 +335,7 @@ def prepare(args):
     with open(stamp_path, 'w') as f:
         f.write(stamp)
     with open(patch_stamp_path, 'w') as f:
-        f.write(file_hash(PATCH))
+        f.write(file_hash(args.patch))
     print(f'ssx3 sources ready in {game}')
     return 0
 
@@ -375,14 +375,14 @@ def save_patch(args):
             # New and deleted files name the other folder too: both prefixes go.
             line = re.sub(r'\b([ab])/(?:base|save-patch)/', r'\1/', line)
         lines.append(line)
-    with open(PATCH, 'w', encoding='utf-8', newline='') as f:
+    with open(args.patch, 'w', encoding='utf-8', newline='') as f:
         f.writelines(lines)
     shutil.rmtree(scratch)
-    print(f'wrote {os.path.relpath(PATCH, REPO)} ({sum(1 for l in lines if l.startswith("diff --git"))} files)')
+    print(f'wrote {os.path.relpath(os.path.abspath(args.patch), REPO)} ({sum(1 for l in lines if l.startswith("diff --git"))} files)')
     # The tree and port.patch agree again (the build's pulled-patch warning goes quiet).
     if args.tree == 'game':
         with open(os.path.join(out, 'patch.stamp'), 'w') as f:
-            f.write(file_hash(PATCH))
+            f.write(file_hash(args.patch))
     return 0
 
 
@@ -392,10 +392,14 @@ def main():
     ap.add_argument('--upstream', default=DEFAULT_UPSTREAM)
     ap.add_argument('--elf')
     ap.add_argument('--overrides', default=DEFAULT_OVERRIDES)
+    ap.add_argument('--commit', help='prepare this decomp commit instead of the pinned one (to try a newer one in '
+                    'another --out before changing upstream.lock)')
+    ap.add_argument('--patch', default=PATCH, help='the port patch to apply or write (default games/ssx3/decomp/port.patch)')
     ap.add_argument('--force', action='store_true')
     ap.add_argument('--save-patch', action='store_true')
     ap.add_argument('--tree', default='game', help='the folder in --out that --save-patch reads (default game)')
     args = ap.parse_args()
+    args.patch = os.path.abspath(args.patch)
     if args.save_patch:
         return save_patch(args)
     if not args.elf or not os.path.exists(args.elf):

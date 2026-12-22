@@ -174,7 +174,7 @@ void cPS2GraphicsMan::GenerateBlendedMatrices(const t4Matrix* matrices, int* unk
 void cPS2GraphicsMan::GetMeshQuad(const tInstanceRecord* instance, int mesh, t3Vector* pos, t2Vector* uv,
                                   tARGB* rgb)
 {
-    tModelRecord* model = instance->m_pModel;
+    tModelRecord* model = instance->m_Model.m_pModel;
     tMeshHeirarchyRecord* heirarchy = ps2_ptr_cast<tMeshHeirarchyRecord*>(model->m_MeshHeirarchy);
     int packet = heirarchy[mesh].m_Mesh.m_pMesh->m_pContexts[0].m_pContext->m_iPacketData;
     char* data = ps2_ptr_cast<char*>(*ps2_ptr_cast<const uint32_t*>(packet + model->m_iPacketData + 4));

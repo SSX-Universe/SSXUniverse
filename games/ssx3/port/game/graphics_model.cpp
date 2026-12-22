@@ -377,7 +377,7 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
         // As retail: the instance's lights, which WriteModelHeader uploaded for the VU1 program.
         irradiance = reinterpret_cast<const float (*)[4]>(getInstanceLights(const_cast<tInstanceRecord*>(instance)));
     }
-    const tModelRecord* model = instance->m_pModel;
+    const tModelRecord* model = instance->m_Model.m_pModel;
     if (model == 0) {
         return;
     }

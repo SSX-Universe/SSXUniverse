@@ -48,8 +48,8 @@ struct NativeDriver {
     unsigned char reverbdepth[2];
     short fxpair[2];
     bool wet[port_sound::kSpuVoices]; // SNDVOICETABLE 0x000: the SPU voices' effect sends
-    bool spukeyed[port_sound::kSpuVoices]; // the SPU voices the library has keyed on (Unknown020[].Unknown0 != 0)
-    bool iopkeyed[port_sound::kIopVoices]; // the IOP voices likewise (Unknown1A0[].Unknown0 != 0)
+    bool spukeyed[port_sound::kSpuVoices]; // the SPU voices the library has keyed on (Unknown020[].outputrate != 0)
+    bool iopkeyed[port_sound::kIopVoices]; // the IOP voices likewise (Unknown1A0[].outputrate != 0)
     bool mixcreated;
     bool voicetable; // SndDrvPs2.Unknown0CB0 != 0: set by the first SNDPLATFORM_init, never cleared
     double vblankms; // time towards the next vertical blank
@@ -246,7 +246,7 @@ void sound_frame(float* left, float* right, int frames)
     }
     SNDSYSI_variabletimerservice();
     free_ended_voices();
-    int channels = gDrv.mixcreated ? sndmix.mc.Unknown5 : 0;
+    int channels = gDrv.mixcreated ? sndmix.mc.outputchannels : 0;
     if (gDrv.mixcreated) {
         void* outputs[6];
         for (i = 0; i < 6; i++) {
@@ -565,11 +565,11 @@ int SNDPLATFORM_init()
     SNDDRV_initfx(4);
     for (i = 0; i < sndgs.sso.set.numrendermodes; i++) {
         if (sndgs.sso.set.rendermode[i] & 4) {
-            mix.Unknown5 = sndgs.sso.set.outputchannels + sndgs.sso.set.outputlfe;
-            mix.Unknown4 = sndgs.sso.set.voicesmaincpu;
-            mix.Unknown0 = sndgs.sso.set.outputrate;
-            mix.Unknown8 = SNDDRV_freegroupvoice;
-            mix.Unknown6 = 0;
+            mix.outputchannels = sndgs.sso.set.outputchannels + sndgs.sso.set.outputlfe;
+            mix.inputchannels = sndgs.sso.set.voicesmaincpu;
+            mix.outputrate = sndgs.sso.set.outputrate;
+            mix.chanovercallback = SNDDRV_freegroupvoice;
+            mix.outputinterleaved = 0;
             MIX_create(&mix);
             gDrv.mixcreated = true;
             break;

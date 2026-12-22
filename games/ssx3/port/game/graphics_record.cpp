@@ -274,7 +274,7 @@ Texture* ensure_texture(cPS2TexMan* texMan, int id)
     bool target = !decoded && !info->mData;
     // The disc's mip levels aren't decoded; the host makes them from the top level (retail sampled its own: without
     // any, distant repeating textures such as fences alias into noise).
-    bool mipmapped = decoded && info->Unknown24 > 0;
+    bool mipmapped = decoded && info->mLastLevel > 0;
     bool resize = !t->created || t->hostWidth != hostWidth || t->hostHeight != hostHeight || t->target != target ||
                   t->mipmapped != mipmapped;
     if (resize) {
@@ -297,7 +297,7 @@ Texture* ensure_texture(cPS2TexMan* texMan, int id)
                 memcpy(nm, info->mName, 8);
                 nm[8] = 0;
                 PORT_LOGW("renderer: texture %d (%s, %dx%d, psm %d) has texel format %d, which the port can't decode",
-                          id, nm, width, height, (int)info->mTex0.PSM, info->Unknown0C);
+                          id, nm, width, height, (int)info->mTex0.PSM, info->mType);
             }
             std::fill(pixels.begin(), pixels.end(), 0x80);
         }

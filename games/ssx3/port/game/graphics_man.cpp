@@ -116,7 +116,7 @@ Vertex* port::gfx::queue_draw(cPS2GraphicsMan* gm, port::gfx::Primitive primitiv
     if (port::gfx::target_is_texture()) {
         x = y = 0;
         port::gfx::target_size(&w, &h);
-    } else if (portIndex >= 0 && portIndex < deferMan->mNumPorts) {
+    } else if (portIndex >= 0 && portIndex < deferMan->mIndexPort) {
         const tScissorRect& r = deferMan->mPorts[portIndex];
         x = r.X;
         y = r.Y;
@@ -313,8 +313,8 @@ void cPS2GraphicsMan::Init()
     mpDeferMan->mNumSubmitDMA = 0xA28;
     mpDeferMan->mCurViewState = -1;
     mpDeferMan->mActivePortIndex = -1;
-    mpDeferMan->mNumViewStates = 0;
-    mpDeferMan->mNumPorts = 0;
+    mpDeferMan->mIndexView = 0;
+    mpDeferMan->mIndexPort = 0;
     mTexMan = new ("TEX MAN", 0, 0) cPS2TexMan;
     mTexMan->Init();
     MEM_fill(TextureUsed, 0, sizeof(TextureUsed));
@@ -1663,8 +1663,8 @@ void cPS2GraphicsMan::DrawFrame()
     deferMan->mNumSubmitDMA = 0xA28;
     deferMan->mCurViewState = -1;
     deferMan->mActivePortIndex = -1;
-    deferMan->mNumViewStates = 0;
-    deferMan->mNumPorts = 0;
+    deferMan->mIndexView = 0;
+    deferMan->mIndexPort = 0;
     mTexMan->func_003673D0();
     static_cast<cGraphicsMan*>(this)->SetViewportWindow(tRect(0.0f, 0.0f, GetScreenWidth(), GetScreenHeight()), true);
 }
@@ -1978,24 +1978,24 @@ tARGB cPS2GraphicsMan::GetTexel(unsigned int texture, float u, float v, eGMFilte
     for (int i = 0; i < 4; i++) {
         int x = coords[i >> 1];
         int y = coords[(i & 1) + 2];
-        if (info->Unknown0C == 0) {
+        if (info->mType == 0) {
             int at = y * tw + x;
-            if (at * 4 < info->mDataSize) {
+            if (at * 4 < info->mSize) {
                 colour = static_cast<int*>(data)[at];
             }
-        } else if (info->Unknown0C == 10 && info->mClut) {
+        } else if (info->mType == 10 && info->mCLUTData) {
             int y2 = y & 2;
             int y4 = y & 4;
             int yy = ((y >> 6) << 5) + (((y & 0x3C) >> 1) + (y & 1));
             int x8 = x & 8;
             int xx = ((x >> 7) << 6) + (((x & 0x70) >> 1) + (((x & 7) ^ (y2 << 1)) ^ y4));
             int bit = (((yy * tw) / 2 + xx) << 5) + ((x8 << 1) + (y2 << 2));
-            if ((bit >> 3) < info->mDataSize) {
+            if ((bit >> 3) < info->mSize) {
                 unsigned int index = static_cast<unsigned char*>(data)[bit >> 3];
                 index = (index & 7) | ((index & 8) << 1) | ((index & 0x10) >> 1) | (index & 0xE0);
-                colour = static_cast<int*>(info->mClut)[index];
+                colour = static_cast<int*>(info->mCLUTData)[index];
             }
-        } else if (info->Unknown0C == 12 && info->mClut) {
+        } else if (info->mType == 12 && info->mCLUTData) {
             int y2 = y & 2;
             int y4 = y & 4;
             int y70 = y & 0x70;
@@ -2003,10 +2003,10 @@ tARGB cPS2GraphicsMan::GetTexel(unsigned int texture, float u, float v, eGMFilte
             int x18 = x & 0x18;
             int xx = ((x >> 7) << 6) + ((y70 >> 1) + (((x & 7) ^ (y2 << 1)) ^ y4));
             int bit = (((yy * tw) / 2 + xx) << 5) + (x18 + (y2 << 1));
-            if ((bit >> 3) < info->mDataSize) {
+            if ((bit >> 3) < info->mSize) {
                 unsigned int index = static_cast<unsigned char*>(data)[bit >> 3];
                 index = (bit & 4) ? index >> 4 : index & 0xF;
-                colour = static_cast<int*>(info->mClut)[index];
+                colour = static_cast<int*>(info->mCLUTData)[index];
             }
         }
         samples[i].w = static_cast<int>(static_cast<unsigned int>(colour) >> 24);

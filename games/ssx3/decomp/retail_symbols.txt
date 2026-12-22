@@ -4076,3 +4076,22 @@ void __cdecl func_003AD290(int, int)
 void __cdecl iSNDserve(void)
 void __cdecl loadExec(char const *, int, char **)
 void __cdecl raiseMainThreadPriority(void)
+_CryptXOR_Type
+_Hasher_aFoldTable
+char *FinalString
+char *kLoadIconShape
+char *strTime
+char const **MotionStateNames
+char const **sentinelnames
+char const *const *const kChatMessages
+float *gAngerGlowAPulseA
+float *gAngerGlowAPulseB
+float *gAngerGlowAPulseC
+float *gAngerGlowBPulseA
+float *gAngerGlowBPulseB
+float *gAngerGlowBPulseC
+int *kStatsFreestyleModes
+int *kStatsRaceModes
+sLinkControlState
+struct cOVStateHUD1P::tHUDDef const *const gHUDRank
+struct tSLoginAccountData AccountData
