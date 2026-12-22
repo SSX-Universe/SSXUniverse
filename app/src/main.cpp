@@ -53,6 +53,11 @@ using namespace ssx;
 extern const unsigned char kFontRegular[], kFontSemiBold[], kFontBold[];
 extern const unsigned kFontRegularSize, kFontSemiBoldSize, kFontBoldSize;
 
+
+// Written at every build (cmake/BuildVersion.cmake, app/CMakeLists.txt).
+extern const char kBuildVersion[];
+extern const char kSsx3DecompCommit[];
+
 namespace {
 
 struct Options {
@@ -399,6 +404,17 @@ void DrawLabel(render::Canvas& canvas, render::FontId font, Vec2 size, const std
   const float w = canvas.MeasureText(font, px, text), x = (size.x - w) * 0.5f, y = size.y - px - pad * 2.0f;
   canvas.FillRect(Rect(x - pad, y, w + pad * 2.0f, px + pad), Color(0.0f, 0.0f, 0.0f, 0.7f), 4.0f * s);
   canvas.DrawTextBaseline(font, px, Vec2(x, y + px * 0.97f), Color(1.0f, 0.85f, 0.3f, 1.0f), text);
+}
+
+// The build's version and commit, bottom right, small and dim: in the launcher always, over a game with --label or the
+// frame counter, so every screenshot says what built it. Not localised, like the label.
+void DrawVersion(render::Canvas& canvas, render::FontId font, Vec2 size) {
+  if (font == render::kInvalidFont) return;
+  const std::string text = std::string("SSX Universe ") + kBuildVersion;
+  const float s = size.y / 1080.0f, px = 22.0f * s, pad = 8.0f * s;
+  const float w = canvas.MeasureText(font, px, text), x = size.x - w - pad * 2.0f, y = size.y - px - pad * 2.0f;
+  canvas.FillRect(Rect(x - pad, y, w + pad * 2.0f, px + pad), Color(0.0f, 0.0f, 0.0f, 0.5f), 4.0f * s);
+  canvas.DrawTextBaseline(font, px, Vec2(x, y + px * 0.97f), Color(1.0f, 1.0f, 1.0f, 0.75f), text);
 }
 
 // Sleeps until `frameStart + 1/limit`. Sleeps coarsely, then yields for the last millisecond.
@@ -1140,8 +1156,11 @@ int Run(Options opt) {
         if (opt.label) {
           const auto& entries = app.Main().Entries();
           const auto entry = std::find_if(entries.begin(), entries.end(), [&](const launcher::GameEntry& e) { return e.id == runningGameId; });
-          DrawLabel(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h), (entry == entries.end() ? runningGameId : entry->name) + " (the game itself)");
+          std::string label = (entry == entries.end() ? runningGameId : entry->name) + " (the game itself)";
+          if (runningGameId == "ssx3" && kSsx3DecompCommit[0]) label += std::string(", decomp ") + kSsx3DecompCommit;
+          DrawLabel(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h), label);
         }
+        DrawVersion(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h));
         canvas.Upload(*cl);
       }
       cl->BeginRenderingBackbuffer({0.0f, 0.0f, 0.0f, 1.0f});
@@ -1270,6 +1289,7 @@ int Run(Options opt) {
       fps.CountFrame(frameStart);
       fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
       if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "SSX ONLINE");
+      if (opt.label || fps.shown || !showing) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
       updateSound(cue);
       canvas.Upload(*cl);
       if (showing) {
@@ -1380,6 +1400,7 @@ int Run(Options opt) {
     fps.CountFrame(frameStart);
     fps.Draw(canvas, theme.fontSemiBold, scale);
     if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
+    DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
     window->SetTextInput(uiContext.TextInputActive());
 
     canvas.Upload(*cl);  // uploads must come before the render pass

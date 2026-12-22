@@ -22,6 +22,16 @@ foreach(weight Regular SemiBold Bold)
   target_sources(ssxuniverse PRIVATE "${font_source}")
 endforeach()
 
+# The version and commit drawn in the corner, stamped at every build (cmake/BuildVersion.cmake).
+set(build_version_source "${CMAKE_CURRENT_BINARY_DIR}/build_version.cpp")
+add_custom_target(ssx_build_version
+  COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" "-DOUTPUT=${build_version_source}"
+          "-DVERSION=${PROJECT_VERSION}" -P "${CMAKE_SOURCE_DIR}/cmake/BuildVersion.cmake"
+  BYPRODUCTS "${build_version_source}"
+  COMMENT "Stamping the build version" VERBATIM)
+target_sources(ssxuniverse PRIVATE "${build_version_source}")
+add_dependencies(ssxuniverse ssx_build_version)
+
 # The font licence goes with the program.
 add_custom_target(ssx_runtime_files ALL
   COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:ssxuniverse>/licenses"
