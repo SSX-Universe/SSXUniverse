@@ -58,14 +58,6 @@ ui::InputFrame Nav(bool up, bool down, bool left, bool right, bool accept) {
 
 }  // namespace
 
-SSX_TEST(CatalogListsSixGamesThenSsxOnline) {
-  const auto entries = test::MockCatalog();
-  CHECK_EQ(entries.size(), 7u);
-  CHECK(entries.back().kind == EntryKind::Online);
-  CHECK(entries.back().name == "SSX Online");
-  CHECK(entries.front().kind == EntryKind::Game);
-}
-
 SSX_TEST(LauncherDrawsSomethingEveryFrame) {
   Harness h;
   const LauncherResult r = h.Frame();

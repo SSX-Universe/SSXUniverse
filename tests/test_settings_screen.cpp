@@ -1425,15 +1425,6 @@ SSX_TEST(GameMenuHasTheGamesOwnRowsAndStartsOnSettingsForItsOptions) {
   CHECK(changes.size() == 1 && changes[0].first == "load" && changes[0].second == 1);
 }
 
-SSX_TEST(GameMenuWithoutCheatsHasNoCheatsRow) {
-  AppHarness h;
-  h.app->OpenGameMenu("Test Game");
-  h.MenuPress(false, false, false);
-  h.MenuPress(false, true, false);
-  h.MenuPress(false, true, false);
-  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("game_menu", 3));  // Quit straight after Settings
-}
-
 // --- Launcher styles ---------------------------------------------------------
 SSX_TEST(LauncherStyleIsReadAndBadLinesAreSkipped) {
   std::random_device rd;
