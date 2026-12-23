@@ -7,6 +7,7 @@
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
 
+#include <functional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -40,6 +41,7 @@ struct GameOption {
   std::string defaultChoice;              // one of choices[].id
   std::string category;                   // heading the option is listed under; options of one category come together
   bool isKey = false;                     // a key of the keyboard: its value is a platform::KeyId, defaultChoice at first
+  bool controls = false;                  // listed on the Controls page, on the game's tab there, instead of the Games page
 };
 // The key chosen for an option that is one; a stored one that isn't a key any more counts as the default.
 platform::Key GameOptionKey(const GameOptionValues& values, std::string_view gameId, const GameOption& option);
@@ -77,7 +79,8 @@ public:
   void SetGames(const std::vector<GameEntry>& entries);
   // Which game the Games page shows; ignored if the id is not in the list.
   void SelectGame(std::string_view gameId);
-  // Each game's own options, from its module (the app gathers them from games/<title>).
+  // Each game's own options, from its module (the app gathers them from games/<title>). A game that has some for its
+  // controls gets a tab on the Controls page as well.
   void SetGameOptions(std::vector<GameOptionList> lists) { gameOptions_ = std::move(lists); }
   static ui::WidgetId GameOptionId(std::string_view gameId, std::string_view key) {
     return ui::HashId(std::string("game_option:") + std::string(gameId) + "." + std::string(key));
@@ -86,9 +89,10 @@ public:
   // Game id whose Uninstall row was activated since the last call, else empty. The app asks
   // for confirmation; the screen deletes nothing itself.
   std::string TakeUninstallRequest() { return std::exchange(uninstallRequest_, std::string()); }
-  // Focus id of a game's tab on the Games page.
+  // Focus id of a game's tab on the Games, Controls and Mods pages; kLauncherTab is the launcher's own on Controls.
   static ui::WidgetId GameTabId(std::string_view gameId) { return ui::HashId(std::string("game_tab:") + std::string(gameId)); }
-  // SSX Online's rows on that page.
+  static constexpr std::string_view kLauncherTab = "launcher";
+  // SSX Online's rows on the Games page.
   enum class OnlineRow { RenderDistance, RiderDetail, Names, Speed };
   static ui::WidgetId OnlineRowId(OnlineRow row) { return ui::HashId("online_setting", static_cast<int>(row)); }
   static ui::WidgetId UninstallId() { return ui::HashId("game_uninstall"); }
@@ -99,11 +103,23 @@ private:
   void DrawGraphics(Frame& f, GraphicsSettings& g);
   void DrawDisplay(Frame& f, DisplaySettings& d, std::string& launcherStyle);
   void DrawAudio(Frame& f, AudioSettings& a);
-  void DrawControls(Frame& f, ControlSettings& c);
+  void DrawControls(Frame& f, ControlSettings& c, GameOptionValues& values);
   void DrawGames(Frame& f, GameOptionValues& values, OnlineSettings& online);
   void DrawOnline(Frame& f, OnlineSettings& online);
   void DrawMods(Frame& f);
-  // The per-game tab strip at the top of the Games and Mods pages; returns the shown game.
+  // The list under the tabs, which scrolls when it is longer than the screen.
+  struct Line {
+    float height;                    // virtual units
+    ui::WidgetId id = ui::kNoWidget;  // what takes the focus, if anything does
+    std::function<void(const Rect& row, float y)> draw;
+    bool heading = false;
+  };
+  void DrawLines(Frame& f, const std::vector<Line>& lines);
+  // A game's options, under the headings it gives: those for its controls, or all the others.
+  void AddOptions(Frame& f, std::vector<Line>& lines, const GameEntry& game, GameOptionValues& values, bool controls);
+  void AddHeading(Frame& f, std::vector<Line>& lines, std::string_view text);
+  const GameOptionList* OptionsOf(std::string_view gameId) const;
+  // The tab strip at the top of the Games, Controls and Mods pages; returns the shown game.
   const GameEntry& DrawGameTabs(Frame& f);
   ui::Interaction GameTab(Frame& f, const GameEntry& game, const Rect& rect, bool selected);
 
@@ -120,8 +136,11 @@ private:
   std::vector<GameEntry> entries_;  // what SetGames was given, but for what has no settings
   std::vector<GameEntry> games_;    // those of them the page shown has tabs for
   std::string gameId_;  // game shown on the Games and Mods pages
+  std::string controlsTab_{kLauncherTab};  // and on the Controls page
   std::vector<GameOptionList> gameOptions_;
-  int gamesScroll_ = 0;                    // how far the Games page's list is scrolled, in virtual units
+  std::string& ShownTab() { return page_ == SettingsPage::Controls ? controlsTab_ : gameId_; }
+  std::string scrolledTab_;                // the page and tab the list was last drawn for
+  int gamesScroll_ = 0;                    // how far that list is scrolled, in virtual units
   ui::WidgetId gamesFocus_ = ui::kNoWidget;  // the focus the list last scrolled to
   std::string uninstallRequest_;
 };

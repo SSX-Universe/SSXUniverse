@@ -441,7 +441,8 @@ SSX_TEST(RebindingAKeySwapsWithTheActionThatHadIt) {
   h.app->OpenSettings(SettingsPage::Controls);
   h.Frame();
   h.Frame();
-  h.Press(false, false, false, true, false);  // tab -> Stick deadzone
+  h.Press(false, false, false, true, false);  // side bar -> the launcher's tab
+  h.Press(false, true, false, false, false);  // -> Stick deadzone
   h.Press(false, true, false, false, false);  // -> Swap buttons
   h.Press(false, true, false, false, false);  // -> Menu up
   h.Press(false, false, false, false, true);  // start listening
@@ -463,6 +464,7 @@ SSX_TEST(EscapeCancelsListeningWithoutLeavingSettings) {
   h.Frame();
   h.Frame();
   h.Press(false, false, false, true, false);
+  h.Press(false, true, false, false, false);
   h.Press(false, true, false, false, false);
   h.Press(false, true, false, false, false);
   h.Press(false, false, false, false, true);  // listening on Menu up
@@ -814,12 +816,20 @@ SSX_TEST(GameOptionsCanBeAChoice) {
 
 SSX_TEST(GameOptionsCanBeKeys) {
   AppHarness h;
-  GameOption jump{"key_jump", "Jump", false, {}, "Space", "Keyboard", true};
-  GameOption boost{"key_boost", "Boost", false, {}, "E", "Keyboard", true};
+  GameOption jump{"key_jump", "Jump", false, {}, "Space", "Keyboard", true, true};
+  GameOption boost{"key_boost", "Boost", false, {}, "E", "Keyboard", true, true};
   h.app->SetGameOptions({{"ssx3", {jump, boost}}});
-  h.app->OpenSettings(SettingsPage::Games);
+  h.app->OpenSettings(SettingsPage::Controls);
   h.app->SettingsUi().SelectGame("ssx3");
   h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);  // side bar -> its tab
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId("ssx3"));
+  h.Press(false, false, true, false, false);  // beside the launcher's own
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId(SettingsScreen::kLauncherTab));
+  CHECK(h.app->SettingsUi().SelectedGame() == "ssx3");  // the Games page keeps its game
+  h.Press(false, false, false, true, false);
+  h.Frame();  // the tab's rows are there from the next frame on
   const auto key = [&](const GameOption& o) { return GameOptionKey(h.app->GetSettings().gameOptions, "ssx3", o); };
   CHECK(key(jump) == platform::Key::Space);
   h.ctx.SetFocus(SettingsScreen::GameOptionId("ssx3", "key_jump"));

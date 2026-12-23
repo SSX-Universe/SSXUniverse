@@ -1,6 +1,6 @@
 # Keyboard controls
 
-In SSX 3 the keyboard plays as player 1, with or without a controller plugged in. Its keys can be changed in **Settings > Games > SSX 3**, under Keyboard, also while the game runs. SSX Online's can't be changed yet.
+In SSX 3 the keyboard plays as player 1, with or without a controller plugged in. Its keys can be changed in **Settings > Controls > SSX 3**, also while the game runs. SSX Online's can't be changed yet.
 
 ## SSX 3
 

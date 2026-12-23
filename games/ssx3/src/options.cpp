@@ -7,7 +7,7 @@ const std::vector<Option>& Options() {
   static const char* const kEvent = "Event";
   static const char* const kDisplay = "HUD display and camera";
   static const char* const kSound = "Sound";
-  static const char* const kControls = "Controls";
+  static const char* const kControls = "Controller";
   static const char* const kKeyboard = "Keyboard";
   static const char* const kQuality = "Quality of Life";
   // Offered (and saved) already, but nothing in the port reads them yet.
@@ -41,10 +41,10 @@ const std::vector<Option>& Options() {
       {"camera_2", "Player 2 camera", false, {{"near", "Near"}, {"mid", "Mid"}, {"far", "Far"}}, "mid", kDisplay},
       {"dj_speech", "DJ speech", true, {}, "", kSound},
       {"arcade_sounds", "Arcade sounds", true, {}, "", kSound},
-      {"controls", "Control layout", false, {{"default", "Default"}, {"pro", "Pro"}}, "default", kControls},
-      {"controls_2", "Player 2 control layout", false, {{"default", "Default"}, {"pro", "Pro"}}, "default", kControls},
-      {"vibration", "Vibration", true, {}, "", kControls},
-      {"vibration_2", "Player 2 vibration", true, {}, "", kControls},
+      {"controls", "Control layout", false, {{"default", "Default"}, {"pro", "Pro"}}, "default", kControls, "", true},
+      {"controls_2", "Player 2 control layout", false, {{"default", "Default"}, {"pro", "Pro"}}, "default", kControls, "", true},
+      {"vibration", "Vibration", true, {}, "", kControls, "", true},
+      {"vibration_2", "Player 2 vibration", true, {}, "", kControls, "", true},
       // The keys stand for the inputs of player 1's controller, laid out as SSX Online's are.
       {"key_left", "Steer left", false, {}, "A", kKeyboard, "left_stick_left"},
       {"key_right", "Steer right", false, {}, "D", kKeyboard, "left_stick_right"},

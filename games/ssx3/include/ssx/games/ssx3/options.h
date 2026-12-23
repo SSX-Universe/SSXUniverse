@@ -23,6 +23,7 @@ struct Option {
   // Not empty: a key of the keyboard (defaultChoice names it, as platform::KeyId does) that stands for this input of a
   // controller, one of the names of app::PadTracker::SetKeys.
   const char* input = "";
+  bool controls = false;  // listed on Settings > Controls instead, as every key is
 };
 const std::vector<Option>& Options();
 

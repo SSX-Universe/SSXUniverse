@@ -707,7 +707,7 @@ int Run(Options opt) {
     launcher::GameOptionList ssx3Options{"ssx3", {}};
     auto& ssx3Keys = keyInputs["ssx3"];
     for (const games::ssx3::Option& o : games::ssx3::Options()) {
-      launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice, o.category, *o.input != '\0'};
+      launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice, o.category, *o.input != '\0', o.controls || *o.input != '\0'};
       if (option.isKey) ssx3Keys.emplace_back(o.key, o.input);
       for (const games::ssx3::OptionChoice& choice : o.choices) option.choices.push_back({choice.id, choice.label});
       ssx3Options.options.push_back(std::move(option));
