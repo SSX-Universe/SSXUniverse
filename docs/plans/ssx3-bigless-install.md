@@ -118,6 +118,10 @@ What the files of an NTSC-U install say about metal (the courses' own textures, 
 | Map pictures, course pictures | 26 of 26, 2 of 17 |
 | Crowd (`CRWD.SSH`) | 16 of 16 |
 
+- **Only the riders' textures get a metal picture** (the owner, 2026-12-24: nothing else uses it). Everywhere else the mark is
+  ignored and no second picture is made. Their alpha is then either transparency, which stays (the crowd's outline), or unused,
+  and the picture becomes solid, as the importer already does with course pictures. The rewards' 8 models are worth a look
+  before theirs goes, in case trophies shine.
 - **The mark alone isn't enough.** Every texture on Mac's models has it, and the crowd's have it too, whose alpha is likely their
   outline. Riders' see-through parts, such as hair, need theirs as transparency. What it means is up to the material that uses
   the texture, so the converter has to look at the models' materials, and at how the game draws the rest.
