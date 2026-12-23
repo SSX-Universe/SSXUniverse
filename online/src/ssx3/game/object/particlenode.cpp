@@ -52,18 +52,26 @@ cMultiParticleMan::~cMultiParticleMan()
 
 void cMultiParticleMan::addParticle(int index, tParticleData* data, int maxInst)
 {
-    if (Particles[index] == 0) {
+    if (index >= 0 && index < 4 && Particles[index] == 0) { // ONLINE: the slot is checked
         Particles[index] = new cMultiParticle(data, maxInst);
     }
 }
 
+// ONLINE: a thing can come into view before the script that sets up its effect has run. The PS2 reads and writes at address
+// 0 then, which harms nothing there.
 void cMultiParticleMan::addInst(int index, tResourceID resourceID)
 {
+    if (index < 0 || index >= 4 || Particles[index] == 0) {
+        return;
+    }
     Particles[index]->addInst(resourceID);
 }
 
 void cMultiParticleMan::remInst(int index, tResourceID resourceID)
 {
+    if (index < 0 || index >= 4 || Particles[index] == 0) { // ONLINE: as above
+        return;
+    }
     Particles[index]->remInst(resourceID);
 }
 
