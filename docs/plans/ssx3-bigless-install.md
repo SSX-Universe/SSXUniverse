@@ -1,7 +1,7 @@
 # Plan: SSX 3 runs from unpacked files, without its BIG archives
 
 - **Status:** planned, not to be started yet (the owner, 2026-12-24). Nothing is built. The folders' names are decided; the
-  three choices left under "To decide" are the owner's.
+  choices left under "To decide" are the owner's.
 - **Goal:** every file in SSX 3's BIG archives is a plain file in the install, and the game runs from those, so that a mod
   can replace one texture, model or sound by putting a file in its place.
 - **Belongs to:** step 1 of [ROADMAP](../../ROADMAP.md) Phase 13 and [ADR 0004](../adr/0004-mod-system.md). Turning files
@@ -180,6 +180,56 @@ a new dependency, to be chosen then.
 **Checked by** turning every file into `.glb` and back and comparing every vertex, weight, bone and shape, then by riders and all
 their clothes looking the same up close, the seeded race giving the same "race check" lines, and one model going through Blender.
 
+## Room for OGG and WAV later
+
+Asked for by the owner, for later: **OGG Vorbis for music and speech, WAV for short sounds.** Not FLAC, which ADR 0004 names
+(the owner, 2026-12-24): the originals are packed with loss already, so it would only make them bigger.
+
+What there is, in the five archives of `DATA/AUDIO`:
+
+| | Pieces | Length | Now |
+| --- | --- | --- | --- |
+| Music (`.mus`), 45 songs | 11,849 | 6.7 hours, 32 or 44.1 kHz, 2 channels, some with 6 | 0.89 GB |
+| Speech (`.dat`) | 9,806 | 8.4 hours at 22 kHz | 0.50 GB |
+| Banks of short sounds (`.bnk`) | 131 banks, 274 sounds | | 7 MB |
+
+All of the music and speech decodes with the reader we have (`games/common/src/ea_sound.cpp`). In the formats looked at:
+
+| | Music and speech together | |
+| --- | --- | --- |
+| As it is | 1.4 GB | |
+| WAV | 5.1 GB | Exact |
+| FLAC | about 3.6 GB | Exact |
+| OGG Vorbis, quality 5 | about 0.85 GB | A little more is lost |
+
+WAV is counted; FLAC is worked out from samples of every archive, and OGG from one song and one speech file.
+
+**Why OGG suits the music.** The game cuts a song into about 260 pieces, mostly one to three seconds long, and a map (`.mpf`)
+says which may follow which, so the music goes with the race. The pieces are joined sample by sample, so a format that adds or drops
+a few would click or fall out of time. 30 pieces of a song in a row, and 10 lines of speech, were packed one by one and joined:
+
+- **Vorbis gives back every piece at exactly its length.** The jump at a join is a quarter of the usual step from one
+  sample to the next at quality 5, so it should not be heard; nobody has listened yet. Quality 7 makes it smaller still.
+- **Opus doesn't fit**: it only knows 48 kHz, and pieces came back a sample too long or short. MP3 adds silence at the ends.
+
+**How:**
+
+- **Music: one `.ogg` for each song**, with its pieces one after another, and the map beside it as text, with each piece's place in
+  samples instead of bytes. Whoever makes a mod can hear and replace a song as one file. A song without a map just
+  plays from start to end and over again, so that any `.ogg` will do.
+- **Speech: one `.ogg` for each line**, in a folder named after the `.dat`, so that one line can be replaced.
+- **Short sounds: `.wav`**, as they are small, have to start at once, and 169 of their parts loop. WAV has a place for loop points, and
+  many programs keep them. What else a bank says (which sounds play together, chance, how loudness goes) goes in a text file beside them.
+- **In the port**, the game's own sound code stays in charge of what plays when. It takes plain samples (its kind 8) as well as
+  EA's, so the port unpacks an `.ogg` ahead of it and hands it those.
+- `stb_vorbis` (public domain) can read them. Writing them needs `libvorbis` and `libogg` (BSD), a new dependency for the importer.
+
+**What it costs:** a second packing with loss, and time: 15 hours of audio, at about 100 times
+playing speed for each core here, are some 9 minutes at install on one core and a couple on several.
+
+**Checked by** the length of every piece, the same pieces in the same order in a seeded race, and listening to joins, loops,
+songs with 6 channels, and speech.
+
 ## Steps
 
 Each can be checked and pushed alone, and the game works after every one.
@@ -221,4 +271,5 @@ these names already; the importer stops with an error if one ever does.
 | --- | --- | --- |
 | Are the archives kept beside the folders? | No, the folders replace them | Keeping both costs 1.76 GB, and two copies can differ. The disc image is kept anyway. This changes ADR 0004's `unpacked/` |
 | Are paths inside an archive kept? | Yes (`DATA/AUDIO/MUSIC/data/audio/bep.mus`) | Long, but exactly what the game asks for, with no list to keep. The mod manager puts songs straight in one folder |
+| Is all audio converted, or only what a mod replaces? | All of it | Then every song and line can be heard and edited as it is. Leaving the originals until a mod brings an `.ogg` costs no quality, no time at install and no new dependency for writing, but nothing in the install can be opened |
 | Are compressed files stored unpacked? | Yes | Any tool can open them, for 0.2 GB more |
