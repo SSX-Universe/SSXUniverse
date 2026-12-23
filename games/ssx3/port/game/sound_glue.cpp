@@ -5,14 +5,7 @@
 #include "sndblkdecf.h"
 #include "sndsystem.h"
 
-// The fast RAM the software mixer took for its buffers (MIX_create sets it; .bss in retail).
-unsigned int D_00515D24;
 
-// The CODA decoders' allocation hooks (Snd::CODASetNew / CODASetDelete set them; .bss in retail).
-namespace Snd {
-void* (*CODANew[1])(unsigned int size);
-void (*CODADelete[1])(void* p);
-} // namespace Snd
 
 // The PS2's sound server hook between the 100 Hz clients and the channels: empty in retail (jr ra).
 void iSNDserve() {}

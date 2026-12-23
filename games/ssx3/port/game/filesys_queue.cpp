@@ -58,6 +58,7 @@ char D_00495D28[] = "File Sys";  // FILESYS_init's allocation name (retail text)
 char D_00495D68[] = "bigfile buf"; // the big file headers' allocation name (retail text)
 const char* hostroot[1] = { "cd:" }; // the disc prefix FILESYS_setcurrentpath recognises
 char D_00495D78[] = "/";
+char currentdirectory[256]; // FILESYS_setcurrentpath's current directory
 
 namespace {
 

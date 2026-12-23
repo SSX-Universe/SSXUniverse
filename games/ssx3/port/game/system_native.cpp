@@ -513,6 +513,7 @@ void TIMER_restore(void)
 // ==== The IOP loader (replaces bx/ioploader.cpp) ===========================================================
 
 // There is no IOP: modules (sound, pad, memory card, USB, network drivers) are all native parts of the port.
+tIopLoader* gpIopLoader = 0; // set by tIopLoader's constructor (bx/dynamicmem_tail's gIopLoader)
 void tIopLoader::init() {}
 
 void tIopLoader::getModuleFolder(char* path)

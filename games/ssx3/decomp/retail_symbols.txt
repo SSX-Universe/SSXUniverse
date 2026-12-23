@@ -70,7 +70,6 @@
 .bss	bit_rate_value	int bit_rate_value
 .bss	broken_link	int broken_link
 .bss	burst_amplitude	int burst_amplitude
-.bss	characterDB	public: static struct tBECharacterDB *cBELibrary::characterDB
 .bss	chroma_420_type	int chroma_420_type
 .bss	chroma_format	int chroma_format
 .bss	closed_gop	int closed_gop
@@ -225,8 +224,6 @@
 .bss	memclass	struct MEMCLASS **memclass
 .bss	minute	int minute
 .bss	mutex	struct MUTEX mutex
-.bss	networkDB	public: static struct tBENetworkDB cBELibrary::networkDB
-.bss	networkOpt	public: static struct tBENetworkDB cBENetworkInterface::networkOpt
 .bss	newRace	public: static class cBERaceDB cBENewRaceInterface::newRace
 .bss	numrequests	int numrequests
 .bss	optionDB	public: static struct tBEOptionDB cBELibrary::optionDB
@@ -240,7 +237,6 @@
 .bss	progressive_frame	int progressive_frame
 .bss	progressive_sequence	int progressive_sequence
 .bss	raceDB	public: static class cBERaceDB cBELibrary::raceDB
-.bss	rcmp_sys	struct tRealMemFuncs RCMP::rcmp_sys
 .bss	repeat_first_field	int repeat_first_field
 .bss	requestidcounter	int requestidcounter
 .bss	sLinkDestroyState	sLinkDestroyState
@@ -976,10 +972,6 @@
 .sdata	D_004A2450	char *D_004A2450
 .sdata	D_004A2458	char *D_004A2458
 .sdata	D_004A2460	char *D_004A2460
-.sdata	D_004A2570	char const *const D_004A2570
-.sdata	D_004A2578	char const *const D_004A2578
-.sdata	D_004A25F8	char *D_004A25F8
-.sdata	D_004A2600	char *D_004A2600
 .sdata	D_004A2690	char *D_004A2690
 .sdata	D_004A26E8	char *D_004A26E8
 .sdata	D_004A2708	int D_004A2708
@@ -1029,8 +1021,6 @@
 .sdata	D_004A3590	char *D_004A3590
 .sdata	D_004A3590	char const *const D_004A3590
 .sdata	D_004A3598	char *D_004A3598
-.sdata	D_004A35A8	char *D_004A35A8
-.sdata	D_004A35A8	char const *const D_004A35A8
 .sdata	D_004A3608	char const *const D_004A3608
 .sdata	D_004A36C8	char const *const D_004A36C8
 .sdata	D_004A3E00	char *D_004A3E00

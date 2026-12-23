@@ -34,6 +34,7 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - Moving to a newer decomp commit takes four steps: change the pin, run `prepare.py --force`, resolve any three-way conflicts, then save the patch.
 - The first pin is 04fa0c9, the commit SSX3AR last merged. With it the pipeline reproduces SSX3AR's game tree line for line, apart from ordering and comments inside the generated data blocks.
 - The pin moved to ab757bbb on 2026-12-22. The new commit renamed many fields and turned some definitions into declarations, so `retail_symbols.txt` gained their names. Seeded races with the computer riding gave the same race checks before and after. One merge fault was found that way: a stream chunk pointer stored in 32 bits (`snd/cmn/sst.cpp`).
+- The pin moved to 73697a2d on 2026-12-23, after the decomp's work on its data: one declaration per variable, matching its definition, and string literals in place of `D_` names. 57 files conflicted. The three-way apply can't merge them, because the new tree has no copy of the old base; committing port.patch on the old base and cherry-picking that commit onto the new one leaves ordinary conflict marks. Names the decomp now defines left `retail_symbols.txt`, the overrides file and the port's own files. Where the port needs a larger table (riders, textures, fog sprites), the decomp's definition has that size under `SSX3_PORT`. Seeded races with the computer riding gave the same race checks before and after: Snow Jam, a career race and split screen.
 
 **Toolchain.**
 

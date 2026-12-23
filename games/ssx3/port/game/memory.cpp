@@ -44,7 +44,7 @@ void* operator new(size_t size)
 
 void* operator new[](size_t size)
 {
-    if (cMemMan::m_initialized) return operator new(size, D_004A3E88, newmbdefault, 0);
+    if (cMemMan::m_initialized) return operator new(size, "default", newmbdefault, 0);
     return port::arena_alloc(size);
 }
 

@@ -27,9 +27,6 @@
 #include "../core/threads.h"
 #include "sound_native.h"
 
-// The sound library's global state (snddrv.cpp defined it on the PS2).
-SNDGLOBALSTATE sndgs;
-
 namespace {
 
 // What SndDrvPs2 kept that the native layer still needs (the field names of SNDPLATFORMSTATE in the comments).
@@ -134,14 +131,10 @@ const short kAngleGains[512] = {
 };
 
 // The speaker direction and level of each input channel, for each way of laying them out (sndgs + 0x238).
-struct tSndSource {
-    unsigned short azimuth;
-    short level;
-};
 static_assert(sizeof(tSndSource) == 4, "tSndSource");
 tSndSource (*layouts())[6]
 {
-    return reinterpret_cast<tSndSource(*)[6]>(sndgs.Unknown238);
+    return sndgs.speakers.layout;
 }
 
 // The library's mutex: a recursive lock on a semaphore, as the PS2 built it (SNDI_mutexalloc and friends). Never
