@@ -1627,6 +1627,67 @@ SSX_TEST(Ssx3BoostsTrailLight) {
   CHECK_EQ(boosting, 3u);
 }
 
+// What the others see of somebody's jump, sent over the internet: where they are and how they stand belong together, and
+// the snow is never gone through.
+SSX_TEST(Ssx3JumpsLookRightElsewhere) {
+  const Ground ground(Slope(40, 11, 0.3f));
+  const auto above = [&](Vec3 at) {
+    GroundHit hit;
+    return ground.Nearest(at + Vec3{0, 0, 30}, at - Vec3{0, 0, 30}, 0.5f, hit) ? at.z - hit.place.z : 0.0f;
+  };
+  const auto style = online::ssx3::MakeOnlineStyle();
+  for (const double delay : {0.02, 0.1}) {
+    auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
+    RemoteRider seen;
+    struct Sent {
+      double arrives, clock;
+      std::vector<u8> data;
+    };
+    std::vector<Sent> sent;
+    std::mt19937 random(5);
+    double next = 0.0;
+    bool wasInAir = false;
+    size_t taken = 0;
+    float deepest = 0.0f, furthest = 0.0f, jerk = 0.0f;
+    int windsUp = 0, longestUp = 0, falls = 0, longestDown = 0, jumps = 0;
+    Vec3 before;
+    for (int i = 0; i < 900; ++i) {
+      const double now = i / 60.0;
+      rider->Step(Hold{.jump = i % 240 >= 60 && i % 240 < 110});
+      const RiderState& real = rider->State();
+      if (now >= next || real.inAir != wasInAir) {
+        next = now + (real.inAir != wasInAir ? 0.015 : 0.05) - 0.001;  // as Party::SendRider does
+        jumps += real.inAir && !wasInAir;
+        wasInAir = real.inAir;
+        Sent s{now + delay + static_cast<double>(random() % 20) / 1000.0, now, {}};
+        WriteRider(real, s.data);
+        if (random() % 20 != 0) sent.push_back(std::move(s));
+      }
+      for (; taken < sent.size() && sent[taken].arrives <= now; ++taken) {
+        RiderState s;
+        CHECK(ReadRider(sent[taken].data, s));
+        seen.Add(sent[taken].clock, now, std::move(s));
+      }
+      const RiderState* s = seen.At(now, &ground);
+      if (!s || i < 60) continue;
+      const float height = above(s->board.offset), own = above(real.board.offset);
+      deepest = std::min(deepest, height - std::min(own, 0.0f));
+      furthest = std::max(furthest, Length(s->board.offset - real.board.offset));
+      if (i > 60) jerk = std::max(jerk, Length(s->board.offset - before - real.velocity * (1.0f / 60.0f)));
+      before = s->board.offset;
+      // Stands as on the snow while in the air, or as in the air while on the snow.
+      windsUp = !s->inAir && height > 0.1f ? windsUp + 1 : 0, falls = s->inAir && height < 0.02f ? falls + 1 : 0;
+      longestUp = std::max(longestUp, windsUp), longestDown = std::max(longestDown, falls);
+    }
+    // It was 1.1 m deep, 1.6 m off and jumping by 0.3 m before the jumps and landings themselves were sent.
+    CHECK(jumps >= 4);
+    CHECK(deepest > -0.05f);
+    CHECK(furthest < 1.2f);
+    CHECK(jerk < 0.25f);
+    CHECK(longestUp <= 3 && longestDown <= 9);  // as long as word of a landing takes
+  }
+}
+
 SSX_TEST(Ssx3RidersFeelTheWind) {
   const auto aside = [](float speed) {
     Ground ground(Slope(40, 11, 0.3f));

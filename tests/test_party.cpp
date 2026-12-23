@@ -70,14 +70,17 @@ struct Together {
 SSX_TEST(RidersSurviveTheWire) {
   RiderState sent = SomeRider(-1441.25f, 2.0f);
   sent.doing = 0x2A5F1234;
+  sent.flight = {.since = 0.25f, .turnedAt = {-1440, 1, 2}, .landsIn = 1.5f, .landsAt = {-1400, 5, -20}};
   std::vector<u8> bytes;
   WriteRider(sent, bytes);
-  CHECK(bytes.size() < 450);
+  CHECK(bytes.size() < 480);
   RiderState got;
   CHECK(ReadRider(bytes, got));
   CHECK(got.bones.size() == sent.bones.size() && got.shapes.size() == 3 && got.onRail && !got.inAir && got.pressing.on);
   CHECK(Close(got.board, sent.board) && Close(got.velocity, sent.velocity, 0.02f) && Close(got.pressing.left, sent.pressing.left, 2e-3f));
   CHECK(std::abs(got.shapes[1] - 0.5f) < 0.01f && got.doing == sent.doing);
+  CHECK(Close(got.flight.turnedAt, sent.flight.turnedAt, 1e-3f) && Close(got.flight.landsAt, sent.flight.landsAt, 1e-3f));
+  CHECK(std::abs(got.flight.since - 0.25f) < 0.001f && std::abs(got.flight.landsIn - 1.5f) < 0.001f);
   bool same = true;
   for (size_t i = 0; i < sent.bones.size(); ++i) same = same && Close(got.bones[i], sent.bones[i]);
   CHECK(same);

@@ -406,9 +406,12 @@ std::optional<double> Party::Clock() const {
 void Party::SendRider(const RiderState& rider, double clock, float left, net::PlayerId who) {
   if (who == net::kNobody) who = Me();
   else if (!IsHost() || !IsComputer(who)) return;
-  double& next = nextRider_.try_emplace(who, -1e9).first->second;
-  if (!Racing() || clock < next) return;
-  next = clock + kRiderEvery - 0.001;
+  NextRider& next = nextRider_[who];
+  // A jump or a landing hardly waits for its turn, and is told again soon, as the first word may get lost: the sooner the
+  // others know, the less they have to guess.
+  const bool turned = rider.inAir != next.inAir;
+  if (!Racing() || clock < (turned ? next.at - kRiderEvery * 0.7 : next.at)) return;
+  next = {clock + kRiderEvery * (turned ? 0.3 : 1.0) - 0.001, rider.inAir};
   if (PartyMember* m = Get(who); m && !m->time) m->left = left, m->points = rider.points;
   std::vector<u8> out;
   net::Writer w(out);

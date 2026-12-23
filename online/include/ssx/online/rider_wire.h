@@ -18,7 +18,8 @@ bool ReadRider(std::span<const u8> data, RiderState& out);
 
 // Somebody else's rider, from what arrives of them now and then: how they moved is taken from a little in the past, between
 // two things that are known, and where they are from there on the way they went. How far in the past follows the connection.
-// What is guessed of them follows the snow and stops at what is solid, given the ground they ride on.
+// What is guessed of them follows the snow or their flight, lands on the snow and stops at what is solid, given the ground
+// they ride on. How they stand hurries to catch up when they jump or land, so that it goes with where they are.
 class RemoteRider {
 public:
   // `clock` is the sender's time in the race at that state, `now` this machine's as it came.
@@ -31,10 +32,11 @@ private:
   struct Known {
     double clock;
     RiderState state;
+    bool turns = false;  // left the ground or came back to it just then
   };
   std::vector<Known> known_;  // oldest first
   double delay_ = 0.1, late_ = 0.0, shownAt_ = -1e9, every_ = 0.05;
-  Vec3 lead_, lastAt_{1e9f, 0, 0};
+  Vec3 lastAt_{1e9f, 0, 0};
   RiderState shown_;
 };
 

@@ -140,7 +140,11 @@ private:
   double offset_ = 0.0, wantedOffset_ = 0.0, nextAsk_ = -1e9;
   double waits_ = 0.0, loadBy_ = 0.0;
   std::optional<double> startsAt_;  // on the host's clock
-  std::map<net::PlayerId, double> nextRider_;
+  struct NextRider {
+    double at = -1e9;  // when word of them is due again
+    bool inAir = false;  // as they were last told of
+  };
+  std::map<net::PlayerId, NextRider> nextRider_;
   std::map<net::PlayerId, RemoteRider> riders_;
   std::vector<TakenBlow> blows_;
 };

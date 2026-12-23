@@ -58,6 +58,15 @@ struct RiderGlow {
   Vec3 from{0, 0, 1}, light;              // and more light on them, from one way (unit length)
 };
 
+// When a rider last left the ground or came back to it, and where a flight is going to end: what another machine needs to
+// show a jump and a landing where they are, instead of where it guesses them.
+struct RiderFlight {
+  float since = 1e9f;    // seconds since `inAir` last changed; a lot for never
+  Vec3 turnedAt;         // where the board was then
+  float landsIn = 0.0f;  // seconds until they come down, as their game foresees it; 0 for not known, or not in the air
+  Vec3 landsAt;
+};
+
 // How a rider is right now: what it takes to draw them, and the few things true in any game.
 struct RiderState {
   std::vector<float> shapes;     // how much of each of their figure's shapes
@@ -66,6 +75,7 @@ struct RiderState {
   Vec3 velocity;         // m/s
   bool inAir = false;
   bool onRail = false;
+  RiderFlight flight;
   float sun = 1.0f;      // how much of the sun gets to them, 0 to 1
   float inside = 0.0f;   // how far they are in a tunnel or the like, 0 to 1, where neither sky nor snow gets in
   Pressing pressing;

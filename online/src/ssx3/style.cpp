@@ -77,7 +77,7 @@ public:
       state_.shapes.assign(model.MorphChannels, model.MorphChannels + shapes);
     }
     state_.velocity = Three(r.getVelocity()) * kMetres;
-    state_.inAir = InAir();
+    ShowFlight();
     state_.onRail = r.getMotionState() == game::MS_Railslide;
     // Where the game draws the course, its own board trails are in the picture (visualfx/boardtrailfx).
     state_.pressing = stage_.DrawsCourse() ? online::Pressing{} : Track(board);
@@ -141,6 +141,18 @@ public:
   }
 
 private:
+  void ShowFlight() {
+    const bool before = state_.inAir;
+    online::RiderFlight& f = state_.flight;
+    state_.inAir = InAir();
+    f.since += kStep;
+    if (state_.inAir != before) f.since = 0.0f, f.turnedAt = state_.board.offset;
+    const game::cAirPredictor& flight = *R().AirPredictor;
+    const bool foreseen = state_.inAir && R().getMotionState() == game::MS_Air && flight.isSimDone() && flight.getAirTimeLeft() > 0.0f;
+    f.landsIn = foreseen ? flight.getAirTimeLeft() : 0.0f;
+    f.landsAt = foreseen ? Three(flight.GuessLandPosition) * kMetres : Vec3{};
+  }
+
   // The light the ground around them sends back (cRenderStateMan::update): the snow's under them while they ride, as it was
   // while they are on a rail; in the air it goes towards full light, and near the end of a flight towards that of where they
   // will land.
