@@ -152,6 +152,53 @@ void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
   outfit_.SetTheme(theme_);
 }
 
+namespace {
+constexpr double kNoticeSeconds = 3.0;
+constexpr double kNoticeFade = 0.25;
+constexpr size_t kMaxNotices = 4;  // more at once would cover the picture; the oldest goes first
+}  // namespace
+
+void LauncherApp::NoteController(const std::string& name, bool connected, double now) {
+  notices_.push_back({connected ? "Controller connected" : "Controller disconnected",
+                      name.empty() ? std::string("Controller") : name, now});
+  if (notices_.size() > kMaxNotices) notices_.erase(notices_.begin());
+}
+
+bool LauncherApp::HasNotices(double now) const {
+  return std::any_of(notices_.begin(), notices_.end(), [&](const Notice& n) { return now - n.shown < kNoticeSeconds; });
+}
+
+bool LauncherApp::DrawNotices(render::Canvas& canvas, Vec2 size, double now) {
+  std::erase_if(notices_, [&](const Notice& n) { return now - n.shown >= kNoticeSeconds; });
+  if (notices_.empty()) return false;
+  RefreshStyle(canvas.Fonts());
+  const float s = size.y / 1080.0f;
+  const float titlePx = 24.0f * s, namePx = 34.0f * s, pad = 18.0f * s, gap = 10.0f * s;
+  const float h = pad * 2.0f + titlePx + namePx + 6.0f * s;
+  const float maxW = size.x * 0.6f;
+  float y = 40.0f * s;
+  for (const Notice& n : notices_) {
+    const double age = now - n.shown;
+    // Slides down and fades in, then fades out.
+    const float in = static_cast<float>(std::clamp(age / kNoticeFade, 0.0, 1.0));
+    const float out = static_cast<float>(std::clamp((kNoticeSeconds - age) / kNoticeFade, 0.0, 1.0));
+    const float a = std::min(in, out);
+    const std::string name = FitText(canvas, theme_.fontBold, namePx, n.name, maxW - pad * 2.0f);
+    const float w = std::clamp(std::max(canvas.MeasureText(theme_.fontBold, namePx, name),
+                                        canvas.MeasureText(theme_.fontSemiBold, titlePx, n.title)) + pad * 2.0f + 6.0f * s,
+                               320.0f * s, maxW);
+    const float x = (size.x - w) * 0.5f, top = y - (1.0f - in) * 20.0f * s;
+    canvas.FillRect(Rect(x, top, w, h), theme_.panel.WithAlpha(0.94f * a), theme_.Round(10.0f * s));
+    canvas.FillRect(Rect(x, top, 6.0f * s, h), theme_.accent.WithAlpha(a), theme_.Round(3.0f * s));
+    canvas.DrawTextBaseline(theme_.fontSemiBold, titlePx, Vec2(x + pad + 6.0f * s, top + pad + titlePx * 0.85f),
+                            theme_.textDim.WithAlpha(theme_.textDim.a * a), n.title);
+    canvas.DrawTextBaseline(theme_.fontBold, namePx, Vec2(x + pad + 6.0f * s, top + pad + titlePx + 6.0f * s + namePx * 0.85f),
+                            theme_.textPrimary.WithAlpha(a), name);
+    y += h + gap;
+  }
+  return true;
+}
+
 void LauncherApp::DrawLoading(ui::Context& ui, render::Canvas& canvas, const std::string& text) {
   if (installer_) installer_->Update(main_.MutableEntries());  // an event started at once comes before any Update
   RefreshStyle(canvas.Fonts());

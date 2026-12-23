@@ -158,6 +158,7 @@ void PrintUsage() {
       "  --frames=N              frame to capture with --screenshot (default 40)\n"
       "  --select=N              preselect launcher entry N (for testing)\n"
       "  --keys=a,b,c            scripted nav: up,down,left,right,accept,back, or join (Start on a second controller)\n"
+      "                          pad-added shows the controller notice\n"
       "  --play=GAME             start an installed game at once (its id, e.g. ssx3)\n"
       "  --play-again=N          start --play's game again N times after leaving it (for testing)\n"
       "  --saves=PATH            games write their saves under PATH instead of the user data folder\n"
@@ -952,6 +953,18 @@ int Run(Options opt) {
   launcher::Settings applied = settings;  // what the window, device and input currently use
   std::vector<platform::Event> events;
 
+  // A controller connected or disconnected: a short notice with its name, wherever the player is.
+  // The system reports the controllers already there as connected when the launcher starts: those get no notice.
+  bool firstControllers = true;
+  const auto noteControllers = [&](const std::vector<platform::Event>& list) {
+    const bool starting = std::exchange(firstControllers, false);
+    for (const platform::Event& e : list) {
+      if (starting && e.type == platform::EventType::GamepadConnected) continue;
+      if (e.type == platform::EventType::GamepadConnected || e.type == platform::EventType::GamepadDisconnected)
+        app.NoteController(e.text, e.type == platform::EventType::GamepadConnected, platform::NowSeconds());
+    }
+  };
+
   // Settings the player changed (in the launcher, or in the in-game menu's settings) put into effect.
   const auto applySettings = [&] {
     const launcher::Settings& current = app.GetSettings();
@@ -1091,6 +1104,7 @@ int Run(Options opt) {
       input.BeginFrame();
       events.clear();
       window->PollEvents(events);
+      noteControllers(events);
       for (const platform::Event& e : events) {
         if (e.type == platform::EventType::Quit) {
           app.SaveIfChanged();
@@ -1098,6 +1112,7 @@ int Run(Options opt) {
         }
         const bool keyDown = e.type == platform::EventType::KeyDown && !e.repeat;
         if (keyDown && e.key == platform::Key::F3) toggleFps();
+        if (keyDown && e.key == platform::Key::F11) app.ToggleFullScreen();
         // Escape opens the menu as well; in it, it is the menu's own Back.
         if ((keyDown && (e.key == platform::Key::F1 || (e.key == platform::Key::Escape && !menuOpen))) ||
             (e.type == platform::EventType::GamepadButtonDown && e.gamepadButton == platform::GamepadButton::Guide)) {
@@ -1197,7 +1212,7 @@ int Run(Options opt) {
       game->SetFrameRateUnlimited(unlimited());
       setGameVolumes();
       ui::Cue cue = ui::Cue::None;
-      bool overlay = fps.shown || opt.label;
+      bool overlay = fps.shown || opt.label || app.HasNotices(platform::NowSeconds());
       launcher::GameMenuAction menuAction = launcher::GameMenuAction::None;
       if (menuOpen) {
         canvas.Begin(picture.w, picture.h);
@@ -1217,6 +1232,7 @@ int Run(Options opt) {
       if (overlay) {
         // Built and uploaded before the pass, drawn over the picture in it.
         if (fps.shown) fps.Draw(canvas, theme.fontSemiBold, picture.h / 1080.0f);
+        app.DrawNotices(canvas, Vec2(picture.w, picture.h), platform::NowSeconds());
         if (opt.label) {
           const auto& entries = app.Main().Entries();
           const auto entry = std::find_if(entries.begin(), entries.end(), [&](const launcher::GameEntry& e) { return e.id == runningGameId; });
@@ -1300,9 +1316,11 @@ int Run(Options opt) {
       events.clear();
       bool toggleMenu = menuAsked(frame);
       window->PollEvents(events);
+      noteControllers(events);
       for (const platform::Event& e : events) {
         if (e.type == platform::EventType::Quit) running = false;
         else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
+        else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F11 && !e.repeat) app.ToggleFullScreen();
         else if ((e.type == platform::EventType::KeyDown && e.key == platform::Key::F1 && !e.repeat) ||
                  (e.type == platform::EventType::GamepadButtonDown &&
                   (e.gamepadButton == platform::GamepadButton::Guide ||
@@ -1354,6 +1372,7 @@ int Run(Options opt) {
       const launcher::GameMenuAction menuAction = menuOpen ? showMenu(view, dt, frame, cue) : launcher::GameMenuAction::None;
       fps.CountFrame(frameStart);
       fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
+      app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
       if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "SSX ONLINE");
       if (opt.label || fps.shown || !showing) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
       updateSound(cue);
@@ -1409,9 +1428,11 @@ int Run(Options opt) {
     input.BeginFrame();
     events.clear();
     window->PollEvents(events);
+    noteControllers(events);
     for (const platform::Event& e : events) {
       if (e.type == platform::EventType::Quit) running = false;
       else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
+      else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F11 && !e.repeat) app.ToggleFullScreen();
       else if ((e.type == platform::EventType::KeyDown && e.key == platform::Key::F1 && !e.repeat) ||
                (e.type == platform::EventType::GamepadButtonDown && e.gamepadButton == platform::GamepadButton::Guide)) app.ToggleSettings(uiContext);
       else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::U && !e.repeat && app.ToggleUnstartedGames()) {}
@@ -1431,6 +1452,7 @@ int Run(Options opt) {
     // Scripted input starts after a few frames so the first layout exists to navigate.
     if (frame >= 3 && static_cast<size_t>(frame - 3) < opt.keys.size()) {
       if (opt.keys[static_cast<size_t>(frame - 3)] == "settings") app.ToggleSettings(uiContext);  // F1
+      else if (opt.keys[static_cast<size_t>(frame - 3)] == "pad-added") app.NoteController("Test Controller", true, platform::NowSeconds());
       else if (!InjectKey(input, opt.keys[static_cast<size_t>(frame - 3)])) {
         log::Warn("Unknown scripted key '{}'", opt.keys[static_cast<size_t>(frame - 3)]);
       }
@@ -1468,6 +1490,7 @@ int Run(Options opt) {
     uiContext.EndFrame();
     fps.CountFrame(frameStart);
     fps.Draw(canvas, theme.fontSemiBold, scale);
+    app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
     if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
     DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
     window->SetTextInput(uiContext.TextInputActive());

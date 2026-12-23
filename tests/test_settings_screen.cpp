@@ -1488,3 +1488,24 @@ SSX_TEST(FontAtlasMakesRoomWhenItFills) {
   CHECK_EQ(frame(), 0);
   CHECK(atlas.Size() > 128);
 }
+
+SSX_TEST(F11SwitchesFullScreenAndBack) {
+  AppHarness h;
+  CHECK(h.app->GetSettings().display.mode == platform::WindowMode::Windowed);
+  h.app->ToggleFullScreen();
+  CHECK(h.app->GetSettings().display.mode == platform::WindowMode::Borderless);
+  h.app->ToggleFullScreen();
+  CHECK(h.app->GetSettings().display.mode == platform::WindowMode::Windowed);
+}
+
+SSX_TEST(ControllerNoticeShowsForAFewSeconds) {
+  AppHarness h;
+  CHECK(!h.app->HasNotices(10.0));
+  h.app->NoteController("Pad", true, 10.0);
+  h.app->NoteController("", false, 10.5);
+  CHECK(h.app->HasNotices(11.0));
+  h.canvas->Begin(1920.0f, 1080.0f);
+  CHECK(h.app->DrawNotices(*h.canvas, Vec2(1920.0f, 1080.0f), 11.0));
+  CHECK(!h.app->HasNotices(20.0));
+  CHECK(!h.app->DrawNotices(*h.canvas, Vec2(1920.0f, 1080.0f), 20.0));
+}

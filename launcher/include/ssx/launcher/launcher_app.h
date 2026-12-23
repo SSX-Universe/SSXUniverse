@@ -79,6 +79,18 @@ public:
   const Settings& GetSettings() const { return settings_; }
   // Graphics > Show FPS counter, for the app's F3 key. The app draws the counter itself, over a running game too.
   void SetShowFps(bool show) { settings_.graphics.showFps = show; }
+  // A short notice that a controller was connected or disconnected, with its name, shown for a few seconds in the
+  // launcher, over a game and in SSX Online (DrawNotices). `now` is in seconds.
+  void NoteController(const std::string& name, bool connected, double now);
+  // Draws the notices still showing, top centre of a picture of `size`, in the current style. False when there are none,
+  // so a game's picture needs no overlay for them.
+  bool DrawNotices(render::Canvas& canvas, Vec2 size, double now);
+  bool HasNotices(double now) const;
+  // F11: windowed to borderless full screen and back, saved as Display > Window mode is.
+  void ToggleFullScreen() {
+    settings_.display.mode = settings_.display.mode == platform::WindowMode::Windowed ? platform::WindowMode::Borderless
+                                                                                       : platform::WindowMode::Windowed;
+  }
   Settings& MutableSettings() { return settings_; }
   bool InSettings() const { return screen_ == Screen::Settings; }
   bool InOnline() const { return screen_ == Screen::Online; }
@@ -181,6 +193,11 @@ private:
   void RefreshStyle(render::FontAtlas& fonts);
 
   ui::Theme theme_;
+  struct Notice {
+    std::string title, name;
+    double shown = 0.0;
+  };
+  std::vector<Notice> notices_;
   ui::Theme baseTheme_;                              // the launcher's own look
   std::unordered_map<std::string, ui::Theme> styles_;  // loaded so far, by folder
   std::string styleDir_;                             // the one in use

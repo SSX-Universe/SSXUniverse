@@ -42,5 +42,6 @@ In the game's menus: the arrows or W A S D move, **Space** chooses, **Backspace*
 |---|---|
 | F1 or Escape | The launcher's own menu over the game: resume, settings, cheats, quit. Options in the game's own menus opens it too |
 | F3 | Show the frame rate |
+| F11 | Full screen or a window (saved as Display > Window mode) |
 
 In the launcher: the arrows move, Enter chooses, Escape goes back.

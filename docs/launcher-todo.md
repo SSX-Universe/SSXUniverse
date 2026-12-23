@@ -20,16 +20,16 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 | --- | --- | --- |
 | Install SSX, SSX Tricky and SSX On Tour (PS2) | in progress | Asked for by the owner. NTSC-U of each installs from an ISO or a disc (`games/ssx`, `games/tricky`, `games/ontour`, serials read from the owner's discs), with logos and a first launcher style cut from the disc; the styles' colours are by eye. Still to do: other NTSC versions (Greatest Hits, Japan), On Tour's logo placed from the screen's own layout (`pressstart.geo`) instead of by eye, menu sounds, music and fonts in their styles. The games stay hidden until U is pressed, as nothing plays them yet. |
 | Memory card manager | open | Asked for by the owner: a screen in the launcher's own style that works like the PS2's memory card screen (the console's browser). It shows each game's saves as on a card, with copy, delete and details, gamepad first. It is the launcher's own screen, drawn through the RHI, and it reads the saves in the saves folder (`--saves` keeps a test run's apart). |
-| F11 for full screen | open | In the launcher, in a game and in SSX Online, saved as the setting is. |
 | F12 for a screenshot | open | Saves what is on the screen as a picture, in a folder that is easy to find, and says so. |
 | Custom control bindings | open | SSX 3's keys can be changed (Settings > Controls has a tab for each game with controls to set). Left: a controller's buttons, and SSX Online's keys. |
 | Settings for SSX Online | open | Options of its own for each game played there, such as units or the race display. They stay apart from that game's normal options, which never reach SSX Online. |
 | Touch screen controls | open | Buttons and a stick drawn on the screen for games and SSX Online, and menus that work by touch. Needed for Android support later. |
-| Controller popup | open | A short message when a controller is connected or disconnected, with its name, in the launcher, in a game and in SSX Online. |
 
 ## Waiting for a check
 
 | Item | Notes |
+| F11 for full screen | In the launcher, in a game and in SSX Online: windowed to borderless full screen and back, saved as Display > Window mode. Not yet pressed on a real window by the agent (runs are hidden). |
+| Controller popup | A notice at the top of the picture, in the launcher's style, when a controller is connected or disconnected, with its name; up to four at once, each for 3 seconds. In the launcher, over a game and in SSX Online. Controllers there at start-up get none. Seen in screenshots in both styles (`--keys=pad-added`); not with a real controller plugged in. |
 | --- | --- |
 
 ## Done

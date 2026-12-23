@@ -55,6 +55,7 @@ struct Event {
   std::string path;
 
   // TextInput: UTF-8 text (already composed by the OS input method).
+  // GamepadConnected, GamepadDisconnected: the controller's name, as the system knows it (may be empty).
   std::string text;
 };
 

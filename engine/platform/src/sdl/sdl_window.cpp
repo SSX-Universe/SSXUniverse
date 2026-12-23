@@ -350,7 +350,9 @@ public:
             gamepads_[e.gdevice.which] = pad;
             ev.type = EventType::GamepadConnected;
             ev.gamepadId = static_cast<u32>(e.gdevice.which);
-            log::Info("Gamepad connected: {}", SDL_GetGamepadName(pad));
+            const char* name = SDL_GetGamepadName(pad);
+            ev.text = name ? name : "";
+            log::Info("Gamepad connected: {}", ev.text);
             out.push_back(ev);
           }
           break;
@@ -358,6 +360,9 @@ public:
         case SDL_EVENT_GAMEPAD_REMOVED: {
           auto it = gamepads_.find(e.gdevice.which);
           if (it != gamepads_.end()) {
+            const char* name = SDL_GetGamepadName(it->second);
+            ev.text = name ? name : "";
+            log::Info("Gamepad disconnected: {}", ev.text);
             SDL_CloseGamepad(it->second);
             gamepads_.erase(it);
           }
