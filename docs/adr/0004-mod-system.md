@@ -1,6 +1,6 @@
 # ADR 0004: Mod system shape
 
-- **Status:** Accepted (2026-12-10). The scripting runtime (Lua 5.4 or Luau) is still to be chosen.
+- **Status:** Accepted (2026-12-10), changed on 2026-12-24: installs keep the games' own formats, and only mods use modern ones. The scripting runtime (Lua 5.4 or Luau) is still to be chosen.
 - **Decided by:** project owner.
 
 ## Context
@@ -14,16 +14,18 @@ Two questions decided most of the design:
 
 ## Decision
 
-- **Mods are zip files** in a per-game folder, `<user data>/SSX Universe/Mods/<game id>/` (`ssx`, `tricky`, `ssx3`, `ontour`, `blur`, `ssx2012`), next to the library, not inside it, so reinstalling a game never touches its mods. Each zip holds a `mod.json` manifest, an `icon.png`, optional previews, and `files/`, which mirrors the game's unpacked install tree.
+- **Mods are zip files** in a per-game folder, `<user data>/SSX Universe/Mods/<game id>/` (`ssx`, `tricky`, `ssx3`, `ontour`, `blur`, `ssx2012`), next to the library, not inside it, so reinstalling a game never touches its mods. Each zip holds a `mod.json` manifest, an `icon.png`, optional previews, and `files/`, which mirrors the game's unpacked install tree, with modern formats in place of the game's own (`board01.png` where the install has `board01.ssh`).
 - **Every mod has a category**, one of: Texture Pack, Replacement, Outfit, Character, Board, Course, Audio, UI, Fix, Gameplay, Script, Utility, Collection (see ROADMAP Phase 13 for what each covers).
-- **Installs are fully unpacked into modern formats** in an `unpacked/` folder beside `files/`: BIG archives expanded into folders, `.ssh` textures to PNG, audio to FLAC, models to glTF 2.0 (`.glb`). That makes the common mods plain file swaps.
-  - Changed for SSX 3 on 2026-12-24 (project owner): its audio stays in the game's own format, not FLAC, as it is packed with loss already: FLAC would only make it bigger, and OGG would lose more. Mods bring OGG Vorbis or WAV. Folders are named after their archive without `.BIG`. See [the plan](../plans/ssx3-bigless-install.md).
-- **Games may use modern formats and systems directly.** A game's shim may load PNG, FLAC and glTF itself, and replace the original texture, audio and model handling with modern equivalents, **as long as gameplay is unchanged**. "Gameplay" here means anything that affects how a run plays or is timed: physics, collision, rider and AI behaviour, scoring, event rules, timing. Rendering resolution, texture size, audio quality and load times may change. Converting modded files back into console formats is not required.
+- **Installs are the games' own files, unpacked but not converted** (project owner, 2026-12-24): archives such as EA's BIG become folders named after them, without `.BIG`, in place of the archive, and what is in them stays in its own format (`.ssh`, `.mpf`, `.mus`). Nothing can be lost, and an unmodded game plays from what is on its disc. SSX 3's is planned in [ssx3-bigless-install.md](../plans/ssx3-bigless-install.md).
+- **Mods lie over the install and add to it.** A file in a mod is used instead of the install's file of the same path and name, whatever format either has; one with a new name is added. The install itself never changes. A new item also has to be listed where the game keeps its lists, such as SSX 3's bolt database, which mods add entries to (ROADMAP Phase 13).
+- **The originals are exported on request.** A tool writes a texture, model or sound out in the modern format, ready to edit and put in a mod. Only what is asked for is written.
+- **Games load mods' modern formats directly.** Beside the game's own formats, its shim loads PNG, glTF 2.0 (`.glb`), OGG Vorbis and WAV itself, and replace the original texture, audio and model handling with modern equivalents, **as long as gameplay is unchanged**. "Gameplay" here means anything that affects how a run plays or is timed: physics, collision, rider and AI behaviour, scoring, event rules, timing. Rendering resolution, texture size, audio quality and load times may change. Converting modded files back into console formats is not required.
 - **Scripts use an embedded Lua-family language** (Lua 5.4 or Luau, to be chosen when scripting is scheduled), sandboxed: scripts reach only a game API the shim exposes, never files, the network, the OS or native code. Mods never contain native code. Utility mods that need more than the script API are built into the launcher or a game's shim instead.
 - **The launcher never downloads mods.** It installs zips the player puts in the folder (or drops on the window). A mod browser is out of scope.
 
 ## Alternatives considered
 
+- **Installs converted into modern formats** (PNG, FLAC, glTF), as this ADR had it until 2026-12-24. Mods would be edits of files the player already has open to them, but a conversion can lose what the modern format has no place for (the PS2's alpha, shine kept in it, how bones are mirrored), a mistake in one would reach the unmodded game, installs take longer, and FLAC makes audio that is packed with loss already 2.6 times bigger. Exporting gives modders the same files when they ask for them.
 - **Convert mods back into the original formats at load** (PNG to palettised, swizzled `.ssh`, and so on). Leaves the game's loaders untouched, but needs exact reverse converters for every format and caps mods at what the console formats allow (palette size, texture size, PS2 alpha range). Rejected in favour of modern formats where gameplay is unaffected.
 - **Mods as loose folders** rather than zips. Easier to edit, but harder to share, version and hash. Zips are unpacked into a launcher-managed cache instead, so editing and testing a mod can still work from a folder (a development option; see ROADMAP).
 - **Native plugins (DLLs) for utilities and scripts.** Most powerful, but not portable, cannot be sandboxed, and break the rule that a game must not leave state behind between launches.
@@ -31,9 +33,10 @@ Two questions decided most of the design:
 
 ## Consequences
 
-- The install pipeline grows a conversion stage per title, and installs get larger. A Settings > Games option may defer the full unpack until the first mod is enabled.
-- Converters are ported from SSX-Library where it already reads a format (ADR 0003), with source files named.
-- Each game's shim gains modern loaders (PNG, FLAC, glTF) and can drop the console-specific decoding it would otherwise need. Whether a change affects gameplay is reviewed per change; speedrun integrity (ROADMAP Phase 14) depends on it.
+- The install pipeline unpacks archives but converts nothing, so installs hardly grow (SSX 3's by about 0.2 GB at most) and can be checked byte for byte against the disc.
+- Modders need the export tool to see and edit what a game has. It isn't built yet; where it goes (the launcher, the owner's SSX Mod Manager or both) is open.
+- The exporters are ported from SSX-Library where it already reads a format (ADR 0003), with source files named.
+- Each game's shim gains modern loaders (PNG, glTF, OGG Vorbis, WAV) and keeps those for the game's own formats, which work already. What differs between the two, such as alpha, is sorted out in the modern loaders and the exporters. Whether a change affects gameplay is reviewed per change; speedrun integrity (ROADMAP Phase 14) depends on it.
 - The content provider each game supplies (ROADMAP Phase 9) resolves files through enabled mods first, so mods and SSX Online's content mixing share one mechanism.
 - A scripting dependency (Lua 5.4 or Luau, both MIT) will be added when scripting is built, with its own note in `third_party/README.md`.
 - Mods are player content and never part of this repository. Mods may contain player-made art derived from the games (a repainted texture); the launcher warns about files identical to the player's own install, which are original game data.

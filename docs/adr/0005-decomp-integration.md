@@ -46,7 +46,7 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - The module loads at any address, like any library, and asks the host for address space when it starts (`reserve_memory`, `commit_memory`); the host reserves it anywhere. Before that, the library's static constructors allocate with malloc.
 - Where the game keeps an address in 32 bits (pointer fields of records read in place from disc files, ints that carry pointers), it keeps a 4-byte reference instead (`games/ssx3/port/include/ps2/ptr32.h`): an offset into the game's arena, an offset from an anchor in the module's own image, a small table for anything else, or a small value as itself. Offsets keep the arithmetic the game does on them. `ps2_ptr_cast` and `ps2::ptr32<T>` encode and decode; the decomp's pointer-to-integer and integer-to-pointer casts were moved onto them (found with clang's pointer-size warnings and clang-tidy's `performance-no-int-to-ptr`). Decoding a value that cannot be a reference stops the game with a message, so a missed raw conversion shows up where it happens.
 - The PS2's uncached memory alias (address | 0x30000000) is gone from the decomp; the packet builders write to the address itself.
-- Records keep their 4-byte disc layouts: converting each file format to native pointers would rewrite every loader, and the modern install formats (ROADMAP Phase 7) replace those formats anyway.
+- Records keep their 4-byte disc layouts: converting each file format to native pointers would rewrite every loader, and mods' modern formats have loaders of their own (ADR 0004; until 2026-12-24 installs were to be converted to those).
 
 **Host API v3** (v1 had the low-memory window instead of `reserve_memory`; v3 added `display_aspect`). `host/include/ssx/host/host_api.h` is plain C, versioned, with size-checked tables. It covers:
 
@@ -118,7 +118,7 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - New port code that starts a thread or blocks has to go through `core/threads.h`, or leaving the game falls back to restarting the process.
 - Quitting in the middle of a save stops it there, as ending the process did.
 - Later work (ROADMAP Phase 7):
-  - modern install formats: bigless, glTF, PNG, streamable audio, and an open level format;
+  - bigless installs, modern formats for mods (glTF, PNG, OGG Vorbis, WAV; ADR 0004), and an open level format;
   - rendering decoupled from the 60 Hz tick;
   - widescreen;
   - VU0 culling.

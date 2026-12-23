@@ -3,9 +3,11 @@
 - **Status:** planned, not to be started yet (the owner, 2026-12-24). Nothing is built. The folders' names are decided; the
   choices left under "To decide" are the owner's.
 - **Goal:** every file in SSX 3's BIG archives is a plain file in the install, and the game runs from those, so that a mod
-  can replace one texture, model or sound by putting a file in its place.
-- **Belongs to:** step 1 of [ROADMAP](../../ROADMAP.md) Phase 13 and [ADR 0004](../adr/0004-mod-system.md). Turning files
-  into PC formats (PNG, glTF) and loading mods over them come after this and aren't part of it.
+  can replace one texture, model or sound by putting a file in its place, or add new ones beside them.
+- **Nothing is converted** (the owner, 2026-12-24). The install keeps the game's own formats, and mods bring modern ones (PNG,
+  glTF, OGG, WAV), which the port loads as well. A tool exports originals for those who want to edit them.
+- **Belongs to:** step 1 of [ROADMAP](../../ROADMAP.md) Phase 13 and [ADR 0004](../adr/0004-mod-system.md). Loading
+  mods over the install, in modern formats, and the export tool come after this and aren't part of it.
 - **Looked at:** the owner's SSX Mod Manager
   ([GameSetup.cs](https://github.com/GlitcherOG/SSXModManager/blob/main/ModSystem/GameSetup.cs)), the port's file system,
   and the archives of an NTSC-U install.
@@ -79,27 +81,32 @@ So nothing changes in the decomp's code, in `BOLTPS2.DAT` or in the `.INF` files
 **Archives in archives** (`SCDAT.BIG`'s, `headers.big`, `langhead.big`) stay single files at first. The game loads each
 whole and looks through it in memory, so it needs them in one piece. They can be put together from loose files later.
 
-## Room for PNG textures later
+## Room for mods later
 
-Turning `.ssh` into PNG is a later job, and this makes way for it: a PNG has nowhere to go while textures are in an archive.
-Afterwards it lies where the `.ssh` was, and the same lookup finds it when the game asks for the `.ssh`:
+A mod's files lie over the install by the same paths, and `locate()` looks through the enabled mods first. The three parts below
+say what each modern format needs, both in the port's loader for mods and in the export tool. A new file is only used once
+something names it: a new jacket also needs its entry in `BOLTPS2.DAT`, which mods add to (ROADMAP Phase 13, step 3).
+
+## PNG textures from mods
+
+A PNG has nowhere to go while textures are in an archive. Afterwards the same lookup finds it when the game asks for the `.ssh`:
 
 ```
-this plan      DATA/CHAR/MACTXP/mac_topa.ssh
-PNG, later     DATA/CHAR/MACTXP/mac_topa.png
+the install    DATA/CHAR/MACTXP/mac_topa.ssh
+a mod          DATA/CHAR/MACTXP/mac_topa.png      (used instead)
 ```
 
-What that job has to solve itself, however the archives are unpacked:
+What that job has to solve:
 
-- An `.ssh` can hold many pictures (`FE_1.SSH`), so it becomes a folder of PNGs.
-- It also holds names and palettes, which go in a small file beside the PNG.
+- An `.ssh` can hold many pictures (`FE_1.SSH`), so it is exported as a folder of PNGs, and a mod may replace only some of them.
+- It also holds names and palettes, which go in a small file beside the PNG. A mod's PNG has to work without one.
 - Its alpha needs putting right, and the metal in it a picture of its own (below).
 - The game asks how big a file is before it loads it, and expects `.ssh` data. The port should take PNGs directly
   (Phase 13, step 5), which larger textures need anyway, rather than turn them back into `.ssh`.
 
 ### Alpha and metal (asked for by the owner, for later)
 
-Two things are to be sorted out when textures are converted, so that nobody who makes a mod has to know about them:
+Two things are to be sorted out by the exporter and the loader for PNGs, so that nobody who makes a mod has to know about them:
 
 1. **The PS2's alpha becomes ordinary alpha.** 128 is solid there; in a PNG it has to be 255. Doubling it is right up to
    128. The riders' menu icons go a little over (148 at most in Mac's), which is still solid, so it stops at 255. Today the reader
@@ -124,23 +131,22 @@ What the files of an NTSC-U install say about metal (the courses' own textures, 
   before theirs goes, in case trophies shine.
 - **The mark alone isn't enough.** Every texture on Mac's models has it, and the crowd's have it too, whose alpha is likely their
   outline. Riders' see-through parts, such as hair, need theirs as transparency. What it means is up to the material that uses
-  the texture, so the converter has to look at the models' materials, and at how the game draws the rest.
+  the texture, so the exporter has to look at the models' materials, and at how the game draws the rest.
 - 125 of the riders' marked ones have the same alpha, 128, everywhere: they need no second picture.
 - SSX-Library's `OldShapeHandler.cs` already takes the two apart and puts them together again by the mark (`Metal`,
   `MetalAlpha`), which is where to start from.
 - To check: riders, boards, hair and rewards look the same before and after, close up, with reflections on.
 
-The importer's version goes up again then, and installs are made anew from the kept disc image.
+## glTF models from mods
 
-## Room for glTF models later
-
-Asked for by the owner, for later: riders' models (`.mpf`) as glTF (`.glb`), with nothing lost that the game uses. Checked
+Asked for by the owner, for later: riders' models as glTF (`.glb`), exported from the game's `.mpf` and loaded from mods, with
+nothing lost that the game uses. Checked
 against all 1,025 files (3,534 models) of `MDLPS2.BIG`. The rewards' 8 models weren't looked at, and the courses' are another
 format.
 
 **The bones fit.** An `.mpf` holds only the bones that its own part brings (a ponytail its two), or none, as in 2,185 models, and
 its vertices mostly go by bones of other files, named as part number and bone number. A `.glb` needs every bone it uses in the
-file itself. So the converter puts the rider's whole skeleton in, and marks which bones the file really owns:
+file itself. So the exporter puts the rider's whole skeleton in, and marks which bones the file really owns:
 
 | What glTF needs | What the files have |
 | --- | --- |
@@ -180,7 +186,7 @@ a new dependency, to be chosen then.
 **Checked by** turning every file into `.glb` and back and comparing every vertex, weight, bone and shape, then by riders and all
 their clothes looking the same up close, the seeded race giving the same "race check" lines, and one model going through Blender.
 
-## Room for OGG and WAV later
+## OGG and WAV from mods
 
 Asked for by the owner, for later. **The game's own music, speech and sounds stay in the format they have, and mods bring
 OGG Vorbis or WAV.** The owner wants nothing lost and nothing blown up (2026-12-24), and only the originals are both: they are
@@ -223,7 +229,7 @@ a few would click or fall out of time. 30 pieces of a song in a row, and 10 line
 - **A mod's short sounds are `.wav`**: they have to start at once, and 169 of the parts of the game's own loop. WAV has a place for
   loop points, and many programs keep them. What else a bank says (which sounds play together, chance, how loudness goes)
   stays the bank's.
-- **To hear or edit an original**, a tool writes a song, its map, a line or a sound out as `.wav`, exactly as the game plays it.
+- **To hear or edit an original**, the export tool writes a song, its map, a line or a sound out as `.wav`, exactly as the game plays it.
   Only what is asked for is written, so it costs no space otherwise.
 - **In the port**, the game's own sound code stays in charge of what plays when. It takes plain samples (its kind 8) as well as
   EA's, so the port unpacks an `.ogg` ahead of it and hands it those.
@@ -246,10 +252,10 @@ Each can be checked and pushed alone, and the game works after every one.
    the SSX Online session's code, and has to be in before step 5, or SSX Online stops working on new installs.
 5. **The importer writes folders** instead of archives (version 16), so installs are made anew from the kept disc image at
    the next start. It reads from the image in pieces, shows progress by size, can be cancelled, and checks the free space first.
-6. **Docs:** ADR 0004 and the ROADMAP say `unpacked/` beside `files/`; they change to what is decided below.
+6. **Docs:** what is said here about how it will be, in AGENTS.md as how it is.
 
 Next after that, each its own job: mods over the install (enabled mods first, then the install, in the same `locate()`),
-PNG textures, then the rest of Phase 13.
+the loaders for PNG, glTF, OGG and WAV, the export tool, then the rest of Phase 13.
 
 ## How it is checked
 
@@ -268,10 +274,12 @@ PNG textures, then the rest of Phase 13.
 those who make mods, and the layout the mod manager has for riders and models. No folder or file on the NTSC-U disc has one of
 these names already; the importer stops with an error if one ever does.
 
+**The folders replace the archives, and nothing in them is converted** (the owner, 2026-12-24; ADR 0004 is changed to this).
+Keeping the archives as well would cost 1.76 GB, and two copies can differ. The disc image is kept anyway.
+
 ## To decide
 
 | Question | Suggested | Why |
 | --- | --- | --- |
-| Are the archives kept beside the folders? | No, the folders replace them | Keeping both costs 1.76 GB, and two copies can differ. The disc image is kept anyway. This changes ADR 0004's `unpacked/` |
 | Are paths inside an archive kept? | Yes (`DATA/AUDIO/MUSIC/data/audio/bep.mus`) | Long, but exactly what the game asks for, with no list to keep. The mod manager puts songs straight in one folder |
-| Are compressed files stored unpacked? | Yes | Any tool can open them, for 0.2 GB more |
+| Are compressed files stored unpacked? | Yes | Nothing is lost by it, and any tool for `.ssh` can open them, for 0.2 GB more |

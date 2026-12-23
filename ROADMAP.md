@@ -129,7 +129,7 @@ Adding a game always follows the same stages, whether the source is an image fil
 1. **Source.** The user gives the launcher an ISO (or another supported image) through the system file picker or drag-and-drop (an in-engine file browser later), or inserts a disc. On launch and on every disc-insert event the launcher checks the optical drive for a supported disc and offers to add it.
 2. **Identify.** Match the image or disc against a table of supported game versions (content hashes and disc identifiers only, no game data). Unknown or unsupported media is rejected with a clear message.
 3. **Copy to the working folder.** The image is copied into the launcher's working folder first. For a disc, it is read into an image file there. The original is never modified. The copy is resumable and cancellable, shows progress, and checks free space up front.
-4. **Unpack and convert.** From the working copy only, the title's importer reads the disc filesystem, extracts what it needs, and converts it into whatever the project's version of that game uses: archives expanded, and textures, audio and models converted to PC formats (PNG, FLAC, glTF) so mods can replace them as plain files (Phase 13, ADR 0004). Output goes to the game's install folder under the user's data directory.
+4. **Unpack and convert.** From the working copy only, the title's importer reads the disc filesystem, extracts what it needs, and expands archives into folders so that mods can replace and add plain files (Phase 13, ADR 0004). The files keep the game's own formats; only what the game can't use as it is gets changed (such as SSX 3's menu layouts). Output goes to the game's install folder under the user's data directory.
 5. **Verify and register.** Check the outputs, record the install in the library, and mark the game ready to play.
 6. **Clean up.** Optionally delete the working image after a verified install. Keeping it allows reinstall or repair without the disc.
 
@@ -155,7 +155,7 @@ Goal: SSX 3 running as a hosted module. It goes first because its decomp is the 
 - [x] Bring the decomp in as a clearly separated component: a local clone in `upstream/ssx3` (never pushed), pinned in `games/ssx3/decomp/upstream.lock` and prepared at build time by `tools/ssx3/prepare.py`, with the port's edits in `port.patch` (ADR 0005)
 - [x] Map the decomp's platform and graphics calls onto the host API and RHI via a shim layer in `games/ssx3/`: SSX3AR's native port (`games/ssx3/port`), with its OpenGL renderer replaced by a recorder of host frames (`graphics_record.cpp`) and its AR parts left out
 - [~] Keep decomp source changes minimal and upstreamable; put adaptation in shims. The port's edits to game files (`port.patch`, 394 files) come from SSX3AR and are listed in its `docs/PORTING_CHANGES.md`; shrinking them is ongoing
-- [ ] Load the install's PC formats (PNG, FLAC, glTF) in the shim, replacing console texture, audio and model handling with modern systems where gameplay is unchanged (ADR 0004)
+- [ ] Load mods' modern formats (PNG, glTF, OGG Vorbis, WAV) in the shim, beside the game's own, where gameplay is unchanged (ADR 0004)
 - [~] Renderer shim: cover the original hardware's rendering features on top of the RHI. Done: textures and render targets, the GS blend modes, alpha and depth tests, table fog, tint, screen grabs, all at a chosen multiple of the game's resolution (`--render-scale`, default 3). Rider shadows fall on the course surface (the shadow level of detail's vertex format decoded, the pass drawn right after its patch, a quarter darker as on the PS2) but not yet on props such as the start gate; mixed-detail patch edges are stitched to their neighbours; board trails are depth tested. SSX3AR's other gaps remain: snow sparkles, patch reflections, morph targets, bloom, the screen fade, some HUD textures and fonts, and rider lighting (its scale and highlight are guesses). The intro movies play, decoded natively from their MPEG-2 video
 - [x] Audio, input, timing and save-data shims (from SSX3AR; saves go to `<user data>/Saves/ssx3`)
 - [x] Boot to menu, then boot to a playable event: Play on the SSX 3 entry starts the game, and Peak 1 races run at 60 fps on Direct3D 12 and Vulkan (Windows, Debug launcher). Leave with Escape, or Back and Start held for a second
@@ -253,9 +253,9 @@ Design hooks are needed earlier than this phase: the install pipeline's unpacked
   mod.json          manifest
   icon.png          square, shown on the Mods page
   preview/*.png     optional screenshots
-  files/...         mirrors the game's unpacked install tree, in PC formats
+  files/...         mirrors the game's unpacked install tree, in modern formats
   ```
-  A texture pack is just edited PNGs at the same paths the install produced, e.g. `files/DATA/MODELS/BOARDS/board01.png`.
+  A texture pack is just PNGs at the paths of the textures they replace, e.g. `files/DATA/MODELS/BOARDS/board01.png` for the install's `board01.ssh`.
 - **The manifest** (`mod.json`, read leniently like the settings file; a broken mod shows an error on its card and is skipped, never stopping the launcher or a game):
   ```json
   {
@@ -296,7 +296,7 @@ Design hooks are needed earlier than this phase: the install pipeline's unpacked
 
 - **Load order.** Each game has an enabled list in the settings file (`mods.<game id> = id, id, ...`). Default order is by category (Fix first, then Gameplay, Replacement, Texture Pack and so on), then `priority`; the player can reorder. Later mods win. Two enabled mods writing the same path is a conflict, shown on the Mods page ("overrides 12 files from X") rather than silent.
 - **Loading.** A game asks its content provider for a file; the provider looks through enabled mods from the top of the order, then the unpacked install. Nothing in the install is ever modified, so disabling a mod is instant and the install still verifies.
-- **Modern formats.** Installs are unpacked once into PC formats: BIG archives into folders, `.ssh` textures to PNG, audio to FLAC (SSX 3's stays as it is, so that nothing is lost, and mods bring OGG Vorbis or WAV: the owner's choice), models to glTF 2.0 (`.glb`). Game shims load these directly and may replace the original texture, audio and model systems with modern ones, as long as gameplay is unchanged (physics, collision, rider and AI behaviour, scoring, timing). Mods are never converted back into console formats, so higher-resolution textures and better audio just work.
+- **Modern formats, from mods.** Installs keep the game's own files, only unpacked from their archives, so that nothing is lost (the owner's choice, ADR 0004). Mods bring PNG textures, glTF 2.0 (`.glb`) models, and OGG Vorbis or WAV audio, which game shims load directly beside the game's own formats, as long as gameplay is unchanged (physics, collision, rider and AI behaviour, scoring, timing). Mods are never converted back into console formats, so higher-resolution textures and better audio just work. A tool exports a game's own textures, models and sounds in those formats for modders to edit.
 - **Scripts.** An embedded Lua-family language (Lua 5.4 or Luau), sandboxed: scripts see only a game API the shim exposes, never files, the network, the OS or native code.
 
 ### Outfits
@@ -304,9 +304,9 @@ Design hooks are needed earlier than this phase: the install pipeline's unpacked
 Every game lets riders change outfits, and Outfit and Character mods are where most players will start, so outfits get a full system rather than a file swap.
 
 - **One outfit model for every game.** Each game's module describes its riders' outfits as data: per rider, a list of *slots* (whatever that game has: head, jacket, pants, board, full outfit…), the *items* that fit each slot (id, name, icon, model and texture paths, how it unlocks), the default for each slot, and rules between items (wearing one changes or hides another). The launcher draws one outfit picker from that data, in the lobby's Outfits row, and never names a game's items itself.
-- **SSX 3: the bolt database as the base.** SSX 3's gear lives in `DATA/CHAR/BOLTPS2.DAT` ("bolts"), read by SSX-Library's `BoltHandler.cs`: per rider, items with a part slot, category, menu order, cost and unlock condition, a parent item, high/medium/low/shadow model paths, a texture path and a small icon; equip links (equipping one item changes another); the default outfit per class; and pairs of cutscene and race models. The importer ports that reader and writes the database out as JSON in the unpacked install (`unpacked/DATA/CHAR/bolt.json`), with models and textures converted like everything else.
+- **SSX 3: the bolt database as the base.** SSX 3's gear lives in `DATA/CHAR/BOLTPS2.DAT` ("bolts"), read by SSX-Library's `BoltHandler.cs`: per rider, items with a part slot, category, menu order, cost and unlock condition, a parent item, high/medium/low/shadow model paths, a texture path and a small icon; equip links (equipping one item changes another); the default outfit per class; and pairs of cutscene and race models. The importer ports that reader and the export tool writes the database out as JSON (`bolt.json`) for modders; the install keeps `BOLTPS2.DAT`.
 - **Outfit mods add to the database.** An Outfit mod carries JSON entries for its new items (or changes to existing ones) plus their models, textures and icons. The launcher merges enabled mods' entries into the game's database at load, so mods add outfits instead of overwriting each other's slots, and two mods adding to the same rider both work.
-- **No fixed limits.** SSX 3's shim builds the game's outfit data from the merged JSON at load instead of the fixed PS2 table, so the number of items, slots and riders is no longer bounded by the disc's file (a modern system replacing the original, allowed because outfits do not change how the game plays; ADR 0004). Whether any bolt field affects riding (for example `ItemLimitWeight`) is checked first; anything that does is left as the game had it.
+- **No fixed limits.** SSX 3's shim builds the game's outfit data from `BOLTPS2.DAT` and the mods' JSON at load instead of the fixed PS2 table, so the number of items, slots and riders is no longer bounded by the disc's file (a modern system replacing the original, allowed because outfits do not change how the game plays; ADR 0004). Whether any bolt field affects riding (for example `ItemLimitWeight`) is checked first; anything that does is left as the game had it.
 - **Progression stays the game's.** Costs and unlock conditions are kept as data. The launcher shows locked items as locked and never unlocks them itself; a setting or a mod may choose to unlock everything.
 - **SSX (2000) and SSX Tricky.** Their outfit systems are simpler (a few complete outfits per rider, unlocked by playing; to be confirmed against each game's files), so they map onto the same model as one "full outfit" slot per rider. Their modules describe them in the same format, and Outfit mods for them add whole outfits.
 - **On Tour, Blur and SSX (2012)** are described the same way once their formats are understood; nothing in the model assumes PS2-era data.
@@ -314,10 +314,10 @@ Every game lets riders change outfits, and Outfit and Character mods are where m
 ### Steps
 
 1. Unpacked installs (extends Phase 5)
-   - [ ] `unpacked/` beside `files/` in each install: BIG archives expanded into folders named after the archive, without `.BIG` (SSX 3: [plan](docs/plans/ssx3-bigless-install.md); reader in `games/common/ea_big.h`, decompression in `ea_refpack.h`)
-   - [ ] `.ssh` to PNG (shape decoder exists; needs a PNG writer, already vendored as `stb_image_write`), audio to FLAC, models to glTF, each ported from SSX-Library where it reads the format
-   - [ ] Sidecar metadata per converted file (original format, palette, swizzle, alpha range) so conversion is lossless and checkable
-   - [ ] Importer version bump rebuilds existing installs; free-space check covers the larger output; optional "unpack for modding" setting if the size is a problem
+   - [ ] BIG archives in each install's `files/` expanded into folders named after the archive, without `.BIG`, in its place; nothing in them is converted (SSX 3: [plan](docs/plans/ssx3-bigless-install.md); reader in `games/common/ea_big.h`, decompression in `ea_refpack.h`)
+   - [ ] Export tool, only for what a modder asks for: `.ssh` to PNG (shape decoder exists; needs a PNG writer, already vendored as `stb_image_write`), models to glTF, audio to WAV, each ported from SSX-Library where it reads the format
+   - [ ] Sidecar metadata per exported file for what the modern format has no place for (names, palette, shine, how bones are mirrored)
+   - [ ] Importer version bump rebuilds existing installs; free-space check covers the output
 2. Mod library (launcher, no game needed)
    - [ ] Mods folder per game, created on first run; zips dropped on the window are copied into the right game's folder
    - [ ] Manifest reader with lenient parsing and per-mod error reporting; icon and previews loaded like lobby art
@@ -327,7 +327,7 @@ Every game lets riders change outfits, and Outfit and Character mods are where m
    - [ ] Warn about mod files identical to the player's own install (original game data, which should not be shared)
 3. Outfits
    - [ ] Generic outfit model (riders, slots, items, defaults, item rules) that game modules fill in as data, like the lobby's event lists
-   - [ ] SSX 3: port SSX-Library's `BoltHandler.cs` to `games/ssx3/`; write `BOLTPS2.DAT` as JSON at install (importer version bump); check which fields affect riding
+   - [ ] SSX 3: port SSX-Library's `BoltHandler.cs` to `games/ssx3/`; export `BOLTPS2.DAT` as JSON for modders; check which fields affect riding
    - [~] Outfit picker in the lobby's Outfits row: the first player's, with lists, pictures and the outfit's limit, from `online::Wardrobe`. To do: splitscreen guests, locked items
    - [ ] Outfit mods: JSON entries merged into the game's database at load, with conflicts shown when two mods change the same item
    - [ ] SSX (2000) and SSX Tricky outfit data in the same model (one full-outfit slot per rider)
@@ -335,7 +335,7 @@ Every game lets riders change outfits, and Outfit and Character mods are where m
    - [ ] Layered lookup: enabled mods in order, then the unpacked install
    - [ ] Lobby integration: Character, Course and Outfit mods appear in the lobby's Custom tabs and Outfits row with their pictures
 5. Game-side support (with each game's shim, starting with SSX 3 in Phase 7)
-   - [ ] Shim loads PNG, FLAC and glTF directly; texture and model sizes no longer bound by the console formats
+   - [ ] Shim loads mods' PNG, glTF, OGG Vorbis and WAV directly, beside the game's own formats; mods' texture and model sizes aren't bound by the console's
    - [ ] Per-game list of which systems were modernised, each checked to leave gameplay unchanged
 6. Scripting
    - [ ] Choose Lua 5.4 or Luau (ADR), vendor it, document it in `third_party/README.md`
@@ -392,12 +392,12 @@ Each should become an ADR in Phase 0. The right-hand column is a starting sugges
 | Motion input mapping | SSX Blur was designed around Wii motion controls | Motion and pointer sources in the input layer; decide the default mapping when Blur is scheduled |
 | SSX Online runtime | Mixed sessions need courses and assets from several games running together | Decided (ADR 0006): an engine of its own, with each game's content and style ported to it. SSX 3 first |
 | SSX Online netcode model | Lockstep, rollback and authoritative server put very different demands on the game code | Decided (ADR 0006): each machine simulates its own riders and sends their state; joining by address first. Still open: the server |
-| Cross-game asset format | Mix-and-match needs one view of assets from different engines | Content IDs plus per-game content providers. Each install is unpacked into PC formats (PNG, FLAC, glTF; ADR 0004), which also gives mixing a common starting point |
+| Cross-game asset format | Mix-and-match needs one view of assets from different engines | Content IDs plus per-game content providers. Installs keep their games' own formats (ADR 0004), so each game's provider hands out its content in neutral terms, as SSX Online's `Content` does |
 | Working copy retention | Keeping the copied image costs disk space but allows repair without the disc | Ask the user after a verified install; default to keeping it |
 | Image formats supported | PS2, GameCube, Xbox, PSP and Wii images are all different containers | ISO 9660 first, others per title as importers need them |
 | Games as DLLs vs. static link | Some platforms forbid dynamic code loading | Support both behind the same host API |
 | Decomp isolation | Global state in decompiled code may not survive unload | Prefer clean unload; fall back to re-launching the same executable into a game mode if isolation proves infeasible (still no separate launcher UI) |
-| Mod format and distribution | Decides whether mods are safe to share and how they layer on installs | Decided (ADR 0004): zips with a JSON manifest per game folder, layered over a fully unpacked install in PC formats; no mod browser. Still open: Lua 5.4 or Luau for scripts |
+| Mod format and distribution | Decides whether mods are safe to share and how they layer on installs | Decided (ADR 0004): zips with a JSON manifest per game folder, in modern formats, layered over an unpacked install in the game's own; no mod browser. Still open: Lua 5.4 or Luau for scripts |
 | Speedrun timing source | Leaderboards need timing the community accepts | Game-state driven timer with load removal configurable per game; read-only auto-splitter channel for external tools |
 | Licence | Affects contributors and decomp compatibility | Decide with the decomp project's licence in mind |
 | UI text and i18n scope | Retrofitting is expensive | Plan for full Unicode and fallback fonts from the start |
