@@ -22,6 +22,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
+| Sitting start in the backcountry | open | Asked for by the owner (24 December): backcountry courses start with another animation, the riders sitting on the ground, not the one from the starting gate. |
 | Riders jitter against the world | open | Found by the owner (24 December): riders and the course don't move together in the picture; there is jitter between the two. To check: the course is drawn by the game's own code into a picture of its own and riders over it by the engine, so the two may not take the same moment's camera or place. |
 | The screen tint leaves riders out | open | Found by the owner (24 December): the course's tint isn't put on the riders. Likely the same cause: the tint is in the course's picture, which riders are drawn over. |
 | The tint is wrong on peak 3 | open | Found by the owner (24 December): the tint still isn't right there; its colours don't seem to be applied and it stays white. |
