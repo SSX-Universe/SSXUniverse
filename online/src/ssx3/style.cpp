@@ -257,6 +257,7 @@ public:
   size_t Count() const override { return shown_.size(); }
   const online::RiderState& State(size_t rider) const override { return shown_[rider].State(); }
   void Step(std::span<const online::RideInput> inputs) override {
+    begun_ = true;
     stage_.Step(inputs);
     for (size_t i = 0; i < shown_.size(); ++i) {
       if (setups_[i].by != online::MovedBy::Elsewhere) shown_[i].Show();
@@ -268,7 +269,12 @@ public:
   const online::ThingsNow& Things() const override { return stage_.Things(); }
   online::CoursePicture* Picture(rhi::Device& device) override { return stage_.Picture(device); }
 
-  void SetRenderDistance(float times) override { stage_.App().RenderDistance = std::clamp(times, 1.0f, 8.0f); }
+  void SetRenderDistance(float times) override {
+    times = std::clamp(times, 1.0f, 8.0f);
+    // Before the race what is that far away comes in at once, rather than in view.
+    if (!begun_ && times > stage_.App().RenderDistance && !setups_.empty()) stage_.StreamIn(setups_[0].start, times);
+    stage_.App().RenderDistance = times;
+  }
 
   // cRider::updateLOD, by the game's angle: half of what a 4:3 picture shows across.
   size_t Detail(Vec3 place, const online::CameraView& view) const override {
@@ -298,6 +304,7 @@ public:
 private:
   std::vector<StageRider> setups_;
   Stage stage_;
+  bool begun_ = false;
   std::vector<Shown> shown_;
 };
 

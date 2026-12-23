@@ -59,7 +59,7 @@ public:
   // Streams in what is around `at` before a race shows it, as the game does before it lets a heat start
   // (cGFNextHeatState::update: the start, 45000 cm about it, is waited for until at least 20000 cm of it is in); also
   // for a check of a recorded ride, wherever it is.
-  void StreamIn(const game::t4Vector& at);
+  void StreamIn(const game::t4Vector& at, float times = 1.0f);
   // How far `at` is from where it is looked at, seen from above (cm).
   float FromView(const game::t4Vector& at) const { return std::hypot(at.x - focusAt_.x, at.y - focusAt_.y); }
   void Update();

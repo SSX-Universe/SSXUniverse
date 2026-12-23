@@ -410,9 +410,9 @@ void Stage::Enter() const {
   if (set_->world) set_->world->Use();
 }
 
-void Stage::StreamIn(Vec3 at) {
+void Stage::StreamIn(Vec3 at, float times) {
   Enter();
-  if (set_->world) set_->world->StreamIn(Four(at * 100.0f, 1.0f));
+  if (set_->world) set_->world->StreamIn(Four(at * 100.0f, 1.0f), times);
 }
 
 Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, Vec3 start, Vec3 direction, bool filmed)

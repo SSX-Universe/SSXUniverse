@@ -400,21 +400,26 @@ void CourseWorld::Wait() {
   else log::Debug("SSX 3: waited {} steps for {} at ({:.0f}, {:.0f}, {:.0f})", steps, section ? "a section" : "the course around the view", focusAt_.x, focusAt_.y, focusAt_.z);
 }
 
-void CourseWorld::StreamIn(const game::t4Vector& at) {
+void CourseWorld::StreamIn(const game::t4Vector& at, float times) {
   if (!sections_) return;
-  constexpr float kFocus = 45000.0f, kEnough = 20000.0f;  // cm, as cGFNextHeatState has them
+  const float focus = 45000.0f * times, enough = 20000.0f * times;  // cm, as cGFNextHeatState has them
   world_->enableStreamFocus(game::kStreamFocus_0, true);
-  world_->setStreamFocus(game::kStreamFocus_0, at, kFocus);
+  world_->setStreamFocus(game::kStreamFocus_0, at, focus);
   game::cWorldCache& cache = *world_->m_pWorldCache;
   cache.m_StreamMan.limitBandWidth(false);
   // As in Open: never longer than it takes to read the whole world, so a damaged file can't keep the race waiting.
   constexpr int kMostSteps = 100000;
-  int steps = 0;
+  // Farther than the game asks for there may be nothing more to come, so that only goes on while something does.
+  constexpr int kMostForNothing = 60;
+  int steps = 0, since = 0;
   game::t4Vector pos;
-  float radius = 0.0f;
+  float radius = 0.0f, before = 0.0f;
   while (steps++ < kMostSteps) {
     Stream();
-    if (cache.m_WorldView.getTestFocus(game::kStreamFocus_0, pos, radius) && radius >= kEnough) break;
+    if (cache.m_WorldView.getTestFocus(game::kStreamFocus_0, pos, radius) && radius >= enough) break;
+    since = radius > before ? 0 : since + 1;
+    before = std::max(before, radius);
+    if (times > 1.0f && radius >= enough / times && since > kMostForNothing) break;
   }
   cache.m_StreamMan.limitBandWidth(true);
   if (steps > 1) log::Debug("SSX 3: {:.0f} cm around ({:.0f}, {:.0f}, {:.0f}) streamed in, in {} steps", radius, at.x, at.y, at.z, steps);

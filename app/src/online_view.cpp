@@ -184,7 +184,7 @@ void OnlineView::SetPaused(bool paused) {
 
 void OnlineView::Restart() {
   paused_ = flying_ = false;
-  if (riders_) StartRace();
+  if (riders_) ReadyRace();
 }
 
 online::FreeCameraInput OnlineView::ReadInput() const {
@@ -322,36 +322,50 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
   stage_.Render(recorded_.data() + recorded_.size() - static_cast<size_t>(frames) * 2, frames, true);
 }
 
-// Puts the rider at the start, behind a gate that opens after the countdown.
-void OnlineView::StartRace() {
+// Puts the riders at the start.
+void OnlineView::ReadyRace() {
   // In an order that is the same for all in a party; computer riders come after the player.
   const auto place = [&](net::PlayerId id) {
     return static_cast<size_t>(std::count_if(others_.begin(), others_.end(), [&](const Other& o) { return o.id < id; })) + (party_->Me() < id ? 1 : 0);
   };
   const size_t count = others_.size() + 1;
   const auto [from, way] = StartOf(party_ ? place(party_->Me()) : 0, count);
-  std::vector<online::RiderSetup> setups{{moves_, from, way, online::MovedBy::Player}};
+  setups_ = {{moves_, from, way, online::MovedBy::Player}};
   for (const Other& other : others_) {
-    const auto [at, along] = StartOf(party_ ? place(other.id) : setups.size(), count);
-    setups.push_back({other.moves, at, along, other.Computer() ? online::MovedBy::Computer : online::MovedBy::Elsewhere});
+    const auto [at, along] = StartOf(party_ ? place(other.id) : setups_.size(), count);
+    setups_.push_back({other.moves, at, along, other.Computer() ? online::MovedBy::Computer : online::MovedBy::Elsewhere});
   }
   // The last race goes first, with what was drawn and heard of it: a game may have its course open for one race at a time.
   renderer_.SetPicture(nullptr);
   othersHeard_.clear();
   riders_.reset();
-  riders_ = style_->NewRiders(ground_, route_, courseId_, setups, rules_);
+  riders_ = style_->NewRiders(ground_, route_, courseId_, setups_, rules_);
   riders_->SetRenderDistance(look_.renderDistance);
   limit_ = style_->TimeLimit(courseId_, rules_);
   if (party_) party_->SetTimeLimit(limit_);
   if (limit_) log::Info("SSX Online: {:.0f} seconds to ride", *limit_);
   watched_ = 0;
   before_ = shown_ = Me();
+  for (size_t i = 0; i < others_.size(); ++i) {
+    if (others_[i].Computer()) others_[i].before = others_[i].shown = riders_->State(i + 1);
+  }
+  thingsBefore_ = riders_->Things();
+  race_.reset();
+  stepsDue_ = 0.0;
+  ShowRiders();
+  readying_ = true;
+  waiting_ = false;
+  drawn_ = 0;
+}
+
+// Sets them off, behind a gate that opens after the countdown.
+void OnlineView::StartRace() {
   stepsDue_ = 0.0;
   steps_ = 0;
   bestNow_ = again_ = false;
   counted_ = script_.empty() || party_ || Scripted("race");
   line_ = std::make_unique<online::RouteFollower>(route_.lines);
-  line_->Start(from, way);
+  line_->Start(setups_[0].start, setups_[0].direction);
   startedAt_ = party_ ? party_->Clock().value_or(0.0) : 0.0;
   if (sounds_) sounds_->Begin(stage_);
   if (hud_) hud_->Begin();
@@ -365,10 +379,9 @@ void OnlineView::StartRace() {
   for (size_t i = 0; i < others_.size(); ++i) {
     Other& other = others_[i];
     if (!other.Computer()) continue;
-    other.before = other.shown = riders_->State(i + 1);
-    other.race = route_.Known() ? race(setups[i + 1]) : nullptr;
+    other.race = route_.Known() ? race(setups_[i + 1]) : nullptr;
   }
-  if (route_.Known()) race_ = race(setups[0]);
+  if (route_.Known()) race_ = race(setups_[0]);
 }
 
 // Where the one in this place of so many sets off: where the course has it, with more rows behind if they don't all fit,
@@ -507,6 +520,11 @@ void OnlineView::Ride(float dt) {
   for (size_t i = 0; i < others_.size(); ++i) {
     if (others_[i].Computer()) others_[i].shown = between(others_[i].before, riders_->State(i + 1));
   }
+  ShowRiders();
+}
+
+// Gives the renderer everybody as they are to be seen.
+void OnlineView::ShowRiders() {
   const auto looks = [&](const std::vector<i32>& figures, const online::RiderState& r) {
     const size_t detail = look_.fullRiderDetail ? 0 : riders_->Detail(r.board.offset, View());
     const i32 figure = figures.empty() ? -1 : figures[std::min(detail, figures.size() - 1)];
@@ -557,9 +575,7 @@ OnlineView::State OnlineView::Update(float dt) {
           other.moves = character.moves;
           if (other.name.empty()) other.name = character.name.empty() ? "Computer" : character.name;
         }
-        waiting_ = party_ != nullptr;
-        if (party_) party_->Loaded(style_->StartSeconds());
-        else StartRace();
+        ReadyRace();
       } else {
         flying_ = true;
       }
@@ -573,6 +589,17 @@ OnlineView::State OnlineView::Update(float dt) {
     course_ = {};  // the graphics card has it now
     character_ = {};
     otherCharacters_.clear();
+  }
+  if (Readying()) {
+    // The first pictures have been seen to take from a third of a second to several. A race that had begun meanwhile would be
+    // heard and, in a party, go on without being seen. So first some are made, until one takes no longer than it should.
+    constexpr int kFewest = 2, kMost = 20;
+    constexpr float kQuick = 0.04f;  // seconds
+    if (drawn_ < kFewest || (dt > kQuick && drawn_ < kMost)) return State::Loading;
+    readying_ = false;
+    waiting_ = party_ != nullptr;
+    if (party_) party_->Loaded(style_->StartSeconds());
+    else StartRace();
   }
   if (state_ == State::Showing && waiting_) {
     // The wait at the start is for the one whose game has the longest; until this one's begins there is nothing to see.
@@ -593,6 +620,7 @@ OnlineView::State OnlineView::Update(float dt) {
         case online::HudChoice::Leave: quit_ = true; break;
       }
     }
+    if (readying_) return State::Loading;  // again
     if (riders_) Ride(dt);
     if (flying_) {
       camera_.Update(ReadInput(), dt);
@@ -634,14 +662,13 @@ bool OnlineView::NextRound() {
     if (std::none_of(others_.begin(), others_.end(), [&](const Other& o) { return o.id == m.id && o.characterId == m.characterId && o.outfit == m.outfit; })) return false;
   }
   if (found != others_.size()) return false;
-  waiting_ = true;
   again_ = false;
-  party_->Loaded(style_->StartSeconds());
+  ReadyRace();
   return true;
 }
 
 void OnlineView::RaceAgain() {
-  if (!party_) StartRace();
+  if (!party_) ReadyRace();
   else if (party_->CanStart() && party_->AllDone()) party_->Start();
 }
 
@@ -917,7 +944,8 @@ void OnlineView::DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 s
 }
 
 void OnlineView::Prepare(rhi::CommandList& cl, const Rect& area, float dt) {
-  if (paused_ && !party_) dt = 0.0f;
+  if (Readying()) ++drawn_;
+  if (readying_ || (paused_ && !party_)) dt = 0.0f;
   time_ += dt;
   // Where the riders' game draws the course itself, that is what is seen of it.
   renderer_.SetPicture(riders_ ? riders_->Picture(device_) : nullptr);

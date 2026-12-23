@@ -1297,7 +1297,7 @@ int Run(Options opt) {
       if (opt.label || fps.shown || !showing) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
       updateSound(cue);
       canvas.Upload(*cl);
-      if (showing) {
+      if (showing || onlineView->Readying()) {
         onlineView->Prepare(*cl, view, dt);
         onlineView->Draw(*cl, view);
       }

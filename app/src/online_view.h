@@ -52,6 +52,9 @@ public:
   State Update(float dt);
   // Ready, but somebody else isn't yet: Update says Loading.
   bool Waiting() const { return waiting_; }
+  // Loaded, but Update says Loading while the first pictures are made, which takes a graphics card much longer than any after
+  // them. They are to be drawn, under whatever hides them.
+  bool Readying() const { return state_ == State::Showing && readying_; }
   // The party's next race. False if it isn't on this course with these people, which takes a new view.
   bool NextRound();
   // Where this player's finishes are kept, and the best time so far comes from. It must outlive the view.
@@ -105,7 +108,9 @@ private:
   online::FreeCameraInput ReadInput() const;
   online::RideInput ReadRiding() const;
   void Ride(float dt);
+  void ReadyRace();  // makes the riders, and a race that starts once it can be drawn at once
   void StartRace();
+  void ShowRiders();
   double RaceClock() const { return startedAt_ + steps_ * style_->StepSeconds(); }  // a party's
   void DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 size);
   bool Hidden(online::Vec3 eye, online::Vec3 place);
@@ -166,7 +171,10 @@ private:
   std::vector<Other> others_;
   std::vector<const online::RiderState*> othersHeard_;  // the others, for the sounds
   std::map<std::pair<std::string, std::string>, online::Character> otherCharacters_;  // by who and in what; the loader's
-  bool waiting_ = false;
+  bool waiting_ = false;   // for the others, once ready
+  bool readying_ = false;
+  int drawn_ = 0;          // pictures, while readying
+  std::vector<online::RiderSetup> setups_;  // of the race
   double startedAt_ = 0.0;  // the party's clock at the first step
   online::CourseRenderer renderer_;
   online::FreeCamera camera_;
