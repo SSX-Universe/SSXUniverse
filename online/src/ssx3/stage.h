@@ -91,6 +91,7 @@ public:
   // A rider whom another machine moves: where they are now, or null for nowhere.
   void Place(size_t rider, const online::RiderState* state);
   void Watch(size_t rider);  // whom the camera follows
+  void NextCamera();         // from how far away it follows whom Watch chose
   // One of them punched a rider of this machine. Nothing happens if it can't have.
   void Punched(size_t by, size_t rider, float strength, online::Vec3 direction);
 
@@ -135,6 +136,7 @@ private:
     game::t4Vector stoodAt{};  // where they were last seen getting on, and for how many steps they haven't since
     int stood = 0;
     game::t4Vector snowUp{0.0f, 0.0f, 1.0f, 0.0f};  // for one whom another machine moves: the way the snow under them faces
+    float flown = 0.0f, flight = 0.0f;  // and for how long they have been in the air (s), and will be in all, 0 for not known
   };
   void Add(const StageRider& setup, bool filmed);
   StageRules rules_;
@@ -142,6 +144,7 @@ private:
   void NewStep();
   void MeetThings(game::cPlayer& rider);
   void StandOnGround(Riding& me);
+  void Fly(Riding& me, const online::RiderState& state);
   void Follow();
   void ThrowUp();
   void StartOnTheCourse(game::cRider& rider, const game::t4Vector& place, const game::t4Vector& way);

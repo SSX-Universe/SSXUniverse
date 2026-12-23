@@ -2,6 +2,7 @@
 // is what the online engine wants to know of them.
 #include "ssx/online/ssx3/style.h"
 
+#include "display_wire.h"
 #include "heard.h"
 #include "hud.h"
 #include "program.h"
@@ -99,6 +100,7 @@ public:
 
     heard_.Step(show->noise);
     state_.heard = heard_.Pack();
+    state_.display = PackDisplay(*show);
     state_.details = show;
     if (!stage_.Filmed(index_)) return;
     game::cCamera& camera = *stage_.Camera();
@@ -115,7 +117,7 @@ public:
                      .fieldOfView = 2.0f * std::atan(std::tan(camera.getFOV()) * 0.75f)};
   }
 
-  // Of one whom another machine moves: only what there is to hear of them, as that one says.
+  // Of one whom another machine moves: what there is to hear of them, and what their display shows, as that one says.
   void ShowElsewhere(const online::RiderState& there) {
     const game::cPlayer& r = R();
     auto show = std::make_shared<RideShow>();
@@ -127,6 +129,8 @@ public:
     }
     stillHeard_ = show->noise;
     show->noise.motion = r.getMotionState(), show->noise.uber = r.UberState;
+    show->gameMode = stage_.GameMode(), show->gameEvent = stage_.ShownEvent();
+    display_.Step(there.display, kStep, *show);
     show->noise.at = there.board.offset * (1.0f / kMetres), show->noise.velocity = there.velocity * (1.0f / kMetres);
     state_.details = std::move(show);
   }
@@ -285,6 +289,7 @@ private:
   float sun_ = -1.0f;
   HeardSender heard_;
   HeardReceiver heardFrom_;
+  DisplayReceiver display_;
   RideNoise stillHeard_;  // what it last said of how they ride
   int downFor_ = 0;
 };
@@ -314,6 +319,7 @@ public:
     if (state && rider < shown_.size() && setups_[rider].by == online::MovedBy::Elsewhere) shown_[rider].ShowElsewhere(*state);
   }
   void Watch(size_t rider) override { stage_.Watch(rider); }
+  void NextCamera() override { stage_.NextCamera(); }
   const online::ThingsNow& Things() const override { return stage_.Things(); }
   online::CoursePicture* Picture(rhi::Device& device) override { return stage_.Picture(device); }
 

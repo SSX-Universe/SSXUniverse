@@ -14,6 +14,7 @@
 
 #include "bx/hashname.h"
 #include "confman/cmfe.h"
+#include "confman/cfm_sav.h"
 #include "fe/fesound.h"
 #include "fe/ovstateeventresults.h"
 #include "fe/ovstatehud.h"
@@ -228,7 +229,7 @@ public:
     splashes_->reset();
     finish_ = nullptr;
     sinceFinish_ = 0;
-    standingsDue_ = standingsUp_ = false;
+    standingsDue_ = standingsUp_ = showing_ = false;
     hud_.reset(new game::cOVStateHUD1P(&w.UI, 0));
     hud_->onCreateScreen();
     clock_ = -1e9;
@@ -241,7 +242,14 @@ public:
     game::HUDWorld = &w;
     w.Margin = Margin(v);
     game::cHUDRace& race = w.Race;
-    const bool waits = v.starts && v.clock < 0.0, finished = v.phase == online::RidePhase::Finished;
+    const bool waits = v.starts && v.clock < 0.0, through = v.phase == online::RidePhase::Finished;
+    // ONLINE: once the finish has been shown, whom the player watches has the display as if they were the one who plays.
+    const bool showing = through && v.watching && (!results_ || standingsDue_ || standingsUp_);
+    if (showing && !showing_) sinceWatching_ = 0;
+    if (showing != showing_ && results_) hud_->handleEvent(showing ? 4 : 3, nullptr);
+    showing_ = showing;
+    ++sinceWatching_;
+    const bool finished = through && !showing;
     race.State = finished ? game::AIS_EndRace : !waits ? game::AIS_Race : v.clock >= -3.0 ? game::AIS_Countdown : game::AIS_PreRace;
     race.CountdownTicksLeft = race.State == game::AIS_Countdown ? std::clamp(static_cast<int>(std::ceil(-v.clock * 60.0 - 1e-6)), 1, 180) : 0;
     const double time = std::clamp(v.time, 0.0, 360000.0);
@@ -254,7 +262,7 @@ public:
 
     w.Options.iUseMetricUnits = v.metric ? 1 : 0;
     game::cHUDRider& rider = race.Rider;
-    rider.Finished = finished;
+    rider.Finished = finished || (showing && v.through);
     rider.Velocity.x = std::isfinite(v.speed) ? std::min(v.speed, 1000.0f) * 100.0f : 0.0f;
     const float length = std::max(v.length, 0.0f) * 100.0f;
     w.RadarHeader.CourseLength = length;
@@ -272,7 +280,7 @@ public:
     Tricks(v);
     Lens(v);
     // The three best, of a slopestyle event.
-    w.NumPlaces = v.event == online::EventKind::Slopestyle ? static_cast<int>(std::min(v.standings.size(), std::size(w.Places))) : 0;
+    w.NumPlaces = v.event == online::EventKind::Slopestyle && !showing ? static_cast<int>(std::min(v.standings.size(), std::size(w.Places))) : 0;
     for (size_t i = 0; i < static_cast<size_t>(w.NumPlaces); ++i) {
       const online::HudPlaced& p = v.standings[i];
       game::tHUDPlace& place = w.Places[i];
@@ -290,8 +298,9 @@ public:
     }
     song_ = v.song;
     hud_->onUpdate();
-    if (length <= 0.0f) w.TrackerShown = 0;
-    if (finished && results_) AfterFinish(v);
+    if (showing) hud_->mRenderFlags &= ~0x10u;  // ONLINE: nor a slopestyle event's three best, who are on the list (Board)
+    if (length <= 0.0f || showing) w.TrackerShown = 0;  // ONLINE: the list says it (Board)
+    if (through && results_) AfterFinish(v);
     presses_.Clear();
     stepped_ = true;
   }
@@ -303,6 +312,7 @@ public:
     w.Graphics.Quads.clear();
     if (stepped_) splashes_->render();
     if (stepped_) hud_->onRender2D();
+    if (stepped_ && showing_) Board(v);
     if (results_) w.UI.render2D();
     w.Graphics.State = {};
     if (v.phase == online::RidePhase::Finished && !results_) Best(v);
@@ -383,7 +393,7 @@ private:
     Write(v.course, r.Track, std::size(r.Track));
     Write(v.status, r.Status, std::size(r.Status));
     r.MyPlace = static_cast<int>(mine) + 1;
-    r.MyTimeMs = ms(v.time);
+    r.MyTimeMs = ms(me != v.standings.end() && me->time ? *me->time : v.time);
     r.MyOut = me != v.standings.end() && me->out;
     if (me != v.standings.end()) r.MyPoints = static_cast<int>(std::min<u32>(me->points, 99999999));
     r.ByPoints = v.event == online::EventKind::Slopestyle;
@@ -473,10 +483,11 @@ private:
   }
 
   // The drops on the camera (visualfx/splashfx.h), as the game's snowfall (visualfx/snowfall.cpp), landings and camera tell
-  // them: of the one the camera films.
+  // them: of the one the camera belongs to, whoever it follows.
   void Lens(const HudView& v) {
-    if (!v.details || std::string_view(v.details->GameId()) != "ssx3") return;
-    const RideShow& show = static_cast<const RideShow&>(*v.details);
+    const auto& own = v.own ? v.own : v.details;
+    if (!own || std::string_view(own->GameId()) != "ssx3") return;
+    const RideShow& show = static_cast<const RideShow&>(*own);
     if (!show.lens) return;
     const RideShow::Lens& lens = *show.lens;
     game::cHUDWorld& w = *world_;
@@ -489,6 +500,75 @@ private:
       if (std::isfinite(s.speed)) splashes_->ReportImpactLocal(s.speed, game::t4Vector(s.at.x, s.at.y, s.at.z, 1.0f));
     }
     splashes_->update();
+  }
+
+  // Who is how far while the player watches somebody: on the panel that says which song plays (renderBigRadio), listed as a
+  // slopestyle event's best are (kHFX_TotalPoints), below their place.
+  void Board(const HudView& v) const {
+    if (v.standings.empty()) return;
+    game::cHUDWorld& w = *world_;
+    constexpr float kLeft = 20.0f, kRow = 18.0f, kHeader = 20.0f, kBorder = 9.0f, kSize = 0.56f, kNameSize = 0.52f, kResult = 78.0f;
+    constexpr float kWidth = 236.0f;
+    constexpr int kLayer = 27;
+    constexpr size_t kMostRows = 8;
+    const size_t rows = std::min(v.standings.size(), kMostRows);
+    const float height = kHeader + kRow * static_cast<float>(rows) + 2.0f * kBorder;
+    const float top = v.event == online::EventKind::Slopestyle ? 24.0f : 48.0f;  // right below their place, which only a race shows
+    const float in = std::clamp(static_cast<float>(sinceWatching_) / 30.0f, 0.0f, 1.0f), away = (1.0f - in) * (1.0f - in);
+    const float left = kLeft - w.Margin - away * (kLeft + kWidth + 30.0f);
+
+    w.Graphics.SetDrawLayer(kLayer);
+    float x = left;
+    const float widths[3] = {42.0f, kWidth - 56.0f, 14.0f};
+    for (int i = 0; i < 3; ++i) {
+      hud_->renderBitmap(hud_->mpGenTexElem[20 + i], game::t2Vector(x, top), game::t2Vector(widths[i], height), game::t2Vector(1.0f, 1.0f), game::tARGB(1.0f, 1.0f, 1.0f, 1.0f));
+      x += widths[i];
+    }
+    const game::t2Vector none(0.0f, 0.0f), usual(2.0f, 2.0f);
+    numbers_.setShadowOffset(none), text_.setShadowOffset(none);
+    const float from = left + 14.0f, to = left + kWidth - 12.0f;
+    const auto write = [](game::cFont& font, std::string line, float at, float y, float size, float room, const game::tARGB& colour) {
+      font.Color = colour;
+      const float wide = font.textExtent(size, size, line.c_str(), nullptr, false);
+      const float fits = wide > room && wide > 0.0f ? size * room / wide : size;  // a long one is smaller, on the same line
+      font.setScale(fits, fits);
+      font.text(at, y + font.getMaxCharHeight() * (size - fits) * 0.7f, line.c_str());
+      return std::min(wide, room);
+    };
+    w.Graphics.SetDrawLayer(kLayer + 2);
+    const auto seen = std::find_if(v.standings.begin(), v.standings.end(), [](const online::HudPlaced& p) { return p.watched; });
+    const auto name = [&](const online::HudPlaced& p) { return Plain(v.party ? std::string_view(p.name) : ShortName(p.name)); };
+    const auto capitals = [](std::string s) {
+      for (char& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+      return s;
+    };
+    if (seen != v.standings.end()) write(numbers_, capitals("Watching " + name(*seen)), from, top + kBorder, kSize, to - from, game::kBigRadioTextHeaderColour);
+    // Down to the one who is watched, if there are more than fit.
+    const size_t shown = seen == v.standings.end() ? 0 : static_cast<size_t>(seen - v.standings.begin()), first = shown >= rows ? shown + 1 - rows : 0;
+    for (size_t i = 0; i < rows; ++i) {
+      const online::HudPlaced& p = v.standings[first + i];
+      const float y = top + kBorder + kHeader + kRow * static_cast<float>(i);
+      const size_t rank = first + i + 1;
+      if (p.watched) {
+        w.Graphics.SetDrawLayer(kLayer + 1);
+        hud_->renderQuad(game::t2Vector(from - 4.0f, y - 1.0f), game::t2Vector(to - from + 8.0f, kRow - 1.0f), game::t2Vector(1.0f, 1.0f), game::cfm_sav::FE_HUD_SlopeStyle_kSSPlayerRankBoxColour);
+        w.Graphics.SetDrawLayer(kLayer + 2);
+      }
+      const game::tARGB colour = p.me ? game::tARGB(1.0f, 1.0f, 1.0f, 0.0f) : game::kBigRadioTextSongColour;
+      const float digit = write(numbers_, std::to_string(rank), from, y, kSize, 30.0f, colour);
+      write(numbers_, rank % 10 == 1 && rank != 11 ? "ST" : rank % 10 == 2 && rank != 12 ? "ND" : rank % 10 == 3 && rank != 13 ? "RD" : "TH", from + digit + 1.0f, y + 1.0f, kSize * 0.5f, 30.0f, colour);
+      char result[32];
+      if (!p.here) std::snprintf(result, sizeof(result), "LEFT");
+      else if (p.out) std::snprintf(result, sizeof(result), "DNF");
+      else if (v.event == online::EventKind::Slopestyle) std::snprintf(result, sizeof(result), "%u", std::min<u32>(p.points, 99999999));
+      else if (p.time) game::port_time_text(static_cast<int>(std::clamp(*p.time, 0.0, 360000.0) * 1000.0 + 0.5), result, sizeof(result));
+      else std::snprintf(result, sizeof(result), "%d M", static_cast<int>(std::clamp(std::isfinite(p.left) ? p.left : 0.0f, 0.0f, 1e6f) + 0.5f));
+      const float wide = std::min(numbers_.textExtent(kSize, kSize, result, nullptr, false), kResult);
+      write(numbers_, result, to - wide, y, kSize, kResult, colour);
+      write(text_, name(p), from + 27.0f, y, kNameSize, to - wide - 6.0f - from - 27.0f, colour);
+    }
+    numbers_.setScale(1.0f, 1.0f), text_.setScale(1.0f, 1.0f);
+    numbers_.setShadowOffset(usual), text_.setShadowOffset(usual);
   }
 
   // The best time so far, below theirs (renderFinishMessage).
@@ -509,6 +589,7 @@ private:
   }
 
   void Lines(const HudView& v) const {
+    if (v.watching && results_ && !showing_) return;  // the finish is still shown there
     const float room = v.width - 260.0f;  // between the speed and the meter
     float scale = 0.7f;                   // of the game's help lines, less if one wouldn't fit
     std::vector<std::string> lines;
@@ -540,6 +621,8 @@ private:
   game::cOVState_RACE_FINISHOV* finish_ = nullptr;  // while it shows
   bool standingsDue_ = false, standingsUp_ = false;
   int sinceFinish_ = 0;                             // steps
+  bool showing_ = false;                            // the display of whom the player watches,
+  int sinceWatching_ = 0;                           // for so many steps
   std::unique_ptr<game::cHUDWorld> world_ = std::make_unique<game::cHUDWorld>();
   std::unique_ptr<game::cOVStateHUD1P> hud_;
   std::unique_ptr<game::cSplashManager> splashes_ = std::make_unique<game::cSplashManager>(0);

@@ -121,6 +121,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
         else if (e.key == Key::Left) Press(online::HudKey::Left);
         else if (e.key == Key::Right) Press(online::HudKey::Right);
         else if (e.key == Key::Enter || e.key == Key::Space) Press(online::HudKey::Accept);
+        else if (e.key == Key::C && watched_) riders_->NextCamera();
       }
       break;
     case EventType::GamepadDisconnected:
@@ -157,6 +158,9 @@ void OnlineView::OnEvent(const platform::Event& e) {
           case GamepadButton::DPadLeft: Press(online::HudKey::Left); break;
           case GamepadButton::DPadRight: Press(online::HudKey::Right); break;
           case GamepadButton::South: Press(online::HudKey::Accept); break;
+          case GamepadButton::North:
+            if (watched_) riders_->NextCamera();
+            break;
           default: break;
         }
       }
@@ -515,6 +519,7 @@ void OnlineView::Ride(float dt) {
       for (const auto& [word, key] : {std::pair{"menu-up", online::HudKey::Up}, {"menu-down", online::HudKey::Down}, {"menu-accept", online::HudKey::Accept}}) {
         if (Scripted(word)) Press(key);
       }
+      if (watched_ && Scripted("camera")) riders_->NextCamera();
       hud_->Step(Told(now));
       hudSounds_.clear();
       hud_->TakeSounds(hudSounds_);
@@ -670,13 +675,17 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
   DrawNames(canvas, theme, size);
   if (racing && hud_) {
     std::vector<std::string> lines;
-    if (watched_) lines = {std::format("Watching {}  \xC2\xB7  {} for the others", others_[watched_ - 1].name, pads_.empty() ? "Left and Right" : "D-pad")};
+    if (watched_) {
+      const bool pad = !pads_.empty();
+      lines = {std::format("{} for the others  \xC2\xB7  {} for the camera", pad ? "D-pad" : "Left and Right", pad ? "Triangle (Y)" : "C")};
+      if (!hud_->ShowsResults()) lines[0] = std::format("Watching {}  \xC2\xB7  {}", others_[watched_ - 1].name, lines[0]);
+    }
     else if (race_->Phase() == online::RidePhase::Finished && !hud_->ShowsResults()) lines = {WhatNow()};
     DrawHud(canvas, size, std::move(lines));
   } else if (racing) {
     DrawRace(canvas, theme, size);
   }
-  if (racing && !others_.empty() && !AtResults() && race_->Phase() == online::RidePhase::Finished) DrawStandings(canvas, theme, size);
+  if (racing && !others_.empty() && !(hud_ && hud_->ShowsResults()) && race_->Phase() == online::RidePhase::Finished) DrawStandings(canvas, theme, size);
 }
 
 void OnlineView::SetRecords(online::Records* records) {
@@ -909,19 +918,33 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
   view.metric = look_.metricSpeed;
   view.flakes = renderer_.Snowfall().flakes;
   view.details = rider.details;
+  if (riders_) view.own = riders_->State(0).details;
+  float mine = view.distance;  // how far down this player is, whoever the rest is about
+  if (watched_) {
+    const online::RiderState& them = riders_->State(watched_);
+    const Other& other = others_[watched_ - 1];
+    view.speed = online::Length(other.Computer() || !other.known ? them.velocity : other.now.velocity);  // another machine says how fast
+    view.details = them.details;
+    view.through = !StillRiding(watched_);
+    view.distance = view.length - std::clamp(others_[watched_ - 1].left.Left(), 0.0f, view.length);
+    view.time = view.clock;
+  }
   if (!others_.empty()) {
     const auto all = Standings();
     for (size_t i = 0; i < all.size(); ++i) {
-      if (all[i].me) view.place = static_cast<i32>(i) + 1;
+      if (all[i].rider == watched_ && (watched_ || all[i].me)) {
+        view.place = static_cast<i32>(i) + 1;
+        if (watched_ && all[i].time) view.time = *all[i].time, view.distance = view.length;
+      } else if (all[i].me) view.others.push_back(mine);
       else if (all[i].here) view.others.push_back(view.length - std::min(all[i].rider && !all[i].time ? others_[all[i].rider - 1].left.Left() : all[i].left, view.length));
     }
   }
   view.course = courseName_;
   if (view.phase != online::RidePhase::Finished && rules_.kind == online::EventKind::Slopestyle && !others_.empty()) {  // who is best so far
-    for (Placed& p : Standings()) view.standings.push_back({p.me && !party_ && !myName_.empty() ? myName_ : std::move(p.name), p.me, p.here, p.time, p.points, p.out});
+    for (Placed& p : Standings()) view.standings.push_back({p.me && !party_ && !myName_.empty() ? myName_ : std::move(p.name), p.me, p.here, p.time, p.points, p.out, p.left, p.rider != 0 && p.rider == watched_});
   }
   if (view.phase == online::RidePhase::Finished) {
-    for (Placed& p : Standings()) view.standings.push_back({p.me && !party_ && !myName_.empty() ? myName_ : std::move(p.name), p.me, p.here, p.time, p.points, p.out});
+    for (Placed& p : Standings()) view.standings.push_back({p.me && !party_ && !myName_.empty() ? myName_ : std::move(p.name), p.me, p.here, p.time, p.points, p.out, p.left, p.rider != 0 && p.rider == watched_});
     view.party = party_ != nullptr;
     view.status = WaitsFor();
     view.offersAgain = !party_ || party_->IsHost();

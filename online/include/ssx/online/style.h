@@ -85,6 +85,10 @@ struct RiderState {
   // kMostHeard bytes. As word of it may get lost, it says again what sounded lately.
   std::vector<u8> heard;
   static constexpr size_t kMostHeard = 255;
+  // What their game's race display shows of them, in its own terms, for who watches them from another machine. At most
+  // kMostDisplay bytes. A party only sends it once somebody is through, as nobody watches before.
+  std::vector<u8> display;
+  static constexpr size_t kMostDisplay = 400;
   std::shared_ptr<const RiderSpray> spray;  // what they throw up; null for nothing
   RiderGlow glow;
   float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course
@@ -121,6 +125,9 @@ public:
   virtual void Place(size_t rider, const RiderState* state) { (void)rider, (void)state; }
   // Whom the first player's camera shows from now on (RiderState::camera): 0 for themself, another to watch them.
   virtual void Watch(size_t rider) { (void)rider; }
+  // Another of the game's ways to look at whom Watch chose, if it has several: each time the next, and after the last the
+  // first again.
+  virtual void NextCamera() {}
   // How many times as far as the game's own camera sees, 1 or more. Changes nothing about the ride.
   virtual void SetRenderDistance(float times) { (void)times; }
   // Which of their character's figures the game draws somebody with who is at `place`, as seen from `view`: 0 for the

@@ -349,11 +349,11 @@ cRiderMetrix::~cRiderMetrix()
     }
 }
 
-// Only riders with a view get HUD effects.
+// ONLINE: everybody who rides on this machine gets HUD effects, not only riders with a view: others may watch them.
 void cRiderMetrix::linkToRider(cRider* rider)
 {
     Rider = rider;
-    if (rider->getViewIndex() >= 0)
+    if (!rider->Elsewhere)
     {
         NumHUDfx = 44;
         cHUDFX*& list = HUDfx;
@@ -731,7 +731,10 @@ void cRiderMetrix::updateStaticHUD()
     if (trickPoints > 0)
     {
         addHUDfx(kHFX_PotentialPoints, trickPoints, -1.0f, calcTrickLevel(trickPoints));
-        cAudioInterface::bxAudio()->PointsEvent(Rider, trickPoints);
+        if (Rider->getViewIndex() >= 0) // ONLINE
+        {
+            cAudioInterface::bxAudio()->PointsEvent(Rider, trickPoints);
+        }
     }
     if (Rider->getControlState() == CS_Wipeout && Rider->RiderHandler->canRecover())
     {
@@ -976,7 +979,10 @@ void cRiderMetrix::updateStaticHUD()
                     else
                     {
                         addHUDfx(kHFX_StyleMultiplier, static_cast<int>(styleMult), -1.0f, 0);
-                        CurTrickStylePower += styleMult * (0.05f * TICK_DT);
+                        if (Rider->getViewIndex() >= 0) // ONLINE: as in the game, where the others have no dial
+                        {
+                            CurTrickStylePower += styleMult * (0.05f * TICK_DT);
+                        }
                         if (label != shownLabel)
                         {
                             int stylePoints = getCurTrickStyleSubPoints();

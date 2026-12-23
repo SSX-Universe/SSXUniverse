@@ -10,8 +10,9 @@
 // own game knows about them (RideDetails) and their camera stay behind.
 namespace ssx::online {
 
-// A few hundred bytes: places to a fraction of a millimetre, turns to a few thousandths of a degree.
-void WriteRider(const RiderState& rider, std::vector<u8>& out);
+// A few hundred bytes: places to a fraction of a millimetre, turns to a few thousandths of a degree. What their display
+// shows only if it is asked for.
+void WriteRider(const RiderState& rider, std::vector<u8>& out, bool display = true);
 // What somebody sent, which may be anything. False if it can't be a rider; everything in one that is taken is a sound
 // number, but it may have another count of bones or shapes than their figure.
 bool ReadRider(std::span<const u8> data, RiderState& out);

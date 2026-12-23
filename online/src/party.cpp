@@ -421,13 +421,18 @@ void Party::SendRider(const RiderState& rider, double clock, float left, net::Pl
   w.U32(static_cast<u32>(static_cast<i32>(std::lround(clock * 1000.0))));
   w.F32(left);
   w.U32(rider.points);
-  WriteRider(rider, out);
+  const bool watched = std::any_of(members_.begin(), members_.end(), [this](const PartyMember& m) { return m.races && (m.time || Out(m)); });
+  WriteRider(rider, out, watched);
+  if (watched && out.size() > net::kMaxMessage) {  // how they look goes before what their display says
+    out.resize(kRiderHeader);
+    WriteRider(rider, out, false);
+  }
   if (out.size() > net::kMaxMessage) {  // a figure with too many bones for a packet: only where they are
     out.resize(kRiderHeader);
     RiderState plain = rider;
     plain.bones.clear();
     plain.shapes.clear();
-    WriteRider(plain, out);
+    WriteRider(plain, out, watched);
   }
   session_.Send(net::kEveryone, out, Delivery::Latest);
 }

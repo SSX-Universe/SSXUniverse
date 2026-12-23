@@ -145,6 +145,13 @@ void cChaseCameraController::switchCamera_UserChange(eCamAlgoType type)
     }
 }
 
+// ONLINE: who watches somebody else picks their own camera, which every other one that isn't special then goes by as well.
+void cChaseCameraController::switchCamera_Watching(eCamAlgoType type)
+{
+    CamSwitchRecord.PlayerChoiceType = type;
+    createChaseAlgorithmBlend(type, 0, 3.0f * TICK_DT);
+}
+
 // A camera trigger volume picks an algorithm, or hands back to the player's choice. Replays other than the
 // webcam keep their own camera.
 void cChaseCameraController::switchCamera_Volume(eCamAlgoType type, cCTAction* action, float blendTime)

@@ -114,8 +114,8 @@ void cCamTriggerMan::checkCollisions(cRider& rider)
 // triggers are still around it, the entry action of the one now on top; each new one plays its entry action.
 void cCameraTriggerMan::checkCollisions(cRider& rider)
 {
-    // ONLINE: whoever the camera follows; the game's lists of nodes are a list of places in Triggers.
-    if (Triggers == 0 || rider.ViewIndex < 0 || SSXApp->Game->ViewMan == 0) {
+    // ONLINE: whoever the camera follows, which may be somebody without a view of their own; the game's lists of nodes are a list of places in Triggers.
+    if (Triggers == 0 || (Followed ? &rider != Followed : rider.ViewIndex < 0) || SSXApp->Game->ViewMan == 0) {
         return;
     }
     std::vector<unsigned int> entered;
@@ -158,7 +158,7 @@ void cCameraTriggerMan::doTriggerAction(const cCTAction& action, cRider& rider)
     if (action.None) {
         return;
     }
-    cChaseCameraController* controller = SSXApp->Game->ViewMan->getView(rider.ViewIndex)->getChaseController();
+    cChaseCameraController* controller = SSXApp->Game->ViewMan->getView(rider.ViewIndex < 0 ? 0 : rider.ViewIndex)->getChaseController();
     float blend = action.BlendTime == 0.0f ? 1.0f : 1.0f / action.BlendTime * TICK_DT;
     eCamAlgoType type;
     switch (action.SwitchType) {

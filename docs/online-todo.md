@@ -32,7 +32,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Controls while watching others | open | Asked for by the owner: watching the others after the finish works, but its controls are to be improved. How is to be agreed; now only Left and Right go to another rider. |
 | Visual curtains | open | Asked for by the owner: the sheets a course has that say what behind them can't be seen, so that it isn't drawn (SSX 3's `main/occlude.cpp`). They need to work in SSX Online as in the game. |
 | All riders together in the lobby | open | Asked for by the owner (23 December): everybody in the lobby standing on screen together, in the style of Call of Duty's lobbies. Ask the owner before starting: they will explain how they want it. |
 | Remember the last character | open | Asked for by the owner (24 December): the lobby starts with the character that was chosen last, also after the launcher was closed. |
@@ -75,6 +74,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Watching others after the finish | Asked for by the owner: the camera no longer circles whoever is watched but follows behind them as when riding, and the race display is theirs: place, speed, time, points, tricks and boost. Triangle (Y, or C on a keyboard) goes on to the game's next camera: usual, far, near. The list of who is how far is on the game's own panel at the top left, below the place, and the course tracker is hidden meanwhile; it has the one watched marked in red and you in yellow. Other machines send what their display shows once somebody has finished, so everybody in a party needs this version. |
 | Results at once in a single event | Asked for by the owner: against computer riders alone the camera no longer goes on to who is still riding. The results come right after your finish and fill in as the others arrive, and Restart works meanwhile. A party still watches the others. |
 | Sounds of the others in a party | Found by the owner: riders on other machines were all but silent. Their machine now says what there is to hear of them (what the board is on and how hard, landings, falls, grunts, boosts, punches, speech), and SSX 3's own sound code plays it, near the camera as in the game. Computer riders also grunt with voices of their own instead of the player's. Everybody in a party needs the new version. Measured, not yet listened to: the same ride with and without it differs only while others are near. |
 | Racers' marks on the race line | Asked for by the owner: the others' marks on the line that shows how far everybody is jerked about. They went by the last word that came from the other machine, a few times a second. Now every mark goes on at its rider's own speed and eases towards that word: measured over a connection made bad on purpose, its pace changes by at most 0.06 m from one step to the next instead of 1.9 m. Who is in which place goes by the word itself, as before. |

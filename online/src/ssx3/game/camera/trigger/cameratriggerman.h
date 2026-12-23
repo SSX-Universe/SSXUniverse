@@ -146,6 +146,7 @@ public:
     static void doTriggerAction(const cCTAction& action, cRider& rider); // PSP name
 
     const std::vector<tCameraTrigger>* Triggers = 0; // ONLINE: the course's
+    const cRider* Followed = 0; // ONLINE: whom the camera follows, once that isn't who has the view
     std::vector<unsigned int> Active; // ONLINE: their places in it, of those the rider is in, newest first
     cCameraTriggerStack CameraTriggerStack;
 };

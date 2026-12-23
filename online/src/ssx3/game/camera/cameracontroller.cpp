@@ -66,6 +66,14 @@ void cChaseCameraController::createChaseAlgorithmBlend(eCamAlgoType type, cCTAct
         blendTime = 1.0f;
     }
     switch (type) {
+    case CAMERA_ALGORITHM_CHASE_NEAR:
+    case CAMERA_ALGORITHM_CHASE_DEFAULT_2:
+        algorithm = new cDEFAULT_2ChaseAlgorithm;
+        break;
+    case CAMERA_ALGORITHM_CHASE_FAR:
+    case CAMERA_ALGORITHM_CHASE_DEFAULT_4:
+        algorithm = new cDEFAULT_4ChaseAlgorithm;
+        break;
     case CAMERA_ALGORITHM_CHASE_MID:
     case CAMERA_ALGORITHM_CHASE_FIRST_PERSON:
     case CAMERA_ALGORITHM_CHASE_HALFPIPE:
@@ -106,7 +114,14 @@ void cChaseCameraController::createChaseAlgorithmBlend(eCamAlgoType type, cCTAct
     case CAMERA_ALGORITHM_CHASE_SAFE_LOW:
     case CAMERA_ALGORITHM_CHASE_SAFE_HIGH:
     case CAMERA_ALGORITHM_CHASE_REPLAY:
-        algorithm = new cDEFAULT_3ChaseAlgorithm;
+        // ONLINE: from as near or far as who watches somebody wants it (switchCamera_Watching).
+        if (CamSwitchRecord.PlayerChoiceType == CAMERA_ALGORITHM_CHASE_NEAR) {
+            algorithm = new cDEFAULT_2ChaseAlgorithm;
+        } else if (CamSwitchRecord.PlayerChoiceType == CAMERA_ALGORITHM_CHASE_FAR) {
+            algorithm = new cDEFAULT_4ChaseAlgorithm;
+        } else {
+            algorithm = new cDEFAULT_3ChaseAlgorithm;
+        }
         break;
     case CAMERA_ALGORITHM_CHASE_SPOKE:
         algorithm = new cSPOKEChaseAlgorithm;

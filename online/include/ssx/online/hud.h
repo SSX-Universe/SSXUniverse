@@ -38,6 +38,8 @@ struct HudPlaced {
   std::optional<double> time;    // at the finish, in seconds
   u32 points = 0;                // so far, or at the finish
   bool out = false;              // didn't finish in time
+  float left = 0.0f;             // metres to go
+  bool watched = false;          // whether they are the one this player watches
 };
 
 // What a menu of the display's is told to do, and what was chosen on it.
@@ -53,7 +55,10 @@ struct HudView {
   double clock = 0.0;    // seconds since the start, below zero before it; goes on after the finish
   double time = 0.0;     // the rider's, which stops at the finish
   double best = 0.0;     // and the best so far, 0 for none
-  bool watching = false;  // after the finish, somebody else still riding: the results wait
+  // After the finish, somebody else still riding: the results wait. What is said below of the rider is then about that one,
+  // while `phase` is still this player's.
+  bool watching = false;
+  bool through = false;   // whether the one who is watched is at the finish by now
   double endsIn = -1.0;  // seconds until the race is over for who is still in it, once somebody has finished; below zero before
   double limit = -1.0;   // how long the event lasts (Style::TimeLimit), below zero without a limit
   bool bestNow = false;  // whether this one beat an earlier one
@@ -64,9 +69,10 @@ struct HudView {
   i32 place = 1;                         // among everybody in the race, 1 for who is in front
   std::vector<float> others;             // how far down the course each of the others is, in metres; empty when riding alone
   std::shared_ptr<const RideDetails> details;  // what else there is to the rider, from the same game's style; may be null
+  std::shared_ptr<const RideDetails> own;      // and to this machine's own player, whoever is watched; may be null
   std::shared_ptr<const SongPlaying> song;  // what can be heard of music, if anything
   std::string course;                    // its name; UTF-8
-  // From the rider's finish on, for a display that shows the results (in a slopestyle event all along):
+  // From this player's finish on, for a display that shows the results (in a slopestyle event all along):
   std::vector<HudPlaced> standings;  // of those who race against each other, the first first
   bool party = false;                // whether they are people, on machines of their own
   bool offersAgain = true;           // whether racing again is up to this player,

@@ -887,6 +887,13 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
   told_ = true;
 
   if (camera_) {
+    // The camera goes by the way the snow under them faces, not by how the board turns in the air, and by the zones they
+    // ride through, which their own step would look for (cRider::updateSplit6).
+    if (Riding* them = watched_ ? &riders_[*watched_] : nullptr; them && them->setup.by == MovedBy::Elsewhere && them->there) {
+      StandOnGround(*them);
+      them->rider->GroundNormal = them->rider->LastGroundNormal = them->snowUp;
+      s.zones.checkCollisions(*them->rider);
+    }
     camera_->update();
     ThrowUp();
   }
@@ -995,8 +1002,57 @@ const online::ThingsNow& Stage::Things() const {
 void Stage::Watch(size_t rider) {
   if (!camera_ || rider >= riders_.size()) return;
   Enter();
+  // Where the camera follows somebody it does so as it would for them. The one it belongs to is seen as after the finish
+  // again, if they are through.
   watched_ = rider;
-  camera_->switchChaseControllerTargetRider(riders_[rider].rider.get());
+  game::cPlayer& r = *riders_[rider].rider;
+  game::cCameraTriggerMan& zones = set_->zones;
+  zones.Followed = &r;
+  zones.Active.clear();
+  zones.CameraTriggerStack.init();
+  game::cChaseCameraController& chase = *camera_->getChaseController();
+  chase.getTarget()->setRider(&r);
+  chase.switchCamera_Restart();
+  if (r.getViewIndex() >= 0 && r.isPastFinishLine()) chase.switchCamera_EndRace();
+  camera_->switchChaseControllerTargetRider(&r);
+}
+
+// The game's own three: the one it is played with, the further and the nearer one.
+void Stage::NextCamera() {
+  if (!camera_ || !watched_) return;
+  Enter();
+  game::cChaseCameraController& chase = *camera_->getChaseController();
+  switch (chase.CamSwitchRecord.PlayerChoiceType) {
+    case game::CAMERA_ALGORITHM_CHASE_FAR: chase.switchCamera_Watching(game::CAMERA_ALGORITHM_CHASE_NEAR); break;
+    case game::CAMERA_ALGORITHM_CHASE_NEAR: chase.switchCamera_Watching(game::CAMERA_ALGORITHM_CHASE_DEFAULT_3); break;
+    default: chase.switchCamera_Watching(game::CAMERA_ALGORITHM_CHASE_FAR); break;
+  }
+}
+
+// What the camera asks of a flight (cAirPredictor), of whom another machine moves, from what that one foresees of it.
+void Stage::Fly(Riding& me, const online::RiderState& state) {
+  constexpr float kStep = 1.0f / 60.0f, kGravity = 981.0f;  // cm/s²
+  game::cPlayer& r = *me.rider;
+  game::cAirPredictor& flight = *r.getAirPredictor();
+  if (r.MotionState != game::MS_Air) {
+    me.flown = me.flight = 0.0f;
+    flight.SimState = 0;
+    return;
+  }
+  if (me.flown == 0.0f) r.VerticalJump = std::max(r.Velocity * me.snowUp, 0.0f);
+  me.flown += kStep;
+  if (me.flight == 0.0f && state.flight.landsIn > 0.0f) {
+    me.flight = me.flown + std::min(state.flight.landsIn, 60.0f);
+    flight.TotalAirTime = me.flight;
+    flight.ApexTime = me.flown + std::max(r.Velocity.z / kGravity, 0.0f);
+    const float rises = flight.ApexTime - me.flown;
+    flight.ApexPos = r.Orientation.P + r.Velocity * rises - game::t4Vector::ZAxis * (0.5f * kGravity * rises * rises);
+    flight.GuessLandPosition = Four(state.flight.landsAt * 100.0f, 1.0f);
+    flight.GuessLandNormal = me.snowUp;
+    flight.GuessLandVelocity = r.Velocity - game::t4Vector::ZAxis * (kGravity * state.flight.landsIn);
+    flight.SimState = 1;
+  }
+  flight.CurAirTime = std::min(me.flown, me.flight);
 }
 
 void Stage::Place(size_t rider, const online::RiderState* state) {
@@ -1033,7 +1089,9 @@ void Stage::Place(size_t rider, const online::RiderState* state) {
     riders_[rider].seen = true;
   } else {  // who they are isn't known here: a body that moves along
     riders_[rider].seen = false;
-    r.SphereTree->ApplyOffset(r.Orientation.P - before);
+    const game::t4Vector moved = r.Orientation.P - before;
+    for (int i = 0; i < model.TotalBones; ++i) model.SkelPoses[i].P = model.SkelPoses[i].P + moved;  // the camera looks at the hips
+    r.SphereTree->ApplyOffset(moved);
   }
   const Doing doing = Doing::Unpack(state->doing);
   r.MotionState = static_cast<game::eMotionState>(std::min(doing.motion, static_cast<int>(game::MS_Num) - 1));
@@ -1041,6 +1099,10 @@ void Stage::Place(size_t rider, const online::RiderState* state) {
   r.ElsewhereBlocks = doing.blocks, r.ElsewherePunches = doing.punches;
   r.PostFinishSec = doing.finished ? 0.0f : -1.0f;
   r.updateTrackPath();  // how far they have to go
+  // What the camera goes by, when it follows them.
+  Fly(riders_[rider], *state);
+  r.HalfPipeNormal = riders_[rider].snowUp;
+  if (r.MotionState == game::MS_Handplant) r.RiderHandler->SplinePos = r.Orientation.P, r.RiderHandler->SplineDir = r.getFront();
   // What they throw up goes by these.
   r.Lean.Value = doing.lean;
   r.SlipDir = r.Transform.getYAxis();

@@ -1680,6 +1680,90 @@ SSX_TEST(Ssx3RidersElsewhereAreHeard) {
   }
 }
 
+SSX_TEST(Ssx3RidersElsewhereShowTheirDisplay) {
+  const Ground ground(Slope(40, 11, 0.3f));
+  const auto style = online::ssx3::MakeOnlineStyle();
+  const RiderSetup there{nullptr, {5, 165, 0}, {1, 0, 0}};
+  const RiderSetup here[] = {{nullptr, {5, 185, 0}, {1, 0, 0}}, {nullptr, {5, 165, 0}, {1, 0, 0}, MovedBy::Elsewhere}};
+  const auto real = style->NewRiders(ground, kNoRoute, "ssx3/course/ARA1", {&there, 1}, {});
+  const auto seen = style->NewRiders(ground, kNoRoute, "ssx3/course/ARA1", here, {});
+  const auto showOf = [](const RiderState& s) { return s.details ? &static_cast<const online::ssx3::RideShow&>(*s.details) : nullptr; };
+  const RideInput none[2];
+  RiderState last;
+  size_t most = 0;
+  for (int i = 0; i < 300; ++i) {
+    RideInput in{.left = {0.0f, 1.0f}};
+    in.Press(PadButton::West);
+    if (i % 100 >= 30 && i % 100 < 60) in.Press(PadButton::South);
+    real->Step({&in, 1});
+    std::vector<u8> data;
+    WriteRider(real->State(0), data);
+    CHECK(ReadRider(data, last) && last.display == real->State(0).display);
+    seen->Place(1, &last);
+    seen->Step(none);
+    const auto *is = showOf(real->State(0)), *shown = showOf(seen->State(1));
+    CHECK(is && shown);
+    if (!is || !shown) return;
+    CHECK_EQ(shown->effects.size(), is->effects.size());
+    CHECK(Near(shown->boost, std::clamp(is->boost, 0.0f, 1.0f), 0.01f) && shown->backwards == is->backwards);
+    for (size_t k = 0; k < std::min(is->effects.size(), shown->effects.size()); ++k) {
+      const auto &a = is->effects[k], &b = shown->effects[k];
+      CHECK(a.slot == b.slot && a.id == b.id && a.number == b.number && Near(std::clamp(a.age / a.lasts, 0.0f, 1.0f), b.age / b.lasts, 0.001f));
+    }
+    most = std::max(most, is->effects.size());
+  }
+  CHECK(most > 0);
+  // Unless somebody watches it isn't sent.
+  std::vector<u8> data;
+  WriteRider(last, data, false);
+  RiderState plain;
+  CHECK(ReadRider(data, plain) && plain.display.empty());
+  // What makes no sense isn't shown.
+  std::mt19937 random(9);
+  for (int i = 0; i < 2000; ++i) {
+    RiderState bad = last;
+    for (int k = 0; k < 3; ++k) bad.display[random() % bad.display.size()] = static_cast<u8>(random());
+    if (i % 4 == 0) bad.display.resize(random() % bad.display.size());
+    seen->Place(1, &bad);
+    const auto* show = showOf(seen->State(1));
+    if (!show) continue;
+    for (const auto& e : show->effects) CHECK(e.slot >= 0 && e.slot < 44 && e.id >= 0 && e.lasts != 0.0f && e.text.size() <= 48 && std::isfinite(e.age));
+  }
+}
+
+SSX_TEST(Ssx3CameraFollowsWhoIsWatched) {
+  const Ground ground(Slope(40, 11, 0.3f));
+  const auto style = online::ssx3::MakeOnlineStyle();
+  const RiderSetup there{nullptr, {5, 165, 0}, {1, 0, 0}};
+  const RiderSetup here[] = {{nullptr, {5, 185, 0}, {1, 0, 0}}, {nullptr, {5, 165, 0}, {1, 0, 0}, MovedBy::Elsewhere}};
+  const auto real = style->NewRiders(ground, kNoRoute, "ssx3/course/ARA1", {&there, 1}, {});
+  const auto seen = style->NewRiders(ground, kNoRoute, "ssx3/course/ARA1", here, {});
+  const auto ride = [&](int steps) {  // and how far behind them the camera is then
+    const RideInput in{.left = {0.0f, 1.0f}}, none[2];
+    for (int i = 0; i < steps; ++i) {
+      real->Step({&in, 1});
+      seen->Place(1, &real->State(0));
+      seen->Step(none);
+    }
+    const Vec3 to = real->State(0).board.offset - seen->State(0).camera.position;
+    CHECK(Dot(Normalised(real->State(0).velocity), Normalised(to)) > 0.7f);
+    return Length(to);
+  };
+  seen->NextCamera();  // of nobody
+  seen->Watch(1);
+  const float usual = ride(150);
+  seen->NextCamera();
+  const float further = ride(90);
+  seen->NextCamera();
+  const float nearer = ride(90);
+  seen->NextCamera();
+  const float again = ride(90);
+  CHECK(further > usual * 1.1f && nearer < usual * 0.95f && again > nearer && again < further);
+  seen->Watch(0);
+  seen->Step(std::array<RideInput, 2>{});
+  CHECK(Length(seen->State(0).camera.position - seen->State(0).board.offset) < 20.0f);
+}
+
 SSX_TEST(Ssx3ModifiersChangeTheGame) {
   const Ground ground(Slope(40, 11, 0.3f));
   const auto style = online::ssx3::MakeOnlineStyle();
@@ -1974,6 +2058,19 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
     if (i == 2 || i == 240) CHECK_EQ(box(), 3);
     if (i == 600 || i == 899) CHECK_EQ(box(), 0);
   }
+  // Whoever is watched has the display, with a list of everybody in place of the course tracker.
+  HudView watching = racing;
+  watching.phase = RidePhase::Finished, watching.watching = watching.party = true;
+  watching.standings = {{.name = "Me", .me = true, .time = 60.0}, {.name = std::string(80, 'A'), .left = 120.0f, .watched = true}, {.name = "\xC3\xA9", .left = NAN}, {.name = "C", .here = false}, {.name = "D", .out = true}};
+  hud->Begin();
+  for (int i = 0; i < 60; ++i) hud->Step(watching);
+  const auto listed = draw(watching);
+  CHECK(Near(topOf(listed, 14), 400.0f - 120.0f, 0.01f));
+  CHECK_EQ(std::count_if(listed.begin(), listed.end(), [](const HudQuad& q) { return q.layer == 27 && q.at.x < 320.0f; }), 3);  // its panel
+  CHECK_EQ(std::count_if(listed.begin(), listed.end(), [](const HudQuad& q) { return q.layer == 28; }), 1);                       // and the one watched
+  CHECK(std::all_of(listed.begin(), listed.end(), [](const HudQuad& q) { return q.layer < 27 || q.at.x + q.size.x < 340.0f; }));
+  watching.standings.resize(40);
+  shown(watching);
   // Nothing strange however odd the numbers.
   shown({.phase = RidePhase::Finished, .time = 3600.5, .best = 3600.5, .bestNow = true, .lines = {"A \xC2\xB7 B", "\xC2"}});
   shown({.clock = 1e30, .time = 1e30, .distance = -5.0f, .length = 1e30f, .speed = 1e30f, .details = boosted(7.0f, -3.0f), .lines = {""}});
