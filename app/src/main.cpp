@@ -9,7 +9,10 @@
 #include "screenshot.h"
 #include "ssx/core/log.h"
 #include "ssx/games/ssx3/events.h"
+#include "ssx/games/ontour/importer.h"
+#include "ssx/games/ssx/importer.h"
 #include "ssx/games/ssx3/importer.h"
+#include "ssx/games/tricky/importer.h"
 #include "ssx/games/ssx3/module.h"
 #include "ssx/online/records.h"
 #include "ssx/online/ssx3/content.h"
@@ -622,7 +625,7 @@ int Run(Options opt) {
   // Game library and installs. Each hosted game contributes its importer.
   std::string libraryPath = opt.libraryPath;
   if (libraryPath.empty()) libraryPath = platform::JoinPath(platform::GetLocalDataPath(), "Library");
-  launcher::InstallController installer(libraryPath, {&games::ssx3::Importer()});
+  launcher::InstallController installer(libraryPath, {&games::ssx::Importer(), &games::tricky::Importer(), &games::ssx3::Importer(), &games::ontour::Importer()});
   installer.Start(opt.watchDiscs);
   log::Debug("Startup: the launcher");
 

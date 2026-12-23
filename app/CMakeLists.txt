@@ -8,7 +8,7 @@ add_executable(ssxuniverse
   src/party_link.cpp
   src/screenshot.cpp
 )
-target_link_libraries(ssxuniverse PRIVATE ssx_launcher ssx_audio ssx_host ssx_game_ssx3 ssx_online_ssx3 ssx_online ssx_stb)
+target_link_libraries(ssxuniverse PRIVATE ssx_launcher ssx_audio ssx_host ssx_game_ssx ssx_game_tricky ssx_game_ssx3 ssx_game_ontour ssx_online_ssx3 ssx_online ssx_stb)
 ssx_target_defaults(ssxuniverse)
 
 # The launcher's own fonts are part of the executable, so it can't be without them.
