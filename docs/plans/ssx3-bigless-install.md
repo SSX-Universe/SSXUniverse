@@ -1,0 +1,117 @@
+# Plan: SSX 3 runs from unpacked files, without its BIG archives
+
+- **Status:** proposed on 2026-12-24. Nothing is built yet. The four choices under "To decide" are the owner's.
+- **Goal:** every file in SSX 3's BIG archives is a plain file in the install, and the game runs from those, so that a mod
+  can replace one texture, model or sound by putting a file in its place.
+- **Belongs to:** step 1 of [ROADMAP](../../ROADMAP.md) Phase 13 and [ADR 0004](../adr/0004-mod-system.md). Turning files
+  into PC formats (PNG, FLAC, glTF) and loading mods over them come after this and aren't part of it.
+- **Looked at:** the owner's SSX Mod Manager
+  ([GameSetup.cs](https://github.com/GlitcherOG/SSXModManager/blob/main/ModSystem/GameSetup.cs)), the port's file system,
+  and the archives of an NTSC-U install.
+
+## What is in the archives
+
+25 archives with 9,163 entries, 1.75 GB.
+
+| Archives | What | Note |
+| --- | --- | --- |
+| `CHAR/*TXP.BIG` (11) | 6,651 `.ssh` textures | All RefPack compressed |
+| `CHAR/MDLPS2.BIG` | 1,025 `.mpf` models | |
+| `CHAR/ANM.BIG` | 2 animation files | Both RefPack compressed |
+| `CHAR/RWRDPS2.BIG` | 395 entries: rewards' pictures and models | 11 of them are empty entries called `*.ssh` or `*.mpf` |
+| `AUDIO/MUSIC.BIG`, `MUSIC2.BIG` | songs (`.mus`) and their maps (`.mpf`) | Each has an empty `*.bnk` entry |
+| `AUDIO/AUDIO.BIG`, `SPEECH.BIG`, `ENGLISH.BIG` | sound banks, crowd, speech | Two of the entries are archives themselves (`headers.big`, `langhead.big`) |
+| `SCRIPTS/SCDAT.BIG` | script data | 187 of its 214 entries are archives themselves |
+| `SCRIPTS/ANIMDBG.BIG`, `SOUNDDBG.BIG` | animations and sounds of scripts | |
+| `UI/CHARPIC.BIG`, `COURSPIC.BIG`, `MAPGFX.BIG` | menu pictures | |
+| `WORLDS/BAM.BIG` | the mountain, 5 files | One of them is 109 MB and read in pieces during a race |
+| `CONFIG/SLUSOVF.BIG`, `MISSIONS/PLAYBACK.BIG` | online overlay; an empty archive | |
+
+Decompressing the RefPack files takes them from 142 MB to 323 MB, so an install grows by about 0.2 GB.
+
+## What the mod manager does, and what we need of it
+
+It only has the PS2 program, so it changes the program and the data until no path mentions an archive:
+
+| The mod manager | Here |
+| --- | --- |
+| Makes the program read from the PC (`host:`) instead of the disc | Not needed: the port already reads a folder |
+| Writes new paths into the program for riders' icons, music and the loading screen's sound bank | Not needed: the file system answers the old paths |
+| Rewrites `.big\|` to `/` in every model and texture path of `BOLTPS2.DAT` | Not needed, for the same reason |
+| Rewrites the paths in `MUSIC.INF`, `BANKS.INF` and `CROWD.INF` | Not needed, for the same reason |
+| Unpacks riders, models, music and `AUDIO.BIG` | Taken over, for all 25 archives. It leaves speech, scripts, menu pictures, rewards, animations and the mountain packed |
+| Leaves out `PAD0.000` and `PAD1.000` | Done already |
+| Keeps a clean copy beside the one it changes | Not needed: mods never change the install, and the disc image is kept |
+
+The PS2 game is played this way with its riders, models, music and sounds unpacked, which is a good sign for ours. Its lists for SSX and SSX Tricky (their
+courses' archives, which are of another kind, `C0FB`) are a start for those games later. It also tells versions of SSX 3 we
+don't know yet apart (two European ones, and a preview).
+
+## How it will work
+
+**The game keeps asking for the same names.** It adds an archive (`FILESYS_addbig`) and then opens `archive.big|member`,
+`|member`, or a plain name that is looked for in every added archive. All of that ends in `locate()` in
+`games/ssx3/port/game/filesys_queue.cpp`. There, an archive can be a file as now, or a folder of the same name:
+
+```
+DATA/CHAR/MDLPS2.BIG            (one file)     ->  DATA/CHAR/MDLPS2.BIG/mac_topa.mpf          (a folder)
+data/char/mdlps2.big|mac_topa.mpf              ->  opens that file
+```
+
+So nothing changes in the decomp's code, in `BOLTPS2.DAT` or in the `.INF` files. What must stay the same:
+
+- An archive is only searched once added and until removed, and the last one added is searched first. Names in more than
+  one archive depend on it.
+- Asking whether `x.big` exists is answered yes for a folder.
+- An archive can't be removed while a file of it is open.
+- Upper and lower case, and `/` and `\`, are the same.
+
+**Three things to look after:**
+
+1. **Open files.** `GameFiles` keeps every file it has read open. An install has 161 files now, so that is fine; with thousands
+   Windows' C library stops at 512. Keep the most recently used ones open and close the others, never one that is being read.
+2. **Names Windows doesn't allow.** The 13 empty entries (`*.ssh`, `*.mpf`, `*.bnk`) can't be files. They hold nothing
+   and are left out. A name with `..` or a drive in it is refused, as for files on the disc.
+3. **Compressed files.** The game's loaders for them (`ai/rider.cpp`, `fe/feboltfilemanager.cpp`, `FILE_loadpack`) take a file
+   that isn't compressed as it is, by their code. Not tried yet.
+
+**Archives in archives** (`SCDAT.BIG`'s, `headers.big`, `langhead.big`) stay single files at first. The game loads each
+whole and looks through it in memory, so it needs them in one piece. They can be put together from loose files later.
+
+## Steps
+
+Each can be checked and pushed alone, and the game works after every one.
+
+1. **The game reads folders as archives.** `locate`, `run_addbig`, `run_delbig` and the open file limit. Installs as
+   they are now keep working, so a mix of both is fine. A small tool (`tools/ssx3`) unpacks a copy of an install to test with.
+2. **RefPack in `games/common`**, from SSX-Library's `Refpack.cs`, with tests on data made in the test. It never reads or
+   writes past its buffers, since a file can be damaged. `C0FB` archives can come with the other games.
+3. **One reader for both** in `games/common`: "this member of this archive", whether it is a file or a folder.
+4. **SSX Online uses that reader.** Its courses, riders, sounds and songs open five archives themselves. That is
+   the SSX Online session's code, and has to be in before step 5, or SSX Online stops working on new installs.
+5. **The importer writes folders** instead of archives (version 16), so installs are made anew from the kept disc image at
+   the next start. It reads from the image in pieces, shows progress by size, can be cancelled, and checks the free space first.
+6. **Docs:** ADR 0004 and the ROADMAP say `unpacked/` beside `files/`; they change to what is decided below.
+
+Next after that, each its own job: mods over the install (enabled mods first, then the install, in the same `locate()`),
+PNG textures, then the rest of Phase 13.
+
+## How it is checked
+
+- The seeded race (`quick_race_ai=1`) gives the same "race check" lines packed and unpacked, on several courses.
+- Every member read through the new way is the same, byte for byte, as from the archive (after RefPack).
+- The menus, all ten riders' outfits, rewards, replays, speech, music and a course's own sounds are gone through once, with
+  the log listing any file that was asked for and not found, compared with a run on the archives.
+- Loading times and frames that stand out in a race, before and after. Opening many small files costs more than
+  reading one big one, most of all with a virus scanner. If it shows, the files of a rider can be opened ahead.
+- Install time, on a hard disk too: about 9,300 files instead of 161.
+- A replay and a save from before still load.
+
+## To decide
+
+| Question | Suggested | Why |
+| --- | --- | --- |
+| Are the archives kept beside the folders? | No, the folders replace them | Keeping both costs 1.75 GB, and two copies can differ. The disc image is kept anyway. This changes ADR 0004's `unpacked/` |
+| What is a folder called? | As the archive, with `.BIG` (`DATA/CHAR/MDLPS2.BIG/`) | As the ROADMAP has it, and nothing can clash. The mod manager leaves `.BIG` out, so its mods would need their paths translated when they are taken in |
+| Are paths inside an archive kept? | Yes (`DATA/AUDIO/MUSIC.BIG/data/audio/bep.mus`) | Long, but exactly what the game asks for, with no list to keep. The mod manager puts songs straight in one folder |
+| Are compressed files stored unpacked? | Yes | Any tool can open them, for 0.2 GB more |
