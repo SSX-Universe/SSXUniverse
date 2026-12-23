@@ -28,9 +28,9 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 ## Waiting for a check
 
 | Item | Notes |
+| --- | --- |
 | F11 for full screen | In the launcher, in a game and in SSX Online: windowed to borderless full screen and back, saved as Display > Window mode. Not yet pressed on a real window by the agent (runs are hidden). |
 | Controller popup | A notice at the top of the picture, in the launcher's style, when a controller is connected or disconnected, with its name; up to four at once, each for 3 seconds. In the launcher, over a game and in SSX Online. Controllers there at start-up get none. Seen in screenshots in both styles (`--keys=pad-added`); not with a real controller plugged in. |
-| --- | --- |
 
 ## Done
 
