@@ -13,10 +13,8 @@
 namespace ssx::launcher {
 namespace {
 
-constexpr float kCell = 230.0f;
-constexpr float kGridTop = 360.0f;
 constexpr float kMargin = 120.0f;
-// The browser's room is dark in every style, so its words are light whatever the style's are.
+// The browser's grey room is the same in every style, so its words are light whatever the style's are.
 constexpr Color kText(1.0f, 1.0f, 1.0f, 1.0f);
 constexpr Color kTextDim(0.75f, 0.82f, 0.90f, 0.75f);
 
@@ -159,111 +157,132 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
   const float s = f.s;
   const double t = ui.Time();
   Result result = Result::None;
-  // The style's own look, but with light words, as everything here is over the dark room.
+  // The style's own look, but with light words, as everything here is over the grey room.
   ui::Theme dark = theme_;
   dark.textPrimary = kText;
   dark.textDim = kTextDim;
   dark.ink = Color(1.0f, 1.0f, 1.0f, 1.0f);
 
-  // The browser's dark room, with slow light moving through it.
-  canvas.FillRectGradientV(Rect(0, 0, f.W * s, f.H * s), Color::Hex(0x02040A), Color::Hex(0x0B1A33));
-  for (int k = 0; k < 3; ++k) {
-    const float x = f.W * (0.25f + 0.25f * k + 0.08f * std::sin(static_cast<float>(t) * 0.11f + k * 2.1f));
-    const float y = f.H * (0.45f + 0.15f * std::cos(static_cast<float>(t) * 0.07f + k * 1.3f));
-    canvas.FillCircle(Vec2(x * s, y * s), (380.0f + 60.0f * k) * s, theme_.accent.WithAlpha(0.035f));
-  }
+  // The PS2 browser's grey room: lighter towards the top right, darker down to the bottom left.
+  canvas.FillRectGradientV(Rect(0, 0, f.W * s, f.H * s), Color::Hex(0x8E8E8E), Color::Hex(0x3C3C3C));
+  canvas.FillRectGradientH(Rect(0, 0, f.W * s, f.H * s), Color(0, 0, 0, 0.35f), Color(1, 1, 1, 0.08f));
 
   const SaveCard* card = Card();
   const SavedGame* chosen = Selected();
   const bool browsing = mode_ == Mode::Browse;
   if (!browsing) ui.SetInteractionEnabled(false);
 
-  // Top left: which card, and whose.
-  const float headPx = 54 * s;
-  canvas.DrawTextBaseline(theme_.fontBold, headPx, Vec2(kMargin * s, f.CapBaseline(theme_.fontBold, headPx, 90 * s)),
-                          kText, card ? card->name : "Memory cards");
-  if (!shelves_.empty()) {
-    canvas.DrawTextBaseline(theme_.fontSemiBold, 30 * s, Vec2(kMargin * s, f.CapBaseline(theme_.fontSemiBold, 30 * s, 145 * s)),
-                            kTextDim, shelves_[static_cast<size_t>(shelf_)].gameName);
+  // A save opened: the whole room takes the colours its icon.sys gives, as on the PS2.
+  if (!browsing && chosen) {
+    const Rect all(0, 0, f.W * s, f.H * s);
+    const Color k[4] = {chosen->background[0], chosen->background[1], chosen->background[2], chosen->background[3]};
+    canvas.FillTriangle({Vec2(all.x, all.y), Vec2(all.Right(), all.y), Vec2(all.x, all.Bottom())}, {k[0], k[1], k[2]});
+    canvas.FillTriangle({Vec2(all.Right(), all.y), Vec2(all.Right(), all.Bottom()), Vec2(all.x, all.Bottom())}, {k[1], k[3], k[2]});
   }
 
-  // Top right: every game's cards, to choose from.
+  // White words with a soft shadow, as the browser wrote them.
+  const auto say = [&](render::FontId font, float px, float x, float y, Color c, const std::string& text, bool right = false) {
+    const float w = canvas.MeasureText(font, px * s, text);
+    const float left = right ? x * s - w : x * s;
+    canvas.DrawTextBaseline(font, px * s, Vec2(left + 3 * s, f.CapBaseline(font, px * s, y * s) + 3 * s), Color(0, 0, 0, 0.45f * c.a), text);
+    canvas.DrawTextBaseline(font, px * s, Vec2(left, f.CapBaseline(font, px * s, y * s)), c, text);
+  };
+  const Color kTitle(1.0f, 0.93f, 0.25f, 1.0f);  // the chosen save's name, in the browser's yellow
+
+  // Top left: the card and the room left on it.
+  say(theme_.fontSemiBold, 56, kMargin, 80, kText, card ? card->name : "Memory cards");
+  if (card && card->capacity > 0) {
+    u64 used = 0;
+    for (const SavedGame& g : card->saves) used += g.bytes;
+    say(theme_.fontSemiBold, 34, kMargin, 140, kText, std::format("{} free", SizeText(card->capacity > used ? card->capacity - used : 0)));
+  }
+  // Under it, whose cards these are and the others to choose from.
   {
-    float x = f.W - kMargin;
-    for (int si = static_cast<int>(shelves_.size()) - 1; si >= 0; --si) {
+    float x = kMargin;
+    for (int si = 0; si < static_cast<int>(shelves_.size()); ++si) {
       const auto& cards = shelves_[static_cast<size_t>(si)].cards;
-      for (int ci = static_cast<int>(cards.size()) - 1; ci >= 0; --ci) {
-        const std::string label = std::format("{}  {}", shelves_.size() > 1 ? shelves_[static_cast<size_t>(si)].gameName : std::string(), ci + 1);
-        const float w = 70.0f + (shelves_.size() > 1 ? canvas.MeasureText(theme_.fontSemiBold, 30 * s, label) / s : 0.0f);
-        x -= w;
-        if (ui::Button(ui, canvas, dark, CardId(si, ci), f.R(x, 60, w, 64), shelves_.size() > 1 ? label : std::to_string(ci + 1),
-                       si == shelf_ && ci == card_)) {
+      for (int ci = 0; ci < static_cast<int>(cards.size()); ++ci) {
+        const std::string label = std::format("{} {}", shelves_[static_cast<size_t>(si)].gameName, ci + 1);
+        const float w = 40.0f + canvas.MeasureText(theme_.fontSemiBold, 30 * s, label) / s;
+        if (ui::Button(ui, canvas, dark, CardId(si, ci), f.R(x, 175, w, 52), label, si == shelf_ && ci == card_)) {
           shelf_ = si, card_ = ci, selected_ = 0;
           card = Card();
           chosen = Selected();
         }
-        x -= 14.0f;
+        x += w + 12.0f;
       }
     }
   }
 
-  // The chosen save's title and details, over the grid.
+  // Top right: the chosen save's name, in two lines where the game broke it.
   if (chosen) {
-    float y = 230.0f;
+    float y = 80.0f;
     size_t from = 0;
     while (from <= chosen->title.size()) {
       const size_t nl = chosen->title.find('\n', from);
-      const std::string line = chosen->title.substr(from, nl == std::string::npos ? std::string::npos : nl - from);
-      canvas.DrawTextBaseline(theme_.fontBold, 40 * s, Vec2(kMargin * s, f.CapBaseline(theme_.fontBold, 40 * s, y * s)),
-                              kText, line);
-      y += 48.0f;
+      say(theme_.fontSemiBold, 56, f.W - kMargin, y, kTitle, chosen->title.substr(from, nl == std::string::npos ? std::string::npos : nl - from), true);
+      y += 64.0f;
       if (nl == std::string::npos) break;
       from = nl + 1;
     }
     const std::string details = SizeText(chosen->bytes) + (chosen->modifiedUnix > 0 ? "   " + DateText(chosen->modifiedUnix) : "");
-    canvas.DrawTextBaseline(theme_.fontSemiBold, 28 * s, Vec2((f.W - kMargin) * s - canvas.MeasureText(theme_.fontSemiBold, 28 * s, details),
-                                                             f.CapBaseline(theme_.fontSemiBold, 28 * s, 230 * s)),
-                            kTextDim, details);
+    say(theme_.fontSemiBold, 28, f.W - kMargin, y + 4, kTextDim, details, true);
   }
 
-  // The grid of icons: the focused one turns, the others wait.
-  if (card) {
-    const int columns = std::max(1, static_cast<int>((f.W - 2 * kMargin) / kCell));
+  // The icons, five to a row, standing free: the chosen one turns in a glow, the others face ahead.
+  if (card && browsing) {
+    constexpr int kColumns = 5;
+    const float cell = std::min(300.0f, (f.W - 2 * kMargin) / kColumns), row = 220.0f, top = 300.0f;
+    const float left = (f.W - cell * kColumns) * 0.5f;
     if (card->saves.empty()) {
       const std::string empty = "There are no saves on this card.";
-      canvas.DrawTextBaseline(theme_.fontSemiBold, 36 * s,
-                              Vec2((f.W * s - canvas.MeasureText(theme_.fontSemiBold, 36 * s, empty)) * 0.5f, f.H * 0.55f * s),
-                              kTextDim, empty);
+      say(theme_.fontSemiBold, 36, (f.W * s - canvas.MeasureText(theme_.fontSemiBold, 36 * s, empty)) * 0.5f / s, f.H * 0.55f, kTextDim, empty);
     }
     for (int i = 0; i < static_cast<int>(card->saves.size()); ++i) {
-      const float x = kMargin + static_cast<float>(i % columns) * kCell, y = kGridTop + static_cast<float>(i / columns) * kCell;
-      const ui::Interaction ia = ui.Interact(SaveId(i), f.R(x, y, kCell - 20, kCell - 20));
-      if (focusNext_ && browsing && i == selected_) {
+      const float x = left + static_cast<float>(i % kColumns) * cell, y = top + static_cast<float>(i / kColumns) * row;
+      const ui::Interaction ia = ui.Interact(SaveId(i), f.R(x, y, cell, row));
+      if (focusNext_ && i == selected_) {
         ui.SetFocus(SaveId(i));
         focusNext_ = false;
       }
       if (ia.focused) selected_ = i;
       const bool on = i == selected_;
       const float hot = ui.Animate(SaveId(i) ^ 0x5A5A5A5Au, on ? 1.0f : 0.0f);
-      if (on) canvas.FillRect(f.R(x, y, kCell - 20, kCell - 20), theme_.Ink(0.06f + 0.04f * hot), theme_.Round(14 * s));
-      const float angle = on ? static_cast<float>(t) * 1.4f : 0.5f;
-      DrawIcon(canvas, card->saves[static_cast<size_t>(i)], Vec2((x + (kCell - 20) * 0.5f) * s, (y + (kCell - 20) * 0.5f) * s),
-               (150.0f + 25.0f * hot) * s, angle, 0.55f + 0.45f * hot);
-      if (ia.clicked && browsing) {
+      const Vec2 centre((x + cell * 0.5f) * s, (y + row * 0.5f) * s);
+      for (int g = 0; g < 6; ++g) canvas.FillCircle(centre, (40.0f + g * 14.0f) * s, Color(1, 1, 1, 0.07f * hot));
+      DrawIcon(canvas, card->saves[static_cast<size_t>(i)], centre, 170.0f * s, on ? static_cast<float>(t) * 1.4f : 0.0f, 1.0f);
+      if (ia.clicked) {
         mode_ = Mode::Actions;
         focusNext_ = true;
       }
     }
-    if (focusNext_ && browsing && card->saves.empty()) {
+    if (focusNext_ && card->saves.empty()) {
       ui.SetFocus(CardId(shelf_, card_));
       focusNext_ = false;
     }
-    if (card->capacity > 0) {
-      u64 used = 0;
-      for (const SavedGame& g : card->saves) used += g.bytes;
-      const std::string room = std::format("{} free of {}", SizeText(card->capacity > used ? card->capacity - used : 0), SizeText(card->capacity));
-      canvas.DrawTextBaseline(theme_.fontSemiBold, 28 * s, Vec2(kMargin * s, (f.H - 60) * s), kTextDim, room);
-    }
+  }
+
+  // Bottom right: what the buttons do, with the PS2 pad's marks.
+  {
+    const float y = f.H - 70.0f;
+    float x = f.W - kMargin;
+    const auto hint = [&](int mark, const std::string& word) {
+      const float w = canvas.MeasureText(theme_.fontSemiBold, 38 * s, word) / s;
+      x -= w;
+      say(theme_.fontSemiBold, 38, x, y, kText, word);
+      x -= 40.0f;
+      const Vec2 c((x + 14.0f) * s, y * s);
+      if (mark == 0) {
+        const Color blue(0.55f, 0.65f, 1.0f, 1.0f);
+        canvas.DrawLine(c + Vec2(-11, -11) * s, c + Vec2(11, 11) * s, 4 * s, blue);
+        canvas.DrawLine(c + Vec2(-11, 11) * s, c + Vec2(11, -11) * s, 4 * s, blue);
+      } else {
+        canvas.StrokeCircle(c, 12 * s, Color(1.0f, 0.45f, 0.4f, 1.0f), 4 * s);
+      }
+      x -= 50.0f;
+    };
+    hint(1, "Back");
+    hint(0, browsing ? "Enter" : "Choose");
   }
   ui.SetInteractionEnabled(true);
 
@@ -272,18 +291,15 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
     return result;
   }
 
-  // A save opened: it on the left over its own colours, what can be done with it on the right.
-  canvas.FillRect(Rect(0, 0, f.W * s, f.H * s), Color(0, 0, 0, 0.55f));
-  const float px = 160.0f, py = 200.0f, pw = f.W - 320.0f, ph = 680.0f;
-  canvas.FillRect(f.R(px, py, pw, ph), Color(0.06f, 0.13f, 0.21f, 0.97f), theme_.Round(18 * s));
+  // A save opened: it turning on the left, what can be done with it on the right.
+  const float bx = f.W * 0.55f, bw = f.W * 0.45f - kMargin;
   if (chosen) {
-    const Rect bg = f.R(px + 40, py + 40, 520, ph - 80);
-    const Color k[4] = {chosen->background[0], chosen->background[1], chosen->background[2], chosen->background[3]};
-    canvas.FillTriangle({Vec2(bg.x, bg.y), Vec2(bg.Right(), bg.y), Vec2(bg.x, bg.Bottom())}, {k[0], k[1], k[2]});
-    canvas.FillTriangle({Vec2(bg.Right(), bg.y), Vec2(bg.Right(), bg.Bottom()), Vec2(bg.x, bg.Bottom())}, {k[1], k[3], k[2]});
-    DrawIcon(canvas, *chosen, bg.Center(), 420 * s, static_cast<float>(t) * 1.4f, 1.0f);
+    const Vec2 centre(f.W * 0.28f * s, f.H * 0.55f * s);
+    for (int g = 0; g < 8; ++g) canvas.FillCircle(centre, (90.0f + g * 22.0f) * s, Color(1, 1, 1, 0.06f));
+    DrawIcon(canvas, *chosen, centre, 420 * s, static_cast<float>(t) * 1.4f, 1.0f);
   }
-  const float bx = px + 620, bw = pw - 660;
+  const float py = 360.0f;
+
   std::string question;
   std::vector<std::pair<std::string, int>> buttons;  // label, action
   const int other = OtherCard();
@@ -309,7 +325,7 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
       break;
     case Mode::Browse: break;
   }
-  float y = py + 60;
+  float y = py;
   if (!question.empty()) {
     const std::string fitted = question;
     canvas.DrawTextBaseline(theme_.fontSemiBold, 34 * s, Vec2(bx * s, f.CapBaseline(theme_.fontSemiBold, 34 * s, (y + 30) * s)),

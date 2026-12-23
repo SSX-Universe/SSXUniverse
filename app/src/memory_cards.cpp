@@ -19,7 +19,7 @@ Color FromRgba(u32 rgba) {
 }
 
 launcher::SaveCard ReadCard(const std::string& path, int number) {
-  launcher::SaveCard card{std::format("Memory Card (PS2) {}", number), path, kCardBytes, {}};
+  launcher::SaveCard card{std::format("Memory Card (PS2)/{}", number), path, kCardBytes, {}};
   for (const platform::DirectoryEntry& e : platform::ListDirectory(path)) {
     if (!e.isDirectory || e.name.ends_with(".copying")) continue;
     const std::string folder = platform::JoinPath(path, e.name);
