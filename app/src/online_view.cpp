@@ -315,6 +315,10 @@ void OnlineView::StartRace() {
     const auto [at, along] = StartOf(party_ ? place(other.id) : setups.size(), count);
     setups.push_back({other.moves, at, along, other.Computer() ? online::MovedBy::Computer : online::MovedBy::Elsewhere});
   }
+  // The last race goes first, with what was drawn and heard of it: a game may have its course open for one race at a time.
+  renderer_.SetPicture(nullptr);
+  othersHeard_.clear();
+  riders_.reset();
   riders_ = style_->NewRiders(ground_, route_, courseId_, setups, rules_);
   limit_ = style_->TimeLimit(courseId_, rules_);
   if (party_) party_->SetTimeLimit(limit_);
