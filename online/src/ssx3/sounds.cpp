@@ -505,38 +505,14 @@ std::vector<u8> ReadTriggers(std::vector<u8> file, i32* count) {
   return file;
 }
 
-// A section's places that sound (cWorldSound::ResolveAudioFile), each where its thing stands, once every record is checked
-// as the game's code trusts it: whole, of a known kind, with a trigger there are settings for, and no more than the game's
-// four to a thing.
+// A section's things that sound, each where it stands (cWorldSound::ResolveAudioFile).
 void ReadAreas(std::vector<u8>& file, const SceneThings& things, i32 triggers, std::vector<game::tInstanceAudio>& out) {
-  constexpr i32 kMostVolumes = 4;  // the game's TriggerGridAudioNode keeps them in an array of four
-  const Bytes d(file);
-  if (!d.Has(0, 0x10) || d.U8(0) != 0) return;
-  const i32 count = d.I32(0xC);
-  for (i32 i = 0; i >= 0 && i < count && d.Has(0x10 + static_cast<size_t>(i) * 0x18, 0x18); ++i) {
-    const size_t record = 0x10 + static_cast<size_t>(i) * 0x18;
-    const auto stands = things.Stands().find(d.U32(record + 0xC));
-    const u32 at = d.U32(record + 0x10);
-    if (stands == things.Stands().end() || at % 4 != 0 || !d.Has(at, 8)) continue;
-    const i32 words = d.I32(at), volumes = d.I32(at + 4);
-    if (words < 0 || volumes <= 0 || !d.Has(at + 8, static_cast<size_t>(words) * 4)) continue;
-    if (volumes > kMostVolumes) log::Warn("SSX 3: a thing has {} places that sound; the game hears {}", volumes, kMostVolumes);
-    size_t cursor = at + 8 + static_cast<size_t>(words) * 4;
-    bool whole = true;
-    for (i32 v = 0; v < std::min(volumes, kMostVolumes) && whole; ++v) {
-      const i32 type = d.I32(cursor), trigger = d.I32(cursor + 4);
-      const size_t size = type == game::kAUDIO_VOLUME_SPHERE ? 0x1C : type == game::kAUDIO_VOLUME_ELLIPSE || type == game::kAUDIO_VOLUME_CONE ? 0x30 : type == game::kAUDIO_VOLUME_AMBIENT ? 0x18 : 0;
-      whole = size != 0 && d.Has(cursor, size) && trigger >= 0 && trigger < triggers;
-      for (size_t f = 8; whole && f < size; f += 4) whole = std::isfinite(d.F32(cursor + f)) && std::abs(d.F32(cursor + f)) < 1e7f;
-      cursor += size;
-    }
-    if (!whole) continue;
-    auto* data = reinterpret_cast<game::tInstanceAudioData*>(file.data() + at);
-    data->NumVolumes = std::min(volumes, kMostVolumes);
+  for (const SoundingThing& t : CheckSoundingThings(file, things.Stands(), triggers)) {
+    const std::array<float, 3>& at = things.Stands().at(t.id);
     game::tInstanceAudio& a = out.emplace_back();
-    a.ObjectRef = static_cast<int>(d.U32(record + 0xC));
-    a.Origin = game::t3Vector(stands->second[0], stands->second[1], stands->second[2]);
-    a.Unknown10 = data;
+    a.ObjectRef = static_cast<int>(t.id);
+    a.Origin = game::t3Vector(at[0], at[1], at[2]);
+    a.Unknown10 = reinterpret_cast<game::tInstanceAudioData*>(file.data() + t.at);
   }
 }
 
@@ -954,6 +930,38 @@ private:
 };
 
 }  // namespace
+
+std::vector<SoundingThing> CheckSoundingThings(std::vector<u8>& file, const std::unordered_map<u32, std::array<float, 3>>& stands, i32 triggers) {
+  constexpr i32 kMostVolumes = 4;  // the game's TriggerGridAudioNode keeps them in an array of four
+  std::vector<SoundingThing> out;
+  const Bytes d(file);
+  if (!d.Has(0, 0x10) || d.U8(0) != 0) return out;
+  const i32 count = d.I32(0xC);
+  for (i32 i = 0; i >= 0 && i < count && d.Has(0x10 + static_cast<size_t>(i) * 0x18, 0x18); ++i) {
+    const size_t record = 0x10 + static_cast<size_t>(i) * 0x18;
+    const u32 id = d.U32(record + 0xC);
+    const u32 at = d.U32(record + 0x10);
+    if (!stands.contains(id) || at % 4 != 0 || !d.Has(at, 8)) continue;
+    const i32 words = d.I32(at), volumes = d.I32(at + 4);
+    // What sounds only when it is hit, as most signs do, has no places.
+    if (words < 0 || volumes < 0 || (words == 0 && volumes == 0) || !d.Has(at + 8, static_cast<size_t>(words) * 4)) continue;
+    if (volumes > kMostVolumes) log::Warn("SSX 3: a thing has {} places that sound; the game hears {}", volumes, kMostVolumes);
+    size_t cursor = at + 8 + static_cast<size_t>(words) * 4;
+    bool whole = true;
+    for (i32 v = 0; v < std::min(volumes, kMostVolumes) && whole; ++v) {
+      const i32 type = d.I32(cursor), trigger = d.I32(cursor + 4);
+      const size_t size = type == game::kAUDIO_VOLUME_SPHERE ? 0x1C : type == game::kAUDIO_VOLUME_ELLIPSE || type == game::kAUDIO_VOLUME_CONE ? 0x30 : type == game::kAUDIO_VOLUME_AMBIENT ? 0x18 : 0;
+      whole = size != 0 && d.Has(cursor, size) && trigger >= 0 && trigger < triggers;
+      for (size_t f = 8; whole && f < size; f += 4) whole = std::isfinite(d.F32(cursor + f)) && std::abs(d.F32(cursor + f)) < 1e7f;
+      cursor += size;
+    }
+    if (!whole) continue;
+    auto* data = reinterpret_cast<game::tInstanceAudioData*>(file.data() + at);
+    data->NumVolumes = std::min(volumes, kMostVolumes);
+    out.push_back({id, at});
+  }
+  return out;
+}
 
 std::unique_ptr<online::RideSounds> MakeSounds(const std::string& filesDir, std::string_view courseId, std::string_view characterId, const online::CourseDetails* details,
                                               std::string* error) {

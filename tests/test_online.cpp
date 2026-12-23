@@ -1463,6 +1463,26 @@ SSX_TEST(MarksOnTheRaceDisplayMoveSteadily) {
   CHECK_EQ(mark.Left(), 200.0f);
 }
 
+SSX_TEST(Ssx3ThingsThatOnlySoundWhenHitAreKept) {
+  constexpr u32 kSign = 0x100, kStream = 0x101, kGone = 0x102, kBroken = 0x103;
+  Blob s;
+  s.U32(0xC, 4);
+  const auto thing = [&](size_t i, u32 id, u32 at) { s.U32(0x10 + i * 0x18 + 0xC, id), s.U32(0x10 + i * 0x18 + 0x10, at); };
+  thing(0, kSign, 0x80), thing(1, kStream, 0x90), thing(2, kGone, 0x80), thing(3, kBroken, 0xC0);
+  s.U32(0x80, 1), s.U32(0x84, 0), s.U32(0x88, 16);  // a sound for being hit, and no place
+  s.U32(0x90, 0), s.U32(0x94, 1), s.U32(0x98, 0), s.U32(0x9C, 5);  // no such sound, but a place: a sphere
+  s.Grow(0x98 + 0x1C);
+  s.U32(0xC0, 1000), s.U32(0xC4, 0);  // more than the file holds
+  std::vector<u8> file = s.bytes;
+  const std::unordered_map<u32, std::array<float, 3>> stands{{kSign, {}}, {kStream, {}}, {kBroken, {}}};
+  const auto sounding = online::ssx3::CheckSoundingThings(file, stands, 94);
+  CHECK_EQ(sounding.size(), 2u);
+  if (sounding.size() == 2) {
+    CHECK_EQ(sounding[0].id, kSign);
+    CHECK_EQ(sounding[1].id, kStream);
+  }
+}
+
 SSX_TEST(PicturesMoveAtAnEvenPace) {
   constexpr double kPicture = 1.0 / 144.0;
   online::Pace pace;

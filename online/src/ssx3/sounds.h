@@ -4,15 +4,27 @@
 // what points and ubers sound like, the rider's grunts and the songs. What is played when, and how loud, is the game's own
 // code (game/sound); this reads its recordings, tells it of the ride and plays what it asks for.
 //
-// Not here yet: crowds, sounds of the place and its machines, hitting things with a sound of their own, the announcer and
-// what riders say, and loops in long jumps.
+// Not here yet: the loops that take over the song in long jumps.
 #include "ssx/online/sounds.h"
 
+#include <array>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <vector>
 
 namespace ssx::online::ssx3 {
+
+// A thing on the course with sounds of its own: places around it that sound, sounds for being hit, or both.
+struct SoundingThing {
+  u32 id = 0;     // its resource id
+  size_t at = 0;  // of its record (tInstanceAudioData) in the file
+};
+// Those of a section's sound file whose records are as the game's code trusts them: whole, of known kinds, with triggers
+// there are settings for, and no more than the game's four places to a thing (more are cut off in the file). `stands` says
+// where each thing of the course is; one that isn't there makes no sound.
+std::vector<SoundingThing> CheckSoundingThings(std::vector<u8>& file, const std::unordered_map<u32, std::array<float, 3>>& stands, i32 triggers);
 
 std::unique_ptr<online::RideSounds> MakeSounds(const std::string& filesDir, std::string_view courseId, std::string_view characterId, const online::CourseDetails* details,
                                               std::string* error);

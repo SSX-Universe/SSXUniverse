@@ -439,7 +439,7 @@ bool cWorldTriggerManager::AdvancedTriggerToPatch(int trigger, int& patch, int& 
     flag = false;
     if (trigger == kAUDIO_TRIGGER_PA_Trigger) {
         flag = true;
-        result = false; // ONLINE: nobody speaks over the PA yet
+        result = SoundWorld->Audio->FinishPASpeech(0, true, viewPort);
     }
     return result;
 }
