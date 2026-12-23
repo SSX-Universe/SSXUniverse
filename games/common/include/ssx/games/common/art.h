@@ -1,0 +1,32 @@
+#pragma once
+
+// Helpers for the launcher art the SSX titles' importers cut from the player's own disc (logos, style pictures).
+// Every title keeps its menus' pictures in EA shapes; these work on the decoded pictures only.
+#include "ssx/core/image.h"
+#include "ssx/core/types.h"
+
+#include <span>
+
+namespace ssx::games::common {
+
+// The part of `image` inside `region` that is visible, with `margin` pixels round it (kept inside the image). Empty if
+// nothing there is visible.
+Image CropVisible(const Image& image, const Rect& region, float margin = 2.0f);
+
+// Alpha as the console keeps it, where 128 is opaque, widened to 0..255 (ShapeImage::storedAlpha).
+void WidenStoredAlpha(Image& image);
+
+// Every alpha made opaque, for whole pictures whose alpha means something else.
+void MakeOpaque(Image& image);
+
+// One piece of a picture made of several, at its place in the whole.
+struct PlacedPicture {
+  const Image* image;
+  int x, y;
+};
+
+// The pieces drawn over each other in order, on a clear picture just big enough for them all (pieces at negative
+// places are shifted in). Empty if no piece has pixels.
+Image JoinPictures(std::span<const PlacedPicture> pieces);
+
+}  // namespace ssx::games::common

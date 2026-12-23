@@ -1,13 +1,15 @@
 #pragma once
 
-// Reader for EA "shape" texture containers (.SSH) as used on PS2 ("SHPS").
+// Reader for EA "shape" texture containers (.SSH) as used on PS2: "SHPS" (SSX to SSX 3) and the newer "ShpS" (SSX On
+// Tour).
 //
 // Ported from SSX-Library by GlitcherOG (GPL-3.0, third_party/SSX-Library):
 //   SSX-Library/EATextureLibrary/OldShapeHandler.cs (container, records, palettes, alpha fix)
+//   SSX-Library/EATextureLibrary/NewShapeHandler.cs (the ShpS container and its records)
 //   SSX-Library/Internal/Utilities/ByteUtil.cs      (Unswizzle8, Unswizzle4bpp, UnswizzlePalette)
 //   SSX-Library/EATextureLibrary/EADecode.cs        (DecodeMatrix1/2/5)
 // Only the PS2 formats are ported: 4-bit and 8-bit indexed with an RGBA palette, and 32-bit
-// RGBA. RefPack-compressed and other consoles' formats are reported as unsupported.
+// RGBA. RefPack-compressed SHPS shapes and other consoles' formats are reported as unsupported.
 //
 // Shared by the SSX titles: the PS2 releases all store textures in this container.
 #include "ssx/core/image.h"

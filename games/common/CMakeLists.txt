@@ -1,6 +1,7 @@
 # Code shared by the SSX titles' importers and, later, their shims. Only formats and helpers
 # that genuinely serve more than one game belong here.
 add_library(ssx_game_common STATIC
+  src/art.cpp
   src/ea_big.cpp
   src/ea_refpack.cpp
   src/ea_shape.cpp

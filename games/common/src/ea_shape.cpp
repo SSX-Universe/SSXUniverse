@@ -1,6 +1,8 @@
 // Ported from SSX-Library by GlitcherOG (GPL-3.0); see ea_shape.h for the source files.
 #include "ssx/games/common/ea_shape.h"
 
+#include "ssx/games/common/ea_refpack.h"
+
 #include <algorithm>
 #include <cstring>
 #include <format>
@@ -202,6 +204,135 @@ void DecodeShape(const std::vector<Record>& records, ShapeImage& shape) {
   if (!DecodeIndexed(matrix->type, w, h, swizzled, matrix->data, palette, img, error)) shape.error = std::move(error);
 }
 
+u32 ReadU32BE(std::span<const u8> d, size_t at) {
+  return (u32(d[at]) << 24) | (u32(d[at + 1]) << 16) | (u32(d[at + 2]) << 8) | u32(d[at + 3]);
+}
+
+// The newer container, "ShpS" (SSX On Tour), NewShapeHandler.cs: a directory of big-endian offsets, sizes and names,
+// then each picture's records, each with a 32-byte header (16 for the long name).
+constexpr u8 kNewLongName = 111;
+constexpr u8 kNewSwizzled = 64;    // Flags2
+constexpr u8 kNewCompressed = 2;   // Flags1
+
+bool ReadNewShapeFile(std::span<const u8> d, std::vector<ShapeImage>& out, std::string* error) {
+  const auto fail = [&](const char* msg) {
+    if (error) *error = msg;
+    return false;
+  };
+  if (d.size() < 16) return fail("truncated ShpS header");
+  const u32 count = ReadU32BE(d, 8);
+  if (count > 4096) return fail("bad shape count");
+  struct Entry {
+    std::string name;
+    u32 offset, size;
+  };
+  std::vector<Entry> entries;
+  size_t at = 16;
+  for (u32 i = 0; i < count; ++i) {
+    if (at + 9 > d.size()) return fail("truncated ShpS directory");
+    Entry e{{}, ReadU32BE(d, at), ReadU32BE(d, at + 4)};
+    at += 8;
+    while (at < d.size() && d[at] != 0) e.name.push_back(static_cast<char>(d[at++]));
+    ++at;
+    entries.push_back(std::move(e));
+  }
+  struct NewRecord {
+    u8 format = 0, flags1 = 0, flags2 = 0;
+    u32 width = 0, height = 0;
+    std::span<const u8> data;
+  };
+  for (const Entry& e : entries) {
+    ShapeImage shape;
+    shape.shortName = e.name;
+    if (e.offset >= d.size() || e.size > d.size() - e.offset) {
+      shape.error = "bad offset";
+      out.push_back(std::move(shape));
+      continue;
+    }
+    std::vector<NewRecord> records;
+    size_t pos = e.offset;
+    const size_t end = e.offset + e.size;
+    while (pos + 16 <= end) {
+      NewRecord r;
+      r.format = d[pos];
+      r.flags1 = d[pos + 1];
+      r.flags2 = d[pos + 2];
+      const u32 size = ReadU32(d, pos + 4), u2 = ReadU32(d, pos + 8), dataSize = ReadU32(d, pos + 12);
+      size_t header = 16, length = u2;
+      if (r.format != kNewLongName) {
+        if (pos + 32 > end) break;
+        r.width = ReadU32(d, pos + 24);
+        r.height = ReadU32(d, pos + 28);
+        header = 32;
+        length = size == 0 ? dataSize : (size >= 32 ? size - 32 : 0);
+      }
+      if (length > end - pos - header) length = end - pos - header;
+      r.data = d.subspan(pos + header, length);
+      if (r.format == kNewLongName) {
+        const auto name = reinterpret_cast<const char*>(r.data.data());
+        shape.longName.assign(name, strnlen(name, r.data.size()));
+      } else {
+        records.push_back(r);
+      }
+      if (header + length == 0) break;
+      pos += header + length;
+    }
+    const NewRecord* matrix = nullptr;
+    const NewRecord* palette = nullptr;
+    for (const NewRecord& r : records) {
+      if (!matrix && (r.format == kFourBit || r.format == kEightBit || r.format == kFullColor)) matrix = &r;
+      if (!palette && r.format == kPalette) palette = &r;
+    }
+    if (!matrix) {
+      shape.error = "no image record";
+      out.push_back(std::move(shape));
+      continue;
+    }
+    std::vector<u8> unpacked;
+    std::span<const u8> pixels = matrix->data;
+    if (matrix->flags1 & kNewCompressed) {
+      if (!RefPackDecompress(matrix->data, unpacked)) {
+        shape.error = "bad RefPack data";
+        out.push_back(std::move(shape));
+        continue;
+      }
+      pixels = unpacked;
+    }
+    RawShape raw;
+    raw.format = matrix->format;
+    raw.width = matrix->width;
+    raw.height = matrix->height;
+    raw.swizzled = (matrix->flags2 & kNewSwizzled) != 0;
+    raw.pixels = pixels;
+    std::vector<u8> colours;
+    if (matrix->format != kFullColor) {
+      if (!palette) {
+        shape.error = "indexed image without a palette";
+        out.push_back(std::move(shape));
+        continue;
+      }
+      const size_t n = std::min<size_t>(static_cast<size_t>(palette->width) * palette->height, palette->data.size() / 4);
+      colours.assign(palette->data.begin(), palette->data.begin() + static_cast<std::ptrdiff_t>(n * 4));
+      raw.paletteSwizzled = (palette->flags2 & kNewSwizzled) != 0;
+      // AlphaFix: widened only when every alpha is in the console's range, where 128 is opaque.
+      bool ps2Alpha = true;
+      for (size_t a = 3; a < colours.size(); a += 4) ps2Alpha = ps2Alpha && colours[a] <= 0x80;
+      if (ps2Alpha) {
+        for (size_t a = 3; a < colours.size(); a += 4) colours[a] = static_cast<u8>(std::min(255, colours[a] * 2));
+      } else {
+        shape.storedAlpha = true;
+      }
+      raw.palette = colours;
+    } else {
+      shape.storedAlpha = true;
+    }
+    std::string why;
+    if (!DecodeRawShape(raw, shape.image, &why)) shape.error = std::move(why);
+    out.push_back(std::move(shape));
+  }
+  return true;
+}
+
 }  // namespace
 
 bool DecodeRawShape(const RawShape& shape, Image& out, std::string* error) {
@@ -234,7 +365,8 @@ bool ReadShapeFile(std::span<const u8> d, std::vector<ShapeImage>& out, std::str
     if (error) *error = msg;
     return false;
   };
-  if (d.size() < 16 || std::memcmp(d.data(), "SHPS", 4) != 0) return fail("not a PS2 shape file (SHPS)");
+  if (d.size() >= 4 && std::memcmp(d.data(), "ShpS", 4) == 0) return ReadNewShapeFile(d, out, error);
+  if (d.size() < 16 || std::memcmp(d.data(), "SHPS", 4) != 0) return fail("not a PS2 shape file (SHPS or ShpS)");
   const u32 count = ReadU32(d, 8);
   if (count > 4096 || 16 + static_cast<size_t>(count) * 8 > d.size()) return fail("bad shape count");
 
