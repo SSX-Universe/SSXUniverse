@@ -304,6 +304,18 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
     renderer.SetFigures(std::span(all).first(i % 2 == 0 ? 1 : 5));
     frame();
   }
+  // Who glows, whole or underfoot, with a ribbon of light behind them; a ribbon that says more than there is isn't drawn.
+  Image picture{.width = 2, .height = 2};
+  picture.rgba.assign(16, 200);
+  renderer.SetSprayPictures({&picture, 1});
+  auto spray = std::make_shared<RiderSpray>();
+  for (int i = 0; i < 8; ++i) spray->edges.push_back({.place = {5.0f + static_cast<float>(i / 2), i % 2 ? 0.5f : -0.5f, 1}, .uv = {static_cast<float>(i % 2), 0.4f * static_cast<float>(i / 2)}, .colour = {2, 2, 2, 1}});
+  spray->ribbons = {{.picture = 0, .first = 0, .count = 8, .blend = SpriteBlend::Add, .repeats = true}, {.picture = 0, .first = 0, .count = 8}, {.picture = 0, .first = 4, .count = 8}};
+  for (const bool whole : {false, true}) {
+    const CourseFigure glows{.figure = number, .bones = {{.offset = {3, 0, 1}}}, .spray = spray, .glow = {.whole = whole, .underfoot = true, .light = {2, 2, 2}}};
+    renderer.SetFigures({&glows, 1});
+    frame();
+  }
   course.materials.clear();
   CHECK(!renderer.SetCourse(course));
   frame();
@@ -1584,6 +1596,35 @@ SSX_TEST(Ssx3RidersThrowUpSnow) {
   CHECK(puffs > 100 && ribbons > 10);
   CHECK(known);
   CHECK(near);
+}
+
+SSX_TEST(Ssx3BoostsTrailLight) {
+  const Ground ground(Slope(40, 11, 0.3f));
+  const auto style = online::ssx3::MakeOnlineStyle();
+  const auto light = [](const RiderState& s) {
+    size_t ribbons = 0;
+    if (s.spray) {
+      for (const RiderSpray::Ribbon& r : s.spray->ribbons) {
+        if (r.blend != SpriteBlend::Add) continue;
+        ++ribbons;
+        for (u32 i = r.first; i < r.first + r.count; ++i) CHECK(Length(s.spray->edges[i].place - s.board.offset) < 60.0f);
+      }
+    }
+    return ribbons;
+  };
+  // From both hands and off the board while boosting on the snow, with what a jump with a spin earned; two in the air.
+  auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
+  size_t cruising = 0, flying = 0, boosting = 0;
+  for (int i = 0; i < 520; ++i) {
+    rider->Step(Hold{.jump = i >= 60 && i < 130, .boost = i > 300, .trickX = i < 160 ? 1.0f : 0.0f});
+    const size_t n = light(rider->State());
+    if (i >= 45 && i < 60) cruising = std::max(cruising, n);  // it lands from its start at about 33, and what trailed in the air is soon gone
+    if (rider->State().inAir) flying = std::max(flying, n);
+    if (i > 300) boosting = std::max(boosting, n);
+  }
+  CHECK_EQ(cruising, 0u);
+  CHECK_EQ(flying, 2u);
+  CHECK_EQ(boosting, 3u);
 }
 
 SSX_TEST(Ssx3RidersFeelTheWind) {

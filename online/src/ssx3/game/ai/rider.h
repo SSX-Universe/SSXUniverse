@@ -619,7 +619,7 @@ public:
     bool isBlocking() const;
     bool isPunching() const;
     void doElsewhereCollision(cRider* opponent, float impulse, const t4Vector& direction, bool isPunch);
-    bool Elsewhere = false, ElsewhereBlocks = false, ElsewherePunches = false;
+    bool Elsewhere = false, ElsewhereBlocks = false, ElsewherePunches = false, ElsewherePunchesRight = false;
     void doObjectCollision(tInstanceRecord* instance, const tCollideInfo& collide, const tIntersectInfo& info,
                            float unknown);
     bool checkRailBodyCollisions();

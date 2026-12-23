@@ -68,7 +68,8 @@ struct Together {
 }  // namespace
 
 SSX_TEST(RidersSurviveTheWire) {
-  const RiderState sent = SomeRider(-1441.25f, 2.0f);
+  RiderState sent = SomeRider(-1441.25f, 2.0f);
+  sent.doing = 0x2A5F1234;
   std::vector<u8> bytes;
   WriteRider(sent, bytes);
   CHECK(bytes.size() < 450);
@@ -76,7 +77,7 @@ SSX_TEST(RidersSurviveTheWire) {
   CHECK(ReadRider(bytes, got));
   CHECK(got.bones.size() == sent.bones.size() && got.shapes.size() == 3 && got.onRail && !got.inAir && got.pressing.on);
   CHECK(Close(got.board, sent.board) && Close(got.velocity, sent.velocity, 0.02f) && Close(got.pressing.left, sent.pressing.left, 2e-3f));
-  CHECK(std::abs(got.shapes[1] - 0.5f) < 0.01f);
+  CHECK(std::abs(got.shapes[1] - 0.5f) < 0.01f && got.doing == sent.doing);
   bool same = true;
   for (size_t i = 0; i < sent.bones.size(); ++i) same = same && Close(got.bones[i], sent.bones[i]);
   CHECK(same);

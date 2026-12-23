@@ -252,6 +252,12 @@ add_library(ssx_online_ssx3_game STATIC
   visualfx/boardsparkfx.cpp
   visualfx/boltonfx.cpp
   visualfx/boardtrailfx.cpp
+  visualfx/speedboostfx.cpp
+  visualfx/trickboostfx.cpp
+  visualfx/airstreamer.cpp
+  visualfx/angerfx.cpp
+  visualfx/punchfx.cpp
+  render/playerlights.cpp
   visualfx/crowdrender2d.cpp
   visualfx/boardwakefx.cpp
   visualfx/dynamicsprayfx.cpp

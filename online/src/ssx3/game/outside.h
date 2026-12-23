@@ -325,25 +325,17 @@ public:
     virtual cRider* GetAttachedRider() = 0;
 };
 
-// The effects riders leave are drawn by the online engine.
+// The two effects of riders that aren't here: the beam over the other player of a split screen, in place of which SSX
+// Online shows names, and the input of the ultra uber cheat.
 template <int Kind> class cRiderFX {
 public:
     void reset() {}
     void update() {}
     void render() {}
-    void addLanding(const t4Vector&, const t4Vector&, int, float, int) {}
 };
-struct cSpeedBoostFX : cRiderFX<3> {};
-struct cTrickBoostFX : cRiderFX<4> {};
-struct cAirStreamerFX : cRiderFX<5> {};
-struct cAngerFX : cRiderFX<6> {};
 struct cPlayerIndicatorFX : cRiderFX<7> {};
-struct cPunchFX : cRiderFX<9> {};
 struct cCheatFX : cRiderFX<10> {
     void setCheatInput(int) {}
-};
-struct cPlayerLights {
-    void Clear() {}
 };
 struct cCamTriggerMan {
     void checkCollisions(cRider& rider); // of the race's own (camera/trigger)
@@ -771,10 +763,26 @@ struct tRiderEffects {
     };
     struct tRibbon {
         int Texture, First, Count; // in Edges
+        bool Adds = false;  // light on top
+        bool Wraps = false; // the texture goes on past its ends, both ways
     };
     std::vector<tPuff> Puffs;
     std::vector<tEdge> Edges;
     std::vector<tRibbon> Ribbons;
+};
+
+// How the glow over an angry computer rider pulses, by its three counters (visualfx/angerfx.cpp): from the player's install.
+struct tAngerPulses {
+    float AA[41], BA[41], AB[31], BB[31], AC[24], BC[24];
+    tAngerPulses()
+    {
+        for (float& v : AA) v = 1.0f;
+        for (float& v : BA) v = 1.0f;
+        for (float& v : AB) v = 1.0f;
+        for (float& v : BB) v = 1.0f;
+        for (float& v : AC) v = 1.0f;
+        for (float& v : BC) v = 1.0f;
+    }
 };
 
 // Somebody who stands in a menu (fe/ferider.cpp): what they wear that burns, smokes or sparks, and what comes of it.
@@ -809,6 +817,7 @@ public:
         float Speed, Rotation;
     } Wind[PORT_MAX_RIDERS]; // ONLINE: on a course that isn't the game's world (onlineUpdateWind)
     tRiderEffects Effects[PORT_MAX_RIDERS];
+    tAngerPulses AngerPulses;
     int Difficulty;
     float RenderDistance = 1.0f; // ONLINE: the port's port_render_distance(), from SSX Online's own settings
     int Current; // whose turn it is in the step

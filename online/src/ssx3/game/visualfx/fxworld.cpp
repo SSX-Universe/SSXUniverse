@@ -90,18 +90,28 @@ void drawDynamic(const cBaseClass_DynamicEmitter& emitter, const tByteColour* co
             const tByteColour &a = colours ? colours[index] : kWhite, &b = colours ? colours[older] : kWhite;
             const auto tint = [f](unsigned char x, unsigned char y) { return (static_cast<float>(x) + static_cast<float>(y - x) * f) / 255.0f; };
             const t4Vector spread = e.Cr0 * s.C0 + e.Cr1 * s.C1 + e.Ct * t;
-            tRiderEffects::tPuff puff;
-            puff.Texture = texture;
-            puff.P = at(t);
-            puff.Moved = puff.P - at(t - TICK_DT * e.Damp);
-            puff.Size = std::abs(e.Size0 + e.SizeR * s.Size + e.SizeFinalDelta * (t / life));
-            puff.Colour[0] = share((e.C0.x * tint(a.r, b.r) + spread.x) / 128.0f);
-            puff.Colour[1] = share((e.C0.y * tint(a.g, b.g) + spread.y) / 128.0f);
-            puff.Colour[2] = share((e.C0.z * tint(a.b, b.b) + spread.z) / 128.0f);
-            puff.Colour[3] = share((e.C0.w * tint(a.a, b.a) + spread.w) / 128.0f);
-            puff.Adds = emitter.BlendMode == 0; // gBlendTable's 7: light on top
-            if (puff.Colour[3] > 0.0f) {
-                to.Puffs.push_back(puff);
+            // 128 is 1. With the sub-emitters' colours that is the most there is; plain ones go up to 255, twice as bright as the picture.
+            const auto part = [&](float c) { return ps2_min(ps2_max(c, 0.0f), colours ? 128.0f : 255.0f) / 128.0f; };
+            // Its blur copies, each fainter by BlurAlpha.
+            float fade = 1.0f;
+            for (int c = 0; c < (e.NumBlur > 0 ? e.NumBlur : 1); c++, fade -= e.BlurAlpha) {
+                const float tb = t - e.BlurStep * static_cast<float>(c);
+                if (tb < 0.0f) {
+                    break;
+                }
+                tRiderEffects::tPuff puff;
+                puff.Texture = texture;
+                puff.P = at(tb);
+                puff.Moved = puff.P - at(tb - TICK_DT * e.Damp);
+                puff.Size = std::abs(e.Size0 + e.SizeR * s.Size + e.SizeFinalDelta * (t / life));
+                puff.Colour[0] = part(e.C0.x * tint(a.r, b.r) + spread.x);
+                puff.Colour[1] = part(e.C0.y * tint(a.g, b.g) + spread.y);
+                puff.Colour[2] = part(e.C0.z * tint(a.b, b.b) + spread.z);
+                puff.Colour[3] = share((e.C0.w * tint(a.a, b.a) + spread.w) * fade / 128.0f);
+                puff.Adds = emitter.BlendMode == 0; // gBlendTable's 7: light on top
+                if (puff.Colour[3] > 0.0f) {
+                    to.Puffs.push_back(puff);
+                }
             }
         }
     }
@@ -171,6 +181,36 @@ void drawFlash(const t4Vector& at, float size, tRiderEffects& to)
     for (float& c : puff.Colour) c = 1.0f;
     puff.Adds = true;
     to.Puffs.push_back(puff);
+}
+
+void drawSprite(int texture, const t4Vector& at, const t4Vector& moved, float size, float alpha, float bright, tRiderEffects& to)
+{
+    tRiderEffects::tPuff puff;
+    puff.Texture = texture;
+    puff.P = at;
+    puff.Moved = moved;
+    puff.Size = size;
+    puff.Colour[0] = puff.Colour[1] = puff.Colour[2] = share(bright);
+    puff.Colour[3] = share(alpha);
+    puff.Adds = true;
+    to.Puffs.push_back(puff);
+}
+
+void drawStrip(int texture, int count, const tBxVertex* verts, const t4Vector& first, const t4Vector& rest, bool wraps, bool adds, tRiderEffects& to)
+{
+    const auto edge = [&](const tBxVertex& v, const t4Vector& moved) {
+        // 128 is 1, and colours go up to 255: twice as bright as the texture.
+        const auto part = [](unsigned int c) { return static_cast<float>(c) / 128.0f; };
+        to.Edges.push_back({v.p, moved, v.u, v.v, {part(v.r), part(v.g), part(v.b), share(part(v.a))}});
+    };
+    const int start = static_cast<int>(to.Edges.size()), single = count % 2;
+    if (single) {
+        edge(verts[0], first);
+    }
+    for (int i = 0; i < count; i++) {
+        edge(verts[i], i < 2 + single ? first : rest);
+    }
+    to.Ribbons.push_back({texture, start, count + single, adds, wraps});
 }
 
 void drawBoardWake(const cBoardWakeFX& wake, int lines, float taperStart, float taperStep, tRiderEffects& to)

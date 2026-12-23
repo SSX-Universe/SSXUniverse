@@ -92,7 +92,9 @@ public:
     ShowNoise(show->noise);
     state_.points = static_cast<u32>(std::max(r.RiderMetrix->getTotals().TotalPoints, 0));
 
-    state_.doing = Doing{r.getMotionState(), r.getControlState(), r.isBlocking(), r.isPunching(), r.isPastFinishLine(), r.Lean.Value}.Pack();
+    const game::cPunchFX& punch = *r.RiderHandler;
+    state_.doing = Doing{r.getMotionState(), r.getControlState(), r.isBlocking(), r.isPunching(), r.isPastFinishLine(), r.Lean.Value, r.BoostWarp, r.SpeedBoostSec > 0.0f, r.TrickBoostSec > 0.0f,
+                         r.UberState, punch.mActive ? r.PunchStrength : 0.0f, punch.mRightHand}.Pack();
 
     state_.details = show;
     if (!stage_.Filmed(index_)) return;
@@ -110,8 +112,17 @@ public:
                      .fieldOfView = 2.0f * std::atan(std::tan(camera.getFOV()) * 0.75f)};
   }
 
-  // What they throw up, with the pictures as LoadPictures has them.
+  // What they throw up, with the pictures as LoadPictures has them, and how they glow (cRider::renderBody and
+  // SetRiderLights).
   void ShowSpray() {
+    const game::cPlayer& r = R();
+    const game::cPlayerLights& lights = *r.RiderHandler;
+    const bool ultra = r.UberState >= game::eUS_UltraUber;
+    state_.glow = {.whole = lights.mPlayerIsAdditive || ultra, .underfoot = lights.mBoardIsAdditive || ultra};
+    if (lights.mNumDirectionalLights > 0) {  // there is only ever the trick boost's
+      const auto& c = lights.mDirectionalLightColours[0];
+      state_.glow.from = Three(lights.mDirectionalLightDirections[0]), state_.glow.light = {c.R, c.G, c.B};
+    }
     const game::tRiderEffects& from = stage_.Effects(index_);
     if (from.Puffs.empty() && from.Edges.empty()) {
       state_.spray = nullptr;
@@ -125,7 +136,7 @@ public:
     }
     spray->edges.reserve(from.Edges.size());
     for (const auto& e : from.Edges) spray->edges.push_back({Three(e.P) * kMetres, Three(e.Moved) * kMetres, {e.U, e.V}, colour(e.Colour)});
-    for (const auto& r : from.Ribbons) spray->ribbons.push_back({r.Texture, static_cast<u32>(r.First), static_cast<u32>(r.Count)});
+    for (const auto& b : from.Ribbons) spray->ribbons.push_back({b.Texture, static_cast<u32>(b.First), static_cast<u32>(b.Count), b.Adds ? online::SpriteBlend::Add : online::SpriteBlend::Alpha, b.Wraps});
     state_.spray = std::move(spray);
   }
 

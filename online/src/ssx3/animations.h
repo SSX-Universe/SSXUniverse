@@ -14,6 +14,10 @@
 
 namespace ssx::online::ssx3 {
 
+namespace game {
+struct tAngerPulses;  // outside.h
+}
+
 // The game's animation code keeps what it works with in globals. Whoever makes riders, or steps them outside a race, has
 // this meanwhile: outfits load on a thread of their own while a rider stands there in the last one. In a race nothing is
 // loaded.
@@ -73,6 +77,7 @@ public:
   const char* GameId() const override { return "ssx3"; }
   const Skeleton& Bones() const { return skeleton_; }
   const Build& Who() const { return build_; }
+  const game::tAngerPulses& AngerPulses() const;
   size_t Clips() const;  // how many of the game's animations there are
   // Has the game's code play these from now on. Whoever calls into it does this first.
   void Use() const;

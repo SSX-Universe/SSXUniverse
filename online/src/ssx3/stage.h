@@ -43,11 +43,24 @@ struct Doing {
   int motion = 0, control = 0;
   bool blocks = false, punches = false, finished = false;
   float lean = 0.0f;  // -1 to 1
-  u16 Pack() const {
+  // What glows and trails behind them goes by these.
+  float boost = 0.0f;  // 0 to 1
+  bool speedBoost = false, trickBoost = false;  // from what they picked up
+  int uber = 0;        // eUberState
+  float punch = 0.0f;  // how far a punch is wound up, 0 to 1
+  bool punchesRight = false;
+  u32 Pack() const {
     const int leans = lean > -1.0f && lean < 1.0f ? static_cast<int>(lean * 7.0f + 7.5f) : lean >= 1.0f ? 14 : 0;
-    return static_cast<u16>((motion & 15) | (control & 31) << 4 | (blocks ? 512 : 0) | (punches ? 1024 : 0) | (finished ? 2048 : 0) | leans << 12);
+    // Rounded up, so that a little is never none.
+    const auto part = [](float v, float most) { return static_cast<u32>(std::ceil(std::clamp(v, 0.0f, 1.0f) * most)); };
+    return static_cast<u32>((motion & 15) | (control & 31) << 4 | (blocks ? 512 : 0) | (punches ? 1024 : 0) | (finished ? 2048 : 0) | leans << 12) |
+           part(boost, 15.0f) << 16 | (speedBoost ? 1u << 20 : 0) | (trickBoost ? 1u << 21 : 0) | static_cast<u32>(uber & 15) << 22 | part(punch, 7.0f) << 26 | (punchesRight ? 1u << 29 : 0);
   }
-  static Doing Unpack(u16 from) { return {from & 15, from >> 4 & 31, (from & 512) != 0, (from & 1024) != 0, (from & 2048) != 0, static_cast<float>(from >> 12) / 7.0f - 1.0f}; }
+  static Doing Unpack(u32 from) {
+    const auto on = [from](int bit) { return (from >> bit & 1) != 0; };
+    return {static_cast<int>(from & 15), static_cast<int>(from >> 4 & 31), on(9), on(10), on(11), static_cast<float>(from >> 12 & 15) / 7.0f - 1.0f,
+            static_cast<float>(from >> 16 & 15) / 15.0f, on(20), on(21), static_cast<int>(from >> 22 & 15), static_cast<float>(from >> 26 & 7) / 7.0f, on(29)};
+  }
 };
 
 // What can be chosen about an event.

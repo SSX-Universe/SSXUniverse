@@ -52,6 +52,12 @@ struct Pressing {
   float aside = 0.3f;  // m: how far beyond the edges the snow is pushed
 };
 
+// How a rider lights up.
+struct RiderGlow {
+  bool whole = false, underfoot = false;  // all of them, or what they stand on, is light on top of what is behind it
+  Vec3 from{0, 0, 1}, light;              // and more light on them, from one way (unit length)
+};
+
 // How a rider is right now: what it takes to draw them, and the few things true in any game.
 struct RiderState {
   std::vector<float> shapes;     // how much of each of their figure's shapes
@@ -64,8 +70,9 @@ struct RiderState {
   float inside = 0.0f;   // how far they are in a tunnel or the like, 0 to 1, where neither sky nor snow gets in
   Pressing pressing;
   u32 points = 0;       // for tricks, which every SSX game gives
-  u16 doing = 0;         // in their own game's numbers, what others who ride by the same game have to know: whether they duck, say
+  u32 doing = 0;         // in their own game's numbers, what others who ride by the same game have to know: whether they duck, say
   std::shared_ptr<const RiderSpray> spray;  // what they throw up; null for nothing
+  RiderGlow glow;
   float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course
   std::shared_ptr<const RideDetails> details;  // may be null
   CameraView camera;

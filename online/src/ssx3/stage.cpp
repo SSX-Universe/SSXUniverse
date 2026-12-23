@@ -566,6 +566,7 @@ void Stage::Add(const StageRider& setup, bool filmed) {
   me.size = build.size;
   app_->Build[index] = {.CharacterID = build.who, .Scale = build.size, .IsGoofy = build.goofy, .Weight = build.weight,
                         .Stats = {}};
+  app_->AngerPulses = moves.AngerPulses();
   for (const Build::Effect& e : build.effects) app_->Build[index].Bolts.push_back({e.kind, {e.places[0], e.places[1]}});
   // As cComputer::setAttributeLevels, unless something else was chosen for the players.
   const game::eBEPeakID peak = game::cBENewRaceInterface().getLocationPeak();
@@ -1006,6 +1007,14 @@ void Stage::Place(size_t rider, const online::RiderState* state) {
   r.Lean.Value = doing.lean;
   r.SlipDir = r.Transform.getYAxis();
   r.DigDir = r.GroundNormal % r.SlipDir;
+  r.BoostWarp = doing.boost;
+  r.SpeedBoostSec = doing.speedBoost ? 1.0f : 0.0f, r.TrickBoostSec = doing.trickBoost ? 1.0f : 0.0f;
+  r.UberState = static_cast<game::eUberState>(std::min(doing.uber, static_cast<int>(game::eUS_UltraUber)));
+  r.PunchStrength = doing.punch, r.ElsewherePunchesRight = doing.punchesRight;
+  if (constexpr float kFurthest = 1000.0f; ~(r.Orientation.P - before) > kFurthest) {  // put back: what trails behind them stays there
+    game::cRiderHandler& h = *r.RiderHandler;
+    h.cSpeedBoostFX::reset(), h.cTrickBoostFX::reset(), h.cAirStreamerFX::reset();
+  }
   r.IsRidingFakie = r.Velocity * model.SkelMatrices[r.BoardChildSkelIndex].getXAxis() < 0.0f;
 }
 

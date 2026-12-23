@@ -360,10 +360,9 @@ i32 CourseRenderer::AddFigure(const Figure& figure) {
     textures_.push_back({MakeTexture(image, true, "rider texture"), MipLevels(image) > 1});
     textureHandles_.push_back(textures_.back().handle);
   }
-  Looks looks{figure, {}};
+  Looks looks{figure, {}, {}};
   looks.figure.textures = {};
   for (const FigurePart& part : figure.parts) {
-    looks.materials.push_back(static_cast<u32>(materials_.size()));
     CourseMaterial material{.texture = part.texture >= 0 ? firstTexture + part.texture : -1};
     if (part.shine >= 0 && part.shineBy > 0.0f) {
       material.reflects = CourseReflection::Around;
@@ -371,6 +370,11 @@ i32 CourseRenderer::AddFigure(const Figure& figure) {
       material.reflectsByAlpha = part.shinesByAlpha;
       material.reflectsBy = std::min(part.shineBy, 1.0f);
     }
+    CourseMaterial glowing = material;
+    glowing.blend = CourseBlend::Add;
+    looks.glowing.push_back(static_cast<u32>(materials_.size()));
+    materials_.push_back(glowing);
+    looks.materials.push_back(static_cast<u32>(materials_.size()));
     // See-through hair and the like: first what is nearly solid, which hides what is behind it, then the rest over that.
     if (part.seeThrough) {
       material.blend = CourseBlend::Cutout;
@@ -564,6 +568,7 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
     for (const Shine& s : strongest) {
       if (s.strength > 0.0f) light.Add(s.from, s.colour);
     }
+    if (Length(figure.glow.light) > 0.0f) light.Add(figure.glow.from, figure.glow.light);
 
     const u32 firstVertex = static_cast<u32>(clothShapes_.vertexData.size()), firstIndex = static_cast<u32>(clothShapes_.indexData.size());
     clothShapes_.vertexData.resize(firstVertex + looks.figure.vertices.size());
@@ -578,6 +583,11 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
     for (size_t p = 0; p < looks.figure.parts.size(); ++p) {
       const FigurePart& part = looks.figure.parts[p];
       if (figure.offGround || !part.underfoot) shadow.triangles.push_back({firstIndex + part.firstIndex, part.indexCount});
+      if (figure.glow.whole || (figure.glow.underfoot && part.underfoot)) {
+        // Light on top of what is behind it, so once the solid ones are there.
+        freshSeeThrough_.push_back({looks.glowing[p], firstIndex + part.firstIndex, part.indexCount, middle, -1, true});
+        continue;
+      }
       const Draws draw{looks.materials[p], firstIndex + part.firstIndex, part.indexCount, middle, -1, true};
       figureDraws_.push_back(draw);
       if (part.seeThrough) {

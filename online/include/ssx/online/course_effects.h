@@ -131,12 +131,14 @@ struct RiderSpray {
   };
   struct Edge {
     Vec3 place, moved;
-    Vec2 uv;  // u along the ribbon; the picture repeats
-    std::array<float, 4> colour{1, 1, 1, 1};
+    Vec2 uv;
+    std::array<float, 4> colour{1, 1, 1, 1};  // over 1 is brighter than the picture
   };
   struct Ribbon {
     i32 picture = -1;
     u32 first = 0, count = 0;  // in `edges`: one on each side in turn
+    SpriteBlend blend = SpriteBlend::Alpha;
+    bool repeats = false;      // the picture goes on past its ends, both ways; without it only along u
   };
   std::vector<Puff> puffs;
   std::vector<Edge> edges;

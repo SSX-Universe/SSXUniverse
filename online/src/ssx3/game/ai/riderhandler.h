@@ -30,6 +30,12 @@
 #include "visualfx/boardwakefx.h"
 #include "visualfx/dynamicsprayfx.h"
 #include "visualfx/boardtrailfx.h"
+#include "visualfx/speedboostfx.h"
+#include "visualfx/trickboostfx.h"
+#include "visualfx/airstreamer.h"
+#include "visualfx/angerfx.h"
+#include "visualfx/punchfx.h"
+#include "render/playerlights.h"
 
 namespace ssx::online::ssx3::game {
 

@@ -31,6 +31,7 @@ struct CourseFigure {
   Pressing pressing;
   Placement board;      // x its right side, y its front, z up off it
   std::shared_ptr<const RiderSpray> spray;  // null for nothing
+  RiderGlow glow;
   float sprayBack = 0.0f;                   // how much of its last step it is seen before, 0 to 1
 };
 
@@ -168,7 +169,7 @@ private:
   // What figures look like: each with the materials of its parts, two for a see-through one.
   struct Looks {
     Figure figure;
-    std::vector<u32> materials;
+    std::vector<u32> materials, glowing;  // of each part; glowing: as light on top (RiderGlow)
   };
   std::vector<Looks> looks_;
   CourseAreas<CourseRiderLight> riderLightAreas_;

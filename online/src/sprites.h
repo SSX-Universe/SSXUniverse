@@ -55,6 +55,7 @@ private:
     i32 texture;
     SpriteBlend blend;
     u32 firstIndex, indexCount;
+    bool repeats = false;  // the picture, past its ends
   };
   struct Sprite {
     i32 texture = -1;
@@ -83,7 +84,7 @@ private:
   rhi::Device& device_;
   rhi::ShaderHandle vertexShader_, fragmentShader_;
   rhi::PipelineHandle pipelines_[4];  // by SpriteBlend
-  rhi::SamplerHandle pictureSampler_, depthSampler_;
+  rhi::SamplerHandle pictureSampler_, repeatSampler_, depthSampler_;
   rhi::BufferHandle vertexBuffer_, indexBuffer_;
   size_t vertexSpace_ = 0, indexSpace_ = 0;  // sprites they hold
   std::vector<Vertex> vertices_;

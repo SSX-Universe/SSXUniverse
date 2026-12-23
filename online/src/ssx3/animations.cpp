@@ -105,6 +105,21 @@ bool MendClips(std::vector<u8>& data) {
 
 constexpr u32 kVariantsAt = 0x489D60;  // in SLUS-207.72's memory
 
+// ---- How the glow over an angry computer rider pulses (gAngerGlowAPulseA and the five after it, 0x488EA0 on)
+
+void ReadAngerPulses(std::span<const u8> program, game::tAngerPulses& out) {
+  const Bytes d(program);
+  const auto read = [&](u32 address, std::span<float> table) {
+    const size_t at = InProgram(d, address, table.size() * 4);
+    for (size_t i = 0; at != 0 && i < table.size(); ++i) {
+      const float v = d.F32(at + i * 4);
+      if (std::isfinite(v)) table[i] = std::clamp(v, 0.0f, 10.0f);
+    }
+  };
+  read(0x488EA0, out.AA), read(0x488F48, out.BA), read(0x488FF0, out.AB);
+  read(0x489070, out.BB), read(0x4890F0, out.AC), read(0x489150, out.BC);
+}
+
 bool ReadVariants(std::span<const u8> program, game::tAnimVariantList& out) {
   const size_t count = std::size(out.AIDs);
   for (size_t i = 0; i < count; ++i) out.AIDs[i] = static_cast<int>(std::min<size_t>(i, game::kAID_Num - 1));
@@ -218,6 +233,7 @@ struct RiderMoves::Library {
   std::unique_ptr<game::cAdfDataSource> source, stillSource;
   game::cGameAnimMap names;
   game::tAnimVariantList variants;
+  game::tAngerPulses anger;
   game::cAIAnimEventMap events;
   game::cAnimDataBase data;  // last, so that it goes first: it gives back what it unpacked of the sources
   size_t found = 0;
@@ -244,6 +260,7 @@ RiderMoves::RiderMoves(std::vector<u8> clips, std::span<const u8> program, Skele
     if (id.SourceID != kFile) id = game::tAnimID(kStill, 0);
     else ++l.found;
   }
+  ReadAngerPulses(program, l.anger);
   if (!ReadVariants(program, l.variants) && l.source) log::Warn("SSX 3: the game's program doesn't say which animations go together");
   game::cAIAnimEventMap::Variants = &l.variants;
   l.events.initMaps();
@@ -255,6 +272,8 @@ RiderMoves::~RiderMoves() {
   if (game::cRiderAnimBase::AIAnimEventMap == &library_->events) game::cRiderAnimBase::AIAnimEventMap = nullptr;
   library_.reset();
 }
+
+const game::tAngerPulses& RiderMoves::AngerPulses() const { return library_->anger; }
 
 size_t RiderMoves::Clips() const { return library_->found; }
 

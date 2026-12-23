@@ -34,7 +34,7 @@ float OwnHalf(u32 emitter, u64 particle, u32 which) {
 Sprites::~Sprites() {
   if (vertexBuffer_) device_.DestroyBuffer(vertexBuffer_);
   if (indexBuffer_) device_.DestroyBuffer(indexBuffer_);
-  for (const rhi::SamplerHandle s : {pictureSampler_, depthSampler_}) {
+  for (const rhi::SamplerHandle s : {pictureSampler_, repeatSampler_, depthSampler_}) {
     if (s) device_.DestroySampler(s);
   }
   for (const rhi::PipelineHandle p : pipelines_) {
@@ -72,8 +72,10 @@ bool Sprites::Init(rhi::Format colourFormat) {
     if (!pipelines_[i]) return false;
   }
   pictureSampler_ = device_.CreateSampler({.mipmapMode = rhi::MipmapMode::Linear, .debugName = "course sprite sampler"});
+  repeatSampler_ = device_.CreateSampler({.mipmapMode = rhi::MipmapMode::Linear, .addressModeU = rhi::AddressMode::Repeat,
+                                          .addressModeV = rhi::AddressMode::Repeat, .debugName = "course ribbon sampler"});
   depthSampler_ = device_.CreateSampler({.minFilter = rhi::Filter::Nearest, .magFilter = rhi::Filter::Nearest, .debugName = "course depth sampler"});
-  return pictureSampler_.IsValid() && depthSampler_.IsValid();
+  return pictureSampler_.IsValid() && repeatSampler_.IsValid() && depthSampler_.IsValid();
 }
 
 void Sprites::SetCourse(const Course& course) {
@@ -188,9 +190,11 @@ void Sprites::AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u3
     for (u32 i = r.first; i + 3 < r.first + r.count; i += 2) {
       const RiderSpray::Edge* e = &spray.edges[i];
       if (e[0].colour[3] + e[1].colour[3] + e[2].colour[3] + e[3].colour[3] <= 0.0f) continue;
-      if (batches_.empty() || batches_.back().texture != at || batches_.back().blend != SpriteBlend::Alpha) batches_.push_back({at, SpriteBlend::Alpha, static_cast<u32>(vertices_.size() / 4 * 6), 0});
+      if (batches_.empty() || batches_.back().texture != at || batches_.back().blend != r.blend || batches_.back().repeats != r.repeats) {
+        batches_.push_back({at, r.blend, static_cast<u32>(vertices_.size() / 4 * 6), 0, r.repeats});
+      }
       batches_.back().indexCount += 6;
-      const float whole = std::floor(std::min(e[0].uv.x, e[2].uv.x));  // the picture repeats, which the sampler doesn't
+      const float whole = r.repeats ? 0.0f : std::floor(std::min(e[0].uv.x, e[2].uv.x));  // the picture repeats, which the sampler doesn't
       for (int corner = 0; corner < 4; ++corner) {
         Vertex v{};
         v.position = e[corner].place - e[corner].moved * back;
@@ -413,7 +417,7 @@ void Sprites::Draw(rhi::CommandList& cl, const float (&clipRows)[4][4], float ne
       cl.SetVertexSamplers(0, &behind, 1);
       cl.PushVertexUniforms(0, &u, sizeof(u));
     }
-    const rhi::TextureSamplerBinding pictures[2] = {{textures[static_cast<size_t>(b.texture)], pictureSampler_}, behind};
+    const rhi::TextureSamplerBinding pictures[2] = {{textures[static_cast<size_t>(b.texture)], b.repeats ? repeatSampler_ : pictureSampler_}, behind};
     cl.SetFragmentSamplers(0, pictures, 2);
     cl.DrawIndexed(b.indexCount, b.firstIndex, 0);
   }

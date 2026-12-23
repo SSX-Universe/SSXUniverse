@@ -536,6 +536,7 @@ void OnlineView::ShowRiders() {
   const auto throws = [&](online::CourseFigure figure, size_t rider) {
     figure.spray = riders_->State(rider).spray;
     figure.sprayBack = back;
+    figure.glow = riders_->State(rider).glow;
     return figure;
   };
   std::vector<online::CourseFigure> figures{throws(looks(figures_, shown_), 0)};
