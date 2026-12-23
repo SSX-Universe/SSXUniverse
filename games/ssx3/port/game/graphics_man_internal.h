@@ -16,6 +16,8 @@ namespace gfx {
 Vertex* queue_draw(cPS2GraphicsMan* gm, Primitive primitive, bool textured, int count);
 // Several triangle strips as one draw: lengths holds how many of the count vertices each takes, one after another.
 Vertex* queue_strips(cPS2GraphicsMan* gm, bool textured, int count, const int* lengths, int strips);
+// A mesh moved by bones, with the same state (add_skin).
+void queue_skin(cPS2GraphicsMan* gm, bool textured, const SsxGfxSkin& skin);
 
 // A world point through the clip matrix (CurrentNetMatrix) and the VU1 programs' screen scale and offset, as clip space
 // for the current target.

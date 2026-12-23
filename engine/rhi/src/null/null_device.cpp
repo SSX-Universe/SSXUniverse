@@ -12,6 +12,7 @@ namespace {
 
 struct NullBuffer {
   u64 size = 0;
+  BufferUsage usage = BufferUsage::None;
 };
 struct NullTexture {
   u32 width = 0;
@@ -47,6 +48,7 @@ public:
   }
   void SetVertexSamplers(u32, const TextureSamplerBinding*, u32) override {}
   void SetFragmentSamplers(u32, const TextureSamplerBinding*, u32) override {}
+  void SetVertexStorageBuffers(u32, const BufferHandle* buffers, u32 count) override;
   void PushVertexUniforms(u32, const void*, u32) override {}
   void PushFragmentUniforms(u32, const void*, u32) override {}
   void SetVertexBuffer(BufferHandle, u64) override {}
@@ -73,7 +75,7 @@ public:
   const char* GetAdapterName() const override { return "Null device"; }
   ShaderFormat GetShaderFormat() const override { return ShaderFormat::None; }
 
-  BufferHandle CreateBuffer(const BufferDesc& desc) override { return buffers_.Create(NullBuffer{desc.size}); }
+  BufferHandle CreateBuffer(const BufferDesc& desc) override { return buffers_.Create(NullBuffer{desc.size, desc.usage}); }
   void DestroyBuffer(BufferHandle h) override { buffers_.Destroy(h); }
 
   TextureHandle CreateTexture(const TextureDesc& desc) override {
@@ -150,6 +152,14 @@ void NullCommandList::BeginRendering(const RenderPassDesc& pass) {
     }
   }
   inPass_ = true;
+}
+
+void NullCommandList::SetVertexStorageBuffers(u32, const BufferHandle* buffers, u32 count) {
+  SSX_ASSERT_MSG(inPass_, "SetVertexStorageBuffers outside a render pass");
+  for (u32 i = 0; i < count; ++i) {
+    const NullBuffer* b = device_.Buffer(buffers[i]);
+    SSX_ASSERT_MSG(b != nullptr && HasFlag(b->usage, BufferUsage::Storage), "not a Storage buffer");
+  }
 }
 
 void NullCommandList::UploadBuffer(BufferHandle buffer, u64 offset, const void*, size_t size) {

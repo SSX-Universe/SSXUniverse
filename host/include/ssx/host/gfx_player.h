@@ -18,7 +18,7 @@ public:
   GfxPlayer(const GfxPlayer&) = delete;
   GfxPlayer& operator=(const GfxPlayer&) = delete;
 
-  // Creates the shaders (game_draw, game_post, game_fog).
+  // Creates the shaders (host/shaders).
   bool Init();
 
   // The frame is drawn this many times its own size (1..8).
@@ -26,6 +26,9 @@ public:
 
   // Plays a frame: its texture commands, its uploads and its passes. Outside a render pass.
   void Play(rhi::CommandList& cl, const SsxGfxFrame& frame);
+
+  // Lets go of the meshes: the module that made them has ended, and the next has its own.
+  void ForgetMeshes();
 
   // Whether a picture has been made yet, and its aspect (width / height as the game shows it).
   bool HasPicture() const;

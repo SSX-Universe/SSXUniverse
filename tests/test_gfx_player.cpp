@@ -208,6 +208,120 @@ SSX_TEST(GfxPlayerIgnoresBadReferences) {
   CHECK(f.player->HasPicture());
 }
 
+// Meshes made, drawn with bones, light, a reflection and morphs, in the frame and in a texture, and taken away.
+SSX_TEST(GfxPlayerDrawsSkins) {
+  Fixture f;
+  CHECK(f.player->Init());
+  TestFrame t;
+  const std::vector<SsxGfxMeshVertex> corners(3);
+  const std::vector<u32> triangle = {0, 1, 2};
+  const std::vector<float> moves(3 * 2 * 4);
+  SsxGfxMeshCommand made{};
+  made.id = 3;
+  made.vertex_count = 3;
+  made.vertices = corners.data();
+  made.index_count = 3;
+  made.indices = triangle.data();
+  made.morph_count = 2;
+  made.morphs = moves.data();
+  const std::vector<float> rows(4 * (7 + 10 + 2 + 1));
+  SsxGfxSkin skin{};
+  skin.mesh = 3;
+  skin.bone_count = 1;
+  skin.light = 7;
+  skin.sphere = 17;
+  skin.morphs = 19;
+  SsxGfxSkin plain = skin;
+  plain.light = plain.sphere = plain.morphs = SSX_GFX_NO_ROWS;
+  // Rows and meshes that aren't there: left out.
+  SsxGfxSkin badBones = skin, badLight = skin, badMesh = skin, badMorphs = skin;
+  badBones.bone_count = 1000000000;
+  badLight.light = 15;
+  badMesh.mesh = 77;
+  badMorphs.morphs = 5000;
+  const std::vector<SsxGfxSkin> skins = {skin, plain, badBones, badLight, badMesh, badMorphs};
+  SsxGfxDraw d = Draw(0, 0, 1);
+  d.skin_count = static_cast<u32>(skins.size());
+  t.draws.push_back(d);
+  t.draws.push_back(Draw(0, 3, 1));  // and the frame's own vertices again after them
+  SsxGfxDraw past = d;
+  past.first_skin = 5;
+  t.draws.push_back(past);
+  SsxGfxPass p{};
+  p.kind = SSX_GFX_PASS_DRAWS;
+  p.first = static_cast<u32>(t.draws.size()) - 3;
+  p.count = 3;
+  for (const i32 target : {2, -1}) {
+    p.target = target;
+    t.passes.push_back(p);
+  }
+  t.frame.meshes = &made;
+  t.frame.mesh_count = 1;
+  t.frame.rows = rows.data();
+  t.frame.row_count = static_cast<u32>(rows.size() / 4);
+  t.frame.skins = skins.data();
+  t.frame.skin_count = static_cast<u32>(skins.size());
+  t.frame.draws = t.draws.data();
+  t.frame.draw_count = static_cast<u32>(t.draws.size());
+  t.frame.passes = t.passes.data();
+  t.frame.pass_count = static_cast<u32>(t.passes.size());
+  PlayAndShow(f, t.frame);
+  CHECK(f.player->HasPicture());
+
+  // The mesh stays without being sent again, until it is taken away.
+  t.frame.mesh_count = 0;
+  PlayAndShow(f, t.frame);
+  SsxGfxMeshCommand gone{};
+  gone.id = 3;
+  t.frame.meshes = &gone;
+  t.frame.mesh_count = 1;
+  PlayAndShow(f, t.frame);
+  f.player->ForgetMeshes();
+  t.frame.mesh_count = 0;
+  PlayAndShow(f, t.frame);
+}
+
+// Many meshes come and go: their buffers grow, are packed and shrink, and an upload never leaves them.
+SSX_TEST(GfxPlayerMeshesGrowAndShrink) {
+  Fixture f;
+  CHECK(f.player->Init());
+  TestFrame t;
+  const std::vector<SsxGfxMeshVertex> corners(300);
+  std::vector<u32> indices(900);
+  for (u32 i = 0; i < 900; ++i) indices[i] = i % 300;
+  const std::vector<float> moves(300 * 4);
+  for (int round = 0; round < 6; ++round) {
+    std::vector<SsxGfxMeshCommand> commands;
+    for (i32 id = 0; id < 200; ++id) {
+      SsxGfxMeshCommand c{};
+      c.id = id;
+      const bool there = round < 4 ? (id + round) % 3 != 0 : id < 2;
+      if (there) {
+        c.vertex_count = 300;
+        c.vertices = corners.data();
+        c.index_count = 900;
+        c.indices = indices.data();
+        c.morph_count = id % 2 ? 1 : 0;
+        c.morphs = moves.data();
+      }
+      commands.push_back(c);
+    }
+    t.frame.meshes = commands.data();
+    t.frame.mesh_count = static_cast<u32>(commands.size());
+    PlayAndShow(f, t.frame);
+  }
+  // An index past the mesh's vertices: not made.
+  SsxGfxMeshCommand bad{};
+  bad.vertex_count = 2;
+  bad.vertices = corners.data();
+  bad.index_count = 3;
+  bad.indices = indices.data();
+  t.frame.meshes = &bad;
+  t.frame.mesh_count = 1;
+  PlayAndShow(f, t.frame);
+  CHECK(f.player->HasPicture());
+}
+
 SSX_TEST(GfxPlayerResizesWithTheFrame) {
   Fixture f;
   CHECK(f.player->Init());

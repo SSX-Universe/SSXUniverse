@@ -15,7 +15,8 @@ struct EmbeddedShader {
 };
 
 // Makes the shader from the bytecode this device takes. False, with the reason logged, if it can't.
-bool CreateEmbeddedShader(Device& device, const EmbeddedShader& shader, u32 numSamplers, u32 numUniformBuffers, ShaderHandle& out);
+bool CreateEmbeddedShader(Device& device, const EmbeddedShader& shader, u32 numSamplers, u32 numUniformBuffers, ShaderHandle& out,
+                          u32 numStorageBuffers = 0);
 
 }  // namespace ssx::rhi
 

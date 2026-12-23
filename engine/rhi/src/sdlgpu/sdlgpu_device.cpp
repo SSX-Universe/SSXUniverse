@@ -138,6 +138,7 @@ public:
   void SetBlendConstant(float r, float g, float b, float a) override;
   void SetVertexSamplers(u32 firstSlot, const TextureSamplerBinding* bindings, u32 count) override;
   void SetFragmentSamplers(u32 firstSlot, const TextureSamplerBinding* bindings, u32 count) override;
+  void SetVertexStorageBuffers(u32 firstSlot, const BufferHandle* buffers, u32 count) override;
   void PushVertexUniforms(u32 slot, const void* data, u32 size) override;
   void PushFragmentUniforms(u32 slot, const void* data, u32 size) override;
   void SetVertexBuffer(BufferHandle buffer, u64 offset) override;
@@ -368,6 +369,7 @@ BufferHandle SdlGpuDevice::CreateBuffer(const BufferDesc& desc) {
   SDL_GPUBufferCreateInfo ci{};
   if (HasFlag(desc.usage, BufferUsage::Vertex)) ci.usage |= SDL_GPU_BUFFERUSAGE_VERTEX;
   if (HasFlag(desc.usage, BufferUsage::Index)) ci.usage |= SDL_GPU_BUFFERUSAGE_INDEX;
+  if (HasFlag(desc.usage, BufferUsage::Storage)) ci.usage |= SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
   ci.size = static_cast<Uint32>(desc.size);
   BufferRes r;
   r.buffer = SDL_CreateGPUBuffer(device_, &ci);
@@ -512,6 +514,7 @@ ShaderHandle SdlGpuDevice::CreateShader(const ShaderDesc& desc) {
   ci.stage = desc.stage == ShaderStage::Vertex ? SDL_GPU_SHADERSTAGE_VERTEX : SDL_GPU_SHADERSTAGE_FRAGMENT;
   ci.num_samplers = desc.numSamplers;
   ci.num_uniform_buffers = desc.numUniformBuffers;
+  ci.num_storage_buffers = desc.numStorageBuffers;
   ShaderRes r{SDL_CreateGPUShader(device_, &ci)};
   if (!r.shader) {
     log::Error("Shader '{}' failed to load: {}", desc.debugName ? desc.debugName : "", SDL_GetError());
@@ -847,6 +850,15 @@ void SdlGpuCommandList::SetVertexSamplers(u32 firstSlot, const TextureSamplerBin
 void SdlGpuCommandList::SetFragmentSamplers(u32 firstSlot, const TextureSamplerBinding* bindings, u32 count) {
   const auto b = Translate(bindings, count);
   SDL_BindGPUFragmentSamplers(pass_, firstSlot, b.data(), count);
+}
+
+void SdlGpuCommandList::SetVertexStorageBuffers(u32 firstSlot, const BufferHandle* buffers, u32 count) {
+  SSX_ASSERT_MSG(pass_, "SetVertexStorageBuffers outside a render pass");
+  for (u32 i = 0; i < count; ++i) {
+    const BufferRes* b = device_.buffers_.Get(buffers[i]);
+    SSX_ASSERT(b != nullptr);
+    SDL_BindGPUVertexStorageBuffers(pass_, firstSlot + i, &b->buffer, 1);
+  }
 }
 
 void SdlGpuCommandList::PushVertexUniforms(u32 slot, const void* data, u32 size) {

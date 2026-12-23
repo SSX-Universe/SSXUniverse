@@ -145,6 +145,7 @@ GameSession::~GameSession() {
 bool GameSession::Start(const GameLaunch& launch) {
   Impl& s = *impl_;
   s.launch = launch;
+  s.player.ForgetMeshes();
   std::error_code ec;
   std::filesystem::create_directories(std::filesystem::path(reinterpret_cast<const char8_t*>(launch.saveDir.c_str())), ec);
 

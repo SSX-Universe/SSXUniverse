@@ -34,6 +34,9 @@ public:
   // Binds texture+sampler pairs to consecutive slots starting at `firstSlot`.
   virtual void SetVertexSamplers(u32 firstSlot, const TextureSamplerBinding* bindings, u32 count) = 0;
   virtual void SetFragmentSamplers(u32 firstSlot, const TextureSamplerBinding* bindings, u32 count) = 0;
+  // Binds BufferUsage::Storage buffers to consecutive slots of the vertex shader. SDL_GPU: vertex storage buffers;
+  // a CPU rasteriser: plain arrays its vertex function reads.
+  virtual void SetVertexStorageBuffers(u32 firstSlot, const BufferHandle* buffers, u32 count) = 0;
   // Sets uniform block `slot` for the following draws. `size` should be a multiple of 16.
   virtual void PushVertexUniforms(u32 slot, const void* data, u32 size) = 0;
   virtual void PushFragmentUniforms(u32 slot, const void* data, u32 size) = 0;

@@ -16,6 +16,7 @@
 #include <vector>
 
 SSX_DECLARE_SHADER(game_draw)
+SSX_DECLARE_SHADER(game_skin)
 SSX_DECLARE_SHADER(game_post)
 SSX_DECLARE_SHADER(game_fog)
 SSX_DECLARE_SHADER(game_visible)
@@ -70,7 +71,21 @@ struct VisibleUniforms {
 };
 static_assert(sizeof(VisibleUniforms) % 16 == 0);
 
-enum class Program : u8 { Draw, DrawVisible, Post, Fog };
+// Where a skin's rows are (SsxGfxSkin), and its mesh's morphs in their buffer.
+struct SkinUniforms {
+  u32 bones;
+  u32 boneCount;
+  u32 light;
+  u32 sphere;
+  u32 weights;
+  u32 morphs;
+  u32 morphCount;
+  u32 unused;
+  float colour[4];
+};
+static_assert(sizeof(SkinUniforms) % 16 == 0);
+
+enum class Program : u8 { Draw, DrawVisible, DrawSkin, Post, Fog };
 
 // Everything a pipeline depends on, packed for hashing.
 struct PipelineKey {
@@ -140,6 +155,152 @@ rhi::CompareOp ToRhiCompare(u8 c) {
 
 bool UsesConstant(u8 f) { return f == SSX_GFX_BLEND_CONSTANT || f == SSX_GFX_BLEND_ONE_MINUS_CONSTANT; }
 
+// A buffer whose contents stay from frame to frame, with a copy here: items are added at its end, what is no longer used
+// is squeezed out when it runs out of room (MeshStore::Pack), and only what changed is sent.
+template <class T>
+struct Kept {
+  rhi::BufferHandle buffer;
+  std::vector<T> data;        // up to its capacity
+  size_t end = 0;             // the first free item
+  size_t dirtyFrom = 0, dirtyTo = 0;
+
+  u32 Add(const T* from, size_t count) {
+    std::copy(from, from + count, data.begin() + static_cast<std::ptrdiff_t>(end));
+    dirtyFrom = dirtyFrom == dirtyTo ? end : std::min(dirtyFrom, end);
+    end += count;
+    dirtyTo = end;
+    return static_cast<u32>(end - count);
+  }
+
+  void Upload(rhi::CommandList& cl) {
+    if (dirtyFrom < dirtyTo) {
+      // From the start, the RHI takes it as the whole buffer's new contents.
+      const size_t to = dirtyFrom == 0 ? end : dirtyTo;
+      cl.UploadBuffer(buffer, dirtyFrom * sizeof(T), data.data() + dirtyFrom, (to - dirtyFrom) * sizeof(T));
+    }
+    dirtyFrom = dirtyTo = 0;
+  }
+};
+
+struct Mesh {
+  u32 vertexCount = 0;  // 0: there is none
+  u32 indexCount = 0;
+  u32 morphCount = 0;
+  u32 firstVertex = 0, firstIndex = 0, firstMorph = 0;
+};
+
+struct Row {
+  float v[4];
+};
+
+// The module's meshes, all in the same three buffers.
+class MeshStore {
+public:
+  explicit MeshStore(rhi::Device& device) : device_(device) {}
+  ~MeshStore() { Clear(); }
+
+  void Clear() {
+    for (rhi::BufferHandle b : {vertices.buffer, indices.buffer, morphs.buffer}) {
+      if (b) device_.DestroyBuffer(b);
+    }
+    vertices = {};
+    indices = {};
+    morphs = {};
+    meshes_.clear();
+    used_ = {};
+  }
+
+  void Apply(rhi::CommandList& cl, const SsxGfxFrame& frame) {
+    for (u32 i = 0; i < frame.mesh_count; ++i) Apply(frame.meshes[i]);
+    // Much less in use than there once was: the memory is given back.
+    if (vertices.data.size() > kSmallest * 4 && used_.vertices * 8 < vertices.data.size()) Pack({});
+    vertices.Upload(cl);
+    indices.Upload(cl);
+    morphs.Upload(cl);
+  }
+
+  const Mesh* Get(i32 id) const {
+    if (id < 0 || static_cast<size_t>(id) >= meshes_.size()) return nullptr;
+    const Mesh& m = meshes_[static_cast<size_t>(id)];
+    return m.vertexCount > 0 ? &m : nullptr;
+  }
+
+  Kept<SsxGfxMeshVertex> vertices;
+  Kept<u32> indices;
+  Kept<Row> morphs;
+
+private:
+  static constexpr size_t kSmallest = 4096;
+
+  struct Sizes {
+    size_t vertices = 0, indices = 0, morphs = 0;
+  };
+
+  void Apply(const SsxGfxMeshCommand& c) {
+    if (c.id < 0) return;
+    const size_t id = static_cast<size_t>(c.id);
+    if (id >= meshes_.size()) {
+      if (c.vertex_count == 0) return;
+      meshes_.resize(id + 1);
+    }
+    Mesh& m = meshes_[id];
+    used_.vertices -= m.vertexCount;
+    used_.indices -= m.indexCount;
+    used_.morphs -= static_cast<size_t>(m.vertexCount) * m.morphCount;
+    m = {};
+    if (c.vertex_count == 0 || c.index_count == 0) return;
+    for (u32 i = 0; i < c.index_count; ++i) {
+      if (c.indices[i] >= c.vertex_count) return;
+    }
+    const Sizes more{c.vertex_count, c.index_count, static_cast<size_t>(c.vertex_count) * c.morph_count};
+    if (vertices.end + more.vertices > vertices.data.size() || indices.end + more.indices > indices.data.size() ||
+        morphs.end + more.morphs > morphs.data.size() || !morphs.buffer) {
+      Pack(more);
+    }
+    m.vertexCount = c.vertex_count;
+    m.indexCount = c.index_count;
+    m.morphCount = c.morph_count;
+    m.firstVertex = vertices.Add(c.vertices, more.vertices);
+    m.firstIndex = indices.Add(c.indices, more.indices);
+    m.firstMorph = more.morphs ? morphs.Add(reinterpret_cast<const Row*>(c.morphs), more.morphs) : 0;
+    used_.vertices += more.vertices;
+    used_.indices += more.indices;
+    used_.morphs += more.morphs;
+  }
+
+  // New buffers with the meshes in use one after another and as much room again (and for more).
+  void Pack(const Sizes& more) {
+    Kept<SsxGfxMeshVertex> v;
+    Kept<u32> i;
+    Kept<Row> w;
+    Make(v, used_.vertices + more.vertices, rhi::BufferUsage::Vertex, "game mesh vertices");
+    Make(i, used_.indices + more.indices, rhi::BufferUsage::Index, "game mesh indices");
+    Make(w, used_.morphs + more.morphs, rhi::BufferUsage::Storage, "game mesh morphs");
+    for (Mesh& m : meshes_) {
+      if (m.vertexCount == 0) continue;
+      m.firstVertex = v.Add(&vertices.data[m.firstVertex], m.vertexCount);
+      m.firstIndex = i.Add(&indices.data[m.firstIndex], m.indexCount);
+      if (m.morphCount) m.firstMorph = w.Add(&morphs.data[m.firstMorph], static_cast<size_t>(m.vertexCount) * m.morphCount);
+    }
+    for (rhi::BufferHandle b : {vertices.buffer, indices.buffer, morphs.buffer}) {
+      if (b) device_.DestroyBuffer(b);
+    }
+    vertices = std::move(v);
+    indices = std::move(i);
+    morphs = std::move(w);
+  }
+
+  template <class T>
+  void Make(Kept<T>& kept, size_t needed, rhi::BufferUsage usage, const char* name) {
+    kept.data.resize(std::max(needed * 2, kSmallest));
+    kept.buffer = device_.CreateBuffer({.size = kept.data.size() * sizeof(T), .usage = usage, .debugName = name});
+  }
+
+  rhi::Device& device_;
+  std::vector<Mesh> meshes_;
+  Sizes used_;
+};
+
 struct GameTexture {
   rhi::TextureHandle handle;
   i32 width = 0;
@@ -152,17 +313,20 @@ struct GameTexture {
 }  // namespace
 
 struct GfxPlayer::Impl {
-  explicit Impl(rhi::Device& d) : device(d) {}
+  explicit Impl(rhi::Device& d) : device(d), meshes(d) {}
   ~Impl();
 
   rhi::Device& device;
-  rhi::ShaderHandle drawVs, drawFs, visibleVs, postVs, postFs, fogVs, fogFs;
+  rhi::ShaderHandle drawVs, drawFs, visibleVs, skinVs, postVs, postFs, fogVs, fogFs;
   std::unordered_map<u64, rhi::PipelineHandle> pipelines;
   std::unordered_map<u32, rhi::SamplerHandle> samplers;
   std::vector<GameTexture> textures = std::vector<GameTexture>(SSX_GFX_MAX_TEXTURES);
   rhi::TextureHandle white;
   rhi::BufferHandle vertices, indices;
   u64 vertexCapacity = 0, indexCapacity = 0;
+  MeshStore meshes;
+  rhi::BufferHandle rows;  // the frame's rows, for its skins
+  u64 rowCapacity = 0;
 
   int renderScale = 3;
   i32 frameWidth = 0, frameHeight = 0;     // the module's frame size
@@ -180,6 +344,7 @@ struct GfxPlayer::Impl {
   void BeginTarget(rhi::CommandList& cl, i32 target, rhi::LoadOp load, bool withDepth);
   void ScissorRect(rhi::CommandList& cl, i32 target, const i32 rect[4]);
   void RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, const SsxGfxPass& pass);
+  void DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, const SsxGfxSkin& skin);
   void RunClear(rhi::CommandList& cl, const SsxGfxPass& pass);
   void RunGrab(rhi::CommandList& cl, const SsxGfxPass& pass);
   void RunFog(rhi::CommandList& cl, const SsxGfxPass& pass);
@@ -203,7 +368,8 @@ GfxPlayer::Impl::~Impl() {
   }
   if (vertices) device.DestroyBuffer(vertices);
   if (indices) device.DestroyBuffer(indices);
-  for (rhi::ShaderHandle s : {drawVs, drawFs, visibleVs, postVs, postFs, fogVs, fogFs}) {
+  if (rows) device.DestroyBuffer(rows);
+  for (rhi::ShaderHandle s : {drawVs, drawFs, visibleVs, skinVs, postVs, postFs, fogVs, fogFs}) {
     if (s) device.DestroyShader(s);
   }
 }
@@ -232,6 +398,17 @@ rhi::PipelineHandle GfxPlayer::Impl::Pipeline(const PipelineKey& key) {
           {3, rhi::VertexFormat::Float2, offsetof(SsxGfxVertex, u1)},
       };
       desc.debugName = "game draw";
+      break;
+    case Program::DrawSkin:
+      desc.vertexShader = skinVs;
+      desc.fragmentShader = drawFs;
+      desc.vertexStride = sizeof(SsxGfxMeshVertex);
+      desc.vertexAttributes = {
+          {0, rhi::VertexFormat::Float4, offsetof(SsxGfxMeshVertex, x)},
+          {1, rhi::VertexFormat::Float4, offsetof(SsxGfxMeshVertex, nx)},
+          {2, rhi::VertexFormat::Float2, offsetof(SsxGfxMeshVertex, u)},
+      };
+      desc.debugName = "game skin";
       break;
     case Program::Post:
       desc.vertexShader = postVs;
@@ -301,6 +478,34 @@ void GfxPlayer::Impl::EnsureBuffers(const SsxGfxFrame& frame) {
     indexCapacity = std::max<u64>(ibytes, indexCapacity * 2);
     indices = device.CreateBuffer({.size = indexCapacity, .usage = rhi::BufferUsage::Index, .debugName = "game indices"});
   }
+  const u64 rbytes = static_cast<u64>(frame.row_count) * sizeof(Row);
+  if (rbytes > rowCapacity) {
+    if (rows) device.DestroyBuffer(rows);
+    rowCapacity = std::max<u64>(rbytes, rowCapacity * 2);
+    rows = device.CreateBuffer({.size = rowCapacity, .usage = rhi::BufferUsage::Storage, .debugName = "game skin rows"});
+  }
+}
+
+// One mesh of a draw, whose state is set.
+void GfxPlayer::Impl::DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, const SsxGfxSkin& skin) {
+  const Mesh* mesh = meshes.Get(skin.mesh);
+  const auto inside = [&](u32 first, u64 count) { return first + count <= frame.row_count; };
+  if (!mesh || skin.bone_count == 0 || !inside(skin.bones, u64{skin.bone_count} * 7)) return;
+  if (skin.light != SSX_GFX_NO_ROWS && !inside(skin.light, 10)) return;
+  if (skin.sphere != SSX_GFX_NO_ROWS && !inside(skin.sphere, 2)) return;
+  SkinUniforms u{};
+  u.bones = skin.bones;
+  u.boneCount = skin.bone_count;
+  u.light = skin.light;
+  u.sphere = skin.sphere;
+  if (skin.morphs != SSX_GFX_NO_ROWS && inside(skin.morphs, (u64{mesh->morphCount} + 3) / 4)) {
+    u.weights = skin.morphs;
+    u.morphs = mesh->firstMorph;
+    u.morphCount = mesh->morphCount;
+  }
+  std::memcpy(u.colour, skin.colour, sizeof(u.colour));
+  cl.PushVertexUniforms(0, &u, sizeof(u));
+  cl.DrawIndexed(mesh->indexCount, mesh->firstIndex, static_cast<i32>(mesh->firstVertex));
 }
 
 void GfxPlayer::Impl::ApplyTextureCommands(rhi::CommandList& cl, const SsxGfxFrame& frame) {
@@ -412,16 +617,32 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
   const bool toFrame = pass.target < 0;
   rhi::PipelineHandle bound;
   bool withDepth = true;
+  bool skins = false;  // the meshes' buffers are bound, not the frame's
+  auto buffers = [&] {
+    if (skins) {
+      cl.SetVertexBuffer(meshes.vertices.buffer, 0);
+      cl.SetIndexBuffer(meshes.indices.buffer, 0, rhi::IndexType::U32);
+      const rhi::BufferHandle storage[2] = {rows, meshes.morphs.buffer};
+      cl.SetVertexStorageBuffers(0, storage, 2);
+    } else if (vertices && indices) {
+      cl.SetVertexBuffer(vertices, 0);
+      cl.SetIndexBuffer(indices, 0, rhi::IndexType::U32);
+    }
+  };
   auto begin = [&] {
     BeginTarget(cl, pass.target, rhi::LoadOp::Load, withDepth);
-    cl.SetVertexBuffer(vertices, 0);
-    cl.SetIndexBuffer(indices, 0, rhi::IndexType::U32);
+    buffers();
     bound = rhi::PipelineHandle{};
   };
   begin();
   for (u32 i = pass.first; i < pass.first + pass.count && i < frame.draw_count; ++i) {
     const SsxGfxDraw& d = frame.draws[i];
-    if (d.index_count == 0 || d.first_index + d.index_count > frame.index_count) continue;
+    const bool skinned = d.skin_count > 0;
+    if (skinned) {
+      if (u64{d.first_skin} + d.skin_count > frame.skin_count || !rows || !meshes.vertices.buffer) continue;
+    } else if (d.index_count == 0 || u64{d.first_index} + d.index_count > frame.index_count) {
+      continue;
+    }
     if (d.scissor[2] <= 0 && d.scissor[0] < 0) continue;  // an empty scissor
     // A target is never sampled while it is drawn into.
     if ((d.texture0 >= 0 && d.texture0 == pass.target) || (d.lightmap && d.texture1 == pass.target)) {
@@ -432,7 +653,7 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
       continue;
     }
     // A draw that fades by what the frame's depth leaves in view reads the depth, so it is left off the pass.
-    const bool visible = toFrame && d.visible_rect[2] > 0.0f;
+    const bool visible = toFrame && !skinned && d.visible_rect[2] > 0.0f;
     if (toFrame && visible == withDepth) {
       withDepth = !visible;
       cl.EndRendering();
@@ -446,9 +667,13 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
       CopyFrameAside(cl);
       begin();
     }
+    if (skinned != skins) {
+      skins = skinned;
+      buffers();
+    }
     PipelineKey key;
-    key.program = visible ? Program::DrawVisible : Program::Draw;
-    key.lines = d.lines != 0;
+    key.program = skinned ? Program::DrawSkin : visible ? Program::DrawVisible : Program::Draw;
+    key.lines = !skinned && d.lines != 0;
     key.blend = d.blend != 0;
     if (key.blend) {
       key.blendState = {ToRhiOp(d.blend_op), ToRhi(d.blend_src), ToRhi(d.blend_dst),
@@ -512,7 +737,11 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
       cl.PushVertexUniforms(0, &v, sizeof(v));
     }
     ScissorRect(cl, pass.target, d.scissor);
-    cl.DrawIndexed(d.index_count, d.first_index, 0);
+    if (skinned) {
+      for (u32 k = 0; k < d.skin_count; ++k) DrawSkin(cl, frame, frame.skins[d.first_skin + k]);
+    } else {
+      cl.DrawIndexed(d.index_count, d.first_index, 0);
+    }
   }
   cl.EndRendering();
 }
@@ -680,6 +909,7 @@ bool GfxPlayer::Init() {
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_draw), 0, 0, s.drawVs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_FRAGMENT(game_draw), 3, 1, s.drawFs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_visible), 1, 1, s.visibleVs)) return false;
+  if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_skin), 0, 1, s.skinVs, 2)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_post), 0, 0, s.postVs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_FRAGMENT(game_post), 1, 1, s.postFs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_fog), 0, 0, s.fogVs)) return false;
@@ -692,6 +922,8 @@ bool GfxPlayer::Init() {
 
 void GfxPlayer::SetRenderScale(int scale) { impl_->renderScale = std::clamp(scale, 1, 8); }
 
+void GfxPlayer::ForgetMeshes() { impl_->meshes.Clear(); }
+
 bool GfxPlayer::HasPicture() const { return impl_->hasPicture; }
 rhi::TextureHandle GfxPlayer::PictureTexture() const { return impl_->picture; }
 rhi::TextureHandle GfxPlayer::DepthTexture() const { return impl_->frameDepth; }
@@ -702,6 +934,8 @@ void GfxPlayer::Play(rhi::CommandList& cl, const SsxGfxFrame& frame) {
   s.EnsureBuffers(frame);
   if (frame.vertex_count > 0) cl.UploadBuffer(s.vertices, 0, frame.vertices, frame.vertex_count * sizeof(SsxGfxVertex));
   if (frame.index_count > 0) cl.UploadBuffer(s.indices, 0, frame.indices, frame.index_count * sizeof(u32));
+  if (frame.row_count > 0) cl.UploadBuffer(s.rows, 0, frame.rows, u64{frame.row_count} * sizeof(Row));
+  s.meshes.Apply(cl, frame);
   s.ApplyTextureCommands(cl, frame);
   for (u32 i = 0; i < frame.pass_count; ++i) {
     const SsxGfxPass& pass = frame.passes[i];

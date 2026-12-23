@@ -4,13 +4,15 @@
 
 namespace ssx::rhi {
 
-bool CreateEmbeddedShader(Device& device, const EmbeddedShader& shader, u32 numSamplers, u32 numUniformBuffers, ShaderHandle& out) {
+bool CreateEmbeddedShader(Device& device, const EmbeddedShader& shader, u32 numSamplers, u32 numUniformBuffers, ShaderHandle& out,
+                          u32 numStorageBuffers) {
   static const u32 kDummy = 0;  // the null backend ignores shader code
   ShaderDesc desc;
   desc.stage = shader.stage;
   desc.entryPoint = shader.stage == ShaderStage::Vertex ? "VSMain" : "PSMain";  // entry points in the HLSL source
   desc.numSamplers = numSamplers;
   desc.numUniformBuffers = numUniformBuffers;
+  desc.numStorageBuffers = numStorageBuffers;
   desc.debugName = shader.name;
   desc.code = &kDummy;
   desc.codeSize = sizeof(kDummy);

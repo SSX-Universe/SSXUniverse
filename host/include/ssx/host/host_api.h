@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 11u
+#define SSX_HOST_API_VERSION 12u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -91,6 +91,47 @@ typedef struct SsxGfxTextureCommand {
     const uint8_t* pixels;
 } SsxGfxTextureCommand;
 
+/* A mesh: triangles that stay with the host from frame to frame, moved by bones (SsxGfxSkin). The module names meshes
+ * as it does textures; there may be any number, but the ids should stay small. */
+typedef struct SsxGfxMeshVertex {
+    float x, y, z;       /* in its bone's space */
+    float bone;          /* a whole number: which of the skin's bones moves it */
+    float nx, ny, nz;    /* its normal, in its bone's space */
+    float index;         /* the vertex's own place in the mesh, from 0 (its morphs are found by it) */
+    float u, v;
+} SsxGfxMeshVertex;
+
+typedef struct SsxGfxMeshCommand {
+    int32_t id;
+    uint32_t vertex_count;   /* 0: the mesh goes away; else it is made, in place of any before it with this id */
+    const SsxGfxMeshVertex* vertices;
+    uint32_t index_count;    /* triangles, counting from the mesh's first vertex */
+    const uint32_t* indices;
+    uint32_t morph_count;    /* shapes it can be bent towards (faces), 0 for none */
+    const float* morphs;     /* vertex_count * morph_count moves of 4 floats (x, y, z, unused): all of the first
+                                vertex's, then the second's ... */
+} SsxGfxMeshCommand;
+
+#define SSX_GFX_NO_ROWS 0xFFFFFFFFu
+
+/* One mesh drawn with the bones, light and shape it has this frame. All of these are rows of 4 floats in the frame's
+ * rows, named by the number of their first row. p and n are the vertex's position and normal, p with its morphs added. */
+typedef struct SsxGfxSkin {
+    int32_t mesh;
+    uint32_t bones;       /* 7 rows a bone: to clip space (p.x * row 0 + p.y * row 1 + p.z * row 2 + row 3; as
+                             SsxGfxVertex's, for the target it is drawn into), then the turn of its normals
+                             (N = n.x * row 4 + n.y * row 5 + n.z * row 6) */
+    uint32_t bone_count;  /* a vertex whose bone isn't among them takes the first */
+    uint32_t light;       /* 10 rows, the light from all sides as a polynomial of the normal's direction (x, y, z), a
+                             colour each: 1; xx, yy, zz; xy, xz, yz; x, y, z. The sum, clamped to 0..1, times colour is
+                             the vertex colour. SSX_GFX_NO_ROWS: it is colour alone */
+    uint32_t sphere;      /* 2 rows: u and v become N.x * row.x + N.y * row.y + N.z * row.z + row.w (a reflection).
+                             SSX_GFX_NO_ROWS: the mesh's own */
+    uint32_t morphs;      /* the morphs' weights, 4 to a row. SSX_GFX_NO_ROWS: all 0 */
+    uint32_t unused[2];
+    float colour[4];
+} SsxGfxSkin;
+
 typedef enum SsxGfxCompare {
     SSX_GFX_COMPARE_ALWAYS = 0,
     SSX_GFX_COMPARE_NEVER = 1,
@@ -137,6 +178,8 @@ typedef enum SsxGfxWrap {
 typedef struct SsxGfxDraw {
     uint32_t first_index;     /* into the frame's indices */
     uint32_t index_count;
+    uint32_t first_skin;      /* into the frame's skins */
+    uint32_t skin_count;      /* not 0: these are drawn, in order, and the draw has no indices */
     uint8_t lines;            /* 1: the indices are line segment pairs, else triangles */
     uint8_t combine;          /* SsxGfxCombine, when texture0 >= 0 */
     uint8_t texture_alpha;    /* 0: the alpha is the colour's (c.a) in every combine mode */
@@ -209,10 +252,16 @@ typedef struct SsxGfxFrame {
     int32_t skip;                           /* 1: show the previous picture again */
     const SsxGfxTextureCommand* textures;   /* applied first, in order */
     uint32_t texture_count;
+    const SsxGfxMeshCommand* meshes;        /* as textures */
+    uint32_t mesh_count;
     const SsxGfxVertex* vertices;
     uint32_t vertex_count;
     const uint32_t* indices;
     uint32_t index_count;
+    const SsxGfxSkin* skins;
+    uint32_t skin_count;
+    const float* rows;                      /* row_count rows of 4 floats, for the skins */
+    uint32_t row_count;
     const SsxGfxDraw* draws;
     uint32_t draw_count;
     const SsxGfxPass* passes;               /* run in order */

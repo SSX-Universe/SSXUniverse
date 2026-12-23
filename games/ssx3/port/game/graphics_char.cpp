@@ -19,9 +19,10 @@
 // BlendedMatrixBuffer[block.Ids[k]] (the blended bone matrices GenerateBlendedMatrices made), block being the model header's
 // tMpfMatrixBlock for that track.
 //
-// Natively the chain is decoded once into plain vertex and strip arrays (cached by its address, checked each frame
-// in case the memory is reused: chain_check.h), and each draw skins the vertices with those matrices on the CPU, maps
-// them through the clip matrix as the VU1 programs did and queues triangle strips with the draw state retail set.
+// Natively the chain is decoded once into a mesh that stays with the host (cached by its address, checked each frame
+// in case the memory is reused: chain_check.h), its morph targets with it. Each draw sends that mesh's matrices, mapped
+// through the clip matrix as the VU1 programs did, with the draw state retail set, and the graphics card does the
+// vertices (host/shaders/game_skin.hlsl).
 // The vertex colours are the character's irradiance (SetIrradiance, which retail uploaded for the VU1 program) at the
 // skinned normal and the vertex alpha its fourth channel, as the VU1 program (read from the retail executable) did,
 // and each strip is drawn again with the character's specular map in the second context's blend.
@@ -59,11 +60,38 @@ struct CharBatch {
     port::sys_vector<int> strips; // lengths, in order
 };
 
+// A mesh the host holds (add_mesh), let go of with this.
+struct HostMesh {
+    int id = -1;
+    HostMesh() = default;
+    HostMesh(HostMesh&& other) noexcept : id(other.id) { other.id = -1; }
+    HostMesh& operator=(HostMesh&& other) noexcept
+    {
+        const int mine = id;
+        id = other.id;
+        other.id = mine;
+        return *this;
+    }
+    ~HostMesh()
+    {
+        if (id >= 0) port::gfx::remove_mesh(id);
+    }
+};
+
+// Where a vertex is before its bone moves it.
+struct BonePoint {
+    float pos[3];
+    int slot;
+};
+
 struct DecodedChain {
     port::ChainCheck check; // what it was read from
     unsigned lastFrame = ~0u;
-    port::sys_vector<CharBatch> batches;
+    port::sys_vector<CharBatch> batches; // what the mesh and the points are made from
     bool ok = false;
+    HostMesh mesh;
+    int morphs = 0;                       // the mesh's morph targets
+    port::sys_vector<BonePoint> points;   // the shadow level's, each once: what its size is worked out from
 };
 
 port::ChainCache<DecodedChain> g_chains;
@@ -192,11 +220,8 @@ struct Decoder {
     }
 };
 
-const DecodedChain* decode_chain(const unsigned char* chain)
+void read_chain(const unsigned char* chain, DecodedChain& dc)
 {
-    bool decoded;
-    DecodedChain& dc = g_chains.get(chain, decoded);
-    if (decoded) return &dc;
     Decoder dec;
     dec.out = &dc;
     const auto read = [&](const unsigned char* from, int quads) {
@@ -237,7 +262,140 @@ const DecodedChain* decode_chain(const unsigned char* chain)
     }
     dec.finish();
     dc.ok = !dc.batches.empty();
+}
+
+// A morph target's block for one key chain, as the character VU1 program read it (its routine at 0x258, from the
+// retail executable): a RET DMA tag whose qword count gives the block's size, then an unpack (V4-8, V4-16 or V4-32)
+// of a count and that many deltas (x, y, z and, in w, the vertex's qword offset from the first vertex's position: three qwords a
+// vertex). The program added delta / 32768 * weight * 12800 to each listed position before skinning; normals stay.
+// The mesh holds the deltas times that but the weight.
+const unsigned char* next_morph_block(const unsigned char* block)
+{
+    uint16_t qwc;
+    memcpy(&qwc, block, 2);
+    return block + (qwc + 1) * 16;
+}
+
+// Adds a block's deltas to moves: a mesh's rows for this morph of its n vertices, 4 floats each, rows rows from one vertex's to the next's.
+void read_morph_block(const unsigned char* block, float* moves, int rows, int n)
+{
+    uint16_t qwc;
+    memcpy(&qwc, block, 2);
+    const unsigned char* end = block + (qwc + 1) * 16;
+    // The VIF codes from the tag's two words on, up to the unpack: V4-32, V4-16 or V4-8, signed or not.
+    const unsigned char* p = block + 8;
+    uint32_t code = 0;
+    for (; p + 4 <= end; p += 4) {
+        code = rd32(p);
+        int c = (code >> 24) & 0x7F;
+        if (c >= 0x60) break;
+        if (c == 0x14 || c == 0x15 || c == 0x17) {
+            return; // a program call before any data: a target with no deltas for this key
+        }
+    }
+    int cmd = (code >> 24) & 0x7F;
+    if (p + 4 > end || ((cmd >> 2) & 3) != 3 || (cmd & 3) == 3) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            PORT_LOGW("renderer: a morph target block has VIF code %08x, which the port doesn't read", code);
+        }
+        return;
+    }
+    p += 4;
+    const int bytes = 4 >> (cmd & 3); // per component: 32, 16 or 8 bits
+    const bool unsignedData = (code & 0x4000) != 0;
+    auto component = [&](const unsigned char* e, int c) -> int {
+        if (bytes == 4) return (int)rd32(e + c * 4);
+        if (bytes == 2) return unsignedData ? (int)(uint16_t)rd16(e + c * 2) : (int)rd16(e + c * 2);
+        return unsignedData ? (int)e[c] : (int)(signed char)e[c];
+    };
+    const int stride = bytes * 4;
+    int num = (code >> 16) & 0xFF;
+    num = num ? num : 256;
+    int count = component(p, 0);
+    if (count > num - 1) count = num - 1;
+    const float scale = 12800.0f / 32768.0f;
+    for (int i = 0; i < count; i++) {
+        const unsigned char* e = p + (i + 1) * stride;
+        if (e + stride > end) break;
+        int v = (component(e, 3) & 255) / 3;
+        if (v >= n) continue;
+        for (int c = 0; c < 3; c++) moves[v * rows * 4 + c] += component(e, c) * scale;
+    }
+}
+
+// The chain's mesh: its batches' strips as triangles, one batch after another. The morph targets only go with a chain of
+// one batch, whose vertices are what they number; targets is the first of morphs blocks, or null.
+void make_mesh(DecodedChain& dc, const unsigned char* targets, int morphs)
+{
+    static port::sys_vector<SsxGfxMeshVertex> vertices;
+    static port::sys_vector<uint32_t> indices;
+    static port::sys_vector<float> moves;
+    vertices.clear();
+    indices.clear();
+    moves.clear();
+    for (const CharBatch& batch : dc.batches) {
+        const uint32_t base = (uint32_t)vertices.size();
+        for (const CharVertex& cv : batch.vertices) {
+            vertices.push_back({cv.pos[0], cv.pos[1], cv.pos[2], (float)cv.slot, cv.normal[0], cv.normal[1], cv.normal[2],
+                                (float)vertices.size(), cv.s, cv.t});
+        }
+        int first = 0;
+        for (int len : batch.strips) {
+            if (len >= 3 && first + len <= (int)batch.vertices.size()) {
+                for (int k = 0; k + 2 < len; k++) {
+                    for (int c = 0; c < 3; c++) indices.push_back(base + first + k + c);
+                }
+            }
+            first += len;
+        }
+    }
+    dc.ok = !indices.empty();
+    if (!dc.ok) return;
+    if (targets && morphs > 0 && dc.batches.size() == 1) {
+        dc.morphs = morphs;
+        moves.resize(vertices.size() * morphs * 4, 0.0f);
+        for (int j = 0; j < morphs; j++, targets = next_morph_block(targets)) {
+            dc.check.add(targets, (size_t)(next_morph_block(targets) - targets));
+            read_morph_block(targets, &moves[j * 4], morphs, (int)vertices.size());
+        }
+    }
+    dc.mesh.id = port::gfx::add_mesh(vertices.data(), (int)vertices.size(), indices.data(), (int)indices.size(),
+                                     moves.data(), dc.morphs);
+}
+
+const DecodedChain* decode_chain(const unsigned char* chain, const unsigned char* targets = 0, int morphs = 0)
+{
+    bool decoded;
+    DecodedChain& dc = g_chains.get(chain, decoded);
+    if (decoded) return &dc;
+    read_chain(chain, dc);
+    if (dc.ok) make_mesh(dc, targets, morphs);
     return &dc;
+}
+
+// The same for a chain of the shadow level, which needs its points here too.
+const DecodedChain* decode_shadow_chain(const unsigned char* chain)
+{
+    const DecodedChain* found = decode_chain(chain);
+    if (!found->ok || !found->points.empty()) return found;
+    DecodedChain& dc = const_cast<DecodedChain&>(*found);
+    for (const CharBatch& batch : dc.batches) {
+        int first = 0;
+        for (int len : batch.strips) {
+            const bool drawn = len >= 3 && first + len <= (int)batch.vertices.size();
+            for (int k = 0; drawn && k < len; k++) {
+                const CharVertex& cv = batch.vertices[first + k];
+                BonePoint p = {{cv.pos[0], cv.pos[1], cv.pos[2]}, cv.slot};
+                bool known = false;
+                for (const BonePoint& q : dc.points) known = known || memcmp(&p, &q, sizeof(p)) == 0;
+                if (!known) dc.points.push_back(p);
+            }
+            first += len;
+        }
+    }
+    return found;
 }
 
 // Sets a width-bit field at shift in one draw-state word (retail's DrawCharModel_field).
@@ -252,72 +410,33 @@ inline void set_field(int& word, int shift, int width, int value)
 // included, is that irradiance at the skinned normal clamped to 0..255 (MAX with 0, MINI with I = 255, FTOI0). The
 // alpha is the irradiance's fourth channel: under HIGHLIGHT2 it is added to the colour, a sheen from the game's own
 // lighting rather than a separate specular term.
-// Queues one decoded chain skinned with the track's matrices. With viewTurn set (the view's rotation), it queues the
-// reflection pass instead: the same strips and the same lit colours at the sphere-map coordinates of the view-space
-// normal. The program's reflection routine (0xB58) rewrites only each vertex's s and t, to 0.5 + (E * N * n).xy with
-// E the rows of the view times the bias (0.5, -0.5) draw type 6 uploads at 915..917, and N the bone's rotation.
-void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix* matrices, const tMpfMatrixBlock& block,
-                float alpha, const t4Matrix* viewTurn = 0)
+// Queues one decoded chain with the track's matrices; light is where the irradiance is in the frame's rows, weights the
+// morphs' weights. Returns what it queued, for the reflection pass: the same strips and the same lit colours at the
+// sphere-map coordinates of the view-space normal. The program's reflection routine (0xB58) rewrites only each vertex's s
+// and t, to 0.5 + (E * N * n).xy with E the rows of the view times the bias (0.5, -0.5) draw type 6 uploads at 915..917,
+// and N the bone's rotation.
+SsxGfxSkin draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix* matrices, const tMpfMatrixBlock& block,
+                      const port::gfx::Rows& clip, uint32_t light, uint32_t weights, float alpha)
 {
-    // One draw of many strips, as graphics_model.cpp's.
-    static port::sys_vector<int> lengths;
-    lengths.clear();
-    int total = 0;
-    for (const CharBatch& batch : chain.batches) {
-        int first = 0;
-        for (int len : batch.strips) {
-            if (len >= 3 && first + len <= (int)batch.vertices.size()) {
-                lengths.push_back(len);
-                total += len;
-            }
-            first += len;
-        }
-    }
-    if (total == 0) return;
-    Vertex* v = port::gfx::queue_strips(gm, true, total, lengths.data(), (int)lengths.size());
-    const port::gfx::ClipMap cm = port::gfx::clip_map(gm);
-    const port::gfx::Rows clip = port::gfx::load_rows(cm.m);
-    const float alphaScale = alpha / 128.0f;
-    for (const CharBatch& batch : chain.batches) {
+    SsxGfxSkin skin = {};
+    skin.mesh = chain.mesh.id;
+    skin.light = light;
+    skin.sphere = SSX_GFX_NO_ROWS;
+    skin.morphs = weights;
+    skin.colour[0] = skin.colour[1] = skin.colour[2] = 1.0f;
+    skin.colour[3] = alpha / 128.0f;
+    skin.bone_count = block.Count > 0 ? (uint32_t)block.Count : 1;
+    float* rows = port::gfx::add_rows((int)skin.bone_count * port::gfx::kBoneRows, &skin.bones);
+    for (uint32_t i = 0; i < skin.bone_count; i++, rows += port::gfx::kBoneRows * 4) {
         // The batch's bones: to world (for the normals) and on to clip space.
-        port::gfx::Rows bone[256], boneClip[256];
-        const int bones = block.Count < 256 ? block.Count : 256;
-        bool ready[256] = {};
-        int first = 0;
-        for (int len : batch.strips) {
-            if (len < 3 || first + len > (int)batch.vertices.size()) {
-                first += len;
-                continue;
-            }
-            for (int i = 0; i < len; i++) {
-                const CharVertex& cv = batch.vertices[first + i];
-                const int slot = cv.slot < bones ? cv.slot : 0;
-                if (!ready[slot]) {
-                    ready[slot] = true;
-                    bone[slot] = port::gfx::load_rows(matrices[block.Ids[slot]].Matrix.M);
-                    boneClip[slot] = port::gfx::multiply(bone[slot], clip);
-                }
-                _mm_storeu_ps(&v[i].x, port::gfx::transform(boneClip[slot], cv.pos[0], cv.pos[1], cv.pos[2]));
-                const __m128 normal = port::gfx::rotate(bone[slot], cv.normal[0], cv.normal[1], cv.normal[2]);
-                _mm_storeu_ps(&v[i].r, port::gfx::colour_lanes(
-                                           port::gfx::irradiance_lanes(reinterpret_cast<const float (*)[4]>(&gm->mIrradiance), normal),
-                                           255.0f));
-                v[i].a *= alphaScale;
-                if (viewTurn) {
-                    float nf[4];
-                    _mm_storeu_ps(nf, normal);
-                    t4Vector vn = *viewTurn * t4Vector(nf[0], nf[1], nf[2], 0.0f);
-                    v[i].s = 0.5f + 0.5f * vn.x;
-                    v[i].t = 0.5f - 0.5f * vn.y;
-                } else {
-                    v[i].s = cv.s;
-                    v[i].t = cv.t;
-                }
-            }
-            v += len;
-            first += len;
-        }
+        const float(*bone)[4] = matrices[block.Ids[i]].Matrix.M;
+        const port::gfx::Rows toClip = port::gfx::multiply(port::gfx::load_rows(bone), clip);
+        float m[4][4];
+        for (int r = 0; r < 4; r++) _mm_storeu_ps(m[r], toClip.r[r]);
+        port::gfx::bone_rows(rows, m, bone);
     }
+    port::gfx::queue_skin(gm, true, skin);
+    return skin;
 }
 
 } // namespace
@@ -358,70 +477,10 @@ float port::gfx::stand_in_light(float nx, float ny, float nz)
     return c > 255.0f ? 255.0f : c;
 }
 
-// A morph target's block for one key chain, as the character VU1 program read it (its routine at 0x258, from the
-// retail executable): a RET DMA tag whose qword count gives the block's size, then an unpack (V4-8, V4-16 or V4-32)
-// of a count and that many deltas (x, y, z and, in w, the vertex's qword offset from the first vertex's position: three qwords a
-// vertex). The program added delta / 32768 * weight * 12800 to each listed position before skinning; normals stay.
-const unsigned char* next_morph_block(const unsigned char* block)
-{
-    uint16_t qwc;
-    memcpy(&qwc, block, 2);
-    return block + (qwc + 1) * 16;
-}
-
-void apply_morph_block(const unsigned char* block, float weight, CharBatch& batch)
-{
-    uint16_t qwc;
-    memcpy(&qwc, block, 2);
-    const unsigned char* end = block + (qwc + 1) * 16;
-    // The VIF codes from the tag's two words on, up to the unpack: V4-32, V4-16 or V4-8, signed or not.
-    const unsigned char* p = block + 8;
-    uint32_t code = 0;
-    for (; p + 4 <= end; p += 4) {
-        code = rd32(p);
-        int c = (code >> 24) & 0x7F;
-        if (c >= 0x60) break;
-        if (c == 0x14 || c == 0x15 || c == 0x17) {
-            return; // a program call before any data: a target with no deltas for this key
-        }
-    }
-    int cmd = (code >> 24) & 0x7F;
-    if (p + 4 > end || ((cmd >> 2) & 3) != 3 || (cmd & 3) == 3) {
-        static bool logged = false;
-        if (!logged) {
-            logged = true;
-            PORT_LOGW("renderer: a morph target block has VIF code %08x, which the port doesn't read", code);
-        }
-        return;
-    }
-    p += 4;
-    const int bytes = 4 >> (cmd & 3); // per component: 32, 16 or 8 bits
-    const bool unsignedData = (code & 0x4000) != 0;
-    auto component = [&](const unsigned char* e, int c) -> int {
-        if (bytes == 4) return (int)rd32(e + c * 4);
-        if (bytes == 2) return unsignedData ? (int)(uint16_t)rd16(e + c * 2) : (int)rd16(e + c * 2);
-        return unsignedData ? (int)e[c] : (int)(signed char)e[c];
-    };
-    const int stride = bytes * 4;
-    int num = (code >> 16) & 0xFF;
-    num = num ? num : 256;
-    int count = component(p, 0);
-    if (count > num - 1) count = num - 1;
-    const float scale = weight * 12800.0f / 32768.0f;
-    const int n = (int)batch.vertices.size();
-    for (int i = 0; i < count; i++) {
-        const unsigned char* e = p + (i + 1) * stride;
-        if (e + stride > end) break;
-        int v = (component(e, 3) & 255) / 3;
-        if (v >= n) continue;
-        for (int c = 0; c < 3; c++) batch.vertices[v].pos[c] += component(e, c) * scale;
-    }
-}
-
 // Retail's DrawCharModel with the packets replaced by native draws: the same draw-state settings per material (the
 // specular and alpha settings, the depth-sort reference for alpha materials), each track's key chain drawn with the
 // track's matrices: plain materials (flag 1) their first key, morphed ones (0x100) every key with the morph targets
-// whose weights are set (apply_morph_block), others nothing.
+// whose weights are set (make_mesh), others nothing.
 void cPS2GraphicsMan::DrawCharModel(const tMdfModelHeader* header, const char* data, float scale, bool flag,
                                     int unknown)
 {
@@ -468,7 +527,28 @@ void cPS2GraphicsMan::DrawCharModel(const tMdfModelHeader* header, const char* d
             break;
         }
     }
-    static DecodedChain morphed;
+    // What all of the model's chains share this frame.
+    const port::gfx::ClipMap clipMap = port::gfx::clip_map(this);
+    const port::gfx::Rows clip = port::gfx::load_rows(clipMap.m);
+    uint32_t light, sphere, weightRows = SSX_GFX_NO_ROWS;
+    memcpy(port::gfx::add_rows(10, &light), &mIrradiance, 10 * 4 * sizeof(float));
+    {
+        t4Matrix viewTurn = GetView();
+        viewTurn.setOffset(t4Vector(0.0f, 0.0f, 0.0f, 1.0f));
+        const t4Vector x = viewTurn * t4Vector(1.0f, 0.0f, 0.0f, 0.0f);
+        const t4Vector y = viewTurn * t4Vector(0.0f, 1.0f, 0.0f, 0.0f);
+        const t4Vector z = viewTurn * t4Vector(0.0f, 0.0f, 1.0f, 0.0f);
+        const float rows[8] = {0.5f * x.x, 0.5f * y.x, 0.5f * z.x, 0.5f, -0.5f * x.y, -0.5f * y.y, -0.5f * z.y, 0.5f};
+        memcpy(port::gfx::add_rows(2, &sphere), rows, sizeof(rows));
+    }
+    if (weighted && !PORT_ENV_ONCE("SSX3AR_NO_MORPHS")) {
+        const int count = (numWeights + 3) / 4 * 4;
+        float* rows = port::gfx::add_rows(count / 4, &weightRows);
+        for (int j = 0; j < count; j++) {
+            const float w = j < numWeights ? weights[j] : 0.0f;
+            rows[j] = w > 0.01f || (j == 0 && w > 0.0f) ? w : 0.0f;
+        }
+    }
     for (int i = 0; i < header->mNumMaterialGroups; i++, material++) {
         SetTextureFunction(material->TextureId, 3);
         SetTexture(material->TextureId, 0);
@@ -507,28 +587,12 @@ void cPS2GraphicsMan::DrawCharModel(const tMdfModelHeader* header, const char* d
             for (int k = 0; k < keys; k++) {
                 const unsigned char* chain =
                     ps2_ptr_cast<const unsigned char*>(track.Keys[k].Unknown0);
-                const DecodedChain* dc = decode_chain(chain);
-                if (dc->ok && weighted && (material->Flags & 1) == 0 && dc->batches.size() == 1 &&
-                    !PORT_ENV_ONCE("SSX3AR_NO_MORPHS")) {
-                    // Into the same buffers each time (no allocation per key per frame).
-                    morphed.batches.resize(1);
-                    morphed.batches[0].vertices.assign(dc->batches[0].vertices.begin(), dc->batches[0].vertices.end());
-                    morphed.batches[0].strips.assign(dc->batches[0].strips.begin(), dc->batches[0].strips.end());
-                    morphed.ok = true;
-                    const unsigned char* target = ps2_ptr_cast<const unsigned char*>(track.Keys[k].Unknown4);
-                    for (int j = 0; j < numWeights && target; j++, target = next_morph_block(target)) {
-                        float w = weights[j];
-                        if (j == 0) {
-                            w = w < 0.0f ? 0.0f : w;
-                        } else if (w <= 0.01f) {
-                            continue;
-                        }
-                        apply_morph_block(target, w, morphed.batches[0]);
-                    }
-                    dc = &morphed;
-                }
+                const bool morphs = (material->Flags & 1) == 0;
+                const DecodedChain* dc =
+                    decode_chain(chain, morphs ? ps2_ptr_cast<const unsigned char*>(track.Keys[k].Unknown4) : 0, numWeights);
                 if (dc->ok) {
-                    draw_chain(this, *dc, matrices, block, alpha);
+                    SsxGfxSkin skin = draw_chain(this, *dc, matrices, block, clip, light,
+                                                 dc->morphs > 0 ? weightRows : SSX_GFX_NO_ROWS, alpha);
                     // The reflection pass: the character VU1 program drew each strip again in the second context,
                     // with texture 1 (the character's specular map, GetCharSpecID) at reflection coordinates and the
                     // second context's blend (0x11: added by the frame's alpha, which the first pass wrote from the
@@ -537,8 +601,6 @@ void cPS2GraphicsMan::DrawCharModel(const tMdfModelHeader* header, const char* d
                     int blend2 = (m_pCurrentDrawState->Unknown0[1] >> 7) & 0x1F;
                     int specTex = m_pCurrentDrawState->m_textureState.m_texid[1];
                     if (blend2 != 3 && specTex >= 0 && !PORT_ENV_ONCE("SSX3AR_NO_CHAR_SPECULAR")) {
-                        t4Matrix viewTurn = GetView();
-                        viewTurn.setOffset(t4Vector(0.0f, 0.0f, 0.0f, 1.0f));
                         PushDrawState();
                         sDrawState* rs = m_pCurrentDrawState;
                         rs->m_textureState.m_texid[0] = specTex;
@@ -550,7 +612,8 @@ void cPS2GraphicsMan::DrawCharModel(const tMdfModelHeader* header, const char* d
                         rs->depthTestMode(1);
                         rs->alphaTestMode(0);
                         port::gfx::overlay_next = true;
-                        draw_chain(this, *dc, matrices, block, alpha, &viewTurn);
+                        skin.sphere = sphere;
+                        port::gfx::queue_skin(this, true, skin);
                         port::gfx::overlay_next = false;
                         PopDrawState();
                     }
@@ -586,13 +649,14 @@ void cPS2GraphicsMan::SetShadowCharMatrices(const t4Matrix& matrix, const t4Vect
 // (finish_shadow, from RestoreFrameLock): a square placed by one part alone can leave others hanging over its edge,
 // where the ground pass then smears them.
 namespace {
-struct ShadowStrip {
-    size_t first;
-    int len;
+struct ShadowPart {
+    const DecodedChain* chain;
+    size_t firstBone;
+    int bones;
     float shade[4];
 };
-port::sys_vector<t4Vector> g_shadowPoints;
-port::sys_vector<ShadowStrip> g_shadowStrips;
+port::sys_vector<ShadowPart> g_shadowParts;
+port::sys_vector<t4Matrix> g_shadowBones;
 } // namespace
 
 void cPS2GraphicsMan::DrawCharShadowModel(const tMdfModelHeader* header, const char* data, const tARGB& shade)
@@ -603,7 +667,6 @@ void cPS2GraphicsMan::DrawCharShadowModel(const tMdfModelHeader* header, const c
     m_pCurrentDrawState->m_textureState.m_texid[1] = -1;
     const t4Matrix* matrices = BlendedMatrixBuffer;
     float rgba[4] = {shade.R * 128.0f, shade.G * 128.0f, shade.B * 128.0f, shade.A * 128.0f};
-    port::sys_vector<t4Vector>& points = g_shadowPoints;
     const tMdfMaterial* material = reinterpret_cast<const tMdfMaterial*>(header->mOffsetMaterialGroups + data);
     int refIndex = 0;
     for (int i = 0; i < header->mNumMaterialGroups; i++, material++) {
@@ -612,24 +675,12 @@ void cPS2GraphicsMan::DrawCharShadowModel(const tMdfModelHeader* header, const c
                 const tMdfTrack& track = material->Tracks[t];
                 const tMpfMatrixBlock& block = header->mpWeightRefs[refIndex + t];
                 if (track.NumKeys <= 0) continue;
-                const DecodedChain* dc = decode_chain(
+                const DecodedChain* dc = decode_shadow_chain(
                     ps2_ptr_cast<const unsigned char*>(track.Keys[0].Unknown0));
                 if (!dc->ok) continue;
-                for (const CharBatch& batch : dc->batches) {
-                    int first = 0;
-                    for (int len : batch.strips) {
-                        if (len >= 3 && first + len <= (int)batch.vertices.size()) {
-                            g_shadowStrips.push_back({points.size(), len, {rgba[0], rgba[1], rgba[2], rgba[3]}});
-                            for (int k = 0; k < len; k++) {
-                                const CharVertex& cv = batch.vertices[first + k];
-                                int slot = cv.slot < block.Count ? cv.slot : 0;
-                                points.push_back(matrices[block.Ids[slot]] *
-                                                 t4Vector(cv.pos[0], cv.pos[1], cv.pos[2], 1.0f));
-                            }
-                        }
-                        first += len;
-                    }
-                }
+                const int bones = block.Count > 0 ? block.Count : 1;
+                g_shadowParts.push_back({dc, g_shadowBones.size(), bones, {rgba[0], rgba[1], rgba[2], rgba[3]}});
+                for (int b = 0; b < bones; b++) g_shadowBones.push_back(matrices[block.Ids[b]]);
             }
         }
         refIndex += material->NumTracks;
@@ -638,37 +689,48 @@ void cPS2GraphicsMan::DrawCharShadowModel(const tMdfModelHeader* header, const c
 
 void port::gfx::finish_shadow(cPS2GraphicsMan* gm)
 {
-    const port::sys_vector<t4Vector>& points = g_shadowPoints;
-    if (points.empty()) return;
-    float minX = points[0].x, maxX = minX, minY = points[0].y, maxY = minY;
-    for (const t4Vector& p : points) {
-        minX = p.x < minX ? p.x : minX;
-        maxX = p.x > maxX ? p.x : maxX;
-        minY = p.y < minY ? p.y : minY;
-        maxY = p.y > maxY ? p.y : maxY;
-    }
-    const float spanX = maxX - minX, spanY = maxY - minY;
-    port::gfx::ShadowSquare square;
-    square.centreX = (minX + maxX) * 0.5f;
-    square.centreY = (minY + maxY) * 0.5f;
-    square.half = (spanX > spanY ? spanX : spanY) * 0.5f + 70.0f;
-    port::gfx::set_shadow_square(port::gfx::current_target(), square);
-    for (const ShadowStrip& strip : g_shadowStrips) {
-        Vertex* v = port::gfx::queue_draw(gm, port::gfx::kTriangleStrip, false, strip.len);
-        for (int k = 0; k < strip.len; k++) {
-            const t4Vector& p = points[strip.first + k];
-            v[k].x = (p.x - square.centreX) / square.half;
-            v[k].y = (p.y - square.centreY) / square.half;
-            v[k].z = 0.0f;
-            v[k].w = 1.0f;
-            v[k].s = v[k].t = 0.0f;
-            v[k].r = strip.shade[0];
-            v[k].g = strip.shade[1];
-            v[k].b = strip.shade[2];
-            v[k].a = strip.shade[3];
+    if (g_shadowParts.empty()) return;
+    __m128 low = _mm_set1_ps(1e30f), high = _mm_set1_ps(-1e30f);
+    for (const ShadowPart& part : g_shadowParts) {
+        for (const BonePoint& p : part.chain->points) {
+            const t4Matrix& bone = g_shadowBones[part.firstBone + (p.slot < part.bones ? p.slot : 0)];
+            const __m128 at = port::gfx::transform(port::gfx::load_rows(bone.Matrix.M), p.pos[0], p.pos[1], p.pos[2]);
+            low = _mm_min_ps(low, at);
+            high = _mm_max_ps(high, at);
         }
     }
-    g_shadowPoints.clear();
-    g_shadowStrips.clear();
+    float lo[4], hi[4];
+    _mm_storeu_ps(lo, low);
+    _mm_storeu_ps(hi, high);
+    const float spanX = hi[0] - lo[0], spanY = hi[1] - lo[1];
+    port::gfx::ShadowSquare square;
+    square.centreX = (lo[0] + hi[0]) * 0.5f;
+    square.centreY = (lo[1] + hi[1]) * 0.5f;
+    square.half = (spanX > spanY ? spanX : spanY) * 0.5f + 70.0f;
+    port::gfx::set_shadow_square(port::gfx::current_target(), square);
+    // Straight down onto the square, all at one depth.
+    const float scale = 1.0f / square.half;
+    for (const ShadowPart& part : g_shadowParts) {
+        SsxGfxSkin skin = {};
+        skin.mesh = part.chain->mesh.id;
+        skin.light = skin.sphere = skin.morphs = SSX_GFX_NO_ROWS;
+        for (int c = 0; c < 4; c++) skin.colour[c] = part.shade[c] / 255.0f;
+        skin.bone_count = (uint32_t)part.bones;
+        float* rows = port::gfx::add_rows(part.bones * port::gfx::kBoneRows, &skin.bones);
+        for (int b = 0; b < part.bones; b++, rows += port::gfx::kBoneRows * 4) {
+            const float(*bone)[4] = g_shadowBones[part.firstBone + b].Matrix.M;
+            float m[4][4] = {};
+            for (int r = 0; r < 4; r++) {
+                m[r][0] = bone[r][0] * scale;
+                m[r][1] = bone[r][1] * scale;
+            }
+            m[3][0] = (bone[3][0] - square.centreX) * scale;
+            m[3][1] = (bone[3][1] - square.centreY) * scale;
+            m[3][3] = 1.0f;
+            port::gfx::bone_rows(rows, m, bone);
+        }
+        port::gfx::queue_skin(gm, false, skin);
+    }
+    g_shadowParts.clear();
+    g_shadowBones.clear();
 }
-

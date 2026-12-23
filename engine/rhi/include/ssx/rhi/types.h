@@ -50,7 +50,8 @@ enum class Format : u8 { Undefined, R8_Unorm, RGBA8_Unorm, BGRA8_Unorm, D32_Floa
 enum class VertexFormat : u8 { Float2, Float3, Float4, UByte4_Unorm };
 enum class IndexType : u8 { U16, U32 };
 
-enum class BufferUsage : u32 { None = 0, Vertex = 1, Index = 2 };
+// Storage: read by vertex shaders by address (CommandList::SetVertexStorageBuffers).
+enum class BufferUsage : u32 { None = 0, Vertex = 1, Index = 2, Storage = 4 };
 SSX_ENUM_FLAGS(BufferUsage)
 
 // What a texture can be used for. Every texture can be sampled; ColorTarget and DepthTarget make it a render pass
@@ -123,6 +124,8 @@ struct SamplerDesc {
 
 // Shader resources are bound by slot, per stage:
 //   samplers         a texture and its sampler together, slots 0..numSamplers-1
+//   storage buffers  read-only data of any size a shader reads by address (HLSL ByteAddressBuffer), slots
+//                    0..numStorageBuffers-1; their registers follow the samplers'. Vertex shaders only so far
 //   uniform buffers  small blocks pushed per draw, slots 0..numUniformBuffers-1
 // HLSL sources must use SDL_GPU's register layout (see engine/render/shaders/ui.hlsl).
 struct ShaderDesc {
@@ -132,6 +135,7 @@ struct ShaderDesc {
   const char* entryPoint = "main";
   u32 numSamplers = 0;
   u32 numUniformBuffers = 0;
+  u32 numStorageBuffers = 0;
   const char* debugName = "";
 };
 
