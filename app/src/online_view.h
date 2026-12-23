@@ -147,6 +147,7 @@ private:
     // A computer rider's.
     std::unique_ptr<online::Race> race;
     online::RiderState before, shown;
+    online::ShownLeft left;  // on the race display
     bool hosted = false;  // a party's computer rider, moved here as this machine hosts it
     bool Computer() const { return id == net::kNobody || hosted; }
   };
@@ -158,10 +159,13 @@ private:
     float left = 0.0f;           // metres to it
     u32 points = 0;
     bool out = false;            // didn't finish in time
+    size_t rider = 0;            // 0 for me, or 1 on for one of others_
   };
   size_t watched_ = 0;          // 1 on for one of others_
   double watchedSince_ = 0.0;   // when they were last seen riding, by the race's clock
   std::vector<Placed> Standings() const;
+  online::ShownLeft left_;     // this player's, on the race display
+  void StepShownLeft();
   // When the race is over for who is still in it, by the race's clock: a minute after the first finish.
   std::optional<double> EndsAt() const;  // the first first; of those who race against each other
   std::pair<online::Vec3, online::Vec3> StartOf(size_t place, size_t count) const;

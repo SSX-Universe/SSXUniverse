@@ -381,6 +381,10 @@ void OnlineView::StartRace() {
     other.race = route_.Known() ? race(setups_[i + 1]) : nullptr;
   }
   if (route_.Known()) race_ = race(setups_[0]);
+  if (race_) {
+    left_.Start(race_->Left());
+    for (Other& other : others_) other.left.Start(other.race ? other.race->Left() : race_->Left());
+  }
 }
 
 // Where the one in this place of so many sets off: where the course has it, with more rows behind if they don't all fit,
@@ -487,6 +491,7 @@ void OnlineView::Ride(float dt) {
         if (party_) party_->Finish(race_->Time(), now.points);
       }
     }
+    if (race_) StepShownLeft();
     Sound(now, race_ ? race_->Phase() : phase);
     if (hud_ && race_) {
       for (const auto& [word, key] : {std::pair{"menu-up", online::HudKey::Up}, {"menu-down", online::HudKey::Down}, {"menu-accept", online::HudKey::Accept}}) {
@@ -791,21 +796,41 @@ std::optional<double> OnlineView::EndsAt() const {
   return first && !others_.empty() ? std::optional(*first + online::Party::kToFinish) : std::nullopt;
 }
 
+// Where everybody's mark on the race display goes on to, a step at a time.
+void OnlineView::StepShownLeft() {
+  const float step = static_cast<float>(style_->StepSeconds());
+  const bool going = race_->Clock() > 0.0;
+  const auto speed = [&](const online::RiderState* rider) { return going && rider ? online::Length(rider->velocity) : 0.0f; };
+  left_.Step(race_->Left(), speed(&riders_->State(0)), step);
+  for (size_t i = 0; i < others_.size(); ++i) {
+    float said = others_[i].race ? others_[i].race->Left() : others_[i].left.Left();
+    if (party_) {
+      for (const online::PartyMember* m : party_->Standings()) {
+        if (m->id == others_[i].id && (m->left > 0.0f || m->time)) said = m->left;  // 0 until there is word of them
+      }
+    }
+    others_[i].left.Step(said, speed(others_[i].Computer() ? &riders_->State(i + 1) : party_->RiderOf(others_[i].id, &ground_)), step);
+  }
+}
+
 std::vector<OnlineView::Placed> OnlineView::Standings() const {
   std::vector<Placed> all;
   if (party_) {  // which everybody sees the same
     for (const online::PartyMember* m : party_->Standings()) {
       std::string name = m->name;
-      for (const Other& o : others_) {
-        if (o.id == m->id && name.empty()) name = o.name;  // computer riders go by their characters' names
+      size_t rider = 0;
+      for (size_t i = 0; i < others_.size(); ++i) {
+        if (others_[i].id != m->id) continue;
+        rider = i + 1;
+        if (name.empty()) name = others_[i].name;  // computer riders go by their characters' names
       }
-      all.push_back({std::move(name), m->id == party_->Me(), m->here, m->time, m->left, m->points, party_->Out(*m)});
+      all.push_back({std::move(name), m->id == party_->Me(), m->here, m->time, m->left, m->points, party_->Out(*m), rider});
     }
     return all;
   }
   const auto add = [&](std::string name, bool me, const online::Race& race, size_t rider) {
     const bool finished = race.Phase() == online::RidePhase::Finished;
-    all.push_back({std::move(name), me, true, finished && !race.Out() ? std::optional(race.Time()) : std::nullopt, race.Left(), riders_ ? riders_->State(rider).points : 0, race.Out()});
+    all.push_back({std::move(name), me, true, finished && !race.Out() ? std::optional(race.Time()) : std::nullopt, race.Left(), riders_ ? riders_->State(rider).points : 0, race.Out(), rider});
   };
   add("You", true, *race_, 0);
   for (size_t i = 0; i < others_.size(); ++i) {
@@ -851,7 +876,7 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
   view.best = best_;
   view.bestNow = bestNow_;
   view.length = race_->Whole();
-  view.distance = view.length - race_->Left();
+  view.distance = view.length - (race_->Left() > 0.0f ? left_.Left() : 0.0f);
   view.speed = online::Length(rider.velocity);
   view.metric = look_.metricSpeed;
   view.flakes = renderer_.Snowfall().flakes;
@@ -860,7 +885,7 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
     const auto all = Standings();
     for (size_t i = 0; i < all.size(); ++i) {
       if (all[i].me) view.place = static_cast<i32>(i) + 1;
-      else if (all[i].here) view.others.push_back(view.length - std::min(all[i].left, view.length));
+      else if (all[i].here) view.others.push_back(view.length - std::min(all[i].rider && !all[i].time ? others_[all[i].rider - 1].left.Left() : all[i].left, view.length));
     }
   }
   view.course = courseName_;

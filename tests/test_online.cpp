@@ -8,6 +8,7 @@
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/common/ea_big.h"
+#include "ssx/online/race.h"
 #include "ssx/online/records.h"
 #include "ssx/online/ssx3/content.h"
 #include "ssx/online/ssx3/style.h"
@@ -1436,6 +1437,29 @@ std::vector<u8> TestScreens() {
   l.U16(moves + 22, 14), l.U16(moves + 24, 16), l.U16(moves + 26, 2);
   l.U16(moves + 30, 255), l.U16(moves + 32, 10), l.U16(moves + 34, 100);
   return l.bytes;
+}
+
+// Somebody riding at 20 m/s on another machine, of whom word comes late and unevenly: their mark on the race display moves
+// steadily all the same, and stays close to where they are. Far off, it goes there at once.
+SSX_TEST(MarksOnTheRaceDisplayMoveSteadily) {
+  constexpr float kStep = 1.0f / 60.0f, kSpeed = 20.0f;
+  online::ShownLeft mark;
+  mark.Start(1000.0f);
+  float said = 1000.0f, before = 1000.0f, jump = 0.0f, off = 0.0f;
+  for (int i = 1; i <= 1800; ++i) {
+    const float is = 1000.0f - kSpeed * kStep * static_cast<float>(i);
+    if (i % 4 == 0 && i % 60 < 45) said = is + kSpeed * 0.1f;  // nothing for a quarter of a second now and then
+    mark.Step(said, kSpeed, kStep);
+    if (i > 120) {
+      jump = std::max(jump, std::abs(before - mark.Left() - kSpeed * kStep));
+      off = std::max(off, std::abs(mark.Left() - is));
+    }
+    before = mark.Left();
+  }
+  CHECK(jump < 0.2f);  // m in a step; as word comes it would be 5
+  CHECK(off < 5.0f);
+  mark.Step(200.0f, kSpeed, kStep);
+  CHECK_EQ(mark.Left(), 200.0f);
 }
 
 // After the finish: the time and the place, then everybody's, with a menu. The screens are the game's own code.

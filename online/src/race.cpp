@@ -1,6 +1,7 @@
 #include "ssx/online/race.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace ssx::online {
 
@@ -34,5 +35,16 @@ void Race::Stop() {
 }
 
 float Race::Done() const { return whole_ > 0.0f ? std::clamp(1.0f - Left() / whole_, 0.0f, 1.0f) : 0.0f; }
+
+void ShownLeft::Step(float said, float speed, float seconds) {
+  constexpr float kFar = 150.0f;     // m: somewhere else altogether, such as after being put back
+  constexpr float kEases = 0.6f;     // s to make up most of a difference
+  if (!(std::abs(said - left_) < kFar)) {
+    left_ = said;
+    return;
+  }
+  const float on = left_ - std::max(speed, 0.0f) * seconds;
+  left_ = std::max(on + (said - on) * (1.0f - std::exp(-seconds / kEases)), 0.0f);
+}
 
 }  // namespace ssx::online

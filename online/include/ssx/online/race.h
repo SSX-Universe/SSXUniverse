@@ -34,4 +34,17 @@ private:
   bool finished_ = false, out_ = false;
 };
 
+// How far a rider still has to go, for a picture of it: where they are said to be comes in jumps (word of another machine's
+// riders a few times a second, and late; the way down measured from the next piece of it on), and this goes on at the
+// rider's own speed instead, easing towards what is said.
+class ShownLeft {
+public:
+  void Start(float left) { left_ = left; }
+  void Step(float said, float speed, float seconds);
+  float Left() const { return left_; }
+
+private:
+  float left_ = 0.0f;
+};
+
 }  // namespace ssx::online
