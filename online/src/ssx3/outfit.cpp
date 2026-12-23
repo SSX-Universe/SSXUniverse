@@ -213,7 +213,7 @@ OutfitFiles Clothes::Files() const {
     if (!piece.worn) continue;
     if (!piece.model.empty()) add(files.models, OutfitFiles::Model{piece.model, piece.modelName, piece.simplerNames});
     if (piece.kind != 255 && !piece.texture.empty()) add(files.textures, FilledIn(piece, riding.pieces_));
-    if (piece.effect != -1) files.effects.push_back({piece.effect, {piece.effectPlaces[0], piece.effectPlaces[1]}});
+    if (piece.effect != -1) files.effects.push_back({piece.effect, {piece.effectPlaces[0], piece.effectPlaces[1]}, piece.id});
   }
   return files;
 }

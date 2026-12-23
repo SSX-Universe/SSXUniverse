@@ -6,6 +6,7 @@
 #include "ssx/online/outfit.h"
 #include "ssx/rhi/device.h"
 
+#include <span>
 #include <vector>
 
 namespace ssx::online {
@@ -20,8 +21,9 @@ public:
   FigurePicture& operator=(const FigurePicture&) = delete;
 
   bool Init();
-  // In place of the one before. False if it can't be drawn, which leaves none.
-  bool SetFigure(const Figure& figure);
+  // In place of the one before, with the pictures that Standing::State::spray uses. False if it can't be drawn, which leaves
+  // none.
+  bool SetFigure(const Figure& figure, std::span<const Image> pictures = {});
   bool HasFigure() const { return !figure_.vertices.empty(); }
 
   // For a screen of this many pixels, of which only `part` is wanted. Before anything uses Colour for a frame.
@@ -39,16 +41,29 @@ private:
     bool needsMipmaps = false;
   };
   void Release();
+  Texture MakeTexture(const Image& image, const char* name);
+  void PlaceSpray(const Standing::State& state);
 
   rhi::Device& device_;
   rhi::ShaderHandle vertexShader_, fragmentShader_;
-  rhi::PipelineHandle solid_, over_;  // what hides things behind it, and what doesn't
+  rhi::PipelineHandle solid_, over_, light_;  // what hides things behind it, what doesn't, and what adds to it
   rhi::SamplerHandle sampler_;
   rhi::TextureHandle white_, colour_, depth_;
   rhi::BufferHandle vertices_, indices_;
   Figure figure_;
   std::vector<Texture> textures_;  // one for each part
   std::vector<CourseVertex> posed_;
+  // Of what burns on them: as they are, and for light, as opaque as they are bright. Without a handle for one that isn't there.
+  std::vector<Texture> pictures_, lights_;
+  struct Puffs {
+    u32 picture = 0;
+    bool adds = false;
+    u32 first = 0, count = 0;  // in `spray_`
+  };
+  std::vector<Puffs> puffs_;
+  std::vector<CourseVertex> spray_;
+  rhi::BufferHandle sprayVertices_;
+  size_t sprayRoom_ = 0;
   bool indicesSent_ = false;
   Vec2 screen_{1, 1};
   Rect part_{0, 0, 1, 1};

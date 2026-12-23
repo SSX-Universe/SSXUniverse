@@ -36,8 +36,9 @@ FigurePicture::~FigurePicture() {
   for (const rhi::TextureHandle t : {white_, colour_, depth_}) {
     if (t) device_.DestroyTexture(t);
   }
+  if (sprayVertices_) device_.DestroyBuffer(sprayVertices_);
   if (sampler_) device_.DestroySampler(sampler_);
-  for (const rhi::PipelineHandle p : {solid_, over_}) {
+  for (const rhi::PipelineHandle p : {solid_, over_, light_}) {
     if (p) device_.DestroyPipeline(p);
   }
   if (vertexShader_) device_.DestroyShader(vertexShader_);
@@ -47,6 +48,12 @@ FigurePicture::~FigurePicture() {
 void FigurePicture::Release() {
   for (const Texture& t : textures_) device_.DestroyTexture(t.handle);
   textures_.clear();
+  for (std::vector<Texture>* set : {&pictures_, &lights_}) {
+    for (const Texture& t : *set) {
+      if (t.handle) device_.DestroyTexture(t.handle);
+    }
+    set->clear();
+  }
   if (vertices_) device_.DestroyBuffer(vertices_);
   if (indices_) device_.DestroyBuffer(indices_);
   vertices_ = {}, indices_ = {};
@@ -75,15 +82,40 @@ bool FigurePicture::Init() {
   solid_ = device_.CreateGraphicsPipeline(desc);
   desc.depth.write = false;
   over_ = device_.CreateGraphicsPipeline(desc);
+  // Light adds to what is there. The picture is as opaque as it is strong, or a menu would show nothing of it beside them.
+  desc.blend = rhi::BlendMode::Custom;
+  desc.blendState = {.srcColor = rhi::BlendFactor::SrcAlpha, .dstColor = rhi::BlendFactor::One, .srcAlpha = rhi::BlendFactor::One, .dstAlpha = rhi::BlendFactor::OneMinusSrcAlpha};
+  light_ = device_.CreateGraphicsPipeline(desc);
   sampler_ = device_.CreateSampler({.mipmapMode = rhi::MipmapMode::Linear, .addressModeU = rhi::AddressMode::Repeat,
                                     .addressModeV = rhi::AddressMode::Repeat, .debugName = "figure picture sampler"});
   white_ = device_.CreateTexture({.width = 1, .height = 1, .debugName = "figure picture white"});
   const u8 pixel[4] = {255, 255, 255, 255};
   if (white_) device_.UpdateTexture(white_, {0, 0, 1, 1}, pixel, sizeof(pixel));
-  return solid_.IsValid() && over_.IsValid() && sampler_.IsValid() && white_.IsValid();
+  return solid_.IsValid() && over_.IsValid() && light_.IsValid() && sampler_.IsValid() && white_.IsValid();
 }
 
-bool FigurePicture::SetFigure(const Figure& figure) {
+// The same light, with its brightness in the alpha: a menu shows the picture by its alpha, so black has to be clear.
+static Image AsLight(Image image) {
+  for (size_t i = 0; i + 3 < image.rgba.size(); i += 4) {
+    const int bright = std::max({image.rgba[i], image.rgba[i + 1], image.rgba[i + 2]});
+    for (size_t c = 0; c < 3; ++c) image.rgba[i + c] = bright ? static_cast<u8>(image.rgba[i + c] * 255 / bright) : u8{0};
+    image.rgba[i + 3] = static_cast<u8>(image.rgba[i + 3] * bright / 255);
+  }
+  return image;
+}
+
+FigurePicture::Texture FigurePicture::MakeTexture(const Image& image, const char* name) {
+  const u32 levels = static_cast<u32>(std::bit_width(std::max(image.width, image.height)));
+  Texture t;
+  t.handle = device_.CreateTexture({.width = image.width, .height = image.height, .usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget,
+                                    .mipLevels = levels, .debugName = name});
+  if (!t.handle) return t;
+  device_.UpdateTexture(t.handle, {0, 0, image.width, image.height}, image.rgba.data(), image.rgba.size());
+  t.needsMipmaps = levels > 1;
+  return t;
+}
+
+bool FigurePicture::SetFigure(const Figure& figure, std::span<const Image> pictures) {
   Release();
   std::string error;
   if (!ValidFigure(figure, &error) || figure.vertices.empty() || figure.indices.empty()) {
@@ -96,12 +128,11 @@ bool FigurePicture::SetFigure(const Figure& figure) {
     Image image = figure.textures[static_cast<size_t>(part.texture)];
     // What a solid part's texture keeps there isn't opacity.
     for (size_t i = 3; !part.seeThrough && i < image.rgba.size(); i += 4) image.rgba[i] = 255;
-    const u32 levels = static_cast<u32>(std::bit_width(std::max(image.width, image.height)));
-    to.handle = device_.CreateTexture({.width = image.width, .height = image.height, .usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget,
-                                       .mipLevels = levels, .debugName = "figure picture texture"});
-    if (!to.handle) continue;
-    device_.UpdateTexture(to.handle, {0, 0, image.width, image.height}, image.rgba.data(), image.rgba.size());
-    to.needsMipmaps = levels > 1;
+    to = MakeTexture(image, "figure picture texture");
+  }
+  for (const Image& image : pictures) {
+    pictures_.push_back(image.Empty() ? Texture{} : MakeTexture(image, "figure picture spray"));
+    lights_.push_back(image.Empty() ? Texture{} : MakeTexture(AsLight(image), "figure picture light"));
   }
   figure_ = figure;
   figure_.textures.clear();
@@ -129,6 +160,27 @@ void FigurePicture::Resize(Vec2 screen, const Rect& part) {
   width_ = width, height_ = height;
 }
 
+// Squares that face the eye, each of two triangles.
+void FigurePicture::PlaceSpray(const Standing::State& state) {
+  spray_.clear(), puffs_.clear();
+  if (!state.spray) return;
+  const Vec3 forward = state.camera.Forward(), right = state.camera.Right(), up = Cross(right, forward);
+  for (const RiderSpray::Puff& p : state.spray->puffs) {
+    if (p.picture < 0 || static_cast<size_t>(p.picture) >= pictures_.size() || !pictures_[static_cast<size_t>(p.picture)].handle) continue;
+    const u32 picture = static_cast<u32>(p.picture);
+    const bool adds = p.blend != SpriteBlend::Alpha;
+    if (puffs_.empty() || puffs_.back().picture != picture || puffs_.back().adds != adds) puffs_.push_back({picture, adds, static_cast<u32>(spray_.size()), 0});
+    puffs_.back().count += 6;
+    for (const Vec2 corner : {Vec2{-1, 1}, Vec2{1, 1}, Vec2{-1, -1}, Vec2{-1, -1}, Vec2{1, 1}, Vec2{1, -1}}) {
+      CourseVertex v;
+      v.position = p.place + right * (corner.x * p.radius) + up * (corner.y * p.radius);
+      v.uv = {0.5f + 0.5f * corner.x, 0.5f - 0.5f * corner.y};
+      for (size_t i = 0; i < 4; ++i) v.colour[i] = static_cast<u8>(std::clamp(p.colour[i], 0.0f, 1.0f) * kLightOne + 0.5f);
+      spray_.push_back(v);
+    }
+  }
+}
+
 void FigurePicture::Draw(rhi::CommandList& cl, const Standing::State& state) {
   if (!colour_ || !depth_) return;
   const bool shows = HasFigure() && !state.bones.empty();
@@ -137,6 +189,21 @@ void FigurePicture::Draw(rhi::CommandList& cl, const Standing::State& state) {
       if (t.needsMipmaps) cl.GenerateMipmaps(t.handle);
       t.needsMipmaps = false;
     }
+    for (std::vector<Texture>* set : {&pictures_, &lights_}) {
+      for (Texture& t : *set) {
+        if (t.needsMipmaps) cl.GenerateMipmaps(t.handle);
+        t.needsMipmaps = false;
+      }
+    }
+    PlaceSpray(state);
+    if (spray_.size() > sprayRoom_) {
+      if (sprayVertices_) device_.DestroyBuffer(sprayVertices_);
+      sprayRoom_ = std::max<size_t>(spray_.size() * 2, 600);
+      sprayVertices_ = device_.CreateBuffer({sprayRoom_ * sizeof(CourseVertex), rhi::BufferUsage::Vertex, "figure picture spray"});
+      if (!sprayVertices_) sprayRoom_ = 0;
+    }
+    if (!sprayVertices_) puffs_.clear();
+    else if (!spray_.empty()) cl.UploadBuffer(sprayVertices_, 0, spray_.data(), spray_.size() * sizeof(CourseVertex));
     PoseFigure(figure_, state.bones, state.shapes, state.light, state.rim, state.camera.position, posed_.data());
     cl.UploadBuffer(vertices_, 0, posed_.data(), posed_.size() * sizeof(CourseVertex));
     if (!indicesSent_) cl.UploadBuffer(indices_, 0, figure_.indices.data(), figure_.indices.size() * sizeof(u32));
@@ -189,6 +256,15 @@ void FigurePicture::Draw(rhi::CommandList& cl, const Standing::State& state) {
     for (size_t i = 0; i < figure_.parts.size(); ++i) draw(i, solid_, figure_.parts[i].seeThrough ? 0.6f : 0.0f);
     for (size_t i = 0; i < figure_.parts.size(); ++i) {
       if (figure_.parts[i].seeThrough) draw(i, over_, 0.02f);
+    }
+    if (!puffs_.empty()) cl.SetVertexBuffer(sprayVertices_, 0);
+    for (const Puffs& p : puffs_) {
+      const rhi::TextureSamplerBinding bindings[3] = {{(p.adds ? lights_ : pictures_)[p.picture].handle, sampler_}, {white_, sampler_}, {white_, sampler_}};
+      const MaterialUniforms material{};
+      cl.SetPipeline(p.adds ? light_ : over_);
+      cl.SetFragmentSamplers(0, bindings, 3);
+      cl.PushFragmentUniforms(1, &material, sizeof(material));
+      cl.Draw(p.count, p.first);
     }
   }
   cl.EndRendering();

@@ -4,6 +4,7 @@
 
 #include "hud.h"
 #include "program.h"
+#include "riders.h"
 #include "show.h"
 #include "sounds.h"
 #include "stage.h"
@@ -328,28 +329,7 @@ public:
     return MakeHud({files[0], files[1], files[2], files[3], files[4], &words, effects, lens}, error);
   }
 
-  // By the game's numbers for its effect textures (its table in visualfx/boardtrailfx.cpp): only those that riders throw up.
-  std::vector<Image> LoadPictures() const override {
-    constexpr std::pair<size_t, const char*> kThrown[] = {{5, "spry"}, {6, "impt"}, {14, "tmb1"}, {15, "tmb2"}, {16, "tmb3"}, {17, "tmb4"}, {18, "tmb5"},
-                                                          {19, "tmb6"}, {20, "tmb7"}, {21, "tmb8"}, {22, "sprk"}, {24, "ospk"}, {25, "brth"},
-                                                          {38, "bsha"}, {41, "rdha"}, {56, "wake"}};
-    std::vector<Image> pictures(57);
-    for (const char* file : {"DATA/TEXTURES/PARTICLE.SSH", "DATA/TEXTURES/EFFECTS.SSH"}) {
-      std::vector<u8> bytes;
-      std::vector<games::common::ShapeImage> shapes;
-      if (!platform::ReadFile(platform::JoinPath(filesDir_, file), bytes) || !games::common::ReadShapeFile(bytes, shapes)) continue;
-      for (const auto& [number, name] : kThrown) {
-        const games::common::ShapeImage* shape = games::common::FindShape(shapes, name);
-        if (!shape || shape->image.Empty() || !pictures[number].Empty()) continue;
-        Image& image = pictures[number] = shape->image;
-        for (size_t i = 3; shape->storedAlpha && i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>(std::min(255, image.rgba[i] * 2));
-      }
-    }
-    for (const auto& [number, name] : kThrown) {
-      if (pictures[number].Empty()) log::Warn("SSX Online: the picture {} of what riders throw up is missing", name);
-    }
-    return pictures;
-  }
+  std::vector<Image> LoadPictures() const override { return ThrownPictures(filesDir_); }
 
   bool Do(std::string_view what, online::RideInput& in) const override {
     using enum online::PadButton;

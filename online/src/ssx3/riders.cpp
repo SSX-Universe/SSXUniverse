@@ -165,7 +165,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   for (const OutfitFiles::Effect& e : outfit.effects) {
     const bool kind = e.kind >= kPairsFrom ? e.kind - kPairsFrom + 1 < kKinds : e.kind >= 0 && e.kind < kKinds;
     const auto place = [](i32 p) { return p >= -1 && p < kPlaces; };
-    if (kind && place(e.places[0]) && place(e.places[1])) build.effects.push_back({e.kind, {e.places[0], e.places[1]}});
+    if (kind && place(e.places[0]) && place(e.places[1])) build.effects.push_back({e.kind, {e.places[0], e.places[1]}, e.piece});
     else log::Warn("SSX 3: {} wears an effect the game hasn't ({}, {} {})", who->name, e.kind, e.places[0], e.places[1]);
   }
   auto moves = std::make_shared<RiderMoves>(std::move(motion), program, std::move(model.skeleton), build);
@@ -214,7 +214,29 @@ std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const 
     return nullptr;
   }
   (void)platform::ReadFile(platform::JoinPath(filesDir, kProgram), program);
-  return MakeStanding(*moves, std::move(motion), program, light);
+  return MakeStanding(*moves, std::move(motion), program, light, moves->Who().effects.empty() ? std::vector<Image>{} : ThrownPictures(filesDir));
+}
+
+std::vector<Image> ThrownPictures(const std::string& filesDir) {
+  constexpr std::pair<size_t, const char*> kThrown[] = {{5, "spry"}, {6, "impt"}, {14, "tmb1"}, {15, "tmb2"}, {16, "tmb3"}, {17, "tmb4"}, {18, "tmb5"},
+                                                        {19, "tmb6"}, {20, "tmb7"}, {21, "tmb8"}, {22, "sprk"}, {24, "ospk"}, {25, "brth"},
+                                                        {38, "bsha"}, {41, "rdha"}, {56, "wake"}};
+  std::vector<Image> pictures(57);
+  for (const char* file : {"DATA/TEXTURES/PARTICLE.SSH", "DATA/TEXTURES/EFFECTS.SSH"}) {
+    std::vector<u8> bytes;
+    std::vector<games::common::ShapeImage> shapes;
+    if (!platform::ReadFile(platform::JoinPath(filesDir, file), bytes) || !games::common::ReadShapeFile(bytes, shapes)) continue;
+    for (const auto& [number, name] : kThrown) {
+      const games::common::ShapeImage* shape = games::common::FindShape(shapes, name);
+      if (!shape || shape->image.Empty() || !pictures[number].Empty()) continue;
+      Image& image = pictures[number] = shape->image;
+      for (size_t i = 3; shape->storedAlpha && i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>(std::min(255, image.rgba[i] * 2));
+    }
+  }
+  for (const auto& [number, name] : kThrown) {
+    if (pictures[number].Empty()) log::Warn("SSX Online: the picture {} of what riders throw up is missing", name);
+  }
+  return pictures;
 }
 
 std::string_view FrontEndLight(const online::Character& rider) {

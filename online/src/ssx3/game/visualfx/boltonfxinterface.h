@@ -24,6 +24,7 @@ struct tBoltOnSlot {
 class cBoltOnFXInterface {
 public:
     cBoltOnFXInterface(cRider* rider, cAttachedEmitterFX* emitters);
+    cBoltOnFXInterface(cFERider* rider, cAttachedEmitterFX* emitters);
     void BoltOnsHaveBeenUpdated(); // sets Unknown00
     void resetSlots();                       // marks every slot free
     int findSlot(int type, int unknown);   // the slot running that effect, else starts it

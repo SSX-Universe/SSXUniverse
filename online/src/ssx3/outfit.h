@@ -28,6 +28,7 @@ struct OutfitFiles {
   struct Effect {
     i32 kind = -1;
     i32 places[2] = {-1, -1};
+    i32 piece = -1;
     bool operator==(const Effect&) const = default;
   };
   std::vector<Effect> effects;

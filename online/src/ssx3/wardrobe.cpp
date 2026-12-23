@@ -10,6 +10,8 @@
 #include "bx/math3d.h"
 #include "confman/cmfe.h"
 #include "eamath.h"
+#include "visualfx/attachedemitterfx.h"
+#include "visualfx/boltonfxinterface.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +19,10 @@
 #include <map>
 
 namespace ssx::online::ssx3 {
+namespace game {
+void updateAttachedEmitters(void* fx);  // as ai/rider.h has them
+void updateBoltOnFX(void* fx);
+}  // namespace game
 namespace {
 
 constexpr i32 kBoards = 3;           // the list in which the board comes into the picture (gEquipCameraFolder)
@@ -138,8 +144,8 @@ constexpr game::tAIAnimID kStands = static_cast<game::tAIAnimID>(0x1B2), kStands
 // cFERider, with cFEStateCharEquip's camera, or cFEStateUberTrick's while ubers are looked at.
 class FrontEndRider final : public online::Standing {
 public:
-  FrontEndRider(const RiderMoves& rider, std::vector<u8> clips, std::span<const u8> program, const online::LightAround& light)
-      : moves_(std::move(clips), program, rider.Bones(), rider.Who()) {
+  FrontEndRider(const RiderMoves& rider, std::vector<u8> clips, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures)
+      : moves_(std::move(clips), program, rider.Bones(), rider.Who()), pictures_(std::move(pictures)) {
     state_.light = light;
     const std::lock_guard lock(AnimationLock());
     moves_.Use();
@@ -161,11 +167,19 @@ public:
     anim_->FEFilter = FilterOf(moves_.Who().who);
     anim_->play(kStands, false, -1.0f);
     anim_->setupAnimation(false);
+    if (!moves_.Who().effects.empty()) {
+      for (const Build::Effect& e : moves_.Who().effects) worn_.Bolts.push_back({e.kind, {e.places[0], e.places[1]}});
+      emitters_ = std::make_unique<game::cAttachedEmitterFX>(&worn_);
+      boltOns_ = std::make_unique<game::cBoltOnFXInterface>(&worn_, emitters_.get());
+      emitters_->setAnimModel(model_.get());
+    }
     Show({});
   }
   ~FrontEndRider() override {
     const std::lock_guard lock(AnimationLock());
     moves_.Use();
+    boltOns_.reset();
+    emitters_.reset();
     anim_.reset();
     model_.reset();
   }
@@ -181,14 +195,23 @@ public:
     constexpr int kMostAtOnce = 10;
     moves_.Use();
     due_ = std::min(due_ + seconds, kStep * kMostAtOnce);
+    const bool burns = emitters_ && due_ >= kStep;
     for (; due_ >= kStep; due_ -= kStep) {
       Perform(look);
       anim_->updateAnimation(1.0f, false);
       anim_->expireAnimation();
       Move(look);
+      if (burns) {
+        Show(look);
+        model_->buildSkelMatrices();
+        game::updateAttachedEmitters(emitters_.get());
+        game::updateBoltOnFX(boltOns_.get());
+      }
     }
     Show(look);
+    if (burns) Burn();
   }
+  const std::vector<Image>& Pictures() const override { return pictures_; }
   const State& Now() const override { return state_; }
 
 private:
@@ -221,8 +244,17 @@ private:
     }
   }
 
+  // The game only shows the board among the boards. Here it also comes when the player looks at what it is burning with.
+  bool ShowsBoard(const Look& look) const {
+    constexpr i32 kFirstOnBoard = 22;  // cAttachedEmitterFX::findBones
+    const auto& effects = moves_.Who().effects;
+    return look.list == kBoards || std::any_of(effects.begin(), effects.end(), [&](const Build::Effect& e) {
+      return e.piece == look.entry && std::max(e.places[0], e.places[1]) >= kFirstOnBoard;
+    });
+  }
+
   void Move(const Look& look) {
-    const bool board = look.list == kBoards;
+    const bool board = ShowsBoard(look);
     const online::Vec3 rider = board ? kRiderAway : RiderAt(look), shown = board ? kBoardAt : kBoardAway;
     if (board != board_) settled_ = false;
     board_ = board;
@@ -267,6 +299,18 @@ private:
     Out({-110.0f, 394.0f, 0.0f}, {-35.0f, 0.0f, 0.0f});
   }
 
+  // What comes of what they wear (cAttachedEmitterFX::render).
+  void Burn() {
+    worn_.Effects.Puffs.clear();
+    emitters_->render();
+    auto spray = std::make_shared<online::RiderSpray>();
+    for (const auto& p : worn_.Effects.Puffs) {
+      spray->puffs.push_back({.picture = p.Texture, .place = Three(p.P) * 0.01f, .radius = p.Size * 0.01f, .colour = {p.Colour[0], p.Colour[1], p.Colour[2], p.Colour[3]},
+                              .blend = p.Adds ? online::SpriteBlend::Add : online::SpriteBlend::Alpha});
+    }
+    state_.spray = std::move(spray);
+  }
+
   void Out(online::Vec3 eye, online::Vec3 to) {
     state_.bones.resize(static_cast<size_t>(model_->TotalBones));
     for (size_t i = 0; i < state_.bones.size(); ++i) {
@@ -288,6 +332,10 @@ private:
   std::vector<std::vector<int>> shapes_;
   std::unique_ptr<game::cAnimModel> model_;
   std::unique_ptr<game::cRiderAnim> anim_;
+  std::vector<Image> pictures_;
+  game::cFERider worn_;
+  std::unique_ptr<game::cAttachedEmitterFX> emitters_;  // null for who wears nothing that burns, smokes or sparks
+  std::unique_ptr<game::cBoltOnFXInterface> boltOns_;
   int root_ = -1, child_ = -1;
   online::Vec3 riderAt_ = RiderAt({}), boardAt_ = kBoardAway;
   bool board_ = false, settled_ = true;
@@ -305,8 +353,8 @@ std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, int rider, const
   return std::make_unique<Equipment>(std::move(clothes), rider, ubers, filesDir, std::move(pictures), pictureNames);
 }
 
-std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::span<const u8> program, const online::LightAround& light) {
-  return std::make_unique<FrontEndRider>(rider, std::move(clips), program, light);
+std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures) {
+  return std::make_unique<FrontEndRider>(rider, std::move(clips), program, light, std::move(pictures));
 }
 
 }  // namespace ssx::online::ssx3

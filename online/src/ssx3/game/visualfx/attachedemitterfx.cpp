@@ -16,7 +16,7 @@ char D_004A3BB8[] = "head";
 // ONLINE: what they give off, for the online engine to draw (cDynamicEmitter::render with the rider's draw layer).
 void cAttachedEmitterFX::render()
 {
-    tRiderEffects& to = SSXApp->Effects[mRider->getAIIndex()];
+    tRiderEffects& to = mFERider ? mFERider->Effects : SSXApp->Effects[mRider->getAIIndex()];
     for (int i = 0; i < 10; i++) {
         if (mEmitters[i] && mEmitters[i]->m_enabled && mEmitters[i]->getEnabledCount()) {
             drawParticles(*mEmitters[i], to);
@@ -54,6 +54,15 @@ cAttachedEmitterFX::cAttachedEmitterFX(cRider* rider)
     mFERider = 0;
     mRider = rider;
     init();
+}
+
+cAttachedEmitterFX::cAttachedEmitterFX(cFERider* rider)
+{
+    mAnimModel = 0;
+    mRider = 0;
+    mFERider = rider;
+    init();
+    func_002F1A00();
 }
 
 void cAttachedEmitterFX::init()

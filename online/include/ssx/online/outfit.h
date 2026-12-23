@@ -2,10 +2,12 @@
 
 #include "ssx/core/image.h"
 #include "ssx/online/course.h"
+#include "ssx/online/course_effects.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/online/placement.h"
 
 #include <algorithm>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -58,12 +60,14 @@ public:
     LightAround light;
     float rim = 0.0f;
     CameraView camera;  // for the whole screen, with the menu on its left
+    std::shared_ptr<const RiderSpray> spray;  // what burns or smokes on them, by the numbers of Pictures; only puffs; may be null
   };
   virtual ~Standing() = default;
   // Goes on from where another one of the same character was, who wore something else.
   virtual void Follow(const Standing& before) = 0;
   virtual void Step(const Look& look, float seconds) = 0;
   virtual const State& Now() const = 0;
+  virtual const std::vector<Image>& Pictures() const = 0;  // for State::spray
 };
 
 }  // namespace ssx::online

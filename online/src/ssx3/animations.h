@@ -58,6 +58,7 @@ struct Build {
   struct Effect {
     i32 kind = -1;
     i32 places[2] = {-1, -1};
+    i32 piece = -1;  // Piece::id
   };
   std::vector<Effect> effects;
 };

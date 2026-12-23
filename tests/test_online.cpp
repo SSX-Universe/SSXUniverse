@@ -13,6 +13,7 @@
 #include "ssx/online/ssx3/style.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_renderer.h"
+#include "ssx/online/figure_picture.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/online/rider_wire.h"
 #include "ssx/online/sounds.h"
@@ -2030,6 +2031,30 @@ SSX_TEST(FiguresFollowTheirBones) {
   CHECK(renderer.SetCourse(SmallCourse()));
   CHECK_EQ(renderer.AddFigure(bad), -1);
   CHECK_EQ(renderer.AddFigure(figure), 0);
+
+  // On its own, with something burning on it: pictures that aren't there are left out.
+  FigurePicture picture(*device);
+  CHECK(picture.Init());
+  Image flame{.width = 2, .height = 2};
+  flame.rgba.assign(16, 200);
+  CHECK(picture.SetFigure(figure, std::vector<Image>{flame, {}}));
+  picture.Resize({640, 480}, {320, 0, 320, 480});
+  auto spray = std::make_shared<RiderSpray>();
+  for (const i32 which : {0, 0, 1, 7, -1}) {
+    spray->puffs.push_back({.picture = which, .radius = 0.5f, .blend = SpriteBlend::Add});
+    spray->puffs.push_back({.picture = which, .radius = 0.5f, .blend = SpriteBlend::Alpha});
+  }
+  Standing::State state;
+  state.bones.assign(figure.intoBones.size(), {});
+  state.shapes.assign(figure.shapes.size(), 0.0f);
+  state.spray = spray;
+  rhi::CommandList* cl = device->BeginFrame();
+  CHECK(cl != nullptr);
+  if (cl) {
+    picture.Draw(*cl, state);
+    device->EndFrame();
+  }
+  CHECK(picture.SetFigure(figure));  // and without any
 }
 
 namespace {
@@ -2285,7 +2310,7 @@ SSX_TEST(Ssx3ClothesFollowTheGamesRules) {
   CHECK(c.Text().empty());
   CHECK(c.Files().effects.empty());
   CHECK(c.Wear(12, true) && worn(12));
-  const std::vector<online::ssx3::OutfitFiles::Effect> smoke{{5, {25, -1}}};
+  const std::vector<online::ssx3::OutfitFiles::Effect> smoke{{5, {25, -1}, 12}};
   CHECK(c.Files().effects == smoke);
   CHECK_EQ(c.Text(), "+12");
   CHECK(c.Wear(11, true) && worn(11) && !worn(10) && !worn(12));  // one hat at a time, and no hood with it

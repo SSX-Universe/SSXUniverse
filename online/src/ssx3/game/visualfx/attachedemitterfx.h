@@ -60,6 +60,7 @@ public:
 class cAttachedEmitterFX {
 public:
     cAttachedEmitterFX(cRider* rider);
+    cAttachedEmitterFX(cFERider* rider);
     virtual ~cAttachedEmitterFX();
     void init(); // takes a reference on the type table and clears the emitters
     void setAnimModel(cAnimModel* model); // descriptive name

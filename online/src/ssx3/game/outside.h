@@ -777,6 +777,13 @@ struct tRiderEffects {
     std::vector<tRibbon> Ribbons;
 };
 
+// Somebody who stands in a menu (fe/ferider.cpp): what they wear that burns, smokes or sparks, and what comes of it.
+class cFERider {
+public:
+    std::vector<tRiderBuild::tBolt> Bolts;
+    tRiderEffects Effects;
+};
+
 class cSSXApp {
 public:
     static constexpr int TimerHz = 60;

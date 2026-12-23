@@ -16,6 +16,12 @@ cBoltOnFXInterface::cBoltOnFXInterface(cRider* rider, cAttachedEmitterFX* emitte
     resetSlots();
 }
 
+cBoltOnFXInterface::cBoltOnFXInterface(cFERider* rider, cAttachedEmitterFX* emitters)
+    : Unknown00(1), mRider(0), mFERider(rider), mAttachedEmitterFX(emitters)
+{
+    resetSlots();
+}
+
 void cBoltOnFXInterface::resetSlots()
 {
     for (int i = 0; i < 15; i++) {
@@ -63,7 +69,7 @@ void cBoltOnFXInterface::assignCharBolts()
         used[z] = 0;
     }
     // ONLINE: the pieces the outfit wears (../../outfit.h), in place of the career's fitted bolts of the character.
-    const std::vector<tRiderBuild::tBolt>& worn = SSXApp->Build[mRider->getAIIndex()].Bolts;
+    const std::vector<tRiderBuild::tBolt>& worn = mFERider ? mFERider->Bolts : SSXApp->Build[mRider->getAIIndex()].Bolts;
     int count = static_cast<int>(worn.size());
     tBoltOnSlot* slots = mSlots;
     const tRiderBuild::tBolt* bolt = worn.data();

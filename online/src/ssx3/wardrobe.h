@@ -14,7 +14,8 @@ namespace ssx::online::ssx3 {
 
 std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& pictureNames);
 
-// `clips` is the front end's unpacked animation file; `light` the light there is on them.
-std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::span<const u8> program, const online::LightAround& light);
+// `clips` is the front end's unpacked animation file; `light` the light there is on them;
+// `pictures` ThrownPictures, for who wears something that burns.
+std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures);
 
 }  // namespace ssx::online::ssx3

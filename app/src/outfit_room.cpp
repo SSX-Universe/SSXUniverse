@@ -80,7 +80,7 @@ void OutfitRoom::Update(float dt) {
   if (loader_.joinable() && loaded_) {
     loader_.join();
     shown_ = loading_;
-    failed_ = !nextStanding_ || !figure_.SetFigure(nextCharacter_.figure);
+    failed_ = !nextStanding_ || !figure_.SetFigure(nextCharacter_.figure, nextStanding_->Pictures());
     if (failed_) {
       log::Warn("{} can't be shown in this outfit: {}", name_, error_);
     } else {

@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ssx::online::ssx3 {
 
@@ -19,6 +20,9 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
 
 // Has a rider that this read stand as in the game's equipment screen. `light` is the light there is on them.
 std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& rider, const online::LightAround& light, std::string* error);
+// The pictures of what riders throw up and what burns on them, by the game's numbers for its effect textures (its table in
+// visualfx/boardtrailfx.cpp): only those that are used, the rest are empty.
+std::vector<Image> ThrownPictures(const std::string& filesDir);
 // The name of that light in the game's table, by the rider's number there (cFERider::render).
 std::string_view FrontEndLight(const online::Character& rider);
 
