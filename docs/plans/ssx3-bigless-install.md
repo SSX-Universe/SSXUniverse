@@ -113,7 +113,7 @@ What the files of an NTSC-U install say about metal (the courses' own textures, 
 
 | Textures | Pictures with the metal mark (record 105) |
 | --- | --- |
-| Riders (`*TXP.BIG`) | 6,636 of 9,654; the others are nearly all menu icons |
+| Riders (`*TXP.BIG`) | 6,636 of 9,654; in Mac's, all the others are menu icons |
 | Rewards | 96 of 720 |
 | Map pictures, course pictures | 26 of 26, 2 of 17 |
 | Crowd (`CRWD.SSH`) | 16 of 16 |
@@ -121,7 +121,7 @@ What the files of an NTSC-U install say about metal (the courses' own textures, 
 - **The mark alone isn't enough.** Every texture on Mac's models has it, and the crowd's have it too, whose alpha is likely their
   outline. Riders' see-through parts, such as hair, need theirs as transparency. What it means is up to the material that uses
   the texture, so the converter has to look at the models' materials, and at how the game draws the rest.
-- 118 or so of the riders' marked ones have the same alpha, 128, everywhere: they need no second picture.
+- 125 of the riders' marked ones have the same alpha, 128, everywhere: they need no second picture.
 - SSX-Library's `OldShapeHandler.cs` already takes the two apart and puts them together again by the mark (`Metal`,
   `MetalAlpha`), which is where to start from.
 - To check: riders, boards, hair and rewards look the same before and after, close up, with reflections on.
