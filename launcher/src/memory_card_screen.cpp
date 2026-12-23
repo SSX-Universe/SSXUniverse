@@ -34,6 +34,81 @@ std::string DateText(i64 unix) {
   return text;
 }
 
+// Draws a save's icon into a square picture, `side` pixels, with a depth buffer as the PS2 drew it: turned `angle`
+// about the upright axis and tipped a little towards the viewer, fitted to the picture by the model's own bounds.
+Image RenderIcon(const SaveIconModel& model, u32 side, float angle) {
+  Image out;
+  out.width = out.height = side;
+  out.rgba.assign(static_cast<size_t>(side) * side * 4, 0);
+  if (model.corners.size() < 3 || model.texture.Empty()) return out;
+  float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+  for (const auto& k : model.corners) {
+    const float v[3] = {k.x, k.y, k.z};
+    for (int a = 0; a < 3; ++a) lo[a] = std::min(lo[a], v[a]), hi[a] = std::max(hi[a], v[a]);
+  }
+  const float mx = (lo[0] + hi[0]) * 0.5f, my = (lo[1] + hi[1]) * 0.5f, mz = (lo[2] + hi[2]) * 0.5f;
+  float reach = 1e-3f;
+  for (const auto& k : model.corners) {
+    reach = std::max(reach, std::sqrt((k.x - mx) * (k.x - mx) + (k.z - mz) * (k.z - mz)));
+    reach = std::max(reach, std::abs(k.y - my));
+  }
+  const float scale = static_cast<float>(side) * 0.48f / reach, half = static_cast<float>(side) * 0.5f;
+  const float c = std::cos(angle), s = std::sin(angle), tilt = 0.25f, ct = std::cos(tilt), st = std::sin(tilt);
+  struct P {
+    float x, y, z;
+  };
+  std::vector<P> pts(model.corners.size());
+  for (size_t i = 0; i < model.corners.size(); ++i) {
+    const auto& k = model.corners[i];
+    const float px = k.x - mx, py = k.y - my, pz = k.z - mz;
+    const float x = px * c + pz * s, z0 = -px * s + pz * c;
+    pts[i] = {half + x * scale, half + (py * ct - z0 * st) * scale, py * st + z0 * ct};  // smaller z is nearer
+  }
+  std::vector<float> depth(static_cast<size_t>(side) * side, 1e9f);
+  const Image& tex = model.texture;
+  for (size_t i = 0; i + 2 < model.corners.size(); i += 3) {
+    const P& a = pts[i];
+    const P& b = pts[i + 1];
+    const P& d = pts[i + 2];
+    const float area = (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x);
+    if (std::abs(area) < 1e-6f) continue;
+    const int x0 = std::max(0, static_cast<int>(std::floor(std::min({a.x, b.x, d.x}))));
+    const int x1 = std::min(static_cast<int>(side) - 1, static_cast<int>(std::ceil(std::max({a.x, b.x, d.x}))));
+    const int y0 = std::max(0, static_cast<int>(std::floor(std::min({a.y, b.y, d.y}))));
+    const int y1 = std::min(static_cast<int>(side) - 1, static_cast<int>(std::ceil(std::max({a.y, b.y, d.y}))));
+    const auto& ka = model.corners[i];
+    const auto& kb = model.corners[i + 1];
+    const auto& kd = model.corners[i + 2];
+    for (int y = y0; y <= y1; ++y) {
+      for (int x = x0; x <= x1; ++x) {
+        const float px = static_cast<float>(x) + 0.5f, py = static_cast<float>(y) + 0.5f;
+        const float wa = ((b.x - px) * (d.y - py) - (b.y - py) * (d.x - px)) / area;
+        const float wb = ((d.x - px) * (a.y - py) - (d.y - py) * (a.x - px)) / area;
+        const float wd = 1.0f - wa - wb;
+        if (wa < 0.0f || wb < 0.0f || wd < 0.0f) continue;
+        const float z = wa * a.z + wb * b.z + wd * d.z;
+        float& zb = depth[static_cast<size_t>(y) * side + static_cast<size_t>(x)];
+        if (z >= zb) continue;
+        zb = z;
+        const float u = wa * ka.u + wb * kb.u + wd * kd.u, v = wa * ka.v + wb * kb.v + wd * kd.v;
+        const int w = static_cast<int>(tex.width), h = static_cast<int>(tex.height);
+        const u32 tx = static_cast<u32>(((static_cast<int>(std::floor(u * static_cast<float>(w))) % w) + w) % w);
+        const u32 ty = static_cast<u32>(((static_cast<int>(std::floor(v * static_cast<float>(h))) % h) + h) % h);
+        const u8* t = &tex.rgba[(static_cast<size_t>(ty) * tex.width + tx) * 4];
+        const float r = wa * ka.color.r + wb * kb.color.r + wd * kd.color.r;
+        const float g = wa * ka.color.g + wb * kb.color.g + wd * kd.color.g;
+        const float bl = wa * ka.color.b + wb * kb.color.b + wd * kd.color.b;
+        u8* o = &out.rgba[(static_cast<size_t>(y) * side + static_cast<size_t>(x)) * 4];
+        o[0] = static_cast<u8>(std::min(255.0f, t[0] * r));
+        o[1] = static_cast<u8>(std::min(255.0f, t[1] * g));
+        o[2] = static_cast<u8>(std::min(255.0f, t[2] * bl));
+        o[3] = 255;
+      }
+    }
+  }
+  return out;
+}
+
 }  // namespace
 
 ui::WidgetId MemoryCardScreen::SaveId(int index) { return ui::HashId("mc_save", index); }
@@ -97,59 +172,25 @@ bool MemoryCardScreen::DeleteSave(const SavedGame& save) { return !save.path.emp
 void MemoryCardScreen::DrawIcon(render::Canvas& canvas, const SavedGame& save, Vec2 centre, float size, float angle,
                                 float alpha) {
   const SaveIconModel* model = save.icon.get();
-  const render::CanvasImage* image =
-      model ? canvas.ImageFromPixels(std::format("savedicon:{}:{}", save.path, save.modifiedUnix), model->texture) : nullptr;
-  if (!model || !image || model->corners.size() < 3) {
+  if (!model || model->corners.size() < 3 || model->texture.Empty()) {
     // No icon to show: a plain card.
-    const Rect r(centre.x - size * 0.45f, centre.y - size * 0.6f, size * 0.9f, size * 1.2f);
-    canvas.FillRect(r, theme_.Ink(0.18f * alpha), theme_.Round(size * 0.08f));
-    canvas.StrokeRect(r, theme_.Ink(0.5f * alpha), size * 0.03f, theme_.Round(size * 0.08f));
+    const Rect r(centre.x - size * 0.3f, centre.y - size * 0.4f, size * 0.6f, size * 0.8f);
+    canvas.FillRect(r, theme_.Ink(0.18f * alpha), theme_.Round(size * 0.05f));
+    canvas.StrokeRect(r, theme_.Ink(0.5f * alpha), size * 0.02f, theme_.Round(size * 0.05f));
     return;
   }
-  // Turned about the upright axis and tipped a little towards the viewer, then drawn far to near.
-  const float c = std::cos(angle), s = std::sin(angle);
-  const float tilt = 0.25f, ct = std::cos(tilt), st = std::sin(tilt);
-  struct Tri {
-    float depth;
-    size_t first;
-  };
-  std::vector<Tri> order;
-  // Fitted by its own bounds: games made their icons at their own sizes.
-  float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
-  for (const auto& k : model->corners) {
-    const float v[3] = {k.x, k.y, k.z};
-    for (int a = 0; a < 3; ++a) lo[a] = std::min(lo[a], v[a]), hi[a] = std::max(hi[a], v[a]);
+  // Drawn on the CPU with depth, at a fixed size so that a still one is drawn only once; a turning one again each frame.
+  const bool turning = angle != 0.0f;
+  const u32 side = turning ? 512u : 256u;
+  const render::CanvasImage* image = nullptr;
+  if (turning) {
+    image = canvas.LiveImage("savedicon-live", RenderIcon(*model, side, angle));
+  } else {
+    const std::string key = std::format("savedicon:{}:{}", save.path, save.modifiedUnix);
+    image = canvas.ImageFromPixels(key, stillIcons_.insert(key).second ? RenderIcon(*model, side, 0.0f) : Image{});
   }
-  const float mx = (lo[0] + hi[0]) * 0.5f, my = (lo[1] + hi[1]) * 0.5f, mz = (lo[2] + hi[2]) * 0.5f;
-  float reach = 1e-3f;
-  for (const auto& k : model->corners) {
-    reach = std::max(reach, std::sqrt((k.x - mx) * (k.x - mx) + (k.z - mz) * (k.z - mz)));
-    reach = std::max(reach, std::abs(k.y - my));
-  }
-  const float scale = size * 0.5f / reach;
-  std::vector<Vec2> screen(model->corners.size());
-  std::vector<float> depth(model->corners.size());
-  for (size_t i = 0; i < model->corners.size(); ++i) {
-    const auto& k = model->corners[i];
-    const float px = k.x - mx, py = k.y - my, pz = k.z - mz;
-    const float x = px * c + pz * s, z0 = -px * s + pz * c;
-    const float y = py * ct - z0 * st, z = py * st + z0 * ct;
-    screen[i] = Vec2(centre.x + x * scale, centre.y + y * scale);
-    depth[i] = z;
-  }
-  for (size_t i = 0; i + 2 < model->corners.size(); i += 3) order.push_back({depth[i] + depth[i + 1] + depth[i + 2], i});
-  std::sort(order.begin(), order.end(), [](const Tri& a, const Tri& b) { return a.depth > b.depth; });
-  for (const Tri& t : order) {
-    Vec2 p[3], uv[3];
-    Color col[3];
-    for (int k = 0; k < 3; ++k) {
-      const auto& corner = model->corners[t.first + static_cast<size_t>(k)];
-      p[k] = screen[t.first + static_cast<size_t>(k)];
-      uv[k] = Vec2(corner.u, corner.v);
-      col[k] = corner.color.WithAlpha(corner.color.a * alpha);
-    }
-    canvas.DrawImageTriangle(*image, p, uv, col);
-  }
+  if (!image) return;
+  canvas.DrawImagePart(*image, Rect(0, 0, 1, 1), Rect(centre.x - size * 0.5f, centre.y - size * 0.5f, size, size), Color(1, 1, 1, alpha));
 }
 
 MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canvas& canvas) {
@@ -202,7 +243,8 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
     for (int si = 0; si < static_cast<int>(shelves_.size()); ++si) {
       const auto& cards = shelves_[static_cast<size_t>(si)].cards;
       for (int ci = 0; ci < static_cast<int>(cards.size()); ++ci) {
-        const std::string label = std::format("{} {}", shelves_[static_cast<size_t>(si)].gameName, ci + 1);
+        const std::string label = shelves_.size() > 1 ? std::format("{} {}", shelves_[static_cast<size_t>(si)].gameName, ci + 1)
+                                                        : std::format("Memory Card {}", ci + 1);
         const float w = 40.0f + canvas.MeasureText(theme_.fontSemiBold, 30 * s, label) / s;
         if (ui::Button(ui, canvas, dark, CardId(si, ci), f.R(x, 175, w, 52), label, si == shelf_ && ci == card_)) {
           shelf_ = si, card_ = ci, selected_ = 0;

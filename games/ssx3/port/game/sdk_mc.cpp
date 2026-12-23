@@ -1,5 +1,6 @@
 // libmc (Sony's memory card library) for the game's memory card code, util/bxps2memcard.cpp, which stays as it
-// is: memory card port 0 is a folder, <save directory>/mc0/, and its files are ordinary files there. Port 1 has
+// is: memory card port 0 is a folder, <memory card directory>/mc0/ (shared with the console's other games, as a real
+// card was), and its files are ordinary files there. Port 1 has
 // no card.
 //
 // libmc's calls start a request and sceMcSync (func_0040A360) later reports its result. Here each request runs at
@@ -81,7 +82,7 @@ std::vector<McFile> g_files(32);
 
 fs::path card_root()
 {
-    fs::path root = fs::u8path(port::save_directory()) / "mc0";
+    fs::path root = fs::u8path(port::memory_card_directory()) / "mc0";
     std::error_code ec;
     fs::create_directories(root, ec);
     return root;

@@ -4,6 +4,8 @@
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
+#include "ssx/core/log.h"
+
 #include <algorithm>
 #include <format>
 
@@ -42,17 +44,34 @@ launcher::SaveCard ReadCard(const std::string& path, int number) {
 
 }  // namespace
 
-std::vector<launcher::SaveShelf> GatherMemoryCards(const std::string& savesRoot, const std::vector<launcher::GameEntry>& games) {
-  std::vector<launcher::SaveShelf> shelves;
-  for (const launcher::GameEntry& game : games) {
-    if (game.kind != launcher::EntryKind::Game) continue;
-    const std::string dir = platform::JoinPath(savesRoot, game.id);
-    if (game.state != launcher::InstallState::Installed && !platform::PathExists(dir)) continue;
-    launcher::SaveShelf shelf{game.name, {}};
-    for (int k = 0; k < 2; ++k) shelf.cards.push_back(ReadCard(platform::JoinPath(dir, std::format("mc{}", k)), k + 1));
-    shelves.push_back(std::move(shelf));
+std::vector<launcher::SaveShelf> GatherMemoryCards(const std::string& savesRoot) {
+  const std::string dir = platform::JoinPath(savesRoot, kPs2MemoryCards);
+  launcher::SaveShelf shelf{"PlayStation 2", {}};
+  for (int k = 0; k < 2; ++k) shelf.cards.push_back(ReadCard(platform::JoinPath(dir, std::format("mc{}", k)), k + 1));
+  return {std::move(shelf)};
+}
+
+void MoveSavesToSharedCards(const std::string& savesRoot) {
+  const std::string shared = platform::JoinPath(savesRoot, kPs2MemoryCards);
+  for (const platform::DirectoryEntry& game : platform::ListDirectory(savesRoot)) {
+    if (!game.isDirectory || game.name == kPs2MemoryCards) continue;
+    for (int k = 0; k < 2; ++k) {
+      const std::string card = std::format("mc{}", k);
+      const std::string from = platform::JoinPath(platform::JoinPath(savesRoot, game.name), card);
+      for (const platform::DirectoryEntry& save : platform::ListDirectory(from)) {
+        if (!save.isDirectory) continue;
+        const std::string to = platform::JoinPath(platform::JoinPath(shared, card), save.name);
+        if (platform::PathExists(to)) {
+          log::Warn("Memory cards: {} is on the shared card already; the one in {} stays there", save.name, from);
+          continue;
+        }
+        platform::CreateDirectories(platform::JoinPath(shared, card));
+        if (platform::RenamePath(platform::JoinPath(from, save.name), to)) log::Info("Memory cards: moved {} onto the shared {}", save.name, card);
+        else log::Warn("Memory cards: could not move {} from {}", save.name, from);
+      }
+      platform::RemoveEmptyDirectory(from);
+    }
   }
-  return shelves;
 }
 
 }  // namespace ssx::app

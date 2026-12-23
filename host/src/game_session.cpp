@@ -105,6 +105,7 @@ struct GameSession::Impl {
 
   static const char* InstallDirectory(void* host) { return From(host).launch.installDir.c_str(); }
   static const char* SaveDirectory(void* host) { return From(host).launch.saveDir.c_str(); }
+  static const char* MemoryCardDirectory(void* host) { return From(host).launch.memoryCardDir.c_str(); }
 
   static int FrameRate(void* host) { return static_cast<Impl*>(host)->frameRate.load(std::memory_order_relaxed); }
 
@@ -185,6 +186,7 @@ bool GameSession::Start(const GameLaunch& launch) {
   api.frame_rate_unlimited = &Impl::FrameRateUnlimited;
   api.open_menu = &Impl::OpenMenu;
   api.rumble = &Impl::Rumble;
+  api.memory_card_directory = &Impl::MemoryCardDirectory;
   api.sound_volume = &Impl::SoundVolume;
 
   log::Info("Starting {} ({})", s.module->game_id ? s.module->game_id : "game", launch.modulePath);

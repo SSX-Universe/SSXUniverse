@@ -708,8 +708,9 @@ int Run(Options opt) {
       }
     }
     app.SetEventLists({std::move(ssx3)});
-    app.SetSaveSource([&app, savesRoot = opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath] {
-      return app::GatherMemoryCards(savesRoot, app.Main().Entries());
+    app::MoveSavesToSharedCards(opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath);
+    app.SetSaveSource([savesRoot = opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath] {
+      return app::GatherMemoryCards(savesRoot);
     });
     if (opt.memoryCards) app.OpenMemoryCards();
     showRecords();
@@ -842,6 +843,9 @@ int Run(Options opt) {
     launch.installDir = install::InstallPaths::For(installer.LibraryRoot(), gameId, installed->versionId).root + "/";
     const std::string saves = opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath;
     launch.saveDir = platform::JoinPath(saves, gameId) + "/";
+    // Every game the launcher plays so far is a PS2 game: they share its cards, as on the console.
+    launch.memoryCardDir = platform::JoinPath(saves, app::kPs2MemoryCards) + "/";
+    platform::CreateDirectories(launch.memoryCardDir);
     launch.options = gameOptionsFor(gameId);
     setGameKeys(gameId, launch.options);
     if (!gamePlayer) {

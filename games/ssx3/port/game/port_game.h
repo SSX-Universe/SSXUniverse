@@ -64,6 +64,8 @@ int audio_rate();
 
 // A directory the game may write (memory card saves, settings), with a trailing separator.
 const char* save_directory();
+// The console's memory cards, shared with its other games (the host API's memory_card_directory); card 1 is mc0/.
+const char* memory_card_directory();
 
 // Whether a Settings > Games option of this game is on now ("true"; the player may change it while the game runs),
 // or fallback when the host doesn't have it.

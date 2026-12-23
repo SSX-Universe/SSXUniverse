@@ -14,6 +14,7 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace ssx::launcher {
@@ -83,6 +84,7 @@ private:
   Mode mode_ = Mode::Browse;
   bool focusNext_ = true;
   std::string message_;
+  std::unordered_set<std::string> stillIcons_;  // drawn already, and kept by the canvas
 };
 
 }  // namespace ssx::launcher

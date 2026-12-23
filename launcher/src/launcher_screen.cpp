@@ -176,10 +176,7 @@ bool LauncherScreen::MemoryCardButton(Frame& f, ui::WidgetId id, const Rect& rec
   c.FillTriangle({ctr + Vec2(-5, -10) * s, ctr + Vec2(5, -10) * s, ctr + Vec2(0, -14) * s}, {col, col, col});
   c.FillCircle(ctr + Vec2(-8, -12) * s, 1.6f * s, col);
   c.FillCircle(ctr + Vec2(8, -12) * s, 1.6f * s, col);
-  c.StrokeRect(Rect(ctr.x - 9.5f * s, ctr.y - 1 * s, 19 * s, 15 * s), col, 2 * s, 1.5f * s);  // the label, set in
-  for (const float side : {-1.0f, 1.0f}) {  // the grip ridges down the sides
-    for (int k = 0; k < 3; ++k) c.FillRect(Rect(ctr.x + side * 14.5f * s - 1.5f * s, ctr.y + (2 + k * 4.5f) * s, 3 * s, 2 * s), col);
-  }
+  c.FillRect(Rect(ctr.x - 9 * s, ctr.y + 1 * s, 18 * s, 12 * s), col, 1.5f * s);  // the label
   (void)line;
   return ia.clicked;
 }

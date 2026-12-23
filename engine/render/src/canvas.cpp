@@ -301,6 +301,29 @@ const CanvasImage* Canvas::ImageFromPixels(const std::string& key, const Image& 
   return raw;
 }
 
+const CanvasImage* Canvas::LiveImage(const std::string& key, const Image& image) {
+  if (image.Empty() || image.rgba.size() != static_cast<size_t>(image.width) * image.height * 4) return nullptr;
+  std::unique_ptr<CanvasImage>& slot = images_[key];
+  Image premultiplied = image;
+  for (size_t i = 0; i < premultiplied.rgba.size(); i += 4) {
+    const u32 a = premultiplied.rgba[i + 3];
+    for (int k = 0; k < 3; ++k) premultiplied.rgba[i + k] = static_cast<u8>((premultiplied.rgba[i + k] * a + 127) / 255);
+  }
+  if (!slot || slot->width != image.width || slot->height != image.height) {
+    if (slot) DestroyCanvasImage(device_, *slot);
+    slot = std::make_unique<CanvasImage>();
+    slot->width = image.width;
+    slot->height = image.height;
+    CanvasImage::Level l;
+    l.width = image.width;
+    l.height = image.height;
+    l.texture = device_.CreateTexture({.width = image.width, .height = image.height, .format = rhi::Format::RGBA8_Unorm, .debugName = "live ui image"});
+    slot->levels.push_back(l);
+  }
+  device_.UpdateTexture(slot->levels.front().texture, {0, 0, image.width, image.height}, premultiplied.rgba.data(), premultiplied.rgba.size());
+  return slot.get();
+}
+
 void Canvas::DrawImage(const CanvasImage& image, const Rect& dst, Color tint) {
   if (image.levels.empty() || dst.Empty() || tint.a <= 0.0f) return;
   // The smallest level still at least as tall as the destination, so bilinear filtering
@@ -315,22 +338,6 @@ void Canvas::DrawImage(const CanvasImage& image, const Rect& dst, Color tint) {
 void Canvas::DrawImagePart(const CanvasImage& image, const Rect& part, const Rect& dst, Color tint, float angle) {
   if (image.levels.empty() || dst.Empty() || tint.a <= 0.0f) return;
   AddImageQuad(image.levels.front().texture, part, dst, tint, angle);
-}
-
-void Canvas::DrawImageTriangle(const CanvasImage& image, const Vec2 (&corners)[3], const Vec2 (&uvs)[3],
-                               const Color (&colours)[3]) {
-  if (image.levels.empty()) return;
-  const u32 base = static_cast<u32>(vertices_.size());
-  for (int k = 0; k < 3; ++k) {
-    CanvasVertex v{};
-    v.x = corners[k].x, v.y = corners[k].y;
-    v.u = uvs[k].x, v.v = uvs[k].y;
-    v.kind = 2.0f;
-    v.color = colours[k].Pack();
-    vertices_.push_back(v);
-    indices_.push_back(base + static_cast<u32>(k));
-  }
-  NoteIndices(3, image.levels.front().texture);
 }
 
 void Canvas::AddImageQuad(rhi::TextureHandle texture, const Rect& part, const Rect& dst, Color tint, float angle) {

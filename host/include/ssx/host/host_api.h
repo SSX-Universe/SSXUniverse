@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 13u
+#define SSX_HOST_API_VERSION 14u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -335,6 +335,11 @@ typedef struct SsxHostApi {
     /* Runs the motors of a player's controller, the strong slow one (low) and the weak fast one (high), each 0..1, until
      * the next call. The host stops them while the game is paused and when it ends. */
     void (*rumble)(void* host, int player, float low, float high);
+
+    /* Where the game's memory cards are, UTF-8 and ending in a separator: card 1 is the folder mc0/ in it and card 2
+     * mc1/, each save a folder of its own as on the card. Shared by every game of the same console, as a real card was;
+     * the launcher's memory cards show them. */
+    const char* (*memory_card_directory)(void* host);
 } SsxHostApi;
 
 /* --- The module's table ------------------------------------------------------------------------------------ */

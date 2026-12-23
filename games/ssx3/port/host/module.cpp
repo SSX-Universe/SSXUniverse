@@ -32,6 +32,7 @@ const SsxHostApi* g_host = nullptr;
 std::atomic<bool> g_quit{false};
 std::atomic<int64_t> g_present_start{0}; // when the game thread started waiting in present (steady clock), 0 outside
 std::string g_save_dir;
+std::string g_card_dir;
 
 // The audio the host pulls (stereo s16 at kAudioRate), from the callback sound_output.cpp registers.
 constexpr int kAudioRate = 48000;
@@ -136,6 +137,8 @@ int run(const SsxHostApi* host, int argc, char** argv)
 
     const char* save = host->save_directory ? host->save_directory(host->host) : nullptr;
     g_save_dir = save ? save : "";
+    const char* cards = host->memory_card_directory ? host->memory_card_directory(host->host) : nullptr;
+    g_card_dir = cards && *cards ? cards : g_save_dir;
     const char* install = host->install_directory ? host->install_directory(host->host) : nullptr;
     std::string files = std::string(install ? install : "") + "files";
     if (!port::game_files().open(files)) {
@@ -339,6 +342,11 @@ int audio_rate()
 const char* save_directory()
 {
     return g_save_dir.c_str();
+}
+
+const char* memory_card_directory()
+{
+    return g_card_dir.c_str();
 }
 
 } // namespace port
