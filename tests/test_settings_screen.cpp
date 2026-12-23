@@ -115,6 +115,94 @@ SSX_TEST(PlayOnSsxOnlineOpensItsMenu) {
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::OnlinePlay));  // the top option
 }
 
+SSX_TEST(SsxOnlineNeedsAnInstalledGame) {
+  AppHarness h;
+  for (GameEntry& e : h.app->Main().MutableEntries()) {
+    if (e.kind == EntryKind::Game) e.state = InstallState::NotInstalled;
+  }
+  // From its menu, and straight into a lobby.
+  for (const bool lobby : {false, true}) {
+    if (lobby) h.app->OpenSingleEvent();
+    else h.app->OpenOnline();
+    h.Frame();
+    CHECK(h.app->DialogOpen());
+    CHECK(!h.app->InOnline() && !h.app->InLobby());
+    h.Frame();
+    h.Press(false, false, false, false, true);  // OK
+    CHECK(!h.app->DialogOpen());
+    h.Frame();
+    CHECK(!h.app->DialogOpen());  // said once
+    CHECK_EQ(h.ctx.FocusedId(), ui::HashId("play"));
+  }
+  h.app->Main().MutableEntries()[2].state = InstallState::Installed;
+  h.app->OpenOnline();
+  h.Frame();
+  CHECK(h.app->InOnline() && !h.app->DialogOpen());
+}
+
+SSX_TEST(F1OpensTheSettingsFromAnyScreenAndGoesBack) {
+  AppHarness h;
+  h.Frame();
+  CHECK(h.app->ToggleSettings(h.ctx));  // the main screen
+  h.Frame();
+  CHECK(h.app->InSettings());
+  h.Press(false, false, false, false, false, true);  // Back
+  CHECK(!h.app->InSettings());
+
+  h.app->OpenOnline();
+  h.Frame();
+  h.Press(false, true, false, false, false);  // Online Play -> Single Event
+  const ui::WidgetId focus = h.ctx.FocusedId();
+  CHECK(h.app->ToggleSettings(h.ctx));
+  h.Frame();
+  CHECK(h.app->InSettings());
+  CHECK(h.app->ToggleSettings(h.ctx));  // F1 again
+  h.Frame();
+  CHECK(h.app->InOnline());
+  CHECK_EQ(h.ctx.FocusedId(), focus);
+
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::ItemId(EventLobbyScreen::Item::Map));
+  h.Frame();
+  h.app->ToggleSettings(h.ctx);
+  h.Frame();
+  CHECK(h.app->LobbyOpen() && !h.app->InLobby());
+  h.Press(false, false, false, false, false, true);
+  h.Frame();
+  CHECK(h.app->InLobby());
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(EventLobbyScreen::Item::Map));
+
+  // Not under a dialog.
+  h.app->OnEventFailed("x");
+  CHECK(!h.app->ToggleSettings(h.ctx));
+}
+
+SSX_TEST(APartyGoesOnBehindTheSettings) {
+  AppHarness h;
+  PartyView party;
+  party.state = PartyView::State::Open;
+  party.host = true;
+  h.app->OpenOnlinePlay();
+  h.app->SetParty(party);
+  h.Frame();
+  CHECK(h.app->InLobby());
+  h.app->ToggleSettings(h.ctx);
+  h.Frame();
+  h.app->OnEventEnded();  // its race began and ended meanwhile
+  h.Frame();
+  CHECK(h.app->InLobby());
+  h.app->ToggleSettings(h.ctx);
+  h.Frame();
+  h.app->OnPartyClosed("Over", "The host left.");
+  h.Frame();
+  CHECK(h.app->InSettings() && h.app->DialogOpen());
+  h.Press(false, false, false, false, true);
+  h.app->ToggleSettings(h.ctx);
+  h.Frame();
+  CHECK(h.app->InJoin());
+}
+
 SSX_TEST(OnlineModesSayTheyAreComingAndFocusReturns) {
   AppHarness h;
   h.app->OpenOnline();

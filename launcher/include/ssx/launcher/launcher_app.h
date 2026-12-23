@@ -85,19 +85,24 @@ public:
   bool InJoin() const { return screen_ == Screen::Join; }
   bool InLobby() const { return screen_ == Screen::Lobby; }
   void OpenSettings(SettingsPage page);
+  // F1 or the Guide button on any of the launcher's screens: the settings, and again back to where they were opened.
+  // Not while a dialog is open, a key is being chosen or text typed. Returns whether it did.
+  bool ToggleSettings(ui::Context& ui);
   void OpenOnline();
   // Single Event's lobby, with the installed games.
   void OpenSingleEvent();
   // The outfit screen, over the lobby. `outfits` has to be there for as long as InOutfits says so.
   void OpenOutfits(OutfitSource& outfits);
   void CloseOutfits();  // back in the lobby
-  bool InOutfits() const { return screen_ == Screen::Outfit; }
+  bool InOutfits() const { return outfits_ != nullptr; }
+  // An event is being set up, also while the outfits or the settings are over its lobby.
+  bool LobbyOpen() const { return Under() == Screen::Lobby || Under() == Screen::Outfit; }
   // There is nothing to choose for this character, with the reason.
   void OnNoOutfits(const std::string& reason);
   // Back in the lobby after its event could not start, with the reason.
   void OnEventFailed(const std::string& reason);
   // Back in the lobby after its event.
-  void OnEventEnded() { focusStart_ = true; }
+  void OnEventEnded();
   // The online party there is, every frame. Online Play's screens follow it.
   void SetParty(PartyView party) { party_ = std::move(party); }
   // It couldn't be hosted or joined, or is over, with the reason.
@@ -123,7 +128,7 @@ public:
   EventLobbyScreen& LobbyUi() { return lobby_; }
   // Controllers that belong to one player right now (lobby guests); the app's input mapper
   // routes their presses to InputFrame::claimedNav.
-  std::vector<ui::InputSource> ClaimedSources() const { return InLobby() ? lobby_.GuestSources() : std::vector<ui::InputSource>{}; }
+  std::vector<ui::InputSource> ClaimedSources() const { return Under() == Screen::Lobby ? lobby_.GuestSources() : std::vector<ui::InputSource>{}; }
   bool DialogOpen() const { return dialog_.kind != DialogKind::None; }
 
   // The menu over a running game (F1): Resume, Settings (the launcher's own settings screen) and Quit, drawn over
@@ -161,6 +166,9 @@ private:
 
   void OnInstallPressed(int entryIndex);
   void OnOnlineModeChosen(OnlineMode mode);
+  // SSX Online has nothing to show without a game: back to the main screen, saying so.
+  void LeaveOnlineWithoutGames();
+  void LeaveSettings(ui::Context& ui);
   void OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus = ui::kNoWidget);
   void OpenConfirm(const install::IdentifyResult& identify, const std::string& sourcePath, bool sourceIsDevice,
                    const std::string& sourceName);
@@ -198,6 +206,9 @@ private:
   bool browseRequested_ = false;  // reported as AppAction::BrowseForImage at the end of Update
   enum class Screen { Main, Settings, Online, Join, Lobby, Outfit };
   Screen screen_ = Screen::Main;
+  Screen settingsFrom_ = Screen::Main;               // where the settings were opened, and what had the focus there
+  ui::WidgetId settingsFocus_ = ui::kNoWidget;
+  Screen Under() const { return screen_ == Screen::Settings ? settingsFrom_ : screen_; }
   bool focusOnEnter_ = false;
   bool focusStart_ = false;  // the lobby's Start, where the player came from
   ui::WidgetId dialogReturnFocus_ = ui::kNoWidget;  // where focus goes when a dialog closes

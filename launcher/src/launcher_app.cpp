@@ -59,8 +59,31 @@ void LauncherApp::OpenSettings(SettingsPage page) {
   if (main_.Selected() >= 0 && main_.Selected() < static_cast<int>(main_.Entries().size())) {
     settingsScreen_.SelectGame(main_.Entries()[static_cast<size_t>(main_.Selected())].id);
   }
+  if (screen_ != Screen::Settings) {
+    settingsFrom_ = screen_;
+    settingsFocus_ = ui::HashId("settings");  // the gear
+  }
   screen_ = Screen::Settings;
   focusOnEnter_ = true;
+}
+
+bool LauncherApp::ToggleSettings(ui::Context& ui) {
+  if (DialogOpen() || ui.KeyCapture() || ui.TextInputActive()) return false;
+  if (screen_ == Screen::Settings) {
+    LeaveSettings(ui);
+    return true;
+  }
+  const ui::WidgetId focus = ui.FocusedId();
+  OpenSettings(settingsScreen_.Page());
+  settingsFocus_ = focus;
+  return true;
+}
+
+void LauncherApp::LeaveSettings(ui::Context& ui) {
+  screen_ = settingsFrom_;
+  focusOnEnter_ = false;
+  ui.SetFocus(settingsFocus_);
+  SaveIfChanged();
 }
 
 bool LauncherApp::ToggleUnstartedGames() {
@@ -323,6 +346,25 @@ void LauncherApp::OpenOnline() {
   focusOnEnter_ = true;
 }
 
+void LauncherApp::LeaveOnlineWithoutGames() {
+  CloseOutfits();
+  if (party_.state != PartyView::State::None) leaveParty_ = true;
+  screen_ = Screen::Main;
+  focusOnEnter_ = false;
+  for (const GameEntry& e : main_.Entries()) {
+    if (e.kind != EntryKind::Game || (e.state != InstallState::Copying && e.state != InstallState::Unpacking)) continue;
+    OpenMessage("No games installed yet", {std::format("{} is still being installed.", e.name), "SSX Online can be opened once that is done."});
+    return;
+  }
+  // OK leaves the player on the Install button of a game that can be.
+  for (const GameEntry& e : main_.Entries()) {
+    if (e.kind != EntryKind::Game || !installer_ || !installer_->ImporterFor(e.id)) continue;
+    SelectGame(e.id);
+    break;
+  }
+  OpenMessage("No games installed", {"SSX Online plays with the games you have installed.", "Pick one from the list and choose Install, with its disc or a disc image (.iso)."});
+}
+
 void LauncherApp::OpenSingleEvent() {
   lobby_.Reset();
   lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
@@ -463,6 +505,7 @@ void LauncherApp::OpenOutfits(OutfitSource& outfits) {
 
 void LauncherApp::CloseOutfits() {
   if (screen_ == Screen::Outfit) screen_ = Screen::Lobby;
+  if (settingsFrom_ == Screen::Outfit) settingsFrom_ = Screen::Lobby;
   outfits_ = nullptr;
 }
 
@@ -474,7 +517,21 @@ void LauncherApp::OnPartyClosed(const std::string& title, const std::string& rea
   party_ = {};
   CloseOutfits();
   if (screen_ == Screen::Lobby) screen_ = Screen::Join;
+  if (screen_ == Screen::Settings) {  // open over the party's lobby, which they no longer lead back to
+    if (settingsFrom_ == Screen::Lobby) settingsFrom_ = Screen::Join;
+    if (settingsFrom_ == Screen::Join) settingsFocus_ = JoinScreen::JoinId();
+    OpenMessage(title, {reason}, settingsScreen_.TabId(settingsScreen_.Page()));
+    return;
+  }
   OpenMessage(title, {reason}, screen_ == Screen::Join ? JoinScreen::JoinId() : ui::kNoWidget);
+}
+
+void LauncherApp::OnEventEnded() {
+  if (LobbyOpen()) {  // a party's race can begin while its player is in the settings or the outfits
+    CloseOutfits();
+    screen_ = Screen::Lobby;
+  }
+  focusStart_ = true;
 }
 
 void LauncherApp::OnEventFailed(const std::string& reason) {
@@ -540,6 +597,12 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     }
   }
 
+  // Also for one opened before the installs were known, and one whose game was uninstalled in the settings.
+  if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings) {
+    const auto& entries = main_.Entries();
+    if (std::none_of(entries.begin(), entries.end(), [](const GameEntry& e) { return e.kind == EntryKind::Game && e.state == InstallState::Installed; })) LeaveOnlineWithoutGames();
+  }
+
   if (screen_ == Screen::Settings) {
     if (focusOnEnter_) {
       ui.SetFocus(settingsScreen_.TabId(settingsScreen_.Page()));
@@ -554,9 +617,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     if (modal) {
       DrawDialog(ui, canvas);
     } else if (leave) {
-      screen_ = Screen::Main;
-      ui.SetFocus(ui::HashId("settings"));  // back on the gear the user came from
-      SaveIfChanged();
+      LeaveSettings(ui);
     } else if (!uninstall.empty()) {
       OpenConfirmUninstall(uninstall);
     }

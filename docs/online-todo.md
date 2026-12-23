@@ -30,8 +30,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| A popup when no games are installed | open | Opening SSX Online without any installed game says so ("No games installed") and how to install one, instead of menus that lead nowhere. |
-| F1 opens the settings in the menus | open | F1 does so during a race, but not yet on SSX Online's menus and lobbies. |
 | Gravitude's map picture | open | Its picture in the lobby is wrong. The one unpacked from the disc (art/courses/ERA5.tga) looks whole, so it is likely how the lobby shows it. |
 | Character and map pictures are cut off | open | The lobby shows SSX 3's riders and courses with bits missing at the edges. They should be shown whole. |
 | Visual curtains | open | Asked for by the owner: the sheets a course has that say what behind them can't be seen, so that it isn't drawn (SSX 3's `main/occlude.cpp`). They need to work in SSX Online as in the game. |
@@ -70,6 +68,8 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| A popup when no games are installed | Opening SSX Online without an installed game says so and how to install one, on the main screen, and OK goes to the Install button. While one is still being installed it says that instead. |
+| F1 opens the settings in the menus | F1 or a controller's Guide button opens the settings on every screen of the launcher, SSX Online's menus, lobbies and outfits included, and again goes back to where the player was. A party goes on meanwhile. |
 | Racing again | Racing the same course again, alone or in a party, crashed or went on without the game's own course: the last race still had it open when the next one asked for it. The last race now goes first. Seen on R&B alone and in a party of two, and on Peak 1. |
 | Computer riders down a whole peak | SSX 3 loads only the part of the mountain around the player, and has nobody else in its peak events. Computer riders further back fell through the mountain once their part was gone. Now one whose ground isn't loaded is moved along the course's way at the speed they had, and rides again where there is snow. This is ours, as the game has nothing for it. Seen with five on Peak 1. With a player who stays at the top, one of the five went on to the finish, and the other four got on only slowly about 2.5 km down. |
 | Waiting for the course | As the game does, a race waits when the course around the view, or the next part of the mountain, isn't loaded yet, instead of going on without it. No test ride has needed it so far. |

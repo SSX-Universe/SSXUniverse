@@ -1346,6 +1346,8 @@ int Run(Options opt) {
     for (const platform::Event& e : events) {
       if (e.type == platform::EventType::Quit) running = false;
       else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
+      else if ((e.type == platform::EventType::KeyDown && e.key == platform::Key::F1 && !e.repeat) ||
+               (e.type == platform::EventType::GamepadButtonDown && e.gamepadButton == platform::GamepadButton::Guide)) app.ToggleSettings(uiContext);
       else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::U && !e.repeat && app.ToggleUnstartedGames()) {}
       else if (e.type == platform::EventType::FileDropped) app.OnFileDropped(e.path);
       else if (e.type == platform::EventType::FileChosen) app.OnFileChosen(e.path);
@@ -1355,14 +1357,15 @@ int Run(Options opt) {
         // Scripted runs (--keys) ignore the real mouse so a cursor over the window can't move focus.
       } else {
         input.OnEvent(e);
-        if (outfitRoom) outfitRoom->OnEvent(e);
+        if (outfitRoom && !app.InSettings()) outfitRoom->OnEvent(e);
       }
     }
     if (outfitRoom) outfitRoom->Update(dt);
     input.Update(dt);
     // Scripted input starts after a few frames so the first layout exists to navigate.
     if (frame >= 3 && static_cast<size_t>(frame - 3) < opt.keys.size()) {
-      if (!InjectKey(input, opt.keys[static_cast<size_t>(frame - 3)])) {
+      if (opt.keys[static_cast<size_t>(frame - 3)] == "settings") app.ToggleSettings(uiContext);  // F1
+      else if (!InjectKey(input, opt.keys[static_cast<size_t>(frame - 3)])) {
         log::Warn("Unknown scripted key '{}'", opt.keys[static_cast<size_t>(frame - 3)]);
       }
     }
@@ -1469,7 +1472,7 @@ int Run(Options opt) {
 
     // What is chosen in the lobby, for the others in the party.
     launcher::EventLobbyScreen& lobby = app.LobbyUi();
-    if (online::Party* party = partyLink.Get(); party && (app.InLobby() || app.InOutfits()) && lobby.Kind() == launcher::LobbyKind::Online && lobby.CurrentGame()) {
+    if (online::Party* party = partyLink.Get(); party && app.LobbyOpen() && lobby.Kind() == launcher::LobbyKind::Online && lobby.CurrentGame()) {
       if (partyScripted) {
         lobby.PickCharacter(opt.onlineRider);
         if (party->IsHost()) lobby.PickMap(opt.onlineCourse), lobby.SetEventType(static_cast<launcher::EventType>(opt.onlineEvent));
