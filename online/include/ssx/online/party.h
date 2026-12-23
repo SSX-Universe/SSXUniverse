@@ -48,7 +48,7 @@ struct PartyMember {
 class Party {
 public:
   enum class Stage { Connecting, Lobby, Loading, Racing, Closed };
-  static constexpr int kMostPlayers = 8;  // the host sends everybody to everybody: about 3 Mbit/s up with this many
+  static constexpr int kMostPlayers = 6;  // the owner's choice. The host sends everybody to everybody, which costs it up to 3 Mbit/s
   static constexpr double kToFinish = 60.0;  // seconds for the others once somebody has finished
 
   // `compatibility`: two play together only when theirs are the same.
