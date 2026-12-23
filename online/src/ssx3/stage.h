@@ -110,6 +110,13 @@ private:
     bool began = false;
     bool there = false;  // for one whom another machine moves
     bool seen = false;   // and whether where their bones are is known
+    // For a computer rider: how fast they have been getting on (cm/s), and where on the way they are while carried.
+    float pace = 1600.0f;
+    struct Carried {
+      size_t way;   // of the course's ways
+      float along;  // metres
+    };
+    std::optional<Carried> carried;
   };
   void Add(const StageRider& setup, bool filmed);
   StageRules rules_;
@@ -118,7 +125,8 @@ private:
   void MeetThings(game::cPlayer& rider);
   void Follow();
   void ThrowUp();
-  void StartOnTheCourse(Riding& riding);
+  void StartOnTheCourse(game::cRider& rider, const game::t4Vector& place, const game::t4Vector& way);
+  void Carry(size_t rider);
   std::unique_ptr<Set> set_;
   game::cSSXApp* app_;
   std::shared_ptr<const RiderMoves> moves_;  // whose animations everybody's come from: they are the same for all

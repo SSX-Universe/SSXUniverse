@@ -387,6 +387,7 @@ struct Stage::Set {
   std::vector<game::cTrackPath> ways;
   std::vector<PathParts> parts;
   std::vector<game::tPathStartpoint> starts;  // each rider's
+  std::vector<online::RouteLine> route;       // the ways again, for riders who are carried
   bool known = true;  // whether the course says which way it goes
   // Without that: where to go back to, which is the last but one of the places ridden over without trouble.
   Vec3 goodPlace, goodWay, nextPlace, nextWay;
@@ -496,6 +497,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
     FillPath(ways[i], s.ways[i], s.parts[lines.size() + i]);
     s.ways[i].BaseDistanceLeft = s.known ? ways[i].left * 100.0f : 1e6f;
   }
+  if (s.known) s.route = route.ways;
   s.paths.NumAIPaths = static_cast<int>(s.lines.size()), s.paths.AIPaths = s.lines.data();
   s.paths.NumTrackPaths = static_cast<int>(s.ways.size()), s.paths.TrackPaths = s.ways.data();
   const auto nearest = [&](auto& paths, Vec3 from) {
@@ -662,10 +664,7 @@ int Stage::ShownEvent() const {
 }
 
 // Who doesn't wait for a start sets off riding, wherever they are: on the snow, or through the air above it.
-void Stage::StartOnTheCourse(Riding& riding) {
-  game::cRider& r = *riding.rider;
-  const game::t4Vector place = Four(riding.setup.start * 100.0f, 1.0f), way = Four(riding.setup.direction);
-  online::GroundHit hit;
+void Stage::StartOnTheCourse(game::cRider& r, const game::t4Vector& place, const game::t4Vector& way) {
   game::tIntersectInfo info;
   game::cWorldLine down(place + game::t4Vector::ZAxis * 50.0f, place - game::t4Vector::ZAxis * 100.0f, 0.5f, game::kIntPrecision_High);
   const bool onSnow = app_->Game->Nash->terrainIntersect(down, info, nullptr) >= 0.0f;
@@ -678,6 +677,67 @@ void Stage::StartOnTheCourse(Riding& riding) {
     r.setControlState(game::CS_NaturalAir);
     r.RiderMetrix->evTakeoff(false, false);
   }
+}
+
+// The game loads only what is around the player, and has nobody else in its events down a whole peak. Computer riders who
+// have fallen behind there, or are far ahead, would have no snow under them and fall for ever: until there is some again
+// they are carried along the course's way as fast as they rode, and then the game has them back.
+void Stage::Carry(size_t rider) {
+  constexpr float kNear = 15000.0f, kAbove = 5000.0f, kBelow = 10000.0f;  // cm; who is nearer than kNear has snow
+  constexpr float kSlowest = 1000.0f, kFastest = 3000.0f;                 // cm/s
+  constexpr float kNext = 40.0f;                                          // metres between a way's end and the next one's start
+  constexpr int kLook = 10;                                               // steps
+  Set& s = *set_;
+  Riding& me = riders_[rider];
+  game::cRider& r = *me.rider;
+  if (me.setup.by != online::MovedBy::Computer || !me.began || s.route.empty() || !s.world || !s.world->Loaded()) return;
+  const bool look = (s.ai.AITick + static_cast<int>(rider)) % kLook == 0;
+  const auto snow = [&](const game::t4Vector& at) {
+    game::tIntersectInfo info;
+    game::cWorldLine down(at + game::t4Vector::ZAxis * kAbove, at - game::t4Vector::ZAxis * kBelow, 0.5f, game::kIntPrecision_High);
+    return app_->Game->Nash->terrainIntersect(down, info, nullptr) >= 0.0f;
+  };
+  if (!me.carried) {
+    if (r.getControlState() == game::CS_Cruise) me.pace += (std::clamp(static_cast<float>(~r.Velocity), kSlowest, kFastest) - me.pace) * 0.002f;
+    if (!look || s.world->FromView(r.Orientation.P) < kNear || snow(r.Orientation.P)) return;
+    const Vec3 at = Three(r.Orientation.P) * kMetres;
+    float least = 1e37f;
+    for (size_t i = 0; i < s.route.size(); ++i) {
+      const online::NearestOnLine near = online::FindNearest(s.route[i], at);
+      if (const float away = online::Length(near.place - at); away < least) least = away, me.carried = Riding::Carried{i, near.along};
+    }
+    if (!me.carried) return;
+    log::Debug("SSX 3: rider {} has no snow loaded and is carried from ({:.0f}, {:.0f}, {:.0f})", rider, at.x, at.y, at.z);
+  }
+  Riding::Carried& on = *me.carried;
+  on.along += me.pace * kMetres / 60.0f;
+  if (const float length = online::LengthOf(s.route[on.way]); on.along >= length) {
+    const Vec3 end = s.route[on.way].points.back();
+    size_t next = s.route.size();
+    float least = kNext;
+    for (size_t i = 0; i < s.route.size(); ++i) {
+      const float away = online::Length(s.route[i].points.front() - end);
+      if (i != on.way && s.route[i].left < s.route[on.way].left && away < least) least = away, next = i;
+    }
+    if (next < s.route.size()) on = {next, on.along - length};
+    else on.along = length;
+  }
+  const game::t4Vector place = Four(online::PlaceAlong(s.route[on.way], on.along) * 100.0f, 1.0f), way = Four(online::HeadingAlong(s.route[on.way], on.along));
+  if (look && snow(place)) {
+    log::Debug("SSX 3: rider {} rides again at ({:.0f}, {:.0f}, {:.0f})", rider, place.x * kMetres, place.y * kMetres, place.z * kMetres);
+    me.carried.reset();
+    StartOnTheCourse(r, place, way);
+    r.Velocity = way * me.pace;
+    return;
+  }
+  r.setControlState(game::CS_Cruise);
+  r.setMotionState(game::MS_Ground);
+  r.putAt(place, way, -1.0f, game::kAID_CruiseFwd);
+  r.Velocity = way * me.pace;
+  r.updateAnimation(1.0f);
+  r.updateSkeleton();
+  r.AnimModel->buildSkelMatrices();
+  r.updateTrackPath();
 }
 
 // On a course that doesn't say which way it goes, riders go back to where the first last was without trouble.
@@ -733,7 +793,7 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     Riding& me = riders_[i];
     if (me.setup.by == MovedBy::Elsewhere) continue;
     app_->Current = static_cast<int>(i);
-    if (!me.began && input(i).phase == RidePhase::Riding) StartOnTheCourse(me);
+    if (!me.began && input(i).phase == RidePhase::Riding) StartOnTheCourse(*me.rider, Four(me.setup.start * 100.0f, 1.0f), Four(me.setup.direction));
     me.began = true;
     if (input(i).phase == RidePhase::Finished && !me.rider->isPastFinishLine()) me.rider->doFinishEvent();
   }
@@ -750,10 +810,15 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     s.world->Update();
     s.world->UpdateThingsBefore();
   }
+  for (size_t i = 0; i < riders_.size(); ++i) {
+    app_->Current = static_cast<int>(i);
+    Carry(i);
+  }
+  app_->Current = -1;
   s.ai.UpdateGroupAI();
   const auto all = [&](auto split) {
     for (size_t i = 0; i < riders_.size(); ++i) {
-      if (riders_[i].setup.by == MovedBy::Elsewhere) continue;
+      if (riders_[i].setup.by == MovedBy::Elsewhere || riders_[i].carried) continue;
       app_->Current = static_cast<int>(i);
       split(*riders_[i].rider);
     }
