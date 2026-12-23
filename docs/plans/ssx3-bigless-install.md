@@ -1,6 +1,7 @@
 # Plan: SSX 3 runs from unpacked files, without its BIG archives
 
-- **Status:** proposed on 2026-12-24. Nothing is built yet. The four choices under "To decide" are the owner's.
+- **Status:** planned, not to be started yet (the owner, 2026-12-24). Nothing is built. The folders' names are decided; the
+  three choices left under "To decide" are the owner's.
 - **Goal:** every file in SSX 3's BIG archives is a plain file in the install, and the game runs from those, so that a mod
   can replace one texture, model or sound by putting a file in its place.
 - **Belongs to:** step 1 of [ROADMAP](../../ROADMAP.md) Phase 13 and [ADR 0004](../adr/0004-mod-system.md). Turning files
@@ -11,7 +12,7 @@
 
 ## What is in the archives
 
-25 archives with 9,163 entries, 1.75 GB.
+28 archives with 9,163 entries, 1.76 GB.
 
 | Archives | What | Note |
 | --- | --- | --- |
@@ -39,7 +40,7 @@ It only has the PS2 program, so it changes the program and the data until no pat
 | Writes new paths into the program for riders' icons, music and the loading screen's sound bank | Not needed: the file system answers the old paths |
 | Rewrites `.big\|` to `/` in every model and texture path of `BOLTPS2.DAT` | Not needed, for the same reason |
 | Rewrites the paths in `MUSIC.INF`, `BANKS.INF` and `CROWD.INF` | Not needed, for the same reason |
-| Unpacks riders, models, music and `AUDIO.BIG` | Taken over, for all 25 archives. It leaves speech, scripts, menu pictures, rewards, animations and the mountain packed |
+| Unpacks riders, models, music and `AUDIO.BIG` | Taken over, for all 28 archives. It leaves speech, scripts, menu pictures, rewards, animations and the mountain packed |
 | Leaves out `PAD0.000` and `PAD1.000` | Done already |
 | Keeps a clean copy beside the one it changes | Not needed: mods never change the install, and the disc image is kept |
 
@@ -51,10 +52,10 @@ don't know yet apart (two European ones, and a preview).
 
 **The game keeps asking for the same names.** It adds an archive (`FILESYS_addbig`) and then opens `archive.big|member`,
 `|member`, or a plain name that is looked for in every added archive. All of that ends in `locate()` in
-`games/ssx3/port/game/filesys_queue.cpp`. There, an archive can be a file as now, or a folder of the same name:
+`games/ssx3/port/game/filesys_queue.cpp`. There, an archive can be a file as now, or a folder of the same name without `.BIG`:
 
 ```
-DATA/CHAR/MDLPS2.BIG            (one file)     ->  DATA/CHAR/MDLPS2.BIG/mac_topa.mpf          (a folder)
+DATA/CHAR/MDLPS2.BIG            (one file)     ->  DATA/CHAR/MDLPS2/mac_topa.mpf              (a folder)
 data/char/mdlps2.big|mac_topa.mpf              ->  opens that file
 ```
 
@@ -62,7 +63,7 @@ So nothing changes in the decomp's code, in `BOLTPS2.DAT` or in the `.INF` files
 
 - An archive is only searched once added and until removed, and the last one added is searched first. Names in more than
   one archive depend on it.
-- Asking whether `x.big` exists is answered yes for a folder.
+- Asking whether `x.big` exists is answered yes for a folder `x`. If both are there, the folder is used.
 - An archive can't be removed while a file of it is open.
 - Upper and lower case, and `/` and `\`, are the same.
 
@@ -77,6 +78,25 @@ So nothing changes in the decomp's code, in `BOLTPS2.DAT` or in the `.INF` files
 
 **Archives in archives** (`SCDAT.BIG`'s, `headers.big`, `langhead.big`) stay single files at first. The game loads each
 whole and looks through it in memory, so it needs them in one piece. They can be put together from loose files later.
+
+## Room for PNG textures later
+
+Turning `.ssh` into PNG is a later job, and this makes way for it: a PNG has nowhere to go while textures are in an archive.
+Afterwards it lies where the `.ssh` was, and the same lookup finds it when the game asks for the `.ssh`:
+
+```
+this plan      DATA/CHAR/MACTXP/mac_topa.ssh
+PNG, later     DATA/CHAR/MACTXP/mac_topa.png
+```
+
+What that job has to solve itself, however the archives are unpacked:
+
+- An `.ssh` can hold many pictures (`FE_1.SSH`), so it becomes a folder of PNGs.
+- It also holds names, palettes and the PS2's alpha (128 is solid), which go in a small file beside the PNG.
+- The game asks how big a file is before it loads it, and expects `.ssh` data. The port should take PNGs directly
+  (Phase 13, step 5), which larger textures need anyway, rather than turn them back into `.ssh`.
+
+The importer's version goes up again then, and installs are made anew from the kept disc image.
 
 ## Steps
 
@@ -107,11 +127,16 @@ PNG textures, then the rest of Phase 13.
 - Install time, on a hard disk too: about 9,300 files instead of 161.
 - A replay and a save from before still load.
 
+## Decided
+
+**A folder is called like its archive, without `.BIG`** (`DATA/CHAR/MDLPS2/`; the owner, 2026-12-24). It is tidier for
+those who make mods, and the layout the mod manager has for riders and models. No folder or file on the NTSC-U disc has one of
+these names already; the importer stops with an error if one ever does.
+
 ## To decide
 
 | Question | Suggested | Why |
 | --- | --- | --- |
-| Are the archives kept beside the folders? | No, the folders replace them | Keeping both costs 1.75 GB, and two copies can differ. The disc image is kept anyway. This changes ADR 0004's `unpacked/` |
-| What is a folder called? | As the archive, with `.BIG` (`DATA/CHAR/MDLPS2.BIG/`) | As the ROADMAP has it, and nothing can clash. The mod manager leaves `.BIG` out, so its mods would need their paths translated when they are taken in |
-| Are paths inside an archive kept? | Yes (`DATA/AUDIO/MUSIC.BIG/data/audio/bep.mus`) | Long, but exactly what the game asks for, with no list to keep. The mod manager puts songs straight in one folder |
+| Are the archives kept beside the folders? | No, the folders replace them | Keeping both costs 1.76 GB, and two copies can differ. The disc image is kept anyway. This changes ADR 0004's `unpacked/` |
+| Are paths inside an archive kept? | Yes (`DATA/AUDIO/MUSIC/data/audio/bep.mus`) | Long, but exactly what the game asks for, with no list to keep. The mod manager puts songs straight in one folder |
 | Are compressed files stored unpacked? | Yes | Any tool can open them, for 0.2 GB more |
