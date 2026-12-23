@@ -132,14 +132,62 @@ What the files of an NTSC-U install say about metal (the courses' own textures, 
 
 The importer's version goes up again then, and installs are made anew from the kept disc image.
 
+## Room for glTF models later
+
+Asked for by the owner, for later: riders' models (`.mpf`) as glTF (`.glb`), with nothing lost that the game uses. Checked
+against all 1,025 files (3,534 models) of `MDLPS2.BIG`. The rewards' 8 models weren't looked at, and the courses' are another
+format.
+
+**The bones fit.** An `.mpf` holds only the bones that its own part brings (a ponytail its two), or none, as in 2,185 models, and
+its vertices mostly go by bones of other files, named as part number and bone number. A `.glb` needs every bone it uses in the
+file itself. So the converter puts the rider's whole skeleton in, and marks which bones the file really owns:
+
+| What glTF needs | What the files have |
+| --- | --- |
+| A bone has one name | All 70 bones of the 26 parts that have any have names of their own, so a name is enough to find part and number |
+| Every bone is there | No vertex goes by a bone that no part has |
+| One skeleton | A part has the same bones in every file. The bodies come in only two sets of proportions |
+| Parents before children | Always so |
+| At most 4 bones for a vertex | At most 3 |
+| Weights that add up to 1 | Always exactly 100 percent, never less than 0. As decimals they round back to the same whole numbers |
+| Turns and places, no odd scaling | A place and a clean quaternion each |
+
+What a `.glb` has no field for goes in its `extras`, which a program for editing models can keep but nobody has to touch: part
+number, which bones animations move (`mChanMask`), how a bone is mirrored when a trick is done the other way round
+(`mFlipSourceChanID`, `mFlipQuat`, `mFlipOffsetScale`), the shapes' mirrored partners, and a material's flags, `envN` and alpha.
+
+**The rest:** the levels of detail and the shadow model (3 or 4 models in most files) are meshes named as now (`_H`, `_M`, `_L`,
+`_Shdw`; `_NIS` for close-ups); shapes, up to 36 in a model, are morph targets; textures are found by their four-letter names.
+
+**What can't be the same** is the file's bytes: strips of triangles and packets for the PS2's vector unit have no place in glTF
+and no use here. What is drawn can be, since the positions, normals and texture places fit in glTF's decimals exactly.
+
+**What to watch for:**
+
+- **A program such as Blender may write the bones' rest poses slightly or quite differently**, and the game's animations
+  count on them. So a rider's body keeps the game's own rest poses, whatever the file says, found by name; only a part's own
+  bones are read from it. New bones, for new kinds of parts, come later if at all: a rider can't have more than 64
+  (each part with shapes counts as one more), and the animations know only the game's.
+- Some parts' own bones lie elsewhere in some files (38 cases, such as the backpack in two of one rider's files), so those are read from the file.
+- glTF has y up and metres, the game z up and centimetres. One node at the top turns and scales, and the data stays as it is.
+- An edited model can have vertices with 4 bones or more; the smallest go and the others are made up to 100.
+
+**How:** the port reads the `.glb` into the meshes it already makes from an `.mpf` (`graphics_char.cpp`), rather than turn it back
+into an `.mpf`. SSX-Library's `glftHandler.cs` writes and reads SSX 3 riders already (`SaveSSX3Glft`, `LoadSSX3Glft`) and
+is the place to start from, but for editing by hand: it leaves out what goes in `extras` above. A small glTF reader and writer would be
+a new dependency, to be chosen then.
+
+**Checked by** turning every file into `.glb` and back and comparing every vertex, weight, bone and shape, then by riders and all
+their clothes looking the same up close, the seeded race giving the same "race check" lines, and one model going through Blender.
+
 ## Steps
 
 Each can be checked and pushed alone, and the game works after every one.
 
 1. **The game reads folders as archives.** `locate`, `run_addbig`, `run_delbig` and the open file limit. Installs as
    they are now keep working, so a mix of both is fine. A small tool (`tools/ssx3`) unpacks a copy of an install to test with.
-2. **RefPack in `games/common`**, from SSX-Library's `Refpack.cs`, with tests on data made in the test. It never reads or
-   writes past its buffers, since a file can be damaged. `C0FB` archives can come with the other games.
+2. **RefPack** is there already (`games/common/src/ea_refpack.cpp`), with a test. Damaged files need one if they have none.
+   `C0FB` archives can come with the other games.
 3. **One reader for both** in `games/common`: "this member of this archive", whether it is a file or a folder.
 4. **SSX Online uses that reader.** Its courses, riders, sounds and songs open five archives themselves. That is
    the SSX Online session's code, and has to be in before step 5, or SSX Online stops working on new installs.

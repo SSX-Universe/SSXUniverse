@@ -314,7 +314,7 @@ Every game lets riders change outfits, and Outfit and Character mods are where m
 ### Steps
 
 1. Unpacked installs (extends Phase 5)
-   - [ ] `unpacked/` beside `files/` in each install: BIG archives expanded into folders named after the archive, without `.BIG` (SSX 3: [plan](docs/plans/ssx3-bigless-install.md); reader in `games/common/ea_big.h`; RefPack decompression still to port)
+   - [ ] `unpacked/` beside `files/` in each install: BIG archives expanded into folders named after the archive, without `.BIG` (SSX 3: [plan](docs/plans/ssx3-bigless-install.md); reader in `games/common/ea_big.h`, decompression in `ea_refpack.h`)
    - [ ] `.ssh` to PNG (shape decoder exists; needs a PNG writer, already vendored as `stb_image_write`), audio to FLAC, models to glTF, each ported from SSX-Library where it reads the format
    - [ ] Sidecar metadata per converted file (original format, palette, swizzle, alpha range) so conversion is lossless and checkable
    - [ ] Importer version bump rebuilds existing installs; free-space check covers the larger output; optional "unpack for modding" setting if the size is a problem
