@@ -16,7 +16,7 @@ SSX Universe is a single executable that boots straight into an in-engine launch
 
 **The launcher.** A main screen with the game list, Play or Install, and buttons for our Discord, settings and closing. Settings cover graphics (frame rate up to unlimited, render scale), display (aspect ratio, such as 4:3 for the original look), audio, controls, per-game options that each game supplies, and a placeholder Mods page; they are saved between runs and take effect while a game runs. A launcher style can be made from your SSX 3 disc at install, so the menus take on that game's look. Everything is drawn by our own renderer through SDL_GPU on Vulkan or Direct3D 12, and every screen works with a controller.
 
-**SSX 3.** Play starts it inside the launcher's window. It runs as native code built from the community [SSX 3 decompilation](https://github.com/GlitcherOG/SSX3Decomp) (kept outside this repository, ADR 0005) with the port work from SSX3AR, drawn through our RHI at a multiple of its own resolution, with menus that fill wide screens. Races can update at 60 to 240 times a second, or match the display. F1 or a controller's Guide button pauses it under an in-game menu with Resume, Settings, Cheats (the game's own test tools) and Quit. Building it needs the decomp, LLVM and your own installed copy; see AGENTS.md. Some of the original's effects are still missing; see [docs/ssx3-port-todo.md](docs/ssx3-port-todo.md).
+**SSX 3.** Play starts it inside the launcher's window. It runs as native code built from the community [SSX 3 decompilation](https://github.com/GlitcherOG/SSX3Decomp) (kept outside this repository, ADR 0005), drawn through our RHI at a multiple of its own resolution, with menus that fill wide screens. Races can update at 60 to 240 times a second, or match the display. F1 or a controller's Guide button pauses it under an in-game menu with Resume, Settings, Cheats (the game's own test tools) and Quit. Building it needs the decomp and LLVM; playing it needs your own installed copy. See AGENTS.md. Some of the original's effects are still missing; see [docs/ssx3-port-todo.md](docs/ssx3-port-todo.md).
 
 **SSX Online.** An entry in the same game list, with its own menus and its own engine (ADR 0006). Single Event opens a lobby: game, map, character and outfit, event (Race or Slopestyle) and its settings, computer riders, a split-screen seat for a second controller, and a leaderboard of your best runs. Online Play hosts or joins a party by address; it has only been tried between copies on one machine. The courses are SSX 3's, read from your install, including whole peaks raced from top to bottom. How SSX 3 rides is the game's own code, copied into `online/src/ssx3/game` and changed only where needed: riding, tricks, scoring, camera, race display, sounds, music and the course's moving things. Another game's courses, riders and style of play can be added beside it, and mixed with SSX 3's, once that game has a decomp. What is left is in [docs/online-todo.md](docs/online-todo.md).
 
@@ -177,7 +177,7 @@ build\windows-msvc-debug\tests\ssx_tests.exe
 build\windows-msvc-debug\app\ssxuniverse.exe
 ```
 
-To build SSX 3 as well, clone the decomp into `upstream/ssx3` and configure once with LLVM's bin folder (`-DSSX_LLVM_DIR=...`); the steps are in AGENTS.md. Without those the launcher builds as before and Play on SSX 3 says the module is missing.
+To build SSX 3 as well, clone the decomp into `upstream/ssx3` and install LLVM (clang 23); the build finds it by itself, or takes its bin folder from `-DSSX_LLVM_DIR=...`. The steps are in AGENTS.md. Without those the launcher builds as before and Play on SSX 3 says the module is missing.
 
 The keys are in [docs/controls.md](docs/controls.md). Run the app with `--help` for its options, among them `--screenshot=out.png`, `--size=1920x1080`, `--settings=graphics` (open a settings page) and `--settings-file=PATH` or `--no-save` to keep test runs away from your real settings.
 
@@ -191,7 +191,6 @@ The keys are in [docs/controls.md](docs/controls.md). Run the app with `--help` 
 
 - [SSX 3 decompilation](https://github.com/GlitcherOG/SSX3Decomp), which the SSX 3 module is built from.
 - [SSX-Library](https://github.com/GlitcherOG/SSX-Library), the source of the format readers in `games/common`.
-- SSX3AR, whose native port of the decomp the SSX 3 module's port layer comes from.
 
 ## Contributing
 

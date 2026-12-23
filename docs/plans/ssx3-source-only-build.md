@@ -3,7 +3,7 @@
 What SSX Universe does once the decomp defines all of its data, as asked for in
 [ssx3-decomp-data-plan.md](ssx3-decomp-data-plan.md).
 
-- **Status:** done on 2026-12-23, apart from step 2 (the compiler is still found through `SSX_LLVM_DIR`). [ADR 0005](../adr/0005-decomp-integration.md) is updated.
+- **Status:** done on 2026-12-23. The build finds LLVM by itself (step 2), but only clang 23 from SSX3AR's folder has built the module so far. [ADR 0005](../adr/0005-decomp-integration.md) is updated.
 - **Goal:** `ssx3game.dll` builds from this repository, the decomp's source and a C++ compiler. No `SLUS_207.72`, no
   `retail_overrides.txt`, nothing from the SSX3AR folder.
 

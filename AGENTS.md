@@ -80,7 +80,7 @@ build\windows-msvc-debug\app\ssxuniverse.exe          # run the launcher
 build\windows-msvc-debug\app\ssxuniverse.exe --screenshot=out.png --size=1920x1080 --select=2 --keys=right,down
 ```
 
-To build the SSX 3 module as well, clone the decomp into `upstream/ssx3` (`git clone https://github.com/GlitcherOG/SSX3Decomp upstream/ssx3`) and configure once with LLVM's bin folder (clang 23 was used; SSX3AR's `.toolchain/llvm/bin` works):
+To build the SSX 3 module as well, clone the decomp into `upstream/ssx3` (`git clone https://github.com/GlitcherOG/SSX3Decomp upstream/ssx3`) and install LLVM (clang 23 is the version checked against the game). Configuring finds it by itself: `SSX_LLVM_DIR` (a CMake or environment variable) when set, else clang++ on the PATH, else Visual Studio's own clang (its installer's "C++ Clang tools for Windows"), else `C:\Program Files\LLVM\bin`. An older clang gets a warning. To pick one:
 
 ```powershell
 cmake --preset windows-msvc-debug -DSSX_LLVM_DIR="<LLVM>\bin"

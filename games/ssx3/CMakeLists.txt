@@ -14,17 +14,57 @@ ssx_target_defaults(ssx_game_ssx3)
 # built by clang with the decomp's settings as a project of its own (games/ssx3/module). Built only where LLVM and the
 # decomp are both there: nothing is read from the game to build it.
 # See docs/adr/0005-decomp-integration.md.
+# LLVM is found by itself: SSX_LLVM_DIR (or the environment variable of that name) when set, else clang++ on the PATH,
+# else Visual Studio's own clang (the installer's "C++ Clang tools for Windows"), else LLVM's usual install folder.
 set(SSX_LLVM_DIR "$ENV{SSX_LLVM_DIR}" CACHE PATH "LLVM's bin folder (clang++, lld-link) for game modules built with clang")
+if(WIN32 AND NOT EXISTS "${SSX_LLVM_DIR}/clang++.exe")
+  set(llvm_candidates "")
+  find_program(ssx_path_clang clang++ NO_CACHE)
+  if(ssx_path_clang)
+    get_filename_component(path_clang_dir "${ssx_path_clang}" DIRECTORY)
+    list(APPEND llvm_candidates "${path_clang_dir}")
+  endif()
+  set(program_files_x86 "ProgramFiles(x86)")
+  set(vswhere "$ENV{${program_files_x86}}/Microsoft Visual Studio/Installer/vswhere.exe")
+  if(EXISTS "${vswhere}")
+    execute_process(COMMAND "${vswhere}" -products * -property installationPath
+                    OUTPUT_VARIABLE vs_paths OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    string(REPLACE "\n" ";" vs_paths "${vs_paths}")
+    foreach(vs IN LISTS vs_paths)
+      string(STRIP "${vs}" vs)
+      file(TO_CMAKE_PATH "${vs}" vs)
+      list(APPEND llvm_candidates "${vs}/VC/Tools/Llvm/x64/bin")
+    endforeach()
+  endif()
+  file(TO_CMAKE_PATH "$ENV{ProgramFiles}" program_files)
+  list(APPEND llvm_candidates "${program_files}/LLVM/bin")
+  foreach(dir IN LISTS llvm_candidates)
+    if(EXISTS "${dir}/clang++.exe" AND EXISTS "${dir}/lld-link.exe" AND EXISTS "${dir}/llvm-ar.exe")
+      set(SSX_LLVM_DIR "${dir}" CACHE PATH "LLVM's bin folder (clang++, lld-link) for game modules built with clang" FORCE)
+      break()
+    endif()
+  endforeach()
+endif()
+set(SSX_LLVM_VERSION "")
+if(EXISTS "${SSX_LLVM_DIR}/clang++.exe")
+  execute_process(COMMAND "${SSX_LLVM_DIR}/clang++.exe" --version OUTPUT_VARIABLE clang_version ERROR_QUIET)
+  string(REGEX MATCH "clang version ([0-9]+\\.[0-9]+\\.[0-9]+)" clang_version "${clang_version}")
+  set(SSX_LLVM_VERSION "${CMAKE_MATCH_1}")
+endif()
 set(SSX3_UPSTREAM_DIR "${CMAKE_SOURCE_DIR}/upstream/ssx3" CACHE PATH "The SSX 3 decomp clone")
 set(SSX3_MODULE_TARGET "" CACHE INTERNAL "")
 if(NOT WIN32)
   message(STATUS "SSX 3 module: not built (only Windows is set up so far)")
 elseif(NOT EXISTS "${SSX_LLVM_DIR}/clang++.exe")
-  message(STATUS "SSX 3 module: not built (set SSX_LLVM_DIR to LLVM's bin folder)")
+  message(STATUS "SSX 3 module: not built (no LLVM found: install it, or set SSX_LLVM_DIR to its bin folder)")
 elseif(NOT EXISTS "${SSX3_UPSTREAM_DIR}/.git")
   message(STATUS "SSX 3 module: not built (no decomp clone at ${SSX3_UPSTREAM_DIR})")
 else()
-  message(STATUS "SSX 3 module: built with ${SSX_LLVM_DIR}")
+  message(STATUS "SSX 3 module: built with clang ${SSX_LLVM_VERSION} from ${SSX_LLVM_DIR}")
+  if(SSX_LLVM_VERSION VERSION_LESS 23)
+    # Only clang 23 has been checked against the game: an older one may build a module that plays differently.
+    message(WARNING "SSX 3 module: clang ${SSX_LLVM_VERSION} hasn't been tried; clang 23 is the one checked")
+  endif()
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   # One prepared tree and one module build for every preset: the module is built optimised whatever the preset
   # (see CMAKE_BUILD_TYPE below), so debug and release would only prepare and compile the same thing twice. Each
@@ -48,6 +88,7 @@ else()
       "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
       "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_SOURCE_DIR}/cmake/clang-windows.cmake"
       "-DSSX_LLVM_DIR=${SSX_LLVM_DIR}"
+      "-DSSX_LLVM_VERSION=${SSX_LLVM_VERSION}"
       # Optimised in every configuration: the game has to keep its frame rate.
       "-DCMAKE_BUILD_TYPE=RelWithDebInfo"
       "-DSSX3_GAME_DIR=${ssx3_prepared}/game"
