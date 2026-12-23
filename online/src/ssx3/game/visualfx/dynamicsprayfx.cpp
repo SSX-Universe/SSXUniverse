@@ -713,8 +713,12 @@ void cDynamicSprayFX::findBones()
     BoneIndices[27] = AnimModel->getBoneSkelIndex(0, "bicepright");
     BoneIndices[28] = AnimModel->getBoneSkelIndex(0, "biceptwistright");
     BoneIndices[29] = AnimModel->getBoneSkelIndex(0, "forearmright");
-    // An empty loop over the 30 indices: retail keeps it (its body was compiled out, likely an assert).
+    // An empty loop over the 30 indices in retail (its body was compiled out, likely an assert).
+    // ONLINE: a rider who isn't one of the game's may lack some of them, and -1 is no bone to read.
     for (int i = 0; i < 30; i++) {
+        if (BoneIndices[i] < 0) {
+            BoneIndices[i] = HipSkelIndex;
+        }
     }
     BonesFound = 1;
 }

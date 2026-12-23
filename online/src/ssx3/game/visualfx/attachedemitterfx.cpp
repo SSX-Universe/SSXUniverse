@@ -274,8 +274,12 @@ void cAttachedEmitterFX::findBones()
     mBoneIndices[23] = mAnimModel->getBoneSkelIndex(1, "board_childg");
     mBoneIndices[24] = mAnimModel->getBoneSkelIndex(1, "board_childg");
     mBoneIndices[25] = mAnimModel->getBoneSkelIndex(1, "board_childg");
-    // An empty loop over the 26 indices; retail keeps it (probably a compiled-out check).
+    // An empty loop over the 26 indices in retail (probably a compiled-out check).
+    // ONLINE: a rider who isn't one of the game's may lack some of them, and -1 is no bone to read.
     for (int i = 25; i >= 0; i--) {
+        if (mBoneIndices[i] < 0) {
+            mBoneIndices[i] = mBoneIndices[5];
+        }
     }
     mBonesFound = 1;
 }

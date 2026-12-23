@@ -1568,7 +1568,7 @@ SSX_TEST(Ssx3RidersThrowUpSnow) {
   const auto style = online::ssx3::MakeOnlineStyle();
   auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
   size_t puffs = 0, ribbons = 0;
-  bool known = true;
+  bool known = true, near = true;
   for (int i = 0; i < 400; ++i) {
     RideInput in;
     in.left = {i > 200 ? 1.0f : 0.0f, i > 200 ? 0.0f : 1.0f};
@@ -1578,8 +1578,12 @@ SSX_TEST(Ssx3RidersThrowUpSnow) {
     puffs += spray->puffs.size(), ribbons += spray->ribbons.size();
     for (const RiderSpray::Ribbon& r : spray->ribbons) known = known && r.first + r.count <= spray->edges.size();
     for (const RiderSpray::Puff& p : spray->puffs) known = known && std::isfinite(Length(p.place)) && p.radius < 10.0f && p.colour[2] <= p.colour[0];
+    // All of it comes from the rider, also what falls off bones that this plain one doesn't have.
+    for (const RiderSpray::Puff& p : spray->puffs) near = near && Length(p.place - rider->State().board.offset) < 50.0f;
   }
-  CHECK(puffs > 100 && ribbons > 10 && known);
+  CHECK(puffs > 100 && ribbons > 10);
+  CHECK(known);
+  CHECK(near);
 }
 
 SSX_TEST(Ssx3RidersFeelTheWind) {
