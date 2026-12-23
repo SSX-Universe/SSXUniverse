@@ -14,6 +14,7 @@
 #include "wscript/wscriptman.h"
 #include "main/sectionman.h"
 #include "world/world.h"
+#include "worldpainter/worldpainterquery.h"
 #include "ssx/core/log.h"
 
 #include <cmath>
@@ -65,6 +66,22 @@ void cSoundNotes::PlayBumpSpeech(cRider* attacker, cRider* victim, int arg3, int
     note(kSC_PlayBumpSpeech, victim, 0.0f, (arg3 ? 1 : 0) | (knockdown ? 2 : 0));
     if (victim->AIIndex >= 0 && !SSXApp->Heard[victim->AIIndex].empty()) {
         SSXApp->Heard[victim->AIIndex].back().With = attacker ? attacker->AIIndex : -1;
+    }
+}
+
+// cSSXAudio's of that name (sound/ssxAudio.cpp); what comes of it is the sounds' (../sounds.cpp).
+void cSoundNotes::UpdateAudioWorldPainter(cRider* pRider)
+{
+    if (pRider->AIIndex != 0 || !pRider->isLocalHuman() || !MusicQuery || !MixQuery) {
+        return;
+    }
+    t4Vector position = pRider->getPosition();
+    tWPInGameData* music = MusicQuery->queryPosition(position.x, position.y, -99999.0f);
+    int type = music->Type(), value = music->Value();
+    int mix = MixQuery->queryPosition(position.x, position.y, -99999.0f)->MixPreset();
+    if (mix != PaintedMix || type != PaintedType || value != PaintedValue) {
+        PaintedMix = mix, PaintedType = type, PaintedValue = value;
+        SSXApp->Heard[0].push_back({ kSC_Painted, static_cast<float>(type), value, 0, 0, 0, static_cast<unsigned int>(mix) });
     }
 }
 

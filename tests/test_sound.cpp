@@ -202,6 +202,41 @@ SSX_TEST(EaBankPatchesKeepAllTheyAreMadeOf) {
   for (size_t n = 0; n < d.size(); ++n) (void)common::ReadEaBankPatch(std::span(d).first(n), 0, p);
 }
 
+// The other two ways banks keep their samples: EA-XA, without the samples before that a stream's blocks have, and MicroTalk in
+// stereo, of which a quiet sound takes much less than a bit for each sample.
+SSX_TEST(EaBankSoundsOfEveryKind) {
+  const auto bank = [](std::initializer_list<u8> tags, size_t bytes, u8 value) {
+    std::vector<u8> d;
+    PutTag(d, "BNKl");
+    Put(d, 5, 2);
+    Put(d, 1, 2);
+    for (int i = 0; i < 3; ++i) Put(d, 0, 4);
+    Put(d, 4, 4);
+    d.insert(d.end(), tags);
+    d.resize(0x50);
+    d.resize(0x50 + bytes, value);
+    return d;
+  };
+  common::EaPatch p;
+  // 30 samples in two groups; the loop's end is the sound's.
+  std::vector<u8> d = bank({'P', 'T', 5, 0, 0xFD, 0x80, 1, 2, 0x85, 1, 30, 0xA0, 1, 10, 0x86, 1, 0, 0x87, 1, 30, 0x88, 1, 0x50, 0xFF}, 30, 0x12);
+  d[0x50] = d[0x50 + 15] = 0x08;
+  CHECK(common::ReadEaBankPatch(d, 0, p));
+  CHECK_EQ(p.layers.size(), size_t{1});
+  if (p.layers.size() != 1) return;
+  const common::EaLayer& xa = p.layers[0];
+  CHECK_EQ(xa.sound.channels[0].size(), size_t{30});
+  CHECK(xa.sound.channels[0][0] == 16 && xa.sound.channels[0][1] == 32 && xa.sound.channels[0][28] == 16);
+  CHECK(xa.loops && xa.loopFrom == 0 && xa.loopTo == 30);
+  d.pop_back();
+  CHECK(!common::ReadEaBankPatch(d, 0, p));
+  // 4320 samples a side out of 100 bytes.
+  d = bank({'P', 'T', 5, 0, 0xFD, 0x80, 1, 3, 0x82, 1, 2, 0x85, 2, 0x10, 0xE0, 0xA0, 1, 4, 0x88, 1, 0x50, 0x89, 1, 0x60, 0xFF}, 100, 0);
+  CHECK(common::ReadEaBankPatch(d, 0, p));
+  CHECK(p.layers.size() == 1 && p.layers[0].sound.channels.size() == 2 && p.layers[0].sound.channels[0].size() == 4320 && p.layers[0].sound.channels[1].size() == 4320);
+  for (size_t n = 0; n < d.size(); ++n) (void)common::ReadEaBankPatch(std::span(d).first(n), 0, p);
+}
+
 // Played as an instrument (by MIDI): which keys and velocities each layer is for, how far it bends and how long its release is.
 SSX_TEST(EaBankLayersSayWhichNotesTheyPlay) {
   std::vector<u8> d;

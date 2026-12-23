@@ -115,6 +115,20 @@ public:
     float Calc3DPos(const cBankMonitorInstance* instance, SNDPLAYOPTS* opts);
     int GetCharacterLevel(cSoundRider* rider);
 
+    // ---- What the course's world painter asks for where the rider is
+    void LoadMixes();
+    float MixIntToFloat(int MixControl, int MixValue);
+    void ChangeMixFinalAndStepValues(int MixControl, float MixValue, float time, bool ChangeStep);
+    void MixVolume(int Parm);
+    void UpdateMix();
+    void ReactToWPMixEvent(int preset);
+    void EnterMusicZone(int code, cSoundRider* rider);
+    void ExitMusicZone(int code, cSoundRider* rider);
+    bool ReleaseMusicZone(cSoundRider* rider);
+    void ReactToWPMusicEvent(cSoundRider* rider, int type, int value);
+    int mMusicZoneOwner = -1, mMusicZone = 0, mLastExitedMusicZone = 0;
+    int mLastWPMusicType = -1, mLastWPMusicValue = -1;
+
     // ---- Volumes
     void InitSoundLevels(int state); // 0 for the front end, 1 for the mountain
     void SetCurrVolume(eVolumeControl control, float volume);
@@ -212,6 +226,7 @@ public:
     void LandedUberTrick(cSoundRider* rider, int numUbers, int totalUbers);
     // An avalanche's rumble: one loop while any is going, as loud as the nearest are near and big.
     void Avalanche(bool start);
+    void PlayThunder(float distance);
     int GetAvalancheVolume(tAvalancheNear* avalancheData);
     void HandleAvalanche(cBankMonitorInstance* Inst, float Time);
 
@@ -378,7 +393,7 @@ public:
     int mPointsLastValue = 0, mPointsEventHandle = -1;
     int mCharLiftHandle = -1;
     int mUberSpinHandle = -1;
-    int mAvalancheInstanceCount = 0, mpAvalancheRiderIndex = 0, mAvalancheLoopHandle = -1;
+    int mAvalancheInstanceCount = 0, mpAvalancheRiderIndex = 0, mAvalancheLoopHandle = -1, mThunderHandle = -1;
     int mAvalancheHitHandles[3] = { -1, -1, -1 };
     float mCurTrickPower[2] = {};
     int mNumInstances = 0;
@@ -397,6 +412,16 @@ public:
     int gLongJumpPredicted = 0, gLongJumpActive = 0;
     bool mSFXPaused = false, mAudioPaused = false;
     tSoundVolume mSoundVolume[keVolumeControl_Num] = {};
+    // The mixes (data/config/mix.inf), levels from 0 to 100 and -1 to leave one alone.
+    struct tAudioMix {
+        int musicLevel, djLevel, paLevel, characterLevel, boardLevel, collisionLevel, ambientLevel, arcadeSFXLevel, arcadeSpeechLevel;
+        float time; // seconds
+    };
+    tAudioMix mAudioMixes[25] = {};
+    int mNumAudioMixes = 0, mLastMix = 0;
+    bool mMixing = false;
+    float mMixLevel[keVolumeControl_Num] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+    float mMixFinalValue[keVolumeControl_Num] = {}, mMixStep[keVolumeControl_Num] = {};
     float mCharacterAppliedVolume[10] = {};
     // cSpeechSys's
     cSpeechInstance** mSpeechInstance = 0;

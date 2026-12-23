@@ -105,13 +105,16 @@ bool ReadHeader(std::span<const u8> d, size_t at, Header& h) {
   return ReadTags(d, at += 4, h);
 }
 
-// EA-XA: the last two samples, then groups of 15 bytes for 28 samples: the filter and the shift, then 4 bits each, the
+// EA-XA: the last two samples (in a stream's blocks; a bank's sounds start from silence), then groups of 15 bytes for 28 samples: the filter and the shift, then 4 bits each, the
 // high half of a byte first.
-bool ReadXa(std::span<const u8> d, size_t at, u32 frames, std::vector<i16>& out) {
+bool ReadXa(std::span<const u8> d, size_t at, u32 frames, std::vector<i16>& out, bool goesOn = true) {
   constexpr int kFilter[4][2] = {{0, 0}, {240, 0}, {460, -208}, {392, -220}};
-  if (at > d.size() || d.size() - at < 4 + size_t{(frames + 27) / 28} * 15) return false;
-  int last = static_cast<i16>(U16(d, at)), before = static_cast<i16>(U16(d, at + 2));
-  at += 4;
+  if (at > d.size() || d.size() - at < (goesOn ? 4 : 0) + size_t{(frames + 27) / 28} * 15) return false;
+  int last = 0, before = 0;
+  if (goesOn) {
+    last = static_cast<i16>(U16(d, at)), before = static_cast<i16>(U16(d, at + 2));
+    at += 4;
+  }
   for (u32 done = 0; done < frames; at += 15) {
     const int* filter = kFilter[(d[at] >> 4) & 3];
     const int shift = 20 - (d[at] & 15);
@@ -148,16 +151,18 @@ bool ReadPsAdpcm(std::span<const u8> d, size_t at, u32 frames, std::vector<i16>&
 
 // A sound's samples, at the rate its key and tuning give it.
 bool ReadLayerSound(std::span<const u8> d, const Header& h, EaSound& out, std::string* error) {
-  constexpr u32 kMicroTalk = 4, kAdpcm = 5, kBytes = 9;
-  if ((h.codec != kAdpcm && h.codec != kBytes && (h.codec != kMicroTalk || h.channels != 1)) || h.channels > 2 || h.rate == 0) return Fail(error, "not audio of a kind that is known");
+  constexpr u32 kMicroTalk = 4, kAdpcm = 5, kBytes = 9, kXa = 10;
+  if ((h.codec != kAdpcm && h.codec != kBytes && h.codec != kMicroTalk && h.codec != kXa) || h.channels > 2 || h.rate == 0) return Fail(error, "not audio of a kind that is known");
   EaSound sound;
   const double cents = h.detune - (static_cast<double>(h.baseKey) - 60.0) * 100.0;  // played at the middle key
   sound.rate = static_cast<int>(std::lround(h.rate * std::exp2(std::clamp(cents, -4800.0, 4800.0) / 1200.0)));
   sound.volume = static_cast<float>(std::min(h.volume, 127u)) / 127.0f;
   sound.channels.resize(h.channels);
   for (u32 c = 0; c < h.channels; ++c) {
-    if (h.codec == kMicroTalk) {  // in the banks loaded by name; it packs less than eight to a byte
-      if (h.offsets[c] >= d.size() || h.frames / 8 > d.size() - h.offsets[c]) return Fail(error, "cut short");
+    if (h.codec == kMicroTalk) {  // in the banks loaded by name
+      // How much it packs into a byte is up to the sound (birds are silent most of the time), but each 432 samples
+      // take several bytes.
+      if (h.offsets[c] >= d.size() || h.frames / 432 > d.size() - h.offsets[c]) return Fail(error, "cut short");
       MicroTalk talk;
       const bool loops = h.loopFrom >= 0 && h.loopTo > h.loopFrom;
       if (h.version >= 3) talk.DecodeMarked(d.subspan(h.offsets[c]), h.frames, loops ? static_cast<size_t>(h.loopFrom) : MicroTalk::kNoLoop, sound.channels[c]);
@@ -165,6 +170,8 @@ bool ReadLayerSound(std::span<const u8> d, const Header& h, EaSound& out, std::s
     } else if (h.codec == kBytes) {  // plain samples of 8 bits, with a sign
       if (h.offsets[c] > d.size() || d.size() - h.offsets[c] < h.frames) return Fail(error, "cut short");
       for (u32 i = 0; i < h.frames; ++i) sound.channels[c].push_back(static_cast<i16>(static_cast<i8>(d[h.offsets[c] + i]) * 256));
+    } else if (h.codec == kXa) {  // the crowds at the start and finish, among those loaded by name
+      if (!ReadXa(d, h.offsets[c], h.frames, sound.channels[c], false)) return Fail(error, "cut short");
     } else if (!ReadPsAdpcm(d, h.offsets[c], h.frames, sound.channels[c])) return Fail(error, "cut short");
   }
   out = std::move(sound);
@@ -234,8 +241,9 @@ bool ReadEaBankPatch(std::span<const u8> d, u32 index, EaPatch& out, std::string
     EaLayer layer;
     if (!ReadLayerSound(d, h, layer.sound, error)) return false;
     if (patch.layers.empty()) patch.randomCents = static_cast<float>(std::abs(h.randomCentsOfAll));
-    layer.loops = h.loopFrom >= 0 && h.loopTo > h.loopFrom && static_cast<u32>(h.loopTo) < h.frames;
-    if (layer.loops) layer.loopFrom = static_cast<size_t>(h.loopFrom), layer.loopTo = static_cast<size_t>(h.loopTo) + 1;
+    // The last sample of the loop; some name the end of the sound instead.
+    layer.loops = h.loopFrom >= 0 && h.loopTo > h.loopFrom && static_cast<u32>(h.loopTo) <= h.frames;
+    if (layer.loops) layer.loopFrom = static_cast<size_t>(h.loopFrom), layer.loopTo = std::min(static_cast<size_t>(h.loopTo) + 1, size_t{h.frames});
     layer.pan = static_cast<float>(std::clamp(h.pan, 0, 127) - 64) / 64.0f;
     layer.randomVolume = static_cast<float>(std::abs(h.randomVolume)) / 127.0f;
     layer.randomCents = static_cast<float>(std::abs(h.randomCents));

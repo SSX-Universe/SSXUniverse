@@ -5,11 +5,13 @@
 #include "eamath.h"
 #include "outside.h"
 #include "render/particle.h"
+#include "render/graphicsman.h"
 #include "object/particlenode.h"
 
 namespace ssx::online::ssx3::game {
 
-// Unnamed: the graphics blend mode for each emitter BlendMode (see docs/unnamed_symbols.md).
+// The draw-state blend mode for each emitter BlendMode.
+static const int gBlendTable[4] = {7, 5, 9, 0};
 
 void tParticleEmitter::init(int numParticles, int numBlur, float endTime, float blurStep, const t4Vector& force,
                             float damp)
@@ -359,6 +361,48 @@ void cStaticEmitter::update(float elapsed)
     m_initialized = true;
 }
 
+void cStaticEmitter::render(const tBoundBox& bbox, const t4Vector& pos)
+{
+    BoundBox = bbox;
+    Emitter.Position = pos;
+    render();
+}
+
+// Draws the emitter with its own draw state unless its bounding box is entirely outside the view.
+void cStaticEmitter::render()
+{
+    cGraphicsMan* graphics = GrMan;
+    if (graphics->ClipBoundBox(BoundBox.MinPoint, BoundBox.MaxPoint, graphics->GetNetMatrix()) == 1) {
+        return;
+    }
+    if (!m_initialized) {
+        return;
+    }
+    int blendMode = gBlendTable[BlendMode & 3];
+    graphics->PushDrawState();
+    graphics->SetDrawLayer(7);
+    graphics->SetDepthMask(1);
+    graphics->SetPixelTest(0, 0, 0x14);
+    graphics->SetBlendMode(blendMode);
+    graphics->SetTexture(GrMan->getEffectTexMap(TextureId + static_cast<int>(mCurrentFlipTexture)), 0);
+    graphics->RenderParticleEmitter(Emitter);
+    graphics->PopDrawState();
+}
+
+// A dynamic emitter's draw state. ONLINE: as cBaseClass_DynamicEmitter::setupEmitter makes it, which the game keeps with it.
+static sDrawState emitterDrawState(int blendMode, int layer, int textureId)
+{
+    sDrawState state = sDrawState::s_defaultDrawState;
+    state.depthMaskMode(1);
+    state.alphaTestMode(0);
+    state.alphaSortMode(2);
+    state.alphaSortRef(0);
+    state.Unknown0[1] = (state.Unknown0[1] & ~0x7C) | ((gBlendTable[blendMode & 3] << 2) & 0x7C);
+    state.Unknown8 = (state.Unknown8 & ~0x3E0) | ((layer << 5) & 0x3E0);
+    state.m_textureState.m_texid[0] = textureId;
+    return state;
+}
+
 cBaseClass_DynamicEmitter::cBaseClass_DynamicEmitter()
     : mNumFlipTextures(0),
       mCurrentFlipTexture(0.0f),
@@ -592,6 +636,36 @@ void cDynamicColourEmitter::update(const t4Vector* position, const t4Vector* vel
     float blue = blueScaled >= 0.0f ? (ps2_min(blueScaled, 255.0f)) : 0.0f;
     m_colours[m_subEmitterId].b = static_cast<int>(blue);
     updateBASE(position, velocity, enabled, time);
+}
+
+// Draws the emitter's particles with its texture and blend mode, on that layer.
+void cDynamicEmitter::render(int layer)
+{
+    if (m_enabled && m_enabledCount) {
+        cGraphicsMan* graphics = GrMan;
+        int textureId = graphics->getEffectTexMap(TextureId + static_cast<int>(mCurrentFlipTexture));
+        if (textureId >= 0) {
+            graphics->PushDrawState();
+            graphics->SetDrawState(emitterDrawState(BlendMode, layer, textureId));
+            graphics->RenderDynamicParticleEmitter(this);
+            graphics->PopDrawState();
+        }
+    }
+}
+
+// Draws the emitter's particles with its texture and blend mode, on that layer.
+void cDynamicColourEmitter::render(int layer)
+{
+    if (m_enabled && m_enabledCount) {
+        cGraphicsMan* graphics = GrMan;
+        int textureId = graphics->getEffectTexMap(TextureId + static_cast<int>(mCurrentFlipTexture));
+        if (textureId >= 0) {
+            graphics->PushDrawState();
+            graphics->SetDrawState(emitterDrawState(BlendMode, layer, textureId));
+            graphics->RenderDynamicParticleEmitter(this);
+            graphics->PopDrawState();
+        }
+    }
 }
 
 } // namespace ssx::online::ssx3::game

@@ -16,6 +16,7 @@
 #include "world/chunkresolve.h"
 #include "visualfx/fogparticleman.h"
 #include "visualfx/lensfx.h"
+#include "visualfx/visualeffectsman.h"
 #include "render/graphicsman.h"
 #include "intersect/bxnash.h"
 #include "render/rendertoggles.h"
@@ -672,6 +673,9 @@ void cGame::renderView(const t4Matrix& camMat, float view, float nearPlane, floa
         static const int kRenderBuckets[6] = {1, 5, 6, 2, 3, 4}; // main/game.cpp's gRenderBuckets (renderBuckets)
         for (int i = 0; i < 6; i++) {
             SSXApp->Buckets->renderBucket(kRenderBuckets[i]);
+        }
+        if (gVisualEffectsMan) { // bucket 3's cVisualEffectsObjNode
+            gVisualEffectsMan->render();
         }
         // The 2D crowds' camera flashes and the 3D crowds, as cGame::render draws them after the buckets.
         if (TheCrowdMan2d) {

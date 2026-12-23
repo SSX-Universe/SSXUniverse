@@ -4,6 +4,7 @@
 #include "render/graphicsman.h"
 #include "outside.h"
 #include "render/screentint.h"
+#include "visualfx/fxworld.h" // ONLINE: the effects' random numbers, never the ride's
 #include "bx/bxutil.h"
 
 namespace ssx::online::ssx3::game {
@@ -77,8 +78,8 @@ void cScreenTint::update()
         }
         int frame = m_lightningFrame;
         if (frame < 0) {
-            if (frand(1.0f) < m_LightningChance * m_LightningChance) {
-                DoLightningFlash(frand(0.02f, 2.0f) * 100000.0f);
+            if (FXRand(1.0f) < m_LightningChance * m_LightningChance) {
+                DoLightningFlash(FXRand(0.02f, 2.0f) * 100000.0f);
             }
             return;
         }

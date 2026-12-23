@@ -149,6 +149,7 @@ private:
   game::cSSXApp* app_;
   std::shared_ptr<const RiderMoves> moves_;  // whose animations everybody's come from: they are the same for all
   std::vector<Riding> riders_;
+  bool waited_ = false;  // somebody waited for the start (CourseWorld::Work)
   bool told_ = false;  // the last step's Heard and Blows are still there
   int section_ = -1;   // of the world, that the first rider is on, as the sounds know it
   std::unique_ptr<game::cCamera> camera_;

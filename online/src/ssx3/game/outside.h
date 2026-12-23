@@ -391,6 +391,7 @@ enum eSoundCall {
     kSC_LandedUberTrick,
     kSC_SetRailSurface,
     kSC_Avalanche, // B: started (1) or ended (0)
+    kSC_PlayThunder, // some time after a flash of lightning (render/screentint)
     // What the announcer says (sound/ssxSpeech.cpp): B is what it is told.
     kSC_PlayBoostSpeech,
     kSC_PlayFinishSpeech,
@@ -406,6 +407,7 @@ enum eSoundCall {
     kSC_CollisionSound, // a rider hit it; B: the mesh
     kSC_AttachAudioBank,   // a section's bank came (Id: the bank's resource id)
     kSC_UnAttachAudioBank, // and went
+    kSC_Painted, // what the course's world painter asks for here changed; Id: the mix, A: the music's type, B: its value
     kSC_Section, // the first rider is on another section of the world (Id), B: its eBESectionID
     // What riders say (With: the other rider's AIIndex).
     kSC_PlayReactionSpeech,         // B: the flag
@@ -434,8 +436,10 @@ unsigned int onlineInstanceId(const struct tInstanceRecord* instance);
 class cSoundNotes {
 public:
     void StartSpeechCooldown() {}
-    // TODO(sound): how loud a crowd cheers (sound/crowdsys's cCrowdSys::GetInstanceIntensity), which its pictures follow.
-    int GetInstanceIntensity(int) { return 0; }
+    // How loud the crowd cheers (sound/crowdsys), which its pictures follow. The sounds say it after each step; nothing
+    // that rides goes by it.
+    int GetInstanceIntensity(int) { return CrowdLevel; }
+    int CrowdLevel = 0;
     // An avalanche began or ended; this machine's player hears its rumble (cSSXAudio::Avalanche), as the game's focus rider.
     void Avalanche(bool start);
     void AvalancheGroundHit(const t4Vector&) {} // empty in the game, too
@@ -507,7 +511,10 @@ public:
     template <class... A> void RiderCreated(A...) {}
     template <class... A> void RiderDeleted(A...) {}
     template <class... A> void SetCurTrickPower(A...) {}
-    template <class... A> void UpdateAudioWorldPainter(A...) {}
+    // Asks the world painter for the music and mix where this machine's player is, and says when they change.
+    void UpdateAudioWorldPainter(cRider* rider);
+    class cWorldPainterQuery *MusicQuery = 0, *MixQuery = 0; // of the world that is there (CourseWorld::Use)
+    int PaintedMix = -2, PaintedType = -2, PaintedValue = -2;
 };
 inline cSoundNotes sSoundNotes;
 inline cSoundNotes* const gSSXAudio = &sSoundNotes;

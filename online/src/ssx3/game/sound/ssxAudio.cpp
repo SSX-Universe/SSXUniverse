@@ -1,5 +1,6 @@
 // Copied from SSX 3 (the decomp's src/sound/ssxAudio.cpp).
 #include "sound/ssxaudio.h"
+#include "sound/fileparser.h"
 #include "eamath.h"
 
 namespace ssx::online::ssx3::game {
@@ -49,6 +50,7 @@ void cSSXAudio::Update(float elapsed)
     SPEECH_Update();
     BANKMONITOR_Update(elapsed);
     MUSIC_Update();
+    UpdateMix();
     UpdateMusic();
     if (!mAudioPaused) {
         UpdateMusicFadeIn();
@@ -227,7 +229,7 @@ void cSSXAudio::SetCurrVolume(eVolumeControl control, float volume)
         break;
     }
     info.duckedVolume = info.curVolume;
-    info.appliedVolume = info.duckedVolume;
+    info.appliedVolume = info.duckedVolume * mMixLevel[control];
     switch (control) {
     case keVolumeControl_Master:
         SoundWorld->Library->SNDmastervol(static_cast<char>(info.appliedVolume * 127.0f));
@@ -397,6 +399,194 @@ int cSSXAudio::PlayPositional(int stream, const char* name, int offset, t4Vector
         return handle;
     }
     return handle;
+}
+
+// ---- The mixes that the course asks for by where the rider is (its world painter), of data/config/mix.inf
+
+void cSSXAudio::LoadMixes()
+{
+    int value;
+    mNumAudioMixes = 0;
+    FileParser file("data\\config\\mix.inf", 0x100);
+    file.rewind();
+    for (int i = 0; i < 25; i++) {
+        mAudioMixes[i].musicLevel = 100;
+        mAudioMixes[i].djLevel = 100;
+        mAudioMixes[i].paLevel = 100;
+        mAudioMixes[i].characterLevel = 100;
+        mAudioMixes[i].boardLevel = 100;
+        mAudioMixes[i].collisionLevel = 100;
+        mAudioMixes[i].ambientLevel = 100;
+        mAudioMixes[i].arcadeSFXLevel = 100;
+        mAudioMixes[i].arcadeSpeechLevel = 100;
+        mAudioMixes[i].time = 0.0f;
+    }
+    while (mNumAudioMixes < 25 && file.FindNextSection()) {
+        while (!file.IsEOF()) {
+            char* name = file.GetName();
+            if (strcasecmp(name, "MUSIC") == 0) {
+                file.AssignInt("MUSIC", &value);
+                mAudioMixes[mNumAudioMixes].musicLevel = value;
+            } else if (strcasecmp(name, "DJ") == 0) {
+                file.AssignInt("DJ", &value);
+                mAudioMixes[mNumAudioMixes].djLevel = value;
+            } else if (strcasecmp(name, "PA") == 0) {
+                file.AssignInt("PA", &value);
+                mAudioMixes[mNumAudioMixes].paLevel = value;
+            } else if (strcasecmp(name, "CHARACTER") == 0) {
+                file.AssignInt("CHARACTER", &value);
+                mAudioMixes[mNumAudioMixes].characterLevel = value;
+            } else if (strcasecmp(name, "BOARD") == 0) {
+                file.AssignInt("BOARD", &value);
+                mAudioMixes[mNumAudioMixes].boardLevel = value;
+            } else if (strcasecmp(name, "COLLISION") == 0) {
+                file.AssignInt("COLLISION", &value);
+                mAudioMixes[mNumAudioMixes].collisionLevel = value;
+            } else if (strcasecmp(name, "AMBIENT") == 0) {
+                file.AssignInt("AMBIENT", &value);
+                mAudioMixes[mNumAudioMixes].ambientLevel = value;
+            } else if (strcasecmp(name, "ARCADESFX") == 0) {
+                file.AssignInt("ARCADESFX", &value);
+                mAudioMixes[mNumAudioMixes].arcadeSFXLevel = value;
+            } else if (strcasecmp(name, "ARCADESPEECH") == 0) {
+                file.AssignInt("ARCADESPEECH", &value);
+                mAudioMixes[mNumAudioMixes].arcadeSpeechLevel = value;
+            } else if (strcasecmp(name, "TIME") == 0) {
+                file.AssignInt("TIME", &value);
+                mAudioMixes[mNumAudioMixes].time = value * 0.001f; // milliseconds
+            }
+        }
+        mNumAudioMixes++;
+    }
+}
+
+float cSSXAudio::MixIntToFloat(int MixControl, int MixValue)
+{
+    if (MixValue >= 0) {
+        return MixValue * 0.01f;
+    }
+    if (mMixing) {
+        return mMixFinalValue[MixControl];
+    }
+    return mMixLevel[MixControl];
+}
+
+void cSSXAudio::ChangeMixFinalAndStepValues(int MixControl, float MixValue, float time, bool ChangeStep)
+{
+    mMixFinalValue[MixControl] = MixValue;
+    if (mMixFinalValue[MixControl] != mMixLevel[MixControl]) {
+        if (ChangeStep) {
+            mMixStep[MixControl] = (mMixFinalValue[MixControl] - mMixLevel[MixControl]) / time * (1.0f / 60.0f);
+        }
+    } else {
+        mMixStep[MixControl] = 0.0f;
+    }
+}
+
+void cSSXAudio::MixVolume(int Parm)
+{
+    if (Parm < 0) {
+        Parm = 0;
+    }
+    if (Parm == mLastMix) {
+        return;
+    }
+    if (Parm >= 25) { // ONLINE: what a course names is checked
+        return;
+    }
+    mLastMix = Parm;
+    float music = MixIntToFloat(keVolumeControl_Music, mAudioMixes[Parm].musicLevel);
+    float dj = MixIntToFloat(keVolumeControl_DJ, mAudioMixes[Parm].djLevel);
+    float pa = MixIntToFloat(keVolumeControl_PA, mAudioMixes[Parm].paLevel);
+    float character = MixIntToFloat(keVolumeControl_Character, mAudioMixes[Parm].characterLevel);
+    float board = MixIntToFloat(keVolumeControl_Board, mAudioMixes[Parm].boardLevel);
+    float collision = MixIntToFloat(keVolumeControl_Collision, mAudioMixes[Parm].collisionLevel);
+    float ambient = MixIntToFloat(keVolumeControl_Ambient, mAudioMixes[Parm].ambientLevel);
+    float arcadeSFX = MixIntToFloat(keVolumeControl_ArcadeSFX, mAudioMixes[Parm].arcadeSFXLevel);
+    float arcadeSpeech = MixIntToFloat(keVolumeControl_ArcadeSpeech, mAudioMixes[Parm].arcadeSpeechLevel);
+    float time = mAudioMixes[Parm].time;
+    if (time == 0.0f) {
+        mMixLevel[keVolumeControl_Music] = music;
+        mMixLevel[keVolumeControl_DJ] = dj;
+        mMixLevel[keVolumeControl_PA] = pa;
+        mMixLevel[keVolumeControl_Character] = character;
+        mMixLevel[keVolumeControl_Board] = board;
+        mMixLevel[keVolumeControl_Collision] = collision;
+        mMixLevel[keVolumeControl_Ambient] = ambient;
+        mMixLevel[keVolumeControl_ArcadeSFX] = arcadeSFX;
+        mMixLevel[keVolumeControl_ArcadeSpeech] = arcadeSpeech;
+        for (int i = 0; i < keVolumeControl_Num; i++) {
+            mSoundVolume[i].appliedVolume = mSoundVolume[i].duckedVolume * mMixLevel[i];
+        }
+        float applied = mSoundVolume[keVolumeControl_Character].appliedVolume;
+        mCharacterAppliedVolume[0] = applied * gMobyScaling;
+        mCharacterAppliedVolume[1] = applied * gKaoriScaling;
+        mCharacterAppliedVolume[2] = applied * gAerielScaling;
+        mCharacterAppliedVolume[3] = applied * gMacScaling;
+        mCharacterAppliedVolume[4] = applied * gZoeScaling;
+        mCharacterAppliedVolume[5] = applied * gGrommetScaling;
+        mCharacterAppliedVolume[6] = applied * gEliseScaling;
+        mCharacterAppliedVolume[7] = applied * gRocoScaling;
+        mCharacterAppliedVolume[8] = applied * gPsymonScaling;
+        mCharacterAppliedVolume[9] = applied * gDeiterScaling;
+    } else {
+        // A level of -1 means "leave this control alone": it is stepped without a final value.
+        ChangeMixFinalAndStepValues(keVolumeControl_Music, music, time, mAudioMixes[Parm].musicLevel != -1);
+        ChangeMixFinalAndStepValues(keVolumeControl_DJ, dj, time, mAudioMixes[Parm].djLevel != -1);
+        ChangeMixFinalAndStepValues(keVolumeControl_PA, pa, time, mAudioMixes[Parm].paLevel != -1);
+        ChangeMixFinalAndStepValues(keVolumeControl_Character, character, time, mAudioMixes[Parm].characterLevel != -1);
+        ChangeMixFinalAndStepValues(keVolumeControl_Board, board, time, mAudioMixes[Parm].boardLevel != -1);
+        ChangeMixFinalAndStepValues(keVolumeControl_Collision, collision, time, mAudioMixes[Parm].collisionLevel != -1);
+        ChangeMixFinalAndStepValues(keVolumeControl_Ambient, ambient, time, mAudioMixes[Parm].ambientLevel != -1);
+        ChangeMixFinalAndStepValues(keVolumeControl_ArcadeSFX, arcadeSFX, time, mAudioMixes[Parm].arcadeSFXLevel != -1);
+        ChangeMixFinalAndStepValues(keVolumeControl_ArcadeSpeech, arcadeSpeech, time,
+                                    mAudioMixes[Parm].arcadeSpeechLevel != -1);
+        mMixing = true;
+    }
+}
+
+void cSSXAudio::UpdateMix()
+{
+    if (mMixing) {
+        mMixing = false;
+        for (int i = 0; i < keVolumeControl_Num; i++) {
+            if (mMixStep[i] != 0.0f) {
+                mMixLevel[i] += mMixStep[i];
+                if (mMixStep[i] < 0.0f) {
+                    if (mMixLevel[i] <= mMixFinalValue[i]) {
+                        mMixLevel[i] = mMixFinalValue[i];
+                        mMixStep[i] = 0.0f;
+                    } else {
+                        mMixing = true;
+                    }
+                } else {
+                    if (mMixFinalValue[i] <= mMixLevel[i]) {
+                        mMixLevel[i] = mMixFinalValue[i];
+                        mMixStep[i] = 0.0f;
+                    } else {
+                        mMixing = true;
+                    }
+                }
+                mSoundVolume[i].appliedVolume = mSoundVolume[i].duckedVolume * mMixLevel[i];
+            }
+        }
+        mCharacterAppliedVolume[0] = mSoundVolume[keVolumeControl_Character].appliedVolume * gMobyScaling;
+        mCharacterAppliedVolume[1] = mSoundVolume[keVolumeControl_Character].appliedVolume * gKaoriScaling;
+        mCharacterAppliedVolume[2] = mSoundVolume[keVolumeControl_Character].appliedVolume * gAerielScaling;
+        mCharacterAppliedVolume[3] = mSoundVolume[keVolumeControl_Character].appliedVolume * gMacScaling;
+        mCharacterAppliedVolume[4] = mSoundVolume[keVolumeControl_Character].appliedVolume * gZoeScaling;
+        mCharacterAppliedVolume[5] = mSoundVolume[keVolumeControl_Character].appliedVolume * gGrommetScaling;
+        mCharacterAppliedVolume[6] = mSoundVolume[keVolumeControl_Character].appliedVolume * gEliseScaling;
+        mCharacterAppliedVolume[7] = mSoundVolume[keVolumeControl_Character].appliedVolume * gRocoScaling;
+        mCharacterAppliedVolume[8] = mSoundVolume[keVolumeControl_Character].appliedVolume * gPsymonScaling;
+        mCharacterAppliedVolume[9] = mSoundVolume[keVolumeControl_Character].appliedVolume * gDeiterScaling;
+    }
+}
+
+// ONLINE: UpdateAudioWorldPainter's, whose queries the ride makes (outside.cpp).
+void cSSXAudio::ReactToWPMixEvent(int preset)
+{
+    MixVolume(preset);
 }
 
 } // namespace ssx::online::ssx3::game

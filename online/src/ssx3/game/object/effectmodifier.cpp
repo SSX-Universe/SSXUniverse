@@ -102,7 +102,7 @@ void cParticleModifier::update()
 void cParticleModifier::render()
 {
     if (!Complete) {
-        // ONLINE: drawn with the course (TODO)
+        Emitter.render();
     }
 }
 
@@ -174,7 +174,7 @@ void cDynamicParticleModifier::fadeEffect()
 void cDynamicParticleModifier::render()
 {
     if (!Complete) {
-        // ONLINE: drawn with the course (TODO)
+        Emitter.render(7); // GM_DRAWLAYER_TRACK_MODELS
     }
 }
 

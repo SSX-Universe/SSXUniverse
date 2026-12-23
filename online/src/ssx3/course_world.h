@@ -71,6 +71,10 @@ public:
   // the stage's.
   void UpdateThingsBefore();
   void UpdateThingsAfter(bool scripts);
+  // A race's starting gate, as cGFGateState (main/gamestate.cpp) works it: the lights as the countdown begins, and the gate
+  // as it ends, each a function in the scripts of the course's section that has one. Before UpdateThingsBefore.
+  enum class Gate : unsigned char { Closed, Lights, Open };
+  void Work(Gate gate);
   // The things set back to how they start, and their scripts started (cGame::gainFocus and resetWorld).
   void Begin();
   // Draws what `view` sees of the course (metres), in a picture `aspect` wide (width / height), with the game's own drawing
@@ -112,6 +116,8 @@ private:
   game::t4Vector focusAt_{};
   float focusFar_ = 0.0f;
   bool focusReady_ = true;
+  int location_ = -1;            // eBELocationID it was opened for
+  Gate gate_ = Gate::Closed;     // how far the gate is (Work)
   int framesSeen_ = 0;  // the graphics manager's frame count at the last Update
   struct Been {
     int location;  // eBELocationID

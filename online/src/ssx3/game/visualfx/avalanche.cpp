@@ -1119,31 +1119,4 @@ tAvalanchePositionalData cAvalanche::getAvalancheDataByPosition(t3Vector pos)
     return data;
 }
 
-// render/particle.cpp's, which the game keeps beside it.
-static const int gBlendTable[4] = { 7, 5, 9, 0 };
-
-// render/particle.cpp: draws the emitter's particles with its texture and blend mode, on that layer. ONLINE: its draw state
-// as cBaseClass_DynamicEmitter::setupEmitter makes it, which the game keeps with it.
-void cDynamicColourEmitter::render(int layer)
-{
-    if (m_enabled && m_enabledCount) {
-        cGraphicsMan* graphics = GrMan;
-        int textureId = graphics->getEffectTexMap(TextureId + static_cast<int>(mCurrentFlipTexture));
-        if (textureId >= 0) {
-            sDrawState mDrawState = sDrawState::s_defaultDrawState;
-            mDrawState.depthMaskMode(1);
-            mDrawState.alphaTestMode(0);
-            mDrawState.alphaSortMode(2);
-            mDrawState.alphaSortRef(0);
-            mDrawState.Unknown0[1] = (mDrawState.Unknown0[1] & ~0x7C) | ((gBlendTable[BlendMode] << 2) & 0x7C);
-            mDrawState.Unknown8 = (mDrawState.Unknown8 & ~0x3E0) | ((layer << 5) & 0x3E0);
-            mDrawState.m_textureState.m_texid[0] = textureId;
-            graphics->PushDrawState();
-            graphics->SetDrawState(mDrawState);
-            graphics->RenderDynamicParticleEmitter(this);
-            graphics->PopDrawState();
-        }
-    }
-}
-
 } // namespace ssx::online::ssx3::game

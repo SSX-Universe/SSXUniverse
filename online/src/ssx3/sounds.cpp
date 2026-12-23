@@ -85,7 +85,11 @@ Patches ReadBank(std::span<const u8> bytes) {
   Patches sounds(count);
   for (u32 i = 0; i < count; ++i) {
     games::common::EaPatch patch;
-    if (!games::common::ReadEaBankPatch(bytes, i, patch)) continue;
+    std::string error;
+    if (!games::common::ReadEaBankPatch(bytes, i, patch, &error)) {
+      if (error != "no such sound") log::Debug("SSX 3: sound {} of a bank of {} can't be read: {}", i, count, error);
+      continue;
+    }
     for (const games::common::EaLayer& l : patch.layers) {
       sounds[i].keys.push_back({l.keyMin, l.keyMax, l.velocityMin, l.velocityMax, l.bendCents, l.releaseSeconds});
     }
@@ -165,7 +169,10 @@ public:
   // SNDBANKI_playpatch: the layers that take the key and velocity, at the key's pitch and as loud as the velocity.
   int SNDBANK_play(int bank, int patch, const game::SNDPLAYOPTS* opts) override {
     const auto from = banks.find(bank);
-    if (from == banks.end() || patch < 0 || static_cast<size_t>(patch) >= from->second.size() || !from->second[static_cast<size_t>(patch)].patch) return -1;
+    if (from == banks.end() || patch < 0 || static_cast<size_t>(patch) >= from->second.size() || !from->second[static_cast<size_t>(patch)].patch) {
+      if (missing_.insert({bank, patch}).second) log::Debug("SSX 3: sound {} of bank {} isn't there ({})", patch, bank, from == banks.end() ? "nor is the bank" : std::format("of {}", from->second.size()));
+      return -1;
+    }
     const BankSound& sound = from->second[static_cast<size_t>(patch)];
     const int key = std::clamp<int>(opts->keynum, 0, 127), velocity = std::clamp<int>(opts->velocity, 0, 127);
     std::shared_ptr<const audio::Patch> played = sound.patch;
@@ -464,6 +471,7 @@ private:
 
   Stage* stage_ = nullptr;
   std::set<std::string> unreadable_;  // banks, said once
+  std::set<std::pair<int, int>> missing_;  // sounds asked for that no bank has, said once
   std::vector<Archive> archives_;
   std::map<std::string, SpeechFile> speech_;  // FILE_loadz's
   std::map<std::string, Saying> sayings_;
@@ -599,6 +607,7 @@ public:
     audio_->SPEECH_Init();
     audio_->SPEECH_CreateChannel(0, 0, "CHAR", audio_->GetCurrAppliedVolumePtr(game::keVolumeControl_Character, 0), 1, -1);
     char config[] = "data\\config\\crowd.inf";
+    audio_->LoadMixes();
     audio_->CROWD_Init(config, "WORLD", 1, kCrowdBank);  // InGameLoad's: one crowd for the one view
     if (!triggers_.empty()) world_->Triggers.LoadTriggerInfo(reinterpret_cast<char*>(triggers_.data()));
     world_->WorldSound.Areas = areas_;
@@ -617,6 +626,7 @@ public:
       audio_->MUSIC_AddActiveSong(audio_->mNumSongs - 1);
     }
     began_ = done_ = false;
+    painted_.reset();
     clock_ = 0.0;
     ticks_ = 0.0f;
     if (audio_->mNumSongs > 0) {
@@ -669,7 +679,14 @@ public:
     }
     // A hundred times a second, whatever the race's steps are.
     for (ticks_ += now.step * 100.0f; ticks_ >= 1.0f; ticks_ -= 1.0f) audio_->MONITOR_Update(), game::SNDI_midiserver();
+    // cSSXAudio::UpdateAudioWorldPainter, each step of the ride; not before the gate opens or after the finish, when the song
+    // follows the race.
+    if (painted_ && now.phase == online::RidePhase::Riding && now.clock >= 0.0) {
+      audio_->ReactToWPMusicEvent(&world_->Rider, painted_->type, painted_->value);
+      audio_->ReactToWPMixEvent(painted_->mix);
+    }
     audio_->Update(now.step);
+    game::sSoundNotes.CrowdLevel = audio_->GetInstanceIntensity(0);
     library_.Flush();
     began_ = true;
   }
@@ -809,6 +826,20 @@ private:
   }
   static game::t4Vector At(const RideNoise::Call& c) { return game::t4Vector(c.at.x, c.at.y, c.at.z, 1.0f); }
 
+  // Whether the bank `id` would take the place of one that belongs to the section ridden on. The game has room for one
+  // section's banks at a time and here several sections are there at once, so what comes last isn't what is heard: the
+  // section under the rider is.
+  bool HearsSection(int section, u32 id) const {
+    const game::tResourceID come(id);
+    if (section < 0 || static_cast<int>(come.m_Section) == section) return false;
+    for (const u32 bank : attached_) {
+      const game::tResourceID there(bank);
+      const auto bytes = library_.courseBanks.find(bank);
+      if (static_cast<int>(there.m_Section) == section && there.m_Index == come.m_Index && bytes != library_.courseBanks.end() && !bytes->second.empty()) return true;
+    }
+    return false;
+  }
+
   // What the ride told the game's sound system, with what the rider was on just then.
   void Tell(const RideNoise::Call& c, game::cSoundRider& rider) {
     game::cSSXAudio& a = *audio_;
@@ -858,6 +889,11 @@ private:
       case game::kSC_LandedUberTrick: a.LandedUberTrick(r, c.b, static_cast<int>(c.a)); break;
       case game::kSC_SetRailSurface: a.SetRailSurface(c.b); break;
       case game::kSC_Avalanche: a.Avalanche(c.b != 0); break;
+      case game::kSC_PlayThunder: a.PlayThunder(0.0f); break;
+      case game::kSC_Painted:
+        log::Debug("SSX 3: the course asks for mix {}, music {} of kind {}", static_cast<int>(c.id), c.b, static_cast<int>(c.a));
+        painted_ = {static_cast<int>(c.a), c.b, static_cast<int>(c.id)};
+        break;
       case game::kSC_PlayBoostSpeech: a.PlayBoostSpeech(r, c.b); break;
       case game::kSC_PlayFinishSpeech: a.PlayFinishSpeech(r, c.b); break;
       case game::kSC_PlayCheckpointSpeech: a.PlayCheckpointSpeech(r, c.b); break;
@@ -875,10 +911,18 @@ private:
       case game::kSC_AttachSound: a.AttachSound(c.id, At(c), c.b, 0); break;
       case game::kSC_MoveAttached: a.MoveAttachedSound(c.id, At(c), c.b); break;
       case game::kSC_DetachSound: a.DetachSound(c.id, c.b, 0); break;
-      case game::kSC_CollisionSound: a.CollisionSound(r, c.id, c.b); break;
-      case game::kSC_AttachAudioBank: a.AttachAudioBank(c.id), attached_.insert(c.id); break;
+      case game::kSC_CollisionSound: a.CollisionSound(RiderAt(c.with) ? RiderAt(c.with) : r, c.id, c.b); break;
+      case game::kSC_AttachAudioBank:
+        attached_.insert(c.id);
+        if (!HearsSection(r->PatchSection, c.id)) a.AttachAudioBank(c.id);
+        break;
       case game::kSC_UnAttachAudioBank: a.UnAttachAudioBank(c.id), attached_.erase(c.id); break;
-      case game::kSC_Section: rider.PatchSection = static_cast<int>(c.id), rider.SectionID = c.b; break;
+      case game::kSC_Section:
+        rider.PatchSection = static_cast<int>(c.id), rider.SectionID = c.b;
+        for (const u32 bank : attached_) {
+          if (static_cast<int>(game::tResourceID(bank).m_Section) == rider.PatchSection) a.AttachAudioBank(bank);
+        }
+        break;
     }
     r->Motion = motion;
     r->SurfaceType = surface;
@@ -900,6 +944,10 @@ private:
   std::vector<std::vector<u8>> areaFiles_;          // the course's, checked, which the areas point into
   std::vector<game::tInstanceAudio> areas_;
   int identity_ = 10, group_ = 0, location_ = -1;
+  struct Painted {
+    int type, value, mix;
+  };
+  std::optional<Painted> painted_;  // what the course asks for where this player is
   bool began_ = false, done_ = false;
   double clock_ = 0.0;
   float ticks_ = 0.0f;

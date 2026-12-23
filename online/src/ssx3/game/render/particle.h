@@ -179,7 +179,7 @@ public:
     {
         updateBASE(position, velocity, enabled, time);
     }
-    // ONLINE: drawn by drawParticles (visualfx/fxworld.h).
+    void render(int layer); // ONLINE: the course's; riders' are drawn by drawParticles (visualfx/fxworld.h)
 };
 
 // A dynamic emitter whose particles each have a colour.
@@ -205,7 +205,7 @@ public:
     virtual void purge(bool full);
     virtual void reset();
     virtual void Allocate();
-    void render(int layer); // ONLINE: in visualfx/avalanche.cpp, which has the game's graphics
+    void render(int layer);
 
     // colour defaults to m_currColour; a colour passed in replaces it.
     void update(const t4Vector* position, const t4Vector* velocity, const t4Vector* colour, bool enabled,

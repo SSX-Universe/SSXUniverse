@@ -21,6 +21,17 @@ void cRigidBody::setW(const t4Vector& w)
 {
     W = w;
     t3Matrix moi = InvMOI;
+    // PORT: some models have no spin about one axis (0 there), so this has no inverse. The EE's floats have no infinity
+    // or NaN and got by; here the roller flew off to nowhere and the collision grid never found a cell for it.
+    const float mean = (moi[0][0] + moi[1][1] + moi[2][2]) / 3.0f;
+    t3Matrix unit = moi;
+    unit *= 1.0f / mean; // near 1, where the products below keep their precision
+    const float det = unit[0][0] * (unit[1][1] * unit[2][2] - unit[1][2] * unit[2][1]) -
+                      unit[0][1] * (unit[1][0] * unit[2][2] - unit[1][2] * unit[2][0]) +
+                      unit[0][2] * (unit[1][0] * unit[2][1] - unit[1][1] * unit[2][0]);
+    if (!(det > 0.0001f)) {
+        for (int i = 0; i < 3; i++) moi.Matrix.M[i][i] += mean * 0.01f;
+    }
     moi.invert();
     L = moi * W;
 }

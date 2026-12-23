@@ -31,6 +31,7 @@
 #include "visualfx/aivisualeffectsman.h"
 #include "eamath.h"
 #include "world/worldinterface.h"
+#include "visualfx/worldlightman.h"
 
 namespace ssx::online::ssx3::game {
 
@@ -176,8 +177,13 @@ void cSectionMan::changeMode()
     cWScriptMan::TheWScriptMan->runGlobalScripts();
 }
 
-// TODO(drawing): world/worldinterface.cpp has the course's lights forget what they lit; they come with the drawing.
-void cWorldInterface::flushWorldLightCache() {}
+// world/worldinterface.cpp: the course's lights forget what they lit when things go. The riders keep no lights here.
+void cWorldInterface::flushWorldLightCache()
+{
+    if (SSXApp && SSXApp->getGame()->WorldLightMan) {
+        SSXApp->getGame()->WorldLightMan->flushOverlapCache();
+    }
+}
 
 // render/graphicsman.cpp waits for the PS2's render thread here; the port's drawing hands each frame on as it is made.
 void cGraphicsMan::FlushRenderer() {}
@@ -222,9 +228,5 @@ tARGB kLens8Colour = cfm_sav::Render_Halo_SUN_LENS8_kLens8Colour;
 
 // TODO(drawing): the riders' matrices, board trails and falling snow are SSX Online's own for now.
 void cPS2GraphicsMan::InitCharMatrices(float) {}
-
-
-// TODO(drawing): the courses' particles (render/particle.cpp) are drawn once the game's drawing is copied.
-void cStaticEmitter::render(const tBoundBox&, const t4Vector&) {}
 
 } // namespace ssx::online::ssx3::game

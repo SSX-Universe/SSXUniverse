@@ -23,7 +23,7 @@ bool GamePicture::Draw(rhi::CommandList& cl, const online::CameraView& view, flo
   // The game's own sun flares, light halos, fog volumes, falling snow and crowds' flashes (visualfx/sunfx, lensfx, fog,
   // snowfall, main/crowdman2d) are in its picture.
   shot_ = {player_.PictureTexture(), player_.DepthTexture(), depthNear, depthFar,
-           {.sun = true, .halos = true, .fog = true, .snowfall = true, .flashes = true}};
+           {.sun = true, .halos = true, .fog = true, .snowfall = true, .flashes = true, .emitters = true}};
   return player_.HasPicture();
 }
 

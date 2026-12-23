@@ -546,6 +546,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
     const auto looked = std::find_if(riders_.begin(), riders_.end(), [](const Riding& r) { return r.setup.by == online::MovedBy::Player; });
     if (!riders_.empty()) s.world->StreamIn(Four((looked != riders_.end() ? *looked : riders_[0]).setup.start * 100.0f, 1.0f));
     s.world->Begin();
+    waited_ = false;
   }
   for (size_t i = 0; i < riders_.size(); ++i) {
     if (riders_[i].setup.by == online::MovedBy::Elsewhere) Place(i, nullptr);
@@ -820,6 +821,10 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     else if (!riders_.empty()) s.world->Focus(riders_[0].rider->Orientation.P, kFar);
     if (watched_ && *watched_ < riders_.size()) s.world->Follow(riders_[*watched_].rider->Orientation.P);
     s.world->Update();
+    // The countdown is three seconds; who is set down on the course has no gate.
+    if (waits && !riders_.empty()) waited_ = true;
+    if (waits && waited_ && s.ai.CountdownTicksLeft <= 180) s.world->Work(CourseWorld::Gate::Lights);
+    if (!waits && waited_) s.world->Work(CourseWorld::Gate::Open);
     s.world->UpdateThingsBefore();
   }
   for (size_t i = 0; i < riders_.size(); ++i) {
@@ -954,7 +959,12 @@ void Stage::MeetThings(game::cPlayer& r) {
   game::tIntersectInfo info;
   game::cWorldRider test(r.SphereTree, true);
   if (r.getControlState() == game::CS_Reset || !(r.objectIntersect(test, info) >= 0.0f) || !info.Inst || !info.Inst->m_pModel) return;
-  if ((info.Inst->m_pCollideRecord->meshCollide(info.Mesh).Flags & kTells) == 0 || (info.Inst->m_iFlags & kNoScript) != 0) return;
+  if ((info.Inst->m_iFlags & kNoScript) != 0) return;
+  // How it sounds is heard by this machine's player, as what somebody else does (With).
+  if (const unsigned int id = game::onlineInstanceId(info.Inst); id != 0xFFFFFFFF) {
+    app_->Heard[0].push_back({.What = game::kSC_CollisionSound, .B = info.Mesh, .Id = id, .With = r.AIIndex});
+  }
+  if ((info.Inst->m_pCollideRecord->meshCollide(info.Mesh).Flags & kTells) == 0) return;
   game::tCollideInfo collide;
   collide.Pos = info.Ipos;
   collide.Direct = ~r.Velocity > 0.001f ? !r.Velocity : r.getFront();

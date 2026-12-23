@@ -114,6 +114,9 @@ have:
 // Starts the event's music with this event.
 void cSSXAudio::StartEventMusic(int unknown1)
 {
+    mMusicZoneOwner = -1;
+    mMusicZone = 0;
+    mLastExitedMusicZone = 0;
     GetMusicSys()->MUSIC_Play(0, GetCurrAppliedVolumePtr(keVolumeControl_Music, 0));
     Unknown62A4 = CurrentSong;
     GetMusicSys()->MUSIC_SetLoopEnabled(1);
@@ -209,6 +212,103 @@ int cSSXAudio::MUSIC_EventIfChanged(int value)
         GetMusicSys()->mSongPlaying = 0;
     }
     return result;
+}
+
+// ---- The music zones that the course's world painter has
+
+// The first rider in the zone owns it. ONLINE: there are no big challenges, and only this machine's player is heard.
+void cSSXAudio::EnterMusicZone(int code, cSoundRider* rider)
+{
+    if (mMusicZone != code) {
+        bool owner = false;
+        if (mMusicZoneOwner == -1) {
+            if (rider == GetFocusRider(-1)) {
+                owner = true;
+                mMusicZoneOwner = 0;
+            }
+        } else {
+            owner = rider == GetFocusRider(-1);
+        }
+        if (owner) {
+            if (mMusicZone) {
+                GetMusicSys()->MUSIC_EventIfChanged(mMusicZone + 1);
+            }
+            mMusicZone = code;
+            mLastExitedMusicZone = 0;
+            GetMusicSys()->MUSIC_EventIfChanged(code);
+        }
+    }
+}
+
+void cSSXAudio::ExitMusicZone(int code, cSoundRider* rider)
+{
+    if (mLastExitedMusicZone != code) {
+        if (mMusicZoneOwner != -1 && rider == GetFocusRider(-1)) {
+            if (mMusicZone == code) {
+                mLastExitedMusicZone = code;
+            } else {
+                ReleaseMusicZone(rider);
+            }
+        }
+    }
+}
+
+bool cSSXAudio::ReleaseMusicZone(cSoundRider* rider)
+{
+    bool released = false;
+    if (rider == 0) {
+        mMusicZoneOwner = -1;
+        released = true;
+    } else if (mMusicZoneOwner != -1 && rider == GetFocusRider(-1)) {
+        mMusicZoneOwner = -1;
+        released = true;
+    }
+    if (released && mMusicZone) {
+        GetMusicSys()->MUSIC_EventIfChanged(mMusicZone + 1);
+        mMusicZone = 0;
+        mLastExitedMusicZone = 0;
+    }
+    return released;
+}
+
+// ONLINE: without what is for the mountain's radio (11 and 13 to 18), which does nothing in an event.
+void cSSXAudio::ReactToWPMusicEvent(cSoundRider* rider, int type, int value)
+{
+    int update = 1;
+    switch (type) {
+    case -1:
+        if (mLastWPMusicType == 1 || mLastWPMusicType == 2) {
+            update = ReleaseMusicZone(rider);
+        }
+        break;
+    case 0:
+        if (value == 0) {
+            if (!mSongPlaying) {
+                StartEventMusic(0);
+            } else {
+                GetMusicSys()->MUSIC_EventIfChanged(value);
+            }
+        } else if (value == 11 || (value >= 13 && value <= 18)) {
+            break;
+        } else if (value == 42) {
+            if (mLastWPMusicType != type || mLastWPMusicValue != value) {
+                GetMusicSys()->MUSIC_Event(42);
+            }
+        } else {
+            GetMusicSys()->MUSIC_EventIfChanged(value);
+        }
+        break;
+    case 1:
+        EnterMusicZone(value, rider);
+        break;
+    case 2:
+        ExitMusicZone(value, rider);
+        break;
+    }
+    if (update) {
+        mLastWPMusicType = type;
+        mLastWPMusicValue = value;
+    }
 }
 
 } // namespace ssx::online::ssx3::game

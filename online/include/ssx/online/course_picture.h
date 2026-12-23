@@ -14,6 +14,7 @@ struct CourseAirDrawn {
   bool fog = false;       // the clouds of fog (Course::puffs)
   bool snowfall = false;  // the snow falling around the eye (Course::snowfall)
   bool flashes = false;   // the crowds' cameras (Course::flashes)
+  bool emitters = false;  // steam, smoke and the like (Course::emitters)
 };
 
 struct CourseShot {

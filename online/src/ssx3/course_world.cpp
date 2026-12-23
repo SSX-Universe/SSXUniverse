@@ -7,6 +7,7 @@
 
 #include "core/arena.h"
 #include "ai/focusbox.h"
+#include "bx/hashname.h"
 #include "intersect/bxnash.h"
 #include "main/occlude.h"
 #include "main/sectionman.h"
@@ -26,8 +27,10 @@
 #include "render/irradiance.h"
 #include "visualfx/visualeffectsman.h"
 #include "render/ps2graphicsman.h"
+#include "render/screentint.h"
 #include "world/chunkresolve.h"
 #include "world/world.h"
+#include "worldpainter/worldpainterquery.h"
 #include "world/worldcache.h"
 #include "world/wscriptcache.h"
 #include "wscript/wscriptman.h"
@@ -134,17 +137,22 @@ void cSoundNotes::UpdateAttachedSounds() {
   }
 }
 
-// cPS2VisualEffectsMan's part that SSX Online has: the settings its base's constructor gives the graphics manager. The
-// effects themselves (render/plants, shadow, snowsurface and the rest) aren't copied yet: TODO(weather).
+// cPS2VisualEffectsMan's part that SSX Online has: the settings its base's constructor gives the graphics manager, and the
+// lightning with its thunder, which each player has their own of, as the snow that falls. The
+// others only hold settings, but for the plants, which sway in cut scenes alone.
 class OnlineEffects : public cVisualEffectsMan {
 public:
+  OnlineEffects() { m_ScreenTint = new cScreenTint; }
+  ~OnlineEffects() override { delete m_ScreenTint; }
   // cPS2VisualEffectsMan::update's end, for the one view: the course's render states where the camera is (fog, tint,
   // glow, draw distance) go to the graphics manager, which the frame's full-screen passes read.
   void update() override {
+    m_ScreenTint->update();
+    if (cScreenTint::PlayThunder()) noteWorld(kSC_PlayThunder, 0, 0, nullptr);
     commonUpdate(eRSCamera0);
     cGraphicsMan::getGraphicsMan()->UpdateFullScreenEffects(0);
   }
-  void render() override {}
+  void render() override { m_ScreenTint->render(); }
 };
 
 }  // namespace ssx::online::ssx3::game
@@ -235,6 +243,7 @@ std::unique_ptr<CourseWorld> CourseWorld::Open(const std::string& bigPath, int l
   game::cWorldCache& cache = *w->world_->m_pWorldCache;
   cache.m_StreamMan.limitBandWidth(false);
   const auto where = static_cast<game::eBELocationID>(location);
+  w->location_ = location;
   w->sections_->activate(where, game::kSMMode_None);
   w->sections_->tiggerskyswap();
   // The game waits for it; so that a damaged file can't keep it waiting forever, here only as long as it takes to read
@@ -260,6 +269,7 @@ void CourseWorld::Use() const {
   game::cGraphicsMan::TheGraphicsMan = graphics_.get();
   game::GrMan = graphics_.get();
   game::cBezierMan::TheBezierMan = bezier_.get();
+  game::gVisualEffectsMan = effects_.get();
   game::TheCrowdMan2d = crowd2d_.get();
   game::TheCrowdMan3d = crowd3d_.get();
   if (crowd2d_) game::gCrowdMaterial.m_sTexture = static_cast<short>(crowd2d_->mAnim->m_iCurrentFrameTexID);  // this world's pictures
@@ -268,6 +278,10 @@ void CourseWorld::Use() const {
     game::cRenderStateMan::purge();
     game::cWorldPainterMan::m_iCurrSection = 0;  // the section asked about is one of this world's
     game::cRenderStateMan::init();
+    delete game::sSoundNotes.MusicQuery;
+    delete game::sSoundNotes.MixQuery;
+    game::sSoundNotes.MusicQuery = world_->m_pWorldPainterMan->getQuery(game::kWPR_MusicTrigger);  // cSSXAudio::InGameInit's
+    game::sSoundNotes.MixQuery = world_->m_pWorldPainterMan->getQuery(game::kWPR_Mix);
     gStatesOf = this;
   }
 }
@@ -294,6 +308,9 @@ CourseWorld::~CourseWorld() {
   scripts_.reset();
   if (gStatesOf == this) {
     game::cRenderStateMan::purge();
+    delete game::sSoundNotes.MusicQuery;
+    delete game::sSoundNotes.MixQuery;
+    game::sSoundNotes.MusicQuery = game::sSoundNotes.MixQuery = nullptr;
     gStatesOf = nullptr;
   }
   if (game_->WorldLightMan == lights_.get()) game_->WorldLightMan = nullptr;
@@ -313,6 +330,7 @@ CourseWorld::~CourseWorld() {
     gFog.reset();
   }
   effects_.reset();
+  game::gVisualEffectsMan = nullptr;
   bezier_.reset();
   game::cBezierMan::TheBezierMan = nullptr;
   game::cGraphicsMan::TheGraphicsMan = nullptr;
@@ -487,6 +505,19 @@ void CourseWorld::Stream() {
   world_->update();
 }
 
+void CourseWorld::Work(Gate gate) {
+  if (!sections_ || location_ < 0 || gate <= gate_) return;
+  gate_ = gate;
+  const int section = sections_->getWorldSectionIDFromBELocationID(static_cast<game::eBELocationID>(location_));
+  if (section < 0 || static_cast<unsigned int>(section) >= world_->getNumSections()) return;
+  // cGFGateState::runScript.
+  const char* const name = gate == Gate::Open ? "StartgateOpen" : "StartlightBegin";
+  const bool there = scripts_->isFunc(static_cast<unsigned int>(section), game::GetHashValue32(name));
+  log::Debug("SSX 3: the starting gate: {}{}", name, there ? "" : ", which this course hasn't");
+  if (there) scripts_->runFunc(static_cast<unsigned int>(section), game::GetHashValue32(name));
+  game::SSXApp->Buckets->mergeBucket(1);
+}
+
 // cGame::updateAI's, around AI->update().
 void CourseWorld::UpdateThingsBefore() {
   game::cBucketMan& buckets = *game::SSXApp->Buckets;
@@ -510,6 +541,8 @@ void CourseWorld::UpdateThingsAfter(bool scripts) {
 
 // cGame::gainFocus (World->init) and resetWorld.
 void CourseWorld::Begin() {
+  gate_ = Gate::Closed;
+  game::sSoundNotes.PaintedMix = game::sSoundNotes.PaintedType = game::sSoundNotes.PaintedValue = -2;  // said again
   scripts_->initMissions();
   game::cBucketMan& buckets = *game::SSXApp->Buckets;
   buckets.mergeBucket(1);
@@ -519,6 +552,7 @@ void CourseWorld::Begin() {
   world_->resetMap();
   if (crowd2d_) crowd2d_->clear();
   if (crowd3d_) crowd3d_->reset();
+  particles_->reset();
   scripts_->runGlobalScripts();
   scripts_->setupMissions();
 }

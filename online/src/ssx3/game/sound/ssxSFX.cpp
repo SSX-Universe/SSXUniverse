@@ -1730,6 +1730,16 @@ void cSSXAudio::HandPlantSound(cSoundRider* rider)
 
 // Counts the avalanches in progress. The first starts the avalanche loop at the avalanche's average position
 // near the focus rider; when the last ends, the loop fades out over 2 seconds and the hit sounds are forgotten.
+void cSSXAudio::PlayThunder(float)
+{
+    if (mThunderHandle >= 0 && !SoundWorld->Library->SNDover(mThunderHandle)) {
+        GetStreamSys()->BANKMONITOR_StopHandle(mThunderHandle, 0.0f, MONITOR_BANK);
+    }
+    SFX_Begin(8, 16);
+    GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX, 0));
+    mThunderHandle = SFX_End();
+}
+
 void cSSXAudio::Avalanche(bool start)
 {
     if (start) {
