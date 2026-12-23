@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -666,7 +667,8 @@ std::vector<u8> TestWorld(const std::vector<std::pair<std::string, std::vector<T
 
 // A folder of unpacked files with that world in it, gone again afterwards.
 struct TestInstall {
-  std::filesystem::path dir = std::filesystem::temp_directory_path() / "ssx_online_test";
+  // Its own each time: the tests of two builds may run at once.
+  std::filesystem::path dir = std::filesystem::temp_directory_path() / ("ssx_online_test_" + std::to_string(std::random_device{}()));
   explicit TestInstall(const std::vector<u8>& world) { Write("DATA/WORLDS/BAM.BIG", world); }
   void Write(const char* path, const std::vector<u8>& bytes) const {
     std::filesystem::create_directories((dir / path).parent_path());
