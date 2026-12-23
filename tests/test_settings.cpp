@@ -98,6 +98,7 @@ SSX_TEST(OnlineLookRoundTripsAndIsSnapped) {
   s.online.renderDistance = 4;
   s.online.fullRiderDetail = false;
   s.online.namesShowThrough = false;
+  s.online.metricSpeed = true;
   CHECK(ParseSettings(SerializeSettings(s)) == s);
   CHECK_EQ(ParseSettings("online.render_distance = 1000\n").online.renderDistance, 8);
   CHECK_EQ(ParseSettings("online.render_distance = -3\n").online.renderDistance, 1);

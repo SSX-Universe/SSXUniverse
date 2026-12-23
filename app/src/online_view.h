@@ -82,6 +82,7 @@ public:
     float renderDistance = 1.0f;  // times what the games have
     bool fullRiderDetail = true;
     bool namesShowThrough = true;
+    bool metricSpeed = false;
   };
   void SetLook(const Look& look);
   // Keeps what there is to hear, step by step, and writes it to a WAV file at the end (test runs).

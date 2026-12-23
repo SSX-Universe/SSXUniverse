@@ -388,7 +388,11 @@ void SettingsScreen::DrawOnline(Frame& f, OnlineSettings& online) {
     online.fullRiderDetail = detail == 1;
   }
   ui::ToggleRow(ui, c, theme_, OnlineRowId(OnlineRow::Names), row(OnlineRow::Names), "Show riders' names through things in front of them", online.namesShowThrough);
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(4), "These change only SSX Online's races, and take effect at once.");
+  int speed = online.metricSpeed ? 1 : 0;
+  if (ui::OptionRow(ui, c, theme_, OnlineRowId(OnlineRow::Speed), row(OnlineRow::Speed), "Speed units", speed, {"mph", "km/h"})) {
+    online.metricSpeed = speed == 1;
+  }
+  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5), "These change only SSX Online's races, and take effect at once.");
   const ui::WidgetId first = OnlineRowId(OnlineRow::RenderDistance);
   for (const GameEntry& g : games_) ui.LinkNav(GameTabId(g.id), ui::NavDirection::Down, first);
   ui.LinkNav(first, ui::NavDirection::Up, GameTabId(gameId_));

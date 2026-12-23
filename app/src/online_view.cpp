@@ -824,6 +824,7 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
   view.length = race_->Whole();
   view.distance = view.length - race_->Left();
   view.speed = online::Length(rider.velocity);
+  view.metric = look_.metricSpeed;
   view.flakes = renderer_.Snowfall().flakes;
   view.details = rider.details;
   if (!others_.empty()) {
@@ -898,9 +899,10 @@ void OnlineView::DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 s
     return;
   }
   text(theme.fontBold, 64, Vec2(right, 110.0f * s), 1.0f, TimeText(race_->Time()), white);
-  const float speed = online::Length(shown_.velocity) * 3.6f;
-  text(theme.fontBold, 84, Vec2(right - canvas.MeasureText(theme.fontSemiBold, 32 * s, "km/h") - 14.0f * s, 1000.0f * s), 1.0f, std::format("{:.0f}", speed), white);
-  text(theme.fontSemiBold, 32, Vec2(right, 1000.0f * s), 1.0f, "km/h", white);
+  const float speed = online::Length(shown_.velocity) * (look_.metricSpeed ? 3.6f : 2.236936f);
+  const std::string_view unit = look_.metricSpeed ? "km/h" : "mph";
+  text(theme.fontBold, 84, Vec2(right - canvas.MeasureText(theme.fontSemiBold, 32 * s, unit) - 14.0f * s, 1000.0f * s), 1.0f, std::format("{:.0f}", speed), white);
+  text(theme.fontSemiBold, 32, Vec2(right, 1000.0f * s), 1.0f, std::string(unit), white);
   const Rect track(right - 10.0f * s, 170.0f * s, 10.0f * s, 560.0f * s);
   canvas.FillRect(track, Color(0, 0, 0, 0.45f), 5.0f * s);
   canvas.FillRect(Rect(track.x, track.y, track.w, track.h * race_->Done()), gold, 5.0f * s);

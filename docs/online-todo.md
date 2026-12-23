@@ -99,7 +99,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Notes |
 | --- | --- |
 | Gravitude's map picture | It was drawn half see-through, and so was Kick Doubt's: their files keep the console's own alpha, where 128 is opaque. SSX 3's importer now makes the lobby's pictures opaque; an installed SSX 3 is rebuilt once at the next start. |
-| Settings of its own | Settings > Games has a tab for SSX Online: render distance (as far as the game sees, or 2, 4 or 8 times that), rider detail (the game's simpler models farther away, or always the finest) and whether names show through what is in front of them. They work during a race too, and change nothing about the ride. |
+| Settings of its own | Settings > Games has a tab for SSX Online: render distance (as far as the game sees, or 2, 4 or 8 times that), rider detail (the game's simpler models farther away, or always the finest), whether names show through what is in front of them, and speeds in mph or km/h (asked for by the owner). They work during a race too, and change nothing about the ride. |
 | Character and map pictures are cut off | They are shown whole in the lobby and where a character is chosen, with the name under them instead of over them. |
 | F1 opens the settings in the menus | F1 or a controller's Guide button opens the settings on every screen of the launcher, SSX Online's menus, lobbies and outfits included, and again goes back to where the player was. A party goes on meanwhile. |
 | Results by time or points | Found by the owner: peak races' results showed the score. The results now go by the event's kind, not the game's mode (a peak race is SSX 3's time challenge): a Race shows times, a Slopestyle points. Seen on Metro-City as both, and on Peak 1. |

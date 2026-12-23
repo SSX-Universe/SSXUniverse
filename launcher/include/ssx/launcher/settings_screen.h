@@ -86,7 +86,7 @@ public:
   // Focus id of a game's tab on the Games page.
   static ui::WidgetId GameTabId(std::string_view gameId) { return ui::HashId(std::string("game_tab:") + std::string(gameId)); }
   // SSX Online's rows on that page.
-  enum class OnlineRow { RenderDistance, RiderDetail, Names };
+  enum class OnlineRow { RenderDistance, RiderDetail, Names, Speed };
   static ui::WidgetId OnlineRowId(OnlineRow row) { return ui::HashId("online_setting", static_cast<int>(row)); }
   static ui::WidgetId UninstallId() { return ui::HashId("game_uninstall"); }
 

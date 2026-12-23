@@ -830,6 +830,9 @@ SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
   h.Press(false, true, false, false, false);
   h.Press(false, false, false, false, true);
   CHECK(!h.app->GetSettings().online.namesShowThrough);
+  h.Press(false, true, false, false, false);
+  h.Press(false, false, false, true, false);  // mph -> km/h
+  CHECK(h.app->GetSettings().online.metricSpeed);
   CHECK(h.app->GetSettings().gameOptions.empty());  // the games' own are left alone
 
   h.app->SettingsUi().SetPage(SettingsPage::Mods);  // which it has no tab on

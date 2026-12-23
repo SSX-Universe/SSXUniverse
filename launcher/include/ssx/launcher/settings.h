@@ -97,6 +97,7 @@ struct OnlineSettings {
   int renderDistance = 1;          // how many times as far as the course's own game sees: one of kRenderDistances
   bool fullRiderDetail = true;     // riders keep their finest model at any distance; else they get simpler as their game has it
   bool namesShowThrough = true;    // riders' names can be seen through what is in front of them
+  bool metricSpeed = false;        // speeds in km/h, else in mph
   bool operator==(const OnlineSettings&) const = default;
 };
 

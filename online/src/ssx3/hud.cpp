@@ -252,6 +252,7 @@ public:
     if (v.starts && clock_ < 0.0 && clock_ > -1.0 && v.clock >= 0.0) hud_->handleEvent(6, nullptr);  // GO
     clock_ = v.clock;
 
+    w.Options.iUseMetricUnits = v.metric ? 1 : 0;
     game::cHUDRider& rider = race.Rider;
     rider.Finished = finished;
     rider.Velocity.x = std::isfinite(v.speed) ? std::min(v.speed, 1000.0f) * 100.0f : 0.0f;
