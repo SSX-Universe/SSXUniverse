@@ -4000,7 +4000,7 @@ index aa84561..e2b3449 100644
      virtual void getControlCmd(tControlCmd& _cmd);
      // cRider slots 16 to 19 (PS2 only; empty on cRider): the pad rumble.
 diff --git a/src/ai/rider.cpp b/src/ai/rider.cpp
-index 0c92c77..4908390 100644
+index 0c92c77..a3368a6 100644
 --- a/src/ai/rider.cpp
 +++ b/src/ai/rider.cpp
 @@ -62,7 +62,8 @@
@@ -4212,6 +4212,15 @@ index 0c92c77..4908390 100644
                  applyBoost(boost);
              }
          }
+@@ -2731,3 +2742,8 @@ unsigned int cRider::syncCheckSum()
+     checkSum.Value = position + (Orientation.Q.Vector.X + Orientation.Q.Vector.Y + Orientation.Q.Vector.Z + Orientation.Q.Vector.W);
+     return checkSum.Bits;
+ }
++
++// PORT: data the decomp names by address but doesn't define yet.
++const char D_00457C20[] = "RiderSphereTree"; // 0x00457c20 .rodata (cut at the string: a jump table follows)
++int D_004A4540 = 0; // 0x004a4540 .sdata
++// PORT: end of that data
 diff --git a/src/ai/rider.h b/src/ai/rider.h
 index af9a0f6..31770e4 100644
 --- a/src/ai/rider.h
@@ -4576,7 +4585,7 @@ index 7db9567..9145087 100644
              }
              if (isCurLeft) {
 diff --git a/src/ai/riderevent.cpp b/src/ai/riderevent.cpp
-index 4926633..e7b44c4 100644
+index 4926633..6fef2e7 100644
 --- a/src/ai/riderevent.cpp
 +++ b/src/ai/riderevent.cpp
 @@ -75,7 +75,7 @@ void cRider::flagEventBoostPowerUp(float powerUp, int powerSourceFlags)
@@ -4588,6 +4597,13 @@ index 4926633..e7b44c4 100644
          }
      } else if (powerUp < 0.0f && UberState < eUS_SuperUberMax) {
          UberStateSec = 0.0f;
+@@ -322,3 +322,6 @@ void cRider::flagEventAddCollectible(int peakID, int money)
+         ->awardUserCollectible(AIIndex, peakID);
+ }
+ 
++// PORT: data the decomp names by address but doesn't define yet.
++tAnimID D_004A4C08; // 0x004a4c08 .sbss
++// PORT: end of that data
 diff --git a/src/ai/ridermetrix.cpp b/src/ai/ridermetrix.cpp
 index 7551bec..944f24e 100644
 --- a/src/ai/ridermetrix.cpp
@@ -5312,7 +5328,7 @@ index 384e995..4f2588e 100644
  
  // The physics tuning curves' defaults, four (x, y) keys each; ai/motion/groundmotion.cpp points kPowderTiltBwd and
 diff --git a/src/animation/gameanimmap.cpp b/src/animation/gameanimmap.cpp
-index 4c309d4..42f60ce 100644
+index 4c309d4..d2e6110 100644
 --- a/src/animation/gameanimmap.cpp
 +++ b/src/animation/gameanimmap.cpp
 @@ -127,7 +127,7 @@ float cRiderAnimBase::getFrameRateFactor() const
@@ -5352,6 +5368,14 @@ index 4c309d4..42f60ce 100644
      return (Unknown0 & mask) != 0;
  }
  
+@@ -186,3 +186,7 @@ const char* const cGameAnimMap::GameAnimNames[kGAD_Num] = {"G_GATEROCK", "G_SIT_
+ // Defined at the end of the file, after the functions that read it (the linked build takes it from the asm piece).
+ // The blend priority of each rider animation sequencer (tAIAnimSequencerID, kSEQR_Num of them).
+ const int kSequencerPriority[6] = {3, 2, 1, 0, 0, 0};
++
++// PORT: data the decomp names by address but doesn't define yet.
++tAnimID kAnimIDInvalid; // 0x004a5950 .sbss
++// PORT: end of that data
 diff --git a/src/animation/gameanimmap.h b/src/animation/gameanimmap.h
 index 7e8b069..6b30eca 100644
 --- a/src/animation/gameanimmap.h
@@ -5435,6 +5459,19 @@ index 08e4188..ab884d4 100644
 +static_assert(sizeof(tMdfTrack) == 0x8, "a model file record");
 +
  #endif /* ANIMATION_MDFARCHIVE_H */
+diff --git a/src/animation/rideranimbase.cpp b/src/animation/rideranimbase.cpp
+index 9fbe04a..392b32b 100644
+--- a/src/animation/rideranimbase.cpp
++++ b/src/animation/rideranimbase.cpp
+@@ -1454,3 +1454,8 @@ tAIAnimID cRiderAnimBase::playBlendIn(cAnimSequencer* pSeqr, cAnimSequence* pSeq
+ const char* kRiderSequencerNames[kSEQR_Num] = {
+     "GraftCycle", "Graft", "Body", "HeadRel2nd", "TorsoRel2nd", "LegsRel2nd",
+ };
++
++// PORT: data the decomp names by address but doesn't define yet.
++char D_0048A520[] = "LegsRel2nd"; // 0x0048a520 .rodata (cut at the string: a jump table follows)
++const tAnimVariantList D_00489D60 = {{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 318, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 62, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 216, 215, 214, 217, 218, 219, 220, 221, 224, 223, 222, 225, 226, 227, 228, 229, 232, 231, 230, 233, 234, 235, 236, 237, 240, 239, 238, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 314, 314, 314, 314, 315, 315, 315, 315, 315, 316, 317, 319, 319, 319, 319, 320, 320, 320, 320, 321, 321, 321, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 384, 385, 386, 387, 388, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 434, 434, 434, 434, 434, 434, 434, 434, 434, 434, 436, 435, 435, 435, 435, 435, 435, 435, 435, 435, 435}}; // 0x00489d60 .rodata
++// PORT: end of that data
 diff --git a/src/av/cmn/avsubtitle.cpp b/src/av/cmn/avsubtitle.cpp
 index b1e7e37..a241751 100644
 --- a/src/av/cmn/avsubtitle.cpp
@@ -6495,7 +6532,7 @@ index 068c19d..48e4286 100644
          }
      }
 diff --git a/src/bx/bx.cpp b/src/bx/bx.cpp
-index a46e7d4..5d5da8c 100644
+index a46e7d4..9454409 100644
 --- a/src/bx/bx.cpp
 +++ b/src/bx/bx.cpp
 @@ -21,17 +21,21 @@ unsigned int OutputChannelMask = 1;
@@ -6552,6 +6589,15 @@ index a46e7d4..5d5da8c 100644
  
  // Unnamed: takes and releases the memory manager's mutex (waits for any allocation in progress).
  void syncMemMan()
+@@ -109,3 +118,8 @@ void func_00317FC8()
+ {
+     func_00317FC0();
+ }
++
++// PORT: data the decomp names by address but doesn't define yet.
++// (written by hand: the STL allocation tag; retail has a "StlBlock" copy in each unit's .rodata, so no one address)
++extern const char gStlBlockTag[] = "StlBlock";
++// PORT: end of that data
 diff --git a/src/bx/bxstring.cpp b/src/bx/bxstring.cpp
 index 7d628fa..2f5f709 100644
 --- a/src/bx/bxstring.cpp
@@ -8696,7 +8742,7 @@ index 2364ae1..e763da3 100644
      {GetHashValue32("radarline"), 8.0f, 8.0f, 0},
      {GetHashValue32("radar1P ply"), 43.0f, 23.0f, 0},
 diff --git a/src/fe/debugfe.cpp b/src/fe/debugfe.cpp
-index 0c9ec2c..7301c19 100644
+index 0c9ec2c..80b5560 100644
 --- a/src/fe/debugfe.cpp
 +++ b/src/fe/debugfe.cpp
 @@ -2,6 +2,9 @@
@@ -8790,6 +8836,21 @@ index 0c9ec2c..7301c19 100644
  }
  
  void cDebugLobbyScreen::selectUser(int user)
+@@ -1942,9 +2003,8 @@ bool cDebugFE::render()
+     return true;
+ }
+ 
+-
+-
+-
+-
+-
+-
++// PORT: data the decomp names by address but doesn't define yet.
++// (written by hand: used from debugfe.h's inline code)
++extern const char D_00467DE8[] = "Receiving Room List..."; // 0x00467de8 .rodata
++extern const char D_00467E00[] = "No users in room..."; // 0x00467e00 .rodata
++// PORT: end of that data
 diff --git a/src/fe/debugfe.h b/src/fe/debugfe.h
 index 5e577a0..1a8ca42 100644
 --- a/src/fe/debugfe.h
@@ -9619,7 +9680,7 @@ index 947fd50..4d2f103 100644
  
  cFEStateMPCircuit::cFEStateMPCircuit(cUIEngine* engine) : cFEState(engine)
 diff --git a/src/fe/festatenetaccount.cpp b/src/fe/festatenetaccount.cpp
-index 0ae4e58..3fec593 100644
+index 0ae4e58..43edbdb 100644
 --- a/src/fe/festatenetaccount.cpp
 +++ b/src/fe/festatenetaccount.cpp
 @@ -1584,10 +1584,10 @@ bool cFEUseExistingAccount::validateAccountName()
@@ -9635,6 +9696,15 @@ index 0ae4e58..3fec593 100644
      if (ok) {
          int second = validatePassword();
          result = 1;
+@@ -2256,5 +2256,6 @@ void cFEStateSelectPersona::onPersonaError(void* data)
+     }
+ }
+ 
+-
+-
++// PORT: data the decomp names by address but doesn't define yet.
++int gNumAIRidersToPreselect; // 0x004a4e8c .sbss
++// PORT: end of that data
 diff --git a/src/fe/festatenetaccount.h b/src/fe/festatenetaccount.h
 index 92ae1a8..606fef8 100644
 --- a/src/fe/festatenetaccount.h
@@ -9745,7 +9815,7 @@ index 4e81908..43271f4 100644
          default:
              cFEStateNet::onWidgetEvent(widget, event);
 diff --git a/src/fe/festatenetconfig.cpp b/src/fe/festatenetconfig.cpp
-index 5dea414..ca7cc3c 100644
+index 5dea414..5732858 100644
 --- a/src/fe/festatenetconfig.cpp
 +++ b/src/fe/festatenetconfig.cpp
 @@ -472,12 +472,12 @@ void cFEStateNetConfig::readNetSettings()
@@ -9775,6 +9845,13 @@ index 5dea414..ca7cc3c 100644
      }
      if (message) {
          info->setPopupMessage(message);
+@@ -1794,3 +1794,6 @@ void cFEStateNetAccountMem::onUpdate()
+     }
+ }
+ 
++// PORT: data the decomp names by address but doesn't define yet.
++int D_004A2EBC = 0; // 0x004a2ebc .sdata
++// PORT: end of that data
 diff --git a/src/fe/festatenetcreate.cpp b/src/fe/festatenetcreate.cpp
 index 7c3271e..f0485bc 100644
 --- a/src/fe/festatenetcreate.cpp
@@ -10235,7 +10312,7 @@ index 85ecbb1..a2c51fb 100644
  char D_004A15F8[] = "time%d";
  
 diff --git a/src/fe/festaterewards.cpp b/src/fe/festaterewards.cpp
-index 4597567..6de0a42 100644
+index 4597567..f7947c0 100644
 --- a/src/fe/festaterewards.cpp
 +++ b/src/fe/festaterewards.cpp
 @@ -40,7 +40,8 @@
@@ -10259,6 +10336,17 @@ index 4597567..6de0a42 100644
                      if (level < 4) {
                          mpRaceMarkers[numRace]->setElement(mpDoneElem);
                      } else {
+@@ -2627,7 +2628,6 @@ void cFEStateRewardsRoom::setRewardsWidgetText(int rewardType, cUIThing* widget)
+     static_cast<cUIText*>(widget)->setAsciiString(text);
+ }
+ 
+-
+-
+-
+-
++// PORT: data the decomp names by address but doesn't define yet.
++const char D_00466288[] = "kT_OVRCMNCheatCharColon"; // 0x00466288 .rodata (cut at the string: a jump table follows)
++// PORT: end of that data
 diff --git a/src/fe/festateriderbio.cpp b/src/fe/festateriderbio.cpp
 index 88d802b..7a56be9 100644
 --- a/src/fe/festateriderbio.cpp
@@ -10608,7 +10696,7 @@ index f40d259..d13bf78 100644
  }
  
 diff --git a/src/fe/ovstatehud.cpp b/src/fe/ovstatehud.cpp
-index 0a193d6..de69705 100644
+index 0a193d6..039af70 100644
 --- a/src/fe/ovstatehud.cpp
 +++ b/src/fe/ovstatehud.cpp
 @@ -2,6 +2,8 @@
@@ -10788,6 +10876,23 @@ index 0a193d6..de69705 100644
          float* frame = &mAnimFrame;
          float period = 2.0f;
          float t = *frame + 1.0f / 60.0f;
+@@ -3012,3 +3043,16 @@ extern const float kComboCountOffsetX = 0.0f;
+ extern const float kComboCountOffsetY = -1.0f;
+ extern const float kComboIconGap = -4.0f;
+ extern const float kComboSingleIconGap = -16.0f;
++
++// PORT: data the decomp names by address but doesn't define yet.
++char D_0046EAD8[] = "kT_OVRCMNToSkip"; // 0x0046ead8 .rodata (cut at the string: a jump table follows)
++char D_0046EC58[] = "kT_OVRCMNWaitPlayer"; // 0x0046ec58 .rodata (cut at the string: a jump table follows)
++const cOVStateHUD1P::tHUDDef D_00476940 = {582, 392, 50, 242, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0, 1, 13, 0}; // 0x00476940 .rodata
++const cOVStateHUD1P::tHUDDef D_00476BEC = {20, 20, -1, -1, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, (char)-1, (char)-1, 10, 0}; // 0x00476bec .rodata
++const cOVStateHUD1P::tHUDDef D_00477000 = {60, 230, 80, 240, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0, 0, 10, 0}; // 0x00477000 .rodata
++const cOVStateHUD1P::tHUDDef D_00477048 = {320, 448, 154, 12, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0, 0, 10, 0}; // 0x00477048 .rodata
++const cOVStateHUD1P::tHUDDef D_00477120 = {20, 460, -1, -1, 0.8f, 0.8f, 0.5f, 0.0f, 0.0f, 0.0f, (char)-1, 1, 19, 0}; // 0x00477120 .rodata
++const cOVStateHUD1P::tHUDDef D_00477480 = {43, 382, 46, 242, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0, 1, 13, 0}; // 0x00477480 .rodata
++const cOVStateHUD1P::tHUDDef D_00477B40 = {320, 440, 80, 320, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1, 1, 10, 0}; // 0x00477b40 .rodata
++const cOVStateHUD1P::tHUDDef D_00477B88 = {160, 448, 120, 12, 0.7f, 0.7f, 1.0f, 1.0f, 1.0f, 1.0f, 0, 0, 10, 0}; // 0x00477b88 .rodata
++// PORT: end of that data
 diff --git a/src/fe/ovstatelodge.cpp b/src/fe/ovstatelodge.cpp
 index da771fe..756168e 100644
 --- a/src/fe/ovstatelodge.cpp
@@ -11049,7 +11154,7 @@ index f2fbaaf..4c545d5 100644
                          }
                      }
 diff --git a/src/fe/ovstates.cpp b/src/fe/ovstates.cpp
-index 425f24a..2efda0a 100644
+index 425f24a..ec428ad 100644
 --- a/src/fe/ovstates.cpp
 +++ b/src/fe/ovstates.cpp
 @@ -712,6 +712,12 @@ void cOVStateManager::gotoNextOverlay()
@@ -11065,6 +11170,27 @@ index 425f24a..2efda0a 100644
          break;
      case kOVSTATE_HEAT_PREEVENT:
      case kOVSTATE_Unknown472778:
+@@ -1369,3 +1375,7 @@ void cOVState::onUpdate()
+ 
+ // .data/.sdata/.rodata at this point of the file in retail (the linked build takes it from the asm piece).
+ const char* kOverlayOptionLabelNames[] = {"kT_CMNContinue", "kT_OVRCMNextHeat", "kT_OVRCMNGoToMap", "kT_OVRCMNNextevnt", "kT_CMNContinue", "kT_BTNRestart", "kT_BTNReplay", "kT_BTNRecords", "kT_BTNQuit", 0};
++
++// PORT: data the decomp names by address but doesn't define yet.
++int D_004A2708 = 0; // 0x004a2708 .sdata
++// PORT: end of that data
+diff --git a/src/inline/debugfe_1DAAC8.cpp b/src/inline/debugfe_1DAAC8.cpp
+index 6b2c8f9..da3dc2c 100644
+--- a/src/inline/debugfe_1DAAC8.cpp
++++ b/src/inline/debugfe_1DAAC8.cpp
+@@ -38,5 +38,6 @@ template void LobbyMenu<cDebugLobbyScreen::OnSelectRoom>::updaterooms(LobbyMan*
+ 
+ template void RoomMenu<cDebugLobbyScreen::OnSelectUser, cDebugLobbyScreen::OnChat>::updateusers(LobbyMan* lobby);
+ 
+-
+-
++// PORT: data the decomp names by address but doesn't define yet.
++const char* const D_00467D70[14] = {"Don't be so humble - you are not that great.", "Assassins!", "I've had a wonderful time, but this wasn't it.", "We didn't lose the game; we just ran out of time.", "A clever man commits no minor blunders.", "I have often regretted my speech, never my silence.", "I'll sleep when I'm dead.", "Wise men make proverbs, but fools repeat them.", "It is unbecoming for young men to utter maxims.", "A man can't be too careful in the choice of his enemies.", "He who hesitates is a damned fool.", "I am not young enough to know everything.", "No Sane man will dance.", "If I were two-faced, would I be wearing this one?"}; // 0x00467d70 .rodata
++// PORT: end of that data
 diff --git a/src/inline/focusbox_144368.cpp b/src/inline/focusbox_144368.cpp
 index c57163b..26a6a77 100644
 --- a/src/inline/focusbox_144368.cpp
@@ -12114,6 +12240,18 @@ index 42972a9..5da4091 100644
  }
  
  // Marks the RPC as down.
+diff --git a/src/lib/path/pathaction.cpp b/src/lib/path/pathaction.cpp
+index f07fa2e..1ec1fbb 100644
+--- a/src/lib/path/pathaction.cpp
++++ b/src/lib/path/pathaction.cpp
+@@ -595,3 +595,7 @@ int PATHI_trackstatus(PATHTRACK* track)
+     }
+     return state;
+ }
++
++// PORT: data the decomp names by address but doesn't define yet.
++char D_004959D0[] = "PATHACTION_BRANCHTO got a bad node ID. A part was probably removed from an event... ID = %d, \n"; // 0x004959d0 .rodata (cut at the string: a jump table follows)
++// PORT: end of that data
 diff --git a/src/lib/path/pathcontrol.cpp b/src/lib/path/pathcontrol.cpp
 index 8231b38..32d675d 100644
 --- a/src/lib/path/pathcontrol.cpp
@@ -12680,7 +12818,7 @@ index 41df02e..8ffd90c 100644
      return result;
  }
 diff --git a/src/lib/usbkbd/usbkbd.c b/src/lib/usbkbd/usbkbd.c
-index 5316f4a..ef7d414 100644
+index 5316f4a..d7b33f4 100644
 --- a/src/lib/usbkbd/usbkbd.c
 +++ b/src/lib/usbkbd/usbkbd.c
 @@ -315,7 +315,7 @@ void UsbKbdUpdate(void)
@@ -12692,6 +12830,14 @@ index 5316f4a..ef7d414 100644
      if (entry->Ready == 1) {
          entry->Ready = 0;
          return &usbkbdstate.UnknownA8[index];
+@@ -473,3 +473,7 @@ unsigned char* UsbKbdGetKeyText(struct tKbRead* keys, int shift, int index)
+     UsbKbdConvertRaw(D_004A5B10, keys, shift, key);
+     return D_004A5B10;
+ }
++
++// PORT: data the decomp names by address but doesn't define yet.
++char D_00497048[] = "USBKB.IRX"; // 0x00497048 .rodata (cut at the string: a jump table follows)
++// PORT: end of that data
 diff --git a/src/luno/lunotable.h b/src/luno/lunotable.h
 index 6430d11..7325f05 100644
 --- a/src/luno/lunotable.h
@@ -12729,7 +12875,7 @@ index c79c6db..f0f920b 100644
  char D_004A2DF8[] = "Recalc";
  char D_004A2E00[] = "Save";
 diff --git a/src/main/crowdman2d.cpp b/src/main/crowdman2d.cpp
-index 7fb8f30..df8b26d 100644
+index 7fb8f30..eea6705 100644
 --- a/src/main/crowdman2d.cpp
 +++ b/src/main/crowdman2d.cpp
 @@ -81,6 +81,9 @@ void cCrowdMan2d::update()
@@ -12753,6 +12899,14 @@ index 7fb8f30..df8b26d 100644
          if (mesh < model->m_iNumMeshes) {
              tMeshRecord* record = meshes[mesh].m_Mesh.m_pMesh;
              if (context < record->m_iNumContexts) {
+@@ -237,3 +240,7 @@ void cCrowdMan2d::readFromReplayFrame(cReplayFramePtr* data)
+ 
+ // .data/.sdata/.rodata at this point of the file in retail (the linked build takes it from the asm piece).
+ cCrowdMan2d* TheCrowdMan2d = 0;
++
++// PORT: data the decomp names by address but doesn't define yet.
++const char D_0047B320[] = "cCrowdRender2D"; // 0x0047b320 .rodata (cut at the string: a jump table follows)
++// PORT: end of that data
 diff --git a/src/main/game.cpp b/src/main/game.cpp
 index 99149fc..20665c0 100644
 --- a/src/main/game.cpp
@@ -13653,7 +13807,7 @@ index 33a75a5..53e9e3d 100644
  
  // A curtain in view and its distance (PSP name and layout). Size 0x8.
 diff --git a/src/main/sectionman.cpp b/src/main/sectionman.cpp
-index 180e60d..9130af1 100644
+index 180e60d..8b015c0 100644
 --- a/src/main/sectionman.cpp
 +++ b/src/main/sectionman.cpp
 @@ -10,6 +10,7 @@
@@ -13701,6 +13855,14 @@ index 180e60d..9130af1 100644
      if (skySection >= 0 && mSectionMap[skySection].iWorldSectionID >= 0) {
          if (!isSectionLoaded(static_cast<eBESectionID>(skySection))) {
              loaded = false;
+@@ -810,3 +812,7 @@ void cSectionMan::removeActiveEvent(tSectionManEvent* pPrevEvent, tSectionManEve
+     freeEvent(pEvent);
+     m_iNumActiveEvent--;
+ }
++
++// PORT: data the decomp names by address but doesn't define yet.
++const char D_0047B480[] = "data/worlds/"; // 0x0047b480 .rodata (cut at the string: a jump table follows)
++// PORT: end of that data
 diff --git a/src/main/ssxapp.cpp b/src/main/ssxapp.cpp
 index e6fbcf2..ec717bd 100644
 --- a/src/main/ssxapp.cpp
@@ -13847,7 +14009,7 @@ index 767d77a..7805451 100644
      int flags = cls->flags;
      MEMBLOCK* freeBlock = reinterpret_cast<MEMBLOCK*>(block - sizeof(MEMBLOCK));
 diff --git a/src/mem/memprintf.cpp b/src/mem/memprintf.cpp
-index ae322a4..6300124 100644
+index ae322a4..58051be 100644
 --- a/src/mem/memprintf.cpp
 +++ b/src/mem/memprintf.cpp
 @@ -1,7 +1,8 @@
@@ -13869,6 +14031,14 @@ index ae322a4..6300124 100644
      print("--------------------------------------------------------------------------------------\n");
  }
  
+@@ -69,3 +70,7 @@ int gMemValidError = 0;
+ // Retail has the strings in small data after mem/memalloc's.
+ const char* const sentinelnames[] = {"BAD", "ok", "-"};
+ 
++// PORT: data the decomp names by address but doesn't define yet.
++// (written by hand: the strings are .sdata 0x004a2e80/88/90)
++const char* D_004801E8[3] = {"BAD", "ok", "-"}; // 0x004801e8 .rodata
++// PORT: end of that data
 diff --git a/src/mem/memvalid.cpp b/src/mem/memvalid.cpp
 index bb51868..ff7f316 100644
 --- a/src/mem/memvalid.cpp
@@ -15140,7 +15310,7 @@ index cb9a315..0a6bbcd 100644
                  Life = 10.0f;
              }
 diff --git a/src/object/skybox.cpp b/src/object/skybox.cpp
-index bb0dc75..2434992 100644
+index bb0dc75..acf965e 100644
 --- a/src/object/skybox.cpp
 +++ b/src/object/skybox.cpp
 @@ -38,7 +38,7 @@ void cSkyBox::render()
@@ -15152,6 +15322,13 @@ index bb0dc75..2434992 100644
                      transform, 1.0f, 0, 0, 0x5420);
              }
              graphics->PopDrawState();
+@@ -70,3 +70,6 @@ void cSkyBox::reset()
+     m_iSectionID = -1;
+ }
+ 
++// PORT: data the decomp names by address but doesn't define yet.
++int D_004A452C = 0; // 0x004a452c .sdata
++// PORT: end of that data
 diff --git a/src/object/spline3d.h b/src/object/spline3d.h
 index 6e1f0f6..7825f29 100644
 --- a/src/object/spline3d.h
@@ -15426,7 +15603,7 @@ index 607080d..ad6215e 100644
  }
  
 diff --git a/src/online/sharedloginman.cpp b/src/online/sharedloginman.cpp
-index 6775cd2..f73793a 100644
+index 6775cd2..d70043a 100644
 --- a/src/online/sharedloginman.cpp
 +++ b/src/online/sharedloginman.cpp
 @@ -24,7 +24,8 @@ cPS2MemCard* gpLoginMemCard = 0;
@@ -15439,6 +15616,14 @@ index 6775cd2..f73793a 100644
  char D_004A33E8[] = "%s/%s";
  
  tLoginConfig gSharedLoginConfig; // a gp-addressed common
+@@ -571,3 +572,7 @@ void TibExtMemFree(void* context, char* memory, int size, int alignment)
+     }
+ }
+ 
++// PORT: data the decomp names by address but doesn't define yet.
++char D_00537190[64]; // 0x00537190 .bss
++char D_00480F30[] = "cSharedLoginMan"; // 0x00480f30 .rodata (cut at the string: a jump table follows)
++// PORT: end of that data
 diff --git a/src/online/sharedloginman.h b/src/online/sharedloginman.h
 index 005aa81..0490436 100644
 --- a/src/online/sharedloginman.h
@@ -15960,6 +16145,19 @@ index c94df78..d0be1cc 100644
  #include "stdlib.h"
  
  // EA realcore locale (.loc) string files. GoldenEye: Rogue Agent's symbols.tsv (mitsevox/nflstreet2 references,
+diff --git a/src/realcore/std/cmn/strconv.cpp b/src/realcore/std/cmn/strconv.cpp
+index c38c58b..2ed4587 100644
+--- a/src/realcore/std/cmn/strconv.cpp
++++ b/src/realcore/std/cmn/strconv.cpp
+@@ -51,5 +51,6 @@ void USTR_strcpyW(char* dest, const unsigned short* src)
+     *dest = 0;
+ }
+ 
+-
+-
++// PORT: data the decomp names by address but doesn't define yet.
++char D_00495D18[] = "\\x%04x"; // 0x00495d18 .rodata (cut at the string: a jump table follows)
++// PORT: end of that data
 diff --git a/src/realcore/std/cmn/ustrspf.cpp b/src/realcore/std/cmn/ustrspf.cpp
 index d0e98a1..02486bd 100644
 --- a/src/realcore/std/cmn/ustrspf.cpp
@@ -16110,6 +16308,33 @@ index cc34066..5b8ef4d 100644
 +#endif
      }
  }
+diff --git a/src/realcore/system/ps2/threads.cpp b/src/realcore/system/ps2/threads.cpp
+index 599cb6d..5a08c9f 100644
+--- a/src/realcore/system/ps2/threads.cpp
++++ b/src/realcore/system/ps2/threads.cpp
+@@ -261,19 +261,6 @@ void THREAD_exit(void) {
+     ExitDeleteThread();
+ }
+ 
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
++// PORT: data the decomp names by address but doesn't define yet.
++const char D_00495E20[] = "THREAD_yieldticks - ERROR SETTING WAKEUP ALARM.\n"; // 0x00495e20 .rodata
++// PORT: end of that data
 diff --git a/src/render/beziercache.cpp b/src/render/beziercache.cpp
 index 5335913..fc939ba 100644
 --- a/src/render/beziercache.cpp
@@ -16534,7 +16759,7 @@ index 940e280..6eb5fbe 100644
              packet += 2;
              if (call != 0) {
 diff --git a/src/render/bxps2ds.cpp b/src/render/bxps2ds.cpp
-index e8eff70..ce120fe 100644
+index e8eff70..ada8fe2 100644
 --- a/src/render/bxps2ds.cpp
 +++ b/src/render/bxps2ds.cpp
 @@ -16,8 +16,8 @@ void cGSPacket::setScissor(int x, int w, int y, int h)
@@ -16784,6 +17009,14 @@ index e8eff70..ce120fe 100644
      *chain += 4;
      if (vifCodeState(asState(drawStateList)) != 0) {
          unsigned int address = maskBits(DS_DMADATAPTR_BITS, asState(drawStateList)->m_bitGroups[3]);
+@@ -775,3 +774,7 @@ int getSortKey(const cDrawStateList* drawStateList, cTexKey texKey)
+     tex &= 0x3FF;
+     return ~(((layer << 26) | (alphaRef << 16) | (rank << 13)) | (tex << 3));
+ }
++
++// PORT: data the decomp names by address but doesn't define yet.
++void* gpScratchpadWork; // 0x004a5b84 .sbss
++// PORT: end of that data
 diff --git a/src/render/bxps2ds.h b/src/render/bxps2ds.h
 index 5bf0a9c..070d58c 100644
 --- a/src/render/bxps2ds.h
@@ -22531,6 +22764,22 @@ index 5050fdf..b58c6bb 100644
          if (lightning) {
              int red = static_cast<int>(LightningRedColour() * 255.0f);
              int green = static_cast<int>(LightningGreenColour() * 255.0f);
+diff --git a/src/render/tube.cpp b/src/render/tube.cpp
+index d94eb77..4565d8a 100644
+--- a/src/render/tube.cpp
++++ b/src/render/tube.cpp
+@@ -131,3 +131,11 @@ cPathArrow::cPathArrow()
+         m_initialized = 1;
+     }
+ }
++
++// PORT: data the decomp names by address but doesn't define yet.
++int m_R = 0; // 0x004a4208 .sdata
++int m_G = 0; // 0x004a420c .sdata
++int m_B = 255; // 0x004a4210 .sdata
++int m_A = 255; // 0x004a4214 .sdata
++int m_initialized = 0; // 0x004a423c .sdata
++// PORT: end of that data
 diff --git a/src/render/vifpacket.cpp b/src/render/vifpacket.cpp
 index 73dc7a4..6f59c0f 100644
 --- a/src/render/vifpacket.cpp
@@ -23326,7 +23575,7 @@ index 8e6ccbc..9f5a1fd 100644
  };
  
 diff --git a/src/scripter/ssxscriptengine.cpp b/src/scripter/ssxscriptengine.cpp
-index a5692f8..4149801 100644
+index a5692f8..d88d6af 100644
 --- a/src/scripter/ssxscriptengine.cpp
 +++ b/src/scripter/ssxscriptengine.cpp
 @@ -1132,7 +1132,7 @@ void cSSXScriptEngine::InitOnce()
@@ -23390,6 +23639,16 @@ index a5692f8..4149801 100644
              }
          }
      }
+@@ -2729,3 +2730,9 @@ const tVideoDB kVideoDBWidescreen[3] = {
+     {"data/movies/DBC2ws.mpc", 1, 1, 2.0f, 0x21, 0, -1},
+     {"data/movies/EBC3ws.mpc", 1, 1, 2.0f, 0x21, 0, -1},
+ };
++
++// PORT: data the decomp names by address but doesn't define yet.
++// (written by hand: the decomp indexes these from labels 29 records earlier, see GetVideoDBRecord)
++tVideoDB D_00482708[3] = {{"data/movies/ABC1.mpc", 1, 1, 2.0f, 33, 0, -1}, {"data/movies/DBC2.mpc", 1, 1, 2.0f, 33, 0, -1}, {"data/movies/EBC3.mpc", 1, 1, 2.0f, 33, 0, -1}}; // 0x00482708 .rodata
++tVideoDB D_004827A8[3] = {{"data/movies/ABC1ws.mpc", 1, 1, 2.0f, 33, 0, -1}, {"data/movies/DBC2ws.mpc", 1, 1, 2.0f, 33, 0, -1}, {"data/movies/EBC3ws.mpc", 1, 1, 2.0f, 33, 0, -1}}; // 0x004827a8 .rodata
++// PORT: end of that data
 diff --git a/src/scripter/ssxscriptengine.h b/src/scripter/ssxscriptengine.h
 index 7ea0a86..c077ebb 100644
 --- a/src/scripter/ssxscriptengine.h
@@ -23970,6 +24229,18 @@ index 3c33b39..318ec8f 100644
      return size + SNDPKTPLAY_overhead(channels);
  }
  
+diff --git a/src/snd/cmn/ssys.cpp b/src/snd/cmn/ssys.cpp
+index 9d64066..1c088a3 100644
+--- a/src/snd/cmn/ssys.cpp
++++ b/src/snd/cmn/ssys.cpp
+@@ -576,3 +576,7 @@ Snd::Result Snd::System::SetFunctionProfiler(void (*enter)(), void (*leave)())
+     SNDSYS_setopts(&sso);
+     return RESULT_OK;
+ }
++
++// PORT: data the decomp names by address but doesn't define yet.
++char D_00495920[] = "Dolby ProLogic II"; // 0x00495920 .rodata (cut at the string: a jump table follows)
++// PORT: end of that data
 diff --git a/src/snd/cmn/ssysreal.cpp b/src/snd/cmn/ssysreal.cpp
 index 169fbbf..884a55a 100644
 --- a/src/snd/cmn/ssysreal.cpp
@@ -26841,7 +27112,7 @@ index 828eea3..4490870 100644
          return false;
      }
 diff --git a/src/sound/midisys.cpp b/src/sound/midisys.cpp
-index 5b78f79..cec4f23 100644
+index 5b78f79..c389bc5 100644
 --- a/src/sound/midisys.cpp
 +++ b/src/sound/midisys.cpp
 @@ -2,12 +2,13 @@
@@ -26909,7 +27180,7 @@ index 5b78f79..cec4f23 100644
                             vol, 0);
          }
      }
-@@ -103,9 +103,9 @@ struct tEchoMonitor {
+@@ -103,9 +103,13 @@ struct tEchoMonitor {
  // monitor sequence again at its volume through the MIDI system.
  int cMidiSys::EchoCallback(tEchoMonitor* obj)
  {
@@ -26921,6 +27192,10 @@ index 5b78f79..cec4f23 100644
 +    static_cast<cCrowdSys*>(gpMidiSys)->MIDI_Play();
      return 1;
  }
++
++// PORT: data the decomp names by address but doesn't define yet.
++cMidiSys* gpMidiSys = 0; // 0x004a3744 .sdata
++// PORT: end of that data
 diff --git a/src/sound/midisys.h b/src/sound/midisys.h
 index a99232d..9dc900f 100644
 --- a/src/sound/midisys.h
@@ -27764,7 +28039,7 @@ index ef394ce..315cdc0 100644
  }
  
 diff --git a/src/sound/ssxSFX.cpp b/src/sound/ssxSFX.cpp
-index 2de3ad9..d154319 100644
+index 2de3ad9..77518e7 100644
 --- a/src/sound/ssxSFX.cpp
 +++ b/src/sound/ssxSFX.cpp
 @@ -313,7 +313,7 @@ void cSSXAudio::StopRiderSound(cRider* Rider)
@@ -28137,6 +28412,32 @@ index 2de3ad9..d154319 100644
      }
  }
  
+@@ -2767,3 +2802,25 @@ int cSSXAudio::GetSpeechInstanceBank(int unknown)
+ 
+ // .data/.sdata/.rodata at this point of the file in retail (the linked build takes it from the asm piece).
+ float gSpeechRepeatDelay = 30.0f;
++
++// PORT: data the decomp names by address but doesn't define yet.
++const char D_00482DC8[] = "%s%s%s%s"; // 0x00482dc8 .rodata (cut at the string: a jump table follows)
++char D_00482E40[] = "data/audio/english.big"; // 0x00482e40 .rodata (cut at the string: a jump table follows)
++// (written by hand: member-function pointers; retail's GCC 2.95 records are {delta 0, index -1 (not virtual), the
++// function's address}, and each address is the named member function below)
++int (cController::*D_004A3678[1])(cController&, cMonitorInstance*) = {
++    reinterpret_cast<int (cController::*)(cController&, cMonitorInstance*)>(
++        static_cast<int (cController::*)(cMonitorInstance*)>(&cBankSys::Play2DCallback)),
++}; // 0x004a3678 .sdata (0x00290018)
++tSndPlayCallback D_004A3680[1] = {static_cast<tSndPlayCallback>(&cSSXAudio::HandleWind)}; // 0x004a3680 .sdata (0x00291430)
++tSndPlayCallback D_004A3688[1] = {static_cast<tSndPlayCallback>(&cSSXAudio::HandleChatter)}; // 0x004a3688 .sdata (0x00292cb8)
++tSndPlayCallback D_004A3690[1] = {static_cast<tSndPlayCallback>(&cSSXAudio::HandleGlide)}; // 0x004a3690 .sdata (0x00292da0)
++tSndPlayCallback D_004A3698[1] = {static_cast<tSndPlayCallback>(&cSSXAudio::HandleAIGlide)}; // 0x004a3698 .sdata (0x00292ef8)
++tSndPlayCallback D_004A36A0[1] = {static_cast<tSndPlayCallback>(&cSSXAudio::HandleCarve)}; // 0x004a36a0 .sdata (0x00293018)
++tSndPlayCallback D_004A36B0[1] = {static_cast<tSndPlayCallback>(&cSSXAudio::HandleWipeoutSlide)}; // 0x004a36b0 .sdata (0x00296e18)
++int (cController::*D_004A36C0[1])(cController&, cMonitorInstance*) = {
++    reinterpret_cast<int (cController::*)(cController&, cMonitorInstance*)>(
++        static_cast<int (cController::*)(cMonitorInstance*)>(&cBankSys::Play2DCallbackWithPitchMult)),
++}; // 0x004a36c0 .sdata (0x00290358)
++tSndPlayCallback D_004A36D0[1] = {static_cast<tSndPlayCallback>(&cSSXAudio::HandleAvalanche)}; // 0x004a36d0 .sdata (0x0029e4a0)
++// PORT: end of that data
 diff --git a/src/sound/ssxSpeech.cpp b/src/sound/ssxSpeech.cpp
 index 30c01c3..347f141 100644
 --- a/src/sound/ssxSpeech.cpp
@@ -28777,7 +29078,7 @@ index 3a7ec4c..5f96e90 100644
  
  // The $I stub of the unit's static initialiser: GCC emits it last, and config/static_inits.txt gives it this name.
 diff --git a/src/util/bxps2memcard.cpp b/src/util/bxps2memcard.cpp
-index 60c35e2..30fc55c 100644
+index 60c35e2..d914c12 100644
 --- a/src/util/bxps2memcard.cpp
 +++ b/src/util/bxps2memcard.cpp
 @@ -14,7 +14,8 @@ int gMcInfoType = 0;
@@ -28813,6 +29114,18 @@ index 60c35e2..30fc55c 100644
              SetBrokenFile(FileSlot);
              SetState(0x10);
          }
+@@ -1620,8 +1627,6 @@ void cPS2MemCard::StartDelete()
+     }
+ }
+ 
+-
+-
+-
+-
+-
++// PORT: data the decomp names by address but doesn't define yet.
++char D_004860A8[] = "ssx1.ico"; // 0x004860a8 .rodata (cut at the string: a jump table follows)
++// PORT: end of that data
 diff --git a/src/util/bxps2memcard.h b/src/util/bxps2memcard.h
 index 8c30287..6e447be 100644
 --- a/src/util/bxps2memcard.h
@@ -29388,7 +29701,7 @@ index b710554..0be74b0 100644
  #include "visualfx/angerfx.h"
  
 diff --git a/src/visualfx/crowdrender2d.cpp b/src/visualfx/crowdrender2d.cpp
-index 62459f8..0c2089a 100644
+index 62459f8..7214cad 100644
 --- a/src/visualfx/crowdrender2d.cpp
 +++ b/src/visualfx/crowdrender2d.cpp
 @@ -62,7 +62,12 @@ void purgeCrowdTextures(cCrowdRender2D* crowd)
@@ -29415,6 +29728,14 @@ index 62459f8..0c2089a 100644
      if (step->Set == anim->m_CurrentAnimation) {
          anim->m_iCurrentFrame = nextAnimFrame(anim, anim->m_iCurrentFrame, mAnimTable[step->Set].iNumFrame,
                                          reinterpret_cast<eAnimPlayType*>(&anim->m_CurrentPlayType));
+@@ -194,4 +199,6 @@ void updateCrowdAnim(void* object)
+     anim->m_iCurrentFrameTexID = mAnimTable[anim->m_CurrentAnimation].iTexID[anim->m_iCurrentFrame];
+ }
+ 
+-
++// PORT: data the decomp names by address but doesn't define yet.
++const char D_004875D8[] = "cCrowdAnim2D"; // 0x004875d8 .rodata (cut at the string: a jump table follows)
++// PORT: end of that data
 diff --git a/src/visualfx/dynamicsprayfx.cpp b/src/visualfx/dynamicsprayfx.cpp
 index 82d8718..28001f2 100644
 --- a/src/visualfx/dynamicsprayfx.cpp

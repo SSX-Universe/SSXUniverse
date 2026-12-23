@@ -27,10 +27,9 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   2. converts it (`convert_decomp.py`, from SSX3AR);
   3. commits the result as a base;
   4. three-way applies `games/ssx3/decomp/port.patch`, which holds SSX3AR's edits to the game files;
-  5. lists the units (`gen_sources.py`);
-  6. generates the retail data from the player's installed `SLUS_207.72` (`gen_retail_data.py`). It uses a committed list of symbol names only (`retail_symbols.txt`).
-- Hand-written data definitions are game data too. They live in a local overrides file beside the clone (`upstream/ssx3-port/retail_overrides.txt`) and are never committed.
-- `prepare.py --save-patch` turns edits made in the prepared tree back into `port.patch`, leaving the generated data out.
+  5. lists the units (`gen_sources.py`).
+- Nothing is read from the game to build the module. Until 2026-12-23 a sixth step generated the data the decomp still took from the retail executable, from the player's installed `SLUS_207.72`, with a local file of hand-written definitions beside it. Once the decomp defined nearly all of its data, the last few variables it names but doesn't define went into `port.patch` as ordinary source, as the decomp writes its own, in blocks marked "PORT: data the decomp names by address". When the decomp defines one, its line there goes.
+- `prepare.py --save-patch` turns edits made in the prepared tree back into `port.patch`.
 - Moving to a newer decomp commit takes four steps: change the pin, run `prepare.py --force`, resolve any three-way conflicts, then save the patch.
 - The first pin is 04fa0c9, the commit SSX3AR last merged. With it the pipeline reproduces SSX3AR's game tree line for line, apart from ordering and comments inside the generated data blocks.
 - The pin moved to ab757bbb on 2026-12-22. The new commit renamed many fields and turned some definitions into declarations, so `retail_symbols.txt` gained their names. Seeded races with the computer riding gave the same race checks before and after. One merge fault was found that way: a stream chunk pointer stored in 32 bits (`snd/cmn/sst.cpp`).
@@ -96,7 +95,7 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - **An emulated PS2 core.** It would run the retail game unchanged, but it means an emulator inside the engine (against AGENTS.md), and it gains nothing from the decomp.
 - **Keeping SSX3AR's OpenGL renderer behind a GL-on-RHI bridge.** Quicker to start, but it would leave a second graphics API in the process and tie the module to GL. The project owner chose to port the renderer to the RHI.
 - **Committing the converted source,** or vendoring the decomp as a submodule or subtree. Either gives two copies of the game's source that drift apart. The owner asked for one source of truth, outside this repository.
-- **Committing the generated retail data.** It is data read from the retail executable, so it is game data (AGENTS.md rule 6). It is generated on each machine at build time instead.
+- **Committing the generated retail data.** It was data read from the retail executable, so it was generated on each machine at build time until the decomp defined its data itself; the few variables left are written in the patch the way the decomp writes its own.
 - **Building the module with MSVC.** The decomp's C and C++ lean on GCC behaviour: GNU extensions, member-pointer casts, aliasing. Clang in its GNU mode, simulating the MSVC ABI, is what SSX3AR proved.
 - **Ending the process to leave a game.** This was the first version: the window closed and reopened. Kept only for a game that will not stop.
 

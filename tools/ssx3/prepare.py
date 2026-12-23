@@ -12,20 +12,19 @@ commit pinned in games/ssx3/decomp/upstream.lock into a compilable tree in the b
   3. commit   the result as "base" in a git repository inside the output folder,
   4. patch    games/ssx3/decomp/port.patch on top (the native port's changes; a three-way apply only when a plain
               one fails),
-  5. list     the translation units (gen_sources.py writes sources.cmake),
-  6. data     definitions of the data the decomp still takes from the retail executable, read from the player's
-              own SLUS_207.72 (gen_retail_data.py), plus the local overrides file if there is one.
+  5. list     the translation units (gen_sources.py writes sources.cmake).
 
-Step 6 is game data: it is generated on each machine and never committed (AGENTS.md rule 6).
+Nothing is read from the game: the tree builds from the decomp's source and port.patch alone. The few variables the
+decomp names but doesn't define yet are defined in port.patch, in blocks marked "PORT: data the decomp names by
+address"; once the decomp defines one, its line there goes.
 
 usage:
-  prepare.py --out <dir> --elf <SLUS_207.72> [--upstream upstream/ssx3] [--overrides <file>] [--force]
-  prepare.py --out <dir> --save-patch      write the tree's changes (minus the generated data) to port.patch;
-                                           done before each commit
+  prepare.py --out <dir> [--upstream upstream/ssx3] [--force]
+  prepare.py --out <dir> --save-patch      write the tree's changes to port.patch; done before each commit
 
 The prepared tree (<out>/game) is the working copy of the port: edits are made there and kept from build to build.
 port.patch is written from it before a commit and applied only when the tree is made: when there is none yet, when
-the pinned upstream commit, the generators or the ELF change, or with --force (to take a pulled port.patch; the build
+the pinned upstream commit or the generators change, or with --force (to take a pulled port.patch; the build
 warns when port.patch differs from the tree's).
 
 A new port.patch (or generator) is applied in <out>/game.new and synced into <out>/game file by file: files whose
@@ -51,13 +50,9 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 DECOMP_DIR = os.path.join(REPO, 'games', 'ssx3', 'decomp')
 LOCK = os.path.join(DECOMP_DIR, 'upstream.lock')
 PATCH = os.path.join(DECOMP_DIR, 'port.patch')
-SYMBOLS = os.path.join(DECOMP_DIR, 'retail_symbols.txt')
 EXCLUDED = os.path.join(DECOMP_DIR, 'excluded_units.cmake')
 DEFAULT_UPSTREAM = os.path.join(REPO, 'upstream', 'ssx3')
-DEFAULT_OVERRIDES = os.path.join(REPO, 'upstream', 'ssx3-port', 'retail_overrides.txt')
 
-BEGIN = '// ==== PORT: provisional retail data ===='
-END = '// ==== PORT: end of provisional retail data ===='
 
 
 def run(cmd, cwd=None, check=True, quiet=False):
@@ -134,86 +129,15 @@ def file_hash(*paths):
     return h.hexdigest()
 
 
-# --- the local overrides of the generated data --------------------------------------------------------
-#
-# Some retail data gen_retail_data.py cannot write by itself (bit-field structs, member function pointers, strings
-# a jump table follows): those definitions were written by hand. They are game data too, so they live in a local
-# file next to the upstream clone, never in this repository. Its format, one section per unit:
-#
-#   === src/fe/ovstatehud.cpp
-#   drop <name>          the generated definition of <name> (and its static_assert) is left out
-#   + <line>             a line added to the unit's block (a definition by hand; it replaces a generated one of the
-#                        same name)
-
-def definition_name(line):
-    code = line.split('//')[0].strip()
-    if not code or line[:1].isspace():
-        return None
-    if code.startswith('static_assert'):
-        m = re.search(r'sizeof\(([\w:]+)\)', code)
-        return m.group(1) if m else None
-    m = re.search(r'\(\s*\w+::\*\s*(\w+)', code)
-    if m:
-        return m.group(1)
-    m = re.match(r'[^=;]*?([A-Za-z_][\w:]*)\s*(?:\[[^\]]*\])*\s*(?:=|;)', code)
-    return m.group(1) if m else None
-
-
-def read_overrides(path):
-    units = {}
-    cur = None
-    for raw in open(path, encoding='utf-8'):
-        line = raw.rstrip('\n')
-        if line.startswith('=== '):
-            cur = units.setdefault(line[4:].strip(), {'drop': set(), 'add': []})
-        elif cur is None:
-            continue
-        elif line.startswith('drop '):
-            cur['drop'].add(line[5:].strip())
-        elif line.startswith('+'):
-            cur['add'].append(line[2:] if line.startswith('+ ') else line[1:])
-    return units
-
-
-def apply_overrides(game, overrides):
-    for unit, o in overrides.items():
-        path = os.path.join(game, *unit.split('/'))
-        if not os.path.exists(path):
-            print(f'  overrides: {unit} is not in the tree, skipped')
-            continue
-        text = open(path, encoding='utf-8', errors='surrogateescape').read()
-        added_names = {definition_name(l) for l in o['add']} - {None}
-        gone = o['drop'] | added_names
-        # A hand definition the decomp now makes itself (outside the block) is not added again.
-        outside = re.sub(re.escape(BEGIN) + r'.*?' + re.escape(END), '', text, flags=re.S)
-        defined = {definition_name(l) for l in outside.split('\n')
-                   if not l.startswith(('extern', 'static_assert', 'typedef', '#', 'class', 'struct', 'enum'))}
-        adds = [l for l in o['add'] if definition_name(l) not in defined or definition_name(l) is None]
-        if BEGIN in text:
-            head, rest = text.split(BEGIN, 1)
-            body, tail = rest.split(END, 1)
-            lines = [l for l in body.split('\n') if definition_name(l) not in gone]
-            definitions = [l for l in lines if definition_name(l)] + adds
-            if not definitions:
-                text = head.rstrip('\n') + '\n' + tail.lstrip('\n')
-            else:
-                body = '\n'.join(lines).rstrip('\n') + '\n' + ''.join(a + '\n' for a in adds)
-                text = head + BEGIN + body + END + tail
-        elif adds:
-            text = text.rstrip('\n') + '\n\n' + BEGIN + '\n' + ''.join(a + '\n' for a in adds) + END + '\n'
-        with open(path, 'w', encoding='utf-8', errors='surrogateescape', newline='\n') as f:
-            f.write(text)
-
-
 # --- steps ------------------------------------------------------------------------------------------------
 
-def stamp_lines(args, commit, overrides):
-    """What the prepared tree depends on: [upstream commit, tools and data lists, the ELF]. port.patch is not part
-    of it: the tree is the working copy of the port, and port.patch is written from it (--save-patch) before a
-    commit; it is applied only when the tree is made (no tree yet, a new upstream commit or tool, --force)."""
+def stamp_lines(args, commit):
+    """What the prepared tree depends on: [upstream commit, tools and unit lists]. port.patch is not part of it: the
+    tree is the working copy of the port, and port.patch is written from it (--save-patch) before a commit; it is
+    applied only when the tree is made (no tree yet, a new upstream commit or tool, --force)."""
     # prepare.py itself is left out: how it builds the tree doesn't change what the tree is.
-    tools = [os.path.join(HERE, n) for n in ('convert_decomp.py', 'gen_sources.py', 'gen_retail_data.py')]
-    return [commit, file_hash(SYMBOLS, EXCLUDED, overrides, *tools), file_hash(args.elf)]
+    tools = [os.path.join(HERE, n) for n in ('convert_decomp.py', 'gen_sources.py')]
+    return [commit, file_hash(EXCLUDED, *tools)]
 
 
 def sync_tree(new, game):
@@ -258,9 +182,8 @@ def prepare(args):
     out = os.path.abspath(args.out)
     upstream = os.path.abspath(args.upstream)
     commit = args.commit or pinned_commit()
-    overrides = args.overrides if os.path.exists(args.overrides) else None
     stamp_path = os.path.join(out, 'prepared.stamp')
-    stamp = '\n'.join(stamp_lines(args, commit, overrides))
+    stamp = '\n'.join(stamp_lines(args, commit))
     patch_stamp_path = os.path.join(out, 'patch.stamp')
     if not args.force and os.path.exists(stamp_path) and open(stamp_path).read() == stamp:
         if os.path.exists(patch_stamp_path) and open(patch_stamp_path).read() != file_hash(args.patch):
@@ -320,15 +243,6 @@ def prepare(args):
 
     run([sys.executable, '-I', os.path.join(HERE, 'gen_sources.py'), src, staging])
 
-    print('generating retail data from', args.elf)
-    run([sys.executable, '-I', os.path.join(HERE, 'gen_retail_data.py'), '--game', staging, '--upstream', src,
-         '--excluded', EXCLUDED, '--elf', args.elf, '--undefined', SYMBOLS, '--apply',
-         '--report', os.path.join(out, 'retail_data_report.txt')])
-    if overrides:
-        print('applying', overrides)
-        apply_overrides(staging, read_overrides(overrides))
-    else:
-        print(f'no overrides file ({args.overrides}): some retail data will be missing at link time')
     print('updating', game)
     sync_tree(staging, game)
     rmtree(staging)
@@ -341,7 +255,7 @@ def prepare(args):
 
 
 def save_patch(args):
-    """port.patch from the tree in <out>/game: its changes from base, the generated data left out."""
+    """port.patch from the tree in <out>/game: its changes from base."""
     out = os.path.abspath(args.out)
     game, base = os.path.join(out, args.tree), os.path.join(out, 'base')
     if not os.path.isdir(game):
@@ -350,9 +264,7 @@ def save_patch(args):
     if os.path.exists(scratch):
         shutil.rmtree(scratch)
     shutil.copytree(game, scratch, ignore=shutil.ignore_patterns('.git', 'sources.cmake'))
-    run([sys.executable, '-I', os.path.join(HERE, 'gen_retail_data.py'), '--game', scratch, '--strip'], quiet=True)
-    # Taking a generated block out cannot know how many blank lines stood before it: the file's end keeps the
-    # base's blank lines, so the patch has no hunks that only move them.
+    # The file's end keeps the base's blank lines, so the patch has no hunks that only move them.
     for d, _, files in os.walk(scratch):
         for name in files:
             p = os.path.join(d, name)
@@ -390,8 +302,6 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--out', required=True)
     ap.add_argument('--upstream', default=DEFAULT_UPSTREAM)
-    ap.add_argument('--elf')
-    ap.add_argument('--overrides', default=DEFAULT_OVERRIDES)
     ap.add_argument('--commit', help='prepare this decomp commit instead of the pinned one (to try a newer one in '
                     'another --out before changing upstream.lock)')
     ap.add_argument('--patch', default=PATCH, help='the port patch to apply or write (default games/ssx3/decomp/port.patch)')
@@ -402,8 +312,6 @@ def main():
     args.patch = os.path.abspath(args.patch)
     if args.save_patch:
         return save_patch(args)
-    if not args.elf or not os.path.exists(args.elf):
-        raise SystemExit('--elf must name SLUS_207.72 (the installed game\'s files/ folder has it)')
     return prepare(args)
 
 

@@ -80,13 +80,13 @@ build\windows-msvc-debug\app\ssxuniverse.exe          # run the launcher
 build\windows-msvc-debug\app\ssxuniverse.exe --screenshot=out.png --size=1920x1080 --select=2 --keys=right,down
 ```
 
-To build the SSX 3 module as well, clone the decomp into `upstream/ssx3` (`git clone https://github.com/GlitcherOG/SSX3Decomp upstream/ssx3`), install SSX 3 through the launcher, and configure once with LLVM's bin folder (clang 23 was used; SSX3AR's `.toolchain/llvm/bin` works):
+To build the SSX 3 module as well, clone the decomp into `upstream/ssx3` (`git clone https://github.com/GlitcherOG/SSX3Decomp upstream/ssx3`) and configure once with LLVM's bin folder (clang 23 was used; SSX3AR's `.toolchain/llvm/bin` works):
 
 ```powershell
 cmake --preset windows-msvc-debug -DSSX_LLVM_DIR="<LLVM>\bin"
 ```
 
-The build then prepares the sources (`tools/ssx3/prepare.py`, reading the retail data from the installed `SLUS_207.72`) and builds `app\modules\ssx3game.dll` with clang. Without those three things the launcher builds as before and Play on SSX 3 logs that the module is missing. To move to a newer decomp commit, change `games/ssx3/decomp/upstream.lock` and rebuild; if `port.patch` no longer applies cleanly, fix the prepared tree (`build\ssx3\src\game.new`, a git repo) and run `prepare.py --out build\ssx3\src --save-patch --tree game.new`. Every preset shares `build\ssx3`: the sources are prepared once into `build\ssx3\src\game` and the module (always built optimised) is compiled once in `build\ssx3\module`, then copied into each preset's `app\modules`, so don't build two presets at the same time. Edits to the decomp go in `build\ssx3\src\game` and are saved with `prepare.py --out build\ssx3\src --save-patch`, which marks the tree as prepared from the new patch so the next build only recompiles the files edited. Don't edit that tree while a build is running.
+The build then prepares the sources (`tools/ssx3/prepare.py`; nothing is read from the game) and builds `app\modules\ssx3game.dll` with clang. Without those two things the launcher builds as before and Play on SSX 3 logs that the module is missing. To move to a newer decomp commit, change `games/ssx3/decomp/upstream.lock` and rebuild; if `port.patch` no longer applies cleanly, fix the prepared tree (`build\ssx3\src\game.new`, a git repo) and run `prepare.py --out build\ssx3\src --save-patch --tree game.new`. Every preset shares `build\ssx3`: the sources are prepared once into `build\ssx3\src\game` and the module (always built optimised) is compiled once in `build\ssx3\module`, then copied into each preset's `app\modules`, so don't build two presets at the same time. Edits to the decomp go in `build\ssx3\src\game` and are saved with `prepare.py --out build\ssx3\src --save-patch`, which marks the tree as prepared from the new patch so the next build only recompiles the files edited. Don't edit that tree while a build is running.
 
 ```powershell
 build\windows-msvc-debug\app\ssxuniverse.exe --play=ssx3 --settings-file=<scratch> --no-save --no-disc-watch --saves=<scratch> --screenshot=out.png --frames=4000 --game-keys=start@300,start@500,south@700

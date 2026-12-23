@@ -177,7 +177,7 @@ build\windows-msvc-debug\tests\ssx_tests.exe
 build\windows-msvc-debug\app\ssxuniverse.exe
 ```
 
-To build SSX 3 as well, clone the decomp into `upstream/ssx3`, install SSX 3 through the launcher, and configure once with LLVM's bin folder (`-DSSX_LLVM_DIR=...`); the steps are in AGENTS.md. Without those the launcher builds as before and Play on SSX 3 says the module is missing.
+To build SSX 3 as well, clone the decomp into `upstream/ssx3` and configure once with LLVM's bin folder (`-DSSX_LLVM_DIR=...`); the steps are in AGENTS.md. Without those the launcher builds as before and Play on SSX 3 says the module is missing.
 
 The keys are in [docs/controls.md](docs/controls.md). Run the app with `--help` for its options, among them `--screenshot=out.png`, `--size=1920x1080`, `--settings=graphics` (open a settings page) and `--settings-file=PATH` or `--no-save` to keep test runs away from your real settings.
 
