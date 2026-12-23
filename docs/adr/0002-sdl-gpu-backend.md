@@ -15,6 +15,7 @@ The first renderer was a hand-written Vulkan backend (about 1,100 lines) behind 
   - small per-draw data is pushed as uniform data by slot (no descriptor sets or push constants)
   - buffers are GPU-only and filled with explicit uploads recorded before a render pass
   - shaders declare their sampler and uniform-buffer counts
+  - vertex shaders can also read storage buffers, by slot (added 2026-12-23 for models moved by bones): SDL_GPU binds them as graphics storage buffers (`SDL_BindGPUVertexStorageBuffers`), and a CPU rasteriser reads the same memory by index
 - **A software backend sits beside SDL_GPU behind the same RHI**, for machines without a usable GPU API and as a deterministic test reference. It is not built yet.
 - **The player can choose the GPU driver** (Auto, Vulkan, Direct3D 12) in Graphics settings; it applies at the next start.
 - **Shaders:** one HLSL source, compiled by DXC to SPIR-V (Vulkan) and DXIL (Direct3D 12), with bindings in SDL_GPU's documented layout. MSL for Metal is added with the macOS port (SDL_shadercross or SPIRV-Cross).
