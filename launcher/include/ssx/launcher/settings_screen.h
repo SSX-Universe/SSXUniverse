@@ -39,7 +39,10 @@ struct GameOption {
   std::vector<GameOptionChoice> choices;  // non-empty: a choice instead of on/off
   std::string defaultChoice;              // one of choices[].id
   std::string category;                   // heading the option is listed under; options of one category come together
+  bool isKey = false;                     // a key of the keyboard: its value is a platform::KeyId, defaultChoice at first
 };
+// The key chosen for an option that is one; a stored one that isn't a key any more counts as the default.
+platform::Key GameOptionKey(const GameOptionValues& values, std::string_view gameId, const GameOption& option);
 struct GameOptionList {
   std::string gameId;
   std::vector<GameOption> options;
@@ -89,6 +92,7 @@ public:
   enum class OnlineRow { RenderDistance, RiderDetail, Names, Speed };
   static ui::WidgetId OnlineRowId(OnlineRow row) { return ui::HashId("online_setting", static_cast<int>(row)); }
   static ui::WidgetId UninstallId() { return ui::HashId("game_uninstall"); }
+  static ui::WidgetId ResetKeysId() { return ui::HashId("game_reset_keys"); }
 
 private:
   struct Frame;

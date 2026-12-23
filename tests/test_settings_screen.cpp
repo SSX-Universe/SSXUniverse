@@ -812,6 +812,38 @@ SSX_TEST(GameOptionsCanBeAChoice) {
   CHECK(ParseSettings(SerializeSettings(s)) == s);
 }
 
+SSX_TEST(GameOptionsCanBeKeys) {
+  AppHarness h;
+  GameOption jump{"key_jump", "Jump", false, {}, "Space", "Keyboard", true};
+  GameOption boost{"key_boost", "Boost", false, {}, "E", "Keyboard", true};
+  h.app->SetGameOptions({{"ssx3", {jump, boost}}});
+  h.app->OpenSettings(SettingsPage::Games);
+  h.app->SettingsUi().SelectGame("ssx3");
+  h.Frame();
+  const auto key = [&](const GameOption& o) { return GameOptionKey(h.app->GetSettings().gameOptions, "ssx3", o); };
+  CHECK(key(jump) == platform::Key::Space);
+  h.ctx.SetFocus(SettingsScreen::GameOptionId("ssx3", "key_jump"));
+  h.Frame();
+  h.Press(false, false, false, false, true);  // asks for a key
+  CHECK(h.app->SettingsUi().CapturingKey());
+  ui::InputFrame in;
+  in.keyPressed = platform::Key::E;  // what the other one has: they swap
+  h.Frame(in);
+  h.Frame();
+  CHECK(!h.app->SettingsUi().CapturingKey());
+  CHECK(key(jump) == platform::Key::E);
+  CHECK(key(boost) == platform::Key::Space);
+  CHECK(ParseSettings(SerializeSettings(h.app->GetSettings())) == h.app->GetSettings());
+
+  SetGameOptionText(h.app->MutableSettings().gameOptions, "ssx3", "key_boost", "nonsense");
+  CHECK(key(boost) == platform::Key::E);  // no such key: the usual one
+  h.ctx.SetFocus(SettingsScreen::ResetKeysId());
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->GetSettings().gameOptions.empty());
+  CHECK(key(jump) == platform::Key::Space);
+}
+
 SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
   AppHarness h;
   h.app->OpenSettings(SettingsPage::Games);

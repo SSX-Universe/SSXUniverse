@@ -20,6 +20,9 @@ struct Option {
   std::vector<OptionChoice> choices;  // non-empty: a choice instead of on/off
   const char* defaultChoice = "";
   const char* category = "";          // the heading it is listed under
+  // Not empty: a key of the keyboard (defaultChoice names it, as platform::KeyId does) that stands for this input of a
+  // controller, one of the names of app::PadTracker::SetKeys.
+  const char* input = "";
 };
 const std::vector<Option>& Options();
 

@@ -8,6 +8,7 @@ const std::vector<Option>& Options() {
   static const char* const kDisplay = "HUD display and camera";
   static const char* const kSound = "Sound";
   static const char* const kControls = "Controls";
+  static const char* const kKeyboard = "Keyboard";
   static const char* const kQuality = "Quality of Life";
   // Offered (and saved) already, but nothing in the port reads them yet.
   static const char* const kPlanned = "Planned (no effect yet)";
@@ -42,9 +43,32 @@ const std::vector<Option>& Options() {
       {"arcade_sounds", "Arcade sounds", true, {}, "", kSound},
       {"controls", "Control layout", false, {{"default", "Default"}, {"pro", "Pro"}}, "default", kControls},
       {"controls_2", "Player 2 control layout", false, {{"default", "Default"}, {"pro", "Pro"}}, "default", kControls},
-      // The race clock, the finish and the results with thousandths; the PS2 showed whole seconds.
       {"vibration", "Vibration", true, {}, "", kControls},
       {"vibration_2", "Player 2 vibration", true, {}, "", kControls},
+      // The keys stand for the inputs of player 1's controller, laid out as SSX Online's are.
+      {"key_left", "Steer left", false, {}, "A", kKeyboard, "left_stick_left"},
+      {"key_right", "Steer right", false, {}, "D", kKeyboard, "left_stick_right"},
+      {"key_crouch", "Crouch for speed", false, {}, "W", kKeyboard, "left_stick_up"},
+      {"key_brake", "Brake", false, {}, "S", kKeyboard, "left_stick_down"},
+      {"key_jump", "Jump (menus: choose)", false, {}, "Space", kKeyboard, "south"},
+      {"key_boost", "Boost, or tweak a grab", false, {}, "E", kKeyboard, "west"},
+      {"key_handplant", "Handplant", false, {}, "Q", kKeyboard, "east"},
+      {"key_spin_left", "Spin left", false, {}, "Left", kKeyboard, "left"},
+      {"key_spin_right", "Spin right", false, {}, "Right", kKeyboard, "right"},
+      {"key_flip_forward", "Flip forward", false, {}, "Up", kKeyboard, "up"},
+      {"key_flip_back", "Flip back", false, {}, "Down", kKeyboard, "down"},
+      {"key_grab_1", "Grab 1, or punch left", false, {}, "I", kKeyboard, "left_shoulder"},
+      {"key_grab_2", "Grab 2, or punch left", false, {}, "K", kKeyboard, "left_trigger"},
+      {"key_grab_3", "Grab 3, or punch right", false, {}, "O", kKeyboard, "right_shoulder"},
+      {"key_grab_4", "Grab 4, or punch right", false, {}, "L", kKeyboard, "right_trigger"},
+      {"key_nose", "Nose press", false, {}, "Y", kKeyboard, "right_stick_up"},
+      {"key_tail", "Tail press", false, {}, "H", kKeyboard, "right_stick_down"},
+      {"key_pivot_left", "Turn a press left", false, {}, "G", kKeyboard, "right_stick_left"},
+      {"key_pivot_right", "Turn a press right", false, {}, "J", kKeyboard, "right_stick_right"},
+      {"key_reset", "Back on the track", false, {}, "R", kKeyboard, "back"},
+      {"key_pause", "Pause", false, {}, "Enter", kKeyboard, "start"},
+      {"key_back", "Back in menus", false, {}, "Backspace", kKeyboard, "north"},
+      // The race clock, the finish and the results with thousandths; the PS2 showed whole seconds.
       {"time_milliseconds", "Show times with milliseconds", false, {}, "", kQuality},
       // Any song of the default playlist anywhere; the PS2 kept each to the kinds of event it was meant for. Read as
       // each song is picked.

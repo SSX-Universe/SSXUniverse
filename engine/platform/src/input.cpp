@@ -30,6 +30,13 @@ constexpr std::array<KeyNames, static_cast<size_t>(Key::Count)> kKeyNames = {{
     {"Num5", "5"}, {"Num6", "6"}, {"Num7", "7"}, {"Num8", "8"}, {"Num9", "9"},
     {"F1", "F1"}, {"F2", "F2"}, {"F3", "F3"}, {"F4", "F4"}, {"F5", "F5"}, {"F6", "F6"},
     {"F7", "F7"}, {"F8", "F8"}, {"F9", "F9"}, {"F10", "F10"}, {"F11", "F11"}, {"F12", "F12"},
+    {"LeftShift", "Left Shift"}, {"RightShift", "Right Shift"}, {"LeftCtrl", "Left Ctrl"}, {"RightCtrl", "Right Ctrl"},
+    {"LeftAlt", "Left Alt"}, {"RightAlt", "Right Alt"},
+    {"Minus", "-"}, {"Equals", "="}, {"LeftBracket", "["}, {"RightBracket", "]"}, {"Semicolon", ";"},
+    {"Apostrophe", "'"}, {"Comma", ","}, {"Period", "."}, {"Slash", "/"}, {"Backslash", "\\"},
+    {"Insert", "Insert"}, {"Delete", "Delete"}, {"Home", "Home"}, {"End", "End"}, {"PageUp", "Page Up"}, {"PageDown", "Page Down"},
+    {"Pad0", "Num 0"}, {"Pad1", "Num 1"}, {"Pad2", "Num 2"}, {"Pad3", "Num 3"}, {"Pad4", "Num 4"},
+    {"Pad5", "Num 5"}, {"Pad6", "Num 6"}, {"Pad7", "Num 7"}, {"Pad8", "Num 8"}, {"Pad9", "Num 9"},
 }};
 
 const KeyNames& Names(Key key) {

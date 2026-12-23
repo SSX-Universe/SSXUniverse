@@ -398,6 +398,11 @@ void SettingsScreen::DrawOnline(Frame& f, OnlineSettings& online) {
   ui.LinkNav(first, ui::NavDirection::Up, GameTabId(gameId_));
 }
 
+platform::Key GameOptionKey(const GameOptionValues& values, std::string_view gameId, const GameOption& option) {
+  const platform::Key key = platform::KeyFromId(GameOptionText(values, gameId, option.key, option.defaultChoice));
+  return key != platform::Key::Unknown ? key : platform::KeyFromId(option.defaultChoice);
+}
+
 void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values, OnlineSettings& online) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
@@ -417,7 +422,7 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values, OnlineSetting
   // The list under the tabs: the installed version, the game's own options (from its module,
   // under the headings it gives) and Uninstall. It scrolls when it is longer than the screen.
   struct Line {
-    enum Kind { Version, Heading, Option, Uninstall, Note } kind;
+    enum Kind { Version, Heading, Option, ResetKeys, Uninstall, Note } kind;
     float y;  // virtual units from the top of the list
     const GameOption* option = nullptr;
     std::string_view text;
@@ -438,11 +443,15 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values, OnlineSetting
   add({Line::Version, 0.0f}, kRowStep);
   if (options) {
     std::string_view category;
+    bool keysBefore = false;
     for (const GameOption& o : options->options) {
+      if (keysBefore && !o.isKey) add({Line::ResetKeys, 0.0f}, kRowStep);
+      keysBefore = o.isKey;
       if (o.category != category) add({Line::Heading, 0.0f, nullptr, o.category}, kPageHeadingHeight);
       category = o.category;
       add({Line::Option, 0.0f, &o}, kRowStep);
     }
+    if (keysBefore) add({Line::ResetKeys, 0.0f}, kRowStep);
     if (installed && !category.empty()) add({Line::Heading, 0.0f, nullptr, "Installed game"}, kPageHeadingHeight);
   }
   if (installed) add({Line::Uninstall, 0.0f}, kRowStep);
@@ -450,6 +459,7 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values, OnlineSetting
 
   const auto idOf = [&](const Line& line) {
     if (line.kind == Line::Option) return GameOptionId(game.id, line.option->key);
+    if (line.kind == Line::ResetKeys) return ResetKeysId();
     return line.kind == Line::Uninstall ? UninstallId() : ui::kNoWidget;
   };
 
@@ -514,6 +524,17 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values, OnlineSetting
       case Line::Option: {
         // Saved now, installed or not, and read by the game when it runs.
         const GameOption& o = *line.option;
+        if (o.isKey) {
+          const platform::Key before = GameOptionKey(values, game.id, o);
+          platform::Key key = before;
+          if (!ui::KeyBindRow(ui, c, theme_, id, row, o.label, key, capturing_)) break;
+          // A key can only do one thing: what had it gets the old key.
+          for (const GameOption& other : options->options) {
+            if (other.isKey && other.key != o.key && GameOptionKey(values, game.id, other) == key) SetGameOptionText(values, game.id, other.key, platform::KeyId(before));
+          }
+          SetGameOptionText(values, game.id, o.key, platform::KeyId(key));
+          break;
+        }
         if (o.choices.empty()) {
           bool on = GameOptionValue(values, game.id, o.key, o.defaultValue);
           if (ui::ToggleRow(ui, c, theme_, id, row, o.label, on)) SetGameOptionValue(values, game.id, o.key, on);
@@ -534,6 +555,13 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values, OnlineSetting
         }
         break;
       }
+      case Line::ResetKeys:
+        if (ui::ButtonRow(ui, c, theme_, id, row, "Reset keys", "Reset")) {
+          for (const GameOption& o : options->options) {
+            if (o.isKey) values.erase(std::format("{}.{}", game.id, o.key));
+          }
+        }
+        break;
       case Line::Uninstall:
         if (ui::ButtonRow(ui, c, theme_, id, row, std::format("Uninstall {}", game.name), "Uninstall")) uninstallRequest_ = game.id;
         break;

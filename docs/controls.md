@@ -1,24 +1,23 @@
 # Keyboard controls
 
-The keyboard stands in for a controller for now, so the keys can't be changed yet, and **in SSX 3 they only work with no controller plugged in**. Better PC controls are on the to-do list.
+In SSX 3 the keyboard plays as player 1, with or without a controller plugged in. Its keys can be changed in **Settings > Games > SSX 3**, under Keyboard, also while the game runs. SSX Online's can't be changed yet.
 
 ## SSX 3
 
 | Key | What it does |
 |---|---|
-| Left / Right | Steer. In the air: spin |
-| Up / Down | Crouch for speed / brake. In the air: flip |
-| J / L | Steer, and balance on a rail |
-| Z | Jump: hold, then let go at the edge. Hold the arrows as well to wind up a spin or flip |
-| A | Boost. In the air while grabbing: tweak the grab. After a fall: press it to get up |
-| Q, W, 1, 2 | In the air: grabs. Hold several at once for other grabs. On the snow: Q and 1 punch left, W and 2 punch right. On a rail: uber tricks |
-| X | Handplant |
+| A / D | Steer, and balance on a rail |
+| W / S | Crouch for speed / brake |
+| Space | Jump: hold, then let go at the edge. Hold the arrows as well to wind up a spin or flip |
+| Arrows | In the air: spin and flip |
+| E | Boost. In the air while grabbing: tweak the grab. After a fall: press it to get up |
+| I, K, O, L | In the air: grabs. Hold several at once for other grabs. On the snow: I and K punch left, O and L punch right. On a rail: uber tricks |
+| Y / H | Nose press / tail press; G and J turn it |
+| Q | Handplant |
+| R | Put me back on the track |
 | Enter | Pause |
-| Backspace | Put me back on the track |
 
-In the game's menus: the arrows move, **Z** or Enter chooses, **S** goes back, Q and W change tabs, A and X are the extra options shown on screen.
-
-Nose and tail presses need the right stick, which has no keys yet.
+In the game's menus: the arrows or W A S D move, **Space** chooses, **Backspace** goes back, I and O change tabs, E and Q are the extra options shown on screen. The game still shows a controller's buttons: cross is Space, square is E, circle is Q and triangle is Backspace.
 
 ## SSX Online
 
@@ -41,7 +40,7 @@ Nose and tail presses need the right stick, which has no keys yet.
 
 | Key | What it does |
 |---|---|
-| F1 | The launcher's own menu over the game: resume, settings, cheats, quit. Options in the game's own menus opens it too |
+| F1 or Escape | The launcher's own menu over the game: resume, settings, cheats, quit. Options in the game's own menus opens it too |
 | F3 | Show the frame rate |
 
 In the launcher: the arrows move, Enter chooses, Escape goes back.

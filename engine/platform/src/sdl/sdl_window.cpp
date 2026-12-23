@@ -39,6 +39,29 @@ Key MapKey(SDL_Scancode sc) {
     case SDL_SCANCODE_TAB: return Key::Tab;
     case SDL_SCANCODE_BACKSPACE: return Key::Backspace;
     case SDL_SCANCODE_0: return Key::Num0;
+    case SDL_SCANCODE_LSHIFT: return Key::LeftShift;
+    case SDL_SCANCODE_RSHIFT: return Key::RightShift;
+    case SDL_SCANCODE_LCTRL: return Key::LeftCtrl;
+    case SDL_SCANCODE_RCTRL: return Key::RightCtrl;
+    case SDL_SCANCODE_LALT: return Key::LeftAlt;
+    case SDL_SCANCODE_RALT: return Key::RightAlt;
+    case SDL_SCANCODE_MINUS: return Key::Minus;
+    case SDL_SCANCODE_EQUALS: return Key::Equals;
+    case SDL_SCANCODE_LEFTBRACKET: return Key::LeftBracket;
+    case SDL_SCANCODE_RIGHTBRACKET: return Key::RightBracket;
+    case SDL_SCANCODE_SEMICOLON: return Key::Semicolon;
+    case SDL_SCANCODE_APOSTROPHE: return Key::Apostrophe;
+    case SDL_SCANCODE_COMMA: return Key::Comma;
+    case SDL_SCANCODE_PERIOD: return Key::Period;
+    case SDL_SCANCODE_SLASH: return Key::Slash;
+    case SDL_SCANCODE_BACKSLASH: return Key::Backslash;
+    case SDL_SCANCODE_INSERT: return Key::Insert;
+    case SDL_SCANCODE_DELETE: return Key::Delete;
+    case SDL_SCANCODE_HOME: return Key::Home;
+    case SDL_SCANCODE_END: return Key::End;
+    case SDL_SCANCODE_PAGEUP: return Key::PageUp;
+    case SDL_SCANCODE_PAGEDOWN: return Key::PageDown;
+    case SDL_SCANCODE_KP_0: return Key::Pad0;
     default: break;
   }
   // SDL's letter, digit and function-key scancodes are contiguous, as are ours.
@@ -47,6 +70,9 @@ Key MapKey(SDL_Scancode sc) {
   }
   if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_9) {
     return static_cast<Key>(static_cast<int>(Key::Num1) + (sc - SDL_SCANCODE_1));
+  }
+  if (sc >= SDL_SCANCODE_KP_1 && sc <= SDL_SCANCODE_KP_9) {
+    return static_cast<Key>(static_cast<int>(Key::Pad1) + (sc - SDL_SCANCODE_KP_1));
   }
   if (sc >= SDL_SCANCODE_F1 && sc <= SDL_SCANCODE_F12) {
     return static_cast<Key>(static_cast<int>(Key::F1) + (sc - SDL_SCANCODE_F1));
@@ -234,6 +260,13 @@ public:
     else SDL_StopTextInput(window_);
   }
 
+  void SetRumble(u32 gamepadId, float low, float high, double seconds) override {
+    const auto it = gamepads_.find(static_cast<SDL_JoystickID>(gamepadId));
+    if (it == gamepads_.end()) return;
+    const auto level = [](float v) { return static_cast<Uint16>(std::clamp(v, 0.0f, 1.0f) * 65535.0f); };
+    SDL_RumbleGamepad(it->second, level(low), level(high), static_cast<Uint32>(seconds * 1000.0));
+  }
+
   bool ShowOpenFileDialog(const std::vector<FileFilter>& filters) override {
     {
       std::lock_guard lock(dialogs_->mutex);
@@ -260,13 +293,6 @@ public:
   void PollEvents(std::vector<Event>& out) override {
     {
       std::lock_guard lock(dialogs_->mutex);
-  void SetRumble(u32 gamepadId, float low, float high, double seconds) override {
-    const auto it = gamepads_.find(static_cast<SDL_JoystickID>(gamepadId));
-    if (it == gamepads_.end()) return;
-    const auto level = [](float v) { return static_cast<Uint16>(std::clamp(v, 0.0f, 1.0f) * 65535.0f); };
-    SDL_RumbleGamepad(it->second, level(low), level(high), static_cast<Uint32>(seconds * 1000.0));
-  }
-
       while (!dialogs_->results.empty()) {
         Event ev;
         ev.type = EventType::FileChosen;

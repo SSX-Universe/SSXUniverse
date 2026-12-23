@@ -63,6 +63,12 @@ extern const char kSsx3DecompCommit[];
 
 namespace {
 
+// A key of the keyboard held from one game frame to another.
+struct ScriptedKey {
+  platform::Key key;
+  int from, to;
+};
+
 struct Options {
   rhi::Backend backend = rhi::Backend::SdlGpu;
   std::string gpuDriver;  // overrides the saved Graphics API setting for this run
@@ -104,6 +110,7 @@ struct Options {
   std::string logPath;         // which; empty = a new one in <user data>/Logs
   std::string savesPath;       // empty = <user data>/Saves; each game writes in <saves>/<game id>/
   std::vector<std::pair<int, u32>> gameKeys;  // scripted game presses: (game frame, SSX_PAD_* button) (testing)
+  std::vector<ScriptedKey> gameKeyboard;  // the same for keys of the keyboard; the real one and controllers are then ignored
   int gameLeaveFrame = -1;     // scripted leave (testing)
   int playAgain = 0;           // how often --play starts its game again after leaving it (testing)
   std::vector<int> gameMenuFrames;  // scripted in-game menu toggles (testing)
@@ -157,7 +164,8 @@ void PrintUsage() {
       "  --game-keys=B@F,...     press pad button B (start, south, east, west, north, up, down, left, right, l1, r1,\n"
       "                          back; leave leaves the game; menu opens or closes the in-game menu, ui-K presses\n"
       "                          --keys name K in it) at game frame F (testing); with --screenshot, --frames counts\n"
-      "                          game frames, and frames with the menu open\n"
+      "                          game frames, and frames with the menu open; key-K@F-G holds key K of the keyboard\n"
+      "                          (Space, A, Left, ...) from frame F to G\n"
       "  --render-scale=N        draw a running game at N times its own resolution (1-8, default 3)\n"
       "  --log                   also write the log to a file: a new one for each run in Logs, in the user data folder\n"
       "  --log=PATH              or to this one\n"
@@ -323,6 +331,17 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
         }
         if (at != std::string::npos && at > 3 && item.compare(0, 3, "ui-") == 0) {
           opt.gameMenuKeys.emplace_back(std::atoi(item.c_str() + at + 1), item.substr(3, at - 3));
+          continue;
+        }
+        if (at != std::string::npos && at > 4 && item.compare(0, 4, "key-") == 0) {
+          const platform::Key key = platform::KeyFromId(item.substr(4, at - 4));
+          const size_t dash = item.find('-', at);
+          const int from = std::atoi(item.c_str() + at + 1);
+          if (key == platform::Key::Unknown) {
+            std::fprintf(stderr, "Bad --game-keys item '%s'\n", item.c_str());
+            return false;
+          }
+          opt.gameKeyboard.push_back({key, from, dash == std::string::npos ? from + 5 : std::atoi(item.c_str() + dash + 1)});
           continue;
         }
         u32 bit = 0;
@@ -631,6 +650,7 @@ int Run(Options opt) {
 
   launcher::LauncherApp app(launcher::CreateDefaultCatalog(), theme, settings, std::move(env),
                             opt.noSave ? std::string() : settingsPath, &installer);
+  std::map<std::string, std::vector<std::pair<std::string, std::string>>> keyInputs;  // by game: options that are keys, and the input each stands for
   std::vector<launcher::GameOptionList> gameOptionLists;  // what each game module offers on Settings > Games
   std::map<std::string, std::vector<std::string>> onlineRiders;  // by game: the content ids of whom a computer can ride as
   std::map<std::string, std::string> characterNames;              // by content id
@@ -685,8 +705,10 @@ int Run(Options opt) {
     showRecords();
 
     launcher::GameOptionList ssx3Options{"ssx3", {}};
+    auto& ssx3Keys = keyInputs["ssx3"];
     for (const games::ssx3::Option& o : games::ssx3::Options()) {
-      launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice, o.category};
+      launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice, o.category, *o.input != '\0'};
+      if (option.isKey) ssx3Keys.emplace_back(o.key, o.input);
       for (const games::ssx3::OptionChoice& choice : o.choices) option.choices.push_back({choice.id, choice.label});
       ssx3Options.options.push_back(std::move(option));
     }
@@ -744,7 +766,7 @@ int Run(Options opt) {
     for (const launcher::GameOptionList& list : gameOptionLists) {
       if (list.gameId != gameId) continue;
       for (const launcher::GameOption& o : list.options) {
-        const std::string fallback = o.choices.empty() ? (o.defaultValue ? "true" : "false") : o.defaultChoice;
+        const std::string fallback = o.choices.empty() && !o.isKey ? (o.defaultValue ? "true" : "false") : o.defaultChoice;
         options.emplace_back(o.key, launcher::GameOptionText(app.GetSettings().gameOptions, gameId, o.key, fallback));
       }
     }
@@ -759,6 +781,16 @@ int Run(Options opt) {
       if (!replaced) options.emplace_back(key, value);
     }
     return options;
+  };
+  // The keyboard as the game in `options` has it.
+  const auto setGameKeys = [&](const std::string& gameId, const std::vector<std::pair<std::string, std::string>>& options) {
+    std::vector<std::pair<platform::Key, std::string>> keys;
+    for (const auto& [option, inputName] : keyInputs[gameId]) {
+      for (const auto& [key, value] : options) {
+        if (key == option) keys.emplace_back(platform::KeyFromId(value), inputName);
+      }
+    }
+    pads.SetKeys(std::move(keys));
   };
   // Settings > Audio: the master volume, silent in the background if the player wants that.
   const auto masterVolume = [&]() -> float {
@@ -801,6 +833,7 @@ int Run(Options opt) {
     const std::string saves = opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath;
     launch.saveDir = platform::JoinPath(saves, gameId) + "/";
     launch.options = gameOptionsFor(gameId);
+    setGameKeys(gameId, launch.options);
     if (!gamePlayer) {
       gamePlayer = std::make_unique<host::GfxPlayer>(*device);
       if (!gamePlayer->Init()) {
@@ -929,7 +962,11 @@ int Run(Options opt) {
     }
     if (vsyncFor(current) != vsyncFor(applied)) device->SetVSync(vsyncFor(current));
     if (!(current.controls == applied.controls)) input.SetControls(current.controls);
-    if (game && current.gameOptions != applied.gameOptions) game->SetOptions(gameOptionsFor(runningGameId));
+    if (game && current.gameOptions != applied.gameOptions) {
+      const auto options = gameOptionsFor(runningGameId);
+      game->SetOptions(options);
+      setGameKeys(runningGameId, options);
+    }
     applied = current;
   };
 
@@ -937,6 +974,8 @@ int Run(Options opt) {
   // it too, where its menus say Options (`forOptions`).
   bool menuOpen = false;
   int menuFrames = 0;     // frames shown with the menu open (scripted runs count them with the game's)
+  host::GameSession::Motors motors[4]{};  // what the controllers were last told, and when
+  double motorsSaid[4]{};
   u32 heldAtResume[4]{};  // buttons held as the menu closed, kept from the game until released
   const auto setMenu = [&](bool open, bool forOptions = false) {
     if ((!game && !onlineView) || open == menuOpen) return;
@@ -974,8 +1013,6 @@ int Run(Options opt) {
       for (int p = 0; p < 4; ++p) {
         SsxPadState state;
         heldAtResume[p] = pads.State(p, state) ? state.buttons : 0;
-  host::GameSession::Motors motors[4]{};  // what the controllers were last told, and when
-  double motorsSaid[4]{};
       }
     }
   };
@@ -1008,6 +1045,10 @@ int Run(Options opt) {
   const auto leaveGame = [&] {
     const double start = platform::NowSeconds();
     app.SaveIfChanged();
+    for (int p = 0; p < 4; ++p) {
+      if (const u32 gamepad = pads.GamepadOf(p); gamepad && !(motors[p] == host::GameSession::Motors{})) window->SetRumble(gamepad, 0.0f, 0.0f, 0.0);
+      motors[p] = {};
+    }
     if (!game->Stop(5.0)) RestartLauncher(opt, app, gameEntry);
     game.reset();
     gamePlayer.reset();  // the game's textures
@@ -1045,10 +1086,6 @@ int Run(Options opt) {
       // A game has the window: its picture, its controls. Closing the window ends the process with it.
       const int scriptFrame = gameFrames + menuFrames;  // scripted runs: game frames, and frames with the menu open
       bool toggleMenu = menuAsked(scriptFrame);
-    for (int p = 0; p < 4; ++p) {
-      if (const u32 gamepad = pads.GamepadOf(p); gamepad && !(motors[p] == host::GameSession::Motors{})) window->SetRumble(gamepad, 0.0f, 0.0f, 0.0);
-      motors[p] = {};
-    }
       // Every frame, so presses from an earlier visit to the menu never reach the next one.
       input.SetClaimedSources({});
       input.BeginFrame();
@@ -1061,7 +1098,8 @@ int Run(Options opt) {
         }
         const bool keyDown = e.type == platform::EventType::KeyDown && !e.repeat;
         if (keyDown && e.key == platform::Key::F3) toggleFps();
-        if ((keyDown && e.key == platform::Key::F1) ||
+        // Escape opens the menu as well; in it, it is the menu's own Back.
+        if ((keyDown && (e.key == platform::Key::F1 || (e.key == platform::Key::Escape && !menuOpen))) ||
             (e.type == platform::EventType::GamepadButtonDown && e.gamepadButton == platform::GamepadButton::Guide)) {
           toggleMenu = true;
           continue;
@@ -1072,6 +1110,13 @@ int Run(Options opt) {
           input.OnEvent(e);
           if (e.type == platform::EventType::KeyDown || e.type == platform::EventType::GamepadButtonDown) continue;
         }
+        if (opt.gameKeyboard.empty()) pads.OnEvent(e);
+      }
+      for (const ScriptedKey& k : opt.gameKeyboard) {
+        if (scriptFrame < k.from) continue;
+        platform::Event e;
+        e.type = scriptFrame <= k.to ? platform::EventType::KeyDown : platform::EventType::KeyUp;
+        e.key = k.key;
         pads.OnEvent(e);
       }
       const bool optionsAsked = game->TakeMenuRequest();
@@ -1085,13 +1130,21 @@ int Run(Options opt) {
         state.buttons &= ~heldAtResume[p];
         if (p == 0 && !opt.gameKeys.empty()) {
           // Scripted presses are held for 6 game frames; the real controls are ignored so runs repeat.
-          state = {};
+          if (opt.gameKeyboard.empty()) state = {};
           connected = true;
           for (const auto& [at, bit] : opt.gameKeys) {
             if (scriptFrame >= at && scriptFrame < at + 6) state.buttons |= bit;
           }
         }
         game->SetPad(p, state, connected);
+        // Said again now and then, as a controller only shakes for as long as it was told to.
+        const host::GameSession::Motors wanted = game->Rumble(p);
+        const bool shakes = wanted.low > 0.0f || wanted.high > 0.0f;
+        if (wanted == motors[p] && !(shakes && frameStart - motorsSaid[p] > 0.5)) continue;
+        if (wanted != motors[p]) log::Debug("Controller {} shakes at {:.2f}, {:.2f}", p + 1, wanted.low, wanted.high);
+        motors[p] = wanted;
+        motorsSaid[p] = frameStart;
+        if (const u32 gamepad = pads.GamepadOf(p)) window->SetRumble(gamepad, wanted.low, wanted.high, 1.0);
       }
       const bool scriptedLeave = opt.gameLeaveFrame >= 0 && scriptFrame >= opt.gameLeaveFrame;
       if (pads.LeaveRequested() || scriptedLeave || game->Finished()) {
@@ -1137,14 +1190,6 @@ int Run(Options opt) {
       device->GetBackbufferSize(bw, bh);
       // The game's picture takes the launcher's shape (Display > Aspect ratio, or the whole window), and the game
       // is told that shape so that it can draw for it.
-        // Said again now and then, as a controller only shakes for as long as it was told to.
-        const host::GameSession::Motors wanted = game->Rumble(p);
-        const bool shakes = wanted.low > 0.0f || wanted.high > 0.0f;
-        if (wanted == motors[p] && !(shakes && frameStart - motorsSaid[p] > 0.5)) continue;
-        if (wanted != motors[p]) log::Debug("Controller {} shakes at {:.2f}, {:.2f}", p + 1, wanted.low, wanted.high);
-        motors[p] = wanted;
-        motorsSaid[p] = frameStart;
-        if (const u32 gamepad = pads.GamepadOf(p)) window->SetRumble(gamepad, wanted.low, wanted.high, 1.0);
       const Rect picture = FitAspect(static_cast<float>(bw), static_cast<float>(bh),
                                      launcher::AspectRatioValue(app.GetSettings().display.aspectRatio));
       if (picture.h > 0.0f) game->SetDisplayAspect(picture.w / picture.h);

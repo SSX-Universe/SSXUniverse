@@ -308,12 +308,12 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
       // game.<game id>.<option key>
       const std::string_view rest = key.substr(5);
       const size_t dot = rest.find('.');
-      // The value is on/off or a choice id; whether the game still offers that choice is
+      // The value is on/off, a choice id or a key's; whether the game still offers that choice is
       // checked where the option is shown, since the game's module may not be loaded here.
       bool v = false;
       ok = dot != std::string_view::npos && IsGameOptionKey(rest.substr(0, dot)) && IsGameOptionKey(rest.substr(dot + 1));
       if (ok && ParseBool(value, v)) s.gameOptions[std::string(rest)] = v ? "true" : "false";
-      else if (ok && IsGameOptionKey(value)) s.gameOptions[std::string(rest)] = std::string(value);
+      else if (ok && (IsGameOptionKey(value) || platform::KeyFromId(value) != platform::Key::Unknown)) s.gameOptions[std::string(rest)] = std::string(value);
       else ok = false;
     }
     else if (key.starts_with("controls.key.")) {
