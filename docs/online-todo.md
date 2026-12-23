@@ -35,6 +35,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Controls while watching others | open | Asked for by the owner: watching the others after the finish works, but its controls are to be improved. How is to be agreed; now only Left and Right go to another rider. |
 | Visual curtains | open | Asked for by the owner: the sheets a course has that say what behind them can't be seen, so that it isn't drawn (SSX 3's `main/occlude.cpp`). They need to work in SSX Online as in the game. |
 | All riders together in the lobby | open | Asked for by the owner (23 December): everybody in the lobby standing on screen together, in the style of Call of Duty's lobbies. Ask the owner before starting: they will explain how they want it. |
+| Remember the last character | open | Asked for by the owner (24 December): the lobby starts with the character that was chosen last, also after the launcher was closed. |
 | Player icons all alike | open | Asked for by the owner (23 December): the players' icons should all be of one kind, everybody's a head. |
 
 ### Playing together
