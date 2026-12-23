@@ -36,8 +36,8 @@ std::atomic<bool> g_openScreen{false}, g_save{false}; // chosen, until the game 
 bool g_opened = false;
 
 float g_volumes[3] = {-1.0f, -1.0f, -1.0f}; // as last put into the sound system
+// The setting each player's camera last took.
 eCamAlgoType g_cameras[2] = {CAMERA_ALGORITHM_CHASE_DEFAULT_3, CAMERA_ALGORITHM_CHASE_DEFAULT_3};
-bool g_inRace = false;
 
 eCamAlgoType wanted_camera(int view)
 {
@@ -150,22 +150,21 @@ void port_update_options()
     // A race starts with these.
     for (int view = 0; view < 2; view++) {
         cChaseCameraController::persistentPlayerChoiceType[view] = wanted_camera(view);
-        if (!g_inRace) g_cameras[view] = wanted_camera(view);
     }
-    g_inRace = false;
 }
 
 void port_update_race_options(cAI* ai)
 {
-    g_inRace = true;
     cGameViewMan* views = SSXApp->getGame()->ViewMan;
     for (int i = 0; i < 2; i++) {
         const eCamAlgoType camera = wanted_camera(i);
-        if (g_cameras[i] != camera) {
+        cChaseCameraController* chase =
+            views && i < (int)views->getNumView() ? views->getView(i)->getChaseController() : 0;
+        // Not taken as done until there is a camera to tell: this isn't called while the race is paused, which is when
+        // the setting is mostly changed.
+        if (chase && chase->getTarget() && g_cameras[i] != camera) {
             g_cameras[i] = camera;
-            if (views && i < (int)views->getNumView() && views->getView(i)->getChaseController()) {
-                views->getView(i)->getChaseController()->switchCamera_UserChange(camera);
-            }
+            if (chase->CamSwitchRecord.PlayerChoiceType != camera) chase->switchCamera_UserChange(camera); // else begun with it
         }
         cPlayer* player = ai && i < ai->getNumPlayers() ? ai->getPlayer(i) : 0;
         if (player && player->Input && !player->isComputer()) {
