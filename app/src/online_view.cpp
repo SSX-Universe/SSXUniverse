@@ -677,7 +677,8 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
 }
 
 void OnlineView::SetRecords(online::Records* records) {
-  records_ = records;
+  // A game with modifiers is another game: its runs are neither held against the best nor kept.
+  records_ = online::Modified(style_->Options(), rules_.choices) ? nullptr : records;
   if (!records_ || rules_.kind != online::EventKind::Race) return;
   for (const online::BestRun& run : records_->Best(courseId_, rules_.kind)) best_ = best_ > 0.0 ? std::min(best_, run.time) : run.time;
 }

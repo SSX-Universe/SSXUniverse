@@ -45,6 +45,7 @@ struct LobbyOption {
   std::vector<Choice> choices;
   std::string standard;
   bool forOpponents = false;  // only matters with computer riders
+  bool modifier = false;      // on the page of modifiers
 };
 
 struct LobbyGame {
@@ -174,6 +175,7 @@ public:
   // What was chosen of the current game's options; nothing for those that are as the game has them.
   std::map<std::string, std::string> Choices() const;
   bool InEventSettings() const { return panel_ == Panel::EventSettings; }
+  bool InModifiers() const { return panel_ == Panel::Modifiers; }
   bool MapPickerOpen() const { return panel_ == Panel::MapPicker; }
   bool CharacterPickerOpen() const { return panel_ == Panel::CharacterPicker; }
   // The tab showing in whichever picker is open.
@@ -183,7 +185,8 @@ public:
   static ui::WidgetId ItemId(Item item);
   static ui::WidgetId StartId();
   static ui::WidgetId CloseId();
-  static ui::WidgetId SettingsDoneId();
+  static ui::WidgetId SettingsDoneId();  // of the modifiers, too
+  static ui::WidgetId ModifiersId();
   static ui::WidgetId OptionId(const std::string& key);
   static ui::WidgetId MapTabId(int tab);
   static ui::WidgetId MapEntryId(int index);
@@ -194,11 +197,16 @@ public:
   int PickerScroll() const { return pickerScroll_; }
 
 private:
-  enum class Panel { None, EventSettings, MapPicker, CharacterPicker };
+  enum class Panel { None, EventSettings, Modifiers, MapPicker, CharacterPicker };
   struct Frame;
   void HandleSeats(const ui::InputFrame& in);
   void DrawMenu(Frame& f, LobbyResult& result);
   void DrawEventSettings(Frame& f);
+  void DrawModifiers(Frame& f);
+  void DrawOption(Frame& f, const LobbyOption& o, int row, std::string& about);
+  void EndSettings(Frame& f, ui::WidgetId first, int row, const std::string& about);
+  const std::string& Chosen(const LobbyOption& o) const;  // of its choices
+  std::string ModifierSummary() const;                    // empty for none
   void DrawMapPicker(Frame& f);
   void DrawCharacterPicker(Frame& f);
   // The tab bar both pickers share; `count` is the number of entries in the shown tab, for
@@ -238,6 +246,7 @@ private:
   ui::InputSource hostSource_ = ui::kNoInputSource;
   Panel panel_ = Panel::None;
   Panel closedPanel_ = Panel::None;  // just closed: put focus back on the row that opened it
+  bool fromModifiers_ = false;       // back in the event settings from their page
   bool focusPanel_ = false;          // just opened: put focus inside it
   int pickerTab_ = 0;
   int pickerScroll_ = 0;  // first visible map, or first visible row of characters

@@ -143,6 +143,7 @@ ui::WidgetId EventLobbyScreen::ItemId(Item item) { return ui::HashId("lobby_item
 ui::WidgetId EventLobbyScreen::StartId() { return ui::HashId("lobby_start"); }
 ui::WidgetId EventLobbyScreen::CloseId() { return ui::HashId("lobby_close"); }
 ui::WidgetId EventLobbyScreen::SettingsDoneId() { return ui::HashId("lobby_settings_done"); }
+ui::WidgetId EventLobbyScreen::ModifiersId() { return ui::HashId("lobby_modifiers"); }
 ui::WidgetId EventLobbyScreen::OptionId(const std::string& key) { return ui::HashId("lobby_option_" + key); }
 ui::WidgetId EventLobbyScreen::MapTabId(int tab) { return ui::HashId("lobby_map_tab", tab); }
 ui::WidgetId EventLobbyScreen::MapEntryId(int index) { return ui::HashId("lobby_map_entry", index); }
@@ -221,20 +222,38 @@ std::map<std::string, std::string> EventLobbyScreen::Choices() const {
 
 std::string EventLobbyScreen::EventSummary() const {
   if (kind_ == LobbyKind::SingleEvent) {
-    return settings_.opponents == 0 ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
-                                    : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, settings_.opponents, settings_.opponents == 1 ? "" : "s");
+    const std::string on = ModifierSummary();
+    return (settings_.opponents == 0 ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
+                                     : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, settings_.opponents, settings_.opponents == 1 ? "" : "s")) +
+           (on.empty() ? on : kDot + on);
   }
   // For those who can't look it up in the event settings: what isn't as usual.
   std::string summary = EventTypeName(settings_.type);
   if (settings_.opponents > 0) summary += std::format("{}{} computer rider{}", kDot, settings_.opponents, settings_.opponents == 1 ? "" : "s");
   const auto chosen = Choices();
   for (const LobbyOption* o : Options()) {
+    if (o->modifier) continue;
     const auto mine = chosen.find(o->key);
     for (const LobbyOption::Choice& c : o->choices) {
       if (mine != chosen.end() && mine->second == c.id && c.id != o->standard) summary += std::string(kDot) + c.name;
     }
   }
+  if (const std::string on = ModifierSummary(); !on.empty()) summary += kDot + on;
   return summary;
+}
+
+const std::string& EventLobbyScreen::Chosen(const LobbyOption& o) const {
+  const LobbyGame* game = CurrentGame();
+  const auto of = game ? choices_.find(game->id) : choices_.end();
+  if (of == choices_.end()) return o.standard;
+  const auto mine = of->second.find(o.key);
+  return mine != of->second.end() && std::any_of(o.choices.begin(), o.choices.end(), [&](const LobbyOption::Choice& c) { return c.id == mine->second; }) ? mine->second : o.standard;
+}
+
+std::string EventLobbyScreen::ModifierSummary() const {
+  int on = 0;
+  for (const LobbyOption* o : Options()) on += o->modifier && Chosen(*o) != o->standard;
+  return on == 0 ? std::string() : std::format("{} modifier{}", on, on == 1 ? "" : "s");
 }
 
 bool EventLobbyScreen::CanPlay() const { return Follows() ? hasEvent_ : CurrentGame() && !MapContentId().empty(); }
@@ -386,6 +405,11 @@ void EventLobbyScreen::OpenPanel(Panel panel) {
 }
 
 void EventLobbyScreen::ClosePanel() {
+  if (panel_ == Panel::Modifiers) {  // back to the page it is part of
+    OpenPanel(Panel::EventSettings);
+    fromModifiers_ = true;
+    return;
+  }
   closedPanel_ = panel_;
   panel_ = Panel::None;
 }
@@ -476,8 +500,9 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   const bool picker = panel == Panel::MapPicker || panel == Panel::CharacterPicker;
   if (picker) ui.SetInteractionEnabled(false);
   if (panel == Panel::EventSettings) DrawEventSettings(f);
+  else if (panel == Panel::Modifiers) DrawModifiers(f);
   else DrawMenu(f, result);
-  DrawPreviews(f);
+  if (panel != Panel::EventSettings && panel != Panel::Modifiers) DrawPreviews(f);  // their pages need the room
   if (kind_ == LobbyKind::Online) DrawParty(f);
   else DrawLobby(f, online);
   const Rect start = f.R(f.W - kMargin - kStartWidth, f.H - kBottomMargin - kStartHeight, kStartWidth, kStartHeight);
@@ -538,9 +563,8 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Outfits), f.Row(3), "Outfits")) result.action = LobbyAction::Outfits;
 
   const std::string summary = EventSummary();
-  if (int only = 0; follows) {
-    ui::OptionRow(ui, c, theme_, ItemId(Item::EventSettings), f.Row(4), "Event settings", only, {summary}, false);
-  } else if (ui::ButtonRow(ui, c, theme_, ItemId(Item::EventSettings), f.Row(4), "Event settings", summary)) {
+  // Who doesn't host can look at them there.
+  if (ui::ButtonRow(ui, c, theme_, ItemId(Item::EventSettings), f.Row(4), "Event settings", summary)) {
     OpenPanel(Panel::EventSettings);
   }
   if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Leaderboard), f.Row(5), "Leaderboard")) result.action = LobbyAction::Leaderboard;
@@ -560,8 +584,8 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
   render::Canvas& c = f.canvas;
   const ui::WidgetId first = ui::HashId("lobby_event_type");
   if (focusPanel_) {
-    ui.SetFocus(first);
-    focusPanel_ = false;
+    ui.SetFocus(fromModifiers_ ? ModifiersId() : first);
+    focusPanel_ = fromModifiers_ = false;
   }
   ui.SetDefaultFocus(first);
 
@@ -586,24 +610,62 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     if (ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", opponents, 0, kMaxOpponents, 1, "") && !Follows()) settings_.opponents = opponents;
   }
   std::string about;
+  bool modifiers = false;
   for (const LobbyOption* o : Options()) {
-    auto& chosen = choices_[CurrentGame()->id];
-    const auto mine = chosen.find(o->key);
-    const std::string& now = mine != chosen.end() ? mine->second : o->standard;
-    std::vector<std::string> names;
-    int index = 0;
-    for (const LobbyOption::Choice& choice : o->choices) {
-      if (choice.id == now) index = static_cast<int>(names.size());
-      names.push_back(choice.name);
-    }
-    const bool matters = !o->forOpponents || settings_.opponents > 0;
-    const bool changed = ui::OptionRow(ui, c, theme_, OptionId(o->key), f.Row(row++), o->name, index, names, matters);
-    if (ui.FocusedId() == OptionId(o->key) && static_cast<size_t>(index) < o->choices.size()) about = o->choices[static_cast<size_t>(index)].about;
-    if (!changed) continue;
-    const std::string& id = o->choices[static_cast<size_t>(index)].id;
-    if (id == o->standard) chosen.erase(o->key);
-    else chosen[o->key] = id;
+    if (o->modifier) modifiers = true;
+    else DrawOption(f, *o, row++, about);
   }
+  if (modifiers) {
+    const std::string on = ModifierSummary();
+    if (ui::ButtonRow(ui, c, theme_, ModifiersId(), f.Row(row++), "Modifiers", on.empty() ? "None" : on)) OpenPanel(Panel::Modifiers);
+    if (ui.FocusedId() == ModifiersId()) about = "Change the game for everybody: endless boost, giants, floaty jumps and more.";
+  }
+  EndSettings(f, first, row, about);
+}
+
+// The game's modifiers, a page of the event settings.
+void EventLobbyScreen::DrawModifiers(Frame& f) {
+  const float px = 24 * f.s;
+  f.canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim,
+                            "MODIFIERS" + std::string(kDot) + "For everybody. These runs don't go on the leaderboard.");
+  ui::WidgetId first = SettingsDoneId();
+  std::string about;
+  int row = 0;
+  for (const LobbyOption* o : Options()) {
+    if (!o->modifier) continue;
+    if (row == 0) first = OptionId(o->key);
+    if (row == 0 && focusPanel_) f.ui.SetFocus(first);
+    DrawOption(f, *o, row++, about);
+  }
+  focusPanel_ = false;
+  f.ui.SetDefaultFocus(first);
+  EndSettings(f, first, row, about);
+}
+
+// A row for something the game lets players choose. `about` gets what the choice does while the row has focus.
+void EventLobbyScreen::DrawOption(Frame& f, const LobbyOption& o, int row, std::string& about) {
+  const std::string& now = Chosen(o);
+  std::vector<std::string> names;
+  int index = 0;
+  for (const LobbyOption::Choice& choice : o.choices) {
+    if (choice.id == now) index = static_cast<int>(names.size());
+    names.push_back(choice.name);
+  }
+  const bool matters = !o.forOpponents || settings_.opponents > 0;
+  const bool changed = ui::OptionRow(f.ui, f.canvas, theme_, OptionId(o.key), f.Row(row), o.name, index, names, matters);
+  if (static_cast<size_t>(index) >= o.choices.size()) return;
+  if (f.ui.FocusedId() == OptionId(o.key)) about = o.choices[static_cast<size_t>(index)].about;
+  if (!changed || Follows()) return;  // who doesn't host sees what the host chose
+  auto& chosen = choices_[CurrentGame()->id];
+  const std::string& id = o.choices[static_cast<size_t>(index)].id;
+  if (id == o.standard) chosen.erase(o.key);
+  else chosen[o.key] = id;
+}
+
+// The end of a page of settings: Done, what is said about the row with focus, and the ways to and from the rest.
+void EventLobbyScreen::EndSettings(Frame& f, ui::WidgetId first, int row, const std::string& about) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
   if (ui::ButtonRow(ui, c, theme_, SettingsDoneId(), f.Row(row++), "Done")) ClosePanel();
   if (!about.empty()) {
     float size = 26 * f.s;

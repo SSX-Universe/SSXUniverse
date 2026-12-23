@@ -35,6 +35,7 @@
 #include "visualfx/airstreamer.h"
 #include "visualfx/angerfx.h"
 #include "visualfx/punchfx.h"
+#include "visualfx/cheatfx.h"
 #include "render/playerlights.h"
 
 namespace ssx::online::ssx3::game {

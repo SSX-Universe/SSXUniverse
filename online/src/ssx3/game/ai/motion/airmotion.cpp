@@ -33,7 +33,7 @@ static inline bool isAirAdjusting(float adjust) { return EA::Math::fAbs(adjust) 
 void cAirMotion::gainFocus(eMotionState prev)
 {
     IsLandVelAlign = prev == MS_Handplant;
-    AirPredictor->startLaunchIntoAir(Orientation.P, Velocity, 3333.3335f);
+    AirPredictor->startLaunchIntoAir(Orientation.P, Velocity, port_speed_limit(3333.3335f)); // PORT: the Cheats page's
 }
 
 void cAirMotion::loseFocus(eMotionState next)
@@ -101,8 +101,9 @@ void cAirMotion::resolve()
                 static_cast<eSurfaceType>(info.Stype));
             if (surface->IsResetSurface ||
                 (info.Patch && tIntersectInfo::isPatchResetSurface(info.Patch->m_sSurfaceFlags))) {
-                checkForReset(false, eAR_ResetSurface);
-                return;
+                if (checkForReset(false, eAR_ResetSurface)) { // PORT: false with the Cheats page's No reset
+                    return;
+                }
             }
             float sunk = (info.Ipos - Orientation.P) * info.Inorm - surface->PowderDepth3G;
             if (sunk > 0.0f) {

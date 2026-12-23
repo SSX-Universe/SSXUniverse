@@ -257,6 +257,8 @@ add_library(ssx_online_ssx3_game STATIC
   visualfx/airstreamer.cpp
   visualfx/angerfx.cpp
   visualfx/punchfx.cpp
+  visualfx/cheatfx.cpp
+  cheats.cpp
   render/playerlights.cpp
   visualfx/crowdrender2d.cpp
   visualfx/boardwakefx.cpp

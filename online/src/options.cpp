@@ -20,6 +20,14 @@ const char* EventKindName(EventKind kind) {
   return "";
 }
 
+bool Modified(const std::vector<EventOption>& options, const EventChoices& choices) {
+  return std::any_of(options.begin(), options.end(), [&](const EventOption& o) {
+    const auto chosen = choices.find(o.key);
+    return o.modifier && chosen != choices.end() && chosen->second != o.standard &&
+           std::any_of(o.choices.begin(), o.choices.end(), [&](const EventOption::Choice& c) { return c.id == chosen->second; });
+  });
+}
+
 std::string WriteChoices(const EventChoices& choices) {
   std::string text;
   for (const auto& [key, choice] : choices) {

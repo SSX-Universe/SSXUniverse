@@ -1630,6 +1630,45 @@ SSX_TEST(Ssx3RidersAreAsAbleAsChosen) {
   }
 }
 
+SSX_TEST(Ssx3ModifiersChangeTheGame) {
+  const Ground ground(Slope(40, 11, 0.3f));
+  const auto style = online::ssx3::MakeOnlineStyle();
+  struct Ride {
+    float far = 0.0f;
+    int inAir = 0;
+  };
+  // Boosting all the way down, with a jump after a second.
+  const auto ride = [&](const EventChoices& choices) {
+    const RiderSetup one{nullptr, {5, 165, 0}, {1, 0, 0}};
+    const auto riders = style->NewRiders(ground, kNoRoute, "ssx3/course/ARA1", {&one, 1}, {.choices = choices});
+    Ride r;
+    for (int i = 0; i < 240; ++i) {
+      RideInput in{.left = {0.0f, 1.0f}};
+      in.Press(PadButton::West);
+      if (i >= 60 && i < 100) in.Press(PadButton::South);
+      riders->Step(std::array<RideInput, 1>{in});
+      r.inAir += riders->State(0).inAir;
+    }
+    r.far = riders->State(0).board.offset.x;
+    return r;
+  };
+  const Ride usual = ride({});
+  CHECK(usual.inAir > 0);
+  CHECK(ride({{"push", "fast"}}).far > usual.far + 5.0f);
+  CHECK(ride({{"boost", "endless"}}).far > usual.far + 1.0f);
+  CHECK(ride({{"spectral", "on"}}).far > ride({{"boost", "endless"}}).far + 1.0f);
+  CHECK(ride({{"jumps", "floaty"}}).inAir > usual.inAir * 3 / 2);
+  for (const EventOption& o : style->Options()) {
+    if (!o.modifier) continue;
+    // Words it doesn't know, as a party could send, change nothing.
+    CHECK_EQ(ride({{o.key, "nonsense"}}).far, usual.far);
+    CHECK(!Modified(style->Options(), {{o.key, "nonsense"}}));
+    CHECK(!Modified(style->Options(), {{o.key, o.standard}}));
+    CHECK(Modified(style->Options(), {{o.key, (o.choices[0].id == o.standard ? o.choices[1] : o.choices[0]).id}}));
+  }
+  CHECK(!Modified(style->Options(), {{"abilities", "11"}}));
+}
+
 SSX_TEST(Ssx3UbersAreKeptWithTheOutfit) {
   using namespace online::ssx3;
   CHECK_EQ(UberGrabs().size(), 6u);

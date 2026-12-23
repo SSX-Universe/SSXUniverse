@@ -20,10 +20,13 @@ struct EventOption {
   std::vector<Choice> choices;
   std::string standard;        // one of their ids
   bool forOpponents = false;   // about computer riders alone
+  bool modifier = false;       // turns the game into another one: listed apart, and such runs aren't among the best
 };
 
 // What was chosen, by the options' keys. What isn't in here, or means nothing to the game, is as the game has it.
 using EventChoices = std::map<std::string, std::string>;
+// Whether any of the game's modifiers is on.
+bool Modified(const std::vector<EventOption>& options, const EventChoices& choices);
 
 // The kinds of event every SSX game has, on any course: a race to the finish, or tricks for points on the way down. How a
 // game plays one on a course of its own kind, such as a pipe, is up to its style.

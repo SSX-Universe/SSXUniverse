@@ -450,11 +450,23 @@ public:
                                    std::format("Every player has {} of {} in speed, tricks and all other abilities, on any peak.", i, kMostAbility)});
     }
     return {std::move(abilities),
-            {.key = kDifficulty, .name = "Opponents ride", .choices = {{"0", "Easy", "As SSX 3 has it on easy."}, {"1", "Medium", "As SSX 3 has it on medium."}, {"2", "Hard", "As SSX 3 has it on hard."}}, .standard = "1", .forOpponents = true}};
+            {.key = kDifficulty, .name = "Opponents ride", .choices = {{"0", "Easy", "As SSX 3 has it on easy."}, {"1", "Medium", "As SSX 3 has it on medium."}, {"2", "Hard", "As SSX 3 has it on hard."}}, .standard = "1", .forOpponents = true},
+            // SSX 3's cheats, as its port has them on its Cheats page, and what else its own code can do.
+            {.key = kBoost, .name = "Boost", .choices = {{"usual", "Usual", "Earned with tricks and used up by boosting."}, {"endless", "Never runs out", "Everybody's boost is always full."},
+                                                         {"leaky", "Drains quickly", "What isn't used is soon gone."}, {"none", "None", "Nobody can boost, whatever they do."}}, .standard = "usual", .modifier = true},
+            {.key = kSpeed, .name = "Top speed", .choices = {{"usual", "Usual", "Up to what the rider's abilities allow."}, {"free", "No limit", "As fast as the slopes and boosts take you."}}, .standard = "usual", .modifier = true},
+            {.key = kPush, .name = "Acceleration", .choices = {{"usual", "Usual", "As SSX 3 has it."}, {"fast", "Fast", "Everybody gets up to speed in a moment."}}, .standard = "usual", .modifier = true},
+            {.key = kJumps, .name = "Jumps", .choices = {{"usual", "Usual", "As SSX 3 has them."}, {"floaty", "Floaty", "Half the gravity in the air: higher, longer, and more time for tricks."}}, .standard = "usual", .modifier = true},
+            {.key = kSize, .name = "Rider size", .choices = {{"tiny", "Tiny", "Everybody at half their size."}, {"small", "Small", "Everybody at three quarters of their size."}, {"usual", "Usual", "As they are."},
+                                                              {"big", "Big", "Everybody half as big again."}, {"giant", "Giant", "Everybody at two and a half times their size."}}, .standard = "usual", .modifier = true},
+            {.key = kFalls, .name = "Getting up", .choices = {{"slow", "Slow", "Falls cost more time."}, {"usual", "Usual", "As SSX 3 has it."}, {"quick", "Quick", "Falls cost less time."}}, .standard = "usual", .modifier = true},
+            {.key = kResets, .name = "Auto reset", .choices = {{"usual", "Usual", "Whoever leaves the course is put back on it."}, {"never", "Never", "Players ride on wherever they get to, unless they fall out of the world. The reset button still works."}}, .standard = "usual", .modifier = true},
+            {.key = kSpectral, .name = "Spectral mode", .choices = {{"off", "Off", "SSX 3's hidden Ultra Uber."}, {"on", "On", "SSX 3's hidden Ultra Uber: ghostly players with endless, much faster boost."}}, .standard = "off", .modifier = true}};
   }
 
 private:
   static constexpr const char *kAbilities = "abilities", *kDifficulty = "difficulty", *kByPeak = "peak";
+  static constexpr const char *kBoost = "boost", *kSpeed = "speed", *kPush = "push", *kJumps = "jumps", *kSize = "size", *kFalls = "falls", *kResets = "resets", *kSpectral = "spectral";
   static constexpr int kMostAbility = 11;
   static StageRules RulesFrom(const online::EventRules& rules) {
     const online::EventChoices& choices = rules.choices;
@@ -464,7 +476,20 @@ private:
       if (found != choices.end()) (void)std::from_chars(found->second.data(), found->second.data() + found->second.size(), n);
       return n >= low && n <= high ? n : standard;
     };
-    return {.kind = rules.kind, .abilities = number(kAbilities, 1, kMostAbility, 0), .difficulty = number(kDifficulty, 0, 2, 1)};
+    const auto is = [&](const char* key, std::string_view choice) {
+      const auto found = choices.find(key);
+      return found != choices.end() && found->second == choice;
+    };
+    game::tModifiers m;
+    m.BoostMode = is(kBoost, "endless") ? game::kBOOST_Unlimited : is(kBoost, "leaky") ? game::kBOOST_ExtraLeaky : is(kBoost, "none") ? game::kBOOST_Off : game::kBOOST_Normal;
+    m.RecoveryMode = is(kFalls, "slow") ? game::kWRM_Slower : is(kFalls, "quick") ? game::kWRM_Faster : game::kWRM_Normal;
+    m.Spectral = is(kSpectral, "on");
+    m.NoSpeedLimit = is(kSpeed, "free");
+    m.FastAcceleration = is(kPush, "fast");
+    m.NoReset = is(kResets, "never");
+    m.RiderSize = is(kSize, "tiny") ? 0.5f : is(kSize, "small") ? 0.75f : is(kSize, "big") ? 1.5f : is(kSize, "giant") ? 2.5f : 1.0f;
+    m.AirGravity = is(kJumps, "floaty") ? 0.5f : 1.0f;
+    return {.kind = rules.kind, .abilities = number(kAbilities, 1, kMostAbility, 0), .difficulty = number(kDifficulty, 0, 2, 1), .modifiers = m};
   }
 
   std::string filesDir_;

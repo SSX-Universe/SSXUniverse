@@ -333,7 +333,7 @@ void cRiderHandler::updateRiderFX(bool unknown)
     cPlayerIndicatorFX::update();
     cDynamicSprayFX::update();
     cPunchFX::update();
-    cCheatFX::update();
+    // ONLINE: not cCheatFX::update, which moves the rider: Stage::Step has it, since this is only for who looks
 }
 
 void cRiderHandler::renderRiderFX()

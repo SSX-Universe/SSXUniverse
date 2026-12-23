@@ -183,7 +183,7 @@ float cAirPredictor::simOneTick(const t4Vector& position, const t4Vector& veloci
     newPosition = position + velocity * (1.0f / 60.0f);
     newVelocity = velocity + t4Vector(velocity.x * (-0.2f * (1.0f / 60.0f)),
                                       velocity.y * (-0.2f * (1.0f / 60.0f)),
-                                      velocity.z > 0.0f ? -850.0f * (1.0f / 60.0f) : -1900.0f * (1.0f / 60.0f), 0.0f);
+                                      (velocity.z > 0.0f ? -850.0f * (1.0f / 60.0f) : -1900.0f * (1.0f / 60.0f)) * SSXApp->Modifiers.AirGravity, 0.0f); // ONLINE: the event's
     float speed = ~newVelocity;
     if (speed > TerminalVel) {
         newVelocity *= TerminalVel / speed;

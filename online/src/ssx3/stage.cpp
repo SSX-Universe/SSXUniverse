@@ -447,6 +447,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   app_->Location = LocationOf(courseId);
   app_->Current = -1;
   app_->Difficulty = rules.difficulty;
+  app_->Modifiers = rules.modifiers;
   for (auto& feelings : app_->Aggression) std::fill(std::begin(feelings), std::end(feelings), game::tBERelationDB{game::kAGG_NEUTRAL, game::kAGG_NONE, 0});
   s.ai.RaceRankType = game::AI_RR_DistToFinish;
   s.ai.CountdownTicksLeft = 180;
@@ -620,6 +621,8 @@ void Stage::Add(const StageRider& setup, bool filmed) {
   }
   model->compile(false);
   r->loadRider(model);
+  r->setBoostMode(rules_.modifiers.BoostMode);
+  r->setWipeoutRecoveryMode(rules_.modifiers.RecoveryMode);
   for (game::tOpponentInfo& other : r->Opponents) other = {}, other.XYDist = 1.0e10f;  // until cAI::InitGroupAI
   r->initAlways();
   // Down a whole peak the game puts riders where its path starts, riding (cRider::initAlways); a race here starts from a
@@ -860,6 +863,7 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
   all([](game::cPlayer& r) { r.updateSplit10(); });
   all([](game::cPlayer& r) { r.updateSplit11(); });
   all([](game::cPlayer& r) { r.updateSplit12(); });
+  all([](game::cPlayer& r) { r.RiderHandler->cCheatFX::update(); });
   // The end of cAI::update: what is near riders is woken, and the dangers counted.
   if (s.world && s.world->Loaded()) s.focus->update();
   s.danger->Update();

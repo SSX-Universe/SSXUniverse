@@ -68,6 +68,7 @@ struct StageRules {
   online::EventKind kind = online::EventKind::Race;
   int abilities = 0;   // the level of all seven of a player's, 1 to 11; 0 for what computer riders have on that peak
   int difficulty = 1;  // how well computer riders do: 0 to 2
+  game::tModifiers modifiers;
 };
 
 class Stage {

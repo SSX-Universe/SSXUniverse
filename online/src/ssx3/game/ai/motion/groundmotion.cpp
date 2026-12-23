@@ -311,7 +311,7 @@ void cGroundMotion::step()
     float digSpeed = relVel * DigDir;
     float lean = -Lean.Value;
     float snowForce = getSnowForce(surfData, SnowOffset, normalSpeed, dt);
-    float boostForce = getBoostForce(surfData);
+    float boostForce = port_boost_force(this, getBoostForce(surfData)); // PORT: the Cheats page's acceleration
     float slipForce = getSlipForce(surfData, slipSpeed, snowForce / surfData->Gravity);
     float digForce = getDigForce(surfData, digSpeed, slipSpeed, lean);
     if (GroundNormal.z < 0.0f && snowForce < 0.0f) {

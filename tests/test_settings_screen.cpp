@@ -1153,6 +1153,71 @@ SSX_TEST(EventSettingsReplaceTheListAndBackReturns) {
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::EventSettings));
 }
 
+SSX_TEST(ModifiersHaveAPageOfTheEventSettings) {
+  AppHarness h;
+  GameEventLists game{"tricky", {{"One", "", "", "tricky/course/one"}}, {{"Mac", "", "tricky/rider/mac"}}};
+  game.options = {{"abilities", "Abilities", {{"0", "Own", ""}, {"1", "All", ""}}, "0"}, {"boost", "Boost", {{"usual", "Usual", ""}, {"none", "None", ""}}, "usual", false, true}};
+  h.app->SetEventLists({game});
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.Frame();
+  EventLobbyScreen& lobby = h.app->LobbyUi();
+  h.ctx.SetFocus(EventLobbyScreen::ItemId(Item::EventSettings));
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::ModifiersId());
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK(lobby.InModifiers());
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::OptionId("boost"));
+  h.Press(false, false, false, true, false);
+  CHECK_EQ(lobby.Choices().at("boost"), "none");
+  CHECK_EQ(lobby.Choices().size(), 1u);
+  h.Frame(From(ui::kKeyboardSource, true));  // back to the settings they are part of, then to the lobby
+  h.Frame();
+  CHECK(lobby.InEventSettings());
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ModifiersId());
+  h.Frame(From(ui::kKeyboardSource, true));
+  h.Frame();
+  CHECK(!lobby.InEventSettings() && !lobby.InModifiers() && h.app->InLobby());
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::EventSettings));
+}
+
+SSX_TEST(WhoJoinsSeesTheModifiersButCannotChangeThem) {
+  AppHarness h;
+  GameEventLists game{"ssx3", {{"One", "", "", "ssx3/course/one"}}, {{"Mac", "", "ssx3/rider/mac"}}};
+  game.options = {{"boost", "Boost", {{"usual", "Usual", ""}, {"none", "None", ""}}, "usual", false, true}};
+  h.app->SetEventLists({game});
+  h.app->OpenOnlinePlay();
+  PartyView party;
+  party.state = PartyView::State::Open;
+  party.host = false;
+  party.most = 8;
+  party.players = {{.name = "Mac", .host = true, .canPlay = true}, {.name = "Zoe", .me = true, .canPlay = true}};
+  party.gameId = "ssx3", party.courseId = "ssx3/course/one";
+  party.choices = {{"boost", "none"}};
+  h.app->SetParty(party);
+  h.Frame();
+  h.Frame();
+  EventLobbyScreen& lobby = h.app->LobbyUi();
+  h.ctx.SetFocus(EventLobbyScreen::ItemId(Item::EventSettings));
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK(lobby.InEventSettings());
+  h.Press(false, false, false, true, false);  // nor the kind of event
+  CHECK(lobby.Settings().type == EventType::Race);
+  h.ctx.SetFocus(EventLobbyScreen::ModifiersId());
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK(lobby.InModifiers());
+  h.Press(false, false, false, true, false);
+  CHECK_EQ(lobby.Choices().at("boost"), "none");
+}
+
 SSX_TEST(SecondControllerJoinsWithStartAndLeavesWithBack) {
   AppHarness h;
   h.app->OpenSingleEvent();

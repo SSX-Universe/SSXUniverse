@@ -124,6 +124,7 @@ void cRider::updateTerminalVelocity()
     if (UberState >= eUS_UltraUber && BoostWarp > 0.0f) {
         TerminalVelocity = ps2_max(mMinUltraBoostVelocity, TerminalVelocity);
     }
+    TerminalVelocity = port_speed_limit(TerminalVelocity); // PORT: the Cheats page's uncapped speed
 }
 
 cRider::cRider()
@@ -319,7 +320,7 @@ void cRider::loadRider(cAnimModel* model)
         }
         float scale =
             static_cast<cBECharacterInterface*>(cBE::getBE()->getInterface(kInt_Character))->getScale(AIIndex);
-        AnimModel->setScale(scale, scale);
+        AnimModel->setScale(scale * SSXApp->Modifiers.RiderSize, scale * SSXApp->Modifiers.RiderSize); // PORT: the Cheats page's size
                 RiderAnim->play(kAID_CruiseFwd, false, -1.0f);
         RiderAnim->setupAnimation(false);
         // Pose the rider in the identity root pose to take the feet relative to the board and the look

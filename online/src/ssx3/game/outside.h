@@ -4,6 +4,7 @@
 #ifndef OUTSIDE_H
 #define OUTSIDE_H
 
+#include "cheats.h"
 #include "common.h"
 #include "render/rendertoggles.h"
 #include "render/irradiance.h"
@@ -325,8 +326,8 @@ public:
     virtual cRider* GetAttachedRider() = 0;
 };
 
-// The two effects of riders that aren't here: the beam over the other player of a split screen, in place of which SSX
-// Online shows names, and the input of the ultra uber cheat.
+// The effect of riders that isn't here: the beam over the other player of a split screen, in place of which SSX Online
+// shows names.
 template <int Kind> class cRiderFX {
 public:
     void reset() {}
@@ -334,9 +335,6 @@ public:
     void render() {}
 };
 struct cPlayerIndicatorFX : cRiderFX<7> {};
-struct cCheatFX : cRiderFX<10> {
-    void setCheatInput(int) {}
-};
 struct cCamTriggerMan {
     void checkCollisions(cRider& rider); // of the race's own (camera/trigger)
 };
@@ -826,6 +824,7 @@ public:
     tRiderEffects Effects[PORT_MAX_RIDERS];
     tAngerPulses AngerPulses;
     int Difficulty;
+    tModifiers Modifiers; // ONLINE: the port's Cheats page, as what an event changes (cheats.h)
     float RenderDistance = 1.0f; // ONLINE: the port's port_render_distance(), from SSX Online's own settings
     int Current; // whose turn it is in the step
     // Who was punched in this step and is moved by another machine, which has to be told.

@@ -165,7 +165,9 @@ void cRider::applyJumpPop(float scale)
         flatStart.z = 0.0f;
         flatChange.z = 0.0f;
         if (flatStart * flatChange < 0.0f) {
-            Velocity -= rampStep(TerminalVelocity * 0.5f, TerminalVelocity * 0.7f, speed) * flatChange;
+            // PORT: the usual limit's share also while the Cheats page takes the limit away.
+            const float limit = port_speed_uncapped() ? 3333.3335f : TerminalVelocity;
+            Velocity -= rampStep(limit * 0.5f, limit * 0.7f, speed) * flatChange;
         }
     }
 
@@ -545,6 +547,9 @@ void cRider::checkForProximityAction()
 // Starts a reset (forced, or for an automatic reason); false when there is nothing to do.
 bool cRider::checkForReset(bool force, eAutoReset reason)
 {
+    if (!force && reason != eAR_None && port_reset_refused(this)) {
+        return false; // PORT: the Cheats page's No reset
+    }
     if (force || reason != eAR_None) {
         SpeedBoostSec = 0.0f;
         TrickBoostSec = 0.0f;
