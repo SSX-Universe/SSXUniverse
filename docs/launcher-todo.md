@@ -19,6 +19,7 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 | Item | Status | Notes |
 | --- | --- | --- |
 | Install SSX, SSX Tricky and SSX On Tour (PS2) | in progress | Asked for by the owner. NTSC-U of each installs from an ISO or a disc (`games/ssx`, `games/tricky`, `games/ontour`, serials read from the owner's discs), with logos and a first launcher style cut from the disc; the styles' colours are by eye. Still to do: other NTSC versions (Greatest Hits, Japan), On Tour's logo placed from the screen's own layout (`pressstart.geo`) instead of by eye, menu sounds, music and fonts in their styles. The games stay hidden until U is pressed, as nothing plays them yet. |
+| Memory card manager | open | Asked for by the owner: a screen in the launcher's own style that works like the PS2's memory card screen (the console's browser). It shows each game's saves as on a card, with copy, delete and details, gamepad first. It is the launcher's own screen, drawn through the RHI, and it reads the saves in the saves folder (`--saves` keeps a test run's apart). |
 | F11 for full screen | open | In the launcher, in a game and in SSX Online, saved as the setting is. |
 | F12 for a screenshot | open | Saves what is on the screen as a picture, in a folder that is easy to find, and says so. |
 | Custom control bindings | open | For controller and keyboard, per game. Together with the PC controls on the SSX 3 list: games read actions, so both come from one set of bindings. |
