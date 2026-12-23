@@ -18,6 +18,16 @@ constexpr float kMargin = 120.0f;
 constexpr Color kText(1.0f, 1.0f, 1.0f, 1.0f);
 constexpr Color kTextDim(0.75f, 0.82f, 0.90f, 0.75f);
 
+// 1234567 as "1,234,567".
+std::string Grouped(u64 n) {
+  std::string digits = std::to_string(n), out;
+  for (size_t i = 0; i < digits.size(); ++i) {
+    if (i > 0 && (digits.size() - i) % 3 == 0) out += ',';
+    out += digits[i];
+  }
+  return out;
+}
+
 std::string SizeText(u64 bytes) { return std::format("{} KB", (bytes + 1023) / 1024); }
 
 std::string DateText(i64 unix) {
@@ -232,11 +242,7 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
 
   // Top left: the card and the room left on it.
   say(theme_.fontSemiBold, 56, kMargin, 80, kText, card ? card->name : "Memory cards");
-  if (card && card->capacity > 0) {
-    u64 used = 0;
-    for (const SavedGame& g : card->saves) used += g.bytes;
-    say(theme_.fontSemiBold, 34, kMargin, 140, kText, std::format("{} free", SizeText(card->capacity > used ? card->capacity - used : 0)));
-  }
+  if (card && card->freeBytes > 0) say(theme_.fontSemiBold, 34, kMargin, 140, kText, std::format("{} KB free", Grouped(card->freeBytes / 1024)));
   // Under it, whose cards these are and the others to choose from.
   {
     float x = kMargin;

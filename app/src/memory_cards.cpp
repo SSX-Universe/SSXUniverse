@@ -12,8 +12,6 @@
 namespace ssx::app {
 namespace {
 
-// What the PS2's browser called a card's room: 8,000 KB free on an empty 8 MB card (the port's sdk_mc.cpp says the same).
-constexpr u64 kCardBytes = 8000ull * 1024ull;
 
 Color FromRgba(u32 rgba) {
   return Color(static_cast<float>(rgba & 0xFFu) / 255.0f, static_cast<float>((rgba >> 8) & 0xFFu) / 255.0f,
@@ -21,7 +19,8 @@ Color FromRgba(u32 rgba) {
 }
 
 launcher::SaveCard ReadCard(const std::string& path, int number) {
-  launcher::SaveCard card{std::format("Memory Card (PS2)/{}", number), path, kCardBytes, {}};
+  // A card holds as much as the drive it is kept on, so that is the room shown.
+  launcher::SaveCard card{std::format("Memory Card (PS2)/{}", number), path, platform::FreeDiskSpace(path), {}};
   for (const platform::DirectoryEntry& e : platform::ListDirectory(path)) {
     if (!e.isDirectory || e.name.ends_with(".copying")) continue;
     const std::string folder = platform::JoinPath(path, e.name);

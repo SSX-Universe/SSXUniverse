@@ -43,7 +43,7 @@ struct SavedGame {
 struct SaveCard {
   std::string name;  // "Memory Card (PS2) 1"
   std::string path;  // its folder (may not exist yet: an empty card)
-  u64 capacity = 0;  // bytes, for "free"; 0 = not shown
+  u64 freeBytes = 0;  // room left on the drive the card is kept on (the cards themselves have no limit); 0 = not shown
   std::vector<SavedGame> saves;
 };
 
