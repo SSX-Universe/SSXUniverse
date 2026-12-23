@@ -1,0 +1,3 @@
+// The program's icon (assets/icon/ssx_universe.ico, from assets/icon/ssx_universe.png). Windows shows it for the
+// file, and SDL uses the program's first icon for the window and the taskbar.
+1 ICON "../assets/icon/ssx_universe.ico"

@@ -94,9 +94,10 @@ else()
       "-DSSX3_GAME_DIR=${ssx3_prepared}/game"
       "-DSSX_HOST_INCLUDE_DIR=${CMAKE_SOURCE_DIR}/host/include"
     BUILD_ALWAYS ON
-    INSTALL_COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/app/modules"
-      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "<BINARY_DIR>/ssx3game.dll" "<BINARY_DIR>/ssx3game.pdb"
-              "${CMAKE_BINARY_DIR}/app/modules"
+    # The module goes beside the program; its debug information goes in pdb/ with the program's.
+    INSTALL_COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/app/modules" "${CMAKE_BINARY_DIR}/pdb"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "<BINARY_DIR>/ssx3game.dll" "${CMAKE_BINARY_DIR}/app/modules"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "<BINARY_DIR>/ssx3game.pdb" "${CMAKE_BINARY_DIR}/pdb"
     DEPENDS ssx3_sources)
   set(SSX3_MODULE_TARGET ssx3_module CACHE INTERNAL "")
 endif()

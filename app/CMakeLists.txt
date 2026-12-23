@@ -11,10 +11,31 @@ add_executable(ssxuniverse
 target_link_libraries(ssxuniverse PRIVATE ssx_launcher ssx_audio ssx_host ssx_game_ssx ssx_game_tricky ssx_game_ssx3 ssx_game_ontour ssx_online_ssx3 ssx_online ssx_stb)
 ssx_target_defaults(ssxuniverse)
 
+# The folder the program is built into holds only what it runs with: the program and modules/. Files generated to
+# build it go in generated/, and debug information in pdb/, both beside app/ in the build folder.
+set(ssx_generated_dir "${CMAKE_BINARY_DIR}/generated/app")
+set_target_properties(ssxuniverse PROPERTIES
+  OUTPUT_NAME "SSX Universe"
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/app"
+  PDB_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/pdb")
+# What older builds left in app/: the program under its old name, the font licence, generated sources, CMake's own
+# files and debug information. Removed after each build so an existing build folder ends up the same as a new one.
+add_custom_command(TARGET ssxuniverse POST_BUILD
+  COMMAND "${CMAKE_COMMAND}" -E rm -rf
+          "${CMAKE_BINARY_DIR}/app/ssxuniverse.exe" "${CMAKE_BINARY_DIR}/app/ssxuniverse.pdb"
+          "${CMAKE_BINARY_DIR}/app/licenses" "${CMAKE_BINARY_DIR}/app/build_version.cpp"
+          "${CMAKE_BINARY_DIR}/app/font_Regular.cpp" "${CMAKE_BINARY_DIR}/app/font_SemiBold.cpp"
+          "${CMAKE_BINARY_DIR}/app/font_Bold.cpp" "${CMAKE_BINARY_DIR}/app/CMakeFiles"
+          "${CMAKE_BINARY_DIR}/app/cmake_install.cmake" "${CMAKE_BINARY_DIR}/app/modules/ssx3game.pdb"
+  VERBATIM)
+if(WIN32)
+  target_sources(ssxuniverse PRIVATE ssx_universe.rc)
+endif()
+
 # The launcher's own fonts are part of the executable, so it can't be without them.
 foreach(weight Regular SemiBold Bold)
   set(font "${CMAKE_SOURCE_DIR}/assets/fonts/BarlowCondensed-${weight}.ttf")
-  set(font_source "${CMAKE_CURRENT_BINARY_DIR}/font_${weight}.cpp")
+  set(font_source "${ssx_generated_dir}/font_${weight}.cpp")
   add_custom_command(OUTPUT "${font_source}"
     COMMAND "${CMAKE_COMMAND}" "-DINPUT=${font}" "-DOUTPUT=${font_source}" "-DNAME=kFont${weight}" -P "${CMAKE_SOURCE_DIR}/cmake/EmbedFile.cmake"
     DEPENDS "${font}" "${CMAKE_SOURCE_DIR}/cmake/EmbedFile.cmake"
@@ -23,7 +44,7 @@ foreach(weight Regular SemiBold Bold)
 endforeach()
 
 # The version and commit drawn in the corner, stamped at every build (cmake/BuildVersion.cmake).
-set(build_version_source "${CMAKE_CURRENT_BINARY_DIR}/build_version.cpp")
+set(build_version_source "${ssx_generated_dir}/build_version.cpp")
 add_custom_target(ssx_build_version
   COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" "-DOUTPUT=${build_version_source}"
           "-DVERSION=${PROJECT_VERSION}" -P "${CMAKE_SOURCE_DIR}/cmake/BuildVersion.cmake"
@@ -31,13 +52,6 @@ add_custom_target(ssx_build_version
   COMMENT "Stamping the build version" VERBATIM)
 target_sources(ssxuniverse PRIVATE "${build_version_source}")
 add_dependencies(ssxuniverse ssx_build_version)
-
-# The font licence goes with the program.
-add_custom_target(ssx_runtime_files ALL
-  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:ssxuniverse>/licenses"
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_SOURCE_DIR}/assets/fonts/OFL.txt" "$<TARGET_FILE_DIR:ssxuniverse>/licenses/BarlowCondensed-OFL.txt"
-  COMMENT "Copying the font licence")
-add_dependencies(ssxuniverse ssx_runtime_files)
 
 # Game modules built in their own projects (games/<title>/CMakeLists.txt) land in modules/ next to the executable.
 if(SSX3_MODULE_TARGET)

@@ -66,7 +66,7 @@ The launcher does not bypass copy protection, and it never downloads or redistri
 
 Where things are kept on Windows: the library in `%LOCALAPPDATA%\SSX Universe\Library`, settings in `%APPDATA%\SSX Universe\Launcher\settings.cfg` (a plain text file you can edit). With a file named `portable.ini` beside the executable, settings, saves and games all live in `Data` beside it instead.
 
-To keep a log of a run, for a bug report or when it doesn't start, run `ssxuniverse.exe --log`. It has every step of the start, the system, its graphics cards and drivers, and where a crash was. It lands in `Logs` in the user data folder, or in `Data\Logs` beside a portable build.
+To keep a log of a run, for a bug report or when it doesn't start, run `"SSX Universe.exe" --log`. It has every step of the start, the system, its graphics cards and drivers, and where a crash was. It lands in `Logs` in the user data folder, or in `Data\Logs` beside a portable build.
 
 Planned: mods. Each game gets a mods folder for zip files with a `mod.json` manifest, turned on and ordered from Settings > Mods. See ROADMAP Phase 13 and `docs/adr/0004-mod-system.md`.
 
@@ -174,7 +174,7 @@ Windows is the only platform verified so far. You need Visual Studio with the C+
 cmake --preset windows-msvc-debug
 cmake --build --preset windows-msvc-debug
 build\windows-msvc-debug\tests\ssx_tests.exe
-build\windows-msvc-debug\app\ssxuniverse.exe
+& "build\windows-msvc-debug\app\SSX Universe.exe"
 ```
 
 To build SSX 3 as well, clone the decomp into `upstream/ssx3` and install LLVM (clang 23); the build finds it by itself, or takes its bin folder from `-DSSX_LLVM_DIR=...`. The steps are in AGENTS.md. Without those the launcher builds as before and Play on SSX 3 says the module is missing.

@@ -127,7 +127,7 @@ struct Options {
 
 void PrintUsage() {
   std::puts(
-      "ssxuniverse [options]\n"
+      "\"SSX Universe\" [options]\n"
       "  --backend=sdlgpu|null   render backend (default sdlgpu)\n"
       "  --gpu-driver=NAME       vulkan or direct3d12 for this run (default: the saved setting)\n"
       "  --size=WxH              window size for this run (default: the saved setting)\n"

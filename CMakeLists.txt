@@ -24,7 +24,8 @@ add_subdirectory(host)
 add_subdirectory(online)
 add_subdirectory(games)
 add_subdirectory(launcher)
-add_subdirectory(app)
+# CMake works for the app in app-build/, so app/ holds only the program and its modules (app/CMakeLists.txt).
+add_subdirectory(app app-build)
 
 if(SSX_BUILD_TESTS)
   enable_testing()

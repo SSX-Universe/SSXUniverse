@@ -65,7 +65,7 @@ void DescribeWindows(std::vector<std::string>& out) {
   }
 }
 
-// "ssxuniverse.exe+0x1234", which the build's symbols turn into a function.
+// "SSX Universe.exe+0x1234", which the build's symbols turn into a function.
 std::string PlaceOf(const void* address) {
   HMODULE module = nullptr;
   if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<const wchar_t*>(address), &module)) {
