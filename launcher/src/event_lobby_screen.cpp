@@ -41,8 +41,8 @@ constexpr int kCharColumns = 5;
 constexpr int kCharRowsVisible = 2;  // rows shown at once; the grid scrolls past that
 constexpr float kCharPad = 24.0f;
 constexpr float kCharTitleHeight = 46.0f;
-constexpr float kCharCardWidth = 176.0f;
-constexpr float kCharPortraitHeight = 210.0f;
+constexpr float kCharCardWidth = 196.0f;
+constexpr float kCharPortraitHeight = 196.0f;  // most games' portraits are square, and are shown whole
 constexpr float kCharNameHeight = 50.0f;
 constexpr float kCharGap = 16.0f;
 
@@ -58,19 +58,16 @@ std::string Upper(std::string s) {
 
 int Wrap(int value, int count) { return count <= 0 ? 0 : ((value % count) + count) % count; }
 
-// A picture frame: the game's picture (a portrait or course preview) cut to fill the frame,
-// or, without one, a stand-in of faint stripes and the name's initial, large.
+// A picture frame: the game's picture (a portrait or course preview), whole and as large as fits, or,
+// without one, a stand-in of faint stripes and the name's initial, large.
 void DrawPicture(render::Canvas& c, const ui::Theme& theme, float s, Rect box, const std::string& name, const std::string& image,
                  float initialPx) {
   if (const render::CanvasImage* picture = image.empty() ? nullptr : c.LoadImageFile(image)) {
-    c.FillRect(box, Color(0, 0, 0, 0.25f), theme.Round(12 * s));
-    // Cover: scale to fill, centred, cropping what spills over.
-    const float scale = std::max(box.w / static_cast<float>(picture->width), box.h / static_cast<float>(picture->height));
+    c.FillRect(box, theme.Ink(0.05f), theme.Round(12 * s));
+    const float scale = std::min(box.w / static_cast<float>(picture->width), box.h / static_cast<float>(picture->height));
     const float w = static_cast<float>(picture->width) * scale;
     const float h = static_cast<float>(picture->height) * scale;
-    c.PushClip(box);
     c.DrawImage(*picture, Rect(box.Center().x - w * 0.5f, box.Center().y - h * 0.5f, w, h));
-    c.PopClip();
     c.StrokeRect(box, theme.Ink(0.10f), 1.5f * s, theme.Round(12 * s));
     return;
   }
@@ -879,8 +876,7 @@ void EventLobbyScreen::DrawCharacterPicker(Frame& f) {
   ui::ScrollBar(ui, c, theme_, ScrollBarId(), f.R(x + w - kCharPad * 0.5f - 4, gridY, 8, gridH), pickerScroll_, kCharRowsVisible, rows);
 }
 
-// The selected character and map under the list. No art yet: each game's content provider
-// will supply portraits and map previews; until then a card with the name stands in.
+// The selected character and map under the list.
 void EventLobbyScreen::DrawPreviews(Frame& f) {
   render::Canvas& c = f.canvas;
   const float s = f.s;
@@ -890,7 +886,8 @@ void EventLobbyScreen::DrawPreviews(Frame& f) {
     const float labelPx = 22 * s;
     c.DrawTextBaseline(theme_.fontSemiBold, labelPx, Vec2(x * s, f.CapBaseline(theme_.fontSemiBold, labelPx, kPreviewTop * s)),
                        theme_.textDim, label);
-    const Rect box = f.R(x, kPreviewTop + 22, kPreviewWidth, height - 22);
+    constexpr float kBand = 66.0f;  // the name under the picture
+    const Rect box = f.R(x, kPreviewTop + 22, kPreviewWidth, height - 22 - (name.empty() ? 0.0f : kBand));
     DrawPicture(c, theme_, s, box, name, image, 150 * s);
     if (name.empty()) {
       const float px = 28 * s;
@@ -899,13 +896,13 @@ void EventLobbyScreen::DrawPreviews(Frame& f) {
                          theme_.textDim, kEmDash);
       return;
     }
-    // The name on a band along the bottom.
-    const Rect band(box.x, box.y + box.h - 84 * s, box.w, 84 * s);
-    c.FillRect(band, Color(0, 0, 0, image.empty() && !theme_.FillsFocus() ? 0.30f : 0.65f), theme_.Round(12 * s));  // darker over a picture, to stay readable
-    const float namePx = 34 * s;
-    c.DrawTextBaseline(theme_.fontBold, namePx, Vec2(band.x + 20 * s, band.y + 42 * s), theme_.barText, Upper(name));
-    const float subPx = 22 * s;
-    c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2(band.x + 20 * s, band.y + 70 * s), theme_.barTextDim, sub);
+    // The name under the picture, shrunk to fit.
+    const auto text = [&](render::FontId font, float px, float baseline, Color colour, const std::string& words) {
+      if (const float w = c.MeasureText(font, px, words); w > box.w) px *= box.w / w;
+      c.DrawTextBaseline(font, px, Vec2(box.x, box.y + box.h + baseline * s), colour, words);
+    };
+    text(theme_.fontBold, 34 * s, 36.0f, theme_.textPrimary, Upper(name));
+    text(theme_.fontSemiBold, 22 * s, 62.0f, theme_.textDim, sub);
   };
 
   card(kMargin, "CHARACTER", CharacterName(0), CharacterSourceName(0), CharacterImage(0));
