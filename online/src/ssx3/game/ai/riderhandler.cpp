@@ -10,6 +10,7 @@
 #include "ai/focusbox.h"
 #include "world/world.h"
 #include "render/rendertoggles.h"
+#include "visualfx/renderstateman.h"
 #include "worldpainter/worldpainterman.h"
 
 namespace ssx::online::ssx3::game {
@@ -306,9 +307,12 @@ void cRiderHandler::resetRiderFX()
     cDynamicSprayFX::reset();
     cPunchFX::reset();
     cCheatFX::reset();
-    cWorldPainterMan::reset();
+    // PORT: only what this rider sees. Retail resets every query, so that any rider put back on the course made the
+    // players' tint and fog jump instead of fade; with many riders that is all the time.
     int viewIndex = getViewIndex();
+    cRenderStateMan::resetQueries(static_cast<eRenderStateQueryId>(getAIIndex()));
     if (viewIndex >= 0) {
+        cRenderStateMan::resetQueries(static_cast<eRenderStateQueryId>(eRSCamera0 + viewIndex));
         SSXApp->LensWiped = true; // ONLINE: the HUD's drops (visualfx/splashfx.h)
     }
 }

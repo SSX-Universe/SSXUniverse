@@ -222,6 +222,7 @@ public:
     static void update(eRenderStateQueryId id, float x, float y, float z);
     static void init();
     static void purge();
+    static void resetQueries(eRenderStateQueryId id); // PORT: cWorldPainterMan::reset for one rider or view
     static float calculateIrradianceBlend(const tARGB& colour);
     // The colour and light-map colour of patch at (u, v) (PSP name and signature).
     static void calculatePatchColour(tPatchRecord* patch, float u, float v, tARGB& colour, tARGB& lightMapColour);

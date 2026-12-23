@@ -55,6 +55,15 @@ void cRenderStateMan::init()
     m_initialized = true;
 }
 
+// PORT: the next update takes the place's values at once instead of fading to them.
+void cRenderStateMan::resetQueries(eRenderStateQueryId id)
+{
+    if (!m_initialized) return; // ONLINE: riders are made before the course is there, and tests have none
+    for (int i = 0; i < 9; i++) {
+        m_state[id].m_query[i]->m_data->m_wpTravelDistance = -99999.0f;
+    }
+}
+
 // Moves both colours towards the new ones: all the way when snap is set, otherwise by 0.9.
 void tRenderState::blendToColour(const tARGB& colour, const tARGB& lightMapColour, bool snap)
 {

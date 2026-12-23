@@ -104,8 +104,9 @@ extern bool late_next;
 // The GS's destination alpha test (TEST DATE/DATM) for the next draws to the frame: 0 off, 1 drawn only where the
 // frame's alpha has its top bit set, 2 only where it hasn't.
 extern int dest_alpha_next;
-// The GS's FBA for the next draws to the frame: the alpha they write has its top bit set.
-extern bool fba_next;
+// Which step of an effect the next overlay draws belong to. Draws with the same state are drawn together where the first
+// of them comes; those of different steps never are, so a later step stays after the ones between.
+extern int step_next;
 // The next draws leave the frame's alpha as it is: the GS's second context (FRAME_2) masks it.
 extern bool keep_alpha_next;
 // With w set, the next draws to the frame fade by how much of this rectangle (screen pixels, up to 16 x 16) the depth

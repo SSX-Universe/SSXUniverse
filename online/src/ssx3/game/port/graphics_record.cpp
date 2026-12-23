@@ -55,7 +55,7 @@ bool lightmap_next = false;
 bool overlay_next = false;
 bool late_next = false;
 int dest_alpha_next = 0;
-bool fba_next = false;
+int step_next = 0;
 bool keep_alpha_next = false;
 Visibility visible_next = {};
 namespace {
@@ -86,7 +86,7 @@ struct Draw {
     bool overlay;     // over the last non-overlay draw queued before it (overlay_next)
     bool late;        // after the world (late_next)
     int destAlpha;    // dest_alpha_next
-    bool fba;         // fba_next
+    int step;         // step_next
     bool keepAlpha;   // keep_alpha_next
     Visibility visible; // visible_next
     int firstStrip, stripCount; // in stripLengths, when the draw is several strips (split_strips)
@@ -395,12 +395,6 @@ SsxGfxDraw host_draw(cPS2TexMan* texMan, const Draw& q, bool toTexture)
     blend_mode((w1 >> 2) & 0x1F, (w0 >> 12) & 0xFF, d);
     if (!toTexture) {
         d.dest_alpha_test = (uint8_t)q.destAlpha;
-        if (q.fba) {
-            // FBA: the alpha written has its top bit set, which is 1 or more in the frame's units: written as 1.
-            d.alpha_src = SSX_GFX_BLEND_CONSTANT;
-            d.alpha_dst = SSX_GFX_BLEND_ZERO;
-            d.blend_constant = 1.0f;
-        }
         if (q.keepAlpha) {
             d.alpha_src = SSX_GFX_BLEND_ZERO;
             d.alpha_dst = SSX_GFX_BLEND_ONE;
@@ -817,7 +811,7 @@ struct GroupKey {
     int words[4];
     int tex;
     int view;
-    int flags; // destAlpha | fba << 2
+    int flags; // destAlpha | keepAlpha << 3 | step << 4
     bool operator==(const GroupKey& o) const
     {
         return memcmp(words, o.words, sizeof(words)) == 0 && tex == o.tex && view == o.view && flags == o.flags;
@@ -988,7 +982,7 @@ Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int sciss
     d.overlay = overlay_next;
     d.late = late_next;
     d.destAlpha = dest_alpha_next;
-    d.fba = fba_next;
+    d.step = step_next;
     d.keepAlpha = keep_alpha_next;
     d.visible = visible_next;
     s.draws.push_back(d);
@@ -1234,7 +1228,7 @@ void execute_frame(cPS2TexMan* texMan)
         memcpy(key.words, d.words, sizeof(key.words));
         key.tex = (int)pair.Value;
         key.view = d.view;
-        key.flags = d.destAlpha | (d.fba ? 4 : 0) | (d.keepAlpha ? 8 : 0);
+        key.flags = d.destAlpha | (d.keepAlpha ? 8 : 0) | d.step << 4;
         const bool overlay = d.overlay && lastBase >= 0;
         const int index = find_group(key, overlay ? lastBase : -1);
         Group& g = groups[index];
@@ -1320,7 +1314,7 @@ void execute_frame(cPS2TexMan* texMan)
             if (open >= 0) {
                 const Draw& o = s.draws[openSource];
                 if (o.textured != d.textured || o.lightmap != d.lightmap || o.destAlpha != d.destAlpha ||
-                    o.fba != d.fba || o.keepAlpha != d.keepAlpha ||
+                    o.keepAlpha != d.keepAlpha ||
                     memcmp(o.scissor, d.scissor, sizeof(o.scissor)) != 0 ||
                     memcmp(&o.visible, &d.visible, sizeof(o.visible)) != 0 || open != (int)s.outDraws.size() - 1) {
                     close();

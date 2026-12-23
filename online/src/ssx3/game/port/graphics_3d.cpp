@@ -439,6 +439,7 @@ void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT* trails, int cou
         const bool mark = pass == kMark || pass == kGrooveMark;
         const bool walls = pass == kGroove || pass == kGrooveMark;
         port::gfx::overlay_next = pass > 0;
+        port::gfx::step_next = pass; // the two marks have the same state, with the hole and the walls between them
         // FRAME's mask (what writes only the alpha) as blend mode 3 (the colour kept, the alpha written).
         CurrentDrawState()->blendMode(pass == kGroove || pass == kFixup ? 5 : 3);
         CurrentDrawState()->depthTestMode(pass == kClear || pass == kHole ? 2 : 1);
@@ -462,6 +463,7 @@ void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT* trails, int cou
         }
     }
     port::gfx::overlay_next = false;
+    port::gfx::step_next = 0;
     port::gfx::dest_alpha_next = 0;
     CurrentDrawState()->clearUnknown0Bits6();
     CurrentDrawState()->clearUnknownC();
