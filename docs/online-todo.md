@@ -31,6 +31,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Status | Notes |
 | --- | --- | --- |
 | Controls while watching others | open | Asked for by the owner: watching the others after the finish works, but its controls are to be improved. How is to be agreed; now only Left and Right go to another rider. |
+| Remove the free camera on C | open | Asked for by the owner: C in a race switches to a free camera (`flying_` in `app/src/online_view.cpp`), left from before there were riders. The key is to go. `--online-camera` for test pictures, and the camera of a course that opens without a rider, use the same code. |
 | Visual curtains | open | Asked for by the owner: the sheets a course has that say what behind them can't be seen, so that it isn't drawn (SSX 3's `main/occlude.cpp`). They need to work in SSX Online as in the game. |
 
 ### Playing together
