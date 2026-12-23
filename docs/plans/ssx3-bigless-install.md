@@ -92,9 +92,39 @@ PNG, later     DATA/CHAR/MACTXP/mac_topa.png
 What that job has to solve itself, however the archives are unpacked:
 
 - An `.ssh` can hold many pictures (`FE_1.SSH`), so it becomes a folder of PNGs.
-- It also holds names, palettes and the PS2's alpha (128 is solid), which go in a small file beside the PNG.
+- It also holds names and palettes, which go in a small file beside the PNG.
+- Its alpha needs putting right, and the metal in it a picture of its own (below).
 - The game asks how big a file is before it loads it, and expects `.ssh` data. The port should take PNGs directly
   (Phase 13, step 5), which larger textures need anyway, rather than turn them back into `.ssh`.
+
+### Alpha and metal (asked for by the owner, for later)
+
+Two things are to be sorted out when textures are converted, so that nobody who makes a mod has to know about them:
+
+1. **The PS2's alpha becomes ordinary alpha.** 128 is solid there; in a PNG it has to be 255. Doubling it is right up to
+   128. The riders' menu icons go a little over (148 at most in Mac's), which is still solid, so it stops at 255. Today the reader
+   (`games/common/src/ea_shape.cpp`) leaves a picture's alpha alone if any of it is over 128, so those come out half see-through
+   unless whoever uses them corrects it (`ShapeImage::storedAlpha`). The port's drawing then has to take 255 as solid for PNGs.
+2. **Metal gets a picture of its own.** In many textures the alpha doesn't say how see-through a place is, but how much it
+   shines: the riders' reflections are added by it. That becomes a second, grey picture beside a solid colour one, for example
+   `mac_topa.png` and `mac_topa.metal.png` (the name is a suggestion), and the drawing takes the shine from there.
+
+What the files of an NTSC-U install say about metal (the courses' own textures, in `BAM.BIG`, weren't looked at):
+
+| Textures | Pictures with the metal mark (record 105) |
+| --- | --- |
+| Riders (`*TXP.BIG`) | 6,636 of 9,654; the others are nearly all menu icons |
+| Rewards | 96 of 720 |
+| Map pictures, course pictures | 26 of 26, 2 of 17 |
+| Crowd (`CRWD.SSH`) | 16 of 16 |
+
+- **The mark alone isn't enough.** Every texture on Mac's models has it, and the crowd's have it too, whose alpha is likely their
+  outline. Riders' see-through parts, such as hair, need theirs as transparency. What it means is up to the material that uses
+  the texture, so the converter has to look at the models' materials, and at how the game draws the rest.
+- 118 or so of the riders' marked ones have the same alpha, 128, everywhere: they need no second picture.
+- SSX-Library's `OldShapeHandler.cs` already takes the two apart and puts them together again by the mark (`Metal`,
+  `MetalAlpha`), which is where to start from.
+- To check: riders, boards, hair and rewards look the same before and after, close up, with reflections on.
 
 The importer's version goes up again then, and installs are made anew from the kept disc image.
 
