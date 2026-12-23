@@ -28,6 +28,10 @@ struct Backdrop {
     int count = 0;
     float size = 0.0f;
     float alpha = 1.0f;
+    // Above 0, the flakes cross the picture from left to right instead of falling, each taking between these many
+    // seconds, spinning and turning edge-on as they go.
+    float crossMin = 0.0f;
+    float crossMax = 0.0f;
   };
   std::vector<Stop> gradient;
   std::vector<Piece> pieces;

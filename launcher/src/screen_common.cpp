@@ -24,11 +24,38 @@ void DrawPieces(const ScreenFrame& f, const ui::Backdrop& backdrop, bool front) 
 }
 
 // Flakes drift down and a little sideways, each at its own pace, and come round again at the top.
+constexpr float kPi = 3.14159265f;
+
 void DrawSnow(const ScreenFrame& f, const ui::Backdrop::Snow& snow, int firstFlake) {
   const render::CanvasImage* image = f.canvas.LoadImageFile(snow.file);
   if (!image || image->width == 0) return;
   const auto wrap = [](double v) { return static_cast<float>(v - std::floor(v)); };
   const double t = f.ui.Time();
+  if (snow.crossMax > 0.0f) {
+    // Across the whole picture, edge to edge, each flake on a path of its own that it takes again and again; it spins
+    // and turns edge-on as it goes, and fades in and out at the edges.
+    const float W = f.W, H = f.H;
+    for (int i = firstFlake; i < firstFlake + snow.count; ++i) {
+      const double a = wrap(i * 0.61803399), b = wrap(i * 0.41421356 + 0.2), c = wrap(i * 0.73205081 + 0.5),
+                   d = wrap(i * 0.30277564 + 0.7), e = wrap(i * 0.23606798 + 0.1);
+      const double seconds = snow.crossMin + (snow.crossMax - snow.crossMin) * b;
+      const double cycle = seconds * (1.2 + 0.6 * e);  // a pause off the picture before it comes again
+      const double p = wrap(t / cycle + a) * cycle / seconds;
+      if (p >= 1.0) continue;
+      const float size = snow.size * (0.45f + 0.75f * static_cast<float>(c));
+      const float x = static_cast<float>(-size + p * (W + 2.0f * size));
+      const float y0 = static_cast<float>(c) * H, y1 = y0 + static_cast<float>(d - 0.5) * 0.6f * H;
+      const float y = y0 + (y1 - y0) * static_cast<float>(p) + std::sin(static_cast<float>(p) * kPi) * static_cast<float>(e - 0.5) * 0.25f * H;
+      const float spin = static_cast<float>(p) * (3.14f + 7.7f * static_cast<float>(d));
+      const float flip = std::cos(std::sin(static_cast<float>(p) * kPi) * static_cast<float>(e) * kPi * 0.5f);
+      const float fade = static_cast<float>(std::min({1.0, p / 0.08, (1.0 - p) / 0.08}));
+      const float h = size * static_cast<float>(image->height) / static_cast<float>(image->width);
+      const float w = size * std::max(flip, 0.08f);
+      f.canvas.DrawImagePart(*image, Rect(0, 0, 1, 1), f.R(x - w * 0.5f, y - h * 0.5f, w, h),
+                             Color(1, 1, 1, snow.alpha * fade * (0.4f + 0.6f * static_cast<float>(a))), spin);
+    }
+    return;
+  }
   for (int i = firstFlake; i < firstFlake + snow.count; ++i) {
     // Evenly spread, never repeating: multiples of irrational numbers.
     const float a = wrap(i * 0.61803399), b = wrap(i * 0.41421356 + 0.2), c = wrap(i * 0.73205081 + 0.5);

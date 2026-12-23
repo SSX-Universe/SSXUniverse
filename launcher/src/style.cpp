@@ -157,10 +157,15 @@ ui::Theme LoadStyle(const std::string& dir, const ui::Theme& base, render::FontA
       ok = ParsePiece(dir, w, key == "picture", piece);
       if (ok) backdrop->pieces.push_back(std::move(piece));
     } else if (key == "snow") {
-      ok = w.size() == 4 && PlainFileName(w[0]) && ParseNumbers(w, 1, n, 3);
+      ok = (w.size() == 4 || w.size() == 6) && PlainFileName(w[0]) && ParseNumbers(w, 1, n, w.size() - 1);
       if (ok) {
-        backdrop->snow.push_back({platform::JoinPath(dir, std::string(w[0])), static_cast<int>(std::clamp(n[0], 0.0f, 200.0f)),
-                                  std::clamp(n[1], 1.0f, 1000.0f), std::clamp(n[2], 0.0f, 1.0f)});
+        ui::Backdrop::Snow snow{platform::JoinPath(dir, std::string(w[0])), static_cast<int>(std::clamp(n[0], 0.0f, 200.0f)),
+                                std::clamp(n[1], 1.0f, 1000.0f), std::clamp(n[2], 0.0f, 1.0f)};
+        if (w.size() == 6) {
+          snow.crossMin = std::clamp(n[3], 0.1f, 60.0f);
+          snow.crossMax = std::clamp(n[4], snow.crossMin, 60.0f);
+        }
+        backdrop->snow.push_back(std::move(snow));
       }
     } else if (key == "font") {
       ok = w.size() == 5 && PlainFileName(w[0]) && ParseNumbers(w, 1, n, 4) && n[0] >= 1.0f && n[2] > 0.1f && n[2] < 4.0f &&

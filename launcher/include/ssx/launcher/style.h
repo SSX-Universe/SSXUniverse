@@ -10,7 +10,8 @@
 //   gradient = <0..1> <colour>                                a stop of the background's left-to-right fade
 //   picture  = <file> <colour> <x> <y> <w> <h> [right] [bottom] [front]
 //   fill     = <colour> <x> <y> <w> <h> [right] [bottom] [front]
-//   snow     = <file> <count> <size> <0..1>
+//   snow     = <file> <count> <size> <0..1> [<min seconds> <max seconds>]  (with the seconds, the flakes cross the
+//              picture from left to right in that time, spinning, instead of falling)
 //   font     = <file> <cap height> <baseline> <size> <width>  a sheet of letters (coverage in alpha); size and width are
 //                                                             relative to the launcher's own font
 //   sound    = <move|change|accept|back> <file> <gain>         a WAV file (16-bit PCM) for that press in the menus

@@ -273,7 +273,7 @@ public:
   //   11: no Online in the main menu (FE.LUI).
   //   12: the launcher style has the menus' sounds and music.
   //   14: Gravitude's and Kick Doubt's lobby pictures are opaque.
-  int ImporterVersion() const override { return 14; }
+  int ImporterVersion() const override { return 15; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry& e) { return e.path != "PAD0.000" && e.path != "PAD1.000"; })) {

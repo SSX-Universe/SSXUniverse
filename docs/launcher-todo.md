@@ -11,7 +11,6 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 | Item | Status | Notes |
 | --- | --- | --- |
 | Menu controls with a controller | needs details | Reported as not right. Which screen and which controller isn't known yet, nor what it does instead. |
-| SSX 3 style's snowflakes | open | They don't go across the screen as they should. Compare with the game's own menus, on a wide screen too (`DrawSnow`, `launcher/src/screen_common.cpp`). |
 | SSX Online without an installed game | open | Nothing may go wrong when no SSX 3 disc or image has been installed, or its files have gone since: say what is missing before an event or a party starts, also to somebody who joins without the host's game. The "No games installed" popup is on [the SSX Online list](online-todo.md). |
 
 ### Improvements and new features
@@ -29,6 +28,7 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 
 | Item | Notes |
 | --- | --- |
+| SSX 3 style's snowflakes | They now go as in the game's own menus (its `snowanim` layout): from past the left edge to past the right, each in 1.5 to 5.25 seconds, straight or on a curve, spinning and turning edge-on, across the whole picture on a wide screen too. A style asks for this with two more numbers on its `snow` line. Seen in screenshots; the motion itself only in the owner's hands. |
 | F11 for full screen | In the launcher, in a game and in SSX Online: windowed to borderless full screen and back, saved as Display > Window mode. Not yet pressed on a real window by the agent (runs are hidden). |
 | Controller popup | A notice at the top of the picture, in the launcher's style, when a controller is connected or disconnected, with its name; up to four at once, each for 3 seconds. In the launcher, over a game and in SSX Online. Controllers there at start-up get none. Seen in screenshots in both styles (`--keys=pad-added`); not with a real controller plugged in. |
 
