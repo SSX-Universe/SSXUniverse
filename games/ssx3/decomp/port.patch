@@ -15263,10 +15263,30 @@ index 0444fdc..2fb50fa 100644
          float tLo = 0.0f;
          float tHi = 1.0f;
 diff --git a/src/object/rollermodifier.cpp b/src/object/rollermodifier.cpp
-index cb9a315..0a6bbcd 100644
+index cb9a315..948dda1 100644
 --- a/src/object/rollermodifier.cpp
 +++ b/src/object/rollermodifier.cpp
-@@ -196,16 +196,16 @@ tPose cRollerModifier::getBodyPose() const
+@@ -18,6 +18,19 @@ void cRigidBody::setW(const t4Vector& w)
+ {
+     W = w;
+     t3Matrix moi = InvMOI;
++#ifdef SSX3_PORT
++    // PORT: some models have no spin about one axis (0 there), so this has no inverse. The EE's floats have no infinity
++    // or NaN and got by; here the roller flew off to nowhere and the collision grid never found a cell for it.
++    const float mean = (moi[0][0] + moi[1][1] + moi[2][2]) / 3.0f;
++    t3Matrix unit = moi;
++    unit *= 1.0f / mean; // near 1, where the products below keep their precision
++    const float det = unit[0][0] * (unit[1][1] * unit[2][2] - unit[1][2] * unit[2][1]) -
++                      unit[0][1] * (unit[1][0] * unit[2][2] - unit[1][2] * unit[2][0]) +
++                      unit[0][2] * (unit[1][0] * unit[2][1] - unit[1][1] * unit[2][0]);
++    if (!(det > 0.0001f)) {
++        for (int i = 0; i < 3; i++) moi.Matrix.M[i][i] += mean * 0.01f;
++    }
++#endif
+     moi.invert();
+     L = moi * W;
+ }
+@@ -196,16 +209,16 @@ tPose cRollerModifier::getBodyPose() const
  // seconds old, then lies still; from sixteen seconds on it sinks into the ground (PSP name).
  void cRollerModifier::update()
  {
@@ -15286,7 +15306,7 @@ index cb9a315..0a6bbcd 100644
      if (mKineticEnergy < 10000.0f || Life >= 10.0f) {
          Life = 11.0f;
          setP(t4Vector(0.0f, 0.0f, 0.0f, 0.0f));
-@@ -214,11 +214,11 @@ void cRollerModifier::update()
+@@ -214,11 +227,11 @@ void cRollerModifier::update()
      }
      const float kGravity = -980.0f;
      float kHitDecay = 1.0f / 6.0f; // not const: retail loads the 1.0f here
@@ -15300,7 +15320,7 @@ index cb9a315..0a6bbcd 100644
      updateMOI();
      updateImplicit();
      getBodyPose().matrix(Transform);
-@@ -259,7 +259,7 @@ void cRollerModifier::collide()
+@@ -259,7 +272,7 @@ void cRollerModifier::collide()
                  elastic = 0.0f;
              }
              rigidImpact(ii.Ipos, ii.Inorm, elastic, friction);
