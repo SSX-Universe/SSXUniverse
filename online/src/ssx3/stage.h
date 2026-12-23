@@ -126,6 +126,7 @@ private:
   int mode_ = game::kGAMEMODE_RACE, event_ = game::kGAMEEVENT_RACE;
   void NewStep();
   void MeetThings(game::cPlayer& rider);
+  void StandOnGround(game::cPlayer& r);
   void Follow();
   void ThrowUp();
   void StartOnTheCourse(game::cRider& rider, const game::t4Vector& place, const game::t4Vector& way);

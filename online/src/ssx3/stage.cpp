@@ -874,6 +874,29 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
   }
 }
 
+// The ground under somebody whom another machine moves, as their own ride finds it there (cGroundMotion::setupGroundVectors
+// and step): what it is, which patch, for the colour of its snow, and how deep they are in it. Their trail goes by all this.
+// What is near them was looked up for MeetThings.
+void Stage::StandOnGround(game::cPlayer& r) {
+  game::tIntersectInfo info;
+  game::cWorldLine line(r.Orientation.P - r.GroundNormal * 200.0f, r.Orientation.P + r.GroundNormal * 200.0f, 0.5f, game::kIntPrecision_High);
+  if (!(r.OverlapList->terrainIntersect(line, info, r.LineHint) >= 0.0f)) {
+    r.PatchRID = game::tInvalidResourceID();
+    return;
+  }
+  if (info.Patch) {
+    r.PatchRID = info.Patch->m_RID;
+    r.PatchUV.x = info.u, r.PatchUV.y = info.v;
+  } else {
+    r.PatchRID = game::tInvalidResourceID();
+  }
+  r.SurfaceType = static_cast<game::eSurfaceType>(info.Stype);
+  if (r.SurfaceType == game::eST_Undefined) r.SurfaceType = game::eST_Default;
+  if (r.MotionState != game::MS_Air) r.GroundNormal = info.Inorm;
+  r.SurfacePos = info.Ipos;
+  r.SnowOffset = (r.Orientation.P - info.Ipos) * r.GroundNormal;
+}
+
 // The snow, stones and breath around riders (cRider::updateRiderFX and render), for somebody to look at. Nothing of it
 // reaches the ride.
 void Stage::ThrowUp() {
@@ -889,10 +912,7 @@ void Stage::ThrowUp() {
     // Whom another machine moves has their render state (the light and colour of the ground under them, which what they
     // throw up takes) kept here, as their own step would (cRider::updateSplit11).
     if (me.setup.by == online::MovedBy::Elsewhere) {
-      const Vec3 place = Three(r.Orientation.P) * kMetres;
-      online::GroundKind kind{};
-      Vec3 under{};
-      if (set_->ground.Under(place, kind, under)) r.SurfaceType = static_cast<game::eSurfaceType>(kind);
+      StandOnGround(r);
       game::cRenderStateMan::update(static_cast<game::eRenderStateQueryId>(i), r.SurfacePos.x, r.SurfacePos.y, -99999.0f);
     }
     const float far = (r.Orientation.P - eye) * ahead * across * kMetres;
