@@ -435,7 +435,7 @@ void OnlineView::Ride(float dt) {
       in.phase = other.race ? other.race->Phase() : phase;
       in.waits = input.waits;
       if (other.Computer()) other.before = riders_->State(i + 1);
-      else riders_->Place(i + 1, party_->RiderOf(other.id, &ground_));
+      else riders_->Place(i + 1, party_->RiderOf(other.id, &ground_, RaceClock() + step));  // where they are after this step, however many a picture takes
     }
     const auto numberOf = [&](net::PlayerId id) { return static_cast<size_t>(std::find_if(others_.begin(), others_.end(), [&](const Other& o) { return o.id == id; }) - others_.begin()) + 1; };
     if (party_) {

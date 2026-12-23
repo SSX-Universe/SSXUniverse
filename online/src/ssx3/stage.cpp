@@ -877,14 +877,25 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
 
 // The ground under somebody whom another machine moves, as their own ride finds it there (cGroundMotion::setupGroundVectors
 // and step): what it is, which patch, for the colour of its snow, and how deep they are in it. Their trail goes by all this.
-// What is near them was looked up for MeetThings.
-void Stage::StandOnGround(game::cPlayer& r) {
+// What is near them was looked up for MeetThings. It is looked for the way the snow under them faced last, as theirs does:
+// the way their board does may be nearly along the snow, and then meets it metres beside them.
+void Stage::StandOnGround(Riding& me) {
+  game::cPlayer& r = *me.rider;
   game::tIntersectInfo info;
-  game::cWorldLine line(r.Orientation.P - r.GroundNormal * 200.0f, r.Orientation.P + r.GroundNormal * 200.0f, 0.5f, game::kIntPrecision_High);
-  if (!(r.OverlapList->terrainIntersect(line, info, r.LineHint) >= 0.0f)) {
+  const auto under = [&](const game::t4Vector& up) {
+    constexpr float kFurthest = 50.0f;  // cm beside them
+    game::cWorldLine line(r.Orientation.P - up * 200.0f, r.Orientation.P + up * 200.0f, 0.5f, game::kIntPrecision_High);
+    if (!(r.OverlapList->terrainIntersect(line, info, r.LineHint) >= 0.0f)) return false;
+    const game::t4Vector off = r.Orientation.P - info.Ipos;
+    return ~(off - info.Inorm * (off * info.Inorm)) < kFurthest;
+  };
+  if (!under(me.snowUp) && !under(game::t4Vector::ZAxis)) {
     r.PatchRID = game::tInvalidResourceID();
+    r.SurfacePos = r.Orientation.P, r.SnowOffset = 0.0f;
+    if (r.MotionState == game::MS_Ground) r.MotionState = game::MS_Air;
     return;
   }
+  me.snowUp = info.Inorm;
   if (info.Patch) {
     r.PatchRID = info.Patch->m_RID;
     r.PatchUV.x = info.u, r.PatchUV.y = info.v;
@@ -893,9 +904,14 @@ void Stage::StandOnGround(game::cPlayer& r) {
   }
   r.SurfaceType = static_cast<game::eSurfaceType>(info.Stype);
   if (r.SurfaceType == game::eST_Undefined) r.SurfaceType = game::eST_Default;
-  if (r.MotionState != game::MS_Air) r.GroundNormal = info.Inorm;
+  r.GroundNormal = info.Inorm;
   r.SurfacePos = info.Ipos;
-  r.SnowOffset = (r.Orientation.P - info.Ipos) * r.GroundNormal;
+  r.SnowOffset = (r.Orientation.P - info.Ipos) * info.Inorm;
+  // Where they are is ahead of what is known of how they ride (RemoteRider): what they leave in the snow and throw up goes by
+  // whether they touch it here. Until their next step, that is: Place says it anew.
+  constexpr float kOff = 30.0f, kOn = 3.0f, kRising = 50.0f;  // cm, and cm/s
+  if (r.MotionState == game::MS_Ground && r.SnowOffset > kOff) r.MotionState = game::MS_Air;
+  else if (r.MotionState == game::MS_Air && r.SnowOffset < kOn && r.Velocity * info.Inorm < kRising) r.MotionState = game::MS_Ground;
 }
 
 // The snow, stones and breath around riders (cRider::updateRiderFX and render), for somebody to look at. Nothing of it
@@ -905,7 +921,7 @@ void Stage::ThrowUp() {
   const game::t4Vector eye = camera_->getPosition(), ahead = camera_->getDirection();
   const float across = std::tan(camera_->getFOV());
   for (size_t i = 0; i < riders_.size(); ++i) {
-    const Riding& me = riders_[i];
+    Riding& me = riders_[i];
     game::cPlayer& r = *me.rider;
     game::tRiderEffects& effects = app_->Effects[i];
     effects.Puffs.clear(), effects.Edges.clear(), effects.Ribbons.clear();
@@ -913,7 +929,7 @@ void Stage::ThrowUp() {
     // Whom another machine moves has their render state (the light and colour of the ground under them, which what they
     // throw up takes) kept here, as their own step would (cRider::updateSplit11).
     if (me.setup.by == online::MovedBy::Elsewhere) {
-      StandOnGround(r);
+      StandOnGround(me);
       game::cRenderStateMan::update(static_cast<game::eRenderStateQueryId>(i), r.SurfacePos.x, r.SurfacePos.y, -99999.0f);
     }
     const float far = (r.Orientation.P - eye) * ahead * across * kMetres;

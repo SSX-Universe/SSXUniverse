@@ -89,7 +89,9 @@ public:
   // `who`: one of the host's computer riders instead of this machine's player.
   void SendRider(const RiderState& rider, double clock, float left, net::PlayerId who = net::kNobody);
   // Somebody else's, to be drawn now. Null when nothing is known of them.
-  const RiderState* RiderOf(net::PlayerId id, const Ground* ground = nullptr);  // `ground`: what they ride on, for what is guessed
+  // `ground`: what they ride on, for what is guessed. `at`: as of when, by Clock and never earlier than asked for before;
+  // now without it.
+  const RiderState* RiderOf(net::PlayerId id, const Ground* ground = nullptr, std::optional<double> at = std::nullopt);
   // What one of this machine's riders did to somebody else's (online::Blow), and what was done to this one's.
   struct TakenBlow {
     net::PlayerId from = net::kNobody, to = net::kNobody;  // `to` is this player, or at the host one of its computer riders

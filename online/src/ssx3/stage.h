@@ -133,13 +133,14 @@ private:
     std::optional<Carried> carried;
     game::t4Vector stoodAt{};  // where they were last seen getting on, and for how many steps they haven't since
     int stood = 0;
+    game::t4Vector snowUp{0.0f, 0.0f, 1.0f, 0.0f};  // for one whom another machine moves: the way the snow under them faces
   };
   void Add(const StageRider& setup, bool filmed);
   StageRules rules_;
   int mode_ = game::kGAMEMODE_RACE, event_ = game::kGAMEEVENT_RACE;
   void NewStep();
   void MeetThings(game::cPlayer& rider);
-  void StandOnGround(game::cPlayer& r);
+  void StandOnGround(Riding& me);
   void Follow();
   void ThrowUp();
   void StartOnTheCourse(game::cRider& rider, const game::t4Vector& place, const game::t4Vector& way);

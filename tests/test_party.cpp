@@ -230,6 +230,10 @@ SSX_TEST(PartiesChooseStartAndRaceTogether) {
   const RiderState* seen = a.RiderOf(b.Me());
   CHECK(seen != nullptr && seen->bones.size() == 27);
   CHECK(seen && std::abs(seen->board.offset.x - static_cast<float>(*a.Clock() * 12.0)) < 1.0f);  // carried on to where they are by now
+  // Two steps that are made at once each have them where they were at that step, not twice at the same place.
+  const double clock = *a.Clock();
+  const float first = a.RiderOf(b.Me(), nullptr, clock + 1.0 / 60.0)->board.offset.x, second = a.RiderOf(b.Me(), nullptr, clock + 2.0 / 60.0)->board.offset.x;
+  CHECK(second - first > 0.1f && second - first < 0.3f);  // 0.2 m a step
   CHECK(a.Standings()[0]->id == b.Me() && a.Standings()[2]->id == host.Me());
   // A blow reaches the one it hit, once, and nobody else.
   const u8 blow[] = {1, 2, 3};
