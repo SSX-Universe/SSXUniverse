@@ -27,6 +27,7 @@ and once checked in the game it moves to "Done" at the bottom. SSX Online and th
 | Improvements | Photo mode | open | Asked for by the owner. What it needs (free camera, hiding the HUD, saving a picture) is to be agreed. |
 | Rendering | Shadows on props | open | Not a gap: on the PS2 only the ground (cPS2BezierMan) takes the riders' shadows, models never do. It would be an enhancement, and would need to leave out what is above the rider. |
 | Settings | Harder computer riders | open | Asked for by the owner: options among SSX 3's per-game settings for computer riders harder than the game's own hard. |
+| Improvements | Weather effects | open | Asked for by the owner: lightning (written "lighting", so the light on the course may be meant as well), blizzard, wind, rain, snowfall of different kinds, an Australian one where everything is on fire, and hail that makes a rider it hits wipe out. The game has snowfall, wind and lightning of its own on some courses to start from. To be agreed: how it is chosen (a setting, by course or by chance), and whether wind and hail also act on computer riders. |
 
 ### Performance and memory
 
