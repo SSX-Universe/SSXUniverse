@@ -72,7 +72,7 @@ bool cGateControl::isForceLaunch()
 
 void cGateControl::doSit(const tGateCmd& cmd)
 {
-    if (cmd.getAnticipate() > 0.0f) {
+    if (isLaunchAllowed() && isForceLaunch()) { // ONLINE: it is a race, so when that begins, not when they push ahead
         RiderAnim->play(kAID_SitToCruiseFwd, false, -1.0f);
         GateState = kGS_GetupFromSit;
     }

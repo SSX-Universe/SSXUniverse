@@ -1483,6 +1483,14 @@ SSX_TEST(Ssx3ThingsThatOnlySoundWhenHitAreKept) {
   }
 }
 
+SSX_TEST(RidersInTheCameraFillTheView) {
+  online::RiderState rider;
+  CHECK(!online::FillsTheView(rider, {}));  // without a figure there is nothing in the way
+  rider.bones = {{.offset = {0, 0, 1}}, {.offset = {0, 0, 2}}};
+  CHECK(online::FillsTheView(rider, {0.3f, 0, 2.2f}));
+  CHECK(!online::FillsTheView(rider, {2.5f, 0, 1.5f}));
+}
+
 SSX_TEST(PicturesMoveAtAnEvenPace) {
   constexpr double kPicture = 1.0 / 144.0;
   online::Pace pace;

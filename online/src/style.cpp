@@ -1,5 +1,6 @@
 #include "ssx/online/style.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace ssx::online {
@@ -38,6 +39,11 @@ ThingsNow Between(const ThingsNow& from, const ThingsNow& to, float part) {
     }
   }
   return at;
+}
+
+bool FillsTheView(const RiderState& rider, Vec3 eye) {
+  constexpr float kClose = 1.0f;  // m from any of their bones: somebody's head is a sixth of the picture's height there
+  return std::any_of(rider.bones.begin(), rider.bones.end(), [&](const Placement& bone) { return Length(bone.offset - eye) < kClose; });
 }
 
 RiderState Between(const RiderState& from, const RiderState& to, float part) {

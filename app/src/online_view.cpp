@@ -569,6 +569,7 @@ void OnlineView::ShowRiders() {
   for (const Other& other : others_) {
     const online::RiderState* r = Seen(other);
     figures.push_back(r ? throws(looks(r->bones.size() == other.bones ? other.figures : std::vector<i32>{}, *r), figures.size()) : online::CourseFigure{.shown = false});
+    if (r && online::FillsTheView(*r, View().position)) figures.back().shown = false;
   }
   renderer_.SetFigures(figures);
   renderer_.SetInside(shown_.inside);

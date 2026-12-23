@@ -627,6 +627,14 @@ void Stage::Add(const StageRider& setup, bool filmed) {
   if (mode_ == game::kGAMEMODE_TIMECHALLENGE || mode_ == game::kGAMEMODE_PNTSCHALLENGE) {
     r->setMotionState(game::MS_Static);
     r->setControlState(game::CS_Gate);
+    r->Velocity = game::t4Vector(0.0f, 0.0f, 0.0f, 0.0f);
+  }
+  // The backcountry has no starting gate, and neither has a race down a whole peak, which starts there: they sit on the snow
+  // until it begins, as the game has it for who waits there for a mission (cRider::initForMission).
+  if (app_->Location == game::kLOCATION_ABC1 || app_->Location == game::kLOCATION_DBC2 || app_->Location == game::kLOCATION_EBC3) {
+    r->setControlState(game::CS_Void);
+    r->RiderHandler->setIsSitting();
+    r->setControlState(game::CS_Gate);
   }
   // Standing as they will be, from the first picture on.
   r->updateAnimation(1.0f);

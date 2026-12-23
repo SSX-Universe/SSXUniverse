@@ -195,4 +195,8 @@ public:
 // Between two states, for a picture taken between two steps.
 RiderState Between(const RiderState& from, const RiderState& to, float part);
 
+// Whether a camera at `eye` is so close to them, or in them, that the picture would show little else. Riders often start one
+// behind another, where one's camera is.
+bool FillsTheView(const RiderState& rider, Vec3 eye);
+
 }  // namespace ssx::online
