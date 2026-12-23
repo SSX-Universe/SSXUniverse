@@ -40,6 +40,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Status | Notes |
 | --- | --- | --- |
 | Online play with computer riders crashes | open | Found by the owner (23 December): a party's race with computer riders in it crashes. Not looked into yet. To find out: on which machine (the host moves them, the others only show them), on which courses and at what moment; a run with `--log` says where the crash was. |
+| Other players' jumps and landings | open | Found by the owner (23 December), in online play. A jump doesn't wind up correctly, so a rider seems to take off at random; and on landing they still go through the ground. The owner's thoughts: where a rider will land can be worked out by assuming they can't go through anything solid, and a jump may need an event of its own sent, so that the others see it wind up before the take-off. |
 | Finding each other without addresses | open | Parties on the same network could be listed by themselves; over the internet it takes the official server. |
 | A username without a keyboard | open | Online Play asks for one, and a controller alone can't type it yet. |
 | How well computer riders do | open | Asked for by the owner: settings for the computer riders' difficulty in SSX Online. Single Event has Easy, Medium and Hard ("Opponents ride") so far; more steps or harder ones are to be agreed. |
