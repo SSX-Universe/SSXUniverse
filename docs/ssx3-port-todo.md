@@ -19,6 +19,7 @@ and once checked in the game it moves to "Done" at the bottom. SSX Online and th
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Settings | Options with no effect yet | open | Load entire mountain, Quick transport loading and Debug menu are offered (under their own heading) but nothing in the port reads them. |
+| Controls | Vibration strength, and a toggle for it | open | Asked for by the owner: a setting for how strong the vibration is, together with switching it on and off. For now there is only an on/off setting for each player (Settings > Games > SSX 3 > Controls). |
 | Controls | Keyboard: key names in the game, and the mouse | open | Left from the PC controls: the game's screens still show a controller's buttons, not the keys, and the mouse does nothing in the game. |
 | Saving | Auto saving | open | Asked for by the owner: save the player's progress without going through the save menu. When it saves (after an event, on leaving the game) is still to be agreed. |
 | Mods | Bolt outfits saved so that added items don't change them | open | Asked for by the owner, for mod support: a saved outfit must stay the same when mods put more items in the list. Not looked at yet; if the save holds list positions, it needs a lasting id per item, and old saves carried over. |
