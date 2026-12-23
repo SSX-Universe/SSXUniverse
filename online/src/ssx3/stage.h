@@ -115,8 +115,11 @@ private:
     struct Carried {
       size_t way;   // of the course's ways
       float along;  // metres
+      float until = 0.0f;  // and how much further at least
     };
     std::optional<Carried> carried;
+    game::t4Vector stoodAt{};  // where they were last seen getting on, and for how many steps they haven't since
+    int stood = 0;
   };
   void Add(const StageRider& setup, bool filmed);
   StageRules rules_;

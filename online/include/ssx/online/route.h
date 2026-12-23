@@ -3,6 +3,7 @@
 #include "ssx/core/types.h"
 #include "ssx/online/vec3.h"
 
+#include <span>
 #include <vector>
 
 namespace ssx::online {
@@ -51,6 +52,11 @@ struct CourseRoute {
 
 // For a line whose places are measured the plain way.
 void MeasureLine(RouteLine& line);
+
+// Leads a line that goes through something standing across it, from one end `from` to the other `to` as seen from above,
+// round it by way of `around`, and back to itself past that if it goes on. What is marked along the part that is left out
+// goes with it. False, and the line as it was, if it doesn't go through.
+bool LeadRound(RouteLine& line, Vec3 from, Vec3 to, std::span<const Vec3> around);
 
 bool ValidRoute(const CourseRoute& route);
 

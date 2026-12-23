@@ -529,9 +529,38 @@ void cWScriptMan::runGlobalScripts()
     Inst = 0;
 }
 
+// ONLINE: whether a script brings in another part of the mountain (SectionFunc). Its code is looked through for the call.
+static bool bringsInSections(const char* script)
+{
+    constexpr unsigned int kCall = 33, kSection = 68; // cLunoVM::execute's, and its place in gLunoCFuncHooks
+    const luno::tChunkHeader* chunk = reinterpret_cast<const luno::tChunkHeader*>(script);
+    const unsigned int* code = reinterpret_cast<const unsigned int*>(chunk + 1);
+    const int count = (chunk->FunctionOffset - static_cast<int>(sizeof(luno::tChunkHeader))) / 4;
+    for (int pc = 0; pc < count; pc++) {
+        const unsigned int op = code[pc] & 0xFF;
+        if (op == kCall && ((code[pc] >> 16) & 0xFF) == kSection) {
+            return true;
+        }
+        // Those that a value follows.
+        if ((op >= 20 && op <= 23) || op == 29 || (op >= 36 && op <= 39)) {
+            pc++;
+        }
+    }
+    return false;
+}
+
 // Runs the collision script of the instance a being hit, unless it is a rider who didn't finish.
 void cWScriptMan::doOnCollideScript(const tCollideInfo* collide, const tIntersectInfo* intersect, cBeing* being)
 {
+    // ONLINE: the mountain is loaded around this machine's player. The places that do it hide themselves and show the next
+    // one, so computer riders ahead of the player would use them up, and another machine's player would have this one's
+    // mountain change under them: the game has nobody else on a whole peak.
+    if (!being->isHuman() || static_cast<cRider*>(being)->Elsewhere) {
+        const tResourceID id = World->getWScriptHeaderId(intersect->Inst, 2);
+        if (id != tResourceID::Invalid() && bringsInSections(World->getWScriptScript(id))) {
+            return;
+        }
+    }
     int previous = Being;
     Being = being->getAIIndex();
     Inst = intersect->Inst;

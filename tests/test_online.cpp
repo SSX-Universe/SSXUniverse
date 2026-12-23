@@ -132,6 +132,41 @@ SSX_TEST(CourseFogIsFoundByPlace) {
   CHECK(CourseAreas<CourseFog>{}.At({}) == nullptr);
 }
 
+SSX_TEST(LinesAreLedRoundWhatStandsAcrossThem) {
+  RouteLine line;
+  for (int i = 0; i <= 20; ++i) line.points.push_back({static_cast<float>(i) * 10.0f, 0, 0});
+  MeasureLine(line);
+  line.marks = {{RouteMark::Kind::Rail, 10, 20}, {RouteMark::Kind::Jump, 95, 105}, {RouteMark::Kind::Rail, 170, 180}};
+  const RouteLine before = line;
+  const Vec3 around[] = {{70, 20, 0}, {100, 30, 0}, {130, 20, 0}};
+  const Vec3 from{105, -20, 0}, to{105, 20, 0};
+
+  // What isn't in the way, beside the line or far above it, changes nothing.
+  CHECK(!LeadRound(line, {105, 5, 0}, {105, 20, 0}, around));
+  CHECK(!LeadRound(line, {105, -20, 500}, {105, 20, 500}, around));
+  CHECK(!LeadRound(line, from, to, {}));
+  CHECK(line.points.size() == before.points.size());
+
+  // Round it and on: nothing left near what stands there, further than before, and the marks after it where they were.
+  CHECK(LeadRound(line, from, to, around));
+  CHECK(line.points.size() == line.along.size() && line.points.back().x == 200.0f && LengthOf(line) > LengthOf(before));
+  for (size_t i = 1; i < line.along.size(); ++i) CHECK(line.along[i] > line.along[i - 1]);
+  CHECK(std::abs(PlaceAlong(line, 0.0f).x) < 0.01f);
+  for (float along = 0.0f; along < LengthOf(line); along += 1.0f) {
+    const Vec3 p = PlaceAlong(line, along);
+    CHECK(std::abs(p.x - 105.0f) > 2.0f || p.y > 20.0f);
+  }
+  CHECK(line.marks.size() == 2 && line.marks[0].from == 10.0f);
+  CHECK(std::abs(PlaceAlong(line, line.marks[1].from).x - 170.0f) < 0.1f);
+  CHECK(!LeadRound(line, from, to, around));  // and only once
+
+  // One that ends behind it ends where the way round does.
+  RouteLine ends = before;
+  ends.points.resize(13), ends.along.resize(13), ends.marks.clear();
+  CHECK(LeadRound(ends, from, to, around));
+  CHECK(ends.points.back().x == 130.0f && ends.points.back().y == 20.0f);
+}
+
 SSX_TEST(CourseTexturesScroll) {
   CourseScroll s{.speed = {0.5f, 0}};
   CHECK(Near(s.At(1).x, 0.5f) && Near(s.At(3).x, 0.5f) && Near(s.At(1).y, 0));

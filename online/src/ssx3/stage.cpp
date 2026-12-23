@@ -681,12 +681,16 @@ void Stage::StartOnTheCourse(game::cRider& r, const game::t4Vector& place, const
 
 // The game loads only what is around the player, and has nobody else in its events down a whole peak. Computer riders who
 // have fallen behind there, or are far ahead, would have no snow under them and fall for ever: until there is some again
-// they are carried along the course's way as fast as they rode, and then the game has them back.
+// they are carried along the course's way as fast as they rode, and then the game has them back. So are those who get
+// nowhere for a while: the lines they follow are those of single courses, which don't always go on past what the mountain
+// has between them, and the game gives nobody up who stands on the snow.
 void Stage::Carry(size_t rider) {
   constexpr float kNear = 15000.0f, kAbove = 5000.0f, kBelow = 10000.0f;  // cm; who is nearer than kNear has snow
   constexpr float kSlowest = 1000.0f, kFastest = 3000.0f;                 // cm/s
   constexpr float kNext = 40.0f;                                          // metres between a way's end and the next one's start
   constexpr int kLook = 10;                                               // steps
+  constexpr float kGetsOn = 2500.0f, kFree = 60.0f;                       // cm in kPatience that count as getting on; metres to be rid of what held them
+  constexpr int kPatience = 600;                                          // steps: ten seconds
   Set& s = *set_;
   Riding& me = riders_[rider];
   game::cRider& r = *me.rider;
@@ -699,7 +703,12 @@ void Stage::Carry(size_t rider) {
   };
   if (!me.carried) {
     if (r.getControlState() == game::CS_Cruise) me.pace += (std::clamp(static_cast<float>(~r.Velocity), kSlowest, kFastest) - me.pace) * 0.002f;
-    if (!look || s.world->FromView(r.Orientation.P) < kNear || snow(r.Orientation.P)) return;
+    if (!look) return;
+    if (~(r.Orientation.P - me.stoodAt) > kGetsOn || r.isPastFinishLine()) me.stoodAt = r.Orientation.P, me.stood = 0;
+    else me.stood += kLook;
+    const bool stuck = me.stood >= kPatience;
+    if (!stuck && (s.world->FromView(r.Orientation.P) < kNear || snow(r.Orientation.P))) return;
+    me.stood = 0;
     const Vec3 at = Three(r.Orientation.P) * kMetres;
     float least = 1e37f;
     for (size_t i = 0; i < s.route.size(); ++i) {
@@ -707,10 +716,12 @@ void Stage::Carry(size_t rider) {
       if (const float away = online::Length(near.place - at); away < least) least = away, me.carried = Riding::Carried{i, near.along};
     }
     if (!me.carried) return;
-    log::Debug("SSX 3: rider {} has no snow loaded and is carried from ({:.0f}, {:.0f}, {:.0f})", rider, at.x, at.y, at.z);
+    me.carried->until = stuck ? kFree : 0.0f;
+    log::Debug("SSX 3: rider {} {} and is carried from ({:.0f}, {:.0f}, {:.0f})", rider, stuck ? "is stuck" : "has no snow loaded", at.x, at.y, at.z);
   }
   Riding::Carried& on = *me.carried;
   on.along += me.pace * kMetres / 60.0f;
+  on.until -= me.pace * kMetres / 60.0f;
   if (const float length = online::LengthOf(s.route[on.way]); on.along >= length) {
     const Vec3 end = s.route[on.way].points.back();
     size_t next = s.route.size();
@@ -719,11 +730,11 @@ void Stage::Carry(size_t rider) {
       const float away = online::Length(s.route[i].points.front() - end);
       if (i != on.way && s.route[i].left < s.route[on.way].left && away < least) least = away, next = i;
     }
-    if (next < s.route.size()) on = {next, on.along - length};
+    if (next < s.route.size()) on = {next, on.along - length, on.until};
     else on.along = length;
   }
   const game::t4Vector place = Four(online::PlaceAlong(s.route[on.way], on.along) * 100.0f, 1.0f), way = Four(online::HeadingAlong(s.route[on.way], on.along));
-  if (look && snow(place)) {
+  if (look && on.until <= 0.0f && snow(place)) {
     log::Debug("SSX 3: rider {} rides again at ({:.0f}, {:.0f}, {:.0f})", rider, place.x * kMetres, place.y * kMetres, place.z * kMetres);
     me.carried.reset();
     StartOnTheCourse(r, place, way);
@@ -899,6 +910,10 @@ void Stage::ThrowUp() {
 // (cRider::checkObjectCollisions and updateSplit10).
 void Stage::MeetThings(game::cPlayer& r) {
   constexpr int kTells = 2, kNoScript = 0x2000;
+  // What is near them is looked up anew, as cRider::updateSplit1 has it for who rides here: from where they were before, it
+  // would be the wrong things, and some that went with their part of the mountain.
+  r.updateBoundBox(nullptr);
+  r.updateOverlapList();
   game::tIntersectInfo info;
   game::cWorldRider test(r.SphereTree, true);
   if (r.getControlState() == game::CS_Reset || !(r.objectIntersect(test, info) >= 0.0f) || !info.Inst || !info.Inst->m_pModel) return;

@@ -70,6 +70,51 @@ void MeasureLine(RouteLine& line) {
   for (size_t i = 1; i < line.points.size(); ++i) line.along[i] = line.along[i - 1] + Length(line.points[i] - line.points[i - 1]);
 }
 
+bool LeadRound(RouteLine& line, Vec3 from, Vec3 to, std::span<const Vec3> around) {
+  if (around.empty()) return false;
+  constexpr float kHeight = 100.0f, kReach = 40.0f;  // m
+  const auto side = [](Vec3 a, Vec3 b, Vec3 p) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); };
+  const auto level = [](Vec3 a, Vec3 b) { return std::hypot(a.x - b.x, a.y - b.y); };
+  size_t through = 0;
+  for (size_t i = 1; i < line.points.size() && through == 0; ++i) {
+    const Vec3 a = line.points[i - 1], b = line.points[i];
+    if (std::abs(b.z - from.z) > kHeight) continue;
+    if (side(from, to, a) * side(from, to, b) < 0.0f && side(a, b, from) * side(a, b, to) < 0.0f) through = i;
+  }
+  if (through == 0) return false;
+  size_t leaves = through - 1;
+  while (leaves > 0 && level(line.points[leaves], line.points[through]) < kReach) --leaves;
+  // On from the nearest place of the way round, not back to its beginning.
+  size_t first = 0;
+  for (size_t i = 1; i < around.size(); ++i) {
+    if (level(around[i], line.points[leaves]) < level(around[first], line.points[leaves])) first = i;
+  }
+  if (first + 1 < around.size()) ++first;
+  size_t back = through;
+  for (size_t i = through; i < line.points.size(); ++i) {
+    if (level(line.points[i], around.back()) < level(line.points[back], around.back())) back = i;
+  }
+  const bool goesOn = back + 1 < line.points.size();
+
+  RouteLine out = line;
+  out.points.resize(leaves + 1), out.along.resize(leaves + 1);
+  const auto add = [&](Vec3 p) { out.along.push_back(out.along.back() + Length(p - out.points.back())), out.points.push_back(p); };
+  for (size_t i = first; i < around.size(); ++i) add(around[i]);
+  const float gone = line.along[leaves];
+  float resumes = 1e30f, later = 0.0f;
+  if (goesOn) {
+    add(line.points[back + 1]);
+    resumes = line.along[back + 1], later = out.along.back() - resumes;
+    for (size_t i = back + 2; i < line.points.size(); ++i) out.points.push_back(line.points[i]), out.along.push_back(line.along[i] + later);
+  }
+  std::erase_if(out.marks, [&](const RouteMark& m) { return m.to > gone && m.from < resumes; });
+  for (RouteMark& m : out.marks) {
+    if (m.from >= resumes) m.from += later, m.to += later;
+  }
+  line = std::move(out);
+  return true;
+}
+
 float LengthOf(const RouteLine& line) { return line.along.empty() ? 0.0f : line.along.back(); }
 
 Vec3 PlaceAlong(const RouteLine& line, float along) {

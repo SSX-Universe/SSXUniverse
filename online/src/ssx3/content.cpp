@@ -1391,6 +1391,29 @@ std::vector<PeakLeg> PeakLegs(int peak, bool points) {
   return legs;
 }
 
+// In the events down a whole peak the scripts put a fence with arrows around the finish area of ERA5, which sends riders
+// past it on its right. The section's lines are those of the race that ends there and go straight through it. Players see
+// the way round; computer riders and whoever follows the course's way have to be led.
+struct Fence {
+  std::string_view section;
+  Vec3 from, to;             // the ends of the part that lines go through, seen from above; the height only tells it from what is above and below
+  std::vector<Vec3> around;  // a metre over the snow, as the game's own tests have it: who is put back on a line is put there
+};
+
+const std::vector<Fence>& PeakFences() {
+  static const std::vector<Fence> kFences = {
+      {"ERA5",
+       {-1826, 390, 2534},
+       {-1853, 305, 2534},
+       {{-1875, 354, 2545.5}, {-1873.5, 348, 2541.2}, {-1872, 342, 2537.4}, {-1871.5, 335, 2535}, {-1871, 328, 2533.6}, {-1869.5, 321, 2532.8},
+        {-1868, 314, 2532.4}, {-1866, 309.3, 2532.5}, {-1864, 304.7, 2532.6}, {-1862, 300, 2532.8}, {-1859.3, 295.7, 2532.6},
+        {-1856.7, 291.3, 2532.1}, {-1854, 287, 2531.3}, {-1850.3, 283.3, 2530.6}, {-1846.7, 279.7, 2530.1}, {-1843, 276, 2529.6},
+        {-1838.3, 272.3, 2528.7}, {-1833.7, 268.7, 2527.5}, {-1829, 265, 2526.1}, {-1825.3, 260.7, 2524.6}, {-1821.7, 256.3, 2523.2},
+        {-1818, 252, 2521.6}}},
+  };
+  return kFences;
+}
+
 // The legs' ways one after another from where riders set off, each one that begins near where the last ended (the
 // stretches between sections are in their neighbours' files too, not always alike: of those, the one that the next way
 // goes on from). How far it is to the finish is counted back from the last section's own.
@@ -1635,6 +1658,12 @@ private:
           if (r.type == WorldResourceType::Paths && SectionName(world, r.id) == leg.section && (r.id >> 8) == leg.pathFile && !r.data.empty()) {
             const bool started = ReadRoute(r.data, part);
             if (&leg == &legs.front() && started) out.start = part.start, out.startDirection = part.startDirection, out.starts = part.starts;
+          }
+        }
+        for (const Fence& fence : PeakFences()) {
+          if (fence.section != leg.section) continue;
+          for (auto* lines : {&part.route.lines, &part.route.ways}) {
+            for (online::RouteLine& line : *lines) online::LeadRound(line, fence.from, fence.to, fence.around);
           }
         }
         found.push_back(std::move(part.route));

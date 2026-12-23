@@ -508,7 +508,9 @@ void OnlineView::Ride(float dt) {
       log::Info("SSX Online: step {}: at {:.2f} {:.2f} {:.2f}, {:.1f} km/h, {:.0f} m left{}", steps_, now.board.offset.x, now.board.offset.y,
                 now.board.offset.z, online::Length(now.velocity) * 3.6f, race_ ? race_->Left() : 0.0f, now.onRail ? ", on a rail" : now.inAir ? ", in the air" : "");
       for (size_t i = 0; i < others_.size(); ++i) {
-        if (others_[i].race) log::Info("SSX Online:   {}: {:.1f} km/h, {:.0f} m left", others_[i].name, online::Length(riders_->State(i + 1).velocity) * 3.6f, others_[i].race->Left());
+        if (!others_[i].race) continue;
+        const online::RiderState& o = riders_->State(i + 1);
+        log::Info("SSX Online:   {}: {:.1f} km/h, {:.0f} m left, at {:.0f} {:.0f} {:.0f}", others_[i].name, online::Length(o.velocity) * 3.6f, others_[i].race->Left(), o.board.offset.x, o.board.offset.y, o.board.offset.z);
       }
     }
   }
