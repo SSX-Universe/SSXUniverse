@@ -1095,8 +1095,27 @@ static Vec2 LineStart(const Rect& tag, Vec2 head) {
   return {std::clamp(head.x, tag.x + in, tag.Right() - in), tag.Bottom()};
 }
 
+static bool Overlap(const Rect& a, const Rect& b) { return a.x < b.Right() && b.x < a.Right() && a.y < b.Bottom() && b.y < a.Bottom(); }
+
+void GlideNameTags(std::span<Rect> shown, std::span<const Rect> places, float part) {
+  for (size_t i = 0; i < shown.size(); ++i) {
+    shown[i] = {shown[i].x + (places[i].x - shown[i].x) * part, shown[i].y + (places[i].y - shown[i].y) * part, places[i].w, places[i].h};
+  }
+  // Every round puts at least one more where it goes, and there they keep off each other.
+  std::vector<bool> there(shown.size());
+  for (bool again = true; again;) {
+    again = false;
+    for (size_t i = 0; i < shown.size(); ++i) {
+      for (size_t k = 0; k < i; ++k) {
+        if ((there[i] && there[k]) || !Overlap(shown[i], shown[k])) continue;
+        shown[i] = places[i], shown[k] = places[k];
+        there[i] = there[k] = again = true;
+      }
+    }
+  }
+}
+
 std::vector<Rect> PlaceNameTags(std::span<const NameTag> tags, const Rect& area, float gap) {
-  const auto overlap = [](const Rect& a, const Rect& b) { return a.x < b.Right() && b.x < a.Right() && a.y < b.Bottom() && b.y < a.Bottom(); };
   // Whether the line from under a name to its head goes through a rectangle.
   const auto crosses = [](Vec2 from, Vec2 to, const Rect& r) {
     constexpr int kSteps = 12;
@@ -1117,26 +1136,30 @@ std::vector<Rect> PlaceNameTags(std::span<const NameTag> tags, const Rect& area,
     float least = 0.0f;
     // Going aside is worth less than half as much height, and hiding a line or being taken for another's costs most.
     constexpr float kAside[] = {0.0f, -0.35f, 0.35f, -0.7f, 0.7f, -1.05f, 1.05f, -1.5f, 1.5f};
-    constexpr float kSideways = 0.7f, kKeep = 0.25f, kLineHidden = 1.5f, kOutside = 100.0f;  // the last two in names' heights
+    constexpr float kSideways = 0.7f, kKeep = 0.25f, kChange = 0.6f, kLinesCross = 1.0f, kLineHidden = 1.5f, kOutside = 100.0f;  // the last five in names' heights
     for (size_t k = 0; k < std::size(kAside); ++k) {
       const float x = std::clamp(usualX + kAside[k] * tag.size.x, area.x, std::max(area.Right() - tag.size.x, area.x));
       Rect box(x, usualY, tag.size.x, tag.size.y);
       for (size_t tries = 0; tries < tags.size() * 2; ++tries) {
         float up = box.y;
         for (const Rect& r : placed) {
-          if (!r.Empty() && overlap(box.Inflated(gap * 0.5f), r)) up = std::min(up, r.y - box.h - gap);
+          if (!r.Empty() && Overlap(box.Inflated(gap * 0.9f), r)) up = std::min(up, r.y - box.h - gap);
         }
         for (size_t other = 0; other < tags.size(); ++other) {
-          if (other != i && !tags[other].body.Empty() && overlap(box, tags[other].body)) up = std::min(up, tags[other].body.y - box.h - gap);
+          if (other != i && !tags[other].body.Empty() && Overlap(box, tags[other].body)) up = std::min(up, tags[other].body.y - box.h - gap);
         }
         if (up >= box.y) break;
         box.y = up;
       }
       const Vec2 moved{box.x - usualX, box.y - usualY};
       float cost = -moved.y + kSideways * std::abs(moved.x) + kKeep * std::hypot(moved.x - tag.before.x, moved.y - tag.before.y);
+      if (std::abs(moved.x - tag.before.x) > tag.size.x * 0.2f) cost += kChange * tag.size.y;  // to another side: only when it is worth it
       for (size_t other = 0; other < placed.size(); ++other) {
         if (placed[other].Empty()) continue;
-        if (crosses(LineStart(box, tag.head), tag.head, placed[other]) || crosses(LineStart(placed[other], tags[other].head), tags[other].head, box)) cost += kLineHidden * tag.size.y;
+        const Vec2 from = LineStart(box, tag.end), otherFrom = LineStart(placed[other], tags[other].end);
+        if (crosses(from, tag.end, placed[other]) || crosses(otherFrom, tags[other].end, box)) cost += kLineHidden * tag.size.y;
+        const auto side = [](Vec2 a, Vec2 b, Vec2 p) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0.0f; };
+        if (side(from, tag.end, otherFrom) != side(from, tag.end, tags[other].end) && side(otherFrom, tags[other].end, from) != side(otherFrom, tags[other].end, tag.end)) cost += kLinesCross * tag.size.y;
       }
       if (box.y < area.y) box.y = area.y, cost += kOutside * tag.size.y;
       if (k > 0 && cost >= least) continue;
@@ -1166,7 +1189,8 @@ void EventLobbyScreen::DrawNames(Frame& f) {
   std::vector<Text> texts;
   std::vector<NameTag> tags;
   const Vec2 screen{f.W * s, f.H * s};
-  constexpr float kGap = 5.0f, kLine = 5.0f;
+  constexpr float kGap = 8.0f, kLine = 5.0f;
+  const float dt = f.ui.DeltaTime(), glide = 1.0f - std::exp(-dt * 7.0f), calm = 1.0f - std::exp(-dt * 2.5f);
   for (const size_t i : order) {
     const PartyPlayer& p = party_.players[i];
     const LobbyScene::Person& at = scene_.people[i];
@@ -1180,38 +1204,49 @@ void EventLobbyScreen::DrawNames(Frame& f) {
     if (const float w = c.MeasureText(theme_.fontSemiBold, t.statePx, t.state); w > kMostWidth * s) t.statePx *= kMostWidth * s / w;
     t.nameWidth = c.MeasureText(theme_.fontBold, t.namePx, p.name), t.stateWidth = c.MeasureText(theme_.fontSemiBold, t.statePx, t.state);
     // Somebody else, or somebody who has just come, has their name there at once.
-    if (tags_[i].whose != p.name + p.characterId) tags_[i] = {p.name + p.characterId, {}, {}}, t.fresh = true;
-    tags.push_back({{at.head.x * screen.x, at.head.y * screen.y},
+    const Vec2 head{at.head.x * f.W, at.head.y * f.H};
+    if (tags_[i].whose != p.name + p.characterId) tags_[i] = {.whose = p.name + p.characterId, .head = head}, t.fresh = true;
+    tags_[i].head = tags_[i].head + (head - tags_[i].head) * calm;
+    tags.push_back({tags_[i].head * s,
                     {std::max(t.nameWidth, t.stateWidth) + 2 * kPad * s, (p.me ? 72.0f : 64.0f) * s},
                     {at.body.x * screen.x, at.body.y * screen.y, at.body.w * screen.x, at.body.h * screen.y},
                     tags_[i].wanted * s});
   }
   const float rowsEnd = (kMargin + kListWidth + 8) * s;  // names never cover the rows
-  std::vector<Rect> boxes = PlaceNameTags(tags, {rowsEnd, 0.0f, std::max(screen.x - rowsEnd, 0.0f), screen.y}, kGap * s);
+  // Lines lead to what is to be seen of somebody when who is nearer hides their head.
+  for (size_t k = 0; k < tags.size(); ++k) {
+    const auto hidden = [&](Vec2 at) { return std::any_of(tags.begin(), tags.begin() + static_cast<std::ptrdiff_t>(k), [&](const NameTag& t) { return t.body.Contains(at); }); };
+    const LobbyScene::Person& person = scene_.people[order[k]];
+    tags[k].end = {person.head.x * screen.x, person.head.y * screen.y};
+    if (!hidden(tags[k].end)) continue;
+    const Rect& body = tags[k].body;
+    for (const float along : {0.5f, 0.35f, 0.65f, 0.2f, 0.8f, 0.08f, 0.92f}) {
+      const Vec2 at{body.x + body.w * along, body.Center().y};
+      if (hidden(at)) continue;
+      tags[k].end = at;
+      break;
+    }
+  }
+  const std::vector<Rect> places = PlaceNameTags(tags, {rowsEnd, 0.0f, std::max(screen.x - rowsEnd, 0.0f), screen.y}, kGap * s);
   // They glide to another place when somebody moves or comes.
-  const float glide = 1.0f - std::exp(-f.ui.DeltaTime() * 7.0f);
+  std::vector<Rect> boxes = places;
   for (size_t k = 0; k < boxes.size(); ++k) {
     Tag& tag = tags_[order[k]];
-    const Vec2 usual{tags[k].head.x - tags[k].size.x * 0.5f, tags[k].head.y - tags[k].size.y - 2.0f * kGap * s};
-    tag.wanted = (Vec2{boxes[k].x, boxes[k].y} - usual) * (1.0f / s);
-    tag.moved = texts[k].fresh ? tag.wanted : tag.moved + (tag.wanted - tag.moved) * glide;
-    boxes[k].x = usual.x + tag.moved.x * s, boxes[k].y = usual.y + tag.moved.y * s;
+    tag.wanted = Vec2{places[k].x - (tags[k].head.x - tags[k].size.x * 0.5f), places[k].y - (tags[k].head.y - tags[k].size.y - kGap * 2.0f * s)} * (1.0f / s);
+    if (!texts[k].fresh) boxes[k].x = tag.at.x * s, boxes[k].y = tag.at.y * s;
   }
+  GlideNameTags(boxes, places, glide);
+  for (size_t k = 0; k < boxes.size(); ++k) tags_[order[k]].at = Vec2{boxes[k].x, boxes[k].y} * (1.0f / s);
   for (size_t k = 0; k < boxes.size(); ++k) {
-    constexpr float kFar = 26.0f;  // from its usual place
-    // To what is to be seen of them, when somebody nearer hides the head.
-    const auto hidden = [&](Vec2 at) { return std::any_of(tags.begin(), tags.begin() + static_cast<std::ptrdiff_t>(k), [&](const NameTag& t) { return t.body.Contains(at); }); };
-    Vec2 to = tags[k].head;
-    if (const Rect& body = tags[k].body; hidden(to)) {
-      for (const float along : {0.5f, 0.35f, 0.65f, 0.2f, 0.8f, 0.08f, 0.92f}) {
-        const Vec2 at{body.x + body.w * along, body.Center().y};
-        if (hidden(at)) continue;
-        to = at;
-        break;
-      }
-    }
-    const Vec2 from = LineStart(boxes[k], to);
-    if (std::hypot(to.x - from.x, to.y - from.y) < kFar * s) continue;
+    // One that is close needs none, unless it is as close to somebody else.
+    constexpr float kClose = 26.0f, kFar = 75.0f;
+    const Vec2 to = tags[k].end, from = LineStart(boxes[k], to);
+    const float away = std::hypot(to.x - from.x, to.y - from.y);
+    const bool another = std::any_of(tags.begin(), tags.end(), [&](const NameTag& t) {
+      const Vec2 near = LineStart(boxes[k], t.end);
+      return &t != &tags[k] && std::hypot(t.end.x - near.x, t.end.y - near.y) < away * 1.5f;
+    });
+    if (away < (another ? kClose : kFar) * s) continue;
     c.DrawLine(from, to, 2.5f * s, Color(1, 1, 1, 0.9f));
     c.FillCircle(to, 4.5f * s, Color(1, 1, 1, 0.9f));
   }

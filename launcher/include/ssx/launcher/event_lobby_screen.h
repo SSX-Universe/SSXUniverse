@@ -137,10 +137,13 @@ struct NameTag {
   Vec2 size;
   Rect body;        // of theirs, which the others' names keep off
   Vec2 before;      // where it was from its usual place, which is worth keeping
+  Vec2 end = head;  // where a line from it leads: the head, or what is to be seen of them if that is hidden
 };
 // Where they go, one after the other: over their own heads, or, where that would hide somebody else or another name, beside
 // it or further up, inside `area`.
 std::vector<Rect> PlaceNameTags(std::span<const NameTag> tags, const Rect& area, float gap);
+// Moves names a `part` of the way (0 to 1) to where they go. Where two would run into each other on the way, they go there at once.
+void GlideNameTags(std::span<Rect> shown, std::span<const Rect> places, float part);
 
 // Lobby in the spirit of a console shooter's pre-game lobby:
 //   top right     X: leave the lobby
@@ -270,7 +273,8 @@ private:
   LobbyScene scene_;
   struct Tag {
     std::string whose;  // the character, as a sign that somebody else is there
-    Vec2 moved, wanted;  // from over their head, in this screen's units
+    // In this screen's units: where the name is, where it goes from over their head, and that head, evened out.
+    Vec2 at, wanted, head;
   };
   std::vector<Tag> tags_;  // as party_.players
   std::string lastCharacter_;

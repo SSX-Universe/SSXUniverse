@@ -289,6 +289,29 @@ SSX_TEST(NamesKeepOffOtherPeople) {
   placed = ssx::launcher::PlaceNameTags(tags, area, 5);
   CHECK(placed[0].x == 0 && placed[1].Right() == 1000 && placed[1].y >= 0);
   CHECK(ssx::launcher::PlaceNameTags({}, area, 5).empty());
+
+  // Never over each other in any picture, while six people move about, come nearer and pass each other.
+  tags.assign(6, {.size = {120, 40}});
+  std::vector<ssx::Rect> shown;
+  int jumps = 0;
+  for (int step = 0; step < 3000; ++step) {
+    const float t = static_cast<float>(step) / 60.0f;
+    for (size_t i = 0; i < tags.size(); ++i) {
+      const float n = static_cast<float>(i);
+      const ssx::Vec2 head{500 + 260 * std::sin(t * (0.2f + 0.07f * n) + n), 450 + 70 * std::cos(t * (0.3f + 0.05f * n) + 2 * n)};
+      tags[i].head = head, tags[i].body = {head.x - 35, head.y, 70, 200};
+    }
+    const auto places = ssx::launcher::PlaceNameTags(tags, area, 5);
+    if (shown.empty()) shown = places;
+    const auto before = shown;
+    ssx::launcher::GlideNameTags(shown, places, 0.11f);
+    for (size_t i = 0; i < tags.size(); ++i) {
+      tags[i].before = {places[i].x - (tags[i].head.x - 60), places[i].y - (tags[i].head.y - 40 - 10)};
+      jumps += std::abs(shown[i].x - before[i].x) + std::abs(shown[i].y - before[i].y) > 60;
+      for (size_t k = 0; k < i; ++k) CHECK(!overlap(shown[i], shown[k]));
+    }
+  }
+  CHECK(jumps < 150);  // of 18000
 }
 
 SSX_TEST(APartysLobbyFollowsItsHost) {
