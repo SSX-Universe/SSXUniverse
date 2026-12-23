@@ -180,6 +180,9 @@ public:
   // Selects by content id. False if there is none such here.
   bool PickMap(const std::string& contentId);
   bool PickCharacter(const std::string& contentId);
+  // Whom the player chose last, by content id. SetContent selects them if they are there; if not, they are still remembered.
+  void SetLastCharacter(std::string contentId) { lastCharacter_ = std::move(contentId); }
+  const std::string& LastCharacter() const { return lastCharacter_; }
 
   LobbyResult Update(ui::Context& ui, render::Canvas& canvas, const OnlineSettings& online);
 
@@ -270,6 +273,7 @@ private:
     Vec2 moved, wanted;  // from over their head, in this screen's units
   };
   std::vector<Tag> tags_;  // as party_.players
+  std::string lastCharacter_;
   bool ready_ = false;
   bool hasEvent_ = false;  // what the host chose is there
   LobbyContent content_;

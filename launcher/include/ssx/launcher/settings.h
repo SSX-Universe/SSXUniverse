@@ -92,6 +92,7 @@ inline constexpr std::array<int, 4> kRenderDistances{1, 2, 4, 8};
 struct OnlineSettings {
   std::string username;  // empty = not set; see SanitizeUsername
   std::string joinAddress;  // the last one joined; see SanitizeAddress
+  std::string character;    // whom the player chose last in a lobby, by content id; empty = nobody yet
   // What each character wears, by their content id, as their game writes it. Those in their usual clothes aren't here.
   std::map<std::string, std::string> outfits;
   int renderDistance = 1;          // how many times as far as the course's own game sees: one of kRenderDistances
@@ -104,6 +105,7 @@ struct OnlineSettings {
 // Whether an outfit and whose it is can be in the settings file: printable, without spaces, and not endless.
 inline constexpr size_t kOutfitMaxChars = 800;
 bool IsOutfit(std::string_view characterId, std::string_view outfit);
+bool IsCharacterId(std::string_view characterId);
 
 // Keeps letters, digits, spaces and _ - . (any script), trims and collapses spaces, and
 // cuts to kUsernameMaxChars characters.

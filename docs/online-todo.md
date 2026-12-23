@@ -33,7 +33,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Status | Notes |
 | --- | --- | --- |
 | Visual curtains | open | Asked for by the owner: the sheets a course has that say what behind them can't be seen, so that it isn't drawn (SSX 3's `main/occlude.cpp`). They need to work in SSX Online as in the game. |
-| Remember the last character | open | Asked for by the owner (24 December): the lobby starts with the character that was chosen last, also after the launcher was closed. |
 | Player icons all alike | open | Asked for by the owner (23 December): the players' icons should all be of one kind, everybody's a head. |
 
 ### Playing together
@@ -72,6 +71,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Remember the last character | Asked for by the owner: Single Event and Online Play start with the character that was chosen last, also after the launcher was closed. |
 | Everybody together in the lobby | Asked for by the owner, after Call of Duty's lobbies: an online party waits in SSX 3's own gondola, from the game's world, over the mountains, with a name over every head and who is the host, ready, choosing or riding. They do what the game has each rider do there (its scenes `transport\gond_inair_...`): Mac sleeps on the bench, Zoe leans on the board, Kaori looks out, Griff hangs on a strap. Psymon's scene looks at him from three sides by moving him about, so he keeps to one of them. Boards are out of sight but for Zoe's, who leans on it. When someone's place is taken, by the same rider too, they do it at the other end, or one of the scenes for anybody, so that nobody stands in anybody else. A name that would cover somebody else goes further up, with a white line down to its own rider. They are as large as in a race; the cheat characters, who have no scenes and would break them, are as large as the rider whose scene they borrow. The cabin is a fifth longer and wider than the game's and has no roof, to see everybody from above. Outfits show, and changes too. It rides: the hum, the clunk every 200 frames, and with it the bob and slow roll of the camera are those of the game's scenes (the bob three times as large, as our camera is further away); the sounds follow Effects in Audio. |
 | Six players in a party | Asked for by the owner: a party holds up to six instead of eight. |
 | Watching others after the finish | Asked for by the owner: the camera no longer circles whoever is watched but follows behind them as when riding, and the race display is theirs: place, speed, time, points, tricks and boost. Triangle (Y, or C on a keyboard) goes on to the game's next camera: usual, far, near. The list of who is how far is on the game's own panel at the top left, below the place, and the course tracker is hidden meanwhile; it has the one watched marked in red and you in yellow. Other machines send what their display shows once somebody has finished, so everybody in a party needs this version. |

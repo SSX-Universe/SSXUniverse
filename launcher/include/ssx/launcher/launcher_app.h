@@ -166,6 +166,7 @@ public:
 
   // Writes the settings file if anything changed since the last save. Returns true if written.
   bool SaveIfChanged();
+  void FillLobby();  // with what is installed, and the character chosen last
 
 private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);

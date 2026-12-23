@@ -79,6 +79,9 @@ SSX_TEST(UsernameRoundTripsAndIsSanitised) {
   s.online.joinAddress = "my-pc.example:27020";
   CHECK(ParseSettings(SerializeSettings(s)).online.joinAddress == "my-pc.example:27020");
   CHECK(ParseSettings("online.join_address = 1.2 .3<4>\n").online.joinAddress == "1.2.34");
+  s.online.character = "ssx3/rider/zoe";
+  CHECK(ParseSettings(SerializeSettings(s)).online.character == "ssx3/rider/zoe");
+  CHECK(ParseSettings("online.character = not an id\n").online.character.empty());
 
   CHECK(SanitizeUsername("  Elise   Riggs  ") == "Elise Riggs");             // trimmed, spaces collapsed
   CHECK(SanitizeUsername("Zoe<script>") == "Zoescript");                    // symbols dropped

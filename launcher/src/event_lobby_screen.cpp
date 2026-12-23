@@ -305,6 +305,7 @@ void EventLobbyScreen::SetContent(LobbyContent content) {
       }
     }
   }
+  PickCharacter(lastCharacter_);
   pickerTab_ = std::clamp(pickerTab_, 0, CustomTab());
 }
 
@@ -942,6 +943,7 @@ void EventLobbyScreen::DrawCharacterPicker(Frame& f) {
 
     if (ia.clicked) {
       seats_[0].character = {pickerTab_, i};
+      if (const std::string id = CharacterContentId(0); !id.empty()) lastCharacter_ = id;
       ClosePanel();
     }
     // From the top visible row, Up goes to the row above if there is one, else to the tabs.

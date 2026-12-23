@@ -389,8 +389,13 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
   }
 }
 
-void LauncherApp::OpenOnline() {
+void LauncherApp::FillLobby() {
+  lobby_.SetLastCharacter(settings_.online.character);
   lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
+}
+
+void LauncherApp::OpenOnline() {
+  FillLobby();
   screen_ = Screen::Online;
   focusOnEnter_ = true;
 }
@@ -416,14 +421,14 @@ void LauncherApp::LeaveOnlineWithoutGames() {
 
 void LauncherApp::OpenSingleEvent() {
   lobby_.Reset();
-  lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
+  FillLobby();
   screen_ = Screen::Lobby;
   focusOnEnter_ = true;
 }
 
 void LauncherApp::SetEventLists(std::vector<GameEventLists> lists) {
   eventLists_ = std::move(lists);
-  lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
+  FillLobby();
 }
 
 // ---------------------------------------------------------------------------
@@ -631,7 +636,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
 
   if (installer_) {
     installer_->Update(main_.MutableEntries());
-    if ((screen_ == Screen::Online || screen_ == Screen::Join) && !lobby_.CurrentGame()) lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));  // opened before the installs were known
+    if ((screen_ == Screen::Online || screen_ == Screen::Join) && !lobby_.CurrentGame()) FillLobby();  // opened before the installs were known
     RefreshStyle(canvas.Fonts());
     if (auto f = installer_->TakeFinished(); f && !f->ok && (f->uninstall || screen_ != Screen::Settings)) {
       const GameEntry* e = nullptr;
@@ -697,7 +702,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     JoinAction join = JoinAction::None;
     if (screen_ == Screen::Join && party_.state == PartyView::State::Open) {
       lobby_.Reset(LobbyKind::Online);
-      lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
+      FillLobby();
       screen_ = Screen::Lobby;
       focusOnEnter_ = true;
     }
@@ -721,6 +726,10 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       if (ids(content) != ids(lobby_.Content())) lobby_.SetContent(std::move(content));
       if (lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);
       lobby = lobby_.Update(ui, canvas, settings_.online);
+      if (settings_.online.character != lobby_.LastCharacter()) {
+        settings_.online.character = lobby_.LastCharacter();
+        SaveIfChanged();
+      }
     } else if (screen_ == Screen::Outfit) {
       if (lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);  // the event can change meanwhile
       if (!outfit_.Update(ui, canvas, *outfits_)) {

@@ -997,6 +997,44 @@ SSX_TEST(LobbyStartsAnEventOnTheMapsCourse) {
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::StartId());
 }
 
+SSX_TEST(LobbyRemembersTheLastCharacter) {
+  const std::vector<GameEventLists> lists = {{"tricky", {{"Course A", "", "", "tricky/course/A"}}, {{"One", "", "tricky/rider/one"}, {"Two", "", "tricky/rider/two"}, {"Three", "", ""}}}};
+  std::string saved;
+  {
+    AppHarness h;
+    h.app->SetEventLists(lists);
+    h.app->OpenSingleEvent();
+    h.Frame();
+    h.Frame();
+    CHECK_EQ(h.app->LobbyUi().CharacterContentId(0), "tricky/rider/one");
+    CHECK(h.app->GetSettings().online.character.empty());  // nobody was chosen
+    h.ctx.SetFocus(EventLobbyScreen::ItemId(Item::Character));
+    h.Press(false, false, false, false, true);
+    h.Frame();
+    h.Press(false, false, false, true, false);  // right
+    h.Press(false, false, false, false, true);
+    CHECK_EQ(h.app->LobbyUi().CharacterContentId(0), "tricky/rider/two");
+    saved = h.app->GetSettings().online.character;
+    CHECK_EQ(saved, "tricky/rider/two");
+    h.app->OpenSingleEvent();  // again
+    CHECK_EQ(h.app->LobbyUi().CharacterContentId(0), "tricky/rider/two");
+  }
+  // The next time the launcher starts, also when the game's lists come late.
+  AppHarness h;
+  h.app->MutableSettings().online.character = saved;
+  h.app->OpenSingleEvent();
+  h.Frame();
+  CHECK_EQ(h.app->GetSettings().online.character, saved);
+  h.app->SetEventLists(lists);
+  CHECK_EQ(h.app->LobbyUi().CharacterContentId(0), "tricky/rider/two");
+  // Who isn't there any more is only passed over.
+  h.app->MutableSettings().online.character = "gone/rider/x";
+  h.app->OpenSingleEvent();
+  h.Frame();
+  CHECK_EQ(h.app->LobbyUi().CharacterContentId(0).substr(0, 7), "tricky/");
+  CHECK_EQ(h.app->GetSettings().online.character, "gone/rider/x");
+}
+
 SSX_TEST(LobbySaysSoWhenAMapCannotBePlayed) {
   AppHarness h;
   h.app->OpenSingleEvent();  // stand-in maps, which nothing can load
