@@ -10,6 +10,7 @@ struct CameraView {
   float yaw = 0.0f;         // radians around z, from +x towards +y
   float pitch = 0.0f;       // radians up from level
   float fieldOfView = 1.1f;  // radians, top to bottom
+  float roll = 0.0f;         // radians its right side is lower
 
   Vec3 Forward() const;
   Vec3 Right() const;

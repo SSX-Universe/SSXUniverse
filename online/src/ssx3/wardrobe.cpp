@@ -1,11 +1,13 @@
 #include "wardrobe.h"
 
+#include "riders.h"
 #include "ubers.h"
 #include "words.h"
 
 #include "common.h"
 #include "ai/rideranim.h"
 #include "animation/animmodel.h"
+#include "animation/animsequencer.h"
 #include "be/beintbagt.h"
 #include "bx/math3d.h"
 #include "confman/cmfe.h"
@@ -14,9 +16,11 @@
 #include "visualfx/boltonfxinterface.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <optional>
 
 namespace ssx::online::ssx3 {
 namespace game {
@@ -144,8 +148,8 @@ constexpr game::tAIAnimID kStands = static_cast<game::tAIAnimID>(0x1B2), kStands
 // cFERider, with cFEStateCharEquip's camera, or cFEStateUberTrick's while ubers are looked at.
 class FrontEndRider final : public online::Standing {
 public:
-  FrontEndRider(const RiderMoves& rider, std::vector<u8> clips, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures)
-      : moves_(std::move(clips), program, rider.Bones(), rider.Who()), pictures_(std::move(pictures)) {
+  FrontEndRider(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures)
+      : size_(size), moves_(std::move(clips), program, rider.Bones(), rider.Who()), pictures_(std::move(pictures)) {
     state_.light = light;
     const std::lock_guard lock(AnimationLock());
     moves_.Use();
@@ -161,10 +165,15 @@ public:
       model_->addModelPart(part.id, bones_[i].data(), static_cast<int>(bones_[i].size()), shapes_[i].data(), static_cast<int>(shapes_[i].size()));
     }
     model_->compile(false);
-    root_ = model_->getBoneSkelIndex(1, "board_rootg"), child_ = model_->getBoneSkelIndex(1, "board_childg");
+    root_ = model_->getBoneSkelIndex(1, "board_rootg"), child_ = model_->getBoneSkelIndex(1, "board_childg"), head_ = model_->getBoneSkelIndex(0, "head");
     anim_ = std::make_unique<game::cRiderAnim>();
     anim_->AnimModel = model_.get();
     anim_->FEFilter = FilterOf(moves_.Who().who);
+    Resize(true);
+    for (GondolaScene& s : scenes) AddScene(std::move(s), program);
+    Resize(false);
+    moves_.Use();
+    anim_->reset();
     anim_->play(kStands, false, -1.0f);
     anim_->setupAnimation(false);
     if (!moves_.Who().effects.empty()) {
@@ -193,7 +202,8 @@ public:
     const std::lock_guard lock(AnimationLock());
     constexpr float kStep = 1.0f / 60.0f;
     constexpr int kMostAtOnce = 10;
-    moves_.Use();
+    const Scene* scene = look.waits ? SceneOf(look.way) : nullptr;
+    (scene ? *scene->moves : moves_).Use();
     due_ = std::min(due_ + seconds, kStep * kMostAtOnce);
     const bool burns = emitters_ && due_ >= kStep;
     for (; due_ >= kStep; due_ -= kStep) {
@@ -213,6 +223,7 @@ public:
   }
   const std::vector<Image>& Pictures() const override { return pictures_; }
   const State& Now() const override { return state_; }
+  std::span<const Way> Ways() const override { return ways_; }
 
 private:
   // cFEStateCharEquip::update3DPositions: the rider close by, or their board while that is chosen, spinning.
@@ -223,6 +234,19 @@ private:
 
   // In the game a button shows an uber; here the one that is looked at is shown over and over.
   void Perform(const Look& look) {
+    if (look.waits) {
+      if (waits_ == look.way) return;
+      if (!waits_) Resize(true);
+      waits_ = look.way;
+      // Each way from somewhere else in it: two of the same rider don't move as one.
+      if (const Scene* scene = SceneOf(look.way)) {
+        Play(*scene, 0.9f * static_cast<float>(look.way));
+      } else {
+        anim_->reset();
+        anim_->play(kStands, false, -1.0f);  // as they do to be dressed
+      }
+      return;
+    }
     constexpr int kFirstWait = 20, kWait = 45;  // steps
     if (const bool ubers = look.list >= kUbers; ubers != ubers_) {
       ubers_ = ubers;
@@ -271,6 +295,27 @@ private:
   void Show(const Look& look) {
     using game::t4Vector;
     game::tPose poses[2] = {game::tPose::Identity, game::tPose::Identity};
+    if (look.waits) {
+      if (const Scene* scene = SceneOf(look.way)) {
+        // cRider::OnStartObjectUse. Every scene fits the other end of the cabin as well, turned around.
+        const bool other = look.way % 2 != 0;
+        const online::Vec3 at = (other ? online::Vec3{-scene->at.x, -scene->at.y, scene->at.z} : scene->at) * 100.0f;
+        static_cast<game::tquat&>(poses[0].Q).rotate(t4Vector::ZAxis, game::deg2rad(scene->turn - 90.0f + (other ? 180.0f : 0.0f)));
+        poses[0].P = t4Vector(at.x, at.y, at.z, 1.0f);
+        poses[1] = poses[0];  // the scene says what they do with the board
+      } else {
+        static_cast<game::tquat&>(poses[0].Q).rotate(t4Vector::ZAxis, look.turn + game::deg2rad(-10.0f));
+        poses[1].P = t4Vector(0.0f, 10000.0f, 0.0f, 1.0f);  // as the game puts it away
+      }
+      model_->transform(poses);
+      constexpr float kUnderFloor = -30.0f;  // where some scenes keep a board that isn't meant to be seen
+      if (root_ >= 0 && model_->SkelPoses[root_].P.z < kUnderFloor) {
+        poses[1].P = t4Vector(0.0f, 10000.0f, 0.0f, 1.0f);
+        model_->transform(poses);
+      }
+      Out({100.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f});
+      return;
+    }
     if (ubers_) {
       // As far across the picture when they are closer. Nearer and lower than in the game, which has lists under them.
       constexpr float kEyeAway = 660.0f, kAcross = -190.0f, kAlong = 30.0f, kCloser = 200.0f, kHeight = -10.0f;
@@ -318,6 +363,7 @@ private:
       model_->SkelPoses[i].matrix(m);
       state_.bones[i] = {Three(m.getXAxis()), Three(m.getYAxis()), Three(m.getZAxis()), Three(model_->SkelPoses[i].P) * 0.01f};
     }
+    if (head_ >= 0 && static_cast<size_t>(head_) < state_.bones.size()) state_.head = state_.bones[static_cast<size_t>(head_)].offset;
     size_t shapes = 0;
     for (int i = 0; i < model_->NumModelParts; ++i) shapes += static_cast<size_t>(model_->ModelRefs[i].NumMorphTargs);
     state_.shapes.assign(model_->MorphChannels, model_->MorphChannels + shapes);
@@ -327,6 +373,79 @@ private:
     state_.camera = {.position = eye * 0.01f, .yaw = std::atan2(way.y, way.x), .pitch = 0.0f, .fieldOfView = 2.0f * std::atan(std::tan(game::deg2rad(25.0f)) * 0.75f)};
   }
 
+  // The equipment screen shows everybody equally large; in the game's scenes, as in a race, they are as large as they are
+  // (cRider::initModel).
+  void Resize(bool own) {
+    const float size = own ? size_ : 1.0f;
+    model_->setScale(size, size);
+  }
+
+  struct Scene {
+    std::shared_ptr<const RiderMoves> moves;  // its own animations
+    int clip = 0;
+    online::Vec3 at;
+    float turn = 0.0f;
+  };
+  // Two ways for each scene: as it is, and at the other end of the cabin.
+  const Scene* SceneOf(i32 way) const { return way >= 0 && static_cast<size_t>(way) < scenes_.size() * 2 ? &scenes_[static_cast<size_t>(way) / 2] : nullptr; }
+
+  // cRider::DoInSeqAnimUpdate. The scene's moves are in use.
+  void Play(const Scene& scene, float from) {
+    anim_->reset();
+    anim_->playFromAnimID(game::kAID_ScripterBody, game::tAnimID(0, scene.clip), 0.0f);
+    game::cAnimSequence* sequence = anim_->getCurrentAnimSequence(game::kSEQR_Body);
+    if (const float length = sequence->getTotalTime(0); length > 0.0f) sequence->setSubAnimTime(0, std::fmod(from, length));
+    anim_->setupAnimation(false);
+  }
+
+  void AddScene(GondolaScene s, std::span<const u8> program) {
+    Scene& scene = scenes_.emplace_back(Scene{.clip = s.clip, .at = s.at, .turn = s.turn});
+    scene.moves = std::make_shared<RiderMoves>(std::move(s.clips), program, moves_.Bones(), moves_.Who());
+    if (static_cast<size_t>(s.clip) >= scene.moves->InFile()) {
+      scenes_.pop_back();  // damaged
+      return;
+    }
+    // How much room it takes: a look at them every now and then.
+    constexpr float kEvery = 0.4f, kLongest = 15.0f, kAround = 0.1f, kFar = 1000.0f;
+    scene.moves->Use();
+    Play(scene, 0.0f);
+    const float length = std::min(anim_->getCurrentAnimSequence(game::kSEQR_Body)->getTotalTime(0), kLongest);
+    Way way{{kFar, kFar, kFar}, {-kFar, -kFar, -kFar}};
+    // Some scenes go through the cabin's walls, where the game's camera doesn't see it. Ours looks at all of it, so they are
+    // moved in: its long walls, its ends and the slanting corners between them, a little inside.
+    struct Wall {
+      online::Vec3 out;
+      float away;
+    };
+    constexpr Wall kWalls[] = {{{1.0f, 0.0f}, 1.2f}, {{-1.0f, 0.0f}, 1.2f}, {{0.0f, 1.0f}, 2.33f}, {{0.0f, -1.0f}, 2.33f}, {{0.632f, 0.775f}, 2.16f}, {{0.632f, -0.775f}, 2.16f}, {{-0.632f, 0.775f}, 2.16f}, {{-0.632f, -0.775f}, 2.16f}};
+    constexpr float kHeadRoom = 0.2f;
+    std::array<float, std::size(kWalls)> through;
+    through.fill(-kFar);
+    for (float time = 0.0f; time < std::max(length, kEvery); time += kEvery) {
+      Play(scene, time);
+      Look look;
+      look.waits = true, look.way = static_cast<i32>(scenes_.size() * 2 - 2);
+      Show(look);
+      for (size_t i = 0; i < state_.bones.size(); ++i) {
+        if (static_cast<int>(i) == root_ || static_cast<int>(i) == child_) continue;
+        const online::Vec3 at = state_.bones[i].offset;
+        way.low = {std::min(way.low.x, at.x - kAround), std::min(way.low.y, at.y - kAround), std::min(way.low.z, at.z)};
+        way.high = {std::max(way.high.x, at.x + kAround), std::max(way.high.y, at.y + kAround), std::max(way.high.z, at.z)};
+        for (size_t w = 0; w < through.size(); ++w) through[w] = std::max(through[w], Dot(at, kWalls[w].out) - kWalls[w].away * kRoomierGondola + (static_cast<int>(i) == head_ ? kHeadRoom : 0.0f));
+      }
+    }
+    // They go where what they sit or lean on went as the cabin grew.
+    const online::Vec3 middle = (way.low + way.high) * 0.5f;
+    online::Vec3 in = online::Vec3{middle.x, middle.y, 0.0f} * (kRoomierGondola - 1.0f);
+    for (size_t w = 0; w < through.size(); ++w) in = in - kWalls[w].out * std::max(through[w] + Dot(in, kWalls[w].out), 0.0f);
+    scene.at = scene.at + in, way.low = way.low + in, way.high = way.high + in;
+    ways_.push_back(way);
+    ways_.push_back({{-way.high.x, -way.high.y, way.low.z}, {-way.low.x, -way.low.y, way.high.z}});
+  }
+
+  float size_ = 1.0f;  // while they wait
+  std::vector<Scene> scenes_;  // for when they wait with others
+  std::vector<Way> ways_;
   RiderMoves moves_;
   std::vector<std::vector<game::tMdfBone>> bones_;
   std::vector<std::vector<int>> shapes_;
@@ -336,10 +455,11 @@ private:
   game::cFERider worn_;
   std::unique_ptr<game::cAttachedEmitterFX> emitters_;  // null for who wears nothing that burns, smokes or sparks
   std::unique_ptr<game::cBoltOnFXInterface> boltOns_;
-  int root_ = -1, child_ = -1;
+  int root_ = -1, child_ = -1, head_ = -1;
   online::Vec3 riderAt_ = RiderAt({}), boardAt_ = kBoardAway;
   bool board_ = false, settled_ = true;
   bool ubers_ = false;
+  std::optional<i32> waits_;  // the way
   UberEntry shownUber_;
   int wait_ = 0;
   float boardTurn_ = 0.0f;
@@ -353,8 +473,8 @@ std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, int rider, const
   return std::make_unique<Equipment>(std::move(clothes), rider, ubers, filesDir, std::move(pictures), pictureNames);
 }
 
-std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures) {
-  return std::make_unique<FrontEndRider>(rider, std::move(clips), program, light, std::move(pictures));
+std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures) {
+  return std::make_unique<FrontEndRider>(rider, std::move(clips), std::move(scenes), size, program, light, std::move(pictures));
 }
 
 }  // namespace ssx::online::ssx3

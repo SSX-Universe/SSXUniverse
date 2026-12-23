@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ssx/audio/stage.h"
 #include "ssx/online/course.h"
 #include "ssx/online/figure.h"
 #include "ssx/online/options.h"
@@ -10,6 +11,36 @@
 #include <string_view>
 
 namespace ssx::online {
+
+// Where the players of a party stand together before an event, as their lobby shows it. Nobody rides there: of the course
+// only what is seen matters.
+struct WaitingRoom {
+  Course course;
+  CameraView camera;  // for a picture 16:9; the riders' side of it is right of the middle, as the lobby's rows are on its left
+  struct Place {
+    Vec3 at;             // where their feet are
+    float facing = 0.0f;  // radians around z, from +x towards +y
+  };
+  Vec3 origin;  // what Standing::Ways are measured from
+  std::vector<Place> places;  // to just stand at, for whoever has no way of their own to wait there
+
+  // For a room that is on its way somewhere: how that shakes the camera and what is heard of it, over and over.
+  struct Ride {
+    float seconds = 0.0f;  // one round; 0 for a room that stands still
+    struct Moment {
+      float up = 0.0f;    // m
+      float roll = 0.0f;  // radians, as CameraView::roll
+    };
+    std::vector<Moment> moments;  // evenly spread over the round
+    struct Sound {
+      std::shared_ptr<const audio::Patch> patch;
+      float volume = 1.0f;
+      float from = 0.0f, to = 0.0f;  // seconds; one that takes the whole round just goes on
+    };
+    std::vector<Sound> sounds;
+  };
+  Ride ride;
+};
 
 // What a game brings to SSX Online from the player's own install: its courses, its riders and
 // what they wear. One implementation per game, in online/src/<title>/. The engine and the app only ever see this.
@@ -34,6 +65,12 @@ public:
   // Has a character that this read stand there, to be looked at. Null if that can't be. Slow, as LoadCharacter is, and
   // like it can be called on a thread of its own.
   virtual std::unique_ptr<Standing> Stand(const Character& character, std::string* error) const = 0;
+  // Reads the place where a party waits. False for a game that has none, whose lobby then lists the players. Slow, as
+  // LoadCourse is.
+  virtual bool LoadWaitingRoom(WaitingRoom& /*out*/, std::string* error) const {
+    if (error) *error = "its game has no waiting room";
+    return false;
+  }
 };
 
 // The game a content id belongs to ("ssx3/course/ARA1" -> "ssx3"); empty if it isn't one.

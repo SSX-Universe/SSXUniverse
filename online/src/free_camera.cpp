@@ -18,7 +18,10 @@ Vec3 CameraView::Forward() const {
   return {std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), std::sin(pitch)};
 }
 
-Vec3 CameraView::Right() const { return {std::sin(yaw), -std::cos(yaw), 0.0f}; }
+Vec3 CameraView::Right() const {
+  const Vec3 level{std::sin(yaw), -std::cos(yaw), 0.0f};
+  return roll == 0.0f ? level : level * std::cos(roll) - Cross(level, Forward()) * std::sin(roll);
+}
 
 void FreeCamera::LookFrom(Vec3 place, Vec3 direction, const CourseMesh& mesh) {
   view_.yaw = std::atan2(direction.y, direction.x);

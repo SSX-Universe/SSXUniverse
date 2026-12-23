@@ -966,6 +966,12 @@ std::vector<SoundingThing> CheckSoundingThings(std::vector<u8>& file, const std:
   return out;
 }
 
+std::vector<std::shared_ptr<const audio::Patch>> ReadSoundBank(std::span<const u8> bank) {
+  std::vector<std::shared_ptr<const audio::Patch>> out;
+  for (BankSound& sound : ReadBank(bank)) out.push_back(std::move(sound.patch));
+  return out;
+}
+
 std::unique_ptr<online::RideSounds> MakeSounds(const std::string& filesDir, std::string_view courseId, std::string_view characterId, const online::CourseDetails* details,
                                               std::string* error) {
   auto sounds = std::make_unique<Sounds>();

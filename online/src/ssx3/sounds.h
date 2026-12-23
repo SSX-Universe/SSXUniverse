@@ -5,10 +5,12 @@
 // code (game/sound); this reads its recordings, tells it of the ride and plays what it asks for.
 //
 // Not here yet: the loops that take over the song in long jumps.
+#include "ssx/audio/stage.h"
 #include "ssx/online/sounds.h"
 
 #include <array>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -25,6 +27,9 @@ struct SoundingThing {
 // there are settings for, and no more than the game's four places to a thing (more are cut off in the file). `stands` says
 // where each thing of the course is; one that isn't there makes no sound.
 std::vector<SoundingThing> CheckSoundingThings(std::vector<u8>& file, const std::unordered_map<u32, std::array<float, 3>>& stands, i32 triggers);
+
+// The sounds of one of the game's banks (BNKl), by their numbers there; null for one that is missing or can't be read.
+std::vector<std::shared_ptr<const audio::Patch>> ReadSoundBank(std::span<const u8> bank);
 
 std::unique_ptr<online::RideSounds> MakeSounds(const std::string& filesDir, std::string_view courseId, std::string_view characterId, const online::CourseDetails* details,
                                               std::string* error);

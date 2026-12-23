@@ -14,8 +14,16 @@ namespace ssx::online::ssx3 {
 
 std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& pictureNames);
 
-// `clips` is the front end's unpacked animation file; `light` the light there is on them;
+// What a rider does in the gondola in one of the game's scenes of riding up in it, over and over.
+struct GondolaScene {
+  std::vector<u8> clips;  // its unpacked animation file
+  int clip = 0;           // the one in it
+  online::Vec3 at;        // where the scene has them: from the middle of the cabin, on its floor (m)
+  float turn = 0.0f;      // degrees
+};
+
+// `clips` is the front end's unpacked animation file; `size` how large they are while they wait; `light` the light there is on them;
 // `pictures` ThrownPictures, for who wears something that burns.
-std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures);
+std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures);
 
 }  // namespace ssx::online::ssx3

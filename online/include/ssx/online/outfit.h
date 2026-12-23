@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,12 +54,22 @@ public:
     float up = -1.0f;   // when close: -1 the lower end to 1 the upper one
     i32 list = Wardrobe::kTop;  // the one that is open, as some games show what is in it
     i32 entry = Wardrobe::kTop;  // the one in it that the player is looking at; kTop for none
+    // Not being dressed but waiting with others (WaitingRoom): then State::bones are where one of Ways has them in their
+    // own game's room, or without one (-1) their feet are at 0 and they face along x, for whoever asks to put them in
+    // their place. State::camera says nothing then.
+    bool waits = false;
+    i32 way = -1;
+  };
+  // What they can do in their own game's waiting room, what suits them best first: sit there, lean on that.
+  struct Way {
+    Vec3 low, high;  // the room it takes, from WaitingRoom::origin
   };
   struct State {
     std::vector<Placement> bones;  // of the character's figure
     std::vector<float> shapes;
     LightAround light;
     float rim = 0.0f;
+    Vec3 head;  // the middle of it
     CameraView camera;  // for the whole screen, with the menu on its left
     std::shared_ptr<const RiderSpray> spray;  // what burns or smokes on them, by the numbers of Pictures; only puffs; may be null
   };
@@ -67,6 +78,7 @@ public:
   virtual void Follow(const Standing& before) = 0;
   virtual void Step(const Look& look, float seconds) = 0;
   virtual const State& Now() const = 0;
+  virtual std::span<const Way> Ways() const { return {}; }
   virtual const std::vector<Image>& Pictures() const = 0;  // for State::spray
 };
 

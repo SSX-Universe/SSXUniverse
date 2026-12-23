@@ -1,6 +1,7 @@
 #pragma once
 
 // Loads an SSX 3 rider from the player's install: what they wear, put on one skeleton, and the animations they move by.
+#include "ssx/online/content.h"
 #include "ssx/online/figure.h"
 #include "ssx/online/outfit.h"
 
@@ -17,6 +18,14 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
 
 // What they have to choose from, with `outfit` on. Null (with `error`) for who has nothing else to wear.
 std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error);
+
+// The game's gondola is small for a whole party: ours is this much longer and wider, but no higher, so that what is hung on
+// and sat on in the scenes is still at the right height.
+inline constexpr float kRoomierGondola = 1.22f;
+
+// How the gondola's ride shakes the camera and sounds, from one of the game's scenes there, which all have the same. Nothing if the
+// scene can't be read.
+online::WaitingRoom::Ride GondolaRide(const std::string& filesDir);
 
 // Has a rider that this read stand as in the game's equipment screen. `light` is the light there is on them.
 std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& rider, const online::LightAround& light, std::string* error);

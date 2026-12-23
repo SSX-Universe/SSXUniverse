@@ -23,6 +23,7 @@
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 #include "test_framework.h"
+#include "riders.h"
 
 #include <cmath>
 #include <cstring>
@@ -2814,6 +2815,133 @@ SSX_TEST(Ssx3RidersAreReadAndRide) {
     CHECK(ValidFigure(character.figure, nullptr));
     const auto odd = online::ssx3::MakeOnlineStyle()->NewRider(ground, kNoRoute, character.moves, {5, 5, 0}, {1, 0, 0});
     for (int i = 0; i < 30; ++i) odd->Step(Hold{.x = 1.0f});
+  }
+}
+
+// DATA/SCRIPTS/SCDAT.BIG with one scene of the gondola: Zoe's, at a place of the cabin and turned.
+std::vector<u8> TestScenes(u32 clip = 0) {
+  Blob names, script(40);
+  TestText(names, 0, "other\\scene");
+  TestText(names, names.bytes.size(), "transport\\gond_inair_zoe");
+  script.U16(0, 40);  // the actor
+  script.U8(2, 9);
+  script.U8(3, 5);
+  for (u32 channel = 0; channel < 9; ++channel) {
+    const size_t at = script.bytes.size();
+    const u32 size = channel == 0 ? 32 : channel < 3 ? 4 : 24;
+    script.U16(at + 2, size);
+    script.Grow(at + 4 + size);
+    if (channel == 0) script.U16(at + 4, 1), script.U32(at + 4 + 12, clip);
+    if (channel >= 3) script.F32(at + 4 + 20, channel == 3 ? 81.0f : channel == 4 ? 50.0f : channel == 5 ? -606.0f : channel == 8 ? 90.0f : 0.0f);
+  }
+  const std::vector<u8> scene = TestArchive({{"scr00000001.isb", script.bytes}, {"anm00000001.afl", TestClips()}});
+  return TestArchive({{"data/scripts/scmasterdbg.dat", names.bytes}, {"data/scripts/00000001.big", scene}});
+}
+
+// The gondola's ride: the height and roll of the scene's camera and its sounds, checked.
+SSX_TEST(Ssx3GondolaRideIsTheScenes) {
+  const auto channel = [](Blob& script, std::vector<std::array<float, 5>> keys) {  // first frame and curve
+    const size_t at = script.bytes.size();
+    script.Grow(at + 8 + keys.size() * 20);
+    script.U16(at + 2, static_cast<u32>(4 + keys.size() * 20)), script.U16(at + 4, static_cast<u32>(keys.size()));
+    for (size_t k = 0; k < keys.size(); ++k) {
+      const size_t key = at + 8 + k * 20;
+      script.U16(key, 20), script.U16(key + 2, static_cast<u32>(keys[k][0]));
+      for (size_t i = 0; i < 4; ++i) script.F32(key + 4 + i * 4, keys[k][i + 1]);
+    }
+  };
+  const auto scenes = [&](u32 length) {
+    Blob names, script(0x2C + 0x2C);
+    TestText(names, 0, "other\\scene");
+    TestText(names, names.bytes.size(), "transport\\gond_inair_moby");
+    script.U16(0x2C, 0x2C), script.U8(0x2C + 2, 10), script.U8(0x2C + 3, 0), script.U32(0x2C + 4, length);
+    for (int c = 0; c < 10; ++c) {
+      if (c == 2) channel(script, {{0, 0, 0, 1, -500}, {10, 0, 0, 0, -500}});  // up by 1 cm a frame, for ten
+      else if (c == 6) channel(script, {{0, 0, 0, 0, 90}});
+      else channel(script, {{0, 0, 0, 0, 0}});
+    }
+    const std::vector<u8> scene = TestArchive({{"scr00000001.isb", script.bytes}});
+    return TestArchive({{"data/scripts/scmasterdbg.dat", names.bytes}, {"data/scripts/00000001.big", scene}});
+  };
+  const TestInstall install(TestWorld(SmallWorld()));
+  CHECK(online::ssx3::GondolaRide(install.dir.string()).moments.empty());
+  WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", scenes(120));
+  const online::WaitingRoom::Ride ride = online::ssx3::GondolaRide(install.dir.string());
+  CHECK(Near(ride.seconds, 2.0f) && ride.moments.size() == 120 && ride.sounds.empty());
+  if (ride.moments.size() != 120) return;
+  CHECK(ride.moments[0].up == 0.0f && ride.moments[5].up > ride.moments[1].up && ride.moments[1].up > 0.0f && ride.moments[50].up == 0.0f);
+  CHECK(Near(ride.moments[7].roll, 1.5707963f));
+  WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", scenes(4000000000u));
+  CHECK(online::ssx3::GondolaRide(install.dir.string()).moments.empty());
+  u32 random = 1;
+  for (int round = 0; round < 60; ++round) {
+    std::vector<u8> bad = scenes(120);
+    for (int i = 0; i < 4; ++i) {
+      random = random * 1664525 + 1013904223;
+      bad[(random >> 8) % bad.size()] = static_cast<u8>(random >> 3);
+    }
+    WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", bad);
+    const online::WaitingRoom::Ride damaged = online::ssx3::GondolaRide(install.dir.string());
+    for (const auto& m : damaged.moments) CHECK(std::isfinite(m.up) && std::isfinite(m.roll));
+  }
+
+  // A camera that rolls leans to its right.
+  online::CameraView view{.yaw = 0.0f};
+  view.roll = 0.1f;
+  CHECK(view.Right().z < 0.0f && std::abs(online::Dot(view.Right(), view.Forward())) < 1e-5f);
+}
+
+// Riders wait in the gondola as the game's own scenes have them there, at either end of it. Without those they stand.
+SSX_TEST(Ssx3RidersWaitInTheGondola) {
+  const TestInstall install(TestWorld(SmallWorld()));
+  TestRider files;
+  files.clips = TestArchive({{"data/char/basic.afl", TestClips()}, {"data/char/fe.afl", TestClips()}});
+  files.Write(install.dir);
+  const auto content = online::ssx3::MakeOnlineContent(install.dir.string());
+  std::string error;
+  online::WaitingRoom room;
+  CHECK(!content->LoadWaitingRoom(room, &error) && !error.empty());  // this world has no gondola
+  Character zoe;
+  CHECK(content->LoadCharacter("ssx3/rider/zoe", "", zoe, &error));
+
+  auto standing = content->Stand(zoe, &error);
+  CHECK(standing != nullptr);
+  if (!standing) return;
+  CHECK(standing->Ways().empty());
+  standing->Step({.waits = true}, 0.1f);
+  CHECK(std::abs(standing->Now().bones[0].offset.x) < 0.3f && std::abs(standing->Now().bones[0].offset.y) < 0.3f);
+
+  WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", TestScenes());
+  standing = content->Stand(zoe, &error);
+  CHECK(standing && standing->Ways().size() == 2);
+  if (!standing || standing->Ways().size() != 2) return;
+  std::array<online::Vec3, 2> hips;
+  for (int way = 0; way < 2; ++way) {
+    standing->Step({.waits = true, .way = way}, 0.1f);
+    hips[static_cast<size_t>(way)] = standing->Now().bones[0].offset;
+    const auto& takes = standing->Ways()[static_cast<size_t>(way)];
+    const online::Vec3 at = hips[static_cast<size_t>(way)];
+    CHECK(at.x > takes.low.x && at.x < takes.high.x && at.y > takes.low.y && at.y < takes.high.y);
+  }
+  CHECK(hips[0].x > 0.3f && hips[0].y > 0.4f);  // 40 cm and 50 cm from the middle, or a little more in our larger cabin
+  CHECK(Near(hips[1].x, -hips[0].x) && Near(hips[1].y, -hips[0].y) && Near(hips[1].z, hips[0].z));
+
+  // Damaged scenes are left out, and no more than that.
+  WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", TestScenes(7));
+  standing = content->Stand(zoe, &error);
+  CHECK(standing && standing->Ways().empty());
+  u32 random = 1;
+  for (int round = 0; round < 40; ++round) {
+    std::vector<u8> bad = TestScenes();
+    for (int i = 0; i < 4; ++i) {
+      random = random * 1664525 + 1013904223;
+      bad[(random >> 8) % bad.size()] = static_cast<u8>(random >> 3);
+    }
+    if (round % 4 == 0) bad.resize(bad.size() * 2 / 3);
+    WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", bad);
+    standing = content->Stand(zoe, nullptr);
+    CHECK(standing != nullptr);
+    if (standing) standing->Step({.waits = true, .way = standing->Ways().empty() ? -1 : 0}, 0.1f);
   }
 }
 

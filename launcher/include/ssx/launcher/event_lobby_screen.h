@@ -116,11 +116,25 @@ struct LobbyResult {
   LobbyAction action = LobbyAction::None;
 };
 
+// A party shown together in the picture behind their lobby, which the app draws. The launcher only knows where each of them
+// is in it.
+struct LobbyScene {
+  struct Person {
+    bool placed = false;  // there is a place for them in the picture
+    bool shown = false;   // and they can be seen there
+    Vec2 head;            // just over it, 0 to 1 across the picture and down it
+    float away = 1.0f;    // metres from the eye
+  };
+  bool shown = false;
+  std::vector<Person> people;  // as PartyView::players
+};
+
 // Lobby in the spirit of a console shooter's pre-game lobby:
 //   top right     X: leave the lobby
 //   left          Game, Map, Character, Outfits, Event settings, Leaderboard
 //   below that    the selected character and map
-//   right         who is in the lobby; another controller joins with Start (splitscreen)
+//   right         who is in the lobby; another controller joins with Start (splitscreen). In an online party they stand
+//                 there together (LobbyScene), each with their name over their head
 //   bottom right  Start
 // Map opens a dropdown and Character a popup of portraits, each with a tab per installed
 // game plus Custom. Event settings swap the left list for their own rows. Back closes
@@ -143,6 +157,8 @@ public:
   LobbyKind Kind() const { return kind_; }
   // The party this lobby is for, each frame before Update. A guest's game and map follow its host's.
   void SetParty(const PartyView& party);
+  // The party's picture behind this frame's screen, or one that isn't shown: then the players are listed.
+  void SetScene(LobbyScene scene) { scene_ = std::move(scene); }
   // This player said that they are ready, for what the host has chosen now.
   bool Ready() const { return ready_; }
   void SetReady(bool ready) { ready_ = ready; }
@@ -217,6 +233,9 @@ private:
   void DrawPreviews(Frame& f);
   void DrawLobby(Frame& f, const OnlineSettings& online);
   void DrawParty(Frame& f);
+  void DrawNames(Frame& f);
+  bool HasScene() const { return kind_ == LobbyKind::Online && scene_.shown; }
+  std::string NameOfCharacter(const std::string& contentId) const;
   bool Follows() const { return kind_ == LobbyKind::Online && !party_.host; }  // the host chooses, not this player
   void OpenPanel(Panel panel);
   void ClosePanel();
@@ -232,6 +251,7 @@ private:
   ui::Theme theme_;
   LobbyKind kind_;
   PartyView party_;
+  LobbyScene scene_;
   bool ready_ = false;
   bool hasEvent_ = false;  // what the host chose is there
   LobbyContent content_;

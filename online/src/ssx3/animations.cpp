@@ -275,6 +275,7 @@ RiderMoves::~RiderMoves() {
 
 const game::tAngerPulses& RiderMoves::AngerPulses() const { return library_->anger; }
 
+size_t RiderMoves::InFile() const { return library_->source ? static_cast<size_t>(library_->source->getNumAnims()) : 0; }
 size_t RiderMoves::Clips() const { return library_->found; }
 
 void RiderMoves::Use() const {

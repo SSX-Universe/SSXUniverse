@@ -473,7 +473,15 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   const Panel panel = panel_;
 
   HandleSeats(in);
-  detail::DrawBackground(f, theme_, true);
+  if (HasScene()) {
+    // The rows' side is washed out, for them to be read over any picture.
+    const Color wash = theme_.panel;
+    const float from = std::round(760 * s), to = std::round(1000 * s);  // whole pixels, for them to meet without a line
+    canvas.FillRectGradientH(Rect(0, 0, from, f.H * s), wash.WithAlpha(0.90f), wash.WithAlpha(0.72f));
+    canvas.FillRectGradientH(Rect(from, 0, to - from, f.H * s), wash.WithAlpha(0.72f), wash.WithAlpha(0.0f));
+  } else {
+    detail::DrawBackground(f, theme_, true);
+  }
 
   // --- Title ---
   const float titlePx = 80 * s;
@@ -492,7 +500,13 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
                                                 : nullptr;
   if (note) detail::DrawNote(f, theme_, kMargin, 200, note);
   else if (kind_ == LobbyKind::Online && party_.host && !party_.address.empty()) {
-    detail::DrawNote(f, theme_, kMargin, 200, "Others on your network join at " + party_.address + ". Over the internet they need your public address and that port open.");
+    const std::string here = "Others on your network join at " + party_.address + ".", away = "Over the internet they need your public address and that port open.";
+    if (HasScene()) {  // no further than the rows
+      detail::DrawNote(f, theme_, kMargin, 184, here);
+      detail::DrawNote(f, theme_, kMargin, 212, away);
+    } else {
+      detail::DrawNote(f, theme_, kMargin, 200, here + " " + away);
+    }
   }
 
   // Everything behind a picker is inert while it is open.
@@ -512,6 +526,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
     result.action = LobbyAction::Start;
   }
   const Rect close = f.R(f.W - detail::kIconMargin - detail::kIconSize, detail::kIconMargin, detail::kIconSize, detail::kIconSize);
+  if (HasScene()) canvas.FillRect(close, theme_.panel.WithAlpha(0.80f), theme_.Round(12 * s));
   const bool backClicked = detail::CloseButton(f, theme_, CloseId(), close);
   ui.SetInteractionEnabled(enabled);
   if (panel == Panel::MapPicker) DrawMapPicker(f);
@@ -967,9 +982,10 @@ void EventLobbyScreen::DrawPreviews(Frame& f) {
     text(theme_.fontSemiBold, 22 * s, 62.0f, theme_.textDim, sub);
   };
 
-  card(kMargin, "CHARACTER", CharacterName(0), CharacterSourceName(0), CharacterImage(0));
+  // Whom this player rides as stands there already.
+  if (!HasScene()) card(kMargin, "CHARACTER", CharacterName(0), CharacterSourceName(0), CharacterImage(0));
   const std::string detail = MapDetail();
-  card(kMargin + kPreviewWidth + kPreviewGap, "MAP", MapName(), detail.empty() ? MapSourceName() : MapSourceName() + kDot + detail, MapImage());
+  card(HasScene() ? kMargin : kMargin + kPreviewWidth + kPreviewGap, "MAP", MapName(), detail.empty() ? MapSourceName() : MapSourceName() + kDot + detail, MapImage());
 }
 
 // Who is in the lobby, top right. Local seats only for now; online lobbies add remote players.
@@ -1062,6 +1078,56 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
 }
 
 // Everybody in the online party, where the local seats are otherwise.
+std::string EventLobbyScreen::NameOfCharacter(const std::string& contentId) const {
+  for (int tab = 0; !contentId.empty() && tab < TabCount(); ++tab) {
+    for (const LobbyCharacter& character : *TabCharacters(tab)) {
+      if (character.contentId == contentId) return character.name;
+    }
+  }
+  return kEmDash;
+}
+
+// Everybody's name over their head, with whether they are ready under it.
+void EventLobbyScreen::DrawNames(Frame& f) {
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  std::vector<size_t> order;
+  for (size_t i = 0; i < std::min(party_.players.size(), scene_.people.size()); ++i) {
+    if (scene_.people[i].placed) order.push_back(i);
+  }
+  // The nearest first: they keep their places, and the others' go over them where there is no room beside.
+  std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return scene_.people[a].away < scene_.people[b].away; });
+  std::vector<Rect> taken;
+  for (const size_t i : order) {
+    const PartyPlayer& p = party_.players[i];
+    const LobbyScene::Person& at = scene_.people[i];
+    const bool ready = p.canPlay && !p.riding && (p.ready || p.host);
+    std::string state = p.riding ? "RIDING" : !p.canPlay ? "DOESN'T HAVE THIS EVENT" : p.host ? "HOST" : p.ready ? "READY" : "CHOOSING";
+    if (!at.shown) state = Upper(NameOfCharacter(p.characterId)) + kDot + state;
+    constexpr float kMostWidth = 250.0f, kPad = 14.0f, kLine = 5.0f;
+    float namePx = (p.me ? 32.0f : 27.0f) * s, statePx = 20 * s;
+    if (const float w = c.MeasureText(theme_.fontBold, namePx, p.name); w > kMostWidth * s) namePx *= kMostWidth * s / w;
+    if (const float w = c.MeasureText(theme_.fontSemiBold, statePx, state); w > kMostWidth * s) statePx *= kMostWidth * s / w;
+    const float nameWidth = c.MeasureText(theme_.fontBold, namePx, p.name), stateWidth = c.MeasureText(theme_.fontSemiBold, statePx, state);
+    const float width = std::max(nameWidth, stateWidth) + 2 * kPad * s, height = (p.me ? 72.0f : 64.0f) * s;
+    const float rowsEnd = (kMargin + kListWidth + 8) * s;  // names never cover the rows
+    const float x = std::clamp(at.head.x * f.W * s - width * 0.5f, rowsEnd, std::max(f.W * s - width, rowsEnd));
+    Rect box(x, std::max(at.head.y * f.H * s - height - 8 * s, 0.0f), width, height);
+    for (size_t tries = 0; tries < taken.size(); ++tries) {
+      const auto in = std::find_if(taken.begin(), taken.end(), [&](const Rect& r) { return box.x < r.x + r.w && r.x < box.x + box.w && box.y < r.y + r.h && r.y < box.y + box.h; });
+      if (in == taken.end()) break;
+      box.y = in->y - box.h - 4 * s;
+    }
+    taken.push_back(box);
+    c.FillRect(box, theme_.panel.WithAlpha(p.me ? 0.88f : 0.72f), theme_.Round(10 * s));
+    c.FillRect(Rect(box.x, box.y + box.h - kLine * s, box.w, kLine * s), ready ? theme_.accent : theme_.Ink(0.25f), theme_.Round(2 * s));
+    const float middle = box.Center().x;
+    c.DrawTextBaseline(theme_.fontBold, namePx, Vec2(middle - nameWidth * 0.5f, f.CapBaseline(theme_.fontBold, namePx, box.y + box.h * 0.34f)), theme_.textPrimary, p.name);
+    c.DrawTextBaseline(theme_.fontSemiBold, statePx, Vec2(middle - stateWidth * 0.5f, f.CapBaseline(theme_.fontSemiBold, statePx, box.y + box.h * 0.70f)),
+                       ready ? theme_.accent : theme_.textDim, state);
+  }
+}
+
 void EventLobbyScreen::DrawParty(Frame& f) {
   render::Canvas& c = f.canvas;
   const float s = f.s, x = f.W - kMargin - kLobbyWidth;
@@ -1070,27 +1136,31 @@ void EventLobbyScreen::DrawParty(Frame& f) {
   const float room = f.H - kBottomMargin - kStartHeight - 60.0f - kListTop;
   const float height = std::min(80.0f, room / static_cast<float>(std::max(party_.most, 1)) - kGapBetween);
 
-  const float headPx = 24 * s, headY = f.CapBaseline(theme_.fontSemiBold, headPx, (kListTop - 24) * s);
-  c.DrawTextBaseline(theme_.fontSemiBold, headPx, Vec2(x * s, headY), theme_.textDim, "PARTY");
   const std::string count = std::format("{} / {}", party_.players.size(), party_.most);
-  c.DrawTextBaseline(theme_.fontSemiBold, headPx, Vec2((x + kLobbyWidth) * s - c.MeasureText(theme_.fontSemiBold, headPx, count), headY), theme_.textDim, count);
+  if (HasScene()) {
+    // Beside the X, over the picture.
+    const float px = 30 * s;
+    const std::string text = "PARTY  " + count;
+    const float w = c.MeasureText(theme_.fontBold, px, text) + 40 * s;
+    const Rect plate((f.W - detail::kIconMargin * 2 - detail::kIconSize) * s - w, detail::kIconMargin * s, w, detail::kIconSize * s);
+    c.FillRect(plate, theme_.panel.WithAlpha(0.80f), theme_.Round(12 * s));
+    c.DrawTextBaseline(theme_.fontBold, px, Vec2(plate.x + 20 * s, f.CapBaseline(theme_.fontBold, px, plate.Center().y)), theme_.textPrimary, text);
+    DrawNames(f);
+  } else {
+    const float headPx = 24 * s, headY = f.CapBaseline(theme_.fontSemiBold, headPx, (kListTop - 24) * s);
+    c.DrawTextBaseline(theme_.fontSemiBold, headPx, Vec2(x * s, headY), theme_.textDim, "PARTY");
+    c.DrawTextBaseline(theme_.fontSemiBold, headPx, Vec2((x + kLobbyWidth) * s - c.MeasureText(theme_.fontSemiBold, headPx, count), headY), theme_.textDim, count);
+  }
 
-  const auto nameOf = [&](const std::string& id) -> std::string {
-    for (int tab = 0; !id.empty() && tab < TabCount(); ++tab) {
-      for (const LobbyCharacter& character : *TabCharacters(tab)) {
-        if (character.contentId == id) return character.name;
-      }
-    }
-    return kEmDash;
-  };
   float y = kListTop;
   for (const PartyPlayer& p : party_.players) {
+    if (HasScene()) break;
     const Rect rect = f.R(x, y, kLobbyWidth, height);
     c.FillRect(rect, theme_.Ink(p.me ? 0.10f : 0.06f), theme_.Round(12 * s));
     c.FillRect(f.R(x, y + height * 0.2f, 6, height * 0.6f), theme_.accent.MulAlpha(p.me ? 1.0f : 0.4f), theme_.Round(3 * s));
     const float namePx = height * 0.42f * s, subPx = height * 0.28f * s;
     c.DrawTextBaseline(theme_.fontBold, namePx, Vec2((x + 28) * s, (y + height * 0.47f) * s), theme_.textPrimary, p.name);
-    c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2((x + 28) * s, (y + height * 0.82f) * s), theme_.textDim, nameOf(p.characterId) + (p.host ? std::string(kDot) + "Host" : std::string()));
+    c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2((x + 28) * s, (y + height * 0.82f) * s), theme_.textDim, NameOfCharacter(p.characterId) + (p.host ? std::string(kDot) + "Host" : std::string()));
     const char* state = p.riding ? "RIDING" : !p.canPlay ? "DOESN'T HAVE THIS EVENT" : p.host ? "" : p.ready ? "READY" : "CHOOSING";
     const float px = 24 * s;
     c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(rect.x + rect.w - 24 * s - c.MeasureText(theme_.fontSemiBold, px, state), f.CapBaseline(theme_.fontSemiBold, px, rect.Center().y)),
@@ -1108,6 +1178,7 @@ void EventLobbyScreen::DrawParty(Frame& f) {
                      : all                        ? "Everybody is ready."
                                                   : "Waiting until everybody is ready.";
   const float px = 28 * s, w = c.MeasureText(theme_.fontSemiBold, px, what);
+  if (HasScene()) c.FillRect(Rect((f.W - kMargin - kStartWidth - 28 - 24) * s - w, (f.H - kBottomMargin - kStartHeight) * s, w + 48 * s, kStartHeight * s), theme_.panel.WithAlpha(0.80f), theme_.Round(12 * s));
   c.DrawTextBaseline(theme_.fontSemiBold, px,
                      Vec2((f.W - kMargin - kStartWidth - 28) * s - w, f.CapBaseline(theme_.fontSemiBold, px, (f.H - kBottomMargin - kStartHeight * 0.5f) * s)),
                      theme_.textDim, what);

@@ -279,6 +279,10 @@ SSX_TEST(APartysLobbyFollowsItsHost) {
   EventLobbyScreen& lobby = h.app->LobbyUi();
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(EventLobbyScreen::Item::Character));  // the first that is theirs to choose
   CHECK(lobby.MapName() == "Two" && lobby.CanPlay());
+  // Its players standing together change nothing about how it is used, also with fewer places than players.
+  lobby.SetScene({.shown = true, .people = {{.placed = true, .shown = true, .head = {0.7f, 0.3f}}}});
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(EventLobbyScreen::Item::Character));
   h.ctx.SetFocus(EventLobbyScreen::StartId());
   CHECK(h.Press(false, false, false, false, true).action == AppAction::None);
   CHECK(lobby.Ready());

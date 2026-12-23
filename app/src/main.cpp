@@ -2,6 +2,7 @@
 #include "input_mapper.h"
 #include "launcher_sound.h"
 #include "online_view.h"
+#include "lobby_room.h"
 #include "outfit_room.h"
 #include "memory_cards.h"
 #include "pad_tracker.h"
@@ -88,6 +89,7 @@ struct Options {
   bool openOnline = false;     // start on the SSX Online menu
   bool openSingleEvent = false;  // start in the Single Event lobby
   std::string onlineCourse;    // open this SSX Online course at once, by its content id (testing)
+  int lobbyCrowd = 0;          // this many more in an online party's lobby, who are only pretended (testing)
   int onlineHost = 0;          // host a party and start it once this many are in it and ready (testing)
   std::string onlineJoin;      // join the party at this address, ready at once (testing)
   std::optional<net::Trouble> onlineNet;  // what an internet connection does, put on what this one sends (testing)
@@ -143,6 +145,7 @@ void PrintUsage() {
       "  --single-event          start in the Single Event lobby\n"
       "  --online-course=ID      open an SSX Online course at once (e.g. ssx3/course/ARA1)\n"
       "  --online-host=N         host an online party on --online-course, which starts once N players are in it\n"
+      "  --lobby-crowd=N         pretend that N more players are in an online party's lobby\n"
       "  --online-join=ADDRESS   join the online party hosted there, and be ready (with --background, both only on this machine)\n"
       "  --online-net=D,J,L      hold what is sent back D ms and up to J more, and lose L% of it, as over the internet\n"
       "  --online-record-sound=FILE  write what there is to hear of an SSX Online ride to a WAV file, step by step\n"
@@ -237,6 +240,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
         opt.onlineNet = net::Trouble{.delay = std::clamp(delay, 0.0f, 5000.0f) / 1000.0, .jitter = std::clamp(jitter, 0.0f, 5000.0f) / 1000.0,
                                      .loss = std::clamp(loss, 0.0f, 100.0f) / 100.0};
       }
+    } else if (StartsWith(arg, "--lobby-crowd=", v)) {
+      opt.lobbyCrowd = std::clamp(std::atoi(v.c_str()), 0, static_cast<int>(online::Party::kMostPlayers) - 1);
     } else if (StartsWith(arg, "--online-join=", v)) {
       opt.onlineJoin = v;
     } else if (StartsWith(arg, "--online-record-sound=", v)) {
@@ -812,6 +817,7 @@ int Run(Options opt) {
   app::PartyLink partyLink(opt.background);  // the online party, which onlineView may be a race of
   if (opt.onlineNet) partyLink.SetTrouble(*opt.onlineNet);
   u32 partyRound = 0;                        // the last of its races that was taken up here
+  std::unique_ptr<app::LobbyRoom> lobbyRoom;    // while an online party's lobby is
   app::LauncherSound sound;
   const auto updateSound = [&](ui::Cue cue) {
     if (opt.mute) return;
@@ -819,6 +825,7 @@ int Run(Options opt) {
     const float master = masterVolume();
     const float music = master * static_cast<float>(a.music) / 100.0f, effects = master * static_cast<float>(a.effects) / 100.0f;
     sound.Update({app.StyleDir(), !game && !onlineView && !a.muteLauncherMusic, music, effects}, cue);
+    if (lobbyRoom) lobbyRoom->SetVolume(effects);
     if (onlineView) onlineView->SetVolumes(music, effects, master * static_cast<float>(a.voice) / 100.0f);
   };
   std::string runningGameId;  // the game in `game`
@@ -886,6 +893,11 @@ int Run(Options opt) {
     return found == outfits.end() ? std::string() : found->second;
   };
   std::unique_ptr<app::OutfitRoom> outfitRoom;  // while that screen is open
+  const auto contentOf = [&](const std::string& gameId) -> std::unique_ptr<online::Content> {
+    const OnlineGame* game = FindOnlineGame(gameId);
+    const install::Manifest* installed = game && !installer.Busy() ? installer.InstalledVersion(game->id) : nullptr;
+    return installed ? game->content(install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files) : nullptr;
+  };
   const auto openOutfits = [&](const std::string& characterId) {
     const OnlineGame* game = FindOnlineGame(std::string(online::ContentGame(characterId)));
     const install::Manifest* installed = game && !installer.Busy() ? installer.InstalledVersion(game->id) : nullptr;
@@ -937,6 +949,7 @@ int Run(Options opt) {
     }
     app.CloseOutfits();  // a party's race can begin meanwhile
     outfitRoom.reset();
+    lobbyRoom.reset();
     std::vector<std::string> computers;  // others than the player, by chance
     std::vector<std::string> choice = onlineRiders[gameId];
     std::erase(choice, characterId);
@@ -1321,7 +1334,12 @@ int Run(Options opt) {
       if (!party) partyRound = 0;
     }
     if (const auto end = partyLink.TakeEnd()) app.OnPartyClosed(end->title, end->reason);
-    app.SetParty(partyLink.View());
+    launcher::PartyView partyView = partyLink.View();
+    for (int i = 0; i < opt.lobbyCrowd && partyView.state == launcher::PartyView::State::Open; ++i) {
+      const auto& riders = onlineRiders.begin()->second;
+      partyView.players.push_back({.name = std::format("Pretend {}", i + 2), .characterId = riders[static_cast<size_t>(i + 1) % riders.size()], .ready = i % 3 != 2, .canPlay = i % 5 != 4});
+    }
+    app.SetParty(partyView);
 
     if (onlineView) {
       input.SetClaimedSources({});
@@ -1461,6 +1479,20 @@ int Run(Options opt) {
       }
     }
     if (outfitRoom) outfitRoom->Update(dt);
+    // The party in their waiting room, which is that of the game this player's character is from.
+    const online::Party* waiting = app.LobbyOpen() && app.LobbyUi().Kind() == launcher::LobbyKind::Online ? partyLink.Get() : nullptr;
+    const online::PartyMember* waits = waiting ? waiting->Find(waiting->Me()) : nullptr;
+    if (!waits) {
+      lobbyRoom.reset();
+    } else if (const std::string game(online::ContentGame(waits->characterId)); !game.empty()) {
+      if (!lobbyRoom || lobbyRoom->GameId() != game) lobbyRoom = std::make_unique<app::LobbyRoom>(*device, game, contentOf);
+      std::vector<app::LobbyRoom::Member> members;
+      for (const online::PartyMember& m : waiting->Members()) {
+        if (!m.computer) members.push_back({m.id, m.characterId, m.outfit, m.id == waiting->Me()});
+      }
+      for (size_t i = members.size(); i < partyView.players.size(); ++i) members.push_back({static_cast<u32>(1000 + i), partyView.players[i].characterId, {}, false});  // pretended
+      lobbyRoom->Update(members, dt);
+    }
     input.Update(dt);
     // Scripted input starts after a few frames so the first layout exists to navigate.
     if (frame >= 3 && static_cast<size_t>(frame - 3) < opt.keys.size()) {
@@ -1498,6 +1530,10 @@ int Run(Options opt) {
 
     canvas.Begin(view.w, view.h);
     uiContext.BeginFrame(frameInput, {view.w, view.h}, scale, dt);
+    if (lobbyRoom) lobbyRoom->SetUiScale(uiScale);
+    launcher::LobbyScene scene = lobbyRoom ? lobbyRoom->Scene({view.w, view.h}) : launcher::LobbyScene{};
+    const bool lobbyShown = scene.shown && app.InLobby();
+    app.LobbyUi().SetScene(std::move(scene));
     const launcher::AppResult result = app.Update(uiContext, canvas);
     updateSound(uiContext.FrameCue());
     uiContext.EndFrame();
@@ -1510,7 +1546,11 @@ int Run(Options opt) {
 
     canvas.Upload(*cl);  // uploads must come before the render pass
     if (outfitRoom) outfitRoom->Draw(*cl);
-    cl->BeginRenderingBackbuffer({0.0f, 0.0f, 0.0f, 1.0f});  // black bars outside the picture
+    if (lobbyShown) lobbyRoom->Draw(*cl, view, dt);
+    rhi::RenderPassDesc pass;
+    pass.colorLoad = lobbyShown ? rhi::LoadOp::Load : rhi::LoadOp::Clear;
+    pass.clear = {0.0f, 0.0f, 0.0f, 1.0f};  // black bars outside the picture
+    cl->BeginRendering(pass);
     canvas.Draw(*cl, Vec2(view.x, view.y));
     cl->EndRendering();
 

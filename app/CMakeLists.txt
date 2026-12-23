@@ -2,6 +2,7 @@ add_executable(ssxuniverse
   src/main.cpp
   src/input_mapper.cpp
   src/launcher_sound.cpp
+  src/lobby_room.cpp
   src/memory_cards.cpp
   src/online_view.cpp
   src/outfit_room.cpp

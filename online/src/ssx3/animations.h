@@ -79,6 +79,7 @@ public:
   const Build& Who() const { return build_; }
   const game::tAngerPulses& AngerPulses() const;
   size_t Clips() const;  // how many of the game's animations there are
+  size_t InFile() const;  // how many there are in the file, by whatever name
   // Has the game's code play these from now on. Whoever calls into it does this first.
   void Use() const;
 

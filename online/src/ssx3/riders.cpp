@@ -6,6 +6,7 @@
 #include "program.h"
 #include "ubers.h"
 #include "rider_model.h"
+#include "sounds.h"
 #include "wardrobe.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_big.h"
@@ -20,6 +21,7 @@
 #include <cstring>
 #include <format>
 #include <map>
+#include <numbers>
 #include <optional>
 
 namespace ssx::online::ssx3 {
@@ -99,6 +101,73 @@ Build BuildOf(const std::string& filesDir, int rider) {
   return {.who = rider, .size = hundredths >= 10 && hundredths <= 300 ? static_cast<float>(hundredths) * 0.01f : 1.0f, .goofy = d.U32(at + 0x44) != 0, .weight = std::clamp(d.I32(at + 0x40), 0, 1000)};
 }
 
+// One of the game's scenes, by its name: its script, animations and sounds.
+class SceneFile {
+public:
+  bool Open(Archives& archives, std::string_view name) {
+    const auto read = [&](std::string_view path, std::vector<u8>& out) { return archives.Read(std::format("data/scripts/scdat.big|data/scripts/{}", path), out); };
+    // The names of all scenes, one after the other; the files go by their places among them.
+    std::vector<u8> names;
+    if (!read("scmasterdbg.dat", names)) return false;
+    number_ = 0;
+    for (size_t at = 0; at < names.size();) {
+      const size_t end = static_cast<size_t>(std::find(names.begin() + static_cast<ptrdiff_t>(at), names.end(), u8{0}) - names.begin());
+      if (std::string_view(reinterpret_cast<const char*>(&names[at]), end - at) == name) {
+        return read(std::format("{:08}.big", number_), file_) && games::common::ReadBigArchive(file_, members_);
+      }
+      if (end > at) ++number_;
+      at = end + 1;
+    }
+    return false;
+  }
+  // Such as "scr" and "isb"; empty if it has none.
+  std::span<const u8> Member(std::string_view start, std::string_view ending) const {
+    const games::common::BigMember* m = games::common::FindBigMember(members_, std::format("{}{:08}.{}", start, number_, ending));
+    return m ? games::common::BigMemberData(file_, *m) : std::span<const u8>{};
+  }
+
+private:
+  int number_ = 0;
+  std::vector<u8> file_;
+  std::vector<games::common::BigMember> members_;
+};
+
+// The game's scenes of riding up in the gondola between two peaks (cSSXScriptEngine::PlayTransportSequence): one for each
+// rider, two for when several go together, and one for anybody. Each is one animation, over and over, somewhere in the cabin.
+std::vector<GondolaScene> GondolaScenes(Archives& archives, int rider) {
+  constexpr const char* kNames[] = {"moby", "kaori", "arielle", "mac", "zoe", "grommet", "elise", "rocco", "psymon", "deiter"};  // as the scenes call them, by the game's numbers
+  constexpr online::Vec3 kMiddle{41.0f, 0.0f, -606.0f};  // of the cabin's floor, from where it hangs, as places in the scenes are (cm)
+  if (rider < 0) return {};
+  std::vector<GondolaScene> scenes;
+  // The hidden characters have none: theirs is that of one of these.
+  for (const std::string& name : {std::format("inair_{}", kNames[static_cast<size_t>(rider) % std::size(kNames)]), std::string("inair_multiplayer"), std::string("inair")}) {
+    SceneFile file;
+    std::vector<u8> clips;
+    if (!file.Open(archives, "transport\\gond_" + name)) continue;
+    const std::span<const u8> packed = file.Member("anm", "afl");
+    if (!games::common::IsRefPack(packed)) clips.assign(packed.begin(), packed.end());
+    else if (!games::common::RefPackDecompress(packed, clips)) continue;
+    // The script's actors: a header (tInSeqEntityHeader and tSSXHeaderActor), then nine channels, each with its size. The
+    // first has the animations, the fourth to the ninth where they are and how they are turned: one key each that never
+    // changes, whose curve's last number it is (tInSeqSplineChannelKey).
+    const Bytes d(file.Member("scr", "isb"));
+    constexpr u32 kActor = 5, kActorHeader = 40, kActorChannels = 9;
+    for (size_t at = 0; d.Has(at, kActorHeader); at += 4) {
+      if (d.U16(at) != kActorHeader || d.U8(at + 2) != kActorChannels || d.U8(at + 3) != kActor) continue;
+      std::array<size_t, kActorChannels> channels;
+      size_t next = at + kActorHeader;
+      for (size_t& c : channels) c = next + 4, next = c + d.U16(next + 2);
+      const auto value = [&](size_t channel) {
+        const float v = d.F32(channels[channel] + 4 + 4 + 3 * 4);
+        return std::abs(v) < 1000.0f ? v : 0.0f;  // the cabin is no larger, and a turn is in degrees
+      };
+      const online::Vec3 place = online::Vec3{value(3), value(4), value(5)} - kMiddle;
+      scenes.push_back({.clips = clips, .clip = static_cast<int>(d.U16(channels[0] + 4 + 8)), .at = place * 0.01f, .turn = value(8)});
+    }
+  }
+  return scenes;
+}
+
 // How one of this game's riders moves; null for another's.
 const RiderMoves* MovesOf(const online::Character& rider) {
   return rider.moves && std::string_view(rider.moves->GameId()) == "ssx3" ? static_cast<const RiderMoves*>(rider.moves.get()) : nullptr;
@@ -120,6 +189,74 @@ bool ReadClothes(const std::string& filesDir, int who, std::string_view outfit, 
 }
 
 }  // namespace
+
+online::WaitingRoom::Ride GondolaRide(const std::string& filesDir) {
+  constexpr float kFrames = 60.0f;         // a second (cInSeq::UpdateFrame, once for each of the game's)
+  constexpr float kFurtherAway = 3.0f;     // our camera than the game's, which would hardly show it
+  constexpr float kLargest = 100.0f;       // cm or degrees; nothing in the scene moves nearly as much
+  constexpr u32 kLongest = 3600;           // frames
+  constexpr size_t kMostSounds = 32;
+  // A scene's entities (tInSeqEntityHeader: size, channels, type, length), which have their channels after them, each a
+  // type and a size, then keys.
+  constexpr u32 kCamera = 0, kCameraHeader = 0x2C, kCameraChannels = 10, kEvents = 7, kEventsHeader = 8, kEventsChannels = 5;
+  Archives archives(filesDir);
+  SceneFile file;
+  online::WaitingRoom::Ride ride;
+  if (!file.Open(archives, "transport\\gond_inair_moby")) return ride;
+  const Bytes d(file.Member("scr", "isb"));
+  const auto find = [&](u32 header, u32 channels, u32 type) -> std::optional<size_t> {
+    for (size_t at = 0x2C; d.Has(at, header); at += 4) {
+      if (d.U16(at) == header && d.U8(at + 2) == channels && d.U8(at + 3) == type) return at;
+    }
+    return std::nullopt;
+  };
+  const auto channel = [&](size_t entity, u32 number) {
+    size_t at = entity + d.U16(entity);
+    for (u32 i = 0; i < number; ++i) at += size_t{4} + d.U16(at + 2);
+    return at + 4;
+  };
+  const std::optional<size_t> camera = find(kCameraHeader, kCameraChannels, kCamera);
+  const u32 length = camera ? d.U32(*camera + 4) : 0;
+  if (length == 0 || length > kLongest) return ride;
+
+  // The curves of a channel (tInSeqSplineChannelKey: size, first frame, cubic), as they are at every frame.
+  const auto curve = [&](u32 number) {
+    std::vector<float> out(length, 0.0f);
+    const size_t at = channel(*camera, number);
+    size_t key = at + 4;
+    for (u32 left = d.U16(at); left > 0 && d.Has(key, 20) && d.U16(key) >= 20; --left) {
+      const size_t own = key;
+      const u32 from = d.U16(own + 2);
+      key += d.U16(own);
+      const u32 to = left > 1 && d.Has(key, 4) ? std::min<u32>(d.U16(key + 2), length) : length;
+      for (u32 f = from; f < to; ++f) {
+        const float t = static_cast<float>(f - from);
+        const float value = ((d.F32(own + 4) * t + d.F32(own + 8)) * t + d.F32(own + 12)) * t + d.F32(own + 16);
+        out[f] = std::isfinite(value) ? value : 0.0f;
+      }
+    }
+    return out;
+  };
+  const std::vector<float> height = curve(2), roll = curve(6);  // GetSSXCameraManualFrame
+  ride.seconds = static_cast<float>(length) / kFrames;
+  for (u32 f = 0; f < length; ++f) {
+    ride.moments.push_back({std::clamp(height[f] - height.back(), -kLargest, kLargest) * 0.01f * kFurtherAway,
+                            std::clamp(roll[f], -kLargest, kLargest) * std::numbers::pi_v<float> / 180.0f});
+  }
+
+  // What is heard (tInSeqObjectChannelKey, with how loud after it), of the scene's own bank.
+  const std::optional<size_t> events = find(kEventsHeader, kEventsChannels, kEvents);
+  if (!events) return ride;
+  const std::vector<std::shared_ptr<const audio::Patch>> bank = ReadSoundBank(file.Member("snd", "bnk"));
+  const size_t at = channel(*events, 3);
+  size_t key = at + 4;
+  for (u32 left = d.U16(at); left > 0 && d.Has(key, 28) && d.U16(key) >= 28 && ride.sounds.size() < kMostSounds; --left, key += d.U16(key)) {
+    const u32 from = d.U16(key + 4), to = std::min<u32>(d.U16(key + 6), length), sound = d.U32(key + 8);
+    if (from >= to || sound >= bank.size() || !bank[sound]) continue;
+    ride.sounds.push_back({bank[sound], static_cast<float>(std::min<u32>(d.U8(key + 24), 127)) / 127.0f, static_cast<float>(from) / kFrames, static_cast<float>(to) / kFrames});
+  }
+  return ride;
+}
 
 bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error) {
   const auto fail = [&](std::string why) {
@@ -209,12 +346,15 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
 std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& rider, const online::LightAround& light, std::string* error) {
   const RiderMoves* moves = MovesOf(rider);
   std::vector<u8> motion, program;
-  if (!moves || !Archives(filesDir).Read("data/char/anm.big|data/char/fe.afl", motion)) {
+  Archives archives(filesDir);
+  const int who = moves ? std::max(moves->Who().who, 0) : 0;
+  constexpr int kOwnScenes = 10;  // the hidden characters, of all sizes, are as large as whose scene they have (GondolaScenes)
+  if (!moves || !archives.Read("data/char/anm.big|data/char/fe.afl", motion)) {
     if (error) *error = "the menus' animations can't be read";
     return nullptr;
   }
   (void)platform::ReadFile(platform::JoinPath(filesDir, kProgram), program);
-  return MakeStanding(*moves, std::move(motion), program, light, moves->Who().effects.empty() ? std::vector<Image>{} : ThrownPictures(filesDir));
+  return MakeStanding(*moves, std::move(motion), GondolaScenes(archives, who), BuildOf(filesDir, who % kOwnScenes).size, program, light, moves->Who().effects.empty() ? std::vector<Image>{} : ThrownPictures(filesDir));
 }
 
 std::vector<Image> ThrownPictures(const std::string& filesDir) {

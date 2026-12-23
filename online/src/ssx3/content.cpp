@@ -1592,6 +1592,82 @@ public:
     return StandRider(filesDir_, character, LightSets(filesDir_).Named(FrontEndLight(character)), error);
   }
 
+  // The gondola that takes riders up the mountain between two peaks, from the section of the world that the game's scenes
+  // of it play in. It hangs in the sky of the first peak, without its roof and open on the side it is looked at from.
+  bool LoadWaitingRoom(online::WaitingRoom& out, std::string* error) const override {
+    constexpr u32 kGondola = 1;  // of the section's two things; the other is the aircraft to the last peak
+    // Of the cabin, from where it hangs. Its long sides face along x.
+    constexpr float kMiddle = 0.41f, kFloor = -6.06f, kCeiling = -4.16f, kNearWall = -0.75f, kRoof = 1.82f;
+    WorldFile world;
+    if (!world.Open(platform::JoinPath(filesDir_, "DATA/WORLDS/BAM.BIG"), error)) return false;
+    std::vector<WorldResource> resources, sky;
+    if (!world.ReadSection("TRANSP", resources, error) || !world.ReadSection("ASKY", sky, error)) return false;
+    std::optional<online::Vec3> hangs;
+    // Its scripts hide it until a scene begins.
+    std::erase_if(resources, [&](const WorldResource& r) {
+      if (r.type == WorldResourceType::Scripts) return true;
+      if (r.type != WorldResourceType::Instance) return false;
+      if ((r.id >> 8) != kGondola || r.data.size() < 0x50) return true;
+      hangs = ReadPlacement(Bytes(r.data), 0x10).offset;
+      return false;
+    });
+    out = {};
+    Course& course = out.course;
+    course.id = "ssx3/room/gondola", course.name = "Gondola";
+    EffectTextures effects(filesDir_);
+    Build(resources, false, effects, -1, course);
+    if (!hangs || course.world.parts.empty()) {
+      if (error) *error = "the world has no gondola";
+      return false;
+    }
+    Build(sky, true, effects, -1, course);
+    const LightSets lights(filesDir_);
+    for (const WorldResource& r : resources) {
+      if (r.type == WorldResourceType::WorldPainter) ReadPainter(r.data, lights, effects, course);
+    }
+    course.details = nullptr;  // nothing happens here
+    course.ground.clear(), course.solids.clear(), course.solidShapes.clear(), course.rails.clear();
+
+    online::CourseMesh& mesh = course.world;
+    std::vector<u32> kept;
+    for (online::CoursePart& part : mesh.parts) {
+      const u32 first = static_cast<u32>(kept.size());
+      for (u32 i = 0; i + 2 < part.indexCount && size_t{part.firstIndex} + i + 2 < mesh.indices.size(); i += 3) {
+        const u32* corner = &mesh.indices[part.firstIndex + i];
+        const bool inWall = std::all_of(corner, corner + 3, [&](u32 v) {
+          if (v >= mesh.vertices.size()) return true;
+          const online::Vec3 at = mesh.vertices[v].position - *hangs;
+          const float across = at.x - kMiddle;
+          const bool inCorner = across < -0.5f && 0.632f * -across + 0.775f * std::abs(at.y) > 2.14f;  // the slanting ones beside it
+          if (at.z > kFloor + kRoof) return true;
+          return (at.x < kNearWall || inCorner) && at.z > kFloor - 0.05f && at.z < kCeiling + 0.05f;
+        });
+        if (!inWall) kept.insert(kept.end(), corner, corner + 3);
+      }
+      part.firstIndex = first, part.indexCount = static_cast<u32>(kept.size()) - first;
+    }
+    mesh.indices = std::move(kept);
+    std::erase_if(mesh.parts, [](const online::CoursePart& p) { return p.indexCount == 0; });
+
+    const auto roomier = [&](online::Vec3 at) { return online::Vec3{hangs->x + kMiddle + (at.x - hangs->x - kMiddle) * kRoomierGondola, hangs->y + (at.y - hangs->y) * kRoomierGondola, at.z}; };
+    for (auto& v : mesh.vertices) v.position = roomier(v.position);
+    for (online::CoursePart& part : mesh.parts) part.centre = roomier(part.centre);
+
+    // From its middle, on the floor; the open side is towards -x and what is right in the picture towards -y.
+    const online::Vec3 middle = *hangs + online::Vec3{kMiddle, 0.0f, kFloor};
+    out.origin = middle;
+    out.ride = GondolaRide(filesDir_);
+    out.camera = {.position = middle + online::Vec3{-7.9f, -1.15f, 3.3f}, .yaw = 0.35f, .pitch = -0.285f, .fieldOfView = 0.68f};
+    // Two rows between the benches, the back one seen between those in front.
+    constexpr online::Vec3 kPlaces[] = {{-0.9f, 0.1f}, {0.7f, -0.3f}, {-0.8f, -0.7f}, {0.8f, 0.5f}, {-0.8f, 0.9f}, {0.7f, -1.0f}, {0.0f, 0.35f}, {0.0f, -0.6f}};
+    for (const online::Vec3 place : kPlaces) {
+      const online::Vec3 at = middle + place, way = out.camera.position - at;
+      out.places.push_back({at, std::atan2(way.y, way.x)});
+    }
+    course.start = out.places[0].at, course.startDirection = {-1.0f, 0.0f, 0.0f};
+    return online::ValidCourse(course, error);
+  }
+
   bool LoadCourseFor(std::string_view id, online::EventKind kind, Course& out, std::string* error) const override {
     const std::string_view code = id.starts_with(kCoursePrefix) ? id.substr(kCoursePrefix.size()) : std::string_view{};
     for (int peak = 1; peak <= 3; ++peak) {
