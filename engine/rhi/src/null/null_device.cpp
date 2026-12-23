@@ -94,7 +94,10 @@ public:
   void DestroySampler(SamplerHandle h) override { samplers_.Destroy(h); }
   ShaderHandle CreateShader(const ShaderDesc&) override { return shaders_.Create(Dummy{}); }
   void DestroyShader(ShaderHandle h) override { shaders_.Destroy(h); }
-  PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc&) override { return pipelines_.Create(Dummy{}); }
+  PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override {
+    SSX_ASSERT_MSG(desc.depth.test || !desc.depth.write, "depth writes need the depth test on (compare Always)");
+    return pipelines_.Create(Dummy{});
+  }
   void DestroyPipeline(PipelineHandle h) override { pipelines_.Destroy(h); }
 
   Format GetBackbufferFormat() const override { return Format::BGRA8_Unorm; }

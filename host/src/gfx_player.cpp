@@ -681,7 +681,9 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
     }
     if (toFrame && withDepth) {
       key.depthFormat = kDepthFormat;
-      key.depth.test = d.depth_test != SSX_GFX_COMPARE_ALWAYS;
+      // A draw that always passes but writes its depth (the hole SSX 3 cuts for a board's trail) needs the test on: a GPU
+      // writes no depth without it.
+      key.depth.test = d.depth_test != SSX_GFX_COMPARE_ALWAYS || d.depth_write != 0;
       key.depth.compare = ToRhiCompare(d.depth_test);
       key.depth.write = d.depth_write != 0;
     }

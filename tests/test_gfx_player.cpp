@@ -85,6 +85,9 @@ struct TestFrame {
     halo.visible_rect[2] = halo.visible_rect[3] = 16.0f;
     halo.visible_depth = 0.5f;
     draws.push_back(halo);
+    SsxGfxDraw hole = blended;  // writes its depth over whatever is there
+    hole.depth_test = SSX_GFX_COMPARE_ALWAYS;
+    draws.push_back(hole);
 
     SsxGfxPass p{};
     p.kind = SSX_GFX_PASS_CLEAR;
@@ -102,7 +105,7 @@ struct TestFrame {
     passes.push_back(p);
     p.target = -1;
     p.first = 1;
-    p.count = 3;
+    p.count = 4;
     passes.push_back(p);
     p = {};
     p.kind = SSX_GFX_PASS_CLEAR;

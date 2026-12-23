@@ -159,7 +159,7 @@ struct BlendState {
 // Depth 0 is near and 1 far. Needs a depth target in the pass (depthFormat below).
 struct DepthState {
   bool test = false;
-  bool write = false;
+  bool write = false;  // only with test on, as on every GPU: to write whatever is there, compare Always
   CompareOp compare = CompareOp::LessOrEqual;
   friend bool operator==(const DepthState&, const DepthState&) = default;
 };
