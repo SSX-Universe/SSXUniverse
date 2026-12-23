@@ -54,9 +54,11 @@ float4 PSMain(VSOutput i) : SV_Target {
     return float4(saturate(saturate(sum / (taps * taps) * gain) - threshold), 1.0);
   }
   if (step == 1) {
-    const float3 sum = Tap(i.uv + tapSize * float2(-1, -1)) + Tap(i.uv + tapSize) + Tap(i.uv + tapSize * float2(1, -1)) +
-                       Tap(i.uv + tapSize * float2(-1, 1));
-    return float4(saturate(sum * 0.25 * gain), 1.0);
+    // Each tap is cut down to a whole step of 255, as a console adds it: over three blurs that is some 6 steps less glow.
+    const float2 at[4] = {float2(-1, -1), float2(1, 1), float2(1, -1), float2(-1, 1)};
+    float3 sum = 0.0;
+    for (int k = 0; k < 4; ++k) sum += floor(Tap(i.uv + tapSize * at[k]) * 255.0 * 0.25 * gain + 0.01) / 255.0;
+    return float4(saturate(sum), 1.0);
   }
   // Each stage is kept to what a picture can hold, as it is drawn on a console.
   float3 c = Tap(i.uv);

@@ -346,6 +346,7 @@ void OnlineView::ReadyRace() {
   watched_ = 0;
   before_ = shown_ = Me();
   for (size_t i = 0; i < others_.size(); ++i) {
+    others_[i].known = false;
     if (others_[i].Computer()) others_[i].before = others_[i].shown = riders_->State(i + 1);
   }
   thingsBefore_ = riders_->Things();
@@ -366,6 +367,8 @@ void OnlineView::StartRace() {
   line_ = std::make_unique<online::RouteFollower>(route_.lines);
   line_->Start(setups_[0].start, setups_[0].direction);
   startedAt_ = party_ ? party_->Clock().value_or(0.0) : 0.0;
+  clockSeen_ = clockShown_ = startedAt_;
+  pace_ = {};
   if (sounds_) sounds_->Begin(stage_);
   if (hud_) hud_->Begin();
   race_.reset();
@@ -418,8 +421,11 @@ void OnlineView::Ride(float dt) {
   constexpr double kMostBehind = 0.1;  // seconds: after a hitch the ride goes on from there
   if (party_) {  // by the clock they share, whatever happens here
     constexpr double kMostAtOnce = 60.0;
-    stepsDue_ = std::min((party_->Clock().value_or(0.0) - RaceClock()) / step, kMostAtOnce);
-    time_ = party_->Clock().value_or(0.0) + kBeforeStart - dt;
+    const double clock = party_->Clock().value_or(0.0);
+    clockShown_ += pace_.Step(clock - clockSeen_);
+    clockSeen_ = clock;
+    stepsDue_ = std::min((clockShown_ - RaceClock()) / step, kMostAtOnce);
+    time_ = clockShown_ + kBeforeStart - dt;
   } else {
     stepsDue_ = script_.empty() ? std::min(stepsDue_ + dt / step, kMostBehind / step) : Scripted("fast") ? 20.0 : 1.0;
   }
@@ -438,8 +444,17 @@ void OnlineView::Ride(float dt) {
       online::RideInput& in = inputs.emplace_back();
       in.phase = other.race ? other.race->Phase() : phase;
       in.waits = input.waits;
-      if (other.Computer()) other.before = riders_->State(i + 1);
-      else riders_->Place(i + 1, party_->RiderOf(other.id, &ground_, RaceClock() + step));  // where they are after this step, however many a picture takes
+      if (other.Computer()) {
+        other.before = riders_->State(i + 1);
+        continue;
+      }
+      const online::RiderState* const there = party_->RiderOf(other.id, &ground_, RaceClock() + step);  // after this step, however many a picture takes
+      riders_->Place(i + 1, there);
+      if (there) {
+        other.before = other.known ? other.now : *there;
+        other.now = *there;
+      }
+      other.known = there != nullptr;
     }
     const auto numberOf = [&](net::PlayerId id) { return static_cast<size_t>(std::find_if(others_.begin(), others_.end(), [&](const Other& o) { return o.id == id; }) - others_.begin()) + 1; };
     if (party_) {
@@ -525,8 +540,14 @@ void OnlineView::Ride(float dt) {
   shown_ = between(before_, Me());
   for (size_t i = 0; i < others_.size(); ++i) {
     if (others_[i].Computer()) others_[i].shown = between(others_[i].before, riders_->State(i + 1));
+    else if (others_[i].known) others_[i].shown = between(others_[i].before, others_[i].now);
   }
   ShowRiders();
+}
+
+// How far what is drawn lies between the last two steps, 0 to 1. A scripted ride shows every step as it is.
+float OnlineView::BetweenSteps() const {
+  return !script_.empty() && !party_ ? 1.0f : static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0));
 }
 
 // Gives the renderer everybody as they are to be seen.
@@ -555,7 +576,7 @@ void OnlineView::ShowRiders() {
 }
 
 OnlineView::State OnlineView::Update(float dt) {
-  dt_ = dt;
+  dt_ = script_.empty() && !party_ ? static_cast<float>(pace_.Step(dt)) : dt;
   if (state_ == State::Loading && loaded_) {
     if (loader_.joinable()) loader_.join();
     if (ok_ && renderer_.SetCourse(course_)) {
@@ -628,7 +649,7 @@ OnlineView::State OnlineView::Update(float dt) {
       }
     }
     if (readying_) return State::Loading;  // again
-    if (riders_) Ride(dt);
+    if (riders_) Ride(dt_);
     if (flying_) {
       camera_.Update(ReadInput(), dt);
       camera_.Turn(mouseMoved_.x * kLookPerPixel, -mouseMoved_.y * kLookPerPixel);
@@ -809,7 +830,7 @@ void OnlineView::StepShownLeft() {
         if (m->id == others_[i].id && (m->left > 0.0f || m->time)) said = m->left;  // 0 until there is word of them
       }
     }
-    others_[i].left.Step(said, speed(others_[i].Computer() ? &riders_->State(i + 1) : party_->RiderOf(others_[i].id, &ground_)), step);
+    others_[i].left.Step(said, speed(others_[i].Computer() ? &riders_->State(i + 1) : others_[i].known ? &others_[i].now : nullptr), step);
   }
 }
 
@@ -972,10 +993,10 @@ void OnlineView::DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 s
 
 void OnlineView::Prepare(rhi::CommandList& cl, const Rect& area, float dt) {
   if (Readying()) ++drawn_;
-  if (readying_ || (paused_ && !party_)) dt = 0.0f;
+  dt = readying_ || (paused_ && !party_) ? 0.0f : dt_;
   time_ += dt;
   // Where the riders' game draws the course itself, that is what is seen of it.
-  renderer_.SetPicture(riders_ ? riders_->Picture(device_) : nullptr);
+  renderer_.SetPicture(riders_ ? riders_->Picture(device_) : nullptr, BetweenSteps());
   renderer_.Prepare(cl, View(), area, time_, dt);
 }
 void OnlineView::Draw(rhi::CommandList& cl, const Rect& area) { renderer_.Draw(cl, View(), area); }

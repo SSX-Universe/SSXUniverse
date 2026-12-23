@@ -410,7 +410,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
   UploadChanging(cl, clothShapes_, "course cloths");
 
   picture_->Resize(static_cast<u32>(std::max(area.w, 1.0f)), static_cast<u32>(std::max(area.h, 1.0f)));
-  shot_ = coursePicture_ && area.w >= 1.0f && area.h >= 1.0f && coursePicture_->Draw(cl, view, area.w / area.h);
+  shot_ = coursePicture_ && area.w >= 1.0f && area.h >= 1.0f && coursePicture_->Draw(cl, view, area.w / area.h, between_);
 
   const bool atOnce = !areasSet_;
   areasSet_ = true;
@@ -827,8 +827,8 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
                    textureHandles_);
     cl.EndRendering();
   }
-  // The game's picture has its own glow and tint.
-  picture_->Show(cl, shot_ ? CourseGlow{} : glow_, shot_ ? CourseTint{} : tint_, area);
+  // Over everything, the riders too. A game that draws the course says how.
+  picture_->Show(cl, shot_ ? coursePicture_->Shot().glow : glow_, shot_ ? coursePicture_->Shot().tint : tint_, area);
 }
 
 }  // namespace ssx::online

@@ -80,7 +80,8 @@ public:
   // Draws what `view` sees of the course (metres), in a picture `aspect` wide (width / height), with the game's own drawing
   // (game/main/gamerender.cpp, cGame::renderView), its camera's near and far planes in cm. Gives the frame it made (valid
   // until the next), or null; and how its depth goes with distance (course_picture.h: near + far / metres).
-  const SsxGfxFrame* Draw(const online::CameraView& view, float aspect, float nearCm, float farCm, float* depthNear, float* depthFar);
+  const SsxGfxFrame* Draw(const online::CameraView& view, float aspect, float between, float nearCm, float farCm, float* depthNear, float* depthFar,
+                          online::CourseGlow* glow, online::CourseTint* tint);
 
 private:
   // Has the painter say how the course looks at its start, at once instead of fading to it.

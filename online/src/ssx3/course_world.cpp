@@ -28,6 +28,8 @@
 #include "visualfx/visualeffectsman.h"
 #include "render/ps2graphicsman.h"
 #include "render/screentint.h"
+#include "port/graphics_native.h"
+#include "visualfx/boardtrailfx.h"
 #include "world/chunkresolve.h"
 #include "world/world.h"
 #include "worldpainter/worldpainterquery.h"
@@ -579,11 +581,13 @@ void CourseWorld::Begin() {
 }
 
 // cGame::render, for a picture of the course from `view`.
-const SsxGfxFrame* CourseWorld::Draw(const online::CameraView& view, float aspect, float nearCm, float farCm, float* depthNear,
-                                     float* depthFar) {
+const SsxGfxFrame* CourseWorld::Draw(const online::CameraView& view, float aspect, float between, float nearCm, float farCm, float* depthNear,
+                                     float* depthFar, online::CourseGlow* glow, online::CourseTint* tint) {
   if (!sections_ || !game_->SkyBox) return nullptr;
   game::port::gAspect = aspect;
   game::port::gFrame = nullptr;
+  game::port::gfx::later_passes = {};
+  game::gBoardTrailBetween = between;
   // The game's view matrix (cCamera::updateCamMat's CamMat): the world into the camera's axes, x to the right, y up and z
   // ahead (CamAxisFlip), rows times the point, in cm.
   const online::Vec3 f = view.Forward(), r = view.Right(), u = online::Cross(r, f), eye = view.position * 100.0f;
@@ -622,6 +626,22 @@ const SsxGfxFrame* CourseWorld::Draw(const online::CameraView& view, float aspec
   const float b = (z1 - z2) / (1.0f / d1 - 1.0f / d2), a = z1 - b / d1;
   *depthNear = 1.0f - a / kZMax;
   *depthFar = -b / kZMax / 100.0f;
+  // The glow and the tint of the whole picture, for when the riders are in it too (graphics_record.cpp's passes, in whose
+  // units 128 is 1).
+  *glow = {}, *tint = {};
+  if (const auto& g = game::port::gfx::later_passes.glow) {
+    const float kept = static_cast<float>(g->thresholdFix) / 128.0f;  // of what is over the threshold
+    glow->threshold = static_cast<float>(g->threshold) / 255.0f * kept;
+    glow->gain = static_cast<float>(g->captureGrey) / 128.0f * kept;
+    glow->blurGain = static_cast<float>(g->tapGrey) * 4.0f / 128.0f;
+    glow->picture = static_cast<float>(g->frameFix) / 128.0f;
+    glow->wide = static_cast<float>(g->strength[2]) / 128.0f;
+    glow->widest = static_cast<float>(g->strength[3]) / 128.0f;
+  }
+  if (const auto& t = game::port::gfx::later_passes.tint) {
+    tint->scale = {t->scale[0], t->scale[1], t->scale[2]};
+    tint->add = {t->add[0], t->add[1], t->add[2]};
+  }
   return game::port::gFrame;
 }
 

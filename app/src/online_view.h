@@ -6,6 +6,7 @@
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/online/hud.h"
+#include "ssx/online/pace.h"
 #include "ssx/online/party.h"
 #include "ssx/online/sounds.h"
 #include "ssx/online/style.h"
@@ -130,6 +131,7 @@ private:
   void DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines);
   online::HudView Told(const online::RiderState& rider) const;  // what the display is told of the race
   void DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
+  float BetweenSteps() const;
   const online::CameraView& View() const { return fixedView_ ? *fixedView_ : flying_ ? camera_.View() : shown_.camera; }
 
   rhi::Device& device_;
@@ -144,14 +146,16 @@ private:
     size_t bones = 0;
     float nameSeen = 1.0f;     // 0 while they are behind something, if names don't show through
     std::shared_ptr<const online::Moves> moves;
-    // A computer rider's.
-    std::unique_ptr<online::Race> race;
-    online::RiderState before, shown;
+    std::unique_ptr<online::Race> race;  // a computer rider's
+    // After the step before the last, after the last, and between the two as they are shown. `known` is false until there is
+    // word of one whom another machine moves, who has `now` here too; a computer rider's is the riders' own.
+    online::RiderState before, now, shown;
+    bool known = false;
     online::ShownLeft left;  // on the race display
     bool hosted = false;  // a party's computer rider, moved here as this machine hosts it
     bool Computer() const { return id == net::kNobody || hosted; }
   };
-  const online::RiderState* Seen(const Other& other) const { return other.Computer() ? &other.shown : party_->RiderOf(other.id, &ground_); }
+  const online::RiderState* Seen(const Other& other) const { return other.Computer() || other.known ? &other.shown : nullptr; }
   struct Placed {
     std::string name;
     bool me = false, here = true;
@@ -219,6 +223,8 @@ private:
   online::RiderState before_, shown_;     // at the last step but one, and as drawn
   online::ThingsNow thingsBefore_;  // and its things then
   double stepsDue_ = 0.0;
+  online::Pace pace_;
+  double clockSeen_ = 0.0, clockShown_ = 0.0;  // a party's, as last read and as pictures go by it
   i32 steps_ = 0;
   struct Held {
     std::string what;

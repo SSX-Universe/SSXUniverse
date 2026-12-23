@@ -23,6 +23,9 @@ struct CourseShot {
   float depthNear = 1.0f;  // `near` above: the depth of what is endlessly far
   float depthFar = 0.0f;   // `far` above
   CourseAirDrawn drawn;
+  // What the game does to its whole picture at the end, which is left to the engine: it is done once the riders are in it.
+  CourseGlow glow;
+  CourseTint tint;
 };
 
 // A course that its game draws itself (ADR 0006, its amendment of 2026-12-21): what the course is made of stays the game's,
@@ -31,8 +34,9 @@ class CoursePicture {
 public:
   virtual ~CoursePicture() = default;
   // Outside any render pass: draws the course as `view` sees it, in a picture `aspect` wide (width / height). False when
-  // there is nothing to show; the engine then draws the course itself, if it has it.
-  virtual bool Draw(rhi::CommandList& cl, const CameraView& view, float aspect) = 0;
+  // there is nothing to show; the engine then draws the course itself, if it has it. The camera and the riders are drawn
+  // `between` the last two steps (0 to 1, see online::Between), so whatever goes along with a rider has to be as well.
+  virtual bool Draw(rhi::CommandList& cl, const CameraView& view, float aspect, float between) = 0;
   // What the last Draw made.
   virtual CourseShot Shot() const = 0;
 };

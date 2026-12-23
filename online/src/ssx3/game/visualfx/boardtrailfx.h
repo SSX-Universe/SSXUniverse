@@ -120,10 +120,21 @@ public:
     /* 0xC0 */ t4Vector LastVel;
     /* 0xD0 */ t4Vector LastSide;
     /* 0xE0 */ int DelaySampling;
+    // ONLINE: the end of the trail that still goes along with the board, as it was before the last update, for pictures
+    // from between two updates (renderBoardTrails).
+    enum { kLiveSlices = 3 };
+    void keepBefore();
+    bool blendFromBefore(float part, tBoardTrailVertex (&kept)[6][kLiveSlices]);
+    void putBack(const tBoardTrailVertex (&kept)[6][kLiveSlices]);
+    int BeforeHead; // -1 for none
+    int BeforeState;
+    tBoardTrailVertex Before[6][kLiveSlices]; // the slices up to BeforeHead
 };
 
 // Draws the board trails of count riders in one pass (PS2 only; see docs/unnamed_symbols.md).
 void renderBoardTrails(cBoardTrailFX** trails, int count);
+// ONLINE: how far the picture is between the last two updates, 0 to 1.
+extern float gBoardTrailBetween;
 
 } // namespace ssx::online::ssx3::game
 

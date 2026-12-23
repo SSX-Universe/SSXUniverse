@@ -58,6 +58,7 @@ int dest_alpha_next = 0;
 int step_next = 0;
 bool keep_alpha_next = false;
 Visibility visible_next = {};
+LaterPasses later_passes; // ONLINE
 namespace {
 
 const int kMaxTextures = 16000;
@@ -1106,16 +1107,12 @@ void add_fog_pass(const FogPass& pass)
 
 void add_glow_pass(const GlowPass& pass)
 {
-    State& s = S();
-    s.glowPasses.push_back(pass);
-    widen_rect(s, s.glowPasses.back().rect);
+    later_passes.glow = pass; // ONLINE
 }
 
 void add_tint_pass(const TintPass& pass)
 {
-    State& s = S();
-    s.tintPasses.push_back(pass);
-    widen_rect(s, s.tintPasses.back().rect);
+    later_passes.tint = pass; // ONLINE
 }
 
 void execute_frame(cPS2TexMan* texMan)

@@ -54,6 +54,8 @@ void cBoardTrailFX::reset()
     LeftRandWidth = 1.0f;
     RightRandWidth = 1.0f;
     DelaySampling = 0;
+    BeforeHead = -1; // ONLINE
+    BeforeState = eBTSInAir;
 
     // Every vertex row: the texture column of each of the six strips, then the shared v and q.
     for (int i = 0; i < 54; i++) {
@@ -150,6 +152,7 @@ static inline const t4Matrix* boardTrailBone(cAnimModel* model, int bone)
 // starts with three slices.
 void cBoardTrailFX::update()
 {
+    keepBefore(); // ONLINE
     int prev = (BufHead + kTrailNumSeg - 1) % kTrailNumSeg;
     if (!shouldPlow()) {
         if (State == eBTSInAir) {
@@ -419,6 +422,59 @@ void cBoardTrailFX::render()
     cGraphicsMan::TheGraphicsMan->PopDrawState();
 }
 
+// ONLINE: SSX Online draws riders between two updates, and the game's updates are all a 60th of a second apart. The trail's
+// last slices are where the board was at the last one, so on a faster display its end would jump ahead of the board and
+// fall back again, 60 times a second. They are drawn from where they were and where they are now instead.
+float gBoardTrailBetween = 1.0f;
+
+void cBoardTrailFX::keepBefore()
+{
+    BeforeHead = BufHead;
+    BeforeState = State;
+    for (int i = 0; i < 6; i++) {
+        for (int k = 0; k < kLiveSlices; k++) {
+            Before[i][k] = BufVerts[i][(BufHead + kTrailNumSeg - (kLiveSlices - 1) + k) % kTrailNumSeg];
+        }
+    }
+}
+
+// Moves the last slices to where they were at `part` of the last update, and keeps them as they are in `kept` for putBack.
+// False, with nothing changed, when the trail wasn't being made all along: it has just begun, or ended.
+bool cBoardTrailFX::blendFromBefore(float part, tBoardTrailVertex (&kept)[6][kLiveSlices])
+{
+    if (part >= 1.0f || BeforeHead < 0 || BeforeState == eBTSInAir || State == eBTSInAir) {
+        return false;
+    }
+    const int added = (BufHead - BeforeHead + kTrailNumSeg) % kTrailNumSeg;
+    if (added > 1) {
+        return false;
+    }
+    const float kPutElsewhere = 2000.0f; // cm: not ridden there
+    if (~(BufVerts[0][BufHead].Position - Before[0][kLiveSlices - 1].Position) > kPutElsewhere) {
+        return false;
+    }
+    for (int i = 0; i < 6; i++) {
+        for (int k = 0; k < kLiveSlices; k++) {
+            tBoardTrailVertex& now = BufVerts[i][(BufHead + kTrailNumSeg - (kLiveSlices - 1) + k) % kTrailNumSeg];
+            kept[i][k] = now;
+            // A slice that was added came out of the last one there was.
+            const int from = k + added < kLiveSlices ? k + added : kLiveSlices - 1;
+            now.Position = Before[i][from].Position * (1.0f - part) + now.Position * part;
+            now.Position.w = 1.0f;
+        }
+    }
+    return true;
+}
+
+void cBoardTrailFX::putBack(const tBoardTrailVertex (&kept)[6][kLiveSlices])
+{
+    for (int i = 0; i < 6; i++) {
+        for (int k = 0; k < kLiveSlices; k++) {
+            BufVerts[i][(BufHead + kTrailNumSeg - (kLiveSlices - 1) + k) % kTrailNumSeg] = kept[i][k];
+        }
+    }
+}
+
 // One trail's strip, as the graphics manager draws it (PSP layout, size 0x14).
 struct BoardTrailInfoT {
     /* 0x00 */ tBoardTrailVertex** verts;
@@ -435,6 +491,10 @@ void renderBoardTrails(cBoardTrailFX** trails, int count)
 {
     BoardTrailInfoT strips[PORT_MAX_RIDERS];
     int numStrips = 0;
+    // ONLINE: whose last slices were moved for this picture.
+    static tBoardTrailVertex kept[PORT_MAX_RIDERS][6][cBoardTrailFX::kLiveSlices];
+    cBoardTrailFX* moved[PORT_MAX_RIDERS];
+    int numMoved = 0;
     cGraphicsMan* graphics = cGraphicsMan::getGraphicsMan();
 
     graphics->PushDrawState();
@@ -459,6 +519,9 @@ void renderBoardTrails(cBoardTrailFX** trails, int count)
             int index = start % 54;
             float fade = 1.0f / static_cast<float>(cBoardTrail::m_NumFadeSegments);
             if (numStrips < PORT_MAX_RIDERS) {
+                if (trail->blendFromBefore(gBoardTrailBetween, kept[numMoved])) { // ONLINE
+                    moved[numMoved++] = trail;
+                }
                 strips[numStrips].verts = trail->BufVerts;
                 strips[numStrips].startIndex = index;
                 strips[numStrips].stripLength = segments;
@@ -469,6 +532,9 @@ void renderBoardTrails(cBoardTrailFX** trails, int count)
         } while (trails++, --count > 0);
     }
     cGraphicsMan::getGraphicsMan()->RenderMultipleBoardTrails(strips, numStrips);
+    for (int i = 0; i < numMoved; i++) { // ONLINE
+        moved[i]->putBack(kept[i]);
+    }
     cGraphicsMan::getGraphicsMan()->PopDrawState();
 }
 

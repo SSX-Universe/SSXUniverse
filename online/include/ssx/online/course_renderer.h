@@ -61,8 +61,8 @@ public:
   // How the course's things are, from now on. Until it is told, they are as the course has them.
   void SetThings(const ThingsNow& things) { things_ = things; }
   // The course as its own game draws it, from now on; null for the course this renderer was given. Then only the riders
-  // and what they throw up are drawn here, over that game's picture.
-  void SetPicture(CoursePicture* picture) { coursePicture_ = picture; }
+  // and what they throw up are drawn here, over that game's picture. `between` is what CoursePicture::Draw gets.
+  void SetPicture(CoursePicture* picture, float between = 1.0f) { coursePicture_ = picture, between_ = between; }
   // How far whom the camera follows is in a tunnel or the like, 0 to 1, where it doesn't snow.
   void SetInside(float inside) { inside_ = inside; }
   // How many times as far as usual a course that isn't drawn all at once can be seen (CourseLook::drawDistance).
@@ -127,6 +127,7 @@ private:
   rhi::PipelineHandle shotPipeline_;
   rhi::SamplerHandle shotSampler_, shotDepthSampler_;
   CoursePicture* coursePicture_ = nullptr;
+  float between_ = 1.0f;
   bool shot_ = false;  // the game's picture is there this frame
   rhi::PipelineHandle worldPipelines_[4], skyPipelines_[4];  // by CourseBlend
   rhi::SamplerHandle samplers_[4];  // bit 0 clamps u, bit 1 v

@@ -17,7 +17,7 @@ public:
   // `world` is drawn while the race's game is entered (`enter`), from a camera whose near and far planes (cm) `planes`
   // gives.
   GamePicture(rhi::Device& device, CourseWorld& world, std::function<void()> enter, std::function<void(float&, float&)> planes);
-  bool Draw(rhi::CommandList& cl, const online::CameraView& view, float aspect) override;
+  bool Draw(rhi::CommandList& cl, const online::CameraView& view, float aspect, float between) override;
   online::CourseShot Shot() const override { return shot_; }
 
 private:

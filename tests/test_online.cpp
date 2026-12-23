@@ -8,6 +8,7 @@
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/common/ea_big.h"
+#include "ssx/online/pace.h"
 #include "ssx/online/race.h"
 #include "ssx/online/records.h"
 #include "ssx/online/ssx3/content.h"
@@ -1460,6 +1461,31 @@ SSX_TEST(MarksOnTheRaceDisplayMoveSteadily) {
   CHECK(off < 5.0f);
   mark.Step(200.0f, kSpeed, kStep);
   CHECK_EQ(mark.Left(), 200.0f);
+}
+
+SSX_TEST(PicturesMoveAtAnEvenPace) {
+  constexpr double kPicture = 1.0 / 144.0;
+  online::Pace pace;
+  double passed = 0.0, moved = 0.0, uneven = 0.0, behind = 0.0;
+  for (int i = 0; i < 3000; ++i) {
+    // Shown evenly, measured up to 15 % early or late.
+    const double late = kPicture * 0.15 * std::sin(i * 2.39996), before = i > 0 ? kPicture * 0.15 * std::sin((i - 1) * 2.39996) : 0.0;
+    const double measured = kPicture + late - before, now = pace.Step(measured);
+    passed += measured, moved += now;
+    if (i < 200) continue;
+    uneven = std::max(uneven, std::abs(now - kPicture) / kPicture);
+    behind = std::max(behind, std::abs(passed - moved));
+  }
+  CHECK(uneven < 0.05);  // as measured it would be up to 0.28
+  CHECK(behind < 0.005);
+  // A hitch is over at once.
+  CHECK(std::abs(pace.Step(0.1) + moved - passed - 0.1) < 1e-9);
+  // Another frame rate is found soon, and no time is lost on the way.
+  passed = moved = 0.0;
+  for (int i = 0; i < 200; ++i) passed += 1.0 / 30.0, moved += pace.Step(1.0 / 30.0);
+  CHECK(std::abs(passed - moved) < 0.001);
+  // A shared clock put right by a little never goes back.
+  for (const double by : {-0.004, 1.0 / 30.0, 1.0 / 30.0}) CHECK(pace.Step(by) >= 0.0);
 }
 
 // After the finish: the time and the place, then everybody's, with a menu. The screens are the game's own code.

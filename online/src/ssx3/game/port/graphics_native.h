@@ -13,6 +13,7 @@
 // changed, under a lock, and the next frame sends the host what changed.
 #pragma once
 
+#include <optional>
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -182,6 +183,13 @@ struct GlowPass {
 void add_fog_pass(const FogPass& pass);
 void add_tint_pass(const TintPass& pass);
 void add_glow_pass(const GlowPass& pass);
+// ONLINE: the glow and the tint aren't done to this frame but kept here for SSX Online, which does them once the riders,
+// whom it draws itself, are in the picture. Emptied by who takes them, before the frame.
+struct LaterPasses {
+    std::optional<GlowPass> glow;
+    std::optional<TintPass> tint;
+};
+extern LaterPasses later_passes;
 
 // Draws everything queued since the last call: the texture targets' draws in the order they were queued, then the
 // frame's, sorted as the defer manager did.

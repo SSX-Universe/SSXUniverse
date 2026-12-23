@@ -11,6 +11,7 @@ add_library(ssx_online STATIC
   src/marks.cpp
   src/party.cpp
   src/picture.cpp
+  src/pace.cpp
   src/race.cpp
   src/records.cpp
   src/rider_wire.cpp
