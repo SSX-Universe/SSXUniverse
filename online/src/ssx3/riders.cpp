@@ -163,6 +163,18 @@ std::vector<GondolaScene> GondolaScenes(Archives& archives, int rider) {
       };
       const online::Vec3 place = online::Vec3{value(3), value(4), value(5)} - kMiddle;
       scenes.push_back({.clips = clips, .clip = static_cast<int>(d.U16(channels[0] + 4 + 8)), .at = place * 0.01f, .turn = value(8)});
+      // What the game shows by where its camera is, seen from outside: only Zoe has a use for the board: she leans on it.
+      // Psymon looks into the camera three times, from another side each time and without any feet to be seen.
+      constexpr size_t kZoe = 4, kNate = 7, kPsymon = 8;
+      const size_t who = static_cast<size_t>(rider) % std::size(kNames);
+      if (!name.ends_with(kNames[who])) continue;  // one for anybody
+      scenes.back().board = who == kZoe;
+      if (who == kNate) scenes.back().at = scenes.back().at + online::Vec3{0.4f, 0.45f, 0.0f};  // his toes are on the bench, which our wider cabin has further out
+      if (who != kPsymon) continue;
+      GondolaScene other = scenes.back();
+      scenes.back().from = 10.0f, scenes.back().to = 12.0f;
+      other.from = 0.7f, other.to = 2.2f, other.at.y -= 1.8f;  // off the bench that he looks up from behind of there
+      scenes.push_back(std::move(other));
     }
   }
   return scenes;

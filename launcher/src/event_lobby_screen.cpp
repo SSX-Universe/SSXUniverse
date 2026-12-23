@@ -1087,7 +1087,65 @@ std::string EventLobbyScreen::NameOfCharacter(const std::string& contentId) cons
   return kEmDash;
 }
 
-// Everybody's name over their head, with whether they are ready under it.
+// Where the line from a name to its head starts: under it, as straight above the head as can be.
+static Vec2 LineStart(const Rect& tag, Vec2 head) {
+  const float in = std::min(tag.h * 0.25f, tag.w * 0.5f);
+  return {std::clamp(head.x, tag.x + in, tag.Right() - in), tag.Bottom()};
+}
+
+std::vector<Rect> PlaceNameTags(std::span<const NameTag> tags, const Rect& area, float gap) {
+  const auto overlap = [](const Rect& a, const Rect& b) { return a.x < b.Right() && b.x < a.Right() && a.y < b.Bottom() && b.y < a.Bottom(); };
+  // Whether the line from under a name to its head goes through a rectangle.
+  const auto crosses = [](Vec2 from, Vec2 to, const Rect& r) {
+    constexpr int kSteps = 12;
+    for (int i = 0; i <= kSteps; ++i) {
+      if (r.Contains(from + (to - from) * (static_cast<float>(i) / kSteps))) return true;
+    }
+    return false;
+  };
+  std::vector<Rect> placed(tags.size());  // empty until they are
+  // Once everybody has a place, each is looked at again: an early one may stand in the way of a later one's line.
+  constexpr size_t kRounds = 3;
+  for (size_t turn = 0; turn < tags.size() * kRounds; ++turn) {
+    const size_t i = turn % tags.size();
+    const NameTag& tag = tags[i];
+    placed[i] = {};
+    const float usualX = tag.head.x - tag.size.x * 0.5f, usualY = tag.head.y - tag.size.y - gap * 2.0f;
+    Rect best;
+    float least = 0.0f;
+    // Going aside is worth less than half as much height, and hiding a line or being taken for another's costs most.
+    constexpr float kAside[] = {0.0f, -0.35f, 0.35f, -0.7f, 0.7f, -1.05f, 1.05f, -1.5f, 1.5f};
+    constexpr float kSideways = 0.7f, kKeep = 0.25f, kLineHidden = 1.5f, kOutside = 100.0f;  // the last two in names' heights
+    for (size_t k = 0; k < std::size(kAside); ++k) {
+      const float x = std::clamp(usualX + kAside[k] * tag.size.x, area.x, std::max(area.Right() - tag.size.x, area.x));
+      Rect box(x, usualY, tag.size.x, tag.size.y);
+      for (size_t tries = 0; tries < tags.size() * 2; ++tries) {
+        float up = box.y;
+        for (const Rect& r : placed) {
+          if (!r.Empty() && overlap(box.Inflated(gap * 0.5f), r)) up = std::min(up, r.y - box.h - gap);
+        }
+        for (size_t other = 0; other < tags.size(); ++other) {
+          if (other != i && !tags[other].body.Empty() && overlap(box, tags[other].body)) up = std::min(up, tags[other].body.y - box.h - gap);
+        }
+        if (up >= box.y) break;
+        box.y = up;
+      }
+      const Vec2 moved{box.x - usualX, box.y - usualY};
+      float cost = -moved.y + kSideways * std::abs(moved.x) + kKeep * std::hypot(moved.x - tag.before.x, moved.y - tag.before.y);
+      for (size_t other = 0; other < placed.size(); ++other) {
+        if (placed[other].Empty()) continue;
+        if (crosses(LineStart(box, tag.head), tag.head, placed[other]) || crosses(LineStart(placed[other], tags[other].head), tags[other].head, box)) cost += kLineHidden * tag.size.y;
+      }
+      if (box.y < area.y) box.y = area.y, cost += kOutside * tag.size.y;
+      if (k > 0 && cost >= least) continue;
+      least = cost, best = box;
+    }
+    placed[i] = best;
+  }
+  return placed;
+}
+
+// Everybody's name over their head, with whether they are ready under it. One that isn't right there has a line to it.
 void EventLobbyScreen::DrawNames(Frame& f) {
   render::Canvas& c = f.canvas;
   const float s = f.s;
@@ -1095,36 +1153,76 @@ void EventLobbyScreen::DrawNames(Frame& f) {
   for (size_t i = 0; i < std::min(party_.players.size(), scene_.people.size()); ++i) {
     if (scene_.people[i].placed) order.push_back(i);
   }
-  // The nearest first: they keep their places, and the others' go over them where there is no room beside.
+  // The nearest first: they keep their places, and the others' go around them.
   std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return scene_.people[a].away < scene_.people[b].away; });
-  std::vector<Rect> taken;
+  tags_.resize(party_.players.size());
+  struct Text {
+    std::string state;
+    float namePx = 0.0f, statePx = 0.0f, nameWidth = 0.0f, stateWidth = 0.0f;
+    bool ready = false, fresh = false;
+  };
+  std::vector<Text> texts;
+  std::vector<NameTag> tags;
+  const Vec2 screen{f.W * s, f.H * s};
+  constexpr float kGap = 5.0f, kLine = 5.0f;
   for (const size_t i : order) {
     const PartyPlayer& p = party_.players[i];
     const LobbyScene::Person& at = scene_.people[i];
-    const bool ready = p.canPlay && !p.riding && (p.ready || p.host);
-    std::string state = p.riding ? "RIDING" : !p.canPlay ? "DOESN'T HAVE THIS EVENT" : p.host ? "HOST" : p.ready ? "READY" : "CHOOSING";
-    if (!at.shown) state = Upper(NameOfCharacter(p.characterId)) + kDot + state;
-    constexpr float kMostWidth = 250.0f, kPad = 14.0f, kLine = 5.0f;
-    float namePx = (p.me ? 32.0f : 27.0f) * s, statePx = 20 * s;
-    if (const float w = c.MeasureText(theme_.fontBold, namePx, p.name); w > kMostWidth * s) namePx *= kMostWidth * s / w;
-    if (const float w = c.MeasureText(theme_.fontSemiBold, statePx, state); w > kMostWidth * s) statePx *= kMostWidth * s / w;
-    const float nameWidth = c.MeasureText(theme_.fontBold, namePx, p.name), stateWidth = c.MeasureText(theme_.fontSemiBold, statePx, state);
-    const float width = std::max(nameWidth, stateWidth) + 2 * kPad * s, height = (p.me ? 72.0f : 64.0f) * s;
-    const float rowsEnd = (kMargin + kListWidth + 8) * s;  // names never cover the rows
-    const float x = std::clamp(at.head.x * f.W * s - width * 0.5f, rowsEnd, std::max(f.W * s - width, rowsEnd));
-    Rect box(x, std::max(at.head.y * f.H * s - height - 8 * s, 0.0f), width, height);
-    for (size_t tries = 0; tries < taken.size(); ++tries) {
-      const auto in = std::find_if(taken.begin(), taken.end(), [&](const Rect& r) { return box.x < r.x + r.w && r.x < box.x + box.w && box.y < r.y + r.h && r.y < box.y + box.h; });
-      if (in == taken.end()) break;
-      box.y = in->y - box.h - 4 * s;
+    Text& t = texts.emplace_back();
+    t.ready = p.canPlay && !p.riding && (p.ready || p.host);
+    t.state = p.riding ? "RIDING" : !p.canPlay ? "DOESN'T HAVE THIS EVENT" : p.host ? "HOST" : p.ready ? "READY" : "CHOOSING";
+    if (!at.shown) t.state = Upper(NameOfCharacter(p.characterId)) + kDot + t.state;
+    constexpr float kMostWidth = 250.0f, kPad = 14.0f;
+    t.namePx = (p.me ? 32.0f : 27.0f) * s, t.statePx = 20 * s;
+    if (const float w = c.MeasureText(theme_.fontBold, t.namePx, p.name); w > kMostWidth * s) t.namePx *= kMostWidth * s / w;
+    if (const float w = c.MeasureText(theme_.fontSemiBold, t.statePx, t.state); w > kMostWidth * s) t.statePx *= kMostWidth * s / w;
+    t.nameWidth = c.MeasureText(theme_.fontBold, t.namePx, p.name), t.stateWidth = c.MeasureText(theme_.fontSemiBold, t.statePx, t.state);
+    // Somebody else, or somebody who has just come, has their name there at once.
+    if (tags_[i].whose != p.name + p.characterId) tags_[i] = {p.name + p.characterId, {}, {}}, t.fresh = true;
+    tags.push_back({{at.head.x * screen.x, at.head.y * screen.y},
+                    {std::max(t.nameWidth, t.stateWidth) + 2 * kPad * s, (p.me ? 72.0f : 64.0f) * s},
+                    {at.body.x * screen.x, at.body.y * screen.y, at.body.w * screen.x, at.body.h * screen.y},
+                    tags_[i].wanted * s});
+  }
+  const float rowsEnd = (kMargin + kListWidth + 8) * s;  // names never cover the rows
+  std::vector<Rect> boxes = PlaceNameTags(tags, {rowsEnd, 0.0f, std::max(screen.x - rowsEnd, 0.0f), screen.y}, kGap * s);
+  // They glide to another place when somebody moves or comes.
+  const float glide = 1.0f - std::exp(-f.ui.DeltaTime() * 7.0f);
+  for (size_t k = 0; k < boxes.size(); ++k) {
+    Tag& tag = tags_[order[k]];
+    const Vec2 usual{tags[k].head.x - tags[k].size.x * 0.5f, tags[k].head.y - tags[k].size.y - 2.0f * kGap * s};
+    tag.wanted = (Vec2{boxes[k].x, boxes[k].y} - usual) * (1.0f / s);
+    tag.moved = texts[k].fresh ? tag.wanted : tag.moved + (tag.wanted - tag.moved) * glide;
+    boxes[k].x = usual.x + tag.moved.x * s, boxes[k].y = usual.y + tag.moved.y * s;
+  }
+  for (size_t k = 0; k < boxes.size(); ++k) {
+    constexpr float kFar = 26.0f;  // from its usual place
+    // To what is to be seen of them, when somebody nearer hides the head.
+    const auto hidden = [&](Vec2 at) { return std::any_of(tags.begin(), tags.begin() + static_cast<std::ptrdiff_t>(k), [&](const NameTag& t) { return t.body.Contains(at); }); };
+    Vec2 to = tags[k].head;
+    if (const Rect& body = tags[k].body; hidden(to)) {
+      for (const float along : {0.5f, 0.35f, 0.65f, 0.2f, 0.8f, 0.08f, 0.92f}) {
+        const Vec2 at{body.x + body.w * along, body.Center().y};
+        if (hidden(at)) continue;
+        to = at;
+        break;
+      }
     }
-    taken.push_back(box);
+    const Vec2 from = LineStart(boxes[k], to);
+    if (std::hypot(to.x - from.x, to.y - from.y) < kFar * s) continue;
+    c.DrawLine(from, to, 2.5f * s, Color(1, 1, 1, 0.9f));
+    c.FillCircle(to, 4.5f * s, Color(1, 1, 1, 0.9f));
+  }
+  for (size_t k = 0; k < boxes.size(); ++k) {
+    const PartyPlayer& p = party_.players[order[k]];
+    const Rect& box = boxes[k];
+    const Text& t = texts[k];
     c.FillRect(box, theme_.panel.WithAlpha(p.me ? 0.88f : 0.72f), theme_.Round(10 * s));
-    c.FillRect(Rect(box.x, box.y + box.h - kLine * s, box.w, kLine * s), ready ? theme_.accent : theme_.Ink(0.25f), theme_.Round(2 * s));
+    c.FillRect(Rect(box.x, box.y + box.h - kLine * s, box.w, kLine * s), t.ready ? theme_.accent : theme_.Ink(0.25f), theme_.Round(2 * s));
     const float middle = box.Center().x;
-    c.DrawTextBaseline(theme_.fontBold, namePx, Vec2(middle - nameWidth * 0.5f, f.CapBaseline(theme_.fontBold, namePx, box.y + box.h * 0.34f)), theme_.textPrimary, p.name);
-    c.DrawTextBaseline(theme_.fontSemiBold, statePx, Vec2(middle - stateWidth * 0.5f, f.CapBaseline(theme_.fontSemiBold, statePx, box.y + box.h * 0.70f)),
-                       ready ? theme_.accent : theme_.textDim, state);
+    c.DrawTextBaseline(theme_.fontBold, t.namePx, Vec2(middle - t.nameWidth * 0.5f, f.CapBaseline(theme_.fontBold, t.namePx, box.y + box.h * 0.34f)), theme_.textPrimary, p.name);
+    c.DrawTextBaseline(theme_.fontSemiBold, t.statePx, Vec2(middle - t.stateWidth * 0.5f, f.CapBaseline(theme_.fontSemiBold, t.statePx, box.y + box.h * 0.70f)),
+                       t.ready ? theme_.accent : theme_.textDim, t.state);
   }
 }
 

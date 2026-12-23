@@ -69,6 +69,7 @@ private:
   void TakeLoaded();
   void AddFigure(Person& person);
   void FindPlace(Person& person);
+  online::Standing::Way Takes(const Person& person) const;
   void Ride(float dt);
   online::CameraView Camera(Vec2 size) const;
 

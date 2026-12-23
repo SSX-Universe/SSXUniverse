@@ -262,6 +262,35 @@ SSX_TEST(OnlinePlayHostsAndJoinsWithAController) {
   CHECK(h.app->InOnline());
 }
 
+// Names over heads keep off each other and off other people, without going further than they have to.
+SSX_TEST(NamesKeepOffOtherPeople) {
+  const auto overlap = [](const ssx::Rect& a, const ssx::Rect& b) { return !a.Intersected(b).Empty(); };
+  const ssx::Rect area(0, 0, 1000, 800);
+  using ssx::launcher::NameTag;
+  // On their own: right above the head.
+  std::vector<NameTag> tags = {{.head = {500, 400}, .size = {100, 40}, .body = {470, 400, 60, 200}}};
+  auto placed = ssx::launcher::PlaceNameTags(tags, area, 5);
+  CHECK(placed.size() == 1 && placed[0].x == 450 && placed[0].Bottom() < 400 && placed[0].Bottom() > 380);
+  // Behind somebody taller, and beside somebody.
+  tags.push_back({.head = {510, 430}, .size = {100, 40}, .body = {480, 430, 60, 200}});
+  tags.push_back({.head = {560, 410}, .size = {100, 40}, .body = {530, 410, 60, 200}});
+  placed = ssx::launcher::PlaceNameTags(tags, area, 5);
+  CHECK(placed.size() == 3);
+  for (size_t i = 0; i < placed.size(); ++i) {
+    CHECK(placed[i].x >= 0 && placed[i].Right() <= 1000 && placed[i].y >= 0 && placed[i].y > 200);
+    for (size_t k = 0; k < tags.size(); ++k) {
+      if (k == i) continue;
+      CHECK(!overlap(placed[i], placed[k]));
+      CHECK(!overlap(placed[i], tags[k].body));
+    }
+  }
+  // They stay inside the area whatever they are told, and none are placed for nobody.
+  tags = {{.head = {-500, 3000}, .size = {100, 40}, .body = {}}, {.head = {5000, -90}, .size = {100, 40}, .body = {}}};
+  placed = ssx::launcher::PlaceNameTags(tags, area, 5);
+  CHECK(placed[0].x == 0 && placed[1].Right() == 1000 && placed[1].y >= 0);
+  CHECK(ssx::launcher::PlaceNameTags({}, area, 5).empty());
+}
+
 SSX_TEST(APartysLobbyFollowsItsHost) {
   AppHarness h;
   h.app->SetEventLists({{"ssx3", {{"One", "", "", "ssx3/course/one"}, {"Two", "", "", "ssx3/course/two"}}, {{"Mac", "", "ssx3/rider/mac"}, {"Zoe", "", "ssx3/rider/zoe"}}}});
@@ -280,7 +309,7 @@ SSX_TEST(APartysLobbyFollowsItsHost) {
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(EventLobbyScreen::Item::Character));  // the first that is theirs to choose
   CHECK(lobby.MapName() == "Two" && lobby.CanPlay());
   // Its players standing together change nothing about how it is used, also with fewer places than players.
-  lobby.SetScene({.shown = true, .people = {{.placed = true, .shown = true, .head = {0.7f, 0.3f}}}});
+  lobby.SetScene({.shown = true, .people = {{.placed = true, .shown = true, .head = {0.7f, 0.3f}, .body = {0.68f, 0.3f, 0.05f, 0.3f}}}});
   h.Frame();
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(EventLobbyScreen::Item::Character));
   h.ctx.SetFocus(EventLobbyScreen::StartId());

@@ -20,6 +20,8 @@ struct GondolaScene {
   int clip = 0;           // the one in it
   online::Vec3 at;        // where the scene has them: from the middle of the cabin, on its floor (m)
   float turn = 0.0f;      // degrees
+  float from = 0.0f, to = 0.0f;  // seconds of it to play, there and back again; both 0 for all of it, round and round
+  bool board = false;            // whether it does something with the board; it is out of sight otherwise
 };
 
 // `clips` is the front end's unpacked animation file; `size` how large they are while they wait; `light` the light there is on them;

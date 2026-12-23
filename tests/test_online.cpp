@@ -2607,7 +2607,7 @@ void WriteTestFile(const std::filesystem::path& path, const std::vector<u8>& dat
 struct TestRider {
   std::vector<u8> outfits, models, clips;
 
-  TestRider() {
+  explicit TestRider(u32 who = 4) {  // Zoe
     Blob t;
     t.U32(4, 3);
     const size_t pieces = 8;
@@ -2619,7 +2619,7 @@ struct TestRider {
     };
     for (u32 i = 0; i < 3; ++i) {  // the third costs something, so nobody has it yet
       const size_t at = pieces + i * 56;
-      t.U8(at, 4);  // Zoe
+      t.U8(at, who);
       t.U8(at + 3, 255);
       t.U16(at + 4, i + 1);
       t.U16(at + 6, 0xFFFF);
@@ -2819,10 +2819,10 @@ SSX_TEST(Ssx3RidersAreReadAndRide) {
 }
 
 // DATA/SCRIPTS/SCDAT.BIG with one scene of the gondola: Zoe's, at a place of the cabin and turned.
-std::vector<u8> TestScenes(u32 clip = 0) {
+std::vector<u8> TestScenes(u32 clip = 0, const std::string& who = "zoe") {
   Blob names, script(40);
   TestText(names, 0, "other\\scene");
-  TestText(names, names.bytes.size(), "transport\\gond_inair_zoe");
+  TestText(names, names.bytes.size(), "transport\\gond_inair_" + who);
   script.U16(0, 40);  // the actor
   script.U8(2, 9);
   script.U8(3, 5);
@@ -2925,6 +2925,27 @@ SSX_TEST(Ssx3RidersWaitInTheGondola) {
   }
   CHECK(hips[0].x > 0.3f && hips[0].y > 0.4f);  // 40 cm and 50 cm from the middle, or a little more in our larger cabin
   CHECK(Near(hips[1].x, -hips[0].x) && Near(hips[1].y, -hips[0].y) && Near(hips[1].z, hips[0].z));
+
+  // Zoe has a use for her board, others are seen without; and a scene without the part of it that is played is played as it is.
+  const auto away = [](const online::Standing& on) {
+    const auto bones = on.Now().bones;
+    return std::any_of(bones.begin(), bones.end(), [](const auto& b) { return online::Length(b.offset) > 50.0f; });
+  };
+  standing->Step({.waits = true, .way = 0}, 0.1f);
+  CHECK(!away(*standing));
+  Character psymon;
+  TestRider others(8);
+  others.clips = files.clips;
+  others.Write(install.dir);
+  CHECK(content->LoadCharacter("ssx3/rider/psymon", "", psymon, &error));
+  WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", TestScenes(0, "psymon"));
+  standing = content->Stand(psymon, &error);
+  CHECK(standing && standing->Ways().size() == 4);  // at either end, from two sides
+  if (standing && !standing->Ways().empty()) {
+    for (int i = 0; i < 20; ++i) standing->Step({.waits = true, .way = 0}, 0.3f);
+    CHECK(std::isfinite(standing->Now().bones[0].offset.x) && away(*standing));
+  }
+  files.Write(install.dir);
 
   // Damaged scenes are left out, and no more than that.
   WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", TestScenes(7));

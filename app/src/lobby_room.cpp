@@ -120,15 +120,19 @@ void LobbyRoom::TakeLoaded() {
   nextCharacter_ = {};
 }
 
+// The room somebody takes, from the room's origin.
+online::Standing::Way LobbyRoom::Takes(const Person& p) const {
+  if (p.way >= 0) return p.standing->Ways()[static_cast<size_t>(p.way)];
+  constexpr float kHalf = 0.3f;  // m, of who just stands
+  const online::Vec3 at = room_.places[p.place].at - room_.origin;
+  return {{at.x - kHalf, at.y - kHalf, at.z}, {at.x + kHalf, at.y + kHalf, at.z + kUsualHead}};
+}
+
 // Where they wait: in the way that suits them best and leaves everybody else room, or else just standing there.
 void LobbyRoom::FindPlace(Person& person) {
   using Way = online::Standing::Way;
-  constexpr float kSqueeze = 0.12f, kHalf = 0.3f;  // m: how far two may be in each other's way, and half of who just stands
-  const auto takes = [&](const Person& p) -> Way {
-    if (p.way >= 0) return p.standing->Ways()[static_cast<size_t>(p.way)];
-    const online::Vec3 at = room_.places[p.place].at - room_.origin;
-    return {{at.x - kHalf, at.y - kHalf, at.z}, {at.x + kHalf, at.y + kHalf, at.z + kUsualHead}};
-  };
+  constexpr float kSqueeze = 0.12f;  // m two may be in each other's way
+  const auto takes = [&](const Person& p) { return Takes(p); };
   const auto fits = [&](const Way& w) {
     return std::none_of(people_.begin(), people_.end(), [&](const Person& other) {
       if (&other == &person || !other.placed) return false;
@@ -284,7 +288,18 @@ launcher::LobbyScene LobbyRoom::Scene(Vec2 size) const {
     to.placed = true;
     to.shown = p.standing != nullptr;
     to.away = ahead;
-    to.head = {0.5f + 0.5f * fx * online::Dot(head, right) / ahead, 0.5f - 0.5f * fy * online::Dot(head, up) / ahead};
+    const auto shown = [&](online::Vec3 at) {
+      const online::Vec3 there = at - view.position;
+      const float before = std::max(online::Dot(there, forward), 0.1f);
+      return Vec2{0.5f + 0.5f * fx * online::Dot(there, right) / before, 0.5f - 0.5f * fy * online::Dot(there, up) / before};
+    };
+    to.head = shown(p.head + online::Vec3{0.0f, 0.0f, kOverHead});
+    // As a board as wide and high as what they do takes, through its middle and facing the eye.
+    const auto takes = Takes(p);
+    const online::Vec3 low = room_.origin + takes.low, high = room_.origin + takes.high, middle = (low + high) * 0.5f;
+    const float half = 0.5f * (std::abs((high.x - low.x) * right.x) + std::abs((high.y - low.y) * right.y));
+    const Vec2 a = shown(online::Vec3{middle.x, middle.y, high.z} - right * half), b = shown(online::Vec3{middle.x, middle.y, low.z} + right * half);
+    to.body = {std::min(a.x, b.x), std::min(a.y, b.y), std::abs(b.x - a.x), std::abs(b.y - a.y)};
   }
   return scene;
 }

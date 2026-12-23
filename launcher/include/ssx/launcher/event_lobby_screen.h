@@ -9,6 +9,7 @@
 
 #include <array>
 #include <map>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -123,11 +124,23 @@ struct LobbyScene {
     bool placed = false;  // there is a place for them in the picture
     bool shown = false;   // and they can be seen there
     Vec2 head;            // just over it, 0 to 1 across the picture and down it
+    Rect body;            // what they take of the picture, as `head`; empty if that isn't known
     float away = 1.0f;    // metres from the eye
   };
   bool shown = false;
   std::vector<Person> people;  // as PartyView::players
 };
+
+// A name to be put over somebody in a picture.
+struct NameTag {
+  Vec2 head;        // what it belongs to
+  Vec2 size;
+  Rect body;        // of theirs, which the others' names keep off
+  Vec2 before;      // where it was from its usual place, which is worth keeping
+};
+// Where they go, one after the other: over their own heads, or, where that would hide somebody else or another name, beside
+// it or further up, inside `area`.
+std::vector<Rect> PlaceNameTags(std::span<const NameTag> tags, const Rect& area, float gap);
 
 // Lobby in the spirit of a console shooter's pre-game lobby:
 //   top right     X: leave the lobby
@@ -252,6 +265,11 @@ private:
   LobbyKind kind_;
   PartyView party_;
   LobbyScene scene_;
+  struct Tag {
+    std::string whose;  // the character, as a sign that somebody else is there
+    Vec2 moved, wanted;  // from over their head, in this screen's units
+  };
+  std::vector<Tag> tags_;  // as party_.players
   bool ready_ = false;
   bool hasEvent_ = false;  // what the host chose is there
   LobbyContent content_;

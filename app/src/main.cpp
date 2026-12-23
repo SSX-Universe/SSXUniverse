@@ -90,6 +90,7 @@ struct Options {
   bool openSingleEvent = false;  // start in the Single Event lobby
   std::string onlineCourse;    // open this SSX Online course at once, by its content id (testing)
   int lobbyCrowd = 0;          // this many more in an online party's lobby, who are only pretended (testing)
+  std::string lobbyCrowdAs;    // all of them as this rider (testing)
   int onlineHost = 0;          // host a party and start it once this many are in it and ready (testing)
   std::string onlineJoin;      // join the party at this address, ready at once (testing)
   std::optional<net::Trouble> onlineNet;  // what an internet connection does, put on what this one sends (testing)
@@ -145,7 +146,7 @@ void PrintUsage() {
       "  --single-event          start in the Single Event lobby\n"
       "  --online-course=ID      open an SSX Online course at once (e.g. ssx3/course/ARA1)\n"
       "  --online-host=N         host an online party on --online-course, which starts once N players are in it\n"
-      "  --lobby-crowd=N         pretend that N more players are in an online party's lobby\n"
+      "  --lobby-crowd=N[,ID]    pretend that N more players are in an online party's lobby (all as that rider)\n"
       "  --online-join=ADDRESS   join the online party hosted there, and be ready (with --background, both only on this machine)\n"
       "  --online-net=D,J,L      hold what is sent back D ms and up to J more, and lose L% of it, as over the internet\n"
       "  --online-record-sound=FILE  write what there is to hear of an SSX Online ride to a WAV file, step by step\n"
@@ -242,6 +243,7 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       }
     } else if (StartsWith(arg, "--lobby-crowd=", v)) {
       opt.lobbyCrowd = std::clamp(std::atoi(v.c_str()), 0, static_cast<int>(online::Party::kMostPlayers) - 1);
+      if (const size_t comma = v.find(','); comma != std::string::npos) opt.lobbyCrowdAs = v.substr(comma + 1);
     } else if (StartsWith(arg, "--online-join=", v)) {
       opt.onlineJoin = v;
     } else if (StartsWith(arg, "--online-record-sound=", v)) {
@@ -1337,7 +1339,7 @@ int Run(Options opt) {
     launcher::PartyView partyView = partyLink.View();
     for (int i = 0; i < opt.lobbyCrowd && partyView.state == launcher::PartyView::State::Open; ++i) {
       const auto& riders = onlineRiders.begin()->second;
-      partyView.players.push_back({.name = std::format("Pretend {}", i + 2), .characterId = riders[static_cast<size_t>(i + 1) % riders.size()], .ready = i % 3 != 2, .canPlay = i % 5 != 4});
+      partyView.players.push_back({.name = std::format("Pretend {}", i + 2), .characterId = opt.lobbyCrowdAs.empty() ? riders[static_cast<size_t>(i + 1) % riders.size()] : opt.lobbyCrowdAs, .ready = i % 3 != 2, .canPlay = i % 5 != 4});
     }
     app.SetParty(partyView);
 
