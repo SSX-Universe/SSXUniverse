@@ -5,6 +5,7 @@ add_executable(ssx_tests
   test_canvas.cpp
   test_gfx_player.cpp
   test_launcher.cpp
+  test_memory_cards.cpp
   test_net.cpp
   test_online.cpp
   test_party.cpp

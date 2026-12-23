@@ -81,8 +81,13 @@ public:
   // Loads an uncompressed TGA (see ssx/core/image.h) once and caches it by path. Returns null
   // if the file is missing or unreadable (also cached, so a missing file costs nothing per frame).
   const CanvasImage* LoadImageFile(const std::string& path);
+  // The same for a picture made in memory, cached by `key` (which must change when the picture does).
+  const CanvasImage* ImageFromPixels(const std::string& key, const Image& image);
   // Draws image stretched to dst, multiplied by 	int.
   void DrawImage(const CanvasImage& image, const Rect& dst, Color tint = Color(1, 1, 1, 1));
+  // One triangle of an image: corners in pixels, `uvs` 0 to 1 in the image, each corner's colour multiplying it. For
+  // small models turned on the CPU (a saved game's icon); drawn in order, with no depth.
+  void DrawImageTriangle(const CanvasImage& image, const Vec2 (&corners)[3], const Vec2 (&uvs)[3], const Color (&colours)[3]);
   // Only `part` of it (0 to 1 both ways), as it is in the picture itself: sheets of small pictures don't mix when shrunk.
   // `angle` turns it about the middle of dst, in radians from +x towards +y.
   void DrawImagePart(const CanvasImage& image, const Rect& part, const Rect& dst, Color tint = Color(1, 1, 1, 1), float angle = 0.0f);

@@ -47,6 +47,7 @@ LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settin
       join_(theme),
       lobby_(theme, LobbyKind::SingleEvent),
       outfit_(theme),
+      memoryCards_(theme),
       settings_(settings),
       saved_(settings),
       settingsPath_(std::move(settingsPath)),
@@ -150,6 +151,7 @@ void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
   join_.SetTheme(theme_);
   lobby_.SetTheme(theme_);
   outfit_.SetTheme(theme_);
+  memoryCards_.SetTheme(theme_);
 }
 
 namespace {
@@ -543,6 +545,11 @@ void LauncherApp::OpenOnlinePlay() {
   focusOnEnter_ = true;
 }
 
+void LauncherApp::OpenMemoryCards() {
+  memoryCards_.Open(saveSource_ ? saveSource_() : std::vector<SaveShelf>{});
+  screen_ = Screen::MemoryCards;
+}
+
 void LauncherApp::OpenOutfits(OutfitSource& outfits) {
   if (screen_ != Screen::Lobby) return;
   outfits_ = &outfits;
@@ -645,11 +652,24 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   }
 
   // Also for one opened before the installs were known, and one whose game was uninstalled in the settings.
-  if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings) {
+  if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards) {
     const auto& entries = main_.Entries();
     if (std::none_of(entries.begin(), entries.end(), [](const GameEntry& e) { return e.kind == EntryKind::Game && e.state == InstallState::Installed; })) LeaveOnlineWithoutGames();
   }
 
+  if (screen_ == Screen::MemoryCards) {
+    switch (memoryCards_.Update(ui, canvas)) {
+      case MemoryCardScreen::Result::Changed:
+        if (saveSource_) memoryCards_.SetShelves(saveSource_());
+        break;
+      case MemoryCardScreen::Result::Leave:
+        screen_ = Screen::Main;
+        ui.SetFocus(ui::HashId("memory_cards"));
+        break;
+      case MemoryCardScreen::Result::None: break;
+    }
+    return result;
+  }
   if (screen_ == Screen::Settings) {
     if (focusOnEnter_) {
       ui.SetFocus(settingsScreen_.TabId(settingsScreen_.Page()));
@@ -731,6 +751,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       switch (r.action) {
         case LauncherAction::OpenSettings: OpenSettings(settingsScreen_.Page()); break;
         case LauncherAction::OpenDiscord: result.action = AppAction::OpenDiscord; break;
+        case LauncherAction::OpenMemoryCards: OpenMemoryCards(); break;
         case LauncherAction::Quit: result.action = AppAction::Quit; break;
         case LauncherAction::Play:
           if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Online) OpenOnline();

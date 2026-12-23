@@ -163,11 +163,33 @@ bool LauncherScreen::DiscordButton(Frame& f, ui::WidgetId id, const Rect& rect) 
   return ia.clicked;
 }
 
+// A memory card: a plate with a cut corner and its contacts along the bottom.
+bool LauncherScreen::MemoryCardButton(Frame& f, ui::WidgetId id, const Rect& rect) {
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  float hot = 0.0f;
+  const ui::Interaction ia = detail::IconButtonPlate(f, theme_, id, rect, &hot);
+  const Vec2 ctr = rect.Center();
+  const Color col = detail::IconColor(theme_, hot);
+  const auto line = [&](float x0, float y0, float x1, float y1) { c.DrawLine(ctr + Vec2(x0, y0) * s, ctr + Vec2(x1, y1) * s, 3.5f * s, col); };
+  line(-12, -16, 7, -16);
+  line(7, -16, 12, -11);
+  line(12, -11, 12, 16);
+  line(12, 16, -12, 16);
+  line(-12, 16, -12, -16);
+  for (int k = 0; k < 4; ++k) c.FillRect(Rect(ctr.x + (-8.5f + k * 5.0f) * s, ctr.y + 7 * s, 3 * s, 5 * s), col);
+  return ia.clicked;
+}
+
 LauncherAction LauncherScreen::DrawTopRightButtons(Frame& f) {
   const float closeX = f.W - kIconMargin - kIconSize;
   const float settingsX = closeX - kIconGap - kIconSize;
   const float discordX = settingsX - kIconGap - kIconSize;
   LauncherAction action = LauncherAction::None;
+  const float cardsX = discordX - kIconGap - kIconSize;
+  if (MemoryCardButton(f, ui::HashId("memory_cards"), f.R(cardsX, kIconMargin, kIconSize, kIconSize))) {
+    action = LauncherAction::OpenMemoryCards;
+  }
   if (DiscordButton(f, ui::HashId("discord"), f.R(discordX, kIconMargin, kIconSize, kIconSize))) {
     action = LauncherAction::OpenDiscord;
   }

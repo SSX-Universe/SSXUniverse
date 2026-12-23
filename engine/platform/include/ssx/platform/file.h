@@ -53,6 +53,16 @@ private:
 
 bool PathExists(const std::string& path);
 bool CreateDirectories(const std::string& path);
+// What is in a folder: one level, in no particular order. Empty if it isn't a folder.
+struct DirectoryEntry {
+  std::string name;  // UTF-8, without the folder
+  bool isDirectory = false;
+  u64 size = 0;           // files only
+  i64 modifiedUnix = 0;   // seconds since 1970 (UTC)
+};
+std::vector<DirectoryEntry> ListDirectory(const std::string& path);
+// Copies a file or a whole folder tree to `to`, replacing what is there. True if all of it was copied.
+bool CopyPath(const std::string& from, const std::string& to);
 // Removes a file or a whole folder tree. True if it is gone afterwards.
 bool RemovePath(const std::string& path);
 // Removes a folder only if it is empty. True if it was removed.

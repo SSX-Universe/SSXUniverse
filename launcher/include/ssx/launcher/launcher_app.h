@@ -5,10 +5,12 @@
 #include "ssx/launcher/install_controller.h"
 #include "ssx/launcher/launcher_screen.h"
 #include "ssx/launcher/online_screen.h"
+#include "ssx/launcher/memory_card_screen.h"
 #include "ssx/launcher/outfit_screen.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/launcher/settings_screen.h"
 
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -105,6 +107,11 @@ public:
   void OpenSingleEvent();
   // The outfit screen, over the lobby. `outfits` has to be there for as long as InOutfits says so.
   void OpenOutfits(OutfitSource& outfits);
+  // The memory cards (the button beside Settings on the main screen). The app reads the games' saves through `source`,
+  // again after each copy or delete.
+  void SetSaveSource(std::function<std::vector<SaveShelf>()> source) { saveSource_ = std::move(source); }
+  void OpenMemoryCards();
+  bool InMemoryCards() const { return screen_ == Screen::MemoryCards; }
   void CloseOutfits();  // back in the lobby
   bool InOutfits() const { return outfits_ != nullptr; }
   // An event is being set up, also while the outfits or the settings are over its lobby.
@@ -209,6 +216,8 @@ private:
   JoinScreen join_;
   EventLobbyScreen lobby_;
   OutfitScreen outfit_;
+  MemoryCardScreen memoryCards_;
+  std::function<std::vector<SaveShelf>()> saveSource_;
   OutfitSource* outfits_ = nullptr;
   PartyView party_;
   bool leaveParty_ = false;  // reported as AppAction::LeaveParty at the end of Update
@@ -221,7 +230,7 @@ private:
   Dialog dialog_;
   bool focusDialog_ = false;
   bool browseRequested_ = false;  // reported as AppAction::BrowseForImage at the end of Update
-  enum class Screen { Main, Settings, Online, Join, Lobby, Outfit };
+  enum class Screen { Main, Settings, Online, Join, Lobby, Outfit, MemoryCards };
   Screen screen_ = Screen::Main;
   Screen settingsFrom_ = Screen::Main;               // where the settings were opened, and what had the focus there
   ui::WidgetId settingsFocus_ = ui::kNoWidget;

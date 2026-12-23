@@ -10,7 +10,7 @@
 
 namespace ssx::launcher {
 
-enum class LauncherAction { None, Quit, OpenSettings, OpenDiscord, Play, Install };
+enum class LauncherAction { None, Quit, OpenSettings, OpenDiscord, OpenMemoryCards, Play, Install };
 
 // The project's Discord server.
 inline constexpr const char* kDiscordLink = "https://discord.gg/vxpH7uenwR";
@@ -50,6 +50,7 @@ private:
   void DrawLogo(Frame& f);
   LauncherAction DrawPlayButton(Frame& f);
   bool DiscordButton(Frame& f, ui::WidgetId id, const Rect& rect);
+  bool MemoryCardButton(Frame& f, ui::WidgetId id, const Rect& rect);
   bool IconButton(Frame& f, ui::WidgetId id, const Rect& rect, bool gear);
 
   std::vector<GameEntry> entries_;

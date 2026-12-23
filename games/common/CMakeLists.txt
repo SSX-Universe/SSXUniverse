@@ -7,7 +7,8 @@ add_library(ssx_game_common STATIC
   src/ea_shape.cpp
   src/ea_microtalk.cpp
   src/ea_sound.cpp
+  src/ps2_save.cpp
 )
 target_include_directories(ssx_game_common PUBLIC include)
-target_link_libraries(ssx_game_common PUBLIC ssx_core)
+target_link_libraries(ssx_game_common PUBLIC ssx_core PRIVATE ssx_platform)
 ssx_target_defaults(ssx_game_common)

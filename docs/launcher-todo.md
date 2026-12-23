@@ -18,7 +18,6 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 | Item | Status | Notes |
 | --- | --- | --- |
 | Install SSX, SSX Tricky and SSX On Tour (PS2) | in progress | Asked for by the owner. NTSC-U of each installs from an ISO or a disc (`games/ssx`, `games/tricky`, `games/ontour`, serials read from the owner's discs), with logos and a first launcher style cut from the disc; the styles' colours are by eye. Still to do: other NTSC versions (Greatest Hits, Japan), On Tour's logo placed from the screen's own layout (`pressstart.geo`) instead of by eye, menu sounds, music and fonts in their styles. The games stay hidden until U is pressed, as nothing plays them yet. |
-| Memory card manager | open | Asked for by the owner: a screen in the launcher's own style that works like the PS2's memory card screen (the console's browser). It shows each game's saves as on a card, with copy, delete and details, gamepad first. It is the launcher's own screen, drawn through the RHI, and it reads the saves in the saves folder (`--saves` keeps a test run's apart). |
 | Memory cards: saves between the PC port and a real PS2 | open | Asked for by the owner. Export a port's save to what a PS2 can read (a memory card image or a save file that PS2 tools copy onto a card) and import one made on a PS2 into the port's card folder. Which file kinds (such as .psu, .max or a whole .ps2 card image) is still to be decided. The save's own data stays as the game wrote it; only how it is packed changes. |
 | F12 for a screenshot | open | Saves what is on the screen as a picture, in a folder that is easy to find, and says so. |
 | Custom control bindings | open | SSX 3's keys can be changed (Settings > Controls has a tab for each game with controls to set). Left: a controller's buttons, and SSX Online's keys. |
@@ -29,7 +28,7 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 
 | Item | Notes |
 | --- | --- |
-| SSX 3 style's snowflakes | They now go as in the game's own menus (its `snowanim` layout): from past the left edge to past the right, each in 1.5 to 5.25 seconds, straight or on a curve, spinning and turning edge-on, across the whole picture on a wide screen too. A style asks for this with two more numbers on its `snow` line. Seen in screenshots; the motion itself only in the owner's hands. |
+| Memory card manager | The card button left of Discord on the main screen (`--memory-cards` opens it). Each installed game's two cards, like the PS2's browser: the saves' own 3D icons turning in a grid, the chosen one's title, size and date, and the room left of 8,000 KB. A save opens over the colours its icon.sys gives, with Copy to the other card (asks before replacing) and Delete (asks first, Cancel focused). Seen in screenshots in both styles with copies of the owner's SSX 3 saves; copying and deleting tested on made-up saves. The icons don't move as the PS2's did (only the first of their shapes is used), and nothing yet stops a copy while a game runs. |
 | F11 for full screen | In the launcher, in a game and in SSX Online: windowed to borderless full screen and back, saved as Display > Window mode. Not yet pressed on a real window by the agent (runs are hidden). |
 | Controller popup | A notice at the top of the picture, in the launcher's style, when a controller is connected or disconnected, with its name; up to four at once, each for 3 seconds. In the launcher, over a game and in SSX Online. Controllers there at start-up get none. Seen in screenshots in both styles (`--keys=pad-added`); not with a real controller plugged in. |
 
@@ -37,4 +36,5 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 
 | Item | Notes |
 | --- | --- |
+| SSX 3 style's snowflakes | They now go as in the game's own menus (its `snowanim` layout): from past the left edge to past the right, each in 1.5 to 5.25 seconds, straight or on a curve, spinning and turning edge-on, across the whole picture on a wide screen too. A style asks for this with two more numbers on its `snow` line. Checked by the owner. |
 | Mute launcher background music | Settings > Audio. Stops the music behind the launcher's own screens; its menu sounds and the games' music stay. Checked by the owner. |

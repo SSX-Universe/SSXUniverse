@@ -4,6 +4,7 @@
 #include "ssx/platform/filesystem.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -192,6 +193,33 @@ bool CreateDirectories(const std::string& path) {
   std::error_code ec;
   std::filesystem::create_directories(ToPath(path), ec);
   return std::filesystem::is_directory(ToPath(path), ec);
+}
+
+std::vector<DirectoryEntry> ListDirectory(const std::string& path) {
+  std::vector<DirectoryEntry> out;
+  std::error_code ec;
+  for (std::filesystem::directory_iterator it(ToPath(path), ec), end; !ec && it != end; it.increment(ec)) {
+    DirectoryEntry e;
+    const std::u8string name = it->path().filename().u8string();
+    e.name.assign(name.begin(), name.end());
+    std::error_code ec2;
+    e.isDirectory = it->is_directory(ec2);
+    if (!e.isDirectory) e.size = it->file_size(ec2);
+    const auto written = it->last_write_time(ec2);
+    if (!ec2) {
+      const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(written);
+      e.modifiedUnix = std::chrono::duration_cast<std::chrono::seconds>(sys.time_since_epoch()).count();
+    }
+    out.push_back(std::move(e));
+  }
+  return out;
+}
+
+bool CopyPath(const std::string& from, const std::string& to) {
+  std::error_code ec;
+  std::filesystem::copy(ToPath(from), ToPath(to),
+                        std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing, ec);
+  return !ec;
 }
 
 bool RemovePath(const std::string& path) {

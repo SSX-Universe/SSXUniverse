@@ -105,7 +105,8 @@ SSX_TEST(PlayOnSsxOnlineOpensItsMenu) {
   AppHarness h;
   h.app->Main().Select(static_cast<int>(h.app->Main().Entries().size()) - 1);
   h.Frame();
-  h.Press(false, false, false, true, false);  // list -> Discord
+  h.Press(false, false, false, true, false);  // list -> memory cards
+  h.Press(false, false, false, true, false);  // -> Discord
   h.Press(false, false, false, true, false);  // -> settings gear
   h.Press(false, true, false, false, false);  // -> Play
   const AppResult r = h.Press(false, false, false, false, true);
@@ -369,7 +370,8 @@ SSX_TEST(UsernameStopsAtSixteenCharacters) {
 SSX_TEST(GearOpensSettingsAndBackReturns) {
   AppHarness h;
   h.Frame();
-  h.Press(false, false, false, true, false);  // list -> Discord
+  h.Press(false, false, false, true, false);  // list -> memory cards
+  h.Press(false, false, false, true, false);  // -> Discord
   h.Press(false, false, false, true, false);  // -> settings gear
   h.Press(false, false, false, false, true);  // accept
   CHECK(h.app->InSettings());
@@ -1508,4 +1510,25 @@ SSX_TEST(ControllerNoticeShowsForAFewSeconds) {
   CHECK(h.app->DrawNotices(*h.canvas, Vec2(1920.0f, 1080.0f), 11.0));
   CHECK(!h.app->HasNotices(20.0));
   CHECK(!h.app->DrawNotices(*h.canvas, Vec2(1920.0f, 1080.0f), 20.0));
+}
+
+SSX_TEST(MemoryCardsOpenFromTheMainScreenAndBackLeaves) {
+  AppHarness h;
+  h.app->SetSaveSource([] {
+    SaveShelf shelf{"Test Game", {{"Card 1", "", 0, {}}, {"Card 2", "", 0, {}}}};
+    shelf.cards[0].saves.push_back({"", "SAVE", "A save", 1024, 0, {}, nullptr});
+    return std::vector<SaveShelf>{shelf};
+  });
+  h.app->OpenMemoryCards();
+  CHECK(h.app->InMemoryCards());
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), MemoryCardScreen::SaveId(0));
+  h.Press(false, false, false, false, true);  // the save: what can be done with it
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), MemoryCardScreen::ActionId(0));
+  h.Press(false, false, false, false, false, true);  // Back: to the save
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), MemoryCardScreen::SaveId(0));
+  h.Press(false, false, false, false, false, true);  // Back again: the main screen
+  CHECK(!h.app->InMemoryCards());
 }

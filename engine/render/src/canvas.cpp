@@ -291,6 +291,16 @@ const CanvasImage* Canvas::LoadImageFile(const std::string& path) {
   return raw;
 }
 
+const CanvasImage* Canvas::ImageFromPixels(const std::string& key, const Image& image) {
+  if (auto it = images_.find(key); it != images_.end()) return it->second.get();
+  std::unique_ptr<CanvasImage> result;
+  if (!image.Empty() && image.rgba.size() == static_cast<size_t>(image.width) * image.height * 4)
+    result = std::make_unique<CanvasImage>(MakeCanvasImage(device_, image));
+  const CanvasImage* raw = result.get();
+  images_.emplace(key, std::move(result));
+  return raw;
+}
+
 void Canvas::DrawImage(const CanvasImage& image, const Rect& dst, Color tint) {
   if (image.levels.empty() || dst.Empty() || tint.a <= 0.0f) return;
   // The smallest level still at least as tall as the destination, so bilinear filtering
@@ -305,6 +315,22 @@ void Canvas::DrawImage(const CanvasImage& image, const Rect& dst, Color tint) {
 void Canvas::DrawImagePart(const CanvasImage& image, const Rect& part, const Rect& dst, Color tint, float angle) {
   if (image.levels.empty() || dst.Empty() || tint.a <= 0.0f) return;
   AddImageQuad(image.levels.front().texture, part, dst, tint, angle);
+}
+
+void Canvas::DrawImageTriangle(const CanvasImage& image, const Vec2 (&corners)[3], const Vec2 (&uvs)[3],
+                               const Color (&colours)[3]) {
+  if (image.levels.empty()) return;
+  const u32 base = static_cast<u32>(vertices_.size());
+  for (int k = 0; k < 3; ++k) {
+    CanvasVertex v{};
+    v.x = corners[k].x, v.y = corners[k].y;
+    v.u = uvs[k].x, v.v = uvs[k].y;
+    v.kind = 2.0f;
+    v.color = colours[k].Pack();
+    vertices_.push_back(v);
+    indices_.push_back(base + static_cast<u32>(k));
+  }
+  NoteIndices(3, image.levels.front().texture);
 }
 
 void Canvas::AddImageQuad(rhi::TextureHandle texture, const Rect& part, const Rect& dst, Color tint, float angle) {

@@ -3,6 +3,7 @@
 #include "launcher_sound.h"
 #include "online_view.h"
 #include "outfit_room.h"
+#include "memory_cards.h"
 #include "pad_tracker.h"
 #include "party_link.h"
 #include "ssx/net/transport.h"
@@ -108,6 +109,7 @@ struct Options {
   std::string play;            // start this game at once (its id, e.g. ssx3)
   bool log = false;            // keep what is logged in a file
   std::string logPath;         // which; empty = a new one in <user data>/Logs
+  bool memoryCards = false;     // start on the memory cards (testing)
   std::string savesPath;       // empty = <user data>/Saves; each game writes in <saves>/<game id>/
   std::vector<std::pair<int, u32>> gameKeys;  // scripted game presses: (game frame, SSX_PAD_* button) (testing)
   std::vector<ScriptedKey> gameKeyboard;  // the same for keys of the keyboard; the real one and controllers are then ignored
@@ -157,6 +159,7 @@ void PrintUsage() {
       "  --screenshot=PATH       render a few frames, save a PNG and exit\n"
       "  --frames=N              frame to capture with --screenshot (default 40)\n"
       "  --select=N              preselect launcher entry N (for testing)\n"
+      "  --memory-cards          start on the memory cards\n"
       "  --keys=a,b,c            scripted nav: up,down,left,right,accept,back, or join (Start on a second controller)\n"
       "                          pad-added shows the controller notice\n"
       "  --play=GAME             start an installed game at once (its id, e.g. ssx3)\n"
@@ -301,6 +304,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.label = true;
     } else if (arg == "--fps") {
       opt.showFps = true;
+    } else if (arg == "--memory-cards") {
+      opt.memoryCards = true;
     } else if (StartsWith(arg, "--game-option=", v)) {
       const size_t eq = v.find('=');
       if (eq == std::string::npos || eq == 0) {
@@ -703,6 +708,10 @@ int Run(Options opt) {
       }
     }
     app.SetEventLists({std::move(ssx3)});
+    app.SetSaveSource([&app, savesRoot = opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath] {
+      return app::GatherMemoryCards(savesRoot, app.Main().Entries());
+    });
+    if (opt.memoryCards) app.OpenMemoryCards();
     showRecords();
 
     launcher::GameOptionList ssx3Options{"ssx3", {}};
