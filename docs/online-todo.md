@@ -32,7 +32,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Item | Status | Notes |
 | --- | --- | --- |
 | Controls while watching others | open | Asked for by the owner: watching the others after the finish works, but its controls are to be improved. How is to be agreed; now only Left and Right go to another rider. |
-| Remove the free camera on C | open | Asked for by the owner: C in a race switches to a free camera (`flying_` in `app/src/online_view.cpp`), left from before there were riders. The key is to go. `--online-camera` for test pictures, and the camera of a course that opens without a rider, use the same code. |
 | Visual curtains | open | Asked for by the owner: the sheets a course has that say what behind them can't be seen, so that it isn't drawn (SSX 3's `main/occlude.cpp`). They need to work in SSX Online as in the game. |
 
 ### Playing together
@@ -70,6 +69,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| No free camera on C | The key does nothing in a race any more. `--online-camera` still looks from a given place for test pictures. |
 | The board's trail | Pieces of the groove were missing: the hole the game cuts in the snow's depth for it was never made. Two faults in the port's drawing, which SSX Online shares: the mark that says where to cut was never written, and neither was the hole's depth. In dips the snow that is drawn lies a little over the ground that is ridden and still hid the trail there, so the mark now sees 15 cm through it. Riders whom another machine moves left no trail, as nothing told it what ground they are on; now they do. Seen on Vulkan and Direct3D 12, alone and in a party. Not held against pictures of the PS2: whether its colour is strong enough is for the owner to say. |
 | A popup when no games are installed | Opening SSX Online without an installed game says so and how to install one, on the main screen, and OK goes to the Install button. While one is still being installed it says that instead. |
 | Racing again | Racing the same course again, alone or in a party, crashed or went on without the game's own course: the last race still had it open when the next one asked for it. The last race now goes first. Seen on R&B alone and in a party of two, and on Peak 1. |
@@ -91,7 +91,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | Riders' joltiness | Legs no longer jump on landings, nor boards at take-offs. |
 | Racing against the clock | Start puts you at the gate: a countdown, the clock, how far down the course you are, your speed, and your time (always to the thousandth) and best time at the finish, from where A (Enter) races again. Leaning forward at the gate gets you off sooner. Resets put you back on the course where SSX 3 would. All 17 courses were ridden from gate to finish by a simple steering script. Best times are kept until you leave the event. |
 | Challenge gates are gone from races | The red banners and gates of Conquer the Mountain's challenges stood on the courses; the game puts them away in races. |
-| Riding on the snow | Start now puts you on a board. Left stick steers, forward crouches, back brakes, hold A and let go to jump, X boosts, Back resets; on the keyboard W A S D, Space, E and R, and C flies around instead. Moves as SSX 3 does: held against rides recorded in the game on Snow Jam, Gravitude and Perpendiculous, 99% of steps on the snow are within 0.3 cm/s. Not tried with a real controller. |
+| Riding on the snow | Start now puts you on a board. Left stick steers, forward crouches, back brakes, hold A and let go to jump, X boosts, Back resets; on the keyboard W A S D, Space, E and R. Moves as SSX 3 does: held against rides recorded in the game on Snow Jam, Gravitude and Perpendiculous, 99% of steps on the snow are within 0.3 cm/s. Not tried with a real controller. |
 | Reflections on ice and shiny objects | Seen on the Intimidator's tubes and on Gravitude's and Much-2-Much's ice. Not compared side by side with the game. |
 | Flames, smoke and sparks to wear | SSX 3's Special FX pieces can be chosen and burn, smoke and spark in races: the game's emitters on the riders' bones (`visualfx/attachedemitterfx`, `boltonfx`), started by what the outfit wears. Seen with Moby's flaming hands, flaming head and smoking board on Snow Jam. The owner found them not working: the outfit screen showed none. Now it does, by the same code as in the game's menus, and shows the board when that is what burns. Seen there with all five, and in a race started from the lobby. |
 | Snow on the camera | The game's drops and ice crystals on the lens (`visualfx/splashfx`), in SSX 3's HUD: heavy snowfall and hard landings near the camera put them there, and being put back wipes them. Seen on Ruthless Ridge (ERA5); not compared side by side with the game. |

@@ -113,7 +113,6 @@ void OnlineView::OnEvent(const platform::Event& e) {
     case EventType::KeyUp:
       if (e.key < platform::Key::Count) keys_[static_cast<size_t>(e.key)] = e.type == EventType::KeyDown;
       if (e.type == EventType::KeyDown && e.key == platform::Key::Escape) menu();
-      if (e.type == EventType::KeyDown && e.key == platform::Key::C) flying_ = !flying_;
       if (e.type == EventType::KeyDown && e.key == platform::Key::Enter) again_ = true;
       if (e.type == EventType::KeyDown) {
         using platform::Key;
