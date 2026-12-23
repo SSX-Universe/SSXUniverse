@@ -364,9 +364,39 @@ void CourseWorld::LoadLight(const WorldStream* stream) {
 // cCamera::updateStreamFocus, for the one view there is.
 void CourseWorld::Focus(const game::t4Vector& at, float far) {
   if (!sections_) return;
-  const float radius = far * 1.5f;
+  focusAt_ = at, focusFar_ = far;
+  const float safe = std::clamp(far * (2.0f / 3.0f), 15000.0f, 30000.0f);
   world_->enableStreamFocus(game::kStreamFocus_0, true);
-  world_->setStreamFocus(game::kStreamFocus_0, at, radius);
+  world_->setStreamFocus(game::kStreamFocus_0, at, far * 1.5f);
+  game::t4Vector position;
+  float radius = 0.0f;
+  focusReady_ = world_->getStreamFocus(game::kStreamFocus_0, position, radius) && (safe <= radius || far <= radius);
+}
+
+// cGame::updateStreamLoading while the view or the section manager waits for data: the game stands still, frame after
+// frame, until both have it. A race here goes by a clock that others may share, so it is all waited for within the step.
+void CourseWorld::Wait() {
+  if (focusReady_ && sections_->m_bStreamReady) return;
+  const bool section = !sections_->m_bStreamReady;
+  game::cWorldCache& cache = *world_->m_pWorldCache;
+  cache.m_StreamMan.limitBandWidth(false);
+  bool flush = true;
+  int steps = 0;
+  // As in Open: never longer than it takes to read the whole world, so a damaged file can't keep the race waiting.
+  constexpr int kMostSteps = 100000;
+  while ((!focusReady_ || !sections_->m_bStreamReady) && steps++ < kMostSteps) {
+    Stream();
+    Focus(focusAt_, focusFar_);
+    if (!sections_->m_bStreamReady) sections_->update();
+    if (flush && !focusReady_) {
+      Focus(focusAt_, focusFar_);
+      cache.flushInActivePages();
+      flush = false;
+    }
+  }
+  cache.m_StreamMan.limitBandWidth(true);
+  if (steps > kMostSteps) log::Warn("SSX 3: the course around the rider doesn't load; the race goes on without it");
+  else log::Debug("SSX 3: waited {} steps for {} at ({:.0f}, {:.0f}, {:.0f})", steps, section ? "a section" : "the course around the view", focusAt_.x, focusAt_.y, focusAt_.z);
 }
 
 void CourseWorld::StreamIn(const game::t4Vector& at) {
@@ -396,6 +426,7 @@ void CourseWorld::Update() {
     std::erase_if(been_, [&](const Been& b) { return b.location == sections_->mBELocationID; });
     been_.push_back({sections_->mBELocationID, sections_->mMode});
   }
+  Wait();
   // The world lets go of what it no longer needs once some frames have been drawn since (cWorldCache::updatePages). A
   // frame here is in the player's hands as soon as it is made, so a step with none drawn (nobody looking, or a check
   // run) counts as one too.

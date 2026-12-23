@@ -13,6 +13,7 @@
 #include "common.h"
 #include "outside.h"
 
+#include <cmath>
 #include <memory>
 #include <string>
 
@@ -59,6 +60,8 @@ public:
   // (cGFNextHeatState::update: the start, 45000 cm about it, is waited for until at least 20000 cm of it is in); also
   // for a check of a recorded ride, wherever it is.
   void StreamIn(const game::t4Vector& at);
+  // How far `at` is from where it is looked at, seen from above (cm).
+  float FromView(const game::t4Vector& at) const { return std::hypot(at.x - focusAt_.x, at.y - focusAt_.y); }
   void Update();
   // While somebody else is watched: the world goes over to whichever of the locations this race has been on they are on
   // (`at`, cm), as the course's scripts would have it for this player there (cSectionMan::activate). Somebody between two
@@ -78,6 +81,7 @@ public:
 private:
   CourseWorld() = default;
   void Stream();  // a step of the world's streaming, counted as a frame (Update)
+  void Wait();    // until what the race needs of the world next is loaded
   static bool CrowdPictures(const WorldStream& stream);
   static std::unique_ptr<CourseWorld> Make(game::cGame& game, game::cAI& ai, std::string* error);
   static void LoadLight(const WorldStream* stream);
@@ -104,6 +108,10 @@ private:
   std::unique_ptr<game::cVisualEffectsMan> effects_;
   std::unique_ptr<game::cFXLoader> effectTextures_;
   game::cGameViewMan views_{};
+  // Where the view was last (Focus), and whether enough around it is loaded (cCamera::bStreamIsReady).
+  game::t4Vector focusAt_{};
+  float focusFar_ = 0.0f;
+  bool focusReady_ = true;
   int framesSeen_ = 0;  // the graphics manager's frame count at the last Update
   struct Been {
     int location;  // eBELocationID
