@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 12u
+#define SSX_HOST_API_VERSION 13u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -331,6 +331,10 @@ typedef struct SsxHostApi {
     /* How loud the player wants a kind of sound (SsxSoundKind), 0..1, for games that mix theirs apart. The master volume
      * isn't in it: the host applies that to all the game's sound. It can change at any time. */
     float (*sound_volume)(void* host, int kind);
+
+    /* Runs the motors of a player's controller, the strong slow one (low) and the weak fast one (high), each 0..1, until
+     * the next call. The host stops them while the game is paused and when it ends. */
+    void (*rumble)(void* host, int player, float low, float high);
 } SsxHostApi;
 
 /* --- The module's table ------------------------------------------------------------------------------------ */

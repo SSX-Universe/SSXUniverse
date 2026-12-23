@@ -42,6 +42,7 @@ struct GameSession::Impl {
   std::mutex padLock;
   SsxPadState pads[4]{};
   bool padConnected[4]{};
+  GameSession::Motors motors[4]{};  // padLock
 
   std::mutex audioLock;  // the game thread opens the output, the main thread sets its volume
   std::unique_ptr<platform::AudioOutput> audio;
@@ -82,6 +83,13 @@ struct GameSession::Impl {
     std::lock_guard<std::mutex> guard(s.padLock);
     *out = s.pads[player];
     return s.padConnected[player] ? 1 : 0;
+  }
+
+  static void Rumble(void* host, int player, float low, float high) {
+    Impl& s = From(host);
+    if (player < 0 || player >= 4) return;
+    std::lock_guard<std::mutex> guard(s.padLock);
+    s.motors[player] = {low, high};
   }
 
   static void StartAudio(void* host, SsxAudioPull pull, void* user, int rate, int channels) {
@@ -176,6 +184,7 @@ bool GameSession::Start(const GameLaunch& launch) {
   api.frame_rate = &Impl::FrameRate;
   api.frame_rate_unlimited = &Impl::FrameRateUnlimited;
   api.open_menu = &Impl::OpenMenu;
+  api.rumble = &Impl::Rumble;
   api.sound_volume = &Impl::SoundVolume;
 
   log::Info("Starting {} ({})", s.module->game_id ? s.module->game_id : "game", launch.modulePath);
@@ -222,6 +231,12 @@ void GameSession::SetPad(int player, const SsxPadState& state, bool connected) {
   std::lock_guard<std::mutex> guard(s.padLock);
   s.pads[player] = state;
   s.padConnected[player] = connected;
+}
+
+GameSession::Motors GameSession::Rumble(int player) const {
+  if (player < 0 || player >= 4 || Paused() || Finished()) return {};
+  std::lock_guard<std::mutex> guard(impl_->padLock);
+  return impl_->motors[player];
 }
 
 bool GameSession::Stop(double timeoutSeconds) {

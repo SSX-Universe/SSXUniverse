@@ -260,6 +260,13 @@ public:
   void PollEvents(std::vector<Event>& out) override {
     {
       std::lock_guard lock(dialogs_->mutex);
+  void SetRumble(u32 gamepadId, float low, float high, double seconds) override {
+    const auto it = gamepads_.find(static_cast<SDL_JoystickID>(gamepadId));
+    if (it == gamepads_.end()) return;
+    const auto level = [](float v) { return static_cast<Uint16>(std::clamp(v, 0.0f, 1.0f) * 65535.0f); };
+    SDL_RumbleGamepad(it->second, level(low), level(high), static_cast<Uint32>(seconds * 1000.0));
+  }
+
       while (!dialogs_->results.empty()) {
         Event ev;
         ev.type = EventType::FileChosen;

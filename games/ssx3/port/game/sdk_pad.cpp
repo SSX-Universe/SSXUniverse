@@ -156,12 +156,12 @@ int func_003FFA58(int port, int slot, unsigned char* data)
     return 32;
 }
 
-// scePadSetActDirect: the motor speeds. PORT TODO: rumble through the platform.
+// scePadSetActDirect: data[0] switches the small motor on, data[1] is the large one's speed (the order that
+// cPS2PadDevice's alignment asks for).
 int func_00400190(int port, int slot, const unsigned char* data)
 {
-    (void)port;
     (void)slot;
-    (void)data;
+    port::rumble(port, data[1] / 255.0f, data[0] ? 1.0f : 0.0f);
     return 1;
 }
 

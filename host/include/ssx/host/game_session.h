@@ -43,6 +43,13 @@ public:
   // Controller state for player 0, 1, ... (connected false: no controller there).
   void SetPad(int player, const SsxPadState& state, bool connected);
 
+  // How the game wants a player's controller to shake now: the strong motor and the weak one, 0..1. Nothing while paused.
+  struct Motors {
+    float low = 0.0f, high = 0.0f;
+    bool operator==(const Motors&) const = default;
+  };
+  Motors Rumble(int player) const;
+
   // Ends the game and unloads its module, waiting for it. False when the game would not end in time: it still runs,
   // and the only way out is to end the process.
   bool Stop(double timeoutSeconds);

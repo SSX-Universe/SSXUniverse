@@ -974,6 +974,8 @@ int Run(Options opt) {
       for (int p = 0; p < 4; ++p) {
         SsxPadState state;
         heldAtResume[p] = pads.State(p, state) ? state.buttons : 0;
+  host::GameSession::Motors motors[4]{};  // what the controllers were last told, and when
+  double motorsSaid[4]{};
       }
     }
   };
@@ -1043,6 +1045,10 @@ int Run(Options opt) {
       // A game has the window: its picture, its controls. Closing the window ends the process with it.
       const int scriptFrame = gameFrames + menuFrames;  // scripted runs: game frames, and frames with the menu open
       bool toggleMenu = menuAsked(scriptFrame);
+    for (int p = 0; p < 4; ++p) {
+      if (const u32 gamepad = pads.GamepadOf(p); gamepad && !(motors[p] == host::GameSession::Motors{})) window->SetRumble(gamepad, 0.0f, 0.0f, 0.0);
+      motors[p] = {};
+    }
       // Every frame, so presses from an earlier visit to the menu never reach the next one.
       input.SetClaimedSources({});
       input.BeginFrame();
@@ -1131,6 +1137,14 @@ int Run(Options opt) {
       device->GetBackbufferSize(bw, bh);
       // The game's picture takes the launcher's shape (Display > Aspect ratio, or the whole window), and the game
       // is told that shape so that it can draw for it.
+        // Said again now and then, as a controller only shakes for as long as it was told to.
+        const host::GameSession::Motors wanted = game->Rumble(p);
+        const bool shakes = wanted.low > 0.0f || wanted.high > 0.0f;
+        if (wanted == motors[p] && !(shakes && frameStart - motorsSaid[p] > 0.5)) continue;
+        if (wanted != motors[p]) log::Debug("Controller {} shakes at {:.2f}, {:.2f}", p + 1, wanted.low, wanted.high);
+        motors[p] = wanted;
+        motorsSaid[p] = frameStart;
+        if (const u32 gamepad = pads.GamepadOf(p)) window->SetRumble(gamepad, wanted.low, wanted.high, 1.0);
       const Rect picture = FitAspect(static_cast<float>(bw), static_cast<float>(bh),
                                      launcher::AspectRatioValue(app.GetSettings().display.aspectRatio));
       if (picture.h > 0.0f) game->SetDisplayAspect(picture.w / picture.h);

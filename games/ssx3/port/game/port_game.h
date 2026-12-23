@@ -53,6 +53,8 @@ struct PadState {
     uint8_t pressure[12];
 };
 bool read_pad(int port, PadState* state);
+// Runs the pad's two motors, 0..1, until the next call.
+void rumble(int port, float large, float small);
 
 // Audio output: the host pulls interleaved signed 16-bit stereo PCM at audio_rate() Hz from the game's mixer through
 // this callback, on its own audio thread. port/game registers the callback when its sound back end starts.

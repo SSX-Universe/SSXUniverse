@@ -43,6 +43,8 @@ const std::vector<Option>& Options() {
       {"controls", "Control layout", false, {{"default", "Default"}, {"pro", "Pro"}}, "default", kControls},
       {"controls_2", "Player 2 control layout", false, {{"default", "Default"}, {"pro", "Pro"}}, "default", kControls},
       // The race clock, the finish and the results with thousandths; the PS2 showed whole seconds.
+      {"vibration", "Vibration", true, {}, "", kControls},
+      {"vibration_2", "Player 2 vibration", true, {}, "", kControls},
       {"time_milliseconds", "Show times with milliseconds", false, {}, "", kQuality},
       // Any song of the default playlist anywhere; the PS2 kept each to the kinds of event it was meant for. Read as
       // each song is picked.

@@ -267,6 +267,13 @@ bool quit_requested()
     return g_quit;
 }
 
+void rumble(int port, float large, float small)
+{
+    if (g_host && g_host->rumble) {
+        g_host->rumble(g_host->host, port, large, small);
+    }
+}
+
 bool read_pad(int port, PadState* state)
 {
     SsxPadState in;

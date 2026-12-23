@@ -8,6 +8,7 @@
 #include "ai/ai.h"
 #include "ai/player.h"
 #include "be/beintoption.h"
+#include "be/beintplayer.h"
 #include "be/belibrary.h"
 #include "camera/camera.h"
 #include "camera/cameraalgorithms.h"
@@ -169,6 +170,8 @@ void port_update_race_options(cAI* ai)
         cPlayer* player = ai && i < ai->getNumPlayers() ? ai->getPlayer(i) : 0;
         if (player && player->Input && !player->isComputer()) {
             player->Input->Map = static_cast<cInputMap*>(SSXApp->InputMaps[port_controls(i, 0)]);
+            static_cast<cBENewPlayerInterface*>(cBE::getBE()->getInterface(kInt_Newplayer))
+                ->setUseDualShock(player->getAIIndex(), port::option_on(i == 0 ? "vibration" : "vibration_2", true));
         }
     }
 }

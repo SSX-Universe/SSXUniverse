@@ -18,6 +18,9 @@ public:
 
   // Player `player`'s controls; false when nobody is there.
   bool State(int player, SsxPadState& out) const;
+  // The gamepad of player `player`, or 0 when they have none.
+  u32 GamepadOf(int player) const { return player >= 0 && static_cast<size_t>(player) < pads_.size() ? pads_[static_cast<size_t>(player)].id : 0; }
+
   bool LeaveRequested() const { return leave_; }
 
 private:
