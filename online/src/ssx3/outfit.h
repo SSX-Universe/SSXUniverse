@@ -5,6 +5,7 @@
 // table), be/bedbprofile.cpp (wearing) and be/beintbolt.cpp (choosing, texture names).
 #include "ssx/core/types.h"
 
+#include <array>
 #include <span>
 #include <string>
 #include <string_view>
@@ -17,6 +18,7 @@ struct OutfitFiles {
   // Paths into archives as the game writes them: "<archive>|<file in it>".
   struct Model {
     std::string file, name;  // the name of the finest of the models in it
+    std::array<std::string, 2> simpler;  // and of those for farther away; empty for one that isn't seen from there
     bool operator==(const Model&) const = default;
   };
   std::vector<Model> models;
@@ -43,6 +45,7 @@ struct Piece {
   i32 cost = 0;
   u32 flags = 0;
   std::string name, icon, modelName, model, texture;
+  std::array<std::string, 2> simplerNames;  // the models for farther away (tCharBolt::ModelNames, whose fourth is never used)
   bool worn = false;
 
   bool IsList() const { return (flags & kList) != 0; }

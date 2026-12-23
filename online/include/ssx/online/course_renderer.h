@@ -64,6 +64,8 @@ public:
   void SetPicture(CoursePicture* picture) { coursePicture_ = picture; }
   // How far whom the camera follows is in a tunnel or the like, 0 to 1, where it doesn't snow.
   void SetInside(float inside) { inside_ = inside; }
+  // How many times as far as usual a course that isn't drawn all at once can be seen (CourseLook::drawDistance).
+  void SetRenderDistance(float times) { farSight_ = times; }
   // How it snows where the eye is now.
   const CourseSnowfall& Snowfall() const { return snowfall_; }
 
@@ -180,7 +182,7 @@ private:
   Vec3 eye_;  // of the picture being drawn
   // What it sees: which way it looks, how wide (the tangents of half its angles) and how far.
   Vec3 forward_, right_, up_;
-  float wide_ = 1.0f, high_ = 1.0f, farthest_ = 0.0f;
+  float wide_ = 1.0f, high_ = 1.0f, farthest_ = 0.0f, farSight_ = 1.0f;
   bool Unseen(const Draws& d) const;
   u32 firstSpray_ = 0, sprayCount_ = 0;  // their pictures, in textures_
   std::vector<Track> tracks_;  // of each figure

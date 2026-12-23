@@ -278,6 +278,26 @@ void OnlineView::SetVolumes(float music, float effects, float voice) {
       kSoundRate, 2, [](i16* frames, int count, void* user) { static_cast<audio::Stage*>(user)->Render(frames, count); }, &stage_);
 }
 
+void OnlineView::SetLook(const Look& look) {
+  look_ = look;
+  renderer_.SetRenderDistance(look.renderDistance);
+  if (riders_) riders_->SetRenderDistance(look.renderDistance);
+}
+
+std::vector<i32> OnlineView::AddFigures(const online::Character& character) {
+  std::vector<i32> all;
+  const auto add = [&](const online::Figure& figure) {
+    const i32 number = renderer_.AddFigure(figure);
+    if (number >= 0) all.push_back(number);
+    return number >= 0;
+  };
+  if (!add(character.figure)) return all;
+  for (const online::Figure& simpler : character.simpler) {
+    if (simpler.intoBones.size() != character.figure.intoBones.size() || !add(simpler)) break;
+  }
+  return all;
+}
+
 // What is heard of a step, from where it is seen.
 void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
   if (!sounds_) return;
@@ -320,6 +340,7 @@ void OnlineView::StartRace() {
   othersHeard_.clear();
   riders_.reset();
   riders_ = style_->NewRiders(ground_, route_, courseId_, setups, rules_);
+  riders_->SetRenderDistance(look_.renderDistance);
   limit_ = style_->TimeLimit(courseId_, rules_);
   if (party_) party_->SetTimeLimit(limit_);
   if (limit_) log::Info("SSX Online: {:.0f} seconds to ride", *limit_);
@@ -486,7 +507,9 @@ void OnlineView::Ride(float dt) {
   for (size_t i = 0; i < others_.size(); ++i) {
     if (others_[i].Computer()) others_[i].shown = between(others_[i].before, riders_->State(i + 1));
   }
-  const auto looks = [](i32 figure, const online::RiderState& r) {
+  const auto looks = [&](const std::vector<i32>& figures, const online::RiderState& r) {
+    const size_t detail = look_.fullRiderDetail ? 0 : riders_->Detail(r.board.offset, View());
+    const i32 figure = figures.empty() ? -1 : figures[std::min(detail, figures.size() - 1)];
     return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = r.sun, .inside = r.inside, .offGround = r.inAir, .pressing = r.pressing, .board = r.board};
   };
   // What riders throw up is worked out here for everybody, also for those whom another machine moves.
@@ -496,10 +519,10 @@ void OnlineView::Ride(float dt) {
     figure.sprayBack = back;
     return figure;
   };
-  std::vector<online::CourseFigure> figures{throws(looks(figure_, shown_), 0)};
+  std::vector<online::CourseFigure> figures{throws(looks(figures_, shown_), 0)};
   for (const Other& other : others_) {
     const online::RiderState* r = Seen(other);
-    figures.push_back(r ? throws(looks(r->bones.size() == other.bones ? other.figure : -1, *r), figures.size()) : online::CourseFigure{.shown = false});
+    figures.push_back(r ? throws(looks(r->bones.size() == other.bones ? other.figures : std::vector<i32>{}, *r), figures.size()) : online::CourseFigure{.shown = false});
   }
   renderer_.SetFigures(figures);
   renderer_.SetInside(shown_.inside);
@@ -507,6 +530,7 @@ void OnlineView::Ride(float dt) {
 }
 
 OnlineView::State OnlineView::Update(float dt) {
+  dt_ = dt;
   if (state_ == State::Loading && loaded_) {
     if (loader_.joinable()) loader_.join();
     if (ok_ && renderer_.SetCourse(course_)) {
@@ -515,20 +539,20 @@ OnlineView::State OnlineView::Update(float dt) {
       if (style_ && ground_.Count() > 0) {
         renderer_.SetSprayPictures(pictures_);
         pictures_.clear();
-        figure_ = hasCharacter_ ? renderer_.AddFigure(character_.figure) : -1;
-        moves_ = figure_ >= 0 ? character_.moves : nullptr;
+        figures_ = hasCharacter_ ? AddFigures(character_) : std::vector<i32>{};
+        moves_ = !figures_.empty() ? character_.moves : nullptr;
         route_ = std::move(rules_.kind == online::EventKind::Slopestyle && course_.pointsRoute.Known() ? course_.pointsRoute : course_.route);
         start_ = course_.start;
         startDirection_ = course_.startDirection;
         starts_ = std::move(course_.starts);
         if (from_) std::tie(start_, startDirection_) = *from_;
         if (!route_.Known()) log::Warn("SSX Online: {} has no way to its finish", courseId_);
-        std::map<std::pair<std::string, std::string>, i32> figures;  // one for everybody who looks the same
+        std::map<std::pair<std::string, std::string>, std::vector<i32>> figures;  // one for everybody who looks the same
         for (Other& other : others_) {
           const online::Character& character = otherCharacters_[{other.characterId, other.outfit}];
-          const auto [at, added] = figures.try_emplace({other.characterId, other.outfit}, -1);
-          if (added && !character.figure.vertices.empty()) at->second = renderer_.AddFigure(character.figure);
-          other.figure = at->second;
+          const auto [at, added] = figures.try_emplace({other.characterId, other.outfit});
+          if (added && !character.figure.vertices.empty()) at->second = AddFigures(character);
+          other.figures = at->second;
           other.bones = character.figure.intoBones.size();
           other.moves = character.moves;
           if (other.name.empty()) other.name = character.name.empty() ? "Computer" : character.name;
@@ -635,13 +659,14 @@ std::string OnlineView::WhatNow() const {
   return (pad ? "A to race again  \xC2\xB7  " : "Enter to race again  \xC2\xB7  ") + menu;
 }
 
-// Who is who, over the others' heads: smaller the further away, and nothing for those who are far off.
+// Who is who, over the others' heads: smaller the further away, and nothing for those who are far off, or behind something
+// if the player wants it so.
 void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) {
   if (!party_) return;
   const online::CameraView& view = View();
   const online::Vec3 right = view.Right(), forward = view.Forward(), up = online::Cross(right, forward);
   const float away = size.y * 0.5f / std::tan(view.fieldOfView * 0.5f);  // pixels for a metre a metre off
-  for (const Other& other : others_) {
+  for (Other& other : others_) {
     constexpr float kOverHead = 0.45f, kTall = 1.8f, kFar = 150.0f;  // m
     const online::RiderState* r = party_->RiderOf(other.id, &ground_);
     if (!r) continue;
@@ -658,12 +683,29 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
     const online::Vec3 to = top + online::Vec3{0, 0, kOverHead} - view.position;
     const float depth = online::Dot(to, forward);
     if (depth < 1.0f || depth > kFar) continue;
+    if (look_.namesShowThrough) {
+      other.nameSeen = 1.0f;
+    } else {
+      // To their head rather than the name above it, which would be seen over a ridge before they are.
+      constexpr float kFades = 0.15f;  // s
+      const float change = dt_ / kFades;
+      other.nameSeen = std::clamp(other.nameSeen + (Hidden(view.position, top) ? -change : change), 0.0f, 1.0f);
+      if (other.nameSeen <= 0.0f) continue;
+    }
     const Vec2 at(size.x * 0.5f + online::Dot(to, right) * away / depth, size.y * 0.5f - online::Dot(to, up) * away / depth);
-    const float px = std::clamp(30.0f * 12.0f / depth, 17.0f, 34.0f) * size.y / 1080.0f, seen = std::clamp((kFar - depth) / 40.0f, 0.0f, 1.0f);
+    const float px = std::clamp(30.0f * 12.0f / depth, 17.0f, 34.0f) * size.y / 1080.0f, seen = std::clamp((kFar - depth) / 40.0f, 0.0f, 1.0f) * other.nameSeen;
     const float x = at.x - canvas.MeasureText(theme.fontBold, px, other.name) * 0.5f;
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x + px * 0.07f, at.y + px * 0.07f), Color(0, 0, 0, 0.6f * seen), other.name);
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x, at.y), Color(1, 1, 1, seen), other.name);
   }
+}
+
+// Whether the ground or something solid is between the two.
+bool OnlineView::Hidden(online::Vec3 eye, online::Vec3 place) {
+  blocks_.clear();
+  ground_.Hits(eye, place, blocks_);
+  if (blocks_.empty()) ground_.HitsThings(eye, place, blocks_);
+  return !blocks_.empty();
 }
 
 void OnlineView::Press(online::HudKey key) {

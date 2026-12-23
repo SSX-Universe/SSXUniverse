@@ -69,7 +69,7 @@ public:
   ui::WidgetId TabId(SettingsPage page) const;
   bool CapturingKey() const { return capturing_ != ui::kNoWidget; }
 
-  // The games the Games page offers (SSX Online and other non-game entries are skipped).
+  // The games the Games page offers, and SSX Online with its own settings beside them (Mods has the games only).
   // The app passes its catalog every frame so install states stay current.
   void SetGames(const std::vector<GameEntry>& entries);
   // Which game the Games page shows; ignored if the id is not in the list.
@@ -85,6 +85,9 @@ public:
   std::string TakeUninstallRequest() { return std::exchange(uninstallRequest_, std::string()); }
   // Focus id of a game's tab on the Games page.
   static ui::WidgetId GameTabId(std::string_view gameId) { return ui::HashId(std::string("game_tab:") + std::string(gameId)); }
+  // SSX Online's rows on that page.
+  enum class OnlineRow { RenderDistance, RiderDetail, Names };
+  static ui::WidgetId OnlineRowId(OnlineRow row) { return ui::HashId("online_setting", static_cast<int>(row)); }
   static ui::WidgetId UninstallId() { return ui::HashId("game_uninstall"); }
 
 private:
@@ -93,12 +96,14 @@ private:
   void DrawDisplay(Frame& f, DisplaySettings& d, std::string& launcherStyle);
   void DrawAudio(Frame& f, AudioSettings& a);
   void DrawControls(Frame& f, ControlSettings& c);
-  void DrawGames(Frame& f, GameOptionValues& values);
+  void DrawGames(Frame& f, GameOptionValues& values, OnlineSettings& online);
+  void DrawOnline(Frame& f, OnlineSettings& online);
   void DrawMods(Frame& f);
   // The per-game tab strip at the top of the Games and Mods pages; returns the shown game.
   const GameEntry& DrawGameTabs(Frame& f);
   ui::Interaction GameTab(Frame& f, const GameEntry& game, const Rect& rect, bool selected);
 
+  void ListTabs();
   bool IsSideBarId(ui::WidgetId id) const;
   ui::WidgetId FirstRowId(SettingsPage page) const;
 
@@ -108,7 +113,8 @@ private:
   SettingsPage page_ = SettingsPage::Graphics;
   ui::WidgetId capturing_ = ui::kNoWidget;
   ui::WidgetId lastFocus_ = ui::kNoWidget;
-  std::vector<GameEntry> games_;
+  std::vector<GameEntry> entries_;  // what SetGames was given, but for what has no settings
+  std::vector<GameEntry> games_;    // those of them the page shown has tabs for
   std::string gameId_;  // game shown on the Games and Mods pages
   std::vector<GameOptionList> gameOptions_;
   int gamesScroll_ = 0;                    // how far the Games page's list is scrolled, in virtual units

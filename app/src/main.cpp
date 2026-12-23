@@ -1249,6 +1249,8 @@ int Run(Options opt) {
           onlineView->OnEvent(e);
         }
       }
+      const launcher::OnlineSettings& look = app.GetSettings().online;
+      onlineView->SetLook({static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough});
       const app::OnlineView::State state = onlineView->Update(dt);
       showRecords();
       const bool lobbyChosen = onlineView->TakeLobbyRequest(), quitChosen = onlineView->TakeQuitRequest();

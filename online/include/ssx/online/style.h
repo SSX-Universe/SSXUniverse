@@ -100,6 +100,14 @@ public:
   virtual void Place(size_t rider, const RiderState* state) { (void)rider, (void)state; }
   // Whom the first player's camera shows from now on (RiderState::camera): 0 for themself, another to watch them.
   virtual void Watch(size_t rider) { (void)rider; }
+  // How many times as far as the game's own camera sees, 1 or more. Changes nothing about the ride.
+  virtual void SetRenderDistance(float times) { (void)times; }
+  // Which of their character's figures the game draws somebody with who is at `place`, as seen from `view`: 0 for the
+  // finest, 1 on for Character::simpler.
+  virtual size_t Detail(Vec3 place, const CameraView& view) const {
+    (void)place, (void)view;
+    return 0;
+  }
   // The blows of the last step for other machines to hear of, and one from there.
   virtual std::vector<Blow> TakeBlows() { return {}; }
   virtual void Receive(const Blow& blow) { (void)blow; }

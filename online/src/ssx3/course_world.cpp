@@ -365,12 +365,13 @@ void CourseWorld::LoadLight(const WorldStream* stream) {
 void CourseWorld::Focus(const game::t4Vector& at, float far) {
   if (!sections_) return;
   focusAt_ = at, focusFar_ = far;
-  const float safe = std::clamp(far * (2.0f / 3.0f), 15000.0f, 30000.0f);
+  const float near = far / game::SSXApp->RenderDistance;  // the race only ever waits for what the PS2 waited for
+  const float safe = std::clamp(near * (2.0f / 3.0f), 15000.0f, 30000.0f);
   world_->enableStreamFocus(game::kStreamFocus_0, true);
   world_->setStreamFocus(game::kStreamFocus_0, at, far * 1.5f);
   game::t4Vector position;
   float radius = 0.0f;
-  focusReady_ = world_->getStreamFocus(game::kStreamFocus_0, position, radius) && (safe <= radius || far <= radius);
+  focusReady_ = world_->getStreamFocus(game::kStreamFocus_0, position, radius) && (safe <= radius || near <= radius);
 }
 
 // cGame::updateStreamLoading while the view or the section manager waits for data: the game stands still, frame after

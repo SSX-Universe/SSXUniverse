@@ -513,7 +513,7 @@ SSX_TEST(GamesPageStartsOnTheSelectedGame) {
   CHECK(h.app->SettingsUi().SelectedGame() == "ssx3");
 }
 
-SSX_TEST(GameTabsSelectAsFocusMovesAndSkipSsxOnline) {
+SSX_TEST(GameTabsSelectAsFocusMovesAndEndWithSsxOnline) {
   AppHarness h;
   h.app->Main().Select(5);  // SSX (2012), the last game
   h.app->OpenSettings(SettingsPage::Games);
@@ -521,8 +521,11 @@ SSX_TEST(GameTabsSelectAsFocusMovesAndSkipSsxOnline) {
   h.Frame();
   h.Press(false, false, false, true, false);  // side bar -> the selected game's tab
   CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId("ssx2012"));
-  h.Press(false, false, false, true, false);  // nothing further right: there is no SSX Online tab
-  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId("ssx2012"));
+  h.Press(false, false, false, true, false);  // SSX Online is the last
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId("online"));
+  h.Press(false, false, false, true, false);
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId("online"));
+  h.Press(false, false, true, false, false);
   h.Press(false, false, true, false, false);  // Left selects SSX Blur
   CHECK(h.app->SettingsUi().SelectedGame() == "blur");
 }
@@ -807,6 +810,31 @@ SSX_TEST(GameOptionsCanBeAChoice) {
   Settings s;
   SetGameOptionText(s.gameOptions, "ssx3", "render_distance", "very_far");
   CHECK(ParseSettings(SerializeSettings(s)) == s);
+}
+
+SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
+  AppHarness h;
+  h.app->OpenSettings(SettingsPage::Games);
+  h.app->SettingsUi().SelectGame("online");
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);  // side bar -> its tab
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId("online"));
+  h.Press(false, true, false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::OnlineRowId(SettingsScreen::OnlineRow::RenderDistance));
+  h.Press(false, false, false, true, false);  // Original -> Far
+  CHECK_EQ(h.app->GetSettings().online.renderDistance, 2);
+  h.Press(false, true, false, false, false);
+  h.Press(false, false, true, false, false);  // High -> Original
+  CHECK(!h.app->GetSettings().online.fullRiderDetail);
+  h.Press(false, true, false, false, false);
+  h.Press(false, false, false, false, true);
+  CHECK(!h.app->GetSettings().online.namesShowThrough);
+  CHECK(h.app->GetSettings().gameOptions.empty());  // the games' own are left alone
+
+  h.app->SettingsUi().SetPage(SettingsPage::Mods);  // which it has no tab on
+  h.Frame();
+  CHECK(h.app->SettingsUi().SelectedGame() != "online");
 }
 
 SSX_TEST(ModsPageHasATabPerGame) {

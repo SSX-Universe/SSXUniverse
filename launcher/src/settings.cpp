@@ -164,6 +164,7 @@ void Sanitize(Settings& s) {
   s.controls.stickDeadzone = std::clamp(s.controls.stickDeadzone, 0, 50);
   s.online.username = SanitizeUsername(s.online.username);
   s.online.joinAddress = SanitizeAddress(s.online.joinAddress);
+  s.online.renderDistance = Nearest(kRenderDistances, s.online.renderDistance);
   std::erase_if(s.online.outfits, [](const auto& o) { return !IsOutfit(o.first, o.second); });
 
   const auto defaults = ControlSettings::DefaultMenuKeys();
@@ -226,6 +227,9 @@ std::string SerializeSettings(const Settings& s) {
   }
   out += std::format("\nonline.username = {}\n", s.online.username);
   out += std::format("online.join_address = {}\n", s.online.joinAddress);
+  out += std::format("online.render_distance = {}\n", s.online.renderDistance);
+  out += std::format("online.full_rider_detail = {}\n", s.online.fullRiderDetail);
+  out += std::format("online.names_show_through = {}\n", s.online.namesShowThrough);
   for (const auto& [who, outfit] : s.online.outfits) out += std::format("outfit.{} = {}\n", who, outfit);
   if (!s.gameOptions.empty()) out += "\n";
   for (const auto& [key, value] : s.gameOptions) out += std::format("game.{} = {}\n", key, value);
@@ -290,6 +294,9 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "controls.swap_confirm_back") ok = ParseBool(value, s.controls.swapConfirmBack);
     else if (key == "online.username") s.online.username = std::string(value);
     else if (key == "online.join_address") s.online.joinAddress = std::string(value);
+    else if (key == "online.render_distance") ok = ParseInt(value, s.online.renderDistance);
+    else if (key == "online.full_rider_detail") ok = ParseBool(value, s.online.fullRiderDetail);
+    else if (key == "online.names_show_through") ok = ParseBool(value, s.online.namesShowThrough);
     else if (key.starts_with("outfit.")) {
       // outfit.<character's content id>
       ok = IsOutfit(key.substr(7), value);

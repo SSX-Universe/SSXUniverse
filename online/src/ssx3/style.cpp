@@ -267,6 +267,14 @@ public:
   const online::ThingsNow& Things() const override { return stage_.Things(); }
   online::CoursePicture* Picture(rhi::Device& device) override { return stage_.Picture(device); }
 
+  void SetRenderDistance(float times) override { stage_.App().RenderDistance = std::clamp(times, 1.0f, 8.0f); }
+
+  // cRider::updateLOD, by the game's angle: half of what a 4:3 picture shows across.
+  size_t Detail(Vec3 place, const online::CameraView& view) const override {
+    const float depth = Dot(place - view.position, view.Forward()) * std::tan(view.fieldOfView * 0.5f) / 0.75f;
+    return depth < 6.0f ? 0 : depth < 10.0f ? 1 : 2;
+  }
+
   // A punch: how hard (f32) and which way (3 f32).
   std::vector<online::Blow> TakeBlows() override {
     std::vector<online::Blow> all;

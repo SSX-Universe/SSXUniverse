@@ -93,6 +93,17 @@ SSX_TEST(UsernameRoundTripsAndIsSanitised) {
   CHECK(ParseSettings("online.username = ##bad name!!\n").online.username == "bad name");
 }
 
+SSX_TEST(OnlineLookRoundTripsAndIsSnapped) {
+  Settings s;
+  s.online.renderDistance = 4;
+  s.online.fullRiderDetail = false;
+  s.online.namesShowThrough = false;
+  CHECK(ParseSettings(SerializeSettings(s)) == s);
+  CHECK_EQ(ParseSettings("online.render_distance = 1000\n").online.renderDistance, 8);
+  CHECK_EQ(ParseSettings("online.render_distance = -3\n").online.renderDistance, 1);
+  CHECK(ParseSettings("online.full_rider_detail = perhaps\n").online.fullRiderDetail);
+}
+
 SSX_TEST(GpuDriverSettingAcceptsKnownDriversOnly) {
   CHECK(ParseSettings("graphics.gpu_driver = vulkan\n").graphics.gpuDriver == "vulkan");
   CHECK(ParseSettings("graphics.gpu_driver = auto\n").graphics.gpuDriver.empty());

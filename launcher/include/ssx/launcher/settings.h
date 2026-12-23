@@ -88,11 +88,15 @@ struct ControlSettings {
 
 // Stand-in identity for SSX Online until a login system replaces it.
 inline constexpr size_t kUsernameMaxChars = 16;
+inline constexpr std::array<int, 4> kRenderDistances{1, 2, 4, 8};
 struct OnlineSettings {
   std::string username;  // empty = not set; see SanitizeUsername
   std::string joinAddress;  // the last one joined; see SanitizeAddress
   // What each character wears, by their content id, as their game writes it. Those in their usual clothes aren't here.
   std::map<std::string, std::string> outfits;
+  int renderDistance = 1;          // how many times as far as the course's own game sees: one of kRenderDistances
+  bool fullRiderDetail = true;     // riders keep their finest model at any distance; else they get simpler as their game has it
+  bool namesShowThrough = true;    // riders' names can be seen through what is in front of them
   bool operator==(const OnlineSettings&) const = default;
 };
 

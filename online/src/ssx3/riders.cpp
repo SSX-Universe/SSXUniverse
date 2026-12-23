@@ -138,7 +138,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   std::vector<ModelFile> models;
   std::vector<std::vector<u8>> textures;
   for (const OutfitFiles::Model& model : outfit.models) {
-    ModelFile file{.name = model.name};
+    ModelFile file{.name = model.name, .simpler = model.simpler};
     if (archives.Read(model.file, file.data)) models.push_back(std::move(file));
     else log::Warn("SSX 3: {} has no {}", who->name, model.file);
   }
@@ -157,6 +157,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   std::vector<u8> program;
   (void)platform::ReadFile(platform::JoinPath(filesDir, kProgram), program);
   out.figure = std::move(model.figure);
+  out.simpler = std::move(model.simpler);
   Build build = BuildOf(filesDir, who->id);
   build.ubers = ubers;
   // visualfx/attachedemitterfx.h: 20 kinds, two at once from 50 on, on 26 places (cAttachedEmitterFX::findBones).

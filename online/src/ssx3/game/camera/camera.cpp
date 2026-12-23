@@ -325,6 +325,7 @@ void cCamera::updateCamMat()
     View = bracket(0.0f, View, MaxView);
     Near = bracket(MinNear, Near, MaxFar);
     Far = bracket(MinNear, Far, MaxFar);
+    Far *= SSXApp->RenderDistance; // PORT: the Render distance setting
 }
 
 void cCamera::switchChaseControllerTargetRider(cRider* rider)

@@ -803,6 +803,7 @@ public:
     } Wind[PORT_MAX_RIDERS]; // ONLINE: on a course that isn't the game's world (onlineUpdateWind)
     tRiderEffects Effects[PORT_MAX_RIDERS];
     int Difficulty;
+    float RenderDistance = 1.0f; // ONLINE: the port's port_render_distance(), from SSX Online's own settings
     int Current; // whose turn it is in the step
     // Who was punched in this step and is moved by another machine, which has to be told.
     struct tBlow {

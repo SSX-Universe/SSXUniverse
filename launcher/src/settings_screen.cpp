@@ -63,9 +63,14 @@ struct SettingsScreen::Frame : detail::ScreenFrame {
 SettingsScreen::SettingsScreen(ui::Theme theme, SettingsEnvironment env) : theme_(theme), env_(std::move(env)) {}
 
 void SettingsScreen::SetGames(const std::vector<GameEntry>& entries) {
+  entries_ = entries;
+  ListTabs();
+}
+
+void SettingsScreen::ListTabs() {
   games_.clear();
-  for (const GameEntry& e : entries) {
-    if (e.kind == EntryKind::Game) games_.push_back(e);
+  for (const GameEntry& e : entries_) {
+    if (e.kind == EntryKind::Game || (e.kind == EntryKind::Online && page_ != SettingsPage::Mods)) games_.push_back(e);
   }
   const bool known = std::any_of(games_.begin(), games_.end(), [&](const GameEntry& g) { return g.id == gameId_; });
   if (!known) gameId_ = games_.empty() ? std::string() : games_.front().id;
@@ -129,6 +134,7 @@ bool SettingsScreen::Update(ui::Context& ui, render::Canvas& canvas, Settings& s
     if (ia.clicked || (ia.focused && ui.UsingNav())) page_ = page;
     y += kRowHeight + kRowGap;
   }
+  ListTabs();
   y += 20.0f;
   detail::DrawSideBarDivider(f, theme_, y);
   y += 20.0f;
@@ -149,7 +155,7 @@ bool SettingsScreen::Update(ui::Context& ui, render::Canvas& canvas, Settings& s
     case SettingsPage::Display: DrawDisplay(f, settings.display, settings.launcherStyle); break;
     case SettingsPage::Audio: DrawAudio(f, settings.audio); break;
     case SettingsPage::Controls: DrawControls(f, settings.controls); break;
-    case SettingsPage::Games: DrawGames(f, settings.gameOptions); break;
+    case SettingsPage::Games: DrawGames(f, settings.gameOptions, settings.online); break;
     case SettingsPage::Mods: DrawMods(f); break;
     case SettingsPage::Count: break;
   }
@@ -364,7 +370,31 @@ const GameEntry& SettingsScreen::DrawGameTabs(Frame& f) {
   return games_[static_cast<size_t>(index)];
 }
 
-void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values) {
+// SSX Online's own settings, which have nothing to do with those of the games beside it.
+void SettingsScreen::DrawOnline(Frame& f, OnlineSettings& online) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
+  const auto row = [&](OnlineRow r) { return f.Row(1 + static_cast<int>(r)); };
+  int distance = 0;
+  for (size_t i = 0; i < kRenderDistances.size(); ++i) {
+    if (kRenderDistances[i] == online.renderDistance) distance = static_cast<int>(i);
+  }
+  if (ui::OptionRow(ui, c, theme_, OnlineRowId(OnlineRow::RenderDistance), row(OnlineRow::RenderDistance), "Render distance", distance,
+                    {"Original", "Far", "Very far", "Maximum"})) {
+    online.renderDistance = kRenderDistances[static_cast<size_t>(distance)];
+  }
+  int detail = online.fullRiderDetail ? 1 : 0;
+  if (ui::OptionRow(ui, c, theme_, OnlineRowId(OnlineRow::RiderDetail), row(OnlineRow::RiderDetail), "Rider detail", detail, {"Original", "High"})) {
+    online.fullRiderDetail = detail == 1;
+  }
+  ui::ToggleRow(ui, c, theme_, OnlineRowId(OnlineRow::Names), row(OnlineRow::Names), "Show riders' names through things in front of them", online.namesShowThrough);
+  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(4), "These change only SSX Online's races, and take effect at once.");
+  const ui::WidgetId first = OnlineRowId(OnlineRow::RenderDistance);
+  for (const GameEntry& g : games_) ui.LinkNav(GameTabId(g.id), ui::NavDirection::Down, first);
+  ui.LinkNav(first, ui::NavDirection::Up, GameTabId(gameId_));
+}
+
+void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values, OnlineSettings& online) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
 
@@ -375,6 +405,10 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values) {
   const std::string shown = gameId_;
   const GameEntry& game = DrawGameTabs(f);
   if (game.id != shown) gamesScroll_ = 0;
+  if (game.kind == EntryKind::Online) {
+    DrawOnline(f, online);
+    return;
+  }
 
   // The list under the tabs: the installed version, the game's own options (from its module,
   // under the headings it gives) and Uninstall. It scrolls when it is longer than the screen.
@@ -441,7 +475,7 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values) {
   ui::ScrollBar(ui, c, theme_, ui::HashId("games_scroll"), f.R(f.contentLeft + f.contentWidth + 18, top, 8, viewH - 8), gamesScroll_,
                 static_cast<int>(viewH), static_cast<int>(viewH) + maxScroll);
 
-  ui::WidgetId first = ui::kNoWidget;
+  ui::WidgetId first = ui::kNoWidget, last = ui::kNoWidget;
   c.PushClip(view);
   ui.SetPointerArea(view);
   for (const Line& line : lines) {
@@ -449,6 +483,14 @@ void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values) {
     const Rect row = f.R(f.contentLeft, y, f.contentWidth, kPageRowHeight);
     const ui::WidgetId id = idOf(line);
     if (first == ui::kNoWidget) first = id;
+    if (id != ui::kNoWidget) {
+      // From row to row: a tab can be as near as a row that is scrolled out of view.
+      if (last != ui::kNoWidget) {
+        ui.LinkNav(last, ui::NavDirection::Down, id);
+        ui.LinkNav(id, ui::NavDirection::Up, last);
+      }
+      last = id;
+    }
     switch (line.kind) {
       case Line::Version: {
         std::string version = "Not installed";

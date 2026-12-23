@@ -19,12 +19,14 @@ namespace ssx::online::ssx3 {
 struct RiderModel {
   Skeleton skeleton;
   online::Figure figure;
+  std::vector<online::Figure> simpler;  // for farther away, on the same skeleton
 };
 
 // One thing a rider wears, unpacked from its file.
 struct ModelFile {
   std::vector<u8> data;
   std::string name;  // of the model in it to use; the first if there is none of that name
+  std::array<std::string, 2> simpler;  // and of those for farther away; not seen from there without one
 };
 
 // Puts them together, with textures from the shape files. False if there are no bones.

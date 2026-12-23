@@ -666,7 +666,7 @@ bool CourseRenderer::Unseen(const Draws& d) const {
   const Vec3 to = d.centre - eye_;
   const float ahead = Dot(to, forward_);
   if (ahead < -d.reach || (farthest_ > 0.0f && ahead - d.reach > farthest_)) return true;
-  if (look_.drawDistance > 0.0f && Length(to) - d.reach > look_.drawDistance) return true;
+  if (look_.drawDistance > 0.0f && Length(to) - d.reach > look_.drawDistance * farSight_) return true;
   const auto outside = [&](Vec3 axis, float tangent) {
     return std::abs(Dot(to, axis)) - tangent * ahead > d.reach * std::sqrt(1.0f + tangent * tangent);
   };

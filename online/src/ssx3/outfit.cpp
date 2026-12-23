@@ -56,7 +56,7 @@ Clothes::Clothes(std::span<const u8> table, int rider) : cheat_(rider >= kRiders
     const auto text = [&](size_t field) { return TextAt(d, strings, d.U32(p + field)); };
     pieces_.push_back({.id = d.I16(p + 4), .parent = d.I16(p + 6), .list = d.I16(p + 8), .order = d.I16(p + 10), .kind = d.U8(p + 3),
                        .effect = static_cast<i8>(d.U8(p + 0x11)), .effectPlaces = {static_cast<i8>(d.U8(p + 0x12)), static_cast<i8>(d.U8(p + 0x13))},
-                       .cost = d.I16(p + 14), .flags = d.U32(p + 52), .name = text(20), .icon = text(48), .modelName = text(24), .model = text(40), .texture = text(44)});
+                       .cost = d.I16(p + 14), .flags = d.U32(p + 52), .name = text(20), .icon = text(48), .modelName = text(24), .model = text(40), .texture = text(44), .simplerNames = {text(28), text(32)}});
   }
   for (size_t i = 0; i < pieces_.size(); ++i) byId_[pieces_[i].id] = i;
   if (cheat_) {
@@ -211,7 +211,7 @@ OutfitFiles Clothes::Files() const {
   };
   for (const Piece& piece : riding.pieces_) {
     if (!piece.worn) continue;
-    if (!piece.model.empty()) add(files.models, OutfitFiles::Model{piece.model, piece.modelName});
+    if (!piece.model.empty()) add(files.models, OutfitFiles::Model{piece.model, piece.modelName, piece.simplerNames});
     if (piece.kind != 255 && !piece.texture.empty()) add(files.textures, FilledIn(piece, riding.pieces_));
     if (piece.effect != -1) files.effects.push_back({piece.effect, {piece.effectPlaces[0], piece.effectPlaces[1]}});
   }

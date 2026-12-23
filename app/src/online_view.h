@@ -77,6 +77,13 @@ public:
 
   // How loud it all is, every frame. The first time lets it be heard at all.
   void SetVolumes(float music, float effects, float voice);
+  // What the player chose of how races look (Settings > Games > SSX Online), every frame.
+  struct Look {
+    float renderDistance = 1.0f;  // times what the games have
+    bool fullRiderDetail = true;
+    bool namesShowThrough = true;
+  };
+  void SetLook(const Look& look);
   // Keeps what there is to hear, step by step, and writes it to a WAV file at the end (test runs).
   void RecordSound(const std::string& path) { recordTo_ = path; }
   // The words over the picture, into the canvas.
@@ -100,6 +107,8 @@ private:
   void StartRace();
   double RaceClock() const { return startedAt_ + steps_ * style_->StepSeconds(); }  // a party's
   void DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 size);
+  bool Hidden(online::Vec3 eye, online::Vec3 place);
+  std::vector<online::GroundHit> blocks_;  // Hidden's, kept for its memory
   void DrawStandings(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
   std::string WhatNow() const;  // at the finish
   std::string WaitsFor() const;  // before a party can race again; empty if it can
@@ -125,8 +134,9 @@ private:
   struct Other {
     net::PlayerId id = net::kNobody;  // of a party
     std::string name, characterId, outfit;
-    i32 figure = -1;
+    std::vector<i32> figures;  // in the renderer, from the finest down; none for the plain one
     size_t bones = 0;
+    float nameSeen = 1.0f;     // 0 while they are behind something, if names don't show through
     std::shared_ptr<const online::Moves> moves;
     // A computer rider's.
     std::unique_ptr<online::Race> race;
@@ -175,7 +185,10 @@ private:
   std::atomic<bool> loaded_{false};
   std::thread loader_;
 
-  i32 figure_ = -1;                       // the rider's, in the renderer; -1 for the plain one
+  std::vector<i32> figures_;              // the rider's, in the renderer, from the finest down; none for the plain one
+  std::vector<i32> AddFigures(const online::Character& character);
+  Look look_;
+  float dt_ = 0.0f;  // of this frame
   online::CourseRoute route_;
   online::Vec3 start_, startDirection_;
   std::vector<online::Course::Start> starts_;

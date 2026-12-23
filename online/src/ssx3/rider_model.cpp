@@ -149,18 +149,19 @@ void ReadShape(const Bytes& d, size_t at, size_t end, u32 first, u32 vertices, o
   }
 }
 
-// Picks a model out of its file and unpacks it.
-bool ReadPart(const ModelFile& file, u8& id, Part& out) {
+// Picks a model out of its file and unpacks it. Without one of that name it is the first, unless it has to be `exactly` it.
+bool ReadPart(const ModelFile& file, std::string_view name, bool exactly, u8& id, Part& out) {
   const Bytes d(file.data);
   const size_t count = d.U16(4), headers = d.U16(6), body = d.U32(8);
   if (count == 0 || !d.Has(headers, count * kModelHeader)) return false;
-  size_t pick = headers;
+  size_t pick = exactly ? 0 : headers;
   for (size_t i = 0; i < count; ++i) {
-    if (Name(d, headers + i * kModelHeader, 16) == file.name) {
+    if (Name(d, headers + i * kModelHeader, 16) == name) {
       pick = headers + i * kModelHeader;
       break;
     }
   }
+  if (pick == 0) return false;
   const std::span<const u8> packed = d.From(body + size_t{d.U32(pick + 0x10)});
   if (!games::common::RefPackDecompress(packed, out.data)) out.data.assign(packed.begin(), packed.begin() + static_cast<ptrdiff_t>(std::min<size_t>(packed.size(), d.U32(pick + 0x14))));
   id = d.U8(pick + 0x52);
@@ -181,7 +182,7 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
   for (const ModelFile& file : models) {
     u8 id = 0;
     Part part;
-    if (!ReadPart(file, id, part)) {
+    if (!ReadPart(file, file.name, false, id, part)) {
       log::Warn("SSX 3: a rider's model {} can't be read", file.name);
       continue;
     }
@@ -219,7 +220,6 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
       out.figure.intoBones.push_back(ToPlacement(into));
     }
   }
-  out.figure.shapes.resize(shapeCount);
 
   std::vector<games::common::ShapeImage> shapes;
   for (const std::vector<u8>& file : textures) {
@@ -233,104 +233,127 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
     std::vector<games::common::ShapeImage> read;
     if (games::common::ReadShapeFile(file, read, nullptr)) std::move(read.begin(), read.end(), std::back_inserter(shineShapes));
   }
-  // The character specular maps (cFXLoader: effects 71 to 80, "env0" to "env9", GetCharSpecID).
-  std::map<int, i32> shineUsed;
-  const auto shine = [&](int n) {
-    const auto [found, added] = shineUsed.try_emplace(n, -1);
-    if (!added) return found->second;
-    const games::common::ShapeImage* shape = games::common::FindShape(shineShapes, std::format("env{}", n));
-    if (!shape || shape->image.rgba.empty()) return -1;
-    out.figure.textures.push_back(shape->image);
-    return found->second = static_cast<i32>(out.figure.textures.size() - 1);
-  };
-  std::map<std::string, i32> used;
-  const auto texture = [&](const std::string& name) {
-    const auto [found, added] = used.try_emplace(name, -1);
-    if (!added) return found->second;
-    const games::common::ShapeImage* shape = games::common::FindShape(shapes, name);
-    if (!shape || shape->image.rgba.empty()) return -1;
-    Image image = shape->image;
-    if (shape->storedAlpha) {
-      for (size_t i = 3; i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>(std::min(image.rgba[i] * 255 / 128, 255));
-    }
-    out.figure.textures.push_back(std::move(image));
-    return found->second = static_cast<i32>(out.figure.textures.size() - 1);
-  };
-
-  for (const auto& [id, part] : parts) {
-    const Bytes d(part.data);
-    size_t ref = 0;
-    for (size_t g = 0; g < part.groupCount; ++g) {
-      const size_t group = part.groups + g * 20;
-      const u32 flags = d.U32(group), tracks = d.U32(group + 12);
-      const std::string name = Name(d, size_t{d.U32(group + 4)} * 32, 4);
-      online::FigurePart drawn{.texture = texture(name), .seeThrough = name == "alph" || name.starts_with("ea"), .underfoot = id == 1 || id == 2, .firstIndex = static_cast<u32>(out.figure.indices.size())};
-      // Its shine (cPS2GraphicsMan::DrawCharModel's second pass): the specular map the name record's second name
-      // ("envN") picks, env0 without one, added by the frame's alpha, which the first pass wrote from the texture's
-      // (blend 0x11); a see-through one (flag 0x8000) adds it by the record's own alpha instead (blend 0xC), so not at all
-      // without a second name.
-      const size_t record = size_t{d.U32(group + 4)} * 32;
-      const std::string second = Name(d, record + 16, 4);
-      const int n = second.size() == 4 && second.starts_with("env") && second[3] >= '0' && second[3] <= '9' ? second[3] - '0' : 0;
-      drawn.shine = shine(n);
-      if (drawn.seeThrough) {
-        drawn.shinesByAlpha = false;
-        const float alpha = d.F32(record + 20);
-        drawn.shineBy = second.empty() || !std::isfinite(alpha) ? 0.0f : std::clamp(std::trunc(std::clamp(alpha, 0.0f, 2.0f) * 128.0f) / 128.0f, 0.0f, 1.0f);
+  // A figure of these parts, on the skeleton of the finest ones.
+  const auto skin = [&](const std::map<u8, Part>& drawnParts, online::Figure& figure) {
+    figure.shapes.resize(shapeCount);
+    // The character specular maps (cFXLoader: effects 71 to 80, "env0" to "env9", GetCharSpecID).
+    std::map<int, i32> shineUsed;
+    const auto shine = [&](int n) {
+      const auto [found, added] = shineUsed.try_emplace(n, -1);
+      if (!added) return found->second;
+      const games::common::ShapeImage* shape = games::common::FindShape(shineShapes, std::format("env{}", n));
+      if (!shape || shape->image.rgba.empty()) return -1;
+      figure.textures.push_back(shape->image);
+      return found->second = static_cast<i32>(figure.textures.size() - 1);
+    };
+    std::map<std::string, i32> used;
+    const auto texture = [&](const std::string& name) {
+      const auto [found, added] = used.try_emplace(name, -1);
+      if (!added) return found->second;
+      const games::common::ShapeImage* shape = games::common::FindShape(shapes, name);
+      if (!shape || shape->image.rgba.empty()) return -1;
+      Image image = shape->image;
+      if (shape->storedAlpha) {
+        for (size_t i = 3; i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>(std::min(image.rgba[i] * 255 / 128, 255));
       }
-      for (u32 t = 0; t < tracks && ref < part.refCount; ++t, ++ref) {
-        const size_t track = size_t{d.U32(group + 16)} + size_t{t} * 8, matrices = part.refs + ref * 8;
-        const u32 keys = (flags & 1) != 0 ? std::min(d.U32(track + 4), 1u) : (flags & 0x100) != 0 ? d.U32(track + 4) : 0;
-        for (u32 k = 0; k < keys && out.figure.vertices.size() < kMostVertices && d.Has(size_t{d.U32(track)} + size_t{k} * 8, 8); ++k) {
-          const size_t key = size_t{d.U32(track)} + size_t{k} * 8, chain = d.U32(key);
-          const Packets packets(d, chain);
-          // What its shapes do to it comes one after another, if it is in one piece.
-          if (packets.batches.size() == 1 && (flags & 1) == 0 && d.U32(key + 4) != 0) {
-            size_t block = chain + size_t{d.U32(key + 4)};
-            for (size_t s = 0; s < part.shapeCount && d.Has(block, 16); ++s) {
-              const size_t end = block + (size_t{d.U16(block)} + 1) * 16;
-              ReadShape(d, block, std::min(end, d.Size()), static_cast<u32>(out.figure.vertices.size()),
-                        static_cast<u32>(packets.batches[0].vertices.size()), out.figure.shapes[part.firstShape + s]);
-              block = end;
-            }
-          }
-          for (const Packets::Batch& batch : packets.batches) {
-            const u32 first = static_cast<u32>(out.figure.vertices.size());
-            for (const Packets::Vertex& v : batch.vertices) {
-              FigureVertex to{.position = v.position * kMetres, .normal = v.normal, .uv = v.uv};
-              const u32 blend = v.matrix < d.U32(matrices) ? d.U32(size_t{d.U32(matrices + 4)} + size_t{v.matrix} * 4) : 0;
-              const size_t weights = part.weights + size_t{blend} * 12;
-              float sum = 0.0f;
-              to.shares = {};
-              for (size_t i = 0; blend < part.weightCount && i < std::min<size_t>(d.U32(weights), 3); ++i) {
-                const size_t w = size_t{d.U32(weights + 4)} + i * 4;
-                const auto of = parts.find(d.U8(w + 3));
-                const size_t bone = of != parts.end() ? of->second.firstBone + d.U8(w + 2) : 0;
-                to.bones[i] = static_cast<u8>(std::min(bone, total - 1));
-                to.shares[i] = std::max(static_cast<float>(d.I16(w)), 0.0f);
-                sum += to.shares[i];
+      figure.textures.push_back(std::move(image));
+      return found->second = static_cast<i32>(figure.textures.size() - 1);
+    };
+
+    for (const auto& [id, part] : drawnParts) {
+      const Bytes d(part.data);
+      size_t ref = 0;
+      for (size_t g = 0; g < part.groupCount; ++g) {
+        const size_t group = part.groups + g * 20;
+        const u32 flags = d.U32(group), tracks = d.U32(group + 12);
+        const std::string name = Name(d, size_t{d.U32(group + 4)} * 32, 4);
+        online::FigurePart drawn{.texture = texture(name), .seeThrough = name == "alph" || name.starts_with("ea"), .underfoot = id == 1 || id == 2, .firstIndex = static_cast<u32>(figure.indices.size())};
+        // Its shine (cPS2GraphicsMan::DrawCharModel's second pass): the specular map the name record's second name
+        // ("envN") picks, env0 without one, added by the frame's alpha, which the first pass wrote from the texture's
+        // (blend 0x11); a see-through one (flag 0x8000) adds it by the record's own alpha instead (blend 0xC), so not at all
+        // without a second name.
+        const size_t record = size_t{d.U32(group + 4)} * 32;
+        const std::string second = Name(d, record + 16, 4);
+        const int n = second.size() == 4 && second.starts_with("env") && second[3] >= '0' && second[3] <= '9' ? second[3] - '0' : 0;
+        drawn.shine = shine(n);
+        if (drawn.seeThrough) {
+          drawn.shinesByAlpha = false;
+          const float alpha = d.F32(record + 20);
+          drawn.shineBy = second.empty() || !std::isfinite(alpha) ? 0.0f : std::clamp(std::trunc(std::clamp(alpha, 0.0f, 2.0f) * 128.0f) / 128.0f, 0.0f, 1.0f);
+        }
+        for (u32 t = 0; t < tracks && ref < part.refCount; ++t, ++ref) {
+          const size_t track = size_t{d.U32(group + 16)} + size_t{t} * 8, matrices = part.refs + ref * 8;
+          const u32 keys = (flags & 1) != 0 ? std::min(d.U32(track + 4), 1u) : (flags & 0x100) != 0 ? d.U32(track + 4) : 0;
+          for (u32 k = 0; k < keys && figure.vertices.size() < kMostVertices && d.Has(size_t{d.U32(track)} + size_t{k} * 8, 8); ++k) {
+            const size_t key = size_t{d.U32(track)} + size_t{k} * 8, chain = d.U32(key);
+            const Packets packets(d, chain);
+            // What its shapes do to it comes one after another, if it is in one piece.
+            if (packets.batches.size() == 1 && (flags & 1) == 0 && d.U32(key + 4) != 0) {
+              size_t block = chain + size_t{d.U32(key + 4)};
+              for (size_t s = 0; s < part.shapeCount && d.Has(block, 16); ++s) {
+                const size_t end = block + (size_t{d.U16(block)} + 1) * 16;
+                ReadShape(d, block, std::min(end, d.Size()), static_cast<u32>(figure.vertices.size()),
+                          static_cast<u32>(packets.batches[0].vertices.size()), figure.shapes[part.firstShape + s]);
+                block = end;
               }
-              if (sum > 0.0f) for (float& share : to.shares) share /= sum;
-              else to.shares = {1.0f, 0.0f, 0.0f};
-              out.figure.vertices.push_back(to);
             }
-            u32 start = 0;
-            for (const u32 length : batch.strips) {
-              if (length > batch.vertices.size() - start) break;
-              for (u32 i = 2; i < length; ++i) {
-                for (const u32 corner : {i - 2, i - 1, i}) out.figure.indices.push_back(first + start + corner);
+            for (const Packets::Batch& batch : packets.batches) {
+              const u32 first = static_cast<u32>(figure.vertices.size());
+              for (const Packets::Vertex& v : batch.vertices) {
+                FigureVertex to{.position = v.position * kMetres, .normal = v.normal, .uv = v.uv};
+                const u32 blend = v.matrix < d.U32(matrices) ? d.U32(size_t{d.U32(matrices + 4)} + size_t{v.matrix} * 4) : 0;
+                const size_t weights = part.weights + size_t{blend} * 12;
+                float sum = 0.0f;
+                to.shares = {};
+                for (size_t i = 0; blend < part.weightCount && i < std::min<size_t>(d.U32(weights), 3); ++i) {
+                  const size_t w = size_t{d.U32(weights + 4)} + i * 4;
+                  const auto of = parts.find(d.U8(w + 3));
+                  const size_t bone = of != parts.end() ? of->second.firstBone + d.U8(w + 2) : 0;
+                  to.bones[i] = static_cast<u8>(std::min(bone, total - 1));
+                  to.shares[i] = std::max(static_cast<float>(d.I16(w)), 0.0f);
+                  sum += to.shares[i];
+                }
+                if (sum > 0.0f) for (float& share : to.shares) share /= sum;
+                else to.shares = {1.0f, 0.0f, 0.0f};
+                figure.vertices.push_back(to);
               }
-              start += length;
+              u32 start = 0;
+              for (const u32 length : batch.strips) {
+                if (length > batch.vertices.size() - start) break;
+                for (u32 i = 2; i < length; ++i) {
+                  for (const u32 corner : {i - 2, i - 1, i}) figure.indices.push_back(first + start + corner);
+                }
+                start += length;
+              }
             }
           }
         }
+        drawn.indexCount = static_cast<u32>(figure.indices.size()) - drawn.firstIndex;
+        if (drawn.indexCount > 0) figure.parts.push_back(drawn);
       }
-      drawn.indexCount = static_cast<u32>(out.figure.indices.size()) - drawn.firstIndex;
-      if (drawn.indexCount > 0) out.figure.parts.push_back(drawn);
     }
+  };
+  skin(parts, out.figure);
+  for (size_t farther = 0; farther < std::size(ModelFile{}.simpler); ++farther) {
+    std::map<u8, Part> coarse;
+    for (const ModelFile& file : models) {
+      u8 id = 0;
+      Part part;
+      if (file.simpler[farther].empty() || !ReadPart(file, file.simpler[farther], true, id, part)) continue;
+      const auto finest = parts.find(id);
+      if (finest == parts.end()) continue;  // only seen close up, or without bones here
+      part.firstShape = finest->second.firstShape;
+      part.shapeCount = std::min(part.shapeCount, finest->second.shapeCount);
+      coarse[id] = std::move(part);
+    }
+    online::Figure figure{.intoBones = out.figure.intoBones};
+    skin(coarse, figure);
+    if (figure.vertices.empty()) break;
+    out.simpler.push_back(std::move(figure));
   }
   const size_t shining = std::count_if(out.figure.parts.begin(), out.figure.parts.end(), [](const online::FigurePart& p) { return p.shine >= 0 && p.shineBy > 0.0f; });
-  log::Debug("SSX 3: {} of a rider's {} parts shine, with {} pictures", shining, out.figure.parts.size(), shineUsed.size());
+  log::Debug("SSX 3: {} of a rider's {} parts shine; {} vertices, {} and {} farther away", shining, out.figure.parts.size(), out.figure.vertices.size(),
+             !out.simpler.empty() ? out.simpler[0].vertices.size() : 0, out.simpler.size() > 1 ? out.simpler[1].vertices.size() : 0);
   return true;
 }
 

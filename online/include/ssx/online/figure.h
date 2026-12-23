@@ -67,6 +67,7 @@ struct Character {
   std::string id;    // "<game>/rider/<name>"
   std::string name;  // for the player
   Figure figure;
+  std::vector<Figure> simpler;  // on the same bones, for farther away: each simpler than the one before; which when, Riders::Detail says
   std::shared_ptr<const Moves> moves;
 };
 
