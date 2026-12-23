@@ -121,7 +121,13 @@ void ExtractPictureArchive(install::ImportContext& ctx, const char* archivePath,
       log::Warn("SSX 3: could not read the picture in {}/{}", archivePath, memberPath);
       continue;
     }
-    if (!WriteTga(platform::JoinPath(dir, key + ".tga"), shapes.front().image)) {
+    // These are whole pictures, nothing of them see-through. A few (ERA5, ESS3) come with the console's own alpha,
+    // where 128 is opaque and which may say how shiny a place is instead.
+    Image& picture = shapes.front().image;
+    if (shapes.front().storedAlpha) {
+      for (size_t a = 3; a < picture.rgba.size(); a += 4) picture.rgba[a] = 255;
+    }
+    if (!WriteTga(platform::JoinPath(dir, key + ".tga"), picture)) {
       log::Warn("SSX 3: could not write the picture for {}", key);
       continue;
     }
@@ -266,7 +272,8 @@ public:
   //   10: the launcher style's pages are greyer.
   //   11: no Online in the main menu (FE.LUI).
   //   12: the launcher style has the menus' sounds and music.
-  int ImporterVersion() const override { return 13; }
+  //   14: Gravitude's and Kick Doubt's lobby pictures are opaque.
+  int ImporterVersion() const override { return 14; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry& e) { return e.path != "PAD0.000" && e.path != "PAD1.000"; })) {

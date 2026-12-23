@@ -30,7 +30,6 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Gravitude's map picture | open | Its picture in the lobby is wrong. It is drawn half see-through: its file (art/courses/ERA5.tga) has the PS2's 128 for opaque where the other courses' have 255, and so has Kick Doubt's (ESS3.tga). For SSX 3's importer to put right. |
 | Visual curtains | open | Asked for by the owner: the sheets a course has that say what behind them can't be seen, so that it isn't drawn (SSX 3's `main/occlude.cpp`). They need to work in SSX Online as in the game. |
 
 ### Playing together
@@ -66,6 +65,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 
 | Item | Notes |
 | --- | --- |
+| Gravitude's map picture | It was drawn half see-through, and so was Kick Doubt's: their files keep the console's own alpha, where 128 is opaque. SSX 3's importer now makes the lobby's pictures opaque; an installed SSX 3 is rebuilt once at the next start. |
 | Settings of its own | Settings > Games has a tab for SSX Online: render distance (as far as the game sees, or 2, 4 or 8 times that), rider detail (the game's simpler models farther away, or always the finest) and whether names show through what is in front of them. They work during a race too, and change nothing about the ride. |
 | Character and map pictures are cut off | They are shown whole in the lobby and where a character is chosen, with the name under them instead of over them. |
 | A popup when no games are installed | Opening SSX Online without an installed game says so and how to install one, on the main screen, and OK goes to the Install button. While one is still being installed it says that instead. |

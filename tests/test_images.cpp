@@ -330,7 +330,10 @@ SSX_TEST(Ssx3ImporterExtractsCharacterAndCoursePictures) {
   const std::vector<u8> characters = BuildBig({{"zoe_flat.ssh", OnePictureShps(32, 16)},
                                                {"zoe_small_flat.ssh", OnePictureShps(8, 8)},
                                                {"mac_flat.ssh", Bytes("not a shape file")}});
-  const std::vector<u8> courses = BuildBig({{"ARA1.ssh", OnePictureShps(16, 16)}});
+  // A picture with the console's alpha as it is: 128 opaque, and less where it shines (its metal record, 105, says so).
+  const std::vector<u8> shiny = BuildShps(
+      {{"pict", {{2, 2, 1, 0, {0, 1}}, {33, 2, 1, 0, {10, 20, 30, 128, 40, 50, 60, 120}}, {105, 0, 0, 0, {}}}, ""}});
+  const std::vector<u8> courses = BuildBig({{"ARA1.ssh", OnePictureShps(16, 16)}, {"ERA5.ssh", shiny}});
   // A 512x512 sheet of 100x128 head shots; Far East Myth's is the top-left cell.
   std::vector<u8> sheet(512u * 512u, 0);
   for (int y = 0; y < 128; ++y)
@@ -359,6 +362,8 @@ SSX_TEST(Ssx3ImporterExtractsCharacterAndCoursePictures) {
   CHECK(!platform::PathExists(dir.Str("art/characters/legend.tga")));  // its sheet is not on this disc
   CHECK(platform::ReadFile(dir.Str("art/courses/ARA1.tga"), bytes) && DecodeTga(bytes, picture));
   CHECK(picture.width == 16 && picture.height == 16);
+  CHECK(platform::ReadFile(dir.Str("art/courses/ERA5.tga"), bytes) && DecodeTga(bytes, picture));
+  CHECK(picture.rgba == std::vector<u8>({10, 20, 30, 255, 40, 50, 60, 255}));  // all of it opaque
 }
 
 // --- Canvas images -----------------------------------------------------------------
