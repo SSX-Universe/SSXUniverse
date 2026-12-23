@@ -83,6 +83,8 @@ public:
   const SsxGfxFrame* Draw(const online::CameraView& view, float aspect, float nearCm, float farCm, float* depthNear, float* depthFar);
 
 private:
+  // Has the painter say how the course looks at its start, at once instead of fading to it.
+  void PaintAsAtTheStart() const;
   CourseWorld() = default;
   void Stream();  // a step of the world's streaming, counted as a frame (Update)
   void Wait();    // until what the race needs of the world next is loaded

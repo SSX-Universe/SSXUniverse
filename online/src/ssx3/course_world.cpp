@@ -283,6 +283,26 @@ void CourseWorld::Use() const {
     game::sSoundNotes.MusicQuery = world_->m_pWorldPainterMan->getQuery(game::kWPR_MusicTrigger);  // cSSXAudio::InGameInit's
     game::sSoundNotes.MixQuery = world_->m_pWorldPainterMan->getQuery(game::kWPR_Mix);
     gStatesOf = this;
+    PaintAsAtTheStart();
+  }
+}
+
+void CourseWorld::PaintAsAtTheStart() const {
+  if (!sections_ || gStatesOf != this) return;
+  // The painter is asked about the section whose snow the player is on (cRenderStateMan::update), and nobody is on any
+  // before the race's first step. In the game that is the course's from its film before the race on (m_inNIS); without it
+  // the picture would be left untinted at the gate and only fade to the course's colours on the way down.
+  for (const int location : {location_, static_cast<int>(sections_->mBELocationID)}) {
+    if (location < 0) continue;
+    const int section = sections_->getWorldSectionIDFromBELocationID(static_cast<game::eBELocationID>(location));
+    if (section < 0 || static_cast<unsigned int>(section) >= world_->getNumSections() || !world_->m_pWorldPainterMan->hasLayerData(section)) continue;
+    game::cWorldPainterMan::m_iCurrSection = section;
+    for (int i = 0; i < game::kNumRenderStateQueryIds; ++i) {
+      for (game::tWorldPainterQuery* query : game::cRenderStateMan::m_state[i].m_query) query->m_data->setDefaults();
+      game::cRenderStateMan::resetQueries(static_cast<game::eRenderStateQueryId>(i));
+    }
+    if (effects_) effects_->update();  // for a picture before the first step
+    break;
   }
 }
 
@@ -555,6 +575,7 @@ void CourseWorld::Begin() {
   particles_->reset();
   scripts_->runGlobalScripts();
   scripts_->setupMissions();
+  PaintAsAtTheStart();
 }
 
 // cGame::render, for a picture of the course from `view`.
