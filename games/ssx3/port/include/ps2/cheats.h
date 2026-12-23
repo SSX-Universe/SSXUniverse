@@ -14,4 +14,18 @@ char* port_time_text(int ticks);
 // Whether the race HUD is hidden.
 bool port_hud_hidden();
 
+class cRider;
+
+// How fast the rider may go, in cm/s: `limit`, the game's own, or as good as none for a player with Uncapped speed.
+float port_speed_limit(const cRider* rider, float limit);
+bool port_speed_uncapped(const cRider* rider);
+// What pushes the rider along the snow by itself or by boosting: `force`, or more of it with Fast acceleration.
+float port_boost_force(const cRider* rider, float force);
+// The game is about to put the rider back on the course by itself: whether No reset keeps them where they are. A rider
+// lying after a fall, who would have stayed there until the reset, gets up on the spot.
+bool port_reset_refused(cRider* rider);
+
+// Before every update, in menus and pauses too: what the Cheats page gives the player.
+void port_cheats_before_update();
+
 #endif

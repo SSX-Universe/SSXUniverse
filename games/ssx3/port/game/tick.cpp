@@ -28,6 +28,7 @@
 #include "bx/appman.h"
 #include "bx/bxutil.h"
 #include "input/inputpad.h"
+#include "ps2/cheats.h"
 #include "ps2/options.h"
 #include "main/game.h"
 #include "main/gamemode.h"
@@ -83,6 +84,7 @@ void port_tick_begin_update()
     g_mirror.store(g_race && port::option_on("mirror_mode", false), std::memory_order_relaxed);
     port::memory_watch_tick();
     port_update_options();
+    port_cheats_before_update();
     // Races that aren't being recorded, and pauses, take a new rate at once.
     if (g_race && ++g_sinceReplay > 2 * port_tick_hz && wanted_hz() != port_tick_hz) {
         set_rate(wanted_hz());

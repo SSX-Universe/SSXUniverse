@@ -1,6 +1,7 @@
 // SSX 3's cheats and test tools (cheats.h).
 #include "cheats.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,9 @@
 #include "ai/rider.h"
 #include "ai/riderhandler.h"
 #include "animation/animmodel.h"
+#include "be/be.h"
+#include "be/beintreward.h"
+#include "be/belibrary.h"
 #include "main/game.h"
 #include "main/sectionman.h"
 #include "main/ssxapp.h"
@@ -58,6 +62,7 @@ constexpr int kNormalSize = 2;
 // The headings they are listed under.
 const char kCatRider[] = "Your rider";
 const char kCatOthers[] = "Computer riders";
+const char kCatCareer[] = "Career";
 const char kCatPlaces[] = "Places";
 const char kCatLooks[] = "Look";
 
@@ -67,11 +72,16 @@ const SsxCheat kCheats[] = {
     {"unlimited_boost", "Unlimited boost", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatRider},
     {"spectral", "Spectral mode", "Ultra Uber: a ghostly rider with endless, much faster boost.", SSX_CHEAT_TOGGLE, nullptr, kCatRider},
     {"max_stats", "Full rider stats", "Every stat of your rider at its highest.", SSX_CHEAT_TOGGLE, nullptr, kCatRider},
+    {"no_speed_limit", "Uncapped speed", "Your rider can go as fast as the slopes and boosts take them.", SSX_CHEAT_TOGGLE, nullptr, kCatRider},
+    {"fast_acceleration", "Fast acceleration", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatRider},
+    {"no_reset", "No reset", "The game no longer puts your rider back on the course. The reset button still does.", SSX_CHEAT_TOGGLE, nullptr, kCatRider},
     {"quick_recovery", "Quick recovery from wipeouts", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatRider},
     {"rider_size", "Rider size", nullptr, SSX_CHEAT_CHOICE, kSizes, kCatRider},
     {"freeze", "Freeze rider", "Holds your rider where they are; everything else carries on.", SSX_CHEAT_TOGGLE, nullptr, kCatRider},
     {"others_size", "Computer riders' size", nullptr, SSX_CHEAT_CHOICE, kSizes, kCatOthers},
     {"freeze_others", "Freeze computer riders", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatOthers},
+    {"add_money", "Add $100,000", "For every character. A shop that is open shows it the next time you go in.", SSX_CHEAT_ACTION, nullptr, kCatCareer},
+    {"unlock_all", "Unlock everything", "Peaks, events, hidden characters, everything the shops and rewards have. It can't be undone once saved.", SSX_CHEAT_ACTION, nullptr, kCatCareer},
     {"save_spot", "Save this spot", "Remembers where your rider is and which way they face.", SSX_CHEAT_ACTION, nullptr, kCatPlaces},
     {"go_spot", "Go to saved spot", "Puts your rider back at the saved spot.", SSX_CHEAT_ACTION, nullptr, kCatPlaces},
     {"sky", "Sky", "Takes a moment to load.", SSX_CHEAT_CHOICE, kSkies, kCatLooks},
@@ -94,6 +104,9 @@ struct Value {
 Value g_unlimitedBoost{"unlimited_boost", {0}};
 Value g_spectral{"spectral", {0}};
 Value g_maxStats{"max_stats", {0}};
+Value g_noSpeedLimit{"no_speed_limit", {0}};
+Value g_fastAcceleration{"fast_acceleration", {0}};
+Value g_noReset{"no_reset", {0}};
 Value g_quickRecovery{"quick_recovery", {0}};
 Value g_riderSize{"rider_size", {kNormalSize}};
 Value g_othersSize{"others_size", {kNormalSize}};
@@ -103,10 +116,13 @@ Value g_freezeOthers{"freeze_others", {0}};
 Value g_hideHud{"hide_hud", {0}};
 Value g_hideSky{"hide_sky", {0}};
 Value g_hideTrails{"hide_trails", {0}};
-Value* const kValues[] = {&g_unlimitedBoost, &g_spectral, &g_maxStats, &g_quickRecovery, &g_riderSize, &g_othersSize, &g_sky,
+Value* const kValues[] = {&g_unlimitedBoost, &g_spectral, &g_maxStats, &g_noSpeedLimit, &g_fastAcceleration, &g_noReset,
+                          &g_quickRecovery, &g_riderSize, &g_othersSize, &g_sky,
                           &g_freeze, &g_freezeOthers, &g_hideHud, &g_hideSky, &g_hideTrails};
 std::atomic<bool> g_saveSpot{false};
 std::atomic<bool> g_goSpot{false};
+std::atomic<int> g_addMoney{0}; // how many times
+std::atomic<bool> g_unlockAll{false};
 
 // The game thread's own.
 struct Frozen {
@@ -232,6 +248,73 @@ float g_spotPathParam = 0.0f;
 float g_spotPrevPathParam = 0.0f;
 t4Vector g_spotPathPos;
 
+// The profiles that have a career, one for each player, and the characters in each.
+constexpr int kProfiles = 2;
+constexpr int kCharacters = 10;
+
+void add_money(int amount)
+{
+    constexpr int kMost = 9999999;
+    for (int p = 0; p < kProfiles; p++) {
+        for (int c = 0; c < kCharacters; c++) {
+            // Not addMoney, which also counts it as earned and so towards the medals for earnings.
+            int money = cBELibrary::getCareer(p, c).mMoney;
+            money = money > kMost - amount ? (money > kMost ? money : kMost) : money + amount;
+            cBELibrary::getCareer(p, c).mMoney = money;
+        }
+    }
+    PORT_LOGI("cheats: $%d for every character", amount);
+}
+
+// What the game's cheat codes unlock (CheatToggle, fe/festateoptions.cpp) and what they leave out: the other hidden
+// characters, the clothes, boards and accessories that are prizes or in the shops, and the peaks' own events. The big
+// challenges that follow on others stay as they are: they take each other's places on the mountain.
+void unlock_everything()
+{
+    const cBERewardInterface* reward = static_cast<cBERewardInterface*>(cBE::getBE()->getInterface(kInt_Reward));
+    for (int p = 0; p < kProfiles; p++) {
+        for (int c = 0; c < kCharacters; c++) {
+            for (int i = 0; i < reward->getTotalNumRewards(8); i++) reward->buyCheatChar(p, c, 10 + i, false);
+            for (int i = 0; i < reward->getTotalNumPosters(); i++) reward->buyPoster(p, c, i, false);
+            for (int i = 0; i < reward->getTotalNumTradingCards(); i++) reward->buyTradingCard(p, c, i, false);
+            for (int i = 0; i < reward->getTotalNumConceptArts(); i++) reward->buyConceptArt(p, c, i, false);
+            for (int i = 0; i < reward->getTotalNumVideos(); i++) reward->buyVideo(p, c, i, false);
+            for (int i = 0; i < reward->getTotalNumToys(); i++) reward->buyToy(p, c, i, false);
+            uint64_t songs = 0;
+            for (int i = 0; i < reward->getTotalNumSongs() && i < 64; i++) {
+                reward->buySong(p, c, i, false);
+                songs |= 1ull << i;
+            }
+            reward->setPlayList(p, c, songs);
+
+            cBEProfileLib& career = cBELibrary::getCareer(p, c);
+            career.bPeak2Locked = career.bPeak3Locked = 0;
+            career.bPeak1TimeRCLocked = career.bPeak2TimeRCLocked = career.bPeak3TimeRCLocked = 0;
+            career.bPeak1FreeRCLocked = career.bPeak2FreeRCLocked = career.bPeak3FreeRCLocked = 0;
+            career.bPeak1TCLocked = career.bPeak2TCLocked = career.bPeak3TCLocked = 0;
+            career.bPeak1FCLocked = career.bPeak2FCLocked = career.bPeak3FCLocked = 0;
+
+            // By the career's own list: in a race the game's table of them has only what somebody wears. That list also has
+            // the parts things are made of, which the game shows nowhere, owned or not.
+            for (int i = 0; i < career.getNumSlots(); i++) {
+                career.getSlotAt(i)->Flags |= 2; // owned (setBoltOwned)
+            }
+        }
+    }
+    PORT_LOGI("cheats: unlocked everything");
+}
+
+// Gets a rider who lies after a fall up where they are, facing along the course, as cResetControl would there.
+void stand_up(cRider* rider)
+{
+    const t4Vector pos = rider->Orientation.P;
+    const t4Vector front(cosf(rider->PathHeading), sinf(rider->PathHeading), 0.0f, 0.0f);
+    rider->putAt(pos, front, 0.0f, kAID_CruiseFwd);
+    rider->cleanupAfterPutAt(false);
+    rider->setControlState(CS_NaturalAir);
+    rider->setMotionState(MS_Air);
+}
+
 float size_factor(const Value& size)
 {
     const int i = size.value;
@@ -296,6 +379,54 @@ bool port_hud_hidden()
     return g_hideHud.value != 0;
 }
 
+bool port_speed_uncapped(const cRider* rider)
+{
+    return g_noSpeedLimit.value != 0 && !rider->isComputer();
+}
+
+float port_speed_limit(const cRider* rider, float limit)
+{
+    // 1000 km/h: beyond it a rider crosses more than 4 m in a 60th of a second, and falls through the snow.
+    return port_speed_uncapped(rider) ? 1000.0f * (100.0f / 3.6f) : limit;
+}
+
+float port_boost_force(const cRider* rider, float force)
+{
+    // Without a force of the game's the rider brakes, or faces the wrong way: not then either.
+    if (g_fastAcceleration.value == 0 || force <= 0.0f || rider->isComputer()) {
+        return force;
+    }
+    // Four times what the game gives is little, as most speed comes from the slope: a push of about 0 to 100 km/h in two
+    // seconds as well, which fades towards the 120 km/h that riders usually reach.
+    constexpr float kPush = 2500.0f;
+    const float share = 1.0f - ~rider->Velocity / 3333.3335f;
+    return force * 4.0f + (share > 0.0f ? kPush * share : 0.0f);
+}
+
+bool port_reset_refused(cRider* rider)
+{
+    if (g_noReset.value == 0 || rider->isComputer()) {
+        return false;
+    }
+    if (rider->getMotionState() == MS_Wipeout) {
+        stand_up(rider);
+    }
+    return true;
+}
+
+void port_cheats_before_update()
+{
+    if (!cBE::getBE()) {
+        return;
+    }
+    if (const int times = g_addMoney.exchange(0)) {
+        add_money(100000 * times);
+    }
+    if (g_unlockAll.exchange(false)) {
+        unlock_everything();
+    }
+}
+
 bool& port::debug_switch(const char* name)
 {
     static std::mutex lock;
@@ -341,6 +472,10 @@ void port::cheats::set(const char* key, int32_t value)
         g_saveSpot = true;
     } else if (strcmp(key, "go_spot") == 0) {
         g_goSpot = true;
+    } else if (strcmp(key, "add_money") == 0) {
+        g_addMoney++;
+    } else if (strcmp(key, "unlock_all") == 0) {
+        g_unlockAll = true;
     } else {
         for (const RenderSwitch& s : kRenderSwitches) {
             if (strcmp(key, s.key) == 0) port::debug_switch(s.env) = value != 0;

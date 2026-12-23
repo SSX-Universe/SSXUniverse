@@ -3425,10 +3425,27 @@ index 907ae09..81e6ec6 100644
      /* 0x0D4 */ bool IsEven;
      /* 0x0D8 */ int NumFocusInstances;
 diff --git a/src/ai/motion/airmotion.cpp b/src/ai/motion/airmotion.cpp
-index cb5c6c9..d495f68 100644
+index cb5c6c9..0a6de5d 100644
 --- a/src/ai/motion/airmotion.cpp
 +++ b/src/ai/motion/airmotion.cpp
-@@ -48,7 +48,7 @@ void cAirMotion::loseFocus(eMotionState next)
+@@ -26,6 +26,7 @@
+ #include "wscript/wscriptman.h"
+ #include "be/beintstat.h"
+ #include "be/be.h"
++#include "ps2/cheats.h"
+ 
+ // The matrix's third row (t4mat::getZAxis in the PSP build).
+ static inline t4Vector zAxis(const t4Matrix& m) { return static_cast<const t4Vector&>(m.Rows.ZAxis); }
+@@ -36,7 +37,7 @@ static inline bool isAirAdjusting(float adjust) { return EA::Math::fAbs(adjust)
+ void cAirMotion::gainFocus(eMotionState prev)
+ {
+     IsLandVelAlign = prev == MS_Handplant;
+-    AirPredictor->startLaunchIntoAir(Orientation.P, Velocity, 3333.3335f);
++    AirPredictor->startLaunchIntoAir(Orientation.P, Velocity, port_speed_limit(this, 3333.3335f)); // PORT: the Cheats page's
+ }
+ 
+ void cAirMotion::loseFocus(eMotionState next)
+@@ -48,7 +49,7 @@ void cAirMotion::loseFocus(eMotionState next)
  void cAirMotion::step()
  {
      updateWind();
@@ -3437,7 +3454,7 @@ index cb5c6c9..d495f68 100644
      GroundNormal = zAxis(RiderRoot);
      GroundVelocity = t4Vector::Zero;
      if (AirPredictor->isSimDone()) {
-@@ -60,10 +60,10 @@ void cAirMotion::step()
+@@ -60,10 +61,10 @@ void cAirMotion::step()
              float timeLeft = AirPredictor->getAirTimeLeft();
              float timeWarp = TimeWarp;
              float blend;
@@ -3450,11 +3467,31 @@ index cb5c6c9..d495f68 100644
              }
              float maxAngle = TimeWarp * deg2rad(80.0f);
              if (getControlState() == CS_Spin && isAirAdjusting(RiderHandler->AirAdjSpin)) {
+@@ -104,8 +105,9 @@ void cAirMotion::resolve()
+                 static_cast<eSurfaceType>(info.Stype));
+             if (surface->IsResetSurface ||
+                 (info.Patch && tIntersectInfo::isPatchResetSurface(info.Patch->m_sSurfaceFlags))) {
+-                checkForReset(false, eAR_ResetSurface);
+-                return;
++                if (checkForReset(false, eAR_ResetSurface)) { // PORT: false with the Cheats page's No reset
++                    return;
++                }
+             }
+             float sunk = (info.Ipos - Orientation.P) * info.Inorm - surface->PowderDepth3G;
+             if (sunk > 0.0f) {
 diff --git a/src/ai/motion/groundmotion.cpp b/src/ai/motion/groundmotion.cpp
-index 9ef8c4f..75e8ee9 100644
+index 9ef8c4f..1509d41 100644
 --- a/src/ai/motion/groundmotion.cpp
 +++ b/src/ai/motion/groundmotion.cpp
-@@ -73,7 +73,7 @@ void cGroundMotion::gainFocus(eMotionState prev)
+@@ -20,6 +20,7 @@
+ #include "sound/audiointerface.h"
+ #include "sound/ssxaudio.h"
+ #include "confman/cmphysics.h"
++#include "ps2/cheats.h"
+ 
+ // The ground tuning curves, by speed in km/h (PSP names; the PS2 keeps them in .sdata in this order).
+ extern const t2Vector* kPowderTiltBwd;
+@@ -73,7 +74,7 @@ void cGroundMotion::gainFocus(eMotionState prev)
      } else {
          speedFraction = 0.7f;
      }
@@ -3463,7 +3500,7 @@ index 9ef8c4f..75e8ee9 100644
  }
  
  float cGroundMotion::getSnowForce(const tSurfData* snow, float d, float v, float dt)
-@@ -88,11 +88,11 @@ float cGroundMotion::getSnowForce(const tSurfData* snow, float d, float v, float
+@@ -88,11 +89,11 @@ float cGroundMotion::getSnowForce(const tSurfData* snow, float d, float v, float
          force = -snow->Gravity * d / PowderDepth1G;
          force -= snow->PowderDamping * v;
      } else {
@@ -3477,7 +3514,7 @@ index 9ef8c4f..75e8ee9 100644
      return force;
  }
  
-@@ -303,7 +303,7 @@ void cGroundMotion::step()
+@@ -303,7 +304,7 @@ void cGroundMotion::step()
      if (TerminalVelocity < speed) {
          Velocity *= TerminalVelocity / speed;
      }
@@ -3486,7 +3523,16 @@ index 9ef8c4f..75e8ee9 100644
      const tSurfData* surfData = SSXApp->getGame()->getSurfPropCache()->getSurfData(SurfaceType);
      float lengthScale = AnimModel->ScaleVect.Vector.X; // PSP cAnimModel::getLengthScale
      PowderDepth1G = rateslide(PowderDepth1G, lengthScale * surfData->PowderDepth1G, dt * 100.0f);
-@@ -333,7 +333,7 @@ void cGroundMotion::step()
+@@ -316,7 +317,7 @@ void cGroundMotion::step()
+     float digSpeed = relVel * DigDir;
+     float lean = -Lean.Value;
+     float snowForce = getSnowForce(surfData, SnowOffset, normalSpeed, dt);
+-    float boostForce = getBoostForce(surfData);
++    float boostForce = port_boost_force(this, getBoostForce(surfData)); // PORT: the Cheats page's acceleration
+     float slipForce = getSlipForce(surfData, slipSpeed, snowForce / surfData->Gravity);
+     float digForce = getDigForce(surfData, digSpeed, slipSpeed, lean);
+     if (GroundNormal.Vector.Z < 0.0f && snowForce < 0.0f) {
+@@ -333,7 +334,7 @@ void cGroundMotion::step()
      float cosine;
      EA::Math::fSinCos(deg2rad(surfData->MaxLeanAngle * (steerMin + (edging * steerRange + steerRange))) * lean, sine,
                        cosine);
@@ -3495,7 +3541,7 @@ index 9ef8c4f..75e8ee9 100644
      t4Vector leanDir = GroundNormal * cosine + DigDir * sine;
      snowForce -= leanForce;
      t4Vector gravity(0.0f, 0.0f, -surfData->Gravity, 0.0f);
-@@ -344,7 +344,7 @@ void cGroundMotion::step()
+@@ -344,7 +345,7 @@ void cGroundMotion::step()
      }
  
      // Keep the board out of the packed snow under the powder.
@@ -3504,7 +3550,7 @@ index 9ef8c4f..75e8ee9 100644
      if (depth < 0.0f) {
          Orientation.P -= GroundNormal * depth;
          SnowOffset -= depth;
-@@ -366,7 +366,7 @@ void cGroundMotion::step()
+@@ -366,7 +367,7 @@ void cGroundMotion::step()
      float relSpeedSq = relVel * relVel;
      float height = Orientation.P * DampGroundNormal;
      if (EA::Math::fAbs(Brake.Value) > 0.5f && relSpeedSq < 250026.64f && getGroundNormal().Vector.Z > 0.8661f) {
@@ -3513,7 +3559,7 @@ index 9ef8c4f..75e8ee9 100644
          if (relSpeedSq < 2.0f) {
              keep = 0.0f;
          }
-@@ -413,7 +413,7 @@ void cGroundMotion::step()
+@@ -413,7 +414,7 @@ void cGroundMotion::step()
          if (relVel * SlipDir < 0.0f) {
              angle = -angle;
          }
@@ -3522,7 +3568,7 @@ index 9ef8c4f..75e8ee9 100644
          // kph2cps(20) in the PSP build.
          float fullHeadSpeed = 20.0f * 27.777779f;
          t4Vector downhill;
-@@ -426,9 +426,9 @@ void cGroundMotion::step()
+@@ -426,9 +427,9 @@ void cGroundMotion::step()
              downhill = getFront();
          }
          float across = EA::Math::fAbs(relVel * downhill) / relSpeed;
@@ -3535,7 +3581,7 @@ index 9ef8c4f..75e8ee9 100644
          if (angle <= 0.0f ? headMult <= -lean * 0.9f : headMult <= lean * 0.9f) {
              if (angle <= 0.0f) {
                  rate = rate * 0.9f * -lean;
-@@ -482,9 +482,9 @@ void cGroundMotion::step()
+@@ -482,9 +483,9 @@ void cGroundMotion::step()
          } else {
              float spinTurn = -dt * bracket(-maxSpin, delta * (maxSpin / deg2rad(45.0f)), maxSpin);
              if (spinTurn < 0.0f && turn < 0.0f) {
@@ -3547,7 +3593,7 @@ index 9ef8c4f..75e8ee9 100644
              } else {
                  turn += spinTurn;
              }
-@@ -493,10 +493,10 @@ void cGroundMotion::step()
+@@ -493,10 +494,10 @@ void cGroundMotion::step()
  
      // Slow riders facing forward turn with the lean.
      float frontDot = 0.0f < relSpeed ? relVel * getFront() / relSpeed : 0.0f;
@@ -3560,7 +3606,7 @@ index 9ef8c4f..75e8ee9 100644
      if (turn != 0.0f) {
          rotateOrientation(GroundNormal, turn);
      }
-@@ -517,9 +517,9 @@ void cGroundMotion::step()
+@@ -517,9 +518,9 @@ void cGroundMotion::step()
      if (SurfaceType != eST_Snow_Powder && SurfaceType != eST_Snow_DeepPowder && SurfaceType != eST_Impassable) {
          float into = relVel * GroundNormal;
          float oldSpeed = ~relVel;
@@ -3573,7 +3619,7 @@ index 9ef8c4f..75e8ee9 100644
          }
          relVel += bounce;
          float newSpeed = ~relVel;
-@@ -541,7 +541,7 @@ void cGroundMotion::step()
+@@ -541,7 +542,7 @@ void cGroundMotion::step()
              float sine = ~axis;
              if (sine > 0.001f) {
                  axis /= sine;
@@ -3582,7 +3628,7 @@ index 9ef8c4f..75e8ee9 100644
                  rotateOrientation(axis, tilt);
              }
          }
-@@ -570,7 +570,7 @@ void cGroundMotion::step()
+@@ -570,7 +571,7 @@ void cGroundMotion::step()
              chatter = 1.0f;
          }
          float amount = chatter * shake;
@@ -3591,7 +3637,7 @@ index 9ef8c4f..75e8ee9 100644
          if (ChatterTime >= deg2rad(360.0f)) {
              ChatterTime -= deg2rad(360.0f);
          }
-@@ -606,7 +606,13 @@ void cGroundMotion::resolve()
+@@ -606,7 +607,13 @@ void cGroundMotion::resolve()
          setMotionState(MS_Air);
          gSSXAudio->Lift(this);
      }
@@ -3605,7 +3651,7 @@ index 9ef8c4f..75e8ee9 100644
      float speed = ~Velocity;
      if (TerminalVelocity < speed) {
          Velocity *= TerminalVelocity / speed;
-@@ -630,17 +636,17 @@ void cGroundMotion::loseFocus(eMotionState next)
+@@ -630,17 +637,17 @@ void cGroundMotion::loseFocus(eMotionState next)
      {
          cRider* rider = this;
          rider->BoardAlign.Terminus = 0.0f;
@@ -4000,12 +4046,14 @@ index aa84561..e2b3449 100644
      virtual void getControlCmd(tControlCmd& _cmd);
      // cRider slots 16 to 19 (PS2 only; empty on cRider): the pad rumble.
 diff --git a/src/ai/rider.cpp b/src/ai/rider.cpp
-index 0c92c77..a3368a6 100644
+index 0c92c77..0905049 100644
 --- a/src/ai/rider.cpp
 +++ b/src/ai/rider.cpp
-@@ -62,7 +62,8 @@
+@@ -61,8 +61,10 @@
+ #include "world/worldcache.h"
  #include "confman/cmai.h"
  #include "render/rendertoggles.h"
++#include "ps2/cheats.h"
  
 -// This unit's .sdata string literals, for its functions linked from asm.
 +// This unit's .sdata string literals (global char arrays in retail; decompiled code refers to some by their D_
@@ -4013,7 +4061,7 @@ index 0c92c77..a3368a6 100644
  char D_004A1080[] = "hips";
  char D_004A1088[] = "head";
  char D_004A1090[] = "morph";
-@@ -154,11 +155,12 @@ void cRider::updateTerminalVelocity()
+@@ -154,12 +156,14 @@ void cRider::updateTerminalVelocity()
          if (target < TerminalVelocity) {
              blend = 0.97f;
          }
@@ -4025,9 +4073,11 @@ index 0c92c77..a3368a6 100644
 -        TerminalVelocity = mMinUltraBoostVelocity >? TerminalVelocity;
 +        TerminalVelocity = ps2_max(mMinUltraBoostVelocity, TerminalVelocity);
      }
++    TerminalVelocity = port_speed_limit(this, TerminalVelocity); // PORT: the Cheats page's uncapped speed
  }
  
-@@ -218,6 +220,7 @@ cRider::cRider()
+ // qsort comparator for the rider part loaders' tRiderLoader lists (populateMdlLoadList, populateTexLoadList):
+@@ -218,6 +222,7 @@ cRider::cRider()
      InitScriptObject();
      mWipeoutSlideHandle = -1;
      mWipeoutTumbleHandle = -1;
@@ -4035,7 +4085,7 @@ index 0c92c77..a3368a6 100644
      cAudioInterface::bxAudio()->RiderCreated(this);
      mInitialBoostPower = 0.0f;
      mBoostMode = kBOOST_Normal;
-@@ -569,7 +572,7 @@ void cRider::loadRider()
+@@ -569,7 +574,7 @@ void cRider::loadRider()
          GraftFromLowerSpine = AnimModel->getGraftMask(0, "lowerspine,middlespine,upperspine,neck,head,clavicleleft,bicepleft,biceptwistleft,forearmleft,handleft,clavicleright,bicepright,biceptwistright,forearmright,handright");
          ReactionGraftingMask = AnimModel->getGraftMask(0, "upperspine,neck,head,clavicleleft,bicepleft,biceptwistleft,forearmleft,handleft,clavicleright,bicepright,biceptwistright,forearmright,handright");
          GraftFromClavicles = AnimModel->getGraftMask(0, "neck,head,clavicleleft,clavicleright");
@@ -4044,7 +4094,7 @@ index 0c92c77..a3368a6 100644
          GraftFromLowerSpine |= morph;
          ReactionGraftingMask |= morph;
          switch (cBELibrary::getCharacterID(AIIndex)) {
-@@ -832,7 +835,7 @@ void cRider::putAt(const t4Vector& pos, const t4Vector& desFront, float height,
+@@ -832,7 +837,7 @@ void cRider::putAt(const t4Vector& pos, const t4Vector& desFront, float height,
      float sinangle = ~axis;
      if (sinangle > 0.001f) {
          axis /= sinangle;
@@ -4053,7 +4103,7 @@ index 0c92c77..a3368a6 100644
          tquat rot;
          rot.setrotation(axis, angle);
          Orientation.Q = rot * Orientation.Q;
-@@ -1033,7 +1036,7 @@ void cRider::updateSkeleton()
+@@ -1033,7 +1038,7 @@ void cRider::updateSkeleton()
          float sine = ~axis;
          if (sine > 1e-8f) {
              axis /= sine;
@@ -4062,7 +4112,7 @@ index 0c92c77..a3368a6 100644
              tquat turn;
              if (DampGroundNormal * boardSide < 0.0f) {
                  tquat q;
-@@ -1198,7 +1201,7 @@ float cRider::getGrabAnimSpeedScale() const
+@@ -1198,7 +1203,7 @@ float cRider::getGrabAnimSpeedScale() const
  // Moves TimeWarp toward the target by at most 1/1200 per call.
  void cRider::updateTimeWarp(float DesiredTimeWarp)
  {
@@ -4071,7 +4121,7 @@ index 0c92c77..a3368a6 100644
      if (DesiredTimeWarp + step < TimeWarp) {
          DesiredTimeWarp = TimeWarp - step;
      } else if (TimeWarp < DesiredTimeWarp - step) {
-@@ -1225,15 +1228,15 @@ inline float rateslide(float cur, float rate)
+@@ -1225,15 +1230,15 @@ inline float rateslide(float cur, float rate)
  // Runs down the boost and uber timers and drains the boost power bar in the draining boost modes.
  void cRider::updateBoost()
  {
@@ -4091,7 +4141,7 @@ index 0c92c77..a3368a6 100644
      } else if (UberStateSec > 0.0f) {
          UberStateSec = rateslide(UberStateSec, step);
          if (UberStateSec == 0.0f) {
-@@ -1286,7 +1289,7 @@ void cRider::updateAnimSpeeds()
+@@ -1286,7 +1291,7 @@ void cRider::updateAnimSpeeds()
          RiderAnim->getCurrentAnimSequence(kSEQR_LegsRel2nd)->TimeScale = timeScale;
      }
  
@@ -4100,7 +4150,7 @@ index 0c92c77..a3368a6 100644
          return;
      }
  
-@@ -1404,9 +1407,9 @@ void cRider::updateLegIK()
+@@ -1404,9 +1409,9 @@ void cRider::updateLegIK()
      if (ancat == kANCAT_Uber || ancat == kANCAT_UberGrind || ancat == kANCAT_WHitNoBoard ||
          ancat == kANCAT_WHitLoseBoard || ancat == kANCAT_WTumbleNoBoard || ancat == kANCAT_WSlideNoBoard ||
          ancat == kANCAT_WStuckNoBoard) {
@@ -4112,7 +4162,7 @@ index 0c92c77..a3368a6 100644
      }
  }
  
-@@ -1470,7 +1473,7 @@ void cRider::updateSplit1()
+@@ -1470,7 +1475,7 @@ void cRider::updateSplit1()
      IntersectRIDList[0].m_uiRID = 0xFFFFFFFF;
      updateTerminalVelocity();
      if (PostFinishSec >= 0.0f) {
@@ -4121,7 +4171,7 @@ index 0c92c77..a3368a6 100644
      }
  }
  
-@@ -1490,9 +1493,9 @@ void cRider::updateSplit3()
+@@ -1490,9 +1495,9 @@ void cRider::updateSplit3()
      const float kMaxDivergence = 4.5f;
      const float kMaxBouncey = 5.0f;
      const float kBounceyDecay = 1.3f;
@@ -4134,7 +4184,7 @@ index 0c92c77..a3368a6 100644
      if (NormalDivergence > kMaxDivergence) {
          checkForReset(false, eAR_Stuck);
      } else if (getMotionState() == MS_Air ||
-@@ -1611,7 +1614,7 @@ void cRider::updateSplit12()
+@@ -1611,7 +1616,7 @@ void cRider::updateSplit12()
          } else if (delta < -EA::Math::kPi) {
              delta += EA::Math::kPi * 2.0f;
          }
@@ -4143,7 +4193,7 @@ index 0c92c77..a3368a6 100644
      }
      updateDangerLevel();
  }
-@@ -1631,7 +1634,7 @@ void cRider::alignRiderAxis(const t4Vector& desUp, const t4Vector& desFront, flo
+@@ -1631,7 +1636,7 @@ void cRider::alignRiderAxis(const t4Vector& desUp, const t4Vector& desFront, flo
      float angle;
      t4Vector turnAxis;
      delta.getAngleAxis(angle, turnAxis);
@@ -4152,7 +4202,7 @@ index 0c92c77..a3368a6 100644
      // The turn reuses delta (retail keeps both in one stack slot), built w first as tquat::setrotation does.
      {
          float s, c;
-@@ -1751,7 +1754,12 @@ void cRider::renderBody()
+@@ -1751,7 +1756,12 @@ void cRider::renderBody()
          cGraphicsMan::TheGraphicsMan->SetIrradiance(PlayerIrradiance, 1);
          cGraphicsMan::TheGraphicsMan->SetBlendMode(GM_SRCxSRC_ALPHA__DSTxONE_MINUS_SRC_ALPHA);
          cGraphicsMan::TheGraphicsMan->SetViewportZBias(0.0f, Orientation.P);
@@ -4165,7 +4215,7 @@ index 0c92c77..a3368a6 100644
          cGraphicsMan::TheGraphicsMan->SetViewportZBias(0.0f, t4Vector::Zero);
      }
      if (SSXApp->getGame()->getCurrentRenderViewNum() == 0 || mUpdateMinAnimOnly) {
-@@ -1869,13 +1877,15 @@ void cRider::RenderShadow()
+@@ -1869,13 +1879,15 @@ void cRider::RenderShadow()
  
  // GCC 2.x named return value ("return pos"): retail builds the vector straight into the caller's result, which
  // a local plus "return" doesn't reproduce (it builds on the stack and copies with lq/sq).
@@ -4182,7 +4232,7 @@ index 0c92c77..a3368a6 100644
  }
  
  // The same limit isInVertZone tests (about 53 degrees in radians; no natural expression gives its bits).
-@@ -2283,6 +2293,7 @@ void cRider::OnEndObjectUse(int playerID)
+@@ -2283,6 +2295,7 @@ void cRider::OnEndObjectUse(int playerID)
  void cRider::OnInSeqUpdate(cScriptPlayerEntity* pEntity, int type, float currFrame, float frameDelta, int eventBits)
  {
      if (mPlayingNIS) {
@@ -4190,7 +4240,7 @@ index 0c92c77..a3368a6 100644
          tSSXFrameActor frame;
          GetSSXActorFrame(pEntity, &frame);
          DoInSeqAnimUpdate(&frame, currFrame, frameDelta, eventBits);
-@@ -2307,8 +2318,8 @@ void cRider::OnInSeqKeyEvent(cScriptPlayerEntity* pEntity, int type, float currF
+@@ -2307,8 +2320,8 @@ void cRider::OnInSeqKeyEvent(cScriptPlayerEntity* pEntity, int type, float currF
                      // OnInSeqKeyEvent placeholder signature takes the two riders as ints.
                      id -= 0x64;
                      cAudioInterface::bxAudio()->OnInSeqKeyEvent(
@@ -4201,7 +4251,7 @@ index 0c92c77..a3368a6 100644
                  }
                  mHasTriggeredSpeechEvents = true;
              }
-@@ -2708,8 +2719,8 @@ void cRider::updateWind()
+@@ -2708,8 +2721,8 @@ void cRider::updateWind()
              direction.Vector.W = 0.0f;
              cSinCosTable::sincos(angle, direction.Vector.Y, direction.Vector.X);
              float deficit = speed - Velocity * direction;
@@ -4212,7 +4262,7 @@ index 0c92c77..a3368a6 100644
                  applyBoost(boost);
              }
          }
-@@ -2731,3 +2742,8 @@ unsigned int cRider::syncCheckSum()
+@@ -2731,3 +2744,8 @@ unsigned int cRider::syncCheckSum()
      checkSum.Value = position + (Orientation.Q.Vector.X + Orientation.Q.Vector.Y + Orientation.Q.Vector.Z + Orientation.Q.Vector.W);
      return checkSum.Bits;
  }
@@ -4481,10 +4531,18 @@ index d82a575..a9ef39a 100644
              continue;
          }
 diff --git a/src/ai/ridercontrol.cpp b/src/ai/ridercontrol.cpp
-index 7db9567..9145087 100644
+index 7db9567..b4e4787 100644
 --- a/src/ai/ridercontrol.cpp
 +++ b/src/ai/ridercontrol.cpp
-@@ -35,25 +35,25 @@ void cRider::setupLean(float desLean)
+@@ -22,6 +22,7 @@
+ #include "intersect/intersectinfo.h"
+ #include "wscript/wscriptman.h"
+ #include "confman/cmphysics.h"
++#include "ps2/cheats.h"
+ 
+ // Slides the lean towards the new value; below full speed the lean is scaled down.
+ void cRider::setupLean(float desLean)
+@@ -35,25 +36,25 @@ void cRider::setupLean(float desLean)
      if (SurfaceType == eST_Snow_Powder || SurfaceType == eST_Snow_DeepPowder || SurfaceType == eST_Impassable) {
          rate *= cfm_sav::Physics_Lean_kLeanRatePowderDamp;
      }
@@ -4514,7 +4572,7 @@ index 7db9567..9145087 100644
          return;
      }
      if (desCrouch > 0.0f && Brake.Value != 0.0f) {
-@@ -61,7 +61,7 @@ void cRider::setupCrouchBrake(float desCrouch, float desBrake)
+@@ -61,7 +62,7 @@ void cRider::setupCrouchBrake(float desCrouch, float desBrake)
      }
      float distance = EA::Math::fAbs(desCrouch - Crouch.Value);
      float rate = distance >= 0.1f ? distance * 0.10000183f : 0.010000183f;
@@ -4523,7 +4581,7 @@ index 7db9567..9145087 100644
  
      if (desBrake > 0.0f && (Crouch.Value > 0.0f || Velocity * SlipDir < 0.0f)) {
          desBrake = 0.0f;
-@@ -69,7 +69,7 @@ void cRider::setupCrouchBrake(float desCrouch, float desBrake)
+@@ -69,7 +70,7 @@ void cRider::setupCrouchBrake(float desCrouch, float desBrake)
      if ((EA::Math::fAbs(Brake.Value) <= 0.1f && Lean.Value < 0.0f) || (Brake.Value < -0.1f && Lean.Value < 0.1f)) {
          desBrake = -desBrake;
      }
@@ -4532,7 +4590,7 @@ index 7db9567..9145087 100644
  }
  
  // Starts a boost warp sized by how full the boost bar is (with the turbo sound), or turns it off. While a boost
-@@ -93,7 +93,7 @@ void cRider::setupBoostWarp(bool isHeld, bool isPressed)
+@@ -93,7 +94,7 @@ void cRider::setupBoostWarp(bool isHeld, bool isPressed)
              cAudioInterface::bxAudio()->TurboOn(this, isPressed);
          }
          if (SpeedBoostSec == 0.0f && mBoostMode != kBOOST_Unlimited && UberState < eUS_SuperUberMax) {
@@ -4541,7 +4599,18 @@ index 7db9567..9145087 100644
          }
      } else {
          if (isHeld && isPressed) {
-@@ -203,7 +203,7 @@ void cRider::applyJumpPop(float jumpPower)
+@@ -169,7 +170,9 @@ void cRider::applyJumpPop(float jumpPower)
+         flatStart.Vector.Z = 0.0f;
+         flatChange.Vector.Z = 0.0f;
+         if (flatStart * flatChange < 0.0f) {
+-            Velocity -= rampStep(TerminalVelocity * 0.5f, TerminalVelocity * 0.7f, speed) * flatChange;
++            // PORT: the usual limit's share also while the Cheats page takes the limit away.
++            const float limit = port_speed_uncapped(this) ? 3333.3335f : TerminalVelocity;
++            Velocity -= rampStep(limit * 0.5f, limit * 0.7f, speed) * flatChange;
+         }
+     }
+ 
+@@ -203,7 +206,7 @@ void cRider::applyJumpPop(float jumpPower)
              factor = kHopPenalty;
          } else {
              float t = (elapsed - kMinHopPenaltyTime) * (1.0f / (kMaxHopPenaltyTime - kMinHopPenaltyTime));
@@ -4550,7 +4619,7 @@ index 7db9567..9145087 100644
              factor = t + (1.0f - t) * kHopPenalty;
          }
          Velocity *= factor;
-@@ -499,13 +499,13 @@ void cRider::checkForProximityAction()
+@@ -499,13 +502,13 @@ void cRider::checkForProximityAction()
          ProximityActionDelay = 0.0f;
          return;
      }
@@ -4566,7 +4635,7 @@ index 7db9567..9145087 100644
              if (Opponents[i].IsValid && Opponents[i].ShouldTaunt && Opponents[i].LastTauntTick + 600 <= AITick()) {
                  float diff = minradian(Opponents[i].Theta - heading);
                  if (Opponents[i].XYDist < 1000.0f) {
-@@ -528,7 +528,7 @@ void cRider::checkForProximityAction()
+@@ -528,7 +531,7 @@ void cRider::checkForProximityAction()
          }
      }
      if (static_cast<int>(_AIrand() % 100) < 100) {
@@ -4575,7 +4644,17 @@ index 7db9567..9145087 100644
              if (Opponents[i].IsValid) {
                  float diff = minradian(Opponents[i].Theta - heading);
                  if (Opponents[i].XYDist < 1000.0f && deg2rad(120.0f) < EA::Math::fAbs(diff)) {
-@@ -655,7 +655,7 @@ bool cRider::checkForPunch(bool isLeft, bool isRight)
+@@ -549,6 +552,9 @@ void cRider::checkForProximityAction()
+ // Starts a reset (forced, or for an automatic reason); false when there is nothing to do.
+ bool cRider::checkForReset(bool isResetInput, eAutoReset forceAutoReset)
+ {
++    if (!isResetInput && forceAutoReset != eAR_None && port_reset_refused(this)) {
++        return false; // PORT: the Cheats page's No reset
++    }
+     if (isResetInput || forceAutoReset != eAR_None) {
+         SpeedBoostSec = 0.0f;
+         TrickBoostSec = 0.0f;
+@@ -655,7 +661,7 @@ bool cRider::checkForPunch(bool isLeft, bool isRight)
                  RiderAnim->clearGraftingMask();
              }
              if (RiderAnim->getCurrentAnimCategory(kSEQR_GraftCycle) == kANCAT_Punch) {
