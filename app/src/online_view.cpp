@@ -778,8 +778,10 @@ bool OnlineView::StillRiding(size_t rider) const {
   return m && m->races && m->here && !m->time && !party_->Out(*m);
 }
 
-// Once this player is through, the camera goes on to who is still riding, until nobody is.
+// Once this player is through in a party, the camera goes on to who is still riding, until nobody is. Against computer
+// riders alone the results come at once, and fill in as those arrive.
 void OnlineView::Spectate() {
+  if (!party_) return;
   constexpr double kFirst = 4.0, kStays = 3.0;  // seconds: after the finish, and on somebody who has just finished
   if (!race_ || !riders_ || race_->Phase() != online::RidePhase::Finished) {
     if (watched_) riders_->Watch(0);
