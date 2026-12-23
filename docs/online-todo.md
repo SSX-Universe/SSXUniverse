@@ -48,6 +48,7 @@ once the owner has checked it, to "Done". The plan behind it is ROADMAP Phase 9,
 | How well computer riders do | open | Asked for by the owner: settings for the computer riders' difficulty in SSX Online. Single Event has Easy, Medium and Hard ("Opponents ride") so far; more steps or harder ones are to be agreed. |
 | Two players of one machine in a party | open | Comes with two players on one screen. |
 | Conquer the Mountain online | open | An idea of the owner's. What it needs is to be agreed; SSX 3's own Online menu entry, hidden for now, may become the way in. |
+| Six players in a lobby by default | open | Asked for by the owner (24 December): a lobby takes up to six unless that is changed; now it is always up to eight. |
 | Map voting | open | Asked for by the owner: players in a party vote for the next course. |
 | Event modifiers | open | Asked for by the owner (23 December): modifiers for an event, chosen in Event settings, with the game's cheats among them. Which ones is to be agreed. |
 | More game modes | open | Asked for by the owner (23 December): support for several modes besides Race and Slopestyle, such as hide and seek, a running mode and hot potato. Their rules are to be agreed. |
