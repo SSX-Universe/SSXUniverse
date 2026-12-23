@@ -275,7 +275,8 @@ typedef struct SsxHostApi {
     int (*frame_rate_unlimited)(void* host);
 
     /* Opens the launcher's in-game menu, on its Settings: what a game does where its own menus say Options, as all
-     * options are in the launcher. Returns at once; the game is paused at its next present until the player goes on. */
+     * options are in the launcher. Returns at once; the game is paused at its next present until the player goes on.
+     * The launcher makes the sound of opening it, so the game should make none for the button. */
     void (*open_menu)(void* host);
 
     /* How loud the player wants a kind of sound (SsxSoundKind), 0..1, for games that mix theirs apart. The master volume

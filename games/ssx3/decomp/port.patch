@@ -11205,7 +11205,7 @@ index bae930a..753d65c 100644
  char D_004A2410[] = "points";
  char D_004A2418[] = "ngca";
 diff --git a/src/fe/ovstatepause.cpp b/src/fe/ovstatepause.cpp
-index 8b77f68..d0b10e9 100644
+index 8b77f68..97037f5 100644
 --- a/src/fe/ovstatepause.cpp
 +++ b/src/fe/ovstatepause.cpp
 @@ -1,4 +1,7 @@
@@ -11247,8 +11247,13 @@ index 8b77f68..d0b10e9 100644
      if (cGameComm::mGameComm != 0 && cGameComm::mGameComm->isPauseTimeout()) {
          cGameComm::mGameComm->sendPauseCmd(false);
          cGameComm::mGameComm->stopPauseTimeout();
-@@ -312,6 +330,13 @@ void cOVTemplate_PauseMenu::onWidgetEvent(cUIThing* pWidget, unsigned int Event)
+@@ -310,8 +328,18 @@ void cOVTemplate_PauseMenu::onWidgetEvent(cUIThing* pWidget, unsigned int Event)
+             sound->playSound(4);
+             return;
          }
++#ifdef SSX3_PORT
++        if (pWidget->mMiscData != 3) // PORT: the launcher's menu makes the sound for the options
++#endif
          sound->playSound(6);
          cOVTemplate_PauseMenu::mSelectedMenuIndex = menu->getSelectedIndex();
 +#ifdef SSX3_PORT
@@ -11261,7 +11266,7 @@ index 8b77f68..d0b10e9 100644
          int frame = UnknownC0->getFrameByLabel(GetHashValue32("trans_out"));
          UnknownC0->playFrame(frame, cUIThread::kTHREAD_NORMAL);
          mScreenExiting = true;
-@@ -530,7 +555,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+@@ -530,7 +558,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
          listBox->addEntryByStringID(GetHashValue32("kT_CMNHUDFull"), reinterpret_cast<void*>(0));
          listBox->addEntryByStringID(GetHashValue32("kT_CMNHUDMinimal"), reinterpret_cast<void*>(1));
          listBox->addEntryByStringID(GetHashValue32("kT_CMNHUDNone"), reinterpret_cast<void*>(2));
@@ -11270,7 +11275,7 @@ index 8b77f68..d0b10e9 100644
              listBox->setCurrentEntryByIndex(index);
          }
      }
-@@ -540,7 +565,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+@@ -540,7 +568,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
          listBox->addEntryByStringID(GetHashValue32("kT_OVRCMNMid"), reinterpret_cast<void*>(0x3D));
          listBox->addEntryByStringID(GetHashValue32("kT_OVRCMNFar"), reinterpret_cast<void*>(0x3E));
          if (listBox->getEntryByData(
@@ -11279,7 +11284,7 @@ index 8b77f68..d0b10e9 100644
                  &index)) {
              listBox->setCurrentEntryByIndex(index);
          }
-@@ -561,7 +586,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+@@ -561,7 +589,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
          listBox->addEntryByStringID(GetHashValue32("kT_OVRCMNFar"), reinterpret_cast<void*>(0x3E));
          cGameViewMan* views = SSXApp->getGame()->ViewMan;
          if (views->getNumView() >= 2) {
@@ -11288,7 +11293,7 @@ index 8b77f68..d0b10e9 100644
                                          &index)) {
                  listBox->setCurrentEntryByIndex(index);
              }
-@@ -599,7 +624,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+@@ -599,7 +627,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
          listBox->addEntryByStringID(GetHashValue32("kT_CMNOff"), reinterpret_cast<void*>(0));
          listBox->addEntryByStringID(GetHashValue32("kT_CMNOn"), reinterpret_cast<void*>(1));
          unsigned char entry;
@@ -11297,7 +11302,7 @@ index 8b77f68..d0b10e9 100644
              listBox->setCurrentEntryByIndex(entry);
          }
          cAudioInterface::bxAudio()->SetUseDJSpeech(options->getOptions().iUseDJSpeech);
-@@ -609,7 +634,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
+@@ -609,7 +637,7 @@ void cOVState_PAUSE_OPTIONS::onCreateScreen()
          listBox->addEntryByStringID(GetHashValue32("kT_CMNOff"), reinterpret_cast<void*>(0));
          listBox->addEntryByStringID(GetHashValue32("kT_CMNOn"), reinterpret_cast<void*>(1));
          unsigned char entry;
@@ -11306,7 +11311,7 @@ index 8b77f68..d0b10e9 100644
              listBox->setCurrentEntryByIndex(entry);
          }
          cAudioInterface::bxAudio()->SetArcadeSFX(options->getOptions().iUseArcadeSFX);
-@@ -714,11 +739,11 @@ void cOVState_PAUSE_OPTIONS::onWidgetEvent(cUIThing* pWidget, unsigned int Event
+@@ -714,11 +742,11 @@ void cOVState_PAUSE_OPTIONS::onWidgetEvent(cUIThing* pWidget, unsigned int Event
              cBEOptionInterface::mOption.iHUDDetail = static_cast<cUIListBox*>(pWidget)->mCurrentEntry;
          } else if (pWidget->getHashName() == GetHashValue32("1lb")) {
              eCamAlgoType type =
@@ -29383,7 +29388,7 @@ index d6e4477..27dbc86 100644
          corner.Vector.X += x;
          corner.Vector.Y += y;
 diff --git a/src/ui/uimenu.cpp b/src/ui/uimenu.cpp
-index 731d15a..2bf117a 100644
+index 731d15a..83917a9 100644
 --- a/src/ui/uimenu.cpp
 +++ b/src/ui/uimenu.cpp
 @@ -1,4 +1,7 @@
@@ -29399,8 +29404,8 @@ index 731d15a..2bf117a 100644
          getScreen()->getParentState()->onWidgetEvent(item, cUIState::kONOPTION);
          int flags = getScreen()->getParentState()->onWidgetMenu(this, cUIMenu::kONOPTION, mScrollItemCurrent - mScrollItemOffset);
 +#ifdef SSX3_PORT
-+        if (port_options_opened()) { // PORT: the launcher's menu opens over this one, which stays
-+            flags &= ~cUIThing::kDEFAULTFRAMEJUMP;
++        if (port_options_opened()) { // PORT: the launcher's menu opens over this one, which stays, and makes the sound
++            flags &= ~(cUIThing::kDEFAULTFRAMEJUMP | cUIThing::kDEFAULTSOUND);
 +        }
 +#endif
          if (flags & cUIThing::kDEFAULTFRAMEJUMP) {

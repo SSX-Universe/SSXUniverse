@@ -1143,6 +1143,8 @@ int Run(Options opt) {
       if (menuOpen) {
         canvas.Begin(picture.w, picture.h);
         menuAction = showMenu(picture, dt, scriptFrame, cue);
+        // The game's own button opened it: its sound comes from here, as the game's would only be heard on resuming.
+        if (optionsAsked && cue == ui::Cue::None) cue = ui::Cue::Accept;
         for (const auto& [key, value] : app.TakeCheatChanges()) {
           log::Info("Cheat {} = {}", key, value);
           game->SetCheat(key, value);
