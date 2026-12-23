@@ -10,6 +10,7 @@ and once checked in the game it moves to "Done" at the bottom. SSX Online and th
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
+| Settings | Changing the camera in the settings does nothing until later | open | Reported by the owner (23 December): with the game running, a change to the camera in Settings > Games (F1) is not taken up at once, as every setting should be. |
 | Rendering | The board's trail isn't correct | open | Reported by the owner (23 December): the trail a board leaves in the snow isn't right. To be compared with the PS2 at the same place. SSX Online has the same on its own list. |
 | Gameplay | Some tricks on rails while boosting wipe out when they don't on the PS2 | needs details | Not the frame rate: computer riders boosting, pressing and uber grinding on rails on three courses hit something 24 times in about 11.5 minutes on rails at 60 updates a second and 33 in 17.5 at 240. The rail code matches the original's. Two causes seen, both the original's rules: an uber grind still held when the rider lands after the rail always wipes out, which boosting brings on sooner; and touching a solid object beside the rail counts as a head-on hit. Still needed: which trick, which rail, and whether the rider falls on the rail or on landing. |
 | Sound | The radio's DJ may not be working correctly | needs details | Logged every line: the DJ's intro, artist intro and first-run lines are asked for and played, the music is turned down under them, and their volume is right. Still needed: what sounded wrong, and where. |
