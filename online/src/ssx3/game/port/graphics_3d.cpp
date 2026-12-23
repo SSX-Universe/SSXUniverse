@@ -333,14 +333,44 @@ cGridMesh* cPS2GraphicsMan::CreateGridMesh(int width, int height, int flags)
 
 namespace {
 
+// Gives a vertex at p, of a ribbon's lines a and b at i (next: the slice beside it), the depth of what is `over` above
+// the ribbon in the same place on the screen.
+void nearer(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, int i, int next, const t4Vector& eye, float over,
+            const t4Vector& p, port::gfx::Vertex& v)
+{
+    const float ax = b[i].p.x - a[i].p.x, ay = b[i].p.y - a[i].p.y, az = b[i].p.z - a[i].p.z;
+    const float bx = a[next].p.x - a[i].p.x, by = a[next].p.y - a[i].p.y, bz = a[next].p.z - a[i].p.z;
+    const float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    const float ex = eye.x - p.x, ey = eye.y - p.y, ez = eye.z - p.z;
+    // How far the eye is above the ribbon: so much of the way to it is `over`.
+    const float length = sqrtf(nx * nx + ny * ny + nz * nz);
+    const float height = length > 0.0f ? fabsf(nx * ex + ny * ey + nz * ez) / length : 0.0f;
+    const float part = height > over * 5.0f ? over / height : 0.2f;
+    t4Vector q = p;
+    q.x += ex * part, q.y += ey * part, q.z += ez * part;
+    port::gfx::Vertex to;
+    port::gfx::clip_vertex(gm, q, to);
+    if (v.w > 0.0f && to.w > 0.0f && to.z > -to.w) {
+        v.z = to.z / to.w * v.w;
+    }
+}
+
 // One ribbon between two vertex lines of a ring (both tBxVertex layout: u, v, q, pad, r, g, b, a as ints, the
 // position): count vertices from start (wrapping at ringSize), as a textured triangle strip, each pair's alpha
-// scaled by alphaScale + k * alphaStep (clamped to 0 and maxScale).
+// scaled by alphaScale + k * alphaStep (clamped to 0 and maxScale). A mark writes the full alpha instead, untextured.
+// Its depth is taken `over` cm above the ribbon, measured square to it, while it stays where it is on the screen.
 void draw_ribbon(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, int start, int count, int ringSize,
-                 float alphaScale, float alphaStep, float maxScale, bool far = false)
+                 float alphaScale, float alphaStep, float maxScale, bool far = false, bool mark = false,
+                 float over = 0.0f)
 {
     if (count < 2) return;
-    port::gfx::Vertex* v = port::gfx::queue_draw(gm, port::gfx::kTriangleStrip, true, count * 2);
+    t4Vector eye;
+    if (over > 0.0f) {
+        t4Matrix camera = gm->GetView();
+        camera.transposeInverse();
+        eye = camera.getOffset();
+    }
+    port::gfx::Vertex* v = port::gfx::queue_draw(gm, port::gfx::kTriangleStrip, !mark, count * 2);
     for (int k = 0; k < count; k++) {
         int i = (start + k) % ringSize;
         float scale = alphaScale + alphaStep * (float)k;
@@ -349,6 +379,9 @@ void draw_ribbon(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, in
         for (int e = 0; e < 2; e++) {
             port::gfx::Vertex& o = v[k * 2 + e];
             port::gfx::clip_vertex(gm, line[e]->p, o);
+            if (over > 0.0f) {
+                nearer(gm, a, b, i, (i + (k + 1 < count ? 1 : ringSize - 1)) % ringSize, eye, over, line[e]->p, o);
+            }
             if (far) {
                 // Retail's flattened screen scale (z 0, the far end of the z buffer), just inside the far plane.
                 o.z = o.w * 0.99999f;
@@ -359,7 +392,7 @@ void draw_ribbon(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, in
             o.g = (float)line[e]->g;
             o.b = (float)line[e]->b;
             float alpha = (float)line[e]->a * scale;
-            o.a = alpha > 255.0f ? 255.0f : alpha;
+            o.a = mark || alpha > 255.0f ? 255.0f : alpha;
         }
     }
 }
@@ -371,15 +404,16 @@ void draw_ribbon(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, in
 // dip below the snow, so they are drawn through a hole made in the z buffer where the base ribbon (0-1, on the
 // surface) can be seen:
 //   1. the base ribbon writes alpha 0 (FRAME masked to alpha, z always, no z write);
-//   2. again, depth tested (ZTST GEQUAL) with FBA: the alpha's top bit set where it is seen;
+//   2. again, depth tested (ZTST GEQUAL) with FBA: the alpha's top bit set where it is seen (here by writing the full
+//      alpha: blending has no factor that sets it whatever the draw's own is);
 //   3. again where that bit is set (DATE, DATM 1) at z 0 (the flattened screen scale), z always and written: the
 //      z buffer is pushed to far there, the alpha back to 0;
-//   4. the walls with their own alpha (blend mode 5), depth tested and written, with FBA (the fix-up layer is on);
+//   4. the walls with their own alpha (blend mode 5), depth tested and written, with FBA (the fix-up layer is on): here
+//      they are drawn once more for the mark alone, at the same depth;
 //   5. the fix-up layer (cBoardTrail::m_DrawFixupLayer, on by default): the base ribbon with its own alpha where no
 //      wall was drawn (DATE, DATM 0), depth tested and written.
-// Every trail goes through each pass before the next. They are drawn after the rest of the world (late draws: the
-// course's layer 4 sorts after the trails' 3 here, and the hole needs the course in the z buffer), each pass over
-// the first (overlay draws, graphics_record.cpp).
+// Every trail goes through each pass before the next, each over the first (overlay draws, graphics_record.cpp). As on the
+// PS2 they come between the snow (layer 2) and what stands on it (4), so that boards and feet cover them.
 void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT* trails, int count)
 {
     SetDefaultDrawState();
@@ -394,28 +428,32 @@ void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT* trails, int cou
     SetTexture(getEffectTexMap(cBoardTrail::Texture()), 0);
     static const int kWalls[5][2] = {{2, 0}, {0, 3}, {3, 4}, {4, 1}, {1, 5}};
     bool fixup = cBoardTrail::DrawFixupLayer() != 0;
-    port::gfx::late_next = true;
-    for (int pass = 0; pass < 5; pass++) {
-        if (pass == 4 && !fixup) {
+    // The course is drawn in at most seven flat pieces a side to a patch, but ridden on its curves, so in a dip the snow
+    // that is drawn can be a little over the trail's crests, which are 8 cm high, and would hide a piece of the trail.
+    const float kSnowOver = 15.0f;
+    enum { kClear, kMark, kHole, kGroove, kGrooveMark, kFixup, kPasses };
+    for (int pass = 0; pass < kPasses; pass++) {
+        if (pass == kGrooveMark && !fixup) {
             break;
         }
+        const bool mark = pass == kMark || pass == kGrooveMark;
+        const bool walls = pass == kGroove || pass == kGrooveMark;
         port::gfx::overlay_next = pass > 0;
-        // FRAME's mask (passes 1-3 write only the alpha) as blend mode 3 (the colour kept, the alpha written).
-        CurrentDrawState()->blendMode(pass < 3 ? 3 : 5);
-        CurrentDrawState()->depthTestMode(pass == 0 || pass == 2 ? 2 : 1);
-        CurrentDrawState()->depthMaskMode(pass < 2 ? 1 : 0);
-        port::gfx::dest_alpha_next = pass == 2 ? 1 : pass == 4 ? 2 : 0;
-        port::gfx::fba_next = pass == 1 || (pass == 3 && fixup);
+        // FRAME's mask (what writes only the alpha) as blend mode 3 (the colour kept, the alpha written).
+        CurrentDrawState()->blendMode(pass == kGroove || pass == kFixup ? 5 : 3);
+        CurrentDrawState()->depthTestMode(pass == kClear || pass == kHole ? 2 : 1);
+        CurrentDrawState()->depthMaskMode(pass == kClear || mark ? 1 : 0);
+        port::gfx::dest_alpha_next = pass == kHole ? 1 : pass == kFixup ? 2 : 0;
         for (int t = 0; t < count; t++) {
             const BoardTrailInfoT& trail = trails[t];
             if (trail.stripLength < 2) continue;
-            if (pass < 3) {
+            if (pass <= kHole) {
                 draw_ribbon(this, trail.verts[0], trail.verts[1], trail.startIndex, trail.stripLength, 54, 0.0f, 0.0f,
-                            1.0f, pass == 2);
-            } else if (pass == 3) {
+                            1.0f, pass == kHole, mark, mark ? kSnowOver : 0.0f);
+            } else if (walls) {
                 for (int w = 0; w < 5; w++) {
                     draw_ribbon(this, trail.verts[kWalls[w][0]], trail.verts[kWalls[w][1]], trail.startIndex,
-                                trail.stripLength, 54, trail.alphaMultiplier, trail.alphaDelta, 1.0f);
+                                trail.stripLength, 54, trail.alphaMultiplier, trail.alphaDelta, 1.0f, false, mark);
                 }
             } else {
                 draw_ribbon(this, trail.verts[0], trail.verts[1], trail.startIndex, trail.stripLength, 54,
@@ -424,9 +462,7 @@ void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT* trails, int cou
         }
     }
     port::gfx::overlay_next = false;
-    port::gfx::late_next = false;
     port::gfx::dest_alpha_next = 0;
-    port::gfx::fba_next = false;
     CurrentDrawState()->clearUnknown0Bits6();
     CurrentDrawState()->clearUnknownC();
     SetDefaultDrawState();
