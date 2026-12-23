@@ -18,6 +18,7 @@ add_library(ssx_online_ssx3 STATIC
   scripts.cpp
   solids.cpp
   song.cpp
+  heard.cpp
   sounds.cpp
   stage.cpp
   style.cpp

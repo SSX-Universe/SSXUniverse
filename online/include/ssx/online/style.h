@@ -81,6 +81,10 @@ struct RiderState {
   Pressing pressing;
   u32 points = 0;       // for tricks, which every SSX game gives
   u32 doing = 0;         // in their own game's numbers, what others who ride by the same game have to know: whether they duck, say
+  // What there is to hear of them, in their own game's terms: another machine's riders make the same sounds of it. At most
+  // kMostHeard bytes. As word of it may get lost, it says again what sounded lately.
+  std::vector<u8> heard;
+  static constexpr size_t kMostHeard = 255;
   std::shared_ptr<const RiderSpray> spray;  // what they throw up; null for nothing
   RiderGlow glow;
   float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course

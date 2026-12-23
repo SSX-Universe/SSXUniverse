@@ -211,7 +211,8 @@ struct cSoundRider {
     bool isLocal() const { return Local; }
     bool isPastFinishLine() const { return PostFinishSec >= 0.0f; }
     int getViewIndex() const { return ViewIndex; }
-    int getAIIndex() const { return 0; }
+    int AIIndex = 0; // under PORT_MAX_RIDERS
+    int getAIIndex() const { return AIIndex; }
     int getIdentity() const { return Identity; }
     int GetWipeoutSlideHandle() const { return mWipeoutSlideHandle; }
     void SetWipeoutSlideHandle(int handle) { mWipeoutSlideHandle = handle; }

@@ -51,7 +51,7 @@ struct Bank {
 constexpr Bank kBanks[] = {{0, "data/audio/zbxsfx.bnk"}, {1, "data/audio/zboard.bnk"}, {16, "data/audio/zboardSPU.bnk"}, {10, "data/audio/land.bnk"},
                            {2, "data/audio/Mtn.bnk"}, {5, "data/audio/Crowd.bnk"}, {4, "data/audio/Transport.bnk"}};
 constexpr int kCrowdBank = 5;
-constexpr int kGruntBank = 14;
+constexpr int kGruntBank = 14, kOthersGruntBank = 15;
 
 // The rider's grunts, and the number the game knows them by (cRider::getIdentity).
 struct Grunts {
@@ -543,6 +543,8 @@ public:
       if (platform::ReadFile(platform::JoinPath(filesDir, std::string("DATA/AUDIO/") + g.file), bytes)) AddBank(kGruntBank, bytes);
       identity_ = g.identity;
     }
+    // The others', all in one bank (cSSXAudio::LoadGruntBank).
+    if (platform::ReadFile(platform::JoinPath(filesDir, "DATA/AUDIO/GRNT_AI.BNK"), bytes)) AddBank(kOthersGruntBank, bytes);
     library_.filesDir = filesDir;
     library_.members = members;
     if (platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/MUSIC.INF"), bytes)) library_.songs = ReadSongs({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
@@ -737,6 +739,7 @@ private:
     while (world_->Others.size() < now.others.size()) {
       game::cSoundRider& r = world_->Others.emplace_back();
       r.Human = false, r.Local = false;
+      r.AIIndex = static_cast<int>(std::min<size_t>(world_->Others.size(), PORT_MAX_RIDERS - 1));
       r.ViewIndex = -1;
       r.Orientation.P = game::t4Vector(0.0f, 0.0f, -1.0e7f, 1.0f);  // nowhere to be heard until they are there
       r.Motion = game::MS_Static;

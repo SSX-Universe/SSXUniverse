@@ -2,6 +2,7 @@
 // is what the online engine wants to know of them.
 #include "ssx/online/ssx3/style.h"
 
+#include "heard.h"
 #include "hud.h"
 #include "program.h"
 #include "riders.h"
@@ -96,6 +97,8 @@ public:
     state_.doing = Doing{r.getMotionState(), r.getControlState(), r.isBlocking(), r.isPunching(), r.isPastFinishLine(), r.Lean.Value, r.BoostWarp, r.SpeedBoostSec > 0.0f, r.TrickBoostSec > 0.0f,
                          r.UberState, punch.mActive ? r.PunchStrength : 0.0f, punch.mRightHand}.Pack();
 
+    heard_.Step(show->noise);
+    state_.heard = heard_.Pack();
     state_.details = show;
     if (!stage_.Filmed(index_)) return;
     game::cCamera& camera = *stage_.Camera();
@@ -110,6 +113,22 @@ public:
                      .yaw = std::atan2(way.y, way.x),
                      .pitch = std::atan2(way.z, std::hypot(way.x, way.y)),
                      .fieldOfView = 2.0f * std::atan(std::tan(camera.getFOV()) * 0.75f)};
+  }
+
+  // Of one whom another machine moves: only what there is to hear of them, as that one says.
+  void ShowElsewhere(const online::RiderState& there) {
+    const game::cPlayer& r = R();
+    auto show = std::make_shared<RideShow>();
+    show->noise = stillHeard_;
+    show->noise.calls.clear();
+    if (!heardFrom_.Read(there.heard, show->noise)) {
+      state_.details = nullptr;
+      return;
+    }
+    stillHeard_ = show->noise;
+    show->noise.motion = r.getMotionState(), show->noise.uber = r.UberState;
+    show->noise.at = there.board.offset * (1.0f / kMetres), show->noise.velocity = there.velocity * (1.0f / kMetres);
+    state_.details = std::move(show);
   }
 
   // What they throw up, with the pictures as LoadPictures has them, and how they glow (cRider::renderBody and
@@ -264,6 +283,9 @@ private:
   bool figure_;
   online::RiderState state_;
   float sun_ = -1.0f;
+  HeardSender heard_;
+  HeardReceiver heardFrom_;
+  RideNoise stillHeard_;  // what it last said of how they ride
   int downFor_ = 0;
 };
 
@@ -287,7 +309,10 @@ public:
       shown_[i].ShowSpray();
     }
   }
-  void Place(size_t rider, const online::RiderState* state) override { stage_.Place(rider, state); }
+  void Place(size_t rider, const online::RiderState* state) override {
+    stage_.Place(rider, state);
+    if (state && rider < shown_.size() && setups_[rider].by == online::MovedBy::Elsewhere) shown_[rider].ShowElsewhere(*state);
+  }
   void Watch(size_t rider) override { stage_.Watch(rider); }
   const online::ThingsNow& Things() const override { return stage_.Things(); }
   online::CoursePicture* Picture(rhi::Device& device) override { return stage_.Picture(device); }

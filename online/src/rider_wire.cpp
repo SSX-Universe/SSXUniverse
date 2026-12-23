@@ -86,7 +86,7 @@ u8 Share(float value) { return static_cast<u8>(std::lround(std::clamp(std::isfin
 // Flags (u8), how long since they left the ground or landed (ms, u16) and where (f32 x 3), if lately; when (ms, u16) and
 // where they come down, if that is known; the board's place (f32 x 3) and turn, velocity, how much sun and white (u8 each), what they are doing (u32), their points (u32); while they press a track,
 // its edges from the board, up and how far aside; the shapes (u16 and u8 each); the bones (u16), how big they are and how
-// far from the board they get (f32 each), then each one's turn and place.
+// far from the board they get (f32 each), then each one's turn and place. After the points: what there is to hear of them (its length as a u8).
 void WriteRider(const RiderState& rider, std::vector<u8>& out) {
   net::Writer w(out);
   const Vec3 at = rider.board.offset;
@@ -107,6 +107,9 @@ void WriteRider(const RiderState& rider, std::vector<u8>& out) {
   w.U8(Share(rider.fade));
   w.U32(rider.doing);
   w.U32(rider.points);
+  const size_t heard = rider.heard.size() <= RiderState::kMostHeard ? rider.heard.size() : 0;
+  w.U8(static_cast<u8>(heard));
+  w.Bytes(std::span(rider.heard).first(heard));
   if (rider.pressing.on) {
     Put(w, rider.pressing.left - at, kNear);
     Put(w, rider.pressing.right - at, kNear);
@@ -160,6 +163,8 @@ bool ReadRider(std::span<const u8> data, RiderState& out) {
   s.fade = static_cast<float>(r.U8()) / 255.0f;
   s.doing = r.U32();
   s.points = r.U32();
+  const std::span<const u8> heard = r.Bytes(r.U8());
+  s.heard.assign(heard.begin(), heard.end());
   if (s.pressing.on) {
     s.pressing.left = Get(r, kNear) + at;
     s.pressing.right = Get(r, kNear) + at;
@@ -259,7 +264,7 @@ std::optional<float> Height(Vec3 place, const Ground* ground) {
 // As they were between two that are known. What is either so or not stays as it was until the second.
 RiderState Within(const RiderState& a, const RiderState& b, float part) {
   RiderState s = Between(a, b, part);
-  if (part < 1.0f) s.inAir = a.inAir, s.onRail = a.onRail, s.doing = a.doing, s.flight = a.flight;
+  if (part < 1.0f) s.inAir = a.inAir, s.onRail = a.onRail, s.doing = a.doing, s.heard = a.heard, s.flight = a.flight;
   return s;
 }
 

@@ -302,7 +302,7 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
   if (!sounds_) return;
   const double step = style_->StepSeconds();
   othersHeard_.clear();
-  for (size_t i = 0; i < others_.size(); ++i) othersHeard_.push_back(others_[i].Computer() || !party_ ? &riders_->State(i + 1) : party_->RiderOf(others_[i].id, &ground_));
+  for (size_t i = 0; i < others_.size(); ++i) othersHeard_.push_back(others_[i].Computer() || !party_ ? &riders_->State(i + 1) : others_[i].known ? &others_[i].now : nullptr);
   i32 place = 0;  // at the finish, which is when it is heard
   if (phase == online::RidePhase::Finished && !others_.empty() && race_) {
     const auto all = Standings();
@@ -466,6 +466,9 @@ void OnlineView::Ride(float dt) {
       }
     }
     riders_->Step(inputs);
+    for (size_t i = 0; i < others_.size(); ++i) {
+      if (others_[i].known) others_[i].now.details = riders_->State(i + 1).details;  // what there is to hear of them
+    }
     for (const online::Blow& blow : riders_->TakeBlows()) {
       // Those of this machine's riders, on another's: the player's, and the computer riders it hosts.
       if (!party_ || blow.to < 1 || blow.to > others_.size() || others_[blow.to - 1].Computer()) continue;

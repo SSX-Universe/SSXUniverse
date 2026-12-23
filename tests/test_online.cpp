@@ -1630,6 +1630,56 @@ SSX_TEST(Ssx3RidersAreAsAbleAsChosen) {
   }
 }
 
+SSX_TEST(Ssx3RidersElsewhereAreHeard) {
+  const Ground ground(Slope(40, 11, 0.3f));
+  const auto style = online::ssx3::MakeOnlineStyle();
+  const RiderSetup there{nullptr, {5, 165, 0}, {1, 0, 0}};
+  const RiderSetup here[] = {{nullptr, {5, 185, 0}, {1, 0, 0}}, {nullptr, {5, 165, 0}, {1, 0, 0}, MovedBy::Elsewhere}};
+  const auto real = style->NewRiders(ground, kNoRoute, "ssx3/course/ARA1", {&there, 1}, {});
+  const auto seen = style->NewRiders(ground, kNoRoute, "ssx3/course/ARA1", here, {});
+  const auto noiseOf = [](const RiderState& s) { return s.details ? &static_cast<const online::ssx3::RideShow&>(*s.details).noise : nullptr; };
+  const RideInput none[2];
+  std::vector<int> made, heard;
+  float speed = 0.0f;
+  RiderState last;
+  for (int i = 0; i < 400; ++i) {
+    RideInput in{.left = {0.0f, 1.0f}};
+    if (i % 100 >= 30 && i % 100 < 60) in.Press(PadButton::South);
+    real->Step({&in, 1});
+    for (const auto& c : noiseOf(real->State(0))->calls) made.push_back(c.what);
+    // Word of them goes out every third step, and every fourth of it is lost.
+    if (i % 3 == 0 && i % 12 != 6) {
+      std::vector<u8> data;
+      WriteRider(real->State(0), data);
+      CHECK(ReadRider(data, last));
+    }
+    seen->Place(1, &last);
+    seen->Step(none);
+    const auto* noise = noiseOf(seen->State(1));
+    CHECK(noise != nullptr);
+    if (!noise) return;
+    for (const auto& c : noise->calls) heard.push_back(c.what);
+    speed = std::max(speed, noise->speed);
+  }
+  // Each jump and landing, once.
+  for (const auto what : {0, 1}) {  // kSC_Lift, kSC_Land
+    CHECK(std::count(made.begin(), made.end(), what) >= 3);
+    CHECK_EQ(std::count(heard.begin(), heard.end(), what), std::count(made.begin(), made.end(), what));
+  }
+  CHECK(speed > 0.1f);
+  // What makes no sense isn't heard, whatever it is.
+  std::mt19937 random(7);
+  for (int i = 0; i < 2000; ++i) {
+    RiderState bad = last;
+    for (int k = 0; k < 3; ++k) bad.heard[random() % bad.heard.size()] = static_cast<u8>(random());
+    if (i % 4 == 0) bad.heard.resize(random() % bad.heard.size());
+    seen->Place(1, &bad);
+    const auto* noise = noiseOf(seen->State(1));
+    if (!noise) continue;
+    CHECK(noise->surface >= 0 && noise->surface < 19 && noise->identity <= 10 && noise->calls.size() <= 20);
+  }
+}
+
 SSX_TEST(Ssx3ModifiersChangeTheGame) {
   const Ground ground(Slope(40, 11, 0.3f));
   const auto style = online::ssx3::MakeOnlineStyle();

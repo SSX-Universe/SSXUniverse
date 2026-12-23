@@ -387,8 +387,8 @@ public:
     bool mWindPlaying = false;
     cCircBuffer mPlayHistory;
     int mRailType = 0;
-    float mLastCarveEdging[1] = {}; // ONLINE: of the one rider
-    float mLastGlide[1] = {};
+    float mLastCarveEdging[PORT_MAX_RIDERS] = {};
+    float mLastGlide[PORT_MAX_RIDERS] = {};
     int mTurboHandle = -1, mTurboRef = 0;
     int mPointsLastValue = 0, mPointsEventHandle = -1;
     int mCharLiftHandle = -1;

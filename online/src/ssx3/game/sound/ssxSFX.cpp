@@ -1786,7 +1786,9 @@ void cSSXAudio::HandleAvalanche(cBankMonitorInstance* Inst, float Time)
 
 void cSSXAudio::ResetWipeoutRecoverHit(cSoundRider* rider)
 {
-    mLastWipeoutRecoverPercent[rider->getViewIndex()] = 0.0f;
+    if (rider->isLocalHuman()) { // ONLINE: the others have no view, and wrote before the array
+        mLastWipeoutRecoverPercent[rider->getViewIndex()] = 0.0f;
+    }
 }
 
 // A local human's wipeout recovery bar went up: the pitch rises with how full the bar is.
@@ -1938,9 +1940,9 @@ void cSSXAudio::PlayGrunt(cSoundRider* rider, int kind, int force)
                 }
             }
         } else if (kind == 1) {
-            patch = rider->getIdentity() * 2 + 1;
+            patch = (rider->getIdentity() < 10 ? rider->getIdentity() : 7) * 2 + 1; // as GetGruntIdentity has the cheat characters
         } else {
-            patch = rider->getIdentity() * 2;
+            patch = (rider->getIdentity() < 10 ? rider->getIdentity() : 7) * 2;
         }
         int volume = GetGruntVol(rider);
         SFX_Begin(bank, patch);
