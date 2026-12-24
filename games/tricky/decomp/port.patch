@@ -1,0 +1,1583 @@
+diff --git a/include/cdvd_internal.h b/include/cdvd_internal.h
+index f900573..f86bfde 100644
+--- a/include/cdvd_internal.h
++++ b/include/cdvd_internal.h
+@@ -121,7 +121,7 @@ int func_002E9B98(void);
+ int func_002E8538(int priority, void* stack, int size);    // starts the callback thread
+ void (*func_002E8380(void (*callback)(int reason)))(int);  // sets the callback; returns the old one
+ 
+-void* memcpy(void* dest, const void* src, unsigned int size);
++void* memcpy(void* dest, const void* src, size_t size);
+ void func_002FB5C8(void* base, unsigned int count, unsigned int size, tCdCompare compare); // qsort
+ void* func_002FA258(const void* key, const void* base, unsigned int count, unsigned int size,
+                     tCdCompare compare); // bsearch
+diff --git a/include/eeasm.h b/include/eeasm.h
+index dab0062..5159dd0 100644
+--- a/include/eeasm.h
++++ b/include/eeasm.h
+@@ -4,6 +4,18 @@
+ // EE instructions that GCC never generates itself. Game code that needs one of them (retail has it in the
+ // middle of compiled code) uses these macros instead of loose inline asm.
+ 
++#ifdef TRICKY_PORT
++// PORT: none of these instructions has a meaning here; a break stops the program (games/tricky/port).
++#include <stdlib.h>
++#define EE_SYNC() ((void)0)
++#define EE_CACHE(op, offset, address) ((void)(address))
++#define EE_EI() ((void)0)
++#define EE_BREAK(code, code2) abort()
++#define EE_DI() ((void)0)
++#define EE_SYNC_P() ((void)0)
++#define EE_READ_STATUS(status) ((status) = 0)
++#define EE_STATUS_EIE 0x10000
++#else
+ // Waits for all outstanding memory accesses, as before starting a DMA transfer.
+ #define EE_SYNC() asm volatile("sync")
+ 
+@@ -27,4 +39,6 @@
+ #define EE_READ_STATUS(status) asm volatile("mfc0 %0, $12" : "=r"(status))
+ #define EE_STATUS_EIE 0x10000 // interrupts are enabled
+ 
++#endif
++
+ #endif /* EEASM_H */
+diff --git a/include/gamesock_libc.h b/include/gamesock_libc.h
+index a4e862c..470db4a 100644
+--- a/include/gamesock_libc.h
++++ b/include/gamesock_libc.h
+@@ -5,9 +5,9 @@
+ extern "C" {
+ #endif
+ 
+-void* memcpy(void* dest, const void* src, unsigned int size);
+-int memcmp(const void* a, const void* b, unsigned int size);
+-void* memmove(void* dest, const void* src, unsigned int size);
++void* memcpy(void* dest, const void* src, size_t size);
++int memcmp(const void* a, const void* b, size_t size);
++void* memmove(void* dest, const void* src, size_t size);
+ int atoi(const char* text);
+ double func_002FA210(const char* text); // atof
+ int vsprintf(char* dest, const char* format, char* args);
+diff --git a/include/realmem.h b/include/realmem.h
+index 5a80e13..936ad7b 100644
+--- a/include/realmem.h
++++ b/include/realmem.h
+@@ -37,7 +37,7 @@ static inline int isInPool(const tMemPool* pool, const void* block)
+ // uninitialised reads show up. Inline, as in retail. Each has the code itself, as the two forms of delete have
+ // (gamedelete.h). Through a shared helper cFE3DState::createButtons falls from a match to 94.0%, the only function that
+ // tells the two apart, and only for new: nothing shows it for new[], which follows delete[] here.
+-inline void* operator new(unsigned int size, const char* name, int flags)
++inline void* operator new(size_t size, const char* name, int flags)
+ {
+     void* block;
+     if (flags & 0x40000000) {
+@@ -55,7 +55,7 @@ inline void* operator new(unsigned int size, const char* name, int flags)
+     return block;
+ }
+ 
+-inline void* operator new[](unsigned int size, const char* name, int flags)
++inline void* operator new[](size_t size, const char* name, int flags)
+ {
+     void* block;
+     if (flags & 0x40000000) {
+diff --git a/include/stdarg.h b/include/stdarg.h
+index d6c2966..e74e1cb 100644
+--- a/include/stdarg.h
++++ b/include/stdarg.h
+@@ -4,8 +4,13 @@
+ // Minimal stand-in for the EE compiler's <stdarg.h>. With -mabi=eabi on the R5900 (single-float), the
+ // argument registers are spilled next to each other on entry and va_list is a plain pointer to them.
+ 
++#ifdef TRICKY_PORT
++// PORT: the host's own variable arguments (games/tricky/port).
++#include <stdarg.h>
++#else
+ typedef char* va_list;
+ 
++
+ // As GCC 2.95's va-mips.h does for EABI: the unused integer argument registers are saved just below the
+ // caller's stack arguments, so the variadic arguments start that many 8-byte slots before __builtin_next_arg.
+ #define va_start(ap, last) \
+@@ -14,5 +19,6 @@ typedef char* va_list;
+ // Every argument takes one 8-byte slot (GCC 2.95 va-mips.h for EABI with 64-bit registers).
+ #define va_arg(ap, type) (*(type*)((ap += 8) - 8))
+ #define va_end(ap) ((void)0)
++#endif
+ 
+ #endif /* STDARG_H */
+diff --git a/include/string.h b/include/string.h
+index 2a35d4c..aedfa5b 100644
+--- a/include/string.h
++++ b/include/string.h
+@@ -2,6 +2,8 @@
+ #define STRING_H
+ 
+ // The C library's string functions, under the names the executable's symbols give them (plain C).
++#include <stddef.h>
++
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+@@ -14,9 +16,9 @@ int libc__strcmp(const char* a, const char* b);
+ char* libc__strcat(char* dest, const char* src);
+ char* libc__strcpy_newlib_(char* dest, const char* src);
+ void MEM_copy(void* dest, const void* src, unsigned int size); // EA realcore (memcopy), used as memcpy
+-char* strncpy(char* dest, const char* src, unsigned int size);
++char* strncpy(char* dest, const char* src, size_t size);
+ void MEM_fill(void* dest, unsigned int value, int size); // EA realcore (memfill), used as memset
+-void* memset(void* dest, int value, unsigned int size);
++void* memset(void* dest, int value, size_t size);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/_Unknown/tu_001722E8.cpp b/src/_Unknown/tu_001722E8.cpp
+index 6f1f2c8..1942ef9 100644
+--- a/src/_Unknown/tu_001722E8.cpp
++++ b/src/_Unknown/tu_001722E8.cpp
+@@ -20,7 +20,9 @@ static inline t4Matrix* getMatrices(cBoarderModelPart* part)
+     return 0;
+ }
+ 
++#ifndef TRICKY_PORT // PORT: t3Vector has this as a member; clang finds the two ambiguous (games/tricky/port)
+ static inline t3Vector operator-(const t3Vector& v) { return t3Vector(-v.Vector.X, -v.Vector.Y, -v.Vector.Z); }
++#endif
+ 
+ // The cross product (t3vect::operator% in the PSP build).
+ static inline t3Vector operator%(const t3vect& a, const t3vect& b)
+@@ -197,6 +199,4 @@ void tCamLook::func_001730D8()
+ 
+ 
+ // The unit's .data, at the end of the file (doc/data_sections.md).
+-// The C++ build defines them above the functions.
+-float gLastTargetX = 0.0f;
+-float gLastTargetY = 0.0f;
++// PORT: defined above the functions already (games/tricky/port).
+diff --git a/src/_Unknown/tu_001C7E90.cpp b/src/_Unknown/tu_001C7E90.cpp
+index 3ade706..84f7594 100644
+--- a/src/_Unknown/tu_001C7E90.cpp
++++ b/src/_Unknown/tu_001C7E90.cpp
+@@ -22,7 +22,9 @@ extern const float D_00391458; // the largest float
+ extern const float D_0039145C; // and its negative
+ 
+ // The operators below are SSX 3's (t3vect's in the PSP build); retail has them in line here.
++#ifndef TRICKY_PORT // PORT: t3Vector has this as a member; clang finds the two ambiguous (games/tricky/port)
+ static inline t3Vector operator-(const t3Vector& v) { return t3Vector(-v.Vector.X, -v.Vector.Y, -v.Vector.Z); }
++#endif
+ 
+ static inline bool operator==(const t3Vector& a, const t3Vector& b)
+ {
+@@ -201,8 +203,8 @@ void cPlayerShadow::CalculateShadowProjection(const t3Vector& pos, const t3Vecto
+ 
+ void cPlayerShadow::AddShadow()
+ {
+-    cAppMan::TheAppMan->GraphicsMan->AddProjectiveTexture(&t4Vector(mProjPos, 1.0f), &mCProjMat, &mUVProjMat, 1.0f,
+-        mLockTexture);
++    t4Vector position(mProjPos, 1.0f); // PORT: C++ takes no address of a temporary (games/tricky/port)
++    cAppMan::TheAppMan->GraphicsMan->AddProjectiveTexture(&position, &mCProjMat, &mUVProjMat, 1.0f, mLockTexture);
+ }
+ 
+ cPlayerShadow::cPlayerShadow()
+diff --git a/src/_Unknown/tu_00202520.cpp b/src/_Unknown/tu_00202520.cpp
+index 29a1e2b..1902ea4 100644
+--- a/src/_Unknown/tu_00202520.cpp
++++ b/src/_Unknown/tu_00202520.cpp
+@@ -144,6 +144,7 @@ static inline void rotate(t4Matrix& m, const t4Vector& axis, float angle)
+ }
+ 
+ // Descriptive name.
++#ifndef TRICKY_PORT // PORT: t3Matrix has the same as a member; clang finds the two ambiguous (games/tricky/port)
+ static inline t3Vector operator*(const t3Matrix& m, const t3Vector& v)
+ {
+     t3Vector r;
+@@ -152,6 +153,7 @@ static inline t3Vector operator*(const t3Matrix& m, const t3Vector& v)
+     r.Vector.Z = m.Matrix.M[0][2] * v.Vector.X + m.Matrix.M[1][2] * v.Vector.Y + m.Matrix.M[2][2] * v.Vector.Z;
+     return r;
+ }
++#endif
+ 
+ // Descriptive names: the components, for writing and for reading. mixJoints matches only with them: retail keeps the
+ // address of every component it writes.
+diff --git a/src/_Unknown/tu_00203E98.cpp b/src/_Unknown/tu_00203E98.cpp
+index 2610ca5..17f5bdf 100644
+--- a/src/_Unknown/tu_00203E98.cpp
++++ b/src/_Unknown/tu_00203E98.cpp
+@@ -618,7 +618,7 @@ void cBoarderModelPart::resolveTextures(cBoarderTextures* textures)
+ 
+ 
+ int func_002FD398(const char* a, const char* b, int length); // like strncmp
+-inline void* operator new(unsigned int, void* where) { return where; }
++inline void* operator new(size_t, void* where) { return where; }
+ void fSinCos(float angle, float* sine, float* cosine); // the sine and cosine of an angle
+ 
+ t4Vector operator*(float scale, const t4Vector& vector);
+diff --git a/src/_Unknown/tu_00250428.cpp b/src/_Unknown/tu_00250428.cpp
+index d3e7c4f..5ace4db 100644
+--- a/src/_Unknown/tu_00250428.cpp
++++ b/src/_Unknown/tu_00250428.cpp
+@@ -20,8 +20,14 @@ float kArcTanCoefficients[4] __attribute__((section(".sdata"))) =
+ // The rotation as a matrix, moved to the position. It uses g++'s named return value (`return m` in the header): retail
+ // fills the returned matrix in place. A local returned by value is copied, and the sixteen-element constructor orders
+ // the code differently (33.7%).
++#ifdef TRICKY_PORT // PORT: g++'s named return value is g++ only (games/tricky/port)
++t4Matrix tPose::toMatrix() const
++{
++    t4Matrix m;
++#else
+ t4Matrix tPose::toMatrix() const return m
+ {
++#endif
+     float x2 = Q.X + Q.X;
+     float y2 = Q.Y + Q.Y;
+     float z2 = Q.Z + Q.Z;
+@@ -50,6 +56,9 @@ t4Matrix tPose::toMatrix() const return m
+     m.Rows[1].Vector.W = 0.0f;
+     m.Rows[2].Vector.W = 0.0f;
+     m.Rows[3].Vector.W = 1.0f;
++#ifdef TRICKY_PORT
++    return m;
++#endif
+ }
+ 
+ // The rotation as a quaternion: from the trace when positive, otherwise from the largest diagonal term (SSX 3's
+@@ -183,10 +192,15 @@ void fSinCos(float angle, float* sine, float* cosine)
+         turns += 0.5f;
+     }
+     int quadrant;
++#ifdef TRICKY_PORT // PORT: the EE's truncation in C (games/tricky/port)
++    quadrant = (int)turns;
++    turns = (float)quadrant;
++#else
+     asm("cvt.w.s %0, %0\n\t"
+         "mfc1 %1, %0\n\t"
+         "cvt.s.w %0, %0"
+         : "+f"(turns), "=r"(quadrant));
++#endif
+     angle -= turns * (EA::Math::kPi / 2.0f);
+     float x2 = angle * angle;
+     float s = x2 * (1.0f / 362880.0f);
+@@ -228,10 +242,15 @@ float fSin(float x)
+     // Truncates in the FPU, keeping both the integer and its float (inline asm in SSX 3 too: the three instructions
+     // stand together and reuse the register).
+     int quadrant;
++#ifdef TRICKY_PORT // PORT: the EE's truncation in C (games/tricky/port)
++    quadrant = (int)turns;
++    turns = (float)quadrant;
++#else
+     asm("cvt.w.s %0, %0\n\t"
+         "mfc1 %1, %0\n\t"
+         "cvt.s.w %0, %0"
+         : "+f"(turns), "=r"(quadrant));
++#endif
+     x -= turns * (EA::Math::kPi / 2.0f);
+     float x2 = x * x;
+     float result;
+@@ -264,10 +283,15 @@ float fCos(float x)
+         turns += 0.5f;
+     }
+     int quadrant;
++#ifdef TRICKY_PORT // PORT: the EE's truncation in C (games/tricky/port)
++    quadrant = (int)turns;
++    turns = (float)quadrant;
++#else
+     asm("cvt.w.s %0, %0\n\t"
+         "mfc1 %1, %0\n\t"
+         "cvt.s.w %0, %0"
+         : "+f"(turns), "=r"(quadrant));
++#endif
+     x -= turns * (EA::Math::kPi / 2.0f);
+     float x2 = x * x;
+     float result;
+diff --git a/src/_Unknown/tu_00256188.cpp b/src/_Unknown/tu_00256188.cpp
+index af6a058..2e71acb 100644
+--- a/src/_Unknown/tu_00256188.cpp
++++ b/src/_Unknown/tu_00256188.cpp
+@@ -513,6 +513,10 @@ void cPatchTessellator::UploadProgramChainB()
+ // EA hand-written VU0 code (SSX 3 has the same function).
+ void cPatchTessellator::LoadBasis(const t4Matrix* basis)
+ {
++#ifdef TRICKY_PORT // PORT: VU0 microprogram call (games/tricky/port)
++    // TODO(step 2): the VU0 microprogram that tessellates the patches, in C++. Until then no patch is made.
++    (void)basis;
++#else
+     asm volatile("lqc2 $vf1, 0x0(%0)\n"
+                  "lqc2 $vf2, 0x10(%0)\n"
+                  "lqc2 $vf3, 0x20(%0)\n"
+@@ -539,10 +543,14 @@ void cPatchTessellator::LoadBasis(const t4Matrix* basis)
+                  :
+                  : "r"(basis)
+                  : "$2", "memory");
++#endif
+ }
+ 
+ void cPatchTessellator::ReadResults(t4Vector* dest)
+ {
++#ifdef TRICKY_PORT // PORT: VU0 data memory (games/tricky/port)
++    memset(dest, 0, 100 * sizeof(t4Vector)); // VU0 memory, read at 0x11004200 on the PS2: nothing yet (step 2)
++#else
+     const t4Vector* src = reinterpret_cast<const t4Vector*>(0x11004200);
+     for (int i = 9; i >= 0; i--) {
+         dest[0] = src[0];
+@@ -558,14 +566,19 @@ void cPatchTessellator::ReadResults(t4Vector* dest)
+         src += 10;
+         dest += 10;
+     }
++#endif
+ }
+ 
+ // EA hand-written VU0 code: cfc2.i waits for the microprogram.
+ int cPatchTessellator::GetVi1()
+ {
++#ifdef TRICKY_PORT // PORT: VU0 integer register (games/tricky/port)
++    return 0;
++#else
+     int vi1;
+     asm volatile("cfc2.i %0, $vi1" : "=r"(vi1));
+     return vi1;
++#endif
+ }
+ 
+ cPatchTessellator gPatchTessellator;
+diff --git a/src/_Unknown/tu_0025EC60.cpp b/src/_Unknown/tu_0025EC60.cpp
+index 29b25e3..68e71ad 100644
+--- a/src/_Unknown/tu_0025EC60.cpp
++++ b/src/_Unknown/tu_0025EC60.cpp
+@@ -640,13 +640,13 @@ void listGroupsNear(cCourseData* obj, const cRenderView* view, int count)
+     if (lowX >= minX) {
+         lowX = minX;
+     }
+-    minY = minY <? y - count;
+-    maxX = maxX >? x + count;
+-    maxY = maxY >? y + count;
+-    minX = lowX >? 0;
+-    minY = minY >? 0;
+-    maxX = maxX <? table->Unknown2C - 1;
+-    maxY = maxY <? table->Unknown30 - 1;
++    minY = ps2_min(minY, y - count);
++    maxX = ps2_max(maxX, x + count);
++    maxY = ps2_max(maxY, y + count);
++    minX = ps2_max(lowX, 0);
++    minY = ps2_max(minY, 0);
++    maxX = ps2_min(maxX, table->Unknown2C - 1);
++    maxY = ps2_min(maxY, table->Unknown30 - 1);
+     for (int i = minX; i <= maxX; i++) {
+         for (int j = minY; j <= maxY; j++) {
+             tPS2TGroup* group = static_cast<tPS2TGroup*>(
+diff --git a/src/_Unknown/tu_002DECAC.cpp b/src/_Unknown/tu_002DECAC.cpp
+index aae9b38..55f8f8a 100644
+--- a/src/_Unknown/tu_002DECAC.cpp
++++ b/src/_Unknown/tu_002DECAC.cpp
+@@ -8,6 +8,9 @@
+ // two named labels are for tools/ee_as_hazards.py, which keeps the assembler from padding short loops.
+ void SNDI_memcpy(void* dest, const void* src, int size)
+ {
++#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
++    memcpy(dest, src, size);
++#else
+     __asm__ volatile(".set push\n"
+                      ".set noreorder\n"
+                      "slti       $8, %2, 0x12\n"
+@@ -90,4 +93,5 @@ void SNDI_memcpy(void* dest, const void* src, int size)
+                      : "+r"(dest), "+r"(src), "+r"(size)
+                      :
+                      : "$8", "$9", "$10", "$11", "$12", "memory");
++#endif
+ }
+diff --git a/src/_Unknown/tu_002E1D80.cpp b/src/_Unknown/tu_002E1D80.cpp
+index 175eb21..9ef39cd 100644
+--- a/src/_Unknown/tu_002E1D80.cpp
++++ b/src/_Unknown/tu_002E1D80.cpp
+@@ -350,6 +350,9 @@ extern int kXaPredictors[]; // the predictors: two 16-bit coefficients for each
+ // predictor and the shift, and each other one two samples. The last two samples and the pointers are kept in pxa.
+ void func_002E28C8(XADECODE* pxa)
+ {
++#ifdef TRICKY_PORT // PORT: TODO(step 3) (games/tricky/port)
++    (void)pxa; // TODO(step 3): silence until this is worked out from the asm below (EA-XA samples stay unplayed)
++#else
+     int left;
+ 
+     // $4 is in the clobbers although the asm never writes it: retail copies the argument out of it first.
+@@ -533,6 +536,7 @@ void func_002E28C8(XADECODE* pxa)
+                      : "$4", "$5", "$6", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$22", "$23",
+                        "hi", "lo", "memory");
+     pxa->frames = left;
++#endif
+ }
+ 
+ // The unit's initialised data. It follows the functions: GCC names the static initialiser after the first global
+diff --git a/src/_Unknown/tu_002E3A5C.cpp b/src/_Unknown/tu_002E3A5C.cpp
+index 25f6fde..e5fd4c9 100644
+--- a/src/_Unknown/tu_002E3A5C.cpp
++++ b/src/_Unknown/tu_002E3A5C.cpp
+@@ -7,6 +7,13 @@
+ // Clamps floats to 16 bits and converts them: one at a time for a count that isn't a multiple of 4, then four a pass.
+ void func_002E3A5C(int frames, float* psrc, short* pdst)
+ {
++#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
++    for (int i = 0; i < frames; i++) {
++        float v = psrc[i];
++        v = v > 32767.0f ? 32767.0f : v < -32768.0f ? -32768.0f : v;
++        pdst[i] = (short)v; // cvt.w.s truncates
++    }
++#else
+     __asm__ volatile(".set push\n"
+                      ".set noreorder\n"
+                      "addiu      $8, $0, -0x8000\n"
+@@ -65,12 +72,19 @@ void func_002E3A5C(int frames, float* psrc, short* pdst)
+                      : "+r"(frames), "+r"(psrc), "+r"(pdst)
+                      :
+                      : "$8", "$9", "$10", "$11", "$15", "$f8", "$f9", "$f10", "$f11", "$f16", "$f17", "memory");
++#endif
+ }
+ 
+ // Hand-written asm in retail (see doc/evidence/handwritten_asm.tsv): inline asm.
+ // Turns the mix buffer into 16-bit samples: shifts out the 7 fraction bits and clamps, 16 frames a pass.
+ void func_002E3B2C(int frames, int* psrc, short* pdst)
+ {
++#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
++    for (int i = 0; i < frames; i++) {
++        int v = psrc[i] >> 7;
++        pdst[i] = (short)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
++    }
++#else
+     __asm__ volatile(".set push\n"
+                      ".set noreorder\n"
+                      "addi       $8, $0, -0x8000\n"
+@@ -109,6 +123,7 @@ void func_002E3B2C(int frames, int* psrc, short* pdst)
+                      : "+r"(frames), "+r"(psrc), "+r"(pdst)
+                      :
+                      : "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "memory");
++#endif
+ }
+ 
+ // Runs a one-pole low-pass filter over a buffer.
+diff --git a/src/_Unknown/tu_002E4510.cpp b/src/_Unknown/tu_002E4510.cpp
+index 450a63d..6217507 100644
+--- a/src/_Unknown/tu_002E4510.cpp
++++ b/src/_Unknown/tu_002E4510.cpp
+@@ -6,6 +6,10 @@
+ // Resamples by taking the nearest earlier sample, four frames a pass.
+ void func_002E4510(RSFSTATE* prss, int frames, short* psrc, short* pdst)
+ {
++#ifdef TRICKY_PORT // PORT: TODO(step 3) (games/tricky/port)
++    (void)prss; (void)psrc;
++    memset(pdst, 0, frames * sizeof(short)); // TODO(step 3): silence until this is worked out from the asm below
++#else
+     __asm__ volatile(".set push\n"
+                      ".set noreorder\n"
+                      "sll        %0, %0, 1\n"
+@@ -47,6 +51,7 @@ void func_002E4510(RSFSTATE* prss, int frames, short* psrc, short* pdst)
+                      : "+r"(frames), "+r"(pdst)
+                      : "r"(prss), "r"(psrc)
+                      : "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$24", "memory");
++#endif
+ }
+ 
+ // 99.7%, see doc/problematic_functions.md
+@@ -206,6 +211,12 @@ void SFILTER_rsfinit(RSFSTATE* prss, int cpu, int method)
+ // Adds a voice's samples, times the gain, to a mix buffer: one at a time until both sides are aligned, then 16 a pass.
+ void MIXI_mixscaled(int frames, int gain, short* psrc, int* pdst)
+ {
++#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
++    // pmaddh: each 32-bit mix sample gains the 16-bit sample times the top of the gain.
++    short scale = (short)(gain >> 8);
++    frames &= 0xFFFF;
++    for (int i = 0; i < frames; i++) pdst[i] += psrc[i] * scale;
++#else
+     __asm__ volatile(".set push\n"
+                      ".set noreorder\n"
+                      "sra        $8, %3, 8\n"
+@@ -270,4 +281,5 @@ void MIXI_mixscaled(int frames, int gain, short* psrc, int* pdst)
+                      : "+r"(frames), "+r"(psrc), "+r"(pdst)
+                      : "r"(gain)
+                      : "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "hi", "lo", "memory");
++#endif
+ }
+diff --git a/src/_Unknown/tu_002E4CA0.cpp b/src/_Unknown/tu_002E4CA0.cpp
+index e4a6016..ac11b4c 100644
+--- a/src/_Unknown/tu_002E4CA0.cpp
++++ b/src/_Unknown/tu_002E4CA0.cpp
+@@ -54,6 +54,18 @@ void MIX_restorereverb(void)
+ // Adds psrc to pdst, 16 frames a pass, without overflow (paddsw).
+ void func_002E4F18(int frames, int* psrc, int* pdst)
+ {
++#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
++    // paddsw: a saturating add, 16 frames a pass and at least one pass.
++    do {
++        for (int i = 0; i < 16; i++) {
++            long long v = (long long)pdst[i] + psrc[i];
++            pdst[i] = v > 0x7FFFFFFF ? 0x7FFFFFFF : v < -0x7FFFFFFFLL - 1 ? (int)(-0x7FFFFFFFLL - 1) : (int)v;
++        }
++        psrc += 16;
++        pdst += 16;
++        frames -= 16;
++    } while (frames > 0);
++#else
+     // $4 is in the clobbers although the asm never writes it: retail copies the argument out of it first.
+     __asm__ volatile(".set push\n"
+                      ".set noreorder\n"
+@@ -86,6 +98,7 @@ void func_002E4F18(int frames, int* psrc, int* pdst)
+                      : "+r"(frames)
+                      : "r"(psrc), "r"(pdst)
+                      : "$4", "$6", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$22", "memory");
++#endif
+ }
+ 
+ // Hand-written asm in retail (see doc/evidence/handwritten_asm.tsv): inline asm.
+@@ -93,6 +106,9 @@ void func_002E4F18(int frames, int* psrc, int* pdst)
+ // done one at a time and the rest four a pass, in asm. Both pointers into the delay line go backward.
+ void func_002E4F98(SNDFXDELAY* pdelay, int frames, int* psrc, int* pdst)
+ {
++#ifdef TRICKY_PORT // PORT: TODO(step 3) (games/tricky/port)
++    (void)pdelay; (void)frames; (void)psrc; (void)pdst; // TODO(step 3): silence until this is worked out from the asm below (no reverb)
++#else
+     int odd = frames & 3;
+     int* pwrite = pdelay->pbuf + pdelay->Unknown00;
+     int* pread = pdelay->pbuf + pdelay->Unknown04;
+@@ -218,6 +234,7 @@ void func_002E4F98(SNDFXDELAY* pdelay, int frames, int* psrc, int* pdst)
+                          : "$2", "$4", "$5", "$6", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$24",
+                            "$25", "hi", "lo", "memory");
+     }
++#endif
+ }
+ 
+ // The unit's .data, at the end of the file (doc/data_sections.md).
+diff --git a/src/main/memcard.cpp b/src/main/memcard.cpp
+index 3e95732..e81ac7c 100644
+--- a/src/main/memcard.cpp
++++ b/src/main/memcard.cpp
+@@ -1780,8 +1780,7 @@ bool cMCOverlayManager::isSaveInProgress()
+ #include "main/memcard.h"
+ 
+ cLightMan* cLightMan::TheLightMan = 0;
+-// The C++ build defines it above the functions: the static initialiser is named after it.
+-bool cMCOverlayManager::mSaveInProgress = false;
++// PORT: defined above the functions already (the matching build's copy of it; games/tricky/port).
+ int gNoCardsBackPressed = 0;
+ int gNoCardsRetryPressed = 0;
+ int gCardInvalidBackPressed = 0;
+diff --git a/src/math/eamath.h b/src/math/eamath.h
+index 50109c6..7a21d65 100644
+--- a/src/math/eamath.h
++++ b/src/math/eamath.h
+@@ -13,28 +13,15 @@ float fATan(float x); // a real function (0x002510F8)
+ // The arc cosine, as pi/2 less the arc sine (SSX 3's inline).
+ inline float fACos(float x) { return 3.1415927f / 2.0f - fASin(x); }
+ 
+-inline float fAbs(float x)
+-{
+-    float r;
+-    asm("abs.s %0, %1" : "=f"(r) : "f"(x));
+-    return r;
+-}
++// PORT: the EE's float instructions as C (games/tricky/port), as in SSX 3's eamath.h.
++inline float fAbs(float x) { return fabsf(x); }
+ 
+ // The bare instruction: retail's callers have no test for a NaN and no call to sqrtf (SSX 3's name and body).
+-inline float fSqrt(float x)
+-{
+-    float r;
+-    asm("sqrt.s %0, %1" : "=f"(r) : "f"(x));
+-    return r;
+-}
++// The EE's sqrt.s takes the root of the magnitude: no NaN (as SSX 3's port).
++inline float fSqrt(float x) { return sqrtf(fabsf(x)); }
+ 
+ // Truncates towards zero without leaving the FPU.
+-inline float fTrunc(float x)
+-{
+-    float r;
+-    asm("cvt.w.s %0, %1\n\tcvt.s.w %0, %0" : "=f"(r) : "f"(x));
+-    return r;
+-}
++inline float fTrunc(float x) { return truncf(x); }
+ 
+ inline float fFloor(float x)
+ {
+@@ -60,23 +47,20 @@ inline float fCeil(float x)
+ // with the mfc1 right after it, and a plain cast everywhere else. See "REVISIT: $f4 float-to-int helper" in
+ // doc/problematic_functions.md.
+ // Descriptive name: truncates towards zero to an int.
+-inline int floatToInt(float x)
+-{
+-    int r;
+-    asm volatile("cvt.w.s $f4, %1\n\tmfc1 %0, $f4" : "=r"(r) : "f"(x) : "$f4");
+-    return r;
+-}
++inline int floatToInt(float x) { return (int)x; }
+ 
+ // The next random number of VU0's R register after seeding it with seed; the result is in [1, 2) (SSX 3's name and body).
+ inline float fVURandom(float seed)
+ {
++    // VU0's R register: vrinit keeps the seed's mantissa with exponent 0 (a float in [1, 2)), vrnext steps a
++    // 23-bit shift register (taps at bits 4 and 22).
++    unsigned int bits;
++    memcpy(&bits, &seed, 4);
++    unsigned int r = (bits & 0x007FFFFF) | 0x3F800000;
++    unsigned int feedback = ((r >> 4) & 1) ^ ((r >> 22) & 1);
++    r = (((r << 1) ^ feedback) & 0x007FFFFF) | 0x3F800000;
+     float result;
+-    asm volatile("qmtc2.ni %1, $vf3\n"
+-                 "vrinit R, $vf3x\n"
+-                 "vrnext.x $vf3, R\n"
+-                 "qmfc2.ni %0, $vf3"
+-                 : "=r"(result)
+-                 : "r"(seed));
++    memcpy(&result, &r, 4);
+     return result;
+ }
+ 
+@@ -119,7 +103,7 @@ inline float minradian(float angle)
+ inline float bracket(float lo, float x, float hi) { return x < lo ? lo : hi < x ? hi : x; }
+ 
+ // The int overload (SSX 3's name and body): a conditional expression with the g++ minimum.
+-inline int bracket(int lo, int x, int hi) { return lo <= x ? (x <? hi) : lo; }
++inline int bracket(int lo, int x, int hi) { return lo <= x ? (ps2_min(x, hi)) : lo; }
+ 
+ // Moves cur towards target by at most rate (SSX 3's, from the PSP build, which has these two overloads).
+ inline float rateslide(float cur, float target, float rate)
+diff --git a/src/math/matrix.h b/src/math/matrix.h
+index 1b25d33..6860aa2 100644
+--- a/src/math/matrix.h
++++ b/src/math/matrix.h
+@@ -53,43 +53,23 @@ struct __attribute__((aligned(16))) t4Matrix {
+ 
+     // The product: row i is other[0] * this[i].x + other[1] * this[i].y + other[2] * this[i].z + other[3] * this[i].w.
+     // The noreorder keeps the last store out of a following branch's delay slot.
++    // PORT: the VU0 bodies below as plain C++ (games/tricky/port). Row i of a product is the basis rows weighted by
++    // the four components of the coefficients' row i, as VU0's multiply-accumulate does.
++    static t4vect ps2Combine(const t4vect* basis, const t4vect& c)
++    {
++        t4vect r;
++        r.Vector.X = basis[0].Vector.X * c.Vector.X + basis[1].Vector.X * c.Vector.Y + basis[2].Vector.X * c.Vector.Z + basis[3].Vector.X * c.Vector.W;
++        r.Vector.Y = basis[0].Vector.Y * c.Vector.X + basis[1].Vector.Y * c.Vector.Y + basis[2].Vector.Y * c.Vector.Z + basis[3].Vector.Y * c.Vector.W;
++        r.Vector.Z = basis[0].Vector.Z * c.Vector.X + basis[1].Vector.Z * c.Vector.Y + basis[2].Vector.Z * c.Vector.Z + basis[3].Vector.Z * c.Vector.W;
++        r.Vector.W = basis[0].Vector.W * c.Vector.X + basis[1].Vector.W * c.Vector.Y + basis[2].Vector.W * c.Vector.Z + basis[3].Vector.W * c.Vector.W;
++        return r;
++    }
++
++    // other's rows weighted by this one's.
+     t4Matrix operator*(const t4Matrix& other) const
+     {
+         t4Matrix result;
+-        asm volatile("lqc2 $vf4, 0x0(%1)\n"
+-                     "lqc2 $vf5, 0x10(%1)\n"
+-                     "lqc2 $vf6, 0x20(%1)\n"
+-                     "lqc2 $vf7, 0x30(%1)\n"
+-                     "lqc2 $vf8, 0x0(%2)\n"
+-                     "lqc2 $vf9, 0x10(%2)\n"
+-                     "lqc2 $vf10, 0x20(%2)\n"
+-                     "lqc2 $vf11, 0x30(%2)\n"
+-                     "vmulax.xyzw ACC, $vf4, $vf8x\n"
+-                     "vmadday.xyzw ACC, $vf5, $vf8y\n"
+-                     "vmaddaz.xyzw ACC, $vf6, $vf8z\n"
+-                     "vmaddw.xyzw $vf12, $vf7, $vf8w\n"
+-                     "vmulax.xyzw ACC, $vf4, $vf9x\n"
+-                     "vmadday.xyzw ACC, $vf5, $vf9y\n"
+-                     "vmaddaz.xyzw ACC, $vf6, $vf9z\n"
+-                     "vmaddw.xyzw $vf13, $vf7, $vf9w\n"
+-                     "vmulax.xyzw ACC, $vf4, $vf10x\n"
+-                     "vmadday.xyzw ACC, $vf5, $vf10y\n"
+-                     "vmaddaz.xyzw ACC, $vf6, $vf10z\n"
+-                     "vmaddw.xyzw $vf14, $vf7, $vf10w\n"
+-                     "vmulax.xyzw ACC, $vf4, $vf11x\n"
+-                     "vmadday.xyzw ACC, $vf5, $vf11y\n"
+-                     "vmaddaz.xyzw ACC, $vf6, $vf11z\n"
+-                     "vmaddw.xyzw $vf15, $vf7, $vf11w\n"
+-                     "sqc2 $vf12, 0x0(%0)\n"
+-                     "sqc2 $vf13, 0x10(%0)\n"
+-                     "sqc2 $vf14, 0x20(%0)\n"
+-                     ".set push\n"
+-                     ".set noreorder\n"
+-                     "sqc2 $vf15, 0x30(%0)\n"
+-                     ".set pop"
+-                     :
+-                     : "r"(&result), "r"(&other), "r"(this)
+-                     : "memory");
++        for (int i = 0; i < 4; ++i) result.Rows[i] = ps2Combine(other.Rows, Rows[i]);
+         return result;
+     }
+ 
+@@ -97,60 +77,20 @@ struct __attribute__((aligned(16))) t4Matrix {
+     // block, and Tricky gives no reason to add one: of its in-place products only one is followed by a jump.
+     void operator*=(const t4Matrix& other)
+     {
+-        asm volatile("lqc2 $vf4, 0x0(%0)\n"
+-                     "lqc2 $vf5, 0x10(%0)\n"
+-                     "lqc2 $vf6, 0x20(%0)\n"
+-                     "lqc2 $vf7, 0x30(%0)\n"
+-                     "lqc2 $vf8, 0x0(%1)\n"
+-                     "lqc2 $vf9, 0x10(%1)\n"
+-                     "lqc2 $vf10, 0x20(%1)\n"
+-                     "lqc2 $vf11, 0x30(%1)\n"
+-                     "vmulax.xyzw ACC, $vf4, $vf8x\n"
+-                     "vmadday.xyzw ACC, $vf5, $vf8y\n"
+-                     "vmaddaz.xyzw ACC, $vf6, $vf8z\n"
+-                     "vmaddw.xyzw $vf12, $vf7, $vf8w\n"
+-                     "vmulax.xyzw ACC, $vf4, $vf9x\n"
+-                     "vmadday.xyzw ACC, $vf5, $vf9y\n"
+-                     "vmaddaz.xyzw ACC, $vf6, $vf9z\n"
+-                     "vmaddw.xyzw $vf13, $vf7, $vf9w\n"
+-                     "vmulax.xyzw ACC, $vf4, $vf10x\n"
+-                     "vmadday.xyzw ACC, $vf5, $vf10y\n"
+-                     "vmaddaz.xyzw ACC, $vf6, $vf10z\n"
+-                     "vmaddw.xyzw $vf14, $vf7, $vf10w\n"
+-                     "vmulax.xyzw ACC, $vf4, $vf11x\n"
+-                     "vmadday.xyzw ACC, $vf5, $vf11y\n"
+-                     "vmaddaz.xyzw ACC, $vf6, $vf11z\n"
+-                     "vmaddw.xyzw $vf15, $vf7, $vf11w\n"
+-                     "sqc2 $vf12, 0x0(%0)\n"
+-                     "sqc2 $vf13, 0x10(%0)\n"
+-                     "sqc2 $vf14, 0x20(%0)\n"
+-                     "sqc2 $vf15, 0x30(%0)"
+-                     :
+-                     : "r"(this), "r"(&other)
+-                     : "memory");
++        t4Matrix result;
++        for (int i = 0; i < 4; ++i) result.Rows[i] = ps2Combine(Rows, other.Rows[i]);
++        *this = result;
+     }
+ 
+     // Every element times scale (t4mat::operator*= in the PSP build).
+     void operator*=(float scale)
+     {
+-        int temp;
+-        asm volatile("mfc1 %0, %2\n"
+-                     "lqc2 $vf4, 0x0(%1)\n"
+-                     "qmtc2.ni %0, $vf3\n"
+-                     "lqc2 $vf5, 0x10(%1)\n"
+-                     "lqc2 $vf6, 0x20(%1)\n"
+-                     "lqc2 $vf7, 0x30(%1)\n"
+-                     "vmulx.xyzw $vf8, $vf4, $vf3x\n"
+-                     "vmulx.xyzw $vf9, $vf5, $vf3x\n"
+-                     "vmulx.xyzw $vf10, $vf6, $vf3x\n"
+-                     "vmulx.xyzw $vf11, $vf7, $vf3x\n"
+-                     "sqc2 $vf8, 0x0(%1)\n"
+-                     "sqc2 $vf9, 0x10(%1)\n"
+-                     "sqc2 $vf10, 0x20(%1)\n"
+-                     "sqc2 $vf11, 0x30(%1)"
+-                     : "=&r"(temp)
+-                     : "r"(this), "f"(scale)
+-                     : "memory");
++        for (int i = 0; i < 4; ++i) {
++            Rows[i].Vector.X *= scale;
++            Rows[i].Vector.Y *= scale;
++            Rows[i].Vector.Z *= scale;
++            Rows[i].Vector.W *= scale;
++        }
+     }
+ 
+     // SSX 3's rotations. In line in mixJoints (setRotation, rotate) and solveTwoBoneIK (setRotation, preRotate).
+@@ -196,67 +136,30 @@ struct __attribute__((aligned(16))) t4Matrix {
+     t4Matrix operator+(const t4Matrix& other) const
+     {
+         t4Matrix result;
+-        asm volatile("lqc2 $vf1, 0x0(%1)\n"
+-                     "lqc2 $vf2, 0x10(%1)\n"
+-                     "lqc2 $vf3, 0x20(%1)\n"
+-                     "lqc2 $vf4, 0x30(%1)\n"
+-                     "lqc2 $vf5, 0x0(%2)\n"
+-                     "lqc2 $vf6, 0x10(%2)\n"
+-                     "lqc2 $vf7, 0x20(%2)\n"
+-                     "lqc2 $vf8, 0x30(%2)\n"
+-                     "vadd.xyzw $vf1, $vf1, $vf5\n"
+-                     "vadd.xyzw $vf2, $vf2, $vf6\n"
+-                     "vadd.xyzw $vf3, $vf3, $vf7\n"
+-                     "vadd.xyzw $vf4, $vf4, $vf8\n"
+-                     "sqc2 $vf1, 0x0(%0)\n"
+-                     "sqc2 $vf2, 0x10(%0)\n"
+-                     "sqc2 $vf3, 0x20(%0)\n"
+-                     "sqc2 $vf4, 0x30(%0)"
+-                     :
+-                     : "r"(&result), "r"(this), "r"(&other)
+-                     : "memory");
++        for (int i = 0; i < 4; ++i) {
++            result.Rows[i].Vector.X = Rows[i].Vector.X + other.Rows[i].Vector.X;
++            result.Rows[i].Vector.Y = Rows[i].Vector.Y + other.Rows[i].Vector.Y;
++            result.Rows[i].Vector.Z = Rows[i].Vector.Z + other.Rows[i].Vector.Z;
++            result.Rows[i].Vector.W = Rows[i].Vector.W + other.Rows[i].Vector.W;
++        }
+         return result;
+     }
+ 
+     // Moves the last row to this * v (PSP name).
+-    void translate(const t4Vector& v)
+-    {
+-        asm volatile("lqc2 $vf4, 0x0(%0)\n"
+-                     "lqc2 $vf5, 0x10(%0)\n"
+-                     "lqc2 $vf6, 0x20(%0)\n"
+-                     "lqc2 $vf7, 0x30(%0)\n"
+-                     "lqc2 $vf8, %1\n"
+-                     "vmulax.xyzw ACC, $vf4, $vf8x\n"
+-                     "vmadday.xyzw ACC, $vf5, $vf8y\n"
+-                     "vmaddaz.xyzw ACC, $vf6, $vf8z\n"
+-                     "vmaddw.xyzw $vf12, $vf7, $vf8w\n"
+-                     "sqc2 $vf12, 0x30(%0)"
+-                     :
+-                     : "r"(this), "m"(v)
+-                     : "memory");
+-    }
++    void translate(const t4Vector& v) { Rows[3] = ps2Combine(Rows, v); }
+ 
+     // Each row scaled by one component of s: row 0 by s.x, row 1 by s.y, row 2 by s.z, row 3 by s.w
+     // (t4mat::scale(const t4vect&) const in the PSP build).
+     t4Matrix scale(const t4Vector& s) const
+     {
+         t4Matrix result;
+-        asm volatile("lqc2 $vf1, %0\n"
+-                     "lqc2 $vf4, 0x0(%1)\n"
+-                     "lqc2 $vf5, 0x10(%1)\n"
+-                     "lqc2 $vf6, 0x20(%1)\n"
+-                     "lqc2 $vf7, 0x30(%1)\n"
+-                     "vmulx.xyzw $vf8, $vf4, $vf1x\n"
+-                     "vmuly.xyzw $vf9, $vf5, $vf1y\n"
+-                     "vmulz.xyzw $vf10, $vf6, $vf1z\n"
+-                     "vmulw.xyzw $vf11, $vf7, $vf1w\n"
+-                     "sqc2 $vf8, 0x0(%2)\n"
+-                     "sqc2 $vf9, 0x10(%2)\n"
+-                     "sqc2 $vf10, 0x20(%2)\n"
+-                     "sqc2 $vf11, 0x30(%2)"
+-                     :
+-                     : "o"(s), "r"(this), "r"(&result)
+-                     : "memory");
++        const float f[4] = {s.Vector.X, s.Vector.Y, s.Vector.Z, s.Vector.W};
++        for (int i = 0; i < 4; ++i) {
++            result.Rows[i].Vector.X = Rows[i].Vector.X * f[i];
++            result.Rows[i].Vector.Y = Rows[i].Vector.Y * f[i];
++            result.Rows[i].Vector.Z = Rows[i].Vector.Z * f[i];
++            result.Rows[i].Vector.W = Rows[i].Vector.W * f[i];
++        }
+         return result;
+     }
+ 
+@@ -264,27 +167,11 @@ struct __attribute__((aligned(16))) t4Matrix {
+     // is SSX 3's, from its include/vector.h).
+     void transpose()
+     {
+-        int row0, row1, row2, row3, lo01, hi01, lo23, hi23;
+-        asm volatile("lq %0, 0x0(%8)\n"
+-                     "lq %1, 0x10(%8)\n"
+-                     "lq %2, 0x20(%8)\n"
+-                     "lq %3, 0x30(%8)\n"
+-                     "pextlw %4, %1, %0\n"
+-                     "pextuw %5, %1, %0\n"
+-                     "pextlw %6, %3, %2\n"
+-                     "pextuw %7, %3, %2\n"
+-                     "pcpyld %0, %6, %4\n"
+-                     "pcpyud %1, %4, %6\n"
+-                     "pcpyld %2, %7, %5\n"
+-                     "pcpyud %3, %5, %7\n"
+-                     "sq %0, 0x0(%8)\n"
+-                     "sq %1, 0x10(%8)\n"
+-                     "sq %2, 0x20(%8)\n"
+-                     "sq %3, 0x30(%8)"
+-                     : "=&r"(row0), "=&r"(row1), "=&r"(row2), "=&r"(row3), "=&r"(lo01), "=&r"(hi01), "=&r"(lo23),
+-                       "=&r"(hi23)
+-                     : "r"(this)
+-                     : "memory");
++        t4Matrix t = *this;
++        Rows[0].Vector.Y = t.Rows[1].Vector.X; Rows[0].Vector.Z = t.Rows[2].Vector.X; Rows[0].Vector.W = t.Rows[3].Vector.X;
++        Rows[1].Vector.X = t.Rows[0].Vector.Y; Rows[1].Vector.Z = t.Rows[2].Vector.Y; Rows[1].Vector.W = t.Rows[3].Vector.Y;
++        Rows[2].Vector.X = t.Rows[0].Vector.Z; Rows[2].Vector.Y = t.Rows[1].Vector.Z; Rows[2].Vector.W = t.Rows[3].Vector.Z;
++        Rows[3].Vector.X = t.Rows[0].Vector.W; Rows[3].Vector.Y = t.Rows[1].Vector.W; Rows[3].Vector.Z = t.Rows[2].Vector.W;
+     }
+ 
+     // Inverts a matrix whose first three rows are a rotation: the rotation's transpose, and the offset through it (PSP name:
+@@ -322,20 +209,7 @@ inline void t4Matrix::transposeInverse()
+ // DrawString3D functions their match.
+ inline t4Vector operator*(const t4Matrix& m, const t4Vector& v)
+ {
+-    t4Vector result;
+-    asm("lqc2 $vf4, 0x0(%1)\n"
+-        "lqc2 $vf5, 0x10(%1)\n"
+-        "lqc2 $vf6, 0x20(%1)\n"
+-        "lqc2 $vf7, 0x30(%1)\n"
+-        "lqc2 $vf8, %2\n"
+-        "vmulax.xyzw ACC, $vf4, $vf8x\n"
+-        "vmadday.xyzw ACC, $vf5, $vf8y\n"
+-        "vmaddaz.xyzw ACC, $vf6, $vf8z\n"
+-        "vmaddw.xyzw $vf12, $vf7, $vf8w\n"
+-        "sqc2 $vf12, %0"
+-        : "=m"(result)
+-        : "r"(&m), "o"(v));
+-    return result;
++    return t4Vector(t4Matrix::ps2Combine(m.Rows, v));
+ }
+ 
+ // SSX 3's (from its bxshadow.cpp): v times the matrix's columns.
+diff --git a/src/math/vector.h b/src/math/vector.h
+index 8480402..c81228d 100644
+--- a/src/math/vector.h
++++ b/src/math/vector.h
+@@ -307,189 +307,83 @@ inline t4Vector operator*(float scale, const t4Vector& a) { return a * scale; }
+ // compound forms straight back to the left operand and the result of the others to a temporary. SSX 3's have a
+ // "memory" clobber; in Tricky GCC moves loads and stores across +, -, *, / and +=, -=, *= (cFE3DWidget's slot 8,
+ // getMassProperties, cPS2GraphicsMan::DrawSprite, func_00257988, cMeshAnimNode::update), so those have none.
++// PORT: EA's VU0 operators as plain C++ (games/tricky/port), as in SSX 3's port.
+ inline t4Vector operator+(const t4Vector& a, const t4Vector& b)
+ {
+-    t4Vector result;
+-    asm("lqc2 $vf3, %1\n"
+-        "lqc2 $vf4, %2\n"
+-        "vadd.xyzw $vf5, $vf3, $vf4\n"
+-        "sqc2 $vf5, %0"
+-        : "=m"(result)
+-        : "o"(a), "o"(b));
+-    return result;
++    return t4Vector(a.Vector.X + b.Vector.X, a.Vector.Y + b.Vector.Y, a.Vector.Z + b.Vector.Z, a.Vector.W + b.Vector.W);
+ }
+ 
+ inline t4Vector operator-(const t4Vector& a, const t4Vector& b)
+ {
+-    t4Vector result;
+-    asm("lqc2 $vf3, %1\n"
+-        "lqc2 $vf4, %2\n"
+-        "vsub.xyzw $vf5, $vf3, $vf4\n"
+-        "sqc2 $vf5, %0"
+-        : "=m"(result)
+-        : "o"(a), "o"(b));
+-    return result;
++    return t4Vector(a.Vector.X - b.Vector.X, a.Vector.Y - b.Vector.Y, a.Vector.Z - b.Vector.Z, a.Vector.W - b.Vector.W);
+ }
+ 
+ inline t4Vector& operator+=(t4Vector& a, const t4Vector& b)
+ {
+-    asm("lqc2 $vf3, %1\n"
+-        "lqc2 $vf4, %2\n"
+-        "vadd.xyzw $vf5, $vf3, $vf4\n"
+-        "sqc2 $vf5, %0"
+-        : "=m"(a)
+-        : "o"(a), "o"(b));
++    a = a + b;
+     return a;
+ }
+ 
+ inline t4Vector& operator-=(t4Vector& a, const t4Vector& b)
+ {
+-    asm("lqc2 $vf3, %1\n"
+-        "lqc2 $vf4, %2\n"
+-        "vsub.xyzw $vf5, $vf3, $vf4\n"
+-        "sqc2 $vf5, %0"
+-        : "=m"(a)
+-        : "o"(a), "o"(b));
++    a = a - b;
+     return a;
+ }
+ 
+ inline t4Vector& operator*=(t4Vector& a, float scale)
+ {
+-    int bits;
+-    asm("mfc1 %1, %3\n"
+-        "lqc2 $vf4, %2\n"
+-        "qmtc2.ni %1, $vf3\n"
+-        "vmulx.xyzw $vf5, $vf4, $vf3x\n"
+-        "sqc2 $vf5, %0"
+-        : "=m"(a), "=&r"(bits)
+-        : "o"(a), "f"(scale));
++    a = a * scale;
+     return a;
+ }
+ 
+ inline t4Vector operator*(const t4Vector& a, float scale)
+ {
+-    t4Vector result;
+-    int bits;
+-    asm("mfc1 %1, %3\n"
+-        "lqc2 $vf4, %2\n"
+-        "qmtc2.ni %1, $vf3\n"
+-        "vmulx.xyzw $vf5, $vf4, $vf3x\n"
+-        "sqc2 $vf5, %0"
+-        : "=m"(result), "=&r"(bits)
+-        : "o"(a), "f"(scale));
+-    return result;
++    return t4Vector(a.Vector.X * scale, a.Vector.Y * scale, a.Vector.Z * scale, a.Vector.W * scale);
+ }
+ 
+ // Here because of the copies in tu_0010C198 (0x110860-0x1108D0): GCC writes them in the reverse order of the definitions.
+ inline tquat::tquat() {}
+ 
++// PORT: the PS2 has no infinity or NaN: dividing by 0 gives the largest float (as SSX 3's port does).
++inline float t4Divide(float a, float b) { return b != 0.0f ? a / b : (a < 0.0f ? -3.4028235e38f : 3.4028235e38f); }
++
+ inline t4Vector operator/(const t4Vector& a, float divisor)
+ {
+-    t4Vector result;
+-    int bits;
+-    asm("mfc1 %1, %3\n"
+-        "qmtc2.ni %1, $vf3\n"
+-        "vdiv Q, $vf0w, $vf3x\n"
+-        "lqc2 $vf4, %2\n"
+-        "vwaitq\n"
+-        "vmulq.xyzw $vf4, $vf4, Q\n"
+-        "sqc2 $vf4, %0"
+-        : "=m"(result), "=&r"(bits)
+-        : "o"(a), "f"(divisor));
+-    return result;
++    return a * t4Divide(1.0f, divisor);
+ }
+ 
+ // Unlike operator/, this puts the quotient in vf5.
+ inline t4Vector& operator/=(t4Vector& a, float divisor)
+ {
+-    int bits;
+-    asm("mfc1 %1, %3\n"
+-        "qmtc2.ni %1, $vf3\n"
+-        "vdiv Q, $vf0w, $vf3x\n"
+-        "lqc2 $vf4, %2\n"
+-        "vwaitq\n"
+-        "vmulq.xyzw $vf5, $vf4, Q\n"
+-        "sqc2 $vf5, %0"
+-        : "=m"(a), "=&r"(bits)
+-        : "o"(a), "f"(divisor)
+-        : "memory");
++    a = a / divisor;
+     return a;
+ }
+ 
+ // The dot product of all four components (t4vect::operator* in the PSP build).
+ inline float operator*(const t4Vector& a, const t4Vector& b)
+ {
+-    float result;
+-    int bits;
+-    asm("lqc2 $vf3, %2\n"
+-        "lqc2 $vf5, %3\n"
+-        "vaddw.x $vf6, $vf0, $vf0w\n"
+-        "vmul.xyzw $vf4, $vf3, $vf5\n"
+-        "vadday.x ACC, $vf4, $vf4y\n"
+-        "vmaddaz.x ACC, $vf6, $vf4z\n"
+-        "vmaddw.x $vf4, $vf6, $vf4w\n"
+-        "qmfc2.ni %1, $vf4\n"
+-        "mtc1 %1, %0"
+-        : "=f"(result), "=r"(bits)
+-        : "o"(a), "o"(b));
+-    return result;
++    return a.Vector.X * b.Vector.X + a.Vector.Y * b.Vector.Y + a.Vector.Z * b.Vector.Z + a.Vector.W * b.Vector.W;
+ }
+ 
+ // The cross product of x, y and z, with w set to 0 (SSX 3's; t4vect::operator% in the PSP build). All 69 of Tricky's copies
+ // have these six instructions.
+ inline t4Vector operator%(const t4Vector& a, const t4Vector& b)
+ {
+-    t4Vector result;
+-    asm("lqc2 $vf4, %1\n"
+-        "lqc2 $vf5, %2\n"
+-        "vopmula.xyz ACC, $vf4, $vf5\n"
+-        "vopmsub.xyz $vf6, $vf5, $vf4\n"
+-        "vsub.w $vf6, $vf6, $vf6\n"
+-        "sqc2 $vf6, %0"
+-        : "=m"(result)
+-        : "o"(a), "o"(b));
+-    return result;
++    return t4Vector(a.Vector.Y * b.Vector.Z - a.Vector.Z * b.Vector.Y, a.Vector.Z * b.Vector.X - a.Vector.X * b.Vector.Z,
++                    a.Vector.X * b.Vector.Y - a.Vector.Y * b.Vector.X, 0.0f);
+ }
+ 
+ // The length, not a bitwise complement (t4vect::operator~ in the PSP build). The nop after cfc2 is in all of Tricky's
+ // copies; SSX 3's have none.
+ inline float operator~(const t4Vector& a)
+ {
+-    float result;
+-    int bits;
+-    asm("lqc2 $vf3, %2\n"
+-        "vaddw.x $vf6, $vf0, $vf0w\n"
+-        "vmul.xyzw $vf4, $vf3, $vf3\n"
+-        "vadday.x ACC, $vf4, $vf4y\n"
+-        "vmaddaz.x ACC, $vf6, $vf4z\n"
+-        "vmaddw.x $vf4, $vf6, $vf4w\n"
+-        "vsqrt Q, $vf4x\n"
+-        "vwaitq\n"
+-        "cfc2.ni %1, $vi22\n"
+-        "nop\n"
+-        "mtc1 %1, %0"
+-        : "=f"(result), "=r"(bits)
+-        : "m"(a));
+-    return result;
++    return sqrtf(a * a);
+ }
+ 
+ // The vector scaled to unit length (t4vect::operator! in the PSP build).
+ inline t4Vector operator!(const t4Vector& a)
+ {
+-    t4Vector result;
+-    asm("lqc2 $vf3, %1\n"
+-        "vaddw.x $vf6, $vf0, $vf0w\n"
+-        "vmul.xyzw $vf4, $vf3, $vf3\n"
+-        "vadday.x ACC, $vf4, $vf4y\n"
+-        "vmaddaz.x ACC, $vf6, $vf4z\n"
+-        "vmaddw.x $vf4, $vf6, $vf4w\n"
+-        "vrsqrt Q, $vf0w, $vf4x\n"
+-        "vwaitq\n"
+-        "vmulq.xyzw $vf5, $vf3, Q\n"
+-        "sqc2 $vf5, %0"
+-        : "=m"(result)
+-        : "o"(a));
+-    return result;
++    return a * t4Divide(1.0f, sqrtf(a * a));
+ }
+ 
+ // A box from its lowest to its highest corner (SSX 3's, in its vector.h too). Size 0x20.
+diff --git a/src/math/vu0micro.h b/src/math/vu0micro.h
+index 4871007..a35d9f3 100644
+--- a/src/math/vu0micro.h
++++ b/src/math/vu0micro.h
+@@ -23,27 +23,33 @@ extern char D_320[]; // clips a box (vu0Micro320)
+ // Descriptive name. Micro subroutine 0x320 (at 0x0031CE18 in .vutext, in the program 0x0031CAC0 loads): clips the box
+ // min..max through the matrix. In: vf15 = min, vf16 = max, vf10-vf13 = the rows.
+ // Out: vi1 and vi2 (ClipBoundBox returns 1 when vi2 is set, else 2 when vi1 is set, else 0).
++// PORT: the VU0 microprograms as C++ (games/tricky/port), copied from SSX 3's port (its vu0Micro570, vu0Micro6E0),
++// taken to be the same programs as their descriptions say. Not yet checked against Tricky's microcode.
+ inline void vu0Micro320(const t4Vector& min, const t4Vector& max, const t4Matrix& m, int& vi1, int& vi2)
+ {
+-    unsigned int entry = reinterpret_cast<unsigned int>(D_320) >> 3;
+-    int out1;
+-    int out2;
+-    asm volatile("lqc2 $vf15, %2\n"
+-                 "lqc2 $vf16, %3\n"
+-                 "lqc2 $vf10, 0x0(%4)\n"
+-                 "lqc2 $vf11, 0x10(%4)\n"
+-                 "lqc2 $vf12, 0x20(%4)\n"
+-                 "lqc2 $vf13, 0x30(%4)\n"
+-                 "ctc2.ni %5, $vi27\n"
+-                 "vnop\n"
+-                 "vnop\n"
+-                 "vcallmsr $vi27\n"
+-                 "cfc2.i %0, $vi1\n"
+-                 "cfc2.ni %1, $vi2"
+-                 : "=&r"(out1), "=r"(out2)
+-                 : "m"(min), "m"(max), "r"(&m), "r"(entry));
+-    vi1 = out1;
+-    vi2 = out2;
++    int any = 0;
++    int all = 0x3F;
++    const float xs[2] = { min.Vector.X, max.Vector.X };
++    const float ys[2] = { min.Vector.Y, max.Vector.Y };
++    const float zs[2] = { min.Vector.Z, max.Vector.Z };
++    for (int i = 0; i < 8; i++) {
++        float x = xs[i & 1];
++        float y = ys[(i >> 1) & 1];
++        float z = zs[i >> 2];
++        t4vect corner;
++        corner.Vector.X = x;
++        corner.Vector.Y = y;
++        corner.Vector.Z = z;
++        corner.Vector.W = 1.0f;
++        t4vect c = t4Matrix::ps2Combine(m.Rows, corner);
++        float w = c.Vector.W < 0.0f ? -c.Vector.W : c.Vector.W;
++        int code = (c.Vector.X > w) | (c.Vector.X < -w) << 1 | (c.Vector.Y > w) << 2 | (c.Vector.Y < -w) << 3 |
++                   (c.Vector.Z > w) << 4 | (c.Vector.Z < -w) << 5;
++        any |= code;
++        all &= code;
++    }
++    vi1 = any;
++    vi2 = all;
+ }
+ 
+ extern char D_570[]; // tests a point against a triangle (vu0Micro570)
+@@ -53,91 +59,36 @@ extern char D_570[]; // tests a point against a triangle (vu0Micro570)
+ // Out: vi2 (nonzero = inside). The entry is a signed int here: retail shifts it with sra.
+ inline int vu0Micro570(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& point)
+ {
+-    int entry = reinterpret_cast<int>(D_570) >> 3;
+-    int result;
+-    asm volatile("lqc2 $vf10, %1\n"
+-                 "lqc2 $vf11, %2\n"
+-                 "lqc2 $vf12, %3\n"
+-                 "lqc2 $vf13, %4\n"
+-                 "ctc2.ni %5, $vi27\n"
+-                 "vnop\n"
+-                 "vnop\n"
+-                 "vcallmsr $vi27\n"
+-                 "cfc2.i %0, $vi2"
+-                 : "=r"(result)
+-                 : "m"(a), "m"(b), "m"(c), "m"(point), "r"(entry));
+-    return result;
++    t4Vector ab = b - a;
++    t4Vector bc = c - b;
++    t4Vector ca = a - c;
++    t4Vector n = ab % (c - a);
++    float s0 = ((ab % (point - a)) * n);
++    float s1 = ((bc % (point - b)) * n);
++    float s2 = ((ca % (point - c)) * n);
++    return (s0 >= 0.0f && s1 >= 0.0f && s2 >= 0.0f) ? 1 : 0;
+ }
+ 
+ // Descriptive name: the point through the matrix, before the divide.
+-inline t4Vector vu0ProjectToClip(const t4Vector& v, const t4Matrix& m)
+-{
+-    t4Vector result;
+-    asm volatile("lqc2 $vf10, %1\n"
+-                 "lqc2 $vf1, 0x0(%2)\n"
+-                 "lqc2 $vf2, 0x10(%2)\n"
+-                 "lqc2 $vf3, 0x20(%2)\n"
+-                 "lqc2 $vf4, 0x30(%2)\n"
+-                 "vmulax.xyzw ACC, $vf1, $vf10x\n"
+-                 "vmadday.xyzw ACC, $vf2, $vf10y\n"
+-                 "vmaddaz.xyzw ACC, $vf3, $vf10z\n"
+-                 "vmaddw.xyzw $vf11, $vf4, $vf10w\n"
+-                 "sqc2 $vf11, %0"
+-                 : "=m"(result)
+-                 : "m"(v), "r"(&m));
+-    return result;
+-}
++inline t4Vector vu0ProjectToClip(const t4Vector& v, const t4Matrix& m) { return m * v; }
+ 
+ // Descriptive name: the point through the matrix, divided by w, then scaled and offset to the screen.
+ inline t4Vector vu0ProjectToScreen(const t4Vector& v, const t4Matrix& m, const t4Vector& scale, const t4Vector& offset)
+ {
+-    t4Vector result;
+-    asm volatile("lqc2 $vf10, %1\n"
+-                 "lqc2 $vf1, 0x0(%2)\n"
+-                 "lqc2 $vf2, 0x10(%2)\n"
+-                 "lqc2 $vf3, 0x20(%2)\n"
+-                 "lqc2 $vf4, 0x30(%2)\n"
+-                 "lqc2 $vf5, %3\n"
+-                 "lqc2 $vf6, %4\n"
+-                 "vmulax.xyzw ACC, $vf1, $vf10x\n"
+-                 "vmadday.xyzw ACC, $vf2, $vf10y\n"
+-                 "vmaddaz.xyzw ACC, $vf3, $vf10z\n"
+-                 "vmaddw.xyzw $vf11, $vf4, $vf10w\n"
+-                 "vdiv Q, $vf0w, $vf11w\n"
+-                 "vwaitq\n"
+-                 "vmulq.xyzw $vf12, $vf11, Q\n"
+-                 "vmula.xyzw ACC, $vf5, $vf12\n"
+-                 "vmaddw.xyzw $vf13, $vf6, $vf0w\n"
+-                 "sqc2 $vf13, %0"
+-                 : "=m"(result)
+-                 : "m"(v), "r"(&m), "m"(scale), "m"(offset), "m"(m));
+-    return result;
++    t4Vector c = m * v;
++    float q = t4Divide(1.0f, c.Vector.W);
++    return t4Vector(scale.Vector.X * c.Vector.X * q + offset.Vector.X, scale.Vector.Y * c.Vector.Y * q + offset.Vector.Y,
++                    scale.Vector.Z * c.Vector.Z * q + offset.Vector.Z, scale.Vector.W * c.Vector.W * q + offset.Vector.W);
+ }
+ 
+ // Descriptive name: the depth sort key of a point: its w after the matrix, times range.w, clamped to 0..range.x and
+ // made whole.
+ inline int vu0CalcSortZ(const t4Vector& point, const t4Matrix& m, const t4Vector& range)
+ {
+-    int sortZ;
+-    asm volatile("lqc2 $vf5, %3\n"
+-                 "lqc2 $vf10, %1\n"
+-                 "lqc2 $vf1, 0x0(%2)\n"
+-                 "lqc2 $vf2, 0x10(%2)\n"
+-                 "lqc2 $vf3, 0x20(%2)\n"
+-                 "lqc2 $vf4, 0x30(%2)\n"
+-                 "vmulax.xyzw ACC, $vf1, $vf10x\n"
+-                 "vmadday.xyzw ACC, $vf2, $vf10y\n"
+-                 "vmaddaz.xyzw ACC, $vf3, $vf10z\n"
+-                 "vmaddw.xyzw $vf11, $vf4, $vf10w\n"
+-                 "vmulw.w $vf11, $vf11, $vf5w\n"
+-                 "vmaxx.w $vf11, $vf11, $vf0x\n"
+-                 "vminix.w $vf11, $vf11, $vf5x\n"
+-                 "vftoi0.xyzw $vf11, $vf11\n"
+-                 "vmtir $vi1, $vf11w\n"
+-                 "cfc2.ni %0, $vi1"
+-                 : "=&r"(sortZ)
+-                 : "m"(point), "r"(&m), "m"(range));
+-    return sortZ;
++    float w = (m * point).Vector.W * range.Vector.W;
++    if (w < 0.0f) w = 0.0f;
++    if (w > range.Vector.X) w = range.Vector.X;
++    return (int)w;
+ }
+ 
+ #endif /* MATH_VU0MICRO_H */
+diff --git a/src/mem/memvalid.cpp b/src/mem/memvalid.cpp
+index 5ce0389..3ff365a 100644
+--- a/src/mem/memvalid.cpp
++++ b/src/mem/memvalid.cpp
+@@ -160,6 +160,21 @@ int checkAllClasses(void)
+ // assembly.
+ // int func_002CE04C(const void* data, int size), a 16-bit checksum of a block: two running bytes go through the two tables
+ // in kMemCRCTable, four bytes a pass and then one at a time.
++#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
++extern unsigned char kMemCRCTable[512];
++// A CRC-16 a byte at a time over the two halves of kMemCRCTable, from 0xFBEA.
++int func_002CE04C(const void* data, int size)
++{
++    const unsigned char* p = static_cast<const unsigned char*>(data);
++    unsigned int lo = 0xEA, hi = 0xFB;
++    for (int i = 0; i < size; i++) {
++        unsigned int index = p[i] ^ lo;
++        lo = kMemCRCTable[index] ^ hi;
++        hi = kMemCRCTable[0x100 + index];
++    }
++    return (int)((hi << 8) | lo);
++}
++#else
+ __asm__(".text\n"
+         ".align 2\n"
+         ".globl func_002CE04C__FPCvi\n"
+@@ -224,6 +239,7 @@ __asm__(".text\n"
+         "or $2, $2, $3\n"
+         ".set pop\n"
+         ".end func_002CE04C__FPCvi\n");
++#endif
+ 
+ // The unit's initialised data. It follows the functions: GCC names the static initialiser after the first global
+ // that a file defines, and retail's is named after a function.
+diff --git a/src/object/scriptnode.cpp b/src/object/scriptnode.cpp
+index 401ecde..5dee8af 100644
+--- a/src/object/scriptnode.cpp
++++ b/src/object/scriptnode.cpp
+@@ -15,7 +15,7 @@
+ #include "ui/overlaycolours.h"
+ 
+ // The STL's: throw() gives retail's null test.
+-inline void* operator new(unsigned int, void* place) throw() { return place; }
++inline void* operator new(size_t, void* place) throw() { return place; }
+ 
+ // A pose's pointer is saved relative to its table (descriptive names).
+ inline void makeRelative(tScriptPose& pose)
+diff --git a/src/realcore/file/cmn/loadpack.cpp b/src/realcore/file/cmn/loadpack.cpp
+index 67baac4..5842ed4 100644
+--- a/src/realcore/file/cmn/loadpack.cpp
++++ b/src/realcore/file/cmn/loadpack.cpp
+@@ -10,6 +10,9 @@ extern int (*D_003BB95C)(void* block);                              // and its f
+ // doc/evidence/handwritten_asm.tsv.
+ static inline void flushDataCache()
+ {
++#ifdef TRICKY_PORT // PORT: no data cache to write back here (games/tricky/port)
++
++#else
+     asm volatile(".set noreorder\n\t"
+                  "addiu $8, $0, 0\n"
+                  "1:\n\t"
+@@ -25,6 +28,7 @@ static inline void flushDataCache()
+                  "nop\n\t"
+                  ".set reorder"
+                  : : : "$8", "$9");
++#endif
+ }
+ 
+ // Loads a packed file and unpacks it into a new buffer. A file that isn't packed comes back as loaded.
+diff --git a/src/realcore/system/cmn/memcopy.cpp b/src/realcore/system/cmn/memcopy.cpp
+index b561527..eac53c6 100644
+--- a/src/realcore/system/cmn/memcopy.cpp
++++ b/src/realcore/system/cmn/memcopy.cpp
+@@ -7,6 +7,12 @@
+ // 8 at a time. Blocks under 18 bytes, and blocks whose src isn't aligned then, go byte by byte. Declared in string.h.
+ // The two short loops branch to names set at the end: our assembler fills short loops up with nops when it can tell that
+ // the branch goes backward (tools/ee_as_hazards.py), and retail has none here.
++#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
++extern "C" void MEM_copy(void* dest, const void* src, unsigned int size)
++{
++    memmove(dest, src, size);
++}
++#else
+ __asm__(".text\n"
+         ".align 2\n"
+         ".globl MEM_copy\n"
+@@ -97,3 +103,4 @@ __asm__(".text\n"
+         ".LMEM_copy_back1 = .LMEM_copy_loop1\n"
+         ".set pop\n"
+         ".end MEM_copy\n");
++#endif
+diff --git a/src/replay/replay.cpp b/src/replay/replay.cpp
+index 5206bc1..7bca8b7 100644
+--- a/src/replay/replay.cpp
++++ b/src/replay/replay.cpp
+@@ -15,7 +15,7 @@
+ #include "object/railmannode.h"
+ #include "object/counternode.h"
+ #include "realmem.h"
+-#include <huff.h>
++#include "huff.h"
+ #include <string.h>
+ 
+ // How a reference to a table entry is saved in a replay frame: its index, and what the entry holds.
+@@ -2219,7 +2219,7 @@ void cReplay::initSave()
+ void cReplay::writeBuffered()
+ {
+     if (WriteSrc && WriteSrcSize > 0) {
+-        int size = WriteSrcSize <? (0x4000 - WriteSize);
++        int size = ps2_min(WriteSrcSize, (0x4000 - WriteSize));
+         if (size > 0) {
+             MEM_copy(WriteData, WriteSrc, size);
+             WriteData += size;
+diff --git a/src/shape/cmn/shplongname.cpp b/src/shape/cmn/shplongname.cpp
+index 9b1227a..e9609c0 100644
+--- a/src/shape/cmn/shplongname.cpp
++++ b/src/shape/cmn/shplongname.cpp
+@@ -25,6 +25,10 @@ char* SHAPE_longname(const SHAPE* shape)
+ int func_002C2660(const void* file)
+ {
+     int count;
++#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
++    count = static_cast<const int*>(file)[2];
++#else
+     __asm__ volatile("lw %0, 0x8(%1)\n" : "=r"(count) : "r"(file));
++#endif
+     return count;
+ }
+diff --git a/src/shape/cmn/shpsubs.cpp b/src/shape/cmn/shpsubs.cpp
+index 2a77196..1230382 100644
+--- a/src/shape/cmn/shpsubs.cpp
++++ b/src/shape/cmn/shpsubs.cpp
+@@ -1,9 +1,20 @@
+ #include "common.h"
++#ifdef TRICKY_PORT
++#include "shape.h" // PORT: the port's C versions below read SHAPEFILE (games/tricky/port)
++#endif
+ 
+ // Hand-written asm in retail (see doc/evidence/handwritten_asm.tsv). It returns from inside its asm, and GCC would add a
+ // return of its own after an inline block, so it is defined here as top-level assembly.
+ // Returns the shape a directory entry of a shape file points to, or 0 when index is not below the entry count. Its
+ // declaration is in shape.h. SSX 3's version (src/shape/cmn/shpsubs.cpp) is the same code.
++#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
++void* SHAPE_pointer(void* file, int index)
++{
++    SHAPEFILE* f = static_cast<SHAPEFILE*>(file);
++    if ((unsigned int)index >= (unsigned int)f->num) return 0;
++    return static_cast<char*>(file) + f->tbl[index].offset;
++}
++#else
+ __asm__(".text\n"
+         ".align 2\n"
+         ".globl SHAPE_pointer__FPvi\n"
+@@ -25,11 +36,24 @@ __asm__(".text\n"
+         "addiu $2, $0, 0\n"
+         ".set pop\n"
+         ".end SHAPE_pointer__FPvi\n");
++#endif
+ 
+ // Hand-written asm in retail (see doc/evidence/handwritten_asm.tsv). It returns from inside its asm, and GCC would add a
+ // return of its own after an inline block, so it is defined here as top-level assembly.
+ // Copies the 4-character name of an image into name (4 zero bytes when index is not below the entry count) and returns
+ // name. SSX 3's version is the same code.
++#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
++extern "C" char* SHAPE_name(void* file, int index, char* name)
++{
++    SHAPEFILE* f = static_cast<SHAPEFILE*>(file);
++    if ((unsigned int)index >= (unsigned int)f->num) {
++        memset(name, 0, 4);
++    } else {
++        memcpy(name, f->tbl[index].id, 4);
++    }
++    return name;
++}
++#else
+ __asm__(".text\n"
+         ".align 2\n"
+         ".globl SHAPE_name\n"
+@@ -57,3 +81,4 @@ __asm__(".text\n"
+         "daddu $2, $6, $0\n"
+         ".set pop\n"
+         ".end SHAPE_name\n");
++#endif
+diff --git a/src/snd/extern/coda/ps2/lpcsynthesis.cpp b/src/snd/extern/coda/ps2/lpcsynthesis.cpp
+index 1ebd39e..9adb867 100644
+--- a/src/snd/extern/coda/ps2/lpcsynthesis.cpp
++++ b/src/snd/extern/coda/ps2/lpcsynthesis.cpp
+@@ -8,6 +8,35 @@
+ // saving them, so they are left out of the clobbers.
+ void Snd::lpcsynthesis(int count, const float* lpc, float* history, float* data)
+ {
++#ifdef TRICKY_PORT // PORT: the hand-written EE code in C, from SSX 3's copy of the same filter (games/tricky/port)
++    float h[12]; // the last 12 outputs, newest first
++    int i;
++    int k;
++    for (k = 0; k < 12; k++)
++        h[k] = history[k];
++    do {
++        for (i = 0; i < 12; i++) {
++            // y = x + sum of lpc[k] * h[k]. The products are accumulated in the original order: the first sample
++            // of a block adds lpc[0] * h[0] first, the others add lpc[1..11] first and lpc[0] * h[0] last.
++            float acc = data[i] + 0.0f;
++            if (i == 0) {
++                for (k = 0; k < 12; k++)
++                    acc += lpc[k] * h[k];
++            } else {
++                for (k = 1; k < 12; k++)
++                    acc += lpc[k] * h[k];
++                acc += lpc[0] * h[0];
++            }
++            for (k = 11; k > 0; k--)
++                h[k] = h[k - 1];
++            h[0] = acc;
++            data[i] = acc;
++        }
++        data += 12;
++    } while (--count > 0);
++    for (k = 0; k < 12; k++)
++        history[k] = h[k];
++#else
+     __asm__ volatile(".set push\n"
+                      ".set noreorder\n"
+                      "lwc1       $f0, 0x0(%2)\n"
+@@ -249,4 +278,5 @@ void Snd::lpcsynthesis(int count, const float* lpc, float* history, float* data)
+                      : "r"(lpc), "r"(history)
+                      : "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7", "$f8", "$f9", "$f10", "$f11",
+                        "$f12", "$f13", "$f14", "$f15", "$f16", "$f17", "$f18", "$f19", "memory");
++#endif
+ }
+diff --git a/src/sound/bankmonitor.cpp b/src/sound/bankmonitor.cpp
+index 5dff08d..f866373 100644
+--- a/src/sound/bankmonitor.cpp
++++ b/src/sound/bankmonitor.cpp
+@@ -172,7 +172,7 @@ void cBankMonitorInstance::PosUpdate(int azimuth, int elevation)
+ // Sets the pitch, skipping changes smaller than 256.
+ void cBankMonitorInstance::PitchUpdate(int Pitch)
+ {
+-    Pitch = (Pitch <? 0x3FFF) >? 0;
++    Pitch = ps2_max(ps2_min(Pitch, 0x3FFF), 0);
+     int delta = Pitch - mLastPitch;
+     if (delta > -256 && delta < 256) {
+         return;
+@@ -367,7 +367,7 @@ void cBankMonitorInstance::Update3D(cBankMonitor* monitor, float delta)
+                 }
+             }
+         }
+-        vol = (vol <? 127) >? 0;
++        vol = ps2_max(ps2_min(vol, 127), 0);
+         mLastDist = dist;
+     } else {
+         vol = mBaseVol;
+@@ -421,7 +421,7 @@ void cBankMonitorInstance::Fade(float time, int volume, bool stopAtEnd)
+     if (volume == -1) {
+         mFading = 1;
+     } else {
+-        volume = (volume <? 127) >? 0;
++        volume = ps2_max(ps2_min(volume, 127), 0);
+     }
+     switch (mMonitorType) {
+     case MONITOR_BANK:
+diff --git a/src/util/menu.cpp b/src/util/menu.cpp
+index d208c94..f77f0d5 100644
+--- a/src/util/menu.cpp
++++ b/src/util/menu.cpp
+@@ -1436,7 +1436,7 @@ tRect cMenuItem::textPreRender(const char* caption, const char* value, const cha
+         }
+     }
+     rect.H += 4;
+-    rect.W = (rect.W >? 200) + 0x14;
++    rect.W = (ps2_max(rect.W, 200)) + 0x14;
+     return rect;
+ }
+ 
+@@ -1478,7 +1478,7 @@ tRect cStringMenuItem::preRender()
+     rect.W += TEXT_WIDTH("BoogldyDoBoogldyDi");
+     rect.H = Menu->MenuSys->Font->MaxCharHeight;
+     rect.H += 4;
+-    rect.W = (rect.W >? 200) + 0x14;
++    rect.W = (ps2_max(rect.W, 200)) + 0x14;
+     return rect;
+ }
+ 
+@@ -1500,7 +1500,7 @@ void cStringMenuItem::render(tRect rect)
+     Text[Unknown1C] = saved;
+     saved = Text[Unknown1C + 1];
+     Text[Unknown1C + 1] = 0;
+-    int right = left + 2 >? TEXT_WIDTH(Text);
++    int right = ps2_max(left + 2, TEXT_WIDTH(Text));
+     Text[Unknown1C + 1] = saved;
+     if (focused) {
+         gShapeRenderer.drawLine(static_cast<float>(rect.X) + (rect.W - width + left) - 10.0f, rect.Y + 5.0f,
+@@ -1557,7 +1557,7 @@ tRect cRGBTitleMenuItem::preRender()
+ {
+     tRect r = textPreRender(Caption, 0, 0);
+     r.W += 53;
+-    r.H = r.H >? 27;
++    r.H = ps2_max(r.H, 27);
+     return r;
+ }
+ 

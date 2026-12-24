@@ -31,7 +31,7 @@ The same as SSX 3's, in Tricky's own folders, with no shared code yet:
 - Built with clang as its own CMake project (`games/tricky/module`), into `app/modules/trickygame.dll`, found by itself as SSX 3's is. If the decomp isn't there, the launcher builds as before and Play says the module is missing.
 - Nothing is read from the game to build it. If the decomp still takes data from the retail executable, the first goal is the same as SSX 3's was: write those definitions as source in `port.patch`, never generate them from the player's disc at build time.
 
-**Done when:** the prepared tree compiles and links into a module that loads and logs its start, with no game code running yet.
+**Done when:** the prepared tree compiles and links into a module that loads and logs its start, with no game code running yet. **Done 2026-12-24** (ADR 0007, "Step 1").
 
 ## Step 2: boot (the shim)
 

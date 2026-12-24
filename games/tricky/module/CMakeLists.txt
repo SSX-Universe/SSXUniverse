@@ -1,0 +1,59 @@
+# The SSX Tricky game module (trickygame.dll): the decomp's code, prepared by tools/tricky/prepare.py, plus the port in
+# games/tricky/port, built with clang. A project of its own because the launcher builds with MSVC; the launcher's build
+# runs this one (games/tricky/CMakeLists.txt). After SSX 3's (games/ssx3/module/CMakeLists.txt).
+cmake_minimum_required(VERSION 3.25)
+project(trickygame LANGUAGES C CXX ASM)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
+
+set(TRICKY_GAME_DIR "" CACHE PATH "The prepared game tree (<prepare.py --out>/game)")
+set(SSX_HOST_INCLUDE_DIR "" CACHE PATH "host/include of SSX Universe")
+if(NOT EXISTS "${TRICKY_GAME_DIR}/sources.cmake")
+    message(FATAL_ERROR "TRICKY_GAME_DIR (${TRICKY_GAME_DIR}) is not a prepared game tree: run tools/tricky/prepare.py")
+endif()
+
+get_filename_component(TRICKY_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+set(TRICKY_PORT_DIR ${TRICKY_DIR}/port)
+
+include(${TRICKY_GAME_DIR}/sources.cmake)
+include(${TRICKY_DIR}/decomp/excluded_units.cmake)
+list(REMOVE_ITEM TRICKY_GAME_SOURCES ${TRICKY_EXCLUDED_UNITS})
+
+add_library(tricky_game_code OBJECT ${TRICKY_GAME_SOURCES})
+# The game's own headers are found only for "quoted" includes: some have the names of the C library's (math.h,
+# string.h, stdio.h, stdarg.h), and <angled> ones must reach the real ones.
+target_compile_options(tricky_game_code PRIVATE
+    "-iquote${TRICKY_GAME_DIR}/include"
+    "-iquote${TRICKY_GAME_DIR}/src"
+    "-include${TRICKY_PORT_DIR}/include/ps2/compat.h"
+    -fno-exceptions
+    -fno-strict-aliasing
+    -fwrapv
+    -ffp-contract=off
+    -w
+    -Wno-c++11-narrowing
+    -fno-threadsafe-statics
+    -fno-c++-static-destructors
+    # GCC-like member-function pointers, as in SSX 3's module.
+    "SHELL:-Xclang -fms-memptr-rep=virtual")
+target_compile_definitions(tricky_game_code PRIVATE VERSION_US SKIP_ASM _CRT_SECURE_NO_WARNINGS _HAS_EXCEPTIONS=0)
+
+# What the game names and nothing defines yet: each is a stub that says which and stops (port/host/module.cpp,
+# tricky_missing). The list is the linker's, kept in port/missing_symbols.txt.
+set(missing_list "${TRICKY_PORT_DIR}/missing_symbols.txt")
+set(missing_asm "${CMAKE_CURRENT_BINARY_DIR}/missing.S")
+add_custom_command(OUTPUT "${missing_asm}"
+    COMMAND "${CMAKE_COMMAND}" "-DLIST=${missing_list}" "-DOUT=${missing_asm}" -P "${CMAKE_CURRENT_LIST_DIR}/missing.cmake"
+    DEPENDS "${missing_list}" "${CMAKE_CURRENT_LIST_DIR}/missing.cmake")
+
+add_library(trickygame SHARED
+    ${TRICKY_PORT_DIR}/host/module.cpp
+    "${missing_asm}"
+    $<TARGET_OBJECTS:tricky_game_code>)
+target_include_directories(trickygame PRIVATE ${SSX_HOST_INCLUDE_DIR})
+target_compile_definitions(trickygame PRIVATE _CRT_SECURE_NO_WARNINGS _HAS_EXCEPTIONS=0)
+target_compile_options(trickygame PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>)
+# /demangle:no: the names of missing symbols as port/missing_symbols.txt keeps them.
+target_link_options(trickygame PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG" "LINKER:/demangle:no")

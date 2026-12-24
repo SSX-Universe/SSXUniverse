@@ -16,6 +16,7 @@
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/games/tricky/importer.h"
 #include "ssx/games/ssx3/module.h"
+#include "ssx/games/tricky/module.h"
 #include "ssx/online/records.h"
 #include "ssx/online/ssx3/content.h"
 #include "ssx/online/ssx3/style.h"
@@ -478,6 +479,7 @@ struct GameModuleInfo {
 };
 constexpr GameModuleInfo kGameModules[] = {
     {"ssx3", games::ssx3::kModuleName},
+    {"tricky", games::tricky::kModuleName},
 };
 
 // What each game brings to SSX Online: its courses and riders, and how it plays. They are chosen apart from each other, and

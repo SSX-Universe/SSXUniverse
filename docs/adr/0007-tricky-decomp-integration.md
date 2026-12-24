@@ -1,6 +1,6 @@
 # ADR 0007: SSX Tricky decomp integration
 
-- **Status:** Draft (2026-12-24). Only the context (step 0 of `docs/plans/tricky-port.md`) is filled in. The route is the project owner's call and isn't decided.
+- **Status:** Draft (2026-12-24). The context (step 0 of `docs/plans/tricky-port.md`) and the source pipeline (step 1) are done. The licence question was settled by the project owner (2026-12-24). The route beyond that is the owner's call and isn't decided.
 
 ## Context
 
@@ -11,7 +11,7 @@
 - Each function keeps its `INCLUDE_ASM` line with the C++ under `#ifdef SKIP_ASM`; a PC build defines `SKIP_ASM`. Partial functions come along as C++ but aren't proved equal: suspects when something misbehaves. The 23 not-started ones have no body, so they are missing symbols the port has to supply.
 - Stays assembly on purpose: 287 Sony SDK functions and 138 compiler runtime and C library ones (the port replaces these anyway, as SSX 3's does), plus 30 of EA's written by hand in assembly, which the port has to write in C++.
 - Compilers: EE GCC 2.95 (991111b) for the game, SN 2.95.3 v1.14 for EA's library. Older than SSX 3's; expect GCC 2.95 habits (old vtables, 32-bit pointers, 128-bit types).
-- Licence: GPL-3.0, but files inherited from the upstream project it grew from were published without a licence. **To settle with the owner before any of it is built or shipped with this project.**
+- Licence: GPL-3.0. Files inherited from the project it grew from ([ssxdecomp/ssxtricky](https://github.com/ssxdecomp/ssxtricky)) were published there without a licence; the project owner settled that question on 2026-12-24.
 - Still changing: `.rodata` borders, include orders, some names, a few functions, file names under `src/_Unknown`. So: stay on the pin, keep `port.patch` small, move rarely, when the decomp's maintainers say it has settled. Nothing goes back to the decomp repository, and no Sony SDK content goes anywhere.
 
 ### Compared with SSX 3
@@ -30,9 +30,19 @@ A syntax check of every unit with clang 23 (`-DSKIP_ASM`, gnu++98, no conversion
 
 So a native build looks feasible on the same route as SSX 3's. Nothing has been linked or run.
 
+## Step 1: the source pipeline (done)
+
+- `tools/tricky/prepare.py`, `convert_decomp.py` and `gen_sources.py`: copies of SSX 3's, with Tricky's names and splat config (`config/us/ssxdvd.yaml`). The prepared tree is `build/tricky/src/game`, the module is built in `build/tricky/module`, apart from SSX 3's `build/ssx3`.
+- `games/tricky/decomp/upstream.lock` pins `7ef5797`, `port.patch` holds the port's edits (33 files, each marked `PORT`, under `TRICKY_PORT` where the original is kept), `excluded_units.cmake` the five units the port will replace (boot, timers, the IOP sound driver, the DTS encoder, the interrupt handlers).
+- `games/tricky/module`: clang, as SSX 3's, into `app/modules/trickygame.dll`. All 422 other units compile. The game's headers are found only for quoted includes (`-iquote`), because some have the C library's names.
+- What the edits do: EA's VU0 vector, matrix and microprogram code in plain C++ (SSX 3's port's bodies where it has the same thing); the EE's hand-written code that has a clear meaning (memory copy, shape lookups, the save checksum, float conversions, parts of the sound mixer); g++ 2.95 forms clang doesn't take (`<?` and `>?`, a named return value, duplicate operators); `operator new` taking `size_t`.
+- Left for later, marked `TODO(step 2)` or `TODO(step 3)`: the snow patch tessellator's VU0 microprogram (no patches yet), and four sound routines (EA-XA decoding, resampling, the reverb's delay line) that give silence.
+- What nothing defines yet is listed in `games/tricky/port/missing_symbols.txt` (465 names from the linker): 151 functions, mostly Sony's kernel and libraries and the 23 functions the decomp hasn't started, which become stubs that log their name and stop; and 314 variables the decomp still keeps only as assembly data, which become zeros. Play on SSX Tricky loads the module, which logs how many are missing and returns to the launcher; no game code runs yet. The game's global objects are made as the module loads, and some call what is missing (Sony's `CreateSema` once, `bxStringHash` 1,412 times): before `run` a stub logs and returns 0 instead of stopping, so that the module can load at all.
+- **`src/_Unknown` will move** as the decomp names its units (the project owner's warning, 2026-12-24). Six of the patched files and one excluded unit are there; expect those hunks to need moving when the pin changes, and keep port edits out of `_Unknown` where possible.
+
 ## Decision
 
-Not made. Proposed, for the owner: the same route as SSX 3 (ADR 0005), a native module built from the decomp with its own shim in `games/tricky/port`, no emulation; source pipeline in `tools/tricky` and `games/tricky/decomp`; built into `build/tricky` so it never blocks SSX 3's builds.
+Not made beyond step 1. Proposed, for the owner: the same route as SSX 3 (ADR 0005), a native module built from the decomp with its own shim in `games/tricky/port`, no emulation; source pipeline in `tools/tricky` and `games/tricky/decomp`; built into `build/tricky` so it never blocks SSX 3's builds.
 
 ## Alternatives considered
 
