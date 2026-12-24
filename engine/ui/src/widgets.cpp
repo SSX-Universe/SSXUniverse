@@ -9,6 +9,7 @@ namespace {
 
 // Virtual units (scaled by Context::Scale()).
 constexpr float kLabelPx = 34.0f;
+constexpr float kLabelRoom = 0.62f;  // of a row, at most
 constexpr float kValuePx = 32.0f;
 constexpr float kPad = 28.0f;
 constexpr float kRadius = 10.0f;
@@ -36,7 +37,7 @@ RowState RowBegin(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId 
 
   const Color text = theme.OnRow(Color::Lerp(theme.textDim, theme.textPrimary, 0.55f + 0.45f * st.hot).MulAlpha(dim), st.hot);
   float px = kLabelPx * s;
-  const float room = row.w * 0.62f;
+  const float room = row.w * kLabelRoom;
   if (const float w = c.MeasureText(theme.fontSemiBold, px, label); w > room) px *= room / w;
   c.DrawTextBaseline(theme.fontSemiBold, px, Vec2(row.x + kPad * s, CapBaseline(c, theme.fontSemiBold, px, row.Center().y)),
                      text, label);
@@ -186,9 +187,24 @@ bool ButtonRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id,
                std::string_view hint) {
   const RowState st = RowBegin(ctx, c, theme, id, row, label, InteractFlags::None, true);
   if (!hint.empty()) {
+    // What doesn't fit beside the label is smaller, then cut off at the end.
     const float s = ctx.Scale();
-    DrawTextRight(c, theme.fontSemiBold, kValuePx * s * 0.85f, row.Right() - kPad * s, row.Center().y,
-                  theme.OnRow(Color::Lerp(theme.textDim, theme.accent, st.hot), st.hot), hint);
+    constexpr float kSmallest = 0.72f;
+    float px = kValuePx * s * 0.85f;
+    const float labelWidth = std::min(c.MeasureText(theme.fontSemiBold, kLabelPx * s, label), row.w * kLabelRoom);
+    const float room = std::max(row.w - labelWidth - 3 * kPad * s, 0.0f);
+    std::string text(hint);
+    if (const float w = c.MeasureText(theme.fontSemiBold, px, text); w > room) px *= std::max(room / w, kSmallest);
+    while (!text.empty() && c.MeasureText(theme.fontSemiBold, px, text) > room + 1.0f) {
+      const std::string_view dots = "\xE2\x80\xA6";  // an ellipsis
+      if (text.ends_with(dots)) text.resize(text.size() - dots.size());
+      while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80) text.pop_back();
+      if (!text.empty()) text.pop_back();
+      while (text.ends_with(' ')) text.pop_back();
+      if (!text.empty()) text += dots;
+    }
+    DrawTextRight(c, theme.fontSemiBold, px, row.Right() - kPad * s, row.Center().y,
+                  theme.OnRow(Color::Lerp(theme.textDim, theme.accent, st.hot), st.hot), text);
   }
   return st.ia.clicked;
 }
