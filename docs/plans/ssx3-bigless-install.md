@@ -1,7 +1,7 @@
 # Plan: SSX 3 runs from unpacked files, without its BIG archives
 
-- **Status:** planned, not to be started yet (the owner, 2026-12-24). Nothing is built. The folders' names are decided; the
-  choices left under "To decide" are the owner's.
+- **Status:** step 1 is done (2026-12-24): the game runs from folders if an install has them. Installs still hold the archives,
+  so nothing changes for players yet. The other steps aren't started. The choices left under "To decide" are the owner's.
 - **Goal:** every file in SSX 3's BIG archives is a plain file in the install, and the game runs from those, so that a mod
   can replace one texture, model or sound by putting a file in its place, or add new ones beside them.
 - **Nothing is converted** (the owner, 2026-12-24). The install keeps the game's own formats, and mods bring modern ones (PNG,
@@ -76,7 +76,7 @@ So nothing changes in the decomp's code, in `BOLTPS2.DAT` or in the `.INF` files
 2. **Names Windows doesn't allow.** The 13 empty entries (`*.ssh`, `*.mpf`, `*.bnk`) can't be files. They hold nothing
    and are left out. A name with `..` or a drive in it is refused, as for files on the disc.
 3. **Compressed files.** The game's loaders for them (`ai/rider.cpp`, `fe/feboltfilemanager.cpp`, `FILE_loadpack`) take a file
-   that isn't compressed as it is, by their code. Not tried yet.
+   that isn't compressed as it is.
 
 **Archives in archives** (`SCDAT.BIG`'s, `headers.big`, `langhead.big`) stay single files at first. The game loads each
 whole and looks through it in memory, so it needs them in one piece. They can be put together from loose files later.
@@ -245,6 +245,7 @@ Each can be checked and pushed alone, and the game works after every one.
 
 1. **The game reads folders as archives.** `locate`, `run_addbig`, `run_delbig` and the open file limit. Installs as
    they are now keep working, so a mix of both is fine. A small tool (`tools/ssx3`) unpacks a copy of an install to test with.
+   **Done:** see "What step 1 showed" below. The tool is `tools/ssx3/unpack_archives.py`.
 2. **RefPack** is there already (`games/common/src/ea_refpack.cpp`), with a test. Damaged files need one if they have none.
    `C0FB` archives can come with the other games.
 3. **One reader for both** in `games/common`: "this member of this archive", whether it is a file or a folder.
@@ -256,6 +257,23 @@ Each can be checked and pushed alone, and the game works after every one.
 
 Next after that, each its own job: mods over the install (enabled mods first, then the install, in the same `locate()`),
 the loaders for PNG, glTF, OGG and WAV, the export tool, then the rest of Phase 13.
+
+### What step 1 showed
+
+Run with an NTSC-U install unpacked by the tool (28 archives, 9,150 files, the 13 empty entries left out), against the same
+install with its archives:
+
+- All 9,150 files read through the new way are the same, byte for byte, as in the archives (after RefPack).
+- Seeded races on three courses (`ARA1`, `BRA2`, `CRA3`), with three riders, are the same in every "race check".
+- The menus to a race, Equip Gear and a race on `DBC2` ask for the same files and find the same ones; only which song and which of
+  the DJ's lines come up differs, as those are chance. Sound was compared by its level, not by ear.
+- The game's loaders take the textures and animations that are no longer compressed.
+- Getting into a race takes as long as before (within 0.3 s), with the files in the system's cache. A first start after the
+  computer did, a hard disk, and frames that stand out in a race at length weren't measured.
+- Not gone through: rewards, replays, every rider's outfits, and saves from before.
+
+A name in a folder is found with either kind of slash. In an archive, the game's code tells `/` and `\` apart; nothing that was
+asked for in these runs depended on it. 256 files are kept open at most (`GameFiles::kMaxOpen`).
 
 ## How it is checked
 

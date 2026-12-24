@@ -1,3 +1,9 @@
+# What SSX 3's port reads its files with. It is built as in the game's module, as C++17.
+add_library(ssx_test_ssx3_files OBJECT ${CMAKE_SOURCE_DIR}/games/ssx3/port/vfs/game_files.cpp)
+target_compile_features(ssx_test_ssx3_files PRIVATE cxx_std_17)
+set_target_properties(ssx_test_ssx3_files PROPERTIES CXX_STANDARD 17)
+target_compile_definitions(ssx_test_ssx3_files PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 add_executable(ssx_tests
   test_main.cpp
   test_ui_context.cpp
@@ -15,12 +21,13 @@ add_executable(ssx_tests
   test_settings.cpp
   test_sound.cpp
   test_settings_screen.cpp
+  test_ssx3_files.cpp
   test_ssx3_importer.cpp
   test_ssx3_lui.cpp
 )
 # show.h is inside SSX 3's library: what its style tells its own display can't be seen from outside.
-target_include_directories(ssx_tests PRIVATE . ${CMAKE_SOURCE_DIR}/online/src/ssx3)
-target_link_libraries(ssx_tests PRIVATE ssx_launcher ssx_audio ssx_net ssx_host ssx_game_ssx ssx_game_tricky ssx_game_ssx3 ssx_game_ontour ssx_online_ssx3 ssx_online ssx_game_common)
+target_include_directories(ssx_tests PRIVATE . ${CMAKE_SOURCE_DIR}/games/ssx3/port ${CMAKE_SOURCE_DIR}/online/src/ssx3)
+target_link_libraries(ssx_tests PRIVATE ssx_test_ssx3_files ssx_launcher ssx_audio ssx_net ssx_host ssx_game_ssx ssx_game_tricky ssx_game_ssx3 ssx_game_ontour ssx_online_ssx3 ssx_online ssx_game_common)
 target_compile_definitions(ssx_tests PRIVATE SSX_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")
 ssx_target_defaults(ssx_tests)
 

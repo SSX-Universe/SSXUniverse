@@ -55,6 +55,29 @@ struct CdFile {
 std::mutex g_cd_lock;
 std::vector<CdFile> g_cd_files;                  // entry number - 1 -> file
 std::unordered_map<std::string, int> g_cd_index; // normalised path -> entry number
+std::vector<std::string> g_cd_folders;           // handle number - 1 -> an archive's folder (GameFiles::find_archive)
+
+// The entry number of a file, given one when it is first met. key is its normalised path.
+int cd_number(const std::string& key, port::GameFile* file, const char* name)
+{
+    std::lock_guard<std::mutex> lock(g_cd_lock);
+    auto it = g_cd_index.find(key);
+    if (it != g_cd_index.end()) return it->second;
+    g_cd_files.push_back(CdFile{ file, name });
+    int index = (int)g_cd_files.size();
+    g_cd_index.emplace(key, index);
+    return index;
+}
+
+int folder_number(const std::string& folder)
+{
+    std::lock_guard<std::mutex> lock(g_cd_lock);
+    for (size_t i = 0; i < g_cd_folders.size(); i++) {
+        if (g_cd_folders[i] == folder) return (int)i + 1;
+    }
+    g_cd_folders.push_back(folder);
+    return (int)g_cd_folders.size();
+}
 
 bool cd_entry(int index, CdFile* out)
 {
@@ -195,6 +218,7 @@ void CDVD_restore(void)
     std::lock_guard<std::mutex> lock(g_cd_lock);
     g_cd_files.clear();
     g_cd_index.clear();
+    g_cd_folders.clear();
 }
 
 // Looks a path up on the disc: an upper-cased copy with '\' turned into '/' and one leading '/' (as the PS2
@@ -217,16 +241,7 @@ int CDVD_findfile(const char* path, unsigned int mode, int* index)
         *index = 0;
         return 0;
     }
-    std::string key = port::GameFiles::normalise(buffer);
-    std::lock_guard<std::mutex> lock(g_cd_lock);
-    auto it = g_cd_index.find(key);
-    if (it != g_cd_index.end()) {
-        *index = it->second;
-    } else {
-        g_cd_files.push_back(CdFile{ entry, buffer });
-        *index = (int)g_cd_files.size();
-        g_cd_index.emplace(key, *index);
-    }
+    *index = cd_number(port::GameFiles::normalise(buffer), entry, buffer);
     return 1;
 }
 
@@ -294,6 +309,13 @@ bool device_open(const char* name, int mode, DeviceFile* out)
         if (access == 2 || access == 6) {
             return host_open("cd", path, mode, out);
         }
+        const std::string folder = port::game_files().find_archive(path);
+        if (!folder.empty()) {
+            out->fh = folder_number(folder) | (kDeviceFolder << 24);
+            out->length = 0;
+            out->sector = 0;
+            return true;
+        }
         int index;
         if (!CDVD_findfile(path, (unsigned int)mode, &index)) return false;
         CdFile file;
@@ -309,6 +331,24 @@ bool device_open(const char* name, int mode, DeviceFile* out)
         return host_open("host", rel, mode, out);
     }
     return false; // refused by FILEDEV_resolvename (an unknown device prefix)
+}
+
+bool member_open(int folder, const char* member, DeviceFile* out)
+{
+    std::string path;
+    {
+        std::lock_guard<std::mutex> lock(g_cd_lock);
+        const int number = folder & 0xFFFFFF;
+        if (!is_folder(folder) || number < 1 || number > (int)g_cd_folders.size()) return false;
+        path = g_cd_folders[number - 1];
+    }
+    port::GameFile* file = port::game_files().find_member(path, member);
+    if (!file) return false;
+    path = port::GameFiles::normalise((path + "/" + member).c_str());
+    out->fh = cd_number(path, file, path.c_str()) | (kDeviceDisc << 24);
+    out->length = (int)file->size;
+    out->sector = (int)file->sector;
+    return true;
 }
 
 void device_close(int fh)

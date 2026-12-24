@@ -5,6 +5,10 @@
 // the priority limit FILESYS_atomic raises, and the added big files ("big|member", "|member", and plain names
 // looked for in every added big file when the open's mode has bit 0).
 //
+// An added big file can also be a folder of the disc with the big file's members in it (x.big is the folder x, see
+// port/vfs/game_files.h). It has no header, and its members are files of their own, which keep the big file they belong to in
+// g_folder_members. Such a big file can be added, asked for and removed, but not opened and read as a file.
+//
 // Threading and callback context.
 // On the PS2 an operation started as soon as it was queued and nothing else was running: opens, closes and
 // existence checks finished inside the FILESYS_* call, and disc reads finished on the CD reader thread, which ran
@@ -41,6 +45,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "../core/arena.h"
@@ -80,6 +85,7 @@ Clock::time_point g_last_run; // an operation ran
 std::thread* g_service = nullptr;
 bool g_quit = false;
 bool g_memory_from_arena = false;
+std::unordered_map<HANDLE_def*, FILEBIG_def*> g_folder_members; // open members of big files that are folders
 
 // Handles are HANDLE_def addresses in an int: their 4-byte references (ps2/ptr32.h).
 HANDLE_def* handle_ptr(int handle)
@@ -178,7 +184,9 @@ HANDLE_def* reservehandle()
 
 void freehandle(HANDLE_def* handle)
 {
-    if (handle != nullptr) memset(handle, 0, sizeof(*handle));
+    if (handle == nullptr) return;
+    g_folder_members.erase(handle);
+    memset(handle, 0, sizeof(*handle));
 }
 
 // Fails an operation that never reaches the queue (status -2 with this error). Locked.
@@ -224,9 +232,11 @@ bool unlink(FILEOPERATION_def* fop)
 
 // Finds name as FILESYS_open does: "big|member" in the added big file of that name, "|member" in any, and a plain
 // name on its device, then (mode bit 0) as a member of any added big file. Fills *out's info, length, bigoffset
-// and Unknown0C (a device file is left open). Returns 1 when found.
-int locate(const char* name, int mode, HANDLE_def* out)
+// and Unknown0C (a device file is left open), and *folder, when it is asked for, with the big file of a member that is a file
+// of its own (else null). Returns 1 when found.
+int locate(const char* name, int mode, HANDLE_def* out, FILEBIG_def** folder = nullptr)
 {
+    if (folder != nullptr) *folder = nullptr;
     char bigName[0x100];
     char memberName[0x100];
     int type;
@@ -266,6 +276,16 @@ int locate(const char* name, int mode, HANDLE_def* out)
         std::lock_guard<std::mutex> lock(g_lock);
         for (FILEBIG_def* big = gFileDevice.bigfilelist; big != nullptr; big = big->next) {
             if ((type & 4) && strcmp(big->handle->name, bigName) != 0) continue;
+            if (big->header == nullptr) {
+                port::filesys::DeviceFile file;
+                if (!port::filesys::member_open(big->handle->info.fh, memberName, &file)) continue;
+                out->info.fh = file.fh;
+                out->length = file.length;
+                out->bigoffset = 0;
+                out->DVDstartsector = file.sector;
+                if (folder != nullptr) *folder = big;
+                return 1;
+            }
             int offset;
             int size;
             if (BIG_locateentryz(big->header, memberName, 0, &offset, &size) != 0) {
@@ -296,7 +316,8 @@ int run_open(FILEOPERATION_def* fop)
     if (handle == nullptr) return 0;
     HANDLE_def found;
     memset(&found, 0, sizeof(found));
-    int ok = locate(handle->name, fop->value, &found);
+    FILEBIG_def* folder;
+    int ok = locate(handle->name, fop->value, &found, &folder);
     if (fop->op.sep.type == FOPTYPE_exist) {
         if (ok && found.bigoffset == 0) port::filesys::device_close(found.info.fh);
         std::lock_guard<std::mutex> lock(g_lock);
@@ -305,12 +326,17 @@ int run_open(FILEOPERATION_def* fop)
         fop->value = ok;
         return ok;
     }
+    if (ok && found.bigoffset == 0 && port::filesys::is_folder(found.info.fh)) {
+        PORT_LOGW("filesys: %s is a folder and can't be opened as a file", handle->name);
+        return 0;
+    }
     if (ok) {
         std::lock_guard<std::mutex> lock(g_lock);
         handle->info = found.info;
         handle->length = found.length;
         handle->bigoffset = found.bigoffset;
         handle->DVDstartsector = found.DVDstartsector;
+        if (folder != nullptr) g_folder_members[handle] = folder;
     }
     return ok;
 }
@@ -352,7 +378,8 @@ int run_addbig(FILEOPERATION_def* fop)
     }
     HANDLE_def found;
     memset(&found, 0, sizeof(found));
-    if (gFileSysOpts.malloc == nullptr || !locate(handle->name, 1, &found)) {
+    FILEBIG_def* folder;
+    if (gFileSysOpts.malloc == nullptr || !locate(handle->name, 1, &found, &folder)) {
         fop->error = 4;
         return 0;
     }
@@ -362,14 +389,16 @@ int run_addbig(FILEOPERATION_def* fop)
         handle->length = found.length;
         handle->bigoffset = found.bigoffset;
         handle->DVDstartsector = found.DVDstartsector;
+        if (folder != nullptr) g_folder_members[handle] = folder;
     }
-    // The header: the first 0x800 bytes, then all of it if it is longer.
-    int headersize = 0x800;
-    char* header = gFileSysOpts.malloc(D_00495D68, headersize, memFlags);
+    // The header: the first 0x800 bytes, then all of it if it is longer. A folder has none.
+    const bool is_folder = handle->bigoffset == 0 && port::filesys::is_folder(handle->info.fh);
+    int headersize = is_folder ? 0 : 0x800;
+    char* header = is_folder ? nullptr : gFileSysOpts.malloc(D_00495D68, headersize, memFlags);
     int first = std::min(headersize, handle->length);
-    bool ok = header != nullptr && read_handle(handle, 0, header, first) == first && first >= 0x10
-           && BIG_typeofheader(header) != 0;
-    if (ok) {
+    bool ok = is_folder || (header != nullptr && read_handle(handle, 0, header, first) == first && first >= 0x10
+           && BIG_typeofheader(header) != 0);
+    if (ok && !is_folder) {
         int size = BIG_sizeofheader(header);
         if (size > headersize) {
             gFileSysOpts.free(header);
@@ -413,12 +442,14 @@ int run_delbig(FILEOPERATION_def* fop)
         while (*link != nullptr && (*link)->handle != handle) link = &(*link)->next;
         big = *link;
         if (big == nullptr) {
-            fop->error = handle->bigoffset != 0 ? 7 : 5;
+            fop->error = handle->bigoffset != 0 || g_folder_members.count(handle) ? 7 : 5;
             return 0;
         }
         for (int i = 0; i < gFileDevice.maxopen; i++) {
             HANDLE_def* file = &handles()[i];
-            if (file->bigoffset != 0 && file->info.pBig == big) {
+            auto member = g_folder_members.find(file);
+            if ((file->bigoffset != 0 && file->info.pBig == big)
+                || (member != g_folder_members.end() && member->second == big)) {
                 PORT_LOGW("filesys: %s still has open files; not removed", handle->name);
                 fop->error = 8;
                 return 0;
@@ -426,7 +457,7 @@ int run_delbig(FILEOPERATION_def* fop)
         }
         *link = big->next;
     }
-    gFileSysOpts.free(big->header);
+    if (big->header != nullptr) gFileSysOpts.free(big->header);
     gFileSysOpts.free(big);
     if (handle->bigoffset == 0) port::filesys::device_close(handle->info.fh);
     std::lock_guard<std::mutex> lock(g_lock);
@@ -650,10 +681,11 @@ void FILESYS_restore(void)
     FILEBIG_def* big = gFileDevice.bigfilelist;
     while (big != nullptr) {
         FILEBIG_def* next = big->next;
-        gFileSysOpts.free(big->header);
+        if (big->header != nullptr) gFileSysOpts.free(big->header);
         gFileSysOpts.free(big);
         big = next;
     }
+    g_folder_members.clear();
     port::filesys::device_restore();
     memset(&gFileDevice, 0, sizeof(gFileDevice));
     if (pFileDeviceMem[0] != nullptr) {

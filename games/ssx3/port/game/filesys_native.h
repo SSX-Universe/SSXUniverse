@@ -10,8 +10,10 @@ namespace port {
 namespace filesys {
 
 // Device file handles keep the device in their top byte, as FILEDEV_open's do: 1 the disc (low 24 bits: the
-// CDVD_findfile entry number), 2 the host (low 24 bits: a slot of filesys_device.cpp's open-file table, from 1).
-enum { kDeviceDisc = 1, kDeviceHost = 2 };
+// CDVD_findfile entry number), 2 the host (low 24 bits: a slot of filesys_device.cpp's open-file table, from 1), 3 an
+// archive that is a folder (low 24 bits: its number in filesys_device.cpp's list, from 1), which can't be read itself.
+enum { kDeviceDisc = 1, kDeviceHost = 2, kDeviceFolder = 3 };
+inline bool is_folder(int fh) { return (fh >> 24) == kDeviceFolder; }
 
 // A device file opened by device_open.
 struct DeviceFile {
@@ -24,7 +26,10 @@ struct DeviceFile {
 // read; on the host 0 opens an existing file to update, 2 opens or creates, 6 creates or truncates). The name is
 // resolved as FILEDEV_resolvename does (current device and directory). A disc name opened with mode 2 or 6 is
 // created under the save directory instead: the disc is never written. Returns false when there is no such file.
+// "x.big" is the folder x when there is one (its length is then 0).
 bool device_open(const char* name, int mode, DeviceFile* out);
+// Opens a file in such a folder by its name in the archive.
+bool member_open(int folder, const char* member, DeviceFile* out);
 // Closes a device file (nothing to do for the disc).
 void device_close(int fh);
 // Read or write size bytes at offset; return the number of bytes moved (-1 on an error). Writes to the disc fail.

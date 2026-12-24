@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <iterator>
 #include <system_error>
 #include <vector>
 
@@ -53,7 +54,9 @@ std::string GameFiles::normalise(const char* path)
 
 bool GameFiles::open(const std::string& folder)
 {
+    m_open.clear();
     m_files.clear();
+    m_folders.clear();
     const std::filesystem::path root = std::filesystem::u8path(folder);
     std::error_code ec;
     std::filesystem::recursive_directory_iterator it(root, ec), end;
@@ -66,6 +69,8 @@ bool GameFiles::open(const std::string& folder)
             std::string key = normalise(it->path().lexically_relative(root).generic_u8string().c_str());
             keys.push_back(key);
             m_files[key] = std::move(file);
+        } else if (it->is_directory(ec)) {
+            m_folders.insert(normalise(it->path().lexically_relative(root).generic_u8string().c_str()));
         }
         if (!ec) it.increment(ec);
     }
@@ -91,14 +96,60 @@ void GameFiles::close_streams()
     for (auto& entry : m_files) {
         GameFile& file = *entry.second;
         std::lock_guard<std::mutex> lock(file.lock);
-        if (file.stream) fclose(file.stream);
+        if (!file.stream) continue;
+        fclose(file.stream);
         file.stream = nullptr;
+        std::lock_guard<std::mutex> open_lock(m_open_lock);
+        m_open.remove(&file);
+    }
+}
+
+size_t GameFiles::open_streams()
+{
+    std::lock_guard<std::mutex> lock(m_open_lock);
+    return m_open.size();
+}
+
+// Puts a file whose stream was just used (its lock is held) at the front of the open ones, and closes the last ones when there
+// are too many. Those being read by another thread are passed over: the next read closes them.
+void GameFiles::note_read(GameFile& file)
+{
+    std::lock_guard<std::mutex> lock(m_open_lock);
+    if (!m_open.empty() && m_open.front() == &file) return;
+    m_open.remove(&file);
+    m_open.push_front(&file);
+    for (auto it = m_open.end(); m_open.size() > kMaxOpen && it != std::next(m_open.begin());) {
+        --it;
+        GameFile& old = **it;
+        std::unique_lock<std::mutex> old_lock(old.lock, std::try_to_lock);
+        if (!old_lock.owns_lock()) continue;
+        fclose(old.stream);
+        old.stream = nullptr;
+        it = m_open.erase(it);
     }
 }
 
 GameFile* GameFiles::find(const char* path) const
 {
     auto it = m_files.find(normalise(path));
+    return it == m_files.end() ? nullptr : it->second.get();
+}
+
+std::string GameFiles::find_archive(const char* path) const
+{
+    static const char kExtension[] = ".big";
+    std::string key = normalise(path);
+    const size_t extension = sizeof(kExtension) - 1;
+    if (key.size() <= extension || key.compare(key.size() - extension, extension, kExtension) != 0) return std::string();
+    key.resize(key.size() - extension);
+    return m_folders.count(key) ? key : std::string();
+}
+
+GameFile* GameFiles::find_member(const std::string& archive, const char* member) const
+{
+    // A path with a device or from the top is no name of a member, as it wasn't in the archive's own table.
+    if (archive.empty() || *member == 0 || *member == '/' || *member == '\\' || strchr(member, ':')) return nullptr;
+    auto it = m_files.find(archive + "/" + normalise(member));
     return it == m_files.end() ? nullptr : it->second.get();
 }
 
@@ -114,6 +165,7 @@ size_t GameFiles::read(GameFile& file, uint64_t offset, void* dst, size_t size)
             return 0;
         }
     }
+    note_read(file);
     if (fseeko(file.stream, (long long)offset, SEEK_SET) != 0) return 0;
     return fread(dst, 1, size, file.stream);
 }
