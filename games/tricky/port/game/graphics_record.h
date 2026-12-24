@@ -76,6 +76,8 @@ void set_view(int view);
 // False when there is no such texture.
 bool set_target(int textureId);
 int current_target();
+// The size in pixels of where draws go now: the target's, or the frame's (the screen widened to the display's shape).
+void current_size(int* width, int* height);
 // Clears a texture drawn into this frame to rgba (the GS's raw values) before its draws.
 void clear_target(int textureId, const unsigned char rgba[4]);
 

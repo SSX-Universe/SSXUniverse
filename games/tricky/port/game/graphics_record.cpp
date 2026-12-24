@@ -20,6 +20,7 @@
 
 #include "../core/log.h"
 #include "graphics_native.h"
+#include "port_game.h"
 
 namespace port {
 namespace gfx {
@@ -49,7 +50,8 @@ struct State {
     std::vector<std::vector<uint8_t>> pixels; // kept until the frame is shown
     std::vector<TextureRecord> sent;          // what the host has, by texture id
     cPS2TexMan* texMan = nullptr;
-    int width = 512, height = 448;
+    int width = 512, height = 448; // the game's screen
+    int frameWidth = 512;          // the host frame's: the screen widened to the display's shape (begin_frame)
     unsigned frames = 0;
     std::map<std::string, int> unported;      // draws not made yet, by the manager's function, since the last note
     // Meshes: what the host is told this frame (with the data kept until it is shown), and the ids free again.
@@ -320,7 +322,7 @@ void target_size(float* w, float* h)
         *w = (float)rec.width;
         *h = (float)rec.height;
     } else {
-        *w = (float)g.width;
+        *w = (float)g.frameWidth;
         *h = (float)g.height;
     }
 }
@@ -390,11 +392,38 @@ uint32_t vertex(const ScreenVertex& v, const unsigned char rgba[4])
 
 } // namespace
 
+} // namespace gfx
+} // namespace port
+
+// The picture's width over the 4:3 screen's, 1 or more: the side planes of the game's box clip move out by it
+// (math/vu0micro.h), so what the wider frame shows at the sides is drawn too.
+float gVu0ClipWiden = 1.0f;
+
+namespace port {
+namespace gfx {
+
+namespace {
+
+// The host frame's width for a screen of width pixels shown at 4:3, widened to show at aspect (whole pixels in pairs,
+// so the screen stays centred); narrower shapes keep the screen's width. SSX 3's port's.
+int widened_width(int width, float aspect)
+{
+    const float wide = (float)width * aspect * 0.75f;
+    const int w = 2 * (int)(wide * 0.5f + 0.5f);
+    return w > width ? (w < 4 * width ? w : 4 * width) : width;
+}
+
+} // namespace
+
 void begin_frame(cPS2TexMan* texMan, int width, int height)
 {
     g.texMan = texMan;
     g.width = width > 0 ? width : 512;
     g.height = height > 0 ? height : 448;
+    // The game's screen in the middle of a frame of the display's shape: its 3D views reach the sides (their
+    // projection is unchanged), its 2D stays where it was on the screen.
+    g.frameWidth = widened_width(g.width, display_aspect());
+    gVu0ClipWiden = (float)g.frameWidth / (float)g.width;
 }
 
 void sprite(const tPS2DrawState& state, const ScreenVertex& a, const ScreenVertex& b, const unsigned char rgba[4],
@@ -583,6 +612,14 @@ int current_target()
     return g.target;
 }
 
+void current_size(int* width, int* height)
+{
+    float w, h;
+    target_size(&w, &h);
+    *width = (int)w;
+    *height = (int)h;
+}
+
 void clear_target(int textureId, const unsigned char rgba[4])
 {
     if (textureId < 0 || textureId >= (int)g.sent.size() || !g.sent[textureId].target) return;
@@ -657,7 +694,7 @@ void present(unsigned int clearColour)
     }
 
     SsxGfxFrame frame = {};
-    frame.width = g.width;
+    frame.width = g.frameWidth;
     frame.height = g.height;
     frame.display_scale[0] = frame.display_scale[1] = frame.display_scale[2] = 1.0f;
     frame.textures = g.textureCommands.data();

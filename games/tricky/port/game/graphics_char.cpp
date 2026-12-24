@@ -279,7 +279,12 @@ const DecodedChain* decode_chain(const unsigned char* chain)
 void screen_map(const CharView& v, float m[4][4])
 {
     memset(m, 0, sizeof(float) * 16);
-    const float w = (float)v.width, h = (float)v.height;
+    // Where the draws go now, not the view's own size: the frame is the screen widened to the display's shape.
+    (void)v.width;
+    (void)v.height;
+    int tw, th;
+    current_size(&tw, &th);
+    const float w = (float)tw, h = (float)th;
     const float baseX = 2048.0f - w / 2.0f, baseY = 2048.0f - h / 2.0f;
     const t4Vector& ss = *v.screenScale;
     const t4Vector& so = *v.screenOffset;

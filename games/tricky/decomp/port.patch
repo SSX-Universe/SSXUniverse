@@ -1470,10 +1470,16 @@ index 0d19f09..9e4154e 100644
  
  // A box from its lowest to its highest corner (SSX 3's name). Size 0x20.
 diff --git a/src/math/vu0micro.h b/src/math/vu0micro.h
-index 000e715..07259bf 100644
+index 000e715..8dac841 100644
 --- a/src/math/vu0micro.h
 +++ b/src/math/vu0micro.h
-@@ -16,27 +16,33 @@ extern char D_320[]; // clips a box
+@@ -13,30 +13,47 @@
+ // functions of src/math"): pass a member or a reference parameter, never a local that was just written.
+ 
+ extern char D_320[]; // clips a box
++#ifdef TRICKY_PORT
++extern float gVu0ClipWiden; // the picture's width over the 4:3 screen's (games/tricky/port/game/graphics_record.cpp)
++#endif
  
  // Descriptive name: clips the box min..max through the matrix. In: vf15 = min, vf16 = max, vf10-vf13 = the rows.
  // Out: vi1 and vi2 (ClipBoundBox returns 1 when vi2 is set, else 2 when vi1 is set, else 0).
@@ -1516,8 +1522,16 @@ index 000e715..07259bf 100644
 +        corner.Vector.W = 1.0f;
 +        t4vect c = t4Matrix::ps2Combine(m.Rows, corner);
 +        float w = c.Vector.W < 0.0f ? -c.Vector.W : c.Vector.W;
++#ifdef TRICKY_PORT
++        // PORT: the launcher shows more to the sides than the PS2's 4:3 screen, so the side planes move out with it, as
++        // SSX 3's port does (gVu0ClipWiden, games/tricky/port/game/graphics_record.cpp).
++        float side = w * gVu0ClipWiden;
++        int code = (c.Vector.X > side) | (c.Vector.X < -side) << 1 | (c.Vector.Y > w) << 2 | (c.Vector.Y < -w) << 3 |
++                   (c.Vector.Z > w) << 4 | (c.Vector.Z < -w) << 5;
++#else
 +        int code = (c.Vector.X > w) | (c.Vector.X < -w) << 1 | (c.Vector.Y > w) << 2 | (c.Vector.Y < -w) << 3 |
 +                   (c.Vector.Z > w) << 4 | (c.Vector.Z < -w) << 5;
++#endif
 +        any |= code;
 +        all &= code;
 +    }
@@ -1526,7 +1540,7 @@ index 000e715..07259bf 100644
  }
  
  extern char D_570[]; // tests a point against a triangle
-@@ -45,91 +51,36 @@ extern char D_570[]; // tests a point against a triangle
+@@ -45,91 +62,36 @@ extern char D_570[]; // tests a point against a triangle
  // Out: vi2 (nonzero = inside). The match needs a signed entry here.
  inline int vu0IsPointInTriangle(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& point)
  {

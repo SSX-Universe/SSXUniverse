@@ -17,6 +17,9 @@ bool in_game_heap(const void* block);
 // The host has asked the game to end.
 bool quit_requested();
 
+// The shape the picture is shown at (the launcher's Display > Aspect ratio), width over height; 4:3 when not known.
+float display_aspect();
+
 // Player port's controller as a DualShock 2 reports it: the buttons active low, the sticks 0..255 with 0x80 in the
 // middle, and the 12 pressure bytes (right, left, up, down, triangle, circle, cross, square, L1, R1, L2, R2). False
 // when no controller is there. SSX 3's port's.

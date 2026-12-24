@@ -22,7 +22,6 @@ is in [online-todo.md](online-todo.md).
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Rendering | Seams between the terrain's levels of detail | open | Reported in a race. SSX 3's port joins a fine patch to a coarse neighbour; do it the same way. |
-| Rendering | Objects culled at the sides of a wide picture | open | Reported in a race: the game culls by its own 4:3 view. |
 | Rendering | Trails behind the board | open | Reported wrong in a race. |
 | Rendering | Shadows on models (rails, ramps) | open | The ground's patches take riders' shadows (`drawQueued`); check whether models do too on the PS2 (`cPS2GridMesh::Render`, listed as unported). |
 | Rendering | Riders' faces (morph targets) | open | The character program blended the face's keys; the port draws one. |
@@ -41,7 +40,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Frame rate | Races at 120, 144, 165 or 240 updates a second, and Unlimited drawing | open | SSX 3's tick helpers (`games/ssx3/port/include/ps2/tick.h`); every per-frame step in the game has to use them. Remove any 30 fps lock. |
-| Rendering | Widescreen: the 3D view follows the launcher's aspect ratio | open | Then menus, loading screens and the race HUD anchored to fill wide pictures, as SSX 3's LUI anchors and `portHUDOffset`. |
+| Rendering | Menus, loading screens and the race HUD anchored to fill wide pictures | open | As SSX 3's LUI anchors and `portHUDOffset`. The 3D view already follows the launcher's aspect ratio; the 2D stays in the middle 4:3. |
 | Rendering | Render distance, terrain detail and rider detail settings | open | SSX 3's: 2, 4 or 8 times the PS2's distance; finer patches (and no gaps where a fine patch meets a coarse one); simpler riders from further away. |
 | Rendering | Render scale and smooth filtering of movies | open | `--render-scale`, render targets included. |
 | Rendering | Light glow (bloom), sun and lens flares | open | As SSX 3's from the course's settings; the PS2 read its depth back for the flares. |
@@ -81,6 +80,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Widescreen 3D view, and nothing culled at its sides | The frame is the screen widened to the display's shape (`display_aspect`), the projection unchanged, and the box clip's side planes move out with it (`gVu0ClipWiden` in `math/vu0micro.h`), as SSX 3's port. The objects culled at the sides were the 4:3 picture stretched. |
 | Rendering | Riders' shadows | The shadow model is drawn into its locked texture (a host render target) by `cPlayerShadow`'s own projection, and laid on the patches by the second pass of `drawQueued`. `CalculateShadowProjection` left the light's axes unset for a rider on flat ground (the decomp's `else`); the shadow model's vertices are V4-32, as SSX 3's. |
 | Rendering | Particles | `RenderParticleEmitter`, as SSX 3's port works out its programs (Tricky's emitter is the same less the size change). |
 | Race | Through venue select into a race on Garibaldi | The crash past difficulty select was the film screen's material block, read as course data with native pointers; then course models' textures, the course's sound file, the rider's light vectors (alignment), the camera file's records and a replay offset. |

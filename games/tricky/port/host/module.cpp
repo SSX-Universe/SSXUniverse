@@ -159,6 +159,13 @@ bool quit_requested()
 }
 
 // SSX 3's port's.
+float display_aspect()
+{
+    const float aspect = (g_host && g_host->display_aspect) ? g_host->display_aspect(g_host->host) : 0.0f;
+    return aspect > 0.0f ? aspect : 4.0f / 3.0f;
+}
+
+// SSX 3's port's.
 void rumble(int port, float large, float small)
 {
     if (g_host && g_host->rumble) {
