@@ -1,6 +1,6 @@
 # Launcher: shared to-do list
 
-A working list for the project owner and the agent, like those for [the SSX 3 port](ssx3-port-todo.md) and
+A working list for the project owner and the agent, like those for [the SSX 3 port](ssx3-port-todo.md), [the SSX Tricky port](tricky-port-todo.md) and
 [SSX Online](online-todo.md), for what belongs to the launcher itself. Open work is at the top. Once an item is done it
 moves to "Waiting for a check", and once the owner has checked it, to "Done".
 

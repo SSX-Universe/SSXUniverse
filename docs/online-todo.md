@@ -10,7 +10,7 @@ Every part is split by whose work it is:
   not lean on one game.
 - **SSX 3** and **SSX Tricky**: a game's own courses, riders, riding, race display and sound, in `online/src/<title>`. What is
   done for one says nothing about the other. The games' ports have lists of their own: [SSX 3](ssx3-port-todo.md),
-  [SSX Tricky](plans/tricky-port.md).
+  [SSX Tricky](tricky-port-todo.md).
 
 An item whose cause isn't known yet stands under "Every game" until it is found to be one game's.
 
