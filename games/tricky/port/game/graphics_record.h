@@ -40,10 +40,14 @@ struct HomogeneousVertex {
 // A triangle strip of count corners drawn with state, Gouraud shaded; textured with state's first texture when textured.
 void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured);
 
+// The draw state manager's current view state (cPS2DrawStateMan::CurrentUnknown1C), part of each draw's sort key.
+void set_view(int view);
+
 // Notes a draw the port doesn't make yet (what: the manager's function), for the log.
 void unported(const char* what);
 
-// Hands the frame to the host, cleared first to clearColour (0x00BBGGRR, the GS's raw values).
+// Hands the frame to the host, cleared first to clearColour (0x00BBGGRR, the GS's raw values), its draws in the order
+// the PS2's draw state manager would have drawn them (cPS2DrawStateMan::SortDrawStates).
 void present(unsigned int clearColour);
 
 // A texture got new pixels (cPS2TexMan::SetNewTextureData): it is sent to the host again when next used.

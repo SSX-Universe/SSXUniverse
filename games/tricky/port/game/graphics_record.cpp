@@ -8,6 +8,7 @@
 
 #include <string.h>
 
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
@@ -36,6 +37,8 @@ struct State {
     std::vector<SsxGfxVertex> vertices;
     std::vector<uint32_t> indices;
     std::vector<SsxGfxDraw> draws;
+    std::vector<uint32_t> keys;               // each draw's sort key (sort_key)
+    int view = 0;                             // the draw state manager's current view state (set_view)
     std::vector<SsxGfxTextureCommand> textureCommands;
     std::vector<std::vector<uint8_t>> pixels; // kept until the frame is shown
     std::vector<TextureRecord> sent;          // what the host has, by texture id
@@ -245,6 +248,38 @@ SsxGfxDraw make_draw(const tPS2DrawState& s, bool textured)
     return d;
 }
 
+// cPS2DrawStateMan::getSortKey for a draw with state s (render/bxps2tex.cpp): the layer (19 - Unknown0F) on top, then
+// the mode (0 and 1 fixed, 2 the alpha sort's depth in Unknown04), the shader's kind, the first texture and the view.
+// The manager draws its states from the largest key down, keeping the order they came in among equal keys.
+uint32_t sort_key(const tPS2DrawState& s, int view)
+{
+    const uint32_t depth = (uint32_t)(19 - (int)s.Unknown0F) & 0x1F;
+    uint32_t mode;
+    switch ((int)s.Unknown0E) {
+    case 0: mode = 0x3FF; break;
+    case 1: mode = 0x3FE; break;
+    case 2: mode = s.Unknown04 & 0x3FF; break;
+    default: mode = 0; break;
+    }
+    uint32_t type;
+    switch ((int)s.Unknown10) {
+    case 3: type = 4; break;
+    case 2: type = 5; break;
+    case 1: type = 7; break;
+    case 4: type = 6; break;
+    case 5: type = 3; break;
+    case 8:
+    case 9: type = 2; break;
+    case 6:
+    case 7:
+    case 10: type = 1; break;
+    default: type = 0; break;
+    }
+    const uint32_t texture = s.Unknown08 >= 0 ? (uint32_t)s.Unknown08 : 0;
+    const uint32_t v = view >= 0 ? (uint32_t)view : 0;
+    return (depth << 27) | (mode << 17) | (type << 14) | (texture << 5) | v;
+}
+
 bool same_draw(const SsxGfxDraw& a, const SsxGfxDraw& b)
 {
     SsxGfxDraw x = a, y = b;
@@ -253,11 +288,13 @@ bool same_draw(const SsxGfxDraw& a, const SsxGfxDraw& b)
     return memcmp(&x, &y, sizeof(x)) == 0;
 }
 
-SsxGfxDraw& current_draw(const SsxGfxDraw& d)
+SsxGfxDraw& current_draw(const tPS2DrawState& state, const SsxGfxDraw& d)
 {
-    if (g.draws.empty() || !same_draw(g.draws.back(), d)) {
+    const uint32_t key = sort_key(state, g.view);
+    if (g.draws.empty() || g.keys.back() != key || !same_draw(g.draws.back(), d)) {
         g.draws.push_back(d);
         g.draws.back().first_index = (uint32_t)g.indices.size();
+        g.keys.push_back(key);
     }
     return g.draws.back();
 }
@@ -302,7 +339,7 @@ void sprite(const tPS2DrawState& state, const ScreenVertex& a, const ScreenVerte
     c[1].u = b.u;
     c[3].y = b.y;
     c[3].v = b.v;
-    SsxGfxDraw& d = current_draw(make_draw(state, textured));
+    SsxGfxDraw& d = current_draw(state, make_draw(state, textured));
     uint32_t i[4];
     for (int k = 0; k < 4; k++) i[k] = vertex(c[k], rgba);
     const uint32_t order[6] = {i[0], i[1], i[2], i[0], i[2], i[3]};
@@ -313,7 +350,7 @@ void sprite(const tPS2DrawState& state, const ScreenVertex& a, const ScreenVerte
 void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured)
 {
     if (count < 3) return;
-    SsxGfxDraw& d = current_draw(make_draw(state, textured));
+    SsxGfxDraw& d = current_draw(state, make_draw(state, textured));
     const uint32_t first = (uint32_t)g.vertices.size();
     const float baseX = 2048.0f - (float)g.width / 2.0f, baseY = 2048.0f - (float)g.height / 2.0f;
     for (int i = 0; i < count; i++) {
@@ -322,6 +359,9 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
         o.x = (h.x / 16.0f - baseX * h.w) * 2.0f / (float)g.width - h.w;
         o.y = h.w - (h.y / 16.0f - baseY * h.w) * 2.0f / (float)g.height;
         o.z = h.w - h.z / 16777216.0f;
+        // Past the far end the GS keeps its smallest z rather than leaving the pixel out (the PS2's programs clip only
+        // against the guard band, sideways), and the game puts its backdrops there: so does this.
+        if (h.w > 0.0f && o.z > h.w * 0.99999f) o.z = h.w * 0.99999f; // just inside, as rounding may clip at it
         o.w = h.w;
         o.u = h.u;
         o.v = h.v;
@@ -350,8 +390,23 @@ void unported(const char* what)
     g.unported[what]++;
 }
 
+void set_view(int view)
+{
+    g.view = view;
+}
+
 void present(unsigned int clearColour)
 {
+    // The draw state manager's order (sort_key): largest key first, as they came among equals.
+    {
+        std::vector<uint32_t> order(g.draws.size());
+        for (uint32_t i = 0; i < order.size(); i++) order[i] = i;
+        std::stable_sort(order.begin(), order.end(), [](uint32_t a, uint32_t b) { return g.keys[a] > g.keys[b]; });
+        std::vector<SsxGfxDraw> sorted;
+        sorted.reserve(order.size());
+        for (uint32_t i : order) sorted.push_back(g.draws[i]);
+        g.draws.swap(sorted);
+    }
     SsxGfxPass passes[2] = {};
     passes[0].kind = SSX_GFX_PASS_CLEAR;
     passes[0].target = -1;
@@ -359,8 +414,7 @@ void present(unsigned int clearColour)
     passes[0].colour[1] = (float)((clearColour >> 8) & 0xFF) / 255.0f;
     passes[0].colour[2] = (float)((clearColour >> 16) & 0xFF) / 255.0f;
     passes[0].colour[3] = 0x80 / 255.0f;
-    passes[0].rect[2] = g.width;
-    passes[0].rect[3] = g.height;
+    // No rect: the whole frame, its depth too (a rect would clear only colour).
     passes[1].kind = SSX_GFX_PASS_DRAWS;
     passes[1].target = -1;
     passes[1].count = (uint32_t)g.draws.size();
@@ -390,6 +444,7 @@ void present(unsigned int clearColour)
     g.vertices.clear();
     g.indices.clear();
     g.draws.clear();
+    g.keys.clear();
     g.textureCommands.clear();
     g.pixels.clear();
 }

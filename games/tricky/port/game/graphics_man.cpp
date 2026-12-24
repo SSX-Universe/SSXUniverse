@@ -7,6 +7,7 @@
 // - DrawFrame hands the host the frame itself. The draws still write their PS2 packets (into memory nothing reads);
 //   turning them into host commands is the next part of step 2 (docs/plans/tricky-port.md).
 #include "graphics_native.h"
+#include "graphics_model.h"
 #include "graphics_record.h"
 #include "common.h"
 #include "gamevecdelete.h"
@@ -674,6 +675,7 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
                                              static_cast<float>(static_cast<int>(low.z() * low.w())), uv0.Vector.X, uv0.Vector.Y};
     const port::gfx::ScreenVertex corner1 = {static_cast<float>(static_cast<int>(high.x())), static_cast<float>(static_cast<int>(high.y())),
                                              static_cast<float>(static_cast<int>(high.z() * high.w())), uv1.Vector.X, uv1.Vector.Y};
+    port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
     port::gfx::sprite(*mCurrentDrawState, corner0, corner1, rgba, true);
 }
 
@@ -696,6 +698,7 @@ void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const char* te
         const port::gfx::ScreenVertex corner1 = {static_cast<float>(static_cast<int>(bottomRight.x())),
                                                  static_cast<float>(static_cast<int>(bottomRight.y())),
                                                  static_cast<float>(static_cast<int>(z1)), uv1.Vector.X, uv1.Vector.Y};
+        port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
         port::gfx::sprite(*mCurrentDrawState, corner0, corner1, rgba, true);
     };
     if (ViewportStack[mViewportStackIdx].Projection != PROJECTION_PERSPECTIVE) {
@@ -764,6 +767,7 @@ void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const unsigned
         const port::gfx::ScreenVertex corner1 = {static_cast<float>(static_cast<int>(bottomRight.x())),
                                                  static_cast<float>(static_cast<int>(bottomRight.y())),
                                                  static_cast<float>(static_cast<int>(z1)), uv1.Vector.X, uv1.Vector.Y};
+        port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
         port::gfx::sprite(*mCurrentDrawState, corner0, corner1, rgba, true);
     };
     if (ViewportStack[mViewportStackIdx].Projection != PROJECTION_PERSPECTIVE) {
@@ -843,6 +847,7 @@ void cPS2GraphicsMan::DrawMenuStrip(int numVertices, const tBxVertex* vertices, 
         out.rgba[2] = static_cast<unsigned char>(in.B);
         out.rgba[3] = static_cast<unsigned char>(in.A);
     }
+    port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
     port::gfx::strip(*mCurrentDrawState, corners.data(), numVertices, mCurrentDrawState->Unknown08 >= 0);
     (void)unknown;
     setCommand(mCurrentDrawState, mDrawStateDirty, 0, 0);
@@ -1784,7 +1789,7 @@ t4Vector cPS2GraphicsMan::ProjectToClip(const t4Vector& v)
 }
 
 // A model that isn't animated gets its meshes' matrices from their parents', unless it's a single mesh with the identity matrix.
-// The packet per context: the mesh matrix and the texture matrices for VU1, then a call to the context's own packet.
+// Each context is drawn through the mesh matrix (graphics_model.cpp).
 void cPS2GraphicsMan::RenderModel(const tModelRecord* model, const tMaterialBlockRecord* materials,
                                   const t4Matrix& transform, const t4Matrix* texMats, const t4Matrix* animMats,
                                   const t2Vector* uvOffset)
@@ -1842,47 +1847,11 @@ void cPS2GraphicsMan::RenderModel(const tModelRecord* model, const tMaterialBloc
             } else {
                 SetAlphaSort(0, 0);
             }
-            if (uvOffset) {
-                unsigned long long* uvPacket = context->UVOffsetPacket;
-                uvPacket[0] = 0x3000000005000001;
-                uvPacket[1] = static_cast<long long>(static_cast<int>(uvOffset->Vector.X * 4096.0f)) |
-                              static_cast<long long>(static_cast<int>(uvOffset->Vector.Y * 4096.0f)) << 32;
-            }
-            unsigned long long* start = VifPtr;
-            const unsigned long long* longs = ps2_ptr_cast<const unsigned long long*>(&matrix);
-            const unsigned long long* texLongs = ps2_ptr_cast<const unsigned long long*>(&texMats[0]);
-            const unsigned long long* texLongs2 = ps2_ptr_cast<const unsigned long long*>(&texMats[1]);
-            start[0] = 0x1000000C;
-            start[1] = 0;
-            start[2] = 0;
-            start[3] = 0x6C0B800000000000;
-            start[4] = longs[0];
-            start[5] = longs[1];
-            start[6] = longs[2];
-            start[7] = longs[3];
-            start[8] = longs[4];
-            start[9] = longs[5];
-            start[10] = longs[6];
-            start[11] = longs[7];
-            start[12] = texLongs[0];
-            start[13] = texLongs[1];
-            start[14] = texLongs[2];
-            start[15] = texLongs[3];
-            start[16] = texLongs[4];
-            start[17] = texLongs[5];
-            start[18] = texLongs2[0];
-            start[19] = texLongs2[1];
-            start[20] = texLongs2[2];
-            start[21] = texLongs2[3];
-            start[22] = texLongs2[4];
-            start[23] = texLongs2[5];
-            start[24] = texLongs2[6];
-            start[25] = texLongs2[7];
-            start[26] = 0x50000000 | static_cast<unsigned long long>(ps2_ptr_cast<unsigned int>(context->Data)) << 32;
-            start[27] = 0;
-            port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
-            AddDMAToWorld(start, start + 28, false);
-            VifPtr += 30;
+            // PORT: VU1 program 5 drew the context's vertices through the mesh matrix and the view; that is done here
+            // (graphics_model.cpp), into the host's frame. The texture matrices aren't used yet.
+            port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
+            port::gfx::draw_model_context(context->Data, matrix * CurrentNetMatrix, ScreenScale, ScreenOffset,
+                                          *mCurrentDrawState, mCurrentDrawState->Unknown08 >= 0, uvOffset);
         }
     }
 }

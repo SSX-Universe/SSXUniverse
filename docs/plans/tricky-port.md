@@ -44,9 +44,9 @@ The shim is `games/tricky/port/`, laid out like SSX 3's (`core`, `host`, `sce`, 
 
 **Done when:** Play on SSX Tricky reaches the title screen, then the main menu, and Quit returns to the launcher; a second Play works too (clean unload).
 
-Where it stands: the game starts and draws its 2D screens: the memory card check, then the loading screen ("Basic Controls"), on both drivers. There it stays: the front end's sound bank is being sent to sound memory and the sound driver waits for its IOP half, which comes with step 3 (SSX 3's native platform layer, `port/game/sound_*.cpp`, in place of `snd/ps2/snddrv.cpp`). Films are skipped for now (`video/ps2videoplayer.cpp`), until SSX 3's decoder (`mpeg_video.cpp`) is brought over.
+Where it stands: the game starts, shows the memory card check and the loading screen, and reaches the title screen with its menu, the title art drawn as 3D models, on both drivers. Sound downloads finish at once with nothing behind them until step 3 brings SSX 3's native platform layer (`port/game/sound_*.cpp`) in place of `snd/ps2/snddrv.cpp`. Films are skipped for now (`video/ps2videoplayer.cpp`), until SSX 3's decoder (`mpeg_video.cpp`) is brought over.
 
-Drawing is native, the way SSX 3's port does it, not a model of the PS2's hardware: the graphics manager (`port/game/graphics_man.cpp`) keeps the game's maths, and where it wrote GS packets it hands the corners and the game's draw state (`tPS2DrawState`: blend mode, tests, texture ids) to `port/game/graphics_record.cpp`, which makes the host's frame and decodes textures from the texture manager's records (left unswizzled under `TRICKY_PORT`). Sprites, text and menu strips are done; what VU1 programs drew (models, the course, particles, shadows) still writes packets that nothing reads, and the log lists them every 5 seconds ("not drawn yet").
+Drawing is native, the way SSX 3's port does it, not a model of the PS2's hardware: the graphics manager (`port/game/graphics_man.cpp`) keeps the game's maths, and where it wrote GS packets it hands the corners and the game's draw state (`tPS2DrawState`: blend mode, tests, texture ids) to `port/game/graphics_record.cpp`, which makes the host's frame in the draw state manager's order (its sort keys) and decodes textures from the texture manager's records (left unswizzled under `TRICKY_PORT`). Sprites, text and menu strips are done, and models (`port/game/graphics_model.cpp`: each context's vertex data read once from the model file, then put through the mesh matrix, the view and projection as VU1 program 5 did). Not yet: the models' lighting from their normals (the world's textures are kept at half and the program's lighting doubled them, so for now every vertex gets the brightest colour), texture matrices, and the rest of what VU1 programs drew (characters, the course's patches, particles, shadows, fog), which still writes packets that nothing reads; the log lists them every 5 seconds ("not drawn yet").
 
 What it took, beyond the pieces above:
 
@@ -57,6 +57,7 @@ What it took, beyond the pieces above:
 - The game's block pool (`bx/blockman.cpp`) has blocks twice their PS2 size, a 16-byte header, and the game heap behind it when it runs out. The texture manager has 64 MB, as SSX 3's port gives its own.
 - The PS2's DMA, VU0, scratchpad and SIF are gone: transfers do nothing, the IOP's calls return at once (`port/sce/sif_native.cpp`), and the sound driver's IOP side waits for step 3.
 - Strings the game writes to (the sound and path libraries' author strings) are arrays, as a literal is read-only natively.
+- As in SSX 3's port: the sound library's default envelope is a pointer, not an address in an int (`snd/cmn/stpparse.cpp`), and the speech library's sample request is a pointer (`SPCH_Init`, `findSpeechBank`).
 - The memory card is SSX 3's (`port/game/sdk_mc.cpp`), on the PS2 cards every game shares.
 
 ## Step 3: race

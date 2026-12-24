@@ -1,0 +1,180 @@
+// Models, natively: what cPS2GraphicsMan::RenderModel drew through VU1 program 5 (graphics_man.cpp calls
+// draw_model_context for each of a mesh's contexts). After SSX 3's port/game/graphics_model.cpp.
+//
+// A context's data (tMeshQuadContext::Data) is part of the model file, laid out as VIF codes for VU1 memory: one or
+// more batches, each
+//
+//   UNPACK V4-32, 2 qwords   a GIF tag (textured, blended, Gouraud triangle strips: ST, RGBAQ, XYZ2) whose NLOOP is the
+//                            vertex count, then {strips, 0, vertices, 0}
+//   UNPACK V2-8              one {length * 3, 0} per strip (3 qwords of VU1 memory a vertex)
+//   UNPACK V2-16 (masked)    per vertex: s, t (4.12 fixed point; the row fills in q = 1)
+//   UNPACK V3-16 (masked)    per vertex: the normal (/32767), into the vertex's colour slot, which the program lit
+//   UNPACK V3-16 (masked)    per vertex: the position, as a fraction of the model's scale (/32767)
+//
+// Each vertex has three qwords of VU1 memory in the GIF tag's order (ST, RGBAQ, XYZ2), so what a V3-16 block holds is
+// told by its address against the texture coordinates': one on is the normal, two on the position.
+// with STCYCL, STMOD, STROW and STMASK codes between, and a code that started the program at the end. Natively each
+// context is read once into vertex and strip arrays (cached by its address, checked against its first words in case
+// the memory is reused), and each draw puts the vertices through the mesh matrix RenderModel built, the view and
+// projection and the screen's scale and offset (cPS2GraphicsMan::ProjectToScreen's map), as the program did, and hands the strips to the frame (graphics_record.cpp).
+//
+// Not yet: the program's lighting from the normals (vertices get the brightest colour it gave), and the texture matrices
+// RenderModel passed with them (a second texture's coordinates).
+#include "graphics_model.h"
+
+#include <string.h>
+
+#include <unordered_map>
+#include <vector>
+
+#include "common.h"
+#include "math/matrix.h"
+#include "math/vector.h"
+#include "math/vector2.h"
+#include "render/ps2drawstate.h"
+
+#include "../core/log.h"
+#include "graphics_record.h"
+
+namespace port {
+namespace gfx {
+namespace {
+
+struct ModelVertex {
+    int16_t pos[3];
+    int16_t st[2];
+    int16_t normal[3];
+};
+
+struct Batch {
+    std::vector<ModelVertex> vertices;
+    std::vector<int> strips; // vertex counts
+};
+
+struct Context {
+    uint32_t check[4]; // the data's first words, to see that the memory still holds the same context
+    std::vector<Batch> batches;
+};
+
+std::unordered_map<const void*, Context> g_contexts;
+
+// Reads count vectors of n 16-bit fields from p into the field at offset of each vertex.
+template <int N>
+void read16(const uint32_t* p, int count, std::vector<ModelVertex>& vertices, int16_t (ModelVertex::*field)[N])
+{
+    if ((int)vertices.size() < count) vertices.resize(count);
+    const int16_t* s = reinterpret_cast<const int16_t*>(p);
+    for (int i = 0; i < count; i++) {
+        for (int k = 0; k < N; k++) (vertices[i].*field)[k] = s[i * N + k];
+    }
+}
+
+// Reads a context's batches; false when the data isn't laid out as above.
+bool decode(const uint32_t* w, Context& out)
+{
+    const uint32_t qwc = w[0] & 0xFFFF;
+    const size_t words = 4 + (size_t)qwc * 4;
+    Batch* batch = nullptr;
+    uint32_t stAddress = 0; // where the batch's texture coordinates went in VU1 memory
+    size_t k = 2;    // after the DMA tag
+    while (k < words) {
+        const uint32_t code = w[k++];
+        const int cmd = (code >> 24) & 0x7F;
+        const uint32_t num = (code >> 16) & 0xFF;
+        if (cmd >= 0x60) { // UNPACK
+            const int vn = (cmd >> 2) & 3, vl = cmd & 3;
+            const uint32_t count = num ? num : 256;
+            const size_t size = ((size_t)count * (vn + 1) * (32 >> vl) + 31) / 32;
+            if (k + size > words) return false;
+            const uint32_t* data = w + k;
+            const int format = cmd & 0x0F; // vn and vl
+            if (format == 0x0C && count == 2) { // V4-32: the GIF tag and the batch's counts
+                out.batches.emplace_back();
+                batch = &out.batches.back();
+                batch->vertices.resize(data[0] & 0x7FFF);
+            } else if (batch && format == 0x06) { // V2-8: the strips
+                const uint8_t* b = reinterpret_cast<const uint8_t*>(data);
+                for (uint32_t i = 0; i < count; i++) batch->strips.push_back(b[i * 2] / 3);
+            } else if (batch && format == 0x05) { // V2-16: s and t
+                read16<2>(data, (int)count, batch->vertices, &ModelVertex::st);
+                stAddress = code & 0x3FF;
+            } else if (batch && format == 0x09) { // V3-16: the normals or the positions, by where they go
+                const uint32_t slot = (code & 0x3FF) - stAddress;
+                if (slot == 1) read16<3>(data, (int)count, batch->vertices, &ModelVertex::normal);
+                else if (slot == 2) read16<3>(data, (int)count, batch->vertices, &ModelVertex::pos);
+            }
+            k += size;
+        } else if (cmd == 0x30 || cmd == 0x31) { // STROW, STCOL
+            k += 4;
+        } else if (cmd == 0x20) { // STMASK
+            k += 1;
+        } else if (cmd == 0x4A) { // MPG
+            k += (size_t)(num ? num : 256) * 2;
+        } else if (cmd == 0x50 || cmd == 0x51) { // DIRECT: not in model data
+            return false;
+        }
+        // Everything else is the one word.
+    }
+    for (const Batch& b : out.batches) {
+        int total = 0;
+        for (int n : b.strips) total += n;
+        if (total > (int)b.vertices.size()) return false;
+    }
+    return !out.batches.empty();
+}
+
+const Context* context_of(const char* data)
+{
+    const uint32_t* w = reinterpret_cast<const uint32_t*>(data);
+    auto it = g_contexts.find(data);
+    if (it != g_contexts.end() && memcmp(it->second.check, w, sizeof it->second.check) == 0) return &it->second;
+    Context c;
+    memcpy(c.check, w, sizeof c.check);
+    if (!decode(w, c)) {
+        static int noted;
+        if (noted++ < 8) PORT_LOGW("graphics: a model context (%08X %08X) isn't laid out as expected", w[0], w[2]);
+        c.batches.clear();
+    }
+    return &(g_contexts[data] = std::move(c));
+}
+
+} // namespace
+
+void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector& screenScale,
+                        const t4Vector& screenOffset, const tPS2DrawState& state, bool textured, const t2Vector* uvOffset)
+{
+    if (!data) return;
+    const Context* context = context_of(data);
+    const float du = uvOffset ? uvOffset->Vector.X : 0.0f, dv = uvOffset ? uvOffset->Vector.Y : 0.0f;
+    std::vector<HomogeneousVertex> corners;
+    for (const Batch& batch : context->batches) {
+        int first = 0;
+        for (int length : batch.strips) {
+            corners.resize(length);
+            for (int i = 0; i < length; i++) {
+                const ModelVertex& v = batch.vertices[first + i];
+                const t4Vector p(v.pos[0] * (1.0f / 32767.0f), v.pos[1] * (1.0f / 32767.0f), v.pos[2] * (1.0f / 32767.0f),
+                                 1.0f);
+                // ProjectToScreen's map, before the divide: pixels around 2048 (here in 16ths) and z-buffer units.
+                const t4Vector c = toClip * p;
+                HomogeneousVertex& o = corners[i];
+                o.x = 16.0f * (c.x() * screenScale.x() + c.w() * screenOffset.x());
+                o.y = 16.0f * (c.y() * screenScale.y() + c.w() * screenOffset.y());
+                o.z = c.z() * screenScale.z() + c.w() * screenOffset.z();
+                o.w = c.w();
+                o.u = v.st[0] * (1.0f / 4096.0f) + du;
+                o.v = v.st[1] * (1.0f / 4096.0f) + dv;
+                // The models' textures are kept at half (their colours stay under 128), and the program's lighting
+                // made up for it with colours up to twice full (255 here, 128 being 1.0). Until that lighting is
+                // done from the normals, every vertex gets the most it could.
+                o.rgba[0] = o.rgba[1] = o.rgba[2] = 0xFF;
+                o.rgba[3] = 0x80;
+            }
+            strip(state, corners.data(), length, textured);
+            first += length;
+        }
+    }
+}
+
+} // namespace gfx
+} // namespace port

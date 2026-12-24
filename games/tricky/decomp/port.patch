@@ -118,6 +118,23 @@ index 6f096f6..6091839 100644
  {
      void* block;
      if (flags & 0x40000000) {
+diff --git a/include/spch.h b/include/spch.h
+index 81be1de..44c1b7b 100644
+--- a/include/spch.h
++++ b/include/spch.h
+@@ -8,7 +8,12 @@ extern "C" {
+ 
+ // The speech library's start-up calls (names from SSX 3).
+ int SPCH_GetSampleDataRate(int sampleRate, int sampleBits, unsigned int type);
++#ifdef TRICKY_PORT
++// PORT: the request is a pointer, to the library's own record (games/tricky/port; as SSX 3's port)
++int SPCH_Init(int (*sampleRequest)(const void*), int gameSeed, int sampleDataRate);
++#else
+ int SPCH_Init(int (*sampleRequest)(int), int gameSeed, int sampleDataRate);
++#endif
+ int SPCH_GetBankPtrMemSize(int numBanks);
+ void SPCH_InitBankMem(int numBanks, void* bankMem);
+ 
 diff --git a/include/stdarg.h b/include/stdarg.h
 index d6c2966..e74e1cb 100644
 --- a/include/stdarg.h
@@ -622,6 +639,22 @@ index 5ef4ec4..ebbf122 100644
  // Nothing refers to these.
  int D_00349D34 = 0;
  int D_00349D38[2] = { 0 };
+diff --git a/src/lib/spch/spchinit.cpp b/src/lib/spch/spchinit.cpp
+index 9cc451f..8f49c39 100644
+--- a/src/lib/spch/spchinit.cpp
++++ b/src/lib/spch/spchinit.cpp
+@@ -66,7 +66,11 @@ void SPCH_InitEventRuleCallback(int callback)
+     }
+ }
+ 
++#ifdef TRICKY_PORT
++int SPCH_Init(int (*sampleRequest)(const void*), int gameSeed, int sampleDataRate)
++#else
+ int SPCH_Init(int (*sampleRequest)(int), int gameSeed, int sampleDataRate)
++#endif
+ {
+     func_002BAED0();
+     func_002BAEB8();
 diff --git a/src/main/courseresolve_common.cpp b/src/main/courseresolve_common.cpp
 index f857321..8fc442a 100644
 --- a/src/main/courseresolve_common.cpp
@@ -2677,6 +2710,34 @@ index 2a77196..1230382 100644
          ".set pop\n"
          ".end SHAPE_name\n");
 +#endif
+diff --git a/src/snd/cmn/stpparse.cpp b/src/snd/cmn/stpparse.cpp
+index edfb8d4..2412145 100644
+--- a/src/snd/cmn/stpparse.cpp
++++ b/src/snd/cmn/stpparse.cpp
+@@ -19,6 +19,9 @@ int SNDI_parsetimbre(void** cursor, SNDIPATCHHEADER* patch)
+     for (i = 0; i < 38; i++) {
+         ptr[i] = 0;
+     }
++#ifdef TRICKY_PORT
++    ptr[25] = snddefaultenvelope; // PORT: see val[25]
++#endif
+     for (i = 0; i < 40; i++) {
+         platptr[i] = 0;
+     }
+@@ -42,7 +45,13 @@ int SNDI_parsetimbre(void** cursor, SNDIPATCHHEADER* patch)
+     val[19] = 0;
+     patch->numuserdata = 0;
+     val[23] = 0;
++#ifdef TRICKY_PORT
++    // PORT: the default envelope goes in ptr[25] with a value of 0 (retail put its address in val[25] over a null
++    // ptr[25]); penvelope = ptr[25] + val[25] is the same address, without the trip through an int. As SSX 3's port.
++    val[25] = 0;
++#else
+     val[25] = ps2_ptr_cast<int>(snddefaultenvelope);
++#endif
+     val[28] = 127;
+     val[29] = 0;
+     val[30] = 0;
 diff --git a/src/snd/extern/coda/ps2/lpcsynthesis.cpp b/src/snd/extern/coda/ps2/lpcsynthesis.cpp
 index 1ebd39e..9adb867 100644
 --- a/src/snd/extern/coda/ps2/lpcsynthesis.cpp
@@ -2922,7 +2983,7 @@ index aae9b38..55f8f8a 100644
 +#endif
  }
 diff --git a/src/snd/ps2/snddrv.cpp b/src/snd/ps2/snddrv.cpp
-index 9a06bb3..36a7513 100644
+index 9a06bb3..24a76c6 100644
 --- a/src/snd/ps2/snddrv.cpp
 +++ b/src/snd/ps2/snddrv.cpp
 @@ -24,6 +24,7 @@ static char snddrvsifdata[0x30];            // the data passed to our handler
@@ -3011,7 +3072,45 @@ index 9a06bb3..36a7513 100644
      memset(SndDrvPs2.ppacketbuf, 0, 0x2C00);
      length = samples = (sndgs.sso.set.outputrate << 9) / 48000;
      SndDrvPs2.packetbufused = 0;
-@@ -1832,5 +1846,10 @@ SNDDRVSOURCE sndspkrlayout5swapped[4] = {
+@@ -1318,6 +1332,29 @@ int SNDPLATFORM_playtimbre(SNDIPATCHHEADER* patch, void* bank, int voice, int ti
+     return 0;
+ }
+ 
++#ifdef TRICKY_PORT
++// PORT: no IOP to send sound data to. A download is done at once, as in SSX 3's native layer
++// (games/ssx3/port/game/sound_platform.cpp), which replaces this file in step 3 and holds the sound memory the data goes
++// to; until then it goes nowhere (games/tricky/port).
++int SNDPLATFORM_download(int type, void* src, void* dst, int size)
++{
++    (void)type;
++    (void)src;
++    (void)dst;
++    (void)size;
++    static int lastid;
++    if (++lastid == 0) {
++        lastid = 1;
++    }
++    return lastid;
++}
++
++int SNDPLATFORM_downloadcomplete(int id)
++{
++    (void)id;
++    return 1;
++}
++#else
+ int SNDPLATFORM_download(int type, void* src, void* dst, int size)
+ {
+     return SNDDRV_queuedownload(type, ps2_ptr_cast<int>(src), ps2_ptr_cast<int>(dst), size, 10);
+@@ -1327,6 +1364,7 @@ int SNDPLATFORM_downloadcomplete(int id)
+ {
+     return SNDDRV_waittransfer(id);
+ }
++#endif
+ 
+ // The frame a voice has reached: the rendermode picks which kind of voice it is (SPU, IOP CPU or main CPU).
+ int SNDPLATFORM_getcurframe(int key)
+@@ -1832,5 +1870,10 @@ SNDDRVSOURCE sndspkrlayout5swapped[4] = {
      { -8192, 32767 }, { 8192, 32767 }, { -8192, 32767 }, { 8192, 32767 },
  };
  int snddrvlastdma = 0;
@@ -3053,6 +3152,51 @@ index 1e32357..829d66a 100644
      }
      switch (mMonitorType) {
      case MONITOR_BANK:
+diff --git a/src/sound/speechsys.cpp b/src/sound/speechsys.cpp
+index 837807f..eaf036e 100644
+--- a/src/sound/speechsys.cpp
++++ b/src/sound/speechsys.cpp
+@@ -21,6 +21,15 @@ int gNumSpeechBanksLoaded = 0;
+ int gPlayingOutSpeech = 0;
+ 
+ // The library's request is the address of the sample's record. Nothing plays while a channel is being played out.
++#ifdef TRICKY_PORT
++int findSpeechBank(const void* request) // PORT: see speechsys.h
++{
++    if (gPlayingOutSpeech) {
++        return -1;
++    }
++    return gpSpeechSys->SPEECH_FindBank(static_cast<tSpeechSample*>(const_cast<void*>(request)));
++}
++#else
+ int findSpeechBank(int request)
+ {
+     if (gPlayingOutSpeech) {
+@@ -28,6 +37,7 @@ int findSpeechBank(int request)
+     }
+     return gpSpeechSys->SPEECH_FindBank(ps2_ptr_cast<tSpeechSample*>(request));
+ }
++#endif
+ 
+ 
+ 
+diff --git a/src/sound/speechsys.h b/src/sound/speechsys.h
+index 61bf062..bc3807e 100644
+--- a/src/sound/speechsys.h
++++ b/src/sound/speechsys.h
+@@ -19,7 +19,12 @@ public:
+ };
+ 
+ // The speech library's callback for a sample request: the bank holding it, or -1.
++#ifdef TRICKY_PORT
++// PORT: the request is a pointer, to the library's own record (games/tricky/port; as SSX 3's port)
++int findSpeechBank(const void* request);
++#else
+ int findSpeechBank(int request);
++#endif
+ 
+ // Loads a speech bank, or returns 0.
+ cSpeechBank* LoadSpeechBank(const char* name, void* data);
 diff --git a/src/util/menu.cpp b/src/util/menu.cpp
 index 1500e6e..7078645 100644
 --- a/src/util/menu.cpp
