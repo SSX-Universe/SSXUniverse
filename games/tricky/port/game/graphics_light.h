@@ -3,10 +3,9 @@
 // A light rig is two matrices (tLightMats, render/lightman.cpp's setLightMats): the first holds three directions, one a
 // column (its rows x, y, z), the second their colours, one a row (r, g, b), and the ambient colour in its fourth row.
 // RenderModel sent the first three rows of the one and all of the other with the mesh's world matrix, and the program
-// lit each normal, turned into the world, as ambient + the sum of max(0, n . direction) * colour. A colour of 1.0 is
-// full brightness on the GS (128), clamped at 255: object/objnodes.cpp's ambient is 1.992 (255 / 128), and the rigs
-// stored with the front end's instances have 128, as bright as it goes. The world's and the riders' textures are kept
-// at half, and that makes up for it, up to twice full.
+// lit each normal, turned into the world, as ambient + the sum of max(0, n . direction) * colour, in the GS's own units
+// (128 for full brightness, clamped at 255): the title screen's rig is an ambient of 128, character select's an ambient
+// of 32 and two lights of 160, which against the original's pictures give its dim, shaded stage.
 #pragma once
 
 #include <math.h>
@@ -49,7 +48,7 @@ inline void light_colour(const LightRig& rig, const float n[3], unsigned char rg
         for (int a = 0; a < 3; a++) c[a] += d * rig.colour[k][a];
     }
     for (int a = 0; a < 3; a++) {
-        const float v = c[a] * 128.0f;
+        const float v = c[a];
         rgb[a] = (unsigned char)(v <= 0.0f ? 0.0f : v >= 255.0f ? 255.0f : v);
     }
 }
@@ -57,11 +56,11 @@ inline void light_colour(const LightRig& rig, const float n[3], unsigned char rg
 // The same rig as the host's light rows (SsxGfxSkin::light: ten colours, a polynomial of the normal's direction: 1;
 // xx, yy, zz; xy, xz, yz; x, y, z), which the graphics card works out at each skinned normal. A light's max(0, c) is
 // its closest quadratic, 3/32 + c/2 + 15c^2/32 (the first three terms of its Legendre series), as near as ten rows
-// come. The host clamps the sum to 1 and the draw scales it by 255 / 128, so the rows are the rig times 128 / 255, the
-// sum 1 being 255 as above.
+// come. The host clamps the sum to 1 and the draw scales it by 255 / 128, so the rows are the rig over 255, the sum 1
+// being 255 as above.
 inline void light_rows(const LightRig& rig, float rows[10][4])
 {
-    const float unit = 128.0f / 255.0f;
+    const float unit = 1.0f / 255.0f;
     for (int r = 0; r < 10; r++) rows[r][0] = rows[r][1] = rows[r][2] = rows[r][3] = 0.0f;
     for (int a = 0; a < 3; a++) rows[0][a] = rig.colour[3][a] * unit;
     for (int k = 0; k < 3; k++) {
