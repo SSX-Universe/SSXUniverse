@@ -7,6 +7,7 @@
 // - DrawFrame hands the host the frame itself. The draws still write their PS2 packets (into memory nothing reads);
 //   turning them into host commands is the next part of step 2 (docs/plans/tricky-port.md).
 #include "graphics_native.h"
+#include "graphics_char.h"
 #include "graphics_model.h"
 #include "graphics_record.h"
 #include "common.h"
@@ -1091,107 +1092,27 @@ void cPS2GraphicsMan::DrawCharModel(const tCharModel* model, const t4Matrix* mat
             } else {
                 SetAlphaSort(0, 0);
             }
-            if (material->Flags & 1) {
-                start = VifPtr;
+            // PORT: retail sent each track's matrices and called its key chains for the character VU1 program;
+            // natively each chain is skinned by the host with the track's bones (graphics_char.cpp). A plain material
+            // (flag 1) calls its tracks' first key, one with morph targets (0x100) every key (the targets not yet).
+            if (material->Flags & 0x101) {
+                const port::gfx::CharView view = {&CurrentNetMatrix, &ScreenScale, &ScreenOffset, (int)FrameWidth,
+                                                  (int)FrameHeight};
+                port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
                 for (int j = 0; j < material->NumTracks; j++) {
                     block = part->MatrixBlocks[firstBlock + j];
-                    for (int k = 0; k < block.Count; k++) {
-                        int id = part->BlendedMatrices[block.Ids[k]].m_iMatrixId;
-                        blendMatrices[k] = ps2_ptr_cast<const unsigned long long*>(&BlendedMats[id]);
+                    const t4Matrix* bones[28];
+                    const int count = block.Count < 28 ? block.Count : 28; // retail's array; a track's blocks hold fewer
+                    for (int k = 0; k < count; k++) {
+                        bones[k] = &BlendedMats[part->BlendedMatrices[block.Ids[k]].m_iMatrixId];
                     }
-                    sendMatrices(block.Count, blendMatrices);
-                    *VifPtr++ = 0x50000000 | static_cast<unsigned long long>(material->Tracks[j].Keys[0].Packet) << 32;
-                    *VifPtr++ = 0;
-                }
-                end = VifPtr;
-                VifPtr += 2;
-                port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
-                AddDMAToWorld(start, end, false);
-            }
-            if (material->Flags & 0x100) {
-                const float* weights = part->Skeleton->MorphWeights;
-                start = VifPtr;
-                for (int j = 0; j < material->NumTracks; j++) {
-                    morphBlock = part->MatrixBlocks[firstBlock + j];
-                    for (int k = 0; k < morphBlock.Count; k++) {
-                        int id = part->BlendedMatrices[morphBlock.Ids[k]].m_iMatrixId;
-                        blendMatrices[k] = ps2_ptr_cast<const unsigned long long*>(&BlendedMats[id]);
-                    }
-                    sendMatrices(morphBlock.Count, blendMatrices);
-                    if (part->Skeleton->Unknown288) {
-                        int numKeys = material->Tracks[j].NumKeys;
-                        bool even = !(numKeys & 1);
-                        if (!even) {
-                            numKeys++;
-                        }
-                        for (int k = 0; k < numKeys; k += 2) {
-                            unsigned int morph = material->Tracks[j].Keys[k].MorphPacket;
-                            int size = material->Tracks[j].Keys[k].MorphSize;
-                            *VifPtr++ = 0x50000000 | static_cast<unsigned long long>(material->Tracks[j].Keys[k].Packet) << 32;
-                            *VifPtr++ = 0;
-                            *VifPtr++ = 0x50000001 | static_cast<unsigned long long>(morph) << 32;
-                            *VifPtr++ = 0;
-                            *VifPtr++ = 0x640103FF00000000;
-                            float* values = ps2_ptr_cast<float*>(VifPtr++);
-                            values[0] = weights[0];
-                            values[1] = scale;
-                            int next = k;
-                            if (even || k != numKeys - 2) {
-                                next = k + 1;
-                            }
-                            unsigned int morph2 = material->Tracks[j].Keys[next].MorphPacket;
-                            int size2 = material->Tracks[j].Keys[next].MorphSize;
-                            *VifPtr++ = 0x50000000 | static_cast<unsigned long long>(material->Tracks[j].Keys[next].Packet) << 32;
-                            *VifPtr++ = 0;
-                            *VifPtr++ = 0x50000000 | static_cast<unsigned long long>(morph2) << 32;
-                            *VifPtr++ = 0;
-                            *VifPtr++ = 0x10000001;
-                            *VifPtr++ = 0;
-                            *VifPtr++ = 0;
-                            *VifPtr++ = 0;
-                            for (int w = 1; w < part->Header->mNumMorphTargs; w++) {
-                                if (weights[w] > 0.01f) {
-                                    *VifPtr++ = 0x50000001 |
-                                                static_cast<unsigned long long>(morph + w * size) << 32;
-                                    *VifPtr++ = 0;
-                                    *VifPtr++ = 0x640103FF00000000;
-                                    float* values = ps2_ptr_cast<float*>(VifPtr++);
-                                    values[0] = weights[w];
-                                    values[1] = scale;
-                                    *VifPtr++ = 0x50000000 |
-                                                static_cast<unsigned long long>(morph2 + w * size2)
-                                                    << 32;
-                                    *VifPtr++ = 0;
-                                    *VifPtr++ = 0x10000001;
-                                    *VifPtr++ = 0;
-                                    *VifPtr++ = 0;
-                                    *VifPtr++ = 0;
-                                }
-                            }
-                            *VifPtr++ = 0x10000001;
-                            *VifPtr++ = 0;
-                            *VifPtr++ = program | 0x14000000;
-                            *VifPtr++ = program | 0x14000000 | 0x1100000000000000;
-                        }
-                    } else {
-                        *VifPtr++ = 0x50000000 | static_cast<unsigned long long>(material->Tracks[j].Keys[0].Packet) << 32;
-                        *VifPtr++ = 0;
-                        for (int k = 1; k < material->Tracks[j].NumKeys; k++) {
-                            *VifPtr++ = 0x50000001 | static_cast<unsigned long long>(material->Tracks[j].Keys[k].Packet) << 32;
-                            *VifPtr++ = 0;
-                            *VifPtr++ = 0;
-                            *VifPtr++ = static_cast<unsigned long long>(program | 0x14000000) << 32;
-                        }
-                        *VifPtr++ = 0x10000001;
-                        *VifPtr++ = 0;
-                        *VifPtr++ = 0;
-                        *VifPtr++ = static_cast<unsigned long long>(program | 0x14000000) << 32;
+                    const int keys = (material->Flags & 1) ? 1 : material->Tracks[j].NumKeys;
+                    for (int k = 0; k < keys; k++) {
+                        port::gfx::draw_char_chain(
+                            ps2_ptr_cast<const unsigned char*>(material->Tracks[j].Keys[k].Packet), bones, count, view,
+                            *mCurrentDrawState, mCurrentDrawState->Unknown08 >= 0);
                     }
                 }
-                end = VifPtr;
-                VifPtr += 2;
-                port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
-                AddDMAToWorld(start, end, false);
             }
             firstBlock += material->NumTracks;
             material++;

@@ -46,6 +46,15 @@ struct State {
     int width = 512, height = 448;
     unsigned frames = 0;
     std::map<std::string, int> unported;      // draws not made yet, by the manager's function, since the last note
+    // Meshes: what the host is told this frame (with the data kept until it is shown), and the ids free again.
+    std::vector<SsxGfxMeshCommand> meshCommands;
+    std::vector<std::vector<SsxGfxMeshVertex>> meshVertices;
+    std::vector<std::vector<uint32_t>> meshIndices;
+    std::vector<std::vector<float>> meshMorphs;
+    std::vector<int> freeMeshes;
+    int nextMesh = 0;
+    std::vector<SsxGfxSkin> skins;
+    std::vector<float> rows;
 };
 
 State g;
@@ -285,13 +294,15 @@ bool same_draw(const SsxGfxDraw& a, const SsxGfxDraw& b)
     SsxGfxDraw x = a, y = b;
     x.first_index = y.first_index = 0;
     x.index_count = y.index_count = 0;
+    x.first_skin = y.first_skin = 0;
+    x.skin_count = y.skin_count = 0;
     return memcmp(&x, &y, sizeof(x)) == 0;
 }
 
 SsxGfxDraw& current_draw(const tPS2DrawState& state, const SsxGfxDraw& d)
 {
     const uint32_t key = sort_key(state, g.view);
-    if (g.draws.empty() || g.keys.back() != key || !same_draw(g.draws.back(), d)) {
+    if (g.draws.empty() || g.keys.back() != key || g.draws.back().skin_count != 0 || !same_draw(g.draws.back(), d)) {
         g.draws.push_back(d);
         g.draws.back().first_index = (uint32_t)g.indices.size();
         g.keys.push_back(key);
@@ -385,6 +396,73 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
     }
 }
 
+int add_mesh(const SsxGfxMeshVertex* vertices, int vertexCount, const uint32_t* indices, int indexCount,
+             const float* morphs, int morphCount)
+{
+    if (vertexCount <= 0 || indexCount <= 0) return -1;
+    int id;
+    if (!g.freeMeshes.empty()) {
+        id = g.freeMeshes.back();
+        g.freeMeshes.pop_back();
+    } else {
+        id = g.nextMesh++;
+    }
+    g.meshVertices.emplace_back(vertices, vertices + vertexCount);
+    g.meshIndices.emplace_back(indices, indices + indexCount);
+    if (morphs && morphCount > 0) {
+        g.meshMorphs.emplace_back(morphs, morphs + (size_t)vertexCount * morphCount * 4);
+    } else {
+        morphCount = 0;
+    }
+    SsxGfxMeshCommand c = {};
+    c.id = id;
+    c.vertex_count = (uint32_t)vertexCount;
+    c.vertices = g.meshVertices.back().data();
+    c.index_count = (uint32_t)indexCount;
+    c.indices = g.meshIndices.back().data();
+    c.morph_count = (uint32_t)morphCount;
+    c.morphs = morphCount ? g.meshMorphs.back().data() : nullptr;
+    g.meshCommands.push_back(c);
+    return id;
+}
+
+void remove_mesh(int id)
+{
+    if (id < 0) return;
+    SsxGfxMeshCommand c = {};
+    c.id = id;
+    g.meshCommands.push_back(c);
+    g.freeMeshes.push_back(id);
+}
+
+float* add_rows(int count, uint32_t* first)
+{
+    *first = (uint32_t)(g.rows.size() / 4);
+    g.rows.resize(g.rows.size() + (size_t)count * 4, 0.0f);
+    return g.rows.data() + (size_t)*first * 4;
+}
+
+void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& s)
+{
+    if (s.mesh < 0) return;
+    const SsxGfxDraw d = make_draw(state, textured);
+    const uint32_t key = sort_key(state, g.view);
+    // Joined to the draw before when it is the same state and its skins end here.
+    if (g.draws.empty() || g.keys.back() != key || g.draws.back().skin_count == 0 ||
+        g.draws.back().first_skin + g.draws.back().skin_count != g.skins.size() || !same_draw(g.draws.back(), d)) {
+        g.draws.push_back(d);
+        g.draws.back().first_skin = (uint32_t)g.skins.size();
+        g.keys.push_back(key);
+    }
+    g.skins.push_back(s);
+    g.draws.back().skin_count++;
+}
+
+unsigned frame_count()
+{
+    return g.frames;
+}
+
 void unported(const char* what)
 {
     g.unported[what]++;
@@ -431,6 +509,12 @@ void present(unsigned int clearColour)
     frame.index_count = (uint32_t)g.indices.size();
     frame.draws = g.draws.data();
     frame.draw_count = (uint32_t)g.draws.size();
+    frame.meshes = g.meshCommands.data();
+    frame.mesh_count = (uint32_t)g.meshCommands.size();
+    frame.skins = g.skins.data();
+    frame.skin_count = (uint32_t)g.skins.size();
+    frame.rows = g.rows.data();
+    frame.row_count = (uint32_t)(g.rows.size() / 4);
     frame.passes = passes;
     frame.pass_count = g.draws.empty() ? 1 : 2;
     if (++g.frames % 300 == 1) {
@@ -447,6 +531,12 @@ void present(unsigned int clearColour)
     g.keys.clear();
     g.textureCommands.clear();
     g.pixels.clear();
+    g.meshCommands.clear();
+    g.meshVertices.clear();
+    g.meshIndices.clear();
+    g.meshMorphs.clear();
+    g.skins.clear();
+    g.rows.clear();
 }
 
 void texture_changed(int textureId)

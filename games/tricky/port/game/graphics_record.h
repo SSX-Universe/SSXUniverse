@@ -7,6 +7,10 @@
 // the draws go to the host as one SsxGfxFrame. Textures are decoded from the texture manager's own records.
 #pragma once
 
+#include <stdint.h>
+
+#include "ssx/host/host_api.h"
+
 class cPS2TexMan;
 class tPS2DrawState;
 
@@ -39,6 +43,21 @@ struct HomogeneousVertex {
 
 // A triangle strip of count corners drawn with state, Gouraud shaded; textured with state's first texture when textured.
 void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured);
+
+// Meshes that stay with the host from frame to frame (SsxGfxMeshCommand), for the models moved by bones: an id, which
+// remove_mesh gives back. morphs: vertexCount * morphCount moves of 4 floats, or none.
+int add_mesh(const SsxGfxMeshVertex* vertices, int vertexCount, const uint32_t* indices, int indexCount,
+             const float* morphs = nullptr, int morphCount = 0);
+void remove_mesh(int id);
+
+// count rows of 4 floats in this frame's rows (for skins' bones, light and morph weights); first is the first's number.
+float* add_rows(int count, uint32_t* first);
+
+// A mesh drawn with its bones this frame, with state; textured with state's first texture when textured.
+void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& skin);
+
+// Frames shown so far.
+unsigned frame_count();
 
 // The draw state manager's current view state (cPS2DrawStateMan::CurrentUnknown1C), part of each draw's sort key.
 void set_view(int view);
