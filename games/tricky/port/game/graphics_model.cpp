@@ -18,10 +18,11 @@
 // the memory is reused), and each draw puts the vertices through the mesh matrix RenderModel built, the view and
 // projection and the screen's scale and offset (cPS2GraphicsMan::ProjectToScreen's map), as the program did, and hands the strips to the frame (graphics_record.cpp).
 //
-// Not yet: the program's lighting from the normals (vertices get the brightest colour it gave), and the texture matrices
-// RenderModel passed with them (a second texture's coordinates).
+// The program's lighting is done per vertex from the normals with the light rig RenderModel was given
+// (graphics_light.h).
 #include "graphics_model.h"
 
+#include <math.h>
 #include <string.h>
 
 #include <unordered_map>
@@ -34,6 +35,7 @@
 #include "render/ps2drawstate.h"
 
 #include "../core/log.h"
+#include "graphics_light.h"
 #include "graphics_record.h"
 
 namespace port {
@@ -141,9 +143,11 @@ const Context* context_of(const char* data)
 } // namespace
 
 void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector& screenScale,
-                        const t4Vector& screenOffset, const tPS2DrawState& state, bool textured, const t2Vector* uvOffset)
+                        const t4Vector& screenOffset, const tPS2DrawState& state, bool textured, const t2Vector* uvOffset,
+                        const t4Matrix& toWorld, const t4Matrix* lights)
 {
     if (!data) return;
+    const LightRig rig = lights ? light_rig(lights[0], lights[1]) : LightRig();
     const Context* context = context_of(data);
     const float du = uvOffset ? uvOffset->Vector.X : 0.0f, dv = uvOffset ? uvOffset->Vector.Y : 0.0f;
     std::vector<HomogeneousVertex> corners;
@@ -164,10 +168,22 @@ void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector
                 o.w = c.w();
                 o.u = v.st[0] * (1.0f / 4096.0f) + du;
                 o.v = v.st[1] * (1.0f / 4096.0f) + dv;
-                // The models' textures are kept at half (their colours stay under 128), and the program's lighting
-                // made up for it with colours up to twice full (255 here, 128 being 1.0). Until that lighting is
-                // done from the normals, every vertex gets the most it could.
-                o.rgba[0] = o.rgba[1] = o.rgba[2] = 0xFF;
+                // The program's lighting at the normal turned into the world (graphics_light.h); without a rig, the
+                // brightest it gave.
+                if (lights) {
+                    float n[3];
+                    for (int a = 0; a < 3; a++) {
+                        n[a] = v.normal[0] * (&toWorld.Rows[0].Vector.X)[a] + v.normal[1] * (&toWorld.Rows[1].Vector.X)[a] +
+                               v.normal[2] * (&toWorld.Rows[2].Vector.X)[a];
+                    }
+                    const float len = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                    if (len > 0.0f) {
+                        for (int a = 0; a < 3; a++) n[a] /= len;
+                    }
+                    light_colour(rig, n, o.rgba);
+                } else {
+                    o.rgba[0] = o.rgba[1] = o.rgba[2] = 0xFF;
+                }
                 o.rgba[3] = 0x80;
             }
             strip(state, corners.data(), length, textured);

@@ -1097,7 +1097,7 @@ void cPS2GraphicsMan::DrawCharModel(const tCharModel* model, const t4Matrix* mat
             // (flag 1) calls its tracks' first key, one with morph targets (0x100) every key (the targets not yet).
             if (material->Flags & 0x101) {
                 const port::gfx::CharView view = {&CurrentNetMatrix, &ScreenScale, &ScreenOffset, (int)FrameWidth,
-                                                  (int)FrameHeight};
+                                                  (int)FrameHeight, &LightMatrix0, &LightMatrix1};
                 port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
                 for (int j = 0; j < material->NumTracks; j++) {
                     block = part->MatrixBlocks[firstBlock + j];
@@ -1769,10 +1769,13 @@ void cPS2GraphicsMan::RenderModel(const tModelRecord* model, const tMaterialBloc
                 SetAlphaSort(0, 0);
             }
             // PORT: VU1 program 5 drew the context's vertices through the mesh matrix and the view; that is done here
-            // (graphics_model.cpp), into the host's frame. The texture matrices aren't used yet.
+            // (graphics_model.cpp), into the host's frame, lit from the normals.
             port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
+            // texMats is the light rig (tLightMats: every caller passes one), which retail sent with the mesh's
+            // matrix for the program's lighting.
             port::gfx::draw_model_context(context->Data, matrix * CurrentNetMatrix, ScreenScale, ScreenOffset,
-                                          *mCurrentDrawState, mCurrentDrawState->Unknown08 >= 0, uvOffset);
+                                          *mCurrentDrawState, mCurrentDrawState->Unknown08 >= 0, uvOffset, matrix,
+                                          texMats);
         }
     }
 }

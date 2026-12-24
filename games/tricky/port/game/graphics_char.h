@@ -15,6 +15,9 @@ struct CharView {
     const t4Vector* screenScale;
     const t4Vector* screenOffset;
     int width, height;
+    // The light rig InitCharMatrices sent (cPS2GraphicsMan::LightMatrix0 and LightMatrix1: graphics_light.h), or null.
+    const t4Matrix* lightDirections;
+    const t4Matrix* lightColours;
 };
 
 // One key's DMA chain (tMdfKey::Packet) skinned by the track's bones (bones[k] is the blended matrix sendMatrices

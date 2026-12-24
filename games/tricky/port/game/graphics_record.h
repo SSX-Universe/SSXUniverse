@@ -39,10 +39,14 @@ struct HomogeneousVertex {
     float x, y, z, w;
     float u, v;
     unsigned char rgba[4];
+    float u1, v1; // the light map's coordinates, when the strip has one
 };
 
 // A triangle strip of count corners drawn with state, Gouraud shaded; textured with state's first texture when textured.
-void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured);
+// With lightmap, state's second texture is a light map as Tricky's course patches use it: the textured colour less the
+// light map's, times its alpha (128 as 1.0).
+void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured,
+           bool lightmap = false);
 
 // Meshes that stay with the host from frame to frame (SsxGfxMeshCommand), for the models moved by bones: an id, which
 // remove_mesh gives back. morphs: vertexCount * morphCount moves of 4 floats, or none.
@@ -55,6 +59,9 @@ float* add_rows(int count, uint32_t* first);
 
 // A mesh drawn with its bones this frame, with state; textured with state's first texture when textured.
 void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& skin);
+
+// A texture's size in texels, from the texture manager; false when there is none.
+bool texture_size(int textureId, int* width, int* height);
 
 // Frames shown so far.
 unsigned frame_count();

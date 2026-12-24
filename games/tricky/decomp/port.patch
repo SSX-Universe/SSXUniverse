@@ -2517,6 +2517,109 @@ index bf812d5..2fc158c 100644
      /* 0x8 */ int m_iMatrixId;
  };
  
+diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
+index 4fffc97..2c021d1 100644
+--- a/src/render/ps2bezierman.cpp
++++ b/src/render/ps2bezierman.cpp
+@@ -93,6 +93,26 @@ static inline void writeLods(unsigned long long* packet, int at, const tPatchEnt
+     words[at * 2 + 3] = entry->Lod[3];
+ }
+ 
++#ifdef TRICKY_PORT
++#include "render/ps2drawstateman.h"
++#include "game/graphics_patch.h"
++#include "game/graphics_record.h"
++// PORT: a patch drawn natively where retail sent its record to the patch programs (game/graphics_patch.cpp), its grid
++// as large as its largest level of detail (the four are the same but in the mixed list).
++static inline void portDrawPatch(cPS2GraphicsMan* gfxMan, const tPatchEntry* entry)
++{
++    int n = entry->Lod[0];
++    for (int k = 1; k < 4; k++) {
++        if (entry->Lod[k] > n) {
++            n = entry->Lod[k];
++        }
++    }
++    port::gfx::set_view(gfxMan->mDrawStateMan->CurrentUnknown1C);
++    port::gfx::draw_patch(entry->Patch, n, gfxMan->CurrentNetMatrix, gfxMan->ScreenScale, gfxMan->ScreenOffset,
++                          *gfxMan->mCurrentDrawState);
++}
++#endif
++
+ cPS2BezierMan::cPS2BezierMan()
+ {
+     Init();
+@@ -251,7 +271,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
+                 packet[3] = 0x6C15800000000000;
+                 writePatch(packet, 4, entry, list, program);
+                 vifPtr = packet + 18;
++#ifdef TRICKY_PORT
++                portDrawPatch(gfxMan, entry);
++#else
+                 gfxMan->AddDMAToWorld(packet, packet + 16, false);
++#endif
+             }
+         }
+     }
+@@ -277,7 +301,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
+             writeLods(packet, 4, entry);
+             writePatch(packet, 6, entry, list, program);
+             vifPtr = packet + 20;
++#ifdef TRICKY_PORT
++            portDrawPatch(gfxMan, entry);
++#else
+             gfxMan->AddDMAToWorld(packet, packet + 18, false);
++#endif
+         }
+     }
+     gfxMan->SetTexture(-1, 0);
+@@ -345,7 +373,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+                     vifPtr = packet + 18;
+                     end = packet + 16;
+                     gfxMan->func_001E91E8(1, 1);
++#ifdef TRICKY_PORT
++                    portDrawPatch(gfxMan, entry);
++#else
+                     gfxMan->AddDMAToWorld(packet, end, false);
++#endif
+                     gfxMan->func_001E91E8(2, 1);
+                     second = entry->Flag + 2;
+                     for (j = 0; j < numHits; j++) {
+@@ -370,7 +402,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+                             gfxMan->SetTexture(mQueued[hits[j]].Index, 1);
+                             lightMap = mQueued[hits[j]].Index;
+                         }
++#ifdef TRICKY_PORT
++                        port::gfx::unported("patch shadows"); // PORT: TODO: the second pass over the patch
++#else
+                         gfxMan->AddDMAToWorld(packet, end, true);
++#endif
+                     }
+                     list->NumPatches--;
+                     if (entry == list->Patches) {
+@@ -417,7 +453,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+                 vifPtr = packet + 20;
+                 end = packet + 18;
+                 gfxMan->func_001E91E8(1, 1);
++#ifdef TRICKY_PORT
++                portDrawPatch(gfxMan, entry);
++#else
+                 gfxMan->AddDMAToWorld(packet, end, false);
++#endif
+                 gfxMan->func_001E91E8(2, 1);
+                 second = entry->Flag + 2;
+                 for (j = 0; j < numHits; j++) {
+@@ -444,7 +484,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+                         gfxMan->SetTexture(mQueued[hits[j]].Index, 1);
+                         lightMap = mQueued[hits[j]].Index;
+                     }
++#ifdef TRICKY_PORT
++                    port::gfx::unported("patch shadows"); // PORT: TODO: the second pass over the patch
++#else
+                     gfxMan->AddDMAToWorld(packet, passEnd, true);
++#endif
+                 }
+                 list->NumPatches--;
+                 if (entry == list->Patches) {
 diff --git a/src/render/vu0patch.cpp b/src/render/vu0patch.cpp
 index 52e687c..5da7340 100644
 --- a/src/render/vu0patch.cpp

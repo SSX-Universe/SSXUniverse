@@ -20,8 +20,8 @@
 // case the memory is reused: chain_check.h). Each draw sends the track's bones mapped through the net matrix and the
 // screen's scale and offset into clip space, and the graphics card skins the vertices (host/shaders/game_skin.hlsl).
 //
-// Not yet: the program's lighting (InitCharMatrices' light matrices; vertices get the brightest colour it gave, as
-// models do), the second pass with the environment texture (texture 1), and the morph targets (faces), which keys of
+// The program's lighting from InitCharMatrices' light rig is worked out by the graphics card at each skinned normal, as
+// the closest quadratic of the rig the host's light rows hold (graphics_light.h). Not yet: the second pass with the environment texture (texture 1), and the morph targets (faces), which keys of
 // materials with flag 0x100 carry.
 #include "graphics_char.h"
 
@@ -37,6 +37,7 @@
 #include "../core/log.h"
 #include "../core/sys_alloc.h"
 #include "chain_check.h"
+#include "graphics_light.h"
 #include "graphics_record.h"
 
 namespace port {
@@ -320,10 +321,15 @@ void draw_char_chain(const unsigned char* chain, const t4Matrix* const* bones, i
     SsxGfxSkin skin = {};
     skin.mesh = dc->mesh.id;
     skin.light = SSX_GFX_NO_ROWS;
+    if (view.lightDirections && view.lightColours) {
+        float light[10][4];
+        light_rows(light_rig(*view.lightDirections, *view.lightColours), light);
+        memcpy(add_rows(10, &skin.light), light, sizeof(light));
+    }
     skin.sphere = SSX_GFX_NO_ROWS;
     skin.morphs = SSX_GFX_NO_ROWS;
-    // The brightest colour the program gave (twice full, as the draws count 128 as 1.0), until its lighting is done;
-    // alpha full.
+    // The light, or without one the brightest colour the program gave (twice full, as the draws count 128 as 1.0); alpha
+    // full.
     skin.colour[0] = skin.colour[1] = skin.colour[2] = 1.0f;
     skin.colour[3] = 128.0f / 255.0f;
     skin.bone_count = (uint32_t)boneCount;

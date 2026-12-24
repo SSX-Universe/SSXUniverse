@@ -212,7 +212,7 @@ void set_blend(SsxGfxDraw& d, int mode, int fix)
 }
 
 // The draw the game's state makes (cPS2DrawStateMan::SetupDrawState's reading of it, context 1).
-SsxGfxDraw make_draw(const tPS2DrawState& s, bool textured)
+SsxGfxDraw make_draw(const tPS2DrawState& s, bool textured, bool lightmap = false)
 {
     SsxGfxDraw d = {};
     d.texture0 = -1;
@@ -228,6 +228,12 @@ SsxGfxDraw make_draw(const tPS2DrawState& s, bool textured)
         const uint8_t wrap = s.Unknown14 ? SSX_GFX_WRAP_CLAMP : SSX_GFX_WRAP_REPEAT;
         d.wrap_u = wrap;
         d.wrap_v = wrap;
+        if (lightmap && ensure_texture(s.Unknown0A)) {
+            d.texture1 = s.Unknown0A;
+            d.lightmap = 1;
+            d.linear_min1 = 1;
+            d.linear_mag1 = 1;
+        }
     }
     set_blend(d, (int)s.Unknown15, s.Unknown0C);
     switch (s.Unknown13) { // the alpha test: 0 none, 1 less than the reference, 2 greater
@@ -358,10 +364,10 @@ void sprite(const tPS2DrawState& state, const ScreenVertex& a, const ScreenVerte
     d.index_count += 6;
 }
 
-void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured)
+void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured, bool lightmap)
 {
     if (count < 3) return;
-    SsxGfxDraw& d = current_draw(state, make_draw(state, textured));
+    SsxGfxDraw& d = current_draw(state, make_draw(state, textured, lightmap));
     const uint32_t first = (uint32_t)g.vertices.size();
     const float baseX = 2048.0f - (float)g.width / 2.0f, baseY = 2048.0f - (float)g.height / 2.0f;
     for (int i = 0; i < count; i++) {
@@ -380,6 +386,8 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
         o.g = h.rgba[1] / 255.0f;
         o.b = h.rgba[2] / 255.0f;
         o.a = h.rgba[3] / 255.0f;
+        o.u1 = h.u1;
+        o.v1 = h.v1;
         g.vertices.push_back(o);
     }
     for (int i = 2; i < count; i++) { // a strip's triangles, every other one turned round
@@ -456,6 +464,16 @@ void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& s)
     }
     g.skins.push_back(s);
     g.draws.back().skin_count++;
+}
+
+bool texture_size(int id, int* width, int* height)
+{
+    if (!g.texMan || id < 0 || id >= g.texMan->NumTextures) return false;
+    const tPS2TexEntry& tex = g.texMan->Textures[id];
+    if (tex.Width <= 0 || tex.Height <= 0) return false;
+    *width = tex.Width;
+    *height = tex.Height;
+    return true;
 }
 
 unsigned frame_count()
