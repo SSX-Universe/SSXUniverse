@@ -355,6 +355,26 @@ index c64f1ee..d3ab7b4 100644
      };
      /* 0x84 */ int VifData; // descriptive name: the packets of all meshes; an offset until resolved
  };
+diff --git a/src/ai/boarderrender.cpp b/src/ai/boarderrender.cpp
+index 4f29c1d..a6b4564 100644
+--- a/src/ai/boarderrender.cpp
++++ b/src/ai/boarderrender.cpp
+@@ -2122,7 +2122,15 @@ void cBoarderRender::update()
+         updateStreamers();
+         if (HasHandParticles) {
+             for (int i = 0; i < 2; i++) {
++#ifdef TRICKY_PORT
++                // PORT: a hand left without an emitter (the manager was full) has no settings (cParticleMan::addSlot).
++                tParticleSettings* hand = cAppMan::TheAppMan->Game->ParticleMan->getSettings(HandParticles[i]);
++                if (hand) {
++                    hand->Alpha = HandGlow.X;
++                }
++#else
+                 cAppMan::TheAppMan->Game->ParticleMan->getSettings(HandParticles[i])->Alpha = HandGlow.X;
++#endif
+             }
+             t4Vector back0;
+             t4Vector front0;
 diff --git a/src/animation/boardermodel.cpp b/src/animation/boardermodel.cpp
 index 3516ff3..f594475 100644
 --- a/src/animation/boardermodel.cpp
@@ -1083,6 +1103,31 @@ index d9ee3cc..630a036 100644
      };
  };
  
+diff --git a/src/main/game.cpp b/src/main/game.cpp
+index f78b5f6..71e9d61 100644
+--- a/src/main/game.cpp
++++ b/src/main/game.cpp
+@@ -52,6 +52,12 @@ extern int kPausedUpdateBuckets[3];
+ // Descriptive name: The buckets the game merges.
+ extern int kMergeBuckets[1];
+ 
++#ifdef TRICKY_PORT
++// PORT: the whole class, so that `new cParticleMan` here takes its native size. The stand-in below has the PS2's
++// (0xB60), smaller than the class natively, and the manager's particle pool, allocated next, overlapped its last
++// fields: once enough particles were alive they wrote over the free list and the game crashed in allocParticle.
++#include "render/particleman.h"
++#else
+ // The particle manager (RTTI name, in render/particleman). Size 0xB60; only what the game uses is declared.
+ class cParticleMan : public cBxObjNode {
+ public:
+@@ -61,6 +67,7 @@ public:
+ 
+     /* 0x00C */ char Unknown00C[0xB54];
+ };
++#endif
+ 
+ cGame::cGame()
+ {
 diff --git a/src/main/gamerender.cpp b/src/main/gamerender.cpp
 index 22442d9..b7cb825 100644
 --- a/src/main/gamerender.cpp
@@ -2752,6 +2797,108 @@ index 61a836f..f7a0834 100644
      /* 0x8 */ int m_iMatrixId;
  };
  
+diff --git a/src/render/particleman.cpp b/src/render/particleman.cpp
+index 776583f..6e57412 100644
+--- a/src/render/particleman.cpp
++++ b/src/render/particleman.cpp
+@@ -13,6 +13,24 @@
+ #include "render/bxps2tex.h"
+ #include "ui/overlaycolours.h"
+ 
++#ifdef TRICKY_PORT
++namespace port { void log(int level, const char* format, ...); }
++// PORT: retail indexes the slots unchecked. A full manager makes addSlot return -1, which its callers pass back in
++// (cBoarderRender's hand emitters), and Slots[-1] or Slots[MAX_PARTICLE_SLOTS] are other memory: the slot after the
++// last is Pool, FreeCount and FreeList, which then break allocParticle. An index outside the slots does nothing here.
++static inline bool portSlotOutside(int index, const char* what)
++{
++    if (index >= 0 && index < MAX_PARTICLE_SLOTS) {
++        return false;
++    }
++    static int told;
++    if (told++ < 8) {
++        port::log(1, "particles: %s of slot %d, outside the %d there are", what, index, MAX_PARTICLE_SLOTS);
++    }
++    return true;
++}
++#endif
++
+ cParticleMan::cParticleMan(int bucket) : cBxObjNode(bucket)
+ {
+     ActiveSlots = 0;
+@@ -47,6 +65,7 @@ cParticleMan::~cParticleMan()
+     Pool = 0;
+ }
+ 
++
+ tDynamicParticle* cParticleMan::allocParticle()
+ {
+     int count = FreeCount;
+@@ -92,6 +111,16 @@ int cParticleMan::addSlot(const tParticleSettings* settings)
+             break;
+         }
+     }
++#ifdef TRICKY_PORT
++    if (index < 0) { // PORT: the count says there is room but every slot is in use: retail wrote past the last one
++        ActiveSlots--;
++        static int told;
++        if (told++ < 8) {
++            port::log(1, "particles: all %d emitter slots are in use; this one is left out", MAX_PARTICLE_SLOTS);
++        }
++        return -1;
++    }
++#endif
+     tParticleSlot* slot = &Slots[i];
+     slot->Active = 1;
+     slot->Count = 0;
+@@ -103,7 +132,11 @@ int cParticleMan::addSlot(const tParticleSettings* settings)
+ tParticleSettings* cParticleMan::getSettings(int index)
+ {
+     // It should be >=: there is no slot with this index.
++#ifdef TRICKY_PORT
++    if (index < 0 || index >= MAX_PARTICLE_SLOTS || !Slots[index].Active) { // PORT: as it should be
++#else
+     if (index < 0 || index > MAX_PARTICLE_SLOTS || !Slots[index].Active) {
++#endif
+         return 0;
+     }
+     return &Slots[index].Settings;
+@@ -111,6 +144,11 @@ tParticleSettings* cParticleMan::getSettings(int index)
+ 
+ int cParticleMan::removeSlot(int index)
+ {
++#ifdef TRICKY_PORT
++    if (portSlotOutside(index, "removal")) {
++        return 0;
++    }
++#endif
+     if (!ActiveSlots) {
+         return 0;
+     }
+@@ -136,6 +174,11 @@ int cParticleMan::removeSlot(int index)
+ // Moves an emitter to position, moves its particles on a tick, removes those whose time is up and makes new ones.
+ int cParticleMan::updateSlot(int index, const t4Vector& position, const t4Vector& velocity)
+ {
++#ifdef TRICKY_PORT
++    if (portSlotOutside(index, "update")) {
++        return 0;
++    }
++#endif
+     if (!ActiveSlots || !Slots[index].Active) {
+         return 0;
+     }
+@@ -215,6 +258,11 @@ int cParticleMan::updateSlot(int index, const t4Vector& position, const t4Vector
+ // Draws an emitter: a glow at its position, then its particles.
+ int cParticleMan::renderSlot(int index)
+ {
++#ifdef TRICKY_PORT
++    if (portSlotOutside(index, "drawing")) {
++        return 0;
++    }
++#endif
+     if (!ActiveSlots || !Slots[index].Active) {
+         return 0;
+     }
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
 index 0872a0d..271a94c 100644
 --- a/src/render/ps2bezierman.cpp

@@ -14,7 +14,6 @@ is in [online-todo.md](online-todo.md).
 | --- | --- | --- | --- |
 | Race | Riding a whole race, and the other courses | open | Garibaldi loads and runs from the front end with its HUD; nobody has steered a run down yet, and the other venues are untried. `resetTrickBooks` writes 13 entries into 12 and `getSettings` reads index 12 of 12: slips of the original that the decomp keeps; fix them under `TRICKY_PORT` if they bite. |
 | Race | The race's results and what comes after | open | |
-| Race | A hard crash after a while in a race | open | Reported. 60,000 frames (17 minutes) holding Up in a race, without sound, did not crash. With sound, EA's music code crashed after 25 s (fixed, see Sound). Still to try: finishing a race, menus, other courses. |
 
 ### Rendering
 
@@ -81,6 +80,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Race | The hard crash a few minutes into a race | `main/game.cpp` declared a stand-in `cParticleMan` of the PS2's size (0xB60), and `new` there took that size, smaller than the class natively; the particle pool allocated next overlapped the manager's last fields, so once enough hand particles (the trick boost's stars) were alive they wrote over its free list and `allocParticle` read 0xFFFF... It now includes the real header. Three runs of 30,000 frames finish the race without a crash; the slots' indexes are also checked now, as retail passes -1 back in when they are full. |
 | Sound | Music | The music is EA-XA ADPCM, whose decoder (`SNDI_decodexa`, `snd/mix/supxaf.cpp`) was still a silent stub, so it played as nothing; what was heard fading out was speech (MicroTalk). Now written from the game's asm, as are the mixer's last two stubs, the nearest-sample resampler and the reverb's delay lines (SSX 3's newer, float mixer has no asm there to follow). Menus and a race have sound throughout. |
 | Launcher | A launcher style after the game's front end | Dark like its dimmed menus, metal grey bars with the slotted top bar, gold for what is chosen, the loading screens' globe and world map behind the logo, the frame's gold and white swooshes, and its bold italic title font enlarged four times at install (`common::EnlargeFont`) so it stays sharp. `games/tricky/src/importer.cpp`, importer version 7. |
 | Rendering | Fades, loading screens, hints and the pause menu fill wide pictures | Plain rectangles across the whole screen reach the sides (`c2DRender::drawRect`); in whole-screen overlays and loading screens, rectangles that touch a side of the 640-wide screen have their outer column stretched to the picture's edge (`port_ui_stretch_edges`); text is not stretched. The HUD keeps its own anchoring. |
