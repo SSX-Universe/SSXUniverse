@@ -12,10 +12,8 @@ is in [online-todo.md](online-todo.md).
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Front end | Crash past difficulty select, on the way to course select | open | `cFE3DMovieGeometry::render` (`fe/fe3danim.cpp`) decoded `DEADC0DE` as a pointer. The pin before ce563e75 had SSX 3's layout of `tInstanceRecord`; the decomp's own (`object/instancerecord.h`) is in the new pin, so check again after moving to it. The owner thinks a film plays when it crashes, so films may be what it needs. |
-| Front end | Course select and the loading screen | open | Not reached yet. |
-| Loading | A course loads | open | Not reached yet: the course's files, its models and patches, the paths and the rider's set-up. |
-| Race | A race starts and runs | open | Not reached yet. `resetTrickBooks` writes 13 entries into 12 and `getSettings` reads index 12 of 12: slips of the original that the decomp keeps; the port has to fix them under `TRICKY_PORT` when it reaches them. |
+| Race | Riding a whole race, and the other courses | open | Garibaldi loads and runs from the front end with its HUD; nobody has steered a run down yet, and the other venues are untried. `resetTrickBooks` writes 13 entries into 12 and `getSettings` reads index 12 of 12: slips of the original that the decomp keeps; fix them under `TRICKY_PORT` if they bite. |
+| Race | The race's results and what comes after | open | |
 
 ### Rendering
 
@@ -27,9 +25,9 @@ is in [online-todo.md](online-todo.md).
 | Rendering | Particles | open | `RenderParticleEmitter` and the other places that built VU packets. |
 | Rendering | Fog | open | |
 | Rendering | Models' texture matrices | open | `RenderModel`'s second matrix set: scrolling and other moving textures. |
-| Rendering | Terrain brightness against the original | to check | Patches are drawn at twice the texture before the light map takes away, as the models' textures are kept at half. Compare the menu's ice cave with the original. |
+| Rendering | Terrain brightness against the original | to check | Patches were drawn at twice the texture, which the owner found much too bright in a race; now at 1.0, as the light-map step already doubles the half-range textures. |
 | Rendering | Light map edges | to check | Each patch now samples half a texel inside its own part of the page, as the PS2's region clamp kept it there. Reported broken before that; look at the edges up close. |
-| Rendering | Films | open | SSX 3's MPEG decoder is the model (`games/ssx3`). |
+| Rendering | Films | open | SSX 3's MPEG decoder is the model (`games/ssx3`). Skipped for now; venue select's screen shows a still. |
 
 ### Improvements and new features
 
@@ -78,4 +76,5 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Race | Through venue select into a race on Garibaldi | The crash past difficulty select was the film screen's material block, read as course data with native pointers; then course models' textures, the course's sound file, the rider's light vectors (alignment), the camera file's records and a replay offset. |
 | Front end | Boots through the title to character select | Sound sizes, `tARGB` alignment and the riders' unlock bits fixed on the way. |

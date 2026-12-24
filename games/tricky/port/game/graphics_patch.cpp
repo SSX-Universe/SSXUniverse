@@ -88,9 +88,9 @@ void draw_patch(const void* record, int n, const t4Matrix& net, const t4Vector& 
             }
             o.u1 = mapX + mapW * u;
             o.v1 = mapY + mapH * v;
-            // Twice full (128 being 1.0): the world's textures are kept at half (their colours stay under 128), and
-            // the light map only darkens. Alpha 1.0.
-            o.rgba[0] = o.rgba[1] = o.rgba[2] = 0xFF;
+            // 1.0 (128): the light-map step already doubles the texture's half range (colour_scale, as the PS2's
+            // (texture - light map) * light map alpha does); twice that was much too bright. Alpha 1.0.
+            o.rgba[0] = o.rgba[1] = o.rgba[2] = 0x80;
             o.rgba[3] = 0x80;
         }
     }

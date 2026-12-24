@@ -560,6 +560,34 @@ index f607c26..c6dc749 100644
      x -= turns * (EA::Math::kPi / 2.0f);
      float x2 = x * x;
      float result;
+diff --git a/src/camera/camera.h b/src/camera/camera.h
+index e3f6dd1..ab9f1e9 100644
+--- a/src/camera/camera.h
++++ b/src/camera/camera.h
+@@ -102,7 +102,11 @@ struct tCamLook {
+     void func_001730D8(); // empty; only CamCamera::func_0016DDD0 calls it
+ 
+     /* 0x00 */ tCamLookValues OwnValues;
++#ifdef TRICKY_PORT // PORT: in the camera file's records: a 32-bit reference (ps2/ptr32.h)
++    /* 0x44 */ ps2::ptr32<tCamLookValues> Values; // the values of the camera's aim in use
++#else
+     /* 0x44 */ tCamLookValues* Values; // the values of the camera's aim in use
++#endif
+ };
+ 
+ // Where a camera stands (our names).
+@@ -159,7 +163,11 @@ struct tCamData {
+     int placeShot(tCamShot* shot, tCamTarget* targets, int snap, float* angle);
+ 
+     /* 0x000 */ tCamDataValues OwnValues;
++#ifdef TRICKY_PORT // PORT: in the camera file's records: a 32-bit reference (ps2/ptr32.h)
++    /* 0x11C */ ps2::ptr32<tCamDataValues> Values; // the values of the camera in use
++#else
+     /* 0x11C */ tCamDataValues* Values; // the values of the camera in use
++#endif
+ };
+ // Descriptive name: a camera's record in a file.
+ struct tCamDataPair : tCamData {
 diff --git a/src/intersect/intersect.cpp b/src/intersect/intersect.cpp
 index a87635a..a8d59cb 100644
 --- a/src/intersect/intersect.cpp
@@ -1960,10 +1988,10 @@ index 6147906..64b5bde 100644
  };
  
 diff --git a/src/object/scriptnode.cpp b/src/object/scriptnode.cpp
-index d5d3d52..4e15849 100644
+index d5d3d52..f87ed49 100644
 --- a/src/object/scriptnode.cpp
 +++ b/src/object/scriptnode.cpp
-@@ -20,7 +20,7 @@
+@@ -20,9 +20,24 @@
  #include "ui/overlaycolours.h"
  
  // The STL's construct. The match needs the throw().
@@ -1971,7 +1999,32 @@ index d5d3d52..4e15849 100644
 +inline void* operator new(size_t, void* place) throw() { return place; }
  
  // Descriptive names, for the next two: the replay keeps the sphere tree as its place in the course's table.
++#ifdef TRICKY_PORT
++// PORT: the distance in bytes is kept in the native pointer itself; it is no 32-bit reference, so it can't go through
++// ps2_ptr_cast (games/tricky/port).
++inline void makeRelative(tIntersectInfo& hit)
++{
++    hit.SphTree = reinterpret_cast<bxSphereTree*>(reinterpret_cast<char*>(hit.SphTree) -
++                                                  reinterpret_cast<char*>(gCourseData.SphereTrees));
++}
++
++inline void makeAbsolute(tIntersectInfo& hit)
++{
++    hit.SphTree = reinterpret_cast<bxSphereTree*>(reinterpret_cast<char*>(gCourseData.SphereTrees) +
++                                                  reinterpret_cast<intptr_t>(hit.SphTree));
++}
++#else
  inline void makeRelative(tIntersectInfo& hit)
+ {
+     hit.SphTree = ps2_ptr_cast<bxSphereTree*>(ps2_ptr_cast<int>(hit.SphTree) -
+@@ -34,6 +49,7 @@ inline void makeAbsolute(tIntersectInfo& hit)
+     hit.SphTree = ps2_ptr_cast<bxSphereTree*>(ps2_ptr_cast<int>(gCourseData.SphereTrees) +
+                                                   ps2_ptr_cast<int>(hit.SphTree));
+ }
++#endif
+ 
+ inline void cScriptNodeState::write(cBxReplayFrame* data)
+ {
 diff --git a/src/object/scriptnode.h b/src/object/scriptnode.h
 index ac740b7..1c5bac1 100644
 --- a/src/object/scriptnode.h
@@ -2428,6 +2481,24 @@ index 0872a0d..f7e9131 100644
                  }
                  list->NumPatches--;
                  if (entry == list->Patches) {
+diff --git a/src/render/valuetimeline.h b/src/render/valuetimeline.h
+index 4aad2d1..178ad76 100644
+--- a/src/render/valuetimeline.h
++++ b/src/render/valuetimeline.h
+@@ -5,7 +5,13 @@
+ #include "render/graphicstypes.h"
+ 
+ // A colour or another group of four floats (descriptive name).
++#ifdef TRICKY_PORT
++// PORT: aligned as a t4Vector, which getLightsAt writes the light directions as (ps2_ptr_cast<t4Vector*>); natively
++// that is an aligned vector store, which faults on one 4 bytes aligned. Only the game's own classes hold these.
++struct alignas(16) tBoarderRenderVector {
++#else
+ struct tBoarderRenderVector {
++#endif
+     tBoarderRenderVector() {}
+     tBoarderRenderVector(float x, float y, float z, float w)
+     {
 diff --git a/src/render/vu0patch.cpp b/src/render/vu0patch.cpp
 index 4055429..5da7340 100644
 --- a/src/render/vu0patch.cpp
@@ -3112,6 +3183,24 @@ index ae558c9..11d12f4 100644
      }
      switch (mMonitorType) {
      case MONITOR_BANK:
+diff --git a/src/sound/icepick/worldsound.h b/src/sound/icepick/worldsound.h
+index 094ed9b..4f10264 100644
+--- a/src/sound/icepick/worldsound.h
++++ b/src/sound/icepick/worldsound.h
+@@ -59,8 +59,13 @@ struct tInstanceAudioData {
+ 
+ // An instance's audio. Size 8 (SSX 3's is a node of its octree; Tricky's is in a flat grid).
+ struct tInstanceAudio {
++#ifdef TRICKY_PORT // PORT: a record of the course's sound file: 32-bit references (ps2/ptr32.h)
++    /* 0x0 */ ps2::ptr32<tInstanceRecord> Instance;
++    /* 0x4 */ ps2::ptr32<tInstanceAudioData> Data;
++#else
+     /* 0x0 */ tInstanceRecord* Instance;
+     /* 0x4 */ tInstanceAudioData* Data;
++#endif
+ };
+ 
+ // The file's start. In the file an instance is its key and its data an offset (descriptive name).
 diff --git a/src/sound/speechsys.cpp b/src/sound/speechsys.cpp
 index 17ca107..3072466 100644
 --- a/src/sound/speechsys.cpp
@@ -3157,6 +3246,30 @@ index b722310..f92db69 100644
  
  // Loads a speech bank, or returns 0.
  cSpeechBank* LoadSpeechBank(const char* name, void* data);
+diff --git a/src/util/courseresolve.cpp b/src/util/courseresolve.cpp
+index cac2efa..fa62f38 100644
+--- a/src/util/courseresolve.cpp
++++ b/src/util/courseresolve.cpp
+@@ -144,10 +144,19 @@ void cCourseResolvers::setNumLoaded(int value)
+ void cCourseResolvers::setTextures(cCourseResolve* resolve, const char* path)
+ {
+     int* textures;
++#ifdef TRICKY_PORT
++    // PORT: retail passes the course data and the resolver as their tables, which both start at 0 with g++ 2.95's
++    // layout; natively the resolver's vtable comes first (as courseDataOf in object/objunknown346488.h).
++    if (!loadShapeTextures(&gCourseData.Resolver.RefMan, path, &textures)) {
++        return;
++    }
++    cCourseRefMan* man = &resolve->RefMan;
++#else
+     if (!loadShapeTextures(ps2_ptr_cast<cCourseRefMan*>(&gCourseData), path, &textures)) {
+         return;
+     }
+     cCourseRefMan* man = ps2_ptr_cast<cCourseRefMan*>(resolve);
++#endif
+     int materials = man->Header->NumMaterials;
+     for (int i = 0; i < materials; i++) {
+         tMaterialRecord* material = man->getMaterial(i);
 diff --git a/src/util/menu.cpp b/src/util/menu.cpp
 index 1f8485e..8c86f96 100644
 --- a/src/util/menu.cpp
@@ -3216,6 +3329,22 @@ index fc28bb9..d80f565 100644
      Skipped = 0;
      CanSkip = canSkip;
      Finished = 0;
+diff --git a/src/video/videostreamman.h b/src/video/videostreamman.h
+index 4cd432b..1898f1d 100644
+--- a/src/video/videostreamman.h
++++ b/src/video/videostreamman.h
+@@ -10,7 +10,11 @@ struct SHAPE;
+ // Descriptive name: the material block of a film, handed out as a tMaterialBlockRecord. Size 0x5C.
+ struct tVideoStreamMaterialBlock {
+     /* 0x00 */ int NumMaterials;
++#ifdef TRICKY_PORT // PORT: read as a tMaterialBlockRecord, whose entries are 32-bit references (ps2/ptr32.h)
++    /* 0x04 */ ps2::ptr32<tMaterialRecord> Materials[4]; // all of them the one below
++#else
+     /* 0x04 */ tMaterialRecord* Materials[4]; // all of them the one below
++#endif
+     /* 0x14 */ tMaterialRecord Material;
+ };
+ 
 diff --git a/src/world/coursedata.cpp b/src/world/coursedata.cpp
 index 33e8437..d018950 100644
 --- a/src/world/coursedata.cpp
