@@ -189,6 +189,11 @@ bool PathExists(const std::string& path) {
   return std::filesystem::exists(ToPath(path), ec);
 }
 
+bool IsDirectory(const std::string& path) {
+  std::error_code ec;
+  return std::filesystem::is_directory(ToPath(path), ec);
+}
+
 bool CreateDirectories(const std::string& path) {
   std::error_code ec;
   std::filesystem::create_directories(ToPath(path), ec);

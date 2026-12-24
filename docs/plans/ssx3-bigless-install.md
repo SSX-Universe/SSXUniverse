@@ -1,7 +1,8 @@
 # Plan: SSX 3 runs from unpacked files, without its BIG archives
 
-- **Status:** step 1 is done (2026-12-24): the game runs from folders if an install has them. Installs still hold the archives,
-  so nothing changes for players yet. The other steps aren't started. The choices left under "To decide" are the owner's.
+- **Status:** steps 1 to 3 are done (2026-12-24): the game runs from folders if an install has them, and the shared reader for
+  everything else is there. Installs still hold the archives, so nothing changes for players yet. Next is step 4, SSX Online's.
+  The choices left under "To decide" are the owner's.
 - **Goal:** every file in SSX 3's BIG archives is a plain file in the install, and the game runs from those, so that a mod
   can replace one texture, model or sound by putting a file in its place, or add new ones beside them.
 - **Nothing is converted** (the owner, 2026-12-24). The install keeps the game's own formats, and mods bring modern ones (PNG,
@@ -246,11 +247,17 @@ Each can be checked and pushed alone, and the game works after every one.
 1. **The game reads folders as archives.** `locate`, `run_addbig`, `run_delbig` and the open file limit. Installs as
    they are now keep working, so a mix of both is fine. A small tool (`tools/ssx3`) unpacks a copy of an install to test with.
    **Done:** see "What step 1 showed" below. The tool is `tools/ssx3/unpack_archives.py`.
-2. **RefPack** is there already (`games/common/src/ea_refpack.cpp`), with a test. Damaged files need one if they have none.
+2. **RefPack** is there already (`games/common/src/ea_refpack.cpp`), with tests, damaged data included. **Done.**
    `C0FB` archives can come with the other games.
 3. **One reader for both** in `games/common`: "this member of this archive", whether it is a file or a folder.
-4. **SSX Online uses that reader.** Its courses, riders, sounds and songs open five archives themselves. That is
-   the SSX Online session's code, and has to be in before step 5, or SSX Online stops working on new installs.
+   **Done:** `EaArchive` (`ssx/games/common/ea_archive.h`). It is opened by the archive's path, finds a file by its name in the
+   archive, reads it whole (unpacking RefPack) or in pieces, and prefers the folder. It isn't used yet. All 9,150
+   files of an NTSC-U install read the same through it from the archives and from folders, and so do pieces of those that aren't
+   packed.
+4. **SSX Online uses that reader.** It opens archives itself in more places than this plan first said: the mountain
+   (`world_file.cpp`, `world_stream.cpp`), songs (`song.cpp`), sounds and speech (`sounds.cpp`), and riders' models, textures,
+   animations and scenes (`riders.cpp`). That is the SSX Online session's code, and has to be in before step 5, or SSX Online
+   stops working on new installs. The importer and the launcher style read the disc image, where the archives stay as they are.
 5. **The importer writes folders** instead of archives (version 16), so installs are made anew from the kept disc image at
    the next start. It reads from the image in pieces, shows progress by size, can be cancelled, and checks the free space first.
 6. **Docs:** what is said here about how it will be, in AGENTS.md as how it is.
@@ -268,8 +275,10 @@ install with its archives:
 - The menus to a race, Equip Gear and a race on `DBC2` ask for the same files and find the same ones; only which song and which of
   the DJ's lines come up differs, as those are chance. Sound was compared by its level, not by ear.
 - The game's loaders take the textures and animations that are no longer compressed.
-- Getting into a race takes as long as before (within 0.3 s), with the files in the system's cache. A first start after the
-  computer did, a hard disk, and frames that stand out in a race at length weren't measured.
+- Getting into a race takes as long as before (within 0.3 s), with the files in the system's cache, where opening and
+  reading one takes about 0.15 ms. The first read of a file can take far longer: 12 ms each was seen, for all riders' textures in a
+  row with a build going on beside it. A first start after the computer did, a hard disk, and frames that stand out in a race
+  at length are still to be measured, before step 5.
 - Not gone through: rewards, replays, every rider's outfits, and saves from before.
 
 A name in a folder is found with either kind of slash. In an archive, the game's code tells `/` and `\` apart; nothing that was

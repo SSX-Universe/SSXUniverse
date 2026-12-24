@@ -52,6 +52,7 @@ private:
 };
 
 bool PathExists(const std::string& path);
+bool IsDirectory(const std::string& path);
 bool CreateDirectories(const std::string& path);
 // What is in a folder: one level, in no particular order. Empty if it isn't a folder.
 struct DirectoryEntry {
