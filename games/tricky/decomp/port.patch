@@ -3361,20 +3361,54 @@ index 2a5ff7a..cddef95 100644
          }
      }
 diff --git a/src/snd/mix/supxaf.cpp b/src/snd/mix/supxaf.cpp
-index 4a0c7cd..00c4444 100644
+index 4a0c7cd..6005e8f 100644
 --- a/src/snd/mix/supxaf.cpp
 +++ b/src/snd/mix/supxaf.cpp
-@@ -349,6 +349,9 @@ extern int kXaPredictors[]; // descriptive name
+@@ -349,6 +349,43 @@ extern int kXaPredictors[]; // descriptive name
  // predictor and the shift, and each other one two samples. The last two samples and the pointers are kept in pxa.
  void SNDI_decodexa(XADECODE* pxa)
  {
-+#ifdef TRICKY_PORT // PORT: TODO(step 3) (games/tricky/port)
-+    (void)pxa; // TODO(step 3): silence until this is worked out from the asm below (EA-XA samples stay unplayed)
++#ifdef TRICKY_PORT
++    // PORT: the asm below as C++ (games/tricky/port). Each block: a byte with the predictor (high half: two 16-bit
++    // coefficients from kXaPredictors, the first for the last sample) and the shift (low half, plus 8), then 14 bytes
++    // of two samples each, the high half first. A sample is its nibble at the top of a word shifted down, plus the
++    // prediction, shifted down 8 and clamped. Like the asm it keeps the last two samples and the output pointer, and
++    // leaves psrc to the caller, which sets it for every call.
++    int left = pxa->frames;
++    int s1 = pxa->sample1;
++    int s2 = pxa->sample2;
++    const unsigned char* src = pxa->psrc;
++    short* dst = pxa->pdst;
++    while (left > 0) {
++        left -= XA_BLOCKFRAMES;
++        int header = *src++;
++        int coefficients = kXaPredictors[(header >> 4) & 3]; // retail reads past the table for types 4 to 15; none use them
++        int c1 = static_cast<short>(coefficients & 0xFFFF);
++        int c2 = static_cast<short>(static_cast<unsigned int>(coefficients) >> 16);
++        int shift = (header & 0xF) + 8;
++        for (int i = 0; i < XA_BLOCKBYTES - 1; i++) {
++            int pair = src[i];
++            for (int half = 0; half < 2; half++) {
++                unsigned int nibble = half == 0 ? pair >> 4 : pair & 0xF;
++                int sample = static_cast<int>(nibble << 28) >> shift;
++                sample = (sample + s1 * c1 + s2 * c2) >> 8;
++                sample = sample < -0x8000 ? -0x8000 : sample > 0x7FFF ? 0x7FFF : sample;
++                s2 = s1;
++                s1 = sample;
++                *dst++ = static_cast<short>(sample);
++            }
++        }
++        src += XA_BLOCKBYTES - 1;
++    }
++    pxa->sample1 = static_cast<short>(s1);
++    pxa->sample2 = static_cast<short>(s2);
++    pxa->pdst = dst;
++    pxa->frames = left;
 +#else
      int left;
  
      // $4 is in the clobbers although the asm never writes it: retail copies the argument out of it first.
-@@ -532,6 +535,7 @@ void SNDI_decodexa(XADECODE* pxa)
+@@ -532,6 +569,7 @@ void SNDI_decodexa(XADECODE* pxa)
                       : "$4", "$5", "$6", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$22", "$23",
                         "hi", "lo", "memory");
      pxa->frames = left;
