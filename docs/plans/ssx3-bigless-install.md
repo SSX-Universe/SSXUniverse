@@ -1,7 +1,7 @@
 # Plan: SSX 3 runs from unpacked files, without its BIG archives
 
-- **Status:** steps 1 to 3 are done (2026-12-24): the game runs from folders if an install has them, and the shared reader for
-  everything else is there. Installs still hold the archives, so nothing changes for players yet. Next is step 4, SSX Online's.
+- **Status:** steps 1 to 4 are done (2026-12-24): the game and SSX Online run from folders if an install has them. Installs still
+  hold the archives, so nothing changes for players yet. Next is step 5, the importer's.
   The choices left under "To decide" are the owner's.
 - **Goal:** every file in SSX 3's BIG archives is a plain file in the install, and the game runs from those, so that a mod
   can replace one texture, model or sound by putting a file in its place, or add new ones beside them.
@@ -251,13 +251,13 @@ Each can be checked and pushed alone, and the game works after every one.
    `C0FB` archives can come with the other games.
 3. **One reader for both** in `games/common`: "this member of this archive", whether it is a file or a folder.
    **Done:** `EaArchive` (`ssx/games/common/ea_archive.h`). It is opened by the archive's path, finds a file by its name in the
-   archive, reads it whole (unpacking RefPack) or in pieces, and prefers the folder. It isn't used yet. All 9,150
+   archive, reads it whole (unpacking RefPack) or in pieces, and prefers the folder. SSX Online uses it. All 9,150
    files of an NTSC-U install read the same through it from the archives and from folders, and so do pieces of those that aren't
    packed.
-4. **SSX Online uses that reader.** It opens archives itself in more places than this plan first said: the mountain
+4. **SSX Online uses that reader. Done.** It opened archives itself in more places than this plan first said: the mountain
    (`world_file.cpp`, `world_stream.cpp`), songs (`song.cpp`), sounds and speech (`sounds.cpp`), and riders' models, textures,
-   animations and scenes (`riders.cpp`). That is the SSX Online session's code, and has to be in before step 5, or SSX Online
-   stops working on new installs. The importer and the launcher style read the disc image, where the archives stay as they are.
+   animations and scenes (`riders.cpp`). Races on four courses, the outfit screen and the gondola are the same from
+   archives and from folders, apart from what is chance in both: the song, some spoken lines and the snow thrown up. The importer and the launcher style read the disc image, where the archives stay as they are.
 5. **The importer writes folders** instead of archives (version 16), so installs are made anew from the kept disc image at
    the next start. It reads from the image in pieces, shows progress by size, can be cancelled, and checks the free space first.
 6. **Docs:** what is said here about how it will be, in AGENTS.md as how it is.

@@ -9,6 +9,7 @@
 #include "sounds.h"
 #include "wardrobe.h"
 #include "ssx/core/log.h"
+#include "ssx/games/common/ea_archive.h"
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
@@ -27,9 +28,7 @@
 namespace ssx::online::ssx3 {
 namespace {
 
-constexpr size_t kTableBytes = size_t{1} << 20;  // of an archive, more than its table of files ever is
-
-// The archives the outfits are in, opened when something in them is wanted.
+// The archives the outfits are in, or the folders in their place, opened when something in them is wanted.
 class Archives {
 public:
   explicit Archives(std::string filesDir) : filesDir_(std::move(filesDir)) {}
@@ -37,14 +36,13 @@ public:
   // `path` is as the game writes it: "data/char/mdlps2.big|zoe_topa.mpf". Modified discs also have files by themselves,
   // as "data/char/mdlps2/zoe_topa.mpf", which the game opens as well (filesys.cpp).
   bool Read(std::string_view path, std::vector<u8>& out) {
-    std::vector<u8> packed;
     const size_t bar = path.find('|');
-    if (bar == std::string_view::npos ? !ReadLoose(path, packed) : !ReadMember(std::string(path.substr(0, bar)), path.substr(bar + 1), packed)) return false;
-    if (!games::common::IsRefPack(packed)) {
-      out = std::move(packed);
-      return true;
-    }
-    return games::common::RefPackDecompress(packed, out);
+    if (bar != std::string_view::npos) return ReadMember(std::string(path.substr(0, bar)), path.substr(bar + 1), out);
+    std::vector<u8> packed;
+    if (!ReadLoose(path, packed)) return false;
+    if (games::common::IsRefPack(packed)) return games::common::RefPackDecompress(packed, out);
+    out = std::move(packed);
+    return true;
   }
 
 private:
@@ -61,26 +59,14 @@ private:
   bool ReadMember(std::string archive, std::string_view name, std::vector<u8>& out) {
     archive = Capitals(std::move(archive));
     const auto [found, added] = open_.try_emplace(archive);
-    Archive& a = found->second;
-    if (added) {
-      if (a.file.Open(platform::JoinPath(filesDir_, archive))) {
-        std::vector<u8> table(static_cast<size_t>(std::min<u64>(kTableBytes, a.file.Size())));
-        if (!a.file.ReadAt(0, table.data(), table.size()) || !games::common::ReadBigArchive(table, a.members, nullptr, a.file.Size())) a.members.clear();
-      }
-      if (a.members.empty()) log::Warn("SSX 3: {} can't be read", archive);
-    }
-    const games::common::BigMember* member = games::common::FindBigMember(a.members, name);
-    if (!member) return false;
-    out.resize(member->size);
-    return a.file.ReadAt(member->offset, out.data(), out.size());
+    games::common::EaArchive& a = found->second;
+    if (std::string why; added && !a.Open(platform::JoinPath(filesDir_, archive), &why)) log::Warn("SSX 3: {} can't be read: {}", archive, why);
+    const games::common::EaArchive::File* file = a.Find(name);
+    return file && a.Read(*file, out);
   }
 
-  struct Archive {
-    platform::FileReader file;
-    std::vector<games::common::BigMember> members;
-  };
   std::string filesDir_;
-  std::map<std::string, Archive> open_;
+  std::map<std::string, games::common::EaArchive> open_;
 };
 
 // How tall they are, which foot they ride with and how heavy they are: DATA/BE/CHARDB.DBL (tBECharacterDB), and for the cheat characters, who

@@ -4,6 +4,7 @@
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
+#include "ssx/platform/file.h"
 
 #include "common.h"
 #include "outside.h"
@@ -20,7 +21,6 @@ namespace {
 // The one open world, which the game's file calls read. They carry no handle of ours, so it has to be kept here.
 WorldStream* gOpen = nullptr;
 
-constexpr size_t kMostTable = 1 << 20;     // of the archive's member list
 constexpr size_t kMostBlock = 0x20000;     // packed, of a block of the stream: unpacked, the game has room for 0x14000
 constexpr size_t kMostSections = 64;       // the game keeps the state of this many (world/worldview.h)
 constexpr size_t kHeaderBytes = 0x50, kSectionBytes = 0x58, kNodeBytes = 0x60, kHullBytes = 0x44;
@@ -75,35 +75,23 @@ bool WorldStream::Open(const std::string& bigPath, std::string* error) {
     return false;
   };
   if (gOpen && gOpen != this) return fail("another world is open");
-  if (!file_.Open(bigPath)) return fail(std::format("{} can't be opened", bigPath));
+  std::string why;
+  if (!archive_.Open(bigPath, &why)) return fail(std::format("{} can't be opened: {}", bigPath, why));
   // DATA/WORLDS/BAM.BIG is three folders down from the install's files.
   filesDir_ = bigPath;
   for (int up = 0; up < 3; ++up) filesDir_ = filesDir_.substr(0, filesDir_.find_last_of("/\\") == std::string::npos ? 0 : filesDir_.find_last_of("/\\"));
-  u8 head[16];
-  if (file_.Size() < sizeof(head) || !file_.ReadAt(0, head, sizeof(head))) return fail(std::format("{} is cut short", bigPath));
-  const size_t tableBytes = std::min<size_t>({static_cast<size_t>(head[12]) << 24 | head[13] << 16 | head[14] << 8 | head[15], kMostTable, static_cast<size_t>(file_.Size())});
-  std::vector<u8> table(std::max(tableBytes, sizeof(head)));
-  std::string why;
-  if (!file_.ReadAt(0, table.data(), table.size()) || !games::common::ReadBigArchive(table, members_, &why, file_.Size())) {
-    return fail(std::format("{} isn't a world archive: {}", bigPath, why));
-  }
-  const games::common::BigMember* index = Find("data/worlds/bam.sdb");
-  const games::common::BigMember* stream = Find("data/worlds/bam.ssb");
+  const games::common::EaArchive::File* index = Find("data/worlds/bam.sdb");
+  const games::common::EaArchive::File* stream = Find("data/worlds/bam.ssb");
   if (!index || !stream) return fail("the world archive has no index or no stream");
   std::vector<u8> bytes;
-  if (!Read(*index, bytes)) return fail("the world's index can't be read");
+  if (!archive_.Read(*index, bytes)) return fail("the world's index can't be read");
   if (!IndexHolds(bytes, stream->size, &why)) return fail(why);
   open_ = true;
   gOpen = this;
   return true;
 }
 
-const games::common::BigMember* WorldStream::Find(std::string_view name) const { return games::common::FindBigMember(members_, Member(name)); }
-
-bool WorldStream::Read(const games::common::BigMember& member, std::vector<u8>& out) {
-  out.resize(member.size);
-  return u64{member.offset} + member.size <= file_.Size() && file_.ReadAt(member.offset, out.data(), out.size());
-}
+const games::common::EaArchive::File* WorldStream::Find(std::string_view name) const { return archive_.Find(Member(name)); }
 
 bool WorldStream::ReadLoose(std::string_view name, std::vector<u8>& out) const {
   constexpr size_t kMostLoose = size_t{16} << 20;  // the largest of the game's texture files is a few hundred KB
@@ -120,9 +108,9 @@ bool WorldStream::ReadLoose(std::string_view name, std::vector<u8>& out) const {
 }
 
 char* WorldStream::Load(std::string_view name, bool unpack) {
-  const games::common::BigMember* member = Find(name);
+  const games::common::EaArchive::File* member = Find(name);
   std::vector<u8> bytes, unpacked;
-  if (member ? !Read(*member, bytes) : !ReadLoose(name, bytes)) {
+  if (member ? !archive_.Read(*member, bytes) : !ReadLoose(name, bytes)) {
     log::Warn("SSX Online: the world has no {}", name);
     return nullptr;
   }
@@ -147,10 +135,10 @@ char* WorldStream::Load(std::string_view name, bool unpack) {
 }
 
 int WorldStream::Queue(std::string_view name, u32 offset, u32 endTag) {
-  const games::common::BigMember* member = Find(name);
+  const games::common::EaArchive::File* member = Find(name);
   if (!member || offset >= member->size) return 0;
-  at_ = u64{member->offset} + offset;
-  end_ = u64{member->offset} + member->size;
+  streamed_ = member;
+  at_ = offset;
   endTag_ = endTag;
   streaming_ = true;
   ended_ = false;
@@ -162,18 +150,18 @@ u8* WorldStream::Next() {
   // A block is a four-letter tag and its size (little-endian, with these eight bytes), then what is packed. The last of a
   // run has the tag it was asked for.
   u8 head[8];
-  if (at_ + sizeof(head) > end_ || !file_.ReadAt(at_, head, sizeof(head))) {
+  if (at_ + sizeof(head) > streamed_->size || !archive_.ReadAt(*streamed_, at_, head, sizeof(head))) {
     ended_ = true;
     return nullptr;
   }
   const u32 size = Bytes(head).U32(4);
-  if (size <= sizeof(head) || size > kMostBlock || at_ + size > end_) {
+  if (size <= sizeof(head) || size > kMostBlock || at_ + size > streamed_->size) {
     log::Warn("SSX Online: the world's stream is damaged at {}", at_);
     ended_ = true;
     return nullptr;
   }
   block_.resize(size);
-  if (!file_.ReadAt(at_, block_.data(), size)) {
+  if (!archive_.ReadAt(*streamed_, at_, block_.data(), size)) {
     ended_ = true;
     return nullptr;
   }
@@ -185,9 +173,9 @@ u8* WorldStream::Next() {
 }
 
 int WorldStream::LoadLater(std::string_view name) {
-  const games::common::BigMember* member = Find(name);
+  const games::common::EaArchive::File* member = Find(name);
   std::vector<u8> bytes;
-  if (!member || !Read(*member, bytes)) return 0;
+  if (!member || !archive_.Read(*member, bytes)) return 0;
   char* data = static_cast<char*>(game::port::arena_alloc(bytes.size() + 16));
   if (!data) return 0;
   std::memcpy(data, bytes.data(), bytes.size());

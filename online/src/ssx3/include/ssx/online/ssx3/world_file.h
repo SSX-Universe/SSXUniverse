@@ -8,7 +8,7 @@
 //   SSX-Library/FileHandlers/LevelFiles/SSX3PS2/SDBHandler.cs           (the index)
 //   SSX-Library/FileHandlers/LevelFiles/SSX3PS2/SSBExtractingHandler.cs (chunks and resources)
 #include "ssx/core/types.h"
-#include "ssx/platform/file.h"
+#include "ssx/games/common/ea_archive.h"
 
 #include <span>
 #include <string>
@@ -46,7 +46,7 @@ struct WorldResource {
 
 class WorldFile {
 public:
-  // Opens BAM.BIG and reads its index.
+  // Opens BAM.BIG, or the folder that is there in its place, and reads its index.
   bool Open(const std::string& bigPath, std::string* error);
   const std::vector<std::string>& SectionNames() const { return names_; }
   // Unpacks a section and adds its resources to the end of `out`.
@@ -61,9 +61,8 @@ private:
     u32 resources = 0;
     u64 offset = 0;  // in the stream
   };
-  platform::FileReader file_;
-  u64 streamStart_ = 0;
-  u64 streamEnd_ = 0;
+  games::common::EaArchive archive_;
+  const games::common::EaArchive::File* stream_ = nullptr;  // bam.ssb
   std::vector<std::string> names_;
   std::vector<Section> sections_;
   std::vector<Chunk> chunks_;

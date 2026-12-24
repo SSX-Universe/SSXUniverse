@@ -5,6 +5,7 @@
 #include "stage.h"
 #include "things.h"
 #include "ssx/core/log.h"
+#include "ssx/games/common/ea_archive.h"
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_sound.h"
 #include "ssx/games/ssx3/events.h"
@@ -125,7 +126,7 @@ public:
   std::map<int, Patches> banks;
   std::map<u32, Patches> courseBanks;  // the sections' own, by their resource ids
   std::string filesDir;
-  std::vector<games::common::BigMember> members;  // of AUDIO.BIG
+  games::common::EaArchive audio;  // AUDIO.BIG
   std::vector<SongEntry> songs;
   std::shared_ptr<Song> song;
   int songNumber = -1;
@@ -230,22 +231,14 @@ public:
     auto it = files_.find(path);
     if (it == files_.end()) {
       constexpr u32 kMost = 1u << 20;
-      const games::common::BigMember* found = archived ? games::common::FindBigMember(members, path) : nullptr;
-      platform::FileReader file;
-      std::vector<char> bytes(found && found->size <= kMost ? found->size : 0);
-      bool read = false;
-      if (!archived) {
-        std::vector<u8> plain;
-        read = platform::ReadFile(platform::JoinPath(filesDir, path), plain) && plain.size() <= kMost;
-        bytes.assign(plain.begin(), plain.end());
-      } else {
-        read = found && found->size <= kMost && file.Open(platform::JoinPath(filesDir, "DATA/AUDIO/AUDIO.BIG")) && file.ReadAt(found->offset, bytes.data(), bytes.size());
-      }
-      if (!read) {
+      const games::common::EaArchive::File* found = archived ? audio.Find(path) : nullptr;
+      std::vector<u8> bytes;
+      const bool read = archived ? found && found->size <= kMost && audio.Read(*found, bytes) : platform::ReadFile(platform::JoinPath(filesDir, path), bytes);
+      if (!read || bytes.size() > kMost) {
         if (unreadable_.insert(path).second) log::Warn("SSX 3: the sound file {} can't be read", path);
         return nullptr;
       }
-      it = files_.emplace(path, std::move(bytes)).first;
+      it = files_.emplace(path, std::vector<char>(bytes.begin(), bytes.end())).first;
     }
     *size = it->second.size();
     return it->second.data();
@@ -267,15 +260,14 @@ public:
     auto it = speech_.find(path);
     if (it == speech_.end()) {
       constexpr u32 kMost = 1u << 20;
-      const Archive* archive = nullptr;
-      const games::common::BigMember* found = Find(path, &archive);
-      platform::FileReader file;
-      std::vector<char> bytes(found && found->size <= kMost ? found->size + game::kSpeechMargin : 0);
-      if (!found || found->size > kMost || !file.Open(platform::JoinPath(filesDir, archive->file)) || !file.ReadAt(found->offset, bytes.data(), found->size)) {
+      std::vector<u8> read;
+      if (!ReadSpeech(path, kMost, read)) {
         if (unreadable_.insert(path).second) log::Warn("SSX 3: the speech file {} can't be read", path);
         return nullptr;
       }
-      it = speech_.emplace(path, SpeechFile{std::move(bytes), found->size, {}}).first;
+      std::vector<char> bytes(read.size() + game::kSpeechMargin);
+      std::copy(read.begin(), read.end(), bytes.begin());
+      it = speech_.emplace(path, SpeechFile{std::move(bytes), read.size(), {}}).first;
       games::common::ReadBigArchive({reinterpret_cast<const u8*>(it->second.bytes.data()), it->second.size}, it->second.members);
     }
     *size = it->second.size;
@@ -341,10 +333,9 @@ public:
 
   bool BANK_LoadNamed(int bank, const char* name) override {
     constexpr u32 kMost = 0x19000;
-    const games::common::BigMember* found = games::common::FindBigMember(members, std::string("data/audio/") + name + ".bnk");
-    platform::FileReader file;
-    std::vector<u8> bytes(found ? found->size : 0);
-    if (!found || found->size > kMost || !file.Open(platform::JoinPath(filesDir, "DATA/AUDIO/AUDIO.BIG")) || !file.ReadAt(found->offset, bytes.data(), bytes.size())) {
+    const games::common::EaArchive::File* found = audio.Find(std::string("data/audio/") + name + ".bnk");
+    std::vector<u8> bytes;
+    if (!found || found->size > kMost || !audio.Read(*found, bytes)) {
       if (unreadable_.insert(name).second) log::Warn("SSX 3: the sound bank {} can't be read", name);
       return false;
     }
@@ -393,25 +384,18 @@ private:
   }
 
   // The game's archives that "|name" files are in, as its file system has them open: the sounds, then the speech.
-  struct Archive {
-    std::string file;
-    std::vector<games::common::BigMember> members;
-  };
-  const games::common::BigMember* Find(const std::string& path, const Archive** in) {
-    if (archives_.empty()) {
-      archives_.push_back({"DATA/AUDIO/AUDIO.BIG", members});
-      for (const char* name : {"DATA/AUDIO/SPEECH.BIG", "DATA/AUDIO/ENGLISH.BIG"}) {
-        Archive& a = archives_.emplace_back(Archive{name, {}});
-        platform::FileReader file;
-        if (!file.Open(platform::JoinPath(filesDir, name))) continue;
-        std::vector<u8> head(static_cast<size_t>(std::min<u64>(file.Size(), 256u << 10)));
-        if (!file.ReadAt(0, head.data(), head.size()) || !games::common::ReadBigArchive(head, a.members, nullptr, file.Size())) a.members.clear();
-      }
+  games::common::EaArchive* SpeechArchive(std::string_view file) {
+    if (file == "DATA/AUDIO/AUDIO.BIG") return &audio;
+    const auto [found, added] = talk_.try_emplace(std::string(file));
+    if (added) (void)found->second.Open(platform::JoinPath(filesDir, std::string(file)));  // one without is asked for what isn't there
+    return &found->second;
+  }
+  bool ReadSpeech(const std::string& path, u32 most, std::vector<u8>& out) {
+    for (const char* name : {"DATA/AUDIO/AUDIO.BIG", "DATA/AUDIO/SPEECH.BIG", "DATA/AUDIO/ENGLISH.BIG"}) {
+      games::common::EaArchive& a = *SpeechArchive(name);
+      if (const games::common::EaArchive::File* f = a.Find(path)) return f->size <= most && a.Read(*f, out);
     }
-    for (const Archive& a : archives_) {
-      if (const games::common::BigMember* m = games::common::FindBigMember(a.members, path); m && !m->compressed) return *in = &a, m;
-    }
-    return nullptr;
+    return false;
   }
   struct SpeechFile {
     std::vector<char> bytes;  // the file, then the margin
@@ -436,19 +420,16 @@ private:
     std::string archive = name.substr(0, bar), path = bar == std::string::npos ? "" : name.substr(bar + 1);
     std::transform(archive.begin(), archive.end(), archive.begin(), [](char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); });
     std::replace(path.begin(), path.end(), '\\', '/');
-    platform::FileReader file;
-    const games::common::BigMember* found = nullptr;
-    for (const Archive& a : archives_) {
-      if (a.file == archive) found = games::common::FindBigMember(a.members, path);
-    }
-    if (!found || offset < 0 || static_cast<u32>(offset) >= found->size || !file.Open(platform::JoinPath(filesDir, archive))) {
+    games::common::EaArchive* in = archive == "DATA/AUDIO/AUDIO.BIG" || archive == "DATA/AUDIO/SPEECH.BIG" || archive == "DATA/AUDIO/ENGLISH.BIG" ? SpeechArchive(archive) : nullptr;
+    const games::common::EaArchive::File* found = in ? in->Find(path) : nullptr;
+    if (!found || offset < 0 || static_cast<u32>(offset) >= found->size) {
       if (unreadable_.insert(name).second) log::Warn("SSX 3: what is said in {} can't be found", name);
       return out;
     }
     std::vector<u8> bytes(std::min<u32>(found->size - static_cast<u32>(offset), kMost));
     games::common::EaSound sound;
     size_t at = 0;
-    if (!file.ReadAt(u64{found->offset} + static_cast<u32>(offset), bytes.data(), bytes.size()) || !games::common::ReadEaStream(bytes, at, sound) || sound.rate <= 0 || sound.channels.empty()) {
+    if (!in->ReadAt(*found, static_cast<u32>(offset), bytes.data(), bytes.size()) || !games::common::ReadEaStream(bytes, at, sound) || sound.rate <= 0 || sound.channels.empty()) {
       if (unreadable_.insert(name).second) log::Warn("SSX 3: what is said in {} can't be read", name);
       return out;
     }
@@ -472,7 +453,7 @@ private:
   Stage* stage_ = nullptr;
   std::set<std::string> unreadable_;  // banks, said once
   std::set<std::pair<int, int>> missing_;  // sounds asked for that no bank has, said once
-  std::vector<Archive> archives_;
+  std::map<std::string, games::common::EaArchive> talk_;  // by their paths
   std::map<std::string, SpeechFile> speech_;  // FILE_loadz's
   std::map<std::string, Saying> sayings_;
   std::deque<Said> said_;  // still to be said
@@ -525,16 +506,12 @@ public:
       if (error) *error = why;
       return false;
     };
-    platform::FileReader file;
-    std::vector<games::common::BigMember> members;
-    if (!file.Open(platform::JoinPath(filesDir, "DATA/AUDIO/AUDIO.BIG"))) return fail("the game's sounds aren't there");
-    std::vector<u8> bytes(static_cast<size_t>(std::min<u64>(file.Size(), 64u << 10)));
-    if (!file.ReadAt(0, bytes.data(), bytes.size()) || !games::common::ReadBigArchive(bytes, members, nullptr, file.Size())) return fail("the game's sounds can't be read");
+    if (std::string why; !library_.audio.Open(platform::JoinPath(filesDir, "DATA/AUDIO/AUDIO.BIG"), &why)) return fail("the game's sounds can't be read");
+    std::vector<u8> bytes;
     for (const Bank& b : kBanks) {
-      const games::common::BigMember* bank = games::common::FindBigMember(members, b.file);
+      const games::common::EaArchive::File* bank = library_.audio.Find(b.file);
       if (!bank || bank->size > (8u << 20)) return fail("a bank of the game's sounds is missing");
-      bytes.resize(bank->size);
-      if (!file.ReadAt(bank->offset, bytes.data(), bytes.size())) return fail("a bank of the game's sounds can't be read");
+      if (!library_.audio.Read(*bank, bytes)) return fail("a bank of the game's sounds can't be read");
       AddBank(b.number, bytes);
     }
     const std::string_view rider = characterId.substr(std::min(characterId.rfind('/') + 1, characterId.size()));
@@ -546,7 +523,6 @@ public:
     // The others', all in one bank (cSSXAudio::LoadGruntBank).
     if (platform::ReadFile(platform::JoinPath(filesDir, "DATA/AUDIO/GRNT_AI.BNK"), bytes)) AddBank(kOthersGruntBank, bytes);
     library_.filesDir = filesDir;
-    library_.members = members;
     if (platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/MUSIC.INF"), bytes)) library_.songs = ReadSongs({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
     if (library_.songs.empty()) log::Warn("SSX 3: no songs for this race");
     group_ = GroupOf(courseId);

@@ -2,9 +2,8 @@
 
 #include "bytes.h"
 #include "ssx/core/log.h"
-#include "ssx/games/common/ea_big.h"
+#include "ssx/games/common/ea_archive.h"
 #include "ssx/games/common/ea_sound.h"
-#include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
 #include <algorithm>
@@ -260,8 +259,7 @@ void Song::Read(float* out, int frames, bool waits) {
 
 void Song::Work() {
   constexpr size_t kAhead = static_cast<size_t>(kRate) * 2 / 2;  // half a second, as in the game, so that it soon does as it is told
-  platform::FileReader file;
-  std::vector<games::common::BigMember> members;
+  games::common::EaArchive archive;
   const auto over = [&](const char* why) {
     if (*why) log::Warn("SSX 3: the song {} stops: {}", song_.title, why);
     std::lock_guard<std::mutex> guard(lock_);
@@ -269,16 +267,14 @@ void Song::Work() {
     ready_.notify_all();
   };
   const std::string path = platform::JoinPath(filesDir_, song_.secondArchive ? "DATA/AUDIO/MUSIC2.BIG" : "DATA/AUDIO/MUSIC.BIG");
-  if (!file.Open(path)) return over("its archive can't be opened");
-  std::vector<u8> bytes(static_cast<size_t>(std::min<u64>(file.Size(), 64u << 10)));
-  if (!file.ReadAt(0, bytes.data(), bytes.size()) || !games::common::ReadBigArchive(bytes, members, nullptr, file.Size())) return over("its archive can't be read");
-  const games::common::BigMember* map = games::common::FindBigMember(members, "data/audio/" + song_.map);
-  const games::common::BigMember* pieces = games::common::FindBigMember(members, "data/audio/" + song_.pieces);
+  if (!archive.Open(path)) return over("its archive can't be opened");
+  const games::common::EaArchive::File* map = archive.Find("data/audio/" + song_.map);
+  const games::common::EaArchive::File* pieces = archive.Find("data/audio/" + song_.pieces);
   if (!map || !pieces || map->size > (1u << 20)) return over("it isn't in its archive");
+  std::vector<u8> bytes;
   SongMap way;
-  bytes.resize(map->size);
   std::string why;
-  if (!file.ReadAt(map->offset, bytes.data(), bytes.size()) || !way.Load(std::move(bytes), &why)) return over("its map can't be read");
+  if (!archive.Read(*map, bytes) || !way.Load(std::move(bytes), &why)) return over("its map can't be read");
 
   int piece = -1;
   while (true) {
@@ -298,10 +294,10 @@ void Song::Work() {
     constexpr u64 kMost = 512u << 10;
     const u64 offset = way.Offset(piece);
     if (offset >= pieces->size) return over("a piece isn't there");
-    std::vector<u8> raw(static_cast<size_t>(std::min(kMost, pieces->size - offset)));
+    std::vector<u8> raw(static_cast<size_t>(std::min<u64>(kMost, pieces->size - offset)));
     games::common::EaSound sound;
     size_t at = 0;
-    if (!file.ReadAt(pieces->offset + offset, raw.data(), raw.size()) || !games::common::ReadEaStream(raw, at, sound, &why) || sound.rate != kRate) return over("a piece can't be read");
+    if (!archive.ReadAt(*pieces, offset, raw.data(), raw.size()) || !games::common::ReadEaStream(raw, at, sound, &why) || sound.rate != kRate) return over("a piece can't be read");
     std::vector<float> frames;
     Fold(sound, frames);
     std::lock_guard<std::mutex> guard(lock_);

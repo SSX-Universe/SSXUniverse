@@ -2,7 +2,6 @@
 #include "ssx/online/ssx3/world_file.h"
 
 #include "bytes.h"
-#include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_refpack.h"
 
 #include <algorithm>
@@ -11,7 +10,6 @@
 namespace ssx::online::ssx3 {
 namespace {
 
-constexpr size_t kBigTableBytes = 4096;    // its five members' table is at the start
 constexpr size_t kIndexHeader = 80;
 constexpr size_t kSectionBytes = 88;
 constexpr size_t kAreaBytes = 96;          // the boxes the game streams by, not needed here
@@ -26,21 +24,14 @@ bool WorldFile::Open(const std::string& bigPath, std::string* error) {
     if (error) *error = std::move(why);
     return false;
   };
-  if (!file_.Open(bigPath)) return fail(std::format("{} can't be opened", bigPath));
-  std::vector<u8> table(static_cast<size_t>(std::min<u64>(kBigTableBytes, file_.Size())));
-  std::vector<games::common::BigMember> members;
   std::string why;
-  if (!file_.ReadAt(0, table.data(), table.size()) || !games::common::ReadBigArchive(table, members, &why, file_.Size())) {
-    return fail(std::format("{} isn't a world archive: {}", bigPath, why));
-  }
-  const games::common::BigMember* index = games::common::FindBigMember(members, "data/worlds/bam.sdb");
-  const games::common::BigMember* stream = games::common::FindBigMember(members, "data/worlds/bam.ssb");
-  if (!index || !stream) return fail("the world archive has no index or no stream");
-  streamStart_ = stream->offset;
-  streamEnd_ = u64{stream->offset} + stream->size;
+  if (!archive_.Open(bigPath, &why)) return fail(std::format("{} can't be opened: {}", bigPath, why));
+  const games::common::EaArchive::File* index = archive_.Find("data/worlds/bam.sdb");
+  stream_ = archive_.Find("data/worlds/bam.ssb");
+  if (!index || !stream_) return fail("the world archive has no index or no stream");
 
-  std::vector<u8> bytes(index->size);
-  if (!file_.ReadAt(index->offset, bytes.data(), bytes.size())) return fail("the world's index can't be read");
+  std::vector<u8> bytes;
+  if (!archive_.Read(*index, bytes)) return fail("the world's index can't be read");
   const Bytes d(bytes);
   const size_t sectionCount = d.U32(8), areaCount = d.U32(12), chunkCount = d.U32(16);
   if (sectionCount > d.Size() / kSectionBytes || areaCount > d.Size() / kAreaBytes || chunkCount > d.Size() / kChunkBytes) {
@@ -79,14 +70,14 @@ bool WorldFile::ReadSection(std::string_view name, std::vector<WorldResource>& o
   for (u32 c = section.firstChunk; c < section.firstChunk + section.chunkCount; ++c) {
     // A chunk is a run of RefPack blocks, each after a four-letter tag and its size; the last is tagged "CEND".
     chunk.clear();
-    u64 at = streamStart_ + chunks_[c].offset;
+    u64 at = chunks_[c].offset;
     for (bool last = false; !last;) {
       u8 header[8];
-      if (at + sizeof(header) > streamEnd_ || !file_.ReadAt(at, header, sizeof(header))) return fail("is cut short");
+      if (at + sizeof(header) > stream_->size || !archive_.ReadAt(*stream_, at, header, sizeof(header))) return fail("is cut short");
       const u32 size = Bytes(header).U32(4);
-      if (size <= sizeof(header) || size > kMaxPackedBlock || at + size > streamEnd_) return fail("has a damaged chunk");
+      if (size <= sizeof(header) || size > kMaxPackedBlock || at + size > stream_->size) return fail("has a damaged chunk");
       packed.resize(size - sizeof(header));
-      if (!file_.ReadAt(at + sizeof(header), packed.data(), packed.size())) return fail("can't be read");
+      if (!archive_.ReadAt(*stream_, at + sizeof(header), packed.data(), packed.size())) return fail("can't be read");
       if (!games::common::RefPackDecompress(packed, piece)) return fail("can't be unpacked");
       chunk.insert(chunk.end(), piece.begin(), piece.end());
       last = (header[0] | 0x20) == 'c' && (header[1] | 0x20) == 'e' && (header[2] | 0x20) == 'n' && (header[3] | 0x20) == 'd';

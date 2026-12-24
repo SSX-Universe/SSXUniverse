@@ -2838,6 +2838,65 @@ std::vector<u8> TestScenes(u32 clip = 0, const std::string& who = "zoe") {
   return TestArchive({{"data/scripts/scmasterdbg.dat", names.bytes}, {"data/scripts/00000001.big", scene}});
 }
 
+// An install can have a folder with its files in place of an archive, no longer packed: everything read is the same.
+SSX_TEST(Ssx3ReadsFoldersInPlaceOfArchives) {
+  const TestInstall install(TestWorld(SmallWorld()));
+  TestRider files;
+  files.clips = TestArchive({{"data/char/basic.afl", games::common::RefPackCompress(TestClips())}, {"data/char/fe.afl", games::common::RefPackCompress(TestClips())}});
+  files.Write(install.dir);
+  WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", TestScenes());
+
+  struct Read {
+    Course course;
+    Character zoe;
+    std::vector<online::Vec3> bones;
+    size_t ways = 0;
+  };
+  const auto read = [&] {
+    Read out;
+    const auto content = online::ssx3::MakeOnlineContent(install.dir.string());
+    std::string error;
+    CHECK(content->LoadCourse("ssx3/course/ARA1", out.course, &error));
+    CHECK(content->LoadCharacter("ssx3/rider/zoe", "", out.zoe, &error));
+    if (auto standing = content->Stand(out.zoe, &error)) {
+      out.ways = standing->Ways().size();
+      standing->Step({.waits = true, .way = 0}, 0.1f);
+      for (const Placement& bone : standing->Now().bones) out.bones.push_back(bone.offset);
+    }
+    return out;
+  };
+  const Read archives = read();
+  CHECK(archives.ways == 2 && !archives.bones.empty() && archives.zoe.moves != nullptr);
+  CHECK(!archives.course.ground.empty());
+
+  for (const std::string name : {"DATA/WORLDS/BAM", "DATA/CHAR/MDLPS2", "DATA/CHAR/ANM", "DATA/SCRIPTS/SCDAT"}) {
+    std::vector<u8> big;
+    std::vector<games::common::BigMember> members;
+    CHECK(platform::ReadFile((install.dir / (name + ".BIG")).string(), big) && games::common::ReadBigArchive(big, members));
+    for (const games::common::BigMember& m : members) {
+      const auto stored = games::common::BigMemberData(big, m);
+      std::vector<u8> bytes(stored.begin(), stored.end()), unpacked;
+      if (games::common::IsRefPack(bytes) && games::common::RefPackDecompress(bytes, unpacked)) bytes = unpacked;
+      std::string path = m.path;
+      std::replace(path.begin(), path.end(), '\\', '/');
+      WriteTestFile(install.dir / name / path, bytes);
+    }
+    std::filesystem::remove(install.dir / (name + ".BIG"));
+  }
+  const Read folders = read();
+  CHECK(folders.course.ground.size() == archives.course.ground.size() && folders.course.textures.size() == archives.course.textures.size());
+  CHECK(folders.zoe.figure.vertices.size() == archives.zoe.figure.vertices.size() && folders.zoe.moves != nullptr);
+  CHECK_EQ(folders.ways, archives.ways);
+  CHECK_EQ(folders.bones.size(), archives.bones.size());
+  for (size_t i = 0; i < std::min(folders.bones.size(), archives.bones.size()); ++i) CHECK(online::Length(folders.bones[i] - archives.bones[i]) == 0.0f);
+
+  // Without either there is nothing to read, and an error that says so.
+  std::filesystem::remove_all(install.dir / "DATA/WORLDS/BAM");
+  Course course;
+  std::string error;
+  CHECK(!online::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, &error) && !error.empty());
+}
+
 // The gondola's ride: the height and roll of the scene's camera and its sounds, checked.
 SSX_TEST(Ssx3GondolaRideIsTheScenes) {
   const auto channel = [](Blob& script, std::vector<std::array<float, 5>> keys) {  // first frame and curve

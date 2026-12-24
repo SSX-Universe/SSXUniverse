@@ -1,7 +1,7 @@
 #pragma once
 
 // The files of SSX 3's world as its own loader (game/world/, game/main/sectionman) asks for them: by name, as members of
-// the install's DATA/WORLDS/BAM.BIG ("|data/worlds/bam.sdb"), through the game's file calls (FILE_load, STREAM_queuefile,
+// the install's DATA/WORLDS/BAM.BIG, or of the folder in its place ("|data/worlds/bam.sdb"), through the game's file calls (FILE_load, STREAM_queuefile,
 // ASYNCFILE_load and the rest, outside.h). The game read them from the disc a little at a time; here they are read at once,
 // on the thread that asks.
 //
@@ -10,8 +10,7 @@
 // (its effect textures, DATA/TEXTURES/*.SSH) is read from the install's files, and a shape file is only handed over once
 // its container reads.
 #include "ssx/core/types.h"
-#include "ssx/games/common/ea_big.h"
-#include "ssx/platform/file.h"
+#include "ssx/games/common/ea_archive.h"
 
 #include <string>
 #include <string_view>
@@ -44,15 +43,14 @@ public:
   bool ReadLoose(std::string_view name, std::vector<u8>& out) const;
 
 private:
-  const games::common::BigMember* Find(std::string_view name) const;
-  bool Read(const games::common::BigMember& member, std::vector<u8>& out);
+  const games::common::EaArchive::File* Find(std::string_view name) const;
 
-  platform::FileReader file_;
+  games::common::EaArchive archive_;
   std::string filesDir_;  // the install's files, which hold DATA/WORLDS/BAM.BIG
-  std::vector<games::common::BigMember> members_;
   bool open_ = false;
   // The stream (one, as the game's world needs): a member, and where in it the next block is.
-  u64 at_ = 0, end_ = 0;
+  const games::common::EaArchive::File* streamed_ = nullptr;
+  u64 at_ = 0;
   u32 endTag_ = 0;
   bool streaming_ = false, ended_ = false;
   std::vector<u8> block_;
