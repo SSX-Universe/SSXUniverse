@@ -535,9 +535,12 @@ void port_cheats_after_update(cAI* ai)
         const bool computer = r->isComputer();
         g_frozen[i].update(r, computer ? g_freezeOthers.value != 0 : r == rider && g_freeze.value != 0);
         g_spectrals[i].update(r, !computer && g_spectral.value, g_boostModes[i]);
-        g_boostModes[i].update(r->mBoostMode, !computer && g_unlimitedBoost.value, kBOOST_Unlimited);
+        const bool impossible = port_racer_impossible(r);
+        // An event without boost stays one.
+        g_boostModes[i].update(r->mBoostMode, computer ? impossible && r->mBoostMode != kBOOST_Off : g_unlimitedBoost.value != 0,
+                               kBOOST_Unlimited);
         g_statLevels[i].update(r->mForcedAttribLevel, !computer && g_maxStats.value, 11); // the most a stat can be
-        g_recoveries[i].update(r->mWipeoutRecoveryMode, !computer && g_quickRecovery.value, kWRM_Faster);
+        g_recoveries[i].update(r->mWipeoutRecoveryMode, computer ? impossible : g_quickRecovery.value != 0, kWRM_Faster);
         if (r->getAnimModel()) {
             g_sizes[i].update(r->getAnimModel(), size_factor(computer ? g_othersSize : g_riderSize));
         }

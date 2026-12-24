@@ -36,8 +36,10 @@ const std::vector<Option>& Options() {
       // How good computer riders are, in every kind of event and at once (slopestyle opponents' scores: from the next
       // event). The PS2 moves each character up or down between easy, medium and hard with the player's results, and
       // never shows it; expert is the Super AI rule of its event rules, here for every kind of event.
+      // Impossible adds full abilities, endless boost, quick recovery, and riding 15% to 60% faster.
       {"racer_difficulty", "Racer difficulty", false,
-       {{"original", "Follows your results (original)"}, {"easy", "Easy"}, {"medium", "Medium"}, {"hard", "Hard"}, {"expert", "Expert"}},
+       {{"original", "Follows your results (original)"}, {"easy", "Easy"}, {"medium", "Medium"}, {"hard", "Hard"}, {"expert", "Expert"},
+        {"impossible", "Impossible"}},
        "original", kEvent},
       // The level of all their abilities, speed among them. The PS2 has 1 on Peak 1, 4 on Peak 2 and 7 on Peak 3.
       {"racer_ability", "Racer ability", false,

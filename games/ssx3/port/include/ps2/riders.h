@@ -22,5 +22,11 @@ int port_racer_glue(int own);   // eGlueStrengthLevel
 // Gives a computer rider the ability level the replay was recorded with, from its restored state.
 void port_racer_ability_from_replay(class cRider* rider);
 void port_update_racers(class cAI* ai);
+// The Impossible difficulty: Expert and full abilities, with endless boost held wherever the line allows, quick recovery
+// (both in port/game/cheats.cpp), and time that runs faster for them. Whether a rider has it is part of its recorded
+// state, so a replay goes by the race's.
+bool port_racer_impossible(const class cRider* rider);
+bool port_racer_warp(const class cRider* rider, float lead, float* warp); // lead: how far ahead of the player, in cm
+int port_racer_score(int score);                                         // of slopestyle opponents who aren't seen
 
 #endif
