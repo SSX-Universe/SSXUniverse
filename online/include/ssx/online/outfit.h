@@ -63,6 +63,7 @@ public:
   // What they can do in their own game's waiting room, what suits them best first: sit there, lean on that.
   struct Way {
     Vec3 low, high;  // the room it takes, from WaitingRoom::origin
+    bool outside = false;  // it goes on all around the room, where nobody else is: only the same way of the same rider is in its way
   };
   struct State {
     std::vector<Placement> bones;  // of the character's figure

@@ -208,13 +208,8 @@ public:
     const bool burns = emitters_ && due_ >= kStep;
     for (; due_ >= kStep; due_ -= kStep) {
       Perform(look);
-      if (scene && scene->to > scene->from) {
-        played_ += kStep;
-        ThereAndBack(*scene);
-      } else {
-        anim_->updateAnimation(1.0f, false);
-        anim_->expireAnimation();
-      }
+      anim_->updateAnimation(1.0f, false);
+      anim_->expireAnimation();
       Move(look);
       if (burns) {
         Show(look);
@@ -245,9 +240,7 @@ private:
       waits_ = look.way;
       // Each way from somewhere else in it: two of the same rider don't move as one.
       if (const Scene* scene = SceneOf(look.way)) {
-        played_ = 0.9f * static_cast<float>(look.way);
-        Play(*scene, played_);
-        if (scene->to > scene->from) ThereAndBack(*scene);
+        Play(*scene, 0.9f * static_cast<float>(look.way));
       } else {
         anim_->reset();
         anim_->play(kStands, false, -1.0f);  // as they do to be dressed
@@ -306,7 +299,11 @@ private:
       if (const Scene* scene = SceneOf(look.way)) {
         // cRider::OnStartObjectUse. Every scene fits the other end of the cabin as well, turned around.
         const bool other = look.way % 2 != 0;
-        const online::Vec3 at = (other ? online::Vec3{-scene->at.x, -scene->at.y, scene->at.z} : scene->at) * 100.0f;
+        online::Vec3 at = scene->at * 100.0f;
+        const float time = anim_->getCurrentAnimSequence(game::kSEQR_Body)->getTime(0);
+        const auto next = std::find_if(scene->outside.begin(), scene->outside.end(), [&](const GondolaScene::Move& m) { return m.from > time; });
+        if (next != scene->outside.begin()) at = at + std::prev(next)->by * 100.0f;
+        if (other) at.x = -at.x, at.y = -at.y;
         static_cast<game::tquat&>(poses[0].Q).rotate(t4Vector::ZAxis, game::deg2rad(scene->turn - 90.0f + (other ? 180.0f : 0.0f)));
         poses[0].P = t4Vector(at.x, at.y, at.z, 1.0f);
         poses[1] = poses[0];  // the scene says what they do with the board
@@ -390,7 +387,8 @@ private:
     std::shared_ptr<const RiderMoves> moves;  // its own animations
     int clip = 0;
     online::Vec3 at;
-    float turn = 0.0f, from = 0.0f, to = 0.0f;  // GondolaScene
+    float turn = 0.0f;
+    std::vector<GondolaScene::Move> outside;
     bool board = false;
   };
   // Two ways for each scene: as it is, and at the other end of the cabin.
@@ -405,15 +403,8 @@ private:
     anim_->setupAnimation(false);
   }
 
-  // Part of a scene, slowly turning round at its ends, for one that doesn't end as it began.
-  void ThereAndBack(const Scene& scene) {
-    const float part = scene.to - scene.from, turned = 2.0f * played_ / part;  // at most as fast as the scene goes
-    anim_->getCurrentAnimSequence(game::kSEQR_Body)->setSubAnimTime(0, scene.from + part * (0.5f - 0.5f * std::cos(turned)));
-    anim_->setupAnimation(false);
-  }
-
   void AddScene(GondolaScene s, std::span<const u8> program) {
-    Scene& scene = scenes_.emplace_back(Scene{.clip = s.clip, .at = s.at, .turn = s.turn, .from = s.from, .to = s.to, .board = s.board});
+    Scene& scene = scenes_.emplace_back(Scene{.clip = s.clip, .at = s.at, .turn = s.turn, .outside = std::move(s.outside), .board = s.board});
     scene.moves = std::make_shared<RiderMoves>(std::move(s.clips), program, moves_.Bones(), moves_.Who());
     if (static_cast<size_t>(s.clip) >= scene.moves->InFile()) {
       scenes_.pop_back();  // damaged
@@ -424,21 +415,23 @@ private:
     scene.moves->Use();
     Play(scene, 0.0f);
     const float lasts = anim_->getCurrentAnimSequence(game::kSEQR_Body)->getTotalTime(0);
-    if (!(scene.to < lasts)) scene.from = scene.to = 0.0f;  // not the scene that it is a part of
-    const bool part = scene.to > scene.from;
-    const float first = part ? scene.from : 0.0f, length = part ? scene.to : std::min(lasts, kLongest);
-    Way way{{kFar, kFar, kFar}, {-kFar, -kFar, -kFar}};
+    const float length = std::min(lasts, kLongest);
+    Way way{{kFar, kFar, kFar}, {-kFar, -kFar, -kFar}, !scene.outside.empty()};
     // Some scenes go through the cabin's walls, where the game's camera doesn't see it. Ours looks at all of it, so they are
-    // moved in: its long walls, its ends and the slanting corners between them, a little inside.
+    // moved in: its long walls, its ends and the slanting corners between them, up to the windows, which are further out.
+    // Whoever sits on the floor would sit in the bench behind them: those stay in front of the benches.
     struct Wall {
       online::Vec3 out;
-      float away;
+      float away, bench;
     };
-    constexpr Wall kWalls[] = {{{1.0f, 0.0f}, 1.2f}, {{-1.0f, 0.0f}, 1.2f}, {{0.0f, 1.0f}, 2.33f}, {{0.0f, -1.0f}, 2.33f}, {{0.632f, 0.775f}, 2.16f}, {{0.632f, -0.775f}, 2.16f}, {{-0.632f, 0.775f}, 2.16f}, {{-0.632f, -0.775f}, 2.16f}};
-    constexpr float kHeadRoom = 0.2f;
-    std::array<float, std::size(kWalls)> through;
-    through.fill(-kFar);
-    for (float time = first; time < std::max(length, first + kEvery); time += kEvery) {
+    constexpr Wall kWalls[] = {{{1.0f, 0.0f}, 1.22f, 0.95f}, {{-1.0f, 0.0f}, 1.22f, 0.95f}, {{0.0f, 1.0f}, 2.4f, 2.08f}, {{0.0f, -1.0f}, 2.44f, 2.12f}, {{0.632f, 0.775f}, 2.21f, 1.9f}, {{0.632f, -0.775f}, 2.28f, 1.92f}, {{-0.632f, 0.775f}, 2.24f, 1.9f}, {{-0.632f, -0.775f}, 2.24f, 1.92f}};
+    constexpr float kHeadRoom = 0.2f, kSill = 0.8f, kWindows = 0.12f;
+    constexpr float kOnFloor = 0.3f, kBack = 0.22f;  // how high their hips are at most, and how thick they are behind their bones
+    constexpr size_t kHips = 1;
+    std::array<float, std::size(kWalls)> through, intoBench;
+    through.fill(-kFar), intoBench.fill(-kFar);
+    bool sits = true;
+    for (float time = 0.0f; time < std::max(length, kEvery); time += kEvery) {
       Play(scene, time);
       Look look;
       look.waits = true, look.way = static_cast<i32>(scenes_.size() * 2 - 2);
@@ -448,23 +441,21 @@ private:
         const online::Vec3 at = state_.bones[i].offset;
         way.low = {std::min(way.low.x, at.x - kAround), std::min(way.low.y, at.y - kAround), std::min(way.low.z, at.z)};
         way.high = {std::max(way.high.x, at.x + kAround), std::max(way.high.y, at.y + kAround), std::max(way.high.z, at.z)};
-        for (size_t w = 0; w < through.size(); ++w) through[w] = std::max(through[w], Dot(at, kWalls[w].out) - kWalls[w].away * kRoomierGondola + (static_cast<int>(i) == head_ ? kHeadRoom : 0.0f));
+        if (i == kHips) sits &= at.z < kOnFloor;
+        for (size_t w = 0; w < through.size(); ++w) intoBench[w] = std::max(intoBench[w], Dot(at, kWalls[w].out) - kWalls[w].bench + kBack);
+        for (size_t w = 0; w < through.size(); ++w) through[w] = std::max(through[w], Dot(at, kWalls[w].out) - kWalls[w].away - (at.z > kSill ? kWindows : 0.0f) + (static_cast<int>(i) == head_ ? kHeadRoom : 0.0f));
       }
     }
-    // They go where what they sit or lean on went as the cabin grew.
-    const online::Vec3 middle = (way.low + way.high) * 0.5f;
-    online::Vec3 in = online::Vec3{middle.x, middle.y, 0.0f} * (kRoomierGondola - 1.0f);
-    for (size_t w = 0; w < through.size(); ++w) in = in - kWalls[w].out * std::max(through[w] + Dot(in, kWalls[w].out), 0.0f);
+    online::Vec3 in;
+    if (sits) through = intoBench;
+    for (size_t w = 0; w < through.size() && !way.outside; ++w) in = in - kWalls[w].out * std::max(through[w] + Dot(in, kWalls[w].out), 0.0f);
+    in.y += way.low.y + way.high.y < 0.0f ? -kLongerGondola : kLongerGondola;  // along with the end of the cabin they are at
     scene.at = scene.at + in, way.low = way.low + in, way.high = way.high + in;
-    // Feet that the game's camera doesn't see may be under the floor.
-    constexpr float kFeet = 0.08f;  // m, of the lowest bone over what is stood on
-    if (const float up = kFeet - way.low.z; part && up > 0.0f) scene.at.z += up, way.low.z += up, way.high.z += up;
     ways_.push_back(way);
-    ways_.push_back({{-way.high.x, -way.high.y, way.low.z}, {-way.low.x, -way.low.y, way.high.z}});
+    ways_.push_back({{-way.high.x, -way.high.y, way.low.z}, {-way.low.x, -way.low.y, way.high.z}, way.outside});
   }
 
   float size_ = 1.0f;  // while they wait
-  float played_ = 0.0f;  // seconds of ThereAndBack
   std::vector<Scene> scenes_;  // for when they wait with others
   std::vector<Way> ways_;
   RiderMoves moves_;

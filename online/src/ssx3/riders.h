@@ -19,9 +19,9 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
 // What they have to choose from, with `outfit` on. Null (with `error`) for who has nothing else to wear.
 std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error);
 
-// The game's gondola is small for a whole party: ours is this much longer and wider, but no higher, so that what is hung on
-// and sat on in the scenes is still at the right height.
-inline constexpr float kRoomierGondola = 1.22f;
+// The game's gondola is small for a whole party: in ours each end is this much further from the middle (m). Only what lies
+// between them is longer, so that everybody in a scene still touches what they sit on, lean on or hold.
+inline constexpr float kLongerGondola = 0.6f;
 
 // How the gondola's ride shakes the camera and sounds, from one of the game's scenes there, which all have the same. Nothing if the
 // scene can't be read.

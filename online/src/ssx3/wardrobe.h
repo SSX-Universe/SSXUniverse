@@ -20,7 +20,12 @@ struct GondolaScene {
   int clip = 0;           // the one in it
   online::Vec3 at;        // where the scene has them: from the middle of the cabin, on its floor (m)
   float turn = 0.0f;      // degrees
-  float from = 0.0f, to = 0.0f;  // seconds of it to play, there and back again; both 0 for all of it, round and round
+  // One that is seen through the windows from inside: where it goes on is moved by `by` from `from` seconds into it.
+  struct Move {
+    float from = 0.0f;
+    online::Vec3 by;
+  };
+  std::vector<Move> outside;
   bool board = false;            // whether it does something with the board; it is out of sight otherwise
 };
 

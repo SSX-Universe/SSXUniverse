@@ -1283,10 +1283,6 @@ void EventLobbyScreen::DrawParty(Frame& f) {
     c.FillRect(plate, theme_.panel.WithAlpha(0.80f), theme_.Round(12 * s));
     c.DrawTextBaseline(theme_.fontBold, px, Vec2(plate.x + 20 * s, f.CapBaseline(theme_.fontBold, px, plate.Center().y)), theme_.textPrimary, text);
     DrawNames(f);
-    if (scene_.canTurn) {
-      const float hintPx = 24 * s;
-      c.DrawTextBaseline(theme_.fontRegular, hintPx, Vec2((kMargin + kListWidth + 40) * s, (f.H - 24) * s), theme_.textPrimary.WithAlpha(0.85f), "Right-drag or right stick: turn the camera");
-    }
   } else {
     const float headPx = 24 * s, headY = f.CapBaseline(theme_.fontSemiBold, headPx, (kListTop - 24) * s);
     c.DrawTextBaseline(theme_.fontSemiBold, headPx, Vec2(x * s, headY), theme_.textDim, "PARTY");

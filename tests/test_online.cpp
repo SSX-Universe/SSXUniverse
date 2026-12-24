@@ -3012,7 +3012,7 @@ SSX_TEST(Ssx3RidersWaitInTheGondola) {
   CHECK(hips[0].x > 0.3f && hips[0].y > 0.4f);  // 40 cm and 50 cm from the middle, or a little more in our larger cabin
   CHECK(Near(hips[1].x, -hips[0].x) && Near(hips[1].y, -hips[0].y) && Near(hips[1].z, hips[0].z));
 
-  // Zoe has a use for her board, others are seen without; and a scene without the part of it that is played is played as it is.
+  // Zoe has a use for her board, others are seen without; and a scene around the outside takes nobody's room.
   const auto away = [](const online::Standing& on) {
     const auto bones = on.Now().bones;
     return std::any_of(bones.begin(), bones.end(), [](const auto& b) { return online::Length(b.offset) > 50.0f; });
@@ -3026,7 +3026,7 @@ SSX_TEST(Ssx3RidersWaitInTheGondola) {
   CHECK(content->LoadCharacter("ssx3/rider/psymon", "", psymon, &error));
   WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", TestScenes(0, "psymon"));
   standing = content->Stand(psymon, &error);
-  CHECK(standing && standing->Ways().size() == 4);  // at either end, from two sides
+  CHECK(standing && standing->Ways().size() == 2 && standing->Ways()[0].outside);
   if (standing && !standing->Ways().empty()) {
     for (int i = 0; i < 20; ++i) standing->Step({.waits = true, .way = 0}, 0.3f);
     CHECK(std::isfinite(standing->Now().bones[0].offset.x) && away(*standing));

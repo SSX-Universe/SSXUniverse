@@ -1682,9 +1682,29 @@ public:
     mesh.parts = std::move(parts);
     course.things.resize(course.things.size() + std::size(kSides), {.pieces = {online::Placement{}}});
 
-    const auto roomier = [&](online::Vec3 at) { return online::Vec3{hangs->x + kMiddle + (at.x - hangs->x - kMiddle) * kRoomierGondola, hangs->y + (at.y - hangs->y) * kRoomierGondola, at.z}; };
-    for (auto& v : mesh.vertices) v.position = roomier(v.position);
-    for (online::CoursePart& part : mesh.parts) part.centre = roomier(part.centre);
+    // Make room: the benches, poles and corners at each end move outward as they are, the walls, floor and roof between them
+    // stretch, and the straps that hang there go along with the end they are nearer to.
+    constexpr float kEnds = 1.0f;  // where the ends begin, at the edge of a window
+    const auto stretched = [&](online::Vec3 at) {
+      const float y = at.y - hangs->y;
+      return online::Vec3{at.x, at.y + std::clamp(y / kEnds, -1.0f, 1.0f) * kLongerGondola, at.z};
+    };
+    constexpr float kLowest = 0.05f;  // m over the floor, of what isn't part of it
+    std::vector<u8> loose(mesh.vertices.size());
+    for (const online::CoursePart& part : mesh.parts) {
+      if (part.thing >= firstWall) continue;
+      for (u32 i = 0; i < part.indexCount; ++i) {
+        const u32 v = mesh.indices[part.firstIndex + i];
+        const float over = mesh.vertices[v].position.z - hangs->z - kFloor;
+        loose[v] = over > kLowest && over < kRoof;
+      }
+    }
+    for (size_t i = 0; i < mesh.vertices.size(); ++i) {
+      online::Vec3& at = mesh.vertices[i].position;
+      if (loose[i]) at.y += at.y < hangs->y ? -kLongerGondola : kLongerGondola;
+      else at = stretched(at);
+    }
+    for (online::CoursePart& part : mesh.parts) part.centre = stretched(part.centre);
 
     // From its middle, on the floor; at first it is looked at from -x and what is right in the picture is towards -y.
     const online::Vec3 middle = *hangs + online::Vec3{kMiddle, 0.0f, kFloor};
@@ -1695,7 +1715,7 @@ public:
     out.lowest = -0.05f, out.highest = 0.8f;  // the sky has no bottom
     for (size_t i = 0; i < std::size(kSides); ++i) {
       const bool roof = kSides[i].out.z > 0.0f;
-      out.walls.push_back({firstWall + static_cast<i32>(i), middle + kSides[i].out * (roof ? kRoof + kRoofHides : kSides[i].away * kRoomierGondola), kSides[i].out});
+      out.walls.push_back({firstWall + static_cast<i32>(i), middle + kSides[i].out * (roof ? kRoof + kRoofHides : kSides[i].away + std::abs(kSides[i].out.y) * kLongerGondola), kSides[i].out});
     }
     // Two rows between the benches, the back one seen between those in front.
     constexpr online::Vec3 kPlaces[] = {{-0.9f, 0.1f}, {0.7f, -0.3f}, {-0.8f, -0.7f}, {0.8f, 0.5f}, {-0.8f, 0.9f}, {0.7f, -1.0f}, {0.0f, 0.35f}, {0.0f, -0.6f}};

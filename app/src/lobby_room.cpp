@@ -145,10 +145,11 @@ void LobbyRoom::FindPlace(Person& person) {
   using Way = online::Standing::Way;
   constexpr float kSqueeze = 0.12f;  // m two may be in each other's way
   const auto takes = [&](const Person& p) { return Takes(p); };
-  const auto fits = [&](const Way& w) {
+  const auto fits = [&](const Way& w, i32 way) {
     return std::none_of(people_.begin(), people_.end(), [&](const Person& other) {
       if (&other == &person || !other.placed) return false;
       const Way o = takes(other);
+      if (w.outside || o.outside) return other.way == way && other.shown.first == person.shown.first;
       return std::min(w.high.x, o.high.x) - std::max(w.low.x, o.low.x) > kSqueeze && std::min(w.high.y, o.high.y) - std::max(w.low.y, o.low.y) > kSqueeze;
     });
   };
@@ -169,12 +170,12 @@ void LobbyRoom::FindPlace(Person& person) {
     const std::span<const Way> ways = person.standing->Ways();
     float least = 0.0f;
     for (size_t i = 0; i < ways.size(); ++i) {
-      if (!fits(ways[i])) continue;
+      if (!fits(ways[i], static_cast<i32>(i))) continue;
       const Vec2 mine = across(ways[i]);
       float cost = kLessSuited * static_cast<float>(i);
       if (person.member.me) cost += kBehind * online::Dot((ways[i].low + ways[i].high) * 0.5f, room_.camera.Forward());
       for (const Person& other : people_) {
-        if (&other == &person || !other.placed) continue;
+        if (&other == &person || !other.placed || ways[i].outside || takes(other).outside) continue;
         const Vec2 theirs = across(takes(other));
         cost += std::max(std::min(mine.y, theirs.y) - std::max(mine.x, theirs.x), 0.0f) / std::max(std::min(mine.y - mine.x, theirs.y - theirs.x), 0.01f);
       }
@@ -188,7 +189,7 @@ void LobbyRoom::FindPlace(Person& person) {
     for (size_t i = 0; i < room_.places.size() && !person.placed; ++i) {
       const bool taken = std::any_of(people_.begin(), people_.end(), [&](const Person& other) { return &other != &person && other.placed && other.way < 0 && other.place == i; });
       person.place = i;
-      person.placed = !taken && (squeezed || fits(takes(person)));
+      person.placed = !taken && (squeezed || fits(takes(person), -1));
     }
   }
   if (!person.placed) return;  // more than the room holds: they aren't shown
@@ -347,7 +348,6 @@ online::CameraView LobbyRoom::Camera(Vec2 size) const {
 launcher::LobbyScene LobbyRoom::Scene(Vec2 size) const {
   launcher::LobbyScene scene;
   scene.shown = ready_;
-  scene.canTurn = room_.highest > room_.lowest;
   scene.turns = turned_;
   if (!ready_) return scene;
   const online::CameraView view = Camera(size);
@@ -368,7 +368,11 @@ launcher::LobbyScene LobbyRoom::Scene(Vec2 size) const {
     };
     to.head = shown(p.head + online::Vec3{0.0f, 0.0f, kOverHead});
     // As a board as wide and high as what they do takes, through its middle and facing the eye.
-    const auto takes = Takes(p);
+    auto takes = Takes(p);
+    if (takes.outside) {  // about where they are now
+      const online::Vec3 at = p.head - room_.origin;
+      takes.low = at - online::Vec3{0.3f, 0.3f, 1.0f}, takes.high = at + online::Vec3{0.3f, 0.3f, 0.1f};
+    }
     const online::Vec3 low = room_.origin + takes.low, high = room_.origin + takes.high, middle = (low + high) * 0.5f;
     const float half = 0.5f * (std::abs((high.x - low.x) * right.x) + std::abs((high.y - low.y) * right.y));
     const Vec2 a = shown(online::Vec3{middle.x, middle.y, high.z} - right * half), b = shown(online::Vec3{middle.x, middle.y, low.z} + right * half);
