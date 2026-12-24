@@ -20,25 +20,25 @@ char* libc__strcat(char* dest, const char* src) { return strcat(dest, src); }
 int libc__strcmp(const char* a, const char* b) { return strcmp(a, b); }
 char* libc__strcpy_newlib_(char* dest, const char* src) { return strcpy(dest, src); }
 int stricmp_(const char* a, const char* b) { return _stricmp(a, b); }
-int func_002FD260(const char* text) { return (int)strlen(text); }                                     // strlen
-char* func_002FD7F0(const char* haystack, const char* needle) { return (char*)strstr(haystack, needle); } // strstr
-char* func_002FCE78(const char* text, int ch) { return (char*)strchr(text, ch); }                       // strchr
-double func_002FA210(const char* text) { return atof(text); }                                           // atof
+int libc__strlen(const char* text) { return (int)strlen(text); }                                     // strlen
+char* libc__strstr(const char* haystack, const char* needle) { return (char*)strstr(haystack, needle); } // strstr
+char* libc__strchr(const char* text, int ch) { return (char*)strchr(text, ch); }                       // strchr
+double libc__atof(const char* text) { return atof(text); }                                           // atof
 
-void* func_002FA258(const void* key, const void* base, unsigned int count, unsigned int size,
+void* libc__bsearch(const void* key, const void* base, unsigned int count, unsigned int size,
                     int (*compare)(const void* a, const void* b))
 {
     return bsearch(key, base, count, size, compare); // bsearch
 }
 
-void func_002FB5C8(void* base, unsigned int count, unsigned int size, int (*compare)(const void* a, const void* b))
+void libc__qsort(void* base, unsigned int count, unsigned int size, int (*compare)(const void* a, const void* b))
 {
     qsort(base, count, size, compare); // qsort
 }
 
 // fcvt: the digits of value rounded to `decimals` places after the point, without the point; *point is where it goes
 // and *sign whether value is negative. The buffer is static, as fcvt's is.
-char* func_002FA330(double value, int decimals, int* point, int* sign)
+char* libc__fcvt(double value, int decimals, int* point, int* sign)
 {
     static char out[400];
     if (decimals < 0) decimals = 0;
@@ -74,14 +74,25 @@ void libc____assert_fail(const char* file, int line, const char* expression)
 }
 
 // The C library's exit: the game only ends this way when it gives up.
-[[noreturn]] void func_002F5450(int status)
+[[noreturn]] void libc__exit(int status)
 {
     PORT_LOGE("the game exited (%d)", status);
     abort();
 }
 
-} // extern "C"
+int libc__strncmp(const char* a, const char* b, int length) { return strncmp(a, b, (size_t)length); }
 
-// strncmp, under the names of two copies in the executable.
-int func_002FD478(const char* a, const char* b, int length) { return strncmp(a, b, (size_t)length); }
-int func_002FD398(const char* a, const char* b, int length) { return strncmp(a, b, (size_t)length); }
+// Like strncmp, but A is the same as a (the decomp's name for the second copy).
+int libc__strncasecmp(const char* a, const char* b, int length)
+{
+    for (int i = 0; i < length; i++) {
+        int ca = (unsigned char)a[i], cb = (unsigned char)b[i];
+        if (ca >= 'A' && ca <= 'Z') ca += 'a' - 'A';
+        if (cb >= 'A' && cb <= 'Z') cb += 'a' - 'A';
+        if (ca != cb) return ca - cb;
+        if (!ca) return 0;
+    }
+    return 0;
+}
+
+} // extern "C"

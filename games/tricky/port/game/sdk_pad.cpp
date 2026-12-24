@@ -56,14 +56,14 @@ int scePadPortClose(int port, int slot)
 }
 
 // scePadGetState: stable when a controller is there.
-int func_002E76A8(int port, int slot)
+int scePadGetState(int port, int slot)
 {
     (void)slot;
     return connected(port) ? PAD_STATE_STABLE : PAD_STATE_DISCONN;
 }
 
 // scePadInfoMode: term 1 = the current mode ID, 2 = the extended ID (both analog).
-int func_002E7A88(int port, int slot, int term, int offset)
+int scePadInfoMode(int port, int slot, int term, int offset)
 {
     (void)port;
     (void)slot;
@@ -72,7 +72,7 @@ int func_002E7A88(int port, int slot, int term, int offset)
 }
 
 // scePadSetMainMode: accepted.
-int func_002E7BC0(int port, int slot, int offset, int lock)
+int scePadSetMainMode(int port, int slot, int offset, int lock)
 {
     (void)port;
     (void)slot;
@@ -82,7 +82,7 @@ int func_002E7BC0(int port, int slot, int offset, int lock)
 }
 
 // scePadInfoPressMode: pressure-sensitive buttons are available.
-int func_002E7F70(int port, int slot)
+int scePadInfoPressMode(int port, int slot)
 {
     (void)port;
     (void)slot;
@@ -90,7 +90,7 @@ int func_002E7F70(int port, int slot)
 }
 
 // scePadEnterPressMode: accepted.
-int func_002E7FD0(int port, int slot)
+int scePadEnterPressMode(int port, int slot)
 {
     (void)port;
     (void)slot;
@@ -98,7 +98,7 @@ int func_002E7FD0(int port, int slot)
 }
 
 // scePadGetReqState: every request has completed.
-int func_002E77C0(int port, int slot)
+int scePadGetReqState(int port, int slot)
 {
     (void)port;
     (void)slot;
@@ -106,7 +106,7 @@ int func_002E77C0(int port, int slot)
 }
 
 // scePadInfoAct: with actuator -1, the number of motors (two).
-int func_002E7848(int port, int slot, int actuator, int term)
+int scePadInfoAct(int port, int slot, int actuator, int term)
 {
     (void)port;
     (void)slot;
@@ -115,7 +115,7 @@ int func_002E7848(int port, int slot, int actuator, int term)
 }
 
 // scePadSetActAlign: accepted.
-int func_002E7D30(int port, int slot, const unsigned char* align)
+int scePadSetActAlign(int port, int slot, const unsigned char* align)
 {
     (void)port;
     (void)slot;
@@ -126,7 +126,7 @@ int func_002E7D30(int port, int slot, const unsigned char* align)
 // scePadRead: the DualShock 2's 32-byte reply. data[0] = 0 (success), data[1] = 0x79 (pressure mode),
 // data[2..3] = buttons (active low), data[4..7] = right x/y and left x/y, data[8..19] = button pressures.
 // Returns the number of bytes, 0 when no pad is there.
-int ps2sdk__scePadRead(int port, int slot, unsigned char* data)
+int scePadRead(int port, int slot, unsigned char* data)
 {
     (void)slot;
     port::PadState state;
@@ -149,7 +149,7 @@ int ps2sdk__scePadRead(int port, int slot, unsigned char* data)
 
 // scePadSetActDirect: data[0] switches the small motor on, data[1] is the large one's speed (the order that
 // cPS2PadDevice's alignment asks for).
-int ps2sdk__sceDoSomething(int port, int slot, const unsigned char* data)
+int scePadSetActDirect(int port, int slot, const unsigned char* data)
 {
     (void)slot;
     port::rumble(port, data[1] / 255.0f, data[0] ? 1.0f : 0.0f);

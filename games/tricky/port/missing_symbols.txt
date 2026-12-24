@@ -38,7 +38,7 @@
 ?gVu1Shader6Program@@3PADA
 ?gVu1Shader7Program@@3PADA
 ?gVu1Shader8Program@@3PADA
-func_002EA150
-func_002EA158
-func_002EA2A8
+sceMpegAddBs
+sceMpegDelete
 sceMpegGetPicture
+sceMpegIsEnd

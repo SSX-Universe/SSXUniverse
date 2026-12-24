@@ -23,19 +23,19 @@ struct sceSifClientData {
 };
 struct sceSifDmaData;
 
-void func_00308C70(void* buffer, int count) // sceSifSetCmdBuffer
+void sceSifSetCmdBuffer(void* buffer, int count) // sceSifSetCmdBuffer
 {
     (void)buffer;
     (void)count;
 }
 
-void func_00309088(int mode) // sceSifInitRpc
+void sceSifInitRpc(int mode) // sceSifInitRpc
 {
     (void)mode;
 }
 
 // sceSifBindRpc: bound at once (serve set, which the driver waits for).
-int func_003096F8(sceSifClientData* client, unsigned int id, int mode)
+int sceSifBindRpc(sceSifClientData* client, unsigned int id, int mode)
 {
     (void)mode;
     static int server;

@@ -71,7 +71,7 @@ int sceClose(int fd)
     (void)fd;
     return -1;
 }
-int func_0030AE30(int fd, void* data, int size) // sceRead
+int sceRead(int fd, void* data, int size) // sceRead
 {
     (void)fd;
     (void)data;

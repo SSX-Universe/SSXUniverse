@@ -44,12 +44,12 @@ void draw_patch(const void* record, int n, const t4Matrix& net, const t4Vector& 
     // width for both).
     float mapW = map[2], mapH = map[3] > 0.0f ? map[3] : map[2];
     float mapX = map[0], mapY = map[1];
-    const bool lightmap = state.Unknown0A >= 0;
+    const bool lightmap = state.Texture1 >= 0;
     // The patch reads only its own part of the light map page: writePatch clamped the GS's sampling to those texels
     // (REGION_CLAMP, [u, u + size - 1]). Here the coordinates stay half a texel inside it, so the filter never takes in
     // a neighbour's part, as the clamp kept it from doing.
     int pageW, pageH;
-    if (lightmap && texture_size(state.Unknown0A, &pageW, &pageH)) {
+    if (lightmap && texture_size(state.Texture1, &pageW, &pageH)) {
         const float insetU = 0.5f / (float)pageW, insetV = 0.5f / (float)pageH;
         if (mapW > 2.0f * insetU) {
             mapX += insetU;
@@ -100,7 +100,7 @@ void draw_patch(const void* record, int n, const t4Matrix& net, const t4Vector& 
             row[j * 2] = grid[i * n + j];
             row[j * 2 + 1] = grid[(i + 1) * n + j];
         }
-        strip(state, row, n * 2, state.Unknown08 >= 0, lightmap);
+        strip(state, row, n * 2, state.Texture0 >= 0, lightmap);
     }
 }
 

@@ -8,8 +8,8 @@ unsigned int gFrameWidth = 0;
 unsigned int gFrameHeight = 0;
 
 // The speech system's memory of the last parameter it noted and its mask (lib/spch/spchpick.cpp).
-int gSpchNotedParm = 0;
-int gSpchNotedMask = 0;
+int gSpchPostedParm = 0;
+int gSpchPostedMask = 0;
 
 // The empty name of kCameraModeNames' last entry; the loops stop before they read it.
 extern const char D_00382DE0[] = "";

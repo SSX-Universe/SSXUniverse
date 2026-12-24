@@ -20,7 +20,7 @@ void release(void* block)
     if (block == nullptr) return;
     int offset = ps2_ptr_cast<int>(block) - gBlockMan.Start;
     if (offset > 0 && offset < gBlockMan.Size) {
-        func_0023D420(&gBlockMan, block);
+        MemPool_Free(&gBlockMan, block);
     } else if (port::in_game_heap(block)) {
         REAL__MEM_free(block);
     } else {

@@ -67,10 +67,10 @@ static inline int floatBits(float value)
 // next.
 static inline void setCommand(tDrawState* state, bool& dirty, int command, unsigned long long* packet)
 {
-    if (state->Unknown10 != command || state->Unknown00 != packet) {
+    if (state->Shader != command || state->ShaderPacket != packet) {
         dirty = true;
-        state->Unknown10 = command;
-        state->Unknown00 = packet;
+        state->Shader = command;
+        state->ShaderPacket = packet;
     }
 }
 
@@ -185,9 +185,9 @@ void cPS2GraphicsMan::Init()
     FilterEnabled = true;
     FilterBrightness = 1.0f;
     SetRGBScale(tRGB(1.0f, 1.0f, 1.0f));
-    SetScreenBrightness(0.0f);
+    SetLastPictureWeight(0.0f);
     SetTVDisplayFormat(GM_FULLSCREEN);
-    Unknown640 = kUnknown640_1;
+    ModelSort = MODELSORT_DEPTH;
     SetDisplayMode(512, 448, 24, 24);
     mShinyBoarder = 0;
     InitNodeLists();
@@ -249,7 +249,7 @@ bool cPS2GraphicsMan::SetDisplayMode(int mode)
         return true;
     }
     ApplyDisplayMode(DisplayModes[mode].FrameWidth, DisplayModes[mode].FrameHeight, DisplayModes[mode].FramePSM,
-                     DisplayModes[mode].ZPSM, 0, DisplayModes[mode].Unknown90 != 0, 0);
+                     DisplayModes[mode].ZPSM, 0, DisplayModes[mode].Interlace != 0, 0);
     CurrentDisplayMode = mode;
     UploadTextures();
     return true;
@@ -676,7 +676,7 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
                                              static_cast<float>(static_cast<int>(low.z() * low.w())), uv0.Vector.X, uv0.Vector.Y};
     const port::gfx::ScreenVertex corner1 = {static_cast<float>(static_cast<int>(high.x())), static_cast<float>(static_cast<int>(high.y())),
                                              static_cast<float>(static_cast<int>(high.z() * high.w())), uv1.Vector.X, uv1.Vector.Y};
-    port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
+    port::gfx::set_view(mDrawStateMan->CurrentViewState);
     port::gfx::sprite(*mCurrentDrawState, corner0, corner1, rgba, true);
 }
 
@@ -699,7 +699,7 @@ void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const char* te
         const port::gfx::ScreenVertex corner1 = {static_cast<float>(static_cast<int>(bottomRight.x())),
                                                  static_cast<float>(static_cast<int>(bottomRight.y())),
                                                  static_cast<float>(static_cast<int>(z1)), uv1.Vector.X, uv1.Vector.Y};
-        port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
+        port::gfx::set_view(mDrawStateMan->CurrentViewState);
         port::gfx::sprite(*mCurrentDrawState, corner0, corner1, rgba, true);
     };
     if (ViewportStack[mViewportStackIdx].Projection != PROJECTION_PERSPECTIVE) {
@@ -768,7 +768,7 @@ void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const unsigned
         const port::gfx::ScreenVertex corner1 = {static_cast<float>(static_cast<int>(bottomRight.x())),
                                                  static_cast<float>(static_cast<int>(bottomRight.y())),
                                                  static_cast<float>(static_cast<int>(z1)), uv1.Vector.X, uv1.Vector.Y};
-        port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
+        port::gfx::set_view(mDrawStateMan->CurrentViewState);
         port::gfx::sprite(*mCurrentDrawState, corner0, corner1, rgba, true);
     };
     if (ViewportStack[mViewportStackIdx].Projection != PROJECTION_PERSPECTIVE) {
@@ -823,9 +823,9 @@ void cPS2GraphicsMan::DrawMenuStrip(int numVertices, const tBxVertex* vertices, 
 {
     unsigned int program = ps2_ptr_cast<unsigned int>(D_5E0) >> 3;
     tDrawState* state = mCurrentDrawState;
-    if (state->Unknown10 != 5 || state->Unknown00 != 0) {
-        state->Unknown10 = 5;
-        state->Unknown00 = 0;
+    if (state->Shader != 5 || state->ShaderPacket != 0) {
+        state->Shader = 5;
+        state->ShaderPacket = 0;
         mDrawStateDirty = true;
     }
     ComputeNetMatrix();
@@ -848,8 +848,8 @@ void cPS2GraphicsMan::DrawMenuStrip(int numVertices, const tBxVertex* vertices, 
         out.rgba[2] = static_cast<unsigned char>(in.B);
         out.rgba[3] = static_cast<unsigned char>(in.A);
     }
-    port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
-    port::gfx::strip(*mCurrentDrawState, corners.data(), numVertices, mCurrentDrawState->Unknown08 >= 0);
+    port::gfx::set_view(mDrawStateMan->CurrentViewState);
+    port::gfx::strip(*mCurrentDrawState, corners.data(), numVertices, mCurrentDrawState->Texture0 >= 0);
     (void)unknown;
     setCommand(mCurrentDrawState, mDrawStateDirty, 0, 0);
 }
@@ -866,7 +866,7 @@ void cPS2GraphicsMan::InitNodeLists()
     do {
         Nodes[i].ListIndex = GRAPHICSLIST_NONE;
         Nodes[i].Object = 0;
-        Nodes[i].Unknown10 = 0;
+        Nodes[i].LastFrame = 0;
         AddNode(&Nodes[i], GRAPHICSLIST_FREE);
         i++;
     } while (i < 64);
@@ -913,10 +913,10 @@ void cPS2GraphicsMan::DeleteQueuedObjects(int force)
     do {
         tGraphicsNode* node = iter;
         iter = iter->Next;
-        if (force || node->Unknown10 + 2 <= static_cast<unsigned int>(Unknown6C4)) {
+        if (force || node->LastFrame + 2 <= static_cast<unsigned int>(FrameCount)) {
             delete node->Object;
             node->Object = 0;
-            node->Unknown10 = 0;
+            node->LastFrame = 0;
             AddNode(node, GRAPHICSLIST_FREE);
         }
     } while (iter != 0);
@@ -941,15 +941,15 @@ cGridMesh* cPS2GraphicsMan::CreateGridMesh(int width, int height, int flags)
     }
     tGraphicsNode* node = ListHeads[0];
     node->Object = mesh;
-    mesh->Unknown54 = node;
-    node->Unknown10 = 0;
+    mesh->Node = node;
+    node->LastFrame = 0;
     AddNode(node, GRAPHICSLIST_USED);
     return mesh;
 }
 
 int cPS2GraphicsMan::DeleteGridMesh(cGridMesh* mesh)
 {
-    AddNode(static_cast<cPS2GridMesh*>(mesh)->Unknown54, GRAPHICSLIST_DELETED);
+    AddNode(static_cast<cPS2GridMesh*>(mesh)->Node, GRAPHICSLIST_DELETED);
     return 1;
 }
 
@@ -1062,26 +1062,26 @@ void cPS2GraphicsMan::DrawCharModel(const tCharModel* model, const t4Matrix* mat
             if (!mShinyBoarder) {
                 unsigned char envMap = material->EnvMap < 0 ? -material->EnvMap : material->EnvMap;
                 tDrawState* state = mCurrentDrawState;
-                if (state->Unknown0D != envMap) {
-                    state->Unknown0D = envMap;
+                if (state->FixAlpha1 != envMap) {
+                    state->FixAlpha1 = envMap;
                     mDrawStateDirty = true;
                 }
                 if (material->EnvMap >= 0) {
-                    texture = Unknown644;
-                    func_001E91E8(5, 1);
+                    texture = EnvMapTexture;
+                    SetSecondTextureMode(5, 1);
                     SetTextureClamp(1, 1);
                 } else {
-                    texture = Unknown648;
-                    func_001E91E8(5, 1);
+                    texture = EnvMapTexture2;
+                    SetSecondTextureMode(5, 1);
                     SetTextureClamp(1, 1);
                 }
             } else {
                 texture = cAppMan::TheAppMan->EffectsLoader->Textures[36];
                 SetTextureClamp(0, 1);
-                func_001E91E8(4, 1);
+                SetSecondTextureMode(4, 1);
                 tDrawState* state = mCurrentDrawState;
-                if (state->Unknown0D != 0x21) {
-                    state->Unknown0D = 0x21;
+                if (state->FixAlpha1 != 0x21) {
+                    state->FixAlpha1 = 0x21;
                     mDrawStateDirty = true;
                 }
             }
@@ -1098,7 +1098,7 @@ void cPS2GraphicsMan::DrawCharModel(const tCharModel* model, const t4Matrix* mat
             if (material->Flags & 0x101) {
                 const port::gfx::CharView view = {&CurrentNetMatrix, &ScreenScale, &ScreenOffset, (int)FrameWidth,
                                                   (int)FrameHeight, &LightMatrix0, &LightMatrix1};
-                port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
+                port::gfx::set_view(mDrawStateMan->CurrentViewState);
                 for (int j = 0; j < material->NumTracks; j++) {
                     block = part->MatrixBlocks[firstBlock + j];
                     const t4Matrix* bones[28];
@@ -1110,7 +1110,7 @@ void cPS2GraphicsMan::DrawCharModel(const tCharModel* model, const t4Matrix* mat
                     for (int k = 0; k < keys; k++) {
                         port::gfx::draw_char_chain(
                             ps2_ptr_cast<const unsigned char*>(material->Tracks[j].Keys[k].Packet), bones, count, view,
-                            *mCurrentDrawState, mCurrentDrawState->Unknown08 >= 0);
+                            *mCurrentDrawState, mCurrentDrawState->Texture0 >= 0);
                     }
                 }
             }
@@ -1157,7 +1157,7 @@ void cPS2GraphicsMan::DrawCharShadowModel(int flag, int unknown, const cBoarderM
         const cBoarderModelPart* part = &charModel->Parts[i];
         partOffsets[part->Header->mPartId] = numBones;
         for (int j = 0; j < part->Header->mNumBones; j++) {
-            gBoneMatrices[numBones + j] = part->Unknown08[j] * bones[numBones + j];
+            gBoneMatrices[numBones + j] = part->InverseStartMatrices[j] * bones[numBones + j];
         }
         numBones += part->Header->mNumBones;
     }
@@ -1299,7 +1299,7 @@ bool cPS2GraphicsMan::ApplyDisplayMode(unsigned int frameWidth, unsigned int fra
     }
     mFramePSM = frameFormat;
     mZPSM = zFormat;
-    Unknown6C4 = 0;
+    FrameCount = 0;
     FrameWidth = frameWidth;
     FrameHeight = frameHeight;
     gFrameWidth = frameWidth;
@@ -1357,19 +1357,19 @@ bool cPS2GraphicsMan::ApplyDisplayMode(unsigned int frameWidth, unsigned int fra
     DisplayBufferBase = FrameBufferPages;
     ZBufferPage = FrameBufferPages * 2;
     // What is left of the GS memory goes to the textures
-    Unknown1714 = (FrameBufferPages * 2 + ZBufferPages) << 5;
+    TextureMemory = (FrameBufferPages * 2 + ZBufferPages) << 5;
     // PORT: 64 MB of texture memory instead of what is left of the GS's 4 MB (0x4000 blocks of 256 bytes), as SSX 3's
     // port gives its texture manager: everything a screen uses stays resident instead of streaming through the slots.
-    Unknown1718 = 0x40000 - Unknown1714;
-    Unknown171C = 0;
+    TextureMemorySize = 0x40000 - TextureMemory;
+    High8Memory = 0;
     if (mFramePSM == 1) {
         if (mZPSM == 0x31) {
-            Unknown1720 = FrameBufferPages * 0x60;
+            High8MemorySize = FrameBufferPages * 0x60;
         } else {
-            Unknown1720 = FrameBufferPages * 0x40;
+            High8MemorySize = FrameBufferPages * 0x40;
         }
     } else {
-        Unknown1720 = 0;
+        High8MemorySize = 0;
     }
     mDrawStateMan->SetZBuffer(mZPSM, ZBufferPage);
     return true;
@@ -1428,7 +1428,7 @@ tRGB cPS2GraphicsMan::GetRGBScale()
     return tRGB(colour[0], colour[1], colour[2]);
 }
 
-void cPS2GraphicsMan::SetScreenBrightness(float brightness)
+void cPS2GraphicsMan::SetLastPictureWeight(float brightness)
 {
     float low = 0.0f;
     float high = 1.0f;
@@ -1443,7 +1443,7 @@ void cPS2GraphicsMan::SetScreenBrightness(float brightness)
     ScreenFade = static_cast<unsigned int>((1.0f - level) * 128.0f);
 }
 
-float cPS2GraphicsMan::GetScreenBrightness()
+float cPS2GraphicsMan::GetLastPictureWeight()
 {
     return 1.0f - static_cast<float>(ScreenFade) * (1.0f / 128.0f);
 }
@@ -1455,7 +1455,7 @@ void cPS2GraphicsMan::InitTextures(int value)
 
 void cPS2GraphicsMan::UploadTextures()
 {
-    mTexMan->layOutMemory(Unknown1714, Unknown1718, Unknown171C, Unknown1720);
+    mTexMan->layOutMemory(TextureMemory, TextureMemorySize, High8Memory, High8MemorySize);
 }
 
 void cPS2GraphicsMan::PurgeTextures()
@@ -1675,7 +1675,7 @@ static inline int clipBox(const t4Vector& min, const t4Vector& max, const t4Matr
 {
     int vi1;
     int vi2;
-    vu0Micro320(min, max, matrix, vi1, vi2);
+    vu0ClipBox(min, max, matrix, vi1, vi2);
     int result = 1;
     if (vi2 == 0) {
         result = vi1 != 0 ? 2 : 0;
@@ -1720,68 +1720,68 @@ void cPS2GraphicsMan::RenderModel(const tModelRecord* model, const tMaterialBloc
     t4Vector scale;
     ComputeNetMatrix();
     tDrawState* state = mCurrentDrawState;
-    if (state->Unknown10 != 5 || state->Unknown00 != 0) {
-        state->Unknown10 = 5;
-        state->Unknown00 = 0;
+    if (state->Shader != 5 || state->ShaderPacket != 0) {
+        state->Shader = 5;
+        state->ShaderPacket = 0;
         mDrawStateDirty = true;
     }
     const tMaterialID* materialList = materials->Materials;
     const t4Matrix* meshMats = animMats;
     SetBlendMode(3);
-    scale = t4Vector(model->Unknown18.Vector.X, model->Unknown18.Vector.Y, model->Unknown18.Vector.Z, 1.0f);
+    scale = t4Vector(model->Scale.Vector.X, model->Scale.Vector.Y, model->Scale.Vector.Z, 1.0f);
     t4Matrix bones[24];
     if (!animMats) {
         const tModelMesh* mesh = model->m_Meshes;
         matrix = transform.scale(scale);
-        if (model->m_iNumMeshes >= 2 || mesh->Unknown14 != &t4Matrix::Identity) {
+        if (model->m_iNumMeshes >= 2 || mesh->Matrix != &t4Matrix::Identity) {
             meshMats = bones;
             for (i = 0; i < model->m_iNumMeshes; i++, mesh++) {
-                if (mesh->Unknown00 != -1) {
-                    bones[i] = *mesh->Unknown14 * meshMats[mesh->Unknown00];
+                if (mesh->Parent != -1) {
+                    bones[i] = *mesh->Matrix * meshMats[mesh->Parent];
                 } else {
-                    bones[i] = *mesh->Unknown14;
+                    bones[i] = *mesh->Matrix;
                 }
             }
         }
     }
     const tModelMesh* mesh = model->m_Meshes;
     for (i = 0; i < model->m_iNumMeshes; i++, mesh++) {
-        const tMeshQuadRecord* data = mesh->Data;
-        if (!data || !data->Unknown20) {
+        const tPS2Mesh* data = mesh->MeshLodHi;
+        if (!data || !data->NumContexts) {
             continue;
         }
         if (meshMats) {
             matrix = meshMats[i].scale(scale) * transform;
         }
-        for (int j = 0; j < data->Unknown20; j++) {
-            const tMeshQuadContext* context = data->Contexts[j];
-            const tMaterialRecord* material = materialList[context->Material].m_pMaterial;
+        for (int j = 0; j < data->NumContexts; j++) {
+            const tPS2MeshContext* context = data->Contexts[j];
+            const tMaterialRecord* material = materialList[context->MaterialIndex].m_pMaterial;
             SetTexture(material->Textures[0], 0);
-            if (material->Unknown40 & 0x40000) {
-                if (Unknown640) {
+            if (material->Flags & MATERIAL_SORTED) {
+                if (ModelSort) {
                     SetAlphaSort(2, CalcSortZ(transform.getOffset()));
                 } else {
                     SetAlphaSort(2, 1);
                 }
-            } else if (material->Unknown40 & 0x20000) {
+            } else if (material->Flags & MATERIAL_BLENDED) {
                 SetAlphaSort(1, 0);
             } else {
                 SetAlphaSort(0, 0);
             }
             // PORT: VU1 program 5 drew the context's vertices through the mesh matrix and the view; that is done here
             // (graphics_model.cpp), into the host's frame, lit from the normals.
-            port::gfx::set_view(mDrawStateMan->CurrentUnknown1C);
+            port::gfx::set_view(mDrawStateMan->CurrentViewState);
             // texMats is the light rig (tLightMats: every caller passes one), which retail sent with the mesh's
             // matrix for the program's lighting.
             port::gfx::draw_model_context(context->Data, matrix * CurrentNetMatrix, ScreenScale, ScreenOffset,
-                                          *mCurrentDrawState, mCurrentDrawState->Unknown08 >= 0, uvOffset, matrix,
+                                          *mCurrentDrawState, mCurrentDrawState->Texture0 >= 0, uvOffset, matrix,
                                           texMats);
         }
     }
 }
 
 // Unpacks the four corners of a mesh's first context: vertices, normals and UVs (4.12 fixed point).
-void cPS2GraphicsMan::GetMeshQuad(const tMeshQuadRecord* mesh, t3Vector* verts, t3Vector* normals, t2Vector* uvs)
+void cPS2GraphicsMan::GetMeshQuad(const tPS2Mesh* mesh, t3Vector* verts, t3Vector* normals, t2Vector* uvs)
 {
     const char* data = mesh->Contexts[0]->Data;
     const short* packedUvs = ps2_ptr_cast<const short*>(data + 0x90);
@@ -1809,9 +1809,9 @@ void cPS2GraphicsMan::GetMeshQuad(const tMeshQuadRecord* mesh, t3Vector* verts, 
 void cPS2GraphicsMan::RenderParticleEmitter(const tParticleEmitter& emitter)
 {
     tDrawState* state = mCurrentDrawState;
-    if (state->Unknown10 != 6 || state->Unknown00 != 0) {
-        state->Unknown10 = 6;
-        state->Unknown00 = 0;
+    if (state->Shader != 6 || state->ShaderPacket != 0) {
+        state->Shader = 6;
+        state->ShaderPacket = 0;
         mDrawStateDirty = true;
     }
     SetAlphaSort(2, 0);
@@ -1838,9 +1838,9 @@ void cPS2GraphicsMan::RenderParticleEmitter(const tParticleEmitter& emitter)
 void cPS2GraphicsMan::RenderSnowBoxFlakes(const tSnowBoxData& data)
 {
     tDrawState* state = mCurrentDrawState;
-    if (state->Unknown10 != 7 || state->Unknown00 != 0) {
-        state->Unknown10 = 7;
-        state->Unknown00 = 0;
+    if (state->Shader != 7 || state->ShaderPacket != 0) {
+        state->Shader = 7;
+        state->ShaderPacket = 0;
         mDrawStateDirty = true;
     }
     SetAlphaSort(2, 0);
@@ -2111,7 +2111,7 @@ bool cPS2GraphicsMan::IsFrameReady()
     return true;
 }
 
-bool cPS2GraphicsMan::func_001E40F0()
+bool cPS2GraphicsMan::isRenderThreadIdle()
 {
     DeleteQueuedObjects(1);
     return true;
@@ -2138,7 +2138,7 @@ int cPS2GraphicsMan::RunDmaKickThread()
 // are cleared to black.
 void cPS2GraphicsMan::FlipDisplayBuffers(bool enable1, bool waitVsync)
 {
-    Unknown6C4++;
+    FrameCount++;
 }
 
 bool cPS2GraphicsMan::UploadImage(int unknown1, int unknown2, int unknown3, int unknown4, int unknown5)
@@ -2502,16 +2502,16 @@ void cPS2GridMesh::Render(const t4Matrix* instanceMatrix, const tMaterialBlockRe
 void cPS2GridMesh::Render(const t4Matrix* instanceMatrix, int texture, t4Matrix* textureMatrix)
 {
     int update = m_bUpdate;
-    Unknown54->Unknown10 = m_pGfxMan->Unknown6C4;
+    Node->LastFrame = m_pGfxMan->FrameCount;
     if (update) {
         m_bUpdate = 0;
         m_ActiveHandle = (m_ActiveHandle + 1) & 1;
     }
     m_pGfxMan->ComputeNetMatrix();
     tDrawState* state = m_pGfxMan->mCurrentDrawState;
-    if (state->Unknown10 != 5 || state->Unknown00 != 0) {
-        state->Unknown10 = 5;
-        state->Unknown00 = 0;
+    if (state->Shader != 5 || state->ShaderPacket != 0) {
+        state->Shader = 5;
+        state->ShaderPacket = 0;
         m_pGfxMan->mDrawStateDirty = true;
     }
     m_pGfxMan->SetBlendMode(3);
@@ -2786,7 +2786,7 @@ void cPS2GraphicsMan::ApplyDrawState()
         mDrawStateDirty = false;
     }
     if (mDrawStateDirty2 != 0) {
-        mDrawStateMan->SetTextures(mCurrentDrawState->Unknown08, mCurrentDrawState->Unknown0A);
+        mDrawStateMan->SetTextures(mCurrentDrawState->Texture0, mCurrentDrawState->Texture1);
         mDrawStateDirty2 = 0;
     }
 }
@@ -2944,7 +2944,7 @@ void cPS2GraphicsMan::SetLightMats(const tLightMats& mats)
 
 bool cPS2GraphicsMan::IsRenderIdle()
 {
-    return func_001E40F0();
+    return isRenderThreadIdle();
 }
 
 bool cPS2GraphicsMan::IsRenderReady()
@@ -2956,68 +2956,68 @@ bool cPS2GraphicsMan::IsRenderReady()
 void cPS2GraphicsMan::SetFixAlpha(unsigned char value, int selector)
 {
     if (selector == 0) {
-        if (mCurrentDrawState->Unknown0C != value) {
-            mCurrentDrawState->Unknown0C = value;
+        if (mCurrentDrawState->FixAlpha0 != value) {
+            mCurrentDrawState->FixAlpha0 = value;
             mDrawStateDirty = true;
         }
     } else {
-        if (mCurrentDrawState->Unknown0D != value) {
-            mCurrentDrawState->Unknown0D = value;
+        if (mCurrentDrawState->FixAlpha1 != value) {
+            mCurrentDrawState->FixAlpha1 = value;
             mDrawStateDirty = true;
         }
     }
 }
 
-void cPS2GraphicsMan::func_001E91E8(int mode, int context)
+void cPS2GraphicsMan::SetSecondTextureMode(int mode, int context)
 {
     tDrawState* state;
     switch (mode) {
     case 1:
         state = mCurrentDrawState;
-        if (state->Unknown17 != 6 || state->Unknown15 != 3) {
-            state->Unknown15 = 3;
-            state->Unknown17 = 6;
+        if (state->BlendMode1 != 6 || state->BlendMode0 != 3) {
+            state->BlendMode0 = 3;
+            state->BlendMode1 = 6;
             mDrawStateDirty = true;
         }
         break;
     case 2:
         state = mCurrentDrawState;
-        if (state->Unknown17 != 7 || state->Unknown15 != 3) {
-            state->Unknown15 = 3;
-            state->Unknown17 = 7;
+        if (state->BlendMode1 != 7 || state->BlendMode0 != 3) {
+            state->BlendMode0 = 3;
+            state->BlendMode1 = 7;
             mDrawStateDirty = true;
         }
         break;
     case 0:
         state = mCurrentDrawState;
-        if (state->Unknown17 != 3 || state->Unknown15 != 0) {
-            state->Unknown15 = 0;
-            state->Unknown17 = 3;
+        if (state->BlendMode1 != 3 || state->BlendMode0 != 0) {
+            state->BlendMode0 = 0;
+            state->BlendMode1 = 3;
             mDrawStateDirty = true;
         }
         break;
     case 4:
         state = mCurrentDrawState;
-        if (state->Unknown17 != 9 || state->Unknown15 != 3) {
-            state->Unknown15 = 3;
-            state->Unknown17 = 9;
+        if (state->BlendMode1 != 9 || state->BlendMode0 != 3) {
+            state->BlendMode0 = 3;
+            state->BlendMode1 = 9;
             mDrawStateDirty = true;
         }
         break;
     case 5:
         state = mCurrentDrawState;
-        if (state->Unknown17 != 0xA || state->Unknown15 != 3) {
-            state->Unknown15 = 3;
-            state->Unknown17 = 0xA;
+        if (state->BlendMode1 != 0xA || state->BlendMode0 != 3) {
+            state->BlendMode0 = 3;
+            state->BlendMode1 = 0xA;
             mDrawStateDirty = true;
         }
         break;
     case -1:
     case 3:
         state = mCurrentDrawState;
-        if (state->Unknown17 != 1 || state->Unknown15 != 3) {
-            state->Unknown15 = 3;
-            state->Unknown17 = 1;
+        if (state->BlendMode1 != 1 || state->BlendMode0 != 3) {
+            state->BlendMode0 = 3;
+            state->BlendMode1 = 1;
             mDrawStateDirty = true;
         }
         break;
@@ -3028,15 +3028,15 @@ void cPS2GraphicsMan::SetTextureClamp(int value, int selector)
 {
     tDrawState* state = mCurrentDrawState;
     if (selector == 0) {
-        if (state->Unknown14 == value) {
+        if (state->TextureClamp0 == value) {
             return;
         }
-        state->Unknown14 = value;
+        state->TextureClamp0 = value;
         mDrawStateDirty = true;
         return;
     }
-    if (state->Unknown16 != value) {
-        state->Unknown16 = value;
+    if (state->TextureClamp1 != value) {
+        state->TextureClamp1 = value;
         mDrawStateDirty = true;
     }
 }
@@ -3045,14 +3045,14 @@ void cPS2GraphicsMan::SetTexture(int textureId, unsigned int context)
 {
     tDrawState* state = mCurrentDrawState;
     if (context == 0) {
-        if (state->Unknown08 != textureId) {
-            state->Unknown08 = textureId;
+        if (state->Texture0 != textureId) {
+            state->Texture0 = textureId;
             mDrawStateDirty2 = 1;
         }
         return;
     }
-    if (state->Unknown0A != textureId) {
-        state->Unknown0A = textureId;
+    if (state->Texture1 != textureId) {
+        state->Texture1 = textureId;
         mDrawStateDirty2 = 1;
     }
 }
@@ -3061,19 +3061,19 @@ void cPS2GraphicsMan::SetVu1Program(int value, int value2)
 {
     tDrawState* state = mCurrentDrawState;
     unsigned long long* packet = ps2_ptr_cast<unsigned long long*>(value2);
-    if (state->Unknown10 != value || state->Unknown00 != packet) {
+    if (state->Shader != value || state->ShaderPacket != packet) {
         mDrawStateDirty = true;
-        state->Unknown10 = value;
-        state->Unknown00 = packet;
+        state->Shader = value;
+        state->ShaderPacket = packet;
     }
 }
 
 void cPS2GraphicsMan::SetAlphaSort(int value, int value2)
 {
     tDrawState* state = mCurrentDrawState;
-    if (state->Unknown0E != value || state->Unknown04 != value2) {
-        state->Unknown0E = value;
-        state->Unknown04 = value2;
+    if (state->AlphaSort != value || state->AlphaSortKey != value2) {
+        state->AlphaSort = value;
+        state->AlphaSortKey = value2;
         mDrawStateDirty = true;
     }
 }
@@ -3081,23 +3081,23 @@ void cPS2GraphicsMan::SetAlphaSort(int value, int value2)
 void cPS2GraphicsMan::SetBlendMode(int value)
 {
     tDrawState* state = mCurrentDrawState;
-    if (state->Unknown15 != value || state->Unknown17 != value) {
-        state->Unknown15 = value;
-        state->Unknown17 = value;
+    if (state->BlendMode0 != value || state->BlendMode1 != value) {
+        state->BlendMode0 = value;
+        state->BlendMode1 = value;
         mDrawStateDirty = true;
     }
 }
 
 int cPS2GraphicsMan::GetDrawLayer()
 {
-    return mCurrentDrawState->Unknown0F;
+    return mCurrentDrawState->DrawLayer;
 }
 
 void cPS2GraphicsMan::SetDrawLayer(int value)
 {
     tDrawState* state = mCurrentDrawState;
-    if (state->Unknown0F != value) {
-        state->Unknown0F = value;
+    if (state->DrawLayer != value) {
+        state->DrawLayer = value;
         mDrawStateDirty = true;
     }
 }
@@ -3105,34 +3105,34 @@ void cPS2GraphicsMan::SetDrawLayer(int value)
 void cPS2GraphicsMan::SetPixelTest(int value, int value2, float f)
 {
     tDrawState* state = mCurrentDrawState;
-    if (state->Unknown12 != value || state->Unknown13 != value2 || static_cast<float>(state->Unknown06) != f) {
+    if (state->DepthTest != value || state->AlphaTest != value2 || static_cast<float>(state->AlphaReference) != f) {
         mDrawStateDirty = true;
-        state->Unknown12 = value;
-        state->Unknown13 = value2;
-        state->Unknown06 = static_cast<short>(f * 128.0f);
+        state->DepthTest = value;
+        state->AlphaTest = value2;
+        state->AlphaReference = static_cast<short>(f * 128.0f);
     }
 }
 
 void cPS2GraphicsMan::SetDepthMask(int value)
 {
     tDrawState* state = mCurrentDrawState;
-    if (state->Unknown11 != value) {
-        state->Unknown11 = value;
+    if (state->DepthMask != value) {
+        state->DepthMask = value;
         mDrawStateDirty = true;
     }
 }
 
 void cPS2GraphicsMan::SetDrawState(const tDrawStateSettings& settings)
 {
-    SetDepthMask(settings.Unknown00);
-    SetPixelTest(settings.Unknown04, settings.Unknown08, settings.Unknown0C);
-    SetDrawLayer(settings.Unknown10);
-    SetBlendMode(settings.Unknown14);
-    SetAlphaSort(settings.Unknown18, settings.Unknown1C);
-    SetTexture(settings.Unknown20, 0);
-    SetTexture(settings.Unknown24, 1);
-    SetTextureClamp(settings.Unknown28, 0);
-    SetTextureClamp(settings.Unknown2C, 1);
+    SetDepthMask(settings.DepthMask);
+    SetPixelTest(settings.DepthTest, settings.AlphaTest, settings.AlphaReference);
+    SetDrawLayer(settings.DrawLayer);
+    SetBlendMode(settings.BlendMode);
+    SetAlphaSort(settings.AlphaSort, settings.AlphaSortKey);
+    SetTexture(settings.Texture0, 0);
+    SetTexture(settings.Texture1, 1);
+    SetTextureClamp(settings.TextureClamp0, 0);
+    SetTextureClamp(settings.TextureClamp1, 1);
 }
 
 void cPS2GraphicsMan::SetDefaultDrawState()
@@ -3240,19 +3240,19 @@ int cPS2GraphicsMan::GS_Revision()
     return 0;
 }
 
-void cPS2GraphicsMan::func_001E9F48(int value)
+void cPS2GraphicsMan::setModelSort(int value)
 {
-    Unknown640 = static_cast<tUnknown640>(value);
+    ModelSort = static_cast<eModelSort>(value);
 }
 
-void cPS2GraphicsMan::func_001E9F50(int value)
+void cPS2GraphicsMan::setEnvMapTexture(int value)
 {
-    Unknown644 = value;
+    EnvMapTexture = value;
 }
 
-void cPS2GraphicsMan::func_001E9F58(int value)
+void cPS2GraphicsMan::setEnvMapTexture2(int value)
 {
-    Unknown648 = value;
+    EnvMapTexture2 = value;
 }
 
 float cPS2GraphicsMan::GetFilterBrightness()
@@ -3285,9 +3285,9 @@ int cPS2GraphicsMan::GetFrameBufferWidth()
     return FrameBufferWidth;
 }
 
-int cPS2GraphicsMan::func_001E9FD0()
+int cPS2GraphicsMan::getDisplayBufferPage()
 {
-    return Unknown6D4;
+    return DisplayBufferPage;
 }
 
 void cPS2GraphicsMan::SetMinFlipWait(int wait)
@@ -3307,17 +3307,17 @@ cPS2TexMan* cPS2GraphicsMan::GetTextureMan()
 
 void* cPS2GraphicsMan::getCurrentFrameCount()
 {
-    return ps2_ptr_cast<void*>(Unknown6C4);
+    return ps2_ptr_cast<void*>(FrameCount);
 }
 
 unsigned char cPS2GraphicsMan::GetAlphaSort()
 {
-    return mCurrentDrawState->Unknown0E;
+    return mCurrentDrawState->AlphaSort;
 }
 
 unsigned char cPS2GraphicsMan::GetBlendMode()
 {
-    return mCurrentDrawState->Unknown15;
+    return mCurrentDrawState->BlendMode0;
 }
 
 const tTVDisplayFormat& cPS2GraphicsMan::GetTVDisplayFormat()

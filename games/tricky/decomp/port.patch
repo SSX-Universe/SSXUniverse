@@ -1,16 +1,16 @@
 diff --git a/include/cdvd_internal.h b/include/cdvd_internal.h
-index f900573..f86bfde 100644
+index dcd1b8a..dbe79bd 100644
 --- a/include/cdvd_internal.h
 +++ b/include/cdvd_internal.h
-@@ -121,7 +121,7 @@ int func_002E9B98(void);
- int func_002E8538(int priority, void* stack, int size);    // starts the callback thread
- void (*func_002E8380(void (*callback)(int reason)))(int);  // sets the callback; returns the old one
+@@ -127,7 +127,7 @@ int sceCdStop(void);
+ int sceCdInitEeCB(int priority, void* stack, int size);
+ void (*sceCdCallback(void (*callback)(int reason)))(int);
  
 -void* memcpy(void* dest, const void* src, unsigned int size);
 +void* memcpy(void* dest, const void* src, size_t size);
- void func_002FB5C8(void* base, unsigned int count, unsigned int size, tCdCompare compare); // qsort
- void* func_002FA258(const void* key, const void* base, unsigned int count, unsigned int size,
-                     tCdCompare compare); // bsearch
+ void libc__qsort(void* base, unsigned int count, unsigned int size, tCdCompare compare);
+ void* libc__bsearch(const void* key, const void* base, unsigned int count, unsigned int size,
+                     tCdCompare compare);
 diff --git a/include/eeasm.h b/include/eeasm.h
 index dab0062..5159dd0 100644
 --- a/include/eeasm.h
@@ -42,7 +42,7 @@ index dab0062..5159dd0 100644
 +
  #endif /* EEASM_H */
 diff --git a/include/gamedelete.h b/include/gamedelete.h
-index b1c4aa8..386cefd 100644
+index d6157cd..270172d 100644
 --- a/include/gamedelete.h
 +++ b/include/gamedelete.h
 @@ -8,6 +8,7 @@
@@ -61,7 +61,7 @@ index b1c4aa8..386cefd 100644
  
  #endif /* GAMEDELETE_H */
 diff --git a/include/gamesock_libc.h b/include/gamesock_libc.h
-index a4e862c..470db4a 100644
+index 232af74..fd30b1e 100644
 --- a/include/gamesock_libc.h
 +++ b/include/gamesock_libc.h
 @@ -5,9 +5,9 @@
@@ -75,10 +75,10 @@ index a4e862c..470db4a 100644
 +int memcmp(const void* a, const void* b, size_t size);
 +void* memmove(void* dest, const void* src, size_t size);
  int atoi(const char* text);
- double func_002FA210(const char* text); // atof
+ double libc__atof(const char* text);
  int vsprintf(char* dest, const char* format, char* args);
 diff --git a/include/gamevecdelete.h b/include/gamevecdelete.h
-index c7f6f0e..0fd0115 100644
+index d3b26fe..00745e7 100644
 --- a/include/gamevecdelete.h
 +++ b/include/gamevecdelete.h
 @@ -7,6 +7,7 @@
@@ -97,10 +97,10 @@ index c7f6f0e..0fd0115 100644
  
  #endif /* GAMEVECDELETE_H */
 diff --git a/include/realmem.h b/include/realmem.h
-index 6f096f6..6091839 100644
+index 5cc2572..675ef91 100644
 --- a/include/realmem.h
 +++ b/include/realmem.h
-@@ -37,7 +37,7 @@ static inline int isInPool(const tMemPool* pool, const void* block)
+@@ -44,7 +44,7 @@ static inline int isInPool(const tMemPool* pool, const void* block)
  // uninitialised reads show up. Inline, as in retail. Each has the code itself, as the two forms of delete have
  // (gamedelete.h). Through a shared helper cFE3DState::createButtons falls from a match to 94.0%, the only function that
  // tells the two apart, and only for new: nothing shows it for new[], which follows delete[] here.
@@ -108,8 +108,8 @@ index 6f096f6..6091839 100644
 +inline void* operator new(size_t size, const char* name, int flags)
  {
      void* block;
-     if (flags & 0x40000000) {
-@@ -55,7 +55,7 @@ inline void* operator new(unsigned int size, const char* name, int flags)
+     if (flags & MEMF_POOL) {
+@@ -62,7 +62,7 @@ inline void* operator new(unsigned int size, const char* name, int flags)
      return block;
  }
  
@@ -117,7 +117,7 @@ index 6f096f6..6091839 100644
 +inline void* operator new[](size_t size, const char* name, int flags)
  {
      void* block;
-     if (flags & 0x40000000) {
+     if (flags & MEMF_POOL) {
 diff --git a/include/spch.h b/include/spch.h
 index 81be1de..44c1b7b 100644
 --- a/include/spch.h
@@ -161,7 +161,7 @@ index d6c2966..e74e1cb 100644
  
  #endif /* STDARG_H */
 diff --git a/include/string.h b/include/string.h
-index 2a35d4c..aedfa5b 100644
+index 0bbd432..ef0373c 100644
 --- a/include/string.h
 +++ b/include/string.h
 @@ -2,6 +2,8 @@
@@ -173,7 +173,7 @@ index 2a35d4c..aedfa5b 100644
  #ifdef __cplusplus
  extern "C" {
  #endif
-@@ -14,9 +16,9 @@ int libc__strcmp(const char* a, const char* b);
+@@ -17,9 +19,9 @@ char* libc__strchr(const char* text, int ch);
  char* libc__strcat(char* dest, const char* src);
  char* libc__strcpy_newlib_(char* dest, const char* src);
  void MEM_copy(void* dest, const void* src, unsigned int size); // EA realcore (memcopy), used as memcpy
@@ -186,50 +186,30 @@ index 2a35d4c..aedfa5b 100644
  #ifdef __cplusplus
  }
 diff --git a/src/ai/airefman.h b/src/ai/airefman.h
-index d8a803c..0cf3031 100644
+index c64f1ee..d3ab7b4 100644
 --- a/src/ai/airefman.h
 +++ b/src/ai/airefman.h
-@@ -27,8 +27,8 @@ public:
-     /* 0x38 */ char Unknown38[0xC];
-     /* 0x44 */ int INodeWide; // this name and the next are the course resolver's debug strings
-     /* 0x48 */ int NumINodes;
--    /* 0x4C */ void** Objects;
--    /* 0x50 */ tAIUnknownRefEntry* Entries;
-+    /* 0x4C */ ps2::ptr32<ps2::ptr32<void>> Objects;
-+    /* 0x50 */ ps2::ptr32<tAIUnknownRefEntry> Entries;
+@@ -30,7 +30,7 @@ struct tPS2TGroupEntry {
+ struct tPS2TGroup;
+ union tPS2TGroupRef {
+     int Offset;
+-    tPS2TGroup* Group;
++    ps2::ptr32<tPS2TGroup> Group;
  };
- // An entry of the table the header at 0x4 points to: 0x100 bytes (unnamed).
- class cAIUnknownRefItem {
-@@ -36,23 +36,23 @@ public:
-     /* 0x00 */ char Unknown00[0xC0];
-     /* 0xC0 */ union {
-         int ModelIndex; // resolved to a pointer
--        void* Model;
-+        ps2::ptr32<void> Model;
-     };
-     /* 0xC4 */ union {
-         int UnknownC4; // the index of another item or -1, resolved to a pointer or 0
--        cAIUnknownRefItem* UnknownC4Item;
-+        ps2::ptr32<cAIUnknownRefItem> UnknownC4Item;
-     };
-     /* 0xC8 */ union {
-         int UnknownC8; // the same
--        cAIUnknownRefItem* UnknownC8Item;
-+        ps2::ptr32<cAIUnknownRefItem> UnknownC8Item;
-     };
-     /* 0xCC */ char UnknownCC[0x18];
--    /* 0xE4 */ cBxObjNode* UnknownE4;
-+    /* 0xE4 */ ps2::ptr32<cBxObjNode> UnknownE4;
-     /* 0xE8 */ int UnknownE8;
-     /* 0xEC */ char UnknownEC[4];
-     /* 0xF0 */ union {
-         int MaterialBlockIndex; // resolved to a pointer
--        void* MaterialBlock;
-+        ps2::ptr32<void> MaterialBlock;
-     };
-     /* 0xF4 */ int UnknownF4;
-     /* 0xF8 */ char UnknownF8[8];
-@@ -78,7 +78,7 @@ struct tAIUnknownRef70 { // SSX 3's tParticleInstanceRecord
+ 
+ // The head of the course's terrain: its bounds and the grid of groups it is divided into. Each group is divided into
+@@ -49,8 +49,8 @@ struct tPS2TGroupData {
+     /* 0x40 */ float INodeSize;
+     /* 0x44 */ int INodeWide;
+     /* 0x48 */ int NumINodes;
+-    /* 0x4C */ tPS2TGroupRef* TGroups; // an offset until resolved
+-    /* 0x50 */ tPS2TGroupEntry* TGroupEntries; // the resolver's debug strings have it as "TGroup Offset"
++    /* 0x4C */ ps2::ptr32<tPS2TGroupRef> TGroups; // an offset until resolved
++    /* 0x50 */ ps2::ptr32<tPS2TGroupEntry> TGroupEntries; // the resolver's debug strings have it as "TGroup Offset"
+ };
+ 
+ // A particle model placed in the course (SSX 3's name).
+@@ -58,7 +58,7 @@ struct tParticleInstanceRecord {
      /* 0x00 */ t4Matrix m_fmTransform;
      /* 0x40 */ union {
          int ParticleModelIndex; // resolved to a pointer
@@ -238,147 +218,161 @@ index d8a803c..0cf3031 100644
      };
      /* 0x44 */ t3Vector m_fvMin; // the bounds, in the world
      /* 0x50 */ t3Vector m_fvMax;
-@@ -104,7 +104,7 @@ struct tAIUnknownRef48 {
-     /* 0x08 */ char Unknown08[0x3C];
-     /* 0x44 */ union {
-         int Unknown44; // an offset, resolved to a pointer or 0
--        tTextureList* Unknown44Textures;
-+        ps2::ptr32<tTextureList> Unknown44Textures;
-     };
- };
- struct tAIUnknownRef80;
-@@ -116,7 +116,7 @@ struct tAIUnknownRef28 {
-     /* 0x1C */ int NumSegments;
+@@ -76,7 +76,7 @@ struct tSplineRecord {
+     /* 0x1C */ int mNumSegments;
      /* 0x20 */ union {
-         int SegmentIndex; // resolved to a pointer
--        tAIUnknownRef80* Segment;
-+        ps2::ptr32<tAIUnknownRef80> Segment;
+         int StartSegmentIndex; // resolved to a pointer
+-        cSplineSegment* mpStartSegment;
++        ps2::ptr32<cSplineSegment> mpStartSegment;
      };
-     /* 0x24 */ int Unknown24; // the surface type
+     /* 0x24 */ int m_eSurfaceType;
  
-@@ -131,15 +131,15 @@ struct tAIUnknownRef80 {
-     /* 0x40 */ t4vect Unknown40; // a cubic from the distance / 100 to the curve's parameter
+@@ -93,15 +93,15 @@ public:
+     /* 0x40 */ t4vect mInv;        // a cubic from the distance / 100 to the curve's parameter
      /* 0x50 */ union {
-         int Unknown50; // the index of another segment or -1, resolved to a pointer or 0
--        tAIUnknownRef80* Unknown50Segment;
-+        ps2::ptr32<tAIUnknownRef80> Unknown50Segment;
+         int PreviousIndex; // -1 for none; resolved to a pointer or 0
+-        cSplineSegment* mpPrevious;
++        ps2::ptr32<cSplineSegment> mpPrevious;
      };
      /* 0x54 */ union {
-         int Unknown54; // the same
--        tAIUnknownRef80* Unknown54Segment;
-+        ps2::ptr32<tAIUnknownRef80> Unknown54Segment;
+         int NextIndex; // the same
+-        cSplineSegment* mpNext;
++        ps2::ptr32<cSplineSegment> mpNext;
      };
      /* 0x58 */ union {
          int SplineIndex; // resolved to a pointer
--        tAIUnknownRef28* Spline;
-+        ps2::ptr32<tAIUnknownRef28> Spline;
+-        tSplineRecord* mpSpline;
++        ps2::ptr32<tSplineRecord> mpSpline;
      };
-     /* 0x5C */ t3Vector BoundMin; // descriptive names, from here on; the box around the segment
-     /* 0x68 */ t3Vector BoundMax;
-@@ -161,32 +161,32 @@ struct tAIUnknownRefHashBlock {
-     /* 0x04 */ int Count04;
+     /* 0x5C */ t3Vector mBoxMin; // the box around the segment
+     /* 0x68 */ t3Vector mBoxMax;
+@@ -123,32 +123,32 @@ struct tCourseHashTable {
+     /* 0x04 */ int NumPatches;
      /* 0x08 */ union {
-         int Offset08; // resolved to a pointer
--        tCourseHashEntry* Hashes08;
-+        ps2::ptr32<tCourseHashEntry> Hashes08;
+         int PatchOffset; // resolved to a pointer
+-        tCourseHashEntry* PatchHashes;
++        ps2::ptr32<tCourseHashEntry> PatchHashes;
      };
-     /* 0x0C */ int Count0C;
+     /* 0x0C */ int NumInstances;
      /* 0x10 */ union {
-         int Offset10; // resolved to a pointer
--        tCourseHashEntry* Hashes10;
-+        ps2::ptr32<tCourseHashEntry> Hashes10;
+         int InstanceOffset; // resolved to a pointer
+-        tCourseHashEntry* InstanceHashes;
++        ps2::ptr32<tCourseHashEntry> InstanceHashes;
      };
-     /* 0x14 */ int Count14;
+     /* 0x14 */ int NumModels;
      /* 0x18 */ union {
-         int Offset18; // resolved to a pointer
--        tCourseHashEntry* Hashes18;
-+        ps2::ptr32<tCourseHashEntry> Hashes18;
+         int ModelOffset; // resolved to a pointer
+-        tCourseHashEntry* ModelHashes;
++        ps2::ptr32<tCourseHashEntry> ModelHashes;
      };
-     /* 0x1C */ int Count1C;
+     /* 0x1C */ int NumLights;
      /* 0x20 */ union {
-         int Offset20; // resolved to a pointer
--        tCourseHashEntry* Hashes20;
-+        ps2::ptr32<tCourseHashEntry> Hashes20;
+         int LightOffset; // resolved to a pointer
+-        tCourseHashEntry* LightHashes;
++        ps2::ptr32<tCourseHashEntry> LightHashes;
      };
-     /* 0x24 */ int Count24;
+     /* 0x24 */ int NumSplines;
      /* 0x28 */ union {
-         int Offset28; // resolved to a pointer
--        tCourseHashEntry* Hashes28;
-+        ps2::ptr32<tCourseHashEntry> Hashes28;
+         int SplineOffset; // resolved to a pointer
+-        tCourseHashEntry* SplineHashes;
++        ps2::ptr32<tCourseHashEntry> SplineHashes;
      };
-     /* 0x2C */ int Count2C;
+     /* 0x2C */ int NumCameras;
      /* 0x30 */ union {
-         int Offset30; // resolved to a pointer
--        tCourseHashEntry* Hashes30;
-+        ps2::ptr32<tCourseHashEntry> Hashes30;
+         int CameraOffset; // resolved to a pointer
+-        tCourseHashEntry* CameraHashes;
++        ps2::ptr32<tCourseHashEntry> CameraHashes;
      };
  };
  
-@@ -208,23 +208,23 @@ public:
-     /* 0x34 */ char Unknown34[4];
-     /* 0x38 */ int Unknown38;
-     /* 0x3C */ char Unknown3C[4];
--    /* 0x40 */ tAIUnknownRef0C* Unknown40;
--    /* 0x44 */ tAIUnknownRef1C0* Unknown44;
--    /* 0x48 */ cAIUnknownRefItem* Items;
--    /* 0x4C */ tAIUnknownRef70* Unknown4C;
--    /* 0x50 */ tAIUnknownRef48* Unknown50;
--    /* 0x54 */ int* Unknown54;
--    /* 0x58 */ tAIUnknownRef5C* Unknown58;
--    /* 0x5C */ tAIUnknownRef28* Unknown5C;
--    /* 0x60 */ tAIUnknownRef80* Unknown60;
--    /* 0x64 */ int* Unknown64;
--    /* 0x68 */ void** Unknown68;
-+    /* 0x40 */ ps2::ptr32<tAIUnknownRef0C> Unknown40;
-+    /* 0x44 */ ps2::ptr32<tAIUnknownRef1C0> Unknown44;
-+    /* 0x48 */ ps2::ptr32<cAIUnknownRefItem> Items;
-+    /* 0x4C */ ps2::ptr32<tAIUnknownRef70> Unknown4C;
-+    /* 0x50 */ ps2::ptr32<tAIUnknownRef48> Unknown50;
-+    /* 0x54 */ ps2::ptr32<int> Unknown54;
-+    /* 0x58 */ ps2::ptr32<tAIUnknownRef5C> Unknown58;
-+    /* 0x5C */ ps2::ptr32<tAIUnknownRef28> Unknown5C;
-+    /* 0x60 */ ps2::ptr32<tAIUnknownRef80> Unknown60;
-+    /* 0x64 */ ps2::ptr32<int> Unknown64;
-+    /* 0x68 */ ps2::ptr32<ps2::ptr32<void>> Unknown68;
-     /* 0x6C */ int Unknown6C;
--    /* 0x70 */ void** Unknown70;
-+    /* 0x70 */ ps2::ptr32<ps2::ptr32<void>> Unknown70;
-     /* 0x74 */ int Unknown74;
--    /* 0x78 */ void** Unknown78;
-+    /* 0x78 */ ps2::ptr32<ps2::ptr32<void>> Unknown78;
-     /* 0x7C */ int Unknown7C;
--    /* 0x80 */ tAIUnknownRefHashBlock* HashBlock;
-+    /* 0x80 */ ps2::ptr32<tAIUnknownRefHashBlock> HashBlock;
+@@ -182,52 +182,52 @@ struct tResolveFile {
+     /* 0x34 */ int NumTextures;
+     /* 0x38 */ int NumCameras;
+     /* 0x3C */ int LightMapSize;
+-    /* 0x40 */ tPlayerStartRecord* PlayerStarts; // an offset until resolved
+-    /* 0x44 */ tPatchRecord* Patches; // the same
++    /* 0x40 */ ps2::ptr32<tPlayerStartRecord> PlayerStarts; // an offset until resolved
++    /* 0x44 */ ps2::ptr32<tPatchRecord> Patches; // the same
+     /* 0x48 */ union {
+         int InstanceOffset; // resolved to a pointer
+-        tInstanceRecord* Instances;
++        ps2::ptr32<tInstanceRecord> Instances;
+     };
+     /* 0x4C */ union {
+         int ParticleInstanceOffset; // resolved to a pointer
+-        tParticleInstanceRecord* ParticleInstances;
++        ps2::ptr32<tParticleInstanceRecord> ParticleInstances;
+     };
+     /* 0x50 */ union {
+         int MaterialOffset; // resolved to a pointer
+-        tMaterialRecord* Materials;
++        ps2::ptr32<tMaterialRecord> Materials;
+     };
+     /* 0x54 */ union {
+         int MaterialBlocksOffset; // resolved to a pointer
+-        int* MaterialBlocks;
++        ps2::ptr32<int> MaterialBlocks;
+     };
+-    /* 0x58 */ tLightRecord* Lights; // an offset until resolved
++    /* 0x58 */ ps2::ptr32<tLightRecord> Lights; // an offset until resolved
+     /* 0x5C */ union {
+         int SplineOffset; // resolved to a pointer
+-        tSplineRecord* Splines;
++        ps2::ptr32<tSplineRecord> Splines;
+     };
+     /* 0x60 */ union {
+         int SplineSegmentOffset; // resolved to a pointer
+-        cSplineSegment* SplineSegments;
++        ps2::ptr32<cSplineSegment> SplineSegments;
+     };
+-    /* 0x64 */ int* TextureFlips; // an offset until resolved
+-    /* 0x68 */ void** ModelPointers; // an offset until resolved, as the entries
++    /* 0x64 */ ps2::ptr32<int> TextureFlips; // an offset until resolved
++    /* 0x68 */ ps2::ptr32<ps2::ptr32<void>> ModelPointers; // an offset until resolved, as the entries
+     /* 0x6C */ union {
+         int ModelsOffset; // resolved to a pointer
+-        tModelRecord* Models;
++        ps2::ptr32<tModelRecord> Models;
+     };
+-    /* 0x70 */ void** ParticleModelPointers; // the same
++    /* 0x70 */ ps2::ptr32<ps2::ptr32<void>> ParticleModelPointers; // the same
+     /* 0x74 */ union {
+         int ParticleModelsOffset; // resolved to a pointer
+-        tPS2ParticleModel* ParticleModels;
++        ps2::ptr32<tPS2ParticleModel> ParticleModels;
+     };
+-    /* 0x78 */ void** CameraPointers; // the same
++    /* 0x78 */ ps2::ptr32<ps2::ptr32<void>> CameraPointers; // the same
+     /* 0x7C */ union {
+         int CamerasOffset; // resolved to a pointer
+-        tPS2Camera* Cameras;
++        ps2::ptr32<tPS2Camera> Cameras;
+     };
+     /* 0x80 */ union {
+         int HashOffset; // resolved to a pointer
+-        tCourseHashTable* Hash;
++        ps2::ptr32<tCourseHashTable> Hash;
+     };
+     /* 0x84 */ int VifData; // descriptive name: the packets of all meshes; an offset until resolved
  };
- 
- class cAIUnknownRefMan {
-@@ -232,7 +232,7 @@ public:
-     // Descriptive name: Returns an entry of the table, 0 past the end.
-     tAIUnknownRefEntry* getEntry(int index);
-     // Descriptive name: Returns the address of a patch group's pointer in the table, 0 past the end.
--    void** getGroupSlot(int index);
-+    ps2::ptr32<void>* getGroupSlot(int index);
-     // Descriptive name: Returns the player start with the index, 0 past the end.
-     tAIUnknownRef0C* getPlayerStart(int index);
-     // Descriptive name: Returns the patch with the index, 0 past the end.
 diff --git a/src/animation/boardermodel.cpp b/src/animation/boardermodel.cpp
-index 3d1a1b5..a63fb35 100644
+index 3516ff3..f594475 100644
 --- a/src/animation/boardermodel.cpp
 +++ b/src/animation/boardermodel.cpp
-@@ -618,7 +618,7 @@ void cBoarderModelPart::resolveTextures(cBoarderTextures* textures)
+@@ -625,7 +625,7 @@ void cBoarderModelPart::resolveTextures(cBoarderTextures* textures)
  
  
- int func_002FD398(const char* a, const char* b, int length); // like strncmp
+ 
 -inline void* operator new(unsigned int, void* where) { return where; }
 +inline void* operator new(size_t, void* where) { return where; }
- void fSinCos(float angle, float* sine, float* cosine); // the sine and cosine of an angle
  
- t4Vector operator*(float scale, const t4Vector& vector);
+ // The matrix of a position and three angles (radians).
+ static inline void setFrameMatrix(t4Matrix& matrix, const t3Vector& position, const t3Vector& angles)
 diff --git a/src/animation/boardermodel.h b/src/animation/boardermodel.h
-index f86609a..eb16a42 100644
+index 6da11ea..234a24a 100644
 --- a/src/animation/boardermodel.h
 +++ b/src/animation/boardermodel.h
-@@ -102,7 +102,7 @@ struct tMdfKey {
+@@ -95,7 +95,7 @@ struct tMdfKey {
  };
  
  struct tMdfTrack {
@@ -402,9 +396,9 @@ index f86609a..eb16a42 100644
 +    /* 0x4 */ ps2::ptr32<int> Ids;
  };
  
- // The texture names of a material.
+ enum { NUM_MATERIAL_TEXTURES = 5 };
 diff --git a/src/bx/blockman.cpp b/src/bx/blockman.cpp
-index 3ef3f30..fb91e94 100644
+index 5fab37b..c80bbd3 100644
 --- a/src/bx/blockman.cpp
 +++ b/src/bx/blockman.cpp
 @@ -3,6 +3,10 @@
@@ -442,7 +436,7 @@ index 3ef3f30..fb91e94 100644
          Groups[pool].FreeBlocks = ps2_ptr_cast<tMemBlock*>(memory);
          Groups[pool].MemBlock = memory;
          Groups[pool].Size = blockSize;
-@@ -69,7 +81,18 @@ void* MemPool_Alloc(tMemPool* pool, int size, int flags, const char* name, int a
+@@ -70,7 +82,18 @@ void* MemPool_Alloc(tMemPool* pool, int size, int flags, const char* name, int a
              return block + 1;
          }
      }
@@ -462,7 +456,7 @@ index 3ef3f30..fb91e94 100644
  
  // Puts a block back on the free list of its group.
 diff --git a/src/bx/blockman.h b/src/bx/blockman.h
-index 1074bee..0d2ce5c 100644
+index 679a5f5..55e6a46 100644
 --- a/src/bx/blockman.h
 +++ b/src/bx/blockman.h
 @@ -12,8 +12,8 @@ struct tMemPool {
@@ -474,10 +468,10 @@ index 1074bee..0d2ce5c 100644
 +        /* 0x4 */ ps2::ptr32<tMemBlock> Next; // PORT: 4 bytes, so the header stays 0x10 and the blocks 16-aligned
 +        /* 0x4 */ ps2::ptr32<const char> Name;
      };
-     /* 0x8 */ int Unknown08; // the allocation's last two arguments (SSX 3's PSP build has a file and a line)
-     /* 0xC */ int Unknown0C;
-@@ -39,6 +39,12 @@ public:
-     cBlockMan(); // 0x23D148
+     // MemPool_Alloc's last two arguments, always 0 (a file and a line in SSX 3's PSP version).
+     /* 0x8 */ int Unknown08;
+@@ -40,6 +40,12 @@ public:
+     cBlockMan();
      // Rounds a size up to a multiple of 16 (SSX 3's name and spelling; the alignment is a member there).
      static int allignSize(int size) { return (size + 15) / 16 * 16; }
 +#ifdef TRICKY_PORT
@@ -487,16 +481,16 @@ index 1074bee..0d2ce5c 100644
 +    static int nativeBlockSize(int size) { return allignSize(size * 2); }
 +#endif
      void init(int numPools, const tBlockPoolDesc* descs);
-     // Descriptive name: Frees every group of blocks.
-     void purge(); // frees the memory
+     // Descriptive name: frees the memory of all groups.
+     void purge();
 diff --git a/src/bx/math3d.cpp b/src/bx/math3d.cpp
-index d3e7c4f..5ace4db 100644
+index f607c26..c6dc749 100644
 --- a/src/bx/math3d.cpp
 +++ b/src/bx/math3d.cpp
-@@ -20,8 +20,14 @@ float kArcTanCoefficients[4] __attribute__((section(".sdata"))) =
- // The rotation as a matrix, moved to the position. It uses g++'s named return value (`return m` in the header): retail
- // fills the returned matrix in place. A local returned by value is copied, and the sixteen-element constructor orders
- // the code differently (33.7%).
+@@ -14,8 +14,14 @@ float kASinCoeff[4] __attribute__((section(".sdata"))) =
+     { 0.167702273f, 0.0676585063f, 0.0520050302f, 0.0549847297f };
+ 
+ // The rotation as a matrix, moved to the position. Doesn't match without the named return value.
 +#ifdef TRICKY_PORT // PORT: g++'s named return value is g++ only (games/tricky/port)
 +t4Matrix tPose::toMatrix() const
 +{
@@ -508,7 +502,7 @@ index d3e7c4f..5ace4db 100644
      float x2 = Q.X + Q.X;
      float y2 = Q.Y + Q.Y;
      float z2 = Q.Z + Q.Z;
-@@ -50,6 +56,9 @@ t4Matrix tPose::toMatrix() const return m
+@@ -44,6 +50,9 @@ t4Matrix tPose::toMatrix() const return m
      m.Rows[1].Vector.W = 0.0f;
      m.Rows[2].Vector.W = 0.0f;
      m.Rows[3].Vector.W = 1.0f;
@@ -517,8 +511,8 @@ index d3e7c4f..5ace4db 100644
 +#endif
  }
  
- // The rotation as a quaternion: from the trace when positive, otherwise from the largest diagonal term (SSX 3's
-@@ -183,10 +192,15 @@ void fSinCos(float angle, float* sine, float* cosine)
+ // The rotation as a quaternion: from the trace when positive, otherwise from the largest diagonal term.
+@@ -175,10 +184,15 @@ void fSinCos(float angle, float* sine, float* cosine)
          turns += 0.5f;
      }
      int quadrant;
@@ -534,9 +528,9 @@ index d3e7c4f..5ace4db 100644
      angle -= turns * (EA::Math::kPi / 2.0f);
      float x2 = angle * angle;
      float s = x2 * (1.0f / 362880.0f);
-@@ -228,10 +242,15 @@ float fSin(float x)
-     // Truncates in the FPU, keeping both the integer and its float (inline asm in SSX 3 too: the three instructions
-     // stand together and reuse the register).
+@@ -219,10 +233,15 @@ float fSin(float x)
+     }
+     // Truncates in the FPU, keeping both the integer and its float.
      int quadrant;
 +#ifdef TRICKY_PORT // PORT: the EE's truncation in C (games/tricky/port)
 +    quadrant = (int)turns;
@@ -550,7 +544,7 @@ index d3e7c4f..5ace4db 100644
      x -= turns * (EA::Math::kPi / 2.0f);
      float x2 = x * x;
      float result;
-@@ -264,10 +283,15 @@ float fCos(float x)
+@@ -255,10 +274,15 @@ float fCos(float x)
          turns += 0.5f;
      }
      int quadrant;
@@ -566,29 +560,11 @@ index d3e7c4f..5ace4db 100644
      x -= turns * (EA::Math::kPi / 2.0f);
      float x2 = x * x;
      float result;
-diff --git a/src/fe/fe3dstates_character.cpp b/src/fe/fe3dstates_character.cpp
-index 27fc731..6a67594 100644
---- a/src/fe/fe3dstates_character.cpp
-+++ b/src/fe/fe3dstates_character.cpp
-@@ -53,7 +53,13 @@ void cFE3DStateCharacterSelect::updateLocks()
- {
-     for (int i = 0; i < 12; i++) {
-         int character = cAppMan::TheAppMan->FE3D->getCharacterAt(i);
-+#ifdef TRICKY_PORT
-+        // PORT: retail read gGameData as a tRiderSetup, whose word at 0x0C is the options' OpenRiders there (0x08 +
-+        // 0x04); natively the layouts differ, so the same test is made on the field itself.
-+        CharacterItems[i]->setEnabled(gCheatUnlockAll || ((gGameData.Options.OpenRiders >> character) & 1));
-+#else
-         CharacterItems[i]->setEnabled(ps2_ptr_cast<tRiderSetup*>(&gGameData)->func_00163B10(character));
-+#endif
-     }
- }
- 
 diff --git a/src/intersect/intersect.cpp b/src/intersect/intersect.cpp
-index 1333a4d..f6ea705 100644
+index a87635a..a8d59cb 100644
 --- a/src/intersect/intersect.cpp
 +++ b/src/intersect/intersect.cpp
-@@ -546,7 +546,7 @@ float terrainIntersect(cCourseData* table, cWorldIntersectType* test, tIntersect
+@@ -548,7 +548,7 @@ float terrainIntersect(cCourseData* table, cWorldIntersectType* test, tIntersect
                                  }
                              }
                          }
@@ -596,9 +572,9 @@ index 1333a4d..f6ea705 100644
 +                        ps2::ptr32<tInstanceRecord>* models = node->Models;
                          for (int j = 0; j < numModels; j++) {
                              tInstanceRecord* inst = models[j];
-                             if (inst->UnknownEC->SurfaceType != eST_Undefined && (inst->m_iFlags & 0x20) &&
+                             if (inst->Scripts->SurfaceType != eST_Undefined && (inst->m_iFlags & INST_CAN_BE_HIT) &&
 diff --git a/src/intersect/tree.h b/src/intersect/tree.h
-index 1ebf5af..32f7d8e 100644
+index 6fd96af..7afab2a 100644
 --- a/src/intersect/tree.h
 +++ b/src/intersect/tree.h
 @@ -30,9 +30,9 @@ struct tSphTreeInfo {
@@ -615,13 +591,13 @@ index 1ebf5af..32f7d8e 100644
      /* 0x38 */ t3Matrix momentOfInertia;
      /* 0x5C */ t3Matrix invMomentOfInertia;
 diff --git a/src/intersect/worldinttypes.h b/src/intersect/worldinttypes.h
-index 3dda34a..e732bca 100644
+index 96d16d9..fc0b5f9 100644
 --- a/src/intersect/worldinttypes.h
 +++ b/src/intersect/worldinttypes.h
 @@ -16,9 +16,9 @@ struct tPatchRecord;
  struct tPolyModelMesh {
      /* 0x00 */ int NumFaces;
-     /* 0x04 */ int Unknown04;
+     /* 0x04 */ int NumVertices;
 -    /* 0x08 */ int (*Face)[3]; // three vertex indices per face
 -    /* 0x0C */ t4Vector* Vertex;
 -    /* 0x10 */ t4Vector* Normal;
@@ -630,12 +606,12 @@ index 3dda34a..e732bca 100644
 +    /* 0x10 */ ps2::ptr32<t4Vector> Normal;
  };
  
- // The base of a world object's intersection shape (names from the SSX 3 decomp's PSP build). Size 0x50: the vtable
+ // The base of a world object's intersection shape (SSX 3's names). Size 0x50: the vtable pointer sits at 0x40.
 diff --git a/src/lib/path/pathfinder.c b/src/lib/path/pathfinder.c
-index 5ef4ec4..ebbf122 100644
+index a55d49d..495f0a8 100644
 --- a/src/lib/path/pathfinder.c
 +++ b/src/lib/path/pathfinder.c
-@@ -1197,7 +1197,7 @@ int PATH_destroy(int trackhandle)
+@@ -1194,7 +1194,7 @@ int PATH_destroy(int trackhandle)
      }
      pfstate = 0;
      pflock = -1;
@@ -644,7 +620,7 @@ index 5ef4ec4..ebbf122 100644
  }
  
  // Pauses or resumes the tracks a mask selects; -1 also pauses the whole library.
-@@ -1316,7 +1316,12 @@ signed char pflock = -1;
+@@ -1313,7 +1313,12 @@ signed char pflock = -1;
  int D_003495D4 = 0;
  int D_003495D8[2] = { 0 };
  PATHPROJECT pfstates[4] = { { 0 } };
@@ -658,10 +634,10 @@ index 5ef4ec4..ebbf122 100644
  int D_00349D34 = 0;
  int D_00349D38[2] = { 0 };
 diff --git a/src/lib/spch/spchinit.cpp b/src/lib/spch/spchinit.cpp
-index 9cc451f..8f49c39 100644
+index 7f4d728..044e73c 100644
 --- a/src/lib/spch/spchinit.cpp
 +++ b/src/lib/spch/spchinit.cpp
-@@ -66,7 +66,11 @@ void SPCH_InitEventRuleCallback(int callback)
+@@ -67,7 +67,11 @@ void SPCH_InitEventRuleCallback(int callback)
      }
  }
  
@@ -671,106 +647,106 @@ index 9cc451f..8f49c39 100644
  int SPCH_Init(int (*sampleRequest)(int), int gameSeed, int sampleDataRate)
 +#endif
  {
-     func_002BAED0();
-     func_002BAEB8();
+     iSPCH_ClearCallbacks();
+     iSPCH_ClearExtVecs();
 diff --git a/src/main/courseresolve_common.cpp b/src/main/courseresolve_common.cpp
-index f857321..8fc442a 100644
+index 8e5e438..af1a50a 100644
 --- a/src/main/courseresolve_common.cpp
 +++ b/src/main/courseresolve_common.cpp
-@@ -589,8 +589,8 @@ int cCourseResolve_Common::ResolveMesh(tPS2Mesh* mesh)
-     ResolveDebugPrint("%-24s  %-6d", "Flags", mesh->Flags);
+@@ -595,7 +595,11 @@ int cCourseResolve_Common::ResolveMesh(tPS2Mesh* mesh)
      ResolveDebugPrint("%-24s  %-6d", "Num Contexts", mesh->NumContexts);
      ResolveDebugPrint("%-24s  %-6d", "Num Faces", mesh->NumFaces);
--    mesh->Contexts = ps2_ptr_cast<tPS2MeshContext**>(ps2_ptr_cast<int>(mesh->Contexts) + ps2_ptr_cast<int>(mesh));
--    tPS2MeshContext** context = mesh->Contexts;
-+    mesh->Contexts = ps2_ptr_cast<ps2::ptr32<tPS2MeshContext>*>(ps2_ptr_cast<int>(mesh->Contexts) + ps2_ptr_cast<int>(mesh));
+     mesh->Contexts = addOffset(mesh->Contexts, mesh);
++#ifdef TRICKY_PORT // PORT: the table holds 32-bit references (ps2/ptr32.h)
 +    ps2::ptr32<tPS2MeshContext>* context = mesh->Contexts;
++#else
+     tPS2MeshContext** context = mesh->Contexts;
++#endif
      for (int i = 0; i < mesh->NumContexts; i++) {
-         *context = ps2_ptr_cast<tPS2MeshContext*>(ps2_ptr_cast<int>(*context) + ps2_ptr_cast<int>(context));
+         *context = addOffset(*context, context);
          ResolveMeshContext(*context);
-@@ -855,7 +855,7 @@ tAIUnknownRefEntry* cAIUnknownRefMan::getEntry(int index)
-     return &Table->Entries[index];
- }
- 
--void** cAIUnknownRefMan::getGroupSlot(int index)
-+ps2::ptr32<void>* cAIUnknownRefMan::getGroupSlot(int index)
- {
-     if (index >= Table->Count) {
-         return 0;
-@@ -948,7 +948,7 @@ void* cAIUnknownRefMan::getCamera(int index)
+@@ -953,7 +957,7 @@ void* cCourseRefMan::getCamera(int index)
      if (!Header) {
          return 0;
      }
--    void** table = Header->Unknown78;
-+    ps2::ptr32<void>* table = Header->Unknown78;
+-    void** table = Header->CameraPointers;
++    ps2::ptr32<void>* table = Header->CameraPointers;
      if (!table) {
          return 0;
      }
 diff --git a/src/main/courseresolve_common.h b/src/main/courseresolve_common.h
-index c372a29..220a8de 100644
+index 1a2ec53..f9b10c3 100644
 --- a/src/main/courseresolve_common.h
 +++ b/src/main/courseresolve_common.h
-@@ -73,7 +73,7 @@ public:
-     // Descriptive name: Returns the table's entries.
-     tAIUnknownRefEntry* getEntries() { return RefMan.Table->Entries; }
-     // Descriptive name: Returns the table's patch groups.
--    void** getGroups() { return RefMan.Table->Objects; }
-+    ps2::ptr32<void>* getGroups() { return RefMan.Table->Objects; } // PORT: 32-bit references (ps2/ptr32.h)
-     // Descriptive name: Returns the header's player starts.
-     tAIUnknownRef0C* getPlayerStarts() { return RefMan.Header->Unknown40; }
-     // Descriptive name: Returns the header's number of player starts.
+@@ -30,6 +30,13 @@ inline T* addOffset(T* offset, const void* base)
+ {
+     return ps2_ptr_cast<T*>(ps2_ptr_cast<int>(offset) + ps2_ptr_cast<int>(base));
+ }
++#ifdef TRICKY_PORT // PORT: the same for a 32-bit reference (ps2/ptr32.h)
++template <class T>
++inline T* addOffset(ps2::ptr32<T> offset, const void* base)
++{
++    return ps2_ptr_cast<T*>(ps2_ptr_cast<int>(offset) + ps2_ptr_cast<int>(base));
++}
++#endif
+ 
+ class cCourseResolve_Common {
+ public:
 diff --git a/src/main/courseresolve_ps2.cpp b/src/main/courseresolve_ps2.cpp
-index 6f90afa..6909dba 100644
+index 5f8b93a..df1062a 100644
 --- a/src/main/courseresolve_ps2.cpp
 +++ b/src/main/courseresolve_ps2.cpp
-@@ -258,7 +258,7 @@ int ResolveModelDMAHierarchies(cCourseResolve_PS2* resolve, int count, tPS2Hiera
- int ResolveMeshDMA(cCourseResolve_PS2* resolve, tPS2MeshListDMA* list, int flags)
+@@ -249,7 +249,11 @@ int ResolveModelDMAHierarchies(cCourseResolve_PS2* resolve, int count, tModelMes
+ int ResolveMeshDMA(cCourseResolve_PS2* resolve, tPS2Mesh* mesh, int flags)
  {
      ResolveDebugPrint("### RESOLVING MESH DMA ");
--    tPS2MeshDMA** mesh = list->Meshes;
-+    ps2::ptr32<tPS2MeshDMA>* mesh = list->Meshes;
-     for (int i = 0; i < list->NumMeshes; i++) {
-         ResolveMeshContextDMA(resolve, *mesh, flags);
-         mesh++;
++#ifdef TRICKY_PORT // PORT: the table holds 32-bit references (ps2/ptr32.h)
++    ps2::ptr32<tPS2MeshContext>* context = mesh->Contexts;
++#else
+     tPS2MeshContext** context = mesh->Contexts;
++#endif
+     for (int i = 0; i < mesh->NumContexts; i++) {
+         ResolveMeshContextDMA(resolve, *context, flags);
+         context++;
 diff --git a/src/main/courseresolve_ps2.h b/src/main/courseresolve_ps2.h
-index f952199..a869b1f 100644
+index d9ee3cc..630a036 100644
 --- a/src/main/courseresolve_ps2.h
 +++ b/src/main/courseresolve_ps2.h
 @@ -15,27 +15,27 @@ struct tInstanceRecord;
  // The entries of a texture group's lists: an index, resolved to a pointer.
  union tPatchRef {
      int Index;
--    tAIUnknownRef1C0* Pointer;
-+    ps2::ptr32<tAIUnknownRef1C0> Pointer;
+-    tPatchRecord* Pointer;
++    ps2::ptr32<tPatchRecord> Pointer;
  };
  union tInstanceRef {
      int Index;
--    cAIUnknownRefItem* Pointer;
-+    ps2::ptr32<cAIUnknownRefItem> Pointer;
+-    tInstanceRecord* Pointer;
++    ps2::ptr32<tInstanceRecord> Pointer;
  };
  union tParticleInstanceRef {
      int Index;
--    tAIUnknownRef70* Pointer;
-+    ps2::ptr32<tAIUnknownRef70> Pointer;
+-    tParticleInstanceRecord* Pointer;
++    ps2::ptr32<tParticleInstanceRecord> Pointer;
  };
  union tSplineSegmentRef {
      int Index;
--    tAIUnknownRef80* Pointer;
-+    ps2::ptr32<tAIUnknownRef80> Pointer;
+-    cSplineSegment* Pointer;
++    ps2::ptr32<cSplineSegment> Pointer;
  };
  union tLightRef {
      int Index;
--    tAIUnknownRef5C* Pointer;
-+    ps2::ptr32<tAIUnknownRef5C> Pointer;
+-    tLightRecord* Pointer;
++    ps2::ptr32<tLightRecord> Pointer;
  };
  union tMaterialRef {
      int Index;
--    tAIUnknownRef48* Pointer;
-+    ps2::ptr32<tAIUnknownRef48> Pointer;
+-    tMaterialRecord* Pointer;
++    ps2::ptr32<tMaterialRecord> Pointer;
  };
  
  // An INode of the course data (unnamed): the bounds of a part of the course and the offsets of what it holds.
-@@ -53,24 +53,24 @@ struct tPS2INode {
+@@ -53,27 +53,27 @@ struct tPS2INode {
      /* 0x32 */ char Unknown32[2];
      /* 0x34 */ union {
          int PatchesOffset; // resolved to a pointer
@@ -787,7 +763,11 @@ index f952199..a869b1f 100644
 -        tSplineSegmentRef* Splines;
 +        ps2::ptr32<tSplineSegmentRef> Splines;
      };
-     /* 0x40 */ int LightsInsideOffset;
+     /* 0x40 */ union {
+         int LightsInsideOffset; // resolved to a pointer
+-        tLightRef* LightsInside;
++        ps2::ptr32<tLightRef> LightsInside;
+     };
      /* 0x44 */ union {
          int LightsCrossingOffset; // resolved to a pointer
 -        tLightRef* LightsCrossing;
@@ -799,13 +779,13 @@ index f952199..a869b1f 100644
 +        ps2::ptr32<tParticleInstanceRef> ParticleModels;
      };
  
-     // Descriptive name: inlined in retail's clipGroups; written in place, that function drops from a match to 91.0%.
-@@ -98,31 +98,31 @@ struct tPS2TGroup {
+     // Descriptive name. Written in place, clipGroups doesn't match.
+@@ -101,31 +101,31 @@ struct tPS2TGroup {
      /* 0x36 */ short NodesInView; // the same, with the nodes partly in view (descriptive name)
      /* 0x38 */ union {
-         int Unknown38; // the offset of INodes, resolved to a pointer
--        tPS2INode* Unknown38INodes;
-+        ps2::ptr32<tPS2INode> Unknown38INodes;
+         int NodesOffset; // descriptive names: the offset of INodes, resolved to a pointer
+-        tPS2INode* Nodes;
++        ps2::ptr32<tPS2INode> Nodes;
      };
      /* 0x3C */ union {
          int PatchesOffset; // resolved to a pointer
@@ -839,105 +819,7 @@ index f952199..a869b1f 100644
      };
      /* 0x54 */ tPS2INode INodes[16];
  };
-@@ -130,7 +130,7 @@ struct tPS2TGroup {
- // An entry of the texture group table: an offset from the data, resolved to a pointer; 0 for none.
- union tPS2TGroupRef {
-     int Offset;
--    tPS2TGroup* Group;
-+    ps2::ptr32<tPS2TGroup> Group;
- };
- 
- // The head of the texture group data (unnamed): the bounds, the sizes and the offset of the texture groups.
-@@ -148,7 +148,7 @@ struct tPS2TGroupData {
-     /* 0x40 */ float INodeSize;
-     /* 0x44 */ int INodeWide;
-     /* 0x48 */ int NumINodes;
--    /* 0x4C */ tPS2TGroupRef* TGroups; // an offset until resolved
-+    /* 0x4C */ ps2::ptr32<tPS2TGroupRef> TGroups; // an offset until resolved
-     /* 0x50 */ int TGroupOffset;
- };
- 
-@@ -181,48 +181,48 @@ struct tResolveFile {
-     /* 0x44 */ int PatchOffset;
-     /* 0x48 */ union {
-         int InstanceOffset; // resolved to a pointer
--        cAIUnknownRefItem* Instances;
-+        ps2::ptr32<cAIUnknownRefItem> Instances;
-     };
-     /* 0x4C */ union {
-         int ParticleInstanceOffset; // resolved to a pointer
--        tAIUnknownRef70* ParticleInstances;
-+        ps2::ptr32<tAIUnknownRef70> ParticleInstances;
-     };
-     /* 0x50 */ union {
-         int MaterialOffset; // resolved to a pointer
--        tPS2Material* Materials;
-+        ps2::ptr32<tPS2Material> Materials;
-     };
-     /* 0x54 */ union {
-         int MaterialBlocksOffset; // resolved to a pointer
--        int* MaterialBlocks;
-+        ps2::ptr32<int> MaterialBlocks;
-     };
-     /* 0x58 */ int LightsOffset;
-     /* 0x5C */ union {
-         int SplineOffset; // resolved to a pointer
--        tAIUnknownRef28* Splines;
-+        ps2::ptr32<tAIUnknownRef28> Splines;
-     };
-     /* 0x60 */ union {
-         int SplineSegmentOffset; // resolved to a pointer
--        tAIUnknownRef80* SplineSegments;
-+        ps2::ptr32<tAIUnknownRef80> SplineSegments;
-     };
-     /* 0x64 */ int TextureFlipOffset;
--    /* 0x68 */ int* ModelPointers; // an offset until resolved
-+    /* 0x68 */ ps2::ptr32<int> ModelPointers; // an offset until resolved
-     /* 0x6C */ union {
-         int ModelsOffset; // resolved to a pointer
--        tPS2ModelDMA* Models;
-+        ps2::ptr32<tPS2ModelDMA> Models;
-     };
--    /* 0x70 */ int* ParticleModelPointers; // an offset until resolved
-+    /* 0x70 */ ps2::ptr32<int> ParticleModelPointers; // an offset until resolved
-     /* 0x74 */ union {
-         int ParticleModelsOffset; // resolved to a pointer
--        tPS2ParticleModel* ParticleModels;
-+        ps2::ptr32<tPS2ParticleModel> ParticleModels;
-     };
--    /* 0x78 */ int* CameraPointers; // an offset until resolved
-+    /* 0x78 */ ps2::ptr32<int> CameraPointers; // an offset until resolved
-     /* 0x7C */ union {
-         int CamerasOffset; // resolved to a pointer
--        tPS2Camera* Cameras;
-+        ps2::ptr32<tPS2Camera> Cameras;
-     };
-     /* 0x80 */ union {
-         int HashOffset; // resolved to a pointer
--        tAIUnknownRefHashBlock* Hash;
-+        ps2::ptr32<tAIUnknownRefHashBlock> Hash;
-     };
-     /* 0x84 */ int Unknown84; // added to the offsets of a mesh context
- };
-@@ -239,7 +239,7 @@ struct tPS2MeshContext {
- struct tPS2Channel;
- union tPS2ChannelRef {
-     int Offset;
--    tPS2Channel* Channel;
-+    ps2::ptr32<tPS2Channel> Channel;
- };
- 
- // An animation of the course data (unnamed): its channel offsets are resolved against the animation itself.
-@@ -248,7 +248,7 @@ struct tPS2Animation {
-     /* 0x1C */ int NumChannels;
-     /* 0x20 */ union {
-         int ChannelsOffset; // resolved to a pointer
--        tPS2ChannelRef* Channels;
-+        ps2::ptr32<tPS2ChannelRef> Channels;
-     };
- };
- 
-@@ -262,11 +262,11 @@ struct tPS2ParticleModel {
+@@ -143,11 +143,11 @@ struct tPS2ParticleModel {
      /* 0x04 */ int NumHierarchies;
      /* 0x08 */ union {
          int HierarchyOffset; // resolved to a pointer
@@ -951,7 +833,7 @@ index f952199..a869b1f 100644
  };
  
  // One hierarchy of a particle model (unnamed, 0x10 bytes): offsets from the hierarchy itself.
-@@ -274,15 +274,15 @@ struct tPS2ParticleHierarchy {
+@@ -155,15 +155,15 @@ struct tPS2ParticleHierarchy {
      /* 0x00 */ int ParentId;
      /* 0x04 */ union {
          int MeshOffset; // resolved to a pointer
@@ -960,8 +842,8 @@ index f952199..a869b1f 100644
      };
      /* 0x08 */ union {
          int AnimationOffset; // resolved to a pointer
--        tPS2Animation* Animation;
-+        ps2::ptr32<tPS2Animation> Animation;
+-        tAnimRecord* Animation;
++        ps2::ptr32<tAnimRecord> Animation;
      };
      /* 0x0C */ union {
          unsigned int MatrixOffset; // -1 for the identity matrix, else resolved to a pointer
@@ -970,25 +852,7 @@ index f952199..a869b1f 100644
      };
  };
  
-@@ -301,7 +301,7 @@ struct tPS2Camera {
-     /* 0x50 */ char Unknown50[4];
-     /* 0x54 */ union {
-         int AnimationOffset; // resolved to a pointer
--        tPS2Animation* Animation;
-+        ps2::ptr32<tPS2Animation> Animation;
-     };
- };
- 
-@@ -310,7 +310,7 @@ struct tPS2Material {
-     /* 0x00 */ char Unknown00[0x44];
-     /* 0x44 */ union {
-         int Unknown44; // resolved to a pointer
--        void* Unknown44Pointer;
-+        ps2::ptr32<void> Unknown44Pointer;
-     };
- };
- 
-@@ -336,7 +336,7 @@ struct tPS2ParticleMesh {
+@@ -183,7 +183,7 @@ struct tPS2ParticleMesh {
      /* 0x20 */ int NumVolumes;
      /* 0x24 */ union {
          int VolumeOffset; // resolved to a pointer
@@ -997,94 +861,11 @@ index f952199..a869b1f 100644
      };
  };
  
-@@ -354,15 +354,15 @@ struct tPS2MeshListDMA {
-     /* 0x00 */ char Unknown00[0x20];
-     /* 0x20 */ int NumMeshes;
-     /* 0x24 */ char Unknown24[4];
--    /* 0x28 */ tPS2MeshDMA** Meshes;
-+    /* 0x28 */ ps2::ptr32<ps2::ptr32<tPS2MeshDMA>> Meshes;
- };
- 
- // One entry of a model's hierarchy list (unnamed, 0x18 bytes): up to three lists, equal ones are done once.
- struct tPS2HierarchyDMA {
-     /* 0x00 */ char Unknown00[4];
--    /* 0x04 */ tPS2MeshListDMA* First;
--    /* 0x08 */ tPS2MeshListDMA* Second;
--    /* 0x0C */ tPS2MeshListDMA* Third;
-+    /* 0x04 */ ps2::ptr32<tPS2MeshListDMA> First;
-+    /* 0x08 */ ps2::ptr32<tPS2MeshListDMA> Second;
-+    /* 0x0C */ ps2::ptr32<tPS2MeshListDMA> Third;
-     /* 0x10 */ char Unknown10[8];
- };
- 
-@@ -374,12 +374,12 @@ struct tPS2ModelDMA {
-     /* 0x04 */ int NumHierarchies;
-     /* 0x08 */ union {
-         int HierarchyOffset; // resolved to a pointer
--        tPS2Hierarchy* Hierarchies;
--        tPS2HierarchyDMA* HierarchiesDMA;
-+        ps2::ptr32<tPS2Hierarchy> Hierarchies;
-+        ps2::ptr32<tPS2HierarchyDMA> HierarchiesDMA;
-     };
-     /* 0x0C */ union {
-         int MaterialBlockOffset; // an index into the resolver's table, resolved to the entry
--        void* MaterialBlock;
-+        ps2::ptr32<void> MaterialBlock;
-     };
-     /* 0x10 */ int Flags;
-     /* 0x14 */ float AnimTime;
-@@ -397,23 +397,23 @@ struct tPS2Hierarchy {
-     /* 0x00 */ int ParentId;
-     /* 0x04 */ union {
-         int MeshLodHiOffset; // resolved to a pointer
--        tPS2Mesh* MeshLodHi;
-+        ps2::ptr32<tPS2Mesh> MeshLodHi;
-     };
-     /* 0x08 */ union {
-         int MeshLodMedOffset; // resolved to a pointer
--        tPS2Mesh* MeshLodMed;
-+        ps2::ptr32<tPS2Mesh> MeshLodMed;
-     };
-     /* 0x0C */ union {
-         int MeshLodLoOffset; // resolved to a pointer
--        tPS2Mesh* MeshLodLo;
-+        ps2::ptr32<tPS2Mesh> MeshLodLo;
-     };
-     /* 0x10 */ union {
-         int AnimationOffset; // resolved to a pointer
--        tPS2Animation* Animation;
-+        ps2::ptr32<tPS2Animation> Animation;
-     };
-     /* 0x14 */ union {
-         unsigned int MatrixOffset; // -1 for the identity matrix, else resolved to a pointer
--        const t4Matrix* Matrix;
-+        ps2::ptr32<const t4Matrix> Matrix;
-     };
- };
- 
-@@ -425,7 +425,7 @@ struct tPS2Mesh {
-     /* 0x1C */ int Flags;
-     /* 0x20 */ int NumContexts;
-     /* 0x24 */ int NumFaces;
--    /* 0x28 */ tPS2MeshContext** Contexts; // an offset until resolved; each entry is an offset from itself
-+    /* 0x28 */ ps2::ptr32<ps2::ptr32<tPS2MeshContext>> Contexts; // an offset until resolved; each entry is an offset from itself
- };
- 
- // The head of the course data the models are resolved from (unnamed): its model count and the model list.
-@@ -433,7 +433,7 @@ struct tPS2CourseData {
-     /* 0x00 */ char Unknown00[0x2C];
-     /* 0x2C */ int NumModels;
-     /* 0x30 */ char Unknown30[0x3C];
--    /* 0x6C */ tPS2ModelDMA* Models;
-+    /* 0x6C */ ps2::ptr32<tPS2ModelDMA> Models;
- };
- 
- #include "main/courseresolve_common.h"
 diff --git a/src/main/gamerender.cpp b/src/main/gamerender.cpp
-index 784f836..5fddb96 100644
+index 22442d9..b7cb825 100644
 --- a/src/main/gamerender.cpp
 +++ b/src/main/gamerender.cpp
-@@ -43,7 +43,7 @@ void renderModels(cCourseData* obj)
+@@ -43,7 +43,7 @@ void renderModels(cCourseData* courseData)
                  count = inode->NumModelsInside;
              }
              if (count && (group->NodesInView >> j & 1)) {
@@ -1093,19 +874,7 @@ index 784f836..5fddb96 100644
                  int clip = !(group->NodesWhollyInView >> j & 1);
                  for (int k = 0; k < count; k++) {
                      tInstanceRecord* inst = instances[k];
-@@ -92,7 +92,11 @@ void addHalos(cCourseData* obj, cLensFXObjNode* node)
-             if (group->NodesInView >> j & 1) {
-                 int count = inode->NumLightsInside;
-                 for (int k = 0; k < count; k++) {
-+#ifdef TRICKY_PORT // PORT: the node's lists hold 32-bit references (ps2/ptr32.h)
-+                    tLightRecord* light = ps2_ptr_cast<ps2::ptr32<tLightRecord>*>(inode->LightsInsideOffset)[k];
-+#else
-                     tLightRecord* light = ps2_ptr_cast<tLightRecord**>(inode->LightsInsideOffset)[k];
-+#endif
-                     if (light->Unknown04 & 0x70) {
-                         t4Vector pos(light->m_fvWorldPos, 1.0f);
-                         if (!graphics->GetOutCode(pos)) {
-@@ -176,7 +180,11 @@ void renderPatches(cCourseData* obj)
+@@ -177,7 +177,11 @@ void renderPatches(cCourseData* courseData)
                  continue;
              }
              bool partial = !((group->NodesWhollyInView >> j) & 1);
@@ -1118,12 +887,12 @@ index 784f836..5fddb96 100644
              for (long long k = 0; k < numPatches; k++, patches++) {
                  tPatchRecord* patch = *patches;
 diff --git a/src/math/eamath.h b/src/math/eamath.h
-index 50109c6..7a21d65 100644
+index 239bff5..21fa632 100644
 --- a/src/math/eamath.h
 +++ b/src/math/eamath.h
-@@ -13,28 +13,15 @@ float fATan(float x); // a real function (0x002510F8)
- // The arc cosine, as pi/2 less the arc sine (SSX 3's inline).
- inline float fACos(float x) { return 3.1415927f / 2.0f - fASin(x); }
+@@ -12,28 +12,15 @@ float fATan(float x);
+ // The arc cosine, as pi/2 less the arc sine.
+ inline float fACos(float x) { return kPi / 2.0f - fASin(x); }
  
 -inline float fAbs(float x)
 -{
@@ -1134,14 +903,14 @@ index 50109c6..7a21d65 100644
 +// PORT: the EE's float instructions as C (games/tricky/port), as in SSX 3's eamath.h.
 +inline float fAbs(float x) { return fabsf(x); }
  
- // The bare instruction: retail's callers have no test for a NaN and no call to sqrtf (SSX 3's name and body).
+ // The bare instruction, without sqrtf's test for a NaN.
 -inline float fSqrt(float x)
 -{
 -    float r;
 -    asm("sqrt.s %0, %1" : "=f"(r) : "f"(x));
 -    return r;
 -}
-+// The EE's sqrt.s takes the root of the magnitude: no NaN (as SSX 3's port).
++// PORT: the EE's sqrt.s takes the root of the magnitude: no NaN (as SSX 3's port).
 +inline float fSqrt(float x) { return sqrtf(fabsf(x)); }
  
  // Truncates towards zero without leaving the FPU.
@@ -1155,7 +924,7 @@ index 50109c6..7a21d65 100644
  
  inline float fFloor(float x)
  {
-@@ -60,23 +47,20 @@ inline float fCeil(float x)
+@@ -59,23 +46,20 @@ inline float fCeil(float x)
  // with the mfc1 right after it, and a plain cast everywhere else. See "REVISIT: $f4 float-to-int helper" in
  // doc/problematic_functions.md.
  // Descriptive name: truncates towards zero to an int.
@@ -1167,7 +936,7 @@ index 50109c6..7a21d65 100644
 -}
 +inline int floatToInt(float x) { return (int)x; }
  
- // The next random number of VU0's R register after seeding it with seed; the result is in [1, 2) (SSX 3's name and body).
+ // The next random number of VU0's R register after seeding it with seed; the result is in [1, 2).
  inline float fVURandom(float seed)
  {
 +    // VU0's R register: vrinit keeps the seed's mantissa with exponent 0 (a float in [1, 2)), vrnext steps a
@@ -1188,20 +957,20 @@ index 50109c6..7a21d65 100644
      return result;
  }
  
-@@ -119,7 +103,7 @@ inline float minradian(float angle)
+@@ -115,7 +99,7 @@ inline float minradian(float angle)
+ // Clamps x to [lo, hi]. The match needs a conditional expression, as in the int overload.
  inline float bracket(float lo, float x, float hi) { return x < lo ? lo : hi < x ? hi : x; }
  
- // The int overload (SSX 3's name and body): a conditional expression with the g++ minimum.
 -inline int bracket(int lo, int x, int hi) { return lo <= x ? (x <? hi) : lo; }
 +inline int bracket(int lo, int x, int hi) { return lo <= x ? (ps2_min(x, hi)) : lo; }
  
- // Moves cur towards target by at most rate (SSX 3's, from the PSP build, which has these two overloads).
+ // Moves cur towards target by at most rate.
  inline float rateslide(float cur, float target, float rate)
 diff --git a/src/math/matrix.h b/src/math/matrix.h
-index 8c7e065..1b42d55 100644
+index 1131590..09df586 100644
 --- a/src/math/matrix.h
 +++ b/src/math/matrix.h
-@@ -54,43 +54,23 @@ struct __attribute__((aligned(16))) t4Matrix {
+@@ -51,103 +51,43 @@ struct __attribute__((aligned(16))) t4Matrix {
  
      // The product: row i is other[0] * this[i].x + other[1] * this[i].y + other[2] * this[i].z + other[3] * this[i].w.
      // The noreorder keeps the last store out of a following branch's delay slot.
@@ -1259,8 +1028,7 @@ index 8c7e065..1b42d55 100644
          return result;
      }
  
-@@ -98,60 +78,20 @@ struct __attribute__((aligned(16))) t4Matrix {
-     // block, and Tricky gives no reason to add one: of its in-place products only one is followed by a jump.
+     // Puts other in front, in place: this matrix becomes other * this (not this * other).
      void operator*=(const t4Matrix& other)
      {
 -        asm volatile("lqc2 $vf4, 0x0(%0)\n"
@@ -1328,8 +1096,8 @@ index 8c7e065..1b42d55 100644
 +        }
      }
  
-     // SSX 3's rotations. In line in mixJoints (setRotation, rotate) and solveTwoBoneIK (setRotation, preRotate).
-@@ -197,67 +137,30 @@ struct __attribute__((aligned(16))) t4Matrix {
+     // Rotations by an angle about a unit axis (SSX 3's names).
+@@ -192,94 +132,41 @@ struct __attribute__((aligned(16))) t4Matrix {
      t4Matrix operator+(const t4Matrix& other) const
      {
          t4Matrix result;
@@ -1411,8 +1179,7 @@ index 8c7e065..1b42d55 100644
          return result;
      }
  
-@@ -265,27 +168,11 @@ struct __attribute__((aligned(16))) t4Matrix {
-     // is SSX 3's, from its include/vector.h).
+     // Transposes the matrix in place, with the EE's 128-bit instructions (PSP name).
      void transpose()
      {
 -        int row0, row1, row2, row3, lo01, hi01, lo23, hi23;
@@ -1443,9 +1210,9 @@ index 8c7e065..1b42d55 100644
 +        Rows[3].Vector.X = t.Rows[0].Vector.W; Rows[3].Vector.Y = t.Rows[1].Vector.W; Rows[3].Vector.Z = t.Rows[2].Vector.W;
      }
  
-     // Inverts a matrix whose first three rows are a rotation: the rotation's transpose, and the offset through it (PSP name:
-@@ -323,20 +210,7 @@ inline void t4Matrix::transposeInverse()
- // DrawString3D functions their match.
+     // Inverts a matrix whose first three rows are a rotation: the rotation's transpose, and the offset through it (PSP name).
+@@ -313,20 +200,7 @@ inline void t4Matrix::transposeInverse()
+ // but DrawString3D doesn't match with one): check a caller that fills a local matrix just before.
  inline t4Vector operator*(const t4Matrix& m, const t4Vector& v)
  {
 -    t4Vector result;
@@ -1465,15 +1232,15 @@ index 8c7e065..1b42d55 100644
 +    return t4Vector(t4Matrix::ps2Combine(m.Rows, v));
  }
  
- // SSX 3's (from its bxshadow.cpp): v times the matrix's columns.
+ // v times the matrix's columns (SSX 3's name).
 diff --git a/src/math/vector.h b/src/math/vector.h
-index 34c6071..9c56f44 100644
+index 0d19f09..9e4154e 100644
 --- a/src/math/vector.h
 +++ b/src/math/vector.h
-@@ -307,189 +307,83 @@ inline t4Vector operator*(float scale, const t4Vector& a) { return a * scale; }
- // compound forms straight back to the left operand and the result of the others to a temporary. SSX 3's have a
- // "memory" clobber; in Tricky GCC moves loads and stores across +, -, *, / and +=, -=, *= (cFE3DWidget's slot 8,
- // getMassProperties, cPS2GraphicsMan::DrawSprite, func_00257988, cMeshAnimNode::update), so those have none.
+@@ -291,186 +291,80 @@ inline t4Vector operator*(const t4Vector& a, float scale);
+ inline t4Vector operator*(float scale, const t4Vector& a) { return a * scale; }
+ 
+ // EA's VU0 vector operators (SSX 3's). The match needs them without a "memory" clobber.
 +// PORT: EA's VU0 operators as plain C++ (games/tricky/port), as in SSX 3's port.
  inline t4Vector operator+(const t4Vector& a, const t4Vector& b)
  {
@@ -1554,7 +1321,7 @@ index 34c6071..9c56f44 100644
 +    return t4Vector(a.Vector.X * scale, a.Vector.Y * scale, a.Vector.Z * scale, a.Vector.W * scale);
  }
  
- // Here because of the copies in ai/motion/wipeoutmotion (0x110860-0x1108D0): GCC writes them in the reverse order of the definitions.
+ // The match needs it here: ai/motion/wipeoutmotion has copies, written in the reverse order of the definitions.
  inline tquat::tquat() {}
  
 +// PORT: the PS2 has no infinity or NaN: dividing by 0 gives the largest float (as SSX 3's port does).
@@ -1577,7 +1344,6 @@ index 34c6071..9c56f44 100644
 +    return a * t4Divide(1.0f, divisor);
  }
  
- // Unlike operator/, this puts the quotient in vf5.
  inline t4Vector& operator/=(t4Vector& a, float divisor)
  {
 -    int bits;
@@ -1595,7 +1361,7 @@ index 34c6071..9c56f44 100644
      return a;
  }
  
- // The dot product of all four components (t4vect::operator* in the PSP build).
+ // The dot product of all four components.
  inline float operator*(const t4Vector& a, const t4Vector& b)
  {
 -    float result;
@@ -1615,8 +1381,7 @@ index 34c6071..9c56f44 100644
 +    return a.Vector.X * b.Vector.X + a.Vector.Y * b.Vector.Y + a.Vector.Z * b.Vector.Z + a.Vector.W * b.Vector.W;
  }
  
- // The cross product of x, y and z, with w set to 0 (SSX 3's; t4vect::operator% in the PSP build). All 69 of Tricky's copies
- // have these six instructions.
+ // The cross product of x, y and z, with w set to 0.
  inline t4Vector operator%(const t4Vector& a, const t4Vector& b)
  {
 -    t4Vector result;
@@ -1633,8 +1398,7 @@ index 34c6071..9c56f44 100644
 +                    a.Vector.X * b.Vector.Y - a.Vector.Y * b.Vector.X, 0.0f);
  }
  
- // The length, not a bitwise complement (t4vect::operator~ in the PSP build). The nop after cfc2 is in all of Tricky's
- // copies; SSX 3's have none.
+ // The length, not a bitwise complement.
  inline float operator~(const t4Vector& a)
  {
 -    float result;
@@ -1656,7 +1420,7 @@ index 34c6071..9c56f44 100644
 +    return sqrtf(a * a);
  }
  
- // The vector scaled to unit length (t4vect::operator! in the PSP build).
+ // The vector scaled to unit length.
  inline t4Vector operator!(const t4Vector& a)
  {
 -    t4Vector result;
@@ -1676,18 +1440,18 @@ index 34c6071..9c56f44 100644
 +    return a * t4Divide(1.0f, sqrtf(a * a));
  }
  
- // A box from its lowest to its highest corner (SSX 3's, in its vector.h too). Size 0x20.
+ // A box from its lowest to its highest corner (SSX 3's name). Size 0x20.
 diff --git a/src/math/vu0micro.h b/src/math/vu0micro.h
-index 95fb888..a35d9f3 100644
+index 000e715..07259bf 100644
 --- a/src/math/vu0micro.h
 +++ b/src/math/vu0micro.h
-@@ -23,27 +23,33 @@ extern char D_320[]; // clips a box (vu0Micro320)
- // Descriptive name. Micro subroutine 0x320 (at 0x0031CE18 in .vutext, in the program 0x0031CAC0 loads): clips the box
- // min..max through the matrix. In: vf15 = min, vf16 = max, vf10-vf13 = the rows.
+@@ -16,27 +16,33 @@ extern char D_320[]; // clips a box
+ 
+ // Descriptive name: clips the box min..max through the matrix. In: vf15 = min, vf16 = max, vf10-vf13 = the rows.
  // Out: vi1 and vi2 (ClipBoundBox returns 1 when vi2 is set, else 2 when vi1 is set, else 0).
 +// PORT: the VU0 microprograms as C++ (games/tricky/port), copied from SSX 3's port (its vu0Micro570, vu0Micro6E0),
 +// taken to be the same programs as their descriptions say. Not yet checked against Tricky's microcode.
- inline void vu0Micro320(const t4Vector& min, const t4Vector& max, const t4Matrix& m, int& vi1, int& vi2)
+ inline void vu0ClipBox(const t4Vector& min, const t4Vector& max, const t4Matrix& m, int& vi1, int& vi2)
  {
 -    unsigned int entry = ps2_ptr_cast<unsigned int>(D_320) >> 3;
 -    int out1;
@@ -1733,10 +1497,10 @@ index 95fb888..a35d9f3 100644
 +    vi2 = all;
  }
  
- extern char D_570[]; // tests a point against a triangle (vu0Micro570)
-@@ -53,91 +59,36 @@ extern char D_570[]; // tests a point against a triangle (vu0Micro570)
- // Out: vi2 (nonzero = inside). The entry is a signed int here: retail shifts it with sra.
- inline int vu0Micro570(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& point)
+ extern char D_570[]; // tests a point against a triangle
+@@ -45,91 +51,36 @@ extern char D_570[]; // tests a point against a triangle
+ // Out: vi2 (nonzero = inside). The match needs a signed entry here.
+ inline int vu0IsPointInTriangle(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& point)
  {
 -    int entry = ps2_ptr_cast<int>(D_570) >> 3;
 -    int result;
@@ -1844,17 +1608,17 @@ index 95fb888..a35d9f3 100644
  
  #endif /* MATH_VU0MICRO_H */
 diff --git a/src/mem/memvalid.cpp b/src/mem/memvalid.cpp
-index 8f0155a..c11ba04 100644
+index a8daa91..926a333 100644
 --- a/src/mem/memvalid.cpp
 +++ b/src/mem/memvalid.cpp
-@@ -160,6 +160,21 @@ int checkAllClasses(void)
+@@ -164,6 +164,21 @@ int checkAllClasses(void)
  // assembly.
- // int func_002CE04C(const void* data, int size), a 16-bit checksum of a block: two running bytes go through the two tables
+ // int MEM_checksum(const void* data, int size), a 16-bit checksum of a block: two running bytes go through the two tables
  // in kMemCRCTable, four bytes a pass and then one at a time.
 +#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
 +extern unsigned char kMemCRCTable[512];
 +// A CRC-16 a byte at a time over the two halves of kMemCRCTable, from 0xFBEA.
-+int func_002CE04C(const void* data, int size)
++int MEM_checksum(const void* data, int size)
 +{
 +    const unsigned char* p = static_cast<const unsigned char*>(data);
 +    unsigned int lo = 0xEA, hi = 0xFB;
@@ -1868,82 +1632,134 @@ index 8f0155a..c11ba04 100644
 +#else
  __asm__(".text\n"
          ".align 2\n"
-         ".globl func_002CE04C__FPCvi\n"
-@@ -224,6 +239,7 @@ __asm__(".text\n"
+         ".globl MEM_checksum__FPCvi\n"
+@@ -228,6 +243,7 @@ __asm__(".text\n"
          "or $2, $2, $3\n"
          ".set pop\n"
-         ".end func_002CE04C__FPCvi\n");
+         ".end MEM_checksum__FPCvi\n");
 +#endif
  
- // The unit's initialised data. It follows the functions: GCC names the static initialiser after the first global
- // that a file defines, and retail's is named after a function.
-diff --git a/src/object/counternode.h b/src/object/counternode.h
-index 74fc3f9..00023d9 100644
---- a/src/object/counternode.h
-+++ b/src/object/counternode.h
-@@ -12,6 +12,9 @@
- inline bool isNodeType(const cBxTypeObjNode* node, int type) { return node->ObjNodeType == type; }
+ // The match needs this after the functions: the static initialiser is named after the first global that a file defines.
+ // The table of MEM_checksum: the CRC-16 of every byte, all the low halves and then the high ones. Descriptive name.
+diff --git a/src/object/animrecord.h b/src/object/animrecord.h
+index 4b3ef8d..8444053 100644
+--- a/src/object/animrecord.h
++++ b/src/object/animrecord.h
+@@ -13,13 +13,13 @@ struct tSegmentRecord {
+ // One channel: its segments. Size 0x8.
+ struct tChannelRecord {
+     /* 0x0 */ int m_NumSegments;
+-    /* 0x4 */ tSegmentRecord* m_pSegment; // an offset from the channel until the course is resolved
++    /* 0x4 */ ps2::ptr32<tSegmentRecord> m_pSegment; // an offset from the channel until the course is resolved
+ };
  
+ // Descriptive name: an entry of an animation's table of channels.
+ union tChannelRef {
+     int Offset; // from the animation, until the course is resolved
+-    tChannelRecord* Pointer;
++    ps2::ptr32<tChannelRecord> Pointer;
+ };
+ 
+ // An animation of an object or a camera.
+@@ -27,7 +27,7 @@ struct tAnimRecord {
+     /* 0x00 */ float StartValues[6]; // descriptive name: the first values of channels 0-5, the angles in degrees
+     /* 0x18 */ int m_ChannelMask;
+     /* 0x1C */ int m_NumChannels;
+-    /* 0x20 */ tChannelRef* m_pChannels; // an offset from the animation until resolved
++    /* 0x20 */ ps2::ptr32<tChannelRef> m_pChannels; // an offset from the animation until resolved
+ };
+ 
+ // A camera of the course. The cameras follow each other, each starting with its length. The names are the resolver's
+@@ -46,7 +46,7 @@ struct tPS2Camera {
+     /* 0x50 */ float AnimLength; // descriptive name: frames
+     union {
+         /* 0x54 */ int AnimationOffset; // from the camera, until the course is resolved
+-        /* 0x54 */ tAnimRecord* Animation;
++        /* 0x54 */ ps2::ptr32<tAnimRecord> Animation;
+     };
+ };
+ 
+diff --git a/src/object/instancerecord.h b/src/object/instancerecord.h
+index 97a7b04..1d40aeb 100644
+--- a/src/object/instancerecord.h
++++ b/src/object/instancerecord.h
+@@ -11,6 +11,8 @@
+ 
+ class cBxObjNode;
  class cControllerNode;
-+struct tAnimRecord;
 +struct tInstanceScripts;
 +struct tInstanceAudio;
- struct tScriptRider;
- struct tCollideInfo;
  
-@@ -26,7 +29,7 @@ struct tScriptPose {
-     /* 0x00 */ t4Vector Unknown00; // where a collide emitter starts
-     /* 0x10 */ t4Vector Unknown10;
-     /* 0x20 */ t4Vector Unknown20; // its direction
--    /* 0x30 */ void* Unknown30; // into gCourseData.SphereTrees
-+    /* 0x30 */ ps2::ptr32<void> Unknown30; // into gCourseData.SphereTrees
-     /* 0x34 */ char Unknown34[0xC];
- };
- 
-@@ -41,10 +44,10 @@ struct tMeshQuadRecord;
- // One mesh of a model. Size 0x18.
- struct tModelMesh {
-     /* 0x00 */ int Unknown00; // the parent mesh, -1 for none
--    /* 0x04 */ tMeshQuadRecord* Data; // 0 for none
-+    /* 0x04 */ ps2::ptr32<tMeshQuadRecord> Data; // 0 for none
-     /* 0x08 */ char Unknown08[8];
--    /* 0x10 */ struct tAnimRecord* Unknown10; // its animation, 0 for none
--    /* 0x14 */ const t4Matrix* Unknown14; // its place when it has no animation, 0 for none
-+    /* 0x10 */ ps2::ptr32<tAnimRecord> Unknown10; // its animation, 0 for none
-+    /* 0x14 */ ps2::ptr32<const t4Matrix> Unknown14; // its place when it has no animation, 0 for none
- };
- 
- // A model, as far as the controller nodes use it (the SSX 3 decomp's tModelRecord has a resource ID, then the
-@@ -54,9 +57,9 @@ struct tModelRecord {
-     /* 0x4 */ int m_iNumMeshes;
+ // One mesh of a model, in up to three levels of detail (the resolver's "Mesh LOD HI", "MED" and "LO"). Size 0x18. The offsets are
+ // from the record itself, and are resolved to pointers.
+@@ -18,23 +20,23 @@ struct tModelMesh {
+     /* 0x00 */ int Parent; // the parent mesh, -1 for none
      union {
-         /* 0x8 */ int m_iMeshes; // an offset until the course is resolved
--        /* 0x8 */ tModelMesh* m_Meshes;
-+        /* 0x8 */ ps2::ptr32<tModelMesh> m_Meshes;
+         /* 0x04 */ int MeshLodHiOffset;
+-        /* 0x04 */ tPS2Mesh* MeshLodHi; // 0 for none
++        /* 0x04 */ ps2::ptr32<tPS2Mesh> MeshLodHi; // 0 for none
      };
--    /* 0xC */ tMaterialBlockRecord* UnknownC; // the material block its instances are drawn with (renderModels)
-+    /* 0xC */ ps2::ptr32<tMaterialBlockRecord> UnknownC; // the material block its instances are drawn with (renderModels)
-     /* 0x10 */ int Unknown10; // flags; bit 0: a crowd
-     /* 0x14 */ float Unknown14; // the length of its animation in 30ths of a second
-     /* 0x18 */ t3Vector Unknown18; // the scale of the packed vertices
-@@ -71,20 +74,20 @@ struct tInstanceRecord {
-     // An ID or offset in the file, a pointer once the course is resolved (a union in SSX 3 too: m_ModelID, m_pModel).
+     union {
+         /* 0x08 */ int MeshLodMedOffset;
+-        /* 0x08 */ tPS2Mesh* MeshLodMed;
++        /* 0x08 */ ps2::ptr32<tPS2Mesh> MeshLodMed;
+     };
+     union {
+         /* 0x0C */ int MeshLodLoOffset;
+-        /* 0x0C */ tPS2Mesh* MeshLodLo;
++        /* 0x0C */ ps2::ptr32<tPS2Mesh> MeshLodLo;
+     };
+     union {
+         /* 0x10 */ int AnimationOffset;
+-        /* 0x10 */ tAnimRecord* Animation; // 0 for none
++        /* 0x10 */ ps2::ptr32<tAnimRecord> Animation; // 0 for none
+     };
+     union {
+         /* 0x14 */ unsigned int MatrixOffset; // -1 for the identity matrix
+-        /* 0x14 */ const t4Matrix* Matrix; // its place when it has no animation
++        /* 0x14 */ ps2::ptr32<const t4Matrix> Matrix; // its place when it has no animation
+     };
+ };
+ 
+@@ -44,11 +46,11 @@ struct tModelRecord {
+     /* 0x04 */ int m_iNumMeshes;
+     union {
+         /* 0x08 */ int m_iMeshes; // an offset from the model until the course is resolved
+-        /* 0x08 */ tModelMesh* m_Meshes;
++        /* 0x08 */ ps2::ptr32<tModelMesh> m_Meshes;
+     };
+     union { // the block that its instances are drawn with
+         /* 0x0C */ int m_iMaterialBlock; // the block's number until the course is resolved
+-        /* 0x0C */ tMaterialBlockRecord* m_MaterialBlock;
++        /* 0x0C */ ps2::ptr32<tMaterialBlockRecord> m_MaterialBlock;
+     };
+     /* 0x10 */ int Flags; // bit 0: a crowd
+     /* 0x14 */ float AnimTime; // the length of its animation in 30ths of a second
+@@ -84,27 +86,27 @@ struct tInstanceRecord {
+     // An ID or offset in the file, a pointer once the course is resolved.
      union {
          /* 0xC0 */ int m_iModel;
 -        /* 0xC0 */ tModelRecord* m_Model;
 +        /* 0xC0 */ ps2::ptr32<tModelRecord> m_Model;
      };
--    /* 0xC4 */ tInstanceRecord* UnknownC4; // the previous fence
--    /* 0xC8 */ tInstanceRecord* UnknownC8; // the next fence
-+    /* 0xC4 */ ps2::ptr32<tInstanceRecord> UnknownC4; // the previous fence
-+    /* 0xC8 */ ps2::ptr32<tInstanceRecord> UnknownC8; // the next fence
+     // Descriptive names: the fences on either side, for a fence. Indices or -1 until the course is resolved, then 0 for none.
+     union {
+         /* 0xC4 */ int PrevInstanceIndex;
+-        /* 0xC4 */ tInstanceRecord* PrevInstance;
++        /* 0xC4 */ ps2::ptr32<tInstanceRecord> PrevInstance;
+     };
+     union {
+         /* 0xC8 */ int NextInstanceIndex;
+-        /* 0xC8 */ tInstanceRecord* NextInstance;
++        /* 0xC8 */ ps2::ptr32<tInstanceRecord> NextInstance;
+     };
      /* 0xCC */ t3Vector m_fvMin; // the bounding box
      /* 0xD8 */ t3Vector m_fvMax;
 -    /* 0xE4 */ cControllerNode* m_pActiveNode; // the node driving the instance
 +    /* 0xE4 */ ps2::ptr32<cControllerNode> m_pActiveNode; // the node driving the instance
      /* 0xE8 */ int m_iFlags;
--    /* 0xEC */ struct tInstanceScripts* UnknownEC;
-+    /* 0xEC */ ps2::ptr32<tInstanceScripts> UnknownEC;
+-    /* 0xEC */ struct tInstanceScripts* Scripts; // descriptive name: what the course's script file says about it
++    /* 0xEC */ ps2::ptr32<tInstanceScripts> Scripts; // descriptive name: what the course's script file says about it
      union {
          /* 0xF0 */ int m_iMaterialBlock; // the block's number until the course is resolved
 -        /* 0xF0 */ tMaterialBlockRecord* m_MaterialBlock;
@@ -1955,7 +1771,7 @@ index 74fc3f9..00023d9 100644
      // Descriptive name: where the transform puts the origin.
      t4Vector getPosition() const
 diff --git a/src/object/keyframeanim.cpp b/src/object/keyframeanim.cpp
-index 3f94ec5..707779e 100644
+index 72e2e07..7a053b3 100644
 --- a/src/object/keyframeanim.cpp
 +++ b/src/object/keyframeanim.cpp
 @@ -60,13 +60,21 @@ cMeshAnimFrame::cMeshAnimFrame(const tAnimRecord* record, float time) : cAnimFra
@@ -1963,7 +1779,7 @@ index 3f94ec5..707779e 100644
  void cAnimFrame::update(float time)
  {
 +#ifdef TRICKY_PORT // PORT: the channel table holds 32-bit references (ps2/ptr32.h)
-+    ps2::ptr32<tChannelRecord>* channel = AnimRecord->m_pChannels;
++    tChannelRef* channel = AnimRecord->m_pChannels;
 +#else
      cAnimChannel** channel = ps2_ptr_cast<cAnimChannel**>(AnimRecord->m_pChannels);
 +#endif
@@ -1973,7 +1789,7 @@ index 3f94ec5..707779e 100644
      for (int i = 0; i < 16; i++, bit <<= 1, val++) {
          if (AnimRecord->m_ChannelMask & bit) {
 +#ifdef TRICKY_PORT
-+            cAnimChannel* current = static_cast<cAnimChannel*>(static_cast<tChannelRecord*>(*channel++));
++            cAnimChannel* current = static_cast<cAnimChannel*>(static_cast<tChannelRecord*>((channel++)->Pointer));
 +#else
              cAnimChannel* current = *channel++;
 +#endif
@@ -1981,50 +1797,46 @@ index 3f94ec5..707779e 100644
              if (!segment->checkTime(time)) {
                  segment = current->nextSegment(*seg, time);
 diff --git a/src/object/keyframeanim.h b/src/object/keyframeanim.h
-index b76bb8d..cbfe877 100644
+index 37e9b06..b97eb7d 100644
 --- a/src/object/keyframeanim.h
 +++ b/src/object/keyframeanim.h
-@@ -16,7 +16,7 @@ struct tSegmentRecord {
- // One channel: its segments. Size 0x8.
- struct tChannelRecord {
-     /* 0x0 */ int m_NumSegments;
--    /* 0x4 */ tSegmentRecord* m_pSegment;
-+    /* 0x4 */ ps2::ptr32<tSegmentRecord> m_pSegment;
- };
+@@ -34,7 +34,11 @@ public:
  
- // An animation. Only the members used by decompiled code are declared.
-@@ -24,7 +24,7 @@ struct tAnimRecord {
-     /* 0x00 */ float Unknown00[6]; // the first values of channels 0-5, the angles in degrees
-     /* 0x18 */ int m_ChannelMask;
-     /* 0x1C */ int m_NumChannels;
--    /* 0x20 */ tChannelRecord** m_pChannels;
-+    /* 0x20 */ ps2::ptr32<ps2::ptr32<tChannelRecord>> m_pChannels;
- };
+ // A frame of an animation. Only the header and Seg go to the replay; the values are worked out again.
+ // Descriptive name: the size of that part.
++#ifdef TRICKY_PORT // PORT: the class named from the global scope: in the derived classes the base's name is private
++#define ANIM_FRAME_REPLAY_SIZE (sizeof(::cReplayRecordHeader) + 16 * sizeof(int))
++#else
+ #define ANIM_FRAME_REPLAY_SIZE (sizeof(cReplayRecordHeader) + 16 * sizeof(int))
++#endif
  
- // Small methods over the segment and channel records (no data of their own).
+ class cAnimFrameState : public cReplayRecordHeader {
+ public:
 diff --git a/src/object/materialrecord.h b/src/object/materialrecord.h
-index 37b98ef..4f57c9d 100644
+index c82d104..c1264de 100644
 --- a/src/object/materialrecord.h
 +++ b/src/object/materialrecord.h
-@@ -24,14 +24,14 @@ struct tMaterialRecord {
-     /* 0x40 */ int Unknown40;
-     union { // SSX 3's tTextureFlipID
-         /* 0x44 */ int m_iTextureFlip; // an offset until the course is resolved
+@@ -35,15 +35,15 @@ struct tMaterialRecord {
+     /* 0x40 */ int Flags;
+     union {
+         /* 0x44 */ int m_iTextureFlip; // an index or -1 until the course is resolved
 -        /* 0x44 */ tTextureFlipRecord* TextureFlip; // 0 for a still material
+-        /* 0x44 */ tTextureList* TextureFlipList;
 +        /* 0x44 */ ps2::ptr32<tTextureFlipRecord> TextureFlip; // 0 for a still material
++        /* 0x44 */ ps2::ptr32<tTextureList> TextureFlipList;
      };
  };
  
- // A material reference: an ID until it's resolved into a pointer (SSX 3's).
+ // A material reference: an ID until it's resolved into a pointer.
  union tMaterialID {
      unsigned int m_uiID;
 -    tMaterialRecord* m_pMaterial;
 +    ps2::ptr32<tMaterialRecord> m_pMaterial;
  };
  
- // A block of material references (SSX 3's tMaterialBlockRecord).
-@@ -43,7 +43,7 @@ struct tMaterialBlockRecord {
- // A texture flip's own copy of an instance's materials (SSX 3's tTexFlipMaterialBlockRecord). Size 0x264.
+ // A block of material references.
+@@ -55,7 +55,7 @@ struct tMaterialBlockRecord {
+ // A texture flip's own copy of an instance's materials. Size 0x264.
  struct tTexFlipMaterialBlockRecord {
      /* 0x000 */ int NumMaterials;
 -    /* 0x004 */ tMaterialRecord* Materials[8];
@@ -2032,20 +1844,49 @@ index 37b98ef..4f57c9d 100644
      /* 0x024 */ tMaterialRecord MaterialRecords[8];
  };
  
+diff --git a/src/object/meshrecord.h b/src/object/meshrecord.h
+index 5bd20a7..8c8efa1 100644
+--- a/src/object/meshrecord.h
++++ b/src/object/meshrecord.h
+@@ -12,13 +12,13 @@ struct tPS2MeshContext {
+     /* 0x08 */ int Unknown08;
+     union {
+         /* 0x0C */ int VifOffset;
+-        /* 0x0C */ char* Data; // descriptive name: the packet, once the course is resolved
++        /* 0x0C */ ps2::ptr32<char> Data; // descriptive name: the packet, once the course is resolved
+     };
+     // Descriptive names: where the packet points to the UV offset and to the two VU1 programs. ResolveMeshContextDMA replaces
+     // them.
+     union {
+         /* 0x10 */ int UVOffsetRef;
+-        /* 0x10 */ unsigned long long* UVOffsetPacket; // RenderModel writes the UV offset here
++        /* 0x10 */ ps2::ptr32<unsigned long long> UVOffsetPacket; // RenderModel writes the UV offset here
+     };
+     /* 0x14 */ int FirstProgramRef;
+     /* 0x18 */ int SecondProgramRef;
+@@ -31,7 +31,7 @@ struct tPS2Mesh {
+     /* 0x1C */ int Flags; // bit 0: its triangles have two sides
+     /* 0x20 */ int NumContexts;
+     /* 0x24 */ int NumFaces;
+-    /* 0x28 */ tPS2MeshContext** Contexts; // offsets until resolved: the table from the mesh, each entry from itself
++    /* 0x28 */ ps2::ptr32<ps2::ptr32<tPS2MeshContext>> Contexts; // offsets until resolved: the table from the mesh, each entry from itself
+ };
+ 
+ #endif /* OBJECT_MESHRECORD_H */
 diff --git a/src/object/objunknown346488.h b/src/object/objunknown346488.h
-index fac62f1..6e9355d 100644
+index c928384..68321fe 100644
 --- a/src/object/objunknown346488.h
 +++ b/src/object/objunknown346488.h
-@@ -23,7 +23,7 @@ struct tInstanceRecord;
+@@ -19,7 +19,7 @@ class bxSphereTree;
  
- // The collision trees of one model (unnamed). Size 0x8.
+ // Descriptive name: the collision trees of one model.
  struct tModelTrees {
 -    /* 0x0 */ bxSphereTree* Trees;
 +    /* 0x0 */ ps2::ptr32<bxSphereTree> Trees;
      /* 0x4 */ int Count;
  };
  
-@@ -36,7 +36,7 @@ struct tPolyModelMeshList {
+@@ -32,7 +32,7 @@ struct tPolyModelMeshList {
          Meshes = 0;
      }
  
@@ -2054,7 +1895,7 @@ index fac62f1..6e9355d 100644
      /* 0x4 */ int Count;
  };
  
-@@ -67,7 +67,7 @@ struct tSphereTreeList {
+@@ -65,7 +65,7 @@ struct tSphereTreeList {
      }
      ~tSphereTreeList() {}
  
@@ -2063,14 +1904,14 @@ index fac62f1..6e9355d 100644
      /* 0x4 */ int Count;
  };
  
-@@ -153,4 +153,13 @@ inline void addToCellRange(float x, float y, int& minX, int& minY, int& maxX, in
+@@ -147,4 +147,13 @@ inline void addToCellRange(float x, float y, int& minX, int& minY, int& maxX, in
      }
  }
  
 +#ifdef TRICKY_PORT
 +// PORT: the course data whose resolver has the table. Retail passes the table's address as the course data, as both
 +// start at 0 with g++ 2.95's layout; natively the resolver's vtable comes first (games/tricky/port).
-+inline cCourseData* courseDataOf(cAIUnknownRefMan* man)
++inline cCourseData* courseDataOf(cCourseRefMan* man)
 +{
 +    return ps2_ptr_cast<cCourseData*>(ps2_ptr_cast<char*>(man) - offsetof(cCourseData, Resolver.RefMan));
 +}
@@ -2078,29 +1919,29 @@ index fac62f1..6e9355d 100644
 +
  #endif /* OBJECT_OBJUNKNOWN346488_H */
 diff --git a/src/object/railmannode.cpp b/src/object/railmannode.cpp
-index 3e3461c..b91410a 100644
+index 9f93e4e..19c083e 100644
 --- a/src/object/railmannode.cpp
 +++ b/src/object/railmannode.cpp
-@@ -3054,4 +3054,4 @@ int gNumCollideEmitters[6] = { 0 };
+@@ -3055,4 +3055,4 @@ int gNumCollideEmitters[6] = { 0 };
  cRailManNode* cRailManNode::ActiveNode = 0;
  tMaterialRecord gCrowdMaterials[16] = { { 0 } };
  
 -tUVScrollModelUse gUVScrollModelUses[128] = { { 0 } };
 +tUVScrollModelUse gUVScrollModelUses[128] = {}; // PORT: {} (all zero, as { { 0 } }), as its pointer is a ps2::ptr32
 diff --git a/src/object/railmannode.h b/src/object/railmannode.h
-index 74eb563..6e9d8eb 100644
+index 6147906..64b5bde 100644
 --- a/src/object/railmannode.h
 +++ b/src/object/railmannode.h
-@@ -411,7 +411,7 @@ enum tUVScrollDrawn { kUVScrollNotDrawn, kUVScrollDrawn };
+@@ -436,7 +436,7 @@ enum tUVScrollDrawn { kUVScrollNotDrawn, kUVScrollDrawn };
  
- // How many UV scroll nodes use a model (unnamed table gUVScrollModelUses of 128 entries; descriptive name). Size 0xC.
+ // Descriptive name: a model that scroll nodes share.
  struct tUVScrollModelUse {
 -    /* 0x0 */ tModelRecord* Model; // 0 for a free entry
 +    /* 0x0 */ ps2::ptr32<tModelRecord> Model; // 0 for a free entry
      /* 0x4 */ int Count;
-     /* 0x8 */ tUVScrollDrawn Unknown8; // set when the last node of a model goes
+     /* 0x8 */ tUVScrollDrawn Drawn;
  };
-@@ -708,7 +708,7 @@ struct tCrowdBoxMaterialBlock {
+@@ -730,7 +730,7 @@ struct tCrowdBoxMaterialBlock {
      void setMaterial(int i, tMaterialRecord* material) { Materials[i] = material; }
  
      /* 0x00 */ int NumMaterials;
@@ -2108,43 +1949,34 @@ index 74eb563..6e9d8eb 100644
 +    /* 0x04 */ ps2::ptr32<tMaterialRecord> Materials[16];
  };
  
- class cCrowdBoxNodeState : public cReplayRecordHeader { // size 0x14, marker 0xDEADBF00 when written
-@@ -857,7 +857,7 @@ struct tCameraNodeData {
+ class cCrowdBoxNodeState : public cReplayRecordHeader {
+@@ -879,7 +879,7 @@ struct tCameraNodeData {
      /* 0x0C */ int Reverse; // 1 to play from the end
      union {
          /* 0x10 */ int Animation; // its index
--        /* 0x10 */ char* Name; // its name, for the constructor without script data
-+        /* 0x10 */ ps2::ptr32<char> Name; // its name, for the constructor without script data
-     };
- };
- 
-@@ -874,7 +874,7 @@ struct tCameraAnimation {
-     /* 0x50 */ float Length; // frames
-     /* 0x54 */ union {
-         int RecordOffset; // resolved to a pointer (ResolveCamera; tPS2Camera::AnimationOffset)
--        tAnimRecord* Record;
-+        ps2::ptr32<tAnimRecord> Record;
+-        /* 0x10 */ char* Name; // its name, as the front end gives it
++        /* 0x10 */ ps2::ptr32<char> Name; // its name, as the front end gives it
      };
  };
  
 diff --git a/src/object/scriptnode.cpp b/src/object/scriptnode.cpp
-index 74fc471..2d050b0 100644
+index d5d3d52..4e15849 100644
 --- a/src/object/scriptnode.cpp
 +++ b/src/object/scriptnode.cpp
 @@ -20,7 +20,7 @@
  #include "ui/overlaycolours.h"
  
- // The STL's: throw() gives retail's null test.
+ // The STL's construct. The match needs the throw().
 -inline void* operator new(unsigned int, void* place) throw() { return place; }
 +inline void* operator new(size_t, void* place) throw() { return place; }
  
- // A pose's pointer is saved relative to its table (descriptive names).
- inline void makeRelative(tScriptPose& pose)
+ // Descriptive names, for the next two: the replay keeps the sphere tree as its place in the course's table.
+ inline void makeRelative(tIntersectInfo& hit)
 diff --git a/src/object/scriptnode.h b/src/object/scriptnode.h
-index 3fa4ef4..95ff481 100644
+index ac740b7..1c5bac1 100644
 --- a/src/object/scriptnode.h
 +++ b/src/object/scriptnode.h
-@@ -25,7 +25,7 @@ struct tScriptData {
+@@ -75,7 +75,7 @@ struct tScriptData {
      /* 0x00 */ int NumCommands;
      /* 0x04 */ union {
          int CommandsOffset; // resolved to a pointer
@@ -2153,7 +1985,7 @@ index 3fa4ef4..95ff481 100644
      };
  };
  // A script that is found by its name (descriptive name). Size 0x18.
-@@ -48,7 +48,7 @@ struct tInstanceScripts {
+@@ -98,7 +98,7 @@ struct tInstanceScripts {
  struct tPackedModels {
      /* 0x0 */ union {
          int DataOffset; // resolved to a pointer
@@ -2162,7 +1994,7 @@ index 3fa4ef4..95ff481 100644
      };
      /* 0x4 */ int Unknown4;
      /* 0x8 */ int Count;
-@@ -73,42 +73,42 @@ struct tCourseScripts {
+@@ -131,42 +131,42 @@ struct tCourseScripts {
      /* 0x08 */ char Unknown08[8];
      /* 0x10 */ union {
          int IndicesOffset; // resolved to a pointer
@@ -2214,10 +2046,10 @@ index 3fa4ef4..95ff481 100644
  };
  
 diff --git a/src/realcore/file/cmn/loadpack.cpp b/src/realcore/file/cmn/loadpack.cpp
-index d5f809e..1fffc1d 100644
+index 57ef216..4afda06 100644
 --- a/src/realcore/file/cmn/loadpack.cpp
 +++ b/src/realcore/file/cmn/loadpack.cpp
-@@ -10,6 +10,9 @@ extern int (*gFileFree)(void* block);                              // and its fr
+@@ -10,6 +10,9 @@
  // doc/evidence/handwritten_asm.tsv.
  static inline void flushDataCache()
  {
@@ -2258,10 +2090,10 @@ index b561527..eac53c6 100644
          ".end MEM_copy\n");
 +#endif
 diff --git a/src/render/bxps2intc.cpp b/src/render/bxps2intc.cpp
-index 3e05b1d..84fbe5f 100644
+index 642889e..e5ca0fd 100644
 --- a/src/render/bxps2intc.cpp
 +++ b/src/render/bxps2intc.cpp
-@@ -58,6 +58,9 @@ void cPS2IntC::func_001C09C8()
+@@ -59,6 +59,9 @@ void cPS2IntC::func_001C09C8()
  // Hand-written in retail, see doc/evidence/handwritten_asm.tsv.
  void saveRegisters(unsigned long long* registers)
  {
@@ -2271,7 +2103,7 @@ index 3e05b1d..84fbe5f 100644
      asm volatile(
          ".set push\n"
          ".set noreorder\n"
-@@ -98,11 +101,15 @@ void saveRegisters(unsigned long long* registers)
+@@ -99,11 +102,15 @@ void saveRegisters(unsigned long long* registers)
          :
          : "r"(registers)
          : "$2", "memory");
@@ -2287,7 +2119,7 @@ index 3e05b1d..84fbe5f 100644
      asm volatile(
          ".set push\n"
          ".set noreorder\n"
-@@ -143,6 +150,7 @@ void restoreRegisters(const unsigned long long* registers)
+@@ -144,6 +151,7 @@ void restoreRegisters(const unsigned long long* registers)
          :
          : "r"(registers)
          : "$2", "memory");
@@ -2296,10 +2128,10 @@ index 3e05b1d..84fbe5f 100644
  
  // Restarts a stalled VIF1 and counts the interrupt.
 diff --git a/src/render/bxps2tex.cpp b/src/render/bxps2tex.cpp
-index 62c980f..a1e20b0 100644
+index 030fa75..75936e2 100644
 --- a/src/render/bxps2tex.cpp
 +++ b/src/render/bxps2tex.cpp
-@@ -860,6 +860,9 @@ void cPS2TexMan::layOutMemory(int a, int b, int c, int d)
+@@ -888,6 +888,9 @@ void cPS2TexMan::layOutMemory(int start, int size, int high8Start, int high8Size
              }
          }
      }
@@ -2307,26 +2139,26 @@ index 62c980f..a1e20b0 100644
 +    largest = 0;
 +#endif
      if (largest) {
-         char* buffer = static_cast<char*>(REAL__MEM_alloc("swizzle buffer", largest, 0x10));
+         char* buffer = static_cast<char*>(REAL__MEM_alloc("swizzle buffer", largest, MEMF_FROMTOP));
          for (int i = 0; i < NumTextures; i++) {
-@@ -1116,7 +1119,12 @@ int cPS2TexMan::EnsureResident(int textureId, int slot, unsigned long long*& pac
- // Descriptive name: a doubleword of the scratchpad (0x70000000), where retail builds the packet.
- static inline unsigned long long& scratchpad(int offset)
+@@ -1129,7 +1132,12 @@ int cPS2TexMan::EnsureResident(int textureId, int slot, unsigned long long*& pac
+ // Descriptive name: a doubleword of the scratchpad, the fast memory that this packet is built in.
+ static inline unsigned long long& scratchpad(int index)
  {
 +#ifdef TRICKY_PORT // PORT: no scratchpad natively; the packet goes nowhere anyway (games/tricky/port)
-+    alignas(16) static unsigned char packet[0x100];
-+    return *ps2_ptr_cast<unsigned long long*>(packet + offset);
++    alignas(16) static unsigned long long packet[0x20];
++    return packet[index];
 +#else
-     return *ps2_ptr_cast<unsigned long long*>(0x70000000 + offset);
+     return ps2_ptr_cast<unsigned long long*>(0x70000000)[index];
 +#endif
  }
  
  void cPS2TexMan::UploadImage(int textureId, int address)
 diff --git a/src/render/bxshadow.cpp b/src/render/bxshadow.cpp
-index 6b9f664..e64b834 100644
+index 1327746..9815da9 100644
 --- a/src/render/bxshadow.cpp
 +++ b/src/render/bxshadow.cpp
-@@ -194,8 +194,8 @@ void cPlayerShadow::CalculateShadowProjection(const t3Vector& pos, const t3Vecto
+@@ -193,8 +193,8 @@ void cPlayerShadow::CalculateShadowProjection(const t3Vector& pos, const t3Vecto
  
  void cPlayerShadow::AddShadow()
  {
@@ -2338,19 +2170,19 @@ index 6b9f664..e64b834 100644
  
  cPlayerShadow::cPlayerShadow()
 diff --git a/src/render/dmautil.cpp b/src/render/dmautil.cpp
-index 50ee6ff..c7ce3b9 100644
+index 2e3a789..f98a971 100644
 --- a/src/render/dmautil.cpp
 +++ b/src/render/dmautil.cpp
-@@ -10,6 +10,7 @@ extern char D_1E0[];
+@@ -11,6 +11,7 @@ extern char D_1E0[];
  
  void sendGifDma(void* data, int qwc, int flags)
  {
 +#ifndef TRICKY_PORT // PORT: no DMA controller natively: nothing is sent (games/tricky/port)
      unsigned int madr = ps2_ptr_cast<unsigned int>(data);
-     if (flags & 4) {
-         while (*D2_CHCR & 0x100) {
-@@ -27,10 +28,12 @@ void sendGifDma(void* data, int qwc, int flags)
-         while (*D2_CHCR & 0x100) {
+     if (flags & DMA_WAIT_IDLE) {
+         while (*D2_CHCR & DMA_BUSY) {
+@@ -28,10 +29,12 @@ void sendGifDma(void* data, int qwc, int flags)
+         while (*D2_CHCR & DMA_BUSY) {
          }
      }
 +#endif
@@ -2359,11 +2191,11 @@ index 50ee6ff..c7ce3b9 100644
  void sendVif0Dma(unsigned int madr, int qwc, int flags)
  {
 +#ifndef TRICKY_PORT // PORT: no DMA controller natively: nothing is sent (games/tricky/port)
-     if (flags & 4) {
-         while (*D0_CHCR & 0x100) {
+     if (flags & DMA_WAIT_IDLE) {
+         while (*D0_CHCR & DMA_BUSY) {
          }
-@@ -46,10 +49,12 @@ void sendVif0Dma(unsigned int madr, int qwc, int flags)
-         while (*D0_CHCR & 0x100) {
+@@ -47,10 +50,12 @@ void sendVif0Dma(unsigned int madr, int qwc, int flags)
+         while (*D0_CHCR & DMA_BUSY) {
          }
      }
 +#endif
@@ -2372,11 +2204,11 @@ index 50ee6ff..c7ce3b9 100644
  void dmaSendVif1Normal(unsigned int madr, int qwc, int flags)
  {
 +#ifndef TRICKY_PORT // PORT: no DMA controller natively: nothing is sent (games/tricky/port)
-     if (flags & 4) {
-         while (*D1_CHCR & 0x100) {
+     if (flags & DMA_WAIT_IDLE) {
+         while (*D1_CHCR & DMA_BUSY) {
          }
-@@ -65,10 +70,12 @@ void dmaSendVif1Normal(unsigned int madr, int qwc, int flags)
-         while (*D1_CHCR & 0x100) {
+@@ -66,10 +71,12 @@ void dmaSendVif1Normal(unsigned int madr, int qwc, int flags)
+         while (*D1_CHCR & DMA_BUSY) {
          }
      }
 +#endif
@@ -2385,11 +2217,11 @@ index 50ee6ff..c7ce3b9 100644
  void dmaRecvVif1Normal(unsigned int madr, int qwc, int flags)
  {
 +#ifndef TRICKY_PORT // PORT: no DMA controller natively: nothing is sent (games/tricky/port)
-     if (flags & 4) {
-         while (*D1_CHCR & 0x100) {
+     if (flags & DMA_WAIT_IDLE) {
+         while (*D1_CHCR & DMA_BUSY) {
          }
-@@ -84,10 +91,12 @@ void dmaRecvVif1Normal(unsigned int madr, int qwc, int flags)
-         while (*D1_CHCR & 0x100) {
+@@ -85,10 +92,12 @@ void dmaRecvVif1Normal(unsigned int madr, int qwc, int flags)
+         while (*D1_CHCR & DMA_BUSY) {
          }
      }
 +#endif
@@ -2398,11 +2230,11 @@ index 50ee6ff..c7ce3b9 100644
  void dmaToScratchpad(void* madr, void* sadr, int qwc, int flags)
  {
 +#ifndef TRICKY_PORT // PORT: no DMA controller natively: nothing is sent (games/tricky/port)
-     if (flags & 4) {
-         while (*D9_CHCR & 0x100) {
+     if (flags & DMA_WAIT_IDLE) {
+         while (*D9_CHCR & DMA_BUSY) {
          }
-@@ -100,10 +109,12 @@ void dmaToScratchpad(void* madr, void* sadr, int qwc, int flags)
-         while (*D9_CHCR & 0x100) {
+@@ -101,10 +110,12 @@ void dmaToScratchpad(void* madr, void* sadr, int qwc, int flags)
+         while (*D9_CHCR & DMA_BUSY) {
          }
      }
 +#endif
@@ -2411,11 +2243,11 @@ index 50ee6ff..c7ce3b9 100644
  void dmaFromScratchpad(void* sadr, void* madr, int qwc, int flags)
  {
 +#ifndef TRICKY_PORT // PORT: no DMA controller natively: nothing is sent (games/tricky/port)
-     if (flags & 4) {
-         while (*D8_CHCR & 0x100) {
+     if (flags & DMA_WAIT_IDLE) {
+         while (*D8_CHCR & DMA_BUSY) {
          }
-@@ -116,10 +127,12 @@ void dmaFromScratchpad(void* sadr, void* madr, int qwc, int flags)
-         while (*D8_CHCR & 0x100) {
+@@ -117,10 +128,12 @@ void dmaFromScratchpad(void* sadr, void* madr, int qwc, int flags)
+         while (*D8_CHCR & DMA_BUSY) {
          }
      }
 +#endif
@@ -2424,11 +2256,11 @@ index 50ee6ff..c7ce3b9 100644
  void sendVif1Chain(void* data, int flags)
  {
 +#ifndef TRICKY_PORT // PORT: no DMA controller natively: nothing is sent (games/tricky/port)
-     if (flags & 4) {
-         while (*D1_CHCR & 0x100) {
+     if (flags & DMA_WAIT_IDLE) {
+         while (*D1_CHCR & DMA_BUSY) {
          }
-@@ -139,10 +152,12 @@ void sendVif1Chain(void* data, int flags)
-         while (*D1_CHCR & 0x100) {
+@@ -140,10 +153,12 @@ void sendVif1Chain(void* data, int flags)
+         while (*D1_CHCR & DMA_BUSY) {
          }
      }
 +#endif
@@ -2437,11 +2269,11 @@ index 50ee6ff..c7ce3b9 100644
  void sendGifChain(void* data, int flags)
  {
 +#ifndef TRICKY_PORT // PORT: no DMA controller natively: nothing is sent (games/tricky/port)
-     if (flags & 4) {
-         while (*D2_CHCR & 0x100) {
+     if (flags & DMA_WAIT_IDLE) {
+         while (*D2_CHCR & DMA_BUSY) {
          }
-@@ -162,10 +177,12 @@ void sendGifChain(void* data, int flags)
-         while (*D2_CHCR & 0x100) {
+@@ -163,10 +178,12 @@ void sendGifChain(void* data, int flags)
+         while (*D2_CHCR & DMA_BUSY) {
          }
      }
 +#endif
@@ -2453,7 +2285,7 @@ index 50ee6ff..c7ce3b9 100644
      if (enable) {
          *D_CTRL |= 1;
          *D_PCR;
-@@ -173,6 +190,7 @@ void setDmaEnable(int enable)
+@@ -174,6 +191,7 @@ void setDmaEnable(int enable)
      } else {
          *D_CTRL &= ~1u;
      }
@@ -2461,38 +2293,14 @@ index 50ee6ff..c7ce3b9 100644
  }
  
  // Walks a DMA chain and rebases every REF tag's address onto the chain start, returning the address after the RET
-diff --git a/src/render/graphicsman.h b/src/render/graphicsman.h
-index 99e8501..da31138 100644
---- a/src/render/graphicsman.h
-+++ b/src/render/graphicsman.h
-@@ -62,8 +62,8 @@ struct tMeshQuadContext {
-     /* 0x00 */ int Unknown00;
-     /* 0x04 */ int Material; // its index in the model's material block
-     /* 0x08 */ int Unknown08;
--    /* 0x0C */ char* Data; // its DMA packet: UVs at 0x90, normals at 0xD0, vertices at 0x100
--    /* 0x10 */ unsigned long long* UVOffsetPacket; // descriptive name: RenderModel writes the UV offset here
-+    /* 0x0C */ ps2::ptr32<char> Data; // its DMA packet: UVs at 0x90, normals at 0xD0, vertices at 0x100
-+    /* 0x10 */ ps2::ptr32<unsigned long long> UVOffsetPacket; // descriptive name: RenderModel writes the UV offset here
- };
- struct tMeshQuadRecord {
-     /* 0x00 */ int Unknown00;
-@@ -72,7 +72,7 @@ struct tMeshQuadRecord {
-     /* 0x1C */ int Flags; // bit 0: its triangles have two sides
-     /* 0x20 */ int Unknown20; // how many contexts it has, summed over a model's meshes by cUVScrollNode
-     /* 0x24 */ char Unknown24[4];
--    /* 0x28 */ tMeshQuadContext** Contexts;
-+    /* 0x28 */ ps2::ptr32<ps2::ptr32<tMeshQuadContext>> Contexts;
- };
- 
- // One display mode (stride 0x94 in Tricky; SSX 3's is 0xA4). The name comes first; GetScreenWidth and
 diff --git a/src/render/graphicstypes.h b/src/render/graphicstypes.h
-index 53e3618..bb03378 100644
+index 12775b9..f185bf1 100644
 --- a/src/render/graphicstypes.h
 +++ b/src/render/graphicstypes.h
-@@ -35,7 +35,14 @@ struct tRGB {
+@@ -59,7 +59,14 @@ struct tRGB {
  };
  
- // A colour with float components, 0 to 1 (SSX 3's name; the order follows the name).
+ // A colour with float components, 0 to 1.
 +#ifdef TRICKY_PORT
 +// PORT: aligned as a t4Vector, which the game reads it as (reinterpret_cast<const t4Vector&>, as for the front end's
 +// colour tweens); natively that read is an aligned vector load, which faults on a colour 4 bytes aligned. No file
@@ -2505,11 +2313,11 @@ index 53e3618..bb03378 100644
      tARGB(float a, float r, float g, float b)
          : A(a),
 diff --git a/src/render/mdfblendedmatrix.h b/src/render/mdfblendedmatrix.h
-index bf812d5..2fc158c 100644
+index 61a836f..f7a0834 100644
 --- a/src/render/mdfblendedmatrix.h
 +++ b/src/render/mdfblendedmatrix.h
 @@ -11,7 +11,7 @@ struct tMdfBlendedMatrixComponent {
- // A matrix blended from several bone matrices (SSX 3's names and layout, from the PSP build). Size 0xC.
+ // A matrix blended from several bone matrices.
  struct tMdfBlendedMatrix {
      /* 0x0 */ int m_iNumMatrices;
 -    /* 0x4 */ tMdfBlendedMatrixComponent* m_matrixList;
@@ -2518,10 +2326,10 @@ index bf812d5..2fc158c 100644
  };
  
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 4fffc97..2c021d1 100644
+index 0872a0d..f7e9131 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
-@@ -93,6 +93,26 @@ static inline void writeLods(unsigned long long* packet, int at, const tPatchEnt
+@@ -95,6 +95,26 @@ static inline void writeLods(unsigned long long* packet, int at, const tPatchEnt
      words[at * 2 + 3] = entry->Lod[3];
  }
  
@@ -2539,7 +2347,7 @@ index 4fffc97..2c021d1 100644
 +            n = entry->Lod[k];
 +        }
 +    }
-+    port::gfx::set_view(gfxMan->mDrawStateMan->CurrentUnknown1C);
++    port::gfx::set_view(gfxMan->mDrawStateMan->CurrentViewState);
 +    port::gfx::draw_patch(entry->Patch, n, gfxMan->CurrentNetMatrix, gfxMan->ScreenScale, gfxMan->ScreenOffset,
 +                          *gfxMan->mCurrentDrawState);
 +}
@@ -2548,8 +2356,8 @@ index 4fffc97..2c021d1 100644
  cPS2BezierMan::cPS2BezierMan()
  {
      Init();
-@@ -251,7 +271,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
-                 packet[3] = 0x6C15800000000000;
+@@ -253,7 +273,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
+                 packet[3] = VIF_CODES(0, VIF_UNPACK(21, VIF_TOPS));
                  writePatch(packet, 4, entry, list, program);
                  vifPtr = packet + 18;
 +#ifdef TRICKY_PORT
@@ -2560,7 +2368,7 @@ index 4fffc97..2c021d1 100644
              }
          }
      }
-@@ -277,7 +301,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
+@@ -279,7 +303,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
              writeLods(packet, 4, entry);
              writePatch(packet, 6, entry, list, program);
              vifPtr = packet + 20;
@@ -2572,19 +2380,19 @@ index 4fffc97..2c021d1 100644
          }
      }
      gfxMan->SetTexture(-1, 0);
-@@ -345,7 +373,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -347,7 +375,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                      vifPtr = packet + 18;
                      end = packet + 16;
-                     gfxMan->func_001E91E8(1, 1);
+                     gfxMan->SetSecondTextureMode(GM_SECOND_INVERT, 1);
 +#ifdef TRICKY_PORT
 +                    portDrawPatch(gfxMan, entry);
 +#else
                      gfxMan->AddDMAToWorld(packet, end, false);
 +#endif
-                     gfxMan->func_001E91E8(2, 1);
-                     second = entry->Flag + 2;
+                     gfxMan->SetSecondTextureMode(GM_SECOND_SUBTRACT, 1);
+                     second = entry->FirstProgram + 2;
                      for (j = 0; j < numHits; j++) {
-@@ -370,7 +402,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -372,7 +404,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                              gfxMan->SetTexture(mQueued[hits[j]].Index, 1);
                              lightMap = mQueued[hits[j]].Index;
                          }
@@ -2596,19 +2404,19 @@ index 4fffc97..2c021d1 100644
                      }
                      list->NumPatches--;
                      if (entry == list->Patches) {
-@@ -417,7 +453,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -419,7 +455,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                  vifPtr = packet + 20;
                  end = packet + 18;
-                 gfxMan->func_001E91E8(1, 1);
+                 gfxMan->SetSecondTextureMode(GM_SECOND_INVERT, 1);
 +#ifdef TRICKY_PORT
 +                portDrawPatch(gfxMan, entry);
 +#else
                  gfxMan->AddDMAToWorld(packet, end, false);
 +#endif
-                 gfxMan->func_001E91E8(2, 1);
-                 second = entry->Flag + 2;
+                 gfxMan->SetSecondTextureMode(GM_SECOND_SUBTRACT, 1);
+                 second = entry->FirstProgram + 2;
                  for (j = 0; j < numHits; j++) {
-@@ -444,7 +484,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -446,7 +486,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                          gfxMan->SetTexture(mQueued[hits[j]].Index, 1);
                          lightMap = mQueued[hits[j]].Index;
                      }
@@ -2621,10 +2429,22 @@ index 4fffc97..2c021d1 100644
                  list->NumPatches--;
                  if (entry == list->Patches) {
 diff --git a/src/render/vu0patch.cpp b/src/render/vu0patch.cpp
-index 52e687c..5da7340 100644
+index 4055429..5da7340 100644
 --- a/src/render/vu0patch.cpp
 +++ b/src/render/vu0patch.cpp
-@@ -12,64 +12,72 @@ extern char gVu0ProgramChainA[];
+@@ -1,74 +1,83 @@
+ #include "common.h"
+ #include "gamedelete.h"
++// Retail's file has the course data's header: its .rodata is the type names of these classes.
+ #include "object/objunknown346488.h"
+ #include "render/vu0patch.h"
+ #include "eekernel.h"
+-#include "eeregs.h"
+ #include "realmem.h"
+ 
++// The VU0 microprogram chains.
+ // Descriptive name: the DMA chain with VU0's first microprograms.
+ extern char gVu0ProgramChainA[];
  // Descriptive name: the DMA chain with VU0's second microprograms.
  extern char gVu0ProgramChainB[];
  
@@ -2634,12 +2454,12 @@ index 52e687c..5da7340 100644
 +// below, so there is nothing to upload and this does nothing.
  void cPatchTessellator::UploadProgramChainA()
  {
--    while (*ps2_ptr_cast<volatile unsigned int*>(0x10008000) & 0x100) {
+-    while (*D0_CHCR & DMA_BUSY) {
 -    }
--    *ps2_ptr_cast<volatile unsigned int*>(0x10008030) = ps2_ptr_cast<unsigned int>(gVu0ProgramChainA);
--    *ps2_ptr_cast<volatile unsigned int*>(0x10008020) = 0;
--    *ps2_ptr_cast<volatile unsigned int*>(0x10008000) = 0x104;
--    while (*ps2_ptr_cast<volatile unsigned int*>(0x10008000) & 0x100) {
+-    *D0_TADR = ps2_ptr_cast<unsigned int>(gVu0ProgramChainA);
+-    *D0_QWC = 0;
+-    *D0_CHCR = 0x104; // start a chain
+-    while (*D0_CHCR & DMA_BUSY) {
 -    }
 -    FlushCache(0);
  }
@@ -2649,12 +2469,12 @@ index 52e687c..5da7340 100644
 +// (PatchPowers below), so this does nothing.
  void cPatchTessellator::UploadProgramChainB()
  {
--    while (*ps2_ptr_cast<volatile unsigned int*>(0x10008000) & 0x100) {
+-    while (*D0_CHCR & DMA_BUSY) {
 -    }
--    *ps2_ptr_cast<volatile unsigned int*>(0x10008030) = ps2_ptr_cast<unsigned int>(gVu0ProgramChainB);
--    *ps2_ptr_cast<volatile unsigned int*>(0x10008020) = 0;
--    *ps2_ptr_cast<volatile unsigned int*>(0x10008000) = 0x104;
--    while (*ps2_ptr_cast<volatile unsigned int*>(0x10008000) & 0x100) {
+-    *D0_TADR = ps2_ptr_cast<unsigned int>(gVu0ProgramChainB);
+-    *D0_QWC = 0;
+-    *D0_CHCR = 0x104; // start a chain
+-    while (*D0_CHCR & DMA_BUSY) {
 +}
 +
 +// The 10 x 10 points of the last patch LoadBasis evaluated, in the order ReadResults copies them out (retail kept
@@ -2680,7 +2500,7 @@ index 52e687c..5da7340 100644
 +    return powers;
  }
  
--// EA hand-written VU0 code (SSX 3 has the same function).
+-// Hand-written VU0 code.
 +// Ported from DevvyDont's vu0_runProgramWithMatrices: retail loaded the patch's 16 basis rows (the four matrices
 +// from basis on) into VU0 and ran the tesselation microprogram. The port evaluates the patch here: for row i and
 +// column j of the 10 x 10 grid, point = sum over k of (basis[k] * powers[i]) * powers[j].k, where
@@ -2740,11 +2560,11 @@ index 52e687c..5da7340 100644
      for (int i = 9; i >= 0; i--) {
          dest[0] = src[0];
          dest[1] = src[1];
-@@ -86,12 +94,13 @@ void cPatchTessellator::ReadResults(t4Vector* dest)
+@@ -85,12 +94,13 @@ void cPatchTessellator::ReadResults(t4Vector* dest)
      }
  }
  
--// EA hand-written VU0 code: cfc2.i waits for the microprogram.
+-// Hand-written VU0 code: cfc2.i waits for the microprogram.
 +// Retail read VU0's vi1, which waited for the microprogram to finish. LoadBasis now finishes the work before it
 +// returns, so there is nothing to wait for; this returns 0.
 +// PORT TODO: the value the microprogram left in vi1 is unknown; the only caller (cAIFwdDiffCache::TesselatePatch)
@@ -2759,7 +2579,7 @@ index 52e687c..5da7340 100644
  
  cPatchTessellator gPatchTessellator;
 diff --git a/src/replay/replay.cpp b/src/replay/replay.cpp
-index f02f4e5..917edcb 100644
+index f33c817..5ceb1e4 100644
 --- a/src/replay/replay.cpp
 +++ b/src/replay/replay.cpp
 @@ -15,7 +15,7 @@
@@ -2771,21 +2591,21 @@ index f02f4e5..917edcb 100644
  #include <string.h>
  #include "camera/camcontrol.h"
  
-@@ -2212,7 +2212,7 @@ void cReplay::initSave()
+@@ -2177,7 +2177,7 @@ void cReplay::initSave()
  void cReplay::writeBuffered()
  {
      if (WriteSrc && WriteSrcSize > 0) {
--        int size = WriteSrcSize <? (0x4000 - WriteSize);
-+        int size = ps2_min(WriteSrcSize, (0x4000 - WriteSize));
+-        int size = WriteSrcSize <? (kWriteBlockSize - WriteSize);
++        int size = ps2_min(WriteSrcSize, (kWriteBlockSize - WriteSize));
          if (size > 0) {
              MEM_copy(WriteData, WriteSrc, size);
              WriteData += size;
 diff --git a/src/shape/cmn/shplongname.cpp b/src/shape/cmn/shplongname.cpp
-index 17c7038..c271ae8 100644
+index 7f70155..7ae385d 100644
 --- a/src/shape/cmn/shplongname.cpp
 +++ b/src/shape/cmn/shplongname.cpp
-@@ -25,6 +25,10 @@ char* SHAPE_longname(const SHAPE* shape)
- int func_002C2660(const void* file)
+@@ -26,6 +26,10 @@ char* SHAPE_longname(const SHAPE* shape)
+ int SHAPE_count(const void* file)
  {
      int count;
 +#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
@@ -2796,7 +2616,7 @@ index 17c7038..c271ae8 100644
      return count;
  }
 diff --git a/src/shape/cmn/shpsubs.cpp b/src/shape/cmn/shpsubs.cpp
-index 2a77196..1230382 100644
+index fbfae50..2ed8c9a 100644
 --- a/src/shape/cmn/shpsubs.cpp
 +++ b/src/shape/cmn/shpsubs.cpp
 @@ -1,9 +1,20 @@
@@ -2807,8 +2627,8 @@ index 2a77196..1230382 100644
  
  // Hand-written asm in retail (see doc/evidence/handwritten_asm.tsv). It returns from inside its asm, and GCC would add a
  // return of its own after an inline block, so it is defined here as top-level assembly.
- // Returns the shape a directory entry of a shape file points to, or 0 when index is not below the entry count. Its
- // declaration is in shape.h. SSX 3's version (src/shape/cmn/shpsubs.cpp) is the same code.
+ // Returns the shape a directory entry of a shape file points to, or 0 when index is not below the entry count.
+ // The declaration is in shape.h.
 +#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
 +void* SHAPE_pointer(void* file, int index)
 +{
@@ -2829,7 +2649,7 @@ index 2a77196..1230382 100644
  // Hand-written asm in retail (see doc/evidence/handwritten_asm.tsv). It returns from inside its asm, and GCC would add a
  // return of its own after an inline block, so it is defined here as top-level assembly.
  // Copies the 4-character name of an image into name (4 zero bytes when index is not below the entry count) and returns
- // name. SSX 3's version is the same code.
+ // name.
 +#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
 +extern "C" char* SHAPE_name(void* file, int index, char* name)
 +{
@@ -2850,70 +2670,40 @@ index 2a77196..1230382 100644
          ".set pop\n"
          ".end SHAPE_name\n");
 +#endif
-diff --git a/src/snd/cmn/spktplay.cpp b/src/snd/cmn/spktplay.cpp
-index 477a6f2..8bb7d51 100644
---- a/src/snd/cmn/spktplay.cpp
-+++ b/src/snd/cmn/spktplay.cpp
-@@ -19,7 +19,13 @@ int SNDPKTPLAYI_gethighchannel(int key, int numchan)
- 
- int SNDPKTPLAYI_overhead(int packets)
- {
-+#ifdef TRICKY_PORT
-+    // PORT: sizeof the entry and the channel (0x20 and 0x7C on the PS2); both hold pointers, so natively they are
-+    // larger and the queue overran the stream's block.
-+    return packets * (int)sizeof(SNDPACKETENTRY) + (int)sizeof(SNDPACKETCHAN);
-+#else
-     return packets * 0x20 + 0x7C;
-+#endif
- }
- 
- int SNDPKTPLAY_overhead(int packets)
-@@ -52,7 +58,11 @@ int SNDPKTPLAY_create(void (*preleasefunc)(void* data, void* clientdata),
-     mem = static_cast<char*>(mem) + SNDPLATFORM_packetoverhead();
-     memsize -= SNDPLATFORM_packetoverhead();
-     SNDPACKETCHAN* pc = static_cast<SNDPACKETCHAN*>(mem);
-+#ifdef TRICKY_PORT
-+    pc->maxpackets = static_cast<unsigned int>(memsize - sizeof(SNDPACKETCHAN)) / sizeof(SNDPACKETENTRY); // PORT: as above
-+#else
-     pc->maxpackets = static_cast<unsigned int>(memsize - 0x7C) >> 5;
-+#endif
-     pc->pplatformmem = platformmem;
-     pc->preleasefunc = preleasefunc;
-     pc->pframesfunc = pframesfunc;
 diff --git a/src/snd/cmn/stpparse.cpp b/src/snd/cmn/stpparse.cpp
-index edfb8d4..2412145 100644
+index 0ac975c..a5f6460 100644
 --- a/src/snd/cmn/stpparse.cpp
 +++ b/src/snd/cmn/stpparse.cpp
 @@ -19,6 +19,9 @@ int SNDI_parsetimbre(void** cursor, SNDIPATCHHEADER* patch)
-     for (i = 0; i < 38; i++) {
+     for (i = 0; i < NUMCOMMONTAGS; i++) {
          ptr[i] = 0;
      }
 +#ifdef TRICKY_PORT
-+    ptr[25] = snddefaultenvelope; // PORT: see val[25]
++    ptr[SNDTAG_ENVELOPE] = snddefaultenvelope; // PORT: see val[SNDTAG_ENVELOPE]
 +#endif
-     for (i = 0; i < 40; i++) {
+     for (i = 0; i < NUMPLATFORMTAGS; i++) {
          platptr[i] = 0;
      }
 @@ -42,7 +45,13 @@ int SNDI_parsetimbre(void** cursor, SNDIPATCHHEADER* patch)
-     val[19] = 0;
+     val[SNDTAG_FXLEVEL] = 0;
      patch->numuserdata = 0;
-     val[23] = 0;
+     val[SNDTAG_BENDTABLE] = 0;
 +#ifdef TRICKY_PORT
-+    // PORT: the default envelope goes in ptr[25] with a value of 0 (retail put its address in val[25] over a null
-+    // ptr[25]); penvelope = ptr[25] + val[25] is the same address, without the trip through an int. As SSX 3's port.
-+    val[25] = 0;
++    // PORT: the default envelope goes in ptr[SNDTAG_ENVELOPE] with a value of 0 (retail put its address in the value
++    // over a null pointer); penvelope = ptr + val is the same address, without the trip through an int. As SSX 3's port.
++    val[SNDTAG_ENVELOPE] = 0;
 +#else
-     val[25] = ps2_ptr_cast<int>(snddefaultenvelope);
+     val[SNDTAG_ENVELOPE] = ps2_ptr_cast<int>(snddefaultenvelope);
 +#endif
-     val[28] = 127;
-     val[29] = 0;
-     val[30] = 0;
+     val[SNDTAG_INITIALENVVOL] = 127;
+     val[SNDTAG_LFOVOL] = 0;
+     val[SNDTAG_LFOVOLLENGTH] = 0;
 diff --git a/src/snd/extern/coda/ps2/lpcsynthesis.cpp b/src/snd/extern/coda/ps2/lpcsynthesis.cpp
-index 1ebd39e..9adb867 100644
+index bd87302..2a67a68 100644
 --- a/src/snd/extern/coda/ps2/lpcsynthesis.cpp
 +++ b/src/snd/extern/coda/ps2/lpcsynthesis.cpp
 @@ -8,6 +8,35 @@
- // saving them, so they are left out of the clobbers.
+ // clobbers.
  void Snd::lpcsynthesis(int count, const float* lpc, float* history, float* data)
  {
 +#ifdef TRICKY_PORT // PORT: the hand-written EE code in C, from SSX 3's copy of the same filter (games/tricky/port)
@@ -2955,12 +2745,12 @@ index 1ebd39e..9adb867 100644
 +#endif
  }
 diff --git a/src/snd/mix/sfft16.cpp b/src/snd/mix/sfft16.cpp
-index 3aa0ef8..9fd09c5 100644
+index 200cee5..83f8f17 100644
 --- a/src/snd/mix/sfft16.cpp
 +++ b/src/snd/mix/sfft16.cpp
 @@ -28,6 +28,13 @@ void SFILTER_ft16init(FT16STATE* ps)
  // Clamps floats to 16 bits and converts them: one at a time for a count that isn't a multiple of 4, then four a pass.
- void func_002E3A5C(int frames, float* psrc, short* pdst)
+ void MIXI_convertfloatto16(int frames, float* psrc, short* pdst)
  {
 +#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
 +    for (int i = 0; i < frames; i++) {
@@ -2972,7 +2762,7 @@ index 3aa0ef8..9fd09c5 100644
      __asm__ volatile(".set push\n"
                       ".set noreorder\n"
                       "addiu      $8, $0, -0x8000\n"
-@@ -86,12 +93,19 @@ void func_002E3A5C(int frames, float* psrc, short* pdst)
+@@ -86,12 +93,19 @@ void MIXI_convertfloatto16(int frames, float* psrc, short* pdst)
                       : "+r"(frames), "+r"(psrc), "+r"(pdst)
                       :
                       : "$8", "$9", "$10", "$11", "$15", "$f8", "$f9", "$f10", "$f11", "$f16", "$f17", "memory");
@@ -2981,7 +2771,7 @@ index 3aa0ef8..9fd09c5 100644
  
  // Hand-written asm in retail (see doc/evidence/handwritten_asm.tsv): inline asm.
  // Turns the mix buffer into 16-bit samples: shifts out the 7 fraction bits and clamps, 16 frames a pass.
- void func_002E3B2C(int frames, int* psrc, short* pdst)
+ void MIXI_convertmixto16(int frames, int* psrc, short* pdst)
  {
 +#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
 +    for (int i = 0; i < frames; i++) {
@@ -2992,19 +2782,19 @@ index 3aa0ef8..9fd09c5 100644
      __asm__ volatile(".set push\n"
                       ".set noreorder\n"
                       "addi       $8, $0, -0x8000\n"
-@@ -130,4 +144,5 @@ void func_002E3B2C(int frames, int* psrc, short* pdst)
+@@ -130,4 +144,5 @@ void MIXI_convertmixto16(int frames, int* psrc, short* pdst)
                       : "+r"(frames), "+r"(psrc), "+r"(pdst)
                       :
                       : "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "memory");
 +#endif
  }
 diff --git a/src/snd/mix/sfrsf.cpp b/src/snd/mix/sfrsf.cpp
-index 628b1ce..efb6331 100644
+index 52fddc6..b8bcf0b 100644
 --- a/src/snd/mix/sfrsf.cpp
 +++ b/src/snd/mix/sfrsf.cpp
 @@ -6,6 +6,10 @@
  // Resamples by taking the nearest earlier sample, four frames a pass.
- void func_002E4510(RSFSTATE* prss, int frames, short* psrc, short* pdst)
+ void SFILTER_rsfnearest(RSFSTATE* prss, int frames, short* psrc, short* pdst)
  {
 +#ifdef TRICKY_PORT // PORT: TODO(step 3) (games/tricky/port)
 +    (void)prss; (void)psrc;
@@ -3013,15 +2803,15 @@ index 628b1ce..efb6331 100644
      __asm__ volatile(".set push\n"
                       ".set noreorder\n"
                       "sll        %0, %0, 1\n"
-@@ -47,6 +51,7 @@ void func_002E4510(RSFSTATE* prss, int frames, short* psrc, short* pdst)
+@@ -47,6 +51,7 @@ void SFILTER_rsfnearest(RSFSTATE* prss, int frames, short* psrc, short* pdst)
                       : "+r"(frames), "+r"(pdst)
                       : "r"(prss), "r"(psrc)
                       : "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$24", "memory");
 +#endif
  }
  
- // 99.7%, see doc/problematic_functions.md
-@@ -206,6 +211,12 @@ void SFILTER_rsfinit(RSFSTATE* prss, int cpu, int method)
+ // Resamples with linear interpolation, four frames a pass.
+@@ -205,6 +210,12 @@ void SFILTER_rsfinit(RSFSTATE* prss, int cpu, int method)
  // Adds a voice's samples, times the gain, to a mix buffer: one at a time until both sides are aligned, then 16 a pass.
  void MIXI_mixscaled(int frames, int gain, short* psrc, int* pdst)
  {
@@ -3034,19 +2824,19 @@ index 628b1ce..efb6331 100644
      __asm__ volatile(".set push\n"
                       ".set noreorder\n"
                       "sra        $8, %3, 8\n"
-@@ -270,4 +281,5 @@ void MIXI_mixscaled(int frames, int gain, short* psrc, int* pdst)
+@@ -269,4 +280,5 @@ void MIXI_mixscaled(int frames, int gain, short* psrc, int* pdst)
                       : "+r"(frames), "+r"(psrc), "+r"(pdst)
                       : "r"(gain)
                       : "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "hi", "lo", "memory");
 +#endif
  }
 diff --git a/src/snd/mix/sfxrevc.cpp b/src/snd/mix/sfxrevc.cpp
-index f3e43b8..833fa84 100644
+index eb97604..17a3e2c 100644
 --- a/src/snd/mix/sfxrevc.cpp
 +++ b/src/snd/mix/sfxrevc.cpp
 @@ -54,6 +54,18 @@ void MIX_restorereverb(void)
  // Adds psrc to pdst, 16 frames a pass, without overflow (paddsw).
- void func_002E4F18(int frames, int* psrc, int* pdst)
+ void MIXI_addbuffer(int frames, int* psrc, int* pdst)
  {
 +#ifdef TRICKY_PORT // PORT: the hand-written EE code in C (games/tricky/port)
 +    // paddsw: a saturating add, 16 frames a pass and at least one pass.
@@ -3063,7 +2853,7 @@ index f3e43b8..833fa84 100644
      // $4 is in the clobbers although the asm never writes it: retail copies the argument out of it first.
      __asm__ volatile(".set push\n"
                       ".set noreorder\n"
-@@ -86,6 +98,7 @@ void func_002E4F18(int frames, int* psrc, int* pdst)
+@@ -86,6 +98,7 @@ void MIXI_addbuffer(int frames, int* psrc, int* pdst)
                       : "+r"(frames)
                       : "r"(psrc), "r"(pdst)
                       : "$4", "$6", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$22", "memory");
@@ -3071,17 +2861,17 @@ index f3e43b8..833fa84 100644
  }
  
  // Hand-written asm in retail (see doc/evidence/handwritten_asm.tsv): inline asm.
-@@ -93,6 +106,9 @@ void func_002E4F18(int frames, int* psrc, int* pdst)
+@@ -93,6 +106,9 @@ void MIXI_addbuffer(int frames, int* psrc, int* pdst)
  // done one at a time and the rest four a pass, in asm. Both pointers into the delay line go backward.
- void func_002E4F98(SNDFXDELAY* pdelay, int frames, int* psrc, int* pdst)
+ void MIXI_rundelay(SNDFXDELAY* pdelay, int frames, int* psrc, int* pdst)
  {
 +#ifdef TRICKY_PORT // PORT: TODO(step 3) (games/tricky/port)
 +    (void)pdelay; (void)frames; (void)psrc; (void)pdst; // TODO(step 3): silence until this is worked out from the asm below (no reverb)
 +#else
      int odd = frames & 3;
-     int* pwrite = pdelay->pbuf + pdelay->Unknown00;
-     int* pread = pdelay->pbuf + pdelay->Unknown04;
-@@ -218,6 +234,7 @@ void func_002E4F98(SNDFXDELAY* pdelay, int frames, int* psrc, int* pdst)
+     int* pwrite = pdelay->pbuf + pdelay->writepos;
+     int* pread = pdelay->pbuf + pdelay->readpos;
+@@ -218,6 +234,7 @@ void MIXI_rundelay(SNDFXDELAY* pdelay, int frames, int* psrc, int* pdst)
                           : "$2", "$4", "$5", "$6", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$24",
                             "$25", "hi", "lo", "memory");
      }
@@ -3089,95 +2879,21 @@ index f3e43b8..833fa84 100644
  }
  
  // The unit's .data, at the end of the file (doc/data_sections.md).
-diff --git a/src/snd/mix/sinit16.cpp b/src/snd/mix/sinit16.cpp
-index a48cf6f..df247f2 100644
---- a/src/snd/mix/sinit16.cpp
-+++ b/src/snd/mix/sinit16.cpp
-@@ -5,9 +5,21 @@
- void MIXI_initunpack16(void)
- {
-     sndmix.filterunpackinit[3] = SFILTER_unpackfinit;
-+#ifdef TRICKY_PORT
-+    sndmix.filterunpacksize[3] = sizeof(UNPACKFSTATE); // PORT: was 0x20, its PS2 size; it holds pointers
-+#else
-     sndmix.filterunpacksize[3] = 0x20;
-+#endif
-     sndmix.filterunpackinit[4] = SFILTER_unpacklfinit;
-+#ifdef TRICKY_PORT
-+    sndmix.filterunpacksize[4] = sizeof(UNPACKLFSTATE); // PORT: was 0x24, its PS2 size; it holds pointers
-+#else
-     sndmix.filterunpacksize[4] = 0x24;
-+#endif
-     sndmix.filterunpackinit[5] = SFILTER_unpackpfinit;
-+#ifdef TRICKY_PORT
-+    sndmix.filterunpacksize[5] = sizeof(UNPACKPFSTATE); // PORT: was 0x28, its PS2 size; it holds pointers
-+#else
-     sndmix.filterunpacksize[5] = 0x28;
-+#endif
- }
-diff --git a/src/snd/mix/sinitut.cpp b/src/snd/mix/sinitut.cpp
-index 6c6894f..1665878 100644
---- a/src/snd/mix/sinitut.cpp
-+++ b/src/snd/mix/sinitut.cpp
-@@ -5,9 +5,17 @@
- void MIXI_initunpackmt(void)
- {
-     sndmix.filterunpackinit[9] = SFILTER_unpackmtfinit;
-+#ifdef TRICKY_PORT
-+    sndmix.filterunpacksize[9] = sizeof(UNPACKMTFSTATE); // PORT: was 0xD6C, its PS2 size; it holds pointers
-+#else
-     sndmix.filterunpacksize[9] = 0xD6C;
-+#endif
-     sndmix.filterunpackinit[11] = SFILTER_unpackmtpfinit;
-+#ifdef TRICKY_PORT
-+    sndmix.filterunpacksize[11] = sizeof(UNPACKMTPFSTATE); // PORT: was 0xD78, its PS2 size; it holds pointers
-+#else
-     sndmix.filterunpacksize[11] = 0xD78;
-+#endif
- }
- 
- int SFILTER_unpackgetframemtf(void* pstate)
-diff --git a/src/snd/mix/sinitxa.cpp b/src/snd/mix/sinitxa.cpp
-index 42d32c8..4997111 100644
---- a/src/snd/mix/sinitxa.cpp
-+++ b/src/snd/mix/sinitxa.cpp
-@@ -5,9 +5,21 @@
- void MIXI_initunpackxa(void)
- {
-     sndmix.filterunpackinit[6] = SFILTER_unpackxafinit;
-+#ifdef TRICKY_PORT
-+    sndmix.filterunpacksize[6] = sizeof(UNPACKXAFSTATE); // PORT: was 0x6C, its PS2 size; it holds pointers
-+#else
-     sndmix.filterunpacksize[6] = 0x6C;
-+#endif
-+#ifdef TRICKY_PORT
-+    sndmix.filterunpacksize[7] = sizeof(UNPACKXALFSTATE); // PORT: was 0xB4, its PS2 size; it holds pointers
-+#else
-     sndmix.filterunpacksize[7] = 0xB4;
-+#endif
-     sndmix.filterunpackinit[7] = SFILTER_unpackxalfinit;
-     sndmix.filterunpackinit[8] = SFILTER_unpackxapfinit;
-+#ifdef TRICKY_PORT
-+    sndmix.filterunpacksize[8] = sizeof(UNPACKXAPFSTATE); // PORT: was 0x74, its PS2 size; it holds pointers
-+#else
-     sndmix.filterunpacksize[8] = 0x74;
-+#endif
- }
 diff --git a/src/snd/mix/smixer.cpp b/src/snd/mix/smixer.cpp
-index 3566c49..e4b162d 100644
+index 2a5ff7a..cddef95 100644
 --- a/src/snd/mix/smixer.cpp
 +++ b/src/snd/mix/smixer.cpp
-@@ -64,14 +64,14 @@ void MIX_create(MIXCONFIG* pmc)
+@@ -65,14 +65,14 @@ void MIX_create(MIXCONFIG* pmc)
      for (i = 0; i < 2; i++) {
-         sndmix.punalignedtempbuf[i] = SNDMEMI_allocz(0x107E);
+         sndmix.punalignedtempbuf[i] = SNDMEMI_allocz((4 * MIX_MAXFRAMES + 63) * sizeof(short));
          sndmix.ptempbuf[i] = static_cast<short*>(sndmix.punalignedtempbuf[i]) + 2;
 -        while (ps2_ptr_cast<unsigned int>(sndmix.ptempbuf[i]) & 0x3F) {
 +        while ((uintptr_t)sndmix.ptempbuf[i] & 0x3F) { // PORT: the real address (games/tricky/port)
              sndmix.ptempbuf[i]++;
          }
      }
-     for (i = 0; i < sndmix.mc.Unknown5; i++) {
-         sndmix.punalignedmixbuf[i] = SNDMEMI_allocz(0x840);
+     for (i = 0; i < sndmix.mc.numoutputs; i++) {
+         sndmix.punalignedmixbuf[i] = SNDMEMI_allocz((MIX_MAXFRAMES + 16) * sizeof(int));
          sndmix.pmixbuf[i] = static_cast<int*>(sndmix.punalignedmixbuf[i]);
 -        while (ps2_ptr_cast<unsigned int>(sndmix.pmixbuf[i]) & 0x3F) {
 +        while ((uintptr_t)sndmix.pmixbuf[i] & 0x3F) { // PORT: the real address (games/tricky/port)
@@ -3185,12 +2901,12 @@ index 3566c49..e4b162d 100644
          }
      }
 diff --git a/src/snd/mix/supxaf.cpp b/src/snd/mix/supxaf.cpp
-index f87573e..26d4d5b 100644
+index 4a0c7cd..00c4444 100644
 --- a/src/snd/mix/supxaf.cpp
 +++ b/src/snd/mix/supxaf.cpp
-@@ -350,6 +350,9 @@ extern int kXaPredictors[]; // the predictors: two 16-bit coefficients for each
+@@ -349,6 +349,9 @@ extern int kXaPredictors[]; // descriptive name
  // predictor and the shift, and each other one two samples. The last two samples and the pointers are kept in pxa.
- void func_002E28C8(XADECODE* pxa)
+ void SNDI_decodexa(XADECODE* pxa)
  {
 +#ifdef TRICKY_PORT // PORT: TODO(step 3) (games/tricky/port)
 +    (void)pxa; // TODO(step 3): silence until this is worked out from the asm below (EA-XA samples stay unplayed)
@@ -3198,14 +2914,14 @@ index f87573e..26d4d5b 100644
      int left;
  
      // $4 is in the clobbers although the asm never writes it: retail copies the argument out of it first.
-@@ -533,6 +536,7 @@ void func_002E28C8(XADECODE* pxa)
+@@ -532,6 +535,7 @@ void SNDI_decodexa(XADECODE* pxa)
                       : "$4", "$5", "$6", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$22", "$23",
                         "hi", "lo", "memory");
      pxa->frames = left;
 +#endif
  }
  
- // The unit's initialised data. It follows the functions: GCC names the static initialiser after the first global
+ // The match needs this after the functions: the static initialiser is named after the first global that a file defines.
 diff --git a/src/snd/ps2/smemcpy.cpp b/src/snd/ps2/smemcpy.cpp
 index aae9b38..55f8f8a 100644
 --- a/src/snd/ps2/smemcpy.cpp
@@ -3227,10 +2943,10 @@ index aae9b38..55f8f8a 100644
 +#endif
  }
 diff --git a/src/snd/ps2/snddrv.cpp b/src/snd/ps2/snddrv.cpp
-index 9a06bb3..24a76c6 100644
+index ba3ad26..f99992a 100644
 --- a/src/snd/ps2/snddrv.cpp
 +++ b/src/snd/ps2/snddrv.cpp
-@@ -24,6 +24,7 @@ static char snddrvsifdata[0x30];            // the data passed to our handler
+@@ -21,6 +21,7 @@ static char snddrvsifdata[0x30];                              // the data passed
  // and overflow or underflow bits, and the second one is negated for the sign bit.
  void SNDDRV_vu0setmacflags(int flags)
  {
@@ -3238,7 +2954,7 @@ index 9a06bb3..24a76c6 100644
      float lhs[4] __attribute__((aligned(16)));
      float rhs[4] __attribute__((aligned(16)));
      int i;
-@@ -56,12 +57,14 @@ void SNDDRV_vu0setmacflags(int flags)
+@@ -53,12 +54,14 @@ void SNDDRV_vu0setmacflags(int flags)
                           "vnop\n"
                           :
                           : "m"(lhs[0]), "m"(rhs[0]));
@@ -3253,7 +2969,7 @@ index 9a06bb3..24a76c6 100644
      __asm__ volatile(".set push\n"
                       ".set noreorder\n"
                       "daddu      $8, %0, $0\n"
-@@ -106,12 +109,14 @@ void SNDDRV_vu0save(void* buf)
+@@ -103,12 +106,14 @@ void SNDDRV_vu0save(void* buf)
                       :
                       : "r"(buf)
                       : "$8", "$9", "memory");
@@ -3268,7 +2984,7 @@ index 9a06bb3..24a76c6 100644
      __asm__ __volatile__(".set push\n"
                           ".set noreorder\n"
                           "daddu      $8, %0, $0\n"
-@@ -162,11 +167,13 @@ void SNDDRV_vu0restore(void* buf)
+@@ -159,11 +164,13 @@ void SNDDRV_vu0restore(void* buf)
                           :
                           : "r"(buf)
                           : "$8", "$9", "memory");
@@ -3279,13 +2995,13 @@ index 9a06bb3..24a76c6 100644
  void SNDDRV_sprsave(void)
  {
 +#ifndef TRICKY_PORT // PORT: no scratchpad DMA natively (games/tricky/port)
-     SndDrvPs2.UnknownB3C[0] = *D8_MADR;
-     SndDrvPs2.UnknownB3C[1] = *D8_SADR;
-     SndDrvPs2.UnknownB3C[2] = *D8_QWC;
-@@ -176,11 +183,13 @@ void SNDDRV_sprsave(void)
-     SndDrvPs2.UnknownB3C[6] = *D9_QWC;
+     SndDrvPs2.dmaregs[0] = *D8_MADR;
+     SndDrvPs2.dmaregs[1] = *D8_SADR;
+     SndDrvPs2.dmaregs[2] = *D8_QWC;
+@@ -173,11 +180,13 @@ void SNDDRV_sprsave(void)
+     SndDrvPs2.dmaregs[6] = *D9_QWC;
      SNDDRV_dmafromspr(sndgs.sso.set.fastramaddr, ps2_ptr_cast<int>(SndDrvPs2.pscratchsave),
-                       SndDrvPs2.fastramsize >> 4, 0x10000);
+                       SndDrvPs2.fastramsize >> 4, SPRDMA_WAIT);
 +#endif
  }
  
@@ -3294,29 +3010,29 @@ index 9a06bb3..24a76c6 100644
  {
 +#ifndef TRICKY_PORT // PORT: no scratchpad DMA natively (games/tricky/port)
      SNDDRV_dmatospr(ps2_ptr_cast<int>(SndDrvPs2.pscratchsave), sndgs.sso.set.fastramaddr,
-                     SndDrvPs2.fastramsize >> 4, 0x10000);
-     *D8_MADR = SndDrvPs2.UnknownB3C[0];
-@@ -190,6 +199,7 @@ void SNDDRV_sprrestore(void)
-     *D9_TADR = SndDrvPs2.UnknownB3C[4];
-     *D9_SADR = SndDrvPs2.UnknownB3C[5];
-     *D9_QWC = SndDrvPs2.UnknownB3C[6];
+                     SndDrvPs2.fastramsize >> 4, SPRDMA_WAIT);
+     *D8_MADR = SndDrvPs2.dmaregs[0];
+@@ -187,6 +196,7 @@ void SNDDRV_sprrestore(void)
+     *D9_TADR = SndDrvPs2.dmaregs[4];
+     *D9_SADR = SndDrvPs2.dmaregs[5];
+     *D9_QWC = SndDrvPs2.dmaregs[6];
 +#endif
  }
  
  // Calls a function of the IOP driver with size bytes of data and returns its reply.
-@@ -453,7 +463,11 @@ void SNDDRV_initpacketbuffer(void)
+@@ -450,7 +460,11 @@ void SNDDRV_initpacketbuffer(void)
      int channels;
      int i;
  
 +#ifdef TRICKY_PORT // PORT: no uncached alias natively (games/tricky/port)
 +    SndDrvPs2.ppacketbuf = ps2_ptr_cast<char*>(snddrvcmdbuffer);
 +#else
-     SndDrvPs2.ppacketbuf = ps2_ptr_cast<char*>(ps2_ptr_cast<int>(snddrvcmdbuffer) | 0x20000000);
+     SndDrvPs2.ppacketbuf = ps2_ptr_cast<char*>(ps2_ptr_cast<int>(snddrvcmdbuffer) | UNCACHED);
 +#endif
-     memset(SndDrvPs2.ppacketbuf, 0, 0x2C00);
+     memset(SndDrvPs2.ppacketbuf, 0, PACKETBUFSIZE);
      length = samples = (sndgs.sso.set.outputrate << 9) / 48000;
      SndDrvPs2.packetbufused = 0;
-@@ -1318,6 +1332,29 @@ int SNDPLATFORM_playtimbre(SNDIPATCHHEADER* patch, void* bank, int voice, int ti
+@@ -1314,6 +1328,29 @@ int SNDPLATFORM_playtimbre(SNDIPATCHHEADER* patch, void* bank, int voice, int ti
      return 0;
  }
  
@@ -3346,7 +3062,7 @@ index 9a06bb3..24a76c6 100644
  int SNDPLATFORM_download(int type, void* src, void* dst, int size)
  {
      return SNDDRV_queuedownload(type, ps2_ptr_cast<int>(src), ps2_ptr_cast<int>(dst), size, 10);
-@@ -1327,6 +1364,7 @@ int SNDPLATFORM_downloadcomplete(int id)
+@@ -1323,6 +1360,7 @@ int SNDPLATFORM_downloadcomplete(int id)
  {
      return SNDDRV_waittransfer(id);
  }
@@ -3354,7 +3070,7 @@ index 9a06bb3..24a76c6 100644
  
  // The frame a voice has reached: the rendermode picks which kind of voice it is (SPU, IOP CPU or main CPU).
  int SNDPLATFORM_getcurframe(int key)
-@@ -1832,5 +1870,10 @@ SNDDRVSOURCE sndspkrlayout5swapped[4] = {
+@@ -1825,5 +1863,10 @@ SNDDRVSOURCE sndspkrlayout5swapped[4] = {
      { -8192, 32767 }, { 8192, 32767 }, { -8192, 32767 }, { 8192, 32767 },
  };
  int snddrvlastdma = 0;
@@ -3366,7 +3082,7 @@ index 9a06bb3..24a76c6 100644
 +#endif
  
 diff --git a/src/sound/bankmonitor.cpp b/src/sound/bankmonitor.cpp
-index 1e32357..829d66a 100644
+index ae558c9..11d12f4 100644
 --- a/src/sound/bankmonitor.cpp
 +++ b/src/sound/bankmonitor.cpp
 @@ -171,7 +171,7 @@ void cBankMonitorInstance::PosUpdate(int azimuth, int elevation)
@@ -3397,7 +3113,7 @@ index 1e32357..829d66a 100644
      switch (mMonitorType) {
      case MONITOR_BANK:
 diff --git a/src/sound/speechsys.cpp b/src/sound/speechsys.cpp
-index 837807f..eaf036e 100644
+index 17ca107..3072466 100644
 --- a/src/sound/speechsys.cpp
 +++ b/src/sound/speechsys.cpp
 @@ -21,6 +21,15 @@ int gNumSpeechBanksLoaded = 0;
@@ -3425,7 +3141,7 @@ index 837807f..eaf036e 100644
  
  
 diff --git a/src/sound/speechsys.h b/src/sound/speechsys.h
-index 61bf062..bc3807e 100644
+index b722310..f92db69 100644
 --- a/src/sound/speechsys.h
 +++ b/src/sound/speechsys.h
 @@ -19,7 +19,12 @@ public:
@@ -3442,37 +3158,37 @@ index 61bf062..bc3807e 100644
  // Loads a speech bank, or returns 0.
  cSpeechBank* LoadSpeechBank(const char* name, void* data);
 diff --git a/src/util/menu.cpp b/src/util/menu.cpp
-index 1500e6e..7078645 100644
+index 1f8485e..8c86f96 100644
 --- a/src/util/menu.cpp
 +++ b/src/util/menu.cpp
-@@ -1436,7 +1436,7 @@ tRect cMenuItem::textPreRender(const char* caption, const char* value, const cha
+@@ -1430,7 +1430,7 @@ tRect cMenuItem::textPreRender(const char* caption, const char* value, const cha
          }
      }
      rect.H += 4;
--    rect.W = (rect.W >? 200) + 0x14;
-+    rect.W = (ps2_max(rect.W, 200)) + 0x14;
+-    rect.W = (rect.W >? 200) + 20;
++    rect.W = (ps2_max(rect.W, 200)) + 20;
      return rect;
  }
  
-@@ -1478,7 +1478,7 @@ tRect cStringMenuItem::preRender()
+@@ -1473,7 +1473,7 @@ tRect cStringMenuItem::preRender()
      rect.W += TEXT_WIDTH("BoogldyDoBoogldyDi");
      rect.H = Menu->MenuSys->Font->MaxCharHeight;
      rect.H += 4;
--    rect.W = (rect.W >? 200) + 0x14;
-+    rect.W = (ps2_max(rect.W, 200)) + 0x14;
+-    rect.W = (rect.W >? 200) + 20;
++    rect.W = (ps2_max(rect.W, 200)) + 20;
      return rect;
  }
  
-@@ -1500,7 +1500,7 @@ void cStringMenuItem::render(tRect rect)
-     Text[Unknown1C] = saved;
-     saved = Text[Unknown1C + 1];
-     Text[Unknown1C + 1] = 0;
+@@ -1495,7 +1495,7 @@ void cStringMenuItem::render(tRect rect)
+     Text[Cursor] = saved;
+     saved = Text[Cursor + 1];
+     Text[Cursor + 1] = 0;
 -    int right = left + 2 >? TEXT_WIDTH(Text);
 +    int right = ps2_max(left + 2, TEXT_WIDTH(Text));
-     Text[Unknown1C + 1] = saved;
+     Text[Cursor + 1] = saved;
      if (focused) {
          gShapeRenderer.drawLine(static_cast<float>(rect.X) + (rect.W - width + left) - 10.0f, rect.Y + 5.0f,
-@@ -1557,7 +1557,7 @@ tRect cRGBTitleMenuItem::preRender()
+@@ -1551,7 +1551,7 @@ tRect cRGBTitleMenuItem::preRender()
  {
      tRect r = textPreRender(Caption, 0, 0);
      r.W += 53;
@@ -3482,29 +3198,29 @@ index 1500e6e..7078645 100644
  }
  
 diff --git a/src/video/ps2videoplayer.cpp b/src/video/ps2videoplayer.cpp
-index bef57c9..a3e8301 100644
+index fc28bb9..d80f565 100644
 --- a/src/video/ps2videoplayer.cpp
 +++ b/src/video/ps2videoplayer.cpp
-@@ -194,6 +194,14 @@ int cPS2VideoPlayer::supplyData(tMpeg* mpeg, void* data)
- void cPS2VideoPlayer::unknownSlot1(const char* name, int value)
+@@ -185,6 +185,14 @@ int cPS2VideoPlayer::supplyData(tMpeg* mpeg, void* data)
+ void cPS2VideoPlayer::play(const char* name, int canSkip)
  {
      char fallback[128];
 +#ifdef TRICKY_PORT // PORT: films aren't decoded natively yet, so each is skipped (games/tricky/port, step 2)
 +    (void)name;
-+    (void)value;
++    (void)canSkip;
 +    (void)fallback;
 +    Skipped = 1;
 +    Finished = 1;
 +    return;
 +#endif
      Skipped = 0;
-     CanSkip = value;
+     CanSkip = canSkip;
      Finished = 0;
 diff --git a/src/world/coursedata.cpp b/src/world/coursedata.cpp
-index 38315e6..2f34ffc 100644
+index 33e8437..d018950 100644
 --- a/src/world/coursedata.cpp
 +++ b/src/world/coursedata.cpp
-@@ -293,7 +293,7 @@ void loadCourse(cCourseData* obj, int course)
+@@ -291,7 +291,7 @@ void loadCourse(cCourseData* obj, int course)
                  for (int j = 0; j < gCourseData.Resolver.RefMan.Table->NumINodes; j++) {
                      tPS2INode* inode = &inodes[j];
                      if (inode) {
@@ -3512,29 +3228,29 @@ index 38315e6..2f34ffc 100644
 +                        ps2::ptr32<tInstanceRecord>* refs = inode->Models;
                          for (int k = 0; k < inode->NumModelsAndGemsInside; k++, refs++) {
                              tInstanceRecord* inst = *refs;
-                             inst->m_iFlags &= 0xFFFF0000;
-@@ -543,7 +543,7 @@ void activateGroup(cAIUnknownRefMan* man, void* object)
+                             inst->m_iFlags &= INST_START_FLAGS;
+@@ -540,7 +540,7 @@ void activateGroup(cCourseRefMan* man, void* object)
      for (int i = 0; i < man->Table->NumINodes; i++) {
-         tPS2INode* inode = &group->Unknown38INodes[i];
+         tPS2INode* inode = &group->Nodes[i];
          if (inode->NumModelsAndGemsInside) {
 -            tInstanceRecord** refs = inode->Models;
 +            ps2::ptr32<tInstanceRecord>* refs = inode->Models;
              int count = inode->NumModelsInside;
              if (gGameData.Roster.getMode() == kGameModePracticeShowoff || gGameData.Roster.getMode() == kGameModeCircuitShowoff) {
                  count = inode->NumModelsAndGemsInside;
-@@ -556,7 +556,11 @@ void activateGroup(cAIUnknownRefMan* man, void* object)
-                         inst->m_pActiveNode->func_0013B7C0();
+@@ -553,7 +553,11 @@ void activateGroup(cCourseRefMan* man, void* object)
+                         inst->m_pActiveNode->wakeUp();
                      }
                  } else {
 +#ifdef TRICKY_PORT // PORT: the table is not at the start of the course data natively (objunknown346488.h)
-+                    int script = getWScriptHeaderId(courseDataOf(man), inst, 0);
++                    int script = getWScriptHeaderId(courseDataOf(man), inst, kInstanceScript_OnFocus);
 +#else
-                     int script = getWScriptHeaderId(ps2_ptr_cast<cCourseData*>(man), inst, 0);
+                     int script = getWScriptHeaderId(ps2_ptr_cast<cCourseData*>(man), inst, kInstanceScript_OnFocus);
 +#endif
                      if (script != -1) {
                          cScriptNode::startScript(script, inst);
                      }
-@@ -575,7 +579,7 @@ void markGroupActive(cAIUnknownRefMan* man, void* object)
+@@ -572,7 +576,7 @@ void markGroupActive(cCourseRefMan* man, void* object)
      for (int i = 0; i < table->NumINodes; i++) {
          tPS2INode* inode = &inodes[i];
          if (inode->NumModelsAndGemsInside) {
@@ -3543,28 +3259,28 @@ index 38315e6..2f34ffc 100644
              int count = inode->NumModelsInside;
              if (gGameData.Roster.Mode == kGameModePracticeShowoff || gGameData.Roster.Mode == kGameModeCircuitShowoff) {
                  count = inode->NumModelsAndGemsInside;
-@@ -594,7 +598,7 @@ void deactivateGroup(cAIUnknownRefMan* man, void* object)
+@@ -591,7 +595,7 @@ void deactivateGroup(cCourseRefMan* man, void* object)
      for (int i = 0; i < man->Table->NumINodes; i++) {
-         tPS2INode* inode = &group->Unknown38INodes[i];
+         tPS2INode* inode = &group->Nodes[i];
          if (inode->NumModelsAndGemsInside) {
 -            tInstanceRecord** refs = inode->Models;
 +            ps2::ptr32<tInstanceRecord>* refs = inode->Models;
              int count = inode->NumModelsInside;
              if (gGameData.Roster.getMode() == kGameModePracticeShowoff || gGameData.Roster.getMode() == kGameModeCircuitShowoff) {
                  count = inode->NumModelsAndGemsInside;
-@@ -605,7 +609,11 @@ void deactivateGroup(cAIUnknownRefMan* man, void* object)
+@@ -602,7 +606,11 @@ void deactivateGroup(cCourseRefMan* man, void* object)
                  if (inst->m_pActiveNode && inst->m_pActiveNode->ObjNodeType == ATYPE_DEAD) {
                      continue;
                  }
 +#ifdef TRICKY_PORT // PORT: the table is not at the start of the course data natively (objunknown346488.h)
-+                int script = getWScriptHeaderId(courseDataOf(man), inst, 2);
++                int script = getWScriptHeaderId(courseDataOf(man), inst, kInstanceScript_OnLoseFocus);
 +#else
-                 int script = getWScriptHeaderId(ps2_ptr_cast<cCourseData*>(man), inst, 2);
+                 int script = getWScriptHeaderId(ps2_ptr_cast<cCourseData*>(man), inst, kInstanceScript_OnLoseFocus);
 +#endif
                  if (script != -1) {
                      cScriptNode::startScript(script, inst);
                  } else if (inst->m_pActiveNode) {
-@@ -638,13 +646,13 @@ void listGroupsNear(cCourseData* obj, const cRenderView* view, int count)
+@@ -635,13 +643,13 @@ void listGroupsNear(cCourseData* obj, const cRenderView* view, int count)
      if (lowX >= minX) {
          lowX = minX;
      }
@@ -3573,15 +3289,15 @@ index 38315e6..2f34ffc 100644
 -    maxY = maxY >? y + count;
 -    minX = lowX >? 0;
 -    minY = minY >? 0;
--    maxX = maxX <? table->Unknown2C - 1;
--    maxY = maxY <? table->Unknown30 - 1;
+-    maxX = maxX <? table->TGroupWidth - 1;
+-    maxY = maxY <? table->TGroupHeigth - 1;
 +    minY = ps2_min(minY, y - count);
 +    maxX = ps2_max(maxX, x + count);
 +    maxY = ps2_max(maxY, y + count);
 +    minX = ps2_max(lowX, 0);
 +    minY = ps2_max(minY, 0);
-+    maxX = ps2_min(maxX, table->Unknown2C - 1);
-+    maxY = ps2_min(maxY, table->Unknown30 - 1);
++    maxX = ps2_min(maxX, table->TGroupWidth - 1);
++    maxY = ps2_min(maxY, table->TGroupHeigth - 1);
      for (int i = minX; i <= maxX; i++) {
          for (int j = minY; j <= maxY; j++) {
-             tPS2TGroup* group = static_cast<tPS2TGroup*>(
+             tPS2TGroup* group =

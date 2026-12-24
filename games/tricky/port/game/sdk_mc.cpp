@@ -4,7 +4,7 @@
 // card was), and its files are ordinary files there. Port 1 has
 // no card.
 //
-// libmc's calls start a request and sceMcSync (func_002F1AC8) later reports its result. Here each request runs at
+// libmc's calls start a request and sceMcSync (sceMcSync) later reports its result. Here each request runs at
 // once; its result waits for the next sync, which reports it as finished.
 #include <stdio.h>
 #include <string.h>
@@ -171,7 +171,7 @@ extern "C" {
 
 // sceMcGetInfo: the card's type (2, a PS2 card), free space and format (1, formatted). The first call reports
 // a newly inserted card (-1), later ones the same card (0).
-int func_002F1C00(int port, int slot, int* type, int* space, int* format)
+int sceMcGetInfo(int port, int slot, int* type, int* space, int* format)
 {
     if (!card_present(port, slot)) {
         if (type) *type = 0;
@@ -188,7 +188,7 @@ int func_002F1C00(int port, int slot, int* type, int* space, int* format)
 }
 
 // sceMcOpen: a file descriptor, or a negative error.
-int func_002F1428(int port, int slot, const char* name, int mode)
+int sceMcOpen(int port, int slot, const char* name, int mode)
 {
     if (!card_present(port, slot)) {
         return finish(MC_NO_CARD);
@@ -215,7 +215,7 @@ int func_002F1428(int port, int slot, const char* name, int mode)
 }
 
 // sceMcClose.
-int func_002F1598(int fd)
+int sceMcClose(int fd)
 {
     McFile* f = file(fd);
     if (!f) {
@@ -238,7 +238,7 @@ extern "C++" void port::close_card_files()
 }
 
 // sceMcRead: the bytes read.
-int func_002F17B8(int fd, void* buffer, int size)
+int sceMcRead(int fd, void* buffer, int size)
 {
     McFile* f = file(fd);
     if (!f) {
@@ -248,7 +248,7 @@ int func_002F17B8(int fd, void* buffer, int size)
 }
 
 // sceMcWrite: the bytes written.
-int func_002F18D8(int fd, const void* buffer, int size)
+int sceMcWrite(int fd, const void* buffer, int size)
 {
     McFile* f = file(fd);
     if (!f) {
@@ -259,7 +259,7 @@ int func_002F18D8(int fd, const void* buffer, int size)
 }
 
 // sceMcMkdir.
-int func_002F1560(int port, int slot, const char* name)
+int sceMcMkdir(int port, int slot, const char* name)
 {
     if (!card_present(port, slot)) {
         return finish(MC_NO_CARD);
@@ -273,7 +273,7 @@ int func_002F1560(int port, int slot, const char* name)
 }
 
 // sceMcDelete (a file, or an empty directory).
-int func_002F2180(int port, int slot, const char* name)
+int sceMcDelete(int port, int slot, const char* name)
 {
     if (!card_present(port, slot)) {
         return finish(MC_NO_CARD);
@@ -283,7 +283,7 @@ int func_002F2180(int port, int slot, const char* name)
 }
 
 // sceMcFormat: empties the card.
-int func_002F20B8(int port, int slot)
+int sceMcFormat(int port, int slot)
 {
     if (!card_present(port, slot)) {
         return finish(MC_NO_CARD);
@@ -296,7 +296,7 @@ int func_002F20B8(int port, int slot)
 
 // sceMcGetDir: lists the entries matching name ("dir/*" or a file's path) into table; the result is how many.
 // Like a card, a listing inside a directory starts with "." and "..".
-int func_002F1D88(int port, int slot, const char* name, unsigned int mode, int maxEntries, void* table)
+int sceMcGetDir(int port, int slot, const char* name, unsigned int mode, int maxEntries, void* table)
 {
     (void)mode;
     if (!card_present(port, slot)) {
@@ -338,7 +338,7 @@ int func_002F1D88(int port, int slot, const char* name, unsigned int mode, int m
 
 // sceMcSync: mode 0 waits, 1 polls. Returns 1 when the last request has finished (its result in *result), -1
 // when there was none. Requests finish at once here, so it never returns 0 ("still running").
-int func_002F1AC8(int mode, int* cmd, int* result)
+int sceMcSync(int mode, int* cmd, int* result)
 {
     (void)mode;
     std::lock_guard<std::mutex> guard(g_lock);

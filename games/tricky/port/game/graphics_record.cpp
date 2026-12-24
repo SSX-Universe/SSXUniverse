@@ -219,24 +219,24 @@ SsxGfxDraw make_draw(const tPS2DrawState& s, bool textured, bool lightmap = fals
     d.texture1 = -1;
     d.colour_scale = kRawToOne;
     d.alpha_scale = kRawToOne;
-    if (textured && ensure_texture(s.Unknown08)) {
-        d.texture0 = s.Unknown08;
+    if (textured && ensure_texture(s.Texture0)) {
+        d.texture0 = s.Texture0;
         d.combine = SSX_GFX_COMBINE_MODULATE; // cPS2TexMan::EnsureResident: modulate, the texture's alpha used
         d.texture_alpha = 1;
         d.linear_mag = 1;
         d.linear_min = 1;
-        const uint8_t wrap = s.Unknown14 ? SSX_GFX_WRAP_CLAMP : SSX_GFX_WRAP_REPEAT;
+        const uint8_t wrap = s.TextureClamp0 ? SSX_GFX_WRAP_CLAMP : SSX_GFX_WRAP_REPEAT;
         d.wrap_u = wrap;
         d.wrap_v = wrap;
-        if (lightmap && ensure_texture(s.Unknown0A)) {
-            d.texture1 = s.Unknown0A;
+        if (lightmap && ensure_texture(s.Texture1)) {
+            d.texture1 = s.Texture1;
             d.lightmap = 1;
             d.linear_min1 = 1;
             d.linear_mag1 = 1;
         }
     }
-    set_blend(d, (int)s.Unknown15, s.Unknown0C);
-    switch (s.Unknown13) { // the alpha test: 0 none, 1 less than the reference, 2 greater
+    set_blend(d, (int)s.BlendMode0, s.FixAlpha0);
+    switch (s.AlphaTest) { // the alpha test: 0 none, 1 less than the reference, 2 greater
     case 1:
         d.alpha_test = SSX_GFX_COMPARE_LESS;
         break;
@@ -247,8 +247,8 @@ SsxGfxDraw make_draw(const tPS2DrawState& s, bool textured, bool lightmap = fals
         d.alpha_test = SSX_GFX_COMPARE_ALWAYS;
         break;
     }
-    d.alpha_ref = (float)(s.Unknown06 & 0xFF) / 255.0f;
-    switch (s.Unknown12) { // the depth test, the GS's larger-is-nearer turned round: 0 nearer, 1 as near, 2 none
+    d.alpha_ref = (float)(s.AlphaReference & 0xFF) / 255.0f;
+    switch (s.DepthTest) { // the depth test, the GS's larger-is-nearer turned round: 0 nearer, 1 as near, 2 none
     case 0:
         d.depth_test = SSX_GFX_COMPARE_LESS;
         break;
@@ -259,7 +259,7 @@ SsxGfxDraw make_draw(const tPS2DrawState& s, bool textured, bool lightmap = fals
         d.depth_test = SSX_GFX_COMPARE_ALWAYS;
         break;
     }
-    d.depth_write = s.Unknown11 ? 0 : 1;
+    d.depth_write = s.DepthMask ? 0 : 1;
     return d;
 }
 
@@ -268,16 +268,16 @@ SsxGfxDraw make_draw(const tPS2DrawState& s, bool textured, bool lightmap = fals
 // The manager draws its states from the largest key down, keeping the order they came in among equal keys.
 uint32_t sort_key(const tPS2DrawState& s, int view)
 {
-    const uint32_t depth = (uint32_t)(19 - (int)s.Unknown0F) & 0x1F;
+    const uint32_t depth = (uint32_t)(19 - (int)s.DrawLayer) & 0x1F;
     uint32_t mode;
-    switch ((int)s.Unknown0E) {
+    switch ((int)s.AlphaSort) {
     case 0: mode = 0x3FF; break;
     case 1: mode = 0x3FE; break;
-    case 2: mode = s.Unknown04 & 0x3FF; break;
+    case 2: mode = s.AlphaSortKey & 0x3FF; break;
     default: mode = 0; break;
     }
     uint32_t type;
-    switch ((int)s.Unknown10) {
+    switch ((int)s.Shader) {
     case 3: type = 4; break;
     case 2: type = 5; break;
     case 1: type = 7; break;
@@ -290,7 +290,7 @@ uint32_t sort_key(const tPS2DrawState& s, int view)
     case 10: type = 1; break;
     default: type = 0; break;
     }
-    const uint32_t texture = s.Unknown08 >= 0 ? (uint32_t)s.Unknown08 : 0;
+    const uint32_t texture = s.Texture0 >= 0 ? (uint32_t)s.Texture0 : 0;
     const uint32_t v = view >= 0 ? (uint32_t)view : 0;
     return (depth << 27) | (mode << 17) | (type << 14) | (texture << 5) | v;
 }
