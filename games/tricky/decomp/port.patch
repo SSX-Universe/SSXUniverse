@@ -3249,21 +3249,30 @@ index 200cee5..83f8f17 100644
 +#endif
  }
 diff --git a/src/snd/mix/sfrsf.cpp b/src/snd/mix/sfrsf.cpp
-index 52fddc6..b8bcf0b 100644
+index 52fddc6..5863abe 100644
 --- a/src/snd/mix/sfrsf.cpp
 +++ b/src/snd/mix/sfrsf.cpp
-@@ -6,6 +6,10 @@
+@@ -6,6 +6,19 @@
  // Resamples by taking the nearest earlier sample, four frames a pass.
  void SFILTER_rsfnearest(RSFSTATE* prss, int frames, short* psrc, short* pdst)
  {
-+#ifdef TRICKY_PORT // PORT: TODO(step 3) (games/tricky/port)
-+    (void)prss; (void)psrc;
-+    memset(pdst, 0, frames * sizeof(short)); // TODO(step 3): silence until this is worked out from the asm below
++#ifdef TRICKY_PORT
++    // PORT: the asm below as C++ (games/tricky/port): four outputs a pass, each the input sample at the top half of
++    // the 16.16 position (the pass's start plus 0 to 3 steps); the position moves on four steps a pass.
++    unsigned int acc = prss->acc16_16;
++    for (int i = 0; i < frames; i += 4) {
++        pdst[i] = psrc[acc >> 16];
++        pdst[i + 1] = psrc[(acc + prss->incr16_16) >> 16];
++        pdst[i + 2] = psrc[(acc + prss->incr16_16x2) >> 16];
++        pdst[i + 3] = psrc[(acc + prss->incr16_16x3) >> 16];
++        acc += prss->incr16_16x4;
++    }
++    prss->acc16_16 = acc;
 +#else
      __asm__ volatile(".set push\n"
                       ".set noreorder\n"
                       "sll        %0, %0, 1\n"
-@@ -47,6 +51,7 @@ void SFILTER_rsfnearest(RSFSTATE* prss, int frames, short* psrc, short* pdst)
+@@ -47,6 +60,7 @@ void SFILTER_rsfnearest(RSFSTATE* prss, int frames, short* psrc, short* pdst)
                       : "+r"(frames), "+r"(pdst)
                       : "r"(prss), "r"(psrc)
                       : "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$24", "memory");
@@ -3271,7 +3280,7 @@ index 52fddc6..b8bcf0b 100644
  }
  
  // Resamples with linear interpolation, four frames a pass.
-@@ -205,6 +210,12 @@ void SFILTER_rsfinit(RSFSTATE* prss, int cpu, int method)
+@@ -205,6 +219,12 @@ void SFILTER_rsfinit(RSFSTATE* prss, int cpu, int method)
  // Adds a voice's samples, times the gain, to a mix buffer: one at a time until both sides are aligned, then 16 a pass.
  void MIXI_mixscaled(int frames, int gain, short* psrc, int* pdst)
  {
@@ -3284,14 +3293,14 @@ index 52fddc6..b8bcf0b 100644
      __asm__ volatile(".set push\n"
                       ".set noreorder\n"
                       "sra        $8, %3, 8\n"
-@@ -269,4 +280,5 @@ void MIXI_mixscaled(int frames, int gain, short* psrc, int* pdst)
+@@ -269,4 +289,5 @@ void MIXI_mixscaled(int frames, int gain, short* psrc, int* pdst)
                       : "+r"(frames), "+r"(psrc), "+r"(pdst)
                       : "r"(gain)
                       : "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "hi", "lo", "memory");
 +#endif
  }
 diff --git a/src/snd/mix/sfxrevc.cpp b/src/snd/mix/sfxrevc.cpp
-index eb97604..17a3e2c 100644
+index eb97604..c349b24 100644
 --- a/src/snd/mix/sfxrevc.cpp
 +++ b/src/snd/mix/sfxrevc.cpp
 @@ -54,6 +54,18 @@ void MIX_restorereverb(void)
@@ -3321,17 +3330,29 @@ index eb97604..17a3e2c 100644
  }
  
  // Hand-written asm in retail (see doc/evidence/handwritten_asm.tsv): inline asm.
-@@ -93,6 +106,9 @@ void MIXI_addbuffer(int frames, int* psrc, int* pdst)
+@@ -93,6 +106,21 @@ void MIXI_addbuffer(int frames, int* psrc, int* pdst)
  // done one at a time and the rest four a pass, in asm. Both pointers into the delay line go backward.
  void MIXI_rundelay(SNDFXDELAY* pdelay, int frames, int* psrc, int* pdst)
  {
-+#ifdef TRICKY_PORT // PORT: TODO(step 3) (games/tricky/port)
-+    (void)pdelay; (void)frames; (void)psrc; (void)pdst; // TODO(step 3): silence until this is worked out from the asm below (no reverb)
++#ifdef TRICKY_PORT
++    // PORT: every frame as the odd ones are done below (games/tricky/port). The asm does the same step four frames a
++    // pass, with the gains shifted up so that a high multiply leaves (x * gain) >> 7, which differs only in the lowest
++    // bits.
++    int* pwrite = pdelay->pbuf + pdelay->writepos;
++    int* pread = pdelay->pbuf + pdelay->readpos;
++    for (int i = 0; i < frames; i++) {
++        int input = psrc[i];
++        int output = (input >> 7) * pdelay->negfeedback + *--pread;
++        *--pwrite = (output >> 7) * pdelay->feedback + input;
++        pdst[i] = output;
++        pdelay->accumulator = pdelay->inverse * (*pwrite >> 7) + (pdelay->accumulator >> 7) * pdelay->leakage;
++        *pwrite = pdelay->accumulator;
++    }
 +#else
      int odd = frames & 3;
      int* pwrite = pdelay->pbuf + pdelay->writepos;
      int* pread = pdelay->pbuf + pdelay->readpos;
-@@ -218,6 +234,7 @@ void MIXI_rundelay(SNDFXDELAY* pdelay, int frames, int* psrc, int* pdst)
+@@ -218,6 +246,7 @@ void MIXI_rundelay(SNDFXDELAY* pdelay, int frames, int* psrc, int* pdst)
                           : "$2", "$4", "$5", "$6", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$24",
                             "$25", "hi", "lo", "memory");
      }

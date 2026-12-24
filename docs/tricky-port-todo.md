@@ -66,7 +66,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Sound | Hardware and IOP reverb | open | Their settings are kept; nothing plays them. |
+| Sound | Hardware and IOP reverb | open | Their settings are kept; nothing plays them. The mixer's own reverb (`MIXI_rundelay`) now runs. |
 
 ## Waiting for an in-game check
 
@@ -81,7 +81,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
-| Sound | Music | The music is EA-XA ADPCM, whose decoder (`SNDI_decodexa`, `snd/mix/supxaf.cpp`) was still a silent stub, so it played as nothing; what was heard fading out was speech (MicroTalk). Now written from the game's asm. Menus and a race have sound throughout. |
+| Sound | Music | The music is EA-XA ADPCM, whose decoder (`SNDI_decodexa`, `snd/mix/supxaf.cpp`) was still a silent stub, so it played as nothing; what was heard fading out was speech (MicroTalk). Now written from the game's asm, as are the mixer's last two stubs, the nearest-sample resampler and the reverb's delay lines (SSX 3's newer, float mixer has no asm there to follow). Menus and a race have sound throughout. |
 | Launcher | A launcher style after the game's front end | Dark like its dimmed menus, metal grey bars with the slotted top bar, gold for what is chosen, the loading screens' globe and world map behind the logo, the frame's gold and white swooshes, and its bold italic title font enlarged four times at install (`common::EnlargeFont`) so it stays sharp. `games/tricky/src/importer.cpp`, importer version 7. |
 | Rendering | Fades, loading screens, hints and the pause menu fill wide pictures | Plain rectangles across the whole screen reach the sides (`c2DRender::drawRect`); in whole-screen overlays and loading screens, rectangles that touch a side of the 640-wide screen have their outer column stretched to the picture's edge (`port_ui_stretch_edges`); text is not stretched. The HUD keeps its own anchoring. |
 | Rendering | Menus fill wide pictures | Every screen made by `cFE3DState::createFrame` (character, event, difficulty and venue select, options): its halves and their contents are anchored to the sides (`port_ui_anchor`, `ui/uidef.h`), drawn moved out by the live margin, with each half's inner column stretched into the room between them (`cPortFrameFiller`); full-width dialogs are drawn the same way (`cFE3DDialog::drawBox`). Centred menus stay. Checked at 4:3, 16:9 and 21:9. |
