@@ -187,7 +187,9 @@ bool ReadClothes(const std::string& filesDir, int who, std::string_view outfit, 
 
 online::WaitingRoom::Ride GondolaRide(const std::string& filesDir) {
   constexpr float kFrames = 60.0f;         // a second (cInSeq::UpdateFrame, once for each of the game's)
-  constexpr float kFurtherAway = 3.0f;     // our camera than the game's, which would hardly show it
+  // The lobby is a place to wait in, for much longer than the game's scenes last: the ride is only its background.
+  constexpr float kRoll = 0.35f;           // of the game's; its bob is as it is
+  constexpr float kLoudness = 0.35f;       // of the game's
   constexpr float kLargest = 100.0f;       // cm or degrees; nothing in the scene moves nearly as much
   constexpr u32 kLongest = 3600;           // frames
   constexpr size_t kMostSounds = 32;
@@ -235,8 +237,8 @@ online::WaitingRoom::Ride GondolaRide(const std::string& filesDir) {
   const std::vector<float> height = curve(2), roll = curve(6);  // GetSSXCameraManualFrame
   ride.seconds = static_cast<float>(length) / kFrames;
   for (u32 f = 0; f < length; ++f) {
-    ride.moments.push_back({std::clamp(height[f] - height.back(), -kLargest, kLargest) * 0.01f * kFurtherAway,
-                            std::clamp(roll[f], -kLargest, kLargest) * std::numbers::pi_v<float> / 180.0f});
+    ride.moments.push_back({std::clamp(height[f] - height.back(), -kLargest, kLargest) * 0.01f,
+                            std::clamp(roll[f], -kLargest, kLargest) * std::numbers::pi_v<float> / 180.0f * kRoll});
   }
 
   // What is heard (tInSeqObjectChannelKey, with how loud after it), of the scene's own bank.
@@ -248,7 +250,7 @@ online::WaitingRoom::Ride GondolaRide(const std::string& filesDir) {
   for (u32 left = d.U16(at); left > 0 && d.Has(key, 28) && d.U16(key) >= 28 && ride.sounds.size() < kMostSounds; --left, key += d.U16(key)) {
     const u32 from = d.U16(key + 4), to = std::min<u32>(d.U16(key + 6), length), sound = d.U32(key + 8);
     if (from >= to || sound >= bank.size() || !bank[sound]) continue;
-    ride.sounds.push_back({bank[sound], static_cast<float>(std::min<u32>(d.U8(key + 24), 127)) / 127.0f, static_cast<float>(from) / kFrames, static_cast<float>(to) / kFrames});
+    ride.sounds.push_back({bank[sound], static_cast<float>(std::min<u32>(d.U8(key + 24), 127)) / 127.0f * kLoudness, static_cast<float>(from) / kFrames, static_cast<float>(to) / kFrames});
   }
   return ride;
 }

@@ -2956,7 +2956,7 @@ SSX_TEST(Ssx3GondolaRideIsTheScenes) {
   CHECK(Near(ride.seconds, 2.0f) && ride.moments.size() == 120 && ride.sounds.empty());
   if (ride.moments.size() != 120) return;
   CHECK(ride.moments[0].up == 0.0f && ride.moments[5].up > ride.moments[1].up && ride.moments[1].up > 0.0f && ride.moments[50].up == 0.0f);
-  CHECK(Near(ride.moments[7].roll, 1.5707963f));
+  CHECK(ride.moments[7].roll > 0.0f && ride.moments[7].roll < 1.5707963f);  // calmer than the scene's
   WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", scenes(4000000000u));
   CHECK(online::ssx3::GondolaRide(install.dir.string()).moments.empty());
   u32 random = 1;
