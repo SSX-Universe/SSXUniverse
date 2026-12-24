@@ -205,8 +205,9 @@ void set_blend(SsxGfxDraw& d, int mode, int fix)
     case 7: // Cd - Cs * As, taking away
         set(SSX_GFX_BLEND_REVERSE_SUBTRACT, SSX_GFX_BLEND_SRC_ALPHA, SSX_GFX_BLEND_ONE);
         break;
-    case 8: // Cd * As + Cd
-        set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_ZERO, SSX_GFX_BLEND_ONE); // as near as one blend gets: Cd
+    case 8: // Cd * As + Cd: the output's colour is its alpha, times the frame, added (SSX 3's port's mode 21)
+        set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_DST_COLOR, SSX_GFX_BLEND_ONE);
+        d.rgb_from_alpha = 1;
         break;
     case 9: // (Cs - Cd) * fix + Cd
         set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_CONSTANT, SSX_GFX_BLEND_ONE_MINUS_CONSTANT);
