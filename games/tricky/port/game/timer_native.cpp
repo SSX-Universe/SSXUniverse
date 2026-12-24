@@ -15,11 +15,9 @@
 
 extern "C" {
 
-// inittmr.cpp's data, with the same meanings: the timer clients, the rate, the tick counts and the timer's state.
+// inittmr.cpp's data, with the same meanings: the timer clients and the timer's state. The rate and the tick counts
+// are the decomp's own (realtimer.h).
 void (*tmrsub[8])(void) = {0};
-int TIMERhz = 0;
-volatile int ticks = 0;
-volatile int libticks = 0;
 int hTimerId = 0;
 unsigned short uSecTime = 0;
 

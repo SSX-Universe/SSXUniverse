@@ -203,130 +203,6 @@ index 2a35d4c..aedfa5b 100644
  
  #ifdef __cplusplus
  }
-diff --git a/src/_Unknown/tu_001000B8.cpp b/src/_Unknown/tu_001000B8.cpp
-index 3137db7..dcfdaa0 100644
---- a/src/_Unknown/tu_001000B8.cpp
-+++ b/src/_Unknown/tu_001000B8.cpp
-@@ -75,13 +75,13 @@ void cNaturalAirControl::writeToReplayFrame(cBxReplayFrame* frame)
-     cNaturalAirControlState& state = *this;
-     state.StateMarker = 0xDEADBF0F;
-     state.StateSize = sizeof(cNaturalAirControlState);
--    frame->write(reinterpret_cast<const char*>(&state), sizeof(cNaturalAirControlState));
-+    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cNaturalAirControlState));
- }
- 
- void cNaturalAirControl::readFromReplayFrame(cBxReplayFrame* frame)
- {
-     cNaturalAirControlState& state = *this;
--    frame->read(reinterpret_cast<char*>(&state), sizeof(cNaturalAirControlState));
-+    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cNaturalAirControlState));
- }
- 
- void cSpinControl::gainFocus(int previous)
-@@ -580,13 +580,13 @@ void cSpinControl::writeToReplayFrame(cBxReplayFrame* frame)
-     cSpinControlState& state = *this;
-     state.StateMarker = 0xDEADBF19;
-     state.StateSize = sizeof(cSpinControlState);
--    frame->write(reinterpret_cast<const char*>(&state), sizeof(cSpinControlState));
-+    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cSpinControlState));
- }
- 
- void cSpinControl::readFromReplayFrame(cBxReplayFrame* frame)
- {
-     cSpinControlState& state = *this;
--    frame->read(reinterpret_cast<char*>(&state), sizeof(cSpinControlState));
-+    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cSpinControlState));
- }
- 
- 
-diff --git a/src/_Unknown/tu_00102FB0.cpp b/src/_Unknown/tu_00102FB0.cpp
-index 134f52a..bd7eda2 100644
---- a/src/_Unknown/tu_00102FB0.cpp
-+++ b/src/_Unknown/tu_00102FB0.cpp
-@@ -173,13 +173,13 @@ void cCruiseControl::writeToReplayFrame(cBxReplayFrame* frame)
-     cCruiseControlState& state = *this;
-     state.StateMarker = 0xDEADBF07;
-     state.StateSize = sizeof(cCruiseControlState);
--    frame->write(reinterpret_cast<const char*>(&state), sizeof(cCruiseControlState));
-+    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cCruiseControlState));
- }
- 
- void cCruiseControl::readFromReplayFrame(cBxReplayFrame* frame)
- {
-     cCruiseControlState& state = *this;
--    frame->read(reinterpret_cast<char*>(&state), sizeof(cCruiseControlState));
-+    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cCruiseControlState));
- }
- 
- void cChangeFakieControl::gainFocus(int previous)
-@@ -272,13 +272,13 @@ void cBumpControl::writeToReplayFrame(cBxReplayFrame* frame)
-     cBumpControlState& state = *this;
-     state.StateMarker = 0xDEADBF06;
-     state.StateSize = sizeof(cBumpControlState);
--    frame->write(reinterpret_cast<const char*>(&state), sizeof(cBumpControlState));
-+    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cBumpControlState));
- }
- 
- void cBumpControl::readFromReplayFrame(cBxReplayFrame* frame)
- {
-     cBumpControlState& state = *this;
--    frame->read(reinterpret_cast<char*>(&state), sizeof(cBumpControlState));
-+    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cBumpControlState));
- }
- 
- void cFakieCruiseControl::update(const tControlCmd& cmd)
-@@ -452,13 +452,13 @@ void cLandNormalControl::writeToReplayFrame(cBxReplayFrame* frame)
-     cLandNormalControlState& state = *this;
-     state.StateMarker = 0xDEADBF0C;
-     state.StateSize = sizeof(cLandNormalControlState);
--    frame->write(reinterpret_cast<const char*>(&state), sizeof(cLandNormalControlState));
-+    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cLandNormalControlState));
- }
- 
- void cLandNormalControl::readFromReplayFrame(cBxReplayFrame* frame)
- {
-     cLandNormalControlState& state = *this;
--    frame->read(reinterpret_cast<char*>(&state), sizeof(cLandNormalControlState));
-+    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cLandNormalControlState));
- }
- 
- void cPrewindControl::gainFocus(int previous)
-@@ -595,13 +595,13 @@ void cPrewindControl::writeToReplayFrame(cBxReplayFrame* frame)
-     cPrewindControlState& state = *this;
-     state.StateMarker = 0xDEADBF12;
-     state.StateSize = sizeof(cPrewindControlState);
--    frame->write(reinterpret_cast<const char*>(&state), sizeof(cPrewindControlState));
-+    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cPrewindControlState));
- }
- 
- void cPrewindControl::readFromReplayFrame(cBxReplayFrame* frame)
- {
-     cPrewindControlState& state = *this;
--    frame->read(reinterpret_cast<char*>(&state), sizeof(cPrewindControlState));
-+    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cPrewindControlState));
- }
- 
- 
-diff --git a/src/_Unknown/tu_00105DC0.cpp b/src/_Unknown/tu_00105DC0.cpp
-index a266778..8bd809c 100644
---- a/src/_Unknown/tu_00105DC0.cpp
-+++ b/src/_Unknown/tu_00105DC0.cpp
-@@ -74,13 +74,13 @@ void cGateAnticipateControl::writeToReplayFrame(cBxReplayFrame* frame)
-     cGateAnticipateControlState& state = *this;
-     state.StateMarker = 0xDEADBF08;
-     state.StateSize = sizeof(cGateAnticipateControlState);
--    frame->write(reinterpret_cast<const char*>(&state), sizeof(cGateAnticipateControlState));
-+    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cGateAnticipateControlState));
- }
- 
- void cGateAnticipateControl::readFromReplayFrame(cBxReplayFrame* frame)
- {
-     cGateAnticipateControlState& state = *this;
--    frame->read(reinterpret_cast<char*>(&state), sizeof(cGateAnticipateControlState));
-+    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cGateAnticipateControlState));
- }
- 
- void cGateLaunchControl::gainFocus(int previous)
 diff --git a/src/_Unknown/tu_00106A00.cpp b/src/_Unknown/tu_00106A00.cpp
 index 709f58f..900a41a 100644
 --- a/src/_Unknown/tu_00106A00.cpp
@@ -409,375 +285,8 @@ index 0017b3b..e22f847 100644
  }
  
  
-diff --git a/src/_Unknown/tu_00109858.cpp b/src/_Unknown/tu_00109858.cpp
-index 9f78e4b..9710339 100644
---- a/src/_Unknown/tu_00109858.cpp
-+++ b/src/_Unknown/tu_00109858.cpp
-@@ -330,12 +330,12 @@ void cGroundMotion::writeToReplayFrame(cBxReplayFrame* frame)
-     cGroundMotionState* state = this;
-     state->StateSize = sizeof(cGroundMotionState);
-     state->StateMarker = 0xDEADBF09;
--    frame->write(reinterpret_cast<const char*>(state), sizeof(cGroundMotionState));
-+    frame->write(ps2_ptr_cast<const char*>(state), sizeof(cGroundMotionState));
- }
- 
- void cGroundMotion::readFromReplayFrame(cBxReplayFrame* frame)
- {
--    frame->read(reinterpret_cast<char*>(static_cast<cGroundMotionState*>(this)), sizeof(cGroundMotionState));
-+    frame->read(ps2_ptr_cast<char*>(static_cast<cGroundMotionState*>(this)), sizeof(cGroundMotionState));
- }
- 
- 
-diff --git a/src/_Unknown/tu_0010B068.cpp b/src/_Unknown/tu_0010B068.cpp
-index c86d3cb..39fd886 100644
---- a/src/_Unknown/tu_0010B068.cpp
-+++ b/src/_Unknown/tu_0010B068.cpp
-@@ -185,12 +185,12 @@ void cRailSlideMotion::writeToReplayFrame(cBxReplayFrame* frame)
-     cRailSlideMotionState* state = this;
-     state->StateSize = sizeof(cRailSlideMotionState);
-     state->StateMarker = 0xDEADBF15;
--    frame->write(reinterpret_cast<const char*>(state), sizeof(cRailSlideMotionState));
-+    frame->write(ps2_ptr_cast<const char*>(state), sizeof(cRailSlideMotionState));
- }
- 
- void cRailSlideMotion::readFromReplayFrame(cBxReplayFrame* frame)
- {
--    frame->read(reinterpret_cast<char*>(static_cast<cRailSlideMotionState*>(this)), sizeof(cRailSlideMotionState));
-+    frame->read(ps2_ptr_cast<char*>(static_cast<cRailSlideMotionState*>(this)), sizeof(cRailSlideMotionState));
- }
- 
- 
-diff --git a/src/_Unknown/tu_0010C198.cpp b/src/_Unknown/tu_0010C198.cpp
-index 5dd0d09..882e334 100644
---- a/src/_Unknown/tu_0010C198.cpp
-+++ b/src/_Unknown/tu_0010C198.cpp
-@@ -358,8 +358,8 @@ void cWipeOutMotion::resolveBody(float time, tIntersectInfo* result)
-             collide.Direct = !Body.Vel;
-             collide.Reflect = info.Inorm;
-             collide.Vel = ~Body.Vel;
--            onInstanceCollide(inst, reinterpret_cast<tScriptRider*>(static_cast<cBoarder*>(this)),
--                          reinterpret_cast<const tScriptPose*>(&collide), reinterpret_cast<const tScriptPose*>(&info));
-+            onInstanceCollide(inst, ps2_ptr_cast<tScriptRider*>(static_cast<cBoarder*>(this)),
-+                          ps2_ptr_cast<const tScriptPose*>(&collide), ps2_ptr_cast<const tScriptPose*>(&info));
-             if (inst->m_iFlags & 0x80) {
-                 addNormalDivergence(info.Inorm);
-                 Body.rigidImpact(0.5f, 0.0f, info.Ipos, info.Inorm);
-@@ -401,7 +401,7 @@ void cWipeOutMotion::hitNode(cControllerNode* node)
-                 collide.Direct = info.Inorm;
-                 collide.Reflect = info.Inorm;
-                 collide.Vel = ~Body.Vel;
--                node->func_0013B770(&collide, reinterpret_cast<const tCollideInfo*>(&info));
-+                node->func_0013B770(&collide, ps2_ptr_cast<const tCollideInfo*>(&info));
-             }
-         }
-     }
-@@ -619,14 +619,14 @@ void cWipeOutMotion::writeToReplayFrame(cBxReplayFrame* frame)
-     cWipeoutMotionState& state = *this;
-     state.StateMarker = 0xDEADBF24;
-     state.StateSize = sizeof(cWipeoutMotionState);
--    frame->write(reinterpret_cast<const char*>(&state), sizeof(cWipeoutMotionState));
-+    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cWipeoutMotionState));
-     Body.writeToReplayFrame(frame);
- }
- 
- void cWipeOutMotion::readFromReplayFrame(cBxReplayFrame* frame)
- {
-     cWipeoutMotionState& state = *this;
--    frame->read(reinterpret_cast<char*>(&state), sizeof(cWipeoutMotionState));
-+    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cWipeoutMotionState));
-     Body.readFromReplayFrame(frame);
- }
- 
-@@ -677,13 +677,13 @@ void cWipeOutRecoverMotion::writeToReplayFrame(cBxReplayFrame* frame)
-     cWipeOutRecoverMotionState* state = this;
-     state->StateSize = sizeof(cWipeOutRecoverMotionState);
-     state->StateMarker = 0xDEADBF25;
--    frame->write(reinterpret_cast<const char*>(state), sizeof(cWipeOutRecoverMotionState));
-+    frame->write(ps2_ptr_cast<const char*>(state), sizeof(cWipeOutRecoverMotionState));
- }
- 
- void cWipeOutRecoverMotion::readFromReplayFrame(cBxReplayFrame* frame)
- {
-     cWipeOutRecoverMotionState* state = this;
--    frame->read(reinterpret_cast<char*>(state), sizeof(cWipeOutRecoverMotionState));
-+    frame->read(ps2_ptr_cast<char*>(state), sizeof(cWipeOutRecoverMotionState));
- }
- 
- 
-diff --git a/src/_Unknown/tu_00123A88.cpp b/src/_Unknown/tu_00123A88.cpp
-index cdef1cb..8f8237e 100644
---- a/src/_Unknown/tu_00123A88.cpp
-+++ b/src/_Unknown/tu_00123A88.cpp
-@@ -118,11 +118,11 @@ void cAirPredictor::writeToReplayFrame(cBxReplayFrame* frame)
- {
-     StateSize = 0x60;
-     StateMarker = 0xDEADBEF9;
--    frame->write(reinterpret_cast<const char*>(this), 0x60);
-+    frame->write(ps2_ptr_cast<const char*>(this), 0x60);
- }
- 
- void cAirPredictor::readFromReplayFrame(cBxReplayFrame* frame)
- {
--    frame->read(reinterpret_cast<char*>(this), 0x60);
-+    frame->read(ps2_ptr_cast<char*>(this), 0x60);
- }
- 
-diff --git a/src/_Unknown/tu_00123FC8.cpp b/src/_Unknown/tu_00123FC8.cpp
-index da9f951..e986e5a 100644
---- a/src/_Unknown/tu_00123FC8.cpp
-+++ b/src/_Unknown/tu_00123FC8.cpp
-@@ -291,8 +291,8 @@ void cBoarder::checkObjectCollisions()
-             hit.Unknown10 = !Velocity;
-             hit.Velocity = info.Inorm;
-             hit.Unknown30 = speed;
--            onInstanceCollide(inst, reinterpret_cast<tScriptRider*>(this), reinterpret_cast<const tScriptPose*>(&hit),
--                          reinterpret_cast<const tScriptPose*>(&info));
-+            onInstanceCollide(inst, ps2_ptr_cast<tScriptRider*>(this), ps2_ptr_cast<const tScriptPose*>(&hit),
-+                          ps2_ptr_cast<const tScriptPose*>(&info));
-             if (inst->m_iFlags & 0x80) {
-                 doObjectCollision(inst, hit, info, depth);
-             }
-@@ -304,7 +304,7 @@ void cBoarder::checkObjectCollisions()
-     while (pair) {
-         int index = pair->getOtherIndex(&BroadPhaseBox);
-         cControllerNode* node = static_cast<cControllerNode*>(pair->Boxes[index]->Owner);
--        tInstanceRecord* inst = reinterpret_cast<tInstanceRecord*>(node->func_0017DD98());
-+        tInstanceRecord* inst = ps2_ptr_cast<tInstanceRecord*>(node->func_0017DD98());
-         switch (node->ObjNodeType) {
-         case 0: {
-             cRollerNode* roller = static_cast<cRollerNode*>(node);
-@@ -346,9 +346,9 @@ void cBoarder::checkObjectCollisions()
-                     hit.Unknown10 = !Velocity;
-                     hit.Velocity = info.Inorm;
-                     hit.Unknown30 = hit.Velocity * Velocity;
--                    onInstanceCollide(inst, reinterpret_cast<tScriptRider*>(this),
--                                  reinterpret_cast<const tScriptPose*>(&hit),
--                                  reinterpret_cast<const tScriptPose*>(&info));
-+                    onInstanceCollide(inst, ps2_ptr_cast<tScriptRider*>(this),
-+                                  ps2_ptr_cast<const tScriptPose*>(&hit),
-+                                  ps2_ptr_cast<const tScriptPose*>(&info));
-                     if (inst->m_iFlags & 0x80) {
-                         doObjectCollision(inst, hit, info, depth);
-                         gpBXAudio->CollisionSound(this, inst);
-diff --git a/src/_Unknown/tu_00128470.cpp b/src/_Unknown/tu_00128470.cpp
-index 8e2212c..c6b6114 100644
---- a/src/_Unknown/tu_00128470.cpp
-+++ b/src/_Unknown/tu_00128470.cpp
-@@ -98,7 +98,7 @@ bool cBoarder::updateGround()
-     t4Vector above = start + -100.0f * GroundNormal;
-     t4Vector below = start + 200.0f * GroundNormal;
-     cWorldLine line(above, below, 0.5f, kIntPrecision_High);
--    if (terrainIntersect(&gCourseData, &line, &info, reinterpret_cast<tIntHint*>(&Unknown430)) < 0.0f) {
-+    if (terrainIntersect(&gCourseData, &line, &info, ps2_ptr_cast<tIntHint*>(&Unknown430)) < 0.0f) {
-         GroundNormal = t4Vector(0.0f, 0.0f, 1.0f, 0.0f);
-         SlipDir = !(Forward - (Forward * GroundNormal) * GroundNormal);
-         DigDir = GroundNormal % SlipDir;
-diff --git a/src/_Unknown/tu_001537D0.cpp b/src/_Unknown/tu_001537D0.cpp
-index eb24ffe..4e016c3 100644
---- a/src/_Unknown/tu_001537D0.cpp
-+++ b/src/_Unknown/tu_001537D0.cpp
-@@ -80,12 +80,12 @@ void cRigidBody::writeToReplayFrame(cBxReplayFrame* data)
- {
-     StateSize = sizeof(cRigidBodyState);
-     StateMarker = 0xDEADBF17;
--    data->write(reinterpret_cast<char*>(static_cast<cRigidBodyState*>(this)), sizeof(cRigidBodyState));
-+    data->write(ps2_ptr_cast<char*>(static_cast<cRigidBodyState*>(this)), sizeof(cRigidBodyState));
- }
- 
- void cRigidBody::readFromReplayFrame(cBxReplayFrame* data)
- {
--    data->read(reinterpret_cast<char*>(static_cast<cRigidBodyState*>(this)), sizeof(cRigidBodyState));
-+    data->read(ps2_ptr_cast<char*>(static_cast<cRigidBodyState*>(this)), sizeof(cRigidBodyState));
- }
- 
- 
-diff --git a/src/_Unknown/tu_00154578.cpp b/src/_Unknown/tu_00154578.cpp
-index b1f816f..9677cb2 100644
---- a/src/_Unknown/tu_00154578.cpp
-+++ b/src/_Unknown/tu_00154578.cpp
-@@ -25,7 +25,7 @@ void unloadTrickDefs()
- void setTrickDef(int page, int index, const tTrickKey& trick)
- {
-     gTrickKeys[page][index] = trick;
--    FILE_save(kTrickDefFilename, reinterpret_cast<const char*>(gTrickKeys), sizeof(gTrickKeys));
-+    FILE_save(kTrickDefFilename, ps2_ptr_cast<const char*>(gTrickKeys), sizeof(gTrickKeys));
- }
- 
- const tTrickKey* getTrickDef(int page, int index)
-diff --git a/src/_Unknown/tu_001551C0.cpp b/src/_Unknown/tu_001551C0.cpp
-index 1a6da32..29b6076 100644
---- a/src/_Unknown/tu_001551C0.cpp
-+++ b/src/_Unknown/tu_001551C0.cpp
-@@ -1536,12 +1536,12 @@ void cRiderMetrix::writeToReplayFrame(cBxReplayFrame* frame)
- {
-     StateMarker = 0xDEADBF1F;
-     StateSize = 0x24C;
--    frame->write(reinterpret_cast<const char*>(this), 0x24C);
-+    frame->write(ps2_ptr_cast<const char*>(this), 0x24C);
- }
- 
- void cRiderMetrix::readFromReplayFrame(cBxReplayFrame* frame)
- {
--    frame->read(reinterpret_cast<char*>(this), 0x24C);
-+    frame->read(ps2_ptr_cast<char*>(this), 0x24C);
-     gGenTrickName(LastTrickName, &LastTrick);
- }
- 
-@@ -1557,7 +1557,7 @@ void cRiderMetrix::checkTrickGoals(const tTrickNameDef* trick)
-         return;
-     }
-     bool found = false;
--    tRiderSetup* info = reinterpret_cast<tRiderSetup*>(gGameData.func_00163F18(id));
-+    tRiderSetup* info = ps2_ptr_cast<tRiderSetup*>(gGameData.func_00163F18(id));
-     if (cAppMan::TheAppMan->Game->LessonMan) {
-         if (isSameTrick(trick,
-                           &getTrickDef(info->Rider, cAppMan::TheAppMan->Game->LessonMan->Unknown4E8)->Name)) {
-diff --git a/src/_Unknown/tu_00157DA0.cpp b/src/_Unknown/tu_00157DA0.cpp
-index bdcf7c0..5d2ef32 100644
---- a/src/_Unknown/tu_00157DA0.cpp
-+++ b/src/_Unknown/tu_00157DA0.cpp
-@@ -18,7 +18,7 @@ extern tAnimKey gAnimationKeys[0x584];
- // Descriptive name: The hashes of the animations' names.
- extern int gAnimationNameHashes[0x584];
- 
--int bxStringHash(char* name);
-+unsigned int bxStringHash(char* name); // PORT: as hashname.cpp defines it (games/tricky/port)
- 
- char kAnimArchiveFilename[] = "data/char/anm.big"; // the archive of the animations
- cAnimBankMan gAnimBankMan; // its constructor and the colours make the initialiser
-@@ -63,7 +63,7 @@ char* tAnimMemBank::allocate(int size)
- 
- void tAnimMemBank::reset()
- {
--    Next = reinterpret_cast<char*>(((reinterpret_cast<int>(Buffer) + 127) / 128) * 128);
-+    Next = ps2_ptr_cast<char*>(((ps2_ptr_cast<int>(Buffer) + 127) / 128) * 128);
-     Used = Next - Buffer;
- }
- 
-@@ -91,7 +91,7 @@ static inline tTrackHeader fetchHeader(const unsigned char* data)
- 
- float tAnimTrack::getValue(float time)
- {
--    const unsigned char* data = reinterpret_cast<const unsigned char*>(Data);
-+    const unsigned char* data = ps2_ptr_cast<const unsigned char*>(Data);
-     tTrackHeader header;
-     tTrackHeader part;
-     header = fetchHeader(data);
-@@ -277,7 +277,7 @@ void tAnimBankEntry::getPosition(int anim, t4Vector& position)
-     if (frames->ChildCount) {
-         frames++;
-     }
--    int* offsets = reinterpret_cast<int*>(First) + frames->Unknown04;
-+    int* offsets = ps2_ptr_cast<int*>(First) + frames->Unknown04;
-     track.Data = Second + *offsets++;
-     out[0] = track.getValue(0.0f);
-     track.Data = Second + *offsets++;
-@@ -390,8 +390,8 @@ void tAnimBankEntry::mapNames(tAnimKey* key)
- 
- void tAnimBankEntry::setData(char* data)
- {
--    Header = reinterpret_cast<tAnimFileHeader*>(data);
--    Records = reinterpret_cast<tSequenceFrames*>(Header + 1);
-+    Header = ps2_ptr_cast<tAnimFileHeader*>(data);
-+    Records = ps2_ptr_cast<tSequenceFrames*>(Header + 1);
-     First = data + Header->FirstOffset;
-     Second = data + Header->SecondOffset;
- }
-@@ -723,7 +723,7 @@ void tSequenceAnim::setupTracks(const tAnimJoint* joints, int count)
- {
-     if (First && Second) {
-         int track = 0;
--        int* offsets = reinterpret_cast<int*>(First) + Frames->Unknown04;
-+        int* offsets = ps2_ptr_cast<int*>(First) + Frames->Unknown04;
-         for (int i = 0; i < count; i++) {
-             Unknown02C[i] = track;
-             if (!joints) {
-@@ -990,12 +990,12 @@ void cBoarderSequence::writeToReplayFrame(cBxReplayFrame* data)
-     cBoarderSequenceState* state = this;
-     state->StateSize = sizeof(cBoarderSequenceState);
-     state->StateMarker = 0xDEADBEF7;
--    data->write(reinterpret_cast<const char*>(state), sizeof(cBoarderSequenceState));
-+    data->write(ps2_ptr_cast<const char*>(state), sizeof(cBoarderSequenceState));
-     for (; i < Count; i++) {
-         anim = Animations[i]->AnimIndex;
-         bank = Animations[i]->BankIndex;
--        data->write(reinterpret_cast<const char*>(&anim), sizeof(anim));
--        data->write(reinterpret_cast<const char*>(&bank), sizeof(bank));
-+        data->write(ps2_ptr_cast<const char*>(&anim), sizeof(anim));
-+        data->write(ps2_ptr_cast<const char*>(&bank), sizeof(bank));
-     }
- }
- 
-@@ -1006,11 +1006,11 @@ void cBoarderSequence::readFromReplayFrame(cBxReplayFrame* data)
-     }
-     cSkelSequence::readFromReplayFrame(data);
-     cBoarderSequenceState* state = this;
--    data->read(reinterpret_cast<char*>(state), sizeof(cBoarderSequenceState));
-+    data->read(ps2_ptr_cast<char*>(state), sizeof(cBoarderSequenceState));
-     for (int j = 0; j < Count; j++) {
-         int anim, bank;
--        data->read(reinterpret_cast<char*>(&anim), sizeof(anim));
--        data->read(reinterpret_cast<char*>(&bank), sizeof(bank));
-+        data->read(ps2_ptr_cast<char*>(&anim), sizeof(anim));
-+        data->read(ps2_ptr_cast<char*>(&bank), sizeof(bank));
-         tAnimKey key;
-         key.Anim = anim;
-         key.Bank = bank;
-@@ -1068,7 +1068,7 @@ void tSkelSequenceList::func_0015A760()
- void tSkelSequenceList::writeToReplayFrame(cBxReplayFrame* data)
- {
-     int count = getCount();
--    data->write(reinterpret_cast<const char*>(&count), sizeof(count));
-+    data->write(ps2_ptr_cast<const char*>(&count), sizeof(count));
-     for (cSkelSequence* node = Tail.Previous; node != &Head; node = node->Previous) {
-         node->writeToReplayFrame(data);
-     }
-@@ -1077,7 +1077,7 @@ void tSkelSequenceList::writeToReplayFrame(cBxReplayFrame* data)
- void tSkelSequenceList::readFromReplayFrame(cBxReplayFrame* data)
- {
-     int count;
--    data->read(reinterpret_cast<char*>(&count), sizeof(count));
-+    data->read(ps2_ptr_cast<char*>(&count), sizeof(count));
-     for (int i = 0; i < count; i++) {
-         cBoarderSequence* node = newSequence();
-         node->readFromReplayFrame(data);
-diff --git a/src/_Unknown/tu_0015F060.cpp b/src/_Unknown/tu_0015F060.cpp
-index 686d947..2b1760d 100644
---- a/src/_Unknown/tu_0015F060.cpp
-+++ b/src/_Unknown/tu_0015F060.cpp
-@@ -368,7 +368,7 @@ void cAIUnknown46C0::writeToReplayFrame(cBxReplayFrame* frame)
- {
-     StateSize = 0x24;
-     StateMarker = 0xDEADBEF6;
--    frame->write(reinterpret_cast<const char*>(this), 0x24);
-+    frame->write(ps2_ptr_cast<const char*>(this), 0x24);
-     for (int i = 0; i < 3; i++) {
-         Layers[i].writeToReplayFrame(frame);
-     }
-@@ -376,7 +376,7 @@ void cAIUnknown46C0::writeToReplayFrame(cBxReplayFrame* frame)
- 
- void cAIUnknown46C0::readFromReplayFrame(cBxReplayFrame* frame)
- {
--    frame->read(reinterpret_cast<char*>(this), 0x24);
-+    frame->read(ps2_ptr_cast<char*>(this), 0x24);
-     for (int i = 0; i < 3; i++) {
-         Layers[i].clear();
-         Layers[i].readFromReplayFrame(frame);
-diff --git a/src/_Unknown/tu_00168360.cpp b/src/_Unknown/tu_00168360.cpp
-index 2d8d742..fc23247 100644
---- a/src/_Unknown/tu_00168360.cpp
-+++ b/src/_Unknown/tu_00168360.cpp
-@@ -517,7 +517,7 @@ int* tRaceLoadList::getAnimations(int* count)
-             break;
-         }
-     }
--    return reinterpret_cast<int*>(Animations);
-+    return ps2_ptr_cast<int*>(Animations);
- }
- 
- // Lists the animations the mode's parts play, the shortest first.
 diff --git a/src/_Unknown/tu_0016BCB0.cpp b/src/_Unknown/tu_0016BCB0.cpp
-index ec65da0..f10901c 100644
+index 04e7895..77d0ea8 100644
 --- a/src/_Unknown/tu_0016BCB0.cpp
 +++ b/src/_Unknown/tu_0016BCB0.cpp
 @@ -191,7 +191,7 @@ void tAIUnknown320C::addPrizes(int before, int after, int medal)
@@ -798,372 +307,6 @@ index ec65da0..f10901c 100644
              if (progress->isPageComplete(0)) {
                  complete++;
                  if (!(extra->Unknown5C & 0x2)) {
-diff --git a/src/_Unknown/tu_001722E8.cpp b/src/_Unknown/tu_001722E8.cpp
-index 6f1f2c8..1942ef9 100644
---- a/src/_Unknown/tu_001722E8.cpp
-+++ b/src/_Unknown/tu_001722E8.cpp
-@@ -20,7 +20,9 @@ static inline t4Matrix* getMatrices(cBoarderModelPart* part)
-     return 0;
- }
- 
-+#ifndef TRICKY_PORT // PORT: t3Vector has this as a member; clang finds the two ambiguous (games/tricky/port)
- static inline t3Vector operator-(const t3Vector& v) { return t3Vector(-v.Vector.X, -v.Vector.Y, -v.Vector.Z); }
-+#endif
- 
- // The cross product (t3vect::operator% in the PSP build).
- static inline t3Vector operator%(const t3vect& a, const t3vect& b)
-@@ -197,6 +199,4 @@ void tCamLook::func_001730D8()
- 
- 
- // The unit's .data, at the end of the file (doc/data_sections.md).
--// The C++ build defines them above the functions.
--float gLastTargetX = 0.0f;
--float gLastTargetY = 0.0f;
-+// PORT: defined above the functions already (games/tricky/port).
-diff --git a/src/_Unknown/tu_001731F8.cpp b/src/_Unknown/tu_001731F8.cpp
-index cbf4645..a23a3ab 100644
---- a/src/_Unknown/tu_001731F8.cpp
-+++ b/src/_Unknown/tu_001731F8.cpp
-@@ -49,7 +49,7 @@ int PopPlayedNarratorLines(cBXAudio* audio);
- void SayRelations(cBXAudio* audio, cBoarder* rider, int kind);
- int IsNarratorPlaying(cBXAudio* audio);
- 
--int bxStringHash(char* name);
-+unsigned int bxStringHash(char* name); // PORT: as hashname.cpp defines it (games/tricky/port)
- 
- float angleDifference(float angle, float centre);
- float hermite(float from, float to, float fromSlope, float toSlope, float amount);
-@@ -1416,7 +1416,7 @@ int stageAreaToWorld(int which, t4Vector* position, float* angle)
- {
-     unsigned int hash = getStageAreaModel(which);
-     if (hash != 0) {
--        const t4Matrix* matrix = reinterpret_cast<const t4Matrix*>(gCourseData.Resolver.RefMan.findInstanceByHash(hash));
-+        const t4Matrix* matrix = ps2_ptr_cast<const t4Matrix*>(gCourseData.Resolver.RefMan.findInstanceByHash(hash));
-         if (matrix) {
-             position->Vector.W = 1.0f;
-             *position = *matrix * *position;
-@@ -1434,7 +1434,7 @@ int worldToStageArea(int which, t4Vector* position, float* angle)
- {
-     unsigned int hash = getStageAreaModel(which);
-     if (hash != 0) {
--        const t4Matrix* matrix = reinterpret_cast<const t4Matrix*>(gCourseData.Resolver.RefMan.findInstanceByHash(hash));
-+        const t4Matrix* matrix = ps2_ptr_cast<const t4Matrix*>(gCourseData.Resolver.RefMan.findInstanceByHash(hash));
-         if (matrix) {
-             t4Matrix inverse = *matrix;
-             inverse.transposeInverse();
-diff --git a/src/_Unknown/tu_001845A0.cpp b/src/_Unknown/tu_001845A0.cpp
-index b4083a7..b0f0b9c 100644
---- a/src/_Unknown/tu_001845A0.cpp
-+++ b/src/_Unknown/tu_001845A0.cpp
-@@ -359,7 +359,7 @@ void cStartScreenSingle::setState(int state)
-         break;
-     case 5:
-         MEM_fill(&Options, 0, sizeof(Options));
--        MemCard->StartFileSlotRead(0, reinterpret_cast<char*>(&Options), sizeof(Options));
-+        MemCard->StartFileSlotRead(0, ps2_ptr_cast<char*>(&Options), sizeof(Options));
-         break;
-     case 8:
-         Unknown14C4 = 0x78;
-diff --git a/src/_Unknown/tu_001859C0.cpp b/src/_Unknown/tu_001859C0.cpp
-index 257b57e..54004c9 100644
---- a/src/_Unknown/tu_001859C0.cpp
-+++ b/src/_Unknown/tu_001859C0.cpp
-@@ -30,7 +30,7 @@ void cCourseResolvers::freeAll()
- void cCourseResolvers::free(int index)
- {
-     cCourseResolve* resolve = getResolver(index);
--    delete[] reinterpret_cast<char*>(resolve->RefMan.Header);
-+    delete[] ps2_ptr_cast<char*>(resolve->RefMan.Header);
-     resolve->InitCopy_();
-     if (index == getNumLoaded() - 1) {
-         setNumLoaded(getNumLoaded() - 1);
-diff --git a/src/_Unknown/tu_00198810.cpp b/src/_Unknown/tu_00198810.cpp
-index 64a0c59..8887307 100644
---- a/src/_Unknown/tu_00198810.cpp
-+++ b/src/_Unknown/tu_00198810.cpp
-@@ -89,14 +89,14 @@ cAnimObjectNode::cAnimObjectNode(int bucket, int type, tInstanceRecord* instance
- 
- cAnimObjectNode::cAnimObjectNode(int bucket, cBxReplayFrame* data) : cControllerNode(bucket, data)
- {
--    data->read(reinterpret_cast<char*>(static_cast<cAnimObjectNodeState*>(this)), sizeof(cAnimObjectNodeState));
-+    data->read(ps2_ptr_cast<char*>(static_cast<cAnimObjectNodeState*>(this)), sizeof(cAnimObjectNodeState));
-     Bounds = 0;
-     int hasBounds;
--    data->read(reinterpret_cast<char*>(&hasBounds), sizeof(hasBounds));
-+    data->read(ps2_ptr_cast<char*>(&hasBounds), sizeof(hasBounds));
-     if (hasBounds) {
-         cAnimObjectNode::func_0013B760();
--        data->read(reinterpret_cast<char*>(&Bounds->Center), sizeof(t4Vector));
--        data->read(reinterpret_cast<char*>(&Bounds->UnknownC8), sizeof(t3Vector));
-+        data->read(ps2_ptr_cast<char*>(&Bounds->Center), sizeof(t4Vector));
-+        data->read(ps2_ptr_cast<char*>(&Bounds->UnknownC8), sizeof(t3Vector));
-     }
-     createFrames();
-     if (FrameCount) {
-@@ -255,9 +255,9 @@ void cAnimObjectNode::drawInstance(const t4Matrix* transform, int flag)
-         t4Vector directions[3];
-         t4Vector ambient;
-         t4Vector position = getMatrixPosition(*transform);
--        getLightsAt(&gCourseData, &position, reinterpret_cast<tBoarderRenderVector*>(&ambient),
--                      reinterpret_cast<tBoarderRenderVector*>(colours),
--                      reinterpret_cast<tBoarderRenderVector*>(directions));
-+        getLightsAt(&gCourseData, &position, ps2_ptr_cast<tBoarderRenderVector*>(&ambient),
-+                      ps2_ptr_cast<tBoarderRenderVector*>(colours),
-+                      ps2_ptr_cast<tBoarderRenderVector*>(directions));
-         setLightMats(&lights, &ambient, &directions[0], &colours[0], &directions[1], &colours[1], &directions[2],
-                       &colours[2]);
-         turnLightMats(&lights, transform);
-@@ -295,12 +295,12 @@ void cAnimObjectNode::writeToReplayFrame(cBxReplayFrame* data)
-     cAnimObjectNodeState* state = this;
-     state->StateSize = sizeof(cAnimObjectNodeState);
-     state->StateMarker = 0xDEADBEF3;
--    data->write(reinterpret_cast<const char*>(state), sizeof(cAnimObjectNodeState));
-+    data->write(ps2_ptr_cast<const char*>(state), sizeof(cAnimObjectNodeState));
-     int hasBounds = Bounds != 0;
--    data->write(reinterpret_cast<const char*>(&hasBounds), sizeof(hasBounds));
-+    data->write(ps2_ptr_cast<const char*>(&hasBounds), sizeof(hasBounds));
-     if (hasBounds) {
--        data->write(reinterpret_cast<const char*>(&Bounds->Center), sizeof(t4Vector));
--        data->write(reinterpret_cast<const char*>(&Bounds->UnknownC8), sizeof(t3Vector));
-+        data->write(ps2_ptr_cast<const char*>(&Bounds->Center), sizeof(t4Vector));
-+        data->write(ps2_ptr_cast<const char*>(&Bounds->UnknownC8), sizeof(t3Vector));
-     }
-     if (FrameCount > 0) {
-         for (int i = 0; i < FrameCount; i++) {
-@@ -368,7 +368,7 @@ cAnimDeltaNode::cAnimDeltaNode(int bucket, tInstanceRecord* instance, tAnimObjec
- 
- cAnimDeltaNode::cAnimDeltaNode(int bucket, cBxReplayFrame* data) : cAnimObjectNode(bucket, data)
- {
--    data->read(reinterpret_cast<char*>(&Delta), sizeof(Delta));
-+    data->read(ps2_ptr_cast<char*>(&Delta), sizeof(Delta));
- }
- 
- void cAnimDeltaNode::update()
-@@ -413,7 +413,7 @@ void cAnimDeltaNode::signal(int signal, float arg)
- void cAnimDeltaNode::writeToReplayFrame(cBxReplayFrame* data)
- {
-     cAnimObjectNode::writeToReplayFrame(data);
--    data->write(reinterpret_cast<const char*>(&Delta), sizeof(Delta));
-+    data->write(ps2_ptr_cast<const char*>(&Delta), sizeof(Delta));
- }
- 
- cAnimComboNode::cAnimComboNode(int bucket, tInstanceRecord* instance, tAnimObjectData* data, int start)
-@@ -437,9 +437,9 @@ cAnimComboNode::cAnimComboNode(int bucket, tInstanceRecord* instance, tAnimObjec
- 
- cAnimComboNode::cAnimComboNode(int bucket, cBxReplayFrame* data) : cAnimObjectNode(bucket, data)
- {
--    data->read(reinterpret_cast<char*>(static_cast<cAnimComboNodeState*>(this)), sizeof(cAnimComboNodeState));
-+    data->read(ps2_ptr_cast<char*>(static_cast<cAnimComboNodeState*>(this)), sizeof(cAnimComboNodeState));
-     ComboXform = new ("ComboXform", 0x40000000) t4Matrix[FrameCount];
--    data->read(reinterpret_cast<char*>(ComboXform), FrameCount * sizeof(t4Matrix));
-+    data->read(ps2_ptr_cast<char*>(ComboXform), FrameCount * sizeof(t4Matrix));
- }
- 
- cAnimComboNode::~cAnimComboNode()
-@@ -511,8 +511,8 @@ void cAnimComboNode::writeToReplayFrame(cBxReplayFrame* data)
-     cAnimComboNodeState* state = this;
-     state->StateSize = sizeof(cAnimComboNodeState);
-     state->StateMarker = 0xDEADBEF4;
--    data->write(reinterpret_cast<const char*>(state), sizeof(cAnimComboNodeState));
--    data->write(reinterpret_cast<const char*>(ComboXform), FrameCount * sizeof(t4Matrix));
-+    data->write(ps2_ptr_cast<const char*>(state), sizeof(cAnimComboNodeState));
-+    data->write(ps2_ptr_cast<const char*>(ComboXform), FrameCount * sizeof(t4Matrix));
- }
- 
- void cAnimComboNode::cacheFrame()
-@@ -560,7 +560,7 @@ cAnimTexFlipNode::cAnimTexFlipNode(int bucket, tInstanceRecord* instance, tAnimO
- 
- cAnimTexFlipNode::cAnimTexFlipNode(int bucket, cBxReplayFrame* data) : cAnimObjectNode(bucket, data)
- {
--    data->read(reinterpret_cast<char*>(static_cast<cAnimTexFlipNodeState*>(this)), sizeof(cAnimTexFlipNodeState));
-+    data->read(ps2_ptr_cast<char*>(static_cast<cAnimTexFlipNodeState*>(this)), sizeof(cAnimTexFlipNodeState));
-     Flip.init(Instance, Texture);
- }
- 
-@@ -604,7 +604,7 @@ void cAnimTexFlipNode::writeToReplayFrame(cBxReplayFrame* data)
-     cAnimTexFlipNodeState* state = this;
-     state->StateSize = sizeof(cAnimTexFlipNodeState);
-     state->StateMarker = 0xDEADBEF5;
--    data->write(reinterpret_cast<const char*>(state), sizeof(cAnimTexFlipNodeState));
-+    data->write(ps2_ptr_cast<const char*>(state), sizeof(cAnimTexFlipNodeState));
- }
- 
- 
-diff --git a/src/_Unknown/tu_001C08A8.cpp b/src/_Unknown/tu_001C08A8.cpp
-index 891b20b..956787f 100644
---- a/src/_Unknown/tu_001C08A8.cpp
-+++ b/src/_Unknown/tu_001C08A8.cpp
-@@ -3,7 +3,7 @@
- #include "render/ps2intc.h"
- #include "eeasm.h"
- 
--#define VIF1_STAT (*reinterpret_cast<int*>(0x10003C00))
-+#define VIF1_STAT (*ps2_ptr_cast<int*>(0x10003C00))
- #define VIF1_FBRST (*reinterpret_cast<volatile int*>(0x10003C10))
- 
- // One register of the save and the restore below, through $2.
-diff --git a/src/_Unknown/tu_001C7E90.cpp b/src/_Unknown/tu_001C7E90.cpp
-index 3ade706..84f7594 100644
---- a/src/_Unknown/tu_001C7E90.cpp
-+++ b/src/_Unknown/tu_001C7E90.cpp
-@@ -22,7 +22,9 @@ extern const float D_00391458; // the largest float
- extern const float D_0039145C; // and its negative
- 
- // The operators below are SSX 3's (t3vect's in the PSP build); retail has them in line here.
-+#ifndef TRICKY_PORT // PORT: t3Vector has this as a member; clang finds the two ambiguous (games/tricky/port)
- static inline t3Vector operator-(const t3Vector& v) { return t3Vector(-v.Vector.X, -v.Vector.Y, -v.Vector.Z); }
-+#endif
- 
- static inline bool operator==(const t3Vector& a, const t3Vector& b)
- {
-@@ -201,8 +203,8 @@ void cPlayerShadow::CalculateShadowProjection(const t3Vector& pos, const t3Vecto
- 
- void cPlayerShadow::AddShadow()
- {
--    cAppMan::TheAppMan->GraphicsMan->AddProjectiveTexture(&t4Vector(mProjPos, 1.0f), &mCProjMat, &mUVProjMat, 1.0f,
--        mLockTexture);
-+    t4Vector position(mProjPos, 1.0f); // PORT: C++ takes no address of a temporary (games/tricky/port)
-+    cAppMan::TheAppMan->GraphicsMan->AddProjectiveTexture(&position, &mCProjMat, &mUVProjMat, 1.0f, mLockTexture);
- }
- 
- cPlayerShadow::cPlayerShadow()
-diff --git a/src/_Unknown/tu_001D50B0.cpp b/src/_Unknown/tu_001D50B0.cpp
-index 19ac7b6..8ef5c12 100644
---- a/src/_Unknown/tu_001D50B0.cpp
-+++ b/src/_Unknown/tu_001D50B0.cpp
-@@ -364,13 +364,13 @@ void tNodeEffect::writeToReplayFrame(cBxReplayFrame* data)
-     float values[2];
-     values[0] = Unknown00;
-     values[1] = Emitter.EndTime;
--    data->write(reinterpret_cast<const char*>(values), sizeof(values));
-+    data->write(ps2_ptr_cast<const char*>(values), sizeof(values));
- }
- 
- void tNodeEffect::readFromReplayFrame(cBxReplayFrame* data)
- {
-     float values[2];
--    data->read(reinterpret_cast<char*>(values), sizeof(values));
-+    data->read(ps2_ptr_cast<char*>(values), sizeof(values));
-     Unknown00 = values[0];
-     Emitter.EndTime = values[1];
- }
-diff --git a/src/_Unknown/tu_001EA408.cpp b/src/_Unknown/tu_001EA408.cpp
-index 2bcfcf3..432f3d1 100644
---- a/src/_Unknown/tu_001EA408.cpp
-+++ b/src/_Unknown/tu_001EA408.cpp
-@@ -11,7 +11,7 @@
- 
- static inline int floatBits(float value)
- {
--    return *reinterpret_cast<int*>(&value);
-+    return *ps2_ptr_cast<int*>(&value);
- }
- 
- // Descriptive names, for the next three: the GS registers of the packets below, packed into one doubleword each.
-@@ -88,7 +88,7 @@ float cPS2LensFXObjNode::sampleZBuffer(tLensRect& sampleRect, tLensRect& box, fl
-     sendGifDma(Unknown3000, 5, 6);
-     *VIF1_STAT = 0x800000;
-     *GS_BUSDIR = 1;
--    *D1_MADR = reinterpret_cast<unsigned int>(Unknown3050);
-+    *D1_MADR = ps2_ptr_cast<unsigned int>(Unknown3050);
-     int columnSize = sampleRect.H * 3;
-     *D1_QWC = (sampleRect.W * columnSize) >> 4;
-     *D1_CHCR = 0x100;
-diff --git a/src/_Unknown/tu_001FB4E0.cpp b/src/_Unknown/tu_001FB4E0.cpp
-index 69be6cc..a7c5a4f 100644
---- a/src/_Unknown/tu_001FB4E0.cpp
-+++ b/src/_Unknown/tu_001FB4E0.cpp
-@@ -126,16 +126,16 @@ int cPS2TexMan::Swizzle4Tile(int width, int height, unsigned char* src, unsigned
-     for (i = 0; i < blocksY; i++) {
-         for (j = 0; j < blocksX; j++) {
-             int id = kSwizzleBlockOrderA[i * blocksX + j];
--            tSwizzleRow16* srcRow = reinterpret_cast<tSwizzleRow16*>(src + (i * 16) * srcPitch + j * 16);
--            tSwizzleRow16* blockRow = reinterpret_cast<tSwizzleRow16*>(block);
-+            tSwizzleRow16* srcRow = ps2_ptr_cast<tSwizzleRow16*>(src + (i * 16) * srcPitch + j * 16);
-+            tSwizzleRow16* blockRow = ps2_ptr_cast<tSwizzleRow16*>(block);
-             for (k = 0; k < 16; k++) {
-                 *blockRow = *srcRow;
-                 blockRow++;
-                 srcRow += 4;
-             }
-             Swizzle4Block(block, out);
--            tTexRow32* outRow = reinterpret_cast<tTexRow32*>(out);
--            tTexRow32* dstRow = reinterpret_cast<tTexRow32*>(dst + (slotY[id] * 8) * dstPitch + slotX[id] * 32);
-+            tTexRow32* outRow = ps2_ptr_cast<tTexRow32*>(out);
-+            tTexRow32* dstRow = ps2_ptr_cast<tTexRow32*>(dst + (slotY[id] * 8) * dstPitch + slotX[id] * 32);
-             for (k = 0; k < 8; k++) {
-                 *dstRow = *outRow;
-                 outRow++;
-@@ -174,16 +174,16 @@ int cPS2TexMan::Swizzle8Tile(int width, int height, unsigned char* src, unsigned
-     for (i = 0; i < blocksY; i++) {
-         for (j = 0; j < blocksX; j++) {
-             int id = kSwizzleBlockOrderB[i * blocksX + j];
--            tSwizzleRow16* srcRow = reinterpret_cast<tSwizzleRow16*>(src + (i * 16) * srcPitch + j * 16);
--            tSwizzleRow16* blockRow = reinterpret_cast<tSwizzleRow16*>(block);
-+            tSwizzleRow16* srcRow = ps2_ptr_cast<tSwizzleRow16*>(src + (i * 16) * srcPitch + j * 16);
-+            tSwizzleRow16* blockRow = ps2_ptr_cast<tSwizzleRow16*>(block);
-             for (k = 0; k < 16; k++) {
-                 *blockRow = *srcRow;
-                 blockRow++;
-                 srcRow += 8;
-             }
-             Swizzle8Block(block, out);
--            tTexRow32* outRow = reinterpret_cast<tTexRow32*>(out);
--            tTexRow32* dstRow = reinterpret_cast<tTexRow32*>(dst + (slotY[id] * 8) * dstPitch + slotX[id] * 32);
-+            tTexRow32* outRow = ps2_ptr_cast<tTexRow32*>(out);
-+            tTexRow32* dstRow = ps2_ptr_cast<tTexRow32*>(dst + (slotY[id] * 8) * dstPitch + slotX[id] * 32);
-             for (k = 0; k < 8; k++) {
-                 *dstRow = *outRow;
-                 outRow++;
-@@ -272,8 +272,8 @@ int cPS2TexMan::Swizzle8(int width, int height, char* buffer, char* data)
- {
-     unsigned char tile[0x2000];
-     unsigned char out[0x2000];
--    unsigned char* src = reinterpret_cast<unsigned char*>(buffer);
--    unsigned char* dst = reinterpret_cast<unsigned char*>(data);
-+    unsigned char* src = ps2_ptr_cast<unsigned char*>(buffer);
-+    unsigned char* dst = ps2_ptr_cast<unsigned char*>(data);
-     int i;
-     int j;
-     int k;
-diff --git a/src/_Unknown/tu_001FF6F0.cpp b/src/_Unknown/tu_001FF6F0.cpp
-index 482446a..9b920b4 100644
---- a/src/_Unknown/tu_001FF6F0.cpp
-+++ b/src/_Unknown/tu_001FF6F0.cpp
-@@ -163,20 +163,20 @@ SHAPE* cVideoStream::AllocStreamShape(int width, int height, int format)
-     }
- 
-     char* data = new ("VidStreamShape", 0) char[size];
--    SHAPE* shape = reinterpret_cast<SHAPE*>(data);
--    SHAPE* clut = reinterpret_cast<SHAPE*>(data + (pixelSize + sizeof(SHAPE)));
-+    SHAPE* shape = ps2_ptr_cast<SHAPE*>(data);
-+    SHAPE* clut = ps2_ptr_cast<SHAPE*>(data + (pixelSize + sizeof(SHAPE)));
-     MEM_fill(shape, 0, sizeof(SHAPE));
-     shape->type = type;
-     shape->width = width;
-     shape->height = height;
-     if (format == 2) {
-         int clutType = SHAPE_cluttype(32);
--        shape->next = reinterpret_cast<char*>(clut) - data;
-+        shape->next = ps2_ptr_cast<char*>(clut) - data;
-         MEM_fill(clut, 0, sizeof(SHAPE));
-         clut->type = clutType;
-         clut->width = 256;
-         clut->height = 1;
--        unsigned char* colour = reinterpret_cast<unsigned char*>(clut + 1);
-+        unsigned char* colour = ps2_ptr_cast<unsigned char*>(clut + 1);
-         for (int i = 0; i < 256; i++) {
-             colour[2] = i;
-             colour[1] = i;
-@@ -274,7 +274,7 @@ int cVideoStreamMan::getMaterial(int slot)
-     if (Unknown1C[slot] <= 0) {
-         return 0;
-     }
--    return reinterpret_cast<int>(&Streams[slot]->UnknownA4);
-+    return ps2_ptr_cast<int>(&Streams[slot]->UnknownA4);
- }
- 
- void cVideoStreamMan::update()
 diff --git a/src/_Unknown/tu_00200390.cpp b/src/_Unknown/tu_00200390.cpp
 index 09a0d0b..2794c0f 100644
 --- a/src/_Unknown/tu_00200390.cpp
@@ -1199,380 +342,6 @@ index e337f66..624596c 100644
              long numPatches = node->NumPatchesInside;
              for (long k = 0; k < numPatches; k++, patches++) {
                  tPatchRecord* patch = *patches;
-diff --git a/src/_Unknown/tu_002010C8.cpp b/src/_Unknown/tu_002010C8.cpp
-index 8040c81..12b3f15 100644
---- a/src/_Unknown/tu_002010C8.cpp
-+++ b/src/_Unknown/tu_002010C8.cpp
-@@ -69,9 +69,9 @@ void cBdrLoad::buildBoarder(tBdrLoadSlot* slot)
-         cMdfArchive head;
-         cMdfArchive body;
-         int lods[4];
--        body.linkArchive(reinterpret_cast<tMdfArchive*>(slot->CharacterData[1]));
--        character.linkArchive(reinterpret_cast<tMdfArchive*>(slot->CharacterData[0]));
--        head.linkArchive(reinterpret_cast<tMdfArchive*>(slot->CharacterData[2]));
-+        body.linkArchive(ps2_ptr_cast<tMdfArchive*>(slot->CharacterData[1]));
-+        character.linkArchive(ps2_ptr_cast<tMdfArchive*>(slot->CharacterData[0]));
-+        head.linkArchive(ps2_ptr_cast<tMdfArchive*>(slot->CharacterData[2]));
-         int count = 0;
-         for (int i = 0; i < 4; i++) {
-             if (slot->Flags.Unknown0 >> i & 1) {
-@@ -115,7 +115,7 @@ void cBdrLoad::buildBoarder(tBdrLoadSlot* slot)
-         cMdfArchive head;
-         int lods[4];
-         int count = 0;
--        head.linkArchive(reinterpret_cast<tMdfArchive*>(slot->CharacterData[2]));
-+        head.linkArchive(ps2_ptr_cast<tMdfArchive*>(slot->CharacterData[2]));
-         for (int i = 0; i < 4; i++) {
-             if (slot->Flags.Unknown0 >> i & 1) {
-                 lods[count++] = i;
-diff --git a/src/_Unknown/tu_00202520.cpp b/src/_Unknown/tu_00202520.cpp
-index 29a1e2b..f604289 100644
---- a/src/_Unknown/tu_00202520.cpp
-+++ b/src/_Unknown/tu_00202520.cpp
-@@ -97,7 +97,7 @@ void cBoarderSkeleton::mixMorphs()
-         Anims[i]->setupTracks(Joints, NumJoints);
-         for (int j = 0; j < NumJoints; j++) {
-             tSequenceAnim* anim = Anims[i];
--            tAnimTrack* track = reinterpret_cast<tAnimTrack*>(&anim->Unknown0A4[anim->Unknown02C[j]]);
-+            tAnimTrack* track = ps2_ptr_cast<tAnimTrack*>(&anim->Unknown0A4[anim->Unknown02C[j]]);
-             MorphWeights[j] += AnimWeights[i] * track->getValue(AnimFrames[i]);
-         }
-     }
-@@ -144,6 +144,7 @@ static inline void rotate(t4Matrix& m, const t4Vector& axis, float angle)
- }
- 
- // Descriptive name.
-+#ifndef TRICKY_PORT // PORT: t3Matrix has the same as a member; clang finds the two ambiguous (games/tricky/port)
- static inline t3Vector operator*(const t3Matrix& m, const t3Vector& v)
- {
-     t3Vector r;
-@@ -152,6 +153,7 @@ static inline t3Vector operator*(const t3Matrix& m, const t3Vector& v)
-     r.Vector.Z = m.Matrix.M[0][2] * v.Vector.X + m.Matrix.M[1][2] * v.Vector.Y + m.Matrix.M[2][2] * v.Vector.Z;
-     return r;
- }
-+#endif
- 
- // Descriptive names: the components, for writing and for reading. mixJoints matches only with them: retail keeps the
- // address of every component it writes.
-@@ -233,11 +235,11 @@ void cBoarderSkeleton::mixJoints()
-                 if (Joints[j].Flags & 5) {
-                     if (Joints[j].Flags & 1) {
-                         refX(position[j]) =
--                            reinterpret_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
-+                            ps2_ptr_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
-                         refY(position[j]) =
--                            reinterpret_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
-+                            ps2_ptr_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
-                         refZ(position[j]) =
--                            reinterpret_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
-+                            ps2_ptr_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
-                         position[j] *= Scale;
-                     } else {
-                         position[j] = Joints[joint].Unknown18;
-@@ -256,11 +258,11 @@ void cBoarderSkeleton::mixJoints()
-                 if (Joints[j].Flags & 0xA) {
-                     if (Joints[j].Flags & 2) {
-                         refX(angle[j]) =
--                            reinterpret_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
-+                            ps2_ptr_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
-                         refY(angle[j]) =
--                            reinterpret_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
-+                            ps2_ptr_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
-                         refZ(angle[j]) =
--                            reinterpret_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
-+                            ps2_ptr_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
-                     } else {
-                         angle[j] = Joints[joint].Unknown24;
-                     }
-@@ -355,12 +357,12 @@ void cSkelSequence::writeToReplayFrame(cBxReplayFrame* data)
- {
-     StateSize = sizeof(cSkelSequenceState);
-     StateMarker = 0xDEADBF18;
--    data->write(reinterpret_cast<const char*>(this), sizeof(cSkelSequenceState));
-+    data->write(ps2_ptr_cast<const char*>(this), sizeof(cSkelSequenceState));
- }
- 
- void cSkelSequence::readFromReplayFrame(cBxReplayFrame* data)
- {
--    data->read(reinterpret_cast<char*>(this), sizeof(cSkelSequenceState));
-+    data->read(ps2_ptr_cast<char*>(this), sizeof(cSkelSequenceState));
- }
- 
- void tSkelSequenceList::addHead(cSkelSequence* node)
-diff --git a/src/_Unknown/tu_00203E98.cpp b/src/_Unknown/tu_00203E98.cpp
-index 2610ca5..bbb03f9 100644
---- a/src/_Unknown/tu_00203E98.cpp
-+++ b/src/_Unknown/tu_00203E98.cpp
-@@ -54,7 +54,7 @@ char* cMdfMemBank::alloc(int size)
- 
- void cMdfMemBank::reset()
- {
--    Current = reinterpret_cast<char*>((reinterpret_cast<int>(Block) + 127) / 128 * 128);
-+    Current = ps2_ptr_cast<char*>((ps2_ptr_cast<int>(Block) + 127) / 128 * 128);
-     Used = Current - Block;
- }
- 
-@@ -206,7 +206,7 @@ tDmaTag* func_00204638(tDmaTag* packet, float scale)
-         size = static_cast<int>(value) & 0xFFFF;
-         tag++;
-         total = 0;
--        runs = reinterpret_cast<tVertexRuns*>(tag);
-+        runs = ps2_ptr_cast<tVertexRuns*>(tag);
-         numRuns = runs->NumRuns;
-         for (int i = 0; i < numRuns; i++) {
-             total += (runs->Runs + i)->NumVertices;
-@@ -219,9 +219,9 @@ tDmaTag* func_00204638(tDmaTag* packet, float scale)
-         for (int i = 0; i < total; i++) {
-             // empty in retail too
-         }
--        data = skipPadded4(reinterpret_cast<char*>(tag), total);
-+        data = skipPadded4(ps2_ptr_cast<char*>(tag), total);
-         data = skipPadded6(data, total);
--        vertex = reinterpret_cast<t3vect*>(data + 0x30);
-+        vertex = ps2_ptr_cast<t3vect*>(data + 0x30);
-         for (int i = 0; i < total; i++) {
-             *vertex *= scale;
-             vertex++;
-@@ -229,7 +229,7 @@ tDmaTag* func_00204638(tDmaTag* packet, float scale)
-         tag += size;
- 
-         value = tag->Tag;
--        tag->Tag = static_cast<unsigned long>(reinterpret_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
-+        tag->Tag = static_cast<unsigned long>(ps2_ptr_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
-             | static_cast<unsigned int>(value);
-         tag++;
- 
-@@ -262,7 +262,7 @@ tDmaTag* func_00204810(tDmaTag* tag, float scale)
-         size = static_cast<int>(value) & 0xFFFF;
-         tag++;
-         total = 0;
--        runs = reinterpret_cast<tVertexRuns*>(tag);
-+        runs = ps2_ptr_cast<tVertexRuns*>(tag);
-         numRuns = runs->NumRuns;
-         for (int i = 0; i < numRuns; i++) {
-             total += (runs->Runs + i)->NumVertices;
-@@ -272,9 +272,9 @@ tDmaTag* func_00204810(tDmaTag* tag, float scale)
-         value = tag->Tag;
-         size = static_cast<int>(value) & 0xFFFF;
-         tag++;
--        data = skipPadded8(reinterpret_cast<char*>(tag), total);
-+        data = skipPadded8(ps2_ptr_cast<char*>(tag), total);
-         data = skipPadded6(data, total);
--        vertex = reinterpret_cast<t3vect*>(data + 0x30);
-+        vertex = ps2_ptr_cast<t3vect*>(data + 0x30);
-         for (int i = 0; i < total; i++) {
-             *vertex *= scale;
-             vertex++;
-@@ -312,7 +312,7 @@ tDmaTag* func_002049B0(tDmaTag* tag, float scale, int count)
-     size = static_cast<int>(value) & 0xFFFF;
-     tag++;
-     total = 0;
--    runs = reinterpret_cast<tVertexRuns*>(tag);
-+    runs = ps2_ptr_cast<tVertexRuns*>(tag);
-     numRuns = runs->NumRuns;
-     for (int i = 0; i < numRuns; i++) {
-         total += (runs->Runs + i)->NumVertices;
-@@ -322,9 +322,9 @@ tDmaTag* func_002049B0(tDmaTag* tag, float scale, int count)
-     value = tag->Tag;
-     size = static_cast<int>(value) & 0xFFFF;
-     tag++;
--    data = skipPadded8(reinterpret_cast<char*>(tag), total);
-+    data = skipPadded8(ps2_ptr_cast<char*>(tag), total);
-     data = skipPadded6(data, total);
--    vertex = reinterpret_cast<t3vect*>(data + 0x30);
-+    vertex = ps2_ptr_cast<t3vect*>(data + 0x30);
-     for (int i = 0; i < total; i++) {
-         *vertex *= scale;
-         vertex++;
-@@ -363,10 +363,10 @@ tDmaTag* func_00204B80(tDmaTag* packet, float scale)
-         value = tag->Tag;
-         size = static_cast<int>(value) & 0xFFFF;
-         tag++;
--        runs = reinterpret_cast<tVertexRuns*>(tag);
-+        runs = ps2_ptr_cast<tVertexRuns*>(tag);
-         numRuns = runs->NumRuns;
-         run = runs->Runs;
--        vertex = reinterpret_cast<t3vect*>(reinterpret_cast<char*>(run) + (numRuns * 16 + 0x30));
-+        vertex = ps2_ptr_cast<t3vect*>(ps2_ptr_cast<char*>(run) + (numRuns * 16 + 0x30));
-         for (int i = 0; i < numRuns; i++) {
-             int count = run->Unknown4;
-             for (int j = 0; j < count; j++) {
-@@ -379,7 +379,7 @@ tDmaTag* func_00204B80(tDmaTag* packet, float scale)
-         tag += size;
- 
-         value = tag->Tag;
--        tag->Tag = static_cast<unsigned long>(reinterpret_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
-+        tag->Tag = static_cast<unsigned long>(ps2_ptr_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
-             | (value & 0xFFFFFFFF);
-         tag++;
- 
-@@ -412,7 +412,7 @@ tDmaTag* func_00204CB8(tDmaTag* packet, float scale)
-         size = static_cast<int>(value) & 0xFFFF;
-         tag++;
-         total = 0;
--        runs = reinterpret_cast<tVertexRuns*>(tag);
-+        runs = ps2_ptr_cast<tVertexRuns*>(tag);
-         numRuns = runs->NumRuns;
-         for (int i = 0; i < numRuns; i++) {
-             total += (runs->Runs + i)->NumVertices;
-@@ -422,7 +422,7 @@ tDmaTag* func_00204CB8(tDmaTag* packet, float scale)
-         value = tag->Tag;
-         size = static_cast<int>(value) & 0xFFFF;
-         tag++;
--        vertex = reinterpret_cast<t3vect*>(reinterpret_cast<char*>(tag) + 0x30);
-+        vertex = ps2_ptr_cast<t3vect*>(ps2_ptr_cast<char*>(tag) + 0x30);
-         for (int i = 0; i < total; i++) {
-             *vertex *= scale;
-             vertex++;
-@@ -430,7 +430,7 @@ tDmaTag* func_00204CB8(tDmaTag* packet, float scale)
-         tag += size;
- 
-         value = tag->Tag;
--        tag->Tag = static_cast<unsigned long>(reinterpret_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
-+        tag->Tag = static_cast<unsigned long>(ps2_ptr_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
-             | (value & 0xFFFFFFFF);
-         tag++;
- 
-@@ -462,10 +462,10 @@ tDmaTag* func_00204E00(tDmaTag* packet, float scale)
-         value = tag->Tag;
-         size = static_cast<int>(value) & 0xFFFF;
-         tag++;
--        runs = reinterpret_cast<tVertexRuns*>(tag);
-+        runs = ps2_ptr_cast<tVertexRuns*>(tag);
-         numRuns = runs->NumRuns;
-         run = runs->Runs;
--        vertex = reinterpret_cast<t3vect*>(reinterpret_cast<char*>(run) + (numRuns * 16 + 0x30));
-+        vertex = ps2_ptr_cast<t3vect*>(ps2_ptr_cast<char*>(run) + (numRuns * 16 + 0x30));
-         for (int i = 0; i < numRuns; i++) {
-             int count = run->Unknown4;
-             for (int j = 0; j < count; j++) {
-@@ -477,7 +477,7 @@ tDmaTag* func_00204E00(tDmaTag* packet, float scale)
-         tag += size;
- 
-         value = tag->Tag;
--        tag->Tag = static_cast<unsigned long>(reinterpret_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
-+        tag->Tag = static_cast<unsigned long>(ps2_ptr_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
-             | (value & 0xFFFFFFFF);
-         tag++;
- 
-@@ -498,7 +498,7 @@ void tMdfMaterial::scaleTracks(int unused, int count, float scale)
-     if (Flags & 0x100) {
-         for (int i = 0; i < NumTracks; i++) {
-             for (int j = 0; j < Tracks[i].NumKeys; j++) {
--                func_002049B0(reinterpret_cast<tDmaTag*>(Tracks[i].Keys[j].Packet), scale, count);
-+                func_002049B0(ps2_ptr_cast<tDmaTag*>(Tracks[i].Keys[j].Packet), scale, count);
-             }
-         }
-     }
-@@ -519,39 +519,39 @@ void cBoarderModelPart::clear()
- void cBoarderModelPart::load(const tMdfModelHeader* header, const void* data)
- {
-     if (header->mPartId == 1) {
--        Header = reinterpret_cast<tMdfModelHeader*>(Unknown44->alloc(sizeof(tMdfModelHeader)));
-+        Header = ps2_ptr_cast<tMdfModelHeader*>(Unknown44->alloc(sizeof(tMdfModelHeader)));
-         *Header = *header;
-         Data = Unknown44->alloc(header->DataSize);
-         memcpy(Data, data, header->DataSize);
-     } else {
--        Header = reinterpret_cast<tMdfModelHeader*>(Unknown40->alloc(sizeof(tMdfModelHeader)));
-+        Header = ps2_ptr_cast<tMdfModelHeader*>(Unknown40->alloc(sizeof(tMdfModelHeader)));
-         *Header = *header;
-         Data = Unknown40->alloc(header->DataSize);
-         memcpy(Data, data, header->DataSize);
-     }
- 
-     char* base = Data;
--    Joints = reinterpret_cast<tAnimJoint*>(base + header->Unknown18);
--    Names = reinterpret_cast<tMaterialTextures*>(base);
--    MatrixBlocks = reinterpret_cast<tMpfMatrixBlock*>(base + header->Unknown2C);
-+    Joints = ps2_ptr_cast<tAnimJoint*>(base + header->Unknown18);
-+    Names = ps2_ptr_cast<tMaterialTextures*>(base);
-+    MatrixBlocks = ps2_ptr_cast<tMpfMatrixBlock*>(base + header->Unknown2C);
-     for (int i = 0; i < header->Unknown3E; i++) {
--        MatrixBlocks[i].Ids = reinterpret_cast<int*>(base + reinterpret_cast<int>(MatrixBlocks[i].Ids));
-+        MatrixBlocks[i].Ids = ps2_ptr_cast<int*>(base + ps2_ptr_cast<int>(MatrixBlocks[i].Ids));
-     }
--    BlendedMatrices = reinterpret_cast<tMdfBlendedMatrix*>(base + header->Unknown30);
-+    BlendedMatrices = ps2_ptr_cast<tMdfBlendedMatrix*>(base + header->Unknown30);
-     for (int i = 0; i < header->Unknown3C; i++) {
-         BlendedMatrices[i].m_matrixList =
--            reinterpret_cast<tMdfBlendedMatrixComponent*>(base + reinterpret_cast<int>(BlendedMatrices[i].m_matrixList));
-+            ps2_ptr_cast<tMdfBlendedMatrixComponent*>(base + ps2_ptr_cast<int>(BlendedMatrices[i].m_matrixList));
-     }
--    Unknown1C = reinterpret_cast<tUnknown205080Unknown1C*>(base + header->Unknown1C);
--    Unknown20 = reinterpret_cast<tUnknown205080Unknown20*>(base + header->Unknown28);
--    Materials = reinterpret_cast<tMdfMaterial*>(base + header->MaterialOffset);
-+    Unknown1C = ps2_ptr_cast<tUnknown205080Unknown1C*>(base + header->Unknown1C);
-+    Unknown20 = ps2_ptr_cast<tUnknown205080Unknown20*>(base + header->Unknown28);
-+    Materials = ps2_ptr_cast<tMdfMaterial*>(base + header->MaterialOffset);
-     for (int i = 0; i < header->mNumMaterialGroups; i++) {
--        Materials[i].Tracks = reinterpret_cast<tMdfTrack*>(base + reinterpret_cast<int>(Materials[i].Tracks));
-+        Materials[i].Tracks = ps2_ptr_cast<tMdfTrack*>(base + ps2_ptr_cast<int>(Materials[i].Tracks));
-         for (int j = 0; j < Materials[i].NumTracks; j++) {
--            Materials[i].Tracks[j].Keys = reinterpret_cast<tMdfKey*>(
--                base + reinterpret_cast<int>(Materials[i].Tracks[j].Keys));
-+            Materials[i].Tracks[j].Keys = ps2_ptr_cast<tMdfKey*>(
-+                base + ps2_ptr_cast<int>(Materials[i].Tracks[j].Keys));
-             for (int k = 0; k < Materials[i].Tracks[j].NumKeys; k++) {
--                Materials[i].Tracks[j].Keys[k].Packet = reinterpret_cast<unsigned int>(base) + Materials[i].Tracks[j].Keys[k].Packet;
-+                Materials[i].Tracks[j].Keys[k].Packet = ps2_ptr_cast<unsigned int>(base) + Materials[i].Tracks[j].Keys[k].Packet;
-                 Materials[i].Tracks[j].Keys[k].MorphPacket += Materials[i].Tracks[j].Keys[k].Packet;
-             }
-         }
-@@ -618,7 +618,7 @@ void cBoarderModelPart::resolveTextures(cBoarderTextures* textures)
- 
- 
- int func_002FD398(const char* a, const char* b, int length); // like strncmp
--inline void* operator new(unsigned int, void* where) { return where; }
-+inline void* operator new(size_t, void* where) { return where; }
- void fSinCos(float angle, float* sine, float* cosine); // the sine and cosine of an angle
- 
- t4Vector operator*(float scale, const t4Vector& vector);
-@@ -893,7 +893,7 @@ void tCharModel::mergeBlendedMatrices()
- 
- void tCharModel::allocParts(int numParts)
- {
--    Parts = reinterpret_cast<cBoarderModelPart*>(Unknown58F4->alloc(numParts * sizeof(cBoarderModelPart)));
-+    Parts = ps2_ptr_cast<cBoarderModelPart*>(Unknown58F4->alloc(numParts * sizeof(cBoarderModelPart)));
-     for (int i = 0; i < numParts; i++) {
-         new (&Parts[i]) cBoarderModelPart(Unknown58F4, Unknown58F8);
-     }
-@@ -1064,7 +1064,7 @@ void cBoarderModel::func_00207198(t4Matrix* matrices, float value)
- 
- void cBoarderModel::allocModels(int count)
- {
--    Models = reinterpret_cast<tCharModel*>(First.alloc(count * sizeof(tCharModel)));
-+    Models = ps2_ptr_cast<tCharModel*>(First.alloc(count * sizeof(tCharModel)));
-     for (int i = 0; i < count; i++) {
-         tCharModel* model = new (&Models[i]) tCharModel;
-         model->Unknown58F4 = &First;
-@@ -1116,10 +1116,10 @@ void cBoarderModel::renderShadow(cPlayerShadow* shadow, const tARGB& colour, con
-         t4Matrix projection = shadow->mTUVProjMat;
-         t4Vector scale = shadow->mTUVScale;
-         t4Vector translation = shadow->mTUVTrans;
--        cAppMan::TheAppMan->GraphicsMan->SetShadowCharMatrices(0x19, reinterpret_cast<int>(BoneMatrices),
--                                              reinterpret_cast<const unsigned long*>(&projection),
--                                              reinterpret_cast<const unsigned long*>(&scale),
--                                              reinterpret_cast<const unsigned long*>(&translation));
-+        cAppMan::TheAppMan->GraphicsMan->SetShadowCharMatrices(0x19, ps2_ptr_cast<int>(BoneMatrices),
-+                                              ps2_ptr_cast<const unsigned long*>(&projection),
-+                                              ps2_ptr_cast<const unsigned long*>(&scale),
-+                                              ps2_ptr_cast<const unsigned long*>(&translation));
-         int same = 0;
-         if (colour.R == colour2.R) {
-             same = 1;
-@@ -1207,9 +1207,9 @@ void cBoarderModel::copyBones()
- 
- void cMdfArchive::linkArchive(const tMdfArchive* archive)
- {
--    const char* base = reinterpret_cast<const char*>(archive);
-+    const char* base = ps2_ptr_cast<const char*>(archive);
-     ArchiveHeader = archive;
--    ModelHeaders = reinterpret_cast<const tMdfModelHeader*>(base + archive->mHeaderOffset);
-+    ModelHeaders = ps2_ptr_cast<const tMdfModelHeader*>(base + archive->mHeaderOffset);
-     Data = base + archive->mBodyOffset;
- }
- 
 diff --git a/src/_Unknown/tu_00227B00.cpp b/src/_Unknown/tu_00227B00.cpp
 index 81aed2f..427c81d 100644
 --- a/src/_Unknown/tu_00227B00.cpp
@@ -1836,7 +605,7 @@ index af6a058..a302430 100644
  
  cPatchTessellator gPatchTessellator;
 diff --git a/src/_Unknown/tu_00257DC0.cpp b/src/_Unknown/tu_00257DC0.cpp
-index 17aacba..5319722 100644
+index 0187401..5bccf2b 100644
 --- a/src/_Unknown/tu_00257DC0.cpp
 +++ b/src/_Unknown/tu_00257DC0.cpp
 @@ -509,7 +509,7 @@ inline tPS2TGroup* getGroup(cCourseData* table, int x, int y)
@@ -1880,10 +649,10 @@ index 1f5f055..00c8e58 100644
  struct tInstanceRecord;
  struct tIntHint;
 diff --git a/src/_Unknown/tu_0025EC60.cpp b/src/_Unknown/tu_0025EC60.cpp
-index 29b25e3..29670c8 100644
+index be2603e..b3969a0 100644
 --- a/src/_Unknown/tu_0025EC60.cpp
 +++ b/src/_Unknown/tu_0025EC60.cpp
-@@ -260,11 +260,11 @@ void loadCourse(cCourseData* obj, int course)
+@@ -257,11 +257,11 @@ void loadCourse(cCourseData* obj, int course)
      tPS2TGroupData* groups = static_cast<tPS2TGroupData*>(FILE_loadpack(groupFile, 0));
      tResolveFile* file = static_cast<tResolveFile*>(FILE_loadpack(courseFile, 0));
      markLoadStep("InitMap6");
@@ -1897,7 +666,7 @@ index 29b25e3..29670c8 100644
      }
      markLoadStep("InitMap9");
      loadCourseTextures(&obj->Resolver.RefMan, textureFile);
-@@ -277,7 +277,7 @@ void loadCourse(cCourseData* obj, int course)
+@@ -274,7 +274,7 @@ void loadCourse(cCourseData* obj, int course)
      }
      markLoadStep("InitMap12");
      cLightMan::TheLightMan->Init(file->NumLights);
@@ -1906,7 +675,7 @@ index 29b25e3..29670c8 100644
  
      if (course != -1) {
          gPaths.loadPaths(pathFile);
-@@ -332,11 +332,11 @@ void freeCourse(cCourseData* obj, int keepPaths)
+@@ -329,11 +329,11 @@ void freeCourse(cCourseData* obj, int keepPaths)
          obj->Unknown2C8[i] = -1;
      }
      gCourseResolver.freeAll();
@@ -1921,7 +690,7 @@ index 29b25e3..29670c8 100644
      obj->FwdDiffCache.release();
      freeCourseScripts(obj);
  }
-@@ -372,7 +372,7 @@ void loadCourseScripts(cCourseData* obj, const char* name)
+@@ -371,7 +371,7 @@ void loadCourseScripts(cCourseData* obj, const char* name)
      tInstanceRecord* inst;
      int numInstances = obj->Resolver.RefMan.Header->Count;
      for (i = 0; i < numInstances; i++) {
@@ -1930,7 +699,7 @@ index 29b25e3..29670c8 100644
          inst->UnknownEC = &gDefaultInstanceScripts;
          inst->m_iFlags = gDefaultInstanceScripts.Flags;
      }
-@@ -381,25 +381,25 @@ void loadCourseScripts(cCourseData* obj, const char* name)
+@@ -380,25 +380,25 @@ void loadCourseScripts(cCourseData* obj, const char* name)
      }
      obj->Scripts = static_cast<tCourseScripts*>(FILE_loadpack(name, 0));
      if (obj->Scripts->Version != 0x1500 || obj->Scripts->NumInstances != obj->Resolver.RefMan.Header->Count) {
@@ -1967,7 +736,7 @@ index 29b25e3..29670c8 100644
      for (i = 0; i < obj->Scripts->NumNamedScripts; i++) {
          tScriptData* script = &obj->Scripts->NamedScripts[i].Script;
          script->CommandsOffset = commands + script->CommandsOffset;
-@@ -407,7 +407,7 @@ void loadCourseScripts(cCourseData* obj, const char* name)
+@@ -406,7 +406,7 @@ void loadCourseScripts(cCourseData* obj, const char* name)
  
      int* index = obj->Scripts->InstanceIndices;
      for (i = 0; i < numInstances; i++) {
@@ -1976,7 +745,7 @@ index 29b25e3..29670c8 100644
          tInstanceScripts* scripts = &obj->Scripts->InstanceScripts[*index++];
          inst->UnknownEC = scripts;
          inst->m_iFlags = scripts->Flags;
-@@ -421,7 +421,7 @@ void loadCourseScripts(cCourseData* obj, const char* name)
+@@ -420,7 +420,7 @@ void loadCourseScripts(cCourseData* obj, const char* name)
  
      int numRails = obj->Scripts->NumRails;
      for (i = 0; i < numRails; i++) {
@@ -1985,7 +754,7 @@ index 29b25e3..29670c8 100644
          tRailScript script = obj->Scripts->Rails[i];
          rail->Unknown24 = script.Unknown4;
          rail->Flags = (script.Flags & 0xFFFF0000) | (script.Flags >> 16);
-@@ -445,8 +445,8 @@ void loadCourseScripts(cCourseData* obj, const char* name)
+@@ -444,8 +444,8 @@ void loadCourseScripts(cCourseData* obj, const char* name)
              list->Trees = &obj->AllSphereTrees[first];
              list->Count = packed->Count;
              first += list->Count;
@@ -1996,7 +765,7 @@ index 29b25e3..29670c8 100644
              for (int j = 0; j < list->Count; j++) {
                  data += list->Trees[j].Load(data, id++);
              }
-@@ -469,11 +469,11 @@ void loadCourseScripts(cCourseData* obj, const char* name)
+@@ -468,11 +468,11 @@ void loadCourseScripts(cCourseData* obj, const char* name)
              list->Meshes = &obj->AllPolyModelMeshes[first];
              list->Count = packed->Count;
              first += list->Count;
@@ -2010,7 +779,7 @@ index 29b25e3..29670c8 100644
                  int numFaces = head->NumFaces;
                  int numVertices = head->NumVertices;
                  int padding = head->Padding; // needed for the match, 98.6% when read below
-@@ -484,9 +484,9 @@ void loadCourseScripts(cCourseData* obj, const char* name)
+@@ -483,9 +483,9 @@ void loadCourseScripts(cCourseData* obj, const char* name)
                  // The cursor passes the faces and the padding separately: one step for both falls to 96.2%.
                  data += numFaces * sizeof(int[3]);
                  data += padding;
@@ -2022,7 +791,7 @@ index 29b25e3..29670c8 100644
                  data += numFaces * sizeof(t4Vector);
              }
          }
-@@ -497,7 +497,7 @@ void loadCourseScripts(cCourseData* obj, const char* name)
+@@ -496,7 +496,7 @@ void loadCourseScripts(cCourseData* obj, const char* name)
  void freeCourseScripts(cCourseData* obj)
  {
      if (obj->Scripts) {
@@ -2031,7 +800,7 @@ index 29b25e3..29670c8 100644
          obj->Scripts = 0;
      }
      if (obj->PolyModelMeshes) {
-@@ -558,7 +558,7 @@ void activateGroup(cAIUnknownRefMan* man, void* object)
+@@ -557,7 +557,7 @@ void activateGroup(cAIUnknownRefMan* man, void* object)
                          inst->m_pActiveNode->func_0013B7C0();
                      }
                  } else {
@@ -2040,7 +809,7 @@ index 29b25e3..29670c8 100644
                      if (script != -1) {
                          cScriptNode::startScript(script, inst);
                      }
-@@ -607,7 +607,7 @@ void deactivateGroup(cAIUnknownRefMan* man, void* object)
+@@ -606,7 +606,7 @@ void deactivateGroup(cAIUnknownRefMan* man, void* object)
                  if (inst->m_pActiveNode && inst->m_pActiveNode->ObjNodeType == 5) {
                      continue;
                  }
@@ -2049,7 +818,7 @@ index 29b25e3..29670c8 100644
                  if (script != -1) {
                      cScriptNode::startScript(script, inst);
                  } else if (inst->m_pActiveNode) {
-@@ -640,13 +640,13 @@ void listGroupsNear(cCourseData* obj, const cRenderView* view, int count)
+@@ -639,13 +639,13 @@ void listGroupsNear(cCourseData* obj, const cRenderView* view, int count)
      if (lowX >= minX) {
          lowX = minX;
      }
@@ -2070,7 +839,7 @@ index 29b25e3..29670c8 100644
      for (int i = minX; i <= maxX; i++) {
          for (int j = minY; j <= maxY; j++) {
              tPS2TGroup* group = static_cast<tPS2TGroup*>(
-@@ -682,8 +682,8 @@ void clipGroups(cCourseData* obj, const cRenderView* view, float value)
+@@ -681,8 +681,8 @@ void clipGroups(cCourseData* obj, const cRenderView* view, float value)
              for (int j = 0; j < gCourseData.Resolver.RefMan.Table->NumINodes; j++) {
                  tPS2INode* inode = &group->Unknown38INodes[j];
                  if (!inode->isEmpty()) {
@@ -2081,7 +850,7 @@ index 29b25e3..29670c8 100644
                      switch (graphics->ClipBoxToView(nodeMin, nodeMax)) {
                      case 0:
                          group->NodesInView |= 1 << j;
-@@ -769,7 +769,7 @@ int func_002609A8()
+@@ -768,7 +768,7 @@ int func_002609A8()
  
  tRailResource* getRail(cAIUnknownRefMan* man, int id)
  {
@@ -2117,7 +886,7 @@ index 8ec1262..1f9318b 100644
      delete this;
  }
 diff --git a/src/_Unknown/tu_002B71D0.cpp b/src/_Unknown/tu_002B71D0.cpp
-index 27a86f3..0bbd2c7 100644
+index 6a1bac3..e822a5f 100644
 --- a/src/_Unknown/tu_002B71D0.cpp
 +++ b/src/_Unknown/tu_002B71D0.cpp
 @@ -50,7 +50,7 @@ int func_002B7848();
@@ -2466,10 +1235,10 @@ index e4a6016..ac11b4c 100644
  
  // The unit's .data, at the end of the file (doc/data_sections.md).
 diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
-index 66f0d32..ac5575e 100644
+index a33e06d..c2c3dcd 100644
 --- a/src/ai/ai.cpp
 +++ b/src/ai/ai.cpp
-@@ -662,13 +662,13 @@ void cAI::writeToReplayFrame(cBxReplayFrame* data)
+@@ -674,13 +674,13 @@ void cAI::writeToReplayFrame(cBxReplayFrame* data)
      cAIState* state = this;
      state->StateSize = 0x18;
      state->StateMarker = 0xDEADBEF1;
@@ -2485,7 +1254,7 @@ index 66f0d32..ac5575e 100644
      data->readSortIndices();
      tAIState state = CurrentAIState;
      forceAIState(PreviousAIState);
-@@ -765,7 +765,7 @@ void cPreRaceHandler::OnGainState(cAI& ai)
+@@ -777,7 +777,7 @@ void cPreRaceHandler::OnGainState(cAI& ai)
      } else {
          State = 2;
          for (int i = 0; i < gGameData.countPlayers(); i++) {
@@ -2494,7 +1263,7 @@ index 66f0d32..ac5575e 100644
              gGameData.func_00167010(slot->Unknown1C.Unknown00, gGameData.Roster.Course);
          }
          gWorldTriggerManager->MonitorTriggers(false, false);
-@@ -1314,7 +1314,7 @@ void cEndRaceHandler::OnUpdate(cAI& ai)
+@@ -1324,7 +1324,7 @@ void cEndRaceHandler::OnUpdate(cAI& ai)
      }
      if (Unknown04 == kEndRaceStep8 && !cAppMan::TheAppMan->Game->Replay->AutoReplay) {
          cReplayOverlay* overlay
@@ -2503,7 +1272,7 @@ index 66f0d32..ac5575e 100644
          if (!overlay->cBackdropOverlay::Unknown18) {
              cAppMan::TheAppMan->Unknown72C->startRestore(1.0f);
              ai.stopScriptSpeech();
-@@ -1353,8 +1353,8 @@ void cEndRaceHandler::OnUpdate(cAI& ai)
+@@ -1363,8 +1363,8 @@ void cEndRaceHandler::OnUpdate(cAI& ai)
          cOverlayMan* overlays = cAppMan::TheAppMan->Game->OverlayMan;
          overlays->hideOverlay(1, -1);
          overlays->showOverlay(9, -1);
@@ -2514,6 +1283,24 @@ index 66f0d32..ac5575e 100644
          cAppMan::TheAppMan->Game->getView(0)->Camera->stopScript(1);
          Unknown04 = kEndRaceStep10;
      }
+diff --git a/src/ai/airpredictor.cpp b/src/ai/airpredictor.cpp
+index cdef1cb..8f8237e 100644
+--- a/src/ai/airpredictor.cpp
++++ b/src/ai/airpredictor.cpp
+@@ -118,11 +118,11 @@ void cAirPredictor::writeToReplayFrame(cBxReplayFrame* frame)
+ {
+     StateSize = 0x60;
+     StateMarker = 0xDEADBEF9;
+-    frame->write(reinterpret_cast<const char*>(this), 0x60);
++    frame->write(ps2_ptr_cast<const char*>(this), 0x60);
+ }
+ 
+ void cAirPredictor::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+-    frame->read(reinterpret_cast<char*>(this), 0x60);
++    frame->read(ps2_ptr_cast<char*>(this), 0x60);
+ }
+ 
 diff --git a/src/ai/aiworld.cpp b/src/ai/aiworld.cpp
 index 8f9e3e2..1c3aa06 100644
 --- a/src/ai/aiworld.cpp
@@ -2536,7 +1323,7 @@ index 8f9e3e2..1c3aa06 100644
      tAIWorldEntry* entry = Entries;
      for (int i = 0; i < 0x6C; i++, entry++) {
 diff --git a/src/ai/boarder.cpp b/src/ai/boarder.cpp
-index 7c78a03..c170a7f 100644
+index d712f2e..f9d7fbd 100644
 --- a/src/ai/boarder.cpp
 +++ b/src/ai/boarder.cpp
 @@ -367,10 +367,10 @@ void cBoarderHandler::writeToReplayFrame(cBxReplayFrame* data)
@@ -2604,8 +1391,80 @@ index 7c78a03..c170a7f 100644
              Position = info.Ipos;
              GroundNormal = info.Inorm;
              t4Vector axis = GroundNormal % Up;
+diff --git a/src/ai/boarderanim.cpp b/src/ai/boarderanim.cpp
+index 7f9b9a8..b248b7b 100644
+--- a/src/ai/boarderanim.cpp
++++ b/src/ai/boarderanim.cpp
+@@ -2552,7 +2552,7 @@ void cAIUnknown46C0::writeToReplayFrame(cBxReplayFrame* frame)
+ {
+     StateSize = 0x24;
+     StateMarker = 0xDEADBEF6;
+-    frame->write(reinterpret_cast<const char*>(this), 0x24);
++    frame->write(ps2_ptr_cast<const char*>(this), 0x24);
+     for (int i = 0; i < 3; i++) {
+         Layers[i].writeToReplayFrame(frame);
+     }
+@@ -2560,7 +2560,7 @@ void cAIUnknown46C0::writeToReplayFrame(cBxReplayFrame* frame)
+ 
+ void cAIUnknown46C0::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+-    frame->read(reinterpret_cast<char*>(this), 0x24);
++    frame->read(ps2_ptr_cast<char*>(this), 0x24);
+     for (int i = 0; i < 3; i++) {
+         Layers[i].clear();
+         Layers[i].readFromReplayFrame(frame);
+diff --git a/src/ai/boardercollide.cpp b/src/ai/boardercollide.cpp
+index da9f951..e986e5a 100644
+--- a/src/ai/boardercollide.cpp
++++ b/src/ai/boardercollide.cpp
+@@ -291,8 +291,8 @@ void cBoarder::checkObjectCollisions()
+             hit.Unknown10 = !Velocity;
+             hit.Velocity = info.Inorm;
+             hit.Unknown30 = speed;
+-            onInstanceCollide(inst, reinterpret_cast<tScriptRider*>(this), reinterpret_cast<const tScriptPose*>(&hit),
+-                          reinterpret_cast<const tScriptPose*>(&info));
++            onInstanceCollide(inst, ps2_ptr_cast<tScriptRider*>(this), ps2_ptr_cast<const tScriptPose*>(&hit),
++                          ps2_ptr_cast<const tScriptPose*>(&info));
+             if (inst->m_iFlags & 0x80) {
+                 doObjectCollision(inst, hit, info, depth);
+             }
+@@ -304,7 +304,7 @@ void cBoarder::checkObjectCollisions()
+     while (pair) {
+         int index = pair->getOtherIndex(&BroadPhaseBox);
+         cControllerNode* node = static_cast<cControllerNode*>(pair->Boxes[index]->Owner);
+-        tInstanceRecord* inst = reinterpret_cast<tInstanceRecord*>(node->func_0017DD98());
++        tInstanceRecord* inst = ps2_ptr_cast<tInstanceRecord*>(node->func_0017DD98());
+         switch (node->ObjNodeType) {
+         case 0: {
+             cRollerNode* roller = static_cast<cRollerNode*>(node);
+@@ -346,9 +346,9 @@ void cBoarder::checkObjectCollisions()
+                     hit.Unknown10 = !Velocity;
+                     hit.Velocity = info.Inorm;
+                     hit.Unknown30 = hit.Velocity * Velocity;
+-                    onInstanceCollide(inst, reinterpret_cast<tScriptRider*>(this),
+-                                  reinterpret_cast<const tScriptPose*>(&hit),
+-                                  reinterpret_cast<const tScriptPose*>(&info));
++                    onInstanceCollide(inst, ps2_ptr_cast<tScriptRider*>(this),
++                                  ps2_ptr_cast<const tScriptPose*>(&hit),
++                                  ps2_ptr_cast<const tScriptPose*>(&info));
+                     if (inst->m_iFlags & 0x80) {
+                         doObjectCollision(inst, hit, info, depth);
+                         gpBXAudio->CollisionSound(this, inst);
+diff --git a/src/ai/boarderground.cpp b/src/ai/boarderground.cpp
+index 76854e2..0cc61ee 100644
+--- a/src/ai/boarderground.cpp
++++ b/src/ai/boarderground.cpp
+@@ -98,7 +98,7 @@ bool cBoarder::updateGround()
+     t4Vector above = start + -100.0f * GroundNormal;
+     t4Vector below = start + 200.0f * GroundNormal;
+     cWorldLine line(above, below, 0.5f, kIntPrecision_High);
+-    if (terrainIntersect(&gCourseData, &line, &info, reinterpret_cast<tIntHint*>(&Unknown430)) < 0.0f) {
++    if (terrainIntersect(&gCourseData, &line, &info, ps2_ptr_cast<tIntHint*>(&Unknown430)) < 0.0f) {
+         GroundNormal = t4Vector(0.0f, 0.0f, 1.0f, 0.0f);
+         SlipDir = !(Forward - (Forward * GroundNormal) * GroundNormal);
+         DigDir = GroundNormal % SlipDir;
 diff --git a/src/ai/boarderrender.cpp b/src/ai/boarderrender.cpp
-index 5486845..4bc6a59 100644
+index 78b983a..7afeacf 100644
 --- a/src/ai/boarderrender.cpp
 +++ b/src/ai/boarderrender.cpp
 @@ -2329,10 +2329,10 @@ void cBoarderHandler::renderEffects()
@@ -2623,6 +1482,115 @@ index 5486845..4bc6a59 100644
      graphics->SetViewportZBias(-35.02286f, Position);
      if (Unknown448 < 0.95f) {
          graphics->SetLightMats(lights);
+diff --git a/src/ai/boardersequence.cpp b/src/ai/boardersequence.cpp
+index a9866f6..8364341 100644
+--- a/src/ai/boardersequence.cpp
++++ b/src/ai/boardersequence.cpp
+@@ -18,7 +18,7 @@ static tAnimKey gAnimationKeys[0x584];
+ // Descriptive name: The hashes of the animations' names.
+ static int gAnimationNameHashes[0x584];
+ 
+-int bxStringHash(char* name);
++unsigned int bxStringHash(char* name); // PORT: as hashname.cpp defines it (games/tricky/port)
+ 
+ char kAnimArchiveFilename[] = "data/char/anm.big"; // the archive of the animations
+ cAnimBankMan gAnimBankMan; // its constructor and the colours make the initialiser
+@@ -63,7 +63,7 @@ char* tAnimMemBank::allocate(int size)
+ 
+ void tAnimMemBank::reset()
+ {
+-    Next = reinterpret_cast<char*>(((reinterpret_cast<int>(Buffer) + 127) / 128) * 128);
++    Next = ps2_ptr_cast<char*>(((ps2_ptr_cast<int>(Buffer) + 127) / 128) * 128);
+     Used = Next - Buffer;
+ }
+ 
+@@ -91,7 +91,7 @@ static inline tTrackHeader fetchHeader(const unsigned char* data)
+ 
+ float tAnimTrack::getValue(float time)
+ {
+-    const unsigned char* data = reinterpret_cast<const unsigned char*>(Data);
++    const unsigned char* data = ps2_ptr_cast<const unsigned char*>(Data);
+     tTrackHeader header;
+     tTrackHeader part;
+     header = fetchHeader(data);
+@@ -277,7 +277,7 @@ void tAnimBankEntry::getPosition(int anim, t4Vector& position)
+     if (frames->ChildCount) {
+         frames++;
+     }
+-    int* offsets = reinterpret_cast<int*>(First) + frames->Unknown04;
++    int* offsets = ps2_ptr_cast<int*>(First) + frames->Unknown04;
+     track.Data = Second + *offsets++;
+     out[0] = track.getValue(0.0f);
+     track.Data = Second + *offsets++;
+@@ -390,8 +390,8 @@ void tAnimBankEntry::mapNames(tAnimKey* key)
+ 
+ void tAnimBankEntry::setData(char* data)
+ {
+-    Header = reinterpret_cast<tAnimFileHeader*>(data);
+-    Records = reinterpret_cast<tSequenceFrames*>(Header + 1);
++    Header = ps2_ptr_cast<tAnimFileHeader*>(data);
++    Records = ps2_ptr_cast<tSequenceFrames*>(Header + 1);
+     First = data + Header->FirstOffset;
+     Second = data + Header->SecondOffset;
+ }
+@@ -723,7 +723,7 @@ void tSequenceAnim::setupTracks(const tAnimJoint* joints, int count)
+ {
+     if (First && Second) {
+         int track = 0;
+-        int* offsets = reinterpret_cast<int*>(First) + Frames->Unknown04;
++        int* offsets = ps2_ptr_cast<int*>(First) + Frames->Unknown04;
+         for (int i = 0; i < count; i++) {
+             Unknown02C[i] = track;
+             if (!joints) {
+@@ -990,12 +990,12 @@ void cBoarderSequence::writeToReplayFrame(cBxReplayFrame* data)
+     cBoarderSequenceState* state = this;
+     state->StateSize = sizeof(cBoarderSequenceState);
+     state->StateMarker = 0xDEADBEF7;
+-    data->write(reinterpret_cast<const char*>(state), sizeof(cBoarderSequenceState));
++    data->write(ps2_ptr_cast<const char*>(state), sizeof(cBoarderSequenceState));
+     for (; i < Count; i++) {
+         anim = Animations[i]->AnimIndex;
+         bank = Animations[i]->BankIndex;
+-        data->write(reinterpret_cast<const char*>(&anim), sizeof(anim));
+-        data->write(reinterpret_cast<const char*>(&bank), sizeof(bank));
++        data->write(ps2_ptr_cast<const char*>(&anim), sizeof(anim));
++        data->write(ps2_ptr_cast<const char*>(&bank), sizeof(bank));
+     }
+ }
+ 
+@@ -1006,11 +1006,11 @@ void cBoarderSequence::readFromReplayFrame(cBxReplayFrame* data)
+     }
+     cSkelSequence::readFromReplayFrame(data);
+     cBoarderSequenceState* state = this;
+-    data->read(reinterpret_cast<char*>(state), sizeof(cBoarderSequenceState));
++    data->read(ps2_ptr_cast<char*>(state), sizeof(cBoarderSequenceState));
+     for (int j = 0; j < Count; j++) {
+         int anim, bank;
+-        data->read(reinterpret_cast<char*>(&anim), sizeof(anim));
+-        data->read(reinterpret_cast<char*>(&bank), sizeof(bank));
++        data->read(ps2_ptr_cast<char*>(&anim), sizeof(anim));
++        data->read(ps2_ptr_cast<char*>(&bank), sizeof(bank));
+         tAnimKey key;
+         key.Anim = anim;
+         key.Bank = bank;
+@@ -1068,7 +1068,7 @@ void tSkelSequenceList::func_0015A760()
+ void tSkelSequenceList::writeToReplayFrame(cBxReplayFrame* data)
+ {
+     int count = getCount();
+-    data->write(reinterpret_cast<const char*>(&count), sizeof(count));
++    data->write(ps2_ptr_cast<const char*>(&count), sizeof(count));
+     for (cSkelSequence* node = Tail.Previous; node != &Head; node = node->Previous) {
+         node->writeToReplayFrame(data);
+     }
+@@ -1077,7 +1077,7 @@ void tSkelSequenceList::writeToReplayFrame(cBxReplayFrame* data)
+ void tSkelSequenceList::readFromReplayFrame(cBxReplayFrame* data)
+ {
+     int count;
+-    data->read(reinterpret_cast<char*>(&count), sizeof(count));
++    data->read(ps2_ptr_cast<char*>(&count), sizeof(count));
+     for (int i = 0; i < count; i++) {
+         cBoarderSequence* node = newSequence();
+         node->readFromReplayFrame(data);
 diff --git a/src/ai/computer.cpp b/src/ai/computer.cpp
 index f3dd6e9..a1c4bcc 100644
 --- a/src/ai/computer.cpp
@@ -2643,11 +1611,230 @@ index f3dd6e9..a1c4bcc 100644
      setCruiseLogic(HandlerIndex);
  }
  
+diff --git a/src/ai/control/cruisecontrol.cpp b/src/ai/control/cruisecontrol.cpp
+index 134f52a..bd7eda2 100644
+--- a/src/ai/control/cruisecontrol.cpp
++++ b/src/ai/control/cruisecontrol.cpp
+@@ -173,13 +173,13 @@ void cCruiseControl::writeToReplayFrame(cBxReplayFrame* frame)
+     cCruiseControlState& state = *this;
+     state.StateMarker = 0xDEADBF07;
+     state.StateSize = sizeof(cCruiseControlState);
+-    frame->write(reinterpret_cast<const char*>(&state), sizeof(cCruiseControlState));
++    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cCruiseControlState));
+ }
+ 
+ void cCruiseControl::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+     cCruiseControlState& state = *this;
+-    frame->read(reinterpret_cast<char*>(&state), sizeof(cCruiseControlState));
++    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cCruiseControlState));
+ }
+ 
+ void cChangeFakieControl::gainFocus(int previous)
+@@ -272,13 +272,13 @@ void cBumpControl::writeToReplayFrame(cBxReplayFrame* frame)
+     cBumpControlState& state = *this;
+     state.StateMarker = 0xDEADBF06;
+     state.StateSize = sizeof(cBumpControlState);
+-    frame->write(reinterpret_cast<const char*>(&state), sizeof(cBumpControlState));
++    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cBumpControlState));
+ }
+ 
+ void cBumpControl::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+     cBumpControlState& state = *this;
+-    frame->read(reinterpret_cast<char*>(&state), sizeof(cBumpControlState));
++    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cBumpControlState));
+ }
+ 
+ void cFakieCruiseControl::update(const tControlCmd& cmd)
+@@ -452,13 +452,13 @@ void cLandNormalControl::writeToReplayFrame(cBxReplayFrame* frame)
+     cLandNormalControlState& state = *this;
+     state.StateMarker = 0xDEADBF0C;
+     state.StateSize = sizeof(cLandNormalControlState);
+-    frame->write(reinterpret_cast<const char*>(&state), sizeof(cLandNormalControlState));
++    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cLandNormalControlState));
+ }
+ 
+ void cLandNormalControl::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+     cLandNormalControlState& state = *this;
+-    frame->read(reinterpret_cast<char*>(&state), sizeof(cLandNormalControlState));
++    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cLandNormalControlState));
+ }
+ 
+ void cPrewindControl::gainFocus(int previous)
+@@ -595,13 +595,13 @@ void cPrewindControl::writeToReplayFrame(cBxReplayFrame* frame)
+     cPrewindControlState& state = *this;
+     state.StateMarker = 0xDEADBF12;
+     state.StateSize = sizeof(cPrewindControlState);
+-    frame->write(reinterpret_cast<const char*>(&state), sizeof(cPrewindControlState));
++    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cPrewindControlState));
+ }
+ 
+ void cPrewindControl::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+     cPrewindControlState& state = *this;
+-    frame->read(reinterpret_cast<char*>(&state), sizeof(cPrewindControlState));
++    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cPrewindControlState));
+ }
+ 
+ 
+diff --git a/src/ai/control/gatecontrol.cpp b/src/ai/control/gatecontrol.cpp
+index a266778..8bd809c 100644
+--- a/src/ai/control/gatecontrol.cpp
++++ b/src/ai/control/gatecontrol.cpp
+@@ -74,13 +74,13 @@ void cGateAnticipateControl::writeToReplayFrame(cBxReplayFrame* frame)
+     cGateAnticipateControlState& state = *this;
+     state.StateMarker = 0xDEADBF08;
+     state.StateSize = sizeof(cGateAnticipateControlState);
+-    frame->write(reinterpret_cast<const char*>(&state), sizeof(cGateAnticipateControlState));
++    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cGateAnticipateControlState));
+ }
+ 
+ void cGateAnticipateControl::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+     cGateAnticipateControlState& state = *this;
+-    frame->read(reinterpret_cast<char*>(&state), sizeof(cGateAnticipateControlState));
++    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cGateAnticipateControlState));
+ }
+ 
+ void cGateLaunchControl::gainFocus(int previous)
+diff --git a/src/ai/control/spincontrol.cpp b/src/ai/control/spincontrol.cpp
+index 3137db7..dcfdaa0 100644
+--- a/src/ai/control/spincontrol.cpp
++++ b/src/ai/control/spincontrol.cpp
+@@ -75,13 +75,13 @@ void cNaturalAirControl::writeToReplayFrame(cBxReplayFrame* frame)
+     cNaturalAirControlState& state = *this;
+     state.StateMarker = 0xDEADBF0F;
+     state.StateSize = sizeof(cNaturalAirControlState);
+-    frame->write(reinterpret_cast<const char*>(&state), sizeof(cNaturalAirControlState));
++    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cNaturalAirControlState));
+ }
+ 
+ void cNaturalAirControl::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+     cNaturalAirControlState& state = *this;
+-    frame->read(reinterpret_cast<char*>(&state), sizeof(cNaturalAirControlState));
++    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cNaturalAirControlState));
+ }
+ 
+ void cSpinControl::gainFocus(int previous)
+@@ -580,13 +580,13 @@ void cSpinControl::writeToReplayFrame(cBxReplayFrame* frame)
+     cSpinControlState& state = *this;
+     state.StateMarker = 0xDEADBF19;
+     state.StateSize = sizeof(cSpinControlState);
+-    frame->write(reinterpret_cast<const char*>(&state), sizeof(cSpinControlState));
++    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cSpinControlState));
+ }
+ 
+ void cSpinControl::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+     cSpinControlState& state = *this;
+-    frame->read(reinterpret_cast<char*>(&state), sizeof(cSpinControlState));
++    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cSpinControlState));
+ }
+ 
+ 
+diff --git a/src/ai/motion/groundmotion.cpp b/src/ai/motion/groundmotion.cpp
+index 9f78e4b..9710339 100644
+--- a/src/ai/motion/groundmotion.cpp
++++ b/src/ai/motion/groundmotion.cpp
+@@ -330,12 +330,12 @@ void cGroundMotion::writeToReplayFrame(cBxReplayFrame* frame)
+     cGroundMotionState* state = this;
+     state->StateSize = sizeof(cGroundMotionState);
+     state->StateMarker = 0xDEADBF09;
+-    frame->write(reinterpret_cast<const char*>(state), sizeof(cGroundMotionState));
++    frame->write(ps2_ptr_cast<const char*>(state), sizeof(cGroundMotionState));
+ }
+ 
+ void cGroundMotion::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+-    frame->read(reinterpret_cast<char*>(static_cast<cGroundMotionState*>(this)), sizeof(cGroundMotionState));
++    frame->read(ps2_ptr_cast<char*>(static_cast<cGroundMotionState*>(this)), sizeof(cGroundMotionState));
+ }
+ 
+ 
+diff --git a/src/ai/motion/railslidemotion.cpp b/src/ai/motion/railslidemotion.cpp
+index c86d3cb..39fd886 100644
+--- a/src/ai/motion/railslidemotion.cpp
++++ b/src/ai/motion/railslidemotion.cpp
+@@ -185,12 +185,12 @@ void cRailSlideMotion::writeToReplayFrame(cBxReplayFrame* frame)
+     cRailSlideMotionState* state = this;
+     state->StateSize = sizeof(cRailSlideMotionState);
+     state->StateMarker = 0xDEADBF15;
+-    frame->write(reinterpret_cast<const char*>(state), sizeof(cRailSlideMotionState));
++    frame->write(ps2_ptr_cast<const char*>(state), sizeof(cRailSlideMotionState));
+ }
+ 
+ void cRailSlideMotion::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+-    frame->read(reinterpret_cast<char*>(static_cast<cRailSlideMotionState*>(this)), sizeof(cRailSlideMotionState));
++    frame->read(ps2_ptr_cast<char*>(static_cast<cRailSlideMotionState*>(this)), sizeof(cRailSlideMotionState));
+ }
+ 
+ 
+diff --git a/src/ai/motion/wipeoutmotion.cpp b/src/ai/motion/wipeoutmotion.cpp
+index 5dd0d09..882e334 100644
+--- a/src/ai/motion/wipeoutmotion.cpp
++++ b/src/ai/motion/wipeoutmotion.cpp
+@@ -358,8 +358,8 @@ void cWipeOutMotion::resolveBody(float time, tIntersectInfo* result)
+             collide.Direct = !Body.Vel;
+             collide.Reflect = info.Inorm;
+             collide.Vel = ~Body.Vel;
+-            onInstanceCollide(inst, reinterpret_cast<tScriptRider*>(static_cast<cBoarder*>(this)),
+-                          reinterpret_cast<const tScriptPose*>(&collide), reinterpret_cast<const tScriptPose*>(&info));
++            onInstanceCollide(inst, ps2_ptr_cast<tScriptRider*>(static_cast<cBoarder*>(this)),
++                          ps2_ptr_cast<const tScriptPose*>(&collide), ps2_ptr_cast<const tScriptPose*>(&info));
+             if (inst->m_iFlags & 0x80) {
+                 addNormalDivergence(info.Inorm);
+                 Body.rigidImpact(0.5f, 0.0f, info.Ipos, info.Inorm);
+@@ -401,7 +401,7 @@ void cWipeOutMotion::hitNode(cControllerNode* node)
+                 collide.Direct = info.Inorm;
+                 collide.Reflect = info.Inorm;
+                 collide.Vel = ~Body.Vel;
+-                node->func_0013B770(&collide, reinterpret_cast<const tCollideInfo*>(&info));
++                node->func_0013B770(&collide, ps2_ptr_cast<const tCollideInfo*>(&info));
+             }
+         }
+     }
+@@ -619,14 +619,14 @@ void cWipeOutMotion::writeToReplayFrame(cBxReplayFrame* frame)
+     cWipeoutMotionState& state = *this;
+     state.StateMarker = 0xDEADBF24;
+     state.StateSize = sizeof(cWipeoutMotionState);
+-    frame->write(reinterpret_cast<const char*>(&state), sizeof(cWipeoutMotionState));
++    frame->write(ps2_ptr_cast<const char*>(&state), sizeof(cWipeoutMotionState));
+     Body.writeToReplayFrame(frame);
+ }
+ 
+ void cWipeOutMotion::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+     cWipeoutMotionState& state = *this;
+-    frame->read(reinterpret_cast<char*>(&state), sizeof(cWipeoutMotionState));
++    frame->read(ps2_ptr_cast<char*>(&state), sizeof(cWipeoutMotionState));
+     Body.readFromReplayFrame(frame);
+ }
+ 
+@@ -677,13 +677,13 @@ void cWipeOutRecoverMotion::writeToReplayFrame(cBxReplayFrame* frame)
+     cWipeOutRecoverMotionState* state = this;
+     state->StateSize = sizeof(cWipeOutRecoverMotionState);
+     state->StateMarker = 0xDEADBF25;
+-    frame->write(reinterpret_cast<const char*>(state), sizeof(cWipeOutRecoverMotionState));
++    frame->write(ps2_ptr_cast<const char*>(state), sizeof(cWipeOutRecoverMotionState));
+ }
+ 
+ void cWipeOutRecoverMotion::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+     cWipeOutRecoverMotionState* state = this;
+-    frame->read(reinterpret_cast<char*>(state), sizeof(cWipeOutRecoverMotionState));
++    frame->read(ps2_ptr_cast<char*>(state), sizeof(cWipeOutRecoverMotionState));
+ }
+ 
+ 
 diff --git a/src/ai/player.cpp b/src/ai/player.cpp
-index 5f75d41..b438600 100644
+index bc45151..231de10 100644
 --- a/src/ai/player.cpp
 +++ b/src/ai/player.cpp
-@@ -118,7 +118,7 @@ static inline int axisDirection(float value)
+@@ -160,7 +160,7 @@ static inline int axisDirection(float value)
  void cPlayer::getControlCmd(tComputerInput* input)
  {
      MEM_fill(input, 0, sizeof(tComputerInput));
@@ -2656,7 +1843,7 @@ index 5f75d41..b438600 100644
      if (record) {
          MEM_fill(record, 0, sizeof(tBoarderInputRecord));
          record->Unknown0 = ControlState;
-@@ -420,7 +420,7 @@ void cPlayer::getControlCmd(tComputerInput* input)
+@@ -462,7 +462,7 @@ void cPlayer::getControlCmd(tComputerInput* input)
          cAppMan::TheAppMan->Game->LessonMan->stepTrickInput(input);
          cAppMan::TheAppMan->Game->LessonMan->restorePad();
      }
@@ -2665,7 +1852,7 @@ index 5f75d41..b438600 100644
          return;
      }
      if (record) {
-@@ -571,13 +571,13 @@ void cPlayer::writeToReplayFrame(cBxReplayFrame* data)
+@@ -613,13 +613,13 @@ void cPlayer::writeToReplayFrame(cBxReplayFrame* data)
      cPlayerState* state = this;
      state->StateSize = sizeof(cPlayerState);
      state->StateMarker = 0xDEADBF11;
@@ -2681,6 +1868,437 @@ index 5f75d41..b438600 100644
  }
  
  
+diff --git a/src/ai/ridermetrix.cpp b/src/ai/ridermetrix.cpp
+index c2215e4..135ff50 100644
+--- a/src/ai/ridermetrix.cpp
++++ b/src/ai/ridermetrix.cpp
+@@ -1346,13 +1346,13 @@ void cRiderMetrix::addGrab(int type)
+ int cRiderMetrix::addToHistory(const tTrickNameDef* trick)
+ {
+     // A name is two words of bit fields, compared a word at a time: the grabs and spins, then the moves on the board.
+-    const unsigned int* words = reinterpret_cast<const unsigned int*>(trick);
++    const unsigned int* words = ps2_ptr_cast<const unsigned int*>(trick);
+     unsigned int grabs = words[0];
+     unsigned int moves = words[1];
+     int count = 0;
+     for (int i = 0; i < 5; i++) {
+         // Both words are read before the first is compared; with last[1] read in the test it is 95.8%.
+-        const unsigned int* last = reinterpret_cast<const unsigned int*>(&RecentTricks[i]);
++        const unsigned int* last = ps2_ptr_cast<const unsigned int*>(&RecentTricks[i]);
+         unsigned int lastGrabs = last[0];
+         unsigned int lastMoves = last[1];
+         if (lastGrabs == grabs && lastMoves == moves && trick->lateGrab != 0x65 && trick->special != 0x2C) {
+@@ -1537,12 +1537,12 @@ void cRiderMetrix::writeToReplayFrame(cBxReplayFrame* frame)
+ {
+     StateMarker = 0xDEADBF1F;
+     StateSize = 0x24C;
+-    frame->write(reinterpret_cast<const char*>(this), 0x24C);
++    frame->write(ps2_ptr_cast<const char*>(this), 0x24C);
+ }
+ 
+ void cRiderMetrix::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+-    frame->read(reinterpret_cast<char*>(this), 0x24C);
++    frame->read(ps2_ptr_cast<char*>(this), 0x24C);
+     gGenTrickName(LastTrickName, &LastTrick);
+ }
+ 
+@@ -1558,7 +1558,7 @@ void cRiderMetrix::checkTrickGoals(const tTrickNameDef* trick)
+         return;
+     }
+     bool found = false;
+-    tRiderSetup* info = reinterpret_cast<tRiderSetup*>(gGameData.func_00163F18(id));
++    tRiderSetup* info = ps2_ptr_cast<tRiderSetup*>(gGameData.func_00163F18(id));
+     if (cAppMan::TheAppMan->Game->LessonMan) {
+         if (isSameTrick(trick,
+                           &getTrickDef(info->Rider, cAppMan::TheAppMan->Game->LessonMan->Unknown4E8)->Name)) {
+diff --git a/src/ai/trickdefs.cpp b/src/ai/trickdefs.cpp
+index b1f816f..9677cb2 100644
+--- a/src/ai/trickdefs.cpp
++++ b/src/ai/trickdefs.cpp
+@@ -25,7 +25,7 @@ void unloadTrickDefs()
+ void setTrickDef(int page, int index, const tTrickKey& trick)
+ {
+     gTrickKeys[page][index] = trick;
+-    FILE_save(kTrickDefFilename, reinterpret_cast<const char*>(gTrickKeys), sizeof(gTrickKeys));
++    FILE_save(kTrickDefFilename, ps2_ptr_cast<const char*>(gTrickKeys), sizeof(gTrickKeys));
+ }
+ 
+ const tTrickKey* getTrickDef(int page, int index)
+diff --git a/src/animation/bdrload.cpp b/src/animation/bdrload.cpp
+index 39cfd41..471b718 100644
+--- a/src/animation/bdrload.cpp
++++ b/src/animation/bdrload.cpp
+@@ -69,9 +69,9 @@ void cBdrLoad::buildBoarder(tBdrLoadSlot* slot)
+         cMdfArchive head;
+         cMdfArchive body;
+         int lods[4];
+-        body.linkArchive(reinterpret_cast<tMdfArchive*>(slot->CharacterData[1]));
+-        character.linkArchive(reinterpret_cast<tMdfArchive*>(slot->CharacterData[0]));
+-        head.linkArchive(reinterpret_cast<tMdfArchive*>(slot->CharacterData[2]));
++        body.linkArchive(ps2_ptr_cast<tMdfArchive*>(slot->CharacterData[1]));
++        character.linkArchive(ps2_ptr_cast<tMdfArchive*>(slot->CharacterData[0]));
++        head.linkArchive(ps2_ptr_cast<tMdfArchive*>(slot->CharacterData[2]));
+         int count = 0;
+         for (int i = 0; i < 4; i++) {
+             if (slot->Flags.Unknown0 >> i & 1) {
+@@ -115,7 +115,7 @@ void cBdrLoad::buildBoarder(tBdrLoadSlot* slot)
+         cMdfArchive head;
+         int lods[4];
+         int count = 0;
+-        head.linkArchive(reinterpret_cast<tMdfArchive*>(slot->CharacterData[2]));
++        head.linkArchive(ps2_ptr_cast<tMdfArchive*>(slot->CharacterData[2]));
+         for (int i = 0; i < 4; i++) {
+             if (slot->Flags.Unknown0 >> i & 1) {
+                 lods[count++] = i;
+diff --git a/src/animation/boardermodel.cpp b/src/animation/boardermodel.cpp
+index 0222d3b..f0c57e2 100644
+--- a/src/animation/boardermodel.cpp
++++ b/src/animation/boardermodel.cpp
+@@ -54,7 +54,7 @@ char* cMdfMemBank::alloc(int size)
+ 
+ void cMdfMemBank::reset()
+ {
+-    Current = reinterpret_cast<char*>((reinterpret_cast<int>(Block) + 127) / 128 * 128);
++    Current = ps2_ptr_cast<char*>((ps2_ptr_cast<int>(Block) + 127) / 128 * 128);
+     Used = Current - Block;
+ }
+ 
+@@ -206,7 +206,7 @@ tDmaTag* func_00204638(tDmaTag* packet, float scale)
+         size = static_cast<int>(value) & 0xFFFF;
+         tag++;
+         total = 0;
+-        runs = reinterpret_cast<tVertexRuns*>(tag);
++        runs = ps2_ptr_cast<tVertexRuns*>(tag);
+         numRuns = runs->NumRuns;
+         for (int i = 0; i < numRuns; i++) {
+             total += (runs->Runs + i)->NumVertices;
+@@ -219,9 +219,9 @@ tDmaTag* func_00204638(tDmaTag* packet, float scale)
+         for (int i = 0; i < total; i++) {
+             // empty in retail too
+         }
+-        data = skipPadded4(reinterpret_cast<char*>(tag), total);
++        data = skipPadded4(ps2_ptr_cast<char*>(tag), total);
+         data = skipPadded6(data, total);
+-        vertex = reinterpret_cast<t3vect*>(data + 0x30);
++        vertex = ps2_ptr_cast<t3vect*>(data + 0x30);
+         for (int i = 0; i < total; i++) {
+             *vertex *= scale;
+             vertex++;
+@@ -229,7 +229,7 @@ tDmaTag* func_00204638(tDmaTag* packet, float scale)
+         tag += size;
+ 
+         value = tag->Tag;
+-        tag->Tag = static_cast<unsigned long>(reinterpret_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
++        tag->Tag = static_cast<unsigned long>(ps2_ptr_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
+             | static_cast<unsigned int>(value);
+         tag++;
+ 
+@@ -262,7 +262,7 @@ tDmaTag* func_00204810(tDmaTag* tag, float scale)
+         size = static_cast<int>(value) & 0xFFFF;
+         tag++;
+         total = 0;
+-        runs = reinterpret_cast<tVertexRuns*>(tag);
++        runs = ps2_ptr_cast<tVertexRuns*>(tag);
+         numRuns = runs->NumRuns;
+         for (int i = 0; i < numRuns; i++) {
+             total += (runs->Runs + i)->NumVertices;
+@@ -272,9 +272,9 @@ tDmaTag* func_00204810(tDmaTag* tag, float scale)
+         value = tag->Tag;
+         size = static_cast<int>(value) & 0xFFFF;
+         tag++;
+-        data = skipPadded8(reinterpret_cast<char*>(tag), total);
++        data = skipPadded8(ps2_ptr_cast<char*>(tag), total);
+         data = skipPadded6(data, total);
+-        vertex = reinterpret_cast<t3vect*>(data + 0x30);
++        vertex = ps2_ptr_cast<t3vect*>(data + 0x30);
+         for (int i = 0; i < total; i++) {
+             *vertex *= scale;
+             vertex++;
+@@ -312,7 +312,7 @@ tDmaTag* func_002049B0(tDmaTag* tag, float scale, int count)
+     size = static_cast<int>(value) & 0xFFFF;
+     tag++;
+     total = 0;
+-    runs = reinterpret_cast<tVertexRuns*>(tag);
++    runs = ps2_ptr_cast<tVertexRuns*>(tag);
+     numRuns = runs->NumRuns;
+     for (int i = 0; i < numRuns; i++) {
+         total += (runs->Runs + i)->NumVertices;
+@@ -322,9 +322,9 @@ tDmaTag* func_002049B0(tDmaTag* tag, float scale, int count)
+     value = tag->Tag;
+     size = static_cast<int>(value) & 0xFFFF;
+     tag++;
+-    data = skipPadded8(reinterpret_cast<char*>(tag), total);
++    data = skipPadded8(ps2_ptr_cast<char*>(tag), total);
+     data = skipPadded6(data, total);
+-    vertex = reinterpret_cast<t3vect*>(data + 0x30);
++    vertex = ps2_ptr_cast<t3vect*>(data + 0x30);
+     for (int i = 0; i < total; i++) {
+         *vertex *= scale;
+         vertex++;
+@@ -363,10 +363,10 @@ tDmaTag* func_00204B80(tDmaTag* packet, float scale)
+         value = tag->Tag;
+         size = static_cast<int>(value) & 0xFFFF;
+         tag++;
+-        runs = reinterpret_cast<tVertexRuns*>(tag);
++        runs = ps2_ptr_cast<tVertexRuns*>(tag);
+         numRuns = runs->NumRuns;
+         run = runs->Runs;
+-        vertex = reinterpret_cast<t3vect*>(reinterpret_cast<char*>(run) + (numRuns * 16 + 0x30));
++        vertex = ps2_ptr_cast<t3vect*>(ps2_ptr_cast<char*>(run) + (numRuns * 16 + 0x30));
+         for (int i = 0; i < numRuns; i++) {
+             int count = run->Unknown4;
+             for (int j = 0; j < count; j++) {
+@@ -379,7 +379,7 @@ tDmaTag* func_00204B80(tDmaTag* packet, float scale)
+         tag += size;
+ 
+         value = tag->Tag;
+-        tag->Tag = static_cast<unsigned long>(reinterpret_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
++        tag->Tag = static_cast<unsigned long>(ps2_ptr_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
+             | (value & 0xFFFFFFFF);
+         tag++;
+ 
+@@ -412,7 +412,7 @@ tDmaTag* func_00204CB8(tDmaTag* packet, float scale)
+         size = static_cast<int>(value) & 0xFFFF;
+         tag++;
+         total = 0;
+-        runs = reinterpret_cast<tVertexRuns*>(tag);
++        runs = ps2_ptr_cast<tVertexRuns*>(tag);
+         numRuns = runs->NumRuns;
+         for (int i = 0; i < numRuns; i++) {
+             total += (runs->Runs + i)->NumVertices;
+@@ -422,7 +422,7 @@ tDmaTag* func_00204CB8(tDmaTag* packet, float scale)
+         value = tag->Tag;
+         size = static_cast<int>(value) & 0xFFFF;
+         tag++;
+-        vertex = reinterpret_cast<t3vect*>(reinterpret_cast<char*>(tag) + 0x30);
++        vertex = ps2_ptr_cast<t3vect*>(ps2_ptr_cast<char*>(tag) + 0x30);
+         for (int i = 0; i < total; i++) {
+             *vertex *= scale;
+             vertex++;
+@@ -430,7 +430,7 @@ tDmaTag* func_00204CB8(tDmaTag* packet, float scale)
+         tag += size;
+ 
+         value = tag->Tag;
+-        tag->Tag = static_cast<unsigned long>(reinterpret_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
++        tag->Tag = static_cast<unsigned long>(ps2_ptr_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
+             | (value & 0xFFFFFFFF);
+         tag++;
+ 
+@@ -462,10 +462,10 @@ tDmaTag* func_00204E00(tDmaTag* packet, float scale)
+         value = tag->Tag;
+         size = static_cast<int>(value) & 0xFFFF;
+         tag++;
+-        runs = reinterpret_cast<tVertexRuns*>(tag);
++        runs = ps2_ptr_cast<tVertexRuns*>(tag);
+         numRuns = runs->NumRuns;
+         run = runs->Runs;
+-        vertex = reinterpret_cast<t3vect*>(reinterpret_cast<char*>(run) + (numRuns * 16 + 0x30));
++        vertex = ps2_ptr_cast<t3vect*>(ps2_ptr_cast<char*>(run) + (numRuns * 16 + 0x30));
+         for (int i = 0; i < numRuns; i++) {
+             int count = run->Unknown4;
+             for (int j = 0; j < count; j++) {
+@@ -477,7 +477,7 @@ tDmaTag* func_00204E00(tDmaTag* packet, float scale)
+         tag += size;
+ 
+         value = tag->Tag;
+-        tag->Tag = static_cast<unsigned long>(reinterpret_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
++        tag->Tag = static_cast<unsigned long>(ps2_ptr_cast<int>(packet) + static_cast<int>(value >> 32)) << 32
+             | (value & 0xFFFFFFFF);
+         tag++;
+ 
+@@ -498,7 +498,7 @@ void tMdfMaterial::scaleTracks(int unused, int count, float scale)
+     if (Flags & 0x100) {
+         for (int i = 0; i < NumTracks; i++) {
+             for (int j = 0; j < Tracks[i].NumKeys; j++) {
+-                func_002049B0(reinterpret_cast<tDmaTag*>(Tracks[i].Keys[j].Packet), scale, count);
++                func_002049B0(ps2_ptr_cast<tDmaTag*>(Tracks[i].Keys[j].Packet), scale, count);
+             }
+         }
+     }
+@@ -519,39 +519,39 @@ void cBoarderModelPart::clear()
+ void cBoarderModelPart::load(const tMdfModelHeader* header, const void* data)
+ {
+     if (header->mPartId == 1) {
+-        Header = reinterpret_cast<tMdfModelHeader*>(Unknown44->alloc(sizeof(tMdfModelHeader)));
++        Header = ps2_ptr_cast<tMdfModelHeader*>(Unknown44->alloc(sizeof(tMdfModelHeader)));
+         *Header = *header;
+         Data = Unknown44->alloc(header->DataSize);
+         memcpy(Data, data, header->DataSize);
+     } else {
+-        Header = reinterpret_cast<tMdfModelHeader*>(Unknown40->alloc(sizeof(tMdfModelHeader)));
++        Header = ps2_ptr_cast<tMdfModelHeader*>(Unknown40->alloc(sizeof(tMdfModelHeader)));
+         *Header = *header;
+         Data = Unknown40->alloc(header->DataSize);
+         memcpy(Data, data, header->DataSize);
+     }
+ 
+     char* base = Data;
+-    Joints = reinterpret_cast<tAnimJoint*>(base + header->Unknown18);
+-    Names = reinterpret_cast<tMaterialTextures*>(base);
+-    MatrixBlocks = reinterpret_cast<tMpfMatrixBlock*>(base + header->Unknown2C);
++    Joints = ps2_ptr_cast<tAnimJoint*>(base + header->Unknown18);
++    Names = ps2_ptr_cast<tMaterialTextures*>(base);
++    MatrixBlocks = ps2_ptr_cast<tMpfMatrixBlock*>(base + header->Unknown2C);
+     for (int i = 0; i < header->Unknown3E; i++) {
+-        MatrixBlocks[i].Ids = reinterpret_cast<int*>(base + reinterpret_cast<int>(MatrixBlocks[i].Ids));
++        MatrixBlocks[i].Ids = ps2_ptr_cast<int*>(base + ps2_ptr_cast<int>(MatrixBlocks[i].Ids));
+     }
+-    BlendedMatrices = reinterpret_cast<tMdfBlendedMatrix*>(base + header->Unknown30);
++    BlendedMatrices = ps2_ptr_cast<tMdfBlendedMatrix*>(base + header->Unknown30);
+     for (int i = 0; i < header->Unknown3C; i++) {
+         BlendedMatrices[i].m_matrixList =
+-            reinterpret_cast<tMdfBlendedMatrixComponent*>(base + reinterpret_cast<int>(BlendedMatrices[i].m_matrixList));
++            ps2_ptr_cast<tMdfBlendedMatrixComponent*>(base + ps2_ptr_cast<int>(BlendedMatrices[i].m_matrixList));
+     }
+-    Unknown1C = reinterpret_cast<tUnknown205080Unknown1C*>(base + header->Unknown1C);
+-    Unknown20 = reinterpret_cast<tUnknown205080Unknown20*>(base + header->Unknown28);
+-    Materials = reinterpret_cast<tMdfMaterial*>(base + header->MaterialOffset);
++    Unknown1C = ps2_ptr_cast<tUnknown205080Unknown1C*>(base + header->Unknown1C);
++    Unknown20 = ps2_ptr_cast<tUnknown205080Unknown20*>(base + header->Unknown28);
++    Materials = ps2_ptr_cast<tMdfMaterial*>(base + header->MaterialOffset);
+     for (int i = 0; i < header->mNumMaterialGroups; i++) {
+-        Materials[i].Tracks = reinterpret_cast<tMdfTrack*>(base + reinterpret_cast<int>(Materials[i].Tracks));
++        Materials[i].Tracks = ps2_ptr_cast<tMdfTrack*>(base + ps2_ptr_cast<int>(Materials[i].Tracks));
+         for (int j = 0; j < Materials[i].NumTracks; j++) {
+-            Materials[i].Tracks[j].Keys = reinterpret_cast<tMdfKey*>(
+-                base + reinterpret_cast<int>(Materials[i].Tracks[j].Keys));
++            Materials[i].Tracks[j].Keys = ps2_ptr_cast<tMdfKey*>(
++                base + ps2_ptr_cast<int>(Materials[i].Tracks[j].Keys));
+             for (int k = 0; k < Materials[i].Tracks[j].NumKeys; k++) {
+-                Materials[i].Tracks[j].Keys[k].Packet = reinterpret_cast<unsigned int>(base) + Materials[i].Tracks[j].Keys[k].Packet;
++                Materials[i].Tracks[j].Keys[k].Packet = ps2_ptr_cast<unsigned int>(base) + Materials[i].Tracks[j].Keys[k].Packet;
+                 Materials[i].Tracks[j].Keys[k].MorphPacket += Materials[i].Tracks[j].Keys[k].Packet;
+             }
+         }
+@@ -618,7 +618,7 @@ void cBoarderModelPart::resolveTextures(cBoarderTextures* textures)
+ 
+ 
+ int func_002FD398(const char* a, const char* b, int length); // like strncmp
+-inline void* operator new(unsigned int, void* where) { return where; }
++inline void* operator new(size_t, void* where) { return where; }
+ void fSinCos(float angle, float* sine, float* cosine); // the sine and cosine of an angle
+ 
+ t4Vector operator*(float scale, const t4Vector& vector);
+@@ -893,7 +893,7 @@ void tCharModel::mergeBlendedMatrices()
+ 
+ void tCharModel::allocParts(int numParts)
+ {
+-    Parts = reinterpret_cast<cBoarderModelPart*>(Unknown58F4->alloc(numParts * sizeof(cBoarderModelPart)));
++    Parts = ps2_ptr_cast<cBoarderModelPart*>(Unknown58F4->alloc(numParts * sizeof(cBoarderModelPart)));
+     for (int i = 0; i < numParts; i++) {
+         new (&Parts[i]) cBoarderModelPart(Unknown58F4, Unknown58F8);
+     }
+@@ -1064,7 +1064,7 @@ void cBoarderModel::func_00207198(t4Matrix* matrices, float value)
+ 
+ void cBoarderModel::allocModels(int count)
+ {
+-    Models = reinterpret_cast<tCharModel*>(First.alloc(count * sizeof(tCharModel)));
++    Models = ps2_ptr_cast<tCharModel*>(First.alloc(count * sizeof(tCharModel)));
+     for (int i = 0; i < count; i++) {
+         tCharModel* model = new (&Models[i]) tCharModel;
+         model->Unknown58F4 = &First;
+@@ -1116,10 +1116,10 @@ void cBoarderModel::renderShadow(cPlayerShadow* shadow, const tARGB& colour, con
+         t4Matrix projection = shadow->mTUVProjMat;
+         t4Vector scale = shadow->mTUVScale;
+         t4Vector translation = shadow->mTUVTrans;
+-        cAppMan::TheAppMan->GraphicsMan->SetShadowCharMatrices(0x19, reinterpret_cast<int>(BoneMatrices),
+-                                              reinterpret_cast<const unsigned long*>(&projection),
+-                                              reinterpret_cast<const unsigned long*>(&scale),
+-                                              reinterpret_cast<const unsigned long*>(&translation));
++        cAppMan::TheAppMan->GraphicsMan->SetShadowCharMatrices(0x19, ps2_ptr_cast<int>(BoneMatrices),
++                                              ps2_ptr_cast<const unsigned long*>(&projection),
++                                              ps2_ptr_cast<const unsigned long*>(&scale),
++                                              ps2_ptr_cast<const unsigned long*>(&translation));
+         int same = 0;
+         if (colour.R == colour2.R) {
+             same = 1;
+@@ -1207,9 +1207,9 @@ void cBoarderModel::copyBones()
+ 
+ void cMdfArchive::linkArchive(const tMdfArchive* archive)
+ {
+-    const char* base = reinterpret_cast<const char*>(archive);
++    const char* base = ps2_ptr_cast<const char*>(archive);
+     ArchiveHeader = archive;
+-    ModelHeaders = reinterpret_cast<const tMdfModelHeader*>(base + archive->mHeaderOffset);
++    ModelHeaders = ps2_ptr_cast<const tMdfModelHeader*>(base + archive->mHeaderOffset);
+     Data = base + archive->mBodyOffset;
+ }
+ 
+diff --git a/src/animation/skelsequence.cpp b/src/animation/skelsequence.cpp
+index 29a1e2b..f604289 100644
+--- a/src/animation/skelsequence.cpp
++++ b/src/animation/skelsequence.cpp
+@@ -97,7 +97,7 @@ void cBoarderSkeleton::mixMorphs()
+         Anims[i]->setupTracks(Joints, NumJoints);
+         for (int j = 0; j < NumJoints; j++) {
+             tSequenceAnim* anim = Anims[i];
+-            tAnimTrack* track = reinterpret_cast<tAnimTrack*>(&anim->Unknown0A4[anim->Unknown02C[j]]);
++            tAnimTrack* track = ps2_ptr_cast<tAnimTrack*>(&anim->Unknown0A4[anim->Unknown02C[j]]);
+             MorphWeights[j] += AnimWeights[i] * track->getValue(AnimFrames[i]);
+         }
+     }
+@@ -144,6 +144,7 @@ static inline void rotate(t4Matrix& m, const t4Vector& axis, float angle)
+ }
+ 
+ // Descriptive name.
++#ifndef TRICKY_PORT // PORT: t3Matrix has the same as a member; clang finds the two ambiguous (games/tricky/port)
+ static inline t3Vector operator*(const t3Matrix& m, const t3Vector& v)
+ {
+     t3Vector r;
+@@ -152,6 +153,7 @@ static inline t3Vector operator*(const t3Matrix& m, const t3Vector& v)
+     r.Vector.Z = m.Matrix.M[0][2] * v.Vector.X + m.Matrix.M[1][2] * v.Vector.Y + m.Matrix.M[2][2] * v.Vector.Z;
+     return r;
+ }
++#endif
+ 
+ // Descriptive names: the components, for writing and for reading. mixJoints matches only with them: retail keeps the
+ // address of every component it writes.
+@@ -233,11 +235,11 @@ void cBoarderSkeleton::mixJoints()
+                 if (Joints[j].Flags & 5) {
+                     if (Joints[j].Flags & 1) {
+                         refX(position[j]) =
+-                            reinterpret_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
++                            ps2_ptr_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
+                         refY(position[j]) =
+-                            reinterpret_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
++                            ps2_ptr_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
+                         refZ(position[j]) =
+-                            reinterpret_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
++                            ps2_ptr_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
+                         position[j] *= Scale;
+                     } else {
+                         position[j] = Joints[joint].Unknown18;
+@@ -256,11 +258,11 @@ void cBoarderSkeleton::mixJoints()
+                 if (Joints[j].Flags & 0xA) {
+                     if (Joints[j].Flags & 2) {
+                         refX(angle[j]) =
+-                            reinterpret_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
++                            ps2_ptr_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
+                         refY(angle[j]) =
+-                            reinterpret_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
++                            ps2_ptr_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
+                         refZ(angle[j]) =
+-                            reinterpret_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
++                            ps2_ptr_cast<tAnimTrack*>(&Anims[i]->Unknown0A4[track++])->getValue(AnimFrames[i]);
+                     } else {
+                         angle[j] = Joints[joint].Unknown24;
+                     }
+@@ -355,12 +357,12 @@ void cSkelSequence::writeToReplayFrame(cBxReplayFrame* data)
+ {
+     StateSize = sizeof(cSkelSequenceState);
+     StateMarker = 0xDEADBF18;
+-    data->write(reinterpret_cast<const char*>(this), sizeof(cSkelSequenceState));
++    data->write(ps2_ptr_cast<const char*>(this), sizeof(cSkelSequenceState));
+ }
+ 
+ void cSkelSequence::readFromReplayFrame(cBxReplayFrame* data)
+ {
+-    data->read(reinterpret_cast<char*>(this), sizeof(cSkelSequenceState));
++    data->read(ps2_ptr_cast<char*>(this), sizeof(cSkelSequenceState));
+ }
+ 
+ void tSkelSequenceList::addHead(cSkelSequence* node)
 diff --git a/src/bx/blockman.cpp b/src/bx/blockman.cpp
 index 1ed77a7..3ef3f30 100644
 --- a/src/bx/blockman.cpp
@@ -2721,10 +2339,10 @@ index 1ed77a7..3ef3f30 100644
      Start = 0;
      Size = 0;
 diff --git a/src/bx/bxobjnode.cpp b/src/bx/bxobjnode.cpp
-index 1a866a8..4d12f9e 100644
+index ec41218..f09b874 100644
 --- a/src/bx/bxobjnode.cpp
 +++ b/src/bx/bxobjnode.cpp
-@@ -41,7 +41,7 @@ cBxTypeObjNode::cBxTypeObjNode(const int bucket, const int type) : cBxObjNode(bu
+@@ -42,7 +42,7 @@ cBxTypeObjNode::cBxTypeObjNode(const int bucket, const int type) : cBxObjNode(bu
  
  cBxTypeObjNode::cBxTypeObjNode(const int bucket, cBxReplayFrame* data) : cBxObjNode(bucket, data)
  {
@@ -2733,7 +2351,7 @@ index 1a866a8..4d12f9e 100644
  }
  
  // Dead nodes (type 5) are numbered separately from the others.
-@@ -61,7 +61,7 @@ cBxSortObjNode::cBxSortObjNode(const int bucket, const int type) : cBxTypeObjNod
+@@ -62,7 +62,7 @@ cBxSortObjNode::cBxSortObjNode(const int bucket, const int type) : cBxTypeObjNod
  
  cBxSortObjNode::cBxSortObjNode(const int bucket, cBxReplayFrame* data) : cBxTypeObjNode(bucket, data)
  {
@@ -2742,7 +2360,7 @@ index 1a866a8..4d12f9e 100644
  }
  
  // The animated object a controller node is part of.
-@@ -81,7 +81,7 @@ void cBxTypeObjNode::writeToReplayFrame(cBxReplayFrame* data)
+@@ -82,7 +82,7 @@ void cBxTypeObjNode::writeToReplayFrame(cBxReplayFrame* data)
      cBxTypeObjNodeState* state = this;
      state->StateSize = sizeof(cBxTypeObjNodeState);
      state->StateMarker = 0xDEADBEFC;
@@ -2751,7 +2369,7 @@ index 1a866a8..4d12f9e 100644
  }
  
  void cBxSortObjNode::writeToReplayFrame(cBxReplayFrame* data)
-@@ -90,19 +90,19 @@ void cBxSortObjNode::writeToReplayFrame(cBxReplayFrame* data)
+@@ -91,19 +91,19 @@ void cBxSortObjNode::writeToReplayFrame(cBxReplayFrame* data)
      cBxSortObjNodeState* state = this;
      state->StateSize = sizeof(cBxSortObjNodeState);
      state->StateMarker = 0xDEADBEFB;
@@ -2777,10 +2395,10 @@ index 1a866a8..4d12f9e 100644
  
  cBucketMan::cBucketMan()
 diff --git a/src/bx/ps2main.cpp b/src/bx/ps2main.cpp
-index 227e0cc..bcfa3dd 100644
+index ab543c8..ea886d7 100644
 --- a/src/bx/ps2main.cpp
 +++ b/src/bx/ps2main.cpp
-@@ -46,7 +46,7 @@ int callWithFpuSaved(int cause, void* arg, void* addr)
+@@ -47,7 +47,7 @@ int callWithFpuSaved(int cause, void* arg, void* addr)
      asm volatile(FPR_SAVE(24, 0) FPR_SAVE(25, 1) FPR_SAVE(26, 2) FPR_SAVE(27, 3)
                   FPR_SAVE(28, 4) FPR_SAVE(29, 5) FPR_SAVE(30, 6) FPR_SAVE(31, 7)
                   : FPR_SLOTS("=m", 24) : : "$2");
@@ -2789,7 +2407,7 @@ index 227e0cc..bcfa3dd 100644
      asm volatile(FPR_LOAD(0, 0) FPR_LOAD(1, 1) FPR_LOAD(2, 2) FPR_LOAD(3, 3)
                   FPR_LOAD(4, 4) FPR_LOAD(5, 5) FPR_LOAD(6, 6) FPR_LOAD(7, 7)
                   : : FPR_SLOTS("m", 0) : "$2");
-@@ -103,7 +103,7 @@ void cPS2ExecutionMan::init()
+@@ -104,7 +104,7 @@ void cPS2ExecutionMan::init()
      StartThread(TimerThreadId, this);
  
      DisableIntc(3);
@@ -2798,7 +2416,7 @@ index 227e0cc..bcfa3dd 100644
      EnableIntc(3);
  }
  
-@@ -155,7 +155,7 @@ void markFreeMemory(unsigned int* preHeapEnd, unsigned int* preHeapStart, unsign
+@@ -156,7 +156,7 @@ void markFreeMemory(unsigned int* preHeapEnd, unsigned int* preHeapStart, unsign
      gPreHeapEnd = preHeapEnd;
      gPreHeapStart = preHeapStart;
      gPostHeapStart = stackBase;
@@ -2807,7 +2425,7 @@ index 227e0cc..bcfa3dd 100644
      for (unsigned int* p = preHeapStart; p < preHeapEnd; p++) {
          *p = 0xDEAFC0ED;
      }
-@@ -222,7 +222,7 @@ void bxInit()
+@@ -223,7 +223,7 @@ void bxInit()
  
      sceCdCLOCK clock;
      sceCdReadClock(&clock);
@@ -2816,7 +2434,7 @@ index 227e0cc..bcfa3dd 100644
      debug_printf("Execution time: %02d/%02d/%02d %02d:%02d:%02d\n",
                   (clock.day & 0xF) + (clock.day >> 4) * 10,
                   (clock.month & 0xF) + (clock.month >> 4) * 10,
-@@ -235,16 +235,16 @@ void bxInit()
+@@ -236,16 +236,16 @@ void bxInit()
      // The heap starts 0x800 bytes above where malloc's own begins.
      void* mallocHeap = libc__malloc(0x400);
      libc__free(mallocHeap);
@@ -2839,15 +2457,59 @@ index 227e0cc..bcfa3dd 100644
      REAL__inittimer(0x3C);
      cdoptions.MediaMode = 2;
      FILESYS_init(0x30, 0x1F4, 0x20);
-@@ -265,7 +265,7 @@ cExecutionMan* bxInitExecution()
- // The same code as operator delete, once more.
- void func_00182CC8(void* block)
+diff --git a/src/camera/bxcamera.cpp b/src/camera/bxcamera.cpp
+index 183cf16..82c8845 100644
+--- a/src/camera/bxcamera.cpp
++++ b/src/camera/bxcamera.cpp
+@@ -49,7 +49,7 @@ int PopPlayedNarratorLines(cBXAudio* audio);
+ void SayRelations(cBXAudio* audio, cBoarder* rider, int kind);
+ int IsNarratorPlaying(cBXAudio* audio);
+ 
+-int bxStringHash(char* name);
++unsigned int bxStringHash(char* name); // PORT: as hashname.cpp defines it (games/tricky/port)
+ 
+ float angleDifference(float angle, float centre);
+ float hermite(float from, float to, float fromSlope, float toSlope, float amount);
+@@ -1416,7 +1416,7 @@ int stageAreaToWorld(int which, t4Vector* position, float* angle)
  {
--    int offset = reinterpret_cast<int>(block) - gBlockMan.Start;
-+    int offset = ps2_ptr_cast<int>(block) - gBlockMan.Start;
-     int inPool = 0;
-     if (offset > 0) {
-         inPool = offset < gBlockMan.Size;
+     unsigned int hash = getStageAreaModel(which);
+     if (hash != 0) {
+-        const t4Matrix* matrix = reinterpret_cast<const t4Matrix*>(gCourseData.Resolver.RefMan.findInstanceByHash(hash));
++        const t4Matrix* matrix = ps2_ptr_cast<const t4Matrix*>(gCourseData.Resolver.RefMan.findInstanceByHash(hash));
+         if (matrix) {
+             position->Vector.W = 1.0f;
+             *position = *matrix * *position;
+@@ -1434,7 +1434,7 @@ int worldToStageArea(int which, t4Vector* position, float* angle)
+ {
+     unsigned int hash = getStageAreaModel(which);
+     if (hash != 0) {
+-        const t4Matrix* matrix = reinterpret_cast<const t4Matrix*>(gCourseData.Resolver.RefMan.findInstanceByHash(hash));
++        const t4Matrix* matrix = ps2_ptr_cast<const t4Matrix*>(gCourseData.Resolver.RefMan.findInstanceByHash(hash));
+         if (matrix) {
+             t4Matrix inverse = *matrix;
+             inverse.transposeInverse();
+diff --git a/src/camera/camlook.cpp b/src/camera/camlook.cpp
+index 6f1f2c8..1942ef9 100644
+--- a/src/camera/camlook.cpp
++++ b/src/camera/camlook.cpp
+@@ -20,7 +20,9 @@ static inline t4Matrix* getMatrices(cBoarderModelPart* part)
+     return 0;
+ }
+ 
++#ifndef TRICKY_PORT // PORT: t3Vector has this as a member; clang finds the two ambiguous (games/tricky/port)
+ static inline t3Vector operator-(const t3Vector& v) { return t3Vector(-v.Vector.X, -v.Vector.Y, -v.Vector.Z); }
++#endif
+ 
+ // The cross product (t3vect::operator% in the PSP build).
+ static inline t3Vector operator%(const t3vect& a, const t3vect& b)
+@@ -197,6 +199,4 @@ void tCamLook::func_001730D8()
+ 
+ 
+ // The unit's .data, at the end of the file (doc/data_sections.md).
+-// The C++ build defines them above the functions.
+-float gLastTargetX = 0.0f;
+-float gLastTargetY = 0.0f;
++// PORT: defined above the functions already (games/tricky/port).
 diff --git a/src/fe/fe3danim.cpp b/src/fe/fe3danim.cpp
 index 27e1133..23ab1cb 100644
 --- a/src/fe/fe3danim.cpp
@@ -2924,7 +2586,7 @@ index 27e1133..23ab1cb 100644
  }
  
 diff --git a/src/fe/fe3dcharacter.cpp b/src/fe/fe3dcharacter.cpp
-index 6f275ef..84d75bc 100644
+index 114fe3e..45c20a2 100644
 --- a/src/fe/fe3dcharacter.cpp
 +++ b/src/fe/fe3dcharacter.cpp
 @@ -152,7 +152,7 @@ void cFE3DCharacter::render(int value)
@@ -2967,10 +2629,10 @@ index 6f275ef..84d75bc 100644
          graphics->SetDepthMask(0);
          Boarder->Model.func_00208010(0);
 diff --git a/src/fe/fe3dscene.cpp b/src/fe/fe3dscene.cpp
-index 0fc336d..9f2ba0a 100644
+index 3b91f31..7bc4d2d 100644
 --- a/src/fe/fe3dscene.cpp
 +++ b/src/fe/fe3dscene.cpp
-@@ -35,7 +35,8 @@ void clearLightMats(tLightMats* mats);
+@@ -45,7 +45,8 @@ void clearLightMats(tLightMats* mats);
  
  void readPad(tFE3DUnknown74* record);
  void func_0026CF28(tFE3DUnknown74* record, int value);
@@ -2980,7 +2642,7 @@ index 0fc336d..9f2ba0a 100644
  void loadCourse(cCourseData* object, int course);
  // Descriptive name: The pools of memory blocks the front end uses.
  extern const tBlockPoolDesc kFrontEndBlockPools[4];
-@@ -44,7 +45,7 @@ void freeCourse(cCourseData* object, int flag);
+@@ -54,7 +55,7 @@ void freeCourse(cCourseData* object, int flag);
  
  void func_00261B38(void* module, int a, int b, int c);
  void signalInstance(cFE3DThing* thing, int index, float value);
@@ -2989,7 +2651,7 @@ index 0fc336d..9f2ba0a 100644
  cListNode* findByHashName(cList* list, unsigned int hash);
  int isPadConnected(tFE3DUnknown74* record);
  void restartScript(const char* name);
-@@ -572,8 +573,8 @@ cFE3D::~cFE3D()
+@@ -583,8 +584,8 @@ cFE3D::~cFE3D()
      delete Sound;
      delete VideoStreams;
      cAppMan::TheAppMan->freeEffects();
@@ -3000,7 +2662,7 @@ index 0fc336d..9f2ba0a 100644
      cAppMan::TheAppMan->GraphicsMan->PurgeTextures();
      gAnimBankMan.reset();
      gAnimBankMan.purge();
-@@ -669,12 +670,12 @@ void cFE3D::Init()
+@@ -680,12 +681,12 @@ void cFE3D::Init()
      VideoStreams = new ("VideoStreamMan", 0) cVideoStreamMan(2);
      VideoStreams->CreateVideoStream(128, 128);
      VideoStreams->CreateVideoStream(128, 128);
@@ -3051,7 +2713,7 @@ index a92f626..6f0d4a6 100644
          int size = checkSum->Size;
          if (size <= 0) {
 diff --git a/src/fe/fe3dstates_character.cpp b/src/fe/fe3dstates_character.cpp
-index 2b32402..e994380 100644
+index a94d46e..e4e96b7 100644
 --- a/src/fe/fe3dstates_character.cpp
 +++ b/src/fe/fe3dstates_character.cpp
 @@ -51,7 +51,7 @@ void cFE3DStateCharacterSelect::updateLocks()
@@ -3063,7 +2725,7 @@ index 2b32402..e994380 100644
      }
  }
  
-@@ -744,7 +744,7 @@ void cFE3DStateTrickBook::func_0027A288(int index)
+@@ -745,7 +745,7 @@ void cFE3DStateTrickBook::func_0027A288(int index)
  void cFE3DStateTrickBook::showPageTotal(int count)
  {
      tRiderSetup* slot =
@@ -3072,7 +2734,7 @@ index 2b32402..e994380 100644
      int total = slot->countDoneOnPage(count);
      t4Vector size;
      unsigned short text[56];
-@@ -1038,7 +1038,7 @@ void cFE3DStateTrickBook::onUpdate()
+@@ -1039,7 +1039,7 @@ void cFE3DStateTrickBook::onUpdate()
          }
      } else if (Unknown54 == 1) {
          if (finishPictureLoad(cAppMan::TheAppMan->Pictures)) {
@@ -3081,7 +2743,7 @@ index 2b32402..e994380 100644
              int first = Menu->Selected->ID * 5;
              for (int i = 0; i < Unknown58; i++) {
                  cFE3DIcon* entry = static_cast<cFE3DIcon*>(Unknown104->getByIndex(i));
-@@ -1115,7 +1115,7 @@ void cFE3DStateTrickBook::onGainFocus(cFE3DState* other)
+@@ -1116,7 +1116,7 @@ void cFE3DStateTrickBook::onGainFocus(cFE3DState* other)
      char path[0x100];
      sprintf(path, "data/video/tb/tb_%s.big", riderRecord(rider).Prefix);
      Unknown68.open(path, 0x10);
@@ -3091,10 +2753,10 @@ index 2b32402..e994380 100644
          if (i <= level) {
              static_cast<cFE3DWidget*>(Menu->getByIndex(i))->setVisible(1);
 diff --git a/src/fe/fe3dstates_options.h b/src/fe/fe3dstates_options.h
-index ea291a7..9c48b08 100644
+index 2301989..42e1777 100644
 --- a/src/fe/fe3dstates_options.h
 +++ b/src/fe/fe3dstates_options.h
-@@ -69,7 +69,7 @@ extern const char D_003B42C8[]; // the empty string
+@@ -68,7 +68,7 @@ extern const char D_003B42C8[]; // the empty string
  // Descriptive name: the float the front end's message record keeps at 0x160.
  inline float getMessageFloat(const int* message)
  {
@@ -3126,10 +2788,10 @@ index 7ccac9c..4151440 100644
      Unknown74->unknownSlot37(&size);
      Unknown74->setPosition((640.0f - size.Vector.X) * 0.5f, Unknown74->Position.Vector.Y, 0.0f, 1.0f);
 diff --git a/src/fe/fe3dstates_title.h b/src/fe/fe3dstates_title.h
-index 15a9590..76df47b 100644
+index 44f5e41..7266fd3 100644
 --- a/src/fe/fe3dstates_title.h
 +++ b/src/fe/fe3dstates_title.h
-@@ -46,7 +46,7 @@ void loadDVDPictures(void* application, int a, int b);
+@@ -47,7 +47,7 @@ void loadDVDPictures(void* application, int a, int b);
  void func_00262338(tFE3DUnknown70* manager);
  extern const char D_003A8AF0[10];
  class cGameData;
@@ -3139,10 +2801,10 @@ index 15a9590..76df47b 100644
  class cUnknownTextTable;
  class cFE3DWList;
 diff --git a/src/fe/fe3dwidgets.cpp b/src/fe/fe3dwidgets.cpp
-index 7126250..cefedcc 100644
+index 7ddb82d..3bd487c 100644
 --- a/src/fe/fe3dwidgets.cpp
 +++ b/src/fe/fe3dwidgets.cpp
-@@ -387,7 +387,7 @@ int cFE3DProgressBar::onInput(const tFE3DUnknown74* message)
+@@ -391,7 +391,7 @@ int cFE3DProgressBar::onInput(const tFE3DUnknown74* message)
              IncreaseArrow->setActive(1);
          }
          if (State) {
@@ -3151,7 +2813,7 @@ index 7126250..cefedcc 100644
          }
          return 1;
      }
-@@ -398,7 +398,7 @@ int cFE3DProgressBar::onInput(const tFE3DUnknown74* message)
+@@ -402,7 +402,7 @@ int cFE3DProgressBar::onInput(const tFE3DUnknown74* message)
              DecreaseArrow->setActive(1);
          }
          if (State) {
@@ -3160,7 +2822,7 @@ index 7126250..cefedcc 100644
          }
          return 1;
      }
-@@ -717,7 +717,7 @@ int cFE3DWListBox::onInput(const tFE3DUnknown74* message)
+@@ -715,7 +715,7 @@ int cFE3DWListBox::onInput(const tFE3DUnknown74* message)
              }
              Selected->setFocus(1);
              if (State) {
@@ -3169,7 +2831,7 @@ index 7126250..cefedcc 100644
              }
              return 1;
          }
-@@ -729,7 +729,7 @@ int cFE3DWListBox::onInput(const tFE3DUnknown74* message)
+@@ -727,7 +727,7 @@ int cFE3DWListBox::onInput(const tFE3DUnknown74* message)
              }
              Selected->setFocus(1);
              if (State) {
@@ -3178,7 +2840,7 @@ index 7126250..cefedcc 100644
              }
              return 1;
          }
-@@ -1138,8 +1138,8 @@ void cFE3DWBufferedSingleLineText::setUnicodeStringByID(int id)
+@@ -1136,8 +1136,8 @@ void cFE3DWBufferedSingleLineText::setUnicodeStringByID(int id)
  
  void cFE3DWBufferedSingleLineText::setAsciiString(const char* text)
  {
@@ -4068,10 +3730,10 @@ index b3e6f5b..7c7f598 100644
  
  
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 96ee5cc..0bff890 100644
+index b091bc8..4e020c8 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
-@@ -43,7 +43,8 @@ extern int kMergeBuckets[1];
+@@ -51,7 +51,8 @@ extern int kMergeBuckets[1];
  void func_001782A8(void* control, void* camera);
  void loadTrickDefs();
  void unloadTrickDefs();
@@ -4081,7 +3743,7 @@ index 96ee5cc..0bff890 100644
  void loadCrowdTextures();
  int checkAllClasses();
  void loadCourse(cCourseData* obj, int course);
-@@ -625,7 +626,7 @@ void cGame::unknownSlot5()
+@@ -634,7 +635,7 @@ void cGame::unknownSlot5()
              return;
          }
          cGameData* table = &gGameData;
@@ -4091,7 +3753,7 @@ index 96ee5cc..0bff890 100644
              cAppMan::getAppMan()->startLoadModule(new ("VideoLoad", 0x10) cVideoLoadModule);
          } else if (table->Unknown3710 == 1) {
 diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
-index 918caf8..55a5208 100644
+index 6b6e38d..7dbedd8 100644
 --- a/src/main/gamedata.cpp
 +++ b/src/main/gamedata.cpp
 @@ -670,7 +670,7 @@ void cGameData::setupSlot(int slot, int id, int rider)
@@ -4104,7 +3766,7 @@ index 918caf8..55a5208 100644
      Slots[slot].PadConfig = Options.PadConfigs[id];
      Slots[slot].Name = Options.PlayerNames[slot];
 diff --git a/src/main/lessonman.cpp b/src/main/lessonman.cpp
-index bb2b3fe..9da5bf5 100644
+index b76e73e..ec8174a 100644
 --- a/src/main/lessonman.cpp
 +++ b/src/main/lessonman.cpp
 @@ -92,7 +92,7 @@ cLessonMan::cLessonMan(cAsyncBdrLoad*, int bucket) : cBxObjNode(bucket)
@@ -4144,10 +3806,10 @@ index bb2b3fe..9da5bf5 100644
          gShapeRenderer.setColour(tARGB(1.0f, 0.953f, 0.729f, 0.106f));
      } else {
 diff --git a/src/main/loadmodules.cpp b/src/main/loadmodules.cpp
-index e838247..566494b 100644
+index 4848fe2..feb8867 100644
 --- a/src/main/loadmodules.cpp
 +++ b/src/main/loadmodules.cpp
-@@ -40,7 +40,7 @@ inline const char* getRiderName(int rider)
+@@ -44,7 +44,7 @@ inline const char* getRiderName(int rider)
  // Descriptive name: getLevel.
  inline int getLevel(int pad)
  {
@@ -4156,7 +3818,7 @@ index e838247..566494b 100644
  }
  
  // What a rider did in the race.
-@@ -130,7 +130,7 @@ int cFlakeSpinnerLoad::unknownSlot2()
+@@ -135,7 +135,7 @@ int cFlakeSpinnerLoad::unknownSlot2()
          void* data;
          cFont& font = Font1;
          ASYNCFILE_release(Unknown08, &data, 0);
@@ -4165,7 +3827,7 @@ index e838247..566494b 100644
          font.ScaleX = 1.25f;
          font.ScaleY = 1.0f;
          REAL__MEM_free(data);
-@@ -145,7 +145,7 @@ int cFlakeSpinnerLoad::unknownSlot2()
+@@ -150,7 +150,7 @@ int cFlakeSpinnerLoad::unknownSlot2()
          void* data;
          cFont& font = Font0;
          ASYNCFILE_release(Unknown08, &data, 0);
@@ -4174,7 +3836,7 @@ index e838247..566494b 100644
          font.ScaleX = 1.25f;
          font.ScaleY = 1.0f;
          REAL__MEM_free(data);
-@@ -170,7 +170,7 @@ int cFlakeSpinnerLoad::unknownSlot2()
+@@ -175,7 +175,7 @@ int cFlakeSpinnerLoad::unknownSlot2()
                      data = Unknown16C;
                  }
                  LoadingPicture->Texture =
@@ -4184,10 +3846,10 @@ index e838247..566494b 100644
                  LoadingPicture->Unknown00 = 1;
                  if (owned) {
 diff --git a/src/main/memcard.cpp b/src/main/memcard.cpp
-index 3e95732..a1ba3c0 100644
+index 953d747..e7f47c9 100644
 --- a/src/main/memcard.cpp
 +++ b/src/main/memcard.cpp
-@@ -1357,7 +1357,7 @@ void cMCOverlayManager::SettingsWriteStart()
+@@ -1359,7 +1359,7 @@ void cMCOverlayManager::SettingsWriteStart()
      copySettingsFileName(settingsName, 0x41);
      getProductCode(prefix, 16);
      sprintf(fileName, "%s-%s%04d", prefix, settingsName, 1);
@@ -4196,16 +3858,42 @@ index 3e95732..a1ba3c0 100644
  }
  
  void cMCOverlayManager::ManagerStart()
-@@ -1780,8 +1780,7 @@ bool cMCOverlayManager::isSaveInProgress()
+@@ -1781,8 +1781,7 @@ bool cMCOverlayManager::isSaveInProgress()
+ #include "render/lightman.h"
  #include "main/memcard.h"
  
- cLightMan* cLightMan::TheLightMan = 0;
 -// The C++ build defines it above the functions: the static initialiser is named after it.
 -bool cMCOverlayManager::mSaveInProgress = false;
 +// PORT: defined above the functions already (the matching build's copy of it; games/tricky/port).
  int gNoCardsBackPressed = 0;
  int gNoCardsRetryPressed = 0;
  int gCardInvalidBackPressed = 0;
+diff --git a/src/main/raceopening.cpp b/src/main/raceopening.cpp
+index 9cd6459..c0db523 100644
+--- a/src/main/raceopening.cpp
++++ b/src/main/raceopening.cpp
+@@ -519,7 +519,7 @@ int* tRaceLoadList::getAnimations(int* count)
+             break;
+         }
+     }
+-    return reinterpret_cast<int*>(Animations);
++    return ps2_ptr_cast<int*>(Animations);
+ }
+ 
+ // Lists the animations the mode's parts play, the shortest first.
+diff --git a/src/main/startscreensingle.cpp b/src/main/startscreensingle.cpp
+index b4083a7..b0f0b9c 100644
+--- a/src/main/startscreensingle.cpp
++++ b/src/main/startscreensingle.cpp
+@@ -359,7 +359,7 @@ void cStartScreenSingle::setState(int state)
+         break;
+     case 5:
+         MEM_fill(&Options, 0, sizeof(Options));
+-        MemCard->StartFileSlotRead(0, reinterpret_cast<char*>(&Options), sizeof(Options));
++        MemCard->StartFileSlotRead(0, ps2_ptr_cast<char*>(&Options), sizeof(Options));
+         break;
+     case 8:
+         Unknown14C4 = 0x78;
 diff --git a/src/math/eamath.h b/src/math/eamath.h
 index 50109c6..7a21d65 100644
 --- a/src/math/eamath.h
@@ -4556,7 +4244,7 @@ index 1b25d33..6860aa2 100644
  
  // SSX 3's (from its bxshadow.cpp): v times the matrix's columns.
 diff --git a/src/math/vector.h b/src/math/vector.h
-index 8480402..c81228d 100644
+index 1e3c0a6..6ff2843 100644
 --- a/src/math/vector.h
 +++ b/src/math/vector.h
 @@ -307,189 +307,83 @@ inline t4Vector operator*(float scale, const t4Vector& a) { return a * scale; }
@@ -4643,7 +4331,7 @@ index 8480402..c81228d 100644
 +    return t4Vector(a.Vector.X * scale, a.Vector.Y * scale, a.Vector.Z * scale, a.Vector.W * scale);
  }
  
- // Here because of the copies in tu_0010C198 (0x110860-0x1108D0): GCC writes them in the reverse order of the definitions.
+ // Here because of the copies in ai/motion/wipeoutmotion (0x110860-0x1108D0): GCC writes them in the reverse order of the definitions.
  inline tquat::tquat() {}
  
 +// PORT: the PS2 has no infinity or NaN: dividing by 0 gives the largest float (as SSX 3's port does).
@@ -5015,7 +4703,7 @@ index 87218a1..b2dbb45 100644
 +    return end - ps2_ptr_cast<char*>(block);
  }
 diff --git a/src/mem/memclass.cpp b/src/mem/memclass.cpp
-index af47330..d3bbba5 100644
+index 41ff579..da49c7f 100644
 --- a/src/mem/memclass.cpp
 +++ b/src/mem/memclass.cpp
 @@ -25,15 +25,15 @@ int MEMCLASS_create(int classID, const char* name, void* memory, int size, int m
@@ -5156,6 +4844,118 @@ index 17ad968..ee30adb 100644
          MEM_initblock(rest, 0, 0, 0, 0, block, next);
          FREE_add(mem, rest);
          next->prev = rest;
+diff --git a/src/object/animobject.cpp b/src/object/animobject.cpp
+index 4165d84..5ec7879 100644
+--- a/src/object/animobject.cpp
++++ b/src/object/animobject.cpp
+@@ -89,14 +89,14 @@ cAnimObjectNode::cAnimObjectNode(int bucket, int type, tInstanceRecord* instance
+ 
+ cAnimObjectNode::cAnimObjectNode(int bucket, cBxReplayFrame* data) : cControllerNode(bucket, data)
+ {
+-    data->read(reinterpret_cast<char*>(static_cast<cAnimObjectNodeState*>(this)), sizeof(cAnimObjectNodeState));
++    data->read(ps2_ptr_cast<char*>(static_cast<cAnimObjectNodeState*>(this)), sizeof(cAnimObjectNodeState));
+     Bounds = 0;
+     int hasBounds;
+-    data->read(reinterpret_cast<char*>(&hasBounds), sizeof(hasBounds));
++    data->read(ps2_ptr_cast<char*>(&hasBounds), sizeof(hasBounds));
+     if (hasBounds) {
+         cAnimObjectNode::func_0013B760();
+-        data->read(reinterpret_cast<char*>(&Bounds->Center), sizeof(t4Vector));
+-        data->read(reinterpret_cast<char*>(&Bounds->UnknownC8), sizeof(t3Vector));
++        data->read(ps2_ptr_cast<char*>(&Bounds->Center), sizeof(t4Vector));
++        data->read(ps2_ptr_cast<char*>(&Bounds->UnknownC8), sizeof(t3Vector));
+     }
+     createFrames();
+     if (FrameCount) {
+@@ -255,9 +255,9 @@ void cAnimObjectNode::drawInstance(const t4Matrix* transform, int flag)
+         t4Vector directions[3];
+         t4Vector ambient;
+         t4Vector position = getMatrixPosition(*transform);
+-        getLightsAt(&gCourseData, &position, reinterpret_cast<tBoarderRenderVector*>(&ambient),
+-                      reinterpret_cast<tBoarderRenderVector*>(colours),
+-                      reinterpret_cast<tBoarderRenderVector*>(directions));
++        getLightsAt(&gCourseData, &position, ps2_ptr_cast<tBoarderRenderVector*>(&ambient),
++                      ps2_ptr_cast<tBoarderRenderVector*>(colours),
++                      ps2_ptr_cast<tBoarderRenderVector*>(directions));
+         setLightMats(&lights, &ambient, &directions[0], &colours[0], &directions[1], &colours[1], &directions[2],
+                       &colours[2]);
+         turnLightMats(&lights, transform);
+@@ -295,12 +295,12 @@ void cAnimObjectNode::writeToReplayFrame(cBxReplayFrame* data)
+     cAnimObjectNodeState* state = this;
+     state->StateSize = sizeof(cAnimObjectNodeState);
+     state->StateMarker = 0xDEADBEF3;
+-    data->write(reinterpret_cast<const char*>(state), sizeof(cAnimObjectNodeState));
++    data->write(ps2_ptr_cast<const char*>(state), sizeof(cAnimObjectNodeState));
+     int hasBounds = Bounds != 0;
+-    data->write(reinterpret_cast<const char*>(&hasBounds), sizeof(hasBounds));
++    data->write(ps2_ptr_cast<const char*>(&hasBounds), sizeof(hasBounds));
+     if (hasBounds) {
+-        data->write(reinterpret_cast<const char*>(&Bounds->Center), sizeof(t4Vector));
+-        data->write(reinterpret_cast<const char*>(&Bounds->UnknownC8), sizeof(t3Vector));
++        data->write(ps2_ptr_cast<const char*>(&Bounds->Center), sizeof(t4Vector));
++        data->write(ps2_ptr_cast<const char*>(&Bounds->UnknownC8), sizeof(t3Vector));
+     }
+     if (FrameCount > 0) {
+         for (int i = 0; i < FrameCount; i++) {
+@@ -368,7 +368,7 @@ cAnimDeltaNode::cAnimDeltaNode(int bucket, tInstanceRecord* instance, tAnimObjec
+ 
+ cAnimDeltaNode::cAnimDeltaNode(int bucket, cBxReplayFrame* data) : cAnimObjectNode(bucket, data)
+ {
+-    data->read(reinterpret_cast<char*>(&Delta), sizeof(Delta));
++    data->read(ps2_ptr_cast<char*>(&Delta), sizeof(Delta));
+ }
+ 
+ void cAnimDeltaNode::update()
+@@ -413,7 +413,7 @@ void cAnimDeltaNode::signal(int signal, float arg)
+ void cAnimDeltaNode::writeToReplayFrame(cBxReplayFrame* data)
+ {
+     cAnimObjectNode::writeToReplayFrame(data);
+-    data->write(reinterpret_cast<const char*>(&Delta), sizeof(Delta));
++    data->write(ps2_ptr_cast<const char*>(&Delta), sizeof(Delta));
+ }
+ 
+ cAnimComboNode::cAnimComboNode(int bucket, tInstanceRecord* instance, tAnimObjectData* data, int start)
+@@ -437,9 +437,9 @@ cAnimComboNode::cAnimComboNode(int bucket, tInstanceRecord* instance, tAnimObjec
+ 
+ cAnimComboNode::cAnimComboNode(int bucket, cBxReplayFrame* data) : cAnimObjectNode(bucket, data)
+ {
+-    data->read(reinterpret_cast<char*>(static_cast<cAnimComboNodeState*>(this)), sizeof(cAnimComboNodeState));
++    data->read(ps2_ptr_cast<char*>(static_cast<cAnimComboNodeState*>(this)), sizeof(cAnimComboNodeState));
+     ComboXform = new ("ComboXform", 0x40000000) t4Matrix[FrameCount];
+-    data->read(reinterpret_cast<char*>(ComboXform), FrameCount * sizeof(t4Matrix));
++    data->read(ps2_ptr_cast<char*>(ComboXform), FrameCount * sizeof(t4Matrix));
+ }
+ 
+ cAnimComboNode::~cAnimComboNode()
+@@ -511,8 +511,8 @@ void cAnimComboNode::writeToReplayFrame(cBxReplayFrame* data)
+     cAnimComboNodeState* state = this;
+     state->StateSize = sizeof(cAnimComboNodeState);
+     state->StateMarker = 0xDEADBEF4;
+-    data->write(reinterpret_cast<const char*>(state), sizeof(cAnimComboNodeState));
+-    data->write(reinterpret_cast<const char*>(ComboXform), FrameCount * sizeof(t4Matrix));
++    data->write(ps2_ptr_cast<const char*>(state), sizeof(cAnimComboNodeState));
++    data->write(ps2_ptr_cast<const char*>(ComboXform), FrameCount * sizeof(t4Matrix));
+ }
+ 
+ void cAnimComboNode::cacheFrame()
+@@ -560,7 +560,7 @@ cAnimTexFlipNode::cAnimTexFlipNode(int bucket, tInstanceRecord* instance, tAnimO
+ 
+ cAnimTexFlipNode::cAnimTexFlipNode(int bucket, cBxReplayFrame* data) : cAnimObjectNode(bucket, data)
+ {
+-    data->read(reinterpret_cast<char*>(static_cast<cAnimTexFlipNodeState*>(this)), sizeof(cAnimTexFlipNodeState));
++    data->read(ps2_ptr_cast<char*>(static_cast<cAnimTexFlipNodeState*>(this)), sizeof(cAnimTexFlipNodeState));
+     Flip.init(Instance, Texture);
+ }
+ 
+@@ -604,7 +604,7 @@ void cAnimTexFlipNode::writeToReplayFrame(cBxReplayFrame* data)
+     cAnimTexFlipNodeState* state = this;
+     state->StateSize = sizeof(cAnimTexFlipNodeState);
+     state->StateMarker = 0xDEADBEF5;
+-    data->write(reinterpret_cast<const char*>(state), sizeof(cAnimTexFlipNodeState));
++    data->write(ps2_ptr_cast<const char*>(state), sizeof(cAnimTexFlipNodeState));
+ }
+ 
+ 
 diff --git a/src/object/counternode.cpp b/src/object/counternode.cpp
 index 69043ae..87822bf 100644
 --- a/src/object/counternode.cpp
@@ -5278,7 +5078,7 @@ index 6326962..05a4633 100644
          sun->Active = 0;
          return;
 diff --git a/src/object/railmannode.cpp b/src/object/railmannode.cpp
-index 8cde097..ccf389e 100644
+index 92b41f5..8efd0ef 100644
 --- a/src/object/railmannode.cpp
 +++ b/src/object/railmannode.cpp
 @@ -28,7 +28,7 @@
@@ -5649,7 +5449,7 @@ index 8cde097..ccf389e 100644
 -            const SHAPE* shape = reinterpret_cast<const SHAPE*>(SHAPE_pointer(pack, i));
 +            const SHAPE* shape = ps2_ptr_cast<const SHAPE*>(SHAPE_pointer(pack, i));
              if (shape) {
-                 material->Texture = cAppMan::TheAppMan->GraphicsMan->AddTexture(shape, name, GM_TEXTYPE_DYNAMIC);
+                 material->Textures[0] = cAppMan::TheAppMan->GraphicsMan->AddTexture(shape, name, GM_TEXTYPE_DYNAMIC);
              }
          }
      }
@@ -5860,8 +5660,27 @@ index 8cde097..ccf389e 100644
  }
  
  
+diff --git a/src/object/rollermodifier.cpp b/src/object/rollermodifier.cpp
+index eb24ffe..4e016c3 100644
+--- a/src/object/rollermodifier.cpp
++++ b/src/object/rollermodifier.cpp
+@@ -80,12 +80,12 @@ void cRigidBody::writeToReplayFrame(cBxReplayFrame* data)
+ {
+     StateSize = sizeof(cRigidBodyState);
+     StateMarker = 0xDEADBF17;
+-    data->write(reinterpret_cast<char*>(static_cast<cRigidBodyState*>(this)), sizeof(cRigidBodyState));
++    data->write(ps2_ptr_cast<char*>(static_cast<cRigidBodyState*>(this)), sizeof(cRigidBodyState));
+ }
+ 
+ void cRigidBody::readFromReplayFrame(cBxReplayFrame* data)
+ {
+-    data->read(reinterpret_cast<char*>(static_cast<cRigidBodyState*>(this)), sizeof(cRigidBodyState));
++    data->read(ps2_ptr_cast<char*>(static_cast<cRigidBodyState*>(this)), sizeof(cRigidBodyState));
+ }
+ 
+ 
 diff --git a/src/object/scriptnode.cpp b/src/object/scriptnode.cpp
-index 401ecde..71b2303 100644
+index cc78f81..160482c 100644
 --- a/src/object/scriptnode.cpp
 +++ b/src/object/scriptnode.cpp
 @@ -15,18 +15,18 @@
@@ -6228,7 +6047,7 @@ index 401ecde..71b2303 100644
  
  
 diff --git a/src/object/splinepathnode.cpp b/src/object/splinepathnode.cpp
-index 51466a4..e7cea89 100644
+index 2cfbebd..265d699 100644
 --- a/src/object/splinepathnode.cpp
 +++ b/src/object/splinepathnode.cpp
 @@ -40,8 +40,8 @@ cSplinePathNode::cSplinePathNode(int bucket, tInstanceRecord* inst, const tSplin
@@ -6322,7 +6141,7 @@ index c68ae18..87ebc2d 100644
      }
  }
 diff --git a/src/realcore/file/cmn/hlsfile.cpp b/src/realcore/file/cmn/hlsfile.cpp
-index 12f0fe6..06bce48 100644
+index b55fb9a..8bac1ae 100644
 --- a/src/realcore/file/cmn/hlsfile.cpp
 +++ b/src/realcore/file/cmn/hlsfile.cpp
 @@ -88,7 +88,7 @@ int loadfileatom(int priority, void* data)
@@ -6397,7 +6216,7 @@ index a2d1e7e..97c800a 100644
      if (name != 0) {
          libc__strcpy_newlib_(buffer, name);
 diff --git a/src/realcore/file/cmn/stream.cpp b/src/realcore/file/cmn/stream.cpp
-index 1e6da76..2a668e8 100644
+index ea1e34e..a47bcdb 100644
 --- a/src/realcore/file/cmn/stream.cpp
 +++ b/src/realcore/file/cmn/stream.cpp
 @@ -168,10 +168,10 @@ int parsechunks(STREAMHEADERtag* stream)
@@ -6773,10 +6592,10 @@ index b561527..eac53c6 100644
          ".end MEM_copy\n");
 +#endif
 diff --git a/src/realcore/system/cmn/memfill.cpp b/src/realcore/system/cmn/memfill.cpp
-index f9599ac..dfe75d5 100644
+index 1851251..6686602 100644
 --- a/src/realcore/system/cmn/memfill.cpp
 +++ b/src/realcore/system/cmn/memfill.cpp
-@@ -15,53 +15,53 @@ void MEM_fill(void* dest, unsigned int val, int count)
+@@ -14,53 +14,53 @@ void MEM_fill(void* dest, unsigned int val, int count)
      char* p = static_cast<char*>(dest);
      unsigned int w[2]; // val twice, read back as one doubleword
      unsigned long d;
@@ -6851,7 +6670,7 @@ index f9599ac..dfe75d5 100644
          count -= 2;
      }
 diff --git a/src/realcore/system/ps2/threads.cpp b/src/realcore/system/ps2/threads.cpp
-index b0d1abb..4d7d9ca 100644
+index ee45007..3caf5bb 100644
 --- a/src/realcore/system/ps2/threads.cpp
 +++ b/src/realcore/system/ps2/threads.cpp
 @@ -74,7 +74,7 @@ void THREAD_destroy(THREAD* thread)
@@ -6890,8 +6709,55 @@ index b0d1abb..4d7d9ca 100644
          id = GetThreadId();
      } else {
          id = thread->id;
+diff --git a/src/render/bxps2intc.cpp b/src/render/bxps2intc.cpp
+index 891b20b..649599c 100644
+--- a/src/render/bxps2intc.cpp
++++ b/src/render/bxps2intc.cpp
+@@ -3,7 +3,7 @@
+ #include "render/ps2intc.h"
+ #include "eeasm.h"
+ 
+-#define VIF1_STAT (*reinterpret_cast<int*>(0x10003C00))
++#define VIF1_STAT (*ps2_ptr_cast<int*>(0x10003C00))
+ #define VIF1_FBRST (*reinterpret_cast<volatile int*>(0x10003C10))
+ 
+ // One register of the save and the restore below, through $2.
+@@ -58,6 +58,9 @@ void cPS2IntC::func_001C09C8()
+ // Hand-written in retail, see doc/evidence/handwritten_asm.tsv.
+ void saveRegisters(unsigned long* registers)
+ {
++#ifdef TRICKY_PORT
++    (void)registers; // PORT: no interrupts natively, so nothing to save (games/tricky/port)
++#else
+     asm volatile(
+         ".set push\n"
+         ".set noreorder\n"
+@@ -98,11 +101,15 @@ void saveRegisters(unsigned long* registers)
+         :
+         : "r"(registers)
+         : "$2", "memory");
++#endif
+ }
+ 
+ // Hand-written in retail, see doc/evidence/handwritten_asm.tsv.
+ void restoreRegisters(const unsigned long* registers)
+ {
++#ifdef TRICKY_PORT
++    (void)registers; // PORT: no interrupts natively, so nothing to save (games/tricky/port)
++#else
+     asm volatile(
+         ".set push\n"
+         ".set noreorder\n"
+@@ -143,6 +150,7 @@ void restoreRegisters(const unsigned long* registers)
+         :
+         : "r"(registers)
+         : "$2", "memory");
++#endif
+ }
+ 
+ // Restarts a stalled VIF1 and counts the interrupt.
 diff --git a/src/render/bxps2tex.cpp b/src/render/bxps2tex.cpp
-index f11cccc..e3a55d0 100644
+index 1a998fb..2348993 100644
 --- a/src/render/bxps2tex.cpp
 +++ b/src/render/bxps2tex.cpp
 @@ -144,8 +144,8 @@ int cPS2TexMan::AddTexture(const char* data, unsigned int width, unsigned int he
@@ -6933,7 +6799,7 @@ index f11cccc..e3a55d0 100644
              char* to = LoadTextures[NumLoadTextures].Palette;
              const char* from = clut;
              for (int i = 0; i < 8; i++) {
-@@ -632,11 +632,11 @@ void cPS2TexMan::layOutMemory(int a, int b, int c, int d)
+@@ -633,11 +633,11 @@ void cPS2TexMan::layOutMemory(int a, int b, int c, int d)
  
      // Lays out the block sizes and, behind them, the blocks.
      char* memory = gTexPoolMemory;
@@ -6948,7 +6814,7 @@ index f11cccc..e3a55d0 100644
      int index = 0;
      for (i = 0; i < Unknown2C; i++) {
          BlockSizes[i].Size = buckets[i].Size;
-@@ -1113,7 +1113,7 @@ int cPS2TexMan::EnsureResident(int textureId, int slot, unsigned long*& packet)
+@@ -1114,7 +1114,7 @@ int cPS2TexMan::EnsureResident(int textureId, int slot, unsigned long*& packet)
  // Descriptive name: a doubleword of the scratchpad (0x70000000), where retail builds the packet.
  static inline unsigned long& scratchpad(int offset)
  {
@@ -6957,7 +6823,7 @@ index f11cccc..e3a55d0 100644
  }
  
  void cPS2TexMan::UploadImage(int textureId, int address)
-@@ -1147,7 +1147,7 @@ void cPS2TexMan::UploadImage(int textureId, int address)
+@@ -1148,7 +1148,7 @@ void cPS2TexMan::UploadImage(int textureId, int address)
      unsigned long bitblt = (format << 24) | ((format << 56) | ((static_cast<unsigned long>(rowBlocks) << 48) |
              (static_cast<unsigned long>(address) << 32)));
      unsigned long ref = (quadwords | 0x30000000) |
@@ -6966,7 +6832,7 @@ index f11cccc..e3a55d0 100644
      scratchpad(0x0) = 0x10000006;
      scratchpad(0x8) = 0;
      scratchpad(0x10) = 0x1000000000000004;
-@@ -1171,7 +1171,7 @@ void cPS2TexMan::UploadImage(int textureId, int address)
+@@ -1172,7 +1172,7 @@ void cPS2TexMan::UploadImage(int textureId, int address)
      scratchpad(0xA0) = 0;
      scratchpad(0xA8) = 0x3F;
      FlushCache(0);
@@ -6975,7 +6841,7 @@ index f11cccc..e3a55d0 100644
  }
  
  void cPS2TexMan::AddUploadPacket(int textureId, unsigned long*& packet, int value)
-@@ -1224,7 +1224,7 @@ void cPS2TexMan::AddUploadPacket(int textureId, unsigned long*& packet, int valu
+@@ -1225,7 +1225,7 @@ void cPS2TexMan::AddUploadPacket(int textureId, unsigned long*& packet, int valu
      p[14] = 0x53;
      p[15] = quadwords | 0x800000000000000;
      p[16] = 0;
@@ -6984,7 +6850,7 @@ index f11cccc..e3a55d0 100644
      p[18] = 0;
      p[19] = 0x10000003;
      p[20] = 0;
-@@ -1256,7 +1256,7 @@ void cPS2TexMan::AddClutUploadPacket(int textureId, unsigned long*& packet, int
+@@ -1257,7 +1257,7 @@ void cPS2TexMan::AddClutUploadPacket(int textureId, unsigned long*& packet, int
      p[7] = 0;
      p[11] = 0;
      p[14] = 0;
@@ -6993,7 +6859,7 @@ index f11cccc..e3a55d0 100644
              0x30000040;
      p[16] = 0;
      p[17] = 0x10000002;
-@@ -1433,7 +1433,7 @@ static inline bool isSameMatrix(const t4Matrix& a, const t4Matrix& b)
+@@ -1434,7 +1434,7 @@ static inline bool isSameMatrix(const t4Matrix& a, const t4Matrix& b)
  // graphics manager's, read as a tDeferViewState) and makes it current, or adds a copy. There is no capacity check.
  void cPS2DrawStateMan::SelectViewState(const t4Matrix* matrices)
  {
@@ -7002,7 +6868,7 @@ index f11cccc..e3a55d0 100644
      CurrentUnknown1C = -1;
      for (int i = 0; i < NumViewStates; i++) {
          if (isSameVector(ViewStates[i].ScreenOffset, in->ScreenOffset) &&
-@@ -1570,11 +1570,11 @@ void cPS2DrawStateMan::AddDMA(unsigned long* start, unsigned long* end, int link
+@@ -1571,11 +1571,11 @@ void cPS2DrawStateMan::AddDMA(unsigned long* start, unsigned long* end, int link
          SelectDrawState(linked);
      }
      if (CurrentDrawState->Unknown2C == 0) {
@@ -7016,7 +6882,7 @@ index f11cccc..e3a55d0 100644
          tag[1] = 0;
          CurrentDrawState->Unknown30 = end;
      }
-@@ -1627,7 +1627,7 @@ void cPS2DrawStateMan::WriteDrawState(unsigned long*& packet)
+@@ -1628,7 +1628,7 @@ void cPS2DrawStateMan::WriteDrawState(unsigned long*& packet)
      p[1] = 0;
      p[2] = 0x1000000000000000;
      packet = p + 3;
@@ -7025,7 +6891,7 @@ index f11cccc..e3a55d0 100644
      cGSPacket list;
      list.NumEntries = 0;
      list.Start = packet;
-@@ -1656,18 +1656,18 @@ void cPS2DrawStateMan::SetupDrawState(tDrawStateNode* node, int viewState, int w
+@@ -1657,18 +1657,18 @@ void cPS2DrawStateMan::SetupDrawState(tDrawStateNode* node, int viewState, int w
              Current.Unknown10 = node->State.Unknown10;
              CurrentUnknown1C = viewState;
              Current.Unknown00 = node->State.Unknown00;
@@ -7047,7 +6913,7 @@ index f11cccc..e3a55d0 100644
          }
      }
      cGSPacket list;
-@@ -2006,7 +2006,7 @@ extern char gVu1Shader8Program[];
+@@ -2007,7 +2007,7 @@ extern char gVu1Shader8Program[];
  // Descriptive name. Adds count vectors to the packet, two doublewords each.
  static inline void addVectors(unsigned long*& packet, const void* vectors, int count)
  {
@@ -7056,7 +6922,7 @@ index f11cccc..e3a55d0 100644
      while (count--) {
          *packet++ = *from++;
          *packet++ = *from++;
-@@ -2018,7 +2018,7 @@ static inline void addVectors(unsigned long*& packet, const void* vectors, int c
+@@ -2019,7 +2019,7 @@ static inline void addVectors(unsigned long*& packet, const void* vectors, int c
  void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprogram, unsigned long*& packet)
  {
      tDeferViewState& view = ViewStates[CurrentUnknown1C];
@@ -7065,7 +6931,7 @@ index f11cccc..e3a55d0 100644
      switch (shader) {
      case 0:
          break;
-@@ -2026,7 +2026,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2027,7 +2027,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
          switch (stage) {
          case 0: {
              unsigned long* p = packet;
@@ -7074,7 +6940,7 @@ index f11cccc..e3a55d0 100644
              p[0] = 0;
              p[1] = 0x1000000C;
              p[2] = 0;
-@@ -2044,7 +2044,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2045,7 +2045,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
              p[14] = constants[25];
              p[15] = constants[26];
              p[16] = constants[27];
@@ -7083,7 +6949,7 @@ index f11cccc..e3a55d0 100644
              scale[0] = 128;
              scale[1] = 128;
              scale[2] = 128;
-@@ -2094,7 +2094,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2095,7 +2095,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
          switch (stage) {
          case 0: {
              unsigned long* p = packet;
@@ -7092,7 +6958,7 @@ index f11cccc..e3a55d0 100644
              p[0] = 0;
              p[1] = 0x1000000C;
              p[2] = 0;
-@@ -2112,7 +2112,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2113,7 +2113,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
              p[14] = constants[25];
              p[15] = constants[26];
              p[16] = constants[27];
@@ -7101,7 +6967,7 @@ index f11cccc..e3a55d0 100644
              scale[0] = 128;
              scale[1] = 128;
              scale[2] = 128;
-@@ -2162,7 +2162,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2163,7 +2163,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
          switch (stage) {
          case 0: {
              unsigned long* p = packet;
@@ -7110,7 +6976,7 @@ index f11cccc..e3a55d0 100644
              p[0] = 0;
              p[1] = 0x1000000C;
              p[2] = 0;
-@@ -2180,7 +2180,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2181,7 +2181,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
              p[14] = constants[25];
              p[15] = constants[26];
              p[16] = constants[27];
@@ -7119,7 +6985,7 @@ index f11cccc..e3a55d0 100644
              scale[0] = 128;
              scale[1] = 128;
              scale[2] = 128;
-@@ -2230,7 +2230,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2231,7 +2231,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
          switch (stage) {
          case 0: {
              unsigned long* p = packet;
@@ -7128,7 +6994,7 @@ index f11cccc..e3a55d0 100644
              p[0] = 0;
              p[1] = 0x1000000C;
              p[2] = 0;
-@@ -2248,7 +2248,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2249,7 +2249,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
              p[14] = constants[25];
              p[15] = constants[26];
              p[16] = constants[27];
@@ -7137,7 +7003,7 @@ index f11cccc..e3a55d0 100644
              scale[0] = 128;
              scale[1] = 128;
              scale[2] = 128;
-@@ -2298,7 +2298,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2299,7 +2299,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
          switch (stage) {
          case 0: {
              unsigned long* p = packet;
@@ -7146,7 +7012,7 @@ index f11cccc..e3a55d0 100644
              p[0] = 0;
              p[1] = 0x10000007;
              p[2] = 0;
-@@ -2358,7 +2358,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2359,7 +2359,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
          switch (stage) {
          case 0: {
              unsigned long* p = packet;
@@ -7155,7 +7021,7 @@ index f11cccc..e3a55d0 100644
              p[0] = 0;
              p[1] = 0x10000008;
              p[2] = 0;
-@@ -2402,7 +2402,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2403,7 +2403,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
          switch (stage) {
          case 0: {
              unsigned long* p = packet;
@@ -7164,7 +7030,7 @@ index f11cccc..e3a55d0 100644
              p[0] = 0;
              p[1] = 0x10000008;
              p[2] = 0;
-@@ -2446,7 +2446,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2447,7 +2447,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
          switch (stage) {
          case 0: {
              unsigned long* p = packet;
@@ -7173,7 +7039,7 @@ index f11cccc..e3a55d0 100644
              p[0] = 0;
              p[1] = 0x10000007;
              p[2] = 0;
-@@ -2484,12 +2484,12 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2485,12 +2485,12 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
              view.World.transpose();
              t4Matrix world = view.World;
              unsigned long* q = packet;
@@ -7192,7 +7058,7 @@ index f11cccc..e3a55d0 100644
              packet = q + 5;
              if (microprogram) {
                  unsigned long* q = packet;
-@@ -2527,12 +2527,12 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2528,12 +2528,12 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
              view.World.transpose();
              t4Matrix world = view.World;
              unsigned long* q = packet;
@@ -7211,7 +7077,7 @@ index f11cccc..e3a55d0 100644
              packet = q + 5;
              if (microprogram) {
                  unsigned long* q = packet;
-@@ -2556,7 +2556,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
+@@ -2557,7 +2557,7 @@ void cPS2DrawStateMan::WriteVu1ProgramSetup(int shader, int stage, int microprog
          switch (stage) {
          case 0: {
              unsigned long* p = packet;
@@ -7220,7 +7086,7 @@ index f11cccc..e3a55d0 100644
              p[0] = 0;
              p[1] = 0x10000004;
              p[2] = 0;
-@@ -2690,7 +2690,7 @@ int cPS2DrawStateMan::getSortKey()
+@@ -2691,7 +2691,7 @@ int cPS2DrawStateMan::getSortKey()
  // The same code as operator delete, once more.
  void func_001C7250(void* block)
  {
@@ -7229,6 +7095,31 @@ index f11cccc..e3a55d0 100644
      int inPool = 0;
      if (offset > 0) {
          inPool = offset < gBlockMan.Size;
+diff --git a/src/render/bxshadow.cpp b/src/render/bxshadow.cpp
+index 8c96c38..70d163d 100644
+--- a/src/render/bxshadow.cpp
++++ b/src/render/bxshadow.cpp
+@@ -22,7 +22,9 @@ extern const float D_00391458; // the largest float
+ extern const float D_0039145C; // and its negative
+ 
+ // The operators below are SSX 3's (t3vect's in the PSP build); retail has them in line here.
++#ifndef TRICKY_PORT // PORT: t3Vector has this as a member; clang finds the two ambiguous (games/tricky/port)
+ static inline t3Vector operator-(const t3Vector& v) { return t3Vector(-v.Vector.X, -v.Vector.Y, -v.Vector.Z); }
++#endif
+ 
+ static inline bool operator==(const t3Vector& a, const t3Vector& b)
+ {
+@@ -201,8 +203,8 @@ void cPlayerShadow::CalculateShadowProjection(const t3Vector& pos, const t3Vecto
+ 
+ void cPlayerShadow::AddShadow()
+ {
+-    cAppMan::TheAppMan->GraphicsMan->AddProjectiveTexture(&t4Vector(mProjPos, 1.0f), &mCProjMat, &mUVProjMat, 1.0f,
+-        mLockTexture);
++    t4Vector position(mProjPos, 1.0f); // PORT: C++ takes no address of a temporary (games/tricky/port)
++    cAppMan::TheAppMan->GraphicsMan->AddProjectiveTexture(&position, &mCProjMat, &mUVProjMat, 1.0f, mLockTexture);
+ }
+ 
+ cPlayerShadow::cPlayerShadow()
 diff --git a/src/render/dmautil.cpp b/src/render/dmautil.cpp
 index c177b64..38207a4 100644
 --- a/src/render/dmautil.cpp
@@ -7341,10 +7232,10 @@ index 3919d8a..4d1f330 100644
      for (int i = 0; i < data->NumHierarchies; i++) {
          tPS2ParticleMesh* mesh = hierarchy->Mesh;
 diff --git a/src/render/font.cpp b/src/render/font.cpp
-index 7720179..141d618 100644
+index 9aaa0ad..e94d204 100644
 --- a/src/render/font.cpp
 +++ b/src/render/font.cpp
-@@ -15,7 +15,7 @@
+@@ -16,7 +16,7 @@
  #include "render/unknown337fe8.h"
  
  unsigned short* copyTextPart(unsigned short* out, const unsigned short* text, int count); // copies count characters
@@ -7353,7 +7244,7 @@ index 7720179..141d618 100644
  
  // Descriptive name: Whether the blinking text cursor shows.
  extern int gTextCursorVisible; // whether the cursor shows
-@@ -25,7 +25,7 @@ extern int gTextCursorTimer; // counts down to the cursor's next change
+@@ -27,7 +27,7 @@ extern int gTextCursorTimer; // counts down to the cursor's next change
  // Copies the file's glyph table, adding advance to every glyph's, then downloads its texture.
  void cFont::linkFont(const char* data, int advance, int offsetY)
  {
@@ -7362,7 +7253,7 @@ index 7720179..141d618 100644
      const char* table = data + file->GlyphTableOffset;
      int packed = file->Unknown08 < 200;
  
-@@ -35,7 +35,7 @@ void cFont::linkFont(const char* data, int advance, int offsetY)
+@@ -37,7 +37,7 @@ void cFont::linkFont(const char* data, int advance, int offsetY)
      Glyphs = new ("Glyphs", MemFlags) tGlyph[NumGlyphs];
  
      if (packed) {
@@ -7371,7 +7262,7 @@ index 7720179..141d618 100644
          for (int i = 0; i < NumGlyphs; i++) {
              Glyphs[i].code = src[i].code[0] + (src[i].code[1] << 8);
              Glyphs[i].width = src[i].width;
-@@ -47,7 +47,7 @@ void cFont::linkFont(const char* data, int advance, int offsetY)
+@@ -49,7 +49,7 @@ void cFont::linkFont(const char* data, int advance, int offsetY)
              Glyphs[i].yoffset = src[i].yoffset;
          }
      } else {
@@ -7380,7 +7271,7 @@ index 7720179..141d618 100644
          for (int i = 0; i < NumGlyphs; i++) {
              Glyphs[i].code = src[i].code;
              Glyphs[i].width = src[i].width;
-@@ -72,7 +72,7 @@ void cFont::linkFont(const char* data, int advance, int offsetY)
+@@ -74,7 +74,7 @@ void cFont::linkFont(const char* data, int advance, int offsetY)
              MaxCharHeight = height;
          }
      }
@@ -7389,7 +7280,7 @@ index 7720179..141d618 100644
  }
  
  // Codes up to LastLinearCode index Glyphs directly; the rest are sorted and binary searched.
-@@ -116,7 +116,7 @@ void cFont::downloadTexture(const SHAPE* shape)
+@@ -118,7 +118,7 @@ void cFont::downloadTexture(const SHAPE* shape)
      MEM_fill(pixels, 0, TextureWidth * TextureHeight);
      MEM_fill(pixels, 0, 0x400); // the palette was probably meant
  
@@ -7398,24 +7289,26 @@ index 7720179..141d618 100644
      char* dest = pixels;
      for (int y = 0; y < shape->height; y++) {
          for (int x = 0; x < shape->width / 2; x++) {
-@@ -549,7 +549,7 @@ void cCursorTextPrinter::drawTypedWithCursor(int align, float scale, float x, fl
- // The same code as operator delete.
- void func_0019E720(void* block)
+diff --git a/src/render/particle.cpp b/src/render/particle.cpp
+index 19ac7b6..8ef5c12 100644
+--- a/src/render/particle.cpp
++++ b/src/render/particle.cpp
+@@ -364,13 +364,13 @@ void tNodeEffect::writeToReplayFrame(cBxReplayFrame* data)
+     float values[2];
+     values[0] = Unknown00;
+     values[1] = Emitter.EndTime;
+-    data->write(reinterpret_cast<const char*>(values), sizeof(values));
++    data->write(ps2_ptr_cast<const char*>(values), sizeof(values));
+ }
+ 
+ void tNodeEffect::readFromReplayFrame(cBxReplayFrame* data)
  {
--    int offset = reinterpret_cast<int>(block) - gBlockMan.Start;
-+    int offset = ps2_ptr_cast<int>(block) - gBlockMan.Start;
-     int inPool = 0;
-     if (offset > 0) {
-         inPool = offset < gBlockMan.Size;
-@@ -564,7 +564,7 @@ void func_0019E720(void* block)
- // And again.
- void func_0019E760(void* block)
- {
--    int offset = reinterpret_cast<int>(block) - gBlockMan.Start;
-+    int offset = ps2_ptr_cast<int>(block) - gBlockMan.Start;
-     int inPool = 0;
-     if (offset > 0) {
-         inPool = offset < gBlockMan.Size;
+     float values[2];
+-    data->read(reinterpret_cast<char*>(values), sizeof(values));
++    data->read(ps2_ptr_cast<char*>(values), sizeof(values));
+     Unknown00 = values[0];
+     Emitter.EndTime = values[1];
+ }
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
 index 952d0b1..4a558e6 100644
 --- a/src/render/ps2bezierman.cpp
@@ -7516,7 +7409,7 @@ index 952d0b1..4a558e6 100644
      p = table;
      step = Unknown28 * (1.0f / 128.0f) * (1.0f / 7.0f);
 diff --git a/src/render/ps2graphicsman.cpp b/src/render/ps2graphicsman.cpp
-index c548cd1..46884e9 100644
+index 7cb2ec8..306cc52 100644
 --- a/src/render/ps2graphicsman.cpp
 +++ b/src/render/ps2graphicsman.cpp
 @@ -126,7 +126,7 @@ cGraphicsMan::~cGraphicsMan()
@@ -8018,8 +7911,65 @@ index c548cd1..46884e9 100644
  }
  
  unsigned char cPS2GraphicsMan::GetAlphaSort()
+diff --git a/src/render/ps2screentint.cpp b/src/render/ps2screentint.cpp
+index 69be6cc..a7c5a4f 100644
+--- a/src/render/ps2screentint.cpp
++++ b/src/render/ps2screentint.cpp
+@@ -126,16 +126,16 @@ int cPS2TexMan::Swizzle4Tile(int width, int height, unsigned char* src, unsigned
+     for (i = 0; i < blocksY; i++) {
+         for (j = 0; j < blocksX; j++) {
+             int id = kSwizzleBlockOrderA[i * blocksX + j];
+-            tSwizzleRow16* srcRow = reinterpret_cast<tSwizzleRow16*>(src + (i * 16) * srcPitch + j * 16);
+-            tSwizzleRow16* blockRow = reinterpret_cast<tSwizzleRow16*>(block);
++            tSwizzleRow16* srcRow = ps2_ptr_cast<tSwizzleRow16*>(src + (i * 16) * srcPitch + j * 16);
++            tSwizzleRow16* blockRow = ps2_ptr_cast<tSwizzleRow16*>(block);
+             for (k = 0; k < 16; k++) {
+                 *blockRow = *srcRow;
+                 blockRow++;
+                 srcRow += 4;
+             }
+             Swizzle4Block(block, out);
+-            tTexRow32* outRow = reinterpret_cast<tTexRow32*>(out);
+-            tTexRow32* dstRow = reinterpret_cast<tTexRow32*>(dst + (slotY[id] * 8) * dstPitch + slotX[id] * 32);
++            tTexRow32* outRow = ps2_ptr_cast<tTexRow32*>(out);
++            tTexRow32* dstRow = ps2_ptr_cast<tTexRow32*>(dst + (slotY[id] * 8) * dstPitch + slotX[id] * 32);
+             for (k = 0; k < 8; k++) {
+                 *dstRow = *outRow;
+                 outRow++;
+@@ -174,16 +174,16 @@ int cPS2TexMan::Swizzle8Tile(int width, int height, unsigned char* src, unsigned
+     for (i = 0; i < blocksY; i++) {
+         for (j = 0; j < blocksX; j++) {
+             int id = kSwizzleBlockOrderB[i * blocksX + j];
+-            tSwizzleRow16* srcRow = reinterpret_cast<tSwizzleRow16*>(src + (i * 16) * srcPitch + j * 16);
+-            tSwizzleRow16* blockRow = reinterpret_cast<tSwizzleRow16*>(block);
++            tSwizzleRow16* srcRow = ps2_ptr_cast<tSwizzleRow16*>(src + (i * 16) * srcPitch + j * 16);
++            tSwizzleRow16* blockRow = ps2_ptr_cast<tSwizzleRow16*>(block);
+             for (k = 0; k < 16; k++) {
+                 *blockRow = *srcRow;
+                 blockRow++;
+                 srcRow += 8;
+             }
+             Swizzle8Block(block, out);
+-            tTexRow32* outRow = reinterpret_cast<tTexRow32*>(out);
+-            tTexRow32* dstRow = reinterpret_cast<tTexRow32*>(dst + (slotY[id] * 8) * dstPitch + slotX[id] * 32);
++            tTexRow32* outRow = ps2_ptr_cast<tTexRow32*>(out);
++            tTexRow32* dstRow = ps2_ptr_cast<tTexRow32*>(dst + (slotY[id] * 8) * dstPitch + slotX[id] * 32);
+             for (k = 0; k < 8; k++) {
+                 *dstRow = *outRow;
+                 outRow++;
+@@ -272,8 +272,8 @@ int cPS2TexMan::Swizzle8(int width, int height, char* buffer, char* data)
+ {
+     unsigned char tile[0x2000];
+     unsigned char out[0x2000];
+-    unsigned char* src = reinterpret_cast<unsigned char*>(buffer);
+-    unsigned char* dst = reinterpret_cast<unsigned char*>(data);
++    unsigned char* src = ps2_ptr_cast<unsigned char*>(buffer);
++    unsigned char* dst = ps2_ptr_cast<unsigned char*>(data);
+     int i;
+     int j;
+     int k;
 diff --git a/src/replay/replay.cpp b/src/replay/replay.cpp
-index 5206bc1..6ba7a75 100644
+index 1ff3ffb..ae2679a 100644
 --- a/src/replay/replay.cpp
 +++ b/src/replay/replay.cpp
 @@ -15,7 +15,7 @@
@@ -8673,10 +8623,10 @@ index 1ebd39e..9adb867 100644
 +#endif
  }
 diff --git a/src/snd/ps2/snddrv.cpp b/src/snd/ps2/snddrv.cpp
-index ffb067a..8781e70 100644
+index 2dd56a2..a94100c 100644
 --- a/src/snd/ps2/snddrv.cpp
 +++ b/src/snd/ps2/snddrv.cpp
-@@ -1006,7 +1006,7 @@ void SNDDRV_setupiopfx(int type)
+@@ -1019,7 +1019,7 @@ void SNDDRV_setupiopfx(int type)
          if (type == 1) {
              config = (SNDFXCONFIG*)bus->Unknown08;
          } else {
@@ -8685,7 +8635,7 @@ index ffb067a..8781e70 100644
          }
          SNDI_memcpy(&SndDrvPs2.UnknownB1C[1], config,
                        (config->numdelays[0] + config->numdelays[1] + config->numdelays[2]) * 4 + 8);
-@@ -1069,7 +1069,7 @@ void SNDDRV_initfx(int flags, int type)
+@@ -1082,7 +1082,7 @@ void SNDDRV_initfx(int flags, int type)
              if (type == 1) {
                  config = (SNDFXCONFIG*)bus->Unknown08;
              } else {
@@ -8695,10 +8645,10 @@ index ffb067a..8781e70 100644
              MIX_initreverb(sndgs.sso.set.outputrate, config);
              sndmix.Unknown10 = func_002E0C10;
 diff --git a/src/sound/bankmonitor.cpp b/src/sound/bankmonitor.cpp
-index 5dff08d..f866373 100644
+index 1e32357..829d66a 100644
 --- a/src/sound/bankmonitor.cpp
 +++ b/src/sound/bankmonitor.cpp
-@@ -172,7 +172,7 @@ void cBankMonitorInstance::PosUpdate(int azimuth, int elevation)
+@@ -171,7 +171,7 @@ void cBankMonitorInstance::PosUpdate(int azimuth, int elevation)
  // Sets the pitch, skipping changes smaller than 256.
  void cBankMonitorInstance::PitchUpdate(int Pitch)
  {
@@ -8707,7 +8657,7 @@ index 5dff08d..f866373 100644
      int delta = Pitch - mLastPitch;
      if (delta > -256 && delta < 256) {
          return;
-@@ -367,7 +367,7 @@ void cBankMonitorInstance::Update3D(cBankMonitor* monitor, float delta)
+@@ -366,7 +366,7 @@ void cBankMonitorInstance::Update3D(cBankMonitor* monitor, float delta)
                  }
              }
          }
@@ -8716,7 +8666,7 @@ index 5dff08d..f866373 100644
          mLastDist = dist;
      } else {
          vol = mBaseVol;
-@@ -421,7 +421,7 @@ void cBankMonitorInstance::Fade(float time, int volume, bool stopAtEnd)
+@@ -420,7 +420,7 @@ void cBankMonitorInstance::Fade(float time, int volume, bool stopAtEnd)
      if (volume == -1) {
          mFading = 1;
      } else {
@@ -8725,24 +8675,11 @@ index 5dff08d..f866373 100644
      }
      switch (mMonitorType) {
      case MONITOR_BANK:
-diff --git a/src/sound/banksys.cpp b/src/sound/banksys.cpp
-index a5aeca8..b95a66a 100644
---- a/src/sound/banksys.cpp
-+++ b/src/sound/banksys.cpp
-@@ -95,7 +95,7 @@ int cBankSys::SFX_End()
- // Gives a block back to the game's pool when it lies inside it, otherwise to REAL (a copy of operator delete).
- void func_0020D8E8(void* block)
- {
--    int offset = reinterpret_cast<int>(block) - gBlockMan.Start;
-+    int offset = ps2_ptr_cast<int>(block) - gBlockMan.Start;
-     int inPool = 0;
-     if (offset > 0) {
-         inPool = offset < gBlockMan.Size;
 diff --git a/src/sound/bxaudio.cpp b/src/sound/bxaudio.cpp
-index 7704c6f..727353f 100644
+index 8fc58bb..d65e1d9 100644
 --- a/src/sound/bxaudio.cpp
 +++ b/src/sound/bxaudio.cpp
-@@ -48,7 +48,7 @@ extern float gIntroDuckLevel;
+@@ -50,7 +50,7 @@ extern float gIntroDuckLevel;
  // unnamed
  tBoardProg* CompileBoardProgram(tBoardProg* program, FileParser* file, const char* surface,
      const char* sound);
@@ -8751,7 +8688,7 @@ index 7704c6f..727353f 100644
  cListNode* findByHashName(cList* list, unsigned int hash); // unnamed: finds a node by its name's hash
  // Descriptive name: the size of the rider's speed along his slip direction, as a whole number.
  int GetSlipSpeed(cBoarder* rider); // unnamed: defined below
-@@ -340,7 +340,7 @@ cBoarder* cBXAudio::GetFocusRider(int viewport)
+@@ -343,7 +343,7 @@ cBoarder* cBXAudio::GetFocusRider(int viewport)
              }
          }
      } else {
@@ -8760,7 +8697,7 @@ index 7704c6f..727353f 100644
      }
      return cAppMan::TheAppMan->Game->getRider(0);
  }
-@@ -1730,7 +1730,7 @@ void cBXAudio::RiderCollision(cBoarder* rider, cBoarder* other)
+@@ -1733,7 +1733,7 @@ void cBXAudio::RiderCollision(cBoarder* rider, cBoarder* other)
  {
      const t4Vector& pos = static_cast<const t4Vector&>(rider->Position);
      if (CameraInRange(pos, 40.0f) >= 0 && InCameraView(pos, 40.0f) &&
@@ -8769,7 +8706,7 @@ index 7704c6f..727353f 100644
          t4Vector speed = static_cast<t4Vector&>(rider->Velocity) + static_cast<t4Vector&>(other->Velocity);
          int vol = interpolateSoundCurve(3, static_cast<int>(~speed));
          SFX_Begin(0, 0x32);
-@@ -1740,31 +1740,31 @@ void cBXAudio::RiderCollision(cBoarder* rider, cBoarder* other)
+@@ -1743,31 +1743,31 @@ void cBXAudio::RiderCollision(cBoarder* rider, cBoarder* other)
          OPTS_Viewport(GetClosestCamera(&rider->Position));
          OPTS_Position(&rider->Position);
          int handle = SFX_End();
@@ -8806,7 +8743,7 @@ index 7704c6f..727353f 100644
      } else {
          t4Vector pos = inst->m_fmTransform.getOffset();
          SFX_Begin(2, sound);
-@@ -1774,7 +1774,7 @@ void cBXAudio::WorldSound(tInstanceRecord* inst, int sound)
+@@ -1777,7 +1777,7 @@ void cBXAudio::WorldSound(tInstanceRecord* inst, int sound)
          OPTS_Radius(30.0f, -1.0f);
          OPTS_Viewport(GetClosestCamera(&pos));
          int handle = SFX_End();
@@ -8815,7 +8752,7 @@ index 7704c6f..727353f 100644
      }
  }
  
-@@ -1816,13 +1816,13 @@ void cBXAudio::CollisionSound(cBoarder* rider, tInstanceRecord* inst)
+@@ -1819,13 +1819,13 @@ void cBXAudio::CollisionSound(cBoarder* rider, tInstanceRecord* inst)
      if (CameraInRange(static_cast<const t4Vector&>(rider->Position), 40.0f) < 0) {
          return;
      }
@@ -8832,24 +8769,6 @@ index 7704c6f..727353f 100644
          }
      }
  }
-@@ -3410,7 +3410,7 @@ void cBXAudio::func_0021E528(cBoarder* rider)
- // Gives a block back to the game's pool when it lies inside it, otherwise to REAL (a copy of operator delete).
- void func_0021E820(void* block)
- {
--    int offset = reinterpret_cast<int>(block) - gBlockMan.Start;
-+    int offset = ps2_ptr_cast<int>(block) - gBlockMan.Start;
-     int inPool = 0;
-     if (offset > 0) {
-         inPool = offset < gBlockMan.Size;
-@@ -3425,7 +3425,7 @@ void func_0021E820(void* block)
- // Gives a block back to the game's pool when it lies inside it, otherwise to REAL (a copy of operator delete).
- void func_0021E860(void* block)
- {
--    int offset = reinterpret_cast<int>(block) - gBlockMan.Start;
-+    int offset = ps2_ptr_cast<int>(block) - gBlockMan.Start;
-     int inPool = 0;
-     if (offset > 0) {
-         inPool = offset < gBlockMan.Size;
 diff --git a/src/sound/icepick/worldsound.cpp b/src/sound/icepick/worldsound.cpp
 index eec7d16..fe68ad6 100644
 --- a/src/sound/icepick/worldsound.cpp
@@ -8995,7 +8914,7 @@ index b9e4861..79086be 100644
      gpMidiSys->OPTS_Vol(instance->mData3);
      gpMidiSys->MIDI_Play();
 diff --git a/src/sound/musicsys.cpp b/src/sound/musicsys.cpp
-index bf63d6c..171941b 100644
+index 6ae7491..3edd84b 100644
 --- a/src/sound/musicsys.cpp
 +++ b/src/sound/musicsys.cpp
 @@ -424,7 +424,7 @@ cMusicStream::cMusicStream(const char* path, const char* name, cMonitor* monitor
@@ -9066,10 +8985,10 @@ index a6abaf1..63f91a6 100644
      if (offset > 0) {
          inPool = offset < gBlockMan.Size;
 diff --git a/src/ui/hudoverlay.cpp b/src/ui/hudoverlay.cpp
-index 910cfb9..2c7ff91 100644
+index c26503b..619d465 100644
 --- a/src/ui/hudoverlay.cpp
 +++ b/src/ui/hudoverlay.cpp
-@@ -1535,7 +1535,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
+@@ -1568,7 +1568,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
              int trick = boarder->Unknown28 + 0x19;
              if (cAppMan::TheAppMan->Game->AI->Tick & 0x20) {
                  gShapeRenderer.setColour(titleColour);
@@ -9078,7 +8997,7 @@ index 910cfb9..2c7ff91 100644
                  titleFont->textCentred(entry.ScaleX, left + entry.X, top + titleY, appText(0xDF2));
              }
              cPauseMenuOverlay* overlay = cAppMan::TheAppMan->Game->OverlayMan->getPauseMenuOverlay();
-@@ -1687,7 +1687,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
+@@ -1720,7 +1720,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
      }
      cReplay* replay = cAppMan::TheAppMan->Game->Replay;
      if (replay && replay->ReplayError && replay->State == kGameRecording) {
@@ -9088,7 +9007,7 @@ index 910cfb9..2c7ff91 100644
              float scale = 1.0f;
              float textWidth = errorFont->textExtent(appText(0x1B8), 0, scale);
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index 97a3fe6..9415f53 100644
+index cef6956..a07e24d 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -1421,7 +1421,7 @@ cPauseMenuOverlay::cPauseMenuOverlay()
@@ -9217,10 +9136,10 @@ index 97a3fe6..9415f53 100644
      gShapeRenderer.setColour(tARGB(1.0f, 1.0f, 1.0f, 1.0f));
      for (int row = 0; row < cResultsOverlay::Unknown04; row++) {
 diff --git a/src/ui/replayoverlay.cpp b/src/ui/replayoverlay.cpp
-index 3362d5b..36e60cd 100644
+index b51b4e5..1b2bc88 100644
 --- a/src/ui/replayoverlay.cpp
 +++ b/src/ui/replayoverlay.cpp
-@@ -1436,7 +1436,7 @@ void cReplayOverlay::callbackWriteStart()
+@@ -1439,7 +1439,7 @@ void cReplayOverlay::callbackWriteStart()
          copySettingsFileName(type, 8);
          sprintf(name, "%s-%s%04d", product, type, 1);
      }
@@ -9230,10 +9149,10 @@ index 3362d5b..36e60cd 100644
  
  int cReplayOverlay::callbackWriteUpdate(int remaining)
 diff --git a/src/ui/uidef.cpp b/src/ui/uidef.cpp
-index 02b9a9f..e01507d 100644
+index 6d5c76a..4711788 100644
 --- a/src/ui/uidef.cpp
 +++ b/src/ui/uidef.cpp
-@@ -13,8 +13,8 @@
+@@ -15,8 +15,8 @@
  
  void copyMatrix(t4Matrix* out, const t4Matrix* in)
  {
@@ -9244,7 +9163,7 @@ index 02b9a9f..e01507d 100644
      to[0] = from[0];
      to[1] = from[1];
      to[2] = from[2];
-@@ -49,9 +49,9 @@ void cFE3DGroup::render(int value)
+@@ -51,9 +51,9 @@ void cFE3DGroup::render(int value)
          graphics->SetDrawLayer(saved + DrawLayer);
          cUnknown270218 matrix;
          static_cast<t4Matrix&>(matrix) = t4Matrix::Identity;
@@ -9270,10 +9189,19 @@ index cf7343f..cb811b2 100644
          return;
      case 9:
 diff --git a/src/util/courseresolve.cpp b/src/util/courseresolve.cpp
-index b3d16e1..a4b2830 100644
+index 4857b95..c8696b4 100644
 --- a/src/util/courseresolve.cpp
 +++ b/src/util/courseresolve.cpp
-@@ -113,10 +113,10 @@ void cCourseResolvers::setNumLoaded(int value)
+@@ -40,7 +40,7 @@ void cCourseResolvers::freeAll()
+ void cCourseResolvers::free(int index)
+ {
+     cCourseResolve* resolve = getResolver(index);
+-    delete[] reinterpret_cast<char*>(resolve->RefMan.Header);
++    delete[] ps2_ptr_cast<char*>(resolve->RefMan.Header);
+     resolve->InitCopy_();
+     if (index == getNumLoaded() - 1) {
+         setNumLoaded(getNumLoaded() - 1);
+@@ -148,10 +148,10 @@ void cCourseResolvers::setNumLoaded(int value)
  void cCourseResolvers::setTextures(cCourseResolve* resolve, const char* path)
  {
      int* textures;
@@ -9287,7 +9215,7 @@ index b3d16e1..a4b2830 100644
      for (int i = 0; i < materials; i++) {
          tAIUnknownRef48* material = man->getMaterial(i);
 diff --git a/src/util/menu.cpp b/src/util/menu.cpp
-index d208c94..f77f0d5 100644
+index 98cc442..af78e8a 100644
 --- a/src/util/menu.cpp
 +++ b/src/util/menu.cpp
 @@ -1436,7 +1436,7 @@ tRect cMenuItem::textPreRender(const char* caption, const char* value, const cha
@@ -9326,3 +9254,63 @@ index d208c94..f77f0d5 100644
      return r;
  }
  
+diff --git a/src/video/videostreamman.cpp b/src/video/videostreamman.cpp
+index 482446a..9b920b4 100644
+--- a/src/video/videostreamman.cpp
++++ b/src/video/videostreamman.cpp
+@@ -163,20 +163,20 @@ SHAPE* cVideoStream::AllocStreamShape(int width, int height, int format)
+     }
+ 
+     char* data = new ("VidStreamShape", 0) char[size];
+-    SHAPE* shape = reinterpret_cast<SHAPE*>(data);
+-    SHAPE* clut = reinterpret_cast<SHAPE*>(data + (pixelSize + sizeof(SHAPE)));
++    SHAPE* shape = ps2_ptr_cast<SHAPE*>(data);
++    SHAPE* clut = ps2_ptr_cast<SHAPE*>(data + (pixelSize + sizeof(SHAPE)));
+     MEM_fill(shape, 0, sizeof(SHAPE));
+     shape->type = type;
+     shape->width = width;
+     shape->height = height;
+     if (format == 2) {
+         int clutType = SHAPE_cluttype(32);
+-        shape->next = reinterpret_cast<char*>(clut) - data;
++        shape->next = ps2_ptr_cast<char*>(clut) - data;
+         MEM_fill(clut, 0, sizeof(SHAPE));
+         clut->type = clutType;
+         clut->width = 256;
+         clut->height = 1;
+-        unsigned char* colour = reinterpret_cast<unsigned char*>(clut + 1);
++        unsigned char* colour = ps2_ptr_cast<unsigned char*>(clut + 1);
+         for (int i = 0; i < 256; i++) {
+             colour[2] = i;
+             colour[1] = i;
+@@ -274,7 +274,7 @@ int cVideoStreamMan::getMaterial(int slot)
+     if (Unknown1C[slot] <= 0) {
+         return 0;
+     }
+-    return reinterpret_cast<int>(&Streams[slot]->UnknownA4);
++    return ps2_ptr_cast<int>(&Streams[slot]->UnknownA4);
+ }
+ 
+ void cVideoStreamMan::update()
+diff --git a/src/visualfx/ps2lensfx.cpp b/src/visualfx/ps2lensfx.cpp
+index 998cb79..3033398 100644
+--- a/src/visualfx/ps2lensfx.cpp
++++ b/src/visualfx/ps2lensfx.cpp
+@@ -11,7 +11,7 @@
+ 
+ static inline int floatBits(float value)
+ {
+-    return *reinterpret_cast<int*>(&value);
++    return *ps2_ptr_cast<int*>(&value);
+ }
+ 
+ // Descriptive names, for the next three: the GS registers of the packets below, packed into one doubleword each.
+@@ -88,7 +88,7 @@ float cPS2LensFXObjNode::sampleZBuffer(tLensRect& sampleRect, tLensRect& box, fl
+     sendGifDma(Unknown3000, 5, 6);
+     *VIF1_STAT = 0x800000;
+     *GS_BUSDIR = 1;
+-    *D1_MADR = reinterpret_cast<unsigned int>(Unknown3050);
++    *D1_MADR = ps2_ptr_cast<unsigned int>(Unknown3050);
+     int columnSize = sampleRect.H * 3;
+     *D1_QWC = (sampleRect.W * columnSize) >> 4;
+     *D1_CHCR = 0x100;
