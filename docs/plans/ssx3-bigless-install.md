@@ -1,8 +1,8 @@
 # Plan: SSX 3 runs from unpacked files, without its BIG archives
 
-- **Status:** steps 1 to 4 are done (2026-12-24): the game and SSX Online run from folders if an install has them. Installs still
-  hold the archives, so nothing changes for players yet. Next is step 5, the importer's.
-  The choices left under "To decide" are the owner's.
+- **Status:** done (2026-12-24), all six steps: installs hold folders in place of the archives, and the game and SSX Online run
+  from them. An install from before is made anew from its kept disc image at the launcher's next start. What wasn't gone
+  through is listed under "What step 5 showed".
 - **Goal:** every file in SSX 3's BIG archives is a plain file in the install, and the game runs from those, so that a mod
   can replace one texture, model or sound by putting a file in its place, or add new ones beside them.
 - **Nothing is converted** (the owner, 2026-12-24). The install keeps the game's own formats, and mods bring modern ones (PNG,
@@ -260,7 +260,9 @@ Each can be checked and pushed alone, and the game works after every one.
    archives and from folders, apart from what is chance in both: the song, some spoken lines and the snow thrown up. The importer and the launcher style read the disc image, where the archives stay as they are.
 5. **The importer writes folders** instead of archives (version 16), so installs are made anew from the kept disc image at
    the next start. It reads from the image in pieces, shows progress by size, can be cancelled, and checks the free space first.
-6. **Docs:** what is said here about how it will be, in AGENTS.md as how it is.
+   **Done:** `UnpackDisc` in `games/ssx3/src/unpack.cpp`. A packed file or an archive that is damaged is kept as it is on the disc,
+   with a warning; a name that can't be a file stops the install with an error.
+6. **Docs:** what is said here about how it will be, in AGENTS.md as how it is. **Done.**
 
 Next after that, each its own job: mods over the install (enabled mods first, then the install, in the same `locate()`),
 the loaders for PNG, glTF, OGG and WAV, the export tool, then the rest of Phase 13.
@@ -277,12 +279,27 @@ install with its archives:
 - The game's loaders take the textures and animations that are no longer compressed.
 - Getting into a race takes as long as before (within 0.3 s), with the files in the system's cache, where opening and
   reading one takes about 0.15 ms. The first read of a file can take far longer: 12 ms each was seen, for all riders' textures in a
-  row with a build going on beside it. A first start after the computer did, a hard disk, and frames that stand out in a race
-  at length are still to be measured, before step 5.
-- Not gone through: rewards, replays, every rider's outfits, and saves from before.
+  row with a build going on beside it. Step 5 has the times with nothing cached.
 
 A name in a folder is found with either kind of slash. In an archive, the game's code tells `/` and `\` apart; nothing that was
 asked for in these runs depended on it. 256 files are kept open at most (`GameFiles::kMaxOpen`).
+
+### What step 5 showed
+
+The launcher made an NTSC-U install anew from its disc image, on a hard disk on USB:
+
+- It has the same files as the one the tool made, 9,283 of them. The importer's code wrote each the same, byte for byte, apart from
+  the five menu layouts, which the importer changes afterwards; those are the same in the finished install.
+- Unpacking takes 154 s instead of 97 s, and the whole of making it anew just under three minutes.
+- With the install's files dropped from Windows' cache before every run, a race's tenth second came 28.7 to 30.4 s after the start,
+  34.4 s once, on `ARA1` (archives: 29.4 to 30.4 s), and 29.4 and 29.7 s on `CRA3` (28.7 and 29.8 s), three and two runs each.
+  The races were the same.
+- Frames that stand out, in four such runs of half a minute or more with each: both have some of 100 ms and more while a race loads,
+  and single ones of up to half a second at other times (520 ms with archives, 536 ms with folders). While loading, folders have more
+  frames of 30 to 60 ms.
+- The menus to a race, and a race in SSX Online, run on it without a warning about a file.
+
+Not gone through: rewards, replays, every rider's outfits and saves from before.
 
 ## How it is checked
 
@@ -304,9 +321,6 @@ these names already; the importer stops with an error if one ever does.
 **The folders replace the archives, and nothing in them is converted** (the owner, 2026-12-24; ADR 0004 is changed to this).
 Keeping the archives as well would cost 1.76 GB, and two copies can differ. The disc image is kept anyway.
 
-## To decide
-
-| Question | Suggested | Why |
-| --- | --- | --- |
-| Are paths inside an archive kept? | Yes (`DATA/AUDIO/MUSIC/data/audio/bep.mus`) | Long, but exactly what the game asks for, with no list to keep. The mod manager puts songs straight in one folder |
-| Are compressed files stored unpacked? | Yes | Nothing is lost by it, and any tool for `.ssh` can open them, for 0.2 GB more |
+**Paths inside an archive are kept** (`DATA/AUDIO/MUSIC/data/audio/bep.mus`): long, but exactly what the game asks for, with no
+list to keep. **Compressed files are stored unpacked**: nothing is lost by it, and any tool for `.ssh` can open them, for 0.2 GB
+more. Both were this plan's suggestions, which step 5 went ahead with; changing either means a new importer version.

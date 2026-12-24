@@ -1,6 +1,7 @@
 #include "ssx/games/ssx3/importer.h"
 
 #include "launcher_style.h"
+#include "unpack.h"
 
 #include "ssx/core/image.h"
 #include "ssx/core/log.h"
@@ -273,10 +274,11 @@ public:
   //   11: no Online in the main menu (FE.LUI).
   //   12: the launcher style has the menus' sounds and music.
   //   14: Gravitude's and Kick Doubt's lobby pictures are opaque.
-  int ImporterVersion() const override { return 15; }
+  //   16: the BIG archives are folders with their files in them (unpack.h).
+  int ImporterVersion() const override { return 16; }
 
   bool Unpack(install::ImportContext& ctx) const override {
-    if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry& e) { return e.path != "PAD0.000" && e.path != "PAD1.000"; })) {
+    if (!UnpackDisc(ctx, [](const vfs::IsoEntry& e) { return e.path != "PAD0.000" && e.path != "PAD1.000"; })) {
       return false;
     }
     if (!AnchorLayouts(ctx)) return false;

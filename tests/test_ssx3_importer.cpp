@@ -1,5 +1,7 @@
 #include "../games/ssx3/src/launcher_style.h"
 #include "iso_builder.h"
+#include "ssx/games/common/ea_archive.h"
+#include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/install/identify.h"
 #include "ssx/platform/filesystem.h"
@@ -49,6 +51,109 @@ SSX_TEST(Ssx3ImporterIdentifiesNtscUAndSkipsPadding) {
 
   std::error_code ec;
   std::filesystem::remove_all(dir, ec);
+}
+
+namespace {
+
+std::vector<u8> TestBig(const std::vector<std::pair<std::string, std::vector<u8>>>& files) {
+  const auto put = [](std::vector<u8>& d, size_t at, size_t v) {
+    for (size_t i = 0; i < 4; ++i) d[at + i] = static_cast<u8>(v >> (24 - 8 * i));
+  };
+  size_t header = 16;
+  for (const auto& [name, data] : files) header += 8 + name.size() + 1;
+  std::vector<u8> out(header, 0);
+  out[0] = 'B', out[1] = 'I', out[2] = 'G', out[3] = 'F';
+  put(out, 8, files.size());
+  put(out, 12, header);
+  size_t at = 16;
+  for (const auto& [name, data] : files) {
+    put(out, at, out.size());
+    put(out, at + 4, data.size());
+    std::copy(name.begin(), name.end(), out.begin() + static_cast<std::ptrdiff_t>(at) + 8);
+    at += 8 + name.size() + 1;
+    out.insert(out.end(), data.begin(), data.end());
+  }
+  return out;
+}
+
+struct Unpacked {
+  std::filesystem::path dir;
+  bool ok = false;
+  std::string error;
+  std::vector<std::pair<u64, u64>> progress;
+
+  explicit Unpacked(const std::vector<TestFile>& files, u64 cancelAt = ~u64{0}) {
+    std::random_device rd;
+    dir = std::filesystem::temp_directory_path() / ("ssx_universe_test_" + std::to_string(rd()));
+    std::filesystem::create_directories(dir / "files");
+    const std::vector<u8> bytes = BuildIso("SSX3", files);
+    std::ofstream(dir / "ssx3.iso", std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    vfs::IsoImage image;
+    CHECK(image.Open((dir / "ssx3.iso").string()));
+    std::atomic<bool> cancel{false};
+    install::ImportContext ctx{image, (dir / "files").string(), cancel, [&](u64 done, u64 total) {
+                                 progress.emplace_back(done, total);
+                                 if (done >= cancelAt) cancel = true;
+                               }, {}};
+    ok = games::ssx3::Importer().Unpack(ctx);
+    error = ctx.error;
+  }
+  ~Unpacked() {
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+  }
+  std::string Path(const std::string& rel) const { return (dir / "files" / rel).string(); }
+  std::vector<u8> Read(const std::string& rel) const {
+    std::vector<u8> bytes;
+    platform::ReadFile(Path(rel), bytes);
+    return bytes;
+  }
+};
+
+}  // namespace
+
+SSX_TEST(Ssx3ImporterMakesFoldersOfArchives) {
+  std::vector<u8> texture(20000), song(9u << 20);  // the song takes more than one piece
+  for (size_t i = 0; i < texture.size(); ++i) texture[i] = static_cast<u8>(i / 7);
+  for (size_t i = 0; i < song.size(); ++i) song[i] = static_cast<u8>(i * 31 >> 8);
+  std::vector<u8> damaged = games::common::RefPackCompress(texture);
+  damaged.resize(damaged.size() / 2);
+  const std::vector<u8> nested = TestBig({{"inside.dat", Bytes("inside")}});
+  const std::vector<u8> mix = TestBig({{"Mac_TopA.ssh", games::common::RefPackCompress(texture)},
+                                       {"data\\audio\\bep.mus", song},
+                                       {"data/audio/headers.big", nested},
+                                       {"mac_topa.SSH", Bytes("never found by the game")},
+                                       {"bad.ssh", damaged},
+                                       {"*.bnk", {}}});
+  const Unpacked out({{"DATA", "MIX.BIG", mix}, {"DATA", "EMPTY.BIG", TestBig({})}, {"DATA", "JUNK.BIG", Bytes("no archive, for all its name")}, {"DATA", "WORLD.BIN", Bytes("synthetic")}});
+  CHECK(out.ok);
+  CHECK(!platform::PathExists(out.Path("DATA/MIX.BIG")));
+  CHECK(out.Read("DATA/MIX/Mac_TopA.ssh") == texture);
+  CHECK(out.Read("DATA/MIX/data/audio/bep.mus") == song);
+  CHECK(out.Read("DATA/MIX/data/audio/headers.big") == nested);
+  CHECK(out.Read("DATA/MIX/bad.ssh") == damaged);
+  CHECK(platform::IsDirectory(out.Path("DATA/EMPTY")));
+  CHECK(out.Read("DATA/JUNK.BIG") == Bytes("no archive, for all its name"));
+  CHECK(out.Read("DATA/WORLD.BIN") == Bytes("synthetic"));
+  games::common::EaArchive archive;
+  CHECK(archive.Open(out.Path("DATA/MIX.BIG")) && archive.IsFolder() && archive.Files().size() == 4);
+
+  // The bar only goes forward, and to its end.
+  CHECK(!out.progress.empty() && out.progress.back().first == out.progress.back().second);
+  for (size_t i = 1; i < out.progress.size(); ++i) CHECK(out.progress[i].first >= out.progress[i - 1].first && out.progress[i].second == out.progress[0].second);
+
+  const Unpacked stopped({{"DATA", "MIX.BIG", mix}}, 1);
+  CHECK(!stopped.ok && stopped.error == "Cancelled.");
+}
+
+SSX_TEST(Ssx3ImporterRefusesNamesThatCantBeFiles) {
+  for (const char* name : {"../out.txt", "a/../../out.txt", "/top.txt", "c:out.txt", "a//b", "what?.ssh", "dot.", "aux.txt", "a/COM1"}) {
+    const Unpacked out({{"DATA", "X.BIG", TestBig({{"fine.txt", Bytes("fine")}, {name, Bytes("bad")}})}});
+    CHECK(!out.ok && !out.error.empty());
+    CHECK(!platform::PathExists((out.dir / "out.txt").string()) && !platform::PathExists(out.Path("out.txt")));
+  }
+  const Unpacked both({{"DATA", "X.BIG", TestBig({{"a.txt", Bytes("a")}})}, {"DATA/X", "B.TXT", Bytes("b")}});
+  CHECK(!both.ok && !both.error.empty());
 }
 
 // The game's fonts, for the launcher style: a made-up one with a 2x2 letter at (1, 0) on a 4x2 sheet.
