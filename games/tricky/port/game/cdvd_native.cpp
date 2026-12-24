@@ -4,10 +4,11 @@
 // (realcore/file/ps2/filesys.cpp and filedev.cpp) stays as it is, as SSX 3's port keeps the game's own file code
 // above its file layer.
 //
-// A read finishes before CDVD_readstep returns and the completion callback runs then, as the PS2 code itself did
-// when the data was already in its sector buffer.
+// The data is read before CDVD_readstep returns, but the file system hears of it later, from CDVD_checkread, the
+// synchronous task it polls, as on the PS2: its operations aren't made to finish inside the call that starts them.
 #include <string.h>
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -31,6 +32,9 @@ namespace {
 
 void (*g_callback)(int success) = nullptr;
 
+// The read CDVD_checkread is still to report: 0 none, 1 done, -1 failed.
+std::atomic<int> g_finished{0};
+
 // Entries handed out by CDVD_findfile, numbered from 1 as the game's table was. Grows as files are found.
 std::mutex g_entries_lock;
 std::vector<port::GameFile*> g_entries;
@@ -47,12 +51,17 @@ port::GameFile* entry(int index)
 
 extern "C" {
 
+int CDVD_checkread(void);
+void SYNCTASK_add(int (*func)(void), int interval, int delay);
+
 // Returns the number of files there are (the PS2's table size), or 0 without them.
 int CDVD_init(int count, char* files, void (*callback)(int success))
 {
     (void)count;
     (void)files;
     g_callback = callback;
+    g_finished = 0;
+    SYNCTASK_add(CDVD_checkread, 0, 0);
     {
         std::lock_guard<std::mutex> guard(g_entries_lock);
         g_entries.clear();
@@ -92,7 +101,7 @@ int CDVD_readstep(int file, void* data, int offset, int size)
         ok = port::game_files().read(*f, (uint64_t)offset, data, (size_t)length) == (size_t)length;
         if (!ok) PORT_LOGE("could not read %d bytes at %d of %s", length, offset, f->path.u8string().c_str());
     }
-    if (g_callback) g_callback(ok ? 1 : 0);
+    g_finished = ok ? 1 : -1;
     return length;
 }
 
@@ -109,9 +118,11 @@ int CDVD_getentry(int index, char* name, int* size)
     return bytes;
 }
 
-// The PS2 checked here, once a frame, whether a read had failed and should be tried again. Nothing fails that way here.
+// The synchronous task: tells the file system a read has finished.
 int CDVD_checkread(void)
 {
+    int finished = g_finished.exchange(0);
+    if (finished != 0 && g_callback) g_callback(finished > 0 ? 1 : 0);
     return 0;
 }
 

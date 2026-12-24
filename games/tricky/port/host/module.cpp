@@ -3,7 +3,9 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
+#include <atomic>
 #include <chrono>
 #include <string>
 
@@ -12,8 +14,13 @@
 #include "../core/arena.h"
 #include "../core/log.h"
 #include "../core/threads.h"
+#include "../game/graphics_native.h"
 #include "../game/port_game.h"
 #include "../vfs/game_files.h"
+
+namespace port {
+extern std::atomic<bool> g_quit;
+}
 
 #if defined(_WIN32)
 #define SSX_MODULE_EXPORT extern "C" __declspec(dllexport)
@@ -29,6 +36,14 @@ extern "C" const int tricky_missing_variables;
 
 namespace {
 
+// A stick axis, -1..1, as a DualShock byte.
+uint8_t axis_byte(float v)
+{
+    int b = 0x80 + (int)(v * 127.5f);
+    return (uint8_t)(b < 0 ? 0 : b > 255 ? 255 : b);
+}
+
+
 const SsxHostApi* g_host = nullptr;
 
 bool commit(void* address, size_t size)
@@ -40,6 +55,7 @@ int run(const SsxHostApi* host, int argc, char** argv)
 {
     if (!host || host->version != SSX_HOST_API_VERSION || host->size < sizeof(SsxHostApi)) return 1;
     g_host = host;
+    port::g_quit = false;
     if (tricky_missing_functions || tricky_missing_variables) {
         PORT_LOGW("SSX Tricky is not finished: %d functions and %d variables are still missing "
                   "(docs/plans/tricky-port.md)",
@@ -107,6 +123,9 @@ extern "C" long long tricky_missing(const char* name)
 
 namespace port {
 
+// The player asked to leave in present.
+std::atomic<bool> g_quit{false};
+
 void log(int level, const char* format, ...)
 {
     char line[1024];
@@ -124,13 +143,95 @@ void log(int level, const char* format, ...)
 // The host has asked the game to end (core/threads.cpp asks).
 bool quit_requested()
 {
-    return g_host && g_host->quit_requested && g_host->quit_requested(g_host->host) != 0;
+    return g_quit || (g_host && g_host->quit_requested && g_host->quit_requested(g_host->host) != 0);
 }
 
-// TODO(step 2): once frames are presented, true while the host holds the game in present (as SSX 3's port).
+// SSX 3's port's.
+void rumble(int port, float large, float small)
+{
+    if (g_host && g_host->rumble) {
+        g_host->rumble(g_host->host, port, large, small);
+    }
+}
+
+bool read_pad(int port, PadState* state)
+{
+    SsxPadState in;
+    memset(&in, 0, sizeof(in));
+    if (!g_host || !g_host->read_pad || !g_host->read_pad(g_host->host, port, &in)) {
+        return false;
+    }
+    PadState s;
+    memset(&s, 0, sizeof(s));
+    uint16_t down = 0;
+    // The DualShock's bits and pressure bytes (see port_game.h): south is Cross, east Circle, west Square, north
+    // Triangle; the analog triggers are L2 and R2.
+    auto press = [&](int bit, bool on, int pressure, float amount) {
+        if (on) {
+            down |= (uint16_t)(1u << bit);
+        }
+        if (pressure >= 0) {
+            s.pressure[pressure] = on ? (uint8_t)(amount * 255.0f) : 0;
+        }
+    };
+    press(0, (in.buttons & SSX_PAD_BACK) != 0, -1, 1.0f);
+    press(1, (in.buttons & SSX_PAD_LEFT_STICK) != 0, -1, 1.0f);
+    press(2, (in.buttons & SSX_PAD_RIGHT_STICK) != 0, -1, 1.0f);
+    press(3, (in.buttons & SSX_PAD_START) != 0, -1, 1.0f);
+    press(4, (in.buttons & SSX_PAD_UP) != 0, 2, 1.0f);
+    press(5, (in.buttons & SSX_PAD_RIGHT) != 0, 0, 1.0f);
+    press(6, (in.buttons & SSX_PAD_DOWN) != 0, 3, 1.0f);
+    press(7, (in.buttons & SSX_PAD_LEFT) != 0, 1, 1.0f);
+    press(8, in.left_trigger > 0.25f, 10, in.left_trigger);
+    press(9, in.right_trigger > 0.25f, 11, in.right_trigger);
+    press(10, (in.buttons & SSX_PAD_LEFT_SHOULDER) != 0, 8, 1.0f);
+    press(11, (in.buttons & SSX_PAD_RIGHT_SHOULDER) != 0, 9, 1.0f);
+    press(12, (in.buttons & SSX_PAD_NORTH) != 0, 4, 1.0f);
+    press(13, (in.buttons & SSX_PAD_EAST) != 0, 5, 1.0f);
+    press(14, (in.buttons & SSX_PAD_SOUTH) != 0, 6, 1.0f);
+    press(15, (in.buttons & SSX_PAD_WEST) != 0, 7, 1.0f);
+    s.buttons = (uint16_t)~down;
+    s.lx = axis_byte(in.left_x);
+    s.ly = axis_byte(in.left_y);
+    s.rx = axis_byte(in.right_x);
+    s.ry = axis_byte(in.right_y);
+    *state = s;
+    return true;
+}
+
+// When the game started handing the host its current frame, or 0 when it isn't (as SSX 3's port).
+std::atomic<int64_t> g_present_start{0};
+
+// True while the host has held the game in present for a while: the in-game menu is open.
 bool host_holding()
 {
-    return false;
+    using Clock = std::chrono::steady_clock;
+    const int64_t start = g_present_start.load();
+    return start != 0 && Clock::now() - Clock::time_point(Clock::duration(start)) > std::chrono::milliseconds(150);
+}
+
+void present_cleared_frame(uint32_t colour, unsigned int width, unsigned int height)
+{
+    SsxGfxPass clear = {};
+    clear.kind = SSX_GFX_PASS_CLEAR;
+    clear.target = -1;
+    clear.colour[0] = (float)(colour & 0xFF) / 255.0f;
+    clear.colour[1] = (float)((colour >> 8) & 0xFF) / 255.0f;
+    clear.colour[2] = (float)((colour >> 16) & 0xFF) / 255.0f;
+    clear.colour[3] = 1.0f;
+    clear.rect[2] = (int32_t)width;
+    clear.rect[3] = (int32_t)height;
+    SsxGfxFrame frame = {};
+    frame.width = width ? (int32_t)width : 512;
+    frame.height = height ? (int32_t)height : 448;
+    frame.display_scale[0] = frame.display_scale[1] = frame.display_scale[2] = 1.0f;
+    frame.passes = &clear;
+    frame.pass_count = 1;
+    g_present_start = std::chrono::steady_clock::now().time_since_epoch().count();
+    if (g_host && g_host->present && g_host->present(g_host->host, &frame) != 0) {
+        g_quit = true;
+    }
+    g_present_start = 0;
 }
 
 } // namespace port

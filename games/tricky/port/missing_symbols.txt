@@ -1,7 +1,5 @@
 # What the Tricky module names and nothing defines yet, as the linker spells it (MSVC names). Made from a link with
 # /demangle:no; each one goes from this list once the port or a newer decomp defines it.
-?D_0031CAC0@@3PADA
-?D_0031D1D0@@3PADA
 ?D_0@@3PADA
 ?D_130@@3PADA
 ?D_1E0@@3PADA
@@ -74,16 +72,6 @@ SNDPLATFORM_memalloc
 SNDPLATFORM_memfree
 SNDSYS_linkdtsencoder
 func_002DD3F0
-func_002E62C8
-func_002E6778
-func_002E76A8
-func_002E77C0
-func_002E7848
-func_002E7A88
-func_002E7BC0
-func_002E7D30
-func_002E7F70
-func_002E7FD0
 func_002E9E70
 func_002EA150
 func_002EA158
@@ -99,24 +87,5 @@ func_002F1C00
 func_002F1D88
 func_002F20B8
 func_002F2180
-func_0030AE30
-ps2sdk__sceDeci2Open
-ps2sdk__sceDoSomething
-ps2sdk__scePadRead
-sceClose
-sceDeci2ExRecv
-sceDeci2ExSend
-sceDeci2ReqSend
-sceDevVif0Reset
-sceDmaGetChan
-sceDmaReset
-sceGsResetGraph
-sceGsResetPath
-sceGsSyncPath
-sceLseek
 sceMpegCreate
 sceMpegGetPicture
-sceOpen
-scePadPortClose
-scePadPortOpen
-sceWrite

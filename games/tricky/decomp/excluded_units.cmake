@@ -6,6 +6,9 @@ set(TRICKY_EXCLUDED_UNITS
     ${TRICKY_GAME_DIR}/src/bx/ps2main.cpp
     # EE hardware timers. Replaced by a tick thread (port/game/timer_native.cpp).
     ${TRICKY_GAME_DIR}/src/realcore/system/ps2/inittmr.cpp
+    # The graphics manager: GS, DMA, VU1 and the render thread. Replaced by port/game/graphics_man.cpp, the same code
+    # without the hardware.
+    ${TRICKY_GAME_DIR}/src/render/ps2graphicsman.cpp
     # The disc file layer (ISO 9660 by sector): replaced by reads from the install's files (port/game/cdvd_native.cpp).
     ${TRICKY_GAME_DIR}/src/realcore/file/ps2/cdvd.cpp
     # IOP sound driver interface (SIF RPC to the sound processor).

@@ -8,6 +8,8 @@ assembly, and the decompiled C++ under `#ifdef SKIP_ASM`. This script keeps only
   * `#ifndef SKIP_ASM` blocks are dropped (their #else branch kept): the decomp's C++ form of every file is the one
     with SKIP_ASM defined (its maintainers' rule; SSX 3's converter kept them, as its decomp needed),
   * INCLUDE_ASM / INCLUDE_ASM_FILE / INCLUDE_RODATA lines are dropped,
+  * `long` becomes `long long`: the EE's long is 64 bits, as the decomp's code expects (packets, doubleword copies),
+    and on Windows it would be 32,
   * every other preprocessor line is passed through untouched.
 
 It is meant to be run once to create game/, after which game/ is the source of truth for the
@@ -95,7 +97,26 @@ def convert_text(text, path):
 
     # Collapse the blank-line runs the removed stubs leave behind.
     result = re.sub(r'\n{3,}', '\n\n', ''.join(out))
-    return result
+    return widen_long(result)
+
+
+LONG_RE = re.compile(r'(?<![\w])long(?![\w])')
+CODE_RE = re.compile(r'(//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\')', re.S)
+
+
+def widen_long(text):
+    """`long` as the EE has it, 64 bits: a lone `long` (not already `long long`, not `long double`) becomes
+    `long long`. Comments and literals are left alone."""
+    def code(part):
+        return re.sub(r'(?<![\w])long(?![\w])(?!\s+(?:long|double)\b)', lambda m: 'long long', part)
+    pieces = CODE_RE.split(text)
+    for i in range(0, len(pieces), 2):
+        piece = pieces[i]
+        # leave `long long` as it is: mark it, widen the rest, put it back
+        piece = re.sub(r'\blong\s+long\b', '\x00LL\x00', piece)
+        piece = code(piece)
+        pieces[i] = piece.replace('\x00LL\x00', 'long long')
+    return ''.join(pieces)
 
 
 def main():
