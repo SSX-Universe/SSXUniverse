@@ -27,7 +27,7 @@ struct ArtSource {
   Rect region;
   const char* out;  // in the art folder, or under the style's folder when `style`
   bool style;
-  bool doubled;  // colours kept with 128 for full, as the GS reads them, made 0..255
+  bool brighter;  // colours a quarter brighter (the logos look dull as they are, but doubled as the GS reads them too bright)
 };
 constexpr ArtSource kArt[] = {
     {"DATA/TEXTURES/LOADING.SSH", "loa2", Rect(0, 0, 256, 154), install::kArtLogoFull, false, true},
@@ -61,10 +61,11 @@ picture = streaks.tga FFFFFFB0 0 0 1920 1080
 picture = riders.tga FFFFFF50 -760 -330 720 300 right bottom
 )";
 
-// Colours doubled, clamped as the GS clamps: the logos are kept with 128 for full and look dull read as 0..255.
-void DoubleColours(Image& image) {
+// Colours a quarter brighter, clamped: the logos look dull as they are, and doubled (as the GS, 128 for full, would
+// show them) too bright beside the launcher's own pictures (the owner's choice).
+void BrightenColours(Image& image) {
   for (size_t i = 0; i < image.rgba.size(); i += 4) {
-    for (size_t c = 0; c < 3; c++) image.rgba[i + c] = static_cast<u8>(std::min(255, image.rgba[i + c] * 2));
+    for (size_t c = 0; c < 3; c++) image.rgba[i + c] = static_cast<u8>(std::min(255, image.rgba[i + c] * 5 / 4));
   }
 }
 
@@ -88,7 +89,7 @@ void ExtractArt(install::ImportContext& ctx) {
     Image picture = shape ? common::CropVisible(shape->image, art.region) : Image();
     if (shape && shape->storedAlpha) common::WidenStoredAlpha(picture);
     if (art.style && std::string_view(art.out) == "streaks.tga") common::MakeOpaque(picture);
-    if (art.doubled) DoubleColours(picture);
+    if (art.brighter) BrightenColours(picture);
     const std::string path = platform::JoinPath(art.style ? styleDir : ctx.artDir, art.out);
     if (picture.Empty() || !WriteTga(path, picture)) {
       log::Warn("SSX Tricky: no {} from '{}' in {}", art.out, art.shape, art.file);
@@ -122,7 +123,8 @@ public:
   //   1: every file on the disc as it is, the logos and a first launcher style.
   //   2-4: used by builds before the first commit, so installs made by them may say so.
   //   5: the logos' colours doubled, the full logo's shadow kept whole, and the riders' picture without its tip.
-  int ImporterVersion() const override { return 5; }
+  //   6: the logos' colours a quarter brighter instead.
+  int ImporterVersion() const override { return 6; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;
