@@ -566,6 +566,24 @@ index d3e7c4f..5ace4db 100644
      x -= turns * (EA::Math::kPi / 2.0f);
      float x2 = x * x;
      float result;
+diff --git a/src/fe/fe3dstates_character.cpp b/src/fe/fe3dstates_character.cpp
+index 27fc731..6a67594 100644
+--- a/src/fe/fe3dstates_character.cpp
++++ b/src/fe/fe3dstates_character.cpp
+@@ -53,7 +53,13 @@ void cFE3DStateCharacterSelect::updateLocks()
+ {
+     for (int i = 0; i < 12; i++) {
+         int character = cAppMan::TheAppMan->FE3D->getCharacterAt(i);
++#ifdef TRICKY_PORT
++        // PORT: retail read gGameData as a tRiderSetup, whose word at 0x0C is the options' OpenRiders there (0x08 +
++        // 0x04); natively the layouts differ, so the same test is made on the field itself.
++        CharacterItems[i]->setEnabled(gCheatUnlockAll || ((gGameData.Options.OpenRiders >> character) & 1));
++#else
+         CharacterItems[i]->setEnabled(ps2_ptr_cast<tRiderSetup*>(&gGameData)->func_00163B10(character));
++#endif
+     }
+ }
+ 
 diff --git a/src/intersect/intersect.cpp b/src/intersect/intersect.cpp
 index 1333a4d..f6ea705 100644
 --- a/src/intersect/intersect.cpp
@@ -2467,6 +2485,25 @@ index 99e8501..da31138 100644
  };
  
  // One display mode (stride 0x94 in Tricky; SSX 3's is 0xA4). The name comes first; GetScreenWidth and
+diff --git a/src/render/graphicstypes.h b/src/render/graphicstypes.h
+index 53e3618..bb03378 100644
+--- a/src/render/graphicstypes.h
++++ b/src/render/graphicstypes.h
+@@ -35,7 +35,14 @@ struct tRGB {
+ };
+ 
+ // A colour with float components, 0 to 1 (SSX 3's name; the order follows the name).
++#ifdef TRICKY_PORT
++// PORT: aligned as a t4Vector, which the game reads it as (reinterpret_cast<const t4Vector&>, as for the front end's
++// colour tweens); natively that read is an aligned vector load, which faults on a colour 4 bytes aligned. No file
++// record holds one, so only the game's own classes move.
++struct alignas(16) tARGB {
++#else
+ struct tARGB {
++#endif
+     tARGB() {}
+     tARGB(float a, float r, float g, float b)
+         : A(a),
 diff --git a/src/render/mdfblendedmatrix.h b/src/render/mdfblendedmatrix.h
 index bf812d5..2fc158c 100644
 --- a/src/render/mdfblendedmatrix.h
@@ -2710,6 +2747,36 @@ index 2a77196..1230382 100644
          ".set pop\n"
          ".end SHAPE_name\n");
 +#endif
+diff --git a/src/snd/cmn/spktplay.cpp b/src/snd/cmn/spktplay.cpp
+index 477a6f2..8bb7d51 100644
+--- a/src/snd/cmn/spktplay.cpp
++++ b/src/snd/cmn/spktplay.cpp
+@@ -19,7 +19,13 @@ int SNDPKTPLAYI_gethighchannel(int key, int numchan)
+ 
+ int SNDPKTPLAYI_overhead(int packets)
+ {
++#ifdef TRICKY_PORT
++    // PORT: sizeof the entry and the channel (0x20 and 0x7C on the PS2); both hold pointers, so natively they are
++    // larger and the queue overran the stream's block.
++    return packets * (int)sizeof(SNDPACKETENTRY) + (int)sizeof(SNDPACKETCHAN);
++#else
+     return packets * 0x20 + 0x7C;
++#endif
+ }
+ 
+ int SNDPKTPLAY_overhead(int packets)
+@@ -52,7 +58,11 @@ int SNDPKTPLAY_create(void (*preleasefunc)(void* data, void* clientdata),
+     mem = static_cast<char*>(mem) + SNDPLATFORM_packetoverhead();
+     memsize -= SNDPLATFORM_packetoverhead();
+     SNDPACKETCHAN* pc = static_cast<SNDPACKETCHAN*>(mem);
++#ifdef TRICKY_PORT
++    pc->maxpackets = static_cast<unsigned int>(memsize - sizeof(SNDPACKETCHAN)) / sizeof(SNDPACKETENTRY); // PORT: as above
++#else
+     pc->maxpackets = static_cast<unsigned int>(memsize - 0x7C) >> 5;
++#endif
+     pc->pplatformmem = platformmem;
+     pc->preleasefunc = preleasefunc;
+     pc->pframesfunc = pframesfunc;
 diff --git a/src/snd/cmn/stpparse.cpp b/src/snd/cmn/stpparse.cpp
 index edfb8d4..2412145 100644
 --- a/src/snd/cmn/stpparse.cpp
@@ -2919,6 +2986,80 @@ index f3e43b8..833fa84 100644
  }
  
  // The unit's .data, at the end of the file (doc/data_sections.md).
+diff --git a/src/snd/mix/sinit16.cpp b/src/snd/mix/sinit16.cpp
+index a48cf6f..df247f2 100644
+--- a/src/snd/mix/sinit16.cpp
++++ b/src/snd/mix/sinit16.cpp
+@@ -5,9 +5,21 @@
+ void MIXI_initunpack16(void)
+ {
+     sndmix.filterunpackinit[3] = SFILTER_unpackfinit;
++#ifdef TRICKY_PORT
++    sndmix.filterunpacksize[3] = sizeof(UNPACKFSTATE); // PORT: was 0x20, its PS2 size; it holds pointers
++#else
+     sndmix.filterunpacksize[3] = 0x20;
++#endif
+     sndmix.filterunpackinit[4] = SFILTER_unpacklfinit;
++#ifdef TRICKY_PORT
++    sndmix.filterunpacksize[4] = sizeof(UNPACKLFSTATE); // PORT: was 0x24, its PS2 size; it holds pointers
++#else
+     sndmix.filterunpacksize[4] = 0x24;
++#endif
+     sndmix.filterunpackinit[5] = SFILTER_unpackpfinit;
++#ifdef TRICKY_PORT
++    sndmix.filterunpacksize[5] = sizeof(UNPACKPFSTATE); // PORT: was 0x28, its PS2 size; it holds pointers
++#else
+     sndmix.filterunpacksize[5] = 0x28;
++#endif
+ }
+diff --git a/src/snd/mix/sinitut.cpp b/src/snd/mix/sinitut.cpp
+index 6c6894f..1665878 100644
+--- a/src/snd/mix/sinitut.cpp
++++ b/src/snd/mix/sinitut.cpp
+@@ -5,9 +5,17 @@
+ void MIXI_initunpackmt(void)
+ {
+     sndmix.filterunpackinit[9] = SFILTER_unpackmtfinit;
++#ifdef TRICKY_PORT
++    sndmix.filterunpacksize[9] = sizeof(UNPACKMTFSTATE); // PORT: was 0xD6C, its PS2 size; it holds pointers
++#else
+     sndmix.filterunpacksize[9] = 0xD6C;
++#endif
+     sndmix.filterunpackinit[11] = SFILTER_unpackmtpfinit;
++#ifdef TRICKY_PORT
++    sndmix.filterunpacksize[11] = sizeof(UNPACKMTPFSTATE); // PORT: was 0xD78, its PS2 size; it holds pointers
++#else
+     sndmix.filterunpacksize[11] = 0xD78;
++#endif
+ }
+ 
+ int SFILTER_unpackgetframemtf(void* pstate)
+diff --git a/src/snd/mix/sinitxa.cpp b/src/snd/mix/sinitxa.cpp
+index 42d32c8..4997111 100644
+--- a/src/snd/mix/sinitxa.cpp
++++ b/src/snd/mix/sinitxa.cpp
+@@ -5,9 +5,21 @@
+ void MIXI_initunpackxa(void)
+ {
+     sndmix.filterunpackinit[6] = SFILTER_unpackxafinit;
++#ifdef TRICKY_PORT
++    sndmix.filterunpacksize[6] = sizeof(UNPACKXAFSTATE); // PORT: was 0x6C, its PS2 size; it holds pointers
++#else
+     sndmix.filterunpacksize[6] = 0x6C;
++#endif
++#ifdef TRICKY_PORT
++    sndmix.filterunpacksize[7] = sizeof(UNPACKXALFSTATE); // PORT: was 0xB4, its PS2 size; it holds pointers
++#else
+     sndmix.filterunpacksize[7] = 0xB4;
++#endif
+     sndmix.filterunpackinit[7] = SFILTER_unpackxalfinit;
+     sndmix.filterunpackinit[8] = SFILTER_unpackxapfinit;
++#ifdef TRICKY_PORT
++    sndmix.filterunpacksize[8] = sizeof(UNPACKXAPFSTATE); // PORT: was 0x74, its PS2 size; it holds pointers
++#else
+     sndmix.filterunpacksize[8] = 0x74;
++#endif
+ }
 diff --git a/src/snd/mix/smixer.cpp b/src/snd/mix/smixer.cpp
 index 3566c49..e4b162d 100644
 --- a/src/snd/mix/smixer.cpp
