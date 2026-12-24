@@ -7,6 +7,7 @@
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -16,7 +17,8 @@ namespace {
 using common::ShapeImage;
 
 // Where the art comes from, read from the NTSC-U disc (256x256 sheets):
-//   DATA/TEXTURES/LOADING.SSH "loa2": the full SSX Tricky logo in rows 0-150, rider silhouettes in two rows below.
+//   DATA/TEXTURES/LOADING.SSH "loa2": the full SSX Tricky logo in rows 0-153 (its shadow reaching the last), rider
+//                             silhouettes in two rows from row 157.
 //   DATA/TEXTURES/FE_1.SSH    "fe_2": a small logo in the top-left corner, (0,0)-(100,62), above the menus' icons.
 //                             "dvd1": the orange streaks behind the menus.
 struct ArtSource {
@@ -25,12 +27,13 @@ struct ArtSource {
   Rect region;
   const char* out;  // in the art folder, or under the style's folder when `style`
   bool style;
+  bool doubled;  // colours kept with 128 for full, as the GS reads them, made 0..255
 };
 constexpr ArtSource kArt[] = {
-    {"DATA/TEXTURES/LOADING.SSH", "loa2", Rect(0, 0, 256, 148), install::kArtLogoFull, false},
-    {"DATA/TEXTURES/FE_1.SSH", "fe_2", Rect(0, 0, 104, 64), install::kArtLogoBasic, false},
-    {"DATA/TEXTURES/FE_1.SSH", "dvd1", Rect(0, 0, 256, 256), "streaks.tga", true},
-    {"DATA/TEXTURES/LOADING.SSH", "loa2", Rect(0, 150, 256, 106), "riders.tga", true},
+    {"DATA/TEXTURES/LOADING.SSH", "loa2", Rect(0, 0, 256, 154), install::kArtLogoFull, false, true},
+    {"DATA/TEXTURES/FE_1.SSH", "fe_2", Rect(0, 0, 104, 64), install::kArtLogoBasic, false, true},
+    {"DATA/TEXTURES/FE_1.SSH", "dvd1", Rect(0, 0, 256, 256), "streaks.tga", true, false},
+    {"DATA/TEXTURES/LOADING.SSH", "loa2", Rect(0, 154, 256, 102), "riders.tga", true, false},
 };
 
 // The menus' look, by eye from the running game: hot orange and yellow under black bars, white lettering.
@@ -58,6 +61,13 @@ picture = streaks.tga FFFFFFB0 0 0 1920 1080
 picture = riders.tga FFFFFF50 -760 -330 720 300 right bottom
 )";
 
+// Colours doubled, clamped as the GS clamps: the logos are kept with 128 for full and look dull read as 0..255.
+void DoubleColours(Image& image) {
+  for (size_t i = 0; i < image.rgba.size(); i += 4) {
+    for (size_t c = 0; c < 3; c++) image.rgba[i + c] = static_cast<u8>(std::min(255, image.rgba[i + c] * 2));
+  }
+}
+
 bool WriteTga(const std::string& path, const Image& image) {
   const std::vector<u8> tga = EncodeTga(image);
   return platform::WriteFile(path, std::string_view(reinterpret_cast<const char*>(tga.data()), tga.size()));
@@ -78,6 +88,7 @@ void ExtractArt(install::ImportContext& ctx) {
     Image picture = shape ? common::CropVisible(shape->image, art.region) : Image();
     if (shape && shape->storedAlpha) common::WidenStoredAlpha(picture);
     if (art.style && std::string_view(art.out) == "streaks.tga") common::MakeOpaque(picture);
+    if (art.doubled) DoubleColours(picture);
     const std::string path = platform::JoinPath(art.style ? styleDir : ctx.artDir, art.out);
     if (picture.Empty() || !WriteTga(path, picture)) {
       log::Warn("SSX Tricky: no {} from '{}' in {}", art.out, art.shape, art.file);
@@ -109,7 +120,9 @@ public:
 
   // History (bump on any change to Unpack's output; installs rebuild automatically):
   //   1: every file on the disc as it is, the logos and a first launcher style.
-  int ImporterVersion() const override { return 1; }
+  //   2-4: used by builds before the first commit, so installs made by them may say so.
+  //   5: the logos' colours doubled, the full logo's shadow kept whole, and the riders' picture without its tip.
+  int ImporterVersion() const override { return 5; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;
