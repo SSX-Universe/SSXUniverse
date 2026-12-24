@@ -169,7 +169,7 @@ Exit criteria: SSX 3 starts from the launcher with the user's own data and reach
 Goal: the other five committed games hosted, one at a time. Each title gets its own ADR for the hosting route and its own sub-milestones. Order is a starting suggestion and depends on the Phase 0 survey and on what source work exists.
 
 - [ ] Review and revise the host API after SSX 3, before adding more games
-- [ ] SSX Tricky: likely close to SSX 3 in lineage, so a good test of shim reuse (plan: `docs/plans/tricky-port.md`)
+- [ ] SSX Tricky: likely close to SSX 3 in lineage, so a good test of shim reuse (plan: `docs/plans/tricky-port.md`, step 0 findings in the ADR 0007 draft)
 - [ ] SSX (2000): the earliest engine; check how much the Tricky work carries back
 - [ ] SSX On Tour: includes PSP as an original platform, so check which version is used as the reference
 - [ ] SSX Blur: motion-control mapping, pointer input, and a separate engine lineage to evaluate
