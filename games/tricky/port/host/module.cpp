@@ -168,6 +168,23 @@ void log(int level, const char* format, ...)
     }
 }
 
+int test_course()
+{
+    const char* value = g_host && g_host->option ? g_host->option(g_host->host, "test_course") : nullptr;
+    if (!value || !*value) return -1;
+    char* end = nullptr;
+    const long course = strtol(value, &end, 10);
+    // 9, the Big Air Dome, was never finished and has no files.
+    return *end == 0 && course >= 0 && course <= 11 && course != 9 ? (int)course : -1;
+}
+
+int test_speed()
+{
+    const char* value = g_host && g_host->option ? g_host->option(g_host->host, "test_speed") : nullptr;
+    const int speed = value ? atoi(value) : 1;
+    return speed < 1 ? 1 : speed > 16 ? 16 : speed;
+}
+
 // The host has asked the game to end (core/threads.cpp asks).
 bool quit_requested()
 {

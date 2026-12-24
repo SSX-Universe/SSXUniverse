@@ -418,7 +418,7 @@ index 6da11ea..234a24a 100644
  
  enum { NUM_MATERIAL_TEXTURES = 5 };
 diff --git a/src/bx/blockman.cpp b/src/bx/blockman.cpp
-index 5fab37b..c80bbd3 100644
+index 5fab37b..1ae81c6 100644
 --- a/src/bx/blockman.cpp
 +++ b/src/bx/blockman.cpp
 @@ -3,6 +3,10 @@
@@ -432,19 +432,35 @@ index 5fab37b..c80bbd3 100644
  cBlockMan::cBlockMan()
  {
      Start = 0;
-@@ -17,7 +21,11 @@ void cBlockMan::init(int numPools, const tBlockPoolDesc* descs)
+@@ -15,19 +19,39 @@ cBlockMan::cBlockMan()
+ // group's blocks into a free list.
+ void cBlockMan::init(int numPools, const tBlockPoolDesc* descs)
  {
++#ifdef TRICKY_PORT
++    // PORT: the size under another name until the pool is ready. operator delete takes a block between Start and
++    // Start + Size for one of the pool's, and the loading screen is drawn, and frees its buffers, on another thread:
++    // with Size set and Start still 0 those looked like the pool's (games/tricky/port/game/memory_native.cpp).
++    int total = 0;
++#else
      Size = 0;
++#endif
      for (int i = 0; i < numPools; i++) {
 +#ifdef TRICKY_PORT
-+        Size += descs[i].NumBlocks * (nativeBlockSize(descs[i].BlockSize) + sizeof(tMemBlock));
++        total += descs[i].NumBlocks * (nativeBlockSize(descs[i].BlockSize) + sizeof(tMemBlock));
 +#else
          Size += descs[i].NumBlocks * (allignSize(descs[i].BlockSize) + sizeof(tMemBlock));
 +#endif
      }
      int tableSize = allignSize(numPools * sizeof(tBlockGroup));
++#ifdef TRICKY_PORT
++    total += tableSize;
++    char* memory = new ("BlockManMem", 0) char[total];
++#else
      Size += tableSize;
-@@ -27,7 +35,11 @@ void cBlockMan::init(int numPools, const tBlockPoolDesc* descs)
+     char* memory = new ("BlockManMem", 0) char[Size];
++#endif
+     NumGroups = numPools;
+     Start = ps2_ptr_cast<int>(memory);
      Groups = ps2_ptr_cast<tBlockGroup*>(memory);
      memory += tableSize;
      for (int pool = 0; pool < numPools; pool++) {
@@ -456,7 +472,25 @@ index 5fab37b..c80bbd3 100644
          Groups[pool].FreeBlocks = ps2_ptr_cast<tMemBlock*>(memory);
          Groups[pool].MemBlock = memory;
          Groups[pool].Size = blockSize;
-@@ -70,7 +82,18 @@ void* MemPool_Alloc(tMemPool* pool, int size, int flags, const char* name, int a
+@@ -40,10 +64,17 @@ void cBlockMan::init(int numPools, const tBlockPoolDesc* descs)
+             block->Next = j == Groups[pool].NumBlocks - 1 ? 0 : next;
+         }
+     }
++#ifdef TRICKY_PORT
++    __atomic_store_n(&Size, total, __ATOMIC_RELEASE); // PORT: last, see above
++#endif
+ }
+ 
+ void cBlockMan::purge()
+ {
++#ifdef TRICKY_PORT
++    // PORT: nothing is the pool's from here on, but the pool itself still has to go back to its heap (see init).
++    __atomic_store_n(&Size, 0, __ATOMIC_RELEASE);
++#endif
+     if (Start) {
+         delete[] ps2_ptr_cast<char*>(Start);
+     }
+@@ -70,7 +101,18 @@ void* MemPool_Alloc(tMemPool* pool, int size, int flags, const char* name, int a
              return block + 1;
          }
      }
@@ -776,6 +810,32 @@ index aa64b35..436f0ea 100644
      TitlePanel->DrawLayer = 6;
      BottomPanel->DrawLayer = 6;
      addWidgetToEnd(TitlePanel);
+diff --git a/src/fe/fe3dstates_title.cpp b/src/fe/fe3dstates_title.cpp
+index 1f5d810..5384655 100644
+--- a/src/fe/fe3dstates_title.cpp
++++ b/src/fe/fe3dstates_title.cpp
+@@ -21,6 +21,9 @@
+ #include "stdio.h"
+ #include "ui/overlaydefaults.h"
+ #include "ui/overlaycolours.h"
++#ifdef TRICKY_PORT
++namespace port { int test_course(); }
++#endif
+ 
+ cFE3DStateTitle::cFE3DStateTitle()
+ {
+@@ -1846,6 +1849,11 @@ cFE3DState* cFE3DStateVenueSel::createNextState()
+ {
+     cFE3D* scene = cAppMan::TheAppMan->FE3D;
+     gGameData.Roster.Course = static_cast<tVenue>(kFrontEndVenueOrder[getMenu()->Selected->ID]);
++#ifdef TRICKY_PORT
++    if (port::test_course() >= 0) { // PORT: a test run's course (games/tricky/port/game/port_game.h)
++        gGameData.Roster.Course = static_cast<tVenue>(port::test_course());
++    }
++#endif
+     scene->startRace();
+     return 0;
+ }
 diff --git a/src/fe/fe3dwgroup.h b/src/fe/fe3dwgroup.h
 index 2510bfe..203a30a 100644
 --- a/src/fe/fe3dwgroup.h

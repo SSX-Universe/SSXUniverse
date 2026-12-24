@@ -88,7 +88,7 @@ private:
     void timerThread()
     {
         using clock = std::chrono::steady_clock;
-        const auto period = std::chrono::nanoseconds(1000000000LL / 60);
+        const auto period = std::chrono::nanoseconds(1000000000LL / 60 / port::test_speed());
         auto next = clock::now() + period;
         while (!mQuit) {
             std::this_thread::sleep_until(next);

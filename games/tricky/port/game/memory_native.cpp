@@ -18,8 +18,10 @@ namespace {
 void release(void* block)
 {
     if (block == nullptr) return;
+    // Size first: the block manager sets it last and clears it first, as another thread may be drawing meanwhile.
+    const int size = __atomic_load_n(&gBlockMan.Size, __ATOMIC_ACQUIRE);
     int offset = ps2_ptr_cast<int>(block) - gBlockMan.Start;
-    if (offset > 0 && offset < gBlockMan.Size) {
+    if (offset > 0 && offset < size) {
         MemPool_Free(&gBlockMan, block);
     } else if (port::in_game_heap(block)) {
         REAL__MEM_free(block);

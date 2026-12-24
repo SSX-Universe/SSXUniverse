@@ -109,7 +109,7 @@ int REAL__inittimer(int hz)
     g_timer_stop = false;
     int rate = TIMERhz;
     g_timer_thread = port::start_thread([rate] {
-        auto period = std::chrono::nanoseconds(1000000000LL / rate);
+        auto period = std::chrono::nanoseconds(1000000000LL / rate / port::test_speed());
         auto next = std::chrono::steady_clock::now() + period;
         while (!g_timer_stop && !port::leaving()) {
             std::this_thread::sleep_until(next);

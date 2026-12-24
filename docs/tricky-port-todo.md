@@ -12,7 +12,7 @@ is in [online-todo.md](online-todo.md).
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Race | Riding a whole race, and the other courses | open | Garibaldi loads and runs from the front end with its HUD; nobody has steered a run down yet, and the other venues are untried. `resetTrickBooks` writes 13 entries into 12 and `getSettings` reads index 12 of 12: slips of the original that the decomp keeps; fix them under `TRICKY_PORT` if they bite. |
+| Race | Steering the courses by hand | to check | Garibaldi is ridden to its finish, record screen and a second race by holding Up; every other course (with `test_course`) loads and runs for its first half minute. Nobody has ridden them properly yet. |
 | Race | The race's results and what comes after | open | |
 
 ### Rendering
@@ -51,7 +51,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Settings | Show times with milliseconds | open | |
 | Settings | Racer difficulty, more race riders, no character restrictions for computer riders | open | As SSX 3's Event settings; more riders means the game's fixed limits size themselves (AGENTS.md 8b). |
 | Settings | Mirror mode | open | |
-| Events | Pipedream and Untracked in race and showoff events | open | Asked by the owner. From memory, on the PS2 Pipedream is a showoff course and Untracked has no events (check): a race needs a way down, a start and finish, and paths for the other riders; a showoff needs its points rules. |
+| Events | Pipedream and Untracked in race and showoff events | open | Asked by the owner. From memory, on the PS2 Pipedream is a showoff course and Untracked has no events (check): Started as races with `test_course` both load and run with six riders; whether they can be finished, and showoffs on them, is still to be tried, and then the menu has to offer them. |
 | Cheats | The game's cheats and test tools in F1 > Cheats | open | Unlock everything, the hidden riders and boards, uncapped speed, unlimited boost; listed through `SsxCheat`. |
 | Saving | Memory card saves in the shared PS2 cards, and auto saving | open | Every PS2 game shares `PS2 Memory Cards/mc0`; pointers in saved records must stay 4 bytes. |
 | Replays | Replays, saved and loaded | open | SSX 3's needed every saved pointer and flag in step. |
@@ -80,6 +80,8 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Race | A rare crash while loading | `cBlockMan::init` set its size before its start, and the loading screen, drawn on another thread, freed a buffer in between: `operator delete` took it for one of the pool's. The size is now set last and cleared first. |
+| Testing | `test_course=<n>` and `test_speed=<n>` | `--game-option`s for test runs: a race on any course, and the game up to 16 times as fast (vsync off in the scratch settings; 6 gets a whole race into a minute and a half). |
 | Race | The hard crash a few minutes into a race | `main/game.cpp` declared a stand-in `cParticleMan` of the PS2's size (0xB60), and `new` there took that size, smaller than the class natively; the particle pool allocated next overlapped the manager's last fields, so once enough hand particles (the trick boost's stars) were alive they wrote over its free list and `allocParticle` read 0xFFFF... It now includes the real header. Three runs of 30,000 frames finish the race without a crash; the slots' indexes are also checked now, as retail passes -1 back in when they are full. |
 | Sound | Music | The music is EA-XA ADPCM, whose decoder (`SNDI_decodexa`, `snd/mix/supxaf.cpp`) was still a silent stub, so it played as nothing; what was heard fading out was speech (MicroTalk). Now written from the game's asm, as are the mixer's last two stubs, the nearest-sample resampler and the reverb's delay lines (SSX 3's newer, float mixer has no asm there to follow). Menus and a race have sound throughout. |
 | Launcher | A launcher style after the game's front end | Dark like its dimmed menus, metal grey bars with the slotted top bar, gold for what is chosen, the loading screens' globe and world map behind the logo, the frame's gold and white swooshes, and its bold italic title font enlarged four times at install (`common::EnlargeFont`) so it stays sharp. `games/tricky/src/importer.cpp`, importer version 7. |

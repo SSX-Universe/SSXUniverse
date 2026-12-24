@@ -20,6 +20,14 @@ bool quit_requested();
 // The shape the picture is shown at (the launcher's Display > Aspect ratio), width over height; 4:3 when not known.
 float display_aspect();
 
+// The course a test run wants (--game-option=test_course=<n>, a tVenue: 0 Garibaldi, 1 Snowdream, 2 Elysium Alps,
+// 3 Mesablanca, 4 Merqury City, 5 Aloha Ice Jam, 6 Pipedream, 7 Untracked, 8 Tokyo Megaplex, 11 Alaska), whichever the
+// menu chose and whether it is open yet; -1 for the menu's.
+int test_course();
+// How many times as fast a test run plays (--game-option=test_speed=<n>, 1 to 16; vsync has to be off in its settings).
+// The same updates, only sooner; the sound is not sped up.
+int test_speed();
+
 // Player port's controller as a DualShock 2 reports it: the buttons active low, the sticks 0..255 with 0x80 in the
 // middle, and the 12 pressure bytes (right, left, up, down, triangle, circle, cross, square, L1, R1, L2, R2). False
 // when no controller is there. SSX 3's port's.
