@@ -56,7 +56,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Cheats | The game's cheats and test tools in F1 > Cheats | open | Unlock everything, the hidden riders and boards, uncapped speed, unlimited boost; listed through `SsxCheat`. |
 | Saving | Memory card saves in the shared PS2 cards, and auto saving | open | Every PS2 game shares `PS2 Memory Cards/mc0`; pointers in saved records must stay 4 bytes. |
 | Replays | Replays, saved and loaded | open | SSX 3's needed every saved pointer and flag in step. |
-| Launcher | Launcher style made from the disc | open | Pictures, menu sounds and music, as SSX 3's `launcher_style.cpp`. |
+| Launcher | Launcher style: menu sounds and music | open | The style's look and font are made from the disc (see Done); SSX 3's has the menus' sounds and music too (`launcher_style.cpp`). |
 | Launcher | Lobby pictures for riders and courses | open | `art/characters/`, `art/courses/`. |
 | Mods | Run from unpacked files, without BIG archives | open | As SSX 3's installs. |
 | Testing | Quick races and repeatable test races | open | `quick_race`, fixed random numbers, computer-driven player, as SSX 3's. |
@@ -82,6 +82,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Launcher | A launcher style after the game's front end | Dark like its dimmed menus, metal grey bars with the slotted top bar, gold for what is chosen, the loading screens' globe and world map behind the logo, the frame's gold and white swooshes, and its bold italic title font enlarged four times at install (`common::EnlargeFont`) so it stays sharp. `games/tricky/src/importer.cpp`, importer version 7. |
 | Rendering | Fades, loading screens, hints and the pause menu fill wide pictures | Plain rectangles across the whole screen reach the sides (`c2DRender::drawRect`); in whole-screen overlays and loading screens, rectangles that touch a side of the 640-wide screen have their outer column stretched to the picture's edge (`port_ui_stretch_edges`); text is not stretched. The HUD keeps its own anchoring. |
 | Rendering | Menus fill wide pictures | Every screen made by `cFE3DState::createFrame` (character, event, difficulty and venue select, options): its halves and their contents are anchored to the sides (`port_ui_anchor`, `ui/uidef.h`), drawn moved out by the live margin, with each half's inner column stretched into the room between them (`cPortFrameFiller`); full-width dialogs are drawn the same way (`cFE3DDialog::drawBox`). Centred menus stay. Checked at 4:3, 16:9 and 21:9. |
 | Rendering | Race HUD at the sides of wide pictures | `portHUDEntry` (`ui/hudoverlay.cpp`) moves the single view's top-level side elements out by the frame's margin (`port_ui_margin`), as SSX 3's `portHUDOffset`; offsets from a parent, centred elements and split screen stay. Checked at 4:3 (unchanged), 16:9, 21:9 and 4K. |

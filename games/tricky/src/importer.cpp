@@ -3,6 +3,7 @@
 #include "ssx/core/image.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/art.h"
+#include "ssx/games/common/ea_font.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
@@ -19,8 +20,11 @@ using common::ShapeImage;
 // Where the art comes from, read from the NTSC-U disc (256x256 sheets):
 //   DATA/TEXTURES/LOADING.SSH "loa2": the full SSX Tricky logo in rows 0-153 (its shadow reaching the last), rider
 //                             silhouettes in two rows from row 157.
+//                             "loa1": the loading screens' globe (0,0)-(180,112), a sparkle at (216,0) and a map of
+//                             the world (68,188)-(224,256), beside a tile of yellow hexagons.
 //   DATA/TEXTURES/FE_1.SSH    "fe_2": a small logo in the top-left corner, (0,0)-(100,62), above the menus' icons.
-//                             "dvd1": the orange streaks behind the menus.
+//                             "fe_1": the menus' frame: the slotted bar along the top in rows 6-34, the gold and white
+//                             swooshes from row 172 (the white one in rows 201-222, the lower gold one below row 224, left of the icons).
 struct ArtSource {
   const char* file;
   const char* shape;
@@ -28,37 +32,53 @@ struct ArtSource {
   const char* out;  // in the art folder, or under the style's folder when `style`
   bool style;
   bool brighter;  // colours a quarter brighter (the logos look dull as they are, but doubled as the GS reads them too bright)
+  bool clearFaint = false;  // nearly clear pixels made clear: the loading screens' sheet has a faint ground round its art
+  u32 fadeRows = 0;         // rows at the bottom faded out: the map is cut off flat by the edge of its sheet
 };
 constexpr ArtSource kArt[] = {
     {"DATA/TEXTURES/LOADING.SSH", "loa2", Rect(0, 0, 256, 154), install::kArtLogoFull, false, true},
     {"DATA/TEXTURES/FE_1.SSH", "fe_2", Rect(0, 0, 104, 64), install::kArtLogoBasic, false, true},
-    {"DATA/TEXTURES/FE_1.SSH", "dvd1", Rect(0, 0, 256, 256), "streaks.tga", true, false},
-    {"DATA/TEXTURES/LOADING.SSH", "loa2", Rect(0, 154, 256, 102), "riders.tga", true, false},
+    {"DATA/TEXTURES/LOADING.SSH", "loa1", Rect(0, 0, 180, 112), "globe.tga", true, false, true},
+    {"DATA/TEXTURES/LOADING.SSH", "loa1", Rect(68, 188, 156, 68), "map.tga", true, false, true, 16},
+    {"DATA/TEXTURES/LOADING.SSH", "loa1", Rect(216, 0, 40, 40), "spark.tga", true, false, true},
+    {"DATA/TEXTURES/FE_1.SSH", "fe_1", Rect(0, 6, 256, 28), "topbar.tga", true, false},
+    {"DATA/TEXTURES/FE_1.SSH", "fe_1", Rect(0, 203, 222, 19), "white.tga", true, false},
+    {"DATA/TEXTURES/FE_1.SSH", "fe_1", Rect(0, 226, 236, 30), "gold2.tga", true, false},
 };
 
-// The menus' look, by eye from the running game: hot orange and yellow under black bars, white lettering.
+// The menus' look: the game's front end, by eye from the running game. The scene behind its menus is dimmed nearly
+// to black, its frame is grey metal with slots along the top, the chosen line is gold (as "Continue" is) and the rest
+// white, in the bold italic title font; gold and white swooshes run along the frame, and the loading screens have a
+// globe and a map of the world.
 constexpr const char* kStyle = R"(# Made from the installed game. Format: ssx/launcher/style.h
 name = SSX Tricky
-accent = FFC814
+accent = F2B90F
 accent_text = 141414
 text = FFFFFF
-text_dim = FFFFFFC0
+text_dim = E0E0E0B8
 ink = FFFFFF
-bar = 101010D8
+bar = 2E3036E8
 bar_text = FFFFFF
 bar_text_dim = FFFFFFB0
-page = 1A1008B8
-panel = 3A2210
-menu_bar = 101010F0
-menu_page = 2A1808E0
-focus_fill = FFC814
+page = 1A1B20C0
+panel = 3A3C43
+menu_bar = 26282DF4
+menu_page = 1C1D22E8
+focus_fill = F2B90F
 focus_text = 141414
-roundness = 0.3
-gradient = 0.0 6A1E04
-gradient = 0.5 D2560E
-gradient = 1.0 F7A01E
-picture = streaks.tga FFFFFFB0 0 0 1920 1080
-picture = riders.tga FFFFFF50 -760 -330 720 300 right bottom
+roundness = 0.12
+gradient = 0.0 111215
+gradient = 0.55 1E2025
+gradient = 1.0 2D2F36
+picture = map.tga FFFFFF12 -1520 130 1440 612 right
+picture = globe.tga FFFFFF2C -900 190 760 473 right
+picture = white.tga FFFFFF70 380 -236 1300 96 bottom
+picture = gold2.tga FFFFFFE8 380 -176 1540 154 bottom
+picture = topbar.tga FFFFFFD0 0 0 480 52
+picture = topbar.tga FFFFFFD0 480 0 480 52
+picture = topbar.tga FFFFFFD0 960 0 480 52
+picture = topbar.tga FFFFFFD0 1440 0 480 52
+picture = spark.tga FFFFFFC8 -300 236 112 112 right
 )";
 
 // Colours a quarter brighter, clamped: the logos look dull as they are, and doubled (as the GS, 128 for full, would
@@ -88,15 +108,41 @@ void ExtractArt(install::ImportContext& ctx) {
     }
     Image picture = shape ? common::CropVisible(shape->image, art.region) : Image();
     if (shape && shape->storedAlpha) common::WidenStoredAlpha(picture);
-    if (art.style && std::string_view(art.out) == "streaks.tga") common::MakeOpaque(picture);
     if (art.brighter) BrightenColours(picture);
+    if (art.clearFaint) {
+      for (size_t i = 3; i < picture.rgba.size(); i += 4) {
+        if (picture.rgba[i] < 48) picture.rgba[i] = 0;
+      }
+    }
+    for (u32 r = 0; r < art.fadeRows && r < picture.height; ++r) {
+      const u32 y = picture.height - 1 - r;
+      for (u32 x = 0; x < picture.width; ++x) {
+        u8& a = picture.rgba[(static_cast<size_t>(y) * picture.width + x) * 4 + 3];
+        a = static_cast<u8>(a * r / art.fadeRows);
+      }
+    }
     const std::string path = platform::JoinPath(art.style ? styleDir : ctx.artDir, art.out);
     if (picture.Empty() || !WriteTga(path, picture)) {
       log::Warn("SSX Tricky: no {} from '{}' in {}", art.out, art.shape, art.file);
       styleComplete = styleComplete && !art.style;
     }
   }
-  if (!styleComplete || !platform::WriteFile(platform::JoinPath(styleDir, "style.cfg"), kStyle)) {
+  std::string style = kStyle;
+  std::vector<u8> sfn;
+  const vfs::IsoEntry* fontFile = ctx.image.Find("DATA/FONTS/TITLE.SFN");
+  Image sheet;
+  std::vector<common::EaGlyph> glyphs;
+  if (fontFile && fontFile->size <= (1u << 20) && ctx.image.ReadFile(*fontFile, sfn) && common::ReadEaFont(sfn, sheet, glyphs)) {
+    // The menus' bold italic, made four times as large so that it stays sharp in the launcher. Its capitals are 16
+    // pixels tall and stand 19 below the top of the line (both times four).
+    common::EnlargeFont(sheet, glyphs, 4);
+    if (WriteTga(platform::JoinPath(styleDir, "font.tga"), sheet)) {
+      style += "font = font.tga 64 76 0.92 0.92\n" + common::StyleGlyphLines(glyphs);
+    }
+  } else {
+    log::Warn("SSX Tricky: launcher style: DATA/FONTS/TITLE.SFN could not be read; it keeps the launcher's lettering");
+  }
+  if (!styleComplete || !platform::WriteFile(platform::JoinPath(styleDir, "style.cfg"), style)) {
     log::Warn("SSX Tricky: could not make the launcher style");
     return;
   }
@@ -124,7 +170,8 @@ public:
   //   2-4: used by builds before the first commit, so installs made by them may say so.
   //   5: the logos' colours doubled, the full logo's shadow kept whole, and the riders' picture without its tip.
   //   6: the logos' colours a quarter brighter instead.
-  int ImporterVersion() const override { return 6; }
+  //   7: a new launcher style, after the game's front end, with its title font.
+  int ImporterVersion() const override { return 7; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;

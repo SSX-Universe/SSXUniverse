@@ -3,6 +3,7 @@
 #include "ssx/core/log.h"
 #include "ssx/core/sound.h"
 #include "ssx/games/common/ea_big.h"
+#include "ssx/games/common/ea_font.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/common/ea_sound.h"
 #include "ssx/platform/file.h"
@@ -156,39 +157,12 @@ std::string ExtractSounds(install::ImportContext& ctx, const std::string& dir) {
 
 }  // namespace
 
-// The layout is tFontFile and tGlyph in the decomp's render/font.h (little endian): the number of glyphs at 0x0A, the
-// offsets of the glyph table at 0x14 and of the sheet at 0x1C; 12 bytes a glyph; the sheet has a 16-byte header with
-// its size at 4, then 4 bits a pixel, the left one in the low half, from clear to solid.
+// The game's fonts are EA's (games/common/ea_font.h).
 bool ReadStyleFont(std::span<const u8> sfn, Image& sheet, std::string& glyphLines) {
-  const auto u16At = [&](size_t i) { return static_cast<u32>(sfn[i] | (sfn[i + 1] << 8)); };
-  const auto u32At = [&](size_t i) { return u16At(i) | (u16At(i + 2) << 16); };
-  if (sfn.size() < 0x20) return false;
-  const u32 count = u16At(0x0A);
-  const size_t table = u32At(0x14), shape = u32At(0x1C);
-  if (count == 0 || count > 4096 || table > sfn.size() || sfn.size() - table < count * 12u || shape > sfn.size() ||
-      sfn.size() - shape < 16) {
-    return false;
-  }
-  const u32 width = u16At(shape + 4), height = u16At(shape + 6);
-  if (width == 0 || height == 0 || width > 4096 || height > 4096 || sfn.size() - shape - 16 < static_cast<size_t>(width) * height / 2) {
-    return false;
-  }
-  sheet.width = width;
-  sheet.height = height;
-  sheet.rgba.assign(static_cast<size_t>(width) * height * 4, 255);
-  for (size_t i = 0; i < static_cast<size_t>(width) * height; ++i) {
-    const u8 pair = i / 2 < sfn.size() - shape - 16 ? sfn[shape + 16 + i / 2] : 0;
-    sheet.rgba[i * 4 + 3] = static_cast<u8>(((i & 1) ? pair >> 4 : pair & 15) * 17);
-  }
-  glyphLines.clear();
-  for (u32 i = 0; i < count; ++i) {
-    const size_t g = table + i * 12u;
-    const u32 code = u16At(g), w = sfn[g + 2], h = sfn[g + 3], u = u16At(g + 4), v = u16At(g + 6);
-    if (u + w > width || v + h > height) continue;
-    glyphLines += std::format("glyph = {} {} {} {} {} {} {} {}\n", code, u, v, w, h, static_cast<int>(static_cast<i8>(sfn[g + 9])),
-                              static_cast<int>(static_cast<i8>(sfn[g + 10])), static_cast<int>(static_cast<i8>(sfn[g + 8])));
-  }
-  return !glyphLines.empty();
+  std::vector<common::EaGlyph> glyphs;
+  if (!common::ReadEaFont(sfn, sheet, glyphs)) return false;
+  glyphLines = common::StyleGlyphLines(glyphs);
+  return true;
 }
 
 void ExtractStyle(install::ImportContext& ctx) {

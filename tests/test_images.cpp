@@ -3,6 +3,7 @@
 #include "iso_builder.h"
 #include "ssx/core/image.h"
 #include "ssx/games/common/ea_big.h"
+#include "ssx/games/common/ea_font.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/platform/filesystem.h"
@@ -11,6 +12,7 @@
 #include "test_framework.h"
 
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <random>
 
@@ -303,6 +305,30 @@ std::vector<u8> OnePictureShps(u16 w, u16 h) {
 }
 
 }  // namespace
+
+// EA fonts enlarged for a launcher style: each letter from its own box only, scaled with its place and spacing.
+SSX_TEST(EaFontEnlargesEachLetterFromItsOwnBox) {
+  using games::common::EaGlyph;
+  // Two 2x2 letters side by side on a 4x2 sheet: the left one solid, the right one clear.
+  Image sheet;
+  sheet.width = 4;
+  sheet.height = 2;
+  sheet.rgba.assign(4 * 2 * 4, 255);
+  for (u32 y = 0; y < 2; ++y) {
+    for (u32 x = 2; x < 4; ++x) sheet.rgba[(y * 4 + x) * 4 + 3] = 0;
+  }
+  std::vector<EaGlyph> glyphs = {{'A', 0, 0, 2, 2, 1, -2, 3}, {'B', 2, 0, 2, 2, 0, 0, 2}};
+  games::common::EnlargeFont(sheet, glyphs, 4);
+  CHECK(glyphs[0].w == 8 && glyphs[0].h == 8 && glyphs[0].xOffset == 4 && glyphs[0].yOffset == -8 && glyphs[0].advance == 12);
+  CHECK(glyphs[0].x + glyphs[0].w <= sheet.width && glyphs[0].y + glyphs[0].h <= sheet.height);
+  const auto alpha = [&](u32 x, u32 y) { return sheet.rgba[(static_cast<size_t>(y) * sheet.width + x) * 4 + 3]; };
+  CHECK_EQ(alpha(glyphs[0].x + 4, glyphs[0].y + 4), 255);  // the middle of the solid letter stays solid
+  for (u32 y = 0; y < glyphs[1].h; ++y) {
+    for (u32 x = 0; x < glyphs[1].w; ++x) CHECK_EQ(alpha(glyphs[1].x + x, glyphs[1].y + y), 0);  // nothing bleeds over
+  }
+  CHECK_EQ(games::common::StyleGlyphLines(std::span(glyphs).first(1)),
+           std::format("glyph = 65 {} {} 8 8 4 -8 12\n", glyphs[0].x, glyphs[0].y));
+}
 
 SSX_TEST(BigArchiveListsMembersAndFindsThemIgnoringCase) {
   const std::vector<u8> big = BuildBig({{"zoe_flat.ssh", Bytes("zoe")}, {"DATA\\ARA1.ssh", Bytes("course")}});

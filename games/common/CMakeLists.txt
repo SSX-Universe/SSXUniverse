@@ -4,6 +4,7 @@ add_library(ssx_game_common STATIC
   src/art.cpp
   src/ea_archive.cpp
   src/ea_big.cpp
+  src/ea_font.cpp
   src/ea_refpack.cpp
   src/ea_shape.cpp
   src/ea_microtalk.cpp
