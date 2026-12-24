@@ -219,6 +219,33 @@ SSX_TEST(ContentIdsNameTheirGame) {
   CHECK_EQ(online::ssx3::OnlineCourseId("ARA1"), "ssx3/course/ARA1");
 }
 
+SSX_TEST(CamerasTurnAroundAPlace) {
+  const online::Vec3 middle{3, -2, 1};
+  const online::CameraView from{.position = middle + online::Vec3{-10.9f, -1.6f, 3.3f}, .yaw = 0.38f, .pitch = -0.285f, .fieldOfView = 0.68f};
+  // Where the middle is in the picture: to the right, up, and ahead.
+  const auto seen = [&](const online::CameraView& v) {
+    const online::Vec3 to = middle - v.position, right = v.Right(), forward = v.Forward();
+    return online::Vec3{online::Dot(to, right), online::Dot(to, online::Cross(right, forward)), online::Dot(to, forward)};
+  };
+  const online::Vec3 before = seen(from);
+  for (const float turn : {0.0f, 0.7f, 2.0f, 3.1f, -2.6f}) {
+    for (const float tilt : {0.0f, -0.2f, 0.5f, 0.9f}) {
+      const online::CameraView view = online::TurnedAround(from, middle, turn, tilt);
+      CHECK(online::Length(seen(view) - before) < 1e-3f);
+      CHECK(Near(view.pitch, from.pitch - tilt) && Near(std::remainder(view.yaw - from.yaw - turn, 6.2831853f), 0.0f, 1e-4f));
+      CHECK(tilt == 0.0f || (view.position.z > from.position.z) == (tilt > 0.0f));
+    }
+  }
+  CHECK(online::Length(online::TurnedAround(from, middle, 0, 0).position - from.position) < 1e-4f);
+}
+
+SSX_TEST(WallsAreInTheWayFromOutside) {
+  const online::WaitingRoom::Wall wall{.thing = 0, .at = {2, 0, 0}, .out = {1, 0, 0}};
+  CHECK(wall.InTheWay({5, 9, 3}, false) && !wall.InTheWay({-5, 0, 3}, true));
+  // Right along it, it stays as it was.
+  CHECK(wall.InTheWay({2, 9, 3}, true) && !wall.InTheWay({2, 9, 3}, false));
+}
+
 SSX_TEST(FreeCameraFliesWhereItLooks) {
   FreeCamera camera;
   // A wall across the way back keeps it on this side.

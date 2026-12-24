@@ -23,6 +23,24 @@ Vec3 CameraView::Right() const {
   return roll == 0.0f ? level : level * std::cos(roll) - Cross(level, Forward()) * std::sin(roll);
 }
 
+CameraView TurnedAround(const CameraView& view, Vec3 middle, float turn, float tilt) {
+  CameraView out = view;
+  Vec3 to = view.position - middle;
+  const float c = std::cos(turn), s = std::sin(turn);
+  to = {to.x * c - to.y * s, to.x * s + to.y * c, to.z};
+  out.yaw = std::remainder(view.yaw + turn, 6.2831853f);
+  out.pitch = std::clamp(view.pitch - tilt, -kMaxPitch, kMaxPitch);
+  // Around the picture's level axis, by as much as it looks further down.
+  const float down = view.pitch - out.pitch;
+  const Vec3 ahead{std::cos(out.yaw), std::sin(out.yaw), 0.0f};
+  const float along = Dot(to, ahead);
+  const Vec3 side = to - ahead * along - Vec3{0.0f, 0.0f, to.z};
+  const float cd = std::cos(down), sd = std::sin(down);
+  to = side + ahead * (along * cd + to.z * sd) + Vec3{0.0f, 0.0f, to.z * cd - along * sd};
+  out.position = middle + to;
+  return out;
+}
+
 void FreeCamera::LookFrom(Vec3 place, Vec3 direction, const CourseMesh& mesh) {
   view_.yaw = std::atan2(direction.y, direction.x);
   view_.pitch = -0.1f;

@@ -128,6 +128,8 @@ struct LobbyScene {
     float away = 1.0f;    // metres from the eye
   };
   bool shown = false;
+  bool canTurn = false;  // the player can look at it from other sides
+  bool turns = false;    // it is being looked at from another side: names keep up with who they belong to
   std::vector<Person> people;  // as PartyView::players
 };
 

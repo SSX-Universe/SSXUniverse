@@ -90,6 +90,7 @@ struct Options {
   bool openSingleEvent = false;  // start in the Single Event lobby
   std::string onlineCourse;    // open this SSX Online course at once, by its content id (testing)
   int lobbyCrowd = 0;          // this many more in an online party's lobby, who are only pretended (testing)
+  std::string lobbyCamera;     // how the room they are in is looked at, "TURN,TILT" in degrees (testing)
   std::string lobbyCrowdAs;    // all of them as this rider (testing)
   int onlineHost = 0;          // host a party and start it once this many are in it and ready (testing)
   std::string onlineJoin;      // join the party at this address, ready at once (testing)
@@ -146,6 +147,7 @@ void PrintUsage() {
       "  --single-event          start in the Single Event lobby\n"
       "  --online-course=ID      open an SSX Online course at once (e.g. ssx3/course/ARA1)\n"
       "  --online-host=N         host an online party on --online-course, which starts once N players are in it\n"
+      "  --lobby-camera=TURN,TILT turn the camera in an online party's lobby by so many degrees\n"
       "  --lobby-crowd=N[,ID]    pretend that N more players are in an online party's lobby (all as that rider)\n"
       "  --online-join=ADDRESS   join the online party hosted there, and be ready (with --background, both only on this machine)\n"
       "  --online-net=D,J,L      hold what is sent back D ms and up to J more, and lose L% of it, as over the internet\n"
@@ -241,6 +243,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
         opt.onlineNet = net::Trouble{.delay = std::clamp(delay, 0.0f, 5000.0f) / 1000.0, .jitter = std::clamp(jitter, 0.0f, 5000.0f) / 1000.0,
                                      .loss = std::clamp(loss, 0.0f, 100.0f) / 100.0};
       }
+    } else if (StartsWith(arg, "--lobby-camera=", v)) {
+      opt.lobbyCamera = v;
     } else if (StartsWith(arg, "--lobby-crowd=", v)) {
       opt.lobbyCrowd = std::clamp(std::atoi(v.c_str()), 0, static_cast<int>(online::Party::kMostPlayers) - 1);
       if (const size_t comma = v.find(','); comma != std::string::npos) opt.lobbyCrowdAs = v.substr(comma + 1);
@@ -819,6 +823,7 @@ int Run(Options opt) {
   app::PartyLink partyLink(opt.background);  // the online party, which onlineView may be a race of
   if (opt.onlineNet) partyLink.SetTrouble(*opt.onlineNet);
   u32 partyRound = 0;                        // the last of its races that was taken up here
+  bool lobbyTurned = false;                      // as --lobby-camera says
   std::unique_ptr<app::LobbyRoom> lobbyRoom;    // while an online party's lobby is
   app::LauncherSound sound;
   const auto updateSound = [&](ui::Cue cue) {
@@ -1478,6 +1483,7 @@ int Run(Options opt) {
       } else {
         input.OnEvent(e);
         if (outfitRoom && !app.InSettings()) outfitRoom->OnEvent(e);
+        if (lobbyRoom) lobbyRoom->OnEvent(e, static_cast<float>(pixelW), app.InLobby() && !outfitRoom && !app.InSettings());
       }
     }
     if (outfitRoom) outfitRoom->Update(dt);
@@ -1494,6 +1500,20 @@ int Run(Options opt) {
       }
       for (size_t i = members.size(); i < partyView.players.size(); ++i) members.push_back({static_cast<u32>(1000 + i), partyView.players[i].characterId, {}, false});  // pretended
       lobbyRoom->Update(members, dt);
+      if (float turn = 0.0f, tilt = 0.0f; !lobbyTurned && !opt.lobbyCamera.empty() && lobbyRoom->Scene({1.0f, 1.0f}).shown) {
+        lobbyTurned = true;
+        const size_t comma = opt.lobbyCamera.find(',');
+        turn = static_cast<float>(std::atof(opt.lobbyCamera.c_str()));
+        if (comma != std::string::npos) tilt = static_cast<float>(std::atof(opt.lobbyCamera.c_str() + comma + 1));
+        // As a player does it: across the whole window is once round.
+        platform::Event drag;
+        drag.type = platform::EventType::MouseButtonDown, drag.mouseButton = platform::MouseButton::Right;
+        lobbyRoom->OnEvent(drag, 360.0f, true);
+        drag.type = platform::EventType::MouseMove, drag.x = -turn, drag.y = tilt;
+        lobbyRoom->OnEvent(drag, 360.0f, true);
+        drag.type = platform::EventType::MouseButtonUp;
+        lobbyRoom->OnEvent(drag, 360.0f, true);
+      }
     }
     input.Update(dt);
     // Scripted input starts after a few frames so the first layout exists to navigate.

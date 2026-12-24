@@ -1593,11 +1593,18 @@ public:
   }
 
   // The gondola that takes riders up the mountain between two peaks, from the section of the world that the game's scenes
-  // of it play in. It hangs in the sky of the first peak, without its roof and open on the side it is looked at from.
+  // of it play in. It hangs in the sky of the first peak, without its roof, and each of its walls is by itself, to be left
+  // out while it is in the way.
   bool LoadWaitingRoom(online::WaitingRoom& out, std::string* error) const override {
     constexpr u32 kGondola = 1;  // of the section's two things; the other is the aircraft to the last peak
     // Of the cabin, from where it hangs. Its long sides face along x.
-    constexpr float kMiddle = 0.41f, kFloor = -6.06f, kCeiling = -4.16f, kNearWall = -0.75f, kRoof = 1.82f;
+    constexpr float kMiddle = 0.41f, kFloor = -6.06f, kRoof = 1.82f;
+    // Its long walls, its ends and the slanting ones between them, their insides that far from the middle.
+    struct Side {
+      online::Vec3 out;
+      float away;
+    };
+    constexpr Side kSides[] = {{{-1.0f, 0.0f}, 1.2f}, {{1.0f, 0.0f}, 1.2f}, {{0.0f, 1.0f}, 2.33f}, {{0.0f, -1.0f}, 2.33f}, {{0.632f, 0.775f}, 2.16f}, {{0.632f, -0.775f}, 2.16f}, {{-0.632f, 0.775f}, 2.16f}, {{-0.632f, -0.775f}, 2.16f}};
     WorldFile world;
     if (!world.Open(platform::JoinPath(filesDir_, "DATA/WORLDS/BAM.BIG"), error)) return false;
     std::vector<WorldResource> resources, sky;
@@ -1628,36 +1635,63 @@ public:
     course.details = nullptr;  // nothing happens here
     course.ground.clear(), course.solids.clear(), course.solidShapes.clear(), course.rails.clear();
 
+    // What reaches from the floor up along one side, but not the benches in front of it, is that side's wall.
+    const auto wallOf = [&](const online::Vec3 (&corners)[3]) -> i32 {
+      constexpr float kNearIt = 0.05f;  // m
+      const bool onFloor = std::all_of(corners, corners + 3, [](online::Vec3 at) { return at.z < kNearIt; });
+      if (onFloor) return -1;
+      i32 best = -1;
+      float furthest = -kNearIt;
+      for (size_t i = 0; i < std::size(kSides); ++i) {
+        float least = 1e9f;
+        for (const online::Vec3 at : corners) least = std::min(least, online::Dot(at, kSides[i].out) - kSides[i].away);
+        if (least > furthest) furthest = least, best = static_cast<i32>(i);
+      }
+      return best;
+    };
     online::CourseMesh& mesh = course.world;
+    const i32 firstWall = static_cast<i32>(course.things.size());
     std::vector<u32> kept;
-    for (online::CoursePart& part : mesh.parts) {
-      const u32 first = static_cast<u32>(kept.size());
+    std::vector<online::CoursePart> parts;
+    for (const online::CoursePart& part : mesh.parts) {
+      std::array<std::vector<u32>, std::size(kSides) + 1> split;  // the last is what always stays
       for (u32 i = 0; i + 2 < part.indexCount && size_t{part.firstIndex} + i + 2 < mesh.indices.size(); i += 3) {
         const u32* corner = &mesh.indices[part.firstIndex + i];
-        const bool inWall = std::all_of(corner, corner + 3, [&](u32 v) {
-          if (v >= mesh.vertices.size()) return true;
-          const online::Vec3 at = mesh.vertices[v].position - *hangs;
-          const float across = at.x - kMiddle;
-          const bool inCorner = across < -0.5f && 0.632f * -across + 0.775f * std::abs(at.y) > 2.14f;  // the slanting ones beside it
-          if (at.z > kFloor + kRoof) return true;
-          return (at.x < kNearWall || inCorner) && at.z > kFloor - 0.05f && at.z < kCeiling + 0.05f;
-        });
-        if (!inWall) kept.insert(kept.end(), corner, corner + 3);
+        if (std::any_of(corner, corner + 3, [&](u32 v) { return v >= mesh.vertices.size(); })) continue;
+        const auto inCabin = [&](u32 v) { return mesh.vertices[v].position - *hangs - online::Vec3{kMiddle, 0.0f, kFloor}; };
+        const online::Vec3 corners[] = {inCabin(corner[0]), inCabin(corner[1]), inCabin(corner[2])};
+        if (std::all_of(corners, corners + 3, [](online::Vec3 at) { return at.z > kRoof; })) continue;
+        const i32 wall = part.thing < 0 && part.motion < 0 ? wallOf(corners) : -1;
+        std::vector<u32>& to = split[wall < 0 ? std::size(kSides) : static_cast<size_t>(wall)];
+        to.insert(to.end(), corner, corner + 3);
       }
-      part.firstIndex = first, part.indexCount = static_cast<u32>(kept.size()) - first;
+      for (size_t i = 0; i < split.size(); ++i) {
+        if (split[i].empty()) continue;
+        online::CoursePart& to = parts.emplace_back(part);
+        to.firstIndex = static_cast<u32>(kept.size()), to.indexCount = static_cast<u32>(split[i].size());
+        kept.insert(kept.end(), split[i].begin(), split[i].end());
+        if (i == std::size(kSides)) continue;
+        to.thing = firstWall + static_cast<i32>(i), to.piece = 0;
+        to.centre = {};
+        for (const u32 v : split[i]) to.centre = to.centre + mesh.vertices[v].position * (1.0f / static_cast<float>(split[i].size()));
+      }
     }
     mesh.indices = std::move(kept);
-    std::erase_if(mesh.parts, [](const online::CoursePart& p) { return p.indexCount == 0; });
+    mesh.parts = std::move(parts);
+    course.things.resize(course.things.size() + std::size(kSides), {.pieces = {online::Placement{}}});
 
     const auto roomier = [&](online::Vec3 at) { return online::Vec3{hangs->x + kMiddle + (at.x - hangs->x - kMiddle) * kRoomierGondola, hangs->y + (at.y - hangs->y) * kRoomierGondola, at.z}; };
     for (auto& v : mesh.vertices) v.position = roomier(v.position);
     for (online::CoursePart& part : mesh.parts) part.centre = roomier(part.centre);
 
-    // From its middle, on the floor; the open side is towards -x and what is right in the picture towards -y.
+    // From its middle, on the floor; at first it is looked at from -x and what is right in the picture is towards -y.
     const online::Vec3 middle = *hangs + online::Vec3{kMiddle, 0.0f, kFloor};
     out.origin = middle;
     out.ride = GondolaRide(filesDir_);
-    out.camera = {.position = middle + online::Vec3{-7.9f, -1.15f, 3.3f}, .yaw = 0.35f, .pitch = -0.285f, .fieldOfView = 0.68f};
+    out.camera = {.position = middle + online::Vec3{-10.9f, -1.6f, 4.2f}, .yaw = 0.38f, .pitch = -0.285f, .fieldOfView = 0.68f};
+    out.middle = middle + online::Vec3{0.0f, 0.0f, 0.9f};
+    out.lowest = 0.05f, out.highest = 0.8f;  // the sky has no bottom
+    for (size_t i = 0; i < std::size(kSides); ++i) out.walls.push_back({firstWall + static_cast<i32>(i), middle + kSides[i].out * (kSides[i].away * kRoomierGondola), kSides[i].out});
     // Two rows between the benches, the back one seen between those in front.
     constexpr online::Vec3 kPlaces[] = {{-0.9f, 0.1f}, {0.7f, -0.3f}, {-0.8f, -0.7f}, {0.8f, 0.5f}, {-0.8f, 0.9f}, {0.7f, -1.0f}, {0.0f, 0.35f}, {0.0f, -0.6f}};
     for (const online::Vec3 place : kPlaces) {

@@ -16,6 +16,10 @@ struct CameraView {
   Vec3 Right() const;
 };
 
+// The same picture from further round `middle`, which stays where it is in it: `turn` radians around z, as yaw, then `tilt`
+// radians up over it (below 0 down).
+CameraView TurnedAround(const CameraView& view, Vec3 middle, float turn, float tilt);
+
 // What the player asks of the free camera, from any device. Moves and turns are -1 to 1.
 struct FreeCameraInput {
   float forward = 0.0f;

@@ -5,6 +5,7 @@
 #include "ssx/online/content.h"
 #include "ssx/online/course_renderer.h"
 #include "ssx/platform/audio.h"
+#include "ssx/platform/event.h"
 
 #include <atomic>
 #include <functional>
@@ -38,6 +39,10 @@ public:
   const std::string& GameId() const { return gameId_; }
   // Who is there now, in the order they came.
   void Update(const std::vector<Member>& members, float dt);
+  // The camera goes round the room by dragging with the right mouse button, or with the right stick of any controller.
+  // `width`: of the window, in the events' units. Without `usable` nothing new begins, such as under another screen.
+  void OnEvent(const platform::Event& e, float width, bool usable);
+  void Turn(float turn, float tilt);  // radians: round it as yaw goes, and up over it
   // How large the menus are drawn, 1 as usual.
   void SetUiScale(float scale) { uiScale_ = scale; }
   // How loud the room is, 0 to 1; silent until this is called.
@@ -71,6 +76,7 @@ private:
   void FindPlace(Person& person);
   online::Standing::Way Takes(const Person& person) const;
   void Ride(float dt);
+  void HideWalls(const online::CameraView& view, float dt);
   online::CameraView Camera(Vec2 size) const;
 
   rhi::Device& device_;
@@ -85,6 +91,16 @@ private:
   int figures_ = 0;  // in the renderer, also of those who changed since
   std::vector<Person> people_;
   double time_ = 0.0;
+  float turn_ = 0.0f, tilt_ = 0.0f;  // of the camera, from the room's own
+  bool turned_ = false;              // since the last frame
+  bool dragging_ = false;
+  Vec2 mouse_;
+  std::map<u32, Vec2> sticks_;  // of each controller
+  struct Wall {
+    bool away = false;
+    float strength = 1.0f;
+  };
+  std::vector<Wall> walls_;  // of the room's
   float uiScale_ = 1.0f;
 
   static constexpr int kSoundRate = 48000;

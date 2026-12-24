@@ -1206,7 +1206,9 @@ void EventLobbyScreen::DrawNames(Frame& f) {
     // Somebody else, or somebody who has just come, has their name there at once.
     const Vec2 head{at.head.x * f.W, at.head.y * f.H};
     if (tags_[i].whose != p.name + p.characterId) tags_[i] = {.whose = p.name + p.characterId, .head = head}, t.fresh = true;
-    tags_[i].head = tags_[i].head + (head - tags_[i].head) * calm;
+    const Vec2 moved = (head - tags_[i].head) * (scene_.turns ? 1.0f : calm);
+    tags_[i].head = tags_[i].head + moved;
+    if (scene_.turns) tags_[i].at = tags_[i].at + moved;
     tags.push_back({tags_[i].head * s,
                     {std::max(t.nameWidth, t.stateWidth) + 2 * kPad * s, (p.me ? 72.0f : 64.0f) * s},
                     {at.body.x * screen.x, at.body.y * screen.y, at.body.w * screen.x, at.body.h * screen.y},
@@ -1281,6 +1283,10 @@ void EventLobbyScreen::DrawParty(Frame& f) {
     c.FillRect(plate, theme_.panel.WithAlpha(0.80f), theme_.Round(12 * s));
     c.DrawTextBaseline(theme_.fontBold, px, Vec2(plate.x + 20 * s, f.CapBaseline(theme_.fontBold, px, plate.Center().y)), theme_.textPrimary, text);
     DrawNames(f);
+    if (scene_.canTurn) {
+      const float hintPx = 24 * s;
+      c.DrawTextBaseline(theme_.fontRegular, hintPx, Vec2((kMargin + kListWidth + 40) * s, (f.H - 24) * s), theme_.textPrimary.WithAlpha(0.85f), "Right-drag or right stick: turn the camera");
+    }
   } else {
     const float headPx = 24 * s, headY = f.CapBaseline(theme_.fontSemiBold, headPx, (kListTop - 24) * s);
     c.DrawTextBaseline(theme_.fontSemiBold, headPx, Vec2(x * s, headY), theme_.textDim, "PARTY");

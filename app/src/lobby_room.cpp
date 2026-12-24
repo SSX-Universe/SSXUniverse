@@ -209,8 +209,67 @@ void LobbyRoom::Ride(float dt) {
   }
 }
 
+void LobbyRoom::Turn(float turn, float tilt) {
+  if (!ready_ || !(room_.highest > room_.lowest)) return;
+  turn_ = std::remainder(turn_ + turn, 6.2831853f);
+  // The camera's pitch is below 0 where it looks down.
+  tilt_ = std::clamp(tilt_ + tilt, room_.lowest + room_.camera.pitch, room_.highest + room_.camera.pitch);
+  turned_ = true;
+}
+
+void LobbyRoom::OnEvent(const platform::Event& e, float width, bool usable) {
+  using platform::EventType;
+  switch (e.type) {
+    case EventType::MouseMove: {
+      constexpr float kAcross = 6.2831853f;  // radians, for the whole width of the window
+      if (dragging_ && width > 0.0f) Turn(-(e.x - mouse_.x) / width * kAcross, (e.y - mouse_.y) / width * kAcross);
+      mouse_ = {e.x, e.y};
+      break;
+    }
+    case EventType::MouseButtonDown:
+    case EventType::MouseButtonUp:
+      if (e.mouseButton != platform::MouseButton::Right) break;
+      mouse_ = {e.x, e.y};
+      dragging_ = usable && e.type == EventType::MouseButtonDown;
+      break;
+    case EventType::GamepadDisconnected: sticks_.erase(e.gamepadId); break;
+    case EventType::GamepadAxisMotion: {
+      constexpr float kDeadZone = 0.2f;
+      const float value = !usable || std::abs(e.axisValue) < kDeadZone ? 0.0f : e.axisValue;
+      if (e.gamepadAxis == platform::GamepadAxis::RightX) sticks_[e.gamepadId].x = value;
+      if (e.gamepadAxis == platform::GamepadAxis::RightY) sticks_[e.gamepadId].y = value;
+      break;
+    }
+    default: break;
+  }
+}
+
+// Walls between the camera and the room fade away, and come back once they aren't.
+void LobbyRoom::HideWalls(const online::CameraView& view, float dt) {
+  constexpr float kFade = 0.25f;  // seconds
+  const bool first = walls_.size() != room_.walls.size();
+  walls_.resize(room_.walls.size());
+  online::ThingsNow now;
+  for (const online::CourseThing& thing : room_.course.things) now.things.push_back({thing.shown, 1.0f, thing.pieces});
+  for (size_t i = 0; i < walls_.size(); ++i) {
+    Wall& w = walls_[i];
+    w.away = room_.walls[i].InTheWay(view.position, w.away);
+    const float to = w.away ? 0.0f : 1.0f;
+    w.strength = first ? to : std::clamp(w.strength + (w.away ? -dt : dt) / kFade, 0.0f, 1.0f);
+    const i32 thing = room_.walls[i].thing;
+    if (thing < 0 || static_cast<size_t>(thing) >= now.things.size()) continue;
+    now.things[static_cast<size_t>(thing)].strength = w.strength;
+    if (w.strength <= 0.0f) now.things[static_cast<size_t>(thing)].shown = false;
+  }
+  renderer_.SetThings(now);
+}
+
 void LobbyRoom::Update(const std::vector<Member>& members, float dt) {
   time_ += dt;
+  Vec2 stick;
+  for (const auto& [id, at] : sticks_) stick = stick + at;
+  constexpr float kTurnPace = 2.2f;  // radians a second
+  if (stick.x != 0.0f || stick.y != 0.0f) Turn(-std::clamp(stick.x, -1.0f, 1.0f) * kTurnPace * dt, std::clamp(stick.y, -1.0f, 1.0f) * kTurnPace * 0.6f * dt);
   std::vector<Person> people;
   for (const Member& m : members) {
     const auto known = std::find_if(people_.begin(), people_.end(), [&](const Person& p) { return p.member.id == m.id; });
@@ -253,7 +312,7 @@ void LobbyRoom::Update(const std::vector<Member>& members, float dt) {
 }
 
 online::CameraView LobbyRoom::Camera(Vec2 size) const {
-  online::CameraView view = room_.camera;
+  online::CameraView view = online::TurnedAround(room_.camera, room_.middle, turn_, tilt_);
   // On a narrower screen, or with larger menus, the lobby's rows take more of the picture: everybody is shown smaller and
   // further to the right, beside them.
   constexpr float kWide = 16.0f / 9.0f, kMostNarrow = 1.8f;
@@ -276,6 +335,8 @@ online::CameraView LobbyRoom::Camera(Vec2 size) const {
 launcher::LobbyScene LobbyRoom::Scene(Vec2 size) const {
   launcher::LobbyScene scene;
   scene.shown = ready_;
+  scene.canTurn = room_.highest > room_.lowest;
+  scene.turns = turned_;
   if (!ready_) return scene;
   const online::CameraView view = Camera(size);
   const online::Vec3 forward = view.Forward(), right = view.Right(), up = online::Cross(right, forward);
@@ -306,6 +367,8 @@ launcher::LobbyScene LobbyRoom::Scene(Vec2 size) const {
 
 void LobbyRoom::Draw(rhi::CommandList& cl, const Rect& area, float dt) {
   const online::CameraView view = Camera({area.w, area.h});
+  turned_ = false;
+  HideWalls(view, dt);
   renderer_.Prepare(cl, view, area, time_, dt);
   renderer_.Draw(cl, view, area);
 }

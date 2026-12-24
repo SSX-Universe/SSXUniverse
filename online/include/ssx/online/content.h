@@ -21,6 +21,19 @@ struct WaitingRoom {
     Vec3 at;             // where their feet are
     float facing = 0.0f;  // radians around z, from +x towards +y
   };
+  Vec3 middle;       // what the camera can be turned around
+  float lowest = 0.0f, highest = 0.0f;  // the least and the most it can look down from there, radians; the same for one that stays where it is
+  // A part of the room that is left out while it would be between the camera and who is in there.
+  struct Wall {
+    i32 thing = -1;  // of the course
+    Vec3 at, out;    // a place on it, and the way out through it
+    // Whether it is, with the camera at `eye`; `was`: whether it was until now, so that it doesn't come and go.
+    bool InTheWay(Vec3 eye, bool was) const {
+      constexpr float kMargin = 0.15f;  // m
+      return Dot(eye - at, out) > (was ? -kMargin : kMargin);
+    }
+  };
+  std::vector<Wall> walls;
   Vec3 origin;  // what Standing::Ways are measured from
   std::vector<Place> places;  // to just stand at, for whoever has no way of their own to wait there
 
