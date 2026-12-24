@@ -350,6 +350,14 @@ void cPS2GraphicsMan::SetViewportPerspective(float fov, float nearZ, float farZ)
     ScreenMax.z() = zz * farZ + zOffset;
     ScreenMin.w() = 1.0f / nearZ;
     ScreenMax.w() = 1.0f / farZ;
+    {
+        // PORT: the frame shows more to the sides than the PS2's 4:3 screen (graphics_record.cpp), so the screen bounds
+        // the game tests and clips points against (GetOutCode, sprites, lines, the fog's patches) reach as far.
+        extern float gVu0ClipWiden;
+        float extra = (gVu0ClipWiden - 1.0f) * w * 0.5f * 16.0f;
+        ScreenMin.x() -= extra;
+        ScreenMax.x() += extra;
+    }
     NetMatrixValid = 0;
     float aspect2 = aspect * (w / h);
     float px = 1.0f / tanf(fov);

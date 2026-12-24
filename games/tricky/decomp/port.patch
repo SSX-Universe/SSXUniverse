@@ -1108,6 +1108,26 @@ index 22442d9..b7cb825 100644
              long long numPatches = node->NumPatchesInside;
              for (long long k = 0; k < numPatches; k++, patches++) {
                  tPatchRecord* patch = *patches;
+diff --git a/src/main/loadmodules.cpp b/src/main/loadmodules.cpp
+index d20c3c2..55b9cbc 100644
+--- a/src/main/loadmodules.cpp
++++ b/src/main/loadmodules.cpp
+@@ -360,8 +360,15 @@ void cFlakeSpinnerLoad::render()
+         graphics->IdentityView();
+         graphics->SetDrawLayer(4);
+         static_cast<cPS2GraphicsMan*>(cAppMan::TheAppMan->GraphicsMan)->SetLastPictureWeight(0.0f);
++#ifdef TRICKY_PORT
++        int stretched = port_ui_stretch_edges(1); // PORT: loading screens fill a wide picture
+         renderPictures();
+         renderTexts();
++        port_ui_stretch_edges(stretched);
++#else
++        renderPictures();
++        renderTexts();
++#endif
+         graphics->SetDrawLayer(9);
+         gShapeRenderer.setColour(tARGB(1.0f, 1.0f, 1.0f, 1.0f));
+         if (LoadStage == kFlakeLoad_Finish) {
 diff --git a/src/math/eamath.h b/src/math/eamath.h
 index 239bff5..21fa632 100644
 --- a/src/math/eamath.h
@@ -2350,6 +2370,129 @@ index b561527..eac53c6 100644
          ".set pop\n"
          ".end MEM_copy\n");
 +#endif
+diff --git a/src/render/2drender.cpp b/src/render/2drender.cpp
+index 8e6c47a..6f3e51f 100644
+--- a/src/render/2drender.cpp
++++ b/src/render/2drender.cpp
+@@ -27,8 +27,62 @@ c2DRender::c2DRender()
+     Depth = 0.01f;
+ }
+ 
++#ifdef TRICKY_PORT
++float port_ui_margin();
++float port_ui_shift();
++
++static int gPortStretchEdges = 0;
++
++int port_ui_stretch_edges(int on)
++{
++    int was = gPortStretchEdges;
++    gPortStretchEdges = on;
++    return was;
++}
++
++// PORT: draws a rectangle (strip order: top left, top right, bottom left, bottom right); with port_ui_stretch_edges on,
++// a side touching the screen's edge is carried on to the picture's edge with its outermost column of texture and
++// colour.
++static void portDrawRect(tBxVertex* verts)
++{
++    cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
++    float margin = gPortStretchEdges && port_ui_shift() == 0.0f ? port_ui_margin() : 0.0f;
++    if (margin > 0.0f) {
++        float left = verts[0].Position.Vector.X;
++        float right = verts[1].Position.Vector.X;
++        if (left <= 0.5f && right > left) {
++            tBxVertex strip[4] = {verts[0], verts[0], verts[2], verts[2]};
++            strip[0].Position.Vector.X = -margin;
++            strip[2].Position.Vector.X = -margin;
++            graphics->DrawMenuStrip(4, strip, 0);
++        }
++        if (right >= 639.5f && right > left) {
++            tBxVertex strip[4] = {verts[1], verts[1], verts[3], verts[3]};
++            strip[1].Position.Vector.X = 640.0f + margin;
++            strip[3].Position.Vector.X = 640.0f + margin;
++            graphics->DrawMenuStrip(4, strip, 0);
++        }
++    }
++    graphics->DrawMenuStrip(4, verts, 0);
++}
++
++// PORT: a plain rectangle across the screen's whole width (the fades, the tints, the loading screen's black) reaches
++// the sides of a picture wider than 4:3 (games/tricky/port).
++static void portReachSides(float* x, float* w)
++{
++    if (*x <= 0.0f && *x + *w >= 640.0f) {
++        float margin = port_ui_margin();
++        *x -= margin;
++        *w += margin * 2.0f;
++    }
++}
++#endif
++
+ void c2DRender::drawRect(float x, float y, float w, float h)
+ {
++#ifdef TRICKY_PORT
++    portReachSides(&x, &w);
++#endif
+     float x2 = x + w;
+     float y2 = y + h;
+     tBxVertex verts[4];
+@@ -36,12 +90,19 @@ void c2DRender::drawRect(float x, float y, float w, float h)
+     SET_VERTEX(verts[1], 1.0f, 0.0f, Colour, x2, y);
+     SET_VERTEX(verts[2], 0.0f, 1.0f, Colour, x, y2);
+     SET_VERTEX(verts[3], 1.0f, 1.0f, Colour, x2, y2);
++    #ifdef TRICKY_PORT
++    portDrawRect(verts);
++#else
+     cAppMan::TheAppMan->GraphicsMan->DrawMenuStrip(4, verts, 0);
++#endif
+ }
+ 
+ void c2DRender::drawRect(float x, float y, float w, float h, const tARGB& topLeft, const tARGB& topRight,
+                          const tARGB& bottomLeft, const tARGB& bottomRight)
+ {
++#ifdef TRICKY_PORT
++    portReachSides(&x, &w);
++#endif
+     float x2 = x + w;
+     float y2 = y + h;
+     tBxVertex verts[4];
+@@ -49,7 +110,11 @@ void c2DRender::drawRect(float x, float y, float w, float h, const tARGB& topLef
+     SET_VERTEX(verts[1], 1.0f, 0.0f, topRight, x2, y);
+     SET_VERTEX(verts[2], 0.0f, 1.0f, bottomLeft, x, y2);
+     SET_VERTEX(verts[3], 1.0f, 1.0f, bottomRight, x2, y2);
++    #ifdef TRICKY_PORT
++    portDrawRect(verts);
++#else
+     cAppMan::TheAppMan->GraphicsMan->DrawMenuStrip(4, verts, 0);
++#endif
+ }
+ 
+ void c2DRender::drawTexturedRect(float x, float y, float w, float h, const tARGB& topLeft, const tARGB& topRight,
+@@ -63,7 +128,11 @@ void c2DRender::drawTexturedRect(float x, float y, float w, float h, const tARGB
+     SET_VERTEX(verts[1], right, top, topRight, x2, y);
+     SET_VERTEX(verts[2], left, bottom, bottomLeft, x, y2);
+     SET_VERTEX(verts[3], right, bottom, bottomRight, x2, y2);
++    #ifdef TRICKY_PORT
++    portDrawRect(verts);
++#else
+     cAppMan::TheAppMan->GraphicsMan->DrawMenuStrip(4, verts, 0);
++#endif
+ }
+ 
+ void c2DRender::drawTexturedRect(float x, float y, float w, float h, float top, float left, float right, float bottom)
+@@ -75,7 +144,11 @@ void c2DRender::drawTexturedRect(float x, float y, float w, float h, float top,
+     SET_VERTEX(verts[1], right, top, Colour, x2, y);
+     SET_VERTEX(verts[2], left, bottom, Colour, x, y2);
+     SET_VERTEX(verts[3], right, bottom, Colour, x2, y2);
++    #ifdef TRICKY_PORT
++    portDrawRect(verts);
++#else
+     cAppMan::TheAppMan->GraphicsMan->DrawMenuStrip(4, verts, 0);
++#endif
+ }
+ 
+ void c2DRender::drawRotatedRect(float angle, float x, float y, float w, float h)
 diff --git a/src/render/bxps2intc.cpp b/src/render/bxps2intc.cpp
 index 642889e..e5ca0fd 100644
 --- a/src/render/bxps2intc.cpp
@@ -3542,10 +3685,20 @@ index b722310..f92db69 100644
  // Loads a speech bank, or returns 0.
  cSpeechBank* LoadSpeechBank(const char* name, void* data);
 diff --git a/src/ui/hudoverlay.cpp b/src/ui/hudoverlay.cpp
-index d14ca70..74ee6b9 100644
+index d14ca70..9233133 100644
 --- a/src/ui/hudoverlay.cpp
 +++ b/src/ui/hudoverlay.cpp
-@@ -175,6 +175,50 @@ void getScoreColourAt(int index, tARGB* colour)
+@@ -1,6 +1,9 @@
+ // Descriptive file name (the real one isn't known).
+ #include "common.h"
+ #include "stdio.h"
++#ifdef TRICKY_PORT
++int port_ui_stretch_edges(int on); // PORT: ui/uidef.h
++#endif
+ // Keep the order of the includes (doc/decomp_workflow.md).
+ #include "bx/appman.h"
+ #include "object/objunknown346488.h"
+@@ -175,6 +178,50 @@ void getScoreColourAt(int index, tARGB* colour)
  
  
  
@@ -3596,6 +3749,26 @@ index d14ca70..74ee6b9 100644
  
  cHUDOverlay::cHUDOverlay()
  {
+@@ -759,6 +806,9 @@ void cHUDOverlay::renderBack()
+     if (cAppMan::TheAppMan->Game->LessonMan && cAppMan::TheAppMan->Game->LessonMan->isOffCourse()) {
+         return;
+     }
++#ifdef TRICKY_PORT
++    port_ui_stretch_edges(0); // PORT: the HUD is moved to the sides instead (portHUDEntry)
++#endif
+     float scaleX = 640.0f / cAppMan::TheAppMan->GraphicsMan->GetScreenWidth();
+     float scaleY = 480.0f / cAppMan::TheAppMan->GraphicsMan->GetScreenHeight();
+     for (int i = 0; i < cAppMan::TheAppMan->Game->NumViews; i++) {
+@@ -783,6 +833,9 @@ void cHUDOverlay::renderFront()
+     if (cAppMan::TheAppMan->Game->LessonMan && cAppMan::TheAppMan->Game->LessonMan->isOffCourse()) {
+         return;
+     }
++#ifdef TRICKY_PORT
++    port_ui_stretch_edges(0);
++#endif
+     cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
+     graphics->SetDrawLayer(5);
+     float scaleX = 640.0f / graphics->GetScreenWidth();
 diff --git a/src/ui/hudoverlay.h b/src/ui/hudoverlay.h
 index 4d2dc28..bf146bd 100644
 --- a/src/ui/hudoverlay.h
@@ -3623,6 +3796,48 @@ index 4d2dc28..bf146bd 100644
      // Descriptive name: Returns the layout of the display.
      int getLayout() { return gHUDLayout; }
      // Descriptive name: Sets the layout of the display.
+diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
+index 6e9d3c0..07b6fb4 100644
+--- a/src/ui/overlayman.cpp
++++ b/src/ui/overlayman.cpp
+@@ -39,6 +39,9 @@
+ 
+ #include "ui/overlaycolours.h"
+ #include "ui/overlaydefaults.h"
++#ifdef TRICKY_PORT
++int port_ui_stretch_edges(int on); // PORT: ui/uidef.h
++#endif
+ 
+ // Descriptive name: adds a line to the menu below a results table. Two statements: always use it inside braces.
+ #define ADD_MENU_LINE(id, textId)                                  \
+@@ -439,7 +442,13 @@ void cScreenOverlay::renderBackForView()
+                 graphics->PushViewport();
+                 graphics->SetViewportWindow(0.0f, 0.0f, graphics->GetScreenWidth(), graphics->GetScreenHeight());
+                 graphics->SetViewportOrthographic(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1000.0f);
++#ifdef TRICKY_PORT
++                int stretched = port_ui_stretch_edges(1); // PORT: whole-screen overlays fill a wide picture
+                 renderBack();
++                port_ui_stretch_edges(stretched);
++#else
++                renderBack();
++#endif
+                 graphics->PopViewport();
+             }
+         } else if ((Flags >> view) & 1) {
+@@ -459,7 +468,13 @@ void cScreenOverlay::renderFrontForView()
+                 graphics->PushViewport();
+                 graphics->SetViewportWindow(0.0f, 0.0f, graphics->GetScreenWidth(), graphics->GetScreenHeight());
+                 graphics->SetViewportOrthographic(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1000.0f);
++#ifdef TRICKY_PORT
++                int stretched = port_ui_stretch_edges(1);
++                renderFront();
++                port_ui_stretch_edges(stretched);
++#else
+                 renderFront();
++#endif
+                 graphics->PopViewport();
+             }
+         } else if ((Flags >> view) & 1) {
 diff --git a/src/ui/overlayrecord.h b/src/ui/overlayrecord.h
 index dd401ad..fd1cd0e 100644
 --- a/src/ui/overlayrecord.h
@@ -3653,10 +3868,10 @@ index dd401ad..fd1cd0e 100644
 +
  #endif
 diff --git a/src/ui/uidef.h b/src/ui/uidef.h
-index e870a8c..5cdc26f 100644
+index e870a8c..41ded27 100644
 --- a/src/ui/uidef.h
 +++ b/src/ui/uidef.h
-@@ -117,6 +117,18 @@ enum tFrontEndSound {
+@@ -117,6 +117,22 @@ enum tFrontEndSound {
      kFESound_MusicVolume = 24,
  };
  
@@ -3670,12 +3885,16 @@ index e870a8c..5cdc26f 100644
 +void port_ui_forget(const void* thing);
 +float port_ui_shift();
 +void port_ui_set_shift(float x);
++// PORT: while on (render/2drender.cpp), a rectangle that reaches a side of the 640-wide screen has its outer column
++// stretched on to the side of the picture: boxes drawn across the whole screen (the pause menu, the hints, the
++// loading screens) fill a wide one. Returns what it was.
++int port_ui_stretch_edges(int on);
 +#endif
 +
  // Base of the front end's 3D things: a place, a colour, and a tween that changes one of them over some frames.
  class cFE3DThing : public cListNode {
  public:
-@@ -139,7 +151,11 @@ public:
+@@ -139,7 +155,11 @@ public:
          Position = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
          Rotation = t3Vector(0.0f, 0.0f, 0.0f);
      }

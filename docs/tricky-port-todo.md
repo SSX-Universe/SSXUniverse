@@ -38,9 +38,11 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Frame rate | Races at 120, 144, 165 or 240 updates a second, and Unlimited drawing | open | SSX 3's tick helpers (`games/ssx3/port/include/ps2/tick.h`); every per-frame step in the game has to use them. Remove any 30 fps lock. |
-| Rendering | Title, loading screen and tip boxes on wide pictures | open | The menus built on the shared frame fill the picture (see Done); the title screen, the loading screen (`main/loadscreens.cpp`) and the in-race tip box are drawn by other code and stay in the middle 4:3. Text is clean at 4K, as soft as the game's font textures. |
+| Rendering | Title screen on wide pictures | open | The menus, loading screens, fades, hints and pause menu fill the picture (see Done); the title screen's picture still sits in the middle 4:3. |
+| Rendering | Objects culled at the sides of wide pictures | to check | Reported again after the box test was widened. The world's group list (`listGroupsNear`) covers the far distance in every direction (groups 10000 wide, 3 around the camera on Garibaldi), so it isn't the cause. The screen bounds that `GetOutCode`, sprites, lines and the fog test points against were still 4:3 and now reach the picture's sides. Nothing was seen missing at 32:9; needs the owner's check, with where it happens. |
 | Rendering | Render distance, terrain detail and rider detail settings | open | SSX 3's: 2, 4 or 8 times the PS2's distance; finer patches (and no gaps where a fine patch meets a coarse one); simpler riders from further away. |
 | Rendering | Render scale and smooth filtering of movies | open | `--render-scale`, render targets included. |
+| Rendering | Sharper fonts | open | Asked by the owner: the game's fonts (`data/fonts/*.sfn`) are very low resolution and look soft at high resolutions. Options: a replacement drawn for the project (original, freely licensed, no copying of EA's letters), or a step at install that makes larger fonts from the player's own (upscaled glyphs, or outlines traced from them and rendered at several sizes), written into the install as the game's font format with the same metrics. Nothing made from the disc is committed. |
 | Rendering | Light glow (bloom), sun and lens flares | open | As SSX 3's from the course's settings; the PS2 read its depth back for the flares. |
 | Rendering | Riders moved and lit on the graphics card, with shine | partly | Moved and lit already (`graphics_char.cpp`); the shine pass is under Rendering. |
 | Controls | Vibration, with a setting for each player | open | |
@@ -50,6 +52,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Settings | Show times with milliseconds | open | |
 | Settings | Racer difficulty, more race riders, no character restrictions for computer riders | open | As SSX 3's Event settings; more riders means the game's fixed limits size themselves (AGENTS.md 8b). |
 | Settings | Mirror mode | open | |
+| Events | Pipedream and Untracked in race and showoff events | open | Asked by the owner. From memory, on the PS2 Pipedream is a showoff course and Untracked has no events (check): a race needs a way down, a start and finish, and paths for the other riders; a showoff needs its points rules. |
 | Cheats | The game's cheats and test tools in F1 > Cheats | open | Unlock everything, the hidden riders and boards, uncapped speed, unlimited boost; listed through `SsxCheat`. |
 | Saving | Memory card saves in the shared PS2 cards, and auto saving | open | Every PS2 game shares `PS2 Memory Cards/mc0`; pointers in saved records must stay 4 bytes. |
 | Replays | Replays, saved and loaded | open | SSX 3's needed every saved pointer and flag in step. |
@@ -79,6 +82,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Fades, loading screens, hints and the pause menu fill wide pictures | Plain rectangles across the whole screen reach the sides (`c2DRender::drawRect`); in whole-screen overlays and loading screens, rectangles that touch a side of the 640-wide screen have their outer column stretched to the picture's edge (`port_ui_stretch_edges`); text is not stretched. The HUD keeps its own anchoring. |
 | Rendering | Menus fill wide pictures | Every screen made by `cFE3DState::createFrame` (character, event, difficulty and venue select, options): its halves and their contents are anchored to the sides (`port_ui_anchor`, `ui/uidef.h`), drawn moved out by the live margin, with each half's inner column stretched into the room between them (`cPortFrameFiller`); full-width dialogs are drawn the same way (`cFE3DDialog::drawBox`). Centred menus stay. Checked at 4:3, 16:9 and 21:9. |
 | Rendering | Race HUD at the sides of wide pictures | `portHUDEntry` (`ui/hudoverlay.cpp`) moves the single view's top-level side elements out by the frame's margin (`port_ui_margin`), as SSX 3's `portHUDOffset`; offsets from a parent, centred elements and split screen stay. Checked at 4:3 (unchanged), 16:9, 21:9 and 4K. |
 | Sound | Native sound | `port/game/sound_platform.cpp` is Tricky's driver (`snd/ps2/snddrv.cpp`, left out) with SSX 3's port's voices and output (`sound_voices.cpp`, `sound_output.cpp`) in place of the IOP. Sound effects, speech and music reach the host. EA's music timer (`PATHI_servicetimer`) runs as a sync task on the game thread (`sound/musicsys.cpp`): its lock only works when one thread pre-empts the other. Test runs need `audio.mute_in_background = false` in the scratch settings, or a hidden window hears nothing. |
