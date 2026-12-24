@@ -21,7 +21,6 @@ is in [online-todo.md](online-todo.md).
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Rendering | Seams between the terrain's levels of detail | open | Reported in a race. SSX 3's port joins a fine patch to a coarse neighbour; do it the same way. |
 | Rendering | Trails behind the board | open | Reported wrong in a race. |
 | Rendering | Shadows on models (rails, ramps) | open | The ground's patches take riders' shadows (`drawQueued`); check whether models do too on the PS2 (`cPS2GridMesh::Render`, listed as unported). |
 | Rendering | Riders' faces (morph targets) | open | The character program blended the face's keys; the port draws one. |
@@ -80,6 +79,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Seams between the terrain's levels of detail | A mixed patch is drawn at its finest grid with each coarser edge fitted to the neighbour's points, as SSX 3's port (`portStitchPatchEdges`); at the start gate the cracks went from 59 pixels to 1. |
 | Rendering | Widescreen 3D view, and nothing culled at its sides | The frame is the screen widened to the display's shape (`display_aspect`), the projection unchanged, and the box clip's side planes move out with it (`gVu0ClipWiden` in `math/vu0micro.h`), as SSX 3's port. The objects culled at the sides were the 4:3 picture stretched. |
 | Rendering | Riders' shadows | The shadow model is drawn into its locked texture (a host render target) by `cPlayerShadow`'s own projection, and laid on the patches by the second pass of `drawQueued`. `CalculateShadowProjection` left the light's axes unset for a rider on flat ground (the decomp's `else`); the shadow model's vertices are V4-32, as SSX 3's. |
 | Rendering | Particles | `RenderParticleEmitter`, as SSX 3's port works out its programs (Tricky's emitter is the same less the size change). |

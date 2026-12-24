@@ -2416,7 +2416,7 @@ index 61a836f..f7a0834 100644
  };
  
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 0872a0d..5a3944d 100644
+index 0872a0d..271a94c 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
 @@ -95,6 +95,41 @@ static inline void writeLods(unsigned long long* packet, int at, const tPatchEnt
@@ -2439,7 +2439,7 @@ index 0872a0d..5a3944d 100644
 +    }
 +    port::gfx::set_view(gfxMan->mDrawStateMan->CurrentViewState);
 +    port::gfx::draw_patch(entry->Patch, n, gfxMan->CurrentNetMatrix, gfxMan->ScreenScale, gfxMan->ScreenOffset,
-+                          *gfxMan->mCurrentDrawState);
++                          *gfxMan->mCurrentDrawState, entry->Lod);
 +}
 +
 +// PORT: the second pass over a patch that a queued texture (a rider's shadow) falls on: the patch again with the texture
@@ -2454,7 +2454,7 @@ index 0872a0d..5a3944d 100644
 +    }
 +    port::gfx::set_view(gfxMan->mDrawStateMan->CurrentViewState);
 +    port::gfx::draw_patch_projected(entry->Patch, n, gfxMan->CurrentNetMatrix, gfxMan->ScreenScale,
-+                                    gfxMan->ScreenOffset, *gfxMan->mCurrentDrawState, queued->Second);
++                                    gfxMan->ScreenOffset, *gfxMan->mCurrentDrawState, queued->Second, entry->Lod);
 +}
 +#endif
 +
