@@ -32,6 +32,13 @@ bool read_pad(int port, PadState* state);
 // Runs the pad's two motors, 0..1, until the next call.
 void rumble(int port, float large, float small);
 
+// Audio output: the host pulls interleaved signed 16-bit stereo PCM at audio_rate() Hz from the game's mixer through
+// this callback, on its own audio thread. port/game registers the callback when its sound back end starts. SSX 3's
+// port's.
+using AudioPull = void (*)(int16_t* frames, int count, void* user);
+void start_audio(AudioPull pull, void* user);
+int audio_rate();
+
 // The console's memory cards, shared with its other games (the host API's memory_card_directory); card 1 is mc0/.
 const char* memory_card_directory();
 // Closes the card files the game left open (sdk_mc.cpp).

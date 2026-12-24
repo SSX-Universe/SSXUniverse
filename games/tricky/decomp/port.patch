@@ -3253,6 +3253,55 @@ index 094ed9b..4f10264 100644
  };
  
  // The file's start. In the file an instance is its key and its data an offset (descriptive name).
+diff --git a/src/sound/musicsys.cpp b/src/sound/musicsys.cpp
+index 17fe2d1..de2a0db 100644
+--- a/src/sound/musicsys.cpp
++++ b/src/sound/musicsys.cpp
+@@ -86,6 +86,20 @@ int SND_update()
+     return 0;
+ }
+ 
++#ifdef TRICKY_PORT
++// PORT: the PATH library's 100 Hz timer runs as a sync task of every tick, on the game thread, not on the sound
++// thread: its lock (pflock) only works when one thread pre-empts the other, as the PS2's sound thread did, and natively
++// the two run at once (games/tricky/port/game/sound_platform.cpp). A tick (60 Hz) is well within the 50 ms of latency
++// it keeps the low-latency tracks to (PATH_LOWLATENCY).
++static int SND_timer()
++{
++    if (gMusic100HzCallback) {
++        gMusic100HzCallback();
++    }
++    return 0;
++}
++#endif
++
+ int PATH_milliseconds()
+ {
+     return static_cast<int>(static_cast<float>(TIMER_gettick()) / static_cast<float>(TIMERhz) * 1000.0f);
+@@ -239,7 +253,11 @@ void pathxSND_create(int (*timerCallback)(), void (*callback)(), void (*shutdown
+     gpSndUpdateHook = timerCallback;
+     gMusicShutdownCallback = shutdown;
+     gMusic100HzCallback = callback;
++#ifdef TRICKY_PORT // PORT: a sync task runs it (see SND_timer)
++    SYNCTASK_add(SND_timer, 1, 0);
++#else
+     SNDSYS_add100hzclient(callback);
++#endif
+     SYNCTASK_add(SND_update, 5, 100);
+     REALabortfilename = "libs/pathxSND.c";
+     REALabortlinenum = 381;
+@@ -250,7 +268,11 @@ void pathxSND_create(int (*timerCallback)(), void (*callback)(), void (*shutdown
+ void pathxSND_destroy()
+ {
+     if (gpSndUpdateHook) {
++#ifdef TRICKY_PORT
++        SYNCTASK_del(SND_timer);
++#else
+         SNDSYS_remove100hzclient(gMusic100HzCallback);
++#endif
+         SYNCTASK_del(SND_update);
+         gpSndUpdateHook = 0;
+         if (gMusicShutdownCallback) {
 diff --git a/src/sound/speechsys.cpp b/src/sound/speechsys.cpp
 index 17ca107..3072466 100644
 --- a/src/sound/speechsys.cpp

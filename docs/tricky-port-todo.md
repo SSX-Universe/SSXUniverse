@@ -14,8 +14,7 @@ is in [online-todo.md](online-todo.md).
 | --- | --- | --- | --- |
 | Race | Riding a whole race, and the other courses | open | Garibaldi loads and runs from the front end with its HUD; nobody has steered a run down yet, and the other venues are untried. `resetTrickBooks` writes 13 entries into 12 and `getSettings` reads index 12 of 12: slips of the original that the decomp keeps; fix them under `TRICKY_PORT` if they bite. |
 | Race | The race's results and what comes after | open | |
-| Race | A hard crash after a while in a race | open | Reported; a leak or a bad address. |
-| Sound | No sound at all | open | See Sound below. |
+| Race | A hard crash after a while in a race | open | Reported. 60,000 frames (17 minutes) holding Up in a race, without sound, did not crash. With sound, EA's music code crashed after 25 s (fixed, see Sound). Still to try: finishing a race, menus, other courses. |
 
 ### Rendering
 
@@ -64,7 +63,8 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Sound | Native sound (step 3 of the plan) | open | The mixer runs, but nothing reaches the host yet. |
+| Sound | Music cuts out | open | The menu music plays for a few seconds, goes quiet, then starts again. Its stream stops getting packets (12.5 to 18.6 s in the front end) although the music code queues each piece in time and the file reads arrive: look between `STREAM_get` and `SNDSTRMI_parsechunk` (`snd/cmn/sst.cpp`). It also seems to drain at about 36,000 frames a second for a 44.1 kHz stream. |
+| Sound | Hardware and IOP reverb | open | Their settings are kept; nothing plays them. |
 
 ## Waiting for an in-game check
 
@@ -79,6 +79,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Sound | Native sound | `port/game/sound_platform.cpp` is Tricky's driver (`snd/ps2/snddrv.cpp`, left out) with SSX 3's port's voices and output (`sound_voices.cpp`, `sound_output.cpp`) in place of the IOP. Sound effects, speech and music reach the host. EA's music timer (`PATHI_servicetimer`) runs as a sync task on the game thread (`sound/musicsys.cpp`): its lock only works when one thread pre-empts the other. Test runs need `audio.mute_in_background = false` in the scratch settings, or a hidden window hears nothing. |
 | Rendering | Seams between the terrain's levels of detail | A mixed patch is drawn at its finest grid with each coarser edge fitted to the neighbour's points, as SSX 3's port (`portStitchPatchEdges`); at the start gate the cracks went from 59 pixels to 1. |
 | Rendering | Widescreen 3D view, and nothing culled at its sides | The frame is the screen widened to the display's shape (`display_aspect`), the projection unchanged, and the box clip's side planes move out with it (`gVu0ClipWiden` in `math/vu0micro.h`), as SSX 3's port. The objects culled at the sides were the 4:3 picture stretched. |
 | Rendering | Riders' shadows | The shadow model is drawn into its locked texture (a host render target) by `cPlayerShadow`'s own projection, and laid on the patches by the second pass of `drawQueued`. `CalculateShadowProjection` left the light's axes unset for a rider on flat ground (the decomp's `else`); the shadow model's vertices are V4-32, as SSX 3's. |

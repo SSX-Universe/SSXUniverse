@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <mutex>
 #include <string>
 
 #include "ssx/host/host_api.h"
@@ -35,6 +36,21 @@ extern "C" const int tricky_missing_functions;
 extern "C" const int tricky_missing_variables;
 
 namespace {
+
+// The audio the host pulls (stereo s16 at kAudioRate), from the callback sound_output.cpp registers. SSX 3's port's.
+constexpr int kAudioRate = 48000;
+port::AudioPull g_audio_pull = nullptr;
+void* g_audio_user = nullptr;
+
+void audio_pull(int16_t* frames, int count, void* user)
+{
+    (void)user;
+    if (g_audio_pull) {
+        g_audio_pull(frames, count, g_audio_user);
+    } else {
+        memset(frames, 0, (size_t)count * 4);
+    }
+}
 
 // A stick axis, -1..1, as a DualShock byte.
 uint8_t axis_byte(float v)
@@ -156,6 +172,24 @@ void log(int level, const char* format, ...)
 bool quit_requested()
 {
     return g_quit || (g_host && g_host->quit_requested && g_host->quit_requested(g_host->host) != 0);
+}
+
+// SSX 3's port's.
+void start_audio(AudioPull pull, void* user)
+{
+    static std::once_flag started;
+    g_audio_pull = pull;
+    g_audio_user = user;
+    std::call_once(started, [] {
+        if (g_host && g_host->start_audio) {
+            g_host->start_audio(g_host->host, audio_pull, nullptr, kAudioRate, 2);
+        }
+    });
+}
+
+int audio_rate()
+{
+    return kAudioRate;
 }
 
 // SSX 3's port's.
