@@ -38,7 +38,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Frame rate | Races at 120, 144, 165 or 240 updates a second, and Unlimited drawing | open | SSX 3's tick helpers (`games/ssx3/port/include/ps2/tick.h`); every per-frame step in the game has to use them. Remove any 30 fps lock. |
-| Rendering | Menus and loading screens anchored to fill wide pictures | open | As SSX 3's LUI anchors. The 3D view follows the launcher's aspect ratio and the race HUD moves to the sides (see Done); the menus' panels and text stay in the middle 4:3. Text is clean at 4K, as soft as the game's font textures. |
+| Rendering | Title, loading screen and tip boxes on wide pictures | open | The menus built on the shared frame fill the picture (see Done); the title screen, the loading screen (`main/loadscreens.cpp`) and the in-race tip box are drawn by other code and stay in the middle 4:3. Text is clean at 4K, as soft as the game's font textures. |
 | Rendering | Render distance, terrain detail and rider detail settings | open | SSX 3's: 2, 4 or 8 times the PS2's distance; finer patches (and no gaps where a fine patch meets a coarse one); simpler riders from further away. |
 | Rendering | Render scale and smooth filtering of movies | open | `--render-scale`, render targets included. |
 | Rendering | Light glow (bloom), sun and lens flares | open | As SSX 3's from the course's settings; the PS2 read its depth back for the flares. |
@@ -79,6 +79,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Menus fill wide pictures | Every screen made by `cFE3DState::createFrame` (character, event, difficulty and venue select, options): its halves and their contents are anchored to the sides (`port_ui_anchor`, `ui/uidef.h`), drawn moved out by the live margin, with each half's inner column stretched into the room between them (`cPortFrameFiller`); full-width dialogs are drawn the same way (`cFE3DDialog::drawBox`). Centred menus stay. Checked at 4:3, 16:9 and 21:9. |
 | Rendering | Race HUD at the sides of wide pictures | `portHUDEntry` (`ui/hudoverlay.cpp`) moves the single view's top-level side elements out by the frame's margin (`port_ui_margin`), as SSX 3's `portHUDOffset`; offsets from a parent, centred elements and split screen stay. Checked at 4:3 (unchanged), 16:9, 21:9 and 4K. |
 | Sound | Native sound | `port/game/sound_platform.cpp` is Tricky's driver (`snd/ps2/snddrv.cpp`, left out) with SSX 3's port's voices and output (`sound_voices.cpp`, `sound_output.cpp`) in place of the IOP. Sound effects, speech and music reach the host. EA's music timer (`PATHI_servicetimer`) runs as a sync task on the game thread (`sound/musicsys.cpp`): its lock only works when one thread pre-empts the other. Test runs need `audio.mute_in_background = false` in the scratch settings, or a hidden window hears nothing. |
 | Rendering | Seams between the terrain's levels of detail | A mixed patch is drawn at its finest grid with each coarser edge fitted to the neighbour's points, as SSX 3's port (`portStitchPatchEdges`); at the start gate the cracks went from 59 pixels to 1. |

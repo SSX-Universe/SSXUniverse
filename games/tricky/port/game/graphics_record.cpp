@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <map>
+#include <unordered_map>
 #include <string>
 #include <array>
 #include <vector>
@@ -368,13 +369,20 @@ SsxGfxDraw& current_draw(const tPS2DrawState& state, const SsxGfxDraw& made)
     return current_draw_keyed(key, d);
 }
 
+// How far 2D draws move sideways now, in the game's screen pixels (port_ui_set_shift): only into the frame.
+float gUIShift = 0.0f; // in the units of a 640-wide screen
+float ui_shift_pixels()
+{
+    return g.target < 0 ? gUIShift * (float)g.width / 640.0f : 0.0f;
+}
+
 // A corner in clip space: the GS's window is centred on (2048, 2048), the frame's middle.
 uint32_t vertex(const ScreenVertex& v, const unsigned char rgba[4])
 {
     SsxGfxVertex o = {};
     float tw, th;
     target_size(&tw, &th);
-    const float px = v.x / 16.0f - (2048.0f - tw / 2.0f);
+    const float px = v.x / 16.0f - (2048.0f - tw / 2.0f) + ui_shift_pixels();
     const float py = v.y / 16.0f - (2048.0f - th / 2.0f);
     o.x = px * 2.0f / tw - 1.0f;
     o.y = 1.0f - py * 2.0f / th;
@@ -399,6 +407,48 @@ uint32_t vertex(const ScreenVertex& v, const unsigned char rgba[4])
 // The picture's width over the 4:3 screen's, 1 or more: the side planes of the game's box clip move out by it
 // (math/vu0micro.h), so what the wider frame shows at the sides is drawn too.
 float gVu0ClipWiden = 1.0f;
+
+// The front end's widgets anchored to a side (ui/uidef.h): drawn moved out by the margin while it is wider than 4:3.
+namespace {
+std::unordered_map<const void*, int>& ui_anchors()
+{
+    static auto* anchors = new std::unordered_map<const void*, int>;
+    return *anchors;
+}
+} // namespace
+
+void port_ui_anchor(const void* thing, int side)
+{
+    if (side) {
+        ui_anchors()[thing] = side;
+    } else {
+        ui_anchors().erase(thing);
+    }
+}
+
+int port_ui_anchor_of(const void* thing)
+{
+    auto& anchors = ui_anchors();
+    if (anchors.empty()) return 0;
+    auto it = anchors.find(thing);
+    return it != anchors.end() ? it->second : 0;
+}
+
+void port_ui_forget(const void* thing)
+{
+    auto& anchors = ui_anchors();
+    if (!anchors.empty()) anchors.erase(thing);
+}
+
+float port_ui_shift()
+{
+    return port::gfx::gUIShift;
+}
+
+void port_ui_set_shift(float x)
+{
+    port::gfx::gUIShift = x;
+}
 
 // How far the frame reaches past each side of the game's screen, in the units of a 640-wide screen (the HUD's):
 // the race HUD's side elements move out by it (ui/hudoverlay.cpp).
@@ -466,7 +516,7 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
     for (int i = 0; i < count; i++) {
         const HomogeneousVertex& h = vertices[i];
         SsxGfxVertex o = {};
-        o.x = (h.x / 16.0f - baseX * h.w) * 2.0f / tw - h.w;
+        o.x = (h.x / 16.0f - baseX * h.w + ui_shift_pixels() * h.w) * 2.0f / tw - h.w;
         o.y = h.w - (h.y / 16.0f - baseY * h.w) * 2.0f / th;
         o.z = h.w - h.z / 16777216.0f;
         // Past the far end the GS keeps its smallest z rather than leaving the pixel out (the PS2's programs clip only

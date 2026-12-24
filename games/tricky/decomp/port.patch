@@ -588,6 +588,200 @@ index e3f6dd1..ab9f1e9 100644
  };
  // Descriptive name: a camera's record in a file.
  struct tCamDataPair : tCamData {
+diff --git a/src/fe/fe3ddialog.cpp b/src/fe/fe3ddialog.cpp
+index 434d700..503afc9 100644
+--- a/src/fe/fe3ddialog.cpp
++++ b/src/fe/fe3ddialog.cpp
+@@ -34,9 +34,75 @@ cFE3DDialog::cFE3DDialog(cFE3DState* state, cFE3DWidget* parent) : cFE3DWGroup(s
+     Colour = tARGB(0.88f, 0.1f, 0.1f, 0.1f);
+ }
+ 
++#ifdef TRICKY_PORT
++// PORT: a box across the whole screen reaches the sides of a picture wider than 4:3: drawn from the left of the picture
++// to its right, with its edge pictures at their own width at the two ends and their inner columns carried on between
++// them (portDrawPictureEdge), so the art isn't stretched. The widgets in it stay where they are.
++static void portDrawWideBox(cFE3DDialog* box, float margin)
++{
++    cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
++    int saved = graphics->GetDrawLayer();
++    float edgeHeight = box->EdgeHeight;
++    float overlap = edgeHeight * 0.16667f;
++    float half = box->Size.Vector.X * 0.5f;
++    float inset = half * 0.35938f;
++    float left = box->Position.Vector.X - margin;
++    float width = box->Size.Vector.X + margin * 2.0f;
++    float y = box->Position.Vector.Y;
++    float height = box->Size.Vector.Y;
++    gShapeRenderer.setColour(box->Colour);
++    if (box->hasTopEdge()) {
++        y += edgeHeight - overlap;
++        height -= edgeHeight - overlap;
++    }
++    if (box->hasBottomEdge()) {
++        height -= edgeHeight - overlap;
++    }
++    void* middle = getOverlayPicture(box, box->Pictures[kDialogPicture_Middle]);
++    drawPictureSized(middle, left, y, width, height, 0);
++    if (edgeHeight == 0.0f) {
++        return;
++    }
++    float stripHeight = edgeHeight * 0.5f - overlap;
++    if (box->hasTopEdge()) {
++        drawPictureSized(middle, left + inset, box->Position.Vector.Y + edgeHeight * 0.5f, width - inset * 2.0f,
++                         stripHeight, 0);
++    }
++    if (box->hasBottomEdge()) {
++        drawPictureSized(middle, left + inset, box->Position.Vector.Y + box->Size.Vector.Y - edgeHeight + overlap,
++                         width - inset * 2.0f, stripHeight, 0);
++    }
++    graphics->SetDrawLayer(saved + 1);
++    gShapeRenderer.setColour(box->EdgeColour);
++    float right = left + width;
++    float gap = width - half * 2.0f;
++    for (int bottom = 0; bottom < 2; bottom++) {
++        if (bottom ? !box->hasBottomEdge() : !box->hasTopEdge()) {
++            continue;
++        }
++        void* leftEdge = getOverlayPicture(box, box->Pictures[bottom ? kDialogPicture_BottomLeft : kDialogPicture_TopLeft]);
++        void* rightEdge =
++            getOverlayPicture(box, box->Pictures[bottom ? kDialogPicture_BottomRight : kDialogPicture_TopRight]);
++        float edgeY = bottom ? box->Position.Vector.Y + box->Size.Vector.Y : box->Position.Vector.Y;
++        int flags = bottom ? PICTURE_FROM_BOTTOM : 0;
++        drawPictureSized(leftEdge, left, edgeY, half, edgeHeight, flags);
++        drawPictureSized(rightEdge, right, edgeY, half, edgeHeight, flags | PICTURE_FROM_RIGHT);
++        portDrawPictureEdge(leftEdge, 1, left + half, edgeY, gap * 0.5f, edgeHeight, flags);
++        portDrawPictureEdge(rightEdge, -1, left + half + gap * 0.5f, edgeY, gap * 0.5f, edgeHeight, flags);
++    }
++    graphics->SetDrawLayer(saved);
++}
++#endif
++
+ // Draws the box: its middle and the inner strips along the edges in the dialog's colour, then the edges over them.
+ void cFE3DDialog::drawBox()
+ {
++#ifdef TRICKY_PORT
++    if (Size.Vector.X >= 640.0f && port_ui_margin() > 0.0f) {
++        portDrawWideBox(this, port_ui_margin());
++        return;
++    }
++#endif
+     cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
+     int saved = graphics->GetDrawLayer();
+     gShapeRenderer.setColour(Colour);
+diff --git a/src/fe/fe3dstate.cpp b/src/fe/fe3dstate.cpp
+index aa64b35..436f0ea 100644
+--- a/src/fe/fe3dstate.cpp
++++ b/src/fe/fe3dstate.cpp
+@@ -22,6 +22,10 @@
+ #include "render/graphicsman.h"
+ #include "ui/overlaydefaults.h"
+ #include "ui/overlaycolours.h"
++#ifdef TRICKY_PORT
++#include "render/2drender.h" // PORT: gShapeRenderer, for cPortFrameFiller
++#include "ui/overlayrecord.h"
++#endif
+ 
+ // Descriptive name: one of the buttons at the bottom of a screen, by the ID of its entry.
+ struct tMenuCommand {
+@@ -165,6 +169,54 @@ void cFE3DState::createButtons(int commands, cFE3DWidget* parent)
+     }
+ }
+ 
++#ifdef TRICKY_PORT
++// PORT: fills the room between a frame's halves once they are drawn moved out to the sides of a picture wider than
++// 4:3 (ui/uidef.h): the half's inner column, stretched over the margin beside it. The half is the frame's own icon,
++// read as it draws, so a resized panel (resizePanel) or a tween takes the filler with it.
++class cPortFrameFiller : public cFE3DIcon {
++public:
++    cPortFrameFiller(cFE3DState* state, cFE3DWidget* parent, cFE3DIcon* half, int side)
++        : cFE3DIcon(state, parent), Half(half), Side(side)
++    {
++        setStatic(1);
++    }
++    virtual void renderText()
++    {
++        float margin = port_ui_margin();
++        if (margin <= 0.0f || !Half->isVisible()) {
++            return;
++        }
++        t4Vector size;
++        Half->getSize(&size);
++        // The left half's inner edge is its right one, which ends at 320 less the margin once moved; the right half
++        // starts at 320 plus it.
++        float x = Side < 0 ? Half->Position.Vector.X + size.Vector.X - margin : Half->Position.Vector.X;
++        cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
++        int saved = graphics->GetDrawLayer();
++        graphics->SetDrawLayer(saved + Half->DrawLayer);
++        gShapeRenderer.setColour(*Half->getColour());
++        float tilesY = Half->isTiledIcon() ? static_cast<cFE3DTiledIcon*>(Half)->TileV : 0.0f;
++        portDrawPictureEdge(getOverlayPicture(this, Half->Texture), -Side, x, Half->Position.Vector.Y, margin,
++                            size.Vector.Y, Half->PictureFlags, tilesY);
++        graphics->SetDrawLayer(saved);
++    }
++    cFE3DIcon* Half;
++    int Side;
++};
++
++// PORT: anchors the frame's pieces to their sides and adds the fillers between the halves: the title and the help
++// text go left, the buttons right, the centred menu stays.
++static void portWidenFrame(cFE3DState* state, cFE3DWGroup* group, int firstHalf, int lastHalf)
++{
++    for (int i = firstHalf; i <= lastHalf; i++) {
++        cFE3DIcon* half = static_cast<cFE3DIcon*>(group->List.getByIndex(i));
++        int side = ((i - firstHalf) & 1) ? 1 : -1;
++        port_ui_anchor(half, side);
++        group->addToEnd(new ("f3portfill", 0) cPortFrameFiller(state, group, half, side));
++    }
++}
++#endif
++
+ // 96.3%, see doc/problematic_functions.md
+ void cFE3DState::createFrame(int titleId, int commands, int duration)
+ {
+@@ -269,6 +321,17 @@ void cFE3DState::createFrame(int titleId, int commands, int duration)
+     static_cast<cFE3DWText*>(HelpText)->setTextScale(0.8f);
+     static_cast<cFE3DWText*>(HelpText)->setLineHeight(cAppMan::TheAppMan->MenuFont->MaxCharHeight);
+     static_cast<cFE3DWGroup*>(BottomPanel)->addToEnd(HelpText);
++#ifdef TRICKY_PORT
++    for (int i = 0; i < 3; i++) {
++        port_ui_anchor(group->List.getByIndex(i), -1); // the title, its bar and the bar's end
++    }
++    portWidenFrame(this, group, 3, 6);
++    portWidenFrame(this, panel, 0, 3);
++    if (Buttons) {
++        port_ui_anchor(Buttons, 1);
++    }
++    port_ui_anchor(HelpText, -1);
++#endif
+     TitlePanel->DrawLayer = 6;
+     BottomPanel->DrawLayer = 6;
+     addWidgetToEnd(TitlePanel);
+diff --git a/src/fe/fe3dwgroup.h b/src/fe/fe3dwgroup.h
+index 2510bfe..203a30a 100644
+--- a/src/fe/fe3dwgroup.h
++++ b/src/fe/fe3dwgroup.h
+@@ -123,8 +123,21 @@ public:
+         if (Visible) {
+             int saved = cAppMan::TheAppMan->GraphicsMan->GetDrawLayer();
+             cAppMan::TheAppMan->GraphicsMan->SetDrawLayer(saved + DrawLayer);
++#ifdef TRICKY_PORT
++            // PORT: each child anchored to a side is drawn moved out by the picture's margin (ui/uidef.h).
++            for (cListNode* node = List.first(); node && !node->isSentinel(); node = node->Next) {
++                float shift = port_ui_shift();
++                int side = port_ui_anchor_of(node);
++                if (side) {
++                    port_ui_set_shift(shift + side * port_ui_margin());
++                }
++                static_cast<cFE3DThing*>(node)->renderText();
++                port_ui_set_shift(shift);
++            }
++#else
+             cListFE3DRenderTextOp op;
+             List.traverseFlat(&op);
++#endif
+             cAppMan::TheAppMan->GraphicsMan->SetDrawLayer(saved);
+         }
+     }
 diff --git a/src/intersect/intersect.cpp b/src/intersect/intersect.cpp
 index a87635a..a8d59cb 100644
 --- a/src/intersect/intersect.cpp
@@ -3429,6 +3623,70 @@ index 4d2dc28..bf146bd 100644
      // Descriptive name: Returns the layout of the display.
      int getLayout() { return gHUDLayout; }
      // Descriptive name: Sets the layout of the display.
+diff --git a/src/ui/overlayrecord.h b/src/ui/overlayrecord.h
+index dd401ad..fd1cd0e 100644
+--- a/src/ui/overlayrecord.h
++++ b/src/ui/overlayrecord.h
+@@ -50,4 +50,24 @@ inline void drawPictureScaled(void* picture, float x, float y, int flags, float
+ // Descriptive name: Draws an overlay picture as tiles.
+ void drawPictureTiled(void* picture, float x, float y, float width, float height, int flags, float tilesX, float tilesY);
+ 
++#ifdef TRICKY_PORT
++// PORT: one column of a picture, at its left edge (side -1) or its right edge (side 1), stretched over a box: the art
++// of a frame half carried on into the room a picture wider than 4:3 opens between the halves (games/tricky/port).
++// With tilesY, the column is tiled downwards as drawPictureTiled does.
++inline void portDrawPictureEdge(void* picture, int side, float x, float y, float width, float height, int flags,
++                                float tilesY = 0.0f)
++{
++    tOverlayPicture column = *static_cast<tOverlayPicture*>(picture);
++    float span = column.TexRight - column.TexLeft;
++    float u = side < 0 ? column.TexLeft + span * 0.002f : column.TexRight - span * 0.002f;
++    column.TexLeft = u;
++    column.TexRight = u;
++    if (tilesY > 0.0f) {
++        drawPictureTiled(&column, x, y, width, height, flags, 1.0f, tilesY);
++    } else {
++        drawPictureSized(&column, x, y, width, height, flags);
++    }
++}
++#endif
++
+ #endif
+diff --git a/src/ui/uidef.h b/src/ui/uidef.h
+index e870a8c..5cdc26f 100644
+--- a/src/ui/uidef.h
++++ b/src/ui/uidef.h
+@@ -117,6 +117,18 @@ enum tFrontEndSound {
+     kFESound_MusicVolume = 24,
+ };
+ 
++#ifdef TRICKY_PORT
++// PORT: the front end on pictures wider than 4:3 (games/tricky/port/game/graphics_record.cpp). A thing anchored to a
++// side (-1 left, 1 right) is drawn moved out by the margin, port_ui_margin, in the units of the 640-wide screen; a
++// widget group shifts each anchored child while it draws (port_ui_set_shift). The anchor goes with the thing.
++float port_ui_margin();
++void port_ui_anchor(const void* thing, int side);
++int port_ui_anchor_of(const void* thing);
++void port_ui_forget(const void* thing);
++float port_ui_shift();
++void port_ui_set_shift(float x);
++#endif
++
+ // Base of the front end's 3D things: a place, a colour, and a tween that changes one of them over some frames.
+ class cFE3DThing : public cListNode {
+ public:
+@@ -139,7 +151,11 @@ public:
+         Position = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
+         Rotation = t3Vector(0.0f, 0.0f, 0.0f);
+     }
++#ifdef TRICKY_PORT
++    virtual ~cFE3DThing() { port_ui_forget(this); }
++#else
+     virtual ~cFE3DThing() {}
++#endif
+     // Descriptive name: Whether the thing is updated.
+     int isActive() { return Active; }
+     // Descriptive name: Whether the thing is drawn.
 diff --git a/src/util/courseresolve.cpp b/src/util/courseresolve.cpp
 index cac2efa..fa62f38 100644
 --- a/src/util/courseresolve.cpp
