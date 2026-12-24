@@ -474,6 +474,7 @@ public:
         initBoost();
     }
     void applyBoost(const t4Vector& boost);
+    void transport(const t4Matrix& mat);
     void setUbersAllowed(int allowed);
     int getViewIndex() const { return ViewIndex; }
     void cancelRiderTransitions();

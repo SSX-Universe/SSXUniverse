@@ -653,6 +653,45 @@ void cRider::cleanupAfterPutAt(bool reset)
     cWScriptMan::TheWScriptMan->eventReset();
 }
 
+// Puts the rider beside an instance, each at a place of their own, going on as fast as they came (Metro-City's phone
+// boxes).
+void cRider::transport(const t4Matrix& mat)
+{
+    if (Elsewhere) { // ONLINE: their own machine puts them there
+        return;
+    }
+    t4Vector position = mat.getOffset();
+    t4Vector offset(0.0f, 0.0f, 0.0f, 0.0f);
+    if (AIIndex == 0) {
+        offset = t4Vector(2.0f, 0.0f, 0.0f, 0.0f);
+    } else if (AIIndex == 1) {
+        offset = t4Vector(1.0f, 0.0f, 0.0f, 0.0f);
+    } else if (AIIndex == 2) {
+        offset = t4Vector(2.0f, -2.0f, 0.0f, 0.0f);
+    } else if (AIIndex == 3) {
+        offset = t4Vector(2.0f, 2.0f, 0.0f, 0.0f);
+    } else if (AIIndex == 4) {
+        offset = t4Vector(1.0f, -2.0f, 0.0f, 0.0f);
+    } else if (AIIndex == 5) {
+        offset = t4Vector(2.0f, 1.0f, 0.0f, 0.0f);
+    }
+    offset = (mat * offset) * 100.0f;
+    position += offset;
+    t4Vector direction = mat * t4Vector::XAxis;
+    RiderMetrix->evReset(true);
+    setMotionState(MS_Ground);
+    setControlState(CS_Cruise);
+    cancelRiderTransitions();
+    if (SSXApp->Game->ViewMan) { // ONLINE: there may be no camera
+        SSXApp->Game->ViewMan->getView(0)->Controller->snap(getAIIndex());
+    }
+    float speed = ~Velocity;
+    putAt(position, direction, 0.0f, kAID_CruiseFwd);
+    Velocity = getFront() * speed;
+    RiderHandler->resetRiderFX();
+    Unknown88C->func_002F1A00();
+}
+
 // Turns the rider angle radians about axis.
 void cRider::rotateOrientation(const t4Vector& axis, float angle)
 {
