@@ -5,9 +5,8 @@ The matching decomp keeps every function twice: an INCLUDE_ASM stub that links t
 assembly, and the decompiled C++ under `#ifdef SKIP_ASM`. This script keeps only the C++:
 
   * `#ifdef SKIP_ASM` blocks are kept (their #ifdef/#else/#endif lines removed),
-  * `#ifndef SKIP_ASM` blocks are kept too, with both branches of an #else: upstream uses them only for data
-    definitions (string literals and variables of functions still linked from asm, which decompiled code
-    refers to by their D_ names too), and the data must stay defined,
+  * `#ifndef SKIP_ASM` blocks are dropped (their #else branch kept): the decomp's C++ form of every file is the one
+    with SKIP_ASM defined (its maintainers' rule; SSX 3's converter kept them, as its decomp needed),
   * INCLUDE_ASM / INCLUDE_ASM_FILE / INCLUDE_RODATA lines are dropped,
   * every other preprocessor line is passed through untouched.
 
@@ -35,16 +34,16 @@ SOURCE_EXTS = ('.c', '.cpp', '.h', '.hpp', '.inc')
 
 
 def classify(kind, rest):
-    """True for `#ifdef SKIP_ASM`, 'data' for `#ifndef SKIP_ASM` (a data block, kept whole), None otherwise."""
+    """True for `#ifdef SKIP_ASM`, False for `#ifndef SKIP_ASM`, None otherwise."""
     rest = rest.split('//')[0].split('/*')[0].strip()
     if kind == 'ifdef' and rest == 'SKIP_ASM':
         return True
     if kind == 'ifndef' and rest == 'SKIP_ASM':
-        return 'data'
+        return False
     if kind == 'if' and rest in ('defined(SKIP_ASM)', 'defined SKIP_ASM'):
         return True
     if kind == 'if' and rest in ('!defined(SKIP_ASM)', '!defined SKIP_ASM'):
-        return 'data'
+        return False
     return None
 
 
@@ -64,13 +63,11 @@ def convert_text(text, path):
                 stack.append(('pass', True))
                 if emitting():
                     out.append(line)
-            elif value == 'data':
-                stack.append(('data', True))
             else:
                 stack.append(('eval', value))
             continue
         if ELIF_RE.match(line):
-            if stack and stack[-1][0] in ('eval', 'data'):
+            if stack and stack[-1][0] == 'eval':
                 raise SystemExit(f'{path}:{lineno}: #elif on SKIP_ASM is not handled')
             if emitting():
                 out.append(line)
@@ -78,8 +75,6 @@ def convert_text(text, path):
         if ELSE_RE.match(line):
             if stack and stack[-1][0] == 'eval':
                 stack[-1] = ('eval', not stack[-1][1])
-            elif stack and stack[-1][0] == 'data':
-                pass  # both branches of a data block are kept
             elif emitting():
                 out.append(line)
             continue

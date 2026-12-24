@@ -47736,10 +47736,10 @@ index 6460129..7c5c9b8 100644
 +void* D_00336698 = 0;
 +int D_0033669C = 0;
 diff --git a/src/camera/camlook.cpp b/src/camera/camlook.cpp
-index 00211be..093f3ff 100644
+index 6f234c0..b6147db 100644
 --- a/src/camera/camlook.cpp
 +++ b/src/camera/camlook.cpp
-@@ -1,204 +1,203 @@
+@@ -1,201 +1,201 @@
 -#include "common.h"
 -// The order of the headers is the one that retail's .rodata shows.
 -#include "ai/motionstates.h"
@@ -47940,9 +47940,6 @@ index 00211be..093f3ff 100644
 -
 -
 -// The unit's .data, at the end of the file (doc/data_sections.md).
--// The C++ build defines them above the functions.
--float gLastTargetX = 0.0f;
--float gLastTargetY = 0.0f;
 -
 +#include "common.h"
 +// The order of the headers is the one that retail's .rodata shows.
@@ -48144,8 +48141,6 @@ index 00211be..093f3ff 100644
 +
 +
 +// The unit's .data, at the end of the file (doc/data_sections.md).
-+// The C++ build defines them above the functions.
-+// PORT: defined above the functions already (games/tricky/port).
 +
 diff --git a/src/fe/fe3danim.cpp b/src/fe/fe3danim.cpp
 index 3b3754b..7ad6c9c 100644
@@ -97996,10 +97991,10 @@ index f2e3f6f..8159278 100644
 +
 +
 diff --git a/src/main/memcard.cpp b/src/main/memcard.cpp
-index 953d747..7300dbf 100644
+index d0c0b3c..bb657eb 100644
 --- a/src/main/memcard.cpp
 +++ b/src/main/memcard.cpp
-@@ -1,1805 +1,1804 @@
+@@ -1,1803 +1,1803 @@
 -#include "common.h"
 -#include "gamedelete.h"
 -#include "bx/appman.h"
@@ -99783,8 +99778,6 @@ index 953d747..7300dbf 100644
 -#include "render/lightman.h"
 -#include "main/memcard.h"
 -
--// The C++ build defines it above the functions: the static initialiser is named after it.
--bool cMCOverlayManager::mSaveInProgress = false;
 -int gNoCardsBackPressed = 0;
 -int gNoCardsRetryPressed = 0;
 -int gCardInvalidBackPressed = 0;
@@ -101588,7 +101581,6 @@ index 953d747..7300dbf 100644
 +#include "render/lightman.h"
 +#include "main/memcard.h"
 +
-+// PORT: defined above the functions already (the matching build's copy of it; games/tricky/port).
 +int gNoCardsBackPressed = 0;
 +int gNoCardsRetryPressed = 0;
 +int gCardInvalidBackPressed = 0;
