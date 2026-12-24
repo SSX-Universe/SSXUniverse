@@ -357,6 +357,35 @@ index 3d1a1b5..a63fb35 100644
  void fSinCos(float angle, float* sine, float* cosine); // the sine and cosine of an angle
  
  t4Vector operator*(float scale, const t4Vector& vector);
+diff --git a/src/animation/boardermodel.h b/src/animation/boardermodel.h
+index f86609a..eb16a42 100644
+--- a/src/animation/boardermodel.h
++++ b/src/animation/boardermodel.h
+@@ -102,7 +102,7 @@ struct tMdfKey {
+ };
+ 
+ struct tMdfTrack {
+-    /* 0x0 */ tMdfKey* Keys;
++    /* 0x0 */ ps2::ptr32<tMdfKey> Keys;
+     /* 0x4 */ int NumKeys;
+ };
+ 
+@@ -114,13 +114,13 @@ struct tMdfMaterial {
+     /* 0x04 */ int TextureId; // an index of Names until resolveTextures changes it to a texture id
+     /* 0x08 */ int EnvMap; // negative for the second environment texture
+     /* 0x0C */ int NumTracks;
+-    /* 0x10 */ tMdfTrack* Tracks;
++    /* 0x10 */ ps2::ptr32<tMdfTrack> Tracks;
+ };
+ 
+ // The blended matrices one track uses.
+ struct tMpfMatrixBlock {
+     /* 0x0 */ int Count;
+-    /* 0x4 */ int* Ids;
++    /* 0x4 */ ps2::ptr32<int> Ids;
+ };
+ 
+ // The texture names of a material.
 diff --git a/src/bx/blockman.cpp b/src/bx/blockman.cpp
 index 3ef3f30..fb91e94 100644
 --- a/src/bx/blockman.cpp
@@ -568,7 +597,7 @@ index 3dda34a..e732bca 100644
  
  // The base of a world object's intersection shape (names from the SSX 3 decomp's PSP build). Size 0x50: the vtable
 diff --git a/src/lib/path/pathfinder.c b/src/lib/path/pathfinder.c
-index 5ef4ec4..d304a4b 100644
+index 5ef4ec4..ebbf122 100644
 --- a/src/lib/path/pathfinder.c
 +++ b/src/lib/path/pathfinder.c
 @@ -1197,7 +1197,7 @@ int PATH_destroy(int trackhandle)
@@ -580,6 +609,19 @@ index 5ef4ec4..d304a4b 100644
  }
  
  // Pauses or resumes the tracks a mask selects; -1 also pauses the whole library.
+@@ -1316,7 +1316,12 @@ signed char pflock = -1;
+ int D_003495D4 = 0;
+ int D_003495D8[2] = { 0 };
+ PATHPROJECT pfstates[4] = { { 0 } };
++#ifdef TRICKY_PORT // PORT: PATHI_init writes to it, and a literal is read-only natively (games/tricky/port)
++static char pathlibauthortext[] = "PATHAUTH:  Barton Jaques, Friday 12:14PM May 25, 2001, v11S";
++char* pathlibauthor = pathlibauthortext;
++#else
+ char* pathlibauthor = "PATHAUTH:  Barton Jaques, Friday 12:14PM May 25, 2001, v11S";
++#endif
+ // Nothing refers to these.
+ int D_00349D34 = 0;
+ int D_00349D38[2] = { 0 };
 diff --git a/src/main/courseresolve_common.cpp b/src/main/courseresolve_common.cpp
 index f857321..8fc442a 100644
 --- a/src/main/courseresolve_common.cpp
@@ -2203,10 +2245,20 @@ index 3e05b1d..84fbe5f 100644
  
  // Restarts a stalled VIF1 and counts the interrupt.
 diff --git a/src/render/bxps2tex.cpp b/src/render/bxps2tex.cpp
-index 62c980f..345e629 100644
+index 62c980f..a1e20b0 100644
 --- a/src/render/bxps2tex.cpp
 +++ b/src/render/bxps2tex.cpp
-@@ -1116,7 +1116,12 @@ int cPS2TexMan::EnsureResident(int textureId, int slot, unsigned long long*& pac
+@@ -860,6 +860,9 @@ void cPS2TexMan::layOutMemory(int a, int b, int c, int d)
+             }
+         }
+     }
++#ifdef TRICKY_PORT // PORT: nothing uploads to a GS natively, so 8-bit textures stay as loaded (games/tricky/port)
++    largest = 0;
++#endif
+     if (largest) {
+         char* buffer = static_cast<char*>(REAL__MEM_alloc("swizzle buffer", largest, 0x10));
+         for (int i = 0; i < NumTextures; i++) {
+@@ -1116,7 +1119,12 @@ int cPS2TexMan::EnsureResident(int textureId, int slot, unsigned long long*& pac
  // Descriptive name: a doubleword of the scratchpad (0x70000000), where retail builds the packet.
  static inline unsigned long long& scratchpad(int offset)
  {
@@ -2382,6 +2434,19 @@ index 99e8501..da31138 100644
  };
  
  // One display mode (stride 0x94 in Tricky; SSX 3's is 0xA4). The name comes first; GetScreenWidth and
+diff --git a/src/render/mdfblendedmatrix.h b/src/render/mdfblendedmatrix.h
+index bf812d5..2fc158c 100644
+--- a/src/render/mdfblendedmatrix.h
++++ b/src/render/mdfblendedmatrix.h
+@@ -11,7 +11,7 @@ struct tMdfBlendedMatrixComponent {
+ // A matrix blended from several bone matrices (SSX 3's names and layout, from the PSP build). Size 0xC.
+ struct tMdfBlendedMatrix {
+     /* 0x0 */ int m_iNumMatrices;
+-    /* 0x4 */ tMdfBlendedMatrixComponent* m_matrixList;
++    /* 0x4 */ ps2::ptr32<tMdfBlendedMatrixComponent> m_matrixList;
+     /* 0x8 */ int m_iMatrixId;
+ };
+ 
 diff --git a/src/render/vu0patch.cpp b/src/render/vu0patch.cpp
 index 52e687c..5da7340 100644
 --- a/src/render/vu0patch.cpp
@@ -2857,7 +2922,7 @@ index aae9b38..55f8f8a 100644
 +#endif
  }
 diff --git a/src/snd/ps2/snddrv.cpp b/src/snd/ps2/snddrv.cpp
-index f1e915a..e07c3b2 100644
+index 9a06bb3..36a7513 100644
 --- a/src/snd/ps2/snddrv.cpp
 +++ b/src/snd/ps2/snddrv.cpp
 @@ -24,6 +24,7 @@ static char snddrvsifdata[0x30];            // the data passed to our handler
@@ -3028,6 +3093,25 @@ index 1500e6e..7078645 100644
      return r;
  }
  
+diff --git a/src/video/ps2videoplayer.cpp b/src/video/ps2videoplayer.cpp
+index bef57c9..a3e8301 100644
+--- a/src/video/ps2videoplayer.cpp
++++ b/src/video/ps2videoplayer.cpp
+@@ -194,6 +194,14 @@ int cPS2VideoPlayer::supplyData(tMpeg* mpeg, void* data)
+ void cPS2VideoPlayer::unknownSlot1(const char* name, int value)
+ {
+     char fallback[128];
++#ifdef TRICKY_PORT // PORT: films aren't decoded natively yet, so each is skipped (games/tricky/port, step 2)
++    (void)name;
++    (void)value;
++    (void)fallback;
++    Skipped = 1;
++    Finished = 1;
++    return;
++#endif
+     Skipped = 0;
+     CanSkip = value;
+     Finished = 0;
 diff --git a/src/world/coursedata.cpp b/src/world/coursedata.cpp
 index 38315e6..2f34ffc 100644
 --- a/src/world/coursedata.cpp

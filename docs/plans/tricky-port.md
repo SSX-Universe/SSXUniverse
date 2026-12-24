@@ -44,14 +44,19 @@ The shim is `games/tricky/port/`, laid out like SSX 3's (`core`, `host`, `sce`, 
 
 **Done when:** Play on SSX Tricky reaches the title screen, then the main menu, and Quit returns to the launcher; a second Play works too (clean unload).
 
-Where it stands: the game starts, loads its start screen and the front end's 3D course, runs the front end's scripts and camera, and presents a frame at 60 a second, still only a cleared one: no draw reaches the host yet (4 above). What it took, beyond the pieces above:
+Where it stands: the game starts and draws its 2D screens: the memory card check, then the loading screen ("Basic Controls"), on both drivers. There it stays: the front end's sound bank is being sent to sound memory and the sound driver waits for its IOP half, which comes with step 3 (SSX 3's native platform layer, `port/game/sound_*.cpp`, in place of `snd/ps2/snddrv.cpp`). Films are skipped for now (`video/ps2videoplayer.cpp`), until SSX 3's decoder (`mpeg_video.cpp`) is brought over.
 
-- The EE's `long` is 64-bit: the converter turns it into `long long`, as the game's memory fill relies on it.
+Drawing is native, the way SSX 3's port does it, not a model of the PS2's hardware: the graphics manager (`port/game/graphics_man.cpp`) keeps the game's maths, and where it wrote GS packets it hands the corners and the game's draw state (`tPS2DrawState`: blend mode, tests, texture ids) to `port/game/graphics_record.cpp`, which makes the host's frame and decodes textures from the texture manager's records (left unswizzled under `TRICKY_PORT`). Sprites, text and menu strips are done; what VU1 programs drew (models, the course, particles, shadows) still writes packets that nothing reads, and the log lists them every 5 seconds ("not drawn yet").
+
+What it took, beyond the pieces above:
+
+- The EE's `long` is 64-bit: the converter turns it into `long long`, and an integer literal's `L` into `LL` (`1UL << 60` is 0 on Windows), as the game's memory fill and packets rely on it.
 - The converter also turns every `reinterpret_cast` (except to a reference) into `ps2_ptr_cast`, so casts between pointers and integers go through the 32-bit references without the patch carrying them; the decomp has no C-style pointer casts left in its C++ files.
-- Structures read straight from files (the course's records, its meshes, materials and animations) keep their pointers 4 bytes, as `ps2::ptr32`, as SSX 3's port does; their offsets are checked against the decomp's comments. Code that reads a file's table of pointers as native pointers reads it as `ps2::ptr32` instead.
+- Structures read straight from files (the course's records, its meshes, materials and animations, the riders' models) keep their pointers 4 bytes, as `ps2::ptr32`, as SSX 3's port does; their offsets are checked against the decomp's comments. Code that reads a file's table of pointers as native pointers reads it as `ps2::ptr32` instead.
 - One global `operator delete` (`port/game/memory_native.cpp`), as the decomp's is inline in a header and files without it reached the C runtime's.
 - The game's block pool (`bx/blockman.cpp`) has blocks twice their PS2 size, a 16-byte header, and the game heap behind it when it runs out. The texture manager has 64 MB, as SSX 3's port gives its own.
 - The PS2's DMA, VU0, scratchpad and SIF are gone: transfers do nothing, the IOP's calls return at once (`port/sce/sif_native.cpp`), and the sound driver's IOP side waits for step 3.
+- Strings the game writes to (the sound and path libraries' author strings) are arrays, as a literal is read-only natively.
 - The memory card is SSX 3's (`port/game/sdk_mc.cpp`), on the PS2 cards every game shares.
 
 ## Step 3: race

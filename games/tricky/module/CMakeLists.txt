@@ -41,7 +41,7 @@ target_compile_options(tricky_game_code PRIVATE
     -fno-c++-static-destructors
     # GCC-like member-function pointers, as in SSX 3's module.
     "SHELL:-Xclang -fms-memptr-rep=virtual")
-target_include_directories(tricky_game_code PRIVATE ${TRICKY_PORT_DIR}/include ${TRICKY_PORT_DIR})
+target_include_directories(tricky_game_code PRIVATE ${TRICKY_PORT_DIR}/include ${TRICKY_PORT_DIR} ${SSX_HOST_INCLUDE_DIR})
 target_compile_definitions(tricky_game_code PRIVATE VERSION_US SKIP_ASM TRICKY_WITH_GAME=1 _CRT_SECURE_NO_WARNINGS
     _HAS_EXCEPTIONS=0)
 

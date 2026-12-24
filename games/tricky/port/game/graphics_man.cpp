@@ -7,6 +7,7 @@
 // - DrawFrame hands the host the frame itself. The draws still write their PS2 packets (into memory nothing reads);
 //   turning them into host commands is the next part of step 2 (docs/plans/tricky-port.md).
 #include "graphics_native.h"
+#include "graphics_record.h"
 #include "common.h"
 #include "gamevecdelete.h"
 #include "bx/appman.h"
@@ -38,6 +39,8 @@
 #include "libdev.h"
 #include "libdma.h"
 #include <stdio.h>
+#include <vector>
+#include "../core/log.h"
 
 // The VU1 programs' entry points (micro memory addresses; the MSCAL immediate is the address / 8).
 extern char D_0[];   // the particles
@@ -603,10 +606,9 @@ void cPS2GraphicsMan::SetTVDisplayFormat(GMDisplayFormat format)
 
 void cPS2GraphicsMan::DrawFrame()
 {
-    // PORT: the packets the frame's draws wrote are not sent anywhere yet: the host gets the frame, cleared
-    // (port::present_cleared_frame). TODO(step 2): draws as host commands, as SSX 3's port.
-    mDrawStateMan->BuildChain(VifPtr);
-    port::present_cleared_frame(ScreenClearColour, FrameWidth, FrameHeight);
+    // PORT: the frame's draws were made into host commands as they came (graphics_record.cpp): no DMA chain is built.
+    port::gfx::present(ScreenClearColour);
+    port::gfx::begin_frame(mTexMan, FrameWidth, FrameHeight);
     CurrentVifBuf = !CurrentVifBuf;
     VifPtr = VifBuff = ps2_ptr_cast<unsigned long long*>(VifBuffBase + CurrentVifBuf * 0x198F80);
     SetDefaultDrawState();
@@ -645,7 +647,7 @@ inline int cPS2GraphicsMan::projOutCode(const t4Vector& point)
 }
 
 // A screen-facing sprite of size around position: skipped when both corners are outside the same side of the clip
-// bounds, otherwise a GS sprite (ST, RGBAQ and XYZ2, then ST and XYZ2) queued with the draw state.
+// bounds, otherwise a sprite drawn with the draw state.
 void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size, const t2Vector& uv0, const t2Vector& uv1,
                                  const tARGB& colour)
 {
@@ -664,40 +666,38 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
     if (projOutCode(low) & projOutCode(high)) {
         return;
     }
-    unsigned long long* start = VifPtr;
-    *VifPtr++ = 0x10000005;
-    *VifPtr++ = 0;
-    *VifPtr++ = 0;
-    *VifPtr++ = 0x5000000400000000;
-    *VifPtr++ = 0x6400000000008001;
-    *VifPtr++ = 0x525120;
-    *VifPtr++ = 0x56;
-    *VifPtr++ = floatBits(uv0.Vector.X) | static_cast<long long>(floatBits(uv0.Vector.Y)) << 32;
-    *VifPtr++ = static_cast<long long>(static_cast<int>(colour.R * 128.0f)) |
-                static_cast<long long>(static_cast<int>(colour.G * 128.0f)) << 8 |
-                static_cast<long long>(static_cast<int>(colour.B * 128.0f)) << 16 |
-                static_cast<long long>(static_cast<int>(colour.A * 128.0f)) << 24 | static_cast<long long>(floatBits(1.0f)) << 32;
-    *VifPtr++ = static_cast<int>(low.x()) | static_cast<long long>(static_cast<int>(low.y())) << 16 |
-                static_cast<long long>(static_cast<int>(low.z() * low.w())) << 32;
-    *VifPtr++ = floatBits(uv1.Vector.X) | static_cast<long long>(floatBits(uv1.Vector.Y)) << 32;
-    *VifPtr++ = static_cast<int>(high.x()) | static_cast<long long>(static_cast<int>(high.y())) << 16 |
-                static_cast<long long>(static_cast<int>(high.z() * high.w())) << 32;
-    unsigned long long* end = VifPtr;
-    VifPtr += 2;
-    AddDMAToWorld(start, end, false);
+    // PORT: the sprite goes to the host's frame (graphics_record.cpp) rather than into a GS packet.
+    const unsigned char rgba[4] = {
+        static_cast<unsigned char>(static_cast<int>(colour.R * 128.0f)), static_cast<unsigned char>(static_cast<int>(colour.G * 128.0f)),
+        static_cast<unsigned char>(static_cast<int>(colour.B * 128.0f)), static_cast<unsigned char>(static_cast<int>(colour.A * 128.0f))};
+    const port::gfx::ScreenVertex corner0 = {static_cast<float>(static_cast<int>(low.x())), static_cast<float>(static_cast<int>(low.y())),
+                                             static_cast<float>(static_cast<int>(low.z() * low.w())), uv0.Vector.X, uv0.Vector.Y};
+    const port::gfx::ScreenVertex corner1 = {static_cast<float>(static_cast<int>(high.x())), static_cast<float>(static_cast<int>(high.y())),
+                                             static_cast<float>(static_cast<int>(high.z() * high.w())), uv1.Vector.X, uv1.Vector.Y};
+    port::gfx::sprite(*mCurrentDrawState, corner0, corner1, rgba, true);
 }
 
-// Draws text at (x, y) on the plane at depth z as one GS sprite per glyph, scaled by (scaleX, scaleY), with texture
+// Draws text at (x, y) on the plane at depth z as one sprite per glyph, scaled by (scaleX, scaleY), with texture
 // coordinates scaled by (scaleU, scaleV). An orthographic view maps the corners through the screen matrix; a perspective
 // one projects each glyph's centre and sizes it by 1 / w.
 void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const char* text, float scaleX, float scaleY,
                                    float scaleU, float scaleV, const tARGB& colour, float z)
 {
     ComputeNetMatrix();
-    unsigned long long* out = VifPtr;
-    unsigned long long* start = out;
-    out += 10;
-    int count = 0;
+    // PORT: each glyph goes to the host's frame (graphics_record.cpp) rather than into a GS packet.
+    const unsigned char rgba[4] = {
+        static_cast<unsigned char>(static_cast<int>(colour.R * 242.25f)), static_cast<unsigned char>(static_cast<int>(colour.G * 242.25f)),
+        static_cast<unsigned char>(static_cast<int>(colour.B * 242.25f)), static_cast<unsigned char>(static_cast<int>(colour.A * 128.0f))};
+    auto glyphSprite = [&](const t4Vector& topLeft, const t4Vector& bottomRight, float z0, float z1, const t2Vector& uv0,
+                           const t2Vector& uv1) {
+        const port::gfx::ScreenVertex corner0 = {static_cast<float>(static_cast<int>(topLeft.x())),
+                                                 static_cast<float>(static_cast<int>(topLeft.y())),
+                                                 static_cast<float>(static_cast<int>(z0)), uv0.Vector.X, uv0.Vector.Y};
+        const port::gfx::ScreenVertex corner1 = {static_cast<float>(static_cast<int>(bottomRight.x())),
+                                                 static_cast<float>(static_cast<int>(bottomRight.y())),
+                                                 static_cast<float>(static_cast<int>(z1)), uv1.Vector.X, uv1.Vector.Y};
+        port::gfx::sprite(*mCurrentDrawState, corner0, corner1, rgba, true);
+    };
     if (ViewportStack[mViewportStackIdx].Projection != PROJECTION_PERSPECTIVE) {
         float depth = ScreenMatrix.Rows[2].z() * z + ScreenMatrix.Rows[3].z();
         t4Vector topLeft;
@@ -709,7 +709,6 @@ void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const char* te
         for (; *text; text++) {
             const tGlyph* glyph = font.findChar(static_cast<unsigned char>(*text));
             if (glyph) {
-                count++;
                 t2Vector uv0(glyph->u * scaleU, glyph->v * scaleV);
                 t2Vector uv1((glyph->u + glyph->width) * scaleU, (glyph->v + glyph->height) * scaleV);
                 topLeft.x() =
@@ -718,14 +717,7 @@ void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const char* te
                     (y + glyph->yoffset * scaleY) * ScreenMatrix.Rows[1].y() + ScreenMatrix.Rows[3].y();
                 bottomRight.x() = topLeft.x() + glyph->width * scaleX * ScreenMatrix.Rows[0].x();
                 bottomRight.y() = topLeft.y() + glyph->height * scaleY * ScreenMatrix.Rows[1].y();
-                out[0] = floatBits(uv0.Vector.X) | static_cast<long long>(floatBits(uv0.Vector.Y)) << 32;
-                out[1] = static_cast<int>(topLeft.x()) | static_cast<long long>(static_cast<int>(topLeft.y())) << 16 |
-                         static_cast<long long>(static_cast<int>(topLeft.z())) << 32;
-                out[2] = floatBits(uv1.Vector.X) | static_cast<long long>(floatBits(uv1.Vector.Y)) << 32;
-                out[3] = static_cast<int>(bottomRight.x()) |
-                         static_cast<long long>(static_cast<int>(bottomRight.y())) << 16 |
-                         static_cast<long long>(static_cast<int>(bottomRight.z())) << 32;
-                out += 4;
+                glyphSprite(topLeft, bottomRight, topLeft.z(), bottomRight.z(), uv0, uv1);
                 x += glyph->advance * scaleX;
             }
         }
@@ -733,7 +725,6 @@ void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const char* te
         for (; *text; text++) {
             const tGlyph* glyph = font.findChar(static_cast<unsigned char>(*text));
             if (glyph) {
-                count++;
                 t2Vector uv0(glyph->u * scaleU, glyph->v * scaleV);
                 t2Vector uv1((glyph->u + glyph->width) * scaleU, (glyph->v + glyph->height) * scaleV);
                 t2Vector half(glyph->width * scaleX * 0.5f, glyph->height * scaleY * 0.5f);
@@ -747,46 +738,34 @@ void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const char* te
                                 ScreenMatrix.Rows[1].y() * half.Vector.Y * inverseW, 0.0f, 0.0f);
                 t4Vector topLeft = projected - extent;
                 t4Vector bottomRight = projected + extent;
-                out[0] = floatBits(uv0.Vector.X) | static_cast<long long>(floatBits(uv0.Vector.Y)) << 32;
-                out[1] = static_cast<int>(topLeft.x()) | static_cast<long long>(static_cast<int>(topLeft.y())) << 16 |
-                         static_cast<long long>(static_cast<int>(topLeft.z() * topLeft.w())) << 32;
-                out[2] = floatBits(uv1.Vector.X) | static_cast<long long>(floatBits(uv1.Vector.Y)) << 32;
-                out[3] = static_cast<int>(bottomRight.x()) |
-                         static_cast<long long>(static_cast<int>(bottomRight.y())) << 16 |
-                         static_cast<long long>(static_cast<int>(bottomRight.z() * bottomRight.w())) << 32;
-                out += 4;
+                glyphSprite(topLeft, bottomRight, topLeft.z() * topLeft.w(), bottomRight.z() * bottomRight.w(), uv0, uv1);
                 x += glyph->advance * scaleX;
             }
         }
     }
-    start[0] = (count * 2 + 4) | 0x10000000;
-    start[1] = 0;
-    start[2] = 0;
-    start[3] = static_cast<unsigned long long>(static_cast<unsigned int>(count * 2 + 3) | 0x50000000) << 32;
-    start[4] = 0x2400000000000001;
-    start[5] = 0x10;
-    start[6] = 0x56;
-    start[7] = static_cast<long long>(static_cast<int>(colour.R * 242.25f)) |
-               static_cast<long long>(static_cast<int>(colour.G * 242.25f)) << 8 |
-               static_cast<long long>(static_cast<int>(colour.B * 242.25f)) << 16 |
-               static_cast<long long>(static_cast<int>(colour.A * 128.0f)) << 24 | static_cast<long long>(floatBits(1.0f)) << 32;
-    start[8] = static_cast<unsigned long long>(count) | (1UL << 15) | (1UL << 58) | (4UL << 60);
-    start[9] = 0x5252;
-    VifPtr = out + 2;
-    AddDMAToWorld(start, out, false);
 }
 
-// Draws text at (x, y) on the plane at depth z as one GS sprite per glyph, scaled by (scaleX, scaleY), with texture
+// Draws text at (x, y) on the plane at depth z as one sprite per glyph, scaled by (scaleX, scaleY), with texture
 // coordinates scaled by (scaleU, scaleV). An orthographic view maps the corners through the screen matrix; a perspective
 // one projects each glyph's centre and sizes it by 1 / w.
 void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const unsigned short* text, float scaleX, float scaleY,
                                    float scaleU, float scaleV, const tARGB& colour, float z)
 {
     ComputeNetMatrix();
-    unsigned long long* out = VifPtr;
-    unsigned long long* start = out;
-    out += 10;
-    int count = 0;
+    // PORT: each glyph goes to the host's frame (graphics_record.cpp) rather than into a GS packet.
+    const unsigned char rgba[4] = {
+        static_cast<unsigned char>(static_cast<int>(colour.R * 242.25f)), static_cast<unsigned char>(static_cast<int>(colour.G * 242.25f)),
+        static_cast<unsigned char>(static_cast<int>(colour.B * 242.25f)), static_cast<unsigned char>(static_cast<int>(colour.A * 128.0f))};
+    auto glyphSprite = [&](const t4Vector& topLeft, const t4Vector& bottomRight, float z0, float z1, const t2Vector& uv0,
+                           const t2Vector& uv1) {
+        const port::gfx::ScreenVertex corner0 = {static_cast<float>(static_cast<int>(topLeft.x())),
+                                                 static_cast<float>(static_cast<int>(topLeft.y())),
+                                                 static_cast<float>(static_cast<int>(z0)), uv0.Vector.X, uv0.Vector.Y};
+        const port::gfx::ScreenVertex corner1 = {static_cast<float>(static_cast<int>(bottomRight.x())),
+                                                 static_cast<float>(static_cast<int>(bottomRight.y())),
+                                                 static_cast<float>(static_cast<int>(z1)), uv1.Vector.X, uv1.Vector.Y};
+        port::gfx::sprite(*mCurrentDrawState, corner0, corner1, rgba, true);
+    };
     if (ViewportStack[mViewportStackIdx].Projection != PROJECTION_PERSPECTIVE) {
         float depth = ScreenMatrix.Rows[2].z() * z + ScreenMatrix.Rows[3].z();
         t4Vector topLeft;
@@ -798,7 +777,6 @@ void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const unsigned
         for (; *text; text++) {
             const tGlyph* glyph = font.findChar(*text);
             if (glyph) {
-                count++;
                 t2Vector uv0(glyph->u * scaleU, glyph->v * scaleV);
                 t2Vector uv1((glyph->u + glyph->width) * scaleU, (glyph->v + glyph->height) * scaleV);
                 topLeft.x() =
@@ -807,14 +785,7 @@ void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const unsigned
                     (y + glyph->yoffset * scaleY) * ScreenMatrix.Rows[1].y() + ScreenMatrix.Rows[3].y();
                 bottomRight.x() = topLeft.x() + glyph->width * scaleX * ScreenMatrix.Rows[0].x();
                 bottomRight.y() = topLeft.y() + glyph->height * scaleY * ScreenMatrix.Rows[1].y();
-                out[0] = floatBits(uv0.Vector.X) | static_cast<long long>(floatBits(uv0.Vector.Y)) << 32;
-                out[1] = static_cast<int>(topLeft.x()) | static_cast<long long>(static_cast<int>(topLeft.y())) << 16 |
-                         static_cast<long long>(static_cast<int>(topLeft.z())) << 32;
-                out[2] = floatBits(uv1.Vector.X) | static_cast<long long>(floatBits(uv1.Vector.Y)) << 32;
-                out[3] = static_cast<int>(bottomRight.x()) |
-                         static_cast<long long>(static_cast<int>(bottomRight.y())) << 16 |
-                         static_cast<long long>(static_cast<int>(bottomRight.z())) << 32;
-                out += 4;
+                glyphSprite(topLeft, bottomRight, topLeft.z(), bottomRight.z(), uv0, uv1);
                 x += glyph->advance * scaleX;
             }
         }
@@ -822,7 +793,6 @@ void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const unsigned
         for (; *text; text++) {
             const tGlyph* glyph = font.findChar(*text);
             if (glyph) {
-                count++;
                 t2Vector uv0(glyph->u * scaleU, glyph->v * scaleV);
                 t2Vector uv1((glyph->u + glyph->width) * scaleU, (glyph->v + glyph->height) * scaleV);
                 t2Vector half(glyph->width * scaleX * 0.5f, glyph->height * scaleY * 0.5f);
@@ -836,33 +806,11 @@ void cPS2GraphicsMan::DrawString3D(cFont& font, float x, float y, const unsigned
                                 ScreenMatrix.Rows[1].y() * half.Vector.Y * inverseW, 0.0f, 0.0f);
                 t4Vector topLeft = projected - extent;
                 t4Vector bottomRight = projected + extent;
-                out[0] = floatBits(uv0.Vector.X) | static_cast<long long>(floatBits(uv0.Vector.Y)) << 32;
-                out[1] = static_cast<int>(topLeft.x()) | static_cast<long long>(static_cast<int>(topLeft.y())) << 16 |
-                         static_cast<long long>(static_cast<int>(topLeft.z() * topLeft.w())) << 32;
-                out[2] = floatBits(uv1.Vector.X) | static_cast<long long>(floatBits(uv1.Vector.Y)) << 32;
-                out[3] = static_cast<int>(bottomRight.x()) |
-                         static_cast<long long>(static_cast<int>(bottomRight.y())) << 16 |
-                         static_cast<long long>(static_cast<int>(bottomRight.z() * bottomRight.w())) << 32;
-                out += 4;
+                glyphSprite(topLeft, bottomRight, topLeft.z() * topLeft.w(), bottomRight.z() * bottomRight.w(), uv0, uv1);
                 x += glyph->advance * scaleX;
             }
         }
     }
-    start[0] = (count * 2 + 4) | 0x10000000;
-    start[1] = 0;
-    start[2] = 0;
-    start[3] = static_cast<unsigned long long>(static_cast<unsigned int>(count * 2 + 3) | 0x50000000) << 32;
-    start[4] = 0x2400000000000001;
-    start[5] = 0x10;
-    start[6] = 0x56;
-    start[7] = static_cast<long long>(static_cast<int>(colour.R * 242.25f)) |
-               static_cast<long long>(static_cast<int>(colour.G * 242.25f)) << 8 |
-               static_cast<long long>(static_cast<int>(colour.B * 242.25f)) << 16 |
-               static_cast<long long>(static_cast<int>(colour.A * 128.0f)) << 24 | static_cast<long long>(floatBits(1.0f)) << 32;
-    start[8] = static_cast<unsigned long long>(count) | (1UL << 15) | (1UL << 58) | (4UL << 60);
-    start[9] = 0x5252;
-    VifPtr = out + 2;
-    AddDMAToWorld(start, out, false);
 }
 
 // Draws a strip of menu vertices in packets of at most 0x49, each overlapping the last by two.
@@ -876,51 +824,27 @@ void cPS2GraphicsMan::DrawMenuStrip(int numVertices, const tBxVertex* vertices, 
         mDrawStateDirty = true;
     }
     ComputeNetMatrix();
-    unsigned long long prim;
-    unsigned long long regs;
-    if (mCurrentDrawState->Unknown08 >= 0) {
-        prim = 0x5C;
-        regs = 0x412;
-    } else {
-        prim = 0x4C;
-        regs = 0x41F;
+    // PORT: VU1 program 5 put the strip's corners through the screen matrix; that is done here, and the strip goes to
+    // the host's frame (graphics_record.cpp). Gouraud shaded and blended, textured when the state has a texture.
+    std::vector<port::gfx::HomogeneousVertex> corners(numVertices > 0 ? numVertices : 0);
+    for (int i = 0; i < numVertices; i++) {
+        const tBxVertex& in = vertices[i];
+        const t4Vector c = ScreenNetMatrix * in.Position;
+        port::gfx::HomogeneousVertex& out = corners[i];
+        out.x = c.x();
+        out.y = c.y();
+        out.z = c.z();
+        out.w = c.w();
+        const float q = in.Q != 0.0f ? in.Q : 1.0f;
+        out.u = in.U / q;
+        out.v = in.V / q;
+        out.rgba[0] = static_cast<unsigned char>(in.R);
+        out.rgba[1] = static_cast<unsigned char>(in.G);
+        out.rgba[2] = static_cast<unsigned char>(in.B);
+        out.rgba[3] = static_cast<unsigned char>(in.A);
     }
-    unsigned long long* start = VifPtr;
-    int vertex = 0;
-    bool overlap = false;
-    while (numVertices != 0) {
-        int n;
-        if (overlap) {
-            n = numVertices < 0x48 ? numVertices : 0x47;
-            vertex -= 2;
-            numVertices -= n;
-            n += 2;
-        } else {
-            n = numVertices < 0x4A ? numVertices : 0x49;
-            numVertices -= n;
-        }
-        *VifPtr++ = (n * 3 + 4) | 0x10000000;
-        *VifPtr++ = 0;
-        *VifPtr++ = 0;
-        *VifPtr++ = static_cast<unsigned long long>(static_cast<unsigned int>((n * 3 + 2) << 16) | 0x6C008000) << 32;
-        *VifPtr++ = static_cast<unsigned long long>(n) | (1UL << 15) | (1UL << 46) | (prim << 47) | (3UL << 60);
-        *VifPtr++ = regs;
-        *VifPtr++ = static_cast<long long>(n) * 3;
-        *VifPtr++ = 0;
-        tBxVertex* dest = ps2_ptr_cast<tBxVertex*>(VifPtr);
-        int count = n;
-        while (count--) {
-            *dest++ = vertices[vertex];
-            vertex++;
-        }
-        VifPtr = ps2_ptr_cast<unsigned long long*>(ps2_ptr_cast<tBxVertex*>(VifPtr) + n);
-        *VifPtr++ = 0;
-        *VifPtr++ = static_cast<unsigned long long>(program | 0x14000000) << 32;
-        overlap = true;
-    }
-    unsigned long long* end = VifPtr;
-    VifPtr += 2;
-    AddDMAToWorld(start, end, false);
+    port::gfx::strip(*mCurrentDrawState, corners.data(), numVertices, mCurrentDrawState->Unknown08 >= 0);
+    (void)unknown;
     setCommand(mCurrentDrawState, mDrawStateDirty, 0, 0);
 }
 
@@ -1176,6 +1100,7 @@ void cPS2GraphicsMan::DrawCharModel(const tCharModel* model, const t4Matrix* mat
                 }
                 end = VifPtr;
                 VifPtr += 2;
+                port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
                 AddDMAToWorld(start, end, false);
             }
             if (material->Flags & 0x100) {
@@ -1260,6 +1185,7 @@ void cPS2GraphicsMan::DrawCharModel(const tCharModel* model, const t4Matrix* mat
                 }
                 end = VifPtr;
                 VifPtr += 2;
+                port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
                 AddDMAToWorld(start, end, false);
             }
             firstBlock += material->NumTracks;
@@ -1348,6 +1274,7 @@ void cPS2GraphicsMan::DrawCharShadowModel(int flag, int unknown, const cBoarderM
                     *VifPtr++ = 0;
                     unsigned long long* end = VifPtr;
                     VifPtr += 2;
+                    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
                     AddDMAToWorld(start, end, true);
                 }
             }
@@ -1451,6 +1378,7 @@ bool cPS2GraphicsMan::ApplyDisplayMode(unsigned int frameWidth, unsigned int fra
     FrameHeight = frameHeight;
     gFrameWidth = frameWidth;
     gFrameHeight = frameHeight;
+    port::gfx::begin_frame(mTexMan, FrameWidth, FrameHeight);
     Interlace = interlace;
     FieldMode = fieldMode;
     OutputMode = 2;
@@ -1676,9 +1604,11 @@ void cPS2GraphicsMan::SetNewTextureData(int textureId, const SHAPE* shape)
         REF_decode(shape + 1, buffer + 1, 1);
         buffer->type &= 0x7F;
         mTexMan->SetNewTextureData(ps2_ptr_cast<const char*>(buffer + 1), clut, textureId);
+        port::gfx::texture_changed(textureId);
         REAL__MEM_free(buffer);
     } else {
         mTexMan->SetNewTextureData(ps2_ptr_cast<const char*>(shape + 1), clut, textureId);
+        port::gfx::texture_changed(textureId);
     }
 }
 
@@ -1704,9 +1634,11 @@ void cPS2GraphicsMan::SetNewTextureData(int textureId, const char* data, const c
         REF_decode(shape + 1, buffer + 1, 1);
         buffer->type &= 0x7F;
         mTexMan->SetNewTextureData(ps2_ptr_cast<const char*>(buffer + 1), clut, textureId);
+        port::gfx::texture_changed(textureId);
         REAL__MEM_free(buffer);
     } else {
         mTexMan->SetNewTextureData(ps2_ptr_cast<const char*>(shape + 1), clut, textureId);
+        port::gfx::texture_changed(textureId);
     }
 }
 
@@ -1717,6 +1649,7 @@ bool cPS2GraphicsMan::LockFrameToTexture(int textureId)
     mTexMan->AddFrameTargetPacket(textureId, VifPtr);
     unsigned long long* end = VifPtr;
     VifPtr += 2;
+    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
     AddDMAToWorld(start, end, false);
     return true;
 }
@@ -1745,6 +1678,7 @@ bool cPS2GraphicsMan::RestoreFrameLock()
     start[11] = 0x18;
     unsigned long long* end = start + 12;
     VifPtr = end + 2;
+    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
     AddDMAToWorld(start, end, true);
     return false;
 }
@@ -1762,6 +1696,7 @@ void cPS2GraphicsMan::ShadowClearLockTexture(int textureId, const tARGB& colour)
     mTexMan->AddClearPacket(textureId, colour, VifPtr);
     unsigned long long* end = VifPtr;
     VifPtr += 2;
+    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
     AddDMAToWorld(start, end, true);
 }
 
@@ -1945,6 +1880,7 @@ void cPS2GraphicsMan::RenderModel(const tModelRecord* model, const tMaterialBloc
             start[25] = texLongs2[7];
             start[26] = 0x50000000 | static_cast<unsigned long long>(ps2_ptr_cast<unsigned int>(context->Data)) << 32;
             start[27] = 0;
+            port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
             AddDMAToWorld(start, start + 28, false);
             VifPtr += 30;
         }
@@ -1999,6 +1935,7 @@ void cPS2GraphicsMan::RenderParticleEmitter(const tParticleEmitter& emitter)
     unsigned long long* end = VifPtr;
     VifPtr += 2;
     ComputeNetMatrix();
+    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
     AddDMAToWorld(start, end, false);
     SetAlphaSort(0, 0);
     setCommand(mCurrentDrawState, mDrawStateDirty, 0, 0);
@@ -2027,6 +1964,7 @@ void cPS2GraphicsMan::RenderSnowBoxFlakes(const tSnowBoxData& data)
     unsigned long long* end = VifPtr;
     VifPtr += 2;
     ComputeNetMatrix();
+    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
     AddDMAToWorld(start, end, false);
     SetAlphaSort(0, 0);
     setCommand(mCurrentDrawState, mDrawStateDirty, 0, 0);
@@ -2131,6 +2069,7 @@ inline cLineBuilder::~cLineBuilder()
         header[1] = 0;
         header[2] = 0;
         header[3] = static_cast<unsigned long long>(static_cast<unsigned int>(qwc - 2) | 0x50000000) << 32;
+        port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
         static_cast<cPS2GraphicsMan*>(cAppMan::TheAppMan->GraphicsMan)->AddDMAToWorld(DMATag, end, false);
     }
 }
@@ -2717,6 +2656,7 @@ void cPS2GridMesh::Render(const t4Matrix* instanceMatrix, int texture, t4Matrix*
     start[27] = 0;
     unsigned long long* end = start + 28;
     m_pGfxMan->VifPtr = end + 2;
+    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
     m_pGfxMan->AddDMAToWorld(start, end, false);
 }
 
@@ -2795,7 +2735,7 @@ void cPS2GridMesh::BuildPacket(int numStrip, int stripLen, tGridStrip* strips, c
         int base = i == 0 ? 0xB : 0;
         *p++ = 0x0100010100000000;
         *p++ = static_cast<unsigned long long>(static_cast<unsigned int>(base) | 0x6C028000) << 32;
-        *p++ = static_cast<unsigned long long>(Chunks[i].NumVertices) | (1UL << 15) | (1UL << 46) | (prim << 47) |
+        *p++ = static_cast<unsigned long long>(Chunks[i].NumVertices) | (1ULL << 15) | (1ULL << 46) | (prim << 47) |
                (nreg << 60);
         *p++ = regs;
         *p++ = Chunks[i].NumStrips;
@@ -2936,17 +2876,14 @@ int cPS2GraphicsMan::GetOutCode(const t4Vector& pos)
 }
 
 
+// PORT: a packet for the GS, from a draw the port doesn't make natively yet: nothing reads it (graphics_record.cpp
+// makes the host's frame from the draws that are native).
 void cPS2GraphicsMan::AddDMAToWorld(unsigned long long* start, unsigned long long* end, bool flag)
 {
-    if (mDrawStateDirty) {
-        mDrawStateMan->setState(mCurrentDrawState);
-        mDrawStateDirty = false;
-    }
-    if (mDrawStateDirty2 != 0) {
-        mDrawStateMan->SetTextures(mCurrentDrawState->Unknown08, mCurrentDrawState->Unknown0A);
-        mDrawStateDirty2 = 0;
-    }
-    mDrawStateMan->AddDMA(start, end, flag);
+    (void)start;
+    (void)end;
+    (void)flag;
+    port::gfx::unported("packets");
 }
 
 void cPS2GraphicsMan::ApplyDrawState()

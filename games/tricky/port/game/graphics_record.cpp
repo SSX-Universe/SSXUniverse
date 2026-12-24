@@ -1,0 +1,403 @@
+// The frame's draws as host commands (graphics_record.h).
+//
+// A draw's state comes from the tPS2DrawState the game set, field by field as cPS2DrawStateMan::SetupDrawState reads it
+// (render/bxps2tex.cpp, render/bxps2ds.cpp): the blend mode, the alpha and depth tests, the depth mask, clamping and
+// the two texture ids. Colours stay the GS's raw values over 255 (128 is 1.0 for a texture's colour and every alpha),
+// so draws scale by 255/128 (colour_scale, alpha_scale), as SSX 3's port does.
+#include "graphics_record.h"
+
+#include <string.h>
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "common.h"
+#include "render/bxps2tex.h"
+#include "render/ps2drawstate.h"
+
+#include "../core/log.h"
+#include "graphics_native.h"
+
+namespace port {
+namespace gfx {
+namespace {
+
+constexpr float kRawToOne = 255.0f / 128.0f; // a raw GS value of 128 as 1.0
+
+struct TextureRecord {
+    const char* data = nullptr;
+    const char* palette = nullptr;
+    int width = 0, height = 0, format = -1;
+    bool changed = true;
+};
+
+struct State {
+    std::vector<SsxGfxVertex> vertices;
+    std::vector<uint32_t> indices;
+    std::vector<SsxGfxDraw> draws;
+    std::vector<SsxGfxTextureCommand> textureCommands;
+    std::vector<std::vector<uint8_t>> pixels; // kept until the frame is shown
+    std::vector<TextureRecord> sent;          // what the host has, by texture id
+    cPS2TexMan* texMan = nullptr;
+    int width = 512, height = 448;
+    unsigned frames = 0;
+    std::map<std::string, int> unported;      // draws not made yet, by the manager's function, since the last note
+};
+
+State g;
+
+// --- textures ---------------------------------------------------------------------------------------------------
+
+uint32_t rgba32(uint8_t r, uint8_t g8, uint8_t b, uint8_t a)
+{
+    return (uint32_t)r | ((uint32_t)g8 << 8) | ((uint32_t)b << 16) | ((uint32_t)a << 24);
+}
+
+// The texture's top level as RGBA8 with the GS's raw values. Its data is as cPS2TexMan::AddTexture keeps it: linear
+// (the port leaves out layOutMemory's swizzle), 8-bit palettes in the GS's CSM1 order.
+bool decode(const tPS2TexEntry& tex, std::vector<uint8_t>& out)
+{
+    const int w = tex.Width, h = tex.Height;
+    if (!tex.Data || w <= 0 || h <= 0 || w > 4096 || h > 4096) return false;
+    out.resize((size_t)w * h * 4);
+    uint32_t* dst = reinterpret_cast<uint32_t*>(out.data());
+    const unsigned char* src = reinterpret_cast<const unsigned char*>(tex.Data);
+    switch (tex.TexelFormat) {
+    case 0: // 32-bit
+        memcpy(dst, src, (size_t)w * h * 4);
+        return true;
+    case 1: // 24-bit
+        for (int i = 0; i < w * h; i++) dst[i] = rgba32(src[i * 4], src[i * 4 + 1], src[i * 4 + 2], 0x80);
+        return true;
+    case 2:    // 16-bit
+    case 10: { // 16-bit, the other layout in GS memory
+        const uint16_t* p = reinterpret_cast<const uint16_t*>(src);
+        for (int i = 0; i < w * h; i++) {
+            const uint16_t c = p[i];
+            dst[i] = rgba32((uint8_t)((c & 0x1F) << 3), (uint8_t)(((c >> 5) & 0x1F) << 3),
+                            (uint8_t)(((c >> 10) & 0x1F) << 3), (c & 0x8000) ? 0x80 : 0);
+        }
+        return true;
+    }
+    case 0x13:   // 8-bit: of each 32 palette entries, 8-15 and 16-23 are kept swapped (CSM1)
+    case 0x1B: { // 8-bit, kept in the top bytes of 32-bit words in GS memory: the same data
+        if (!tex.Palette) return false;
+        const uint32_t* pal = reinterpret_cast<const uint32_t*>(tex.Palette);
+        for (int i = 0; i < w * h; i++) {
+            const unsigned idx = src[i];
+            dst[i] = pal[(idx & ~0x18u) | ((idx & 0x08u) << 1) | ((idx & 0x10u) >> 1)];
+        }
+        return true;
+    }
+    case 0x14: { // 4-bit, 16 entries
+        if (!tex.Palette) return false;
+        const uint32_t* pal = reinterpret_cast<const uint32_t*>(tex.Palette);
+        for (int i = 0; i < w * h; i++) dst[i] = pal[(src[i >> 1] >> ((i & 1) * 4)) & 0xF];
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+// Makes sure the host has texture id as it is now; false when it can't be had (no pixels, a format not known).
+bool ensure_texture(int id)
+{
+    if (!g.texMan || id < 0 || id >= g.texMan->NumTextures || id >= SSX_GFX_MAX_TEXTURES) return false;
+    const tPS2TexEntry& tex = g.texMan->Textures[id];
+    if ((int)g.sent.size() <= id) g.sent.resize(id + 1);
+    TextureRecord& rec = g.sent[id];
+    if (!rec.changed && rec.data == tex.Data && rec.palette == tex.Palette && rec.width == tex.Width &&
+        rec.height == tex.Height && rec.format == tex.TexelFormat) {
+        return rec.format >= 0;
+    }
+    rec.data = tex.Data;
+    rec.palette = tex.Palette;
+    rec.width = tex.Width;
+    rec.height = tex.Height;
+    rec.changed = false;
+    std::vector<uint8_t> px;
+    if (!decode(tex, px)) {
+        rec.format = -1;
+        static int noted;
+        if (noted++ < 8)
+            PORT_LOGW("graphics: texture %d (%.8s, format 0x%X, %dx%d) can't be decoded", id, tex.Name,
+                      tex.TexelFormat, tex.Width, tex.Height);
+        return false;
+    }
+    rec.format = tex.TexelFormat;
+    SsxGfxTextureCommand create = {};
+    create.op = SSX_GFX_TEXTURE_CREATE;
+    create.id = id;
+    create.width = tex.Width;
+    create.height = tex.Height;
+    create.mipmaps = 1;
+    g.textureCommands.push_back(create);
+    g.pixels.push_back(std::move(px));
+    SsxGfxTextureCommand upload = create;
+    upload.op = SSX_GFX_TEXTURE_UPLOAD;
+    upload.pixels = g.pixels.back().data();
+    g.textureCommands.push_back(upload);
+    return true;
+}
+
+// --- draw state -------------------------------------------------------------------------------------------------
+
+// The game's blend modes (cGSPacket::setAlpha's cases) as the host's. Each is (A - B) * C + D over the source colour
+// Cs, the frame's Cd, the source alpha As and the fixed value of the draw state; mode 0 doesn't blend.
+void set_blend(SsxGfxDraw& d, int mode, int fix)
+{
+    d.blend = 1;
+    d.blend_op = SSX_GFX_BLEND_ADD;
+    d.alpha_op = SSX_GFX_BLEND_ADD;
+    d.alpha_src = SSX_GFX_BLEND_ZERO;
+    d.alpha_dst = SSX_GFX_BLEND_ONE; // the frame's alpha stays, as the GS's blend leaves it
+    d.blend_constant = (float)fix / 128.0f;
+    auto set = [&](uint8_t op, uint8_t src, uint8_t dst) {
+        d.blend_op = op;
+        d.blend_src = src;
+        d.blend_dst = dst;
+    };
+    switch (mode) {
+    case 0: // Cs
+        d.blend = 0;
+        break;
+    case 1: // (Cs - 0) * Ad + Cd
+        set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_DST_ALPHA, SSX_GFX_BLEND_ONE);
+        break;
+    case 2: // (Cd - 0) * As + 0
+        set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_ZERO, SSX_GFX_BLEND_SRC_ALPHA);
+        break;
+    case 3: // (Cs - Cd) * As + Cd, the usual blend
+        set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_SRC_ALPHA, SSX_GFX_BLEND_ONE_MINUS_SRC_ALPHA);
+        break;
+    case 4: // (0 - Cd) * As + Cd
+        set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_ZERO, SSX_GFX_BLEND_ONE_MINUS_SRC_ALPHA);
+        break;
+    case 5: // Cs * As + Cd, adding
+        set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_SRC_ALPHA, SSX_GFX_BLEND_ONE);
+        break;
+    case 6: // (Cd - Cs) * As + 0
+        set(SSX_GFX_BLEND_REVERSE_SUBTRACT, SSX_GFX_BLEND_SRC_ALPHA, SSX_GFX_BLEND_SRC_ALPHA);
+        break;
+    case 7: // Cd - Cs * As, taking away
+        set(SSX_GFX_BLEND_REVERSE_SUBTRACT, SSX_GFX_BLEND_SRC_ALPHA, SSX_GFX_BLEND_ONE);
+        break;
+    case 8: // Cd * As + Cd
+        set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_ZERO, SSX_GFX_BLEND_ONE); // as near as one blend gets: Cd
+        break;
+    case 9: // (Cs - Cd) * fix + Cd
+        set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_CONSTANT, SSX_GFX_BLEND_ONE_MINUS_CONSTANT);
+        break;
+    case 10: // Cs * fix + Cd
+        set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_CONSTANT, SSX_GFX_BLEND_ONE);
+        break;
+    default:
+        d.blend = 0;
+        break;
+    }
+}
+
+// The draw the game's state makes (cPS2DrawStateMan::SetupDrawState's reading of it, context 1).
+SsxGfxDraw make_draw(const tPS2DrawState& s, bool textured)
+{
+    SsxGfxDraw d = {};
+    d.texture0 = -1;
+    d.texture1 = -1;
+    d.colour_scale = kRawToOne;
+    d.alpha_scale = kRawToOne;
+    if (textured && ensure_texture(s.Unknown08)) {
+        d.texture0 = s.Unknown08;
+        d.combine = SSX_GFX_COMBINE_MODULATE; // cPS2TexMan::EnsureResident: modulate, the texture's alpha used
+        d.texture_alpha = 1;
+        d.linear_mag = 1;
+        d.linear_min = 1;
+        const uint8_t wrap = s.Unknown14 ? SSX_GFX_WRAP_CLAMP : SSX_GFX_WRAP_REPEAT;
+        d.wrap_u = wrap;
+        d.wrap_v = wrap;
+    }
+    set_blend(d, (int)s.Unknown15, s.Unknown0C);
+    switch (s.Unknown13) { // the alpha test: 0 none, 1 less than the reference, 2 greater
+    case 1:
+        d.alpha_test = SSX_GFX_COMPARE_LESS;
+        break;
+    case 2:
+        d.alpha_test = SSX_GFX_COMPARE_GREATER;
+        break;
+    default:
+        d.alpha_test = SSX_GFX_COMPARE_ALWAYS;
+        break;
+    }
+    d.alpha_ref = (float)(s.Unknown06 & 0xFF) / 255.0f;
+    switch (s.Unknown12) { // the depth test, the GS's larger-is-nearer turned round: 0 nearer, 1 as near, 2 none
+    case 0:
+        d.depth_test = SSX_GFX_COMPARE_LESS;
+        break;
+    case 1:
+        d.depth_test = SSX_GFX_COMPARE_LESS_EQUAL;
+        break;
+    default:
+        d.depth_test = SSX_GFX_COMPARE_ALWAYS;
+        break;
+    }
+    d.depth_write = s.Unknown11 ? 0 : 1;
+    return d;
+}
+
+bool same_draw(const SsxGfxDraw& a, const SsxGfxDraw& b)
+{
+    SsxGfxDraw x = a, y = b;
+    x.first_index = y.first_index = 0;
+    x.index_count = y.index_count = 0;
+    return memcmp(&x, &y, sizeof(x)) == 0;
+}
+
+SsxGfxDraw& current_draw(const SsxGfxDraw& d)
+{
+    if (g.draws.empty() || !same_draw(g.draws.back(), d)) {
+        g.draws.push_back(d);
+        g.draws.back().first_index = (uint32_t)g.indices.size();
+    }
+    return g.draws.back();
+}
+
+// A corner in clip space: the GS's window is centred on (2048, 2048), the frame's middle.
+uint32_t vertex(const ScreenVertex& v, const unsigned char rgba[4])
+{
+    SsxGfxVertex o = {};
+    const float px = v.x / 16.0f - (2048.0f - (float)g.width / 2.0f);
+    const float py = v.y / 16.0f - (2048.0f - (float)g.height / 2.0f);
+    o.x = px * 2.0f / (float)g.width - 1.0f;
+    o.y = 1.0f - py * 2.0f / (float)g.height;
+    const float z = 1.0f - v.z / 16777216.0f;
+    o.z = z < 0.0f ? 0.0f : (z > 1.0f ? 1.0f : z);
+    o.w = 1.0f;
+    o.u = v.u;
+    o.v = v.v;
+    o.r = rgba[0] / 255.0f;
+    o.g = rgba[1] / 255.0f;
+    o.b = rgba[2] / 255.0f;
+    o.a = rgba[3] / 255.0f;
+    g.vertices.push_back(o);
+    return (uint32_t)(g.vertices.size() - 1);
+}
+
+} // namespace
+
+void begin_frame(cPS2TexMan* texMan, int width, int height)
+{
+    g.texMan = texMan;
+    g.width = width > 0 ? width : 512;
+    g.height = height > 0 ? height : 448;
+}
+
+void sprite(const tPS2DrawState& state, const ScreenVertex& a, const ScreenVertex& b, const unsigned char rgba[4],
+            bool textured)
+{
+    // A GS sprite takes its depth from its second corner.
+    ScreenVertex c[4] = {a, a, b, a};
+    c[0].z = c[1].z = c[3].z = b.z;
+    c[1].x = b.x;
+    c[1].u = b.u;
+    c[3].y = b.y;
+    c[3].v = b.v;
+    SsxGfxDraw& d = current_draw(make_draw(state, textured));
+    uint32_t i[4];
+    for (int k = 0; k < 4; k++) i[k] = vertex(c[k], rgba);
+    const uint32_t order[6] = {i[0], i[1], i[2], i[0], i[2], i[3]};
+    g.indices.insert(g.indices.end(), order, order + 6);
+    d.index_count += 6;
+}
+
+void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured)
+{
+    if (count < 3) return;
+    SsxGfxDraw& d = current_draw(make_draw(state, textured));
+    const uint32_t first = (uint32_t)g.vertices.size();
+    const float baseX = 2048.0f - (float)g.width / 2.0f, baseY = 2048.0f - (float)g.height / 2.0f;
+    for (int i = 0; i < count; i++) {
+        const HomogeneousVertex& h = vertices[i];
+        SsxGfxVertex o = {};
+        o.x = (h.x / 16.0f - baseX * h.w) * 2.0f / (float)g.width - h.w;
+        o.y = h.w - (h.y / 16.0f - baseY * h.w) * 2.0f / (float)g.height;
+        o.z = h.w - h.z / 16777216.0f;
+        o.w = h.w;
+        o.u = h.u;
+        o.v = h.v;
+        o.r = h.rgba[0] / 255.0f;
+        o.g = h.rgba[1] / 255.0f;
+        o.b = h.rgba[2] / 255.0f;
+        o.a = h.rgba[3] / 255.0f;
+        g.vertices.push_back(o);
+    }
+    for (int i = 2; i < count; i++) { // a strip's triangles, every other one turned round
+        const uint32_t a = first + i - 2, b = first + i - 1, c = first + i;
+        if (i & 1) {
+            g.indices.push_back(b);
+            g.indices.push_back(a);
+        } else {
+            g.indices.push_back(a);
+            g.indices.push_back(b);
+        }
+        g.indices.push_back(c);
+        d.index_count += 3;
+    }
+}
+
+void unported(const char* what)
+{
+    g.unported[what]++;
+}
+
+void present(unsigned int clearColour)
+{
+    SsxGfxPass passes[2] = {};
+    passes[0].kind = SSX_GFX_PASS_CLEAR;
+    passes[0].target = -1;
+    passes[0].colour[0] = (float)(clearColour & 0xFF) / 255.0f;
+    passes[0].colour[1] = (float)((clearColour >> 8) & 0xFF) / 255.0f;
+    passes[0].colour[2] = (float)((clearColour >> 16) & 0xFF) / 255.0f;
+    passes[0].colour[3] = 0x80 / 255.0f;
+    passes[0].rect[2] = g.width;
+    passes[0].rect[3] = g.height;
+    passes[1].kind = SSX_GFX_PASS_DRAWS;
+    passes[1].target = -1;
+    passes[1].count = (uint32_t)g.draws.size();
+
+    SsxGfxFrame frame = {};
+    frame.width = g.width;
+    frame.height = g.height;
+    frame.display_scale[0] = frame.display_scale[1] = frame.display_scale[2] = 1.0f;
+    frame.textures = g.textureCommands.data();
+    frame.texture_count = (uint32_t)g.textureCommands.size();
+    frame.vertices = g.vertices.data();
+    frame.vertex_count = (uint32_t)g.vertices.size();
+    frame.indices = g.indices.data();
+    frame.index_count = (uint32_t)g.indices.size();
+    frame.draws = g.draws.data();
+    frame.draw_count = (uint32_t)g.draws.size();
+    frame.passes = passes;
+    frame.pass_count = g.draws.empty() ? 1 : 2;
+    if (++g.frames % 300 == 1) {
+        std::string missing;
+        for (const auto& u : g.unported) missing += " " + u.first + " x" + std::to_string(u.second);
+        PORT_LOGI("graphics: frame %u: %u draws, %u vertices; not drawn yet since the last note:%s", g.frames,
+                  frame.draw_count, frame.vertex_count, missing.empty() ? " nothing" : missing.c_str());
+        g.unported.clear();
+    }
+    present_frame(&frame);
+    g.vertices.clear();
+    g.indices.clear();
+    g.draws.clear();
+    g.textureCommands.clear();
+    g.pixels.clear();
+}
+
+void texture_changed(int textureId)
+{
+    if (textureId >= 0 && textureId < (int)g.sent.size()) g.sent[textureId].changed = true;
+}
+
+} // namespace gfx
+} // namespace port

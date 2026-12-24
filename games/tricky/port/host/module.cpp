@@ -239,8 +239,13 @@ void present_cleared_frame(uint32_t colour, unsigned int width, unsigned int hei
     frame.display_scale[0] = frame.display_scale[1] = frame.display_scale[2] = 1.0f;
     frame.passes = &clear;
     frame.pass_count = 1;
+    present_frame(&frame);
+}
+
+void present_frame(const SsxGfxFrame* frame)
+{
     g_present_start = std::chrono::steady_clock::now().time_since_epoch().count();
-    if (g_host && g_host->present && g_host->present(g_host->host, &frame) != 0) {
+    if (g_host && g_host->present && g_host->present(g_host->host, frame) != 0) {
         g_quit = true;
     }
     g_present_start = 0;
