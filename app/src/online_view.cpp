@@ -676,11 +676,8 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
   if (racing && hud_) {
     std::vector<std::string> lines;
     if (watched_) {
-      const bool pad = !pads_.empty();
-      lines = {std::format("{} for the others  \xC2\xB7  {} for the camera", pad ? "D-pad" : "Left and Right", pad ? "Triangle (Y)" : "C")};
-      if (!hud_->ShowsResults()) lines[0] = std::format("Watching {}  \xC2\xB7  {}", others_[watched_ - 1].name, lines[0]);
-    }
-    else if (race_->Phase() == online::RidePhase::Finished && !hud_->ShowsResults()) lines = {WhatNow()};
+      if (!hud_->ShowsResults()) lines = {std::format("Watching {}", others_[watched_ - 1].name)};
+    } else if (race_->Phase() == online::RidePhase::Finished && !hud_->ShowsResults()) lines = {WhatNow()};
     DrawHud(canvas, size, std::move(lines));
   } else if (racing) {
     DrawRace(canvas, theme, size);
@@ -926,6 +923,7 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
     view.speed = online::Length(other.Computer() || !other.known ? them.velocity : other.now.velocity);  // another machine says how fast
     view.details = them.details;
     view.through = !StillRiding(watched_);
+    view.camera = riders_->CameraName();
     view.distance = view.length - std::clamp(others_[watched_ - 1].left.Left(), 0.0f, view.length);
     view.time = view.clock;
   }

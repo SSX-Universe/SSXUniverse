@@ -320,6 +320,7 @@ public:
   }
   void Watch(size_t rider) override { stage_.Watch(rider); }
   void NextCamera() override { stage_.NextCamera(); }
+  std::string CameraName() const override { return stage_.CameraName(); }
   const online::ThingsNow& Things() const override { return stage_.Things(); }
   online::CoursePicture* Picture(rhi::Device& device) override { return stage_.Picture(device); }
 

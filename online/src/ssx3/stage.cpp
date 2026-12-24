@@ -1029,6 +1029,15 @@ void Stage::NextCamera() {
   }
 }
 
+const char* Stage::CameraName() const {
+  if (!camera_) return "";
+  switch (camera_->getChaseController()->CamSwitchRecord.PlayerChoiceType) {
+    case game::CAMERA_ALGORITHM_CHASE_FAR: return "Far camera";
+    case game::CAMERA_ALGORITHM_CHASE_NEAR: return "Close camera";
+    default: return "Standard camera";
+  }
+}
+
 // What the camera asks of a flight (cAirPredictor), of whom another machine moves, from what that one foresees of it.
 void Stage::Fly(Riding& me, const online::RiderState& state) {
   constexpr float kStep = 1.0f / 60.0f, kGravity = 981.0f;  // cm/s²

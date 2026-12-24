@@ -59,6 +59,7 @@ struct HudView {
   // while `phase` is still this player's.
   bool watching = false;
   bool through = false;   // whether the one who is watched is at the finish by now
+  std::string camera;     // and which of the game's cameras follows them (Riders::CameraName); UTF-8
   double endsIn = -1.0;  // seconds until the race is over for who is still in it, once somebody has finished; below zero before
   double limit = -1.0;   // how long the event lasts (Style::TimeLimit), below zero without a limit
   bool bestNow = false;  // whether this one beat an earlier one

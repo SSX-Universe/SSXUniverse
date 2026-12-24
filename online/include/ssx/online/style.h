@@ -128,6 +128,8 @@ public:
   // Another of the game's ways to look at whom Watch chose, if it has several: each time the next, and after the last the
   // first again.
   virtual void NextCamera() {}
+  // What to call the one it is now, for the player; empty where the game has only one.
+  virtual std::string CameraName() const { return {}; }
   // How many times as far as the game's own camera sees, 1 or more. Changes nothing about the ride.
   virtual void SetRenderDistance(float times) { (void)times; }
   // Which of their character's figures the game draws somebody with who is at `place`, as seen from `view`: 0 for the

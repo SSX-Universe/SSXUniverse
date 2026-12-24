@@ -92,6 +92,7 @@ public:
   void Place(size_t rider, const online::RiderState* state);
   void Watch(size_t rider);  // whom the camera follows
   void NextCamera();         // from how far away it follows whom Watch chose
+  const char* CameraName() const;
   // One of them punched a rider of this machine. Nothing happens if it can't have.
   void Punched(size_t by, size_t rider, float strength, online::Vec3 direction);
 

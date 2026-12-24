@@ -312,7 +312,7 @@ public:
     w.Graphics.Quads.clear();
     if (stepped_) splashes_->render();
     if (stepped_) hud_->onRender2D();
-    if (stepped_ && showing_) Board(v);
+    if (stepped_ && showing_) Board(v), Camera(v);
     if (results_) w.UI.render2D();
     w.Graphics.State = {};
     if (v.phase == online::RidePhase::Finished && !results_) Best(v);
@@ -513,7 +513,7 @@ private:
     constexpr size_t kMostRows = 8;
     const size_t rows = std::min(v.standings.size(), kMostRows);
     const float height = kHeader + kRow * static_cast<float>(rows) + 2.0f * kBorder;
-    const float top = v.event == online::EventKind::Slopestyle ? 24.0f : 48.0f;  // right below their place, which only a race shows
+    const float top = v.event == online::EventKind::Slopestyle ? 24.0f : 92.0f;  // right below their place, which only a race shows
     const float in = std::clamp(static_cast<float>(sinceWatching_) / 30.0f, 0.0f, 1.0f), away = (1.0f - in) * (1.0f - in);
     const float left = kLeft - w.Margin - away * (kLeft + kWidth + 30.0f);
 
@@ -569,6 +569,19 @@ private:
     }
     numbers_.setScale(1.0f, 1.0f), text_.setScale(1.0f, 1.0f);
     numbers_.setShadowOffset(usual), text_.setShadowOffset(usual);
+  }
+
+  // Which camera the player watches them with, in the bottom right corner.
+  void Camera(const HudView& v) const {
+    if (v.camera.empty()) return;
+    constexpr float kSize = 0.6f, kRight = 24.0f, kBottom = 456.0f;
+    std::string line = Plain(v.camera);
+    for (char& c : line) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    world_->Graphics.SetDrawLayer(29);
+    numbers_.setScale(kSize, kSize);
+    numbers_.Color = game::tARGB(1.0f, 1.0f, 1.0f, 1.0f);
+    numbers_.text(640.0f + world_->Margin - kRight - numbers_.textExtent(kSize, kSize, line.c_str(), nullptr, false), kBottom - numbers_.getMaxCharHeight() * kSize, line.c_str());
+    numbers_.setScale(1.0f, 1.0f);
   }
 
   // The best time so far, below theirs (renderFinishMessage).
