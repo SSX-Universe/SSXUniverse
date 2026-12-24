@@ -18,10 +18,6 @@
 namespace ssx::platform {
 namespace {
 
-std::filesystem::path ToPath(const std::string& utf8) {
-  return std::filesystem::path(reinterpret_cast<const char8_t*>(utf8.c_str()));
-}
-
 #if defined(_WIN32)
 std::wstring Widen(const std::string& utf8) {
   if (utf8.empty()) return {};
@@ -31,6 +27,9 @@ std::wstring Widen(const std::string& utf8) {
   return out;
 }
 
+// Not by way of char8_t, which throws where a name isn't UTF-8: names come from the games' files too, and those can be damaged.
+std::filesystem::path ToPath(const std::string& utf8) { return std::filesystem::path(Widen(utf8).c_str()); }
+
 std::string Narrow(const wchar_t* wide) {
   const int n = WideCharToMultiByte(CP_UTF8, 0, wide, -1, nullptr, 0, nullptr, nullptr);
   if (n <= 1) return {};
@@ -38,6 +37,8 @@ std::string Narrow(const wchar_t* wide) {
   WideCharToMultiByte(CP_UTF8, 0, wide, -1, out.data(), n, nullptr, nullptr);
   return out;
 }
+#else
+std::filesystem::path ToPath(const std::string& utf8) { return std::filesystem::path(reinterpret_cast<const char8_t*>(utf8.c_str())); }
 #endif
 
 }  // namespace

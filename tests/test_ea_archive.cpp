@@ -210,3 +210,14 @@ SSX_TEST(DamagedRefPackIsRefused) {
   CHECK(!archive.Read(*archive.Find("bad.ssh"), out) && out.empty());
   CHECK(archive.Read(*archive.Find("good.ssh"), out) && out == data);
 }
+
+// The name of an archive can come from a damaged file, and needn't be text at all.
+SSX_TEST(EaArchivesWithNamesThatArentTextAreMissing) {
+  TempDir dir;
+  EaArchive archive;
+  std::string error;
+  for (const char* name : {"\xFF\xFE.BIG", "a\x80 b.BIG", "\xC3.BIG", "\xED\xA0\x80/c.BIG"}) {
+    CHECK(!archive.Open(dir.Str("") + name, &error) && !error.empty());
+    CHECK(!archive.IsOpen());
+  }
+}
