@@ -37,6 +37,8 @@ public:
   LobbyRoom& operator=(const LobbyRoom&) = delete;
 
   const std::string& GameId() const { return gameId_; }
+  // The course that was chosen, by its content id: what is seen outside of the room is as it is there, if the game can.
+  void SetCourse(const std::string& courseId) { courseId_ = courseId; }
   // Who is there now, in the order they came.
   void Update(const std::vector<Member>& members, float dt);
   // The camera goes round the room by dragging with the right mouse button, or with the right stick of any controller.
@@ -73,6 +75,7 @@ private:
   void LoadNext();
   void TakeLoaded();
   void AddFigure(Person& person);
+  bool Refresh();  // gives the renderer the room and who is still in it, and nothing else
   void FindPlace(Person& person);
   online::Standing::Way Takes(const Person& person) const;
   void Ride(float dt);
@@ -86,6 +89,7 @@ private:
   online::CourseRenderer renderer_;
   online::WaitingRoom room_;
   bool ready_ = false, failed_ = false;
+  std::string courseId_, shownCourse_, loadingCourse_;  // chosen, what the room was read for, and is read for now
   std::string thrownGame_;  // whose pictures for RiderSpray the renderer has
   std::vector<Image> thrown_;
   int figures_ = 0;  // in the renderer, also of those who changed since

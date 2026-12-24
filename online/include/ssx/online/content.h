@@ -78,9 +78,10 @@ public:
   // Has a character that this read stand there, to be looked at. Null if that can't be. Slow, as LoadCharacter is, and
   // like it can be called on a thread of its own.
   virtual std::unique_ptr<Standing> Stand(const Character& character, std::string* error) const = 0;
-  // Reads the place where a party waits. False for a game that has none, whose lobby then lists the players. Slow, as
-  // LoadCourse is.
-  virtual bool LoadWaitingRoom(WaitingRoom& /*out*/, std::string* error) const {
+  // Reads the place where a party waits, with what is seen outside of it as at a course of this game's; for another's,
+  // or none, it is as the game likes. Two that look the same have the same Course::id. False for a game that has none,
+  // whose lobby then lists the players. Slow, as LoadCourse is.
+  virtual bool LoadWaitingRoom(std::string_view /*courseId*/, WaitingRoom& /*out*/, std::string* error) const {
     if (error) *error = "its game has no waiting room";
     return false;
   }

@@ -2986,7 +2986,7 @@ SSX_TEST(Ssx3RidersWaitInTheGondola) {
   const auto content = online::ssx3::MakeOnlineContent(install.dir.string());
   std::string error;
   online::WaitingRoom room;
-  CHECK(!content->LoadWaitingRoom(room, &error) && !error.empty());  // this world has no gondola
+  CHECK(!content->LoadWaitingRoom("ssx3/course/ARA1", room, &error) && !error.empty());  // this world has no gondola
   Character zoe;
   CHECK(content->LoadCharacter("ssx3/rider/zoe", "", zoe, &error));
 

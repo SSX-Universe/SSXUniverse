@@ -40,15 +40,16 @@ void LobbyRoom::LoadNext() {
   if (failed_ || loader_.joinable()) return;
   loaded_ = false;
   error_.clear();
-  if (!ready_) {
+  if (!ready_ || courseId_ != shownCourse_) {
     online::Content* content = ContentOf(gameId_ + "/");
     if (!content) {
       failed_ = true;
       return;
     }
     loadsRoom_ = true;
+    loadingCourse_ = courseId_;
     loader_ = std::thread([this, content] {
-      if (!content->LoadWaitingRoom(nextRoom_, &error_)) nextRoom_ = {};
+      if (!content->LoadWaitingRoom(loadingCourse_, nextRoom_, &error_)) nextRoom_ = {};
       loaded_ = true;
     });
     return;
@@ -75,13 +76,29 @@ void LobbyRoom::AddFigure(Person& person) {
   ++figures_;
 }
 
+bool LobbyRoom::Refresh() {
+  figures_ = 0;
+  if (!renderer_.SetCourse(room_.course)) return false;
+  if (!thrown_.empty()) renderer_.SetSprayPictures(thrown_);
+  for (Person& p : people_) {
+    if (p.kept) AddFigure(p);
+  }
+  return true;
+}
+
 void LobbyRoom::TakeLoaded() {
   if (!loader_.joinable() || !loaded_) return;
   loader_.join();
   if (loadsRoom_) {
+    shownCourse_ = loadingCourse_;
+    if (ready_ && nextRoom_.places.empty()) {  // then it stays as it was
+      log::Warn("The lobby's room can't be shown at {}: {}", loadingCourse_, error_);
+      return;
+    }
+    if (ready_ && nextRoom_.course.id == room_.course.id) return;
     room_ = std::move(nextRoom_);
     nextRoom_ = {};
-    ready_ = !room_.places.empty() && renderer_.SetCourse(room_.course);
+    ready_ = !room_.places.empty() && Refresh();
     failed_ = !ready_;
     if (failed_) log::Warn("The lobby has no room to show the party in: {}", error_);
     return;
@@ -105,12 +122,7 @@ void LobbyRoom::TakeLoaded() {
       // The renderer keeps every figure until its next course, so now and then it starts afresh.
       constexpr int kMostUnused = 8;
       if (figures_ >= static_cast<int>(people_.size()) + kMostUnused) {
-        figures_ = 0;
-        renderer_.SetCourse(room_.course);
-        if (!thrown_.empty()) renderer_.SetSprayPictures(thrown_);
-        for (Person& p : people_) {
-          if (p.kept) AddFigure(p);
-        }
+        Refresh();
       } else {
         AddFigure(*person);
       }

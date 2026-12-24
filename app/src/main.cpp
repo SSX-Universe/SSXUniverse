@@ -1499,6 +1499,7 @@ int Run(Options opt) {
         if (!m.computer) members.push_back({m.id, m.characterId, m.outfit, m.id == waiting->Me()});
       }
       for (size_t i = members.size(); i < partyView.players.size(); ++i) members.push_back({static_cast<u32>(1000 + i), partyView.players[i].characterId, {}, false});  // pretended
+      lobbyRoom->SetCourse(app.LobbyUi().MapContentId());
       lobbyRoom->Update(members, dt);
       if (float turn = 0.0f, tilt = 0.0f; !lobbyTurned && !opt.lobbyCamera.empty() && lobbyRoom->Scene({1.0f, 1.0f}).shown) {
         lobbyTurned = true;

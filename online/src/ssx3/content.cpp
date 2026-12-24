@@ -1593,9 +1593,9 @@ public:
   }
 
   // The gondola that takes riders up the mountain between two peaks, from the section of the world that the game's scenes
-  // of it play in. It hangs in the sky of the first peak, without its roof, and each of its walls is by itself, to be left
-  // out while it is in the way.
-  bool LoadWaitingRoom(online::WaitingRoom& out, std::string* error) const override {
+  // of it play in. It hangs in the sky of the course's peak, and its roof and each of its walls are by themselves, to be
+  // left out while they are in the way.
+  bool LoadWaitingRoom(std::string_view courseId, online::WaitingRoom& out, std::string* error) const override {
     constexpr u32 kGondola = 1;  // of the section's two things; the other is the aircraft to the last peak
     // Of the cabin, from where it hangs. Its long sides face along x.
     constexpr float kMiddle = 0.41f, kFloor = -6.06f, kRoof = 1.82f;
@@ -1604,11 +1604,13 @@ public:
       online::Vec3 out;
       float away;
     };
-    constexpr Side kSides[] = {{{-1.0f, 0.0f}, 1.2f}, {{1.0f, 0.0f}, 1.2f}, {{0.0f, 1.0f}, 2.33f}, {{0.0f, -1.0f}, 2.33f}, {{0.632f, 0.775f}, 2.16f}, {{0.632f, -0.775f}, 2.16f}, {{-0.632f, 0.775f}, 2.16f}, {{-0.632f, -0.775f}, 2.16f}};
+    constexpr Side kSides[] = {  // and the roof
+        {{-1.0f, 0.0f}, 1.2f}, {{1.0f, 0.0f}, 1.2f}, {{0.0f, 1.0f}, 2.33f}, {{0.0f, -1.0f}, 2.33f}, {{0.632f, 0.775f}, 2.16f}, {{0.632f, -0.775f}, 2.16f}, {{-0.632f, 0.775f}, 2.16f}, {{-0.632f, -0.775f}, 2.16f}, {{0.0f, 0.0f, 1.0f}, kRoof}};
+    constexpr float kRoofHides = 0.85f;  // m over it from where the camera looks past it at whoever is furthest
     WorldFile world;
     if (!world.Open(platform::JoinPath(filesDir_, "DATA/WORLDS/BAM.BIG"), error)) return false;
     std::vector<WorldResource> resources, sky;
-    if (!world.ReadSection("TRANSP", resources, error) || !world.ReadSection("ASKY", sky, error)) return false;
+    if (!world.ReadSection("TRANSP", resources, error) || !world.ReadSection(SkyOf(courseId), sky, error)) return false;
     std::optional<online::Vec3> hangs;
     // Its scripts hide it until a scene begins.
     std::erase_if(resources, [&](const WorldResource& r) {
@@ -1620,7 +1622,7 @@ public:
     });
     out = {};
     Course& course = out.course;
-    course.id = "ssx3/room/gondola", course.name = "Gondola";
+    course.id = "ssx3/room/gondola/" + SkyOf(courseId), course.name = "Gondola";
     EffectTextures effects(filesDir_);
     Build(resources, false, effects, -1, course);
     if (!hangs || course.world.parts.empty()) {
@@ -1640,9 +1642,10 @@ public:
       constexpr float kNearIt = 0.05f;  // m
       const bool onFloor = std::all_of(corners, corners + 3, [](online::Vec3 at) { return at.z < kNearIt; });
       if (onFloor) return -1;
+      if (std::all_of(corners, corners + 3, [](online::Vec3 at) { return at.z > kRoof; })) return static_cast<i32>(std::size(kSides)) - 1;
       i32 best = -1;
       float furthest = -kNearIt;
-      for (size_t i = 0; i < std::size(kSides); ++i) {
+      for (size_t i = 0; i + 1 < std::size(kSides); ++i) {
         float least = 1e9f;
         for (const online::Vec3 at : corners) least = std::min(least, online::Dot(at, kSides[i].out) - kSides[i].away);
         if (least > furthest) furthest = least, best = static_cast<i32>(i);
@@ -1660,7 +1663,6 @@ public:
         if (std::any_of(corner, corner + 3, [&](u32 v) { return v >= mesh.vertices.size(); })) continue;
         const auto inCabin = [&](u32 v) { return mesh.vertices[v].position - *hangs - online::Vec3{kMiddle, 0.0f, kFloor}; };
         const online::Vec3 corners[] = {inCabin(corner[0]), inCabin(corner[1]), inCabin(corner[2])};
-        if (std::all_of(corners, corners + 3, [](online::Vec3 at) { return at.z > kRoof; })) continue;
         const i32 wall = part.thing < 0 && part.motion < 0 ? wallOf(corners) : -1;
         std::vector<u32>& to = split[wall < 0 ? std::size(kSides) : static_cast<size_t>(wall)];
         to.insert(to.end(), corner, corner + 3);
@@ -1690,8 +1692,11 @@ public:
     out.ride = GondolaRide(filesDir_);
     out.camera = {.position = middle + online::Vec3{-10.9f, -1.6f, 4.2f}, .yaw = 0.38f, .pitch = -0.285f, .fieldOfView = 0.68f};
     out.middle = middle + online::Vec3{0.0f, 0.0f, 0.9f};
-    out.lowest = 0.05f, out.highest = 0.8f;  // the sky has no bottom
-    for (size_t i = 0; i < std::size(kSides); ++i) out.walls.push_back({firstWall + static_cast<i32>(i), middle + kSides[i].out * (kSides[i].away * kRoomierGondola), kSides[i].out});
+    out.lowest = -0.05f, out.highest = 0.8f;  // the sky has no bottom
+    for (size_t i = 0; i < std::size(kSides); ++i) {
+      const bool roof = kSides[i].out.z > 0.0f;
+      out.walls.push_back({firstWall + static_cast<i32>(i), middle + kSides[i].out * (roof ? kRoof + kRoofHides : kSides[i].away * kRoomierGondola), kSides[i].out});
+    }
     // Two rows between the benches, the back one seen between those in front.
     constexpr online::Vec3 kPlaces[] = {{-0.9f, 0.1f}, {0.7f, -0.3f}, {-0.8f, -0.7f}, {0.8f, 0.5f}, {-0.8f, 0.9f}, {0.7f, -1.0f}, {0.0f, 0.35f}, {0.0f, -0.6f}};
     for (const online::Vec3 place : kPlaces) {
@@ -1711,6 +1716,18 @@ public:
   }
 
 private:
+  // The section with the sky over a course: each peak has one, named by the letter its courses start with. Over a course
+  // that isn't known, the first peak's.
+  static std::string SkyOf(std::string_view id) {
+    const std::string_view code = id.starts_with(kCoursePrefix) ? id.substr(kCoursePrefix.size()) : std::string_view{};
+    for (int peak = 1; peak <= 3; ++peak) {
+      if (code == std::format("PEAK{}", peak)) return std::string(PeakLegs(peak, false).front().section.substr(0, 1)) + "SKY";
+    }
+    const std::vector<games::ssx3::EventCourse>& courses = games::ssx3::EventCourses();
+    const bool known = std::any_of(courses.begin(), courses.end(), [&](const games::ssx3::EventCourse& c) { return code == c.code; });
+    return (known ? std::string(code.substr(0, 1)) : std::string("A")) + "SKY";
+  }
+
   // A whole peak: the sections its race or its showoff goes through (without `kind`, both), with their ways down.
   bool LoadPeak(std::string_view id, int peak, std::optional<online::EventKind> kind, Course& out, std::string* error) const {
     WorldFile world;
