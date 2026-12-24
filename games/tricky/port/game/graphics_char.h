@@ -18,6 +18,8 @@ struct CharView {
     // The light rig InitCharMatrices sent (cPS2GraphicsMan::LightMatrix0 and LightMatrix1: graphics_light.h), or null.
     const t4Matrix* lightDirections;
     const t4Matrix* lightColours;
+    // A flat colour in the GS's raw values (128 = 1.0) in place of the light, for the shadow model; or null.
+    const float* flatColour;
 };
 
 // One key's DMA chain (tMdfKey::Packet) skinned by the track's bones (bones[k] is the blended matrix sendMatrices

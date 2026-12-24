@@ -1,6 +1,5 @@
 # What the Tricky module names and nothing defines yet, as the linker spells it (MSVC names). Made from a link with
 # /demangle:no; each one goes from this list once the port or a newer decomp defines it.
-?D_0@@3PADA
 ?D_130@@3PADA
 ?D_1E0@@3PADA
 ?D_4B0@@3PADA

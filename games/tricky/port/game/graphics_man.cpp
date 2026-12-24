@@ -8,6 +8,7 @@
 //   turning them into host commands is the next part of step 2 (docs/plans/tricky-port.md).
 #include "graphics_native.h"
 #include "graphics_char.h"
+#include "graphics_particles.h"
 #include "graphics_model.h"
 #include "graphics_record.h"
 #include "common.h"
@@ -1120,28 +1121,22 @@ void cPS2GraphicsMan::DrawCharModel(const tCharModel* model, const t4Matrix* mat
     }
 }
 
+// PORT: the shadow texture's projection (cPlayerShadow's mTUVProjMat, its scale and offset), which retail sent to the
+// character program for DrawCharShadowModel; natively kept for it.
+namespace {
+t4Matrix gShadowProjection;
+t4Vector gShadowScale, gShadowOffset;
+} // namespace
+
 void cPS2GraphicsMan::SetShadowCharMatrices(int unknown, int unknown2, const unsigned long long* matrix,
     const unsigned long long* vector,
                                     const unsigned long long* vector2)
 {
-    unsigned long long* start = VifPtr;
-    *VifPtr++ = 0x60000007;
-    *VifPtr++ = 0;
-    *VifPtr++ = 0x1000000000000000;
-    *VifPtr++ = 0x6C06000000000000;
-    *VifPtr++ = matrix[0];
-    *VifPtr++ = matrix[1];
-    *VifPtr++ = matrix[2];
-    *VifPtr++ = matrix[3];
-    *VifPtr++ = matrix[4];
-    *VifPtr++ = matrix[5];
-    *VifPtr++ = matrix[6];
-    *VifPtr++ = matrix[7];
-    *VifPtr++ = vector[0];
-    *VifPtr++ = vector[1];
-    *VifPtr++ = vector2[0];
-    *VifPtr++ = vector2[1];
-    setCommand(mCurrentDrawState, mDrawStateDirty, 9, start);
+    (void)unknown;
+    (void)unknown2;
+    memcpy(&gShadowProjection, matrix, sizeof(gShadowProjection));
+    memcpy(&gShadowScale, vector, sizeof(gShadowScale));
+    memcpy(&gShadowOffset, vector2, sizeof(gShadowOffset));
 }
 
 // 96.9%, see doc/problematic_functions.md
@@ -1163,6 +1158,17 @@ void cPS2GraphicsMan::DrawCharShadowModel(int flag, int unknown, const cBoarderM
     }
     const tCharModel* shadow = model->ShadowModel;
     GenerateBlendedMatrices(gBoneMatrices, partOffsets, shadow->BlendedMatrices, shadow->NumBlendedMatrices, 0);
+    // PORT: the shadow's projection maps the model into the locked texture's pixels around 2048, flat (its z is 1);
+    // the depth is put in the middle, as the texture has no depth test.
+    const float flat[4] = {(float)(int)(colour.R * 128.0f), (float)(int)(colour.G * 128.0f),
+                           (float)(int)(colour.B * 128.0f), (float)(int)(colour.A * 128.0f)};
+    t4Vector offset = gShadowOffset;
+    offset.z() = 8388608.0f;
+    int targetW = 0, targetH = 0;
+    port::gfx::texture_size(port::gfx::current_target(), &targetW, &targetH);
+    const port::gfx::CharView view = {&gShadowProjection, &gShadowScale, &offset, targetW, targetH,
+                                      nullptr, nullptr, flat};
+    port::gfx::set_view(mDrawStateMan->CurrentViewState);
     int numParts = shadow->NumParts;
     for (int i = 0; i < numParts; i++) {
         const cBoarderModelPart* part = &shadow->Parts[i];
@@ -1176,32 +1182,17 @@ void cPS2GraphicsMan::DrawCharShadowModel(int flag, int unknown, const cBoarderM
             SetTexture(-1, 1);
             if (material->Flags & 1) {
                 for (int j = 0; j < material->NumTracks; j++) {
-                    const unsigned long long* matrices[28];
+                    // PORT: retail sent the track's matrices and called its first key's chain for the character
+                    // program, which put the model flat into the locked texture by the shadow's projection; natively
+                    // the host skins the chain in the colour (graphics_char.cpp).
                     tMpfMatrixBlock block = part->MatrixBlocks[firstBlock + j];
-                    for (int k = 0; k < block.Count; k++) {
-                        int id = part->BlendedMatrices[block.Ids[k]].m_iMatrixId;
-                        matrices[k] = ps2_ptr_cast<const unsigned long long*>(&BlendedMats[id]);
+                    const t4Matrix* matrices[28];
+                    const int count = block.Count < 28 ? block.Count : 28;
+                    for (int k = 0; k < count; k++) {
+                        matrices[k] = &BlendedMats[part->BlendedMatrices[block.Ids[k]].m_iMatrixId];
                     }
-                    unsigned long long* start = VifPtr;
-                    sendMatrices(block.Count, matrices);
-                    *VifPtr++ = 0x10000003;
-                    *VifPtr++ = 0;
-                    *VifPtr++ = 0;
-                    *VifPtr++ = 0x5000000200000000;
-                    *VifPtr++ = 0x1000000000008001;
-                    *VifPtr++ = 0xE;
-                    *VifPtr++ = static_cast<long long>(static_cast<int>(colour.R * 128.0f)) |
-                                static_cast<long long>(static_cast<int>(colour.G * 128.0f)) << 8 |
-                                static_cast<long long>(static_cast<int>(colour.B * 128.0f)) << 16 |
-                                static_cast<long long>(static_cast<int>(colour.A * 128.0f)) << 24 |
-                                static_cast<long long>(floatBits(1.0f)) << 32;
-                    *VifPtr++ = 1;
-                    *VifPtr++ = 0x50000000 | static_cast<unsigned long long>(material->Tracks[j].Keys[0].Packet) << 32;
-                    *VifPtr++ = 0;
-                    unsigned long long* end = VifPtr;
-                    VifPtr += 2;
-                    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
-                    AddDMAToWorld(start, end, true);
+                    port::gfx::draw_char_chain(ps2_ptr_cast<const unsigned char*>(material->Tracks[j].Keys[0].Packet),
+                                               matrices, count, view, *mCurrentDrawState, false);
                 }
             }
             firstBlock += material->NumTracks;
@@ -1571,41 +1562,16 @@ void cPS2GraphicsMan::SetNewTextureData(int textureId, const char* data, const c
 // Points the GS at a texture so later drawing goes into it.
 bool cPS2GraphicsMan::LockFrameToTexture(int textureId)
 {
-    unsigned long long* start = VifPtr;
-    mTexMan->AddFrameTargetPacket(textureId, VifPtr);
-    unsigned long long* end = VifPtr;
-    VifPtr += 2;
-    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
-    AddDMAToWorld(start, end, false);
+    // PORT: retail pointed the GS's frame at the texture (AddFrameTargetPacket); natively the host draws into it.
+    port::gfx::set_target(textureId);
     return true;
 }
 
 // Points the GS back at the frame buffer.
 bool cPS2GraphicsMan::RestoreFrameLock()
 {
-    unsigned long long* start = VifPtr;
-    start[0] = 0x10000005;
-    start[1] = 0;
-    start[2] = 0x1300000000000000;
-    start[3] = 0x5000000400000000;
-    start[4] = 0x1000000000008003;
-    start[5] = 0xE;
-    // FRAME_1: FBP, FBW, PSM
-    start[6] = static_cast<unsigned long long>(FrameBufferPage) | (static_cast<unsigned long long>(FrameBufferWidth) << 16) |
-               (static_cast<unsigned long long>(mFramePSM) << 24);
-    start[7] = 0x4C;
-    // SCISSOR_1: the scissor
-    start[8] = static_cast<unsigned long long>(Scissor.X) | (static_cast<unsigned long long>(Scissor.X + (Scissor.W - 1)) << 16) |
-               (static_cast<unsigned long long>(Scissor.Y) << 32) | (static_cast<unsigned long long>(Scissor.Y + (Scissor.H - 1)) << 48);
-    start[9] = 0x40;
-    // XYOFFSET_1: the frame centred on the GS's 2048 origin
-    start[10] = static_cast<unsigned long long>((0x800 - (FrameWidth >> 1)) << 4) |
-                (static_cast<unsigned long long>((0x800 - (FrameHeight >> 1)) << 4) << 32);
-    start[11] = 0x18;
-    unsigned long long* end = start + 12;
-    VifPtr = end + 2;
-    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
-    AddDMAToWorld(start, end, true);
+    // PORT: retail pointed the GS back at the frame buffer, with its scissor and offset; natively the host's frame.
+    port::gfx::set_target(-1);
     return false;
 }
 
@@ -1617,13 +1583,11 @@ int cPS2GraphicsMan::AddLockedFrameTexture(int width, int height, int texelForma
 // Fills a locked texture with a colour.
 void cPS2GraphicsMan::ShadowClearLockTexture(int textureId, const tARGB& colour)
 {
-    unsigned long long* start = VifPtr;
     SetTexture(textureId, 0);
-    mTexMan->AddClearPacket(textureId, colour, VifPtr);
-    unsigned long long* end = VifPtr;
-    VifPtr += 2;
-    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
-    AddDMAToWorld(start, end, true);
+    // PORT: retail's clear packet (AddClearPacket) filled the texture with a sprite in the colour (128 = 1.0).
+    const unsigned char rgba[4] = {(unsigned char)(int)(colour.R * 128.0f), (unsigned char)(int)(colour.G * 128.0f),
+                                   (unsigned char)(int)(colour.B * 128.0f), (unsigned char)(int)(colour.A * 128.0f)};
+    port::gfx::clear_target(textureId, rgba);
 }
 
 unsigned int cPS2GraphicsMan::GetTextureWidth(int textureId)
@@ -1815,21 +1779,11 @@ void cPS2GraphicsMan::RenderParticleEmitter(const tParticleEmitter& emitter)
         mDrawStateDirty = true;
     }
     SetAlphaSort(2, 0);
-    unsigned long long* start = VifPtr;
-    *VifPtr++ = 0x10000017;
-    *VifPtr++ = 0;
-    *VifPtr++ = 0;
-    *VifPtr++ = 0x6C14800000000000;
-    copyQuadwords(VifPtr, ps2_ptr_cast<const unsigned long long*>(&emitter), 20);
-    *VifPtr++ = 0;
-    *VifPtr++ = static_cast<unsigned long long>((ps2_ptr_cast<unsigned int>(D_0) >> 3) | 0x14000000) << 32;
-    *VifPtr++ = 0x1300000000000000;
-    *VifPtr++ = 0;
-    unsigned long long* end = VifPtr;
-    VifPtr += 2;
+    // PORT: VU1 program 6 made the particles from the record; that is done here (graphics_particles.cpp).
     ComputeNetMatrix();
-    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
-    AddDMAToWorld(start, end, false);
+    port::gfx::set_view(mDrawStateMan->CurrentViewState);
+    const port::gfx::ParticleView view = {&CurrentNetMatrix, &ProjMatrix, &ScreenScale, &ScreenOffset};
+    port::gfx::draw_emitter(emitter, view, *mCurrentDrawState);
     SetAlphaSort(0, 0);
     setCommand(mCurrentDrawState, mDrawStateDirty, 0, 0);
 }
@@ -1844,21 +1798,11 @@ void cPS2GraphicsMan::RenderSnowBoxFlakes(const tSnowBoxData& data)
         mDrawStateDirty = true;
     }
     SetAlphaSort(2, 0);
-    unsigned long long* start = VifPtr;
-    *VifPtr++ = 0x1000000C;
-    *VifPtr++ = 0;
-    *VifPtr++ = 0;
-    *VifPtr++ = 0x6C09800000000000;
-    copyQuadwords(VifPtr, ps2_ptr_cast<const unsigned long long*>(&data), 9);
-    *VifPtr++ = 0;
-    *VifPtr++ = static_cast<unsigned long long>((ps2_ptr_cast<unsigned int>(D_0) >> 3) | 0x14000000) << 32;
-    *VifPtr++ = 0x1300000000000000;
-    *VifPtr++ = 0;
-    unsigned long long* end = VifPtr;
-    VifPtr += 2;
+    // PORT: VU1 program 7 made the particles from the record; that is done here (graphics_particles.cpp).
     ComputeNetMatrix();
-    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
-    AddDMAToWorld(start, end, false);
+    port::gfx::set_view(mDrawStateMan->CurrentViewState);
+    const port::gfx::ParticleView view = {&CurrentNetMatrix, &ProjMatrix, &ScreenScale, &ScreenOffset};
+    port::gfx::draw_snow_box(data, view, *mCurrentDrawState);
     SetAlphaSort(0, 0);
     setCommand(mCurrentDrawState, mDrawStateDirty, 0, 0);
 }

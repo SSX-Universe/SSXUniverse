@@ -29,8 +29,11 @@
 namespace port {
 namespace gfx {
 
-void draw_patch(const void* record, int n, const t4Matrix& net, const t4Vector& screenScale,
-                const t4Vector& screenOffset, const tPS2DrawState& state)
+namespace {
+
+void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& screenScale,
+               const t4Vector& screenOffset, const tPS2DrawState& state, const t4Matrix* project,
+               const tPS2DrawState* sortState)
 {
     if (!record) return;
     if (n < 2) n = 2;
@@ -88,6 +91,11 @@ void draw_patch(const void* record, int n, const t4Matrix& net, const t4Vector& 
             }
             o.u1 = mapX + mapW * u;
             o.v1 = mapY + mapH * v;
+            if (project) {
+                const t4Matrix& m = *project;
+                o.u = m.Rows[0].x() * p[0] + m.Rows[1].x() * p[1] + m.Rows[2].x() * p[2] + m.Rows[3].x();
+                o.v = m.Rows[0].y() * p[0] + m.Rows[1].y() * p[1] + m.Rows[2].y() * p[2] + m.Rows[3].y();
+            }
             // 1.0 (128): the light-map step already doubles the texture's half range (colour_scale, as the PS2's
             // (texture - light map) * light map alpha does); twice that was much too bright. Alpha 1.0.
             o.rgba[0] = o.rgba[1] = o.rgba[2] = 0x80;
@@ -100,8 +108,34 @@ void draw_patch(const void* record, int n, const t4Matrix& net, const t4Vector& 
             row[j * 2] = grid[i * n + j];
             row[j * 2 + 1] = grid[(i + 1) * n + j];
         }
-        strip(state, row, n * 2, state.Texture0 >= 0, lightmap);
+        strip(state, row, n * 2, state.Texture0 >= 0, lightmap && !project, sortState);
     }
+}
+
+} // namespace
+
+void draw_patch(const void* record, int n, const t4Matrix& net, const t4Vector& screenScale,
+                const t4Vector& screenOffset, const tPS2DrawState& state)
+{
+    draw_grid(record, n, net, screenScale, screenOffset, state, nullptr, nullptr);
+}
+
+void draw_patch_projected(const void* record, int n, const t4Matrix& net, const t4Vector& screenScale,
+                          const t4Vector& screenOffset, const tPS2DrawState& state, const t4Matrix& project)
+{
+    if (state.Texture1 < 0) return;
+    // The GS's second context as the pass used it: the texture alone, clamped (the packet's CLAMP_2), its blend, on
+    // the patch's own depth without writing it.
+    tPS2DrawState s = state;
+    s.Texture0 = state.Texture1;
+    s.Texture1 = -1;
+    s.BlendMode0 = state.BlendMode1;
+    s.FixAlpha0 = state.FixAlpha1;
+    s.TextureClamp0 = 1;
+    s.AlphaTest = 0;
+    s.DepthTest = 1;
+    s.DepthMask = 1;
+    draw_grid(record, n, net, screenScale, screenOffset, s, &project, &state);
 }
 
 } // namespace gfx

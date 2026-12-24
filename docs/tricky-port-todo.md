@@ -14,15 +14,20 @@ is in [online-todo.md](online-todo.md).
 | --- | --- | --- | --- |
 | Race | Riding a whole race, and the other courses | open | Garibaldi loads and runs from the front end with its HUD; nobody has steered a run down yet, and the other venues are untried. `resetTrickBooks` writes 13 entries into 12 and `getSettings` reads index 12 of 12: slips of the original that the decomp keeps; fix them under `TRICKY_PORT` if they bite. |
 | Race | The race's results and what comes after | open | |
+| Race | A hard crash after a while in a race | open | Reported; a leak or a bad address. |
+| Sound | No sound at all | open | See Sound below. |
 
 ### Rendering
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Rendering | Shadows over the course's patches | open | The second pass in `render/ps2bezierman.cpp` calls `unported("patch shadows")`. |
+| Rendering | Seams between the terrain's levels of detail | open | Reported in a race. SSX 3's port joins a fine patch to a coarse neighbour; do it the same way. |
+| Rendering | Objects culled at the sides of a wide picture | open | Reported in a race: the game culls by its own 4:3 view. |
+| Rendering | Trails behind the board | open | Reported wrong in a race. |
+| Rendering | Shadows on models (rails, ramps) | open | The ground's patches take riders' shadows (`drawQueued`); check whether models do too on the PS2 (`cPS2GridMesh::Render`, listed as unported). |
 | Rendering | Riders' faces (morph targets) | open | The character program blended the face's keys; the port draws one. |
 | Rendering | Riders' environment (shine) pass | open | The second pass of the character program. |
-| Rendering | Particles | open | `RenderParticleEmitter` and the other places that built VU packets. |
+| Rendering | Falling snow against the original | to check | `RenderSnowBoxFlakes` is drawn from what `cSnowFallMan` fills in; the VU program isn't known, so the flakes' sizes and texture corners are a reading of the record. |
 | Rendering | Fog | open | |
 | Rendering | Models' texture matrices | open | `RenderModel`'s second matrix set: scrolling and other moving textures. |
 | Rendering | Terrain brightness against the original | to check | Patches were drawn at twice the texture, which the owner found much too bright in a race; now at 1.0, as the light-map step already doubles the half-range textures. |
@@ -76,5 +81,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Riders' shadows | The shadow model is drawn into its locked texture (a host render target) by `cPlayerShadow`'s own projection, and laid on the patches by the second pass of `drawQueued`. `CalculateShadowProjection` left the light's axes unset for a rider on flat ground (the decomp's `else`); the shadow model's vertices are V4-32, as SSX 3's. |
+| Rendering | Particles | `RenderParticleEmitter`, as SSX 3's port works out its programs (Tricky's emitter is the same less the size change). |
 | Race | Through venue select into a race on Garibaldi | The crash past difficulty select was the film screen's material block, read as course data with native pointers; then course models' textures, the course's sound file, the rider's light vectors (alignment), the camera file's records and a replay offset. |
 | Front end | Boots through the title to character select | Sound sizes, `tARGB` alignment and the riders' unlock bits fixed on the way. |

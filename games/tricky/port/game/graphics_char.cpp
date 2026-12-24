@@ -155,6 +155,15 @@ struct Decoder {
                 const unsigned char* e = d + i * 12;
                 for (int k = 0; k < 3; k++) cur.vertices[i].pos[k] = rdf(e + k * 4);
             }
+        } else if (vn == 3 && vl == 0) { // V4-32 after the header: the shadow model's vertices
+            // The shadow model (DrawCharShadowModel) carries only what a flat silhouette needs: per vertex the position
+            // and, in w, the VU address of its matrix, as in the V4-16 unpack (SSX 3's shadow level is the same).
+            for (int i = 0; i < n; i++) {
+                const unsigned char* e = d + i * 16;
+                for (int k = 0; k < 3; k++) cur.vertices[i].pos[k] = rdf(e + k * 4);
+                const int slot = ((int)rd32(e + 12) - kMatrixUploadBase) / 4;
+                cur.vertices[i].slot = slot < 0 ? 0 : slot;
+            }
         }
     }
 
@@ -321,7 +330,7 @@ void draw_char_chain(const unsigned char* chain, const t4Matrix* const* bones, i
     SsxGfxSkin skin = {};
     skin.mesh = dc->mesh.id;
     skin.light = SSX_GFX_NO_ROWS;
-    if (view.lightDirections && view.lightColours) {
+    if (!view.flatColour && view.lightDirections && view.lightColours) {
         float light[10][4];
         light_rows(light_rig(*view.lightDirections, *view.lightColours), light);
         memcpy(add_rows(10, &skin.light), light, sizeof(light));
@@ -332,6 +341,9 @@ void draw_char_chain(const unsigned char* chain, const t4Matrix* const* bones, i
     // full.
     skin.colour[0] = skin.colour[1] = skin.colour[2] = 1.0f;
     skin.colour[3] = 128.0f / 255.0f;
+    if (view.flatColour) {
+        for (int c = 0; c < 4; c++) skin.colour[c] = view.flatColour[c] / 255.0f;
+    }
     skin.bone_count = (uint32_t)boneCount;
     float* rows = add_rows(boneCount * kBoneRows, &skin.bones);
     for (int b = 0; b < boneCount; b++, rows += kBoneRows * 4) {

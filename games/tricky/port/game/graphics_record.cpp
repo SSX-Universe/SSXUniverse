@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <map>
 #include <string>
+#include <array>
 #include <vector>
 
 #include "common.h"
@@ -31,6 +32,7 @@ struct TextureRecord {
     const char* palette = nullptr;
     int width = 0, height = 0, format = -1;
     bool changed = true;
+    bool target = false; // a render target (set_target): drawn into by the host, never uploaded
 };
 
 struct State {
@@ -38,6 +40,10 @@ struct State {
     std::vector<uint32_t> indices;
     std::vector<SsxGfxDraw> draws;
     std::vector<uint32_t> keys;               // each draw's sort key (sort_key)
+    std::vector<int> drawTargets;             // each draw's target: -1 the frame, else a texture
+    int target = -1;                          // where draws go now (set_target)
+    std::vector<int> targetOrder;             // the textures drawn into this frame, in the order first used
+    std::vector<std::pair<int, std::array<float, 4>>> clears; // clear_target's this frame
     int view = 0;                             // the draw state manager's current view state (set_view)
     std::vector<SsxGfxTextureCommand> textureCommands;
     std::vector<std::vector<uint8_t>> pixels; // kept until the frame is shown
@@ -117,6 +123,7 @@ bool decode(const tPS2TexEntry& tex, std::vector<uint8_t>& out)
 bool ensure_texture(int id)
 {
     if (!g.texMan || id < 0 || id >= g.texMan->NumTextures || id >= SSX_GFX_MAX_TEXTURES) return false;
+    if (id < (int)g.sent.size() && g.sent[id].target) return true;
     const tPS2TexEntry& tex = g.texMan->Textures[id];
     if ((int)g.sent.size() <= id) g.sent.resize(id + 1);
     TextureRecord& rec = g.sent[id];
@@ -305,25 +312,69 @@ bool same_draw(const SsxGfxDraw& a, const SsxGfxDraw& b)
     return memcmp(&x, &y, sizeof(x)) == 0;
 }
 
-SsxGfxDraw& current_draw(const tPS2DrawState& state, const SsxGfxDraw& d)
+// The size in pixels of where draws go now.
+void target_size(float* w, float* h)
 {
-    const uint32_t key = sort_key(state, g.view);
-    if (g.draws.empty() || g.keys.back() != key || g.draws.back().skin_count != 0 || !same_draw(g.draws.back(), d)) {
-        g.draws.push_back(d);
+    if (g.target >= 0) {
+        const TextureRecord& rec = g.sent[g.target];
+        *w = (float)rec.width;
+        *h = (float)rec.height;
+    } else {
+        *w = (float)g.width;
+        *h = (float)g.height;
+    }
+}
+
+// A draw's state as it goes into the current target: textures have no depth of their own (a locked texture on the
+// PS2 was drawn with the test off, cBoarderRender::render).
+SsxGfxDraw for_target(SsxGfxDraw d)
+{
+    if (g.target >= 0) {
+        d.depth_test = SSX_GFX_COMPARE_ALWAYS;
+        d.depth_write = 0;
+    }
+    return d;
+}
+
+bool joins(uint32_t key, const SsxGfxDraw& d)
+{
+    return !g.draws.empty() && g.keys.back() == key && g.drawTargets.back() == g.target &&
+           same_draw(g.draws.back(), d);
+}
+
+void push_draw(const SsxGfxDraw& d, uint32_t key)
+{
+    g.draws.push_back(d);
+    g.keys.push_back(key);
+    g.drawTargets.push_back(g.target);
+}
+
+SsxGfxDraw& current_draw_keyed(uint32_t key, const SsxGfxDraw& d)
+{
+    if (!joins(key, d) || g.draws.back().skin_count != 0) {
+        push_draw(d, key);
         g.draws.back().first_index = (uint32_t)g.indices.size();
-        g.keys.push_back(key);
     }
     return g.draws.back();
+}
+
+SsxGfxDraw& current_draw(const tPS2DrawState& state, const SsxGfxDraw& made)
+{
+    const SsxGfxDraw d = for_target(made);
+    const uint32_t key = sort_key(state, g.view);
+    return current_draw_keyed(key, d);
 }
 
 // A corner in clip space: the GS's window is centred on (2048, 2048), the frame's middle.
 uint32_t vertex(const ScreenVertex& v, const unsigned char rgba[4])
 {
     SsxGfxVertex o = {};
-    const float px = v.x / 16.0f - (2048.0f - (float)g.width / 2.0f);
-    const float py = v.y / 16.0f - (2048.0f - (float)g.height / 2.0f);
-    o.x = px * 2.0f / (float)g.width - 1.0f;
-    o.y = 1.0f - py * 2.0f / (float)g.height;
+    float tw, th;
+    target_size(&tw, &th);
+    const float px = v.x / 16.0f - (2048.0f - tw / 2.0f);
+    const float py = v.y / 16.0f - (2048.0f - th / 2.0f);
+    o.x = px * 2.0f / tw - 1.0f;
+    o.y = 1.0f - py * 2.0f / th;
     const float z = 1.0f - v.z / 16777216.0f;
     o.z = z < 0.0f ? 0.0f : (z > 1.0f ? 1.0f : z);
     o.w = 1.0f;
@@ -364,17 +415,21 @@ void sprite(const tPS2DrawState& state, const ScreenVertex& a, const ScreenVerte
     d.index_count += 6;
 }
 
-void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured, bool lightmap)
+void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured, bool lightmap,
+           const tPS2DrawState* sortState)
 {
     if (count < 3) return;
-    SsxGfxDraw& d = current_draw(state, make_draw(state, textured, lightmap));
+    SsxGfxDraw& d = current_draw_keyed(sort_key(sortState ? *sortState : state, g.view),
+                                       for_target(make_draw(state, textured, lightmap)));
     const uint32_t first = (uint32_t)g.vertices.size();
-    const float baseX = 2048.0f - (float)g.width / 2.0f, baseY = 2048.0f - (float)g.height / 2.0f;
+    float tw, th;
+    target_size(&tw, &th);
+    const float baseX = 2048.0f - tw / 2.0f, baseY = 2048.0f - th / 2.0f;
     for (int i = 0; i < count; i++) {
         const HomogeneousVertex& h = vertices[i];
         SsxGfxVertex o = {};
-        o.x = (h.x / 16.0f - baseX * h.w) * 2.0f / (float)g.width - h.w;
-        o.y = h.w - (h.y / 16.0f - baseY * h.w) * 2.0f / (float)g.height;
+        o.x = (h.x / 16.0f - baseX * h.w) * 2.0f / tw - h.w;
+        o.y = h.w - (h.y / 16.0f - baseY * h.w) * 2.0f / th;
         o.z = h.w - h.z / 16777216.0f;
         // Past the far end the GS keeps its smallest z rather than leaving the pixel out (the PS2's programs clip only
         // against the guard band, sideways), and the game puts its backdrops there: so does this.
@@ -453,14 +508,13 @@ float* add_rows(int count, uint32_t* first)
 void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& s)
 {
     if (s.mesh < 0) return;
-    const SsxGfxDraw d = make_draw(state, textured);
+    const SsxGfxDraw d = for_target(make_draw(state, textured));
     const uint32_t key = sort_key(state, g.view);
     // Joined to the draw before when it is the same state and its skins end here.
-    if (g.draws.empty() || g.keys.back() != key || g.draws.back().skin_count == 0 ||
-        g.draws.back().first_skin + g.draws.back().skin_count != g.skins.size() || !same_draw(g.draws.back(), d)) {
-        g.draws.push_back(d);
+    if (!joins(key, d) || g.draws.back().skin_count == 0 ||
+        g.draws.back().first_skin + g.draws.back().skin_count != g.skins.size()) {
+        push_draw(d, key);
         g.draws.back().first_skin = (uint32_t)g.skins.size();
-        g.keys.push_back(key);
     }
     g.skins.push_back(s);
     g.draws.back().skin_count++;
@@ -491,29 +545,116 @@ void set_view(int view)
     g.view = view;
 }
 
+bool set_target(int textureId)
+{
+    if (textureId < 0) {
+        g.target = -1;
+        return true;
+    }
+    if (!g.texMan || textureId >= g.texMan->NumTextures || textureId >= SSX_GFX_MAX_TEXTURES) return false;
+    const tPS2TexEntry& tex = g.texMan->Textures[textureId];
+    if (tex.Width <= 0 || tex.Height <= 0 || tex.Width > 4096 || tex.Height > 4096) return false;
+    if ((int)g.sent.size() <= textureId) g.sent.resize(textureId + 1);
+    TextureRecord& rec = g.sent[textureId];
+    if (!rec.target || rec.width != tex.Width || rec.height != tex.Height) {
+        rec = TextureRecord();
+        rec.target = true;
+        rec.changed = false;
+        rec.width = tex.Width;
+        rec.height = tex.Height;
+        rec.format = tex.TexelFormat;
+        SsxGfxTextureCommand create = {};
+        create.op = SSX_GFX_TEXTURE_CREATE;
+        create.id = textureId;
+        create.width = tex.Width;
+        create.height = tex.Height;
+        create.mipmaps = 1;
+        create.render_target = 1;
+        g.textureCommands.push_back(create);
+    }
+    g.target = textureId;
+    if (std::find(g.targetOrder.begin(), g.targetOrder.end(), textureId) == g.targetOrder.end())
+        g.targetOrder.push_back(textureId);
+    return true;
+}
+
+int current_target()
+{
+    return g.target;
+}
+
+void clear_target(int textureId, const unsigned char rgba[4])
+{
+    if (textureId < 0 || textureId >= (int)g.sent.size() || !g.sent[textureId].target) return;
+    std::array<float, 4> c = {rgba[0] / 255.0f, rgba[1] / 255.0f, rgba[2] / 255.0f, rgba[3] / 255.0f};
+    for (auto& cl : g.clears) {
+        if (cl.first == textureId) {
+            cl.second = c;
+            return;
+        }
+    }
+    g.clears.push_back({textureId, c});
+}
+
 void present(unsigned int clearColour)
 {
-    // The draw state manager's order (sort_key): largest key first, as they came among equals.
+    // The textures drawn into come first, each in the order first used, then the frame; within each, the draw state
+    // manager's order (sort_key): largest key first, as they came among equals.
+    const auto group = [](int target) {
+        if (target < 0) return (int)g.targetOrder.size();
+        return (int)(std::find(g.targetOrder.begin(), g.targetOrder.end(), target) - g.targetOrder.begin());
+    };
+    std::vector<int> groups(g.draws.size());
+    for (size_t i = 0; i < groups.size(); i++) groups[i] = group(g.drawTargets[i]);
     {
         std::vector<uint32_t> order(g.draws.size());
         for (uint32_t i = 0; i < order.size(); i++) order[i] = i;
-        std::stable_sort(order.begin(), order.end(), [](uint32_t a, uint32_t b) { return g.keys[a] > g.keys[b]; });
+        std::stable_sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) {
+            if (groups[a] != groups[b]) return groups[a] < groups[b];
+            return g.keys[a] > g.keys[b];
+        });
         std::vector<SsxGfxDraw> sorted;
+        std::vector<int> sortedGroups;
         sorted.reserve(order.size());
-        for (uint32_t i : order) sorted.push_back(g.draws[i]);
+        for (uint32_t i : order) {
+            sorted.push_back(g.draws[i]);
+            sortedGroups.push_back(groups[i]);
+        }
         g.draws.swap(sorted);
+        groups.swap(sortedGroups);
     }
-    SsxGfxPass passes[2] = {};
-    passes[0].kind = SSX_GFX_PASS_CLEAR;
-    passes[0].target = -1;
-    passes[0].colour[0] = (float)(clearColour & 0xFF) / 255.0f;
-    passes[0].colour[1] = (float)((clearColour >> 8) & 0xFF) / 255.0f;
-    passes[0].colour[2] = (float)((clearColour >> 16) & 0xFF) / 255.0f;
-    passes[0].colour[3] = 0x80 / 255.0f;
-    // No rect: the whole frame, its depth too (a rect would clear only colour).
-    passes[1].kind = SSX_GFX_PASS_DRAWS;
-    passes[1].target = -1;
-    passes[1].count = (uint32_t)g.draws.size();
+    std::vector<SsxGfxPass> passes;
+    size_t next = 0;
+    for (int k = 0; k <= (int)g.targetOrder.size(); k++) {
+        const int target = k < (int)g.targetOrder.size() ? g.targetOrder[k] : -1;
+        SsxGfxPass clear = {};
+        clear.kind = SSX_GFX_PASS_CLEAR;
+        clear.target = target;
+        if (target < 0) {
+            clear.colour[0] = (float)(clearColour & 0xFF) / 255.0f;
+            clear.colour[1] = (float)((clearColour >> 8) & 0xFF) / 255.0f;
+            clear.colour[2] = (float)((clearColour >> 16) & 0xFF) / 255.0f;
+            clear.colour[3] = 0x80 / 255.0f;
+            passes.push_back(clear); // no rect: the whole frame, its depth too (a rect would clear only colour)
+        } else {
+            for (const auto& cl : g.clears) {
+                if (cl.first == target) {
+                    for (int c = 0; c < 4; c++) clear.colour[c] = cl.second[c];
+                    passes.push_back(clear);
+                }
+            }
+        }
+        const size_t first = next;
+        while (next < g.draws.size() && groups[next] == k) next++;
+        if (next > first) {
+            SsxGfxPass draws = {};
+            draws.kind = SSX_GFX_PASS_DRAWS;
+            draws.target = target;
+            draws.first = (uint32_t)first;
+            draws.count = (uint32_t)(next - first);
+            passes.push_back(draws);
+        }
+    }
 
     SsxGfxFrame frame = {};
     frame.width = g.width;
@@ -533,8 +674,8 @@ void present(unsigned int clearColour)
     frame.skin_count = (uint32_t)g.skins.size();
     frame.rows = g.rows.data();
     frame.row_count = (uint32_t)(g.rows.size() / 4);
-    frame.passes = passes;
-    frame.pass_count = g.draws.empty() ? 1 : 2;
+    frame.passes = passes.data();
+    frame.pass_count = (uint32_t)passes.size();
     if (++g.frames % 300 == 1) {
         std::string missing;
         for (const auto& u : g.unported) missing += " " + u.first + " x" + std::to_string(u.second);
@@ -547,6 +688,10 @@ void present(unsigned int clearColour)
     g.indices.clear();
     g.draws.clear();
     g.keys.clear();
+    g.drawTargets.clear();
+    g.targetOrder.clear();
+    g.clears.clear();
+    g.target = -1;
     g.textureCommands.clear();
     g.pixels.clear();
     g.meshCommands.clear();

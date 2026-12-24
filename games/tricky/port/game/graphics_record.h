@@ -45,8 +45,10 @@ struct HomogeneousVertex {
 // A triangle strip of count corners drawn with state, Gouraud shaded; textured with state's first texture when textured.
 // With lightmap, state's second texture is a light map as Tricky's course patches use it: the textured colour less the
 // light map's, times its alpha (128 as 1.0).
+// sortState, when given, places the draw among the others in its stead (a second pass over a surface goes where the
+// surface's own state put it).
 void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured,
-           bool lightmap = false);
+           bool lightmap = false, const tPS2DrawState* sortState = nullptr);
 
 // Meshes that stay with the host from frame to frame (SsxGfxMeshCommand), for the models moved by bones: an id, which
 // remove_mesh gives back. morphs: vertexCount * morphCount moves of 4 floats, or none.
@@ -68,6 +70,14 @@ unsigned frame_count();
 
 // The draw state manager's current view state (cPS2DrawStateMan::CurrentViewState), part of each draw's sort key.
 void set_view(int view);
+
+// Later draws go into the texture textureId, a locked frame texture (cPS2GraphicsMan::LockFrameToTexture), which the
+// host keeps as a render target; -1 goes back to the frame. Corners are then around 2048 in the texture's own pixels.
+// False when there is no such texture.
+bool set_target(int textureId);
+int current_target();
+// Clears a texture drawn into this frame to rgba (the GS's raw values) before its draws.
+void clear_target(int textureId, const unsigned char rgba[4]);
 
 // Notes a draw the port doesn't make yet (what: the manager's function), for the log.
 void unported(const char* what);

@@ -2208,10 +2208,33 @@ index 030fa75..75936e2 100644
  
  void cPS2TexMan::UploadImage(int textureId, int address)
 diff --git a/src/render/bxshadow.cpp b/src/render/bxshadow.cpp
-index 1327746..9815da9 100644
+index 1327746..c03ae3d 100644
 --- a/src/render/bxshadow.cpp
 +++ b/src/render/bxshadow.cpp
-@@ -193,8 +193,8 @@ void cPlayerShadow::CalculateShadowProjection(const t3Vector& pos, const t3Vecto
+@@ -38,12 +38,22 @@ void cPlayerShadow::CalculateShadowProjection(const t3Vector& pos, const t3Vecto
+     // The plane is moved along the normal by a distance that is always 0.
+     mProjPos = pos - mProjNorm * 0.0f;
+     mProjD = dot(-mProjNorm, mProjPos);
++#ifdef TRICKY_PORT
++    // PORT: the nudge is so the axes can be made; with the else (as the decomp has it) an up along the light, a rider
++    // on flat ground, left them as they were: never set, so the shadow went nowhere (games/tricky/port).
++    if (mObjUp == mProjNorm || mObjUp == -mProjNorm) {
++        mObjUp.Vector.X += 0.01f;
++    }
++    mProjRight = !(mObjUp % mProjNorm);
++    mProjUp = !(mProjNorm % mProjRight);
++#else
+     if (mObjUp == mProjNorm || mObjUp == -mProjNorm) {
+         mObjUp.Vector.X += 0.01f;
+     } else {
+         mProjRight = !(mObjUp % mProjNorm);
+         mProjUp = !(mProjNorm % mProjRight);
+     }
++#endif
+ 
+     mProjMat.Rows[0].x() = mProjRight.Vector.X;
+     mProjMat.Rows[0].y() = mProjRight.Vector.Y;
+@@ -193,8 +203,8 @@ void cPlayerShadow::CalculateShadowProjection(const t3Vector& pos, const t3Vecto
  
  void cPlayerShadow::AddShadow()
  {
@@ -2379,10 +2402,10 @@ index 61a836f..f7a0834 100644
  };
  
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 0872a0d..f7e9131 100644
+index 0872a0d..5a3944d 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
-@@ -95,6 +95,26 @@ static inline void writeLods(unsigned long long* packet, int at, const tPatchEnt
+@@ -95,6 +95,41 @@ static inline void writeLods(unsigned long long* packet, int at, const tPatchEnt
      words[at * 2 + 3] = entry->Lod[3];
  }
  
@@ -2404,12 +2427,27 @@ index 0872a0d..f7e9131 100644
 +    port::gfx::draw_patch(entry->Patch, n, gfxMan->CurrentNetMatrix, gfxMan->ScreenScale, gfxMan->ScreenOffset,
 +                          *gfxMan->mCurrentDrawState);
 +}
++
++// PORT: the second pass over a patch that a queued texture (a rider's shadow) falls on: the patch again with the texture
++// laid on by the entry's Second, as the program after the patch's own did with it.
++static inline void portDrawPatchShadow(cPS2GraphicsMan* gfxMan, const tPatchEntry* entry, const tQueuedEntry* queued)
++{
++    int n = entry->Lod[0];
++    for (int k = 1; k < 4; k++) {
++        if (entry->Lod[k] > n) {
++            n = entry->Lod[k];
++        }
++    }
++    port::gfx::set_view(gfxMan->mDrawStateMan->CurrentViewState);
++    port::gfx::draw_patch_projected(entry->Patch, n, gfxMan->CurrentNetMatrix, gfxMan->ScreenScale,
++                                    gfxMan->ScreenOffset, *gfxMan->mCurrentDrawState, queued->Second);
++}
 +#endif
 +
  cPS2BezierMan::cPS2BezierMan()
  {
      Init();
-@@ -253,7 +273,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
+@@ -253,7 +288,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
                  packet[3] = VIF_CODES(0, VIF_UNPACK(21, VIF_TOPS));
                  writePatch(packet, 4, entry, list, program);
                  vifPtr = packet + 18;
@@ -2421,7 +2459,7 @@ index 0872a0d..f7e9131 100644
              }
          }
      }
-@@ -279,7 +303,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
+@@ -279,7 +318,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
              writeLods(packet, 4, entry);
              writePatch(packet, 6, entry, list, program);
              vifPtr = packet + 20;
@@ -2433,7 +2471,7 @@ index 0872a0d..f7e9131 100644
          }
      }
      gfxMan->SetTexture(-1, 0);
-@@ -347,7 +375,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -347,7 +390,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                      vifPtr = packet + 18;
                      end = packet + 16;
                      gfxMan->SetSecondTextureMode(GM_SECOND_INVERT, 1);
@@ -2445,19 +2483,19 @@ index 0872a0d..f7e9131 100644
                      gfxMan->SetSecondTextureMode(GM_SECOND_SUBTRACT, 1);
                      second = entry->FirstProgram + 2;
                      for (j = 0; j < numHits; j++) {
-@@ -372,7 +404,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -372,7 +419,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                              gfxMan->SetTexture(mQueued[hits[j]].Index, 1);
                              lightMap = mQueued[hits[j]].Index;
                          }
 +#ifdef TRICKY_PORT
-+                        port::gfx::unported("patch shadows"); // PORT: TODO: the second pass over the patch
++                        portDrawPatchShadow(gfxMan, entry, queued);
 +#else
                          gfxMan->AddDMAToWorld(packet, end, true);
 +#endif
                      }
                      list->NumPatches--;
                      if (entry == list->Patches) {
-@@ -419,7 +455,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -419,7 +470,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                  vifPtr = packet + 20;
                  end = packet + 18;
                  gfxMan->SetSecondTextureMode(GM_SECOND_INVERT, 1);
@@ -2469,12 +2507,12 @@ index 0872a0d..f7e9131 100644
                  gfxMan->SetSecondTextureMode(GM_SECOND_SUBTRACT, 1);
                  second = entry->FirstProgram + 2;
                  for (j = 0; j < numHits; j++) {
-@@ -446,7 +486,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -446,7 +501,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                          gfxMan->SetTexture(mQueued[hits[j]].Index, 1);
                          lightMap = mQueued[hits[j]].Index;
                      }
 +#ifdef TRICKY_PORT
-+                    port::gfx::unported("patch shadows"); // PORT: TODO: the second pass over the patch
++                    portDrawPatchShadow(gfxMan, entry, queued);
 +#else
                      gfxMan->AddDMAToWorld(packet, passEnd, true);
 +#endif

@@ -16,5 +16,11 @@ namespace gfx {
 void draw_patch(const void* record, int n, const t4Matrix& net, const t4Vector& screenScale,
                 const t4Vector& screenOffset, const tPS2DrawState& state);
 
+// The patch again with a texture laid over it (cPS2BezierMan::drawQueued's second pass, a rider's shadow): state's
+// second texture, at the place project gives each point (a queued entry's Second, cPlayerShadow's mUVProjMat, as the
+// VU took it: u = sum of Rows[k].x * p[k]), blended by state's second mode, over the patch already drawn.
+void draw_patch_projected(const void* record, int n, const t4Matrix& net, const t4Vector& screenScale,
+                          const t4Vector& screenOffset, const tPS2DrawState& state, const t4Matrix& project);
+
 } // namespace gfx
 } // namespace port
