@@ -224,7 +224,12 @@
 ?D_003BBA70@@3IA
 ?D_003BBAC8@@3QBDB
 ?D_003BBB2C@@3HA
+?D_0@@3PADA
+?D_130@@3PADA
+?D_1E0@@3PADA
 ?D_4B0@@3PADA
+?D_5E0@@3PADA
+?D_70@@3PADA
 ?Patch4x4_0@@3PAHA
 ?Patch4x4_28@@3PAHA
 ?Patch4x4_50@@3PAHA
@@ -313,6 +318,14 @@
 ?gUnpackRight@@3PEAEEA
 ?gUnpackSource@@3PEBEEB
 ?gVariantAnims@@3PAY02HA
+?gVu1Shader1Program@@3PADA
+?gVu1Shader2Program@@3PADA
+?gVu1Shader3Program@@3PADA
+?gVu1Shader4Program@@3PADA
+?gVu1Shader5Program@@3PADA
+?gVu1Shader6Program@@3PADA
+?gVu1Shader7Program@@3PADA
+?gVu1Shader8Program@@3PADA
 ?gpDeci2Driver@@3PEAVCDeci2CopydataCommDriver@@EA
 ?iSNDserve@@YAXXZ
 ?kAnimIDInvalid@@3UtAnimKey@@A
