@@ -8,8 +8,8 @@ assembly, and the decompiled C++ under `#ifdef SKIP_ASM`. This script keeps only
   * `#ifndef SKIP_ASM` blocks are dropped (their #else branch kept): the decomp's C++ form of every file is the one
     with SKIP_ASM defined (its maintainers' rule; SSX 3's converter kept them, as its decomp needed),
   * INCLUDE_ASM / INCLUDE_ASM_FILE / INCLUDE_RODATA lines are dropped,
-  * `long` becomes `long long`: the EE's long is 64 bits, as the decomp's code expects (packets, doubleword copies),
-    and on Windows it would be 32,
+  * `long` becomes `long long`, and an integer literal's L suffix LL: the EE's long is 64 bits, as the decomp's code
+    expects (packets, doubleword copies, 1UL << 60), and on Windows it would be 32,
   * `reinterpret_cast<T>` becomes `ps2_ptr_cast<T>` (games/tricky/port/include/ps2/compat.h), except to a reference:
     between two pointers that is the same cast, and between a pointer and an integer it goes through the port's
     32-bit references (ps2/ptr32.h), as an address no longer fits an int,
@@ -111,7 +111,9 @@ def widen_long(text):
     """`long` as the EE has it, 64 bits: a lone `long` (not already `long long`, not `long double`) becomes
     `long long`. Comments and literals are left alone."""
     def code(part):
-        return re.sub(r'(?<![\w])long(?![\w])(?!\s+(?:long|double)\b)', lambda m: 'long long', part)
+        part = re.sub(r'(?<![\w])long(?![\w])(?!\s+(?:long|double)\b)', lambda m: 'long long', part)
+        # and integer literals with an L suffix (1UL << 60 is 0 where long is 32 bits): L becomes LL
+        return re.sub(r'(?<![\w.])(0[xX][0-9A-Fa-f]+|[0-9]+)([uU]?)[lL]([uU]?)(?![\w])', r'\1\2LL\3', part)
     pieces = CODE_RE.split(text)
     for i in range(0, len(pieces), 2):
         piece = pieces[i]
