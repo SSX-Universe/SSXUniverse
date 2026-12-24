@@ -8945,7 +8945,7 @@ index 2364ae1..e763da3 100644
      {GetHashValue32("radarline"), 8.0f, 8.0f, 0},
      {GetHashValue32("radar1P ply"), 43.0f, 23.0f, 0},
 diff --git a/src/fe/debugfe.cpp b/src/fe/debugfe.cpp
-index 0c9ec2c..80b5560 100644
+index 0c9ec2c..059eddf 100644
 --- a/src/fe/debugfe.cpp
 +++ b/src/fe/debugfe.cpp
 @@ -2,6 +2,9 @@
@@ -8958,7 +8958,7 @@ index 0c9ec2c..80b5560 100644
  #include "filesys.h"
  #include "shape.h"
  #include "bx/memman.h"
-@@ -516,6 +519,55 @@ cDebugMenuScreen::cDebugMenuScreen()
+@@ -516,6 +519,56 @@ cDebugMenuScreen::cDebugMenuScreen()
      CurrentMap = newPlayer->getControllerMapping(0);
      cAudioInterface::bxAudio()->SetActivePlayList(cAudioInterface::bxAudio()->mPlayListNames[CurrentPlayList]);
      newPlayer->submit();
@@ -8985,8 +8985,9 @@ index 0c9ec2c..80b5560 100644
 +        if (!freeride) {
 +            const bool career = mode && strcasecmp(mode, "career") == 0;
 +            newRace->setGamePath(career ? kGAMEPATH_WORLDCIRCUIT : kGAMEPATH_SINGLEEVENT);
-+            newRace->setGameMode(kGAMEMODE_RACE);
-+            newRace->setGameEvent(kGAMEEVENT_RACE);
++            const bool slopestyle = mode && strcasecmp(mode, "slopestyle") == 0;
++            newRace->setGameMode(slopestyle ? kGAMEMODE_SLOPESTYLE : kGAMEMODE_RACE);
++            newRace->setGameEvent(slopestyle ? kGAMEEVENT_SLOPESTYLE : kGAMEEVENT_RACE);
 +        }
 +        // SSX3AR_RACE_PLAYERS=2 races in split screen.
 +        const char* players = getenv("SSX3AR_RACE_PLAYERS");
@@ -9014,7 +9015,7 @@ index 0c9ec2c..80b5560 100644
      newRace->submit();
  }
  
-@@ -543,6 +595,15 @@ static inline bool debugCommBusy(cCommSystem* comm)
+@@ -543,6 +596,15 @@ static inline bool debugCommBusy(cCommSystem* comm)
  // while there is no connection), and changes the selected setting with left and right.
  void cDebugMenuScreen::update()
  {
@@ -9030,7 +9031,7 @@ index 0c9ec2c..80b5560 100644
      if (SSXApp->getInput(0)->getState(kIS_FEAdvance)) {
          connectNetworkGame();
          if (SelectedItem == kRealFEItem) {
-@@ -1549,7 +1610,7 @@ void cDebugLobbyScreen::joinRoom(const char* room)
+@@ -1549,7 +1611,7 @@ void cDebugLobbyScreen::joinRoom(const char* room)
          menus->popMenu();
      }
      LobbyState = 11;
@@ -9039,7 +9040,7 @@ index 0c9ec2c..80b5560 100644
  }
  
  void cDebugLobbyScreen::selectUser(int user)
-@@ -1942,9 +2003,8 @@ bool cDebugFE::render()
+@@ -1942,9 +2004,8 @@ bool cDebugFE::render()
      return true;
  }
  
@@ -23452,7 +23453,7 @@ index 9d58574..d971161 100644
          delete[] SaveFrameData;
          SaveFrameData = 0;
 diff --git a/src/replay/replay.cpp b/src/replay/replay.cpp
-index 24ca5a4..6c84585 100644
+index 24ca5a4..f923e17 100644
 --- a/src/replay/replay.cpp
 +++ b/src/replay/replay.cpp
 @@ -277,9 +277,9 @@ void cReplay::update()
@@ -23467,7 +23468,17 @@ index 24ca5a4..6c84585 100644
                      addReplayFrame(saveReplayFrame(tReplayFrameType(1)));
                  } else {
                      addReplayFrame(saveReplayFrame(tReplayFrameType(0)));
-@@ -755,6 +755,9 @@ void cReplay::stepFrame(bool setframe)
+@@ -740,6 +740,9 @@ void cReplay::stepFrame(bool setframe)
+             }
+         }
+         restoreReplayFrame(PlaybackFrame);
++#ifdef SSX3_PORT
++        port_tick_jump(PlaybackTick); // PORT: with the settings and cheats it had there
++#endif
+     } else if (PlaybackTick >= EndRecordTick) {
+         if (AutoReplay) {
+             rewind(0);
+@@ -755,6 +758,9 @@ void cReplay::stepFrame(bool setframe)
          }
      } else {
          PlaybackTick++;
@@ -23590,7 +23601,7 @@ index 3bd9ac5..ebf7687 100644
  
  #endif /* REPLAY_REPLAYCACHE_H */
 diff --git a/src/replay/replaysaveload.cpp b/src/replay/replaysaveload.cpp
-index 6ae1810..d2a50e4 100644
+index 6ae1810..cb4d8b3 100644
 --- a/src/replay/replaysaveload.cpp
 +++ b/src/replay/replaysaveload.cpp
 @@ -12,6 +12,9 @@
@@ -23656,7 +23667,7 @@ index 6ae1810..d2a50e4 100644
  }
  
 +#ifdef SSX3_PORT
-+static char PortRates[0x1000];
++static char PortRates[0x4000];
 +#endif
 +
  // Clears the staging buffer and works out how much padding brings the save up to its full size.

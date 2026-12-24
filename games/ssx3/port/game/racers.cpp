@@ -8,6 +8,7 @@
 #include "replay/replay.h"
 
 #include "port_game.h"
+#include "race_rules.h"
 
 namespace {
 
@@ -22,26 +23,45 @@ struct Skill {
     bool wait = true;
     bool operator!=(const Skill& o) const { return level != o.level || expert != o.expert || wait != o.wait; }
 };
-Skill g_used; // as the riders were last given it
+Skill g_used; // as the riders of the race were last given it
+
+Skill skill_of(const port::RaceRules& rules)
+{
+    using R = port::RaceRules;
+    Skill s;
+    s.expert = rules.difficulty == R::kExpert || rules.difficulty == R::kImpossible;
+    s.level = rules.difficulty == R::kEasy     ? 0
+              : rules.difficulty == R::kMedium ? 1
+              : rules.difficulty == R::kHard || s.expert ? 2
+                                                         : -1;
+    s.wait = rules.racersWait != 0;
+    return s;
+}
 
 bool wants_impossible()
 {
-    return port::option_is("racer_difficulty", "impossible");
+    return port::race_rules().difficulty == port::RaceRules::kImpossible;
 }
 
 Skill wanted_skill()
 {
-    Skill s;
-    s.expert = port::option_is("racer_difficulty", "expert") || wants_impossible();
-    s.level = port::option_is("racer_difficulty", "easy")     ? 0
-              : port::option_is("racer_difficulty", "medium") ? 1
-              : port::option_is("racer_difficulty", "hard") || s.expert ? 2
-                                                                        : -1;
-    s.wait = port::option_on("racers_wait", true);
-    return s;
+    return skill_of(port::race_rules());
 }
 
 } // namespace
+
+void port_racers_wanted(port::RaceRules* rules)
+{
+    using R = port::RaceRules;
+    static const char* const kNames[] = {"original", "easy", "medium", "hard", "expert", "impossible"};
+    rules->difficulty = R::kOriginal;
+    for (uint8_t i = R::kEasy; i <= R::kImpossible; i++) {
+        if (port::option_is("racer_difficulty", kNames[i])) rules->difficulty = i;
+    }
+    const int ability = rules->difficulty == R::kImpossible ? 11 : port::option_int("racer_ability", 0); // "original" is 0
+    rules->ability = (uint8_t)(ability < 0 ? 0 : ability > 11 ? 11 : ability);
+    rules->racersWait = port::option_on("racers_wait", true) ? 1 : 0;
+}
 
 int port_racer_level(int own)
 {
@@ -85,20 +105,26 @@ int port_racer_score(int score)
     return score > 0 && wants_impossible() ? score * 2 : score;
 }
 
-// After every update of a race. A replay brings its own of all this (cComputer::readFromReplayFrame).
+// After every update of a race. A replay has all of this in its saved states, so it only follows the changes between them.
 void port_update_racers(cAI* ai)
 {
-    if (!ai || SSXApp->getGame()->getReplay()->isPlayback()) return;
-    const Skill skill = wanted_skill();
-    const bool changed = skill != g_used;
-    g_used = skill;
-    const bool impossible = wants_impossible();
-    const int ability = impossible ? 11 : port::option_int("racer_ability", 0); // "original" is 0
+    if (!ai) return;
+    const port::RaceRules& rules = port::race_rules();
+    const Skill skill = skill_of(rules);
+    bool changed;
+    if (SSXApp->getGame()->getReplay()->isPlayback()) {
+        port::RaceRules before;
+        if (!port::race_rules_changed_in_replay(&before)) return;
+        changed = skill != skill_of(before);
+    } else {
+        changed = skill != g_used;
+        g_used = skill;
+    }
     for (int i = 0; i < ai->getNumComputers(); i++) {
         cComputer* rider = ai->getComputer(i);
         if (!rider || rider->isHuman()) continue; // one that stands in for the player (quick_race_ai)
         if (changed) rider->updateRiderDifficulty();
-        rider->mForcedAttribLevel = ability < 0 ? 0 : ability > 11 ? 11 : ability;
-        rider->PortAbility = kAbilityMark | (impossible ? kImpossible : 0) | rider->mForcedAttribLevel;
+        rider->mForcedAttribLevel = rules.ability;
+        rider->PortAbility = kAbilityMark | (wants_impossible() ? kImpossible : 0) | rules.ability;
     }
 }

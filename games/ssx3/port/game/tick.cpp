@@ -36,6 +36,7 @@
 #include "main/ssxapp.h"
 #include "memory_watch.h"
 #include "port_game.h"
+#include "race_rules.h"
 #include "replay/replay.h"
 
 int port_tick_hz = 60;
@@ -423,6 +424,14 @@ void set_replay_update(int tick)
     g_frame60.mWait = (frame + 1) * rate.hz - update * 60; // and the updates after it go on from there
 }
 
+void take_loaded()
+{
+    if (g_loaded.exchange(false, std::memory_order_acquire)) {
+        g_rates.swap(g_loadedRates);
+        port::race_rules_take_loaded();
+    }
+}
+
 } // namespace
 
 void port_tick_race(bool race)
@@ -430,6 +439,7 @@ void port_tick_race(bool race)
     port::memory_watch_stage(race);
     g_race = race;
     g_rates.clear();
+    port::race_rules_end_playback();
     g_sinceReplay = 0;
     set_rate(wanted_hz());
 }
@@ -453,6 +463,7 @@ bool port_tick_record(int tick)
         }
     }
     set_replay_update(tick);
+    port::race_rules_record(tick);
     return second;
 }
 
@@ -469,19 +480,27 @@ int port_tick_record_time(int tick)
 void port_tick_playback(int tick)
 {
     g_sinceReplay = 0;
-    if (g_loaded.exchange(false, std::memory_order_acquire)) g_rates.swap(g_loadedRates);
+    take_loaded();
     set_replay_update(tick - 1); // the one that led there
+    port::race_rules_playback(tick - 1);
+}
+
+void port_tick_jump(int tick)
+{
+    take_loaded();
+    port::race_rules_jump(tick);
 }
 
 // How many, then each (native byte order, as the rest of the file).
 int port_tick_save_rates(char* out, int size)
 {
     // More changes than fit would take pressing the setting hundreds of times in one race: keep the latest.
-    const size_t room = (size - sizeof(int)) / sizeof(tRate);
+    const size_t room = (size / 2 - sizeof(int)) / sizeof(tRate);
     const int count = (int)(g_rates.size() < room ? g_rates.size() : room);
     memcpy(out, &count, sizeof(count));
     memcpy(out + sizeof(count), g_rates.data() + g_rates.size() - count, count * sizeof(tRate));
-    return (int)(sizeof(count) + count * sizeof(tRate));
+    const int used = (int)(sizeof(count) + count * sizeof(tRate));
+    return used + port::race_rules_save(out + used, size - used);
 }
 
 // Comes from the thread that loads the race, while the load screen still runs: playback takes them when it starts.
@@ -498,6 +517,7 @@ void port_tick_load_rates(const char* data)
         rates.push_back(rate);
     }
     g_loadedRates.swap(rates);
+    port::race_rules_load(data + sizeof(count) + (count > 0 ? count : 0) * sizeof(tRate));
     g_loaded.store(true, std::memory_order_release);
 }
 

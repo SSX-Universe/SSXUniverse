@@ -71,7 +71,7 @@ void set_env(const char* name, const char* value)
 
 // Testing options (the launcher's --game-option=key=value) as the switches the game code reads (SSX3AR's names):
 // quick_race=<location file, or 1 for Snow Jam> boots through the debug front end straight into a race,
-// quick_race_char=<n> picks the rider and quick_race_mode a freeride or a career race. quick_race_ai=1 lets the
+// quick_race_char=<n> picks the rider and quick_race_mode a freeride, a career race or a slopestyle. quick_race_ai=1 lets the
 // computer drive the player's rider, and quick_race_seed=<n> picks other random numbers than the usual fixed ones.
 // quick_race_players=2 is a split screen race.
 // quick_race_loop=<n> leaves each race after n seconds and starts the next, to look for leaks (memory_watch.h).

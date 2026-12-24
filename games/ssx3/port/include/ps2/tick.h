@@ -84,7 +84,8 @@ bool port_tick_record(int tick);
 int port_tick_record_time(int tick);
 // While playing back, as playback moves on to an update.
 void port_tick_playback(int tick);
-// The rates in a saved replay: puts them in out (size bytes) and returns how many bytes that took, and takes them back.
+void port_tick_jump(int tick); // as it jumps to one, whose saved state is back but which hasn't run yet
+// The rates in a saved replay, and the race's settings and cheats (race_rules.h): puts them in out (size bytes) and returns how many bytes that took, and takes them back.
 int port_tick_save_rates(char* out, int size);
 void port_tick_load_rates(const char* data);
 // The terrain detail setting: what the distances of the coarser grids are multiplied by.

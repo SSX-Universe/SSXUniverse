@@ -30,10 +30,12 @@
 #include "ps2/options.h"
 #include "ps2/riders.h"
 #include "render/rendertoggles.h"
+#include "replay/replay.h"
 
 #include "../core/log.h"
 #include "options_native.h"
 #include "port_game.h"
+#include "race_rules.h"
 
 namespace {
 
@@ -347,6 +349,33 @@ void update_sky()
     sections->tiggerskyswap();
 }
 
+// What the player has on now, of what a race's replay needs to know.
+port::RaceRules players_rules()
+{
+    using R = port::RaceRules;
+    R rules;
+    const struct {
+        const Value& value;
+        R::Cheat cheat;
+    } cheats[] = {{g_unlimitedBoost, R::kUnlimitedBoost}, {g_spectral, R::kSpectral},
+                  {g_maxStats, R::kMaxStats},             {g_noSpeedLimit, R::kNoSpeedLimit},
+                  {g_fastAcceleration, R::kFastAcceleration}, {g_noReset, R::kNoReset},
+                  {g_quickRecovery, R::kQuickRecovery},   {g_freeze, R::kFreeze},
+                  {g_freezeOthers, R::kFreezeOthers}};
+    for (const auto& c : cheats) {
+        if (c.value.value != 0) rules.cheats |= c.cheat;
+    }
+    if (g_saveSpot) rules.cheats |= R::kSaveSpot;
+    if (g_goSpot) rules.cheats |= R::kGoSpot;
+    port_racers_wanted(&rules);
+    return rules;
+}
+
+bool cheat_on(port::RaceRules::Cheat cheat)
+{
+    return port::race_rules().has(cheat);
+}
+
 } // namespace
 
 int port_choose_sky(int sky)
@@ -381,7 +410,7 @@ bool port_hud_hidden()
 
 bool port_speed_uncapped(const cRider* rider)
 {
-    return g_noSpeedLimit.value != 0 && !rider->isComputer();
+    return cheat_on(port::RaceRules::kNoSpeedLimit) && !rider->isComputer();
 }
 
 float port_speed_limit(const cRider* rider, float limit)
@@ -393,7 +422,7 @@ float port_speed_limit(const cRider* rider, float limit)
 float port_boost_force(const cRider* rider, float force)
 {
     // Without a force of the game's the rider brakes, or faces the wrong way: not then either.
-    if (g_fastAcceleration.value == 0 || force <= 0.0f || rider->isComputer()) {
+    if (!cheat_on(port::RaceRules::kFastAcceleration) || force <= 0.0f || rider->isComputer()) {
         return force;
     }
     // Four times what the game gives is little, as most speed comes from the slope: a push of about 0 to 100 km/h in two
@@ -405,7 +434,7 @@ float port_boost_force(const cRider* rider, float force)
 
 bool port_reset_refused(cRider* rider)
 {
-    if (g_noReset.value == 0 || rider->isComputer()) {
+    if (!cheat_on(port::RaceRules::kNoReset) || rider->isComputer()) {
         return false;
     }
     if (rider->getMotionState() == MS_Wipeout) {
@@ -416,6 +445,7 @@ bool port_reset_refused(cRider* rider)
 
 void port_cheats_before_update()
 {
+    port::race_rules_begin(players_rules());
     if (!cBE::getBE()) {
         return;
     }
@@ -487,8 +517,16 @@ void port::cheats::set(const char* key, int32_t value)
 // cheats on every player's, or every computer rider's.
 void port_cheats_after_update(cAI* ai)
 {
+    using R = port::RaceRules;
     port_update_race_options(ai);
     port_update_racers(ai);
+    // Saving a spot and going there are done once: a replay may stay at the update that had them.
+    const bool replay = ai && SSXApp->getGame()->getReplay()->isPlayback();
+    R before;
+    if (!replay) port::race_rules_end_playback();
+    const bool now = !replay || port::race_rules_changed_in_replay(&before);
+    const bool saveSpot = now && cheat_on(R::kSaveSpot), goSpot = now && cheat_on(R::kGoSpot);
+    port::race_rules_done();
     cRenderToggles::m_DisableSkyBox = g_hideSky.value;
     cRenderToggles::m_DisableBoardTrail = g_hideTrails.value;
     if (!ai || ai->getNumRiders() <= 0) {
@@ -500,7 +538,8 @@ void port_cheats_after_update(cAI* ai)
     if (!rider) {
         return;
     }
-    if (g_saveSpot.exchange(false)) {
+    if (saveSpot) {
+        g_saveSpot = false;
         g_spotPos = rider->Orientation.P;
         g_spotFront = rider->Transform.getYAxis();
         g_spotPath = rider->getAIPath();
@@ -510,7 +549,8 @@ void port_cheats_after_update(cAI* ai)
         g_haveSpot = true;
         PORT_LOGI("cheats: saved the spot %.0f %.0f %.0f", g_spotPos.x, g_spotPos.y, g_spotPos.z);
     }
-    if (g_goSpot.exchange(false)) {
+    if (goSpot) {
+        g_goSpot = false;
         if (g_haveSpot) {
             // As cResetControl puts a rider back: on its path where it was, then riding on through the air.
             rider->setAIPath(g_spotPath);
@@ -533,14 +573,14 @@ void port_cheats_after_update(cAI* ai)
             continue;
         }
         const bool computer = r->isComputer();
-        g_frozen[i].update(r, computer ? g_freezeOthers.value != 0 : r == rider && g_freeze.value != 0);
-        g_spectrals[i].update(r, !computer && g_spectral.value, g_boostModes[i]);
+        g_frozen[i].update(r, computer ? cheat_on(R::kFreezeOthers) : r == rider && cheat_on(R::kFreeze));
+        g_spectrals[i].update(r, !computer && cheat_on(R::kSpectral), g_boostModes[i]);
         const bool impossible = port_racer_impossible(r);
         // An event without boost stays one.
-        g_boostModes[i].update(r->mBoostMode, computer ? impossible && r->mBoostMode != kBOOST_Off : g_unlimitedBoost.value != 0,
+        g_boostModes[i].update(r->mBoostMode, computer ? impossible && r->mBoostMode != kBOOST_Off : cheat_on(R::kUnlimitedBoost),
                                kBOOST_Unlimited);
-        g_statLevels[i].update(r->mForcedAttribLevel, !computer && g_maxStats.value, 11); // the most a stat can be
-        g_recoveries[i].update(r->mWipeoutRecoveryMode, computer ? impossible : g_quickRecovery.value != 0, kWRM_Faster);
+        g_statLevels[i].update(r->mForcedAttribLevel, !computer && cheat_on(R::kMaxStats), 11); // the most a stat can be
+        g_recoveries[i].update(r->mWipeoutRecoveryMode, computer ? impossible : cheat_on(R::kQuickRecovery), kWRM_Faster);
         if (r->getAnimModel()) {
             g_sizes[i].update(r->getAnimModel(), size_factor(computer ? g_othersSize : g_riderSize));
         }
