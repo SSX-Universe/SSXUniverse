@@ -130,6 +130,19 @@ index 2a35d4c..aedfa5b 100644
  
  #ifdef __cplusplus
  }
+diff --git a/src/_Unknown/tu_00157DA0.cpp b/src/_Unknown/tu_00157DA0.cpp
+index bdcf7c0..6f60e49 100644
+--- a/src/_Unknown/tu_00157DA0.cpp
++++ b/src/_Unknown/tu_00157DA0.cpp
+@@ -18,7 +18,7 @@ extern tAnimKey gAnimationKeys[0x584];
+ // Descriptive name: The hashes of the animations' names.
+ extern int gAnimationNameHashes[0x584];
+ 
+-int bxStringHash(char* name);
++unsigned int bxStringHash(char* name); // PORT: as hashname.cpp defines it (games/tricky/port)
+ 
+ char kAnimArchiveFilename[] = "data/char/anm.big"; // the archive of the animations
+ cAnimBankMan gAnimBankMan; // its constructor and the colours make the initialiser
 diff --git a/src/_Unknown/tu_001722E8.cpp b/src/_Unknown/tu_001722E8.cpp
 index 6f1f2c8..1942ef9 100644
 --- a/src/_Unknown/tu_001722E8.cpp
@@ -152,6 +165,19 @@ index 6f1f2c8..1942ef9 100644
 -float gLastTargetX = 0.0f;
 -float gLastTargetY = 0.0f;
 +// PORT: defined above the functions already (games/tricky/port).
+diff --git a/src/_Unknown/tu_001731F8.cpp b/src/_Unknown/tu_001731F8.cpp
+index cbf4645..06205a2 100644
+--- a/src/_Unknown/tu_001731F8.cpp
++++ b/src/_Unknown/tu_001731F8.cpp
+@@ -49,7 +49,7 @@ int PopPlayedNarratorLines(cBXAudio* audio);
+ void SayRelations(cBXAudio* audio, cBoarder* rider, int kind);
+ int IsNarratorPlaying(cBXAudio* audio);
+ 
+-int bxStringHash(char* name);
++unsigned int bxStringHash(char* name); // PORT: as hashname.cpp defines it (games/tricky/port)
+ 
+ float angleDifference(float angle, float centre);
+ float hermite(float from, float to, float fromSlope, float toSlope, float amount);
 diff --git a/src/_Unknown/tu_001C7E90.cpp b/src/_Unknown/tu_001C7E90.cpp
 index 3ade706..84f7594 100644
 --- a/src/_Unknown/tu_001C7E90.cpp
@@ -337,6 +363,19 @@ index af6a058..2e71acb 100644
  }
  
  cPatchTessellator gPatchTessellator;
+diff --git a/src/_Unknown/tu_00257DC0.h b/src/_Unknown/tu_00257DC0.h
+index 1f5f055..00c8e58 100644
+--- a/src/_Unknown/tu_00257DC0.h
++++ b/src/_Unknown/tu_00257DC0.h
+@@ -9,7 +9,7 @@
+ class cAIUnknownRefItem;
+ class cCourseData;
+ class cWorldIntersectType;
+-struct bxSphereTree;
++class bxSphereTree; // PORT: a class where it is defined (games/tricky/port)
+ struct tBoarderRenderVector;
+ struct tInstanceRecord;
+ struct tIntHint;
 diff --git a/src/_Unknown/tu_0025EC60.cpp b/src/_Unknown/tu_0025EC60.cpp
 index 29b25e3..68e71ad 100644
 --- a/src/_Unknown/tu_0025EC60.cpp
@@ -541,6 +580,82 @@ index e4a6016..ac11b4c 100644
  }
  
  // The unit's .data, at the end of the file (doc/data_sections.md).
+diff --git a/src/fe/fe3danim.cpp b/src/fe/fe3danim.cpp
+index 27e1133..6c9d766 100644
+--- a/src/fe/fe3danim.cpp
++++ b/src/fe/fe3danim.cpp
+@@ -21,7 +21,7 @@
+ // Descriptive name: The scripts a front-end camera can play.
+ extern tFE3DCameraScriptEntry kFrontEndCameraScripts[];
+ 
+-int bxStringHash(char* name);
++unsigned int bxStringHash(char* name); // PORT: as hashname.cpp defines it (games/tricky/port)
+ 
+ void cFE3DGeometry::setInstanceByName(char* name)
+ {
+diff --git a/src/fe/fe3dscene.cpp b/src/fe/fe3dscene.cpp
+index 0fc336d..287ec6d 100644
+--- a/src/fe/fe3dscene.cpp
++++ b/src/fe/fe3dscene.cpp
+@@ -35,7 +35,8 @@ void clearLightMats(tLightMats* mats);
+ 
+ void readPad(tFE3DUnknown74* record);
+ void func_0026CF28(tFE3DUnknown74* record, int value);
+-void createLensFX(int a, int b);
++class cLensFXObjNode;
++cLensFXObjNode* createLensFX(int a, int b); // PORT: as it is defined (games/tricky/port)
+ void loadCourse(cCourseData* object, int course);
+ // Descriptive name: The pools of memory blocks the front end uses.
+ extern const tBlockPoolDesc kFrontEndBlockPools[4];
+@@ -44,7 +45,7 @@ void freeCourse(cCourseData* object, int flag);
+ 
+ void func_00261B38(void* module, int a, int b, int c);
+ void signalInstance(cFE3DThing* thing, int index, float value);
+-int bxStringHash(char* name);
++unsigned int bxStringHash(char* name); // PORT: as hashname.cpp defines it (games/tricky/port)
+ cListNode* findByHashName(cList* list, unsigned int hash);
+ int isPadConnected(tFE3DUnknown74* record);
+ void restartScript(const char* name);
+diff --git a/src/fe/fe3dstates_title.h b/src/fe/fe3dstates_title.h
+index 15a9590..76df47b 100644
+--- a/src/fe/fe3dstates_title.h
++++ b/src/fe/fe3dstates_title.h
+@@ -46,7 +46,7 @@ void loadDVDPictures(void* application, int a, int b);
+ void func_00262338(tFE3DUnknown70* manager);
+ extern const char D_003A8AF0[10];
+ class cGameData;
+-int bxStringHash(char* name);
++unsigned int bxStringHash(char* name); // PORT: as hashname.cpp defines it (games/tricky/port)
+ // Descriptive name of the helper below: the text table the application keeps at 0x50.
+ class cUnknownTextTable;
+ class cFE3DWList;
+diff --git a/src/intersect/worldinttypes.h b/src/intersect/worldinttypes.h
+index b92b9c3..04a7791 100644
+--- a/src/intersect/worldinttypes.h
++++ b/src/intersect/worldinttypes.h
+@@ -7,7 +7,7 @@
+ 
+ #pragma interface
+ 
+-struct bxSphereTree;
++class bxSphereTree; // PORT: a class where it is defined (games/tricky/port)
+ struct tAIFwdDiff;
+ struct tPatchRecord;
+ 
+diff --git a/src/main/game.cpp b/src/main/game.cpp
+index 96ee5cc..bbdb35b 100644
+--- a/src/main/game.cpp
++++ b/src/main/game.cpp
+@@ -43,7 +43,8 @@ extern int kMergeBuckets[1];
+ void func_001782A8(void* control, void* camera);
+ void loadTrickDefs();
+ void unloadTrickDefs();
+-void* createLensFX(int count, int flags);
++class cLensFXObjNode;
++cLensFXObjNode* createLensFX(int count, int flags); // PORT: as it is defined (games/tricky/port)
+ void loadCrowdTextures();
+ int checkAllClasses();
+ void loadCourse(cCourseData* obj, int course);
 diff --git a/src/main/memcard.cpp b/src/main/memcard.cpp
 index 3e95732..e81ac7c 100644
 --- a/src/main/memcard.cpp
@@ -1315,6 +1430,19 @@ index 5ce0389..3ff365a 100644
  
  // The unit's initialised data. It follows the functions: GCC names the static initialiser after the first global
  // that a file defines, and retail's is named after a function.
+diff --git a/src/object/railmannode.cpp b/src/object/railmannode.cpp
+index 8cde097..5b589c8 100644
+--- a/src/object/railmannode.cpp
++++ b/src/object/railmannode.cpp
+@@ -28,7 +28,7 @@
+ 
+ // Descriptive name: How many collision emitters each rider has.
+ extern int gNumCollideEmitters[];
+-int bxStringHash(char* name);
++unsigned int bxStringHash(char* name); // PORT: as hashname.cpp defines it (games/tricky/port)
+ // draws it
+ void renderInstance(cCourseData* table, tInstanceRecord* inst, const t4Matrix* transform, tLightMats* lights);
+ // The course's light at a point: an ambient colour, three colours and three directions.
 diff --git a/src/object/scriptnode.cpp b/src/object/scriptnode.cpp
 index 401ecde..5dee8af 100644
 --- a/src/object/scriptnode.cpp
@@ -1372,6 +1500,19 @@ index b561527..eac53c6 100644
          ".set pop\n"
          ".end MEM_copy\n");
 +#endif
+diff --git a/src/render/font.cpp b/src/render/font.cpp
+index 7720179..fbae846 100644
+--- a/src/render/font.cpp
++++ b/src/render/font.cpp
+@@ -15,7 +15,7 @@
+ #include "render/unknown337fe8.h"
+ 
+ unsigned short* copyTextPart(unsigned short* out, const unsigned short* text, int count); // copies count characters
+-void narrowTextPart(char* out, const unsigned short* text, int count); // the same, narrowing them
++char* narrowTextPart(char* out, const unsigned short* text, int count); // PORT: as it is defined (games/tricky/port); // the same, narrowing them
+ 
+ // Descriptive name: Whether the blinking text cursor shows.
+ extern int gTextCursorVisible; // whether the cursor shows
 diff --git a/src/replay/replay.cpp b/src/replay/replay.cpp
 index 5206bc1..7bca8b7 100644
 --- a/src/replay/replay.cpp
@@ -1541,6 +1682,19 @@ index 5dff08d..f866373 100644
      }
      switch (mMonitorType) {
      case MONITOR_BANK:
+diff --git a/src/sound/bxaudio.cpp b/src/sound/bxaudio.cpp
+index 7704c6f..050f075 100644
+--- a/src/sound/bxaudio.cpp
++++ b/src/sound/bxaudio.cpp
+@@ -48,7 +48,7 @@ extern float gIntroDuckLevel;
+ // unnamed
+ tBoardProg* CompileBoardProgram(tBoardProg* program, FileParser* file, const char* surface,
+     const char* sound);
+-int bxStringHash(char* name);
++unsigned int bxStringHash(char* name); // PORT: as hashname.cpp defines it (games/tricky/port)
+ cListNode* findByHashName(cList* list, unsigned int hash); // unnamed: finds a node by its name's hash
+ // Descriptive name: the size of the rider's speed along his slip direction, as a whole number.
+ int GetSlipSpeed(cBoarder* rider); // unnamed: defined below
 diff --git a/src/util/menu.cpp b/src/util/menu.cpp
 index d208c94..f77f0d5 100644
 --- a/src/util/menu.cpp

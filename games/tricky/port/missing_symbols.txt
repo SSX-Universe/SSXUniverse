@@ -226,8 +226,6 @@
 ?D_003BBAC8@@3QBDB
 ?D_003BBB2C@@3HA
 ?D_4B0@@3PADA
-?IsSphTreeInt@cWorldLine@@UEBA_NPEAUbxSphereTree@@PEAUt4Vector@@1PEAM@Z
-?IsSphTreeInt@cWorldSphere@@UEBA_NPEAUbxSphereTree@@PEAUt4Vector@@1PEAM@Z
 ?Patch4x4_0@@3PAHA
 ?Patch4x4_28@@3PAHA
 ?Patch4x4_50@@3PAHA
@@ -276,9 +274,6 @@
 ?SNDPLATFORM_timemult@@YAHHH@Z
 ?availablefilesystems@@3HA
 ?bxInitExecution@@YAPEAVcExecutionMan@@XZ
-?bxStringHash@@YAHPEAD@Z
-?createLensFX@@YAPEAXHH@Z
-?createLensFX@@YAXHH@Z
 ?currentfilesystem@@3HA
 ?freequeue@@3UREQUESTQUEUE@@A
 ?func_001C0920@cPS2IntC@@QEAAXXZ
@@ -338,7 +333,6 @@
 ?kSunRays@@3QBUtLensRay@@B
 ?mb_default@@3HA
 ?mutex@@3UMUTEX@@A
-?narrowTextPart@@YAXPEADPEBGH@Z
 ?numrequests@@3HA
 ?pflock@@3CA
 ?requestidcounter@@3HA
