@@ -1,11 +1,19 @@
-// SSX Tricky as an SSX Universe game module: the table the host loads (host/host_api.h). So far it only starts and
-// says what is missing: none of the game's code runs yet (step 1 of docs/plans/tricky-port.md). Laid out after SSX 3's
-// (games/ssx3/port/host/module.cpp).
+// SSX Tricky as an SSX Universe game module: the table the host loads (host/host_api.h), and what the port's game-side
+// code asks of it (game/port_game.h). After SSX 3's (games/ssx3/port/host/module.cpp).
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <chrono>
+#include <string>
+
 #include "ssx/host/host_api.h"
+
+#include "../core/arena.h"
+#include "../core/log.h"
+#include "../core/threads.h"
+#include "../game/port_game.h"
+#include "../vfs/game_files.h"
 
 #if defined(_WIN32)
 #define SSX_MODULE_EXPORT extern "C" __declspec(dllexport)
@@ -23,27 +31,48 @@ namespace {
 
 const SsxHostApi* g_host = nullptr;
 
-void log_line(int level, const char* format, ...)
+bool commit(void* address, size_t size)
 {
-    char line[512];
-    va_list args;
-    va_start(args, format);
-    vsnprintf(line, sizeof(line), format, args);
-    va_end(args);
-    if (g_host && g_host->log) g_host->log(g_host->host, level, line);
+    return g_host && g_host->commit_memory && g_host->commit_memory(g_host->host, address, size) != 0;
 }
 
 int run(const SsxHostApi* host, int argc, char** argv)
 {
-    (void)argc;
-    (void)argv;
     if (!host || host->version != SSX_HOST_API_VERSION || host->size < sizeof(SsxHostApi)) return 1;
     g_host = host;
-    log_line(SSX_LOG_WARN, "SSX Tricky: the module is loaded, but the game doesn't run yet: %d functions and %d variables "
-                "are still missing (docs/plans/tricky-port.md)",
-             tricky_missing_functions, tricky_missing_variables);
+    if (tricky_missing_functions || tricky_missing_variables) {
+        PORT_LOGW("SSX Tricky is not finished: %d functions and %d variables are still missing "
+                  "(docs/plans/tricky-port.md)",
+                  tricky_missing_functions, tricky_missing_variables);
+    }
+    // The arena: the game's own memory, which its 32-bit references can reach (up to 2 GB, ps2/ptr32.h). SSX 3's size.
+    constexpr uint64_t kArenaSize = 2048ull << 20;
+    void* arena = host->reserve_memory ? host->reserve_memory(host->host, kArenaSize) : nullptr;
+    if (!arena) {
+        PORT_LOGE("the host could not reserve %llu MB for the game", (unsigned long long)(kArenaSize >> 20));
+        g_host = nullptr;
+        return 1;
+    }
+    port::arena_set_committer(commit);
+    port::arena_init(arena, (size_t)kArenaSize);
+
+    const char* install = host->install_directory ? host->install_directory(host->host) : nullptr;
+    std::string files = std::string(install ? install : "") + "files";
+    if (!port::game_files().open(files)) {
+        PORT_LOGE("could not open the game's files in %s", files.c_str());
+        g_host = nullptr;
+        return 1;
+    }
+    PORT_LOGI("running from %s", files.c_str());
+    int result = port::run_until_left(port::run_game, argc, argv);
+    if (!port::stop_threads(std::chrono::seconds(4))) {
+        PORT_LOGE("a thread of the game did not stop");
+        return SSX_RUN_STILL_BUSY;
+    }
+    port::game_files().close_streams();
+    PORT_LOGI("the game ended (%d)", result);
     g_host = nullptr;
-    return 0;
+    return result;
 }
 
 SsxGameModule make_module()
@@ -75,6 +104,36 @@ extern "C" long long tricky_missing(const char* name)
     fprintf(stderr, "%s (while loading: 0 returned)\n", line);
     return 0;
 }
+
+namespace port {
+
+void log(int level, const char* format, ...)
+{
+    char line[1024];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    if (g_host && g_host->log) {
+        g_host->log(g_host->host, level, line);
+    } else {
+        fprintf(stderr, "%s\n", line);
+    }
+}
+
+// The host has asked the game to end (core/threads.cpp asks).
+bool quit_requested()
+{
+    return g_host && g_host->quit_requested && g_host->quit_requested(g_host->host) != 0;
+}
+
+// TODO(step 2): once frames are presented, true while the host holds the game in present (as SSX 3's port).
+bool host_holding()
+{
+    return false;
+}
+
+} // namespace port
 
 SSX_MODULE_EXPORT const SsxGameModule* ssx_game_module(void)
 {

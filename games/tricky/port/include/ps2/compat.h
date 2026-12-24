@@ -20,6 +20,8 @@
 #ifdef _WIN32
 #define strcasecmp _stricmp
 #define strncasecmp _strnicmp
+// Sony's kernel call has the name of one of Windows' own (kernel32), which the linker would otherwise give the game.
+#define CreateThread ps2_CreateThread
 #endif
 
 #ifdef __cplusplus

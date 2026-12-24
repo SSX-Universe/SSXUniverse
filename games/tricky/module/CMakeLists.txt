@@ -21,7 +21,10 @@ include(${TRICKY_GAME_DIR}/sources.cmake)
 include(${TRICKY_DIR}/decomp/excluded_units.cmake)
 list(REMOVE_ITEM TRICKY_GAME_SOURCES ${TRICKY_EXCLUDED_UNITS})
 
-add_library(tricky_game_code OBJECT ${TRICKY_GAME_SOURCES})
+# The port's code that implements game interfaces builds with the game's settings and headers (as SSX 3's port/game).
+file(GLOB TRICKY_PORT_GAME_SOURCES CONFIGURE_DEPENDS ${TRICKY_PORT_DIR}/game/*.cpp)
+
+add_library(tricky_game_code OBJECT ${TRICKY_GAME_SOURCES} ${TRICKY_PORT_GAME_SOURCES})
 # The game's own headers are found only for "quoted" includes: some have the names of the C library's (math.h,
 # string.h, stdio.h, stdarg.h), and <angled> ones must reach the real ones.
 target_compile_options(tricky_game_code PRIVATE
@@ -38,7 +41,9 @@ target_compile_options(tricky_game_code PRIVATE
     -fno-c++-static-destructors
     # GCC-like member-function pointers, as in SSX 3's module.
     "SHELL:-Xclang -fms-memptr-rep=virtual")
-target_compile_definitions(tricky_game_code PRIVATE VERSION_US SKIP_ASM _CRT_SECURE_NO_WARNINGS _HAS_EXCEPTIONS=0)
+target_include_directories(tricky_game_code PRIVATE ${TRICKY_PORT_DIR}/include ${TRICKY_PORT_DIR})
+target_compile_definitions(tricky_game_code PRIVATE VERSION_US SKIP_ASM TRICKY_WITH_GAME=1 _CRT_SECURE_NO_WARNINGS
+    _HAS_EXCEPTIONS=0)
 
 # What the game names and nothing defines yet: each is a stub that says which and stops (port/host/module.cpp,
 # tricky_missing). The list is the linker's, kept in port/missing_symbols.txt.
@@ -49,11 +54,18 @@ add_custom_command(OUTPUT "${missing_asm}"
     DEPENDS "${missing_list}" "${CMAKE_CURRENT_LIST_DIR}/missing.cmake")
 
 add_library(trickygame SHARED
+    ${TRICKY_PORT_DIR}/core/arena.cpp
+    ${TRICKY_PORT_DIR}/core/ref32.cpp
+    ${TRICKY_PORT_DIR}/core/sys_alloc.cpp
+    ${TRICKY_PORT_DIR}/core/threads.cpp
+    ${TRICKY_PORT_DIR}/core/workers.cpp
+    ${TRICKY_PORT_DIR}/vfs/game_files.cpp
+    ${TRICKY_PORT_DIR}/sce/libc_native.cpp
     ${TRICKY_PORT_DIR}/host/module.cpp
     "${missing_asm}"
     $<TARGET_OBJECTS:tricky_game_code>)
-target_include_directories(trickygame PRIVATE ${SSX_HOST_INCLUDE_DIR})
-target_compile_definitions(trickygame PRIVATE _CRT_SECURE_NO_WARNINGS _HAS_EXCEPTIONS=0)
+target_include_directories(trickygame PRIVATE ${TRICKY_PORT_DIR}/include ${SSX_HOST_INCLUDE_DIR})
+target_compile_definitions(trickygame PRIVATE TRICKY_WITH_GAME=1 _CRT_SECURE_NO_WARNINGS _HAS_EXCEPTIONS=0)
 target_compile_options(trickygame PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>)
 # /demangle:no: the names of missing symbols as port/missing_symbols.txt keeps them.
 target_link_options(trickygame PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG" "LINKER:/demangle:no")
