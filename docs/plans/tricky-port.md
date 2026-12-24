@@ -44,6 +44,15 @@ The shim is `games/tricky/port/`, laid out like SSX 3's (`core`, `host`, `sce`, 
 
 **Done when:** Play on SSX Tricky reaches the title screen, then the main menu, and Quit returns to the launcher; a second Play works too (clean unload).
 
+Where it stands: the game starts, loads its start screen and the front end's 3D course, runs the front end's scripts and camera, and presents a frame at 60 a second, still only a cleared one: no draw reaches the host yet (4 above). What it took, beyond the pieces above:
+
+- The EE's `long` is 64-bit: the converter turns it into `long long`, as the game's memory fill relies on it.
+- Structures read straight from files (the course's records, its meshes, materials and animations) keep their pointers 4 bytes, as `ps2::ptr32`, as SSX 3's port does; their offsets are checked against the decomp's comments. Code that reads a file's table of pointers as native pointers reads it as `ps2::ptr32` instead.
+- One global `operator delete` (`port/game/memory_native.cpp`), as the decomp's is inline in a header and files without it reached the C runtime's.
+- The game's block pool (`bx/blockman.cpp`) has blocks twice their PS2 size, a 16-byte header, and the game heap behind it when it runs out. The texture manager has 64 MB, as SSX 3's port gives its own.
+- The PS2's DMA, VU0, scratchpad and SIF are gone: transfers do nothing, the IOP's calls return at once (`port/sce/sif_native.cpp`), and the sound driver's IOP side waits for step 3.
+- The memory card is SSX 3's (`port/game/sdk_mc.cpp`), on the PS2 cards every game shares.
+
 ## Step 3: race
 
 - Sound: the game's sound calls onto the host's mixer; music streams.

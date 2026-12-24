@@ -304,7 +304,7 @@ void* ps2_memalign(size_t align, size_t n) { return port::arena_alloc(n, align);
 }
 
 #ifndef TRICKY_WITH_GAME
-// With the game linked in, port/game/memory.cpp defines these (sharing with the game's own heap).
+// With the game linked in, port/game/memory_native.cpp defines these (sharing with the game's own heap).
 void* operator new(size_t n) { return port::arena_alloc(n); }
 void* operator new[](size_t n) { return port::arena_alloc(n); }
 void operator delete(void* p) noexcept { port::arena_free(p); }

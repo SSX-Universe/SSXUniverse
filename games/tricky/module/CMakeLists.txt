@@ -61,6 +61,7 @@ add_library(trickygame SHARED
     ${TRICKY_PORT_DIR}/core/workers.cpp
     ${TRICKY_PORT_DIR}/vfs/game_files.cpp
     ${TRICKY_PORT_DIR}/sce/libc_native.cpp
+    ${TRICKY_PORT_DIR}/sce/sif_native.cpp
     ${TRICKY_PORT_DIR}/host/module.cpp
     "${missing_asm}"
     $<TARGET_OBJECTS:tricky_game_code>)

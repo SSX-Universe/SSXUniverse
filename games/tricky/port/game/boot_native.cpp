@@ -111,7 +111,14 @@ private:
 // (64-bit pointers), so it gets more, as SSX 3's does.
 constexpr unsigned int kGameHeapSize = 512u << 20;
 
+char* g_game_heap = nullptr;
+
 } // namespace
+
+bool port::in_game_heap(const void* block)
+{
+    return g_game_heap != nullptr && (const char*)block >= g_game_heap && (const char*)block < g_game_heap + kGameHeapSize;
+}
 
 // bxInit without the IOP: the random seed from the clock, the main thread, the game heap, the timer and the file system,
 // current directory "cd:".
@@ -124,6 +131,7 @@ void bxInit()
         PORT_LOGE("could not allocate the %u MB game heap", kGameHeapSize >> 20);
         exit(1);
     }
+    g_game_heap = (char*)heap;
     MEM_initadr(heap, (int)kGameHeapSize);
     REAL__inittimer(0x3C);
     cdoptions.MediaMode = 2;

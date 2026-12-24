@@ -78,6 +78,9 @@ struct ptr32 {
 
     T* get() const { return (T*)decode(addr); }
     operator T*() const { return get(); }
+    // What the game's static_cast to a derived class (or from void) does.
+    template <class U>
+    explicit operator U*() const { return static_cast<U*>(get()); }
     T* operator->() const { return get(); }
     T& operator*() const { return *get(); }
 
@@ -108,6 +111,9 @@ struct ptr32<void> {
     ptr32(decltype(nullptr)) : addr(0) {}
     void* get() const { return decode(addr); }
     operator void*() const { return get(); }
+    // What the game's static_cast<T*> of a void* field does.
+    template <class U>
+    explicit operator U*() const { return (U*)get(); }
 };
 
 static_assert(sizeof(ptr32<int>) == 4, "ptr32 must stay 4 bytes");

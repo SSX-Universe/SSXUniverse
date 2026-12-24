@@ -11,6 +11,9 @@ int run_game(int argc, char** argv);
 // The host holds the game (its in-game menu is open): the game's time waits.
 bool host_holding();
 
+// Whether block lies in the game heap (REAL's, set up by bxInit in boot_native.cpp).
+bool in_game_heap(const void* block);
+
 // The host has asked the game to end.
 bool quit_requested();
 
@@ -25,5 +28,10 @@ struct PadState {
 bool read_pad(int port, PadState* state);
 // Runs the pad's two motors, 0..1, until the next call.
 void rumble(int port, float large, float small);
+
+// The console's memory cards, shared with its other games (the host API's memory_card_directory); card 1 is mc0/.
+const char* memory_card_directory();
+// Closes the card files the game left open (sdk_mc.cpp).
+void close_card_files();
 
 } // namespace port

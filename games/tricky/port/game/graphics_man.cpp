@@ -1504,7 +1504,9 @@ bool cPS2GraphicsMan::ApplyDisplayMode(unsigned int frameWidth, unsigned int fra
     ZBufferPage = FrameBufferPages * 2;
     // What is left of the GS memory goes to the textures
     Unknown1714 = (FrameBufferPages * 2 + ZBufferPages) << 5;
-    Unknown1718 = 0x4000 - Unknown1714;
+    // PORT: 64 MB of texture memory instead of what is left of the GS's 4 MB (0x4000 blocks of 256 bytes), as SSX 3's
+    // port gives its texture manager: everything a screen uses stays resident instead of streaming through the slots.
+    Unknown1718 = 0x40000 - Unknown1714;
     Unknown171C = 0;
     if (mFramePSM == 1) {
         if (mZPSM == 0x31) {

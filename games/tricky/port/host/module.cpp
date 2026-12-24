@@ -45,6 +45,7 @@ uint8_t axis_byte(float v)
 
 
 const SsxHostApi* g_host = nullptr;
+std::string g_card_dir; // the host API's memory_card_directory
 
 bool commit(void* address, size_t size)
 {
@@ -72,6 +73,11 @@ int run(const SsxHostApi* host, int argc, char** argv)
     port::arena_set_committer(commit);
     port::arena_init(arena, (size_t)kArenaSize);
 
+    // The console's memory cards, shared with its other games; without one from the host, the game's save folder.
+    const char* save = host->save_directory ? host->save_directory(host->host) : nullptr;
+    const char* cards = host->memory_card_directory ? host->memory_card_directory(host->host) : nullptr;
+    g_card_dir = cards && *cards ? cards : (save ? save : "");
+
     const char* install = host->install_directory ? host->install_directory(host->host) : nullptr;
     std::string files = std::string(install ? install : "") + "files";
     if (!port::game_files().open(files)) {
@@ -86,6 +92,7 @@ int run(const SsxHostApi* host, int argc, char** argv)
         return SSX_RUN_STILL_BUSY;
     }
     port::game_files().close_streams();
+    port::close_card_files();
     PORT_LOGI("the game ended (%d)", result);
     g_host = nullptr;
     return result;
@@ -104,6 +111,11 @@ SsxGameModule make_module()
 const SsxGameModule kModule = make_module();
 
 } // namespace
+
+const char* port::memory_card_directory()
+{
+    return g_card_dir.c_str();
+}
 
 // What a call to something not written yet does. Once the game runs, it says which and stops, so it is never mistaken
 // for working code. Before that, while the module loads and the game's global objects are made (some call Sony's

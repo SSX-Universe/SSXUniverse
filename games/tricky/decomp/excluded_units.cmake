@@ -11,8 +11,6 @@ set(TRICKY_EXCLUDED_UNITS
     ${TRICKY_GAME_DIR}/src/render/ps2graphicsman.cpp
     # The disc file layer (ISO 9660 by sector): replaced by reads from the install's files (port/game/cdvd_native.cpp).
     ${TRICKY_GAME_DIR}/src/realcore/file/ps2/cdvd.cpp
-    # IOP sound driver interface (SIF RPC to the sound processor).
-    ${TRICKY_GAME_DIR}/src/snd/ps2/snddrv.cpp
     # Real-time DTS encoder for the PS2's optical output: dropped, the port outputs PCM.
     ${TRICKY_GAME_DIR}/src/snd/ps2/dtsencoder.cpp
 )
