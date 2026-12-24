@@ -21,8 +21,8 @@ void (*tmrsub[8])(void) = {0};
 int hTimerId = 0;
 unsigned short uSecTime = 0;
 
-// Releases one lock of a mutex func_002CF468 made; the last one signals the semaphore (inittmr.cpp's).
-void func_002CF550(int sema)
+// Releases one lock of a mutex createThreadLock made; the last one signals the semaphore (inittmr.cpp's).
+void releaseThreadLock(int sema)
 {
     if (--gSemaOwners[sema].count == 0) {
         gSemaOwners[sema].owner = 0;
@@ -31,7 +31,7 @@ void func_002CF550(int sema)
 }
 
 // Adds a timer client, once (inittmr.cpp's).
-void func_002CF598(void (*callback)(void))
+void addTimerCallback(void (*callback)(void))
 {
     int i;
     for (i = 0; i < 8; i++) {
@@ -48,7 +48,7 @@ void func_002CF598(void (*callback)(void))
 }
 
 // Removes a timer client (inittmr.cpp's).
-void func_002CF608(void (*callback)(void))
+void removeTimerCallback(void (*callback)(void))
 {
     for (int i = 0; i < 8; i++) {
         if (tmrsub[i] == callback) {

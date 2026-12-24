@@ -4,8 +4,8 @@
 
 // The display's size, which cPS2GraphicsMan::ApplyDisplayMode stores (gFrameWidth and gFrameHeight to be). Nothing
 // reads them: the code that uses the size takes the graphics manager's members.
-unsigned int D_003BBA6C = 0;
-unsigned int D_003BBA70 = 0;
+unsigned int gFrameWidth = 0;
+unsigned int gFrameHeight = 0;
 
 // The speech system's memory of the last parameter it noted and its mask (lib/spch/spchpick.cpp).
 int gSpchNotedParm = 0;

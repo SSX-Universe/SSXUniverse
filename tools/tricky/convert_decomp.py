@@ -10,6 +10,9 @@ assembly, and the decompiled C++ under `#ifdef SKIP_ASM`. This script keeps only
   * INCLUDE_ASM / INCLUDE_ASM_FILE / INCLUDE_RODATA lines are dropped,
   * `long` becomes `long long`: the EE's long is 64 bits, as the decomp's code expects (packets, doubleword copies),
     and on Windows it would be 32,
+  * `reinterpret_cast<T>` becomes `ps2_ptr_cast<T>` (games/tricky/port/include/ps2/compat.h), except to a reference:
+    between two pointers that is the same cast, and between a pointer and an integer it goes through the port's
+    32-bit references (ps2/ptr32.h), as an address no longer fits an int,
   * every other preprocessor line is passed through untouched.
 
 It is meant to be run once to create game/, after which game/ is the source of truth for the
@@ -97,7 +100,7 @@ def convert_text(text, path):
 
     # Collapse the blank-line runs the removed stubs leave behind.
     result = re.sub(r'\n{3,}', '\n\n', ''.join(out))
-    return widen_long(result)
+    return ptr_casts(widen_long(result))
 
 
 LONG_RE = re.compile(r'(?<![\w])long(?![\w])')
@@ -116,6 +119,36 @@ def widen_long(text):
         piece = re.sub(r'\blong\s+long\b', '\x00LL\x00', piece)
         piece = code(piece)
         pieces[i] = piece.replace('\x00LL\x00', 'long long')
+    return ''.join(pieces)
+
+
+def ptr_casts(text):
+    """`reinterpret_cast<T>` to `ps2_ptr_cast<T>` in code, unless T is a reference. Comments and literals are left
+    alone."""
+    def code(part):
+        out = []
+        i = 0
+        while True:
+            j = part.find('reinterpret_cast<', i)
+            if j < 0:
+                out.append(part[i:])
+                return ''.join(out)
+            if j > 0 and (part[j - 1].isalnum() or part[j - 1] == '_'):
+                out.append(part[i:j + 1])
+                i = j + 1
+                continue
+            k = j + len('reinterpret_cast<')
+            depth = 1
+            while k < len(part) and depth:
+                depth += {'<': 1, '>': -1}.get(part[k], 0)
+                k += 1
+            target = part[j + len('reinterpret_cast<'):k - 1]
+            out.append(part[i:j])
+            out.append(('reinterpret_cast<' if target.rstrip().endswith('&') else 'ps2_ptr_cast<') + target + '>')
+            i = k
+    pieces = CODE_RE.split(text)
+    for i in range(0, len(pieces), 2):
+        pieces[i] = code(pieces[i])
     return ''.join(pieces)
 
 
