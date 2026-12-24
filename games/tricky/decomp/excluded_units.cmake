@@ -12,6 +12,4 @@ set(TRICKY_EXCLUDED_UNITS
     ${TRICKY_GAME_DIR}/src/snd/ps2/snddrv.cpp
     # Real-time DTS encoder for the PS2's optical output: dropped, the port outputs PCM.
     ${TRICKY_GAME_DIR}/src/snd/ps2/dtsencoder.cpp
-    # EE interrupt controller handlers and register saves (cPS2IntC): the port's frame loop drives the game instead.
-    ${TRICKY_GAME_DIR}/src/_Unknown/tu_001C08A8.cpp
 )
