@@ -33,6 +33,19 @@ const std::vector<Option>& Options() {
       // Computer riders drawn from all thirty characters, the hidden ones and the player's own included; the PS2 always
       // sent two of the seven lesser known riders and none of the hidden ones. Read as each race is set up.
       {"no_ai_restrictions", "No AI racer character restrictions", false, {}, "", kEvent},
+      // How good computer riders are, in every kind of event and at once (slopestyle opponents' scores: from the next
+      // event). The PS2 moves each character up or down between easy, medium and hard with the player's results, and
+      // never shows it; expert is the Super AI rule of its event rules, here for every kind of event.
+      {"racer_difficulty", "Racer difficulty", false,
+       {{"original", "Follows your results (original)"}, {"easy", "Easy"}, {"medium", "Medium"}, {"hard", "Hard"}, {"expert", "Expert"}},
+       "original", kEvent},
+      // The level of all their abilities, speed among them. The PS2 has 1 on Peak 1, 4 on Peak 2 and 7 on Peak 3.
+      {"racer_ability", "Racer ability", false,
+       {{"original", "By peak (original)"}, {"1", "1 of 11"}, {"2", "2 of 11"}, {"3", "3 of 11"}, {"4", "4 of 11"}, {"5", "5 of 11"},
+        {"6", "6 of 11"}, {"7", "7 of 11"}, {"8", "8 of 11"}, {"9", "9 of 11"}, {"10", "10 of 11"}, {"11", "11 of 11"}},
+       "original", kEvent},
+      // On the PS2, all but the best of them slow down once they are more than 500 m ahead of the player.
+      {"racers_wait", "Racers far ahead wait for you", true, {}, "", kEvent},
       // From here to the control layouts: what the game's own option menus had, which the launcher's stand in for. Its
       // volumes follow Settings > Audio and its screen shape Settings > Display.
       {"hud_detail", "HUD display", false, {{"full", "Full"}, {"minimal", "Minimal"}, {"none", "None"}}, "full", kDisplay},

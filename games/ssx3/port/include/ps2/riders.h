@@ -13,4 +13,14 @@ void port_choose_riders();
 void port_save_replay_riders(struct tReplayManSaveHeader* header);
 void port_load_replay_riders(const struct tReplayManSaveHeader* header);
 
+// How good the computer riders are, from the options racer_difficulty, racers_wait and racer_ability; `own` is the
+// game's own value, which comes back when an option is left at the original's. They can change during a race
+// (port_update_racers, port/game/racers.cpp).
+int port_racer_level(int own);  // eBEDifficultyLevel
+bool port_racer_expert();       // as with the game's Super AI rule
+int port_racer_glue(int own);   // eGlueStrengthLevel
+// Gives a computer rider the ability level the replay was recorded with, from its restored state.
+void port_racer_ability_from_replay(class cRider* rider);
+void port_update_racers(class cAI* ai);
+
 #endif

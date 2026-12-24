@@ -488,6 +488,7 @@ void port::cheats::set(const char* key, int32_t value)
 void port_cheats_after_update(cAI* ai)
 {
     port_update_race_options(ai);
+    port_update_racers(ai);
     cRenderToggles::m_DisableSkyBox = g_hideSky.value;
     cRenderToggles::m_DisableBoardTrail = g_hideTrails.value;
     if (!ai || ai->getNumRiders() <= 0) {

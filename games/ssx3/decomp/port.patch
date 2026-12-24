@@ -2422,7 +2422,7 @@ index 17ac2d8..586a18f 100644
                  }
                  cmd.setBoardPress(-value);
 diff --git a/src/ai/computer.cpp b/src/ai/computer.cpp
-index 3f61f85..888a8a4 100644
+index 3f61f85..9d88f7a 100644
 --- a/src/ai/computer.cpp
 +++ b/src/ai/computer.cpp
 @@ -4,6 +4,7 @@
@@ -2433,15 +2433,17 @@ index 3f61f85..888a8a4 100644
  #include "ai/control/boardpresscontrol.h"
  #include "eamath.h"
  #include "sound/ssxaudio.h"
-@@ -35,7 +36,15 @@
+@@ -34,8 +35,17 @@
+ #include "ai/control/prewindcontrol.h"
  #include "ai/control/spincontrol.h"
  #include "confman/cmai.h"
- 
++#include "ps2/riders.h" // PORT
++
 +#ifdef SSX3_PORT
 +cComputer::cComputer(bool isActor) : cComputer(isActor, false)
 +{
 +}
-+
+ 
 +cComputer::cComputer(bool isActor, bool isPlayer) : cPlayer(isPlayer)
 +#else
  cComputer::cComputer(bool isActor)
@@ -2449,7 +2451,7 @@ index 3f61f85..888a8a4 100644
  {
      if (isActor) {
          Actor = true;
-@@ -93,6 +102,17 @@ void cComputer::getControlCmd(tControlCmd& _cmd)
+@@ -93,6 +103,17 @@ void cComputer::getControlCmd(tControlCmd& _cmd)
      MEM_fill(&_cmd, 0, sizeof(tControlCmd));
      updateTimeWarp(setupWarp());
      int state = getControlState();
@@ -2467,7 +2469,7 @@ index 3f61f85..888a8a4 100644
      switch (state) {
      case CS_Cruise:
          getCruiseCmd(_cmd.CruiseCmd);
-@@ -129,6 +149,13 @@ void cComputer::getControlCmd(tControlCmd& _cmd)
+@@ -129,6 +150,13 @@ void cComputer::getControlCmd(tControlCmd& _cmd)
      if (state != CS_Spin) {
          mGrabEndTime = 0.0f;
      }
@@ -2481,7 +2483,19 @@ index 3f61f85..888a8a4 100644
  }
  
  void cComputer::writeToReplayFrame(cReplayFramePtr* data)
-@@ -301,7 +328,7 @@ void cComputer::getSpinCmd(tSpinCmd& cmd)
+@@ -144,6 +172,11 @@ void cComputer::readFromReplayFrame(cReplayFramePtr* data)
+     cComputerState* state = this;
+     data->read(reinterpret_cast<char*>(state), sizeof(cComputerState));
+     setCruiseLogic(mCruiseLogicID);
++#ifdef SSX3_PORT
++    if (!Human) {
++        port_racer_ability_from_replay(this); // PORT
++    }
++#endif
+ }
+ 
+ // A punch or a block comes from the attack buttons; blocking holds both.
+@@ -301,7 +334,7 @@ void cComputer::getSpinCmd(tSpinCmd& cmd)
      if (airPredictor->isSimDone()) {
          airTime = airPredictor->getAirTimeLeft();
          if (airTime > 15.0f) {
@@ -2490,7 +2504,7 @@ index 3f61f85..888a8a4 100644
          } else {
              mEndOfTheWorldTimer = 0;
          }
-@@ -408,7 +435,7 @@ void cComputer::getGateCmd(tGateCmd& cmd)
+@@ -408,7 +441,7 @@ void cComputer::getGateCmd(tGateCmd& cmd)
      } else if (ticksLeft < 72.0f && getAIIndex() < 3) {
          cmd.Anticipate = -31;
      } else {
@@ -2499,7 +2513,7 @@ index 3f61f85..888a8a4 100644
              mDesiredSpeed = _AIrand() * 0.01f;
              if ((_AIrand() & 1) == 0) {
                  mDesiredSpeed = -mDesiredSpeed;
-@@ -505,9 +532,9 @@ bool cComputer::checkForTargets(bool& isAttack)
+@@ -505,9 +538,9 @@ bool cComputer::checkForTargets(bool& isAttack)
              mTargetID = -1;
          }
      }
@@ -2511,7 +2525,7 @@ index 3f61f85..888a8a4 100644
              if (!Opponents[i].IsValid) {
                  continue;
              }
-@@ -773,6 +800,11 @@ void cComputer::updateRiderDifficulty()
+@@ -773,6 +806,11 @@ void cComputer::updateRiderDifficulty()
      if (level < 0) {
          level = 1;
      }
@@ -2523,7 +2537,38 @@ index 3f61f85..888a8a4 100644
      mPathDifficulty = updateRiderPathDifficulty(level, heat);
      if (level == 1 && heat == 3) {
          mShouldTakeShortcuts = true;
-@@ -978,7 +1010,7 @@ bool cComputer::checkForReset()
+@@ -787,8 +825,18 @@ void cComputer::updateRiderDifficulty()
+         mShouldBeRandom = false;
+     }
+     cBENewPlayerInterface* player = static_cast<cBENewPlayerInterface*>(cBE::getBE()->getInterface(kInt_Newplayer));
+-    setIndividualRiderDifficulty(
+-        level, static_cast<eBEDifficultyLevel>(player->getDifficultyLevel(race->getGameMode() == kGAMEMODE_RACE)));
++    int difficulty = player->getDifficultyLevel(race->getGameMode() == kGAMEMODE_RACE);
++#ifdef SSX3_PORT
++    if (!Human) { // PORT: the Racer difficulty setting
++        difficulty = port_racer_level(difficulty);
++    }
++#endif
++    setIndividualRiderDifficulty(level, static_cast<eBEDifficultyLevel>(difficulty));
++#ifdef SSX3_PORT
++    if (!Human) {
++        mGlueStrengthLevel = port_racer_glue(mGlueStrengthLevel);
++    }
++#endif
+     race = static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace));
+     if (race->getGameEvent() == kGAMEEVENT_RIVALTIME) {
+         mPathDifficulty = 0;
+@@ -796,6 +844,9 @@ void cComputer::updateRiderDifficulty()
+         mPathDifficulty = 2;
+     }
+     bool superAI = cBERules::mRules.MyRules.UnknownBits2;
++#ifdef SSX3_PORT
++    superAI = superAI || (!Human && port_racer_expert());
++#endif
+     if (superAI) {
+         mTrickDifficulty = 1.0f;
+         mRiderDifficulty = 100.0f;
+@@ -978,7 +1029,7 @@ bool cComputer::checkForReset()
      if (mTargetID < 0) {
          // fabsf (the compiler builtin): EA::Math::fAbs schedules differently here
          if (fabsf(headingDiff) > deg2rad(60.0f)) {
@@ -2532,7 +2577,7 @@ index 3f61f85..888a8a4 100644
          } else {
              mBadHeadingTime = 0;
          }
-@@ -988,7 +1020,7 @@ bool cComputer::checkForReset()
+@@ -988,7 +1039,7 @@ bool cComputer::checkForReset()
      bool wrongWay = mBadHeadingTime > 60;
      if (getMotionState() == MS_Wipeout) {
          wrongWay = false;
@@ -2541,7 +2586,7 @@ index 3f61f85..888a8a4 100644
      } else if (getMotionState() == MS_Railslide && mBadHeadingTime > 0) {
          return true;
      } else if (getMotionState() == MS_Air || PathDistXY < 1000.0f) {
-@@ -998,7 +1030,7 @@ bool cComputer::checkForReset()
+@@ -998,7 +1049,7 @@ bool cComputer::checkForReset()
              return true;
          }
      } else {
@@ -2550,7 +2595,7 @@ index 3f61f85..888a8a4 100644
      }
      bool reset = wrongWay || mWanderTime >= 223;
      if (getControlState() != CS_Wipeout) {
-@@ -1127,7 +1159,7 @@ float cComputer::calculateDifficultyScore(bool IsEasy, bool IsMedium, bool IsHar
+@@ -1127,7 +1178,7 @@ float cComputer::calculateDifficultyScore(bool IsEasy, bool IsMedium, bool IsHar
  // The rider's opponent slot that holds a human, or -1.
  int cComputer::myOpponentIndex()
  {
@@ -2559,7 +2604,7 @@ index 3f61f85..888a8a4 100644
          if (Opponents[i].IsValid && Opponents[i].IsHuman) {
              return i;
          }
-@@ -1171,7 +1203,7 @@ bool cComputer::checkForBlock()
+@@ -1171,7 +1222,7 @@ bool cComputer::checkForBlock()
          mBlockTimer -= 1.0f / 60.0f;
          return mShouldIBlock;
      }
@@ -2568,7 +2613,7 @@ index 3f61f85..888a8a4 100644
          return false;
      }
      cAI* ai = SSXApp->getGame()->getAI();
-@@ -1191,7 +1223,7 @@ bool cComputer::checkForBlock()
+@@ -1191,7 +1242,7 @@ bool cComputer::checkForBlock()
  // Every sixth tick, looks for a rider beside this one that it is angry enough to punch.
  bool cComputer::checkForPunching(bool& isPunchRight)
  {
@@ -4272,7 +4317,7 @@ index 0c92c77..0905049 100644
 +int D_004A4540 = 0; // 0x004a4540 .sdata
 +// PORT: end of that data
 diff --git a/src/ai/rider.h b/src/ai/rider.h
-index af9a0f6..31770e4 100644
+index af9a0f6..6fff6cf 100644
 --- a/src/ai/rider.h
 +++ b/src/ai/rider.h
 @@ -280,7 +280,7 @@ class cRiderState {
@@ -4284,7 +4329,20 @@ index af9a0f6..31770e4 100644
      /* 0x0D8 */ int CheckID;
      /* 0x0DC */ float LoCheckOffset; // PSP 0x84
      /* 0x0E0 */ float HiCheckOffset;
-@@ -736,6 +736,7 @@ public:
+@@ -292,7 +292,12 @@ public:
+     /* 0x0F8 */ int PissedAIIndex; // the rider this one is angry with
+     /* 0x0FC */ int PissedOffType; // the PSP's eBEAggLevel
+     /* 0x100 */ int ShouldCelebrateAtFinish; // PSP name (a bool there; PSP cFinishLineControl::update reads it the same way)
++#ifdef SSX3_PORT
++    int PortAbility; // PORT: a computer rider's mForcedAttribLevel for replays, in room nothing uses (port/game/racers.cpp)
++    char Unknown108[0x8];
++#else
+     /* 0x104 */ char Unknown104[0xC];
++#endif
+     /* 0x110 */ tPose Orientation; // P is the rider position (PSP 0xB0)
+     /* 0x130 */ tPose BoardOrientation; // PSP 0xD0
+     /* 0x150 */ bool UseBoardOrientation;
+@@ -736,6 +741,7 @@ public:
      /* 0x770 */ float LastLandSpeed; // PSP 0x1380; cSSXAudio::Land's volume follows it
      /* 0x774 */ int mWipeoutSlideHandle;  // PSP 0x1384
      /* 0x778 */ int mWipeoutTumbleHandle; // PSP 0x1388
@@ -4292,7 +4350,7 @@ index af9a0f6..31770e4 100644
      /* 0x77C */ cRiderHandler* RiderHandler; // PSP 0x138C
      /* 0x780 */ cAnimModel* AnimModel;
      /* 0x784 */ cRiderAnim* RiderAnim; // PSP 0x1394
-@@ -769,9 +770,9 @@ public:
+@@ -769,9 +775,9 @@ public:
      /* 0x8B4 */ int LForearmSkelIndex; // PSP 0x1464
      /* 0x8B8 */ int RHandSkelIndex;    // PSP 0x1468
      /* 0x8BC */ int RForearmSkelIndex; // PSP 0x146C
@@ -13275,10 +13333,27 @@ index 7e756bd..93c6393 100644
          cGameModeMan::iCharRank[i] = i;
      }
 diff --git a/src/main/gamemodehandler.cpp b/src/main/gamemodehandler.cpp
-index f3ef785..cc6dc43 100644
+index f3ef785..9115978 100644
 --- a/src/main/gamemodehandler.cpp
 +++ b/src/main/gamemodehandler.cpp
-@@ -370,12 +370,12 @@ int cGMFreestyleHandler::getHeatScore(int iRider, int iHeat)
+@@ -16,6 +16,7 @@
+ #include <string.h>
+ #include "be/belibrary.h"
+ #include "be/beintplayer.h"
++#include "ps2/riders.h" // PORT
+ 
+ // Resets the game mode manager's event state.
+ void cGameModeHandler::purge()
+@@ -350,7 +351,7 @@ void cGMFreestyleHandler::fillScoreTable()
+             if (copy) {
+                 uiScore[heat][rider] = uiScore[0][rider];
+             } else {
+-                uiScore[heat][rider] = race->getSimThreshold(heat + 1, j, players->getDifficultyLevel(false));
++                uiScore[heat][rider] = race->getSimThreshold(heat + 1, j, port_racer_level(players->getDifficultyLevel(false)));
+             }
+         }
+         cGameModeMan::uiFinalScores[rider] = uiScore[0][rider];
+@@ -370,12 +371,12 @@ int cGMFreestyleHandler::getHeatScore(int iRider, int iHeat)
  
  void cGMFreestyleHandler::writeToReplayFrame(cReplayFramePtr* data)
  {
@@ -13293,7 +13368,7 @@ index f3ef785..cc6dc43 100644
  }
  
  void cGMMPSlopeHandler::init()
-@@ -521,7 +521,7 @@ void cGMRaceHandler::init()
+@@ -521,7 +522,7 @@ void cGMRaceHandler::init()
          cGameModeHandler::pManager->iNextHeat = 2;
          cGameModeHandler::pManager->iRestoreHeat = 2;
          memset(cGameModeMan::uiFinalScores, 9, sizeof(cGameModeMan::uiFinalScores));
@@ -13302,7 +13377,7 @@ index f3ef785..cc6dc43 100644
          memset(uiTime[1], 9, sizeof(uiTime[1]));
          cGameModeHandler::pManager->uiTimeLimit = 0;
          cGameModeHandler::pManager->bIsEventDone = false;
-@@ -533,7 +533,7 @@ void cGMRaceHandler::init()
+@@ -533,7 +534,7 @@ void cGMRaceHandler::init()
          bHeat3Ready = 0;
          break;
      case 3:
@@ -13311,7 +13386,7 @@ index f3ef785..cc6dc43 100644
          cGameModeHandler::pManager->iSimAI = 0;
          cGameModeHandler::pManager->bIsLastHeat = true;
          if (bHeat3Ready == 0) {
-@@ -556,7 +556,7 @@ void cGMRaceHandler::init()
+@@ -556,7 +557,7 @@ void cGMRaceHandler::init()
          cGameModeHandler::pManager->iNextHeat = 3;
          cGameModeHandler::pManager->iRestoreHeat = 3;
          memset(cGameModeMan::uiFinalScores, 9, sizeof(cGameModeMan::uiFinalScores));
@@ -13320,7 +13395,7 @@ index f3ef785..cc6dc43 100644
          memset(uiTime[2], 9, sizeof(uiTime[2]));
          cGameModeHandler::pManager->uiTimeLimit = 0;
          cGameModeHandler::pManager->bIsEventDone = false;
-@@ -594,6 +594,19 @@ void cGMRaceHandler::buildHeatRosters()
+@@ -594,6 +595,19 @@ void cGMRaceHandler::buildHeatRosters()
          }
      }
      mixArray(roster, 10);
@@ -13340,7 +13415,7 @@ index f3ef785..cc6dc43 100644
      iHeatRoster[0][0] = playerChar;
      iHeatRoster[0][1] = roster[0];
      iHeatRoster[0][2] = roster[1];
-@@ -613,7 +626,7 @@ void cGMRaceHandler::setHeatRoster()
+@@ -613,7 +627,7 @@ void cGMRaceHandler::setHeatRoster()
      int human = players->getHumanRider(false);
      int humanChar = players->getRiderCharID(human);
      int humanCheat = players->getRiderCheatCharID(human);
@@ -13349,7 +13424,7 @@ index f3ef785..cc6dc43 100644
      for (int i = 0; i < 6; i++) {
          int character = iHeatRoster[heat][i];
          if (character >= 10) {
-@@ -627,6 +640,12 @@ void cGMRaceHandler::setHeatRoster()
+@@ -627,6 +641,12 @@ void cGMRaceHandler::setHeatRoster()
              cGameModeHandler::pManager->iCheatCharacters[i] = humanCheat;
          }
      }
@@ -13362,7 +13437,7 @@ index f3ef785..cc6dc43 100644
  }
  
  // Records the rider's time for this heat. When the player finishes, the riders still racing get estimated
-@@ -656,7 +675,7 @@ void cGMRaceHandler::raceFinish(int aiIndex)
+@@ -656,7 +676,7 @@ void cGMRaceHandler::raceFinish(int aiIndex)
              }
              cGameModeMan::uiFinalScores[i] = uiTime[heat][i];
          }
@@ -13371,7 +13446,7 @@ index f3ef785..cc6dc43 100644
          cGameModeHandler::pManager->iRestoreHeat = cGameModeHandler::pManager->iNextHeat;
          if (cGameModeMan::iRanking[human] < 3) {
              cGameModeHandler::pManager->iNextHeat = cGameModeHandler::pManager->iHeatNum + 1;
-@@ -782,7 +801,7 @@ void cGMCommonBase::raceFinish(int iRider)
+@@ -782,7 +802,7 @@ void cGMCommonBase::raceFinish(int iRider)
              }
              cGameModeMan::uiFinalScores[i] = uiTime[i];
          }
@@ -13380,7 +13455,7 @@ index f3ef785..cc6dc43 100644
          if (cGameModeMan::iRanking[iRider] >= 3) {
              SSXApp->Game->getAI()->getRider(iRider)->ShouldCelebrateAtFinish = 0;
          }
-@@ -1009,7 +1028,7 @@ void cGMRivalTimeHandler::raceFinish(int iRider)
+@@ -1009,7 +1029,7 @@ void cGMRivalTimeHandler::raceFinish(int iRider)
      if (SSXApp->getGame()->getAI()->isRaceFinished() && SSXApp->getGame()->getAI()->getRider(iRider)->isHuman()) {
          cBENewRaceInterface* race = static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace));
          if (race->getGamePath() == kGAMEPATH_MULTIPLAYER) {
@@ -13389,7 +13464,7 @@ index f3ef785..cc6dc43 100644
              cGameModeHandler::pManager->bAreResultsLocked = true;
              int winner = 1;
              if (cGameModeMan::uiFinalScores[0] < cGameModeMan::uiFinalScores[1]) {
-@@ -1027,7 +1046,7 @@ void cGMRivalTimeHandler::raceFinish(int iRider)
+@@ -1027,7 +1047,7 @@ void cGMRivalTimeHandler::raceFinish(int iRider)
              int human = static_cast<cBENewPlayerInterface*>(cBE::getBE()->getInterface(kInt_Newplayer))
                              ->getHumanRider(false);
              cGameModeHandler::pManager->bAreResultsLocked = true;
