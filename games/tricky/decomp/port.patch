@@ -3347,6 +3347,88 @@ index b722310..f92db69 100644
  
  // Loads a speech bank, or returns 0.
  cSpeechBank* LoadSpeechBank(const char* name, void* data);
+diff --git a/src/ui/hudoverlay.cpp b/src/ui/hudoverlay.cpp
+index d14ca70..74ee6b9 100644
+--- a/src/ui/hudoverlay.cpp
++++ b/src/ui/hudoverlay.cpp
+@@ -175,6 +175,50 @@ void getScoreColourAt(int index, tARGB* colour)
+ 
+ 
+ 
++
++#ifdef TRICKY_PORT
++// How far the 3D picture reaches past each side of the 4:3 screen, in the HUD's 640-wide units (games/tricky/port).
++float port_ui_margin();
++
++// PORT: an entry of a layout as getEntry gives it, with the single view's elements that sit near a side moved out by
++// the picture's margin, as SSX 3's port moves its race HUD (portHUDOffset). Only the top-level elements move: the rest
++// are offsets from one of them (the meter's frame and sparks, the TRICKY letters, the progress bar's parts). The split
++// screen layouts stay as they are, as each view is no wider than its half. At 4:3 the margin is 0 and nothing moves.
++tHUDEntry* portHUDEntry(int layout, int index)
++{
++    static tHUDEntry moved[sizeof(gHUDLayouts[0].Entries) / sizeof(gHUDLayouts[0].Entries[0])];
++    tHUDEntry* entry = &gHUDLayouts[layout].Entries[index];
++    if (layout != 0) {
++        return entry;
++    }
++    float side;
++    switch (index) {
++    case HUD_AT_PLACE:
++    case HUD_AT_PLACE_SUFFIX:
++    case HUD_AT_NUM_RIDERS:
++    case HUD_AT_RACE_TIME:
++    case HUD_AT_SPEED:
++    case HUD_AT_PROGRESS:
++    case HUD_AT_MEDAL:
++    case HUD_AT_MEDAL_NAME:
++    case HUD_AT_FIRST_GOAL:
++    case HUD_AT_NEXT_GOAL:
++    case HUD_AT_TRICK_GOAL:
++        side = -1.0f;
++        break;
++    case HUD_AT_POINTS:
++    case HUD_AT_FAKIE:
++    case HUD_AT_METER:
++        side = 1.0f;
++        break;
++    default:
++        return entry;
++    }
++    moved[index] = *entry;
++    moved[index].X += side * port_ui_margin();
++    return &moved[index];
++}
++#endif
+ 
+ cHUDOverlay::cHUDOverlay()
+ {
+diff --git a/src/ui/hudoverlay.h b/src/ui/hudoverlay.h
+index 4d2dc28..bf146bd 100644
+--- a/src/ui/hudoverlay.h
++++ b/src/ui/hudoverlay.h
+@@ -122,6 +122,9 @@ struct tHUDTable {
+ extern tHUDTable gHUDLayouts[];
+ // Descriptive name: The layout of the HUD in use.
+ extern int gHUDLayout;
++#ifdef TRICKY_PORT
++tHUDEntry* portHUDEntry(int layout, int index);
++#endif
+ 
+ // A part of the boost meter. Descriptive names.
+ struct tHUDMeterPart {
+@@ -229,7 +232,12 @@ public:
+ 
+     // Keep the order of the inline functions (doc/decomp_workflow.md).
+     // Descriptive name: Returns where a part of the display is drawn.
++#ifdef TRICKY_PORT
++    // PORT: the entry moved out to the side of a picture wider than 4:3 (portHUDEntry in hudoverlay.cpp).
++    tHUDEntry* getEntry(int index) { return portHUDEntry(gHUDLayout, index); }
++#else
+     tHUDEntry* getEntry(int index) { return &gHUDLayouts[gHUDLayout].Entries[index]; }
++#endif
+     // Descriptive name: Returns the layout of the display.
+     int getLayout() { return gHUDLayout; }
+     // Descriptive name: Sets the layout of the display.
 diff --git a/src/util/courseresolve.cpp b/src/util/courseresolve.cpp
 index cac2efa..fa62f38 100644
 --- a/src/util/courseresolve.cpp

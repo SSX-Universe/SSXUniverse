@@ -400,6 +400,14 @@ uint32_t vertex(const ScreenVertex& v, const unsigned char rgba[4])
 // (math/vu0micro.h), so what the wider frame shows at the sides is drawn too.
 float gVu0ClipWiden = 1.0f;
 
+// How far the frame reaches past each side of the game's screen, in the units of a 640-wide screen (the HUD's):
+// the race HUD's side elements move out by it (ui/hudoverlay.cpp).
+float port_ui_margin()
+{
+    using namespace port::gfx;
+    return g.width > 0 ? (float)(g.frameWidth - g.width) * 0.5f * 640.0f / (float)g.width : 0.0f;
+}
+
 namespace port {
 namespace gfx {
 
