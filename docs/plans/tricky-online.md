@@ -19,9 +19,8 @@ The port, which this copies from, has [a plan](tricky-port.md) and [a list](../t
 Looked up on 25 December 2026: decomp commit `74cfed23`, the port's prepared tree, and an install of the NTSC-U disc.
 
 **The port.** It rides Garibaldi from the front end to the finish and the results, with its own drawing, sound and music.
-Every other course has loaded and run for half a minute, but nobody has ridden them properly yet. It has no recorder for
-rides like SSX 3's, which is what a copy is checked against. Its steps are being made to run at any frame rate right now
-(`ps2/tick.h`), which touches most files of the riding.
+Every other course has loaded and run for half a minute, but nobody has ridden them properly yet. (As it was
+then: it has had a recorder for rides, and steps at any frame rate, since.)
 
 **Riding has to be copied fresh.** SSX 3 was built on Tricky, but its riding was largely written anew. Functions with the
 same name in both, and how many of those have nearly the same body (by comparing their text, so a rough measure):
@@ -89,11 +88,22 @@ tests).
    `render/`, and the port's `graphics_*`), as an `online::CoursePicture`, and its ground, rails, paths, start and finish
    read into `online::Course`. Garibaldi first, then the other nine.
    *Done when* all ten can be flown through and look as in the port, side by side, on Vulkan and Direct3D 12.
-3. **Riding alone.** *The riders are done*, with all their outfits and boards, moved by SSX 3's animations while SSX 3 is what
-   is played (below) and by their own in the menus. *Left:* riding, controls, tricks, points, animation, collisions and camera (`ai/`, `animation/`, `camera/`,
-   `intersect/`, `path/`), what moves and breaks on the course (`object/`), and snow spray.
+3. **Riding alone.** *Riding is done*, with all riders, outfits and boards: controls, tricks, points, animation, collisions,
+   rails, falls, boost and the computer riders are copies in `online/src/tricky/ride`, around which `race_stage.cpp` stands in
+   for the game's race. All ten courses can be ridden to the finish, and so can another game's. *Left:* the camera
+   (`camera/`), snow spray, and laps.
    *Done when* a ride recorded in the port is the same here within a stated distance, and all ten courses can be ridden to
-   the finish.
+   the finish. Taken one step at a time from the recorded state (`--online-check-ride`; the recordings are the game's demo
+   races, where the player has a computer rider's abilities), the speed after the step differs by:
+
+   | Recording | On the ground, half / 90% / 99% of steps | In the air, 99% |
+   | --- | --- | --- |
+   | Garibaldi, Mac | 0.0002 / 0.001 / 0.003 cm/s | 0 |
+   | Aloha Ice Jam, Mac | 0.0001 / 0.0006 / 0.19 cm/s | 0.006 cm/s |
+   | Alaska, Eddie | 0.07 / 1.5 / 11 cm/s | 0.002 cm/s |
+
+   What a recording leaves out can't be compared: other riders' bumps, things on the course, and how somebody tumbles. Left
+   to itself from the gate, the ride stays within a metre of the game's for about 70 steps, for a reason not found yet.
 4. **A whole race.** The race display and results, sound, announcer and music, computer riders and event settings.
    *Done when* a race and a showoff against five computer riders on every course play through in Single Event.
 5. **Together.** What others have to know of a Tricky rider (flights, tricks, sounds, hits) sent and checked like SSX 3's;
@@ -118,14 +128,12 @@ work, from easy to hard:
   its own skeleton into that body (`Style::AdaptCharacter`, ADR 0006), so they have all of that game's tricks. When Tricky's
   riding comes, SSX 3's riders need an anatomy too, and Tricky's style the same function.
 
-What is left is Tricky's riding, on either game's courses.
+Tricky's riding is there on either game's courses. What is left is SSX 3's riders under it.
 
 ## When to start
 
 - **Steps 1 and 2 can start now.** They don't touch what the port is changing.
-- **Step 3 waits for three things from the port:** its frame rate work saved in `port.patch` (copied earlier, the riding
-  would have to be done twice); every course ridden through once by somebody; and a recorder for rides and views like SSX 3's
-  (`record_ride`, `record_view`), with repeatable races.
+- Step 3 waited for the port's frame rate work and its recorder (`record_ride`, `record_view`); both are there.
 - What the port fixes later doesn't reach the copy by itself. Each copied file is noted with the commit it came from, so that
   later fixes can be looked up and taken over.
 

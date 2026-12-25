@@ -2,6 +2,7 @@
 
 #include "course_sounds.h"
 #include "course_split.h"
+#include "intersect/patchrecord.h"
 #include "object/animobject.h"
 #include "object/courseplay.h"
 #include "object/railmannode.h"
@@ -467,6 +468,25 @@ public:
   }
   std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const override { return LoadCourseSounds(files_, error); }
 
+  OwnCourse Own(const Ground& ground) const {
+    const game::tResolveFile& file = files_->course.File();
+    OwnCourse own{.venue = files_->venue, .paths = &files_->paths, .patches = {}, .solids = {}, .rails = {}};
+    const auto in = [](i32 number, int count) { return number >= 0 && number < count; };
+    for (u32 i = 0; i < ground.PatchCount(); ++i) {
+      const i32 known = ground.Patch(i).known;
+      own.patches.push_back(in(known, file.NumPatches) ? static_cast<int>(file.Patches[known].m_eSurfaceType) : -1);
+    }
+    for (size_t i = 0; i < ground.SolidCount(); ++i) {
+      const i32 known = ground.Solid(static_cast<i32>(i)).known;
+      own.solids.push_back(in(known, file.NumInstances) ? static_cast<int>(file.Instances[known].Scripts->SurfaceType) : -1);
+    }
+    for (u32 i = 0; i < ground.RailCount(); ++i) {
+      const game::tSplineRecord* rail = game::getRail(&files_->course.Play().Resolver.RefMan, ground.Rail(i).known);
+      own.rails.push_back(rail ? static_cast<int>(rail->m_eSurfaceType) : -1);
+    }
+    return own;
+  }
+
 private:
   std::shared_ptr<CourseFiles> files_;
   std::vector<LifeThing> things_;
@@ -474,6 +494,12 @@ private:
 };
 
 }  // namespace
+
+std::optional<OwnCourse> OwnCourseOf(const Ground& ground) {
+  const CourseDetails* details = ground.Details();
+  if (!details || details->GameId() != std::string_view("tricky")) return std::nullopt;
+  return static_cast<const Details*>(details)->Own(ground);  // its content makes no others
+}
 
 std::shared_ptr<const CourseDetails> MakeCourseDetails(std::shared_ptr<CourseFiles> files, std::vector<LifeThing> things, std::vector<i32> effects) {
   return std::make_shared<Details>(std::move(files), std::move(things), std::move(effects));

@@ -18,11 +18,16 @@ namespace ssx::online::tricky {
 class RiderJoints final : public online::Moves {
 public:
   static constexpr size_t kJointBytes = 0x54;
+  struct Spot {  // a place on a part that something is done with (tModelHotSpot), in the game's units
+    Vec3 place;
+    i32 joint = 0;
+  };
   struct Part {
     u8 id = 0;  // tModelPartId
     size_t firstBone = 0, firstShape = 0, shapes = 0;
     std::vector<std::array<u8, kJointBytes>> joints;
     std::vector<i32> parents;  // of each joint, among all bones; -1 for none
+    std::vector<Spot> spots;   // the board's first two are where the feet stand
   };
   struct Clip {
     int id = 0, frames = 0;
@@ -30,6 +35,9 @@ public:
   const char* GameId() const override { return "tricky"; }
 
   int rider = -1;  // tRiderId
+  int rides = 0;   // which of their boards
+  bool goofy = false;
+  float size = 1.0f;
   std::vector<Part> parts;
   size_t bones = 0, shapes = 0, head = 0, board = 0;
   std::vector<Clip> clips;

@@ -25,5 +25,7 @@ LightAround MenuLight(bool bright, Vec3 right, Vec3 up, Vec3 ahead);
 
 // Whether the game's code can play the animations called `names` for a rider with these joints: it trusts what it reads.
 bool CheckClips(std::span<const u8> clips, const std::vector<RiderJoints::Part>& parts, std::span<const std::string> names, std::string* error);
+// The same for all animations of a bank.
+bool CheckBank(std::span<const u8> bank, const std::vector<RiderJoints::Part>& parts, std::string* error);
 
 }  // namespace ssx::online::tricky

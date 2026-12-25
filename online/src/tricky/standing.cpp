@@ -201,7 +201,10 @@ LightAround MenuLight(bool bright, Vec3 right, Vec3 up, Vec3 ahead) {
   return light;
 }
 
-bool CheckClips(std::span<const u8> clips, const std::vector<RiderJoints::Part>& parts, std::span<const std::string> names, std::string* error) {
+namespace {
+
+// `names`: null for all there are.
+bool Check(std::span<const u8> clips, const std::vector<RiderJoints::Part>& parts, const std::span<const std::string>* names, std::string* error) {
   const auto fail = [&](const char* why) {
     if (error) *error = why;
     return false;
@@ -210,11 +213,19 @@ bool CheckClips(std::span<const u8> clips, const std::vector<RiderJoints::Part>&
   const i32 count = d.I16(2);
   const size_t offsets = d.U32(4), data = d.U32(8);
   if (!d.Has(0, kFileHeader) || count <= 0 || !d.Has(kFileHeader, static_cast<size_t>(count) * kRecord) || offsets % 4 != 0 || !d.Has(offsets, 0) || !d.Has(data, 0)) return fail("the animations are damaged");
-  for (const std::string& name : names) {
-    const i32 hash = static_cast<i32>(game::bxStringHash(name.c_str()));
-    i32 clip = 0;
-    while (clip < count && d.I32(kFileHeader + static_cast<size_t>(clip) * kRecord) != hash) ++clip;
-    if (clip == count) return fail("an animation is missing");
+  std::vector<i32> wanted;
+  if (names) {
+    for (const std::string& name : *names) {
+      const i32 hash = static_cast<i32>(game::bxStringHash(name.c_str()));
+      i32 clip = 0;
+      while (clip < count && d.I32(kFileHeader + static_cast<size_t>(clip) * kRecord) != hash) ++clip;
+      if (clip == count) return fail("an animation is missing");
+      wanted.push_back(clip);
+    }
+  } else {
+    for (i32 clip = 0; clip < count; clip += 1 + d.U8(kFileHeader + static_cast<size_t>(clip) * kRecord + 9)) wanted.push_back(clip);
+  }
+  for (const i32 clip : wanted) {
     const size_t record = kFileHeader + static_cast<size_t>(clip) * kRecord;
     const i32 frames = d.U16(record + 10), children = d.U8(record + 9);
     if (frames < 1 || children < 1 || children > 8 || clip + children >= count) return fail("an animation is damaged");
@@ -238,6 +249,11 @@ bool CheckClips(std::span<const u8> clips, const std::vector<RiderJoints::Part>&
   }
   return true;
 }
+
+}  // namespace
+
+bool CheckClips(std::span<const u8> clips, const std::vector<RiderJoints::Part>& parts, std::span<const std::string> names, std::string* error) { return Check(clips, parts, &names, error); }
+bool CheckBank(std::span<const u8> bank, const std::vector<RiderJoints::Part>& parts, std::string* error) { return Check(bank, parts, nullptr, error); }
 
 std::unique_ptr<online::Standing> MakeStanding(const online::Character& character, std::vector<u8> clips, std::string* error) {
   const auto fail = [&](const char* why) {

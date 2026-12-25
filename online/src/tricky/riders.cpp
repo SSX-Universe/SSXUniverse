@@ -1,10 +1,9 @@
 #include "riders.h"
 
+#include "rider_archive.h"
 #include "rider_model.h"
 #include "standing.h"
 #include "ssx/core/log.h"
-#include "ssx/games/common/ea_big.h"
-#include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/common/ps2_skin.h"
 #include "ssx/games/tricky/events.h"
@@ -20,28 +19,6 @@
 
 namespace ssx::online::tricky {
 namespace {
-
-// One of the archives the riders are in (DATA/CHAR), of the older kind.
-class Archive {
-public:
-  bool Open(const std::string& filesDir, const char* name) {
-    if (platform::ReadFile(platform::JoinPath(filesDir, std::string("DATA/CHAR/") + name), bytes_) && games::common::ReadC0fbArchive(bytes_, members_)) return true;
-    log::Warn("SSX Tricky: DATA/CHAR/{} can't be read", name);
-    return false;
-  }
-  bool Read(const std::string& file, std::vector<u8>& out) const {
-    const games::common::BigMember* m = games::common::FindBigMember(members_, "data/char/" + file);
-    if (!m) return false;
-    const std::span<const u8> stored = games::common::BigMemberData(bytes_, *m);
-    if (games::common::IsRefPack(stored)) return games::common::RefPackDecompress(stored, out);
-    out.assign(stored.begin(), stored.end());
-    return true;
-  }
-
-private:
-  std::vector<u8> bytes_;
-  std::vector<games::common::BigMember> members_;
-};
 
 // kRiderModelParts and kHeadModelParts (animation/bdrload_data.inc): what each rider's files have for each distance. Most have
 // the same, but for these.
@@ -196,6 +173,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   std::string why;
   auto joints = std::make_shared<RiderJoints>();
   joints->rider = facts->id;
+  joints->rides = outfit.board, joints->goofy = facts->goofy, joints->size = facts->size;
   if (!BuildRider(files, textures, shine, out, *joints, &why)) return fail(std::format("{} can't be put together: {}", facts->name, why));
   out.moves = std::move(joints);
   return true;

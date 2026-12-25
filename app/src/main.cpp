@@ -23,6 +23,7 @@
 #include "ssx/online/records.h"
 #include "ssx/online/ssx3/content.h"
 #include "ssx/online/tricky/content.h"
+#include "ssx/online/tricky/style.h"
 #include "ssx/online/ssx3/style.h"
 #include "ssx/games/ssx3/options.h"
 #include "ssx/host/game_session.h"
@@ -492,11 +493,14 @@ struct OnlineGame {
   const char* id;
   std::unique_ptr<online::Content> (*content)(std::string filesDir);
   std::unique_ptr<online::Style> (*style)(std::string filesDir);  // null for a game that can't be played yet
-  bool (*checkRide)(const online::Ground& ground, const std::string& path);  // --online-check-ride
+  // --online-check-ride: with the player's files, rider and what they wear, on a course.
+  bool (*checkRide)(const std::string& filesDir, std::string_view characterId, std::string_view outfit, const online::Ground& ground, const online::CourseRoute& route,
+                    const std::string& path);
 };
 constexpr OnlineGame kOnlineGames[] = {
-    {"tricky", online::tricky::MakeOnlineContent, nullptr, nullptr},  // its courses and riders so far, for the others
-    {"ssx3", online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle, online::ssx3::CheckRide},
+    {"tricky", online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
+    {"ssx3", online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
+     [](const std::string&, std::string_view, std::string_view, const online::Ground& ground, const online::CourseRoute&, const std::string& path) { return online::ssx3::CheckRide(ground, path); }},
 };
 
 const OnlineGame* FindOnlineGame(std::string_view id) {
@@ -982,7 +986,7 @@ int Run(Options opt) {
       else {
         online::Ground ground(course.ground, course.solidShapes, course.solids, course.motions, course.paths, course.rails);
         ground.SetDetails(course.details);  // what the course's own game keeps for itself, as a race has it
-        if (!play->checkRide(ground, opt.onlineCheck)) log::Error("{} can't be read", opt.onlineCheck);
+        if (!play->checkRide(files[1], characterId, outfitOf(characterId), ground, course.route, opt.onlineCheck)) log::Error("{} can't be read", opt.onlineCheck);
       }
       return false;
     }

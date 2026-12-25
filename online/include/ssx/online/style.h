@@ -194,6 +194,9 @@ public:
   }
   // What players can choose about its events. The menus ask before a game's files are known.
   virtual std::vector<EventOption> Options() const { return {}; }
+  // Whether its riders see to what this game's own courses do by themselves, so that nobody else has to: what stands on them,
+  // what is given there and what is heard. If not, the course's details do it, as on another game's (CourseDetails::NewLife).
+  virtual bool RunsOwnCourses() const { return true; }
   // How this game takes in a course of another game, right after it was read and before anybody rides or sees it: which of its
   // own things it puts in place of what such a course can't bring, like the tracks its boards leave, and what it makes of
   // the ground's kinds. The course stays its own game's in everything else. Every machine must get the same from it.

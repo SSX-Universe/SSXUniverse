@@ -1,0 +1,633 @@
+#include "race_stage.h"
+
+#include "ai/aistate.h"
+#include "ai/animbanks.h"
+#include "ai/boarderhandler.h"
+#include "ai/computer.h"
+#include "ai/player.h"
+#include "ai/trickname.h"
+#include "input/input.h"
+#include "input/padcache.h"
+#include "intersect/worldboarder.h"
+#include "intersect/worldline.h"
+#include "main/gamedata.h"
+#include "outside.h"
+
+#include "../course_split.h"
+#include "ssx/core/log.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <utility>
+
+namespace ssx::online::tricky {
+namespace {
+
+using ride::t4Matrix;
+using ride::t4Vector;
+
+t4Vector Place4(Vec3 v) { return {v.x * 100.0f, v.y * 100.0f, v.z * 100.0f, 1.0f}; }
+t4Vector Way4(Vec3 v, float times = 1.0f) { return {v.x * times, v.y * times, v.z * times, 0.0f}; }
+
+// What the ground of any course is to this game, for one that isn't its own.
+int SurfaceOf(GroundKind kind, bool resets) {
+  if (resets) return ride::eST_Reset;
+  switch (kind) {
+    case GroundKind::LooseSnow: return ride::eST_Snow_Loose;
+    case GroundKind::Powder: return ride::eST_Snow_Powder;
+    case GroundKind::DeepPowder: case GroundKind::OffTrack: return ride::eST_Snow_DeepPowder;
+    case GroundKind::Ice: case GroundKind::BlackIce: return ride::eST_Ice_Surface;
+    case GroundKind::Slush: return 7;
+    case GroundKind::Water: return 11;
+    case GroundKind::Rock: case GroundKind::Gravel: case GroundKind::Pavement: case GroundKind::Concrete: return ride::eST_Rock_Surface;
+    case GroundKind::Hazard: return ride::eST_Rock_WipeOut;
+    case GroundKind::Wood: return ride::eST_Wood_Surface;
+    case GroundKind::Metal: return ride::eST_Metal_Surface;
+    case GroundKind::Glass: return ride::eST_Glass_Surface;
+    default: return ride::eST_Snow_Packed;
+  }
+}
+
+// Answers the game's questions about the course (intersect/intersect.cpp) from the online engine's ground.
+class CourseHere final : public ride::cCourseData {
+public:
+  CourseHere(const Ground& ground, const std::optional<OwnCourse>& own) : ground_(ground), own_(own) {
+    float low = 1e9f;
+    for (u32 i = 0; i < ground.PatchCount(); ++i) {
+      const auto& c = ground.Patch(i).c;
+      for (const float u : {0.0f, 1.0f}) {
+        for (const float v : {0.0f, 1.0f}) {
+          std::array<float, 4> p;
+          for (size_t k = 0; k < 4; ++k) p[k] = ((c[4 * k].z * u + c[4 * k + 1].z) * u + c[4 * k + 2].z) * u + c[4 * k + 3].z;
+          low = std::min(low, ((p[0] * v + p[1]) * v + p[2]) * v + p[3]);
+        }
+      }
+    }
+    if (low < 1e8f) Bottom = low * 100.0f;
+  }
+  void Meet(CourseLife* life) { life_ = life; }
+
+  float hitTerrain(const ride::cWorldIntersectType& test, ride::tIntersectInfo& info) override {
+    if (const auto* line = dynamic_cast<const ride::cWorldLine*>(&test)) {
+      GroundHit hit;
+      if (!ground_.Nearest(ToVec3(line->p0) * kMetres, ToVec3(line->p0 + line->dp) * kMetres, line->idealParam, hit)) return -1.0f;
+      Found(hit.place, hit.normal, hit.solid, ride::kHITTYPE_TERRAIN, info);
+      info.Stype = Surface(hit.patch, hit.solid);
+      return hit.along;
+    }
+    const auto* rider = dynamic_cast<const ride::cWorldBoarder*>(&test);
+    if (!rider || !Touching(*rider->st)) return -1.0f;
+    touches_.clear();
+    ground_.TouchesGround(body_, rider->HasIgnoredNormal ? ToVec3(rider->IgnoredNormal) : Vec3{}, touches_);
+    const Touch* touch = Deepest(*rider);
+    if (!touch) return -1.0f;
+    Found(touch->place, touch->normal, touch->solid, ride::kHITTYPE_TERRAIN, info);
+    info.Stype = Surface(touch->patch, touch->solid);
+    return touch->depth * 100.0f;
+  }
+
+  float hitObject(const ride::cWorldIntersectType& test, ride::tIntersectInfo& info) override {
+    if (const auto* line = dynamic_cast<const ride::cWorldLine*>(&test)) {
+      hits_.clear();
+      ground_.HitsThings(ToVec3(line->p0) * kMetres, ToVec3(line->p0 + line->dp) * kMetres, hits_);
+      const auto away = [&](const GroundHit& h) { return std::abs(h.along - line->idealParam); };
+      const auto hit = std::min_element(hits_.begin(), hits_.end(), [&](const GroundHit& a, const GroundHit& b) { return away(a) < away(b); });
+      if (hit == hits_.end()) return -1.0f;
+      Found(hit->place, hit->normal, hit->solid, ride::kHITTYPE_MODEL, info);
+      return hit->along;
+    }
+    const auto* rider = dynamic_cast<const ride::cWorldBoarder*>(&test);
+    if (!rider || !Touching(*rider->st)) return -1.0f;
+    touches_.clear();
+    ground_.TouchesThings(body_, touches_);
+    const Touch* touch = Deepest(*rider);
+    if (!touch) return -1.0f;
+    Found(touch->place, touch->normal, touch->solid, ride::kHITTYPE_MODEL, info);
+    depth_ = touch->depth, bounce_ = touch->bounce;
+    if (info.Inst) info.Inst->Elasticity = touch->bounce;
+    return touch->depth * 100.0f;
+  }
+
+  bool findRail(const t4Vector& position, ride::tIntersectInfo& info) override {
+    constexpr float kReach = 3.0f;  // metres
+    RailHit hit;
+    if (!ground_.NearestRail(ToVec3(position) * kMetres, kReach, hit)) return false;
+    Found(hit.place, hit.direction, -1, ride::kHITTYPE_TERRAIN, info);
+    const int known = own_ && hit.rail < own_->rails.size() ? own_->rails[hit.rail] : -1;
+    info.Stype = Good(known) ? known : SurfaceOf(ground_.Rail(hit.rail).kind, false);
+    return true;
+  }
+
+  void meetObject(ride::cBoarder& rider, ride::tInstanceRecord& inst, const ride::tCollideInfo& hit) override {
+    if (!life_) return;
+    const LifeAnswer answer = life_->Met({.rider = static_cast<size_t>(rider.AIIndex), .solid = inst.Solid, .place = ToVec3(hit.Pos) * kMetres, .normal = ToVec3(hit.Reflect), .depth = depth_,
+                                          .velocity = ToVec3(rider.Velocity) * kMetres});
+    inst.Mass = answer.mass;
+    inst.IsSolid = answer.there;
+    inst.Rebounds = !answer.givesWay;
+  }
+
+private:
+  static bool Good(int surface) { return surface >= 0 && surface < ride::eST_Num && surface != ride::eST_NoCollision; }
+  int Surface(u32 patch, i32 solid) const {
+    int known = -1;
+    if (own_ && solid >= 0 && static_cast<size_t>(solid) < own_->solids.size()) known = own_->solids[static_cast<size_t>(solid)];
+    else if (own_ && patch < own_->patches.size()) known = own_->patches[patch];
+    if (Good(known)) return known;
+    const GroundPatch& of = ground_.Patch(patch);
+    return SurfaceOf(of.kind, of.resets);
+  }
+  void Found(Vec3 place, Vec3 normal, i32 solid, ride::eHitType type, ride::tIntersectInfo& info) {
+    info.HitType = type;
+    info.Ipos = Place4(place), info.Inorm = Way4(normal);
+    info.Stype = ride::eST_Undefined;
+    info.Inst = nullptr;
+    if (solid < 0) return;
+    // They are asked about right after they were found: a few at a time are enough.
+    ride::tInstanceRecord& inst = found_[next_++ % found_.size()];
+    inst = {.Solid = solid, .Mass = 1000.0f, .Elasticity = ground_.Solid(solid).bounce, .IsSolid = true, .Rebounds = true};
+    info.Inst = &inst;
+  }
+  // The balls of a body that count now.
+  bool Touching(const ride::cBoarderSphereTree& tree) {
+    size_t count = 0;
+    for (int i = 0; i < tree.Count && count < balls_.size(); ++i) {
+      if ((tree.sphMask >> i & 1) != 0) balls_[count++] = {ToVec3(tree.Spheres[i].Center) * kMetres, tree.Spheres[i].Radius * kMetres};
+    }
+    const Ball around{ToVec3(tree.boundCen) * kMetres, tree.boundRad * kMetres};
+    if (count == 0) balls_[count++] = around;
+    body_ = {around, {balls_.data(), count}};
+    return Finite(around.centre);
+  }
+  const Touch* Deepest(const ride::cWorldBoarder& rider) const {
+    const Touch* most = nullptr;
+    for (const Touch& t : touches_) {
+      if (rider.FrontOnly && !(Dot(body_.around.centre - t.place, t.normal) > 0.0f)) continue;
+      if (!most || t.depth > most->depth) most = &t;
+    }
+    return most;
+  }
+
+  const Ground& ground_;
+  const std::optional<OwnCourse>& own_;
+  CourseLife* life_ = nullptr;
+  std::vector<GroundHit> hits_;
+  std::vector<Touch> touches_;
+  std::array<Ball, ride::NUM_BOARDER_SPHERES> balls_;
+  Body body_;
+  std::array<ride::tInstanceRecord, 32> found_{};
+  size_t next_ = 0;
+  float depth_ = 0.0f, bounce_ = 0.0f;
+};
+
+// The way down of another game's course, as this game's paths.
+struct MadePaths {
+  std::vector<std::vector<ride::cPath::tPathNode>> nodes;
+  std::vector<std::vector<ride::tPathEventNode>> events;
+  std::vector<ride::cEventPath> ways;
+  std::vector<ride::cAIPath> lines;
+  ride::cPathSys paths{};
+
+  MadePaths(const CourseRoute& route, std::span<const StageRider> riders) {
+    std::vector<RouteLine> all = route.ways, down = route.lines;
+    if (all.empty()) {  // straight ahead from where they start, for a long way
+      const Vec3 from = riders.empty() ? Vec3{} : riders[0].start, way = riders.empty() ? Vec3{0, 1, 0} : riders[0].direction;
+      constexpr float kFar = 1e5f;
+      all.push_back({.points = {from, from + way * kFar}, .along = {0.0f, kFar}});
+    }
+    if (down.empty()) down = all;
+    if (std::none_of(down.begin(), down.end(), [](const RouteLine& l) { return l.resets; })) {
+      for (RouteLine& l : down) l.resets = true;
+    }
+    nodes.resize(all.size() + down.size()), events.resize(nodes.size());
+    ways.resize(all.size()), lines.resize(down.size());
+    for (size_t i = 0; i < all.size(); ++i) {
+      Fill(all[i], ways[i], i);
+      ways[i].BaseDistanceLeft = (all[i].left > 0.0f ? all[i].left : LengthOf(all[i])) * 100.0f;
+    }
+    for (size_t i = 0; i < down.size(); ++i) {
+      Fill(down[i], lines[i], all.size() + i);
+      lines[i].PathAttributes = static_cast<int>(std::lround(down[i].worth * 100.0f));
+      lines[i].IsResetPath = down[i].resets ? 1 : 0;
+    }
+    paths.NumTrackPaths = static_cast<int>(ways.size()), paths.TrackPaths = ways.data();
+    paths.NumAIPaths = static_cast<int>(lines.size()), paths.AIPaths = lines.data();
+    paths.MainPath = &*std::max_element(ways.begin(), ways.end(), [](const auto& a, const auto& b) { return a.BaseDistanceLeft < b.BaseDistanceLeft; });
+    for (ride::cAIPath*& start : paths.StartPaths) start = lines.data();
+  }
+
+private:
+  void Fill(const RouteLine& line, ride::cPath& path, size_t index) {
+    using Kind = RouteMark::Kind;
+    Vec3 low = line.points.front(), high = low;
+    for (size_t i = 1; i < line.points.size(); ++i) {
+      const Vec3 a = line.points[i - 1], b = line.points[i];
+      const float length = std::max(Length(b - a), 1e-4f);
+      const Vec3 way = (b - a) * (1.0f / length);
+      auto& node = nodes[index].emplace_back();
+      node.Dir = ride::t3Vector(way.x, way.y, way.z), node.Len = length * 100.0f;
+      low = {std::min(low.x, b.x), std::min(low.y, b.y), std::min(low.z, b.z)};
+      high = {std::max(high.x, b.x), std::max(high.y, b.y), std::max(high.z, b.z)};
+    }
+    for (const RouteMark& mark : line.marks) {
+      ride::tPathEventNode event{ride::PE_Null, 0, mark.from * 100.0f, mark.to * 100.0f};
+      const int kmh = static_cast<int>(std::lround(std::clamp(mark.speed, 0.0f, 1000.0f) * 3.6f));
+      switch (mark.kind) {
+        case Kind::Jump: event.Type = ride::PE_Jump, event.Arg = kmh << 2 | (mark.spins ? 2 : 0) | (mark.flips ? 1 : 0); break;
+        case Kind::Speed: event.Type = ride::PE_SpeedZone, event.Arg = kmh; break;
+        case Kind::Rail: event.Type = ride::PE_Railslide; break;
+        case Kind::ResetFrom: event.Type = ride::PE_ResetZoneStart; break;
+        case Kind::ResetTo: event.Type = ride::PE_ResetZoneEnd; break;
+        case Kind::Fork: event.Type = ride::PE_Fork; break;
+        default: continue;
+      }
+      events[index].push_back(event);
+    }
+    const auto three = [](Vec3 v) { return ride::t3Vector(v.x * 100.0f, v.y * 100.0f, v.z * 100.0f); };
+    path.NumNodes = static_cast<int>(nodes[index].size()), path.Nodes = nodes[index].data();
+    path.NumEvents = static_cast<int>(events[index].size()), path.Events = events[index].data();
+    path.Start = three(line.points.front());
+    path.MinBound = three(low), path.MaxBound = three(high);
+  }
+};
+
+int Buttons(u32 buttons, const RideInput& in) {
+  constexpr std::pair<PadButton, int> kButtons[] = {
+      {PadButton::South, ride::PAD_X}, {PadButton::East, ride::PAD_CIRCLE}, {PadButton::West, ride::PAD_SQUARE}, {PadButton::North, ride::PAD_TRIANGLE},
+      {PadButton::LeftShoulder, ride::PAD_LSHIFT}, {PadButton::RightShoulder, ride::PAD_RSHIFT}, {PadButton::Up, ride::PAD_DPAD_UP}, {PadButton::Down, ride::PAD_DPAD_DOWN},
+      {PadButton::Left, ride::PAD_DPAD_LEFT}, {PadButton::Right, ride::PAD_DPAD_RIGHT}, {PadButton::Back, ride::PAD_SELECT}, {PadButton::LeftStick, ride::PAD_LJOY}, {PadButton::RightStick, ride::PAD_RJOY}};
+  constexpr float kPulled = 0.25f;
+  int held = 0;
+  for (const auto& [from, to] : kButtons) held |= (buttons & static_cast<u32>(from)) != 0 ? to : 0;
+  return held | (in.leftTrigger > kPulled ? ride::PAD_LSHIFT2 : 0) | (in.rightTrigger > kPulled ? ride::PAD_RSHIFT2 : 0);
+}
+
+}  // namespace
+
+std::vector<int> BanksFor(const RiderJoints& joints) { return ride::getAnimBanks(joints.rider, ride::riderBoard(joints.rider, joints.rides).Kind); }
+std::string BankFile(int bank) { return bank >= 0 && bank < ride::kNumAnimBanks ? ride::getAnimBankName(bank) : ""; }
+
+bool CanRide(const RiderJoints& joints) {
+  if (joints.rider < 0 || joints.rider >= ride::RIDER_COUNT || joints.rides < 0 || joints.rides >= ride::kNumBoards || joints.bones > ride::kMaxBones) return false;
+  if (!(joints.size > 0.1f && joints.size < 10.0f)) return false;
+  bool body = false, board = false;
+  size_t made = 0;
+  std::array<bool, ride::cBoarderModel::kMaxParts> there{};
+  for (const RiderJoints::Part& p : joints.parts) {
+    if (p.id >= there.size() || std::exchange(there[p.id], true)) return false;
+    ++made;
+    body |= p.id == ride::kModelPart_Body && p.joints.size() > ride::kRiderJoint_Foot1;
+    board |= p.id == ride::kModelPart_Board && !p.joints.empty() && p.spots.size() >= 2;
+  }
+  return body && board && made <= ride::cBoarderModel::kMaxParts;
+}
+
+bool ReadTrickBooks(std::span<const u8> file) {
+  static_assert(sizeof(ride::gTrickKeys) == 10080);
+  if (file.size() != sizeof(ride::gTrickKeys)) return false;
+  std::memcpy(ride::gTrickKeys, file.data(), file.size());  // only ever compared with what somebody has done
+  return true;
+}
+
+std::optional<double> ShowoffSeconds(int venue) {
+  if (venue < 0 || venue >= ride::kVenueFe || ride::gVenueRecords[venue].ShowoffTime <= 0) return std::nullopt;
+  return ride::gVenueRecords[venue].ShowoffTime / 100.0;
+}
+
+// A player who can be told what to do.
+class Told final : public ride::cPlayer {
+public:
+  void getControlCmd(ride::tControlCmd* cmd) override {
+    cPlayer::getControlCmd(cmd);
+    if (command) cmd->Data[0] = *command;
+  }
+  std::optional<u32> command;
+};
+
+struct RaceStage::Set {
+  struct Riding {
+    StageRider setup;
+    std::unique_ptr<ride::cBoarderHandler> rider;
+    Told* player = nullptr;  // the same, for one who has a controller
+    ride::cInput input;
+    ride::cPadDevice pad;
+    std::vector<std::vector<ride::tAnimJoint>> joints;
+    std::vector<std::vector<ride::tModelHotSpot>> spots;
+    std::vector<size_t> parts;  // whose each of the model's skeletons is
+    std::vector<t4Matrix> bones;
+    t4Vector good = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);  // where they last were
+    bool there = true;
+    bool wasInAir = false;
+    float since = 1e9f;
+    Vec3 turnedAt;
+  };
+
+  ride::cRace race;
+  std::optional<OwnCourse> own;
+  std::optional<MadePaths> made;
+  CourseHere course;
+  ride::cAnimBankMan banks;
+  ride::cPadConfigParser buttons;
+  bool hasButtons = false;
+  std::vector<std::unique_ptr<Riding>> riders;
+  std::vector<LifeGift> gifts;
+  StageRules rules;
+  bool begun = false;
+
+  Set(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> of, std::span<const StageRider> who, std::span<const StageBank> data, const std::string& map, const StageRules& r)
+      : own(std::move(of)), course(ground, own), rules(r) {
+    race.enter();
+    if (!own || !own->paths || own->paths->NumTrackPaths <= 0 || own->paths->NumAIPaths <= 0 || !own->paths->getMainPath()) made.emplace(route, who);
+    race.Paths = made ? &made->paths : own->paths;
+    race.Course = &course;
+    race.Banks = &banks;
+    for (const StageBank& b : data) banks.add(b.number, reinterpret_cast<const char*>(b.data.data()), b.data.size());
+    if (!map.empty()) hasButtons = buttons.load(map.c_str(), static_cast<int>(map.size())) != 0;
+    race.Random.seed(rules.seed), race.AIRandom.seed(rules.seed);
+
+    const size_t count = std::min(who.size(), static_cast<size_t>(ride::kMaxRiders));
+    ride::tRaceRoster& roster = race.GameData.Roster;
+    roster.Count = static_cast<int>(count);
+    roster.Course = static_cast<ride::tVenue>(own ? own->venue : ride::kVenueGaribaldi);
+    roster.Mode = rules.kind == EventKind::Slopestyle ? ride::kGameModePracticeShowoff : ride::kGameModePracticeRace;
+    roster.RandomSeed = roster.AIRandomSeed = static_cast<int>(rules.seed);
+    roster.HeatAndCourse = ride::kHeat_None;
+    roster.Difficulty = std::clamp(rules.difficulty, 0, 2);
+    race.AI.NumberOfRidersAllocated = static_cast<int>(count);
+    bool followed = false;
+    for (size_t i = 0; i < count; ++i) {
+      Riding& me = *riders.emplace_back(std::make_unique<Riding>());
+      me.setup = who[i];
+      const bool computer = who[i].by == MovedBy::Computer;
+      race.AI.NumberOfPlayersAllocated += computer ? 0 : 1;
+      race.GameData.setupEntry(static_cast<int>(i), who[i].joints->rider, who[i].joints->rides, who[i].joints->goofy, computer ? 0.0f : std::clamp(rules.abilities, 0.0f, 1.0f), !computer && !rules.plain);
+      if (computer) {
+        me.rider = std::make_unique<ride::cComputer>();
+      } else {
+        auto player = std::make_unique<Told>();
+        me.player = player.get();
+        me.rider = std::move(player);
+      }
+      race.AI.Boarders[i] = me.rider.get();
+      me.rider->setEntry(static_cast<int>(i), &roster.Entries[i]);
+      if (me.player) {
+        me.input.setDefaults(&me.pad);
+        me.player->setInput(&me.input, hasButtons ? &buttons : nullptr);
+      }
+      if (who[i].by == MovedBy::Player && !std::exchange(followed, true)) me.rider->setViewIndex(0), race.Game.FocusRider = static_cast<int>(i);
+      Load(me);
+    }
+    for (const auto& r2 : riders) PutAtStart(*r2);
+  }
+
+  void Load(Riding& me) {
+    const RiderJoints& from = *me.setup.joints;
+    std::vector<ride::tPartJoints> parts;
+    me.joints.reserve(from.parts.size()), me.spots.reserve(from.parts.size());
+    for (size_t i = 0; i < from.parts.size(); ++i) {
+      const RiderJoints::Part& p = from.parts[i];
+      if (p.joints.empty() && p.shapes == 0) continue;
+      auto& joints = me.joints.emplace_back(p.joints.size());
+      static_assert(sizeof(ride::tAnimJoint) == RiderJoints::kJointBytes);
+      for (size_t j = 0; j < joints.size(); ++j) std::memcpy(static_cast<void*>(&joints[j]), p.joints[j].data(), RiderJoints::kJointBytes);
+      auto& spots = me.spots.emplace_back();
+      for (const RiderJoints::Spot& s : p.spots) spots.push_back({ride::t3Vector(s.place.x, s.place.y, s.place.z), s.joint});
+      parts.push_back({.Id = p.id, .Joints = joints.data(), .NumJoints = static_cast<int>(joints.size()), .NumMorphs = static_cast<int>(joints.empty() ? p.shapes : 0), .HotSpots = spots.data(),
+                       .NumHotSpots = static_cast<int>(spots.size())});
+      me.parts.push_back(i);
+    }
+    me.bones.assign(ride::kMaxBones, t4Matrix::Identity);
+    me.rider->Model.load(parts.data(), static_cast<int>(parts.size()), me.bones.data(), from.size);
+    me.rider->initAnimation();
+  }
+
+  // cAI::resetRace, and the end of cPreRaceHandler::OnUpdate.
+  void PutAtStart(Riding& me) {
+    ride::cBoarder& r = *me.rider;
+    constexpr float kClose = 100.0f;  // cm: who starts where the game starts somebody
+    const t4Vector at = Place4(me.setup.start);
+    ride::cAIPath* path = nullptr;
+    float nearest = kClose;
+    for (int i = 0; i < 6 && !made; ++i) {
+      ride::cAIPath* start = race.Paths->getStartPath(i);
+      if (!start) continue;
+      const float away = ~(start->getStart() - at);
+      if (away < nearest) nearest = away, path = start;
+    }
+    const bool atGate = path != nullptr;
+    if (!path) {
+      ride::cAIPath* near[1] = {};
+      path = race.Paths->getNearAIPaths(at, near, 1, 0) > 0 ? near[0] : race.Paths->AIPaths;
+    }
+    r.setPaths(race.Paths->getMainPath(), path);
+    r.putAtGate(1);
+    if (!atGate) {
+      r.putAt(at, t4Vector(0.0f, 0.0f, 0.0f, 0.0f), 0, std::atan2(me.setup.direction.y, me.setup.direction.x), 0.0f);
+      r.PathParam = r.PrevPathParam = path->intersectPath(r.Position, &r.PathPos, &r.PathDistXY);
+      r.setMotionState(ride::MS_Static);
+      ride::cBoarderAnim& anim = r.RiderAnim;
+      anim.play(ride::kAID_G_GATESTART, 0, ride::PLAY_FROM_START);
+      r.GateRock.clear();
+      r.KneeOffset = r.getStartGateKneeOffset();
+    }
+    r.waitAtGate(1);
+    r.updateAnimation();
+    r.updateSkeleton();
+    r.updateCollideInfo();
+  }
+
+  bool Mine(const Riding& r) const { return r.setup.by != MovedBy::Elsewhere; }
+
+  void Give(const LifeGift& gift) {
+    using Kind = LifeGift::Kind;
+    if (gift.rider >= riders.size() || !Mine(*riders[gift.rider])) return;
+    ride::cBoarder& r = *riders[gift.rider]->rider;
+    if (r.ControlState == ride::CS_ResetWait) return;
+    switch (gift.kind) {
+      case Kind::Push:
+        r.Velocity += Way4(gift.by, 100.0f);
+        if (r.MotionState == ride::MS_Air) r.AirPredictor.startLaunchIntoAir();
+        break;
+      case Kind::Shift: r.Position += Way4(gift.by, 100.0f), r.moveFromCollision(Way4(gift.by, 100.0f)); break;
+      case Kind::Move: r.putAt(Place4(gift.place.offset), t4Vector(0.0f, 0.0f, 0.0f, 0.0f), 0, std::atan2(gift.place.y.y, gift.place.y.x), 0.0f); break;
+      case Kind::Reset: r.startReset(0.0f, ride::kResetHeight); break;
+      case Kind::Points: r.flagEventAddPoints(static_cast<int>(gift.amount)); break;
+      case Kind::Multiplier: r.flagEventTrickMultiplier(gift.amount); break;
+      case Kind::Boost: r.flagEventBoostPowerUp(gift.amount); break;
+      case Kind::SpeedBoost: r.extendSpeedBoost(gift.amount); break;
+      case Kind::TrickBoost: r.extendTrickBoost(gift.amount); break;
+      case Kind::Time: case Kind::Shake: break;  // the event's, and the camera's
+    }
+  }
+
+  // cCountdownHandler and cRaceHandler.
+  void StepRace(RidePhase phase, float waits) {
+    ride::cAI& ai = race.AI;
+    const bool showoff = race.GameData.Roster.Mode == ride::kGameModePracticeShowoff;
+    if (!begun) {
+      if (phase == RidePhase::Waiting) {
+        ai.CurrentAIState = ride::AIS_Countdown;
+        ai.EventTimer = -120.0f * std::max(waits, 0.0f);  // goes up by 2 a tick
+      } else {
+        begun = true;
+        ai.CurrentAIState = ride::AIS_Race;
+        ai.EventTimer = showoff ? static_cast<float>(ShowoffSeconds(race.GameData.Roster.Course).value_or(0.0)) : 0.0f;
+        ai.Tick = 0;
+        race.Random.seed(rules.seed), race.AIRandom.seed(rules.seed);
+        for (const auto& r : riders) r->rider->launchFromGate();
+      }
+    } else {
+      for (const auto& r : riders) {
+        if (Mine(*r)) r->rider->updateBoost();
+      }
+      ride::UpdateGroupAI(ai);
+      ride::UpdateRankingPlacement(ai);
+      ai.EventTimer = std::max(ai.EventTimer + (showoff ? -1.0f : 1.0f) / 60.0f, 0.0f);
+    }
+    ++ai.Tick;
+  }
+};
+
+RaceStage::RaceStage(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> own, std::span<const StageRider> riders, std::span<const StageBank> banks, const std::string& buttons, const StageRules& rules)
+    : set_(std::make_unique<Set>(ground, route, std::move(own), riders, banks, buttons, rules)) {}
+
+RaceStage::~RaceStage() {
+  set_->race.enter();
+  set_->riders.clear();
+}
+
+size_t RaceStage::Count() const { return set_->riders.size(); }
+void RaceStage::Meet(CourseLife* life) { set_->course.Meet(life); }
+void RaceStage::Take(const LifeGift& gift) { set_->gifts.push_back(gift); }
+
+// A step of the game's race: cGame::updateBuckets.
+void RaceStage::Step(std::span<const RideInput> inputs) {
+  Set& s = *set_;
+  s.race.enter();
+  s.race.Audio.Heard.clear();
+  for (const LifeGift& gift : std::exchange(s.gifts, {})) s.Give(gift);
+  for (const auto& r : s.riders) {
+    if (s.Mine(*r)) r->rider->expireAnimation();
+  }
+  const auto input = [&](size_t i) { return i < inputs.size() ? inputs[i] : RideInput{}; };
+  s.StepRace(input(0).phase, input(0).waits);
+  for (size_t i = 0; i < s.riders.size(); ++i) {
+    Set::Riding& me = *s.riders[i];
+    if (!s.Mine(me)) continue;
+    const RideInput in = input(i);
+    if (me.player) me.pad.read(Buttons(in.buttons, in), in.left.x, -in.left.y, in.right.x, -in.right.y);
+    if (s.begun && in.phase == RidePhase::Finished && me.rider->FinishTime < 0) me.rider->doFinishEvent();
+    me.rider->update();
+    // Nothing should make a place out of nothing, but a race shouldn't end by it either.
+    if (Finite(ToVec3(me.rider->Position)) && Finite(ToVec3(me.rider->Velocity)) && Finite(ToVec3(me.rider->Forward))) {
+      me.good = me.rider->Position;
+    } else {
+      log::Warn("SSX Tricky: rider {} was nowhere (motion {}, control {}), and is put back", i, static_cast<int>(me.rider->MotionState), static_cast<int>(me.rider->ControlState));
+      me.rider->putAt(me.good, t4Vector(0.0f, 0.0f, 0.0f, 0.0f), 1, 0.0f, ride::kResetHeight);
+    }
+  }
+  for (const auto& r : s.riders) {
+    if (!s.Mine(*r)) continue;
+    r->rider->updateAnimation();
+    r->rider->updateSkeleton();
+    r->rider->updateCollideInfo();
+    r->rider->savePrevGridCell();
+  }
+}
+
+void RaceStage::Place(size_t rider, const RiderState* state) {
+  Set& s = *set_;
+  if (rider >= s.riders.size() || s.Mine(*s.riders[rider])) return;
+  Set::Riding& me = *s.riders[rider];
+  ride::cBoarder& r = *me.rider;
+  me.there = state != nullptr;
+  const t4Vector at = state ? Place4(state->board.offset) : t4Vector(0.0f, 0.0f, 1e7f, 1.0f);  // out of everybody's way
+  const t4Vector by = at - r.Position;
+  r.Position = at;
+  r.SphereTree.ApplyOffset(by);
+  if (!state) return;
+  r.Velocity = Way4(state->velocity, 100.0f);
+  r.Side = Way4(state->board.x), r.Forward = Way4(state->board.y), r.Up = Way4(state->board.z);
+  r.updateTrackPath();
+}
+
+void RaceStage::Show(size_t rider, RiderState& state) {
+  Set& s = *set_;
+  s.race.enter();
+  Set::Riding& me = *s.riders[rider];
+  ride::cBoarder& r = *me.rider;
+  const float size = me.setup.joints->size;
+  const auto axes = [](const t4Matrix& m) { return Placement{ToVec3(m.Rows[0]), ToVec3(m.Rows[1]), ToVec3(m.Rows[2]), ToVec3(m.Rows[3]) * kMetres}; };
+  state.board = axes(*r.Model.Parts[ride::kModelPart_Board]->Matrices);
+  if (Dot(state.board.y, ToVec3(r.Forward)) < 0.0f) state.board.x = state.board.x * -1.0f, state.board.y = state.board.y * -1.0f;
+  const RiderJoints& joints = *me.setup.joints;
+  state.bones.resize(joints.bones);
+  state.shapes.assign(joints.shapes, 0.0f);
+  for (size_t k = 0; k < me.parts.size(); ++k) {
+    const RiderJoints::Part& part = joints.parts[me.parts[k]];
+    const ride::cBoarderSkeleton& skeleton = *r.Model.getSkeleton(static_cast<int>(k));
+    for (size_t j = 0; j < part.shapes; ++j) state.shapes[part.firstShape + j] = std::clamp(skeleton.MorphWeights[j], -2.0f, 2.0f);
+    for (size_t j = 0; j < part.joints.size(); ++j) {
+      Placement& to = state.bones[part.firstBone + j];
+      to = axes(r.Model.Parts[part.id]->Matrices[j]);
+      to.x = to.x * size, to.y = to.y * size, to.z = to.z * size;
+    }
+  }
+  state.velocity = ToVec3(r.Velocity) * kMetres;
+  state.fallen = r.MotionState == ride::MS_Wipeout;
+  state.inAir = r.MotionState == ride::MS_Air;
+  state.onRail = r.MotionState == ride::MS_Railslide;
+  if (state.inAir != me.wasInAir) me.wasInAir = state.inAir, me.since = 0.0f, me.turnedAt = state.board.offset;
+  else me.since += 1.0f / 60.0f;
+  state.flight.since = me.since, state.flight.turnedAt = me.turnedAt;
+  state.points = static_cast<u32>(std::max(r.RiderMetrix.Totals.TotalPoints, 0));
+  state.fade = std::clamp(r.FadeAlpha, 0.0f, 1.0f);
+}
+
+void RaceStage::Follow(size_t rider, std::optional<u32> command) {
+  if (rider < set_->riders.size() && set_->riders[rider]->player) set_->riders[rider]->player->command = command;
+}
+
+void RaceStage::Put(size_t rider, const RideLine& l) {
+  Set& s = *set_;
+  s.race.enter();
+  ride::cBoarder& r = *s.riders[rider]->rider;
+  const auto place = [](Vec3 v) { return t4Vector(v.x, v.y, v.z, 1.0f); };
+  const auto way = [](Vec3 v) { return t4Vector(v.x, v.y, v.z, 0.0f); };
+  s.race.AI.Tick = l.tick;
+  const t4Vector by = place(l.place) - r.Position;
+  r.Position = place(l.place);
+  r.moveFromCollision(way(l.place - ToVec3(place(l.place) - by)));
+  r.Rotation = ride::tquat(l.turn[3], l.turn[0], l.turn[1], l.turn[2]);
+  r.updateOrientationImplicit();
+  r.Velocity = way(l.velocity);
+  r.GroundNormal = way(l.normal), r.DampGroundNormal = way(l.dampNormal), r.SlipDir = way(l.slip), r.DigDir = way(l.dig);
+  r.SurfaceType = l.surface, r.IsRidingFakie = l.fakie;
+  const auto slide = [](auto& to, Vec3 v) { to.X = v.x, to.Y = v.y, to.Z = v.z; };
+  slide(r.Lean, l.lean), slide(r.Crouch, l.crouch), slide(r.Brake, l.brake);
+  r.BoostWarp = l.boostWarp, r.TimeWarp = l.timeWarp, r.SpeedBoostSec = l.speedBoost, r.TrickBoostSec = l.trickBoost, r.BoostPowerBar = l.boost, r.SnowOffset = l.snow;
+  r.KneeOffset = l.knee, r.TerminalVelocity = l.topSpeed, r.SpinAngle = l.spin, r.FlipAngle = l.flip, r.LeanAngle = l.leaning, r.RideHeight = l.height, r.LaunchAmount = l.launch;
+  r.Heading = l.heading, r.PathParam = l.path, r.DistanceLeft = l.left;
+  if (r.MotionState != l.motion) r.setMotionState(static_cast<ride::eMotionState>(l.motion));
+  if (r.ControlState != l.control) r.setControlState(static_cast<ride::eControlState>(l.control));
+}
+
+RideLine RaceStage::Line(size_t rider) const {
+  const Set& s = *set_;
+  const ride::cBoarder& r = *s.riders[rider]->rider;
+  RideLine l;
+  l.tick = s.race.AI.Tick, l.rider = static_cast<int>(rider), l.motion = r.MotionState, l.control = r.ControlState, l.surface = r.SurfaceType, l.fakie = r.IsRidingFakie, l.goofy = r.IsGoofyStance;
+  l.place = ToVec3(r.Position), l.front = ToVec3(r.Forward), l.up = ToVec3(r.Up), l.velocity = ToVec3(r.Velocity);
+  l.normal = ToVec3(r.GroundNormal), l.dampNormal = ToVec3(r.DampGroundNormal), l.slip = ToVec3(r.SlipDir), l.dig = ToVec3(r.DigDir);
+  l.turn = {r.Rotation.X, r.Rotation.Y, r.Rotation.Z, r.Rotation.W};
+  l.lean = {r.Lean.X, r.Lean.Y, r.Lean.Z}, l.crouch = {r.Crouch.X, r.Crouch.Y, r.Crouch.Z}, l.brake = {r.Brake.X, r.Brake.Y, r.Brake.Z};
+  l.boostWarp = r.BoostWarp, l.timeWarp = r.TimeWarp, l.speedBoost = r.SpeedBoostSec, l.trickBoost = r.TrickBoostSec, l.boost = r.BoostPowerBar, l.snow = r.SnowOffset;
+  l.knee = r.KneeOffset, l.topSpeed = r.TerminalVelocity, l.spin = r.SpinAngle, l.flip = r.FlipAngle, l.leaning = r.LeanAngle, l.height = r.RideHeight, l.launch = r.LaunchAmount;
+  l.heading = r.Heading, l.path = r.PathParam, l.left = r.DistanceLeft;
+  l.commandFor = r.CommandState, l.command = r.LastCommand;
+  return l;
+}
+
+}  // namespace ssx::online::tricky

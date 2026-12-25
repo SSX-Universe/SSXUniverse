@@ -49,7 +49,13 @@ struct tPathEventNode {
     /* 0xC */ float ParamEnd;
 };
 
-struct tPathIntersectInfo;
+// ONLINE: from ai/boarderstate.h
+// Where a search along a path ended (cPath::intersectPath). Size 0x20.
+struct tPathIntersectInfo {
+    /* 0x00 */ t4vect Pos;
+    /* 0x10 */ float Param;
+    /* 0x14 */ int NodeID; // the segment, -1 to search the whole path
+};
 
 // A path through the track: a start point and segments that follow each other, with events along it. Size 0x38 with the
 // vtable pointer.

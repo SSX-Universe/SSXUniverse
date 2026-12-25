@@ -1,0 +1,99 @@
+#pragma once
+
+// What SSX Tricky's own riding (the copies in this folder) rides on: for a race, the parts of the game it asks for (a cRace),
+// with the online engine's course and the players' controllers behind them, and everybody who rides in it. This file is ours, and
+// the only one outside this folder is to see.
+//
+// The copies reach all of it through one pointer, which every call here sets; they can only be used by one thread at a time.
+#include "../own_course.h"
+#include "../rider_model.h"
+#include "ssx/online/course_life.h"
+#include "ssx/online/ground.h"
+#include "ssx/online/options.h"
+#include "ssx/online/route.h"
+#include "ssx/online/style.h"
+
+#include <array>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace ssx::online::tricky {
+
+struct StageRider {
+  std::shared_ptr<const RiderJoints> joints;  // never null
+  Vec3 start, direction;
+  MovedBy by = MovedBy::Player;
+};
+
+struct StageRules {
+  EventKind kind = EventKind::Race;
+  float abilities = 0.0f;  // how much of what they can learn the players have, 0 to 1
+  int difficulty = 1;      // how well computer riders do: 0 to 2
+  u32 seed = 1;
+  bool plain = false;  // players have a computer rider's abilities, as in the game's demo races
+};
+
+// A bank of the game's animations (ai/animbanks.h), which CheckBank has looked over for everybody in the race.
+struct StageBank {
+  int number = 0;
+  std::span<const u8> data;
+};
+// Which of them somebody needs, and what a bank's file is called, without its ending.
+std::vector<int> BanksFor(const RiderJoints& joints);
+std::string BankFile(int bank);
+
+// Whether the game's code can pose somebody with these joints.
+bool CanRide(const RiderJoints& joints);
+
+// The riders' trick books (DATA/TUTORIAL/TRICKDEF.DAT), once before anybody rides. False if this can't be them.
+bool ReadTrickBooks(std::span<const u8> file);
+
+// How long a showoff on one of the game's courses lasts to begin with (tVenueRecord).
+std::optional<double> ShowoffSeconds(int venue);
+
+// What the game writes down of a rider at each step of a race (its test option record_ride; games/tricky/port/game/tick.cpp has
+// the columns), in its own units.
+struct RideLine {
+  int tick = 0, rider = 0, motion = 0, control = 0, surface = 0, fakie = 0, goofy = 0;
+  Vec3 place, front, up, velocity, normal, dampNormal, slip, dig;
+  std::array<float, 4> turn{};  // x y z w
+  Vec3 lean, crouch, brake;     // value, speed, target
+  float boostWarp = 0, timeWarp = 1, speedBoost = 0, trickBoost = 0, boost = 0, snow = 0;
+  float knee = 0, topSpeed = 0, spin = 0, flip = 0, leaning = 0, height = 0, launch = 0;
+  float heading = 0, path = 0, left = 0;
+  int commandFor = 0;
+  u32 command = 0;
+};
+
+class RaceStage {
+public:
+  // `own`: null for another game's course. `buttons`: the install's BTNMAP0.DAT, or empty for the game's usual ones. All but
+  // the banks' data have to outlive it.
+  RaceStage(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> own, std::span<const StageRider> riders, std::span<const StageBank> banks, const std::string& buttons, const StageRules& rules);
+  ~RaceStage();
+  RaceStage(const RaceStage&) = delete;
+  RaceStage& operator=(const RaceStage&) = delete;
+
+  size_t Count() const;
+  void Step(std::span<const RideInput> inputs);
+  void Meet(CourseLife* life);
+  void Take(const LifeGift& gift);
+  void Place(size_t rider, const RiderState* state);  // for one whom another machine moves
+  void Show(size_t rider, RiderState& state);         // as they are after a step
+
+  // To hold the riding against the game's: a rider does what a command of the game says, rather than their controller; is put into
+  // the state that was written down; and what would be written down of them.
+  void Follow(size_t rider, std::optional<u32> command);
+  void Put(size_t rider, const RideLine& line);
+  RideLine Line(size_t rider) const;
+
+  struct Set;
+
+private:
+  std::unique_ptr<Set> set_;
+};
+
+}  // namespace ssx::online::tricky

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "course_files.h"
+#include "own_course.h"
 #include "ssx/online/course_life.h"
 
 #include <array>

@@ -104,7 +104,8 @@ private:
 
 // --- The ground ---
 
-void AddPatch(const game::tPatchRecord& patch, bool points, Textures& textures, Textures& lightMaps, Course& course) {
+// `number`: which of the file's patches it is.
+void AddPatch(const game::tPatchRecord& patch, int number, bool points, Textures& textures, Textures& lightMaps, Course& course) {
   if (patch.m_iFlags < 0 && !points) return;  // only there for showoffs
   float record[0x15][4];  // what the patch program got (the port's draw_grid)
   static_assert(sizeof(record) <= sizeof(patch));
@@ -114,7 +115,7 @@ void AddPatch(const game::tPatchRecord& patch, bool points, Textures& textures, 
   if (!std::all_of(curve.begin(), curve.end(), Finite)) return;
 
   if (patch.m_eSurfaceType != game::eST_NoCollision) {
-    online::GroundPatch ground{.c = curve, .kind = KindOf(patch.m_eSurfaceType), .resets = patch.m_eSurfaceType == game::eST_Reset};
+    online::GroundPatch ground{.c = curve, .kind = KindOf(patch.m_eSurfaceType), .resets = patch.m_eSurfaceType == game::eST_Reset, .known = number};
     course.ground.push_back(ground);
   }
 
@@ -825,7 +826,7 @@ void AddScenery(CourseFiles& files, int venue, bool points, const std::vector<in
   scenery.textures = std::make_unique<Textures>(files.textures, false, out.textures);
   Textures& textures = *scenery.textures;
   Textures lightMaps(files.lightMaps, true, out.lightMaps);
-  for (int i = 0; i < file.NumPatches; ++i) AddPatch(file.Patches[i], points, textures, lightMaps, out);
+  for (int i = 0; i < file.NumPatches; ++i) AddPatch(file.Patches[i], i, points, textures, lightMaps, out);
   scenery.scripts = std::make_unique<CourseScripts>(files.course.Data(), files.course.Scripts(), points, stage ? "FEStartScript" : "");
   const CourseScripts& scripts = *scenery.scripts;
   // What scripts change by themselves, or a stage by name.
@@ -906,6 +907,7 @@ public:
     const auto kept = std::make_shared<CourseFiles>();  // for as long as the course is there: what its things do reads them
     CourseFiles& files = *kept;
     if (!files.Load(filesDir_, code, points, error)) return false;
+    files.venue = known->id;
     out = {};
     out.id = id;
     out.name = known->name;

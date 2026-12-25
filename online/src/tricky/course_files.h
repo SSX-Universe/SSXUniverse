@@ -54,6 +54,7 @@ struct CourseFiles {
   std::vector<games::common::ShapeImage> textures, lightMaps, skyTextures;  // by the numbers the records use
 
   std::string filesDir, code;  // where it is from
+  int venue = -1;              // the game's number for it (tVenue)
 
   ~CourseFiles();
   // `points`: for the game's showoffs, which have paths of their own.

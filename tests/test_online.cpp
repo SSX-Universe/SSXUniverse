@@ -13,6 +13,7 @@
 #include "ssx/online/records.h"
 #include "ssx/online/ssx3/content.h"
 #include "ssx/online/ssx3/style.h"
+#include "ssx/online/tricky/style.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/figure_picture.h"
@@ -417,7 +418,8 @@ SSX_TEST(AnyGameCanPlay) {
   const SledStyle sled;
   const auto ssx3 = ssx3::MakeOnlineStyle();
   const Ground ground;
-  for (const Style* style : {static_cast<const Style*>(&sled), static_cast<const Style*>(ssx3.get())}) {
+  const auto tricky = tricky::MakeOnlineStyle();
+  for (const Style* style : {static_cast<const Style*>(&sled), static_cast<const Style*>(ssx3.get()), static_cast<const Style*>(tricky.get())}) {
     const auto rider = style->NewRider(ground, kNoRoute, nullptr, {1, 2, 3}, {1, 0, 0});
     for (int i = 0; i < 10; ++i) rider->Step({.phase = RidePhase::Waiting});
     CHECK(Length(rider->State().board.offset - Vec3{1, 2, 3}) < 1.0f);

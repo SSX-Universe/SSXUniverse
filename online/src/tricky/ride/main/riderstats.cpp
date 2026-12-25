@@ -1,0 +1,161 @@
+// Copied from SSX Tricky's decomp (main/riderstats.cpp, with the trick book of main/gamedata.cpp): changed only to run in SSX Online (// ONLINE:); the abilities of a rider in a race.
+#include "main/riderstats.h"
+#include "main/gamedata.h"
+#include "bx/bxutil.h"
+#include "math/eamath.h"
+
+namespace ssx::online::tricky::ride {
+// Descriptive name: Which of a rider's sixteen abilities a stat averages.
+struct tStatSources {
+    /* 0x0 */ int Count;
+    /* 0x4 */ int Indices[3];
+};
+
+extern tStatSources kStatAttributes[kNumStats];
+
+#include "main/riderstats_data.inc"
+
+static void averageStats(unsigned char* out, const unsigned char* values)
+{
+    for (int i = 0; i < kNumStats; i++) {
+        int count = kStatAttributes[i].Count;
+        int sum = 0;
+        for (int j = 0; j < count; j++) {
+            sum += values[kStatAttributes[i].Indices[j]];
+        }
+        out[i] = sum / count;
+    }
+}
+
+// ONLINE: cRosterFiller::setupPlayer and setupComputer, without the files that the model comes from. amount is how much of what
+// the points of a player's career add to the rider's own abilities they have, 0 to 1.
+void cGameData::setupEntry(int index, int rider, int board, bool isGoofy, float amount, bool isPlayer)
+{
+    tRosterEntry* entry = &Roster.Entries[index];
+    const tRiderRecord* record = &riderRecord(rider);
+    const tBoardInfo* info = &riderBoard(rider, board);
+    MEM_fill(entry, 0, sizeof(*entry));
+    entry->Index = index;
+    entry->Rider = record->Rider;
+    entry->AnimRider = record->Rider;
+    entry->Weight = record->Weight;
+    entry->TrickSet = record->TrickSet;
+    entry->Scale = record->Scale;
+    entry->Speaker = record->Speaker;
+    entry->IsGoofy = isGoofy;
+    entry->SlotId = isPlayer ? index : -1;
+    entry->Slot = entry->SlotId;
+    entry->PadConfig = isPlayer ? 0 : -1;
+    entry->BoardKind = info->Kind;
+    entry->Unknown67 = entry->Unknown66 = -1;
+    MEM_copy(entry->Stats, record->Stats, kNumAbilities);
+    for (int i = 0; i < kNumStats; i++) {
+        float bonus = info->Bonuses[i] * 0.2f;
+        for (int j = 0; j < kStatAttributes[i].Count; j++) {
+            int source = kStatAttributes[i].Indices[j];
+            float start = record->Stats[source];
+            if (isPlayer) {
+                entry->Stats[source] = EA::Math::floatToInt(bonus + (start + amount * (100.0f - start)) * 0.8f);
+            } else {
+                entry->Stats[source] = EA::Math::floatToInt(start + amount * (100.0f - start));
+            }
+        }
+    }
+    // From 0 to 100 into 0 to 255.
+    for (int k = 0; k < kNumAbilities; k++) {
+        entry->Stats[k] = EA::Math::floatToInt(entry->Stats[k]) * 255 / 100;
+    }
+    for (int i = 0; i < kMaxRiders; i++) {
+        entry->Opinions[i].MaxAnger = 100;
+        entry->Opinions[i].AngerLimit = 100;
+    }
+}
+
+int tTrickBook::isPageComplete(int page)
+{
+    return countDoneOnPage(page) == getPageSize(page);
+}
+
+int tTrickBook::countCompletePages()
+{
+    int page = 0;
+    while (isPageComplete(page)) {
+        page++;
+    }
+    return page;
+}
+
+int getPage(int trick)
+{
+    if (trick < 5) {
+        return 0;
+    } else if (trick < 10) {
+        return 1;
+    } else if (trick < 15) {
+        return 2;
+    } else if (trick < 20) {
+        return 3;
+    } else if (trick <= 24) {
+        return 4;
+    }
+    return 5;
+}
+
+// Every page of a trick book has five tricks.
+int getPageSize(int page)
+{
+    return 5;
+}
+
+int getFirstOfPage(int page)
+{
+    switch (page) {
+    case 0:
+        return 0;
+    case 1:
+        return 5;
+    case 2:
+        return 10;
+    case 3:
+        return 15;
+    case 4:
+        return 20;
+    case 5:
+        return 25;
+    case 6:
+        return 30;
+    default:
+        return 0;
+    }
+}
+
+int tTrickBook::countDoneOnPage(int page)
+{
+    int done = 0;
+    for (int i = 0; i < getPageSize(page); i++) {
+        if (isDone(i + getFirstOfPage(page))) {
+            done++;
+        }
+    }
+    return done;
+}
+
+int tTrickBook::getFirstNotDone()
+{
+    for (int trick = 0; trick < 30; trick++) {
+        if (!isDone(trick)) {
+            return trick;
+        }
+    }
+    return -1;
+}
+
+int tTrickBook::isDone(int trick)
+{
+    if (!((Done >> trick) & 1) && !((Unknown04 >> trick) & 1)) {
+        return 0;
+    }
+    return 1;
+}
+
+} // namespace ssx::online::tricky::ride

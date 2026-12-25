@@ -35,6 +35,7 @@ struct GroundPatch {
   bool boosts = false;   // it speeds riders up
   bool lip = false;      // the edge of a halfpipe, to take off from
   bool halfpipe = false;  // part of a course that is all halfpipe
+  i32 known = -1;         // what the course's own game calls it, for a style of that game
   // How much of the sun gets to it, 255 for all: in four by four spots, u first.
   std::array<u8, 16> sun{255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255};
   // The colour it has in that light, in the same spots: what is thrown up from it looks the same. 255 is white.

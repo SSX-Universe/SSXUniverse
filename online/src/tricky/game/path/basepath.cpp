@@ -1,4 +1,4 @@
-// Copied from SSX Tricky's decomp (path/basepath.cpp): changed only to run in SSX Online (// ONLINE:); without what a rider's search along a path keeps.
+// Copied from SSX Tricky's decomp (path/basepath.cpp): changed only to run in SSX Online (// ONLINE:).
 #include "common.h"
 #include "path/pathsys.h"
 #include "math/eamath.h"
@@ -102,6 +102,61 @@ float cPath::intersectPath(const t4vect& position, t4vect* nearest, float* dista
             distSq = sq;
             param = total + t;
             *nearest = point;
+        }
+        total += len;
+        cur += len * dir;
+    }
+    *distance = EA::Math::fSqrt(distSq);
+    return param;
+}
+
+// As intersectPath, but resumes from the last result when it holds a segment, and stores the segment the nearest
+// point is on back into it. A resumed search stops at the first segment whose nearest point is inside it, or once
+// it is more than 30 m past where it started.
+float cPath::intersectPath(const t4vect& position, t4vect* nearest, float* distance, tPathIntersectInfo* last)
+{
+    float bestDistSq = 1e37f; // more than any distance
+    float param = 0.0f;
+    float distSq = 0.0f;
+    bool resume = last->NodeID >= 0;
+    t4Vector cur;
+    float total;
+    float limit;
+    int i;
+    if (resume) {
+        total = last->Param;
+        i = last->NodeID;
+        cur = static_cast<const t4Vector&>(last->Pos);
+        limit = total + 3000.0f; // 30 m
+    } else {
+        i = 0;
+        total = 0.0f;
+        limit = 1e37f;
+        cur = t4Vector(Start, 1.0f);
+    }
+    for (; i < NumNodes; i++) {
+        t4Vector dir(Nodes[i].Dir, 0.0f);
+        float len = Nodes[i].Len;
+        t4Vector diff = static_cast<const t4Vector&>(position) - cur;
+        float along = diff.Vector.X * dir.Vector.X + diff.Vector.Y * dir.Vector.Y;
+        float t = bracket(0.0f, along, len);
+        t4Vector point = cur + t * dir;
+        diff = static_cast<const t4Vector&>(position) - point;
+        float sq = diff.Vector.X * diff.Vector.X + diff.Vector.Y * diff.Vector.Y;
+        if (sq < bestDistSq) {
+            bestDistSq = sq;
+            distSq = sq;
+            param = total + t;
+            *nearest = point;
+            last->Pos = cur;
+            last->Param = total;
+            last->NodeID = i;
+            if (resume && t == along) {
+                break;
+            }
+        }
+        if (total > limit) {
+            break;
         }
         total += len;
         cur += len * dir;

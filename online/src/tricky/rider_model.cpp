@@ -24,13 +24,14 @@ constexpr float kMetres = 0.01f;
 constexpr u32 kFirstMatrix = 0x0E;                     // cPS2GraphicsMan::sendMatrices
 constexpr u32 kMovesAt = 182;                          // where a morph target's moves are unpacked (the port's kMorphUploadBase)
 constexpr float kMoves = 2560.0f / 32768.0f * kMetres; // DrawCharModel
-constexpr size_t kModelHeader = 0x50, kJoint = 0x54, kNames = 32;
+constexpr size_t kModelHeader = 0x50, kJoint = 0x54, kNames = 32, kSpot = 16;
 constexpr size_t kMostJoints = 22, kMostShapes = 30;   // cBoarderSkeleton
 constexpr size_t kMostVertices = size_t{1} << 20;      // far beyond any rider: a damaged file could go round in circles
 
 struct Part {
   std::span<const u8> data;
   size_t joints = 0, materials = 0, blocks = 0, blends = 0;
+  size_t spots = 0, spotCount = 0;
   size_t jointCount = 0, materialCount = 0, blockCount = 0, blendCount = 0, morphCount = 0, nameCount = 0;
   size_t firstBone = 0, firstShape = 0;
 };
@@ -58,11 +59,11 @@ bool ReadPart(std::span<const u8> file, std::string_view name, u8& id, Part& out
     out.data = file.subspan(from, size);
     out.joints = d.U32(at + 0x18), out.materials = d.U32(at + 0x20), out.blocks = d.U32(at + 0x2C), out.blends = d.U32(at + 0x30);
     out.blendCount = d.U16(at + 0x3C), out.blockCount = d.U16(at + 0x3E), out.materialCount = d.U16(at + 0x40);
-    out.jointCount = d.U16(at + 0x42), out.nameCount = d.U16(at + 0x44), out.morphCount = d.U16(at + 0x48);
+    out.jointCount = d.U16(at + 0x42), out.nameCount = d.U16(at + 0x44), out.spots = d.U32(at + 0x1C), out.spotCount = d.U16(at + 0x46), out.morphCount = d.U16(at + 0x48);
     id = d.U8(at + 0x4A);
     const Bytes own(out.data);
     return own.Has(0, out.nameCount * kNames) && own.Has(out.joints, out.jointCount * kJoint) && own.Has(out.materials, out.materialCount * 20) &&
-           own.Has(out.blocks, out.blockCount * 8) && own.Has(out.blends, out.blendCount * 12);
+           own.Has(out.blocks, out.blockCount * 8) && own.Has(out.blends, out.blendCount * 12) && own.Has(out.spots, out.spotCount * kSpot);
   }
   return false;
 }
@@ -152,6 +153,11 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const games::common
     if (part.jointCount > kMostJoints) return fail("a part has too many joints");
     // The game lets a part have either.
     if (part.jointCount == 0) kept.shapes = std::min(part.morphCount, kMostShapes), joints.shapes += kept.shapes;
+    for (size_t s = 0; s < part.spotCount; ++s) {
+      const RiderJoints::Spot spot{d.V3(part.spots + s * kSpot), d.I32(part.spots + s * kSpot + 12)};
+      if (spot.joint < 0 || static_cast<size_t>(spot.joint) >= std::max<size_t>(part.jointCount, 1)) return fail("a place on a part belongs to nothing");
+      kept.spots.push_back(spot);
+    }
     for (size_t j = 0; j < part.jointCount; ++j) {
       const size_t joint = part.joints + j * kJoint;
       const i32 on = d.I16(joint + 16), parent = d.I16(joint + 18);

@@ -1,5 +1,6 @@
-// Copied from SSX Tricky's decomp (bx/math3d.cpp): changed only to run in SSX Online (// ONLINE:); the poses and the sine.
+// Copied from SSX Tricky's decomp (bx/math3d.cpp): changed only to run in SSX Online (// ONLINE:); the poses, the sine and cosine, and what the riding turns by.
 #include "common.h"
+#include "bx/math3d.h"
 #include "math/eamath.h"
 #include "math/matrix.h"
 #include "math/matrix3.h"
@@ -111,6 +112,98 @@ float fSin(float angle)
     if (quadrant & 2) {
         result = -result;
     }
+    return result;
+}
+
+// fSin's reduction, one quadrant on.
+float fCos(float angle)
+{
+    float turns = angle * (2.0f / EA::Math::kPi);
+    if (angle < 0.0f) {
+        turns -= 0.5f;
+    } else {
+        turns += 0.5f;
+    }
+    int quadrant = EA::Math::truncate(turns);
+    angle -= turns * (EA::Math::kPi / 2.0f);
+    float angleSq = angle * angle;
+    float result;
+    if (quadrant & 1) {
+        result = angleSq * (1.0f / 362880.0f);
+        result = (result + -1.0f / 5040.0f) * angleSq;
+        result = (result + 1.0f / 120.0f) * angleSq;
+        result = (result + -1.0f / 6.0f) * angleSq;
+        result = result * angle + angle;
+    } else {
+        result = angleSq * (1.0f / 40320.0f);
+        result = (result + -1.0f / 720.0f) * angleSq;
+        result = (result + 1.0f / 24.0f) * angleSq;
+        result = (result + -0.5f) * angleSq;
+        result += 1.0f;
+    }
+    if ((quadrant + 1) & 2) {
+        result = -result;
+    }
+    return result;
+}
+
+// The same turn applied on the left.
+void tquat::prerotateto(const t4Vector& from, const t4Vector& to)
+{
+    t4Vector axis = from % to;
+    float len = ~axis;
+    if (len != 0.0f) {
+        float limit = 0.99999f;
+        axis /= len;
+        // Rounding may have made it longer than 1, which has no arc sine.
+        if (limit < len) {
+            len = limit;
+        }
+        float angle;
+        if (from * to < 0.0f) {
+            angle = EA::Math::kPi - EA::Math::fASin(len);
+        } else {
+            angle = EA::Math::fASin(len);
+        }
+        prerotate(axis, angle);
+    }
+}
+
+// Spherical interpolation from one quaternion (amount = 0) to another (amount = 1) along the shorter arc; nearly parallel ones
+// fall back to a linear blend.
+tquat slerp(const tquat& from, const tquat& to, float amount)
+{
+    float dot = from.X * to.X + from.Y * to.Y + from.Z * to.Z
+        + from.W * to.W;
+    tquat target;
+    if (dot < 0.0f) {
+        target.X = -to.X;
+        target.Y = -to.Y;
+        target.Z = -to.Z;
+        target.W = -to.W;
+        dot = -dot;
+    } else {
+        target.X = to.X;
+        target.Y = to.Y;
+        target.Z = to.Z;
+        target.W = to.W;
+    }
+    float scaleFrom;
+    float scaleTo;
+    if (1.0f - dot > 0.001f) {
+        float angle = EA::Math::kPi / 2.0f - EA::Math::fASin(dot);
+        float sine = fSin(angle);
+        scaleFrom = fSin((1.0f - amount) * angle) / sine;
+        scaleTo = fSin(amount * angle) / sine;
+    } else {
+        scaleFrom = 1.0f - amount;
+        scaleTo = amount;
+    }
+    tquat result;
+    result.X = scaleFrom * from.X + scaleTo * target.X;
+    result.Y = scaleFrom * from.Y + scaleTo * target.Y;
+    result.Z = scaleFrom * from.Z + scaleTo * target.Z;
+    result.W = scaleFrom * from.W + scaleTo * target.W;
     return result;
 }
 

@@ -1,0 +1,30 @@
+// Copied from SSX Tricky's decomp (intersect/intersect.h): changed only to run in SSX Online (// ONLINE:).
+#ifndef RIDE_INTERSECT_INTERSECT_H
+#define RIDE_INTERSECT_INTERSECT_H
+
+#include "riding.h"
+#include "math/vector.h"
+#include "intersect/intersectinfo.h"
+
+namespace ssx::online::tricky::ride {
+// Tricky's versions of SSX 3's intersect/intersect.cpp: intersection tests against the whole course.
+
+class cCourseData;
+class cWorldIntersectType;
+class cBoarder;
+struct tIntHint;
+
+// ONLINE: these ask the course (cCourseData in outside.h), whose stage answers from the online engine's ground.
+
+// The nearest point on a rail within 300 of a point: its position, direction and surface type. The third argument isn't read.
+bool splineIntersect(cCourseData* table, const t4Vector& position, const t4Vector& direction, tIntersectInfo* info);
+// The nearest hit on the terrain and on the instances with a surface type, or -1.
+float terrainIntersect(cCourseData* table, cWorldIntersectType* test, tIntersectInfo* info, tIntHint* hint);
+// A hit on an instance without a surface type, or -1. ONLINE: also on those that move (cControllerNode::intersectInstance).
+float staticObjectIntersect(cCourseData* table, cWorldIntersectType* test, tIntersectInfo* info);
+// A rider hits something: what their hit sets off, and what it is from now on (cControllerNode, object/railmannode.cpp).
+void onInstanceCollide(tInstanceRecord* inst, cBoarder* rider, const tCollideInfo* hit, const tIntersectInfo* info);
+
+} // namespace ssx::online::tricky::ride
+
+#endif /* RIDE_INTERSECT_INTERSECT_H */

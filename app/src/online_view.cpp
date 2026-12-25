@@ -14,6 +14,9 @@
 namespace ssx::app {
 namespace {
 
+// Whether the riders' game does what the course's things do, and what is heard of them.
+bool StyleRunsCourse(const online::Style& style, const online::CourseDetails* details) { return details->GameId() == std::string_view(style.GameId()) && style.RunsOwnCourses(); }
+
 constexpr float kDeadZone = 0.15f;
 constexpr float kLookPerPixel = 0.0025f;  // radians
 constexpr double kCountdown = 3.0;       // seconds that are counted, where the game has no display of its own
@@ -84,7 +87,7 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
       sounds_ = style_ ? style_->LoadSounds(courseId_, hasCharacter_ ? character_.id : characterId_, course_.details.get(), &why) : nullptr;
       if (sounds_) log::Info("SSX Online: sounds read in {:.0f} ms", (platform::NowSeconds() - soundStart) * 1000.0);
       else log::Warn("SSX Online: a silent race: {}", why);
-      if (style_ && course_.details && course_.details->GameId() != std::string_view(style_->GameId())) {
+      if (style_ && course_.details && !StyleRunsCourse(*style_, course_.details.get())) {
         const double courseStart = platform::NowSeconds();
         why.clear();
         courseSounds_ = course_.details->LoadSounds(&why);
@@ -377,8 +380,8 @@ void OnlineView::ReadyRace() {
   riders_.reset();
   life_.reset();
   riders_ = style_->NewRiders(ground_, route_, courseId_, setups_, rules_);
-  // On another game's course that game says what its things do.
-  if (const online::CourseDetails* details = ground_.Details(); details && details->GameId() != std::string_view(style_->GameId())) {
+  // Where the riders' game doesn't, the course's own says what its things do.
+  if (const online::CourseDetails* details = ground_.Details(); details && !StyleRunsCourse(*style_, details)) {
     life_ = details->NewLife(ground_, rules_.kind, setups_.size());
   }
   riders_->Meet(life_.get());

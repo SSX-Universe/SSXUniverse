@@ -6,6 +6,7 @@
 #include "course_scripts.h"
 #include "film.h"
 #include "game/bx/core/hashname.h"
+#include "ride/race_stage.h"
 #include "riders.h"
 #include "stage.h"
 #include "standing.h"
@@ -14,6 +15,7 @@
 #include "ssx/online/ground.h"
 #include "ssx/online/ssx3/style.h"
 #include "ssx/online/tricky/content.h"
+#include "ssx/online/tricky/style.h"
 #include "test_framework.h"
 
 #include <cmath>
@@ -439,6 +441,35 @@ SSX_TEST(TrickyAnimationsAreCheckedFirst) {
   CHECK(!tricky::CheckClips(f.bytes, parts, names, &error));
   parts[0].shapes = 2;
   for (size_t size = 0; size < offsets; ++size) CHECK(!tricky::CheckClips(std::span(f.bytes).first(size), parts, names, &error));
+}
+
+SSX_TEST(TrickyRidersAreCheckedFirst) {
+  // A body with its feet, and a board with its two ends.
+  tricky::RiderJoints mac;
+  mac.rider = 3, mac.size = 0.75f, mac.parts.resize(2);
+  mac.parts[0].id = 0, mac.parts[1].id = 0;
+  CHECK(!tricky::CanRide(mac));  // the same part twice
+  mac.parts.clear();
+  CHECK(!tricky::CanRide(mac));  // nobody at all
+  // The game's trick books have one size, whatever is in them.
+  const std::vector<u8> book(10080);
+  CHECK(tricky::ReadTrickBooks(book));
+  CHECK(!tricky::ReadTrickBooks(std::span(book).first(10079)));
+  CHECK(!tricky::ReadTrickBooks({}));
+}
+
+SSX_TEST(TrickyShowoffsHaveTheirOwnTimes) {
+  const auto style = tricky::MakeOnlineStyle();
+  const EventRules race{}, showoff{.kind = EventKind::Slopestyle};
+  CHECK(!style->TimeLimit("tricky/course/gari", race));
+  const auto limit = style->TimeLimit("tricky/course/gari", showoff);
+  CHECK(limit && *limit > 30.0 && *limit < 600.0);
+  CHECK(!style->TimeLimit("tricky/course/none", showoff));
+  CHECK(!style->TimeLimit("ssx3/course/ARA1", showoff));  // what it lasts there is that game's to say
+  CHECK(!tricky::ShowoffSeconds(-1) && !tricky::ShowoffSeconds(1000));
+  RideInput in;
+  CHECK(style->Do("jump", in) && in.Down(PadButton::South) && !style->Do("push", in));
+  CHECK(!style->RunsOwnCourses());  // the course's things are its content's to move
 }
 
 SSX_TEST(CurvedGroundIsDrawnAsAGrid) {
