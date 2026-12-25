@@ -23,7 +23,6 @@ is in [online-todo.md](online-todo.md).
 | Rendering | Falling snow against the original | to check | `RenderSnowBoxFlakes` is drawn from what `cSnowFallMan` fills in; the VU program isn't known, so the flakes' sizes and texture corners are a reading of the record. |
 | Rendering | Terrain brightness against the original | to check | Patches were drawn at twice the texture, which the owner found much too bright in a race; now at 1.0, as the light-map step already doubles the half-range textures. |
 | Rendering | Light map edges | to check | Each patch now samples half a texel inside its own part of the page, as the PS2's region clamp kept it there. Reported broken before that; look at the edges up close. |
-| Rendering | The screens in venue select and beside the courses | open | Small looping pictures (`cVideoStreamMan`, the `.SSS` files), not films; venue select's shows a still. |
 
 ### Improvements and new features
 
@@ -44,7 +43,6 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Settings | Show times with milliseconds | open | |
 | Settings | Racer difficulty, more race riders, no character restrictions for computer riders | open | As SSX 3's Event settings; more riders means the game's fixed limits size themselves (AGENTS.md 8b). |
 | Settings | Mirror mode | open | |
-| Events | Pipedream and Untracked in race and showoff events | open | Asked by the owner. From memory, on the PS2 Pipedream is a showoff course and Untracked has no events (check): Started as races with `test_course` both load and run with six riders; whether they can be finished, and showoffs on them, is still to be tried, and then the menu has to offer them. |
 | Cheats | The game's cheats and test tools in F1 > Cheats | open | Unlock everything, the hidden riders and boards, uncapped speed, unlimited boost; listed through `SsxCheat`. |
 | Saving | Memory card saves in the shared PS2 cards, and auto saving | open | Every PS2 game shares `PS2 Memory Cards/mc0`; pointers in saved records must stay 4 bytes. |
 | Replays | Replays, saved and loaded | open | SSX 3's needed every saved pointer and flag in step. |
@@ -73,6 +71,8 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | The screens in venue select | They play already: the `.SSS` clips through `cVideoStreamMan`, seen moving on Garibaldi, Pipedream and Untracked. |
+| Events | Pipedream and Untracked in race and showoff events | Single races, showoffs and timed races offer both once they are unlocked, which works as in the game (a medal on the last course), or with its unlock code. Races with six riders finish on both. Pipedream had its showoff already; Untracked had none (its time was 0), so it got 7 minutes, medals at 200000, 140000 and 100000 after its own table of records, and race records that can be beaten (new saves only). It has no snow crystals and no countdown, as before. Running out of time leaves no points, which is the game's rule everywhere. Not ridden by hand yet; the limits may need tuning. |
 | Rendering | Fog, banners, bent fences, lines | Fog is clouds of soft sprites from the course's own places (none of them are depth fog); checked by marking them: they stand where the course has them, mostly in tunnels and behind the start. Banners and flags that move, and fences bending after a hit (`cPS2GridMesh`), were missing altogether. Lines (`cLineBuilder`) are drawn too, but no test run has come across one yet. |
 | Rendering | Shadows on models; models' texture matrices | Nothing to do: in the original only the ground's patches take shadows (`QueueProjectiveTexture`), and what was taken for texture matrices is the light rig. Scrolling textures (`uvOffset`) already worked. |
 | Rendering | Riders' faces and shine | The rest of the character program, read from the player's executable: a face's keys move its vertices by their weights, on the graphics card, and boards and other shiny parts get the program's second pass with the course's environment pictures. Seen in character select (Eddie's face, the turning board) and in races. |

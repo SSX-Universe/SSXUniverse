@@ -185,6 +185,22 @@ index 0bbd432..ef0373c 100644
  
  #ifdef __cplusplus
  }
+diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
+index 5835efb..12054d8 100644
+--- a/src/ai/ai.cpp
++++ b/src/ai/ai.cpp
+@@ -394,6 +394,11 @@ void cAI::rankRiders(int place)
+                     if (gGameData.getRoster()->Course == kVenueAlohaIceJam) {
+                         SET_POINTS_BY_PLACE(stats.TotalPoints, place, 175000, 115000, 75000);
+                     }
++#ifdef TRICKY_PORT
++                    if (gGameData.getRoster()->Course == kVenueUntracked) {
++                        SET_POINTS_BY_PLACE(stats.TotalPoints, place, kUntrackedGold, kUntrackedSilver, kUntrackedBronze);
++                    }
++#endif
+                     if (gGameData.getRoster()->Course == kVenueAlaska) {
+                         SET_POINTS_BY_PLACE(stats.TotalPoints, place, 500000, 300000, 150000);
+                     }
 diff --git a/src/ai/airefman.h b/src/ai/airefman.h
 index c64f1ee..d3ab7b4 100644
 --- a/src/ai/airefman.h
@@ -1232,6 +1248,34 @@ index f78b5f6..71e9d61 100644
  
  cGame::cGame()
  {
+diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
+index 912a140..7350c64 100644
+--- a/src/main/gamedata.cpp
++++ b/src/main/gamedata.cpp
+@@ -236,6 +236,13 @@ void cGameData::resetOptions()
+     SET_COURSE_RECORDS(kVenueUntracked, 2, 7713, 140000, 7711, "RIPPER");
+     SET_COURSE_RECORDS(kVenueUntracked, 3, 7714, 120000, 7711, "RIDESGOOD");
+     SET_COURSE_RECORDS(kVenueUntracked, 4, 7715, 100000, 7711, "YAKBAR");
++#ifdef TRICKY_PORT // PORT: times that can be ridden; retail's stand for none, as no race was held here
++    SET_COURSE_RECORDS(kVenueUntracked, 0, 28000, 200000, 28000, "BOB");
++    SET_COURSE_RECORDS(kVenueUntracked, 1, 29000, 160000, 28000, "AIR JER");
++    SET_COURSE_RECORDS(kVenueUntracked, 2, 30000, 140000, 28000, "RIPPER");
++    SET_COURSE_RECORDS(kVenueUntracked, 3, 31000, 120000, 28000, "RIDESGOOD");
++    SET_COURSE_RECORDS(kVenueUntracked, 4, 32000, 100000, 28000, "YAKBAR");
++#endif
+     Options.OpenCourses =
+         (1 << kVenueGaribaldi) | (1 << kVenueSnowdream) | (1 << kVenueElysiumAlps) | (1 << kVenueTrickTutorial);
+     Options.OpenRiders = (1 << kFrontEndRiderOrder[0]) | (1 << kFrontEndRiderOrder[1]) |
+@@ -464,6 +471,9 @@ bool cGameData::isCourseOpen(int mode, int course)
+ {
+     int masks[10] = {0xFFFFFBFF, 0xFFFFFBFF, 0xFFFFFB3F, 0xFFFFFB7F, 0xFFFFFB3F,
+                      0xFFFFFB3F, 0xFFFFFE00, 0xFFFFFB3F, 0xFFFFFBFF, 0xFFFFFFFF};
++#ifdef TRICKY_PORT // PORT: Pipedream and Untracked in single races and showoffs too, once they are unlocked
++    masks[kGameModePracticeRace] = masks[kGameModePracticeShowoff] = masks[kGameModePracticeTimedRace] = 0xFFFFFBFF;
++#endif
+     if (gCheatUnlockAll) {
+         return (masks[mode] >> course) & 1;
+     }
 diff --git a/src/main/gamerender.cpp b/src/main/gamerender.cpp
 index 22442d9..b7cb825 100644
 --- a/src/main/gamerender.cpp
@@ -1277,6 +1321,56 @@ index d20c3c2..55b9cbc 100644
          graphics->SetDrawLayer(9);
          gShapeRenderer.setColour(tARGB(1.0f, 1.0f, 1.0f, 1.0f));
          if (LoadStage == kFlakeLoad_Finish) {
+diff --git a/src/main/raceprogress.cpp b/src/main/raceprogress.cpp
+index 3d245cb..70cc772 100644
+--- a/src/main/raceprogress.cpp
++++ b/src/main/raceprogress.cpp
+@@ -101,6 +101,14 @@ int getShowoffMedal(int score, int course)
+         }
+         return kMedalNone;
+     }
++#ifdef TRICKY_PORT
++    if (course == kVenueUntracked) {
++        return score >= kUntrackedGold     ? kMedalGold
++               : score >= kUntrackedSilver ? kMedalSilver
++               : score >= kUntrackedBronze ? kMedalBronze
++                                           : kMedalNone;
++    }
++#endif
+     int index;
+     tCourseOrder* order = findShowoffOrder(course, &index);
+     for (int i = 0; i < 3; i++) {
+diff --git a/src/main/raceprogress.h b/src/main/raceprogress.h
+index 2b17a00..871f0b2 100644
+--- a/src/main/raceprogress.h
++++ b/src/main/raceprogress.h
+@@ -37,6 +37,10 @@ tVenue getVenue(int index);
+ extern tRiderId kFrontEndRiderOrder[12];
+ 
+ // Descriptive name: How many venues getRaceVenue can give.
++#ifdef TRICKY_PORT
++// PORT: Untracked has no showoff in retail. The points for its medals, after the records EA gave the course.
++enum { kUntrackedGold = 200000, kUntrackedSilver = 140000, kUntrackedBronze = 100000 };
++#endif
+ extern const int kNumRaceVenues;
+ // Descriptive name: How many venues getShowoffVenue can give.
+ extern const int kNumShowoffVenues;
+diff --git a/src/main/riderstats_data.inc b/src/main/riderstats_data.inc
+index 9c01e4f..32fdd2f 100644
+--- a/src/main/riderstats_data.inc
++++ b/src/main/riderstats_data.inc
+@@ -257,7 +257,11 @@ tVenueRecord gVenueRecords[13] = {
+     { 4, "Merqury City", "MERQCITY", 9000, "merquer", "merquer", 5 },
+     { 5, "Aloha Ice Jam", "ICEJAM", 9000, "aloha", "aloha", 5 },
+     { 6, "Pipedream", "PIPEDREAM", 9000, "pipe", "pipe", 5 },
++#ifdef TRICKY_PORT // PORT: time for a showoff, which retail doesn't have here: a race takes 4:45, and nothing adds to it
++    { 7, "Untracked", "UNTRACKED", 42000, "untrack", "untrack", 5 },
++#else
+     { 7, "Untracked", "UNTRACKED", 0, "untrack", "untrack", 5 },
++#endif
+     { 8, "Tokyo Megaplex", "MEGAPLEX", 9000, "megaple", "megaple", 5 },
+     { 9, "Big Air Dome", "BIGAD", 9000, "bigair", "bigair", 5 },
+     { 10, "Trick Tutorial", "TRICKT", 0, "trick", "trick", 5 },
 diff --git a/src/math/eamath.h b/src/math/eamath.h
 index 239bff5..21fa632 100644
 --- a/src/math/eamath.h
@@ -4061,7 +4155,7 @@ index b722310..f92db69 100644
  // Loads a speech bank, or returns 0.
  cSpeechBank* LoadSpeechBank(const char* name, void* data);
 diff --git a/src/ui/hudoverlay.cpp b/src/ui/hudoverlay.cpp
-index d14ca70..9233133 100644
+index d14ca70..46fb264 100644
 --- a/src/ui/hudoverlay.cpp
 +++ b/src/ui/hudoverlay.cpp
 @@ -1,6 +1,9 @@
@@ -4125,7 +4219,20 @@ index d14ca70..9233133 100644
  
  cHUDOverlay::cHUDOverlay()
  {
-@@ -759,6 +806,9 @@ void cHUDOverlay::renderBack()
+@@ -341,6 +388,12 @@ cHUDOverlay::cHUDOverlay()
+         MedalPoints[0] = 800000;
+         MedalPoints[1] = 500000;
+         MedalPoints[2] = 250000;
++#ifdef TRICKY_PORT
++    } else if (course == kVenueUntracked) {
++        MedalPoints[0] = kUntrackedGold;
++        MedalPoints[1] = kUntrackedSilver;
++        MedalPoints[2] = kUntrackedBronze;
++#endif
+     } else {
+         if (course == kVenueGaribaldi) {
+             MedalPoints[0] = 55000;
+@@ -759,6 +812,9 @@ void cHUDOverlay::renderBack()
      if (cAppMan::TheAppMan->Game->LessonMan && cAppMan::TheAppMan->Game->LessonMan->isOffCourse()) {
          return;
      }
@@ -4135,7 +4242,7 @@ index d14ca70..9233133 100644
      float scaleX = 640.0f / cAppMan::TheAppMan->GraphicsMan->GetScreenWidth();
      float scaleY = 480.0f / cAppMan::TheAppMan->GraphicsMan->GetScreenHeight();
      for (int i = 0; i < cAppMan::TheAppMan->Game->NumViews; i++) {
-@@ -783,6 +833,9 @@ void cHUDOverlay::renderFront()
+@@ -783,6 +839,9 @@ void cHUDOverlay::renderFront()
      if (cAppMan::TheAppMan->Game->LessonMan && cAppMan::TheAppMan->Game->LessonMan->isOffCourse()) {
          return;
      }
@@ -4173,7 +4280,7 @@ index 4d2dc28..bf146bd 100644
      int getLayout() { return gHUDLayout; }
      // Descriptive name: Sets the layout of the display.
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index 6e9d3c0..07b6fb4 100644
+index 6e9d3c0..aa4ff18 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -39,6 +39,9 @@
@@ -4214,6 +4321,21 @@ index 6e9d3c0..07b6fb4 100644
                  graphics->PopViewport();
              }
          } else if ((Flags >> view) & 1) {
+@@ -3559,6 +3574,14 @@ void cNextRaceOverlay::setupNextShowoff()
+         formatText(MedalPoints[1], format, text);
+         sprintf(text, "%d", 250000);
+         formatText(MedalPoints[2], format, text);
++#ifdef TRICKY_PORT
++    } else if (course == kVenueUntracked) {
++        const int limits[3] = {kUntrackedGold, kUntrackedSilver, kUntrackedBronze};
++        for (int i = 0; i < 3; i++) {
++            sprintf(text, "%d", limits[i]);
++            formatText(MedalPoints[i], format, text);
++        }
++#endif
+     } else {
+         if (course == 0) {
+             points[0] = "55000";
 diff --git a/src/ui/overlayrecord.h b/src/ui/overlayrecord.h
 index dd401ad..fd1cd0e 100644
 --- a/src/ui/overlayrecord.h
