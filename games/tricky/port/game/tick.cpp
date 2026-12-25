@@ -41,6 +41,7 @@ bool g_race = false;
 int g_rules = 0; // tRaceRule, those of this update
 int g_sinceReplay = 0; // updates since the replay last asked
 bool g_uncapped = false;
+std::atomic<bool> g_mirror{false}; // read by the sound thread too
 std::atomic<int> g_clockHz{60}; // port_tick_hz for the timer thread
 
 struct tPadEdges {
@@ -60,6 +61,12 @@ int wanted_hz()
 {
     const int hz = g_race ? port::frame_rate() : 60;
     return hz < 60 ? 60 : hz > kMostHz ? kMostHz : hz;
+}
+
+void set_mirror()
+{
+    const cGame* game = cAppMan::TheAppMan->Game;
+    g_mirror = g_race && game && !game->LessonMan && port::option_on("mirror_mode");
 }
 
 void set_rate(int hz)
@@ -126,6 +133,7 @@ int port_tick_next_update(cPadCache* pads)
     if (pads->CacheReadPos == pads->CacheWritePos) return 0;
     port_update_options();
     g_uncapped = g_race && port::frame_rate_unlimited();
+    set_mirror();
     // Races that aren't being recorded, and pauses, take a new rate and rules at once.
     if (g_race && ++g_sinceReplay > 2 * port_tick_hz) {
         if (wanted_hz() != port_tick_hz) set_rate(wanted_hz());
@@ -160,6 +168,11 @@ bool port_tick_new_frame60()
     return frame;
 }
 
+bool port_mirror_mode()
+{
+    return g_mirror.load(std::memory_order_relaxed);
+}
+
 bool port_uncapped()
 {
     return g_uncapped;
@@ -170,6 +183,7 @@ void port_tick_race(bool race)
     if (g_race && !race) g_rates.clear(); // not when one begins: a saved replay has brought its own
     g_race = race;
     if (!race) g_uncapped = false;
+    set_mirror();
     g_sinceReplay = 0;
     set_rate(wanted_hz());
     g_rules = wanted_rules();

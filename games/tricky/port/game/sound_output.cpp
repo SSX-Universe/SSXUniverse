@@ -26,6 +26,8 @@
 #include <thread>
 #include <vector>
 
+#include "ps2/tick.h"
+
 #include "../core/threads.h"
 #include "port_game.h"
 
@@ -238,6 +240,7 @@ void thread_main(Run* run)
         std::fill(left.begin(), left.end(), 0.0f);
         std::fill(right.begin(), right.end(), 0.0f);
         run->render(left.data(), right.data(), blockFrames);
+        if (port_mirror_mode()) left.swap(right);
         if (gGeneration.load() != run->generation) {
             break; // stopped while it rendered: the frame belongs to nobody
         }

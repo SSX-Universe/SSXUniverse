@@ -103,6 +103,11 @@ float port_terrain_detail();  // how much further away than on the PS2 the cours
 float port_render_distance(); // how many times the PS2's distance the course is drawn to
 int port_rider_lod(int lod);  // the model a rider is drawn with, 0 the finest, from the one the PS2 would take
 
+// Whether the race on is shown mirrored, left for right (the mirror_mode setting). The course and the riders stay as they
+// are: the picture, the stereo sound and the players' sideways input are what is swapped. Never in a lesson, which shows
+// what to press.
+bool port_mirror_mode();
+
 // Frame rate on Unlimited: draw the race again now instead of waiting for the next update.
 bool port_uncapped();
 

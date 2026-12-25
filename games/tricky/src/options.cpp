@@ -23,6 +23,8 @@ const std::vector<Option>& Options() {
        {{"original", "Original"}, {"far", "Far"}, {"very_far", "Very far"}, {"maximum", "Maximum"}}, "original", kGraphics},
       // Riders keep their full model at any distance.
       {"rider_detail", "Rider detail", false, {{"original", "Original"}, {"high", "High"}}, "high", kGraphics},
+      // Races shown left for right, with the steering and the stereo sound to match.
+      {"mirror_mode", "Mirror mode", false, {}, "", kEvents},
       // Pipedream and Untracked in single races, showoffs and timed races as well, once they are unlocked.
       {"unrestrict_tracks", "Unrestrict tracks", false, {}, "", kEvents},
       // From here to the control layouts: what the game's own option menus had, which the launcher's stand in for. Its

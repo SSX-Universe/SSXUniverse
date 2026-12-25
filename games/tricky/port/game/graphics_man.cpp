@@ -369,6 +369,12 @@ void cPS2GraphicsMan::SetViewportPerspective(float fov, float nearZ, float farZ)
             py *= mTVDisplayFormat.mfYAspectAdjust;
         }
     }
+    // PORT: mirror mode, as SSX 3's port: the view's x the other way round, so that everything placed in the world lands
+    // mirrored and what is drawn on the screen (the HUD, menus) doesn't. Nothing is culled by its facing.
+    if (port_mirror_mode()) {
+        px = -px;
+        ScreenMatrix.Rows[0].x() = -ScreenMatrix.Rows[0].x();
+    }
     float width = static_cast<float>(GetScreenWidth());
     float cx = -(width * 0.5f) + w * 0.5f + x;
     float height = static_cast<float>(GetScreenHeight());

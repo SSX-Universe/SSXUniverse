@@ -28,7 +28,6 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Rendering | Render scale and smooth filtering of movies | open | `--render-scale`, render targets included. |
 | Rendering | Light glow (bloom), sun and lens flares | open | As SSX 3's from the course's settings; the PS2 read its depth back for the flares. |
 | Settings | More than 6 race riders | open | As SSX 3's Event settings; it means the game's fixed limits size themselves (AGENTS.md 8b). |
-| Settings | Mirror mode | open | |
 | Cheats | More cheats and test tools in F1 > Cheats | open | The game's own codes, unlimited boost and uncapped speed are there. SSX 3's also has freezing riders, saved places, rider sizes and hiding parts of the picture. |
 | Saving | Auto saving | open | Saves are in the shared PS2 cards (`PS2 Memory Cards/mc0`) already. |
 | Replays | The automatic replay's highlights after the first drift | original's bug | Left as it is: the project owner doesn't want the game's own code changed for it. On the jump to the next highlight `cReplay::stepFrame` goes on to count an update in which `isPauseAI` holds the riders still (`rewind` cleared `NextFrame`), so the rest plays an update late. A `return` after that `stepFrame(1)` makes them exact (tried on three courses). |
@@ -54,6 +53,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Settings | Mirror mode | Settings > Games > SSX Tricky, also from the F1 menu. As SSX 3's: every course is shown left for right (`port_mirror_mode` in `ps2/tick.h`), with the players' steering, spins, rail balance and shoves and the stereo sound swapped to match; the HUD and menus aren't, and signs on the course read backwards. The race underneath is the same, so a replay plays either way (exact at 60 and 120). Not in the lessons, which show what to press. Split screen hasn't been tried. |
 | Settings | Racer difficulty, and racers that don't catch up or wait | In every kind of event and at once: the game's own values for easy, medium and hard, and expert riders who don't ease off in the lead. Computer riders already come from all characters, so there was no restriction to lift. |
 | Cheats | Unlimited boost and uncapped speed | For players only. These and the two settings above change how a race goes, so they are kept with the recording's update rates and change on its seconds (`port_rule_...` in `ps2/tick.h`): a replay of a race that turned them on and off is exact at 60 and 120. Loading a saved replay with them hasn't been tried. |
 | Settings | SSX Tricky's own option menus give way to the launcher's | Options opens the launcher's menu, in the front end and in a race's pause menu (`port/include/ps2/options.h`, `port/game/options_native.cpp`). Saving, loading and the credits, and a race's brightness and song, are rows on that menu. The game's own volumes stay as it starts with them. |
