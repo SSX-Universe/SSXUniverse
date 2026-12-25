@@ -90,6 +90,11 @@ bool port_tick_new_frame60();
 void port_tick_pads_begin();
 void port_tick_pads_end();
 
+// The picture's settings (Settings > Games > SSX Tricky), read as each frame is drawn; what the riders do is the same at all.
+float port_terrain_detail();  // how much further away than on the PS2 the course's surface stays fine
+float port_render_distance(); // how many times the PS2's distance the course is drawn to
+int port_rider_lod(int lod);  // the model a rider is drawn with, 0 the finest, from the one the PS2 would take
+
 // Frame rate on Unlimited: draw the race again now instead of waiting for the next update.
 bool port_uncapped();
 

@@ -638,7 +638,7 @@ index 2980b29..b19ca93 100644
  
  // SSX 3's t4Matrix::setRotation.
 diff --git a/src/ai/boarderrender.cpp b/src/ai/boarderrender.cpp
-index 97cc3c6..7b63cd5 100644
+index 97cc3c6..84ebf7c 100644
 --- a/src/ai/boarderrender.cpp
 +++ b/src/ai/boarderrender.cpp
 @@ -235,20 +235,20 @@ void cSnowStrips::update(cBoarder* boarder)
@@ -851,6 +851,17 @@ index 97cc3c6..7b63cd5 100644
      if (cAppMan::TheAppMan->Game->AI->Tick % 3 == 0) {
          if (BoostWarp > 0.0f || SpeedBoostSec > 0.0f) {
              if (SpeedBoostSec > 0.0f) {
+@@ -2231,6 +2250,10 @@ void cBoarderRender::updateLOD()
+         ModelLOD = 2;
+         SecondLOD = 1;
+     }
++#ifdef TRICKY_PORT // PORT: the Rider detail setting
++    ModelLOD = port_rider_lod(ModelLOD);
++    SecondLOD = port_rider_lod(SecondLOD);
++#endif
+     int last = Model.NumModels - 2;
+     if (ModelLOD > last) {
+         ModelLOD = last;
 diff --git a/src/ai/boardersound.cpp b/src/ai/boardersound.cpp
 index b420530..d91c63b 100644
 --- a/src/ai/boardersound.cpp
@@ -3800,6 +3811,39 @@ index ada52f3..13b73a3 100644
  };
  
  #endif /* OBJECT_MESHRECORD_H */
+diff --git a/src/object/objnodes.cpp b/src/object/objnodes.cpp
+index 46fa022..f50ace1 100644
+--- a/src/object/objnodes.cpp
++++ b/src/object/objnodes.cpp
+@@ -1,5 +1,8 @@
+ // Descriptive file name (the real one isn't known).
+ #include "common.h"
++#ifdef TRICKY_PORT
++#include "ps2/tick.h"
++#endif
+ // Order matters for the match.
+ #include "ai/motionstates.h"
+ #include "bx/appman.h"
+@@ -76,6 +79,9 @@ void renderGame(cGame* game)
+             farZ = game->CourseConf->FarClip;
+         }
+     }
++#ifdef TRICKY_PORT
++    farZ *= port_render_distance(); // PORT: the Render distance setting
++#endif
+     graphics->SetTextureClamp(GM_CLAMP_REPEAT, 0);
+     if (game->NumViews >= 2) {
+         graphics->ModelSort = MODELSORT_NONE;
+@@ -133,6 +139,9 @@ void cTerrainObjNode::render()
+             farZ = game->CourseConf->FarClip;
+         }
+     }
++#ifdef TRICKY_PORT
++    farZ *= port_render_distance(); // PORT: as in renderGame
++#endif
+     listGroupsNear(&gCourseData, view, static_cast<int>(farZ - 1.0f) / 10000 + 1); // counts groups as 100 m wide
+     clipGroups(&gCourseData, view, farZ);
+     renderPatches(&gCourseData);
 diff --git a/src/object/objunknown346488.h b/src/object/objunknown346488.h
 index 415ce04..642e1a2 100644
 --- a/src/object/objunknown346488.h
@@ -4764,10 +4808,10 @@ index a39de72..2d25629 100644
  
  // Walks a DMA chain and rebases every REF tag's address onto the chain start, returning the address after the RET
 diff --git a/src/render/fogman.cpp b/src/render/fogman.cpp
-index a8527d5..094788a 100644
+index a8527d5..807778b 100644
 --- a/src/render/fogman.cpp
 +++ b/src/render/fogman.cpp
-@@ -13,6 +13,11 @@
+@@ -13,6 +13,12 @@
  #include "math/vu0micro.h"
  #include "cdvd_internal.h" // for libc__qsort
  #include "main/courseresolve_ps2.h"
@@ -4775,11 +4819,22 @@ index a8527d5..094788a 100644
 +#include <vector>
 +#include "render/ps2drawstateman.h"
 +#include "game/graphics_record.h"
++#include "ps2/tick.h"
 +#endif
  
  // Descriptive name: the sprites of the volume that is drawn.
  tFogParticle gFogParticles[MAX_FOG_SPHERES];
-@@ -260,6 +265,16 @@ void cPS2FogVolume::render(const t4Matrix& transform, int clip, float alpha)
+@@ -157,6 +163,9 @@ void cFogObjMan::render()
+                 t4Vector offset = centre - camera;
+                 offset.Vector.W = 0.0f;
+                 float distance = ~offset;
++#ifdef TRICKY_PORT
++                distance /= port_render_distance(); // PORT: the fog reaches as much further as the course does
++#endif
+                 if (distance >= FOG_FARTHEST) {
+                     continue;
+                 }
+@@ -260,6 +269,16 @@ void cPS2FogVolume::render(const t4Matrix& transform, int clip, float alpha)
      graphics->ComputeNetMatrix();
      graphics->SetAlphaSort(GM_ALPHASORT_KEY, calcSortZ(graphics, transform.getOffset()));
      t4Matrix net = transform * graphics->ScreenNetMatrix;
@@ -4796,7 +4851,7 @@ index a8527d5..094788a 100644
      int i;
      for (i = 0; i < NumSpheres; i++) {
          ScreenPositions[i] = net * Positions[i];
-@@ -297,6 +312,21 @@ void cPS2FogVolume::render(const t4Matrix& transform, int clip, float alpha)
+@@ -297,6 +316,21 @@ void cPS2FogVolume::render(const t4Matrix& transform, int clip, float alpha)
              count++;
          }
      }
@@ -5115,10 +5170,10 @@ index aeedf02..c933346 100644
  
  // Descriptive names.
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 8218ec9..11369ae 100644
+index 8218ec9..d519f88 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
-@@ -95,6 +95,41 @@ static inline void writeLods(unsigned long long* packet, int at, const tPatchEnt
+@@ -95,6 +95,44 @@ static inline void writeLods(unsigned long long* packet, int at, const tPatchEnt
      words[at * 2 + 3] = entry->Lod[3];
  }
  
@@ -5136,6 +5191,9 @@ index 8218ec9..11369ae 100644
 +            n = entry->Lod[k];
 +        }
 +    }
++    // The packet around this call isn't sent anywhere, so the next one can go in its place once the buffer is nearly full:
++    // the furthest render distance draws more patches than it has room for.
++    gfxMan->portReusePackets();
 +    port::gfx::set_view(gfxMan->mDrawStateMan->CurrentViewState);
 +    port::gfx::draw_patch(entry->Patch, n, gfxMan->CurrentNetMatrix, gfxMan->ScreenScale, gfxMan->ScreenOffset,
 +                          *gfxMan->mCurrentDrawState, entry->Lod);
@@ -5160,7 +5218,7 @@ index 8218ec9..11369ae 100644
  cPS2BezierMan::cPS2BezierMan()
  {
      Init();
-@@ -125,8 +160,18 @@ void cPS2BezierMan::Purge()
+@@ -125,8 +163,18 @@ void cPS2BezierMan::Purge()
      PurgeTables();
  }
  
@@ -5179,7 +5237,7 @@ index 8218ec9..11369ae 100644
      mNumPatches = 0;
      mNum4x4Patches = 0;
      mNum6x6Patches = 0;
-@@ -141,7 +186,17 @@ void cPS2BezierMan::ClearPatches()
+@@ -141,7 +189,17 @@ void cPS2BezierMan::ClearPatches()
  
  void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, const tPatchCacheRef* cache, bool clipped)
  {
@@ -5197,7 +5255,7 @@ index 8218ec9..11369ae 100644
      if (clipped) {
          entry->FirstProgram = 3;
      } else {
-@@ -259,7 +314,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
+@@ -259,7 +317,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
                  packet[3] = VIF_CODES(0, VIF_UNPACK(21, VIF_TOPS));
                  writePatch(packet, 4, entry, list, program);
                  vifPtr = packet + 18;
@@ -5209,7 +5267,7 @@ index 8218ec9..11369ae 100644
              }
          }
      }
-@@ -278,7 +337,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
+@@ -278,7 +340,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
              writeLods(packet, 4, entry);
              writePatch(packet, 6, entry, list, program);
              vifPtr = packet + 20;
@@ -5221,7 +5279,7 @@ index 8218ec9..11369ae 100644
          }
      }
      gfxMan->SetTexture(-1, 0);
-@@ -341,7 +404,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -341,7 +407,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                      vifPtr = packet + 18;
                      end = packet + 16;
                      gfxMan->SetSecondTextureMode(GM_SECOND_INVERT, 1);
@@ -5233,7 +5291,7 @@ index 8218ec9..11369ae 100644
                      gfxMan->SetSecondTextureMode(GM_SECOND_SUBTRACT, 1);
                      second = entry->FirstProgram + 2;
                      for (j = 0; j < numHits; j++) {
-@@ -366,7 +433,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -366,7 +436,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                              gfxMan->SetTexture(mQueued[hits[j]].Texture, 1);
                              lightMap = mQueued[hits[j]].Texture;
                          }
@@ -5245,7 +5303,7 @@ index 8218ec9..11369ae 100644
                      }
                      list->NumPatches--;
                      if (entry == list->Patches) {
-@@ -407,7 +478,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -407,7 +481,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                  vifPtr = packet + 20;
                  end = packet + 18;
                  gfxMan->SetSecondTextureMode(GM_SECOND_INVERT, 1);
@@ -5257,7 +5315,7 @@ index 8218ec9..11369ae 100644
                  gfxMan->SetSecondTextureMode(GM_SECOND_SUBTRACT, 1);
                  second = entry->FirstProgram + 2;
                  for (j = 0; j < numHits; j++) {
-@@ -434,7 +509,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -434,7 +512,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                          gfxMan->SetTexture(mQueued[hits[j]].Texture, 1);
                          lightMap = mQueued[hits[j]].Texture;
                      }
@@ -5269,11 +5327,54 @@ index 8218ec9..11369ae 100644
                  }
                  list->NumPatches--;
                  if (entry == list->Patches) {
+diff --git a/src/render/ps2bezierman.h b/src/render/ps2bezierman.h
+index 3323016..56f38a3 100644
+--- a/src/render/ps2bezierman.h
++++ b/src/render/ps2bezierman.h
+@@ -33,6 +33,10 @@ public:
+                                         float unusedValue, int texture) = 0;
+ };
+ 
++#ifdef TRICKY_PORT
++#include "ps2/tick.h"
++#endif
++
+ // The textures AddPatch draws a patch with.
+ struct tPatchCacheRef {
+     /* 0x0 */ int Texture;
+@@ -94,8 +98,13 @@ public:
+     virtual void Purge();
+     virtual void SetNearLOD(float lod) { mNearLODcm = lod; }
+     virtual void SetFarLOD(float lod) { mFarLODcm = lod; }
++#ifdef TRICKY_PORT // PORT: the Terrain detail setting: finer patches from further away
++    virtual float GetNearLOD() { return mNearLODcm * port_terrain_detail(); }
++    virtual float GetFarLOD() { return mFarLODcm * port_terrain_detail(); }
++#else
+     virtual float GetNearLOD() { return mNearLODcm; }
+     virtual float GetFarLOD() { return mFarLODcm; }
++#endif
+     virtual void SetLmapStart(int start) { mLmapStart = start; }
+     virtual void EnableWireMode(bool enable) { mWireModeEnabled = enable; }
+     virtual void EnableLightMaps(bool enable) { mLightMapsEnabled = enable; }
 diff --git a/src/render/ps2graphicsman.h b/src/render/ps2graphicsman.h
-index 8f7fe06..98cec5e 100644
+index 8f7fe06..39d9fb6 100644
 --- a/src/render/ps2graphicsman.h
 +++ b/src/render/ps2graphicsman.h
-@@ -334,6 +334,10 @@ public:
+@@ -57,6 +57,13 @@ public:
+     virtual void SetViewportWindow(const tViewportWindow& window);
+     virtual void SetViewportPerspective(float fov, float nearZ, float farZ);
+     virtual void SetViewportOrthographic(float left, float top, float width, float height, float nearZ, float farZ);
++#ifdef TRICKY_PORT
++    // PORT: nothing reads the packets the game still writes, so they start over before their buffer is full.
++    void portReusePackets()
++    {
++        if (reinterpret_cast<char*>(VifPtr) - reinterpret_cast<char*>(VifBuff) > VIF_BUFFER_SIZE - 0x10000) VifPtr = VifBuff;
++    }
++#endif
+     virtual void SetViewportZBias(float bias, const t4Vector& pos);
+     virtual tViewportWindow GetViewportWindow();
+     virtual float GetViewportFOV();
+@@ -334,6 +341,10 @@ public:
      /* 0x4 */ unsigned long long* DMATag;      // the packet's header, reserved by the first strip
      /* 0x8 */ unsigned long long* CurrentPrim; // the open strip's tag
      /* 0xC */ int StripLen;               // the open strip's vertex count

@@ -188,6 +188,12 @@ bool option_on(const char* key)
     return value && strcmp(value, "true") == 0;
 }
 
+bool option_is(const char* key, const char* choice)
+{
+    const char* value = g_host && g_host->option ? g_host->option(g_host->host, key) : nullptr;
+    return value && strcmp(value, choice) == 0;
+}
+
 int test_finish()
 {
     const char* value = g_host && g_host->option ? g_host->option(g_host->host, "test_finish") : nullptr;

@@ -405,3 +405,21 @@ void port_test_race_update()
               g_ride.ticks / 60, g_ride.speed / updates, 100.0 * g_ride.air / updates, 100.0 * g_ride.rail / updates,
               100.0 * g_ride.wipeout / updates, g_ride.takeoffs, g_ride.hops, g_ride.rails, g_ride.wipeouts, g_ride.resets);
 }
+
+float port_terrain_detail()
+{
+    return port::option_is("terrain_detail", "original") ? 1.0f : port::option_is("terrain_detail", "maximum") ? 4.0f : 2.0f;
+}
+
+float port_render_distance()
+{
+    return port::option_is("render_distance", "maximum")    ? 8.0f
+           : port::option_is("render_distance", "very_far") ? 4.0f
+           : port::option_is("render_distance", "far")      ? 2.0f
+                                                            : 1.0f;
+}
+
+int port_rider_lod(int lod)
+{
+    return port::option_is("rider_detail", "original") ? lod : 0;
+}

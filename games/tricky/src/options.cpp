@@ -13,6 +13,14 @@ const std::vector<Option>& Options() {
       {"skip_intros", "Skip intro videos", false, {}, "", kQuality},
       // The game's letters enlarged with sharp edges (port/game/font_letters.h), or as they are on the disc.
       {"sharpen_fonts", "Sharpen fonts", true, {}, "", kGraphics},
+      // These three as SSX 3's (its options.cpp). Finer course patches from twice or four times as far away.
+      {"terrain_detail", "Terrain detail", false,
+       {{"original", "Original"}, {"high", "High"}, {"maximum", "Maximum"}}, "high", kGraphics},
+      // How far the course is drawn: the PS2's distance for each one (180 m to 500 m), or 2, 4 or 8 times it.
+      {"render_distance", "Render distance", false,
+       {{"original", "Original"}, {"far", "Far"}, {"very_far", "Very far"}, {"maximum", "Maximum"}}, "original", kGraphics},
+      // Riders keep their full model at any distance.
+      {"rider_detail", "Rider detail", false, {{"original", "Original"}, {"high", "High"}}, "high", kGraphics},
       // Pipedream and Untracked in single races, showoffs and timed races as well, once they are unlocked.
       {"unrestrict_tracks", "Unrestrict tracks", false, {}, "", kEvents},
       {"vibration", "Vibration", true, {}, "", kControls, "", true},

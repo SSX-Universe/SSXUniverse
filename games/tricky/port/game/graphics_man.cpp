@@ -964,6 +964,7 @@ int cPS2GraphicsMan::DeleteGridMesh(cGridMesh* mesh)
 
 void cPS2GraphicsMan::sendLightsAndMatrices(int numMatrices, const unsigned long long* const* matrices)
 {
+    portReusePackets();
     unsigned long long* start = VifPtr;
     *VifPtr++ = (numMatrices * 4 + 9) | 0x60000000;
     *VifPtr++ = 0;
@@ -1001,6 +1002,7 @@ void cPS2GraphicsMan::sendLightsAndMatrices(int numMatrices, const unsigned long
 
 void cPS2GraphicsMan::InitCharMatrices(float scale)
 {
+    portReusePackets();
     unsigned long long* start = VifPtr;
     *VifPtr++ = 0x60000008;
     *VifPtr++ = 0;
@@ -1026,6 +1028,7 @@ void cPS2GraphicsMan::InitCharMatrices(float scale)
 
 void cPS2GraphicsMan::sendMatrices(int numMatrices, const unsigned long long* const* matrices)
 {
+    portReusePackets();
     *VifPtr++ = (numMatrices * 4 + 2) | 0x10000000;
     *VifPtr++ = 0;
     *VifPtr++ = 0x1100000000000000;

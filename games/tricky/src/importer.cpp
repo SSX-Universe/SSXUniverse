@@ -10,6 +10,8 @@
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
+#include "style_sounds.h"
+
 #include <algorithm>
 #include <cmath>
 #include <span>
@@ -131,7 +133,7 @@ void ExtractArt(install::ImportContext& ctx) {
       styleComplete = styleComplete && !art.style;
     }
   }
-  std::string style = kStyle;
+  std::string style = kStyle + ExtractStyleSounds(ctx, styleDir);
   std::vector<u8> sfn;
   const vfs::IsoEntry* fontFile = ctx.image.Find("DATA/FONTS/TITLE.SFN");
   Image sheet;
@@ -257,7 +259,8 @@ public:
   //   6: the logos' colours a quarter brighter instead.
   //   7: a new launcher style, after the game's front end, with its title font.
   //   8: pictures of the riders and courses for SSX Online's lobby, from the loading screens' cards.
-  int ImporterVersion() const override { return 8; }
+  //   9: the menus' sounds and music in the launcher style.
+  int ImporterVersion() const override { return 9; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;

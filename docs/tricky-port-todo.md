@@ -25,18 +25,14 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Rendering | Render distance, terrain detail and rider detail settings | open | SSX 3's: 2, 4 or 8 times the PS2's distance; finer patches (and no gaps where a fine patch meets a coarse one); simpler riders from further away. |
 | Rendering | Render scale and smooth filtering of movies | open | `--render-scale`, render targets included. |
 | Rendering | Light glow (bloom), sun and lens flares | open | As SSX 3's from the course's settings; the PS2 read its depth back for the flares. |
-| Rendering | Riders moved and lit on the graphics card, with shine | done | Moved, lit, faces and shine (`graphics_char.cpp`). |
 | Settings | SSX Tricky's own option menus give way to the launcher's | open | Options calls `open_menu`; its settings go on Settings > Games > SSX Tricky. The launcher's volumes already work, on top of the game's own (`port/game/options_native.cpp`). |
-| Settings | Show times with milliseconds | open | |
 | Settings | Racer difficulty, more race riders, no character restrictions for computer riders | open | As SSX 3's Event settings; more riders means the game's fixed limits size themselves (AGENTS.md 8b). |
 | Settings | Mirror mode | open | |
 | Cheats | More cheats and test tools in F1 > Cheats | open | The game's own codes are there. Uncapped speed and unlimited boost, as SSX 3's, change how a race goes, so replays have to know of them. |
 | Saving | Auto saving | open | Saves are in the shared PS2 cards (`PS2 Memory Cards/mc0`) already. |
 | Replays | The automatic replay's highlights after the first drift | original's bug | Left as it is: the project owner doesn't want the game's own code changed for it. On the jump to the next highlight `cReplay::stepFrame` goes on to count an update in which `isPauseAI` holds the riders still (`rewind` cleared `NextFrame`), so the rest plays an update late. A `return` after that `stepFrame(1)` makes them exact (tried on three courses). |
-| Launcher | Launcher style: menu sounds and music | open | The style's look and font are made from the disc (see Done); SSX 3's has the menus' sounds and music too (`launcher_style.cpp`). |
 | Mods | Run from unpacked files, without BIG archives | open | As SSX 3's installs. |
 | Testing | Quick races and repeatable test races | open | `quick_race`, fixed random numbers, computer-driven player, as SSX 3's. |
 | Performance | Measure with Unlimited and fix what is slow | open | |
@@ -59,6 +55,10 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Render distance, terrain detail and rider detail settings | As SSX 3's (`port_render_distance`, `port_terrain_detail` and `port_rider_lod` in `ps2/tick.h`). What the riders do is the same at all of them: compared for 50 seconds of a race. |
+| Launcher | Launcher style: menu sounds and music | `games/tricky/src/style_sounds.cpp`, importer version 9. The music is the 27 seconds the game's menus repeat, as loud as there. |
+| Rendering | Riders moved and lit on the graphics card, with shine | Moved, lit, faces and shine (`graphics_char.cpp`). |
+| Settings | Show times with milliseconds | Not needed: unlike SSX 3's, the game's own clock and results have hundredths. |
 | HUD | Tricky meter and fakie icon higher | 16 of 480 up in a single player's view; the original has them close to the bottom edge. Asked for by the project owner. |
 | Controls | Keyboard, and vibration for each player | Settings > Controls > SSX Tricky. The keyboard did nothing in the game before. Vibration hasn't been tried with a controller. |
 | Settings | The launcher's music, effects and voice volumes | They had no effect. Now they go on top of the volumes in the game's own sound menu; recorded with each at 0. |
