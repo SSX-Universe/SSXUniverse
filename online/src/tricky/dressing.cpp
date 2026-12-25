@@ -198,9 +198,9 @@ public:
     return !missing;
   }
 
-  const Course& Stage() const override { return stage_.course; }
-  const online::ThingsNow& Things() const override { return things_; }
-  const Person& Dressed() const override { return dressed_; }
+  const Course* Stage() const override { return &stage_.course; }
+  online::ThingsNow Things() const override { return things_; }
+  Person Dressed() const override { return dressed_; }
   std::span<const Person> Others() const override { return others_; }
   const std::vector<Image>& Pictures() const override { return pictures_; }
   bool OneByOne(i32 list) const override { return list != online::Wardrobe::kTop; }

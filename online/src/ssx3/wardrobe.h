@@ -31,6 +31,7 @@ struct GondolaScene {
 
 // `clips` is the front end's unpacked animation file; `size` how large they are while they wait; `light` the light there is on them;
 // `pictures` ThrownPictures, for who wears something that burns.
-std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures);
+std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures,
+                                               std::shared_ptr<const online::Figure> finer);
 
 }  // namespace ssx::online::ssx3

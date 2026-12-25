@@ -40,6 +40,7 @@ public:
     Does does = Does::Row;
     int row = 0;
     Rect at;  // pixels
+    bool shown = true;  // false for a row past either end of what is shown, which comes up when it is chosen
   };
   virtual Own OwnScreen() const { return Own::None; }
   // Draws its menu over the whole of `screen`, with `row` of `openList` chosen. Good until the next call.

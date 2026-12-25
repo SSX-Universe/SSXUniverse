@@ -38,7 +38,7 @@ void OutfitRoom::Load(Loads what, std::string characterId, std::string outfit) {
     error_.clear();
     nextStanding_.reset();
     if (loads_ == Loads::Room) nextRoom_ = content_->LoadDressingRoom(loadingId_, &error_);
-    else if (content_->LoadCharacter(loadingId_, loading_, nextCharacter_, &error_)) nextStanding_ = content_->Stand(nextCharacter_, &error_);
+    else nextStanding_ = online::LoadStanding(*content_, loadingId_, loading_, nextCharacter_, &error_);
     loaded_ = true;
   });
 }
@@ -128,9 +128,9 @@ void OutfitRoom::Update(float dt) {
   look_.turn = std::remainder(look_.turn + std::clamp(turn, -1.0f, 1.0f) * kTurn * dt, 6.2831853f);
   look_.closer = std::clamp(look_.closer + std::clamp(closer, -1.0f, 1.0f) * kCloser * dt, 0.0f, 1.0f);
   look_.up = std::clamp(look_.up + std::clamp(up, -1.0f, 1.0f) * kCloser * dt, -1.0f, 1.0f);
-  look_.staged = dressed_ != nullptr;
+  look_.staged = HasStage();
   if (standing_) standing_->Step(look_, dt);
-  if (dressed_) dressed_->Update(standing_.get(), look_, dt);
+  if (dressed_) dressed_->Update(standing_.get(), look_, Changing(), dt);
 }
 
 const std::vector<launcher::OutfitSource::Row>& OutfitRoom::List(int id) {
@@ -164,9 +164,12 @@ const render::CanvasImage* OutfitRoom::Picture(Vec2 screen, const Rect& area, in
 
 const std::vector<launcher::OutfitSource::Spot>& OutfitRoom::DrawOwn(render::Canvas& canvas, Vec2 screen, int openList, int row) {
   look_.list = openList, look_.entry = row;
-  stage_ = Rect(0.0f, screen.y * 0.25f, screen.x, screen.y * 0.5f);  // between the menu's plates
-  stageAsked_ = true;
-  return dressed_->DrawMenu(canvas, screen, openList, row, wardrobe_->List(openList));
+  const float left = screen.x * dressed_->MenuEnds();
+  const render::CanvasImage* person = nullptr;
+  if (HasStage()) stageAsked_ = true;
+  else person = Picture(screen, Rect(0.0f, 0.0f, screen.x, screen.y), openList, row);
+  stage_ = Rect(left, 0.0f, screen.x - left, screen.y);
+  return dressed_->DrawMenu(canvas, screen, openList, row, wardrobe_->List(openList), person);
 }
 
 void OutfitRoom::Draw(rhi::CommandList& cl, const Rect& screen) {

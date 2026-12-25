@@ -334,6 +334,19 @@ void cUIText::getTextExtent(t3Vector& size)
     }
 }
 
+void cUIText::narrow(float room)
+{
+    t3Vector scale, size;
+    getScale(scale);
+    scale.x = scale.y;
+    setScale(scale);
+    getTextExtent(size);
+    if (size.x > room) {
+        scale.x *= room / size.x;
+        setScale(scale);
+    }
+}
+
 // The number of lines the string takes, laid out again first unless it is cached.
 int cUIText::getNumLinesOfString()
 {

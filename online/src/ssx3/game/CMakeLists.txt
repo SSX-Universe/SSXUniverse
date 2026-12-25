@@ -176,6 +176,7 @@ add_library(ssx_online_ssx3_game STATIC
   camera/race/racecontroller.cpp
   camera/trigger/cameratriggerman.cpp
   fe/fesound.cpp
+  fe/festatecharequip.cpp
   fe/hudradar.cpp
   fe/hudworld.cpp
   fe/ovstatehud.cpp

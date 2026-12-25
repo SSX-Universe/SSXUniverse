@@ -63,8 +63,7 @@ void LobbyRoom::LoadNext() {
     loadsRoom_ = false;
     loading_ = wanted;
     loader_ = std::thread([this, content] {
-      nextStanding_.reset();
-      if (content->LoadCharacter(loading_.first, loading_.second, nextCharacter_, &error_)) nextStanding_ = content->Stand(nextCharacter_, &error_);
+      nextStanding_ = online::LoadStanding(*content, loading_.first, loading_.second, nextCharacter_, &error_);
       loaded_ = true;
     });
     return;

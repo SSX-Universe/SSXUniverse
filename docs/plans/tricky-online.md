@@ -144,7 +144,7 @@ until the owner says so.
   there. The stage itself is read already (`LoadStage` in `online/src/tricky/content.cpp`), for the outfit screen.
 - **In Single Event:** it has no room for SSX 3 either. Whether it gets one is to be asked when this is started.
 - **The look of the menu itself** (letters, colours, sounds) follows Settings > Display > Launcher style today, but for the
-  outfit screen of a Tricky rider, which is Tricky's own (owner, 2026-12-25); never the
+  outfit screen, which is the rider's own game's (owner, 2026-12-25); never the
   event's game, which was the owner's decision. Tricky's importer already makes such a style (`art/style`), so the lobby could
   take it on while the game is Tricky. To be asked when this is started, since it changes that decision.
 
@@ -155,4 +155,4 @@ until the owner says so.
 2. **Event types:** Race is Tricky's race and Slopestyle its Showoff, with its own time limits, on every course.
 3. **Outfits and boards** are all open from the start.
 4. **The lobby** is in Tricky's style when the game is Tricky, as above.
-5. **The outfit screen** looks like the game's own for a Tricky rider.
+5. **The outfit screen** looks like the game's own for a Tricky rider, and SSX 3's for one of its.

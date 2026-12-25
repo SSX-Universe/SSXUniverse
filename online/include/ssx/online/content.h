@@ -92,6 +92,10 @@ public:
   }
 };
 
+// LoadCharacter and Stand in one: `out` gets the figure that goes with how they stand (Standing::Finer), not the one to
+// ride with. Null (with `error`) if either can't be.
+std::unique_ptr<Standing> LoadStanding(const Content& content, std::string_view id, std::string_view outfit, Character& out, std::string* error);
+
 // The game a content id belongs to ("ssx3/course/ARA1" -> "ssx3"); empty if it isn't one.
 std::string_view ContentGame(std::string_view id);
 

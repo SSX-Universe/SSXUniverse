@@ -26,8 +26,19 @@ struct RidersBones {
 bool ReadBones(const std::string& filesDir, std::string_view key, RidersBones& out, std::string* error);
 std::shared_ptr<const RiderMoves> MovesFor(const std::string& filesDir, Skeleton skeleton, const Build& build, std::string* error);
 
+// The pictures of what they can wear, with the names the game has for them, in the order of Wardrobe::Pictures. None if they
+// can't be read.
+struct ClothesPictures {
+  std::vector<Image> pictures;
+  std::vector<std::string> names;
+};
+ClothesPictures ReadClothesPictures(const std::string& filesDir, std::string_view key);
+
 // What they have to choose from, with `outfit` on. Null (with `error`) for who has nothing else to wear.
 std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error);
+
+// The game's own screen for choosing among it (dressing.cpp).
+std::unique_ptr<online::DressingRoom> LoadEquipScreen(const std::string& filesDir, std::string_view key, std::string* error);
 
 // The game's gondola is small for a whole party: in ours each end is this much further from the middle (m). Only what lies
 // between them is longer, so that everybody in a scene still touches what they sit on, lean on or hold.

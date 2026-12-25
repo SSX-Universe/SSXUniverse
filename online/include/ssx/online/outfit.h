@@ -3,6 +3,7 @@
 #include "ssx/core/image.h"
 #include "ssx/online/course.h"
 #include "ssx/online/course_effects.h"
+#include "ssx/online/figure.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/online/placement.h"
 
@@ -81,6 +82,9 @@ public:
   virtual void Follow(const Standing& before) = 0;
   virtual void Step(const Look& look, float seconds) = 0;
   virtual const State& Now() const = 0;
+  // The figure to draw for this where their game has a finer one than they ride with, or null: State::bones and shapes are
+  // that one's then.
+  virtual std::shared_ptr<const Figure> Finer() const { return nullptr; }
   virtual std::span<const Way> Ways() const { return {}; }
   virtual const std::vector<Image>& Pictures() const = 0;  // for State::spray
 };

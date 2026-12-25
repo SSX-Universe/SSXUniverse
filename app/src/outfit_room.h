@@ -28,7 +28,7 @@ public:
   void Update(float dt);
   // Draws them, outside any render pass, after the launcher's screen has said how large.
   void Draw(rhi::CommandList& cl, const Rect& screen);
-  // Whether that is all over the backbuffer, under the launcher's screen: their own game's screen for this.
+  // Whether that is all over the backbuffer, under the launcher's screen: the stage of their own game's screen for this.
   bool FillsScreen() const { return stagePainted_; }
   const std::string& CharacterId() const { return characterId_; }
   std::string Outfit() const { return wardrobe_->Outfit(); }
@@ -38,6 +38,7 @@ public:
   bool Press(int id) override;
   const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int openList, int row) override;
   bool Changing() const override { return worn_ != shown_ && !failed_; }
+  bool HasStage() const { return dressed_ && dressed_->HasStage(); }
   Own OwnScreen() const override { return failed_ || wantsStage_ == Own::None ? Own::None : dressed_ ? Own::There : Own::Coming; }
   const std::vector<Spot>& DrawOwn(render::Canvas& canvas, Vec2 screen, int openList, int row) override;
   bool OneByOne(int list) const override { return dressed_ && dressed_->OneByOne(list); }

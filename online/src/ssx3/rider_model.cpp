@@ -17,8 +17,10 @@ using online::Vec3;
 
 constexpr float kMetres = 0.01f;
 constexpr size_t kModelHeader = 0x60, kBone = 0x50;
-// What is only worn in close-ups (cRider's RIDER_INIT_AFTER_LOAD).
+// What is only worn in close-ups (cRider's RIDER_INIT_AFTER_LOAD), and what comes off for them (cRider::OnStartObjectUse):
+// a finer head with eyes of their own, and hands. The last is a thing some scenes give them to hold.
 constexpr std::array<u8, 5> kCloseUpParts{5, 6, 8, 9, 11};
+constexpr u8 kFineHead = 5, kFineHand = 8, kHeld = 11, kHead = 4, kHands = 7;
 
 struct Part {
   std::vector<u8> data;
@@ -96,7 +98,7 @@ bool ReadPart(const ModelFile& file, std::string_view name, bool exactly, u8& id
 
 }  // namespace
 
-bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u8>> textures, std::span<const std::vector<u8>> shines, RiderModel& out, std::string* error) {
+bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u8>> textures, std::span<const std::vector<u8>> shines, bool closeUp, RiderModel& out, std::string* error) {
   out = {};
   std::map<u8, Part> parts;  // in the order of their numbers, as their bones are laid out
   for (const ModelFile& file : models) {
@@ -106,8 +108,11 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
       log::Warn("SSX 3: a rider's model {} can't be read", file.name);
       continue;
     }
-    if (std::find(kCloseUpParts.begin(), kCloseUpParts.end(), id) == kCloseUpParts.end()) parts[id] = std::move(part);
+    const bool fine = std::find(kCloseUpParts.begin(), kCloseUpParts.end(), id) != kCloseUpParts.end();
+    if (!fine || (closeUp && id != kHeld)) parts[id] = std::move(part);
   }
+  if (parts.contains(kFineHead)) parts.erase(kHead);
+  if (parts.contains(kFineHand)) parts.erase(kHands);
   constexpr size_t kMostVertices = size_t{1} << 20;  // far beyond any rider: a damaged file could go round in circles
   for (const auto& [id, part] : parts) {
     const Bytes d(part.data);

@@ -1494,6 +1494,11 @@ public:
     return ssx3::OpenWardrobe(filesDir_, RiderKey(id), outfit, error);
   }
 
+  bool HasDressingRoom() const override { return true; }
+  std::unique_ptr<online::DressingRoom> LoadDressingRoom(std::string_view id, std::string* error) const override {
+    return LoadEquipScreen(filesDir_, RiderKey(id), error);
+  }
+
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override {
     return StandRider(filesDir_, character, LightSets(filesDir_).Named(FrontEndLight(character)), error);
   }

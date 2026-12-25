@@ -65,6 +65,7 @@ struct Build {
     i32 piece = -1;  // Piece::id
   };
   std::vector<Effect> effects;
+  std::string wear;  // the whole outfit, as LoadRider was given it
 };
 
 // What SSX 3's content gives SSX 3's style of play.

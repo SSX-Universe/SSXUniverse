@@ -7,6 +7,7 @@ add_library(ssx_online_ssx3 STATIC
   content.cpp
   course_picture.cpp
   course_world.cpp
+  dressing.cpp
   effect_textures.cpp
   guests.cpp
   hud.cpp
@@ -27,6 +28,7 @@ add_library(ssx_online_ssx3 STATIC
   style.cpp
   things.cpp
   ubers.cpp
+  ui_files.cpp
   wardrobe.cpp
   words.cpp
   world_stream.cpp

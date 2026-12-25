@@ -11,6 +11,7 @@
 #include "be/beintbagt.h"
 #include "bx/math3d.h"
 #include "confman/cmfe.h"
+#include "confman/cmrender.h"
 #include "eamath.h"
 #include "visualfx/attachedemitterfx.h"
 #include "visualfx/boltonfxinterface.h"
@@ -148,9 +149,10 @@ constexpr game::tAIAnimID kStands = static_cast<game::tAIAnimID>(0x1B2), kStands
 // cFERider, with cFEStateCharEquip's camera, or cFEStateUberTrick's while ubers are looked at.
 class FrontEndRider final : public online::Standing {
 public:
-  FrontEndRider(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures)
-      : size_(size), moves_(std::move(clips), program, rider.Bones(), rider.Who()), pictures_(std::move(pictures)) {
+  FrontEndRider(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures, std::shared_ptr<const online::Figure> finer)
+      : size_(size), moves_(std::move(clips), program, rider.Bones(), rider.Who()), pictures_(std::move(pictures)), finer_(std::move(finer)) {
     state_.light = light;
+    state_.rim = game::cfm_sav::Render_Irradiance_kRimScale;  // cFERider::render
     const std::lock_guard lock(AnimationLock());
     moves_.Use();
     model_ = std::make_unique<game::cAnimModel>();
@@ -223,14 +225,14 @@ public:
   }
   const std::vector<Image>& Pictures() const override { return pictures_; }
   const State& Now() const override { return state_; }
+  std::shared_ptr<const online::Figure> Finer() const override { return finer_; }
   std::span<const Way> Ways() const override { return ways_; }
 
 private:
   // cFEStateCharEquip::update3DPositions: the rider close by, or their board while that is chosen, spinning.
   static online::Vec3 RiderAt(const Look& look) { return {-105.0f, look.closer * 320.0f - 100.0f, look.up * look.closer * 65.0f - 80.0f}; }
   static constexpr online::Vec3 kRiderAway{-250.0f, -650.0f, -215.0f}, kBoardAt{-100.0f, 45.0f, 15.0f};
-  // Four times as far aside as in the game, to be out of sight on a wide screen too.
-  static inline const online::Vec3 kBoardAway{4.0f * game::cfm_sav::FE_EquipScreen_kBoardFarPosition_X, game::cfm_sav::FE_EquipScreen_kBoardFarPosition_Y, -232.0f};
+  static inline const online::Vec3 kBoardAway{game::cfm_sav::FE_EquipScreen_kBoardFarPosition_X, game::cfm_sav::FE_EquipScreen_kBoardFarPosition_Y, -232.0f};
 
   // In the game a button shows an uber; here the one that is looked at is shown over and over.
   void Perform(const Look& look) {
@@ -464,6 +466,7 @@ private:
   std::unique_ptr<game::cAnimModel> model_;
   std::unique_ptr<game::cRiderAnim> anim_;
   std::vector<Image> pictures_;
+  std::shared_ptr<const online::Figure> finer_;
   game::cFERider worn_;
   std::unique_ptr<game::cAttachedEmitterFX> emitters_;  // null for who wears nothing that burns, smokes or sparks
   std::unique_ptr<game::cBoltOnFXInterface> boltOns_;
@@ -485,8 +488,8 @@ std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, int rider, const
   return std::make_unique<Equipment>(std::move(clothes), rider, ubers, filesDir, std::move(pictures), pictureNames);
 }
 
-std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures) {
-  return std::make_unique<FrontEndRider>(rider, std::move(clips), std::move(scenes), size, program, light, std::move(pictures));
+std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures, std::shared_ptr<const online::Figure> finer) {
+  return std::make_unique<FrontEndRider>(rider, std::move(clips), std::move(scenes), size, program, light, std::move(pictures), std::move(finer));
 }
 
 }  // namespace ssx::online::ssx3

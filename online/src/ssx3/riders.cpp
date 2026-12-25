@@ -255,6 +255,28 @@ online::WaitingRoom::Ride GondolaRide(const std::string& filesDir) {
   return ride;
 }
 
+// Everything they wear, put together. `closeUp` as in BuildRider.
+bool ReadModel(const std::string& filesDir, std::string_view name, const OutfitFiles& outfit, bool closeUp, RiderModel& model, std::string* error) {
+  Archives archives(filesDir);
+  std::vector<ModelFile> models;
+  std::vector<std::vector<u8>> textures;
+  for (const OutfitFiles::Model& model : outfit.models) {
+    ModelFile file{.name = model.name, .simpler = model.simpler};
+    if (archives.Read(model.file, file.data)) models.push_back(std::move(file));
+    else log::Warn("SSX 3: {} has no {}", name, model.file);
+  }
+  for (const std::string& path : outfit.textures) {
+    if (std::vector<u8> bytes; archives.Read(path, bytes)) textures.push_back(std::move(bytes));
+    else log::Warn("SSX 3: {} has no {}", name, path);
+  }
+  std::vector<std::vector<u8>> shines(2);
+  for (size_t i = 0; i < shines.size(); ++i) (void)platform::ReadFile(platform::JoinPath(filesDir, i == 0 ? "DATA/TEXTURES/PARTICLE.SSH" : "DATA/TEXTURES/EFFECTS.SSH"), shines[i]);
+  std::string why;
+  if (BuildRider(models, textures, shines, closeUp, model, &why)) return true;
+  if (error) *error = std::format("{} can't be put together: {}", name, why);
+  return false;
+}
+
 bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error) {
   const auto fail = [&](std::string why) {
     if (error) *error = std::move(why);
@@ -268,28 +290,13 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   std::optional<Clothes> clothes;
   if (!ReadClothes(filesDir, who->id, wear, clothes)) return fail("the riders' outfits can't be read");
   const OutfitFiles outfit = clothes->Files();
-  Archives archives(filesDir);
-  std::vector<ModelFile> models;
-  std::vector<std::vector<u8>> textures;
-  for (const OutfitFiles::Model& model : outfit.models) {
-    ModelFile file{.name = model.name, .simpler = model.simpler};
-    if (archives.Read(model.file, file.data)) models.push_back(std::move(file));
-    else log::Warn("SSX 3: {} has no {}", who->name, model.file);
-  }
-  for (const std::string& path : outfit.textures) {
-    if (std::vector<u8> bytes; archives.Read(path, bytes)) textures.push_back(std::move(bytes));
-    else log::Warn("SSX 3: {} has no {}", who->name, path);
-  }
-  std::vector<std::vector<u8>> shines(2);
-  for (size_t i = 0; i < shines.size(); ++i) (void)platform::ReadFile(platform::JoinPath(filesDir, i == 0 ? "DATA/TEXTURES/PARTICLE.SSH" : "DATA/TEXTURES/EFFECTS.SSH"), shines[i]);
   RiderModel model;
-  std::string why;
-  if (!BuildRider(models, textures, shines, model, &why)) return fail(std::format("{} can't be put together: {}", who->name, why));
+  if (!ReadModel(filesDir, who->name, outfit, false, model, error)) return false;
 
   out.figure = std::move(model.figure);
   out.simpler = std::move(model.simpler);
   Build build = BuildOf(filesDir, who->id);
-  build.ubers = ubers;
+  build.ubers = ubers, build.wear = wear;
   // visualfx/attachedemitterfx.h: 20 kinds, two at once from 50 on, on 26 places (cAttachedEmitterFX::findBones).
   constexpr i32 kKinds = 20, kPairsFrom = 50, kPlaces = 26;
   for (const OutfitFiles::Effect& e : outfit.effects) {
@@ -331,12 +338,35 @@ bool ReadBones(const std::string& filesDir, std::string_view key, RidersBones& o
     if (archives.Read(model.file, file.data)) models.push_back(std::move(file));
   }
   RiderModel model;
-  if (!BuildRider(models, {}, {}, model, error)) return false;
+  if (!BuildRider(models, {}, {}, false, model, error)) return false;
   out.skeleton = std::move(model.skeleton);
   std::erase_if(out.skeleton.parts, [](const SkeletonPart& p) { return p.id != kBodyPart && p.id != kBoardPart; });
   for (SkeletonPart& p : out.skeleton.parts) p.shapes.clear();
   out.build = BuildOf(filesDir, who->id);
   return MendSkeleton(out.skeleton, error);
+}
+
+ClothesPictures ReadClothesPictures(const std::string& filesDir, std::string_view key) {
+  ClothesPictures out;
+  const games::ssx3::EventCharacter* who = Find(key);
+  if (!who) return out;
+  // cBEBoltInterface::getIconFile
+  constexpr const char* kIcons[] = {"moby", "kaori", "arielle", "mac", "zoe", "grommet", "elise", "rocco", "psymon", "deiter"};
+  constexpr const char* kArchives[] = {"moby", "kaori", "alleg", "mac", "zoe", "griff", "elise", "nate", "psymo", "viggo"};
+  const size_t i = static_cast<size_t>(who->id);
+  std::vector<u8> bytes;
+  std::vector<games::common::ShapeImage> shapes;
+  if (i < std::size(kIcons) && Archives(filesDir).Read(std::format("data/char/{}txp.big|{}_icons.ssh", kArchives[i], kIcons[i]), bytes) && games::common::ReadShapeFile(bytes, shapes)) {
+    for (games::common::ShapeImage& s : shapes) {
+      if (s.image.Empty()) continue;
+      for (size_t a = 3; s.storedAlpha && a < s.image.rgba.size(); a += 4) s.image.rgba[a] = static_cast<u8>(std::min(255, s.image.rgba[a] * 2));
+      out.pictures.push_back(std::move(s.image));
+      out.names.push_back(std::move(s.shortName));
+    }
+  } else {
+    log::Warn("SSX 3: the pictures of {}'s clothes can't be read", who->name);
+  }
+  return out;
 }
 
 std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error) {
@@ -350,25 +380,8 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
   const UberChoices ubers = TakeUbers(outfit);
   if (!ReadClothes(filesDir, who->id, outfit, clothes)) return fail("The riders' outfits can't be read.");
   if (!clothes->HasChoice()) return fail(std::format("{} has no other clothes to wear.", who->name));
-  // cBEBoltInterface::getIconFile
-  constexpr const char* kIcons[] = {"moby", "kaori", "arielle", "mac", "zoe", "grommet", "elise", "rocco", "psymon", "deiter"};
-  constexpr const char* kArchives[] = {"moby", "kaori", "alleg", "mac", "zoe", "griff", "elise", "nate", "psymo", "viggo"};
-  std::vector<Image> pictures;
-  std::vector<std::string> names;
-  const size_t i = static_cast<size_t>(who->id);
-  std::vector<u8> bytes;
-  std::vector<games::common::ShapeImage> shapes;
-  if (i < std::size(kIcons) && Archives(filesDir).Read(std::format("data/char/{}txp.big|{}_icons.ssh", kArchives[i], kIcons[i]), bytes) && games::common::ReadShapeFile(bytes, shapes)) {
-    for (games::common::ShapeImage& s : shapes) {
-      if (s.image.Empty()) continue;
-      for (size_t a = 3; s.storedAlpha && a < s.image.rgba.size(); a += 4) s.image.rgba[a] = static_cast<u8>(std::min(255, s.image.rgba[a] * 2));
-      pictures.push_back(std::move(s.image));
-      names.push_back(std::move(s.shortName));
-    }
-  } else {
-    log::Warn("SSX 3: the pictures of {}'s clothes can't be read", who->name);
-  }
-  return MakeWardrobe(std::move(*clothes), who->id, ubers, filesDir, std::move(pictures), names);
+  ClothesPictures icons = ReadClothesPictures(filesDir, key);
+  return MakeWardrobe(std::move(*clothes), who->id, ubers, filesDir, std::move(icons.pictures), icons.names);
 }
 
 std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& rider, const online::LightAround& light, std::string* error) {
@@ -382,7 +395,16 @@ std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const 
     return nullptr;
   }
   (void)platform::ReadFile(platform::JoinPath(filesDir, kProgram), program);
-  return MakeStanding(*moves, std::move(motion), GondolaScenes(archives, who), BuildOf(filesDir, who % kOwnScenes).size, program, light, moves->Who().effects.empty() ? std::vector<Image>{} : ThrownPictures(filesDir));
+  // cFERider: the close-up head and hands. Without them they stand as they ride.
+  std::shared_ptr<const online::Figure> finer;
+  std::unique_ptr<const RiderMoves> closeUp;
+  std::optional<Clothes> clothes;
+  if (RiderModel model; ReadClothes(filesDir, moves->Who().who, moves->Who().wear, clothes) && ReadModel(filesDir, rider.name, clothes->Files(), true, model, nullptr) && online::ValidFigure(model.figure, nullptr)) {
+    finer = std::make_shared<online::Figure>(std::move(model.figure));
+    closeUp = std::make_unique<RiderMoves>(std::vector<u8>{}, program, std::move(model.skeleton), moves->Who());
+    moves = closeUp.get();
+  }
+  return MakeStanding(*moves, std::move(motion), GondolaScenes(archives, who), BuildOf(filesDir, who % kOwnScenes).size, program, light, moves->Who().effects.empty() ? std::vector<Image>{} : ThrownPictures(filesDir), std::move(finer));
 }
 
 std::vector<Image> ThrownPictures(const std::string& filesDir) {

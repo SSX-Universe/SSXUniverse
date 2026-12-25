@@ -1613,6 +1613,66 @@ SSX_TEST(OutfitScreenOfACharactersOwnGame) {
   CHECK(h.app->InLobby());
 }
 
+// A list with more in it than its game's screen has rows for.
+SSX_TEST(OutfitScreenGoesThroughLongLists) {
+  struct Long final : OutfitSource {
+    std::vector<Row> rows;
+    std::vector<Spot> spots;
+    int shownRow = kTop, first = 0;
+    std::string name = "Somebody";
+    const std::string& Name() const override { return name; }
+    const std::vector<Row>& List(int) override {
+      rows.clear();
+      for (int i = 0; i < 12; ++i) rows.push_back({.id = i, .name = "Hat"});
+      return rows;
+    }
+    bool Press(int) override { return true; }
+    const render::CanvasImage* Picture(Vec2, const Rect&, int, int) override { return nullptr; }
+    bool Changing() const override { return false; }
+    Own OwnScreen() const override { return Own::There; }
+    bool OneByOne(int) const override { return false; }
+    const std::vector<Spot>& DrawOwn(render::Canvas&, Vec2, int, int row) override {
+      shownRow = row;
+      first = std::clamp(first, row - 3, row);
+      spots.clear();
+      for (int i = 0; i < 12; ++i) spots.push_back({Spot::Does::Row, i, Rect(100, 200.0f + 40.0f * static_cast<float>(i - first), 200, 40), i >= first && i < first + 4});
+      spots.push_back({Spot::Does::Previous, 0, Rect(320, 160, 30, 30)});
+      spots.push_back({Spot::Does::Next, 0, Rect(320, 370, 30, 30)});
+      return spots;
+    }
+  } outfits;
+  AppHarness h;
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.app->OpenOutfits(outfits);
+  h.Frame();
+  h.Frame();
+  CHECK_EQ(outfits.shownRow, 0);
+  for (int i = 0; i < 6; ++i) h.Press(false, true, false, false, false), h.Frame();
+  CHECK_EQ(outfits.shownRow, 6);
+  CHECK_EQ(outfits.first, 3);
+  for (int i = 0; i < 9; ++i) h.Press(false, true, false, false, false), h.Frame();
+  CHECK_EQ(outfits.shownRow, 11);  // the end
+  h.Press(true, false, false, false, false);
+  h.Frame();
+  CHECK_EQ(outfits.shownRow, 10);
+  // The mouse gets to the others by the wheel over the list, or the arrows beside it.
+  ui::InputFrame wheel;
+  wheel.mousePos = {150, 210};
+  wheel.wheel = 1.0f;
+  h.Frame(wheel);
+  h.Frame();
+  CHECK_EQ(outfits.shownRow, 9);
+  ui::InputFrame arrow;
+  arrow.mouseMoved = arrow.mousePressed = arrow.mouseDown = true;
+  arrow.mousePos = {335, 385};
+  h.Frame(arrow);
+  arrow.mousePressed = arrow.mouseDown = false, arrow.mouseReleased = true;
+  h.Frame(arrow);
+  h.Frame();
+  CHECK_EQ(outfits.shownRow, 10);
+}
+
 SSX_TEST(LobbyCloseButtonIsUpFromTheList) {
   AppHarness h;
   h.app->OpenSingleEvent();

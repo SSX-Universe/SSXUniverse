@@ -36,20 +36,6 @@ static cUIText* textOf(cUIScreen* screen, const char* name)
     return thing && thing->getType() == 0x17 ? static_cast<cUIText*>(thing) : 0;
 }
 
-// ONLINE: makes a text narrower if it would be wider than that, for words the game doesn't have.
-static void narrow(cUIText* text, float room)
-{
-    t3Vector scale, size;
-    text->getScale(scale);
-    scale.x = scale.y;
-    text->setScale(scale);
-    text->getTextExtent(size);
-    if (size.x > room) {
-        scale.x *= room / size.x;
-        text->setScale(scale);
-    }
-}
-
 void cOVState_FINAL_STANDINGS::onCreateScreen()
 {
     mpScreen = getEngine()->addScreenByHashName(this, GetHashValue32("43final_standings"), 0);
@@ -135,7 +121,7 @@ void cOVState_FINAL_STANDINGS::fillIn()
             text = textOf(mpScreen, name);
             if (text) {
                 text->setUnicodeString(row.Name);
-                narrow(text, 205.0f); // people pick their names themselves
+                text->narrow(205.0f); // people pick their names themselves
             }
             sprintf(name, "timePoints%d", i + 1);
             showObjSafe(name);
@@ -253,7 +239,7 @@ void cOVState_FINAL_STANDINGS::fillIn()
             if (i < numOptions) {
                 if (options[i] == kOVOPTION_LOBBY) {
                     option->setAsciiString("Return to lobby");
-                    narrow(option, 118.0f);
+                    option->narrow(118.0f);
                 } else {
                     option->setUnicodeStringByID(GetHashValue32(kOverlayOptionLabelNames[options[i]]));
                 }

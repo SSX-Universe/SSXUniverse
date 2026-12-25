@@ -15,7 +15,7 @@ DressingStage::~DressingStage() {
 bool DressingStage::Init(std::unique_ptr<online::DressingRoom> room, std::string name) {
   room_ = std::move(room);
   name_ = std::move(name);
-  if (!renderer_.Init() || !renderer_.SetCourse(room_->Stage())) return false;
+  if (HasStage() && (!renderer_.Init() || !renderer_.SetCourse(*room_->Stage()))) return false;
   for (const Image& picture : room_->Pictures()) pictures_.push_back(render::MakeCanvasImage(device_, picture));
   return true;
 }
@@ -23,7 +23,7 @@ bool DressingStage::Init(std::unique_ptr<online::DressingRoom> room, std::string
 // The renderer keeps every figure until its next course, so now and then it starts afresh.
 bool DressingStage::Refresh() {
   figures_ = 0;
-  if (!renderer_.SetCourse(room_->Stage())) return false;
+  if (!renderer_.SetCourse(*room_->Stage())) return false;
   for (size_t i = 0; i < others_.size(); ++i) {
     if (others_[i].standing) others_[i].figure = renderer_.AddFigure(kept_[i]);
   }
@@ -31,6 +31,7 @@ bool DressingStage::Refresh() {
 }
 
 bool DressingStage::SetDressed(const online::Figure& figure) {
+  if (!HasStage()) return true;
   constexpr int kMostUnused = 8;
   if (figures_ >= kMostUnused && !Refresh()) return false;
   dressed_ = renderer_.AddFigure(figure);
@@ -49,13 +50,15 @@ void DressingStage::SetOther(online::Character character, std::unique_ptr<online
   if (other.standing) other.figure = renderer_.AddFigure(kept_.back());
 }
 
-online::DressingRoom::View DressingStage::Seen() const { return {.width = width_, .name = name_, .list = list_, .entry = entry_, .entries = entries_}; }
+online::DressingRoom::View DressingStage::Seen() const { return {.width = width_, .name = name_, .list = list_, .entry = entry_, .entries = entries_, .changing = changing_}; }
 
-void DressingStage::Update(const online::Standing* dressed, const online::Standing::Look& look, float dt) {
+void DressingStage::Update(const online::Standing* dressed, const online::Standing::Look& look, bool changing, float dt) {
   time_ += dt;
   dt_ = dt;
   closer_ = look.closer, up_ = look.up;
+  changing_ = changing;
   room_->Step(Seen(), dt);
+  if (!HasStage()) return;
   shown_.clear();
   const auto add = [&](const online::DressingRoom::Person& person, const online::Standing* standing, i32 figure) {
     online::CourseFigure& to = shown_.emplace_back();
@@ -76,19 +79,29 @@ void DressingStage::Update(const online::Standing* dressed, const online::Standi
   renderer_.SetThings(room_->Things());
 }
 
-const std::vector<launcher::OutfitSource::Spot>& DressingStage::DrawMenu(render::Canvas& canvas, Vec2 screen, int list, int entry, std::vector<online::Wardrobe::Entry> entries) {
+const std::vector<launcher::OutfitSource::Spot>& DressingStage::DrawMenu(render::Canvas& canvas, Vec2 screen, int list, int entry, std::vector<online::Wardrobe::Entry> entries,
+                                                                             const render::CanvasImage* person) {
   const HudFit fit(screen);
   width_ = std::max(fit.width, 640.0f);
   list_ = list, entry_ = entry;
   entries_ = std::move(entries);
   quads_.clear(), places_.clear(), spots_.clear();
   room_->Draw(Seen(), quads_, places_);
-  DrawHudQuads(canvas, fit, quads_, pictures_);
+  if (person && !HasStage()) {
+    const std::span<const online::HudQuad> all(quads_);
+    const auto over = std::find_if(all.begin(), all.end(), [&](const online::HudQuad& q) { return q.layer >= room_->Layer(); });
+    const size_t behind = static_cast<size_t>(over - all.begin());
+    DrawHudQuads(canvas, fit, all.first(behind), pictures_);
+    canvas.DrawImage(*person, Rect(0.0f, 0.0f, screen.x, screen.y));
+    DrawHudQuads(canvas, fit, all.subspan(behind), pictures_);
+  } else {
+    DrawHudQuads(canvas, fit, quads_, pictures_);
+  }
   for (const online::DressingRoom::Spot& p : places_) {
     using From = online::DressingRoom::Spot::Does;
     using To = launcher::OutfitSource::Spot::Does;
     const To does = p.does == From::Previous ? To::Previous : p.does == From::Next ? To::Next : p.does == From::Accept ? To::Accept : p.does == From::Back ? To::Back : To::Row;
-    spots_.push_back({does, p.entry, fit.Place(p.at, p.size)});
+    spots_.push_back({does, p.entry, fit.Place(p.at, p.size), p.shown});
   }
   return spots_;
 }

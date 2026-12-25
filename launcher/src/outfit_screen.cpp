@@ -88,9 +88,14 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
     accept = ia.clicked;
   }
   int pressed = OutfitSource::kTop;
+  Rect listed;  // where the rows are, if there are more of them
+  bool more = false;
   for (const OutfitSource::Spot& spot : outfits.DrawOwn(canvas, screen, list, oneByOne ? chosenRow_ : focusedRow_)) {
     if (spot.does == Does::Row) {
-      const ui::Interaction ia = ui.Interact(RowId(spot.row), spot.at);
+      const ui::Interaction ia = ui.Interact(RowId(spot.row), spot.at, spot.shown ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
+      if (!spot.shown) more = true;
+      else if (listed.h <= 0.0f) listed = spot.at;
+      else listed.h = spot.at.y + spot.at.h - listed.y;
       if (ia.focused) focusedRow_ = spot.row;
       if (ia.clicked) pressed = spot.row;
       continue;
@@ -102,6 +107,13 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
     if (spot.does == Does::Accept) accept = true;
   }
   if (!oneByOne && accept) pressed = focusedRow_;
+  if (!oneByOne) {
+    if (const ui::InputFrame& in = ui.Input(); more && in.wheel != 0.0f && listed.Contains(in.mousePos)) step = in.wheel > 0.0f ? -1 : 1;
+    if (const auto at = find(focusedRow_); step != 0 && at != rows.end() && !(step < 0 ? at == rows.begin() : at + 1 == rows.end())) {
+      focusedRow_ = (at + step)->id;
+      ui.SetFocus(RowId(focusedRow_));
+    }
+  }
 
   if (leave || ui.Input().navCancel) return back();
   if (oneByOne) {

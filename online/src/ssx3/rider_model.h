@@ -31,6 +31,7 @@ struct ModelFile {
 
 // Puts them together, with textures from the shape files. False if there are no bones.
 // `shines`: the effects' texture files, with the specular maps riders shine with.
-bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u8>> textures, std::span<const std::vector<u8>> shines, RiderModel& out, std::string* error);
+// `closeUp`: with the head, eyes and hands for menus and scenes instead of those for riding.
+bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u8>> textures, std::span<const std::vector<u8>> shines, bool closeUp, RiderModel& out, std::string* error);
 
 }  // namespace ssx::online::ssx3

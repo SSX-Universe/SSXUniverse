@@ -86,6 +86,8 @@ public:
     const unsigned short* getUnicodeString() const;
     void setAsciiString(const char* string);
     void setUnicodeString(const unsigned short* string);
+    // ONLINE: narrower if it would be wider than that, for words the game doesn't have.
+    void narrow(float room);
 
     /* 0x74 */ tAttrText mAttrText;
     /* 0x78 */ tARGB mShadowColour;

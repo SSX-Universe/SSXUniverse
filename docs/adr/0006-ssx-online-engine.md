@@ -80,8 +80,10 @@ The owner asked for SSX Tricky's courses to be ridden with SSX 3 as the game, fo
 
 ## Amendment: a character's game can bring its own outfit screen (2026-12-25, project owner)
 
-SSX Online's menus follow the Launcher style setting, never a game. The owner asked for one exception: a SSX Tricky character is dressed on a screen that looks like Tricky's.
+SSX Online's menus follow the Launcher style setting, never a game. The owner asked for one exception: a SSX Tricky character is dressed on a screen that looks like Tricky's. The same day they asked for SSX 3's own for its characters.
 
-- A game's content may have an `online::DressingRoom` (`dressing_room.h`): a stage as an `online::Course`, its camera, who stands on it and in what light, and the menu as `HudQuad`s with the places that can be pressed. Which game does is its own affair; one without it (SSX 3) keeps the launcher's screen, and so does one whose files can't be read.
+- A game's content may have an `online::DressingRoom` (`dressing_room.h`): a stage as an `online::Course`, if it has one, its camera, who stands on it and in what light, and the menu as `HudQuad`s with the places that can be pressed. Which game does is its own affair; one without it keeps the launcher's screen, and so does one whose files can't be read.
+- SSX 3's has no stage: its menu is the game's (`game/fe/festatecharequip.cpp`, played from the player's `FE.LUI`), with the character as a picture between two of its layers (`DressingRoom::Layer`). Its lists have six rows and scroll; a row that is out of sight is still a place to go to (`Spot::shown`).
+- Who stands in a menu or a waiting room may have a finer figure than the one they ride with (`Standing::Finer`, `LoadStanding`): SSX 3's have another head with eyes of their own, and other hands.
 - The launcher still owns the screen: what is open, what is chosen, going back and the controller are its code for both looks (`OutfitScreen::UpdateOwn`), and it names no game. The app draws the stage under it (`app/src/dressing_stage.cpp`).
 - The alternative, more settings in the launcher's style files, could give the colours and letters but not the stage, the cameras or the layout.

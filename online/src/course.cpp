@@ -200,6 +200,13 @@ float FirstHit(const CourseMesh& mesh, Vec3 from, Vec3 to) {
   return first;
 }
 
+std::unique_ptr<Standing> LoadStanding(const Content& content, std::string_view id, std::string_view outfit, Character& out, std::string* error) {
+  if (!content.LoadCharacter(id, outfit, out, error)) return nullptr;
+  std::unique_ptr<Standing> standing = content.Stand(out, error);
+  if (const std::shared_ptr<const Figure> finer = standing ? standing->Finer() : nullptr) out.figure = *finer;
+  return standing;
+}
+
 std::string_view ContentGame(std::string_view id) {
   const size_t slash = id.find('/');
   return slash == std::string_view::npos ? std::string_view{} : id.substr(0, slash);

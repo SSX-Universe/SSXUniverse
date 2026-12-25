@@ -1400,11 +1400,19 @@ u32 LuiHash(std::string_view name) {
   return hash;
 }
 
-// The layout above with the screens that come after the finish, as small as they can be.
-std::vector<u8> TestScreens() {
+// The layout above with screens as small as they can be: texts, of which the last ones are in the menu, icons and a shape.
+struct TestScreen {
+  const char* name;
+  std::vector<std::string> texts;
+  std::string_view menu;
+  size_t items = 0;
+  std::vector<std::string> icons = {};
+};
+std::vector<u8> TestScreenFile(const std::vector<TestScreen>& screens) {
   Blob l;
   l.bytes = TestLayout(99);
-  const auto screen = [](const std::vector<std::string>& texts, std::string_view menu, size_t items) {
+  const auto screen = [](const TestScreen& of) {
+    const auto& [title, texts, menu, items, icons] = of;
     Blob s(0x14);
     s.U32(4, 0x10);
     u32 count = 0;
@@ -1417,6 +1425,7 @@ std::vector<u8> TestScreens() {
       return at;
     };
     for (const std::string& name : texts) object(0x17, name, 0x2C);
+    for (const std::string& name : icons) object(0x11, name, 0x2C);
     if (items > 0) {
       const size_t at = object(0x13, menu, 0x24 + items * 4);
       s.U8(at + 0x20, static_cast<u32>(items));
@@ -1443,23 +1452,14 @@ std::vector<u8> TestScreens() {
     s.U8(at, 0x42), s.U16(at + 2, 4), s.U8(at + 4, 0x10), s.U16(at + 6, 4);
     return s.bytes;
   };
-  std::vector<std::string> rows{"track_event", "title", "finalScoreTime", "helptext"};
-  for (int i = 1; i <= 6; ++i) {
-    for (const char* what : {"rank", "rider", "timePoints"}) rows.push_back(what + std::to_string(i));
-  }
-  for (int i = 0; i < 5; ++i) rows.push_back("overlayOpt" + std::to_string(i));
-  const std::pair<const char*, std::vector<u8>> screens[] = {
-      {"finishov", screen({"pointstotal", "new_record", "place1", "place2", "place3", "item"}, "Menu0000", 1)},
-      {"43final_standings", screen(rows, "overlayMenu", 5)},
-      {"OV_darkblue", screen({}, "", 0)}};
   const size_t table = l.bytes.size();
   l.U32(0xC, static_cast<u32>(table));
-  l.U32(table, 3);
-  l.Grow(table + 4 + 3 * 8);
-  for (size_t i = 0; i < 3; ++i) {
-    l.U32(table + 4 + i * 8, LuiHash(screens[i].first));
+  l.U32(table, static_cast<u32>(screens.size()));
+  l.Grow(table + 4 + screens.size() * 8);
+  for (size_t i = 0; i < screens.size(); ++i) {
+    l.U32(table + 4 + i * 8, LuiHash(screens[i].name));
     l.U32(table + 8 + i * 8, static_cast<u32>(l.bytes.size() - table));
-    l.Add(screens[i].second);
+    l.Add(screen(screens[i]));
   }
   // The animations go last, as they are read up to the end: one, which the player's row plays.
   const size_t moves = l.bytes.size();
@@ -1469,6 +1469,15 @@ std::vector<u8> TestScreens() {
   l.U16(moves + 22, 14), l.U16(moves + 24, 16), l.U16(moves + 26, 2);
   l.U16(moves + 30, 255), l.U16(moves + 32, 10), l.U16(moves + 34, 100);
   return l.bytes;
+}
+// Those that come after the finish.
+std::vector<u8> TestScreens() {
+  std::vector<std::string> rows{"track_event", "title", "finalScoreTime", "helptext"};
+  for (int i = 1; i <= 6; ++i) {
+    for (const char* what : {"rank", "rider", "timePoints"}) rows.push_back(what + std::to_string(i));
+  }
+  for (int i = 0; i < 5; ++i) rows.push_back("overlayOpt" + std::to_string(i));
+  return TestScreenFile({{"finishov", {"pointstotal", "new_record", "place1", "place2", "place3", "item"}, "Menu0000", 1}, {"43final_standings", rows, "overlayMenu", 5}, {"OV_darkblue", {}, "", 0}});
 }
 
 // Somebody riding at 20 m/s on another machine, of whom word comes late and unevenly: their mark on the race display moves
@@ -1629,6 +1638,77 @@ SSX_TEST(Ssx3RacesEndWithTheirOwnResults) {
         odd->Press(key);
         play(*odd, 4);
       }
+    }
+  }
+}
+
+// The game's own screen for dressing its riders, with lists of any length in its six rows.
+SSX_TEST(Ssx3RidersAreDressedOnTheirOwnScreen) {
+  const TestInstall install(TestWorld(SmallWorld()));
+  const std::vector<u8> layout = TestScreenFile({{"snowanim", {}, "", 0},
+                                                 {"12equ_char", {"title equip character", "heading", "helptext", "btext3", "btext4", "1", "2", "3", "4", "5", "6"}, "MnuGroups", 6,
+                                                  {"check1", "check2", "check3", "check4", "check5", "check6", "bolt01"}}});
+  install.Write("DATA/UI/FE.LUI", layout);
+  install.Write("DATA/UI/FE_1.SSH", TestSheet());
+  install.Write("DATA/FONTS/HUDFONT.SFN", TestFont());
+  install.Write("DATA/FONTS/FEFONT.SFN", TestFont());
+  const auto content = online::ssx3::MakeOnlineContent(install.dir.string());
+  std::string error;
+  CHECK(content->HasDressingRoom());
+  const auto room = content->LoadDressingRoom("ssx3/rider/zoe", &error);
+  CHECK(room != nullptr);
+  if (!room) return;
+  CHECK(!room->Stage() && !room->OneByOne(1));
+
+  using Spot = DressingRoom::Spot;
+  std::vector<Wardrobe::Entry> entries;
+  const auto show = [&](DressingRoom& on, i32 list, i32 entry, int steps) {
+    const DressingRoom::View view{.width = 853.0f, .list = list, .entry = entry, .entries = entries};
+    for (int i = 0; i < steps; ++i) on.Step(view, 1.0f / 60.0f);
+    std::vector<HudQuad> quads;
+    std::vector<Spot> spots;
+    on.Draw(view, quads, spots);
+    for (const HudQuad& q : quads) CHECK(q.picture < static_cast<i32>(on.Pictures().size()));
+    return std::pair{quads.size(), spots};
+  };
+  const auto shown = [](const std::vector<Spot>& spots) {
+    std::vector<i32> ids;
+    for (const Spot& s : spots) if (s.does == Spot::Does::Entry && s.shown) ids.push_back(s.entry);
+    return ids;
+  };
+  for (i32 i = 0; i < 3; ++i) entries.push_back({.id = i, .name = "AA", .opens = true});
+  auto [some, spots] = show(*room, Wardrobe::kTop, 0, 5);
+  CHECK(some > 0);
+  CHECK((shown(spots) == std::vector<i32>{0, 1, 2}));
+  for (const Spot::Does does : {Spot::Does::Previous, Spot::Does::Next, Spot::Does::Accept, Spot::Does::Back}) CHECK_EQ(std::count_if(spots.begin(), spots.end(), [&](const Spot& s) { return s.does == does; }), 1);
+
+  // A longer one goes along with what is chosen, and every entry has a place, shown or not.
+  entries.clear();
+  for (i32 i = 0; i < 20; ++i) entries.push_back({.id = 100 + i, .name = std::string(static_cast<size_t>(i) * 5, 'A'), .worn = i == 9, .allowed = i != 3});
+  for (const i32 chosen : {100, 109, 119, 104}) {
+    spots = show(*room, 1, chosen, 5).second;
+    const std::vector<i32> ids = shown(spots);
+    CHECK_EQ(ids.size(), 6u);
+    CHECK(std::find(ids.begin(), ids.end(), chosen) != ids.end());
+    CHECK_EQ(std::count_if(spots.begin(), spots.end(), [](const Spot& s) { return s.does == Spot::Does::Entry; }), 20);
+  }
+  entries.clear();
+  CHECK(shown(show(*room, 2, 0, 3).second).empty());
+  for (i32 i = 0; i < 700; ++i) entries.push_back({.id = i, .name = "A"});
+  show(*room, 3, 650, 3);
+
+  // A front end without it, or a damaged one, is refused or looks wrong, no more.
+  install.Write("DATA/UI/FE.LUI", TestScreens());
+  CHECK(!content->LoadDressingRoom("ssx3/rider/zoe", &error) && !error.empty());
+  entries.resize(9);
+  const size_t from = TestLayout(99).size();
+  for (size_t i = 0; i < 300; ++i) {
+    std::vector<u8> bytes = layout;
+    bytes[from + (i * 13) % (bytes.size() - from)] ^= static_cast<u8>(1u << i % 8);
+    if (i % 10 == 0) bytes.resize(from + (bytes.size() - from) * i / 300);
+    install.Write("DATA/UI/FE.LUI", bytes);
+    if (const auto odd = content->LoadDressingRoom("ssx3/rider/zoe", &error)) {
+      for (const i32 chosen : {0, 8, 3}) show(*odd, chosen, chosen, 10);
     }
   }
 }
@@ -2637,9 +2717,12 @@ void WriteTestFile(const std::filesystem::path& path, const std::vector<u8>& dat
 struct TestRider {
   std::vector<u8> outfits, models, clips;
 
-  explicit TestRider(u32 who = 4) {  // Zoe
+  // `closeUps`: with heads and hands too, both those for riding (parts 4 and 7) and the finer ones (5, 6 and 8).
+  explicit TestRider(u32 who = 4, bool closeUps = false) {  // Zoe
+    const std::vector<u32> more = closeUps ? std::vector<u32>{4, 5, 6, 7, 8} : std::vector<u32>{};
+    const u32 count = 3 + static_cast<u32>(more.size());
     Blob t;
-    t.U32(4, 3);
+    t.U32(4, count);
     const size_t pieces = 8;
     Blob names;
     const auto name = [&](const std::string& text) {
@@ -2647,15 +2730,15 @@ struct TestRider {
       TestText(names, at, text);
       return static_cast<u32>(at + 1);
     };
-    for (u32 i = 0; i < 3; ++i) {  // the third costs something, so nobody has it yet
+    for (u32 i = 0; i < count; ++i) {  // the third costs something, so nobody has it yet
       const size_t at = pieces + i * 56;
       t.U8(at, who);
       t.U8(at + 3, 255);
       t.U16(at + 4, i + 1);
       t.U16(at + 6, 0xFFFF);
-      t.U16(at + 14, i < 2 ? 0xFFFF : 500);
+      t.U16(at + 14, i != 2 ? 0xFFFF : 500);
       t.U32(at + 24, name("piece_H"));
-      t.U32(at + 40, name("data/char/mdlps2.big|" + std::string(i == 1 ? "board" : "body") + ".mpf"));
+      t.U32(at + 40, name("data/char/mdlps2.big|" + (i > 2 ? "part" + std::to_string(more[i - 3]) : std::string(i == 1 ? "board" : "body")) + ".mpf"));
       t.Grow(at + 56);
     }
     t.Grow(t.bytes.size() + 12 + 4);  // no rules
@@ -2667,8 +2750,10 @@ struct TestRider {
                                      {"bicepright", 2, {0, -20, 15}}, {"forearmright", 7, {0, -10, -15}}, {"handright", 8, {0, -5, -15}},
                                      {"thighleft", 0, {0, 15, 0}}, {"shinleft", 10, {40, 0, 0}}, {"footleft", 11, {40, 0, 0}},
                                      {"thighright", 0, {0, -15, 0}}, {"shinright", 13, {40, 0, 0}}, {"footright", 14, {40, 0, 0}}};
-    models = TestArchive({{"body.mpf", TestRiderModel(0, body)}, {"board.mpf", TestRiderModel(1, {{"board_rootg", 0, {}}, {"board_childg", 0, {0, 0, 10}}})}});
-    clips = TestArchive({{"data/char/basic.afl", TestClips()}});
+    std::vector<std::pair<std::string, std::vector<u8>>> parts{{"body.mpf", TestRiderModel(0, body)}, {"board.mpf", TestRiderModel(1, {{"board_rootg", 0, {}}, {"board_childg", 0, {0, 0, 10}}})}};
+    for (const u32 id : more) parts.emplace_back("part" + std::to_string(id) + ".mpf", TestRiderModel(id, {{"extra", 0, {}}}));
+    models = TestArchive(parts);
+    clips = TestArchive({{"data/char/basic.afl", TestClips()}, {"data/char/fe.afl", TestClips()}});
   }
   void Write(const std::filesystem::path& install) const {
     WriteTestFile(install / "DATA/CHAR/BOLTPS2.DAT", outfits);
@@ -2775,6 +2860,26 @@ SSX_TEST(Ssx3ClothesFollowTheGamesRules) {
     Clothes(bad, 0).Read(odd.Text());
     (void)odd.Files();
   }
+}
+
+SSX_TEST(Ssx3RidersStandWithTheirFinerHeads) {
+  const TestInstall install(TestWorld(SmallWorld()));
+  TestRider(4, true).Write(install.dir);
+  const auto content = online::ssx3::MakeOnlineContent(install.dir.string());
+  std::string error;
+  Character riding, standing;
+  CHECK(content->LoadCharacter("ssx3/rider/zoe", "", riding, &error));
+  CHECK_EQ(riding.figure.indices.size(), 4u * 3);  // the body, the board, the head and the hands
+  const auto stands = LoadStanding(*content, "ssx3/rider/zoe", "", standing, &error);
+  CHECK(stands != nullptr);
+  if (!stands) return;
+  CHECK_EQ(standing.figure.indices.size(), 5u * 3);  // and eyes
+  stands->Step({}, 1.0f / 60.0f);
+  CHECK_EQ(stands->Now().bones.size(), standing.figure.intoBones.size());
+  // Who has none stands as they ride.
+  TestRider().Write(install.dir);
+  CHECK(LoadStanding(*content, "ssx3/rider/zoe", "", standing, &error) != nullptr);
+  CHECK_EQ(standing.figure.indices.size(), 2u * 3);
 }
 
 SSX_TEST(Ssx3RidersAreReadAndRide) {

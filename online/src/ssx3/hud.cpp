@@ -8,6 +8,7 @@
 #include "program.h"
 #include "screens.h"
 #include "show.h"
+#include "ui_files.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/ssx3/events.h"
@@ -38,33 +39,6 @@ using online::HudView;
 
 constexpr u32 kLayoutAt = 0x4768B0, kPlacesAt = 0x477F30, kEventsAt = 0x478078;  // in SLUS-207.72's memory
 
-// The console's alpha, 128 for solid, as everyone else has it.
-void Widen(Image& image) {
-  for (size_t i = 3; i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>(std::min(image.rgba[i] * 255 / 128, 255));
-}
-
-// A font's letters for the game's cFont, and the picture they are on.
-bool ReadFont(std::span<const u8> file, game::cFont& font, std::vector<Image>& pictures) {
-  const Bytes d(file);
-  const size_t table = d.U32(0x14), shape = d.U32(0x1C);
-  const u32 count = d.U16(0xA);
-  const u32 width = d.U16(shape + 4), height = d.U16(shape + 6);
-  if (count == 0 || count > 4096 || width == 0 || height == 0 || width > 1024 || height > 1024 || !d.Has(table, size_t{count} * sizeof(game::tGlyph))) return false;
-  const size_t bytes = (size_t{width} * height + 1) / 2;
-  if (!d.Has(shape + 16, bytes)) return false;
-  std::array<u8, 64> palette;
-  for (size_t i = 0; i < 16; ++i) {  // cFont::downloadTexture: white, from clear to solid
-    palette[i * 4] = palette[i * 4 + 1] = palette[i * 4 + 2] = 255;
-    palette[i * 4 + 3] = static_cast<u8>((i << 7) / 15);
-  }
-  Image sheet;
-  if (!games::common::DecodeRawShape({.format = 1, .width = width, .height = height, .pixels = file.subspan(shape + 16, bytes), .palette = palette}, sheet)) return false;
-  Widen(sheet);
-  font.linkFont(reinterpret_cast<const char*>(file.data()), static_cast<int>(pictures.size()), static_cast<int>(width), static_cast<int>(height));
-  pictures.push_back(std::move(sheet));
-  return true;
-}
-
 // Where everything is on the screen (gHUD1P and its like).
 bool ReadLayout(std::span<const u8> program, game::tHUDLayout& out) {
   using Def = game::cOVStateHUD1P::tHUDDef;
@@ -84,21 +58,6 @@ bool ReadLayout(std::span<const u8> program, game::tHUDLayout& out) {
   return std::all_of(std::begin(out.HUD1P), std::end(out.HUD1P), fits) && std::all_of(std::begin(out.Places), std::end(out.Places), fits);
 }
 
-// Into the one byte a letter that the fonts have.
-std::string Plain(std::string_view text) {
-  std::string out;
-  while (!text.empty()) {
-    const u8 first = static_cast<u8>(text[0]);
-    const size_t more = std::min<size_t>(first >= 0xE0 ? 2 : first >= 0xC0 ? 1 : 0, text.size() - 1);
-    u32 code = more == 2 ? first & 0x0F : more == 1 ? first & 0x1F : first;
-    for (size_t i = 1; i <= more; ++i) code = code << 6 | (static_cast<u8>(text[i]) & 0x3F);
-    text.remove_prefix(more + 1);
-    if (code == 0xB7) code = '-';  // neither font has a middle dot
-    if (code > 0 && code < 256) out += static_cast<char>(code);
-  }
-  return out;
-}
-
 void Write(std::string_view text, unsigned short* to, size_t size) {
   size_t n = 0;
   for (const char c : Plain(text)) {
@@ -114,28 +73,6 @@ std::string_view ShortName(std::string_view name) {
   }
   return name;
 }
-
-// The game's words, as its UI looks them up.
-class Locale final : public game::cUILocaleInterface {
-public:
-  void Read(const Words& words) { words_ = &words; }
-  void Done() { words_ = nullptr; }  // whatever is asked for from now on has been before
-  unsigned short* getStringByHash(unsigned int hash) override {
-    auto found = known_.find(hash);
-    if (found == known_.end()) {
-      if (!words_) return nullptr;
-      const std::u16string text = words_->Letters(hash);
-      std::vector<unsigned short> letters(text.begin(), text.end());
-      letters.push_back(0);
-      found = known_.emplace(hash, std::move(letters)).first;
-    }
-    return found->second.size() > 1 ? found->second.data() : nullptr;
-  }
-
-private:
-  const Words* words_ = nullptr;
-  std::map<unsigned int, std::vector<unsigned short>> known_;
-};
 
 // What was pressed since the last step, as the first of the two pads that the game asks.
 class Presses final : public game::cUIInput {
@@ -185,7 +122,8 @@ public:
                                "kT_OVRCongratulationsSilver", "kT_OVRCongratulationsBronze", "kT_OVRHELPSorryLose", "kT_BTNRestart", "kT_BTNQuit"}) {
         locale_.getStringByHash(game::GetHashValue32(name));
       }
-      for (const game::tUIScreenData& screen : w.UI.Screens) Remember(screen.mData);
+      for (const game::tUIScreenData& screen : w.UI.Screens) locale_.Remember(screen.mData);
+      locale_.getStringByHash(0x0EEA5FD5);  // a record
       locale_.Done();
     }
     return true;
@@ -317,35 +255,10 @@ public:
     w.Graphics.State = {};
     if (v.phase == online::RidePhase::Finished && !results_) Best(v);
     Lines(v);
-    const size_t first = out.size();
-    const auto colour = [](const game::tARGB& c) { return Color(c.R, c.G, c.B, c.A); };
-    for (const game::tHUDQuad& q : w.Graphics.Quads) {
-      if (q.Shape != game::tHUDQuad::kRect) {
-        HudQuad& shape = out.emplace_back();
-        shape.shape = q.Shape == game::tHUDQuad::kLine ? HudQuad::Shape::Line : HudQuad::Shape::Triangle;
-        shape.layer = q.Layer;
-        for (size_t i = 0; i < 3; ++i) shape.points[i] = Vec2(q.Points[i].x + w.Margin, q.Points[i].y), shape.colours[i] = colour(q.Colours[i]);
-        continue;
-      }
-      out.push_back({q.Texture, Vec2(q.X + w.Margin, q.Y), Vec2(q.W, q.H), Vec2(q.U0, q.V0), Vec2(q.U1, q.V1), Color(q.Colour.R, q.Colour.G, q.Colour.B, q.Colour.A), q.Layer});
-      out.back().angle = q.Angle;
-    }
-    std::stable_sort(out.begin() + static_cast<std::ptrdiff_t>(first), out.end(), [](const HudQuad& a, const HudQuad& b) { return a.layer < b.layer; });
+    TakeQuads(w, out);
   }
 
 private:
-  // The texts on a screen have their words by number (tUIText::mStringID).
-  void Remember(const std::vector<char>& screen) {
-    const Bytes d({reinterpret_cast<const u8*>(screen.data()), screen.size()});
-    size_t at = d.U32(4);
-    const u32 count = d.U32(at);
-    at += 4;
-    for (u32 i = 0; i < count; ++i, at += d.U16(at + 2)) {
-      if (d.U16(at) == 0x17) locale_.getStringByHash(d.U32(at + 0x24));
-    }
-    locale_.getStringByHash(0x0EEA5FD5);  // a record
-  }
-
   // cGFFinishlineState::update, then cOVStateManager: the time and the place 3 seconds after the finish, then the standings.
   void AfterFinish(const HudView& v) {
     game::cHUDWorld& w = *world_;
@@ -403,13 +316,6 @@ private:
 
   static float Margin(const HudView& v) { return std::max(v.width - 640.0f, 0.0f) * 0.5f; }
 
-  template <class Read>
-  static bool Unpacked(std::span<const u8> file, Read read) {
-    if (!games::common::IsRefPack(file)) return read(file);
-    std::vector<u8> bytes;
-    return games::common::RefPackDecompress(file, bytes) && read(bytes);
-  }
-
   i32 Add(const games::common::ShapeImage& shape) {
     pictures_.push_back(shape.image);
     if (shape.storedAlpha) Widen(pictures_.back());
@@ -419,23 +325,8 @@ private:
   // cUITextureBank::setData: where on which sheet each of the overlays' pictures is. Only the sheets this display uses become
   // pictures, so it looks for its own once first.
   bool ReadElements(std::span<const u8> bytes, const std::vector<games::common::ShapeImage>& sheets) {
-    const Bytes d(bytes);
-    const size_t table = d.U32(0x10);
-    const u32 count = d.U32(table);
-    if (!d.Has(table + 4, size_t{count} * 24)) return false;
     auto& bank = world_->UI.mTextureBank;
-    for (u32 i = 0; i < count; ++i) {
-      const size_t at = table + 4 + size_t{i} * 24;
-      const u32 sheet = d.U8(at + 5);
-      game::cTextureElement e;
-      e.mHashID = d.U32(at);
-      e.mLeft = d.F32(at + 8), e.mTop = d.F32(at + 12), e.mRight = d.F32(at + 16), e.mBottom = d.F32(at + 20);
-      const auto inside = [](float v) { return v >= 0.0f && v <= 1.0f; };
-      if (sheet >= sheets.size() || sheets[sheet].image.Empty() || !inside(e.mLeft) || !inside(e.mTop) || !inside(e.mRight) || !inside(e.mBottom)) continue;
-      e.mSourceShape = static_cast<int>(sheet);
-      bank.Elements.push_back(e);
-    }
-    bank.Nothing.mSourceShape = game::cGraphicsMan::kNothing;
+    if (!FindElements(bytes, sheets, bank)) return false;
     Begin();
     // Its overlays after the finish, if they can be shown.
     constexpr const char* kScreens[] = {"finishov", "43final_standings", "OV_darkblue"};
@@ -448,14 +339,7 @@ private:
       bank.Missing = missing;
     }
     if (!results_) world_->UI.Screens.clear();
-    std::map<int, i32> pictures;
-    for (game::cTextureElement& e : bank.Elements) {
-      if (!e.Used) continue;
-      const auto [it, added] = pictures.try_emplace(e.mSourceShape, 0);
-      if (added) it->second = Add(sheets[static_cast<size_t>(e.mSourceShape)]);
-      e.mSourceShape = it->second;
-    }
-    std::erase_if(bank.Elements, [](const game::cTextureElement& e) { return !e.Used; });
+    KeepUsed(bank, sheets, pictures_);
     return true;
   }
 
