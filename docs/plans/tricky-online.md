@@ -105,6 +105,7 @@ tests).
    What a recording leaves out can't be compared: other riders' bumps, things on the course, and how somebody tumbles. Left
    to itself from the gate, the ride stays within a metre of the game's for about 70 steps, for a reason not found yet.
 4. **A whole race.** The race display and results, sound, announcer and music, computer riders and event settings.
+   *Done so far:* the computer riders, and the race display and results (`online/src/tricky/hud`).
    *Done when* a race and a showoff against five computer riders on every course play through in Single Event.
 5. **Together.** What others have to know of a Tricky rider (flights, tricks, sounds, hits) sent and checked like SSX 3's;
    raising `kCompatibility`; and the lobby in Tricky's style (below).

@@ -91,8 +91,8 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 
 ### SSX Tricky
 
-SSX Tricky can be played as the game: its own riding, collisions and computer riders on its ten courses, without its race display, sounds and
-spray yet. Its courses and riders can also be played with SSX 3 as the game.
+SSX Tricky can be played as the game: its own riding, collisions and computer riders on its ten courses, with its own camera and race
+display, without its sounds and spray yet. Its courses and riders can also be played with SSX 3 as the game.
 How it is to be brought in, in which order, and what is to be decided first is in
 [plans/tricky-online.md](plans/tricky-online.md) (agreed in outline with the owner, 25 December).
 
@@ -109,7 +109,7 @@ How it is to be brought in, in which order, and what is to be decided first is i
 | Tricky's camera | needs a check | The game's own (`ride/camera/`), with the views each course's camera file asks for on the way down, its scripts, shakes and the look back. Against recordings of the game's demo on three courses it looks the same way to within 0.03 degrees in half of all steps, 5 in nine of ten; what is left comes from falls, which a recording doesn't tell the whole of. After the finish, the next camera goes through those of the game's replays. Not there: the flights over the course before a race, and choosing one of the pause menu's four views for the race. |
 | SSX 3's riders in Tricky | open | They need an anatomy (`Character::anatomy`) and Tricky's style an `AdaptCharacter`. Until then one of them can't be seen when Tricky is the game. |
 | Tricky in a party | open | Its riders go across by the common `RiderState` only; not tried yet. |
-| Race display and results | open | Tricky's own, from the player's install. |
+| Race display and results | needs a check | The game's own code (`online/src/tricky/hud`) with the pictures, letters and texts of the player's install: the countdown, place, time, speed, distance line, boost meter, points as a trick goes on, trick names and combos, the medal to beat in a Showoff ridden alone, the banner at the finish, and the results with their menu (the riders' aggression in a race, the player's tricks in a Showoff ridden alone). At 4:3 it stands where the game has it; wider, it keeps to the edges as in the port. While others are watched it is theirs, with a list of who is how far, which the game has nothing for. *Left:* the help on how to do an uber trick, laps, and more than 16 riders in the results. What it should be heard doing is noted, but not played yet. |
 | Sound and music | open | Tricky's own sounds, announcer and music. Its sound code has mostly the same files as SSX 3's (31 of 33 names), so compare the two before copying: what is the same can be shared. |
 | A lobby in Tricky's style | open | Asked for by the owner (25 December): when the game is changed to SSX Tricky, the lobby should be one in Tricky's style. Not before the owner says so; how is in the plan. Until then a party waits in SSX 3's gondola, where Tricky's riders stand among the others. |
 | Its options and modifiers | open | Tricky's own list of event settings and cheats. SSX 3's are the port's for SSX 3 and don't carry over. |

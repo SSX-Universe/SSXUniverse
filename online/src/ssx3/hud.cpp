@@ -77,7 +77,9 @@ std::string_view ShortName(std::string_view name) {
 // What was pressed since the last step, as the first of the two pads that the game asks.
 class Presses final : public game::cUIInput {
 public:
-  void Press(online::HudKey key) { down_[static_cast<size_t>(key)] = true; }
+  void Press(online::HudKey key) {
+    if (key != online::HudKey::Back) down_[static_cast<size_t>(key)] = true;  // its screens have no way back
+  }
   void Clear() { down_ = {}; }
   bool getState(char key) const override { return key >= 0 && key < 4 && down_[static_cast<size_t>(key)]; }  // up, down, left, right
   bool isNext() const override { return down_[static_cast<size_t>(online::HudKey::Accept)]; }

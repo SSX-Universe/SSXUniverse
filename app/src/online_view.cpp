@@ -153,6 +153,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
         else if (e.key == Key::Left) Press(online::HudKey::Left);
         else if (e.key == Key::Right) Press(online::HudKey::Right);
         else if (e.key == Key::Enter || e.key == Key::Space) Press(online::HudKey::Accept);
+        else if (e.key == Key::Backspace) Press(online::HudKey::Back);
         else if (e.key == Key::C && watched_) riders_->NextCamera();
       }
       break;
@@ -190,6 +191,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
           case GamepadButton::DPadLeft: Press(online::HudKey::Left); break;
           case GamepadButton::DPadRight: Press(online::HudKey::Right); break;
           case GamepadButton::South: Press(online::HudKey::Accept); break;
+          case GamepadButton::East: Press(online::HudKey::Back); break;
           case GamepadButton::North:
             if (watched_) riders_->NextCamera();
             break;
@@ -588,7 +590,7 @@ void OnlineView::Ride(float dt) {
     if (race_) StepShownLeft();
     Sound(now, race_ ? race_->Phase() : phase);
     if (hud_ && race_) {
-      for (const auto& [word, key] : {std::pair{"menu-up", online::HudKey::Up}, {"menu-down", online::HudKey::Down}, {"menu-accept", online::HudKey::Accept}}) {
+      for (const auto& [word, key] : {std::pair{"menu-up", online::HudKey::Up}, {"menu-down", online::HudKey::Down}, {"menu-accept", online::HudKey::Accept}, {"menu-back", online::HudKey::Back}}) {
         if (Scripted(word)) Press(key);
       }
       if (watched_ && Scripted("camera")) riders_->NextCamera();
@@ -1012,10 +1014,10 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
   }
   view.course = courseName_;
   if (view.phase != online::RidePhase::Finished && rules_.kind == online::EventKind::Slopestyle && !others_.empty()) {  // who is best so far
-    for (Placed& p : Standings()) view.standings.push_back({p.me && !party_ && !myName_.empty() ? myName_ : std::move(p.name), p.me, p.here, p.time, p.points, p.out, p.left, p.rider != 0 && p.rider == watched_});
+    for (Placed& p : Standings()) view.standings.push_back({p.me && !party_ && !myName_.empty() ? myName_ : std::move(p.name), p.me, p.here, p.time, p.points, p.out, p.left, p.rider != 0 && p.rider == watched_, static_cast<i32>(p.rider)});
   }
   if (view.phase == online::RidePhase::Finished) {
-    for (Placed& p : Standings()) view.standings.push_back({p.me && !party_ && !myName_.empty() ? myName_ : std::move(p.name), p.me, p.here, p.time, p.points, p.out, p.left, p.rider != 0 && p.rider == watched_});
+    for (Placed& p : Standings()) view.standings.push_back({p.me && !party_ && !myName_.empty() ? myName_ : std::move(p.name), p.me, p.here, p.time, p.points, p.out, p.left, p.rider != 0 && p.rider == watched_, static_cast<i32>(p.rider)});
     view.party = party_ != nullptr;
     view.status = WaitsFor();
     view.offersAgain = !party_ || party_->IsHost();

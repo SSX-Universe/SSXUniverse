@@ -40,10 +40,11 @@ struct HudPlaced {
   bool out = false;              // didn't finish in time
   float left = 0.0f;             // metres to go
   bool watched = false;          // whether they are the one this player watches
+  i32 rider = -1;                // their number among the race's riders (Riders::State), 0 for this machine's player
 };
 
 // What a menu of the display's is told to do, and what was chosen on it.
-enum class HudKey { Up, Down, Left, Right, Accept };
+enum class HudKey { Up, Down, Left, Right, Accept, Back };
 // Lobby is back to where the event was set up, Leave all the way out of it.
 enum class HudChoice { None, Again, Lobby, Leave };
 

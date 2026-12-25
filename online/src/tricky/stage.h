@@ -19,9 +19,6 @@ struct Stage {
   std::vector<online::Vec3> places;
 };
 
-// A text of the game's (DATA/LANG/*.LOC) by its number, empty for one that isn't in there.
-std::u16string LanguageText(std::span<const u8> file, u32 id);
-
 bool LoadStage(const std::string& filesDir, std::span<const char* const> named, Stage& out, std::string* error);
 
 }  // namespace ssx::online::tricky

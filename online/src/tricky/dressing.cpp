@@ -3,11 +3,11 @@
 // the frame, the letters and the numbers laid out as fe/fe3dstate.cpp (createFrame, createScreen), fe/fe3ddialog.cpp and
 // render/pictureman.cpp (placeFrontEndPictures) have them, and as the port has them on wide pictures (portWidenFrame).
 #include "bx/core/hashname.h"
+#include "letters.h"
 #include "object/animrecord.h"
 #include "object/keyframeanim.h"
 #include "riders.h"
 #include "ssx/core/log.h"
-#include "ssx/games/common/ea_font.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/online/bytes.h"
 #include "ssx/online/course_build.h"
@@ -90,61 +90,6 @@ constexpr Color kWhite(1, 1, 1, 1), kYellow(0.953f, 0.729f, 0.106f, 1), kPanel(0
 constexpr Color kFilled(1, 1, 0, 1), kMore(1, 0, 0, 1), kEmpty(0.2f, 0.2f, 0.2f, 1);  // cFE3DProgressBar
 
 std::u16string Wide(std::string_view text) { return {text.begin(), text.end()}; }
-
-// One of the game's fonts (cFont), its letters made larger so that they are sharp on a large picture.
-class Letters {
-public:
-  Letters(const std::string& path, float scaleX, float scaleY, std::vector<Image>& pictures) : scaleX_(scaleX), scaleY_(scaleY), picture_(static_cast<i32>(pictures.size())) {
-    std::vector<u8> bytes;
-    Image sheet;
-    std::vector<games::common::EaGlyph> glyphs;
-    if (!platform::ReadFile(path, bytes) || !games::common::ReadEaFont(bytes, sheet, glyphs)) return;
-    games::common::EnlargeFont(sheet, glyphs, kLarger);
-    for (const games::common::EaGlyph& g : glyphs) glyphs_.emplace(g.code, g), height_ = std::max(height_, static_cast<float>(g.yOffset + static_cast<int>(g.h)) / kLarger);
-    size_ = Vec2(static_cast<float>(sheet.width), static_cast<float>(sheet.height));
-    pictures.push_back(std::move(sheet));
-  }
-  bool Good() const { return !glyphs_.empty(); }
-  float Height() const { return height_; }  // MaxCharHeight
-
-  float Width(std::u16string_view text, float scale) const {
-    float at = 0.0f, right = 0.0f;
-    for (const char16_t c : text) {
-      const auto found = glyphs_.find(c);
-      if (found == glyphs_.end()) continue;
-      const games::common::EaGlyph& g = found->second;
-      right = std::max(right, at + static_cast<float>(g.xOffset + static_cast<int>(g.w)) * scale * scaleX_ / kLarger);
-      at += static_cast<float>(g.advance) * scale * scaleX_ / kLarger;
-    }
-    return std::ceil(right);
-  }
-  // With the game's shadow (textShadowed).
-  void Draw(std::u16string_view text, Vec2 at, float scale, Color colour, std::vector<HudQuad>& out) const {
-    constexpr float kShadow = 2.0f;
-    Line(text, at + Vec2(kShadow, kShadow), scale, Color(0, 0, 0, colour.a), out);
-    Line(text, at, scale, colour, out);
-  }
-
-private:
-  static constexpr int kLarger = 4;
-  void Line(std::u16string_view text, Vec2 at, float scale, Color colour, std::vector<HudQuad>& out) const {
-    const float x = scale * scaleX_ / kLarger, y = scale * scaleY_ / kLarger;
-    for (const char16_t c : text) {
-      const auto found = glyphs_.find(c);
-      if (found == glyphs_.end()) continue;
-      const games::common::EaGlyph& g = found->second;
-      const Vec2 from(static_cast<float>(g.x), static_cast<float>(g.y)), size(static_cast<float>(g.w), static_cast<float>(g.h));
-      out.push_back({.picture = picture_, .at = at + Vec2(static_cast<float>(g.xOffset) * x, static_cast<float>(g.yOffset) * y), .size = Vec2(size.x * x, size.y * y),
-                     .from = Vec2(from.x / size_.x, from.y / size_.y), .to = Vec2((from.x + size.x) / size_.x, (from.y + size.y) / size_.y), .colour = colour});
-      at.x += static_cast<float>(g.advance) * x;
-    }
-  }
-
-  std::map<u32, games::common::EaGlyph> glyphs_;
-  float scaleX_, scaleY_, height_ = 0.0f;
-  Vec2 size_;
-  i32 picture_;
-};
 
 class TrickyDressingRoom final : public online::DressingRoom {
 public:
@@ -408,17 +353,6 @@ private:
 };
 
 }  // namespace
-
-// The game's texts (*.LOC): a list of places, then what is there in 16-bit letters.
-std::u16string LanguageText(std::span<const u8> file, u32 id) {
-  const online::Bytes d(file);
-  const size_t list = d.U32(0x10);
-  std::u16string out;
-  if (!d.Has(list, 16) || id >= d.U32(list + 12) || !d.Has(list + 16 + size_t{id} * 4, 4)) return out;
-  constexpr size_t kLongest = 200;
-  for (size_t at = list + d.U32(list + 16 + size_t{id} * 4); out.size() < kLongest && d.Has(at, 2) && d.U16(at) != 0; at += 2) out.push_back(static_cast<char16_t>(d.U16(at)));
-  return out;
-}
 
 std::unique_ptr<online::DressingRoom> OpenDressingRoom(const std::string& filesDir, std::string_view key, std::string* error) {
   std::optional<RiderFacts> facts = FactsOf(filesDir, key);

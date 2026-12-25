@@ -178,7 +178,7 @@ public:
     /* 0x018 */ int InitTrickIsLateSpin;
     /* 0x01C */ int LateSpinHasPoints; // descriptive name: whether it is a late spin after a trick that had points
     /* 0x020 */ int InitTrickRailslideMode;
-    /* 0x024 */ float CurTrickPower; // times 6786.545 it is the trick's points
+    /* 0x024 */ float CurTrickPower = 0.0f; // ONLINE: riders are in zeroed memory in the game; times 6786.545 it is the trick's points
     /* 0x028 */ float CurTrickPointMult;
     /* 0x02C */ float CurGrabPowerPerTick;
     /* 0x030 */ int CurTrickSpinAng; // in degrees
@@ -200,9 +200,9 @@ public:
     /* 0x074 */ tRiderStats Totals;
     /* 0x130 */ tTrickNameDef RecentTricks[kNumRecentTricks];
     /* 0x158 */ int NextRecentTrick; // which of them is replaced next
-    /* 0x15C */ tRiderScoreEvent Events[kNumHUDfx];
+    /* 0x15C */ tRiderScoreEvent Events[kNumHUDfx] = {};
     /* 0x24C */ cBoarder* Rider;
-    /* 0x250 */ char LastTrickName[0x70];
+    /* 0x250 */ char LastTrickName[0x70] = {};
 };
 
 } // namespace ssx::online::tricky::ride

@@ -8,12 +8,14 @@
 #include "game/bx/core/hashname.h"
 #include "ride/camera_files.h"
 #include "ride/race_stage.h"
+#include "letters.h"
 #include "riders.h"
 #include "stage.h"
 #include "standing.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_build.h"
 #include "ssx/online/ground.h"
+#include "ssx/online/hud.h"
 #include "ssx/online/ssx3/style.h"
 #include "ssx/online/tricky/content.h"
 #include "ssx/online/tricky/style.h"
@@ -21,6 +23,9 @@
 
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -516,4 +521,143 @@ SSX_TEST(CurvedGroundIsDrawnAsAGrid) {
   CHECK_EQ(mesh.parts[0].material, 7u);
   CHECK_EQ(mesh.parts[0].indexCount, static_cast<u32>(mesh.indices.size()));
   for (const u32 i : mesh.indices) CHECK(i < mesh.vertices.size());
+}
+
+namespace {
+
+void PutHalf(File& f, size_t at, u32 v) { f.bytes[at] = static_cast<u8>(v), f.bytes[at + 1] = static_cast<u8>(v >> 8); }
+
+// An install with what the race display reads: letters of 2 x 2, sheets of 4 x 4, and every text the same.
+struct SmallDisplay {
+  std::filesystem::path dir = std::filesystem::temp_directory_path() / ("ssx_online_tricky_test_" + std::to_string(std::random_device{}()));
+
+  explicit SmallDisplay(std::string_view text) {
+    constexpr u32 kFirst = 32, kLetters = 91, kTable = 0x20, kShape = kTable + kLetters * 12;
+    File font(kShape + 16 + 16 * 16 / 2);
+    PutHalf(font, 0xA, kLetters);
+    font.Put(0x14, static_cast<i32>(kTable)), font.Put(0x1C, static_cast<i32>(kShape));
+    for (u32 i = 0; i < kLetters; ++i) {
+      const size_t at = kTable + i * 12;
+      PutHalf(font, at, kFirst + i);
+      font.bytes[at + 2] = 2, font.bytes[at + 3] = 10, font.bytes[at + 8] = 3;
+    }
+    PutHalf(font, kShape + 4, 16), PutHalf(font, kShape + 6, 16);
+    Write("DATA/FONTS/TITLE.SFN", font), Write("DATA/FONTS/MENU.SFN", font);
+
+    const char* const names[] = {"map1", "map4", "hud1"};
+    File sheets(0x30 + 3 * 80);
+    std::memcpy(sheets.bytes.data(), "SHPS", 4), std::memcpy(sheets.bytes.data() + 12, "G355", 4);
+    sheets.Put(4, static_cast<i32>(sheets.bytes.size())), sheets.Put(8, 3);
+    for (size_t i = 0; i < 3; ++i) {
+      const size_t at = 0x30 + i * 80;
+      std::memcpy(sheets.bytes.data() + 16 + i * 8, names[i], 4);
+      sheets.Put(20 + i * 8, static_cast<i32>(at));
+      sheets.bytes[at] = 5;
+      PutHalf(sheets, at + 4, 4), PutHalf(sheets, at + 6, 4);
+      std::fill_n(sheets.bytes.begin() + static_cast<i64>(at) + 16, 64, u8{128});
+    }
+    Write("DATA/TEXTURES/HUDGAME.SSH", sheets);
+
+    constexpr size_t kTexts = 0x1000;
+    File language(0x24 + kTexts * 4 + text.size() * 2 + 2);
+    language.Put(0x10, 0x14), language.Put(0x20, static_cast<i32>(kTexts));
+    for (size_t i = 0; i < kTexts; ++i) language.Put(0x24 + i * 4, static_cast<i32>(0x24 + kTexts * 4 - 0x14));
+    for (size_t i = 0; i < text.size(); ++i) language.bytes[0x24 + kTexts * 4 + i * 2] = static_cast<u8>(text[i]);
+    Write("DATA/LANG/AMERICAN.LOC", language);
+  }
+  void Write(const char* path, const File& file) const {
+    std::filesystem::create_directories((dir / path).parent_path());
+    std::ofstream(dir / path, std::ios::binary).write(reinterpret_cast<const char*>(file.bytes.data()), static_cast<std::streamsize>(file.bytes.size()));
+  }
+  ~SmallDisplay() {
+    std::error_code ignored;
+    std::filesystem::remove_all(dir, ignored);
+  }
+};
+
+int Shown(Hud& hud, const HudView& v, int steps) {
+  std::vector<HudQuad> quads;
+  for (int i = 0; i < steps; ++i) {
+    hud.Step(v);
+    quads.clear();
+    hud.Draw(v, quads);
+  }
+  for (const HudQuad& q : quads) {
+    CHECK(q.picture >= -1 && q.picture < static_cast<i32>(hud.Pictures().size()));
+    CHECK(std::isfinite(q.at.x) && std::isfinite(q.at.y) && std::isfinite(q.size.x) && std::isfinite(q.size.y));
+  }
+  return static_cast<int>(quads.size());
+}
+
+}  // namespace
+
+// The countdown, the race, the finish, its results and their menu, by the game's own code.
+SSX_TEST(TrickyRacesHaveTheirOwnDisplay) {
+  const SmallDisplay install("Text");
+  const auto style = tricky::MakeOnlineStyle(install.dir.string());
+  std::string error;
+  const auto hud = style->LoadHud(&error);
+  CHECK(hud && hud->ShowsResults());
+  if (!hud) return;
+  std::vector<i32> sounds;
+  HudView v{.clock = -3.0, .length = 4000.0f, .course = "Course"};
+  v.starts = true;
+  v.others = {10.0f, 20.0f};
+  hud->Begin();
+  while (v.clock < 0.0) Shown(*hud, v, 1), v.clock += 1.0 / 60.0;
+  hud->TakeSounds(sounds);
+  CHECK_EQ(sounds.size(), 5u);  // a beep for each number
+  v.phase = RidePhase::Riding;
+  const int withGo = Shown(*hud, v, 2);
+  v.clock = v.time = 10.0;
+  const int riding = Shown(*hud, v, 200);
+  CHECK(riding > 0 && riding < withGo);
+
+  v.phase = RidePhase::Finished, v.time = 90.0, v.clock = 90.0;
+  v.standings = {{.name = "First", .time = 80.0}, {.name = "Me", .me = true, .time = 90.0}, {.name = "Last \xE2\x82\xAC", .here = false}};
+  v.offersAgain = v.canAgain = true;
+  hud->Press(HudKey::Accept);  // too early for anything
+  CHECK(Shown(*hud, v, 60) > 0);
+  CHECK(hud->TakeChoice() == HudChoice::None);
+  CHECK(Shown(*hud, v, 400) > 0);
+  const auto choose = [&](std::initializer_list<HudKey> keys) {
+    for (const HudKey key : keys) hud->Press(key), Shown(*hud, v, 30);
+    return hud->TakeChoice();
+  };
+  CHECK(choose({HudKey::Down, HudKey::Accept}) == HudChoice::Again);
+  CHECK(choose({HudKey::Up, HudKey::Accept}) == HudChoice::Lobby);
+  CHECK(choose({HudKey::Down, HudKey::Down, HudKey::Accept}) == HudChoice::None);  // it asks first
+  CHECK(choose({HudKey::Up, HudKey::Accept}) == HudChoice::Leave || choose({HudKey::Down, HudKey::Accept}) == HudChoice::Leave);
+
+  // Far more riders and longer names than the game knows, in both kinds of event.
+  v.standings.clear(), v.others.assign(40, 5.0f);
+  for (int i = 0; i < 41; ++i) v.standings.push_back({.name = std::string(300, 'N'), .me = i == 40, .points = 4000000000u, .rider = i});
+  v.course = v.status = std::string(5000, '%');
+  v.lines = {std::string(5000, 'L')};
+  for (const EventKind event : {EventKind::Race, EventKind::Slopestyle}) {
+    v.event = event, v.watching = false;
+    hud->Begin();
+    CHECK(Shown(*hud, v, 400) > 0);
+    v.watching = true, v.camera = "Camera";
+    CHECK(Shown(*hud, v, 30) > 0);
+  }
+}
+
+SSX_TEST(TrickyDisplayTakesNoHarmFromTexts) {
+  const SmallDisplay install("%s %n %d %d %100000d " + std::string(4000, 'x'));
+  const auto hud = tricky::MakeOnlineStyle(install.dir.string())->LoadHud(nullptr);
+  CHECK(hud != nullptr);
+  if (!hud) return;
+  HudView v{.phase = RidePhase::Riding, .clock = 100.0, .time = 100.0, .length = 4000.0f, .limit = 105.0};
+  v.event = EventKind::Slopestyle;
+  CHECK(Shown(*hud, v, 30) > 0);
+  v.phase = RidePhase::Finished;
+  v.standings = {{.name = "%s%s%s", .me = true}};
+  CHECK(Shown(*hud, v, 400) > 0);
+  install.Write("DATA/LANG/AMERICAN.LOC", File(8));
+  const auto silent = tricky::MakeOnlineStyle(install.dir.string())->LoadHud(nullptr);
+  CHECK(silent && Shown(*silent, v, 400) >= 0);
+  install.Write("DATA/TEXTURES/HUDGAME.SSH", File(8));
+  std::string why;
+  CHECK(!tricky::MakeOnlineStyle(install.dir.string())->LoadHud(&why) && !why.empty());
 }

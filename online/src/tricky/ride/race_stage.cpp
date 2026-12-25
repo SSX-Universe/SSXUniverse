@@ -13,6 +13,7 @@
 #include "intersect/worldline.h"
 #include "main/gamedata.h"
 #include "outside.h"
+#include "show.h"
 
 #include "../course_split.h"
 #include "ssx/core/log.h"
@@ -261,6 +262,22 @@ private:
   }
 };
 
+std::shared_ptr<const PathMarks> MarksOf(ride::cPathSys& paths, int laps) {
+  auto marks = std::make_shared<PathMarks>();
+  marks->laps = laps;
+  marks->length = paths.getMainPath()->BaseDistanceLeft;
+  for (int i = 0; i < paths.NumTrackPaths; ++i) {
+    const ride::cEventPath& path = paths.TrackPaths[i];
+    PathMarks::Path& to = marks->paths.emplace_back();
+    to.left = path.BaseDistanceLeft;
+    for (int k = 0; k < path.NumEvents; ++k) {
+      const ride::tPathEventNode& event = path.Events[k];
+      if (event.Type == ride::PE_Checkpoint || event.Type == ride::PE_Lap) to.marks.push_back({static_cast<int>(event.Type), event.ParamStart});
+    }
+  }
+  return marks;
+}
+
 int Buttons(u32 buttons, const RideInput& in) {
   constexpr std::pair<PadButton, int> kButtons[] = {
       {PadButton::South, ride::PAD_X}, {PadButton::East, ride::PAD_CIRCLE}, {PadButton::West, ride::PAD_SQUARE}, {PadButton::North, ride::PAD_TRIANGLE},
@@ -346,6 +363,7 @@ struct RaceStage::Set {
   StageCameras cameras;
   size_t watched = 0;
   bool looksBack = false;
+  std::shared_ptr<const PathMarks> marks;  // for the race display
 
   Set(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> of, std::span<const StageRider> who, std::span<const StageBank> data, StageCameras views, const std::string& map, const StageRules& r)
       : own(std::move(of)), course(ground, own), rules(r), cameras(std::move(views)) {
@@ -353,6 +371,7 @@ struct RaceStage::Set {
     if (!own || !own->paths || own->paths->NumTrackPaths <= 0 || own->paths->NumAIPaths <= 0 || !own->paths->getMainPath()) made.emplace(route, who);
     race.Paths = made ? &made->paths : own->paths;
     race.Course = &course;
+    marks = MarksOf(*race.Paths, own && own->venue == ride::kVenueTokyoMegaplex ? 3 : 1);
     race.Banks = &banks;
     for (const StageBank& b : data) banks.add(b.number, reinterpret_cast<const char*>(b.data.data()), b.data.size());
     if (!map.empty()) hasButtons = buttons.load(map.c_str(), static_cast<int>(map.size())) != 0;
@@ -625,6 +644,20 @@ void RaceStage::Show(size_t rider, RiderState& state) {
   state.flight.since = me.since, state.flight.turnedAt = me.turnedAt;
   state.points = static_cast<u32>(std::max(r.RiderMetrix.Totals.TotalPoints, 0));
   state.fade = std::clamp(r.FadeAlpha, 0.0f, 1.0f);
+  auto show = std::make_shared<RideShow>();
+  show->score = r.RiderMetrix;
+  show->score.Rider = nullptr;
+  show->control = r.ControlState, show->surface = r.SurfaceType;
+  show->fakie = r.IsRidingFakie, show->goofy = r.Entry->IsGoofy;
+  show->boost = r.BoostPowerBar, show->uberLeft = r.UberStateSec;
+  show->left = r.getDistanceLeft(), show->whole = r.getTotalPathDistance();
+  show->waited = r.hasFinishedWaiting() != 0;
+  show->venue = s.own ? s.own->venue : -1;
+  show->marks = s.marks;
+  if (rider == 0) {
+    for (const auto& other : s.riders) show->angers.push_back(other->setup.by == MovedBy::Computer ? RideShow::Anger{other->rider->Slots[0].StartAnger, other->rider->Slots[0].Anger} : RideShow::Anger{-1, -1});
+  }
+  state.details = std::move(show);
 }
 
 void RaceStage::Watch(size_t rider) {

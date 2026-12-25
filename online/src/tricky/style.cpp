@@ -1,5 +1,6 @@
 #include "ssx/online/tricky/style.h"
 
+#include "hud/hud.h"
 #include "own_course.h"
 #include "ride/camera_files.h"
 #include "ride/race_stage.h"
@@ -8,7 +9,6 @@
 #include "standing.h"
 #include "ssx/games/common/ps2_skin.h"
 #include "ssx/games/tricky/events.h"
-#include "ssx/online/hud.h"
 #include "ssx/online/sounds.h"
 
 #include <algorithm>
@@ -139,10 +139,7 @@ public:
     return std::make_unique<TrickyRiders>(ground, route, std::move(all), std::move(shown), banks_, CamerasFor(ground), std::string(buttons.begin(), buttons.end()), RulesFrom(rules));
   }
 
-  std::unique_ptr<Hud> LoadHud(std::string* error) const override {
-    if (error) *error = "SSX Tricky's isn't in SSX Online yet";
-    return nullptr;
-  }
+  std::unique_ptr<Hud> LoadHud(std::string* error) const override { return MakeHud(filesDir_, error); }
   std::unique_ptr<RideSounds> LoadSounds(std::string_view, std::string_view, const CourseDetails*, std::string* error) const override {
     if (error) *error = "SSX Tricky's sounds aren't in SSX Online yet";
     return nullptr;
