@@ -104,6 +104,11 @@ bool port_uncapped();
 bool port_test_seed(unsigned int* seed);
 void port_test_race_start();
 void port_test_race_update();
+// Recordings of a race, to hold SSX Online's copy of the riding against (--game-option=record_ride=<file> and
+// record_view=<file>, described in port/game/tick.cpp): the command a rider got in this update, and the end of the update,
+// once the cameras have moved.
+void port_test_note_command(int rider, int control, unsigned int command);
+void port_test_race_view();
 
 #endif // __cplusplus
 #endif // PS2_TICK_H

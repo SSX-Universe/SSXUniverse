@@ -12,13 +12,17 @@
 #include "ai/boarder.h"
 #include "ai/boarderhandler.h"
 #include "ai/motionstates.h"
+#include "ai/player.h"
 #include "bx/appman.h"
 #include "bx/bxutil.h"
+#include "camera/bxcamera.h"
 #include "input/padcache.h"
 #include "main/game.h"
+#include "render/charmodel.h"
 #include "replay/replay.h"
 
 #include "../core/log.h"
+#include "../core/open_file.h"
 #include "options_native.h"
 #include "port_game.h"
 
@@ -354,9 +358,148 @@ void port_test_race_start()
     g_furthest = 0.0f;
 }
 
+namespace {
+struct tCommand {
+    int control; // the ControlState it is for
+    unsigned int bits;
+};
+tCommand g_commands[6];
+
+// The file a recording goes to, opened the first time; null when there is none to make. Several races of one run follow each
+// other in it.
+struct tRecording {
+    const char* option;
+    bool asked = false;
+    FILE* file = nullptr;
+
+    FILE* get()
+    {
+        if (!asked) {
+            asked = true;
+            const char* path = port::option_text(option);
+            if (path && *path) {
+                file = port::open_file(path, "w");
+                if (!file) PORT_LOGW("%s: can't write %s", option, path);
+            }
+        }
+        return file;
+    }
+};
+tRecording g_rideFile{"record_ride"}, g_viewFile{"record_view"};
+
+// The race to record: once the riders have been let out of the gate, not while it is paused nor in its replay.
+// cAI::Tick starts again one update after the race does, so that one is left out.
+bool g_wasRace = false, g_letOut = false;
+cAI* recorded_race()
+{
+    cGame* game = cAppMan::TheAppMan->Game;
+    if (!game || !game->AI || game->IsLeaving || game->isPaused()) return nullptr;
+    if (game->Replay && game->Replay->isPlayback()) return nullptr;
+    return game->AI->CurrentAIState == AIS_Race && g_letOut ? game->AI : nullptr;
+}
+
+void write(FILE* file, const float* values, int count)
+{
+    for (int i = 0; i < count; i++) fprintf(file, " %.9g", values[i]);
+}
+
+// record_ride: after each update of the race, a line for each rider, its values separated by spaces. The numbers are those of
+// cBoarderState (ai/boarder.h), in the game's units (cm, seconds, radians). With test_course and test_seed the same race can
+// be recorded again; record at frame_rate=60, as the tick counts 60ths of a second. The columns:
+//   1-7    cAI::Tick, the rider's index, MotionState, ControlState, SurfaceType, IsRidingFakie, IsGoofyStance
+//   8-31   x y z of each: Position, Forward, Up, Velocity, GroundNormal, DampGroundNormal, SlipDir, DigDir
+//   32-35  Rotation x y z w
+//   36-44  X Y Z (value, speed, target) of each: Lean, Crouch, Brake
+//   45-50  BoostWarp, TimeWarp, SpeedBoostSec, TrickBoostSec, BoostPowerBar, SnowOffset
+//   51-57  KneeOffset, TerminalVelocity, SpinAngle, FlipAngle, LeanAngle, RideHeight, LaunchAmount
+//   58-60  Heading, PathParam, DistanceLeft
+//   61     the ControlState the rider got this update's command in, which says which of tControlCmd's structs it is: 4 is that
+//          after the update, and landing or running into something changes it before the command is asked for
+//   62     that command, tControlCmd::Data[0] in hex (8 digits)
+void record_ride()
+{
+    const cAI* ai = recorded_race();
+    FILE* file = ai ? g_rideFile.get() : nullptr;
+    if (!file) return;
+    for (int i = 0; i < ai->NumberOfRidersAllocated && i < 6; i++) {
+        const cBoarder& r = *ai->Boarders[i];
+        fprintf(file, "%d %d %d %d %d %d %d", ai->Tick, i, (int)r.MotionState, (int)r.ControlState, r.SurfaceType,
+                (int)r.IsRidingFakie, (int)r.IsGoofyStance);
+        for (const t4Vector* v : {&r.Position, &r.Forward, &r.Up, &r.Velocity, &r.GroundNormal, &r.DampGroundNormal, &r.SlipDir,
+                                  &r.DigDir}) {
+            write(file, &v->Vector.X, 3);
+        }
+        const float numbers[] = {
+            r.Rotation.X, r.Rotation.Y, r.Rotation.Z, r.Rotation.W,
+            r.Lean.X, r.Lean.Y, r.Lean.Z, r.Crouch.X, r.Crouch.Y, r.Crouch.Z, r.Brake.X, r.Brake.Y, r.Brake.Z,
+            r.BoostWarp, r.TimeWarp, r.SpeedBoostSec, r.TrickBoostSec, r.BoostPowerBar, r.SnowOffset,
+            r.KneeOffset, r.TerminalVelocity, r.SpinAngle, r.FlipAngle, r.LeanAngle, r.RideHeight, r.LaunchAmount,
+            r.Heading, r.PathParam, r.DistanceLeft};
+        write(file, numbers, sizeof(numbers) / sizeof(numbers[0]));
+        fprintf(file, " %d %08x\n", g_commands[i].control, g_commands[i].bits);
+    }
+    fflush(file);
+}
+
+// record_view: at the end of the same updates, a line with what the first player looks like and from where they are seen:
+//   1-4    cAI::Tick, the rider's index as in record_ride, MotionState, ControlState
+//   5-11   the first view's camera: its place x y z, the direction it looks in x y z, its field of view in radians
+//   12     the number of bones, then 13 values for each, those of the finest model in the order of its parts:
+//          the part it belongs to (tModelPartId: 0 the body, 1 the board), its place x y z in the world, and the directions of
+//          its x, y and z axes, x y z each (the rows of the bone's matrix)
+void record_view()
+{
+    const cAI* ai = recorded_race();
+    FILE* file = ai && ai->NumberOfPlayersAllocated > 0 ? g_viewFile.get() : nullptr;
+    const cGame* game = cAppMan::TheAppMan->Game;
+    if (!file || !game->Views[0].Camera) return;
+    cBoarder& r = *ai->Players[0];
+    r.Model.poseOtherParts(); // the parts on the body are otherwise posed as they are drawn, which not every update is
+    const tCamShot& shot = *game->Views[0].Camera->getSharedShot();
+    // As cGame::updateViews turns it.
+    t3Matrix rotation = t3Matrix::Identity;
+    rotation.rotate(t3Vector(0.0f, 0.0f, 1.0f), -shot.Yaw - EA::Math::kPi / 2.0f);
+    rotation.rotate(t3Vector(1.0f, 0.0f, 0.0f), shot.Pitch);
+    const t3Vector forward = rotation * t3Vector(0.0f, -1.0f, 0.0f);
+    fprintf(file, "%d %d %d %d", ai->Tick, r.AIIndex, (int)r.MotionState, (int)r.ControlState);
+    write(file, &shot.Position.Vector.X, 3);
+    write(file, &forward.Vector.X, 3);
+    write(file, &shot.FieldOfView, 1);
+    const tCharModel* model = r.Model.Models;
+    int bones = 0;
+    for (int i = 0; model && i < model->NumParts; i++) bones += model->Parts[i].Header->mNumBones;
+    fprintf(file, " %d", bones);
+    int bone = 0;
+    for (int i = 0; model && i < model->NumParts; i++) {
+        const auto* header = model->Parts[i].Header;
+        for (int j = 0; j < header->mNumBones; j++) {
+            const t4Matrix& m = r.Model.BoneMatrices[bone++];
+            fprintf(file, " %d", (int)header->mPartId);
+            for (const int row : {3, 0, 1, 2}) write(file, &m.Rows[row].Vector.X, 3);
+        }
+    }
+    fputc('\n', file);
+    fflush(file);
+}
+} // namespace
+
+void port_test_note_command(int rider, int control, unsigned int command)
+{
+    if (rider >= 0 && rider < 6) g_commands[rider] = {control, command};
+}
+
+void port_test_race_view()
+{
+    record_view();
+}
+
 void port_test_race_update()
 {
     cGame* game = cAppMan::TheAppMan->Game;
+    const bool race = game && game->AI && game->AI->CurrentAIState == AIS_Race;
+    g_letOut = race && g_wasRace;
+    g_wasRace = race;
+    record_ride();
     if (!g_riding || !game) return;
     cAI* ai = game->AI;
     if (game->Replay) check_replay(*game->Replay, *ai);

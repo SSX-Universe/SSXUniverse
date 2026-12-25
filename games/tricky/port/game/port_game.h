@@ -50,6 +50,9 @@ void film_note(const char* name, int pictures, bool skipped);
 // Opens the launcher's menu; the game is paused at its next present (the host API's open_menu).
 void open_menu();
 
+// An option's text as it is, null when the host doesn't say; for test runs' own (--game-option).
+const char* option_text(const char* key);
+
 // An on/off option of Settings > Games (games/tricky/src/options.cpp); off when the host doesn't say.
 bool option_on(const char* key);
 // Whether a choice option is set to this choice.

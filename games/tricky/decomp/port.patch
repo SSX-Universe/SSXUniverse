@@ -442,7 +442,7 @@ index ab4ae38..a0b45c2 100644
      ApexTimeLeft = ApexTime - CurAirTime;
  }
 diff --git a/src/ai/boarder.cpp b/src/ai/boarder.cpp
-index ca22557..9308320 100644
+index ca22557..56abdb7 100644
 --- a/src/ai/boarder.cpp
 +++ b/src/ai/boarder.cpp
 @@ -215,7 +215,7 @@ void cBoarder::initAnimation()
@@ -526,7 +526,7 @@ index ca22557..9308320 100644
  
          if (cAppMan::TheAppMan->Game->AI->CurrentAIState == AIS_Race) {
              PrevEventMask = EventMask;
-@@ -314,20 +316,20 @@ void cBoarder::update()
+@@ -314,20 +316,23 @@ void cBoarder::update()
          if (EventMask & (1 << PE_Tunnel)) {
              density = 0.0f;
          }
@@ -535,6 +535,9 @@ index ca22557..9308320 100644
  
          tControlCmd cmd;
          getControlCmd(&cmd);
++#ifdef TRICKY_PORT
++        port_test_note_command(AIIndex, ControlState, cmd.Data[0]); // PORT: for a recording of the ride
++#endif
          Handler->updateControl(cmd);
          // A rider who is stuck, thrown about between surfaces or fallen out of the course goes back to the path.
 -        LastImpactNormal *= 0.98f;
@@ -551,7 +554,7 @@ index ca22557..9308320 100644
          if (AirBounceyFactor > 12.002146f) {
              IsResetFree = 1;
              resetToPath(kResetHeight);
-@@ -438,7 +440,7 @@ void cBoarder::updateAIPath()
+@@ -438,7 +443,7 @@ void cBoarder::updateAIPath()
      IntersectPos = AIPath->getPathPos(PathParam + kPathLookAhead, 0);
      // Look for another path once a second when they are far from this one, and at a fork. Near its end they have to take one.
      if (FinishTime < 0) {
@@ -560,7 +563,7 @@ index ca22557..9308320 100644
              checkAIPathSwitch(0);
          } else if (AIPath->getLength() - 200.0f < PathParam) {
              checkAIPathSwitch(1);
-@@ -474,7 +476,7 @@ void cBoarder::updateTrackPath()
+@@ -474,7 +479,7 @@ void cBoarder::updateTrackPath()
      // Is another path nearer? Checked once a second far away from this one, and at its end and its forks.
      if (FinishTime < 0) {
          cEventPath* previous = TrackPath;
@@ -569,7 +572,7 @@ index ca22557..9308320 100644
              checkTrackPathSwitch(0);
          } else if (TrackPath->getLength() - 200.0f < along) {
              checkTrackPathSwitch(1);
-@@ -1594,7 +1596,7 @@ void cBoarder::putAt(const t4Vector& position, const t4Vector& velocity, int isS
+@@ -1594,7 +1599,7 @@ void cBoarder::putAt(const t4Vector& position, const t4Vector& velocity, int isS
  
  void cBoarder::updateTimeWarp(float warp)
  {
@@ -578,7 +581,7 @@ index ca22557..9308320 100644
      if (warp + kStep < TimeWarp) {
          warp = TimeWarp - kStep;
      } else if (TimeWarp < warp - kStep) {
-@@ -1630,7 +1632,7 @@ void cBoarder::setupBoostWarp(bool isHeld, bool isPressed)
+@@ -1630,7 +1635,7 @@ void cBoarder::setupBoostWarp(bool isHeld, bool isPressed)
              strength = 0.6500709f;
          }
          if (!hasAllUberTricks()) {
@@ -587,7 +590,7 @@ index ca22557..9308320 100644
          }
          // The pulse holds its full strength for a moment, then it dies away.
          if (strength <= BoostPulse.X) {
-@@ -1702,7 +1704,7 @@ void cBoarder::updateHairAnim()
+@@ -1702,7 +1707,7 @@ void cBoarder::updateHairAnim()
      }
      int phase = cAppMan::TheAppMan->Game->AI->Tick % 18;
      float speed = ~Velocity;
@@ -2523,7 +2526,7 @@ index 72acd3f..73659e0 100644
  };
  
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 6d28760..cd48862 100644
+index 6d28760..6789e2c 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
 @@ -47,6 +47,9 @@
@@ -2647,7 +2650,7 @@ index 6d28760..cd48862 100644
      if (gMenuSystem.isActive()) {
          gMenuSystem.input();
      } else if (canPause()) {
-@@ -771,16 +818,20 @@ void cGame::updateGame()
+@@ -771,16 +818,23 @@ void cGame::updateGame()
              }
          }
      }
@@ -2658,6 +2661,9 @@ index 6d28760..cd48862 100644
      gBucketMan.updateBucket(kBucket_Cameras);
      updateViews();
 -    UpdatesSinceAudio++;
++#ifdef TRICKY_PORT
++    port_test_race_view();
++#endif
 +    UpdatesSinceAudio += tickFrame60(); // PORT: in 60ths of a second
  }
  

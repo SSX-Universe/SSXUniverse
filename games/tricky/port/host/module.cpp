@@ -193,6 +193,11 @@ void open_menu()
     if (g_host && g_host->open_menu) g_host->open_menu(g_host->host);
 }
 
+const char* option_text(const char* key)
+{
+    return g_host && g_host->option ? g_host->option(g_host->host, key) : nullptr;
+}
+
 bool option_is(const char* key, const char* choice)
 {
     const char* value = g_host && g_host->option ? g_host->option(g_host->host, key) : nullptr;
