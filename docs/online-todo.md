@@ -54,6 +54,7 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 
 | Item | Status | Notes |
 | --- | --- | --- |
+| Settings per game for the lobby's look | open | Asked for by the owner (26 December), as "per game settings on ssx online lobby look": each game gets its own settings for how the SSX Online lobby looks when it is the one that is played. Which settings is to be asked before starting. Belongs with the lobby in Tricky's style (SSX Tricky, below). |
 | A username without a keyboard | open | Online Play asks for one, and a controller alone can't type it yet. |
 | Music when tabbing out | open | Found by the owner (23 December): on switching to another window the music stops, and a new song starts. It should go on with the same song, or, with Settings > Audio's mute in the background on, be silent and still be the same song on coming back. Not looked into yet. To check: whether it is only in SSX Online or also in the launcher's menus and in SSX 3 itself. |
 
