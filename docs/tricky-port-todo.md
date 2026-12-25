@@ -21,8 +21,6 @@ is in [online-todo.md](online-todo.md).
 | --- | --- | --- | --- |
 | Rendering | Trails behind the board | to check | The lit edge (blend mode 8, frame times 1 + alpha) was drawn as nothing, leaving only the dark edge as a thin line; now as SSX 3's port draws that mode. Compare with the original. |
 | Rendering | Shadows on models (rails, ramps) | open | The ground's patches take riders' shadows (`drawQueued`); check whether models do too on the PS2 (`cPS2GridMesh::Render`, listed as unported). |
-| Rendering | Riders' faces (morph targets) | open | The character program blended the face's keys; the port draws one. |
-| Rendering | Riders' environment (shine) pass | open | The second pass of the character program. |
 | Rendering | Falling snow against the original | to check | `RenderSnowBoxFlakes` is drawn from what `cSnowFallMan` fills in; the VU program isn't known, so the flakes' sizes and texture corners are a reading of the record. |
 | Rendering | Fog | open | |
 | Rendering | Models' texture matrices | open | `RenderModel`'s second matrix set: scrolling and other moving textures. |
@@ -42,7 +40,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Rendering | Render scale and smooth filtering of movies | open | `--render-scale`, render targets included. |
 | Rendering | Sharper fonts | open | Asked by the owner: the game's fonts (`data/fonts/*.sfn`) are very low resolution and look soft at high resolutions. Options: a replacement drawn for the project (original, freely licensed, no copying of EA's letters), or a step at install that makes larger fonts from the player's own (upscaled glyphs, or outlines traced from them and rendered at several sizes), written into the install as the game's font format with the same metrics. Nothing made from the disc is committed. |
 | Rendering | Light glow (bloom), sun and lens flares | open | As SSX 3's from the course's settings; the PS2 read its depth back for the flares. |
-| Rendering | Riders moved and lit on the graphics card, with shine | partly | Moved and lit already (`graphics_char.cpp`); the shine pass is under Rendering. |
+| Rendering | Riders moved and lit on the graphics card, with shine | done | Moved, lit, faces and shine (`graphics_char.cpp`). |
 | Controls | Vibration, with a setting for each player | open | |
 | Controls | PC controls (keyboard layout), key names in the game | open | `docs/controls.md`. |
 | Settings | SSX Tricky's own option menus give way to the launcher's | open | Options calls `open_menu`; its settings go on Settings > Games > SSX Tricky. |
@@ -78,6 +76,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Riders' faces and shine | The rest of the character program, read from the player's executable: a face's keys move its vertices by their weights, on the graphics card, and boards and other shiny parts get the program's second pass with the course's environment pictures. Seen in character select (Eddie's face, the turning board) and in races. |
 | Rendering | Riders' shadows exploding on the ground | A shadow is drawn into a small picture that is laid on the ground clamped, so whatever touched its edge ran on across the snow as a dark streak (Eddie's hair, mostly). The original kept a texel empty all round (`AddClearPacket`'s scissor); the port does now too. On steep walls a shadow is still long, as the light comes from straight above. |
 | Rendering | Title screen on wide pictures | The picture is four textured squares on two doors. It already filled 16:9; at wider shapes the outer part of each square is drawn again beside it, mirrored and as wide as needed (`extend_title_picture`, `port/game/graphics_model.cpp`), in the doors' own plane, so it opens with them. Checked at 4:3 (unchanged), 21:9 and 32:9. |
 | Settings | Skip intro videos | Settings > Games > SSX Tricky, whose options are `games/tricky/src/options.cpp`; test runs pass `--game-option=skip_intros=true`. Checked on and off. |

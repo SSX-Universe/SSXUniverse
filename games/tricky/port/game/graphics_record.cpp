@@ -601,11 +601,11 @@ float* add_rows(int count, uint32_t* first)
     return g.rows.data() + (size_t)*first * 4;
 }
 
-void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& s)
+void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& s, const tPS2DrawState* sortState)
 {
     if (s.mesh < 0) return;
     const SsxGfxDraw d = for_target(make_draw(state, textured));
-    const uint32_t key = sort_key(state, g.view);
+    const uint32_t key = sort_key(sortState ? *sortState : state, g.view);
     // Joined to the draw before when it is the same state and its skins end here.
     if (!joins(key, d) || g.draws.back().skin_count == 0 ||
         g.draws.back().first_skin + g.draws.back().skin_count != g.skins.size()) {

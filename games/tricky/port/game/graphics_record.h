@@ -60,7 +60,9 @@ void remove_mesh(int id);
 float* add_rows(int count, uint32_t* first);
 
 // A mesh drawn with its bones this frame, with state; textured with state's first texture when textured.
-void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& skin);
+// With sortState, the draw takes its place in the order by that state instead (a second pass over the one before).
+void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& skin,
+               const tPS2DrawState* sortState = nullptr);
 
 // A texture's size in texels, from the texture manager; false when there is none.
 bool texture_size(int textureId, int* width, int* height);

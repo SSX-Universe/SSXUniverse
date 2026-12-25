@@ -21,8 +21,14 @@
 // screen's scale and offset into clip space, and the graphics card skins the vertices (host/shaders/game_skin.hlsl).
 //
 // The program's lighting from InitCharMatrices' light rig is worked out by the graphics card at each skinned normal, as
-// the closest quadratic of the rig the host's light rows hold (graphics_light.h). Not yet: the second pass with the environment texture (texture 1), and the morph targets (faces), which keys of
-// materials with flag 0x100 carry.
+// the closest quadratic of the rig the host's light rows hold (graphics_light.h).
+//
+// The rest from the program itself (disassembled from the player's executable, addresses in its microcode):
+// - 0x358, the faces: a morph target holds a small move (1.15 fixed point) for each of the batch's vertices, which goes
+//   on its position times the target's weight and DrawCharModel's scale, before the bones.
+// - 0x1288, the shine: the batch's strips again in the GS's second context, with the environment texture (texture 1) at
+//   s, t = the first two parts of the turned normal by the view's matrix transposed (WriteVu1ProgramSetup turns it so).
+//   Nothing is added to them: the texture is clamped, so only normals to one side reflect any of it.
 #include "graphics_char.h"
 
 #include <string.h>
@@ -73,6 +79,8 @@ struct HostMesh {
 };
 
 struct DecodedChain {
+    int morphs = 0;    // the mesh's morph targets
+    bool shine = false; // the chain runs the program's second pass
     ChainCheck check; // what it was read from
     unsigned lastFrame = ~0u;
     sys_vector<CharBatch> batches;
@@ -111,6 +119,11 @@ int unpack_size(int vn, int vl)
 
 // Where sendMatrices unpacks the track's matrices (UNPACK V4-32 at 0x0E).
 const int kMatrixUploadBase = 0x0E;
+
+// Where a chain starts the second pass: the jump at 0x30 of the microcode, to 0x1288.
+const int kShineProgram = 0x30;
+// Where a morph target's moves are unpacked in the batch's buffer.
+const int kMorphUploadBase = 182;
 
 struct Decoder {
     DecodedChain* out;
@@ -191,6 +204,7 @@ struct Decoder {
             } else if (cmd == 0x4A) { // MPG
                 p += (num ? num : 256) * 8;
             } else if (cmd == 0x14 || cmd == 0x15 || cmd == 0x17) { // MSCAL, MSCALF, MSCNT
+                if (cmd != 0x17 && imm * 8 == kShineProgram) out->shine = true;
                 finish();
             }
         }
@@ -233,8 +247,37 @@ void read_chain(const unsigned char* chain, DecodedChain& dc)
     dc.ok = !dc.batches.empty();
 }
 
-// The chain's mesh: its batches' strips as triangles, one batch after another.
-void make_mesh(DecodedChain& dc)
+// Adds a morph target's moves to moves: the mesh's rows of 4 floats, `rows` of them from one vertex's to the next's.
+void read_morph_target(const unsigned char* target, int size, float* moves, int rows, int vertices)
+{
+    const unsigned char* const end = target + size;
+    for (const unsigned char* p = target + 8; p + 4 <= end; p += 4) { // from the tag's VIF codes on
+        const uint32_t code = rd32(p);
+        const int cmd = (code >> 24) & 0x7F;
+        if (cmd < 0x60 || (int)(code & 0x3FF) != kMorphUploadBase) continue;
+        const int vn = (cmd >> 2) & 3, vl = cmd & 3;
+        if (vn < 2 || vl == 3) break;
+        const int stride = unpack_size(vn, vl);
+        const int num = (code >> 16) & 0xFF ? (code >> 16) & 0xFF : 256;
+        const unsigned char* e = p + 4;
+        for (int i = 0; i < num && i < vertices && e + stride <= end; i++, e += stride) {
+            for (int c = 0; c < 3; c++) {
+                const int v = vl == 0 ? (int)rd32(e + c * 4) : vl == 1 ? rd16(e + c * 2) : (signed char)e[c];
+                moves[i * rows * 4 + c] = v * (1.0f / 32768.0f);
+            }
+        }
+        return;
+    }
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        PORT_LOGW("graphics: a morph target has no moves that the port can read");
+    }
+}
+
+// The chain's mesh: its batches' strips as triangles, one batch after another. Morph targets number the vertices of one
+// batch, so they only go with a chain of one.
+void make_mesh(DecodedChain& dc, const CharMorphs* morphs)
 {
     static sys_vector<SsxGfxMeshVertex> vertices;
     static sys_vector<uint32_t> indices;
@@ -258,18 +301,30 @@ void make_mesh(DecodedChain& dc)
     }
     dc.ok = !indices.empty();
     if (dc.ok) {
-        dc.mesh.id = add_mesh(vertices.data(), (int)vertices.size(), indices.data(), (int)indices.size());
+        static sys_vector<float> moves;
+        moves.clear();
+        if (morphs && morphs->count > 0 && morphs->size > 0 && dc.batches.size() == 1) {
+            dc.morphs = morphs->count;
+            moves.resize(vertices.size() * dc.morphs * 4, 0.0f);
+            for (int j = 0; j < dc.morphs; j++) {
+                const unsigned char* target = morphs->targets + j * morphs->size;
+                dc.check.add(target, (size_t)morphs->size);
+                read_morph_target(target, morphs->size, &moves[j * 4], dc.morphs, (int)vertices.size());
+            }
+        }
+        dc.mesh.id = add_mesh(vertices.data(), (int)vertices.size(), indices.data(), (int)indices.size(), moves.data(),
+                              dc.morphs);
         dc.ok = dc.mesh.id >= 0;
     }
 }
 
-const DecodedChain* decode_chain(const unsigned char* chain)
+const DecodedChain* decode_chain(const unsigned char* chain, const CharMorphs* morphs)
 {
     bool decoded;
     DecodedChain& dc = g_chains.get(chain, decoded);
     if (decoded) return &dc;
     read_chain(chain, dc);
-    if (dc.ok) make_mesh(dc);
+    if (dc.ok) make_mesh(dc, morphs);
     return &dc;
 }
 
@@ -322,10 +377,10 @@ const int kBoneRows = 7; // SsxGfxSkin::bones
 } // namespace
 
 void draw_char_chain(const unsigned char* chain, const t4Matrix* const* bones, int boneCount, const CharView& view,
-                     const tPS2DrawState& state, bool textured)
+                     const tPS2DrawState& state, bool textured, const CharMorphs* morphs)
 {
     if (!chain || boneCount <= 0) return;
-    const DecodedChain* dc = decode_chain(chain);
+    const DecodedChain* dc = decode_chain(chain, morphs);
     if (!dc->ok) return;
     float net[4][4], screen[4][4], netScreen[4][4];
     load(*view.net, net);
@@ -342,6 +397,14 @@ void draw_char_chain(const unsigned char* chain, const t4Matrix* const* bones, i
     }
     skin.sphere = SSX_GFX_NO_ROWS;
     skin.morphs = SSX_GFX_NO_ROWS;
+    if (dc->morphs > 0 && morphs && morphs->weights) {
+        const int count = (dc->morphs + 3) / 4 * 4;
+        float* rows = add_rows(count / 4, &skin.morphs);
+        for (int j = 0; j < count; j++) {
+            const float w = j < dc->morphs ? morphs->weights[j] : 0.0f;
+            rows[j] = j == 0 || w > 0.01f ? w * morphs->scale : 0.0f; // as DrawCharModel sent them
+        }
+    }
     // The light, or without one the brightest colour the program gave (twice full, as the draws count 128 as 1.0); alpha
     // full.
     skin.colour[0] = skin.colour[1] = skin.colour[2] = 1.0f;
@@ -364,6 +427,26 @@ void draw_char_chain(const unsigned char* chain, const t4Matrix* const* bones, i
         }
     }
     skin_draw(state, textured, skin);
+    if (!view.reflect || !dc->shine || state.Texture1 < 0 || state.FixAlpha1 == 0) return; // both its blends are by FixAlpha1
+    // The GS's second context, over the strips just drawn.
+    tPS2DrawState s = state;
+    s.Texture0 = state.Texture1;
+    s.Texture1 = -1;
+    s.TextureClamp0 = state.TextureClamp1;
+    s.BlendMode0 = state.BlendMode1;
+    s.FixAlpha0 = state.FixAlpha1;
+    s.AlphaTest = 0;
+    s.DepthTest = 1;
+    s.DepthMask = 1;
+    float* sphere = add_rows(2, &skin.sphere);
+    for (int r = 0; r < 2; r++) {
+        const t4Vector& row = view.reflect->Rows[r];
+        sphere[r * 4 + 0] = row.x();
+        sphere[r * 4 + 1] = row.y();
+        sphere[r * 4 + 2] = row.z();
+        sphere[r * 4 + 3] = 0.0f;
+    }
+    skin_draw(s, true, skin, &state);
 }
 
 } // namespace gfx

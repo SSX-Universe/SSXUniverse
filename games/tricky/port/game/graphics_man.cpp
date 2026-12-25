@@ -1103,10 +1103,11 @@ void cPS2GraphicsMan::DrawCharModel(const tCharModel* model, const t4Matrix* mat
             }
             // PORT: retail sent each track's matrices and called its key chains for the character VU1 program;
             // natively each chain is skinned by the host with the track's bones (graphics_char.cpp). A plain material
-            // (flag 1) calls its tracks' first key, one with morph targets (0x100) every key (the targets not yet).
+            // (flag 1) calls its tracks' first key, one with morph targets (0x100) every key, with the targets when its
+            // skeleton has weights for them.
             if (material->Flags & 0x101) {
                 const port::gfx::CharView view = {&CurrentNetMatrix, &ScreenScale, &ScreenOffset, (int)FrameWidth,
-                                                  (int)FrameHeight, &LightMatrix0, &LightMatrix1};
+                                                  (int)FrameHeight, &LightMatrix0, &LightMatrix1, nullptr, &ViewMatrix};
                 port::gfx::set_view(mDrawStateMan->CurrentViewState);
                 for (int j = 0; j < material->NumTracks; j++) {
                     block = part->MatrixBlocks[firstBlock + j];
@@ -1117,9 +1118,15 @@ void cPS2GraphicsMan::DrawCharModel(const tCharModel* model, const t4Matrix* mat
                     }
                     const int keys = (material->Flags & 1) ? 1 : material->Tracks[j].NumKeys;
                     for (int k = 0; k < keys; k++) {
-                        port::gfx::draw_char_chain(
-                            ps2_ptr_cast<const unsigned char*>(material->Tracks[j].Keys[k].Packet), bones, count, view,
-                            *mCurrentDrawState, mCurrentDrawState->Texture0 >= 0);
+                        const tMdfKey& key = material->Tracks[j].Keys[k];
+                        const port::gfx::CharMorphs morphs = {
+                            ps2_ptr_cast<const unsigned char*>(key.MorphPacket), key.MorphSize,
+                            part->Header->mNumMorphTargs,
+                            part->Skeleton && part->Skeleton->HasMorphWeights ? part->Skeleton->MorphWeights : nullptr,
+                            scale};
+                        port::gfx::draw_char_chain(ps2_ptr_cast<const unsigned char*>(key.Packet), bones, count, view,
+                                                   *mCurrentDrawState, mCurrentDrawState->Texture0 >= 0,
+                                                   (material->Flags & 1) ? nullptr : &morphs);
                     }
                 }
             }
