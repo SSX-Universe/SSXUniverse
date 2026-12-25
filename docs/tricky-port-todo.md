@@ -19,7 +19,6 @@ is in [online-todo.md](online-todo.md).
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Rendering | Trails behind the board | to check | The lit edge (blend mode 8, frame times 1 + alpha) was drawn as nothing, leaving only the dark edge as a thin line; now as SSX 3's port draws that mode. Compare with the original. |
-| Rendering | Falling snow against the original | to check | `RenderSnowBoxFlakes` is drawn from what `cSnowFallMan` fills in; the VU program isn't known, so the flakes' sizes and texture corners are a reading of the record. |
 | Rendering | Terrain brightness against the original | to check | Patches were drawn at twice the texture, which the owner found much too bright in a race; now at 1.0, as the light-map step already doubles the half-range textures. |
 | Rendering | Light map edges | to check | Each patch now samples half a texel inside its own part of the page, as the PS2's region clamp kept it there. Reported broken before that; look at the edges up close. |
 
@@ -69,6 +68,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Falling snow and particles against the original | Checked against the game's own programs in the player's executable (VU1 programs 6 and 7). The snow lay a whole box to one side, which left few flakes near the camera; its size came from the wrong random value; and near particles were held to 64 pixels, which the original doesn't do: it leaves out those whose middle is out of view. All three now as there. Snow falls only by the game's chance. |
 | Race | The race's results and what comes after | Walked through in the game: the podium, records and typing a name, restart, replay (it plays), next event and next course (which loads), Setup Character, and Quit with a save to the memory card, back to the title. All worked. Next Venue lists Pipedream and Untracked too with Unrestrict tracks on. `--game-option=test_finish=<seconds>` ends a test run's races early to get there. |
 | Rendering | Sharper fonts | The game's own letters, made 4 times as large with sharp edges as a font loads (`port/game/font_letters.cpp`); their measures and places stay the same, and nothing is written to the install. Settings > Games > SSX Tricky > Sharpen fonts (on at first) switches between them and the disc's at once. Checked in the menus and a race, at 4:3 and 16:9. |
 | Rendering | The screens in venue select | They play already: the `.SSS` clips through `cVideoStreamMan`, seen moving on Garibaldi, Pipedream and Untracked. |

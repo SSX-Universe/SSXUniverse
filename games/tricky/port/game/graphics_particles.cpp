@@ -1,21 +1,22 @@
 // Particles and falling snow natively: cPS2GraphicsMan::RenderParticleEmitter and RenderSnowBoxFlakes.
 //
 // On the PS2 these uploaded an emitter (tParticleEmitter, 20 quadwords) or a snow box (tSnowBoxData, 9) to VU1, and a
-// microprogram made every particle from it. The programs aren't in the decomp. Tricky's emitter is SSX 3's without
-// the size that changes over a particle's life (SizeFinalDelta), so this does what SSX 3's port found its programs to
-// do (games/ssx3/port/game/graphics_particles.cpp, read from that game's VU1 images), taken to be the same programs:
+// microprogram made every particle from it. The programs aren't in the decomp; this does what they do in the player's
+// executable (programs 6 and 7, disassembled; games/ssx3/port/game/graphics_particles.cpp has SSX 3's, much the same):
 //
 // - Random values: floats in [1, 2) stepped by VU0's R register (EA::Math::fVURandom); each of the nine seeds is
 //   stepped once per particle.
 // - Time: particle k is EndTime - k * TimeStep old; its life is Life0 + LifeR * r.
 // - Motion: start + Force * t + (Force - velocity) * d(t), d(t) = t * (0.113 t - 0.73) with t capped at 2.7 inside d.
-// - Size: Size0 + SizeR * r, the distance from the middle to the edge, held to 64 PS2 pixels. Colour (128 = 1.0):
+// - Size: Size0 + SizeR * r, the distance from the middle to the edge. Colour (128 = 1.0):
 //   C0 + Cr0 * r + Cr1 * r + Ct * t; blur copy b has its alpha times 1 - b * BlurAlpha.
 //
-// The snow box's program isn't known from either game; it is read from what cSnowFallMan fills in: Count flakes in
-// the box Origin + AxisX * x + AxisY * y + AxisZ * z, x, y and z in [0, 1) from the first three seeds, the size
-// Unknown04 + Unknown08 * r (cSnowFallMan's range) from the fourth, Color's colour, and the texture from Unknown70's
-// corner to Unknown80's. Not checked against retail.
+// - A particle whose middle is outside the view, on any side, isn't drawn. That is what keeps those right beside the
+//   camera from covering the picture.
+//
+// The snow box: Count flakes at Origin + AxisX * x + AxisY * z + AxisZ * w, with the Seed's four values stepped for
+// each and as they are, in [1, 2) (cSnowFallMan puts Origin a box back for it); the size Unknown04 + Unknown08 * y;
+// Color's colour; the texture from Unknown70's corner to Unknown80's.
 #include "graphics_particles.h"
 
 #include <math.h>
@@ -26,6 +27,7 @@
 #include "math/eamath.h"
 #include "math/matrix.h"
 #include "math/vector.h"
+#include "math/vu0micro.h"
 #include "render/particle.h"
 #include "render/ps2drawstate.h"
 #include "visualfx/snowfall.h"
@@ -52,7 +54,8 @@ float clamp_colour(float c, float most = 255.0f)
 struct Screen {
     const t4Matrix* net;
     t4Vector scale, offset;
-    float perSizeX, perSizeY; // 16ths of a pixel (times w) per world unit at w = 1
+    float perSizeX, perSizeY; // 16ths of a pixel (times w) per world unit at w = 1; signed, as
+                               // the first texture corner goes with the view's lower left
 };
 
 Screen make_screen(const ParticleView& view)
@@ -61,16 +64,17 @@ Screen make_screen(const ParticleView& view)
     s.net = view.net;
     s.scale = *view.screenScale;
     s.offset = *view.screenOffset;
-    s.perSizeX = 16.0f * fabsf(view.proj->Rows[0].Vector.X * s.scale.x());
-    s.perSizeY = 16.0f * fabsf(view.proj->Rows[1].Vector.Y * s.scale.y());
+    s.perSizeX = 16.0f * view.proj->Rows[0].Vector.X * s.scale.x();
+    s.perSizeY = 16.0f * view.proj->Rows[1].Vector.Y * s.scale.y();
     return s;
 }
 
-// A point to the screen; false when it is outside the depth range the programs drew.
+// A point to the screen; false when it is outside the view, where the programs drew nothing. The view is the widened one
+// on a wide picture.
 bool place(const Screen& s, const t4Vector& p, Particle& out)
 {
     const t4Vector c = *s.net * t4Vector(p.x(), p.y(), p.z(), 1.0f);
-    if (!(c.w() > 0.0f) || c.z() < -c.w() || c.z() > c.w()) return false;
+    if (!(c.w() > 0.0f) || fabsf(c.z()) > c.w() || fabsf(c.y()) > c.w() || fabsf(c.x()) > c.w() * gVu0ClipWiden) return false;
     out.x = 16.0f * (c.x() * s.scale.x() + c.w() * s.offset.x());
     out.y = 16.0f * (c.y() * s.scale.y() + c.w() * s.offset.y());
     out.z = c.z() * s.scale.z() + c.w() * s.offset.z();
@@ -78,16 +82,13 @@ bool place(const Screen& s, const t4Vector& p, Particle& out)
     return true;
 }
 
-// The particles as quads with state, their half extents held below mostPixels.
+// The particles as quads with state.
 void draw(const tPS2DrawState& state, const Screen& s, const std::vector<Particle>& particles, float u0, float v0,
-          float u1, float v1, float mostPixels)
+          float u1, float v1)
 {
     const bool textured = state.Texture0 >= 0;
     for (const Particle& p : particles) {
-        float hx = fabsf(p.size) * s.perSizeX, hy = fabsf(p.size) * s.perSizeY;
-        const float most = mostPixels * 16.0f * p.w;
-        if (hx > most) hx = most;
-        if (hy > most) hy = most;
+        const float hx = p.size * s.perSizeX, hy = p.size * s.perSizeY;
         static const float corner[4][2] = {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
         HomogeneousVertex quad[4];
         for (int c = 0; c < 4; c++) {
@@ -162,7 +163,7 @@ void draw_emitter(const tParticleEmitter& e, const ParticleView& view, const tPS
             if (p.rgba[3] > 0.0f) particles.push_back(p);
         }
     }
-    draw(state, screen, particles, e.UpperUV.x(), e.UpperUV.y(), e.LowerUV.x(), e.LowerUV.y(), 64.0f);
+    draw(state, screen, particles, e.UpperUV.x(), e.UpperUV.y(), e.LowerUV.x(), e.LowerUV.y());
 }
 
 void draw_snow_box(const tSnowBoxData& d, const ParticleView& view, const tPS2DrawState& state)
@@ -173,17 +174,17 @@ void draw_snow_box(const tSnowBoxData& d, const ParticleView& view, const tPS2Dr
     particles.reserve(d.Count > 0 ? d.Count : 0);
     for (int i = 0; i < d.Count; i++) {
         for (int a = 0; a < 4; a++) r[a] = EA::Math::fVURandom(r[a]);
-        const t4Vector pos = d.Origin + d.AxisX * (r[0] - 1.0f) + d.AxisY * (r[1] - 1.0f) + d.AxisZ * (r[2] - 1.0f);
+        const t4Vector pos = d.Origin + d.AxisX * r[0] + d.AxisY * r[2] + d.AxisZ * r[3];
         Particle p;
         if (!place(screen, pos, p)) continue;
-        p.size = d.Unknown04 + d.Unknown08 * r[3];
+        p.size = d.Unknown04 + d.Unknown08 * r[1];
         p.rgba[0] = clamp_colour(d.Color.x());
         p.rgba[1] = clamp_colour(d.Color.y());
         p.rgba[2] = clamp_colour(d.Color.z());
         p.rgba[3] = clamp_colour(d.Color.w());
         if (p.rgba[3] > 0.0f) particles.push_back(p);
     }
-    draw(state, screen, particles, d.Unknown70.x(), d.Unknown70.y(), d.Unknown80.x(), d.Unknown80.y(), 64.0f);
+    draw(state, screen, particles, d.Unknown70.x(), d.Unknown70.y(), d.Unknown80.x(), d.Unknown80.y());
 }
 
 } // namespace gfx
