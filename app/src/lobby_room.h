@@ -30,13 +30,13 @@ public:
   // The content of a game by its id; null for one that isn't installed.
   using MakeContent = std::function<std::unique_ptr<online::Content>(const std::string& gameId)>;
 
-  // `gameId`: whose waiting room it is.
-  LobbyRoom(rhi::Device& device, std::string gameId, MakeContent makeContent);
+  // `games`: whose waiting room it is, the first of them that has one.
+  LobbyRoom(rhi::Device& device, std::vector<std::string> games, MakeContent makeContent);
   ~LobbyRoom();  // waits for what is still loading
   LobbyRoom(const LobbyRoom&) = delete;
   LobbyRoom& operator=(const LobbyRoom&) = delete;
 
-  const std::string& GameId() const { return gameId_; }
+  const std::vector<std::string>& Games() const { return games_; }
   // The course that was chosen, by its content id: what is seen outside of the room is as it is there, if the game can.
   void SetCourse(const std::string& courseId) { courseId_ = courseId; }
   // Who is there now, in the order they came.
@@ -74,6 +74,7 @@ private:
   online::Content* ContentOf(const std::string& characterId);
   void LoadNext();
   void TakeLoaded();
+  void NoRoom(const std::string& why);  // of the game that was tried: on to the next one
   void AddFigure(Person& person);
   bool Refresh();  // gives the renderer the room and who is still in it, and nothing else
   void FindPlace(Person& person);
@@ -83,7 +84,8 @@ private:
   online::CameraView Camera(Vec2 size) const;
 
   rhi::Device& device_;
-  std::string gameId_;
+  std::vector<std::string> games_;
+  size_t game_ = 0;  // of those
   MakeContent makeContent_;
   std::map<std::string, std::unique_ptr<online::Content>> contents_;
   online::CourseRenderer renderer_;

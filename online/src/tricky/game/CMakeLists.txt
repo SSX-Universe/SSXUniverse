@@ -1,7 +1,11 @@
 # Code copied from SSX Tricky with as few changes as it takes to run here (README.md): it keeps the game's own style, so it
 # is built without this project's stricter warnings.
 add_library(ssx_online_tricky_game STATIC
+  ai/boarderanim.cpp
+  ai/boardersequence.cpp
+  animation/skelsequence.cpp
   bx/bxobjnode.cpp
+  bx/core/hashname.cpp
   bx/math3d.cpp
   bx/random.cpp
   core/arena.cpp

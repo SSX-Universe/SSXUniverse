@@ -18,6 +18,7 @@
 #include "port/graphics_light.h"
 #include "port/graphics_model.h"
 #include "render/lightrecord.h"
+#include "riders.h"
 #include "ssx/core/log.h"
 #include "ssx/games/tricky/events.h"
 #include "ssx/online/course_build.h"
@@ -51,7 +52,7 @@ using online::GroundKind;
 using online::Placement;
 using online::Vec3;
 
-constexpr std::string_view kCoursePrefix = "tricky/course/";
+constexpr std::string_view kCoursePrefix = "tricky/course/", kRiderPrefix = "tricky/rider/";
 
 // The game's kinds of surface (util/surfprop.h). Those without a known name go by how they ride.
 GroundKind KindOf(int surface) {
@@ -914,18 +915,16 @@ public:
     return true;
   }
 
-  bool LoadCharacter(std::string_view, std::string_view, online::Character&, std::string* error) const override {
-    if (error) *error = "SSX Tricky's riders can't be read yet";
-    return false;
+  bool LoadCharacter(std::string_view id, std::string_view outfit, online::Character& out, std::string* error) const override {
+    const std::string_view key = id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : id.empty() ? std::string_view("mac") : std::string_view();
+    out = {};
+    out.id = OnlineRiderId(key);
+    return LoadRider(filesDir_, key, outfit, out, error);
   }
-  std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view, std::string_view, std::string* error) const override {
-    if (error) *error = "SSX Tricky's riders can't be read yet";
-    return nullptr;
+  std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
+    return tricky::OpenWardrobe(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), outfit, error);
   }
-  std::unique_ptr<online::Standing> Stand(const online::Character&, std::string* error) const override {
-    if (error) *error = "SSX Tricky's riders can't be read yet";
-    return nullptr;
-  }
+  std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
 
 private:
   std::string filesDir_;
@@ -934,6 +933,8 @@ private:
 }  // namespace
 
 std::string OnlineCourseId(std::string_view code) { return std::string(kCoursePrefix) + std::string(code); }
+
+std::string OnlineRiderId(std::string_view key) { return std::string(kRiderPrefix) + std::string(key); }
 
 std::unique_ptr<online::Content> MakeOnlineContent(std::string filesDir) { return std::make_unique<OnlineContent>(std::move(filesDir)); }
 

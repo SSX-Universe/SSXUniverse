@@ -55,6 +55,26 @@ struct Figure {
   std::vector<Image> textures;  // at half their brightness, as kLightOne has it
 };
 
+// What a figure's bones are, as far as people are alike in every game, so that one game can move another's characters
+// (Style::AdaptCharacter). As they are modelled they stand and face along -y, z up, with their left at +x.
+enum class BodyPart : u8 {
+  Other,  // hair, a backpack: goes along with the bone it hangs on
+  Hips, LowerBack, Chest, Neck, Head,
+  LeftCollar, LeftUpperArm, LeftForearm, LeftHand, RightCollar, RightUpperArm, RightForearm, RightHand,
+  LeftThigh, LeftCalf, LeftFoot, RightThigh, RightCalf, RightFoot,
+  Board,  // modelled lying along x with its top up
+  Count
+};
+struct Anatomy {
+  struct Bone {
+    BodyPart part = BodyPart::Other;
+    i32 parent = -1;  // the bone it hangs on, which comes before it; -1 for none
+  };
+  std::vector<Bone> bones;  // one for each of Figure::intoBones; empty if the game doesn't say
+  float size = 1.0f;        // how large they are, 1 being as they are modelled
+  bool goofy = false;       // rides with the right foot in front
+};
+
 // How a game's characters move: its animations, for its own style of play, which is the only one that can look inside.
 class Moves {
 public:
@@ -69,10 +89,13 @@ struct Character {
   Figure figure;
   std::vector<Figure> simpler;  // on the same bones, for farther away: each simpler than the one before; which when, Riders::Detail says
   std::shared_ptr<const Moves> moves;
+  Anatomy anatomy;
 };
 
 // Checks every index in a figure. Content comes from files, so nothing is drawn without this.
 bool ValidFigure(const Figure& figure, std::string* error);
+// The same for what goes with one: an anatomy that has every part once but for BodyPart::Other.
+bool ValidAnatomy(const Anatomy& anatomy, const Figure& figure, std::string* error);
 
 // The figure's skin with its bones at `bones` on the course and as much of each shape as `shapes` says (0 to 1), lit by `light`, as seen from `eye`. `rim` is how bright its
 // edges glow. `out` gets one vertex for each of the figure's.

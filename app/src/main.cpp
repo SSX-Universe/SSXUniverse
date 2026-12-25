@@ -495,7 +495,7 @@ struct OnlineGame {
   bool (*checkRide)(const online::Ground& ground, const std::string& path);  // --online-check-ride
 };
 constexpr OnlineGame kOnlineGames[] = {
-    {"tricky", online::tricky::MakeOnlineContent, nullptr, nullptr},  // its courses so far, for the others
+    {"tricky", online::tricky::MakeOnlineContent, nullptr, nullptr},  // its courses and riders so far, for the others
     {"ssx3", online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle, online::ssx3::CheckRide},
 };
 
@@ -504,6 +504,17 @@ const OnlineGame* FindOnlineGame(std::string_view id) {
     if (id == g.id) return &g;
   }
   return nullptr;
+}
+
+// Whose riding a test run has (--online-course, --online-rider): the rider's game, else the course's, else the first there is.
+std::string GameToPlay(const Options& opt) {
+  for (const std::string& id : {opt.onlineRider, opt.onlineCourse}) {
+    if (const OnlineGame* game = FindOnlineGame(online::ContentGame(id)); game && game->style) return game->id;
+  }
+  for (const OnlineGame& g : kOnlineGames) {
+    if (g.style) return g.id;
+  }
+  return {};
 }
 
 const GameModuleInfo* FindGameModule(std::string_view gameId) {
@@ -714,13 +725,12 @@ int Run(Options opt) {
           {character.name, *character.artKey ? std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey) : std::string(),
            *character.artKey ? online::ssx3::OnlineRiderId(character.artKey) : std::string()});
     }
-    // SSX Tricky's riders have no content ids: SSX Online can't load them yet (docs/plans/tricky-online.md), and says so.
     launcher::GameEventLists tricky{"tricky", {}, {}};
     for (const games::tricky::EventCourse& course : games::tricky::EventCourses()) {
       tricky.maps.push_back({course.name, {}, std::format("{}/{}.tga", install::kArtCoursesDir, course.code), online::tricky::OnlineCourseId(course.code)});
     }
     for (const games::tricky::EventCharacter& character : games::tricky::EventCharacters()) {
-      tricky.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey)});
+      tricky.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey), online::tricky::OnlineRiderId(character.artKey)});
     }
     std::vector<launcher::GameEventLists> eventLists;
     eventLists.push_back(std::move(tricky));
@@ -944,7 +954,7 @@ int Run(Options opt) {
 
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
   // `playId` is the game whose riding, controls, scoring and HUD the event has. The course may be another's.
-  const auto startOnline = [&](const std::string& courseId, std::string characterId, const std::string& playId, int opponents, online::EventRules rules, online::Party* party = nullptr) -> bool {
+  const auto startOnline = [&](const std::string& courseId, const std::string& characterId, const std::string& playId, int opponents, online::EventRules rules, online::Party* party = nullptr) -> bool {
     const std::string gameId(online::ContentGame(courseId));
     const OnlineGame* game = FindOnlineGame(gameId);
     const OnlineGame* play = FindOnlineGame(playId);
@@ -977,9 +987,13 @@ int Run(Options opt) {
       return false;
     }
     if (play != game) contents.push_back(play->content(files[1]));  // for its riders
-    if (!characterId.empty() && online::ContentGame(characterId) != playId) {
-      log::Warn("SSX Online: {} is from another game than the one that is played, which isn't possible yet", characterId);
-      characterId.clear();  // whoever that game has for it
+    // The players' characters may be from other games again: whose isn't here is one that can't be shown.
+    std::vector<std::string> characters{characterId};
+    for (const online::PartyMember& m : party ? party->Members() : std::vector<online::PartyMember>{}) characters.push_back(m.characterId);
+    for (const std::string& id : characters) {
+      const std::string_view of = online::ContentGame(id);
+      if (of.empty() || std::any_of(contents.begin(), contents.end(), [&](const auto& c) { return of == c->GameId(); })) continue;
+      if (std::unique_ptr<online::Content> content = contentOf(std::string(of))) contents.push_back(std::move(content));
     }
     app.CloseOutfits();  // a party's race can begin meanwhile
     outfitRoom.reset();
@@ -1005,7 +1019,7 @@ int Run(Options opt) {
     const std::string name = settings.online.username.empty() ? "Player" : settings.online.username;
     if (opt.onlineHost > 0) partyLink.Host(name);
     else partyLink.Join(opt.onlineJoin, name);
-  } else if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider, std::string(!opt.onlineRider.empty() ? online::ContentGame(opt.onlineRider) : online::ContentGame(opt.onlineCourse)), opt.onlineOpponents, {opt.onlineEvent, opt.onlineChoices})) return 1;
+  } else if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider, GameToPlay(opt), opt.onlineOpponents, {opt.onlineEvent, opt.onlineChoices})) return 1;
 
   ui::Context uiContext, waitingUi;  // the second for screens nobody can press anything on
   app::InputMapper input;
@@ -1527,13 +1541,16 @@ int Run(Options opt) {
       }
     }
     if (outfitRoom) outfitRoom->Update(dt);
-    // The party in their waiting room, which is that of the game this player's character is from.
+    // The party in their waiting room, which is that of the game this player's character is from, or of the one that is
+    // played where that one has none.
     const online::Party* waiting = app.LobbyOpen() && app.LobbyUi().Kind() == launcher::LobbyKind::Online ? partyLink.Get() : nullptr;
     const online::PartyMember* waits = waiting ? waiting->Find(waiting->Me()) : nullptr;
     if (const std::string game(waits ? online::ContentGame(waits->characterId) : std::string_view()); game.empty()) {
       lobbyRoom.reset();  // nor for somebody of a game that has nothing to show yet
     } else {
-      if (!lobbyRoom || lobbyRoom->GameId() != game) lobbyRoom = std::make_unique<app::LobbyRoom>(*device, game, contentOf);
+      std::vector<std::string> games{game};
+      if (const launcher::LobbyGame* played = app.LobbyUi().CurrentGame(); played && played->id != game) games.push_back(played->id);
+      if (!lobbyRoom || lobbyRoom->Games() != games) lobbyRoom = std::make_unique<app::LobbyRoom>(*device, std::move(games), contentOf);
       std::vector<app::LobbyRoom::Member> members;
       for (const online::PartyMember& m : waiting->Members()) {
         if (!m.computer) members.push_back({m.id, m.characterId, m.outfit, m.id == waiting->Me()});
@@ -1680,7 +1697,7 @@ int Run(Options opt) {
     if (online::Party* party = partyLink.Get(); party && app.LobbyOpen() && lobby.Kind() == launcher::LobbyKind::Online && lobby.CurrentGame()) {
       if (partyScripted) {
         lobby.PickCharacter(opt.onlineRider);
-        if (party->IsHost()) lobby.PickGame(std::string(online::ContentGame(opt.onlineRider.empty() ? opt.onlineCourse : opt.onlineRider))), lobby.PickMap(opt.onlineCourse), lobby.SetEventType(static_cast<launcher::EventType>(opt.onlineEvent));
+        if (party->IsHost()) lobby.PickGame(GameToPlay(opt)), lobby.PickMap(opt.onlineCourse), lobby.SetEventType(static_cast<launcher::EventType>(opt.onlineEvent));
         lobby.SetReady(lobby.CanPlay());
       }
       const int opponents = partyScripted ? opt.onlineOpponents : lobby.Settings().opponents;

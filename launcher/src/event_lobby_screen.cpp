@@ -219,10 +219,10 @@ int EventLobbyScreen::FirstGame() const {
   int playable = -1;
   for (int i = 0; i < CustomTab(); ++i) {
     const LobbyGame& g = content_.games[static_cast<size_t>(i)];
-    for (const LobbyCharacter& c : g.characters) {
-      if (!lastCharacter_.empty() && c.contentId == lastCharacter_) return i;  // whom they rode as last
-    }
     const bool plays = !g.listedOnly && std::any_of(g.maps.begin(), g.maps.end(), [](const LobbyMap& m) { return !m.contentId.empty(); });
+    for (const LobbyCharacter& c : g.characters) {
+      if (plays && !lastCharacter_.empty() && c.contentId == lastCharacter_) return i;  // whom they rode as last
+    }
     if (plays && playable < 0) playable = i;
   }
   return std::max(0, playable);

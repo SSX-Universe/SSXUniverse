@@ -19,8 +19,8 @@ online::Placement PlaceOf(online::Vec3 at, float facing) {
 
 }  // namespace
 
-LobbyRoom::LobbyRoom(rhi::Device& device, std::string gameId, MakeContent makeContent)
-    : device_(device), gameId_(std::move(gameId)), makeContent_(std::move(makeContent)), renderer_(device) {
+LobbyRoom::LobbyRoom(rhi::Device& device, std::vector<std::string> games, MakeContent makeContent)
+    : device_(device), games_(std::move(games)), makeContent_(std::move(makeContent)), renderer_(device) {
   failed_ = !renderer_.Init();
   if (failed_) log::Error("The lobby's riders can't be drawn");
 }
@@ -41,9 +41,9 @@ void LobbyRoom::LoadNext() {
   loaded_ = false;
   error_.clear();
   if (!ready_ || courseId_ != shownCourse_) {
-    online::Content* content = ContentOf(gameId_ + "/");
+    online::Content* content = ContentOf(game_ < games_.size() ? games_[game_] + "/" : "");
     if (!content) {
-      failed_ = true;
+      NoRoom("its game isn't there");
       return;
     }
     loadsRoom_ = true;
@@ -86,6 +86,13 @@ bool LobbyRoom::Refresh() {
   return true;
 }
 
+void LobbyRoom::NoRoom(const std::string& why) {
+  log::Debug("The lobby can't be in a room of {}: {}", game_ < games_.size() ? games_[game_] : "no game", why);
+  if (++game_ < games_.size()) return;
+  failed_ = true;
+  log::Warn("The lobby has no room to show the party in");
+}
+
 void LobbyRoom::TakeLoaded() {
   if (!loader_.joinable() || !loaded_) return;
   loader_.join();
@@ -99,8 +106,7 @@ void LobbyRoom::TakeLoaded() {
     room_ = std::move(nextRoom_);
     nextRoom_ = {};
     ready_ = !room_.places.empty() && Refresh();
-    failed_ = !ready_;
-    if (failed_) log::Warn("The lobby has no room to show the party in: {}", error_);
+    if (!ready_) NoRoom(error_);
     return;
   }
   // Whoever still wants to look like that; with several, the others load it for themselves.
@@ -154,7 +160,7 @@ void LobbyRoom::FindPlace(Person& person) {
     });
   };
   person.placed = false;
-  if (person.standing && online::ContentGame(person.shown.first) == gameId_) {
+  if (person.standing && online::ContentGame(person.shown.first) == games_[game_]) {
     // Which part of the picture's width something takes, as angles.
     const auto across = [&](const Way& w) {
       const online::Vec3 eye = room_.camera.position - room_.origin, forward = room_.camera.Forward(), right = room_.camera.Right();

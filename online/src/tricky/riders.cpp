@@ -1,0 +1,248 @@
+#include "riders.h"
+
+#include "rider_model.h"
+#include "standing.h"
+#include "ssx/core/log.h"
+#include "ssx/games/common/ea_big.h"
+#include "ssx/games/common/ea_refpack.h"
+#include "ssx/games/common/ea_shape.h"
+#include "ssx/games/common/ps2_skin.h"
+#include "ssx/games/tricky/events.h"
+#include "ssx/online/bytes.h"
+#include "ssx/platform/file.h"
+#include "ssx/platform/filesystem.h"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <format>
+#include <utility>
+
+namespace ssx::online::tricky {
+namespace {
+
+// One of the archives the riders are in (DATA/CHAR), of the older kind.
+class Archive {
+public:
+  bool Open(const std::string& filesDir, const char* name) {
+    if (platform::ReadFile(platform::JoinPath(filesDir, std::string("DATA/CHAR/") + name), bytes_) && games::common::ReadC0fbArchive(bytes_, members_)) return true;
+    log::Warn("SSX Tricky: DATA/CHAR/{} can't be read", name);
+    return false;
+  }
+  bool Read(const std::string& file, std::vector<u8>& out) const {
+    const games::common::BigMember* m = games::common::FindBigMember(members_, "data/char/" + file);
+    if (!m) return false;
+    const std::span<const u8> stored = games::common::BigMemberData(bytes_, *m);
+    if (games::common::IsRefPack(stored)) return games::common::RefPackDecompress(stored, out);
+    out.assign(stored.begin(), stored.end());
+    return true;
+  }
+
+private:
+  std::vector<u8> bytes_;
+  std::vector<games::common::BigMember> members_;
+};
+
+// kRiderModelParts and kHeadModelParts (animation/bdrload_data.inc): what each rider's files have for each distance. Most have
+// the same, but for these.
+struct Parts {
+  std::string_view hair;            // such as "EddieHair", with the distance behind it
+  std::string_view goggles = "Goggles3000";
+  std::string_view pack = {};
+  bool head = true;                 // the back of it, apart from the face, seen from near
+};
+Parts PartsOf(std::string_view key) {
+  if (key == "eddie") return {.hair = "EddieHair"};
+  if (key == "kaori") return {.hair = "KaoriHair", .goggles = {}, .pack = "KaoriPack"};
+  if (key == "luther") return {.hair = "LutherHair"};
+  if (key == "mac") return {.goggles = "Goggles23000"};
+  if (key == "jp") return {.hair = "JPHair", .head = false};
+  if (key == "psymon") return {.hair = "PsymonHair", .goggles = {}, .head = false};
+  if (key == "seeiah") return {.head = false};
+  if (key == "brodi") return {.hair = "BrodiHair", .head = false};
+  if (key == "marisol") return {.hair = "MarisolHair"};
+  return {};
+}
+
+void ReadShapes(std::span<const u8> file, std::vector<games::common::ShapeImage>& out, std::string_view what) {
+  std::vector<games::common::ShapeImage> read;
+  if (!games::common::ReadShapeFile(file, read)) log::Warn("SSX Tricky: {} can't be read", what);
+  std::move(read.begin(), read.end(), std::back_inserter(out));
+}
+
+}  // namespace
+
+std::optional<Outfit> Outfit::Read(std::string_view text) {
+  Outfit out;
+  if (text.empty()) return out;
+  const char* const end = text.data() + text.size();
+  const auto [dash, bad] = std::from_chars(text.data(), end, out.suit);
+  if (bad != std::errc() || dash == end || *dash != '-') return std::nullopt;
+  const auto [last, worse] = std::from_chars(dash + 1, end, out.board);
+  if (worse != std::errc() || last != end || out.suit < 1 || out.suit > kSuits || out.board < 1 || out.board > kBoards) return std::nullopt;
+  --out.suit, --out.board;
+  return out;
+}
+
+std::string Outfit::Text() const { return *this == Outfit{} ? std::string() : std::format("{}-{}", suit + 1, board + 1); }
+
+std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view key) {
+  const std::vector<games::tricky::EventCharacter>& all = games::tricky::EventCharacters();
+  const auto who = std::find_if(all.begin(), all.end(), [&](const games::tricky::EventCharacter& c) { return !key.empty() && key == c.artKey; });
+  if (who == all.end()) return std::nullopt;
+  RiderFacts facts{.id = who->id, .key = who->artKey, .name = who->name};
+  for (size_t i = 0; i < facts.suits.size(); ++i) facts.suits[i] = std::format("Outfit {}", i + 1);
+  for (size_t i = 0; i < facts.boards.size(); ++i) facts.boards[i].name = std::format("Board {}", i + 1);
+
+  // gRiderRecords, gBoardInfo and kCharacterOutfits, where the American version has them (the decomp's symbol_addrs.txt).
+  constexpr u32 kRecords = 0x331EA8, kRecord = 0x38, kBoardInfo = 0x332148, kBoard = 20, kOutfits = 0x332C88, kOutfit = 8;
+  std::vector<u8> program;
+  (void)platform::ReadFile(platform::JoinPath(filesDir, "SLUS_203.26"), program);
+  const online::Bytes d(program);
+  const auto text = [&](u32 pointer, std::string& to) {
+    std::string read;
+    for (constexpr size_t kLongest = 40; read.size() < kLongest;) {
+      const size_t at = games::common::OffsetInProgram(program, d.U32(pointer) + static_cast<u32>(read.size()), 1);
+      const u8 c = at != 0 ? d.U8(at) : u8{0};
+      if (c < ' ' || c > '~') break;
+      read.push_back(static_cast<char>(c));
+    }
+    while (!read.empty() && read.back() == ' ') read.pop_back();
+    if (!read.empty()) to = std::move(read);
+  };
+  const size_t record = games::common::OffsetInProgram(program, kRecords + static_cast<u32>(facts.id) * kRecord, kRecord);
+  if (record != 0 && d.U32(record) == static_cast<u32>(facts.id)) {
+    const float size = d.F32(record + 0x24);
+    if (size >= 0.3f && size <= 3.0f) facts.size = size;
+    facts.goofy = d.U32(record + 0x28) != 0;
+  } else {
+    log::Warn("SSX Tricky: the program doesn't say how large {} is", facts.name);
+  }
+  const u32 first = static_cast<u32>(facts.id);
+  for (u32 i = 0; i < facts.boards.size(); ++i) {
+    const size_t at = games::common::OffsetInProgram(program, kBoardInfo + (first * kBoards + i) * kBoard, kBoard);
+    if (at == 0) break;
+    text(static_cast<u32>(at), facts.boards[i].name);
+    facts.boards[i].kind = static_cast<RiderFacts::Kind>(std::min<u32>(d.U32(at + 8), RiderFacts::Alpine));
+  }
+  for (u32 i = 0; i < facts.suits.size(); ++i) {
+    const size_t at = games::common::OffsetInProgram(program, kOutfits + (first * kSuits + i) * kOutfit, kOutfit);
+    if (at != 0) text(static_cast<u32>(at), facts.suits[i]);
+  }
+  return facts;
+}
+
+bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error) {
+  const auto fail = [&](std::string why) {
+    if (error) *error = std::move(why);
+    return false;
+  };
+  const std::optional<RiderFacts> facts = FactsOf(filesDir, key);
+  if (!facts) return fail(std::format("SSX Tricky has no rider {}", key));
+  const std::optional<Outfit> worn = Outfit::Read(wear);
+  if (!worn) log::Warn("SSX Tricky: this can't be worn: {}", wear);
+  const Outfit outfit = worn.value_or(Outfit{});
+  out.name = facts->name;
+  out.anatomy.size = facts->size;
+  out.anatomy.goofy = facts->goofy;
+
+  Archive models, boards, pictures;
+  if (!models.Open(filesDir, "MDLPS2.BIG") || !boards.Open(filesDir, "BRDPS2.BIG") || !pictures.Open(filesDir, "TEXPS2.BIG")) return fail("the riders' files can't be read");
+  std::vector<u8> body, head, board;
+  if (!models.Read(facts->key + "_body.mpf", body) || !models.Read(facts->key + "_head.mpf", head)) return fail(std::format("the model of {} is missing", facts->name));
+  if (!boards.Read("board.mpf", board)) return fail("the model of the boards is missing");
+
+  constexpr const char* kFar[] = {"3000", "1500", "750"};
+  constexpr const char* kKinds[] = {"Bx", "Fr", "Al"};  // kBoardModelParts
+  const Parts parts = PartsOf(facts->key);
+  std::array<ModelFile, 3> files{{{body, {}}, {head, {}}, {board, {}}}};
+  for (size_t far = 0; far < std::size(kFar); ++far) {
+    const auto named = [&](std::string_view part) { return std::string(part) + kFar[far]; };
+    files[0].names[far] = {named("Body")};
+    if (!parts.pack.empty()) files[0].names[far].push_back(named(parts.pack));
+    std::vector<std::string>& onHead = files[1].names[far];
+    if (parts.head || far > 0) onHead.push_back(named("Head"));
+    if (far == 0) {
+      onHead.push_back("Face3000"), onHead.push_back("Eyes3000");
+      if (!parts.goggles.empty()) onHead.emplace_back(parts.goggles);
+    }
+    if (!parts.hair.empty()) onHead.push_back(named(parts.hair));
+    files[2].names[far] = {std::string(kKinds[facts->boards[static_cast<size_t>(outfit.board)].kind]) + (facts->goofy ? "Goofy" : "")};
+  }
+
+  // The last outfit is the one before it, but shines all over (cBoarder::render).
+  const bool master = outfit.suit == kSuits - 1;
+  const int suit = std::min(outfit.suit, kSuits - 2) + 1;
+  std::vector<games::common::ShapeImage> textures, maps, effects;
+  for (const std::string& file : {std::format("{}{}_suit.ssh", facts->key, suit), std::format("{}{}_boot.ssh", facts->key, suit), facts->key + "_head.ssh", facts->key + "_helm.ssh",
+                                  std::format("{}{}_bord.ssh", facts->key, outfit.board + 1)}) {
+    if (std::vector<u8> bytes; pictures.Read(file, bytes)) ReadShapes(bytes, textures, file);
+    else log::Warn("SSX Tricky: {} has no {}", facts->name, file);
+  }
+  std::vector<u8> bytes;
+  if (platform::ReadFile(platform::JoinPath(filesDir, "DATA/TEXTURES/SPECMAP.SSH"), bytes)) ReadShapes(bytes, maps, "SPECMAP.SSH");
+  if (master && platform::ReadFile(platform::JoinPath(filesDir, "DATA/TEXTURES/PARTICLE.SSH"), bytes)) ReadShapes(bytes, effects, "PARTICLE.SSH");
+  const Shine shine{maps, master ? games::common::FindShape(effects, "envr") : nullptr};
+  std::string why;
+  auto joints = std::make_shared<RiderJoints>();
+  joints->rider = facts->id;
+  if (!BuildRider(files, textures, shine, out, *joints, &why)) return fail(std::format("{} can't be put together: {}", facts->name, why));
+  out.moves = std::move(joints);
+  return true;
+}
+
+std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& character, std::string* error) {
+  Archive animations;
+  std::vector<u8> clips;
+  if (!animations.Open(filesDir, "ANM.BIG") || !animations.Read("feanim.afl", clips)) {
+    if (error) *error = "the menus' animations can't be read";
+    return nullptr;
+  }
+  return MakeStanding(character, std::move(clips), error);
+}
+
+namespace {
+
+// The game's two lists, of a rider's outfits and of their boards (fe/fe3dstates_character.cpp). All of them can be had from
+// the start, as the project's owner decided.
+class TrickyWardrobe final : public online::Wardrobe {
+public:
+  TrickyWardrobe(RiderFacts facts, tricky::Outfit worn) : facts_(std::move(facts)), worn_(worn) {}
+
+  std::vector<Entry> List(i32 id) const override {
+    std::vector<Entry> list;
+    if (id == kTop) {
+      list.push_back({.id = kSuitList, .name = "Outfits", .opens = true});
+      list.push_back({.id = kBoardList, .name = "Boards", .opens = true});
+    }
+    for (int i = 0; id == kSuitList && i < kSuits; ++i) list.push_back({.id = kSuitList + 1 + i, .name = facts_.suits[static_cast<size_t>(i)], .worn = worn_.suit == i});
+    for (int i = 0; id == kBoardList && i < kBoards; ++i) list.push_back({.id = kBoardList + 1 + i, .name = facts_.boards[static_cast<size_t>(i)].name, .worn = worn_.board == i});
+    return list;
+  }
+  bool Press(i32 id) override {
+    if (id > kSuitList && id <= kSuitList + kSuits && worn_.suit != id - kSuitList - 1) worn_.suit = id - kSuitList - 1;
+    else if (id > kBoardList && id <= kBoardList + kBoards && worn_.board != id - kBoardList - 1) worn_.board = id - kBoardList - 1;
+    else return false;  // there is always one on
+    return true;
+  }
+  const std::vector<Image>& Pictures() const override { return none_; }
+  std::string Outfit() const override { return worn_.Text(); }
+
+private:
+  RiderFacts facts_;
+  tricky::Outfit worn_;
+  std::vector<Image> none_;
+};
+
+}  // namespace
+
+std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error) {
+  std::optional<RiderFacts> facts = FactsOf(filesDir, key);
+  if (!facts) {
+    if (error) *error = std::format("SSX Tricky has no rider {}", key);
+    return nullptr;
+  }
+  return std::make_unique<TrickyWardrobe>(std::move(*facts), Outfit::Read(outfit).value_or(Outfit{}));
+}
+
+}  // namespace ssx::online::tricky

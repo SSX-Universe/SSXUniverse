@@ -4,6 +4,7 @@
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
+#include "ssx/games/common/ps2_skin.h"
 
 #include <algorithm>
 #include <map>
@@ -35,88 +36,7 @@ std::string Name(const Bytes& d, size_t at, size_t most) {
   return name;
 }
 
-// The console's packets: transfers, with the vertices of one batch after another unpacked from them.
-class Packets {
-public:
-  struct Vertex {
-    Vec2 uv;
-    u32 matrix = 0;
-    Vec3 normal, position;
-  };
-  struct Batch {
-    std::vector<u32> strips;
-    std::vector<Vertex> vertices;
-  };
-  std::vector<Batch> batches;
-
-  Packets(const Bytes& d, size_t at) : d_(d) {
-    constexpr int kMostTags = 4096;
-    for (int i = 0; i < kMostTags && d.Has(at, 16); ++i) {
-      const u32 tag = d.U32(at), size = (tag & 0xFFFF) * 16, kind = tag >> 28 & 7;
-      Codes(at + 8, at + 16);
-      Codes(at + 16, at + 16 + size);
-      at += 16 + size_t{size};
-      if (kind != 1) break;  // the last one
-    }
-    Finish();
-  }
-
-private:
-  static constexpr u32 kMatrices = 0x11;  // where the first matrix is in the vertex unit's memory, at four rows each
-  static u32 Matrix(i32 address) { return address >= static_cast<i32>(kMatrices) ? (static_cast<u32>(address) - kMatrices) / 4 : 0; }
-
-  void Finish() {
-    if (started_ && !now_.vertices.empty()) batches.push_back(std::move(now_));
-    now_ = {};
-    started_ = false;
-  }
-  void Codes(size_t at, size_t end) {
-    end = std::min(end, d_.Size());
-    while (at + 4 <= end) {
-      const u32 code = d_.U32(at), command = code >> 24 & 0x7F, count = (code >> 16 & 0xFF) != 0 ? code >> 16 & 0xFF : 256;
-      at += 4;
-      if (command >= 0x60) {
-        const u32 parts = (command >> 2 & 3) + 1, bytes = 4u >> (command & 3), size = (parts * bytes * count + 3) & ~3u;
-        if (bytes == 0 || (command & 3) == 3) return;
-        Unpack(parts, bytes, code & 0x3FF, count, at);
-        at += size;
-      } else if (command == 0x30 || command == 0x31) {
-        at += 16;
-      } else if (command == 0x20) {
-        at += 4;
-      } else if (command == 0x14 || command == 0x15 || command == 0x17) {
-        Finish();
-      }
-    }
-  }
-  void Unpack(u32 parts, u32 bytes, u32 address, u32 count, size_t at) {
-    if (parts == 4 && bytes == 4 && address == 0) {  // a batch begins
-      Finish();
-      started_ = true;
-      const u32 strips = d_.U32(at + 16), vertices = d_.U32(at + 28);
-      for (u32 i = 0; i < strips && i + 2 < count; ++i) now_.strips.push_back(d_.U32(at + 32 + size_t{i} * 16));
-      now_.vertices.resize(std::min(vertices, 256u));
-      return;
-    }
-    const size_t n = std::min<size_t>(count, now_.vertices.size());
-    for (size_t i = 0; i < n; ++i) {
-      Vertex& v = now_.vertices[i];
-      const size_t e = at + i * parts * bytes;
-      if (parts == 4 && bytes == 2) {
-        v.uv = Vec2(static_cast<float>(d_.I16(e)) / 4096.0f, static_cast<float>(d_.I16(e + 2)) / 4096.0f);
-        v.matrix = Matrix(d_.I16(e + 4));
-      } else if (parts == 3 && bytes == 2) {
-        v.normal = Vec3{static_cast<float>(d_.I16(e)), static_cast<float>(d_.I16(e + 2)), static_cast<float>(d_.I16(e + 4))} * (1.0f / 32768.0f);
-      } else if (parts == 3 && bytes == 4) {
-        v.position = d_.V3(e);
-      }
-    }
-  }
-
-  const Bytes d_;
-  Batch now_;
-  bool started_ = false;
-};
+constexpr u32 kFirstMatrix = 0x11;  // where the matrices are in the vertex unit's memory
 
 // How far one shape moves the vertices of a batch, whose first in the figure is `first` (the port's apply_morph_block).
 void ReadShape(const Bytes& d, size_t at, size_t end, u32 first, u32 vertices, online::FigureShape& out) {
@@ -286,21 +206,21 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
           const u32 keys = (flags & 1) != 0 ? std::min(d.U32(track + 4), 1u) : (flags & 0x100) != 0 ? d.U32(track + 4) : 0;
           for (u32 k = 0; k < keys && figure.vertices.size() < kMostVertices && d.Has(size_t{d.U32(track)} + size_t{k} * 8, 8); ++k) {
             const size_t key = size_t{d.U32(track)} + size_t{k} * 8, chain = d.U32(key);
-            const Packets packets(d, chain);
+            const std::vector<games::common::SkinBatch> batches = games::common::ReadSkinPackets(part.data, chain, kFirstMatrix);
             // What its shapes do to it comes one after another, if it is in one piece.
-            if (packets.batches.size() == 1 && (flags & 1) == 0 && d.U32(key + 4) != 0) {
+            if (batches.size() == 1 && (flags & 1) == 0 && d.U32(key + 4) != 0) {
               size_t block = chain + size_t{d.U32(key + 4)};
               for (size_t s = 0; s < part.shapeCount && d.Has(block, 16); ++s) {
                 const size_t end = block + (size_t{d.U16(block)} + 1) * 16;
                 ReadShape(d, block, std::min(end, d.Size()), static_cast<u32>(figure.vertices.size()),
-                          static_cast<u32>(packets.batches[0].vertices.size()), figure.shapes[part.firstShape + s]);
+                          static_cast<u32>(batches[0].vertices.size()), figure.shapes[part.firstShape + s]);
                 block = end;
               }
             }
-            for (const Packets::Batch& batch : packets.batches) {
+            for (const games::common::SkinBatch& batch : batches) {
               const u32 first = static_cast<u32>(figure.vertices.size());
-              for (const Packets::Vertex& v : batch.vertices) {
-                FigureVertex to{.position = v.position * kMetres, .normal = v.normal, .uv = v.uv};
+              for (const games::common::SkinBatch::Vertex& v : batch.vertices) {
+                FigureVertex to{.position = Vec3{v.position[0], v.position[1], v.position[2]} * kMetres, .normal = {v.normal[0], v.normal[1], v.normal[2]}, .uv = {v.uv[0], v.uv[1]}};
                 const u32 blend = v.matrix < d.U32(matrices) ? d.U32(size_t{d.U32(matrices + 4)} + size_t{v.matrix} * 4) : 0;
                 const size_t weights = part.weights + size_t{blend} * 12;
                 float sum = 0.0f;

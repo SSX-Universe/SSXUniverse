@@ -11,6 +11,9 @@ add_library(ssx_online_tricky STATIC
   course_scripts.cpp
   course_sounds.cpp
   film.cpp
+  rider_model.cpp
+  riders.cpp
+  standing.cpp
 )
 target_include_directories(ssx_online_tricky PUBLIC include PRIVATE .)
 target_link_libraries(ssx_online_tricky PUBLIC ssx_online PRIVATE ssx_online_tricky_game ssx_game_tricky ssx_game_common ssx_platform)

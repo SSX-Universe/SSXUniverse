@@ -1100,6 +1100,9 @@ SSX_TEST(LobbySaysWhatOfAMixCannotBePlayedYet) {
   EventLobbyScreen& lobby = h.app->LobbyUi();
   CHECK_EQ(lobby.Game(), 1);  // the first that has something to play, not only something listed
   CHECK(lobby.CanPlay() && lobby.NotYet().empty());
+  // Whoever rode as somebody of a game that can't be played yet still plays the one that can.
+  lobby.SetLastCharacter("tricky/rider/eddie");
+  CHECK_EQ(lobby.Game(), 1);
   h.Press(false, false, true, false, false);  // the other game, with the same map and character
   CHECK_EQ(lobby.Game(), 0);
   CHECK_EQ(lobby.MapContentId(), "ssx3/course/one");

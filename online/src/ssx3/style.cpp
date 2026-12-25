@@ -396,6 +396,7 @@ public:
   }
 
   void AdaptCourse(online::Course& course) const override { AdaptGuestCourse(filesDir_, course); }
+  bool AdaptCharacter(online::Character& character, std::string* error) const override { return AdaptGuestCharacter(filesDir_, character, error); }
 
   std::vector<Image> LoadPictures() const override { return ThrownPictures(filesDir_); }
 

@@ -59,7 +59,6 @@ These are every game's, to be added in neutral terms and tested without Tricky:
 | What | Why |
 | --- | --- |
 | Laps | Tokyo Megaplex is ridden three times round. `CourseRoute` and `Race` only know a way from a start to a finish. |
-| An event of one game with another's rider | Today the course's game also gives the riding, and a character from another game is swapped for one of its own (`startOnline` in `app/src/main.cpp`). |
 
 Three things to watch in the copies:
 
@@ -81,8 +80,7 @@ Each ends with something to look at, and SSX 3 has to ride exactly as before aft
 tests).
 
 1. **Groundwork.** *Done:* the lobby's lists come from any number of games, Tricky's courses and riders among them, and
-   the menu lets them be mixed. Tricky's have no content ids until something can load them, and the lobby says what of the
-   choices can't be played yet. Tricky's importer makes their pictures from the loading screens' cards. `online/src/tricky` has
+   the menu lets them be mixed. The lobby says what of the choices can't be played yet. Tricky's importer makes their pictures from the loading screens' cards. `online/src/tricky` has
    its library, content ids and place in the app's list of games. *Left:* laps in the engine.
    *Done when* the tests have a made-up second game with a course of three laps.
 2. **A course to look at.** *Mostly done, another way:* the owner asked for Tricky's courses under SSX 3 first, so they are
@@ -91,12 +89,12 @@ tests).
    `render/`, and the port's `graphics_*`), as an `online::CoursePicture`, and its ground, rails, paths, start and finish
    read into `online::Course`. Garibaldi first, then the other nine.
    *Done when* all ten can be flown through and look as in the port, side by side, on Vulkan and Direct3D 12.
-3. **Riding alone.** Riding, controls, tricks, points, animation, collisions and camera (`ai/`, `animation/`, `camera/`,
-   `intersect/`, `path/`), what moves and breaks on the course (`object/`), snow spray, and the riders in their first outfits.
+3. **Riding alone.** *The riders are done*, with all their outfits and boards, moved by SSX 3's animations while SSX 3 is what
+   is played (below) and by their own in the menus. *Left:* riding, controls, tricks, points, animation, collisions and camera (`ai/`, `animation/`, `camera/`,
+   `intersect/`, `path/`), what moves and breaks on the course (`object/`), and snow spray.
    *Done when* a ride recorded in the port is the same here within a stated distance, and all ten courses can be ridden to
    the finish.
-4. **A whole race.** The race display and results, sound, announcer and music, computer riders, event settings, and choosing
-   an outfit and board.
+4. **A whole race.** The race display and results, sound, announcer and music, computer riders and event settings.
    *Done when* a race and a showoff against five computer riders on every course play through in Single Event.
 5. **Together.** What others have to know of a Tricky rider (flights, tricks, sounds, hits) sent and checked like SSX 3's;
    raising `kCompatibility`; and the lobby in Tricky's style (below).
@@ -115,11 +113,12 @@ work, from easy to hard:
   content and that one function.
 - **Things on the course.** Boosts, breaking glass and scripts belong to the course's game. With another game's riding the
   course's game still runs them (`online::CourseLife`). *Done for Tricky's courses under SSX 3.*
-- **A rider from another game.** Their skeleton and animations are made for their own game's riding. Someone from Tricky
-  riding as SSX 3 does needs their bones matched to SSX 3's, and has no moves for tricks their game doesn't have.
+- **A rider from another game.** Their skeleton and animations are made for their own game's riding. *Done for Tricky's
+  riders under SSX 3:* a character says what its bones are in neutral terms (`Character::anatomy`), and the played game puts
+  its own skeleton into that body (`Style::AdaptCharacter`, ADR 0006), so they have all of that game's tricks. When Tricky's
+  riding comes, SSX 3's riders need an anatomy too, and Tricky's style the same function.
 
-So the first version keeps an event to one game: its course, riders and riding. Both games can be chosen, one event at a
-time.
+What is left is Tricky's riding, on either game's courses.
 
 ## When to start
 

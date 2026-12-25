@@ -516,7 +516,7 @@ public:
     }
     const std::string_view rider = characterId.substr(std::min(characterId.rfind('/') + 1, characterId.size()));
     for (const Grunts& g : kGrunts) {
-      if (online::ContentGame(characterId) != "ssx3" || rider != g.rider) continue;  // another game's rider has no voice in this one
+      if (rider != g.rider) continue;  // another game's rider of the same name has their voice from here
       if (platform::ReadFile(platform::JoinPath(filesDir, std::string("DATA/AUDIO/") + g.file), bytes)) AddBank(kGruntBank, bytes);
       identity_ = g.identity;
     }

@@ -47,11 +47,11 @@ private:
   rhi::Device& device_;
   rhi::ShaderHandle vertexShader_, fragmentShader_;
   rhi::PipelineHandle solid_, over_, light_;  // what hides things behind it, what doesn't, and what adds to it
-  rhi::SamplerHandle sampler_;
+  rhi::SamplerHandle sampler_, edges_;  // the second doesn't repeat a picture
   rhi::TextureHandle white_, colour_, depth_;
   rhi::BufferHandle vertices_, indices_;
   Figure figure_;
-  std::vector<Texture> textures_;  // one for each part
+  std::vector<Texture> textures_, shines_;  // one for each part; what it reflects, without a handle for one that doesn't
   std::vector<CourseVertex> posed_;
   // Of what burns on them: as they are, and for light, as opaque as they are bright. Without a handle for one that isn't there.
   std::vector<Texture> pictures_, lights_;

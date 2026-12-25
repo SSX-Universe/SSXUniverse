@@ -1,6 +1,7 @@
 #pragma once
 
 // Loads an SSX 3 rider from the player's install: what they wear, put on one skeleton, and the animations they move by.
+#include "animations.h"
 #include "ssx/online/content.h"
 #include "ssx/online/figure.h"
 #include "ssx/online/outfit.h"
@@ -15,6 +16,15 @@ namespace ssx::online::ssx3 {
 // By the rider's key, such as "zoe" (EventCharacter::artKey). False (with `error`) if there is none, or a file can't be read.
 // `outfit` is a Clothes::Text; one that can't be worn gives the usual clothes.
 bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view outfit, online::Character& out, std::string* error);
+
+// What another game's character needs to ride here: the bones of this rider's body and board, how this game has them ride
+// (who, which foot, how large), and the moves for those, once their bones are as long as the character's.
+struct RidersBones {
+  Skeleton skeleton;
+  Build build;
+};
+bool ReadBones(const std::string& filesDir, std::string_view key, RidersBones& out, std::string* error);
+std::shared_ptr<const RiderMoves> MovesFor(const std::string& filesDir, Skeleton skeleton, const Build& build, std::string* error);
 
 // What they have to choose from, with `outfit` on. Null (with `error`) for who has nothing else to wear.
 std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error);

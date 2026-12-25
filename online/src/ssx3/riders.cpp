@@ -286,10 +286,6 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   std::string why;
   if (!BuildRider(models, textures, shines, model, &why)) return fail(std::format("{} can't be put together: {}", who->name, why));
 
-  std::vector<u8> motion;
-  if (!archives.Read("data/char/anm.big|data/char/basic.afl", motion)) return fail("the riders' animations can't be read");
-  std::vector<u8> program;
-  (void)platform::ReadFile(platform::JoinPath(filesDir, kProgram), program);
   out.figure = std::move(model.figure);
   out.simpler = std::move(model.simpler);
   Build build = BuildOf(filesDir, who->id);
@@ -302,10 +298,45 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
     if (kind && place(e.places[0]) && place(e.places[1])) build.effects.push_back({e.kind, {e.places[0], e.places[1]}, e.piece});
     else log::Warn("SSX 3: {} wears an effect the game hasn't ({}, {} {})", who->name, e.kind, e.places[0], e.places[1]);
   }
-  auto moves = std::make_shared<RiderMoves>(std::move(motion), program, std::move(model.skeleton), build);
+  out.moves = MovesFor(filesDir, std::move(model.skeleton), build, error);
+  return out.moves && online::ValidFigure(out.figure, error);
+}
+
+std::shared_ptr<const RiderMoves> MovesFor(const std::string& filesDir, Skeleton skeleton, const Build& build, std::string* error) {
+  const auto fail = [&](const char* why) {
+    if (error) *error = why;
+    return nullptr;
+  };
+  std::vector<u8> motion, program;
+  if (!Archives(filesDir).Read("data/char/anm.big|data/char/basic.afl", motion)) return fail("the riders' animations can't be read");
+  (void)platform::ReadFile(platform::JoinPath(filesDir, kProgram), program);
+  auto moves = std::make_shared<RiderMoves>(std::move(motion), program, std::move(skeleton), build);
   if (moves->Clips() == 0) return fail("the riders' animations are damaged");
-  out.moves = std::move(moves);
-  return online::ValidFigure(out.figure, error);
+  return moves;
+}
+
+bool ReadBones(const std::string& filesDir, std::string_view key, RidersBones& out, std::string* error) {
+  const auto fail = [&](std::string why) {
+    if (error) *error = std::move(why);
+    return false;
+  };
+  const games::ssx3::EventCharacter* who = Find(key);
+  if (!who) return fail(std::format("SSX 3 has no rider {}", key));
+  std::optional<Clothes> clothes;
+  if (!ReadClothes(filesDir, who->id, {}, clothes)) return fail("the riders' outfits can't be read");
+  Archives archives(filesDir);
+  std::vector<ModelFile> models;
+  for (const OutfitFiles::Model& model : clothes->Files().models) {
+    ModelFile file{.name = model.name};
+    if (archives.Read(model.file, file.data)) models.push_back(std::move(file));
+  }
+  RiderModel model;
+  if (!BuildRider(models, {}, {}, model, error)) return false;
+  out.skeleton = std::move(model.skeleton);
+  std::erase_if(out.skeleton.parts, [](const SkeletonPart& p) { return p.id != kBodyPart && p.id != kBoardPart; });
+  for (SkeletonPart& p : out.skeleton.parts) p.shapes.clear();
+  out.build = BuildOf(filesDir, who->id);
+  return MendSkeleton(out.skeleton, error);
 }
 
 std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error) {

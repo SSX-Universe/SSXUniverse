@@ -668,6 +668,7 @@ OnlineView::State OnlineView::Update(float dt) {
         startDirection_ = course_.startDirection;
         starts_ = std::move(course_.starts);
         if (from_) std::tie(start_, startDirection_) = *from_;
+        log::Debug("SSX Online: the start is at {:.2f},{:.2f},{:.2f}, towards {:.3f},{:.3f}", start_.x, start_.y, start_.z, startDirection_.x, startDirection_.y);
         if (!route_.Known()) log::Warn("SSX Online: {} has no way to its finish", courseId_);
         std::map<std::pair<std::string, std::string>, std::vector<i32>> figures;  // one for everybody who looks the same
         for (Other& other : others_) {

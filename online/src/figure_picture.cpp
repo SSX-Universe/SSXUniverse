@@ -37,7 +37,9 @@ FigurePicture::~FigurePicture() {
     if (t) device_.DestroyTexture(t);
   }
   if (sprayVertices_) device_.DestroyBuffer(sprayVertices_);
-  if (sampler_) device_.DestroySampler(sampler_);
+  for (const rhi::SamplerHandle s : {sampler_, edges_}) {
+    if (s) device_.DestroySampler(s);
+  }
   for (const rhi::PipelineHandle p : {solid_, over_, light_}) {
     if (p) device_.DestroyPipeline(p);
   }
@@ -48,7 +50,7 @@ FigurePicture::~FigurePicture() {
 void FigurePicture::Release() {
   for (const Texture& t : textures_) device_.DestroyTexture(t.handle);
   textures_.clear();
-  for (std::vector<Texture>* set : {&pictures_, &lights_}) {
+  for (std::vector<Texture>* set : {&pictures_, &lights_, &shines_}) {
     for (const Texture& t : *set) {
       if (t.handle) device_.DestroyTexture(t.handle);
     }
@@ -88,10 +90,12 @@ bool FigurePicture::Init() {
   light_ = device_.CreateGraphicsPipeline(desc);
   sampler_ = device_.CreateSampler({.mipmapMode = rhi::MipmapMode::Linear, .addressModeU = rhi::AddressMode::Repeat,
                                     .addressModeV = rhi::AddressMode::Repeat, .debugName = "figure picture sampler"});
+  edges_ = device_.CreateSampler({.mipmapMode = rhi::MipmapMode::Linear, .addressModeU = rhi::AddressMode::ClampToEdge,
+                                  .addressModeV = rhi::AddressMode::ClampToEdge, .debugName = "figure picture edges"});
   white_ = device_.CreateTexture({.width = 1, .height = 1, .debugName = "figure picture white"});
   const u8 pixel[4] = {255, 255, 255, 255};
   if (white_) device_.UpdateTexture(white_, {0, 0, 1, 1}, pixel, sizeof(pixel));
-  return solid_.IsValid() && over_.IsValid() && light_.IsValid() && sampler_.IsValid() && white_.IsValid();
+  return solid_.IsValid() && over_.IsValid() && light_.IsValid() && sampler_.IsValid() && edges_.IsValid() && white_.IsValid();
 }
 
 // The same light, with its brightness in the alpha: a menu shows the picture by its alpha, so black has to be clear.
@@ -124,10 +128,12 @@ bool FigurePicture::SetFigure(const Figure& figure, std::span<const Image> pictu
   }
   for (const FigurePart& part : figure.parts) {
     Texture& to = textures_.emplace_back();
+    const bool shines = part.shine >= 0 && part.shineBy > 0.0f;
+    shines_.push_back(shines ? MakeTexture(figure.textures[static_cast<size_t>(part.shine)], "figure picture shine") : Texture{});
     if (part.texture < 0) continue;
     Image image = figure.textures[static_cast<size_t>(part.texture)];
-    // What a solid part's texture keeps there isn't opacity.
-    for (size_t i = 3; !part.seeThrough && i < image.rgba.size(); i += 4) image.rgba[i] = 255;
+    // What a solid part's texture keeps there isn't opacity, but may be how much it shines.
+    for (size_t i = 3; !part.seeThrough && !(shines && part.shinesByAlpha) && i < image.rgba.size(); i += 4) image.rgba[i] = 255;
     to = MakeTexture(image, "figure picture texture");
   }
   for (const Image& image : pictures) {
@@ -189,7 +195,7 @@ void FigurePicture::Draw(rhi::CommandList& cl, const Standing::State& state) {
       if (t.needsMipmaps) cl.GenerateMipmaps(t.handle);
       t.needsMipmaps = false;
     }
-    for (std::vector<Texture>* set : {&pictures_, &lights_}) {
+    for (std::vector<Texture>* set : {&pictures_, &lights_, &shines_}) {
       for (Texture& t : *set) {
         if (t.needsMipmaps) cl.GenerateMipmaps(t.handle);
         t.needsMipmaps = false;
@@ -245,8 +251,16 @@ void FigurePicture::Draw(rhi::CommandList& cl, const Standing::State& state) {
       const FigurePart& part = figure_.parts[i];
       if (part.indexCount == 0) return;
       const rhi::TextureHandle texture = textures_[i].handle ? textures_[i].handle : white_;
-      const rhi::TextureSamplerBinding bindings[3] = {{texture, sampler_}, {white_, sampler_}, {white_, sampler_}};
-      const MaterialUniforms material{.alphaCutoff = cutoff};
+      const bool shines = shines_[i].handle.IsValid();
+      const rhi::TextureSamplerBinding bindings[3] = {{texture, sampler_}, {white_, sampler_}, {shines ? shines_[i].handle : white_, edges_}};
+      MaterialUniforms material{.alphaCutoff = cutoff};
+      if (shines) {
+        material.reflects = static_cast<float>(CourseReflection::Around);
+        material.reflectsByAlpha = part.shinesByAlpha ? 1.0f : 0.0f;
+        material.reflectsBy = std::min(part.shineBy, 1.0f);
+        // As good as solid: at exactly 1 the texture's alpha would be the picture's opacity.
+        if (part.shinesByAlpha && !part.seeThrough) material.hides = 1.0f, material.strength = 0.999f;
+      }
       cl.SetPipeline(pipeline);
       cl.SetFragmentSamplers(0, bindings, 3);
       cl.PushFragmentUniforms(1, &material, sizeof(material));

@@ -15,6 +15,7 @@ add_executable(ssx_tests
   test_memory_cards.cpp
   test_net.cpp
   test_online.cpp
+  test_online_riders.cpp
   test_online_tricky.cpp
   test_party.cpp
   test_images.cpp

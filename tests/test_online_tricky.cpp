@@ -5,6 +5,9 @@
 #include "course_life.h"
 #include "course_scripts.h"
 #include "film.h"
+#include "game/bx/core/hashname.h"
+#include "riders.h"
+#include "standing.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_build.h"
 #include "ssx/online/ground.h"
@@ -350,6 +353,43 @@ SSX_TEST(GamesTakeInEachOthersCourses) {
   CHECK_EQ(course.riderLight.values.size(), size_t{1});
   Character rider;
   CHECK(!style->AdaptCharacter(rider, &error) && !error.empty());
+}
+
+SSX_TEST(TrickyOutfitsAreReadBack) {
+  using tricky::Outfit;
+  CHECK(Outfit::Read("") == Outfit{});
+  CHECK(Outfit{}.Text().empty());
+  const Outfit one{6, 11};
+  CHECK_EQ(one.Text(), "7-12");
+  CHECK(Outfit::Read(one.Text()) == one);
+  // They come from other players too.
+  for (const char* bad : {"0-1", "1-0", "8-1", "1-13", "-", "1", "1-", "-1", "1-1 ", "a-b", "99999999999-1", "1--1"}) CHECK(!Outfit::Read(bad));
+}
+
+SSX_TEST(TrickyAnimationsAreCheckedFirst) {
+  // One animation with one part of two shapes, which stay as they are.
+  constexpr size_t kHeader = 12, kRecord = 0x24;
+  File f(kHeader + 2 * kRecord + 8 + 8);
+  const size_t offsets = kHeader + 2 * kRecord, data = offsets + 8;
+  f.bytes[2] = 3;  // a record more than are used
+  f.bytes.resize(f.bytes.size() + kRecord);
+  f.Put(4, static_cast<i32>(offsets)), f.Put(8, static_cast<i32>(data));
+  f.Put(kHeader, static_cast<i32>(tricky::game::bxStringHash("one")));
+  f.bytes[kHeader + 9] = 1, f.bytes[kHeader + 10] = 5;
+  f.bytes[kHeader + kRecord + 8] = 4;
+  std::vector<tricky::RiderJoints::Part> parts(1);
+  parts[0].id = 4, parts[0].shapes = 2;
+  const std::vector<std::string> names{"one"}, others{"two"};
+  std::string error;
+  CHECK(tricky::CheckClips(f.bytes, parts, names, &error));
+  CHECK(!tricky::CheckClips(f.bytes, parts, others, &error));  // it isn't there
+  File far = f;
+  far.Put(offsets + 4, 1 << 20);  // a track outside of the file
+  CHECK(!tricky::CheckClips(far.bytes, parts, names, &error));
+  parts[0].shapes = 100000;
+  CHECK(!tricky::CheckClips(f.bytes, parts, names, &error));
+  parts[0].shapes = 2;
+  for (size_t size = 0; size < offsets; ++size) CHECK(!tricky::CheckClips(std::span(f.bytes).first(size), parts, names, &error));
 }
 
 SSX_TEST(CurvedGroundIsDrawnAsAGrid) {

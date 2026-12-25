@@ -40,6 +40,23 @@ bool ValidFigure(const Figure& figure, std::string* error) {
   return true;
 }
 
+bool ValidAnatomy(const Anatomy& anatomy, const Figure& figure, std::string* error) {
+  const auto fail = [&](const char* what) {
+    if (error) *error = what;
+    return false;
+  };
+  if (anatomy.bones.size() != figure.intoBones.size()) return fail("a body has other bones than its figure");
+  std::array<int, static_cast<size_t>(BodyPart::Count)> found{};
+  for (size_t i = 0; i < anatomy.bones.size(); ++i) {
+    const Anatomy::Bone& b = anatomy.bones[i];
+    if (b.part >= BodyPart::Count || b.parent >= static_cast<i32>(i) || b.parent < -1) return fail("a body's bone hangs from nothing");
+    ++found[static_cast<size_t>(b.part)];
+  }
+  if (!std::all_of(found.begin() + 1, found.end(), [](int n) { return n == 1; })) return fail("a body lacks a part, or has one twice");
+  if (!(anatomy.size >= 0.1f && anatomy.size <= 10.0f)) return fail("a body has no size");
+  return true;
+}
+
 void PoseFigure(const Figure& figure, std::span<const Placement> bones, std::span<const float> shapes, const LightAround& light, float rim, Vec3 eye, CourseVertex* out) {
   std::vector<Placement> skin(figure.intoBones.size());
   for (size_t i = 0; i < skin.size(); ++i) skin[i] = Combine(figure.intoBones[i], i < bones.size() ? bones[i] : Placement{});
