@@ -10,7 +10,7 @@ On a phone or tablet without a controller, games show one on the screen. **Setti
 
 # Keyboard controls
 
-In SSX 3 the keyboard plays as player 1, with or without a controller plugged in. Its keys can be changed in **Settings > Controls > SSX 3**, also while the game runs. SSX Online's can't be changed yet.
+In SSX 3 and SSX Tricky the keyboard plays as player 1, with or without a controller plugged in. Its keys can be changed in **Settings > Controls**, on the game's tab, also while the game runs. SSX Online's can't be changed yet.
 
 ## SSX 3
 
@@ -28,6 +28,17 @@ In SSX 3 the keyboard plays as player 1, with or without a controller plugged in
 | Enter | Pause |
 
 In the game's menus: the arrows or W A S D move, **Space** chooses, **Backspace** goes back, I and O change tabs, E and Q are the extra options shown on screen. The game still shows a controller's buttons: cross is Space, square is E, circle is Q and triangle is Backspace.
+
+## SSX Tricky
+
+The keys are SSX 3's, changed in **Settings > Controls > SSX Tricky**, but for these:
+
+| Key | What it does |
+|---|---|
+| G / J | Shove left / right |
+| Y / H | Shove forward / back |
+| Q | The circle button, for menus |
+
 
 ## SSX Online
 

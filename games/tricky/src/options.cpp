@@ -6,6 +6,8 @@ const std::vector<Option>& Options() {
   static const char* const kQuality = "Quality of Life";
   static const char* const kGraphics = "Graphics";
   static const char* const kEvents = "Events";
+  static const char* const kControls = "Controller";
+  static const char* const kKeyboard = "Keyboard";
   static const std::vector<Option> kOptions = {
       // Start at the title screen, past EA's logo and the introduction. Read as the front end starts.
       {"skip_intros", "Skip intro videos", false, {}, "", kQuality},
@@ -13,6 +15,32 @@ const std::vector<Option>& Options() {
       {"sharpen_fonts", "Sharpen fonts", true, {}, "", kGraphics},
       // Pipedream and Untracked in single races, showoffs and timed races as well, once they are unlocked.
       {"unrestrict_tracks", "Unrestrict tracks", false, {}, "", kEvents},
+      {"vibration", "Vibration", true, {}, "", kControls, "", true},
+      {"vibration_2", "Player 2 vibration", true, {}, "", kControls, "", true},
+      // The keys stand for the inputs of player 1's controller, laid out as SSX 3's are (its options.cpp), without what
+      // SSX Tricky's button map (DATA/CONFIG/BTNMAP0.DAT) has no use for.
+      {"key_left", "Steer left", false, {}, "A", kKeyboard, "left_stick_left"},
+      {"key_right", "Steer right", false, {}, "D", kKeyboard, "left_stick_right"},
+      {"key_crouch", "Crouch for speed", false, {}, "W", kKeyboard, "left_stick_up"},
+      {"key_brake", "Brake", false, {}, "S", kKeyboard, "left_stick_down"},
+      {"key_jump", "Jump (menus: choose)", false, {}, "Space", kKeyboard, "south"},
+      {"key_boost", "Boost, or tweak a grab", false, {}, "E", kKeyboard, "west"},
+      {"key_circle", "Circle button (menus)", false, {}, "Q", kKeyboard, "east"},
+      {"key_spin_left", "Spin left", false, {}, "Left", kKeyboard, "left"},
+      {"key_spin_right", "Spin right", false, {}, "Right", kKeyboard, "right"},
+      {"key_flip_forward", "Flip forward", false, {}, "Up", kKeyboard, "up"},
+      {"key_flip_back", "Flip back", false, {}, "Down", kKeyboard, "down"},
+      {"key_grab_1", "Grab 1", false, {}, "I", kKeyboard, "left_shoulder"},
+      {"key_grab_2", "Grab 2", false, {}, "K", kKeyboard, "left_trigger"},
+      {"key_grab_3", "Grab 3", false, {}, "O", kKeyboard, "right_shoulder"},
+      {"key_grab_4", "Grab 4", false, {}, "L", kKeyboard, "right_trigger"},
+      {"key_shove_forward", "Shove forward", false, {}, "Y", kKeyboard, "right_stick_up"},
+      {"key_shove_back", "Shove back", false, {}, "H", kKeyboard, "right_stick_down"},
+      {"key_shove_left", "Shove left", false, {}, "G", kKeyboard, "right_stick_left"},
+      {"key_shove_right", "Shove right", false, {}, "J", kKeyboard, "right_stick_right"},
+      {"key_reset", "Back on the track", false, {}, "R", kKeyboard, "back"},
+      {"key_pause", "Pause", false, {}, "Enter", kKeyboard, "start"},
+      {"key_back", "Back in menus", false, {}, "Backspace", kKeyboard, "north"},
   };
   return kOptions;
 }

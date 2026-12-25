@@ -19,6 +19,7 @@
 #include "replay/replay.h"
 
 #include "../core/log.h"
+#include "options_native.h"
 #include "port_game.h"
 
 int port_tick_hz = 60;
@@ -112,6 +113,7 @@ void set_replay_update(int tick)
 int port_tick_next_update(cPadCache* pads)
 {
     if (pads->CacheReadPos == pads->CacheWritePos) return 0;
+    port_update_options();
     g_uncapped = g_race && port::frame_rate_unlimited();
     // Races that aren't being recorded, and pauses, take a new rate at once.
     if (g_race && ++g_sinceReplay > 2 * port_tick_hz && wanted_hz() != port_tick_hz) set_rate(wanted_hz());

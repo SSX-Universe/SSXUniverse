@@ -29,17 +29,14 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Rendering | Render scale and smooth filtering of movies | open | `--render-scale`, render targets included. |
 | Rendering | Light glow (bloom), sun and lens flares | open | As SSX 3's from the course's settings; the PS2 read its depth back for the flares. |
 | Rendering | Riders moved and lit on the graphics card, with shine | done | Moved, lit, faces and shine (`graphics_char.cpp`). |
-| Controls | Vibration, with a setting for each player | open | |
-| Controls | PC controls (keyboard layout), key names in the game | open | `docs/controls.md`. |
-| Settings | SSX Tricky's own option menus give way to the launcher's | open | Options calls `open_menu`; its settings go on Settings > Games > SSX Tricky. |
+| Settings | SSX Tricky's own option menus give way to the launcher's | open | Options calls `open_menu`; its settings go on Settings > Games > SSX Tricky. The launcher's volumes already work, on top of the game's own (`port/game/options_native.cpp`). |
 | Settings | Show times with milliseconds | open | |
 | Settings | Racer difficulty, more race riders, no character restrictions for computer riders | open | As SSX 3's Event settings; more riders means the game's fixed limits size themselves (AGENTS.md 8b). |
 | Settings | Mirror mode | open | |
-| Cheats | The game's cheats and test tools in F1 > Cheats | open | Unlock everything, the hidden riders and boards, uncapped speed, unlimited boost; listed through `SsxCheat`. |
-| Saving | Memory card saves in the shared PS2 cards, and auto saving | open | Every PS2 game shares `PS2 Memory Cards/mc0`; pointers in saved records must stay 4 bytes. |
-| Replays | The automatic replay's highlights after the first drift | open | From the second update after jumping to the next highlight the player is up to a metre or more off (a run with `test_seed` logs it: "replay check"); the first highlight and whole races are exact. It did this before the frame rates, too. |
+| Cheats | More cheats and test tools in F1 > Cheats | open | The game's own codes are there. Uncapped speed and unlimited boost, as SSX 3's, change how a race goes, so replays have to know of them. |
+| Saving | Auto saving | open | Saves are in the shared PS2 cards (`PS2 Memory Cards/mc0`) already. |
+| Replays | The automatic replay's highlights after the first drift | original's bug | Left as it is: the project owner doesn't want the game's own code changed for it. On the jump to the next highlight `cReplay::stepFrame` goes on to count an update in which `isPauseAI` holds the riders still (`rewind` cleared `NextFrame`), so the rest plays an update late. A `return` after that `stepFrame(1)` makes them exact (tried on three courses). |
 | Launcher | Launcher style: menu sounds and music | open | The style's look and font are made from the disc (see Done); SSX 3's has the menus' sounds and music too (`launcher_style.cpp`). |
-| Launcher | Lobby pictures for riders and courses | open | `art/characters/`, `art/courses/`. |
 | Mods | Run from unpacked files, without BIG archives | open | As SSX 3's installs. |
 | Testing | Quick races and repeatable test races | open | `quick_race`, fixed random numbers, computer-driven player, as SSX 3's. |
 | Performance | Measure with Unlimited and fix what is slow | open | |
@@ -62,6 +59,11 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| HUD | Tricky meter and fakie icon higher | 16 of 480 up in a single player's view; the original has them close to the bottom edge. Asked for by the project owner. |
+| Controls | Keyboard, and vibration for each player | Settings > Controls > SSX Tricky. The keyboard did nothing in the game before. Vibration hasn't been tried with a controller. |
+| Settings | The launcher's music, effects and voice volumes | They had no effect. Now they go on top of the volumes in the game's own sound menu; recorded with each at 0. |
+| Cheats | The game's own cheat codes in F1 > Cheats | Unlock everything, full rider attributes, the Mallora board and Mix Master Mike. |
+| Launcher | Lobby pictures for riders and courses | `art/characters/`, `art/courses/`. |
 | Replays | Saved replays load | They were 264 bytes too long for their file (the roster before them is bigger here) and came up as "Broken data". They also bring the update rates they were recorded at. |
 | Frame rate | Races at 60 to 240 updates a second, and Unlimited drawing | The helpers of `ps2/tick.h` (as SSX 3's, plus `tickDivisor`), `port/game/tick.cpp`: riders, cameras, objects, effects and particles at the chosen rate; race times, computer riders' decisions, scripts, HUD, menus and sound in 60ths; menus outside a race always at 60. The rate can change during a race (F1), and a replay changes it where the race did. At 60 a race is exactly what it was before; over 36 races of computer riders at 60, 120 and 240 the speed is within 1%. Replays of a whole race match it to the last bit at 60, 120 and 144. |
 | Sound | Hardware and IOP reverb | Nothing to do: in the player's executable the only call that sets an effect up is SNDSYS_restore's, at the start, with no effect and level 0. The original has no reverb to play. |

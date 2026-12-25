@@ -6385,7 +6385,7 @@ index 64955ea..a4eecec 100644
  // Makes a speech bank from its header, which is loaded from the bank's .hdr file when none is given. Returns 0 if there
  // is no such file.
 diff --git a/src/ui/hudoverlay.cpp b/src/ui/hudoverlay.cpp
-index fdde039..c2e238a 100644
+index fdde039..d8efb5b 100644
 --- a/src/ui/hudoverlay.cpp
 +++ b/src/ui/hudoverlay.cpp
 @@ -1,6 +1,9 @@
@@ -6398,7 +6398,7 @@ index fdde039..c2e238a 100644
  // Order matters for the match.
  #include "bx/appman.h"
  #include "object/objunknown346488.h"
-@@ -175,6 +178,50 @@ void getScoreColourAt(int index, tARGB* colour)
+@@ -175,6 +178,53 @@ void getScoreColourAt(int index, tARGB* colour)
  
  
  
@@ -6443,13 +6443,16 @@ index fdde039..c2e238a 100644
 +    }
 +    moved[index] = *entry;
 +    moved[index].X += side * port_ui_margin();
++    if (index == HUD_AT_FAKIE || index == HUD_AT_METER) {
++        moved[index].Y -= 16.0f; // the original has them close to the bottom edge; the project owner wants them higher
++    }
 +    return &moved[index];
 +}
 +#endif
  
  cHUDOverlay::cHUDOverlay()
  {
-@@ -346,6 +393,12 @@ cHUDOverlay::cHUDOverlay()
+@@ -346,6 +396,12 @@ cHUDOverlay::cHUDOverlay()
          MedalPoints[0] = 800000;
          MedalPoints[1] = 500000;
          MedalPoints[2] = 250000;
@@ -6462,7 +6465,7 @@ index fdde039..c2e238a 100644
      } else {
          SET_MEDAL_POINTS(MedalPoints, course, kVenueGaribaldi, 55000, 40000, 25000)
          SET_MEDAL_POINTS(MedalPoints, course, kVenueSnowdream, 95000, 65000, 35000)
-@@ -748,6 +801,9 @@ void cHUDOverlay::renderBack()
+@@ -748,6 +804,9 @@ void cHUDOverlay::renderBack()
      if (cAppMan::TheAppMan->Game->LessonMan && cAppMan::TheAppMan->Game->LessonMan->isOffCourse()) {
          return;
      }
@@ -6472,7 +6475,7 @@ index fdde039..c2e238a 100644
      float scaleX = 640.0f / cAppMan::TheAppMan->GraphicsMan->GetScreenWidth();
      float scaleY = 480.0f / cAppMan::TheAppMan->GraphicsMan->GetScreenHeight();
      for (int i = 0; i < cAppMan::TheAppMan->Game->NumViews; i++) {
-@@ -772,6 +828,9 @@ void cHUDOverlay::renderFront()
+@@ -772,6 +831,9 @@ void cHUDOverlay::renderFront()
      if (cAppMan::TheAppMan->Game->LessonMan && cAppMan::TheAppMan->Game->LessonMan->isOffCourse()) {
          return;
      }

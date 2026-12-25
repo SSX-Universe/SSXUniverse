@@ -61,6 +61,10 @@ struct PadState {
 bool read_pad(int port, PadState* state);
 // Runs the pad's two motors, 0..1, until the next call.
 void rumble(int port, float large, float small);
+// Stops the motors of the players who have switched vibration off (Settings > Controls); rumble leaves them still then.
+void update_vibration();
+// How loud the player wants a kind of sound (host_api.h's SsxSoundKind), 0..1 without the master volume. SSX 3's port's.
+float sound_volume(int kind);
 
 // Audio output: the host pulls interleaved signed 16-bit stereo PCM at audio_rate() Hz from the game's mixer through
 // this callback, on its own audio thread. port/game registers the callback when its sound back end starts. SSX 3's

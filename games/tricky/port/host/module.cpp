@@ -16,6 +16,7 @@
 #include "../core/log.h"
 #include "../core/threads.h"
 #include "../game/graphics_native.h"
+#include "../game/options_native.h"
 #include "../game/port_game.h"
 #include "../vfs/game_files.h"
 
@@ -121,6 +122,9 @@ SsxGameModule make_module()
     m.size = sizeof(SsxGameModule);
     m.game_id = "tricky";
     m.run = run;
+    m.cheats = port::cheats::list(&m.cheat_count);
+    m.get_cheat = port::cheats::get;
+    m.set_cheat = port::cheats::set;
     return m;
 }
 
@@ -247,12 +251,35 @@ float display_aspect()
     return aspect > 0.0f ? aspect : 4.0f / 3.0f;
 }
 
-// SSX 3's port's.
+// Whether a player wants vibration (Settings > Controls), on unless switched off.
+bool vibration_on(int port)
+{
+    const char* value =
+        g_host && g_host->option ? g_host->option(g_host->host, port == 0 ? "vibration" : "vibration_2") : nullptr;
+    return !value || strcmp(value, "false") != 0;
+}
+
+std::atomic<bool> g_rumbling[2];
+
 void rumble(int port, float large, float small)
 {
-    if (g_host && g_host->rumble) {
-        g_host->rumble(g_host->host, port, large, small);
+    if (port < 0 || port > 1 || !g_host || !g_host->rumble) return;
+    if (!vibration_on(port)) large = small = 0.0f;
+    g_rumbling[port] = large > 0.0f || small > 0.0f;
+    g_host->rumble(g_host->host, port, large, small);
+}
+
+void update_vibration()
+{
+    for (int i = 0; i < 2; i++) {
+        if (g_rumbling[i] && !vibration_on(i)) rumble(i, 0.0f, 0.0f);
     }
+}
+
+// SSX 3's port's.
+float sound_volume(int kind)
+{
+    return g_host && g_host->sound_volume ? g_host->sound_volume(g_host->host, kind) : 1.0f;
 }
 
 bool read_pad(int port, PadState* state)
