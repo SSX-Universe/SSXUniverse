@@ -2,6 +2,7 @@
 
 #include "ssx/online/ground.h"
 
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -16,6 +17,8 @@ struct OwnCourse {
   int venue = -1;
   game::cPathSys* paths = nullptr;
   std::vector<int> patches, solids, rails;
+  // The models of the start and the finish area (their rows), for the views that stand at them.
+  std::array<std::optional<std::array<float, 16>>, 2> areas;
 };
 // Nothing for a course of another game.
 std::optional<OwnCourse> OwnCourseOf(const Ground& ground);

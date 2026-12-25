@@ -15,14 +15,17 @@ cRace::cRace()
     Game.AI = &AI;
     Game.SnowCache = &Surfaces;
     Game.OverlayMan = &Overlays;
-    Game.Views[0].Camera = &Camera;
     Aggression = new cAggressionManager;
     Surfaces.init();
+    enter();
+    Camera = new cBxCamera;
+    Game.Views[0].Camera = Camera;
 }
 
 cRace::~cRace()
 {
     delete Aggression;
+    delete Camera;
     if (Now == this) {
         Now = 0;
         cAppMan::TheAppMan = 0;
@@ -76,6 +79,14 @@ float terrainIntersect(cCourseData* table, cWorldIntersectType* test, tIntersect
 float staticObjectIntersect(cCourseData* table, cWorldIntersectType* test, tIntersectInfo* info)
 {
     return table->hitObject(*test, *info);
+}
+
+bool hitsSolid(cCourseData* table, cWorldIntersectType* test, tIntersectInfo* info)
+{
+    if (terrainIntersect(table, test, info, 0) > 0.0f) {
+        return true;
+    }
+    return staticObjectIntersect(table, test, info) > 0.0f && info->Inst && info->Inst->IsSolid && info->Inst->Mass != 0.0f;
 }
 
 void onInstanceCollide(tInstanceRecord* inst, cBoarder* rider, const tCollideInfo* hit, const tIntersectInfo*)

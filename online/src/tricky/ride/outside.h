@@ -12,6 +12,7 @@
 #include "intersect/intersect.h"
 #include "main/gamedata.h"
 #include "main/raceprogress.h"
+#include "camera/bxcamera.h"
 #include "sound/speech.h"
 #include "math/eamath.h"
 #include "path/pathsys.h"
@@ -38,6 +39,9 @@ public:
     virtual float hitObject(const cWorldIntersectType& test, tIntersectInfo& info) = 0;
     virtual bool findRail(const t4Vector& position, tIntersectInfo& info) = 0;
     virtual void meetObject(cBoarder& rider, tInstanceRecord& inst, const tCollideInfo& hit) = 0;
+
+    // Where the model of the start or the finish area stands (tCamStageArea), if the course has it.
+    virtual bool findStageArea(int area, t4Matrix& place) = 0;
 
     float Bottom = -1e10f; // the lowest place of the course
 };
@@ -114,21 +118,6 @@ public:
     int RailSurface = -1; // what the rail under a rider is made of
     int NumTrickNamesSaid = 0;
     std::vector<tHeard> Heard; // since whoever listens last emptied it
-};
-
-// ---- The view of a rider (camera/bxcamera.h)
-
-class cBxCamera {
-public:
-    void restartView() { Restarts++; }
-    void restartActiveView() { Restarts++; }
-    void startScript(const char* name, int) { Script = name; }
-    void stopScript(int) { Script = 0; }
-    bool isScriptPlaying() const { return false; }
-
-    bool IsWaiting = false;
-    int Restarts = 0;       // how often it has started anew
-    const char* Script = 0; // the one asked for last
 };
 
 // ---- What a race has and this one doesn't, or not here
@@ -230,7 +219,8 @@ struct cRace {
     cAI AI;
     cSurfPropCache Surfaces;
     cOverlayMan Overlays;
-    cBxCamera Camera;
+    cBxCamera* Camera = 0;
+    tCameraWorld Cameras;
     cBXAudio Audio;
     cGameData GameData;
     cPathSys* Paths = 0;

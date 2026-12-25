@@ -6,6 +6,7 @@
 #include "course_scripts.h"
 #include "film.h"
 #include "game/bx/core/hashname.h"
+#include "ride/camera_files.h"
 #include "ride/race_stage.h"
 #include "riders.h"
 #include "stage.h"
@@ -441,6 +442,39 @@ SSX_TEST(TrickyAnimationsAreCheckedFirst) {
   CHECK(!tricky::CheckClips(f.bytes, parts, names, &error));
   parts[0].shapes = 2;
   for (size_t size = 0; size < offsets; ++size) CHECK(!tricky::CheckClips(std::span(f.bytes).first(size), parts, names, &error));
+}
+
+SSX_TEST(TrickyCameraFilesAreCheckedFirst) {
+  // One camera and one script, as the game's files have them: a header with where each kind begins, then records that say where
+  // the next is, with a name.
+  std::vector<u8> file(0x20 + 0x20 + 0x174 + 0x20 + 0x374, 0xBE);  // what nobody set is what was in the memory
+  const auto put = [&file](size_t at, i32 value) { std::memcpy(file.data() + at, &value, 4); };
+  constexpr i32 kCamera = 0x20, kScript = kCamera + 0x20 + 0x174;
+  for (size_t kind = 0; kind < 8; ++kind) put(4 * kind, -1);
+  put(4, kCamera), put(12, kScript);
+  for (const i32 record : {kCamera, kScript}) put(static_cast<size_t>(record), -1), put(static_cast<size_t>(record) + 8, record + 0x20);
+  constexpr size_t kCount = kScript + 0x20 + 0x370;
+  put(kCount, 20);
+  std::string error;
+  std::vector<u8> good = file;
+  CHECK(tricky::ReadyCameraFile(good, &error));
+  CHECK(good[kCamera + 0x1F] == 0);  // its name ends
+  // The camera's target was nobody.
+  i32 target = -1;
+  std::memcpy(&target, good.data() + kCamera + 0x20 + 4, 4);
+  CHECK(target == 0);
+  // More parts than there is room for, a record that comes after itself, one outside of the file, and a file cut short.
+  std::vector<u8> bad = file;
+  bad[kCount] = 21;
+  CHECK(!tricky::ReadyCameraFile(bad, &error));
+  bad = file, bad[kCamera] = 0x20, bad[kCamera + 1] = bad[kCamera + 2] = bad[kCamera + 3] = 0;
+  CHECK(!tricky::ReadyCameraFile(bad, &error));
+  bad = file, bad[6] = 0x10;
+  CHECK(!tricky::ReadyCameraFile(bad, &error));
+  for (size_t size = 0; size < file.size(); size += 13) {
+    bad.assign(file.begin(), file.begin() + static_cast<std::ptrdiff_t>(size));
+    CHECK(!tricky::ReadyCameraFile(bad, &error));
+  }
 }
 
 SSX_TEST(TrickyRidersAreCheckedFirst) {

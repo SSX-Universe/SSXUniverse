@@ -1,10 +1,12 @@
 #include "ssx/online/tricky/style.h"
 
 #include "own_course.h"
+#include "ride/camera_files.h"
 #include "ride/race_stage.h"
 #include "rider_archive.h"
 #include "riders.h"
 #include "standing.h"
+#include "ssx/games/common/ps2_skin.h"
 #include "ssx/games/tricky/events.h"
 #include "ssx/online/hud.h"
 #include "ssx/online/sounds.h"
@@ -12,6 +14,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstring>
 #include <format>
 #include <map>
 #include <sstream>
@@ -22,65 +25,46 @@ namespace {
 
 using Banks = std::map<int, std::vector<u8>>;
 
-// Their looks at the race so far: from behind, until the game's own camera is here.
-class Behind {
-public:
-  void Look(const RiderState& at, bool first, CameraView& out) {
-    constexpr float kBack = 4.5f, kUp = 1.9f, kAhead = 2.0f, kFollows = 0.08f, kSlow = 2.0f;
-    const Vec3 flat{at.velocity.x, at.velocity.y, 0.0f};
-    const Vec3 way = Length(flat) > kSlow ? Normalised(flat) : Normalised(Vec3{at.board.y.x, at.board.y.y, 0.0f});
-    way_ = first ? way : Normalised(way_ + (way - way_) * kFollows);
-    if (!(Length(way_) > 0.5f)) way_ = way;
-    const Vec3 up{0, 0, 1};
-    out.position = at.board.offset - way_ * kBack + up * kUp;
-    const Vec3 to = at.board.offset + way_ * kAhead + up * 0.8f - out.position;
-    out.yaw = std::atan2(to.y, to.x);
-    out.pitch = std::atan2(to.z, std::hypot(to.x, to.y));
-  }
-
-private:
-  Vec3 way_{0, 1, 0};
-};
-
 class TrickyRiders final : public online::Riders {
 public:
-  TrickyRiders(const Ground& ground, const CourseRoute& route, std::vector<StageRider> riders, std::vector<bool> shown, std::shared_ptr<const Banks> banks, const std::string& buttons, const StageRules& rules)
+  TrickyRiders(const Ground& ground, const CourseRoute& route, std::vector<StageRider> riders, std::vector<bool> shown, std::shared_ptr<const Banks> banks, StageCameras cameras, const std::string& buttons, const StageRules& rules)
       : shown_(std::move(shown)), banks_(std::move(banks)), states_(riders.size()) {
     std::vector<StageBank> data;
     for (const auto& [number, bytes] : *banks_) data.push_back({number, bytes});
-    stage_ = std::make_unique<RaceStage>(ground, route, OwnCourseOf(ground), riders, data, buttons, rules);
+    stage_ = std::make_unique<RaceStage>(ground, route, OwnCourseOf(ground), riders, data, std::move(cameras), buttons, rules);
     states_.resize(stage_->Count());
-    Show(true);
+    Show();
   }
 
   size_t Count() const override { return states_.size(); }
   void Step(std::span<const RideInput> inputs) override {
     stage_->Step(inputs);
-    Show(false);
+    Show();
   }
   const RiderState& State(size_t rider) const override { return states_[rider]; }
   void Place(size_t rider, const RiderState* state) override { stage_->Place(rider, state); }
   void Watch(size_t rider) override {
-    if (rider < states_.size() && std::exchange(watched_, rider) != rider) camera_.Look(states_[watched_], true, states_[0].camera);
+    stage_->Watch(rider);
+    stage_->View(states_[0].camera);
   }
+  void NextCamera() override { stage_->NextCamera(); }
+  std::string CameraName() const override { return stage_->CameraName(); }
   void Meet(CourseLife* life) override { stage_->Meet(life); }
   void Take(const LifeGift& gift) override { stage_->Take(gift); }
 
 private:
-  void Show(bool first) {
+  void Show() {
     for (size_t i = 0; i < states_.size(); ++i) {
       stage_->Show(i, states_[i]);
       if (!shown_[i]) states_[i].bones.clear(), states_[i].shapes.clear();
     }
-    if (!states_.empty()) camera_.Look(states_[watched_], first, states_[0].camera);
+    if (!states_.empty()) stage_->View(states_[0].camera);
   }
 
   std::vector<bool> shown_;  // who has bones of this game
   std::shared_ptr<const Banks> banks_;
   std::unique_ptr<RaceStage> stage_;
   std::vector<RiderState> states_;
-  Behind camera_;
-  size_t watched_ = 0;
 };
 
 // Without riders, when the game's files can't be read: everybody stays where they are.
@@ -152,7 +136,7 @@ public:
     std::vector<u8> books, buttons;
     if (!platform::ReadFile(platform::JoinPath(filesDir_, "DATA/TUTORIAL/TRICKDEF.DAT"), books) || !ReadTrickBooks(books)) log::Warn("SSX Tricky: the trick books can't be read");
     if (!platform::ReadFile(platform::JoinPath(filesDir_, "DATA/CONFIG/BTNMAP0.DAT"), buttons)) log::Warn("SSX Tricky: the game's buttons can't be read");
-    return std::make_unique<TrickyRiders>(ground, route, std::move(all), std::move(shown), banks_, std::string(buttons.begin(), buttons.end()), RulesFrom(rules));
+    return std::make_unique<TrickyRiders>(ground, route, std::move(all), std::move(shown), banks_, CamerasFor(ground), std::string(buttons.begin(), buttons.end()), RulesFrom(rules));
   }
 
   std::unique_ptr<Hud> LoadHud(std::string* error) const override {
@@ -173,7 +157,7 @@ public:
     if (!ReadBanks(all)) return nullptr;
     std::vector<StageBank> data;
     for (const auto& [number, bytes] : *banks_) data.push_back({number, bytes});
-    return std::make_unique<RaceStage>(ground, route, OwnCourseOf(ground), all, data, std::string(), std::move(stage));
+    return std::make_unique<RaceStage>(ground, route, OwnCourseOf(ground), all, data, CamerasFor(ground), std::string(), std::move(stage));
   }
 
 private:
@@ -185,6 +169,25 @@ private:
       return n >= low && n <= high ? n : standard;
     };
     return {.kind = rules.kind, .abilities = static_cast<float>(number("abilities", 0, 100, 0)) / 100.0f, .difficulty = number("difficulty", 0, 2, 1)};
+  }
+
+  // The game's views: of the course if it is one of its own, and those for every course.
+  StageCameras CamerasFor(const Ground& ground) const {
+    const auto read = [&](const std::string& name) {
+      std::vector<u8> file;
+      std::string why = "it is missing";
+      if (name.empty() || (platform::ReadFile(platform::JoinPath(filesDir_, "DATA/CAMERA/" + name + ".CML"), file) && ReadyCameraFile(file, &why))) return file;
+      log::Warn("SSX Tricky: the cameras {}: {}", name, why);
+      return std::vector<u8>{};
+    };
+    const std::optional<OwnCourse> own = OwnCourseOf(ground);
+    // kCameraShakeOffsets, where the American version has it (the decomp's symbol_addrs.txt).
+    std::vector<float> shakes(kShakeOffsets);
+    std::vector<u8> program;
+    (void)platform::ReadFile(platform::JoinPath(filesDir_, "SLUS_203.26"), program);
+    if (const size_t at = games::common::OffsetInProgram(program, 0x337798, kShakeOffsets * 4); at != 0) std::memcpy(shakes.data(), program.data() + at, kShakeOffsets * 4);
+    for (float& s : shakes) s = s >= -10.0f && s <= 10.0f ? s : 0.0f;
+    return {.course = read(own ? CameraFileOf(own->venue) : ""), .common = read("COMMONOB"), .scripts = read("SCRIPTS"), .shakes = std::move(shakes)};
   }
 
   // Somebody of this game, whose bones another game's rider goes by.
@@ -255,12 +258,14 @@ bool ReadLine(const std::string& text, RideLine& l) {
 bool CheckRide(const std::string& filesDir, std::string_view characterId, std::string_view outfit, const Ground& ground, const CourseRoute& route, const std::string& path) {
   std::vector<u8> bytes;
   if (!platform::ReadFile(path, bytes)) return false;
-  std::vector<RideLine> lines;
+  std::map<int, std::vector<RideLine>> everybody;
   std::istringstream in(std::string(bytes.begin(), bytes.end()));
   for (std::string text; std::getline(in, text);) {
     RideLine line;
-    if (ReadLine(text, line) && line.rider == 0) lines.push_back(line);
+    if (!ReadLine(text, line)) continue;
+    everybody[line.rider].push_back(line);
   }
+  const std::vector<RideLine>& lines = everybody[0];
   if (lines.size() < 2) return false;
   Character who;
   std::string error;
@@ -270,6 +275,22 @@ bool CheckRide(const std::string& filesDir, std::string_view characterId, std::s
   }
   const RiderSetup setup{who.moves, lines[0].place * 0.01f, lines[0].front, MovedBy::Player};
   const TrickyStyle style(filesDir);
+  // What the camera did in the same steps (record_view), if that is there: its place, the way it looks and its angle.
+  struct Seen {
+    Vec3 place, way;
+    float angle = 0;
+  };
+  std::map<int, Seen> views;
+  int seenRider = 0;  // whom it shows
+  if (std::vector<u8> text; platform::ReadFile(path + ".view", text)) {
+    std::istringstream from(std::string(text.begin(), text.end()));
+    for (std::string l; std::getline(from, l);) {
+      std::istringstream parts(l);
+      int tick = 0, rider = 0, motion = 0, control = 0;
+      Seen v;
+      if (parts >> tick >> rider >> motion >> control >> v.place.x >> v.place.y >> v.place.z >> v.way.x >> v.way.y >> v.way.z >> v.angle) views[tick] = v, seenRider = rider;
+    }
+  }
   for (const bool plain : {false, true}) {
     auto stage = style.StageFor(ground, route, {&setup, 1}, {}, plain);
     if (!stage) return false;
@@ -341,6 +362,30 @@ bool CheckRide(const std::string& filesDir, std::string_view characterId, std::s
     }
     for (const auto& [what, times] : others) log::Debug("  motion {}: {} times", what, times);
   }
+  // The camera follows whom it showed all the way along, on its own.
+  const std::vector<RideLine>& shown = everybody[seenRider];
+  if (views.empty() || shown.empty()) return true;
+  auto stage = style.StageFor(ground, route, {&setup, 1}, {}, true);
+  if (!stage) return false;
+  Spread away, turned, wider;
+  for (size_t i = 0; i < shown.size(); ++i) {
+    const RideInput going{.phase = RidePhase::Riding};
+    stage->Put(0, shown[i > 0 ? i - 1 : 0]);
+    stage->Follow(0, shown[i].command);
+    stage->Step({&going, 1});
+    const auto seen = views.find(shown[i].tick);
+    CameraView view;
+    if (i < 240 || seen == views.end() || !stage->View(view)) continue;
+    const float angle = 2.0f * std::atan(std::tan(std::clamp(seen->second.angle * 0.5f, 0.054831136f, 1.3962634f)) * 0.75f);
+    away.all.push_back(Length(view.position * 100.0f - seen->second.place));
+    turned.all.push_back(Length(view.Forward() - seen->second.way) * 57.29578f);
+    wider.all.push_back(std::abs(view.fieldOfView - angle) * 57.29578f);
+    if (i % 60 == 0) log::Debug("  camera step {} (motion {}): {:.2f} cm, {:.2f} degrees apart", i, shown[i].motion, away.all.back(), turned.all.back());
+  }
+  log::Info("The camera, after rider {} of the recording, {} steps", seenRider, away.all.size());
+  log::Info("    place (cm): {}", away.Text());
+  log::Info("    way (degrees): {}", turned.Text());
+  log::Info("    angle (degrees): {}", wider.Text());
   return true;
 }
 

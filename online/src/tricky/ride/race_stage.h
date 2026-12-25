@@ -45,6 +45,14 @@ struct StageBank {
 std::vector<int> BanksFor(const RiderJoints& joints);
 std::string BankFile(int bank);
 
+// What the game's cameras go by: its files for the course (nothing for another game's), for every course, and its scripts, each
+// from ReadyCameraFile. They are written into, so every race has its own.
+inline constexpr size_t kShakeOffsets = 189;
+struct StageCameras {
+  std::vector<u8> course, common, scripts;
+  std::vector<float> shakes;  // how far off a shaking one is, step by step (kShakeOffsets of them)
+};
+
 // Whether the game's code can pose somebody with these joints.
 bool CanRide(const RiderJoints& joints);
 
@@ -72,7 +80,7 @@ class RaceStage {
 public:
   // `own`: null for another game's course. `buttons`: the install's BTNMAP0.DAT, or empty for the game's usual ones. All but
   // the banks' data have to outlive it.
-  RaceStage(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> own, std::span<const StageRider> riders, std::span<const StageBank> banks, const std::string& buttons, const StageRules& rules);
+  RaceStage(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> own, std::span<const StageRider> riders, std::span<const StageBank> banks, StageCameras cameras, const std::string& buttons, const StageRules& rules);
   ~RaceStage();
   RaceStage(const RaceStage&) = delete;
   RaceStage& operator=(const RaceStage&) = delete;
@@ -83,6 +91,11 @@ public:
   void Take(const LifeGift& gift);
   void Place(size_t rider, const RiderState* state);  // for one whom another machine moves
   void Show(size_t rider, RiderState& state);         // as they are after a step
+  // Whom the camera shows: 0 the first player as they play, others as the game's replays do.
+  void Watch(size_t rider);
+  void NextCamera();
+  const char* CameraName() const;
+  bool View(CameraView& view) const;  // false while there is nothing to see
 
   // To hold the riding against the game's: a rider does what a command of the game says, rather than their controller; is put into
   // the state that was written down; and what would be written down of them.

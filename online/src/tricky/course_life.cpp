@@ -11,7 +11,10 @@
 #include "ssx/online/ground.h"
 #include "ssx/online/options.h"
 
+#include "bx/core/hashname.h"
+
 #include <algorithm>
+#include <cstring>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -483,6 +486,11 @@ public:
     for (u32 i = 0; i < ground.RailCount(); ++i) {
       const game::tSplineRecord* rail = game::getRail(&files_->course.Play().Resolver.RefMan, ground.Rail(i).known);
       own.rails.push_back(rail ? static_cast<int>(rail->m_eSurfaceType) : -1);
+    }
+    const auto& areas = files_->course.Play().Resolver.RefMan;
+    for (size_t i = 0; i < own.areas.size(); ++i) {
+      const auto* model = game::ps2_ptr_cast<const game::tInstanceRecord*>(const_cast<game::cCourseRefMan&>(areas).findInstanceByHash(game::bxStringHash(i == 0 ? "Mdl_StageArea_Start_0" : "Mdl_StageArea_Finish_0")));
+      if (model) std::memcpy(own.areas[i].emplace().data(), &model->m_fmTransform, sizeof(float) * 16);
     }
     return own;
   }

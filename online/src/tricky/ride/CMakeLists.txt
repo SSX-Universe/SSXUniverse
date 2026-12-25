@@ -28,6 +28,16 @@ add_library(ssx_online_tricky_ride STATIC
   ai/ridermetrix.cpp
   ai/trickdefs.cpp
   animation/boardermodel.cpp
+  camera/bxcamera.cpp
+  camera/camcamera.cpp
+  camera/camdata.cpp
+  camera/camdirector.cpp
+  camera/camfile.cpp
+  camera/camlook.cpp
+  camera/campath.cpp
+  camera/camregion.cpp
+  camera/offlineobject.cpp
+  camera_files.cpp
   input/input.cpp
   input/inputmap.cpp
   intersect/riderspheretree.cpp

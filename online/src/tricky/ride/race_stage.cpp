@@ -6,6 +6,7 @@
 #include "ai/computer.h"
 #include "ai/player.h"
 #include "ai/trickname.h"
+#include "camera/bxcamera.h"
 #include "input/input.h"
 #include "input/padcache.h"
 #include "intersect/worldboarder.h"
@@ -117,6 +118,13 @@ public:
     Found(hit.place, hit.direction, -1, ride::kHITTYPE_TERRAIN, info);
     const int known = own_ && hit.rail < own_->rails.size() ? own_->rails[hit.rail] : -1;
     info.Stype = Good(known) ? known : SurfaceOf(ground_.Rail(hit.rail).kind, false);
+    return true;
+  }
+
+  bool findStageArea(int area, t4Matrix& place) override {
+    if (!own_ || area < 1 || static_cast<size_t>(area) > own_->areas.size() || !own_->areas[static_cast<size_t>(area) - 1]) return false;
+    const auto& of = *own_->areas[static_cast<size_t>(area) - 1];
+    for (size_t row = 0; row < 4; ++row) place.Rows[row] = t4Vector(of[4 * row], of[4 * row + 1], of[4 * row + 2], of[4 * row + 3]);
     return true;
   }
 
@@ -335,9 +343,12 @@ struct RaceStage::Set {
   std::vector<LifeGift> gifts;
   StageRules rules;
   bool begun = false;
+  StageCameras cameras;
+  size_t watched = 0;
+  bool looksBack = false;
 
-  Set(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> of, std::span<const StageRider> who, std::span<const StageBank> data, const std::string& map, const StageRules& r)
-      : own(std::move(of)), course(ground, own), rules(r) {
+  Set(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> of, std::span<const StageRider> who, std::span<const StageBank> data, StageCameras views, const std::string& map, const StageRules& r)
+      : own(std::move(of)), course(ground, own), rules(r), cameras(std::move(views)) {
     race.enter();
     if (!own || !own->paths || own->paths->NumTrackPaths <= 0 || own->paths->NumAIPaths <= 0 || !own->paths->getMainPath()) made.emplace(route, who);
     race.Paths = made ? &made->paths : own->paths;
@@ -380,6 +391,12 @@ struct RaceStage::Set {
       Load(me);
     }
     for (const auto& r2 : riders) PutAtStart(*r2);
+    const auto file = [](std::vector<u8>& f) { return f.empty() ? nullptr : static_cast<void*>(f.data()); };
+    static_assert(kShakeOffsets == NUM_SHAKE_OFFSETS);
+    if (cameras.shakes.size() == kShakeOffsets) std::copy(cameras.shakes.begin(), cameras.shakes.end(), race.Cameras.ShakeOffsets);
+    race.Cameras.Track = file(cameras.course), race.Cameras.Common = file(cameras.common), race.Cameras.Scripts = file(cameras.scripts);
+    if (!riders.empty()) race.Camera->setRider(riders[0]->rider.get()), race.Camera->restartView();
+    StepCamera();
   }
 
   void Load(Riding& me) {
@@ -438,6 +455,21 @@ struct RaceStage::Set {
     r.updateCollideInfo();
   }
 
+  // cAI::updateEyesView, and what cCamControl does in a step.
+  void StepCamera() {
+    if (riders.empty()) return;
+    ride::cBxCamera& camera = *race.Camera;
+    if (Riding& me = *riders[0]; me.player && watched == 0 && race.AI.CurrentAIState == ride::AIS_Race) {
+      const bool held = looksBack && me.input.isExact(ride::kIS_CameraReverse);
+      if (!held) looksBack = me.input.isExactPressed(ride::kIS_CameraReverse);
+      camera.setEyesView(held ? 1 : 0);
+    }
+    camera.update();
+    if (Finite(ToVec3(camera.Shot.Position)) && std::isfinite(camera.Shot.Yaw + camera.Shot.Pitch + camera.Shot.Roll + camera.Shot.FieldOfView)) return;
+    log::Warn("SSX Tricky: the camera was nowhere, and starts anew");
+    camera.reset();
+  }
+
   bool Mine(const Riding& r) const { return r.setup.by != MovedBy::Elsewhere; }
 
   void Give(const LifeGift& gift) {
@@ -458,7 +490,10 @@ struct RaceStage::Set {
       case Kind::Boost: r.flagEventBoostPowerUp(gift.amount); break;
       case Kind::SpeedBoost: r.extendSpeedBoost(gift.amount); break;
       case Kind::TrickBoost: r.extendTrickBoost(gift.amount); break;
-      case Kind::Time: case Kind::Shake: break;  // the event's, and the camera's
+      case Kind::Shake:
+        if (gift.rider == watched) race.Camera->startShake(std::clamp(gift.seconds, 0.0f, 60.0f), std::clamp(gift.amount, 0.0f, 1.0f));
+        break;
+      case Kind::Time: break;  // the event's
     }
   }
 
@@ -490,8 +525,8 @@ struct RaceStage::Set {
   }
 };
 
-RaceStage::RaceStage(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> own, std::span<const StageRider> riders, std::span<const StageBank> banks, const std::string& buttons, const StageRules& rules)
-    : set_(std::make_unique<Set>(ground, route, std::move(own), riders, banks, buttons, rules)) {}
+RaceStage::RaceStage(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> own, std::span<const StageRider> riders, std::span<const StageBank> banks, StageCameras cameras, const std::string& buttons, const StageRules& rules)
+    : set_(std::make_unique<Set>(ground, route, std::move(own), riders, banks, std::move(cameras), buttons, rules)) {}
 
 RaceStage::~RaceStage() {
   set_->race.enter();
@@ -535,6 +570,7 @@ void RaceStage::Step(std::span<const RideInput> inputs) {
     r->rider->updateCollideInfo();
     r->rider->savePrevGridCell();
   }
+  s.StepCamera();
 }
 
 void RaceStage::Place(size_t rider, const RiderState* state) {
@@ -549,6 +585,11 @@ void RaceStage::Place(size_t rider, const RiderState* state) {
   r.SphereTree.ApplyOffset(by);
   if (!state) return;
   r.Velocity = Way4(state->velocity, 100.0f);
+  r.RiderMatrix.Rows[3] = r.BoardMatrix.Rows[3] = r.SurfacePos = at;  // what the camera goes by
+  for (const int part : {ride::kModelPart_Body, ride::kModelPart_Board}) {
+    if (r.Model.Parts[part]) r.Model.Parts[part]->Matrices[0].Rows[3] = at;
+  }
+  r.Heading = std::atan2(-state->board.y.x, state->board.y.y);
   r.Side = Way4(state->board.x), r.Forward = Way4(state->board.y), r.Up = Way4(state->board.z);
   r.updateTrackPath();
 }
@@ -584,6 +625,54 @@ void RaceStage::Show(size_t rider, RiderState& state) {
   state.flight.since = me.since, state.flight.turnedAt = me.turnedAt;
   state.points = static_cast<u32>(std::max(r.RiderMetrix.Totals.TotalPoints, 0));
   state.fade = std::clamp(r.FadeAlpha, 0.0f, 1.0f);
+}
+
+void RaceStage::Watch(size_t rider) {
+  Set& s = *set_;
+  if (rider >= s.riders.size() || std::exchange(s.watched, rider) == rider) return;
+  s.race.enter();
+  ride::cBxCamera& camera = *s.race.Camera;
+  camera.setRider(s.riders[rider]->rider.get());
+  camera.stopScript(1);
+  camera.IsReplay = rider != 0;
+  if (rider != 0) camera.setMode(ride::kCameraMode_Demo);  // as startReplayCamera
+  else camera.applyView();
+  camera.restartView();
+}
+
+// nextReplayCamera.
+void RaceStage::NextCamera() {
+  Set& s = *set_;
+  s.race.enter();
+  ride::cBxCamera& camera = *s.race.Camera;
+  if (!camera.IsReplay) return;
+  int mode = camera.getMode() + 1;
+  if (mode > ride::kCameraMode_Demo) mode = ride::kCameraMode_Board;
+  if (mode == ride::kCameraMode_ChaseEyes) ++mode;
+  camera.stopScript(1);
+  camera.setMode(mode);
+  camera.restartView();
+}
+
+const char* RaceStage::CameraName() const {
+  switch (set_->race.Camera->getMode()) {
+    case ride::kCameraMode_Board: return "Board camera";
+    case ride::kCameraMode_ChaseFar: return "Far camera";
+    case ride::kCameraMode_ChaseOverHead: return "Overhead camera";
+    case ride::kCameraMode_Demo: return "Course cameras";
+    default: return "Close camera";
+  }
+}
+
+// cGame::updateViews.
+bool RaceStage::View(CameraView& view) const {
+  const ride::tCamShot& shot = *set_->race.Camera->getShot();
+  if (set_->riders.empty()) return false;
+  view.position = ToVec3(shot.Position) * kMetres;
+  view.yaw = shot.Yaw, view.pitch = shot.Pitch, view.roll = -shot.Roll;
+  // The game's angle is what a 4:3 picture shows across; ours is what any shows up and down.
+  view.fieldOfView = 2.0f * std::atan(std::tan(std::clamp(shot.FieldOfView * 0.5f, 0.054831136f, 1.3962634f)) * 0.75f);
+  return true;
 }
 
 void RaceStage::Follow(size_t rider, std::optional<u32> command) {

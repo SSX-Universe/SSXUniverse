@@ -22,6 +22,8 @@ bool splineIntersect(cCourseData* table, const t4Vector& position, const t4Vecto
 float terrainIntersect(cCourseData* table, cWorldIntersectType* test, tIntersectInfo* info, tIntHint* hint);
 // A hit on an instance without a surface type, or -1. ONLINE: also on those that move (cControllerNode::intersectInstance).
 float staticObjectIntersect(cCourseData* table, cWorldIntersectType* test, tIntersectInfo* info);
+// Whether the way is blocked: by the terrain, or by an instance that is solid and has a mass.
+bool hitsSolid(cCourseData* table, cWorldIntersectType* test, tIntersectInfo* info);
 // A rider hits something: what their hit sets off, and what it is from now on (cControllerNode, object/railmannode.cpp).
 void onInstanceCollide(tInstanceRecord* inst, cBoarder* rider, const tCollideInfo* hit, const tIntersectInfo* info);
 

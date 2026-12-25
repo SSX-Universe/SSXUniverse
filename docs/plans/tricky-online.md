@@ -90,8 +90,8 @@ tests).
    *Done when* all ten can be flown through and look as in the port, side by side, on Vulkan and Direct3D 12.
 3. **Riding alone.** *Riding is done*, with all riders, outfits and boards: controls, tricks, points, animation, collisions,
    rails, falls, boost and the computer riders are copies in `online/src/tricky/ride`, around which `race_stage.cpp` stands in
-   for the game's race. All ten courses can be ridden to the finish, and so can another game's. *Left:* the camera
-   (`camera/`), snow spray, and laps.
+   for the game's race. All ten courses can be ridden to the finish, and so can another game's. The
+   camera is the game's too (`ride/camera`), without the flights over the course before a race. *Left:* snow spray, and laps.
    *Done when* a ride recorded in the port is the same here within a stated distance, and all ten courses can be ridden to
    the finish. Taken one step at a time from the recorded state (`--online-check-ride`; the recordings are the game's demo
    races, where the player has a computer rider's abilities), the speed after the step differs by:
