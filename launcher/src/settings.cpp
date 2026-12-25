@@ -225,6 +225,7 @@ std::string SerializeSettings(const Settings& s) {
 
   out += std::format("controls.stick_deadzone = {}\n", s.controls.stickDeadzone);
   out += std::format("controls.swap_confirm_back = {}\n", s.controls.swapConfirmBack);
+  out += std::format("controls.touch_controls = {}\n", s.controls.touchControls);
   for (int i = 0; i < kMenuActionCount; ++i) {
     const auto a = static_cast<MenuAction>(i);
     out += std::format("controls.key.{} = {}\n", MenuActionId(a), platform::KeyId(s.controls.KeyFor(a)));
@@ -298,6 +299,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "audio.mute_in_background") ok = ParseBool(value, s.audio.muteInBackground);
     else if (key == "controls.stick_deadzone") ok = ParseInt(value, s.controls.stickDeadzone);
     else if (key == "controls.swap_confirm_back") ok = ParseBool(value, s.controls.swapConfirmBack);
+    else if (key == "controls.touch_controls") ok = ParseBool(value, s.controls.touchControls);
     else if (key == "online.username") s.online.username = std::string(value);
     else if (key == "online.join_address") s.online.joinAddress = std::string(value);
     else if (key == "online.character") s.online.character = std::string(value);

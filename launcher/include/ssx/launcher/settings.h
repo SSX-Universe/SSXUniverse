@@ -76,6 +76,7 @@ struct AudioSettings {
 struct ControlSettings {
   int stickDeadzone = 20;          // percent of full stick travel ignored around the centre
   bool swapConfirmBack = false;    // gamepad: East confirms, South goes back (Nintendo layout)
+  bool touchControls = true;       // a controller on the touch screen in games, for whoever has no other
   std::array<platform::Key, kMenuActionCount> menuKeys = DefaultMenuKeys();
   bool operator==(const ControlSettings&) const = default;
 

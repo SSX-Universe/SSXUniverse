@@ -6,7 +6,7 @@ What is left of the Android port ([ADR 0008](adr/0008-android.md)) and where eac
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Controls | Touch controls: size, place and strength of your own | open | They cover parts of the games' displays. Also hiding them, vibration, and the gyro. |
+| Controls | Touch controls: size, place and strength of your own | open | They cover parts of the games' displays. Also vibration, and the gyro. |
 | Controls | Touch controls in SSX Online | to check | They are wired in the same way as in games; not tried yet. |
 | Lifecycle | The system ending the app while it is away | open | Settings and saves up to then must be on the storage already. A party online is lost. |
 | Games | SSX Tricky's module | open | `games/tricky/CMakeLists.txt` builds it for Windows only. SSX 3's shows how (`games/ssx3/CMakeLists.txt`). |
@@ -24,5 +24,5 @@ What is left of the Android port ([ADR 0008](adr/0008-android.md)) and where eac
 | Build | Engine, launcher, SSX Online and SSX 3's module for `arm64-v8a` and `x86_64` | `tools/android/build_apk.py`. |
 | Launcher | Starts, draws with Vulkan, full screen in landscape, touch, Back | On the emulator (API 36). |
 | Games | SSX 3 installs from a disc image through the system's file picker, and plays | On the emulator, about 60 frames a second. |
-| Controls | Controllers, and touch controls where there is none | A stick that appears under the left thumb and a DualShock's buttons (`app/src/touch_controls.h`): they come out as a controller's events, so nothing else knows of touch. |
+| Controls | Controllers, and touch controls where there is none | Everything a DualShock has, for two thumbs, so that every trick can be done: d-pad and stick left, the four shoulder buttons together on the right, held in any combination by sliding (`app/src/touch_controls.h`, `docs/controls.md`). They come out as a controller's events, so nothing else knows of touch. Settings > Controls turns them off. |
 | Lifecycle | Leaving the app in a game | The game waits, and is paused under the in-game menu on coming back. |

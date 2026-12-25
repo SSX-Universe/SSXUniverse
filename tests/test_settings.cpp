@@ -26,6 +26,7 @@ SSX_TEST(SettingsRoundTripThroughText) {
   s.audio.muteLauncherMusic = true;
   s.controls.stickDeadzone = 30;
   s.controls.swapConfirmBack = true;
+  s.controls.touchControls = false;
   s.controls.menuKeys[static_cast<size_t>(MenuAction::Up)] = platform::Key::W;
   s.controls.menuKeys[static_cast<size_t>(MenuAction::Confirm)] = platform::Key::Space;
 

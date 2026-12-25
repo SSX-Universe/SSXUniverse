@@ -1149,6 +1149,7 @@ int Run(Options opt) {
       window->PollEvents(events);
       noteControllers(events);
       for (const platform::Event& e : events) touch.OnEvent(e);
+      touch.SetEnabled(app.GetSettings().controls.touchControls);
       touch.TakeEvents(events, !menuOpen);
       for (const platform::Event& e : events) {
         if (e.type == platform::EventType::Quit) {
@@ -1371,6 +1372,7 @@ int Run(Options opt) {
       window->PollEvents(events);
       noteControllers(events);
       for (const platform::Event& e : events) touch.OnEvent(e);
+      touch.SetEnabled(app.GetSettings().controls.touchControls);
       touch.TakeEvents(events, !menuOpen);
       for (const platform::Event& e : events) {
         if (e.type == platform::EventType::Quit) running = false;

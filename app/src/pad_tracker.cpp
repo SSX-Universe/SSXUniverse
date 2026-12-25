@@ -16,6 +16,8 @@ u32 ButtonBit(platform::GamepadButton b) {
     case platform::GamepadButton::Start: return SSX_PAD_START;
     case platform::GamepadButton::LeftShoulder: return SSX_PAD_LEFT_SHOULDER;
     case platform::GamepadButton::RightShoulder: return SSX_PAD_RIGHT_SHOULDER;
+    case platform::GamepadButton::LeftStick: return SSX_PAD_LEFT_STICK;
+    case platform::GamepadButton::RightStick: return SSX_PAD_RIGHT_STICK;
     case platform::GamepadButton::DPadUp: return SSX_PAD_UP;
     case platform::GamepadButton::DPadDown: return SSX_PAD_DOWN;
     case platform::GamepadButton::DPadLeft: return SSX_PAD_LEFT;

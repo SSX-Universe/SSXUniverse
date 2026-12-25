@@ -1,3 +1,13 @@
+# Controls
+
+## Touch screen
+
+On a phone or tablet without a controller, games show one on the screen. **Settings > Controls > Touch screen controls in games** turns it off, also while a game runs (the phone's Back opens the menu). It steps aside when a real controller is connected.
+
+- **Left thumb:** the d-pad, and a stick that appears wherever the thumb comes down beside it. In SSX 3 the stick steers, and the d-pad winds up and does spins and flips; between two directions is both.
+- **Right thumb:** the four signs, and L1, L2, R1 and R2 together above them. Those are the grabs: slide the thumb from one to others to hold them all until you lift it, and on to square to tweak the grab.
+- The small stick on the right is the right stick, for board presses. Along the bottom: L3, Select, the launcher's menu, Start and R3.
+
 # Keyboard controls
 
 In SSX 3 the keyboard plays as player 1, with or without a controller plugged in. Its keys can be changed in **Settings > Controls > SSX 3**, also while the game runs. SSX Online's can't be changed yet.
