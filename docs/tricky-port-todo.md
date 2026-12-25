@@ -49,7 +49,6 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Sound | Hardware and IOP reverb | open | Their settings are kept; nothing plays them. The mixer's own reverb (`MIXI_rundelay`) now runs. |
 
 ## Waiting for an in-game check
 
@@ -64,6 +63,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Sound | Hardware and IOP reverb | Nothing to do: in the player's executable the only call that sets an effect up is SNDSYS_restore's, at the start, with no effect and level 0. The original has no reverb to play. |
 | Rendering | Objects culled at the sides of wide pictures | The game first lists the course's 10000-unit squares near the camera, a block sized for a 4:3 view, so on a wide picture whole squares of the far course were missing at the sides (in the front end too). The squares in view outside the block are now listed as well. Counted by testing everything on a course against the picture: up to 4600 of 11000 frames had something missing before, none after, on four courses at 16:9, 21:9 and 32:9. The lists this fills no longer run past their ends. |
 | Rendering | Smaller levels of the world's textures | The original has a smaller level for each of them, blended in with distance; they were never used, so the crowd and far ground shimmered. Now used where a texture came with one. |
 | Rendering | Light map edges | A patch's part is always 8 texels of a 128 page, which the original reads corner to corner with its sampling kept inside; ours has the same value at every edge, and is at most half a texel off in between. No seams seen on Garibaldi or course 3. |

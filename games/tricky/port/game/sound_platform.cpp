@@ -12,7 +12,7 @@
 //
 // What changes: no IOP, SIF, DMA, VU0 or scratchpad; the SPU and IOP voices are played by the port's own voices
 // (sound_voices.cpp) and the mixer's output goes to the host (sound_output.cpp). At most 2 output channels (no DTS
-// encoder, so S/PDIF DTS is treated as PCM), and no hardware or IOP reverb (its settings are kept, nothing plays them).
+// encoder, so S/PDIF DTS is treated as PCM), and no hardware or IOP reverb (the game never turns one on).
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
