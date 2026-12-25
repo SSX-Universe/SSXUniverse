@@ -3018,6 +3018,42 @@ index 810cee4..ae33ad0 100644
      if (count) {
          unsigned long long* start = graphics->VifPtr;
          float st0[2];
+diff --git a/src/render/font.cpp b/src/render/font.cpp
+index cd09440..2c07724 100644
+--- a/src/render/font.cpp
++++ b/src/render/font.cpp
+@@ -14,6 +14,9 @@
+ #include <string.h>
+ #include "ui/overlaycolours.h"
+ #include "render/2drender.h"
++#ifdef TRICKY_PORT
++#include "game/font_letters.h"
++#endif
+ 
+ // Descriptive name: the frames until the text cursor appears or disappears.
+ extern int gTextCursorTimer;
+@@ -125,6 +128,21 @@ void cFont::downloadTexture(const SHAPE* shape)
+         dest += TextureWidth - shape->width;
+     }
+ 
++#ifdef TRICKY_PORT // PORT: a larger sheet with sharp letters; TextureWidth and Height stay the glyphs' measures
++    {
++        const std::vector<char> large = port::enlarge_letters(pixels, TextureWidth, TextureHeight, Glyphs, NumGlyphs);
++        for (int i = 0; i < 256; i++) {
++            palette[i * 4 + 0] = palette[i * 4 + 1] = palette[i * 4 + 2] = static_cast<char>(128);
++            palette[i * 4 + 3] = static_cast<char>((i * 128 + 127) / 255);
++        }
++        TextureID = cAppMan::TheAppMan->GraphicsMan->AddTexture(
++            large.data(), "font", TextureWidth * port::kLetterScale, TextureHeight * port::kLetterScale, 0,
++            GM_TEXEL_INDEX8, GM_CLUT_ARGB8888, palette, GM_TEXTYPE_DYNAMIC);
++        delete[] pixels;
++        delete[] palette;
++        return;
++    }
++#endif
+     for (int i = 0; i < 16; i++) {
+         palette[i * 4 + 1] = 128;
+         palette[i * 4 + 2] = 128;
 diff --git a/src/render/graphicstypes.h b/src/render/graphicstypes.h
 index 12775b9..f185bf1 100644
 --- a/src/render/graphicstypes.h
