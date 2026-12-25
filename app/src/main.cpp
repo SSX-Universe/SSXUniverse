@@ -15,6 +15,7 @@
 #include "ssx/games/ssx/importer.h"
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/games/tricky/importer.h"
+#include "ssx/games/tricky/options.h"
 #include "ssx/games/ssx3/module.h"
 #include "ssx/games/tricky/module.h"
 #include "ssx/online/records.h"
@@ -535,12 +536,13 @@ void StartLogFile(const Options& opt) {
   std::string path = opt.logPath;
   if (path.empty()) {
     const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-    std::string name;
+    std::string name = std::format("{:%Y-%m-%d_%H-%M-%S}", now);
+#if defined(__cpp_lib_chrono) && __cpp_lib_chrono >= 201907L  // Android's library has no time zones: UTC there
     try {
       name = std::format("{:%Y-%m-%d_%H-%M-%S}", std::chrono::current_zone()->to_local(now));
     } catch (const std::exception&) {  // a system without time zones
-      name = std::format("{:%Y-%m-%d_%H-%M-%S}", now);
     }
+#endif
     path = platform::JoinPath(platform::JoinPath(platform::GetUserDataPath(), "Logs"), name + ".log");
   }
   if (!g_logFile.Open(path)) {
@@ -728,16 +730,19 @@ int Run(Options opt) {
     if (opt.memoryCards) app.OpenMemoryCards();
     showRecords();
 
-    launcher::GameOptionList ssx3Options{"ssx3", {}};
-    auto& ssx3Keys = keyInputs["ssx3"];
-    for (const games::ssx3::Option& o : games::ssx3::Options()) {
-      launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice, o.category, *o.input != '\0', o.controls || *o.input != '\0'};
-      if (option.isKey) ssx3Keys.emplace_back(o.key, o.input);
-      for (const games::ssx3::OptionChoice& choice : o.choices) option.choices.push_back({choice.id, choice.label});
-      ssx3Options.options.push_back(std::move(option));
-    }
-    gameOptionLists.push_back(ssx3Options);
-    app.SetGameOptions({std::move(ssx3Options)});
+    const auto addGameOptions = [&](const char* gameId, const auto& options) {
+      launcher::GameOptionList list{gameId, {}};
+      for (const auto& o : options) {
+        launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice, o.category, *o.input != '\0', o.controls || *o.input != '\0'};
+        if (option.isKey) keyInputs[gameId].emplace_back(o.key, o.input);
+        for (const auto& choice : o.choices) option.choices.push_back({choice.id, choice.label});
+        list.options.push_back(std::move(option));
+      }
+      gameOptionLists.push_back(std::move(list));
+    };
+    addGameOptions("ssx3", games::ssx3::Options());
+    addGameOptions("tricky", games::tricky::Options());
+    app.SetGameOptions(gameOptionLists);
   }
   if (!opt.installPath.empty()) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);

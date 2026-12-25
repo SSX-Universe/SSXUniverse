@@ -47,7 +47,6 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Controls | Vibration, with a setting for each player | open | |
 | Controls | PC controls (keyboard layout), key names in the game | open | `docs/controls.md`. |
 | Settings | SSX Tricky's own option menus give way to the launcher's | open | Options calls `open_menu`; its settings go on Settings > Games > SSX Tricky. |
-| Settings | Skip intro videos | open | |
 | Settings | Show times with milliseconds | open | |
 | Settings | Racer difficulty, more race riders, no character restrictions for computer riders | open | As SSX 3's Event settings; more riders means the game's fixed limits size themselves (AGENTS.md 8b). |
 | Settings | Mirror mode | open | |
@@ -80,6 +79,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Settings | Skip intro videos | Settings > Games > SSX Tricky, whose options are `games/tricky/src/options.cpp`; test runs pass `--game-option=skip_intros=true`. Checked on and off. |
 | Rendering | Films | The film player's own code (`video/ps2videoplayer.cpp`) over a copy of SSX 3's MPEG-2 decoder (`port/game/mpeg_video.cpp`), shown by `show_film_picture` in the middle 4:3 of a wide picture and paced by the game's clock. EA's logo and the introduction play through with their sound (2085 pictures in 69.5 s, as long as at 29.97 a second) and Start skips the introduction. The riders' and DVD content films use the same player and weren't watched. |
 | Race | A rare crash while loading | `cBlockMan::init` set its size before its start, and the loading screen, drawn on another thread, freed a buffer in between: `operator delete` took it for one of the pool's. The size is now set last and cleared first. |
 | Testing | `test_course=<n>` and `test_speed=<n>` | `--game-option`s for test runs: a race on any course, and the game up to 16 times as fast (vsync off in the scratch settings; 6 gets a whole race into a minute and a half). |

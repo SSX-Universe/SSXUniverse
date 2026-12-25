@@ -722,6 +722,34 @@ index 434d700..503afc9 100644
      cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
      int saved = graphics->GetDrawLayer();
      gShapeRenderer.setColour(Colour);
+diff --git a/src/fe/fe3dscene.cpp b/src/fe/fe3dscene.cpp
+index fdce663..ca5207e 100644
+--- a/src/fe/fe3dscene.cpp
++++ b/src/fe/fe3dscene.cpp
+@@ -46,6 +46,11 @@
+ #include "fe/fe3dscenelist.h"
+ #include "fe/fe3dinput.h"
+ #include "util/loadstep.h"
++#ifdef TRICKY_PORT
++namespace port {
++bool option_on(const char* key); // PORT: games/tricky/port/game/port_game.h
++}
++#endif
+ 
+ 
+ void showCharactersAround(void* module, int a, int b, int c);
+@@ -640,6 +645,11 @@ void cFE3D::gainFocus()
+     for (int i = 0; i < 2; i++) {
+         Inputs[i]->VibrationFrames = 10;
+     }
++#ifdef TRICKY_PORT // PORT: Settings > Games > Skip intro videos
++    if (gGameData.NextScreen == NEXT_INTRO && port::option_on("skip_intros")) {
++        gGameData.NextScreen = NEXT_FRONT_END;
++    }
++#endif
+     if (gGameData.NextScreen == NEXT_INTRO) {
+         cFE3DStateVideo* intro = new ("f3dstvid", MEMF_FROMTOP) cFE3DStateVideo;
+         intro->setFileName("data/video/ssxintro.mpc");
 diff --git a/src/fe/fe3dstate.cpp b/src/fe/fe3dstate.cpp
 index aa64b35..436f0ea 100644
 --- a/src/fe/fe3dstate.cpp

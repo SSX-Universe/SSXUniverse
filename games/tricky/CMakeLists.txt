@@ -2,6 +2,7 @@
 # decomp (docs/plans/tricky-port.md, docs/adr/0007-tricky-decomp-integration.md).
 add_library(ssx_game_tricky STATIC
   src/importer.cpp
+  src/options.cpp
 )
 target_include_directories(ssx_game_tricky PUBLIC include)
 target_link_libraries(ssx_game_tricky PUBLIC ssx_install PRIVATE ssx_game_common)

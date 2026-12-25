@@ -1,0 +1,26 @@
+#pragma once
+
+#include <vector>
+
+namespace ssx::games::tricky {
+
+// SSX Tricky's own options, shown on the launcher's Settings > Games page (as SSX 3's, games/ssx3's options.h). The
+// launcher stores the values and passes them to the game's module, which reads them as it uses them.
+struct OptionChoice {
+  const char* id;
+  const char* label;
+};
+struct Option {
+  const char* key;    // stored as game.tricky.<key>
+  const char* label;
+  bool defaultValue;                  // on/off options
+  std::vector<OptionChoice> choices;  // non-empty: a choice instead of on/off
+  const char* defaultChoice = "";
+  const char* category = "";          // the heading it is listed under
+  // Not empty: a key of the keyboard (defaultChoice names it) that stands for this input of a controller.
+  const char* input = "";
+  bool controls = false;  // listed on Settings > Controls instead, as every key is
+};
+const std::vector<Option>& Options();
+
+}  // namespace ssx::games::tricky

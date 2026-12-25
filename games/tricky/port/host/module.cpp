@@ -178,6 +178,12 @@ int test_course()
     return *end == 0 && course >= 0 && course <= 11 && course != 9 ? (int)course : -1;
 }
 
+bool option_on(const char* key)
+{
+    const char* value = g_host && g_host->option ? g_host->option(g_host->host, key) : nullptr;
+    return value && strcmp(value, "true") == 0;
+}
+
 int test_speed()
 {
     const char* value = g_host && g_host->option ? g_host->option(g_host->host, "test_speed") : nullptr;
