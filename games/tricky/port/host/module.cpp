@@ -188,6 +188,11 @@ bool option_on(const char* key)
     return value && strcmp(value, "true") == 0;
 }
 
+void open_menu()
+{
+    if (g_host && g_host->open_menu) g_host->open_menu(g_host->host);
+}
+
 bool option_is(const char* key, const char* choice)
 {
     const char* value = g_host && g_host->option ? g_host->option(g_host->host, key) : nullptr;

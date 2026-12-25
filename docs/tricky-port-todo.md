@@ -27,8 +27,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | --- | --- | --- | --- |
 | Rendering | Render scale and smooth filtering of movies | open | `--render-scale`, render targets included. |
 | Rendering | Light glow (bloom), sun and lens flares | open | As SSX 3's from the course's settings; the PS2 read its depth back for the flares. |
-| Settings | SSX Tricky's own option menus give way to the launcher's | open | Options calls `open_menu`; its settings go on Settings > Games > SSX Tricky. The launcher's volumes already work, on top of the game's own (`port/game/options_native.cpp`). |
-| Settings | Racer difficulty, more race riders, no character restrictions for computer riders | open | As SSX 3's Event settings; more riders means the game's fixed limits size themselves (AGENTS.md 8b). |
+| Settings | Racer difficulty, more than 6 race riders, no character restrictions for computer riders | open | As SSX 3's Event settings; more riders means the game's fixed limits size themselves (AGENTS.md 8b). |
 | Settings | Mirror mode | open | |
 | Cheats | More cheats and test tools in F1 > Cheats | open | The game's own codes are there. Uncapped speed and unlimited boost, as SSX 3's, change how a race goes, so replays have to know of them. |
 | Saving | Auto saving | open | Saves are in the shared PS2 cards (`PS2 Memory Cards/mc0`) already. |
@@ -55,6 +54,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Settings | SSX Tricky's own option menus give way to the launcher's | Options opens the launcher's menu, in the front end and in a race's pause menu (`port/include/ps2/options.h`, `port/game/options_native.cpp`). Saving, loading and the credits, and a race's brightness and song, are rows on that menu. The game's own volumes stay as it starts with them. |
 | Rendering | Render distance, terrain detail and rider detail settings | As SSX 3's (`port_render_distance`, `port_terrain_detail` and `port_rider_lod` in `ps2/tick.h`). What the riders do is the same at all of them: compared for 50 seconds of a race. |
 | Launcher | Launcher style: menu sounds and music | `games/tricky/src/style_sounds.cpp`, importer version 9. The music is the 27 seconds the game's menus repeat, as loud as there. |
 | Rendering | Riders moved and lit on the graphics card, with shine | Moved, lit, faces and shine (`graphics_char.cpp`). |

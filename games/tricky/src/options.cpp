@@ -6,6 +6,8 @@ const std::vector<Option>& Options() {
   static const char* const kQuality = "Quality of Life";
   static const char* const kGraphics = "Graphics";
   static const char* const kEvents = "Events";
+  static const char* const kDisplay = "HUD display and camera";
+  static const char* const kSound = "Sound";
   static const char* const kControls = "Controller";
   static const char* const kKeyboard = "Keyboard";
   static const std::vector<Option> kOptions = {
@@ -23,6 +25,21 @@ const std::vector<Option>& Options() {
       {"rider_detail", "Rider detail", false, {{"original", "Original"}, {"high", "High"}}, "high", kGraphics},
       // Pipedream and Untracked in single races, showoffs and timed races as well, once they are unlocked.
       {"unrestrict_tracks", "Unrestrict tracks", false, {}, "", kEvents},
+      // From here to the control layouts: what the game's own option menus had, which the launcher's stand in for. Its
+      // volumes follow Settings > Audio and its screen shape Settings > Display.
+      // Riders in a single race or showoff, the player included. Read as the menus set each event up.
+      {"race_riders", "Riders", false, {{"6", "6 (original)"}, {"5", "5"}, {"4", "4"}, {"3", "3"}, {"2", "2"}}, "6", kEvents},
+      {"hud_detail", "HUD display", false, {{"high", "High"}, {"medium", "Medium"}, {"low", "Low"}}, "high", kDisplay},
+      {"speed_units", "Speed units", false, {{"mph", "mph"}, {"kmh", "km/h"}}, "mph", kDisplay},
+      {"camera", "Camera", false, {{"near", "Near"}, {"far", "Far"}, {"overhead", "Overhead"}, {"board", "First person"}},
+       "near", kDisplay},
+      {"camera_2", "Player 2 camera", false,
+       {{"near", "Near"}, {"far", "Far"}, {"overhead", "Overhead"}, {"board", "First person"}}, "near", kDisplay},
+      // Marking highlights and choosing cameras in a replay, or only watching it.
+      {"replay_controls", "Full replay controls", true, {}, "", kDisplay},
+      {"arcade_sounds", "Arcade sounds", true, {}, "", kSound},
+      {"controls", "Control layout", false, {{"default", "Default"}, {"pro", "Pro"}}, "default", kControls, "", true},
+      {"controls_2", "Player 2 control layout", false, {{"default", "Default"}, {"pro", "Pro"}}, "default", kControls, "", true},
       {"vibration", "Vibration", true, {}, "", kControls, "", true},
       {"vibration_2", "Player 2 vibration", true, {}, "", kControls, "", true},
       // The keys stand for the inputs of player 1's controller, laid out as SSX 3's are (its options.cpp), without what

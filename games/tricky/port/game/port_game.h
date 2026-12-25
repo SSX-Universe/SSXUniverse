@@ -47,6 +47,9 @@ void film_wait();
 // A film's start (pictures -1) or end, for the log.
 void film_note(const char* name, int pictures, bool skipped);
 
+// Opens the launcher's menu; the game is paused at its next present (the host API's open_menu).
+void open_menu();
+
 // An on/off option of Settings > Games (games/tricky/src/options.cpp); off when the host doesn't say.
 bool option_on(const char* key);
 // Whether a choice option is set to this choice.

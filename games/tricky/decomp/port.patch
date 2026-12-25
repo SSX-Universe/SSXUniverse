@@ -1284,7 +1284,7 @@ index 4b75336..400ee64 100644
      SphereTree.sphMask = kGetUpSphereMask;
      checkObjectCollisions();
 diff --git a/src/ai/player.cpp b/src/ai/player.cpp
-index 2d130a7..056a40f 100644
+index 2d130a7..7acf215 100644
 --- a/src/ai/player.cpp
 +++ b/src/ai/player.cpp
 @@ -54,7 +54,7 @@ void cPadRumble::update()
@@ -1296,6 +1296,26 @@ index 2d130a7..056a40f 100644
          if (Level <= 0.0f) {
              Pad->setLargeMotor(-1, 0.0f);
          }
+@@ -73,6 +73,9 @@ cPlayer::cPlayer(int bucket) : cBoarderHandler(bucket)
+             cAppMan::TheAppMan->Game->Replay->addSnapShot(cAppMan::TheAppMan->Game->AI->NumberOfPlayersAllocated);
+     }
+     Driver = kDriver_Player;
++#ifdef TRICKY_PORT
++    Vibration = 0;
++#endif
+ }
+ 
+ cPlayer::~cPlayer()
+@@ -403,6 +406,9 @@ void cPlayer::setInput(cInput* input)
+         setMappedShownButtons(Input, parser, kIS_ShoveRight);
+         setMappedShownButtons(Input, parser, kIS_LessonWait);
+     }
++#ifdef TRICKY_PORT
++    if (Vibration) return; // PORT: called again when the control layout is changed during a race
++#endif
+     Vibration = new ("Vibration", 0) cPadRumble(Input->Pad);
+ }
+ 
 diff --git a/src/ai/ridermetrix.cpp b/src/ai/ridermetrix.cpp
 index f22e373..eb63b18 100644
 --- a/src/ai/ridermetrix.cpp
@@ -1907,21 +1927,22 @@ index 672a148..15c5877 100644
              gBucketMan.renderBucket(kBucket_Emitters);
          }
 diff --git a/src/fe/fe3dstate.cpp b/src/fe/fe3dstate.cpp
-index ba77197..a826a1f 100644
+index ba77197..019233e 100644
 --- a/src/fe/fe3dstate.cpp
 +++ b/src/fe/fe3dstate.cpp
-@@ -23,6 +23,10 @@
+@@ -23,6 +23,11 @@
  #include "ui/menudrawing.h"
  #include "ui/overlaydefaults.h"
  #include "ui/overlaycolours.h"
 +#ifdef TRICKY_PORT
 +#include "render/2drender.h" // PORT: gShapeRenderer, for cPortFrameFiller
 +#include "ui/overlayrecord.h"
++#include "ps2/options.h"
 +#endif
  
  // Descriptive name: the size of kCommandIcons.
  #define NUM_COMMAND_ICONS 17
-@@ -168,6 +172,54 @@ void cFE3DState::createButtons(int commands, cFE3DWidget* parent)
+@@ -168,6 +173,54 @@ void cFE3DState::createButtons(int commands, cFE3DWidget* parent)
      }
  }
  
@@ -1976,7 +1997,7 @@ index ba77197..a826a1f 100644
  // Descriptive name: adds one half of a panel's edge or area to the panel. type is the icon's class.
  #define ADD_PANEL_PIECE(panel, type, name, icon, picture, x, y, height, brightness) \
      icon = new (name, 0) type(this, panel);                                         \
-@@ -253,6 +305,17 @@ void cFE3DState::createFrame(int titleId, int commands, int duration)
+@@ -253,6 +306,17 @@ void cFE3DState::createFrame(int titleId, int commands, int duration)
      static_cast<cFE3DWText*>(HelpText)->setTextScale(0.8f);
      static_cast<cFE3DWText*>(HelpText)->setLineHeight(cAppMan::TheAppMan->MenuFont->MaxCharHeight);
      static_cast<cFE3DWGroup*>(BottomPanel)->addToEnd(HelpText);
@@ -1994,6 +2015,51 @@ index ba77197..a826a1f 100644
      TitlePanel->DrawLayer = 6;
      BottomPanel->DrawLayer = 6;
      addWidgetToEnd(TitlePanel);
+@@ -598,9 +662,20 @@ void cFE3DState::onUpdate()
+     }
+     if (isOpen() && (!scene->Camera || scene->Camera->isFinished())) {
+         int handled = 0;
++#ifdef TRICKY_PORT // PORT: the options are the launcher's; the game's own screen is a row on its menu
++        const bool ownOptions = OptionsAllowed && port_front_end_options_chosen();
++#endif
+         for (int i = 0; i < 2; i++) {
+             // Square opens the options over any screen that allows it.
++#ifdef TRICKY_PORT
++            if (OptionsAllowed && !ownOptions && isSquareKey(scene->Inputs[i])) {
++                port_open_options();
++                return;
++            }
++            if (ownOptions) {
++#else
+             if (OptionsAllowed && isSquareKey(scene->Inputs[i])) {
++#endif
+                 ForwardFade = kFade_None;
+                 startClosingForward();
+                 RootGroup->skipActivity();
+diff --git a/src/fe/fe3dstates_options.cpp b/src/fe/fe3dstates_options.cpp
+index 2ba9815..6d7ebd3 100644
+--- a/src/fe/fe3dstates_options.cpp
++++ b/src/fe/fe3dstates_options.cpp
+@@ -683,6 +683,9 @@ void cFE3DStateOptions::onCreateScreen()
+     menu->Sounds[kMenuSound_Circle] = kFESound_None;
+     menu->Sounds[kMenuSound_Square] = kFESound_None;
+     for (int i = 0; i < kNumOptionsPages; i++) {
++#ifdef TRICKY_PORT // PORT: what the first three pages are for is among the launcher's settings
++        if (i >= kOptionsPage_MemoryCard) {
++#endif
+         cFE3DWSingleLineText* item = new ("f3stopname", 0)
+             cFE3DWSingleLineText(this, menu, cAppMan::TheAppMan->TitleFont);
+         item->setTextScale(kMenuTextScale);
+@@ -692,6 +695,9 @@ void cFE3DStateOptions::onCreateScreen()
+         item->setColour(COLOUR_WHITE);
+         item->ID = i;
+         menu->addEntry(item);
++#ifdef TRICKY_PORT
++        }
++#endif
+ 
+         cFE3DWGroup* group = new ("f3stopwgrp", 0) cFE3DWGroup(this, 0);
+         cFE3DWSingleLineText* title = new ("controller options title", MEMF_FROMTOP)
 diff --git a/src/fe/fe3dstates_title.cpp b/src/fe/fe3dstates_title.cpp
 index ad009e4..5df267b 100644
 --- a/src/fe/fe3dstates_title.cpp
@@ -2457,10 +2523,20 @@ index 72acd3f..73659e0 100644
  };
  
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 6d28760..ad275c4 100644
+index 6d28760..cd48862 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
-@@ -600,11 +600,17 @@ void cGame::gainFocus()
+@@ -47,6 +47,9 @@
+ #include "ui/overlaydefaults.h"
+ #include "memclass.h"
+ #include "world/coursedata.h"
++#ifdef TRICKY_PORT
++#include "ps2/options.h"
++#endif
+ // Descriptive name: The buckets (tBucket) in the order they are updated in.
+ extern int kUpdateBuckets[11];
+ // Descriptive name: The buckets the game updates while it is paused.
+@@ -600,11 +603,17 @@ void cGame::gainFocus()
      }
      divideScreen(this);
      HasFocus = true;
@@ -2478,7 +2554,7 @@ index 6d28760..ad275c4 100644
      HasFocus = false;
      return 1;
  }
-@@ -615,6 +621,9 @@ void cGame::update()
+@@ -615,6 +624,9 @@ void cGame::update()
          if (HasStartedNextLoad) {
              return;
          }
@@ -2488,7 +2564,17 @@ index 6d28760..ad275c4 100644
          // The race is over: starts the loading screen for what comes next, once.
          cGameData* gameData = &gGameData;
          if (gameData->hasVideo()) {
-@@ -658,9 +667,17 @@ int cGame::render()
+@@ -645,6 +657,9 @@ void cGame::update()
+         if (OnlyUpdateCameras) {
+             updateCameras();
+         } else {
++#ifdef TRICKY_PORT
++            port_update_race_options(this); // PORT: the launcher's settings for the cameras and controls
++#endif
+             updateGame();
+         }
+     }
+@@ -658,9 +673,17 @@ int cGame::render()
      if (!IsLeaving) {
          cAppMan::TheAppMan->TransitionMan->renderFade();
          renderGame(this);
@@ -2506,7 +2592,7 @@ index 6d28760..ad275c4 100644
      } else {
          // The race is being left: a black screen until the loading screen is there.
          cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
-@@ -695,20 +712,39 @@ cBoarder* cGame::getRider(int index)
+@@ -695,20 +718,39 @@ cBoarder* cGame::getRider(int index)
      return AI->Boarders[index];
  }
  
@@ -2549,7 +2635,7 @@ index 6d28760..ad275c4 100644
      }
  }
  
-@@ -740,6 +776,11 @@ void cGame::updateGame()
+@@ -740,6 +782,11 @@ void cGame::updateGame()
          Replay->update();
      }
      updateBuckets();
@@ -2561,7 +2647,7 @@ index 6d28760..ad275c4 100644
      if (gMenuSystem.isActive()) {
          gMenuSystem.input();
      } else if (canPause()) {
-@@ -771,16 +812,20 @@ void cGame::updateGame()
+@@ -771,16 +818,20 @@ void cGame::updateGame()
              }
          }
      }
@@ -4435,6 +4521,30 @@ index 57ef216..4afda06 100644
  }
  
  // Loads a packed file and unpacks it into a new buffer. A file that isn't packed comes back as loaded.
+diff --git a/src/realcore/std/cmn/locale.cpp b/src/realcore/std/cmn/locale.cpp
+index 7764f49..d24130f 100644
+--- a/src/realcore/std/cmn/locale.cpp
++++ b/src/realcore/std/cmn/locale.cpp
+@@ -2,6 +2,9 @@
+ 
+ #include "cdvd_internal.h"
+ #include "reallocale.h"
++#ifdef TRICKY_PORT
++#include "ps2/options.h"
++#endif
+ 
+ 
+ // Descriptive name: a little-endian number of the given width.
+@@ -92,5 +95,9 @@ const unsigned short* LOCALE_getstr(const void* file, int id)
+     }
+     const LOCALE_LANGUAGE* language = ps2_ptr_cast<const LOCALE_LANGUAGE*>(
+         static_cast<const char*>(file) + getLittleEndian(&header->LanguageOffsets[getLittleEndian(&header->languageid, 2)], 4));
++#ifdef TRICKY_PORT
++    return port_option_text(file, id, getstring(language, id)); // PORT: Options leads to the launcher
++#else
+     return getstring(language, id);
++#endif
+ }
 diff --git a/src/realcore/system/cmn/memcopy.cpp b/src/realcore/system/cmn/memcopy.cpp
 index b561527..eac53c6 100644
 --- a/src/realcore/system/cmn/memcopy.cpp
@@ -6614,20 +6724,23 @@ index 1557278..101559e 100644
      int getLayout() { return gHUDLayout; }
      // Descriptive name: Sets the layout of the display.
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index 1554f9a..791ef5e 100644
+index 1554f9a..7294493 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
-@@ -43,6 +43,9 @@
+@@ -43,6 +43,12 @@
  
  #include "ui/overlaycolours.h"
  #include "ui/overlaydefaults.h"
++#ifdef TRICKY_PORT
++#include "ps2/options.h"
++#endif
 +#ifdef TRICKY_PORT
 +int port_ui_stretch_edges(int on); // PORT: ui/uidef.h
 +#endif
  
  // Descriptive name: adds a line to the menu below a results table. Two statements: always use it inside braces.
  #define ADD_MENU_LINE(id, textId)                                  \
-@@ -444,7 +447,13 @@ void cScreenOverlay::renderBackForView()
+@@ -444,7 +450,13 @@ void cScreenOverlay::renderBackForView()
                  graphics->PushViewport();
                  graphics->SetViewportWindow(0.0f, 0.0f, graphics->GetScreenWidth(), graphics->GetScreenHeight());
                  graphics->SetViewportOrthographic(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1000.0f);
@@ -6641,7 +6754,7 @@ index 1554f9a..791ef5e 100644
                  graphics->PopViewport();
              }
          } else if ((Flags >> view) & 1) {
-@@ -464,7 +473,13 @@ void cScreenOverlay::renderFrontForView()
+@@ -464,7 +476,13 @@ void cScreenOverlay::renderFrontForView()
                  graphics->PushViewport();
                  graphics->SetViewportWindow(0.0f, 0.0f, graphics->GetScreenWidth(), graphics->GetScreenHeight());
                  graphics->SetViewportOrthographic(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1000.0f);
@@ -6655,7 +6768,44 @@ index 1554f9a..791ef5e 100644
                  graphics->PopViewport();
              }
          } else if ((Flags >> view) & 1) {
-@@ -3594,6 +3609,14 @@ void cNextRaceOverlay::setupNextShowoff()
+@@ -1454,6 +1472,18 @@ cPauseMenuOverlay::cPauseMenuOverlay()
+     setUpOptionsPage();
+     PageDepth = -1;
+     TrickInfo.Font = cAppMan::TheAppMan->MenuFont;
++#ifdef TRICKY_PORT // PORT: of the options only these; the launcher has the others (setUpOptionsPage)
++    {
++        tPauseMenuPage* page = &Pages[kPausePage_Options];
++        int kept = 0;
++        for (int i = 0; i < page->NumLines; i++) {
++            if (page->Entries[i].Id == PAUSE_BRIGHTNESS || page->Entries[i].Id == PAUSE_SONG) {
++                page->Entries[kept++] = page->Entries[i];
++            }
++        }
++        page->NumLines = kept;
++    }
++#endif
+     gGameData.HasQuit = false;
+     gGameData.HasNextEvent = 0;
+     gGameData.HasNewRank = 0;
+@@ -1761,6 +1791,17 @@ void cPauseMenuOverlay::updateMainPage()
+ {
+     tPauseMenuPage* page = &Pages[kPausePage_Main];
+     int buttons = getPressed(-1);
++#ifdef TRICKY_PORT // PORT: the options are the launcher's; what is left of the game's own is a row on its menu
++    if (!TrickBookOpen && port_pause_options_chosen()) {
++        pushPage(kPausePage_Options);
++        return;
++    }
++    if (!TrickBookOpen && !(buttons & (PAD_TRIANGLE | PAD_SELECT | PAD_UP | PAD_DOWN)) && (buttons & PAD_X)
++        && page->Entries[page->SelectedLine].Id == PAUSE_OPTIONS) {
++        port_open_options();
++        return;
++    }
++#endif
+     if (buttons & (PAD_TRIANGLE | PAD_SELECT)) {
+         playBackSound();
+         if (TrickBookOpen) {
+@@ -3594,6 +3635,14 @@ void cNextRaceOverlay::setupNextShowoff()
          formatText(MedalPoints[1], format, text);
          sprintf(text, "%d", 250000);
          formatText(MedalPoints[2], format, text);
@@ -6670,7 +6820,7 @@ index 1554f9a..791ef5e 100644
      } else {
          SET_MEDAL_POINTS(points, course, kVenueGaribaldi, "55000", "40000", "25000");
          SET_MEDAL_POINTS(points, course, kVenueSnowdream, "95000", "65000", "35000");
-@@ -5127,6 +5150,9 @@ void cPointDistributionOverlay::callbackWriteStart()
+@@ -5127,6 +5176,9 @@ void cPointDistributionOverlay::callbackWriteStart()
      SettingsWriteStart();
  }
  
@@ -6680,7 +6830,7 @@ index 1554f9a..791ef5e 100644
  // Does not match yet, see doc/problematic_functions.md
  void cSelectNextVenueOverlay::onShow(int view)
  {
-@@ -5160,6 +5186,22 @@ void cSelectNextVenueOverlay::onShow(int view)
+@@ -5160,6 +5212,22 @@ void cSelectNextVenueOverlay::onShow(int view)
          NumVenues++;
          Venues[kNumShowoffVenues] = kVenuePipedream;
      }
