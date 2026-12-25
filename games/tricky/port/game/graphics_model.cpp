@@ -56,6 +56,7 @@ struct Batch {
 struct Context {
     uint32_t check[4]; // the data's first words, to see that the memory still holds the same context
     std::vector<Batch> batches;
+    t4Vector middle; // of its vertices, as fractions of the model's scale
 };
 
 std::unordered_map<const void*, Context> g_contexts;
@@ -71,14 +72,13 @@ void read16(const uint32_t* p, int count, std::vector<ModelVertex>& vertices, in
     }
 }
 
-// Reads a context's batches; false when the data isn't laid out as above.
-bool decode(const uint32_t* w, Context& out)
+// Reads the VIF codes of one block of a context's data, tag and all, into batch (the last one of out, or none yet).
+bool decode_block(const uint32_t* w, Context& out, uint32_t& stAddress)
 {
     const uint32_t qwc = w[0] & 0xFFFF;
     const size_t words = 4 + (size_t)qwc * 4;
-    Batch* batch = nullptr;
-    uint32_t stAddress = 0; // where the batch's texture coordinates went in VU1 memory
-    size_t k = 2;    // after the DMA tag
+    Batch* batch = out.batches.empty() ? nullptr : &out.batches.back();
+    size_t k = 2; // after the DMA tag
     while (k < words) {
         const uint32_t code = w[k++];
         const int cmd = (code >> 24) & 0x7F;
@@ -117,6 +117,27 @@ bool decode(const uint32_t* w, Context& out)
         }
         // Everything else is the one word.
     }
+    return true;
+}
+
+// Reads a context's batches; false when the data isn't laid out as above. Most contexts are one block (FlattenChain in
+// render/dmautil.cpp), but a model whose texture scrolls keeps several (PackChainCntBlocks), with a reference between
+// them to the scroll, which RenderModel gives us (draw_model_context's uvOffset).
+bool decode(const uint32_t* w, Context& out)
+{
+    uint32_t stAddress = 0; // where the batch's texture coordinates went in VU1 memory
+    for (bool last = false; !last;) {
+        const int id = (w[0] >> 28) & 7; // the DMA tag's
+        const uint32_t qwc = w[0] & 0xFFFF;
+        if (id == 3) { // REF: the scroll's quadword
+            w += 4;
+            continue;
+        }
+        if (id != 1 && id != 6) return false; // CNT, RET
+        if (!decode_block(w, out, stAddress)) return false;
+        last = id == 6;
+        w += 4 + (size_t)qwc * 4;
+    }
     for (const Batch& b : out.batches) {
         int total = 0;
         for (int n : b.strips) total += n;
@@ -137,6 +158,16 @@ const Context* context_of(const char* data)
         if (noted++ < 8) PORT_LOGW("graphics: a model context (%08X %08X) isn't laid out as expected", w[0], w[2]);
         c.batches.clear();
     }
+    float low[3] = {1.0f, 1.0f, 1.0f}, high[3] = {-1.0f, -1.0f, -1.0f};
+    for (const Batch& b : c.batches) {
+        for (const ModelVertex& v : b.vertices) {
+            for (int a = 0; a < 3; a++) {
+                low[a] = fminf(low[a], v.pos[a] * (1.0f / 32767.0f));
+                high[a] = fmaxf(high[a], v.pos[a] * (1.0f / 32767.0f));
+            }
+        }
+    }
+    c.middle = t4Vector((low[0] + high[0]) * 0.5f, (low[1] + high[1]) * 0.5f, (low[2] + high[2]) * 0.5f, 1.0f);
     return &(g_contexts[data] = std::move(c));
 }
 
@@ -251,7 +282,9 @@ void draw_grid_strip(const short* positions, const short* normals, const short* 
         for (int k = 0; k < 2; k++) v.st[k] = uvs[i * 2 + k];
         corners[i] = lit_corner(v, toClip, screenScale, screenOffset, 0.0f, 0.0f, toWorld, lights ? &rig : nullptr);
     }
+    set_model_distance(count > 0 ? fmaxf(toClip.getOffset().w(), 0.0f) : -1.0f);
     strip(state, corners.data(), count, state.Texture0 >= 0);
+    set_model_distance(-1.0f);
 }
 
 void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector& screenScale,
@@ -262,6 +295,7 @@ void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector
     const LightRig rig = lights ? light_rig(lights[0], lights[1]) : LightRig();
     const Context* context = context_of(data);
     const float du = uvOffset ? uvOffset->Vector.X : 0.0f, dv = uvOffset ? uvOffset->Vector.Y : 0.0f;
+    set_model_distance(fmaxf((toClip * context->middle).w(), 0.0f));
     std::vector<HomogeneousVertex> corners;
     for (const Batch& batch : context->batches) {
         int first = 0;
@@ -284,6 +318,7 @@ void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector
             first += length;
         }
     }
+    set_model_distance(-1.0f);
 }
 
 } // namespace gfx

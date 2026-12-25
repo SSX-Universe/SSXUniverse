@@ -93,7 +93,12 @@ private:
         while (!mQuit) {
             // 60 a second, or a race's own rate (ps2/tick.h).
             const auto period = std::chrono::nanoseconds(1000000000LL / port::tick_clock_hz() / speed);
-            std::this_thread::sleep_until(next);
+            if (speed > 1) {
+                // Windows may round a hidden window's short waits up to 15.6 ms, and a sped-up test run's is hidden.
+                while (clock::now() < next && !port::leaving()) std::this_thread::yield();
+            } else {
+                std::this_thread::sleep_until(next);
+            }
             if (port::leaving()) break;
             next += period;
             if (clock::now() > next + period * 4) {

@@ -34,6 +34,7 @@ struct TextureRecord {
     const char* palette = nullptr;
     int width = 0, height = 0, format = -1;
     bool changed = true;
+    bool seeThrough = false; // some of it is
     bool target = false; // a render target (set_target): drawn into by the host, never uploaded
 };
 
@@ -42,10 +43,13 @@ struct State {
     std::vector<uint32_t> indices;
     std::vector<SsxGfxDraw> draws;
     std::vector<uint32_t> keys;               // each draw's sort key (sort_key)
+    std::vector<uint32_t> blendKeys;          // of the draws made in two (split_see_through), the second's key; else 0
+    int modelDistance = -1;                   // how far the model being drawn is (set_model_distance)
     std::vector<int> drawTargets;             // each draw's target: -1 the frame, else a texture
     int target = -1;                          // where draws go now (set_target)
     std::vector<int> targetOrder;             // the textures drawn into this frame, in the order first used
     std::vector<std::pair<int, std::array<float, 4>>> clears; // clear_target's this frame
+    int scissor[4] = {0, 0, 0, 0};            // the view's window in the game's screen (set_scissor); no width, all of it
     int view = 0;                             // the draw state manager's current view state (set_view)
     std::vector<SsxGfxTextureCommand> textureCommands;
     std::vector<std::vector<uint8_t>> pixels; // kept until the frame is shown
@@ -91,13 +95,14 @@ bool decode(const tPS2TexEntry& tex, std::vector<uint8_t>& out)
     case 1: // 24-bit
         for (int i = 0; i < w * h; i++) dst[i] = rgba32(src[i * 4], src[i * 4 + 1], src[i * 4 + 2], 0x80);
         return true;
+    // Their one bit of alpha chose between two values, which retail set to the same (TEXA, ps2graphicsman.cpp): opaque.
     case 2:    // 16-bit
     case 10: { // 16-bit, the other layout in GS memory
         const uint16_t* p = reinterpret_cast<const uint16_t*>(src);
         for (int i = 0; i < w * h; i++) {
             const uint16_t c = p[i];
             dst[i] = rgba32((uint8_t)((c & 0x1F) << 3), (uint8_t)(((c >> 5) & 0x1F) << 3),
-                            (uint8_t)(((c >> 10) & 0x1F) << 3), (c & 0x8000) ? 0x80 : 0);
+                            (uint8_t)(((c >> 10) & 0x1F) << 3), 0x80);
         }
         return true;
     }
@@ -148,6 +153,8 @@ bool ensure_texture(int id)
                       tex.TexelFormat, tex.Width, tex.Height);
         return false;
     }
+    rec.seeThrough = false;
+    for (size_t i = 3; i < px.size() && !rec.seeThrough; i += 4) rec.seeThrough = px[i] < 0x80;
     rec.format = tex.TexelFormat;
     SsxGfxTextureCommand create = {};
     create.op = SSX_GFX_TEXTURE_CREATE;
@@ -348,27 +355,37 @@ SsxGfxDraw for_target(SsxGfxDraw d)
             d.scissor[2] = rec.width - 2;
             d.scissor[3] = rec.height - 2;
         }
+    } else if (g.scissor[2] > 0) {
+        // A side of the window that is the screen's own is the frame's, which may be wider.
+        const int margin = (g.frameWidth - g.width) / 2;
+        const int left = g.scissor[0] <= 0 ? 0 : g.scissor[0] + margin;
+        const int right = g.scissor[0] + g.scissor[2] >= g.width ? g.frameWidth : g.scissor[0] + g.scissor[2] + margin;
+        d.scissor[0] = left;
+        d.scissor[1] = g.scissor[1];
+        d.scissor[2] = right - left;
+        d.scissor[3] = g.scissor[3];
     }
     return d;
 }
 
-bool joins(uint32_t key, const SsxGfxDraw& d)
+bool joins(uint32_t key, const SsxGfxDraw& d, uint32_t blendKey = 0)
 {
-    return !g.draws.empty() && g.keys.back() == key && g.drawTargets.back() == g.target &&
+    return !g.draws.empty() && g.keys.back() == key && g.blendKeys.back() == blendKey && g.drawTargets.back() == g.target &&
            same_draw(g.draws.back(), d);
 }
 
-void push_draw(const SsxGfxDraw& d, uint32_t key)
+void push_draw(const SsxGfxDraw& d, uint32_t key, uint32_t blendKey = 0)
 {
     g.draws.push_back(d);
     g.keys.push_back(key);
+    g.blendKeys.push_back(blendKey);
     g.drawTargets.push_back(g.target);
 }
 
-SsxGfxDraw& current_draw_keyed(uint32_t key, const SsxGfxDraw& d)
+SsxGfxDraw& current_draw_keyed(uint32_t key, const SsxGfxDraw& d, uint32_t blendKey = 0)
 {
-    if (!joins(key, d) || g.draws.back().skin_count != 0) {
-        push_draw(d, key);
+    if (!joins(key, d, blendKey) || g.draws.back().skin_count != 0) {
+        push_draw(d, key, blendKey);
         g.draws.back().first_index = (uint32_t)g.indices.size();
     }
     return g.draws.back();
@@ -379,6 +396,32 @@ SsxGfxDraw& current_draw(const tPS2DrawState& state, const SsxGfxDraw& made)
     const SsxGfxDraw d = for_target(made);
     const uint32_t key = sort_key(state, g.view);
     return current_draw_keyed(key, d);
+}
+
+// Whether a draw is one of a model whose texture is see-through in places. The original drew such a model in one go: also
+// where it hardly shows, at the soft edges of trees and fences and all over a fence far away, it then hid whatever was
+// drawn after it, wherever that was. So it is drawn in two (split_see_through).
+bool is_split(const tPS2DrawState& s)
+{
+    return g.modelDistance >= 0 && g.target < 0 && (int)s.BlendMode0 == 3 && (int)s.AlphaTest == 2 && !s.DepthMask &&
+           (int)s.DepthTest != 2 && g.sent[s.Texture0].seeThrough;
+}
+
+// Makes the draws of is_split two: first where they are solid, which hides what is behind; then, from the furthest to
+// the nearest and hiding nothing, where they are see-through.
+void split_see_through()
+{
+    const size_t count = g.draws.size();
+    for (size_t i = 0; i < count; i++) {
+        if (!g.blendKeys[i]) continue;
+        SsxGfxDraw blended = g.draws[i];
+        blended.depth_write = 0;
+        blended.depth_test = SSX_GFX_COMPARE_LESS_EQUAL;
+        const int target = g.drawTargets[i];
+        g.draws[i].alpha_ref = 125.0f / 255.0f; // of 128, all but solid
+        push_draw(blended, g.blendKeys[i]);
+        g.drawTargets.back() = target;
+    }
 }
 
 // How far 2D draws move sideways now, in the game's screen pixels (port_ui_set_shift): only into the frame.
@@ -573,8 +616,18 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
            const tPS2DrawState* sortState)
 {
     if (count < 3) return;
-    SsxGfxDraw& d = current_draw_keyed(sort_key(sortState ? *sortState : state, g.view),
-                                       for_target(make_draw(state, textured, lightmap)));
+    const SsxGfxDraw made = for_target(make_draw(state, textured, lightmap));
+    uint32_t key = sort_key(sortState ? *sortState : state, g.view), blendKey = 0;
+    if (made.texture0 >= 0 && is_split(state)) {
+        tPS2DrawState blended = state;
+        blended.AlphaSort = 2;
+        blended.AlphaSortKey = g.modelDistance;
+        blendKey = sort_key(blended, g.view);
+        tPS2DrawState solid = state;
+        if ((int)solid.AlphaSort == 2) solid.AlphaSort = 1;
+        key = sort_key(solid, g.view);
+    }
+    SsxGfxDraw& d = current_draw_keyed(key, made, blendKey);
     const uint32_t first = (uint32_t)g.vertices.size();
     float tw, th;
     target_size(&tw, &th);
@@ -764,6 +817,7 @@ void clear_target(int textureId, const unsigned char rgba[4])
 
 void present(unsigned int clearColour)
 {
+    split_see_through();
     // The textures drawn into come first, each in the order first used, then the frame; within each, the draw state
     // manager's order (sort_key): largest key first, as they came among equals.
     const auto group = [](int target) {
@@ -855,6 +909,7 @@ void present(unsigned int clearColour)
     g.draws.clear();
     g.keys.clear();
     g.drawTargets.clear();
+    g.blendKeys.clear();
     g.targetOrder.clear();
     g.clears.clear();
     g.target = -1;
@@ -946,6 +1001,24 @@ void end_film()
     destroy.op = SSX_GFX_TEXTURE_DESTROY;
     destroy.id = kFilmTexture;
     g.textureCommands.push_back(destroy);
+}
+
+void set_scissor(int x, int y, int width, int height)
+{
+    if (x <= 0 && y <= 0 && x + width >= g.width && y + height >= g.height) {
+        g.scissor[2] = 0;
+        return;
+    }
+    g.scissor[0] = x;
+    g.scissor[1] = y;
+    g.scissor[2] = width;
+    g.scissor[3] = height;
+}
+
+void set_model_distance(float distance)
+{
+    // As cPS2GraphicsMan::CalcSortZ has it, short of the keys of what isn't sorted (sort_key).
+    g.modelDistance = distance < 0.0f ? -1 : (int)std::min(distance * (1023.0f / 40000.0f), 1021.0f);
 }
 
 void texture_changed(int textureId)

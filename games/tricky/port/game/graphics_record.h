@@ -103,5 +103,11 @@ void end_film();
 // A texture got new pixels (cPS2TexMan::SetNewTextureData): it is sent to the host again when next used.
 void texture_changed(int textureId);
 
+// How far away the model is that the next strips are of, in the course's units; less than 0: they aren't a model's.
+void set_model_distance(float distance);
+
+// Where draws into the frame may go from now on (a view's window), in the game's screen pixels.
+void set_scissor(int x, int y, int width, int height);
+
 } // namespace gfx
 } // namespace port

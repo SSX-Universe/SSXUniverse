@@ -1643,6 +1643,7 @@ inline void cPS2GraphicsMan::ComputeNetMatrix()
         CurrentNetMatrix = ViewMatrix * ProjMatrix;
         mDrawStateMan->SelectViewState(&ViewMatrix);
         mDrawStateMan->SetScissor(&Scissor);
+        port::gfx::set_scissor(Scissor.X, Scissor.Y, Scissor.W, Scissor.H);
     }
 }
 
@@ -1758,11 +1759,30 @@ void cPS2GraphicsMan::RenderModel(const tModelRecord* model, const tMaterialBloc
             }
             // PORT: VU1 program 5 drew the context's vertices through the mesh matrix and the view; that is done here
             // (graphics_model.cpp), into the host's frame, lit from the normals.
+            // The scroll of a texture is kept in the context itself, as retail did: only one node of a model moves it each
+            // frame (cUVScrollNode::render), and every other instance of the model shows it too.
+            t2Vector scroll;
+            const t2Vector* scrolled = 0;
+            uint32_t* row = ps2_ptr_cast<uint32_t*>(static_cast<unsigned long long*>(context->UVOffsetPacket));
+            if (row && (row[1] >> 24 & 0x7F) == 0x30) { // STROW: what the unpack adds to s and t
+                if (uvOffset) {
+                    row[0] = 0x05000001; // STMOD 1: add
+                    row[2] = static_cast<uint32_t>(static_cast<int>(uvOffset->Vector.X * 4096.0f));
+                    row[3] = static_cast<uint32_t>(static_cast<int>(uvOffset->Vector.Y * 4096.0f));
+                }
+                if (row[0] == 0x05000001) {
+                    scroll.Vector.X = static_cast<int>(row[2]) * (1.0f / 4096.0f);
+                    scroll.Vector.Y = static_cast<int>(row[3]) * (1.0f / 4096.0f);
+                    scrolled = &scroll;
+                }
+            } else {
+                scrolled = uvOffset;
+            }
             port::gfx::set_view(mDrawStateMan->CurrentViewState);
             // texMats is the light rig (tLightMats: every caller passes one), which retail sent with the mesh's
             // matrix for the program's lighting.
             port::gfx::draw_model_context(context->Data, matrix * CurrentNetMatrix, ScreenScale, ScreenOffset,
-                                          *mCurrentDrawState, mCurrentDrawState->Texture0 >= 0, uvOffset, matrix,
+                                          *mCurrentDrawState, mCurrentDrawState->Texture0 >= 0, scrolled, matrix,
                                           texMats);
         }
     }
@@ -2739,6 +2759,7 @@ void cPS2GraphicsMan::SetViewportWindow(float x, float y, float w, float h)
     Scissor.W = bracket(0, EA::Math::floatToInt(w), GetScreenWidth() - Scissor.X);
     Scissor.H = bracket(0, EA::Math::floatToInt(h), GetScreenHeight() - Scissor.Y);
     mDrawStateMan->SetScissor(&Scissor);
+    port::gfx::set_scissor(Scissor.X, Scissor.Y, Scissor.W, Scissor.H);
 }
 
 void cPS2GraphicsMan::PopViewport()
