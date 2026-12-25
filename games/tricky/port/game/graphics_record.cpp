@@ -336,6 +336,14 @@ SsxGfxDraw for_target(SsxGfxDraw d)
     if (g.target >= 0) {
         d.depth_test = SSX_GFX_COMPARE_ALWAYS;
         d.depth_write = 0;
+        // One texel stays empty all round, as retail's clear left it (AddClearPacket's scissor): the shadows are laid on
+        // the ground clamped, so anything drawn on the edge would run on across the snow.
+        const TextureRecord& rec = g.sent[g.target];
+        if (rec.width > 2 && rec.height > 2) {
+            d.scissor[0] = d.scissor[1] = 1;
+            d.scissor[2] = rec.width - 2;
+            d.scissor[3] = rec.height - 2;
+        }
     }
     return d;
 }

@@ -20,7 +20,6 @@ is in [online-todo.md](online-todo.md).
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Rendering | Trails behind the board | to check | The lit edge (blend mode 8, frame times 1 + alpha) was drawn as nothing, leaving only the dark edge as a thin line; now as SSX 3's port draws that mode. Compare with the original. |
-| Rendering | Riders' shadows explode on the ground in places | open | Reported by the owner. Test pictures show it too: on Garibaldi's blue-painted wall and at one place on the course `test_course=5` a rider's shadow is stretched into a long dark streak. Look at the shadow's projection onto the patches (`draw_patch_projected`, `cPlayerShadow`). |
 | Rendering | Shadows on models (rails, ramps) | open | The ground's patches take riders' shadows (`drawQueued`); check whether models do too on the PS2 (`cPS2GridMesh::Render`, listed as unported). |
 | Rendering | Riders' faces (morph targets) | open | The character program blended the face's keys; the port draws one. |
 | Rendering | Riders' environment (shine) pass | open | The second pass of the character program. |
@@ -79,6 +78,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Riders' shadows exploding on the ground | A shadow is drawn into a small picture that is laid on the ground clamped, so whatever touched its edge ran on across the snow as a dark streak (Eddie's hair, mostly). The original kept a texel empty all round (`AddClearPacket`'s scissor); the port does now too. On steep walls a shadow is still long, as the light comes from straight above. |
 | Rendering | Title screen on wide pictures | The picture is four textured squares on two doors. It already filled 16:9; at wider shapes the outer part of each square is drawn again beside it, mirrored and as wide as needed (`extend_title_picture`, `port/game/graphics_model.cpp`), in the doors' own plane, so it opens with them. Checked at 4:3 (unchanged), 21:9 and 32:9. |
 | Settings | Skip intro videos | Settings > Games > SSX Tricky, whose options are `games/tricky/src/options.cpp`; test runs pass `--game-option=skip_intros=true`. Checked on and off. |
 | Rendering | Films | The film player's own code (`video/ps2videoplayer.cpp`) over a copy of SSX 3's MPEG-2 decoder (`port/game/mpeg_video.cpp`), shown by `show_film_picture` in the middle 4:3 of a wide picture and paced by the game's clock. EA's logo and the introduction play through with their sound (2085 pictures in 69.5 s, as long as at 29.97 a second) and Start skips the introduction. The riders' and DVD content films use the same player and weren't watched. |
