@@ -98,6 +98,10 @@ How it is to be brought in, in which order, and what is to be decided first is i
 
 | Item | Status | Notes |
 | --- | --- | --- |
+| Time remaining in Tricky | open | Asked for by the owner (26 December), as "tricky time remaining": the time that is left isn't there or isn't right when SSX Tricky is played. Which event it was isn't known: a Showoff's clock, or the minute to finish once somebody has won. Look at both. |
+| Lighting on SSX 3's courses in Tricky | open | Found by the owner (26 December): with Tricky's riding on SSX 3's courses the lighting doesn't work. |
+| Wind on SSX 3's courses in Tricky | open | Found by the owner (26 December): with Tricky's riding on SSX 3's courses the wind doesn't work. |
+| Tokyo Megaplex's wind tunnel under SSX 3 | open | Found by the owner (26 December): with SSX 3's riding the wind tunnel doesn't shoot the player all the way up, and they get caught. |
 | What the port has to have first | done | Its riding steps are at any frame rate, and it records rides (`record_ride`, `record_view`), which the copy is held against. |
 | Laps | needs a check | Tokyo Megaplex is ridden three times round. The engine counts laps for any game (`CourseRoute::laps`, `LapsAfter`), and a course's things know which one a rider is on. |
 | How its events go here | open | Agreed with the owner (25 December): an event that is played keeps to one game at first, course, riders and riding, though the menu lets them be mixed already; Race is Tricky's race and Slopestyle its Showoff, with its own time limits, on every course; all outfits and boards are open from the start. |
