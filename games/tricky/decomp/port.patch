@@ -2449,7 +2449,7 @@ index 5bd20a7..8c8efa1 100644
  
  #endif /* OBJECT_MESHRECORD_H */
 diff --git a/src/object/objunknown346488.h b/src/object/objunknown346488.h
-index c928384..68321fe 100644
+index c928384..fb4b5b5 100644
 --- a/src/object/objunknown346488.h
 +++ b/src/object/objunknown346488.h
 @@ -19,7 +19,7 @@ class bxSphereTree;
@@ -2461,7 +2461,7 @@ index c928384..68321fe 100644
      /* 0x4 */ int Count;
  };
  
-@@ -32,7 +32,7 @@ struct tPolyModelMeshList {
+@@ -32,12 +32,16 @@ struct tPolyModelMeshList {
          Meshes = 0;
      }
  
@@ -2470,7 +2470,16 @@ index c928384..68321fe 100644
      /* 0x4 */ int Count;
  };
  
-@@ -65,7 +65,7 @@ struct tSphereTreeList {
+ // Descriptive name: how many terrain groups the list of those in view has room for.
++#ifdef TRICKY_PORT
++enum { MAX_GROUPS_IN_VIEW = 1024 }; // PORT: a wide picture shows more of them (listGroupsNear); no course has as many
++#else
+ enum { MAX_GROUPS_IN_VIEW = 162 };
++#endif
+ 
+ // Descriptive name: a list of the terrain's patch groups.
+ class cPatchGroupList {
+@@ -65,7 +69,7 @@ struct tSphereTreeList {
      }
      ~tSphereTreeList() {}
  
@@ -2479,7 +2488,7 @@ index c928384..68321fe 100644
      /* 0x4 */ int Count;
  };
  
-@@ -147,4 +147,13 @@ inline void addToCellRange(float x, float y, int& minX, int& minY, int& maxX, in
+@@ -147,4 +151,13 @@ inline void addToCellRange(float x, float y, int& minX, int& minY, int& maxX, in
      }
  }
  
@@ -3326,7 +3335,7 @@ index 776583f..6e57412 100644
          return 0;
      }
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 0872a0d..271a94c 100644
+index 0872a0d..1ed6fa3 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
 @@ -95,6 +95,41 @@ static inline void writeLods(unsigned long long* packet, int at, const tPatchEnt
@@ -3371,7 +3380,45 @@ index 0872a0d..271a94c 100644
  cPS2BezierMan::cPS2BezierMan()
  {
      Init();
-@@ -253,7 +288,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
+@@ -125,8 +160,19 @@ void cPS2BezierMan::Purge()
+     PurgeTables();
+ }
+ 
++#ifdef TRICKY_PORT
++// PORT: the patches beyond the pool, which a wide picture can show; retail wrote past its end. They keep their places
++// (the lists point at them) until the next ClearPatches.
++#include <deque>
++static const int kPatchPoolSize = 2048;
++static std::deque<tPatchEntry> portMorePatches;
++#endif
++
+ void cPS2BezierMan::ClearPatches()
+ {
++#ifdef TRICKY_PORT
++    portMorePatches.clear();
++#endif
+     mNumPatches = 0;
+     mNum4x4Patches = 0;
+     mNum6x6Patches = 0;
+@@ -141,7 +187,17 @@ void cPS2BezierMan::ClearPatches()
+ 
+ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, const tPatchCacheRef* cache, bool flag)
+ {
++#ifdef TRICKY_PORT
++    tPatchEntry* entry;
++    if (mNumPatches < kPatchPoolSize) {
++        entry = &mPatchPool[mNumPatches++];
++    } else {
++        portMorePatches.emplace_back();
++        entry = &portMorePatches.back();
++    }
++#else
+     tPatchEntry* entry = &mPatchPool[mNumPatches++];
++#endif
+     if (flag) {
+         entry->FirstProgram = 3;
+     } else {
+@@ -253,7 +309,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
                  packet[3] = VIF_CODES(0, VIF_UNPACK(21, VIF_TOPS));
                  writePatch(packet, 4, entry, list, program);
                  vifPtr = packet + 18;
@@ -3383,7 +3430,7 @@ index 0872a0d..271a94c 100644
              }
          }
      }
-@@ -279,7 +318,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
+@@ -279,7 +339,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
              writeLods(packet, 4, entry);
              writePatch(packet, 6, entry, list, program);
              vifPtr = packet + 20;
@@ -3395,7 +3442,7 @@ index 0872a0d..271a94c 100644
          }
      }
      gfxMan->SetTexture(-1, 0);
-@@ -347,7 +390,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -347,7 +411,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                      vifPtr = packet + 18;
                      end = packet + 16;
                      gfxMan->SetSecondTextureMode(GM_SECOND_INVERT, 1);
@@ -3407,7 +3454,7 @@ index 0872a0d..271a94c 100644
                      gfxMan->SetSecondTextureMode(GM_SECOND_SUBTRACT, 1);
                      second = entry->FirstProgram + 2;
                      for (j = 0; j < numHits; j++) {
-@@ -372,7 +419,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -372,7 +440,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                              gfxMan->SetTexture(mQueued[hits[j]].Index, 1);
                              lightMap = mQueued[hits[j]].Index;
                          }
@@ -3419,7 +3466,7 @@ index 0872a0d..271a94c 100644
                      }
                      list->NumPatches--;
                      if (entry == list->Patches) {
-@@ -419,7 +470,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -419,7 +491,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                  vifPtr = packet + 20;
                  end = packet + 18;
                  gfxMan->SetSecondTextureMode(GM_SECOND_INVERT, 1);
@@ -3431,7 +3478,7 @@ index 0872a0d..271a94c 100644
                  gfxMan->SetSecondTextureMode(GM_SECOND_SUBTRACT, 1);
                  second = entry->FirstProgram + 2;
                  for (j = 0; j < numHits; j++) {
-@@ -446,7 +501,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -446,7 +522,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                          gfxMan->SetTexture(mQueued[hits[j]].Index, 1);
                          lightMap = mQueued[hits[j]].Index;
                      }
@@ -3443,6 +3490,18 @@ index 0872a0d..271a94c 100644
                  }
                  list->NumPatches--;
                  if (entry == list->Patches) {
+@@ -468,7 +548,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+ 
+ void cPS2BezierMan::InitPatchPool()
+ {
++#ifdef TRICKY_PORT
++    mPatchPool = new ("REND PATCH", 0) tPatchEntry[kPatchPoolSize];
++#else
+     mPatchPool = new ("REND PATCH", 0) tPatchEntry[2048];
++#endif
+     ClearPatches();
+ }
+ 
 diff --git a/src/render/ps2graphicsman.h b/src/render/ps2graphicsman.h
 index d65be59..8ae6aa3 100644
 --- a/src/render/ps2graphicsman.h
@@ -4830,10 +4889,38 @@ index 4cd432b..1898f1d 100644
  };
  
 diff --git a/src/world/coursedata.cpp b/src/world/coursedata.cpp
-index 33e8437..d018950 100644
+index 33e8437..03b4263 100644
 --- a/src/world/coursedata.cpp
 +++ b/src/world/coursedata.cpp
-@@ -291,7 +291,7 @@ void loadCourse(cCourseData* obj, int course)
+@@ -65,6 +65,10 @@ struct tPackedMesh {
+     /* 0x8 */ int Padding; // bytes between the faces and the vertices
+ };
+ 
++#ifdef TRICKY_PORT
++namespace port { void log(int level, const char* format, ...); }
++#endif
++
+ cPatchGroupList::cPatchGroupList()
+ {
+     clear();
+@@ -85,6 +89,16 @@ tPS2TGroup* cPatchGroupList::getGroup(int index)
+ 
+ void cPatchGroupList::addGroup(tPS2TGroup* group)
+ {
++#ifdef TRICKY_PORT // PORT: never past the list's end; the last one stays 0, which ends it
++    if (Count >= MAX_GROUPS_IN_VIEW - 1) {
++        static bool noted;
++        if (!noted) {
++            noted = true;
++            port::log(1, "course: more than %d terrain groups in view; the rest are left out", MAX_GROUPS_IN_VIEW - 1);
++        }
++        return;
++    }
++#endif
+     Groups[Count++] = group;
+ }
+ 
+@@ -291,7 +305,7 @@ void loadCourse(cCourseData* obj, int course)
                  for (int j = 0; j < gCourseData.Resolver.RefMan.Table->NumINodes; j++) {
                      tPS2INode* inode = &inodes[j];
                      if (inode) {
@@ -4842,7 +4929,7 @@ index 33e8437..d018950 100644
                          for (int k = 0; k < inode->NumModelsAndGemsInside; k++, refs++) {
                              tInstanceRecord* inst = *refs;
                              inst->m_iFlags &= INST_START_FLAGS;
-@@ -540,7 +540,7 @@ void activateGroup(cCourseRefMan* man, void* object)
+@@ -540,7 +554,7 @@ void activateGroup(cCourseRefMan* man, void* object)
      for (int i = 0; i < man->Table->NumINodes; i++) {
          tPS2INode* inode = &group->Nodes[i];
          if (inode->NumModelsAndGemsInside) {
@@ -4851,7 +4938,7 @@ index 33e8437..d018950 100644
              int count = inode->NumModelsInside;
              if (gGameData.Roster.getMode() == kGameModePracticeShowoff || gGameData.Roster.getMode() == kGameModeCircuitShowoff) {
                  count = inode->NumModelsAndGemsInside;
-@@ -553,7 +553,11 @@ void activateGroup(cCourseRefMan* man, void* object)
+@@ -553,7 +567,11 @@ void activateGroup(cCourseRefMan* man, void* object)
                          inst->m_pActiveNode->wakeUp();
                      }
                  } else {
@@ -4863,7 +4950,7 @@ index 33e8437..d018950 100644
                      if (script != -1) {
                          cScriptNode::startScript(script, inst);
                      }
-@@ -572,7 +576,7 @@ void markGroupActive(cCourseRefMan* man, void* object)
+@@ -572,7 +590,7 @@ void markGroupActive(cCourseRefMan* man, void* object)
      for (int i = 0; i < table->NumINodes; i++) {
          tPS2INode* inode = &inodes[i];
          if (inode->NumModelsAndGemsInside) {
@@ -4872,7 +4959,7 @@ index 33e8437..d018950 100644
              int count = inode->NumModelsInside;
              if (gGameData.Roster.Mode == kGameModePracticeShowoff || gGameData.Roster.Mode == kGameModeCircuitShowoff) {
                  count = inode->NumModelsAndGemsInside;
-@@ -591,7 +595,7 @@ void deactivateGroup(cCourseRefMan* man, void* object)
+@@ -591,7 +609,7 @@ void deactivateGroup(cCourseRefMan* man, void* object)
      for (int i = 0; i < man->Table->NumINodes; i++) {
          tPS2INode* inode = &group->Nodes[i];
          if (inode->NumModelsAndGemsInside) {
@@ -4881,7 +4968,7 @@ index 33e8437..d018950 100644
              int count = inode->NumModelsInside;
              if (gGameData.Roster.getMode() == kGameModePracticeShowoff || gGameData.Roster.getMode() == kGameModeCircuitShowoff) {
                  count = inode->NumModelsAndGemsInside;
-@@ -602,7 +606,11 @@ void deactivateGroup(cCourseRefMan* man, void* object)
+@@ -602,7 +620,11 @@ void deactivateGroup(cCourseRefMan* man, void* object)
                  if (inst->m_pActiveNode && inst->m_pActiveNode->ObjNodeType == ATYPE_DEAD) {
                      continue;
                  }
@@ -4893,7 +4980,7 @@ index 33e8437..d018950 100644
                  if (script != -1) {
                      cScriptNode::startScript(script, inst);
                  } else if (inst->m_pActiveNode) {
-@@ -635,13 +643,13 @@ void listGroupsNear(cCourseData* obj, const cRenderView* view, int count)
+@@ -635,13 +657,13 @@ void listGroupsNear(cCourseData* obj, const cRenderView* view, int count)
      if (lowX >= minX) {
          lowX = minX;
      }
@@ -4914,3 +5001,29 @@ index 33e8437..d018950 100644
      for (int i = minX; i <= maxX; i++) {
          for (int j = minY; j <= maxY; j++) {
              tPS2TGroup* group =
+@@ -655,6 +677,25 @@ void listGroupsNear(cCourseData* obj, const cRenderView* view, int count)
+             }
+         }
+     }
++#ifdef TRICKY_PORT
++    // PORT: the square above reaches as far to each side as the view does ahead, which is enough for a 4:3 picture but
++    // for its far corners. A wide one shows more there, so the groups outside the square that are in view come too.
++    tPS2TGroupData* groups = obj->Resolver.RefMan.Table;
++    cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
++    for (int j = 0; j < groups->TGroupHeigth; j++) {
++        for (int i = 0; i < groups->TGroupWidth; i++) {
++            if (i >= minX && i <= maxX && j >= minY && j <= maxY) {
++                continue;
++            }
++            tPS2TGroup* group = groups->TGroups[i + j * groups->TGroupWidth].Group;
++            if (group && graphics->ClipBoxToView(t4Vector(group->BBoxMin[0], group->BBoxMin[1], group->BBoxMin[2], 1.0f),
++                                                 t4Vector(group->BBoxMax[0], group->BBoxMax[1], group->BBoxMax[2], 1.0f)) !=
++                             GM_CLIPCODE_OUTSIDE) {
++                obj->addGroup(group);
++            }
++        }
++    }
++#endif
+ }
+ 
+ // Clips the listed groups, and the nodes of a group that is partly in view, against the view.
