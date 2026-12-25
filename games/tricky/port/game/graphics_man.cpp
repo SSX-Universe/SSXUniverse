@@ -1888,84 +1888,46 @@ void cPS2GraphicsMan::RenderLineStrip(int numVertices, const tBxVertex* vertices
     }
 }
 
-// SSX 3 closes a strip in a member of its own, CloseStrip. Retail emits all of this class's members and has no
-// CloseStrip among them, so the code is written out twice here.
+// PORT: retail's cLineBuilder collected the strips in a packet of its own, closed as it went away. Here each line goes to
+// the host's frame as its second vertex comes.
 inline cLineBuilder::cLineBuilder(unsigned long long*& packet)
 {
     mppPacket = &packet;
     DMATag = 0;
     CurrentPrim = 0;
+    StripLen = 0;
 }
 
-// Closes the packet and queues it with the current draw state.
 inline cLineBuilder::~cLineBuilder()
 {
-    if (DMATag != 0) {
-        if (CurrentPrim != 0) {
-            // Pad the packet to a quadword and write the open strip's tags (its vertex count in the GIF tag).
-            if (StripLen & 1) {
-                *(*mppPacket)++ = 0;
-            }
-            *CurrentPrim++ = 0x1400000000000001;
-            *CurrentPrim++ = 0;
-            *CurrentPrim++ = 0x4A;
-            *CurrentPrim++ = 0;
-            *CurrentPrim++ = static_cast<unsigned long long>(StripLen | 0x8000) | 0x3400000000000000;
-            *CurrentPrim++ = 0x521;
-        }
-        unsigned long long* header = DMATag;
-        unsigned long long* end = *mppPacket;
-        *mppPacket += 2;
-        int qwc = (end - header) / 2;
-        header[0] = (qwc - 1) | 0x10000000;
-        header[1] = 0;
-        header[2] = 0;
-        header[3] = static_cast<unsigned long long>(static_cast<unsigned int>(qwc - 2) | 0x50000000) << 32;
-        port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
-        static_cast<cPS2GraphicsMan*>(cAppMan::TheAppMan->GraphicsMan)->AddDMAToWorld(DMATag, end, false);
-    }
 }
 
-// RGBAQ, ST and XYZ for one vertex (pos.W is Q).
+// One vertex: x and y on the screen, z divided out by pos.W (1 / w).
 inline void cLineBuilder::AddVertex(const tBxVertex& vertex, const t4Vector& pos)
 {
-    union {
-        float f;
-        int i;
-    } q, us, ut;
-    q.f = pos.Vector.W;
-    *(*mppPacket)++ = vertex.R | static_cast<unsigned long long>(vertex.G) << 8 |
-                      static_cast<unsigned long long>(vertex.B) << 16 | static_cast<unsigned long long>(vertex.A) << 24 |
-                      static_cast<unsigned long long>(q.i) << 32;
-    us.f = vertex.U * pos.Vector.W;
-    ut.f = vertex.V * pos.Vector.W;
-    *(*mppPacket)++ = static_cast<unsigned long long>(us.i) | (static_cast<unsigned long long>(ut.i) << 32);
-    *(*mppPacket)++ = static_cast<int>(pos.Vector.X) |
-                      static_cast<unsigned long long>(static_cast<int>(pos.Vector.Y)) << 16 |
-                      static_cast<unsigned long long>(static_cast<int>(pos.Vector.Z * pos.Vector.W)) << 32;
+    const port::gfx::ScreenVertex to = {static_cast<float>(static_cast<int>(pos.Vector.X)),
+                                        static_cast<float>(static_cast<int>(pos.Vector.Y)),
+                                        static_cast<float>(static_cast<int>(pos.Vector.Z * pos.Vector.W)), 0.0f, 0.0f};
+    const unsigned char colour[4] = {static_cast<unsigned char>(vertex.R), static_cast<unsigned char>(vertex.G),
+                                     static_cast<unsigned char>(vertex.B), static_cast<unsigned char>(vertex.A)};
+    if (StripLen > 0) {
+        cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(cAppMan::TheAppMan->GraphicsMan);
+        const port::gfx::ScreenVertex from = {LastX, LastY, LastZ, 0.0f, 0.0f};
+        port::gfx::set_view(graphics->mDrawStateMan->CurrentViewState);
+        port::gfx::line(*graphics->mCurrentDrawState, from, LastColour, to, colour);
+    }
+    LastX = to.x;
+    LastY = to.y;
+    LastZ = to.z;
+    for (int i = 0; i < 4; i++) {
+        LastColour[i] = colour[i];
+    }
     StripLen++;
 }
 
 inline void cLineBuilder::BeginStrip(const tBxVertex& vertex, const t4Vector& pos)
 {
-    if (DMATag == 0) {
-        DMATag = *mppPacket;
-        *mppPacket += 4;
-    } else if (CurrentPrim != 0) {
-        // Pad the packet to a quadword and write the open strip's tags (its vertex count in the GIF tag).
-        if (StripLen & 1) {
-            *(*mppPacket)++ = 0;
-        }
-        *CurrentPrim++ = 0x1400000000000001;
-        *CurrentPrim++ = 0;
-        *CurrentPrim++ = 0x4A;
-        *CurrentPrim++ = 0;
-        *CurrentPrim++ = static_cast<unsigned long long>(StripLen | 0x8000) | 0x3400000000000000;
-        *CurrentPrim++ = 0x521;
-    }
-    CurrentPrim = *mppPacket;
     StripLen = 0;
-    *mppPacket += 6;
     AddVertex(vertex, pos);
 }
 
@@ -2475,41 +2437,15 @@ void cPS2GridMesh::Render(const t4Matrix* instanceMatrix, int texture, t4Matrix*
     }
     m_pGfxMan->SetBlendMode(3);
     m_pGfxMan->SetTexture(texture, 0);
-    unsigned long long* start = m_pGfxMan->VifPtr;
-    const unsigned long long* matrix = ps2_ptr_cast<const unsigned long long*>(instanceMatrix);
-    const unsigned long long* uvMatrix = ps2_ptr_cast<const unsigned long long*>(textureMatrix);
-    start[0] = 0x1000000C;
-    start[1] = 0;
-    start[2] = 0;
-    start[3] = 0x6C0B800000000000;
-    start[4] = matrix[0];
-    start[5] = matrix[1];
-    start[6] = matrix[2];
-    start[7] = matrix[3];
-    start[8] = matrix[4];
-    start[9] = matrix[5];
-    start[10] = matrix[6];
-    start[11] = matrix[7];
-    start[12] = uvMatrix[0];
-    start[13] = uvMatrix[1];
-    start[14] = uvMatrix[2];
-    start[15] = uvMatrix[3];
-    start[16] = uvMatrix[4];
-    start[17] = uvMatrix[5];
-    start[18] = uvMatrix[8];
-    start[19] = uvMatrix[9];
-    start[20] = uvMatrix[10];
-    start[21] = uvMatrix[11];
-    start[22] = uvMatrix[12];
-    start[23] = uvMatrix[13];
-    start[24] = uvMatrix[14];
-    start[25] = uvMatrix[15];
-    start[26] = static_cast<unsigned long long>(ps2_ptr_cast<unsigned int>(Packets[m_ActiveHandle])) << 32 | 0x50000000;
-    start[27] = 0;
-    unsigned long long* end = start + 28;
-    m_pGfxMan->VifPtr = end + 2;
-    port::gfx::unported(__func__); // PORT: TODO(step 2): drawn natively
-    m_pGfxMan->AddDMAToWorld(start, end, false);
+    // PORT: VU1 program 5 drew the strips as it did a model's; drawn natively (graphics_model.cpp). textureMatrix is the
+    // instance's light rig, which its callers pass as they do to RenderModel.
+    port::gfx::set_view(m_pGfxMan->mDrawStateMan->CurrentViewState);
+    const t4Matrix toClip = *instanceMatrix * m_pGfxMan->CurrentNetMatrix;
+    for (int strip = 0; strip < m_iNumStrip; strip++) {
+        const tGridStrip& data = Strips[m_ActiveHandle < 0 ? 0 : m_ActiveHandle][strip];
+        port::gfx::draw_grid_strip(data.Verts, data.Colours, data.Uvs, m_iStripLen, toClip, m_pGfxMan->ScreenScale,
+                                   m_pGfxMan->ScreenOffset, *m_pGfxMan->mCurrentDrawState, *instanceMatrix, textureMatrix);
+    }
 }
 
 // Splits the strips into chunks of at most 0xDD quadwords, then totals the DMA packet quadwords of one buffer.

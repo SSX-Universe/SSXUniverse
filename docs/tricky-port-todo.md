@@ -20,10 +20,7 @@ is in [online-todo.md](online-todo.md).
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Rendering | Trails behind the board | to check | The lit edge (blend mode 8, frame times 1 + alpha) was drawn as nothing, leaving only the dark edge as a thin line; now as SSX 3's port draws that mode. Compare with the original. |
-| Rendering | Shadows on models (rails, ramps) | open | The ground's patches take riders' shadows (`drawQueued`); check whether models do too on the PS2 (`cPS2GridMesh::Render`, listed as unported). |
 | Rendering | Falling snow against the original | to check | `RenderSnowBoxFlakes` is drawn from what `cSnowFallMan` fills in; the VU program isn't known, so the flakes' sizes and texture corners are a reading of the record. |
-| Rendering | Fog | open | |
-| Rendering | Models' texture matrices | open | `RenderModel`'s second matrix set: scrolling and other moving textures. |
 | Rendering | Terrain brightness against the original | to check | Patches were drawn at twice the texture, which the owner found much too bright in a race; now at 1.0, as the light-map step already doubles the half-range textures. |
 | Rendering | Light map edges | to check | Each patch now samples half a texel inside its own part of the page, as the PS2's region clamp kept it there. Reported broken before that; look at the edges up close. |
 | Rendering | The screens in venue select and beside the courses | open | Small looping pictures (`cVideoStreamMan`, the `.SSS` files), not films; venue select's shows a still. |
@@ -76,6 +73,8 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Fog, banners, bent fences, lines | Fog is clouds of soft sprites from the course's own places (none of them are depth fog); checked by marking them: they stand where the course has them, mostly in tunnels and behind the start. Banners and flags that move, and fences bending after a hit (`cPS2GridMesh`), were missing altogether. Lines (`cLineBuilder`) are drawn too, but no test run has come across one yet. |
+| Rendering | Shadows on models; models' texture matrices | Nothing to do: in the original only the ground's patches take shadows (`QueueProjectiveTexture`), and what was taken for texture matrices is the light rig. Scrolling textures (`uvOffset`) already worked. |
 | Rendering | Riders' faces and shine | The rest of the character program, read from the player's executable: a face's keys move its vertices by their weights, on the graphics card, and boards and other shiny parts get the program's second pass with the course's environment pictures. Seen in character select (Eddie's face, the turning board) and in races. |
 | Rendering | Riders' shadows exploding on the ground | A shadow is drawn into a small picture that is laid on the ground clamped, so whatever touched its edge ran on across the snow as a dark streak (Eddie's hair, mostly). The original kept a texel empty all round (`AddClearPacket`'s scissor); the port does now too. On steep walls a shadow is still long, as the light comes from straight above. |
 | Rendering | Title screen on wide pictures | The picture is four textured squares on two doors. It already filled 16:9; at wider shapes the outer part of each square is drawn again beside it, mirrored and as wide as needed (`extend_title_picture`, `port/game/graphics_model.cpp`), in the doors' own plane, so it opens with them. Checked at 4:3 (unchanged), 21:9 and 32:9. |

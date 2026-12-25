@@ -32,6 +32,10 @@ void begin_frame(cPS2TexMan* texMan, int width, int height);
 void sprite(const tPS2DrawState& state, const ScreenVertex& a, const ScreenVertex& b, const unsigned char rgba[4],
             bool textured);
 
+// A line one of the frame's pixels wide between a and b, coloured from ca to cb, untextured, drawn with state.
+void line(const tPS2DrawState& state, const ScreenVertex& a, const unsigned char ca[4], const ScreenVertex& b,
+          const unsigned char cb[4]);
+
 // A corner a VU1 program would have made: the screen matrix's output before the divide (x and y in 16ths of a pixel
 // around 2048, z on the GS's scale, all times w, and w), so the host clips and interpolates in perspective; u and v
 // across the texture, and a colour in the GS's raw values.

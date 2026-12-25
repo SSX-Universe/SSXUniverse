@@ -511,6 +511,18 @@ void sprite(const tPS2DrawState& state, const ScreenVertex& a, const ScreenVerte
     d.index_count += 6;
 }
 
+void line(const tPS2DrawState& state, const ScreenVertex& a, const unsigned char ca[4], const ScreenVertex& b,
+          const unsigned char cb[4])
+{
+    SsxGfxDraw made = make_draw(state, false);
+    made.lines = 1;
+    SsxGfxDraw& d = current_draw(state, made);
+    const uint32_t from = vertex(a, ca), to = vertex(b, cb);
+    g.indices.push_back(from);
+    g.indices.push_back(to);
+    d.index_count += 2;
+}
+
 void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured, bool lightmap,
            const tPS2DrawState* sortState)
 {

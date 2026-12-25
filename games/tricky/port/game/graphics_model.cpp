@@ -140,6 +140,40 @@ const Context* context_of(const char* data)
     return &(g_contexts[data] = std::move(c));
 }
 
+// One vertex as the program made it: ProjectToScreen's map before the divide (pixels around 2048, here in 16ths, and
+// z-buffer units) and the lighting at the normal turned into the world (graphics_light.h); without a rig, the
+// brightest it gave.
+HomogeneousVertex lit_corner(const ModelVertex& v, const t4Matrix& toClip, const t4Vector& screenScale,
+                             const t4Vector& screenOffset, float du, float dv, const t4Matrix& toWorld,
+                             const LightRig* rig)
+{
+    const t4Vector p(v.pos[0] * (1.0f / 32767.0f), v.pos[1] * (1.0f / 32767.0f), v.pos[2] * (1.0f / 32767.0f), 1.0f);
+    const t4Vector c = toClip * p;
+    HomogeneousVertex o = {};
+    o.x = 16.0f * (c.x() * screenScale.x() + c.w() * screenOffset.x());
+    o.y = 16.0f * (c.y() * screenScale.y() + c.w() * screenOffset.y());
+    o.z = c.z() * screenScale.z() + c.w() * screenOffset.z();
+    o.w = c.w();
+    o.u = v.st[0] * (1.0f / 4096.0f) + du;
+    o.v = v.st[1] * (1.0f / 4096.0f) + dv;
+    if (rig) {
+        float n[3];
+        for (int a = 0; a < 3; a++) {
+            n[a] = v.normal[0] * (&toWorld.Rows[0].Vector.X)[a] + v.normal[1] * (&toWorld.Rows[1].Vector.X)[a] +
+                   v.normal[2] * (&toWorld.Rows[2].Vector.X)[a];
+        }
+        const float len = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        if (len > 0.0f) {
+            for (int a = 0; a < 3; a++) n[a] /= len;
+        }
+        light_colour(*rig, n, o.rgba);
+    } else {
+        o.rgba[0] = o.rgba[1] = o.rgba[2] = 0xFF;
+    }
+    o.rgba[3] = 0x80;
+    return o;
+}
+
 bool g_extend_title = false;
 
 bool whole_texture(const std::vector<HomogeneousVertex>& corners)
@@ -202,6 +236,24 @@ void extend_title_picture(bool on)
     g_extend_title = on;
 }
 
+void draw_grid_strip(const short* positions, const short* normals, const short* uvs, int count, const t4Matrix& toClip,
+                     const t4Vector& screenScale, const t4Vector& screenOffset, const tPS2DrawState& state,
+                     const t4Matrix& toWorld, const t4Matrix* lights)
+{
+    const LightRig rig = lights ? light_rig(lights[0], lights[1]) : LightRig();
+    std::vector<HomogeneousVertex> corners(count);
+    for (int i = 0; i < count; i++) {
+        ModelVertex v;
+        for (int k = 0; k < 3; k++) {
+            v.pos[k] = positions[i * 3 + k];
+            v.normal[k] = normals[i * 3 + k];
+        }
+        for (int k = 0; k < 2; k++) v.st[k] = uvs[i * 2 + k];
+        corners[i] = lit_corner(v, toClip, screenScale, screenOffset, 0.0f, 0.0f, toWorld, lights ? &rig : nullptr);
+    }
+    strip(state, corners.data(), count, state.Texture0 >= 0);
+}
+
 void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector& screenScale,
                         const t4Vector& screenOffset, const tPS2DrawState& state, bool textured, const t2Vector* uvOffset,
                         const t4Matrix& toWorld, const t4Matrix* lights)
@@ -216,35 +268,8 @@ void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector
         for (int length : batch.strips) {
             corners.resize(length);
             for (int i = 0; i < length; i++) {
-                const ModelVertex& v = batch.vertices[first + i];
-                const t4Vector p(v.pos[0] * (1.0f / 32767.0f), v.pos[1] * (1.0f / 32767.0f), v.pos[2] * (1.0f / 32767.0f),
-                                 1.0f);
-                // ProjectToScreen's map, before the divide: pixels around 2048 (here in 16ths) and z-buffer units.
-                const t4Vector c = toClip * p;
-                HomogeneousVertex& o = corners[i];
-                o.x = 16.0f * (c.x() * screenScale.x() + c.w() * screenOffset.x());
-                o.y = 16.0f * (c.y() * screenScale.y() + c.w() * screenOffset.y());
-                o.z = c.z() * screenScale.z() + c.w() * screenOffset.z();
-                o.w = c.w();
-                o.u = v.st[0] * (1.0f / 4096.0f) + du;
-                o.v = v.st[1] * (1.0f / 4096.0f) + dv;
-                // The program's lighting at the normal turned into the world (graphics_light.h); without a rig, the
-                // brightest it gave.
-                if (lights) {
-                    float n[3];
-                    for (int a = 0; a < 3; a++) {
-                        n[a] = v.normal[0] * (&toWorld.Rows[0].Vector.X)[a] + v.normal[1] * (&toWorld.Rows[1].Vector.X)[a] +
-                               v.normal[2] * (&toWorld.Rows[2].Vector.X)[a];
-                    }
-                    const float len = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-                    if (len > 0.0f) {
-                        for (int a = 0; a < 3; a++) n[a] /= len;
-                    }
-                    light_colour(rig, n, o.rgba);
-                } else {
-                    o.rgba[0] = o.rgba[1] = o.rgba[2] = 0xFF;
-                }
-                o.rgba[3] = 0x80;
+                corners[i] = lit_corner(batch.vertices[first + i], toClip, screenScale, screenOffset, du, dv, toWorld,
+                                        lights ? &rig : nullptr);
             }
             if (g_extend_title && textured && length == 4) {
                 // Clamped, or a line of the picture's other side shows where the two meet.

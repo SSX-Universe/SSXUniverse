@@ -2869,6 +2869,61 @@ index 2e3a789..f98a971 100644
  }
  
  // Walks a DMA chain and rebases every REF tag's address onto the chain start, returning the address after the RET
+diff --git a/src/render/fogman.cpp b/src/render/fogman.cpp
+index 810cee4..ae33ad0 100644
+--- a/src/render/fogman.cpp
++++ b/src/render/fogman.cpp
+@@ -12,6 +12,11 @@
+ #include "math/vu0micro.h"
+ #include "cdvd_internal.h" // for libc__qsort
+ #include "main/courseresolve_ps2.h"
++#ifdef TRICKY_PORT
++#include <vector>
++#include "render/ps2drawstateman.h"
++#include "game/graphics_record.h"
++#endif
+ 
+ // Descriptive name: The fog's 100 particles.
+ tFogParticle gFogParticles[100];
+@@ -263,6 +268,16 @@ void cPS2FogVolume::render(const t4Matrix& transform, int clip, float alpha)
+     graphics->ComputeNetMatrix();
+     graphics->SetAlphaSort(GM_ALPHASORT_KEY, calcSortZ(graphics, transform.getOffset()));
+     t4Matrix net = transform * graphics->ScreenNetMatrix;
++#ifdef TRICKY_PORT // PORT: as many as the volume has, where the tables have room for 100
++    static std::vector<tFogSortKey>& sortKeys = *new std::vector<tFogSortKey>;
++    static std::vector<tFogParticle>& particles = *new std::vector<tFogParticle>;
++    if (static_cast<int>(sortKeys.size()) < NumSpheres) {
++        sortKeys.resize(NumSpheres);
++        particles.resize(NumSpheres);
++    }
++    tFogSortKey* gFogSortKeys = sortKeys.data();
++    tFogParticle* gFogParticles = particles.data();
++#endif
+     int i;
+     for (i = 0; i < NumSpheres; i++) {
+         ScreenPositions[i] = net * Positions[i];
+@@ -300,6 +315,21 @@ void cPS2FogVolume::render(const t4Matrix& transform, int clip, float alpha)
+             count++;
+         }
+     }
++#ifdef TRICKY_PORT // PORT: the sprites go to the host's frame
++    port::gfx::set_view(graphics->mDrawStateMan->CurrentViewState);
++    for (i = 0; i < count; i++) {
++        const tFogParticle& fog = gFogParticles[i];
++        const unsigned char rgba[4] = {
++            static_cast<unsigned char>(static_cast<int>(fog.Colour.R)), static_cast<unsigned char>(static_cast<int>(fog.Colour.G)),
++            static_cast<unsigned char>(static_cast<int>(fog.Colour.B)), static_cast<unsigned char>(static_cast<int>(fog.Colour.A))};
++        const port::gfx::ScreenVertex a = {fog.TopLeft.Vector.X, fog.TopLeft.Vector.Y,
++                                           fog.TopLeft.Vector.Z * fog.TopLeft.Vector.W, 0.0f, 0.0f};
++        const port::gfx::ScreenVertex b = {fog.BottomRight.Vector.X, fog.BottomRight.Vector.Y,
++                                           fog.BottomRight.Vector.Z * fog.BottomRight.Vector.W, 1.0f, 1.0f};
++        port::gfx::sprite(*graphics->mCurrentDrawState, a, b, rgba, true);
++    }
++    return;
++#endif
+     if (count) {
+         unsigned long long* start = graphics->VifPtr;
+         float st0[2];
 diff --git a/src/render/graphicstypes.h b/src/render/graphicstypes.h
 index 12775b9..f185bf1 100644
 --- a/src/render/graphicstypes.h
@@ -3121,6 +3176,21 @@ index 0872a0d..271a94c 100644
                  }
                  list->NumPatches--;
                  if (entry == list->Patches) {
+diff --git a/src/render/ps2graphicsman.h b/src/render/ps2graphicsman.h
+index d65be59..8ae6aa3 100644
+--- a/src/render/ps2graphicsman.h
++++ b/src/render/ps2graphicsman.h
+@@ -337,6 +337,10 @@ public:
+     /* 0x4 */ unsigned long long* DMATag;      // the packet's header, reserved by the first strip
+     /* 0x8 */ unsigned long long* CurrentPrim; // the open strip's tag
+     /* 0xC */ int StripLen;               // the open strip's vertex count
++#ifdef TRICKY_PORT // PORT: the open strip's last vertex, as the lines go to the host one by one
++    float LastX, LastY, LastZ;
++    unsigned char LastColour[4];
++#endif
+ };
+ 
+ // The vertical blank and VIF1 DMA interrupt handlers; arg is the graphics manager.
 diff --git a/src/render/valuetimeline.h b/src/render/valuetimeline.h
 index 4aad2d1..178ad76 100644
 --- a/src/render/valuetimeline.h
