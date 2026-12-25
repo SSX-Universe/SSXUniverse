@@ -11,6 +11,8 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 | Item | Status | Notes |
 | --- | --- | --- |
 | Menu controls with a controller | needs details | Reported as not right. Which screen and which controller isn't known yet, nor what it does instead. |
+| Memory cards: no copy and delete animations | open | Reported by the owner. On the PS2 a save's icon plays its animation for copying or deleting while it is asked about. Here the icon only turns: the first shape of the usual icon is all that is read (`games/common/ps2_save.h`). To do: read the icon's animation, and the icons that icon.sys names for copying and deleting, and play them on those screens (`launcher/src/memory_card_screen.cpp`). |
+| Memory cards: no way back by touch | open | Reported by the owner. The screen with the saves is left only with a controller's or keyboard's Back: the marks at the bottom right are drawn, not pressed. To do: make "Back" there something to tap (a mouse needs it as well), and see that everything else on the screen works by touch. |
 | SSX Online without an installed game | open | Nothing may go wrong when no SSX 3 disc or image has been installed, or its files have gone since: say what is missing before an event or a party starts, also to somebody who joins without the host's game. The "No games installed" popup is on [the SSX Online list](online-todo.md). |
 
 ### Improvements and new features
