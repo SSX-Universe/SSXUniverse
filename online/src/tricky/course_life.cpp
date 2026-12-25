@@ -1,4 +1,5 @@
 #include "course_life.h"
+#include "render/lightrecord.h"
 
 #include "course_sounds.h"
 #include "course_split.h"
@@ -473,7 +474,7 @@ public:
 
   OwnCourse Own(const Ground& ground) const {
     const game::tResolveFile& file = files_->course.File();
-    OwnCourse own{.venue = files_->venue, .paths = &files_->paths, .patches = {}, .solids = {}, .rails = {}};
+    OwnCourse own{.venue = files_->venue, .paths = &files_->paths, .patches = {}, .solids = {}, .rails = {}, .lights = {}};
     const auto in = [](i32 number, int count) { return number >= 0 && number < count; };
     for (u32 i = 0; i < ground.PatchCount(); ++i) {
       const i32 known = ground.Patch(i).known;
@@ -486,6 +487,13 @@ public:
     for (u32 i = 0; i < ground.RailCount(); ++i) {
       const game::tSplineRecord* rail = game::getRail(&files_->course.Play().Resolver.RefMan, ground.Rail(i).known);
       own.rails.push_back(rail ? static_cast<int>(rail->m_eSurfaceType) : -1);
+    }
+    for (int i = 0; i < file.NumLights; ++i) {
+      const game::tLightRecord& l = file.Lights[i];
+      float numbers[9], cone[2] = {l.SpotCosine, l.SpotFalloff};
+      std::memcpy(numbers, &l.Colour, sizeof(numbers));  // and its direction and place
+      const auto real = [](float v) { return std::isfinite(v) && std::abs(v) < 1e8f; };
+      if (std::all_of(std::begin(numbers), std::end(numbers), real) && std::all_of(std::begin(cone), std::end(cone), real) && std::abs(l.SpotFalloff) < 1000.0f) own.lights.push_back(&l);
     }
     const auto& areas = files_->course.Play().Resolver.RefMan;
     for (size_t i = 0; i < own.areas.size(); ++i) {

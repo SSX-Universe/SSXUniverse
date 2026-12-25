@@ -13,6 +13,8 @@
 #include "intersect/worldline.h"
 #include "main/gamedata.h"
 #include "outside.h"
+#include "thrown.h"
+#include "render/lightrecord.h"
 #include "show.h"
 
 #include "../course_split.h"
@@ -127,6 +129,27 @@ public:
     const auto& of = *own_->areas[static_cast<size_t>(area) - 1];
     for (size_t row = 0; row < 4; ++row) place.Rows[row] = t4Vector(of[4 * row], of[4 * row + 1], of[4 * row + 2], of[4 * row + 3]);
     return true;
+  }
+
+  bool findLights(const t4Vector& point, std::vector<const ride::tLightRecord*>& lights, ride::tARGB& ambient, ride::tARGB& colour, t4Vector& direction) override {
+    if (own_) {
+      // The game has lists of which light reaches where; here a lamp ends where riders' light has it end (AddLights).
+      constexpr float kFurthest = 5000.0f;  // cm
+      for (const ride::tLightRecord* l : own_->lights) {
+        const bool lamp = l->m_eLightType == ride::eNEWLight_Spot || l->m_eLightType == ride::eNEWLight_Point;
+        const float away = lamp ? ~(t4Vector(l->m_fvWorldPos, 1.0f) - point) : 1.0f;
+        if (away > 1.0f - 1e-3f && away < kFurthest) lights.push_back(l);
+      }
+      return true;
+    }
+    // Half of what the ground shows from everywhere, half from a sun.
+    GroundKind kind;
+    Vec3 seen{1, 1, 1};
+    (void)ground_.Under(ToVec3(point) * kMetres, kind, seen);
+    ambient = ride::tARGB(1.0f, seen.x * 0.5f, seen.y * 0.5f, seen.z * 0.5f);
+    colour = ride::tARGB(0.0f, seen.x * 0.5f, seen.y * 0.5f, seen.z * 0.5f);
+    direction = !t4Vector(0.5f, 0.3f, 0.8f, 0.0f);
+    return false;
   }
 
   void meetObject(ride::cBoarder& rider, ride::tInstanceRecord& inst, const ride::tCollideInfo& hit) override {
@@ -278,18 +301,18 @@ std::shared_ptr<const PathMarks> MarksOf(ride::cPathSys& paths, int laps) {
   return marks;
 }
 
-int Buttons(u32 buttons, const RideInput& in) {
+}  // namespace
+
+int PadButtons(const RideInput& in) {
   constexpr std::pair<PadButton, int> kButtons[] = {
       {PadButton::South, ride::PAD_X}, {PadButton::East, ride::PAD_CIRCLE}, {PadButton::West, ride::PAD_SQUARE}, {PadButton::North, ride::PAD_TRIANGLE},
       {PadButton::LeftShoulder, ride::PAD_LSHIFT}, {PadButton::RightShoulder, ride::PAD_RSHIFT}, {PadButton::Up, ride::PAD_DPAD_UP}, {PadButton::Down, ride::PAD_DPAD_DOWN},
       {PadButton::Left, ride::PAD_DPAD_LEFT}, {PadButton::Right, ride::PAD_DPAD_RIGHT}, {PadButton::Back, ride::PAD_SELECT}, {PadButton::LeftStick, ride::PAD_LJOY}, {PadButton::RightStick, ride::PAD_RJOY}};
   constexpr float kPulled = 0.25f;
   int held = 0;
-  for (const auto& [from, to] : kButtons) held |= (buttons & static_cast<u32>(from)) != 0 ? to : 0;
+  for (const auto& [from, to] : kButtons) held |= (in.buttons >> static_cast<u32>(from) & 1u) != 0 ? to : 0;
   return held | (in.leftTrigger > kPulled ? ride::PAD_LSHIFT2 : 0) | (in.rightTrigger > kPulled ? ride::PAD_RSHIFT2 : 0);
 }
-
-}  // namespace
 
 std::vector<int> BanksFor(const RiderJoints& joints) { return ride::getAnimBanks(joints.rider, ride::riderBoard(joints.rider, joints.rides).Kind); }
 std::string BankFile(int bank) { return bank >= 0 && bank < ride::kNumAnimBanks ? ride::getAnimBankName(bank) : ""; }
@@ -366,6 +389,7 @@ struct RaceStage::Set {
   size_t watched = 0;
   bool looksBack = false;
   std::shared_ptr<const PathMarks> marks;  // for the race display
+  ride::tThrown thrown;                    // kept for its room
 
   Set(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> of, std::span<const StageRider> who, std::span<const StageBank> data, StageCameras views, const std::string& map, const StageRules& r)
       : own(std::move(of)), course(ground, own), rules(r), cameras(std::move(views)) {
@@ -373,6 +397,12 @@ struct RaceStage::Set {
     if (!own || !own->paths || own->paths->NumTrackPaths <= 0 || own->paths->NumAIPaths <= 0 || !own->paths->getMainPath()) made.emplace(route, who);
     race.Paths = made ? &made->paths : own->paths;
     race.Course = &course;
+    if (own && own->venue >= 0 && own->venue < game::cWorldConf::kNumConfigs) {
+      game::cWorldConf all;
+      all.initConfigs();
+      race.CourseConf = all.Configs[own->venue];
+    }
+    race.FXRandom.seed(rules.seed);
     marks = MarksOf(*race.Paths, own && own->venue == ride::kVenueTokyoMegaplex ? 3 : 1);
     race.Banks = &banks;
     for (const StageBank& b : data) banks.add(b.number, reinterpret_cast<const char*>(b.data.data()), b.data.size());
@@ -493,6 +523,15 @@ struct RaceStage::Set {
     camera.reset();
   }
 
+  // What somebody throws up and trails, as the engine draws it.
+  std::shared_ptr<const RiderSpray> Thrown(ride::cBoarderHandler& rider) {
+    thrown.Puffs.clear(), thrown.Edges.clear(), thrown.Ribbons.clear();
+    race.Graphics.drawTo(&thrown);
+    rider.renderEffects();
+    race.Graphics.drawTo(nullptr);
+    return SprayOf(thrown);
+  }
+
   bool Mine(const Riding& r) const { return r.setup.by != MovedBy::Elsewhere; }
 
   void Give(const LifeGift& gift) {
@@ -586,6 +625,13 @@ void RaceStage::Step(std::span<const RideInput> inputs) {
   for (size_t i = 0; i < s.riders.size(); ++i) {
     for (const RiderWord::Call& c : std::exchange(s.riders[i]->calls, {})) s.race.Audio.Heard.push_back({static_cast<ride::eHeard>(c.what), static_cast<int>(i), c.amount, c.number, -1});
   }
+  // What riders whom another machine moves throw up goes by what is heard of them.
+  for (const ride::tHeard& h : s.race.Audio.Heard) {
+    if (h.Rider < 0 || !s.riders[static_cast<size_t>(h.Rider)]->there) continue;
+    ride::cBoarderHandler& r = *s.riders[static_cast<size_t>(h.Rider)]->rider;
+    if (h.What == ride::kHeard_Land) r.addLanding(-r.LastLandSpeed);
+    if (h.What == ride::kHeard_WipeoutHit) r.addTrail(r.SurfacePos, r.Velocity, r.GroundNormal);
+  }
   for (const LifeGift& gift : std::exchange(s.gifts, {})) s.Give(gift);
   for (const Hit& hit : std::exchange(s.punches, {})) s.Punch(hit);
   for (const auto& r : s.riders) {
@@ -597,7 +643,7 @@ void RaceStage::Step(std::span<const RideInput> inputs) {
     Set::Riding& me = *s.riders[i];
     if (!s.Mine(me)) continue;
     const RideInput in = input(i);
-    if (me.player) me.pad.read(Buttons(in.buttons, in), in.left.x, -in.left.y, in.right.x, -in.right.y);
+    if (me.player) me.pad.read(PadButtons(in), in.left.x, -in.left.y, in.right.x, -in.right.y);
     if (s.begun && in.phase == RidePhase::Finished && me.rider->FinishTime < 0) me.rider->doFinishEvent();
     me.rider->update();
     // Nothing should make a place out of nothing, but a race shouldn't end by it either.
@@ -615,6 +661,9 @@ void RaceStage::Step(std::span<const RideInput> inputs) {
     r->rider->updateCollideInfo();
     r->rider->savePrevGridCell();
   }
+  for (const auto& r : s.riders) {
+    if (!s.Mine(*r) && r->there) r->rider->ride::cBoarderRender::update();
+  }
   s.StepCamera();
 }
 
@@ -628,12 +677,27 @@ void RaceStage::Place(size_t rider, const RiderState* state, const RiderWord* wo
   const t4Vector by = at - r.Position;
   r.Position = at;
   r.SphereTree.ApplyOffset(by);
+  constexpr float kJump = 1000.0f;  // cm: further than anybody comes in a step
+  if (!state || ~by > kJump) ride::resetHandlerEffects(me.rider.get());
   if (!state) return;
   r.Velocity = Way4(state->velocity, 100.0f);
   r.RiderMatrix.Rows[3] = r.BoardMatrix.Rows[3] = r.SurfacePos = at;  // what the camera goes by
   for (const int part : {ride::kModelPart_Body, ride::kModelPart_Board}) {
     if (r.Model.Parts[part]) r.Model.Parts[part]->Matrices[0].Rows[3] = at;
   }
+  const RiderJoints& joints = *me.setup.joints;
+  const bool posed = joints.bones > 0 && state->bones.size() == joints.bones;
+  for (size_t k = 0; k < me.parts.size() && posed; ++k) {  // Show the other way round
+    const RiderJoints::Part& part = joints.parts[me.parts[k]];
+    for (size_t j = 0; j < part.joints.size(); ++j) {
+      const Placement& from = state->bones[part.firstBone + j];
+      t4Matrix& to = r.Model.Parts[part.id]->Matrices[j];
+      const float back = 1.0f / joints.size;
+      to.Rows[0] = Way4(from.x, back), to.Rows[1] = Way4(from.y, back), to.Rows[2] = Way4(from.z, back), to.Rows[3] = Place4(from.offset);
+    }
+  }
+  if (posed) r.BoardMatrix = *r.Model.Parts[ride::kModelPart_Board]->Matrices;
+  r.updateBoardCorners();
   r.Heading = std::atan2(-state->board.y.x, state->board.y.y);
   r.Side = Way4(state->board.x), r.Forward = Way4(state->board.y), r.Up = Way4(state->board.z);
   s.race.enter();
@@ -641,6 +705,12 @@ void RaceStage::Place(size_t rider, const RiderState* state, const RiderWord* wo
   r.RiderMetrix.Totals.TotalPoints = static_cast<int>(std::min(state->points, 99999999u));
   if (!word) return;
   r.MotionState = static_cast<ride::eMotionState>(word->motion);
+  r.HitType = word->motion == ride::MS_Air || word->sinceTouch > 0.05f ? ride::kHITTYPE_NONE : ride::kHITTYPE_TERRAIN;
+  r.GroundNormal = Way4(state->board.z);
+  r.HasTrickBoost = posed && word->trickBoost, r.ElsewhereSpins = word->spins;
+  constexpr float kBoosts[] = {0.0f, 0.5f * ride::kBoostLevelMedium, 0.5f * (ride::kBoostLevelMedium + ride::kBoostLevelHigh), 1.0f};
+  r.BoostWarp = posed ? kBoosts[std::clamp(word->boosts, 0, 3)] : 0.0f;
+  r.Brake.set(static_cast<float>(word->brakes));
   r.ElsewherePunches = word->punches, r.ElsewhereWaits = word->waits;
   if (word->finished && r.FinishTime < 0) r.FinishTime = s.race.AI.Tick;
   r.SurfaceType = word->surface, r.WipeoutSurfaceType = word->wipeoutSurface;
@@ -670,6 +740,9 @@ RiderWord RaceStage::Word(size_t rider) const {
   RiderWord w;
   w.motion = r.MotionState;
   w.finished = r.FinishTime >= 0, w.waits = r.hasFinishedWaiting() != 0, w.punches = r.isPunching();
+  w.trickBoost = r.HasTrickBoost != 0, w.spins = r.ControlState == ride::CS_Spin;
+  w.boosts = r.SpeedBoostSec > 0.0f || r.BoostWarp > ride::kBoostLevelHigh ? 3 : r.BoostWarp > ride::kBoostLevelMedium ? 2 : r.BoostWarp > 0.0f ? 1 : 0;
+  w.brakes = r.Brake.X > 0.7f ? 1 : r.Brake.X < -0.7f ? -1 : 0;
   w.surface = r.SurfaceType, w.wipeoutSurface = r.WipeoutSurfaceType;
   w.slip = std::atan2(r.SlipDir.Vector.Y, r.SlipDir.Vector.X), w.dig = r.DigForce, w.lean = r.Lean.X, w.landSpeed = r.LastLandSpeed;
   w.sinceTouch = r.getInAirSec();
@@ -702,9 +775,12 @@ void RaceStage::Show(size_t rider, RiderState& state) {
   Set::Riding& me = *s.riders[rider];
   ride::cBoarder& r = *me.rider;
   const float size = me.setup.joints->size;
+  if (s.Mine(me)) r.Model.poseOtherParts();  // hair and the like, as cBoarderHandler::render does first
   const auto axes = [](const t4Matrix& m) { return Placement{ToVec3(m.Rows[0]), ToVec3(m.Rows[1]), ToVec3(m.Rows[2]), ToVec3(m.Rows[3]) * kMetres}; };
-  state.board = axes(*r.Model.Parts[ride::kModelPart_Board]->Matrices);
-  if (Dot(state.board.y, ToVec3(r.Forward)) < 0.0f) state.board.x = state.board.x * -1.0f, state.board.y = state.board.y * -1.0f;
+  // The board lies along x with its top up along y; the engine wants its front along y and its top along z.
+  const Placement lies = axes(*r.Model.Parts[ride::kModelPart_Board]->Matrices);
+  const Vec3 front = Dot(lies.x, ToVec3(r.Forward)) < 0.0f ? lies.x * -1.0f : lies.x;
+  state.board = {Cross(front, lies.y), front, lies.y, lies.offset};
   const RiderJoints& joints = *me.setup.joints;
   state.bones.resize(joints.bones);
   state.shapes.assign(joints.shapes, 0.0f);
@@ -731,6 +807,9 @@ void RaceStage::Show(size_t rider, RiderState& state) {
   if (!Finite(state.flight.landsAt)) state.flight.landsIn = 0.0f, state.flight.landsAt = {};
   state.points = static_cast<u32>(std::max(r.RiderMetrix.Totals.TotalPoints, 0));
   state.fade = std::clamp(r.FadeAlpha, 0.0f, 1.0f);
+  // The deeper the board is in the snow, up to 5 cm, the paler its shadow (cBoarderHandler::render).
+  state.boardShadow = r.MotionState == ride::MS_Ground && std::isfinite(r.SnowOffset) ? 1.0f - std::clamp(-r.SnowOffset, 0.0f, 5.0f) / 5.0f : 1.0f;
+  state.spray = me.there ? s.Thrown(*me.rider) : nullptr;
   auto show = std::make_shared<RideShow>();
   show->score = r.RiderMetrix;
   show->score.Rider = nullptr;

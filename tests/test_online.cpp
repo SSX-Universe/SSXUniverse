@@ -330,7 +330,7 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   CHECK(number >= 0);
   for (int i = 0; i < 12; ++i) {
     const float x = static_cast<float>(i);
-    const CourseFigure figure{.figure = number, .bones = {{.offset = {x, 0, 1}}}, .offGround = i == 6, .pressing = {.on = i != 6, .left = {x, 0.2f, 0}, .right = {x, -0.2f, 0}}};
+    const CourseFigure figure{.figure = number, .bones = {{.offset = {x, 0, 1}}}, .boardShadow = i == 6 ? 1.0f : i % 3 == 0 ? 0.4f : 0.0f, .pressing = {.on = i != 6, .left = {x, 0.2f, 0}, .right = {x, -0.2f, 0}}};
     const std::array<CourseFigure, 5> all{figure, figure, plain, figure, figure};
     renderer.SetFigures(std::span(all).first(i % 2 == 0 ? 1 : 5));
     frame();
@@ -341,7 +341,9 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   renderer.SetSprayPictures({&picture, 1});
   auto spray = std::make_shared<RiderSpray>();
   for (int i = 0; i < 8; ++i) spray->edges.push_back({.place = {5.0f + static_cast<float>(i / 2), i % 2 ? 0.5f : -0.5f, 1}, .uv = {static_cast<float>(i % 2), 0.4f * static_cast<float>(i / 2)}, .colour = {2, 2, 2, 1}});
-  spray->ribbons = {{.picture = 0, .first = 0, .count = 8, .blend = SpriteBlend::Add, .repeats = true}, {.picture = 0, .first = 0, .count = 8}, {.picture = 0, .first = 4, .count = 8}};
+  spray->ribbons = {{.picture = 0, .first = 0, .count = 8, .blend = SpriteBlend::Add, .repeats = true}, {.picture = 0, .first = 0, .count = 8}, {.picture = 0, .first = 4, .count = 8},
+                    {.picture = 0, .first = 0, .count = 8, .blend = SpriteBlend::Brighten, .onGround = true, .nearer = 0.1f}};
+  spray->puffs = {{.picture = 0, .place = {4, 0, 1}, .radius = 0.2f, .uvFrom = {1, 0}, .uvTo = {0, 0.5f}}};
   for (const bool whole : {false, true}) {
     const CourseFigure glows{.figure = number, .bones = {{.offset = {3, 0, 1}}}, .spray = spray, .glow = {.whole = whole, .underfoot = true, .light = {2, 2, 2}}};
     renderer.SetFigures({&glows, 1});

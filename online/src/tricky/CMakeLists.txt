@@ -14,6 +14,7 @@ add_library(ssx_online_tricky STATIC
   course_scripts.cpp
   course_sounds.cpp
   dressing.cpp
+  effect_pictures.cpp
   film.cpp
   guest_riders.cpp
   rider_model.cpp

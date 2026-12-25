@@ -8,7 +8,9 @@
 #include "ai/motionstates.h"
 #include "ai/boarder.h"
 #include "ai/boardercmd.h"
+#include "ai/boardspray.h"
 #include "render/graphicstypes.h"
+#include "render/valuetimeline.h"
 #include "math/quat.h"
 #include "object/rigidbody.h"
 
@@ -30,16 +32,46 @@ class cVisualAnger;
 // control classes have cRider: the pointer to the shared rider comes after the class's own state. The offsets in the
 // comments are the ones in the class; the handler's offset of each is in its type-info record at 0x3677D8.
 
-// The rider's drawing side (RTTI name). ONLINE: only what the riding tells it; what a rider throws up and trails isn't
-// copied yet.
+// The rider's drawing side (RTTI name). ONLINE: what they throw up and trail; the engine draws the rest, and whoever watches
+// has signs of their own over the riders.
 class cBoarderRender : virtual public cBoarder {
 public:
-    virtual void update() {}
-    // Descriptive name: clears both streamers.
-    void clearStreamers() { StreamersCleared++; }
+    cBoarderRender();
+    virtual ~cBoarderRender();
+    virtual void update();
+    // Descriptive name: takes the light at the rider from the world: the ambient colour, three lights and their sum.
+    void updateLights();
+    // Descriptive name: adds a point to the streamers behind the hands and the board, or takes one away.
+    void updateStreamers();
+    // Descriptive name: the points past both hands and at both elbows, for the streamer.
+    void getHandPoints(tBoarderRenderMatrix* out);
+    // Descriptive name: the four points of the board's streamer.
+    void getBoardPoints(tBoarderRenderMatrix* out);
 
-    int StreamersCleared = 0;
+    // Descriptive name: clears both streamers.
+    void clearStreamers()
+    {
+        HandStreamer.clear();
+        BoardStreamer.clear();
+    }
+
+    /* 0x00C */ tBoarderValue HandGlow; // of the hands with the trick boost; it never leaves 0, see cBoardEmitters::update
+    /* 0x020 */ tBoarderRenderRecord HandStreamer; // from the hands, with the boost
+    /* 0x200 */ tBoarderRenderRecord BoardStreamer; // from the board, while it spins
+    /* 0x3E0 */ cBoardSpray* Spray;
+    /* 0x3EC */ int HasHandParticles;
+    /* 0x3F0 */ int HandParticles[2]; // their numbers in the particle manager
+    // Descriptive name: The ambient light on the rider.
+    /* 0x400 */ tARGB Ambient;
+    // Descriptive name: The colours of the three lights on the rider.
+    /* 0x410 */ tARGB LightColours[3];
+    // Descriptive name: The directions of the three lights on the rider.
+    /* 0x440 */ t4Vector LightDirections[3];
+    /* 0x470 */ tARGB TotalLight; // their sum
 };
+
+// Descriptive name: forgets the rider's sprays, trails and streamers.
+void resetHandlerEffects(cBoarderHandler* rider);
 
 // Descriptive name: a vector times scale.
 inline t4Vector scaled(const t4Vector& v, float scale) { return scale * v; }

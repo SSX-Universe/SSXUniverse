@@ -4,6 +4,7 @@
 // graphics_model.cpp, graphics_light.h).
 #include "ssx/online/tricky/content.h"
 
+#include "effect_pictures.h"
 #include "course_files.h"
 #include "course_life.h"
 #include "course_scripts.h"
@@ -927,6 +928,7 @@ public:
     AddLights(file, known->id, out);
     AddRoute(files.paths, out);
     AddWeather(known->id, out);
+    out.look.shadow = kRiderShadow, out.look.ridersNearer = kRidersNearer;
     if (!out.starts.empty()) {
       out.start = out.starts[0].place, out.startDirection = out.starts[0].direction;
     } else {

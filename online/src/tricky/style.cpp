@@ -1,5 +1,6 @@
 #include "ssx/online/tricky/style.h"
 
+#include "effect_pictures.h"
 #include "guest_riders.h"
 #include "hud/hud.h"
 #include "racesound/race_sounds.h"
@@ -110,6 +111,10 @@ public:
   double StepSeconds() const override { return 1.0 / 60.0; }
   double StartSeconds() const override { return 2.5; }  // cCountdownHandler
   bool RunsOwnCourses() const override { return false; }
+  // Shadows and tracks belong to how the game rides: another game's tracks make way for the trail that riders bring themselves
+  // (RiderState::spray).
+  void AdaptCourse(Course& course) const override { course.look.shadow = kRiderShadow, course.look.ridersNearer = kRidersNearer, course.tracks = {}; }
+  std::vector<Image> LoadPictures() const override { return ThrownPictures(filesDir_); }
   bool AdaptCharacter(Character& character, std::string* error) const override { return AdaptGuestCharacter(filesDir_, character, error); }
 
   std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules) const override {

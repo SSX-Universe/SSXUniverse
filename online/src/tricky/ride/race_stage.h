@@ -60,6 +60,9 @@ bool CanRide(const RiderJoints& joints);
 // The riders' trick books (DATA/TUTORIAL/TRICKDEF.DAT), once before anybody rides. False if this can't be them.
 bool ReadTrickBooks(std::span<const u8> file);
 
+// What of the game's own controller (its PAD_ bits) a player holds.
+int PadButtons(const RideInput& in);
+
 // How long a showoff on one of the game's courses lasts to begin with (tVenueRecord).
 std::optional<double> ShowoffSeconds(int venue);
 

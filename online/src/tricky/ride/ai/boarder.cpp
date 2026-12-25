@@ -1002,7 +1002,7 @@ void cBoarder::rumble(float)
 
 void cBoarder::resetEffects()
 {
-    Handler->clearStreamers();
+    resetHandlerEffects(Handler);
 }
 
 void cBoarder::launchFromGate()

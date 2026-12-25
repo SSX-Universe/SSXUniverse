@@ -226,8 +226,7 @@ void Marks::DrawShapes(rhi::CommandList& cl, rhi::BufferHandle vertices, rhi::Bu
   cl.SetFragmentSamplers(0, nothing, 2);
   cl.SetVertexBuffer(vertices, 0);
   cl.SetIndexBuffer(indices, 0, rhi::IndexType::U32);
-  const FragmentUniforms fragment;
-  cl.PushFragmentUniforms(0, &fragment, sizeof(fragment));
+  FragmentUniforms fragment;
   for (size_t i = 0; i < shadows_.size(); ++i) {
     const Vec3 cell = Cell(i) * static_cast<float>(size);
     cl.SetViewport(cell.x, cell.y, cell.z, cell.z);
@@ -236,7 +235,11 @@ void Marks::DrawShapes(rhi::CommandList& cl, rhi::BufferHandle vertices, rhi::Bu
     VertexUniforms u;
     u.square[0] = q.x, u.square[1] = q.y, u.square[2] = 1.0f / q.half;
     cl.PushVertexUniforms(0, &u, sizeof(u));
-    for (const auto& [first, count] : shadows_[i].triangles) cl.DrawIndexed(count, first, 0);
+    for (const Shape& shape : shadows_[i].triangles) {
+      fragment.strength = shape.strength;
+      cl.PushFragmentUniforms(0, &fragment, sizeof(fragment));
+      cl.DrawIndexed(shape.count, shape.firstIndex, 0);
+    }
   }
   cl.EndRendering();
 }

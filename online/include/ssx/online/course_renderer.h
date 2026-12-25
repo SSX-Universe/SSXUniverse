@@ -28,7 +28,7 @@ struct CourseFigure {
   float sun = 1.0f;              // how much of the sun gets to them
   float inside = 0.0f;           // how far they are in a tunnel or the like
   bool shown = true;             // or only there to keep their place in the list
-  bool offGround = false;        // then what they stand on has a shadow as well
+  float boardShadow = 0.0f;      // how strong the shadow of what they stand on is beside their own, 0 to 1
   Pressing pressing;
   Placement board;      // x its right side, y its front, z up off it
   std::shared_ptr<const RiderSpray> spray;  // null for nothing
@@ -92,6 +92,7 @@ private:
     float reach = -1.0f;  // how far it goes from `centre` (m), for leaving it out when far away; below 0 it never is
     u8 look = 0;
     u32 copy = 0;  // which of the thing's copies, in a list that has them apart (sorted_)
+    float nearer = 0.0f;  // added to its depths, which are near / distance
   };
   // Shapes made afresh every frame. The buffers grow with them, and shrink again when far too big.
   struct Changing {

@@ -38,10 +38,14 @@ private:
 // Both are plain texture lookups by a pixel's place on the course, which a CPU rasteriser can do as well.
 class Marks {
 public:
+  struct Shape {
+    u32 firstIndex, count;
+    float strength;  // of its shadow, 0 to 1
+  };
   // A rider's shape: some of the triangles of the buffers Draw is given.
   struct Shadow {
     Vec3 low, high;  // the box around it
-    std::vector<std::pair<u32, u32>> triangles;  // first index, count
+    std::vector<Shape> triangles;  // a later one is over the ones before
   };
   struct View {
     const CameraView& camera;

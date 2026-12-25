@@ -97,7 +97,7 @@ void Sprites::SetCourse(const Course& course) {
 
 void Sprites::Add(const Sprite& s) {
   if (s.texture < 0 || !(s.colour[3] > 0.0f)) return;
-  if (batches_.empty() || batches_.back().texture != s.texture || batches_.back().blend != s.blend) {
+  if (batches_.empty() || batches_.back().texture != s.texture || batches_.back().blend != s.blend || batches_.back().onGround) {
     batches_.push_back({s.texture, s.blend, static_cast<u32>(vertices_.size() / 4 * 6), 0});
   }
   batches_.back().indexCount += 6;
@@ -190,16 +190,17 @@ void Sprites::AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u3
     for (u32 i = r.first; i + 3 < r.first + r.count; i += 2) {
       const RiderSpray::Edge* e = &spray.edges[i];
       if (e[0].colour[3] + e[1].colour[3] + e[2].colour[3] + e[3].colour[3] <= 0.0f) continue;
-      if (batches_.empty() || batches_.back().texture != at || batches_.back().blend != r.blend || batches_.back().repeats != r.repeats) {
-        batches_.push_back({at, r.blend, static_cast<u32>(vertices_.size() / 4 * 6), 0, r.repeats});
+      if (batches_.empty() || batches_.back().texture != at || batches_.back().blend != r.blend || batches_.back().repeats != r.repeats || batches_.back().onGround != r.onGround) {
+        batches_.push_back({at, r.blend, static_cast<u32>(vertices_.size() / 4 * 6), 0, r.repeats, r.onGround});
       }
       batches_.back().indexCount += 6;
       const float whole = r.repeats ? 0.0f : std::floor(std::min(e[0].uv.x, e[2].uv.x));  // the picture repeats, which the sampler doesn't
       for (int corner = 0; corner < 4; ++corner) {
         Vertex v{};
-        v.position = e[corner].place - e[corner].moved * back;
+        v.position = e[corner].place - e[corner].moved * back - forward_ * r.nearer;
         v.uv = {e[corner].uv.x - whole, e[corner].uv.y};
         std::copy(e[corner].colour.begin(), e[corner].colour.end(), v.colour);
+        v.edge[1] = r.blend == SpriteBlend::Brighten ? 2.0f : 0.0f;
         vertices_.push_back(v);
       }
     }
@@ -209,7 +210,7 @@ void Sprites::AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u3
     const float distance = Dot(place - eye_, forward_);
     if (distance <= 0.2f) continue;
     const float half = std::min(p.radius, look_.largestParticle * halfHeight_ * distance);
-    Add({.texture = texture(p.picture), .blend = p.blend, .place = place, .halfWidth = half, .halfHeight = half, .colour = p.colour, .softness = half * 0.2f});
+    Add({.texture = texture(p.picture), .blend = p.blend, .place = place, .halfWidth = half, .halfHeight = half, .uvFrom = p.uvFrom, .uvTo = p.uvTo, .colour = p.colour, .softness = half * 0.2f});
   }
 }
 
@@ -397,7 +398,11 @@ void Sprites::Prepare(rhi::CommandList& cl, const Now& now) {
   cl.UploadBuffer(vertexBuffer_, 0, vertices_.data(), vertices_.size() * sizeof(Vertex));
 }
 
-void Sprites::Draw(rhi::CommandList& cl, const float (&clipRows)[4][4], float nearPlane, rhi::TextureHandle depth, u32 width, u32 height,
+bool Sprites::AnyOnGround() const {
+  return std::any_of(batches_.begin(), batches_.end(), [](const Batch& b) { return b.onGround; });
+}
+
+void Sprites::Draw(rhi::CommandList& cl, bool onGround, const float (&clipRows)[4][4], float nearPlane, rhi::TextureHandle depth, u32 width, u32 height,
                    std::span<const rhi::TextureHandle> textures) const {
   if (batches_.empty()) return;
   SpriteUniforms u{};
@@ -411,6 +416,7 @@ void Sprites::Draw(rhi::CommandList& cl, const float (&clipRows)[4][4], float ne
   const rhi::TextureSamplerBinding behind{depth, depthSampler_};
   i32 blend = -1;
   for (const Batch& b : batches_) {
+    if (b.onGround != onGround) continue;
     if (blend != static_cast<i32>(b.blend)) {
       blend = static_cast<i32>(b.blend);
       cl.SetPipeline(pipelines_[blend]);

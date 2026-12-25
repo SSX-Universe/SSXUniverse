@@ -20,7 +20,7 @@ cbuffer FragmentUniforms : register(b0, space3) {
   float3 forward;
   float kind;
   float3 right;       // times what the edge of the picture is off its middle, a metre ahead
-  float strength;     // a shadow: what it takes away; a track: its brightness
+  float strength;     // a shape: how dark; a shadow: what it takes away; a track: its brightness
   float3 up;
   float tolerance;    // a track: how far from it the ground may be
   float4 ground;      // a shadow: the square, then what is above this height has none
@@ -63,7 +63,7 @@ VSOutput VSMain(VSInput i) {
 }
 
 float4 PSMain(VSOutput i) : SV_Target {
-  if (kind < 0.5) return 1.0;
+  if (kind < 0.5) return strength;
   const float2 at = i.position.xy * pixel;
   const float depth = courseDepth.SampleLevel(courseDepthSampler, at, 0);
   if (depth <= 0.0) discard;

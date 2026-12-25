@@ -15,14 +15,18 @@
 #include "camera/bxcamera.h"
 #include "sound/speech.h"
 #include "math/eamath.h"
+#include "intersect/worldconf.h"
 #include "path/pathsys.h"
+#include "render/graphicsman.h"
 #include "render/graphicstypes.h"
+#include "render/lightrecord.h"
 #include "util/surfprop.h"
 
 #include <vector>
 
 namespace ssx::online::tricky::ride {
 class cAnimBankMan;
+class cParticleMan;
 class cAggressionManager;
 class cBoarder;
 class cWipeOutMotion;
@@ -42,6 +46,10 @@ public:
 
     // Where the model of the start or the finish area stands (tCamStageArea), if the course has it.
     virtual bool findStageArea(int area, t4Matrix& place) = 0;
+
+    // The lights that reach a point, for getLightsAt, by the course's own records. On another game's course false, and
+    // then the light there is.
+    virtual bool findLights(const t4Vector& point, std::vector<const tLightRecord*>& lights, tARGB& ambient, tARGB& colour, t4Vector& direction) = 0;
 
     float Bottom = -1e10f; // the lowest place of the course
 };
@@ -192,6 +200,8 @@ public:
     cLessonMan* LessonMan = 0; // 0 outside the lessons
     cReplay* Replay = 0;
     cOverlayMan* OverlayMan = 0;
+    cParticleMan* ParticleMan = 0;
+    cCourseConf* CourseConf = 0;
     float SnowDensity = 0.0f;
     int NumViews = 1;
     tGameView Views[1];
@@ -202,6 +212,8 @@ class cAppMan {
 public:
     cGame* getGame() { return Game; }
     cGame* Game = 0;
+    cGraphicsMan* GraphicsMan = 0;
+    cEffectsLoader* EffectsLoader = 0;
     static cAppMan* TheAppMan;
 };
 
@@ -237,6 +249,12 @@ struct cRace {
     };
     std::vector<tBlow> Blows;
     cRandom Random, AIRandom; // of its own, as the course's things have theirs
+    // What riders throw up. It has random numbers of its own: nothing of it may change how anybody rides.
+    cGraphicsMan Graphics;
+    cEffectsLoader Effects;
+    cParticleMan* Particles = 0;
+    cCourseConf CourseConf{};
+    cRandom FXRandom;
 };
 
 // The race's random numbers, not the course's things' (bx/bxutil.h).
@@ -245,6 +263,9 @@ inline unsigned int _AIrand() { return cRace::Now->AIRandom.random(); }
 float AIfrand(float lo, float hi);
 float AIrangernd(float centre, float range);
 float frand(float range);
+inline unsigned int FXrand() { return cRace::Now->FXRandom.random(); }
+float FXfrand(float range);
+float FXfrand(float lo, float hi);
 
 #define gpBXAudio (&cRace::Now->Audio)
 #define gGameData (cRace::Now->GameData)

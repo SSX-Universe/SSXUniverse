@@ -39,8 +39,11 @@ public:
   };
   // Outside a render pass: makes and uploads this moment's sprites.
   void Prepare(rhi::CommandList& cl, const Now& now);
-  // In a render pass on the course's colours, without its depth, which is read instead. `textures` are the course's.
-  void Draw(rhi::CommandList& cl, const float (&clipRows)[4][4], float nearPlane, rhi::TextureHandle depth, u32 width, u32 height,
+  // Whether there is something that lies on the ground, to be drawn before the riders are.
+  bool AnyOnGround() const;
+  // In a render pass on the course's colours, without its depth, which is read instead: what lies on the ground, or all the rest.
+  // `textures` are the course's.
+  void Draw(rhi::CommandList& cl, bool onGround, const float (&clipRows)[4][4], float nearPlane, rhi::TextureHandle depth, u32 width, u32 height,
             std::span<const rhi::TextureHandle> textures) const;
 
 private:
@@ -56,6 +59,7 @@ private:
     SpriteBlend blend;
     u32 firstIndex, indexCount;
     bool repeats = false;  // the picture, past its ends
+    bool onGround = false;
   };
   struct Sprite {
     i32 texture = -1;

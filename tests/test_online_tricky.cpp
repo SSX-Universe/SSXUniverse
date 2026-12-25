@@ -414,6 +414,12 @@ SSX_TEST(GamesTakeInEachOthersCourses) {
   CHECK_EQ(course.riderLight.values.size(), size_t{1});
   Character rider;
   CHECK(!style->AdaptCharacter(rider, &error) && !error.empty());
+  // Whose tracks there are goes by who is played: SSX Tricky's riders bring theirs, and have shadows on every course.
+  course.tracks = {.texture = 0};
+  tricky::MakeOnlineStyle("no such folder")->AdaptCourse(course);
+  CHECK(course.tracks.texture < 0 && course.look.shadow > 0.0f && course.look.ridersNearer > 0.0f);
+  style->AdaptCourse(course);
+  CHECK(course.look.shadow > 0.0f && course.look.ridersNearer == 0.0f);
 }
 
 SSX_TEST(TrickyOutfitsAreReadBack) {
@@ -763,7 +769,7 @@ SSX_TEST(TrickyRidersAreToldOfElsewhere) {
   WordSender sender;
   WordReceiver receiver;
   RiderState state;
-  RiderWord word{.motion = 5, .finished = true, .punches = true, .surface = 3, .wipeoutSurface = 4, .slip = 1.0f, .dig = -300.0f, .lean = 0.5f, .landSpeed = 900.0f, .sinceTouch = 1.0f};
+  RiderWord word{.motion = 5, .finished = true, .punches = true, .trickBoost = true, .spins = true, .boosts = 2, .brakes = -1, .surface = 3, .wipeoutSurface = 4, .slip = 1.0f, .dig = -300.0f, .lean = 0.5f, .landSpeed = 900.0f, .sinceTouch = 1.0f};
   word.display.boost = 0.5f, word.display.fakie = true, word.display.ubers = 2, word.display.trick = "BS 540 Indy";
   word.display.events[3] = {.type = ride::kHFX_TrickName, .value = -1200, .base = 600, .lasts = 2.0f, .since = 0.5f};
   sender.Step(word, state);
@@ -777,6 +783,7 @@ SSX_TEST(TrickyRidersAreToldOfElsewhere) {
   RiderWord got = receiver.Step(state, 1.0f / 60.0f);
   CHECK(got.motion == 5 && got.finished && got.punches && !got.waits && got.surface == 3 && got.wipeoutSurface == 4);
   CHECK(std::abs(got.slip - 1.0f) < 0.001f && std::abs(got.dig + 300.0f) < 1.0f && std::abs(got.lean - 0.5f) < 0.001f && std::abs(got.landSpeed - 900.0f) < 1.0f);
+  CHECK(got.trickBoost && got.spins && got.boosts == 2 && got.brakes == -1);
   CHECK((got.calls == std::vector<RiderWord::Call>{{ride::kHeard_Land, 7, 0.5f}, {ride::kHeard_Wall, -1, 0.0f}}));
   CHECK(got.shows && std::abs(got.display.boost - 0.5f) < 0.01f && got.display.fakie && got.display.ubers == 2 && got.display.trick == word.display.trick);
   CHECK(got.display.events[3].type == ride::kHFX_TrickName && got.display.events[3].value == -1200 && got.display.events[3].base == 600);

@@ -639,7 +639,7 @@ void OnlineView::ShowRiders() {
   const auto looks = [&](const std::vector<i32>& figures, const online::RiderState& r) {
     const size_t detail = look_.fullRiderDetail ? 0 : riders_->Detail(r.board.offset, View());
     const i32 figure = figures.empty() ? -1 : figures[std::min(detail, figures.size() - 1)];
-    return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = r.sun, .inside = r.inside, .offGround = r.inAir, .pressing = r.pressing, .board = r.board};
+    return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = r.sun, .inside = r.inside, .boardShadow = r.boardShadow.value_or(r.inAir ? 1.0f : 0.0f), .pressing = r.pressing, .board = r.board};
   };
   // What riders throw up is worked out here for everybody, also for those whom another machine moves.
   const float back = script_.empty() || party_ ? 1.0f - static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0)) : 0.0f;

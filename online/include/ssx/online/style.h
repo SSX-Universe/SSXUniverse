@@ -93,6 +93,8 @@ struct RiderState {
   static constexpr size_t kMostDisplay = 400;
   std::shared_ptr<const RiderSpray> spray;  // what they throw up; null for nothing
   RiderGlow glow;
+  // How strong the shadow of what they stand on is beside their own, 0 to 1. Not said: whole in the air, and none on the ground.
+  std::optional<float> boardShadow;
   float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course
   std::shared_ptr<const RideDetails> details;  // may be null
   CameraView camera;

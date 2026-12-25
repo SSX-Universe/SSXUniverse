@@ -347,6 +347,12 @@ void cBoarder::updateSkeleton()
     }
     // The corners, by how far the board of each kind reaches from its middle.
     RiderMatrix.translate(center);
+    updateBoardCorners();
+}
+
+// ONLINE: a function, as they are also needed of riders whom another machine moves.
+void cBoarder::updateBoardCorners()
+{
     const t4Matrix& board = BoardMatrix;
     t4Vector middle = BoardMatrix.getOffset();
     float front;

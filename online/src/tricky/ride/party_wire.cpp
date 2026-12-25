@@ -15,7 +15,8 @@ constexpr size_t kHeader = 16, kCall = 7;  // bytes
 constexpr size_t kMostCalls = (RiderState::kMostHeard - kHeader) / kCall;
 constexpr size_t kMostTrick = 100;  // letters; cRiderMetrix has room for 112
 constexpr int kMostPoints = 99999999;
-enum : u32 { kFinished = 1, kWaits = 2, kPunches = 4, kMotionAt = 4 };  // of RiderState::doing
+// Of RiderState::doing. The motion has three bits, the boost and the brakes (1 ahead, 2 back) two each.
+enum : u32 { kFinished = 1, kWaits = 2, kPunches = 4, kMotionAt = 4, kTrickBoost = 1 << 7, kSpins = 1 << 8, kBoostsAt = 9, kBrakesAt = 11 };
 
 // What the game lets others hear of a rider. The rest is for the player alone (points, the boost, the announcer, music), or the
 // course's, which every machine works out for itself.
@@ -87,7 +88,8 @@ std::vector<u8> PackDisplay(const RiderWord::Display& d) {
 }  // namespace
 
 void WordSender::Step(const RiderWord& word, RiderState& state) {
-  state.doing = (word.finished ? kFinished : 0) | (word.waits ? kWaits : 0) | (word.punches ? kPunches : 0) | static_cast<u32>(std::clamp<int>(word.motion, 0, ride::MS_WipeoutRecover)) << kMotionAt;
+  state.doing = (word.finished ? kFinished : 0) | (word.waits ? kWaits : 0) | (word.punches ? kPunches : 0) | static_cast<u32>(std::clamp<int>(word.motion, 0, ride::MS_WipeoutRecover)) << kMotionAt |
+                (word.trickBoost ? kTrickBoost : 0) | (word.spins ? kSpins : 0) | static_cast<u32>(std::clamp(word.boosts, 0, 3)) << kBoostsAt | (word.brakes > 0 ? 1u : word.brakes < 0 ? 2u : 0u) << kBrakesAt;
   for (Said& s : said_) ++s.age;
   while (!said_.empty() && said_.front().age > kSaidFor) said_.pop_front();
   for (const RiderWord::Call& call : word.calls) {
@@ -158,7 +160,9 @@ bool WordReceiver::Display(std::span<const u8> data) {
 
 const RiderWord& WordReceiver::Step(const RiderState& state, float seconds) {
   word_.calls.clear();
-  const u32 motion = state.doing >> kMotionAt;
+  const u32 motion = state.doing >> kMotionAt & 7, brakes = state.doing >> kBrakesAt & 3;
+  word_.trickBoost = (state.doing & kTrickBoost) != 0, word_.spins = (state.doing & kSpins) != 0;
+  word_.boosts = static_cast<int>(state.doing >> kBoostsAt & 3), word_.brakes = brakes == 1 ? 1 : brakes == 2 ? -1 : 0;
   word_.motion = motion <= ride::MS_WipeoutRecover ? static_cast<int>(motion) : static_cast<int>(ride::MS_Ground);
   word_.finished = (state.doing & kFinished) != 0, word_.waits = (state.doing & kWaits) != 0, word_.punches = (state.doing & kPunches) != 0;
   if (!state.heard.empty()) (void)Heard(state.heard);

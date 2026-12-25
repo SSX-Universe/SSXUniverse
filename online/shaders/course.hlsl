@@ -15,7 +15,8 @@ cbuffer VertexUniforms : register(b0, space1) {
 cbuffer PlaceUniforms : register(b1, space1) {
   float4 worldRows[3];  // a part's own space to the world, a row each
   float2 uvOffset;
-  float2 unusedPlace;
+  float nearer;        // added to its depth
+  float unusedPlace;
 };
 
 cbuffer FrameUniforms : register(b0, space3) {
@@ -75,6 +76,7 @@ VSOutput VSMain(VSInput i) {
   const float4 p = float4(dot(worldRows[0], own), dot(worldRows[1], own), dot(worldRows[2], own), 1.0);
   VSOutput o;
   o.position = float4(dot(clipRows[0], p), dot(clipRows[1], p), dot(clipRows[2], p), dot(clipRows[3], p));
+  o.position.z += nearer * o.position.w;
   o.uv = i.uv + uvOffset;
   o.lightUv = i.lightUv;
   o.colour = i.colour;

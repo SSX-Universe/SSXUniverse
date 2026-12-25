@@ -10,6 +10,7 @@ add_library(ssx_online_tricky_ride STATIC
   ai/boardercollide.cpp
   ai/boardercontrol.cpp
   ai/boarderground.cpp
+  ai/boarderrender.cpp
   ai/cmpturn.cpp
   ai/computer.cpp
   ai/control/cruisecontrol.cpp
@@ -40,6 +41,7 @@ add_library(ssx_online_tricky_ride STATIC
   camera_files.cpp
   input/input.cpp
   input/inputmap.cpp
+  intersect/lights.cpp
   intersect/riderspheretree.cpp
   intersect/worldboarder.cpp
   intersect/worldline.cpp
@@ -48,6 +50,11 @@ add_library(ssx_online_tricky_ride STATIC
   outside.cpp
   party_wire.cpp
   race_stage.cpp
+  render/graphicsman.cpp
+  render/particleemitter.cpp
+  render/particleman.cpp
+  render/valuetimeline.cpp
+  thrown.cpp
   util/surfprop.cpp
 )
 target_link_libraries(ssx_online_tricky_ride PUBLIC ssx_online ssx_online_tricky_game ssx_game_common PRIVATE ssx_core)

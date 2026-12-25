@@ -135,6 +135,7 @@ public:
     /* 0x1CC */ eRailslideMode RailslideMode;
     /* 0x1D0 */ float PunchAngle; // descriptive name
     bool Elsewhere = false, ElsewherePunches = false, ElsewhereWaits = false; // ONLINE: another machine moves them, and says so of them
+    bool ElsewhereSpins = false; // ONLINE: the same for a spin, which the board leaves a streamer in
     /* 0x1D4 */ int CurGrab; // descriptive names: the grab, kIS_NoGrab for none
     /* 0x1D8 */ int TweakState; // a tTweakState
     /* 0x1DC */ int GrabHoldTicks; // how long the hand has been on the board
@@ -498,6 +499,7 @@ public:
     // Descriptive name: The bone matrices the sphere tree uses until the model has its own, all set to the identity.
     /* 0x4AE0 */ t4Matrix DefaultBones[50];
     /* 0x5760 */ tBoardCorners BoardCorners; // descriptive name
+    void updateBoardCorners(); // ONLINE
     /* 0x57A0 */ cEventPath* TrackPath;
     /* 0x57A4 */ cAIPath* AIPath;
     /* 0x57B0 */ cAirPredictor AirPredictor;

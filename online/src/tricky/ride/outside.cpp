@@ -4,6 +4,7 @@
 #include "ai/boarder.h"
 #include "ai/boarderhandler.h"
 #include "ai/trickname.h"
+#include "render/particleman.h"
 
 namespace ssx::online::tricky::ride {
 cAppMan* cAppMan::TheAppMan = 0;
@@ -15,6 +16,11 @@ cRace::cRace()
     Game.AI = &AI;
     Game.SnowCache = &Surfaces;
     Game.OverlayMan = &Overlays;
+    Game.CourseConf = &CourseConf;
+    CourseConf.RiderBrightness = 1.0f;
+    AppMan.GraphicsMan = &Graphics;
+    AppMan.EffectsLoader = &Effects;
+    Game.ParticleMan = Particles = new cParticleMan;
     Aggression = new cAggressionManager;
     Surfaces.init();
     enter();
@@ -25,6 +31,7 @@ cRace::cRace()
 cRace::~cRace()
 {
     delete Aggression;
+    delete Particles;
     delete Camera;
     if (Now == this) {
         Now = 0;
@@ -127,14 +134,24 @@ float frand(float range)
     return (value.f - 1.0f) * range;
 }
 
+float FXfrand(float range)
+{
+    union {
+        unsigned int i;
+        float f;
+    } value;
+    value.i = (FXrand() & FLOAT_MANTISSA_MASK) | FLOAT_ONE_BITS;
+    return (value.f - 1.0f) * range;
+}
+
+float FXfrand(float lo, float hi)
+{
+    return lo + FXfrand(hi - lo);
+}
+
 tTrickKeys gTrickKeys[RIDER_COUNT][TRICKS_PER_RIDER];
 
 // What the course sounds like is its own (course_life.h).
 void cBoarder::updateWorldSounds() {}
-
-// What riders throw up and leave behind (ai/boarderrender.cpp) isn't here yet.
-void cBoarderHandler::addTrail(const t4Vector&, const t4Vector&, const t4Vector&) {}
-void cBoarderHandler::addLanding(float) {}
-void cBoarderHandler::renderEffects() {}
 
 } // namespace ssx::online::tricky::ride

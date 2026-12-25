@@ -27,7 +27,8 @@ struct VertexUniforms {
 struct PlaceUniforms {
   float worldRows[3][4];
   float uvOffset[2];
-  float unused[2] = {};
+  float nearer = 0.0f;
+  float unused = 0.0f;
 };
 struct FrameUniforms {
   float fogColour[3];
@@ -621,15 +622,21 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
       shadow.low = {std::min(shadow.low.x, at.x), std::min(shadow.low.y, at.y), std::min(shadow.low.z, at.z)};
       shadow.high = {std::max(shadow.high.x, at.x), std::max(shadow.high.y, at.y), std::max(shadow.high.z, at.z)};
     }
+    const float away = Dot(middle - eye, view.Forward());
+    const float nearer = away - look_.ridersNearer > kNear ? kNear / (away - look_.ridersNearer) - kNear / away : 0.0f;
     for (size_t p = 0; p < looks.figure.parts.size(); ++p) {
       const FigurePart& part = looks.figure.parts[p];
-      if (figure.offGround || !part.underfoot) shadow.triangles.push_back({firstIndex + part.firstIndex, part.indexCount});
+      // What they stand on first: they themselves are over it.
+      const Marks::Shape shape{firstIndex + part.firstIndex, part.indexCount, part.underfoot ? std::clamp(figure.boardShadow, 0.0f, 1.0f) : 1.0f};
+      if (shape.strength > 0.0f) shadow.triangles.insert(part.underfoot ? shadow.triangles.begin() : shadow.triangles.end(), shape);
       if (figure.glow.whole || (figure.glow.underfoot && part.underfoot)) {
         // Light on top of what is behind it, so once the solid ones are there.
         freshSeeThrough_.push_back({looks.glowing[p], firstIndex + part.firstIndex, part.indexCount, middle, -1, true});
+        freshSeeThrough_.back().nearer = nearer;
         continue;
       }
-      const Draws draw{looks.materials[p], firstIndex + part.firstIndex, part.indexCount, middle, -1, true};
+      Draws draw{looks.materials[p], firstIndex + part.firstIndex, part.indexCount, middle, -1, true};
+      draw.nearer = nearer;
       figureDraws_.push_back(draw);
       if (part.seeThrough) {
         freshSeeThrough_.push_back(draw);
@@ -765,7 +772,7 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
     const PlaceUniforms where{{{place.x.x, place.y.x, place.z.x, place.offset.x},
                                {place.x.y, place.y.y, place.z.y, place.offset.y},
                                {place.x.z, place.y.z, place.z.z, place.offset.z}},
-                              {uv.x, uv.y}};
+                              {uv.x, uv.y}, d.nearer};
     cl.PushVertexUniforms(1, &where, sizeof(where));
     i32 texture = m.texture;
     if (m.flipbook >= 0) {
@@ -847,13 +854,16 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
         drawMesh(world_, false);
         if (!freshDraws_.empty()) DrawList(cl, freshDraws_, world_, worldPipelines_);
       }
-      if (marks) {
+      if (marks || sprites_->AnyOnGround()) {
         // On the ground, before the riders themselves are in the picture. The depth is read for it, so it can't be a target.
         cl.EndRendering();
         cl.BeginRendering({.color = picture_->Colour(), .colorLoad = rhi::LoadOp::Load});
         const VertexUniforms clip = ClipRows(view, aspect, false);
-        marks_->Draw(cl, {view, aspect, clip.clipRows, kNear}, clothShapes_.vertices, clothShapes_.indices, picture_->Depth(), picture_->Width(),
-                     picture_->Height(), trackLook_.texture >= 0 ? textures_[static_cast<size_t>(trackLook_.texture)].handle : white_, trackLook_.brightness, look_.shadow);
+        if (marks) {
+          marks_->Draw(cl, {view, aspect, clip.clipRows, kNear}, clothShapes_.vertices, clothShapes_.indices, picture_->Depth(), picture_->Width(),
+                       picture_->Height(), trackLook_.texture >= 0 ? textures_[static_cast<size_t>(trackLook_.texture)].handle : white_, trackLook_.brightness, look_.shadow);
+        }
+        sprites_->Draw(cl, true, clip.clipRows, kNear, picture_->Depth(), picture_->Width(), picture_->Height(), textureHandles_);
         cl.EndRendering();
         cl.BeginRendering({.color = picture_->Colour(), .colorLoad = rhi::LoadOp::Load, .depth = picture_->Depth(), .depthLoad = rhi::LoadOp::Load});
         cl.PushVertexUniforms(0, &clip, sizeof(clip));
@@ -891,7 +901,7 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
   cl.EndRendering();
   if (area.w >= 1.0f && area.h >= 1.0f) {
     cl.BeginRendering({.color = picture_->Colour(), .colorLoad = rhi::LoadOp::Load});
-    sprites_->Draw(cl, ClipRows(view, area.w / area.h, false).clipRows, kNear, picture_->Depth(), picture_->Width(), picture_->Height(),
+    sprites_->Draw(cl, false, ClipRows(view, area.w / area.h, false).clipRows, kNear, picture_->Depth(), picture_->Width(), picture_->Height(),
                    textureHandles_);
     cl.EndRendering();
   }

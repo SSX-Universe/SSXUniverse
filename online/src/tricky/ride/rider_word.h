@@ -13,6 +13,11 @@ struct RiderWord {
   int motion = 0;  // eMotionState
   bool finished = false, waits = false, punches = false;  // waits: behind the finish, where nothing moves them
 
+  // What they throw up and trail goes by: the trick boost at their hands, how hard they boost (0 not at all, to 3), a spin, and
+  // which way they brake (-1, 0 or 1).
+  bool trickBoost = false, spins = false;
+  int boosts = 0, brakes = 0;
+
   // How their board is on the snow, and what they were heard doing in this step (tHeard).
   int surface = 0, wipeoutSurface = -1;  // eSurfaceType
   float slip = 0.0f, dig = 0.0f, lean = 0.0f, landSpeed = 0.0f, sinceTouch = 0.0f;  // slip: which way, rad

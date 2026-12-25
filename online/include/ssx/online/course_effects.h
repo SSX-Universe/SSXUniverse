@@ -107,6 +107,8 @@ struct CourseGlitter {
 // a game leaves out it doesn't have: there are no usual values.
 struct CourseLook {
   float shadow = 0.0f;           // how much of the picture's light a rider's shadow takes away, 0 to 1
+  // m: riders hide what is at most this much nearer than they are, so that a board isn't lost in uneven ground.
+  float ridersNearer = 0.0f;
   float mirrorTurns = 0.0f;      // radians a metre: how fast what the ground mirrors slides by
   float largestParticle = 1.0f;  // of half the picture's height, so that none fills it
   // Clouds of fog thin out between these distances (m), and right around the eye.
@@ -128,6 +130,7 @@ struct RiderSpray {
     float radius = 0.1f;  // m
     std::array<float, 4> colour{1, 1, 1, 1};
     SpriteBlend blend = SpriteBlend::Alpha;
+    Vec2 uvFrom{0, 0}, uvTo{1, 1};  // the part of the picture: its upper left and lower right on the screen
   };
   struct Edge {
     Vec3 place, moved;
@@ -139,6 +142,8 @@ struct RiderSpray {
     u32 first = 0, count = 0;  // in `edges`: one on each side in turn
     SpriteBlend blend = SpriteBlend::Alpha;
     bool repeats = false;      // the picture goes on past its ends, both ways; without it only along u
+    bool onGround = false;     // drawn on the course before anybody who stands on it, such as a track
+    float nearer = 0.0f;       // m it is moved towards the eye, so that uneven ground doesn't cover it
   };
   std::vector<Puff> puffs;
   std::vector<Edge> edges;
