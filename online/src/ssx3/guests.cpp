@@ -88,6 +88,33 @@ void AdaptGuestCourse(const std::string& filesDir, online::Course& course) {
   if (course.riderLight.values.empty()) course.riderLight.values.emplace_back();
 }
 
+online::Anatomy AnatomyOf(const Skeleton& skeleton, const Build& build) {
+  online::Anatomy out{.size = build.size, .goofy = build.goofy};
+  std::array<bool, static_cast<size_t>(BodyPart::Count)> had{};
+  for (const SkeletonPart& part : skeleton.parts) {
+    const size_t start = out.bones.size();
+    for (const auto& bytes : part.bones) {
+      game::tMdfBone bone;
+      std::memcpy(&bone, bytes.data(), sizeof(bone));
+      online::Anatomy::Bone to;
+      if (bone.mParentId >= 0) {
+        size_t of = 0;
+        for (const SkeletonPart& q : skeleton.parts) {
+          if (q.id == bone.mParentPartId) break;
+          of += q.bones.size();
+        }
+        to.parent = static_cast<i32>(of) + bone.mParentId;
+        if (to.parent >= static_cast<i32>(out.bones.size())) to.parent = out.bones.size() > start ? static_cast<i32>(start) : -1;
+      }
+      const auto known = std::find_if(std::begin(kKnown), std::end(kKnown), [&](const KnownBone& k) { return std::strncmp(k.name.data(), bone.mName, sizeof(bone.mName)) == 0; });
+      // The first of two is the part, and the other goes along with it.
+      if (known != std::end(kKnown) && !std::exchange(had[static_cast<size_t>(known->part)], true)) to.part = known->part;
+      out.bones.push_back(to);
+    }
+  }
+  return out;
+}
+
 bool PutOnBones(Skeleton& skeleton, online::Character& character, std::string* error) {
   if (character.anatomy.bones.empty()) {
     if (error) *error = "their game doesn't say what their bones are";

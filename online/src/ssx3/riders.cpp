@@ -2,6 +2,7 @@
 
 #include "animations.h"
 #include "bytes.h"
+#include "guests.h"
 #include "outfit.h"
 #include "program.h"
 #include "ubers.h"
@@ -305,6 +306,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
     if (kind && place(e.places[0]) && place(e.places[1])) build.effects.push_back({e.kind, {e.places[0], e.places[1]}, e.piece});
     else log::Warn("SSX 3: {} wears an effect the game hasn't ({}, {} {})", who->name, e.kind, e.places[0], e.places[1]);
   }
+  out.anatomy = AnatomyOf(model.skeleton, build);
   out.moves = MovesFor(filesDir, std::move(model.skeleton), build, error);
   return out.moves && online::ValidFigure(out.figure, error);
 }

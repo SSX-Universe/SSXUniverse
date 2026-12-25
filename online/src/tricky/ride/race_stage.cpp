@@ -395,6 +395,7 @@ struct RaceStage::Set {
       const bool computer = who[i].by == MovedBy::Computer;
       race.AI.NumberOfPlayersAllocated += computer ? 0 : 1;
       race.GameData.setupEntry(static_cast<int>(i), who[i].joints->rider, who[i].joints->rides, who[i].joints->goofy, computer ? 0.0f : std::clamp(rules.abilities, 0.0f, 1.0f), !computer && !rules.plain);
+      roster.Entries[i].Scale = who[i].joints->size;  // another game's rider is as large as they are, whoever they ride as
       if (computer) {
         me.rider = std::make_unique<ride::cComputer>();
       } else {

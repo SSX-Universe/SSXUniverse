@@ -6,6 +6,7 @@
 #include "course_scripts.h"
 #include "film.h"
 #include "game/bx/core/hashname.h"
+#include "guest_riders.h"
 #include "ride/camera_files.h"
 #include "ride/race_stage.h"
 #include "ride/party_wire.h"
@@ -813,4 +814,108 @@ SSX_TEST(TrickyRidersAreToldOfElsewhere) {
     for (const auto& c : any.calls) CHECK(c.what >= 0 && c.what < ride::kHeard_Num && std::isfinite(c.amount));
     for (const auto& e : any.display.events) CHECK(e.type == 0 || (e.type > 0 && e.type <= ride::kHFX_TrickGoal && e.lasts != 0.0f));
   }
+}
+
+namespace {
+
+struct BodyBone {
+  BodyPart part;
+  int parent;  // among these
+  Vec3 at;     // m, as they are modelled
+};
+constexpr BodyBone kSomebody[] = {
+    {BodyPart::Hips, -1, {0, 0, 0}},          {BodyPart::LowerBack, 0, {0, 0, 0.1f}},          {BodyPart::Chest, 1, {0, 0, 0.3f}},
+    {BodyPart::Neck, 2, {0, 0, 0.5f}},        {BodyPart::Head, 3, {0, 0, 0.6f}},               {BodyPart::LeftCollar, 2, {0.05f, 0, 0.45f}},
+    {BodyPart::LeftUpperArm, 5, {0.2f, 0, 0.45f}},   {BodyPart::LeftForearm, 6, {0.5f, 0, 0.45f}},   {BodyPart::LeftHand, 7, {0.75f, 0, 0.45f}},
+    {BodyPart::RightCollar, 2, {-0.05f, 0, 0.45f}},  {BodyPart::RightUpperArm, 9, {-0.2f, 0, 0.45f}}, {BodyPart::RightForearm, 10, {-0.5f, 0, 0.45f}},
+    {BodyPart::RightHand, 11, {-0.75f, 0, 0.45f}},   {BodyPart::LeftThigh, 0, {0.1f, 0, -0.1f}},     {BodyPart::LeftCalf, 13, {0.1f, 0, -0.5f}},
+    {BodyPart::LeftFoot, 14, {0.1f, 0, -0.9f}},      {BodyPart::RightThigh, 0, {-0.1f, 0, -0.1f}},   {BodyPart::RightCalf, 16, {-0.1f, 0, -0.5f}},
+    {BodyPart::RightFoot, 17, {-0.1f, 0, -0.9f}},    {BodyPart::Board, -1, {0, 0, 0}}};
+constexpr Placement kDown{{0, 0, -1}, {0, 1, 0}, {1, 0, 0}, {}};  // how a leg's bone lies: its first axis along it
+
+Placement TurnedBack(const Placement& p) {
+  Placement out{{p.x.x, p.y.x, p.z.x}, {p.x.y, p.y.y, p.z.y}, {p.x.z, p.y.z, p.z.z}, {}};
+  out.offset = out.Direction(p.offset) * -1.0f;
+  return out;
+}
+
+// Somebody with a vertex at each bone, and one under each foot as far below as `boots`.
+Character Somebody(float size, float boots, bool legsLie) {
+  Character c;
+  const auto vertex = [&](Vec3 at, size_t bone) {
+    FigureVertex v;
+    v.position = at, v.normal = {0, 0, 1}, v.bones = {static_cast<u8>(bone), 0, 0};
+    c.figure.vertices.push_back(v);
+  };
+  for (const BodyBone& b : kSomebody) {
+    Placement rest;
+    if (legsLie && (b.part == BodyPart::LeftThigh || b.part == BodyPart::LeftCalf || b.part == BodyPart::RightThigh || b.part == BodyPart::RightCalf)) rest = kDown;
+    rest.offset = b.at * size;
+    c.anatomy.bones.push_back({b.part, b.parent});
+    c.figure.intoBones.push_back(TurnedBack(rest));
+    vertex(rest.offset, static_cast<size_t>(&b - kSomebody));
+    if (b.part == BodyPart::LeftFoot || b.part == BodyPart::RightFoot) vertex(rest.offset + Vec3{0, 0, -boots}, static_cast<size_t>(&b - kSomebody));
+  }
+  c.figure.indices = {0, 1, 2};
+  FigurePart part;
+  part.indexCount = 3;
+  c.figure.parts.push_back(part);
+  return c;
+}
+
+}  // namespace
+
+SSX_TEST(GuestsKeepTheirMeasuresOnTrickysJoints) {
+  constexpr float kTaller = 1.25f, kBoots = 0.08f, kThicker = 0.03f;
+  const Character host = Somebody(1.0f, kBoots, true);
+  tricky::RiderJoints joints;
+  joints.parts.resize(3);
+  joints.parts[0].id = 0, joints.parts[1].id = 1, joints.parts[2].id = 4;  // the last is something on the head, which stays behind
+  joints.parts[0].joints.resize(19), joints.parts[1].joints.resize(1), joints.parts[1].firstBone = 19, joints.parts[2].shapes = 5;
+  for (size_t i = 0; i < 19; ++i) joints.parts[0].parents.push_back(kSomebody[i].parent);
+  joints.parts[1].parents = {-1}, joints.parts[1].spots = {{{25, 10, 10}, 0}, {{-25, 10, 10}, 0}};
+  joints.shapes = 5;
+
+  Character guest = Somebody(kTaller, kBoots + kThicker, false);
+  // A backpack on the chest, and its strap on that: they go along with it.
+  guest.anatomy.bones.push_back({BodyPart::Other, 2}), guest.anatomy.bones.push_back({BodyPart::Other, 20});
+  guest.anatomy.size = 0.9f;
+  for (int i = 0; i < 2; ++i) guest.figure.intoBones.push_back({});
+  FigureVertex strap = guest.figure.vertices[2];
+  strap.bones = {21, 0, 0};
+  guest.figure.vertices.push_back(strap);
+  guest.simpler.push_back(guest.figure);
+  const Figure before = guest.figure;
+  std::string error;
+  tricky::RiderJoints on = joints;
+  CHECK(tricky::PutOnJoints(host, on, guest, &error));
+  CHECK(guest.anatomy.bones.empty() && ValidFigure(guest.figure, &error));
+  CHECK_EQ(guest.figure.intoBones.size(), size_t{20});
+  CHECK_EQ(guest.simpler[0].intoBones.size(), size_t{20});
+  CHECK(on.parts.size() == 2 && on.bones == 20 && on.shapes == 0 && on.head == 4 && on.board == 19 && on.size == 0.9f);
+  CHECK_EQ(int{guest.figure.vertices.back().bones[0]}, 2);
+  const auto place = [&](size_t i) { return TurnedBack(guest.figure.intoBones[i]); };
+  for (size_t i = 0; i < 19; ++i) {
+    // The hips are where the soles are as far below them as the host's; everything else is where it was.
+    Vec3 at = kSomebody[i].at * kTaller;
+    if (i == 0) at.z -= (0.9f * kTaller + kBoots + kThicker) - (0.9f + kBoots);
+    CHECK(Length(place(i).offset - at) < 0.001f);
+    if (kSomebody[i].parent < 0) continue;
+    Vec3 offset;
+    std::memcpy(&offset, on.parts[0].joints[i].data() + 0x18, 12);
+    CHECK(Length(place(static_cast<size_t>(kSomebody[i].parent)).Point(offset * 0.01f) - at) < 0.001f);
+    // Legs lie along the first axis of their bones, as the game bends them.
+    if (i == 14 || i == 15 || i == 17 || i == 18) CHECK(offset.x > 1.0f && std::abs(offset.y) < 0.01f && std::abs(offset.z) < 0.01f);
+  }
+  // The feet stand higher on the board by as much as the boots are thicker.
+  CHECK(std::abs(on.parts[1].spots[0].place.z - 13.0f) < 0.01f && on.parts[1].spots[1].place.x == -25.0f);
+
+  // One whose game doesn't say what their bones are can't be moved, nor anybody by somebody without a body.
+  Character unknown = Somebody(1.0f, kBoots, false);
+  unknown.anatomy.bones.clear();
+  on = joints;
+  CHECK(!tricky::PutOnJoints(host, on, unknown, &error) && !error.empty());
+  Character other = Somebody(1.0f, kBoots, false);
+  on.parts.erase(on.parts.begin());
+  CHECK(!tricky::PutOnJoints(host, on, other, &error));
 }

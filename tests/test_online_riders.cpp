@@ -224,3 +224,22 @@ SSX_TEST(GuestsKeepTheirMeasuresOnSsx3Bones) {
   again.parts[0].bones.resize(12);
   CHECK(!ssx3::PutOnBones(again, other, &error));
 }
+
+SSX_TEST(Ssx3SaysWhatItsRidersBonesAre) {
+  ssx3::Build build;
+  build.size = 0.85f, build.goofy = true;
+  const Anatomy a = ssx3::AnatomyOf(Bones(), build);
+  Figure figure;
+  figure.intoBones.resize(a.bones.size());
+  std::string error;
+  CHECK(ValidAnatomy(a, figure, &error));
+  CHECK(a.size == 0.85f && a.goofy);
+  // The second of two on the way goes along with the first.
+  CHECK(a.bones[1].part == BodyPart::LowerBack && a.bones[2].part == BodyPart::Other && a.bones[2].parent == 1);
+  // Without bones it is nobody other games can take in.
+  ssx3::Skeleton few = Bones();
+  few.parts[0].bones.resize(12);
+  const Anatomy less = ssx3::AnatomyOf(few, build);
+  figure.intoBones.resize(less.bones.size());
+  CHECK(!ValidAnatomy(less, figure, &error));
+}

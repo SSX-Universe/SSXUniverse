@@ -1,5 +1,6 @@
 #include "ssx/online/tricky/style.h"
 
+#include "guest_riders.h"
 #include "hud/hud.h"
 #include "racesound/race_sounds.h"
 #include "own_course.h"
@@ -109,6 +110,7 @@ public:
   double StepSeconds() const override { return 1.0 / 60.0; }
   double StartSeconds() const override { return 2.5; }  // cCountdownHandler
   bool RunsOwnCourses() const override { return false; }
+  bool AdaptCharacter(Character& character, std::string* error) const override { return AdaptGuestCharacter(filesDir_, character, error); }
 
   std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules) const override {
     if (rules.kind != EventKind::Slopestyle || ContentGame(courseId) != GameId()) return std::nullopt;

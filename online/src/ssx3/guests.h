@@ -20,4 +20,7 @@ bool AdaptGuestCharacter(const std::string& filesDir, online::Character& charact
 // The part of it that needs no files: `skeleton` gets the character's proportions, `figure` and those farther away its bones.
 bool PutOnBones(Skeleton& skeleton, online::Character& character, std::string* error);
 
+// The other way round: what the bones of this game's own riders are, for other games to take them in by.
+online::Anatomy AnatomyOf(const Skeleton& skeleton, const Build& build);
+
 }  // namespace ssx::online::ssx3

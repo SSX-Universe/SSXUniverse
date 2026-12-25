@@ -129,10 +129,10 @@ work, from easy to hard:
   course's game still runs them (`online::CourseLife`). *Done for Tricky's courses under SSX 3.*
 - **A rider from another game.** Their skeleton and animations are made for their own game's riding. *Done for Tricky's
   riders under SSX 3:* a character says what its bones are in neutral terms (`Character::anatomy`), and the played game puts
-  its own skeleton into that body (`Style::AdaptCharacter`, ADR 0006), so they have all of that game's tricks. When Tricky's
-  riding comes, SSX 3's riders need an anatomy too, and Tricky's style the same function.
+  its own skeleton into that body (`Style::AdaptCharacter`, ADR 0006), so they have all of that game's tricks. *Done for SSX 3's
+  riders under Tricky too* (`online/src/tricky/guest_riders.cpp`).
 
-Tricky's riding is there on either game's courses. What is left is SSX 3's riders under it.
+So riders, courses and riding of the two games can be mixed in every way.
 
 ## When to start
 
