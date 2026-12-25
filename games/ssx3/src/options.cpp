@@ -50,7 +50,7 @@ const std::vector<Option>& Options() {
       {"racers_wait", "Racers far ahead wait for you", true, {}, "", kEvent},
       // From here to the control layouts: what the game's own option menus had, which the launcher's stand in for. Its
       // volumes follow Settings > Audio and its screen shape Settings > Display.
-      {"hud_detail", "HUD display", false, {{"full", "Full"}, {"minimal", "Minimal"}, {"none", "None"}}, "full", kDisplay},
+      {"hud_detail", "HUD display", false, {{"none", "None"}, {"minimal", "Minimal"}, {"full", "Full"}}, "full", kDisplay},
       {"speed_units", "Speed units", false, {{"mph", "mph"}, {"kmh", "km/h"}}, "mph", kDisplay},
       {"camera", "Camera", false, {{"near", "Near"}, {"mid", "Mid"}, {"far", "Far"}}, "mid", kDisplay},
       {"camera_2", "Player 2 camera", false, {{"near", "Near"}, {"mid", "Mid"}, {"far", "Far"}}, "mid", kDisplay},

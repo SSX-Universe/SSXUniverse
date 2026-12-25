@@ -10,6 +10,7 @@ const std::vector<Option>& Options() {
   static const char* const kSound = "Sound";
   static const char* const kControls = "Controller";
   static const char* const kKeyboard = "Keyboard";
+  // Choices go from the least on the left to the most on the right, wherever the original's own one is.
   static const std::vector<Option> kOptions = {
       // Start at the title screen, past EA's logo and the introduction. Read as the front end starts.
       {"skip_intros", "Skip intro videos", false, {}, "", kQuality},
@@ -30,7 +31,7 @@ const std::vector<Option>& Options() {
       // From here to the control layouts: what the game's own option menus had, which the launcher's stand in for. Its
       // volumes follow Settings > Audio and its screen shape Settings > Display.
       // Riders in a single race or showoff, the player included. Read as the menus set each event up.
-      {"race_riders", "Riders", false, {{"6", "6 (original)"}, {"5", "5"}, {"4", "4"}, {"3", "3"}, {"2", "2"}}, "6", kEvents},
+      {"race_riders", "Riders", false, {{"2", "2"}, {"3", "3"}, {"4", "4"}, {"5", "5"}, {"6", "6 (original)"}}, "6", kEvents},
       // How good computer riders are, in every kind of event and at once. The game asks for easy, medium or hard before a
       // single race, goes by the heat in a circuit and by the kind of event in the others; expert riders don't ease off in
       // the lead either.
@@ -39,12 +40,12 @@ const std::vector<Option>& Options() {
        "original", kEvents},
       // In the original computer riders go up to 1.5 times as fast to catch up, and down to 0.7 times to be caught.
       {"racers_catch_up", "Racers catch up and wait", true, {}, "", kEvents},
-      {"hud_detail", "HUD display", false, {{"high", "High"}, {"medium", "Medium"}, {"low", "Low"}}, "high", kDisplay},
+      {"hud_detail", "HUD display", false, {{"low", "Low"}, {"medium", "Medium"}, {"high", "High"}}, "high", kDisplay},
       {"speed_units", "Speed units", false, {{"mph", "mph"}, {"kmh", "km/h"}}, "mph", kDisplay},
-      {"camera", "Camera", false, {{"near", "Near"}, {"far", "Far"}, {"overhead", "Overhead"}, {"board", "First person"}},
+      {"camera", "Camera", false, {{"board", "First person"}, {"near", "Near"}, {"far", "Far"}, {"overhead", "Overhead"}},
        "near", kDisplay},
       {"camera_2", "Player 2 camera", false,
-       {{"near", "Near"}, {"far", "Far"}, {"overhead", "Overhead"}, {"board", "First person"}}, "near", kDisplay},
+       {{"board", "First person"}, {"near", "Near"}, {"far", "Far"}, {"overhead", "Overhead"}}, "near", kDisplay},
       // Marking highlights and choosing cameras in a replay, or only watching it.
       {"replay_controls", "Full replay controls", true, {}, "", kDisplay},
       {"arcade_sounds", "Arcade sounds", true, {}, "", kSound},
