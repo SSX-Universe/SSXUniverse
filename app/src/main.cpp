@@ -730,6 +730,7 @@ int Run(Options opt) {
     }
     for (launcher::GameEventLists& lists : eventLists) {
       const OnlineGame* game = FindOnlineGame(lists.gameId);
+      lists.listedOnly = !game;
       for (online::EventOption& o : game ? game->style({})->Options() : std::vector<online::EventOption>{}) {
         launcher::LobbyOption& option = lists.options.emplace_back(launcher::LobbyOption{o.key, o.name, {}, o.standard, o.forOpponents, o.modifier});
         for (online::EventOption::Choice& c : o.choices) option.choices.push_back({std::move(c.id), std::move(c.name), std::move(c.about)});
@@ -1648,7 +1649,7 @@ int Run(Options opt) {
       }
       case launcher::AppAction::StartEvent:
         log::Info("SSX Online: {}", result.courseId);
-        if (startOnline(result.courseId, result.characterId, std::string(online::ContentGame(result.courseId)), result.opponents, {static_cast<online::EventKind>(result.eventType), result.choices})) frame = 0;
+        if (startOnline(result.courseId, result.characterId, result.gameId, result.opponents, {static_cast<online::EventKind>(result.eventType), result.choices})) frame = 0;
         else app.OnEventFailed("Its game isn't installed, or is being installed right now.");
         break;
       case launcher::AppAction::OpenOutfits: openOutfits(result.characterId); break;

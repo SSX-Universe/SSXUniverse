@@ -80,8 +80,9 @@ same: the sound code is compared function by function first.
 Each ends with something to look at, and SSX 3 has to ride exactly as before after each (`--online-check-ride` and the
 tests).
 
-1. **Groundwork.** *Done:* the lobby's lists come from any number of games, Tricky's courses and riders among them, and an
-   event keeps to one game. Tricky's have no content ids until something can load them, and the lobby says so. *Left:*
+1. **Groundwork.** *Done:* the lobby's lists come from any number of games, Tricky's courses and riders among them, and
+   the menu lets them be mixed. Tricky's have no content ids until something can load them, and the lobby says what of the
+   choices can't be played yet. *Left:*
    `online/src/tricky` with its library, content ids and place in the app's list of games; laps in the engine; and pictures
    for the lists from Tricky's importer, which is agreed with the port's session.
    *Done when* the tests have a made-up second game with a course of three laps.
@@ -137,7 +138,7 @@ until the owner says so.
   (`mdl_Cplatform_...`), room enough for a party of six. The riders do what they do there in the game.
 - **When it changes:** the room is today that of the game this player's *character* is from (`app/src/main.cpp`). It becomes
   that of the *event's* game, so that everybody in a party sees the same one, and changes as soon as the host changes the
-  game. With one game for each event the two are the same, but for whoever doesn't have the game.
+  game. The menu lets a character be from another game than the event, so the two can differ.
 - **What is needed first:** Tricky's course loading and drawing (step 2) and its riders with their animations (step 3).
 - **In Single Event:** it has no room for SSX 3 either. Whether it gets one is to be asked when this is started.
 - **The look of the menu itself** (letters, colours, sounds) follows Settings > Display > Launcher style today, never the
@@ -146,7 +147,8 @@ until the owner says so.
 
 ## Decided by the owner (2026-12-25)
 
-1. **One game for each event at first**, to have everything working; mixing afterwards.
+1. **One game for each event at first**, to have everything working; mixing afterwards. The menu
+   shares its map and character lists between the games already, and says what can't be played yet.
 2. **Event types:** Race is Tricky's race and Slopestyle its Showoff, with its own time limits, on every course.
 3. **Outfits and boards** are all open from the start.
 4. **The lobby** is in Tricky's style when the game is Tricky, as above.

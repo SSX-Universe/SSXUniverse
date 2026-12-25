@@ -1016,6 +1016,7 @@ SSX_TEST(LobbyStartsAnEventOnTheMapsCourse) {
   CHECK(started.action == AppAction::StartEvent);
   CHECK_EQ(started.courseId, "tricky/course/A");
   CHECK_EQ(started.characterId, "tricky/rider/one");
+  CHECK_EQ(started.gameId, "tricky");
   CHECK(h.app->InLobby());  // which the event comes back to
   h.app->OnEventFailed("No such file");
   h.Frame();
@@ -1083,33 +1084,52 @@ SSX_TEST(LobbyChoicesCycleWithLeftAndRight) {
   CHECK_EQ(h.app->LobbyUi().Game(), 0);
   h.Press(false, false, true, false, false);   // wraps to the last game
   CHECK_EQ(h.app->LobbyUi().Game(), 1);
-  // The map and character are the game's: an event keeps to one for now.
-  CHECK(h.app->LobbyUi().Seat(0).character == (CharacterChoice{1, 0}));
-  CHECK(h.app->LobbyUi().Map() == (MapChoice{1, 0}));
+  // Changing the game keeps the map and character: they mix across games.
+  CHECK(h.app->LobbyUi().Seat(0).character == (CharacterChoice{0, 0}));
+  CHECK(h.app->LobbyUi().Map() == (MapChoice{0, 0}));
 }
 
-SSX_TEST(LobbyKeepsWhatWasChosenInEachGame) {
+SSX_TEST(LobbySaysWhatOfAMixCannotBePlayedYet) {
   AppHarness h;
-  h.app->SetEventLists({{"tricky", {{"Listed", ""}}, {{"Listed", ""}, {"Another", ""}}},
-                        {"ssx3", {{"One", "", "", "ssx3/course/one"}, {"Two", "", "", "ssx3/course/two"}}, {{"Mac", "", "ssx3/rider/mac"}, {"Zoe", "", "ssx3/rider/zoe"}}}});
+  GameEventLists listed{"tricky", {{"Garibaldi", ""}}, {{"Eddie", ""}}};
+  listed.listedOnly = true;
+  h.app->SetEventLists({listed, {"ssx3", {{"One", "", "", "ssx3/course/one"}}, {{"Mac", "", "ssx3/rider/mac"}}}});
   h.app->OpenSingleEvent();
   h.Frame();
   h.Frame();
   EventLobbyScreen& lobby = h.app->LobbyUi();
   CHECK_EQ(lobby.Game(), 1);  // the first that has something to play, not only something listed
-  CHECK(lobby.PickMap("ssx3/course/two") && lobby.PickCharacter("ssx3/rider/zoe"));
-  h.Press(false, false, true, false, false);
+  CHECK(lobby.CanPlay() && lobby.NotYet().empty());
+  h.Press(false, false, true, false, false);  // the other game, with the same map and character
   CHECK_EQ(lobby.Game(), 0);
-  CHECK_EQ(lobby.MapName(), "Listed");
-  CHECK(!lobby.CanPlay());
-  CHECK(!lobby.PickCharacter("ssx3/rider/mac"));  // not in an event of this game
+  CHECK_EQ(lobby.MapContentId(), "ssx3/course/one");
+  CHECK_EQ(lobby.CharacterContentId(0), "ssx3/rider/mac");
+  CHECK(!lobby.CanPlay() && !lobby.NotYet().empty());
+  h.ctx.SetFocus(EventLobbyScreen::StartId());
+  h.Frame();
+  CHECK(h.Press(false, false, false, false, true).action == AppAction::None);
+  CHECK(h.app->DialogOpen());
+  h.Frame();
+  h.Press(false, false, false, false, true);  // OK
+  h.ctx.SetFocus(EventLobbyScreen::ItemId(Item::Game));
+  h.Frame();
   h.Press(false, false, false, true, false);
-  CHECK_EQ(lobby.MapContentId(), "ssx3/course/two");
-  CHECK_EQ(lobby.CharacterContentId(0), "ssx3/rider/zoe");
-  h.Press(false, false, true, false, false);
-  CHECK(lobby.PickMap("ssx3/course/one"));  // which takes its game along
-  CHECK_EQ(lobby.Game(), 1);
-  CHECK_EQ(lobby.CharacterContentId(0), "ssx3/rider/zoe");
+  CHECK(lobby.NotYet().empty());
+  // A character that is only listed: the event could be played, but not by them.
+  h.ctx.SetFocus(EventLobbyScreen::ItemId(Item::Character));
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::CharacterTabId(0));
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::CharacterEntryId(0));
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  CHECK_EQ(lobby.CharacterName(0), "Eddie");
+  CHECK(lobby.CanPlay() && !lobby.NotYet().empty());
+  h.ctx.SetFocus(EventLobbyScreen::StartId());
+  h.Frame();
+  CHECK(h.Press(false, false, false, false, true).action == AppAction::None);
 }
 
 SSX_TEST(LobbyStartsWithTheGameOfTheLastCharacter) {
@@ -1155,19 +1175,21 @@ SSX_TEST(CharacterPopupHasPortraitsAndATabPerGame) {
   h.Press(true, false, false, false, false);
   h.Press(true, false, false, false, false);  // up to the tabs
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::CharacterTabId(0));
-  h.Press(false, false, false, true, false);  // Tricky -> Custom (not SSX 3's): empty, focus stays on the tab
+  h.Press(false, false, false, true, false);  // Tricky -> SSX 3
+  CHECK_EQ(h.app->LobbyUi().PickerTab(), 1);
+  h.Press(false, false, false, true, false);  // -> Custom: empty, focus stays on the tab
   CHECK_EQ(h.app->LobbyUi().PickerTab(), 2);
   h.Press(false, true, false, false, false);
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::CharacterTabId(2));
-  h.Press(false, false, true, false, false);  // back to Tricky
+  h.Press(false, false, true, false, false);  // back to SSX 3
   h.Press(false, true, false, false, false);
   h.Press(false, false, false, true, false);
   h.Press(false, false, false, true, false);  // third character
   h.Press(false, false, false, false, true);  // pick
   CHECK(!h.app->LobbyUi().CharacterPickerOpen());
-  CHECK(h.app->LobbyUi().Seat(0).character == (CharacterChoice{0, 2}));
-  CHECK(h.app->LobbyUi().CharacterSourceName(0) == "SSX Tricky");
-  CHECK_EQ(h.app->LobbyUi().Game(), 0);
+  CHECK(h.app->LobbyUi().Seat(0).character == (CharacterChoice{1, 2}));
+  CHECK(h.app->LobbyUi().CharacterSourceName(0) == "SSX 3");
+  CHECK_EQ(h.app->LobbyUi().Game(), 0);  // the event's game is unchanged
   h.Frame();
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Character));
 
@@ -1178,7 +1200,7 @@ SSX_TEST(CharacterPopupHasPortraitsAndATabPerGame) {
   h.Frame(From(ui::kKeyboardSource, true));
   CHECK(!h.app->LobbyUi().CharacterPickerOpen());
   CHECK(h.app->InLobby());
-  CHECK(h.app->LobbyUi().Seat(0).character == (CharacterChoice{0, 2}));
+  CHECK(h.app->LobbyUi().Seat(0).character == (CharacterChoice{1, 2}));
 }
 
 SSX_TEST(PickersScrollWithTheWheelAndTheScrollBar) {
@@ -1248,18 +1270,20 @@ SSX_TEST(MapDropdownHasATabPerGameAndCustom) {
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::MapEntryId(8));
   for (int i = 0; i < 9; ++i) h.Press(true, false, false, false, false);  // back up to the tabs
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::MapTabId(0));
-  h.Press(false, false, false, true, false);  // Tricky -> Custom, the last tab: SSX 3's aren't for this event
+  h.Press(false, false, false, true, false);  // Tricky -> SSX 3
+  CHECK_EQ(h.app->LobbyUi().PickerTab(), 1);
+  h.Press(false, false, false, true, false);  // -> Custom, the last tab
   CHECK_EQ(h.app->LobbyUi().PickerTab(), 2);
   h.Press(false, true, false, false, false);  // Custom has no maps yet: focus stays on its tab
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::MapTabId(2));
-  h.Press(false, false, true, false, false);  // back to Tricky
+  h.Press(false, false, true, false, false);  // back to SSX 3
   h.Press(false, true, false, false, false);
   h.Press(false, true, false, false, false);  // second map
   h.Press(false, false, false, false, true);  // pick it
   CHECK(!h.app->LobbyUi().MapPickerOpen());
-  CHECK(h.app->LobbyUi().Map() == (MapChoice{0, 1}));
-  CHECK(h.app->LobbyUi().MapSourceName() == "SSX Tricky");
-  CHECK_EQ(h.app->LobbyUi().Game(), 0);
+  CHECK(h.app->LobbyUi().Map() == (MapChoice{1, 1}));
+  CHECK(h.app->LobbyUi().MapSourceName() == "SSX 3");
+  CHECK_EQ(h.app->LobbyUi().Game(), 0);  // a map from another game doesn't change the event's game
   h.Frame();
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Map));
 
@@ -1271,7 +1295,7 @@ SSX_TEST(MapDropdownHasATabPerGameAndCustom) {
   h.Frame(From(ui::kKeyboardSource, true));
   CHECK(!h.app->LobbyUi().MapPickerOpen());
   CHECK(h.app->InLobby());
-  CHECK(h.app->LobbyUi().Map() == (MapChoice{0, 1}));
+  CHECK(h.app->LobbyUi().Map() == (MapChoice{1, 1}));
 }
 
 SSX_TEST(EventSettingsReplaceTheListAndBackReturns) {

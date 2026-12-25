@@ -789,7 +789,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
           ui.SetFocus(OnlineScreen::ModeId(OnlineMode::SingleEvent));  // where the player came from
           break;
         case LobbyAction::Start:
-          if (const std::string course = lobby_.MapContentId(); !course.empty()) {
+          if (const std::string course = lobby_.MapContentId(), notYet = lobby_.NotYet(); notYet.empty() && !course.empty()) {
             if (lobby_.Kind() == LobbyKind::Online) {
               const auto holdsUp = std::find_if(party_.players.begin(), party_.players.end(), [](const PartyPlayer& p) { return !p.host && (!p.ready || !p.canPlay); });
               if (holdsUp == party_.players.end()) result.action = AppAction::StartParty;
@@ -798,12 +798,13 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
             }
             result.action = AppAction::StartEvent;
             result.courseId = course;
+            result.gameId = lobby_.CurrentGame()->id;
             result.characterId = lobby_.CharacterContentId(0);
             result.opponents = lobby_.Settings().opponents;
             result.eventType = lobby_.Settings().type;
             result.choices = lobby_.Choices();
           } else {
-            OpenMessage("This map can't be played yet", {"SSX Online can't load it yet. Pick another one."}, EventLobbyScreen::StartId());
+            OpenMessage("This can't be played yet", {notYet}, EventLobbyScreen::StartId());
           }
           break;
         case LobbyAction::Outfits:

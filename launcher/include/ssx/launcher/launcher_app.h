@@ -51,6 +51,7 @@ struct AppResult {
   AppAction action = AppAction::None;
   int entryIndex = -1;
   std::string courseId = {};  // StartEvent
+  std::string gameId = {};    // StartEvent: the game it is played as
   std::string characterId = {};  // StartEvent, OpenOutfits: empty for whoever the event's game has for that
   int opponents = 0;             // StartEvent: computer riders
   EventType eventType = EventType::Race;  // StartEvent
