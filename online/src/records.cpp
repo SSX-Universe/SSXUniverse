@@ -1,5 +1,6 @@
 #include "ssx/online/records.h"
 
+#include "ssx/online/content.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
@@ -14,7 +15,7 @@ namespace {
 constexpr size_t kLongestId = 200;
 constexpr double kLongestTime = 24.0 * 60.0 * 60.0;
 
-// "<course> <race|slopestyle> <character> <milliseconds> <points>"
+// "<course> <race|slopestyle> <character> <milliseconds> <points> <game> <when>", the last two not in older files
 std::vector<std::string_view> Words(std::string_view line) {
   std::vector<std::string_view> words;
   while (!line.empty()) {
@@ -67,7 +68,7 @@ void Records::Read(std::string_view text) {
     const std::string_view line = text.substr(0, end);
     text.remove_prefix(std::min(end + 1, text.size()));
     const std::vector<std::string_view> w = Words(line);
-    if (w.size() != 5 || w[0].starts_with('#')) continue;
+    if ((w.size() != 5 && w.size() != 7) || w[0].starts_with('#')) continue;
     BestRun run{std::string(w[0]), std::string(w[2])};
     u32 ms = 0;
     if (w[1] == EventKindName(EventKind::Race)) run.kind = EventKind::Race;
@@ -75,22 +76,29 @@ void Records::Read(std::string_view text) {
     else continue;
     if (!ValidId(run.courseId) || !ValidId(run.characterId) || !Number(w[3], ms) || !Number(w[4], run.points)) continue;
     run.time = ms / 1000.0;
+    if (w.size() == 7) {
+      run.gameId = w[5];
+      if (!ValidId(run.gameId) || !Number(w[6], run.when)) continue;
+    } else {
+      const std::string_view course = ContentGame(run.courseId);
+      run.gameId = course == ContentGame(run.characterId) || before_.empty() ? std::string(course) : before_;
+    }
     if (run.time <= 0.0 || run.time > kLongestTime) continue;
     Add(run);
   }
 }
 
 std::string Records::Write() const {
-  std::string out = "# SSX Online: your best runs. <course> <event> <character> <milliseconds> <points>\n";
+  std::string out = "# SSX Online: your best runs. <course> <event> <character> <milliseconds> <points> <game> <when>\n";
   for (const BestRun& r : runs_) {
-    out += std::format("{} {} {} {} {}\n", r.courseId, EventKindName(r.kind), r.characterId, static_cast<u32>(std::lround(r.time * 1000.0)), r.points);
+    out += std::format("{} {} {} {} {} {} {}\n", r.courseId, EventKindName(r.kind), r.characterId, static_cast<u32>(std::lround(r.time * 1000.0)), r.points, r.gameId, r.when);
   }
   return out;
 }
 
 std::optional<size_t> Records::Add(const BestRun& run) {
-  if (!ValidId(run.courseId) || !ValidId(run.characterId) || !(run.time > 0.0 && run.time <= kLongestTime) || run.kind >= EventKind::Count) return std::nullopt;
-  const auto same = [&](const BestRun& r) { return r.courseId == run.courseId && r.kind == run.kind; };
+  if (!ValidId(run.courseId) || !ValidId(run.characterId) || !ValidId(run.gameId) || !(run.time > 0.0 && run.time <= kLongestTime) || run.kind >= EventKind::Count) return std::nullopt;
+  const auto same = [&](const BestRun& r) { return r.courseId == run.courseId && r.kind == run.kind && r.gameId == run.gameId; };
   size_t place = 0, count = 0;
   for (const BestRun& r : runs_) {
     if (!same(r)) continue;
@@ -113,10 +121,10 @@ std::optional<size_t> Records::Add(const BestRun& run) {
   return place;
 }
 
-std::vector<BestRun> Records::Best(std::string_view courseId, EventKind kind) const {
+std::vector<BestRun> Records::Best(std::string_view courseId, EventKind kind, std::string_view gameId) const {
   std::vector<BestRun> best;
   for (const BestRun& r : runs_) {
-    if (r.courseId == courseId && r.kind == kind) best.push_back(r);
+    if (r.courseId == courseId && r.kind == kind && r.gameId == gameId) best.push_back(r);
   }
   return best;
 }

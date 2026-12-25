@@ -3204,20 +3204,30 @@ SSX_TEST(OnlineKeepsBestRuns) {
   using ssx::online::EventKind;
   using ssx::online::Records;
   Records records;
-  CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::Race, 62.5, 0}) == 0u);
-  CHECK(records.Add({"g/course/a", "g/rider/y", EventKind::Race, 61.0, 0}) == 0u);
-  CHECK(records.Add({"g/course/b", "g/rider/y", EventKind::Race, 90.0, 0}) == 0u);
-  CHECK(records.Add({"g/course/a", "g/rider/y", EventKind::Slopestyle, 80.0, 4000}) == 0u);
-  CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::Slopestyle, 85.0, 9000}) == 0u);
-  CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::Race, 70.0, 0}) == 2u);
-  for (int i = 0; i < 12; ++i) records.Add({"g/course/a", "g/rider/z", EventKind::Race, 65.0 + i * 0.1, 0});
-  const auto race = records.Best("g/course/a", EventKind::Race);
-  CHECK(race.size() == Records::kKept && race[0].time == 61.0 && race[1].time == 62.5 && race.back().time < 70.0);
-  CHECK(!records.Add({"g/course/a", "g/rider/x", EventKind::Race, 80.0, 0}));
-  CHECK(records.Best("g/course/a", EventKind::Slopestyle)[0].points == 9000);
-  CHECK(!records.Add({"bad id", "g/rider/x", EventKind::Race, 1.0, 0}) && !records.Add({"g/course/a", "g/rider/x", EventKind::Race, -1.0, 0}));
+  CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::Race, 62.5, 0, "g", 1000}) == 0u);
+  CHECK(records.Add({"g/course/a", "g/rider/y", EventKind::Race, 61.0, 0, "g", 2000}) == 0u);
+  CHECK(records.Add({"g/course/b", "g/rider/y", EventKind::Race, 90.0, 0, "g"}) == 0u);
+  CHECK(records.Add({"g/course/a", "g/rider/y", EventKind::Slopestyle, 80.0, 4000, "g"}) == 0u);
+  CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::Slopestyle, 85.0, 9000, "g"}) == 0u);
+  CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::Race, 70.0, 0, "g"}) == 2u);
+  CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::Race, 95.0, 0, "h"}) == 0u);  // another game's way of riding
+  for (int i = 0; i < 12; ++i) records.Add({"g/course/a", "g/rider/z", EventKind::Race, 65.0 + i * 0.1, 0, "g"});
+  const auto race = records.Best("g/course/a", EventKind::Race, "g");
+  CHECK(race.size() == Records::kKept && race[0].time == 61.0 && race[0].when == 2000 && race[1].time == 62.5 && race.back().time < 70.0);
+  CHECK(records.Best("g/course/a", EventKind::Race, "h").size() == 1);
+  CHECK(!records.Add({"g/course/a", "g/rider/x", EventKind::Race, 80.0, 0, "g"}));
+  CHECK(records.Best("g/course/a", EventKind::Slopestyle, "g")[0].points == 9000);
+  CHECK(!records.Add({"bad id", "g/rider/x", EventKind::Race, 1.0, 0, "g"}) && !records.Add({"g/course/a", "g/rider/x", EventKind::Race, -1.0, 0, "g"}));
+  CHECK(!records.Add({"g/course/a", "g/rider/x", EventKind::Race, 1.0, 0, ""}));
 
   Records again;
-  again.Read(records.Write() + "nonsense\ng/course/c Race g/rider/x notanumber 0\ng/course/c Downhill g/rider/x 100 0\n\xff\xfe\n");
+  again.Read(records.Write() + "nonsense\ng/course/c Race g/rider/x notanumber 0\ng/course/c downhill g/rider/x 100 0\ng/course/c Race g/rider/x 100 0 g\n"
+                               "g/course/c Race g/rider/x 100 0 g yesterday\n\xff\xfe\n");
   CHECK(again.All() == records.All());
+
+  // Files from before runs said which game was played.
+  Records older("h");
+  older.Read("g/course/a Race g/rider/x 61000 0\ng/course/a Race h/rider/x 62000 0\nh/course/a Race g/rider/x 63000 0\n");
+  CHECK(older.All().size() == 3 && older.Best("g/course/a", EventKind::Race, "g").size() == 1);
+  CHECK(older.Best("g/course/a", EventKind::Race, "h").size() == 1 && older.Best("h/course/a", EventKind::Race, "h").size() == 1);
 }

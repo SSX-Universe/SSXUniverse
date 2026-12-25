@@ -8,7 +8,7 @@
 namespace ssx::launcher {
 
 // In menu order, top to bottom.
-enum class OnlineMode { OnlinePlay, SingleEvent, Tournament, Speedrun, Count };
+enum class OnlineMode { OnlinePlay, SingleEvent, Tournament, Speedrun, Leaderboards, Count };
 const char* OnlineModeName(OnlineMode mode);         // "Single Event", ...
 const char* OnlineModeDescription(OnlineMode mode);  // one line for the player
 
@@ -21,7 +21,7 @@ struct OnlineResult {
 
 // SSX Online's front menu (ROADMAP Phase 9):
 //   top left      title
-//   middle        Online Play, Single Event, Tournament, Speedrun
+//   middle        Online Play, Single Event, Tournament, Speedrun, Leaderboards
 //   bottom left   username box (a stand-in until a login system exists)
 //   bottom right  Back
 class OnlineScreen {

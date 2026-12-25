@@ -119,6 +119,7 @@ struct Options {
   std::string play;            // start this game at once (its id, e.g. ssx3)
   bool log = false;            // keep what is logged in a file
   std::string logPath;         // which; empty = a new one in <user data>/Logs
+  bool leaderboards = false;    // start on SSX Online's leaderboards (testing)
   bool memoryCards = false;     // start on the memory cards (testing)
   std::string savesPath;       // empty = <user data>/Saves; each game writes in <saves>/<game id>/
   std::vector<std::pair<int, u32>> gameKeys;  // scripted game presses: (game frame, SSX_PAD_* button) (testing)
@@ -321,6 +322,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.label = true;
     } else if (arg == "--fps") {
       opt.showFps = true;
+    } else if (arg == "--leaderboards") {
+      opt.leaderboards = true;
     } else if (arg == "--memory-cards") {
       opt.memoryCards = true;
     } else if (StartsWith(arg, "--game-option=", v)) {
@@ -695,24 +698,18 @@ int Run(Options opt) {
   std::map<std::string, std::vector<std::string>> onlineRiders;  // by game: the content ids of whom a computer can ride as
   std::map<std::string, std::string> characterNames;              // by content id
   // This player's best runs in SSX Online, with the saves (--saves keeps a test run's apart).
-  online::Records records;
+  online::Records records("ssx3");  // the only game there was to play when runs didn't say
   records.Load(platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath, "online"), "records.txt"));
   u32 recordsShown = ~u32{0};
   const auto showRecords = [&] {
     if (records.Changes() == recordsShown) return;
     recordsShown = records.Changes();
-    std::vector<launcher::LauncherApp::Leaderboard> boards;
+    std::vector<launcher::LeaderboardRun> runs;
     for (const online::BestRun& run : records.All()) {
-      if (boards.empty() || boards.back().courseId != run.courseId || boards.back().type != static_cast<launcher::EventType>(run.kind)) {
-        boards.push_back({run.courseId, static_cast<launcher::EventType>(run.kind), {}});
-      }
-      const i64 hundredths = static_cast<i64>(run.time * 100.0);
       const auto name = characterNames.find(run.characterId);
-      boards.back().lines.push_back(std::format("{}.  {}{}:{:02}.{:02}  {}", boards.back().lines.size() + 1,
-                                                run.kind == online::EventKind::Slopestyle ? std::format("{} points  ", run.points) : std::string(),
-                                                hundredths / 6000, hundredths / 100 % 60, hundredths % 100, name != characterNames.end() ? name->second : run.characterId));
+      runs.push_back({run.courseId, run.gameId, static_cast<launcher::EventType>(run.kind), run.characterId, name != characterNames.end() ? name->second : run.characterId, run.time, run.points, run.when});
     }
-    app.SetLeaderboards(std::move(boards));
+    app.SetLeaderboards(std::move(runs));
   };
   // What each game module offers for events (until the host API carries this).
   {
@@ -779,7 +776,8 @@ int Run(Options opt) {
   app.Main().SetShowUnstarted(opt.allGames);
   if (opt.select >= 0) app.Main().Select(opt.select);
   if (opt.settingsPage) app.OpenSettings(*opt.settingsPage);
-  if (opt.openOnline) app.OpenOnline();
+  if (opt.openOnline || opt.leaderboards) app.OpenOnline();
+  if (opt.leaderboards) app.OpenLeaderboards();
   if (opt.openSingleEvent) app.OpenSingleEvent();
 
   // A running game (ROADMAP Phase 7): the module on its own thread, its frames drawn by the player.

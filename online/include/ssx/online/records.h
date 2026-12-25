@@ -6,25 +6,31 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ssx::online {
 
-// A finished run of this machine's player, kept for the lobby's Leaderboard.
+// A finished run of this machine's player, kept for the leaderboards.
 struct BestRun {
   std::string courseId, characterId;  // content ids
   EventKind kind = EventKind::Race;
   double time = 0.0;  // seconds
   u32 points = 0;
+  std::string gameId = {};  // the game it was played as: each rides in its own way, so their runs aren't held against each other
+  i64 when = 0;             // Unix time; 0 if it isn't known
   bool operator==(const BestRun&) const = default;
 };
 
-// The best runs on each course, for each kind of event: a race by its time, a slopestyle by its points. Saved as text, one
+// The best runs on each course, for each kind of event and game that was played: a race by its time, a slopestyle by its points. Saved as text, one
 // run a line; a damaged or hand-edited file loses the lines it can't read, never the rest.
 class Records {
 public:
-  static constexpr size_t kKept = 10;  // for each course and kind
+  static constexpr size_t kKept = 10;  // for each course, kind and game
 
+  // `before`: the game that runs were played as which were saved before that was noted, unless course and rider are both of
+  // another one.
+  explicit Records(std::string before = {}) : before_(std::move(before)) {}
   bool Load(const std::string& path);  // false if there is no such file; what it holds is read either way
   bool Save() const;                   // to where it was loaded from
   void Read(std::string_view text);
@@ -33,12 +39,13 @@ public:
   // Where it comes among those kept, from 0; nothing if it isn't good enough to be.
   std::optional<size_t> Add(const BestRun& run);
   u32 Changes() const { return changes_; }  // goes up with every run that is kept
-  const std::vector<BestRun>& All() const { return runs_; }  // those of a course and kind together, best first
+  const std::vector<BestRun>& All() const { return runs_; }  // those of a course, kind and game together, best first
   // Best first.
-  std::vector<BestRun> Best(std::string_view courseId, EventKind kind) const;
+  std::vector<BestRun> Best(std::string_view courseId, EventKind kind, std::string_view gameId) const;
 
 private:
   static bool Better(const BestRun& a, const BestRun& b);
+  std::string before_;
   std::string path_;
   std::vector<BestRun> runs_;
   u32 changes_ = 0;

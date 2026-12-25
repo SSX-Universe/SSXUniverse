@@ -4,6 +4,7 @@
 #include "ssx/launcher/event_lobby_screen.h"
 #include "ssx/launcher/install_controller.h"
 #include "ssx/launcher/launcher_screen.h"
+#include "ssx/launcher/leaderboard_screen.h"
 #include "ssx/launcher/online_screen.h"
 #include "ssx/launcher/memory_card_screen.h"
 #include "ssx/launcher/outfit_screen.h"
@@ -115,8 +116,8 @@ public:
   bool InMemoryCards() const { return screen_ == Screen::MemoryCards; }
   void CloseOutfits();  // back in the lobby
   bool InOutfits() const { return outfits_ != nullptr; }
-  // An event is being set up, also while the outfits or the settings are over its lobby.
-  bool LobbyOpen() const { return Under() == Screen::Lobby || Under() == Screen::Outfit; }
+  // An event is being set up, also while the outfits, the leaderboards or the settings are over its lobby.
+  bool LobbyOpen() const { return Under() == Screen::Lobby || Under() == Screen::Outfit || (Under() == Screen::Leaderboards && boardsOverLobby_); }
   // There is nothing to choose for this character, with the reason.
   void OnNoOutfits(const std::string& reason);
   // Back in the lobby after its event could not start, with the reason.
@@ -130,13 +131,12 @@ public:
   void OpenOnlinePlay();  // its first screen
   // Maps and characters the game modules supply for events; others get stand-ins.
   void SetEventLists(std::vector<GameEventLists> lists);
-  // This machine's best runs, as the lobby's Leaderboard shows them: for a map (by content id) and kind of event, best first.
-  struct Leaderboard {
-    std::string courseId;
-    EventType type = EventType::Race;
-    std::vector<std::string> lines;
-  };
-  void SetLeaderboards(std::vector<Leaderboard> boards) { leaderboards_ = std::move(boards); }
+  // This machine's best runs, for the leaderboards.
+  void SetLeaderboards(std::vector<LeaderboardRun> runs) { leaderboards_.SetRuns(std::move(runs)); }
+  // The leaderboards, from SSX Online's menu, or over the lobby, there on its map and event.
+  void OpenLeaderboards();
+  bool InLeaderboards() const { return screen_ == Screen::Leaderboards; }
+  LeaderboardScreen& LeaderboardsUi() { return leaderboards_; }
   // Each game's own options for the Settings > Games page, from the game modules.
   void SetGameOptions(std::vector<GameOptionList> lists) { settingsScreen_.SetGameOptions(std::move(lists)); }
   LauncherScreen& Main() { return main_; }
@@ -186,6 +186,7 @@ private:
   };
 
   void OnInstallPressed(int entryIndex);
+  void CloseLeaderboards();  // to where they were opened
   void OnOnlineModeChosen(OnlineMode mode);
   // SSX Online has nothing to show without a game: back to the main screen, saying so.
   void LeaveOnlineWithoutGames();
@@ -219,12 +220,13 @@ private:
   EventLobbyScreen lobby_;
   OutfitScreen outfit_;
   MemoryCardScreen memoryCards_;
+  LeaderboardScreen leaderboards_;
+  bool boardsOverLobby_ = false;  // else they were opened from SSX Online's menu
   std::function<std::vector<SaveShelf>()> saveSource_;
   OutfitSource* outfits_ = nullptr;
   PartyView party_;
   bool leaveParty_ = false;  // reported as AppAction::LeaveParty at the end of Update
   std::vector<GameEventLists> eventLists_;
-  std::vector<Leaderboard> leaderboards_;
   Settings settings_;
   Settings saved_;
   std::string settingsPath_;
@@ -232,7 +234,7 @@ private:
   Dialog dialog_;
   bool focusDialog_ = false;
   bool browseRequested_ = false;  // reported as AppAction::BrowseForImage at the end of Update
-  enum class Screen { Main, Settings, Online, Join, Lobby, Outfit, MemoryCards };
+  enum class Screen { Main, Settings, Online, Join, Lobby, Outfit, MemoryCards, Leaderboards };
   Screen screen_ = Screen::Main;
   Screen settingsFrom_ = Screen::Main;               // where the settings were opened, and what had the focus there
   ui::WidgetId settingsFocus_ = ui::kNoWidget;

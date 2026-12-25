@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 #include <format>
 
 namespace ssx::app {
@@ -581,7 +582,7 @@ void OnlineView::Ride(float dt) {
         if (bestNow_ || best_ == 0.0) best_ = race_->Time();
         log::Info("SSX Online: finished in {} with {} points", TimeText(race_->Time()), now.points);
         if (records_ && !characterId_.empty()) {
-          if (const auto place = records_->Add({courseId_, characterId_, rules_.kind, race_->Time(), now.points})) {
+          if (const auto place = records_->Add({courseId_, characterId_, rules_.kind, race_->Time(), now.points, std::string(style_->GameId()), static_cast<i64>(std::time(nullptr))})) {
             log::Info("SSX Online: your {} best on this course", *place + 1);
             if (!records_->Save()) log::Warn("SSX Online: the best runs can't be saved");
           }
@@ -766,7 +767,7 @@ void OnlineView::SetRecords(online::Records* records) {
   // A game with modifiers is another game: its runs are neither held against the best nor kept.
   records_ = online::Modified(style_->Options(), rules_.choices) ? nullptr : records;
   if (!records_ || rules_.kind != online::EventKind::Race) return;
-  for (const online::BestRun& run : records_->Best(courseId_, rules_.kind)) best_ = best_ > 0.0 ? std::min(best_, run.time) : run.time;
+  for (const online::BestRun& run : records_->Best(courseId_, rules_.kind, style_->GameId())) best_ = best_ > 0.0 ? std::min(best_, run.time) : run.time;
 }
 
 bool OnlineView::NextRound() {

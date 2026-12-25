@@ -4,6 +4,7 @@ add_library(ssx_launcher STATIC
   src/install_controller.cpp
   src/join_screen.cpp
   src/launcher_app.cpp
+  src/leaderboard_screen.cpp
   src/launcher_screen.cpp
   src/memory_card_screen.cpp
   src/online_screen.cpp

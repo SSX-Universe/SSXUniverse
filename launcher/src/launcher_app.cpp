@@ -48,6 +48,7 @@ LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settin
       lobby_(theme, LobbyKind::SingleEvent),
       outfit_(theme),
       memoryCards_(theme),
+      leaderboards_(theme),
       settings_(settings),
       saved_(settings),
       settingsPath_(std::move(settingsPath)),
@@ -152,6 +153,7 @@ void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
   lobby_.SetTheme(theme_);
   outfit_.SetTheme(theme_);
   memoryCards_.SetTheme(theme_);
+  leaderboards_.SetTheme(theme_);
 }
 
 namespace {
@@ -541,6 +543,10 @@ void LauncherApp::OnOnlineModeChosen(OnlineMode mode) {
     OpenOnlinePlay();
     return;
   }
+  if (mode == OnlineMode::Leaderboards) {
+    OpenLeaderboards();
+    return;
+  }
   OpenMessage(std::format("{} is coming", OnlineModeName(mode)),
               {OnlineModeDescription(mode), "It needs the hosted game code, which isn't ready yet."}, OnlineScreen::ModeId(mode));
 }
@@ -553,6 +559,21 @@ void LauncherApp::OpenOnlinePlay() {
 void LauncherApp::OpenMemoryCards() {
   memoryCards_.Open(saveSource_ ? saveSource_() : std::vector<SaveShelf>{});
   screen_ = Screen::MemoryCards;
+}
+
+void LauncherApp::OpenLeaderboards() {
+  boardsOverLobby_ = screen_ == Screen::Lobby;
+  leaderboards_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
+  if (boardsOverLobby_) leaderboards_.OpenAt(lobby_.MapContentId(), lobby_.Settings().type, lobby_.CurrentGame() ? lobby_.CurrentGame()->id : std::string());
+  else leaderboards_.Open();
+  screen_ = Screen::Leaderboards;
+}
+
+void LauncherApp::CloseLeaderboards() {
+  const Screen under = boardsOverLobby_ ? Screen::Lobby : Screen::Online;
+  if (screen_ == Screen::Leaderboards) screen_ = under;
+  if (settingsFrom_ == Screen::Leaderboards) settingsFrom_ = under;
+  boardsOverLobby_ = false;
 }
 
 void LauncherApp::OpenOutfits(OutfitSource& outfits) {
@@ -575,6 +596,7 @@ void LauncherApp::OnNoOutfits(const std::string& reason) {
 void LauncherApp::OnPartyClosed(const std::string& title, const std::string& reason) {
   party_ = {};
   CloseOutfits();
+  if (boardsOverLobby_) CloseLeaderboards();
   if (screen_ == Screen::Lobby) screen_ = Screen::Join;
   if (screen_ == Screen::Settings) {  // open over the party's lobby, which they no longer lead back to
     if (settingsFrom_ == Screen::Lobby) settingsFrom_ = Screen::Join;
@@ -586,8 +608,9 @@ void LauncherApp::OnPartyClosed(const std::string& title, const std::string& rea
 }
 
 void LauncherApp::OnEventEnded() {
-  if (LobbyOpen()) {  // a party's race can begin while its player is in the settings or the outfits
+  if (LobbyOpen()) {  // a party's race can begin while its player is in the settings, the outfits or the leaderboards
     CloseOutfits();
+    if (boardsOverLobby_) CloseLeaderboards();
     screen_ = Screen::Lobby;
   }
   focusStart_ = true;
@@ -739,6 +762,18 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         ui.SetInteractionEnabled(true);
         return result;
       }
+    } else if (screen_ == Screen::Leaderboards) {
+      if (boardsOverLobby_ && lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);  // the event can change meanwhile
+      const LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);  // games can be installed or uninstalled meanwhile
+      const auto same = [](const LobbyGame& a, const LobbyGame& b) { return a.id == b.id; };
+      if (!std::equal(content.games.begin(), content.games.end(), leaderboards_.Content().games.begin(), leaderboards_.Content().games.end(), same)) leaderboards_.SetContent(content);
+      if (!leaderboards_.Update(ui, canvas)) {
+        const bool lobbyUnder = boardsOverLobby_;
+        CloseLeaderboards();
+        ui.SetFocus(lobbyUnder ? EventLobbyScreen::ItemId(EventLobbyScreen::Item::Leaderboard) : OnlineScreen::ModeId(OnlineMode::Leaderboards));
+        ui.SetInteractionEnabled(true);
+        return result;
+      }
     } else if (screen_ == Screen::Join) {
       if (focusOnEnter_) {
         ui.SetFocus(JoinScreen::HostId());
@@ -815,16 +850,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
             result.characterId = lobby_.CharacterContentId(0);
           }
           break;
-        case LobbyAction::Leaderboard: {
-          // Everybody's arrive with SSX Online's services (ROADMAP Phase 9); until then, this machine's.
-          std::vector<std::string> lines = {"No finished runs here yet."};
-          for (const Leaderboard& b : leaderboards_) {
-            if (b.courseId == lobby_.MapContentId() && b.type == lobby_.Settings().type && !b.lines.empty()) lines = b.lines;
-          }
-          OpenMessage(std::format("Your best: {}, {}", lobby_.MapName(), EventTypeName(lobby_.Settings().type)), std::move(lines),
-                      EventLobbyScreen::ItemId(EventLobbyScreen::Item::Leaderboard));
-          break;
-        }
+        case LobbyAction::Leaderboard: OpenLeaderboards(); break;
         case LobbyAction::None: break;
       }
     } else if (screen_ == Screen::Join) {

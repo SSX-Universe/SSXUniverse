@@ -222,6 +222,82 @@ SSX_TEST(OnlineModesSayTheyAreComingAndFocusReturns) {
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::Tournament));
 }
 
+namespace {
+
+// Two games with maps, and runs on some of them.
+void FillLeaderboards(AppHarness& h) {
+  std::vector<GameEventLists> lists;
+  for (const char* id : {"ssx3", "tricky"}) {
+    GameEventLists game{id, {}, {{"Rider", "", std::string(id) + "/rider/r"}}};
+    for (int i = 0; i < 20; ++i) game.maps.push_back({"Map " + std::to_string(i), "", "", std::string(id) + "/course/" + std::to_string(i)});
+    lists.push_back(std::move(game));
+  }
+  h.app->SetEventLists(std::move(lists));
+  h.app->SetLeaderboards({{"ssx3/course/2", "ssx3", EventType::Race, "ssx3/rider/r", "Rider", 61.0, 10, 100},
+                          {"ssx3/course/2", "ssx3", EventType::Race, "ssx3/rider/r", "Rider", 62.0, 10, 100},
+                          {"ssx3/course/2", "tricky", EventType::Race, "ssx3/rider/r", "Rider", 70.0, 10, 100},
+                          {"tricky/course/15", "ssx3", EventType::Slopestyle, "ssx3/rider/r", "Rider", 90.0, 5000, 200}});
+}
+
+}  // namespace
+
+SSX_TEST(LeaderboardsOpenFromTheOnlineMenu) {
+  AppHarness h;
+  FillLeaderboards(h);
+  h.app->OpenOnline();
+  h.Frame();
+  h.Frame();
+  for (int i = 0; i < 4; ++i) h.Press(false, true, false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::Leaderboards));
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->InLeaderboards() && !h.app->LobbyOpen());
+  h.Frame();
+  // On the latest run, wherever that is.
+  const LeaderboardScreen& boards = h.app->LeaderboardsUi();
+  CHECK_EQ(boards.CourseId(), std::string("tricky/course/15"));
+  CHECK(boards.Event() == EventType::Slopestyle && boards.PlayedAs() == "ssx3");
+  CHECK_EQ(boards.Runs(boards.CourseId()).size(), size_t{1});
+  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::MapId(15));
+  h.Press(false, true, false, false, false);  // the next map
+  CHECK_EQ(boards.CourseId(), std::string("tricky/course/16"));
+  // Right goes to the kinds of event, and moving onto a tab shows it.
+  h.Press(false, false, false, true, false);
+  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::EventTabId(EventType::Slopestyle));
+  h.Press(false, false, true, false, false);
+  h.Frame();
+  CHECK(boards.Event() == EventType::Race);
+  h.Press(false, true, false, false, false);  // back to the map it was on
+  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::MapId(16));
+  // Settings over them lead back to them, and Back to the menu.
+  CHECK(h.app->ToggleSettings(h.ctx) && h.app->InSettings());
+  h.Frame();
+  CHECK(h.app->ToggleSettings(h.ctx) && h.app->InLeaderboards());
+  h.Frame();
+  h.Press(false, false, false, false, false, true);
+  CHECK(h.app->InOnline());
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::Leaderboards));
+}
+
+SSX_TEST(LeaderboardsKeepGamesApart) {
+  AppHarness h;
+  FillLeaderboards(h);
+  h.app->OpenOnline();
+  h.Frame();
+  h.app->OpenLeaderboards();
+  LeaderboardScreen& boards = h.app->LeaderboardsUi();
+  boards.OpenAt("ssx3/course/2", EventType::Race, "ssx3");
+  h.Frame();
+  CHECK_EQ(boards.Runs("ssx3/course/2").size(), size_t{2});
+  boards.OpenAt("ssx3/course/2", EventType::Race, "tricky");
+  h.Frame();
+  CHECK_EQ(boards.Runs("ssx3/course/2").size(), size_t{1});
+  CHECK_EQ(boards.Runs("ssx3/course/2")[0]->time, 70.0);
+  CHECK(boards.Runs("ssx3/course/3").empty() && boards.Runs("").empty());
+  CHECK_EQ(RunTimeText(83.456), std::string("1:23.45"));
+  CHECK_EQ(PointsText(1234567), std::string("1,234,567"));
+  CHECK_EQ(PointsText(12), std::string("12"));
+}
+
 SSX_TEST(OnlinePlayNeedsAUsername) {
   AppHarness h;
   h.app->OpenOnline();
@@ -392,7 +468,7 @@ SSX_TEST(UsernameBoxTypesWithoutMovingFocusAndIsSanitised) {
   h.app->OpenOnline();
   h.Frame();
   h.Frame();
-  for (int i = 0; i < 4; ++i) h.Press(false, true, false, false, false);  // down past the last mode -> username
+  for (int i = 0; i < static_cast<int>(OnlineMode::Count); ++i) h.Press(false, true, false, false, false);  // down past the last mode -> username
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());
   h.Press(false, false, false, false, true);  // start editing
   CHECK(h.app->OnlineUi().EditingUsername());
@@ -417,7 +493,7 @@ SSX_TEST(UsernameStopsAtSixteenCharacters) {
   h.app->OpenOnline();
   h.Frame();
   h.Frame();
-  for (int i = 0; i < 4; ++i) h.Press(false, true, false, false, false);
+  for (int i = 0; i < static_cast<int>(OnlineMode::Count); ++i) h.Press(false, true, false, false, false);
   h.Press(false, false, false, false, true);
   h.Frame();
   h.Type("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
@@ -1449,7 +1525,7 @@ SSX_TEST(TheHostsOwnControllerCannotJoinAsAGuest) {
   CHECK_EQ(h.app->LobbyUi().PlayerCount(), 1);
 }
 
-SSX_TEST(LobbyStartAndLeaderboardExplainWhatIsMissing) {
+SSX_TEST(LobbyOpensLeaderboardAndStartExplainsWhatIsMissing) {
   AppHarness h;
   h.app->OpenSingleEvent();
   h.Frame();
@@ -1457,12 +1533,12 @@ SSX_TEST(LobbyStartAndLeaderboardExplainWhatIsMissing) {
   for (int i = 0; i < 5; ++i) h.Press(false, true, false, false, false);  // -> Leaderboard
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Leaderboard));
   h.Press(false, false, false, false, true);
-  CHECK(h.app->DialogOpen());
+  CHECK(h.app->InLeaderboards() && h.app->LobbyOpen());
   h.Frame();
-  h.Press(false, false, false, false, true);  // OK
-  CHECK(!h.app->DialogOpen());
+  h.Press(false, false, false, false, false, true);  // Back
+  CHECK(h.app->InLobby());
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Leaderboard));
-  h.Frame();  // the list registers again after the dialog
+  h.Frame();  // the list registers again
   h.Press(false, true, false, false, false);  // down to Start, bottom right
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::StartId());
   h.Press(false, false, false, false, true);

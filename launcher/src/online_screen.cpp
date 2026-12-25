@@ -11,8 +11,8 @@ namespace {
 // Virtual layout units.
 constexpr float kMargin = 64.0f;
 constexpr float kOptionWidth = 620.0f;
-constexpr float kOptionHeight = 104.0f;
-constexpr float kOptionGap = 18.0f;
+constexpr float kOptionHeight = 92.0f;
+constexpr float kOptionGap = 14.0f;
 constexpr float kFieldWidth = 520.0f;
 constexpr float kFieldHeight = 76.0f;
 constexpr float kBackWidth = 260.0f;
@@ -26,6 +26,7 @@ const char* OnlineModeName(OnlineMode mode) {
     case OnlineMode::SingleEvent: return "Single Event";
     case OnlineMode::Tournament: return "Tournament";
     case OnlineMode::Speedrun: return "Speedrun";
+    case OnlineMode::Leaderboards: return "Leaderboards";
     case OnlineMode::OnlinePlay: return "Online Play";
     case OnlineMode::Count: break;
   }
@@ -37,6 +38,7 @@ const char* OnlineModeDescription(OnlineMode mode) {
     case OnlineMode::SingleEvent: return "One race or trick event on any course, with any rider and board.";
     case OnlineMode::Tournament: return "A series of events scored on points.";
     case OnlineMode::Speedrun: return "Timed runs with splits and recorded attempts.";
+    case OnlineMode::Leaderboards: return "Your best runs on every map.";
     case OnlineMode::OnlinePlay: return "Join or host events with other players.";
     case OnlineMode::Count: break;
   }
@@ -60,7 +62,7 @@ OnlineResult OnlineScreen::Update(ui::Context& ui, render::Canvas& canvas, Onlin
   canvas.DrawTextBaseline(theme_.fontBold, titlePx, Vec2(80 * s, f.CapBaseline(theme_.fontBold, titlePx, 110 * s)),
                           theme_.textPrimary, "SSX ONLINE");
   canvas.FillRect(f.R(80, 160, 160, 6), theme_.accent, theme_.Round(3 * s));
-  detail::DrawNote(f, theme_, 80, 200, "Preview: races on SSX 3's courses, against the clock or with others over a network.");
+  detail::DrawNote(f, theme_, 80, 200, "Preview: races on your games' courses, against the clock or with others over a network.");
 
   // --- Mode options, centred ---
   const float listH = kModeCount * kOptionHeight + (kModeCount - 1) * kOptionGap;
