@@ -23,6 +23,10 @@ enum class EventType : u8 {
   GamepadAxisMotion,
   FileDropped,  // a file was dragged onto the window; see `path`
   TextInput,    // typed text while text input is on; see `text`
+  TouchDown,    // a finger on a touch screen: `touchId`, and x, y in window pixels. The first one also moves the mouse
+  TouchMove,
+  TouchUp,      // or the system took the touch away
+  Returned,     // the player is back after leaving the app for another (phones; nothing ran meanwhile)
   FileChosen,   // an open-file dialog closed; `path` is the chosen file, empty if cancelled
 };
 
@@ -40,6 +44,7 @@ struct Event {
   float x = 0.0f;
   float y = 0.0f;
   MouseButton mouseButton = MouseButton::Left;
+  u64 touchId = 0;  // Touch*: tells fingers apart while they are down
 
   // WindowResized: new size in pixels.
   int width = 0;

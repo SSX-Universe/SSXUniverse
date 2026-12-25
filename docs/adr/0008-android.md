@@ -26,5 +26,5 @@ The engine keeps the operating system behind the platform layer and draws throug
 
 - Command-line options reach a debuggable build through the activity's `args` extra (see `LauncherActivity`), so scripted test runs work as on Windows.
 - Open: the release's signing key and where it is published; the application id is `io.github.glitcherog.ssxuniverse`, which can't change after a first release.
-- Open: touch controls in games, and choosing a disc image through the system's file picker, which hands out `content://` addresses and not paths.
-- Open: what happens to a running game when the player leaves the app.
+- The system's file picker hands out `content://` addresses, not paths: `platform::FileReader` reads both.
+- Touch controls are the launcher's, over any game, and reach it as a controller. A game waits while the player is in another app.

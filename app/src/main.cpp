@@ -9,6 +9,7 @@
 #include "party_link.h"
 #include "ssx/net/transport.h"
 #include "screenshot.h"
+#include "touch_controls.h"
 #include "ssx/core/log.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/ontour/importer.h"
@@ -755,6 +756,7 @@ int Run(Options opt) {
   std::unique_ptr<host::GfxPlayer> gamePlayer;
   std::unique_ptr<host::GameSession> game;
   app::PadTracker pads;
+  app::TouchControls touch;  // a controller on the touch screen, for whoever has no other
   int gameEntry = -1;
   int gameFrames = 0;  // frames the game has handed over
   FpsCounter fps;
@@ -1110,6 +1112,7 @@ int Run(Options opt) {
     gameFrames = menuFrames = 0;
     std::fill(std::begin(heldAtResume), std::end(heldAtResume), 0u);
     pads = {};
+    touch.Reset();
     runningGameId.clear();
     window->SetTextInput(false);
     if (gameEntry >= 0) app.Main().Select(gameEntry);
@@ -1145,11 +1148,14 @@ int Run(Options opt) {
       events.clear();
       window->PollEvents(events);
       noteControllers(events);
+      for (const platform::Event& e : events) touch.OnEvent(e);
+      touch.TakeEvents(events, !menuOpen);
       for (const platform::Event& e : events) {
         if (e.type == platform::EventType::Quit) {
           app.SaveIfChanged();
           platform::TerminateProcessNow(0);
         }
+        if (e.type == platform::EventType::Returned && !menuOpen) toggleMenu = true;  // not straight back into a race
         const bool keyDown = e.type == platform::EventType::KeyDown && !e.repeat;
         if (keyDown && e.key == platform::Key::F3) toggleFps();
         if (keyDown && e.key == platform::Key::F11) app.ToggleFullScreen();
@@ -1248,11 +1254,12 @@ int Run(Options opt) {
       const Rect picture = FitAspect(static_cast<float>(bw), static_cast<float>(bh),
                                      launcher::AspectRatioValue(app.GetSettings().display.aspectRatio));
       if (picture.h > 0.0f) game->SetDisplayAspect(picture.w / picture.h);
+      touch.SetPicture(picture);
       game->SetFrameRate(wantedRate());
       game->SetFrameRateUnlimited(unlimited());
       setGameVolumes();
       ui::Cue cue = ui::Cue::None;
-      bool overlay = fps.shown || opt.label || app.HasNotices(platform::NowSeconds());
+      bool overlay = fps.shown || opt.label || (touch.Shown() && !menuOpen) || app.HasNotices(platform::NowSeconds());
       launcher::GameMenuAction menuAction = launcher::GameMenuAction::None;
       if (menuOpen) {
         canvas.Begin(picture.w, picture.h);
@@ -1271,6 +1278,7 @@ int Run(Options opt) {
       updateSound(cue);
       if (overlay) {
         // Built and uploaded before the pass, drawn over the picture in it.
+        if (!menuOpen) touch.Draw(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h));
         if (fps.shown) fps.Draw(canvas, theme.fontSemiBold, picture.h / 1080.0f);
         app.DrawNotices(canvas, Vec2(picture.w, picture.h), platform::NowSeconds());
         if (opt.label) {
@@ -1280,7 +1288,7 @@ int Run(Options opt) {
           if (runningGameId == "ssx3" && kSsx3DecompCommit[0]) label += std::string(", decomp ") + kSsx3DecompCommit;
           DrawLabel(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h), label);
         }
-        DrawVersion(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h));
+        if (fps.shown || opt.label) DrawVersion(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h));
         canvas.Upload(*cl);
       }
       cl->BeginRenderingBackbuffer({0.0f, 0.0f, 0.0f, 1.0f});
@@ -1362,6 +1370,8 @@ int Run(Options opt) {
       bool toggleMenu = menuAsked(frame);
       window->PollEvents(events);
       noteControllers(events);
+      for (const platform::Event& e : events) touch.OnEvent(e);
+      touch.TakeEvents(events, !menuOpen);
       for (const platform::Event& e : events) {
         if (e.type == platform::EventType::Quit) running = false;
         else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
@@ -1408,6 +1418,8 @@ int Run(Options opt) {
       canvas.Begin(view.w, view.h);
       if (showing) {
         onlineView->DrawOverlay(canvas, theme, Vec2(view.w, view.h));
+        touch.SetPicture(view);
+        if (!menuOpen) touch.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
       } else {
         waitingUi.BeginFrame({}, {view.w, view.h}, view.h / 1080.0f, dt);
         app.DrawLoading(waitingUi, canvas, onlineView->Waiting() ? "Waiting for the others" : "Loading course");
@@ -1474,6 +1486,7 @@ int Run(Options opt) {
     events.clear();
     window->PollEvents(events);
     noteControllers(events);
+    for (const platform::Event& e : events) touch.OnEvent(e);  // it hears of controllers and of the first touch here
     for (const platform::Event& e : events) {
       if (e.type == platform::EventType::Quit) running = false;
       else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();

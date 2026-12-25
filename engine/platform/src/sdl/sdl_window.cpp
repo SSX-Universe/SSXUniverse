@@ -5,6 +5,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <atomic>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -152,6 +153,7 @@ void SDLCALL OnDialogClosed(void* userdata, const char* const* files, int) {
 class SdlWindow final : public Window {
 public:
   ~SdlWindow() override {
+    SDL_RemoveEventWatch(OnAppEvent, this);
     for (auto& [id, pad] : gamepads_) SDL_CloseGamepad(pad);
     gamepads_.clear();
     if (window_) SDL_DestroyWindow(window_);
@@ -170,6 +172,7 @@ public:
       log::Error("SDL_CreateWindow failed: {}", SDL_GetError());
       return false;
     }
+    SDL_AddEventWatch(OnAppEvent, this);
     return true;
   }
 
@@ -311,6 +314,12 @@ public:
     }
     const float density = SDL_GetWindowPixelDensity(window_);
     SDL_Event e;
+    SDL_PumpEvents();  // where a phone's app waits while the player is in another
+    if (returned_.exchange(false)) {
+      Event ev;
+      ev.type = EventType::Returned;
+      out.push_back(ev);
+    }
     while (SDL_PollEvent(&e)) {
       Event ev;
       switch (e.type) {
@@ -346,6 +355,19 @@ public:
           ev.y = e.button.y * density;
           out.push_back(ev);
           break;
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_CANCELED: {
+          int width = 0, height = 0;
+          GetPixelSize(width, height);
+          ev.type = e.type == SDL_EVENT_FINGER_DOWN ? EventType::TouchDown : e.type == SDL_EVENT_FINGER_MOTION ? EventType::TouchMove : EventType::TouchUp;
+          ev.touchId = static_cast<u64>(e.tfinger.fingerID);
+          ev.x = e.tfinger.x * static_cast<float>(width);
+          ev.y = e.tfinger.y * static_cast<float>(height);
+          out.push_back(ev);
+          break;
+        }
         case SDL_EVENT_MOUSE_WHEEL:
           ev.type = EventType::MouseWheel;
           ev.x = e.wheel.x;
@@ -414,6 +436,13 @@ public:
   }
 
 private:
+  // SDL tells of the app leaving and coming back only this way, never in its queue.
+  static bool SDLCALL OnAppEvent(void* self, SDL_Event* event) {
+    if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND) static_cast<SdlWindow*>(self)->returned_ = true;
+    return true;
+  }
+
+  std::atomic<bool> returned_{false};
   SDL_Window* window_ = nullptr;
   bool textInput_ = false;
   std::unordered_map<SDL_JoystickID, SDL_Gamepad*> gamepads_;

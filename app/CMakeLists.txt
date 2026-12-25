@@ -9,6 +9,7 @@ set(ssx_app_sources
   src/pad_tracker.cpp
   src/party_link.cpp
   src/screenshot.cpp
+  src/touch_controls.cpp
 )
 if(ANDROID)
   # A library that SDL's activity loads and starts (android/, engine/platform/src/sdl/android_main.cpp).

@@ -25,6 +25,9 @@ add_executable(ssx_tests
   test_ssx3_files.cpp
   test_ssx3_importer.cpp
   test_ssx3_lui.cpp
+  test_touch_controls.cpp
+  ${CMAKE_SOURCE_DIR}/app/src/pad_tracker.cpp
+  ${CMAKE_SOURCE_DIR}/app/src/touch_controls.cpp
 )
 # show.h is inside SSX 3's library: what its style tells its own display can't be seen from outside.
 target_include_directories(ssx_tests PRIVATE . ${CMAKE_SOURCE_DIR}/games/ssx3/port ${CMAKE_SOURCE_DIR}/online/src/ssx3)
