@@ -37,7 +37,6 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Frame rate | Races at 120, 144, 165 or 240 updates a second, and Unlimited drawing | open | SSX 3's tick helpers (`games/ssx3/port/include/ps2/tick.h`); every per-frame step in the game has to use them. Remove any 30 fps lock. |
-| Rendering | Title screen on wide pictures | open | The menus, loading screens, fades, hints and pause menu fill the picture (see Done); the title screen's picture still sits in the middle 4:3. |
 | Rendering | Objects culled at the sides of wide pictures | to check | Reported again after the box test was widened. The world's group list (`listGroupsNear`) covers the far distance in every direction (groups 10000 wide, 3 around the camera on Garibaldi), so it isn't the cause. The screen bounds that `GetOutCode`, sprites, lines and the fog test points against were still 4:3 and now reach the picture's sides. Nothing was seen missing at 32:9; needs the owner's check, with where it happens. |
 | Rendering | Render distance, terrain detail and rider detail settings | open | SSX 3's: 2, 4 or 8 times the PS2's distance; finer patches (and no gaps where a fine patch meets a coarse one); simpler riders from further away. |
 | Rendering | Render scale and smooth filtering of movies | open | `--render-scale`, render targets included. |
@@ -79,6 +78,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Title screen on wide pictures | The picture is four textured squares on two doors. It already filled 16:9; at wider shapes the outer part of each square is drawn again beside it, mirrored and as wide as needed (`extend_title_picture`, `port/game/graphics_model.cpp`), in the doors' own plane, so it opens with them. Checked at 4:3 (unchanged), 21:9 and 32:9. |
 | Settings | Skip intro videos | Settings > Games > SSX Tricky, whose options are `games/tricky/src/options.cpp`; test runs pass `--game-option=skip_intros=true`. Checked on and off. |
 | Rendering | Films | The film player's own code (`video/ps2videoplayer.cpp`) over a copy of SSX 3's MPEG-2 decoder (`port/game/mpeg_video.cpp`), shown by `show_film_picture` in the middle 4:3 of a wide picture and paced by the game's clock. EA's logo and the introduction play through with their sound (2085 pictures in 69.5 s, as long as at 29.97 a second) and Start skips the introduction. The riders' and DVD content films use the same player and weren't watched. |
 | Race | A rare crash while loading | `cBlockMan::init` set its size before its start, and the loading screen, drawn on another thread, freed a buffer in between: `operator delete` took it for one of the pool's. The size is now set last and cleared first. |

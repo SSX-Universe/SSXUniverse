@@ -140,7 +140,67 @@ const Context* context_of(const char* data)
     return &(g_contexts[data] = std::move(c));
 }
 
+bool g_extend_title = false;
+
+bool whole_texture(const std::vector<HomogeneousVertex>& corners)
+{
+    for (const HomogeneousVertex& c : corners) {
+        if ((fabsf(c.u) > 0.01f && fabsf(c.u - 1.0f) > 0.01f) || (fabsf(c.v) > 0.01f && fabsf(c.v - 1.0f) > 0.01f)) return false;
+    }
+    return true;
+}
+
+// extend_title_picture for one strip: nothing unless it is a square with a whole texture on it that covers a good part
+// of the screen and ends short of the frame's side. The new square lies in the old one's plane, so it stays with it as
+// the doors open and the camera moves.
+void extend_strip(const tPS2DrawState& state, const std::vector<HomogeneousVertex>& corners)
+{
+    int width, height;
+    current_size(&width, &height);
+    if (!whole_texture(corners)) return;
+    int index[2][2] = {{-1, -1}, {-1, -1}}; // the corners, by u and v
+    for (int i = 0; i < 4; i++) {
+        const HomogeneousVertex& c = corners[i];
+        if (c.w <= 0.0f) return;
+        index[c.u > 0.5f][c.v > 0.5f] = i;
+    }
+    for (int u = 0; u < 2; u++) {
+        if (index[u][0] < 0 || index[u][1] < 0) return;
+    }
+    const auto x = [&](int i) { return corners[i].x / corners[i].w / 16.0f - 2048.0f; };
+    const auto middle = [&](int u) { return (x(index[u][0]) + x(index[u][1])) * 0.5f; };
+    const float span = middle(1) - middle(0);
+    if (fabsf(span) < 256.0f) return;
+    const int outer = fabsf(middle(0)) > fabsf(middle(1)) ? 0 : 1;
+    const float side = middle(outer) < 0.0f ? -1.0f : 1.0f;
+    const float reach = fminf(fabsf(x(index[outer][0])), fabsf(x(index[outer][1])));
+    const float gap = (float)width * 0.5f + 4.0f - reach;
+    if (gap <= 0.0f || reach < 256.0f || side * middle(outer) < 0.0f) return;
+    const float t = gap / fabsf(span) * 1.25f; // a little more, as the square may recede
+    const float du = t < 0.15f ? t : 0.15f;    // no more of the picture than has no rider on it
+    std::vector<HomogeneousVertex> beside(4);
+    for (int v = 0; v < 2; v++) {
+        const HomogeneousVertex& edge = corners[index[outer][v]];
+        const HomogeneousVertex& inner = corners[index[1 - outer][v]];
+        HomogeneousVertex far = edge;
+        far.x += (edge.x - inner.x) * t;
+        far.y += (edge.y - inner.y) * t;
+        far.z += (edge.z - inner.z) * t;
+        far.w += (edge.w - inner.w) * t;
+        if (far.w <= 0.0f) return;
+        far.u = edge.u + (inner.u - edge.u) * du;
+        beside[v * 2] = edge;
+        beside[v * 2 + 1] = far;
+    }
+    strip(state, beside.data(), 4, true);
+}
+
 } // namespace
+
+void extend_title_picture(bool on)
+{
+    g_extend_title = on;
+}
 
 void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector& screenScale,
                         const t4Vector& screenOffset, const tPS2DrawState& state, bool textured, const t2Vector* uvOffset,
@@ -185,6 +245,15 @@ void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector
                     o.rgba[0] = o.rgba[1] = o.rgba[2] = 0xFF;
                 }
                 o.rgba[3] = 0x80;
+            }
+            if (g_extend_title && textured && length == 4) {
+                // Clamped, or a line of the picture's other side shows where the two meet.
+                tPS2DrawState clamped = state;
+                if (whole_texture(corners)) clamped.TextureClamp0 = 1;
+                strip(clamped, corners.data(), length, textured);
+                extend_strip(clamped, corners);
+                first += length;
+                continue;
             }
             strip(state, corners.data(), length, textured);
             first += length;
