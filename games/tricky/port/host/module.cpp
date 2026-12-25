@@ -190,6 +190,25 @@ int test_finish()
     return value ? atoi(value) : 0;
 }
 
+int test_seed()
+{
+    const char* value = g_host && g_host->option ? g_host->option(g_host->host, "test_seed") : nullptr;
+    return value ? atoi(value) : 0;
+}
+
+int frame_rate()
+{
+    const char* value = g_host && g_host->option ? g_host->option(g_host->host, "frame_rate") : nullptr;
+    if (value && *value) return atoi(value); // test runs only (--game-option)
+    return g_host && g_host->frame_rate ? g_host->frame_rate(g_host->host) : 60;
+}
+
+bool frame_rate_unlimited()
+{
+    return (g_host && g_host->frame_rate_unlimited && g_host->frame_rate_unlimited(g_host->host)) ||
+           option_on("uncapped"); // the option: test runs only (--game-option)
+}
+
 int test_speed()
 {
     const char* value = g_host && g_host->option ? g_host->option(g_host->host, "test_speed") : nullptr;

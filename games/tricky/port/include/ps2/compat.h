@@ -19,6 +19,7 @@
 #define TRICKY_PORT 1
 
 #include "ps2/ptr32.h"
+#include "ps2/tick.h"
 
 #ifdef _WIN32
 #define strcasecmp _stricmp

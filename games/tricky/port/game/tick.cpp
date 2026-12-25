@@ -1,0 +1,405 @@
+// The game's update rate (ps2/tick.h): 60 outside races, the launcher's Frame rate setting (60 to 240) in one. After
+// SSX 3's port's (games/ssx3/port/game/tick.cpp).
+#include <stdio.h>
+#include <string.h>
+
+#include <atomic>
+#include <vector>
+
+#include "common.h"
+#include "ai/ai.h"
+#include "ai/aimanager.h"
+#include "ai/boarder.h"
+#include "ai/boarderhandler.h"
+#include "ai/motionstates.h"
+#include "bx/appman.h"
+#include "bx/bxutil.h"
+#include "input/padcache.h"
+#include "main/game.h"
+#include "replay/replay.h"
+
+#include "../core/log.h"
+#include "port_game.h"
+
+int port_tick_hz = 60;
+float port_tick_dt = 1.0f / 60.0f;
+float port_tick_scale = 1.0f;
+bool port_tick_frame60 = true;
+
+namespace {
+
+constexpr int kMostHz = 240;
+
+tTickGate g_frame60;
+bool g_newFrame60 = true;
+bool g_race = false;
+int g_sinceReplay = 0; // updates since the replay last asked
+bool g_uncapped = false;
+std::atomic<int> g_clockHz{60}; // port_tick_hz for the timer thread
+
+struct tPadEdges {
+    int pressed, released, key;
+};
+tPadEdges g_seen[4];  // since the last 60 Hz frame
+tPadEdges g_saved[4]; // this update's buttons, while the pads show g_seen: Buttons, LastButtons and Key
+tPadEdges g_shown[4]; // the same as shown then
+bool g_clearSeen = false;
+
+int wanted_hz()
+{
+    const int hz = g_race ? port::frame_rate() : 60;
+    return hz < 60 ? 60 : hz > kMostHz ? kMostHz : hz;
+}
+
+void set_rate(int hz)
+{
+    if (hz == port_tick_hz) return;
+    port_tick_hz = hz;
+    port_tick_dt = hz == 60 ? 1.0f / 60.0f : 1.0f / (float)hz;
+    port_tick_scale = 60.0f / (float)hz;
+    g_frame60 = tTickGate();
+    port_tick_frame60 = true;
+    g_clearSeen = true;
+    g_clockHz = hz;
+    cAppMan::TheAppMan->MaxUpdateSteps = tickFrames(10) < 24 ? tickFrames(10) : 24; // the pad cache holds 32
+    PORT_LOGI("the game updates %d times a second", hz);
+}
+
+void collect_pads(cPadCache* pads)
+{
+    for (int i = 0; i < pads->NumPads && i < 4; i++) {
+        if (g_clearSeen) memset(&g_seen[i], 0, sizeof(g_seen[i]));
+        cPadDevice* pad = pads->GetPad(i);
+        g_seen[i].pressed |= pad->Buttons & ~pad->LastButtons;
+        g_seen[i].released |= ~pad->Buttons & pad->LastButtons;
+        if (pad->Key) g_seen[i].key = pad->Key;
+    }
+    g_clearSeen = false;
+}
+
+// The race's rates: each from the update it was set at.
+struct tRate {
+    int tick, hz;
+};
+std::vector<tRate> g_rates;
+
+// The rate an update ran at: the last one set at or before it.
+tRate rate_at(int tick)
+{
+    tRate rate = g_rates.empty() ? tRate{0, port_tick_hz} : g_rates[0];
+    for (const tRate& r : g_rates) {
+        if (r.tick <= tick) rate = r;
+    }
+    return rate;
+}
+
+// Makes the current update the given one of the recording: at its rate, and starting a 60 Hz frame or not by its number
+// alone. (Counting updates isn't enough: while playback is paused or jumps, they pass without the race moving on.)
+void set_replay_update(int tick)
+{
+    if (tick < 0) return;
+    const tRate rate = rate_at(tick);
+    set_rate(rate.hz);
+    const int update = (tick - rate.tick) % rate.hz;
+    const int frame = update * 60 / rate.hz;
+    port_tick_frame60 = (frame * rate.hz + 59) / 60 == update;
+    g_newFrame60 |= port_tick_frame60;
+    g_frame60.mWait = (frame + 1) * rate.hz - update * 60; // and the updates after it go on from there
+}
+
+} // namespace
+
+int port_tick_next_update(cPadCache* pads)
+{
+    if (pads->CacheReadPos == pads->CacheWritePos) return 0;
+    g_uncapped = g_race && port::frame_rate_unlimited();
+    // Races that aren't being recorded, and pauses, take a new rate at once.
+    if (g_race && ++g_sinceReplay > 2 * port_tick_hz && wanted_hz() != port_tick_hz) set_rate(wanted_hz());
+    port_tick_frame60 = g_frame60.due();
+    g_newFrame60 |= port_tick_frame60;
+    const int found = pads->GetInputs();
+    if (port_tick_hz != 60) collect_pads(pads);
+    return found;
+}
+
+bool port_tick_clock()
+{
+    static int passed = 0; // in 1 / (60 * the rate) s
+    const int hz = g_clockHz;
+    passed += 60;
+    if (passed < hz) return false;
+    passed = passed - hz < hz ? passed - hz : 0;
+    return true;
+}
+
+int port::tick_clock_hz()
+{
+    return g_clockHz;
+}
+
+bool port_tick_new_frame60()
+{
+    const bool frame = g_newFrame60;
+    g_newFrame60 = false;
+    return frame;
+}
+
+bool port_uncapped()
+{
+    return g_uncapped;
+}
+
+void port_tick_race(bool race)
+{
+    if (g_race && !race) g_rates.clear(); // not when one begins: a saved replay has brought its own
+    g_race = race;
+    if (!race) g_uncapped = false;
+    g_sinceReplay = 0;
+    set_rate(wanted_hz());
+}
+
+bool port_tick_record(int tick)
+{
+    g_sinceReplay = 0;
+    // An instant replay may have gone past a change, and a new recording starts the list again.
+    while (!g_rates.empty() && g_rates.back().tick > tick) g_rates.pop_back();
+    if (tick == 0 || g_rates.empty()) g_rates.assign(1, {0, tick == 0 ? wanted_hz() : port_tick_hz});
+    const tRate now = g_rates.back();
+    const bool second = (tick - now.tick) % now.hz == 0;
+    if (second && wanted_hz() != now.hz) {
+        if (now.tick == tick) {
+            g_rates.back().hz = wanted_hz();
+        } else {
+            g_rates.push_back({tick, wanted_hz()});
+        }
+    }
+    set_replay_update(tick);
+    return second;
+}
+
+bool port_tick_is_second(int tick)
+{
+    const tRate rate = rate_at(tick);
+    return (tick - rate.tick) % rate.hz == 0;
+}
+
+int port_tick_to_time(int tick)
+{
+    int time = 0;
+    for (size_t i = 0; i < g_rates.size() && g_rates[i].tick < tick; i++) {
+        const int end = i + 1 < g_rates.size() && g_rates[i + 1].tick < tick ? g_rates[i + 1].tick : tick;
+        time += (int)((long long)(end - g_rates[i].tick) * 60 / g_rates[i].hz);
+    }
+    return g_rates.empty() ? tick : time;
+}
+
+int port_tick_from_time(int time)
+{
+    if (g_rates.empty()) return time;
+    int left = time;
+    for (size_t i = 0; i + 1 < g_rates.size(); i++) {
+        const int length = (int)((long long)(g_rates[i + 1].tick - g_rates[i].tick) * 60 / g_rates[i].hz);
+        if (left < length) return g_rates[i].tick + (left * g_rates[i].hz + 59) / 60;
+        left -= length;
+    }
+    return g_rates.back().tick + (left * g_rates.back().hz + 59) / 60;
+}
+
+void port_tick_playback(int tick)
+{
+    g_sinceReplay = 0;
+    set_replay_update(tick - 1); // the one that led there
+}
+
+int port_tick_num_rates()
+{
+    return (int)g_rates.size();
+}
+
+void port_tick_get_rate(int index, int* tick, int* hz)
+{
+    *tick = g_rates[index].tick;
+    *hz = g_rates[index].hz;
+}
+
+void port_tick_set_rates(const int* pairs, int count)
+{
+    g_rates.clear();
+    for (int i = 0; i < count; i++) {
+        const tRate rate = {pairs[i * 2], pairs[i * 2 + 1]};
+        const bool ordered = g_rates.empty() ? rate.tick == 0 : rate.tick > g_rates.back().tick;
+        if (rate.hz < 60 || rate.hz > kMostHz || !ordered) break;
+        g_rates.push_back(rate);
+    }
+    if (g_rates.empty()) g_rates.assign(1, {0, 60});
+}
+
+void port_tick_save_size(int size, int room)
+{
+    PORT_LOGI("the replay takes %d bytes of the %d there are", size, room);
+    if (size > room) PORT_LOGW("the replay takes %d bytes, more than the %d there are in its file: it won't load", size, room);
+}
+
+void port_tick_pads_begin()
+{
+    cPadCache* pads = cAppMan::TheAppMan->Pads;
+    for (int i = 0; port_tick_hz != 60 && i < pads->NumPads && i < 4; i++) {
+        cPadDevice* pad = pads->GetPad(i);
+        g_saved[i] = {pad->Buttons, pad->LastButtons, pad->Key};
+        const int buttons = pad->Buttons | g_seen[i].pressed;
+        pad->LastButtons = (buttons & ~g_seen[i].pressed) | (g_seen[i].released & ~buttons);
+        pad->Buttons = buttons;
+        pad->Key = g_seen[i].key;
+        g_shown[i] = {pad->Buttons, pad->LastButtons, pad->Key};
+    }
+}
+
+void port_tick_pads_end()
+{
+    cPadCache* pads = cAppMan::TheAppMan->Pads;
+    for (int i = 0; port_tick_hz != 60 && i < pads->NumPads && i < 4; i++) {
+        cPadDevice* pad = pads->GetPad(i);
+        // What the code between let nobody else see (clearKey, clearPressed) stays so.
+        const int taken = pad->LastButtons & ~g_shown[i].released;
+        pad->LastButtons = g_saved[i].released | (taken & g_saved[i].pressed);
+        g_seen[i].pressed &= ~taken;
+        if (pad->Key != g_shown[i].key) {
+            g_saved[i].key = 0;
+            g_seen[i].key = 0;
+        }
+        pad->Key = g_saved[i].key;
+        pad->Buttons = g_saved[i].pressed;
+    }
+    g_clearSeen = true;
+}
+
+bool port_test_seed(unsigned int* seed)
+{
+    const int option = port::test_seed();
+    if (option <= 0) return false;
+    *seed = (unsigned int)option;
+    return true;
+}
+
+namespace {
+// Over all the riders of a test race, since its start.
+struct tRideTotals {
+    double updates, speed;
+    int air, rail, wipeout;                       // updates spent so
+    int takeoffs, hops, rails, wipeouts, resets;  // hops: landings within 40 60ths of taking off, which cost speed
+    int last[6], left[6], control[6];
+    int ticks;
+};
+tRideTotals g_ride;
+bool g_riding = false;
+
+// Where the riders were at each update of the recording, to hold its playback against.
+std::vector<t4Vector> g_ridden;
+int g_playedTo = -1, g_playedFrom = 0, g_firstOff = 0;
+float g_furthest = 0.0f;
+
+void check_replay(const cReplay& replay, const cAI& ai)
+{
+    const int riders = ai.NumberOfRidersAllocated;
+    if (!replay.isPlayback()) {
+        if (replay.EndReplay) return;
+        g_ridden.resize((size_t)(replay.RecordTick + 1) * riders, t4Vector(0.0f, 0.0f, 0.0f, 0.0f));
+        for (int i = 0; i < riders; i++) g_ridden[(size_t)replay.RecordTick * riders + i] = ai.Boarders[i]->Position;
+        return;
+    }
+    const int tick = (int)replay.PlaybackTick;
+    if (tick == g_playedTo || (size_t)(tick + 1) * riders > g_ridden.size()) return;
+    if (tick != g_playedTo + 1) {
+        if (g_playedTo >= 0) {
+            PORT_LOGI("replay check: played from update %d to %d of %d, off by up to %g cm, first at %d", g_playedFrom,
+                      g_playedTo, (int)replay.EndRecordTick, g_furthest, g_firstOff);
+        }
+        g_playedFrom = tick;
+        g_firstOff = 0;
+        g_furthest = 0.0f;
+    }
+    g_playedTo = tick;
+    // The riders stand still in the last update of a part.
+    if (tick == 0 || replay.isPauseAI()) return;
+    if (tick % (10 * port_tick_hz) == 0) {
+        PORT_LOGI("replay check: update %d of %d, off by up to %g cm, first at %d", tick, (int)replay.EndRecordTick, g_furthest,
+                  g_firstOff);
+    }
+    for (int i = 0; i < riders; i++) {
+        const t4Vector& was = g_ridden[(size_t)tick * riders + i];
+        if (was.x() == 0.0f && was.y() == 0.0f) continue; // before this began to watch
+        const float off = ~(ai.Boarders[i]->Position - was);
+        if (off > 0.0f && !g_firstOff) {
+            g_firstOff = tick;
+            PORT_LOGI("replay check: rider %d is %g cm off at update %d (motion %d, control %d; %.0f %.0f %.0f, was %.0f %.0f %.0f)", i, off, tick,
+                      (int)ai.Boarders[i]->MotionState, (int)ai.Boarders[i]->ControlState,
+                      ai.Boarders[i]->Position.x(), ai.Boarders[i]->Position.y(), ai.Boarders[i]->Position.z(), was.x(), was.y(), was.z());
+        }
+        if (off > g_furthest) g_furthest = off;
+    }
+}
+} // namespace
+
+void port_test_race_start()
+{
+    const cGame* game = cAppMan::TheAppMan->Game;
+    if (game && game->Replay && game->Replay->isPlayback()) return; // the race's start in its replay
+    unsigned int seed;
+    g_riding = port_test_seed(&seed);
+    memset(&g_ride, 0, sizeof(g_ride));
+    g_ridden.clear();
+    g_playedTo = -1;
+    g_furthest = 0.0f;
+}
+
+void port_test_race_update()
+{
+    cGame* game = cAppMan::TheAppMan->Game;
+    if (!g_riding || !game) return;
+    cAI* ai = game->AI;
+    if (game->Replay) check_replay(*game->Replay, *ai);
+    if (game->Replay && game->Replay->isPlayback()) return;
+    if (ai->CurrentAIState != AIS_Race) return;
+    for (int i = 0; i < ai->NumberOfRidersAllocated; i++) {
+        cBoarder* rider = ai->Boarders[i];
+        if (rider->FinishTime >= 0) continue;
+        const int state = rider->MotionState, control = rider->ControlState;
+        g_ride.updates++;
+        g_ride.speed += ~rider->Velocity * 0.036;
+        g_ride.air += state == MS_Air;
+        g_ride.rail += state == MS_Railslide;
+        g_ride.wipeout += state == MS_Wipeout;
+        if (state != g_ride.last[i]) {
+            if (state == MS_Air && g_ride.last[i] == MS_Ground) {
+                g_ride.takeoffs++;
+                g_ride.left[i] = g_ride.ticks;
+            }
+            g_ride.hops += state == MS_Ground && g_ride.last[i] == MS_Air && g_ride.ticks - g_ride.left[i] <= 40;
+            g_ride.rails += state == MS_Railslide;
+            g_ride.wipeouts += state == MS_Wipeout;
+            g_ride.last[i] = state;
+        }
+        g_ride.resets += control == CS_ResetWait && g_ride.control[i] != CS_ResetWait;
+        g_ride.control[i] = control;
+    }
+    if (!tickFrame60() || ++g_ride.ticks % 600 != 0) return;
+    char text[200];
+    int at = 0;
+    unsigned int hash = 2166136261u;
+    for (int i = 0; i < ai->NumberOfRidersAllocated; i++) {
+        const float left = ai->Boarders[i]->getDistanceLeft();
+        unsigned int bits;
+        memcpy(&bits, &left, 4);
+        hash = (hash ^ bits) * 16777619u;
+        at += snprintf(text + at, sizeof(text) - at, " %.0f", left / 100.0f);
+        if (ai->Boarders[i]->FinishTime >= 0) {
+            at += snprintf(text + at, sizeof(text) - at, " (finished in %.2f)", ai->Boarders[i]->FinishTime / 100.0);
+        }
+    }
+    const double updates = g_ride.updates > 1.0 ? g_ride.updates : 1.0;
+    PORT_LOGI("race check at %d s: %08x, metres left%s", g_ride.ticks / 60, hash, text);
+    PORT_LOGI("race ride at %d s: %.1f km/h, air %.1f%%, rails %.1f%%, down %.1f%%; %d take-offs, %d quick landings, %d rails, "
+              "%d wipe-outs, %d resets",
+              g_ride.ticks / 60, g_ride.speed / updates, 100.0 * g_ride.air / updates, 100.0 * g_ride.rail / updates,
+              100.0 * g_ride.wipeout / updates, g_ride.takeoffs, g_ride.hops, g_ride.rails, g_ride.wipeouts, g_ride.resets);
+}

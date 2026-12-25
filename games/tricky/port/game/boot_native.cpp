@@ -88,9 +88,11 @@ private:
     void timerThread()
     {
         using clock = std::chrono::steady_clock;
-        const auto period = std::chrono::nanoseconds(1000000000LL / 60 / port::test_speed());
-        auto next = clock::now() + period;
+        const int speed = port::test_speed();
+        auto next = clock::now();
         while (!mQuit) {
+            // 60 a second, or a race's own rate (ps2/tick.h).
+            const auto period = std::chrono::nanoseconds(1000000000LL / port::tick_clock_hz() / speed);
             std::this_thread::sleep_until(next);
             if (port::leaving()) break;
             next += period;

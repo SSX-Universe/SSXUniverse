@@ -31,6 +31,17 @@ int test_speed();
 // for never.
 int test_finish();
 
+// The race's random numbers in a test run (--game-option=test_seed=<n>, above 0), so that the same options give the same
+// race; its log then has "race check" and "race ride" lines (game/tick.cpp). 0 for none.
+int test_seed();
+
+// The launcher's Graphics > Frame rate, updates a second, and whether it is on Unlimited; a test run's
+// --game-option=frame_rate=<n> and uncapped=true go before it.
+int frame_rate();
+bool frame_rate_unlimited();
+// How often the timer thread ticks now (game/tick.cpp).
+int tick_clock_hz();
+
 // A short sleep in the film player's own loop (video/ps2videoplayer.cpp), which ends the thread if the player leaves.
 void film_wait();
 // A film's start (pictures -1) or end, for the log.
