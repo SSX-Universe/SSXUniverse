@@ -13,7 +13,6 @@ is in [online-todo.md](online-todo.md).
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Race | Steering the courses by hand | to check | Garibaldi is ridden to its finish, record screen and a second race by holding Up; every other course (with `test_course`) loads and runs for its first half minute. Nobody has ridden them properly yet. |
-| Race | The race's results and what comes after | open | |
 
 ### Rendering
 
@@ -70,6 +69,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Race | The race's results and what comes after | Walked through in the game: the podium, records and typing a name, restart, replay (it plays), next event and next course (which loads), Setup Character, and Quit with a save to the memory card, back to the title. All worked. Next Venue lists Pipedream and Untracked too with Unrestrict tracks on. `--game-option=test_finish=<seconds>` ends a test run's races early to get there. |
 | Rendering | Sharper fonts | The game's own letters, made 4 times as large with sharp edges as a font loads (`port/game/font_letters.cpp`); their measures and places stay the same, and nothing is written to the install. Settings > Games > SSX Tricky > Sharpen fonts (on at first) switches between them and the disc's at once. Checked in the menus and a race, at 4:3 and 16:9. |
 | Rendering | The screens in venue select | They play already: the `.SSS` clips through `cVideoStreamMan`, seen moving on Garibaldi, Pipedream and Untracked. |
 | Events | Pipedream and Untracked in race and showoff events | With Settings > Games > SSX Tricky > Unrestrict tracks on (off at first, as in the game; it works at once), single races, showoffs and timed races offer both once they are unlocked, which works as in the game (a medal on the last course), or with its unlock code. Races with six riders finish on both. Pipedream had its showoff already; Untracked had none (its time was 0), so it got 7 minutes, medals at 200000, 140000 and 100000 after its own table of records, and race records that can be beaten (new saves only). It has no snow crystals and no countdown, as before. Running out of time leaves no points, which is the game's rule everywhere. Not ridden by hand yet; the limits may need tuning. |

@@ -186,7 +186,7 @@ index 0bbd432..ef0373c 100644
  #ifdef __cplusplus
  }
 diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
-index 5835efb..12054d8 100644
+index 5835efb..5aa0148 100644
 --- a/src/ai/ai.cpp
 +++ b/src/ai/ai.cpp
 @@ -394,6 +394,11 @@ void cAI::rankRiders(int place)
@@ -201,6 +201,36 @@ index 5835efb..12054d8 100644
                      if (gGameData.getRoster()->Course == kVenueAlaska) {
                          SET_POINTS_BY_PLACE(stats.TotalPoints, place, 500000, 300000, 150000);
                      }
+@@ -951,6 +956,10 @@ void cCountdownHandler::OnLoseState(cAI& ai)
+ {
+ }
+ 
++#ifdef TRICKY_PORT
++namespace port { int test_finish(); }
++#endif
++
+ void cRaceHandler::OnGainState(cAI& ai)
+ {
+     int i;
+@@ -996,6 +1005,18 @@ void cRaceHandler::OnUpdate(cAI& ai)
+     } else {
+         ai.EventTimer += 1.0f / 60.0f;
+     }
++#ifdef TRICKY_PORT // PORT: a test run's race that ends early (games/tricky/port/game/port_game.h)
++    if (port::test_finish() > 0) {
++        const float ran = (gGameData.Roster.Mode == kGameModePracticeShowoff || gGameData.Roster.Mode == kGameModeCircuitShowoff)
++                              ? gVenueRecords[gGameData.Roster.Course].ShowoffTime / 100.0f - ai.EventTimer
++                              : ai.EventTimer;
++        if (ran >= port::test_finish()) {
++            for (int i = 0; i < ai.NumberOfRidersAllocated; i++) {
++                ai.Boarders[i]->doFinishEvent();
++            }
++        }
++    }
++#endif
+     if (!cAppMan::TheAppMan->Game->LessonMan) {
+         int finished = 1;
+         if (ai.NumberOfPlayersAllocated > 0) {
 diff --git a/src/ai/airefman.h b/src/ai/airefman.h
 index c64f1ee..d3ab7b4 100644
 --- a/src/ai/airefman.h
@@ -4423,7 +4453,7 @@ index 4d2dc28..bf146bd 100644
      int getLayout() { return gHUDLayout; }
      // Descriptive name: Sets the layout of the display.
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index 6e9d3c0..aa4ff18 100644
+index 6e9d3c0..123bba3 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -39,6 +39,9 @@
@@ -4479,6 +4509,39 @@ index 6e9d3c0..aa4ff18 100644
      } else {
          if (course == 0) {
              points[0] = "55000";
+@@ -5082,6 +5105,9 @@ void cPointDistributionOverlay::callbackWriteStart()
+     SettingsWriteStart();
+ }
+ 
++#ifdef TRICKY_PORT
++namespace port { bool option_on(const char* key); }
++#endif
+ // Does not match yet, see doc/problematic_functions.md
+ void cSelectNextVenueOverlay::onShow(int arg)
+ {
+@@ -5114,6 +5140,22 @@ void cSelectNextVenueOverlay::onShow(int arg)
+         NumVenues++;
+         Venues[kNumShowoffVenues] = kVenuePipedream;
+     }
++#ifdef TRICKY_PORT // PORT: with Settings > Games > Unrestrict tracks, Pipedream and Untracked in single events too
++    if (port::option_on("unrestrict_tracks") &&
++        (mode == kGameModePracticeRace || mode == kGameModePracticeShowoff || mode == kGameModePracticeTimedRace)) {
++        const tVenue extra[2] = {kVenuePipedream, kVenueUntracked};
++        for (int e = 0; e < 2; e++) {
++            bool listed = false;
++            for (int i = 0; i < NumVenues; i++) {
++                listed |= Venues[i] == extra[e];
++            }
++            if (!listed) {
++                Venues[NumVenues++] = extra[e];
++                NumLines++;
++            }
++        }
++    }
++#endif
+     for (int i = 0; i < NumVenues; i++) {
+         switch (Venues[i]) {
+         case kVenueGaribaldi:
 diff --git a/src/ui/overlayrecord.h b/src/ui/overlayrecord.h
 index dd401ad..fd1cd0e 100644
 --- a/src/ui/overlayrecord.h

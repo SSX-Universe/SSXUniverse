@@ -184,6 +184,12 @@ bool option_on(const char* key)
     return value && strcmp(value, "true") == 0;
 }
 
+int test_finish()
+{
+    const char* value = g_host && g_host->option ? g_host->option(g_host->host, "test_finish") : nullptr;
+    return value ? atoi(value) : 0;
+}
+
 int test_speed()
 {
     const char* value = g_host && g_host->option ? g_host->option(g_host->host, "test_speed") : nullptr;

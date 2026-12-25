@@ -27,6 +27,9 @@ int test_course();
 // How many times as fast a test run plays (--game-option=test_speed=<n>, 1 to 16; vsync has to be off in its settings).
 // The same updates, only sooner; the sound is not sped up.
 int test_speed();
+// Seconds after which a test run's races end for everybody (--game-option=test_finish=<n>), to get to what follows; 0
+// for never.
+int test_finish();
 
 // A short sleep in the film player's own loop (video/ps2videoplayer.cpp), which ends the thread if the player leaves.
 void film_wait();
