@@ -54,6 +54,9 @@ public:
     // ONLINE: virtual, for a course that isn't the game's own world.
     virtual ~cBXNash() {}
     virtual bool isWorld() const { return true; }
+    // ONLINE: such a course's own game says what a rider's hit makes of the thing (course_life.h), before anything comes of it.
+    virtual void metObject(int rider, const t4Vector& velocity, tIntersectInfo& info) {}
+    virtual bool givesWay(const tInstanceRecord* instance) const { return false; }
     virtual int terrainIntersect(cWorldIntersectType& test, tIntersectInfo* info, int max, tIntHint* hint);
     virtual int staticObjectIntersect(cWorldIntersectType& test, tIntersectInfo* info, int max, bool unknown);
     float staticObjectIntersect(cWorldIntersectType& test, tIntersectInfo& info, bool unknown);

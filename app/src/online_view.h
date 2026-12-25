@@ -112,6 +112,8 @@ private:
   void ReadyRace();  // makes the riders, and a race that starts once it can be drawn at once
   void StartRace();
   void ShowRiders();
+  void StepLife(online::RidePhase phase, float waits);
+  const online::ThingsNow& Things() const { return life_ ? life_->Things() : riders_->Things(); }
   double RaceClock() const { return startedAt_ + steps_ * style_->StepSeconds(); }  // a party's
   void DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 size);
   bool Hidden(online::Vec3 eye, online::Vec3 place);
@@ -221,6 +223,7 @@ private:
   bool bestNow_ = false;                      // and whether this race beat an earlier one
   bool counted_ = false;                      // it began with a countdown
   bool again_ = false;                        // asked to race again
+  std::unique_ptr<online::CourseLife> life_;  // of another game's course than the one that is played
   std::unique_ptr<online::Riders> riders_;  // this player, then the others; none if there is nothing to ride on
   const online::RiderState& Me() const { return riders_->State(0); }
   online::RiderState before_, shown_;     // at the last step but one, and as drawn
@@ -239,6 +242,7 @@ private:
   audio::Stage stage_{kSoundRate};
   std::vector<Image> pictures_;  // of what riders throw up, until the renderer has them
   std::unique_ptr<online::RideSounds> sounds_;  // the loader's first; none if they can't be read
+  std::unique_ptr<online::CourseSounds> courseSounds_;  // likewise, of another game's course; none if it has nothing to be heard
   std::string recordTo_;
   std::vector<i16> recorded_;
   double recordDue_ = 0.0;                      // frames

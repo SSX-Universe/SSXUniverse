@@ -14,6 +14,8 @@ namespace ssx::online::tricky {
 bool CheckCourseData(std::span<u8> file, std::string* why);
 // Its scripts and collision shapes (.ssf). False, too, if it is for a course with another number of things.
 bool CheckCourseScripts(std::span<const u8> file, u32 instances, u32 splines, std::string* why);
+// What is heard of it (.adl).
+bool CheckCourseSounds(std::span<const u8> file, std::string* why);
 // Its paths (.aip, .sop).
 bool CheckCoursePaths(std::span<const u8> file, std::string* why);
 

@@ -9,8 +9,8 @@ namespace EA {
 namespace Math {
 
 static const float kPi = 3.1415927f;
-float fASin(float x); // these two are in bx/math3d
-float fATan(float x);
+inline float fASin(float x) { return asinf(x > 1.0f ? 1.0f : x < -1.0f ? -1.0f : x); } // ONLINE: the C library's
+inline float fATan(float x) { return atanf(x); } // ONLINE: the C library's
 // The arc cosine, as pi/2 less the arc sine.
 inline float fACos(float x) { return kPi / 2.0f - fASin(x); }
 
@@ -23,6 +23,14 @@ inline float fSqrt(float x) { return sqrtf(fabsf(x)); }
 
 // Truncates towards zero without leaving the FPU.
 inline float fTrunc(float x) { return truncf(x); }
+
+// Descriptive name: truncates x towards zero in the FPU and gives the integer as well.
+inline int truncate(float& x)
+{
+    int whole = static_cast<int>(x);
+    x = static_cast<float>(whole);
+    return whole;
+}
 
 inline float fFloor(float x)
 {

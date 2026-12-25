@@ -82,6 +82,13 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
       sounds_ = style_ ? style_->LoadSounds(courseId_, hasCharacter_ ? character_.id : characterId_, course_.details.get(), &why) : nullptr;
       if (sounds_) log::Info("SSX Online: sounds read in {:.0f} ms", (platform::NowSeconds() - soundStart) * 1000.0);
       else log::Warn("SSX Online: a silent race: {}", why);
+      if (style_ && course_.details && course_.details->GameId() != std::string_view(style_->GameId())) {
+        const double courseStart = platform::NowSeconds();
+        why.clear();
+        courseSounds_ = course_.details->LoadSounds(&why);
+        if (courseSounds_) log::Info("SSX Online: the course's sounds read in {:.0f} ms", (platform::NowSeconds() - courseStart) * 1000.0);
+        else if (!why.empty()) log::Warn("SSX Online: a silent course: {}", why);
+      }
     }
     loaded_ = true;
   });
@@ -202,7 +209,9 @@ void OnlineView::OnEvent(const platform::Event& e) {
 void OnlineView::SetPaused(bool paused) {
   if (paused == paused_) return;
   paused_ = paused;
-  if (sounds_ && state_ == State::Showing && !party_) sounds_->Pause(paused, stage_);
+  if (state_ != State::Showing || party_) return;
+  if (sounds_) sounds_->Pause(paused, stage_);
+  if (courseSounds_) courseSounds_->Pause(paused, stage_);
 }
 
 void OnlineView::Restart() {
@@ -295,7 +304,7 @@ bool OnlineView::Scripted(std::string_view what) const {
 void OnlineView::SetVolumes(float music, float effects, float voice) {
   stage_.SetVolumes(music, effects, voice);
   musicHeard_ = music > 0.0f;
-  if (state_ != State::Showing || !sounds_ || heard_ || !recordTo_.empty()) return;
+  if (state_ != State::Showing || (!sounds_ && !courseSounds_) || heard_ || !recordTo_.empty()) return;
   heard_ = true;
   output_ = platform::OpenAudioOutput(
       kSoundRate, 2, [](i16* frames, int count, void* user) { static_cast<audio::Stage*>(user)->Render(frames, count); }, &stage_);
@@ -323,7 +332,7 @@ std::vector<i32> OnlineView::AddFigures(const online::Character& character) {
 
 // What is heard of a step, from where it is seen.
 void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
-  if (!sounds_) return;
+  if (!sounds_ && !courseSounds_) return;
   const double step = style_->StepSeconds();
   othersHeard_.clear();
   for (size_t i = 0; i < others_.size(); ++i) othersHeard_.push_back(others_[i].Computer() || !party_ ? &riders_->State(i + 1) : others_[i].known ? &others_[i].now : nullptr);
@@ -334,9 +343,11 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
       if (all[i].me) place = static_cast<i32>(i) + 1;
     }
   }
-  sounds_->Step({.rider = now, .ear = fixedView_ || flying_ ? View() : now.camera, .phase = phase, .starts = counted_ && race_,
+  const online::CameraView ear = fixedView_ || flying_ ? View() : now.camera;
+  if (sounds_) sounds_->Step({.rider = now, .ear = ear, .phase = phase, .starts = counted_ && race_,
                  .clock = race_ ? race_->Clock() : steps_ * step, .step = static_cast<float>(step), .event = rules_.kind, .place = place,
                  .others = othersHeard_}, stage_);
+  if (courseSounds_) courseSounds_->Step(life_ ? life_->TakeNoises() : std::vector<online::LifeNoise>{}, ear, stage_);
   if (recordTo_.empty()) return;
   recordDue_ += step * kSoundRate;
   const int frames = static_cast<int>(recordDue_);
@@ -362,7 +373,13 @@ void OnlineView::ReadyRace() {
   renderer_.SetPicture(nullptr);
   othersHeard_.clear();
   riders_.reset();
+  life_.reset();
   riders_ = style_->NewRiders(ground_, route_, courseId_, setups_, rules_);
+  // On another game's course that game says what its things do.
+  if (const online::CourseDetails* details = ground_.Details(); details && details->GameId() != std::string_view(style_->GameId())) {
+    life_ = details->NewLife(ground_, rules_.kind, setups_.size());
+  }
+  riders_->Meet(life_.get());
   riders_->SetRenderDistance(look_.renderDistance);
   limit_ = style_->TimeLimit(courseId_, rules_);
   if (party_) party_->SetTimeLimit(limit_);
@@ -373,7 +390,7 @@ void OnlineView::ReadyRace() {
     others_[i].known = false;
     if (others_[i].Computer()) others_[i].before = others_[i].shown = riders_->State(i + 1);
   }
-  thingsBefore_ = riders_->Things();
+  thingsBefore_ = Things();
   race_.reset();
   stepsDue_ = 0.0;
   ShowRiders();
@@ -394,6 +411,7 @@ void OnlineView::StartRace() {
   clockSeen_ = clockShown_ = startedAt_;
   pace_ = {};
   if (sounds_) sounds_->Begin(stage_);
+  if (courseSounds_) courseSounds_->Begin(stage_);
   if (hud_) hud_->Begin();
   race_.reset();
   const double countdown = party_ ? -startedAt_ : counted_ ? style_->StartSeconds() : 0.0;
@@ -439,6 +457,33 @@ bool OnlineView::SetScript(const std::string& script) {
   return !script_.empty();
 }
 
+// What the course's own game makes of the step that everybody has just made.
+void OnlineView::StepLife(online::RidePhase phase, float waits) {
+  std::vector<online::LifeRider> all;
+  for (size_t i = 0; i <= others_.size(); ++i) {
+    const Other* other = i > 0 ? &others_[i - 1] : nullptr;
+    const bool elsewhere = other && !other->Computer();
+    if (elsewhere && !other->known) {
+      all.emplace_back();
+      continue;
+    }
+    const online::RiderState& r = elsewhere ? other->now : riders_->State(i);
+    all.push_back({.known = true, .here = !elsewhere, .computer = other && other->Computer(), .board = r.board, .velocity = r.velocity, .inAir = r.inAir, .fallen = r.fallen, .points = static_cast<u32>(r.points)});
+  }
+  life_->Step(all, phase, waits);
+  for (const online::LifeGift& gift : life_->TakeGifts()) {
+    if (gift.kind != online::LifeGift::Kind::Push && gift.kind != online::LifeGift::Kind::Shift) {
+      log::Debug("SSX Online: the course gives rider {} {} (kind {})", gift.rider, gift.amount, static_cast<int>(gift.kind));
+    }
+    if (gift.kind == online::LifeGift::Kind::Time) {  // every machine gets it at the same step of the course
+      if (limit_ && gift.amount > 0.0f) *limit_ += gift.amount;
+      if (limit_ && party_) party_->SetTimeLimit(limit_);
+      continue;
+    }
+    riders_->Take(gift);
+  }
+}
+
 // The rider moves in steps of the style's length, whatever the frame rate; what is drawn lies between two of them.
 void OnlineView::Ride(float dt) {
   const double step = style_->StepSeconds();
@@ -452,11 +497,12 @@ void OnlineView::Ride(float dt) {
     time_ = clockShown_ + kBeforeStart - dt;
   } else {
     stepsDue_ = script_.empty() ? std::min(stepsDue_ + dt / step, kMostBehind / step) : Scripted("fast") ? 20.0 : 1.0;
+    if (!script_.empty()) time_ = kBeforeStart + (steps_ + stepsDue_) * step - dt;  // so that what moves is the same in each run
   }
   online::RideInput input = flying_ ? online::RideInput{} : ReadRiding();
   for (; stepsDue_ >= 1.0; stepsDue_ -= 1.0, ++steps_) {
     before_ = Me();
-    thingsBefore_ = riders_->Things();
+    thingsBefore_ = Things();
     ground_.MoveTo(time_ + dt - (stepsDue_ - 1.0) * step, step);
     const online::RidePhase phase = race_ ? race_->Phase() : online::RidePhase::Riding;
     if (!script_.empty()) input = ReadRiding();
@@ -490,6 +536,7 @@ void OnlineView::Ride(float dt) {
       }
     }
     riders_->Step(inputs);
+    if (life_) StepLife(phase, input.waits);
     for (size_t i = 0; i < others_.size(); ++i) {
       if (others_[i].known) others_[i].now.details = riders_->State(i + 1).details;  // what there is to hear of them
     }
@@ -601,7 +648,7 @@ void OnlineView::ShowRiders() {
   }
   renderer_.SetFigures(figures);
   renderer_.SetInside(shown_.inside);
-  renderer_.SetThings(script_.empty() || party_ ? online::Between(thingsBefore_, riders_->Things(), static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0))) : riders_->Things());
+  renderer_.SetThings(script_.empty() || party_ ? online::Between(thingsBefore_, Things(), static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0))) : Things());
 }
 
 OnlineView::State OnlineView::Update(float dt) {

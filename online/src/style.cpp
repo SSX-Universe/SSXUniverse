@@ -1,9 +1,13 @@
 #include "ssx/online/style.h"
+#include "ssx/online/sounds.h"
 
 #include <algorithm>
 #include <cmath>
 
 namespace ssx::online {
+
+std::unique_ptr<CourseLife> CourseDetails::NewLife(Ground&, EventKind, size_t) const { return nullptr; }
+std::unique_ptr<CourseSounds> CourseDetails::LoadSounds(std::string*) const { return nullptr; }
 
 namespace {
 
@@ -37,6 +41,16 @@ ThingsNow Between(const ThingsNow& from, const ThingsNow& to, float part) {
       if (Length(b.offset - a.offset) > 5.0f) continue;
       at.things[i].pieces[k] = {mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z), mix(a.offset, b.offset)};
     }
+    if (before.scroll && to.things[i].scroll) {
+      const Vec2 a = *before.scroll, b = *to.things[i].scroll;
+      const auto slide = [part](float u, float v) { return std::abs(v - u) < 0.5f ? u + (v - u) * part : v; };  // or it began afresh
+      at.things[i].scroll = Vec2(slide(a.x, b.x), slide(a.y, b.y));
+    }
+  }
+  for (CourseSheet& sheet : at.sheets) {
+    const auto before = std::find_if(from.sheets.begin(), from.sheets.end(), [&](const CourseSheet& s) { return s.number == sheet.number; });
+    if (before == from.sheets.end()) continue;
+    for (size_t i = 0; i < sheet.points.size(); ++i) sheet.points[i] = mix(before->points[i], sheet.points[i]);
   }
   return at;
 }

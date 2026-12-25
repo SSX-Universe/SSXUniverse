@@ -88,6 +88,8 @@ private:
     i32 thing = -1;
     u32 piece = 0;
     float reach = -1.0f;  // how far it goes from `centre` (m), for leaving it out when far away; below 0 it never is
+    u8 look = 0;
+    u32 copy = 0;  // which of the thing's copies, in a list that has them apart (sorted_)
   };
   // Shapes made afresh every frame. The buffers grow with them, and shrink again when far too big.
   struct Changing {
@@ -111,7 +113,10 @@ private:
   void Release();
   // Where what a draw is part of is now; null if it isn't to be seen.
   const Placement* PlaceOf(const Draws& d) const;
+  u32 CopiesOf(const Draws& d) const;
   float StrengthOf(const Draws& d) const;
+  i32 PictureOf(const Draws& d) const;
+  void MakeSheets();
   void BuildMesh(const CourseMesh& from, bool keepOrder, const char* name, Mesh& to);
   rhi::TextureHandle MakeTexture(const Image& image, bool mipmaps, const char* name);
   void DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const Mesh& mesh, const rhi::PipelineHandle (&pipelines)[4]);
@@ -185,7 +190,7 @@ private:
   // What it sees: which way it looks, how wide (the tangents of half its angles) and how far.
   Vec3 forward_, right_, up_;
   float wide_ = 1.0f, high_ = 1.0f, farthest_ = 0.0f, farSight_ = 1.0f;
-  bool Unseen(const Draws& d) const;
+  bool Unseen(const Draws& d, const Placement& placed) const;
   u32 firstSpray_ = 0, sprayCount_ = 0;  // their pictures, in textures_
   std::vector<Track> tracks_;  // of each figure
   std::vector<Draws> figureDraws_;

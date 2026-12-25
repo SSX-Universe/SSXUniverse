@@ -2,9 +2,12 @@
 // made up here.
 #include "course_check.h"
 #include "course_files.h"
+#include "course_life.h"
 #include "course_scripts.h"
+#include "film.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_build.h"
+#include "ssx/online/ground.h"
 #include "ssx/online/ssx3/style.h"
 #include "ssx/online/tricky/content.h"
 #include "test_framework.h"
@@ -45,14 +48,14 @@ File SmallData() {
 }
 
 // Its scripts: 0 moves the thing it runs on once, 1 runs 0 on the second thing, 2 takes a thing away, 3 slides its texture.
-// The first thing slides from the start, and races are without the third.
+// The first thing slides from the start and runs 1 when it is hit, and races are without the third.
 File SmallScripts() {
   File f(0x600);
   f.bytes[4] = 0, f.bytes[5] = 0x15;
   const size_t rows = 0x50, scripts = 0x100, commands = scripts + 4 * 8, named = 0x400, about = 0x460, which = 0x500;
   f.Put(0x10, static_cast<i32>(rows)), f.Put(0x18, 0x580), f.Put(0x20, 0x580), f.Put(0x24, 4), f.Put(0x28, static_cast<i32>(scripts));
   f.Put(0x2C, 1), f.Put(0x30, static_cast<i32>(named)), f.Put(0x38, static_cast<i32>(about)), f.Put(0x3C, 3), f.Put(0x40, static_cast<i32>(which)), f.Put(0x48, 0x580);
-  for (size_t i = 0; i < 7; ++i) f.Put(rows + i * 4, i == 0 ? 3 : -1);
+  for (size_t i = 0; i < 7; ++i) f.Put(rows + i * 4, i == 0 ? 3 : i == 1 ? 1 : -1);
   size_t at = commands;
   const auto script = [&](size_t entry) { f.Put(entry, 1), f.Put(entry + 4, static_cast<i32>(at - commands)); };
   const auto command = [&](std::vector<i32> words) {
@@ -65,6 +68,7 @@ File SmallScripts() {
   script(named), command({7, 16, 2, 2});
   std::memcpy(f.bytes.data() + named + 8, "racemode", 8);
   for (size_t i = 0; i < 3; ++i) {
+    f.Put(about + i * 0x18 + 8, 0x00A10000);  // seen, hit and solid from the start
     f.bytes[about + i * 0x18 + 0x10] = 2;
     const i32 row = i == 0 ? 0 : 0xFFFF;
     f.Put(about + i * 0x18 + 0x14, row);
@@ -109,9 +113,192 @@ SSX_TEST(TrickyScriptsDriveTheirThings) {
   CHECK(course.AddScripts(SmallScripts().bytes, &why));
   const tricky::CourseScripts race(course.Data(), course.Scripts(), false), points(course.Data(), course.Scripts(), true);
   CHECK(race.Of(0).scrolls && !race.Of(0).gone && !race.Of(0).animates);
-  CHECK(race.Of(1).animates && race.Of(1).ended);  // as a door that riders open
+  CHECK(race.Of(0).hit && !race.Of(0).changes);
+  CHECK(!race.Of(1).animates && race.Of(1).changes && !race.Of(1).hit);  // as a door that riders open
   CHECK(race.Of(2).gone);
   CHECK(!points.Of(2).gone);
+}
+
+namespace {
+
+// The small course as one that can be ridden: its first thing is a box to ride into, which takes the second away.
+struct Lively {
+  Course course;
+  Ground ground;
+  std::shared_ptr<const CourseDetails> details;
+  bool good = false;
+
+  explicit Lively(File scripts, bool passes, File data = SmallData()) {
+    auto files = std::make_shared<tricky::CourseFiles>();
+    std::string why;
+    good = files->course.Resolve(data.bytes, &why) && files->course.AddScripts(scripts.bytes, &why);
+    SolidShape box;
+    box.low = {-1, -1, -1}, box.high = {1, 1, 1};
+    for (int i = 0; i < 8; ++i) box.points.push_back({i & 1 ? 1.0f : -1.0f, i & 2 ? 1.0f : -1.0f, i & 4 ? 1.0f : -1.0f});
+    for (const std::array<u32, 3> face : {std::array<u32, 3>{0, 2, 1}, {1, 2, 3}, {4, 5, 6}, {5, 7, 6}, {0, 1, 4}, {1, 5, 4}, {2, 6, 3}, {3, 6, 7}, {0, 4, 2}, {2, 4, 6}, {1, 3, 5}, {3, 7, 5}}) box.faces.push_back(face);
+    course.solidShapes.push_back(box);
+    course.things.resize(2, {.pieces = {Placement{}}});
+    course.solids.push_back({.shape = 0, .passes = passes, .known = 0});
+    course.solids.push_back({.shape = 0, .place = {.offset = {20, 0, 0}}, .thing = 0, .loose = true, .known = 1});
+    good = good && ValidCourse(course, &why);
+    ground = Ground(course.ground, course.solidShapes, course.solids, course.motions, course.paths, course.rails);
+    details = tricky::MakeCourseDetails(files, {{.instance = 0, .thing = 1}, {.instance = 1, .thing = 0}}, {});
+  }
+};
+
+// As SmallScripts, but what is hit takes the second thing away.
+File Taking() {
+  File f = SmallScripts();
+  const size_t second = 0x120 + 0x2C;  // script 1's command: run script 2 on the second thing
+  f.Put(second + 12, 2);
+  f.Put(0x50, -1);  // and nothing drives the first, which would be asked instead
+  return f;
+}
+
+}  // namespace
+
+SSX_TEST(TrickyThingsAnswerWhoRidesIntoThem) {
+  for (const bool passes : {true, false}) {
+    Lively it(Taking(), passes);
+    CHECK(it.good);
+    const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, EventKind::Slopestyle, 2);
+    CHECK(life != nullptr);
+    CHECK_EQ(life->Things().things.size(), size_t{2});
+    const auto there = [&] {
+      std::vector<Touch> touches;
+      const std::array<Ball, 1> ball{Ball{{20, 0, 0}, 1.5f}};
+      it.ground.TouchesThings({ball[0], ball}, touches);
+      return !touches.empty();
+    };
+    std::vector<LifeRider> riders(2);
+    riders[0] = {.known = true, .here = true, .board = {.offset = {0, 0, 50}}, .velocity = {5, 0, 0}};
+    for (int i = 0; i < 5; ++i) life->Step(riders, RidePhase::Riding, 0.0f);
+    CHECK(there() && life->Things().things[0].shown);
+    // One of another machine rides in: here, they count for what nobody bumps into and for what they do.
+    riders[1] = {.known = true, .board = {.offset = {0, 0, 0}}, .velocity = {5, 0, 0}};
+    life->Step(riders, RidePhase::Riding, 0.0f);
+    CHECK(!there() && !life->Things().things[0].shown);
+    // A new race has everything back.
+    const std::unique_ptr<CourseLife> again = it.details->NewLife(it.ground, EventKind::Slopestyle, 2);
+    CHECK(there() && again->Things().things[0].shown);
+  }
+}
+
+SSX_TEST(TrickySolidThingsAnswerTheStyle) {
+  Lively it(Taking(), false);
+  const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, EventKind::Race, 1);
+  LifeRider me{.known = true, .here = true, .board = {.offset = {0, 0, 50}}, .velocity = {5, 0, 0}};
+  life->Step({&me, 1}, RidePhase::Riding, 0.0f);
+  CHECK(life->Things().things[0].shown);
+  (void)life->Met({.rider = 0, .solid = 0, .normal = {-1, 0, 0}, .velocity = {5, 0, 0}});
+  (void)life->Met({.rider = 9, .solid = 77});  // nobody, and nothing
+  life->Step({&me, 1}, RidePhase::Riding, 0.0f);
+  CHECK(!life->Things().things[0].shown);
+}
+
+namespace {
+
+// As SmallScripts, but what is hit does this one thing instead.
+File Doing(i32 command, i32 a, i32 b) {
+  File f = SmallScripts();
+  const size_t second = 0x120 + 0x2C;
+  f.Put(second, command), f.Put(second + 4, 16), f.Put(second + 8, a), f.Put(second + 12, b);
+  f.Put(0x50, -1);
+  return f;
+}
+
+i32 Bits(float v) {
+  i32 out = 0;
+  std::memcpy(&out, &v, 4);
+  return out;
+}
+
+}  // namespace
+
+SSX_TEST(TrickyScriptsGiveTimeAndShakeTheView) {
+  using Kind = LifeGift::Kind;
+  const auto gifts = [](const File& scripts, EventKind kind) {
+    Lively it(scripts, true);
+    CHECK(it.good);
+    const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, kind, 1);
+    const LifeRider me{.known = true, .here = true, .velocity = {5, 0, 0}};
+    life->Step({&me, 1}, RidePhase::Riding, 0.0f);
+    std::vector<LifeGift> all = life->TakeGifts();
+    std::erase_if(all, [](const LifeGift& g) { return g.kind == Kind::Push || g.kind == Kind::Shift; });
+    return all;
+  };
+  const std::vector<LifeGift> time = gifts(Doing(16, Bits(5.0f), 0), EventKind::Slopestyle);
+  CHECK_EQ(time.size(), size_t{1});
+  CHECK(time[0].kind == Kind::Time && time[0].amount == 5.0f);
+  CHECK(gifts(Doing(16, Bits(5.0f), 0), EventKind::Race).empty());  // its races have no limit
+  const std::vector<LifeGift> shake = gifts(Doing(23, Bits(2.0f), Bits(0.25f)), EventKind::Race);
+  CHECK_EQ(shake.size(), size_t{1});
+  CHECK(shake[0].kind == Kind::Shake && shake[0].seconds == 2.0f && shake[0].amount == 0.25f);
+}
+
+SSX_TEST(TrickyScriptsSwitchRails) {
+  File data = SmallData();
+  data.Put(0x20, 1), data.Put(0x24, 1), data.Put(0x5C, 0x440), data.Put(0x60, 0x480);
+  data.Put(0x440 + 0x18, 0x00010001), data.Put(0x440 + 0x1C, 1);  // on, and on from the start
+  data.Put(0x480 + 0x50, -1), data.Put(0x480 + 0x54, -1);
+  for (const i32 rail : {0, 1, -1}) {  // the last two are none
+    Lively it(Doing(25, rail, 0), true, data);
+    CHECK(it.good);
+    CoursePath along;
+    along.pieces.push_back({.c = {{{}, {}, {1, 0, 0}, {0, 0, 9}}}, .along = {0, 0, 1, 0}, .length = 1.0f});
+    along.length = 1.0f;
+    it.course.paths.push_back(along);
+    it.course.rails.push_back({.path = 0, .known = 0});
+    it.ground = Ground(it.course.ground, it.course.solidShapes, it.course.solids, it.course.motions, it.course.paths, it.course.rails);
+    std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, EventKind::Race, 1);
+    CHECK(it.ground.Rail(0).on);
+    const LifeRider me{.known = true, .here = true, .velocity = {5, 0, 0}};
+    life->Step({&me, 1}, RidePhase::Riding, 0.0f);
+    CHECK_EQ(it.ground.Rail(0).on, rail != 0);
+    RailHit hit;
+    CHECK_EQ(it.ground.NearestRail({0.5f, 0, 9}, 1.0f, hit), rail != 0);
+    life.reset();
+    life = it.details->NewLife(it.ground, EventKind::Race, 1);
+    CHECK(it.ground.Rail(0).on);  // a new race
+  }
+}
+
+SSX_TEST(TrickyScriptsSlideTextures) {
+  File scripts = SmallScripts();
+  const size_t slide = 0x120 + 0x2C + 16 + 16;  // script 3's command
+  for (size_t word = 4; word < 9; ++word) scripts.Put(slide + word * 4, word < 8 ? 0.5f : 100.0f);
+  Lively it(scripts, true);
+  CHECK(it.good);
+  const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, EventKind::Race, 1);
+  const LifeRider nobody;
+  const auto slid = [&] { return life->Things().things[1].scroll.value_or(Vec2(-1, -1)); };
+  for (int i = 0; i < 10; ++i) life->Step({&nobody, 1}, RidePhase::Riding, 0.0f);
+  const Vec2 first = slid();
+  for (int i = 0; i < 7; ++i) life->Step({&nobody, 1}, RidePhase::Riding, 0.0f);
+  CHECK(first.x != slid().x || first.y != slid().y);
+}
+
+SSX_TEST(TrickyFilmsAreRead) {
+  // Two pictures of one block: red with a blue corner, then all blue.
+  std::vector<u8> film;
+  for (const u8 rest : {u8{0}, u8{0x55}}) {
+    const u8 picture[] = {'S', 'S', 'S', 'F', 32, 0, 0, 0, 0x60, 0, 0, 0, 4, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0xF8, 0x1F, 0x00, u8(rest | 1), rest, rest, rest};
+    film.insert(film.end(), std::begin(picture), std::end(picture));
+  }
+  const std::vector<Image> pictures = tricky::DecodeFilm(film);
+  CHECK_EQ(pictures.size(), size_t{2});
+  CHECK_EQ(pictures[0].width, 4u);
+  CHECK(pictures[0].rgba[0] == 0 && pictures[0].rgba[2] == 255 && pictures[0].rgba[4] == 255 && pictures[0].rgba[6] == 0);
+  CHECK(pictures[1].rgba[4] == 0 && pictures[1].rgba[6] == 255);
+  // Cut off anywhere, or with anything else in its place, it only has fewer.
+  for (size_t size = 0; size < film.size(); ++size) CHECK(tricky::DecodeFilm(std::span(film).first(size)).size() < 2);
+  for (size_t at = 0; at < 24; ++at) {
+    for (const u8 value : {u8{0}, u8{7}, u8{255}}) {
+      std::vector<u8> bad = film;
+      bad[at] = value;
+      CHECK(tricky::DecodeFilm(bad).size() <= 2);
+    }
+  }
 }
 
 SSX_TEST(TrickyScriptsMayBeDamaged) {
@@ -126,6 +313,13 @@ SSX_TEST(TrickyScriptsMayBeDamaged) {
       if (!course.AddScripts(file.bytes, &why)) continue;
       const tricky::CourseScripts scripts(course.Data(), course.Scripts(), false);
       CHECK(!scripts.Of(1).gone || at >= 0x100);
+      // And while somebody rides there.
+      Lively it(file, true);
+      if (!it.good) continue;
+      const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, EventKind::Race, 1);
+      const LifeRider me{.known = true, .here = true, .velocity = {5, 0, 0}};
+      for (int i = 0; i < 3; ++i) life->Step({&me, 1}, i == 0 ? RidePhase::Waiting : RidePhase::Riding, 0.0f);
+      (void)life->TakeGifts();
     }
   }
 }

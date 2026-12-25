@@ -111,7 +111,7 @@ ClothPoints ClothAt(const CourseCloth& cloth, double time, float windNow) {
   for (size_t i = 0; i < 4; ++i) {
     // The waves travel with the wind; its middle strength keeps them a matter of the time alone.
     const float speed = cloth.waves[i].speed * (cloth.leastWind + 0.5f * (1.0f - cloth.leastWind));
-    phase[i] = -kTurn * static_cast<float>(std::fmod(time * speed, 1.0));
+    phase[i] = -kTurn * (static_cast<float>(std::fmod(time * speed, 1.0)) + cloth.waves[i].begin);
     size[i] = cloth.waves[i].size * wind;
   }
   // How free a place along the cloth is, 0 to 1 from the held side.
@@ -123,7 +123,7 @@ ClothPoints ClothAt(const CourseCloth& cloth, double time, float windNow) {
     Vec3 moved = cloth.windy * (loose * wind) + cloth.calm * (loose * (1.0f - wind));
     for (size_t k = 0; k < 2; ++k) {
       const float angle = phase[k] + along * kTurn * cloth.waves[k].frequency;
-      if (!both) gathered[k] += size[k] * loose * std::cos(angle);
+      if (!both && !cloth.sideways) gathered[k] += size[k] * loose * std::cos(angle);
       moved = moved + Vec3{size[k] * loose * std::sin(angle), gathered[k], 0.0f};
     }
     column[last ? kClothColumns - 1 - i : i] = moved;

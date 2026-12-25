@@ -2,6 +2,7 @@
 
 #include "ssx/online/bytes.h"
 
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -96,6 +97,15 @@ public:
       }
     }
     if (!claims_.Has(d_.U32(0x84), 0)) return Fail(why, "its packets are missing");
+    if (const size_t names = d_.U32(0x80); names != 0) {  // tCourseHashTable
+      if (!claims_.Take(names, 0x34)) return Fail(why, "its names are damaged");
+      const u32 count = d_.U32(names + 0x0C);
+      const size_t list = names + d_.U32(names + 0x10);
+      if (!claims_.Table(list, count, 8)) return Fail(why, "its names are damaged");
+      for (u32 i = 0; i < count; ++i) {
+        if (d_.U32(list + size_t{i} * 8 + 4) >= instances) return Fail(why, "its names are damaged");
+      }
+    }
     return true;
   }
 
@@ -176,7 +186,13 @@ bool CheckCourseData(std::span<u8> file, std::string* why) {
   if (file.size() < 0x88) return Fail(why, "it is too short");
   const auto clear = [&](size_t at) { std::memset(file.data() + at, 0, 4); };
   for (const size_t count : {0x04, 0x10, 0x30, 0x38}) clear(count);                          // starts, clouds, their models, cameras
-  for (const size_t place : {0x40, 0x4C, 0x70, 0x74, 0x78, 0x7C, 0x80}) clear(place);  // and names
+  for (const size_t place : {0x40, 0x4C, 0x70, 0x74, 0x78, 0x7C}) clear(place);
+  // Its names are only for finding its things by.
+  const size_t names = Bytes(file).U32(0x80);
+  if (names != 0) {
+    if (names > file.size() || file.size() - names < 0x34) return Fail(why, "its names are missing");
+    for (const size_t count : {0x04, 0x14, 0x1C, 0x24, 0x2C}) clear(names + count);
+  }
   const Bytes d(file);
   return DataCheck(d).Run(why);
 }
@@ -240,6 +256,28 @@ bool CheckCourseScripts(std::span<const u8> file, u32 instances, u32 splines, st
         if (d.U32(at + 12 + f * 4) >= points) return Fail(why, "a shape's corner is missing");
       }
       at += 12 + faces * 12 + gap + (points + faces) * 16;
+    }
+  }
+  return true;
+}
+
+bool CheckCourseSounds(std::span<const u8> file, std::string* why) {
+  const Bytes d(file);
+  Claims claims(d.Size());
+  constexpr u32 kMostVolumes = 4;                                          // GetAudioVolumeTriggers
+  constexpr std::array<size_t, 4> kSizes{0x1C, 0x30, 0x30, 0x18};  // of each eAudioVolumeType
+  if (!claims.Take(0, 12) || d.U8(0) != 0 || d.F32(4) != 1.0f) return Fail(why, "it isn't a course's sound file");
+  const u32 count = d.U32(8);
+  if (!claims.Table(12, count, 8)) return Fail(why, "its list is damaged");
+  for (u32 i = 0; i < count; ++i) {
+    size_t at = d.U32(12 + size_t{i} * 8 + 4);
+    if (at % 4 != 0 || !claims.Has(at, 8)) return Fail(why, "a thing's sounds are missing");
+    const u32 volumes = d.U32(at + 4);
+    if (volumes > kMostVolumes) return Fail(why, "a thing has too many sounds");
+    at += 8;
+    for (u32 k = 0; k < volumes; ++k) {
+      if (!claims.Has(at, 8) || d.U32(at) >= kSizes.size() || !claims.Has(at, kSizes[d.U32(at)]) || !Real(d, at + 8, kSizes[d.U32(at)] / 4 - 2)) return Fail(why, "a place that sounds is damaged");
+      at += kSizes[d.U32(at)];
     }
   }
   return true;

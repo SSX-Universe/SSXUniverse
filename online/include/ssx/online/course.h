@@ -79,6 +79,7 @@ struct CoursePart {
   i32 motion = -1;  // in Course::motions: what moves it, its vertices and centre being in that one's space
   i32 thing = -1;   // in Course::things: what it is part of, its vertices and centre being in the space of the thing's
   u32 piece = 0;    // piece
+  u8 look = 0;      // only there while the thing has this look (ThingNow::look)
 };
 
 struct CourseMesh {

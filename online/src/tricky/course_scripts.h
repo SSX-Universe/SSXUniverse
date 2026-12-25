@@ -3,36 +3,47 @@
 #include "object/animobject.h"
 #include "object/instancerecord.h"
 #include "object/railmannode.h"
+#include "object/splinepathnode.h"
 #include "ssx/core/types.h"
 #include "world/coursedata.h"
 
+#include <set>
 #include <span>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace ssx::online::tricky {
 
 // What a course's scripts do to its things (the game's object/scriptnode.cpp), as far as every player sees the same of it at
 // every moment: what is gone in one kind of event, and what moves or changes its picture all by itself. What riders set off is
-// not followed yet, but for one thing: something solid that a script moves out of the way is out of it from the start, or
-// nobody would get past.
+// run as they do (course_life.h); here is only found out what that can change, so that it can be drawn by itself.
 class CourseScripts {
 public:
   // What drives a thing; each points into the script file, or is null.
   struct Thing {
     bool gone = false;
-    bool ended = false;  // its animation has been played already
+    bool changes = false;  // something that happens can break, move, hide or show it
+    bool bends = false, flat = false;  // like a fence; like a flag, which is lit as one
+    bool films = false, cheers = false;  // it can become a screen, or people stand on it, only once something happens
+    bool film = false;     // the course's film runs on it
+    bool hit = false;      // it does something when it is touched
     const game::tAnimObjectData* animates = nullptr;
     const game::tMakeUVScrollData* scrolls = nullptr;
     const game::tMakeTexFlipData* flips = nullptr;
     const game::tMakeUVScrollTexFlipData* both = nullptr;
+    const game::tMakeCrowdBoxData* crowd = nullptr;  // people stand on it
+    const game::tMakeFlagData* waves = nullptr;
   };
 
   // `file`: where the scripts are in memory. `points`: for the game's showoffs, not its races.
   CourseScripts(const game::cCourseData& course, std::span<const char> file, bool points);
 
   const Thing& Of(int instance) const { return things_[static_cast<size_t>(instance)]; }
+  // The game's effect pictures (cEffectsLoader) that scripts ask for.
+  const std::set<int>& Effects() const { return effects_; }
   bool RailOff(int spline) const { return railsOff_[static_cast<size_t>(spline)]; }
+  bool RailSwitches(int spline) const { return railSwitches_[static_cast<size_t>(spline)]; }  // something turns it on or off
 
 private:
   template <class T>
@@ -43,12 +54,17 @@ private:
   void RunNumber(int script, int instance, int deep);
   void RunNamed(int script, int deep);
   void RunNamed(std::string_view name);
-  void OpenWays();
+  void FindChanges(bool points);
+  void Switches(int rail);
+  void Follow(const game::tScriptData& script, int instance, bool later);
 
   const game::tCourseScripts& scripts_;
   std::span<const char> file_;
   std::vector<Thing> things_;
-  std::vector<bool> railsOff_;
+  std::vector<const game::tInstanceScriptRow*> rows_;  // each thing's own scripts, or null
+  std::vector<bool> railsOff_, railSwitches_;
+  std::set<int> effects_;
+  std::set<std::tuple<const void*, int, bool>> followed_;
 };
 
 }  // namespace ssx::online::tricky

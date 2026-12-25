@@ -37,6 +37,7 @@ std::string Upper(std::string_view text) {
 
 ResolvedCourse::~ResolvedCourse() {
   if (data_) game::freeCourseScripts(data_.get());
+  if (soundMemory_) game::port::arena_free(soundMemory_);
   if (memory_) game::port::arena_free(memory_);
 }
 
@@ -84,11 +85,26 @@ bool ResolvedCourse::AddScripts(const std::vector<u8>& file, std::string* why) {
   return false;
 }
 
+bool ResolvedCourse::AddSounds(const std::vector<u8>& file, std::string* why) {
+  if (!CheckCourseSounds(file, why)) return false;
+  void* memory = game::port::arena_alloc(file.size(), 16);
+  if (!memory) {
+    if (why) *why = "there is no memory for it";
+    return false;
+  }
+  std::memcpy(memory, file.data(), file.size());
+  soundMemory_ = memory;
+  sounds_ = std::make_unique<game::cWorldSound>();
+  sounds_->ResolveAudioFile(static_cast<char*>(memory), data_->Resolver.RefMan);
+  return true;
+}
+
 CourseFiles::~CourseFiles() {
   if (!pathBytes.empty()) paths.purgePaths();
 }
 
 bool CourseFiles::Load(const std::string& filesDir, std::string_view code, bool points, std::string* error) {
+  this->filesDir = filesDir, this->code = code;
   const std::string file = std::format("DATA/MODELS/{}.BIG", Upper(code));
   std::vector<u8> archive;
   std::vector<games::common::BigMember> members;
@@ -127,6 +143,10 @@ bool CourseFiles::Load(const std::string& filesDir, std::string_view code, bool 
   if (!read(name + (points ? ".sop" : ".aip"), bytes) || !CheckCoursePaths(bytes, &why)) return fail("its paths", why);
   pathBytes = std::move(bytes);
   paths.loadPaths(reinterpret_cast<char*>(pathBytes.data()));
+
+  bytes = {};
+  why = "it is missing";
+  if (!read(name + ".adl", bytes) || !course.AddSounds(bytes, &why)) log::Warn("SSX Tricky: {}: what is heard of it: {}", file, why);
 
   pictures(name + ".ssh", textures);
   pictures(name.substr(0, 6) + "_L.ssh", lightMaps);  // world/coursedata.cpp's names: eight letters at most

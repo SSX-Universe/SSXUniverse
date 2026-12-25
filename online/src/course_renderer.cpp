@@ -216,7 +216,7 @@ void CourseRenderer::BuildMesh(const CourseMesh& from, bool keepOrder, const cha
     to.indexData.insert(to.indexData.end(), from.indices.begin() + part.firstIndex,
                         from.indices.begin() + part.firstIndex + part.indexCount);
   };
-  // Where a part's corners are; what moves goes where it is taken, and is always drawn.
+  // Where a part's corners are; what goes along a motion goes where it is taken, and is always drawn.
   struct Box {
     Vec3 low{1e30f, 1e30f, 1e30f}, high{-1e30f, -1e30f, -1e30f};
     void Take(Vec3 p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)}, high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)}; }
@@ -225,7 +225,7 @@ void CourseRenderer::BuildMesh(const CourseMesh& from, bool keepOrder, const cha
   };
   const auto boxOf = [&](const CoursePart& part) {
     Box box;
-    if (keepOrder || part.motion >= 0 || part.thing >= 0) return box;
+    if (keepOrder || part.motion >= 0) return box;
     for (u32 i = part.firstIndex; i < part.firstIndex + part.indexCount; ++i) box.Take(from.vertices[from.indices[i]].position);
     return box;
   };
@@ -254,7 +254,7 @@ void CourseRenderer::BuildMesh(const CourseMesh& from, bool keepOrder, const cha
       continue;
     }
     Draws& d = (keepOrder ? to.solid : to.seeThrough)
-                   .emplace_back(Draws{part.material, static_cast<u32>(to.indexData.size()), part.indexCount, part.centre, part.motion, false, part.thing, part.piece});
+                   .emplace_back(Draws{part.material, static_cast<u32>(to.indexData.size()), part.indexCount, part.centre, part.motion, false, part.thing, part.piece, -1.0f, part.look});
     if (!box.Empty()) d.reach = Length(box.high - box.low) * 0.5f + Length(part.centre - (box.low + box.high) * 0.5f);
     add(part);
   }
@@ -264,7 +264,7 @@ void CourseRenderer::BuildMesh(const CourseMesh& from, bool keepOrder, const cha
     const CourseBlend ba = materials_[a->material].blend, bb = materials_[b->material].blend;
     if (ba != bb) return ba < bb;
     if (a->material != b->material) return a->material < b->material;
-    return std::tie(a->motion, a->thing, a->piece, sa.square) < std::tie(b->motion, b->thing, b->piece, sb.square);
+    return std::tie(a->motion, a->thing, a->piece, a->look, sa.square) < std::tie(b->motion, b->thing, b->piece, b->look, sb.square);
   });
   Box box;
   const auto close = [&] {
@@ -274,10 +274,10 @@ void CourseRenderer::BuildMesh(const CourseMesh& from, bool keepOrder, const cha
   std::pair<i32, i32> last;
   for (const Solid& s : solid) {
     const CoursePart* part = s.part;
-    const auto same = [&](const Draws& d) { return d.material == part->material && d.motion == part->motion && d.thing == part->thing && d.piece == part->piece && last == s.square; };
+    const auto same = [&](const Draws& d) { return d.material == part->material && d.motion == part->motion && d.thing == part->thing && d.piece == part->piece && d.look == part->look && last == s.square; };
     if (to.solid.empty() || !same(to.solid.back())) {
       close();
-      to.solid.push_back({part->material, static_cast<u32>(to.indexData.size()), 0, {}, part->motion, false, part->thing, part->piece});
+      to.solid.push_back({part->material, static_cast<u32>(to.indexData.size()), 0, {}, part->motion, false, part->thing, part->piece, -1.0f, part->look});
     }
     last = s.square;
     box.Take(s.box);
@@ -407,6 +407,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
   MakeCloths();
   MakeCables(view);
   MakeFigures(view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), dt);
+  MakeSheets();
   UploadChanging(cl, clothShapes_, "course cloths");
 
   picture_->Resize(static_cast<u32>(std::max(area.w, 1.0f)), static_cast<u32>(std::max(area.h, 1.0f)));
@@ -488,6 +489,32 @@ void CourseRenderer::MakeCloths() {
         for (const u32 corner : {a, a + 1, a + kRow, a + kRow, a + 1, a + kRow + 1}) clothShapes_.indexData.push_back(corner);
       }
     }
+  }
+}
+
+// What is bent out of shape right now, after everything else that is made afresh.
+void CourseRenderer::MakeSheets() {
+  constexpr u32 kColumns = CourseSheet::kColumns;
+  for (const CourseSheet& sheet : things_.sheets) {
+    if (sheet.material >= plain_) continue;
+    const u32 first = static_cast<u32>(clothShapes_.vertexData.size()), firstIndex = static_cast<u32>(clothShapes_.indexData.size());
+    Vec3 middle;
+    for (size_t i = 0; i < sheet.points.size(); ++i) {
+      const float across = static_cast<float>(i % kColumns) / (kColumns - 1);
+      const size_t row = i / kColumns * 2;
+      CourseVertex v;
+      v.position = sheet.points[i];
+      v.uv = sheet.uv[row] * (1.0f - across) + sheet.uv[row + 1] * across;
+      for (size_t c = 0; c < 4; ++c) v.colour[c] = static_cast<u8>(static_cast<float>(sheet.colours[row][c]) * (1.0f - across) + static_cast<float>(sheet.colours[row + 1][c]) * across + 0.5f);
+      middle = middle + v.position * (1.0f / static_cast<float>(sheet.points.size()));
+      clothShapes_.vertexData.push_back(v);
+    }
+    for (u32 i = 0; i + 1 < kColumns; ++i) {
+      for (const u32 corner : {i, i + 1, i + kColumns, i + kColumns, i + 1, i + kColumns + 1}) clothShapes_.indexData.push_back(first + corner);
+    }
+    const Draws draw{sheet.material, firstIndex, static_cast<u32>(clothShapes_.indexData.size()) - firstIndex, middle, -1, true};
+    const CourseBlend blend = materials_[sheet.material].blend;
+    (blend == CourseBlend::Opaque || blend == CourseBlend::Cutout ? freshDraws_ : freshSeeThrough_).push_back(draw);
   }
 }
 
@@ -658,22 +685,33 @@ const Placement* CourseRenderer::PlaceOf(const Draws& d) const {
   static constexpr Placement kStill{};
   if (d.thing >= 0) {
     const size_t i = static_cast<size_t>(d.thing);
-    const bool told = i < things_.things.size() && things_.things[i].pieces.size() == standing_[i].pieces.size();
-    if (!(told ? things_.things[i].shown : standing_[i].shown)) return nullptr;
-    return &(told ? things_.things[i].pieces : standing_[i].pieces)[d.piece];
+    const size_t own = standing_[i].pieces.size(), at = d.copy * own + d.piece;
+    const bool told = i < things_.things.size() && at < things_.things[i].pieces.size();
+    if (!(told ? things_.things[i].shown : standing_[i].shown) || d.look != (told ? things_.things[i].look : 0)) return nullptr;
+    return &(told ? things_.things[i].pieces : standing_[i].pieces)[told ? at : d.piece];
   }
   return d.motion >= 0 ? &placements_[static_cast<size_t>(d.motion)] : &kStill;
+}
+
+u32 CourseRenderer::CopiesOf(const Draws& d) const {
+  if (d.thing < 0 || static_cast<size_t>(d.thing) >= things_.things.size()) return 1;
+  const size_t own = standing_[static_cast<size_t>(d.thing)].pieces.size();
+  return own > 0 ? static_cast<u32>(std::max<size_t>(things_.things[static_cast<size_t>(d.thing)].pieces.size() / own, 1)) : 1;
 }
 
 float CourseRenderer::StrengthOf(const Draws& d) const {
   return d.thing >= 0 && static_cast<size_t>(d.thing) < things_.things.size() ? things_.things[static_cast<size_t>(d.thing)].strength : 1.0f;
 }
 
-// Whether a part of the course that stays where it is lies wholly outside the picture: behind the eye, off to a side, past
+i32 CourseRenderer::PictureOf(const Draws& d) const {
+  return d.thing >= 0 && static_cast<size_t>(d.thing) < things_.things.size() ? things_.things[static_cast<size_t>(d.thing)].picture : -1;
+}
+
+// Whether a part of the course that lies there (it doesn't go along a motion) is wholly outside the picture: behind the eye, off to a side, past
 // the haze's far end, or further than the course is drawn.
-bool CourseRenderer::Unseen(const Draws& d) const {
-  if (d.reach < 0.0f || d.cloth || d.motion >= 0 || d.thing >= 0) return false;
-  const Vec3 to = d.centre - eye_;
+bool CourseRenderer::Unseen(const Draws& d, const Placement& placed) const {
+  if (d.reach < 0.0f || d.cloth || d.motion >= 0) return false;
+  const Vec3 to = placed.Point(d.centre) - eye_;
   const float ahead = Dot(to, forward_);
   if (ahead < -d.reach || (farthest_ > 0.0f && ahead - d.reach > farthest_)) return true;
   if (look_.drawDistance > 0.0f && Length(to) - d.reach > look_.drawDistance * farSight_) return true;
@@ -693,13 +731,12 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
     cloth = cloths;
   };
   buffers(false);
-  for (const Draws& d : draws) {
-    if (Unseen(d)) continue;
+  const auto draw = [&](const Draws& d) {
     const Placement* const placed = PlaceOf(d);
-    if (!placed) continue;
+    if (!placed || Unseen(d, *placed)) return;
     const CourseMaterial& m = materials_[d.material];
     const float strength = StrengthOf(d);
-    if (strength <= 0.0f || (strength < 1.0f && &draws == &mesh.solid)) continue;  // that is drawn with what is seen through
+    if (strength <= 0.0f || (strength < 1.0f && &draws == &mesh.solid)) return;  // that is drawn with what is seen through
     const bool covers = (strength < 1.0f && m.blend == CourseBlend::Opaque) || (m.hides && m.blend == CourseBlend::Alpha);
     const CourseBlend blend = covers ? CourseBlend::Cutout : m.blend;
     const rhi::PipelineHandle pipeline = pipelines[static_cast<size_t>(blend)];
@@ -709,7 +746,8 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
     }
     if (d.cloth != cloth) buffers(d.cloth);
     const Placement place = *placed;
-    const Vec2 uv = m.scroll.At(time_);
+    const bool slides = d.thing >= 0 && static_cast<size_t>(d.thing) < things_.things.size() && things_.things[static_cast<size_t>(d.thing)].scroll;
+    const Vec2 uv = slides ? *things_.things[static_cast<size_t>(d.thing)].scroll : m.scroll.At(time_);
     const PlaceUniforms where{{{place.x.x, place.y.x, place.z.x, place.offset.x},
                                {place.x.y, place.y.y, place.z.y, place.offset.y},
                                {place.x.z, place.y.z, place.z.z, place.offset.z}},
@@ -718,7 +756,8 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
     i32 texture = m.texture;
     if (m.flipbook >= 0) {
       const CourseFlipbook& book = flipbooks_[static_cast<size_t>(m.flipbook)];
-      texture = book.textures[static_cast<size_t>(std::fmod(time_ * book.perSecond, static_cast<double>(book.textures.size())))];
+      const i32 picture = PictureOf(d);
+      texture = book.textures[picture >= 0 ? static_cast<size_t>(picture) % book.textures.size() : static_cast<size_t>(std::fmod(time_ * book.perSecond, static_cast<double>(book.textures.size())))];
     }
     const bool reflects = m.reflects != CourseReflection::None && m.reflection >= 0;
     const rhi::TextureSamplerBinding bindings[3] = {
@@ -731,6 +770,15 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
                              reflects ? static_cast<float>(m.reflects) : 0.0f, m.reflectsByAlpha ? 1.0f : 0.0f, strength, m.blend == CourseBlend::Opaque ? 1.0f : 0.0f, m.reflectsBy};
     cl.PushFragmentUniforms(1, &u, sizeof(u));
     cl.DrawIndexed(d.indexCount, d.firstIndex, 0);
+  };
+  for (const Draws& d : draws) {
+    const u32 copies = &draws == &sorted_ ? 1 : CopiesOf(d);
+    if (copies == 1) {
+      draw(d);
+      continue;
+    }
+    Draws one = d;
+    for (one.copy = 0; one.copy < copies; ++one.copy) draw(one);
   }
 }
 
@@ -804,10 +852,16 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
         for (const Draws& d : world_.solid) {
           if (StrengthOf(d) < 1.0f) sorted_.push_back(d);
         }
+        for (size_t i = 0, all = sorted_.size(); i < all; ++i) {  // each copy lies at its own distance
+          Draws one = sorted_[i];
+          for (const u32 copies = CopiesOf(one); ++one.copy < copies;) sorted_.push_back(one);
+        }
       }
-      for (Draws& d : sorted_) {
-        if (const Placement* place = PlaceOf(d)) d.centre = place->Point(d.centre);
-      }
+      std::erase_if(sorted_, [&](const Draws& d) {
+        const Placement* place = PlaceOf(d);
+        return !place || Unseen(d, *place);
+      });
+      for (Draws& d : sorted_) d.centre = PlaceOf(d)->Point(d.centre), d.reach = -1.0f;  // on the course from here on, to be sorted by
       constexpr u32 kClothIndices = (kClothColumns - 1) * (kClothRows - 1) * 6;
       for (size_t i = 0; i < (shot_ ? 0 : cloths_.size()); ++i) {
         const Vec3 middle = clothShapes_.vertexData[i * kClothColumns * kClothRows + kClothColumns * kClothRows / 2].position;

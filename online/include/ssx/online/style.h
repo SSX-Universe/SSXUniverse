@@ -2,6 +2,7 @@
 
 #include "ssx/core/image.h"
 #include "ssx/online/course_effects.h"
+#include "ssx/online/course_life.h"
 #include "ssx/online/course_picture.h"
 #include "ssx/online/figure.h"
 #include "ssx/online/free_camera.h"
@@ -74,6 +75,7 @@ struct RiderState {
   Placement board;       // x its right side, y its front, z up off it
   Vec3 velocity;         // m/s
   bool inAir = false;
+  bool fallen = false;  // they lie there, or tumble; only known where they are moved
   bool onRail = false;
   RiderFlight flight;
   float sun = 1.0f;      // how much of the sun gets to them, 0 to 1
@@ -141,6 +143,11 @@ public:
   // The blows of the last step for other machines to hear of, and one from there.
   virtual std::vector<Blow> TakeBlows() { return {}; }
   virtual void Receive(const Blow& blow) { (void)blow; }
+  // On another game's course: who says what its things do as these riders run into them (CourseLife::Met), or null. It has to
+  // outlive them, or be taken back.
+  virtual void Meet(CourseLife* life) { (void)life; }
+  // What such a course gives one of this machine's riders, or does to them, between two steps.
+  virtual void Take(const LifeGift& gift) { (void)gift; }
   // How the course's things are after the last step.
   virtual const ThingsNow& Things() const {
     static const ThingsNow kNone;

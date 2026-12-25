@@ -107,6 +107,7 @@ struct CourseCloth {
     float speed = 0.0f;      // times a second, in full wind
     float size = 0.0f;       // metres
     float frequency = 0.0f;  // how many fit on the cloth
+    float begin = 0.0f;      // how far it has got at the start, 0 to 1
   };
   u32 material = 0;
   Placement place;
@@ -118,6 +119,7 @@ struct CourseCloth {
   bool topHeld = false;                        // the edge between the corners 0 and 1
   // Two along the cloth, then two that ripple it both ways.
   std::array<Wave, 4> waves;
+  bool sideways = false;  // those along the cloth only push it from side to side, rather than letting it gather
   Vec3 calm, windy;       // where no wind and full wind push it
   float leastWind = 0.0f;  // 0 to 1
   Vec2 scroll;            // textures per second

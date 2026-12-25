@@ -1,0 +1,482 @@
+#include "course_life.h"
+
+#include "course_sounds.h"
+#include "course_split.h"
+#include "object/animobject.h"
+#include "object/courseplay.h"
+#include "object/railmannode.h"
+#include "object/scriptnode.h"
+#include "object/splinepathnode.h"
+#include "ssx/online/ground.h"
+#include "ssx/online/options.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <map>
+#include <utility>
+
+namespace ssx::online::tricky {
+namespace {
+
+using game::cBoarder;
+using game::cCoursePlay;
+using game::t4Matrix;
+using game::t4Vector;
+using game::tCollideInfo;
+using game::tGift;
+using game::tInstanceRecord;
+using game::tIntersectInfo;
+
+t4Vector Place4(Vec3 v) { return {v.x * 100.0f, v.y * 100.0f, v.z * 100.0f, 1.0f}; }
+t4Vector Way4(Vec3 v, float times = 1.0f) { return {v.x * times, v.y * times, v.z * times, 0.0f}; }
+
+class Life final : public CourseLife, private game::cCourseGround {
+public:
+  // `things` and `effects` have to outlive it.
+  Life(std::shared_ptr<CourseFiles> files, const std::vector<LifeThing>& things, const std::vector<i32>& effects, Ground& ground, EventKind kind, size_t riders)
+      : files_(std::move(files)), effects_(effects), ground_(ground), points_(kind == EventKind::Slopestyle), play_(&files_->course.Play(), files_->course.Scripts().size(), this),
+        solids_(static_cast<size_t>(play_.NumInstances)) {
+    play_.Riders.resize(riders);
+    for (size_t i = 0; i < riders; ++i) play_.Riders[i].AIIndex = static_cast<int>(i);
+    for (size_t i = 0; i < ground_.SolidCount(); ++i) {
+      const i32 known = ground_.Solid(static_cast<i32>(i)).known;
+      if (known >= 0 && static_cast<size_t>(known) < solids_.size()) solids_[static_cast<size_t>(known)].push_back(static_cast<u32>(i));
+    }
+    for (size_t i = 0; i < ground_.RailCount(); ++i) rails_.push_back(game::getRail(&files_->course.Play().Resolver.RefMan, ground_.Rail(static_cast<u32>(i)).known));
+    for (const LifeThing& t : things) {
+      if (t.instance < 0 || t.instance >= play_.NumInstances) continue;
+      Changing& c = changing_.emplace_back();
+      c.instance = t.instance;
+      c.thing = t.thing;
+      if (t.bends) quads_.emplace(t.instance, &t);
+      most_ = std::max(most_, t.thing + 1);
+    }
+    now_.things.resize(most_);
+    const cCoursePlay::tEnter enter(play_);
+    // The game wakes them as somebody comes near; here all of the course is near somebody.
+    for (int i = 0; i < play_.NumInstances; ++i) {
+      tInstanceRecord* inst = play_.getInstance(i);
+      const int script = game::getWScriptHeaderId(play_.Course, inst, game::kInstanceScript_OnFocus);
+      play_.Commands = 0;
+      if (script != -1) game::cScriptNode::run(game::kBucket_Objects, script, inst, nullptr, nullptr, nullptr);
+    }
+    play_.Commands = 0;
+    game::restartScript(points_ ? "ShowoffMode" : "RaceMode");
+    ShowAll();
+  }
+
+  void Step(std::span<const LifeRider> riders, RidePhase phase, float waits) override {
+    const cCoursePlay::tEnter enter(play_);
+    std::vector<std::pair<t4Vector, t4Vector>> before(play_.Riders.size());
+    for (size_t i = 0; i < play_.Riders.size(); ++i) {
+      Take(i < riders.size() ? riders[i] : LifeRider{}, play_.Riders[i]);
+      before[i] = {play_.Riders[i].Position, play_.Riders[i].Velocity};
+    }
+    // cCountdownHandler's: two and a half seconds of it.
+    constexpr float kCountdown = 2.5f;
+    if (phase == RidePhase::Waiting && waits <= kCountdown && !counting_) counting_ = true, Begin("StartCountdown");
+    if (phase != RidePhase::Waiting && !begun_) begun_ = true, Begin("EndCountdown");
+    for (size_t i = 0; i < play_.Riders.size(); ++i) Touch(play_.Riders[i]);
+    play_.update();
+    for (size_t i = 0; i < play_.Riders.size(); ++i) {
+      const cBoarder& r = play_.Riders[i];
+      if (!r.IsHere || !r.IsKnown) continue;
+      const Vec3 push = (ToVec3(r.Velocity) - ToVec3(before[i].second)) * kMetres, shift = (ToVec3(r.Position) - ToVec3(before[i].first)) * kMetres;
+      if (Finite(push) && Length(push) > 1e-5f) gifts_.push_back({.kind = LifeGift::Kind::Push, .rider = i, .by = push});
+      if (Finite(shift) && Length(shift) > 1e-4f) gifts_.push_back({.kind = LifeGift::Kind::Shift, .rider = i, .by = shift});
+    }
+    ShowAll();
+  }
+
+  LifeAnswer Met(const LifeHit& hit) override {
+    LifeAnswer answer;
+    if (hit.rider >= play_.Riders.size() || hit.solid < 0 || static_cast<size_t>(hit.solid) >= ground_.SolidCount()) return answer;
+    tInstanceRecord* inst = play_.getInstance(ground_.Solid(hit.solid).known);
+    if (!inst) return answer;
+    const cCoursePlay::tEnter enter(play_);
+    if (!Live(inst)) return {.there = false};
+    answer.mass = std::isfinite(inst->Scripts->Mass) ? std::max(inst->Scripts->Mass, 0.0f) : answer.mass;
+    cBoarder& rider = play_.Riders[hit.rider];
+    if (rider.IsKnown && rider.IsHere) {
+      rider.Velocity = Way4(hit.velocity, 100.0f);
+      play_.Commands = 0;
+      Collide(inst, rider, hit.place, hit.normal, std::max(-Dot(hit.normal, hit.velocity), 0.0f));
+      const Vec3 push = ToVec3(rider.Velocity) * kMetres - hit.velocity;
+      if (Finite(push) && Length(push) > 1e-3f) gifts_.push_back({.kind = LifeGift::Kind::Push, .rider = hit.rider, .by = push});
+    }
+    // cBoarder::checkObjectCollisions and doObjectCollision
+    answer.there = (inst->m_iFlags & game::INST_SOLID) != 0;
+    const game::cControllerNode* node = game::activeNode(inst);
+    answer.givesWay = node && node->ObjNodeType == game::ATYPE_ROLLER;
+    return answer;
+  }
+
+  std::vector<LifeGift> TakeGifts() override {
+    using Kind = LifeGift::Kind;
+    for (const tGift& g : play_.Gifts) {
+      LifeGift gift{.rider = static_cast<size_t>(g.Rider), .amount = g.Amount};
+      if (!std::isfinite(g.Amount)) continue;
+      // Only its showoffs count tricks (cBoarder::flagEventAddPoints and the like).
+      switch (g.Kind) {
+        case tGift::kReset: gift.kind = Kind::Reset; break;
+        case tGift::kPoints: gift.kind = Kind::Points; if (!points_) continue; break;
+        case tGift::kMultiplier: gift.kind = Kind::Multiplier; if (!points_) continue; break;
+        case tGift::kBoost: gift.kind = Kind::Boost; if (!points_) continue; break;
+        case tGift::kSpeedBoost: gift.kind = Kind::SpeedBoost; break;
+        case tGift::kTrickBoost: gift.kind = Kind::TrickBoost; break;
+        case tGift::kTime: gift.kind = Kind::Time; if (!points_) continue; break;
+        case tGift::kShake: gift.kind = Kind::Shake, gift.seconds = std::isfinite(g.Seconds) ? g.Seconds : 0.0f; break;
+        case tGift::kMoveTo: {
+          gift.kind = Kind::Move;
+          const Split at(g.Place->m_fmTransform);
+          if (!at.good) continue;
+          gift.place = at.place;
+          break;
+        }
+        default: continue;
+      }
+      gifts_.push_back(gift);
+    }
+    play_.Gifts.clear();
+    return std::exchange(gifts_, {});
+  }
+
+  const ThingsNow& Things() const override { return now_; }
+  std::vector<LifeNoise> TakeNoises() override { return std::exchange(noises_, {}); }
+
+private:
+  struct Changing {
+    int instance = 0;
+    size_t thing = 0;
+    bool told = false, still = false;
+  };
+
+  // The balls that a rider counts as here: their own style knows better, but the course has to go by the same for everybody.
+  static constexpr float kBall = 0.45f;                            // m
+  static constexpr std::array<float, 3> kHeights{0.45f, 0.9f, 1.4f};  // up from the board
+
+  static void Take(const LifeRider& from, cBoarder& to) {
+    to.IsKnown = from.known && Finite(from.board.offset) && Finite(from.velocity) && Length(from.board.offset) < 1e5f;
+    if (!to.IsKnown) return;
+    to.IsHere = from.here, to.IsComputer = from.computer, to.IsInAir = from.inAir, to.IsFallen = from.fallen, to.LapsLeft = std::max(from.lapsLeft, 0);
+    to.Points = static_cast<int>(std::min<u32>(from.points, 0x7FFFFFFF));
+    to.Position = Place4(from.board.offset), to.Velocity = Way4(from.velocity, 100.0f);
+    Vec3 low{1e9f, 1e9f, 1e9f}, high = low * -1.0f;
+    for (size_t i = 0; i < 3; ++i) {
+      const Vec3 at = from.board.offset + from.board.z * kHeights[i];
+      to.Balls[i] = {Place4(at), kBall * 100.0f};
+      low = {std::min(low.x, at.x - kBall), std::min(low.y, at.y - kBall), std::min(low.z, at.z - kBall)};
+      high = {std::max(high.x, at.x + kBall), std::max(high.y, at.y + kBall), std::max(high.z, at.z + kBall)};
+    }
+    to.BoxMin = Place4(low), to.BoxMax = Place4(high);
+  }
+
+  struct BodyOf {
+    std::vector<Ball> balls;
+    Body body;
+    explicit BodyOf(std::span<const cBoarder::tBall> from) {
+      Vec3 low{1e9f, 1e9f, 1e9f}, high = low * -1.0f;
+      for (const cBoarder::tBall& b : from) {
+        const Vec3 at = ToVec3(b.Center) * kMetres;
+        const float r = b.Radius * kMetres;
+        balls.push_back({at, r});
+        low = {std::min(low.x, at.x - r), std::min(low.y, at.y - r), std::min(low.z, at.z - r)};
+        high = {std::max(high.x, at.x + r), std::max(high.y, at.y + r), std::max(high.z, at.z + r)};
+      }
+      const Vec3 middle = (low + high) * 0.5f;
+      float reach = 0.0f;
+      for (const Ball& b : balls) reach = std::max(reach, Length(b.centre - middle) + b.radius);
+      body = {{middle, reach}, balls};
+    }
+    BodyOf(const BodyOf&) = delete;
+    BodyOf& operator=(const BodyOf&) = delete;
+  };
+
+  static bool Live(const tInstanceRecord* inst) { return (inst->m_iFlags & game::INST_CAN_BE_HIT) != 0; }
+
+  void Begin(const char* script) {
+    play_.Commands = 0;
+    game::restartScript(script);
+    game::restartScript(points_ ? "ShowoffMode" : "RaceMode");
+  }
+
+  static void Collide(tInstanceRecord* inst, cBoarder& rider, Vec3 place, Vec3 normal, float speed) {
+    tCollideInfo hit;
+    hit.Pos = Place4(place);
+    const Vec3 way = ToVec3(rider.Velocity);
+    hit.Direct = Way4(Length(way) > 1.0f ? Normalised(way) : normal * -1.0f);
+    hit.Reflect = Way4(normal);
+    hit.Vel = speed * 100.0f;
+    const tIntersectInfo info{.Ipos = hit.Pos, .Inorm = hit.Reflect, .Inst = inst};
+    game::onInstanceCollide(inst, &rider, &hit, &info);
+  }
+
+  // What a rider is in: what nobody bumps into, and for one of another machine what they bump into there.
+  void Touch(cBoarder& rider) {
+    if (!rider.IsKnown) return;
+    const BodyOf body(rider.Balls);
+    touches_.clear();
+    ground_.PassesThings(body.body, touches_);
+    if (!rider.IsHere) ground_.TouchesThings(body.body, touches_);
+    // Everything once, the deepest first; the same order on every machine.
+    std::sort(touches_.begin(), touches_.end(), [](const online::Touch& a, const online::Touch& b) { return a.depth != b.depth ? a.depth > b.depth : a.solid < b.solid; });
+    met_.clear();
+    for (const online::Touch& t : touches_) {
+      const i32 known = ground_.Solid(t.solid).known;
+      tInstanceRecord* inst = play_.getInstance(known);
+      if (!inst || std::find(met_.begin(), met_.end(), known) != met_.end() || !Live(inst)) continue;
+      met_.push_back(known);
+      Collide(inst, rider, t.place, t.normal, -Dot(t.normal, ToVec3(rider.Velocity) * kMetres));
+    }
+    // cBoarder::checkObjectCollisions: what rolls about.
+    rollers_.clear();
+    for (game::cBxObjNode* node = play_.Buckets.first(game::kBucket_Objects); node; node = play_.Buckets.next(node, game::kBucket_Objects)) {
+      auto* typed = static_cast<game::cBxTypeObjNode*>(node);
+      if (typed->isType(game::ATYPE_ROLLER)) rollers_.push_back(static_cast<game::cRollerNode*>(typed));
+    }
+    for (game::cRollerNode* roller : rollers_) {
+      if (play_.isGone(roller)) continue;  // what one of them set off took it away
+      t4Vector overlap, position;
+      if (Length(ToVec3(roller->SphTree.transCenter) - ToVec3(rider.Position)) > roller->SphTree.GetRadius() + 300.0f) continue;
+      if (!roller->SphTree.IsRiderTreeCollision(rider, overlap, position)) continue;
+      const t4Vector away = !overlap;
+      const float closing = away * (rider.Velocity - roller->pointVelocity(position));
+      if (!(closing < 0.0f)) continue;
+      constexpr float kRiderMass = 100.0f;
+      const t4Vector arm = position - roller->Pose.P;
+      const float turn = away * ((roller->getInvMOI() * (arm % away)) % arm);
+      const float impulse = closing * 1.3f / (turn + roller->getInvM() + 1.0f / kRiderMass);
+      roller->applyImpulse(arm, impulse * away);
+      roller->startRolling(&rider);
+    }
+  }
+
+  void ShowAll() {
+    now_.sheets.clear(), now_.bursts.clear();
+    onPaths_.clear();
+    for (game::cBxObjNode* node = play_.Buckets.first(game::kBucket_Objects); node; node = play_.Buckets.next(node, game::kBucket_Objects)) {
+      const auto* typed = static_cast<const game::cBxTypeObjNode*>(node);
+      if (typed->ObjNodeType == game::ATYPE_SPLINEPATH) onPaths_[static_cast<const game::cSplinePathNode*>(typed)->instance()] = static_cast<const game::cSplinePathNode*>(typed);
+    }
+    for (Changing& c : changing_) Show(c);
+    for (size_t i = 0; i < rails_.size(); ++i) {
+      if (rails_[i]) ground_.SetRail(static_cast<u32>(i), (rails_[i]->m_iFlags & game::RAIL_ON) != 0);
+    }
+    for (const int bucket : {game::kBucket_Emitters, game::kBucket_Objects}) {
+      for (game::cBxObjNode* node = play_.Buckets.first(bucket); node; node = play_.Buckets.next(node, bucket)) {
+        const auto* typed = static_cast<const game::cBxTypeObjNode*>(node);
+        if (typed->ObjNodeType == game::ATYPE_EMITTER) Burst(static_cast<const game::cEmitterNode*>(typed)->Effect);
+        else if (typed->ObjNodeType == game::ATYPE_COLLIDEEMITTER) Burst(static_cast<const game::cCollideEmitterNode*>(typed)->Effect);
+        else if (typed->ObjNodeType == game::ATYPE_PARTICLE) Burst(static_cast<const game::cParticleNode*>(typed)->Effect);
+      }
+    }
+  }
+
+  // tNodeEffect::init and render, for the engine's own particles.
+  void Burst(const game::tNodeEffect& effect) {
+    const game::tParticleData& d = effect.Data;
+    const float* numbers = &d.Duration;
+    for (size_t i = 0; i < (offsetof(game::tParticleData, TextureId) - offsetof(game::tParticleData, Duration)) / 4; ++i) {
+      if (!std::isfinite(numbers[i]) || std::abs(numbers[i]) > 1e6f) return;
+    }
+    if (d.NumParticles <= 0 || !(d.Damp > 1e-3f) || !(d.Life > 0.0f) || d.TextureId < 0 || static_cast<size_t>(d.TextureId) >= effects_.size() || effects_[static_cast<size_t>(d.TextureId)] < 0) return;
+    CourseBurst burst;
+    CourseEmitter& e = burst.emitter;
+    const auto way = [&](float x, float y, float z) { return ToVec3(effect.Transform * t4Vector(x, y, z, 0.0f)) * kMetres; };
+    enum { kAdd, kAlpha, kScale, kKeep, kDarken, kOpaque, kInvert, kSubtract };  // kParticleBlendModes
+    e.textures = {effects_[static_cast<size_t>(d.TextureId)]};
+    e.blend = d.BlendMode == kAdd ? SpriteBlend::Add : d.BlendMode == kSubtract ? SpriteBlend::Subtract : SpriteBlend::Alpha;
+    e.count = static_cast<u32>(std::min(d.NumParticles, 1024));
+    e.trail = static_cast<u32>(std::clamp(d.NumBlur, 1, 32));
+    e.trailStep = d.BlurStep;
+    e.pace = d.Damp;
+    e.life = d.Life, e.lifeRange = std::min(d.LifeR, d.Life);
+    e.size = e.endSize = d.Size * kMetres, e.sizeRange = d.SizeR * kMetres;
+    e.place = ToVec3(effect.Transform * t4Vector(d.OffX, d.OffY, d.OffZ, 1.0f)) * kMetres;
+    e.spread = {way(d.R0X, d.R0Y, d.R0Z), way(d.R1X, d.R1Y, d.R1Z)};
+    e.velocity = way(d.VelX, d.VelY, d.VelZ);
+    e.velocitySpread = {way(d.R0VX, d.R0VY, d.R0VZ), way(d.R1VX, d.R1VY, d.R1VZ), way(d.R2VX, d.R2VY, d.R2VZ)};
+    e.force = Vec3{d.ForceX, d.ForceY, d.ForceZ} * kMetres;
+    e.colour = {d.StartColR, d.StartColG, d.StartColB, d.StartColA}, e.endColour = {d.EndColR, d.EndColG, d.EndColB, d.EndColA};
+    e.colourSpread = {{{d.R0R, d.R0G, d.R0B, d.R0A}, {d.R1R, d.R1G, d.R1B, d.R1A}}};
+    if (d.BlendMode == kDarken) {  // black over it
+      for (std::array<float, 4>* c : {&e.colour, &e.endColour, &e.colourSpread[0], &e.colourSpread[1]}) (*c)[0] = (*c)[1] = (*c)[2] = 0.0f;
+    }
+    if (!Finite(e.place) || !Finite(e.velocity)) return;
+    const bool endless = d.Duration < 0.0f;
+    burst.age = effect.Age + (endless ? d.Life + d.LifeR * 0.5f : 0.0f);  // one without end has all of its particles from the start
+    burst.lasts = endless ? -1.0f : d.Duration;
+    burst.number = effect.Number;
+    burst.stopped = effect.Stopped;
+    now_.bursts.push_back(std::move(burst));
+  }
+
+  // Tells the pictures and the ground how one of them is now.
+  void Show(Changing& c) {
+    tInstanceRecord* inst = play_.getInstance(c.instance);
+    game::cControllerNode* node = game::activeNode(inst);
+    std::array<t4Matrix, game::MAX_MODEL_MESHES> meshes;
+    const int posed = node ? node->pose(meshes.data()) : (inst->m_iFlags & game::INST_DRAWN_BY_COURSE) != 0 ? 0 : -1;
+    ThingNow& now = now_.things[c.thing];
+    now.picture = node ? node->picture() : 0;
+    now.look = static_cast<u8>(node ? node->look() : game::kLook_Own);
+    game::t2Vector slid(0.0f, 0.0f);
+    now.scroll = node && node->scroll(&slid) && std::isfinite(slid.x()) && std::isfinite(slid.y()) ? Vec2(slid.x(), slid.y()) : Vec2(0.0f, 0.0f);
+    if (const auto on = onPaths_.find(inst); on != onPaths_.end()) return Follow(c, *on->second);
+    now.pieces.resize(static_cast<size_t>(inst->m_Model->m_iNumMeshes));
+    std::array<t4Vector, game::GRID_VERTICES> grid;
+    if (node && node->grid(grid.data()) == static_cast<int>(grid.size())) {
+      const auto quad = quads_.find(c.instance);
+      if (quad != quads_.end()) {
+        CourseSheet& sheet = now_.sheets.emplace_back(*quad->second->bends);
+        static_assert(game::GRID_COLUMNS == CourseSheet::kColumns && game::GRID_ROWS == CourseSheet::kRows);
+        for (size_t i = 0; i < grid.size(); ++i) sheet.points[i] = ToVec3(grid[i]) * kMetres;
+        if (!std::all_of(sheet.points.begin(), sheet.points.end(), Finite)) now_.sheets.pop_back();
+      }
+    }
+    now.shown = posed > 0 || (posed == 0 && (inst->m_iFlags & game::INST_VISIBLE) != 0);
+    const size_t count = static_cast<size_t>(inst->m_Model->m_iNumMeshes);
+    if (posed > 0 || !c.still) {
+      if (posed <= 0) game::stillPose(inst, inst->m_fmTransform, meshes.data());
+      now.pieces.resize(count);
+      for (size_t i = 0; i < count; ++i) {
+        const Split at(meshes[i]);
+        if (at.good) now.pieces[i] = at.place;
+      }
+    }
+    c.still = posed <= 0;
+    // What breaks into pieces is hit where it stood.
+    const bool along = node && node->isAnimObject();
+    for (const u32 solid : solids_[static_cast<size_t>(c.instance)]) {
+      const CourseSolid& s = ground_.Solid(static_cast<i32>(solid));
+      ground_.Put(solid, Live(inst), along && s.piece < now.pieces.size() ? now.pieces[s.piece] : s.place);
+    }
+  }
+
+  // What goes along a path is drawn at each of its places there, and one by itself is hit there too.
+  void Follow(Changing& c, const game::cSplinePathNode& path) {
+    ThingNow& now = now_.things[c.thing];
+    path.pose(&along_);
+    now.shown = !along_.empty();
+    now.pieces.resize(along_.size());
+    for (size_t i = 0; i < along_.size(); ++i) {
+      const Split at(along_[i]);
+      if (at.good) now.pieces[i] = at.place;
+    }
+    c.still = false;
+    for (const u32 solid : solids_[static_cast<size_t>(c.instance)]) {
+      const CourseSolid& s = ground_.Solid(static_cast<i32>(solid));
+      ground_.Put(solid, path.getNumPoses() == 1 && Live(play_.getInstance(c.instance)), s.piece < now.pieces.size() ? now.pieces[s.piece] : s.place);
+    }
+  }
+
+  // --- cCourseGround
+
+  bool quadOf(tInstanceRecord* inst, game::t3Vector* verts, game::t3Vector* normal) override {
+    const auto quad = quads_.find(play_.indexOf(inst));
+    if (quad == quads_.end()) return false;
+    const auto three = [](Vec3 v) { return game::t3Vector(v.x, v.y, v.z); };
+    // The node puts the model's size back in.
+    const game::t3Vector& scale = inst->m_Model->Scale;
+    const Vec3 size{std::max(scale.Vector.X, 1.0f), scale.Vector.Y, scale.Vector.Z};
+    const auto part = [](float v, float s) { return s != 0.0f ? v / s : 0.0f; };
+    for (size_t i = 0; i < 4; ++i) {
+      const Vec3 v = quad->second->corners[i];
+      verts[i] = three({part(v.x, size.x), part(v.y, size.y), part(v.z, size.z)});
+      normal[i] = three(quad->second->out);
+    }
+    return true;
+  }
+  static bool Tell(const online::Touch& t, tIntersectInfo* info) {
+    info->Ipos = Place4(t.place), info->Inorm = Way4(t.normal), info->Inst = nullptr;
+    return true;
+  }
+  float riderIn(const cBoarder& rider, tInstanceRecord* inst, tIntersectInfo* info) override {
+    const BodyOf body(rider.Balls);
+    float depth = 0.0f;
+    for (const u32 solid : solids_[static_cast<size_t>(play_.indexOf(inst))]) {
+      online::Touch t;
+      if (ground_.TouchesOne(solid, body.body, t) && t.depth > depth && Tell(t, info)) depth = t.depth;
+    }
+    return depth * 100.0f;
+  }
+  float Deepest(tIntersectInfo* info) {
+    float depth = 0.0f;
+    for (const online::Touch& t : touches_) {
+      if (t.solid >= 0) {
+        const tInstanceRecord* inst = play_.getInstance(ground_.Solid(t.solid).known);
+        if (inst && !Live(inst)) continue;
+      }
+      if (t.depth > depth && Tell(t, info)) depth = t.depth;
+    }
+    return depth * 100.0f;
+  }
+  float ballsInTerrain(const game::cBallTree& tree, tIntersectInfo* info) override {
+    const BodyOf body(tree.Balls);
+    touches_.clear();
+    ground_.TouchesGround(body.body, {}, touches_);
+    return Deepest(info);
+  }
+  float ballsInThings(const game::cBallTree& tree, tIntersectInfo* info) override {
+    const BodyOf body(tree.Balls);
+    touches_.clear();
+    ground_.TouchesThings(body.body, touches_);
+    return Deepest(info);
+  }
+
+  void collisionSound(cBoarder* rider, tInstanceRecord* inst) override {
+    if (rider) Hear({.thing = play_.indexOf(inst), .place = ToVec3(rider->Position) * kMetres, .speed = Length(ToVec3(rider->Velocity)) * kMetres});
+  }
+  void worldSound(tInstanceRecord* inst, int sound) override {
+    if (sound >= 0) Hear({.thing = play_.indexOf(inst), .sound = sound});
+  }
+  void Hear(LifeNoise noise) {
+    constexpr size_t kMost = 256;  // where nobody takes them; of a step, only the first few can be told apart
+    if (noises_.size() < kMost) noises_.push_back(noise);
+  }
+
+  std::shared_ptr<CourseFiles> files_;
+  const std::vector<i32>& effects_;
+  std::map<int, const LifeThing*> quads_;  // the instances that can bend
+  Ground& ground_;
+  bool points_;
+  cCoursePlay play_;
+  std::vector<std::vector<u32>> solids_;  // each instance's, in the ground
+  std::vector<Changing> changing_;
+  std::vector<const game::tSplineRecord*> rails_;  // each of the ground's
+  std::map<const tInstanceRecord*, const game::cSplinePathNode*> onPaths_;
+  std::vector<t4Matrix> along_;
+  size_t most_ = 0;
+  ThingsNow now_;
+  std::vector<LifeGift> gifts_;
+  std::vector<LifeNoise> noises_;
+  std::vector<online::Touch> touches_;
+  std::vector<i32> met_;
+  std::vector<game::cRollerNode*> rollers_;
+  bool counting_ = false, begun_ = false;
+};
+
+class Details final : public CourseDetails {
+public:
+  Details(std::shared_ptr<CourseFiles> files, std::vector<LifeThing> things, std::vector<i32> effects) : files_(std::move(files)), things_(std::move(things)), effects_(std::move(effects)) {}
+  const char* GameId() const override { return "tricky"; }
+  std::unique_ptr<CourseLife> NewLife(Ground& ground, EventKind kind, size_t riders) const override {
+    return std::make_unique<Life>(files_, things_, effects_, ground, kind, riders);
+  }
+  std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const override { return LoadCourseSounds(files_, error); }
+
+private:
+  std::shared_ptr<CourseFiles> files_;
+  std::vector<LifeThing> things_;
+  std::vector<i32> effects_;
+};
+
+}  // namespace
+
+std::shared_ptr<const CourseDetails> MakeCourseDetails(std::shared_ptr<CourseFiles> files, std::vector<LifeThing> things, std::vector<i32> effects) {
+  return std::make_shared<Details>(std::move(files), std::move(things), std::move(effects));
+}
+
+}  // namespace ssx::online::tricky

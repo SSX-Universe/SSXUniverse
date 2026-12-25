@@ -1,6 +1,7 @@
 #include "course_scripts.h"
 
 #include "bx/bxobjnode.h"
+#include "object/railmannode.h"
 #include "object/scriptnode.h"
 
 #include <algorithm>
@@ -55,17 +56,29 @@ struct TwoNumbers : OneNumber {
 }  // namespace
 
 CourseScripts::CourseScripts(const game::cCourseData& course, std::span<const char> file, bool points)
-    : scripts_(*course.Scripts), file_(file), things_(static_cast<size_t>(course.Resolver.RefMan.Header->NumInstances)),
-      railsOff_(static_cast<size_t>(course.Resolver.RefMan.Header->NumSplines)) {
+    : scripts_(*course.Scripts), file_(file), things_(static_cast<size_t>(course.Resolver.RefMan.Header->NumInstances)), rows_(things_.size()),
+      railsOff_(static_cast<size_t>(course.Resolver.RefMan.Header->NumSplines)), railSwitches_(railsOff_.size()) {
   for (size_t i = 0; i < things_.size(); ++i) {
     const game::tInstanceRecord& thing = course.Resolver.RefMan.Header->Instances[static_cast<int>(i)];
     const int row = thing.Scripts->Index;
     if (row < 0) continue;
     const auto* own = At<game::tInstanceScriptRow>(static_cast<const game::tInstanceScriptRow*>(scripts_.Indices) + row);
+    rows_[i] = own;
     if (own) RunNumber(own->Scripts[game::kInstanceScript_OnFocus], static_cast<int>(i), 0);
   }
   RunNamed(points ? "ShowoffMode" : "RaceMode");  // cAI::startModeScripts
-  OpenWays();
+  FindChanges(points);
+  const auto effects = [&](const game::tScriptData& script) {
+    Commands(script, [&](const game::tScriptCommand& command) {
+      const auto* made = command.Type == game::kScript_MakeEffect || command.Type == game::kScript_MakeNode ? As<game::tMakeParticleData>(command) : nullptr;
+      const bool particles = made && (command.Type == game::kScript_MakeEffect ? made->Kind == game::kScriptEffect_Emitter || made->Kind == game::kScriptEffect_CollideEmitter
+                                                                               : made->Kind == game::ATYPE_PARTICLE);
+      if (particles) effects_.insert(made->TextureId);
+      return true;
+    });
+  };
+  for (int i = 0; i < scripts_.NumScripts; ++i) effects(scripts_.Scripts[i]);
+  for (int i = 0; i < scripts_.NumNamedScripts; ++i) effects(scripts_.NamedScripts[i].Script);
 }
 
 // A script by its number is one that runs on a thing, by its name one of the course's (cScriptNode's constructors).
@@ -117,6 +130,12 @@ void CourseScripts::Run(const game::tScriptData& script, int instance, int deep)
           thing.flips = As<game::tMakeTexFlipData>(command);
         } else if (one->a == game::ATYPE_UVSCROLLTEXFLIP) {
           thing.both = As<game::tMakeUVScrollTexFlipData>(command);
+        } else if (one->a == game::ATYPE_CROWDBOX) {
+          thing.crowd = As<game::tMakeCrowdBoxData>(command);
+        } else if (one->a == game::ATYPE_MOVIE) {
+          thing.film = true;
+        } else if (one->a == game::ATYPE_FLAG) {
+          thing.waves = As<game::tMakeFlagData>(command);
         }
         break;
       }
@@ -126,21 +145,84 @@ void CourseScripts::Run(const game::tScriptData& script, int instance, int deep)
   });
 }
 
-// What one thing's script animates another with. Elysium's doors stand across the only way down until riders come near.
-void CourseScripts::OpenWays() {
-  for (int i = 0; i < scripts_.NumScripts; ++i) {
-    Commands(scripts_.Scripts[i], [&](const game::tScriptCommand& command) {
-      const auto* run = As<TwoNumbers>(command);
-      if (command.Type != game::kScript_RunScriptOnOther || !run || run->a < 0 || static_cast<size_t>(run->a) >= things_.size() || run->b < 0 || run->b >= scripts_.NumScripts) return true;
-      Thing& thing = things_[static_cast<size_t>(run->a)];
-      if (thing.animates) return true;
-      Commands(scripts_.Scripts[run->b], [&](const game::tScriptCommand& other) {
-        const auto* data = As<game::tAnimObjectData>(other);
-        if (other.Type != game::kScript_MakeNode || !data || data->Kind != game::ATYPE_ANIMOBJECT) return true;
-        thing.animates = data;
-        thing.ended = data->Type == game::kAnimObject_Once;
-        return false;
-      });
+// Everything that can still happen: whatever is touched, breaks or runs out, the countdown, and what a script does after a
+// wait. Of an instance's own scripts the first runs at once, as the race begins.
+void CourseScripts::FindChanges(bool points) {
+  for (size_t i = 0; i < things_.size(); ++i) {
+    const auto* own = rows_[i];
+    if (!own) continue;
+    for (int k = 0; k < static_cast<int>(std::size(own->Scripts)); ++k) {
+      const int script = own->Scripts[k];
+      if (script < 0 || script >= scripts_.NumScripts) continue;
+      if (k == game::kInstanceScript_OnCollide) things_[i].hit = true;
+      Follow(scripts_.Scripts[script], static_cast<int>(i), k != game::kInstanceScript_OnFocus);
+    }
+  }
+  // The names the game itself knows (ai/ai.cpp); the others are run by these.
+  for (const std::string_view name : {std::string_view("NoCountdown"), std::string_view("StartCountdown"), std::string_view("EndCountdown"), std::string_view(points ? "ShowoffMode" : "RaceMode")}) {
+    for (int i = 0; i < scripts_.NumNamedScripts; ++i) {
+      if (SameName(name, scripts_.NamedScripts[i].Name)) Follow(scripts_.NamedScripts[i].Script, -1, true);
+    }
+  }
+}
+
+void CourseScripts::Switches(int rail) {
+  if (rail >= 0 && static_cast<size_t>(rail) < railSwitches_.size()) railSwitches_[static_cast<size_t>(rail)] = true;
+}
+
+void CourseScripts::Follow(const game::tScriptData& first, int on, bool isLater) {
+  struct Next {
+    const game::tScriptData* script;
+    int instance;
+    bool later;
+  };
+  std::vector<Next> next{{&first, on, isLater}};
+  while (!next.empty()) {
+    Next now = next.back();
+    next.pop_back();
+    if (!followed_.insert({now.script, now.instance, now.later}).second) continue;
+    Commands(*now.script, [&](const game::tScriptCommand& command) {
+      const auto* one = As<OneNumber>(command);
+      const auto* two = As<TwoNumbers>(command);
+      if (command.Type == game::kScript_Wait) now.later = true;
+      if (command.Type == game::kScript_RunScriptOnOther && two && two->a >= 0 && static_cast<size_t>(two->a) < things_.size() && two->b >= 0 && two->b < scripts_.NumScripts) {
+        next.push_back({&scripts_.Scripts[two->b], two->a, now.later});
+      } else if ((command.Type == game::kScript_RunScript || command.Type == game::kScript_RunScriptAlone) && one && one->a >= 0 && one->a < scripts_.NumNamedScripts) {
+        next.push_back({&scripts_.NamedScripts[one->a].Script, -1, now.later});
+      } else if (command.Type == game::kScript_AddRail && two) {
+        if (now.later) Switches(two->a);
+      } else if (command.Type == game::kScript_MakeEffect && one && one->a == game::kScriptEffect_SplinePath && now.instance >= 0) {
+        things_[static_cast<size_t>(now.instance)].changes = true;
+      } else if (command.Type == game::kScript_MakeNode && one && now.instance >= 0) {
+        Thing& thing = things_[static_cast<size_t>(now.instance)];
+        const auto* dead = As<game::tMakeDeadData>(command);
+        switch (one->a) {
+          case game::ATYPE_ANIMDELTA:  // these wait for a signal
+          case game::ATYPE_ANIMCOMBO: thing.changes = true; break;
+          case game::ATYPE_DEAD: thing.changes = thing.changes || (now.later && dead && dead->Type >= game::kMakeDead_Dead); break;
+          case game::ATYPE_ROLLER: case game::ATYPE_ANIMOBJECT: case game::ATYPE_ANIMTEXFLIP: case game::ATYPE_MESHANIM: case game::ATYPE_TEXFLIP: case game::ATYPE_CRACKED: case game::ATYPE_FENCE: thing.changes = thing.changes || now.later; break;
+          // What only looks different is worked out from the time alone, unless it begins or ends at some moment.
+          case game::ATYPE_UVSCROLL: case game::ATYPE_UVSCROLLTEXFLIP: {
+            const auto* scroll = As<game::tMakeUVScrollData>(command);
+            thing.changes = thing.changes || now.later || (scroll && scroll->Life > 0.0f);
+            break;
+          }
+          case game::ATYPE_FLAG: {
+            const auto* flag = As<game::tMakeFlagData>(command);
+            const bool some = now.later || (flag && flag->Time > 0.0f);
+            thing.changes = thing.changes || some, thing.bends = thing.bends || some, thing.flat = true;
+            break;
+          }
+          case game::ATYPE_CROWDBOX: thing.changes = thing.changes || now.later, thing.cheers = true; break;
+          case game::ATYPE_MOVIE: thing.changes = thing.changes || now.later, thing.films = true; break;
+          case game::ATYPE_RAIL:
+            thing.changes = true;  // nothing draws it meanwhile
+            if (two) Switches(two->b & 0xFFFF);
+            break;
+          default: break;
+        }
+        if (one->a == game::ATYPE_FENCE) thing.bends = true;
+      }
       return true;
     });
   }

@@ -70,6 +70,9 @@ struct CourseSolid {
   float bounce = 0.0f;  // how much of the speed against it comes back, 0 to 1
   i32 thing = -1;       // in Course::things, for part of one
   bool loose = false;   // moved with Ground::Put
+  u32 piece = 0;        // which of the thing's
+  bool passes = false;  // nobody bumps into it: being in it sets something off
+  i32 known = -1;       // what the course's own game calls it (CourseLife)
 };
 
 // A rail to slide along: one of Course::paths.
@@ -77,6 +80,8 @@ struct CourseRail {
   i32 path = -1;
   GroundKind kind = GroundKind::Metal;
   bool slippery = false;  // harder to keep in the middle of
+  i32 known = -1;         // what the course's own game calls it (CourseLife)
+  bool on = true;         // there until something changes it (Ground::SetRail)
 };
 
 struct RailHit {
@@ -131,6 +136,7 @@ public:
   size_t Moving() const { return moving_; }
   // Puts a loose solid somewhere, or takes it away.
   void Put(u32 solid, bool there, const Placement& place);
+  size_t SolidCount() const { return solids_.size(); }
   const CourseSolid& Solid(i32 index) const { return solids_[static_cast<size_t>(index)].from; }
 
   // What a piece of ground is like. Solid things that are ridden on come after the patches, and have no curve.
@@ -154,12 +160,20 @@ public:
   bool NearestRail(Vec3 place, float within, RailHit& hit, std::span<const u8> without = {}) const;
   const CourseRail& Rail(u32 index) const { return rails_[index]; }
   size_t RailCount() const { return rails_.size(); }
+  // Whether there is a rail for now.
+  void SetRail(u32 index, bool on) {
+    if (index < rails_.size()) rails_[index].on = on;
+  }
 
   // Adds what of the ground the body is in to `touches`, but for what faces within about 37 degrees of `floor`: that is
   // ridden on, not run into.
   void TouchesGround(const Body& body, Vec3 floor, std::vector<Touch>& touches) const;
   // Adds the things to bump into that it is in.
   void TouchesThings(const Body& body, std::vector<Touch>& touches) const;
+  // Adds what it is in that nobody bumps into.
+  void PassesThings(const Body& body, std::vector<Touch>& touches) const;
+  // Whether it is in one solid, whatever that is for, and where.
+  bool TouchesOne(u32 solid, const Body& body, Touch& touch) const;
 
 private:
   static constexpr u32 kPoints = 10;  // along each side of a patch

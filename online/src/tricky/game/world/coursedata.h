@@ -3,6 +3,7 @@
 #define WORLD_COURSEDATA_H
 
 #include "object/objunknown346488.h"
+#include "object/scriptnode.h"
 
 namespace ssx::online::tricky::game {
 

@@ -71,7 +71,21 @@ public:
     }
   }
   bool isWorld() const override { return false; }
+  void Meet(online::CourseLife* life) { life_ = life; }
 
+  void metObject(int rider, const game::t4Vector& velocity, game::tIntersectInfo& info) override {
+    const size_t i = info.Inst ? static_cast<size_t>(info.Inst->m_RID.m_Index) : kStill;
+    if (!life_ || !still_ || i >= kStill || info.Inst != &still_[i]) return;
+    const online::LifeAnswer answer = life_->Met({.rider = static_cast<size_t>(rider), .solid = solidOf_[i], .place = Three(info.Ipos) * kMetres, .normal = Three(info.Inorm),
+                                                  .depth = info.Iparam * kMetres, .velocity = Three(velocity) * kMetres});
+    constexpr int kSilent = 0x2000;
+    shapes_[i].Mesh[0].Mass = answer.mass;
+    if (!answer.there) shapes_[i].Mesh[0].Flags = 0, still_[i].m_iFlags |= kSilent;
+    givesWay_[i] = answer.givesWay;
+  }
+  bool givesWay(const game::tInstanceRecord* instance) const override {
+    return still_ && instance >= still_ && instance < still_ + kStill && givesWay_[static_cast<size_t>(instance - still_)];
+  }
 
   int terrainIntersect(game::cWorldIntersectType& test, game::tIntersectInfo* info, int max, game::tIntHint*) override {
     int count = 0;
@@ -105,7 +119,7 @@ public:
         if (count == max) break;
         game::tIntersectInfo& to = info[count];
         Found(hit, to);
-        Still(0.0f, count++, to);
+        Still(0.0f, hit.solid, count++, to);
       }
     } else if (Touching(test)) {
       touches_.clear();
@@ -114,7 +128,7 @@ public:
         if (count == max) break;
         game::tIntersectInfo& to = info[count];
         Found(touch, to);
-        Still(touch.bounce, count++, to);
+        Still(touch.bounce, touch.solid, count++, to);
       }
     }
     return count;
@@ -157,9 +171,9 @@ private:
     to.Ipos = Four(touch.place * 100.0f, 1.0f), to.Inorm = Four(touch.normal), to.Ivel = Four(touch.velocity * 100.0f);
     to.Iparam = touch.depth * 100.0f;
   }
-  // Every other thing is solid and doesn't give way. Its records are the world's kind (in the arena, which they are
+  // Every other thing is solid and doesn't give way, unless the course's own game says so (metObject). Its records are the world's kind (in the arena, which they are
   // referred to in).
-  void Still(float bounce, int index, game::tIntersectInfo& to) {
+  void Still(float bounce, i32 solid, int index, game::tIntersectInfo& to) {
     constexpr short kSolid = 1;
     if (!still_) {
       game::port::arena_reserve(kWorldArena);
@@ -169,6 +183,7 @@ private:
     const size_t i = static_cast<size_t>(index) % kStill;
     std::memset(&still_[i], 0, sizeof(still_[i]));
     std::memset(&shapes_[i], 0, sizeof(shapes_[i]));
+    solidOf_[i] = solid, givesWay_[i] = false;
     shapes_[i].Mesh[0] = {.Mass = 1000.0f, .Elasticity = bounce, .Flags = kSolid, .SurfaceType = -1};
     still_[i].m_RID = game::tResourceID(0xFF, static_cast<unsigned int>(i));  // no section has that number
     still_[i].m_pCollideRecord = &shapes_[i].Collide;
@@ -209,6 +224,9 @@ private:
   static constexpr size_t kStill = 64;
   game::tInstanceRecord* still_ = nullptr;
   game::tInstCollideRecord* shapes_ = nullptr;
+  std::array<i32, kStill> solidOf_{};  // which of the ground's each stands for
+  std::array<bool, kStill> givesWay_{};
+  online::CourseLife* life_ = nullptr;
   game::tSplineRecord spline_{};
 };
 
@@ -692,6 +710,34 @@ void Stage::StartOnTheCourse(game::cRider& r, const game::t4Vector& place, const
   }
 }
 
+void Stage::Meet(online::CourseLife* life) { set_->plain.Meet(life); }
+
+// What the game has for what another game's course does to somebody.
+void Stage::Give(const online::LifeGift& gift) {
+  using Kind = online::LifeGift::Kind;
+  if (gift.rider >= riders_.size() || riders_[gift.rider].setup.by == online::MovedBy::Elsewhere) return;
+  game::cPlayer& r = *riders_[gift.rider].rider;
+  if (r.getControlState() == game::CS_Reset) return;
+  app_->Current = static_cast<int>(gift.rider);
+  switch (gift.kind) {
+    case Kind::Push:
+      r.Velocity += Four(gift.by * 100.0f);
+      if (r.getMotionState() == game::MS_Air) r.AirPredictor->startLaunchIntoAir(r.getPosition(), r.getVelocity(), r.TerminalVelocity);
+      break;
+    case Kind::Shift: r.moveFromCollision(Four(gift.by * 100.0f)); break;
+    case Kind::Move: StartOnTheCourse(r, Four(gift.place.offset * 100.0f, 1.0f), Four(gift.place.y)); break;
+    case Kind::Reset: (void)r.checkForReset(false, game::eAR_Scripted); break;
+    case Kind::Points: r.flagEventAddPoints(static_cast<int>(gift.amount)); break;
+    case Kind::Multiplier: r.flagEventTrickMultiplier(gift.amount); break;
+    case Kind::Boost: r.flagEventBoostPowerUp(gift.amount, 0x10); break;
+    case Kind::SpeedBoost: r.flagEventSpeedBoost(gift.amount); break;
+    case Kind::TrickBoost: r.flagEventTrickBoost(gift.amount); break;
+    case Kind::Shake: riders_[gift.rider].shake = std::clamp(gift.amount, 0.0f, 1.0f), riders_[gift.rider].shakes = std::clamp(gift.seconds, 0.0f, 60.0f); break;
+    case Kind::Time: break;  // the event's, not a rider's
+  }
+  app_->Current = -1;
+}
+
 // The game loads only what is around the player, and has nobody else in its events down a whole peak. Computer riders who
 // have fallen behind there, or are far ahead, would have no snow under them and fall for ever: until there is some again
 // they are carried along the course's way as fast as they rode, and then the game has them back. So are those who get
@@ -794,6 +840,13 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
   Enter();
   Set& s = *set_;
   NewStep();
+  for (const online::LifeGift& gift : gifts_) Give(gift);
+  gifts_.clear();
+  if (const size_t looksAt = watched_.value_or(0); camera_ && looksAt < riders_.size() && riders_[looksAt].shakes > 0.0f) {
+    // As a hard fall does, which moves what is looked at by a part of its distance too.
+    camera_->shakeCamera(game::eCST_Wipeout, riders_[looksAt].shake / game::kCamShakeValues[game::eCST_Wipeout][2], 0.0f);
+  }
+  for (Riding& r : riders_) r.shakes = std::max(r.shakes - 1.0f / 60.0f, 0.0f);
 
   const online::RideInput none;
   const auto input = [&](size_t i) -> const online::RideInput& { return i < inputs.size() ? inputs[i] : none; };

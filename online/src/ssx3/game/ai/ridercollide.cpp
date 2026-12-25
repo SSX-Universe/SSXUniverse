@@ -1,5 +1,6 @@
 // Copied from SSX 3 (the decomp's src/ai/ridercollide.cpp).
 #include "common.h"
+#include "intersect/bxnash.h" // ONLINE
 #include "intersect/intersectorder.h"
 #include "path/pathsys.h"
 #include "ai/rider.h"
@@ -113,6 +114,7 @@ float cRider::objectIntersect(cWorldIntersectType& test, tIntersectInfo& info)
     if (info.Inst && info.Inst->m_pActiveNode) {
         info.Inst->m_pActiveNode->updateIntersectInfo(info);
     }
+    OverlapList->nash->metObject(AIIndex, Velocity, info); // ONLINE
     return info.Iparam;
 }
 
@@ -184,7 +186,7 @@ void cRider::doObjectCollision(tInstanceRecord* instance, const tCollideInfo& co
     }
     float closing = info.Inorm * (info.Ivel - Velocity) >= 0.0f ? info.Inorm * (info.Ivel - Velocity) : 0.0f;
     cInstanceNode* node = instance->m_pActiveNode;
-    if (!node || node->shouldRebound()) {
+    if (node ? node->shouldRebound() : !OverlapList->nash->givesWay(instance)) { // ONLINE: givesWay
         moveFromCollision(info.Inorm * (depth * 1.1f));
         if (closing < 0.0f) {
             closing = 0.0f;

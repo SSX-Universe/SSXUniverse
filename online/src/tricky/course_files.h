@@ -1,7 +1,9 @@
 #pragma once
 
 #include "object/objunknown346488.h"
+#include "object/scriptnode.h"
 #include "path/pathsys.h"
+#include "sound/icepick/worldsound.h"
 #include "ssx/core/types.h"
 #include "ssx/games/common/ea_shape.h"
 
@@ -24,8 +26,12 @@ public:
 
   bool Resolve(std::vector<u8> file, std::string* why);
   bool AddScripts(const std::vector<u8>& file, std::string* why);  // needs the course
+  bool AddSounds(const std::vector<u8>& file, std::string* why);   // likewise
   const game::tResolveFile& File() const { return *data_->Resolver.RefMan.Header; }
   const game::cCourseData& Data() const { return *data_; }
+  game::cCourseData& Play() const { return *data_; }  // for one race at a time (object/courseplay.h)
+  // What can be heard of it, null without.
+  game::cWorldSound* Sounds() const { return sounds_.get(); }
   std::span<const char> Scripts() const { return scripts_; }  // their file, as it lies in memory
   // From there to the end of the file.
   size_t BytesFrom(const char* place) const { return static_cast<size_t>(reinterpret_cast<const char*>(memory_) + size_ - place); }
@@ -33,6 +39,8 @@ public:
 private:
   std::unique_ptr<game::cCourseData> data_;
   void* memory_ = nullptr;
+  void* soundMemory_ = nullptr;
+  std::unique_ptr<game::cWorldSound> sounds_;
   size_t size_ = 0;
   std::span<const char> scripts_;
 };
@@ -44,6 +52,8 @@ struct CourseFiles {
   std::vector<u8> pathBytes;
   game::cPathSys paths{};
   std::vector<games::common::ShapeImage> textures, lightMaps, skyTextures;  // by the numbers the records use
+
+  std::string filesDir, code;  // where it is from
 
   ~CourseFiles();
   // `points`: for the game's showoffs, which have paths of their own.

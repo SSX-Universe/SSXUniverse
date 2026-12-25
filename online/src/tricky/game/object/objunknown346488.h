@@ -5,9 +5,9 @@
 #include "util/courseresolve.h"
 #include "intersect/bxtree.h"
 #include "intersect/worldinttypes.h"
-#include "object/scriptnode.h"
 
 namespace ssx::online::tricky::game {
+struct tCourseScripts; // object/scriptnode.h
 // Descriptive name: the collision meshes of one model.
 struct tPolyModelMeshList {
     tPolyModelMeshList()

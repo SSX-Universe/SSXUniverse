@@ -90,6 +90,9 @@ public:
   void Step(std::span<const online::RideInput> inputs);
   // A rider whom another machine moves: where they are now, or null for nowhere.
   void Place(size_t rider, const online::RiderState* state);
+  // On another game's course: who says what its things do (course_life.h), and what that gives a rider here.
+  void Meet(online::CourseLife* life);
+  void Take(const online::LifeGift& gift) { gifts_.push_back(gift); }
   void Watch(size_t rider);  // whom the camera follows
   void NextCamera();         // from how far away it follows whom Watch chose
   const char* CameraName() const;
@@ -123,6 +126,7 @@ private:
     std::vector<std::vector<int>> shapes;
     StageRider setup;
     float size = 1.0f;
+    float shake = 0.0f, shakes = 0.0f;  // what another game's course does to their camera: how much, and for how long yet (s)
     bool began = false;
     bool there = false;  // for one whom another machine moves
     bool seen = false;   // and whether where their bones are is known
@@ -150,11 +154,13 @@ private:
   void ThrowUp();
   void StartOnTheCourse(game::cRider& rider, const game::t4Vector& place, const game::t4Vector& way);
   void Carry(size_t rider);
+  void Give(const online::LifeGift& gift);
   std::unique_ptr<Set> set_;
   game::cSSXApp* app_;
   std::shared_ptr<const RiderMoves> moves_;  // whose animations everybody's come from: they are the same for all
   std::vector<Riding> riders_;
   bool waited_ = false;  // somebody waited for the start (CourseWorld::Work)
+  std::vector<online::LifeGift> gifts_;  // for the next step
   bool told_ = false;  // the last step's Heard and Blows are still there
   int section_ = -1;   // of the world, that the first rider is on, as the sounds know it
   std::unique_ptr<game::cCamera> camera_;

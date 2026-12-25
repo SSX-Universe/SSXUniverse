@@ -41,6 +41,18 @@ public:
   virtual std::shared_ptr<const SongPlaying> Playing() const { return nullptr; }
 };
 
+// What a course sounds like where it is ridden by another game's rules: its own game's part of it, its surroundings and what
+// its things do (CourseLife::TakeNoises), beside what the played game's RideSounds make of the riders.
+class CourseSounds {
+public:
+  virtual ~CourseSounds() = default;
+  // After RideSounds::Begin.
+  virtual void Begin(audio::Stage& stage) = 0;
+  // After every step, a sixtieth of a second.
+  virtual void Step(std::span<const LifeNoise> noises, const CameraView& ear, audio::Stage& stage) = 0;
+  virtual void Pause(bool paused, audio::Stage& stage) = 0;
+};
+
 // Which way a place is from a camera, from straight ahead to the right, in radians, for audio::Stage.
 float AzimuthFrom(const CameraView& ear, Vec3 place);
 

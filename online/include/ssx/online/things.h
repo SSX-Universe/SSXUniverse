@@ -4,13 +4,22 @@
 #include "ssx/online/course_effects.h"
 #include "ssx/online/placement.h"
 
+#include <array>
+#include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace ssx::online {
 
+class CourseLife;
+class CourseSounds;
+class Ground;
+enum class EventKind : u8;
+
 // Things on a course that riders set going: signs that break, barrels to knock over, power-ups to take. What each of them
-// does is its own game's business, whose style of play says where they are after every step. With another game's style they
-// just stand there.
+// does is its own game's business, whose style of play says where they are after every step. With another game's style the
+// course's own game does (CourseLife), or they just stand there.
 
 // One of them, as it stands until something happens.
 struct CourseThing {
@@ -22,7 +31,21 @@ struct CourseThing {
 struct ThingNow {
   bool shown = true;
   float strength = 1.0f;  // below 1 it is seen through
-  std::vector<Placement> pieces;  // as many as it has
+  std::vector<Placement> pieces;  // as many as it has, or that many again for each further copy of it
+  i32 picture = -1;  // which of its materials' flipbooks' pictures it shows; below 0 they turn by the course's time
+  std::optional<Vec2> scroll;  // how far its textures have slid, in place of what its materials say
+  u8 look = 0;  // which of its parts are to be seen: those with this CoursePart::look
+};
+
+// Something flat that is bent out of shape, such as a fence somebody hit: a grid of points in place of the thing.
+struct CourseSheet {
+  static constexpr size_t kColumns = 8, kRows = 2;
+  u32 material = 0;
+  u32 number = 0;  // tells it from the others: one keeps its number
+  std::array<Vec3, kColumns * kRows> points;  // on the course, row by row
+  // At the corners: the first row's two ends, then the second's.
+  std::array<Vec2, 4> uv;
+  std::array<std::array<u8, 4>, 4> colours{};
 };
 
 // Particles from something that happened, rather than without end.
@@ -44,6 +67,7 @@ struct ThingsNow {
   std::vector<ThingNow> things;     // each of Course::things, or none at all if none of them changes
   std::vector<CourseHalo> halos;    // theirs, on the course
   std::vector<CourseBurst> bursts;
+  std::vector<CourseSheet> sheets;
 };
 
 // Between two steps, for a picture taken in between.
@@ -54,6 +78,11 @@ class CourseDetails {
 public:
   virtual ~CourseDetails() = default;
   virtual const char* GameId() const = 0;
+  // What makes its things do what they do when it is ridden by another game's rules (course_life.h), for one race of so many
+  // riders. `ground` is the course's, and has to outlive it. Null where the game has nothing for that.
+  virtual std::unique_ptr<CourseLife> NewLife(Ground& ground, EventKind kind, size_t riders) const;
+  // What is heard of it then; it takes a moment to read. Null where there is nothing, or if it can't be read.
+  virtual std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const;
 };
 
 }  // namespace ssx::online

@@ -169,6 +169,7 @@ private:
     const bool before = state_.inAir;
     online::RiderFlight& f = state_.flight;
     state_.inAir = InAir();
+    state_.fallen = Down();
     f.since += kStep;
     if (state_.inAir != before) f.since = 0.0f, f.turnedAt = state_.board.offset;
     const game::cAirPredictor& flight = *R().AirPredictor;
@@ -319,6 +320,8 @@ public:
     stage_.Place(rider, state);
     if (state && rider < shown_.size() && setups_[rider].by == online::MovedBy::Elsewhere) shown_[rider].ShowElsewhere(*state);
   }
+  void Meet(online::CourseLife* life) override { stage_.Meet(life); }
+  void Take(const online::LifeGift& gift) override { stage_.Take(gift); }
   void Watch(size_t rider) override { stage_.Watch(rider); }
   void NextCamera() override { stage_.NextCamera(); }
   std::string CameraName() const override { return stage_.CameraName(); }
