@@ -1,5 +1,6 @@
 // The launcher's settings and its Cheats page for SSX Tricky (options_native.h). They work through what the game has
 // for them itself: the scale of each kind of sound, and the switches that its cheat codes flip.
+#include <stdlib.h>
 #include <string.h>
 
 #include <atomic>
@@ -134,7 +135,13 @@ struct tCheat {
     std::atomic<int> wanted; // -1: as it is
 };
 const char kFrontEnd[] = "In the menus";
+const char kRider[] = "Your rider";
+int g_boost, g_speed; // of the port's own cheats, for a race's rules
 tCheat g_cheats[] = {
+    {{"unlimited_boost", "Unlimited boost", "The boost bar stays full, and uber tricks are always there.", SSX_CHEAT_TOGGLE,
+      nullptr, kRider}, -1},
+    {{"no_speed_limit", "Uncapped speed", "Your rider can go as fast as the slopes and boosts take them.", SSX_CHEAT_TOGGLE,
+      nullptr, kRider}, -1},
     {{"unlock_all", "Unlock everything", "Every course, rider, board and outfit. From the next menu; nothing is saved as won.",
       SSX_CHEAT_TOGGLE, nullptr, kFrontEnd}, -1},
     {{"max_stats", "Full rider attributes", "All riders at their best. From the next event.", SSX_CHEAT_TOGGLE, nullptr,
@@ -146,6 +153,8 @@ tCheat g_cheats[] = {
 
 int* cheat_switch(const char* key)
 {
+    if (strcmp(key, "unlimited_boost") == 0) return &g_boost;
+    if (strcmp(key, "no_speed_limit") == 0) return &g_speed;
     if (strcmp(key, "unlock_all") == 0) return &gCheatUnlockAll;
     if (strcmp(key, "max_stats") == 0) return &gCheatMaxAttrib;
     if (strcmp(key, "mallora_board") == 0) return &gCheatMallora;
@@ -154,6 +163,19 @@ int* cheat_switch(const char* key)
 }
 
 } // namespace
+
+int port::race_rules()
+{
+    static const char* const kDifficulties[] = {"easy", "medium", "hard", "expert"};
+    int rules = (g_boost ? kRule_Boost : 0) | (g_speed ? kRule_Speed : 0);
+    if (option_is("racers_catch_up", "false")) rules |= kRule_NoCatchUp;
+    for (int i = 0; i < 4; i++) {
+        if (option_is("racer_difficulty", kDifficulties[i])) rules |= (i + 1) << kRule_DifficultyShift;
+    }
+    // A test run's cheats, as there is no menu to turn them on in (--game-option=test_rules=<tRaceRule>).
+    const char* test = option_text("test_rules");
+    return test ? rules | (atoi(test) & kRule_All) : rules;
+}
 
 void port_open_options()
 {

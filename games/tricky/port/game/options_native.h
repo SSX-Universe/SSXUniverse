@@ -9,6 +9,17 @@ struct SsxCheat;
 void port_update_options();
 
 namespace port {
+
+// What the player has chosen of the settings and cheats that change how a race goes (ps2/tick.h's port_rule_...).
+enum tRaceRule {
+    kRule_Boost = 1 << 0,
+    kRule_Speed = 1 << 1,
+    kRule_NoCatchUp = 1 << 2,
+    kRule_DifficultyShift = 3, // three bits
+    kRule_All = (1 << 6) - 1,
+};
+int race_rules();
+
 namespace cheats {
 
 // For the host, on its thread, while the game waits in present.

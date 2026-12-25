@@ -75,10 +75,18 @@ bool port_tick_is_second(int tick);
 // An update of the recording as time in 60ths of a second, and back.
 int port_tick_to_time(int tick);
 int port_tick_from_time(int time);
-// The rates of the recording, for a saved replay: how many there are, and each one's first update and rate.
+// The rates of the recording, for a saved replay: how many there are, and each one's first update and rate, with the rules
+// below in its upper half.
 int port_tick_num_rates();
 void port_tick_get_rate(int index, int* tick, int* hz);
 void port_tick_set_rates(const int* pairs, int count);
+// Settings and cheats that change how a race goes. They change only where the rate does, on a second of the recording, and are
+// kept and saved with it, so a replay changes them where the race did. Outside a race all of them are off.
+class cBoarder;
+bool port_rule_boost(const cBoarder* rider); // Unlimited boost: this rider, a player, always has a full boost bar
+bool port_rule_speed(const cBoarder* rider); // Uncapped speed: no top speed for this rider, a player
+int port_rule_difficulty();                  // Racer difficulty: 0 the event's own, 1 easy, 2 medium, 3 hard, 4 expert
+bool port_rule_no_catch_up();                // computer riders neither catch up with the others nor wait for them
 // Notes how big a replay to save is, and whether that is more than its file has room for.
 void port_tick_save_size(int size, int room);
 

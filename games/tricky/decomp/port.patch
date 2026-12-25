@@ -442,7 +442,7 @@ index ab4ae38..a0b45c2 100644
      ApexTimeLeft = ApexTime - CurAirTime;
  }
 diff --git a/src/ai/boarder.cpp b/src/ai/boarder.cpp
-index ca22557..56abdb7 100644
+index ca22557..ac7dd5f 100644
 --- a/src/ai/boarder.cpp
 +++ b/src/ai/boarder.cpp
 @@ -215,7 +215,7 @@ void cBoarder::initAnimation()
@@ -506,16 +506,21 @@ index ca22557..56abdb7 100644
          if (TrickBoostSec <= 0.0f) {
              TrickBoostSec = 0.0f;
          }
-@@ -291,7 +291,7 @@ void cBoarder::update()
+@@ -291,7 +291,12 @@ void cBoarder::update()
                      limit = 2932.43f;
                  }
              }
 -            float slower = TerminalVelocity - 3.472222f;
++#ifdef TRICKY_PORT
++            if (port_rule_speed(this) && limit < speed) {
++                limit = speed; // PORT: Uncapped speed; without it they slow down again by the game's 3.47 a frame
++            }
++#endif
 +            float slower = TerminalVelocity - tickStep(3.472222f);
              if (limit < slower) {
                  TerminalVelocity = slower;
              } else {
-@@ -302,7 +302,9 @@ void cBoarder::update()
+@@ -302,7 +307,9 @@ void cBoarder::update()
                  allowed = TerminalVelocity;
              }
          }
@@ -526,7 +531,7 @@ index ca22557..56abdb7 100644
  
          if (cAppMan::TheAppMan->Game->AI->CurrentAIState == AIS_Race) {
              PrevEventMask = EventMask;
-@@ -314,20 +316,23 @@ void cBoarder::update()
+@@ -314,20 +321,23 @@ void cBoarder::update()
          if (EventMask & (1 << PE_Tunnel)) {
              density = 0.0f;
          }
@@ -554,7 +559,7 @@ index ca22557..56abdb7 100644
          if (AirBounceyFactor > 12.002146f) {
              IsResetFree = 1;
              resetToPath(kResetHeight);
-@@ -438,7 +443,7 @@ void cBoarder::updateAIPath()
+@@ -438,7 +448,7 @@ void cBoarder::updateAIPath()
      IntersectPos = AIPath->getPathPos(PathParam + kPathLookAhead, 0);
      // Look for another path once a second when they are far from this one, and at a fork. Near its end they have to take one.
      if (FinishTime < 0) {
@@ -563,7 +568,7 @@ index ca22557..56abdb7 100644
              checkAIPathSwitch(0);
          } else if (AIPath->getLength() - 200.0f < PathParam) {
              checkAIPathSwitch(1);
-@@ -474,7 +479,7 @@ void cBoarder::updateTrackPath()
+@@ -474,7 +484,7 @@ void cBoarder::updateTrackPath()
      // Is another path nearer? Checked once a second far away from this one, and at its end and its forks.
      if (FinishTime < 0) {
          cEventPath* previous = TrackPath;
@@ -572,7 +577,19 @@ index ca22557..56abdb7 100644
              checkTrackPathSwitch(0);
          } else if (TrackPath->getLength() - 200.0f < along) {
              checkTrackPathSwitch(1);
-@@ -1594,7 +1599,7 @@ void cBoarder::putAt(const t4Vector& position, const t4Vector& velocity, int isS
+@@ -1183,7 +1193,11 @@ void cBoarder::updateBoost()
+             UberStateSec = 0.0f;
+         }
+     }
++#ifdef TRICKY_PORT
++    if (hasAllUberTricks() || port_rule_boost(this)) { // PORT: Unlimited boost is what the game gives for all uber tricks
++#else
+     if (hasAllUberTricks()) {
++#endif
+         BoostPowerBar = 1.0f;
+         UberStateSec = 1.0f;
+     } else if (FinishTime < 0 && BoostPowerBar != 0.0f) {
+@@ -1594,7 +1608,7 @@ void cBoarder::putAt(const t4Vector& position, const t4Vector& velocity, int isS
  
  void cBoarder::updateTimeWarp(float warp)
  {
@@ -581,16 +598,21 @@ index ca22557..56abdb7 100644
      if (warp + kStep < TimeWarp) {
          warp = TimeWarp - kStep;
      } else if (TimeWarp < warp - kStep) {
-@@ -1630,7 +1635,7 @@ void cBoarder::setupBoostWarp(bool isHeld, bool isPressed)
+@@ -1629,8 +1643,12 @@ void cBoarder::setupBoostWarp(bool isHeld, bool isPressed)
+             BoostWarp = 0.2500284f;
              strength = 0.6500709f;
          }
++#ifdef TRICKY_PORT
++        if (!hasAllUberTricks() && !port_rule_boost(this)) {
++#else
          if (!hasAllUberTricks()) {
 -            BoostPowerBar -= 0.0007501507f;
++#endif
 +            BoostPowerBar -= tickStep(0.0007501507f);
          }
          // The pulse holds its full strength for a moment, then it dies away.
          if (strength <= BoostPulse.X) {
-@@ -1702,7 +1707,7 @@ void cBoarder::updateHairAnim()
+@@ -1702,7 +1720,7 @@ void cBoarder::updateHairAnim()
      }
      int phase = cAppMan::TheAppMan->Game->AI->Tick % 18;
      float speed = ~Velocity;
@@ -624,7 +646,7 @@ index cba1590..c2560c2 100644
          }
          // An uber trick plays on until its mark 3, whatever the player does.
 diff --git a/src/ai/boarderground.cpp b/src/ai/boarderground.cpp
-index 2980b29..b19ca93 100644
+index 2980b29..3837f52 100644
 --- a/src/ai/boarderground.cpp
 +++ b/src/ai/boarderground.cpp
 @@ -164,7 +164,12 @@ void cBoarder::updateLeanOffset()
@@ -640,6 +662,18 @@ index 2980b29..b19ca93 100644
  }
  
  // SSX 3's t4Matrix::setRotation.
+@@ -440,7 +445,11 @@ void cBoarder::predictFlight(float time, t4Vector& position, t4Vector& velocity,
+         position = flight.Place;
+         velocity = flight.Velocity;
+         float speed = ~velocity;
++#ifdef TRICKY_PORT
++        if (speed > TerminalVelocity && !port_rule_speed(this)) { // PORT: Uncapped speed
++#else
+         if (speed > TerminalVelocity) {
++#endif
+             velocity *= TerminalVelocity / speed;
+         }
+         time -= 0.2f;
 diff --git a/src/ai/boarderrender.cpp b/src/ai/boarderrender.cpp
 index 97cc3c6..84ebf7c 100644
 --- a/src/ai/boarderrender.cpp
@@ -892,13 +926,31 @@ index 846695f..e45819d 100644
      void clear()
      {
 diff --git a/src/ai/computer.cpp b/src/ai/computer.cpp
-index cff6331..0b3a420 100644
+index cff6331..b8de4f3 100644
 --- a/src/ai/computer.cpp
 +++ b/src/ai/computer.cpp
-@@ -80,6 +80,20 @@ void cComputer::getControlCmd(tControlCmd* cmd)
+@@ -67,7 +67,11 @@ void cComputer::initAlways()
+ 
+ float cComputer::getSkill()
+ {
++#ifdef TRICKY_PORT
++    if (port_rule_difficulty() ? port_rule_difficulty() == 1 : gGameData.Roster.Difficulty == kDifficultyEasy) {
++#else
+     if (gGameData.Roster.Difficulty == kDifficultyEasy) {
++#endif
+         return 0.0f;
+     }
+     if (mAccuracy != 1.0f) {
+@@ -79,7 +83,26 @@ float cComputer::getSkill()
+ void cComputer::getControlCmd(tControlCmd* cmd)
  {
      MEM_fill(cmd, 0, sizeof(tControlCmd));
++#ifdef TRICKY_PORT
++    initSkill(); // PORT: Racer difficulty can change during a race
++    updateTimeWarp(port_rule_no_catch_up() ? 1.0f : setupWarp());
++#else
      updateTimeWarp(setupWarp());
++#endif
 +#ifdef TRICKY_PORT
 +    // PORT: they think 60 times a second at any update rate, and at once in a new control.
 +    if (port_tick_hz != 60 && !tickFrame60() && PortCmdState == ControlState) {
@@ -916,7 +968,7 @@ index cff6331..0b3a420 100644
      switch (ControlState) {
      case CS_FakieCruise:
          cmd->CruiseCmd.CruiseTurn = kFullStick;
-@@ -128,6 +142,10 @@ void cComputer::getControlCmd(tControlCmd* cmd)
+@@ -128,6 +151,10 @@ void cComputer::getControlCmd(tControlCmd* cmd)
          break;
      }
      updateSkill();
@@ -927,6 +979,35 @@ index cff6331..0b3a420 100644
  }
  
  // Rocks to and fro in the gate; near the end of the countdown goes one way, and just before the start the other (later for a less
+@@ -668,6 +695,28 @@ void cComputer::initSkill()
+         LeadAccuracy = 0.50875026f;
+         BaseAccuracy = 1.0f;
+     }
++#ifdef TRICKY_PORT
++    // PORT: Racer difficulty in any kind of event: the game's own values for easy, medium and hard, and for expert riders who
++    // don't ease off in the lead.
++    switch (port_rule_difficulty()) {
++    case 1:
++        LeadAccuracy = 0.27413622f;
++        BaseAccuracy = 0.6069216f;
++        break;
++    case 2:
++        LeadAccuracy = 0.65664715f;
++        BaseAccuracy = 0.87232536f;
++        break;
++    case 3:
++        LeadAccuracy = 0.94908917f;
++        BaseAccuracy = 1.0f;
++        break;
++    case 4:
++        LeadAccuracy = 1.0f;
++        BaseAccuracy = 1.0f;
++        break;
++    }
++#endif
+     if (LeadAccuracy > 1.0f) {
+         LeadAccuracy = 1.0f;
+     }
 diff --git a/src/ai/computer.h b/src/ai/computer.h
 index 0a13f9c..8830bdb 100644
 --- a/src/ai/computer.h

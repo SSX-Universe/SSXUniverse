@@ -29,6 +29,14 @@ const std::vector<Option>& Options() {
       // volumes follow Settings > Audio and its screen shape Settings > Display.
       // Riders in a single race or showoff, the player included. Read as the menus set each event up.
       {"race_riders", "Riders", false, {{"6", "6 (original)"}, {"5", "5"}, {"4", "4"}, {"3", "3"}, {"2", "2"}}, "6", kEvents},
+      // How good computer riders are, in every kind of event and at once. The game asks for easy, medium or hard before a
+      // single race, goes by the heat in a circuit and by the kind of event in the others; expert riders don't ease off in
+      // the lead either.
+      {"racer_difficulty", "Racer difficulty", false,
+       {{"original", "By event (original)"}, {"easy", "Easy"}, {"medium", "Medium"}, {"hard", "Hard"}, {"expert", "Expert"}},
+       "original", kEvents},
+      // In the original computer riders go up to 1.5 times as fast to catch up, and down to 0.7 times to be caught.
+      {"racers_catch_up", "Racers catch up and wait", true, {}, "", kEvents},
       {"hud_detail", "HUD display", false, {{"high", "High"}, {"medium", "Medium"}, {"low", "Low"}}, "high", kDisplay},
       {"speed_units", "Speed units", false, {{"mph", "mph"}, {"kmh", "km/h"}}, "mph", kDisplay},
       {"camera", "Camera", false, {{"near", "Near"}, {"far", "Far"}, {"overhead", "Overhead"}, {"board", "First person"}},
