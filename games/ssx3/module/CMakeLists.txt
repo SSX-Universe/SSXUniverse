@@ -62,9 +62,11 @@ target_compile_options(ssx3_game_code PRIVATE
     # here, every game address is below 2 GB. Implicit function declarations stay errors (they would truncate
     # returned pointers).
     $<$<COMPILE_LANGUAGE:C>:-Wno-error=incompatible-pointer-types -Wno-error=int-conversion>
+    # As on the PS2 and on x86; ARM's compilers take char for unsigned.
+    -fsigned-char
     # Microsoft's C++ ABI sizes member-function pointers by class; give them all the general (GCC-like)
     # representation so the game's casts between member pointer types work.
-    $<$<COMPILE_LANGUAGE:CXX>:-Xclang -fms-memptr-rep=virtual>)
+    $<$<AND:$<PLATFORM_ID:Windows>,$<COMPILE_LANGUAGE:CXX>>:-Xclang -fms-memptr-rep=virtual>)
 
 add_library(ssx3game SHARED
     ${SSX3_PORT_DIR}/core/arena.cpp
@@ -82,6 +84,12 @@ target_include_directories(ssx3game PRIVATE
     ${SSX3_GAME_DIR}/include
     ${SSX_HOST_INCLUDE_DIR})
 target_compile_definitions(ssx3game PRIVATE SSX3AR_WITH_GAME=1 _CRT_SECURE_NO_WARNINGS _HAS_EXCEPTIONS=0)
-target_compile_options(ssx3game PRIVATE -fno-exceptions)
-# /errorlimit:0 reports every unresolved symbol, not just the first 20.
-target_link_options(ssx3game PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG")
+target_compile_options(ssx3game PRIVATE -fno-exceptions -fsigned-char)
+if(WIN32)
+    # /errorlimit:0 reports every unresolved symbol, not just the first 20.
+    target_link_options(ssx3game PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG")
+else()
+    # The module's own names stay its own (-Bsymbolic): the game replaces operator new, and its functions share names
+    # with other libraries'. Only the module's entry point is seen from outside.
+    target_link_options(ssx3game PRIVATE "LINKER:--error-limit=0" "LINKER:-Bsymbolic" "LINKER:--exclude-libs,ALL")
+endif()

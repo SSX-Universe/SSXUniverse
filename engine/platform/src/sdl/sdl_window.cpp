@@ -35,6 +35,7 @@ Key MapKey(SDL_Scancode sc) {
     case SDL_SCANCODE_RETURN:
     case SDL_SCANCODE_KP_ENTER: return Key::Enter;
     case SDL_SCANCODE_SPACE: return Key::Space;
+    case SDL_SCANCODE_AC_BACK:  // Android's Back
     case SDL_SCANCODE_ESCAPE: return Key::Escape;
     case SDL_SCANCODE_TAB: return Key::Tab;
     case SDL_SCANCODE_BACKSPACE: return Key::Backspace;
@@ -160,6 +161,9 @@ public:
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (desc.resizable) flags |= SDL_WINDOW_RESIZABLE;
     if (desc.hidden) flags |= SDL_WINDOW_HIDDEN;
+#if defined(__ANDROID__)
+    flags |= SDL_WINDOW_FULLSCREEN;  // over the system's bars
+#endif
     if (desc.graphicsApi == GraphicsApi::Vulkan) flags |= SDL_WINDOW_VULKAN;
     window_ = SDL_CreateWindow(desc.title.c_str(), desc.width, desc.height, flags);
     if (!window_) {
@@ -225,6 +229,10 @@ public:
   }
 
   void SetWindowMode(WindowMode mode, int width, int height) override {
+#if defined(__ANDROID__)
+    (void)mode, (void)width, (void)height;
+    return;  // always the whole screen
+#endif
     switch (mode) {
       case WindowMode::Windowed: {
         SDL_SetWindowFullscreen(window_, false);
@@ -421,6 +429,10 @@ bool Init(bool verbose) {
     SDL_SetLogPriorities(SDL_LOG_PRIORITY_DEBUG);
     SDL_SetLogPriority(SDL_LOG_CATEGORY_INPUT, SDL_LOG_PRIORITY_INFO);  // it lists controllers by their serial numbers
   }
+#if defined(__ANDROID__)
+  SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");  // to us, as Escape, instead of closing the app
+  SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
     log::Error("SDL_Init failed: {}", SDL_GetError());
     return false;

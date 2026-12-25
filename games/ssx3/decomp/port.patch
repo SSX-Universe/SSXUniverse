@@ -1,8 +1,8 @@
 diff --git a/include/common.h b/include/common.h
-index 79367ba..e1b687a 100644
+index 79367ba..c9cad3f 100644
 --- a/include/common.h
 +++ b/include/common.h
-@@ -1,15 +1,13 @@
+@@ -1,20 +1,20 @@
  #ifndef COMMON_H
  #define COMMON_H
  
@@ -21,8 +21,15 @@ index 79367ba..e1b687a 100644
 -typedef long long          int64_t;
 +typedef uint64_t ulong;
  
++#ifndef SSX3_PORT // PORT: stdint.h has them, and not everywhere as the same types
  typedef unsigned char      uint8_t;
  typedef unsigned short     uint16_t;
+ typedef unsigned int       uint32_t;
+ typedef unsigned long long uint64_t;
++#endif
+ 
+ // On the declaration of a variable that a -G0 library (realcore, the sound library) defines in .data: code built
+ // with the default -G8 would reach a small one through $gp, while retail's addresses it absolutely. Only the EE
 diff --git a/include/ctype.h b/include/ctype.h
 deleted file mode 100644
 index d33e30f..0000000
@@ -6802,7 +6809,7 @@ index a46e7d4..9454409 100644
 +extern const char gStlBlockTag[] = "StlBlock";
 +// PORT: end of that data
 diff --git a/src/bx/bxstring.cpp b/src/bx/bxstring.cpp
-index 7d628fa..2f5f709 100644
+index 7d628fa..1a33d98 100644
 --- a/src/bx/bxstring.cpp
 +++ b/src/bx/bxstring.cpp
 @@ -8,6 +8,14 @@
@@ -6909,7 +6916,17 @@ index 7d628fa..2f5f709 100644
          getData()->NumRefs = 1;
      }
  }
-@@ -615,4 +623,14 @@ void cBXString::trimLeft()
+@@ -469,7 +477,8 @@ cBXString cBXString::spanExcluding(const char* chars) const
+ // scheme), reserves that much, then formats in place.
+ void cBXString::vprintf(const char* format, va_list args)
+ {
+-    va_list argList = args;
++    va_list argList;
++    va_copy(argList, args); // PORT: not a plain copy everywhere
+     int maxLen = 1;
+     const char* fmt;
+     for (fmt = format; *fmt != 0; fmt++) {
+@@ -615,4 +624,14 @@ void cBXString::trimLeft()
  }
  
  // .data/.sdata/.rodata at this point of the file in retail (the linked build takes it from the asm piece).

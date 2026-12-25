@@ -11,6 +11,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Microsoft's C++ runtime is part of the program: where it isn't installed the launcher wouldn't start, and couldn't say why.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+if(NOT MSVC)
+  # As on x86 and the PS2: ARM's compilers take char for unsigned, and SSX Online has code of the games' in it.
+  add_compile_options(-fsigned-char)
+endif()
+
 option(SSX_BUILD_TESTS "Build unit tests" ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")

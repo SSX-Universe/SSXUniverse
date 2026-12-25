@@ -102,6 +102,15 @@ Pass `--settings-file=<scratch path>` (and `--no-save` where the run should not 
 
 Visual changes should be checked with `--screenshot` (it captures through the RHI, so it works headless of the OS) with SDL_GPU's debug mode on (it enables the Vulkan validation layer or the D3D12 debug layer), which is the default in Debug. `--gpu-driver=vulkan|direct3d12` picks the driver for one run; check visual changes on both. Tests run on the Null backend and need no GPU.
 
+For Android (ADR 0008; what is left is in `docs/android-todo.md`), with the SDK, an NDK and CMake from Android Studio, a JDK and the decomp clones as above:
+
+```powershell
+python tools/android/build_apk.py --abi arm64-v8a            # build/android/SSXUniverse.apk, for phones; --install puts it on a connected one
+python tools/android/build_apk.py --abi x86_64 --out build/android-x86   # for the emulator
+```
+
+The first build of each takes minutes. `adb logcat -s SSXUniverse` shows the log, and a test run's options go in the activity's `args`: `adb shell am start -n io.github.glitcherog.ssxuniverse/.LauncherActivity --es args "'--settings=display'"`. SSE code goes through `ps2/simd.h`, and plain `char` is signed everywhere (`-fsigned-char`).
+
 Versions and licences of dependencies are in `third_party/README.md`. The provisional stack decisions are in `docs/adr/0001-initial-stack.md`.
 
 ## Design guidance

@@ -230,7 +230,7 @@ private:
   static online::Vec3 RiderAt(const Look& look) { return {-105.0f, look.closer * 320.0f - 100.0f, look.up * look.closer * 65.0f - 80.0f}; }
   static constexpr online::Vec3 kRiderAway{-250.0f, -650.0f, -215.0f}, kBoardAt{-100.0f, 45.0f, 15.0f};
   // Four times as far aside as in the game, to be out of sight on a wide screen too.
-  static constexpr online::Vec3 kBoardAway{4.0f * game::cfm_sav::FE_EquipScreen_kBoardFarPosition_X, game::cfm_sav::FE_EquipScreen_kBoardFarPosition_Y, -232.0f};
+  static inline const online::Vec3 kBoardAway{4.0f * game::cfm_sav::FE_EquipScreen_kBoardFarPosition_X, game::cfm_sav::FE_EquipScreen_kBoardFarPosition_Y, -232.0f};
 
   // In the game a button shows an uber; here the one that is looked at is shown over and over.
   void Perform(const Look& look) {

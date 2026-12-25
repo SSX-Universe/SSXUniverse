@@ -1,7 +1,7 @@
 // Helpers graphics_man.cpp shares with the other native renderer files (graphics_3d.cpp, graphics_char.cpp).
 #pragma once
 
-#include <xmmintrin.h>
+#include "ps2/simd.h"
 
 #include "graphics_native.h"
 

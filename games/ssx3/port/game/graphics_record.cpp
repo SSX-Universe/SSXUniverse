@@ -28,7 +28,7 @@
 #include <stdlib.h>
 #include <stddef.h>
 #include <string.h>
-#include <xmmintrin.h>
+#include "ps2/simd.h"
 
 #include <algorithm>
 #include <condition_variable>

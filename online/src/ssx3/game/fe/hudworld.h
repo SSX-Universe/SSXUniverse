@@ -141,7 +141,9 @@ struct cHUDWorld {
 extern cHUDWorld* HUDWorld; // whose turn it is
 
 // The port's ps2/ui.h and ps2/cheats.h
-static inline float port_ui_margin() { return HUDWorld->Margin; }
+// The race display's margin is its own, not the course picture's that common.h declares, so it has another name.
+static inline float hud_ui_margin() { return HUDWorld->Margin; }
+#define port_ui_margin hud_ui_margin
 enum ePortUIAnchor {
     kPortUIAnchorNone = 0,
     kPortUIAnchorLeft = 1,    // moves out to the picture's left edge

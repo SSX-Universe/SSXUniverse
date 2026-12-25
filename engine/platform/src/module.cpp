@@ -13,6 +13,13 @@
 #if defined(_WIN32)
 #include <windows.h>
 #include <shellapi.h>
+#else
+#include <dlfcn.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include <map>
+#include <mutex>
 #endif
 
 namespace ssx::platform {
@@ -84,6 +91,25 @@ public:
 private:
   HMODULE module_;
 };
+#else
+class PosixLibrary final : public DynamicLibrary {
+public:
+  explicit PosixLibrary(void* library) : library_(library) {}
+  void* Find(const char* name) override { return dlsym(library_, name); }
+  // The host only unloads a module once all of its threads have ended.
+  bool Unload(double) override {
+    if (library_) dlclose(library_);
+    library_ = nullptr;
+    return true;
+  }
+
+private:
+  void* library_;
+};
+
+// munmap needs the size of what was reserved.
+std::mutex g_reservedMutex;
+std::map<void*, size_t> g_reserved;
 #endif
 
 }  // namespace
@@ -99,8 +125,11 @@ void* ReserveAddressSpace(u64 size) {
 #if defined(_WIN32)
   return VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_NOACCESS);
 #else
-  (void)size;
-  return nullptr;
+  void* const address = mmap(nullptr, static_cast<size_t>(size), PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+  if (address == MAP_FAILED) return nullptr;
+  const std::lock_guard lock(g_reservedMutex);
+  g_reserved[address] = static_cast<size_t>(size);
+  return address;
 #endif
 }
 
@@ -108,9 +137,11 @@ bool CommitAddressSpace(void* address, u64 size) {
 #if defined(_WIN32)
   return VirtualAlloc(address, size, MEM_COMMIT, PAGE_READWRITE) != nullptr;
 #else
-  (void)address;
-  (void)size;
-  return false;
+  // Whole pages, whose size differs between machines (16 KB on newer phones).
+  const uintptr_t page = static_cast<uintptr_t>(sysconf(_SC_PAGESIZE));
+  const uintptr_t from = reinterpret_cast<uintptr_t>(address) / page * page;
+  const uintptr_t to = (reinterpret_cast<uintptr_t>(address) + static_cast<uintptr_t>(size) + page - 1) / page * page;
+  return mprotect(reinterpret_cast<void*>(from), to - from, PROT_READ | PROT_WRITE) == 0;
 #endif
 }
 
@@ -118,7 +149,11 @@ void ReleaseAddressSpace(void* address) {
 #if defined(_WIN32)
   VirtualFree(address, 0, MEM_RELEASE);
 #else
-  (void)address;
+  const std::lock_guard lock(g_reservedMutex);
+  if (const auto it = g_reserved.find(address); it != g_reserved.end()) {
+    munmap(it->first, it->second);
+    g_reserved.erase(it);
+  }
 #endif
 }
 
@@ -131,8 +166,19 @@ std::unique_ptr<DynamicLibrary> LoadDynamicLibrary(const std::string& path) {
   }
   return std::make_unique<WinLibrary>(module);
 #else
-  (void)path;
-  return nullptr;
+#if defined(__ANDROID__)
+  // The package's libraries are not files in a folder: the system finds them by name alone.
+  const std::string name = path.substr(path.find_last_of('/') + 1);
+#else
+  const std::string& name = path;
+#endif
+  void* const library = dlopen(name.c_str(), RTLD_NOW | RTLD_LOCAL);
+  if (!library) {
+    const char* const why = dlerror();
+    log::Error("Could not load {} ({})", path, why ? why : "no reason given");
+    return nullptr;
+  }
+  return std::make_unique<PosixLibrary>(library);
 #endif
 }
 
@@ -152,6 +198,10 @@ std::string GetExecutablePath() {
   const DWORD n = GetModuleFileNameW(nullptr, buffer, static_cast<DWORD>(std::size(buffer)));
   if (n == 0 || n >= std::size(buffer)) return {};
   return Narrow(buffer);
+#elif defined(__linux__) && !defined(__ANDROID__)
+  char buffer[4096];
+  const ssize_t n = readlink("/proc/self/exe", buffer, sizeof(buffer));
+  return n > 0 && n < static_cast<ssize_t>(sizeof(buffer)) ? std::string(buffer, static_cast<size_t>(n)) : std::string();
 #else
   return {};
 #endif

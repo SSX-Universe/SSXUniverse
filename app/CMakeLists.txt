@@ -1,4 +1,4 @@
-add_executable(ssxuniverse
+set(ssx_app_sources
   src/main.cpp
   src/input_mapper.cpp
   src/launcher_sound.cpp
@@ -10,6 +10,14 @@ add_executable(ssxuniverse
   src/party_link.cpp
   src/screenshot.cpp
 )
+if(ANDROID)
+  # A library that SDL's activity loads and starts (android/, engine/platform/src/sdl/android_main.cpp).
+  add_library(ssxuniverse SHARED ${ssx_app_sources} "${CMAKE_SOURCE_DIR}/engine/platform/src/sdl/android_main.cpp")
+  target_link_libraries(ssxuniverse PRIVATE ${SSX_SDL3_TARGET} log)
+  set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS main=SsxMain)
+else()
+  add_executable(ssxuniverse ${ssx_app_sources})
+endif()
 target_link_libraries(ssxuniverse PRIVATE ssx_launcher ssx_audio ssx_host ssx_game_ssx ssx_game_tricky ssx_game_ssx3 ssx_game_ontour ssx_online_ssx3 ssx_online ssx_game_common ssx_stb)
 ssx_target_defaults(ssxuniverse)
 
@@ -17,8 +25,9 @@ ssx_target_defaults(ssxuniverse)
 # build it go in generated/, and debug information in pdb/, both beside app/ in the build folder.
 set(ssx_generated_dir "${CMAKE_BINARY_DIR}/generated/app")
 set_target_properties(ssxuniverse PROPERTIES
-  OUTPUT_NAME "SSX Universe"
+  OUTPUT_NAME "$<IF:$<BOOL:${ANDROID}>,main,SSX Universe>"
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/app"
+  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/app"
   PDB_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/pdb")
 # What older builds left in app/: the program under its old name, the font licence, generated sources, CMake's own
 # files and debug information. Removed after each build so an existing build folder ends up the same as a new one.

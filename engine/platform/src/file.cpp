@@ -10,6 +10,10 @@
 #include <filesystem>
 #include <fstream>
 
+#if defined(__ANDROID__)
+#include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_system.h>
+#endif
 #if defined(_WIN32)
 #include <windows.h>
 #include <winioctl.h>
@@ -50,6 +54,10 @@ std::filesystem::path ToPath(const std::string& utf8) { return std::filesystem::
 struct FileReader::Impl {
   HANDLE handle = INVALID_HANDLE_VALUE;
   u32 sectorSize = 1;  // > 1 for raw devices, which need aligned reads
+};
+#elif defined(__ANDROID__)
+struct FileReader::Impl {
+  SDL_IOStream* stream = nullptr;
 };
 #else
 struct FileReader::Impl {
@@ -113,6 +121,39 @@ bool FileReader::ReadAt(u64 offset, void* dst, size_t size) {
   std::vector<u8> temp(static_cast<size_t>(end - start));
   if (!ReadExact(impl_->handle, start, temp.data(), temp.size())) return false;
   std::memcpy(dst, temp.data() + (offset - start), size);
+  return true;
+}
+#elif defined(__ANDROID__)
+// Through SDL, which opens what the system's file picker gives as well: a content:// address, not a path.
+bool FileReader::Open(const std::string& path) {
+  Close();
+  impl_->stream = SDL_IOFromFile(path.c_str(), "rb");
+  if (!impl_->stream) return false;
+  const Sint64 size = SDL_GetIOSize(impl_->stream);
+  if (size < 0) {
+    Close();
+    return false;
+  }
+  size_ = static_cast<u64>(size);
+  return true;
+}
+
+void FileReader::Close() {
+  if (impl_ && impl_->stream) SDL_CloseIO(impl_->stream);
+  if (impl_) impl_->stream = nullptr;
+  size_ = 0;
+}
+
+bool FileReader::IsOpen() const { return impl_->stream != nullptr; }
+
+bool FileReader::ReadAt(u64 offset, void* dst, size_t size) {
+  if (!IsOpen() || offset + size > size_) return false;
+  if (SDL_SeekIO(impl_->stream, static_cast<Sint64>(offset), SDL_IO_SEEK_SET) < 0) return false;
+  for (size_t done = 0; done < size;) {
+    const size_t got = SDL_ReadIO(impl_->stream, static_cast<u8*>(dst) + done, size - done);
+    if (got == 0) return false;
+    done += got;
+  }
   return true;
 }
 #else
@@ -213,7 +254,11 @@ std::vector<DirectoryEntry> ListDirectory(const std::string& path) {
     if (!e.isDirectory) e.size = it->file_size(ec2);
     const auto written = it->last_write_time(ec2);
     if (!ec2) {
+#if defined(_WIN32)
       const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(written);
+#else
+      const auto sys = std::chrono::file_clock::to_sys(written);  // libc++ has no clock_cast yet
+#endif
       e.modifiedUnix = std::chrono::duration_cast<std::chrono::seconds>(sys.time_since_epoch()).count();
     }
     out.push_back(std::move(e));
@@ -259,6 +304,23 @@ u64 FreeDiskSpace(const std::string& path) {
 }
 
 std::string FileName(const std::string& path) {
+#if defined(__ANDROID__)
+  // What the system's file picker gives: the path is one part of the address, with its marks written as %XX.
+  if (path.starts_with("content://")) {
+    std::string plain;
+    for (size_t i = 0; i < path.size(); ++i) {
+      const auto digit = [&](size_t at) { return at < path.size() ? std::string_view("0123456789ABCDEF").find(static_cast<char>(std::toupper(static_cast<unsigned char>(path[at])))) : std::string_view::npos; };
+      const size_t high = digit(i + 1), low = digit(i + 2);
+      if (path[i] == '%' && high != std::string_view::npos && low != std::string_view::npos) {
+        plain.push_back(static_cast<char>(high * 16 + low));
+        i += 2;
+      } else {
+        plain.push_back(path[i]);
+      }
+    }
+    return plain.substr(plain.find_last_of("/:") + 1);
+  }
+#endif
   const auto u8name = ToPath(path).filename().u8string();
   return std::string(reinterpret_cast<const char*>(u8name.data()), u8name.size());
 }
@@ -270,6 +332,9 @@ std::string GetLocalDataPath() {
   wchar_t buffer[MAX_PATH * 2];
   const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", buffer, static_cast<DWORD>(std::size(buffer)));
   if (n > 0 && n < std::size(buffer)) base = Narrow(buffer) + "\\SSX Universe\\";
+#elif defined(__ANDROID__)
+  // The app's own folder on the shared storage: big enough for games, gone with the app, and reachable from a computer.
+  if (const char* external = SDL_GetAndroidExternalStoragePath()) base = std::string(external) + "/";
 #else
   if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg) {
     base = std::string(xdg) + "/ssx-universe/";

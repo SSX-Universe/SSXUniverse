@@ -3,6 +3,7 @@
 #include "outside.h"
 #include "bx/bxutil.h"
 #include "ai/rideranim.h"
+#include "eamath.h" // tquat::setAxisAngle, an inline
 #include "animation/animmodel.h"
 #include "animation/animsequencer.h"
 #include "animation/animdatabase.h"

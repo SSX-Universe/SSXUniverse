@@ -476,7 +476,8 @@ cBXString cBXString::spanExcluding(const char* chars) const
 // scheme), reserves that much, then formats in place.
 void cBXString::vprintf(const char* format, va_list args)
 {
-    va_list argList = args;
+    va_list argList;
+    va_copy(argList, args); // PORT: not a plain copy everywhere
     int maxLen = 1;
     const char* fmt;
     for (fmt = format; *fmt != 0; fmt++) {

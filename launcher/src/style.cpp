@@ -42,8 +42,18 @@ bool ParseColor(std::string_view s, Color& out) {
 
 bool ParseNumber(std::string_view s, float& out) {
   float v = 0.0f;
+#if defined(__cpp_lib_to_chars)
   const auto [end, error] = std::from_chars(s.data(), s.data() + s.size(), v);
-  if (error != std::errc{} || end != s.data() + s.size() || !std::isfinite(v) || std::abs(v) > 100000.0f) return false;
+  if (error != std::errc{} || end != s.data() + s.size()) return false;
+#else
+  // A library whose from_chars has no floats (Android's). Nothing sets a locale, so strtof reads a point too.
+  if (s.empty() || s.find_first_not_of("0123456789+-.eE") != std::string_view::npos || s[0] == '+') return false;
+  const std::string text(s);
+  char* end = nullptr;
+  v = std::strtof(text.c_str(), &end);
+  if (end != text.c_str() + text.size()) return false;
+#endif
+  if (!std::isfinite(v) || std::abs(v) > 100000.0f) return false;
   out = v;
   return true;
 }

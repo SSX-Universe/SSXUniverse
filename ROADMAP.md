@@ -234,7 +234,8 @@ Goal: widen the platform list and make installing and updating painless.
 
 - [ ] macOS (MoltenVK first; evaluate a native Metal backend)
 - [ ] Steam Deck and handheld tuning (resolution scaling, power, suspend and resume)
-- [ ] Android and other targets, as demand and decomp support allow
+- [~] Android (ADR 0008): the launcher and SSX 3's module build for arm64 phones and the emulator, and the launcher starts, by touch and with the Back button; what is left is in `docs/android-todo.md`
+- [ ] Other targets, as demand and decomp support allow
 - [ ] Packaging per platform (installer, portable build, Flatpak or AppImage)
 - [ ] Update mechanism for the launcher itself (no game data, ever)
 - [ ] Accessibility pass: remapping, text scale, colour contrast, subtitle options

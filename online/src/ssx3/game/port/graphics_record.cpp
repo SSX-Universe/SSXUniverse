@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <stddef.h>
 #include <string.h>
-#include <xmmintrin.h>
+#include "simd.h"
 #include <algorithm>
 #include <condition_variable>
 #include <mutex>

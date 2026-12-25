@@ -2,7 +2,7 @@
 // Helpers graphics_man.cpp shares with the other native renderer files (graphics_3d.cpp, graphics_char.cpp).
 #pragma once
 
-#include <xmmintrin.h>
+#include "simd.h"
 #include "port/graphics_native.h"
 
 namespace ssx::online::ssx3::game {

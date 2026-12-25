@@ -217,7 +217,7 @@ inline t2Vector::t2Vector(const t4Vector& v)
     y = v.y;
 }
 
-// A quaternion (PSP name). setAxisAngle is defined in animation/animmodel.h.
+// A quaternion (PSP name). setAxisAngle is defined in eamath.h.
 struct t4Matrix;
 struct tQuaternion;
 
