@@ -20,6 +20,7 @@ is in [online-todo.md](online-todo.md).
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Rendering | Trails behind the board | to check | The lit edge (blend mode 8, frame times 1 + alpha) was drawn as nothing, leaving only the dark edge as a thin line; now as SSX 3's port draws that mode. Compare with the original. |
+| Rendering | Riders' shadows explode on the ground in places | open | Reported by the owner. Test pictures show it too: on Garibaldi's blue-painted wall and at one place on the course `test_course=5` a rider's shadow is stretched into a long dark streak. Look at the shadow's projection onto the patches (`draw_patch_projected`, `cPlayerShadow`). |
 | Rendering | Shadows on models (rails, ramps) | open | The ground's patches take riders' shadows (`drawQueued`); check whether models do too on the PS2 (`cPS2GridMesh::Render`, listed as unported). |
 | Rendering | Riders' faces (morph targets) | open | The character program blended the face's keys; the port draws one. |
 | Rendering | Riders' environment (shine) pass | open | The second pass of the character program. |
