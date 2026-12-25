@@ -1,7 +1,7 @@
 # SSX Tricky in SSX Online: plan
 
-Status: **proposed** (2026-12-25). Nothing here is a decision until the owner agrees to it; what is decided is in
-[ADR 0006](../adr/0006-ssx-online-engine.md). The work items are in [online-todo.md](../online-todo.md) under SSX Tricky.
+Status: **proposed** (2026-12-25), with the owner's answers under "Decided by the owner". What is decided for every game is
+in [ADR 0006](../adr/0006-ssx-online-engine.md). The work items are in [online-todo.md](../online-todo.md) under SSX Tricky.
 The port, which this copies from, has [a plan](tricky-port.md) and [a list](../tricky-port-todo.md) of its own.
 
 ## Already settled (ADR 0006)
@@ -60,7 +60,6 @@ These are every game's, to be added in neutral terms and tested without Tricky:
 | --- | --- |
 | Laps | Tokyo Megaplex is ridden three times round. `CourseRoute` and `Race` only know a way from a start to a finish. |
 | An event of one game with another's rider | Today the course's game also gives the riding, and a character from another game is swapped for one of its own (`startOnline` in `app/src/main.cpp`). |
-| Lists for more than one game | The app fills the lobby's maps, characters and options for SSX 3 alone. |
 
 Three things to watch in the copies:
 
@@ -81,10 +80,10 @@ same: the sound code is compared function by function first.
 Each ends with something to look at, and SSX 3 has to ride exactly as before after each (`--online-check-ride` and the
 tests).
 
-1. **Groundwork.** `online/src/tricky` with its library, content ids and place in the app's list of games; the lobby filled
-   from any number of games; laps in the engine. Tricky's list of courses and riders goes in `games/tricky`, and their lobby
-   pictures come from its importer, so both are agreed with the port's session. Nothing of Tricky shows in SSX Online until
-   step 3 works.
+1. **Groundwork.** *Done:* the lobby's lists come from any number of games, Tricky's courses and riders among them, and an
+   event keeps to one game. Tricky's have no content ids until something can load them, and the lobby says so. *Left:*
+   `online/src/tricky` with its library, content ids and place in the app's list of games; laps in the engine; and pictures
+   for the lists from Tricky's importer, which is agreed with the port's session.
    *Done when* the tests have a made-up second game with a course of three laps.
 2. **A course to look at.** Tricky's course loading and drawing (`world/coursedata`, `main/courseresolve*`,
    `render/`, and the port's `graphics_*`), as an `online::CoursePicture`, and its ground, rails, paths, start and finish
@@ -98,7 +97,7 @@ tests).
    an outfit and board.
    *Done when* a race and a showoff against five computer riders on every course play through in Single Event.
 5. **Together.** What others have to know of a Tricky rider (flights, tricks, sounds, hits) sent and checked like SSX 3's;
-   raising `kCompatibility`; a waiting room if there is to be one.
+   raising `kCompatibility`; and the lobby in Tricky's style (below).
    *Done when* two machines finish a race on Garibaldi, also with the connection made bad on purpose.
 6. **Mixing.** See below.
 
@@ -128,12 +127,26 @@ time.
 - What the port fixes later doesn't reach the copy by itself. Each copied file is noted with the commit it came from, so that
   later fixes can be looked up and taken over.
 
-## Questions for the owner
+## A lobby in Tricky's style
 
-1. **One game for each event at first**, and mixing afterwards as a step of its own? Proposed: yes.
-2. **Event types:** Race as Tricky's race, and Slopestyle as its Showoff, with its own time limits, on every course. Proposed:
-   yes, as Settings > Games > SSX Tricky > Unrestrict tracks does in the port.
-3. **Outfits and boards:** all open from the start, as with SSX 3? In Tricky they are earned, and boards differ in how they
-   ride. Proposed: all open.
-4. **The lobby:** which place of Tricky's should a party wait in? Its character select stage is there and drawn by the port.
-   Proposed: that, and the plain list of players until step 5.
+Asked for by the owner: when the game is changed to SSX Tricky, the lobby should be one in Tricky's style. Not to be started
+until the owner says so.
+
+- **The place:** the stage of Tricky's character select, from the front end's own world (`DATA/MODELS/SSXFE.BIG`, loaded by
+  `fe/fe3dscene.cpp`), as an `online::WaitingRoom` from Tricky's `Content`. It has a platform for each of the twelve riders
+  (`mdl_Cplatform_...`), room enough for a party of six. The riders do what they do there in the game.
+- **When it changes:** the room is today that of the game this player's *character* is from (`app/src/main.cpp`). It becomes
+  that of the *event's* game, so that everybody in a party sees the same one, and changes as soon as the host changes the
+  game. With one game for each event the two are the same, but for whoever doesn't have the game.
+- **What is needed first:** Tricky's course loading and drawing (step 2) and its riders with their animations (step 3).
+- **In Single Event:** it has no room for SSX 3 either. Whether it gets one is to be asked when this is started.
+- **The look of the menu itself** (letters, colours, sounds) follows Settings > Display > Launcher style today, never the
+  event's game, which was the owner's decision. Tricky's importer already makes such a style (`art/style`), so the lobby could
+  take it on while the game is Tricky. To be asked when this is started, since it changes that decision.
+
+## Decided by the owner (2026-12-25)
+
+1. **One game for each event at first**, to have everything working; mixing afterwards.
+2. **Event types:** Race is Tricky's race and Slopestyle its Showoff, with its own time limits, on every course.
+3. **Outfits and boards** are all open from the start.
+4. **The lobby** is in Tricky's style when the game is Tricky, as above.

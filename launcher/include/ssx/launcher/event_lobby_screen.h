@@ -92,8 +92,8 @@ struct EventSettings {
 // the game and the map, and the others say that they are ready instead of starting.
 enum class LobbyKind { SingleEvent, Online };
 
-// An entry picked from a tabbed list: a tab per installed game, then Custom. Maps and
-// characters are not tied to the event's game: mixing them is the point of SSX Online.
+// An entry picked from a tabbed list: the event's game, then Custom. For now an event keeps to one game, whose maps and
+// characters it has (docs/plans/tricky-online.md); EventLobbyScreen::Offers is what mixing them will change.
 struct ListChoice {
   int tab = 0;    // index into LobbyContent::games, or games.size() for Custom
   int index = 0;  // into that tab's list
@@ -181,7 +181,7 @@ public:
   void SetReady(bool ready) { ready_ = ready; }
   // Whether the party's event can be played here: its game and course are installed.
   bool CanPlay() const;
-  // Selects by content id. False if there is none such here.
+  // Selects by content id, a map with the game it is from, a character only from the event's game. False if there is none such.
   bool PickMap(const std::string& contentId);
   bool PickCharacter(const std::string& contentId);
   // Whom the player chose last, by content id. SetContent selects them if they are there; if not, they are still remembered.
@@ -255,6 +255,7 @@ private:
   void DrawParty(Frame& f);
   void DrawNames(Frame& f);
   bool HasScene() const { return kind_ == LobbyKind::Online && scene_.shown; }
+  bool Lacks(const PartyPlayer& p) const;  // the game or map that the host chose
   std::string NameOfCharacter(const std::string& contentId) const;
   bool Follows() const { return kind_ == LobbyKind::Online && !party_.host; }  // the host chooses, not this player
   void OpenPanel(Panel panel);
@@ -267,6 +268,11 @@ private:
   std::string TabName(int tab) const;
   int CustomTab() const { return static_cast<int>(content_.games.size()); }
   int TabCount() const { return CustomTab() + 1; }
+  // Whether the event can have that tab's maps and characters: its own game's, and custom ones.
+  bool Offers(int tab) const { return tab == game_ || tab == CustomTab(); }
+  // Makes it an event of that game, with the map and characters it had there last.
+  void SetGame(int game);
+  int FirstGame() const;  // for who hasn't chosen one
 
   ui::Theme theme_;
   LobbyKind kind_;
@@ -283,7 +289,13 @@ private:
   bool hasEvent_ = false;  // what the host chose is there
   LobbyContent content_;
   int game_ = 0;
+  bool gameChosen_ = false;  // by the player or their host
   MapChoice map_;
+  struct Picks {
+    int map = 0;
+    std::array<int, kMaxLocalPlayers> characters{};
+  };
+  std::map<std::string, Picks> picks_;  // of the games that the event was of before, by id
   EventSettings settings_;
   int otherOpponents_ = 0;  // of the other kind of lobby
   std::map<std::string, std::map<std::string, std::string>> choices_;  // by game and option

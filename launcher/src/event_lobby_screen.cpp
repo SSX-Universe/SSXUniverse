@@ -169,6 +169,7 @@ bool EventLobbyScreen::PickMap(const std::string& contentId) {
     const std::vector<LobbyMap>& maps = *TabMaps(tab);
     for (size_t i = 0; i < maps.size(); ++i) {
       if (maps[i].contentId != contentId) continue;
+      if (tab < CustomTab()) SetGame(tab);
       map_ = {tab, static_cast<int>(i)};
       return true;
     }
@@ -178,6 +179,7 @@ bool EventLobbyScreen::PickMap(const std::string& contentId) {
 
 bool EventLobbyScreen::PickCharacter(const std::string& contentId) {
   for (int tab = 0; !contentId.empty() && tab < TabCount(); ++tab) {
+    if (!Offers(tab)) continue;
     const std::vector<LobbyCharacter>& names = *TabCharacters(tab);
     for (size_t i = 0; i < names.size(); ++i) {
       if (names[i].contentId != contentId) continue;
@@ -186,6 +188,41 @@ bool EventLobbyScreen::PickCharacter(const std::string& contentId) {
     }
   }
   return false;
+}
+
+void EventLobbyScreen::SetGame(int game) {
+  gameChosen_ = true;
+  if (game == game_ || game < 0 || game >= CustomTab()) return;
+  if (const LobbyGame* before = CurrentGame()) {
+    Picks& kept = picks_[before->id];
+    if (map_.tab == game_) kept.map = map_.index;
+    for (size_t i = 0; i < seats_.size(); ++i) {
+      if (seats_[i].character.tab == game_) kept.characters[i] = seats_[i].character.index;
+    }
+  }
+  game_ = game;
+  const LobbyGame& now = content_.games[static_cast<size_t>(game)];
+  const auto had = picks_.find(now.id);
+  const auto within = [](int index, size_t count) { return std::clamp(index, 0, std::max(0, static_cast<int>(count) - 1)); };
+  map_ = {game, had != picks_.end() ? within(had->second.map, now.maps.size()) : 0};
+  for (size_t i = 0; i < seats_.size(); ++i) {
+    const int index = had != picks_.end() ? within(had->second.characters[i], now.characters.size()) : Wrap(static_cast<int>(i), static_cast<int>(now.characters.size()));
+    seats_[i].character = {game, index};
+  }
+  if (had == picks_.end()) PickCharacter(lastCharacter_);
+}
+
+int EventLobbyScreen::FirstGame() const {
+  int playable = -1;
+  for (int i = 0; i < CustomTab(); ++i) {
+    const LobbyGame& g = content_.games[static_cast<size_t>(i)];
+    for (const LobbyCharacter& c : g.characters) {
+      if (!lastCharacter_.empty() && c.contentId == lastCharacter_) return i;  // whom they rode as last
+    }
+    const bool plays = std::any_of(g.maps.begin(), g.maps.end(), [](const LobbyMap& m) { return !m.contentId.empty(); });
+    if (plays && playable < 0) playable = i;
+  }
+  return std::max(0, playable);
 }
 
 void EventLobbyScreen::SetParty(const PartyView& party) {
@@ -198,7 +235,7 @@ void EventLobbyScreen::SetParty(const PartyView& party) {
   hasEvent_ = false;
   for (int i = 0; i < CustomTab(); ++i) {
     if (content_.games[static_cast<size_t>(i)].id != party.gameId) continue;
-    game_ = i;
+    SetGame(i);
     hasEvent_ = PickMap(party.courseId);
     choices_[party.gameId] = party.choices;
   }
@@ -283,10 +320,11 @@ void EventLobbyScreen::SetContent(LobbyContent content) {
     }
     return -1;
   };
-  game_ = std::max(0, findTab(gameId) == CustomTab() ? 0 : findTab(gameId));
+  const int same = findTab(gameId);
+  game_ = gameChosen_ && same >= 0 && same < CustomTab() ? same : FirstGame();
 
-  map_ = {};
-  if (const int tab = findTab(mapTab); tab >= 0) {
+  map_ = {game_, 0};
+  if (const int tab = findTab(mapTab); tab >= 0 && Offers(tab)) {
     const std::vector<LobbyMap>& maps = *TabMaps(tab);
     for (size_t i = 0; i < maps.size(); ++i) {
       if (maps[i].name == mapName) map_ = {tab, static_cast<int>(i)};
@@ -298,7 +336,7 @@ void EventLobbyScreen::SetContent(LobbyContent content) {
   for (int i = 0; i < kMaxLocalPlayers; ++i) {
     LobbySeat& seat = seats_[static_cast<size_t>(i)];
     seat.character = {game_, Wrap(i, fallbackCount)};
-    if (const int tab = findTab(characterTab[static_cast<size_t>(i)]); tab >= 0) {
+    if (const int tab = findTab(characterTab[static_cast<size_t>(i)]); tab >= 0 && Offers(tab)) {
       const std::vector<LobbyCharacter>& names = *TabCharacters(tab);
       for (size_t n = 0; n < names.size(); ++n) {
         if (names[n].name == characterName[static_cast<size_t>(i)]) seat.character = {tab, static_cast<int>(n)};
@@ -498,7 +536,9 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   const char* note = stubMaps && stubCharacters ? "Preview: maps and characters are placeholders until each game can supply its own."
                      : stubMaps                 ? "Preview: maps are placeholders until this game can supply its own."
                      : stubCharacters           ? "Preview: characters are placeholders until this game can supply its own."
-                                                : nullptr;
+                     : MapContentId().empty() && CurrentGame() && !Follows()
+                         ? "SSX Online has this game's maps and characters listed, but can't play them yet."
+                         : nullptr;
   if (note) detail::DrawNote(f, theme_, kMargin, 200, note);
   else if (kind_ == LobbyKind::Online && party_.host && !party_.address.empty()) {
     const std::string here = "Others on your network join at " + party_.address + ".", away = "Over the internet they need your public address and that port open.";
@@ -560,11 +600,12 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   std::vector<std::string> games;
   for (const LobbyGame& g : content_.games) games.push_back(g.name);
   if (games.empty()) games.push_back("No games installed");
-  // Map and characters stay when the game changes: they mix across games.
-  ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game_, games, haveGame && !follows);
+  // The map and characters change with it, as an event keeps to one game.
+  if (int game = game_; ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game, games, haveGame && !follows)) SetGame(game);
 
   const std::string map = MapName();
-  const std::string mapHint = follows && !hasEvent_ ? "Not on this machine" : map.empty() ? std::string(kEmDash) : map + kDot + MapSourceName();
+  std::string mapHint = map.empty() ? std::string(kEmDash) : map + kDot + MapSourceName();
+  if (follows && !hasEvent_) mapHint = !party_.gameId.empty() && party_.courseId.empty() ? "One that can't be played yet" : "Not on this machine";
   if (int only = 0; follows) {
     ui::OptionRow(ui, c, theme_, ItemId(Item::Map), f.Row(1), "Map", only, {mapHint}, false);
   } else if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Map), f.Row(1), "Map", mapHint)) {
@@ -699,7 +740,7 @@ void EventLobbyScreen::EndSettings(Frame& f, ui::WidgetId first, int row, const 
   ui.LinkNav(CloseId(), ui::NavDirection::Left, first);
 }
 
-// The map dropdown: a tab per installed game plus Custom along the top, that tab's maps
+// The map dropdown: a tab for the event's game and one for Custom along the top, that tab's maps
 // below. Moving onto a tab switches to it; Accept on a map picks it and closes.
 void EventLobbyScreen::DrawMapPicker(Frame& f) {
   ui::Context& ui = f.ui;
@@ -801,11 +842,12 @@ void EventLobbyScreen::SyncTabWithFocus(ui::Context& ui, ui::WidgetId (*tabId)(i
   // Moving onto a tab switches to it. Done before laying out the entries, so this frame's
   // entries (and the links down into them) are the new tab's.
   for (int tab = 0; tab < TabCount(); ++tab) {
-    if (ui.UsingNav() && ui.FocusedId() == tabId(tab) && pickerTab_ != tab) {
+    if (Offers(tab) && ui.UsingNav() && ui.FocusedId() == tabId(tab) && pickerTab_ != tab) {
       pickerTab_ = tab;
       pickerScroll_ = 0;
     }
   }
+  if (!Offers(pickerTab_)) pickerTab_ = game_;  // the host chose another game meanwhile
   pickerTab_ = std::clamp(pickerTab_, 0, CustomTab());
 }
 
@@ -813,10 +855,15 @@ void EventLobbyScreen::DrawTabs(Frame& f, float x, float y, float width, ui::Wid
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
   const float s = f.s;
-  const int tabs = TabCount();
+  std::vector<int> shown;
+  for (int t = 0; t < TabCount(); ++t) {
+    if (Offers(t)) shown.push_back(t);
+  }
+  const int tabs = static_cast<int>(shown.size());
   const float tabW = (width - static_cast<float>(tabs - 1) * kPickerTabGap) / static_cast<float>(tabs);
-  for (int t = 0; t < tabs; ++t) {
-    const Rect rect = f.R(x + static_cast<float>(t) * (tabW + kPickerTabGap), y, tabW, kPickerTabHeight);
+  for (int place = 0; place < tabs; ++place) {
+    const int t = shown[static_cast<size_t>(place)];
+    const Rect rect = f.R(x + static_cast<float>(place) * (tabW + kPickerTabGap), y, tabW, kPickerTabHeight);
     const ui::WidgetId id = tabId(t);
     const ui::Interaction ia = ui.Interact(id, rect);
     if (ia.clicked && pickerTab_ != t) {
@@ -835,12 +882,15 @@ void EventLobbyScreen::DrawTabs(Frame& f, float x, float y, float width, ui::Wid
     const float tw = c.MeasureText(theme_.fontSemiBold, px, name);
     c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(rect.Center().x - tw * 0.5f, f.CapBaseline(theme_.fontSemiBold, px, rect.Center().y - 1 * s)),
                        selected || hot > 0.5f ? theme_.textPrimary : theme_.textDim, name);
+    // Along the tabs, which can be further apart than the entries under them.
+    if (place > 0) ui.LinkNav(id, ui::NavDirection::Left, tabId(shown[static_cast<size_t>(place) - 1]));
+    if (place + 1 < tabs) ui.LinkNav(id, ui::NavDirection::Right, tabId(shown[static_cast<size_t>(place) + 1]));
     // Straight down into the entries (or stay put on an empty tab).
     ui.LinkNav(id, ui::NavDirection::Down, down != ui::kNoWidget ? down : id);
   }
 }
 
-// The character popup: tabs for each installed game plus Custom, and a grid of portraits
+// The character popup: tabs for the event's game and Custom, and a grid of portraits
 // with the name under each. Accept picks the host's character and closes. Guests keep
 // picking with Left/Right on their own controller.
 void EventLobbyScreen::DrawCharacterPicker(Frame& f) {
@@ -1080,6 +1130,11 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
 }
 
 // Everybody in the online party, where the local seats are otherwise.
+bool EventLobbyScreen::Lacks(const PartyPlayer& p) const {
+  // Nobody can play a map that SSX Online itself can't: that isn't for want of the game.
+  return !p.canPlay && !(Follows() ? party_.courseId : MapContentId()).empty();
+}
+
 std::string EventLobbyScreen::NameOfCharacter(const std::string& contentId) const {
   for (int tab = 0; !contentId.empty() && tab < TabCount(); ++tab) {
     for (const LobbyCharacter& character : *TabCharacters(tab)) {
@@ -1196,7 +1251,7 @@ void EventLobbyScreen::DrawNames(Frame& f) {
     const LobbyScene::Person& at = scene_.people[i];
     Text& t = texts.emplace_back();
     t.ready = p.canPlay && !p.riding && (p.ready || p.host);
-    t.state = p.riding ? "RIDING" : !p.canPlay ? "DOESN'T HAVE THIS EVENT" : p.host ? "HOST" : p.ready ? "READY" : "CHOOSING";
+    t.state = p.riding ? "RIDING" : Lacks(p) ? "DOESN'T HAVE THIS EVENT" : p.host ? "HOST" : p.ready ? "READY" : "CHOOSING";
     if (!at.shown) t.state = Upper(NameOfCharacter(p.characterId)) + kDot + t.state;
     constexpr float kMostWidth = 250.0f, kPad = 14.0f;
     t.namePx = (p.me ? 32.0f : 27.0f) * s, t.statePx = 20 * s;
@@ -1297,8 +1352,8 @@ void EventLobbyScreen::DrawParty(Frame& f) {
     c.FillRect(f.R(x, y + height * 0.2f, 6, height * 0.6f), theme_.accent.MulAlpha(p.me ? 1.0f : 0.4f), theme_.Round(3 * s));
     const float namePx = height * 0.42f * s, subPx = height * 0.28f * s;
     c.DrawTextBaseline(theme_.fontBold, namePx, Vec2((x + 28) * s, (y + height * 0.47f) * s), theme_.textPrimary, p.name);
-    c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2((x + 28) * s, (y + height * 0.82f) * s), theme_.textDim, NameOfCharacter(p.characterId) + (p.host ? std::string(kDot) + "Host" : std::string()));
-    const char* state = p.riding ? "RIDING" : !p.canPlay ? "DOESN'T HAVE THIS EVENT" : p.host ? "" : p.ready ? "READY" : "CHOOSING";
+    c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2((x + 28) * s, (y + height * 0.82f) * s), theme_.textDim, (p.me ? CharacterName(0) : NameOfCharacter(p.characterId)) + (p.host ? std::string(kDot) + "Host" : std::string()));
+    const char* state = p.riding ? "RIDING" : Lacks(p) ? "DOESN'T HAVE THIS EVENT" : p.host ? "" : p.ready ? "READY" : "CHOOSING";
     const float px = 24 * s;
     c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(rect.x + rect.w - 24 * s - c.MeasureText(theme_.fontSemiBold, px, state), f.CapBaseline(theme_.fontSemiBold, px, rect.Center().y)),
                        p.ready && p.canPlay && !p.riding ? theme_.accent : theme_.textDim, state);

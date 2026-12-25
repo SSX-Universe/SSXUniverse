@@ -15,6 +15,7 @@
 #include "ssx/games/ontour/importer.h"
 #include "ssx/games/ssx/importer.h"
 #include "ssx/games/ssx3/importer.h"
+#include "ssx/games/tricky/events.h"
 #include "ssx/games/tricky/importer.h"
 #include "ssx/games/tricky/options.h"
 #include "ssx/games/ssx3/module.h"
@@ -711,19 +712,30 @@ int Run(Options opt) {
           {character.name, *character.artKey ? std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey) : std::string(),
            *character.artKey ? online::ssx3::OnlineRiderId(character.artKey) : std::string()});
     }
-    for (const launcher::GameEventLists* lists : {&ssx3}) {
-      for (const launcher::LobbyCharacter& c : lists->characters) {
-        if (!c.contentId.empty()) onlineRiders[lists->gameId].push_back(c.contentId), characterNames[c.contentId] = c.name;
+    // SSX Tricky's have no content ids: SSX Online can't load them yet (docs/plans/tricky-online.md), and says so.
+    launcher::GameEventLists tricky{"tricky", {}, {}};
+    for (const games::tricky::EventCourse& course : games::tricky::EventCourses()) {
+      tricky.maps.push_back({course.name, {}, std::format("{}/{}.tga", install::kArtCoursesDir, course.code)});
+    }
+    for (const games::tricky::EventCharacter& character : games::tricky::EventCharacters()) {
+      tricky.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey)});
+    }
+    std::vector<launcher::GameEventLists> eventLists;
+    eventLists.push_back(std::move(tricky));
+    eventLists.push_back(std::move(ssx3));
+    for (const launcher::GameEventLists& lists : eventLists) {
+      for (const launcher::LobbyCharacter& c : lists.characters) {
+        if (!c.contentId.empty()) onlineRiders[lists.gameId].push_back(c.contentId), characterNames[c.contentId] = c.name;
       }
     }
-    for (launcher::GameEventLists* lists : {&ssx3}) {
-      const OnlineGame* game = FindOnlineGame(lists->gameId);
+    for (launcher::GameEventLists& lists : eventLists) {
+      const OnlineGame* game = FindOnlineGame(lists.gameId);
       for (online::EventOption& o : game ? game->style({})->Options() : std::vector<online::EventOption>{}) {
-        launcher::LobbyOption& option = lists->options.emplace_back(launcher::LobbyOption{o.key, o.name, {}, o.standard, o.forOpponents, o.modifier});
+        launcher::LobbyOption& option = lists.options.emplace_back(launcher::LobbyOption{o.key, o.name, {}, o.standard, o.forOpponents, o.modifier});
         for (online::EventOption::Choice& c : o.choices) option.choices.push_back({std::move(c.id), std::move(c.name), std::move(c.about)});
       }
     }
-    app.SetEventLists({std::move(ssx3)});
+    app.SetEventLists(std::move(eventLists));
     app::MoveSavesToSharedCards(opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath);
     app.SetSaveSource([savesRoot = opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath] {
       return app::GatherMemoryCards(savesRoot);
@@ -1512,9 +1524,9 @@ int Run(Options opt) {
     // The party in their waiting room, which is that of the game this player's character is from.
     const online::Party* waiting = app.LobbyOpen() && app.LobbyUi().Kind() == launcher::LobbyKind::Online ? partyLink.Get() : nullptr;
     const online::PartyMember* waits = waiting ? waiting->Find(waiting->Me()) : nullptr;
-    if (!waits) {
-      lobbyRoom.reset();
-    } else if (const std::string game(online::ContentGame(waits->characterId)); !game.empty()) {
+    if (const std::string game(waits ? online::ContentGame(waits->characterId) : std::string_view()); game.empty()) {
+      lobbyRoom.reset();  // nor for somebody of a game that has nothing to show yet
+    } else {
       if (!lobbyRoom || lobbyRoom->GameId() != game) lobbyRoom = std::make_unique<app::LobbyRoom>(*device, game, contentOf);
       std::vector<app::LobbyRoom::Member> members;
       for (const online::PartyMember& m : waiting->Members()) {
@@ -1671,7 +1683,8 @@ int Run(Options opt) {
       // The host's computer riders: the course's game's characters, in an order of chance for each course.
       if (static std::string shuffledFor; party->IsHost() && shuffledFor != lobby.MapContentId()) {
         shuffledFor = lobby.MapContentId();
-        std::vector<std::string> characters = onlineRiders[std::string(online::ContentGame(shuffledFor))];
+        const auto riders = onlineRiders.find(std::string(online::ContentGame(shuffledFor)));
+        std::vector<std::string> characters = riders != onlineRiders.end() ? riders->second : std::vector<std::string>{};
         std::mt19937 chance(partyScripted ? 1u : std::random_device{}());
         std::shuffle(characters.begin(), characters.end(), chance);
         party->SetComputers(std::move(characters));

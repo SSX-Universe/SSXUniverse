@@ -90,22 +90,22 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 
 ### SSX Tricky
 
-Nothing of SSX Tricky is in SSX Online yet. How it is to be brought in, in which order, and what is to be decided first is in
-[plans/tricky-online.md](plans/tricky-online.md) (proposed).
+SSX Tricky can be chosen in the lobby, with its courses and riders listed, but not played yet. How it is to be brought in, in which order, and what is to be decided first is in
+[plans/tricky-online.md](plans/tricky-online.md) (agreed in outline with the owner, 25 December).
 
 | Item | Status | Notes |
 | --- | --- | --- |
 | What the port has to have first | waiting | The port races on Garibaldi now. Before Tricky's riding is copied: its frame rate work saved, every course ridden through by somebody, and a recorder for rides like SSX 3's, to check the copy against. Its courses can be brought in before that. |
 | Laps | open | Tokyo Megaplex is ridden three times round; the engine only knows a way from a start to a finish. For every game, but Tricky is the first to need it. |
-| How its events go here | open | To be agreed with the owner before the work: what a Race and a Slopestyle event are with Tricky's rules, which of its courses are for which, and what its riders do on SSX 3's courses and SSX 3's on its own. |
-| Its place among the games | open | A folder of its own, `online/src/tricky`, and a line in the app's list of online games (`kOnlineGames`). The app fills the lobby's maps and characters for SSX 3 alone so far; Tricky needs such a list too, from `games/tricky`, with pictures made by its importer, which makes none yet. |
+| How its events go here | open | Agreed with the owner (25 December): an event keeps to one game at first, course, riders and riding; Race is Tricky's race and Slopestyle its Showoff, with its own time limits, on every course; all outfits and boards are open from the start. |
+| Its place among the games | partly | The lobby lists its ten courses and twelve riders (`games/tricky/include/ssx/games/tricky/events.h`), without content ids, as nothing can load them yet: Start says so. Still to come: `online/src/tricky`, its line in `kOnlineGames`, and pictures of courses and riders, which its importer doesn't make yet (`courses/<code>.tga`, `characters/<name>.tga`; until then the lobby shows initials). |
 | Courses | open | A reader for Tricky's own course files, which are not SSX 3's: the ground, things that stand on it, rails, the ways down, light, sky, start and finish. SSX-Library has readers for these formats to port from (`FileHandlers/LevelFiles/Tricky`). |
 | What happens on its courses | open | Moving things, what breaks or gives a boost, and what sets things off when a rider passes. The decomp has code of its own for these (`object`), not SSX 3's. |
 | Riders | open | Their models, outfits, boards and animations from Tricky's files, and what can be chosen on the outfit screen. |
 | Riding, tricks and points | open | Tricky's own code, copied as SSX 3's was, never SSX 3's with other numbers: riding, tricks and ubers, boost, points, the camera and its computer riders. Held against rides recorded in the port, which needs a recorder like SSX 3's. |
 | Race display and results | open | Tricky's own, from the player's install. |
 | Sound and music | open | Tricky's own sounds, announcer and music. Its sound code has mostly the same files as SSX 3's (31 of 33 names), so compare the two before copying: what is the same can be shared. |
-| A room for its lobby | open | The gondola is SSX 3's. Without a room of its own a party with a Tricky rider as this player's gets the plain list of players. Which place it should be is to be agreed. |
+| A lobby in Tricky's style | open | Asked for by the owner (25 December): when the game is changed to SSX Tricky, the lobby should be one in Tricky's style. Not before the owner says so; how is in the plan. Until then a party for Tricky has the plain list of players. |
 | Its options and modifiers | open | Tricky's own list of event settings and cheats. SSX 3's are the port's for SSX 3 and don't carry over. |
 | Mixing it with SSX 3 | later | A course, rider and riding from different games in one event. Proposed as a step of its own once a Tricky event works by itself; what it takes is in the plan. |
 
@@ -121,6 +121,7 @@ Nothing of SSX Tricky is in SSX Online yet. How it is to be brought in, in which
 
 | Item | Notes |
 | --- | --- |
+| SSX Tricky in the lobby's games | Asked for by the owner (25 December): choosing SSX Tricky under Game lists its courses and riders, in Single Event and Online Play. The map and character now change with the game and each game remembers its own, as an event keeps to one game; the lists have only that game's tab and Custom. The lobby starts with the game of the last character, or the first that can be played. |
 | Results at once in a single event | Asked for by the owner: against computer riders alone the camera no longer goes on to who is still riding. The results come right after your finish and fill in as the others arrive, and Restart works meanwhile. A party still watches the others. |
 | A popup when no games are installed | Opening SSX Online without an installed game says so and how to install one, on the main screen, and OK goes to the Install button. While one is still being installed it says that instead. |
 | A minute to finish once somebody has won | From the first finish on, whoever is still riding has a minute (also against computer riders), then is out and shown as DNF. SSX 3 shows it with its own end-of-race countdown ("Time Left", or "Waiting for players" once you are through), as its online races had it. Every machine works out the end from the same finish time, so nothing more is sent. |

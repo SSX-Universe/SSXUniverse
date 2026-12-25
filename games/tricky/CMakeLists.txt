@@ -1,6 +1,7 @@
 # SSX Tricky: install-time importer (identification, unpacking, launcher art), and the game module built from the
 # decomp (docs/plans/tricky-port.md, docs/adr/0007-tricky-decomp-integration.md).
 add_library(ssx_game_tricky STATIC
+  src/events.cpp
   src/importer.cpp
   src/options.cpp
 )
