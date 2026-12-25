@@ -871,7 +871,7 @@ index aa64b35..436f0ea 100644
      BottomPanel->DrawLayer = 6;
      addWidgetToEnd(TitlePanel);
 diff --git a/src/fe/fe3dstates_title.cpp b/src/fe/fe3dstates_title.cpp
-index 1f5d810..5384655 100644
+index 1f5d810..2872567 100644
 --- a/src/fe/fe3dstates_title.cpp
 +++ b/src/fe/fe3dstates_title.cpp
 @@ -21,6 +21,9 @@
@@ -879,12 +879,12 @@ index 1f5d810..5384655 100644
  #include "ui/overlaydefaults.h"
  #include "ui/overlaycolours.h"
 +#ifdef TRICKY_PORT
-+namespace port { int test_course(); }
++namespace port { int test_course(); bool option_on(const char* key); }
 +#endif
  
  cFE3DStateTitle::cFE3DStateTitle()
  {
-@@ -1846,6 +1849,11 @@ cFE3DState* cFE3DStateVenueSel::createNextState()
+@@ -1846,12 +1849,33 @@ cFE3DState* cFE3DStateVenueSel::createNextState()
  {
      cFE3D* scene = cAppMan::TheAppMan->FE3D;
      gGameData.Roster.Course = static_cast<tVenue>(kFrontEndVenueOrder[getMenu()->Selected->ID]);
@@ -896,6 +896,43 @@ index 1f5d810..5384655 100644
      scene->startRace();
      return 0;
  }
+ 
++#ifdef TRICKY_PORT
++void cFE3DStateVenueSel::onUpdate()
++{
++    if (Unrestricted != port::option_on("unrestrict_tracks")) {
++        enableUnlockedVenues();
++        cFE3DWidget* selected = Menu->Selected;
++        cAppMan::TheAppMan->FE3D->Stage.showVenueMovie(selected->ID, selected->Enabled);
++        showHelpText(selected);
++    }
++    cFE3DState::onUpdate();
++}
++
++#endif
+ void cFE3DStateVenueSel::enableUnlockedVenues()
+ {
++#ifdef TRICKY_PORT
++    Unrestricted = port::option_on("unrestrict_tracks");
++#endif
+     for (int i = 0; i < 10; i++) {
+         int unlocked = gGameData.isCourseOpen(gGameData.getRoster()->Mode, kFrontEndVenueOrder[i]);
+         VenueEntries[i]->setEnabled(unlocked);
+diff --git a/src/fe/fe3dstates_title.h b/src/fe/fe3dstates_title.h
+index 7b4f0e3..ad79024 100644
+--- a/src/fe/fe3dstates_title.h
++++ b/src/fe/fe3dstates_title.h
+@@ -312,6 +312,10 @@ public:
+     void formatWidgets();
+     void onSelectionChange(cFE3DWidget* previous, cFE3DWidget* next);
+     void onStartClosingBack();
++#ifdef TRICKY_PORT
++    void onUpdate(); // PORT: follows the Unrestrict tracks setting while the screen is open
++    bool Unrestricted;
++#endif
+     // Descriptive name: Enables the venues that are unlocked in the game mode.
+     void enableUnlockedVenues();
+     void onSelect(cFE3DWidget* widget);
 diff --git a/src/fe/fe3dwgroup.h b/src/fe/fe3dwgroup.h
 index 2510bfe..203a30a 100644
 --- a/src/fe/fe3dwgroup.h
@@ -1249,7 +1286,7 @@ index f78b5f6..71e9d61 100644
  cGame::cGame()
  {
 diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
-index 912a140..7350c64 100644
+index 912a140..e06c8b7 100644
 --- a/src/main/gamedata.cpp
 +++ b/src/main/gamedata.cpp
 @@ -236,6 +236,13 @@ void cGameData::resetOptions()
@@ -1266,12 +1303,21 @@ index 912a140..7350c64 100644
      Options.OpenCourses =
          (1 << kVenueGaribaldi) | (1 << kVenueSnowdream) | (1 << kVenueElysiumAlps) | (1 << kVenueTrickTutorial);
      Options.OpenRiders = (1 << kFrontEndRiderOrder[0]) | (1 << kFrontEndRiderOrder[1]) |
-@@ -464,6 +471,9 @@ bool cGameData::isCourseOpen(int mode, int course)
+@@ -460,10 +467,18 @@ int cGameData::isCourseExcluded(int course)
+     return (masks[Roster.Mode] >> course) & 1;
+ }
+ 
++#ifdef TRICKY_PORT
++namespace port { bool option_on(const char* key); } // PORT: games/tricky/port/game/port_game.h
++#endif
+ bool cGameData::isCourseOpen(int mode, int course)
  {
      int masks[10] = {0xFFFFFBFF, 0xFFFFFBFF, 0xFFFFFB3F, 0xFFFFFB7F, 0xFFFFFB3F,
                       0xFFFFFB3F, 0xFFFFFE00, 0xFFFFFB3F, 0xFFFFFBFF, 0xFFFFFFFF};
 +#ifdef TRICKY_PORT // PORT: Pipedream and Untracked in single races and showoffs too, once they are unlocked
-+    masks[kGameModePracticeRace] = masks[kGameModePracticeShowoff] = masks[kGameModePracticeTimedRace] = 0xFFFFFBFF;
++    if (port::option_on("unrestrict_tracks")) {
++        masks[kGameModePracticeRace] = masks[kGameModePracticeShowoff] = masks[kGameModePracticeTimedRace] = 0xFFFFFBFF;
++    }
 +#endif
      if (gCheatUnlockAll) {
          return (masks[mode] >> course) & 1;
@@ -3019,41 +3065,102 @@ index 810cee4..ae33ad0 100644
          unsigned long long* start = graphics->VifPtr;
          float st0[2];
 diff --git a/src/render/font.cpp b/src/render/font.cpp
-index cd09440..2c07724 100644
+index cd09440..0f8c3d0 100644
 --- a/src/render/font.cpp
 +++ b/src/render/font.cpp
-@@ -14,6 +14,9 @@
+@@ -14,6 +14,10 @@
  #include <string.h>
  #include "ui/overlaycolours.h"
  #include "render/2drender.h"
 +#ifdef TRICKY_PORT
 +#include "game/font_letters.h"
++#include "game/port_game.h"
 +#endif
  
  // Descriptive name: the frames until the text cursor appears or disappears.
  extern int gTextCursorTimer;
-@@ -125,6 +128,21 @@ void cFont::downloadTexture(const SHAPE* shape)
+@@ -125,6 +129,19 @@ void cFont::downloadTexture(const SHAPE* shape)
          dest += TextureWidth - shape->width;
      }
  
-+#ifdef TRICKY_PORT // PORT: a larger sheet with sharp letters; TextureWidth and Height stay the glyphs' measures
++#ifdef TRICKY_PORT // PORT: a second, larger sheet with sharp letters; TextureWidth and Height stay the glyphs' measures
 +    {
 +        const std::vector<char> large = port::enlarge_letters(pixels, TextureWidth, TextureHeight, Glyphs, NumGlyphs);
 +        for (int i = 0; i < 256; i++) {
 +            palette[i * 4 + 0] = palette[i * 4 + 1] = palette[i * 4 + 2] = static_cast<char>(128);
 +            palette[i * 4 + 3] = static_cast<char>((i * 128 + 127) / 255);
 +        }
-+        TextureID = cAppMan::TheAppMan->GraphicsMan->AddTexture(
++        SharpTextureID = cAppMan::TheAppMan->GraphicsMan->AddTexture(
 +            large.data(), "font", TextureWidth * port::kLetterScale, TextureHeight * port::kLetterScale, 0,
 +            GM_TEXEL_INDEX8, GM_CLUT_ARGB8888, palette, GM_TEXTYPE_DYNAMIC);
-+        delete[] pixels;
-+        delete[] palette;
-+        return;
++        MEM_fill(palette, 0, 1024);
 +    }
 +#endif
      for (int i = 0; i < 16; i++) {
          palette[i * 4 + 1] = 128;
          palette[i * 4 + 2] = 128;
+@@ -148,7 +165,11 @@ void cFont::text(float x, float y, const char* str, float scale)
+     float scaleY = scale * ScaleY;
+     graphics->SetBlendMode(GM_BLEND_ALPHA);
+     graphics->SetTextureClamp(GM_CLAMP_EDGE, 0);
++#ifdef TRICKY_PORT
++    graphics->SetTexture(port::option_on("sharpen_fonts") ? SharpTextureID : TextureID, 0);
++#else
+     graphics->SetTexture(TextureID, 0);
++#endif
+     x += OffsetX * scaleX;
+     y += OffsetY * scaleY;
+     graphics->DrawString3D(*this, x + ShiftX, y + ShiftY, str, scaleX, scaleY, 1.0f / TextureWidth,
+@@ -162,7 +183,11 @@ void cFont::text(float x, float y, const unsigned short* str, float scale)
+     float scaleY = scale * ScaleY;
+     graphics->SetBlendMode(GM_BLEND_ALPHA);
+     graphics->SetTextureClamp(GM_CLAMP_EDGE, 0);
++#ifdef TRICKY_PORT
++    graphics->SetTexture(port::option_on("sharpen_fonts") ? SharpTextureID : TextureID, 0);
++#else
+     graphics->SetTexture(TextureID, 0);
++#endif
+     x += OffsetX * scaleX;
+     y += OffsetY * scaleY;
+     graphics->DrawString3D(*this, x + ShiftX, y + ShiftY, str, scaleX, scaleY, 1.0f / TextureWidth,
+diff --git a/src/render/font.h b/src/render/font.h
+index 393743e..eef0328 100644
+--- a/src/render/font.h
++++ b/src/render/font.h
+@@ -99,6 +99,9 @@ public:
+     /* 0x30 */ int TextureWidth; // the texture's width and height
+     /* 0x34 */ int TextureHeight;
+     /* 0x38 */ int TextureID;
++#ifdef TRICKY_PORT
++    int SharpTextureID; // PORT: the larger sheet with sharp letters (game/font_letters.h)
++#endif
+ };
+ 
+ // Where a line of text stands to its x position (our names).
+diff --git a/src/render/fontload.cpp b/src/render/fontload.cpp
+index f0d2d1b..b9ec7eb 100644
+--- a/src/render/fontload.cpp
++++ b/src/render/fontload.cpp
+@@ -6,6 +6,9 @@ cFont::cFont(int memFlags)
+ {
+     MemFlags = memFlags;
+     TextureID = -1;
++#ifdef TRICKY_PORT
++    SharpTextureID = -1;
++#endif
+     Glyphs = 0;
+     ScaleY = ScaleX = 1.0f;
+     ShiftX = 0;
+@@ -18,6 +21,9 @@ cFont::cFont(const char* fileName, int memFlags)
+     ShiftX = 0;
+     ShiftY = 0;
+     TextureID = -1;
++#ifdef TRICKY_PORT
++    SharpTextureID = -1;
++#endif
+     ScaleY = ScaleX = 1.0f;
+     loadFont(fileName, 0);
+ }
 diff --git a/src/render/graphicstypes.h b/src/render/graphicstypes.h
 index 12775b9..f185bf1 100644
 --- a/src/render/graphicstypes.h
