@@ -1540,6 +1540,79 @@ SSX_TEST(OutfitScreenOpensListsAndPutsThingsOn) {
   CHECK(h.app->DialogOpen());
 }
 
+// The same menu as their own game has it: hats one at a time.
+struct OwnOutfits final : OutfitSource {
+  Own state = Own::Coming;
+  std::vector<Row> rows;
+  std::vector<Spot> spots;
+  int worn = 11, shownList = -2, shownRow = -2;
+  std::string name = "Somebody";
+  const std::string& Name() const override { return name; }
+  const std::vector<Row>& List(int id) override {
+    if (id == kTop) rows = {{.id = 1, .name = "Hats", .opens = true}, {.id = 2, .name = "Boards", .opens = true}};
+    else rows = {{.id = 11, .name = "Cap", .worn = worn == 11}, {.id = 12, .name = "Anvil", .allowed = false}, {.id = 13, .name = "Crown", .worn = worn == 13}};
+    return rows;
+  }
+  bool Press(int id) override { return worn = id, true; }
+  const render::CanvasImage* Picture(Vec2, const Rect&, int, int) override { return nullptr; }
+  bool Changing() const override { return false; }
+  Own OwnScreen() const override { return state; }
+  bool OneByOne(int list) const override { return list != kTop; }
+  const std::vector<Spot>& DrawOwn(render::Canvas&, Vec2, int list, int row) override {
+    shownList = list, shownRow = row;
+    spots.clear();
+    if (list == kTop) spots = {{Spot::Does::Row, 1, Rect(500, 100, 200, 40)}, {Spot::Does::Row, 2, Rect(500, 150, 200, 40)}};
+    return spots;
+  }
+};
+
+SSX_TEST(OutfitScreenOfACharactersOwnGame) {
+  AppHarness h;
+  OwnOutfits outfits;
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.app->OpenOutfits(outfits);
+  h.Frame();
+  CHECK(h.app->InOutfits());  // it waits for it
+  CHECK_EQ(outfits.shownList, -2);
+  outfits.state = OutfitSource::Own::There;
+  h.Frame();
+  h.Frame();
+  CHECK_EQ(outfits.shownRow, 1);
+  h.Press(false, true, false, false, false);
+  h.Frame();
+  CHECK_EQ(outfits.shownRow, 2);
+  h.Press(false, false, false, false, true);  // into it, at what is worn
+  h.Frame();
+  CHECK_EQ(outfits.shownList, 2);
+  CHECK_EQ(outfits.shownRow, 11);
+  h.Press(false, false, true, false, false);  // the first one
+  CHECK_EQ(outfits.worn, 11);
+  h.Press(false, false, false, true, false);  // past the one that can't be worn, and on at once
+  h.Frame();
+  CHECK_EQ(outfits.worn, 13);
+  CHECK_EQ(outfits.shownRow, 13);
+  h.Press(false, false, false, false, false, true);  // Back: as before
+  h.Frame();
+  CHECK_EQ(outfits.worn, 11);
+  CHECK_EQ(outfits.shownList, OutfitSource::kTop);
+  CHECK_EQ(outfits.shownRow, 2);
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.Press(false, false, false, true, false);
+  h.Press(false, false, false, false, true);  // that one is kept
+  h.Frame();
+  CHECK_EQ(outfits.worn, 13);
+  CHECK_EQ(outfits.shownList, OutfitSource::kTop);
+  h.Press(false, false, false, false, false, true);
+  CHECK(h.app->InLobby());
+  h.app->OpenOutfits(outfits);
+  outfits.state = OutfitSource::Own::Coming;
+  h.Frame();
+  h.Press(false, false, false, false, false, true);  // nobody has to wait for it
+  CHECK(h.app->InLobby());
+}
+
 SSX_TEST(LobbyCloseButtonIsUpFromTheList) {
   AppHarness h;
   h.app->OpenSingleEvent();

@@ -55,7 +55,7 @@ struct TwoNumbers : OneNumber {
 
 }  // namespace
 
-CourseScripts::CourseScripts(const game::cCourseData& course, std::span<const char> file, bool points)
+CourseScripts::CourseScripts(const game::cCourseData& course, std::span<const char> file, bool points, std::string_view start)
     : scripts_(*course.Scripts), file_(file), things_(static_cast<size_t>(course.Resolver.RefMan.Header->NumInstances)), rows_(things_.size()),
       railsOff_(static_cast<size_t>(course.Resolver.RefMan.Header->NumSplines)), railSwitches_(railsOff_.size()) {
   for (size_t i = 0; i < things_.size(); ++i) {
@@ -66,7 +66,7 @@ CourseScripts::CourseScripts(const game::cCourseData& course, std::span<const ch
     rows_[i] = own;
     if (own) RunNumber(own->Scripts[game::kInstanceScript_OnFocus], static_cast<int>(i), 0);
   }
-  RunNamed(points ? "ShowoffMode" : "RaceMode");  // cAI::startModeScripts
+  RunNamed(!start.empty() ? start : points ? "ShowoffMode" : "RaceMode");  // cAI::startModeScripts
   FindChanges(points);
   const auto effects = [&](const game::tScriptData& script) {
     Commands(script, [&](const game::tScriptCommand& command) {

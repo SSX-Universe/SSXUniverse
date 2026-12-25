@@ -9,6 +9,7 @@
 #include "ssx/rhi/device.h"
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -32,6 +33,7 @@ struct CourseFigure {
   Placement board;      // x its right side, y its front, z up off it
   std::shared_ptr<const RiderSpray> spray;  // null for nothing
   RiderGlow glow;
+  std::optional<LightAround> light;         // in place of the course's, as on a stage
   float sprayBack = 0.0f;                   // how much of its last step it is seen before, 0 to 1
 };
 

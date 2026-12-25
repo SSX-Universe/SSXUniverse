@@ -2,6 +2,8 @@ set(ssx_app_sources
   src/main.cpp
   src/input_mapper.cpp
   src/launcher_sound.cpp
+  src/dressing_stage.cpp
+  src/hud_quads.cpp
   src/lobby_room.cpp
   src/memory_cards.cpp
   src/online_view.cpp

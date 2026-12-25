@@ -2,6 +2,7 @@
 
 #include "ssx/audio/stage.h"
 #include "ssx/online/course.h"
+#include "ssx/online/dressing_room.h"
 #include "ssx/online/figure.h"
 #include "ssx/online/options.h"
 #include "ssx/online/outfit.h"
@@ -78,6 +79,10 @@ public:
   // Has a character that this read stand there, to be looked at. Null if that can't be. Slow, as LoadCharacter is, and
   // like it can be called on a thread of its own.
   virtual std::unique_ptr<Standing> Stand(const Character& character, std::string* error) const = 0;
+  // Where they are dressed as in their own game (dressing_room.h), where that one has a place for it. Slow, as
+  // LoadCharacter is, and like it can be called on a thread of its own.
+  virtual bool HasDressingRoom() const { return false; }
+  virtual std::unique_ptr<DressingRoom> LoadDressingRoom(std::string_view /*id*/, std::string* /*error*/) const { return nullptr; }
   // Reads the place where a party waits, with what is seen outside of it as at a course of this game's; for another's,
   // or none, it is as the game likes. Two that look the same have the same Course::id. False for a game that has none,
   // whose lobby then lists the players. Slow, as LoadCourse is.

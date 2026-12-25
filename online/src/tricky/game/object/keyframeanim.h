@@ -78,6 +78,20 @@ public:
     /* 0x90 */ t4Matrix FrameMatrix;
 };
 
+// A keyframed camera animation.
+class cCamAnimFrame : public cAnimFrame {
+public:
+    cCamAnimFrame() {}
+    cCamAnimFrame(const tAnimRecord* record, float time);
+    virtual ~cCamAnimFrame() {}
+    virtual void update(float time);
+    // The time is not used.
+    void setAnimRecord(tAnimRecord* record, float time) { AnimRecord = record; }
+    void getPosition(t4Vector& position) const { position = t4Vector(Vals[0], Vals[1], Vals[2], 1.0f); } // channels 0-2
+    void getAngles(t3Vector& angles) const { angles = t3Vector(Vals[3], Vals[4], Vals[5]); } // channels 3-5
+    void getFocalLength(float& focalLength) const { focalLength = Vals[11]; } // channel 11
+};
+
 } // namespace ssx::online::tricky::game
 
 #endif /* OBJECT_KEYFRAMEANIM_H */

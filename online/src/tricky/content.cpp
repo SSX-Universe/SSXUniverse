@@ -19,6 +19,8 @@
 #include "port/graphics_model.h"
 #include "render/lightrecord.h"
 #include "riders.h"
+#include "stage.h"
+#include "bx/core/hashname.h"
 #include "ssx/core/log.h"
 #include "ssx/games/tricky/events.h"
 #include "ssx/online/course_build.h"
@@ -697,6 +699,8 @@ void AddLights(const game::tResolveFile& file, int venue, Course& course) {
   constexpr float kFurthest = 50.0f, kFades = 0.75f;  // m: a lamp of the game's never ends
   online::CourseRiderLight light;
   light.sun = {}, light.sun.terms = {};
+  light.rim = 0.0f, light.strongestOnly = true;  // getLightsAt: the three strongest, and no edges that glow
+  constexpr float kFull = online::kLightOne / 255.0f;  // 1 is a picture as it is, which this engine has at twice that
   // cBoarderRender::updateLights: each course has its own tint for what is around riders, and makes all their light brighter.
   game::cWorldConf all;
   all.initConfigs();
@@ -715,10 +719,14 @@ void AddLights(const game::tResolveFile& file, int venue, Course& course) {
       around = around + colour;
       lit = true;
     } else if (l.m_eLightType == game::eNEWLight_Directional) {
-      light.sun.Add(online::Normalised(direction * -1.0f), colour * bright);
+      online::LightAround::Beam next{online::Normalised(direction * -1.0f), colour * (bright * kFull)};
+      const auto sum = [](Vec3 c) { return std::abs(c.x + c.y + c.z); };
+      for (online::LightAround::Beam& b : light.beams) {
+        if (sum(next.colour) > sum(b.colour)) std::swap(next, b);
+      }
       lit = true;
     } else {
-      online::CourseLamp lamp{.place = place, .colour = colour * bright, .reach = kFurthest, .fadesFrom = kFurthest * kFades, .falloff = static_cast<u8>(std::clamp(l.DecayRate, 0, 3))};
+      online::CourseLamp lamp{.place = place, .colour = colour * (bright * kFull), .reach = kFurthest, .fadesFrom = kFurthest * kFades, .falloff = static_cast<u8>(std::clamp(l.DecayRate, 0, 3))};
       if (l.m_eLightType == game::eNEWLight_Spot) {
         lamp.direction = online::Normalised(direction);
         lamp.inner = lamp.outer = std::isfinite(l.SpotCosine) ? std::clamp(l.SpotCosine, -1.0f, 1.0f) : -1.0f;
@@ -728,7 +736,7 @@ void AddLights(const game::tResolveFile& file, int venue, Course& course) {
     }
   }
   if (!lit) return;
-  light.sun.terms[0] = light.sun.terms[0] + (around + (tint - around) * amount) * bright;
+  light.sun.terms[0] = light.sun.terms[0] + (around + (tint - around) * amount) * (bright * kFull);
   light.shade = light.inside = light.sun;  // the game doesn't tell them apart
   course.riderLight.values.push_back(light);
 }
@@ -800,6 +808,82 @@ void AddRoute(game::cPathSys& paths, Course& course) {
   else log::Warn("SSX Tricky: {} has a broken way down", course.id);
 }
 
+// --- What is seen of a course ---
+
+struct Scenery {
+  std::unique_ptr<CourseScripts> scripts;
+  std::unique_ptr<Textures> textures;
+  std::unique_ptr<Models> models;  // these three point into the files and the course
+  std::vector<LifeThing> things;   // those that change
+  std::vector<std::vector<Spot>> spots;
+};
+
+// Its ground and its things. `stage`: for the place of the game's menus, the things there that change by the game's own hand.
+void AddScenery(CourseFiles& files, int venue, bool points, const std::vector<int>* stage, Course& out, Scenery& scenery) {
+  const game::tResolveFile& file = files.course.File();
+
+  scenery.textures = std::make_unique<Textures>(files.textures, false, out.textures);
+  Textures& textures = *scenery.textures;
+  Textures lightMaps(files.lightMaps, true, out.lightMaps);
+  for (int i = 0; i < file.NumPatches; ++i) AddPatch(file.Patches[i], points, textures, lightMaps, out);
+  scenery.scripts = std::make_unique<CourseScripts>(files.course.Data(), files.course.Scripts(), points, stage ? "FEStartScript" : "");
+  const CourseScripts& scripts = *scenery.scripts;
+  // What scripts change by themselves, or a stage by name.
+  const auto changes = [&](int i) { return scripts.Of(i).changes || (stage && std::find(stage->begin(), stage->end(), i) != stage->end()); };
+  std::vector<std::vector<Spot>>& spots = scenery.spots;
+  spots.resize(static_cast<size_t>(file.NumInstances));
+  std::vector<LifeThing>& things = scenery.things;
+  for (int i = 0; i < file.NumInstances; ++i) {
+    const game::tInstanceRecord& thing = file.Instances[i];
+    const CourseScripts::Thing& driven = scripts.Of(i);
+    if (driven.gone) continue;
+    std::optional<std::vector<Spot>> moving;
+    if (changes(i)) {
+      const bool shown = ((static_cast<u32>(thing.m_iFlags) >> game::INST_START_SHIFT) & game::INST_VISIBLE) != 0;
+      things.push_back({.instance = i, .thing = out.things.size()});
+      spots[static_cast<size_t>(i)] = ThingSpots(StillSpots(*thing.m_Model, thing.m_fmTransform), shown, out);
+      continue;
+    }
+    if (driven.animates) moving = MovingSpots(*thing.m_Model, thing.m_fmTransform, MotionOf(*driven.animates, *thing.m_Model, static_cast<u32>(i)), out);
+    spots[static_cast<size_t>(i)] = moving ? std::move(*moving) : StillSpots(*thing.m_Model, thing.m_fmTransform);
+  }
+  scenery.models = std::make_unique<Models>(files.course, textures, out);
+  Models& models = *scenery.models;
+  Crowd crowd(files.filesDir, out);
+  Film film(files.filesDir, venue, out);
+  Solids solids(files.course, out);
+  for (int i = 0; i < file.NumInstances; ++i) {
+    const game::tInstanceRecord& thing = file.Instances[i];
+    const CourseScripts::Thing& driven = scripts.Of(i);
+    if (driven.gone) continue;
+    const u32 number = static_cast<u32>(i);
+    const std::optional<Quad> flag = driven.waves && !changes(i) ? models.QuadOf(thing, true) : std::nullopt;
+    std::function<std::optional<u32>(int)> people;
+    const auto screen = [&film](int) { return film.Material(); };
+    if (driven.film && !changes(i)) {
+      people = screen;
+    } else if (driven.crowd) {
+      const int rows = std::clamp(driven.crowd->NumRows, 0, static_cast<int>(game::MAX_CROWD_BLOCKS)), columns = std::clamp(driven.crowd->NumColumns, 0, static_cast<int>(game::MAX_CROWD_BLOCKS));
+      const int blocks = std::min(rows * columns, static_cast<int>(game::MAX_CROWD_BLOCKS));
+      people = [&crowd, number, blocks](int block) { return block < blocks ? std::optional(crowd.Cheering(number, static_cast<size_t>(block))) : std::nullopt; };
+    } else if ((thing.m_Model->Flags & game::MODEL_CROWD) != 0) {
+      people = [&crowd, number](int block) { return std::optional(crowd.Still(static_cast<u32>(OwnPart(number * 31 + static_cast<u32>(block)) * 65535.0f))); };
+    }
+    if (flag) {
+      AddFlag(*driven.waves, thing.m_fmTransform, *flag, number, out);
+    } else if (changes(i) || ((static_cast<u32>(thing.m_iFlags) >> game::INST_START_SHIFT) & game::INST_VISIBLE) != 0) {
+      models.Add(*thing.m_Model, *thing.m_MaterialBlock, spots[static_cast<size_t>(i)], SlidesOf(scripts.Of(i), static_cast<u32>(i)), thing.LightMats, 0, false, out.world, changes(i) && driven.crowd ? std::function<std::optional<u32>(int)>() : people);
+      // What it is drawn with instead, from the moment its script says so.
+      const auto also = [&](game::tNodeLook look, const std::function<std::optional<u32>(int)>& own) {
+        models.Add(*thing.m_Model, *thing.m_MaterialBlock, spots[static_cast<size_t>(i)], {}, thing.LightMats, 0, false, out.world, own, look);
+      };
+      if (driven.changes && driven.films) also(game::kLook_Movie, screen);
+      if (driven.changes && driven.cheers) also(game::kLook_Crowd, driven.crowd ? people : [&crowd, number](int block) { return block < game::MAX_CROWD_BLOCKS ? std::optional(crowd.Cheering(number, static_cast<size_t>(block))) : std::nullopt; });
+    }
+    solids.Add(thing, i, scripts.Of(i).hit, spots[static_cast<size_t>(i)]);
+  }
+}
+
 // --- Content ---
 
 class OnlineContent final : public online::Content {
@@ -825,61 +909,11 @@ public:
     out = {};
     out.id = id;
     out.name = known->name;
+    Scenery scenery;
+    AddScenery(files, known->id, points, nullptr, out, scenery);
     const game::tResolveFile& file = files.course.File();
-
-    Textures textures(files.textures, false, out.textures), lightMaps(files.lightMaps, true, out.lightMaps);
-    for (int i = 0; i < file.NumPatches; ++i) AddPatch(file.Patches[i], points, textures, lightMaps, out);
-    const CourseScripts scripts(files.course.Data(), files.course.Scripts(), points);
-    std::vector<std::vector<Spot>> spots(static_cast<size_t>(file.NumInstances));
-    std::vector<LifeThing> things;
-    for (int i = 0; i < file.NumInstances; ++i) {
-      const game::tInstanceRecord& thing = file.Instances[i];
-      const CourseScripts::Thing& driven = scripts.Of(i);
-      if (driven.gone) continue;
-      std::optional<std::vector<Spot>> moving;
-      if (driven.changes) {
-        const bool shown = ((static_cast<u32>(thing.m_iFlags) >> game::INST_START_SHIFT) & game::INST_VISIBLE) != 0;
-        things.push_back({.instance = i, .thing = out.things.size()});
-        spots[static_cast<size_t>(i)] = ThingSpots(StillSpots(*thing.m_Model, thing.m_fmTransform), shown, out);
-        continue;
-      }
-      if (driven.animates) moving = MovingSpots(*thing.m_Model, thing.m_fmTransform, MotionOf(*driven.animates, *thing.m_Model, static_cast<u32>(i)), out);
-      spots[static_cast<size_t>(i)] = moving ? std::move(*moving) : StillSpots(*thing.m_Model, thing.m_fmTransform);
-    }
-    Models models(files.course, textures, out);
-    Crowd crowd(filesDir_, out);
-    Film film(filesDir_, known->id, out);
-    Solids solids(files.course, out);
-    for (int i = 0; i < file.NumInstances; ++i) {
-      const game::tInstanceRecord& thing = file.Instances[i];
-      const CourseScripts::Thing& driven = scripts.Of(i);
-      if (driven.gone) continue;
-      const u32 number = static_cast<u32>(i);
-      const std::optional<Quad> flag = driven.waves && !driven.changes ? models.QuadOf(thing, true) : std::nullopt;
-      std::function<std::optional<u32>(int)> people;
-      const auto screen = [&film](int) { return film.Material(); };
-      if (driven.film && !driven.changes) {
-        people = screen;
-      } else if (driven.crowd) {
-        const int rows = std::clamp(driven.crowd->NumRows, 0, static_cast<int>(game::MAX_CROWD_BLOCKS)), columns = std::clamp(driven.crowd->NumColumns, 0, static_cast<int>(game::MAX_CROWD_BLOCKS));
-        const int blocks = std::min(rows * columns, static_cast<int>(game::MAX_CROWD_BLOCKS));
-        people = [&crowd, number, blocks](int block) { return block < blocks ? std::optional(crowd.Cheering(number, static_cast<size_t>(block))) : std::nullopt; };
-      } else if ((thing.m_Model->Flags & game::MODEL_CROWD) != 0) {
-        people = [&crowd, number](int block) { return std::optional(crowd.Still(static_cast<u32>(OwnPart(number * 31 + static_cast<u32>(block)) * 65535.0f))); };
-      }
-      if (flag) {
-        AddFlag(*driven.waves, thing.m_fmTransform, *flag, number, out);
-      } else if (scripts.Of(i).changes || ((static_cast<u32>(thing.m_iFlags) >> game::INST_START_SHIFT) & game::INST_VISIBLE) != 0) {
-        models.Add(*thing.m_Model, *thing.m_MaterialBlock, spots[static_cast<size_t>(i)], SlidesOf(scripts.Of(i), static_cast<u32>(i)), thing.LightMats, 0, false, out.world, driven.changes && driven.crowd ? std::function<std::optional<u32>(int)>() : people);
-        // What it is drawn with instead, from the moment its script says so.
-        const auto also = [&](game::tNodeLook look, const std::function<std::optional<u32>(int)>& own) {
-          models.Add(*thing.m_Model, *thing.m_MaterialBlock, spots[static_cast<size_t>(i)], {}, thing.LightMats, 0, false, out.world, own, look);
-        };
-        if (driven.changes && driven.films) also(game::kLook_Movie, screen);
-        if (driven.changes && driven.cheers) also(game::kLook_Crowd, driven.crowd ? people : [&crowd, number](int block) { return block < game::MAX_CROWD_BLOCKS ? std::optional(crowd.Cheering(number, static_cast<size_t>(block))) : std::nullopt; });
-      }
-      solids.Add(thing, i, scripts.Of(i).hit, spots[static_cast<size_t>(i)]);
-    }
+    const CourseScripts& scripts = *scenery.scripts;
+    std::vector<LifeThing>& things = scenery.things;
     AddRails(file, scripts, out);
     AddLights(file, known->id, out);
     AddRoute(files.paths, out);
@@ -897,7 +931,7 @@ public:
       Models(files.sky, skyTextures, out).Add(model, *model.m_MaterialBlock, StillSpots(model, t4Matrix::Identity), {}, nullptr, kSkyLight, true, out.sky);
     }
     for (LifeThing& t : things) {
-      const std::optional<Quad> quad = scripts.Of(t.instance).bends ? models.QuadOf(file.Instances[t.instance], scripts.Of(t.instance).flat) : std::nullopt;
+      const std::optional<Quad> quad = scripts.Of(t.instance).bends ? scenery.models->QuadOf(file.Instances[t.instance], scripts.Of(t.instance).flat) : std::nullopt;
       if (quad) t.bends = online::CourseSheet{.material = quad->material, .number = static_cast<u32>(t.thing), .uv = quad->uv, .colours = quad->colours}, t.corners = quad->corners, t.out = quad->out;
     }
     const auto effectShapes = PicturesOf(filesDir_, "DATA/TEXTURES/PARTICLE.SSH");
@@ -925,12 +959,44 @@ public:
     return tricky::OpenWardrobe(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), outfit, error);
   }
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
+  bool HasDressingRoom() const override { return true; }
+  std::unique_ptr<online::DressingRoom> LoadDressingRoom(std::string_view id, std::string* error) const override {
+    return OpenDressingRoom(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), error);
+  }
 
 private:
   std::string filesDir_;
 };
 
 }  // namespace
+
+bool LoadStage(const std::string& filesDir, std::span<const char* const> named, Stage& out, std::string* error) {
+  const auto kept = std::make_shared<CourseFiles>();
+  if (!kept->LoadStage(filesDir, error)) return false;
+  out = {};
+  out.course.id = "tricky/stage";
+  auto& find = kept->course.Play().Resolver.RefMan;
+  const game::tResolveFile& file = kept->course.File();
+  std::vector<int> instances;
+  for (const char* name : named) {
+    const auto* thing = game::ps2_ptr_cast<const game::tInstanceRecord*>(find.findInstanceByHash(game::bxStringHash(name)));
+    instances.push_back(thing ? static_cast<int>(thing - static_cast<const game::tInstanceRecord*>(file.Instances)) : -1);
+    if (!thing) log::Warn("SSX Tricky: the menus' stage has no {}", name);
+  }
+  Scenery scenery;
+  AddScenery(*kept, -1, false, &instances, out.course, scenery);
+  out.course.ground.clear();  // nobody rides there
+  out.course.solids.clear();
+  out.course.solidShapes.clear();
+  for (const int i : instances) {
+    const auto at = std::find_if(scenery.things.begin(), scenery.things.end(), [&](const LifeThing& t) { return t.instance == i; });
+    out.things.push_back(at == scenery.things.end() ? -1 : static_cast<i32>(at->thing));
+    out.places.push_back(i < 0 ? Vec3{} : ToVec3(file.Instances[i].m_fmTransform.Rows[3]) * kMetres);
+  }
+  kept->textures = {}, kept->lightMaps = {};
+  out.files = kept;
+  return true;
+}
 
 std::string OnlineCourseId(std::string_view code) { return std::string(kCoursePrefix) + std::string(code); }
 

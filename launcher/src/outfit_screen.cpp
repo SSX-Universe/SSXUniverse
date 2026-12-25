@@ -28,6 +28,7 @@ std::string Upper(std::string s) {
 
 ui::WidgetId OutfitScreen::RowId(int id) { return ui::HashId("outfit_row", id); }
 ui::WidgetId OutfitScreen::CloseId() { return ui::HashId("outfit_close"); }
+ui::WidgetId OutfitScreen::OneId() { return ui::HashId("outfit_one"); }
 
 void OutfitScreen::Open() {
   open_ = {{OutfitSource::kTop, ""}};
@@ -35,12 +36,107 @@ void OutfitScreen::Open() {
   focusFirst_ = true;
   scroll_ = 0;
   lastFocus_ = ui::kNoWidget;
+  focusedRow_ = chosenRow_ = wornBefore_ = OutfitSource::kTop;
+}
+
+void OutfitScreen::OpenList(const OutfitSource::Row& row) {
+  open_.push_back({row.id, row.name});
+  focusFirst_ = true;
+  scroll_ = 0;
+  chosenRow_ = wornBefore_ = OutfitSource::kTop;
+}
+
+// The menu of the character's own game: what the launcher's does, laid out and shown by that one.
+bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSource& outfits) {
+  using Does = OutfitSource::Spot::Does;
+  const Vec2 screen = ui.ScreenSize();
+  const int list = open_.back().id;
+  const std::vector<OutfitSource::Row> rows = outfits.List(list);  // a copy: pressing one makes new ones
+  const bool oneByOne = outfits.OneByOne(list);
+  const auto find = [&](int id) { return std::find_if(rows.begin(), rows.end(), [&](const OutfitSource::Row& r) { return r.id == id; }); };
+  const auto back = [&] {
+    if (open_.size() <= 1) return false;
+    if (oneByOne && wornBefore_ != OutfitSource::kTop && wornBefore_ != chosenRow_) outfits.Press(wornBefore_);
+    focusNext_ = RowId(list);
+    focusedRow_ = list;
+    open_.pop_back();
+    ui.AddCue(ui::Cue::Back);
+    return true;
+  };
+
+  if (oneByOne) {
+    if (find(chosenRow_) == rows.end()) {
+      const auto worn = std::find_if(rows.begin(), rows.end(), [](const OutfitSource::Row& r) { return r.worn; });
+      chosenRow_ = worn != rows.end() ? worn->id : rows.empty() ? OutfitSource::kTop : rows.front().id;
+      wornBefore_ = worn != rows.end() ? worn->id : OutfitSource::kTop;
+    }
+    ui.SetDefaultFocus(OneId());
+    if (focusFirst_) ui.SetFocus(OneId());
+  } else {
+    if (find(focusedRow_) == rows.end()) focusedRow_ = rows.empty() ? OutfitSource::kTop : rows.front().id;
+    ui.SetDefaultFocus(RowId(focusedRow_));
+    if (focusFirst_ || focusNext_ != ui::kNoWidget) ui.SetFocus(RowId(focusedRow_));
+  }
+  focusFirst_ = false;
+  focusNext_ = ui::kNoWidget;
+
+  int step = 0;
+  bool accept = false, leave = false;
+  if (oneByOne) {  // wherever the pointer is, this is what the keys are for
+    const ui::Interaction ia = ui.Interact(OneId(), Rect(screen.x * 0.3f, 0, screen.x * 0.4f, screen.y * 0.2f), ui::InteractFlags::CaptureHorizontal);
+    step += (ia.navRight ? 1 : 0) - (ia.navLeft ? 1 : 0);
+    accept = ia.clicked;
+  }
+  int pressed = OutfitSource::kTop;
+  for (const OutfitSource::Spot& spot : outfits.DrawOwn(canvas, screen, list, oneByOne ? chosenRow_ : focusedRow_)) {
+    if (spot.does == Does::Row) {
+      const ui::Interaction ia = ui.Interact(RowId(spot.row), spot.at);
+      if (ia.focused) focusedRow_ = spot.row;
+      if (ia.clicked) pressed = spot.row;
+      continue;
+    }
+    if (!ui.Interact(ui::HashId("outfit_spot", static_cast<int>(spot.does)), spot.at, ui::InteractFlags::NoFocus).clicked) continue;
+    if (spot.does == Does::Previous) --step;
+    if (spot.does == Does::Next) ++step;
+    if (spot.does == Does::Back) leave = true;
+    if (spot.does == Does::Accept) accept = true;
+  }
+  if (!oneByOne && accept) pressed = focusedRow_;
+
+  if (leave || ui.Input().navCancel) return back();
+  if (oneByOne) {
+    // On to the next one that can be worn, if there is one that way.
+    for (auto at = find(chosenRow_); step != 0 && at != rows.end();) {
+      if (step < 0 ? at == rows.begin() : at + 1 == rows.end()) break;
+      at += step < 0 ? -1 : 1;
+      if (!at->allowed) continue;
+      if (!at->worn) outfits.Press(at->id);
+      chosenRow_ = at->id;
+      ui.AddCue(ui::Cue::Change);
+      break;
+    }
+    if (accept) {
+      wornBefore_ = chosenRow_;  // it stays on
+      back();
+      ui.AddCue(ui::Cue::Accept);
+    }
+  } else if (const auto row = find(pressed); row != rows.end()) {
+    if (row->opens) OpenList(*row);
+    else if (row->allowed) outfits.Press(row->id);
+  }
+  return true;
 }
 
 bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource& outfits) {
   const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
   const float s = f.s;
   if (open_.empty()) Open();
+  if (outfits.OwnScreen() == OutfitSource::Own::There) return UpdateOwn(ui, canvas, outfits);
+  if (outfits.OwnScreen() == OutfitSource::Own::Coming) {
+    canvas.FillRect(f.R(0, 0, f.W, f.H), Color(0, 0, 0, 1));
+    canvas.DrawTextBaseline(theme_.fontSemiBold, 32 * s, Vec2(kMargin * s, (f.H - kMargin) * s), Color(1, 1, 1, 0.7f), "Loading\xE2\x80\xA6");
+    return !ui.Input().navCancel;
+  }
   detail::DrawBackground(f, theme_, true);
 
   // Text no wider than `room`, which a game's letters may need.
@@ -140,9 +236,7 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
   } else if (pressed >= 0) {
     const OutfitSource::Row row = rows[static_cast<size_t>(pressed)];
     if (row.opens) {
-      open_.push_back({row.id, row.name});
-      focusFirst_ = true;
-      scroll_ = 0;
+      OpenList(row);
     } else if (row.allowed) {
       outfits.Press(row.id);
     }

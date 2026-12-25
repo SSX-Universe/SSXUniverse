@@ -573,6 +573,7 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
       for (size_t t = 0; t < now.sun.terms.size(); ++t) step(now.sun.terms[t], to.sun.terms[t]), step(now.shade.terms[t], to.shade.terms[t]), step(now.inside.terms[t], to.inside.terms[t]);
       step(now.rim, to.rim);
       step(now.strength, to.strength);
+      now.beams = to.beams, now.strongestOnly = to.strongestOnly;
     });
     LightAround light;
     const float sun = figure.sun * lit.light.strength;
@@ -592,14 +593,27 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
         if (shine.strength > s.strength) std::swap(shine, s);
       }
     }
-    for (const Shine& s : strongest) {
-      if (s.strength > 0.0f) light.Add(s.from, s.colour);
+    if (lit.light.strongestOnly) {
+      const auto bright = [](Vec3 colour) { return std::abs(colour.x + colour.y + colour.z); };
+      light.beams = lit.light.beams;
+      for (const Shine& s : strongest) {
+        LightAround::Beam next{s.from, s.colour};
+        if (!(s.strength > 0.0f)) continue;
+        for (LightAround::Beam& b : light.beams) {
+          if (bright(next.colour) > bright(b.colour)) std::swap(next, b);
+        }
+      }
+    } else {
+      for (const Shine& s : strongest) {
+        if (s.strength > 0.0f) light.Add(s.from, s.colour);
+      }
     }
+    if (figure.light) light = *figure.light;
     if (Length(figure.glow.light) > 0.0f) light.Add(figure.glow.from, figure.glow.light);
 
     const u32 firstVertex = static_cast<u32>(clothShapes_.vertexData.size()), firstIndex = static_cast<u32>(clothShapes_.indexData.size());
     clothShapes_.vertexData.resize(firstVertex + looks.figure.vertices.size());
-    PoseFigure(looks.figure, figure.bones, figure.shapes, light, lit.light.rim, eye, clothShapes_.vertexData.data() + firstVertex);
+    PoseFigure(looks.figure, figure.bones, figure.shapes, light, figure.light ? 0.0f : lit.light.rim, eye, clothShapes_.vertexData.data() + firstVertex);
     for (const u32 index : looks.figure.indices) clothShapes_.indexData.push_back(firstVertex + index);
     Marks::Shadow shadow{.low = middle, .high = middle};
     for (size_t v = firstVertex; v < clothShapes_.vertexData.size(); ++v) {

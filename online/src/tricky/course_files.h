@@ -24,7 +24,7 @@ public:
   ResolvedCourse(const ResolvedCourse&) = delete;
   ResolvedCourse& operator=(const ResolvedCourse&) = delete;
 
-  bool Resolve(std::vector<u8> file, std::string* why);
+  bool Resolve(std::vector<u8> file, std::string* why, bool cameras = false);  // with its cameras, or without
   bool AddScripts(const std::vector<u8>& file, std::string* why);  // needs the course
   bool AddSounds(const std::vector<u8>& file, std::string* why);   // likewise
   const game::tResolveFile& File() const { return *data_->Resolver.RefMan.Header; }
@@ -58,6 +58,11 @@ struct CourseFiles {
   ~CourseFiles();
   // `points`: for the game's showoffs, which have paths of their own.
   bool Load(const std::string& filesDir, std::string_view code, bool points, std::string* error);
+  // The place of the game's menus, which has cameras, but no paths, sky or sounds.
+  bool LoadStage(const std::string& filesDir, std::string* error);
+
+private:
+  bool Read(const std::string& filesDir, std::string_view code, bool points, bool stage, std::string* error);
 };
 
 }  // namespace ssx::online::tricky

@@ -21,7 +21,8 @@ OutfitRoom::OutfitRoom(rhi::Device& device, std::unique_ptr<online::Content> con
   canDraw_ = figure_.Init();
   if (!canDraw_) log::Error("The outfits' characters can't be drawn");
   failed_ = !canDraw_;
-  if (canDraw_) Load();
+  if (content_->HasDressingRoom()) wantsStage_ = Own::Coming;
+  if (canDraw_) Load(Loads::Outfit, characterId_, worn_);
 }
 
 OutfitRoom::~OutfitRoom() {
@@ -29,13 +30,15 @@ OutfitRoom::~OutfitRoom() {
   for (render::CanvasImage& image : pictures_) render::DestroyCanvasImage(device_, image);
 }
 
-void OutfitRoom::Load() {
-  loading_ = worn_;
+void OutfitRoom::Load(Loads what, std::string characterId, std::string outfit) {
+  loads_ = what;
+  loadingId_ = std::move(characterId), loading_ = std::move(outfit);
   loaded_ = false;
   loader_ = std::thread([this] {
     error_.clear();
     nextStanding_.reset();
-    if (content_->LoadCharacter(characterId_, loading_, nextCharacter_, &error_)) nextStanding_ = content_->Stand(nextCharacter_, &error_);
+    if (loads_ == Loads::Room) nextRoom_ = content_->LoadDressingRoom(loadingId_, &error_);
+    else if (content_->LoadCharacter(loadingId_, loading_, nextCharacter_, &error_)) nextStanding_ = content_->Stand(nextCharacter_, &error_);
     loaded_ = true;
   });
 }
@@ -76,9 +79,22 @@ void OutfitRoom::OnEvent(const platform::Event& e) {
   }
 }
 
-void OutfitRoom::Update(float dt) {
-  if (loader_.joinable() && loaded_) {
-    loader_.join();
+void OutfitRoom::TakeLoaded() {
+  if (!loader_.joinable() || !loaded_) return;
+  loader_.join();
+  if (loads_ == Loads::Room) {
+    auto stage = std::make_unique<DressingStage>(device_);
+    if (nextRoom_ && stage->Init(std::move(nextRoom_), name_) && stage->SetDressed(character_.figure)) {
+      dressed_ = std::move(stage);
+    } else {
+      log::Warn("{}'s own game's outfit screen can't be shown: {}", name_, error_.empty() ? "it can't be drawn" : error_);
+      wantsStage_ = Own::None;
+    }
+    nextRoom_.reset();
+  } else if (loads_ == Loads::Other) {
+    if (!nextStanding_) log::Warn("{} can't be shown on the outfit screen: {}", loadingId_, error_);
+    dressed_->SetOther(std::move(nextCharacter_), std::move(nextStanding_));
+  } else {
     shown_ = loading_;
     failed_ = !nextStanding_ || !figure_.SetFigure(nextCharacter_.figure, nextStanding_->Pictures());
     if (failed_) {
@@ -87,11 +103,20 @@ void OutfitRoom::Update(float dt) {
       if (standing_) nextStanding_->Follow(*standing_);
       standing_ = std::move(nextStanding_);
       character_ = std::move(nextCharacter_);
+      if (dressed_ && !dressed_->SetDressed(character_.figure)) dressed_.reset(), wantsStage_ = Own::None;
     }
-    nextStanding_.reset();
-    nextCharacter_ = {};
   }
-  if (canDraw_ && !loader_.joinable() && worn_ != shown_) Load();
+  nextStanding_.reset();
+  nextCharacter_ = {};
+}
+
+void OutfitRoom::Update(float dt) {
+  TakeLoaded();
+  if (canDraw_ && !loader_.joinable()) {
+    if (worn_ != shown_) Load(Loads::Outfit, characterId_, worn_);
+    else if (wantsStage_ != Own::None && !dressed_ && standing_) Load(Loads::Room, characterId_, {});
+    else if (const auto other = dressed_ ? dressed_->NextOther() : std::nullopt) Load(Loads::Other, *other, {});
+  }
 
   const auto down = [&](platform::Key k) { return keys_[static_cast<size_t>(k)] ? 1.0f : 0.0f; };
   using platform::Key;
@@ -103,7 +128,9 @@ void OutfitRoom::Update(float dt) {
   look_.turn = std::remainder(look_.turn + std::clamp(turn, -1.0f, 1.0f) * kTurn * dt, 6.2831853f);
   look_.closer = std::clamp(look_.closer + std::clamp(closer, -1.0f, 1.0f) * kCloser * dt, 0.0f, 1.0f);
   look_.up = std::clamp(look_.up + std::clamp(up, -1.0f, 1.0f) * kCloser * dt, -1.0f, 1.0f);
+  look_.staged = dressed_ != nullptr;
   if (standing_) standing_->Step(look_, dt);
+  if (dressed_) dressed_->Update(standing_.get(), look_, dt);
 }
 
 const std::vector<launcher::OutfitSource::Row>& OutfitRoom::List(int id) {
@@ -135,9 +162,18 @@ const render::CanvasImage* OutfitRoom::Picture(Vec2 screen, const Rect& area, in
   return &picture_;
 }
 
-void OutfitRoom::Draw(rhi::CommandList& cl) {
-  if (asked_ && standing_) figure_.Draw(cl, standing_->Now());
-  asked_ = false;
+const std::vector<launcher::OutfitSource::Spot>& OutfitRoom::DrawOwn(render::Canvas& canvas, Vec2 screen, int openList, int row) {
+  look_.list = openList, look_.entry = row;
+  stage_ = Rect(0.0f, screen.y * 0.25f, screen.x, screen.y * 0.5f);  // between the menu's plates
+  stageAsked_ = true;
+  return dressed_->DrawMenu(canvas, screen, openList, row, wardrobe_->List(openList));
+}
+
+void OutfitRoom::Draw(rhi::CommandList& cl, const Rect& screen) {
+  stagePainted_ = stageAsked_ && dressed_;
+  if (stagePainted_) dressed_->Draw(cl, screen);
+  else if (asked_ && standing_) figure_.Draw(cl, standing_->Now());
+  asked_ = stageAsked_ = false;
 }
 
 }  // namespace ssx::app

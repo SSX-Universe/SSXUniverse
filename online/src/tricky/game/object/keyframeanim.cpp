@@ -105,6 +105,16 @@ void cMeshAnimFrame::transform(const t4Matrix& matrix)
     FrameMatrix = FrameMatrix * matrix;
 }
 
+cCamAnimFrame::cCamAnimFrame(const tAnimRecord* record, float time) : cAnimFrame(record, time)
+{
+    update(time);
+}
+
+void cCamAnimFrame::update(float time)
+{
+    cAnimFrame::update(time);
+}
+
 cAnimSegment* cAnimChannel::nextSegment(int& seg, const float time)
 {
     cAnimSegment* segment;

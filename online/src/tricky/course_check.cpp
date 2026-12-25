@@ -3,6 +3,7 @@
 #include "ssx/online/bytes.h"
 
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -97,6 +98,7 @@ public:
       }
     }
     if (!claims_.Has(d_.U32(0x84), 0)) return Fail(why, "its packets are missing");
+    if (!Cameras()) return Fail(why, "its cameras are damaged");
     if (const size_t names = d_.U32(0x80); names != 0) {  // tCourseHashTable
       if (!claims_.Take(names, 0x34)) return Fail(why, "its names are damaged");
       const u32 count = d_.U32(names + 0x0C);
@@ -105,11 +107,45 @@ public:
       for (u32 i = 0; i < count; ++i) {
         if (d_.U32(list + size_t{i} * 8 + 4) >= instances) return Fail(why, "its names are damaged");
       }
+      const u32 named = d_.U32(names + 0x2C);
+      const size_t cameras = names + d_.U32(names + 0x30);
+      if (named > 0 && !claims_.Table(cameras, named, 8)) return Fail(why, "its names are damaged");
+      for (u32 i = 0; i < named; ++i) {
+        if (d_.U32(cameras + size_t{i} * 8 + 4) >= d_.U32(0x38)) return Fail(why, "its names are damaged");
+      }
     }
     return true;
   }
 
 private:
+  // One behind the other (tPS2Camera), each found by its place in a list as well.
+  bool Cameras() {
+    constexpr u32 kChannels = 16;  // NUM_ANIM_CHANNELS (object/keyframeanim.h)
+    const u32 count = d_.U32(0x38);
+    if (count == 0) return true;
+    const size_t list = d_.U32(0x78), first = d_.U32(0x7C);
+    if (first == 0 || !claims_.Table(list, count, 4)) return false;
+    size_t at = first;
+    for (u32 i = 0; i < count; ++i) {
+      if (at != From(first, d_.I32(list + size_t{i} * 4)) || at % 4 != 0 || !claims_.Take(at, 0x58)) return false;
+      const u32 length = d_.U32(at);
+      if (length < 0x58 || !claims_.Has(at, length) || !Real(d_, at + 0x50, 1)) return false;
+      if (const i32 offset = d_.I32(at + 0x54); offset != 0) {
+        const size_t animation = From(at, offset);
+        if (!Animation(animation)) return false;
+        // What moves is said twice: by a bit for each and by how many there are.
+        const u32 moving = d_.U32(animation + 0x18) & ((1u << kChannels) - 1), channels = d_.U32(animation + 0x1C);
+        if (static_cast<u32>(std::popcount(moving)) > channels) return false;
+        for (u32 c = 0; c < channels; ++c) {
+          const size_t table = From(animation, d_.I32(animation + 0x20));
+          if (d_.U32(From(animation, d_.I32(table + size_t{c} * 4))) == 0) return false;
+        }
+      }
+      at += length;
+    }
+    return true;
+  }
+
   // Lists behind one another, each its length and then so many numbers, which with `most` are below that.
   bool Lists(size_t at, u32 count, std::vector<u32>* lengths, u32 most) {
     for (u32 i = 0; i < count; ++i) {
@@ -182,16 +218,18 @@ private:
 
 }  // namespace
 
-bool CheckCourseData(std::span<u8> file, std::string* why) {
+bool CheckCourseData(std::span<u8> file, std::string* why, bool cameras) {
   if (file.size() < 0x88) return Fail(why, "it is too short");
   const auto clear = [&](size_t at) { std::memset(file.data() + at, 0, 4); };
-  for (const size_t count : {0x04, 0x10, 0x30, 0x38}) clear(count);                          // starts, clouds, their models, cameras
-  for (const size_t place : {0x40, 0x4C, 0x70, 0x74, 0x78, 0x7C}) clear(place);
+  for (const size_t count : {0x04, 0x10, 0x30}) clear(count);  // starts, clouds, their models
+  for (const size_t place : {0x40, 0x4C, 0x70, 0x74}) clear(place);
+  if (!cameras) clear(0x38), clear(0x78), clear(0x7C);
   // Its names are only for finding its things by.
   const size_t names = Bytes(file).U32(0x80);
   if (names != 0) {
     if (names > file.size() || file.size() - names < 0x34) return Fail(why, "its names are missing");
-    for (const size_t count : {0x04, 0x14, 0x1C, 0x24, 0x2C}) clear(names + count);
+    for (const size_t count : {0x04, 0x14, 0x1C, 0x24}) clear(names + count);
+    if (!cameras) clear(names + 0x2C);
   }
   const Bytes d(file);
   return DataCheck(d).Run(why);

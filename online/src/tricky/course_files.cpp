@@ -41,12 +41,12 @@ ResolvedCourse::~ResolvedCourse() {
   if (memory_) game::port::arena_free(memory_);
 }
 
-bool ResolvedCourse::Resolve(std::vector<u8> file, std::string* why) {
+bool ResolvedCourse::Resolve(std::vector<u8> file, std::string* why, bool cameras) {
   if (!HaveArena()) {
     if (why) *why = "there is no memory for it";
     return false;
   }
-  if (!CheckCourseData(file, why)) return false;
+  if (!CheckCourseData(file, why, cameras)) return false;
   memory_ = game::port::arena_alloc(file.size(), 16);
   if (!memory_) {
     if (why) *why = "there is no memory for it";
@@ -103,7 +103,10 @@ CourseFiles::~CourseFiles() {
   if (!pathBytes.empty()) paths.purgePaths();
 }
 
-bool CourseFiles::Load(const std::string& filesDir, std::string_view code, bool points, std::string* error) {
+bool CourseFiles::Load(const std::string& from, std::string_view which, bool points, std::string* error) { return Read(from, which, points, false, error); }
+bool CourseFiles::LoadStage(const std::string& from, std::string* error) { return Read(from, "ssxfe", false, true, error); }
+
+bool CourseFiles::Read(const std::string& filesDir, std::string_view code, bool points, bool stage, std::string* error) {
   this->filesDir = filesDir, this->code = code;
   const std::string file = std::format("DATA/MODELS/{}.BIG", Upper(code));
   std::vector<u8> archive;
@@ -137,9 +140,14 @@ bool CourseFiles::Load(const std::string& filesDir, std::string_view code, bool 
   const std::string name(code);
   std::vector<u8> bytes;
   std::string why = "it is missing";
-  if (!read(name + ".pbd", bytes) || !course.Resolve(std::move(bytes), &why)) return fail("the course", why);
+  if (!read(name + ".pbd", bytes) || !course.Resolve(std::move(bytes), &why, stage)) return fail("the course", why);
   bytes = {};
   if (!read(name + ".ssf", bytes) || !course.AddScripts(bytes, &why)) return fail("its scripts", why);
+  if (stage) {
+    pictures(name + ".ssh", textures);
+    pictures(name + "_L.ssh", lightMaps);
+    return true;
+  }
   if (!read(name + (points ? ".sop" : ".aip"), bytes) || !CheckCoursePaths(bytes, &why)) return fail("its paths", why);
   pathBytes = std::move(bytes);
   paths.loadPaths(reinterpret_cast<char*>(pathBytes.data()));

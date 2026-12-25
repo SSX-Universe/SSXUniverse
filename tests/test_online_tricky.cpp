@@ -7,6 +7,7 @@
 #include "film.h"
 #include "game/bx/core/hashname.h"
 #include "riders.h"
+#include "stage.h"
 #include "standing.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_build.h"
@@ -109,6 +110,53 @@ SSX_TEST(TrickyCourseFilesAreCheckedFirst) {
   CHECK(!tricky::CheckCoursePaths({}, &why));
 }
 
+SSX_TEST(TrickyStageCamerasAreCheckedFirst) {
+  constexpr size_t kList = 0x440, kCamera = 0x450, kMoves = kCamera + 0x58, kChannel = kMoves + 0x28;
+  const auto small = [] {
+    File f = SmallData();
+    f.Put(0x38, 1), f.Put(0x78, static_cast<i32>(kList)), f.Put(0x7C, static_cast<i32>(kCamera));
+    f.Put(kCamera, 0x58 + 0x28 + 0x20), f.Put(kCamera + 0x50, 30.0f), f.Put(kCamera + 0x54, 0x58);
+    f.Put(kMoves + 0x18, 2), f.Put(kMoves + 0x1C, 1), f.Put(kMoves + 0x20, 0x24), f.Put(kMoves + 0x24, 0x28);
+    f.Put(kChannel, 1), f.Put(kChannel + 4, 8);
+    return f;
+  };
+  std::string why;
+  std::vector<u8> good = small().bytes;
+  CHECK(tricky::CheckCourseData(good, &why, true));
+  const struct {
+    size_t at;
+    i32 value;
+  } damage[] = {{0x38, 2}, {0x38, 0x7FFFFFFF}, {0x78, 0x4FF}, {0x7C, 0}, {kList, 4}, {kCamera, 8}, {kCamera, 0x1000}, {kCamera + 0x50, 0x7FC00000}, {kCamera + 0x54, 0x1000},
+                {kMoves + 0x18, 3}, {kMoves + 0x1C, 100}, {kMoves + 0x24, 0x2000}, {kChannel, 0}, {kChannel + 4, 0x2000}};
+  for (const auto& d : damage) {
+    File bad = small();
+    bad.Put(d.at, d.value);
+    CHECK(!tricky::CheckCourseData(bad.bytes, &why, true));
+    File course = small();
+    course.Put(d.at, d.value);
+    CHECK(tricky::CheckCourseData(course.bytes, &why));  // which has no use for them
+  }
+}
+
+SSX_TEST(TrickyTextsAreRead) {
+  File f(0x60);
+  f.Put(0x10, 0x14), f.Put(0x20, 2), f.Put(0x24, 0x20), f.Put(0x28, 0x7FFFFFFF);
+  f.bytes[0x34] = 'B', f.bytes[0x36] = 'X';
+  CHECK(tricky::LanguageText(f.bytes, 0) == u"BX");
+  CHECK(tricky::LanguageText(f.bytes, 1).empty() && tricky::LanguageText(f.bytes, 2).empty() && tricky::LanguageText({}, 0).empty());
+  f.Put(0x10, -4);
+  CHECK(tricky::LanguageText(f.bytes, 0).empty());
+}
+
+SSX_TEST(TrickyMenusLightWhoIsLookedAt) {
+  const Vec3 right{1, 0, 0}, up{0, 0, 1}, ahead{0, 1, 0};
+  const LightAround bright = tricky::MenuLight(true, right, up, ahead), plain = tricky::MenuLight(false, right, up, ahead);
+  CHECK(bright.At(up).x > 4.0f && plain.At(up).x > 0.0f && plain.At(up).x < 0.5f);
+  CHECK(bright.At({0, -0.6f, -0.8f}).z > bright.At({0, -0.6f, -0.8f}).x);  // bluish from below and in front
+  const LightAround turned = tricky::MenuLight(true, {0, 1, 0}, up, {-1, 0, 0});  // it goes round with the camera
+  CHECK(std::abs(turned.At({0.6f, 0, 0.8f}).x - bright.At({0, -0.6f, 0.8f}).x) < 0.001f);
+}
+
 SSX_TEST(TrickyScriptsDriveTheirThings) {
   std::string why;
   tricky::ResolvedCourse course;
@@ -120,6 +168,7 @@ SSX_TEST(TrickyScriptsDriveTheirThings) {
   CHECK(!race.Of(1).animates && race.Of(1).changes && !race.Of(1).hit);  // as a door that riders open
   CHECK(race.Of(2).gone);
   CHECK(!points.Of(2).gone);
+  CHECK(!tricky::CourseScripts(course.Data(), course.Scripts(), false, "ShowoffMode").Of(2).gone);  // begun by another script
 }
 
 namespace {

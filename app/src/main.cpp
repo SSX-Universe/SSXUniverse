@@ -1625,10 +1625,10 @@ int Run(Options opt) {
     window->SetTextInput(uiContext.TextInputActive());
 
     canvas.Upload(*cl);  // uploads must come before the render pass
-    if (outfitRoom) outfitRoom->Draw(*cl);
+    if (outfitRoom) outfitRoom->Draw(*cl, view);
     if (lobbyShown) lobbyRoom->Draw(*cl, view, dt);
     rhi::RenderPassDesc pass;
-    pass.colorLoad = lobbyShown ? rhi::LoadOp::Load : rhi::LoadOp::Clear;
+    pass.colorLoad = lobbyShown || (outfitRoom && outfitRoom->FillsScreen()) ? rhi::LoadOp::Load : rhi::LoadOp::Clear;
     pass.clear = {0.0f, 0.0f, 0.0f, 1.0f};  // black bars outside the picture
     cl->BeginRendering(pass);
     canvas.Draw(*cl, Vec2(view.x, view.y));

@@ -1,5 +1,7 @@
 #include "online_view.h"
 
+#include "hud_quads.h"
+
 #include "ssx/core/log.h"
 #include "ssx/core/sound.h"
 #include "ssx/platform/filesystem.h"
@@ -1025,24 +1027,13 @@ void OnlineView::DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::str
   if (hudImages_.empty()) {
     for (const Image& picture : hud_->Pictures()) hudImages_.push_back(render::MakeCanvasImage(device_, picture));
   }
-  const float scale = std::min(size.y / 480.0f, size.x / 640.0f), top = (size.y - 480.0f * scale) * 0.5f;  // a tall window has bars of its own
-  hudWidth_ = size.x / scale;
+  const HudFit fit(size);
+  hudWidth_ = fit.width;
   online::HudView view = Told(shown_);
   view.lines = std::move(lines);
   hudQuads_.clear();
   hud_->Draw(view, hudQuads_);
-  for (const online::HudQuad& q : hudQuads_) {
-    if (q.shape != online::HudQuad::Shape::Picture) {
-      Vec2 points[3];
-      for (size_t i = 0; i < 3; ++i) points[i] = Vec2(q.points[i].x * scale, top + q.points[i].y * scale);
-      if (q.shape == online::HudQuad::Shape::Triangle) canvas.FillTriangle(points, q.colours);
-      else canvas.DrawLine(points[0], points[1], scale, q.colours[0]);
-      continue;
-    }
-    const Rect at(q.at.x * scale, top + q.at.y * scale, q.size.x * scale, q.size.y * scale);
-    if (q.picture < 0) canvas.FillRect(at, q.colour);
-    else if (static_cast<size_t>(q.picture) < hudImages_.size()) canvas.DrawImagePart(hudImages_[static_cast<size_t>(q.picture)], Rect(q.from.x, q.from.y, q.to.x - q.from.x, q.to.y - q.from.y), at, q.colour, q.angle);
-  }
+  DrawHudQuads(canvas, fit, hudQuads_, hudImages_);
 }
 
 // The countdown, the clock, how far down the course the rider is, how fast, and the time at the finish: a plain one, for

@@ -19,6 +19,10 @@ namespace ssx::online::tricky {
 // isn't one of this game's as it loaded them.
 std::unique_ptr<online::Standing> MakeStanding(const online::Character& character, std::vector<u8> clips, std::string* error);
 
+// The light on somebody in the game's menus, bright on who is looked at. It hangs on the camera, which looks `ahead`, as
+// pictures of the game show (its code gives the directions as the camera sees them).
+LightAround MenuLight(bool bright, Vec3 right, Vec3 up, Vec3 ahead);
+
 // Whether the game's code can play the animations called `names` for a rider with these joints: it trusts what it reads.
 bool CheckClips(std::span<const u8> clips, const std::vector<RiderJoints::Part>& parts, std::span<const std::string> names, std::string* error);
 

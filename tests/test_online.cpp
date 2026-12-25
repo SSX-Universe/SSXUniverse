@@ -362,6 +362,9 @@ SSX_TEST(LampsLightWhatFacesThem) {
   light.Add({0, 0, 1}, {1, 0.5f, 0});
   CHECK(light.At({0, 0, 1}).x > 0.9f && Near(light.At({0, 0, 1}).y, light.At({0, 0, 1}).x * 0.5f) && light.At({0, 0, 1}).z == 0.0f);
   CHECK(light.At({0, 0, 1}).x > light.At({1, 0, 0}).x && light.At({1, 0, 0}).x > light.At({0, 0, -1}).x - 0.1f);
+  LightAround beam{.terms = {}};  // one that isn't evened out has a side that is quite dark
+  beam.beams[0] = {.from = {0, 0, 1}, .colour = {1, 0.5f, 0}};
+  CHECK(Near(beam.At({0, 0, 1}).x, 1) && Near(beam.At({0, 0.8f, 0.6f}).y, 0.3f) && beam.At({0, 0, -1}).x == 0.0f && beam.At({1, 0, 0}).x == 0.0f);
 }
 
 // --- How another game plays ---

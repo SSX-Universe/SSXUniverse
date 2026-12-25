@@ -31,6 +31,24 @@ public:
   // while there is nothing to show yet. `row` is the one of `openList` that is looked at, or kTop.
   virtual const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int openList, int row) = 0;
   virtual bool Changing() const = 0;  // what was chosen last isn't on them yet
+
+  // A screen that the character's own game has for this, drawn under and in place of the launcher's: the app draws the
+  // picture and the menu, and says where it can be pressed.
+  enum class Own { None, Coming, There };
+  struct Spot {
+    enum class Does { Row, Previous, Next, Accept, Back };
+    Does does = Does::Row;
+    int row = 0;
+    Rect at;  // pixels
+  };
+  virtual Own OwnScreen() const { return Own::None; }
+  // Draws its menu over the whole of `screen`, with `row` of `openList` chosen. Good until the next call.
+  virtual const std::vector<Spot>& DrawOwn(render::Canvas& /*canvas*/, Vec2 /*screen*/, int /*openList*/, int /*row*/) {
+    static const std::vector<Spot> none;
+    return none;
+  }
+  // Whether that menu shows one row of a list at a time, to go through with left and right, and put on as it comes up.
+  virtual bool OneByOne(int /*list*/) const { return false; }
 };
 
 // Choosing an outfit: the lists on the left, the character on the right. Accept opens a list, or puts something on or
@@ -45,8 +63,12 @@ public:
 
   static ui::WidgetId RowId(int id);
   static ui::WidgetId CloseId();
+  static ui::WidgetId OneId();  // the row that is shown, one by one
 
 private:
+  bool UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSource& outfits);
+  void OpenList(const OutfitSource::Row& row);
+
   struct Opened {
     int id;
     std::string name;
@@ -58,6 +80,8 @@ private:
   int scroll_ = 0;  // virtual units
   ui::WidgetId lastFocus_ = ui::kNoWidget;
   int focusedRow_ = OutfitSource::kTop;
+  int chosenRow_ = OutfitSource::kTop;  // one by one
+  int wornBefore_ = OutfitSource::kTop;  // to go back to
 };
 
 }  // namespace ssx::launcher

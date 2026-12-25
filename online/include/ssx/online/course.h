@@ -91,9 +91,20 @@ struct CourseMesh {
 // Light from all around on something that moves, by which way its surface faces: a constant, then what the squares and the
 // products of the normal's parts, and the parts themselves, add to it.
 struct LightAround {
+  // A light that falls off with the angle alone, for a game that lights its characters with a few of them.
+  struct Beam {
+    Vec3 from;    // unit length
+    Vec3 colour;  // black: none
+  };
   std::array<Vec3, 10> terms{Vec3{0.62f, 0.62f, 0.62f}, {}, {}, {}, {}, {}, {}, {}, {}, {0.3f, 0.3f, 0.3f}};
+  std::array<Beam, 3> beams{};
 
   Vec3 At(Vec3 n) const {
+    Vec3 light = Smooth(n);
+    for (const Beam& b : beams) light = light + b.colour * std::max(Dot(n, b.from), 0.0f);
+    return light;
+  }
+  Vec3 Smooth(Vec3 n) const {
     return terms[0] + terms[1] * (n.x * n.x) + terms[2] * (n.y * n.y) + terms[3] * (n.z * n.z) + terms[4] * (n.x * n.y) + terms[5] * (n.x * n.z) +
            terms[6] * (n.y * n.z) + terms[7] * n.x + terms[8] * n.y + terms[9] * n.z;
   }
@@ -107,6 +118,9 @@ struct CourseRiderLight {
   float strength = 1.0f;  // of the sun's share, where the sun gets to them
   float rim = 0.5f;
   float blendRate = 1.5f;
+  // For a game that lights a rider with only so many lights: these and the course's lamps, the strongest of them there.
+  std::array<LightAround::Beam, 3> beams{};
+  bool strongestOnly = false;
 };
 
 // A lamp, which lights whoever comes near. What stands around it has its light baked in.

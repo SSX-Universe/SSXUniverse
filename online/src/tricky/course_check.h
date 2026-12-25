@@ -10,8 +10,9 @@ namespace ssx::online::tricky {
 // The game's own code turns a course's files into pointers where they lie and trusts every number in them. These look at
 // all it goes by first: with `true` it stays inside the file. Only that is checked, not whether the course makes sense.
 
-// The course itself (.pbd). What isn't used here (cameras, clouds, names) is taken out of its header, so `file` changes.
-bool CheckCourseData(std::span<u8> file, std::string* why);
+// The course itself (.pbd). What isn't used here (clouds, most names, and unless `cameras` those) is taken out of its header, so `file`
+// changes.
+bool CheckCourseData(std::span<u8> file, std::string* why, bool cameras = false);
 // Its scripts and collision shapes (.ssf). False, too, if it is for a course with another number of things.
 bool CheckCourseScripts(std::span<const u8> file, u32 instances, u32 splines, std::string* why);
 // What is heard of it (.adl).

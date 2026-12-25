@@ -115,6 +115,15 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
     const float size = d.F32(record + 0x24);
     if (size >= 0.3f && size <= 3.0f) facts.size = size;
     facts.goofy = d.U32(record + 0x28) != 0;
+    // kStatAttributes: which of the abilities each stat is the average of (cRosterFiller::averageStats).
+    constexpr float kShownShare = 0.4f;
+    const std::array<std::vector<size_t>, kStats> sources{{{3, 5}, {0, 11}, {4, 8}, {6, 12, 15}}};
+    for (size_t i = 0; i < sources.size(); ++i) {
+      int sum = 0;
+      for (const size_t ability : sources[i]) sum += d.U8(record + 0xC + ability);
+      facts.stats[i] = static_cast<int>(static_cast<float>(sum / static_cast<int>(sources[i].size())) * kShownShare + 0.5f);
+      facts.most[i] = static_cast<int>(static_cast<float>(d.U8(record + 0x1C + i)) * kShownShare + 0.5f);
+    }
   } else {
     log::Warn("SSX Tricky: the program doesn't say how large {} is", facts.name);
   }
@@ -124,6 +133,7 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
     if (at == 0) break;
     text(static_cast<u32>(at), facts.boards[i].name);
     facts.boards[i].kind = static_cast<RiderFacts::Kind>(std::min<u32>(d.U32(at + 8), RiderFacts::Alpine));
+    for (size_t k = 0; k < facts.boards[i].more.size(); ++k) facts.boards[i].more[k] = d.U8(at + 0x10 + k) / 10;  // fillStats
   }
   for (u32 i = 0; i < facts.suits.size(); ++i) {
     const size_t at = games::common::OffsetInProgram(program, kOutfits + (first * kSuits + i) * kOutfit, kOutfit);

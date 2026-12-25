@@ -37,7 +37,8 @@ public:
   };
 
   // `file`: where the scripts are in memory. `points`: for the game's showoffs, not its races.
-  CourseScripts(const game::cCourseData& course, std::span<const char> file, bool points);
+  // `start`: the script that begins it all, if not that of a race or showoff.
+  CourseScripts(const game::cCourseData& course, std::span<const char> file, bool points, std::string_view start = {});
 
   const Thing& Of(int instance) const { return things_[static_cast<size_t>(instance)]; }
   // The game's effect pictures (cEffectsLoader) that scripts ask for.

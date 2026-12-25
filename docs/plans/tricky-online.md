@@ -140,9 +140,11 @@ until the owner says so.
 - **When it changes:** the room is today that of the game this player's *character* is from (`app/src/main.cpp`). It becomes
   that of the *event's* game, so that everybody in a party sees the same one, and changes as soon as the host changes the
   game. The menu lets a character be from another game than the event, so the two can differ.
-- **What is needed first:** Tricky's course loading and drawing (step 2) and its riders with their animations (step 3).
+- **What is needed first:** Tricky's course loading and drawing (step 2) and its riders with their animations (step 3). Both are
+  there. The stage itself is read already (`LoadStage` in `online/src/tricky/content.cpp`), for the outfit screen.
 - **In Single Event:** it has no room for SSX 3 either. Whether it gets one is to be asked when this is started.
-- **The look of the menu itself** (letters, colours, sounds) follows Settings > Display > Launcher style today, never the
+- **The look of the menu itself** (letters, colours, sounds) follows Settings > Display > Launcher style today, but for the
+  outfit screen of a Tricky rider, which is Tricky's own (owner, 2026-12-25); never the
   event's game, which was the owner's decision. Tricky's importer already makes such a style (`art/style`), so the lobby could
   take it on while the game is Tricky. To be asked when this is started, since it changes that decision.
 
@@ -153,3 +155,4 @@ until the owner says so.
 2. **Event types:** Race is Tricky's race and Slopestyle its Showoff, with its own time limits, on every course.
 3. **Outfits and boards** are all open from the start.
 4. **The lobby** is in Tricky's style when the game is Tricky, as above.
+5. **The outfit screen** looks like the game's own for a Tricky rider.

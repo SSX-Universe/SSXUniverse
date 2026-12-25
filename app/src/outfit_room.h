@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dressing_stage.h"
 #include "ssx/launcher/outfit_screen.h"
 #include "ssx/online/content.h"
 #include "ssx/online/figure_picture.h"
@@ -26,7 +27,9 @@ public:
   void OnEvent(const platform::Event& event);
   void Update(float dt);
   // Draws them, outside any render pass, after the launcher's screen has said how large.
-  void Draw(rhi::CommandList& cl);
+  void Draw(rhi::CommandList& cl, const Rect& screen);
+  // Whether that is all over the backbuffer, under the launcher's screen: their own game's screen for this.
+  bool FillsScreen() const { return stagePainted_; }
   const std::string& CharacterId() const { return characterId_; }
   std::string Outfit() const { return wardrobe_->Outfit(); }
 
@@ -35,9 +38,14 @@ public:
   bool Press(int id) override;
   const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int openList, int row) override;
   bool Changing() const override { return worn_ != shown_ && !failed_; }
+  Own OwnScreen() const override { return failed_ || wantsStage_ == Own::None ? Own::None : dressed_ ? Own::There : Own::Coming; }
+  const std::vector<Spot>& DrawOwn(render::Canvas& canvas, Vec2 screen, int openList, int row) override;
+  bool OneByOne(int list) const override { return dressed_ && dressed_->OneByOne(list); }
 
 private:
-  void Load();
+  enum class Loads { Outfit, Room, Other };
+  void Load(Loads what, std::string characterId, std::string outfit);
+  void TakeLoaded();
 
   rhi::Device& device_;
   std::unique_ptr<online::Content> content_;
@@ -57,12 +65,19 @@ private:
   std::unique_ptr<online::Standing> standing_;
   online::Standing::Look look_;
 
+  // Their own game's screen: None if it has none, or it couldn't be shown.
+  Own wantsStage_ = Own::None;
+  std::unique_ptr<DressingStage> dressed_;
+  bool stageAsked_ = false, stagePainted_ = false;
+
   // The loader's until `loaded_`.
   std::thread loader_;
   std::atomic<bool> loaded_{false};
-  std::string loading_, error_;
+  Loads loads_ = Loads::Outfit;
+  std::string loadingId_, loading_, error_;
   online::Character nextCharacter_;
   std::unique_ptr<online::Standing> nextStanding_;
+  std::unique_ptr<online::DressingRoom> nextRoom_;
 
   Rect stage_;
   bool keys_[static_cast<size_t>(platform::Key::Count)] = {};

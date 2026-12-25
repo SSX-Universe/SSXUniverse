@@ -98,11 +98,11 @@ public:
     constexpr int kMostAtOnce = 10;
     if (look.waits && !waits_) {
       waits_ = true;
-      Play(game::kAID_FE_CYCLE, 0.0f);
+      Play(look.staged ? game::kAID_FEINIT : game::kAID_FE_CYCLE, 0.0f);  // as whoever isn't chosen there passes the time
     }
     due_ = std::min(due_ + seconds, kStep * kMostAtOnce);
     for (; due_ >= kStep; due_ -= kStep) {
-      if (playing_ != game::kAID_FE_CYCLE && anim_->isCurrentAnimEndFlag(game::kSEQR_Body)) Play(game::kAID_FE_CYCLE, 0.0f);
+      if (playing_ != game::kAID_FE_CYCLE && playing_ != game::kAID_FEINIT && anim_->isCurrentAnimEndFlag(game::kSEQR_Body)) Play(game::kAID_FE_CYCLE, 0.0f);
       anim_->updateAnimation(1.0f);
       anim_->expireAnimation();
       time_ += 0.5f;  // of the animations' 30 frames a second
@@ -131,6 +131,11 @@ private:
     const float turn = look.turn + (look.waits ? 0.0f : std::lerp(-1.25f, -0.1f, toBoard_)), s = std::sin(turn) * size_, c = std::cos(turn) * size_;
     Placement stands{{c, s, 0.0f}, {-s, c, 0.0f}, {0.0f, 0.0f, size_}, {}};
     stands.offset = stands.Point(at_) * -1.0f;
+    if (look.staged) {  // as the animations have them and their board, turned about themselves by the player
+      const float ts = std::sin(look.turn) * size_, tc = std::cos(look.turn) * size_;
+      stands.x = {tc, ts, 0.0f}, stands.y = {-ts, tc, 0.0f};
+      stands.offset = at_ * size_ - stands.Direction(at_);
+    }
     for (size_t k = 0; k < skeletons_.size(); ++k) {
       const RiderJoints::Part& part = rider_->parts[partOf_[k]];
       const game::cBoarderSkeleton& skeleton = skeletons_[k];
@@ -145,12 +150,7 @@ private:
     if (look.waits) state_.bones[rider_->board].offset = {0.0f, 100.0f, 0.0f};  // as the game puts it away (ShowBoard)
     state_.head = state_.bones[rider_->head].offset;
 
-    // getPlainLights: light from above, from the left and the right as they are looked at. Their board hangs on edge and would
-    // be dark from here, so there is some from the front as well while it is chosen.
-    state_.light.terms.fill({});
-    state_.light.terms[0] = {0.25f, 0.25f, 0.25f};
-    for (const float side : {-0.5f, 0.5f}) state_.light.Add({side, 0.0f, 0.866f}, {1.25f, 1.25f, 1.25f});
-    if (toBoard_ > 0.0f) state_.light.Add({0.0f, -1.0f, 0.0f}, Vec3{0.8f, 0.8f, 0.8f} * toBoard_);
+    state_.light = MenuLight(!look.waits, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f});  // as the camera below looks
 
     // They stand to the right of the menu, closer from their feet to their head as the player asks for it. While boards are
     // chosen it is theirs that is looked at.
@@ -180,6 +180,26 @@ private:
 };
 
 }  // namespace
+
+// getPlainLights and getBrightLights (fe/fe3dcharacter.cpp).
+LightAround MenuLight(bool bright, Vec3 right, Vec3 up, Vec3 ahead) {
+  struct Lamp {
+    Vec3 colour;
+    float pitch, yaw;  // degrees
+  };
+  constexpr std::array<Lamp, 3> kPlain{{{{1.25f, 1.25f, 1.25f}, 60, 0}, {{1.25f, 1.25f, 1.25f}, 120, 0}, {}}};
+  constexpr std::array<Lamp, 3> kBright{{{{10, 10, 10}, 75, 58}, {{2.1f, 1.9f, 1.7f}, 345, 20}, {{1, 1, 2}, 285, -20}}};
+  constexpr float kFull = online::kLightOne / 255.0f, kDegree = 0.017453292f;  // 1 is a picture as it is, which this engine has at twice that
+  const std::array<Lamp, 3>& lamps = bright ? kBright : kPlain;
+  LightAround light;
+  light.terms.fill({});
+  light.terms[0] = Vec3{1, 1, 1} * ((bright ? 0.1f : 0.25f) * kFull);
+  for (size_t i = 0; i < lamps.size(); ++i) {
+    const float p = lamps[i].pitch * kDegree, y = lamps[i].yaw * kDegree;
+    light.beams[i] = {right * (std::cos(p) * std::cos(y)) + up * std::sin(y) + ahead * (std::sin(p) * std::cos(y)), lamps[i].colour * kFull};
+  }
+  return light;
+}
 
 bool CheckClips(std::span<const u8> clips, const std::vector<RiderJoints::Part>& parts, std::span<const std::string> names, std::string* error) {
   const auto fail = [&](const char* why) {
