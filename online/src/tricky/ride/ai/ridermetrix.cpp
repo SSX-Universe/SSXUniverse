@@ -562,8 +562,7 @@ float cRiderMetrix::evLateSpin(int isFakie)
 float cRiderMetrix::evTakeoff(int isFakie, int railslideMode, int isPipe, int isLateSpin)
 {
     if (isCommentedOn()) {
-        gpBXAudio->TrickSpeechAccepted = 1;
-        gpBXAudio->NumTrickNamesSaid = 0;
+        gpBXAudio->note(kHeard_Takeoff, Rider); // ONLINE: allowTrickSpeech
     }
     float score = 0.0f;
     // The rail was a trick of its own: name it, score it, and start the next one.

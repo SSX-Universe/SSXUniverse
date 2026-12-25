@@ -2,6 +2,7 @@
 
 // What stands in for the game around its race display (the copies in this folder): what they ask of a rider, of the race and of
 // its settings, and what draws for them, into the online engine's quads. This file is ours.
+#include "hudsounds.h"
 #include "../letters.h"
 #include "../ride/show.h"
 
@@ -149,15 +150,6 @@ struct cHUDPaths {
 
 // ---- What is to be heard of it, for the game's sounds (cBXAudio)
 
-enum tHUDSound {
-    kHUDSound_PointsCount,
-    kHUDSound_CountdownBeep,
-    kHUDSound_TenSeconds,
-    kHUDSound_MenuMove,
-    kHUDSound_MenuSelect,
-    kHUDSound_MenuBack,
-    kHUDSound_Results
-};
 class cHUDAudio {
 public:
     void PlayPointsCount() { Heard.push_back(kHUDSound_PointsCount); }

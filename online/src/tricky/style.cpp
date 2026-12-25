@@ -1,6 +1,7 @@
 #include "ssx/online/tricky/style.h"
 
 #include "hud/hud.h"
+#include "racesound/race_sounds.h"
 #include "own_course.h"
 #include "ride/camera_files.h"
 #include "ride/race_stage.h"
@@ -12,6 +13,7 @@
 #include "ssx/online/sounds.h"
 
 #include <algorithm>
+#include <numeric>
 #include <charconv>
 #include <cmath>
 #include <cstring>
@@ -140,9 +142,18 @@ public:
   }
 
   std::unique_ptr<Hud> LoadHud(std::string* error) const override { return MakeHud(filesDir_, error); }
-  std::unique_ptr<RideSounds> LoadSounds(std::string_view, std::string_view, const CourseDetails*, std::string* error) const override {
-    if (error) *error = "SSX Tricky's sounds aren't in SSX Online yet";
-    return nullptr;
+  std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view, const CourseDetails*, std::string* error) const override {
+    // The game's sound lists go by the names of its course files. Another game's course sounds like one of them, always the same.
+    const std::vector<games::tricky::EventCourse>& all = games::tricky::EventCourses();
+    const std::string_view code = courseId.substr(courseId.rfind('/') + 1);
+    size_t pick = std::accumulate(courseId.begin(), courseId.end(), size_t{0}, [](size_t sum, char c) { return sum + static_cast<unsigned char>(c); }) % all.size();
+    int venue = -1;
+    for (size_t i = 0; i < all.size() && ContentGame(courseId) == GameId(); ++i) {
+      if (code == all[i].code) pick = i, venue = all[i].id;
+    }
+    std::string track = all[pick].code;
+    std::transform(track.begin(), track.end(), track.begin(), [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
+    return LoadRaceSounds(filesDir_, std::move(track), venue, error);
   }
 
   // The race alone, without what is around it. Null if somebody can't ride.

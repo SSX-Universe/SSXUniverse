@@ -7,11 +7,14 @@ namespace ssx::online {
 // What riders may do: wait at the start, ride, or come to a stop past the finish.
 enum class RidePhase : u8 { Waiting, Riding, Finished };
 
+// The laps after the one that somebody is on who has `left` metres to go (Race::Left).
+i32 LapsAfter(const CourseRoute::Laps& laps, float left);
+
 // One rider's race against the clock: from a countdown to the finish line, in steps of a fixed length.
 class Race {
 public:
   // `route` must outlive it.
-  Race(const CourseRoute& route, double stepSeconds) : way_(route.ways), step_(stepSeconds) {}
+  Race(const CourseRoute& route, double stepSeconds) : way_(route.ways), laps_(route.laps), step_(stepSeconds) {}
   void Start(Vec3 at, Vec3 direction, double countdown);
   void Step(Vec3 at, Vec3 velocity);
   void Stop();  // out of time before the finish: done, without a time
@@ -26,7 +29,11 @@ public:
   float Done() const;                                               // 0 at the start to 1 at the finish
 
 private:
+  float WholeLeft() const;
   RouteFollower way_;
+  CourseRoute::Laps laps_;
+  i32 lapsLeft_ = 0;
+  float nearest_ = 0.0f;  // to the end of the way, on this lap
   double step_;
   double time_ = 0.0, finishedAt_ = 0.0;
   float whole_ = 0.0f, least_ = 0.0f;

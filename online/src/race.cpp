@@ -5,13 +5,27 @@
 
 namespace ssx::online {
 
+i32 LapsAfter(const CourseRoute::Laps& laps, float left) {
+  if (laps.rounds <= 0 || !(laps.length > 0.0f) || !(left >= laps.line)) return 0;
+  return static_cast<i32>(std::min((left - laps.line) / laps.length, static_cast<float>(laps.rounds))) + 1;
+}
+
+// How far it is with the laps still to go (SSX Tricky's cBoarder::getDistanceLeft).
+float Race::WholeLeft() const {
+  const float left = way_.Left();
+  if (lapsLeft_ == 0) return left;
+  return static_cast<float>(left < laps_.line ? lapsLeft_ : lapsLeft_ - 1) * laps_.length + left;
+}
+
 void Race::Start(Vec3 at, Vec3 direction, double countdown) {
   way_.Start(at, direction);
   time_ = -countdown;
   finishedAt_ = 0.0;
   finished_ = out_ = false;
   steps_ = 0;
-  whole_ = least_ = std::max(way_.Left(), 0.0f);
+  lapsLeft_ = laps_.rounds > 0 && laps_.length > 0.0f ? laps_.rounds + 1 : 0;  // the start lies before the line
+  nearest_ = way_.Left();
+  whole_ = least_ = std::max(WholeLeft(), 0.0f);
 }
 
 void Race::Step(Vec3 at, Vec3 velocity) {
@@ -19,7 +33,19 @@ void Race::Step(Vec3 at, Vec3 velocity) {
   ++steps_;
   if (finished_ || !way_.Line() || time_ <= 0.0) return;
   way_.Step(at, velocity, steps_ % 60 == 0);
-  const float left = way_.Left();
+  float left = way_.Left();
+  if (laps_.rounds > 0) {
+    constexpr float kAtTheEnd = 5.0f;  // m
+    const float here = left;
+    const bool again = here - nearest_ > laps_.length * 0.5f;
+    if (again && lapsLeft_ > 0) nearest_ = here;
+    if (here < nearest_) {
+      if (lapsLeft_ > 0 && nearest_ >= laps_.line && here < laps_.line) --lapsLeft_;
+      nearest_ = here;
+    }
+    // Where a round begins at the finish, whoever gets there on the last one is already on the next.
+    left = again && lapsLeft_ == 0 && nearest_ < kAtTheEnd ? 0.0f : WholeLeft();
+  }
   if (left >= least_) return;
   if (left <= 0.0f) {  // between two steps
     finished_ = true;

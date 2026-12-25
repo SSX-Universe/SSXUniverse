@@ -48,6 +48,13 @@ void cBXAudio::note(eHeard what, const cBoarder* rider, float amount, int number
     Heard.push_back(heard);
 }
 
+void cBXAudio::SayTrick(cBoarder* rider, const tTrickNameDef* trick, int points)
+{
+    note(kHeard_Trick, rider, 0.0f, points);
+    Heard.back().Trick = static_cast<int>(Tricks.size());
+    Tricks.push_back(*trick);
+}
+
 void cBXAudio::WipeoutSlideStart(cWipeOutMotion* wipeout)
 {
     note(kHeard_SlideStart, wipeout);

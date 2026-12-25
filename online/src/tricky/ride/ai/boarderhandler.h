@@ -90,6 +90,7 @@ class cWipeOutMotion : virtual public cBoarder, private cWipeoutMotionState {
     friend class cBXAudio;
 
 public:
+    float getInAirSec() const { return InAirSec; } // ONLINE: for the sounds
     void gainFocus(int previous);
     void loseFocus(int next);
     void resolve();

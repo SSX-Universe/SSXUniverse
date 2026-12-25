@@ -2496,6 +2496,40 @@ SSX_TEST(RoutesAreFollowed) {
   CHECK(!ValidRoute(bad));
 }
 
+SSX_TEST(LapsAreRiddenRound) {
+  // Twice more round a circle of 400 m; the lap line is 300 m before the finish, which is where the round begins.
+  CourseRoute route;
+  RouteLine& round = route.ways.emplace_back();
+  for (int i = 0; i <= 100; ++i) round.points.push_back({63.7f * std::cos(static_cast<float>(i) * 0.0628318f), 63.7f * std::sin(static_cast<float>(i) * 0.0628318f), 0});
+  MeasureLine(round);
+  for (float& along : round.along) along *= 400.0f / round.along.back();
+  round.left = 400;
+  route.laps = {.rounds = 2, .line = 300, .length = 400};
+  CHECK(ValidRoute(route));
+  Race race(route, 0.1);
+  race.Start(PlaceAlong(round, 50), HeadingAlong(round, 50), 0.0);
+  CHECK(std::abs(race.Whole() - 1150) < 0.1f);
+  float gone = 50;
+  i32 most = 0, changes = 0, last = LapsAfter(route.laps, race.Left());
+  CHECK(last == 3);
+  while (race.Phase() == RidePhase::Riding && gone < 3000) {
+    const Vec3 heading = HeadingAlong(round, std::fmod(gone, 400.0f));
+    race.Step(PlaceAlong(round, std::fmod(gone += 2, 400.0f)), heading * 20.0f);
+    CHECK(race.Phase() == RidePhase::Finished || std::abs(race.Left() - (1200 - gone)) < 3.0f);
+    const i32 laps = LapsAfter(route.laps, race.Left());
+    most = std::max(most, laps), changes += laps != last, last = laps;
+  }
+  CHECK(race.Phase() == RidePhase::Finished && std::abs(gone - 1200) < 5.0f);
+  CHECK(most == 3 && changes == 3 && last == 0);
+  // Back and forth over the line is no lap.
+  Race still(route, 0.1);
+  still.Start(PlaceAlong(round, 90), HeadingAlong(round, 90), 0.0);
+  for (int i = 0; i < 40; ++i) still.Step(PlaceAlong(round, i % 2 ? 105.0f : 95.0f), HeadingAlong(round, 100) * 20.0f);
+  CHECK(still.Left() > 1000);
+  route.laps.length = std::nanf("");
+  CHECK(!ValidRoute(route));
+}
+
 SSX_TEST(FiguresFollowTheirBones) {
   Figure figure;
   figure.intoBones = {{}, {.offset = {0, 0, -1}}};  // the second is a metre up

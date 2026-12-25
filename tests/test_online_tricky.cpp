@@ -8,6 +8,7 @@
 #include "game/bx/core/hashname.h"
 #include "ride/camera_files.h"
 #include "ride/race_stage.h"
+#include "ride/show.h"
 #include "letters.h"
 #include "riders.h"
 #include "stage.h"
@@ -16,6 +17,7 @@
 #include "ssx/online/course_build.h"
 #include "ssx/online/ground.h"
 #include "ssx/online/hud.h"
+#include "ssx/online/sounds.h"
 #include "ssx/online/ssx3/style.h"
 #include "ssx/online/tricky/content.h"
 #include "ssx/online/tricky/style.h"
@@ -660,4 +662,96 @@ SSX_TEST(TrickyDisplayTakesNoHarmFromTexts) {
   install.Write("DATA/TEXTURES/HUDGAME.SSH", File(8));
   std::string why;
   CHECK(!tricky::MakeOnlineStyle(install.dir.string())->LoadHud(&why) && !why.empty());
+}
+
+namespace {
+
+File Archive(const std::vector<std::pair<std::string, File>>& members) {
+  size_t at = 16;
+  for (const auto& [name, data] : members) at += 9 + name.size();
+  File f(at);
+  const auto put = [&](size_t to, size_t v) {
+    for (size_t i = 0; i < 4; ++i) f.bytes[to + i] = static_cast<u8>(v >> (24 - 8 * i));
+  };
+  std::memcpy(f.bytes.data(), "BIGF", 4);
+  put(8, members.size()), put(12, at);
+  size_t entry = 16;
+  for (const auto& [name, data] : members) {
+    put(entry, f.bytes.size()), put(entry + 4, data.bytes.size());
+    std::memcpy(f.bytes.data() + entry + 8, name.data(), name.size());
+    entry += 9 + name.size();
+    f.bytes.insert(f.bytes.end(), data.bytes.begin(), data.bytes.end());
+  }
+  return f;
+}
+
+File TextFile(std::string_view text) {
+  File f(text.size());
+  std::copy(text.begin(), text.end(), f.bytes.begin());
+  return f;
+}
+
+}  // namespace
+
+// A race with everything the ride may ask for, from an install whose sound files are noise behind the right first bytes.
+SSX_TEST(TrickySoundsTakeNoHarmFromFiles) {
+  const SmallDisplay install("Text");
+  const auto style = tricky::MakeOnlineStyle(install.dir.string());
+  std::string why;
+  CHECK(!style->LoadSounds("tricky/course/gari", "tricky/rider/mac", nullptr, &why) && !why.empty());
+
+  for (u32 seed = 1; seed <= 6; ++seed) {
+    std::mt19937 random(seed);
+    const auto noise = [&](std::string_view first, size_t size) {
+      File f(size);
+      for (u8& b : f.bytes) b = static_cast<u8>(seed % 2 ? random() : random() % 4);
+      std::copy(first.begin(), first.end(), f.bytes.begin());
+      return f;
+    };
+    const std::string longName(seed > 3 ? 900 : 3, 'n');
+    install.Write("DATA/CONFIG/BANKS.INF", TextFile("[GLOBAL]\nBASEPATH = \"|data\\audio\\\"\n[INGAME]\nMAIN = \"main.bnk\"\nAMB = \"" + longName + "\"\n[GARI]\nTUNNEL = \"Tunnel1.bnk\"\n"));
+    install.Write("DATA/CONFIG/MUSIC.INF", TextFile("[GLOBAL]\nBASEPATH = \"|data\\audio\\\"\n[Song]\nPATHDATA = \"song.mpf\"\nMUSDATA = \"song.mus\"\nLOOPDATA = \"main.bnk\"\nBPM = 0\nBeatsPerPhrase = 0\n"));
+    install.Write("DATA/CONFIG/MUSICMAP.INF", TextFile("[GARI]\nSONG = \"Song\"\n"));
+    install.Write("DATA/CONFIG/INTROMUS.INF", TextFile("[GARI]\nSONG = \"gari.big\"\n"));
+    install.Write("DATA/CONFIG/CROWD.INF", TextFile("[GLOBAL]\nTRICK1 = \"|data\\audio\\cheer.eam\"\nATTACK1 = 0\n[" + longName));
+    install.Write("DATA/CONFIG/SNOW.INF", TextFile("[PACK]\n[GLIDE]\nLoad Dig\nDiv 0\nAdd\nAdd\nStore Volume\n[ICE]\n[GLIDE]\n"));
+    install.Write("DATA/CONFIG/SPEECH.INF", TextFile("[MC]\nBASEPATH = \"|data\\speech\\mc\\\"\n[CHARSPCH]\nBASEPATH = \"|data\\speech\\mc\\\"\n"));
+    install.Write("DATA/CONFIG/NASCRIPT.INF", TextFile("[GARI]\n1 = \"5002, 1066," + std::string(600, '7') + "\"\n2 = \"" + std::string(300, ',') + "\"\n"));
+    install.Write("DATA/AUDIO/AUDIO.BIG", Archive({{"data\\audio\\main.bnk", noise(std::string_view("BNKl\x05\x00\x08\x00", 8), 3000)},
+                                                   {"data\\audio\\tunnel1.bnk", noise("BNKl", 40)},
+                                                   {"data\\audio\\cheer.eam", noise("SCHl", 600)}}));
+    install.Write("DATA/AUDIO/MUSIC.BIG", Archive({{"data\\audio\\song.mpf", noise(std::string_view("\x78\x44\x46\x50\x03\x01", 6), 2000)},
+                                                   {"data\\audio\\song.mus", noise("SCHl", 4000)}}));
+    install.Write("DATA/AUDIO/SPEECH.BIG", Archive({{"data\\speech\\mc\\headers.big", Archive({{"eventdat\\events.evt", noise(std::string_view("\x03\x08", 2), 700)}, {"Go.hdr", noise("", 300)}})},
+                                                    {"data\\speech\\mc\\Go.dat", noise("SCHl", 2000)}}));
+    install.Write("DATA/AUDIO/GARI.BIG", noise("BIGF", seed * 60));
+    audio::Stage stage(8000);  // outlives them
+    const auto sounds = style->LoadSounds(seed == 5 ? "ssx3/course/ARA1" : "tricky/course/gari", "tricky/rider/mac", nullptr, &why);
+    CHECK(sounds != nullptr);
+    if (!sounds) continue;
+    sounds->Begin(stage);
+    RiderState me, other;
+    const CameraView ear{.position = {0, 0, 5}};
+    std::vector<const RiderState*> others(seed > 4 ? 40 : 5, &other);
+    others.back() = nullptr;
+    std::vector<i16> out(400);
+    for (int step = 0; step < 900; ++step) {
+      auto show = std::make_shared<tricky::RideShow>();
+      if (step >= 200 && step % 3 == 0) {
+        show->tricks.resize(1);
+        for (int i = 0; i < 4; ++i) {
+          show->heard.push_back({static_cast<tricky::ride::eHeard>((step / 3 + i * 17) % (tricky::ride::kHeard_Num + 1)), static_cast<int>(random() % 8) - 1, static_cast<float>(random() % 200),
+                                 static_cast<int>(random() % 12) - 1, static_cast<int>(random() % 7) - 1, static_cast<int>(random() % 3) - 1});
+        }
+      }
+      show->sounding.motion = static_cast<int>(random() % 4), show->surface = static_cast<int>(random() % 20) - 1;
+      show->sounding.rider = static_cast<int>(random() % 12), show->sounding.pissedAt = 90, show->sounding.airTotal = 3.0f;
+      me.details = show;
+      if (step % 2 == 0) other.details = show;
+      sounds->Step({.rider = me, .ear = ear, .clock = step / 60.0 - 3.0, .step = 1.0f / 60.0f, .starts = seed != 2, .others = others}, stage);
+      if (step % 50 == 0) sounds->Play(static_cast<i32>(step / 50) - 1, stage), sounds->Pause(step % 100 == 0, stage);
+      stage.Render(out.data(), 133);
+      if (step == 700) sounds->Begin(stage);  // again
+    }
+  }
 }

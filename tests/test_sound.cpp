@@ -143,6 +143,26 @@ SSX_TEST(MicroTalkDecodesAnything) {
   CHECK(a.size() == 3700 && a == b && std::any_of(a.begin(), a.end(), [](i16 v) { return v != 0; }));
 }
 
+SSX_TEST(QuietSpeechPacksSmall) {
+  // A block of 2592 samples in 160 bytes, as pauses in speech have.
+  std::vector<u8> d;
+  PutTag(d, "SCHl");
+  Put(d, 36, 4);
+  const u8 tags[] = {'P', 'T', 5, 0, 6, 1, 0x65, 0xFD, 0x80, 1, 2, 0x82, 1, 1, 0x85, 2, 0x0A, 0x20, 0xA0, 1, 4, 0xFF};
+  d.insert(d.end(), std::begin(tags), std::end(tags));
+  d.resize(36);
+  PutTag(d, "SCDl");
+  Put(d, 160, 4);
+  Put(d, 2592, 4);
+  d.resize(36 + 160);
+  PutTag(d, "SCEl");
+  Put(d, 8, 4);
+  size_t at = 0;
+  common::EaSound out;
+  std::string error;
+  CHECK(common::ReadEaStream(d, at, out, &error) && out.channels.size() == 1 && out.channels[0].size() == 2592);
+}
+
 SSX_TEST(MicroTalkThreeTakesSamplesAsTheyAre) {
   // A frame of nothing but the code for zeros, marked, then two samples as they are at 5 and 6. How long the frame is
   // isn't said, so every length is tried: only the right one puts them in place, and the frame after is silent.

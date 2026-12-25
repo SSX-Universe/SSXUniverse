@@ -60,7 +60,7 @@ enum eHeard {
     kHeard_BoostDeny, kHeard_BoostOff, kHeard_BoostOn, kHeard_Tweak, kHeard_Wall, kHeard_Wipeout, kHeard_WipeoutHit,
     kHeard_SlideEnd, kHeard_SlideStart, kHeard_Music, kHeard_SayPunch, kHeard_SayBump, kHeard_SayKnockdown, kHeard_SayBumped,
     kHeard_SayBad, kHeard_SayGood, kHeard_SayTo, kHeard_SayUber, kHeard_SayRepeated,
-    kHeard_SayScore, kHeard_ChangePosition, kHeard_Num
+    kHeard_SayScore, kHeard_ChangePosition, kHeard_Takeoff, kHeard_Rail, kHeard_Num
 };
 struct tHeard {
     eHeard What;
@@ -68,6 +68,7 @@ struct tHeard {
     float Amount;
     int Number;
     int Other; // another rider in it, -1 for none
+    int Trick = -1; // which of the Tricks that were noted
 };
 
 class cBXAudio {
@@ -101,7 +102,7 @@ public:
     void SayRiderAngry(cBoarder* rider, cBoarder* opponent) { note(kHeard_Angry, rider, 0.0f, 0, opponent); }
     void SayShortcutComplete(cBoarder* rider, int shortcut) { note(kHeard_ShortcutComplete, rider, 0.0f, shortcut); }
     void SayShortcutStart(cBoarder* rider, int shortcut) { note(kHeard_ShortcutStart, rider, 0.0f, shortcut); }
-    void SayTrick(cBoarder* rider, const tTrickNameDef* trick, int points) { note(kHeard_Trick, rider, 0.0f, points); }
+    void SayTrick(cBoarder* rider, const tTrickNameDef* trick, int points);
     void StartTurboUseCheck(cBoarder* rider) { note(kHeard_BoostCheck, rider); }
     void StartUberBeat(cBoarder* rider) { note(kHeard_UberBeat, rider); }
     void TurboDeny(cBoarder* rider) { note(kHeard_BoostDeny, rider); }
@@ -118,6 +119,7 @@ public:
     int RailSurface = -1; // what the rail under a rider is made of
     int NumTrickNamesSaid = 0;
     std::vector<tHeard> Heard; // since whoever listens last emptied it
+    std::vector<tTrickNameDef> Tricks; // and those spoken of in it
 };
 
 // ---- What a race has and this one doesn't, or not here

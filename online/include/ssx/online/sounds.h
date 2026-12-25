@@ -26,7 +26,7 @@ struct SoundMoment {
 
 // What a race sounds like in the game that is played: its effects, voices and music, with recordings from the player's
 // install. The engine only gives it a stage to play them on, and knows nothing of what makes a sound, when, or how loud.
-// What only this game knows about a rider comes in their RideDetails.
+// What only this game knows about a rider comes in their RideDetails. The stage has to outlive it.
 class RideSounds {
 public:
   virtual ~RideSounds() = default;

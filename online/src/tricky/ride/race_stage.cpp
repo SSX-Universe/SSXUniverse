@@ -561,6 +561,7 @@ void RaceStage::Step(std::span<const RideInput> inputs) {
   Set& s = *set_;
   s.race.enter();
   s.race.Audio.Heard.clear();
+  s.race.Audio.Tricks.clear();
   for (const LifeGift& gift : std::exchange(s.gifts, {})) s.Give(gift);
   for (const auto& r : s.riders) {
     if (s.Mine(*r)) r->rider->expireAnimation();
@@ -654,7 +655,18 @@ void RaceStage::Show(size_t rider, RiderState& state) {
   show->waited = r.hasFinishedWaiting() != 0;
   show->venue = s.own ? s.own->venue : -1;
   show->marks = s.marks;
+  RideShow::Sounding& heard = show->sounding;
+  heard.motion = r.MotionState, heard.wipeoutSurface = r.WipeoutSurfaceType;
+  heard.slip = asVector3(r.SlipDir), heard.dig = r.DigForce, heard.lean = r.Lean.X, heard.landSpeed = r.LastLandSpeed;
+  heard.pathHeading = r.PathHeading, heard.sinceTouch = me.rider->getInAirSec();
+  heard.airTotal = r.AirPredictor.TotalAirTime, heard.airNow = r.AirPredictor.CurAirTime;
+  heard.airLeft = r.AirPredictor.AirTimeLeft, heard.airApex = r.AirPredictor.ApexTimeLeft;
+  heard.ranking = r.RaceRanking, heard.finishTime = r.FinishTime;
+  heard.rider = r.Entry->Rider, heard.speaker = r.Entry->Speaker, heard.rank = r.Entry->Rank;
+  heard.pissedOff = r.PissedOff, heard.pissedAt = r.PissedAIIndex;
+  std::copy(std::begin(r.Slots), std::end(r.Slots), heard.slots.begin());
   if (rider == 0) {
+    show->heard = s.race.Audio.Heard, show->tricks = s.race.Audio.Tricks;
     for (const auto& other : s.riders) show->angers.push_back(other->setup.by == MovedBy::Computer ? RideShow::Anger{other->rider->Slots[0].StartAnger, other->rider->Slots[0].Anger} : RideShow::Anger{-1, -1});
   }
   state.details = std::move(show);

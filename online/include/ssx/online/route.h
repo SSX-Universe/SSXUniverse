@@ -46,6 +46,12 @@ struct RouteLine {
 
 struct CourseRoute {
   std::vector<RouteLine> ways;   // the course in pieces, one after another, by which progress is measured
+  // For a course that is ridden round more than once: whoever passes the place `line` metres before the finish has done a
+  // round of `length`, and the finish only counts once they have passed it `rounds` times after the first.
+  struct Laps {
+    i32 rounds = 0;  // 0: straight down to the finish
+    float line = 0.0f, length = 0.0f;
+  } laps;
   std::vector<RouteLine> lines;  // ways to ride it, side by side
   bool Known() const { return !ways.empty(); }
 };

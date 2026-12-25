@@ -52,6 +52,8 @@ float ResetAlong(const RouteLine& line, float along) {
 }  // namespace
 
 bool ValidRoute(const CourseRoute& route) {
+  const CourseRoute::Laps& laps = route.laps;
+  if (laps.rounds < 0 || laps.rounds > 100 || !std::isfinite(laps.line) || !std::isfinite(laps.length)) return false;
   for (const auto* lines : {&route.ways, &route.lines}) {
     for (const RouteLine& line : *lines) {
       if (line.points.size() < 2 || line.along.size() != line.points.size() || !std::isfinite(line.left)) return false;

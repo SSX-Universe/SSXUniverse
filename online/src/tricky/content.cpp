@@ -792,6 +792,13 @@ void AddRoute(game::cPathSys& paths, Course& course) {
     route.ways.push_back(LineOf(paths.TrackPaths[i]));
     route.ways.back().left = paths.TrackPaths[i].BaseDistanceLeft * kMetres;
   }
+  // cBoarder's: only one course has the event for it, and is ridden round three times.
+  for (int i = 0; i < paths.NumTrackPaths && route.laps.rounds == 0; ++i) {
+    game::cEventPath& path = paths.TrackPaths[i];
+    if (const game::tPathEventNode* event = path.findEvent(game::PE_Lap)) {
+      route.laps = {.rounds = 3, .line = (path.BaseDistanceLeft - event->ParamStart) * kMetres, .length = paths.getMainPath()->BaseDistanceLeft * kMetres};
+    }
+  }
   for (int i = 0; i < paths.NumAIPaths; ++i) {
     const game::cAIPath& path = paths.AIPaths[i];
     online::RouteLine& line = route.lines.emplace_back(LineOf(path));

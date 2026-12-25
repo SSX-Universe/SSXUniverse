@@ -57,7 +57,7 @@ These are every game's, to be added in neutral terms and tested without Tricky:
 
 | What | Why |
 | --- | --- |
-| Laps | Tokyo Megaplex is ridden three times round. `CourseRoute` and `Race` only know a way from a start to a finish. |
+| Laps | Tokyo Megaplex is ridden three times round. *Done:* `CourseRoute::laps`. |
 
 Three things to watch in the copies:
 
@@ -80,7 +80,7 @@ tests).
 
 1. **Groundwork.** *Done:* the lobby's lists come from any number of games, Tricky's courses and riders among them, and
    the menu lets them be mixed. The lobby says what of the choices can't be played yet. Tricky's importer makes their pictures from the loading screens' cards. `online/src/tricky` has
-   its library, content ids and place in the app's list of games. *Left:* laps in the engine.
+   its library, content ids and place in the app's list of games. Laps are in the engine (`CourseRoute::laps`).
    *Done when* the tests have a made-up second game with a course of three laps.
 2. **A course to look at.** *Mostly done, another way:* the owner asked for Tricky's courses under SSX 3 first, so they are
    read whole into `online::Course` by the game's own loading code and drawn by the engine's renderer, which works whichever
@@ -91,7 +91,7 @@ tests).
 3. **Riding alone.** *Riding is done*, with all riders, outfits and boards: controls, tricks, points, animation, collisions,
    rails, falls, boost and the computer riders are copies in `online/src/tricky/ride`, around which `race_stage.cpp` stands in
    for the game's race. All ten courses can be ridden to the finish, and so can another game's. The
-   camera is the game's too (`ride/camera`), without the flights over the course before a race. *Left:* snow spray, and laps.
+   camera is the game's too (`ride/camera`), without the flights over the course before a race. *Left:* snow spray.
    *Done when* a ride recorded in the port is the same here within a stated distance, and all ten courses can be ridden to
    the finish. Taken one step at a time from the recorded state (`--online-check-ride`; the recordings are the game's demo
    races, where the player has a computer rider's abilities), the speed after the step differs by:
@@ -105,7 +105,8 @@ tests).
    What a recording leaves out can't be compared: other riders' bumps, things on the course, and how somebody tumbles. Left
    to itself from the gate, the ride stays within a metre of the game's for about 70 steps, for a reason not found yet.
 4. **A whole race.** The race display and results, sound, announcer and music, computer riders and event settings.
-   *Done so far:* the computer riders, and the race display and results (`online/src/tricky/hud`).
+   *Done so far:* the computer riders, the race display and results (`online/src/tricky/hud`), and
+   the sounds, voices and music (`online/src/tricky/racesound`).
    *Done when* a race and a showoff against five computer riders on every course play through in Single Event.
 5. **Together.** What others have to know of a Tricky rider (flights, tricks, sounds, hits) sent and checked like SSX 3's;
    raising `kCompatibility`; and the lobby in Tricky's style (below).

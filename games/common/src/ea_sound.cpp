@@ -204,7 +204,7 @@ bool ReadEaStream(std::span<const u8> d, size_t& at, EaSound& out, std::string* 
       for (u32 c = 0; c < h.channels; ++c) {
         const size_t from = base + U32(block, 12 + size_t{c} * 4);
         if (h.codec == kMicroTalk) {
-          if (from >= size || frames / 8 > size) return Fail(error, "a damaged block");  // it packs less than that
+          if (from >= size || frames / 64 > size) return Fail(error, "a damaged block");  // near silence packs to a tenth of a byte
           talk[c].Decode(block.subspan(from), frames, piece.channels[c]);
         } else if (!ReadXa(block, from, frames, piece.channels[c])) {
           return Fail(error, "a damaged block");

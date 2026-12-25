@@ -467,6 +467,7 @@ bool OnlineView::SetScript(const std::string& script) {
 // What the course's own game makes of the step that everybody has just made.
 void OnlineView::StepLife(online::RidePhase phase, float waits) {
   std::vector<online::LifeRider> all;
+  const auto laps = [&](const online::Race* race, float left) { return online::LapsAfter(route_.laps, race ? race->Left() : left); };
   for (size_t i = 0; i <= others_.size(); ++i) {
     const Other* other = i > 0 ? &others_[i - 1] : nullptr;
     const bool elsewhere = other && !other->Computer();
@@ -475,7 +476,8 @@ void OnlineView::StepLife(online::RidePhase phase, float waits) {
       continue;
     }
     const online::RiderState& r = elsewhere ? other->now : riders_->State(i);
-    all.push_back({.known = true, .here = !elsewhere, .computer = other && other->Computer(), .board = r.board, .velocity = r.velocity, .inAir = r.inAir, .fallen = r.fallen, .points = static_cast<u32>(r.points)});
+    all.push_back({.known = true, .here = !elsewhere, .computer = other && other->Computer(), .board = r.board, .velocity = r.velocity, .inAir = r.inAir, .fallen = r.fallen, .points = static_cast<u32>(r.points),
+                   .lapsLeft = other ? laps(other->race.get(), other->left.Left()) : laps(race_.get(), 0.0f)});
   }
   life_->Step(all, phase, waits);
   for (const online::LifeGift& gift : life_->TakeGifts()) {

@@ -424,7 +424,7 @@ void cBoarder::checkRailBoardCollisions()
         } else {
             RailslideMode = kRSM_Riding;
         }
-        gpBXAudio->RailSurface = info.Stype;
+        gpBXAudio->note(kHeard_Rail, this, 0.0f, info.Stype); // ONLINE: SetRailSurface
         SurfaceType = info.Stype;
         flagEventBoostPowerUp(RiderMetrix.evLand(RailslideMode, IsRidingFakie, 0));
         setMotionState(MS_Railslide);
