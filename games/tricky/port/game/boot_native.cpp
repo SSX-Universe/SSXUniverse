@@ -149,6 +149,21 @@ cExecutionMan* bxInitExecution()
 // The PS2 measured how much of the memory around the heap was used; there is no such memory here.
 void reportUsedMemory() {}
 
+void port::film_wait()
+{
+    port::check_leaving();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
+
+void port::film_note(const char* name, int pictures, bool skipped)
+{
+    if (pictures < 0) {
+        PORT_LOGI("film %s starts", name);
+    } else {
+        PORT_LOGI("film %s %s after %d pictures", name, skipped ? "skipped" : "ended", pictures);
+    }
+}
+
 int main(int argc, char** argv);
 
 int port::run_game(int argc, char** argv)

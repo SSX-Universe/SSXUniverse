@@ -88,6 +88,12 @@ void unported(const char* what);
 // the PS2's draw state manager would have drawn them (cPS2DrawStateMan::SortDrawStates).
 void present(unsigned int clearColour);
 
+// Shows a film's picture at once, as a frame of its own: width x height pixels of RGBA, rows top first, in the middle
+// of the display as the game's 512 x 448 screen lies there. nullptr shows the last one again. What the game has drawn
+// for its next frame stays. end_film lets go of the picture.
+void show_film_picture(const unsigned char* rgba, int width, int height);
+void end_film();
+
 // A texture got new pixels (cPS2TexMan::SetNewTextureData): it is sent to the host again when next used.
 void texture_changed(int textureId);
 

@@ -28,6 +28,11 @@ int test_course();
 // The same updates, only sooner; the sound is not sped up.
 int test_speed();
 
+// A short sleep in the film player's own loop (video/ps2videoplayer.cpp), which ends the thread if the player leaves.
+void film_wait();
+// A film's start (pictures -1) or end, for the log.
+void film_note(const char* name, int pictures, bool skipped);
+
 // Player port's controller as a DualShock 2 reports it: the buttons active low, the sticks 0..255 with 0x80 in the
 // middle, and the 12 pressure bytes (right, left, up, down, triangle, circle, cross, square, L1, R1, L2, R2). False
 // when no controller is there. SSX 3's port's.

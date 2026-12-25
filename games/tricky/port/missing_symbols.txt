@@ -37,7 +37,3 @@
 ?gVu1Shader6Program@@3PADA
 ?gVu1Shader7Program@@3PADA
 ?gVu1Shader8Program@@3PADA
-sceMpegAddBs
-sceMpegDelete
-sceMpegGetPicture
-sceMpegIsEnd

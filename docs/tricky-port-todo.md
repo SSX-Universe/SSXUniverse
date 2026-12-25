@@ -28,7 +28,7 @@ is in [online-todo.md](online-todo.md).
 | Rendering | Models' texture matrices | open | `RenderModel`'s second matrix set: scrolling and other moving textures. |
 | Rendering | Terrain brightness against the original | to check | Patches were drawn at twice the texture, which the owner found much too bright in a race; now at 1.0, as the light-map step already doubles the half-range textures. |
 | Rendering | Light map edges | to check | Each patch now samples half a texel inside its own part of the page, as the PS2's region clamp kept it there. Reported broken before that; look at the edges up close. |
-| Rendering | Films | open | SSX 3's MPEG decoder is the model (`games/ssx3`). Skipped for now; venue select's screen shows a still. |
+| Rendering | The screens in venue select and beside the courses | open | Small looping pictures (`cVideoStreamMan`, the `.SSS` files), not films; venue select's shows a still. |
 
 ### Improvements and new features
 
@@ -80,6 +80,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Films | The film player's own code (`video/ps2videoplayer.cpp`) over a copy of SSX 3's MPEG-2 decoder (`port/game/mpeg_video.cpp`), shown by `show_film_picture` in the middle 4:3 of a wide picture and paced by the game's clock. EA's logo and the introduction play through with their sound (2085 pictures in 69.5 s, as long as at 29.97 a second) and Start skips the introduction. The riders' and DVD content films use the same player and weren't watched. |
 | Race | A rare crash while loading | `cBlockMan::init` set its size before its start, and the loading screen, drawn on another thread, freed a buffer in between: `operator delete` took it for one of the pool's. The size is now set last and cleared first. |
 | Testing | `test_course=<n>` and `test_speed=<n>` | `--game-option`s for test runs: a race on any course, and the game up to 16 times as fast (vsync off in the scratch settings; 6 gets a whole race into a minute and a half). |
 | Race | The hard crash a few minutes into a race | `main/game.cpp` declared a stand-in `cParticleMan` of the PS2's size (0xB60), and `new` there took that size, smaller than the class natively; the particle pool allocated next overlapped the manager's last fields, so once enough hand particles (the trick boost's stars) were alive they wrote over its free list and `allocParticle` read 0xFFFF... It now includes the real header. Three runs of 30,000 frames finish the race without a crash; the slots' indexes are also checked now, as retail passes -1 back in when they are full. |

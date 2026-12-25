@@ -798,6 +798,86 @@ void present(unsigned int clearColour)
     g.rows.clear();
 }
 
+// The film's picture on the host: the last texture id there is, which the game's own never reach.
+constexpr int kFilmTexture = SSX_GFX_MAX_TEXTURES - 1;
+static int gFilmWidth = 0, gFilmHeight = 0;
+
+void show_film_picture(const unsigned char* rgba, int width, int height)
+{
+    SsxGfxTextureCommand commands[2] = {};
+    uint32_t commandCount = 0;
+    if (rgba) {
+        SsxGfxTextureCommand& c = commands[commandCount++];
+        c.op = SSX_GFX_TEXTURE_CREATE;
+        c.id = kFilmTexture;
+        c.width = width;
+        c.height = height;
+        c.mipmaps = 1;
+        if (width == gFilmWidth && height == gFilmHeight) commandCount = 0; // the host has one of that size
+        SsxGfxTextureCommand& upload = commands[commandCount++];
+        upload = commands[0];
+        upload.op = SSX_GFX_TEXTURE_UPLOAD;
+        upload.pixels = rgba;
+        gFilmWidth = width;
+        gFilmHeight = height;
+    }
+    const int screenWidth = 512, screenHeight = 448;
+    const int frameWidth = widened_width(screenWidth, display_aspect());
+    const float x = (float)gFilmWidth / (float)frameWidth, y = (float)gFilmHeight / (float)screenHeight;
+    SsxGfxVertex corners[4] = {};
+    for (int i = 0; i < 4; i++) {
+        SsxGfxVertex& v = corners[i];
+        const bool right = i == 1 || i == 2, bottom = i >= 2;
+        v.x = right ? x : -x;
+        v.y = bottom ? -y : y;
+        v.w = 1.0f;
+        v.u = right ? 1.0f : 0.0f;
+        v.v = bottom ? 1.0f : 0.0f;
+        v.r = v.g = v.b = v.a = 1.0f;
+    }
+    const uint32_t indices[6] = {0, 1, 2, 0, 2, 3};
+    SsxGfxDraw draw = {};
+    draw.index_count = 6;
+    draw.combine = SSX_GFX_COMBINE_DECAL;
+    draw.texture0 = kFilmTexture;
+    draw.texture1 = -1;
+    draw.wrap_u = draw.wrap_v = SSX_GFX_WRAP_CLAMP;
+    draw.linear_min = draw.linear_mag = 1;
+    draw.colour_scale = draw.alpha_scale = 1.0f;
+    SsxGfxPass passes[2] = {};
+    passes[0].kind = SSX_GFX_PASS_CLEAR;
+    passes[0].target = -1;
+    passes[0].colour[3] = 1.0f;
+    passes[1].kind = SSX_GFX_PASS_DRAWS;
+    passes[1].target = -1;
+    passes[1].count = 1;
+    SsxGfxFrame frame = {};
+    frame.width = frameWidth;
+    frame.height = screenHeight;
+    frame.display_scale[0] = frame.display_scale[1] = frame.display_scale[2] = 1.0f;
+    frame.textures = commands;
+    frame.texture_count = commandCount;
+    frame.vertices = corners;
+    frame.vertex_count = 4;
+    frame.indices = indices;
+    frame.index_count = 6;
+    frame.draws = &draw;
+    frame.draw_count = 1;
+    frame.passes = passes;
+    frame.pass_count = gFilmWidth > 0 ? 2 : 1;
+    present_frame(&frame);
+}
+
+void end_film()
+{
+    if (gFilmWidth == 0) return;
+    gFilmWidth = gFilmHeight = 0;
+    SsxGfxTextureCommand destroy = {};
+    destroy.op = SSX_GFX_TEXTURE_DESTROY;
+    destroy.id = kFilmTexture;
+    g.textureCommands.push_back(destroy);
+}
+
 void texture_changed(int textureId)
 {
     if (textureId >= 0 && textureId < (int)g.sent.size()) g.sent[textureId].changed = true;

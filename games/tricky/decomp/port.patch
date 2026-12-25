@@ -4233,24 +4233,144 @@ index 1f8485e..8c86f96 100644
  }
  
 diff --git a/src/video/ps2videoplayer.cpp b/src/video/ps2videoplayer.cpp
-index fc28bb9..d80f565 100644
+index fc28bb9..9f80bb8 100644
 --- a/src/video/ps2videoplayer.cpp
 +++ b/src/video/ps2videoplayer.cpp
-@@ -185,6 +185,14 @@ int cPS2VideoPlayer::supplyData(tMpeg* mpeg, void* data)
- void cPS2VideoPlayer::play(const char* name, int canSkip)
- {
-     char fallback[128];
-+#ifdef TRICKY_PORT // PORT: films aren't decoded natively yet, so each is skipped (games/tricky/port, step 2)
-+    (void)name;
-+    (void)canSkip;
-+    (void)fallback;
-+    Skipped = 1;
-+    Finished = 1;
+@@ -14,6 +14,18 @@
+ #include "snd.h"
+ #include "synctask.h"
+ #include "videoplayer_callees.h"
++#ifdef TRICKY_PORT
++#include "realtimer.h"
++// PORT: games/tricky/port/game/port_game.h and graphics_record.h, by hand as they are the port's.
++namespace port {
++void film_wait();
++void film_note(const char* name, int pictures, bool skipped);
++namespace gfx {
++void show_film_picture(const unsigned char* rgba, int width, int height);
++void end_film();
++}
++}
++#endif
+ 
+ // Descriptive names, all of them.
+ enum {
+@@ -66,6 +78,10 @@ public:
+     /* 0xB4 */ int AudioRequest; // the sound stream's request, negative without sound
+     /* 0xB8 */ void* ChunkBuffer; // the chunk that the decoder reads
+     /* 0xBC */ char* ChunkBufferUncached; // the same memory, written past the cache
++#ifdef TRICKY_PORT
++    int PicturesShown; // PORT: of the film, those shown or left out so far
++    int StartTick; // PORT: when the first one was
++#endif
+ };
+ 
+ // Descriptive name: the MPEG library asks for more data through this.
+@@ -115,6 +131,20 @@ void cPS2VideoPlayer::drawPicture(tMpeg* mpeg, unsigned char* picture)
+     cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(cAppMan::TheAppMan->GraphicsMan);
+     int width = mpeg->Width;
+     int height = mpeg->Height;
++#ifdef TRICKY_PORT // PORT: the columns put side by side and the picture shown by the host
++    if (width <= 0 || height <= 0 || width * height > kMaxMacroblocks * 256) {
++        return;
++    }
++    unsigned char* linear = static_cast<unsigned char*>(REAL__MEM_alloc("filmrows", width * height * 4, 0));
++    for (int column = 0; column < width / 16; column++) {
++        for (int y = 0; y < height; y++) {
++            MEM_copy(linear + (y * width + column * 16) * 4, picture + (column * ((height + 15) & ~15) + y) * 64, 64);
++        }
++    }
++    port::gfx::show_film_picture(linear, width, height);
++    REAL__MEM_free(linear);
 +    return;
 +#endif
-     Skipped = 0;
-     CanSkip = canSkip;
-     Finished = 0;
+     int pictureWidth = width;
+     int pictureHeight = height;
+     int x = (ScreenWidth - pictureWidth) / 2;
+@@ -197,7 +227,12 @@ void cPS2VideoPlayer::play(const char* name, int canSkip)
+     PictureBuffer = static_cast<unsigned char*>(REAL__MEM_alloc("rgbbuff", kMaxMacroblocks * 16 * 16 * 4, MEMF_CLASSALIGN));
+     StreamBuffer = REAL__MEM_alloc("streambuff", kStreamBufferSize, 0);
+     ChunkBuffer = REAL__MEM_alloc("chunkbuff", 0x32000, MEMF_CLASSALIGN);
++#ifdef TRICKY_PORT // PORT: there is one way to the memory
++    ChunkBufferUncached = static_cast<char*>(ChunkBuffer);
++    PicturesShown = 0;
++#else
+     ChunkBufferUncached = ps2_ptr_cast<char*>((ps2_ptr_cast<unsigned int>(ChunkBuffer) & 0x0FFFFFFF) | 0x30000000);
++#endif
+     Stream = STREAM_create(2, 2, 2, StreamBuffer, kStreamBufferSize);
+     AudioTap = STREAM_taphandle(Stream, 2);
+     STREAM_setfilter(Stream, 1, 0xFFFF, 0x4353, 2); // the chunks of the sound: their ids start with "SC"
+@@ -217,11 +252,17 @@ void cPS2VideoPlayer::play(const char* name, int canSkip)
+     } else {
+         AudioRequest = SNDSTRM_queuerequestid(AudioStream, 0, FileRequest);
+     }
++#ifdef TRICKY_PORT
++    port::film_note(name, -1, false);
++#endif
+     while (!Finished) {
+         readInput();
+         SYNCTASK_run(0);
+         showNextPicture(-1);
+     }
++#ifdef TRICKY_PORT
++    port::film_note(name, PicturesShown, Skipped != 0);
++#endif
+ }
+ 
+ // Shows the next picture, or finishes once the pictures and the sound are over.
+@@ -244,9 +285,20 @@ void cPS2VideoPlayer::showNextPicture(int)
+                     drainStream(AudioTap);
+                 }
+             }
++#ifdef TRICKY_PORT // PORT: a film without sound ends with its pictures (retail waited for the sound for ever)
++            if (AudioRequest < 0) {
++                Finished = 1;
++            }
++#endif
+             if (Finished) {
+                 shutDown();
+             }
++#ifdef TRICKY_PORT // PORT: the last picture stays up while the sound runs out
++            else {
++                port::gfx::show_film_picture(0, 0, 0);
++                port::film_wait();
++            }
++#endif
+         }
+         return;
+     }
+@@ -254,6 +306,21 @@ void cPS2VideoPlayer::showNextPicture(int)
+     if (AudioRequest < 0) {
+         drainStream(AudioTap);
+     }
++#ifdef TRICKY_PORT // PORT: a picture every 2 fields of 59.94 a second, by the game's 60 Hz clock, and none shown late
++    if (PicturesShown == 0) {
++        StartTick = libticks;
++    }
++    int due = StartTick + static_cast<int>(PicturesShown * 2.002f);
++    PicturesShown++;
++    while (libticks - due < 0) {
++        SYNCTASK_run(0);
++        port::film_wait();
++    }
++    if (libticks - due < 4) {
++        drawPicture(&Mpeg, PictureBuffer);
++    }
++    return;
++#endif
+     drawPicture(&Mpeg, PictureBuffer);
+     while (*GS_CSR & GS_CSR_FIELD) {
+         SYNCTASK_run(0);
+@@ -264,6 +331,9 @@ void cPS2VideoPlayer::showNextPicture(int)
+ // Frees everything the film used.
+ void cPS2VideoPlayer::shutDown()
+ {
++#ifdef TRICKY_PORT
++    port::gfx::end_film();
++#endif
+     SNDSTRM_destroy(AudioStream);
+     STREAM_destroy(Stream);
+     sceMpegDelete(&Mpeg);
 diff --git a/src/video/videostreamman.h b/src/video/videostreamman.h
 index 4cd432b..1898f1d 100644
 --- a/src/video/videostreamman.h

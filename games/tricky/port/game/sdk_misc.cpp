@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "../core/log.h"
+#include "mpeg_video.h"
 
 extern "C" {
 
@@ -20,6 +21,45 @@ int sceGsSyncPath(int mode, unsigned short timeout)
     (void)mode;
     (void)timeout;
     return 0;
+}
+
+// The films' MPEG-2 video, decoded natively (mpeg_video.cpp) in place of libmpeg and the IPU.
+void sceMpegInit(void) {}
+int sceMpegCreate(void* mpeg, void* work, int size)
+{
+    (void)work;
+    (void)size;
+    port::mpeg::create(mpeg);
+    return 0;
+}
+int sceMpegDelete(void* mpeg)
+{
+    port::mpeg::destroy(mpeg);
+    return 0;
+}
+// Type 1 is the callback for more of the stream, the only one the film player sets.
+void* sceMpegAddCallback(void* mpeg, int type, int (*callback)(void*, void*, void*), void* data)
+{
+    if (type == 1) {
+        port::mpeg::set_feed(mpeg, callback, data);
+    }
+    return nullptr;
+}
+int sceMpegAddBs(void* mpeg, void* data, int size)
+{
+    port::mpeg::add_stream(mpeg, data, size);
+    return size;
+}
+int sceMpegGetPicture(void* mpeg, void* picture, int macroblocks)
+{
+    port::mpeg::get_picture(mpeg, picture, macroblocks);
+    int* size = static_cast<int*>(mpeg); // the object starts with the picture's width and height (tMpeg)
+    port::mpeg::picture_size(mpeg, &size[0], &size[1]);
+    return 0;
+}
+int sceMpegIsEnd(void* mpeg)
+{
+    return port::mpeg::is_end(mpeg);
 }
 
 // The debug link to a development kit (DECI2): there is none, so it can't be opened.
