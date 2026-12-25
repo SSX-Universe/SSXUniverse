@@ -149,7 +149,7 @@ void cPS2GraphicsMan::Init()
     mCurrentDrawState = DrawStateStack;
     mCurrentDrawState->setDefaults();
     mDrawStateDirty = true;
-    mDrawStateDirty2 = 1;
+    mTexturesDirty = 1;
     mDrawStateDepth = 0;
     CurrentDisplayMode = -1;
     NetMatrixValid = 0;
@@ -475,8 +475,8 @@ void cPS2GraphicsMan::SetViewportOrthographic(float left, float top, float right
     viewport->Projection = PROJECTION_ORTHOGRAPHIC;
     viewport->Left = left;
     viewport->Top = top;
-    viewport->Right = right;
-    viewport->Bottom = bottom;
+    viewport->Width = right;
+    viewport->Height = bottom;
     viewport->NearZ = nearZ;
     viewport->FarZ = farZ;
     float x = ViewportStack[mViewportStackIdx].WindowX;
@@ -969,20 +969,20 @@ void cPS2GraphicsMan::sendLightsAndMatrices(int numMatrices, const unsigned long
     *VifPtr++ = 0;
     *VifPtr++ = 0x1100000000000000;
     *VifPtr++ = static_cast<unsigned long long>(static_cast<unsigned int>((numMatrices * 4 + 7) << 16) | 0x6C000007) << 32;
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix0)[0];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix0)[1];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix0)[2];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix0)[3];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix0)[4];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix0)[5];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[0];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[1];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[2];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[3];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[4];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[5];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[6];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[7];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightDirections)[0];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightDirections)[1];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightDirections)[2];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightDirections)[3];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightDirections)[4];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightDirections)[5];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[0];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[1];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[2];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[3];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[4];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[5];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[6];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[7];
     for (int i = 0; i < numMatrices; i++) {
         const unsigned long long* matrix = matrices[i];
         *VifPtr++ = *matrix++;
@@ -1006,21 +1006,21 @@ void cPS2GraphicsMan::InitCharMatrices(float scale)
     *VifPtr++ = 0;
     *VifPtr++ = 0x1100000000000000;
     *VifPtr++ = 0x6C07000700000000;
-    LightMatrix0 *= 1.0f / scale;
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix0)[0];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix0)[1];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix0)[2];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix0)[3];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix0)[4];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix0)[5];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[0];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[1];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[2];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[3];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[4];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[5];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[6];
-    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightMatrix1)[7];
+    LightDirections *= 1.0f / scale;
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightDirections)[0];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightDirections)[1];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightDirections)[2];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightDirections)[3];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightDirections)[4];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightDirections)[5];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[0];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[1];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[2];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[3];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[4];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[5];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[6];
+    *VifPtr++ = ps2_ptr_cast<const unsigned long long*>(&LightColours)[7];
     setCommand(mCurrentDrawState, mDrawStateDirty, 8, start);
 }
 
@@ -1107,7 +1107,7 @@ void cPS2GraphicsMan::DrawCharModel(const tCharModel* model, const t4Matrix* mat
             // skeleton has weights for them.
             if (material->Flags & 0x101) {
                 const port::gfx::CharView view = {&CurrentNetMatrix, &ScreenScale, &ScreenOffset, (int)FrameWidth,
-                                                  (int)FrameHeight, &LightMatrix0, &LightMatrix1, nullptr, &ViewMatrix};
+                                                  (int)FrameHeight, &LightDirections, &LightColours, nullptr, &ViewMatrix};
                 port::gfx::set_view(mDrawStateMan->CurrentViewState);
                 for (int j = 0; j < material->NumTracks; j++) {
                     block = part->MatrixBlocks[firstBlock + j];
@@ -2680,9 +2680,9 @@ void cPS2GraphicsMan::ApplyDrawState()
         mDrawStateMan->setState(mCurrentDrawState);
         mDrawStateDirty = false;
     }
-    if (mDrawStateDirty2 != 0) {
+    if (mTexturesDirty != 0) {
         mDrawStateMan->SetTextures(mCurrentDrawState->Texture0, mCurrentDrawState->Texture1);
-        mDrawStateDirty2 = 0;
+        mTexturesDirty = 0;
     }
 }
 
@@ -2738,7 +2738,7 @@ void cPS2GraphicsMan::PopViewport()
     tViewportEntry* entry = &ViewportStack[mViewportStackIdx];
     SetViewportWindow(entry->WindowX, entry->WindowY, entry->WindowW, entry->WindowH);
     if (entry->Projection != PROJECTION_PERSPECTIVE) {
-        SetViewportOrthographic(entry->Left, entry->Top, entry->Right, entry->Bottom, entry->NearZ, entry->FarZ);
+        SetViewportOrthographic(entry->Left, entry->Top, entry->Width, entry->Height, entry->NearZ, entry->FarZ);
     } else {
         SetViewportPerspective(entry->FOV, entry->NearZ, entry->FarZ);
     }
@@ -2833,8 +2833,8 @@ void cPS2GraphicsMan::clearPatches()
 
 void cPS2GraphicsMan::SetLightMats(const tLightMats& mats)
 {
-    LightMatrix0 = mats.Matrix0;
-    LightMatrix1 = mats.Matrix1;
+    LightDirections = mats.Directions;
+    LightColours = mats.Colours;
 }
 
 bool cPS2GraphicsMan::IsRenderIdle()
@@ -2942,13 +2942,13 @@ void cPS2GraphicsMan::SetTexture(int textureId, unsigned int context)
     if (context == 0) {
         if (state->Texture0 != textureId) {
             state->Texture0 = textureId;
-            mDrawStateDirty2 = 1;
+            mTexturesDirty = 1;
         }
         return;
     }
     if (state->Texture1 != textureId) {
         state->Texture1 = textureId;
-        mDrawStateDirty2 = 1;
+        mTexturesDirty = 1;
     }
 }
 
@@ -3034,7 +3034,7 @@ void cPS2GraphicsMan::SetDefaultDrawState()
 {
     mCurrentDrawState->setDefaults();
     mDrawStateDirty = true;
-    mDrawStateDirty2 = 1;
+    mTexturesDirty = 1;
     ApplyDrawState();
 }
 
@@ -3043,7 +3043,7 @@ void cPS2GraphicsMan::PopDrawState()
     mCurrentDrawState--;
     mDrawStateDepth--;
     mDrawStateDirty = true;
-    mDrawStateDirty2 = 1;
+    mTexturesDirty = 1;
 }
 
 // Pushes a copy of the draw state (the implicit assignment keeps the destination's vtable pointer).

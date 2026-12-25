@@ -527,6 +527,48 @@ void line(const tPS2DrawState& state, const ScreenVertex& a, const unsigned char
     d.index_count += 2;
 }
 
+// Adds the part of a triangle that is beyond the near plane; returns how many indices that took. The GPU doesn't leave out
+// what is nearer but gives it the nearest depth, where a wall at the camera would hide the race display, drawn with a
+// depth test after it. On the GS such a z ran over its 24 bits, so nothing that near hid anything.
+static uint32_t cut_at_near(uint32_t a, uint32_t b, uint32_t c)
+{
+    const uint32_t corners[3] = {a, b, c};
+    uint32_t kept[4];
+    int count = 0;
+    for (int i = 0; i < 3; i++) {
+        const uint32_t at = corners[i], next = corners[(i + 1) % 3];
+        const SsxGfxVertex p = g.vertices[at], q = g.vertices[next];
+        if (p.z >= 0.0f) kept[count++] = at;
+        if ((p.z < 0.0f) == (q.z < 0.0f)) continue;
+        // From the nearer end whichever way round the edge is, so that two triangles get the same point on a shared one.
+        const SsxGfxVertex& from = p.z < 0.0f ? p : q;
+        const SsxGfxVertex& to = p.z < 0.0f ? q : p;
+        const float part = from.z / (from.z - to.z);
+        const auto mix = [part](float x, float y) { return x + (y - x) * part; };
+        SsxGfxVertex o = from;
+        o.x = mix(from.x, to.x);
+        o.y = mix(from.y, to.y);
+        o.z = 0.0f;
+        o.w = mix(from.w, to.w);
+        o.u = mix(from.u, to.u);
+        o.v = mix(from.v, to.v);
+        o.r = mix(from.r, to.r);
+        o.g = mix(from.g, to.g);
+        o.b = mix(from.b, to.b);
+        o.a = mix(from.a, to.a);
+        o.u1 = mix(from.u1, to.u1);
+        o.v1 = mix(from.v1, to.v1);
+        kept[count++] = (uint32_t)g.vertices.size();
+        g.vertices.push_back(o);
+    }
+    for (int i = 2; i < count; i++) {
+        g.indices.push_back(kept[0]);
+        g.indices.push_back(kept[i - 1]);
+        g.indices.push_back(kept[i]);
+    }
+    return count > 2 ? (uint32_t)(count - 2) * 3 : 0;
+}
+
 void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured, bool lightmap,
            const tPS2DrawState* sortState)
 {
@@ -559,6 +601,10 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
     }
     for (int i = 2; i < count; i++) { // a strip's triangles, every other one turned round
         const uint32_t a = first + i - 2, b = first + i - 1, c = first + i;
+        if (g.vertices[a].z < 0.0f || g.vertices[b].z < 0.0f || g.vertices[c].z < 0.0f) {
+            d.index_count += (i & 1) ? cut_at_near(b, a, c) : cut_at_near(a, b, c);
+            continue;
+        }
         if (i & 1) {
             g.indices.push_back(b);
             g.indices.push_back(a);

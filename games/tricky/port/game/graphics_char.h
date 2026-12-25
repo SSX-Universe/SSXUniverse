@@ -15,7 +15,7 @@ struct CharView {
     const t4Vector* screenScale;
     const t4Vector* screenOffset;
     int width, height;
-    // The light rig InitCharMatrices sent (cPS2GraphicsMan::LightMatrix0 and LightMatrix1: graphics_light.h), or null.
+    // The light rig InitCharMatrices sent (cPS2GraphicsMan::LightDirections and LightColours: graphics_light.h), or null.
     const t4Matrix* lightDirections;
     const t4Matrix* lightColours;
     // A flat colour in the GS's raw values (128 = 1.0) in place of the light, for the shadow model; or null.
