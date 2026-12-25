@@ -90,8 +90,8 @@ SSX_TEST(AcceptOnAnInstalledGamePlaysIt) {
   Harness h;
   h.screen->Select(2);  // SSX 3, mock state Installed
   h.Frame();
-  h.Frame(Nav(false, false, false, true, false));  // list -> memory cards
-  h.Frame(Nav(false, false, false, true, false));  // -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // list -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // -> memory cards
   h.Frame(Nav(false, false, false, true, false));  // -> settings icon
   h.Frame(Nav(false, true, false, false, false));   // settings icon -> Play button
   const LauncherResult r = h.Frame(Nav(false, false, false, false, true));
@@ -102,8 +102,8 @@ SSX_TEST(AcceptOnAnInstalledGamePlaysIt) {
 SSX_TEST(AcceptOnAMissingGameAsksToInstall) {
   Harness h;  // entry 0 (SSX 2000) is NotInstalled in the mock catalog
   h.Frame();
-  h.Frame(Nav(false, false, false, true, false));  // list -> memory cards
-  h.Frame(Nav(false, false, false, true, false));  // -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // list -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // -> memory cards
   h.Frame(Nav(false, false, false, true, false));  // -> settings icon
   h.Frame(Nav(false, true, false, false, false));   // settings icon -> Install button
   const LauncherResult r = h.Frame(Nav(false, false, false, false, true));
@@ -115,8 +115,8 @@ SSX_TEST(ButtonWhileCopyingReportsInstallSoTheAppCanOfferToStop) {
   Harness h;
   h.screen->Select(4);  // SSX Blur, mock state Copying
   h.Frame();
-  h.Frame(Nav(false, false, false, true, false));  // list -> memory cards
-  h.Frame(Nav(false, false, false, true, false));  // -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // list -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // -> memory cards
   h.Frame(Nav(false, false, false, true, false));  // -> settings icon
   h.Frame(Nav(false, true, false, false, false));   // -> the progress button
   const LauncherResult r = h.Frame(Nav(false, false, false, false, true));
@@ -127,8 +127,8 @@ SSX_TEST(ButtonWhileCopyingReportsInstallSoTheAppCanOfferToStop) {
 SSX_TEST(SettingsAndCloseAreReachableWithoutAMouse) {
   Harness h;
   h.Frame();
-  h.Frame(Nav(false, false, false, true, false));  // list -> memory cards
-  h.Frame(Nav(false, false, false, true, false));  // -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // list -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // -> memory cards
   h.Frame(Nav(false, false, false, true, false));  // -> settings icon
   const LauncherResult settings = h.Frame(Nav(false, false, false, false, true));
   CHECK(settings.action == LauncherAction::OpenSettings);
@@ -141,15 +141,15 @@ SSX_TEST(SettingsAndCloseAreReachableWithoutAMouse) {
 SSX_TEST(DiscordIsReachableWithoutAMouse) {
   Harness h;
   h.Frame();
-  h.Frame(Nav(false, false, false, true, false));  // list -> memory cards
-  h.Frame(Nav(false, false, false, true, false));  // -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // list -> Discord icon
   CHECK(h.Frame(Nav(false, false, false, false, true)).action == LauncherAction::OpenDiscord);
 }
 
 SSX_TEST(MemoryCardsAreReachableWithoutAMouse) {
   Harness h;
   h.Frame();
-  h.Frame(Nav(false, false, false, true, false));  // list -> memory cards
+  h.Frame(Nav(false, false, false, true, false));  // list -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // -> memory cards
   CHECK(h.Frame(Nav(false, false, false, false, true)).action == LauncherAction::OpenMemoryCards);
 }
 
@@ -158,8 +158,8 @@ SSX_TEST(UnavailableEntriesCannotBePlayed) {
   h.screen->MutableEntries().back().available = false;
   h.screen->Select(static_cast<int>(h.screen->Entries().size()) - 1);
   h.Frame();
-  h.Frame(Nav(false, false, false, true, false));  // list -> memory cards
-  h.Frame(Nav(false, false, false, true, false));  // -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // list -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // -> memory cards
   h.Frame(Nav(false, false, false, true, false));  // -> settings icon
   h.Frame(Nav(false, true, false, false, false));  // the disabled Play button cannot take focus
   const LauncherResult r = h.Frame(Nav(false, false, false, false, true));
@@ -170,8 +170,8 @@ SSX_TEST(SsxOnlineIsPlayable) {
   Harness h;
   h.screen->Select(static_cast<int>(h.screen->Entries().size()) - 1);
   h.Frame();
-  h.Frame(Nav(false, false, false, true, false));  // list -> memory cards
-  h.Frame(Nav(false, false, false, true, false));  // -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // list -> Discord icon
+  h.Frame(Nav(false, false, false, true, false));  // -> memory cards
   h.Frame(Nav(false, false, false, true, false));  // -> settings icon
   h.Frame(Nav(false, true, false, false, false));  // -> Play
   const LauncherResult r = h.Frame(Nav(false, false, false, false, true));

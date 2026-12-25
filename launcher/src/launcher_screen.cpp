@@ -184,14 +184,14 @@ bool LauncherScreen::MemoryCardButton(Frame& f, ui::WidgetId id, const Rect& rec
 LauncherAction LauncherScreen::DrawTopRightButtons(Frame& f) {
   const float closeX = f.W - kIconMargin - kIconSize;
   const float settingsX = closeX - kIconGap - kIconSize;
-  const float discordX = settingsX - kIconGap - kIconSize;
+  const float cardsX = settingsX - kIconGap - kIconSize;
+  const float discordX = cardsX - kIconGap - kIconSize;
   LauncherAction action = LauncherAction::None;
-  const float cardsX = discordX - kIconGap - kIconSize;
-  if (MemoryCardButton(f, ui::HashId("memory_cards"), f.R(cardsX, kIconMargin, kIconSize, kIconSize))) {
-    action = LauncherAction::OpenMemoryCards;
-  }
   if (DiscordButton(f, ui::HashId("discord"), f.R(discordX, kIconMargin, kIconSize, kIconSize))) {
     action = LauncherAction::OpenDiscord;
+  }
+  if (MemoryCardButton(f, ui::HashId("memory_cards"), f.R(cardsX, kIconMargin, kIconSize, kIconSize))) {
+    action = LauncherAction::OpenMemoryCards;
   }
   if (IconButton(f, ui::HashId("settings"), f.R(settingsX, kIconMargin, kIconSize, kIconSize), true)) {
     action = LauncherAction::OpenSettings;

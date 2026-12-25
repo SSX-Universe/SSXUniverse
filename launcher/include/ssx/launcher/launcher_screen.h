@@ -22,7 +22,7 @@ struct LauncherResult {
 
 // The main launcher screen. Layout (all in a 1080-unit-high virtual space, scaled to the window):
 //   left          game selection bar (text for now, icons later), SSX Online at the bottom
-//   top right     Discord, settings and close buttons
+//   top right     Discord, memory cards, settings and close buttons
 //   middle right  logo of the selected entry (text placeholder)
 //   bottom right  Play / Install button
 class LauncherScreen {
