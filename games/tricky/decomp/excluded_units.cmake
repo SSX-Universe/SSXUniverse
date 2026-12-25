@@ -9,6 +9,8 @@ set(TRICKY_EXCLUDED_UNITS
     # The graphics manager: GS, DMA, VU1 and the render thread. Replaced by port/game/graphics_man.cpp, the same code
     # without the hardware.
     ${TRICKY_GAME_DIR}/src/render/ps2graphicsman.cpp
+    # What draws the light halos and the sun, after reading the PS2's z buffer back. Replaced by port/game/graphics_lens.cpp.
+    ${TRICKY_GAME_DIR}/src/visualfx/ps2lensfx.cpp
     # The disc file layer (ISO 9660 by sector): replaced by reads from the install's files (port/game/cdvd_native.cpp).
     ${TRICKY_GAME_DIR}/src/realcore/file/ps2/cdvd.cpp
     # The sound library's PS2 driver (SIF RPC to the IOP's sound driver and the SPU2). Replaced by SSX 3's native back

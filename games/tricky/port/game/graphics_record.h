@@ -109,5 +109,16 @@ void set_model_distance(float distance);
 // Where draws into the frame may go from now on (a view's window), in the game's screen pixels.
 void set_scissor(int x, int y, int width, int height);
 
+// A box on the game's screen, in whole pixels (at most 16 each way), and a depth on the GS's scale.
+struct SeenBox {
+    int x, y, width, height;
+    float z;
+};
+// Adds light over everything drawn so far: count corners, three for each triangle, coloured rgba (the GS's raw values,
+// alpha 128 as 1.0), as strong as the share of box that nothing nearer than its depth covers. With the texture
+// textureId, or none (-1).
+void add_light(int textureId, const SeenBox& box, const ScreenVertex* corners, const unsigned char (*rgba)[4],
+               int count);
+
 } // namespace gfx
 } // namespace port

@@ -624,6 +624,10 @@ void cPS2GraphicsMan::SetTVDisplayFormat(GMDisplayFormat format)
 void cPS2GraphicsMan::DrawFrame()
 {
     // PORT: the frame's draws were made into host commands as they came (graphics_record.cpp): no DMA chain is built.
+    // The light halos and the sun come over everything, as on the PS2, whose render thread sent them after the frame.
+    if (m_lensFxCallback) {
+        m_lensFxCallback(m_lensFxCallbackArg);
+    }
     port::gfx::present(ScreenClearColour);
     port::gfx::begin_frame(mTexMan, FrameWidth, FrameHeight);
     CurrentVifBuf = !CurrentVifBuf;
@@ -1653,8 +1657,9 @@ t4Vector cPS2GraphicsMan::GetScreenCoord(const t4Vector& pos)
 {
     ComputeNetMatrix();
     t4Vector point = ProjectToScreen(pos);
-    point.x() = EA::Math::floatToInt(point.x() - (2048.0f - (FrameWidth >> 1)));
-    point.y() = EA::Math::floatToInt(point.y() - (2048.0f - (FrameHeight >> 1)));
+    // PORT: with its fractions. Only the light halos and the sun ask, and whole pixels of the PS2's would make them jump.
+    point.x() -= 2048.0f - (FrameWidth >> 1);
+    point.y() -= 2048.0f - (FrameHeight >> 1);
     point.z() = bracket(0, EA::Math::floatToInt(point.z()), 0xFFFFFF);
     return point;
 }

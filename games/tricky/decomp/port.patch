@@ -4046,6 +4046,112 @@ index d42eede..1d6b590 100644
  
  class cAnimFrameState : public cReplayRecordHeader {
  public:
+diff --git a/src/object/lensfx.cpp b/src/object/lensfx.cpp
+index 3aab975..84b181f 100644
+--- a/src/object/lensfx.cpp
++++ b/src/object/lensfx.cpp
+@@ -12,6 +12,10 @@
+ #include "object/lensfx.h"
+ #include "main/gamerender.h"
+ 
++#ifdef TRICKY_PORT
++void port_widen_view(float* x, float* width); // games/tricky/port/game/graphics_record.cpp
++#endif
++
+ // Descriptive name: transform with the vector first.
+ inline t4Vector transformed(const t4Vector& v, const t4Matrix& m)
+ {
+@@ -103,13 +107,18 @@ void cLensFXObjNode::addHalo(tLightRecord* light, float distance)
+ // Descriptive names: the box around a halo's centre that the depth is tested in, in pixels.
+ enum { HALO_TEST_WIDTH = 16, HALO_TEST_HEIGHT = 8 };
+ 
++#ifdef TRICKY_PORT // PORT: places on the screen keep their fractions (lensfx.h), or the halos would jump on a finer one
++#define LENS_PIXEL(x) (x)
++#else
++#define LENS_PIXEL(x) static_cast<int>(x)
++#endif
+ // Descriptive name: lays a rectangle around a centre on the screen, by the points where its right and upper edges are, and
+ // gives it the quarter of the node's texture that starts at u and v.
+ #define SET_LENS_QUAD(quad, centre, right, above, u, v)              \
+-    quad.W = static_cast<int>((right.x() - centre.x()) * 2.0f);      \
+-    quad.H = static_cast<int>((above.y() - centre.y()) * 2.0f);      \
+-    quad.X = static_cast<int>(centre.x() - quad.W * 0.5f);           \
+-    quad.Y = static_cast<int>(centre.y() - quad.H * 0.5f);           \
++    quad.W = LENS_PIXEL((right.x() - centre.x()) * 2.0f);            \
++    quad.H = LENS_PIXEL((above.y() - centre.y()) * 2.0f);            \
++    quad.X = LENS_PIXEL(centre.x() - quad.W * 0.5f);                 \
++    quad.Y = LENS_PIXEL(centre.y() - quad.H * 0.5f);                 \
+     quad.U = static_cast<int>(TextureWidth * u);                     \
+     quad.V = static_cast<int>(TextureHeight * v);                    \
+     quad.UW = static_cast<int>(TextureWidth * 0.5f);                 \
+@@ -179,6 +188,11 @@ void cLensFXObjNode::placeHalos()
+         x = (x + x) / Views[Buffer][View].mViewRect.W - 1.0f;
+         y = (y + y) / Views[Buffer][View].mViewRect.H - 1.0f;
+         float nearness = (1.41422f - EA::Math::fSqrt(x * x + y * y)) * 0.70710355f;
++#ifdef TRICKY_PORT // PORT: a wider picture has lights beyond the corners of the PS2's; there it would rise again
++        if (nearness < 0.0f) {
++            nearness = 0.0f;
++        }
++#endif
+         nearness *= nearness;
+         nearness *= nearness;
+         float size = radius * (course->HaloSize + nearness * 1.0095813f);
+@@ -319,6 +333,12 @@ void cLensFXObjNode::placeSun()
+     float y = Views[Buffer][View].mViewRect.Y;
+     float w = Views[Buffer][View].mViewRect.W;
+     float h = Views[Buffer][View].mViewRect.H;
++#ifdef TRICKY_PORT // PORT: the rays reach the edges of a wider picture, where the view does
++    port_widen_view(&x, &w);
++    const float lastPixel = 0.0f;
++#else
++    const float lastPixel = 1.0f;
++#endif
+     t2Vector centre;
+     centre.x() = (sun->Centre.x() - x) * 2.0f / w - 1.0f;
+     centre.y() = (sun->Centre.y() - y) * 2.0f / h - 1.0f;
+@@ -395,8 +415,8 @@ void cLensFXObjNode::placeSun()
+                 edge.y() = -1.0f;
+             }
+         }
+-        sun->Points[numPoints].x() = x + (edge.x() + 1.0f) * 0.5f * (w - 1.0f);
+-        sun->Points[numPoints].y() = y + (edge.y() + 1.0f) * 0.5f * (h - 1.0f);
++        sun->Points[numPoints].x() = x + (edge.x() + 1.0f) * 0.5f * (w - lastPixel);
++        sun->Points[numPoints].y() = y + (edge.y() + 1.0f) * 0.5f * (h - lastPixel);
+         float length = (edge.x() - centre.x()) * (edge.x() - centre.x()) + (edge.y() - centre.y()) * (edge.y() - centre.y());
+         if (3.0f < length) {
+             length = 3.0f;
+@@ -457,6 +477,9 @@ void cLensFXObjNode::drawReadyBuffer()
+             }
+             endPacket();
+         }
++#ifdef TRICKY_PORT // PORT: drawn with the frame they belong to, once: not again over one without a view
++        ReadyBuffer = -1;
++#endif
+     }
+ }
+ 
+diff --git a/src/object/lensfx.h b/src/object/lensfx.h
+index e1c7779..727f208 100644
+--- a/src/object/lensfx.h
++++ b/src/object/lensfx.h
+@@ -30,10 +30,17 @@ struct tLensRect {
+ 
+ // A rectangle and the texture area it shows, in pixels (descriptive name).
+ struct tLensQuad {
++#ifdef TRICKY_PORT // PORT: with their fractions, for screens finer than the PS2's
++    float X;
++    float Y;
++    float W;
++    float H;
++#else
+     /* 0x00 */ int X;
+     /* 0x04 */ int Y;
+     /* 0x08 */ int W;
+     /* 0x0C */ int H;
++#endif
+     /* 0x10 */ int U;
+     /* 0x14 */ int V;
+     /* 0x18 */ int UW;
 diff --git a/src/object/materialrecord.h b/src/object/materialrecord.h
 index 4292704..e86fd10 100644
 --- a/src/object/materialrecord.h

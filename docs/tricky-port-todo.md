@@ -25,8 +25,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Rendering | Render scale and smooth filtering of movies | open | `--render-scale`, render targets included. |
-| Rendering | Light glow (bloom), sun and lens flares | open | As SSX 3's from the course's settings; the PS2 read its depth back for the flares. |
+| Rendering | The last picture dissolving into the next | open | At some camera cuts and falls the PS2 let the last picture shine through for a moment (`SetLastPictureWeight`); the port cuts straight over. |
 | Settings | More than 6 race riders | open | As SSX 3's Event settings; it means the game's fixed limits size themselves (AGENTS.md 8b). |
 | Cheats | More cheats and test tools in F1 > Cheats | open | The game's own codes, unlimited boost and uncapped speed are there. SSX 3's also has freezing riders, saved places, rider sizes and hiding parts of the picture. |
 | Saving | Auto saving | open | Saves are in the shared PS2 cards (`PS2 Memory Cards/mc0`) already. |
@@ -53,6 +52,8 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Light halos, sun and its rays | `port/game/graphics_lens.cpp`. The game works out where they are, as it always did; how much of each is in view is seen by the host as it draws (`SsxGfxDraw`'s `visible_rect`), where the PS2 read its depth back. The rays reach the edges of a wide picture. The original has no glow over the whole picture, unlike SSX 3, so there is none here. Not checked in split screen. |
+| Rendering | Render scale and smooth filtering of movies | Render targets (rider shadows) are made at the render scale by the host, and movies are filtered. Checked at 1, 4 and 6. |
 | Rendering | Empty billboards | A model whose texture scrolls keeps its data in several blocks (`PackChainCntBlocks`), of which the port read only the first: the frame came without the advert in it, on Garibaldi, Elysium, Merqury and others. All blocks are read now (`port/game/graphics_model.cpp`). |
 | Rendering | Scrolling signs that stood still | One node of a model moves its texture each frame and the original keeps that in the model, so every copy of it scrolls; the port moved only the one copy. |
 | Rendering | Things missing behind trees, fences and glass | The original draws a see-through model in one go, so its soft edges also hid what was drawn after it. Such a model is now drawn in two: its solid parts first, then the see-through ones from the furthest to the nearest, hiding nothing (`split_see_through`, `port/game/graphics_record.cpp`). Compared in the same frame with the old way. No object of a course is left out by the culling itself: counted on all ten in a race. |

@@ -513,6 +513,18 @@ float port_ui_margin()
     return g.width > 0 ? (float)(g.frameWidth - g.width) * 0.5f * 640.0f / (float)g.width : 0.0f;
 }
 
+// The part of the frame a view has whose window is width pixels wide from x: a side that is the screen's own is the
+// frame's, which may be wider (as for_target).
+void port_widen_view(float* x, float* width)
+{
+    using namespace port::gfx;
+    const float margin = (float)(g.frameWidth - g.width) * 0.5f;
+    float right = *x + *width;
+    if (right >= (float)g.width) right += margin;
+    if (*x <= 0.0f) *x -= margin;
+    *width = right - *x;
+}
+
 namespace port {
 namespace gfx {
 
@@ -556,6 +568,31 @@ void sprite(const tPS2DrawState& state, const ScreenVertex& a, const ScreenVerte
     const uint32_t order[6] = {i[0], i[1], i[2], i[0], i[2], i[3]};
     g.indices.insert(g.indices.end(), order, order + 6);
     d.index_count += 6;
+}
+
+void add_light(int textureId, const SeenBox& box, const ScreenVertex* corners, const unsigned char (*rgba)[4], int count)
+{
+    SsxGfxDraw d = {};
+    d.texture0 = d.texture1 = -1;
+    d.colour_scale = d.alpha_scale = kRawToOne;
+    if (textureId >= 0 && ensure_texture(textureId)) {
+        d.texture0 = textureId;
+        d.combine = SSX_GFX_COMBINE_MODULATE;
+        d.texture_alpha = 1;
+        d.linear_mag = d.linear_min = 1;
+        d.wrap_u = d.wrap_v = SSX_GFX_WRAP_CLAMP;
+    }
+    set_blend(d, 5, 0);
+    d.alpha_test = SSX_GFX_COMPARE_ALWAYS;
+    d.depth_test = SSX_GFX_COMPARE_ALWAYS;
+    d.visible_rect[0] = (float)(box.x + (g.frameWidth - g.width) / 2);
+    d.visible_rect[1] = (float)box.y;
+    d.visible_rect[2] = (float)box.width;
+    d.visible_rect[3] = (float)box.height;
+    d.visible_depth = 1.0f - (box.z + 0.5f) / 16777216.0f; // half a step off, as the depths compared are rounded
+    SsxGfxDraw& to = current_draw_keyed(0, for_target(d)); // the lowest key: after everything else
+    for (int i = 0; i < count; i++) g.indices.push_back(vertex(corners[i], rgba[i]));
+    to.index_count += (uint32_t)count;
 }
 
 void line(const tPS2DrawState& state, const ScreenVertex& a, const unsigned char ca[4], const ScreenVertex& b,
