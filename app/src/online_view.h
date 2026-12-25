@@ -42,9 +42,9 @@ class OnlineView {
 public:
   enum class State { Loading, Showing, Failed };
 
-  // `opponents` are the characters of computer riders, who race along. With a `party` the race is everybody's who is in its round: it starts for all at once, never stands still and has the
+  // `contents` are the games that the course and the characters are from, one each. `opponents` are the characters of computer riders, who race along. With a `party` the race is everybody's who is in its round: it starts for all at once, never stands still and has the
   // others on the course. It must outlive the view, and belongs to the same thread.
-  OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId,
+  OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::Content>> contents, std::unique_ptr<online::Style> style, std::string courseId,
              std::string characterId, std::string outfit, std::vector<std::string> opponents = {}, online::Party* party = nullptr, online::EventRules rules = {});
   ~OnlineView();  // waits for a course that is still loading
 
@@ -135,7 +135,10 @@ private:
   const online::CameraView& View() const { return fixedView_ ? *fixedView_ : flying_ ? camera_.View() : shown_.camera; }
 
   rhi::Device& device_;
-  std::unique_ptr<online::Content> content_;
+  const online::Content* ContentOf(std::string_view id) const;  // null for a game that isn't here
+  bool LoadCharacter(const std::string& id, const std::string& outfit, online::Character& out, std::string* why) const;
+
+  std::vector<std::unique_ptr<online::Content>> contents_;
   std::unique_ptr<online::Style> style_;
   std::string courseId_, characterId_, outfit_;
   // Those in the race but this player: the party's others, or computer riders.

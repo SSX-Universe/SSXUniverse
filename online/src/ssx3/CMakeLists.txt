@@ -7,6 +7,8 @@ add_library(ssx_online_ssx3 STATIC
   content.cpp
   course_picture.cpp
   course_world.cpp
+  effect_textures.cpp
+  guests.cpp
   hud.cpp
   outfit.cpp
   program.cpp

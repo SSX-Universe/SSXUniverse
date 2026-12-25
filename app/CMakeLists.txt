@@ -19,7 +19,7 @@ if(ANDROID)
 else()
   add_executable(ssxuniverse ${ssx_app_sources})
 endif()
-target_link_libraries(ssxuniverse PRIVATE ssx_launcher ssx_audio ssx_host ssx_game_ssx ssx_game_tricky ssx_game_ssx3 ssx_game_ontour ssx_online_ssx3 ssx_online ssx_game_common ssx_stb)
+target_link_libraries(ssxuniverse PRIVATE ssx_launcher ssx_audio ssx_host ssx_game_ssx ssx_game_tricky ssx_game_ssx3 ssx_game_ontour ssx_online_ssx3 ssx_online_tricky ssx_online ssx_game_common ssx_stb)
 ssx_target_defaults(ssxuniverse)
 
 # The folder the program is built into holds only what it runs with: the program and modules/. Files generated to

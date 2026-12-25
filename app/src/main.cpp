@@ -22,6 +22,7 @@
 #include "ssx/games/tricky/module.h"
 #include "ssx/online/records.h"
 #include "ssx/online/ssx3/content.h"
+#include "ssx/online/tricky/content.h"
 #include "ssx/online/ssx3/style.h"
 #include "ssx/games/ssx3/options.h"
 #include "ssx/host/game_session.h"
@@ -157,7 +158,7 @@ void PrintUsage() {
       "  --online-net=D,J,L      hold what is sent back D ms and up to J more, and lose L% of it, as over the internet\n"
       "  --online-record-sound=FILE  write what there is to hear of an SSX Online ride to a WAV file, step by step\n"
       "  --online-check-ride=FILE  hold SSX Online's riding against one recorded with --game-option=record_ride=FILE\n"
-      "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac)\n"
+      "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac), and by their game's rules\n"
       "  --online-outfit=TEXT    in this outfit, as the settings file has it, instead of the one chosen\n"
       "  --online-opponents=N    with this many computer riders\n"
       "  --online-options=LIST   with these of its game's event options (abilities=11;difficulty=2)\n"
@@ -490,10 +491,11 @@ constexpr GameModuleInfo kGameModules[] = {
 struct OnlineGame {
   const char* id;
   std::unique_ptr<online::Content> (*content)(std::string filesDir);
-  std::unique_ptr<online::Style> (*style)(std::string filesDir);
+  std::unique_ptr<online::Style> (*style)(std::string filesDir);  // null for a game that can't be played yet
   bool (*checkRide)(const online::Ground& ground, const std::string& path);  // --online-check-ride
 };
 constexpr OnlineGame kOnlineGames[] = {
+    {"tricky", online::tricky::MakeOnlineContent, nullptr, nullptr},  // its courses so far, for the others
     {"ssx3", online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle, online::ssx3::CheckRide},
 };
 
@@ -712,10 +714,10 @@ int Run(Options opt) {
           {character.name, *character.artKey ? std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey) : std::string(),
            *character.artKey ? online::ssx3::OnlineRiderId(character.artKey) : std::string()});
     }
-    // SSX Tricky's have no content ids: SSX Online can't load them yet (docs/plans/tricky-online.md), and says so.
+    // SSX Tricky's riders have no content ids: SSX Online can't load them yet (docs/plans/tricky-online.md), and says so.
     launcher::GameEventLists tricky{"tricky", {}, {}};
     for (const games::tricky::EventCourse& course : games::tricky::EventCourses()) {
-      tricky.maps.push_back({course.name, {}, std::format("{}/{}.tga", install::kArtCoursesDir, course.code)});
+      tricky.maps.push_back({course.name, {}, std::format("{}/{}.tga", install::kArtCoursesDir, course.code), online::tricky::OnlineCourseId(course.code)});
     }
     for (const games::tricky::EventCharacter& character : games::tricky::EventCharacters()) {
       tricky.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey)});
@@ -730,8 +732,9 @@ int Run(Options opt) {
     }
     for (launcher::GameEventLists& lists : eventLists) {
       const OnlineGame* game = FindOnlineGame(lists.gameId);
-      lists.listedOnly = !game;
-      for (online::EventOption& o : game ? game->style({})->Options() : std::vector<online::EventOption>{}) {
+      const bool plays = game && game->style;
+      lists.listedOnly = !plays;
+      for (online::EventOption& o : plays ? game->style({})->Options() : std::vector<online::EventOption>{}) {
         launcher::LobbyOption& option = lists.options.emplace_back(launcher::LobbyOption{o.key, o.name, {}, o.standard, o.forOpponents, o.modifier});
         for (online::EventOption::Choice& c : o.choices) option.choices.push_back({std::move(c.id), std::move(c.name), std::move(c.about)});
       }
@@ -945,8 +948,8 @@ int Run(Options opt) {
     const std::string gameId(online::ContentGame(courseId));
     const OnlineGame* game = FindOnlineGame(gameId);
     const OnlineGame* play = FindOnlineGame(playId);
-    if (!game || !play) {
-      log::Warn("{} has nothing for SSX Online yet", game ? playId : gameId);
+    if (!game || !play || !play->style) {
+      log::Warn("{} can't be {} in SSX Online yet", game ? playId : gameId, game ? "played" : "ridden on");
       return false;
     }
     std::string files[2];
@@ -959,12 +962,13 @@ int Run(Options opt) {
       }
       files[i] = install::InstallPaths::For(installer.LibraryRoot(), id, installed->versionId).files;
     }
-    std::unique_ptr<online::Content> content = game->content(files[0]);  // the Settings > Games options are the games' own: none of them reaches SSX Online
+    std::vector<std::unique_ptr<online::Content>> contents;
+    contents.push_back(game->content(files[0]));  // the Settings > Games options are the games' own: none of them reaches SSX Online
     std::unique_ptr<online::Style> style = play->style(files[1]);
     if (!opt.onlineCheck.empty()) {
       online::Course course;
       std::string error;
-      if (!content->LoadCourse(courseId, course, &error)) log::Error("{}", error);
+      if (!contents[0]->LoadCourse(courseId, course, &error)) log::Error("{}", error);
       else {
         online::Ground ground(course.ground, course.solidShapes, course.solids, course.motions, course.paths, course.rails);
         ground.SetDetails(course.details);  // what the course's own game keeps for itself, as a race has it
@@ -972,20 +976,21 @@ int Run(Options opt) {
       }
       return false;
     }
-    if (!characterId.empty() && online::ContentGame(characterId) != gameId) {
-      log::Warn("SSX Online: {} is from another game than the event, which isn't possible yet", characterId);
-      characterId.clear();  // whoever the event's game has for that
+    if (play != game) contents.push_back(play->content(files[1]));  // for its riders
+    if (!characterId.empty() && online::ContentGame(characterId) != playId) {
+      log::Warn("SSX Online: {} is from another game than the one that is played, which isn't possible yet", characterId);
+      characterId.clear();  // whoever that game has for it
     }
     app.CloseOutfits();  // a party's race can begin meanwhile
     outfitRoom.reset();
     lobbyRoom.reset();
     std::vector<std::string> computers;  // others than the player, by chance
-    std::vector<std::string> choice = onlineRiders[gameId];
+    std::vector<std::string> choice = onlineRiders[playId];
     std::erase(choice, characterId);
     std::mt19937 chance(opt.onlineRide.empty() ? std::random_device{}() : 1u);
     std::shuffle(choice.begin(), choice.end(), chance);
     for (int i = 0; i < opponents && !choice.empty(); ++i) computers.push_back(choice[static_cast<size_t>(i) % choice.size()]);
-    onlineView = std::make_unique<app::OnlineView>(*device, std::move(content), std::move(style), courseId, characterId, outfitOf(characterId), std::move(computers), party, std::move(rules));
+    onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, outfitOf(characterId), std::move(computers), party, std::move(rules));
     onlineView->SetRecords(&records);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
@@ -1000,7 +1005,7 @@ int Run(Options opt) {
     const std::string name = settings.online.username.empty() ? "Player" : settings.online.username;
     if (opt.onlineHost > 0) partyLink.Host(name);
     else partyLink.Join(opt.onlineJoin, name);
-  } else if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider, std::string(online::ContentGame(opt.onlineCourse)), opt.onlineOpponents, {opt.onlineEvent, opt.onlineChoices})) return 1;
+  } else if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider, std::string(!opt.onlineRider.empty() ? online::ContentGame(opt.onlineRider) : online::ContentGame(opt.onlineCourse)), opt.onlineOpponents, {opt.onlineEvent, opt.onlineChoices})) return 1;
 
   ui::Context uiContext, waitingUi;  // the second for screens nobody can press anything on
   app::InputMapper input;
@@ -1675,16 +1680,17 @@ int Run(Options opt) {
     if (online::Party* party = partyLink.Get(); party && app.LobbyOpen() && lobby.Kind() == launcher::LobbyKind::Online && lobby.CurrentGame()) {
       if (partyScripted) {
         lobby.PickCharacter(opt.onlineRider);
-        if (party->IsHost()) lobby.PickMap(opt.onlineCourse), lobby.SetEventType(static_cast<launcher::EventType>(opt.onlineEvent));
+        if (party->IsHost()) lobby.PickGame(std::string(online::ContentGame(opt.onlineRider.empty() ? opt.onlineCourse : opt.onlineRider))), lobby.PickMap(opt.onlineCourse), lobby.SetEventType(static_cast<launcher::EventType>(opt.onlineEvent));
         lobby.SetReady(lobby.CanPlay());
       }
       const int opponents = partyScripted ? opt.onlineOpponents : lobby.Settings().opponents;
       party->SetEvent({lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices()),
                        static_cast<online::EventKind>(lobby.Settings().type), static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers)))});
-      // The host's computer riders: the course's game's characters, in an order of chance for each course.
-      if (static std::string shuffledFor; party->IsHost() && shuffledFor != lobby.MapContentId()) {
-        shuffledFor = lobby.MapContentId();
-        const auto riders = onlineRiders.find(std::string(online::ContentGame(shuffledFor)));
+      // The host's computer riders: characters of the game that is played, in an order of chance for each course.
+      const std::string chosen = lobby.CurrentGame()->id + " " + lobby.MapContentId();
+      if (static std::string shuffledFor; party->IsHost() && shuffledFor != chosen) {
+        shuffledFor = chosen;
+        const auto riders = onlineRiders.find(lobby.CurrentGame()->id);
         std::vector<std::string> characters = riders != onlineRiders.end() ? riders->second : std::vector<std::string>{};
         std::mt19937 chance(partyScripted ? 1u : std::random_device{}());
         std::shuffle(characters.begin(), characters.end(), chance);

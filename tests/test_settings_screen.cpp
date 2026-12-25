@@ -1091,7 +1091,7 @@ SSX_TEST(LobbyChoicesCycleWithLeftAndRight) {
 
 SSX_TEST(LobbySaysWhatOfAMixCannotBePlayedYet) {
   AppHarness h;
-  GameEventLists listed{"tricky", {{"Garibaldi", ""}}, {{"Eddie", ""}}};
+  GameEventLists listed{"tricky", {{"Garibaldi", "", "", "tricky/course/gari"}}, {{"Eddie", ""}}};
   listed.listedOnly = true;
   h.app->SetEventLists({listed, {"ssx3", {{"One", "", "", "ssx3/course/one"}}, {{"Mac", "", "ssx3/rider/mac"}}}});
   h.app->OpenSingleEvent();
@@ -1115,6 +1115,11 @@ SSX_TEST(LobbySaysWhatOfAMixCannotBePlayedYet) {
   h.Frame();
   h.Press(false, false, false, true, false);
   CHECK(lobby.NotYet().empty());
+  // Its map can be ridden by the other game's rules.
+  CHECK(lobby.PickMap("tricky/course/gari"));
+  CHECK(lobby.CanPlay() && lobby.NotYet().empty());
+  CHECK(lobby.PickGame("ssx3") && !lobby.PickGame("nothing"));
+  CHECK(lobby.PickMap("ssx3/course/one"));
   // A character that is only listed: the event could be played, but not by them.
   h.ctx.SetFocus(EventLobbyScreen::ItemId(Item::Character));
   h.Frame();

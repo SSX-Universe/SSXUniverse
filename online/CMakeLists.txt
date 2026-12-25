@@ -2,6 +2,7 @@
 # joins through the interfaces here, from its own folder, src/<title>/, which is a library of its own.
 add_library(ssx_online STATIC
   src/course.cpp
+  src/course_build.cpp
   src/course_motion.cpp
   src/course_renderer.cpp
   src/figure.cpp
@@ -33,3 +34,4 @@ ssx_add_shaders(ssx_online NAME course_mark SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/
 
 # The games. Each is a choice of equal standing: the engine above never names, includes or links one.
 add_subdirectory(src/ssx3)
+add_subdirectory(src/tricky)

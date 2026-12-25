@@ -30,9 +30,9 @@ std::string TimeText(double seconds) {
 
 }  // namespace
 
-OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Style> style, std::string courseId,
+OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::Content>> contents, std::unique_ptr<online::Style> style, std::string courseId,
                        std::string characterId, std::string outfit, std::vector<std::string> opponents, online::Party* party, online::EventRules rules)
-    : device_(device), content_(std::move(content)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), outfit_(std::move(outfit)), party_(party), rules_(std::move(rules)), renderer_(device) {
+    : device_(device), contents_(std::move(contents)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), outfit_(std::move(outfit)), party_(party), rules_(std::move(rules)), renderer_(device) {
   if (party_) {
     for (const online::PartyMember& m : party_->Members()) {
       if (m.races && m.id != party_->Me()) others_.push_back({.id = m.id, .name = m.name, .characterId = m.characterId, .outfit = m.outfit, .hosted = m.computer && party_->IsHost()});
@@ -46,7 +46,10 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
   }
   loader_ = std::thread([this] {
     const double start = platform::NowSeconds();
-    ok_ = content_->LoadCourseFor(courseId_, rules_.kind, course_, &error_);
+    const online::Content* own = ContentOf(courseId_);
+    if (!own) error_ = "The course's game isn't there.";
+    ok_ = own && own->LoadCourseFor(courseId_, rules_.kind, course_, &error_);
+    if (ok_ && style_ && online::ContentGame(courseId_) != style_->GameId()) style_->AdaptCourse(course_);
     if (ok_ && online::ValidCourse(course_, &error_)) {
       ground_ = online::Ground(course_.ground, course_.solidShapes, course_.solids, course_.motions, course_.paths, course_.rails);
       ground_.SetWind(course_.wind);
@@ -57,7 +60,7 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
     }
     const double riderStart = platform::NowSeconds();
     std::string why;
-    hasCharacter_ = ok_ && content_->LoadCharacter(characterId_, outfit_, character_, &why);
+    hasCharacter_ = ok_ && LoadCharacter(characterId_, outfit_, character_, &why);
     if (hasCharacter_) {
       log::Info("SSX Online: {} read in {:.0f} ms ({} bones, {} triangles, {} textures)", character_.id, (platform::NowSeconds() - riderStart) * 1000.0,
                 character_.figure.intoBones.size(), character_.figure.indices.size() / 3, character_.figure.textures.size());
@@ -67,7 +70,7 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
     for (const Other& other : others_) {
       if (!ok_ || otherCharacters_.contains({other.characterId, other.outfit})) continue;
       online::Character& character = otherCharacters_[{other.characterId, other.outfit}];
-      if (content_->LoadCharacter(other.characterId, other.outfit, character, &why)) continue;
+      if (LoadCharacter(other.characterId, other.outfit, character, &why)) continue;
       log::Warn("SSX Online: {} rides without a figure: {}", other.characterId, why);
       character = {};
     }
@@ -82,6 +85,23 @@ OnlineView::OnlineView(rhi::Device& device, std::unique_ptr<online::Content> con
     }
     loaded_ = true;
   });
+}
+
+const online::Content* OnlineView::ContentOf(std::string_view id) const {
+  const std::string_view game = online::ContentGame(id);
+  const auto found = std::find_if(contents_.begin(), contents_.end(), [&](const auto& c) { return game == c->GameId(); });
+  return found != contents_.end() ? found->get() : nullptr;
+}
+
+bool OnlineView::LoadCharacter(const std::string& id, const std::string& outfit, online::Character& out, std::string* why) const {
+  // Who picked nobody rides as whom the game that is played has for that.
+  const std::string game = !id.empty() || !style_ ? std::string(online::ContentGame(id)) : style_->GameId();
+  const online::Content* own = ContentOf(id.empty() ? game + "/" : id);
+  if (!own) {
+    if (why) *why = "their game isn't there";
+    return false;
+  }
+  return own->LoadCharacter(id, outfit, out, why) && (!style_ || game == style_->GameId() || style_->AdaptCharacter(out, why));
 }
 
 OnlineView::~OnlineView() {

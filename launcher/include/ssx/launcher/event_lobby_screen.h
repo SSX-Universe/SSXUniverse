@@ -186,6 +186,7 @@ public:
   // What of the choices SSX Online itself can't play yet, for the player; empty if it can.
   std::string NotYet() const;
   // Selects by content id. False if there is none such here.
+  bool PickGame(const std::string& id);
   bool PickMap(const std::string& contentId);
   bool PickCharacter(const std::string& contentId);
   // Whom the player chose last, by content id. SetContent selects them if they are there; if not, they are still remembered.

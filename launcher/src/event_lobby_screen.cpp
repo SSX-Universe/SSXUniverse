@@ -168,6 +168,16 @@ void EventLobbyScreen::Reset(LobbyKind kind) {
   focusPanel_ = false;
 }
 
+bool EventLobbyScreen::PickGame(const std::string& id) {
+  for (int i = 0; i < CustomTab(); ++i) {
+    if (content_.games[static_cast<size_t>(i)].id != id) continue;
+    game_ = i;
+    gameChosen_ = true;
+    return true;
+  }
+  return false;
+}
+
 bool EventLobbyScreen::PickMap(const std::string& contentId) {
   for (int tab = 0; !contentId.empty() && tab < TabCount(); ++tab) {
     const std::vector<LobbyMap>& maps = *TabMaps(tab);
@@ -212,7 +222,7 @@ int EventLobbyScreen::FirstGame() const {
     for (const LobbyCharacter& c : g.characters) {
       if (!lastCharacter_.empty() && c.contentId == lastCharacter_) return i;  // whom they rode as last
     }
-    const bool plays = std::any_of(g.maps.begin(), g.maps.end(), [](const LobbyMap& m) { return !m.contentId.empty(); });
+    const bool plays = !g.listedOnly && std::any_of(g.maps.begin(), g.maps.end(), [](const LobbyMap& m) { return !m.contentId.empty(); });
     if (plays && playable < 0) playable = i;
   }
   return std::max(0, playable);

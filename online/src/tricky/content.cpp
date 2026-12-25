@@ -1,0 +1,730 @@
+// SSX Tricky's courses for SSX Online: what the game's own code makes of a course's files (course_files.h, game/) turned
+// into an online::Course. What the pieces are drawn, lit and hit by is as in the decomp (render/ps2graphicsman.cpp,
+// intersect/intersect.cpp, object/instancenode.cpp, path/) and its port (games/tricky/port/game/graphics_patch.cpp,
+// graphics_model.cpp, graphics_light.h).
+#include "ssx/online/tricky/content.h"
+
+#include "course_files.h"
+#include "course_scripts.h"
+#include "intersect/patchrecord.h"
+#include "intersect/worldconf.h"
+#include "object/animobject.h"
+#include "object/animrecord.h"
+#include "object/instancerecord.h"
+#include "object/railmannode.h"
+#include "port/graphics_light.h"
+#include "port/graphics_model.h"
+#include "render/lightrecord.h"
+#include "ssx/core/log.h"
+#include "ssx/games/tricky/events.h"
+#include "ssx/online/course_build.h"
+#include "util/surfprop.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <format>
+#include <map>
+#include <optional>
+#include <utility>
+
+namespace ssx::online::tricky {
+namespace {
+
+using game::t3Vector;
+using game::t4Matrix;
+using game::t4Vector;
+using online::Course;
+using online::CourseBlend;
+using online::CourseMaterial;
+using online::CourseMesh;
+using online::CourseVertex;
+using online::GroundKind;
+using online::Placement;
+using online::Vec3;
+
+constexpr float kMetres = 0.01f;  // the game's unit is a centimetre
+constexpr std::string_view kCoursePrefix = "tricky/course/";
+
+Vec3 ToVec3(const t3Vector& v) { return {v.Vector.X, v.Vector.Y, v.Vector.Z}; }
+Vec3 ToVec3(const t4Vector& v) { return {v.Vector.X, v.Vector.Y, v.Vector.Z}; }
+bool Finite(Vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+
+// The game's kinds of surface (util/surfprop.h). Those without a known name go by how they ride.
+GroundKind KindOf(int surface) {
+  switch (surface) {
+    case game::eST_Snow_Loose: return GroundKind::LooseSnow;
+    case game::eST_Snow_Powder: return GroundKind::Powder;
+    case game::eST_Snow_DeepPowder: return GroundKind::DeepPowder;
+    case game::eST_Ice_Surface: return GroundKind::Ice;
+    case 7: case 8: return GroundKind::Slush;  // a board sinks in, and nothing holds it
+    case game::eST_Rock_Surface: return GroundKind::Rock;
+    case game::eST_Rock_WipeOut: return GroundKind::Hazard;
+    case 11: return GroundKind::Water;  // hardly any grip, and no edge digs in
+    case game::eST_Wood_Surface: return GroundKind::Wood;
+    case game::eST_Metal_Surface: return GroundKind::Metal;
+    case game::eST_Glass_Surface: return GroundKind::Glass;
+    default: return GroundKind::PackedSnow;
+  }
+}
+
+// --- Pictures ---
+
+// The course's textures by the numbers its records use, each added once it is needed.
+class Textures {
+public:
+  Textures(const std::vector<games::common::ShapeImage>& shapes, bool lightMaps, std::vector<Image>& images)
+      : shapes_(shapes), lightMaps_(lightMaps), images_(images), index_(shapes.size(), kNew) {}
+
+  i32 Find(int number) {
+    if (number < 0 || static_cast<size_t>(number) >= shapes_.size()) return -1;
+    i32& at = index_[static_cast<size_t>(number)];
+    if (at != kNew) return at;
+    const games::common::ShapeImage& shape = shapes_[static_cast<size_t>(number)];
+    if (shape.image.Empty()) return at = -1;
+    at = static_cast<i32>(images_.size());
+    images_.push_back(shape.image);
+    if (shape.storedAlpha && !lightMaps_) online::WidenAlpha(images_.back());  // a light map keeps the console's scale, the engine's too
+    return at;
+  }
+
+private:
+  static constexpr i32 kNew = -2;
+  const std::vector<games::common::ShapeImage>& shapes_;
+  bool lightMaps_;
+  std::vector<Image>& images_;
+  std::vector<i32> index_;
+};
+
+// --- The ground ---
+
+void AddPatch(const game::tPatchRecord& patch, bool points, Textures& textures, Textures& lightMaps, Course& course) {
+  if (patch.m_iFlags < 0 && !points) return;  // only there for showoffs
+  float record[0x15][4];  // what the patch program got (the port's draw_grid)
+  static_assert(sizeof(record) <= sizeof(patch));
+  std::memcpy(record, &patch, sizeof(record));
+  std::array<Vec3, 16> curve;
+  for (size_t i = 0; i < curve.size(); ++i) curve[i] = Vec3{record[5 + i][0], record[5 + i][1], record[5 + i][2]} * kMetres;
+  if (!std::all_of(curve.begin(), curve.end(), Finite)) return;
+
+  if (patch.m_eSurfaceType != game::eST_NoCollision) {
+    online::GroundPatch ground{.c = curve, .kind = KindOf(patch.m_eSurfaceType), .resets = patch.m_eSurfaceType == game::eST_Reset};
+    course.ground.push_back(ground);
+  }
+
+  CourseMaterial material;
+  material.texture = textures.Find(patch.m_sTextures[0]);
+  material.lightMap = lightMaps.Find(patch.m_sTextures[1]);
+  std::array<Vec2, 4> uv;
+  for (size_t i = 0; i < 4; ++i) uv[i] = Vec2(record[1 + i][0], record[1 + i][1]);
+  Vec2 start(record[0][0], record[0][1]), size(record[0][2], record[0][3] > 0.0f ? record[0][3] : record[0][2]);
+  if (material.lightMap >= 0) {  // half a texel inside its part, so that its neighbours' light stays out
+    const Image& map = course.lightMaps[static_cast<size_t>(material.lightMap)];
+    const float insetU = 0.5f / static_cast<float>(map.width), insetV = 0.5f / static_cast<float>(map.height);
+    if (size.x > 2.0f * insetU) start.x += insetU, size.x -= 2.0f * insetU;
+    if (size.y > 2.0f * insetV) start.y += insetV, size.y -= 2.0f * insetV;
+  }
+  online::AddPatchMesh(course.world, curve, uv, start, size, online::MaterialIndex(course, material));
+}
+
+// A matrix as a turn and a move, and what is left of it (its size, stretched and mirrored), which goes into a shape's points.
+struct Split {
+  Placement place;
+  std::array<Vec3, 3> rest{Vec3{1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, 0, 1}};  // where a shape's own axes go before the turn
+  bool good = false;
+  bool mirrored = false;
+
+  explicit Split(const t4Matrix& m) {
+    const Vec3 x = ToVec3(m.Rows[0]), y = ToVec3(m.Rows[1]), z = ToVec3(m.Rows[2]);
+    place.offset = ToVec3(m.Rows[3]) * kMetres;
+    constexpr float kLeast = 1e-5f;
+    place.x = online::Normalised(x);
+    const Vec3 flat = y - place.x * online::Dot(place.x, y);
+    place.y = online::Normalised(flat);
+    place.z = online::Cross(place.x, place.y);
+    good = Finite(x) && Finite(y) && Finite(z) && Finite(place.offset) && online::Length(x) > kLeast && online::Length(flat) > kLeast && std::abs(online::Dot(place.z, z)) > kLeast;
+    const auto turnedBack = [&](Vec3 v) { return Vec3{online::Dot(v, place.x), online::Dot(v, place.y), online::Dot(v, place.z)}; };
+    rest = {turnedBack(x), turnedBack(y), turnedBack(z)};
+    mirrored = online::Dot(place.z, z) < 0.0f;
+  }
+  Vec3 Rest(Vec3 v) const { return rest[0] * v.x + rest[1] * v.y + rest[2] * v.z; }
+  bool Even(float size) const {  // the same size every way, and not a mirror's picture
+    const auto near = [&](Vec3 a, Vec3 b) { return online::Length(a - b) < size * 0.01f; };
+    return !mirrored && near(rest[0], {size, 0, 0}) && near(rest[1], {0, size, 0}) && near(rest[2], {0, 0, size});
+  }
+  float Largest() const { return std::max({online::Length(rest[0]), online::Length(rest[1]), online::Length(rest[2])}); }
+};
+
+// --- What moves ---
+
+// Where a mesh of a thing belongs: in the space of something that moves, or in the course's. In the game's units.
+struct Spot {
+  i32 motion = -1;  // in Course::motions
+  t4Matrix place;
+};
+
+// Where each mesh of a model is while nothing moves it (cPS2GraphicsMan::RenderModel).
+std::vector<Spot> StillSpots(const game::tModelRecord& model, const t4Matrix& transform) {
+  std::vector<Spot> spots(static_cast<size_t>(model.m_iNumMeshes));
+  const game::tModelMesh* mesh = model.m_Meshes;
+  for (size_t i = 0; i < spots.size(); ++i, ++mesh) spots[i].place = *mesh->Matrix * (mesh->Parent != -1 ? spots[static_cast<size_t>(mesh->Parent)].place : transform);
+  return spots;
+}
+
+// A number from 0 to 1 that is a thing's own, where the game takes a random one: it is the same for every player.
+float OwnPart(u32 thing) { return static_cast<float>((thing * 2654435761u) >> 16) / 65535.0f; }
+
+// cMeshAnimFrame. An angle that no curve moves the game turns from degrees into radians twice; so it is here.
+void ReadCurves(const game::tAnimRecord& record, float size, online::CourseMotion& out) {
+  constexpr float kRadians = 3.14159265f / 180.0f;
+  const game::tChannelRef* channel = record.m_pChannels;
+  int left = record.m_NumChannels;
+  for (int k = 0; k < 6; ++k) {
+    const float unit = k < 3 ? size * kMetres : -kRadians;
+    online::CourseCurve& curve = out.curves[static_cast<size_t>(k)];
+    curve.constant = record.StartValues[k] * unit * (k < 3 ? 1.0f : kRadians);
+    if ((record.m_ChannelMask >> k & 1) == 0 || left-- <= 0) continue;
+    const game::tChannelRecord& from = *(channel++)->Pointer;
+    for (int i = 0; i < from.m_NumSegments; ++i) {
+      const game::tSegmentRecord& s = from.m_pSegment[i];
+      const auto& v = s.m_fvInv;
+      if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2]) || !std::isfinite(v[3]) || !std::isfinite(s.m_fStart) || !std::isfinite(s.m_fEnd)) continue;
+      if (!curve.pieces.empty() && s.m_fStart < curve.pieces.back().start) continue;
+      curve.pieces.push_back({{v[0] * unit, v[1] * unit, v[2] * unit, v[3] * unit}, s.m_fStart, s.m_fEnd});
+    }
+  }
+}
+
+// cAnimObjectNode, from the time alone.
+online::CourseMotion MotionOf(const game::tAnimObjectData& data, const game::tModelRecord& model, u32 thing, bool ended) {
+  using Repeat = online::CourseMotion::Repeat;
+  constexpr float kFrame = 1.0f / 30.0f;
+  online::CourseMotion m;
+  m.keyed = true;
+  const auto sane = [](float v, float otherwise) { return std::isfinite(v) && std::abs(v) < 1e6f ? v : otherwise; };
+  m.from = std::max(sane(data.FromTime, 0.0f), 0.0f) * kFrame;
+  const float to = sane(data.ToTime, -1.0f);
+  m.to = std::max((to < 0.0f ? sane(model.AnimTime, 0.0f) : to) * kFrame, m.from);
+  m.rate = (sane(data.Speed, 0.0f) + sane(data.SpeedRange, 0.0f) * (OwnPart(thing) * 2.0f - 1.0f)) * kFrame;
+  if (data.Dir == game::kAnimDir_Backwards) m.rate = -m.rate;
+  if (data.RandomStart) m.begin = OwnPart(thing + 1) * (m.to - m.from);
+  m.repeat = data.Type == game::kAnimObject_BackAndForth ? Repeat::BackAndForth : data.Type == game::kAnimObject_Again ? Repeat::Loop : Repeat::Once;
+  if (ended) m.begin = m.rate < 0.0f ? 0.0f : m.to - m.from, m.rate = 0.0f;
+  return m;
+}
+
+// The same while its script animates it (cAnimObjectNode::drawInstance); none if it can't be.
+std::optional<std::vector<Spot>> MovingSpots(const game::tModelRecord& model, const t4Matrix& transform, const online::CourseMotion& how, Course& course) {
+  const size_t before = course.motions.size();
+  std::vector<Spot> spots(static_cast<size_t>(model.m_iNumMeshes));
+  const game::tModelMesh* mesh = model.m_Meshes;
+  for (size_t i = 0; i < spots.size(); ++i, ++mesh) {
+    const Spot on = mesh->Parent != -1 ? spots[static_cast<size_t>(mesh->Parent)] : Spot{-1, transform};
+    const game::tAnimRecord* animation = mesh->Animation;
+    if (!animation) {
+      spots[i] = {on.motion, *mesh->Matrix * on.place};
+      continue;
+    }
+    // A motion only turns and moves; how large the thing is goes into its curves and its points.
+    const Split base(on.place);
+    const float size = online::Length(base.rest[0]);
+    if (!base.good || !base.Even(size)) {
+      course.motions.resize(before);
+      return std::nullopt;
+    }
+    online::CourseMotion motion = how;
+    motion.parent = on.motion;
+    motion.base = base.place;
+    ReadCurves(*animation, size, motion);
+    course.motions.push_back(std::move(motion));
+    spots[i] = {static_cast<i32>(course.motions.size() - 1), t4Matrix::Identity.scale(t4Vector(size, size, size, 1.0f))};
+  }
+  if (course.motions.size() == before) return std::nullopt;
+  return spots;
+}
+
+// What a script does to the pictures of a thing (cUVScrollNode, cTexFlipNode).
+struct Slides {
+  online::CourseScroll scroll;
+  float flips = 0.0f;  // pictures a second
+  int first = 0;
+  bool backwards = false;
+};
+
+Slides SlidesOf(const CourseScripts::Thing& thing, u32 number) {
+  constexpr float kTicks = 60.0f;
+  Slides out;
+  const auto sane = [](float v) { return std::isfinite(v) && std::abs(v) < 1e4f ? v : 0.0f; };
+  const game::tMakeUVScrollData* scroll = thing.both ? thing.both : thing.scrolls;
+  if (scroll && !(scroll->Life > 0.0f)) {
+    using Kind = online::CourseScroll::Kind;
+    out.scroll.kind = scroll->Type == game::kUVScroll_Smooth ? Kind::Eased : scroll->Type == game::kUVScroll_BackAndForth ? Kind::BackAndForth : Kind::Steady;
+    out.scroll.speed = Vec2(sane(scroll->ScrollU), sane(scroll->ScrollV)) * kTicks;
+    out.scroll.on = std::max(sane(scroll->TimeOn), 0.0f), out.scroll.off = std::max(sane(scroll->TimeOff), 0.0f);
+  }
+  int first = 0;
+  if (thing.both) out.flips = sane(thing.both->FlipSpeed), first = thing.both->StartId, out.backwards = thing.both->FlipDir != 0;
+  else if (thing.flips) out.flips = sane(thing.flips->Speed), first = thing.flips->StartId, out.backwards = thing.flips->Dir != 0;
+  out.flips = std::max(out.flips, 0.0f);
+  out.first = first < 0 ? static_cast<int>(OwnPart(number) * 8.0f) : first;
+  return out;
+}
+
+// --- Models ---
+
+class Models {
+public:
+  Models(const ResolvedCourse& file, Textures& textures, Course& course) : file_(file), textures_(textures), course_(course) {
+    online::EvaluateMotions(course.motions, course.paths, 0.0, placements_);
+  }
+
+  // `lights`: the matrices of the light at its place, or null for a model that shines by itself, as `bright` as that.
+  void Add(const game::tModelRecord& model, const game::tMaterialBlockRecord& materials, const std::vector<Spot>& spots, const Slides& slides, const t4Matrix* lights,
+           u8 bright, bool sky, CourseMesh& mesh) {
+    namespace gfx = game::port::gfx;
+    const gfx::LightRig rig = lights ? gfx::light_rig(lights[0], lights[1]) : gfx::LightRig{};
+    const t4Vector scale(model.Scale.Vector.X, model.Scale.Vector.Y, model.Scale.Vector.Z, 1.0f);
+    const game::tModelMesh* part = model.m_Meshes;
+    for (size_t i = 0; i < spots.size(); ++i, ++part) {
+      const game::tPS2Mesh* data = part->MeshLodHi;
+      if (!data) continue;
+      const t4Matrix place = spots[i].place.scale(scale);
+      for (int c = 0; c < data->NumContexts; ++c) {
+        const game::tPS2MeshContext* context = data->Contexts[c];
+        if (context->MaterialIndex < 0 || context->MaterialIndex >= materials.NumMaterials) continue;
+        const game::tMaterialRecord* record = materials.Materials[context->MaterialIndex].m_pMaterial;
+        const gfx::Context& shape = Decode(context->Data);
+        if (shape.batches.empty()) continue;
+        AddContext(shape, MaterialOf(*record, slides, sky), place, spots[i].motion, lights ? &rig : nullptr, bright, mesh);
+      }
+    }
+  }
+
+private:
+  const game::port::gfx::Context& Decode(const char* data) {
+    const auto [found, added] = decoded_.try_emplace(data);
+    if (added && !game::port::gfx::decode(data, file_.BytesFrom(data), found->second)) {
+      log::Warn("SSX Tricky: {}: a model's packet can't be read", course_.id);
+      found->second.batches.clear();
+    }
+    return found->second;
+  }
+
+  u32 MaterialOf(const game::tMaterialRecord& record, const Slides& slides, bool sky) {
+    CourseMaterial material;
+    const game::tTextureList* flip = record.TextureFlipList;
+    material.texture = textures_.Find(flip && flip->Count > 0 ? flip->Textures[0] & 0xFFFF : record.Textures[0]);
+    if (flip && flip->Count > 1 && slides.flips > 0.0f) material.flipbook = FlipbookOf(*flip, slides);
+    material.scroll = slides.scroll;
+    // MATERIAL_SORTED goes by its distance, MATERIAL_BLENDED just after everything else; both are blended by their alpha.
+    if ((record.Flags & (game::MATERIAL_SORTED | game::MATERIAL_BLENDED)) != 0) {
+      material.blend = CourseBlend::Alpha;
+      material.hides = (record.Flags & game::MATERIAL_SORTED) != 0;
+    }
+    material.alphaCutoff = 1.0f / 255.0f;
+    material.clampU = material.clampV = sky;  // or its seams show
+    return online::MaterialIndex(course_, material);
+  }
+
+  i32 FlipbookOf(const game::tTextureList& flip, const Slides& slides) {
+    constexpr int kMost = 256;
+    const int count = std::min(flip.Count, kMost), first = std::clamp(slides.first, 0, count - 1);
+    online::CourseFlipbook book{.perSecond = slides.flips};
+    for (int i = 0; i < count; ++i) {
+      const i32 texture = textures_.Find(flip.Textures[(slides.backwards ? first + count - i : first + i) % count] & 0xFFFF);
+      if (texture < 0) return -1;
+      book.textures.push_back(texture);
+    }
+    const auto same = std::find_if(course_.flipbooks.begin(), course_.flipbooks.end(), [&](const online::CourseFlipbook& b) { return b.perSecond == book.perSecond && b.textures == book.textures; });
+    if (same != course_.flipbooks.end()) return static_cast<i32>(same - course_.flipbooks.begin());
+    course_.flipbooks.push_back(std::move(book));
+    return static_cast<i32>(course_.flipbooks.size() - 1);
+  }
+
+  void AddContext(const game::port::gfx::Context& shape, u32 material, const t4Matrix& place, i32 motion, const game::port::gfx::LightRig* rig, u8 bright, CourseMesh& mesh) {
+    const size_t firstVertex = mesh.vertices.size(), firstIndex = mesh.indices.size();
+    for (const game::port::gfx::Batch& batch : shape.batches) {
+      size_t at = 0;
+      for (const int length : batch.strips) {
+        const u32 first = static_cast<u32>(mesh.vertices.size());
+        for (int k = 0; k < length; ++k) {
+          const game::port::gfx::ModelVertex& v = batch.vertices[at + static_cast<size_t>(k)];
+          constexpr float kPart = 1.0f / 32767.0f, kTexture = 1.0f / 4096.0f;
+          CourseVertex out;
+          out.position = ToVec3(place * t4Vector(v.pos[0] * kPart, v.pos[1] * kPart, v.pos[2] * kPart, 1.0f)) * kMetres;
+          out.uv = Vec2(v.st[0] * kTexture, v.st[1] * kTexture);
+          out.colour[0] = out.colour[1] = out.colour[2] = bright;
+          if (rig) {
+            Vec3 normal = online::Normalised(ToVec3(place * t4Vector(v.normal[0] * kPart, v.normal[1] * kPart, v.normal[2] * kPart, 0.0f)));
+            if (motion >= 0) normal = placements_[static_cast<size_t>(motion)].Direction(normal);  // lit as it stands at the start
+            const float n[3] = {normal.x, normal.y, normal.z};
+            game::port::gfx::light_colour(*rig, n, out.colour);
+          }
+          mesh.vertices.push_back(out);
+        }
+        for (u32 k = 0; k + 2 < static_cast<u32>(length); ++k) {
+          for (const u32 corner : {k, k + 1, k + 2}) mesh.indices.push_back(first + corner);
+        }
+        at += static_cast<size_t>(length);
+      }
+    }
+    const bool good = std::all_of(mesh.vertices.begin() + static_cast<std::ptrdiff_t>(firstVertex), mesh.vertices.end(), [](const CourseVertex& v) { return Finite(v.position); });
+    if (!good || mesh.indices.size() == firstIndex) {
+      mesh.vertices.resize(firstVertex), mesh.indices.resize(firstIndex);
+      return;
+    }
+    mesh.parts.push_back({material, static_cast<u32>(firstIndex), static_cast<u32>(mesh.indices.size() - firstIndex), online::PartCentre(mesh, firstVertex), motion});
+  }
+
+  const ResolvedCourse& file_;
+  Textures& textures_;
+  Course& course_;
+  std::vector<Placement> placements_;  // where the course's motions start
+  std::map<const char*, game::port::gfx::Context> decoded_;
+};
+
+// --- What is solid ---
+
+class Solids {
+public:
+  Solids(const ResolvedCourse& file, Course& course) : data_(file.Data()), course_(course) {}
+
+  void Add(const game::tInstanceRecord& thing, const std::vector<Spot>& spots) {
+    const game::tInstanceScripts& about = *thing.Scripts;
+    const int flags = static_cast<int>(static_cast<u32>(thing.m_iFlags) >> game::INST_START_SHIFT);
+    const bool ridden = about.SurfaceType != game::eST_Undefined;
+    if ((flags & game::INST_CAN_BE_HIT) == 0 || about.SurfaceType == game::eST_NoCollision) return;
+    if (!ridden && ((flags & game::INST_SOLID) == 0 || about.Mass == 0.0f)) return;  // it only sets something off
+    const game::tModelRecord& model = *thing.m_Model;
+    const game::tModelMesh* mesh = model.m_Meshes;
+    int number = 0;  // the shapes are those of the meshes that are drawn, one after another
+    for (size_t i = 0; i < spots.size(); ++i, ++mesh) {
+      if (!mesh->MeshLodHi) continue;
+      const Split at(spots[i].place);
+      const i32 shape = at.good ? ShapeOf(about, *mesh->MeshLodHi, number, at) : -1;
+      ++number;
+      if (shape < 0) continue;
+      course_.solids.push_back({.shape = static_cast<u32>(shape), .place = at.place, .motion = spots[i].motion, .ridden = ridden, .kind = KindOf(about.SurfaceType),
+                                .bounce = std::isfinite(about.Elasticity) ? std::clamp(about.Elasticity, 0.0f, 1.0f) : 0.0f});
+    }
+  }
+
+private:
+  using Key = std::pair<const void*, std::array<i32, 9>>;  // which shape, and its size to a thousandth
+
+  i32 ShapeOf(const game::tInstanceScripts& about, const game::tPS2Mesh& drawn, int number, const Split& at) {
+    const game::tPolyModelMesh* faces = nullptr;
+    game::bxSphereTree* balls = nullptr;
+    const void* own = &drawn;
+    if (about.Method == game::kIntersect_Meshes) {
+      const game::tPolyModelMeshList& list = data_.PolyModelMeshes[about.ModelIndex];
+      if (number >= list.Count) return -1;
+      own = faces = &list.Meshes[number];
+    } else if (about.Method == game::kIntersect_SphereTrees) {
+      const game::tSphereTreeList& list = data_.SphereTrees[about.ModelIndex];
+      if (number >= list.Count) return -1;
+      own = balls = &list.Trees[number];
+    } else if (about.Method != game::kIntersect_Boxes) {
+      return -1;
+    }
+    Key key{own, {}};
+    for (size_t i = 0; i < 9; ++i) {
+      const Vec3 axis = at.rest[i / 3];
+      key.second[i] = static_cast<i32>(std::lround(std::clamp(i % 3 == 0 ? axis.x : i % 3 == 1 ? axis.y : axis.z, -1e5f, 1e5f) * 1000.0f));
+    }
+    const auto [found, added] = shapes_.try_emplace(key, -1);
+    if (!added) return found->second;
+    online::SolidShape shape;
+    if (faces) Faces(*faces, at, shape);
+    else if (balls) Balls(*balls, at, shape);
+    else Corners(ToVec3(drawn.BBoxMin), ToVec3(drawn.BBoxMax), at, shape);
+    if (!Finite(shape.low) || !Finite(shape.high) || shape.low.x > shape.high.x) return -1;
+    course_.solidShapes.push_back(std::move(shape));
+    return found->second = static_cast<i32>(course_.solidShapes.size() - 1);
+  }
+
+  static void Begin(online::SolidShape& shape) { shape.low = {1e9f, 1e9f, 1e9f}, shape.high = {-1e9f, -1e9f, -1e9f}; }
+  static void Reach(online::SolidShape& shape, Vec3 p, float r) {
+    shape.low = {std::min(shape.low.x, p.x - r), std::min(shape.low.y, p.y - r), std::min(shape.low.z, p.z - r)};
+    shape.high = {std::max(shape.high.x, p.x + r), std::max(shape.high.y, p.y + r), std::max(shape.high.z, p.z + r)};
+  }
+
+  static void Faces(const game::tPolyModelMesh& mesh, const Split& at, online::SolidShape& shape) {
+    Begin(shape);
+    for (int i = 0; i < mesh.NumVertices; ++i) {
+      shape.points.push_back(at.Rest(ToVec3(mesh.Vertex[i])) * kMetres);
+      Reach(shape, shape.points.back(), 0.0f);
+    }
+    for (int i = 0; i < mesh.NumFaces; ++i) {
+      const int* f = mesh.Face[i];
+      std::array<u32, 3> face{static_cast<u32>(f[0]), static_cast<u32>(f[1]), static_cast<u32>(f[2])};
+      // Which way is out is what the game's own normal says.
+      const Vec3 a = ToVec3(mesh.Vertex[f[0]]), out = online::Cross(ToVec3(mesh.Vertex[f[1]]) - a, ToVec3(mesh.Vertex[f[2]]) - a);
+      if ((online::Dot(out, ToVec3(mesh.Normal[i])) < 0.0f) != at.mirrored) std::swap(face[1], face[2]);
+      shape.faces.push_back(face);
+    }
+    if (shape.faces.empty()) shape.low.x = 1.0f, shape.high.x = -1.0f;
+  }
+
+  static void Balls(game::bxSphereTree& tree, const Split& at, online::SolidShape& shape) {
+    constexpr int kMost = 1 << 18;  // more than the checked trees have
+    constexpr size_t kMostBalls = 8192;
+    game::tSphTreeInfo& info = *tree.treeInfo;
+    std::vector<unsigned char> unpacked;
+    const unsigned char* bits = info.bitTree;
+    int size = tree.PlainSize;
+    if (info.isCompressed) {
+      unpacked.resize(static_cast<size_t>(kMost));
+      size = game::sphTreeUnRLE(unpacked.data(), info.cmpTree, kMost);
+      bits = unpacked.data();
+    }
+    Begin(shape);
+    struct Taking {
+      const Split& at;
+      online::SolidShape& shape;
+    } taking{at, shape};
+    const auto leaf = [](void* context, const t4Vector& centre, float radius) {
+      Taking& t = *static_cast<Taking*>(context);
+      const online::Ball ball{t.at.Rest(ToVec3(centre)) * kMetres, radius * t.at.Largest() * kMetres};
+      if (t.shape.balls.size() >= kMostBalls || !Finite(ball.centre) || !(ball.radius > 0.0f && ball.radius < 1e4f)) return;
+      t.shape.balls.push_back(ball);
+      Reach(t.shape, ball.centre, ball.radius);
+    };
+    tree.drawLeaves(info.depth, tree.transCenter, 0, 0, size, bits, leaf, &taking);
+  }
+
+  static void Corners(Vec3 low, Vec3 high, const Split& at, online::SolidShape& shape) {
+    Begin(shape);
+    for (int i = 0; i < 8; ++i) Reach(shape, at.Rest({(i & 1) ? high.x : low.x, (i & 2) ? high.y : low.y, (i & 4) ? high.z : low.z}) * kMetres, 0.0f);
+  }
+
+  const game::cCourseData& data_;
+  Course& course_;
+  std::map<Key, i32> shapes_;
+};
+
+// --- Rails ---
+
+void AddRails(const game::tResolveFile& file, const CourseScripts& scripts, Course& course) {
+  for (int i = 0; i < file.NumSplines; ++i) {
+    const game::tSplineRecord& spline = file.Splines[i];
+    if (spline.isHidden() || scripts.RailOff(i) || spline.m_eSurfaceType == game::eST_Undefined) continue;
+    online::CoursePath path;
+    const game::cSplineSegment* segment = spline.mpStartSegment;
+    for (int k = 0; segment && k < file.NumSplineSegments; ++k, segment = segment->mpNext) {  // so that a ring ends too
+      online::CoursePath::Piece piece;
+      const t4Vector& across = static_cast<const t4Vector&>(segment->mInv);
+      const float along[4] = {across.Vector.X, across.Vector.Y, across.Vector.Z, across.Vector.W};  // of the distance / 100: metres
+      for (size_t c = 0; c < 4; ++c) {
+        piece.c[c] = ToVec3(segment->mBasisMat.Rows[c]) * kMetres;
+        piece.along[c] = along[c];
+      }
+      piece.start = path.length;
+      piece.length = segment->mLength * kMetres;
+      if (!(piece.length > 0.0f && piece.length < 1e5f) || !Finite(piece.c[0]) || !Finite(piece.c[1]) || !Finite(piece.c[2]) || !Finite(piece.c[3])) break;
+      path.length += piece.length;
+      path.pieces.push_back(piece);
+      if (segment->mpNext == spline.mpStartSegment) break;
+    }
+    if (path.pieces.empty()) continue;
+    course.paths.push_back(std::move(path));
+    course.rails.push_back({.path = static_cast<i32>(course.paths.size() - 1), .kind = KindOf(spline.m_eSurfaceType)});
+  }
+}
+
+// --- Light ---
+
+void AddLights(const game::tResolveFile& file, Course& course) {
+  constexpr float kFurthest = 50.0f, kFades = 0.75f;  // m: a lamp of the game's never ends
+  online::CourseRiderLight light;
+  light.sun = {}, light.sun.terms = {};
+  bool lit = false;
+  for (int i = 0; i < file.NumLights; ++i) {
+    const game::tLightRecord& l = file.Lights[i];
+    const Vec3 colour = ToVec3(l.Colour), direction = ToVec3(l.m_fvDirection), place = ToVec3(l.m_fvWorldPos) * kMetres;
+    if (!Finite(colour) || !Finite(direction) || !Finite(place) || !(online::Length(colour) < 100.0f) || (l.m_iFlags & game::LIGHT_TINTS_OTHERS) != 0) continue;
+    if (l.m_eLightType == game::eNEWLight_Ambient) {
+      light.sun.terms[0] = light.sun.terms[0] + colour;
+      lit = true;
+    } else if (l.m_eLightType == game::eNEWLight_Directional) {
+      light.sun.Add(online::Normalised(direction * -1.0f), colour);
+      lit = true;
+    } else {
+      online::CourseLamp lamp{.place = place, .colour = colour, .reach = kFurthest, .fadesFrom = kFurthest * kFades, .falloff = static_cast<u8>(std::clamp(l.DecayRate, 0, 3))};
+      if (l.m_eLightType == game::eNEWLight_Spot) {
+        lamp.direction = online::Normalised(direction);
+        lamp.inner = lamp.outer = std::isfinite(l.SpotCosine) ? std::clamp(l.SpotCosine, -1.0f, 1.0f) : -1.0f;
+        lamp.narrowing = static_cast<u8>(std::isfinite(l.SpotFalloff) ? std::clamp(l.SpotFalloff, 0.0f, 64.0f) : 0.0f);
+      }
+      course.lamps.push_back(lamp);
+    }
+  }
+  if (!lit) return;
+  light.shade = light.inside = light.sun;  // the game doesn't tell them apart
+  course.riderLight.values.push_back(light);
+}
+
+// What the game's code itself says about each course (cWorldConf).
+void AddWeather(int venue, Course& course) {
+  game::cWorldConf all;
+  all.initConfigs();
+  if (venue < 0 || venue >= game::cWorldConf::kNumConfigs) return;
+  const int* colour = all.Configs[venue].ScreenColour;
+  online::CourseFog clear;  // no haze: only what is behind the sky, which leaves a hole at the top
+  clear.colour = Vec3{static_cast<float>(colour[0]), static_cast<float>(colour[1]), static_cast<float>(colour[2])} * (1.0f / 255.0f);
+  course.fog.values.push_back(clear);
+}
+
+// --- The way down ---
+
+online::RouteLine LineOf(const game::cPath& path) {
+  using Kind = online::RouteMark::Kind;
+  constexpr float kKmh = 1.0f / 3.6f;
+  online::RouteLine line;
+  Vec3 place = ToVec3(path.Start) * kMetres;
+  line.points.push_back(place);
+  line.along.push_back(0.0f);
+  for (int i = 0; i < path.NumNodes; ++i) {
+    const float length = path.Nodes[i].Len * kMetres;
+    line.points.push_back(place = place + ToVec3(path.Nodes[i].Dir) * length);
+    line.along.push_back(line.along.back() + length);
+  }
+  for (int i = 0; i < path.NumEvents; ++i) {
+    const game::tPathEventNode& event = path.Events[i];
+    online::RouteMark mark{.from = event.ParamStart * kMetres, .to = event.ParamEnd * kMetres};
+    switch (event.Type) {
+      case game::PE_Jump:  // cComputer's: the speed over a bit for a spin and one for a flip
+        mark.kind = Kind::Jump, mark.speed = static_cast<float>(event.Arg >> 2) * kKmh, mark.spins = (event.Arg & 2) != 0, mark.flips = (event.Arg & 1) != 0;
+        break;
+      case game::PE_SpeedZone: mark.kind = Kind::Speed, mark.speed = static_cast<float>(event.Arg) * kKmh; break;
+      case game::PE_Railslide: mark.kind = Kind::Rail; break;
+      case game::PE_ResetZoneStart: mark.kind = Kind::ResetFrom; break;
+      case game::PE_ResetZoneEnd: mark.kind = Kind::ResetTo; break;
+      case game::PE_Fork: mark.kind = Kind::Fork; break;
+      default: continue;
+    }
+    line.marks.push_back(mark);
+  }
+  return line;
+}
+
+void AddRoute(game::cPathSys& paths, Course& course) {
+  online::CourseRoute route;
+  for (int i = 0; i < paths.NumTrackPaths; ++i) {
+    route.ways.push_back(LineOf(paths.TrackPaths[i]));
+    route.ways.back().left = paths.TrackPaths[i].BaseDistanceLeft * kMetres;
+  }
+  for (int i = 0; i < paths.NumAIPaths; ++i) {
+    const game::cAIPath& path = paths.AIPaths[i];
+    online::RouteLine& line = route.lines.emplace_back(LineOf(path));
+    line.resets = path.IsResetPath != 0;
+    line.worth = std::clamp(static_cast<float>(path.PathAttributes) / 100.0f, 0.0f, 1.0f);
+  }
+  for (int i = 0; i < 6; ++i) {
+    game::cAIPath* path = paths.getStartPath(i);
+    if (!path) continue;
+    const Vec3 heading = ToVec3(path->getPathHeading(0.0f)), level{heading.x, heading.y, 0.0f};
+    if (!Finite(level) || !(online::Length(level) > 0.01f)) continue;
+    course.starts.push_back({ToVec3(path->getStart()) * kMetres, online::Normalised(level)});
+  }
+  if (online::ValidRoute(route)) course.route = std::move(route);
+  else log::Warn("SSX Tricky: {} has a broken way down", course.id);
+}
+
+// --- Content ---
+
+class OnlineContent final : public online::Content {
+public:
+  explicit OnlineContent(std::string filesDir) : filesDir_(std::move(filesDir)) {}
+  const char* GameId() const override { return "tricky"; }
+
+  bool LoadCourse(std::string_view id, Course& out, std::string* error) const override { return LoadCourseFor(id, online::EventKind::Race, out, error); }
+
+  // The game's own races and showoffs differ in their paths, and in some of the ground.
+  bool LoadCourseFor(std::string_view id, online::EventKind kind, Course& out, std::string* error) const override {
+    const std::string_view code = id.starts_with(kCoursePrefix) ? id.substr(kCoursePrefix.size()) : std::string_view();
+    const auto& courses = games::tricky::EventCourses();
+    const auto known = std::find_if(courses.begin(), courses.end(), [&](const games::tricky::EventCourse& c) { return code == c.code; });
+    if (known == courses.end()) {
+      if (error) *error = std::format("SSX Tricky has no course {}", id);
+      return false;
+    }
+    const bool points = kind == online::EventKind::Slopestyle;
+    CourseFiles files;
+    if (!files.Load(filesDir_, code, points, error)) return false;
+    out = {};
+    out.id = id;
+    out.name = known->name;
+    const game::tResolveFile& file = files.course.File();
+
+    Textures textures(files.textures, false, out.textures), lightMaps(files.lightMaps, true, out.lightMaps);
+    for (int i = 0; i < file.NumPatches; ++i) AddPatch(file.Patches[i], points, textures, lightMaps, out);
+    const CourseScripts scripts(files.course.Data(), files.course.Scripts(), points);
+    std::vector<std::vector<Spot>> spots(static_cast<size_t>(file.NumInstances));
+    for (int i = 0; i < file.NumInstances; ++i) {
+      const game::tInstanceRecord& thing = file.Instances[i];
+      const CourseScripts::Thing& driven = scripts.Of(i);
+      if (driven.gone) continue;
+      std::optional<std::vector<Spot>> moving;
+      const bool solid = ((static_cast<u32>(thing.m_iFlags) >> game::INST_START_SHIFT) & game::INST_CAN_BE_HIT) != 0;
+      if (driven.animates && (!driven.ended || solid)) {
+        moving = MovingSpots(*thing.m_Model, thing.m_fmTransform, MotionOf(*driven.animates, *thing.m_Model, static_cast<u32>(i), driven.ended), out);
+      }
+      spots[static_cast<size_t>(i)] = moving ? std::move(*moving) : StillSpots(*thing.m_Model, thing.m_fmTransform);
+    }
+    Models models(files.course, textures, out);
+    Solids solids(files.course, out);
+    for (int i = 0; i < file.NumInstances; ++i) {
+      const game::tInstanceRecord& thing = file.Instances[i];
+      if (scripts.Of(i).gone) continue;
+      if (((static_cast<u32>(thing.m_iFlags) >> game::INST_START_SHIFT) & game::INST_VISIBLE) != 0) {
+        models.Add(*thing.m_Model, *thing.m_MaterialBlock, spots[static_cast<size_t>(i)], SlidesOf(scripts.Of(i), static_cast<u32>(i)), thing.LightMats, 0, false, out.world);
+      }
+      solids.Add(thing, spots[static_cast<size_t>(i)]);
+    }
+    AddRails(file, scripts, out);
+    AddLights(file, out);
+    AddRoute(files.paths, out);
+    AddWeather(known->id, out);
+    if (!out.starts.empty()) {
+      out.start = out.starts[0].place, out.startDirection = out.starts[0].direction;
+    } else {
+      if (error) *error = std::format("{} has no start", id);
+      return false;
+    }
+    if (files.hasSky && files.sky.File().NumModels > 0) {  // its first model, around the eye
+      constexpr u8 kSkyLight = 255;  // the game's ambient light for it, twice full (object/objnodes.cpp)
+      Textures skyTextures(files.skyTextures, false, out.textures);
+      const game::tModelRecord& model = *static_cast<const game::tModelRecord*>(files.sky.File().ModelPointers[0].get());
+      Models(files.sky, skyTextures, out).Add(model, *model.m_MaterialBlock, StillSpots(model, t4Matrix::Identity), {}, nullptr, kSkyLight, true, out.sky);
+    }
+    log::Debug("SSX Tricky: {}: {} patches, {} things, {} solid shapes, {} rails, {} lamps, {} motions, {} ways, {} lines", out.id, file.NumPatches, file.NumInstances,
+               out.solidShapes.size(), out.rails.size(), out.lamps.size(), out.motions.size(), out.route.ways.size(), out.route.lines.size());
+    return true;
+  }
+
+  bool LoadCharacter(std::string_view, std::string_view, online::Character&, std::string* error) const override {
+    if (error) *error = "SSX Tricky's riders can't be read yet";
+    return false;
+  }
+  std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view, std::string_view, std::string* error) const override {
+    if (error) *error = "SSX Tricky's riders can't be read yet";
+    return nullptr;
+  }
+  std::unique_ptr<online::Standing> Stand(const online::Character&, std::string* error) const override {
+    if (error) *error = "SSX Tricky's riders can't be read yet";
+    return nullptr;
+  }
+
+private:
+  std::string filesDir_;
+};
+
+}  // namespace
+
+std::string OnlineCourseId(std::string_view code) { return std::string(kCoursePrefix) + std::string(code); }
+
+std::unique_ptr<online::Content> MakeOnlineContent(std::string filesDir) { return std::make_unique<OnlineContent>(std::move(filesDir)); }
+
+}  // namespace ssx::online::tricky

@@ -165,6 +165,7 @@ private:
   std::unique_ptr<Riders> all_;
 };
 
+struct Course;
 class Hud;
 class RideSounds;
 
@@ -186,6 +187,16 @@ public:
   }
   // What players can choose about its events. The menus ask before a game's files are known.
   virtual std::vector<EventOption> Options() const { return {}; }
+  // How this game takes in a course of another game, right after it was read and before anybody rides or sees it: which of its
+  // own things it puts in place of what such a course can't bring, like the tracks its boards leave, and what it makes of
+  // the ground's kinds. The course stays its own game's in everything else. Every machine must get the same from it.
+  virtual void AdaptCourse(Course& course) const { (void)course; }
+  // The same for a character of another game, who needs moves of this one. False (with `error`) if they can't ride here.
+  virtual bool AdaptCharacter(Character& character, std::string* error) const {
+    (void)character;
+    if (error) *error = "they can't ride by another game's rules yet";
+    return false;
+  }
   // Moves of another game are for a style to leave alone. `ground` and `route` must outlive the riders. `courseId` is there
   // for what a game has to say about one of its own courses. The first player is who the camera follows.
   virtual std::unique_ptr<Riders> NewRiders(const Ground& ground, const CourseRoute& route, std::string_view courseId, std::span<const RiderSetup> riders,

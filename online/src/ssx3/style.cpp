@@ -3,6 +3,7 @@
 #include "ssx/online/ssx3/style.h"
 
 #include "display_wire.h"
+#include "guests.h"
 #include "heard.h"
 #include "hud.h"
 #include "program.h"
@@ -390,6 +391,8 @@ public:
     const Words words(filesDir_);
     return MakeHud({files[0], files[1], files[2], files[3], files[4], &words, effects, lens}, error);
   }
+
+  void AdaptCourse(online::Course& course) const override { AdaptGuestCourse(filesDir_, course); }
 
   std::vector<Image> LoadPictures() const override { return ThrownPictures(filesDir_); }
 

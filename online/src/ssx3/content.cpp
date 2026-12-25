@@ -14,6 +14,7 @@
 #include "ssx/online/ssx3/content.h"
 
 #include "bytes.h"
+#include "effect_textures.h"
 #include "riders.h"
 #include "scripts.h"
 #include "solids.h"
@@ -23,6 +24,7 @@
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/online/ssx3/world_file.h"
+#include "ssx/online/course_build.h"
 #include "ssx/platform/filesystem.h"
 
 #include <algorithm>
@@ -43,8 +45,11 @@ using online::CourseMesh;
 using online::CourseMotion;
 using online::CourseVertex;
 using online::kLightOne;
+using online::MaterialIndex;
+using online::PartCentre;
 using online::Placement;
 using online::Vec3;
+using online::WidenAlpha;
 
 constexpr float kMetres = 0.01f;  // the game's unit is a centimetre
 constexpr float kTicksPerSecond = 60.0f;
@@ -56,14 +61,6 @@ constexpr std::string_view kUsualRider = "zoe";
 // A matrix as the game keeps it: a point is a row vector, so the last row moves it. The offset comes out in metres.
 Placement ReadPlacement(const Bytes& d, size_t at) { return {d.V3(at), d.V3(at + 16), d.V3(at + 32), d.V3(at + 48) * kMetres}; }
 
-// Finds or adds a material, so that equal ones are drawn together.
-u32 MaterialIndex(Course& course, const CourseMaterial& material) {
-  const auto found = std::find(course.materials.begin(), course.materials.end(), material);
-  if (found != course.materials.end()) return static_cast<u32>(found - course.materials.begin());
-  course.materials.push_back(material);
-  return static_cast<u32>(course.materials.size() - 1);
-}
-
 // The kinds of ground are the game's own list (eSurfaceType), which the online engine's follows.
 online::GroundKind KindOf(u32 surface, online::GroundKind otherwise) {
   return surface < static_cast<u32>(online::GroundKind::Count) ? static_cast<online::GroundKind>(surface) : otherwise;
@@ -73,17 +70,6 @@ online::GroundKind KindOf(u32 surface, online::GroundKind otherwise) {
 void SetClamp(u32 flags, CourseMaterial& m) {
   m.clampU = (flags & 0x80000) != 0;
   m.clampV = (flags & 0x100000) != 0;
-}
-
-Vec3 PartCentre(const CourseMesh& mesh, size_t firstVertex) {
-  if (mesh.vertices.size() <= firstVertex) return {};
-  Vec3 low = mesh.vertices[firstVertex].position, high = low;
-  for (size_t i = firstVertex; i < mesh.vertices.size(); ++i) {
-    const Vec3 p = mesh.vertices[i].position;
-    low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
-    high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
-  }
-  return (low + high) * 0.5f;
 }
 
 // --- Textures ---
@@ -104,11 +90,6 @@ bool DecodeTexture(const std::vector<u8>& data, Image& out, std::string* error) 
     shape.paletteSwizzled = shape.format == 2;
   }
   return games::common::DecodeRawShape(shape, out, error);
-}
-
-// From the console's alpha, 128 for opaque, to the usual one.
-void WidenAlpha(Image& image) {
-  for (size_t i = 3; i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>(std::min(255, image.rgba[i] * 2));
 }
 
 // Textures by the number the records use, added to the course once.
@@ -134,45 +115,7 @@ struct TextureList {
   }
 };
 
-// The pictures the game's effects are drawn with, by their short names. One is added to the course when first needed.
-class EffectTextures {
-public:
-  explicit EffectTextures(const std::string& filesDir) : filesDir_(filesDir) {}
-
-  i32 Find(std::string_view name, Course& course) {
-    if (const auto known = index_.find(std::string(name)); known != index_.end()) return known->second;
-    if (shapes_.empty()) Load();
-    i32 at = -1;
-    if (const games::common::ShapeImage* shape = games::common::FindShape(shapes_, name); shape && !shape->image.Empty()) {
-      at = static_cast<i32>(course.textures.size());
-      course.textures.push_back(shape->image);
-      if (shape->storedAlpha) WidenAlpha(course.textures.back());
-    }
-    index_.emplace(name, at);
-    return at;
-  }
-
-private:
-  void Load() {
-    for (const char* file : {"DATA/TEXTURES/PARTICLE.SSH", "DATA/TEXTURES/EFFECTS.SSH"}) {
-      std::vector<u8> bytes;
-      std::vector<games::common::ShapeImage> shapes;
-      if (!platform::ReadFile(platform::JoinPath(filesDir_, file), bytes) || !games::common::ReadShapeFile(bytes, shapes)) continue;
-      for (games::common::ShapeImage& s : shapes) shapes_.push_back(std::move(s));
-    }
-    if (shapes_.empty()) shapes_.emplace_back();  // none: don't look again
-  }
-
-  const std::string& filesDir_;
-  std::vector<games::common::ShapeImage> shapes_;
-  std::unordered_map<std::string, i32> index_;
-};
-
 // --- The surface ---
-
-// A bicubic patch as a grid of triangles, finer than the console's closest level (7 steps a side). Every patch has the
-// same number of steps, so neighbours meet without gaps.
-constexpr u32 kPatchSteps = 12;
 
 // How much light a spot of a light map lets through, 0 to 1 as riders take it: from a tenth lit to not quite half is all the
 // way from shade to sun (cRenderStateMan::calculatePatchColour and calculateIrradianceBlend, for snow of the usual colour).
@@ -249,38 +192,11 @@ void AddPatch(const std::vector<u8>& data, const TextureList& textures, const Te
     course.ground.push_back(ground);
   }
 
-  CourseMesh& mesh = course.world;
+  std::array<Vec3, 16> curve;
+  for (size_t i = 0; i < 16; ++i) curve[i] = rows[i] * kMetres;
+  const CourseMesh& mesh = course.world;
   const u32 first = static_cast<u32>(mesh.vertices.size());
-  const u32 firstIndex = static_cast<u32>(mesh.indices.size());
-  for (u32 i = 0; i <= kPatchSteps; ++i) {
-    const float u = static_cast<float>(i) / kPatchSteps;
-    std::array<Vec3, 4> partial, slope;
-    for (size_t k = 0; k < 4; ++k) {
-      slope[k] = rows[4 * k] * (3.0f * u * u) + rows[4 * k + 1] * (2.0f * u) + rows[4 * k + 2];
-      partial[k] = rows[4 * k] * (u * u * u) + rows[4 * k + 1] * (u * u) + rows[4 * k + 2] * u + rows[4 * k + 3];
-    }
-    const Vec2 left = uv[0] + (uv[2] - uv[0]) * u, right = uv[1] + (uv[3] - uv[1]) * u;
-    for (u32 j = 0; j <= kPatchSteps; ++j) {
-      const float v = static_cast<float>(j) / kPatchSteps;
-      CourseVertex vertex;
-      vertex.position = (partial[0] * (v * v * v) + partial[1] * (v * v) + partial[2] * v + partial[3]) * kMetres;
-      const Vec3 alongU = slope[0] * (v * v * v) + slope[1] * (v * v) + slope[2] * v + slope[3];
-      const Vec3 alongV = partial[0] * (3.0f * v * v) + partial[1] * (2.0f * v) + partial[2];
-      SetNormal(vertex, Cross(alongV, alongU));
-      vertex.uv = left + (right - left) * v;
-      vertex.lightUv = Vec2(lightStart.x + lightSize.x * u, lightStart.y + lightSize.y * v);
-      mesh.vertices.push_back(vertex);
-    }
-  }
-  constexpr u32 kRow = kPatchSteps + 1;
-  for (u32 i = 0; i < kPatchSteps; ++i) {
-    for (u32 j = 0; j < kPatchSteps; ++j) {
-      const u32 a = first + i * kRow + j;
-      for (const u32 corner : {a, a + 1, a + kRow, a + kRow, a + 1, a + kRow + 1}) mesh.indices.push_back(corner);
-    }
-  }
-  mesh.parts.push_back({MaterialIndex(course, material), firstIndex, static_cast<u32>(mesh.indices.size()) - firstIndex,
-                        PartCentre(mesh, first)});
+  online::AddPatchMesh(course.world, curve, uv, lightStart, lightSize, MaterialIndex(course, material));
 
   // Grains that glint, 12 cm above the snow (the game's cPS2BezierMan::DrawSparkles and the microprogram behind it). The
   // game's own random numbers start from the patch, so that they stay where they are; so do these.
@@ -1258,17 +1174,7 @@ void ReadPainter(const std::vector<u8>& data, const LightSets& lights, EffectTex
   course.flake = effects.Find("sfal", course);
   ReadAreas(data, PaintLayer::Surface, 4, course.glitter, &GlitterSetting, {.part = 1.0f / kMostGlitter});
   course.glint = effects.Find("gltr", course);
-  course.look = {
-      .shadow = 38.0f / 255.0f,  // cRider::RenderShadow's 0.3, of the console's 128
-      .mirrorTurns = -0.05f,
-      .largestParticle = 0.29f,
-      .puffNearest = 5.0f, .puffNear = 25.0f, .puffFar = 180.0f, .puffFurthest = 250.0f,
-      .glintReach = 30.0f, .glintSize = 0.1f, .glintLargest = 3.0f / 224.0f, .glintTurns = 0.45f,
-  };
-  // cBoardTrail's settings (render/renderToggles.cpp); the game lights a track as the snow there is, a little brighter
-  // (Render_VisualFX_RenderState_ColourScale).
-  course.tracks = {.texture = effects.Find("btrl", course), .inner = 0.25f, .base = 0.375f, .crest = 0.05f, .crestVaries = 0.15f, .brightness = 1.09f,
-                   .spacing = 1.1f, .points = 50, .fading = 16};
+  SetLook(effects, course);
 }
 
 // --- Start ---
@@ -1744,7 +1650,7 @@ private:
       if (code == std::format("PEAK{}", peak)) return std::string(PeakLegs(peak, false).front().section.substr(0, 1)) + "SKY";
     }
     const std::vector<games::ssx3::EventCourse>& courses = games::ssx3::EventCourses();
-    const bool known = std::any_of(courses.begin(), courses.end(), [&](const games::ssx3::EventCourse& c) { return code == c.code; });
+    const bool known = !code.empty() && std::any_of(courses.begin(), courses.end(), [&](const games::ssx3::EventCourse& c) { return code == c.code; });
     return (known ? std::string(code.substr(0, 1)) : std::string("A")) + "SKY";
   }
 

@@ -82,10 +82,12 @@ tests).
 
 1. **Groundwork.** *Done:* the lobby's lists come from any number of games, Tricky's courses and riders among them, and
    the menu lets them be mixed. Tricky's have no content ids until something can load them, and the lobby says what of the
-   choices can't be played yet. Tricky's importer makes their pictures from the loading screens' cards. *Left:*
-   `online/src/tricky` with its library, content ids and place in the app's list of games; and laps in the engine.
+   choices can't be played yet. Tricky's importer makes their pictures from the loading screens' cards. `online/src/tricky` has
+   its library, content ids and place in the app's list of games. *Left:* laps in the engine.
    *Done when* the tests have a made-up second game with a course of three laps.
-2. **A course to look at.** Tricky's course loading and drawing (`world/coursedata`, `main/courseresolve*`,
+2. **A course to look at.** *Mostly done, another way:* the owner asked for Tricky's courses under SSX 3 first, so they are
+   read whole into `online::Course` by the game's own loading code and drawn by the engine's renderer, which works whichever
+   game is played. All ten can be ridden to the finish. What was planned: Tricky's course loading and drawing (`world/coursedata`, `main/courseresolve*`,
    `render/`, and the port's `graphics_*`), as an `online::CoursePicture`, and its ground, rails, paths, start and finish
    read into `online::Course`. Garibaldi first, then the other nine.
    *Done when* all ten can be flown through and look as in the port, side by side, on Vulkan and Direct3D 12.
@@ -108,8 +110,9 @@ work, from easy to hard:
 
 - **Tricky's riding on SSX 3's courses, and the other way round.** The riding already meets a course only through the engine's
   types. But a course played with another game's riding is drawn by the engine's own renderer, not by its game, so Tricky's
-  courses then also need their looks read into `online::Course`. The better way may be to let a game's drawing come from its
-  content instead of its riding; to be settled in step 2, before Tricky's drawing is built on the present way.
+  courses have their looks read into `online::Course`. *Done for Tricky's courses under SSX 3.* What the played game has to
+  add or change for a course of another's is in its own `Style::AdaptCourse` (ADR 0006), so a further game only brings its
+  content and that one function.
 - **Things on the course.** Boosts, breaking glass and scripts belong to the course's game. With another game's riding they
   only stand there today.
 - **A rider from another game.** Their skeleton and animations are made for their own game's riding. Someone from Tricky
