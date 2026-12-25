@@ -550,7 +550,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
 
   riders_.reserve(riders.size());
   for (const StageRider& r : riders) {
-    const bool first = filmed && !camera_ && r.by == online::MovedBy::Player;
+    const bool first = filmed && !camera_ && (r.by == online::MovedBy::Player || rules.courseOnly);
     Add(r, first);
     if (!first) continue;
     game::BXsrand(1);  // the shaking is the same each time
@@ -560,6 +560,13 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
     s.game.ViewMan = &s.views;
   }
   s.ai.InitGroupAI();
+  if (rules_.courseOnly) {
+    for (Riding& r : riders_) r.rider->Given = &given_;
+    if (!riders_.empty()) riders_[0].rider->Leads = true;
+    eye_.position = start;
+    Enter();  // the world is there since the last time
+    PointCamera();
+  }
   if (s.world) {
     // Where the one who is looked at starts (nobody is put there before the race's first step).
     const auto looked = std::find_if(riders_.begin(), riders_.end(), [](const Riding& r) { return r.setup.by == online::MovedBy::Player; });
@@ -863,6 +870,11 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     waits = waits && in.phase == RidePhase::Waiting;
     s.ai.CountdownTicksLeft = static_cast<int>(std::lround(std::clamp(in.waits, 0.0f, 600.0f) * 60.0f));
   }
+  if (rules_.courseOnly) {
+    waits = input(0).phase == RidePhase::Waiting, done = input(0).phase == RidePhase::Finished;
+    s.ai.CountdownTicksLeft = static_cast<int>(std::lround(std::clamp(input(0).waits, 0.0f, 600.0f) * 60.0f));
+  }
+  begun_ = true;
   // The race is over for the game once no player rides any more.
   s.ai.State = waits ? game::AIS_Countdown : done ? game::AIS_EndRace : game::AIS_Race;
   if (s.ai.State == game::AIS_Race) ++s.ai.EventTimerTick;
@@ -884,6 +896,8 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     if (camera_) s.world->Focus(camera_->getPosition(), camera_->getFar());
     else if (!riders_.empty()) s.world->Focus(riders_[0].rider->Orientation.P, kFar);
     if (watched_ && *watched_ < riders_.size()) s.world->Follow(riders_[*watched_].rider->Orientation.P);
+    constexpr float kBesides = 10000.0f;  // cm: then somebody else is looked at
+    if (rules_.courseOnly && camera_ && ~(camera_->getPosition() - riders_[0].rider->Orientation.P) > kBesides) s.world->Follow(camera_->getPosition());
     s.world->Update();
     // The countdown is three seconds; who is set down on the course has no gate.
     if (waits && !riders_.empty()) waited_ = true;
@@ -918,6 +932,9 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
   all([](game::cPlayer& r) { r.updateSplit12(); });
   all([](game::cPlayer& r) { r.RiderHandler->cCheatFX::update(); });
   // The end of cAI::update: what is near riders is woken, and the dangers counted.
+  for (const Riding& me : riders_) {
+    if (me.setup.by == MovedBy::Elsewhere && me.there) me.rider->updateFocus();  // cRider::updateSplit10's
+  }
   if (s.world && s.world->Loaded()) s.focus->update();
   s.danger->Update();
   if (s.world) {
@@ -928,7 +945,16 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     game::sSoundNotes.UpdateAttachedSounds();
   }
   // cSSXAudio::UpdateTrackBanks looks at the first rider's ground.
-  if (!riders_.empty() && riders_[0].setup.by != MovedBy::Elsewhere) {
+  if (rules_.courseOnly) {
+    // What the course looks like goes by the snow the first rider is on.
+    for (size_t i = 0; i < riders_.size(); ++i) {
+      if (!riders_[i].there) continue;
+      StandOnGround(riders_[i]);
+      const game::t4Vector& on = riders_[i].rider->SurfacePos;
+      game::cRenderStateMan::update(static_cast<game::eRenderStateQueryId>(i), on.x, on.y, -99999.0f);
+    }
+  }
+  if (!riders_.empty() && (riders_[0].setup.by != MovedBy::Elsewhere || rules_.courseOnly)) {
     const game::cPlayer& first = *riders_[0].rider;
     if (first.PatchRID != game::tResourceID::Invalid() && static_cast<int>(first.PatchRID.m_Section) != section_) {
       section_ = static_cast<int>(first.PatchRID.m_Section);
@@ -938,7 +964,9 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
   app_->Current = -1;
   ++s.ai.AITick;
   told_ = true;
+  met_.clear();
 
+  if (rules_.courseOnly) return PointCamera();
   if (camera_) {
     // The camera goes by the way the snow under them faces, not by how the board turns in the air, and by the zones they
     // ride through, which their own step would look for (cRider::updateSplit6).
@@ -1032,6 +1060,7 @@ void Stage::MeetThings(game::cPlayer& r) {
   game::cWorldRider test(r.SphereTree, true);
   if (r.getControlState() == game::CS_Reset || !(r.objectIntersect(test, info) >= 0.0f) || !info.Inst || !info.Inst->m_pModel) return;
   if ((info.Inst->m_iFlags & kNoScript) != 0) return;
+  if (std::any_of(met_.begin(), met_.end(), [&](const Met& m) { return m.rider == static_cast<size_t>(r.AIIndex) && m.id == info.Inst->m_RID.m_ID; })) return;
   // How it sounds is heard by this machine's player, as what somebody else does (With).
   if (const unsigned int id = game::onlineInstanceId(info.Inst); id != 0xFFFFFFFF) {
     app_->Heard[0].push_back({.What = game::kSC_CollisionSound, .B = info.Mesh, .Id = id, .With = r.AIIndex});
@@ -1049,6 +1078,108 @@ void Stage::MeetThings(game::cPlayer& r) {
 const online::ThingsNow& Stage::Things() const {
   static const online::ThingsNow kNone;
   return kNone;  // TODO(drawing): the game's own objects are drawn with its world
+}
+
+const CourseWorld& Stage::World() const { return *set_->world; }
+
+void Stage::Is(size_t rider, bool computer) {
+  if (rider < riders_.size()) riders_[rider].rider->Human = !computer;
+}
+
+// The game has balls about ten of its own riders' bones (cRider::load); of others all there are count, as far as the tree goes.
+void Stage::Body(size_t rider, std::span<const online::Placement> bones) {
+  constexpr float kAbout = 20.0f, kFurthest = 300.0f;  // cm
+  if (rider >= riders_.size() || bones.empty()) return;
+  Enter();
+  game::cPlayer& r = *riders_[rider].rider;
+  std::array<game::t4Vector, std::size(decltype(r.SphereTree->sphList){})> centres;
+  std::array<float, std::size(decltype(r.SphereTree->sphList){})> radii;
+  radii.fill(kAbout);
+  const size_t step = (bones.size() + centres.size() - 1) / centres.size();
+  int count = 0;
+  Vec3 middle;
+  for (size_t i = 0; i < bones.size(); i += step) {
+    const game::t4Vector at = Four(bones[i].offset * 100.0f, 1.0f);
+    if (!(~(at - r.Orientation.P) < kFurthest)) continue;
+    centres[static_cast<size_t>(count++)] = at;
+    middle = middle + Three(at);
+  }
+  if (count == 0) return;
+  const game::t4Vector centre = Four(middle * (1.0f / static_cast<float>(count)), 1.0f);
+  float reach = 0.0f;
+  for (int i = 0; i < count; ++i) reach = std::max(reach, ~(centres[static_cast<size_t>(i)] - centre));
+  r.SphereTree->Update(count, centres.data(), radii.data(), centre, reach + kAbout);
+}
+
+void Stage::Look(const online::CameraView& from, float renderDistance) {
+  if (!camera_) return;
+  Enter();
+  const float times = std::clamp(renderDistance, 1.0f, 8.0f);
+  // As Ssx3Riders::SetRenderDistance.
+  if (!begun_ && times > app_->RenderDistance && set_->world) set_->world->StreamIn(riders_[0].rider->Orientation.P, times);
+  app_->RenderDistance = times;
+  eye_ = from;
+}
+
+// The game's camera where the picture is looked at from (the ends of cCamera::updateCamMat): what falls, blows and shines
+// about it goes by that.
+void Stage::PointCamera() {
+  if (!camera_) return;
+  game::cCamera& c = *camera_;
+  const Vec3 f = eye_.Forward(), r = eye_.Right(), u = online::Cross(r, f);
+  c.setPosition(Four(eye_.position * 100.0f, 1.0f));
+  c.Direction = Four(f);
+  c.CamMat = game::t4Matrix::Identity;
+  const Vec3 axes[3] = {r, u, f};
+  for (int i = 0; i < 3; ++i) {
+    c.CamMat.Matrix.M[0][i] = axes[i].x, c.CamMat.Matrix.M[1][i] = axes[i].y, c.CamMat.Matrix.M[2][i] = axes[i].z;
+    c.CamMat.Matrix.M[3][i] = -online::Dot(axes[i], eye_.position * 100.0f);
+  }
+  c.View = std::atan(std::tan(eye_.fieldOfView * 0.5f) / 0.75f);
+  constexpr float kNear = 30.0f, kFar = 30000.0f;  // cm, as cGameViewMan has them
+  constexpr auto kState = static_cast<game::eRenderStateQueryId>(game::eRSCamera0);
+  game::cRenderStateMan::update(kState, c.Pose.P.x, c.Pose.P.y, -99999.0f);
+  c.Near = kNear;
+  c.Far = game::bracket(c.MinNear, kFar, game::cRenderStateMan::DrawDistance(kState));
+  game::cRenderStateMan::setFarPlane(c.Far);
+  c.Far = game::bracket(c.MinNear, c.Far, c.MaxFar) * app_->RenderDistance;
+}
+
+// cRider::checkObjectCollisions and updateSplit10, for somebody whose own game has found that they ran into it. What comes of
+// it for them is that game's business, but for what the thing is (doObjectCollision).
+StageHit Stage::Hit(size_t rider, u32 id, int mesh, Vec3 place, Vec3 normal, Vec3 velocity) {
+  constexpr int kStops = 1, kTells = 2, kNoScript = 0x2000, kInTheWay = 0x60;
+  StageHit answer{.mass = 1000.0f};
+  if (rider >= riders_.size() || !set_->world) return answer;
+  Enter();
+  game::tInstanceRecord* thing = set_->world->Thing(id);
+  if (!thing || mesh < 0 || mesh >= thing->m_pModel->m_iNumMeshes) return answer;
+  if ((thing->m_iFlags & kInTheWay) == 0) return {.there = false};
+  NewStep();
+  game::cPlayer& r = *riders_[rider].rider;
+  const game::tMeshCollideRecord& is = thing->m_pCollideRecord->meshCollide(mesh);
+  answer.there = (is.Flags & kStops) != 0;
+  answer.mass = std::isfinite(is.Mass) ? std::max(is.Mass, 0.0f) : answer.mass;
+  answer.rebounds = !thing->m_pActiveNode || thing->m_pActiveNode->shouldRebound();
+  if ((thing->m_iFlags & kNoScript) != 0 || std::any_of(met_.begin(), met_.end(), [&](const Met& m) { return m.rider == rider && m.id == id; })) return answer;
+  met_.push_back({rider, id});
+  r.Velocity = Four(velocity * 100.0f);
+  app_->Heard[0].push_back({.What = game::kSC_CollisionSound, .B = mesh, .Id = id, .With = r.AIIndex});
+  if ((is.Flags & kTells) == 0) return answer;
+  game::tIntersectInfo info;
+  info.HitType = game::kHITTYPE_MODEL;
+  info.Ipos = Four(place * 100.0f, 1.0f), info.Inorm = Four(normal);
+  info.Inst = thing, info.Mesh = mesh, info.Stype = -1;
+  info.Ivel = game::t4Vector::Zero;
+  if (thing->m_pActiveNode) thing->m_pActiveNode->updateIntersectInfo(info);
+  game::tCollideInfo collide;
+  collide.Pos = info.Ipos;
+  collide.Direct = ~r.Velocity > 0.001f ? !r.Velocity : r.getFront();
+  collide.Reflect = info.Inorm;
+  collide.Vel = std::max((-info.Inorm) * (r.Velocity - info.Ivel), 0.0f);
+  if (thing->m_pActiveNode) thing->m_pActiveNode->onCollide(&collide, &info, &r);
+  else game::cWScriptMan::TheWScriptMan->doOnCollideScript(&collide, &info, &r);
+  return answer;
 }
 
 // The game's own way of looking at somebody else (as its replays do).

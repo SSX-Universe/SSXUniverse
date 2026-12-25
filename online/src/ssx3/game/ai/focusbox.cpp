@@ -7,6 +7,8 @@
 #include "intersect/bxnash.h"
 #include "util/mergesort.h"
 
+#include <algorithm>
+
 namespace ssx::online::ssx3::game {
 
 void FocusQuery::addcell(const nash::Cell* cell, bool recurse)
@@ -14,7 +16,7 @@ void FocusQuery::addcell(const nash::Cell* cell, bool recurse)
     for (nash::Node* node = cell->nodesinside[0].head; node; node = node->next) {
         tInstanceRecord* instance = reinterpret_cast<tInstanceRecord*>(node);
         if (cWScriptMan::TheWScriptMan->isFocusInstance(instance)) {
-            instances[numinstances++] = instance;
+            instances.push_back(instance);
         }
     }
     if (!recurse) {
@@ -95,7 +97,6 @@ static inline void focusVisitOctant(const FocusCallback& callback, const nash::O
 void cFocusMan::update()
 {
     FocusQuery query;
-    query.numinstances = 0;
     bool moved = false;
     tBoundBox boxes[PORT_MAX_RIDERS];
     for (int i = 0; i < NumBoxes; i++) {
@@ -127,15 +128,12 @@ void cFocusMan::update()
         Boxes[i].Position = position;
     }
 
-    tInstanceRecord* focusinstances[256];
-    tInstanceRecord* unfocusinstances[256];
-    int numfocusinstances = 0;
-    int numunfocusinstances = 0;
+    std::vector<tInstanceRecord*> focusinstances; // ONLINE: 256 on the PS2, as unfocusinstances and sorted
+    std::vector<tInstanceRecord*> unfocusinstances;
     IsEven = !IsEven;
-    for (int i = 0; i < query.numinstances; i++) {
-        tInstanceRecord* instance = query.instances[i];
+    for (tInstanceRecord* instance : query.instances) {
         if (!(instance->m_iFlags & 0x100)) {
-            focusinstances[numfocusinstances++] = instance;
+            focusinstances.push_back(instance);
             instance->m_iFlags |= 0x100;
         }
         if (IsEven) {
@@ -144,25 +142,23 @@ void cFocusMan::update()
             instance->m_iFlags |= 0x200;
         }
     }
-    for (int i = 0; i < NumFocusInstances; i++) {
-        tInstanceRecord* instance = FocusInstances[i];
+    for (tInstanceRecord* instance : FocusInstances) {
         if (((instance->m_iFlags & 0x200) == 0) != IsEven) {
-            unfocusinstances[numunfocusinstances++] = instance;
+            unfocusinstances.push_back(instance);
             instance->m_iFlags &= ~0x100U;
         }
     }
-    NumFocusInstances = query.numinstances;
-    MEM_copy(FocusInstances, query.instances, query.numinstances * sizeof(tInstanceRecord*));
-    tInstanceRecord* sorted[256];
-    if (numunfocusinstances) {
-        mergesort(unfocusinstances, unfocusinstances + numunfocusinstances, sorted, InstanceCompare());
-        for (int i = 0; i < numunfocusinstances; i++) {
+    FocusInstances = query.instances;
+    std::vector<tInstanceRecord*> sorted(std::max(focusinstances.size(), unfocusinstances.size()));
+    if (!unfocusinstances.empty()) {
+        mergesort(unfocusinstances.data(), unfocusinstances.data() + unfocusinstances.size(), sorted.data(), InstanceCompare());
+        for (size_t i = 0; i < unfocusinstances.size(); i++) {
             cWScriptMan::TheWScriptMan->downFocusScript(sorted[i]);
         }
     }
-    if (numfocusinstances) {
-        mergesort(focusinstances, focusinstances + numfocusinstances, sorted, InstanceCompare());
-        for (int i = 0; i < numfocusinstances; i++) {
+    if (!focusinstances.empty()) {
+        mergesort(focusinstances.data(), focusinstances.data() + focusinstances.size(), sorted.data(), InstanceCompare());
+        for (size_t i = 0; i < focusinstances.size(); i++) {
             cWScriptMan::TheWScriptMan->upFocusScript(sorted[i]);
         }
     }
@@ -177,30 +173,22 @@ void cFocusMan::addfocusinstance(tInstanceRecord* instance)
     } else {
         instance->m_iFlags |= 0x200;
     }
-    FocusInstances[NumFocusInstances++] = instance;
+    FocusInstances.push_back(instance);
 }
 
 // Drops the focus instances that belong to a section being unloaded, compacting the list in place.
 void cFocusMan::purgesection(unsigned int section)
 {
-    int kept = 0;
-    for (int i = 0; i < NumFocusInstances; i++) {
-        tInstanceRecord* instance = FocusInstances[i];
-        if (instance->m_RID.m_Section != section) {
-            FocusInstances[kept] = instance;
-            kept++;
-        }
-    }
-    NumFocusInstances = kept;
+    std::erase_if(FocusInstances, [&](const tInstanceRecord* instance) { return instance->m_RID.m_Section == section; });
 }
 
 // Empties the focus list, clearing the focus mark (0x100) that adding an instance set in its flags.
 void cFocusMan::reset()
 {
-    for (int i = 0; i < NumFocusInstances; i++) {
-        FocusInstances[i]->m_iFlags &= 0xFFFFFEFF;
+    for (tInstanceRecord* instance : FocusInstances) {
+        instance->m_iFlags &= 0xFFFFFEFF;
     }
-    NumFocusInstances = 0;
+    FocusInstances.clear();
     LastUpdateTick = -1;
 }
 

@@ -2184,7 +2184,9 @@ static inline void cameraShake(int being, int type, tInstanceRecord* inst, float
                 const t4Matrix* transform = node != 0 ? node->getRootTransform() : &inst->m_fmTransform;
                 float dist = ~(pos - transform->getOffset());
                 int view = game->getAI()->getPlayer(i)->getViewIndex();
-                if (game->getAI()->getPlayer(i)->isLocal()) {
+                if (std::vector<cRider::tGiven>* given = game->getAI()->getPlayer(i)->Given) { // ONLINE
+                    given->push_back({ cRider::tGiven::kGiven_Shake, i, 0, dist * scale, t4Vector::Zero, t4Vector::Zero });
+                } else if (game->getAI()->getPlayer(i)->isLocal()) {
                     game->getViewMan()->getView(view)->shakeCamera(sShakeTypes[type], 1.0f, dist * scale);
                 }
             }
@@ -2192,7 +2194,9 @@ static inline void cameraShake(int being, int type, tInstanceRecord* inst, float
             for (int i = 0; i < numPlayers; i++) {
                 if (game->getAI()->getPlayer(i)->getAIIndex() == being) {
                     int view = game->getAI()->getPlayer(i)->getViewIndex();
-                    if (game->getAI()->getPlayer(i)->isLocal()) {
+                    if (std::vector<cRider::tGiven>* given = game->getAI()->getPlayer(i)->Given) { // ONLINE
+                        given->push_back({ cRider::tGiven::kGiven_Shake, i, 0, 0.0f, t4Vector::Zero, t4Vector::Zero });
+                    } else if (game->getAI()->getPlayer(i)->isLocal()) {
                         game->getViewMan()->getView(view)->shakeCamera(sShakeTypes[type], 1.0f, 0.0f);
                     }
                     break;

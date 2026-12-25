@@ -6,6 +6,7 @@
 // The copies reach all of it through one pointer, so Enter has to be called before anything of theirs is, and they can only
 // be used by one thread at a time.
 #include "animations.h"
+#include "ssx/online/free_camera.h"
 #include "ssx/online/ground.h"
 #include "ssx/online/options.h"
 #include "ssx/online/route.h"
@@ -22,9 +23,12 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ssx::online::ssx3 {
+
+class CourseWorld;
 
 inline constexpr float kMetres = 0.01f;  // in one of the game's units, a centimetre
 
@@ -69,6 +73,16 @@ struct StageRules {
   int abilities = 0;   // the level of all seven of a player's, 1 to 11; 0 for what computer riders have on that peak
   int difficulty = 1;  // how well computer riders do: 0 to 2
   game::tModifiers modifiers;
+  // Only the course is the game's: everybody is MovedBy::Elsewhere, ridden by another game's rules, and what the course does
+  // to them is handed out (Stage::TakeGiven). The first is this machine's player. The race goes by the first input, and it is
+  // looked at from where Stage::Look says.
+  bool courseOnly = false;
+};
+
+// What somebody finds a thing to be that they ran into (Stage::Hit).
+struct StageHit {
+  bool there = true, rebounds = true;
+  float mass = 0.0f;
 };
 
 class Stage {
@@ -93,6 +107,14 @@ public:
   // On another game's course: who says what its things do (course_life.h), and what that gives a rider here.
   void Meet(online::CourseLife* life);
   void Take(const online::LifeGift& gift) { gifts_.push_back(gift); }
+  // With StageRules::courseOnly:
+  void Look(const online::CameraView& from, float renderDistance);
+  void Is(size_t rider, bool computer);
+  void Body(size_t rider, std::span<const online::Placement> bones);  // after Place: where their body is, whoever's it is
+  // `mesh` of the thing `id` was run into (metres, and metres a second).
+  StageHit Hit(size_t rider, u32 id, int mesh, Vec3 place, Vec3 normal, Vec3 velocity);
+  std::vector<game::cRider::tGiven> TakeGiven() { return std::exchange(given_, {}); }
+  const CourseWorld& World() const;
   void Watch(size_t rider);  // whom the camera follows
   void NextCamera();         // from how far away it follows whom Watch chose
   const char* CameraName() const;
@@ -144,6 +166,7 @@ private:
     float flown = 0.0f, flight = 0.0f;  // and for how long they have been in the air (s), and will be in all, 0 for not known
   };
   void Add(const StageRider& setup, bool filmed);
+  void PointCamera();
   StageRules rules_;
   int mode_ = game::kGAMEMODE_RACE, event_ = game::kGAMEEVENT_RACE;
   void NewStep();
@@ -161,6 +184,14 @@ private:
   std::vector<Riding> riders_;
   bool waited_ = false;  // somebody waited for the start (CourseWorld::Work)
   std::vector<online::LifeGift> gifts_;  // for the next step
+  std::vector<game::cRider::tGiven> given_;
+  struct Met {
+    size_t rider;
+    u32 id;
+  };
+  std::vector<Met> met_;  // what was hit since the last step
+  online::CameraView eye_;
+  bool begun_ = false;
   bool told_ = false;  // the last step's Heard and Blows are still there
   int section_ = -1;   // of the world, that the first rider is on, as the sounds know it
   std::unique_ptr<game::cCamera> camera_;

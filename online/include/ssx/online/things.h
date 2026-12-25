@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ssx::online {
@@ -15,7 +16,17 @@ namespace ssx::online {
 class CourseLife;
 class CourseSounds;
 class Ground;
+struct CourseRoute;
 enum class EventKind : u8;
+
+// What a course's own game has to know of a race on it by another game's rules (CourseDetails::NewLife).
+struct LifeRace {
+  EventKind kind{};
+  size_t riders = 0;
+  std::string_view courseId;           // which of the game's courses it is
+  const CourseRoute* route = nullptr;  // its way down; null where nobody knows
+  Vec3 start, direction;               // of the first rider, whom this machine moves
+};
 
 // Things on a course that riders set going: signs that break, barrels to knock over, power-ups to take. What each of them
 // does is its own game's business, whose style of play says where they are after every step. With another game's style the
@@ -78,9 +89,9 @@ class CourseDetails {
 public:
   virtual ~CourseDetails() = default;
   virtual const char* GameId() const = 0;
-  // What makes its things do what they do when it is ridden by another game's rules (course_life.h), for one race of so many
-  // riders. `ground` is the course's, and has to outlive it. Null where the game has nothing for that.
-  virtual std::unique_ptr<CourseLife> NewLife(Ground& ground, EventKind kind, size_t riders) const;
+  // What makes its things do what they do when it is ridden by another game's rules (course_life.h), for one race. `ground`
+  // is the course's, and has to outlive it. Null where the game has nothing for that.
+  virtual std::unique_ptr<CourseLife> NewLife(Ground& ground, const LifeRace& race) const;
   // What is heard of it then; it takes a moment to read. Null where there is nothing, or if it can't be read.
   virtual std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const;
 };

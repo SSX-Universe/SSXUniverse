@@ -2,6 +2,8 @@
 #include "common.h"
 #include "path/pathsys.h"
 
+#include <vector>
+
 namespace ssx::online::tricky::game {
 // Descriptive names: how many paths can be compared.
 enum { MAX_AI_PATHS = 200, MAX_TRACK_PATHS = 50 };
@@ -78,7 +80,7 @@ int cPathSys::getNearAIPaths(const t4vect& position, cAIPath** paths, int maxPat
     if (NumAIPaths < maxPaths) {
         maxPaths = NumAIPaths;
     }
-    float distances[MAX_AI_PATHS];
+    std::vector<float> distances(static_cast<size_t>(NumAIPaths)); // ONLINE: another game's course can have more than MAX_AI_PATHS
     int count = 0;
     int i;
     for (i = 0; i < NumAIPaths; i++) {
@@ -117,7 +119,7 @@ int cPathSys::getNearTrackPaths(const t4vect& position, cEventPath** paths, int 
     if (NumTrackPaths < maxPaths) {
         wanted = NumTrackPaths;
     }
-    float distances[MAX_TRACK_PATHS];
+    std::vector<float> distances(static_cast<size_t>(NumTrackPaths)); // ONLINE
     int count = 0;
     int i;
     for (i = 0; i < NumTrackPaths; i++) {

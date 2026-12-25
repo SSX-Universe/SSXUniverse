@@ -14,6 +14,7 @@
 
 #include <array>
 #include <functional>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -32,8 +33,12 @@ class SceneThings final : public online::CourseDetails {
 public:
   const char* GameId() const override { return "ssx3"; }
 
-  // The install's DATA/WORLDS/BAM.BIG, and the location (eBELocationID) a race on it starts in.
-  void SetWorld(std::string bigPath, int location) { bigPath_ = std::move(bigPath), location_ = location; }
+  // For a race by another game's rules (course_life.cpp).
+  std::unique_ptr<online::CourseLife> NewLife(online::Ground& ground, const online::LifeRace& race) const override;
+  std::unique_ptr<online::CourseSounds> LoadSounds(std::string* error) const override;
+
+  // The install's files, their DATA/WORLDS/BAM.BIG, and the location (eBELocationID) a race on it starts in.
+  void SetWorld(std::string filesDir, std::string bigPath, int location) { filesDir_ = std::move(filesDir), bigPath_ = std::move(bigPath), location_ = location; }
   const std::string& WorldPath() const { return bigPath_; }
   int Location() const { return location_; }
 
@@ -50,7 +55,7 @@ public:
   const std::unordered_map<u32, std::vector<u8>>& Banks() const { return banks_; }
 
 private:
-  std::string bigPath_;
+  std::string filesDir_, bigPath_;
   int location_ = -1;
   std::vector<std::vector<u8>> soundFiles_;
   std::unordered_map<u32, std::array<float, 3>> stands_;

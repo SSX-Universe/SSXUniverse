@@ -586,7 +586,9 @@ public:
     if (!shown && !solid) return;
     const auto add = [&](const Spot& root) { AddModel(id, d, model, root, calls, shown ? &mesh : nullptr, solid); };
 
+    known_ = place ? static_cast<i32>(id) : -1;
     if (const ScriptCall* along = Last(calls, ScriptFunction::AddMultiSpline)) {
+      known_ = -1;  // there are many of it
       const i32 count = std::clamp(along->I(11, 2), 1, 256);
       for (i32 i = 0; i < count; ++i) {
         const Spot root = OnPath(*along, 2, 3, 4, static_cast<float>(i) / static_cast<float>(count), stands);
@@ -696,6 +698,7 @@ private:
     to.high = high;
     to.bothSides = (model.U32(meshAt + 0x18) & 1) != 0;
     online::CourseSolid solid{.shape = shape, .place = spot.place, .size = size, .motion = spot.motion, .ridden = ridden, .bounce = std::clamp(bounce, 0.0f, 1.0f)};
+    solid.loose = known_ >= 0, solid.piece = number, solid.known = known_;
     solid.kind = KindOf(surface, online::GroundKind::PackedSnow);
     if (thing >= 0) {
       solid.loose = true;
@@ -913,6 +916,7 @@ private:
   }
 
   const Records& records_;
+  i32 known_ = -1;  // what is added now, for SSX 3's own part in a race by another game's rules (course_life.cpp)
   std::unordered_map<u32, std::vector<u32>> shapes_;  // of the records read so far, in Course::solidShapes
   const TextureList& textures_;
   EffectTextures& effects_;
@@ -1795,7 +1799,7 @@ private:
         constexpr u32 kRail = 1, kSlippery = 4;
         const SceneScripts::Spline spline = records.scripts.OfSpline(r.id);
         if (r.type != WorldResourceType::Spline || path == records.paths.end() || (spline.flags & kRail) == 0) continue;
-        out.rails.push_back({path->second, KindOf(spline.surface, online::GroundKind::Metal), (spline.flags & kSlippery) != 0});
+        out.rails.push_back({path->second, KindOf(spline.surface, online::GroundKind::Metal), (spline.flags & kSlippery) != 0, static_cast<i32>(r.id)});
       }
     }
     if (!sky) {
@@ -1817,7 +1821,7 @@ private:
       }
     }
     if (!sky) {
-      things->SetWorld(platform::JoinPath(filesDir_, "DATA/WORLDS/BAM.BIG"), location);
+      things->SetWorld(filesDir_, platform::JoinPath(filesDir_, "DATA/WORLDS/BAM.BIG"), location);
       out.details = std::move(things);
     }
   }

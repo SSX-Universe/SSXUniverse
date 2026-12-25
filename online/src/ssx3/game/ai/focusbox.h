@@ -6,6 +6,8 @@
 #include "object/instancenode.h"
 #include "vector.h"
 
+#include <vector>
+
 namespace ssx::online::ssx3::game {
 
 class cReplayFramePtr;
@@ -37,8 +39,8 @@ class FocusQuery {
 public:
     void addcell(const nash::Cell* cell, bool recurse);
 
-    /* 0x000 */ int numinstances;
-    /* 0x004 */ tInstanceRecord* instances[512];
+    // ONLINE: as many as there are (512 on the PS2, for six riders at most).
+    /* 0x004 */ std::vector<tInstanceRecord*> instances;
 };
 
 // Adds the cells near any of the boxes to a focus query (PSP name and layout). Size 0xC.
@@ -64,7 +66,6 @@ public:
     {
         LastUpdateTick = -1;
         IsEven = true;
-        NumFocusInstances = 0;
     }
     void update(); // PSP name
     void reset();
@@ -78,8 +79,7 @@ public:
     /* 0x010 */ FocusRecord Boxes[PORT_MAX_RIDERS];
     /* 0x0D0 */ int LastUpdateTick;
     /* 0x0D4 */ bool IsEven;
-    /* 0x0D8 */ int NumFocusInstances;
-    /* 0x0DC */ tInstanceRecord* FocusInstances[512];
+    /* 0x0DC */ std::vector<tInstanceRecord*> FocusInstances; // ONLINE: as FocusQuery's
 };
 
 } // namespace ssx::online::ssx3::game

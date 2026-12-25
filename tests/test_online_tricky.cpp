@@ -7,6 +7,7 @@
 #include "film.h"
 #include "game/bx/core/hashname.h"
 #include "guest_riders.h"
+#include "path/pathsys.h"
 #include "ride/camera_files.h"
 #include "ride/race_stage.h"
 #include "ride/party_wire.h"
@@ -225,7 +226,7 @@ SSX_TEST(TrickyThingsAnswerWhoRidesIntoThem) {
   for (const bool passes : {true, false}) {
     Lively it(Taking(), passes);
     CHECK(it.good);
-    const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, EventKind::Slopestyle, 2);
+    const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, {.kind = EventKind::Slopestyle, .riders = 2});
     CHECK(life != nullptr);
     CHECK_EQ(life->Things().things.size(), size_t{2});
     const auto there = [&] {
@@ -243,14 +244,14 @@ SSX_TEST(TrickyThingsAnswerWhoRidesIntoThem) {
     life->Step(riders, RidePhase::Riding, 0.0f);
     CHECK(!there() && !life->Things().things[0].shown);
     // A new race has everything back.
-    const std::unique_ptr<CourseLife> again = it.details->NewLife(it.ground, EventKind::Slopestyle, 2);
+    const std::unique_ptr<CourseLife> again = it.details->NewLife(it.ground, {.kind = EventKind::Slopestyle, .riders = 2});
     CHECK(there() && again->Things().things[0].shown);
   }
 }
 
 SSX_TEST(TrickySolidThingsAnswerTheStyle) {
   Lively it(Taking(), false);
-  const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, EventKind::Race, 1);
+  const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
   LifeRider me{.known = true, .here = true, .board = {.offset = {0, 0, 50}}, .velocity = {5, 0, 0}};
   life->Step({&me, 1}, RidePhase::Riding, 0.0f);
   CHECK(life->Things().things[0].shown);
@@ -284,7 +285,7 @@ SSX_TEST(TrickyScriptsGiveTimeAndShakeTheView) {
   const auto gifts = [](const File& scripts, EventKind kind) {
     Lively it(scripts, true);
     CHECK(it.good);
-    const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, kind, 1);
+    const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, {.kind = kind, .riders = 1});
     const LifeRider me{.known = true, .here = true, .velocity = {5, 0, 0}};
     life->Step({&me, 1}, RidePhase::Riding, 0.0f);
     std::vector<LifeGift> all = life->TakeGifts();
@@ -314,7 +315,7 @@ SSX_TEST(TrickyScriptsSwitchRails) {
     it.course.paths.push_back(along);
     it.course.rails.push_back({.path = 0, .known = 0});
     it.ground = Ground(it.course.ground, it.course.solidShapes, it.course.solids, it.course.motions, it.course.paths, it.course.rails);
-    std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, EventKind::Race, 1);
+    std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
     CHECK(it.ground.Rail(0).on);
     const LifeRider me{.known = true, .here = true, .velocity = {5, 0, 0}};
     life->Step({&me, 1}, RidePhase::Riding, 0.0f);
@@ -322,9 +323,32 @@ SSX_TEST(TrickyScriptsSwitchRails) {
     RailHit hit;
     CHECK_EQ(it.ground.NearestRail({0.5f, 0, 9}, 1.0f, hit), rail != 0);
     life.reset();
-    life = it.details->NewLife(it.ground, EventKind::Race, 1);
+    life = it.details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
     CHECK(it.ground.Rail(0).on);  // a new race
   }
+}
+
+// A whole peak of SSX 3's has more ways than any of the game's own courses.
+SSX_TEST(TrickyFindsItsWayAmongMany) {
+  constexpr int kWays = 900;
+  std::vector<tricky::game::cPath::tPathNode> node(1);
+  node[0].Dir = tricky::game::t3Vector(1.0f, 0.0f, 0.0f), node[0].Len = 100.0f;
+  std::vector<tricky::game::cAIPath> lines(kWays);
+  std::vector<tricky::game::cEventPath> ways(kWays);
+  const auto fill = [&](tricky::game::cPath& path, int i) {
+    const float y = static_cast<float>(i) * 1000.0f;
+    path.NumNodes = 1, path.Nodes = node.data(), path.NumEvents = 0, path.Events = nullptr;
+    path.Start = path.MinBound = tricky::game::t3Vector(0.0f, y, 0.0f), path.MaxBound = tricky::game::t3Vector(100.0f, y, 0.0f);
+  };
+  for (int i = 0; i < kWays; ++i) fill(lines[static_cast<size_t>(i)], i), fill(ways[static_cast<size_t>(i)], i), lines[static_cast<size_t>(i)].IsResetPath = i % 2;
+  tricky::game::cPathSys paths{};
+  paths.NumAIPaths = paths.NumTrackPaths = kWays, paths.AIPaths = lines.data(), paths.TrackPaths = ways.data();
+  const tricky::game::t4Vector at(50.0f, 850300.0f, 0.0f, 1.0f);
+  tricky::game::cAIPath* near[6]{};
+  tricky::game::cEventPath* along[3]{};
+  CHECK(paths.getNearAIPaths(at, near, 6, 0) == 6 && near[0] == &lines[850]);
+  CHECK(paths.getNearResetPaths(at, near, 6) == 6 && near[0] == &lines[851]);
+  CHECK(paths.getNearTrackPaths(at, along, 3) == 3 && along[0] == &ways[850]);
 }
 
 SSX_TEST(TrickyScriptsSlideTextures) {
@@ -333,7 +357,7 @@ SSX_TEST(TrickyScriptsSlideTextures) {
   for (size_t word = 4; word < 9; ++word) scripts.Put(slide + word * 4, word < 8 ? 0.5f : 100.0f);
   Lively it(scripts, true);
   CHECK(it.good);
-  const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, EventKind::Race, 1);
+  const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
   const LifeRider nobody;
   const auto slid = [&] { return life->Things().things[1].scroll.value_or(Vec2(-1, -1)); };
   for (int i = 0; i < 10; ++i) life->Step({&nobody, 1}, RidePhase::Riding, 0.0f);
@@ -380,7 +404,7 @@ SSX_TEST(TrickyScriptsMayBeDamaged) {
       // And while somebody rides there.
       Lively it(file, true);
       if (!it.good) continue;
-      const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, EventKind::Race, 1);
+      const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
       const LifeRider me{.known = true, .here = true, .velocity = {5, 0, 0}};
       for (int i = 0; i < 3; ++i) life->Step({&me, 1}, i == 0 ? RidePhase::Waiting : RidePhase::Riding, 0.0f);
       (void)life->TakeGifts();

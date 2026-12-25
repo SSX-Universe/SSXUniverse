@@ -56,6 +56,9 @@ public:
   // Makes this world's graphics and patch managers the game's (GrMan, cGraphicsMan::TheGraphicsMan, cBezierMan::TheBezierMan): there is one at a
   // time in the game, and here as many as there are stages.
   void Use() const;
+  // One of its things or splines by its resource id, as long as its part of the world is loaded; null otherwise.
+  game::tInstanceRecord* Thing(u32 id) const;
+  game::tSplineRecord* Spline(u32 id) const;
   // Streams in what is around `at` before a race shows it, as the game does before it lets a heat start
   // (cGFNextHeatState::update: the start, 45000 cm about it, is waited for until at least 20000 cm of it is in); also
   // for a check of a recorded ride, wherever it is.

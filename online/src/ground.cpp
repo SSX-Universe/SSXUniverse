@@ -259,6 +259,7 @@ void Ground::MoveTo(double time, double step) {
   EvaluateMotions(motions_, paths_, time + step, nextPlaces_);
   for (size_t i = 0; i < moving_; ++i) {
     Standing& solid = solids_[i];
+    if (solid.adrift) continue;  // whoever puts it knows better
     const size_t motion = static_cast<size_t>(solid.from.motion);
     solid.place = Combine(solid.from.place, places_[motion]);
     solid.next = Combine(solid.from.place, nextPlaces_[motion]);
@@ -275,9 +276,15 @@ void Ground::Put(u32 index, bool there, const Placement& place) {
   const Placement& now = solid.place;
   if (!solid.there || (now.offset == place.offset && now.x == place.x && now.y == place.y && now.z == place.z)) return;
   // The squares know it where it stood at first; from now on it is looked at by itself.
-  if (!solid.adrift) adrift_.push_back(index);
+  if (!solid.adrift && index >= moving_) adrift_.push_back(index);
+  const Vec3 moved = solid.adrift ? place.offset - now.offset : Vec3{};
   solid.adrift = true;
   solid.place = solid.next = place;
+  if (solid.from.motion >= 0) {  // it goes on as it has: riders on it are taken along
+    constexpr float kFurthest = 2.0f;  // m in a step; more than that is a jump
+    if (Length(moved) < kFurthest) solid.next.offset = place.offset + moved;
+    solid.step = 1.0f / 60.0f;
+  }
   Place(solid);
 }
 

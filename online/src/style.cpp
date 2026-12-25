@@ -6,7 +6,7 @@
 
 namespace ssx::online {
 
-std::unique_ptr<CourseLife> CourseDetails::NewLife(Ground&, EventKind, size_t) const { return nullptr; }
+std::unique_ptr<CourseLife> CourseDetails::NewLife(Ground&, const LifeRace&) const { return nullptr; }
 std::unique_ptr<CourseSounds> CourseDetails::LoadSounds(std::string*) const { return nullptr; }
 
 namespace {

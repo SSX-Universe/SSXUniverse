@@ -5,10 +5,19 @@
 #include "ssx/online/race.h"
 #include "ssx/online/things.h"
 
+#include <memory>
 #include <span>
 #include <vector>
 
+namespace ssx::rhi {
+class Device;
+}
+
 namespace ssx::online {
+
+class CoursePicture;
+class RideDetails;
+struct CameraView;
 
 // What a course's own game makes of its things while people ride there by another game's rules: what gives way, breaks or
 // opens, and what it gives to whoever sets it off. It comes from the course's details (CourseDetails::NewLife), so a style of
@@ -23,6 +32,7 @@ struct LifeRider {
   bool here = false;      // this machine moves them; only they get anything
   bool computer = false;
   Placement board;        // as RiderState has it
+  std::span<const Placement> bones;  // where their figure is, whatever its skeleton; may be none
   Vec3 velocity;          // m/s
   bool inAir = false;
   bool fallen = false;
@@ -74,11 +84,20 @@ struct LifeNoise {
   i32 thing = -1, sound = -1;  // by the game's own numbers; no sound for the thing's usual one
   Vec3 place;                  // of who set it off
   float speed = 0.0f;          // and theirs, m/s
+  std::shared_ptr<const RideDetails> details;  // for a game that has more to say than fits here: all of a step's at once
 };
 
 class CourseLife {
 public:
   virtual ~CourseLife() = default;
+  // From where the next step is looked at, and how many times as far as the course's game shows (OnlineSettings). Before the
+  // first step, too: what is there is brought in.
+  virtual void Look(const CameraView& from, float renderDistance) { (void)from, (void)renderDistance; }
+  // The course as its own game draws it, or null for the engine to do it (Riders::Picture).
+  virtual CoursePicture* Picture(rhi::Device& device) {
+    (void)device;
+    return nullptr;
+  }
   // After every step of the riders, a sixtieth of a second: the same number of them as at the start. `waits` is how long it
   // is until they may go, in seconds.
   virtual void Step(std::span<const LifeRider> riders, RidePhase phase, float waits) = 0;

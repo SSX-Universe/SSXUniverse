@@ -996,6 +996,35 @@ SSX_TEST(SolidThingsAreMet) {
   CHECK(touches({110, 0, 1.1f}, true).empty());  // its top is to ride on, not to bump into
 }
 
+// One that goes by itself until the course's game says where it is.
+SSX_TEST(MovingThingsCanBePutToo) {
+  const std::vector<SolidShape> shapes{TriangleBox({1, 1, 1})};
+  std::vector<CourseMotion> motions{{.keyed = true, .to = 10.0f}};
+  motions[0].curves[0].pieces = {{.c = {0, 0, 2, 0}, .start = 0, .end = 10}};
+  Placement at;
+  at.offset = {100, 0, 0};
+  Ground ground({}, shapes, {{{.shape = 0, .place = at, .motion = 0, .ridden = true, .kind = GroundKind::Wood, .loose = true}}}, motions);
+  const auto under = [&](float x) {
+    GroundHit hit;
+    return ground.Nearest({x, 0.2f, 5}, {x, 0.2f, 0}, 0, hit) ? std::optional(hit) : std::nullopt;
+  };
+  ground.MoveTo(1, 1.0 / 60.0);
+  CHECK(under(102) && Near(under(102)->velocity.x, 2));
+  at.offset = {50, 0, 0};
+  ground.Put(0, true, at);
+  ground.MoveTo(2, 1.0 / 60.0);
+  CHECK(!under(104) && under(50) && Near(under(50)->velocity.x, 0));
+  at.offset = {50.1f, 0, 0};
+  ground.Put(0, true, at);
+  CHECK(under(50) && std::abs(under(50)->velocity.x - 6) < 0.01f);  // whoever is on it is taken along
+  const Ball part{{48.9f, 0, 0}, 0.25f};
+  std::vector<Touch> touches;
+  ground.TouchesGround({{part.centre, 0.5f}, {&part, 1}}, {0, 0, 1}, touches);
+  CHECK(touches.size() == 2);  // the two triangles of its side, once
+  ground.Put(0, false, at);
+  CHECK(!under(50));
+}
+
 // What SSX 3's players do, on the controller as that game has it.
 struct Hold {
   float x = 0.0f, y = 0.0f;

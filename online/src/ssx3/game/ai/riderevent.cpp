@@ -261,6 +261,10 @@ void cRider::flagEventWipeout(tAIAnimID anim, bool death, eSurfaceType surface, 
 // A world trigger's effect on the rider; amount's meaning depends on the event.
 void cRider::flagEventWorld(int event, float amount)
 {
+    if (Given) { // ONLINE
+        Given->push_back({ tGiven::kGiven_Event, AIIndex, event, amount, t4Vector::Zero, t4Vector::Zero });
+        return;
+    }
     switch (event) {
     case 1:
         flagEventSpeedBoost(amount);

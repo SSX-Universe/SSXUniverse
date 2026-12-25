@@ -467,8 +467,8 @@ class Details final : public CourseDetails {
 public:
   Details(std::shared_ptr<CourseFiles> files, std::vector<LifeThing> things, std::vector<i32> effects) : files_(std::move(files)), things_(std::move(things)), effects_(std::move(effects)) {}
   const char* GameId() const override { return "tricky"; }
-  std::unique_ptr<CourseLife> NewLife(Ground& ground, EventKind kind, size_t riders) const override {
-    return std::make_unique<Life>(files_, things_, effects_, ground, kind, riders);
+  std::unique_ptr<CourseLife> NewLife(Ground& ground, const LifeRace& race) const override {
+    return std::make_unique<Life>(files_, things_, effects_, ground, race.kind, race.riders);
   }
   std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const override { return LoadCourseSounds(files_, error); }
 

@@ -24,3 +24,9 @@ The files in here are copies of the decomp's, at the same paths and with the sam
 - Code outside this folder uses it through `Stage` (`../stage.h`), one for a race with everybody in it, and turns its centimetres into the online engine's units.
 
 Check a copy against the game with `--online-check-ride` (AGENTS.md).
+
+## Under another game's rules
+
+With `StageRules::courseOnly` (`../course_life.cpp`) only the course is the game's. Its riders are all `Elsewhere`, placed from
+outside, and what scripts do to them is listed in `cRider::Given` instead: `flagEventWorld`, `applyBoost`, `transport` and
+the camera's shake. `cRider::Leads` is whom a whole peak is loaded around.

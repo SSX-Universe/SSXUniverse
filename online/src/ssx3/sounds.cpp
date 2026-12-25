@@ -9,6 +9,7 @@
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_sound.h"
 #include "ssx/games/ssx3/events.h"
+#include "ssx/online/course_life.h"
 #include "ssx/online/content.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
@@ -501,6 +502,7 @@ void ReadAreas(std::vector<u8>& file, const SceneThings& things, i32 triggers, s
 
 class Sounds final : public online::RideSounds {
 public:
+  explicit Sounds(bool courseOnly = false) : courseOnly_(courseOnly) {}
   bool Load(const std::string& filesDir, std::string_view courseId, std::string_view characterId, const online::CourseDetails* details, std::string* error) {
     const auto fail = [&](const char* why) {
       if (error) *error = why;
@@ -521,15 +523,16 @@ public:
       identity_ = g.identity;
     }
     // The others', all in one bank (cSSXAudio::LoadGruntBank).
-    if (platform::ReadFile(platform::JoinPath(filesDir, "DATA/AUDIO/GRNT_AI.BNK"), bytes)) AddBank(kOthersGruntBank, bytes);
+    if (!courseOnly_ && platform::ReadFile(platform::JoinPath(filesDir, "DATA/AUDIO/GRNT_AI.BNK"), bytes)) AddBank(kOthersGruntBank, bytes);
     library_.filesDir = filesDir;
-    if (platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/MUSIC.INF"), bytes)) library_.songs = ReadSongs({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
-    if (library_.songs.empty()) log::Warn("SSX 3: no songs for this race");
+    if (!courseOnly_ && platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/MUSIC.INF"), bytes)) library_.songs = ReadSongs({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    if (!courseOnly_ && library_.songs.empty()) log::Warn("SSX 3: no songs for this race");
     group_ = GroupOf(courseId);
     location_ = online::ContentGame(courseId) == "ssx3" ? static_cast<int>(LocationOf(courseId)) : -1;  // another game's has no announcement
     if (details && std::string_view(details->GameId()) == "ssx3" && platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/WATRIG.ADL"), bytes)) {
       triggers_ = ReadTriggers(std::move(bytes), &numTriggers_);
       const SceneThings& things = static_cast<const SceneThings&>(*details);
+      if (courseOnly_) location_ = things.Location();
       areaFiles_.assign(things.SoundFiles().begin(), things.SoundFiles().end());
       for (std::vector<u8>& areas : areaFiles_) ReadAreas(areas, things, numTriggers_, areas_);
       for (const auto& [id, bank] : things.Banks()) library_.courseBanks[id] = ReadBank(bank);
@@ -618,31 +621,55 @@ public:
       audio_->BeginAllRiderSound();
       if (world_->Location >= 0) audio_->PlayPAVenueIntro();
     }
-    // What the camera is in on the course (cGame's update, then its render).
-    world_->WorldSound.TriggerWorldAudio(world_->CameraPos, 0);
-    world_->Triggers.Update();
-    for (const game::cWorldTriggerInstance& t : world_->Triggers.m_aWorldTriggerInstances) {
-      const bool on = t.InUse() && t.m_iAudioHandle >= 0;
-      if (on && !heardThings_.contains(t.m_iObjectRef << 4 | t.m_iVolNum)) log::Debug("SSX 3: thing {:x} sounds, kind {}", t.m_iObjectRef, t.m_eAudioTrigger);
-      if (on) heardThings_.insert(t.m_iObjectRef << 4 | t.m_iVolNum);
-    }
+    HearCourse();
     Race(now);
     for (const RideNoise::Call& call : show.noise.calls) Tell(call, world_->Rider);
     for (size_t i = 0; i < heard_.size(); ++i) {
       for (const RideNoise::Call& call : heard_[i]) Tell(call, world_->Others[i]);
     }
-    // A hundred times a second, whatever the race's steps are.
-    for (ticks_ += now.step * 100.0f; ticks_ >= 1.0f; ticks_ -= 1.0f) audio_->MONITOR_Update(), game::SNDI_midiserver();
+    RunOn(now.step);
     // cSSXAudio::UpdateAudioWorldPainter, each step of the ride; not before the gate opens or after the finish, when the song
     // follows the race.
     if (painted_ && now.phase == online::RidePhase::Riding && now.clock >= 0.0) {
       audio_->ReactToWPMusicEvent(&world_->Rider, painted_->type, painted_->value);
       audio_->ReactToWPMixEvent(painted_->mix);
     }
-    audio_->Update(now.step);
-    game::sSoundNotes.CrowdLevel = audio_->GetInstanceIntensity(0);
-    library_.Flush();
-    began_ = true;
+    Finish(now.step);
+  }
+
+  // For the course alone: nothing is known of its riders but what they did to it (RideShow's noise, null for nothing).
+  void StepCourse(const RideShow* show, const online::CameraView& ear, float step, Stage& stage) {
+    if (!audio_) return;
+    Enter(stage);
+    library_.clock += step;
+    RideShow still;
+    if (show) still = *show;
+    still.noise.motion = game::MS_Static;
+    still.boost = 0.0f;
+    online::RiderState nobody;
+    online::SoundMoment now{.rider = nobody, .ear = ear, .phase = online::RidePhase::Riding, .step = step};
+    Look(now, still);
+    HearCourse();
+    for (const RideNoise::Call& call : still.noise.calls) {
+      switch (static_cast<game::eSoundCall>(call.what)) {
+        case game::kSC_WorldSound: case game::kSC_AttachSound: case game::kSC_MoveAttached: case game::kSC_DetachSound: case game::kSC_CollisionSound:
+        case game::kSC_AttachAudioBank: case game::kSC_UnAttachAudioBank: case game::kSC_Section: case game::kSC_Avalanche: case game::kSC_PlayThunder: break;
+        default: continue;
+      }
+      if (static_cast<game::eSoundCall>(call.what) != game::kSC_CollisionSound) {
+        Tell(call, world_->Rider);
+        continue;
+      }
+      // Whoever hit it is where it says.
+      const game::t4Vector at = world_->Rider.Orientation.P, velocity = world_->Rider.Velocity;
+      world_->Rider.Orientation.P = At(call), world_->Rider.Velocity = game::t4Vector(call.a, 0.0f, 0.0f, 0.0f);
+      RideNoise::Call hit = call;
+      hit.with = 0;
+      Tell(hit, world_->Rider);
+      world_->Rider.Orientation.P = at, world_->Rider.Velocity = velocity;
+    }
+    RunOn(step);
+    Finish(step);
   }
 
   void Pause(bool paused, Stage& stage) override {
@@ -655,6 +682,27 @@ public:
   }
 
 private:
+  // What the camera is in on the course (cGame's update, then its render).
+  void HearCourse() {
+    world_->WorldSound.TriggerWorldAudio(world_->CameraPos, 0);
+    world_->Triggers.Update();
+    for (const game::cWorldTriggerInstance& t : world_->Triggers.m_aWorldTriggerInstances) {
+      const bool on = t.InUse() && t.m_iAudioHandle >= 0;
+      if (on && !heardThings_.contains(t.m_iObjectRef << 4 | t.m_iVolNum)) log::Debug("SSX 3: thing {:x} sounds, kind {}", t.m_iObjectRef, t.m_eAudioTrigger);
+      if (on) heardThings_.insert(t.m_iObjectRef << 4 | t.m_iVolNum);
+    }
+  }
+  // A hundred times a second, whatever the race's steps are.
+  void RunOn(float step) {
+    for (ticks_ += step * 100.0f; ticks_ >= 1.0f; ticks_ -= 1.0f) audio_->MONITOR_Update(), game::SNDI_midiserver();
+  }
+  void Finish(float step) {
+    audio_->Update(step);
+    game::sSoundNotes.CrowdLevel = audio_->GetInstanceIntensity(0);
+    library_.Flush();
+    began_ = true;
+  }
+
   void AddBank(int number, std::span<const u8> bytes) { library_.banks[number] = ReadBank(bytes); }
 
   // Which songs suit the event (cSSXAudio::GetSongGroup). Another game's course is a race.
@@ -884,6 +932,7 @@ private:
     r->UberState = uber;
   }
 
+  bool courseOnly_;
   Library library_;
   std::unique_ptr<game::cSoundWorld> world_;
   std::unique_ptr<game::cSSXAudio> audio_;
@@ -946,6 +995,31 @@ std::vector<std::shared_ptr<const audio::Patch>> ReadSoundBank(std::span<const u
   std::vector<std::shared_ptr<const audio::Patch>> out;
   for (BankSound& sound : ReadBank(bank)) out.push_back(std::move(sound.patch));
   return out;
+}
+
+namespace {
+
+// The same without the riders, their voices and the songs.
+class OnlyCourse final : public online::CourseSounds {
+public:
+  Sounds sounds{true};
+  void Begin(Stage& stage) override { sounds.Begin(stage); }
+  void Step(std::span<const online::LifeNoise> noises, const online::CameraView& ear, Stage& stage) override {
+    const RideShow* show = nullptr;
+    for (const online::LifeNoise& n : noises) {
+      if (n.details && std::string_view(n.details->GameId()) == "ssx3") show = static_cast<const RideShow*>(n.details.get());
+    }
+    sounds.StepCourse(show, ear, 1.0f / 60.0f, stage);
+  }
+  void Pause(bool paused, Stage& stage) override { sounds.Pause(paused, stage); }
+};
+
+}  // namespace
+
+std::unique_ptr<online::CourseSounds> MakeCourseSounds(const std::string& filesDir, const SceneThings& things, std::string* error) {
+  auto course = std::make_unique<OnlyCourse>();
+  if (!course->sounds.Load(filesDir, {}, {}, &things, error)) return nullptr;
+  return course;
 }
 
 std::unique_ptr<online::RideSounds> MakeSounds(const std::string& filesDir, std::string_view courseId, std::string_view characterId, const online::CourseDetails* details,

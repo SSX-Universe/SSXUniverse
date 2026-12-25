@@ -385,7 +385,8 @@ void OnlineView::ReadyRace() {
   riders_ = style_->NewRiders(ground_, route_, courseId_, setups_, rules_);
   // Where the riders' game doesn't, the course's own says what its things do.
   if (const online::CourseDetails* details = ground_.Details(); details && !StyleRunsCourse(*style_, details)) {
-    life_ = details->NewLife(ground_, rules_.kind, setups_.size());
+    life_ = details->NewLife(ground_, {.kind = rules_.kind, .riders = setups_.size(), .courseId = courseId_, .route = &route_, .start = setups_[0].start, .direction = setups_[0].direction});
+    if (life_) life_->Look(riders_->State(0).camera, look_.renderDistance);
   }
   riders_->Meet(life_.get());
   riders_->SetRenderDistance(look_.renderDistance);
@@ -477,9 +478,10 @@ void OnlineView::StepLife(online::RidePhase phase, float waits) {
       continue;
     }
     const online::RiderState& r = elsewhere ? other->now : riders_->State(i);
-    all.push_back({.known = true, .here = !elsewhere, .computer = other && other->Computer(), .board = r.board, .velocity = r.velocity, .inAir = r.inAir, .fallen = r.fallen, .points = static_cast<u32>(r.points),
+    all.push_back({.known = true, .here = !elsewhere, .computer = other && other->Computer(), .board = r.board, .bones = r.bones, .velocity = r.velocity, .inAir = r.inAir, .fallen = r.fallen, .points = static_cast<u32>(r.points),
                    .lapsLeft = other ? laps(other->race.get(), other->left.Left()) : laps(race_.get(), 0.0f)});
   }
+  life_->Look(View(), look_.renderDistance);
   life_->Step(all, phase, waits);
   for (const online::LifeGift& gift : life_->TakeGifts()) {
     if (gift.kind != online::LifeGift::Kind::Push && gift.kind != online::LifeGift::Kind::Shift) {
@@ -1091,7 +1093,9 @@ void OnlineView::Prepare(rhi::CommandList& cl, const Rect& area, float dt) {
   dt = readying_ || (paused_ && !party_) ? 0.0f : dt_;
   time_ += dt;
   // Where the riders' game draws the course itself, that is what is seen of it.
-  renderer_.SetPicture(riders_ ? riders_->Picture(device_) : nullptr, BetweenSteps());
+  online::CoursePicture* picture = riders_ ? riders_->Picture(device_) : nullptr;
+  if (!picture && life_) picture = life_->Picture(device_);
+  renderer_.SetPicture(picture, BetweenSteps());
   renderer_.Prepare(cl, View(), area, time_, dt);
 }
 void OnlineView::Draw(rhi::CommandList& cl, const Rect& area) { renderer_.Draw(cl, View(), area); }

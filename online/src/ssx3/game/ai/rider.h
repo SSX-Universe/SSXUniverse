@@ -621,6 +621,18 @@ public:
     bool isPunching() const;
     void doElsewhereCollision(cRider* opponent, float impulse, const t4Vector& direction, bool isPunch);
     bool Elsewhere = false, ElsewhereBlocks = false, ElsewherePunches = false, ElsewherePunchesRight = false;
+    // ONLINE: one who rides by another game's rules, whom the course's things only know to be there (../course_life.h): what
+    // the course does to them is listed here instead. Leads: the mountain is loaded around them.
+    struct tGiven {
+        enum eKind { kGiven_Event, kGiven_Boost, kGiven_Transport, kGiven_Shake } Kind;
+        int Rider;
+        int Event;    // flagEventWorld's
+        float Amount; // its, or how far away what shakes is
+        t4Vector By;  // the boost, or the way they face
+        t4Vector At;
+    };
+    std::vector<tGiven>* Given = nullptr;
+    bool Leads = false;
     void doObjectCollision(tInstanceRecord* instance, const tCollideInfo& collide, const tIntersectInfo& info,
                            float unknown);
     bool checkRailBodyCollisions();

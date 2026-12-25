@@ -135,7 +135,7 @@ public:
   // Puts what moves where it is at that time on the course. `step` (seconds) is how long it is until the next time.
   void MoveTo(double time, double step);
   size_t Moving() const { return moving_; }
-  // Puts a loose solid somewhere, or takes it away.
+  // Puts a loose solid somewhere, or takes it away. One that moves by itself goes only where it is put from then on.
   void Put(u32 solid, bool there, const Placement& place);
   size_t SolidCount() const { return solids_.size(); }
   const CourseSolid& Solid(i32 index) const { return solids_[static_cast<size_t>(index)].from; }

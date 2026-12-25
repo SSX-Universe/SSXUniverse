@@ -289,6 +289,20 @@ void CourseWorld::Use() const {
   }
 }
 
+game::tInstanceRecord* CourseWorld::Thing(u32 id) const {
+  const game::tResourceID of(id);
+  if (!sections_ || of.m_Section >= world_->getNumSections() || static_cast<int>(of.m_Index) >= world_->m_pWorldCache->getNumInstances(of.m_Section)) return nullptr;
+  game::tInstanceRecord* thing = world_->m_pWorldCache->getInstance(of);
+  return thing && thing->m_RID == of && thing->m_pModel && thing->m_pCollideRecord ? thing : nullptr;
+}
+
+game::tSplineRecord* CourseWorld::Spline(u32 id) const {
+  const game::tResourceID of(id);
+  if (!sections_ || of.m_Section >= world_->getNumSections()) return nullptr;
+  if (static_cast<int>(of.m_Index) >= world_->m_pWorldCache->mp_DataHeader->m_pSection[of.m_Section].m_iTable[game::kBxStreamData_Spline]) return nullptr;
+  return world_->m_pWorldCache->getSpline(of);
+}
+
 void CourseWorld::PaintAsAtTheStart() const {
   if (!sections_ || gStatesOf != this) return;
   // The painter is asked about the section whose snow the player is on (cRenderStateMan::update), and nobody is on any

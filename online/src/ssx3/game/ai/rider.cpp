@@ -657,7 +657,7 @@ void cRider::cleanupAfterPutAt(bool reset)
 // boxes).
 void cRider::transport(const t4Matrix& mat)
 {
-    if (Elsewhere) { // ONLINE: their own machine puts them there
+    if (Elsewhere && !Given) { // ONLINE: their own machine puts them there
         return;
     }
     t4Vector position = mat.getOffset();
@@ -678,6 +678,10 @@ void cRider::transport(const t4Matrix& mat)
     offset = (mat * offset) * 100.0f;
     position += offset;
     t4Vector direction = mat * t4Vector::XAxis;
+    if (Given) { // ONLINE
+        Given->push_back({ tGiven::kGiven_Transport, AIIndex, 0, 0.0f, direction, position });
+        return;
+    }
     RiderMetrix->evReset(true);
     setMotionState(MS_Ground);
     setControlState(CS_Cruise);
@@ -1551,6 +1555,10 @@ void cRider::cancelRiderTransitions()
 void cRider::applyBoost(const t4Vector& boost)
 {
     Velocity += boost;
+    if (Given) { // ONLINE
+        Given->push_back({ tGiven::kGiven_Boost, AIIndex, 0, 0.0f, boost, t4Vector::Zero });
+        return;
+    }
     if (getMotionState() == MS_Air) {
         AirPredictor->startLaunchIntoAir(Orientation.P, Velocity, 120.0f * (100000.0f / 3600.0f));
     }

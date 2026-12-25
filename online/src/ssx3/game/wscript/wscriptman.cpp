@@ -555,7 +555,7 @@ void cWScriptMan::doOnCollideScript(const tCollideInfo* collide, const tIntersec
     // ONLINE: the mountain is loaded around this machine's player. The places that do it hide themselves and show the next
     // one, so computer riders ahead of the player would use them up, and another machine's player would have this one's
     // mountain change under them: the game has nobody else on a whole peak.
-    if (!being->isHuman() || static_cast<cRider*>(being)->Elsewhere) {
+    if (!being->isHuman() || (static_cast<cRider*>(being)->Elsewhere && !static_cast<cRider*>(being)->Leads)) {
         const tResourceID id = World->getWScriptHeaderId(intersect->Inst, 2);
         if (id != tResourceID::Invalid() && bringsInSections(World->getWScriptScript(id))) {
             return;

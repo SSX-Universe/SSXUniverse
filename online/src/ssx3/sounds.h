@@ -18,6 +18,8 @@
 
 namespace ssx::online::ssx3 {
 
+class SceneThings;
+
 // A thing on the course with sounds of its own: places around it that sound, sounds for being hit, or both.
 struct SoundingThing {
   u32 id = 0;     // its resource id
@@ -30,6 +32,10 @@ std::vector<SoundingThing> CheckSoundingThings(std::vector<u8>& file, const std:
 
 // The sounds of one of the game's banks (BNKl), by their numbers there; null for one that is missing or can't be read.
 std::vector<std::shared_ptr<const audio::Patch>> ReadSoundBank(std::span<const u8> bank);
+
+// Only what the course itself sounds like, for a race by another game's rules: its places, its things (whose noises come from
+// course_life.cpp) and its crowds.
+std::unique_ptr<online::CourseSounds> MakeCourseSounds(const std::string& filesDir, const SceneThings& things, std::string* error);
 
 std::unique_ptr<online::RideSounds> MakeSounds(const std::string& filesDir, std::string_view courseId, std::string_view characterId, const online::CourseDetails* details,
                                               std::string* error);

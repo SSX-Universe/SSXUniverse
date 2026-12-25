@@ -127,7 +127,8 @@ work, from easy to hard:
   add or change for a course of another's is in its own `Style::AdaptCourse` (ADR 0006), so a further game only brings its
   content and that one function.
 - **Things on the course.** Boosts, breaking glass and scripts belong to the course's game. With another game's riding the
-  course's game still runs them (`online::CourseLife`). *Done for Tricky's courses under SSX 3.*
+  course's game still runs them (`online::CourseLife`). *Done both ways:* Tricky's by `online/src/tricky/course_life.cpp`,
+  SSX 3's by `online/src/ssx3/course_life.cpp`, which also draws its course itself (`CourseLife::Picture`).
 - **A rider from another game.** Their skeleton and animations are made for their own game's riding. *Done for Tricky's
   riders under SSX 3:* a character says what its bones are in neutral terms (`Character::anatomy`), and the played game puts
   its own skeleton into that body (`Style::AdaptCharacter`, ADR 0006), so they have all of that game's tricks. *Done for SSX 3's
