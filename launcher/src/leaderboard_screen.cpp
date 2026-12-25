@@ -104,11 +104,11 @@ std::vector<int> LeaderboardScreen::PlayedGames() const {
   return games;
 }
 
-std::vector<const LeaderboardRun*> LeaderboardScreen::Runs(const std::string& courseId) const {
+std::vector<const LeaderboardRun*> LeaderboardScreen::Runs(const std::string& courseId, EventType type) const {
   std::vector<const LeaderboardRun*> found;
   const std::string played = PlayedAs();
   for (const LeaderboardRun& r : runs_) {
-    if (!courseId.empty() && r.courseId == courseId && r.type == type_ && r.gameId == played) found.push_back(&r);
+    if (!courseId.empty() && r.courseId == courseId && r.type == type && r.gameId == played) found.push_back(&r);
   }
   return found;
 }
@@ -126,7 +126,8 @@ void LeaderboardScreen::SetContent(LobbyContent content) {
 }
 
 void LeaderboardScreen::Open() {
-  tab_ = map_ = scroll_ = 0;
+  tab_ = scroll_ = 0;
+  ShowMap(0);
   focusMap_ = true;
   const auto latest = std::max_element(runs_.begin(), runs_.end(), [](const LeaderboardRun& a, const LeaderboardRun& b) { return a.when < b.when; });
   if (latest != runs_.end()) OpenAt(latest->courseId, latest->type, latest->gameId);
@@ -148,7 +149,13 @@ void LeaderboardScreen::OpenAt(const std::string& courseId, EventType type, cons
 void LeaderboardScreen::ShowTab(int tab) {
   if (tab == tab_) return;
   tab_ = tab;
-  map_ = scroll_ = 0;
+  scroll_ = 0;
+  ShowMap(0);
+}
+
+void LeaderboardScreen::ShowMap(int index) {
+  map_ = index;
+  if (index < static_cast<int>(Maps().size())) type_ = Maps()[static_cast<size_t>(index)].event;
 }
 
 bool LeaderboardScreen::Update(ui::Context& ui, render::Canvas& canvas) {
@@ -160,18 +167,6 @@ bool LeaderboardScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   f.boardWidth = f.W - kMargin - f.boardX;
   f.pageBottom = f.H - kBottom - kBackHeight - 28.0f;
 
-  // A tab shows its page as soon as the focus is on it. Before anything is laid out, so that this frame is the new page's.
-  if (ui.UsingNav()) {
-    for (int i = 0; i < static_cast<int>(content_.games.size()); ++i) {
-      if (ui.FocusedId() == MapsTabId(i)) ShowTab(i);
-    }
-    for (int i = 0; i < static_cast<int>(EventType::Count); ++i) {
-      if (ui.FocusedId() == EventTabId(static_cast<EventType>(i))) type_ = static_cast<EventType>(i);
-    }
-    for (const int g : PlayedGames()) {
-      if (ui.FocusedId() == PlayedTabId(g)) played_ = g;
-    }
-  }
   if (focusMap_) ui.SetFocus(Maps().empty() ? BackId() : MapId(map_));
   focusMap_ = false;
   ui.SetDefaultFocus(Maps().empty() ? BackId() : MapId(map_));
@@ -237,6 +232,7 @@ void LeaderboardScreen::DrawTabs(const LeaderboardFrame& f) {
   for (size_t i = 0; i < tabs.size(); ++i) {
     const Tab& t = tabs[i];
     const ui::Interaction ia = f.ui.Interact(t.id, t.rect);
+    // Only once pressed: the focus passes over some of them on its way to others.
     if (ia.clicked) {
       for (int g = 0; g < static_cast<int>(content_.games.size()); ++g) {
         if (t.id == MapsTabId(g)) ShowTab(g);
@@ -294,14 +290,15 @@ void LeaderboardScreen::DrawMaps(const LeaderboardFrame& f) {
     const ui::WidgetId id = MapId(i);
     const bool inView = i >= scroll_ && i < scroll_ + visible;
     const ui::Interaction ia = ui.Interact(id, rect, inView ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
-    if ((ia.focused && ui.UsingNav()) || ia.clicked) map_ = i;
+    if (((ia.focused && ui.UsingNav()) || ia.clicked) && i != map_) ShowMap(i);
     const bool shown = map_ == i;
     const float hot = ui.Animate(id ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
     c.FillRect(rect, theme_.RowFill(theme_.Ink(0.04f + (shown ? 0.07f : 0.0f) + 0.06f * hot), hot), theme_.Round(10 * s));
     if (shown) c.FillRect(Rect(rect.x, rect.y + 14 * s, 5 * s, rect.h - 28 * s), theme_.accent, 2.5f * s);
     if (ia.focused && ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, theme_.Round(10 * s));
-    // The best run on the right; a map without one is dimmer.
-    const std::vector<const LeaderboardRun*> runs = Runs(m.contentId);
+    // The best run on the right, in what the map is for if there is one; a map without any is dimmer.
+    std::vector<const LeaderboardRun*> runs = Runs(m.contentId, m.event);
+    for (int e = 0; e < static_cast<int>(EventType::Count) && runs.empty(); ++e) runs = Runs(m.contentId, static_cast<EventType>(e));
     const std::string best = runs.empty() ? kEmDash : MainText(*runs.front());
     const float middle = y + rowH * 0.5f, right = kMargin + width - 20;
     const float bestWidth = c.MeasureText(theme_.fontSemiBold, 28 * s, best) / s;

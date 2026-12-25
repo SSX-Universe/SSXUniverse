@@ -27,6 +27,7 @@ struct LobbyMap {
   std::string detail;  // a short line beside it, e.g. "Peak 1 · Race"; may be empty
   std::string image;
   std::string contentId = {};  // what SSX Online loads it by ("<game>/course/<code>"); empty if it can't yet
+  EventType event = EventType::Race;  // the kind of event its game has it for; any kind can be held on it
   bool operator==(const LobbyMap&) const = default;
 };
 struct LobbyCharacter {

@@ -27,7 +27,7 @@ std::string PointsText(u32 points);       // 1234567 as "1,234,567"
 
 // The leaderboards of SSX Online, opened from its menu and from an event's lobby:
 //   top      a tab for each game's maps, then Race and Slopestyle, then the game the runs were played as
-//   left     that game's maps, each with the best run on it
+//   left     that game's maps, each with the best run in the kind of event it is for
 //   right    the map that has the focus: its picture and its runs
 //   bottom   Back
 // They hold this machine's runs until SSX Online has its services.
@@ -56,12 +56,14 @@ public:
   EventType Event() const { return type_; }
   std::string PlayedAs() const;  // a game's id
   // The runs that are shown for a map.
-  std::vector<const LeaderboardRun*> Runs(const std::string& courseId) const;
+  std::vector<const LeaderboardRun*> Runs(const std::string& courseId) const { return Runs(courseId, type_); }
+  std::vector<const LeaderboardRun*> Runs(const std::string& courseId, EventType type) const;
 
 private:
   const std::vector<LobbyMap>& Maps() const;
   std::vector<int> PlayedGames() const;  // those that events can be played as
   void ShowTab(int tab);
+  void ShowMap(int index);  // with the kind of event it is for
   void DrawTabs(const struct LeaderboardFrame& f);
   void DrawMaps(const struct LeaderboardFrame& f);
   void DrawBoard(const struct LeaderboardFrame& f);

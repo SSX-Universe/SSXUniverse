@@ -229,7 +229,7 @@ void FillLeaderboards(AppHarness& h) {
   std::vector<GameEventLists> lists;
   for (const char* id : {"ssx3", "tricky"}) {
     GameEventLists game{id, {}, {{"Rider", "", std::string(id) + "/rider/r"}}};
-    for (int i = 0; i < 20; ++i) game.maps.push_back({"Map " + std::to_string(i), "", "", std::string(id) + "/course/" + std::to_string(i)});
+    for (int i = 0; i < 20; ++i) game.maps.push_back({"Map " + std::to_string(i), "", "", std::string(id) + "/course/" + std::to_string(i), i % 2 ? EventType::Slopestyle : EventType::Race});
     lists.push_back(std::move(game));
   }
   h.app->SetEventLists(std::move(lists));
@@ -258,16 +258,28 @@ SSX_TEST(LeaderboardsOpenFromTheOnlineMenu) {
   CHECK(boards.Event() == EventType::Slopestyle && boards.PlayedAs() == "ssx3");
   CHECK_EQ(boards.Runs(boards.CourseId()).size(), size_t{1});
   CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::MapId(15));
-  h.Press(false, true, false, false, false);  // the next map
-  CHECK_EQ(boards.CourseId(), std::string("tricky/course/16"));
-  // Right goes to the kinds of event, and moving onto a tab shows it.
-  h.Press(false, false, false, true, false);
-  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::EventTabId(EventType::Slopestyle));
-  h.Press(false, false, true, false, false);
+  h.Press(false, true, false, false, false);  // the next map, on the kind of event it is for
   h.Frame();
+  CHECK_EQ(boards.CourseId(), std::string("tricky/course/16"));
   CHECK(boards.Event() == EventType::Race);
-  h.Press(false, true, false, false, false);  // back to the map it was on
+  // Right goes to the kinds of event. A tab shows its page once it is pressed, not as the focus passes.
+  h.Press(false, false, false, true, false);
+  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::EventTabId(EventType::Race));
+  h.Press(false, false, false, true, false);
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::EventTabId(EventType::Slopestyle));
+  CHECK(boards.Event() == EventType::Race);
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK(boards.Event() == EventType::Slopestyle);
+  h.Press(false, true, false, false, false);  // back to the map it was on, with what was picked
+  h.Frame();
   CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::MapId(16));
+  CHECK(boards.Event() == EventType::Slopestyle);
+  h.Press(true, false, false, false, false);
+  h.Press(false, true, false, false, false);
+  h.Frame();
+  CHECK(boards.CourseId() == "tricky/course/16" && boards.Event() == EventType::Race);
   // Settings over them lead back to them, and Back to the menu.
   CHECK(h.app->ToggleSettings(h.ctx) && h.app->InSettings());
   h.Frame();

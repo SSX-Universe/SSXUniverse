@@ -15,7 +15,7 @@ const std::vector<EventCourse>& EventCourses() {
       {5, "aloha", "Aloha Ice Jam"},
       {11, "alaska", "Alaska"},
       {7, "untrack", "Untracked"},
-      {6, "pipe", "Pipedream"},
+      {6, "pipe", "Pipedream", true},
   };
   return courses;
 }

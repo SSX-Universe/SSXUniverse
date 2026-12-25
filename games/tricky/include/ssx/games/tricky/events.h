@@ -9,6 +9,7 @@ struct EventCourse {
   int id;            // the game's own number for it (tVenue in the decomp)
   const char* code;  // what its files are called: DATA/MODELS/<code>.BIG. Also its picture: <art>/courses/<code>.tga
   const char* name;
+  bool showoffOnly = false;  // the game has no race on it
 };
 
 // In the order of the game's own menu. Without the Big Air Dome, which isn't on the disc, and the trick tutorial.

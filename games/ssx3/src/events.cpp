@@ -14,6 +14,10 @@ const char* CourseTypeName(CourseType type) {
   return "";
 }
 
+bool ScoredByPoints(CourseType type) {
+  return type == CourseType::Slopestyle || type == CourseType::BigAir || type == CourseType::HalfPipe;
+}
+
 // Codes, names, short names, peaks and types as given by the project owner (December 2026).
 // Not yet read from the game's own files; replace with the content provider once it can.
 const std::vector<EventCourse>& EventCourses() {

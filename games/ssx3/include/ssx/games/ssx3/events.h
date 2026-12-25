@@ -7,6 +7,7 @@ namespace ssx::games::ssx3 {
 
 enum class CourseType { Race, Slopestyle, BigAir, HalfPipe, Backcountry, PeakRace };
 const char* CourseTypeName(CourseType type);
+bool ScoredByPoints(CourseType type);  // rather than by time
 
 // One of SSX 3's event courses. A stand-in for the content provider the host API will
 // define (ROADMAP Phase 9): plain facts about the game, no game data.
