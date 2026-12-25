@@ -154,7 +154,7 @@ bool ensure_texture(int id)
     create.id = id;
     create.width = tex.Width;
     create.height = tex.Height;
-    create.mipmaps = 1;
+    create.mipmaps = tex.NumMipLevels ? 1 : 0;
     g.textureCommands.push_back(create);
     g.pixels.push_back(std::move(px));
     SsxGfxTextureCommand upload = create;
@@ -236,6 +236,10 @@ SsxGfxDraw make_draw(const tPS2DrawState& s, bool textured, bool lightmap = fals
         d.texture_alpha = 1;
         d.linear_mag = 1;
         d.linear_min = 1;
+        // Smaller levels where the texture came with some, and between them too (TEX1's MMIN 5). The host makes them, and
+        // picks by the size on the screen: the course's own distances for them (cPS2TexMan::UpdateLodSettings) were set
+        // for 448 lines.
+        d.mipmap = !g.sent[s.Texture0].target && g.texMan->Textures[s.Texture0].NumMipLevels ? 1 : 0;
         const uint8_t wrap = s.TextureClamp0 ? SSX_GFX_WRAP_CLAMP : SSX_GFX_WRAP_REPEAT;
         d.wrap_u = wrap;
         d.wrap_v = wrap;

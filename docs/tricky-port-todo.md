@@ -18,9 +18,6 @@ is in [online-todo.md](online-todo.md).
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Rendering | Trails behind the board | to check | The lit edge (blend mode 8, frame times 1 + alpha) was drawn as nothing, leaving only the dark edge as a thin line; now as SSX 3's port draws that mode. Compare with the original. |
-| Rendering | Terrain brightness against the original | to check | Patches were drawn at twice the texture, which the owner found much too bright in a race; now at 1.0, as the light-map step already doubles the half-range textures. |
-| Rendering | Light map edges | to check | Each patch now samples half a texel inside its own part of the page, as the PS2's region clamp kept it there. Reported broken before that; look at the edges up close. |
 
 ### Improvements and new features
 
@@ -68,6 +65,10 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Smaller levels of the world's textures | The original has a smaller level for each of them, blended in with distance; they were never used, so the crowd and far ground shimmered. Now used where a texture came with one. |
+| Rendering | Light map edges | A patch's part is always 8 texels of a 128 page, which the original reads corner to corner with its sampling kept inside; ours has the same value at every edge, and is at most half a texel off in between. No seams seen on Garibaldi or course 3. |
+| Rendering | Terrain brightness against the original | The patch program in the player's executable gives every point 128 (1.0), and the light map pass is (texture - light map) * its alpha: the same sum as ours. |
+| Rendering | Trails behind the board | Compared with the game's code: a dark edge (the frame times 1 - alpha) and a lit one (times 1 + alpha), clamped, drawn with the same blends, colours and coordinates. Not held against a picture of the original. |
 | Rendering | Falling snow and particles against the original | Checked against the game's own programs in the player's executable (VU1 programs 6 and 7). The snow lay a whole box to one side, which left few flakes near the camera; its size came from the wrong random value; and near particles were held to 64 pixels, which the original doesn't do: it leaves out those whose middle is out of view. All three now as there. Snow falls only by the game's chance. |
 | Race | The race's results and what comes after | Walked through in the game: the podium, records and typing a name, restart, replay (it plays), next event and next course (which loads), Setup Character, and Quit with a save to the memory card, back to the title. All worked. Next Venue lists Pipedream and Untracked too with Unrestrict tracks on. `--game-option=test_finish=<seconds>` ends a test run's races early to get there. |
 | Rendering | Sharper fonts | The game's own letters, made 4 times as large with sharp edges as a font loads (`port/game/font_letters.cpp`); their measures and places stay the same, and nothing is written to the install. Settings > Games > SSX Tricky > Sharpen fonts (on at first) switches between them and the disc's at once. Checked in the menus and a race, at 4:3 and 16:9. |
