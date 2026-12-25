@@ -92,6 +92,11 @@ public:
   // What makes its things do what they do when it is ridden by another game's rules (course_life.h), for one race. `ground`
   // is the course's, and has to outlive it. Null where the game has nothing for that.
   virtual std::unique_ptr<CourseLife> NewLife(Ground& ground, const LifeRace& race) const;
+  // How long an event lasts on it then, in seconds, if its game says so: what Style::TimeLimit is for a game's own courses.
+  virtual std::optional<double> TimeLimit(std::string_view courseId, EventKind kind) const {
+    (void)courseId, (void)kind;
+    return std::nullopt;
+  }
   // What is heard of it then; it takes a moment to read. Null where there is nothing, or if it can't be read.
   virtual std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const;
 };

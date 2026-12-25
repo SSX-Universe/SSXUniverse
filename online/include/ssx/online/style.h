@@ -10,6 +10,7 @@
 #include "ssx/online/options.h"
 #include "ssx/online/placement.h"
 #include "ssx/online/race.h"
+#include "ssx/online/rider_flight.h"
 #include "ssx/online/route.h"
 
 #include <memory>
@@ -57,15 +58,6 @@ struct Pressing {
 struct RiderGlow {
   bool whole = false, underfoot = false;  // all of them, or what they stand on, is light on top of what is behind it
   Vec3 from{0, 0, 1}, light;              // and more light on them, from one way (unit length)
-};
-
-// When a rider last left the ground or came back to it, and where a flight is going to end: what another machine needs to
-// show a jump and a landing where they are, instead of where it guesses them.
-struct RiderFlight {
-  float since = 1e9f;    // seconds since `inAir` last changed; a lot for never
-  Vec3 turnedAt;         // where the board was then
-  float landsIn = 0.0f;  // seconds until they come down, as their game foresees it; 0 for not known, or not in the air
-  Vec3 landsAt;
 };
 
 // How a rider is right now: what it takes to draw them, and the few things true in any game.

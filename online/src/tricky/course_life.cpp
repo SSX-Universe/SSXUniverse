@@ -470,6 +470,7 @@ public:
   std::unique_ptr<CourseLife> NewLife(Ground& ground, const LifeRace& race) const override {
     return std::make_unique<Life>(files_, things_, effects_, ground, race.kind, race.riders);
   }
+  std::optional<double> TimeLimit(std::string_view courseId, EventKind kind) const override { return EventSeconds(courseId, kind); }
   std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const override { return LoadCourseSounds(files_, error); }
 
   OwnCourse Own(const Ground& ground) const {

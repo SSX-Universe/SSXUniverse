@@ -2,6 +2,7 @@
 // game's own world, scripts and things, as in a race of its own (Stage, with StageRules::courseOnly), with the riders in it
 // only to set things off. What it does to them is handed to their own game, and what they bump into is kept as it is there.
 #include "course_world.h"
+#include "rider_shade.h"
 #include "show.h"
 #include "sounds.h"
 #include "stage.h"
@@ -55,8 +56,8 @@ public:
       }
       here_[i] = from->here;
       online::RiderState state;
-      state.board = from->board, state.velocity = from->velocity, state.inAir = from->inAir, state.fallen = from->fallen;
-      state.doing = Doing{.motion = from->fallen ? game::MS_Wipeout : from->inAir ? game::MS_Air : game::MS_Ground}.Pack();
+      state.board = from->board, state.velocity = from->velocity, state.inAir = from->inAir, state.fallen = from->fallen, state.onRail = from->onRail;
+      state.doing = Doing{.motion = from->fallen ? game::MS_Wipeout : from->onRail ? game::MS_Railslide : from->inAir ? game::MS_Air : game::MS_Ground}.Pack();
       stage_.Is(i, from->computer);
       stage_.Place(i, &state);
       stage_.Body(i, from->bones);
@@ -64,6 +65,16 @@ public:
     online::RideInput input;
     input.phase = phase, input.waits = waits;
     stage_.Step(std::span(&input, 1));
+    shades_.resize(stage_.Count()), lit_.resize(stage_.Count());
+    for (size_t i = 0; i < stage_.Count(); ++i) {
+      const online::LifeRider* now = i < riders.size() && riders[i].known ? &riders[i] : nullptr;
+      if (!now || !Real(now->board.offset)) continue;
+      const online::RiderFlight& f = now->flight;
+      const bool foreseen = f.landsIn > 0.0f && Real(f.landsAt);
+      shades_[i].Step(ground_, {.at = now->board.offset, .onRail = now->onRail, .inAir = now->inAir, .inTunnel = stage_.Rider(i).InTunnel, .foreseen = foreseen, .landsIn = f.landsIn,
+                                .whole = foreseen ? std::clamp(f.since, 0.0f, 60.0f) + f.landsIn : 0.0f, .landsAt = f.landsAt});
+      lit_[i] = {shades_[i].sun, shades_[i].inside};
+    }
     HandOut();
     Show();
     Hear();
@@ -83,6 +94,7 @@ public:
 
   std::vector<online::LifeGift> TakeGifts() override { return std::exchange(gifts_, {}); }
   const online::ThingsNow& Things() const override { return nothing_; }  // its own picture has them
+  const online::RiderLit* Lit(size_t rider) const override { return rider < lit_.size() ? &lit_[rider] : nullptr; }
   std::vector<online::LifeNoise> TakeNoises() override { return std::exchange(noises_, {}); }
 
 private:
@@ -211,6 +223,8 @@ private:
   };
   std::vector<Reset> resets_;
   u32 step_ = 0;
+  std::vector<RiderShade> shades_;
+  std::vector<online::RiderLit> lit_;
   std::vector<online::LifeNoise> noises_;
   online::ThingsNow nothing_;
 };

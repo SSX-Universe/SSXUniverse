@@ -29,6 +29,9 @@ inline constexpr i32 kFirstHaloEffect = 37;
 // It has no textures if none of them is known.
 online::CourseEmitter EmitterFrom(const ScriptCall& call, const online::Placement& stands, const std::function<i32(i32)>& picture);
 
+// How long an event lasts on one of the game's courses, from the player's program (style.cpp).
+std::optional<double> EventSeconds(const std::string& filesDir, std::string_view courseId, online::EventKind kind);
+
 class SceneThings final : public online::CourseDetails {
 public:
   const char* GameId() const override { return "ssx3"; }
@@ -36,6 +39,7 @@ public:
   // For a race by another game's rules (course_life.cpp).
   std::unique_ptr<online::CourseLife> NewLife(online::Ground& ground, const online::LifeRace& race) const override;
   std::unique_ptr<online::CourseSounds> LoadSounds(std::string* error) const override;
+  std::optional<double> TimeLimit(std::string_view courseId, online::EventKind kind) const override { return EventSeconds(filesDir_, courseId, kind); }
 
   // The install's files, their DATA/WORLDS/BAM.BIG, and the location (eBELocationID) a race on it starts in.
   void SetWorld(std::string filesDir, std::string bigPath, int location) { filesDir_ = std::move(filesDir), bigPath_ = std::move(bigPath), location_ = location; }

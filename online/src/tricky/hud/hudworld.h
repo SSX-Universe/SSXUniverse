@@ -67,6 +67,7 @@ public:
 };
 
 struct cHUDAI {
+    float SecondsLeft = -1.0f; // ONLINE: until the event is over for who still rides, below 0 without an end in sight
     float EventTimer = 0.0f; // the seconds since the start, or in showoff those left; in the countdown 120 for each, below 0
     tAIState CurrentAIState = AIS_PreRace;
     int NumberOfRidersAllocated = 1;

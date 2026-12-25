@@ -8,9 +8,11 @@
 #include "hud.h"
 #include "program.h"
 #include "riders.h"
+#include "rider_shade.h"
 #include "show.h"
 #include "sounds.h"
 #include "stage.h"
+#include "things.h"
 
 #include "ai/airpredictor.h"
 #include "ai/rideranim.h"
@@ -85,7 +87,6 @@ public:
     // Where the game draws the course, its own board trails are in the picture (visualfx/boardtrailfx).
     state_.pressing = stage_.DrawsCourse() ? online::Pressing{} : Track(board);
     LightUp();
-    LightInTunnels();
     const float through = r.FadePercent;  // of being put back
     state_.fade = r.getControlState() == game::CS_Reset ? std::clamp(1.0f - std::abs(through * 2.0f - 1.0f), 0.0f, 1.0f) : 0.0f;
 
@@ -178,34 +179,13 @@ private:
     f.landsAt = foreseen ? Three(flight.GuessLandPosition) * kMetres : Vec3{};
   }
 
-  // The light the ground around them sends back (cRenderStateMan::update): the snow's under them while they ride, as it was
-  // while they are on a rail; in the air it goes towards full light, and near the end of a flight towards that of where they
-  // will land.
   void LightUp() {
-    constexpr float kOnGround = 0.9f, kInAir = 0.02f, kMostLanding = 0.1f, kTaken = 0.5f;  // of the difference, each step
-    float target = 1.0f, part = kInAir;
     const game::cPlayer& r = R();
     const game::cAirPredictor& flight = *r.AirPredictor;
-    if (state_.onRail) {
-      target = std::max(sun_, 0.0f), part = 0.0f;
-    } else if (state_.inAir) {
-      const float whole = flight.TotalAirTime, fades = std::min(std::max(whole * 0.5f, 2.0f), whole);
-      if (flight.isSimDone() && flight.getAirTimeLeft() < fades) {
-        target = ground_.Sun(Three(flight.GuessLandPosition) * kMetres);
-        part = std::clamp((fades - flight.getAirTimeLeft()) / std::max(fades, kStep), 0.0f, kMostLanding);
-      }
-    } else {
-      target = ground_.Sun(Three(r.Orientation.P) * kMetres), part = kOnGround;
-    }
-    if (sun_ < 0.0f) {
-      sun_ = state_.sun = ground_.Sun(Three(r.Orientation.P) * kMetres);
-      return;
-    }
-    sun_ += (target - sun_) * part;
-    state_.sun += (sun_ - state_.sun) * kTaken;
+    shade_.Step(ground_, {.at = Three(r.Orientation.P) * kMetres, .onRail = state_.onRail, .inAir = state_.inAir, .inTunnel = r.InTunnel, .foreseen = flight.isSimDone(),
+                          .landsIn = flight.getAirTimeLeft(), .whole = flight.TotalAirTime, .landsAt = Three(flight.GuessLandPosition) * kMetres});
+    state_.sun = shade_.sun, state_.inside = shade_.inside;
   }
-  // cRenderStateMan::update, m_inTunnel
-  void LightInTunnels() { state_.inside = state_.inside * 0.9f + (R().InTunnel ? 0.1f : 0.0f); }
 
   // The track they leave: between the corners of the board that stick out furthest to either side of the way they go
   // (visualfx/boardtrailfx.cpp, cBoardTrailFX::shouldPlow and update). Somebody who lies in the snow leaves one as wide as
@@ -288,7 +268,7 @@ private:
   size_t index_;
   bool figure_;
   online::RiderState state_;
-  float sun_ = -1.0f;
+  RiderShade shade_;
   HeardSender heard_;
   HeardReceiver heardFrom_;
   DisplayReceiver display_;
@@ -429,57 +409,7 @@ public:
     return std::make_unique<Ssx3Riders>(ground, route, courseId, all, std::string(controls.begin(), controls.end()), RulesFrom(rules));
   }
 
-  // The game's limits (cBENewRaceInterface::getTimeLimit, from cBELibrary::simDB in the player's program): for a slopestyle
-  // event on one of its slopestyle, big air, superpipe or backcountry courses, as in a single event (heat 3, else 1).
-  // The game has none for its race courses, so SSX Online gives them its own (kRaceCourseLimits). Races last until the
-  // riders are down.
-  std::optional<double> TimeLimit(std::string_view courseId, const online::EventRules& rules) const override {
-    // Seconds for a slopestyle event on each race course: SSX Online's choice, three minutes to start with, to be set
-    // course by course as the owner tries them.
-    static constexpr std::pair<std::string_view, double> kRaceCourseLimits[] = {{"ARA1", 180.0}, {"BRA2", 180.0}, {"CRA3", 180.0}, {"DRA4", 180.0}, {"ERA5", 180.0}};
-    constexpr u32 kSimAt = 0x00440B38;  // NTSC-U (the decomp's symbol_addrs.txt); 30 rows of 8 shorts
-    constexpr size_t kRows = 30, kRow = 16;
-    const std::string_view code = courseId.substr(std::min(courseId.rfind('/') + 1, courseId.size()));
-    const auto& courses = games::ssx3::EventCourses();
-    const auto course = std::find_if(courses.begin(), courses.end(), [&](const games::ssx3::EventCourse& c) { return code == c.code; });
-    // Down a whole peak, a showoff lasts as the game's (cBENewRaceInterface::getPeakTimeLimit, from cBELibrary::peakDB, its
-    // first round); a peak race has no limit.
-    if (rules.kind == online::EventKind::Slopestyle && online::ContentGame(courseId) == "ssx3" && code.size() == 5 && code.starts_with("PEAK") && code[4] >= '1' && code[4] <= '3') {
-      constexpr u32 kPeakAt = 0x00440D18;  // NTSC-U (symbol_addrs.txt); 18 rows of 0x14 bytes, three for each peak event
-      constexpr size_t kPeakRows = 18, kPeakRow = 0x14;
-      constexpr i32 kFirstShowoff = 9;  // kGAMEEVENT_POINTS_PEAK1
-      std::vector<u8> bytes;
-      if (!platform::ReadFile(platform::JoinPath(filesDir_, kProgram), bytes)) return std::nullopt;
-      const Bytes d(bytes);
-      const size_t at = InProgram(d, kPeakAt, kPeakRows * kPeakRow);
-      const i32 event = kFirstShowoff + (code[4] - '1');
-      for (size_t row = 0; at != 0 && row < kPeakRows; ++row) {
-        const size_t r = at + row * kPeakRow;
-        const i32 seconds = d.U16(r + 6);
-        if (static_cast<i16>(d.U16(r)) == event && static_cast<i16>(d.U16(r + 2)) == 1 && seconds > 0 && seconds <= 7200) return seconds;
-      }
-      return std::nullopt;
-    }
-    std::vector<u8> program;
-    if (rules.kind != online::EventKind::Slopestyle || online::ContentGame(courseId) != "ssx3" || course == courses.end() || code.empty() ||
-        !platform::ReadFile(platform::JoinPath(filesDir_, kProgram), program)) {
-      return std::nullopt;
-    }
-    for (const auto& [race, seconds] : kRaceCourseLimits) {
-      if (code == race) return seconds;
-    }
-    const Bytes d(program);
-    const size_t at = InProgram(d, kSimAt, kRows * kRow);
-    const i32 location = static_cast<i32>(course - courses.begin());
-    for (const i32 heat : {3, 1}) {
-      for (size_t row = 0; at != 0 && row < kRows; ++row) {
-        const size_t r = at + row * kRow;
-        const i32 seconds = static_cast<i16>(d.U16(r + 14));
-        if (static_cast<i16>(d.U16(r)) == location && static_cast<i16>(d.U16(r + 2)) == heat && seconds > 0 && seconds <= 3600) return seconds;
-      }
-    }
-    return std::nullopt;
-  }
+  std::optional<double> TimeLimit(std::string_view courseId, const online::EventRules& rules) const override { return EventSeconds(filesDir_, courseId, rules.kind); }
 
   std::vector<online::EventOption> Options() const override {
     online::EventOption abilities{.key = kAbilities, .name = "Players' abilities", .choices = {{kByPeak, "Better on higher peaks", "Low on Peak 1 (level 1), middling on Peak 2 (4), good on Peak 3 (7), as SSX 3 has its own riders."}}, .standard = kByPeak};
@@ -535,6 +465,58 @@ private:
 };
 
 }  // namespace
+
+// The game's limits (cBENewRaceInterface::getTimeLimit, from cBELibrary::simDB in the player's program): for a slopestyle
+// event on one of its slopestyle, big air, superpipe or backcountry courses, as in a single event (heat 3, else 1).
+// The game has none for its race courses, so SSX Online gives them its own (kRaceCourseLimits). Races last until the
+// riders are down.
+std::optional<double> EventSeconds(const std::string& filesDir, std::string_view courseId, online::EventKind kind) {
+  // Seconds for a slopestyle event on each race course: SSX Online's choice, three minutes to start with, to be set
+  // course by course as the owner tries them.
+  static constexpr std::pair<std::string_view, double> kRaceCourseLimits[] = {{"ARA1", 180.0}, {"BRA2", 180.0}, {"CRA3", 180.0}, {"DRA4", 180.0}, {"ERA5", 180.0}};
+  constexpr u32 kSimAt = 0x00440B38;  // NTSC-U (the decomp's symbol_addrs.txt); 30 rows of 8 shorts
+  constexpr size_t kRows = 30, kRow = 16;
+  const std::string_view code = courseId.substr(std::min(courseId.rfind('/') + 1, courseId.size()));
+  const auto& courses = games::ssx3::EventCourses();
+  const auto course = std::find_if(courses.begin(), courses.end(), [&](const games::ssx3::EventCourse& c) { return code == c.code; });
+  // Down a whole peak, a showoff lasts as the game's (cBENewRaceInterface::getPeakTimeLimit, from cBELibrary::peakDB, its
+  // first round); a peak race has no limit.
+  if (kind == online::EventKind::Slopestyle && online::ContentGame(courseId) == "ssx3" && code.size() == 5 && code.starts_with("PEAK") && code[4] >= '1' && code[4] <= '3') {
+    constexpr u32 kPeakAt = 0x00440D18;  // NTSC-U (symbol_addrs.txt); 18 rows of 0x14 bytes, three for each peak event
+    constexpr size_t kPeakRows = 18, kPeakRow = 0x14;
+    constexpr i32 kFirstShowoff = 9;  // kGAMEEVENT_POINTS_PEAK1
+    std::vector<u8> bytes;
+    if (!platform::ReadFile(platform::JoinPath(filesDir, kProgram), bytes)) return std::nullopt;
+    const Bytes d(bytes);
+    const size_t at = InProgram(d, kPeakAt, kPeakRows * kPeakRow);
+    const i32 event = kFirstShowoff + (code[4] - '1');
+    for (size_t row = 0; at != 0 && row < kPeakRows; ++row) {
+      const size_t r = at + row * kPeakRow;
+      const i32 seconds = d.U16(r + 6);
+      if (static_cast<i16>(d.U16(r)) == event && static_cast<i16>(d.U16(r + 2)) == 1 && seconds > 0 && seconds <= 7200) return seconds;
+    }
+    return std::nullopt;
+  }
+  std::vector<u8> program;
+  if (kind != online::EventKind::Slopestyle || online::ContentGame(courseId) != "ssx3" || course == courses.end() || code.empty() ||
+      !platform::ReadFile(platform::JoinPath(filesDir, kProgram), program)) {
+    return std::nullopt;
+  }
+  for (const auto& [race, seconds] : kRaceCourseLimits) {
+    if (code == race) return seconds;
+  }
+  const Bytes d(program);
+  const size_t at = InProgram(d, kSimAt, kRows * kRow);
+  const i32 location = static_cast<i32>(course - courses.begin());
+  for (const i32 heat : {3, 1}) {
+    for (size_t row = 0; at != 0 && row < kRows; ++row) {
+      const size_t r = at + row * kRow;
+      const i32 seconds = static_cast<i16>(d.U16(r + 14));
+      if (static_cast<i16>(d.U16(r)) == location && static_cast<i16>(d.U16(r + 2)) == heat && seconds > 0 && seconds <= 3600) return seconds;
+    }
+  }
+  return std::nullopt;
+}
 
 std::unique_ptr<online::Style> MakeOnlineStyle(std::string filesDir) {
   return std::make_unique<Ssx3Style>(std::move(filesDir));

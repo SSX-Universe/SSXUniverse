@@ -171,6 +171,7 @@ private:
     const double left = std::max(v.limit - v.clock, 0.0);
     a.AI.CurrentAIState = v.starts && v.clock < 0.0 ? ride::AIS_Countdown : ride::AIS_Race;
     a.AI.EventTimer = static_cast<float>(v.clock < 0.0 ? (v.starts ? std::max(v.clock, -1e4) * 120.0 : 0.0) : showoff ? (v.limit >= 0.0 ? left : v.clock) : v.time);
+    a.AI.SecondsLeft = v.clock < 0.0 || finished ? -1.0f : static_cast<float>(v.limit >= 0.0 && v.endsIn >= 0.0 ? std::min(left, v.endsIn) : v.limit >= 0.0 ? left : v.endsIn);
     a.AI.NumberOfRidersAllocated = static_cast<int>(std::min(v.others.size() + 1, static_cast<size_t>(hud::kMaxHUDRiders)));
     a.GameData.Options.Settings.UseMph = !v.metric;
     hud::tHUDRoster& roster = a.GameData.Roster;
@@ -214,6 +215,7 @@ private:
     if (!hud_) Lay(v);
     hud_->updateOverlay();
     Show(*hud_);
+    TimeLeft(v);
     // cCountdownHandler: from 5 on, with a beep for each.
     constexpr float kCountsFrom = -300.0f;
     if (v.starts && !counting_ && v.clock < 0.0 && app_->AI.EventTimer > kCountsFrom) counting_ = true, countdown_->onShow(-1);
@@ -355,6 +357,18 @@ private:
       line(result, left + kWidth, y, 62.0f, true, colour);
     }
     if (!v.camera.empty()) line(v.camera, 620.0f + a.Margin, 60.0f, 200.0f, true, hud::COLOUR_WHITE);
+  }
+
+  // Somebody is through: how long the others have. The game waits for everybody, so it has nothing for this; the last ten
+  // seconds are counted as a showoff's are.
+  void TimeLeft(const HudView& v) {
+    if (v.endsIn < 0.0 || !std::isfinite(v.endsIn)) return;
+    const int seconds = static_cast<int>(std::floor(std::min(v.endsIn, 3599.0)));
+    unsigned short text[hud::kTextSize];
+    Write(std::format("Time left {}:{:02}", seconds / 60, seconds % 60), text);
+    app_->Graphics.SetDrawLayer(hud::DRAW_LAYER_TOP);
+    app_->Shapes.setColour(hud::COLOUR_WHITE);
+    app_->Menu.textCentred(0.9f, 320.0f, 50.0f, text);
   }
 
   void Lines(const HudView& v) {

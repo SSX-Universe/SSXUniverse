@@ -129,7 +129,7 @@ cHUDOverlay::cHUDOverlay()
         position = next;
     }
     findTrackMarkers();
-    LastTime = cAppMan::TheAppMan->Game->AI->EventTimer;
+    LastTime = cAppMan::TheAppMan->Game->AI->SecondsLeft;
     // For each part: x, y, how it is drawn (ePictureFlags), and the scale across and down. Nothing draws at the places
     // that are given by number.
     gHUDLayouts[HUD_LAYOUT_FULL].Entries[0] = tHUDEntry{320.0f, 240.0f, 0x60, 1.0f, 1.0f};
@@ -412,18 +412,11 @@ void cHUDOverlay::updateOverlay()
         cScreenOverlay::updateOverlay();
         return;
     }
-    // A showoff counts its last ten seconds with a beep each, as long as somebody is still riding.
-    switch (gGameData.Roster.Mode) {
-    case kGameModePracticeFreeride:
-    case kGameModePracticeRace:
-    case kGameModeCircuitRace:
-    case kGameModeLesson:
-    case kGameModePracticeTimedRace:
-        break;
-    case kGameModePracticeShowoff:
-    case kGameModeCircuitShowoff: {
+    // A showoff counts its last ten seconds with a beep each, as long as somebody is still riding. ONLINE: so does whatever
+    // else has an end, and a showoff without one doesn't.
+    if (cAppMan::TheAppMan->Game->AI->SecondsLeft >= 0.0f) {
         int last = EA::Math::floatToInt(LastTime);
-        int time = EA::Math::floatToInt(cAppMan::TheAppMan->Game->AI->EventTimer);
+        int time = EA::Math::floatToInt(cAppMan::TheAppMan->Game->AI->SecondsLeft);
         if (time >= 1 && time <= 10 && time == last - 1) {
             int i = 0;
             do {
@@ -438,10 +431,8 @@ void cHUDOverlay::updateOverlay()
                 i++;
             } while (i < 1);
         }
-        break;
     }
-    }
-    LastTime = EA::Math::floatToInt(cAppMan::TheAppMan->Game->AI->EventTimer);
+    LastTime = EA::Math::floatToInt(cAppMan::TheAppMan->Game->AI->SecondsLeft);
     for (int i = 0; i < 1; i++) { // ONLINE: 4 views in the game
         cBoarder* boarder = (&cAppMan::TheAppMan->Game->Views[i])->Boarder;
         if (boarder) {
@@ -1138,9 +1129,9 @@ void cHUDOverlay::drawPictures(int index, float top, float left, float width, fl
             }
         }
     }
-    if (ShownParts & HUD_LAST_SECONDS) {
+    if (cAppMan::TheAppMan->Game->AI->SecondsLeft >= 0.0f) { // ONLINE: ShownParts & HUD_LAST_SECONDS
         if (!boarder->hasFinishedWaiting() && boarder->FinishTime < 0) {
-            float time = cAppMan::TheAppMan->Game->AI->EventTimer;
+            float time = cAppMan::TheAppMan->Game->AI->SecondsLeft;
             if (time < 11.0f && time > 1.0f) {
                 const tHUDEntry& entry = *getEntry(HUD_AT_LAST_SECONDS);
                 // Each second grows and fades.

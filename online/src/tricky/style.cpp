@@ -117,14 +117,7 @@ public:
   std::vector<Image> LoadPictures() const override { return ThrownPictures(filesDir_); }
   bool AdaptCharacter(Character& character, std::string* error) const override { return AdaptGuestCharacter(filesDir_, character, error); }
 
-  std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules) const override {
-    if (rules.kind != EventKind::Slopestyle || ContentGame(courseId) != GameId()) return std::nullopt;
-    const std::string_view code = courseId.substr(courseId.rfind('/') + 1);
-    for (const games::tricky::EventCourse& c : games::tricky::EventCourses()) {
-      if (code == c.code) return ShowoffSeconds(c.id);
-    }
-    return std::nullopt;
-  }
+  std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules) const override { return EventSeconds(courseId, rules.kind); }
 
   std::vector<EventOption> Options() const override {
     return {{.key = "abilities", .name = "Rider abilities", .choices = {{"0", "As the game begins"}, {"50", "Halfway"}, {"100", "The most they can be"}}, .standard = "0"},
@@ -285,6 +278,15 @@ bool ReadLine(const std::string& text, RideLine& l) {
 }
 
 }  // namespace
+
+std::optional<double> EventSeconds(std::string_view courseId, EventKind kind) {
+  if (kind != EventKind::Slopestyle || ContentGame(courseId) != "tricky") return std::nullopt;
+  const std::string_view code = courseId.substr(courseId.rfind('/') + 1);
+  for (const games::tricky::EventCourse& c : games::tricky::EventCourses()) {
+    if (code == c.code) return ShowoffSeconds(c.id);
+  }
+  return std::nullopt;
+}
 
 bool CheckRide(const std::string& filesDir, std::string_view characterId, std::string_view outfit, const Ground& ground, const CourseRoute& route, const std::string& path) {
   std::vector<u8> bytes;

@@ -14,7 +14,8 @@ i32 LapsAfter(const CourseRoute::Laps& laps, float left) {
 float Race::WholeLeft() const {
   const float left = way_.Left();
   if (lapsLeft_ == 0) return left;
-  return static_cast<float>(left < laps_.line ? lapsLeft_ : lapsLeft_ - 1) * laps_.length + left;
+  // Who has been over the line stays so, though they drift back over it.
+  return static_cast<float>(std::min(left, nearest_) < laps_.line ? lapsLeft_ : lapsLeft_ - 1) * laps_.length + left;
 }
 
 void Race::Start(Vec3 at, Vec3 direction, double countdown) {

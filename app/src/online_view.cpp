@@ -391,6 +391,7 @@ void OnlineView::ReadyRace() {
   riders_->Meet(life_.get());
   riders_->SetRenderDistance(look_.renderDistance);
   limit_ = style_->TimeLimit(courseId_, rules_);
+  if (const online::CourseDetails* details = ground_.Details(); !limit_ && details && !StyleRunsCourse(*style_, details)) limit_ = details->TimeLimit(courseId_, rules_.kind);
   if (party_) party_->SetTimeLimit(limit_);
   if (limit_) log::Info("SSX Online: {:.0f} seconds to ride", *limit_);
   watched_ = 0;
@@ -478,7 +479,7 @@ void OnlineView::StepLife(online::RidePhase phase, float waits) {
       continue;
     }
     const online::RiderState& r = elsewhere ? other->now : riders_->State(i);
-    all.push_back({.known = true, .here = !elsewhere, .computer = other && other->Computer(), .board = r.board, .bones = r.bones, .velocity = r.velocity, .inAir = r.inAir, .fallen = r.fallen, .points = static_cast<u32>(r.points),
+    all.push_back({.known = true, .here = !elsewhere, .computer = other && other->Computer(), .board = r.board, .bones = r.bones, .velocity = r.velocity, .inAir = r.inAir, .fallen = r.fallen, .onRail = r.onRail, .flight = r.flight, .points = static_cast<u32>(r.points),
                    .lapsLeft = other ? laps(other->race.get(), other->left.Left()) : laps(race_.get(), 0.0f)});
   }
   life_->Look(View(), look_.renderDistance);
@@ -639,10 +640,16 @@ float OnlineView::BetweenSteps() const {
 
 // Gives the renderer everybody as they are to be seen.
 void OnlineView::ShowRiders() {
-  const auto looks = [&](const std::vector<i32>& figures, const online::RiderState& r) {
+  // On another game's course that knows best how its light gets to them.
+  const auto lit = [&](size_t rider, const online::RiderState& r) {
+    const online::RiderLit* there = life_ ? life_->Lit(rider) : nullptr;
+    return there ? *there : online::RiderLit{r.sun, r.inside};
+  };
+  const auto looks = [&](const std::vector<i32>& figures, const online::RiderState& r, size_t rider) {
+    const online::RiderLit light = lit(rider, r);
     const size_t detail = look_.fullRiderDetail ? 0 : riders_->Detail(r.board.offset, View());
     const i32 figure = figures.empty() ? -1 : figures[std::min(detail, figures.size() - 1)];
-    return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = r.sun, .inside = r.inside, .boardShadow = r.boardShadow.value_or(r.inAir ? 1.0f : 0.0f), .pressing = r.pressing, .board = r.board};
+    return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = light.sun, .inside = light.inside, .boardShadow = r.boardShadow.value_or(r.inAir ? 1.0f : 0.0f), .pressing = r.pressing, .board = r.board};
   };
   // What riders throw up is worked out here for everybody, also for those whom another machine moves.
   const float back = script_.empty() || party_ ? 1.0f - static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0)) : 0.0f;
@@ -652,14 +659,14 @@ void OnlineView::ShowRiders() {
     figure.glow = riders_->State(rider).glow;
     return figure;
   };
-  std::vector<online::CourseFigure> figures{throws(looks(figures_, shown_), 0)};
+  std::vector<online::CourseFigure> figures{throws(looks(figures_, shown_, 0), 0)};
   for (const Other& other : others_) {
     const online::RiderState* r = Seen(other);
-    figures.push_back(r ? throws(looks(r->bones.size() == other.bones ? other.figures : std::vector<i32>{}, *r), figures.size()) : online::CourseFigure{.shown = false});
+    figures.push_back(r ? throws(looks(r->bones.size() == other.bones ? other.figures : std::vector<i32>{}, *r, figures.size()), figures.size()) : online::CourseFigure{.shown = false});
     if (r && online::FillsTheView(*r, View().position)) figures.back().shown = false;
   }
   renderer_.SetFigures(figures);
-  renderer_.SetInside(shown_.inside);
+  renderer_.SetInside(lit(0, shown_).inside);
   renderer_.SetThings(script_.empty() || party_ ? online::Between(thingsBefore_, Things(), static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0))) : Things());
 }
 

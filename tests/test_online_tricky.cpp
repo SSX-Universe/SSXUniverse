@@ -539,6 +539,8 @@ SSX_TEST(TrickyShowoffsHaveTheirOwnTimes) {
   CHECK(limit && *limit > 30.0 && *limit < 600.0);
   CHECK(!style->TimeLimit("tricky/course/none", showoff));
   CHECK(!style->TimeLimit("ssx3/course/ARA1", showoff));  // what it lasts there is that game's to say
+  const auto details = tricky::MakeCourseDetails(nullptr, {}, {});  // and here to whoever asks, whatever they ride by
+  CHECK(details->TimeLimit("tricky/course/gari", EventKind::Slopestyle) == limit && !details->TimeLimit("tricky/course/gari", EventKind::Race));
   CHECK(!tricky::ShowoffSeconds(-1) && !tricky::ShowoffSeconds(1000));
   RideInput in;
   CHECK(style->Do("jump", in) && in.Down(PadButton::South) && !style->Do("push", in));
@@ -646,6 +648,14 @@ SSX_TEST(TrickyRacesHaveTheirOwnDisplay) {
   v.clock = v.time = 10.0;
   const int riding = Shown(*hud, v, 200);
   CHECK(riding > 0 && riding < withGo);
+  // Somebody is through: the others see how long they have, and hear each of the last ten seconds.
+  hud->TakeSounds(sounds), sounds.clear();
+  v.endsIn = 42.0;
+  CHECK(Shown(*hud, v, 1) > riding);
+  for (v.endsIn = 12.0; v.endsIn > 0.0; v.endsIn -= 1.0 / 60.0) Shown(*hud, v, 1);
+  hud->TakeSounds(sounds);
+  CHECK_EQ(sounds.size(), 11u);  // with what the announcer says at the first
+  v.endsIn = -1.0;
 
   v.phase = RidePhase::Finished, v.time = 90.0, v.clock = 90.0;
   v.standings = {{.name = "First", .time = 80.0}, {.name = "Me", .me = true, .time = 90.0}, {.name = "Last \xE2\x82\xAC", .here = false}};

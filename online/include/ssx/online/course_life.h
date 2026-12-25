@@ -3,6 +3,7 @@
 #include "ssx/core/types.h"
 #include "ssx/online/placement.h"
 #include "ssx/online/race.h"
+#include "ssx/online/rider_flight.h"
 #include "ssx/online/things.h"
 
 #include <memory>
@@ -36,6 +37,8 @@ struct LifeRider {
   Vec3 velocity;          // m/s
   bool inAir = false;
   bool fallen = false;
+  bool onRail = false;
+  RiderFlight flight;
   u32 points = 0;
   int lapsLeft = 0;  // 0 in the last one
 };
@@ -79,6 +82,10 @@ struct LifeGift {
   Placement place;
 };
 
+struct RiderLit {
+  float sun = 1.0f, inside = 0.0f;
+};
+
 // Something to be heard of what a course's things do, which only its own game's sounds make anything of.
 struct LifeNoise {
   i32 thing = -1, sound = -1;  // by the game's own numbers; no sound for the thing's usual one
@@ -106,6 +113,11 @@ public:
   // What there is to give out since the last time.
   virtual std::vector<LifeGift> TakeGifts() = 0;
   virtual const ThingsNow& Things() const = 0;
+  // How the course's light gets to a rider now, or null where what their own game says of it does (RiderState::sun, inside).
+  virtual const RiderLit* Lit(size_t rider) const {
+    (void)rider;
+    return nullptr;
+  }
   // What there is to hear since the last time.
   virtual std::vector<LifeNoise> TakeNoises() { return {}; }
 };

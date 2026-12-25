@@ -24,6 +24,7 @@
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 #include "test_framework.h"
+#include "rider_shade.h"
 #include "riders.h"
 
 #include <cmath>
@@ -2083,6 +2084,46 @@ SSX_TEST(Ssx3JumpsLookRightElsewhere) {
   }
 }
 
+// Another game's course may put a rider who flies somewhere else altogether, or push them (SSX Tricky's wind tunnels do both).
+SSX_TEST(Ssx3RidersFlyOnFromWhereTheyArePut) {
+  const Ground ground(Slope(40, 11, 0.3f));
+  const auto style = online::ssx3::MakeOnlineStyle();
+  const auto height = [&](std::optional<LifeGift> gift) {
+    const RiderSetup one{nullptr, {5, 165, 0}, {1, 0, 0}};
+    const auto riders = style->NewRiders(ground, kNoRoute, "tricky/course/megaple", {&one, 1}, {});
+    int flown = 0;
+    for (int i = 0; i < 400 && flown < 30; ++i) {
+      riders->Step(std::array<RideInput, 1>{Hold{.jump = i >= 60 && i < 100}});
+      flown = riders->State(0).inAir ? flown + 1 : 0;
+      if (flown == 10 && gift) riders->Take(*gift);
+    }
+    CHECK_EQ(flown, 30);
+    return riders->State(0).board.offset.z;
+  };
+  const float plain = height(std::nullopt);
+  const float shifted = height(LifeGift{.kind = LifeGift::Kind::Shift, .by = {0, 0, 100}}) - plain;
+  CHECK(shifted > 90.0f && shifted < 110.0f);
+  CHECK(height(LifeGift{.kind = LifeGift::Kind::Push, .by = {0, 0, 20}}) - plain > 4.0f);
+}
+
+// The snow's light is what a rider gets while they are on it; in the air it goes over to full light, and inside it fades in and out.
+SSX_TEST(Ssx3ShadeFollowsTheSnow) {
+  std::vector<GroundPatch> patches = Slope(40, 11, 0.0f);
+  for (GroundPatch& p : patches) p.sun.fill(0);
+  const Ground ground(patches);
+  online::ssx3::RiderShade shade;
+  online::ssx3::RiderShade::Now now{.at = {50, 55, 0}};
+  shade.Step(ground, now);
+  const float dark = shade.sun;
+  CHECK(dark < 0.1f);
+  now.inAir = now.inTunnel = true;
+  for (int i = 0; i < 300; ++i) shade.Step(ground, now);
+  CHECK(shade.sun > 0.9f && shade.inside > 0.9f);
+  now.inAir = now.inTunnel = false;
+  for (int i = 0; i < 60; ++i) shade.Step(ground, now);
+  CHECK(std::abs(shade.sun - dark) < 0.02f && shade.inside < 0.05f);
+}
+
 SSX_TEST(Ssx3RidersFeelTheWind) {
   const auto aside = [](float speed) {
     Ground ground(Slope(40, 11, 0.3f));
@@ -2557,6 +2598,12 @@ SSX_TEST(LapsAreRiddenRound) {
   still.Start(PlaceAlong(round, 90), HeadingAlong(round, 90), 0.0);
   for (int i = 0; i < 40; ++i) still.Step(PlaceAlong(round, i % 2 ? 105.0f : 95.0f), HeadingAlong(round, 100) * 20.0f);
   CHECK(still.Left() > 1000);
+  // Nor is drifting back over it, slowly, and staying there.
+  Race drifts(route, 0.1);
+  drifts.Start(PlaceAlong(round, 90), HeadingAlong(round, 90), 0.0);
+  for (int i = 0; i < 40; ++i) drifts.Step(PlaceAlong(round, 90.0f + 0.3f * static_cast<float>(i)), HeadingAlong(round, 95) * 3.0f);
+  for (int i = 0; i < 40; ++i) drifts.Step(PlaceAlong(round, 101.7f - 0.1f * static_cast<float>(i)), HeadingAlong(round, 100) * -1.0f);
+  CHECK(drifts.Left() > 1090);
   route.laps.length = std::nanf("");
   CHECK(!ValidRoute(route));
 }

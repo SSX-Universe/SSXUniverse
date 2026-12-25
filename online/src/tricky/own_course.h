@@ -1,7 +1,9 @@
 #pragma once
 
+#include "ssx/online/options.h"
 #include "ssx/online/ground.h"
 
+#include <string_view>
 #include <array>
 #include <optional>
 #include <vector>
@@ -24,5 +26,8 @@ struct OwnCourse {
 };
 // Nothing for a course of another game.
 std::optional<OwnCourse> OwnCourseOf(const Ground& ground);
+
+// How long an event lasts on one of the game's courses, by its content id (style.cpp).
+std::optional<double> EventSeconds(std::string_view courseId, EventKind kind);
 
 }  // namespace ssx::online::tricky

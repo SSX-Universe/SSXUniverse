@@ -726,12 +726,22 @@ void Stage::Give(const online::LifeGift& gift) {
   game::cPlayer& r = *riders_[gift.rider].rider;
   if (r.getControlState() == game::CS_Reset) return;
   app_->Current = static_cast<int>(gift.rider);
+  // As cRider::applyBoost, but as fast as the course's own game has them. A flight goes on from where it was foreseen, so it
+  // is foreseen again from wherever they are put, too: else Tokyo Megaplex's wind, whose shaft goes on elsewhere, drops them.
+  const auto flies = [&] {
+    if (r.getMotionState() != game::MS_Air) return;
+    constexpr float kFastest = 120.0f * (100000.0f / 3600.0f);  // cm/s
+    r.AirPredictor->startLaunchIntoAir(r.getPosition(), r.getVelocity(), std::max(kFastest, static_cast<float>(~r.Velocity)));
+  };
   switch (gift.kind) {
     case Kind::Push:
       r.Velocity += Four(gift.by * 100.0f);
-      if (r.getMotionState() == game::MS_Air) r.AirPredictor->startLaunchIntoAir(r.getPosition(), r.getVelocity(), r.TerminalVelocity);
+      flies();
       break;
-    case Kind::Shift: r.moveFromCollision(Four(gift.by * 100.0f)); break;
+    case Kind::Shift:
+      r.moveFromCollision(Four(gift.by * 100.0f));
+      flies();
+      break;
     case Kind::Move: StartOnTheCourse(r, Four(gift.place.offset * 100.0f, 1.0f), Four(gift.place.y)); break;
     case Kind::Reset: (void)r.checkForReset(false, game::eAR_Scripted); break;
     case Kind::Points: r.flagEventAddPoints(static_cast<int>(gift.amount)); break;
@@ -911,6 +921,9 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
   }
   app_->Current = -1;
   s.ai.UpdateGroupAI();
+  for (const Riding& me : riders_) {
+    if (me.setup.by == MovedBy::Elsewhere) me.rider->InTunnel = false;  // cRider::updateSplit1's, for scripts to say again
+  }
   const auto all = [&](auto split) {
     for (size_t i = 0; i < riders_.size(); ++i) {
       if (riders_[i].setup.by == MovedBy::Elsewhere || riders_[i].carried) continue;
@@ -952,6 +965,9 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
       StandOnGround(riders_[i]);
       const game::t4Vector& on = riders_[i].rider->SurfacePos;
       game::cRenderStateMan::update(static_cast<game::eRenderStateQueryId>(i), on.x, on.y, -99999.0f);
+      // The wind there, which the game's own riding takes in cGroundMotion::step and cAirMotion::step.
+      const game::eMotionState moves = riders_[i].rider->getMotionState();
+      if (s.ai.State == game::AIS_Race && (moves == game::MS_Ground || moves == game::MS_Air)) riders_[i].rider->updateWind();
     }
   }
   if (!riders_.empty() && (riders_[0].setup.by != MovedBy::Elsewhere || rules_.courseOnly)) {
