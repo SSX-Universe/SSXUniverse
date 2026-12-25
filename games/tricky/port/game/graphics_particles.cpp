@@ -177,7 +177,7 @@ void draw_snow_box(const tSnowBoxData& d, const ParticleView& view, const tPS2Dr
         const t4Vector pos = d.Origin + d.AxisX * r[0] + d.AxisY * r[2] + d.AxisZ * r[3];
         Particle p;
         if (!place(screen, pos, p)) continue;
-        p.size = d.Unknown04 + d.Unknown08 * r[1];
+        p.size = d.RangeBase + d.RangeScale * r[1];
         p.rgba[0] = clamp_colour(d.Color.x());
         p.rgba[1] = clamp_colour(d.Color.y());
         p.rgba[2] = clamp_colour(d.Color.z());
