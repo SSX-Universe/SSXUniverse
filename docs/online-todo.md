@@ -90,11 +90,13 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 
 ### SSX Tricky
 
-Nothing of SSX Tricky is in SSX Online yet. Roughly in the order it would go:
+Nothing of SSX Tricky is in SSX Online yet. How it is to be brought in, in which order, and what is to be decided first is in
+[plans/tricky-online.md](plans/tricky-online.md) (proposed).
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| The SSX Tricky port first | waiting | Its own work is in [the port's plan](plans/tricky-port.md). SSX Online starts on Tricky once the port can play a race: until then there is nothing to copy with confidence or to compare with. |
+| What the port has to have first | waiting | The port races on Garibaldi now. Before Tricky's riding is copied: its frame rate work saved, every course ridden through by somebody, and a recorder for rides like SSX 3's, to check the copy against. Its courses can be brought in before that. |
+| Laps | open | Tokyo Megaplex is ridden three times round; the engine only knows a way from a start to a finish. For every game, but Tricky is the first to need it. |
 | How its events go here | open | To be agreed with the owner before the work: what a Race and a Slopestyle event are with Tricky's rules, which of its courses are for which, and what its riders do on SSX 3's courses and SSX 3's on its own. |
 | Its place among the games | open | A folder of its own, `online/src/tricky`, and a line in the app's list of online games (`kOnlineGames`). The app fills the lobby's maps and characters for SSX 3 alone so far; Tricky needs such a list too, from `games/tricky`, with pictures made by its importer, which makes none yet. |
 | Courses | open | A reader for Tricky's own course files, which are not SSX 3's: the ground, things that stand on it, rails, the ways down, light, sky, start and finish. SSX-Library has readers for these formats to port from (`FileHandlers/LevelFiles/Tricky`). |
@@ -105,6 +107,7 @@ Nothing of SSX Tricky is in SSX Online yet. Roughly in the order it would go:
 | Sound and music | open | Tricky's own sounds, announcer and music. Its sound code has mostly the same files as SSX 3's (31 of 33 names), so compare the two before copying: what is the same can be shared. |
 | A room for its lobby | open | The gondola is SSX 3's. Without a room of its own a party with a Tricky rider as this player's gets the plain list of players. Which place it should be is to be agreed. |
 | Its options and modifiers | open | Tricky's own list of event settings and cheats. SSX 3's are the port's for SSX 3 and don't carry over. |
+| Mixing it with SSX 3 | later | A course, rider and riding from different games in one event. Proposed as a step of its own once a Tricky event works by itself; what it takes is in the plan. |
 
 ### Later games
 
