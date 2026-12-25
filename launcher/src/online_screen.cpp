@@ -17,7 +17,7 @@ constexpr float kFieldWidth = 520.0f;
 constexpr float kFieldHeight = 76.0f;
 constexpr float kBackWidth = 260.0f;
 
-constexpr int kModeCount = static_cast<int>(OnlineMode::Count);
+constexpr int kModeCount = static_cast<int>(kOnlineMenu.size());
 
 }  // namespace
 
@@ -69,7 +69,7 @@ OnlineResult OnlineScreen::Update(ui::Context& ui, render::Canvas& canvas, Onlin
   const float x = (f.W - kOptionWidth) * 0.5f;
   const float top = (f.H - listH) * 0.5f - 20.0f;
   for (int i = 0; i < kModeCount; ++i) {
-    const auto mode = static_cast<OnlineMode>(i);
+    const OnlineMode mode = kOnlineMenu[static_cast<size_t>(i)];
     const ui::WidgetId id = ModeId(mode);
     const float y = top + static_cast<float>(i) * (kOptionHeight + kOptionGap);
     const Rect rect = f.R(x, y, kOptionWidth, kOptionHeight);
@@ -118,7 +118,7 @@ OnlineResult OnlineScreen::Update(ui::Context& ui, render::Canvas& canvas, Onlin
   if (ui.Input().navCancel) result.action = OnlineAction::Back;  // withheld while typing
 
   // The corners are too far off-axis for spatial navigation, so link them explicitly.
-  const ui::WidgetId last = ModeId(static_cast<OnlineMode>(kModeCount - 1));
+  const ui::WidgetId last = ModeId(kOnlineMenu.back());
   ui.LinkNav(last, ui::NavDirection::Down, UsernameId());
   ui.LinkNav(UsernameId(), ui::NavDirection::Up, last);
   ui.LinkNav(UsernameId(), ui::NavDirection::Right, BackId());

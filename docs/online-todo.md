@@ -35,6 +35,7 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 
 | Item | Status | Notes |
 | --- | --- | --- |
+| Tournament and Speedrun | open | Not for a while: the owner had them taken off SSX Online's menu (26 December). Their names are still in the code; add them to `kOnlineMenu` (`launcher/online_screen.h`) once there is something behind them. |
 | More game modes | open | Asked for by the owner (23 December): support for several modes besides Race and Slopestyle, such as hide and seek, a running mode and hot potato. Their rules are to be agreed. |
 | Map voting | open | Asked for by the owner: players in a party vote for the next course. |
 | How well computer riders do | open | Asked for by the owner: settings for the computer riders' difficulty in SSX Online. Single Event has Easy, Medium and Hard ("Opponents ride") so far; more steps or harder ones are to be agreed. The steps are each game's own list. |

@@ -5,10 +5,14 @@
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
 
+#include <array>
+
 namespace ssx::launcher {
 
-// In menu order, top to bottom.
+// Tournament and Speedrun aren't on the menu until there is something behind them (kOnlineMenu).
 enum class OnlineMode { OnlinePlay, SingleEvent, Tournament, Speedrun, Leaderboards, Count };
+// What the menu lists, top to bottom.
+inline constexpr std::array kOnlineMenu{OnlineMode::OnlinePlay, OnlineMode::SingleEvent, OnlineMode::Leaderboards};
 const char* OnlineModeName(OnlineMode mode);         // "Single Event", ...
 const char* OnlineModeDescription(OnlineMode mode);  // one line for the player
 
@@ -21,7 +25,7 @@ struct OnlineResult {
 
 // SSX Online's front menu (ROADMAP Phase 9):
 //   top left      title
-//   middle        Online Play, Single Event, Tournament, Speedrun, Leaderboards
+//   middle        Online Play, Single Event, Leaderboards
 //   bottom left   username box (a stand-in until a login system exists)
 //   bottom right  Back
 class OnlineScreen {

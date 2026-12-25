@@ -107,8 +107,8 @@ SSX_TEST(PlayOnSsxOnlineOpensItsMenu) {
   AppHarness h;
   h.app->Main().Select(static_cast<int>(h.app->Main().Entries().size()) - 1);
   h.Frame();
-  h.Press(false, false, false, true, false);  // list -> memory cards
-  h.Press(false, false, false, true, false);  // -> Discord
+  h.Press(false, false, false, true, false);  // list -> Discord
+  h.Press(false, false, false, true, false);  // -> memory cards
   h.Press(false, false, false, true, false);  // -> settings gear
   h.Press(false, true, false, false, false);  // -> Play
   const AppResult r = h.Press(false, false, false, false, true);
@@ -206,20 +206,17 @@ SSX_TEST(APartyGoesOnBehindTheSettings) {
   CHECK(h.app->InJoin());
 }
 
-SSX_TEST(OnlineModesSayTheyAreComingAndFocusReturns) {
+SSX_TEST(OnlineMenuListsOnlyWhatIsThere) {
   AppHarness h;
   h.app->OpenOnline();
   h.Frame();
   h.Frame();
   h.Press(false, true, false, false, false);  // Online Play -> Single Event
-  h.Press(false, true, false, false, false);  // -> Tournament
-  h.Press(false, false, false, false, true);  // choose it
-  CHECK(h.app->DialogOpen());
-  h.Frame();
-  h.Press(false, false, false, false, false, true);  // Back closes the dialog
-  CHECK(!h.app->DialogOpen());
-  CHECK(h.app->InOnline());
-  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::Tournament));
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::SingleEvent));
+  h.Press(false, true, false, false, false);  // straight on: no Tournament or Speedrun yet
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::Leaderboards));
+  h.Press(false, true, false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());
 }
 
 namespace {
@@ -247,7 +244,7 @@ SSX_TEST(LeaderboardsOpenFromTheOnlineMenu) {
   h.app->OpenOnline();
   h.Frame();
   h.Frame();
-  for (int i = 0; i < 4; ++i) h.Press(false, true, false, false, false);
+  for (int i = 0; i < 2; ++i) h.Press(false, true, false, false, false);
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::Leaderboards));
   h.Press(false, false, false, false, true);
   CHECK(h.app->InLeaderboards() && !h.app->LobbyOpen());
@@ -480,7 +477,7 @@ SSX_TEST(UsernameBoxTypesWithoutMovingFocusAndIsSanitised) {
   h.app->OpenOnline();
   h.Frame();
   h.Frame();
-  for (int i = 0; i < static_cast<int>(OnlineMode::Count); ++i) h.Press(false, true, false, false, false);  // down past the last mode -> username
+  for (int i = 0; i < static_cast<int>(kOnlineMenu.size()); ++i) h.Press(false, true, false, false, false);  // down past the last mode -> username
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());
   h.Press(false, false, false, false, true);  // start editing
   CHECK(h.app->OnlineUi().EditingUsername());
@@ -505,7 +502,7 @@ SSX_TEST(UsernameStopsAtSixteenCharacters) {
   h.app->OpenOnline();
   h.Frame();
   h.Frame();
-  for (int i = 0; i < static_cast<int>(OnlineMode::Count); ++i) h.Press(false, true, false, false, false);
+  for (int i = 0; i < static_cast<int>(kOnlineMenu.size()); ++i) h.Press(false, true, false, false, false);
   h.Press(false, false, false, false, true);
   h.Frame();
   h.Type("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
@@ -516,8 +513,8 @@ SSX_TEST(UsernameStopsAtSixteenCharacters) {
 SSX_TEST(GearOpensSettingsAndBackReturns) {
   AppHarness h;
   h.Frame();
-  h.Press(false, false, false, true, false);  // list -> memory cards
-  h.Press(false, false, false, true, false);  // -> Discord
+  h.Press(false, false, false, true, false);  // list -> Discord
+  h.Press(false, false, false, true, false);  // -> memory cards
   h.Press(false, false, false, true, false);  // -> settings gear
   h.Press(false, false, false, false, true);  // accept
   CHECK(h.app->InSettings());
