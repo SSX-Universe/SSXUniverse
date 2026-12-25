@@ -3,12 +3,16 @@
 #include "ssx/core/image.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/art.h"
+#include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_font.h"
+#include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
 #include <algorithm>
+#include <cmath>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -149,6 +153,87 @@ void ExtractArt(install::ImportContext& ctx) {
   log::Info("SSX Tricky: made the logos and the launcher style");
 }
 
+// The lobby's pictures: the loading screens' cards of the riders and courses, one 256x256 picture in a file of its own for
+// each (the names are from the decomp's main/loadmodules.cpp). The game draws the whole card 254 by 79 on its 640x480
+// screen (cFlakeSpinnerLoad::drawPanel), so it is much wider than it is kept.
+constexpr const char* kCards = "DATA/TEXTURES/PS2LOAD.BIG";
+constexpr u32 kCardSize = 256;
+constexpr u32 kCardWidth = 823;  // at 256 rows
+
+struct CourseCard {
+  const char* code;  // EventCourse::code
+  const char* file;
+};
+constexpr CourseCard kCourseCards[] = {
+    {"gari", "ldtrackgari.ssh"},   {"snow", "ldtracksnow.ssh"},    {"elysium", "ldtrackelys.ssh"}, {"mesa", "ldtrackmesa.ssh"},
+    {"merquer", "ldtrackmerq.ssh"}, {"megaple", "ldtracktoky.ssh"}, {"aloha", "ldtrackaloh.ssh"},   {"alaska", "ldtrackalas.ssh"},
+    {"untrack", "ldtrackuntr.ssh"}, {"pipe", "ldtrackpipe.ssh"},
+};
+
+// The riders' are ldrider<EventCharacter::artKey>.ssh.
+constexpr const char* kRiderCards[] = {"eddie", "kaori", "luther", "mac", "moby", "zoe", "jp", "elise", "psymon", "seeiah", "brodi", "marisol"};
+
+// The picture as wide as asked for, its rows as they are.
+Image Widen(const Image& image, u32 width) {
+  Image out{width, image.height, std::vector<u8>(static_cast<size_t>(width) * image.height * 4)};
+  for (u32 x = 0; x < width; ++x) {
+    const float at = std::max(0.0f, (static_cast<float>(x) + 0.5f) * static_cast<float>(image.width) / static_cast<float>(width) - 0.5f);
+    const u32 left = static_cast<u32>(at), right = std::min(left + 1, image.width - 1);
+    const float share = at - static_cast<float>(left);
+    for (u32 y = 0; y < image.height; ++y) {
+      const u8* const row = &image.rgba[static_cast<size_t>(y) * image.width * 4];
+      for (u32 c = 0; c < 4; ++c) {
+        const float value = static_cast<float>(row[left * 4 + c]) * (1.0f - share) + static_cast<float>(row[right * 4 + c]) * share;
+        out.rgba[(static_cast<size_t>(y) * width + x) * 4 + c] = static_cast<u8>(std::lround(value));
+      }
+    }
+  }
+  return out;
+}
+
+// One card as the game shows it. Empty if it isn't there or can't be read.
+Image ReadCard(std::span<const u8> archive, const std::vector<common::BigMember>& members, const std::string& file) {
+  const common::BigMember* member = common::FindBigMember(members, file);
+  if (!member) return {};
+  std::span<const u8> data = common::BigMemberData(archive, *member);
+  std::vector<u8> unpacked;
+  if (common::IsRefPack(data)) {
+    if (!common::RefPackDecompress(data, unpacked)) return {};
+    data = unpacked;
+  }
+  std::vector<ShapeImage> shapes;
+  if (!common::ReadShapeFile(data, shapes) || shapes.empty()) return {};
+  ShapeImage& card = shapes.front();
+  if (card.image.width != kCardSize || card.image.height != kCardSize) return {};
+  if (card.storedAlpha) common::WidenStoredAlpha(card.image);
+  return Widen(card.image, kCardWidth);
+}
+
+// Cosmetic as well: the lobby shows initials for whatever isn't there.
+void ExtractCards(install::ImportContext& ctx) {
+  const vfs::IsoEntry* entry = ctx.image.Find(kCards);
+  std::vector<u8> bytes;
+  std::vector<common::BigMember> members;
+  if (!entry || entry->size > (16u << 20) || !ctx.image.ReadFile(*entry, bytes) || !common::ReadC0fbArchive(bytes, members)) {
+    log::Warn("SSX Tricky: {} can't be read; the lobby will show stand-in pictures", kCards);
+    return;
+  }
+  const std::string courses = platform::JoinPath(ctx.artDir, install::kArtCoursesDir);
+  const std::string riders = platform::JoinPath(ctx.artDir, install::kArtCharactersDir);
+  if (!platform::CreateDirectories(courses) || !platform::CreateDirectories(riders)) {
+    log::Warn("SSX Tricky: could not create the folders for the lobby's pictures");
+    return;
+  }
+  size_t written = 0;
+  const auto write = [&](const std::string& dir, const char* name, const Image& picture) {
+    if (!picture.Empty() && WriteTga(platform::JoinPath(dir, std::string(name) + ".tga"), picture)) ++written;
+    else log::Warn("SSX Tricky: no picture of {} from {}", name, kCards);
+  };
+  for (const CourseCard& c : kCourseCards) write(courses, c.code, ReadCard(bytes, members, c.file));
+  for (const char* r : kRiderCards) write(riders, r, ReadCard(bytes, members, std::string("ldrider") + r + ".ssh"));
+  log::Info("SSX Tricky: made {} pictures of riders and courses", written);
+}
+
 class TrickyImporter final : public install::GameImporter {
 public:
   TrickyImporter() {
@@ -171,11 +256,15 @@ public:
   //   5: the logos' colours doubled, the full logo's shadow kept whole, and the riders' picture without its tip.
   //   6: the logos' colours a quarter brighter instead.
   //   7: a new launcher style, after the game's front end, with its title font.
-  int ImporterVersion() const override { return 7; }
+  //   8: pictures of the riders and courses for SSX Online's lobby, from the loading screens' cards.
+  int ImporterVersion() const override { return 8; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;
-    if (!ctx.artDir.empty()) ExtractArt(ctx);
+    if (!ctx.artDir.empty()) {
+      ExtractArt(ctx);
+      ExtractCards(ctx);
+    }
     return true;
   }
 

@@ -30,6 +30,10 @@ struct BigMember {
 // large archive, with the table in it, when `archiveSize` gives the whole size.
 bool ReadBigArchive(std::span<const u8> data, std::vector<BigMember>& out, std::string* error = nullptr, u64 archiveSize = 0);
 
+// The older kind of archive ("C0 FB", such as SSX Tricky's PS2LOAD.BIG), with places and sizes of three bytes. The whole
+// archive is in `data`. False for any other kind, the ones above included.
+bool ReadC0fbArchive(std::span<const u8> data, std::vector<BigMember>& out);
+
 // The member's bytes inside `data` (empty for a member outside it).
 std::span<const u8> BigMemberData(std::span<const u8> data, const BigMember& member);
 

@@ -4,8 +4,10 @@
 #include "ssx/core/image.h"
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_font.h"
+#include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/ssx3/importer.h"
+#include "ssx/games/tricky/importer.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/render/canvas.h"
 #include "ssx/rhi/device.h"
@@ -390,6 +392,76 @@ SSX_TEST(Ssx3ImporterExtractsCharacterAndCoursePictures) {
   CHECK(picture.width == 16 && picture.height == 16);
   CHECK(platform::ReadFile(dir.Str("art/courses/ERA5.tga"), bytes) && DecodeTga(bytes, picture));
   CHECK(picture.rgba == std::vector<u8>({10, 20, 30, 255, 40, 50, 60, 255}));  // all of it opaque
+}
+
+// The same members in the older kind of archive: C0 FB, 16-bit header size and count, 24-bit places (big-endian).
+std::vector<u8> BuildC0fb(const std::vector<std::pair<std::string, std::vector<u8>>>& members) {
+  size_t header = 6;
+  for (const auto& [name, data] : members) header += 6 + name.size() + 1;
+  std::vector<u8> out = {0xC0, 0xFB, static_cast<u8>(header >> 8), static_cast<u8>(header), 0, static_cast<u8>(members.size())};
+  size_t place = header;
+  for (const auto& [name, data] : members) {
+    for (const size_t v : {place, data.size()}) {
+      for (int shift = 16; shift >= 0; shift -= 8) out.push_back(static_cast<u8>(v >> shift));
+    }
+    out.insert(out.end(), name.begin(), name.end());
+    out.push_back(0);
+    place += data.size();
+  }
+  for (const auto& [name, data] : members) out.insert(out.end(), data.begin(), data.end());
+  return out;
+}
+
+SSX_TEST(C0fbArchiveListsItsMembersAndRefusesDamage) {
+  using namespace games::common;
+  const std::vector<u8> archive = BuildC0fb({{"one.ssh", Bytes("first")}, {"two.ssh", RefPackCompress(Bytes("second"))}});
+  std::vector<BigMember> members;
+  CHECK(ReadC0fbArchive(archive, members));
+  CHECK_EQ(members.size(), 2u);
+  const BigMember* one = FindBigMember(members, "ONE.ssh");
+  const BigMember* two = FindBigMember(members, "two.ssh");
+  CHECK(one && two && !one->compressed && two->compressed);
+  if (one) {
+    const auto data = BigMemberData(archive, *one);
+    CHECK(std::string(data.begin(), data.end()) == "first");
+  }
+  CHECK(!ReadBigArchive(archive, members));  // each reader has its own kind
+  CHECK(!ReadC0fbArchive(BuildBig({{"a", Bytes("a")}}), members));
+  for (size_t size = 0; size < 6 + 2 * 14; ++size) CHECK(!ReadC0fbArchive(std::span(archive).first(size), members));  // cut off in its table
+  CHECK(ReadC0fbArchive(std::span(archive).first(6 + 2 * 14 + 5), members));  // and in its data: without what is cut off
+  CHECK_EQ(members.size(), 1u);
+}
+
+SSX_TEST(TrickyImporterMakesTheLobbysPictures) {
+  const std::vector<u8> pixels(256u * 256u, 1);
+  std::vector<u8> colours(256 * 4, 128);
+  colours[4] = 40, colours[5] = 80, colours[6] = 240, colours[7] = 128;
+  const std::vector<u8> card = BuildShps({{"card", {{2, 256, 256, 0, pixels}, {33, 256, 1, 0, colours}}, ""}});
+  TempDir dir;
+  WriteBytes(dir.Str("tricky.iso"),
+             BuildIso("", {{"", "SYSTEM.CNF", Bytes("BOOT2=cdrom0:\\SLUS_203.26;1\n")},
+                           {"DATA/TEXTURES", "PS2LOAD.BIG", BuildC0fb({{"ldtrackgari.ssh", games::common::RefPackCompress(card)},
+                                                                       {"ldridereddie.ssh", games::common::RefPackCompress(card)},
+                                                                       {"ldridermac.ssh", Bytes("not a shape file")},
+                                                                       {"ldriderzoe.ssh", OnePictureShps(16, 16)}})}}));
+  vfs::IsoImage image;
+  CHECK(image.Open(dir.Str("tricky.iso")));
+  std::filesystem::create_directories(dir.path / "files");
+  std::filesystem::create_directories(dir.path / "art");
+  std::atomic<bool> cancel{false};
+  install::ImportContext ctx{image, dir.Str("files"), cancel, {}, {}, dir.Str("art")};
+  CHECK(games::tricky::Importer().Unpack(ctx));  // what is missing or broken never fails the install
+
+  Image picture;
+  std::vector<u8> bytes;
+  CHECK(platform::ReadFile(dir.Str("art/courses/gari.tga"), bytes) && DecodeTga(bytes, picture));
+  CHECK(picture.width == 823 && picture.height == 256);  // as wide as the game shows it
+  CHECK(std::vector<u8>(picture.rgba.begin(), picture.rgba.begin() + 4) == std::vector<u8>({40, 80, 240, 255}));  // opaque, in the colours it has
+  CHECK(platform::ReadFile(dir.Str("art/characters/eddie.tga"), bytes) && DecodeTga(bytes, picture));
+  CHECK(picture.width == 823 && picture.height == 256);
+  for (const char* none : {"art/characters/mac.tga", "art/characters/zoe.tga", "art/characters/moby.tga", "art/courses/snow.tga"}) {
+    CHECK(!platform::PathExists(dir.Str(none)));
+  }
 }
 
 // --- Canvas images -----------------------------------------------------------------

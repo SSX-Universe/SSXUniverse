@@ -52,6 +52,30 @@ bool ReadBigArchive(std::span<const u8> d, std::vector<BigMember>& out, std::str
   return true;
 }
 
+bool ReadC0fbArchive(std::span<const u8> d, std::vector<BigMember>& out) {
+  // C0 FB, header size and member count (u16 big-endian). Then per member: offset and size (24 bits big-endian) and a
+  // NUL-terminated path.
+  out.clear();
+  if (d.size() < 6 || d[0] != 0xC0 || d[1] != 0xFB) return false;
+  const u32 count = (u32{d[4]} << 8) | d[5];
+  const auto be24 = [&](size_t at) { return (u32{d[at]} << 16) | (u32{d[at + 1]} << 8) | u32{d[at + 2]}; };
+  size_t at = 6;
+  for (u32 i = 0; i < count; ++i) {
+    if (at + 6 > d.size()) return out.clear(), false;
+    BigMember m;
+    m.offset = be24(at);
+    m.size = be24(at + 3);
+    at += 6;
+    while (at < d.size() && d[at] != 0) m.path.push_back(static_cast<char>(d[at++]));
+    if (at >= d.size()) return out.clear(), false;
+    ++at;  // NUL
+    if (m.offset == 0 || u64{m.offset} + m.size > d.size()) continue;
+    m.compressed = m.size >= 2 && d[m.offset] == 0x10 && d[m.offset + 1] == 0xFB;
+    out.push_back(std::move(m));
+  }
+  return true;
+}
+
 std::span<const u8> BigMemberData(std::span<const u8> data, const BigMember& member) {
   if (static_cast<u64>(member.offset) + member.size > data.size()) return {};
   return data.subspan(member.offset, member.size);

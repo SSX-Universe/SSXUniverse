@@ -82,9 +82,8 @@ tests).
 
 1. **Groundwork.** *Done:* the lobby's lists come from any number of games, Tricky's courses and riders among them, and
    the menu lets them be mixed. Tricky's have no content ids until something can load them, and the lobby says what of the
-   choices can't be played yet. *Left:*
-   `online/src/tricky` with its library, content ids and place in the app's list of games; laps in the engine; and pictures
-   for the lists from Tricky's importer, which is agreed with the port's session.
+   choices can't be played yet. Tricky's importer makes their pictures from the loading screens' cards. *Left:*
+   `online/src/tricky` with its library, content ids and place in the app's list of games; and laps in the engine.
    *Done when* the tests have a made-up second game with a course of three laps.
 2. **A course to look at.** Tricky's course loading and drawing (`world/coursedata`, `main/courseresolve*`,
    `render/`, and the port's `graphics_*`), as an `online::CoursePicture`, and its ground, rails, paths, start and finish
