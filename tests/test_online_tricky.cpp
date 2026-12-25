@@ -8,6 +8,7 @@
 #include "game/bx/core/hashname.h"
 #include "ride/camera_files.h"
 #include "ride/race_stage.h"
+#include "ride/party_wire.h"
 #include "ride/show.h"
 #include "letters.h"
 #include "riders.h"
@@ -753,5 +754,63 @@ SSX_TEST(TrickySoundsTakeNoHarmFromFiles) {
       stage.Render(out.data(), 133);
       if (step == 700) sounds->Begin(stage);  // again
     }
+  }
+}
+
+SSX_TEST(TrickyRidersAreToldOfElsewhere) {
+  using namespace tricky;
+  WordSender sender;
+  WordReceiver receiver;
+  RiderState state;
+  RiderWord word{.motion = 5, .finished = true, .punches = true, .surface = 3, .wipeoutSurface = 4, .slip = 1.0f, .dig = -300.0f, .lean = 0.5f, .landSpeed = 900.0f, .sinceTouch = 1.0f};
+  word.display.boost = 0.5f, word.display.fakie = true, word.display.ubers = 2, word.display.trick = "BS 540 Indy";
+  word.display.events[3] = {.type = ride::kHFX_TrickName, .value = -1200, .base = 600, .lasts = 2.0f, .since = 0.5f};
+  sender.Step(word, state);
+  CHECK(state.heard.size() <= RiderState::kMostHeard && state.display.size() <= RiderState::kMostDisplay);
+  (void)receiver.Step(state, 1.0f / 60.0f);
+  // One step is lost, and what was heard in it comes with the next. What isn't for others stays here.
+  word.calls = {{ride::kHeard_Land, 7, 0.5f}, {ride::kHeard_Checkpoint, 0, 0.0f}};
+  sender.Step(word, state);
+  word.calls = {{ride::kHeard_Wall, -1, 0.0f}};
+  sender.Step(word, state);
+  RiderWord got = receiver.Step(state, 1.0f / 60.0f);
+  CHECK(got.motion == 5 && got.finished && got.punches && !got.waits && got.surface == 3 && got.wipeoutSurface == 4);
+  CHECK(std::abs(got.slip - 1.0f) < 0.001f && std::abs(got.dig + 300.0f) < 1.0f && std::abs(got.lean - 0.5f) < 0.001f && std::abs(got.landSpeed - 900.0f) < 1.0f);
+  CHECK((got.calls == std::vector<RiderWord::Call>{{ride::kHeard_Land, 7, 0.5f}, {ride::kHeard_Wall, -1, 0.0f}}));
+  CHECK(got.shows && std::abs(got.display.boost - 0.5f) < 0.01f && got.display.fakie && got.display.ubers == 2 && got.display.trick == word.display.trick);
+  CHECK(got.display.events[3].type == ride::kHFX_TrickName && got.display.events[3].value == -1200 && got.display.events[3].base == 600);
+  CHECK(receiver.Step(state, 1.0f / 60.0f).calls.empty());  // the same again
+  for (int i = 0; i < 100; ++i) got = receiver.Step(state, 1.0f / 60.0f);
+  CHECK(got.display.events[3].type == ride::kHFX_None);  // over by itself
+
+  // The most there can be of it still fits.
+  word.display.trick.assign(200, 'x');
+  for (auto& e : word.display.events) e = {.type = ride::kHFX_TrickGoal, .value = 1 << 26, .base = 1, .lasts = 90.0f, .since = 1.0f};
+  word.calls.assign(300, {ride::kHeard_Land, 1, 1.0f});
+  sender.Step(word, state);
+  CHECK(state.heard.size() <= RiderState::kMostHeard && state.display.size() <= RiderState::kMostDisplay);
+  got = receiver.Step(state, 0.0f);
+  CHECK(!got.calls.empty() && got.display.events[11].type == ride::kHFX_TrickGoal && got.display.trick.size() < 112);
+
+  const std::vector<u8> punch = PackPunch({400.0f, {0, 1, 0}});
+  CHECK(ReadPunch(punch) && ReadPunch(punch)->impulse == 400.0f && ReadPunch(punch)->way.y == 1.0f);
+  CHECK(!ReadPunch(PackPunch({std::nanf(""), {0, 1, 0}})) && !ReadPunch(PackPunch({-5.0f, {0, 1, 0}})) && !ReadPunch(PackPunch({5.0f, {}})) && ReadPunch(PackPunch({1e30f, {1, 0, 0}}))->impulse < 5000.0f);
+  CHECK(!ReadPunch({}));
+
+  // Anything at all may come from elsewhere.
+  std::mt19937 random(5);
+  const RiderState good = state;
+  for (int i = 0; i < 20000; ++i) {
+    state = good;
+    state.doing = random();
+    for (std::vector<u8>* of : {&state.heard, &state.display}) {
+      for (int k = static_cast<int>(random() % 4); k > 0; --k) (*of)[random() % of->size()] = static_cast<u8>(random());
+      if (random() % 4 == 0) of->resize(random() % 300, static_cast<u8>(random()));
+    }
+    const RiderWord& any = receiver.Step(state, 1.0f / 60.0f);
+    CHECK(any.motion >= 0 && any.motion <= 6 && any.surface >= 0 && any.surface < ride::eST_Num && any.wipeoutSurface < ride::eST_Num && any.display.trick.size() < 112);
+    CHECK(std::isfinite(any.dig) && std::isfinite(any.landSpeed));
+    for (const auto& c : any.calls) CHECK(c.what >= 0 && c.what < ride::kHeard_Num && std::isfinite(c.amount));
+    for (const auto& e : any.display.events) CHECK(e.type == 0 || (e.type > 0 && e.type <= ride::kHFX_TrickGoal && e.lasts != 0.0f));
   }
 }

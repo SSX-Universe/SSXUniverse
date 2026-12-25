@@ -7,6 +7,7 @@
 // The copies reach all of it through one pointer, which every call here sets; they can only be used by one thread at a time.
 #include "../own_course.h"
 #include "../rider_model.h"
+#include "rider_word.h"
 #include "ssx/online/course_life.h"
 #include "ssx/online/ground.h"
 #include "ssx/online/options.h"
@@ -89,7 +90,18 @@ public:
   void Step(std::span<const RideInput> inputs);
   void Meet(CourseLife* life);
   void Take(const LifeGift& gift);
-  void Place(size_t rider, const RiderState* state);  // for one whom another machine moves
+  // For one whom another machine moves: where they are, and what else it says of them.
+  void Place(size_t rider, const RiderState* state, const RiderWord* word);
+  RiderWord Word(size_t rider) const;  // what to say of one who is moved here, after a step
+  bool Here(size_t rider) const;       // moved by this machine
+  // Punches that this machine's riders gave others' in the last step, and one that one of them gets.
+  struct Hit {
+    size_t from = 0, to = 0;
+    float impulse = 0.0f;  // cm/s
+    Vec3 way;
+  };
+  std::vector<Hit> TakeHits();
+  void Punched(const Hit& hit);
   void Show(size_t rider, RiderState& state);         // as they are after a step
   // Whom the camera shows: 0 the first player as they play, others as the game's replays do.
   void Watch(size_t rider);

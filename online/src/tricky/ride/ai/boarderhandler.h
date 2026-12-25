@@ -91,6 +91,7 @@ class cWipeOutMotion : virtual public cBoarder, private cWipeoutMotionState {
 
 public:
     float getInAirSec() const { return InAirSec; } // ONLINE: for the sounds
+    void setInAirSec(float seconds) { InAirSec = seconds; } // ONLINE: of one whom another machine moves
     void gainFocus(int previous);
     void loseFocus(int next);
     void resolve();

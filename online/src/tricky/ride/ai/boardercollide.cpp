@@ -130,6 +130,9 @@ void cBoarder::checkOpponentCollisions()
                 impulse += push * (other->Velocity - Velocity) * mass / (mass + otherMass);
                 if (impulse > 0.0f) {
                     float strength = lerpByte(0.54663557f, 1.2865676f, Entry->Stats[kAbility_Collision]);
+                    if (other->Elsewhere) { // ONLINE: their own machine works out what it does to them
+                        cRace::Now->Blows.push_back({ AIIndex, other->AIIndex, impulse * strength, normal });
+                    }
                     if (other->doOpponentCollision(this, theirs, normal, impulse * strength)) {
                         awardKnockdown();
                         other->recordWipeout();
@@ -145,6 +148,12 @@ void cBoarder::checkOpponentCollisions()
     }
 }
 
+// ONLINE
+bool cBoarder::isPunching()
+{
+    return Elsewhere ? ElsewherePunches : RiderAnim.getCurrentAnimCategory(kSEQR_Graft) == kANCAT_Punch;
+}
+
 // Gives the rider an impulse from another one; returns whether it threw them (SSX 3's cRider::doOpponentCollision).
 bool cBoarder::doOpponentCollision(cBoarder* other, tOpponentInfo* slot, const t4Vector& direction, float impulse)
 {
@@ -156,6 +165,18 @@ bool cBoarder::doOpponentCollision(cBoarder* other, tOpponentInfo* slot, const t
         impulse = impulse < 500.0f ? impulse : 500.0f;
     }
     float up = direction * GroundNormal * impulse;
+    if (Elsewhere) { // ONLINE: for who is moved by another machine there is only what comes of it for the one who did it
+        if (MotionState == MS_Wipeout || MotionState == MS_WipeoutRecover || (MotionState == MS_Air && up > 0.0f)) {
+            return false;
+        }
+        float hard = gGameData.Roster.Mode == kGameModePracticeKnockdown ? 530.50287f : 733.9661f;
+        if (hard < hardness || MotionState == MS_Railslide) {
+            flagEventKnockdown(other);
+            SayKnockdown(gpBXAudio, this, other);
+            return true;
+        }
+        return false;
+    }
     // A hard hit along the way the rider goes, from ahead or behind, throws them into the air.
     if (hardness > 1000.0f && MotionState == MS_Ground && EA::Math::fAbs(angle) < deg2rad(45) && up > 0.0f) {
         LaunchAmount = 1.0f;
@@ -192,13 +213,13 @@ bool cBoarder::doOpponentCollision(cBoarder* other, tOpponentInfo* slot, const t
         hit.Vel = impulse;
         flagEventWipeout(hit);
         flagEventKnockdown(other);
-        PlayBumpSpeech(gpBXAudio, other, this, other->RiderAnim.getCurrentAnimCategory(kSEQR_Graft) != kANCAT_Punch, 1);
+        PlayBumpSpeech(gpBXAudio, other, this, !other->isPunching(), 1);
         SayKnockdown(gpBXAudio, this, other);
         return true;
     }
     if (hardness > 167.31738f) {
         doBump(direction, 0);
-        if (other->RiderAnim.getCurrentAnimCategory(kSEQR_Graft) == kANCAT_Punch) {
+        if (other->isPunching()) {
             flagEventHardBump(other);
             PlayBumpSpeech(gpBXAudio, other, this, 0, 0);
         } else {

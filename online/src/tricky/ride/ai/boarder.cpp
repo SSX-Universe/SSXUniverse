@@ -1667,6 +1667,9 @@ void cBoarder::flagEventWipeout(const tCollideInfo& wipeOut)
 
 int cBoarder::hasFinishedWaiting()
 {
+    if (Elsewhere) { // ONLINE
+        return ElsewhereWaits;
+    }
     int result = 0;
     if (FinishTime >= 0 && ControlState == CS_FinishLine) {
         result = Handler->isFinishWaitOver() != 0;

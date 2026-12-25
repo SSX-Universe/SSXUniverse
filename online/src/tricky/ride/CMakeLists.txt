@@ -46,6 +46,7 @@ add_library(ssx_online_tricky_ride STATIC
   main/raceprogress.cpp
   main/riderstats.cpp
   outside.cpp
+  party_wire.cpp
   race_stage.cpp
   util/surfprop.cpp
 )

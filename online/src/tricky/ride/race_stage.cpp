@@ -344,6 +344,7 @@ struct RaceStage::Set {
     std::vector<t4Matrix> bones;
     t4Vector good = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);  // where they last were
     bool there = true;
+    std::vector<RiderWord::Call> calls;  // heard of them elsewhere
     bool wasInAir = false;
     float since = 1e9f;
     Vec3 turnedAt;
@@ -360,6 +361,7 @@ struct RaceStage::Set {
   std::vector<LifeGift> gifts;
   StageRules rules;
   bool begun = false;
+  std::vector<Hit> punches;  // got since the last step
   StageCameras cameras;
   size_t watched = 0;
   bool looksBack = false;
@@ -401,6 +403,7 @@ struct RaceStage::Set {
         me.rider = std::move(player);
       }
       race.AI.Boarders[i] = me.rider.get();
+      me.rider->Elsewhere = who[i].by == MovedBy::Elsewhere;
       me.rider->setEntry(static_cast<int>(i), &roster.Entries[i]);
       if (me.player) {
         me.input.setDefaults(&me.pad);
@@ -516,6 +519,22 @@ struct RaceStage::Set {
     }
   }
 
+  // What checkOpponentCollisions does for a punch, of which another machine has worked out how hard it is.
+  void Punch(const Hit& hit) {
+    if (hit.from >= riders.size() || hit.to >= riders.size() || Mine(*riders[hit.from]) || !Mine(*riders[hit.to]) || !riders[hit.from]->there) return;
+    ride::cBoarder &from = *riders[hit.from]->rider, &to = *riders[hit.to]->rider;
+    constexpr float kReach = 1000.0f;  // cm: what is seen of the others is a little off
+    constexpr int kBetween = 20;       // steps
+    ride::tOpponentInfo& last = to.Slots[from.AIIndex];
+    if (~(from.Position - to.Position) > kReach || (last.PunchTick > 0 && last.PunchTick >= race.AI.Tick - kBetween)) return;
+    last.PunchTick = race.AI.Tick;
+    const bool punches = std::exchange(from.ElsewherePunches, true);
+    if (to.doOpponentCollision(&from, &last, Way4(hit.way), hit.impulse)) to.recordWipeout();
+    race.Audio.Punch(&from, &to);
+    ride::SayPunch(&race.Audio, &to);
+    from.ElsewherePunches = punches;
+  }
+
   // cCountdownHandler and cRaceHandler.
   void StepRace(RidePhase phase, float waits) {
     ride::cAI& ai = race.AI;
@@ -562,7 +581,12 @@ void RaceStage::Step(std::span<const RideInput> inputs) {
   s.race.enter();
   s.race.Audio.Heard.clear();
   s.race.Audio.Tricks.clear();
+  s.race.Blows.clear();
+  for (size_t i = 0; i < s.riders.size(); ++i) {
+    for (const RiderWord::Call& c : std::exchange(s.riders[i]->calls, {})) s.race.Audio.Heard.push_back({static_cast<ride::eHeard>(c.what), static_cast<int>(i), c.amount, c.number, -1});
+  }
   for (const LifeGift& gift : std::exchange(s.gifts, {})) s.Give(gift);
+  for (const Hit& hit : std::exchange(s.punches, {})) s.Punch(hit);
   for (const auto& r : s.riders) {
     if (s.Mine(*r)) r->rider->expireAnimation();
   }
@@ -593,7 +617,7 @@ void RaceStage::Step(std::span<const RideInput> inputs) {
   s.StepCamera();
 }
 
-void RaceStage::Place(size_t rider, const RiderState* state) {
+void RaceStage::Place(size_t rider, const RiderState* state, const RiderWord* word) {
   Set& s = *set_;
   if (rider >= s.riders.size() || s.Mine(*s.riders[rider])) return;
   Set::Riding& me = *s.riders[rider];
@@ -611,8 +635,65 @@ void RaceStage::Place(size_t rider, const RiderState* state) {
   }
   r.Heading = std::atan2(-state->board.y.x, state->board.y.y);
   r.Side = Way4(state->board.x), r.Forward = Way4(state->board.y), r.Up = Way4(state->board.z);
+  s.race.enter();
   r.updateTrackPath();
+  r.RiderMetrix.Totals.TotalPoints = static_cast<int>(std::min(state->points, 99999999u));
+  if (!word) return;
+  r.MotionState = static_cast<ride::eMotionState>(word->motion);
+  r.ElsewherePunches = word->punches, r.ElsewhereWaits = word->waits;
+  if (word->finished && r.FinishTime < 0) r.FinishTime = s.race.AI.Tick;
+  r.SurfaceType = word->surface, r.WipeoutSurfaceType = word->wipeoutSurface;
+  r.SlipDir = t4Vector(std::cos(word->slip), std::sin(word->slip), 0.0f, 0.0f);
+  r.DigForce = word->dig, r.Lean.X = word->lean, r.LastLandSpeed = word->landSpeed;
+  me.rider->setInAirSec(word->sinceTouch);
+  me.calls = word->calls;
+  if (!word->shows) return;
+  const RiderWord::Display& d = word->display;
+  r.BoostPowerBar = d.boost, r.UberStateSec = d.uberLeft, r.IsRidingFakie = d.fakie;
+  r.RiderMetrix.Totals.NumUberTricks = d.ubers;
+  static_assert(std::tuple_size_v<decltype(d.events)> == ride::cRiderMetrix::kNumHUDfx);
+  for (size_t i = 0; i < d.events.size(); ++i) {
+    ride::tRiderScoreEvent& e = r.RiderMetrix.Events[i];
+    e.set(d.events[i].type, d.events[i].value, d.events[i].base, d.events[i].lasts);
+    e.Time = d.events[i].since;
+  }
+  std::snprintf(r.RiderMetrix.LastTrickName, sizeof(r.RiderMetrix.LastTrickName), "%s", d.trick.c_str());
 }
+
+bool RaceStage::Here(size_t rider) const { return rider < set_->riders.size() && set_->Mine(*set_->riders[rider]); }
+
+RiderWord RaceStage::Word(size_t rider) const {
+  Set& s = *set_;
+  s.race.enter();
+  ride::cBoarderHandler& r = *s.riders[rider]->rider;
+  RiderWord w;
+  w.motion = r.MotionState;
+  w.finished = r.FinishTime >= 0, w.waits = r.hasFinishedWaiting() != 0, w.punches = r.isPunching();
+  w.surface = r.SurfaceType, w.wipeoutSurface = r.WipeoutSurfaceType;
+  w.slip = std::atan2(r.SlipDir.Vector.Y, r.SlipDir.Vector.X), w.dig = r.DigForce, w.lean = r.Lean.X, w.landSpeed = r.LastLandSpeed;
+  w.sinceTouch = r.getInAirSec();
+  for (const ride::tHeard& h : s.race.Audio.Heard) {
+    if (h.Rider == static_cast<int>(rider)) w.calls.push_back({static_cast<int>(h.What), h.Number, h.Amount});
+  }
+  RiderWord::Display& d = w.display;
+  d.boost = r.BoostPowerBar, d.uberLeft = r.UberStateSec, d.fakie = r.IsRidingFakie, d.ubers = r.RiderMetrix.Totals.NumUberTricks;
+  for (size_t i = 0; i < d.events.size(); ++i) {
+    const ride::tRiderScoreEvent& e = r.RiderMetrix.Events[i];
+    d.events[i] = {e.Type, e.Value, e.BasePoints, e.Duration, e.Time};
+  }
+  d.trick = r.RiderMetrix.LastTrickName;
+  w.shows = true;
+  return w;
+}
+
+std::vector<RaceStage::Hit> RaceStage::TakeHits() {
+  std::vector<Hit> all;
+  for (const ride::cRace::tBlow& b : std::exchange(set_->race.Blows, {})) all.push_back({static_cast<size_t>(b.From), static_cast<size_t>(b.To), b.Impulse, ToVec3(b.Direction)});
+  return all;
+}
+
+// Felt at the next step, so that it is heard with it.
+void RaceStage::Punched(const Hit& hit) { set_->punches.push_back(hit); }
 
 void RaceStage::Show(size_t rider, RiderState& state) {
   Set& s = *set_;
@@ -643,6 +724,10 @@ void RaceStage::Show(size_t rider, RiderState& state) {
   if (state.inAir != me.wasInAir) me.wasInAir = state.inAir, me.since = 0.0f, me.turnedAt = state.board.offset;
   else me.since += 1.0f / 60.0f;
   state.flight.since = me.since, state.flight.turnedAt = me.turnedAt;
+  // Where the game expects them to come down.
+  state.flight.landsIn = state.inAir && std::isfinite(r.AirPredictor.AirTimeLeft) ? std::max(r.AirPredictor.AirTimeLeft, 0.0f) : 0.0f;
+  state.flight.landsAt = ToVec3(r.AirPredictor.GuessLandPosition) * kMetres;
+  if (!Finite(state.flight.landsAt)) state.flight.landsIn = 0.0f, state.flight.landsAt = {};
   state.points = static_cast<u32>(std::max(r.RiderMetrix.Totals.TotalPoints, 0));
   state.fade = std::clamp(r.FadeAlpha, 0.0f, 1.0f);
   auto show = std::make_shared<RideShow>();

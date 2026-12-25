@@ -3,6 +3,7 @@
 #include "hud/hud.h"
 #include "racesound/race_sounds.h"
 #include "own_course.h"
+#include "ride/party_wire.h"
 #include "ride/camera_files.h"
 #include "ride/race_stage.h"
 #include "rider_archive.h"
@@ -35,6 +36,7 @@ public:
     for (const auto& [number, bytes] : *banks_) data.push_back({number, bytes});
     stage_ = std::make_unique<RaceStage>(ground, route, OwnCourseOf(ground), riders, data, std::move(cameras), buttons, rules);
     states_.resize(stage_->Count());
+    senders_.resize(states_.size()), receivers_.resize(states_.size());
     Show();
   }
 
@@ -44,7 +46,18 @@ public:
     Show();
   }
   const RiderState& State(size_t rider) const override { return states_[rider]; }
-  void Place(size_t rider, const RiderState* state) override { stage_->Place(rider, state); }
+  void Place(size_t rider, const RiderState* state) override {
+    if (rider >= states_.size() || stage_->Here(rider)) return;
+    stage_->Place(rider, state, state ? &receivers_[rider].Step(*state, 1.0f / 60.0f) : nullptr);
+  }
+  std::vector<online::Blow> TakeBlows() override {
+    std::vector<online::Blow> all;
+    for (const RaceStage::Hit& h : stage_->TakeHits()) all.push_back({h.from, h.to, PackPunch({h.impulse, h.way})});
+    return all;
+  }
+  void Receive(const online::Blow& blow) override {
+    if (const std::optional<Punch> punch = ReadPunch(blow.what)) stage_->Punched({blow.from, blow.to, punch->impulse, punch->way});
+  }
   void Watch(size_t rider) override {
     stage_->Watch(rider);
     stage_->View(states_[0].camera);
@@ -58,6 +71,7 @@ private:
   void Show() {
     for (size_t i = 0; i < states_.size(); ++i) {
       stage_->Show(i, states_[i]);
+      if (stage_->Here(i)) senders_[i].Step(stage_->Word(i), states_[i]);
       if (!shown_[i]) states_[i].bones.clear(), states_[i].shapes.clear();
     }
     if (!states_.empty()) stage_->View(states_[0].camera);
@@ -67,6 +81,8 @@ private:
   std::shared_ptr<const Banks> banks_;
   std::unique_ptr<RaceStage> stage_;
   std::vector<RiderState> states_;
+  std::vector<WordSender> senders_;
+  std::vector<WordReceiver> receivers_;  // of those whom other machines move
 };
 
 // Without riders, when the game's files can't be read: everybody stays where they are.

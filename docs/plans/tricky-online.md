@@ -111,6 +111,8 @@ tests).
 5. **Together.** What others have to know of a Tricky rider (flights, tricks, sounds, hits) sent and checked like SSX 3's;
    raising `kCompatibility`; and the lobby in Tricky's style (below).
    *Done when* two machines finish a race on Garibaldi, also with the connection made bad on purpose.
+   *Done so far:* all but the lobby. Two players and two computer riders finish Garibaldi on one computer with 150 ms delay
+   and a tenth of the packets lost. Not tried between two computers.
 6. **Mixing.** See below.
 
 ## Mixing the games

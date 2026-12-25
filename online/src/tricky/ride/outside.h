@@ -229,6 +229,13 @@ struct cRace {
     cCourseData* Course = 0;
     cAnimBankMan* Banks = 0;
     cAggressionManager* Aggression = 0;
+    // Punches of riders whom another machine moves, for that one to let them feel.
+    struct tBlow {
+        int From, To;
+        float Impulse;
+        t4Vector Direction;
+    };
+    std::vector<tBlow> Blows;
     cRandom Random, AIRandom; // of its own, as the course's things have theirs
 };
 

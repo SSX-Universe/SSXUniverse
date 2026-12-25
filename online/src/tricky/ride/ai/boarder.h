@@ -134,6 +134,7 @@ public:
     /* 0x1C8 */ float LeanAngle;
     /* 0x1CC */ eRailslideMode RailslideMode;
     /* 0x1D0 */ float PunchAngle; // descriptive name
+    bool Elsewhere = false, ElsewherePunches = false, ElsewhereWaits = false; // ONLINE: another machine moves them, and says so of them
     /* 0x1D4 */ int CurGrab; // descriptive names: the grab, kIS_NoGrab for none
     /* 0x1D8 */ int TweakState; // a tTweakState
     /* 0x1DC */ int GrabHoldTicks; // how long the hand has been on the board
@@ -239,6 +240,7 @@ public:
     // Descriptive name: getBoardKind as a number. Nothing calls it.
     int getBoardNumber() { return BoardKind; }
     int getMotionState() { return MotionState; }
+    bool isPunching(); // ONLINE: what shows of it, for riders who are elsewhere too
     eControlState getControlState() { return ControlState; }
     virtual void flagEventPathEvent(tPathEventNode* event);
     // Descriptive name: shakes the player's pad when the rider hits a surface, by the speed into it.
