@@ -54,7 +54,11 @@ shared once it is seen to be; structures read from files as they lie never are.
 
 ## To be found out
 
-- The port has no recorder for rides yet (`record_ride`, `record_view`), which steps 4's comparison needs. That is the port's to add.
+- Found out: the port records rides (`--game-option=record_ride=<file>`, `record_view=<file>`; format in
+  `games/ssx/port/game/tick.cpp`), which step 4's comparison needs. Not tried from here yet.
+- The port moves to decomp `868c23c9`. Said of `dbadd637` and not yet checked: trick-name tables off by one, two grabs swapped, the
+  board trail's sides swapped, wrong values for `AnimLean`, `RailBoardTolScale`, `BoostPulse` and `BoostPulseHold`; its `tVenue`
+  names are in Tricky's order and wrong. Look at these again in the new tree before step 4.
 - Found out: the table of riders goes on after the eight with sixteen names that have no files of their own.
 - Names of SSX's speech library clash with the other two's unless they are put in a namespace.
 - Which events the warm-up course has: it may only be for the lessons. It isn't listed until that is known.
