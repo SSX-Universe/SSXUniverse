@@ -59,6 +59,8 @@ struct FogUniforms {
   float exponent;
   float density;
   float colour[3];
+  float reversed;  // as VisibleUniforms'
+  float unused[3];
 };
 static_assert(sizeof(FogUniforms) % 16 == 0);
 
@@ -67,7 +69,8 @@ struct VisibleUniforms {
   float bounds[4];
   float depth;
   float scale;
-  float unused[2];
+  float reversed;  // 1 when the frame's depth is 1 near .. 0 far
+  float unused;
 };
 static_assert(sizeof(VisibleUniforms) % 16 == 0);
 
@@ -333,6 +336,7 @@ struct GfxPlayer::Impl {
 
   int renderScale = 3;
   i32 frameWidth = 0, frameHeight = 0;     // the module's frame size
+  bool depthReversed = false;              // the frame being played's depth_reversed
   u32 targetWidth = 0, targetHeight = 0;   // ours (frame * renderScale)
   rhi::TextureHandle frameColour, frameDepth, frameCopy, picture;
   bool hasPicture = false;
@@ -744,6 +748,7 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
       v.bounds[3] = static_cast<float>(clipped ? std::min(d.scissor[1] + d.scissor[3], frameHeight) : frameHeight);
       v.depth = d.visible_depth;
       v.scale = static_cast<float>(renderScale);
+      v.reversed = depthReversed ? 1.0f : 0.0f;
       cl.PushVertexUniforms(0, &v, sizeof(v));
     }
     ScissorRect(cl, pass.target, d.scissor);
@@ -797,7 +802,7 @@ void GfxPlayer::Impl::RunClear(rhi::CommandList& cl, const SsxGfxPass& pass) {
     if (pass.target < 0) {
       rp.depth = frameDepth;
       rp.depthLoad = rhi::LoadOp::Clear;
-      rp.clearDepth = 1.0f;
+      rp.clearDepth = depthReversed ? 0.0f : 1.0f;
     }
     cl.BeginRendering(rp);
     cl.EndRendering();
@@ -878,6 +883,7 @@ void GfxPlayer::Impl::RunFog(rhi::CommandList& cl, const SsxGfxPass& pass) {
   u.exponent = static_cast<float>(pass.fog_exponent);
   u.density = pass.fog_density;
   std::memcpy(u.colour, pass.colour, sizeof(u.colour));
+  u.reversed = depthReversed ? 1.0f : 0.0f;
   cl.PushFragmentUniforms(0, &u, sizeof(u));
   cl.Draw(3, 0);
   cl.EndRendering();
@@ -940,6 +946,7 @@ rhi::TextureHandle GfxPlayer::DepthTexture() const { return impl_->frameDepth; }
 
 void GfxPlayer::Play(rhi::CommandList& cl, const SsxGfxFrame& frame) {
   Impl& s = *impl_;
+  s.depthReversed = frame.depth_reversed != 0;
   s.EnsureTargets(frame.width, frame.height);
   s.EnsureBuffers(frame);
   if (frame.vertex_count > 0) cl.UploadBuffer(s.vertices, 0, frame.vertices, frame.vertex_count * sizeof(SsxGfxVertex));

@@ -320,10 +320,9 @@ void draw_char_chain(const unsigned char* chain, const t4Matrix* const* bones, i
     if (!chain || boneCount <= 0) return;
     const DecodedChain* dc = decode_chain(chain, morphs);
     if (!dc->ok) return;
-    float net[4][4], screen[4][4], netScreen[4][4];
+    float net[4][4], netScreen[4][4];
     load(*view.net, net);
-    screen_map(*view.screenScale, *view.screenOffset, screen);
-    multiply(net, screen, netScreen);
+    screen_map(net, *view.screenScale, *view.screenOffset, netScreen);
 
     SsxGfxSkin skin = {};
     skin.mesh = dc->mesh.id;

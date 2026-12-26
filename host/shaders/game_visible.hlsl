@@ -12,7 +12,8 @@ cbuffer VisibleUniforms : register(b0, space1) {
   float4 bounds;  // x0, y0, x1, y1: samples outside are left out
   float depth;    // the point's depth: a sample at this or further leaves it in view
   float scale;    // texels of the depth texture to a frame pixel
-  float2 unused;
+  float reversed; // 1 when the depth is 1 near .. 0 far, so that further is less
+  float unused;
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 0)]] Texture2D<float> frameDepth : register(t0, space0);
@@ -42,7 +43,8 @@ float Visibility() {
       const float2 p = rect.xy + float2(x, y);
       if (p.x < bounds.x || p.y < bounds.y || p.x >= bounds.z || p.y >= bounds.w) continue;
       samples += 1.0;
-      if (frameDepth.Load(int3((p + 0.5) * scale, 0)) >= depth) visible += 1.0;
+      const float d = frameDepth.Load(int3((p + 0.5) * scale, 0));
+      if (reversed > 0.5 ? d <= depth : d >= depth) visible += 1.0;
     }
   }
   const float area = float(w * h);

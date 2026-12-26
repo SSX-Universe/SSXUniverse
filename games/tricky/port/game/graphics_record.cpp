@@ -21,6 +21,7 @@
 #include "render/ps2drawstate.h"
 
 #include "../core/log.h"
+#include "graphics_mesh.h"
 #include "graphics_native.h"
 #include "ps2/tick.h"
 #include "port_game.h"
@@ -281,12 +282,12 @@ SsxGfxDraw make_draw(const tPS2DrawState& s, bool textured, bool lightmap = fals
         break;
     }
     d.alpha_ref = (float)(s.AlphaReference & 0xFF) / 255.0f;
-    switch (s.DepthTest) { // the depth test, the GS's larger-is-nearer turned round: 0 nearer, 1 as near, 2 none
+    switch (s.DepthTest) { // the depth test, larger is nearer as on the GS: 0 nearer, 1 as near, 2 none
     case 0:
-        d.depth_test = SSX_GFX_COMPARE_LESS;
+        d.depth_test = SSX_GFX_COMPARE_GREATER;
         break;
     case 1:
-        d.depth_test = SSX_GFX_COMPARE_LESS_EQUAL;
+        d.depth_test = SSX_GFX_COMPARE_GREATER_EQUAL;
         break;
     default:
         d.depth_test = SSX_GFX_COMPARE_ALWAYS;
@@ -427,7 +428,7 @@ void split_see_through()
         if (!g.blendKeys[i]) continue;
         SsxGfxDraw blended = g.draws[i];
         blended.depth_write = 0;
-        blended.depth_test = SSX_GFX_COMPARE_LESS_EQUAL;
+        blended.depth_test = SSX_GFX_COMPARE_GREATER_EQUAL;
         const int target = g.drawTargets[i];
         g.draws[i].alpha_ref = 125.0f / 255.0f; // of 128, all but solid
         push_draw(blended, g.blendKeys[i]);
@@ -466,7 +467,7 @@ uint32_t vertex(const ScreenVertex& v, const unsigned char rgba[4])
     const float py = v.y / 16.0f - (2048.0f - th / 2.0f);
     o.x = px * 2.0f / tw - 1.0f;
     o.y = 1.0f - py * 2.0f / th;
-    const float z = 1.0f - v.z / 16777216.0f;
+    const float z = v.z / 16777216.0f;
     o.z = z < 0.0f ? 0.0f : (z > 1.0f ? 1.0f : z);
     o.w = 1.0f;
     o.u = v.u;
@@ -615,7 +616,7 @@ void add_light(int textureId, const SeenBox& box, const ScreenVertex* corners, c
     d.visible_rect[1] = (float)box.y;
     d.visible_rect[2] = (float)box.width;
     d.visible_rect[3] = (float)box.height;
-    d.visible_depth = 1.0f - (box.z + 0.5f) / 16777216.0f; // half a step off, as the depths compared are rounded
+    d.visible_depth = (box.z + 0.5f) / 16777216.0f; // half a step off, as the depths compared are rounded
     SsxGfxDraw& to = current_draw_keyed(0, for_target(d)); // the lowest key: after everything else
     for (int i = 0; i < count; i++) g.indices.push_back(vertex(corners[i], rgba[i]));
     to.index_count += (uint32_t)count;
@@ -644,18 +645,19 @@ static uint32_t cut_at_near(uint32_t a, uint32_t b, uint32_t c)
     for (int i = 0; i < 3; i++) {
         const uint32_t at = corners[i], next = corners[(i + 1) % 3];
         const SsxGfxVertex p = g.vertices[at], q = g.vertices[next];
-        if (p.z >= 0.0f) kept[count++] = at;
-        if ((p.z < 0.0f) == (q.z < 0.0f)) continue;
+        const float inP = p.w - p.z, inQ = q.w - q.z; // how far behind the near plane
+        if (inP >= 0.0f) kept[count++] = at;
+        if ((inP < 0.0f) == (inQ < 0.0f)) continue;
         // From the nearer end whichever way round the edge is, so that two triangles get the same point on a shared one.
-        const SsxGfxVertex& from = p.z < 0.0f ? p : q;
-        const SsxGfxVertex& to = p.z < 0.0f ? q : p;
-        const float part = from.z / (from.z - to.z);
+        const SsxGfxVertex& from = inP < 0.0f ? p : q;
+        const SsxGfxVertex& to = inP < 0.0f ? q : p;
+        const float part = fabsf(inP < 0.0f ? inP : inQ) / (fabsf(inP) + fabsf(inQ));
         const auto mix = [part](float x, float y) { return x + (y - x) * part; };
         SsxGfxVertex o = from;
         o.x = mix(from.x, to.x);
         o.y = mix(from.y, to.y);
-        o.z = 0.0f;
         o.w = mix(from.w, to.w);
+        o.z = o.w;
         o.u = mix(from.u, to.u);
         o.v = mix(from.v, to.v);
         o.r = mix(from.r, to.r);
@@ -733,10 +735,10 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
         SsxGfxVertex o = {};
         o.x = (h.x / 16.0f - baseX * h.w + ui_shift_pixels() * h.w) * 2.0f / tw - h.w;
         o.y = h.w - (h.y / 16.0f - baseY * h.w) * 2.0f / th;
-        o.z = h.w - h.z / 16777216.0f;
+        o.z = h.z / 16777216.0f;
         // Past the far end the GS keeps its smallest z rather than leaving the pixel out (the PS2's programs clip only
         // against the guard band, sideways), and the game puts its backdrops there: so does this.
-        if (h.w > 0.0f && o.z > h.w * 0.99999f) o.z = h.w * 0.99999f; // just inside, as rounding may clip at it
+        if (h.w > 0.0f && o.z < h.w * kFarthest) o.z = h.w * kFarthest;
         o.w = h.w;
         o.u = h.u;
         o.v = h.v;
@@ -750,7 +752,8 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
     }
     for (int i = 2; i < count; i++) { // a strip's triangles, every other one turned round
         const uint32_t a = first + i - 2, b = first + i - 1, c = first + i;
-        if (g.vertices[a].z < 0.0f || g.vertices[b].z < 0.0f || g.vertices[c].z < 0.0f) {
+        const auto tooNear = [](uint32_t i) { return g.vertices[i].z > g.vertices[i].w; };
+        if (tooNear(a) || tooNear(b) || tooNear(c)) {
             d.index_count += (i & 1) ? cut_at_near(b, a, c) : cut_at_near(a, b, c);
             continue;
         }
@@ -812,9 +815,27 @@ float* add_rows(int count, uint32_t* first)
     return g.rows.data() + (size_t)*first * 4;
 }
 
-void screen_map(const t4Vector& scale, const t4Vector& offset, float m[4][4])
+// screen_z's a * w + b, on the GS's scale; b is 0 for an orthographic projection.
+static struct {
+    float a = 0.0f, b = 0.0f, centre = 0.0f;
+} gDepth;
+
+void set_depth_range(float nearZ, float farZ, float centre)
 {
-    memset(m, 0, sizeof(float) * 16);
+    const float part = nearZ > 0.0f ? 2.0f * nearZ / (farZ - nearZ) : 0.0f;
+    gDepth = {-centre * part, centre * part * farZ, centre};
+}
+
+float screen_z(const t4Vector& c, const t4Vector& scale, const t4Vector& offset)
+{
+    if (gDepth.b == 0.0f) return c.z() * scale.z() + c.w() * offset.z();
+    return c.w() * (gDepth.a + (offset.z() - gDepth.centre)) + gDepth.b; // the offset has the viewport's z bias
+}
+
+void screen_map(const float net[4][4], const t4Vector& scale, const t4Vector& offset, float out[4][4])
+{
+    float m[4][4];
+    memset(m, 0, sizeof(m));
     float w, h;
     target_size(&w, &h);
     const float baseX = 2048.0f - w / 2.0f - ui_shift_pixels(), baseY = 2048.0f - h / 2.0f;
@@ -822,9 +843,13 @@ void screen_map(const t4Vector& scale, const t4Vector& offset, float m[4][4])
     m[3][0] = (offset.x() - baseX) * 2.0f / w - 1.0f;
     m[1][1] = -scale.y() * 2.0f / h;
     m[3][1] = 1.0f - (offset.y() - baseY) * 2.0f / h;
-    m[2][2] = -scale.z() / 16777216.0f;
-    m[3][2] = 1.0f - offset.z() / 16777216.0f;
+    m[2][2] = scale.z() / 16777216.0f;
+    m[3][2] = offset.z() / 16777216.0f;
     m[3][3] = 1.0f;
+    multiply(net, m, out);
+    if (gDepth.b == 0.0f) return;
+    for (int r = 0; r < 4; r++) out[r][2] = out[r][3] * ((gDepth.a + (offset.z() - gDepth.centre)) / 16777216.0f);
+    out[3][2] += gDepth.b / 16777216.0f;
 }
 
 void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& s, const tPS2DrawState* sortState,
@@ -1026,6 +1051,7 @@ void present(unsigned int clearColour, int pictureTop, int pictureHeight)
     frame.row_count = (uint32_t)(g.rows.size() / 4);
     frame.passes = passes.data();
     frame.pass_count = (uint32_t)passes.size();
+    frame.depth_reversed = 1;
     if (++g.frames % 300 == 1) {
         std::string missing;
         for (const auto& u : g.unported) missing += " " + u.first + " x" + std::to_string(u.second);
@@ -1151,6 +1177,13 @@ void set_model_distance(float distance)
 {
     // As cPS2GraphicsMan::CalcSortZ has it, short of the keys of what isn't sorted (sort_key).
     g.modelDistance = distance < 0.0f ? -1 : (int)std::min(distance * (1023.0f / 40000.0f), 1021.0f);
+}
+
+void textures_replaced()
+{
+    // What the host has under these numbers are the last set's textures. Memory is used again, so another set's can be of
+    // the same size at the same address, and a number that was a shadow's to draw into can be a rider's clothes now.
+    g.sent.clear();
 }
 
 void texture_changed(int textureId)
