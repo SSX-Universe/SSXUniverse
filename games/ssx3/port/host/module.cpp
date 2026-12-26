@@ -92,6 +92,7 @@ void apply_test_options(const SsxHostApi* host)
         {"quick_race_loop", "SSX3AR_RACE_LOOP"},
         {"quick_race_players", "SSX3AR_RACE_PLAYERS"},
         {"test_speed", "SSX3AR_TEST_SPEED"},
+        {"slow_reads", "SSX3AR_SLOW_READS"},
         {"record_ride", "SSX3AR_RECORD_RIDE"},
         {"record_view", "SSX3AR_RECORD_VIEW"},
     };

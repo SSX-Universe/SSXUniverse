@@ -20,11 +20,15 @@
 //   - a service thread pumps only if runnable operations have sat unserviced for kServiceIdle (the main thread
 //     stalled): the PS2 reader thread's guarantee that queued reads finish on their own.
 // One thread pumps at a time and runs one operation at a time (the PS2's exec/waitlevel rule), so callbacks never
-// run concurrently with each other. The pump runs operations synchronously (reads from the disc files or a host
-// file are quick) and calls each callback on its own thread, after the operation's status is set and without the
+// run concurrently with each other. The pump calls each callback on its own thread, after the operation's status is set and without the
 // file system's lock held, so a callback may queue the next operation (it runs in the same pump) or wait for one.
 // FILESYS_* calls themselves only queue: a callback is never called from inside FILESYS_open/read/... except
 // FILESYS_callbackop's own call for an operation that has already finished, as on the PS2.
+// Reads are done by a reader thread, as the PS2's drive did them while the game went on: a hard disk can take a tenth of a second
+// and more to find a file it hasn't read before, and most of the game's are read in the middle of a race (a rider's words, an
+// animation, a song's next piece). The pump gives the reader the operation, waits only as long as a file takes that the
+// system still has in memory (kReadAtOnce), and otherwise leaves it as the running operation for a later pump to finish.
+// Everything else (looking a file up, headers of big files) the pump does itself.
 // FILESYS_waitop returns only after the operation's callback has returned, so a waiter never frees state a
 // callback on another thread is still using.
 //
@@ -40,7 +44,9 @@
 //   - a read at or past the end gives 0 bytes (retail returned a negative count);
 //   - FILESYS_atomic limits nest across threads (the lowest limit in force applies) instead of save/restore,
 //     which could leave the limit stuck when two threads overlap.
+#include <stdlib.h>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
@@ -53,6 +59,7 @@
 #include "../core/threads.h"
 #include "filesys.h"
 #include "filesys_native.h"
+#include "ps2/tick.h"
 #include "synctask.h"
 
 // --- data the excluded unit defined (names from filesys.h) -------------------------------------------------
@@ -70,6 +77,7 @@ namespace {
 using Clock = std::chrono::steady_clock;
 constexpr auto kSyncTaskBudget = std::chrono::milliseconds(4);
 constexpr auto kServiceIdle = std::chrono::milliseconds(200);
+constexpr auto kReadAtOnce = std::chrono::microseconds(200);
 
 std::mutex g_lock;                 // the queue, the operation and handle tables, the big file list
 std::condition_variable g_changed; // an operation was queued or finished, or the limit changed
@@ -84,7 +92,16 @@ Clock::time_point g_last_activity; // the last pump, or when the queue last stop
 Clock::time_point g_last_run; // an operation ran
 std::thread* g_service = nullptr;
 bool g_quit = false;
+std::thread* g_reader = nullptr;
 bool g_memory_from_arena = false;
+
+// The read the reader thread has (gFileDevice.exec is its operation until a pump finishes it).
+struct PendingRead {
+    FILEOPERATION_def* fop = nullptr; // none: there is no read
+    bool taken = false;               // the reader is at it
+    std::atomic<bool> done{ false };
+    bool ok = false;
+} g_read;
 std::unordered_map<HANDLE_def*, FILEBIG_def*> g_folder_members; // open members of big files that are folders
 
 // Handles are HANDLE_def addresses in an int: their 4-byte references (ps2/ptr32.h).
@@ -515,7 +532,20 @@ bool pump(Clock::duration budget, int waitOp)
     g_pump_depth++;
     Clock::time_point start = Clock::now();
     bool ran = false;
-    while (gFileDevice.exec == nullptr) {
+    for (;;) {
+        if (gFileDevice.exec != nullptr) {
+            // Only the reader's can be finished here, once it is there.
+            if (gFileDevice.exec != g_read.fop || !g_read.done) break;
+            const bool ok = g_read.ok;
+            g_read.fop = nullptr;
+            lock.unlock();
+            iFILESYS_CommandCompleteCallback(ok);
+            ran = true;
+            lock.lock();
+            g_last_run = Clock::now();
+            if (budget != Clock::duration::zero() && Clock::now() - start >= budget) break;
+            continue;
+        }
         if (waitOp != 0) {
             FILEOPERATION_def* waited = live_op(waitOp);
             if (waited == nullptr || waited->status != 0) break;
@@ -526,6 +556,17 @@ bool pump(Clock::duration budget, int waitOp)
         fop->next = nullptr;
         gFileDevice.numopsqueued--;
         gFileDevice.exec = fop;
+        if (fop->op.sep.type == FOPTYPE_read && !fop->cancelled && fop->amount > 0) {
+            g_read.fop = fop;
+            g_read.taken = false;
+            g_read.done = false;
+            lock.unlock();
+            g_changed.notify_all();
+            const Clock::time_point asked = Clock::now();
+            while (!g_read.done && Clock::now() - asked < kReadAtOnce) std::this_thread::yield();
+            lock.lock();
+            continue;
+        }
         lock.unlock();
         iFILESYS_CommandCompleteCallback(run(fop));
         ran = true;
@@ -547,6 +588,31 @@ int filesys_synctask(int, int)
     return 0;
 }
 
+// The reader thread: does the reads the pumps give it, one at a time.
+void reader_main()
+{
+    // Test runs (the launcher's --game-option=slow_reads=<ms>): every read takes this much longer, as on a slow disk.
+    const char* text = getenv("SSX3AR_SLOW_READS");
+    const auto slow = std::chrono::milliseconds(text ? std::clamp(atoi(text), 0, 2000) : 0);
+    std::unique_lock<std::mutex> lock(g_lock);
+    for (;;) {
+        port::wait_or_leave(g_changed, lock, [] { return g_quit || (g_read.fop != nullptr && !g_read.taken); });
+        if (g_quit) return;
+        g_read.taken = true;
+        const FILEOPERATION_def* fop = g_read.fop;
+        HANDLE_def* handle = fop->handle;
+        const int offset = fop->value, amount = fop->amount;
+        void* data = fop->data;
+        lock.unlock();
+        if (slow.count() > 0) std::this_thread::sleep_for(slow);
+        const bool ok = read_handle(handle, offset, data, amount) == amount;
+        lock.lock();
+        g_read.ok = ok;
+        g_read.done = true;
+        g_changed.notify_all();
+    }
+}
+
 // The service thread: pumps only when runnable operations have waited kServiceIdle with nobody pumping.
 void service_main()
 {
@@ -556,8 +622,9 @@ void service_main()
         g_changed.wait_for(lock, std::chrono::milliseconds(50));
         if (g_quit) break;
         FILEOPERATION_def* head = gFileDevice.opqhead;
-        bool runnable = head != nullptr && head->priority <= limit() && gFileDevice.exec == nullptr
-                     && g_pump_depth == 0;
+        const bool read = gFileDevice.exec != nullptr && gFileDevice.exec == g_read.fop && g_read.done; // waits to be finished
+        bool runnable = g_pump_depth == 0
+                     && (read || (head != nullptr && head->priority <= limit() && gFileDevice.exec == nullptr));
         if (!runnable || Clock::now() - g_last_activity < kServiceIdle) continue;
         lock.unlock();
         if (!warned) {
@@ -578,7 +645,7 @@ namespace filesys {
 bool busy()
 {
     std::lock_guard<std::mutex> lock(g_lock);
-    return gFileDevice.opqhead != nullptr || Clock::now() - g_last_run < std::chrono::milliseconds(100);
+    return gFileDevice.opqhead != nullptr || gFileDevice.exec != nullptr || Clock::now() - g_last_run < std::chrono::milliseconds(100);
 }
 
 bool pump_idle()
@@ -659,6 +726,7 @@ int FILESYS_initadr(int handles, int names, int ops, void* buffer)
     }
     SYNCTASK_add((void*)filesys_synctask, -1, 0);
     g_service = new std::thread(port::start_thread(service_main));
+    g_reader = new std::thread(port::start_thread(reader_main));
     return 1;
 }
 
@@ -678,6 +746,12 @@ void FILESYS_restore(void)
         delete g_service;
         g_service = nullptr;
     }
+    if (g_reader != nullptr) {
+        g_reader->join();
+        delete g_reader;
+        g_reader = nullptr;
+    }
+    g_read.fop = nullptr;
     FILEBIG_def* big = gFileDevice.bigfilelist;
     while (big != nullptr) {
         FILEBIG_def* next = big->next;
@@ -827,7 +901,16 @@ void FILESYS_cancelop(int op)
 // Waits for an operation to finish (and its callback to return), running queued operations itself when no other
 // thread is; the main thread also runs the sync tasks while it waits, as on the PS2. Returns its status, or -3 if
 // op is not (or stops being) a live operation.
+static int wait_op(int op);
+
 int FILESYS_waitop(int op)
+{
+    if (!is_main_thread()) return wait_op(op);
+    PORT_PROFILE("waiting for files"); // the game stands still meanwhile
+    return wait_op(op);
+}
+
+static int wait_op(int op)
 {
     std::unique_lock<std::mutex> lock(g_lock);
     if (live_op(op) == nullptr) return -3;
