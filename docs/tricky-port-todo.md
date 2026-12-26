@@ -3,7 +3,8 @@
 A working list for the project owner and the agent: what is left to bring SSX Tricky up in the launcher, natively from
 its decomp (ADR 0007, [plans/tricky-port.md](plans/tricky-port.md)), and where each item stands. Open work is at the
 top. Once an item is done it moves to "Waiting for an in-game check", and once checked in the game it moves to "Done"
-at the bottom. SSX 3 has a list of its own, [ssx3-port-todo.md](ssx3-port-todo.md); what SSX Online needs from Tricky
+at the bottom. SSX 3 and SSX (2000) have lists of their own, [ssx3-port-todo.md](ssx3-port-todo.md) and
+[ssx-port-todo.md](ssx-port-todo.md); what SSX Online needs from Tricky
 is in [online-todo.md](online-todo.md).
 
 ## Open
@@ -28,6 +29,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Rendering | The last picture dissolving into the next | open | At some camera cuts and falls the PS2 let the last picture shine through for a moment (`SetLastPictureWeight`); the port cuts straight over. |
+| Memory | Check the memory code for what modern functions should replace | open | Asked for by the owner: ports are native, not the PS2's code kept alive. As done in SSX (2000) (`games/ssx/port/game/memory_native.cpp`, `core/arena.cpp`): the game's fixed-size heap (512 MB of the arena), its pools of fixed-size blocks (`bx/blockman`) and its copy and fill routines (`realcore/system/cmn`) give way to one allocator with free lists by size and the C library. |
 | Settings | More than 6 race riders | open | As SSX 3's Event settings; it means the game's fixed limits size themselves (AGENTS.md 8b). |
 | Cheats | More cheats and test tools in F1 > Cheats | open | The game's own codes, unlimited boost and uncapped speed are there. SSX 3's also has freezing riders, saved places, rider sizes and hiding parts of the picture. |
 | Saving | Auto saving | open | Saves are in the shared PS2 cards (`PS2 Memory Cards/mc0`) already. |
