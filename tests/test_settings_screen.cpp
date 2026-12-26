@@ -2517,6 +2517,64 @@ SSX_TEST(ControllerNoticeShowsForAFewSeconds) {
   CHECK(!h.app->DrawNotices(*h.canvas, Vec2(1920.0f, 1080.0f), 20.0));
 }
 
+SSX_TEST(CopyingAndDeletingASaveIsShown) {
+  AppHarness h;
+  std::random_device rd;
+  const auto made = std::filesystem::temp_directory_path() / ("ssx_card_show_" + std::to_string(rd()));
+  const std::u8string wide = made.u8string();
+  const std::string root(wide.begin(), wide.end());
+  const std::string one = platform::JoinPath(root, "mc0"), two = platform::JoinPath(root, "mc1");
+  platform::CreateDirectories(platform::JoinPath(one, "SAVE"));
+  platform::WriteFile(platform::JoinPath(platform::JoinPath(one, "SAVE"), "data"), "x");
+  h.app->SetSaveSource([&] {
+    SaveShelf shelf{"Test Game", {{"Card 1", one, 0, {}}, {"Card 2", two, 0, {}}}};
+    for (SaveCard& card : shelf.cards) {
+      const std::string path = platform::JoinPath(card.path, "SAVE");
+      if (platform::PathExists(path)) card.saves.push_back({path, "SAVE", "A save", 1024, 0, {}, nullptr});
+    }
+    return std::vector<SaveShelf>{shelf};
+  });
+  h.app->OpenMemoryCards();
+  h.Frame();
+  const auto accept = [&] { h.Press(false, false, false, false, true); h.Frame(); };
+  const auto framesUntilAsked = [&] {
+    int frames = 0;
+    while (h.ctx.FocusedId() != MemoryCardScreen::ActionId(0) && frames < 600) h.Frame(), ++frames;
+    return frames;
+  };
+  accept();  // the save
+  accept();  // Copy: done at once, and shown for a while
+  CHECK(platform::PathExists(platform::JoinPath(two, "SAVE")));
+  h.ctx.SetFocus(ui::kNoWidget);
+  const int shown = framesUntilAsked();
+  CHECK(shown > 30 && shown < 200);
+  accept();  // OK
+  CHECK_EQ(h.ctx.FocusedId(), MemoryCardScreen::SaveId(0));
+  accept();
+  h.Press(false, true, false, false, false);
+  accept();  // Delete, which asks
+  CHECK(platform::PathExists(platform::JoinPath(one, "SAVE")));
+  h.Press(false, true, false, false, false);
+  accept();
+  CHECK(!platform::PathExists(platform::JoinPath(one, "SAVE")));
+  h.ctx.SetFocus(ui::kNoWidget);
+  h.Press(false, false, false, false, true);  // skips the rest of it
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), MemoryCardScreen::ActionId(0));
+  accept();
+  CHECK_EQ(h.ctx.FocusedId(), MemoryCardScreen::CardId(0, 0));  // nothing left on this one
+
+  ui::InputFrame mouse;
+  mouse.mousePos = {1920 - 24 - 28, 24 + 28};  // the X
+  mouse.mouseMoved = mouse.mousePressed = mouse.mouseDown = true;
+  h.Frame(mouse);
+  mouse.mouseMoved = mouse.mousePressed = mouse.mouseDown = false;
+  mouse.mouseReleased = true;
+  h.Frame(mouse);
+  CHECK(!h.app->InMemoryCards());
+  platform::RemovePath(root);
+}
+
 SSX_TEST(MemoryCardsOpenFromTheMainScreenAndBackLeaves) {
   AppHarness h;
   h.app->SetSaveSource([] {

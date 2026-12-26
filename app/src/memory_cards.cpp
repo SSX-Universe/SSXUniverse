@@ -18,6 +18,17 @@ Color FromRgba(u32 rgba) {
                static_cast<float>((rgba >> 16) & 0xFFu) / 255.0f, static_cast<float>((rgba >> 24) & 0xFFu) / 255.0f);
 }
 
+std::shared_ptr<const launcher::SaveIconModel> ToModel(std::optional<games::common::Ps2Icon>& icon) {
+  if (!icon) return nullptr;
+  auto model = std::make_shared<launcher::SaveIconModel>();
+  model->texture = std::move(icon->texture);
+  for (const games::common::Ps2IconVertex& v : icon->triangles) model->corners.push_back({v.x, v.y, v.z, v.u, v.v, FromRgba(v.rgba)});
+  model->shapes = std::move(icon->shapes);
+  for (games::common::Ps2IconMove& m : icon->moves) model->moves.push_back({m.shape, std::move(m.keys)});
+  model->seconds = icon->seconds;
+  return model;
+}
+
 launcher::SaveCard ReadCard(const std::string& path, int number) {
   // A card holds as much as the drive it is kept on, so that is the room shown.
   launcher::SaveCard card{std::format("Memory Card (PS2)/{}", number), path, platform::FreeDiskSpace(path), {}};
@@ -28,13 +39,9 @@ launcher::SaveCard ReadCard(const std::string& path, int number) {
     if (!save) continue;
     launcher::SavedGame g{folder, save->folder, save->title, save->bytes, save->modifiedUnix, {}, nullptr};
     for (size_t k = 0; k < 4; ++k) g.background[k] = FromRgba(save->background[k]);
-    if (save->icon) {
-      auto model = std::make_shared<launcher::SaveIconModel>();
-      model->texture = std::move(save->icon->texture);
-      for (const games::common::Ps2IconVertex& v : save->icon->triangles)
-        model->corners.push_back({v.x, v.y, v.z, v.u, v.v, FromRgba(v.rgba)});
-      g.icon = std::move(model);
-    }
+    g.icon = ToModel(save->icon);
+    g.copyIcon = ToModel(save->copyIcon);
+    g.deleteIcon = ToModel(save->deleteIcon);
     card.saves.push_back(std::move(g));
   }
   std::sort(card.saves.begin(), card.saves.end(), [](const auto& a, const auto& b) { return a.folder < b.folder; });

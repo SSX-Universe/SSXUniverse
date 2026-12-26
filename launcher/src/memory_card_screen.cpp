@@ -44,24 +44,38 @@ std::string DateText(i64 unix) {
   return text;
 }
 
+constexpr double kCopySeconds = 1.6, kDeleteSeconds = 1.2;
+
+float Smooth(float x) {
+  x = std::clamp(x, 0.0f, 1.0f);
+  return x * x * (3.0f - 2.0f * x);
+}
+
 // Draws a save's icon into a square picture, `side` pixels, with a depth buffer as the PS2 drew it: turned `angle`
-// about the upright axis and tipped a little towards the viewer, fitted to the picture by the model's own bounds.
-Image RenderIcon(const SaveIconModel& model, u32 side, float angle) {
+// about the upright axis and tipped a little towards the viewer, fitted to the picture by the bounds of
+// all its shapes, so that its size stays while it moves.
+Image RenderIcon(const SaveIconModel& model, u32 side, float angle, double time) {
   Image out;
   out.width = out.height = side;
   out.rgba.assign(static_cast<size_t>(side) * side * 4, 0);
   if (model.corners.size() < 3 || model.texture.Empty()) return out;
   float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
-  for (const auto& k : model.corners) {
-    const float v[3] = {k.x, k.y, k.z};
+  const std::vector<std::array<float, 3>> places = model.At(time);
+  const auto everywhere = [&](const auto& visit) {
+    for (const auto& v : places) visit(v);
+    for (const auto& shape : model.shapes) {
+      for (const auto& v : shape) visit(v);
+    }
+  };
+  everywhere([&](const std::array<float, 3>& v) {
     for (int a = 0; a < 3; ++a) lo[a] = std::min(lo[a], v[a]), hi[a] = std::max(hi[a], v[a]);
-  }
+  });
   const float mx = (lo[0] + hi[0]) * 0.5f, my = (lo[1] + hi[1]) * 0.5f, mz = (lo[2] + hi[2]) * 0.5f;
   float reach = 1e-3f;
-  for (const auto& k : model.corners) {
-    reach = std::max(reach, std::sqrt((k.x - mx) * (k.x - mx) + (k.z - mz) * (k.z - mz)));
-    reach = std::max(reach, std::abs(k.y - my));
-  }
+  everywhere([&](const std::array<float, 3>& v) {
+    reach = std::max(reach, std::sqrt((v[0] - mx) * (v[0] - mx) + (v[2] - mz) * (v[2] - mz)));
+    reach = std::max(reach, std::abs(v[1] - my));
+  });
   const float scale = static_cast<float>(side) * 0.48f / reach, half = static_cast<float>(side) * 0.5f;
   const float c = std::cos(angle), s = std::sin(angle), tilt = 0.25f, ct = std::cos(tilt), st = std::sin(tilt);
   struct P {
@@ -69,8 +83,7 @@ Image RenderIcon(const SaveIconModel& model, u32 side, float angle) {
   };
   std::vector<P> pts(model.corners.size());
   for (size_t i = 0; i < model.corners.size(); ++i) {
-    const auto& k = model.corners[i];
-    const float px = k.x - mx, py = k.y - my, pz = k.z - mz;
+    const float px = places[i][0] - mx, py = places[i][1] - my, pz = places[i][2] - mz;
     const float x = px * c + pz * s, z0 = -px * s + pz * c;
     pts[i] = {half + x * scale, half + (py * ct - z0 * st) * scale, py * st + z0 * ct};  // smaller z is nearer
   }
@@ -121,6 +134,35 @@ Image RenderIcon(const SaveIconModel& model, u32 side, float angle) {
 
 }  // namespace
 
+std::vector<std::array<float, 3>> SaveIconModel::At(double time) const {
+  std::vector<std::array<float, 3>> out(corners.size());
+  float total = 0.0f;
+  if (seconds > 0.0f) {
+    const float at = static_cast<float>(std::fmod(std::max(time, 0.0), static_cast<double>(seconds)));
+    for (const Move& m : moves) {
+      if (m.keys.empty() || m.shape >= shapes.size() || shapes[m.shape].size() != corners.size()) continue;
+      float weight = m.keys.back()[1];
+      for (size_t k = 0; k < m.keys.size(); ++k) {
+        if (at >= m.keys[k][0]) continue;
+        weight = m.keys[k][1];
+        if (k > 0) weight = m.keys[k - 1][1] + (weight - m.keys[k - 1][1]) * (at - m.keys[k - 1][0]) / (m.keys[k][0] - m.keys[k - 1][0]);
+        break;
+      }
+      if (weight == 0.0f) continue;
+      total += weight;
+      for (size_t i = 0; i < out.size(); ++i) {
+        for (size_t a = 0; a < 3; ++a) out[i][a] += shapes[m.shape][i][a] * weight;
+      }
+    }
+  }
+  for (size_t i = 0; i < out.size(); ++i) {
+    if (total > 1e-3f) for (float& v : out[i]) v /= total;
+    else out[i] = {corners[i].x, corners[i].y, corners[i].z};
+  }
+  return out;
+}
+
+ui::WidgetId MemoryCardScreen::CloseId() { return ui::HashId("mc_close"); }
 ui::WidgetId MemoryCardScreen::SaveId(int index) { return ui::HashId("mc_save", index); }
 ui::WidgetId MemoryCardScreen::CardId(int shelf, int card) { return ui::HashId("mc_card", shelf * 16 + card); }
 ui::WidgetId MemoryCardScreen::ActionId(int action) { return ui::HashId("mc_action", action); }
@@ -183,28 +225,32 @@ bool MemoryCardScreen::CopySave(const SavedGame& save, const SaveCard& to) {
 
 bool MemoryCardScreen::DeleteSave(const SavedGame& save) { return !save.path.empty() && platform::RemovePath(save.path); }
 
-void MemoryCardScreen::DrawIcon(render::Canvas& canvas, const SavedGame& save, Vec2 centre, float size, float angle,
-                                float alpha) {
-  const SaveIconModel* model = save.icon.get();
-  if (!model || model->corners.size() < 3 || model->texture.Empty()) {
-    // No icon to show: a plain card.
-    const Rect r(centre.x - size * 0.3f, centre.y - size * 0.4f, size * 0.6f, size * 0.8f);
-    canvas.FillRect(r, theme_.Ink(0.18f * alpha), theme_.Round(size * 0.05f));
-    canvas.StrokeRect(r, theme_.Ink(0.5f * alpha), size * 0.02f, theme_.Round(size * 0.05f));
+const render::CanvasImage* MemoryCardScreen::IconPicture(render::Canvas& canvas, const SavedGame& save, const SaveIconModel* model,
+                                                         float angle, double time) {
+  if (!model || model->corners.size() < 3 || model->texture.Empty()) return nullptr;
+  // Drawn on the CPU with depth, at a fixed size so that a still one is drawn only once; a turning one again each frame.
+  if (angle != 0.0f) return canvas.LiveImage("savedicon-live", RenderIcon(*model, 512u, angle, time));
+  const std::string key = std::format("savedicon:{}:{}", save.path, save.modifiedUnix);
+  return canvas.ImageFromPixels(key, stillIcons_.insert(key).second ? RenderIcon(*model, 256u, 0.0f, 0.0) : Image{});
+}
+
+void MemoryCardScreen::DrawIcon(render::Canvas& canvas, const render::CanvasImage* picture, Vec2 centre, float size, float alpha) const {
+  if (picture) {
+    canvas.DrawImagePart(*picture, Rect(0, 0, 1, 1), Rect(centre.x - size * 0.5f, centre.y - size * 0.5f, size, size), Color(1, 1, 1, alpha));
     return;
   }
-  // Drawn on the CPU with depth, at a fixed size so that a still one is drawn only once; a turning one again each frame.
-  const bool turning = angle != 0.0f;
-  const u32 side = turning ? 512u : 256u;
-  const render::CanvasImage* image = nullptr;
-  if (turning) {
-    image = canvas.LiveImage("savedicon-live", RenderIcon(*model, side, angle));
-  } else {
-    const std::string key = std::format("savedicon:{}:{}", save.path, save.modifiedUnix);
-    image = canvas.ImageFromPixels(key, stillIcons_.insert(key).second ? RenderIcon(*model, side, 0.0f) : Image{});
-  }
-  if (!image) return;
-  canvas.DrawImagePart(*image, Rect(0, 0, 1, 1), Rect(centre.x - size * 0.5f, centre.y - size * 0.5f, size, size), Color(1, 1, 1, alpha));
+  // No icon to show: a plain card.
+  const Rect r(centre.x - size * 0.3f, centre.y - size * 0.4f, size * 0.6f, size * 0.8f);
+  canvas.FillRect(r, theme_.Ink(0.18f * alpha), theme_.Round(size * 0.05f));
+  canvas.StrokeRect(r, theme_.Ink(0.5f * alpha), size * 0.02f, theme_.Round(size * 0.05f));
+}
+
+void MemoryCardScreen::StartWork(const SavedGame& save, bool copying, double now) {
+  acting_ = save;
+  copying_ = copying;
+  gone_ = false;
+  started_ = now;
+  mode_ = Mode::Working;
 }
 
 MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canvas& canvas) {
@@ -225,6 +271,9 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
   const SaveCard* card = Card();
   const SavedGame* chosen = Selected();
   const bool browsing = mode_ == Mode::Browse;
+  // The cards may have been read again since: what was copied or deleted stays on the picture until it's said so.
+  if (mode_ == Mode::Working || mode_ == Mode::Message) chosen = &acting_;
+  const bool working = mode_ == Mode::Working;
   if (!browsing) ui.SetInteractionEnabled(false);
 
   // A save opened: the whole room takes the colours its icon.sys gives, as on the PS2.
@@ -277,8 +326,8 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
   {
     float x = kMargin;
     for (int si = 0; si < static_cast<int>(shelves_.size()); ++si) {
-      const auto& cards = shelves_[static_cast<size_t>(si)].cards;
-      for (int ci = 0; ci < static_cast<int>(cards.size()); ++ci) {
+      const auto& row = shelves_[static_cast<size_t>(si)].cards;
+      for (int ci = 0; ci < static_cast<int>(row.size()); ++ci) {
         const std::string label = shelves_.size() > 1 ? std::format("{} {}", shelves_[static_cast<size_t>(si)].gameName, ci + 1)
                                                         : std::format("Memory Card {}", ci + 1);
         const float w = 40.0f + canvas.MeasureText(theme_.fontSemiBold, 30 * s, label) / s;
@@ -347,7 +396,8 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
       const float hot = ui.Animate(SaveId(i) ^ 0x5A5A5A5Au, on ? 1.0f : 0.0f);
       const Vec2 centre((x + cell * 0.5f) * s, (y + row * 0.5f) * s);
       for (int g = 0; g < 6; ++g) canvas.FillCircle(centre, (40.0f + g * 14.0f) * s, Color(1, 1, 1, 0.07f * hot));
-      DrawIcon(canvas, card->saves[static_cast<size_t>(i)], centre, 170.0f * s, on ? static_cast<float>(t) * 1.4f : 0.0f, 1.0f);
+      const SavedGame& save = card->saves[static_cast<size_t>(i)];
+      DrawIcon(canvas, IconPicture(canvas, save, save.icon.get(), on ? static_cast<float>(t) * 1.4f : 0.0f, t), centre, 170.0f * s, 1.0f);
       if (ia.clicked) {
         mode_ = Mode::Actions;
         focusNext_ = true;
@@ -388,8 +438,8 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
       x -= 50.0f;
     };
     ui.SetInteractionEnabled(true);
-    hint(1, "Back");
-    hint(0, browsing ? "Enter" : "Choose");
+    if (!working) hint(1, "Back");
+    hint(0, working ? "Skip" : browsing ? "Enter" : "Choose");
     if (browsing && cards > 1 && buttons_) {
       const float w = canvas.MeasureText(theme_.fontSemiBold, 38 * s, "Next card") / s;
       const Rect right = f.R(x - w - 80, y - 19, 66, 38), left = f.R(x - w - 146, y - 19, 66, 38);
@@ -400,6 +450,12 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
   }
   ui.SetInteractionEnabled(true);
 
+  // The way out, for the mouse and fingers; a controller has Back.
+  if (detail::CloseButton(f, dark, CloseId(), f.R(f.W - detail::kIconMargin - detail::kIconSize, detail::kIconMargin, detail::kIconSize, detail::kIconSize),
+                          ui::InteractFlags::NoFocus)) {
+    return Result::Leave;
+  }
+
   if (browsing) {
     if (ui.Input().navCancel || back) result = Result::Leave;
     return result;
@@ -407,18 +463,52 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
 
   // A save opened: it turning on the left, what can be done with it on the right.
   const float bx = f.W * 0.55f, bw = f.W * 0.45f - kMargin;
-  if (chosen) {
-    const Vec2 centre(f.W * 0.28f * s, f.H * 0.55f * s);
-    for (int g = 0; g < 8; ++g) canvas.FillCircle(centre, (90.0f + g * 22.0f) * s, Color(1, 1, 1, 0.06f));
-    DrawIcon(canvas, *chosen, centre, 420 * s, static_cast<float>(t) * 1.4f, 1.0f);
-  }
-  const float py = 360.0f;
-
-  std::string question;
-  std::vector<std::pair<std::string, int>> buttons;  // label, action
+  // It has icons of its own for copying and deleting, if the game made any, shown from when either is about to be chosen.
   const int other = OtherCard();
   const std::string otherName =
       other >= 0 ? shelves_[static_cast<size_t>(shelf_)].cards[static_cast<size_t>(other)].name : std::string();
+  const float py = 360.0f;
+  if (chosen && !(mode_ == Mode::Message && gone_)) {
+    const bool onCopy = working ? copying_ : mode_ == Mode::ConfirmCopy || (mode_ == Mode::Actions && other >= 0 && ui.FocusedId() == ActionId(0));
+    const bool onDelete = working ? !copying_ : mode_ == Mode::ConfirmDelete || (mode_ == Mode::Actions && ui.FocusedId() == ActionId(other >= 0 ? 1 : 0));
+    const SaveIconModel* model = onCopy && chosen->copyIcon ? chosen->copyIcon.get() : onDelete && chosen->deleteIcon ? chosen->deleteIcon.get() : chosen->icon.get();
+    const float p = working ? std::clamp(static_cast<float>((t - started_) / (copying_ ? kCopySeconds : kDeleteSeconds)), 0.0f, 1.0f) : 0.0f;
+    const float leaving = working && !copying_ ? Smooth(p) : 0.0f;  // a deleted one spins away to nothing
+    const Vec2 centre(f.W * 0.28f * s, f.H * 0.55f * s);
+    for (int g = 0; g < 8; ++g) canvas.FillCircle(centre, (90.0f + g * 22.0f) * s * (1.0f - leaving), Color(1, 1, 1, 0.06f));
+    const render::CanvasImage* picture = IconPicture(canvas, *chosen, model, static_cast<float>(t) * 1.4f + leaving * leaving * 14.0f, t);
+    DrawIcon(canvas, picture, centre, 420 * s * (1.0f - leaving), 1.0f);
+    if (working && copying_) {
+      // A second one flies over into the other card, which gives a little as it lands.
+      const float go = Smooth((p - 0.1f) / 0.7f), landed = std::clamp((p - 0.8f) / 0.2f, 0.0f, 1.0f);
+      const float swell = 1.0f + 0.08f * std::sin(landed * 3.14159265f);
+      const Vec2 to((bx + 310.0f) * s, centre.y);
+      const float w = 200.0f * s * swell, h = 260.0f * s * swell;
+      const Rect body(to.x - w * 0.5f, to.y - h * 0.5f, w, h);
+      canvas.FillRect(body, Color(0.09f, 0.10f, 0.12f, 0.95f), 14 * s);
+      canvas.StrokeRect(body, Color(1, 1, 1, 0.35f + 0.5f * std::sin(landed * 3.14159265f)), 3 * s, 14 * s);
+      canvas.FillRect(Rect(body.x + w * 0.12f, body.y + h * 0.1f, w * 0.76f, h * 0.32f), Color(1, 1, 1, 0.14f), 6 * s);
+      if (go < 1.0f) {
+        const Vec2 at(centre.x + (to.x - centre.x) * go, centre.y - std::sin(go * 3.14159265f) * 170.0f * s);
+        DrawIcon(canvas, picture, at, (420.0f - 330.0f * go) * s, std::min(1.0f, (1.0f - go) * 6.0f));
+      }
+    }
+  }
+  if (working) {
+    const std::string text = copying_ ? "Copying to " + otherName + "..." : "Deleting...";
+    canvas.DrawTextBaseline(theme_.fontSemiBold, 34 * s, Vec2(bx * s, f.CapBaseline(theme_.fontSemiBold, 34 * s, (py + 30) * s)), kText, text);
+    const ui::InputFrame& in = ui.Input();
+    if (t - started_ >= (copying_ ? kCopySeconds : kDeleteSeconds) || in.navAccept || in.navCancel || in.mousePressed) {
+      gone_ = !copying_;
+      mode_ = Mode::Message;
+      focusNext_ = true;
+      return Result::Changed;
+    }
+    return result;
+  }
+
+  std::string question;
+  std::vector<std::pair<std::string, int>> buttons;  // label, action
   switch (mode_) {
     case Mode::Actions:
       if (other >= 0) buttons.push_back({"Copy to " + otherName, 10});
@@ -437,6 +527,7 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
       question = message_;
       buttons = {{"OK", 1}};
       break;
+    case Mode::Working:
     case Mode::Browse: break;
   }
   float y = py;
@@ -478,8 +569,8 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
       if (chosen && other >= 0) {
         const bool ok = CopySave(*chosen, shelves_[static_cast<size_t>(shelf_)].cards[static_cast<size_t>(other)]);
         message_ = ok ? "Copied to " + otherName + "." : "The save couldn't be copied.";
-        show(Mode::Message);
-        result = Result::Changed;
+        StartWork(*chosen, true, t);
+        if (!ok) show(Mode::Message), result = Result::Changed;
       }
       break;
     case 11: show(Mode::ConfirmDelete); break;
@@ -487,8 +578,8 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
       if (chosen) {
         const bool ok = DeleteSave(*chosen);
         message_ = ok ? "The save was deleted." : "The save couldn't be deleted.";
-        show(Mode::Message);
-        result = Result::Changed;
+        StartWork(*chosen, false, t);
+        if (!ok) show(Mode::Message), result = Result::Changed;
       }
       break;
     default: break;

@@ -4,6 +4,8 @@
 #include "ssx/platform/filesystem.h"
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <cstring>
 
 namespace ssx::games::common {
@@ -14,6 +16,7 @@ u32 U32(const std::vector<u8>& b, size_t at) {
   return static_cast<u32>(b[at]) | (static_cast<u32>(b[at + 1]) << 8) | (static_cast<u32>(b[at + 2]) << 16) |
          (static_cast<u32>(b[at + 3]) << 24);
 }
+float F32(const std::vector<u8>& b, size_t at) { return std::bit_cast<float>(U32(b, at)); }
 i16 I16(const std::vector<u8>& b, size_t at) { return static_cast<i16>(U16(b, at)); }
 
 // Full-width signs (Shift-JIS 0x81xx) that have an ASCII look-alike.
@@ -116,8 +119,13 @@ std::optional<Ps2Icon> ParsePs2Icon(const std::vector<u8>& file) {
   if (file.size() < at + stride * count) return std::nullopt;
   Ps2Icon icon;
   icon.triangles.reserve(count);
+  if (shapes > 1) icon.shapes.resize(shapes);
   for (u32 i = 0; i < count; ++i, at += stride) {
     Ps2IconVertex v;
+    for (u32 k = 0; shapes > 1 && k < shapes; ++k) {
+      const size_t from = at + static_cast<size_t>(k) * 8;
+      icon.shapes[k].push_back({I16(file, from) / 4096.0f, I16(file, from + 2) / 4096.0f, I16(file, from + 4) / 4096.0f});
+    }
     v.x = I16(file, at) / 4096.0f;
     v.y = I16(file, at + 2) / 4096.0f;
     v.z = I16(file, at + 4) / 4096.0f;
@@ -130,17 +138,35 @@ std::optional<Ps2Icon> ParsePs2Icon(const std::vector<u8>& file) {
     v.rgba = ch(0) | ch(8) | ch(16) | 0xFF000000u;
     icon.triangles.push_back(v);
   }
-  // The animation: a header, then frames with their keys. Only stepped over.
+  // The animation: a header (its length in frames of the browser, 60 a second, and its speed), then for each shape
+  // the keys that say how much of it there is. A damaged one leaves the icon still.
   if (file.size() < at + 20 || U32(file, at) != 1u) return std::nullopt;
   const u32 frames = U32(file, at + 16);
+  const u32 length = U32(file, at + 4);
+  float speed = F32(file, at + 8);
+  if (!std::isfinite(speed) || speed < 0.01f || speed > 100.0f) speed = 1.0f;
+  const float frame = 1.0f / (60.0f * speed);
+  bool moves = shapes > 1 && length > 1 && length < 100000;
   at += 20;
   for (u32 f = 0; f < frames; ++f) {
     if (frames > 64 || file.size() < at + 16) return std::nullopt;
     const u32 keys = U32(file, at + 4);
     if (keys > 4096) return std::nullopt;
     // The count includes the key held in the frame's own header (its last two words).
-    at += 16 + static_cast<size_t>(keys > 0 ? keys - 1 : 0) * 8;
+    const size_t next = at + 16 + static_cast<size_t>(keys > 0 ? keys - 1 : 0) * 8;
+    if (file.size() < next) return std::nullopt;
+    Ps2IconMove move{U32(file, at), {}};
+    if (move.shape >= shapes) moves = false;
+    for (u32 k = 0; moves && k < keys; ++k) {
+      const float time = F32(file, at + 8 + static_cast<size_t>(k) * 8), weight = F32(file, at + 12 + static_cast<size_t>(k) * 8);
+      if (!std::isfinite(time) || !(std::abs(weight) <= 16.0f) || (k > 0 && time * frame < move.keys.back()[0])) moves = false;
+      else move.keys.push_back({time * frame, weight});
+    }
+    if (!move.keys.empty()) icon.moves.push_back(std::move(move));
+    at = next;
   }
+  if (!moves || icon.moves.empty()) icon.shapes.clear(), icon.moves.clear();
+  else icon.seconds = static_cast<float>(length) * frame;
   // The texture: 128 x 128 of 16 bits (5 bits a colour, red lowest), plain or run-length packed.
   constexpr u32 kSide = 128;
   std::vector<u16> pixels;
@@ -193,10 +219,20 @@ std::optional<Ps2Save> ReadPs2Save(const std::string& folderPath) {
     save.modifiedUnix = std::max(save.modifiedUnix, e.modifiedUnix);
   }
   // Only a plain name in the same folder.
-  if (!iconFile.empty() && iconFile.find_first_of("/\\:") == std::string::npos && iconFile != "." && iconFile != "..") {
+  const auto read = [&](const std::string& name) -> std::optional<Ps2Icon> {
     std::vector<u8> ico;
-    if (platform::ReadFile(platform::JoinPath(folderPath, iconFile), ico)) save.icon = ParsePs2Icon(ico);
-  }
+    if (name.empty() || name.find_first_of("/\\:") != std::string::npos || name == "." || name == "..") return std::nullopt;
+    if (!platform::ReadFile(platform::JoinPath(folderPath, name), ico)) return std::nullopt;
+    return ParsePs2Icon(ico);
+  };
+  // After the usual icon's name come those of the icons for copying and for deleting; most games name the same one.
+  const auto named = [&](size_t at) {
+    const char* name = reinterpret_cast<const char*>(sys.data() + at);
+    return std::string(name, strnlen(name, 64));
+  };
+  save.icon = read(iconFile);
+  if (const std::string name = named(0x144); name != iconFile) save.copyIcon = read(name);
+  if (const std::string name = named(0x184); name != iconFile) save.deleteIcon = read(name);
   return save;
 }
 

@@ -27,8 +27,20 @@ struct SaveIconModel {
     float u = 0.0f, v = 0.0f;
     Color color;
   };
+  // How much of a shape there is over time: (seconds, weight), a straight line between two.
+  struct Move {
+    u32 shape = 0;
+    std::vector<std::array<float, 2>> keys;
+  };
   std::vector<Corner> corners;
   Image texture;
+  // What it moves between, a place for every corner in each, and how; empty for one that keeps its shape.
+  std::vector<std::vector<std::array<float, 3>>> shapes;
+  std::vector<Move> moves;
+  float seconds = 0.0f;  // after which it starts again
+
+  // Where its corners are `time` seconds in.
+  std::vector<std::array<float, 3>> At(double time) const;
 };
 
 struct SavedGame {
@@ -39,6 +51,7 @@ struct SavedGame {
   i64 modifiedUnix = 0;
   std::array<Color, 4> background{};  // behind its icon: top left, top right, bottom left, bottom right
   std::shared_ptr<const SaveIconModel> icon;  // null: a plain card is drawn
+  std::shared_ptr<const SaveIconModel> copyIcon, deleteIcon;  // for copying and deleting; null: the usual one
 };
 
 struct SaveCard {
@@ -68,6 +81,7 @@ public:
 
   static ui::WidgetId SaveId(int index);
   static ui::WidgetId CardId(int shelf, int card);
+  static ui::WidgetId CloseId();  // the X, for the mouse and fingers
   static ui::WidgetId ActionId(int action);  // 0 copy, 1 delete, 2 back; in a question 0 is the safe answer
 
   // Whole-folder operations, also for tests. Copy refuses to put a save onto itself.
@@ -75,8 +89,11 @@ public:
   static bool DeleteSave(const SavedGame& save);
 
 private:
-  enum class Mode { Browse, Actions, ConfirmDelete, ConfirmCopy, Message };
-  void DrawIcon(render::Canvas& canvas, const SavedGame& save, Vec2 centre, float size, float angle, float alpha);
+  enum class Mode { Browse, Actions, ConfirmDelete, ConfirmCopy, Working, Message };
+  // A save's icon as a picture, `angle` round and `time` seconds into its movement; angle 0 is one that stands still.
+  const render::CanvasImage* IconPicture(render::Canvas& canvas, const SavedGame& save, const SaveIconModel* model, float angle, double time);
+  void DrawIcon(render::Canvas& canvas, const render::CanvasImage* picture, Vec2 centre, float size, float alpha) const;
+  void StartWork(const SavedGame& save, bool copying, double now);
   const SaveCard* Card() const;
   const SavedGame* Selected() const;
   void ShowCard(int shelf, int card);
@@ -91,6 +108,11 @@ private:
   int scroll_ = 0;  // of the saves, in virtual units
   ui::WidgetId lastFocus_ = ui::kNoWidget;  // what they last scrolled to
   std::string message_;
+  // What was copied or deleted last. The files are done with at once; Working only shows it.
+  SavedGame acting_;
+  bool copying_ = false;
+  bool gone_ = false;  // it is deleted: only its name is left
+  double started_ = 0.0;
   std::unordered_set<std::string> stillIcons_;  // drawn already, and kept by the canvas
 };
 

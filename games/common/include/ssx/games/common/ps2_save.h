@@ -22,8 +22,18 @@ struct Ps2IconVertex {
   u32 rgba = 0xFFFFFFFFu;              // the vertex's colour, R in the low byte
 };
 
+// How much of a shape is in the picture over time: (seconds, weight), in order of time, a straight line between two.
+struct Ps2IconMove {
+  u32 shape = 0;
+  std::vector<std::array<float, 2>> keys;
+};
+
 struct Ps2Icon {
   std::vector<Ps2IconVertex> triangles;  // three to a triangle, in the first shape
+  // The shapes it moves between, each with a place for every corner, and how. Empty: it keeps still.
+  std::vector<std::vector<std::array<float, 3>>> shapes;
+  std::vector<Ps2IconMove> moves;
+  float seconds = 0.0f;                  // then it starts again
   Image texture;                         // 128 x 128
 };
 
@@ -35,6 +45,7 @@ struct Ps2Save {
   u64 bytes = 0;                      // every file in the folder
   i64 modifiedUnix = 0;               // the newest file in it
   std::optional<Ps2Icon> icon;
+  std::optional<Ps2Icon> copyIcon, deleteIcon;  // while it is copied or deleted; only where they are other files
 };
 
 // Reads icon.sys's text (Shift-JIS) into UTF-8: ASCII and the full-width letters, digits and signs PS2 games used;
@@ -43,7 +54,7 @@ std::string Ps2TitleToUtf8(const u8* text, size_t size, size_t lineBreak);
 
 // Parses icon.sys. False if it isn't one.
 bool ParsePs2IconSys(const std::vector<u8>& file, Ps2Save& save, std::string& iconFile);
-// Parses an .ico's first shape and its texture.
+// Parses an .ico: its shapes, how it moves and its texture.
 std::optional<Ps2Icon> ParsePs2Icon(const std::vector<u8>& file);
 
 // Reads one save folder; nothing if it has no icon.sys.
