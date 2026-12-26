@@ -382,6 +382,10 @@ bool CheckRide(const std::string& filesDir, std::string_view characterId, std::s
         ++r.other, ++others[std::format("{} to {}, there {}", from.motion, l.motion, to.motion)];
         continue;
       }
+      if (plain && kind != 3 && (Length(l.place - to.place) > 1.0f || Length(l.velocity - to.velocity) > 50.0f)) {
+        const Vec3 off = l.place - to.place, turned = l.velocity - from.velocity, there = to.velocity - from.velocity;
+        log::Debug("  step {} ({}) at {:.2f} {:.2f} {:.2f}: apart by {:.2f} {:.2f} {:.2f} cm, speed changed by {:.0f} {:.0f} {:.0f}, there {:.0f} {:.0f} {:.0f}", from.tick, kKinds[kind], from.place.x * 0.01f, from.place.y * 0.01f, from.place.z * 0.01f, off.x, off.y, off.z, turned.x, turned.y, turned.z, there.x, there.y, there.z);
+      }
       r.place.all.push_back(Length(l.place - to.place)), r.speed.all.push_back(Length(l.velocity - to.velocity));
       r.front.all.push_back(Length(l.front - to.front) * 57.29578f), r.up.all.push_back(Length(l.up - to.up) * 57.29578f);
     }

@@ -585,6 +585,14 @@ SSX_TEST(TrickyGroundIsToLandOn) {
   for (const int surface : {game::eST_Undefined, game::eST_Reset, game::eST_Rock_WipeOut, game::eST_NoCollision}) CHECK(!RidersTurnTo(surface));
 }
 
+// Pipes and slides are metal: SSX 3's riders strike sparks on them and throw up no snow.
+SSX_TEST(TrickySlidesAreMetal) {
+  using online::tricky::KindOf;
+  namespace game = online::tricky::game;
+  for (const int surface : {game::eST_Metal_Surface, game::eST_Chute, game::eST_Chute_Plain}) CHECK(KindOf(surface) == GroundKind::Metal);
+  CHECK(KindOf(game::eST_Snow_Packed) == GroundKind::PackedSnow && KindOf(game::eST_Ice_Surface) == GroundKind::Ice && KindOf(999) == GroundKind::PackedSnow);
+}
+
 SSX_TEST(TrickyCoursesHaveTheirOwnIds) {
   CHECK_EQ(tricky::OnlineCourseId("gari"), std::string("tricky/course/gari"));
   const auto content = tricky::MakeOnlineContent("no such folder");
@@ -808,6 +816,12 @@ int Shown(Hud& hud, const HudView& v, int steps) {
 }  // namespace
 
 // The countdown, the race, the finish, its results and their menu, by the game's own code.
+std::shared_ptr<const audio::Patch> LoopingSound() {
+  auto patch = std::make_shared<audio::Patch>();
+  patch->layers.push_back({.wave = std::make_shared<audio::Wave>(audio::Wave{.rate = 8000, .channels = {std::vector<i16>(64, 0)}, .loops = true, .loopTo = 64})});
+  return patch;
+}
+
 SSX_TEST(TrickyRacesHaveTheirOwnDisplay) {
   const SmallDisplay install("Text");
   const auto style = tricky::MakeOnlineStyle(install.dir.string());
@@ -951,6 +965,7 @@ SSX_TEST(TrickySoundsTakeNoHarmFromFiles) {
     const auto sounds = style->LoadSounds(seed == 5 ? "ssx3/course/ARA1" : "tricky/course/gari", "tricky/rider/mac", nullptr, &why);
     CHECK(sounds != nullptr);
     if (!sounds) continue;
+    const audio::Stage::Id theirs = stage.Play(LoopingSound(), {});  // of another game's course
     sounds->Begin(stage);
     RiderState me, other;
     const CameraView ear{.position = {0, 0, 5}};
@@ -975,7 +990,47 @@ SSX_TEST(TrickySoundsTakeNoHarmFromFiles) {
       stage.Render(out.data(), 133);
       if (step == 700) sounds->Begin(stage);  // again
     }
+    CHECK(stage.Plays(theirs));
   }
+}
+
+// They speak over another game's song and sounds, which go on through it all: a race set off again, too.
+class Hum final : public audio::Stream {
+public:
+  int Rate() const override { return 8000; }
+  void Read(float* out, int frames, bool) override { std::fill_n(out, frames * 2, 1000.0f); }
+};
+SSX_TEST(TrickyVoicesLeaveTheOthersSoundsAlone) {
+  const SmallDisplay install("VoicesBeside");
+  const auto content = tricky::MakeOnlineContent(install.dir.string());
+  install.Write("DATA/CONFIG/SPEECH.INF", TextFile("[CHARSPCH]\nBASEPATH = \"|data\\speech\\mc\\\"\n[ANIM]\nANIM = \"Go\"\n"));
+  install.Write("DATA/CONFIG/AUDIO.INF", TextFile("[IGLEVELSCALING]\nCHARSPCHLEVEL = 90\n"));
+  install.Write("DATA/AUDIO/AUDIO.BIG", Archive({{"data\\audio\\main.bnk", File(40)}}));
+  install.Write("DATA/AUDIO/MUSIC.BIG", Archive({{"data\\audio\\song.mus", File(40)}}));
+  install.Write("DATA/AUDIO/SPEECH.BIG", Archive({{"data\\speech\\mc\\headers.big", Archive({{"eventdat\\events.evt", File(700)}, {"Go.hdr", File(300)}})}, {"data\\speech\\mc\\Go.dat", File(2000)}}));
+  audio::Stage stage(8000);
+  stage.SetMusic(std::make_shared<Hum>(), 1.0f);
+  const audio::Stage::Id theirs = stage.Play(LoopingSound(), {});
+  std::vector<i16> out(800);
+  const auto hums = [&] {
+    for (int i = 0; i < 5; ++i) stage.Render(out.data(), 400);
+    return out[798] > 500 && stage.Plays(theirs);
+  };
+  CHECK(hums());
+  {
+    std::string why;
+    const std::vector<std::string> riders{"tricky/rider/eddie"};
+    const auto voices = content->LoadVoices(riders, &why);
+    CHECK(voices != nullptr);
+    if (!voices) return;
+    for (int race = 0; race < 2; ++race) {
+      voices->Begin(stage);
+      RiderState me;
+      for (int step = 0; step < 30; ++step) voices->Step({}, {.rider = me, .ear = {}, .clock = step / 60.0, .step = 1.0f / 60.0f}, stage);
+      CHECK(hums());
+    }
+  }
+  CHECK(hums());
 }
 
 // The riders' voices alone, for another game's race, from an install whose sound files are noise.

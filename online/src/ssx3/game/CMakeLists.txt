@@ -166,6 +166,7 @@ add_library(ssx_online_ssx3_game STATIC
   port/graphics_patch.cpp
   port/graphics_texdecode.cpp
   port/graphics_3d.cpp
+  port/workers.cpp
   bx/math3d.cpp
   camera/camera.cpp
   camera/cameraalgolist.cpp

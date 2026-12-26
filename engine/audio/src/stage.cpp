@@ -30,6 +30,14 @@ float Stage::Chance() {
   return static_cast<float>(chance_ >> 8) / 8388608.0f - 1.0f;
 }
 
+// What a game works out from places can go wrong: a sound that is nowhere is silent, and must not silence all the others in
+// the mix.
+Stage::Playing Stage::Heard(Playing how) {
+  if (std::isfinite(how.volume) && std::isfinite(how.pitch) && std::isfinite(how.azimuth)) return how;
+  how.volume = 0.0f, how.pitch = 1.0f, how.azimuth = 0.0f;
+  return how;
+}
+
 Stage::Id Stage::Play(std::shared_ptr<const Patch> patch, const Playing& how) {
   if (!patch) return 0;
   std::lock_guard<std::mutex> guard(lock_);
@@ -42,7 +50,7 @@ Stage::Id Stage::Play(std::shared_ptr<const Patch> patch, const Playing& how) {
     v.id = id;
     v.patch = patch;
     v.layer = &layer;
-    v.how = how;
+    v.how = Heard(how);
     v.volume = std::clamp(layer.volume + Chance() * layer.randomVolume, 0.0f, 1.0f);
     v.cents = cents + Chance() * layer.randomCents;
     v.envelope = layer.envelope.empty() ? 1.0f : layer.startVolume;
@@ -57,9 +65,10 @@ Stage::Id Stage::Play(std::shared_ptr<const Patch> patch, const Playing& how) {
 }
 
 void Stage::Change(Id id, float volume, float pitch, float azimuth) {
+  const Playing how = Heard({.volume = volume, .pitch = pitch, .azimuth = azimuth});
   std::lock_guard<std::mutex> guard(lock_);
   for (Voice& v : voices_) {
-    if (v.id == id) v.how.volume = volume, v.how.pitch = pitch, v.how.azimuth = azimuth;
+    if (v.id == id) v.how.volume = how.volume, v.how.pitch = how.pitch, v.how.azimuth = how.azimuth;
   }
 }
 

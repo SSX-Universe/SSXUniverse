@@ -4,6 +4,9 @@
 
 #include "riding.h"
 #include "intersect/worldinttypes.h"
+#include "ssx/online/ground.h"
+
+#include <span>
 
 namespace ssx::online::tricky::ride {
 // One of a boarder's collision spheres. Size 0x20.
@@ -35,6 +38,12 @@ public:
     void GetBoundBox(tBoundBox& box) const; // around every sphere
     void GetMaskBoundBox(t4Vector& min, t4Vector& max) const; // around the active spheres
     bool IsRiderCollision(const cBoarderSphereTree& other, t4Vector& overlap, t4Vector& position);
+    // Tests against the active spheres; they fill in the overlap and the contact position (SSX 3 names).
+    bool IsTriCollision(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& n, t4Vector& overlap, t4Vector& ipos);
+    // Descriptive name: IsTriCollision, but only when the tree's centre is in front of the triangle.
+    bool IsTriFrontCollision(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& n, t4Vector& overlap, t4Vector& ipos);
+    bool Is2SidedTriCollision(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& n, t4Vector& overlap, t4Vector& ipos);
+    bool IsBoxCollision(const t3Vector& bMin, const t3Vector& bMax, t4Vector& overlap, t4Vector& ipos);
     // Descriptive name: the first active sphere that the given sphere touches.
     bool IsSphereCollision(const t4Vector& center, float radius, t4Vector& overlap, t4Vector& position);
 
@@ -63,6 +72,13 @@ public:
         IgnoredNormal = vector;
     }
     void setFrontOnly(int frontOnly) { FrontOnly = frontOnly; }
+
+    bool IsTriInt(const t4Vector& p0, const t4Vector& p1, const t4Vector& p2, const t4Vector& normal, t4Vector& point, t4Vector& hitNormal, float& param) const;
+    bool Is2SidedTriInt(const t4Vector& p0, const t4Vector& p1, const t4Vector& p2, const t4Vector& normal, t4Vector& point, t4Vector& hitNormal, float& param) const;
+    bool IsBoxInt(const t3Vector& bMin, const t3Vector& bMax, t4Vector* point, t4Vector* hitNormal, float* param) const;
+    // ONLINE: cWorldIntersectType's, on this engine's ground: a patch's 10 by 10 points and a thing's shape and place, in metres.
+    bool IsPatchInt(std::span<const Vec3, 100> points, t4Vector& point, t4Vector& normal, float& t) const;
+    bool IsSolidInt(const SolidShape& shape, const Placement& place, float size, t4Vector& point, t4Vector& normal, float& t) const;
 
     /* 0x50 */ cBoarderSphereTree* st;
     // Descriptive names, from here on.

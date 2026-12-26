@@ -152,6 +152,8 @@ public:
   void HitsThings(Vec3 start, Vec3 end, std::vector<GroundHit>& hits) const;
   // The hit nearest `wanted` along the line. False if there is none.
   bool Nearest(Vec3 start, Vec3 end, float wanted, GroundHit& hit) const;
+  // The ground straight above or below a place, the nearest up to `reach` metres away; the place itself if there is none.
+  Vec3 Onto(Vec3 place, float reach) const;
   // How much of the sun gets to someone there, 0 to 1, going by the ground under them.
   float Sun(Vec3 place) const;
   // The ground under a place: what it is and what colour it has in its light. False where there is none.
@@ -177,8 +179,17 @@ public:
   // Whether it is in one solid, whatever that is for, and where.
   bool TouchesOne(u32 solid, const Body& body, Touch& touch) const;
 
-private:
+  // For a style that tests bodies by its own game's rules: what may touch a box, in the order the course has it, and what that
+  // is made of. Of the solid things, those to ride on (`ridden`) or those to bump into.
   static constexpr u32 kPoints = 10;  // along each side of a patch
+  void PatchesNear(Vec3 low, Vec3 high, std::vector<u32>& patches) const;
+  std::span<const Vec3, kPoints * kPoints> PatchPoints(u32 patch) const { return patches_[patch].points; }  // u first
+  void SolidsNear(Vec3 low, Vec3 high, bool ridden, std::vector<u32>& solids) const;
+  const SolidShape& Shape(u32 solid) const { return shapes_[solids_[solid].from.shape]; }
+  const Placement& PlaceNow(u32 solid) const { return solids_[solid].place; }
+  u32 GroundOf(u32 solid) const { return solids_[solid].ground; }  // for Patch
+
+private:
   struct Cell {
     GroundPatch from;
     Vec3 low, high;

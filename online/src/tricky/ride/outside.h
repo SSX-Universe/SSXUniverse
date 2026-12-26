@@ -51,7 +51,8 @@ public:
     // then the light there is.
     virtual bool findLights(const t4Vector& point, std::vector<const tLightRecord*>& lights, tARGB& ambient, tARGB& colour, t4Vector& direction) = 0;
 
-    float Bottom = -1e10f; // the lowest place of the course
+    // The lowest place of the course, or of another game's, which can go down for kilometres, of what is around position.
+    virtual float bottomAt(const t4Vector& position) const = 0;
 };
 
 // ---- Sound (sound/bxaudio.h)

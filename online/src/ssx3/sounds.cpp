@@ -246,6 +246,9 @@ private:
 // The game's sound library, over the stage: what it is told of a sound in a step reaches the stage at the end of it.
 class Library final : public game::cSoundLibrary {
 public:
+  ~Library() override {
+    if (stage_) Forget();
+  }
   std::map<int, Patches> banks;
   std::map<u32, Patches> courseBanks;  // the sections' own, by their resource ids
   std::string filesDir;
@@ -263,10 +266,13 @@ public:
   double clock = 0.0;  // seconds the library has been going (TIMER_gettick)
 
   void Forget() {
-    said_.clear();
-    saying_ = 0, sayingHandle_ = -1;
-    stage_->StopAll(0.02f);
-    stage_->SetMusic(nullptr, 0.0f);
+    STREAM_purge();
+    StopOwn();
+  }
+  // Only what it plays itself: another game's sounds can be on the stage as well, those of the riders or of the course.
+  void StopOwn() {
+    for (const auto& [handle, s] : sounds_) stage_->Stop(s.id, 0.02f);
+    if (song) stage_->SetMusic(nullptr, 0.0f);
     song.reset();
     sounds_.clear();
   }
@@ -485,7 +491,9 @@ public:
   void SongControl(int value) override {
     if (song) song->SetGoing(value);
   }
-  void SongVolume(int vol) override { stage_->SetMusicVolume(static_cast<float>(vol) / kFull * master_); }
+  void SongVolume(int vol) override {
+    if (song) stage_->SetMusicVolume(static_cast<float>(vol) / kFull * master_);  // else it is another game's
+  }
   void SongPause(bool paused) override {
     if (song) song->Pause(paused);
   }

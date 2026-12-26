@@ -88,6 +88,7 @@ public:
   bool Waits() const { return waits_; }
 
 private:
+  static Playing Heard(Playing how);
   struct Voice {
     Id id = 0;
     std::shared_ptr<const Patch> patch;

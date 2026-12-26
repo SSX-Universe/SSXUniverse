@@ -65,7 +65,12 @@ bool IndexHolds(std::span<const u8> bytes, u64 streamSize, std::string* why) {
 }  // namespace
 
 WorldStream::~WorldStream() {
-  for (auto& [handle, later] : later_) game::port::arena_free(later.data);
+  {
+    std::lock_guard<std::mutex> guard(lock_);
+    ends_ = true;
+  }
+  more_.notify_all();
+  if (worker_.joinable()) worker_.join();
   if (gOpen == this) gOpen = nullptr;
 }
 
@@ -88,6 +93,7 @@ bool WorldStream::Open(const std::string& bigPath, std::string* error) {
   if (!IndexHolds(bytes, stream->size, &why)) return fail(why);
   open_ = true;
   gOpen = this;
+  if (!worker_.joinable()) worker_ = std::thread([this] { Work(); });
   return true;
 }
 
@@ -110,7 +116,11 @@ bool WorldStream::ReadLoose(std::string_view name, std::vector<u8>& out) const {
 char* WorldStream::Load(std::string_view name, bool unpack) {
   const games::common::EaArchive::File* member = Find(name);
   std::vector<u8> bytes, unpacked;
-  if (member ? !archive_.Read(*member, bytes) : !ReadLoose(name, bytes)) {
+  const auto read = [&] {
+    std::lock_guard<std::mutex> guard(reading_);
+    return archive_.Read(*member, bytes);
+  };
+  if (member ? !read() : !ReadLoose(name, bytes)) {
     log::Warn("SSX Online: the world has no {}", name);
     return nullptr;
   }
@@ -137,60 +147,139 @@ char* WorldStream::Load(std::string_view name, bool unpack) {
 int WorldStream::Queue(std::string_view name, u32 offset, u32 endTag) {
   const games::common::EaArchive::File* member = Find(name);
   if (!member || offset >= member->size) return 0;
-  streamed_ = member;
-  at_ = offset;
-  endTag_ = endTag;
-  streaming_ = true;
-  ended_ = false;
+  {
+    std::lock_guard<std::mutex> guard(lock_);
+    ++request_;
+    streamed_ = member;
+    at_ = offset;
+    endTag_ = endTag;
+    streaming_ = true, readAll_ = false;
+    blocks_.clear();
+  }
+  more_.notify_all();
   return 1;
 }
 
+void WorldStream::Cancel() {
+  std::lock_guard<std::mutex> guard(lock_);
+  ++request_;
+  streaming_ = false;
+  blocks_.clear();
+}
+
 u8* WorldStream::Next() {
-  if (!streaming_ || ended_) return nullptr;
+  {
+    std::unique_lock<std::mutex> guard(lock_);
+    if (hurry_) done_.wait(guard, [&] { return !streaming_ || readAll_ || !blocks_.empty(); });
+    if (!streaming_ || blocks_.empty()) return nullptr;
+    block_ = std::move(blocks_.front());
+    blocks_.pop_front();
+  }
+  more_.notify_all();
+  return block_.data();
+}
+
+bool WorldStream::Ended() {
+  std::lock_guard<std::mutex> guard(lock_);
+  return !streaming_ || (readAll_ && blocks_.empty());
+}
+
+// The block at `at` of the stream, which it goes past. False if there is none that is whole.
+bool WorldStream::ReadBlock(std::vector<u8>& block, u64& at, bool& last) {
+  std::lock_guard<std::mutex> guard(reading_);
   // A block is a four-letter tag and its size (little-endian, with these eight bytes), then what is packed. The last of a
   // run has the tag it was asked for.
   u8 head[8];
-  if (at_ + sizeof(head) > streamed_->size || !archive_.ReadAt(*streamed_, at_, head, sizeof(head))) {
-    ended_ = true;
-    return nullptr;
-  }
+  if (at + sizeof(head) > streamed_->size || !archive_.ReadAt(*streamed_, at, head, sizeof(head))) return false;
   const u32 size = Bytes(head).U32(4);
-  if (size <= sizeof(head) || size > kMostBlock || at_ + size > streamed_->size) {
-    log::Warn("SSX Online: the world's stream is damaged at {}", at_);
-    ended_ = true;
-    return nullptr;
+  if (size <= sizeof(head) || size > kMostBlock || at + size > streamed_->size) {
+    log::Warn("SSX Online: the world's stream is damaged at {}", at);
+    return false;
   }
-  block_.resize(size);
-  if (!archive_.ReadAt(*streamed_, at_, block_.data(), size)) {
-    ended_ = true;
-    return nullptr;
-  }
-  at_ += size;
+  block.resize(size);
+  if (!archive_.ReadAt(*streamed_, at, block.data(), size)) return false;
+  at += size;
   u32 tag;
   std::memcpy(&tag, head, sizeof(tag));
-  if (tag == endTag_) ended_ = true;
-  return block_.data();
+  last = tag == endTag_;
+  return true;
+}
+
+void WorldStream::Work() {
+  std::unique_lock<std::mutex> guard(lock_);
+  while (true) {
+    const auto streams = [&] { return streaming_ && !readAll_ && blocks_.size() < kAhead; };
+    more_.wait(guard, [&] { return ends_ || !asked_.empty() || streams(); });
+    if (ends_) return;
+    if (!asked_.empty()) {
+      const int handle = asked_.front();
+      asked_.pop_front();
+      const games::common::EaArchive::File* const file = later_[handle].file;
+      guard.unlock();
+      std::vector<u8> bytes;
+      bool good = false;
+      {
+        std::lock_guard<std::mutex> reading(reading_);
+        good = archive_.Read(*file, bytes);
+      }
+      guard.lock();
+      Later& later = later_[handle];
+      if (good) later.bytes = std::move(bytes);
+      later.ready = true;
+    } else {
+      const u64 request = request_;
+      u64 at = at_;
+      guard.unlock();
+      std::vector<u8> block;
+      bool last = false;
+      const bool good = ReadBlock(block, at, last);
+      guard.lock();
+      if (request != request_) continue;
+      at_ = at;
+      if (good) blocks_.push_back(std::move(block));
+      readAll_ = !good || last;
+    }
+    done_.notify_all();
+  }
 }
 
 int WorldStream::LoadLater(std::string_view name) {
   const games::common::EaArchive::File* member = Find(name);
-  std::vector<u8> bytes;
-  if (!member || !archive_.Read(*member, bytes)) return 0;
-  char* data = static_cast<char*>(game::port::arena_alloc(bytes.size() + 16));
-  if (!data) return 0;
-  std::memcpy(data, bytes.data(), bytes.size());
-  std::memset(data + bytes.size(), 0, 16);
-  const int handle = nextHandle_++;
-  later_[handle] = {data, static_cast<int>(bytes.size())};
+  if (!member) return 0;
+  int handle = 0;
+  {
+    std::lock_guard<std::mutex> guard(lock_);
+    handle = nextHandle_++;
+    later_[handle].file = member;
+    asked_.push_back(handle);
+  }
+  more_.notify_all();
   return handle;
 }
 
+bool WorldStream::Ready(int handle) {
+  std::unique_lock<std::mutex> guard(lock_);
+  const auto found = later_.find(handle);
+  if (found == later_.end()) return true;
+  if (hurry_) done_.wait(guard, [&] { return found->second.ready; });
+  return found->second.ready;
+}
+
 bool WorldStream::Release(int handle, void** data, int* size) {
+  std::unique_lock<std::mutex> guard(lock_);
   const auto found = later_.find(handle);
   if (found == later_.end()) return false;
-  *data = found->second.data;
-  *size = found->second.size;
+  done_.wait(guard, [&] { return found->second.ready; });
+  const std::vector<u8> bytes = std::move(found->second.bytes);
   later_.erase(found);
+  guard.unlock();
+  // In the game's arena, as its 32-bit references into what it loads need, with room after it that is zero.
+  char* const to = bytes.empty() ? nullptr : static_cast<char*>(game::port::arena_alloc(bytes.size() + 16));
+  if (!to) return false;
+  std::memcpy(to, bytes.data(), bytes.size());
+  std::memset(to + bytes.size(), 0, 16);
+  *data = to;
+  *size = static_cast<int>(bytes.size());
   return true;
 }
 
@@ -217,7 +306,7 @@ void STREAM_release(int, void*) {}
 int STREAM_isendofstream(int) { return !gOpen || gOpen->Ended(); }
 
 int ASYNCFILE_load(const char* name, int) { return gOpen ? gOpen->LoadLater(name) : 0; }
-int ASYNCFILE_getstatus(int) { return 1; }  // what is asked for is there at once
+int ASYNCFILE_getstatus(int handle) { return !gOpen || gOpen->Ready(handle) ? 1 : 0; }
 int ASYNCFILE_release(int handle, void** address, int* size) {
   *address = nullptr;
   *size = 0;

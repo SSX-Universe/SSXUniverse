@@ -59,24 +59,6 @@ using online::Vec3;
 
 constexpr std::string_view kCoursePrefix = "tricky/course/", kRiderPrefix = "tricky/rider/";
 
-// The game's kinds of surface (util/surfprop.h). Those without a known name go by how they ride.
-GroundKind KindOf(int surface) {
-  switch (surface) {
-    case game::eST_Snow_Loose: return GroundKind::LooseSnow;
-    case game::eST_Snow_Powder: return GroundKind::Powder;
-    case game::eST_Snow_DeepPowder: return GroundKind::DeepPowder;
-    case game::eST_Ice_Surface: return GroundKind::Ice;
-    case 7: case 8: return GroundKind::Slush;  // a board sinks in, and nothing holds it
-    case game::eST_Rock_Surface: return GroundKind::Rock;
-    case game::eST_Rock_WipeOut: return GroundKind::Hazard;
-    case 11: return GroundKind::Water;  // hardly any grip, and no edge digs in
-    case game::eST_Wood_Surface: return GroundKind::Wood;
-    case game::eST_Metal_Surface: return GroundKind::Metal;
-    case game::eST_Glass_Surface: return GroundKind::Glass;
-    default: return GroundKind::PackedSnow;
-  }
-}
-
 // --- Pictures ---
 
 // The course's textures by the numbers its records use, each added once it is needed.
@@ -548,7 +530,8 @@ public:
     const bool ridden = about.SurfaceType != game::eST_Undefined;
     if ((flags & game::INST_CAN_BE_HIT) == 0 || about.SurfaceType == game::eST_NoCollision) return;
     const bool passes = !ridden && (flags & game::INST_SOLID) == 0;
-    if (!ridden && !sets && (passes || about.Mass == 0.0f)) return;
+    // What nobody bumps into only matters if something comes of it, even if that is only a sound.
+    if (passes && !sets && (!thing.Audio || !thing.Audio->Data || thing.Audio->Data->CollisionTrigger == 0)) return;
     const game::tModelRecord& model = *thing.m_Model;
     const game::tModelMesh* mesh = model.m_Meshes;
     int which = 0;  // the shapes are those of the meshes that are drawn, one after another
@@ -565,7 +548,7 @@ public:
   }
 
 private:
-  using Key = std::pair<const void*, std::array<i32, 9>>;  // which shape, and its size to a thousandth
+  using Key = std::pair<const void*, std::array<i32, 10>>;  // which shape, its size to a thousandth and whether it has two sides
 
   i32 ShapeOf(const game::tInstanceScripts& about, const game::tPS2Mesh& drawn, int number, const Split& at) {
     const game::tPolyModelMesh* faces = nullptr;
@@ -587,9 +570,12 @@ private:
       const Vec3 axis = at.rest[i / 3];
       key.second[i] = static_cast<i32>(std::lround(std::clamp(i % 3 == 0 ? axis.x : i % 3 == 1 ? axis.y : axis.z, -1e5f, 1e5f) * 1000.0f));
     }
+    const bool bothSides = faces && (drawn.Flags & 1) != 0;  // instanceIntersect
+    key.second[9] = bothSides;
     const auto [found, added] = shapes_.try_emplace(key, -1);
     if (!added) return found->second;
     online::SolidShape shape;
+    shape.bothSides = bothSides;
     if (faces) Faces(*faces, at, shape);
     else if (balls) Balls(*balls, at, shape);
     else Corners(ToVec3(drawn.BBoxMin), ToVec3(drawn.BBoxMax), at, shape);

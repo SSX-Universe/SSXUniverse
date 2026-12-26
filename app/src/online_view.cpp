@@ -500,9 +500,12 @@ void OnlineView::StartRace() {
 // or beside each other around its start.
 std::pair<online::Vec3, online::Vec3> OnlineView::StartOf(size_t place, size_t count) const {
   if (count > 1 && !from_ && !starts_.empty()) {
-    constexpr float kRow = 2.5f;  // m
+    constexpr float kRow = 2.5f, kSteepest = 5.0f;  // m; from one row to the next the ground goes up or down no more than that
     const online::Course::Start& at = starts_[place % starts_.size()];
-    return {at.place - at.direction * (kRow * static_cast<float>(place / starts_.size())), at.direction};
+    const online::Vec3 back = online::Normalised({-at.direction.x, -at.direction.y, 0.0f}) * kRow;
+    online::Vec3 stands = at.place;
+    for (size_t row = place / starts_.size(); row > 0; --row) stands = ground_.Onto(stands + back, kSteepest);
+    return {stands, at.direction};
   }
   constexpr float kBetween = 1.6f;  // m
   const online::Vec3 aside = online::Normalised(online::Cross(startDirection_, {0, 0, 1}));
