@@ -3,7 +3,8 @@
 A working list for the project owner and the agent: what is left to bring SSX Tricky up in the launcher, natively from
 its decomp (ADR 0007, [plans/tricky-port.md](plans/tricky-port.md)), and where each item stands. Open work is at the
 top. Once an item is done it moves to "Waiting for an in-game check", and once checked in the game it moves to "Done"
-at the bottom. SSX 3 has a list of its own, [ssx3-port-todo.md](ssx3-port-todo.md); what SSX Online needs from Tricky
+at the bottom. SSX 3 and SSX (2000) have lists of their own, [ssx3-port-todo.md](ssx3-port-todo.md) and
+[ssx-port-todo.md](ssx-port-todo.md); what SSX Online needs from Tricky
 is in [online-todo.md](online-todo.md).
 
 ## Open

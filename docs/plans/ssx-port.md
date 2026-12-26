@@ -1,15 +1,7 @@
 # SSX (2000) port: plan
 
-Status: **under way** (2026-12-27); the route is ADR 0009. Steps 0 and 1 are done. Step 2 reaches the title screen, the main menu and
-rider select, and the intro films play with sound. Of step 3, the 2D drawing and the models are done.
-
-Not there yet:
-
-- Riders, the course's snow, particles, shadows and light flares are not drawn, and no race has been started.
-- Fades between screens cut instead, as the flip's alpha isn't used yet.
-- The menus are stretched across a wide picture, or stop short of its right edge.
-- The title screen comes about 11 seconds after Play, for a reason not looked for yet.
-- Memory cards, options, the sound of anything but the films, and long runs are untested.
+Status: **under way** (2026-12-27); the route is ADR 0009. Steps 0 to 2 are done, and most of 3 and 4: the menus, a course and its
+riders are drawn, with sound. What is left, and where each thing stands, is in [../ssx-port-todo.md](../ssx-port-todo.md).
 
 To see it: `--play=ssx --frames=1200 --game-keys=start@690,start@720,start@760,start@800` ends on rider select.
 
