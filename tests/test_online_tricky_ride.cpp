@@ -126,6 +126,12 @@ SSX_TEST(TrickyBodiesAreHeldByWhatTheyHit) {
   wall.bothSides = true;
   stand(-10, 0, 0);
   CHECK(hits(wall) && normal.Vector.X < -0.99f && t > 0.0f);
+  wall.bothSides = false;
+  // Only just touching has no depth: no hit, and never a normal that is none.
+  for (int i = 0; i < tree.Count; ++i) {
+    stand(tree.Spheres[i].Radius, 0, 0);
+    CHECK(!hits(wall) || (t > 0.0f && std::isfinite(normal.Vector.X)));
+  }
   // A ball: away from its middle, however deep.
   const SolidShape ball{.balls = {{{0, 0, 0}, 1.0f}}, .low = {-1, -1, -1}, .high = {1, 1, 1}};
   stand(110, 0, 0);

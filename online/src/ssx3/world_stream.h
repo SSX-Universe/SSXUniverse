@@ -61,7 +61,7 @@ private:
 
   // The thread that reads.
   void Work();
-  bool ReadBlock(std::vector<u8>& block, u64& at, bool& last);
+  bool ReadBlock(const games::common::EaArchive::File& stream, u32 endTag, std::vector<u8>& block, u64& at, bool& last);
   std::mutex reading_;  // whoever has it may use archive_, which is for one thread at a time
   std::mutex lock_;     // for all that follows; taken before nothing else
   std::condition_variable more_, done_;

@@ -185,23 +185,23 @@ bool WorldStream::Ended() {
 }
 
 // The block at `at` of the stream, which it goes past. False if there is none that is whole.
-bool WorldStream::ReadBlock(std::vector<u8>& block, u64& at, bool& last) {
+bool WorldStream::ReadBlock(const games::common::EaArchive::File& stream, u32 endTag, std::vector<u8>& block, u64& at, bool& last) {
   std::lock_guard<std::mutex> guard(reading_);
   // A block is a four-letter tag and its size (little-endian, with these eight bytes), then what is packed. The last of a
   // run has the tag it was asked for.
   u8 head[8];
-  if (at + sizeof(head) > streamed_->size || !archive_.ReadAt(*streamed_, at, head, sizeof(head))) return false;
+  if (at + sizeof(head) > stream.size || !archive_.ReadAt(stream, at, head, sizeof(head))) return false;
   const u32 size = Bytes(head).U32(4);
-  if (size <= sizeof(head) || size > kMostBlock || at + size > streamed_->size) {
+  if (size <= sizeof(head) || size > kMostBlock || at + size > stream.size) {
     log::Warn("SSX Online: the world's stream is damaged at {}", at);
     return false;
   }
   block.resize(size);
-  if (!archive_.ReadAt(*streamed_, at, block.data(), size)) return false;
+  if (!archive_.ReadAt(stream, at, block.data(), size)) return false;
   at += size;
   u32 tag;
   std::memcpy(&tag, head, sizeof(tag));
-  last = tag == endTag_;
+  last = tag == endTag;
   return true;
 }
 
@@ -228,11 +228,13 @@ void WorldStream::Work() {
       later.ready = true;
     } else {
       const u64 request = request_;
+      const games::common::EaArchive::File& stream = *streamed_;
+      const u32 endTag = endTag_;
       u64 at = at_;
       guard.unlock();
       std::vector<u8> block;
       bool last = false;
-      const bool good = ReadBlock(block, at, last);
+      const bool good = ReadBlock(stream, endTag, block, at, last);
       guard.lock();
       if (request != request_) continue;
       at_ = at;

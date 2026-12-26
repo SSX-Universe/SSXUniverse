@@ -44,6 +44,7 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 
 | Item | Status | Notes |
 | --- | --- | --- |
+| The camera leaves a pipe | open | Seen on Tokyo Megaplex ridden as SSX 3: high on a pipe's side the game's camera ends up outside it for a moment, and the rider can't be seen. `--online-course=tricky/course/megaple --online-game=ssx3 --online-rider=ssx3/rider/mac --online-opponents=5 --online-ride=race@0-1,follow@0-60000,up@0-60000 --frames=2000` shows it. |
 | Riders drawn over effects | open | Found by the owner (24 December): riders show on top of effects that are in front of them. Seen with SSX 3, the only game there is so far; not looked into yet. The engine puts the riders into a picture that the game draws, so it may well meet every game. |
 | Player icons all alike | open | Asked for by the owner (23 December): the players' icons should all be of one kind, everybody's a head. |
 | Easter egg outfits | open | Asked for by the owner (23 December). Which ones, and of which games, is to be agreed. |
