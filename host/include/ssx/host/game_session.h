@@ -4,6 +4,7 @@
 #include "ssx/host/host_api.h"
 #include "ssx/rhi/device.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -99,6 +100,11 @@ public:
   void SetFrameRate(int rate);
   // Whether the game should draw as often as it can as well, for its frame_rate_unlimited.
   void SetFrameRateUnlimited(bool unlimited);
+
+  // Draws a button's picture (SsxPromptButton) for the game's button_picture; false when there is none. Called on the
+  // game's threads, so it may only use what is its own. None at all: the game shows its own pictures.
+  using ButtonPainter = std::function<bool(int button, u32 width, u32 height, u8* rgba)>;
+  void SetButtonPainter(ButtonPainter painter);
 
 private:
   struct Impl;

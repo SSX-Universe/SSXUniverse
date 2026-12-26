@@ -3,7 +3,9 @@
 #include "ssx/host/host_api.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
+#include <cstring>
 #include <thread>
 
 #if defined(_WIN32)
@@ -14,7 +16,21 @@
 
 namespace {
 
-int Run(const SsxHostApi* host, int, char**) {
+// The host's pictures of buttons: how many answers were wrong.
+int Buttons(const SsxHostApi* host) {
+  int wrong = 0;
+  uint8_t pixels[2 * 3 * 4] = {};
+  if (host->button_pictures(host->host) == 0) ++wrong;
+  if (host->button_picture(host->host, SSX_BUTTON_START, 2, 3, pixels) != 1 || pixels[0] != 7 || pixels[23] != 7) ++wrong;
+  if (host->button_picture(host->host, SSX_BUTTON_SOUTH, 2, 3, pixels) != 0) ++wrong;
+  if (host->button_picture(host->host, SSX_BUTTON_COUNT, 2, 3, pixels) != 0) ++wrong;
+  for (int i = 0; i < 500 && host->button_pictures(host->host) != 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  if (host->button_pictures(host->host) != 0 || host->button_picture(host->host, SSX_BUTTON_START, 2, 3, pixels) != 0) ++wrong;
+  return wrong;
+}
+
+int Run(const SsxHostApi* host, int argc, char** argv) {
+  if (argc > 1 && std::strcmp(argv[1], "buttons") == 0) return Buttons(host);
   std::atomic<int> wrong{0};
   const auto ask = [&](const char* key, char letter, size_t length) {
     for (int i = 0; i < 50000; ++i) {

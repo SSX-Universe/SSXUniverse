@@ -33,7 +33,7 @@ void c2DRender::drawTexturedRect(float x, float y, float w, float h, float top, 
   if (graphics.Texture < 0 || Colour.A <= 0.0f || w == 0.0f || h == 0.0f) return;
   const float shift = cAppMan::TheAppMan->Margin;  // what comes out has the picture's left edge at 0
   const auto put = [&](float at, float wide, float from, float to) {
-    graphics.Quads.push_back({.picture = graphics.Texture, .at = Vec2(at + shift, y), .size = Vec2(wide, h), .from = Vec2(from, top), .to = Vec2(to, bottom), .colour = ColourOf(Colour), .layer = graphics.Layer});
+    graphics.Quads.push_back({.picture = graphics.Texture, .at = Vec2(at + shift, y), .size = Vec2(wide, h), .from = Vec2(from, top), .to = Vec2(to, bottom), .colour = ColourOf(Colour), .layer = graphics.Layer, .button = graphics.Button});
   };
   // What touches the edge of a 4:3 screen goes on to the picture's with its outermost column (portDrawRect).
   if (StretchEdges && shift > 0.0f && x <= 0.5f) put(-shift, shift + x, left, left);

@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <string>
 #include <array>
+#include <math.h>
 #include <vector>
 
 #include "common.h"
@@ -23,6 +24,7 @@
 #include "graphics_native.h"
 #include "ps2/tick.h"
 #include "port_game.h"
+#include "../../../common/port/button_prompts.h"
 
 namespace port {
 namespace gfx {
@@ -72,6 +74,14 @@ struct State {
 };
 
 State g;
+
+// The player's choice of buttons, and which one the next strip shows (port_draw_button): where the game's own picture of
+// it is in its texture. -1: none.
+ButtonPrompts gButtons;
+struct {
+    int button = -1;
+    float left = 0.0f, top = 0.0f, right = 1.0f, bottom = 1.0f;
+} gButtonNext;
 
 // --- textures ---------------------------------------------------------------------------------------------------
 
@@ -565,6 +575,7 @@ void begin_frame(cPS2TexMan* texMan, int width, int height)
     // projection is unchanged), its 2D stays where it was on the screen.
     g.frameWidth = widened_width(g.width, display_aspect());
     gVu0ClipWiden = (float)g.frameWidth / (float)g.width;
+    gButtons.begin_frame();
 }
 
 void sprite(const tPS2DrawState& state, const ScreenVertex& a, const ScreenVertex& b, const unsigned char rgba[4],
@@ -664,11 +675,52 @@ static uint32_t cut_at_near(uint32_t a, uint32_t b, uint32_t c)
     return count > 2 ? (uint32_t)(count - 2) * 3 : 0;
 }
 
+namespace {
+
+// A button's rectangle with the player's picture of it instead of the game's; false when that stays.
+bool show_button(const HomogeneousVertex* in, HomogeneousVertex* out)
+{
+    const int button = gButtonNext.button;
+    const float w = gButtonNext.right - gButtonNext.left, h = gButtonNext.bottom - gButtonNext.top;
+    if (w == 0.0f || h == 0.0f) return false;
+    if (!gButtons.ensure(button,
+                         [](size_t bytes) {
+                             g.pixels.emplace_back(bytes);
+                             return g.pixels.back().data();
+                         },
+                         [](const SsxGfxTextureCommand& c) { g.textureCommands.push_back(c); })) {
+        return false;
+    }
+    for (int i = 0; i < 4; i++) {
+        out[i] = in[i];
+        out[i].u = (in[i].u - gButtonNext.left) / w;
+        out[i].v = (in[i].v - gButtonNext.top) / h;
+    }
+    // The sides along which u and v change, as long as the player sees them: 512 x 448 pixels are 4:3.
+    auto side = [&](int b) {
+        const float x = (in[b].x / in[b].w - in[0].x / in[0].w) / 512.0f * 4.0f;
+        const float y = (in[b].y / in[b].w - in[0].y / in[0].w) / 448.0f * 3.0f;
+        return sqrtf(x * x + y * y);
+    };
+    const bool upright = fabsf(out[1].u - out[0].u) > 0.5f; // or on its side
+    const float across = side(upright ? 1 : 2), down = side(upright ? 2 : 1);
+    if (down <= 0.0f) return false;
+    for (int i = 0; i < 4; i++) ButtonPrompts::fit(button, across / down, out[i].u, out[i].v);
+    return true;
+}
+
+} // namespace
+
 void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured, bool lightmap,
            const tPS2DrawState* sortState)
 {
     if (count < 3) return;
-    const SsxGfxDraw made = for_target(make_draw(state, textured, lightmap));
+    SsxGfxDraw made = for_target(make_draw(state, textured, lightmap));
+    HomogeneousVertex shown[4];
+    if (gButtonNext.button >= 0 && textured && count == 4 && show_button(vertices, shown)) {
+        ButtonPrompts::set(made, gButtonNext.button);
+        vertices = shown;
+    }
     uint32_t blendKey;
     const uint32_t key = draw_keys(state, made, sortState, &blendKey);
     SsxGfxDraw& d = current_draw_keyed(key, made, blendKey);
@@ -1108,3 +1160,9 @@ void texture_changed(int textureId)
 
 } // namespace gfx
 } // namespace port
+
+// What the game's pictures ask for (render/pictureman.h).
+void port_draw_button(int button, float left, float top, float right, float bottom)
+{
+    port::gfx::gButtonNext = {button, left, top, right, bottom};
+}

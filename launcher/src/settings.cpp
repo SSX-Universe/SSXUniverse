@@ -121,6 +121,13 @@ std::string SanitizeUsername(std::string_view name) {
 const char* MenuActionId(MenuAction a) { return kActionNames[static_cast<size_t>(a)].id; }
 const char* MenuActionLabel(MenuAction a) { return kActionNames[static_cast<size_t>(a)].label; }
 
+int ButtonPromptIndex(std::string_view id) {
+  for (size_t i = 0; i < kButtonPrompts.size(); ++i) {
+    if (id == kButtonPrompts[i].id) return static_cast<int>(i);
+  }
+  return 0;
+}
+
 float AspectRatioValue(std::string_view id) {
   for (const AspectRatioPreset& p : kAspectRatios) {
     if (id == p.id) return p.ratio;
@@ -157,6 +164,7 @@ void Sanitize(Settings& s) {
   s.graphics.uiScale = Nearest(kUiScales, s.graphics.uiScale);
 
   s.display.width = std::clamp(s.display.width, 640, 16384);
+  s.controls.buttonPrompts = kButtonPrompts[static_cast<size_t>(ButtonPromptIndex(s.controls.buttonPrompts))].id;
   if (std::none_of(kAspectRatios.begin(), kAspectRatios.end(), [&](const AspectRatioPreset& p) { return s.display.aspectRatio == p.id; })) {
     s.display.aspectRatio = "fill";
   }
@@ -227,6 +235,7 @@ std::string SerializeSettings(const Settings& s) {
 
   out += std::format("controls.stick_deadzone = {}\n", s.controls.stickDeadzone);
   out += std::format("controls.swap_confirm_back = {}\n", s.controls.swapConfirmBack);
+  out += std::format("controls.button_prompts = {}\n", s.controls.buttonPrompts);
   out += std::format("controls.touch_controls = {}\n", s.controls.touchControls);
   for (int i = 0; i < kMenuActionCount; ++i) {
     const auto a = static_cast<MenuAction>(i);
@@ -305,7 +314,10 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "audio.mute_in_background") ok = ParseBool(value, s.audio.muteInBackground);
     else if (key == "controls.stick_deadzone") ok = ParseInt(value, s.controls.stickDeadzone);
     else if (key == "controls.swap_confirm_back") ok = ParseBool(value, s.controls.swapConfirmBack);
-    else if (key == "controls.touch_controls") ok = ParseBool(value, s.controls.touchControls);
+    else if (key == "controls.button_prompts") {
+      s.controls.buttonPrompts = std::string(value);
+      ok = std::any_of(kButtonPrompts.begin(), kButtonPrompts.end(), [&](const ButtonPromptPreset& p) { return value == p.id; });
+    } else if (key == "controls.touch_controls") ok = ParseBool(value, s.controls.touchControls);
     else if (key == "online.username") s.online.username = std::string(value);
     else if (key == "online.join_address") s.online.joinAddress = std::string(value);
     else if (key == "online.character") s.online.character = std::string(value);

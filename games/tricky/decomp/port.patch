@@ -5763,6 +5763,142 @@ index aeedf02..c933346 100644
  };
  
  // Descriptive names.
+diff --git a/src/render/picturecoords.cpp b/src/render/picturecoords.cpp
+index 12289de..58e053d 100644
+--- a/src/render/picturecoords.cpp
++++ b/src/render/picturecoords.cpp
+@@ -25,6 +25,9 @@ void cPictureMan::clearPictures()
+ // The pictures of the menus.
+ void cPictureMan::placeFrontEndPictures()
+ {
++#ifdef TRICKY_PORT
++    gPortPictureSet = PICTURES_FRONT_END;
++#endif
+     PLACE_PICTURE(3, 24.0f, 29.0f, 256.0f, 140.5f, 170.5f, 193.5f, 168.5f);
+     PLACE_PICTURE(4, 24.0f, 29.0f, 256.0f, 140.5f, 193.5f, 170.5f, 168.5f);
+     PLACE_PICTURE(kFEPicture_TopPanelEdgeLeft, 256.0f, 40.0f, 256.0f, 48.5f, 0.5f, 255.5f, 87.5f);
+@@ -156,6 +159,9 @@ void cPictureMan::placeFrontEndPictures()
+ // The pictures of the race display.
+ void cPictureMan::placeOverlayPictures()
+ {
++#ifdef TRICKY_PORT
++    gPortPictureSet = PICTURES_OVERLAY;
++#endif
+     PLACE_PICTURE(0, 25.0f, 28.0f, 256.0f, 182.5f, 179.5f, 203.5f, 209.5f);
+     PLACE_PICTURE(PICTURE_PLAYER_RIGHT, 25.0f, 26.0f, 256.0f, 0.5f, 101.5f, 125.5f, 25.5f);
+     PLACE_PICTURE(PICTURE_PROGRESS_BAR_LEFT, 25.0f, 28.0f, 256.0f, 25.5f, 101.5f, 125.5f, 52.5f);
+@@ -301,6 +307,9 @@ void cPictureMan::placeOverlayPictures()
+ // The pictures of the loading screens.
+ void cPictureMan::placeLoadingPictures()
+ {
++#ifdef TRICKY_PORT
++    gPortPictureSet = PICTURES_LOADING;
++#endif
+     PLACE_PICTURE(0, 178.0f, 114.0f, 256.0f, 0.5f, 0.5f, 177.5f, 113.5f);
+     PLACE_PICTURE(1, 159.0f, 63.0f, 256.0f, 193.5f, 66.5f, 224.5f, 255.5f);
+     PLACE_PICTURE(2, 33.0f, 31.0f, 256.0f, 5.5f, 220.5f, 252.5f, 35.5f);
+diff --git a/src/render/pictureman.cpp b/src/render/pictureman.cpp
+index b337ba7..5d14365 100644
+--- a/src/render/pictureman.cpp
++++ b/src/render/pictureman.cpp
+@@ -15,6 +15,9 @@ struct tTextureFile {
+ #include "render/graphicsman.h"
+ #include "ui/overlaypictures.h"
+ #include "fe/fe3dpictures.h"
++#ifdef TRICKY_PORT
++#include "ssx/host/host_api.h"
++#endif
+ 
+ // Descriptive name: A picture and the name of its shape.
+ struct tPictureShape {
+@@ -557,6 +560,52 @@ int finishPictureLoad(void* pictures)
+     return 1;
+ }
+ 
++#ifdef TRICKY_PORT
++int gPortPictureSet = PICTURES_LOADING;
++
++// PORT: the pictures of a controller's buttons, but for the sticks (which look the same on any) and the parts of the
++// lessons' whole controller.
++int portPictureButton(const tOverlayPicture* picture)
++{
++    static const struct {
++        int Set;
++        int Index;
++        int Button;
++    } kButtons[] = {
++        { PICTURES_FRONT_END, kFEPicture_Cross, SSX_BUTTON_SOUTH },
++        { PICTURES_FRONT_END, kFEPicture_Circle, SSX_BUTTON_EAST },
++        { PICTURES_FRONT_END, kFEPicture_Square, SSX_BUTTON_WEST },
++        { PICTURES_FRONT_END, kFEPicture_Triangle, SSX_BUTTON_NORTH },
++        { PICTURES_OVERLAY, PICTURE_X, SSX_BUTTON_SOUTH },
++        { PICTURES_OVERLAY, PICTURE_CIRCLE, SSX_BUTTON_EAST },
++        { PICTURES_OVERLAY, PICTURE_SQUARE, SSX_BUTTON_WEST },
++        { PICTURES_OVERLAY, PICTURE_TRIANGLE, SSX_BUTTON_NORTH },
++        { PICTURES_OVERLAY, PICTURE_LSHIFT, SSX_BUTTON_LEFT_SHOULDER },
++        { PICTURES_OVERLAY, PICTURE_RSHIFT, SSX_BUTTON_RIGHT_SHOULDER },
++        { PICTURES_OVERLAY, PICTURE_LSHIFT2, SSX_BUTTON_LEFT_TRIGGER },
++        { PICTURES_OVERLAY, PICTURE_RSHIFT2, SSX_BUTTON_RIGHT_TRIGGER },
++        { PICTURES_OVERLAY, PICTURE_SELECT, SSX_BUTTON_BACK },
++        { PICTURES_OVERLAY, PICTURE_START, SSX_BUTTON_START },
++        { PICTURES_OVERLAY, PICTURE_DPAD, SSX_BUTTON_DPAD },
++        { PICTURES_OVERLAY, PICTURE_DPAD_UP, SSX_BUTTON_DPAD_UP },
++        { PICTURES_OVERLAY, PICTURE_DPAD_DOWN, SSX_BUTTON_DPAD_DOWN },
++        { PICTURES_OVERLAY, PICTURE_DPAD_LEFT, SSX_BUTTON_DPAD_LEFT },
++        { PICTURES_OVERLAY, PICTURE_DPAD_RIGHT, SSX_BUTTON_DPAD_RIGHT },
++    };
++    const cPictureMan* man = cAppMan::TheAppMan->Pictures;
++    if (!man || !picture || picture->TextureId < 0 || picture < man->Pictures || picture >= man->Pictures + NUM_PICTURES) {
++        return -1;
++    }
++    const int index = static_cast<int>(picture - man->Pictures);
++    for (unsigned int i = 0; i < sizeof(kButtons) / sizeof(kButtons[0]); i++) {
++        if (kButtons[i].Set == gPortPictureSet && kButtons[i].Index == index) {
++            return kButtons[i].Button;
++        }
++    }
++    return -1;
++}
++#endif
++
+ void* getPicture(void* base, int index)
+ {
+     if (index < 0) {
+diff --git a/src/render/pictureman.h b/src/render/pictureman.h
+index b81ec45..6773c1e 100644
+--- a/src/render/pictureman.h
++++ b/src/render/pictureman.h
+@@ -21,6 +21,30 @@ enum ePictureSet {
+ #define MAX_PICTURE_TEXTURES 10
+ #define NUM_SPARE_PICTURES 10
+ 
++#ifdef TRICKY_PORT
++// PORT: while a picture of a controller's button is drawn, the player's choice of buttons goes in its place
++// (games/common/port/button_prompts.h). portPictureButton says which button a picture shows, or -1.
++extern int gPortPictureSet; // the ePictureSet that was placed last
++int portPictureButton(const tOverlayPicture* picture);
++void port_draw_button(int button, float left, float top, float right, float bottom); // -1: none from here on
++struct tPortButtonScope {
++    explicit tPortButtonScope(const tOverlayPicture* picture)
++    {
++        Button = portPictureButton(picture);
++        if (Button >= 0) {
++            port_draw_button(Button, picture->TexLeft, picture->TexTop, picture->TexRight, picture->TexBottom);
++        }
++    }
++    ~tPortButtonScope()
++    {
++        if (Button >= 0) {
++            port_draw_button(-1, 0.0f, 0.0f, 1.0f, 1.0f);
++        }
++    }
++    int Button;
++};
++#endif
++
+ // Descriptive name: the pictures of the menus and the race display. The texture files hold several shapes each, looked up by
+ // names of four letters.
+ class cPictureMan {
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
 index 8218ec9..d519f88 100644
 --- a/src/render/ps2bezierman.cpp
@@ -5979,6 +6115,70 @@ index 8f7fe06..39d9fb6 100644
  };
  
  // The vertical blank and VIF1 DMA interrupt handlers.
+diff --git a/src/render/ps2screentint.cpp b/src/render/ps2screentint.cpp
+index bc0128f..cc1d417 100644
+--- a/src/render/ps2screentint.cpp
++++ b/src/render/ps2screentint.cpp
+@@ -8,6 +8,9 @@
+ #include "render/graphicsman.h"
+ #include "render/2drender.h"
+ #include "ui/overlayrecord.h"
++#ifdef TRICKY_PORT
++#include "render/pictureman.h"
++#endif
+ #include <string.h>
+ #include "render/ps2screentint.h"
+ 
+@@ -374,6 +377,9 @@ void drawPictureSized(void* picture, float x, float y, float width, float height
+     tOverlayPicture* entry = static_cast<tOverlayPicture*>(picture);
+     cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
+     graphics->SetTexture(entry->TextureId, 0);
++#ifdef TRICKY_PORT
++    tPortButtonScope portButton(entry);
++#endif
+     float drawX = x;
+     float drawY = y;
+     float top = entry->TexTop;
+@@ -398,6 +404,9 @@ void drawPicture(void* picture, float x, float y, int flags, float width, float
+     tOverlayPicture* entry = static_cast<tOverlayPicture*>(picture);
+     cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
+     graphics->SetTexture(entry->TextureId, 0);
++#ifdef TRICKY_PORT
++    tPortButtonScope portButton(entry);
++#endif
+     float drawX = x;
+     float drawY = y;
+     float top = entry->TexTop;
+@@ -447,6 +456,9 @@ void drawPictureTiled(void* picture, float x, float y, float width, float height
+     tOverlayPicture* entry = static_cast<tOverlayPicture*>(picture);
+     cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
+     graphics->SetTexture(entry->TextureId, 0);
++#ifdef TRICKY_PORT
++    tPortButtonScope portButton(entry);
++#endif
+     float drawX = x;
+     float drawY = y;
+     float top = entry->TexTop;
+@@ -553,6 +565,9 @@ void drawPictureTiled(void* picture, float x, float y, float width, float height
+     tOverlayPicture* entry = static_cast<tOverlayPicture*>(picture);
+     cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
+     graphics->SetTexture(entry->TextureId, 0);
++#ifdef TRICKY_PORT
++    tPortButtonScope portButton(entry);
++#endif
+     float drawX = x;
+     float drawY = y;
+     float top = entry->TexTop;
+@@ -728,6 +743,9 @@ void drawPictureRotated(void* picture, float angle, float x, float y, int flags,
+     tOverlayPicture* entry = static_cast<tOverlayPicture*>(picture);
+     cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
+     graphics->SetTexture(entry->TextureId, 0);
++#ifdef TRICKY_PORT
++    tPortButtonScope portButton(entry);
++#endif
+     float drawX = x;
+     float drawY = y;
+     float top = entry->TexTop;
 diff --git a/src/render/vu0patch.cpp b/src/render/vu0patch.cpp
 index 70388cc..5da7340 100644
 --- a/src/render/vu0patch.cpp

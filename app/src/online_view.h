@@ -12,6 +12,7 @@
 #include "ssx/online/style.h"
 #include "ssx/platform/audio.h"
 #include "ssx/platform/event.h"
+#include "ssx/render/button_images.h"
 #include "ssx/render/canvas.h"
 #include "ssx/rhi/device.h"
 #include "ssx/ui/theme.h"
@@ -89,6 +90,10 @@ public:
     bool metricSpeed = false;
   };
   void SetLook(const Look& look);
+  // The player's choice of button pictures, for the game's race display. They have to outlive the view.
+  void SetButtons(render::ButtonImages* buttons) { buttons_ = buttons; }
+  // The keys that stand for each button of a controller here.
+  static render::KeyLabels KeyLabels();
   // Keeps what there is to hear, step by step, and writes it to a WAV file at the end (test runs).
   void RecordSound(const std::string& path) { recordTo_ = path; }
   // The words over the picture, into the canvas.
@@ -251,6 +256,7 @@ private:
   std::unique_ptr<platform::AudioOutput> output_;  // closed before the stage goes
 
   std::vector<render::CanvasImage> hudImages_;
+  render::ButtonImages* buttons_ = nullptr;
   std::vector<online::HudQuad> hudQuads_;
   std::vector<i32> hudSounds_;
   float hudWidth_ = 640.0f;  // of the picture, in the display's units

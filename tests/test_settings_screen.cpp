@@ -797,6 +797,9 @@ SSX_TEST(RebindingAKeySwapsWithTheActionThatHadIt) {
   h.Press(false, false, false, true, false);  // side bar -> the launcher's tab
   h.Press(false, true, false, false, false);  // -> Stick deadzone
   h.Press(false, true, false, false, false);  // -> Swap buttons
+  h.Press(false, true, false, false, false);  // -> Button prompts
+  h.Press(false, false, false, true, false);  // Original -> PlayStation
+  CHECK(h.app->GetSettings().controls.buttonPrompts == "playstation");
   h.Press(false, true, false, false, false);  // -> Touch screen controls
   h.Press(false, false, false, false, true);
   CHECK(!h.app->GetSettings().controls.touchControls);
@@ -820,7 +823,7 @@ SSX_TEST(EscapeCancelsListeningWithoutLeavingSettings) {
   h.Frame();
   h.Frame();
   h.Press(false, false, false, true, false);
-  for (int i = 0; i < 4; ++i) h.Press(false, true, false, false, false);
+  for (int i = 0; i < 5; ++i) h.Press(false, true, false, false, false);
   h.Press(false, false, false, false, true);  // listening on Menu up
   ui::InputFrame esc;
   esc.keyPressed = platform::Key::Escape;

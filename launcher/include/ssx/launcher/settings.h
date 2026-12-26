@@ -73,9 +73,26 @@ struct AudioSettings {
   bool operator==(const AudioSettings&) const = default;
 };
 
+// Whose buttons the games' prompts show. In the order of render::ButtonSet; the first is each game's own pictures.
+struct ButtonPromptPreset {
+  const char* id;     // settings file value
+  const char* label;  // shown to the player
+};
+inline constexpr std::array<ButtonPromptPreset, 6> kButtonPrompts = {{
+    {"original", "Original"},
+    {"playstation", "PlayStation"},
+    {"xbox", "Xbox"},
+    {"switch", "Switch"},
+    {"gamecube", "GameCube"},
+    {"keyboard", "Keyboard and mouse"},
+}};
+// Place in kButtonPrompts of an id; unknown ones are the original's.
+int ButtonPromptIndex(std::string_view id);
+
 struct ControlSettings {
   int stickDeadzone = 20;          // percent of full stick travel ignored around the centre
   bool swapConfirmBack = false;    // gamepad: East confirms, South goes back (Nintendo layout)
+  std::string buttonPrompts = "original";  // one of kButtonPrompts[].id
   bool touchControls = true;       // a controller on the touch screen in games, for whoever has no other
   std::array<platform::Key, kMenuActionCount> menuKeys = DefaultMenuKeys();
   bool operator==(const ControlSettings&) const = default;

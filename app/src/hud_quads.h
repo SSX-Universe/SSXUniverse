@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/online/hud.h"
+#include "ssx/render/button_images.h"
 #include "ssx/render/canvas.h"
 
 #include <algorithm>
@@ -16,6 +17,7 @@ struct HudFit {
   float width;       // of the screen, as the game has it
 };
 
-void DrawHudQuads(render::Canvas& canvas, const HudFit& fit, std::span<const online::HudQuad> quads, std::span<const render::CanvasImage> pictures);
+// With `buttons`, the player's choice of button pictures goes in place of the game's own.
+void DrawHudQuads(render::Canvas& canvas, const HudFit& fit, std::span<const online::HudQuad> quads, std::span<const render::CanvasImage> pictures, render::ButtonImages* buttons);
 
 }  // namespace ssx::app

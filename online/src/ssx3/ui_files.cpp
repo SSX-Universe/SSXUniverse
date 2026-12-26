@@ -2,10 +2,12 @@
 
 #include "bytes.h"
 
+#include "bx/hashname.h"
 #include "render/font.h"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <utility>
 
 namespace ssx::online::ssx3 {
@@ -114,6 +116,19 @@ void KeepUsed(game::cUITextureBank& bank, const std::vector<games::common::Shape
 
 void TakeQuads(const game::cHUDWorld& w, std::vector<online::HudQuad>& out) {
   const size_t first = out.size();
+  static const std::pair<unsigned int, online::HudButton> kButtons[] = {
+      {game::GetHashValue32("x NML"), online::HudButton::South}, {game::GetHashValue32("circle NML"), online::HudButton::East},
+      {game::GetHashValue32("square NML"), online::HudButton::West}, {game::GetHashValue32("triangle NML"), online::HudButton::North},
+      {game::GetHashValue32("bsl1"), online::HudButton::LeftShoulder}, {game::GetHashValue32("bsr1"), online::HudButton::RightShoulder},
+      {game::GetHashValue32("bsl2"), online::HudButton::LeftTrigger}, {game::GetHashValue32("bsr2"), online::HudButton::RightTrigger},
+      {game::GetHashValue32("dpad"), online::HudButton::DPad}};
+  std::vector<std::pair<const game::cTextureElement*, online::HudButton>> buttons;
+  for (const game::cTextureElement& e : w.UI.mTextureBank.Elements) {
+    for (const auto& [hash, button] : kButtons) {
+      if (e.mHashID == hash) buttons.emplace_back(&e, button);
+    }
+  }
+  const auto near = [](float a, float b) { return std::abs(a - b) < 0.002f; };
   const auto colour = [](const game::tARGB& c) { return Color(c.R, c.G, c.B, c.A); };
   for (const game::tHUDQuad& q : w.Graphics.Quads) {
     if (q.Shape != game::tHUDQuad::kRect) {
@@ -125,6 +140,9 @@ void TakeQuads(const game::cHUDWorld& w, std::vector<online::HudQuad>& out) {
     }
     out.push_back({q.Texture, Vec2(q.X + w.Margin, q.Y), Vec2(q.W, q.H), Vec2(q.U0, q.V0), Vec2(q.U1, q.V1), Color(q.Colour.R, q.Colour.G, q.Colour.B, q.Colour.A), q.Layer});
     out.back().angle = q.Angle;
+    for (const auto& [e, button] : buttons) {
+      if (e->mSourceShape == q.Texture && near(e->mLeft, q.U0) && near(e->mRight, q.U1) && near(e->mTop, q.V0) && near(e->mBottom, q.V1)) out.back().button = button;
+    }
   }
   std::stable_sort(out.begin() + static_cast<std::ptrdiff_t>(first), out.end(), [](const HudQuad& a, const HudQuad& b) { return a.layer < b.layer; });
 }

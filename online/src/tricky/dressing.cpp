@@ -229,6 +229,7 @@ public:
       const float at = y + 37.0f + static_cast<float>(number) * (kIcon + 3.0f), x = 595.0f + side * 2.0f, width = menu_.Width(texts_.at(id), kScale) + 2.0f;
       menu_.Draw(texts_.at(id), Vec2(x - width, at + (kIcon + 1.0f - menu_.Height() * kScale - 2.0f) * 0.5f), kScale, kWhite, out);
       Put(part, Vec2(x + 4.0f, at + 0.5f), Vec2(kIcon, kIcon), kWhite, out);
+      out.back().button = does == Spot::Does::Accept ? online::HudButton::South : online::HudButton::East;
       spots.push_back({does, view.entry, Vec2(x - width - 6.0f, at - 1.0f), Vec2(width + kIcon + 16.0f, kIcon + 3.0f)});
     };
     // The launcher goes back with circle, where the game has triangle.

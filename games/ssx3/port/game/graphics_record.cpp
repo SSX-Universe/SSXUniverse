@@ -19,6 +19,7 @@
 //   every other texture.
 #include "common.h"
 #include "render/graphicsman.h"
+#include "bx/hashname.h"
 #include "render/bxps2tex.h"
 #include "render/ps2defermanager.h"
 #include "vu0micro.h"
@@ -31,6 +32,7 @@
 #include "ps2/simd.h"
 
 #include <algorithm>
+#include <math.h>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -45,6 +47,7 @@
 #include "port_game.h"
 #include "graphics_native.h"
 #include "../core/workers.h"
+#include "../../../common/port/button_prompts.h"
 
 // The visibility tests' state (vu0micro.h).
 float gVu0ClipWiden = 1.0f;
@@ -94,6 +97,7 @@ struct Draw {
     Visibility visible; // visible_next
     int firstStrip, stripCount; // in stripLengths, when the draw is several strips (split_strips)
     int skin;         // in skins: a mesh moved by bones instead of vertices (add_skin); -1: none
+    int button;       // 1 + the SsxPromptButton whose picture it shows instead of its texture; 0: none (swap_buttons)
 };
 
 // What the host holds for a texture manager slot.
@@ -183,6 +187,16 @@ struct State {
     port::sys_vector<TintPass> tintPasses;
     port::sys_vector<GlowPass> glowPasses;
     int glowSize[4] = {0, 0, 0, 0}; // the glow levels' host textures, as created
+
+    // The UI's pictures of a controller's buttons (port_ui_picture), and the player's own choice of them.
+    struct ButtonCell {
+        int texture;
+        int button;
+        float left, top, right, bottom;
+    };
+    std::mutex buttonLock; // guards buttonCells
+    port::sys_vector<ButtonCell> buttonCells;
+    ButtonPrompts buttons;
 
     std::mutex texLock;   // guards textures[] bookkeeping and pendingDestroys
     Texture textures[kMaxTextures];
@@ -470,7 +484,9 @@ SsxGfxDraw host_draw(cPS2TexMan* texMan, const Draw& q, bool toTexture)
     d.texture0 = -1;
     d.texture1 = -1;
     Texture* t = nullptr;
-    if (q.textured && q.texid[0] >= 0) {
+    if (q.button) {
+        ButtonPrompts::set(d, q.button - 1);
+    } else if (q.textured && q.texid[0] >= 0) {
         t = ensure_texture(texMan, q.texid[0]);
         if (!t) {
             static bool warned = false;
@@ -1261,11 +1277,67 @@ void add_tint_pass(const TintPass& pass)
     widen_rect(s, s.tintPasses.back().rect);
 }
 
+namespace {
+
+// Gives the queued rectangles that show a button of the game's the player's picture of it.
+void swap_buttons()
+{
+    State& s = S();
+    if (!s.buttons.begin_frame()) return;
+    std::lock_guard<std::mutex> guard(s.buttonLock);
+    if (s.buttonCells.empty()) return;
+    for (Draw& d : s.draws) {
+        if (d.kind != kOpDraw || d.target >= 0 || !d.textured || d.lightmap || d.skin >= 0 || d.primitive != kTriangleStrip ||
+            d.count != 4 || d.stripCount > 1) {
+            continue;
+        }
+        Vertex* v = &s.vertices[d.first];
+        for (const State::ButtonCell& cell : s.buttonCells) {
+            if (cell.texture != d.texid[0]) continue;
+            const float w = cell.right - cell.left, h = cell.bottom - cell.top;
+            float u[4], t[4];
+            bool same = true;
+            for (int i = 0; i < 4 && same; i++) {
+                u[i] = (v[i].s - cell.left) / w;
+                t[i] = (v[i].t - cell.top) / h;
+                same = (fabsf(u[i]) < 0.1f || fabsf(u[i] - 1.0f) < 0.1f) && (fabsf(t[i]) < 0.1f || fabsf(t[i] - 1.0f) < 0.1f);
+            }
+            if (!same) continue;
+            // The sides along which u and v change, as long as the player sees them: 512 x 448 pixels are 4:3.
+            auto side = [&](int a, int b) {
+                const float x = (v[b].x / v[b].w - v[a].x / v[a].w) * (float)s.frameWidth / 512.0f * (4.0f / 3.0f);
+                const float y = v[b].y / v[b].w - v[a].y / v[a].w;
+                return sqrtf(x * x + y * y);
+            };
+            const bool upright = fabsf(u[1] - u[0]) > 0.5f; // or turned a quarter
+            const float across = side(0, upright ? 1 : 2), down = side(0, upright ? 2 : 1);
+            if (down <= 0.0f || !s.buttons.ensure(cell.button,
+                                    [&](size_t bytes) {
+                                        s.pixels.emplace_back(bytes);
+                                        return s.pixels.back().data();
+                                    },
+                                    push_texture_command)) {
+                break;
+            }
+            for (int i = 0; i < 4; i++) {
+                ButtonPrompts::fit(cell.button, across / down, u[i], t[i]);
+                v[i].s = u[i];
+                v[i].t = t[i];
+            }
+            d.button = 1 + cell.button;
+            break;
+        }
+    }
+}
+
+} // namespace
+
 void execute_frame(cPS2TexMan* texMan)
 {
     State& s = S();
     start_frame();
     run_jobs();
+    swap_buttons();
     {
         port::sys_vector<int> destroys;
         {
@@ -1471,7 +1543,7 @@ void execute_frame(cPS2TexMan* texMan)
             }
             if (open >= 0) {
                 const Draw& o = s.draws[openSource];
-                if ((o.skin >= 0) != (d.skin >= 0) || o.textured != d.textured || o.lightmap != d.lightmap || o.destAlpha != d.destAlpha ||
+                if ((o.skin >= 0) != (d.skin >= 0) || o.textured != d.textured || o.button != d.button || o.lightmap != d.lightmap || o.destAlpha != d.destAlpha ||
                     o.keepAlpha != d.keepAlpha ||
                     memcmp(o.scissor, d.scissor, sizeof(o.scissor)) != 0 ||
                     memcmp(&o.visible, &d.visible, sizeof(o.visible)) != 0 || open != (int)s.outDraws.size() - 1) {
@@ -1585,3 +1657,32 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
 } // namespace port
 
 float port_ui_margin() { return port::gfx::ui_margin(); }
+
+void port_ui_picture(int texture, unsigned int hashName, float left, float top, float right, float bottom)
+{
+    static const struct {
+        const char* name;
+        int button;
+    } kButtons[] = {
+        {"x NML", SSX_BUTTON_SOUTH},        {"circle NML", SSX_BUTTON_EAST},   {"square NML", SSX_BUTTON_WEST},
+        {"triangle NML", SSX_BUTTON_NORTH}, {"bsl1", SSX_BUTTON_LEFT_SHOULDER}, {"bsr1", SSX_BUTTON_RIGHT_SHOULDER},
+        {"bsl2", SSX_BUTTON_LEFT_TRIGGER},  {"bsr2", SSX_BUTTON_RIGHT_TRIGGER}, {"dpad", SSX_BUTTON_DPAD},
+    };
+    if (texture < 0 || right <= left || bottom <= top) return;
+    for (const auto& b : kButtons) {
+        if (GetHashValue32(b.name) != hashName) continue;
+        port::gfx::State& s = port::gfx::S();
+        std::lock_guard<std::mutex> guard(s.buttonLock);
+        s.buttonCells.push_back({texture, b.button, left, top, right, bottom});
+        return;
+    }
+}
+
+void port_ui_pictures_gone(int texture)
+{
+    port::gfx::State& s = port::gfx::S();
+    std::lock_guard<std::mutex> guard(s.buttonLock);
+    s.buttonCells.erase(std::remove_if(s.buttonCells.begin(), s.buttonCells.end(),
+                                       [&](const port::gfx::State::ButtonCell& c) { return c.texture == texture; }),
+                        s.buttonCells.end());
+}

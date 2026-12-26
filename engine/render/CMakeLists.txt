@@ -1,4 +1,6 @@
 add_library(ssx_render STATIC
+  src/button_images.cpp
+  src/button_pictures.cpp
   src/canvas.cpp
   src/font_atlas.cpp
 )

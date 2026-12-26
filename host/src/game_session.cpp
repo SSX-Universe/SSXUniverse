@@ -47,6 +47,10 @@ struct GameSession::Impl {
   std::unique_ptr<platform::AudioOutput> audio;
   float volume = 1.0f;
   bool paused = false;  // audioLock; the main thread's view (Update reads it there too)
+  std::mutex buttonLock;
+  ButtonPainter buttonPainter;              // under buttonLock
+  uint32_t buttonChanges = 0;               // the main thread's
+  std::atomic<uint32_t> buttonRevision{0};  // 0 without a painter
   std::atomic<float> displayAspect{4.0f / 3.0f};  // set by the main thread, read by the game's
   std::atomic<int> frameRate{60};                 // the same
   std::atomic<bool> unlimited{false};             // the same
@@ -112,6 +116,15 @@ struct GameSession::Impl {
   static int FrameRate(void* host) { return static_cast<Impl*>(host)->frameRate.load(std::memory_order_relaxed); }
 
   static int FrameRateUnlimited(void* host) { return From(host).unlimited.load(std::memory_order_relaxed) ? 1 : 0; }
+
+  static uint32_t ButtonPictures(void* host) { return From(host).buttonRevision.load(std::memory_order_acquire); }
+
+  static int ButtonPicture(void* host, int button, uint32_t width, uint32_t height, uint8_t* rgba) {
+    Impl& s = From(host);
+    if (button < 0 || button >= SSX_BUTTON_COUNT || width == 0 || height == 0 || !rgba) return 0;
+    std::lock_guard<std::mutex> guard(s.buttonLock);
+    return s.buttonPainter && s.buttonPainter(button, width, height, rgba) ? 1 : 0;
+  }
 
   static void OpenMenu(void* host) { From(host).menuRequest = true; }
   static void SavePicture(void* host) { From(host).pictureRequest = true; }
@@ -195,6 +208,8 @@ bool GameSession::Start(const GameLaunch& launch) {
   api.rumble = &Impl::Rumble;
   api.memory_card_directory = &Impl::MemoryCardDirectory;
   api.sound_volume = &Impl::SoundVolume;
+  api.button_pictures = &Impl::ButtonPictures;
+  api.button_picture = &Impl::ButtonPicture;
 
   log::Info("Starting {} ({})", s.module->game_id ? s.module->game_id : "game", launch.modulePath);
   s.thread = std::thread([&s] {
@@ -286,6 +301,14 @@ void GameSession::SetFrameRate(int rate) {
 }
 
 void GameSession::SetFrameRateUnlimited(bool unlimited) { impl_->unlimited.store(unlimited, std::memory_order_relaxed); }
+
+void GameSession::SetButtonPainter(ButtonPainter painter) {
+  Impl& s = *impl_;
+  std::lock_guard<std::mutex> guard(s.buttonLock);
+  s.buttonPainter = std::move(painter);
+  if (++s.buttonChanges == 0) s.buttonChanges = 1;
+  s.buttonRevision.store(s.buttonPainter ? s.buttonChanges : 0, std::memory_order_release);
+}
 
 void GameSession::SetDisplayAspect(float aspect) {
   if (aspect > 0.0f) impl_->displayAspect.store(aspect, std::memory_order_relaxed);

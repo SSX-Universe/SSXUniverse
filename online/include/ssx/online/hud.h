@@ -16,6 +16,9 @@ namespace ssx::online {
 // What a race shows over the picture, in the look of the game that is played, whichever game the course is from. It reads it from the player's install and lays it out; the
 // engine only draws what comes back, so that it needs to know nothing of any game's fonts or meters.
 
+// The buttons of a controller that a display can have pictures of, by where they are.
+enum class HudButton : u8 { South, East, West, North, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, DPad };
+
 // A part of a picture somewhere on the screen, or a plain triangle or line.
 struct HudQuad {
   enum class Shape : u8 { Picture, Triangle, Line };
@@ -29,6 +32,8 @@ struct HudQuad {
   // Of a triangle or a line, in place of all the above but the layer: its corners or ends, and the colour at each.
   Vec2 points[3];
   Color colours[3];
+  // The button that the picture shows, if it shows one: the player may have chosen to see another controller's.
+  std::optional<HudButton> button = {};
 };
 
 // How somebody did, or does so far.

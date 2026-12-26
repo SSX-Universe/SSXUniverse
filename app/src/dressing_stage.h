@@ -3,6 +3,7 @@
 #include "ssx/launcher/outfit_screen.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_renderer.h"
+#include "ssx/render/button_images.h"
 
 #include <memory>
 #include <string>
@@ -29,7 +30,7 @@ public:
   void Update(const online::Standing* dressed, const online::Standing::Look& look, bool changing, float dt);
   // `person` is them as a picture of the whole screen, which goes into the menu when there is no stage; may be null.
   const std::vector<launcher::OutfitSource::Spot>& DrawMenu(render::Canvas& canvas, Vec2 screen, int list, int entry, std::vector<online::Wardrobe::Entry> entries,
-                                                                const render::CanvasImage* person);
+                                                                const render::CanvasImage* person, render::ButtonImages* buttons);
   bool OneByOne(int list) const { return room_->OneByOne(list); }
   // The stage, outside any render pass and before the canvas's.
   void Draw(rhi::CommandList& cl, const Rect& area);

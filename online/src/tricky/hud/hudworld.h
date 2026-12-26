@@ -182,6 +182,7 @@ public:
 
     int Layer = 0, Texture = -1;
     std::vector<online::HudQuad> Quads;
+    std::optional<online::HudButton> Button = {}; // that what is drawn now shows (drawPictureSized)
 };
 
 // The renderer of rectangles (render/2drender.h).

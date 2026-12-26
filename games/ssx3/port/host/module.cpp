@@ -263,6 +263,16 @@ float sound_volume(int kind)
     return g_host && g_host->sound_volume ? g_host->sound_volume(g_host->host, kind) : 1.0f;
 }
 
+uint32_t button_pictures()
+{
+    return g_host && g_host->button_pictures ? g_host->button_pictures(g_host->host) : 0;
+}
+
+bool button_picture(int button, uint32_t width, uint32_t height, uint8_t* rgba)
+{
+    return g_host && g_host->button_picture && g_host->button_picture(g_host->host, button, width, height, rgba) != 0;
+}
+
 float display_aspect()
 {
     float aspect = (g_host && g_host->display_aspect) ? g_host->display_aspect(g_host->host) : 0.0f;

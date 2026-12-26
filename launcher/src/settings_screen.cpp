@@ -341,9 +341,18 @@ void SettingsScreen::DrawControls(Frame& f, ControlSettings& ctl, GameOptionValu
     return;
   }
 
-  const ui::WidgetId deadzone = ui::HashId("ctl_deadzone"), swap = ui::HashId("ctl_swap"), touch = ui::HashId("ctl_touch"), reset = ui::HashId("ctl_reset");
+  const ui::WidgetId deadzone = ui::HashId("ctl_deadzone"), swap = ui::HashId("ctl_swap"), prompts = ui::HashId("ctl_prompts"), touch = ui::HashId("ctl_touch"), reset = ui::HashId("ctl_reset");
   lines.push_back({kRowStep, deadzone, [&](const Rect& row, float) { ui::SliderRow(ui, c, theme_, deadzone, row, "Stick deadzone", ctl.stickDeadzone, 0, 50, 5, "%"); }});
   lines.push_back({kRowStep, swap, [&](const Rect& row, float) { ui::ToggleRow(ui, c, theme_, swap, row, "Swap confirm and back buttons", ctl.swapConfirmBack); }});
+  lines.push_back({kRowStep, prompts, [&](const Rect& row, float) {
+    static const std::vector<std::string> kLabels = [] {
+      std::vector<std::string> v;
+      for (const ButtonPromptPreset& p : kButtonPrompts) v.push_back(p.label);
+      return v;
+    }();
+    int index = ButtonPromptIndex(ctl.buttonPrompts);
+    if (ui::OptionRow(ui, c, theme_, prompts, row, "Button prompts", index, kLabels)) ctl.buttonPrompts = kButtonPrompts[static_cast<size_t>(index)].id;
+  }});
   lines.push_back({kRowStep, touch, [&](const Rect& row, float) { ui::ToggleRow(ui, c, theme_, touch, row, "Touch screen controls in games", ctl.touchControls); }});
   for (int i = 0; i < kMenuActionCount; ++i) {
     const ui::WidgetId id = ui::HashId("ctl_key", i);

@@ -34,6 +34,15 @@ std::string TimeText(double seconds) {
   return std::format("{}:{:02}.{:02}", hundredths / 6000, hundredths / 100 % 60, hundredths % 100);
 }
 
+using online::PadButton;
+using platform::Key;
+
+// The keyboard as a controller while riding, but for its sticks and triggers.
+constexpr std::pair<Key, PadButton> kKeys[] = {
+    {Key::Space, PadButton::South}, {Key::Q, PadButton::East}, {Key::E, PadButton::West}, {Key::F, PadButton::North},
+    {Key::I, PadButton::LeftShoulder}, {Key::O, PadButton::RightShoulder}, {Key::R, PadButton::Back},
+    {Key::Up, PadButton::Up}, {Key::Down, PadButton::Down}, {Key::Left, PadButton::Left}, {Key::Right, PadButton::Right}};
+
 }  // namespace
 
 OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::Content>> contents, std::unique_ptr<online::Style> style, std::string courseId,
@@ -148,7 +157,6 @@ void OnlineView::OnEvent(const platform::Event& e) {
       if (e.type == EventType::KeyDown && e.key == platform::Key::Escape) menu();
       if (e.type == EventType::KeyDown && e.key == platform::Key::Enter) again_ = true;
       if (e.type == EventType::KeyDown) {
-        using platform::Key;
         if (e.key == Key::Up || e.key == Key::W) Press(online::HudKey::Up);
         else if (e.key == Key::Down || e.key == Key::S) Press(online::HudKey::Down);
         else if (e.key == Key::Left) Press(online::HudKey::Left);
@@ -228,7 +236,6 @@ void OnlineView::Restart() {
 }
 
 online::FreeCameraInput OnlineView::ReadInput() const {
-  using platform::Key;
   const auto down = [&](Key key) { return keys_[static_cast<size_t>(key)] ? 1.0f : 0.0f; };
   online::FreeCameraInput in;
   in.forward = down(Key::W) - down(Key::S);
@@ -250,9 +257,7 @@ online::FreeCameraInput OnlineView::ReadInput() const {
 
 // What is held, on all controllers together and the keyboard, which stands in for one. The style knows what it means.
 online::RideInput OnlineView::ReadRiding() const {
-  using online::PadButton;
   using platform::GamepadButton;
-  using platform::Key;
   online::RideInput in;
   if (paused_) return in;
   if (!script_.empty()) {
@@ -279,10 +284,6 @@ online::RideInput OnlineView::ReadRiding() const {
   in.right = {way(Key::G, Key::J), way(Key::H, Key::Y)};
   in.leftTrigger = held(Key::K) ? 1.0f : 0.0f;
   in.rightTrigger = held(Key::L) ? 1.0f : 0.0f;
-  constexpr std::pair<Key, PadButton> kKeys[] = {
-      {Key::Space, PadButton::South}, {Key::Q, PadButton::East}, {Key::E, PadButton::West}, {Key::F, PadButton::North},
-      {Key::I, PadButton::LeftShoulder}, {Key::O, PadButton::RightShoulder}, {Key::R, PadButton::Back},
-      {Key::Up, PadButton::Up}, {Key::Down, PadButton::Down}, {Key::Left, PadButton::Left}, {Key::Right, PadButton::Right}};
   for (const auto& [key, button] : kKeys) {
     if (held(key)) in.Press(button);
   }
@@ -316,6 +317,28 @@ void OnlineView::SetVolumes(float music, float effects, float voice) {
   heard_ = true;
   output_ = platform::OpenAudioOutput(
       kSoundRate, 2, [](i16* frames, int count, void* user) { static_cast<audio::Stage*>(user)->Render(frames, count); }, &stage_);
+}
+
+render::KeyLabels OnlineView::KeyLabels() {
+  using render::PromptButton;
+  constexpr std::pair<PadButton, PromptButton> kButtons[] = {
+      {PadButton::South, PromptButton::South}, {PadButton::East, PromptButton::East}, {PadButton::West, PromptButton::West}, {PadButton::North, PromptButton::North},
+      {PadButton::LeftShoulder, PromptButton::LeftShoulder}, {PadButton::RightShoulder, PromptButton::RightShoulder}, {PadButton::Back, PromptButton::Back},
+      {PadButton::Up, PromptButton::Up}, {PadButton::Down, PromptButton::Down}, {PadButton::Left, PromptButton::Left}, {PadButton::Right, PromptButton::Right}};
+  render::KeyLabels labels;
+  const auto put = [&](PromptButton button, std::initializer_list<Key> keys) {
+    std::string& label = labels[static_cast<size_t>(button)];
+    for (const Key key : keys) label += (label.empty() ? "" : "\t") + std::string(platform::KeyLabel(key));
+  };
+  for (const auto& [key, button] : kKeys) {
+    for (const auto& [from, to] : kButtons) {
+      if (from == button) put(to, {key});
+    }
+  }
+  put(PromptButton::LeftTrigger, {Key::K}), put(PromptButton::RightTrigger, {Key::L}), put(PromptButton::Start, {Key::Escape});
+  put(PromptButton::LeftStick, {Key::W, Key::A, Key::S, Key::D}), put(PromptButton::RightStick, {Key::Y, Key::G, Key::H, Key::J});
+  put(PromptButton::DPad, {Key::Up, Key::Left, Key::Down, Key::Right});
+  return labels;
 }
 
 void OnlineView::SetLook(const Look& look) {
@@ -1051,7 +1074,7 @@ void OnlineView::DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::str
   view.lines = std::move(lines);
   hudQuads_.clear();
   hud_->Draw(view, hudQuads_);
-  DrawHudQuads(canvas, fit, hudQuads_, hudImages_);
+  DrawHudQuads(canvas, fit, hudQuads_, hudImages_, buttons_);
 }
 
 // The countdown, the clock, how far down the course the rider is, how fast, and the time at the finish: a plain one, for

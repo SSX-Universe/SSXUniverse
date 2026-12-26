@@ -26,6 +26,7 @@ SSX_TEST(SettingsRoundTripThroughText) {
   s.audio.muteLauncherMusic = true;
   s.controls.stickDeadzone = 30;
   s.controls.swapConfirmBack = true;
+  s.controls.buttonPrompts = "gamecube";
   s.controls.touchControls = false;
   s.controls.menuKeys[static_cast<size_t>(MenuAction::Up)] = platform::Key::W;
   s.controls.menuKeys[static_cast<size_t>(MenuAction::Confirm)] = platform::Key::Space;
@@ -121,6 +122,8 @@ SSX_TEST(AspectRatioSettingAcceptsPresetsOnly) {
   CHECK(ParseSettings("display.aspect_ratio = 16:10\n").display.aspectRatio == "16:10");
   CHECK(ParseSettings("display.aspect_ratio = 7:3\n").display.aspectRatio == "fill");
   CHECK(ParseSettings("").display.aspectRatio == "fill");
+  CHECK(ParseSettings("controls.button_prompts = xbox\n").controls.buttonPrompts == "xbox");
+  CHECK(ParseSettings("controls.button_prompts = toaster\n").controls.buttonPrompts == "original");
   CHECK(AspectRatioValue("fill") == 0.0f);
   CHECK(std::abs(AspectRatioValue("4:3") - 4.0f / 3.0f) < 1e-6f);
   CHECK(AspectRatioValue("nonsense") == 0.0f);

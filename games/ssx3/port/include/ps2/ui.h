@@ -72,4 +72,10 @@ static inline float portHUDOffset(float x)
     return x > 540.0f ? port_ui_margin() : 0.0f;
 }
 
+// A picture that a UI texture bank finds by name, at u and v in a texture: where it is one of a controller's buttons, the
+// player may want another in its place (port/game/graphics_record.cpp, games/common/port/button_prompts.h). Gone: the
+// texture is given back.
+void port_ui_picture(int texture, unsigned int hashName, float left, float top, float right, float bottom);
+void port_ui_pictures_gone(int texture);
+
 #endif /* PS2_UI_H */

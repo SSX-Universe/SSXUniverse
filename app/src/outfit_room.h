@@ -24,6 +24,8 @@ public:
   OutfitRoom(rhi::Device& device, std::unique_ptr<online::Content> content, std::unique_ptr<online::Wardrobe> wardrobe, std::string characterId, std::string name);
   ~OutfitRoom() override;  // waits for what is still loading
 
+  // The player's choice of button pictures, for its game's screen. They have to outlive it.
+  void SetButtons(render::ButtonImages* buttons) { buttons_ = buttons; }
   void OnEvent(const platform::Event& event);
   void Update(float dt);
   // Draws them, outside any render pass, after the launcher's screen has said how large.
@@ -49,6 +51,7 @@ private:
   void TakeLoaded();
 
   rhi::Device& device_;
+  render::ButtonImages* buttons_ = nullptr;
   std::unique_ptr<online::Content> content_;
   std::unique_ptr<online::Wardrobe> wardrobe_;
   std::string characterId_, name_;

@@ -59,7 +59,7 @@ void DressingStage::Update(const online::Standing* dressed, const online::Standi
 }
 
 const std::vector<launcher::OutfitSource::Spot>& DressingStage::DrawMenu(render::Canvas& canvas, Vec2 screen, int list, int entry, std::vector<online::Wardrobe::Entry> entries,
-                                                                             const render::CanvasImage* person) {
+                                                                             const render::CanvasImage* person, render::ButtonImages* buttons) {
   const HudFit fit(screen);
   width_ = std::max(fit.width, 640.0f);
   list_ = list, entry_ = entry;
@@ -70,11 +70,11 @@ const std::vector<launcher::OutfitSource::Spot>& DressingStage::DrawMenu(render:
     const std::span<const online::HudQuad> all(quads_);
     const auto over = std::find_if(all.begin(), all.end(), [&](const online::HudQuad& q) { return q.layer >= room_->Layer(); });
     const size_t behind = static_cast<size_t>(over - all.begin());
-    DrawHudQuads(canvas, fit, all.first(behind), pictures_);
+    DrawHudQuads(canvas, fit, all.first(behind), pictures_, buttons);
     canvas.DrawImage(*person, Rect(0.0f, 0.0f, screen.x, screen.y));
-    DrawHudQuads(canvas, fit, all.subspan(behind), pictures_);
+    DrawHudQuads(canvas, fit, all.subspan(behind), pictures_, buttons);
   } else {
-    DrawHudQuads(canvas, fit, quads_, pictures_);
+    DrawHudQuads(canvas, fit, quads_, pictures_, buttons);
   }
   for (const online::DressingRoom::Spot& p : places_) {
     using From = online::DressingRoom::Spot::Does;

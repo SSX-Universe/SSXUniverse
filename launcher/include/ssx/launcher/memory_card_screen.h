@@ -7,6 +7,7 @@
 // passes them in as data; this screen only draws them and copies or removes whole save folders.
 #include "ssx/core/image.h"
 #include "ssx/core/math.h"
+#include "ssx/render/button_images.h"
 #include "ssx/render/canvas.h"
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
@@ -56,6 +57,8 @@ class MemoryCardScreen {
 public:
   explicit MemoryCardScreen(ui::Theme theme) : theme_(theme) {}
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }
+  // The player's choice of button pictures; without one the PS2 controller's marks are drawn. They have to outlive it.
+  void SetButtons(render::ButtonImages* buttons) { buttons_ = buttons; }
   void Open(std::vector<SaveShelf> shelves);
   // After a copy or delete, the app reads the cards again and gives them back here; what was looked at stays.
   void SetShelves(std::vector<SaveShelf> shelves);
@@ -79,6 +82,7 @@ private:
   int OtherCard() const;  // the card a copy goes to, or -1
 
   ui::Theme theme_;
+  render::ButtonImages* buttons_ = nullptr;
   std::vector<SaveShelf> shelves_;
   int shelf_ = 0, card_ = 0, selected_ = 0;
   Mode mode_ = Mode::Browse;

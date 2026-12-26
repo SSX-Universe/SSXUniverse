@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 16u
+#define SSX_HOST_API_VERSION 17u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -286,6 +286,28 @@ typedef enum SsxLogLevel { SSX_LOG_INFO = 0, SSX_LOG_WARN = 1, SSX_LOG_ERROR = 2
 /* The kinds of sound the player has a volume for (the launcher's Settings > Audio). */
 typedef enum SsxSoundKind { SSX_SOUND_MUSIC = 0, SSX_SOUND_EFFECTS = 1, SSX_SOUND_VOICE = 2 } SsxSoundKind;
 
+/* The buttons button_picture draws, by position (south is the bottom face button). */
+typedef enum SsxPromptButton {
+    SSX_BUTTON_SOUTH = 0,
+    SSX_BUTTON_EAST,
+    SSX_BUTTON_WEST,
+    SSX_BUTTON_NORTH,
+    SSX_BUTTON_LEFT_SHOULDER,
+    SSX_BUTTON_RIGHT_SHOULDER,
+    SSX_BUTTON_LEFT_TRIGGER,
+    SSX_BUTTON_RIGHT_TRIGGER,
+    SSX_BUTTON_BACK,
+    SSX_BUTTON_START,
+    SSX_BUTTON_LEFT_STICK,
+    SSX_BUTTON_RIGHT_STICK,
+    SSX_BUTTON_DPAD, /* the whole of it */
+    SSX_BUTTON_DPAD_UP,
+    SSX_BUTTON_DPAD_DOWN,
+    SSX_BUTTON_DPAD_LEFT,
+    SSX_BUTTON_DPAD_RIGHT,
+    SSX_BUTTON_COUNT
+} SsxPromptButton;
+
 typedef struct SsxHostApi {
     uint32_t version;  /* SSX_HOST_API_VERSION */
     uint32_t size;     /* sizeof(SsxHostApi) */
@@ -355,6 +377,16 @@ typedef struct SsxHostApi {
     /* Keeps the next frame given to present as a picture of the player's: what a game's photo mode does. The host saves
      * it as the player sees it, without what the launcher draws over it, and says where. */
     void (*save_picture)(void* host);
+
+    /* Whose buttons the player wants to see named on the screen (the launcher's Controls > Button prompts): 0 for the
+     * game's own pictures, else a number that is another one whenever button_picture's pictures have changed. It can
+     * change at any time. */
+    uint32_t (*button_pictures)(void* host);
+
+    /* Draws the picture of a button (SsxPromptButton) into rgba, width x height pixels of 8-bit R, G, B, A, top row first,
+     * alpha not multiplied in. It keeps its shape and is centred, with nothing at the edges. Returns 0, and draws nothing,
+     * when there is none: the game then shows its own. */
+    int (*button_picture)(void* host, int button, uint32_t width, uint32_t height, uint8_t* rgba);
 } SsxHostApi;
 
 /* --- The module's table ------------------------------------------------------------------------------------ */

@@ -1,4 +1,5 @@
 // SSX Universe entry point. Boots the platform layer, a render device, and the in-engine launcher.
+#include "button_prompts.h"
 #include "input_mapper.h"
 #include "launcher_sound.h"
 #include "online_view.h"
@@ -39,6 +40,7 @@
 #include "ssx/platform/file.h"
 #include "ssx/platform/time.h"
 #include "ssx/platform/window.h"
+#include "ssx/render/button_images.h"
 #include "ssx/render/canvas.h"
 #include "ssx/render/font_atlas.h"
 #include "ssx/rhi/device.h"
@@ -705,6 +707,8 @@ int Run(Options opt) {
   theme.fontBold = addFont("BarlowCondensed-Bold", kFontBold, kFontBoldSize);
 
   render::Canvas canvas(*device, fonts);
+  // Settings > Controls > Button prompts, for the launcher's menus and for SSX Online's races.
+  render::ButtonImages menuButtons(*device, {kFontBold, kFontBoldSize}), raceButtons(*device, {kFontBold, kFontBoldSize});
   if (!canvas.Init()) return CantStart(opt, "The graphics card doesn't take the launcher's shaders.");
 
   launcher::SettingsEnvironment env;
@@ -883,6 +887,10 @@ int Run(Options opt) {
     }
     return options;
   };
+  render::KeyLabels keyLabels, shownKeyLabels;  // on the keyboard as it is, and as the game was last told
+  render::ButtonSet shownButtons = render::ButtonSet::Original;
+  static_assert(launcher::kButtonPrompts.size() == static_cast<size_t>(render::ButtonSet::Count) &&
+                render::kPromptButtonCount == SSX_BUTTON_COUNT);
   // The keyboard as the game in `options` has it.
   const auto setGameKeys = [&](const std::string& gameId, const std::vector<std::pair<std::string, std::string>>& options) {
     std::vector<std::pair<platform::Key, std::string>> keys;
@@ -891,7 +899,26 @@ int Run(Options opt) {
         if (key == option) keys.emplace_back(platform::KeyFromId(value), inputName);
       }
     }
+    keyLabels = app::LabelKeys(keys);
     pads.SetKeys(std::move(keys));
+  };
+  // Settings > Controls > Button prompts, for the game in `game`: told only when something about them changed.
+  const auto setGameButtons = [&](bool started) {
+    const auto set = static_cast<render::ButtonSet>(launcher::ButtonPromptIndex(app.GetSettings().controls.buttonPrompts));
+    if (!started && set == shownButtons && keyLabels == shownKeyLabels) return;
+    shownButtons = set;
+    shownKeyLabels = keyLabels;
+    if (set == render::ButtonSet::Original) {
+      game->SetButtonPainter({});
+      return;
+    }
+    game->SetButtonPainter([set, labels = keyLabels](int button, u32 width, u32 height, u8* rgba) {
+      const auto which = static_cast<render::PromptButton>(button);
+      const Image image = render::DrawButtonPicture(set, which, width, height, {kFontBold, kFontBoldSize}, labels[static_cast<size_t>(button)]);
+      if (image.rgba.empty()) return false;
+      std::copy(image.rgba.begin(), image.rgba.end(), rgba);
+      return true;
+    });
   };
   // Settings > Audio: the master volume, silent in the background if the player wants that.
   const auto masterVolume = [&]() -> float {
@@ -954,6 +981,7 @@ int Run(Options opt) {
     game->SetFrameRate(wantedRate());
     game->SetFrameRateUnlimited(unlimited());
     setGameVolumes();
+    setGameButtons(true);
     if (!game->Start(launch)) {
       game.reset();
       return false;
@@ -995,6 +1023,7 @@ int Run(Options opt) {
     std::unique_ptr<online::Wardrobe> wardrobe = content->OpenWardrobe(characterId, outfitOf(characterId), &error);
     if (!wardrobe) return app.OnNoOutfits(error);
     outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(content), std::move(wardrobe), characterId, app.LobbyUi().CharacterName(0));
+    outfitRoom->SetButtons(&menuButtons);
     app.OpenOutfits(*outfitRoom);
   };
 
@@ -1052,6 +1081,7 @@ int Run(Options opt) {
     for (int i = 0; i < opponents && !choice.empty(); ++i) computers.push_back(choice[static_cast<size_t>(i) % choice.size()]);
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, outfitOf(characterId), std::move(computers), party, std::move(rules));
     onlineView->SetRecords(&records);
+    onlineView->SetButtons(&raceButtons);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
     if (!opt.onlineSound.empty()) onlineView->RecordSound(opt.onlineSound);
@@ -1211,7 +1241,17 @@ int Run(Options opt) {
 
   log::Debug("Startup: the first picture");
   bool shown = false;
+  app.SetButtons(&menuButtons);
   while (running) {
+    {
+      const launcher::ControlSettings& controls = app.GetSettings().controls;
+      const auto set = static_cast<render::ButtonSet>(launcher::ButtonPromptIndex(controls.buttonPrompts));
+      render::KeyLabels keys;
+      keys[static_cast<size_t>(render::PromptButton::South)] = platform::KeyLabel(controls.KeyFor(launcher::MenuAction::Confirm));
+      keys[static_cast<size_t>(render::PromptButton::East)] = platform::KeyLabel(controls.KeyFor(launcher::MenuAction::Back));
+      menuButtons.Set(set, keys, controls.swapConfirmBack);
+      raceButtons.Set(set, app::OnlineView::KeyLabels());
+    }
     const double frameStart = platform::NowSeconds();
     const float dt = static_cast<float>(std::min(frameStart - last, 0.1));
     last = frameStart;
@@ -1338,6 +1378,7 @@ int Run(Options opt) {
       game->SetFrameRate(wantedRate());
       game->SetFrameRateUnlimited(unlimited());
       setGameVolumes();
+      setGameButtons(false);
       ui::Cue cue = ui::Cue::None;
       bool overlay = fps.shown || opt.label || (touch.Shown() && !menuOpen) || app.HasNotices(platform::NowSeconds());
       launcher::GameMenuAction menuAction = launcher::GameMenuAction::None;

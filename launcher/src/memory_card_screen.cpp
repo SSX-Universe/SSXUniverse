@@ -320,7 +320,9 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
       say(theme_.fontSemiBold, 38, x, y, kText, word);
       x -= 40.0f;
       const Vec2 c((x + 14.0f) * s, y * s);
-      if (mark == 0) {
+      const render::PromptButton button = mark == 0 ? render::PromptButton::South : render::PromptButton::East;
+      if (buttons_ && buttons_->Draw(canvas, button, Rect(c.x - 19 * s, c.y - 19 * s, 38 * s, 38 * s))) {
+      } else if (mark == 0) {
         const Color blue(0.55f, 0.65f, 1.0f, 1.0f);
         canvas.DrawLine(c + Vec2(-11, -11) * s, c + Vec2(11, 11) * s, 4 * s, blue);
         canvas.DrawLine(c + Vec2(-11, 11) * s, c + Vec2(11, -11) * s, 4 * s, blue);

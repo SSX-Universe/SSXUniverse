@@ -1,5 +1,6 @@
 set(ssx_app_sources
   src/main.cpp
+  src/button_prompts.cpp
   src/input_mapper.cpp
   src/launcher_sound.cpp
   src/dressing_stage.cpp

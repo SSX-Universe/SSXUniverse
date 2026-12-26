@@ -62,7 +62,15 @@ void drawPictureSized(void* picture, float x, float y, float width, float height
     if (flags & PICTURE_ON_SIDE) {
         gShapeRenderer.drawRotRect(drawX, drawY, height, width, top, left, right, bottom);
     } else {
+        // ONLINE: which button it shows, as the player may want to see another controller's.
+        const tOverlayPicture* pictures = cAppMan::TheAppMan->Pictures;
+        graphics->Button = entry == &pictures[PICTURE_X] ? std::optional(online::HudButton::South)
+            : entry == &pictures[PICTURE_CIRCLE] ? std::optional(online::HudButton::East)
+            : entry == &pictures[PICTURE_SQUARE] ? std::optional(online::HudButton::West)
+            : entry == &pictures[PICTURE_TRIANGLE] ? std::optional(online::HudButton::North)
+                                                   : std::nullopt;
         gShapeRenderer.drawTexturedRect(drawX, drawY, width, height, top, left, right, bottom);
+        graphics->Button.reset();
     }
 }
 

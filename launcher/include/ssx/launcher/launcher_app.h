@@ -130,6 +130,8 @@ public:
   // again after each copy or delete.
   void SetSaveSource(std::function<std::vector<SaveShelf>()> source) { saveSource_ = std::move(source); }
   void OpenMemoryCards();
+  // The player's choice of button pictures, for the screens with prompts. They have to outlive the launcher.
+  void SetButtons(render::ButtonImages* buttons) { memoryCards_.SetButtons(buttons); }
   bool InMemoryCards() const { return screen_ == Screen::MemoryCards; }
   void CloseOutfits();  // back in the lobby
   bool InOutfits() const { return outfits_ != nullptr; }

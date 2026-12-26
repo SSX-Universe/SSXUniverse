@@ -1,5 +1,9 @@
 # Controls
 
+## Button prompts
+
+**Settings > Controls > Button prompts** picks which controller's buttons are shown wherever a button is meant, in the games, in SSX Online and on the memory cards screen: Original (each game's own pictures), PlayStation, Xbox, Switch, GameCube, or keyboard and mouse, which shows the keys as you have them set. It changes at once, also while a game runs. It only changes the pictures, not what a button does: they go by where a button is, so the bottom one is Cross, A or B. SSX Tricky's pictures of a stick and of the whole controller in its lessons stay the game's own, and Select on GameCube too, which that controller doesn't have.
+
 ## Touch screen
 
 On a phone or tablet without a controller, games show one on the screen. **Settings > Controls > Touch screen controls in games** turns it off, also while a game runs (the phone's Back opens the menu). It steps aside when a real controller is connected.

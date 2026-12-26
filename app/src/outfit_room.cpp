@@ -165,7 +165,7 @@ const std::vector<launcher::OutfitSource::Spot>& OutfitRoom::DrawOwn(render::Can
   if (HasStage()) stageAsked_ = true;
   else person = Picture(screen, Rect(0.0f, 0.0f, screen.x, screen.y), openList, row);
   stage_ = Rect(left, 0.0f, screen.x - left, screen.y);
-  return dressed_->DrawMenu(canvas, screen, openList, row, wardrobe_->List(openList), person);
+  return dressed_->DrawMenu(canvas, screen, openList, row, wardrobe_->List(openList), person, buttons_);
 }
 
 void OutfitRoom::Draw(rhi::CommandList& cl, const Rect& screen) {
