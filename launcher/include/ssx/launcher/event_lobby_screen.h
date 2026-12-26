@@ -201,6 +201,7 @@ public:
   const MapChoice& Map() const { return map_; }
   // Name and detail of the selected map, and the game (or "Custom") it comes from; empty if none.
   std::string MapName() const;
+  std::string MapImage() const;  // the file of its picture; may be empty
   std::string MapDetail() const;
   std::string MapSourceName() const;
   std::string MapContentId() const;
@@ -270,7 +271,6 @@ private:
   const std::vector<LobbyMap>* TabMaps(int tab) const;
   const std::vector<LobbyCharacter>* TabCharacters(int tab) const;
   // The selected map's and a seat's character's picture paths; empty if none.
-  std::string MapImage() const;
   std::string CharacterImage(int seat) const;
   std::string TabName(int tab) const;
   int CustomTab() const { return static_cast<int>(content_.games.size()); }

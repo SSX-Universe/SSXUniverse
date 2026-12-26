@@ -154,7 +154,8 @@ chose the middle of the map selection area instead, with the camera turning as i
   does in the game's character select.
 - **The chosen course:** the camera looks at its screen, which shows its film (`DATA/VIDEO/<code>.SSS`). Every screen is
   looked at alike, so a change of map is a turn round the middle: `app::LobbyRoom` swings the camera and everybody together
-  when a room gives way to another with the same middle. For a map of another game it stays on the first screen.
+  when a room gives way to another with the same middle. For a map of another game it looks at the first screen, which
+  shows the picture that the lobby has of it (`WaitingRoom::screen`, `OnScreen`).
 - **When it changes:** the room is that of the *event's* game, so that everybody in a party sees the same one, and changes as
   soon as the host changes the game. The menu lets a character be from another game than the event, so the two can differ.
 - **The sky:** `WaitingRoom::underCourseSky` says whether a room hangs in the chosen course's sky, as the gondola does. This

@@ -1,6 +1,7 @@
 #include "ssx/online/course_build.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace ssx::online {
 
@@ -88,6 +89,36 @@ void AddPatchMesh(CourseMesh& mesh, const std::array<Vec3, 16>& curve, const std
     }
   }
   mesh.parts.push_back({material, firstIndex, static_cast<u32>(mesh.indices.size()) - firstIndex, PartCentre(mesh, first)});
+}
+
+Image OnScreen(const Image& picture, float aspect) {
+  constexpr u32 kHigh = 256;
+  if (picture.Empty() || picture.rgba.size() < size_t{picture.width} * picture.height * 4 || !(aspect > 0.0f)) return {};
+  Image out{.width = std::clamp(static_cast<u32>(static_cast<float>(kHigh) * std::min(aspect, 8.0f)), 1u, kHigh * 8), .height = kHigh};
+  out.rgba.resize(size_t{out.width} * out.height * 4);
+  const float across = static_cast<float>(picture.width) / static_cast<float>(out.width), down = static_cast<float>(picture.height) / static_cast<float>(out.height);
+  const float all = std::max(across, down), filling = std::min(across, down);  // of its pixels for one of the screen's
+  for (u32 y = 0; y < out.height; ++y) {
+    for (u32 x = 0; x < out.width; ++x) {
+      const float fromX = static_cast<float>(x) + 0.5f - static_cast<float>(out.width) * 0.5f, fromY = static_cast<float>(y) + 0.5f - static_cast<float>(out.height) * 0.5f;
+      // Between its four nearest pixels, over black.
+      const auto at = [&](float scale, int channel) {
+        const float px = std::clamp(fromX * scale + static_cast<float>(picture.width) * 0.5f - 0.5f, 0.0f, static_cast<float>(picture.width - 1));
+        const float py = std::clamp(fromY * scale + static_cast<float>(picture.height) * 0.5f - 0.5f, 0.0f, static_cast<float>(picture.height - 1));
+        const u32 x0 = static_cast<u32>(px), y0 = static_cast<u32>(py), x1 = std::min(x0 + 1, picture.width - 1), y1 = std::min(y0 + 1, picture.height - 1);
+        const auto texel = [&](u32 tx, u32 ty) {
+          const u8* p = &picture.rgba[(size_t{ty} * picture.width + tx) * 4];
+          return static_cast<float>(p[channel]) * static_cast<float>(p[3]) / 255.0f;
+        };
+        return std::lerp(std::lerp(texel(x0, y0), texel(x1, y0), px - static_cast<float>(x0)), std::lerp(texel(x0, y1), texel(x1, y1), px - static_cast<float>(x0)), py - static_cast<float>(y0));
+      };
+      const bool inside = std::abs(fromX * all) <= static_cast<float>(picture.width) * 0.5f && std::abs(fromY * all) <= static_cast<float>(picture.height) * 0.5f;
+      u8* to = &out.rgba[(size_t{y} * out.width + x) * 4];
+      for (int channel = 0; channel < 3; ++channel) to[channel] = static_cast<u8>(at(inside ? all : filling, channel) * (inside ? 1.0f : 0.3f));
+      to[3] = 255;
+    }
+  }
+  return out;
 }
 
 }  // namespace ssx::online

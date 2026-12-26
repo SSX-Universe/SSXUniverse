@@ -39,6 +39,12 @@ struct WaitingRoom {
   ThingsNow things;  // how the course's things stand there; empty for just as they are in it
   // Whether it hangs in the sky of the course that is chosen, even in that of another game's, or is a world of its own.
   bool underCourseSky = false;
+  // Where the chosen course's picture can be shown (OnScreen), for one of another game, which this one has nothing of.
+  struct Screen {
+    i32 texture = -1;     // in Course::textures, to be replaced; -1 for none
+    float aspect = 1.0f;  // its width over its height
+  };
+  Screen screen;
   Vec3 origin;  // what Standing::Ways are measured from
   std::vector<Place> places;  // to just stand at, for whoever has no way of their own to wait there
 

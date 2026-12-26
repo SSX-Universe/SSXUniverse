@@ -19,19 +19,20 @@ struct Stage {
   // Of each thing that was asked for by name: its number in Course::things, -1 for one that isn't there, and where it is.
   std::vector<i32> things;
   std::vector<online::Vec3> places;
+  i32 screen = -1;  // the first picture of StageFilm, in Course::textures
 };
 
 // What runs on one of its screens.
 struct StageFilm {
   size_t on = static_cast<size_t>(-1);  // which of the things asked for by name; past them for none
-  std::string name;                     // as ReadFilm takes it
+  std::string name;                     // as ReadFilm takes it; empty for a black screen
 };
 
 bool LoadStage(const std::string& filesDir, std::span<const char* const> named, Stage& out, std::string* error, const StageFilm& film = {});
 
 // The middle of the ten screens where the game's players choose a course, for a party to wait in: it looks at the screen of
-// `code`, on which that course's film runs, or at the first one for a course that is not there.
-bool LoadVenueRing(const std::string& filesDir, std::string_view code, online::WaitingRoom& out, std::string* error);
+// the chosen course, on which its film runs, or for another game's at the first one, left to WaitingRoom::screen.
+bool LoadVenueRing(const std::string& filesDir, std::string_view courseId, online::WaitingRoom& out, std::string* error);
 // How they stand in the middle, at the height of the floor, and are looked at with `screen` behind them: the same for every
 // one of the screens but for the direction, so that going from one to another is a turn around the middle.
 void StandBefore(online::Vec3 screen, online::Vec3 middle, online::WaitingRoom& out);

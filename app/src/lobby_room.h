@@ -38,7 +38,8 @@ public:
 
   const std::vector<std::string>& Games() const { return games_; }
   // The course that was chosen, by its content id: what is seen outside of the room is as it is there, if the game can.
-  void SetCourse(const std::string& courseId) { courseId_ = courseId; }
+  // `picture`: a file (TGA) for a room that has a screen for it; may be empty.
+  void SetCourse(const std::string& courseId, const std::string& picture) { courseId_ = courseId, coursePicture_ = picture; }
   // Who is there now, in the order they came.
   void Update(const std::vector<Member>& members, float dt);
   // The camera goes round the room by dragging with the right mouse button, or with the right stick of any controller.
@@ -94,6 +95,7 @@ private:
   online::WaitingRoom room_;
   bool ready_ = false, failed_ = false;
   std::string courseId_, shownCourse_, loadingCourse_;  // chosen, what the room was read for, and is read for now
+  std::string coursePicture_, loadingPicture_;
   std::string thrownGame_;  // whose pictures for RiderSpray the renderer has
   std::vector<Image> thrown_;
   int figures_ = 0;  // in the renderer, also of those who changed since

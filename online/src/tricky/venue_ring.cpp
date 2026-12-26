@@ -39,11 +39,13 @@ void StandBefore(Vec3 screen, Vec3 middle, online::WaitingRoom& out) {
   }
 }
 
-bool LoadVenueRing(const std::string& filesDir, std::string_view code, online::WaitingRoom& out, std::string* error) {
+bool LoadVenueRing(const std::string& filesDir, std::string_view courseId, online::WaitingRoom& out, std::string* error) {
+  constexpr std::string_view kPrefix = "tricky/course/";
+  const std::string_view code = courseId.starts_with(kPrefix) ? courseId.substr(kPrefix.size()) : std::string_view();
   const auto known = std::find(kVenues.begin(), kVenues.end(), code);
   const size_t venue = known == kVenues.end() ? 0 : static_cast<size_t>(known - kVenues.begin());
   Stage stage;
-  if (!LoadStage(filesDir, kRingThings, stage, error, known == kVenues.end() ? StageFilm{} : StageFilm{venue, std::string(code)})) return false;
+  if (!LoadStage(filesDir, kRingThings, stage, error, {venue, known == kVenues.end() ? std::string() : std::string(code)})) return false;
   Vec3 middle;
   for (size_t i = 0; i < kVenues.size(); ++i) {
     if (stage.things[i] < 0) {
@@ -60,15 +62,30 @@ bool LoadVenueRing(const std::string& filesDir, std::string_view code, online::W
 
   out = {};
   out.course = std::move(stage.course);
-  out.course.id = std::format("tricky/room/venues/{}", known == kVenues.end() ? std::string_view("-") : code);
+  out.course.id = std::format("tricky/room/venues/{}", known == kVenues.end() ? courseId : code);
   out.course.name = "Select Venue";
   out.things.things.resize(out.course.things.size());
   for (size_t i = 0; i < out.things.things.size(); ++i) out.things.things[i].shown = out.course.things[i].shown, out.things.things[i].pieces = out.course.things[i].pieces;
   for (size_t i = 0; i < std::size(kRingThings); ++i) {
     if (stage.things[i] < 0) continue;
     online::ThingNow& thing = out.things.things[static_cast<size_t>(stage.things[i])];
-    if (i >= kVenues.size()) thing.shown = false;                      // nobody's medals (tFE3DStage::showMedals)
-    else if (i != venue || known == kVenues.end()) thing.picture = 1;  // the courses are open (enableUnlockedVenues)
+    if (i >= kVenues.size()) thing.shown = false;  // nobody's medals (tFE3DStage::showMedals)
+    else if (i != venue) thing.picture = 1;        // the courses are open (enableUnlockedVenues)
+  }
+
+  if (known == kVenues.end()) {
+    out.screen.texture = stage.screen;
+    Vec3 low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};
+    for (const online::CoursePart& part : out.course.world.parts) {
+      if (part.thing != stage.things[venue] || out.course.materials[part.material].texture != stage.screen) continue;
+      const online::Placement& place = out.course.things[static_cast<size_t>(part.thing)].pieces[part.piece];
+      for (u32 i = 0; i < part.indexCount; ++i) {
+        const Vec3 at = place.Point(out.course.world.vertices[out.course.world.indices[part.firstIndex + i]].position);
+        low = {std::min(low.x, at.x), std::min(low.y, at.y), std::min(low.z, at.z)};
+        high = {std::max(high.x, at.x), std::max(high.y, at.y), std::max(high.z, at.z)};
+      }
+    }
+    if (high.z - low.z > 0.1f) out.screen.aspect = std::clamp(std::hypot(high.x - low.x, high.y - low.y) / (high.z - low.z), 0.25f, 4.0f);
   }
 
   StandBefore(stage.places[venue], middle, out);

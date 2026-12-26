@@ -2,6 +2,8 @@
 
 #include "ssx/core/log.h"
 #include "ssx/online/course_build.h"
+#include "ssx/platform/file.h"
+#include "ssx/platform/filesystem.h"
 
 #include <algorithm>
 #include <cmath>
@@ -48,11 +50,16 @@ void LobbyRoom::LoadNext() {
       return;
     }
     loadsRoom_ = true;
-    loadingCourse_ = courseId_;
+    loadingCourse_ = courseId_, loadingPicture_ = coursePicture_;
     // Over a course of another game the room hangs in that game's sky, if that is on this machine.
     const online::Content* outside = online::ContentGame(courseId_) == games_[game_] ? nullptr : ContentOf(courseId_);
     loader_ = std::thread([this, content, outside] {
       if (!content->LoadWaitingRoom(loadingCourse_, nextRoom_, &error_)) nextRoom_ = {};
+      if (const online::WaitingRoom::Screen& screen = nextRoom_.screen; screen.texture >= 0 && static_cast<size_t>(screen.texture) < nextRoom_.course.textures.size()) {
+        std::vector<u8> file;
+        Image picture;
+        if (!loadingPicture_.empty() && platform::ReadFile(loadingPicture_, file) && DecodeTga(file, picture)) nextRoom_.course.textures[static_cast<size_t>(screen.texture)] = online::OnScreen(picture, screen.aspect);
+      }
       online::Course sky;
       std::string why;
       if (outside && nextRoom_.underCourseSky && !nextRoom_.places.empty()) {

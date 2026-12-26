@@ -502,7 +502,7 @@ public:
 private:
   void Read() {
     read_ = true;
-    std::vector<Image> pictures = ReadFilm(filesDir_, name_);
+    std::vector<Image> pictures = name_.empty() ? std::vector<Image>{{.width = 1, .height = 1, .rgba = {0, 0, 0, 255}}} : ReadFilm(filesDir_, name_);
     if (pictures.empty()) return log::Warn("SSX Tricky: {}'s film can't be read", course_.id);
     online::CourseFlipbook book{.perSecond = kFilmPerSecond};
     for (Image& picture : pictures) {
@@ -833,13 +833,14 @@ struct Scenery {
   std::unique_ptr<Models> models;  // these three point into the files and the course
   std::vector<LifeThing> things;   // those that change
   std::vector<std::vector<Spot>> spots;
+  i32 screen = -1;  // what StageThings::screen shows, in Course::textures: the first picture of it
 };
 
 // For the place of the game's menus.
 struct StageThings {
   std::vector<int> changing;  // the instances there that change by the game's own hand, -1 for none
   int screen = -1;            // which of them shows `film`
-  std::string film;
+  std::string film;           // nothing: it stays black
 };
 
 // Its ground and its things. `film`: what runs on its screens.
@@ -886,6 +887,7 @@ void AddScenery(CourseFiles& files, const std::string& filmName, bool points, co
     std::function<std::optional<u32>(int)> people;
     const auto screen = [&film](int) { return film.Material(); };
     const bool plays = stage && stage->screen == i && film.Material();
+    if (plays) scenery.screen = out.materials[*film.Material()].texture;
     if ((driven.film && !changes(i)) || plays) {
       people = screen;
     } else if (driven.crowd) {
@@ -1003,7 +1005,7 @@ public:
     return tricky::OpenWardrobe(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), outfit, error);
   }
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
-  bool LoadWaitingRoom(std::string_view courseId, online::WaitingRoom& out, std::string* error) const override { return LoadVenueRing(filesDir_, courseId.starts_with(kCoursePrefix) ? courseId.substr(kCoursePrefix.size()) : std::string_view(), out, error); }
+  bool LoadWaitingRoom(std::string_view courseId, online::WaitingRoom& out, std::string* error) const override { return LoadVenueRing(filesDir_, courseId, out, error); }
   bool HasDressingRoom() const override { return true; }
   std::unique_ptr<online::DressingRoom> LoadDressingRoom(std::string_view id, std::string* error) const override {
     return OpenDressingRoom(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), error);
@@ -1032,6 +1034,7 @@ bool LoadStage(const std::string& filesDir, std::span<const char* const> named, 
   if (film.on < instances.size()) stage.screen = instances[film.on], stage.film = film.name;
   Scenery scenery;
   AddScenery(*kept, {}, false, &stage, out.course, scenery);
+  out.screen = scenery.screen;
   out.course.ground.clear();  // nobody rides there
   out.course.solids.clear();
   out.course.solidShapes.clear();

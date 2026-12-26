@@ -25,5 +25,7 @@ void AddPatchMesh(CourseMesh& mesh, const std::array<Vec3, 16>& curve, const std
 
 // Puts another course's sky (Content::LoadSky) over this one, in place of its own.
 void HangIn(Course& course, const Course& sky);
+// `picture` for a screen `aspect` times as wide as high: all of it in the middle, and beside it itself again, larger and dark.
+Image OnScreen(const Image& picture, float aspect);
 
 }  // namespace ssx::online

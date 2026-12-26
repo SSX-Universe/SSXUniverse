@@ -366,6 +366,19 @@ SSX_TEST(TrickyScriptsSlideTextures) {
   CHECK(first.x != slid().x || first.y != slid().y);
 }
 
+// A picture stays as it is in the middle of a wider screen, with itself again beside it, darker.
+SSX_TEST(PicturesFitOnScreens) {
+  Image red{.width = 2, .height = 2};
+  for (int i = 0; i < 4; ++i) red.rgba.insert(red.rgba.end(), {200, 0, 0, 255});
+  const Image out = online::OnScreen(red, 2.0f);
+  CHECK(out.width == out.height * 2 && out.rgba.size() == size_t{out.width} * out.height * 4);
+  const auto at = [&](u32 x, u32 y) { return out.rgba[(size_t{y} * out.width + x) * 4]; };
+  CHECK(at(out.width / 2, out.height / 2) >= 198 && at(out.width / 2, 0) >= 198);
+  CHECK(at(0, out.height / 2) > 0 && at(0, out.height / 2) < 100 && at(out.width - 1, 0) < 100);
+  CHECK(online::OnScreen({}, 2.0f).Empty() && online::OnScreen(red, 0.0f).Empty());
+  CHECK(online::OnScreen({.width = 4, .height = 4}, 1.0f).Empty());  // less than it says
+}
+
 // The lobby's view of any of the screens is the one of the first, turned around the middle.
 SSX_TEST(TrickyLobbyLooksAtEveryScreenAlike) {
   using online::Vec3;
