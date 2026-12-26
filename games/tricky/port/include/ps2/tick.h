@@ -90,8 +90,11 @@ bool port_rule_no_catch_up();                // computer riders neither catch up
 // Notes how big a replay to save is, and whether that is more than its file has room for.
 void port_tick_save_size(int size, int room);
 
-// For code that runs per drawn frame: whether a 60th of a second has begun since it last asked.
+// For code that runs per drawn frame: whether a 60th of a second has begun since it last asked. Only cGame::render asks.
 bool port_tick_new_frame60();
+// For what moves on as it is drawn (a menu's pulsing text): true for one drawn frame every 60th of a second at most, for
+// everybody who asks while it is drawn.
+bool port_tick_drawn_frame60();
 
 // The pads, for code that only runs on the 60 Hz frames: between begin and end their buttons also show the presses of the
 // updates since the last one.

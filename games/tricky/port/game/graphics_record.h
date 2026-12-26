@@ -98,8 +98,9 @@ void clear_target(int textureId, const unsigned char rgba[4]);
 void unported(const char* what);
 
 // Hands the frame to the host, cleared first to clearColour (0x00BBGGRR, the GS's raw values), its draws in the order
-// the PS2's draw state manager would have drawn them (cPS2DrawStateMan::SortDrawStates).
-void present(unsigned int clearColour);
+// the PS2's draw state manager would have drawn them (cPS2DrawStateMan::SortDrawStates). The picture takes pictureScale
+// of the frame's height (tTVDisplayFormat::mfTVYScale); above and below it the frame is cleared to black.
+void present(unsigned int clearColour, float pictureScale);
 
 // Shows a film's picture at once, as a frame of its own: width x height pixels of RGBA, rows top first, in the middle
 // of the display as the game's 512 x 448 screen lies there. nullptr shows the last one again. What the game has drawn

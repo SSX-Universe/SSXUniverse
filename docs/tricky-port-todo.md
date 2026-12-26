@@ -33,7 +33,6 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Mods | Run from unpacked files, without BIG archives | open | As SSX 3's installs. |
 | Testing | Quick races and repeatable test races | open | `quick_race`, fixed random numbers, computer-driven player, as SSX 3's. |
 | Testing | The course on the graphics card in split screen and on Android | open | Not looked at yet: test runs can't play a second controller, and no Android build has been run with it. |
-| Rendering | Blue bars above and below the camera's flight before a race | open | The bars show the sky's clear colour (seen on Garibaldi). Not checked against the original, which may have black ones. |
 
 ### Sound
 
@@ -53,6 +52,9 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Light on the course's objects | Trees, rocks, stands and signs that stand turned were lit from the wrong side. Their lights are kept in the object's own space, and the PS2's program (VU1 shader 5, read in the game's executable) lights the normals as stored, while the port turned them into the world first (`graphics_light.h`, `graphics_model.cpp`). Turned by their objects, the stored lights now agree on where the sun is. |
+| Rendering | Black bars around the camera's flight before a race | They showed the sky's clear colour. The game clears them to black (`FlipDisplayBuffers`), and so does `present` now. |
+| Rendering | Menu animations at high frame rates | The pause menu's pulsing text, the lessons' one, the text cursor, the finish picture's fade and the results' arrows moved on with every drawn frame. They go by 60ths of a second now (`port_tick_drawn_frame60` in `ps2/tick.h`): 60 steps a second at 1,000 frames a second. |
 | Performance | The course is moved and lit on the graphics card | The course's models and snow were worked out point by point on the game's thread every frame, over half of its drawing. They now stay with the host as meshes (`graphics_model.cpp`, `graphics_patch.cpp`, `graphics_mesh.h`), and a frame brings only where they are and their lamps (`SsxGfxSkin::lamps`), as SSX 3's riders do. Only what crosses the near plane or the far end still goes the old way, for the PS2's clipping. Twice the frames a second on Garibaldi with the same load (about 810 against 410), half the CPU time a frame. With Unlimited on, the log says what the time goes on (`profile.cpp`, `PORT_PROFILE`). |
 | Performance | Files are read on a thread of their own | Speech and music read from a slow disk held the race up, by up to 0.8 s (`cdvd_native.cpp`). |
 | Rendering | Light halos, sun and its rays | `port/game/graphics_lens.cpp`. The game works out where they are, as it always did; how much of each is in view is seen by the host as it draws (`SsxGfxDraw`'s `visible_rect`), where the PS2 read its depth back. The rays reach the edges of a wide picture. The original has no glow over the whole picture, unlike SSX 3, so there is none here. Not checked in split screen. |

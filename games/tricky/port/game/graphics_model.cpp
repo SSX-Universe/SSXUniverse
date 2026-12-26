@@ -234,11 +234,10 @@ Context* context_of(const char* data)
 }
 
 // One vertex as the program made it: ProjectToScreen's map before the divide (pixels around 2048, here in 16ths, and
-// z-buffer units) and the lighting at the normal turned into the world (graphics_light.h); without a rig, the
-// brightest it gave.
+// z-buffer units) and the lighting at the normal as it is stored (graphics_light.h); without a rig, the brightest it
+// gave.
 HomogeneousVertex lit_corner(const ModelVertex& v, const t4Matrix& toClip, const t4Vector& screenScale,
-                             const t4Vector& screenOffset, float du, float dv, const t4Matrix& toWorld,
-                             const LightRig* rig)
+                             const t4Vector& screenOffset, float du, float dv, const LightRig* rig)
 {
     const t4Vector p(v.pos[0] * (1.0f / 32767.0f), v.pos[1] * (1.0f / 32767.0f), v.pos[2] * (1.0f / 32767.0f), 1.0f);
     const t4Vector c = toClip * p;
@@ -251,10 +250,7 @@ HomogeneousVertex lit_corner(const ModelVertex& v, const t4Matrix& toClip, const
     o.v = v.st[1] * (1.0f / 4096.0f) + dv;
     if (rig) {
         float n[3];
-        for (int a = 0; a < 3; a++) {
-            n[a] = v.normal[0] * (&toWorld.Rows[0].Vector.X)[a] + v.normal[1] * (&toWorld.Rows[1].Vector.X)[a] +
-                   v.normal[2] * (&toWorld.Rows[2].Vector.X)[a];
-        }
+        for (int a = 0; a < 3; a++) n[a] = v.normal[a];
         const float len = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
         if (len > 0.0f) {
             for (int a = 0; a < 3; a++) n[a] /= len;
@@ -331,9 +327,9 @@ void extend_title_picture(bool on)
 
 void draw_grid_strip(const short* positions, const short* normals, const short* uvs, int count, const t4Matrix& toClip,
                      const t4Vector& screenScale, const t4Vector& screenOffset, const tPS2DrawState& state,
-                     const t4Matrix& toWorld, const t4Matrix* lights)
+                     const t4Matrix* lights)
 {
-    const LightRig rig = lights ? light_rig(lights[0], lights[1]) : LightRig();
+    const LightRig rig = lights ? model_light_rig(lights[0], lights[1]) : LightRig();
     std::vector<HomogeneousVertex> corners(count);
     for (int i = 0; i < count; i++) {
         ModelVertex v;
@@ -342,7 +338,7 @@ void draw_grid_strip(const short* positions, const short* normals, const short* 
             v.normal[k] = normals[i * 3 + k];
         }
         for (int k = 0; k < 2; k++) v.st[k] = uvs[i * 2 + k];
-        corners[i] = lit_corner(v, toClip, screenScale, screenOffset, 0.0f, 0.0f, toWorld, lights ? &rig : nullptr);
+        corners[i] = lit_corner(v, toClip, screenScale, screenOffset, 0.0f, 0.0f, lights ? &rig : nullptr);
     }
     set_model_distance(count > 0 ? fmaxf(toClip.getOffset().w(), 0.0f) : -1.0f);
     strip(state, corners.data(), count, state.Texture0 >= 0);
@@ -351,7 +347,7 @@ void draw_grid_strip(const short* positions, const short* normals, const short* 
 
 // The context as the host's mesh, through clip.
 static void mesh_context(Context& context, const float clip[4][4], const tPS2DrawState& state, bool textured, float du,
-                         float dv, const t4Matrix& toWorld, const t4Matrix* lights)
+                         float dv, const t4Matrix* lights)
 {
     if (context.mesh.id < 0) make_mesh(context);
     SsxGfxSkin skin = {};
@@ -370,22 +366,21 @@ static void mesh_context(Context& context, const float clip[4][4], const tPS2Dra
             frame = frame_count();
             memcpy(last, lights, sizeof(last));
             float rows[7][4];
-            count = (uint32_t)lamp_rows(light_rig(lights[0], lights[1]), rows);
+            count = (uint32_t)lamp_rows(model_light_rig(lights[0], lights[1]), rows);
             memcpy(add_rows(7, &lamps), rows, sizeof(rows));
         }
         skin.lamps = lamps;
         skin.lamp_count = count;
     }
-    float turn[4][4];
-    load(toWorld, turn);
+    static const float kAsStored[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}; // the normals
     skin.bone_count = 1;
-    bone_rows(clip, turn, add_rows(kBoneRows, &skin.bones));
+    bone_rows(clip, kAsStored, add_rows(kBoneRows, &skin.bones));
     skin_draw(state, textured, skin);
 }
 
 void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector& screenScale,
                         const t4Vector& screenOffset, const tPS2DrawState& state, bool textured, const t2Vector* uvOffset,
-                        const t4Matrix& toWorld, const t4Matrix* lights)
+                        const t4Matrix* lights)
 {
     if (!data) return;
     Context* context = context_of(data);
@@ -397,18 +392,18 @@ void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector
     multiply(net, screen, clip);
     const Seen seen = box_seen(context->low, context->high, clip);
     if (seen == Seen::kNot || (seen == Seen::kIn && !g_extend_title)) {
-        if (seen == Seen::kIn) mesh_context(*context, clip, state, textured, du, dv, toWorld, lights);
+        if (seen == Seen::kIn) mesh_context(*context, clip, state, textured, du, dv, lights);
         set_model_distance(-1.0f);
         return;
     }
-    const LightRig rig = lights ? light_rig(lights[0], lights[1]) : LightRig();
+    const LightRig rig = lights ? model_light_rig(lights[0], lights[1]) : LightRig();
     std::vector<HomogeneousVertex> corners;
     for (const Batch& batch : context->batches) {
         int first = 0;
         for (int length : batch.strips) {
             corners.resize(length);
             for (int i = 0; i < length; i++) {
-                corners[i] = lit_corner(batch.vertices[first + i], toClip, screenScale, screenOffset, du, dv, toWorld,
+                corners[i] = lit_corner(batch.vertices[first + i], toClip, screenScale, screenOffset, du, dv,
                                         lights ? &rig : nullptr);
             }
             if (g_extend_title && textured && length == 4) {
