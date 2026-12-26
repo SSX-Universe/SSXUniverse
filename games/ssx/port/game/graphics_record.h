@@ -119,6 +119,10 @@ void present(unsigned int clearColour, int pictureTop, int pictureHeight, const 
 // SSX has 128) with the option bright_menus. Taken up once a frame.
 float menu_brightness();
 
+// Models drawn from here on are the front end's object of this instance (section and index); 0 for none. What the menus
+// stand in front of is made to fill a picture wider than 4:3.
+void set_menu_object(int instance);
+
 // Shows a film's picture at once, as a frame of its own: width x height pixels of RGBA, rows top first, in the middle
 // of the display as the game's 512 x 448 screen lies there. nullptr shows the last one again. What the game has drawn
 // for its next frame stays. end_film lets go of the picture.

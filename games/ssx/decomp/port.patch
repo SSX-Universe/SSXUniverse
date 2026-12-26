@@ -363,7 +363,7 @@ index 4c95709..6139f51 100644
  struct tUnknown165568Data {
      char Unknown00[8];
 diff --git a/src/_Unknown/tu_00170B68.cpp b/src/_Unknown/tu_00170B68.cpp
-index 1c44123..0f0cb93 100644
+index 1c44123..1ee33e2 100644
 --- a/src/_Unknown/tu_00170B68.cpp
 +++ b/src/_Unknown/tu_00170B68.cpp
 @@ -7,8 +7,8 @@
@@ -479,7 +479,20 @@ index 1c44123..0f0cb93 100644
      int columns = size[0] >> 4;
      int height = size[1];
      if (height > 480) {
-@@ -206,9 +234,15 @@ int playMovie(const char* name)
+@@ -192,7 +220,12 @@ extern "C" int feedMovieData(void* stream)
+             *code-- = value;
+         }
+     }
++#ifdef SSX1_PORT
++    // PORT: all of the piece. Without its last 16 bytes, as written below, thousands of the film's slices are broken.
++    func_0024A528(stream, gMovieFeedBuffer, total);
++#else
+     func_0024A528(stream, gMovieFeedBuffer, total - 0x10);
++#endif
+     unsigned int end;
+     EE_READ_COUNT(end);
+     return 1;
+@@ -206,9 +239,15 @@ int playMovie(const char* name)
      void* streamBuffer = REAL__MEM_alloc("streambuff", 0x12C000, mb_default | 0x40);
      char* feed = static_cast<char*>(REAL__MEM_alloc("chunkbuff", 0x32000, mb_default | 0x40));
      gMovieFeedBuffer = feed;
@@ -496,7 +509,7 @@ index 1c44123..0f0cb93 100644
      STREAM_setfilter(gMovieStream, 1, 0xFFFF, 0x4353, 2);
      int file = STREAM_queuefile(gMovieStream, name, 0, 0);
      func_0024A290();
-@@ -237,6 +271,25 @@ int playMovie(const char* name)
+@@ -237,6 +276,25 @@ int playMovie(const char* name)
          EE_READ_COUNT(start); // timing left from the debug build, here and below; the counts are never used
          func_0024A560(player, picture, 0x4B0);
          EE_READ_COUNT(end);
@@ -522,7 +535,7 @@ index 1c44123..0f0cb93 100644
          uploadMovieFrame(player, picture);
          if (request < 0) {
              drainMovieStream(sound);
-@@ -255,8 +308,16 @@ int playMovie(const char* name)
+@@ -255,8 +313,16 @@ int playMovie(const char* name)
              SNDSTRM_requeststatus(request, &status);
              SYNCTASK_run(0);
              checkMovieSkip();
@@ -539,7 +552,7 @@ index 1c44123..0f0cb93 100644
      SNDSTRM_destroy(stream);
      STREAM_destroy(gMovieStream);
      func_0024A520(player);
-@@ -437,7 +498,7 @@ void cFE3DCharSelScreen::addScreenEntries()
+@@ -437,7 +503,7 @@ void cFE3DCharSelScreen::addScreenEntries()
          addObject(0x12C, 8);
      }
      addScreenObjects(1, 0xFF);
@@ -548,7 +561,7 @@ index 1c44123..0f0cb93 100644
      if (players < 4) if (!(players < 0)) {
          setEntries(D_00280F38, UnknownB3C->Unknown46C, -1);
      }
-@@ -479,7 +540,7 @@ void cFE3DCharSelScreen::addScreenEntries()
+@@ -479,7 +545,7 @@ void cFE3DCharSelScreen::addScreenEntries()
      }
      showRanking(this);
      for (unsigned int j = 0; j < 8; j++) {
@@ -557,7 +570,7 @@ index 1c44123..0f0cb93 100644
              addObject(D_00280FE0[j].Object, 9);
          } else {
              addHiddenObject(D_00280FE0[j].Object, 9);
-@@ -652,7 +713,7 @@ int D_00281020[49] = {
+@@ -652,7 +718,7 @@ int D_00281020[49] = {
  
  // The unit's small variables.
  int D_002C4910 = 0;
@@ -567,7 +580,7 @@ index 1c44123..0f0cb93 100644
  char* gMovieFeedUncached;
  int gMovieStopped;
 diff --git a/src/_Unknown/tu_001720C0.cpp b/src/_Unknown/tu_001720C0.cpp
-index cb64195..198cb67 100644
+index cb64195..2f93f50 100644
 --- a/src/_Unknown/tu_001720C0.cpp
 +++ b/src/_Unknown/tu_001720C0.cpp
 @@ -111,7 +111,12 @@ extern const char* D_002C4990[2];
@@ -583,6 +596,15 @@ index cb64195..198cb67 100644
  int isMemoryCardOverlayLoaded(const int* object);
  extern "C" int checkCheatCodes(int* out);
  void toggleCheat(int arg);
+@@ -1020,7 +1025,7 @@ struct tAudioLevels {
+ };
+ static inline float& levelsVolume(void* audio)
+ {
+-    return ps2_ptr_cast<tAudioLevels*>(audio)->Volume;
++    return static_cast<cBXAudio*>(audio)->Unknown8B6D8; // PORT: by name, as it lies elsewhere natively
+ }
+ 
+ // The sound popup's input: says the new setting's level and applies it.
 @@ -1036,7 +1041,7 @@ int cFE3DAudioPopup::input(int buttons)
              }
          }
@@ -2161,7 +2183,7 @@ index 455831f..32c60f5 100644
  };
  
 diff --git a/src/ai/boarder.cpp b/src/ai/boarder.cpp
-index c855872..1075c94 100644
+index c855872..febee62 100644
 --- a/src/ai/boarder.cpp
 +++ b/src/ai/boarder.cpp
 @@ -5,7 +5,7 @@
@@ -2199,6 +2221,15 @@ index c855872..1075c94 100644
  struct tBoarderCoursePart {
      /* 0x00 */ char Unknown00[0x74];
      /* 0x74 */ int Unknown74;
+@@ -483,7 +493,7 @@ void cBoarder::initAlways()
+     cRiderMetrix* scoring = getScoring();
+     scoring->evReset();
+     scoring->reset();
+-    ps2_ptr_cast<tRiderScoring*>(scoring)->Rider = this;
++    scoring->Rider = this; // PORT: by name
+     Unknown1E0 = kRiderUnknown170_0;
+     RailslideMode = kRSM_None;
+ }
 @@ -546,21 +556,23 @@ extern "C" void initAnimation(cBoarder* rider)
          return;
      }
@@ -2238,6 +2269,15 @@ index c855872..1075c94 100644
          return;
      }
      if (!D_002852F8.getGame()->isPaused()) {
+@@ -796,7 +808,7 @@ void cBoarder::updateAIPath()
+     PathParam = AIPath->intersectPath(Position, &PathPos, &PathDistXY, &AIPathIntersect);
+     IntersectPos = AIPath->getPathPos(PathParam + 800.0f, 0);
+     if (FinishTime < 0) {
+-        if (PathDistXY > 500.0f && ps2_ptr_cast<tBoarderAI*>(D_002852F8.getGame()->AI)->Unknown18 % 60 == 0) {
++        if (PathDistXY > 500.0f && D_002852F8.getGame()->AI->Tick % 60 == 0) {
+             checkAIPathSwitch(0);
+         } else if (AIPath->getLength() - 200.0f < PathParam) {
+             checkAIPathSwitch(1);
 @@ -1020,8 +1032,8 @@ void cBoarder::resetToPath(float time)
      if (Driver == 1) {
          gpBXAudio->PlayReset();
@@ -2249,7 +2289,34 @@ index c855872..1075c94 100644
      setMotionState(MS_Static);
      setControlState(0x17);
  }
-@@ -2161,16 +2173,15 @@ void cBoarder::setModelMatrixData(char* name)
+@@ -2052,13 +2064,22 @@ void cBoarder::putAt(const t4Vector& position, const t4Vector& velocity, int fla
+     } else {
+         flagEventBoostPowerUp(getScoring()->evReset());
+     }
+-    ps2_ptr_cast<tRiderHandlerClear*>(Handler)->Unknown71C = 0;
+-    tRiderHandlerClear* handler = ps2_ptr_cast<tRiderHandlerClear*>(Handler);
+-    handler->Unknown020.clear();
+-    handler->Unknown200.clear();
++    // PORT: by name, as they lie elsewhere natively
++    Handler->cPrewindControl::setUnknown0C(0);
++    Handler->HandStreamer.Count = 0;
++    Handler->HandStreamer.NextSlot = 0;
++    Handler->BoardStreamer.Count = 0;
++    Handler->BoardStreamer.NextSlot = 0;
+     endHighlight();
+ }
+ 
++#ifdef SSX1_PORT
++int port_finish_time(const cBoarder* rider)
++{
++    return rider->FinishTime;
++}
++#endif
++
+ void cBoarder::updateTimeWarp(float value)
+ {
+     const float kStep = 0.008446341f;
+@@ -2161,16 +2182,15 @@ void cBoarder::setModelMatrixData(char* name)
  
  void cBoarder::updateGridCell()
  {
@@ -2268,7 +2335,7 @@ index c855872..1075c94 100644
      GridCell = cell;
  }
  
-@@ -2249,7 +2260,7 @@ void cBoarder::func_0011D830(const tAIUnknownWipeOut& wipeOut)
+@@ -2249,7 +2269,7 @@ void cBoarder::func_0011D830(const tAIUnknownWipeOut& wipeOut)
  
  void cBoarder::startWipeout(const tRiderFrame* frame)
  {
@@ -2277,7 +2344,61 @@ index c855872..1075c94 100644
      kept->Rows[0].copyQuad(frame->Rows[0]);
      kept->Rows[1].copyQuad(frame->Rows[1]);
      kept->Rows[2].copyQuad(frame->Rows[2]);
-@@ -2738,7 +2749,11 @@ int cBoarder::estimateFinishTime()
+@@ -2286,7 +2306,7 @@ void cBoarder::doFinishEvent()
+         gpBXAudio->CheerFinish(this);
+         cGame* current = D_002852F8.getGame();
+         int mode = getMode();
+-        FinishTime = static_cast<int>(ps2_ptr_cast<tBoarderAI*>(current->AI)->Unknown14 * 100.0f);
++        FinishTime = static_cast<int>(current->AI->EventTimer * 100.0f);
+         if ((mode == 3 || mode == 5) && FinishTime == 0) {
+             getScoring()->ScoreIsZero = 1;
+         }
+@@ -2438,7 +2458,7 @@ void cBoarder::flagEventPathCheckpoint(int amount)
+             return;
+         }
+         NumCheckpoints++;
+-        for (int i = 0; i < ps2_ptr_cast<tBoarderAI*>(D_002852F8.getGame()->AI)->Unknown8C; i++) {
++        for (int i = 0; i < D_002852F8.getGame()->AI->NumberOfRidersAllocated; i++) {
+             cBoarder* other = D_002852F8.getGame()->getRider(i);
+             if (other != this && other->NumCheckpoints >= NumCheckpoints) {
+                 return;
+@@ -2446,7 +2466,7 @@ void cBoarder::flagEventPathCheckpoint(int amount)
+         }
+         float value = amount;
+         getScoring()->evCheckpoint(1, value);
+-        ps2_ptr_cast<tBoarderAI*>(D_002852F8.getGame()->AI)->Unknown14 += value;
++        D_002852F8.getGame()->AI->EventTimer += value;
+     } else if (getMode() == 2 || getMode() == 4) {
+         int points = getLead();
+         getScoring()->evCheckpoint(0, points);
+@@ -2457,7 +2477,7 @@ void cBoarder::flagEventTimeBonus(float value)
+ {
+     if (getMode() == 3 || getMode() == 5) {
+         getScoring()->addTimeBonus(value);
+-        ps2_ptr_cast<tBoarderAI*>(D_002852F8.getGame()->AI)->Unknown14 += value;
++        D_002852F8.getGame()->AI->EventTimer += value;
+     }
+     gpBXAudio->PlayTimeBonusSound(value);
+ }
+@@ -2520,7 +2540,7 @@ int cBoarder::getRaceTime()
+ {
+     int value = FinishTime;
+     if (value < 0) {
+-        value = EA::Math::floatToInt(ps2_ptr_cast<tBoarderAI*>(D_002852F8.getGame()->AI)->Unknown14 * 100.0f);
++        value = EA::Math::floatToInt(D_002852F8.getGame()->AI->EventTimer * 100.0f);
+     }
+     return value > -1 ? value : 0;
+ }
+@@ -2700,7 +2720,7 @@ void cBoarder::func_0011F050(cBoarder* other)
+ 
+ int cBoarder::getLead()
+ {
+-    int count = ps2_ptr_cast<tBoarderAI*>(D_002852F8.getGame()->AI)->Unknown8C;
++    int count = D_002852F8.getGame()->AI->NumberOfRidersAllocated;
+     for (int i = 0; i < count; i++) {
+         cBoarder* other = D_002852F8.getGame()->getRider(i);
+         if ((RaceRanking == 0 && other->RaceRanking == 1) || (RaceRanking > 0 && other->RaceRanking == 0)) {
+@@ -2738,7 +2758,11 @@ int cBoarder::estimateFinishTime()
  
  bool cBoarder::isRecord()
  {
@@ -2788,6 +2909,19 @@ index 279f972..2c5d59c 100644
                  tRiderFrame hit;
                  hit.Rows[0] = point;
                  hit.Rows[1] = !Velocity;
+diff --git a/src/ai/boardercontrol.cpp b/src/ai/boardercontrol.cpp
+index 8a8a6ec..fa8ea68 100644
+--- a/src/ai/boardercontrol.cpp
++++ b/src/ai/boardercontrol.cpp
+@@ -380,7 +380,7 @@ void cBoarder::func_00111D30()
+         if (Unknown6CF4->CurrentAnimID == 0x34) {
+             int found = 0;
+             for (int i = 0; i < 10; i++) {
+-                if ((ps2_ptr_cast<tRiderScoringView*>(getScoring())->Tricks + i)->Kind == 2) {
++                if (reinterpret_cast<tRiderTrick*>(&getScoring()->Messages[i])->Kind == 2 /* PORT: by name */) {
+                     found = 1;
+                     break;
+                 }
 diff --git a/src/ai/boarderground.cpp b/src/ai/boarderground.cpp
 index 26a900d..567c79c 100644
 --- a/src/ai/boarderground.cpp
@@ -2878,7 +3012,7 @@ index 182fe05..790675c 100644
      tBoarderRenderVector(float x, float y, float z, float w)
      {
 diff --git a/src/ai/boarderrender.cpp b/src/ai/boarderrender.cpp
-index b58499d..6e7b655 100644
+index b58499d..71b8724 100644
 --- a/src/ai/boarderrender.cpp
 +++ b/src/ai/boarderrender.cpp
 @@ -371,20 +371,20 @@ void cSnowStrips::update(cBoarder* boarder)
@@ -2906,7 +3040,26 @@ index b58499d..6e7b655 100644
      }
  }
  
-@@ -2454,14 +2454,23 @@ extern "C" t4Vector scaleVector(const t4Vector& a, float scale)
+@@ -1345,7 +1345,7 @@ float cBoardTrailRing::getLight(cBoarderHandler* handler, const t4Vector& direct
+     for (int i = 0; i < 3; i++) {
+         __typeof__(handler->LightColours[0])& colour = handler->LightColours[i];
+         // the light's direction is 0x34 after its colour; reached from the colour to match
+-        float facing = direction * ps2_ptr_cast<const t4Vector*>(ps2_ptr_cast<const char*>(&colour) + 0x34)[0];
++        float facing = direction * reinterpret_cast<const t4Vector&>(handler->LightDirections[i] /* PORT: by name */);
+         if (facing > 0.0f) {
+             total += facing * (colour.Values[1] + colour.Values[2] +
+                                colour.Values[3]);
+@@ -2128,8 +2128,7 @@ void cBoarderHandler::renderEffects()
+     if (!paused && !early && !countdown && !cBoarderState::ViewIndex && D_002852F8.getGame()->NumViews == 1) {
+         cGame* game = D_002852F8.getGame();
+         // &game->Views[game->CurrentView], added up in retail's order.
+-        tGameView* view = ps2_ptr_cast<tGameView*>(game->CurrentView * sizeof(tGameView) +
+-                                                       ps2_ptr_cast<unsigned int>(game) + 0x90);
++        tGameView* view = &game->Views[game->CurrentView]; // PORT: by name
+         if (view->View.Unknown58 < AnimLean.X) {
+             ASSERT(view);
+             view->View.Unknown58 = AnimLean.X;
+@@ -2454,14 +2453,23 @@ extern "C" t4Vector scaleVector(const t4Vector& a, float scale)
  
  
  // Written with GNU's named return value: retail fills the caller's object directly.
@@ -3386,6 +3539,22 @@ index ef1f6c2..fd026a1 100644
  };
  
  #endif /* AI_PLAYER_H */
+diff --git a/src/ai/ridermetrix.cpp b/src/ai/ridermetrix.cpp
+index f2db571..3dc956d 100644
+--- a/src/ai/ridermetrix.cpp
++++ b/src/ai/ridermetrix.cpp
+@@ -623,9 +623,8 @@ float cRiderMetrix::evLateSpin(int arg)
+ float cRiderMetrix::evTakeoff(int arg, int a, int b, int c)
+ {
+     if (isCommentedOn()) {
+-        tRiderVoiceState* voice = ps2_ptr_cast<tRiderVoiceState*>(gpBXAudio);
+-        voice->Unknown8BB38 = 0;
+-        voice->Unknown8BB3C = 1;
++        gpBXAudio->NumTrickNamesSaid = 0; // PORT: by name, as they lie elsewhere natively
++        gpBXAudio->Unknown8BB3C = 1;
+     }
+     float result = 0.0f;
+     if (InitTrickRailslideMode != 0) {
 diff --git a/src/ai/sequencelist.h b/src/ai/sequencelist.h
 index 8efd8da..1235b25 100644
 --- a/src/ai/sequencelist.h
@@ -4756,7 +4925,7 @@ index 59f8919..1221320 100644
      }
      if ((quadrant + 1) & 2) {
 diff --git a/src/camera/bxcamera.cpp b/src/camera/bxcamera.cpp
-index c944f60..d2f283b 100644
+index c944f60..99679bc 100644
 --- a/src/camera/bxcamera.cpp
 +++ b/src/camera/bxcamera.cpp
 @@ -54,7 +54,7 @@ static inline t3Vector divided(const t3Vector& v, float by)
@@ -4840,7 +5009,32 @@ index c944f60..d2f283b 100644
  }
  static inline float dotInline(const t3vect& a, const t3vect& b)
  {
-@@ -1150,7 +1150,7 @@ void cBxCamera::update()
+@@ -846,10 +846,10 @@ extern "C" void findRidersBeside(int* first, int* second, int* before, int* afte
+     *before = -1;
+     *after = -1;
+     for (int i = 0; i < D_002852F8.getGame()->AI->NumberOfRidersAllocated; i++) {
+-        if (*ps2_ptr_cast<int*>(ps2_ptr_cast<char*>(D_002852F8.getGame()->getRider(i)) + 0x24) == 0) {
++        if (D_002852F8.getGame()->getRider(i)->ViewIndex /* PORT: by name */ == 0) {
+             *first = i;
+         }
+-        if (*ps2_ptr_cast<int*>(ps2_ptr_cast<char*>(D_002852F8.getGame()->getRider(i)) + 0x24) == 1) {
++        if (D_002852F8.getGame()->getRider(i)->ViewIndex /* PORT: by name */ == 1) {
+             *second = i;
+         }
+     }
+@@ -970,10 +970,7 @@ void cBxCamera::startScene(tCamDirectorCue* cue)
+             }
+             if (rider != -1) {
+                 const char* suffix = 0;
+-                switch (*ps2_ptr_cast<int*>(
+-                            *ps2_ptr_cast<char**>(
+-                                    ps2_ptr_cast<char*>(D_002852F8.getGame()->getRider(rider)) + 0x394) +
+-                            0x40)) {
++                switch (*ps2_ptr_cast<int*>(ps2_ptr_cast<char*>(D_002852F8.getGame()->getRider(rider)->Entry) + 0x40) /* PORT: Entry by name */) {
+                 case 3:
+                 case 11:
+                     suffix = "mac";
+@@ -1150,7 +1147,7 @@ void cBxCamera::update()
          } while (i < 2);
      }
  
@@ -5251,7 +5445,7 @@ index 4349c3b..4bb8ff0 100644
      }
      module->Unknown4C8.remAll();
 diff --git a/src/fe/fe3dobject.cpp b/src/fe/fe3dobject.cpp
-index c0e87a2..6e0868e 100644
+index c0e87a2..0575fa8 100644
 --- a/src/fe/fe3dobject.cpp
 +++ b/src/fe/fe3dobject.cpp
 @@ -1,6 +1,9 @@
@@ -5299,7 +5493,7 @@ index c0e87a2..6e0868e 100644
          POSE_OBJECT(this, frame);
      }
  }
-@@ -349,6 +352,13 @@ void cFE3DObject::render(const tLightMats* source)
+@@ -349,6 +352,15 @@ void cFE3DObject::render(const tLightMats* source)
          if (Flags & 8) {
              lights.Matrix1.Rows[3].Vector.W *= 0.35f;
          }
@@ -5309,11 +5503,23 @@ index c0e87a2..6e0868e 100644
 +            lights.Matrix1.Rows[i].Vector.Y *= port::gfx::menu_brightness();
 +            lights.Matrix1.Rows[i].Vector.Z *= port::gfx::menu_brightness();
 +        }
++        // PORT: games/ssx/port/game/graphics_model.cpp has what the menus stand on fill a wide picture
++        port::gfx::set_menu_object(Instance ? *ps2_ptr_cast<const int*>(&Instance->UnknownC0) & 0xFFFFFF : 0);
 +#endif
          if (Unknown24C) {
              nextSwapInstance();
              drawRecordInstance(&gCourseData, ps2_ptr_cast<tInstanceRecord*>(&Unknown250[Unknown278]),
-@@ -434,7 +444,7 @@ void cFE3DList::addNode(tInstanceRecord* inst, int value)
+@@ -358,6 +370,9 @@ void cFE3DObject::render(const tLightMats* source)
+                           ps2_ptr_cast<tInstanceRecord*>(&Instance->UnknownC0),
+                           ps2_ptr_cast<const t4Matrix*>(&Unknown50), &lights);
+         }
++#ifdef SSX1_PORT
++        port::gfx::set_menu_object(0);
++#endif
+     }
+ }
+ 
+@@ -434,7 +449,7 @@ void cFE3DList::addNode(tInstanceRecord* inst, int value)
      object->Unknown114 = this;
      char* model = modelOf(object);
      if (*ps2_ptr_cast<float*>(model + 0xC) != 0.0f) {
@@ -5322,7 +5528,7 @@ index c0e87a2..6e0868e 100644
          POSE_OBJECT(Current->Object, frame);
      } else {
          ASSERT((ps2_ptr_cast<int>(object->Instance) & 0xF) == 0);
-@@ -587,7 +597,7 @@ void cFE3DList::poseAll()
+@@ -587,7 +602,7 @@ void cFE3DList::poseAll()
      while (Current) {
          char* model = modelOf(Current->Object);
          if (*ps2_ptr_cast<float*>(model + 0xC) != 0.0f) {
@@ -6069,10 +6275,25 @@ index cc8ba4c..923e093 100644
  };
  
 diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
-index e36dc40..644c435 100644
+index e36dc40..8d4469c 100644
 --- a/src/main/gamedata.cpp
 +++ b/src/main/gamedata.cpp
-@@ -29,7 +29,7 @@ extern "C" int sprintf(char* out, const char* format, ...);
+@@ -12,8 +12,14 @@ struct tTip {
+     /* 0x8 */ int Order; // the sort key, then whether the tip has been shown
+ };
+ 
++#ifdef SSX1_PORT
++int port_finish_time(const cBoarder* rider); // ai/boarder.cpp: his FinishTime
++#endif
++
+ struct tAudioVolumes {
++#ifndef SSX1_PORT
+     /* 0x00000 */ char Unknown00000[0x8B6D8];
++#endif
+     /* 0x8B6D8 */ float Volume[4];
+ };
+ 
+@@ -29,7 +35,7 @@ extern "C" int sprintf(char* out, const char* format, ...);
  tCourseEntry* addEntry(struct tCoursePart* part, int value, const struct tCourseEntry* source);
  extern int D_002C4680;
  extern "C" int MEM_checksum(const void* data, int size);
@@ -6081,7 +6302,16 @@ index e36dc40..644c435 100644
  extern "C" char* libc__strcpy_newlib_(char* to, const char* from);
  int compareTips(const struct tUnknown27BFE8* first, const struct tUnknown27BFE8* second);
  extern "C" void func_0025A770(void* base, int count, int size, int (*compare)(const void*, const void*));
-@@ -984,7 +984,15 @@ struct tUnknown284128 {
+@@ -394,7 +400,7 @@ bool cGameData::hasCareer(int player)
+ 
+ int cGameData::takeSoundOptions()
+ {
+-    tAudioVolumes* audio = ps2_ptr_cast<tAudioVolumes*>(gpBXAudio);
++    tAudioVolumes* audio = reinterpret_cast<tAudioVolumes*>(&gpBXAudio->Unknown8B6D8); // PORT: by name, as it lies elsewhere natively
+     if (audio->Volume[0] != Unknown0714) {
+         Unknown0714 = audio->Volume[0];
+         HasUnsavedChanges = 1;
+@@ -984,7 +990,15 @@ struct tUnknown284128 {
      /* 0x0 */ int Unknown0;
      /* 0x4 */ int Unknown4;
  };
@@ -6097,7 +6327,7 @@ index e36dc40..644c435 100644
  
  static inline bool isClear(const int* set, int bit)
  {
-@@ -996,12 +1004,27 @@ static inline bool isClear(const int* set, int bit)
+@@ -996,12 +1010,27 @@ static inline bool isClear(const int* set, int bit)
      return !((*set >> bit) & 1);
  }
  
@@ -6125,7 +6355,16 @@ index e36dc40..644c435 100644
              int bit = i % 50;
              if (isClear(set->Unknown0C, bit) && isClear(set->Unknown04, bit)) {
                  return 0;
-@@ -1952,14 +1975,14 @@ tRiderCourseDefs gBoardInfo[24] = {
+@@ -1435,7 +1464,7 @@ void cGameData::endRace()
+     if (getMode() == 3 || getMode() == 5) {
+         for (i = 0; i < Roster.NumPlayers; i++) {
+             if (Roster.Players[i].Rider >= 0) {
+-                if (*ps2_ptr_cast<int*>(ps2_ptr_cast<char*>(D_002852F8.getGame()->getRider(i)) + 0x348) <= 0) {
++                if (port_finish_time(D_002852F8.getGame()->getRider(i)) <= 0) {
+                     clearNew(Roster.Players[i].Rider);
+                 }
+             }
+@@ -1952,14 +1981,14 @@ tRiderCourseDefs gBoardInfo[24] = {
  };
  
  tBoardDef kBoardDefs[8] = {
@@ -6148,7 +6387,7 @@ index e36dc40..644c435 100644
  };
  
  // The courses (other units read the same table through their own views of it).
-@@ -2018,3 +2041,10 @@ int D_002C4674 = 0;
+@@ -2018,3 +2047,10 @@ int D_002C4674 = 0;
  int D_002C4678 = 0;
  int D_002C467C = 0;
  int D_002C4680 = 0;
@@ -6226,10 +6465,18 @@ index 13e7abe..62c29da 100644
  
  #endif /* MAIN_GAMETABLE_H */
 diff --git a/src/main/lessonman.cpp b/src/main/lessonman.cpp
-index fa24c33..db845e1 100644
+index fa24c33..e16ab31 100644
 --- a/src/main/lessonman.cpp
 +++ b/src/main/lessonman.cpp
-@@ -33,17 +33,16 @@
+@@ -25,6 +25,7 @@
+ #include "ai/riderplayer.h"
+ #include "ai/ai.h"
+ #include "ai/boarder.h"
++#include "ai/player.h" // PORT
+ #include "main/game.h"
+ #include "main/gametable.h"
+ #include "main/lessonman.h"
+@@ -33,17 +34,16 @@
  
  // The unit of the lesson manager (descriptive file name; the real one isn't known).
  
@@ -6253,7 +6500,7 @@ index fa24c33..db845e1 100644
  // The clips the rider picks from, for each of four characters (descriptive account).
  extern int D_002C4118[2];
  extern int D_002C4120[2];
-@@ -55,7 +54,7 @@ extern const int D_002AA138[3];
+@@ -55,7 +55,7 @@ extern const int D_002AA138[3];
  extern const int D_002AA148[3];
  
  const unsigned short* LOCALE_getstr(cUnknownTextTable* table, int id);
@@ -6262,7 +6509,28 @@ index fa24c33..db845e1 100644
  void setLightMats(tLightMats* mats, const t4Vector& ambient, const t4Vector& direction0, const t4Vector& colour0,
                     const t4Vector& direction1, const t4Vector& colour1, const t4Vector& direction2,
                     const t4Vector& colour2);
-@@ -549,8 +548,8 @@ void cLessonMan::render()
+@@ -94,10 +94,20 @@ static inline cAnimPlayer* playerOf(cBoarder* rider)
+     return rider->Unknown6CF4;
+ }
+ 
++#ifdef SSX1_PORT // PORT: by name, as they lie elsewhere natively
++static inline cPlayer* humanPlayer()
++{
++    return static_cast<cPlayer*>(D_002852F8.getGame()->AI->Players[0]);
++}
++#define tLessonPlayerView cPlayer
++#define PLAYER_RIDER(player) (player)->Rider()
++#else
+ static inline tLessonPlayerView* humanPlayer()
+ {
+     return ps2_ptr_cast<tLessonPlayerView*>(D_002852F8.getGame()->AI->Players[0]);
+ }
++#define PLAYER_RIDER(player) (player)->Rider
++#endif
+ 
+ // The second rider of the race being set up: the one who shows the tricks (descriptive account).
+ static inline tRacePlayer* lessonDemonstrator(cGameData* table)
+@@ -549,8 +559,8 @@ void cLessonMan::render()
          func_001BD328(&D_00295E90, vector, -0.005178770516067743f, -1.5723919868469238f, 0.0f);
          t4Matrix matrix;
          ps2_ptr_cast<tDrawMatrix*>(&matrix)->identity();
@@ -6273,6 +6541,28 @@ index fa24c33..db845e1 100644
          vector.Vector.X = offset.Vector.X;
          vector.Vector.Y = offset.Vector.Y;
          vector.Vector.Z = offset.Vector.Z;
+@@ -772,9 +782,9 @@ void cLessonMan::resetPlayer()
+     cEventPath* first = paths->getMainPath();
+     ASSERT(first);
+     cAIPath* second = paths->getStartPath(0);
+-    player->Rider->setPaths(first, second);
+-    player->Rider->initAlways();
+-    player->Rider->putAtLessonGate();
++    PLAYER_RIDER(player)->setPaths(first, second);
++    PLAYER_RIDER(player)->initAlways();
++    PLAYER_RIDER(player)->putAtLessonGate();
+ }
+ 
+ void cLessonMan::playCue(int cue)
+@@ -938,7 +948,7 @@ void cLessonEndHandler::OnGainState(cLessonMan& man)
+     D_002852F8.getGame()->AI->endLesson();
+     tLessonPlayerView* player = humanPlayer();
+     player->Input->Pad->Key = 0;
+-    player->Rider->doFinishEvent();
++    PLAYER_RIDER(player)->doFinishEvent();
+     man.setupLessonEndMenu();
+ }
+ 
 diff --git a/src/main/lessonman.h b/src/main/lessonman.h
 index e1d3166..8077c0f 100644
 --- a/src/main/lessonman.h
@@ -6298,10 +6588,20 @@ index e1d3166..8077c0f 100644
  
  class cLessonInitHandler : public cLessonStateHandler { // state 1
 diff --git a/src/main/loadmodules.cpp b/src/main/loadmodules.cpp
-index 7c726a0..4fa7a59 100644
+index 7c726a0..a0d6957 100644
 --- a/src/main/loadmodules.cpp
 +++ b/src/main/loadmodules.cpp
-@@ -50,6 +50,11 @@ extern const char* const D_002BDB10[9];
+@@ -41,6 +41,9 @@ static inline void setTintAlpha(cUnknown295E90*, float alpha)
+ }
+ // (unnamed) Asked whether the game was finished: the rider screen then shows data/textures/congrats.ssh.
+ #include "main/gametable.h"
++#ifdef SSX1_PORT
++int port_ui_stretch_edges(int on); // render/2drender.cpp
++#endif
+ extern cGameData gGameData;
+ 
+ // The pictures of the track screen.
+@@ -50,6 +53,11 @@ extern const char* const D_002BDB10[9];
  extern const char* const D_002BD938[8];
  extern int D_002BDB38[70];
  
@@ -6313,7 +6613,7 @@ index 7c726a0..4fa7a59 100644
  cLoadModule::cLoadModule()
  {
  }
-@@ -71,7 +76,13 @@ void cLoadModule::hide()
+@@ -71,7 +79,13 @@ void cLoadModule::hide()
  {
      onHide();
      ASSERT(gpLoadModule == this);
@@ -6327,7 +6627,7 @@ index 7c726a0..4fa7a59 100644
      while (!D_002913B0.isRenderThreadIdle()) {
      }
      D_00295E90.ModulePurgeTextures();
-@@ -79,10 +90,16 @@ void cLoadModule::hide()
+@@ -79,10 +93,16 @@ void cLoadModule::hide()
  
  void cLoadModule::drawCurrentModule()
  {
@@ -6344,6 +6644,48 @@ index 7c726a0..4fa7a59 100644
  }
  
  void cLoadModule::onHide()
+@@ -214,7 +234,13 @@ void cUnknown216FF8::drawBackground()
+     D_00295E90.BoarderRenderSetTexture(Background, 1);
+     gShapeRenderer.setColour(1.0f, 0.5f, 0.5f, 0.5f);
+     D_00295E90.SetTextureClamp(1);
++#ifdef SSX1_PORT // PORT: the picture's edges go on to the sides of a wide one
++    int stretched = port_ui_stretch_edges(1);
++    gShapeRenderer.drawRect(0.0f, 0.0f, 640.0f, 480.0f);
++    port_ui_stretch_edges(stretched);
++#else
+     gShapeRenderer.drawRect(0.0f, 0.0f, 640.0f, 480.0f);
++#endif
+     D_00295E90.SetTextureClamp(0);
+ }
+ 
+@@ -309,7 +335,13 @@ void cUnknown2171B0::drawBackground()
+     D_00295E90.BoarderRenderSetTexture(Background, 1);
+     D_00295E90.SetTextureClamp(1);
+     gShapeRenderer.setColour(1.0f, 0.5f, 0.5f, 0.5f);
++#ifdef SSX1_PORT // PORT: the picture's edges go on to the sides of a wide one
++    int stretched = port_ui_stretch_edges(1);
+     gShapeRenderer.drawRect(0.0f, 0.0f, 640.0f, 480.0f);
++    port_ui_stretch_edges(stretched);
++#else
++    gShapeRenderer.drawRect(0.0f, 0.0f, 640.0f, 480.0f);
++#endif
+     D_00295E90.SetTextureClamp(0);
+     Text.draw();
+ }
+@@ -339,7 +371,13 @@ void cUnknown217618::drawBackground()
+     D_00295E90.BoarderRenderSetTexture(Background, 1);
+     gShapeRenderer.setColour(1.0f, 0.5f, 0.5f, 0.5f);
+     D_00295E90.SetTextureClamp(1);
++#ifdef SSX1_PORT // PORT: the picture's edges go on to the sides of a wide one
++    int stretched = port_ui_stretch_edges(1);
++    gShapeRenderer.drawRect(0.0f, 0.0f, 640.0f, 480.0f);
++    port_ui_stretch_edges(stretched);
++#else
+     gShapeRenderer.drawRect(0.0f, 0.0f, 640.0f, 480.0f);
++#endif
+     D_00295E90.SetTextureClamp(0);
+ }
+ 
 diff --git a/src/main/memcard.cpp b/src/main/memcard.cpp
 index 82a5a4f..1284d3b 100644
 --- a/src/main/memcard.cpp
@@ -8679,19 +9021,39 @@ index 40744da..b35135d 100644
  cScriptNode::cScriptNode(const int bucket, const int script, void* unknown, tScriptRider* rider,
                           const tScriptPose* start, const tScriptPose* end)
 diff --git a/src/object/scriptnode.h b/src/object/scriptnode.h
-index d3c3161..277bab1 100644
+index d3c3161..d446a66 100644
 --- a/src/object/scriptnode.h
 +++ b/src/object/scriptnode.h
-@@ -23,7 +23,7 @@ enum tInstanceScriptEvent {
+@@ -23,7 +23,19 @@ enum tInstanceScriptEvent {
  // A pose's pointer is saved relative to its table (descriptive names). In this game the table's address is the
  // word at 0x2C of gCourseData (checked in object/scriptnode); the class in object/objunknown346488.h has Tricky's
  // layout, with SphereTrees at 0x18, so the word is read by its offset here.
 -inline int poseTableBase(cCourseData* table) { return *ps2_ptr_cast<int*>(ps2_ptr_cast<char*>(table) + 0x2C); }
++#ifdef SSX1_PORT // PORT: whole addresses; what is left between is a distance, not a reference
++inline void makeRelative(tScriptPose& pose)
++{
++    pose.Unknown30 = reinterpret_cast<void*>(reinterpret_cast<unsigned long long>(static_cast<void*>(pose.Unknown30)) -
++                                             reinterpret_cast<unsigned long long>(static_cast<void*>(gCourseData.SphereTrees)));
++}
++inline void makeAbsolute(tScriptPose& pose)
++{
++    pose.Unknown30 = reinterpret_cast<void*>(reinterpret_cast<unsigned long long>(static_cast<void*>(pose.Unknown30)) +
++                                             reinterpret_cast<unsigned long long>(static_cast<void*>(gCourseData.SphereTrees)));
++}
++#else
 +inline int poseTableBase(cCourseData* table) { return ps2_ptr_cast<int>(table->SphereTrees); }
  inline void makeRelative(tScriptPose& pose)
  {
      pose.Unknown30 = ps2_ptr_cast<void*>(ps2_ptr_cast<int>(pose.Unknown30) - poseTableBase(&gCourseData));
-@@ -54,7 +54,7 @@ struct tScriptData {
+@@ -32,6 +44,7 @@ inline void makeAbsolute(tScriptPose& pose)
+ {
+     pose.Unknown30 = ps2_ptr_cast<void*>(poseTableBase(&gCourseData) + ps2_ptr_cast<int>(pose.Unknown30));
+ }
++#endif
+ 
+ // A script of the script table (unnamed): a run of commands, each starting with its type and its size.
+ struct tScriptCommand {
+@@ -54,7 +67,7 @@ struct tScriptData {
      /* 0x00 */ int NumCommands;
      /* 0x04 */ union {
          int CommandsOffset; // resolved to a pointer
@@ -8700,7 +9062,7 @@ index d3c3161..277bab1 100644
      };
  };
  // A script that is found by its name (descriptive name). Size 0x18.
-@@ -77,7 +77,7 @@ struct tInstanceScripts {
+@@ -77,7 +90,7 @@ struct tInstanceScripts {
  struct tPackedModels {
      /* 0x0 */ union {
          int DataOffset; // resolved to a pointer
@@ -9168,6 +9530,90 @@ index 80bb345..e486780 100644
  
  // Runs in the timer interrupt. Wakes the first thread whose sleep is over (a free slot counts as one, so thread 0 is
  // woken for it) and stops being a timer client once no slot before that one is waiting.
+diff --git a/src/render/2drender.cpp b/src/render/2drender.cpp
+index d28ff77..cbc4ff7 100644
+--- a/src/render/2drender.cpp
++++ b/src/render/2drender.cpp
+@@ -26,6 +26,55 @@ c2DRender::c2DRender()
+     Depth = 0.01f;
+ }
+ 
++#ifdef SSX1_PORT
++float port_ui_margin(); // games/ssx/port/game/graphics_record.cpp
++
++static int gPortStretchEdges = 0;
++
++int port_ui_stretch_edges(int on)
++{
++    int was = gPortStretchEdges;
++    gPortStretchEdges = on;
++    return was;
++}
++
++// PORT: whether a rectangle goes across the screen's whole width, in either of the two ways this game counts it (0 to
++// 640, or 512 about the middle), and then how far a picture wider than 4:3 goes on past each of its sides.
++static float portSideMargin(float x, float w)
++{
++    if (x == 0.0f && w == 640.0f) {
++        return port_ui_margin();
++    }
++    if (x == -256.0f && w == 512.0f) {
++        return port_ui_margin() * (512.0f / 640.0f);
++    }
++    return 0.0f;
++}
++
++// PORT: a rectangle across the screen (the flash and the fades, the tints, the loading screens' black) reaches the
++// picture's sides. With port_ui_stretch_edges on it keeps its place, and its outermost column goes on to them.
++static void portDrawRect(tBxVertex* verts)
++{
++    float left = verts[0].Position.Vector.X;
++    float right = verts[1].Position.Vector.X;
++    float margin = portSideMargin(left, right - left);
++    if (margin > 0.0f && gPortStretchEdges) {
++        tBxVertex strip[4] = {verts[0], verts[0], verts[2], verts[2]};
++        strip[0].Position.Vector.X = left - margin;
++        strip[2].Position.Vector.X = left - margin;
++        D_00295E90.DrawMenuStrip(4, strip, 0);
++        tBxVertex other[4] = {verts[1], verts[1], verts[3], verts[3]};
++        other[1].Position.Vector.X = right + margin;
++        other[3].Position.Vector.X = right + margin;
++        D_00295E90.DrawMenuStrip(4, other, 0);
++    } else if (margin > 0.0f) {
++        verts[0].Position.Vector.X = verts[2].Position.Vector.X = left - margin;
++        verts[1].Position.Vector.X = verts[3].Position.Vector.X = right + margin;
++    }
++    D_00295E90.DrawMenuStrip(4, verts, 0);
++}
++#endif
++
+ void c2DRender::drawRect(float x, float y, float w, float h)
+ {
+     tBxVertex verts[4];
+@@ -33,7 +82,11 @@ void c2DRender::drawRect(float x, float y, float w, float h)
+     SET_VERTEX(verts[1], 1.0f, 0.0f, Colour, x + w, y);
+     SET_VERTEX(verts[2], 0.0f, 1.0f, Colour, x, y + h);
+     SET_VERTEX(verts[3], 1.0f, 1.0f, Colour, x + w, y + h);
++#ifdef SSX1_PORT
++    portDrawRect(verts);
++#else
+     D_00295E90.DrawMenuStrip(4, verts, 0);
++#endif
+ }
+ 
+ void c2DRender::drawRect(float x, float y, float w, float h, tARGB topLeft, tARGB topRight, tARGB bottomLeft,
+@@ -44,7 +97,11 @@ void c2DRender::drawRect(float x, float y, float w, float h, tARGB topLeft, tARG
+     SET_VERTEX(verts[1], 1.0f, 0.0f, topRight, x + w, y);
+     SET_VERTEX(verts[2], 0.0f, 1.0f, bottomLeft, x, y + h);
+     SET_VERTEX(verts[3], 1.0f, 1.0f, bottomRight, x + w, y + h);
++#ifdef SSX1_PORT
++    portDrawRect(verts);
++#else
+     D_00295E90.DrawMenuStrip(4, verts, 0);
++#endif
+ }
+ 
+ void c2DRender::drawTexturedRect(float x, float y, float w, float h, float top, float left, float right, float bottom)
 diff --git a/src/render/bxps2intc.cpp b/src/render/bxps2intc.cpp
 index 017db98..54213af 100644
 --- a/src/render/bxps2intc.cpp
@@ -10680,7 +11126,7 @@ index 9e7b356..4032ac4 100644
  
  cPatchTessellator gPatchTessellator;
 diff --git a/src/replay/replay.cpp b/src/replay/replay.cpp
-index 2524c3e..b28bdbf 100644
+index 2524c3e..9d9ac2c 100644
 --- a/src/replay/replay.cpp
 +++ b/src/replay/replay.cpp
 @@ -19,8 +19,10 @@
@@ -10767,6 +11213,15 @@ index 2524c3e..b28bdbf 100644
  void cBxReplayFrame::clear()
  {
      Block = 0;
+@@ -2275,7 +2288,7 @@ void cReplay::startAutoReplay()
+ {
+     if (!AutoReplay && State != kStartAutoReplay) {
+         State = kStartAutoReplay;
+-        stopScript(ps2_ptr_cast<cBxCamera**>(D_002852F8.getGame())[0xA0 / 4]);
++        stopScript(D_002852F8.getGame()->Views[0].Camera /* PORT: by name */);
+         gpBXAudio->BeginAllRiderSound();
+     }
+ }
 @@ -2368,7 +2381,7 @@ void cReplay::initSave()
  void cReplay::writeBuffered()
  {
@@ -10962,7 +11417,7 @@ index 877c9d0..8d733f2 100644
              psmv->pclip->restorefn = 0;
              SFILTER_clipinit(psmv->pclip);
 diff --git a/src/snd/mix/smixer.cpp b/src/snd/mix/smixer.cpp
-index 8372bba..d0afc7e 100644
+index 8372bba..e211d38 100644
 --- a/src/snd/mix/smixer.cpp
 +++ b/src/snd/mix/smixer.cpp
 @@ -65,14 +65,14 @@ extern "C" void MIX_create(MIXCONFIG* pmc)
@@ -10982,6 +11437,15 @@ index 8372bba..d0afc7e 100644
              sndmix.pmixbuf[i]++;
          }
      }
+@@ -241,7 +241,7 @@ extern "C" void MIX_playinit(int voice, int samplerep, int playtype, const void*
+         upip.sustainstart = sustainstart;
+         upip.sustainend = sustainend;
+         upip.voice = voice;
+-        upip.cpu = ps2_ptr_cast<unsigned char*>(&sndgs)[0x87];
++        upip.cpu = sndgs.Unknown87 /* PORT: by name */;
+         static_cast<SFILTERNODE*>(const_cast<void*>(psmv->pups))->priority = 5;
+         static_cast<SFILTERNODE*>(const_cast<void*>(psmv->pups))->restorefn = 0;
+         static_cast<SFILTERNODE*>(const_cast<void*>(psmv->pups))->requester = requester;
 diff --git a/src/snd/mix/smixhip.cpp b/src/snd/mix/smixhip.cpp
 index 70e4a33..46ae1e8 100644
 --- a/src/snd/mix/smixhip.cpp
@@ -11004,10 +11468,10 @@ index 70e4a33..46ae1e8 100644
          SFILTER_remove(&psmv->filterhead, psmv->phps);
          SNDMEMI_free(psmv->phps);
 diff --git a/src/snd/mix/smixptch.cpp b/src/snd/mix/smixptch.cpp
-index 9c51e86..51d8ac6 100644
+index 9c51e86..ee52506 100644
 --- a/src/snd/mix/smixptch.cpp
 +++ b/src/snd/mix/smixptch.cpp
-@@ -21,7 +21,7 @@ extern "C" void MIX_setpitch(int voice, int pitch)
+@@ -21,11 +21,11 @@ extern "C" void MIX_setpitch(int voice, int pitch)
      if (psmv->prss == 0) {
          int method;
  
@@ -11016,6 +11480,11 @@ index 9c51e86..51d8ac6 100644
          method = ps2_ptr_cast<SNDGSRESAMPLE*>(&sndgs)->resamplequality >= 50;
          psmv->prss->restorefn = 0;
          psmv->prss->priority = 3;
+-        SFILTER_rsfinit(psmv->prss, ps2_ptr_cast<SNDGSRESAMPLE*>(&sndgs)->cputypes, method);
++        SFILTER_rsfinit(psmv->prss, sndgs.Unknown87 /* PORT: by name */, method);
+         SFILTER_add(&psmv->filterhead, psmv->prss);
+     }
+     SFILTER_rsfsetpitch(psmv->prss, pitch);
 diff --git a/src/sound/asyncsys.cpp b/src/sound/asyncsys.cpp
 index 0b1d5c5..bc2e62f 100644
 --- a/src/sound/asyncsys.cpp

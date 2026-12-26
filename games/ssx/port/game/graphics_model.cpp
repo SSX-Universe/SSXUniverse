@@ -40,6 +40,8 @@
 #include "graphics_mesh.h"
 #include "graphics_record.h"
 
+extern float gVu0ClipWiden; // the picture's width over the 4:3 screen's (graphics_record.cpp)
+
 namespace port {
 namespace gfx {
 namespace {
@@ -297,12 +299,62 @@ static void mesh_context(Context& context, const float clip[4][4], const tPS2Dra
     skin_draw(state, textured, skin);
 }
 
-void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector& screenScale,
+namespace {
+
+int g_menuObject = 0; // the menu's object being drawn (its instance in the front end's level), or 0
+
+// The four quarters of what the menus stand in front of, which swells and shrinks about the screen's middle.
+bool is_menu_backdrop(int instance)
+{
+    return instance == 0xB00001 || instance == 0xB10001 || instance == 0x640003 || instance == 0x650003;
+}
+
+// A picture wider than 4:3 shows more of the front end's level than its makers saw, where its backdrop and its panels
+// end. The camera stays, so that the rest of the menu does. The backdrop is drawn larger, about the middle, and a half
+// of a panel, which goes from the middle past the screen's side, has its outer end drawn out as far as the picture is
+// wider. They are flat and face the camera, so all of it can go in the matrix.
+t4Matrix widened_menu(const Context& context, const t4Matrix& toClip)
+{
+    t4Matrix m = toClip;
+    const float wide = gVu0ClipWiden;
+    if (is_menu_backdrop(g_menuObject)) {
+        for (int i = 0; i < 4; i++) {
+            m.Rows[i].x() *= wide;
+            m.Rows[i].y() *= wide;
+        }
+        return m;
+    }
+    float left = 1e9f, right = -1e9f;
+    for (int i = 0; i < 8; i++) {
+        const t4Vector p = toClip * t4Vector(i & 1 ? context.high[0] : context.low[0],
+                                             i & 2 ? context.high[1] : context.low[1],
+                                             i & 4 ? context.high[2] : context.low[2], 1.0f);
+        if (!(p.w() > 0.0f)) return m;
+        left = fminf(left, p.x() / p.w());
+        right = fmaxf(right, p.x() / p.w());
+    }
+    const bool leftHalf = left <= -1.0f && fabsf(right) < 0.1f, rightHalf = right >= 1.0f && fabsf(left) < 0.1f;
+    if (!leftHalf && !rightHalf) return m;
+    const float inner = leftHalf ? right : left, outer = leftHalf ? left : right;
+    const float a = (outer * wide - inner) / (outer - inner), b = inner * (1.0f - a);
+    for (int i = 0; i < 4; i++) m.Rows[i].x() = a * m.Rows[i].x() + b * m.Rows[i].w();
+    return m;
+}
+
+} // namespace
+
+void set_menu_object(int instance)
+{
+    g_menuObject = instance;
+}
+
+void draw_model_context(const char* data, const t4Matrix& modelToClip, const t4Vector& screenScale,
                         const t4Vector& screenOffset, const tPS2DrawState& state, bool textured, const t2Vector* uvOffset,
                         const t4Matrix* lights)
 {
     if (!data) return;
     Context* context = context_of(data);
+    const t4Matrix toClip = g_menuObject && gVu0ClipWiden > 1.0f ? widened_menu(*context, modelToClip) : modelToClip;
     const float du = uvOffset ? uvOffset->Vector.X : 0.0f, dv = uvOffset ? uvOffset->Vector.Y : 0.0f;
     set_model_distance(fmaxf((toClip * context->middle).w(), 0.0f));
     float net[4][4], clip[4][4];
