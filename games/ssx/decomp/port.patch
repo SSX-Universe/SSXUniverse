@@ -1751,6 +1751,22 @@ index 1a06b69..c947720 100644
  
      return size + requests * sizeof(SNDGRAPHREQUEST);
  }
+diff --git a/src/_Unknown/tu_00228D18.cpp b/src/_Unknown/tu_00228D18.cpp
+index cc48ab7..28dbcc9 100644
+--- a/src/_Unknown/tu_00228D18.cpp
++++ b/src/_Unknown/tu_00228D18.cpp
+@@ -385,7 +385,10 @@ extern "C" int SNDI_parsetimbre(void** cursor, SNDIPATCHHEADER* patch)
+     val[19] = 0;
+     patch->numuserdata = 0;
+     val[23] = 0;
+-    val[25] = ps2_ptr_cast<int>(kDefaultEnvelope);
++    // PORT: the default envelope goes in ptr[25] with a value of 0, as in SSX Tricky's port, so its address needn't
++    // pass through an int
++    ptr[25] = kDefaultEnvelope;
++    val[25] = 0;
+     val[28] = 127;
+     val[29] = 0;
+     val[30] = 0;
 diff --git a/src/_Unknown/tu_00233918.cpp b/src/_Unknown/tu_00233918.cpp
 index 7f505fd..724e4b6 100644
 --- a/src/_Unknown/tu_00233918.cpp
@@ -5724,6 +5740,19 @@ index 80a0977..b96f2d5 100644
  // Descriptive: a vector divided by a number, component by component.
  t3Vector gameDivideVector(const t3Vector& v, float scale)
  {
+diff --git a/src/main/game.h b/src/main/game.h
+index cc8ba4c..923e093 100644
+--- a/src/main/game.h
++++ b/src/main/game.h
+@@ -74,7 +74,7 @@ public:
+ };
+ 
+ // The view's matrix as an assignment of a view copies it: in eights.
+-struct __attribute__((aligned(8))) tViewMatrix {
++struct __attribute__((aligned(16))) tViewMatrix { // PORT: 16, it is used as a t4Matrix
+     float M[4][4];
+ };
+ 
 diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
 index e36dc40..644c435 100644
 --- a/src/main/gamedata.cpp
@@ -7024,9 +7053,18 @@ index cd42379..d6e4d54 100644
          ::operator delete(self);
      }
 diff --git a/src/object/animobject.h b/src/object/animobject.h
-index f06c086..5c5b291 100644
+index f06c086..1239a06 100644
 --- a/src/object/animobject.h
 +++ b/src/object/animobject.h
+@@ -57,7 +57,7 @@ void func_001CE310(tLightMats* lights, const t4Matrix* transform); // turns the
+ // with a vtable, is in object/keyframeanim.h). Placeholder name, after its constructor's address.
+ // A frame's matrix. Retail copies one with eight ld/sd pairs, so the type is 8-byte aligned, unlike t4Matrix
+ // (16-byte aligned, copied with lq/sq). Descriptive name.
+-struct __attribute__((aligned(8))) tFrameMatrix {
++struct __attribute__((aligned(16))) tFrameMatrix { // PORT: 16, it is used as a t4Matrix
+     tFrameMatrix() {} // an array of them is made with an empty loop
+     float M[4][4];
+ };
 @@ -89,17 +89,17 @@ public:
  struct tAnimMesh {
      /* 0x00 */ int Parent; // the parent mesh, -1 for none
@@ -9508,7 +9546,7 @@ index ca22000..4a70710 100644
  
  void cUnknown295E90::SetTexture(int textureId, int context)
 diff --git a/src/render/ps2graphicsman.h b/src/render/ps2graphicsman.h
-index 02a8099..8620d68 100644
+index 02a8099..2a95168 100644
 --- a/src/render/ps2graphicsman.h
 +++ b/src/render/ps2graphicsman.h
 @@ -14,7 +14,7 @@
@@ -9520,6 +9558,15 @@ index 02a8099..8620d68 100644
  struct tSnowBoxData;
  
  class cPS2TexMan;
+@@ -256,7 +256,7 @@ struct tBxVertex {
+ // The draw state's matrices are copied with eight ld/sd pairs, as a plain structure is, where t4Matrix's own
+ // assignment copies its rows with lq/sq. Descriptive name; the animation frames' tFrameMatrix
+ // (object/animobject.h) is the same kind of type.
+-struct __attribute__((aligned(8))) tDrawMatrix {
++struct __attribute__((aligned(16))) tDrawMatrix { // PORT: 16, as its places are on the PS2: it is used as a t4Matrix
+     // For the VU0 operators.
+     const t4Matrix& matrix() const { return *ps2_ptr_cast<const t4Matrix*>(this); }
+     void set(const t4Matrix& m) { *this = *ps2_ptr_cast<const tDrawMatrix*>(&m); }
 @@ -503,7 +503,7 @@ public:
      void SetDepthMask(int value, int one);
      void SetAlphaSort(int value, int value2);

@@ -1120,7 +1120,7 @@ void show_film_picture(const unsigned char* rgba, int width, int height)
         gFilmWidth = width;
         gFilmHeight = height;
     }
-    const int screenWidth = 512, screenHeight = 448;
+    const int screenWidth = 640, screenHeight = 480; // the films' own display mode
     const int frameWidth = widened_width(screenWidth, display_aspect());
     const float x = (float)gFilmWidth / (float)frameWidth, y = (float)gFilmHeight / (float)screenHeight;
     SsxGfxVertex corners[4] = {};
