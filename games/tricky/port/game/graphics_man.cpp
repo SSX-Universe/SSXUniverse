@@ -1315,8 +1315,9 @@ bool cPS2GraphicsMan::IsZFormatCompatible(int frameFormat, int zFormat)
     return false;
 }
 
-extern unsigned int gFrameWidth; // the display's width and height
-extern unsigned int gFrameHeight;
+// PORT: the display's width and height. Nothing reads them, and the decomp can't say yet which file owns them.
+unsigned int gFrameWidth = 0;
+unsigned int gFrameHeight = 0;
 
 bool cPS2GraphicsMan::ApplyDisplayMode(unsigned int frameWidth, unsigned int frameHeight, unsigned int frameFormat,
                                        unsigned int zFormat, short resetMode, short interlace, short fieldMode)

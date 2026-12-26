@@ -1,3 +1,3 @@
 # The SSX Tricky decomp commit tools/tricky/prepare.py builds from (https://github.com/GlitcherOG/SSXTrickyDecomp, cloned
 # at upstream/tricky). Stay on it until the decomp maintainers say the tree has settled (ADR 0007).
-commit = 32a9e58f71e67e83109cbd901327a1f9119ba5dd
+commit = fcf70a1e6b8d368e16f8f3f3ffcdf9d956fb1908
