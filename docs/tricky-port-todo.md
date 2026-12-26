@@ -32,6 +32,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Replays | The automatic replay's highlights after the first drift | original's bug | Left as it is: the project owner doesn't want the game's own code changed for it. On the jump to the next highlight `cReplay::stepFrame` goes on to count an update in which `isPauseAI` holds the riders still (`rewind` cleared `NextFrame`), so the rest plays an update late. A `return` after that `stepFrame(1)` makes them exact (tried on three courses). |
 | Mods | Run from unpacked files, without BIG archives | open | As SSX 3's installs. |
 | Testing | Quick races and repeatable test races | open | `quick_race`, fixed random numbers, computer-driven player, as SSX 3's. |
+| Testing | The course on the graphics card in split screen and on Android | open | Not looked at yet: test runs can't play a second controller, and no Android build has been run with it. |
 | Rendering | Blue bars above and below the camera's flight before a race | open | The bars show the sky's clear colour (seen on Garibaldi). Not checked against the original, which may have black ones. |
 
 ### Sound
