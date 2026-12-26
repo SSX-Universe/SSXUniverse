@@ -12482,10 +12482,18 @@ index 42972a9..5da4091 100644
  
  // Marks the RPC as down.
 diff --git a/src/lib/path/pathaction.cpp b/src/lib/path/pathaction.cpp
-index f07fa2e..1ec1fbb 100644
+index f07fa2e..f4b18a1 100644
 --- a/src/lib/path/pathaction.cpp
 +++ b/src/lib/path/pathaction.cpp
-@@ -595,3 +595,7 @@ int PATHI_trackstatus(PATHTRACK* track)
+@@ -562,6 +562,7 @@ void PATHI_skipnextaction(PATHACTION* action, PATHACTION* end)
+ 
+ int PATH_trackstatus(unsigned int trackhandle)
+ {
++    PathLock lock; // PORT
+     return PATHI_trackstatus(PATHI_gettrackptr(trackhandle));
+ }
+ 
+@@ -595,3 +596,7 @@ int PATHI_trackstatus(PATHTRACK* track)
      }
      return state;
  }
@@ -12494,12 +12502,22 @@ index f07fa2e..1ec1fbb 100644
 +char D_004959D0[] = "PATHACTION_BRANCHTO got a bad node ID. A part was probably removed from an event... ID = %d, \n"; // 0x004959d0 .rodata (cut at the string: a jump table follows)
 +// PORT: end of that data
 diff --git a/src/lib/path/pathcontrol.cpp b/src/lib/path/pathcontrol.cpp
-index 8231b38..32d675d 100644
+index 8231b38..2aed3bf 100644
 --- a/src/lib/path/pathcontrol.cpp
 +++ b/src/lib/path/pathcontrol.cpp
-@@ -63,7 +63,10 @@ int PATH_control(int tracks, unsigned int controller)
+@@ -22,6 +22,7 @@ static inline unsigned int has(unsigned int a, unsigned int b)
+ // unless the library is up and idle; only values below 0x80 are applied.
+ int PATH_control(int tracks, unsigned int controller)
+ {
++    PathLock lock; // PORT
+     int i;
+     int j;
+     unsigned int handle;
+@@ -62,8 +63,12 @@ int PATH_control(int tracks, unsigned int controller)
+ // project whose project and group bits overlap the mask. Returns -18 unless the library is up and idle.
  int PATH_branchto(int tracks, int node)
  {
++    PathLock lock; // PORT
      PATHACTION action;
 -    PATHEVENT event;
 +    // PORT: a bare 16-byte PATHEVENT in the decomp, which PATHI_addaction appends the action to (retail's stack frame
@@ -12509,11 +12527,67 @@ index 8231b38..32d675d 100644
      unsigned int i;
      if (inited == 0 || pflock != 0 || PATHI_switchproject(-1) == 0) {
          return -18;
+@@ -99,6 +104,7 @@ int PATH_branchto(int tracks, int node)
+ // track whose bit is set in the low 24 bits of the mask is paused or resumed.
+ void PATH_pause(int tracks, unsigned char pause)
+ {
++    PathLock lock; // PORT
+     int i, j;
+     if (inited == 0)
+         return;
+@@ -135,6 +141,7 @@ void PATH_pause(int tracks, unsigned char pause)
+ // without a track or request, a sound error, or -18 when the library is not ready.
+ int PATH_status(int trackhandle, PATHSTATUS* psps)
+ {
++    PathLock lock; // PORT
+     int ret;
+     PATHTRACK* track;
+     PATHPROJECT* project;
+@@ -213,6 +220,7 @@ done:
+ // unless the library is up and idle. Projects are matched by project and group bits only.
+ void PATH_stop(int tracks)
+ {
++    PathLock lock; // PORT
+     int i, j;
+     if (inited == 0)
+         return;
+@@ -246,6 +254,7 @@ void PATH_stop(int tracks)
+ // Sets a track's latency. Returns -8 without a track.
+ int PATH_latency(int tracks, int latency)
+ {
++    PathLock lock; // PORT
+     PATHTRACK* track = PATHI_gettrackptr(tracks);
+     if (!track) {
+         return -8;
 diff --git a/src/lib/path/pathevent.cpp b/src/lib/path/pathevent.cpp
-index 8d8e035..4ed08a1 100644
+index 8d8e035..3522920 100644
 --- a/src/lib/path/pathevent.cpp
 +++ b/src/lib/path/pathevent.cpp
-@@ -158,7 +158,10 @@ void PATHI_releaseevent(int index, PATHEVENTRESULT result)
+@@ -42,6 +42,7 @@ static inline int PATHI_queueevent(PATHEVENT* event, unsigned int top)
+ // when nothing was queued, -13 for a bad event or a full queue, -18 when the library is not ready.
+ int PATH_event(int tracks, unsigned int eventID)
+ {
++    PathLock lock; // PORT
+     short prog = eventID;
+     int result = 0;
+     unsigned int bit;
+@@ -89,6 +90,7 @@ int PATH_event(int tracks, unsigned int eventID)
+ // library is up and idle.
+ void PATH_clearallevents(int projects)
+ {
++    PathLock lock; // PORT
+     int i, j;
+     unsigned int fl, classBits, groupBits;
+     if (inited != 0) {
+@@ -119,6 +121,7 @@ void PATH_clearallevents(int projects)
+ // The number of events posted to the first project of the group trackhandle names.
+ int PATH_numevents(unsigned int trackhandle)
+ {
++    PathLock lock; // PORT
+     int count = 0;
+     int i;
+     int j;
+@@ -158,7 +161,10 @@ void PATHI_releaseevent(int index, PATHEVENTRESULT result)
      save = *event; // dead copy, kept: retail copies the header to the stack
      end = (char*)&pfstate->NumEvents;
      if ((char*)event >= (char*)&pfstate->Events[16] && (char*)event < end) {
@@ -12525,7 +12599,7 @@ index 8d8e035..4ed08a1 100644
          slots = pfstate->Events;
          for (i = 0; i < 17; i++) {
              PATHEVENT* slotEvent = *slots;
-@@ -167,7 +170,7 @@ void PATHI_releaseevent(int index, PATHEVENTRESULT result)
+@@ -167,7 +173,7 @@ void PATHI_releaseevent(int index, PATHEVENTRESULT result)
              slots++;
          }
      } else if (eventrelease) {
@@ -12535,7 +12609,7 @@ index 8d8e035..4ed08a1 100644
      project = pfstate;
      project->Events[index] = 0;
 diff --git a/src/lib/path/pathi.h b/src/lib/path/pathi.h
-index 3c0dec9..217acc5 100644
+index 3c0dec9..d3eca09 100644
 --- a/src/lib/path/pathi.h
 +++ b/src/lib/path/pathi.h
 @@ -151,8 +151,8 @@ union PATHCUEACTION {
@@ -12584,11 +12658,41 @@ index 3c0dec9..217acc5 100644
  
  struct SNDPLAYOPTS;
  
+@@ -302,6 +306,21 @@ extern unsigned int milliseconds;
+ extern int debugchannels;
+ extern char pathlibauthor[]; // descriptive
+ 
++extern "C" {
++void SNDSYS_entercritical();
++void SNDSYS_leavecritical();
++}
++
++// PORT: holds the sound library's lock while a function uses this library. pflock alone was enough on the PS2, whose
++// sound thread always finished its pass before the game went on. Here both run at once: a pass that ended could clear
++// pfstate just after the game had selected a project, and a call that found the library busy did nothing at all.
++struct PathLock {
++    PathLock() { enter(); }
++    ~PathLock() { leave(); }
++    void enter() { SNDSYS_entercritical(); }
++    void leave() { SNDSYS_leavecritical(); }
++};
++
+ // pathaction
+ int PATHI_serviceaction(PATHEVENT* event, PATHACTION* action);
+ void PATHI_addaction(PATHEVENT* event, PATHACTION* action);
 diff --git a/src/lib/path/pathinit.cpp b/src/lib/path/pathinit.cpp
-index f5581a9..2128451 100644
+index f5581a9..ad411e0 100644
 --- a/src/lib/path/pathinit.cpp
 +++ b/src/lib/path/pathinit.cpp
-@@ -97,13 +97,14 @@ int PATH_addmapfile(char* pmap)
+@@ -53,6 +53,7 @@ int PATHI_init(void)
+ // is no free slot or the file is not a path file, or -18 while another slot is selected.
+ int PATH_addmapfile(char* pmap)
+ {
++    PathLock lock; // PORT
+     PathMapHeader* file = (PathMapHeader*)pmap;
+     int result = -1;
+     int slot = 4;
+@@ -97,13 +98,14 @@ int PATH_addmapfile(char* pmap)
          // The events start after the last node (0x10 bytes and a word per branch, bits 12-16 of its word 1).
          node = (char*)data + offsets[data->NumNodes - 1] * 4;
          events = node + ((*(unsigned int*)(node + 4) >> 10) & 0x7C);
@@ -12606,7 +12710,15 @@ index f5581a9..2128451 100644
          state->RouteOffsets = (int*)event;
          state->TrackOffsets = (int*)data + ((int*)event)[data->Unknown10];
          state->StreamRecords = (PathStreamRecord*)(state->TrackOffsets + data->NumTracks + 1);
-@@ -144,7 +145,7 @@ int PATH_createstream(int trackhandle, char* path, int latency, void* opts, int
+@@ -128,6 +130,7 @@ int PATH_addmapfile(char* pmap)
+ int PATH_createstream(int trackhandle, char* path, int latency, void* opts, int requests, int maxchunks, char* mem,
+                       int size)
+ {
++    PathLock lock; // PORT
+     unsigned int track = 0;
+     unsigned int project;
+     int result;
+@@ -144,7 +147,7 @@ int PATH_createstream(int trackhandle, char* path, int latency, void* opts, int
          return -0x12;
      }
      // The lowest set bit of the track mask.
@@ -12615,7 +12727,7 @@ index f5581a9..2128451 100644
          track++;
      }
      project = trackhandle & 0xFF000000;
-@@ -208,7 +209,7 @@ int PATH_createstream(int trackhandle, char* path, int latency, void* opts, int
+@@ -208,7 +211,7 @@ int PATH_createstream(int trackhandle, char* path, int latency, void* opts, int
          }
          // The lowest set bit of the project's class bits.
          i = 0;
@@ -12624,7 +12736,27 @@ index f5581a9..2128451 100644
              i++;
          }
          sprintf(self->Name, "%x%s", i + 1, c + 1);
-@@ -305,7 +306,7 @@ done:
+@@ -256,6 +259,7 @@ static inline int isOff(unsigned int mask, int bit)
+ // nothing matches, the "project empty" step still runs on the stale selection.
+ int PATH_destroy(int trackhandle)
+ {
++    PathLock lock; // PORT
+     PATHTRACK* track = 0;
+     int i, j;
+     unsigned int handle, classBits, groupBits;
+@@ -285,7 +289,11 @@ int PATH_destroy(int trackhandle)
+                         }
+                         player = track->Sound;
+                         pfstate->Tracks[j] = 0;
++                        // PORT: closing a stream waits for the file thread, which may want the sound lock itself; pflock
++                        // keeps the sound thread out meanwhile, as it did on the PS2.
++                        lock.leave();
+                         pathxSND_close(player);
++                        lock.enter();
+                         goto done;
+                     }
+                 }
+@@ -305,7 +313,7 @@ done:
      }
      pflock = 0;
      pfstate = 0;
@@ -12633,7 +12765,15 @@ index f5581a9..2128451 100644
  }
  
  static inline int bitClear(int value)
-@@ -334,7 +335,7 @@ int PATH_bytesperms(int trackhandle, int multiplier)
+@@ -318,6 +326,7 @@ static inline int bitClear(int value)
+ // but the last one is scaled, and both early returns of 0 leave the lock set.
+ int PATH_bytesperms(int trackhandle, int multiplier)
+ {
++    PathLock lock; // PORT
+     float ratio, max;
+     unsigned int i;
+     PATHPROJECT* state;
+@@ -334,7 +343,7 @@ int PATH_bytesperms(int trackhandle, int multiplier)
          return 0;
      }
      i = 0;
@@ -12642,7 +12782,15 @@ index f5581a9..2128451 100644
          i++;
      }
      state = pfstate;
-@@ -394,7 +395,7 @@ int PATH_loadsubbank(int trackhandle, int index, int handle)
+@@ -358,6 +367,7 @@ int PATH_bytesperms(int trackhandle, int multiplier)
+ // -18 unless the library is up and idle, 0 when nothing was loaded.
+ int PATH_loadsubbank(int trackhandle, int index, int handle)
+ {
++    PathLock lock; // PORT
+     int ret = 0;
+     PATHTRACK* track;
+     PathSubBankTable* table;
+@@ -394,7 +404,7 @@ int PATH_loadsubbank(int trackhandle, int index, int handle)
                  }
              }
          }
@@ -12651,7 +12799,7 @@ index f5581a9..2128451 100644
      }
      pflock = 0;
      pfstate = 0;
-@@ -425,8 +426,8 @@ void func_003D3010(void)
+@@ -425,12 +435,13 @@ void func_003D3010(void)
  
  void PATH_setcallbacks(int songprogress_, int eventrelease_)
  {
@@ -12662,7 +12810,12 @@ index f5581a9..2128451 100644
  }
  
  int PATH_getplayer(int trackhandle)
-@@ -441,7 +442,7 @@ int PATH_getplayer(int trackhandle)
+ {
++    PathLock lock; // PORT
+     PATHTRACK* track = PATHI_gettrackptr(trackhandle);
+     if (track == 0) {
+         return -8;
+@@ -441,13 +452,14 @@ int PATH_getplayer(int trackhandle)
  // A buffer size for a stream with count request records, rounded to 16 bytes with 16 to spare.
  int PATH_streammemsize(int count, int unknown)
  {
@@ -12671,6 +12824,29 @@ index f5581a9..2128451 100644
      size += count * 16;
      return size / 16 * 16 + 16;
  }
+ 
+ void PATH_setstreamparms(int trackhandle, int first, int second)
+ {
++    PathLock lock; // PORT
+     if (inited && !pflock && PATHI_switchproject(-1)) {
+         PATHTRACK* track = PATHI_gettrackptr(trackhandle);
+         int player = track ? track->Sound : -8;
+@@ -459,6 +471,7 @@ void PATH_setstreamparms(int trackhandle, int first, int second)
+ 
+ int PATH_unloadsubbank(int trackhandle, int index)
+ {
++    PathLock lock; // PORT
+     int result = 0;
+     PATHTRACK* track;
+     if (!inited || pflock || !PATHI_switchproject(-1)) {
+@@ -475,6 +488,7 @@ int PATH_unloadsubbank(int trackhandle, int index)
+ 
+ void PATH_setprojectparms(unsigned int projects, int first, int second)
+ {
++    PathLock lock; // PORT
+     int i;
+     if (!inited || pflock || !PATHI_switchproject(-1)) {
+         return;
 diff --git a/src/lib/path/pathnode.cpp b/src/lib/path/pathnode.cpp
 index 9d8bb78..10f7b47 100644
 --- a/src/lib/path/pathnode.cpp
@@ -12705,6 +12881,70 @@ index 9d8bb78..10f7b47 100644
          info.BeatDuration = 0;
          info.BeatRemaining = 0xFFFFFFFF;
      }
+diff --git a/src/lib/path/pathserv.cpp b/src/lib/path/pathserv.cpp
+index bd3b0fe..33c3d5b 100644
+--- a/src/lib/path/pathserv.cpp
++++ b/src/lib/path/pathserv.cpp
+@@ -195,6 +195,7 @@ static inline unsigned int selectproject(int i)
+ // project is selected and has its master track found and its tracks serviced. Clears the selection at the end.
+ void PATHI_service(unsigned char type)
+ {
++    PathLock lock; // PORT
+     unsigned char i;
+     if (paused != 0)
+         return;
+@@ -245,6 +246,7 @@ PATHTRACK* PATHI_gettrackptr(unsigned int trackhandle)
+ // Counts the tracks across the loaded projects whose group bit (0x1000000 << project) is set in the mask.
+ int PATH_numtracks(unsigned int tracks)
+ {
++    PathLock lock; // PORT
+     int count = 0;
+     int i;
+     int j;
+diff --git a/src/lib/path/pathvol.cpp b/src/lib/path/pathvol.cpp
+index 93c0894..6734821 100644
+--- a/src/lib/path/pathvol.cpp
++++ b/src/lib/path/pathvol.cpp
+@@ -18,6 +18,7 @@ static inline unsigned int hasBits(unsigned int a, unsigned int b)
+ // idle; a mask of -1 also stores it as the global volume scale.
+ void PATH_volume(int tracks, signed char scale)
+ {
++    PathLock lock; // PORT
+     unsigned int mask = tracks;
+     int i;
+     int j;
+@@ -69,6 +70,7 @@ void PATH_volume(int tracks, signed char scale)
+ // the path system is up and idle.
+ void PATH_fade(int tracks, int volume, int milliseconds)
+ {
++    PathLock lock; // PORT
+     unsigned int mask = tracks;
+     int i;
+     int j;
+@@ -111,6 +113,7 @@ void PATH_fade(int tracks, int volume, int milliseconds)
+ // the path system is up and idle. Clears the selection at the end.
+ void PATH_sfxfade(int tracks, int target, int milliseconds)
+ {
++    PathLock lock; // PORT
+     unsigned int mask = tracks;
+     int i, j;
+     if (inited == 0)
+@@ -360,6 +363,7 @@ void PATHI_setdrylevelfadevolume(PATHTRACK* track)
+ 
+ void PATH_setfadetime(unsigned int tracks, int value)
+ {
++    PathLock lock; // PORT
+     int i;
+     if (!inited || pflock || !PATHI_switchproject(-1)) {
+         return;
+@@ -378,6 +382,7 @@ void PATH_setfadetime(unsigned int tracks, int value)
+ 
+ void PATH_setfadetype(unsigned int tracks, int value)
+ {
++    PathLock lock; // PORT
+     int i;
+     if (!inited || pflock || !PATHI_switchproject(-1)) {
+         return;
 diff --git a/src/lib/spch/spchbank.c b/src/lib/spch/spchbank.c
 index c46ebc2..2878d3e 100644
 --- a/src/lib/spch/spchbank.c
