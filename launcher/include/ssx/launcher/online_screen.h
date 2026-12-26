@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/launcher/settings.h"
+#include "ssx/launcher/text_keyboard.h"
 #include "ssx/render/canvas.h"
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
@@ -40,10 +41,14 @@ public:
   static ui::WidgetId UsernameId();
   static ui::WidgetId BackId();
   bool EditingUsername() const { return editing_ != ui::kNoWidget; }
+  // The letters a controller types the username with are over the screen.
+  bool KeyboardOpen() const { return keyboard_.IsOpen(); }
 
 private:
   ui::Theme theme_;
   ui::WidgetId editing_ = ui::kNoWidget;
+  TextKeyboard keyboard_;
+  bool keyboardNew_ = false;  // opened in this frame
   OnlineMode lastFocused_ = OnlineMode::OnlinePlay;
 };
 

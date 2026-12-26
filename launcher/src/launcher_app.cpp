@@ -35,6 +35,8 @@ std::string FitText(render::Canvas& c, render::FontId font, float px, const std:
   return out;
 }
 
+constexpr float kSideBarHintX = 32.0f, kPageHintX = 76.0f;  // where the line of button hints starts
+
 }  // namespace
 
 LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settings settings, SettingsEnvironment env,
@@ -255,7 +257,52 @@ void LauncherApp::DrawLoading(ui::Context& ui, render::Canvas& canvas, const std
 
 GameMenuAction LauncherApp::UpdateGameMenu(ui::Context& ui, render::Canvas& canvas) {
   if (ui.Input().navCancel) ui.AddCue(ui::Cue::Back);  // it always leads somewhere here
-  return UpdateGameMenuScreens(ui, canvas);
+  const GameMenuAction action = UpdateGameMenuScreens(ui, canvas);
+  if (!hintButtons_ || DialogOpen() || ui.KeyCapture()) return action;
+  if (gameMenuSettings_) {
+    DrawSettingsHints(ui, canvas);
+  } else {
+    const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
+    const bool onCheats = cheatsShown_ && std::any_of(cheats_.begin(), cheats_.end(), [&, i = 0](const GameCheat&) mutable { return ui.FocusedId() == ui::HashId("game_cheat", i++); });
+    const detail::ButtonHint hints[] = {{render::PromptButton::South, "Select"}, {render::PromptButton::East, onCheats ? "Back" : "Resume"}};
+    if (gameMenuBottom_ < f.H - 86.0f) detail::DrawHints(f, theme_, *hintButtons_, kSideBarHintX, f.H - 62.0f, detail::kBarWidth - kSideBarHintX, theme_.barText, hints);
+  }
+  return action;
+}
+
+void LauncherApp::DrawSettingsHints(ui::Context& ui, render::Canvas& canvas) {
+  const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
+  const bool onPage = settingsScreen_.OnPage(ui);
+  const detail::ButtonHint hints[] = {{render::PromptButton::South, onPage ? "Select" : "Open"},
+                                      {render::PromptButton::East, "Back"},
+                                      {render::PromptButton::LeftShoulder, onPage && settingsScreen_.PageHasTabs() ? "Switch tab" : "Switch page", render::PromptButton::RightShoulder}};
+  if (settingsScreen_.ListBottom() > f.H - 130.0f) return;  // the list needs the room
+  detail::DrawHints(f, theme_, *hintButtons_, kSideBarHintX, f.H - 106.0f, detail::kBarWidth - kSideBarHintX, theme_.barText, hints);
+}
+
+void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
+  // A dialog has its own under it, and the memory cards theirs. While a key or text is asked for, no button does what it says.
+  if (!hintButtons_ || DialogOpen() || ui.KeyCapture() || screen_ == Screen::MemoryCards) return;
+  if (screen_ == Screen::Settings) return DrawSettingsHints(ui, canvas);
+  const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
+  using render::PromptButton;
+  std::vector<detail::ButtonHint> hints;
+  if (screen_ == Screen::Main) {
+    if (main_.ListBottom() > f.H - 86.0f) return;
+    bool onGame = ui.FocusedId() == LauncherScreen::PlayId();
+    for (int i = 0; i < static_cast<int>(main_.Entries().size()); ++i) onGame = onGame || ui.FocusedId() == LauncherScreen::RowId(i);
+    hints.push_back({PromptButton::South, onGame ? main_.AcceptName() : "Select"});
+    detail::DrawHints(f, theme_, *hintButtons_, kSideBarHintX, f.H - 62.0f, detail::kBarWidth - kSideBarHintX, theme_.barText, hints);
+    return;
+  }
+  const bool letters = screen_ == Screen::Online && online_.KeyboardOpen();
+  if (screen_ == Screen::Outfit && outfits_ && outfits_->OwnScreen() != OutfitSource::Own::None) return;  // the game's own, with its own
+  hints.push_back({PromptButton::South, letters ? "Type" : "Select"});
+  hints.push_back({PromptButton::East, letters ? "Done" : "Back"});
+  if (letters) hints.push_back({PromptButton::LeftShoulder, "Delete"}), hints.push_back({PromptButton::RightShoulder, "Capitals"});
+  if (screen_ == Screen::Leaderboards && leaderboards_.Content().games.size() > 1) hints.push_back({PromptButton::LeftShoulder, "Switch maps", PromptButton::RightShoulder});
+  if (screen_ == Screen::Lobby && lobby_.PickerOpen()) hints.push_back({PromptButton::LeftShoulder, "Switch tab", PromptButton::RightShoulder});
+  detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, letters ? Color(1, 1, 1, 0.9f) : theme_.textPrimary, hints);
 }
 
 GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas) {
@@ -316,6 +363,7 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
   }
   if (!cheats_.empty()) rows.push_back({kCheats, "Cheats"});
   rows.push_back({kQuit, "Quit"});
+  gameMenuBottom_ = top + titleH + static_cast<float>(rows.size()) * (detail::kRowHeight + detail::kRowGap);
   int pressed = -1;
   for (size_t i = 0; i < rows.size(); ++i) {
     const ui::WidgetId id = ui::HashId("game_menu", rows[i].first);
@@ -327,6 +375,8 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
     const bool selected = rows[i].first == kCheats && cheatsShown_;
     if (detail::SideBarRow(f, theme_, id, y, rows[i].second, selected).clicked) pressed = rows[i].first;
   }
+  ui.LinkWrap(ui::HashId("game_menu", rows.front().first), ui::NavDirection::Up, ui::HashId("game_menu", rows.back().first));
+  ui.LinkWrap(ui::HashId("game_menu", rows.back().first), ui::NavDirection::Down, ui::HashId("game_menu", rows.front().first));
 
   // The Cheats page, beside the bar as a settings page is.
   bool onCheatPage = false;
@@ -738,6 +788,7 @@ AppResult LauncherApp::Update(ui::Context& ui, render::Canvas& canvas) {
   const Screen screen = screen_;
   const DialogKind dialog = dialog_.kind;
   const AppResult result = UpdateScreens(ui, canvas);
+  DrawScreenHints(ui, canvas);
   if (ui.Input().navCancel && (screen_ != screen || dialog_.kind != dialog)) ui.AddCue(ui::Cue::Back);
   return result;
 }
@@ -981,7 +1032,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       OnServerChoice(ui, server);
     } else if (online.action == OnlineAction::Back) {
       screen_ = Screen::Main;
-      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : ui::HashId("play"));
+      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
       dialogReturnFocus_ = ui::kNoWidget;  // back on the Play button the user came from
       SaveIfChanged();                  // the username
     } else if (online.action == OnlineAction::Start) {
@@ -1089,18 +1140,22 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     }
     bx -= buttonW + gap;
   }
+  if (hintButtons_) {
+    const detail::ButtonHint hints[] = {{render::PromptButton::South, "Select"}, {render::PromptButton::East, buttons.size() > 1 ? "Cancel" : "Close"}};
+    detail::DrawHints(f, theme_, *hintButtons_, panelX + 8.0f, panelY + panelH + 36.0f, panelW, Color(1, 1, 1, 0.9f), hints);
+  }
   if (ui.Input().navCancel && pressed < 0) pressed = 0;  // Back always closes without doing anything
 
   switch (pressed) {
     case 0:
       CloseDialog();
-      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : ui::HashId("play"));
+      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
       dialogReturnFocus_ = ui::kNoWidget;
       break;
     case 1:
       installer_->Install(dialog_.identify, dialog_.sourcePath, dialog_.sourceIsDevice, dialog_.sourceName);
       CloseDialog();
-      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : ui::HashId("play"));
+      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
       dialogReturnFocus_ = ui::kNoWidget;
       break;
     case 2:
@@ -1125,7 +1180,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case 3:
       installer_->CancelCurrent();
       CloseDialog();
-      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : ui::HashId("play"));
+      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
       dialogReturnFocus_ = ui::kNoWidget;
       break;
     default:

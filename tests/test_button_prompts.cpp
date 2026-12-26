@@ -74,10 +74,10 @@ SSX_TEST(KeysAreLabelledAsBound) {
   CHECK(of(PromptButton::East).empty());
 }
 
-// Keys can be bound to anything, so each needs a picture that isn't another's. The mouse's have theirs too.
+// Keys can be bound to anything, so each needs a picture that isn't another's. Moving the mouse has one too.
 SSX_TEST(EveryKeyHasAPictureOfItsOwn) {
   const std::vector<u8> font = Font();
-  std::vector<std::string> names = {"Left Mouse", "Right Mouse", "Middle Mouse", "Mouse 4", "Mouse 5", "Wheel Up", "Wheel Down", "Mouse"};
+  std::vector<std::string> names = {"Mouse"};
   for (int k = 1; k < static_cast<int>(platform::Key::Count); ++k) names.push_back(platform::KeyLabel(static_cast<platform::Key>(k)));
   std::set<std::vector<u8>> seen;
   for (const std::string& name : names) {

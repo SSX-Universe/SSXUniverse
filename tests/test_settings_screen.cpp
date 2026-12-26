@@ -107,9 +107,8 @@ SSX_TEST(PlayOnSsxOnlineOpensItsMenu) {
   AppHarness h;
   h.app->Main().Select(static_cast<int>(h.app->Main().Entries().size()) - 1);
   h.Frame();
-  h.Press(false, false, false, true, false);  // list -> Discord
-  h.Press(false, false, false, true, false);  // -> memory cards
-  h.Press(false, false, false, true, false);  // -> settings gear
+  h.Press(false, false, false, true, false);  // list -> Play
+  h.Press(true, false, false, false, false);  // -> settings gear
   h.Press(false, true, false, false, false);  // -> Play
   const AppResult r = h.Press(false, false, false, false, true);
   CHECK(r.action == AppAction::None);  // handled inside the launcher, not a game launch
@@ -712,7 +711,10 @@ SSX_TEST(UsernameBoxTypesWithoutMovingFocusAndIsSanitised) {
   h.Frame();
   for (int i = 0; i < static_cast<int>(kOnlineMenu.size()); ++i) h.Press(false, true, false, false, false);  // down past the last mode -> username
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());
-  h.Press(false, false, false, false, true);  // start editing
+  ui::InputFrame enter;
+  enter.navAccept = true;
+  enter.keyPressed = platform::Key::Enter;
+  h.Frame(enter);  // start editing
   CHECK(h.app->OnlineUi().EditingUsername());
   h.Frame();
   CHECK(h.ctx.TextInputActive());
@@ -736,7 +738,10 @@ SSX_TEST(UsernameStopsAtSixteenCharacters) {
   h.Frame();
   h.Frame();
   for (int i = 0; i < static_cast<int>(kOnlineMenu.size()); ++i) h.Press(false, true, false, false, false);
-  h.Press(false, false, false, false, true);
+  ui::InputFrame enter;
+  enter.navAccept = true;
+  enter.keyPressed = platform::Key::Enter;
+  h.Frame(enter);
   h.Frame();
   h.Type("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
   h.Key(platform::Key::Enter);
@@ -746,9 +751,8 @@ SSX_TEST(UsernameStopsAtSixteenCharacters) {
 SSX_TEST(GearOpensSettingsAndBackReturns) {
   AppHarness h;
   h.Frame();
-  h.Press(false, false, false, true, false);  // list -> Discord
-  h.Press(false, false, false, true, false);  // -> memory cards
-  h.Press(false, false, false, true, false);  // -> settings gear
+  h.Press(false, false, false, true, false);  // list -> Play
+  h.Press(true, false, false, false, false);  // -> settings gear
   h.Press(false, false, false, false, true);  // accept
   CHECK(h.app->InSettings());
   h.Frame();
@@ -1995,19 +1999,234 @@ SSX_TEST(OutfitScreenGoesThroughLongLists) {
   CHECK_EQ(outfits.shownRow, 10);
 }
 
-SSX_TEST(LobbyCloseButtonIsUpFromTheList) {
+SSX_TEST(LobbyStartIsRightOfTheRowsAndTheCloseButtonOnlyForTheMouse) {
   AppHarness h;
   h.app->OpenSingleEvent();
   h.Frame();
   h.Frame();
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Game));
-  h.Press(true, false, false, false, false);  // up to the X
-  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::CloseId());
-  h.Press(false, true, false, false, false);  // and back down
+  h.Press(true, false, false, false, false);  // nothing above
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Game));
-  h.Press(true, false, false, false, false);
-  h.Press(false, false, false, false, true);
+  h.Press(false, true, false, false, false);
+  h.Press(false, true, false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Character));
+  h.Press(false, false, false, true, false);
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::StartId());
+  h.Press(false, false, true, false, false);  // back to the row it came from
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::Character));
+
+  ui::InputFrame mouse;
+  mouse.mousePos = {1920 - 24 - 28, 24 + 28};  // the X
+  mouse.mouseMoved = mouse.mousePressed = mouse.mouseDown = true;
+  h.Frame(mouse);
+  mouse.mouseMoved = mouse.mousePressed = mouse.mouseDown = false;
+  mouse.mouseReleased = true;
+  h.Frame(mouse);
   CHECK(h.app->InOnline());
+}
+
+SSX_TEST(SettingsBackGoesToThePagesFirst) {
+  AppHarness h;
+  h.app->OpenSettings(SettingsPage::Audio);
+  h.Frame();
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), h.app->SettingsUi().TabId(SettingsPage::Audio));
+  h.Press(false, false, false, false, true);  // Accept opens the page
+  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("aud_master"));
+  h.Press(false, true, false, false, false);
+  h.Press(false, false, false, false, false, true);
+  CHECK(h.app->InSettings());
+  CHECK_EQ(h.ctx.FocusedId(), h.app->SettingsUi().TabId(SettingsPage::Audio));
+  h.Press(false, false, false, false, false, true);
+  CHECK(!h.app->InSettings());
+}
+
+SSX_TEST(ShoulderButtonsGoThroughPagesAndTabs) {
+  AppHarness h;
+  const auto step = [&](bool next) {
+    ui::InputFrame in;
+    (next ? in.navNextTab : in.navPrevTab) = true;
+    h.Frame(in);
+    h.Frame();
+  };
+  SettingsScreen& settings = h.app->SettingsUi();
+  h.app->OpenSettings(SettingsPage::Graphics);
+  h.Frame();
+  h.Frame();
+  step(true);
+  CHECK(settings.Page() == SettingsPage::Display);
+  step(false);
+  step(false);  // round to the last
+  CHECK(settings.Page() == SettingsPage::Mods);
+  CHECK_EQ(h.ctx.FocusedId(), settings.TabId(SettingsPage::Mods));
+  step(true);
+  h.Press(false, false, false, false, true);
+  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("gfx_api"));
+  step(true);  // from a page's rows to the next one's
+  CHECK(settings.Page() == SettingsPage::Display);
+  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("disp_mode"));
+
+  // On a page with tabs they are what changes, but only from the page itself.
+  settings.SetPage(SettingsPage::Games);
+  h.ctx.SetFocus(settings.TabId(SettingsPage::Games));
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  const std::string first = settings.SelectedGame();
+  step(true);
+  CHECK(settings.Page() == SettingsPage::Games);
+  CHECK(settings.SelectedGame() != first);
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId(settings.SelectedGame()));
+  step(false);
+  CHECK(settings.SelectedGame() == first);
+
+  // The lobby's pickers.
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::ItemId(Item::Map));
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  const int tab = h.app->LobbyUi().PickerTab();
+  step(true);
+  CHECK_EQ(h.app->LobbyUi().PickerTab(), tab + 1);
+}
+
+SSX_TEST(UsernameCanBeTypedWithAController) {
+  AppHarness h;
+  h.app->OpenOnline();
+  h.Frame();
+  h.ctx.SetFocus(OnlineScreen::UsernameId());
+  h.Frame();
+  h.Press(false, false, false, false, true);  // no key came with it: a controller
+  CHECK(h.app->OnlineUi().KeyboardOpen());
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), TextKeyboard::KeyId('Q'));
+  CHECK(h.app->GetSettings().online.username.empty());  // the press that opened it typed nothing
+  const auto press = [&](ui::WidgetId id) {
+    h.ctx.SetFocus(id);
+    h.Press(false, false, false, false, true);
+  };
+  press(TextKeyboard::KeyId('M'));
+  press(TextKeyboard::KeyId('A'));  // small letters after the first
+  press(TextKeyboard::KeyId('C'));
+  press(TextKeyboard::SpaceId());
+  press(TextKeyboard::KeyId('F'));
+  press(TextKeyboard::KeyId('X'));
+  press(TextKeyboard::DeleteId());
+  CHECK(h.app->GetSettings().online.username == "Mac F");
+  for (int i = 0; i < 20; ++i) press(TextKeyboard::KeyId('1'));
+  CHECK_EQ(h.app->GetSettings().online.username.size(), kUsernameMaxChars);
+  press(TextKeyboard::ClearId());
+  press(TextKeyboard::KeyId('Z'));
+  press(TextKeyboard::SpaceId());
+  h.Press(false, false, false, false, false, true);  // Back: done, and still on the same screen
+  CHECK(!h.app->OnlineUi().KeyboardOpen());
+  CHECK(h.app->InOnline());
+  CHECK(h.app->GetSettings().online.username == "Z");
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());
+}
+
+// Every letter can be got to and left again: from each key each way leads to a key.
+SSX_TEST(LettersAreAllWithinReach) {
+  AppHarness h;
+  h.app->OpenOnline();
+  h.Frame();
+  h.ctx.SetFocus(OnlineScreen::UsernameId());
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.Frame();
+  std::set<ui::WidgetId> seen{h.ctx.FocusedId()};
+  std::vector<ui::WidgetId> open{h.ctx.FocusedId()};
+  while (!open.empty()) {
+    const ui::WidgetId from = open.back();
+    open.pop_back();
+    for (int way = 0; way < 4; ++way) {
+      h.ctx.SetFocus(from);
+      h.Press(way == 0, way == 1, way == 2, way == 3, false);
+      CHECK(h.ctx.FocusedId() != from);
+      if (seen.insert(h.ctx.FocusedId()).second) open.push_back(h.ctx.FocusedId());
+    }
+  }
+  CHECK_EQ(seen.size(), size_t{44});
+}
+
+SSX_TEST(MouseButtonsCanBeBoundToAGame) {
+  AppHarness h;
+  h.app->SetGameOptions({{"ssx3", {{"key_jump", "Jump", false, {}, "Space", "Keyboard", true, true}, {"key_boost", "Boost", false, {}, "E", "Keyboard", true, true}}}});
+  h.app->OpenSettings(SettingsPage::Controls);
+  h.app->SettingsUi().SelectGame("ssx3");
+  h.Frame();
+  h.Frame();
+  const auto bound = [&](std::string_view option) { return GameOptionText(h.app->GetSettings().gameOptions, "ssx3", option, ""); };
+  const auto listen = [&](std::string_view option) {
+    h.ctx.SetFocus(SettingsScreen::GameOptionId("ssx3", option));
+    h.Frame();
+    h.Press(false, false, false, false, true);
+    CHECK(h.app->SettingsUi().CapturingKey());
+  };
+  listen("key_jump");
+  ui::InputFrame in;
+  in.mousePos = {900, 220};  // over a tab, which mustn't take the click
+  in.mousePressed = in.mouseDown = true;
+  in.mouseKey = platform::Key::MouseLeft;
+  h.Frame(in);
+  CHECK(!h.app->SettingsUi().CapturingKey());
+  CHECK(bound("key_jump") == "MouseLeft");
+  in = {};
+  in.mousePos = {900, 220};
+  in.mouseReleased = true;
+  h.Frame(in);
+  CHECK(!h.app->SettingsUi().CapturingKey());
+  listen("key_boost");
+  in = {};
+  in.wheel = -1.0f;
+  in.mouseKey = platform::Key::WheelDown;
+  h.Frame(in);
+  CHECK(bound("key_boost") == "WheelDown");
+  CHECK(ParseSettings(SerializeSettings(h.app->GetSettings())) == h.app->GetSettings());
+}
+
+SSX_TEST(MemoryCardSavesScrollAndCardsSwitch) {
+  AppHarness h;
+  h.app->SetSaveSource([] {
+    SaveShelf shelf{"Test Game", {{"Card 1", "", 0, {}}, {"Card 2", "", 0, {}}}};
+    for (int i = 0; i < 23; ++i) shelf.cards[0].saves.push_back({"", "SAVE" + std::to_string(i), "A save", 1024, 0, {}, nullptr});
+    shelf.cards[1].saves.push_back({"", "OTHER", "A save", 1024, 0, {}, nullptr});
+    return std::vector<SaveShelf>{shelf};
+  });
+  h.app->OpenMemoryCards();
+  h.Frame();
+  h.Frame();
+  for (int i = 0; i < 4; ++i) h.Press(false, true, false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), MemoryCardScreen::SaveId(20));
+  h.Press(false, false, false, true, false);
+  h.Press(false, false, false, true, false);
+  CHECK_EQ(h.ctx.FocusedId(), MemoryCardScreen::SaveId(22));
+  h.Press(true, false, false, false, false);
+  h.Press(false, false, false, true, false);
+  h.Press(false, true, false, false, false);  // nothing right below: the last one
+  CHECK_EQ(h.ctx.FocusedId(), MemoryCardScreen::SaveId(22));
+  // The last one is on the picture now: a click where it is opens it.
+  ui::InputFrame click;
+  click.mousePos = {960, 1080 - 110 - 110};
+  click.mouseMoved = click.mousePressed = click.mouseDown = true;
+  h.Frame(click);
+  CHECK_EQ(h.ctx.FocusedId(), MemoryCardScreen::SaveId(22));
+  for (int i = 0; i < 5; ++i) h.Press(true, false, false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), MemoryCardScreen::CardId(0, 0));
+  h.Press(false, false, false, true, false);  // onto the other card: it is shown
+  h.Press(false, true, false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), MemoryCardScreen::SaveId(0));
+  h.Frame();
+  ui::InputFrame shoulder;
+  shoulder.navNextTab = true;
+  h.Frame(shoulder);  // round to the first again
+  h.Frame();
+  h.Press(false, true, false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), MemoryCardScreen::SaveId(5));
 }
 
 SSX_TEST(GameMenuStartsOnResumeAndBackResumes) {

@@ -172,19 +172,19 @@ ui::Interaction SideBarRow(const ScreenFrame& f, const ui::Theme& theme, ui::Wid
   return ia;
 }
 
-ui::Interaction IconButtonPlate(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& rect, float* hot) {
+ui::Interaction IconButtonPlate(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& rect, float* hot, ui::InteractFlags flags) {
   render::Canvas& c = f.canvas;
   const float s = f.s;
-  const ui::Interaction ia = f.ui.Interact(id, rect);
-  *hot = f.ui.Animate(id ^ 0x9E3779B9u, ia.focused ? 1.0f : 0.0f);
+  const ui::Interaction ia = f.ui.Interact(id, rect, flags);
+  *hot = f.ui.Animate(id ^ 0x9E3779B9u, ia.focused || (ia.hovered && !f.ui.UsingNav()) ? 1.0f : 0.0f);
   c.FillRect(rect, theme.Ink(0.06f + 0.14f * *hot), theme.Round(14 * s));
   if (ia.focused && f.ui.UsingNav()) c.StrokeRect(rect, theme.accent, 2 * s, theme.Round(14 * s));
   return ia;
 }
 
-bool CloseButton(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& rect) {
+bool CloseButton(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& rect, ui::InteractFlags flags) {
   float hot = 0.0f;
-  const ui::Interaction ia = IconButtonPlate(f, theme, id, rect, &hot);
+  const ui::Interaction ia = IconButtonPlate(f, theme, id, rect, &hot, flags);
   const float s = f.s;
   const Vec2 ctr = rect.Center();
   f.canvas.DrawLine(ctr + Vec2(-10 * s, -10 * s), ctr + Vec2(10 * s, 10 * s), 4 * s, IconColor(theme, hot));
@@ -203,6 +203,27 @@ void DrawHeading(const ScreenFrame& f, const ui::Theme& theme, float x, float y,
   f.canvas.DrawTextBaseline(theme.fontBold, px, Vec2(left, f.CapBaseline(theme.fontBold, px, centre)), theme.accent, upper);
   const float lineX = left + f.canvas.MeasureText(theme.fontBold, px, upper) + 16 * f.s;
   f.canvas.FillRect(Rect(lineX, centre - f.s, (x + width) * f.s - lineX, 2 * f.s), theme.Ink(0.12f));
+}
+
+void DrawHints(const ScreenFrame& f, const ui::Theme& theme, render::ButtonImages& buttons, float x, float y, float width, Color color, std::span<const ButtonHint> hints) {
+  constexpr float kPicture = 36.0f, kWide = 56.0f, kText = 26.0f, kApart = 28.0f, kLine = 44.0f;
+  const auto widthOf = [](render::PromptButton b) {
+    return b == render::PromptButton::Count ? 0.0f : b >= render::PromptButton::LeftShoulder && b <= render::PromptButton::RightTrigger ? kWide : kPicture;
+  };
+  float at = x;
+  for (const ButtonHint& h : hints) {
+    if (h.word.empty()) continue;
+    const float words = f.canvas.MeasureText(theme.fontSemiBold, kText * f.s, h.word) / f.s;
+    const float all = widthOf(h.button) + widthOf(h.second) + 10.0f + words;
+    if (at > x && at + all > x + width) at = x, y += kLine;
+    for (const render::PromptButton b : {h.button, h.second}) {
+      if (b == render::PromptButton::Count) continue;
+      buttons.Draw(f.canvas, b, f.R(at, y - kPicture * 0.5f, widthOf(b), kPicture));
+      at += widthOf(b);
+    }
+    f.canvas.DrawTextBaseline(theme.fontSemiBold, kText * f.s, Vec2((at + 10.0f) * f.s, f.CapBaseline(theme.fontSemiBold, kText * f.s, y * f.s)), color, h.word);
+    at += 10.0f + words + kApart;
+  }
 }
 
 void DrawNote(const ScreenFrame& f, const ui::Theme& theme, float x, float y, std::string_view text) {

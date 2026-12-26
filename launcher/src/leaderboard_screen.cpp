@@ -171,6 +171,12 @@ bool LeaderboardScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   f.boardWidth = f.W - kMargin - f.boardX;
   f.pageBottom = f.H - kBottom - kBackHeight - 28.0f;
 
+  if (const int step = (ui.Input().navNextTab ? 1 : 0) - (ui.Input().navPrevTab ? 1 : 0), count = static_cast<int>(content_.games.size());
+      step != 0 && count > 1 && open_ == Choice::None && ui.InteractionEnabled()) {
+    ShowTab((tab_ + step + count) % count);
+    focusMap_ = true;
+    ui.AddCue(ui::Cue::Move);
+  }
   if (focusMap_) ui.SetFocus(Maps().empty() ? BackId() : MapId(map_));
   else if (focusNext_ != ui::kNoWidget) ui.SetFocus(focusNext_);
   focusMap_ = false;

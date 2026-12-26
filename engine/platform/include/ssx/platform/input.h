@@ -7,7 +7,8 @@
 namespace ssx::platform {
 
 // Keyboard keys by physical position (scancode), so bindings survive layout changes.
-// Only keys that make sense to bind are listed; everything else reports Unknown.
+// Only keys that make sense to bind are listed; everything else reports Unknown. The mouse's buttons and wheel are here
+// for controls to be bound to them, but never come as KeyDown events: MouseKey and WheelKey say which one an event is.
 enum class Key : u8 {
   Unknown,
   Up,
@@ -26,6 +27,7 @@ enum class Key : u8 {
   Minus, Equals, LeftBracket, RightBracket, Semicolon, Apostrophe, Comma, Period, Slash, Backslash,
   Insert, Delete, Home, End, PageUp, PageDown,
   Pad0, Pad1, Pad2, Pad3, Pad4, Pad5, Pad6, Pad7, Pad8, Pad9,  // the number pad
+  MouseLeft, MouseRight, MouseMiddle, Mouse4, Mouse5, WheelUp, WheelDown,
   Count
 };
 
@@ -36,7 +38,11 @@ Key KeyFromId(std::string_view id);
 // Short human-readable label for the UI ("Up Arrow", "Enter", "A", "1", "F11").
 const char* KeyLabel(Key key);
 
-enum class MouseButton : u8 { Left, Middle, Right, Other };
+enum class MouseButton : u8 { Left, Middle, Right, Side1, Side2, Other };  // Side1 and Side2: the thumb's, usually back and forward
+
+// What an event of the mouse is called where controls are bound; Unknown for a button that has no name.
+Key MouseKey(MouseButton button);
+inline Key WheelKey(float notches) { return notches > 0.0f ? Key::WheelUp : notches < 0.0f ? Key::WheelDown : Key::Unknown; }
 
 // Gamepad buttons use positional naming so that code does not depend on
 // Xbox/PlayStation/Switch labelling. South is the bottom face button.

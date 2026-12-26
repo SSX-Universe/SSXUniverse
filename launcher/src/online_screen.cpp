@@ -57,6 +57,15 @@ OnlineResult OnlineScreen::Update(ui::Context& ui, render::Canvas& canvas, Onlin
   OnlineResult result;
 
   detail::DrawBackground(f, theme_, true);
+  // Accept from a controller, which no key came with, gets letters to choose from; keys and the mouse type into the box.
+  const bool enabled = ui.InteractionEnabled();
+  if (enabled && editing_ == ui::kNoWidget && !keyboard_.IsOpen() && ui.AcceptedByNav(UsernameId()) && ui.RawInput().keyPressed == platform::Key::Unknown) {
+    keyboard_.Open(online.username);
+    ui.AddCue(ui::Cue::Accept);
+    keyboardNew_ = true;  // from the next frame, so that this press doesn't type
+  }
+  const bool typing = keyboard_.IsOpen();
+  if (typing) ui.SetInteractionEnabled(false);
   ui.SetDefaultFocus(ModeId(OnlineMode::OnlinePlay));  // the top option
 
   // --- Title ---
@@ -117,7 +126,7 @@ OnlineResult OnlineScreen::Update(ui::Context& ui, render::Canvas& canvas, Onlin
   if (ui::Button(ui, canvas, theme_, BackId(), f.R(f.W - kMargin - kBackWidth, fieldY, kBackWidth, kFieldHeight), "Back", false)) {
     result.action = OnlineAction::Back;
   }
-  if (ui.Input().navCancel) result.action = OnlineAction::Back;  // withheld while typing
+  if (ui.Input().navCancel && !typing) result.action = OnlineAction::Back;  // withheld while typing
 
   // The corners are too far off-axis for spatial navigation, so link them explicitly.
   const ui::WidgetId last = ModeId(kOnlineMenu.back());
@@ -127,6 +136,15 @@ OnlineResult OnlineScreen::Update(ui::Context& ui, render::Canvas& canvas, Onlin
   ui.LinkNav(BackId(), ui::NavDirection::Left, UsernameId());
   ui.LinkNav(BackId(), ui::NavDirection::Up, last);
 
+  if (typing) {
+    ui.SetInteractionEnabled(enabled);
+    if (keyboardNew_) {
+      keyboardNew_ = false;
+    } else if (enabled && !keyboard_.Update(ui, canvas, theme_, "Username", online.username, kUsernameMaxChars)) {
+      online.username = SanitizeUsername(online.username);
+      ui.SetFocus(UsernameId());
+    }
+  }
   if (result.action == OnlineAction::Back && editing_ != ui::kNoWidget) {
     editing_ = ui::kNoWidget;
     ui.SetKeyCapture(false);

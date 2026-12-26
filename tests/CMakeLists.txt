@@ -22,6 +22,7 @@ add_executable(ssx_tests
   test_online_tricky_ride.cpp
   test_party.cpp
   test_images.cpp
+  test_input.cpp
   test_older_importers.cpp
   test_install.cpp
   test_settings.cpp
@@ -33,6 +34,7 @@ add_executable(ssx_tests
   test_ssx3_lui.cpp
   test_touch_controls.cpp
   ${CMAKE_SOURCE_DIR}/app/src/button_prompts.cpp
+  ${CMAKE_SOURCE_DIR}/app/src/input_mapper.cpp
   ${CMAKE_SOURCE_DIR}/app/src/pad_tracker.cpp
   ${CMAKE_SOURCE_DIR}/app/src/touch_controls.cpp
 )

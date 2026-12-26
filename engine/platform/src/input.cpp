@@ -37,6 +37,8 @@ constexpr std::array<KeyNames, static_cast<size_t>(Key::Count)> kKeyNames = {{
     {"Insert", "Insert"}, {"Delete", "Delete"}, {"Home", "Home"}, {"End", "End"}, {"PageUp", "Page Up"}, {"PageDown", "Page Down"},
     {"Pad0", "Num 0"}, {"Pad1", "Num 1"}, {"Pad2", "Num 2"}, {"Pad3", "Num 3"}, {"Pad4", "Num 4"},
     {"Pad5", "Num 5"}, {"Pad6", "Num 6"}, {"Pad7", "Num 7"}, {"Pad8", "Num 8"}, {"Pad9", "Num 9"},
+    {"MouseLeft", "Left Mouse"}, {"MouseRight", "Right Mouse"}, {"MouseMiddle", "Middle Mouse"}, {"Mouse4", "Mouse 4"}, {"Mouse5", "Mouse 5"},
+    {"WheelUp", "Wheel Up"}, {"WheelDown", "Wheel Down"},
 }};
 
 const KeyNames& Names(Key key) {
@@ -48,6 +50,18 @@ const KeyNames& Names(Key key) {
 
 const char* KeyId(Key key) { return Names(key).id; }
 const char* KeyLabel(Key key) { return Names(key).label; }
+
+Key MouseKey(MouseButton button) {
+  switch (button) {
+    case MouseButton::Left: return Key::MouseLeft;
+    case MouseButton::Right: return Key::MouseRight;
+    case MouseButton::Middle: return Key::MouseMiddle;
+    case MouseButton::Side1: return Key::Mouse4;
+    case MouseButton::Side2: return Key::Mouse5;
+    case MouseButton::Other: break;
+  }
+  return Key::Unknown;
+}
 
 Key KeyFromId(std::string_view id) {
   for (size_t i = 1; i < kKeyNames.size(); ++i) {

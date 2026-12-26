@@ -219,6 +219,7 @@ public:
   std::map<std::string, std::string> Choices() const;
   bool InEventSettings() const { return panel_ == Panel::EventSettings; }
   bool InModifiers() const { return panel_ == Panel::Modifiers; }
+  bool PickerOpen() const { return MapPickerOpen() || CharacterPickerOpen(); }
   bool MapPickerOpen() const { return panel_ == Panel::MapPicker; }
   bool CharacterPickerOpen() const { return panel_ == Panel::CharacterPicker; }
   // The tab showing in whichever picker is open.
@@ -302,6 +303,7 @@ private:
   std::array<LobbySeat, kMaxLocalPlayers> seats_{};
   ui::InputSource hostSource_ = ui::kNoInputSource;
   Panel panel_ = Panel::None;
+  ui::WidgetId startFrom_ = ui::kNoWidget;  // the row Start was last reached from
   Panel closedPanel_ = Panel::None;  // just closed: put focus back on the row that opened it
   bool fromModifiers_ = false;       // back in the event settings from their page
   bool focusPanel_ = false;          // just opened: put focus inside it

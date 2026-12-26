@@ -7,6 +7,11 @@ namespace ssx::app {
 
 using launcher::MenuAction;
 
+namespace {
+constexpr float kFirstRepeat = 0.4f;
+constexpr float kRepeat = 0.12f;
+}  // namespace
+
 void InputMapper::BeginFrame() {
   frame_.mouseMoved = false;
   frame_.mousePressed = false;
@@ -14,6 +19,9 @@ void InputMapper::BeginFrame() {
   frame_.wheel = 0.0f;
   frame_.navLeft = frame_.navRight = frame_.navUp = frame_.navDown = false;
   frame_.navAccept = frame_.navCancel = false;
+  frame_.navPrevTab = frame_.navNextTab = false;
+  frame_.navRepeat = false;
+  frame_.mouseKey = platform::Key::Unknown;
   frame_.keyPressed = platform::Key::Unknown;
   frame_.text.clear();
   frame_.backspaces = 0;
@@ -22,13 +30,15 @@ void InputMapper::BeginFrame() {
   frame_.claimedNav.clear();
 }
 
-void InputMapper::Fire(NavAction action, ui::InputSource source) {
+void InputMapper::Fire(NavAction action, ui::InputSource source, bool repeat) {
   if (std::find(claimed_.begin(), claimed_.end(), source) != claimed_.end()) {
-    // NavAction and ui::NavButton list the same buttons in the same order.
+    if (action > NavAction::Cancel) return;  // tabs are the host's
+    // Up to here NavAction and ui::NavButton list the same buttons in the same order.
     frame_.claimedNav.push_back({source, static_cast<ui::NavButton>(static_cast<int>(action))});
     return;
   }
   frame_.navSource = source;
+  frame_.navRepeat = repeat;
   switch (action) {
     case NavAction::Up: frame_.navUp = true; break;
     case NavAction::Down: frame_.navDown = true; break;
@@ -36,7 +46,16 @@ void InputMapper::Fire(NavAction action, ui::InputSource source) {
     case NavAction::Right: frame_.navRight = true; break;
     case NavAction::Accept: frame_.navAccept = true; break;
     case NavAction::Cancel: frame_.navCancel = true; break;
+    case NavAction::PrevTab: frame_.navPrevTab = true; break;
+    case NavAction::NextTab: frame_.navNextTab = true; break;
   }
+}
+
+void InputMapper::PressPad(NavAction direction, ui::InputSource pad) {
+  Stick& stick = sticks_[pad];
+  stick.pad = stick.heldDirection = static_cast<int>(direction);
+  stick.repeatTimer = kFirstRepeat;
+  Fire(direction, pad);
 }
 
 void InputMapper::Inject(NavAction action) { Fire(action, ui::kKeyboardSource); }
@@ -49,12 +68,14 @@ void InputMapper::OnEvent(const platform::Event& e) {
   switch (e.type) {
     case EventType::MouseWheel:
       frame_.wheel += e.y;
+      if (frame_.mouseKey == platform::Key::Unknown) frame_.mouseKey = platform::WheelKey(e.y);
       break;
     case EventType::MouseMove:
       frame_.mousePos = {e.x, e.y};
       frame_.mouseMoved = true;
       break;
     case EventType::MouseButtonDown:
+      if (!e.fromTouch) frame_.mouseKey = platform::MouseKey(e.mouseButton);
       if (e.mouseButton == platform::MouseButton::Left) {
         frame_.mousePos = {e.x, e.y};
         frame_.mouseDown = true;
@@ -72,25 +93,44 @@ void InputMapper::OnEvent(const platform::Event& e) {
       if (!e.repeat && frame_.keyPressed == platform::Key::Unknown) frame_.keyPressed = e.key;
       if (e.key == platform::Key::Backspace) ++frame_.backspaces;  // counts auto-repeat too
       // Directions repeat while held; confirm and back only fire on the first press.
-      if (e.key == controls_.KeyFor(MenuAction::Up)) Fire(NavAction::Up, ui::kKeyboardSource);
-      else if (e.key == controls_.KeyFor(MenuAction::Down)) Fire(NavAction::Down, ui::kKeyboardSource);
-      else if (e.key == controls_.KeyFor(MenuAction::Left)) Fire(NavAction::Left, ui::kKeyboardSource);
-      else if (e.key == controls_.KeyFor(MenuAction::Right)) Fire(NavAction::Right, ui::kKeyboardSource);
+      if (e.key == controls_.KeyFor(MenuAction::Up)) Fire(NavAction::Up, ui::kKeyboardSource, e.repeat);
+      else if (e.key == controls_.KeyFor(MenuAction::Down)) Fire(NavAction::Down, ui::kKeyboardSource, e.repeat);
+      else if (e.key == controls_.KeyFor(MenuAction::Left)) Fire(NavAction::Left, ui::kKeyboardSource, e.repeat);
+      else if (e.key == controls_.KeyFor(MenuAction::Right)) Fire(NavAction::Right, ui::kKeyboardSource, e.repeat);
       else if (!e.repeat && e.key == controls_.KeyFor(MenuAction::Confirm)) Fire(NavAction::Accept, ui::kKeyboardSource);
       else if (!e.repeat && e.key == controls_.KeyFor(MenuAction::Back)) Fire(NavAction::Cancel, ui::kKeyboardSource);
+      else if (!e.repeat && e.key == platform::Key::PageUp) Fire(NavAction::PrevTab, ui::kKeyboardSource);
+      else if (!e.repeat && e.key == platform::Key::PageDown) Fire(NavAction::NextTab, ui::kKeyboardSource);
       break;
     }
     case EventType::GamepadButtonDown: {
       const bool swap = controls_.swapConfirmBack;
       const ui::InputSource pad = PadSource(e.gamepadId);
       switch (e.gamepadButton) {
-        case platform::GamepadButton::DPadUp: Fire(NavAction::Up, pad); break;
-        case platform::GamepadButton::DPadDown: Fire(NavAction::Down, pad); break;
-        case platform::GamepadButton::DPadLeft: Fire(NavAction::Left, pad); break;
-        case platform::GamepadButton::DPadRight: Fire(NavAction::Right, pad); break;
+        case platform::GamepadButton::DPadUp: PressPad(NavAction::Up, pad); break;
+        case platform::GamepadButton::DPadDown: PressPad(NavAction::Down, pad); break;
+        case platform::GamepadButton::DPadLeft: PressPad(NavAction::Left, pad); break;
+        case platform::GamepadButton::DPadRight: PressPad(NavAction::Right, pad); break;
         case platform::GamepadButton::South: Fire(swap ? NavAction::Cancel : NavAction::Accept, pad); break;
         case platform::GamepadButton::East: Fire(swap ? NavAction::Accept : NavAction::Cancel, pad); break;
+        case platform::GamepadButton::LeftShoulder: Fire(NavAction::PrevTab, pad); break;
+        case platform::GamepadButton::RightShoulder: Fire(NavAction::NextTab, pad); break;
         case platform::GamepadButton::Start: frame_.startPressed.push_back(pad); break;
+        default: break;
+      }
+      break;
+    }
+    case EventType::GamepadButtonUp: {
+      const auto stick = sticks_.find(PadSource(e.gamepadId));
+      if (stick == sticks_.end()) break;
+      const auto letGo = [&](NavAction direction) {
+        if (stick->second.pad == static_cast<int>(direction)) stick->second.pad = -1;
+      };
+      switch (e.gamepadButton) {
+        case platform::GamepadButton::DPadUp: letGo(NavAction::Up); break;
+        case platform::GamepadButton::DPadDown: letGo(NavAction::Down); break;
+        case platform::GamepadButton::DPadLeft: letGo(NavAction::Left); break;
+        case platform::GamepadButton::DPadRight: letGo(NavAction::Right); break;
         default: break;
       }
       break;
@@ -112,8 +152,6 @@ void InputMapper::OnEvent(const platform::Event& e) {
 }
 
 void InputMapper::Update(float dt) {
-  constexpr float kFirstRepeat = 0.4f;
-  constexpr float kRepeat = 0.12f;
   const float deadzone = static_cast<float>(controls_.stickDeadzone) / 100.0f;
   // Menus need a deliberate push, but never less than just past the deadzone.
   const float threshold = std::max(0.6f, deadzone + 0.15f);
@@ -122,8 +160,10 @@ void InputMapper::Update(float dt) {
     const float x = std::fabs(stick.x) < deadzone ? 0.0f : stick.x;
     const float y = std::fabs(stick.y) < deadzone ? 0.0f : stick.y;
 
-    int direction = -1;
-    if (std::fabs(y) > threshold && std::fabs(y) >= std::fabs(x)) {
+    int direction = stick.pad;
+    if (direction >= 0) {
+      // The d-pad, which is more deliberate than the stick beside it.
+    } else if (std::fabs(y) > threshold && std::fabs(y) >= std::fabs(x)) {
       direction = static_cast<int>(y < 0 ? NavAction::Up : NavAction::Down);
     } else if (std::fabs(x) > threshold) {
       direction = static_cast<int>(x < 0 ? NavAction::Left : NavAction::Right);
@@ -142,7 +182,7 @@ void InputMapper::Update(float dt) {
     stick.repeatTimer -= dt;
     if (stick.repeatTimer <= 0.0f) {
       stick.repeatTimer = kRepeat;
-      Fire(static_cast<NavAction>(direction), source);
+      Fire(static_cast<NavAction>(direction), source, true);
     }
   }
 }

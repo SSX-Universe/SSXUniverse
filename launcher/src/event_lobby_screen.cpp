@@ -573,7 +573,8 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   }
   const Rect close = f.R(f.W - detail::kIconMargin - detail::kIconSize, detail::kIconMargin, detail::kIconSize, detail::kIconSize);
   if (HasScene()) canvas.FillRect(close, theme_.panel.WithAlpha(0.80f), theme_.Round(12 * s));
-  const bool backClicked = detail::CloseButton(f, theme_, CloseId(), close);
+  // For the mouse and fingers: a controller has its Back button.
+  const bool backClicked = detail::CloseButton(f, theme_, CloseId(), close, ui::InteractFlags::NoFocus);
   ui.SetInteractionEnabled(enabled);
   if (panel == Panel::MapPicker) DrawMapPicker(f);
   if (panel == Panel::CharacterPicker) DrawCharacterPicker(f);
@@ -631,14 +632,16 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   }
   if (ui::ButtonRow(ui, c, theme_, ItemId(Item::Leaderboard), f.Row(5), "Leaderboard")) result.action = LobbyAction::Leaderboard;
 
-  // Start sits far to the right and the X in the top corner: reach them from the ends of the
-  // list and come back the same way.
+  // Start sits far to the right: Right leads there from the rows that don't use it themselves, and
+  // Down from the last. Left goes back to the row the player came from.
+  for (const Item item : {Item::Map, Item::Character, Item::Outfits, Item::EventSettings, Item::Leaderboard}) {
+    ui.LinkNav(ItemId(item), ui::NavDirection::Right, StartId());
+    if (ui.FocusedId() == ItemId(item)) startFrom_ = ItemId(item);
+  }
+  if (startFrom_ == ui::kNoWidget) startFrom_ = ItemId(Item::Leaderboard);
   ui.LinkNav(ItemId(Item::Leaderboard), ui::NavDirection::Down, StartId());
   ui.LinkNav(StartId(), ui::NavDirection::Up, ItemId(Item::Leaderboard));
-  ui.LinkNav(StartId(), ui::NavDirection::Left, ItemId(Item::Leaderboard));
-  ui.LinkNav(ItemId(top), ui::NavDirection::Up, CloseId());
-  ui.LinkNav(CloseId(), ui::NavDirection::Down, ItemId(top));
-  ui.LinkNav(CloseId(), ui::NavDirection::Left, ItemId(top));
+  ui.LinkNav(StartId(), ui::NavDirection::Left, startFrom_);
 }
 
 void EventLobbyScreen::DrawEventSettings(Frame& f) {
@@ -740,9 +743,7 @@ void EventLobbyScreen::EndSettings(Frame& f, ui::WidgetId first, int row, const 
   ui.LinkNav(SettingsDoneId(), ui::NavDirection::Down, StartId());
   ui.LinkNav(StartId(), ui::NavDirection::Up, SettingsDoneId());
   ui.LinkNav(StartId(), ui::NavDirection::Left, SettingsDoneId());
-  ui.LinkNav(first, ui::NavDirection::Up, CloseId());
-  ui.LinkNav(CloseId(), ui::NavDirection::Down, first);
-  ui.LinkNav(CloseId(), ui::NavDirection::Left, first);
+  for (const ui::WidgetId id : {ModifiersId(), SettingsDoneId()}) ui.LinkNav(id, ui::NavDirection::Right, StartId());
 }
 
 // The map dropdown: a tab per installed game plus Custom along the top, that tab's maps
@@ -844,6 +845,13 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
 }
 
 void EventLobbyScreen::SyncTabWithFocus(ui::Context& ui, ui::WidgetId (*tabId)(int)) {
+  // The shoulder buttons go to the next tab from anywhere in the picker.
+  if (const int step = (ui.Input().navNextTab ? 1 : 0) - (ui.Input().navPrevTab ? 1 : 0); step != 0 && ui.InteractionEnabled()) {
+    pickerTab_ = (std::clamp(pickerTab_, 0, CustomTab()) + step + TabCount()) % TabCount();
+    pickerScroll_ = 0;
+    ui.SetFocus(tabId(pickerTab_));
+    ui.AddCue(ui::Cue::Move);
+  }
   // Moving onto a tab switches to it. Done before laying out the entries, so this frame's
   // entries (and the links down into them) are the new tab's.
   for (int tab = 0; tab < TabCount(); ++tab) {

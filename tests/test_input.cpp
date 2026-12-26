@@ -1,0 +1,125 @@
+// What the app makes of the window's events: menu presses (app/src/input_mapper.h) and a game's controls (pad_tracker.h).
+#include "../app/src/input_mapper.h"
+#include "../app/src/pad_tracker.h"
+#include "test_framework.h"
+
+using namespace ssx;
+using platform::Event;
+using platform::EventType;
+using platform::GamepadButton;
+using platform::Key;
+using platform::MouseButton;
+
+namespace {
+
+Event Pad(EventType type, GamepadButton button) {
+  Event e;
+  e.type = type;
+  e.gamepadId = 3;
+  e.gamepadButton = button;
+  return e;
+}
+
+Event Mouse(EventType type, MouseButton button, bool fromTouch = false) {
+  Event e;
+  e.type = type;
+  e.mouseButton = button;
+  e.fromTouch = fromTouch;
+  return e;
+}
+
+Event Wheel(float notches) {
+  Event e;
+  e.type = EventType::MouseWheel;
+  e.y = notches;
+  return e;
+}
+
+u32 Buttons(const app::PadTracker& pads) {
+  SsxPadState state{};
+  pads.State(0, state);
+  return state.buttons;
+}
+
+}  // namespace
+
+SSX_TEST(HoldingTheDPadRepeatsInMenus) {
+  app::InputMapper input;
+  constexpr float kFrame = 1.0f / 60.0f;
+  int presses = 0, repeats = 0;
+  const auto frame = [&] {
+    input.Update(kFrame);
+    if (input.Frame().navDown) ++presses, repeats += input.Frame().navRepeat ? 1 : 0;
+  };
+  input.BeginFrame();
+  input.OnEvent(Pad(EventType::GamepadButtonDown, GamepadButton::DPadDown));
+  frame();
+  CHECK_EQ(presses, 1);
+  CHECK_EQ(repeats, 0);
+  for (int i = 0; i < 60; ++i) input.BeginFrame(), frame();
+  CHECK(presses >= 5 && presses <= 7);  // after 0.4 s, then every 0.12
+  CHECK_EQ(repeats, presses - 1);
+  const int before = presses;
+  input.BeginFrame();
+  input.OnEvent(Pad(EventType::GamepadButtonUp, GamepadButton::DPadDown));
+  frame();
+  for (int i = 0; i < 60; ++i) input.BeginFrame(), frame();
+  CHECK_EQ(presses, before);
+  // Held as a game starts, which gets the event of letting go.
+  input.OnEvent(Pad(EventType::GamepadButtonDown, GamepadButton::DPadDown));
+  input.Release();
+  presses = 0;
+  for (int i = 0; i < 60; ++i) input.BeginFrame(), frame();
+  CHECK_EQ(presses, 0);
+}
+
+SSX_TEST(ShoulderButtonsAreTheHostsAlone) {
+  app::InputMapper input;
+  input.BeginFrame();
+  input.OnEvent(Pad(EventType::GamepadButtonDown, GamepadButton::RightShoulder));
+  CHECK(input.Frame().navNextTab);
+  CHECK(!input.Frame().navPrevTab);
+  input.SetClaimedSources({4});  // that controller, a guest's
+  input.BeginFrame();
+  input.OnEvent(Pad(EventType::GamepadButtonDown, GamepadButton::LeftShoulder));
+  CHECK(!input.Frame().navPrevTab);
+  CHECK(input.Frame().claimedNav.empty());
+}
+
+SSX_TEST(MouseButtonsAndWheelPlayAGame) {
+  app::PadTracker pads;
+  pads.SetKeys({{Key::MouseLeft, "south"}, {Key::Mouse4, "west"}, {Key::WheelUp, "up"}, {Key::WheelDown, "down"}});
+  pads.OnEvent(Mouse(EventType::MouseButtonDown, MouseButton::Left));
+  pads.OnEvent(Mouse(EventType::MouseButtonDown, MouseButton::Side1));
+  CHECK_EQ(Buttons(pads), static_cast<u32>(SSX_PAD_SOUTH | SSX_PAD_WEST));
+  pads.OnEvent(Mouse(EventType::MouseButtonUp, MouseButton::Left));
+  pads.OnEvent(Mouse(EventType::MouseButtonUp, MouseButton::Side1));
+  CHECK_EQ(Buttons(pads), 0u);
+  pads.OnEvent(Mouse(EventType::MouseButtonDown, MouseButton::Left, true));  // a finger, which has the touch controls
+  CHECK_EQ(Buttons(pads), 0u);
+
+  // Two notches are two presses with a pause between them, however long a frame takes.
+  for (const float dt : {1.0f / 240.0f, 1.0f / 60.0f, 0.1f}) {
+    pads.OnEvent(Wheel(2.0f));
+    int presses = 0, frames = 0;
+    bool was = false;
+    for (float t = 0.0f; t < 1.0f; t += dt) {
+      pads.Update(dt);
+      const u32 buttons = Buttons(pads);
+      CHECK((buttons & SSX_PAD_DOWN) == 0);
+      const bool now = (buttons & SSX_PAD_UP) != 0;
+      if (now && !was) ++presses;
+      frames += now ? 1 : 0;
+      was = now;
+    }
+    CHECK_EQ(presses, 2);
+    CHECK(frames >= 2);
+    CHECK(!was);
+  }
+  pads.OnEvent(Wheel(-0.5f));  // a wheel that turns by parts of a notch
+  pads.Update(0.01f);
+  CHECK_EQ(Buttons(pads), 0u);
+  pads.OnEvent(Wheel(-0.5f));
+  pads.Update(0.01f);
+  CHECK_EQ(Buttons(pads), static_cast<u32>(SSX_PAD_DOWN));
+}

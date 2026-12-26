@@ -8,7 +8,7 @@ const std::vector<Option>& Options() {
   static const char* const kDisplay = "HUD display and camera";
   static const char* const kSound = "Sound";
   static const char* const kControls = "Controller";
-  static const char* const kKeyboard = "Keyboard";
+  static const char* const kKeyboard = "Keyboard and mouse";
   static const char* const kQuality = "Quality of Life";
   // Offered (and saved) already, but nothing in the port reads them yet.
   static const char* const kPlanned = "Planned (no effect yet)";

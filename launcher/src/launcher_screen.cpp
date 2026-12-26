@@ -45,6 +45,19 @@ const char* StatusText(const GameEntry& e) {
   return "";
 }
 
+// What pressing Play, or the game's row, does: None while there is nothing to do.
+LauncherAction ActionOf(const GameEntry& e) {
+  if (e.kind == EntryKind::Online) return e.available ? LauncherAction::Play : LauncherAction::None;
+  switch (e.state) {
+    case InstallState::NotInstalled:
+    case InstallState::Copying:
+    case InstallState::Unpacking: return LauncherAction::Install;  // the app offers to stop one that is running
+    case InstallState::Installed: return LauncherAction::Play;
+    case InstallState::Removing: break;
+  }
+  return LauncherAction::None;
+}
+
 }  // namespace
 
 struct LauncherScreen::Frame : detail::ScreenFrame {};
@@ -89,22 +102,54 @@ LauncherResult LauncherScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   refocus_ = false;
 
   DrawBackground(f);
-  DrawGameList(f);
+  const bool row = DrawGameList(f);
   DrawLogo(f);
   DrawNotice(f);
 
   const LauncherAction top = DrawTopRightButtons(f);
   const LauncherAction play = DrawPlayButton(f);
-  if (top != LauncherAction::None) result.action = top;
-  else if (play != LauncherAction::None) result.action = play;
+  LinkButtons(f);
+  if (top != LauncherAction::None) {
+    result.action = top;
+  } else if (play != LauncherAction::None || row) {
+    result.action = row ? ActionOf(entries_[static_cast<size_t>(selected_)]) : play;
+    pressedRow_ = row;
+  }
   result.entryIndex = selected_;
   return result;
 }
 
+std::string LauncherScreen::AcceptName() const {
+  if (entries_.empty()) return {};
+  const GameEntry& e = entries_[static_cast<size_t>(selected_)];
+  switch (ActionOf(e)) {
+    case LauncherAction::Play: return "Play";
+    case LauncherAction::Install: return e.state == InstallState::NotInstalled ? "Install" : "Stop";
+    default: return {};
+  }
+}
+
+// The list, the Play button and the icons are far apart, so say what leads where: Right from a game to Play, Up from there
+// to the icons, and Left back to the game that is selected.
+void LauncherScreen::LinkButtons(Frame& f) {
+  ui::Context& ui = f.ui;
+  const bool play = ActionOf(entries_[static_cast<size_t>(selected_)]) != LauncherAction::None;
+  const ui::WidgetId row = RowId(selected_), icon = ui::HashId("settings");
+  const int last = static_cast<int>(entries_.size()) - 1;
+  for (int i = 0; i <= last; ++i) ui.LinkNav(RowId(i), ui::NavDirection::Right, play ? PlayId() : icon);
+  ui.LinkWrap(RowId(0), ui::NavDirection::Up, RowId(last));
+  ui.LinkWrap(RowId(last), ui::NavDirection::Down, RowId(0));
+  ui.LinkNav(PlayId(), ui::NavDirection::Left, row);
+  ui.LinkNav(PlayId(), ui::NavDirection::Up, icon);
+  ui.LinkNav(ui::HashId("discord"), ui::NavDirection::Left, row);
+  for (const char* id : {"discord", "memory_cards", "settings", "close"}) ui.LinkNav(ui::HashId(id), ui::NavDirection::Down, play ? PlayId() : row);
+}
+
 void LauncherScreen::DrawBackground(Frame& f) { detail::DrawBackground(f, theme_); }
 
-void LauncherScreen::DrawGameList(Frame& f) {
+bool LauncherScreen::DrawGameList(Frame& f) {
   detail::DrawSideBar(f, theme_);
+  bool pressed = false;
 
   float y = kListTop;
   for (int i = 0; i < static_cast<int>(entries_.size()); ++i) {
@@ -117,8 +162,12 @@ void LauncherScreen::DrawGameList(Frame& f) {
     const render::CanvasImage* logo = e.logoPath.empty() ? nullptr : f.canvas.LoadImageFile(e.logoPath);
     const ui::Interaction ia = detail::SideBarRow(f, theme_, ui::HashId("row", i), y, e.name, selected_ == i, e.available, logo);
     if (ia.clicked || (ia.focused && f.ui.UsingNav())) selected_ = i;
+    // A click only selects: with a mouse the Play button is as near.
+    if (ia.clicked && f.ui.AcceptedByNav(RowId(i))) pressed = true;
     y += kRowHeight + kRowGap;
   }
+  listBottom_ = y;
+  return pressed;
 }
 
 bool LauncherScreen::IconButton(Frame& f, ui::WidgetId id, const Rect& rect, bool gear) {
@@ -279,25 +328,22 @@ LauncherAction LauncherScreen::DrawPlayButton(Frame& f) {
   bool enabled = true;
   bool filled = false;
   float progress = -1.0f;
-  LauncherAction action = LauncherAction::None;
+  const LauncherAction action = ActionOf(e);
 
   if (e.kind == EntryKind::Online) {
     label = e.available ? "PLAY" : "UNAVAILABLE";
     enabled = e.available;
     filled = e.available;
-    action = LauncherAction::Play;
   } else {
     switch (e.state) {
       case InstallState::NotInstalled:
         label = "INSTALL";
-        action = LauncherAction::Install;
         break;
       case InstallState::Copying:
       case InstallState::Unpacking:
         label = std::format("{} {}%", e.state == InstallState::Copying ? "COPYING" : "UNPACKING",
                             static_cast<int>(std::round(e.progress * 100.0f)));
         progress = std::clamp(e.progress, 0.0f, 1.0f);
-        action = LauncherAction::Install;  // the app offers to cancel
         break;
       case InstallState::Removing:
         label = "UNINSTALLING";
@@ -306,7 +352,6 @@ LauncherAction LauncherScreen::DrawPlayButton(Frame& f) {
       case InstallState::Installed:
         label = "PLAY";
         filled = true;
-        action = LauncherAction::Play;
         break;
     }
   }

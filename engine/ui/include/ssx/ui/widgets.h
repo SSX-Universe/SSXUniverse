@@ -54,8 +54,9 @@ void InfoRow(Context& ctx, render::Canvas& canvas, const Theme& theme, const Rec
 
 // Keyboard binding. Activating the row waits for the next key press; Esc, gamepad Back or
 // clicking elsewhere cancels. `capturing` is shared by all bind rows on a screen so only
-// one listens at a time.
+// one listens at a time. `mouse`: it takes the mouse's buttons and wheel too; then only Esc and
+// gamepad Back cancel.
 bool KeyBindRow(Context& ctx, render::Canvas& canvas, const Theme& theme, WidgetId id, const Rect& row,
-                std::string_view label, platform::Key& key, WidgetId& capturing);
+                std::string_view label, platform::Key& key, WidgetId& capturing, bool mouse = false);
 
 }  // namespace ssx::ui

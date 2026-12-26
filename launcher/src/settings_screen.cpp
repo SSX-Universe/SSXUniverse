@@ -128,6 +128,25 @@ ui::WidgetId SettingsScreen::FirstRowId(SettingsPage page) const {
   return ui::kNoWidget;
 }
 
+// The shoulder buttons: the next tab on a page that has some, else the next page, with the focus kept where it was.
+void SettingsScreen::StepTab(ui::Context& ui, int step) {
+  ui.AddCue(ui::Cue::Move);
+  const bool onPage = OnPage(ui);
+  const auto next = [step](int at, int count) { return (at + step + count) % count; };
+  if (onPage && PageHasTabs()) {
+    int at = 0;
+    for (size_t i = 0; i < games_.size(); ++i) {
+      if (games_[i].id == ShownTab()) at = static_cast<int>(i);
+    }
+    ShownTab() = games_[static_cast<size_t>(next(at, static_cast<int>(games_.size())))].id;
+    ui.SetFocus(GameTabId(ShownTab()));
+    return;
+  }
+  page_ = static_cast<SettingsPage>(next(static_cast<int>(page_), static_cast<int>(SettingsPage::Count)));
+  ListTabs();
+  ui.SetFocus(onPage ? FirstRowId(page_) : TabId(page_));
+}
+
 bool SettingsScreen::Update(ui::Context& ui, render::Canvas& canvas, Settings& settings) {
   Frame f{detail::MakeFrame(ui, canvas)};
   f.contentLeft = kBarWidth + kContentLeftGap;
@@ -143,28 +162,38 @@ bool SettingsScreen::Update(ui::Context& ui, render::Canvas& canvas, Settings& s
     if (wasSideBar && !isSideBar) ui.SetFocus(FirstRowId(page_));
     else if (!wasSideBar && isSideBar) ui.SetFocus(TabId(page_));
   }
+  if (const int step = (ui.Input().navNextTab ? 1 : 0) - (ui.Input().navPrevTab ? 1 : 0); step != 0 && ui.InteractionEnabled()) StepTab(ui, step);
 
   detail::DrawBackground(f, theme_, true);
   detail::DrawSideBar(f, theme_);
 
   // --- Tabs ---
-  bool leave = false;
+  bool leave = false, enter = false;
   ui.SetDefaultFocus(TabId(page_));
   float y = detail::kListTop;
   for (int i = 0; i < static_cast<int>(SettingsPage::Count); ++i) {
     const auto page = static_cast<SettingsPage>(i);
     const ui::Interaction ia = detail::SideBarRow(f, theme_, TabId(page), y, kPageNames[i], page_ == page);
     if (ia.clicked || (ia.focused && ui.UsingNav())) page_ = page;
+    if (ia.clicked && ui.AcceptedByNav(TabId(page))) enter = true;
     y += kRowHeight + kRowGap;
   }
   ListTabs();
+  if (enter) ui.SetFocus(FirstRowId(page_));  // onto the page
   y += 20.0f;
   detail::DrawSideBarDivider(f, theme_, y);
   y += 20.0f;
   if (detail::SideBarRow(f, theme_, ui::HashId("settings_back"), y, "Back", false).clicked) leave = true;
+  listBottom_ = y + kRowHeight;
+  ui.LinkWrap(TabId(SettingsPage::Graphics), ui::NavDirection::Up, ui::HashId("settings_back"));
+  ui.LinkWrap(ui::HashId("settings_back"), ui::NavDirection::Down, TabId(SettingsPage::Graphics));
 
   // Back on keyboard or gamepad. Input() withholds it while a key is being captured.
-  if (ui.Input().navCancel) leave = true;
+  // From a page's rows it goes back to the list of pages, as Accept there came to them.
+  if (ui.Input().navCancel && ui.InteractionEnabled()) {
+    if (ui.UsingNav() && OnPage(ui)) ui.SetFocus(TabId(page_));
+    else leave = true;
+  }
 
   // --- Page ---
   const std::string title = Upper(kPageNames[static_cast<int>(page_)]);
@@ -533,7 +562,7 @@ void SettingsScreen::AddOptions(Frame& f, std::vector<Line>& lines, const GameEn
       if (o.isKey) {
         const platform::Key before = GameOptionKey(values, game.id, o);
         platform::Key key = before;
-        if (!ui::KeyBindRow(ui, c, theme_, id, row, o.label, key, capturing_)) return;
+        if (!ui::KeyBindRow(ui, c, theme_, id, row, o.label, key, capturing_, true)) return;
         // A key can only do one thing: what had it gets the old key.
         for (const GameOption& other : options->options) {
           if (other.isKey && other.key != o.key && GameOptionKey(values, game.id, other) == key) SetGameOptionText(values, game.id, other.key, platform::KeyId(before));

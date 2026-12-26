@@ -87,6 +87,8 @@ MouseButton MapMouseButton(Uint8 button) {
     case SDL_BUTTON_LEFT: return MouseButton::Left;
     case SDL_BUTTON_MIDDLE: return MouseButton::Middle;
     case SDL_BUTTON_RIGHT: return MouseButton::Right;
+    case SDL_BUTTON_X1: return MouseButton::Side1;
+    case SDL_BUTTON_X2: return MouseButton::Side2;
     default: return MouseButton::Other;
   }
 }
@@ -351,6 +353,7 @@ public:
         case SDL_EVENT_MOUSE_BUTTON_UP:
           ev.type = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? EventType::MouseButtonDown : EventType::MouseButtonUp;
           ev.mouseButton = MapMouseButton(e.button.button);
+          ev.fromTouch = e.button.which == SDL_TOUCH_MOUSEID;
           ev.x = e.button.x * density;
           ev.y = e.button.y * density;
           out.push_back(ev);

@@ -5,6 +5,7 @@
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
 
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -42,10 +43,20 @@ public:
   void SetShowUnstarted(bool show);
   bool ShowsUnstarted() const { return showUnstarted_; }
 
+  static ui::WidgetId RowId(int index) { return ui::HashId("row", index); }
+  static ui::WidgetId PlayId() { return ui::HashId("play"); }
+  // Where Play or Install was last pressed, the button or the game's own row, for the focus to go back to.
+  ui::WidgetId PressedId() const { return pressedRow_ ? RowId(selected_) : PlayId(); }
+  // What Accept does to the selected entry ("Play"), or empty if there is nothing to do with it now.
+  std::string AcceptName() const;
+  // Where the list ends, in virtual units.
+  float ListBottom() const { return listBottom_; }
+
 private:
   struct Frame;
   void DrawBackground(Frame& f);
-  void DrawGameList(Frame& f);
+  bool DrawGameList(Frame& f);  // whether the selected game's row was pressed with keys or a controller
+  void LinkButtons(Frame& f);
   LauncherAction DrawTopRightButtons(Frame& f);
   void DrawLogo(Frame& f);
   void DrawNotice(Frame& f);
@@ -59,6 +70,8 @@ private:
   int selected_ = 0;
   std::vector<std::pair<size_t, GameEntry>> hidden_;  // the entries left out, with their places in the full list
   bool showUnstarted_ = true;
+  bool pressedRow_ = false;
+  float listBottom_ = 0.0f;
   bool refocus_ = false;  // the rows moved: put the focus back on the selected one
 };
 

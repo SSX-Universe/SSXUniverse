@@ -1,6 +1,7 @@
 #include "pad_tracker.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string_view>
 
 namespace ssx::app {
@@ -79,11 +80,41 @@ void PadTracker::OnEvent(const platform::Event& e) {
         keys_[static_cast<size_t>(e.key)] = e.type == EventType::KeyDown;
       }
       break;
+    case EventType::MouseButtonDown:
+    case EventType::MouseButtonUp:
+      if (const platform::Key key = platform::MouseKey(e.mouseButton); key != platform::Key::Unknown && !e.fromTouch) {
+        keys_[static_cast<size_t>(key)] = e.type == EventType::MouseButtonDown;
+      }
+      break;
+    case EventType::MouseWheel: {
+      constexpr float kMost = 3.0f;  // a hard spin doesn't go on for long after the hand has stopped
+      Wheel& wheel = e.y > 0.0f ? wheelUp_ : wheelDown_;
+      wheel.turned = std::min(wheel.turned + std::fabs(e.y), kMost);
+      break;
+    }
     default: break;
   }
 }
 
+void PadTracker::Turn(Wheel& wheel, platform::Key key, float dt) {
+  constexpr float kPress = 0.07f, kPause = 0.05f;  // long enough for a game that looks 30 times a second
+  if (wheel.left > 0.0f) wheel.left -= dt;
+  if (wheel.left <= 0.0f) {
+    if (wheel.down) {
+      wheel.down = false;
+      wheel.left = kPause;
+    } else if (wheel.turned >= 0.99f) {  // some wheels turn by parts of a notch
+      wheel.turned = std::max(0.0f, wheel.turned - 1.0f);
+      wheel.down = true;
+      wheel.left = kPress;
+    }
+  }
+  keys_[static_cast<size_t>(key)] = wheel.down;
+}
+
 void PadTracker::Update(float dt) {
+  Turn(wheelUp_, platform::Key::WheelUp, dt);
+  Turn(wheelDown_, platform::Key::WheelDown, dt);
   bool combo = false;
   for (const Pad& p : pads_) {
     combo = combo || ((p.state.buttons & SSX_PAD_BACK) && (p.state.buttons & SSX_PAD_START));

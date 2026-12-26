@@ -1,5 +1,17 @@
 # Controls
 
+## The launcher's menus
+
+| Controller | Keyboard | What it does |
+|---|---|---|
+| D-pad or left stick | Arrows | Move; hold to keep going |
+| Bottom button (Cross, A, B on Switch) | Enter | Choose. On a game in the list: play or install it |
+| Right button (Circle, B, A on Switch) | Esc | Back. In the settings: to the list of pages first, then out |
+| L1 / R1, LB / RB | Page Up / Page Down | The tab or page before or after |
+| Guide | F1 | The settings, and the menu over a running game |
+
+The buttons that do something are shown at the bottom of each screen, for the controller or keyboard used last, or as Button prompts below says. **Settings > Controls > Swap confirm and back buttons** changes the first two about. With a controller, choosing the username box opens a keyboard on the screen: L1 deletes, R1 switches capitals.
+
 ## Button prompts
 
 **Settings > Controls > Button prompts** picks which controller's buttons are shown wherever a button is meant, in the games, in SSX Online and on the memory cards screen: Original (each game's own pictures), PlayStation, Xbox, Switch, GameCube, or keyboard and mouse, which shows the keys as you have them set. It changes at once, also while a game runs. It only changes the pictures, not what a button does: they go by where a button is, so the bottom one is Cross, A or B. SSX Tricky's pictures of a stick and of the whole controller in its lessons stay the game's own, and Select on GameCube too, which that controller doesn't have.
@@ -12,9 +24,9 @@ On a phone or tablet without a controller, games show one on the screen. **Setti
 - **Right thumb:** the four signs, and L1, L2, R1 and R2 together above them. Those are the grabs: slide the thumb from one to others to hold them all until you lift it, and on to square to tweak the grab.
 - The small stick on the right is the right stick, for board presses. Along the bottom: L3, Select, the launcher's menu, Start and R3.
 
-# Keyboard controls
+# Keyboard and mouse controls
 
-In SSX 3 and SSX Tricky the keyboard plays as player 1, with or without a controller plugged in. Its keys can be changed in **Settings > Controls**, on the game's tab, also while the game runs. SSX Online's can't be changed yet.
+In SSX 3 and SSX Tricky the keyboard plays as player 1, with or without a controller plugged in. Its keys can be changed in **Settings > Controls**, on the game's tab, also while the game runs. A mouse's buttons and its wheel can be used as well: choose the control, then click or turn the wheel; each notch is one short press, so the wheel suits a grab or a menu better than something to hold. Esc keeps the key as it was. SSX Online's can't be changed yet.
 
 ## SSX 3
 

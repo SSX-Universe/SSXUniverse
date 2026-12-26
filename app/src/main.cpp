@@ -418,6 +418,8 @@ bool InjectKey(app::InputMapper& mapper, const std::string& key) {
   else if (key == "right") mapper.Inject(app::NavAction::Right);
   else if (key == "accept") mapper.Inject(app::NavAction::Accept);
   else if (key == "back") mapper.Inject(app::NavAction::Cancel);
+  else if (key == "prev-tab") mapper.Inject(app::NavAction::PrevTab);
+  else if (key == "next-tab") mapper.Inject(app::NavAction::NextTab);
   else if (key == "join") mapper.InjectJoin();  // Start on a second controller
   else if (key == "guest-left") mapper.InjectGuest(app::NavAction::Left);
   else if (key == "guest-right") mapper.InjectGuest(app::NavAction::Right);
@@ -708,7 +710,7 @@ int Run(Options opt) {
 
   render::Canvas canvas(*device, fonts);
   // Settings > Controls > Button prompts, for the launcher's menus and for SSX Online's races.
-  render::ButtonImages menuButtons(*device, {kFontBold, kFontBoldSize}), raceButtons(*device, {kFontBold, kFontBoldSize});
+  render::ButtonImages menuButtons(*device, {kFontBold, kFontBoldSize}), outfitButtons(*device, {kFontBold, kFontBoldSize}), raceButtons(*device, {kFontBold, kFontBoldSize});
   if (!canvas.Init()) return CantStart(opt, "The graphics card doesn't take the launcher's shaders.");
 
   launcher::SettingsEnvironment env;
@@ -1023,7 +1025,7 @@ int Run(Options opt) {
     std::unique_ptr<online::Wardrobe> wardrobe = content->OpenWardrobe(characterId, outfitOf(characterId), &error);
     if (!wardrobe) return app.OnNoOutfits(error);
     outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(content), std::move(wardrobe), characterId, app.LobbyUi().CharacterName(0));
-    outfitRoom->SetButtons(&menuButtons);
+    outfitRoom->SetButtons(&outfitButtons);
     app.OpenOutfits(*outfitRoom);
   };
 
@@ -1106,9 +1108,14 @@ int Run(Options opt) {
   // A controller connected or disconnected: a short notice with its name, wherever the player is.
   // The system reports the controllers already there as connected when the launcher starts: those get no notice.
   bool firstControllers = true;
+  enum class LastUsed { Keys, Pad, Touch } lastUsed = LastUsed::Keys;  // what the player holds, for what buttons to show
   const auto noteControllers = [&](const std::vector<platform::Event>& list) {
     const bool starting = std::exchange(firstControllers, false);
     for (const platform::Event& e : list) {
+      if (e.type == platform::EventType::KeyDown || (e.type == platform::EventType::MouseButtonDown && !e.fromTouch)) lastUsed = LastUsed::Keys;
+      if (e.type == platform::EventType::GamepadButtonDown || e.type == platform::EventType::GamepadConnected) lastUsed = LastUsed::Pad;
+      if (e.type == platform::EventType::GamepadAxisMotion && std::fabs(e.axisValue) > 0.5f) lastUsed = LastUsed::Pad;
+      if (e.type == platform::EventType::TouchDown) lastUsed = LastUsed::Touch;
       if (starting && e.type == platform::EventType::GamepadConnected) continue;
       if (e.type == platform::EventType::GamepadConnected || e.type == platform::EventType::GamepadDisconnected)
         app.NoteController(e.text, e.type == platform::EventType::GamepadConnected, platform::NowSeconds());
@@ -1249,13 +1256,19 @@ int Run(Options opt) {
       render::KeyLabels keys;
       keys[static_cast<size_t>(render::PromptButton::South)] = platform::KeyLabel(controls.KeyFor(launcher::MenuAction::Confirm));
       keys[static_cast<size_t>(render::PromptButton::East)] = platform::KeyLabel(controls.KeyFor(launcher::MenuAction::Back));
-      menuButtons.Set(set, keys, controls.swapConfirmBack);
+      keys[static_cast<size_t>(render::PromptButton::LeftShoulder)] = platform::KeyLabel(platform::Key::PageUp);
+      keys[static_cast<size_t>(render::PromptButton::RightShoulder)] = platform::KeyLabel(platform::Key::PageDown);
+      // The launcher has no buttons of its own: with Original it shows the PS2's, or the keys to whoever uses those.
+      menuButtons.Set(set != render::ButtonSet::Original ? set : lastUsed == LastUsed::Pad ? render::ButtonSet::PlayStation : render::ButtonSet::Keyboard, keys, controls.swapConfirmBack);
+      app.SetHintButtons(lastUsed == LastUsed::Touch ? nullptr : &menuButtons);
+      outfitButtons.Set(set, keys, controls.swapConfirmBack);  // a game's own screen, so its own with Original
       raceButtons.Set(set, app::OnlineView::KeyLabels());
     }
     const double frameStart = platform::NowSeconds();
     const float dt = static_cast<float>(std::min(frameStart - last, 0.1));
     last = frameStart;
 
+    if ((game || onlineView) && !menuOpen) input.Release();
     if (game) {
       // A game has the window: its picture, its controls. Closing the window ends the process with it.
       const int scriptFrame = gameFrames + menuFrames;  // scripted runs: game frames, and frames with the menu open
@@ -1288,7 +1301,8 @@ int Run(Options opt) {
           // The menu takes the input; the game only hears buttons being let go (so none stays held).
           if (ignoresMouse(e)) continue;
           input.OnEvent(e);
-          if (e.type == platform::EventType::KeyDown || e.type == platform::EventType::GamepadButtonDown) continue;
+          if (e.type == platform::EventType::KeyDown || e.type == platform::EventType::GamepadButtonDown || e.type == platform::EventType::MouseButtonDown ||
+              e.type == platform::EventType::MouseWheel) continue;
         }
         if (opt.gameKeyboard.empty()) pads.OnEvent(e);
       }

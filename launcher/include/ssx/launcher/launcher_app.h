@@ -147,6 +147,9 @@ public:
   void SetParty(PartyView party) { party_ = std::move(party); }
   // It couldn't be hosted or joined, or is over, with the reason.
   void OnPartyClosed(const std::string& title, const std::string& reason);
+  // The pictures for the line at the bottom of every screen that says what the buttons do; null: no such line. They are
+  // always of a set that has pictures (never Original), and have to outlive this.
+  void SetHintButtons(render::ButtonImages* buttons) { hintButtons_ = buttons; }
   void OpenDirectConnect();  // its first screen: host a party, or join one by address
   void OpenOnlinePlay();     // the official server's screen
   bool InServer() const { return screen_ == Screen::Server; }
@@ -222,6 +225,8 @@ private:
   void OpenConfirmUninstall(const std::string& gameId);
   void CloseDialog();
   void DrawDialog(ui::Context& ui, render::Canvas& canvas);
+  void DrawSettingsHints(ui::Context& ui, render::Canvas& canvas);
+  void DrawScreenHints(ui::Context& ui, render::Canvas& canvas);
   void SelectGame(const std::string& gameId);
 
   // Takes the look chosen in Settings > Display and lists those there are.
@@ -262,6 +267,7 @@ private:
   OutfitScreen outfit_;
   MemoryCardScreen memoryCards_;
   LeaderboardScreen leaderboards_;
+  render::ButtonImages* hintButtons_ = nullptr;
   bool boardsOverLobby_ = false;  // else they were opened from SSX Online's menu
   std::function<std::vector<SaveShelf>()> saveSource_;
   OutfitSource* outfits_ = nullptr;
@@ -290,6 +296,7 @@ private:
   bool gameMenuSettings_ = false;  // the settings screen, opened from the in-game menu
   bool gameMenuFocus_ = false;     // focus Resume on the next frame
   bool gameMenuRestart_ = false;  // it has a row to start over
+  float gameMenuBottom_ = 0.0f;    // where its rows end, in virtual units
   float gameMenuTime_ = 0.0f;      // since the menu opened
   std::vector<GameCheat> cheats_;
   std::vector<std::pair<std::string, int>> cheatChanges_;

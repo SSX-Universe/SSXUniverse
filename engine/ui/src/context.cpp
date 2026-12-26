@@ -73,6 +73,11 @@ void Context::BeginFrame(const InputFrame& input, Vec2 screenSize, float scale, 
     // Rebinding: the key goes to the capturing widget, not to navigation.
     input_.navLeft = input_.navRight = input_.navUp = input_.navDown = false;
     input_.navAccept = input_.navCancel = false;
+    input_.navPrevTab = input_.navNextTab = false;
+    if (mouseCapture_) {
+      input_.mousePressed = false;
+      input_.wheel = 0.0f;
+    }
   } else {
     // Typed text only goes to a widget that asked for text input.
     if (!textInput_) {
@@ -82,6 +87,7 @@ void Context::BeginFrame(const InputFrame& input, Vec2 screenSize, float scale, 
   }
 
   if (input_.mouseMoved || input_.mousePressed) usingNav_ = false;
+  if (input_.navPrevTab || input_.navNextTab) usingNav_ = true;
 
   const bool navPressed = input_.navLeft || input_.navRight || input_.navUp || input_.navDown;
   if (!navPressed) return;
@@ -111,10 +117,13 @@ void Context::BeginFrame(const InputFrame& input, Vec2 screenSize, float scale, 
   for (const auto& [pressed, dir] : moves) {
     if (!pressed) continue;
     WidgetId next = kNoWidget;
+    bool end = false;  // of a list that goes round, with the direction held
     for (const NavLink& link : prevLinks_) {
-      if (link.from == focus_ && link.dir == dir && Contains(prevFocusables_, link.to)) next = link.to;
+      if (link.from != focus_ || link.dir != dir || !Contains(prevFocusables_, link.to)) continue;
+      if (link.wrap && input_.navRepeat) end = true;
+      else next = link.to;
     }
-    if (next == kNoWidget) next = FindNeighbor(prevFocusables_, focus_, dir);
+    if (next == kNoWidget && !end) next = FindNeighbor(prevFocusables_, focus_, dir);
     if (next != kNoWidget) {
       focus_ = next;
       AddCue(Cue::Move);

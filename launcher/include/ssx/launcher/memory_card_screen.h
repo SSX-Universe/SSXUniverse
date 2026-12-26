@@ -79,6 +79,7 @@ private:
   void DrawIcon(render::Canvas& canvas, const SavedGame& save, Vec2 centre, float size, float angle, float alpha);
   const SaveCard* Card() const;
   const SavedGame* Selected() const;
+  void ShowCard(int shelf, int card);
   int OtherCard() const;  // the card a copy goes to, or -1
 
   ui::Theme theme_;
@@ -87,6 +88,8 @@ private:
   int shelf_ = 0, card_ = 0, selected_ = 0;
   Mode mode_ = Mode::Browse;
   bool focusNext_ = true;
+  int scroll_ = 0;  // of the saves, in virtual units
+  ui::WidgetId lastFocus_ = ui::kNoWidget;  // what they last scrolled to
   std::string message_;
   std::unordered_set<std::string> stillIcons_;  // drawn already, and kept by the canvas
 };

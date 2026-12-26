@@ -9,7 +9,7 @@ const std::vector<Option>& Options() {
   static const char* const kDisplay = "HUD display and camera";
   static const char* const kSound = "Sound";
   static const char* const kControls = "Controller";
-  static const char* const kKeyboard = "Keyboard";
+  static const char* const kKeyboard = "Keyboard and mouse";
   // Choices go from the least on the left to the most on the right, wherever the original's own one is.
   static const std::vector<Option> kOptions = {
       // Start at the title screen, past EA's logo and the introduction. Read as the front end starts.

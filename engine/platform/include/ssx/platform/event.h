@@ -44,6 +44,7 @@ struct Event {
   float x = 0.0f;
   float y = 0.0f;
   MouseButton mouseButton = MouseButton::Left;
+  bool fromTouch = false;  // MouseButton*: a finger moves the mouse; there is no button
   u64 touchId = 0;  // Touch*: tells fingers apart while they are down
 
   // WindowResized: new size in pixels.

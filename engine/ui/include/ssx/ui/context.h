@@ -74,8 +74,15 @@ struct InputFrame {
   bool navDown = false;
   bool navAccept = false;
   bool navCancel = false;
+  // The tab or page before and after, wherever the focus is (a controller's shoulder buttons).
+  bool navPrevTab = false;
+  bool navNextTab = false;
+  // The direction is one that is held, not pressed just now.
+  bool navRepeat = false;
   // The keyboard key pressed this frame (first one, ignoring auto-repeat), for rebinding.
   platform::Key keyPressed = platform::Key::Unknown;
+  // The mouse's button pressed or the way its wheel turned this frame, for the same (never a finger).
+  platform::Key mouseKey = platform::Key::Unknown;
   // Text typed this frame (UTF-8) while text input is on, and Backspace presses including
   // auto-repeat, for text fields.
   std::string text;
@@ -129,7 +136,8 @@ public:
 
   // While set, navigation and accept/cancel are withheld from widgets so the next key
   // press can be captured for rebinding. Read it from RawInput(). Takes effect next frame.
-  void SetKeyCapture(bool capturing) { keyCapture_ = capturing; }
+  // `mouse`: the mouse's buttons and wheel are to be captured too, so widgets get none of them.
+  void SetKeyCapture(bool capturing, bool mouse = false) { keyCapture_ = capturing; mouseCapture_ = capturing && mouse; }
   bool KeyCapture() const { return keyCapture_; }
 
   // While disabled, Interact() registers nothing and reports no interaction. Used to draw a
@@ -145,6 +153,10 @@ public:
   // Forces where a directional press goes from a widget, for layouts where the nearest
   // widget in that direction is not the right one. Register every frame, like Interact().
   void LinkNav(WidgetId from, NavDirection dir, WidgetId to) { links_.push_back({from, dir, to}); }
+  // The same from one end of a list to the other: only for a fresh press, so that holding a direction stops at the end.
+  void LinkWrap(WidgetId from, NavDirection dir, WidgetId to) { links_.push_back({from, dir, to, true}); }
+  // True if Accept was pressed on this widget with keys or a controller this frame, rather than a click.
+  bool AcceptedByNav(WidgetId id) const { return input_.navAccept && focus_ == id; }
 
   // Mouse drags (sliders). A drag ends when the mouse button is released.
   void BeginDrag(WidgetId id) { drag_ = id; }
@@ -180,6 +192,7 @@ private:
     WidgetId from;
     NavDirection dir;
     WidgetId to;
+    bool wrap = false;
   };
   std::vector<NavLink> links_;
   std::vector<NavLink> prevLinks_;
@@ -194,6 +207,7 @@ private:
   bool hasPointerArea_ = false;
   bool usingNav_ = false;
   bool keyCapture_ = false;
+  bool mouseCapture_ = false;
   bool interactionEnabled_ = true;
   bool textInput_ = false;
   bool capturedLeft_ = false;

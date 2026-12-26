@@ -66,7 +66,8 @@ public:
   void SetOwnStylesDir(std::string dir) { ownStylesDir_ = std::move(dir); }  // shown beside the choice; empty: not
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }
 
-  // Returns true when the user asks to leave (Back row, Esc or gamepad Back).
+  // Returns true when the user asks to leave (Back row, Esc or gamepad Back; from a page's rows Back goes to the list of
+  // pages first).
   bool Update(ui::Context& ui, render::Canvas& canvas, Settings& settings);
 
   void SetPage(SettingsPage page) { page_ = page; }
@@ -74,6 +75,12 @@ public:
   // Focus id of the current page's tab, so callers can put focus there on entry.
   ui::WidgetId TabId(SettingsPage page) const;
   bool CapturingKey() const { return capturing_ != ui::kNoWidget; }
+  // Whether the focus is on a page's rows rather than in the list of pages.
+  bool OnPage(const ui::Context& ui) const { return ui.FocusedId() != ui::kNoWidget && !IsSideBarId(ui.FocusedId()); }
+  // Whether the page shown has tabs, which the shoulder buttons go through while the focus is on it.
+  bool PageHasTabs() const { return games_.size() > 1 && (page_ == SettingsPage::Controls || page_ == SettingsPage::Games || page_ == SettingsPage::Mods); }
+  // Where the list of pages ends, in virtual units.
+  float ListBottom() const { return listBottom_; }
 
   // The games the Games page offers, and SSX Online with its own settings beside them (Mods has the games only).
   // The app passes its catalog every frame so install states stay current.
@@ -125,6 +132,7 @@ private:
   ui::Interaction GameTab(Frame& f, const GameEntry& game, const Rect& rect, bool selected);
 
   void ListTabs();
+  void StepTab(ui::Context& ui, int step);
   bool IsSideBarId(ui::WidgetId id) const;
   ui::WidgetId FirstRowId(SettingsPage page) const;
 
@@ -135,6 +143,7 @@ private:
   SettingsPage page_ = SettingsPage::Graphics;
   ui::WidgetId capturing_ = ui::kNoWidget;
   ui::WidgetId lastFocus_ = ui::kNoWidget;
+  float listBottom_ = 0.0f;
   std::vector<GameEntry> entries_;  // what SetGames was given, but for what has no settings
   std::vector<GameEntry> games_;    // those of them the page shown has tabs for
   std::string gameId_;  // game shown on the Games and Mods pages

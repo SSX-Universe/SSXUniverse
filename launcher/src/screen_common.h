@@ -1,6 +1,7 @@
 #pragma once
 
 // Layout and drawing shared by the launcher's screens (private to the launcher library).
+#include "ssx/render/button_images.h"
 #include "ssx/render/canvas.h"
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
@@ -52,14 +53,24 @@ inline constexpr float kIconMargin = 24.0f;
 inline constexpr float kIconGap = 12.0f;
 // Draws the button's plate and focus ring; returns the interaction so the caller can draw the
 // icon (in IconColor) and act on a click.
-ui::Interaction IconButtonPlate(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& rect, float* hot);
+ui::Interaction IconButtonPlate(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& rect, float* hot,
+                                ui::InteractFlags flags = ui::InteractFlags::None);
 inline Color IconColor(const ui::Theme& theme, float hot) { return theme.Ink(0.85f + 0.15f * hot); }
 // An X button, as in the top-right corner of the main screen.
-bool CloseButton(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& rect);
+bool CloseButton(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& rect, ui::InteractFlags flags = ui::InteractFlags::None);
 
 // A heading over a group of rows, with a line to the end of `width`. It takes kHeadingHeight of the list.
 inline constexpr float kHeadingHeight = 62.0f;
 void DrawHeading(const ScreenFrame& f, const ui::Theme& theme, float x, float y, float width, std::string_view text);
+
+// What the buttons do on a screen, in a line of pictures and words from `x`, centred on `y` (virtual units). Those that
+// don't fit in `width` go on a line under it. Accept is South and Back is East, whichever way round the player has them.
+struct ButtonHint {
+  render::PromptButton button = render::PromptButton::South;
+  std::string word;
+  render::PromptButton second = render::PromptButton::Count;  // a second one that goes with it
+};
+void DrawHints(const ScreenFrame& f, const ui::Theme& theme, render::ButtonImages& buttons, float x, float y, float width, Color color, std::span<const ButtonHint> hints);
 
 // Small dim line of text, used for notes under a settings page. Shrunk if the screen ends first.
 void DrawNote(const ScreenFrame& f, const ui::Theme& theme, float x, float y, std::string_view text);

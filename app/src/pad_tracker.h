@@ -18,7 +18,7 @@ public:
   void OnEvent(const platform::Event& event);
   void Update(float dt);
 
-  // What the keyboard's keys stand for: each a key and an input of a controller, by name: south, east, west, north, back,
+  // What the keyboard's keys, and the mouse's buttons and wheel, stand for: each a key and an input of a controller, by name: south, east, west, north, back,
   // start, left_shoulder, right_shoulder, left_trigger, right_trigger, up, down, left, right (the d-pad), and left_stick
   // and right_stick with _up, _down, _left or _right after them. Other names do nothing.
   void SetKeys(std::vector<std::pair<platform::Key, std::string>> keys) { bindings_ = std::move(keys); }
@@ -36,10 +36,18 @@ private:
     SsxPadState state{};
   };
   Pad* Find(u32 id);
+  // The wheel has no way of being held: a notch is a short press of its own.
+  struct Wheel {
+    float turned = 0.0f;  // notches still to be played
+    float left = 0.0f;    // of the press, or of the pause after it (seconds)
+    bool down = false;
+  };
+  void Turn(Wheel& wheel, platform::Key key, float dt);
   void AddKeyboard(SsxPadState& state) const;
 
   std::vector<Pad> pads_;
   std::array<bool, static_cast<size_t>(platform::Key::Count)> keys_{};
+  Wheel wheelUp_, wheelDown_;
   std::vector<std::pair<platform::Key, std::string>> bindings_;
   float comboHeld_ = 0.0f;
   bool leave_ = false;

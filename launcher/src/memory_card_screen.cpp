@@ -153,6 +153,10 @@ const SavedGame* MemoryCardScreen::Selected() const {
   return c && selected_ >= 0 && selected_ < static_cast<int>(c->saves.size()) ? &c->saves[static_cast<size_t>(selected_)] : nullptr;
 }
 
+void MemoryCardScreen::ShowCard(int shelf, int card) {
+  shelf_ = shelf, card_ = card, selected_ = scroll_ = 0;
+}
+
 int MemoryCardScreen::OtherCard() const {
   if (shelf_ < 0 || shelf_ >= static_cast<int>(shelves_.size())) return -1;
   const int n = static_cast<int>(shelves_[static_cast<size_t>(shelf_)].cards.size());
@@ -244,6 +248,32 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
   say(theme_.fontSemiBold, 56, kMargin, 80, kText, card ? card->name : "Memory cards");
   if (card && card->freeBytes > 0) say(theme_.fontSemiBold, 34, kMargin, 140, kText, std::format("{} KB free", Grouped(card->freeBytes / 1024)));
   // Under it, whose cards these are and the others to choose from.
+  // The one that has the focus is shown, and Accept on it goes to its saves. The shoulder buttons go from card to card.
+  int cards = 0;
+  if (browsing) {
+    std::vector<std::pair<int, int>> all;
+    int at = 0;
+    for (int si = 0; si < static_cast<int>(shelves_.size()); ++si) {
+      for (int ci = 0; ci < static_cast<int>(shelves_[static_cast<size_t>(si)].cards.size()); ++ci) {
+        if (si == shelf_ && ci == card_) at = static_cast<int>(all.size());
+        all.emplace_back(si, ci);
+      }
+    }
+    cards = static_cast<int>(all.size());
+    if (const int step = (ui.Input().navNextTab ? 1 : 0) - (ui.Input().navPrevTab ? 1 : 0); step != 0 && cards > 1) {
+      const bool onCard = ui.FocusedId() == CardId(shelf_, card_);
+      const auto [si, ci] = all[static_cast<size_t>((at + step + cards) % cards)];
+      ShowCard(si, ci);
+      if (onCard) ui.SetFocus(CardId(si, ci));
+      else focusNext_ = true;
+      ui.AddCue(ui::Cue::Move);
+    }
+    for (const auto& [si, ci] : all) {
+      if (ui.UsingNav() && ui.FocusedId() == CardId(si, ci) && !(si == shelf_ && ci == card_)) ShowCard(si, ci);
+    }
+    card = Card();
+    chosen = Selected();
+  }
   {
     float x = kMargin;
     for (int si = 0; si < static_cast<int>(shelves_.size()); ++si) {
@@ -253,7 +283,8 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
                                                         : std::format("Memory Card {}", ci + 1);
         const float w = 40.0f + canvas.MeasureText(theme_.fontSemiBold, 30 * s, label) / s;
         if (ui::Button(ui, canvas, dark, CardId(si, ci), f.R(x, 175, w, 52), label, si == shelf_ && ci == card_)) {
-          shelf_ = si, card_ = ci, selected_ = 0;
+          ShowCard(si, ci);
+          focusNext_ = ui.AcceptedByNav(CardId(si, ci));
           card = Card();
           chosen = Selected();
         }
@@ -280,7 +311,25 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
   // The icons, five to a row, standing free: the chosen one turns in a glow, the others face ahead.
   if (card && browsing) {
     constexpr int kColumns = 5;
-    const float cell = std::min(300.0f, (f.W - 2 * kMargin) / kColumns), row = 220.0f, top = 300.0f;
+    const float cell = std::min(300.0f, (f.W - 2 * kMargin) / kColumns), row = 220.0f, listTop = 260.0f;
+    const int count = static_cast<int>(card->saves.size()), rows = (count + kColumns - 1) / kColumns;
+    const float viewH = f.H - listTop - 110.0f;  // down to what the buttons do
+    const int most = std::max(0, static_cast<int>(std::ceil(static_cast<float>(rows) * row - viewH)));
+    const Rect view = f.R(0, listTop, f.W, viewH);
+    if (focusNext_ && selected_ < count) ui.SetFocus(SaveId(selected_));
+    if (const ui::InputFrame& in = ui.Input(); in.wheel != 0.0f && view.Contains(in.mousePos)) scroll_ -= static_cast<int>(std::lround(in.wheel * row));
+    if (const ui::WidgetId focus = ui.FocusedId(); focus != lastFocus_) {
+      lastFocus_ = focus;
+      for (int i = 0; i < count; ++i) {
+        const int from = static_cast<int>(static_cast<float>(i / kColumns) * row);
+        if (SaveId(i) == focus && ui.UsingNav()) scroll_ = std::clamp(scroll_, std::min(static_cast<int>(std::ceil(static_cast<float>(from) + row - viewH)), from), from);
+      }
+    }
+    scroll_ = std::clamp(scroll_, 0, most);
+    ui::ScrollBar(ui, canvas, dark, ui::HashId("saves_scroll"), f.R(f.W - 60, listTop, 10, viewH), scroll_, static_cast<int>(viewH), static_cast<int>(viewH) + most);
+    const float top = listTop + (most > 0 ? 0.0f : std::min(40.0f, viewH - static_cast<float>(rows) * row)) - static_cast<float>(scroll_);
+    canvas.PushClip(view);
+    ui.SetPointerArea(view);
     const float left = (f.W - cell * kColumns) * 0.5f;
     if (card->saves.empty()) {
       const std::string empty = "There are no saves on this card.";
@@ -289,11 +338,11 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
     for (int i = 0; i < static_cast<int>(card->saves.size()); ++i) {
       const float x = left + static_cast<float>(i % kColumns) * cell, y = top + static_cast<float>(i / kColumns) * row;
       const ui::Interaction ia = ui.Interact(SaveId(i), f.R(x, y, cell, row));
-      if (focusNext_ && i == selected_) {
-        ui.SetFocus(SaveId(i));
-        focusNext_ = false;
-      }
+      if (focusNext_ && i == selected_) focusNext_ = false;
       if (ia.focused) selected_ = i;
+      if (i < kColumns) ui.LinkNav(SaveId(i), ui::NavDirection::Up, CardId(shelf_, card_));
+      if (i + kColumns >= count && i / kColumns < rows - 1) ui.LinkNav(SaveId(i), ui::NavDirection::Down, SaveId(count - 1));  // the last row is shorter
+      if (y + row < listTop || y > listTop + viewH) continue;
       const bool on = i == selected_;
       const float hot = ui.Animate(SaveId(i) ^ 0x5A5A5A5Au, on ? 1.0f : 0.0f);
       const Vec2 centre((x + cell * 0.5f) * s, (y + row * 0.5f) * s);
@@ -304,6 +353,9 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
         focusNext_ = true;
       }
     }
+    ui.ClearPointerArea();
+    canvas.PopClip();
+    ui.LinkNav(CardId(shelf_, card_), ui::NavDirection::Down, SaveId(selected_));
     if (focusNext_ && card->saves.empty()) {
       ui.SetFocus(CardId(shelf_, card_));
       focusNext_ = false;
@@ -311,10 +363,12 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
   }
 
   // Bottom right: what the buttons do, with the PS2 pad's marks.
+  bool back = false;
   {
     const float y = f.H - 70.0f;
     float x = f.W - kMargin;
     const auto hint = [&](int mark, const std::string& word) {
+      const float end = x;
       const float w = canvas.MeasureText(theme_.fontSemiBold, 38 * s, word) / s;
       x -= w;
       say(theme_.fontSemiBold, 38, x, y, kText, word);
@@ -329,15 +383,25 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
       } else {
         canvas.StrokeCircle(c, 12 * s, Color(1.0f, 0.45f, 0.4f, 1.0f), 4 * s);
       }
+      // The way back for fingers and the mouse, which have no such button.
+      if (mark == 1 && ui.Interact(ui::HashId("cards_back"), f.R(x - 20, y - 40, end - x + 40, 80), ui::InteractFlags::NoFocus).clicked) back = true;
       x -= 50.0f;
     };
+    ui.SetInteractionEnabled(true);
     hint(1, "Back");
     hint(0, browsing ? "Enter" : "Choose");
+    if (browsing && cards > 1 && buttons_) {
+      const float w = canvas.MeasureText(theme_.fontSemiBold, 38 * s, "Next card") / s;
+      const Rect right = f.R(x - w - 80, y - 19, 66, 38), left = f.R(x - w - 146, y - 19, 66, 38);
+      if (buttons_->Draw(canvas, render::PromptButton::LeftShoulder, left) && buttons_->Draw(canvas, render::PromptButton::RightShoulder, right)) {
+        say(theme_.fontSemiBold, 38, x - w, y, kText, "Next card");
+      }
+    }
   }
   ui.SetInteractionEnabled(true);
 
   if (browsing) {
-    if (ui.Input().navCancel) result = Result::Leave;
+    if (ui.Input().navCancel || back) result = Result::Leave;
     return result;
   }
 
@@ -392,20 +456,20 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
     if (ui::Button(ui, canvas, dark, id, f.R(bx, y, std::min(bw, 620.0f), 84), buttons[i].first, i == 0)) pressed = buttons[i].second;
     y += 104;
   }
-  if (ui.Input().navCancel && pressed < 0) pressed = mode_ == Mode::Actions ? 0 : 1;
+  if ((ui.Input().navCancel || back) && pressed < 0) pressed = mode_ == Mode::Actions ? 0 : 1;
 
-  const auto back = [&](Mode to) {
+  const auto show = [&](Mode to) {
     mode_ = to;
     focusNext_ = true;
   };
   switch (pressed) {
-    case 0: back(Mode::Browse); break;  // focus goes back to the save
-    case 1: back(mode_ == Mode::Message ? Mode::Browse : Mode::Actions); break;
+    case 0: show(Mode::Browse); break;  // focus goes back to the save
+    case 1: show(mode_ == Mode::Message ? Mode::Browse : Mode::Actions); break;
     case 10: {
       const SaveCard& to = shelves_[static_cast<size_t>(shelf_)].cards[static_cast<size_t>(other)];
       const bool there = chosen && std::any_of(to.saves.begin(), to.saves.end(), [&](const SavedGame& g) { return g.folder == chosen->folder; });
       if (there) {
-        back(Mode::ConfirmCopy);
+        show(Mode::ConfirmCopy);
         break;
       }
       [[fallthrough]];
@@ -414,16 +478,16 @@ MemoryCardScreen::Result MemoryCardScreen::Update(ui::Context& ui, render::Canva
       if (chosen && other >= 0) {
         const bool ok = CopySave(*chosen, shelves_[static_cast<size_t>(shelf_)].cards[static_cast<size_t>(other)]);
         message_ = ok ? "Copied to " + otherName + "." : "The save couldn't be copied.";
-        back(Mode::Message);
+        show(Mode::Message);
         result = Result::Changed;
       }
       break;
-    case 11: back(Mode::ConfirmDelete); break;
+    case 11: show(Mode::ConfirmDelete); break;
     case 12:
       if (chosen) {
         const bool ok = DeleteSave(*chosen);
         message_ = ok ? "The save was deleted." : "The save couldn't be deleted.";
-        back(Mode::Message);
+        show(Mode::Message);
         result = Result::Changed;
       }
       break;

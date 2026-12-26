@@ -337,7 +337,7 @@ void InfoRow(Context& ctx, render::Canvas& c, const Theme& theme, const Rect& ro
 }
 
 bool KeyBindRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id, const Rect& row, std::string_view label,
-                platform::Key& key, WidgetId& capturing) {
+                platform::Key& key, WidgetId& capturing, bool mouse) {
   const RowState st = RowBegin(ctx, c, theme, id, row, label, InteractFlags::None, true);
   bool changed = false;
 
@@ -345,24 +345,25 @@ bool KeyBindRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id
     const InputFrame& raw = ctx.RawInput();
     const bool cancel = raw.keyPressed == platform::Key::Escape ||
                         (raw.navCancel && raw.keyPressed == platform::Key::Unknown) ||  // gamepad Back
-                        (raw.mousePressed && !row.Contains(raw.mousePos));
+                        (raw.mousePressed && !(mouse && raw.mouseKey != platform::Key::Unknown) && !row.Contains(raw.mousePos));
+    const platform::Key pressed = raw.keyPressed != platform::Key::Unknown || !mouse ? raw.keyPressed : raw.mouseKey;
     if (cancel) {
       capturing = kNoWidget;
       ctx.SetKeyCapture(false);
-    } else if (raw.keyPressed != platform::Key::Unknown) {
-      changed = raw.keyPressed != key;
-      key = raw.keyPressed;
+    } else if (pressed != platform::Key::Unknown) {
+      changed = pressed != key;
+      key = pressed;
       capturing = kNoWidget;
       ctx.SetKeyCapture(false);
     }
   } else if (st.ia.clicked && capturing == kNoWidget) {
     capturing = id;
-    ctx.SetKeyCapture(true);
+    ctx.SetKeyCapture(true, mouse);
   }
 
   const float s = ctx.Scale();
   const bool listening = capturing == id;
-  const std::string_view text = listening ? std::string_view("Press a key") : std::string_view(platform::KeyLabel(key));
+  const std::string_view text = listening ? std::string_view(mouse ? "Press a key or mouse button" : "Press a key") : std::string_view(platform::KeyLabel(key));
   const float px = kValuePx * s * 0.9f;
   const float w = std::max(170 * s, c.MeasureText(theme.fontSemiBold, px, text) + 40 * s);
   const Rect pill(row.Right() - kPad * s - w, row.Center().y - 22 * s, w, 44 * s);
