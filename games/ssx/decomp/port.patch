@@ -363,7 +363,7 @@ index 4c95709..6139f51 100644
  struct tUnknown165568Data {
      char Unknown00[8];
 diff --git a/src/_Unknown/tu_00170B68.cpp b/src/_Unknown/tu_00170B68.cpp
-index 1c44123..1ee33e2 100644
+index 1c44123..c2e15fe 100644
 --- a/src/_Unknown/tu_00170B68.cpp
 +++ b/src/_Unknown/tu_00170B68.cpp
 @@ -7,8 +7,8 @@
@@ -509,7 +509,7 @@ index 1c44123..1ee33e2 100644
      STREAM_setfilter(gMovieStream, 1, 0xFFFF, 0x4353, 2);
      int file = STREAM_queuefile(gMovieStream, name, 0, 0);
      func_0024A290();
-@@ -237,6 +276,25 @@ int playMovie(const char* name)
+@@ -237,6 +276,28 @@ int playMovie(const char* name)
          EE_READ_COUNT(start); // timing left from the debug build, here and below; the counts are never used
          func_0024A560(player, picture, 0x4B0);
          EE_READ_COUNT(end);
@@ -526,7 +526,10 @@ index 1c44123..1ee33e2 100644
 +            SYNCTASK_run(0);
 +            port::film_wait();
 +        }
-+        if (libticks - due < 4) {
++        // Where decoding can't keep up every picture is late: then one in eight is shown all the same.
++        static int dropped;
++        if (libticks - due < 4 || ++dropped >= 8) {
++            dropped = 0;
 +            uploadMovieFrame(player, picture);
 +        }
 +        checkMovieSkip();
@@ -535,7 +538,7 @@ index 1c44123..1ee33e2 100644
          uploadMovieFrame(player, picture);
          if (request < 0) {
              drainMovieStream(sound);
-@@ -255,8 +313,16 @@ int playMovie(const char* name)
+@@ -255,8 +316,16 @@ int playMovie(const char* name)
              SNDSTRM_requeststatus(request, &status);
              SYNCTASK_run(0);
              checkMovieSkip();
@@ -552,7 +555,7 @@ index 1c44123..1ee33e2 100644
      SNDSTRM_destroy(stream);
      STREAM_destroy(gMovieStream);
      func_0024A520(player);
-@@ -437,7 +503,7 @@ void cFE3DCharSelScreen::addScreenEntries()
+@@ -437,7 +506,7 @@ void cFE3DCharSelScreen::addScreenEntries()
          addObject(0x12C, 8);
      }
      addScreenObjects(1, 0xFF);
@@ -561,7 +564,7 @@ index 1c44123..1ee33e2 100644
      if (players < 4) if (!(players < 0)) {
          setEntries(D_00280F38, UnknownB3C->Unknown46C, -1);
      }
-@@ -479,7 +545,7 @@ void cFE3DCharSelScreen::addScreenEntries()
+@@ -479,7 +548,7 @@ void cFE3DCharSelScreen::addScreenEntries()
      }
      showRanking(this);
      for (unsigned int j = 0; j < 8; j++) {
@@ -570,7 +573,7 @@ index 1c44123..1ee33e2 100644
              addObject(D_00280FE0[j].Object, 9);
          } else {
              addHiddenObject(D_00280FE0[j].Object, 9);
-@@ -652,7 +718,7 @@ int D_00281020[49] = {
+@@ -652,7 +721,7 @@ int D_00281020[49] = {
  
  // The unit's small variables.
  int D_002C4910 = 0;
@@ -635,7 +638,7 @@ index cb64195..2f93f50 100644
          ::operator delete(list);
      }
 diff --git a/src/_Unknown/tu_00177900.cpp b/src/_Unknown/tu_00177900.cpp
-index e269aba..7c69288 100644
+index e269aba..d6d2457 100644
 --- a/src/_Unknown/tu_00177900.cpp
 +++ b/src/_Unknown/tu_00177900.cpp
 @@ -18,12 +18,20 @@ void setTrackSelectMode(class cFE3DScreen* screen, int mode);
@@ -735,7 +738,7 @@ index e269aba..7c69288 100644
      matrix.translate(scaled);
      body->poseBody(&matrix);
      t4Matrix boardMatrix;
-@@ -2645,11 +2698,11 @@ struct tPlainVector {
+@@ -2645,11 +2698,15 @@ struct tPlainVector {
  struct tPlainColour {
      float R, G, B;
  } __attribute__((aligned(16)));
@@ -755,6 +758,10 @@ index e269aba..7c69288 100644
 +tPlainColour gBoardObjectColour0;
 +tPlainColour gBoardObjectColour1;
 +tPlainColour gBoardObjectColour2;
++#ifdef SSX1_PORT
++// PORT: run at start-up, as the original's compiler had it: nothing calls it.
++__attribute__((constructor)) static void initBoardObjectValuesAtStart() { initBoardObjectValues(); }
++#endif
 diff --git a/src/_Unknown/tu_0017EA00.cpp b/src/_Unknown/tu_0017EA00.cpp
 index 8a1f47f..3a39f8b 100644
 --- a/src/_Unknown/tu_0017EA00.cpp
@@ -965,195 +972,59 @@ index 28f55c6..2082035 100644
                          }
                      }
 diff --git a/src/_Unknown/tu_001EAE80.cpp b/src/_Unknown/tu_001EAE80.cpp
-index d92a721..f59918b 100644
+index d92a721..ef92399 100644
 --- a/src/_Unknown/tu_001EAE80.cpp
 +++ b/src/_Unknown/tu_001EAE80.cpp
-@@ -1,69 +1,75 @@
--#include "common.h"
--#include "string.h"
--#include "bxassert.h"
--#include "realmem.h"
--
--// Six pools that hand out 128-byte aligned blocks and are reset whole (descriptive names).
--extern "C" {
--extern int kPoolSizes[6]; // each pool's size
--extern int gPoolUsed[6]; // what is used of it
--static char* gBlockPools[6]; // the blocks
--static char* gBlockPoolNext[6]; // where the next one goes
--}
--#include "_Unknown/tu_001EAE80.h"
--
--void func_001EAE80(int pool)
--{
--    ASSERT(pool < 6);
--    gPoolUsed[pool] = 0;
--    gBlockPoolNext[pool] = ps2_ptr_cast<char*>((ps2_ptr_cast<int>(gBlockPools[pool]) + 0x7F) / 0x80 * 0x80);
--}
--
--void func_001EAED8()
--{
--    for (int i = 0; i < 6; i++) {
--        gBlockPools[i] = new ("MdfPool", 0) char[kPoolSizes[i]];
--        func_001EAE80(i);
--    }
--}
--
--void func_001EAF88()
--{
--    for (int i = 0; i < 6; i++) {
--        delete gBlockPools[i];
--        gBlockPools[i] = 0;
--    }
--}
--
--char* func_001EAFD8(unsigned int pool, int size)
--{
--    ASSERT(pool < 6);
--    int step = size / 0x80 * 0x80 + 0x80;
--    gPoolUsed[pool] += step;
--    ASSERT(gPoolUsed[pool] <= kPoolSizes[pool]);
--    char* block = gBlockPoolNext[pool];
--    gBlockPoolNext[pool] = block + step;
--    return block;
--}
--
--tUnknown1EB0C0::tUnknown1EB0C0()
--{
--    func_001EB0C0();
--}
--
--tUnknown1EB0C0::~tUnknown1EB0C0()
--{
--    func_001EB0C0();
--}
--
--void tUnknown1EB0C0::func_001EB0C0()
--{
--    Unknown00 = 0;
--    MEM_fill(Unknown38, -1, sizeof(Unknown38));
--}
--
--// The unit's initialised data (retail's values; scripts/check_data.py compares them).
--// Each pool's size.
--int kPoolSizes[6] = { 400000, 400000, 400000, 400000, 400000, 400000 };
--
--int gPoolUsed[6] = { 0 };
-+#include "common.h"
-+#include "string.h"
-+#include "bxassert.h"
-+#include "realmem.h"
-+
-+// Six pools that hand out 128-byte aligned blocks and are reset whole (descriptive names).
-+extern "C" {
-+extern int kPoolSizes[6]; // each pool's size
-+extern int gPoolUsed[6]; // what is used of it
-+static char* gBlockPools[6]; // the blocks
-+static char* gBlockPoolNext[6]; // where the next one goes
-+}
-+#include "_Unknown/tu_001EAE80.h"
+@@ -11,10 +11,16 @@ static char* gBlockPools[6]; // the blocks
+ static char* gBlockPoolNext[6]; // where the next one goes
+ }
+ #include "_Unknown/tu_001EAE80.h"
 +#ifdef SSX1_PORT
 +#include "game/graphics_char.h"
 +#endif
-+
-+void func_001EAE80(int pool)
-+{
-+    ASSERT(pool < 6);
+ 
+ void func_001EAE80(int pool)
+ {
+     ASSERT(pool < 6);
 +#ifdef SSX1_PORT
 +    port::gfx::free_rider_meshes(pool); // PORT: of the models that were in it
 +#endif
-+    gPoolUsed[pool] = 0;
-+    gBlockPoolNext[pool] = ps2_ptr_cast<char*>((ps2_ptr_cast<int>(gBlockPools[pool]) + 0x7F) / 0x80 * 0x80);
-+}
-+
-+void func_001EAED8()
-+{
-+    for (int i = 0; i < 6; i++) {
-+        gBlockPools[i] = new ("MdfPool", 0) char[kPoolSizes[i]];
-+        func_001EAE80(i);
-+    }
-+}
-+
-+void func_001EAF88()
-+{
-+    for (int i = 0; i < 6; i++) {
-+        delete gBlockPools[i];
-+        gBlockPools[i] = 0;
-+    }
-+}
-+
-+char* func_001EAFD8(unsigned int pool, int size)
-+{
-+    ASSERT(pool < 6);
-+    int step = size / 0x80 * 0x80 + 0x80;
-+    gPoolUsed[pool] += step;
-+    ASSERT(gPoolUsed[pool] <= kPoolSizes[pool]);
-+    char* block = gBlockPoolNext[pool];
-+    gBlockPoolNext[pool] = block + step;
-+    return block;
-+}
-+
-+tUnknown1EB0C0::tUnknown1EB0C0()
-+{
-+    func_001EB0C0();
-+}
-+
-+tUnknown1EB0C0::~tUnknown1EB0C0()
-+{
-+    func_001EB0C0();
-+}
-+
-+void tUnknown1EB0C0::func_001EB0C0()
-+{
-+    Unknown00 = 0;
-+    MEM_fill(Unknown38, -1, sizeof(Unknown38));
-+}
-+
-+// The unit's initialised data (retail's values; scripts/check_data.py compares them).
-+// Each pool's size.
+     gPoolUsed[pool] = 0;
+     gBlockPoolNext[pool] = ps2_ptr_cast<char*>((ps2_ptr_cast<int>(gBlockPools[pool]) + 0x7F) / 0x80 * 0x80);
+ }
+@@ -64,6 +70,6 @@ void tUnknown1EB0C0::func_001EB0C0()
+ 
+ // The unit's initialised data (retail's values; scripts/check_data.py compares them).
+ // Each pool's size.
+-int kPoolSizes[6] = { 400000, 400000, 400000, 400000, 400000, 400000 };
 +int kPoolSizes[6] = { 420000, 420000, 420000, 420000, 420000, 420000 }; // PORT: 400000, but the meshes' records are larger
-+
-+int gPoolUsed[6] = { 0 };
+ 
+ int gPoolUsed[6] = { 0 };
 diff --git a/src/_Unknown/tu_001EB0E0.cpp b/src/_Unknown/tu_001EB0E0.cpp
-index d8fdb63..b86f5ae 100644
+index d8fdb63..bff1c00 100644
 --- a/src/_Unknown/tu_001EB0E0.cpp
 +++ b/src/_Unknown/tu_001EB0E0.cpp
-@@ -1,516 +1,502 @@
--#include "common.h"
--#include "bxassert.h"
--#include "realmem.h"
--#include "render/unknown295e90.h"
--#include "render/bxps2tex.h"
--struct tUnknown1EB258 {
--    void loadShapeFile(const char* name);
--    void loadShapes(void* data);
--    void func_001EB370(const char* name);
--    void func_001EB3B8(void* data);
--};
--extern "C" {
--void* FILE_loadpack(const char* name, int flags);
--
--}
--struct tUnknown1EB530 {
--    int getTextureIndex(int index);
--    int Count;
--    int Unknown04[13];
--    int Unknown38[1];
--};
+@@ -1,4 +1,5 @@
+ #include "common.h"
++#include "_Unknown/tu_001EC068.h" // PORT: tUnknown1EBC68, one class for both files
+ #include "bxassert.h"
+ #include "realmem.h"
+ #include "render/unknown295e90.h"
+@@ -19,10 +20,6 @@ struct tUnknown1EB530 {
+     int Unknown04[13];
+     int Unknown38[1];
+ };
 -struct tUnknown1EBC48 {
 -    char* allocate(int size);
 -    int Unknown00;
 -};
--char* func_001EAFD8(unsigned int pool, int size);
--// The members of the loader below that these functions use: up to ten four-letter tags and their textures
--// (descriptive names).
--struct tUnknown1EB0E0 {
--    void addFixedTextures();
--    int addTag(const char* tag);
--    int findTexture(const char* tag);
--    int Count;
--    char Tags[10][5];
--    int Textures[10];
--};
+ char* func_001EAFD8(unsigned int pool, int size);
+ // The members of the loader below that these functions use: up to ten four-letter tags and their textures
+ // (descriptive names).
+@@ -34,17 +31,6 @@ struct tUnknown1EB0E0 {
+     char Tags[10][5];
+     int Textures[10];
+ };
 -// A block of packets and vertex data (descriptive names); the four offsets become pointers.
 -struct tUnknown1EBB68 {
 -    void relocateAndScale(int base, float scale);
@@ -1165,51 +1036,13 @@ index d8fdb63..b86f5ae 100644
 -    int Unknown14;
 -    int Unknown18;
 -};
--extern "C" {
--void* SHAPE_findentryz(void* file, const char* tag);
--int func_0025BF10(const char* a, const char* b, int length);
--char* scalePositionPackets(char* data, float scale);
--char* scaleColourPackets(char* data, float scale);
--char* scaleStripPackets(char* data, float scale);
--}
--struct tUnknown1EB2A0Name { // "plr": three bytes are copied
--    char Text[3];
--};
--extern tUnknown1EB2A0Name D_002C54D0[];
--char* scaleVertexPackets(char* data, float scale);
--// The length of a packet, from a tag of a chain (descriptive names).
--static inline int tagQwords(unsigned long long tag) { return static_cast<int>(tag) & 0xFFFF; }
--static inline int tagId(unsigned long long tag) { return static_cast<int>(tag >> 28) & 7; }
--// Makes the chain's link relative to the chain's start an address.
--static inline void relocateTag(char* data, const char* start)
--{
--    unsigned long long tag = *ps2_ptr_cast<unsigned long long*>(data);
--    int id = tagId(tag);
--    ASSERT(id == 3);
--    unsigned long long address = ps2_ptr_cast<unsigned int>(start + static_cast<int>(tag >> 32));
--    *ps2_ptr_cast<unsigned long long*>(data) = address << 32 | (tag & 0xFFFFFFFFu);
--}
--static inline void relocateLink(unsigned long long& tag, char* data, const char* start)
--{
--    tag = *ps2_ptr_cast<unsigned long long*>(data);
--    int offset = static_cast<int>(tag >> 32);
--    int id = tagId(tag);
--    ASSERT(id == 3);
--    unsigned long long address = ps2_ptr_cast<unsigned int>(start + offset);
--    *ps2_ptr_cast<unsigned long long*>(data) = address << 32 | (tag & 0xFFFFFFFFu);
--}
--static inline float* scaleVertices(float* vertex, int count, float scale)
--{
--    for (int j = 0; j < count; j++) {
--        vertex[0] *= scale;
--        vertex[1] *= scale;
--        vertex[2] *= scale;
--        vertex += 3;
--    }
--    return vertex;
--}
--// A model loaded from a file (descriptive names): the file's 0x40-byte header, and a copy of its data with the
--// entries and vertex arrays the header's offsets point to. The same class as tu_001EC068's tUnknown1EC068.
+ extern "C" {
+ void* SHAPE_findentryz(void* file, const char* tag);
+ int func_0025BF10(const char* a, const char* b, int length);
+@@ -90,33 +76,6 @@ static inline float* scaleVertices(float* vertex, int count, float scale)
+ }
+ // A model loaded from a file (descriptive names): the file's 0x40-byte header, and a copy of its data with the
+ // entries and vertex arrays the header's offsets point to. The same class as tu_001EC068's tUnknown1EC068.
 -struct tUnknown1EBC68Header {
 -    char Unknown00[0x14];
 -    int Size;
@@ -1237,807 +1070,37 @@ index d8fdb63..b86f5ae 100644
 -    char* Normals;
 -    tUnknown1EBB68* Entries;
 -};
--extern "C" {
--void* func_0025A55C(void* dest, const void* src, int size); // memcpy
--}
--extern "C" char D_00000000[]; // the two VU1 programs, by their addresses in micro memory
--extern "C" char D_00000580[];
--
--void tUnknown1EB0E0::addFixedTextures()
--{
--    addTag("face");
--    addTag("head");
--    addTag("hair");
--    addTag("helm");
--    addTag("boot");
--    addTag("suit");
--    addTag("bord");
--    char* pixels = new ("dummy", 0x10) char[0x4000];
--    for (int i = 0; i < Count; i++) {
--        Textures[i] = D_00295E90.AddTexture(pixels, 0x80, 0x80, 3, 4, "plr", pixels, 1, 0);
--    }
--    if (pixels) {
--        delete[] pixels;
--    }
--}
--
--// Loads a file and hands it to the reader above.
--void tUnknown1EB258::loadShapeFile(const char* name)
--{
--    void* data = FILE_loadpack(name, 0x10);
--    loadShapes(data);
--    REAL__MEM_free(data);
--}
--
--void tUnknown1EB258::loadShapes(void* data)
--{
--    tUnknown1EB0E0* self = ps2_ptr_cast<tUnknown1EB0E0*>(this);
--    for (int i = 0; i < self->Count; i++) {
--        void* shape = SHAPE_findentryz(data, self->Tags[i]);
--        if (shape) {
--            char name[0x10];
--            *ps2_ptr_cast<tUnknown1EB2A0Name*>(name) = D_002C54D0[0];
--            self->Textures[i] = D_00295E90.AddTexture(static_cast<SHAPE*>(shape), name, 0);
--        }
--    }
--}
--
--void tUnknown1EB258::func_001EB370(const char* name)
--{
--    void* data = FILE_loadpack(name, 0x10);
--    func_001EB3B8(data);
--    REAL__MEM_free(data);
--}
--
--void tUnknown1EB258::func_001EB3B8(void* data)
--{
--    tUnknown1EB0E0* self = ps2_ptr_cast<tUnknown1EB0E0*>(this);
--    int count = self->Count;
--    for (int i = 0; i < count; i++) {
--        int texture = ps2_ptr_cast<tUnknown1EB530*>(this)->getTextureIndex(i);
--        void* shape = SHAPE_findentryz(data, self->Tags[i]);
--        if (shape && texture >= 0) {
--            D_00295E90.SetNewTextureData(static_cast<SHAPE*>(shape), texture);
--        }
--    }
--}
--
--int tUnknown1EB0E0::addTag(const char* tag)
--{
--    for (int i = 0; i < Count; i++) {
--        if (func_0025BF10(Tags[i], tag, 4) == 0) {
--            return i;
--        }
--    }
--    ASSERT(Count < 10);
--    MEM_copy(Tags[Count], tag, 4);
--    Tags[Count][4] = 0;
--    return Count++;
--}
--
--int tUnknown1EB530::getTextureIndex(int index)
--{
--    ASSERT(index < Count);
--    return Unknown38[index];
--}
--
--int tUnknown1EB0E0::findTexture(const char* tag)
--{
--    for (int i = 0; i < Count; i++) {
--        if (func_0025BF10(Tags[i], tag, 4) == 0) {
--            return Textures[i];
--        }
--    }
--    return -1;
--}
--
--// The bytes a packet of vertex data takes, with its header: its bytes, and the quadwords that are full.
--static inline int packetLength(int bytes, int quads)
--{
--    return bytes % 16 ? quads * 16 + 0x40 : quads * 16 + 0x30;
--}
--
--// Scales the positions of a chain of packets that carry colours and a second array before them, and relocates the
--// links; returns where the chain ends (descriptive reading).
--char* scaleColourPackets(char* start, float scale)
--{
--    char* data = start;
--    int done = 0;
--    unsigned long long tag;
--    int id;
--    int qwords;
--    do {
--        int count = 0;
--        tag = *ps2_ptr_cast<unsigned long long*>(data);
--        id = tagId(tag);
--        qwords = tagQwords(tag);
--        ASSERT(id == 1);
--        data += 0x10;
--        int blocks = *ps2_ptr_cast<int*>(data + 0x20);
--        for (int i = 0; i < blocks; i++) {
--            count += *ps2_ptr_cast<const int*>(data + 0x30 + i * 16);
--        }
--        data += qwords * 16;
--        tag = *ps2_ptr_cast<unsigned long long*>(data);
--        id = tagId(tag);
--        qwords = tagQwords(tag);
--        ASSERT(id == 1);
--        data += 0x10;
--        for (int i = 0; i < count; i++) {
--        }
--        // The address of the second array, then the length of that array: one variable, as retail's registers show.
--        int next = ps2_ptr_cast<int>(data + packetLength(count * 4, count * 4 / 16));
--        ASSERT(next);
--        char* normals = ps2_ptr_cast<char*>(next);
--        next = packetLength(count * 6, count * 6 / 16);
--        float* vertex = ps2_ptr_cast<float*>(normals + next + 0x30);
--        scaleVertices(vertex, count, scale);
--        data += qwords * 16;
--        relocateLink(tag, data, start);
--        data += 0x10;
--        tag = *ps2_ptr_cast<unsigned long long*>(data);
--        id = tagId(tag);
--        qwords = tagQwords(tag);
--        if (id == 6) {
--            data += 0x10;
--            data += qwords * 16;
--            done = 1;
--        }
--    } while (!done);
--    return data;
--}
--
--// The same for a chain whose first packet lists strips: each entry gives how many positions to scale and how many
--// to pass over.
--char* scaleStripPackets(char* start, float scale)
--{
--    char* data = start;
--    int done = 0;
--    unsigned long long tag;
--    do {
--        tag = *ps2_ptr_cast<unsigned long long*>(data);
--        int id = tagId(tag);
--        int qwords = tagQwords(tag);
--        ASSERT(id == 1);
--        ASSERT(id >= 0); // compiled out like the two below; they decide the masks' order and the registers
--        data += 0x10;
--        int size = qwords * 16;
--        int blocks = *ps2_ptr_cast<int*>(data + 0x20);
--        const int* header = ps2_ptr_cast<const int*>(data + 0x30);
--        float* vertex = ps2_ptr_cast<float*>(ps2_ptr_cast<char*>(const_cast<int*>(header)) + (blocks * 16 + 0x30));
--        for (int i = 0; i < blocks; i++) {
--            int count = header[1];
--            ASSERT(count);
--            for (int j = 0; j < count; j++) {
--                vertex[0] *= scale;
--                vertex[1] *= scale;
--                vertex[2] *= scale;
--                vertex += 3;
--            }
--            vertex += header[2] * 3;
--            header += 4;
--        }
--        ASSERT(data);
--        data += size;
--        relocateLink(tag, data, start);
--        data += 0x10;
--        tag = *ps2_ptr_cast<unsigned long long*>(data);
--        int endId = tagId(tag);
--        int endQwords = tagQwords(tag);
--        if (endId == 6) {
--            data += 0x10;
--            data += endQwords * 16;
--            done = 1;
--        }
--    } while (!done);
--    return data;
--}
--
--// The same for a chain whose second packet holds only positions.
--char* scalePositionPackets(char* start, float scale)
--{
--    char* data = start;
--    int done = 0;
--    unsigned long long tag;
--    int id;
--    int qwords;
--    do {
--        int count = 0;
--        tag = *ps2_ptr_cast<unsigned long long*>(data);
--        id = tagId(tag);
--        qwords = tagQwords(tag);
--        ASSERT(id == 1);
--        ASSERT(id >= 0);
--        data += 0x10;
--        int blocks = *ps2_ptr_cast<int*>(data + 0x20);
--        for (int i = 0; i < blocks; i++) {
--            count += *ps2_ptr_cast<const int*>(data + 0x30 + i * 16);
--        }
--        data += qwords * 16;
--        tag = *ps2_ptr_cast<unsigned long long*>(data);
--        id = tagId(tag);
--        qwords = tagQwords(tag);
--        ASSERT(id == 1);
--        ASSERT(id >= 0);
--        int size = qwords * 16;
--        data += 0x10;
--        scaleVertices(ps2_ptr_cast<float*>(data + 0x30), count, scale);
--        data += size;
--        relocateLink(tag, data, start);
--        data += 0x10;
--        tag = *ps2_ptr_cast<unsigned long long*>(data);
--        id = tagId(tag);
--        qwords = tagQwords(tag);
--        if (id == 6) {
--            data += 0x10;
--            data += qwords * 16;
--            done = 1;
--        }
--    } while (!done);
--    return data;
--}
--
--// Scales the vertices of a chain of packets and relocates the chain's links; returns where it ends
--// (descriptive reading).
--char* scaleVertexPackets(char* start, float scale)
--{
--    char* data = start;
--    int done = 0;
--    unsigned long long tag;
--    do {
--        tag = *ps2_ptr_cast<unsigned long long*>(data);
--        int id = tagId(tag);
--        int qwords = tagQwords(tag);
--        ASSERT(id == 1);
--        ASSERT(id >= 0); // compiled out; with it the tag's two masks come out in retail's order
--        data += 0x10;
--        int size = qwords * 16;
--        int blocks = *ps2_ptr_cast<int*>(data + 0x20);
--        int* header = ps2_ptr_cast<int*>(data + 0x30);
--        float* vertex = ps2_ptr_cast<float*>(ps2_ptr_cast<char*>(header) + (blocks * 16 + 0x30));
--        for (int i = 0; i < blocks; i++) {
--            int count = header[1];
--            for (int j = 0; j < count; j++) {
--                vertex[0] *= scale;
--                vertex[1] *= scale;
--                vertex[2] *= scale;
--                vertex += 3;
--            }
--            header += 4;
--        }
--        data += size;
--        relocateLink(tag, data, start);
--        data += 0x10;
--        tag = *ps2_ptr_cast<unsigned long long*>(data);
--        int endId = tagId(tag);
--        int endQwords = tagQwords(tag);
--        if (endId == 6) {
--            data += 0x10;
--            data += endQwords * 16;
--            done = 1;
--        }
--    } while (!done);
--    return data;
--}
--
--void tUnknown1EBB68::relocateAndScale(int base, float scale)
--{
--    Unknown0C = base + Unknown0C;
--    Unknown10 = base + Unknown10;
--    Unknown14 = base + Unknown14;
--    Unknown18 = base + Unknown18;
--    if (Flags & 0x10) {
--        if (Flags & 1) {
--            char* end = scalePositionPackets(ps2_ptr_cast<char*>(Unknown0C), scale);
--            ASSERT(end == ps2_ptr_cast<char*>(Unknown10));
--        }
--        if (Flags & 2) {
--            char* end = scaleVertexPackets(ps2_ptr_cast<char*>(Unknown14), scale);
--            ASSERT(end == ps2_ptr_cast<char*>(Unknown18));
--        }
--    } else {
--        if (Flags & 1) {
--            char* end = scaleColourPackets(ps2_ptr_cast<char*>(Unknown0C), scale);
--            ASSERT(end == ps2_ptr_cast<char*>(Unknown10));
--        }
--        if (Flags & 2) {
--            char* end = scaleStripPackets(ps2_ptr_cast<char*>(Unknown14), scale);
--            ASSERT(end == ps2_ptr_cast<char*>(Unknown18));
--        }
--    }
--}
--
+ extern "C" {
+ void* func_0025A55C(void* dest, const void* src, int size); // memcpy
+ }
+@@ -427,27 +386,41 @@ void tUnknown1EBB68::relocateAndScale(int base, float scale)
+     }
+ }
+ 
 -char* tUnknown1EBC48::allocate(int size)
 -{
 -    return func_001EAFD8(Unknown00, size);
 -}
 -
--void tUnknown1EBC68::initModel(const tUnknown1EBC68Header* header, const void* data)
--{
--    ASSERT(!Buffer);
+ void tUnknown1EBC68::initModel(const tUnknown1EBC68Header* header, const void* data)
+ {
+     ASSERT(!Buffer);
 -    Header = ps2_ptr_cast<tUnknown1EBC68Header*>(ps2_ptr_cast<tUnknown1EBC48*>(this)->allocate(0x40));
--    *Header = *header;
--    char* buffer = ps2_ptr_cast<tUnknown1EBC48*>(this)->allocate(header->Size);
--    Buffer = buffer;
--    Base = buffer;
--    func_0025A55C(buffer, data, header->Size);
--    char* base = Base;
--    Records = base;
--    Positions = base + header->Positions;
--    Normals = base + header->Normals;
--    Entries = ps2_ptr_cast<tUnknown1EBB68*>(base + header->Entries);
--}
--
--void tUnknown1EBC68::buildPackets(int arg)
--{
--    ASSERT(D_002913B0.State.Shader == 8);
--    unsigned int first = ps2_ptr_cast<unsigned int>(D_00000000) >> 3;
--    unsigned int second = ps2_ptr_cast<unsigned int>(D_00000580) >> 3;
--    unsigned long long*& packet = D_002913B0.VifPtr;
--    cPS2DrawStateMan* list = D_002913B0.mDrawStateMan;
--    unsigned long long* start;
--    for (int i = 0; i < Header->NumEntries; i++) {
--        D_002913B0.SetTexture(Entries[i].Unknown04, 1);
--        tUnknown1EBB68* entry = ps2_ptr_cast<tUnknown1EBB68*>(i * sizeof(tUnknown1EBB68) + ps2_ptr_cast<int>(Entries));
--        ASSERT(!(entry->Flags & 0x10));
--        if (entry->Flags & 1) {
--            unsigned long long* tail = ps2_ptr_cast<unsigned long long*>(entry->Unknown10);
--            tail[0] = 0;
--            tail[1] = static_cast<unsigned long long>(first | 0x14000000) << 32;
--            start = packet;
--            start[0] = static_cast<unsigned long long>(static_cast<unsigned int>(entry->Unknown0C)) << 32 | 0x50000000;
--            start[1] = 0;
--            packet = start + 4;
--            list->AddDMA(start, start + 2, 0);
--        }
--        entry = ps2_ptr_cast<tUnknown1EBB68*>(i * sizeof(tUnknown1EBB68) + ps2_ptr_cast<int>(Entries));
--        if (entry->Flags & 2) {
--            unsigned long long* tail = ps2_ptr_cast<unsigned long long*>(entry->Unknown18);
--            tail[0] = 0;
--            tail[1] = static_cast<unsigned long long>(second | 0x14000000) << 32;
--            start = packet;
--            start[0] = static_cast<unsigned long long>(static_cast<unsigned int>(entry->Unknown14)) << 32 | 0x50000000;
--            start[1] = 0;
--            packet = start + 4;
--            list->AddDMA(start, start + 2, 0);
--        }
--    }
--}
--
--void tUnknown1EBC68::scaleModel(const float* pscale)
--{
--    float scale = *pscale;
--    if (scale < 0.0f) {
--        if (Header->Id == 1) {
--            scale = 0.8f;
--        } else {
--            scale = -scale;
--        }
--    }
--    tUnknown1EBB68* entries = Entries;
--    for (int i = 0; i < Header->NumEntries; i++) {
--        entries[i].relocateAndScale(ps2_ptr_cast<int>(Base), scale);
--    }
--    for (int j = 0; j < Header->NumPositions; j++) {
--        float* position = ps2_ptr_cast<float*>(Positions + j * 0x20 + 0x14);
--        position[0] *= scale;
--        position[1] *= scale;
--        position[2] *= scale;
--    }
--    for (int k = 0; k < Header->NumNormals; k++) {
--        float* normal = ps2_ptr_cast<float*>(Normals) + k * 4;
--        normal[0] *= scale;
--        normal[1] *= scale;
--        normal[2] *= scale;
--    }
--}
--
--// The name the shapes of a loaded file are added under.
--tUnknown1EB2A0Name D_002C54D0[1] = { { { 'p', 'l', 'r' } } };
-+#include "common.h"
-+#include "_Unknown/tu_001EC068.h" // PORT: tUnknown1EBC68, one class for both files
-+#include "bxassert.h"
-+#include "realmem.h"
-+#include "render/unknown295e90.h"
-+#include "render/bxps2tex.h"
-+struct tUnknown1EB258 {
-+    void loadShapeFile(const char* name);
-+    void loadShapes(void* data);
-+    void func_001EB370(const char* name);
-+    void func_001EB3B8(void* data);
-+};
-+extern "C" {
-+void* FILE_loadpack(const char* name, int flags);
-+
-+}
-+struct tUnknown1EB530 {
-+    int getTextureIndex(int index);
-+    int Count;
-+    int Unknown04[13];
-+    int Unknown38[1];
-+};
-+char* func_001EAFD8(unsigned int pool, int size);
-+// The members of the loader below that these functions use: up to ten four-letter tags and their textures
-+// (descriptive names).
-+struct tUnknown1EB0E0 {
-+    void addFixedTextures();
-+    int addTag(const char* tag);
-+    int findTexture(const char* tag);
-+    int Count;
-+    char Tags[10][5];
-+    int Textures[10];
-+};
-+extern "C" {
-+void* SHAPE_findentryz(void* file, const char* tag);
-+int func_0025BF10(const char* a, const char* b, int length);
-+char* scalePositionPackets(char* data, float scale);
-+char* scaleColourPackets(char* data, float scale);
-+char* scaleStripPackets(char* data, float scale);
-+}
-+struct tUnknown1EB2A0Name { // "plr": three bytes are copied
-+    char Text[3];
-+};
-+extern tUnknown1EB2A0Name D_002C54D0[];
-+char* scaleVertexPackets(char* data, float scale);
-+// The length of a packet, from a tag of a chain (descriptive names).
-+static inline int tagQwords(unsigned long long tag) { return static_cast<int>(tag) & 0xFFFF; }
-+static inline int tagId(unsigned long long tag) { return static_cast<int>(tag >> 28) & 7; }
-+// Makes the chain's link relative to the chain's start an address.
-+static inline void relocateTag(char* data, const char* start)
-+{
-+    unsigned long long tag = *ps2_ptr_cast<unsigned long long*>(data);
-+    int id = tagId(tag);
-+    ASSERT(id == 3);
-+    unsigned long long address = ps2_ptr_cast<unsigned int>(start + static_cast<int>(tag >> 32));
-+    *ps2_ptr_cast<unsigned long long*>(data) = address << 32 | (tag & 0xFFFFFFFFu);
-+}
-+static inline void relocateLink(unsigned long long& tag, char* data, const char* start)
-+{
-+    tag = *ps2_ptr_cast<unsigned long long*>(data);
-+    int offset = static_cast<int>(tag >> 32);
-+    int id = tagId(tag);
-+    ASSERT(id == 3);
-+    unsigned long long address = ps2_ptr_cast<unsigned int>(start + offset);
-+    *ps2_ptr_cast<unsigned long long*>(data) = address << 32 | (tag & 0xFFFFFFFFu);
-+}
-+static inline float* scaleVertices(float* vertex, int count, float scale)
-+{
-+    for (int j = 0; j < count; j++) {
-+        vertex[0] *= scale;
-+        vertex[1] *= scale;
-+        vertex[2] *= scale;
-+        vertex += 3;
-+    }
-+    return vertex;
-+}
-+// A model loaded from a file (descriptive names): the file's 0x40-byte header, and a copy of its data with the
-+// entries and vertex arrays the header's offsets point to. The same class as tu_001EC068's tUnknown1EC068.
-+extern "C" {
-+void* func_0025A55C(void* dest, const void* src, int size); // memcpy
-+}
-+extern "C" char D_00000000[]; // the two VU1 programs, by their addresses in micro memory
-+extern "C" char D_00000580[];
-+
-+void tUnknown1EB0E0::addFixedTextures()
-+{
-+    addTag("face");
-+    addTag("head");
-+    addTag("hair");
-+    addTag("helm");
-+    addTag("boot");
-+    addTag("suit");
-+    addTag("bord");
-+    char* pixels = new ("dummy", 0x10) char[0x4000];
-+    for (int i = 0; i < Count; i++) {
-+        Textures[i] = D_00295E90.AddTexture(pixels, 0x80, 0x80, 3, 4, "plr", pixels, 1, 0);
-+    }
-+    if (pixels) {
-+        delete[] pixels;
-+    }
-+}
-+
-+// Loads a file and hands it to the reader above.
-+void tUnknown1EB258::loadShapeFile(const char* name)
-+{
-+    void* data = FILE_loadpack(name, 0x10);
-+    loadShapes(data);
-+    REAL__MEM_free(data);
-+}
-+
-+void tUnknown1EB258::loadShapes(void* data)
-+{
-+    tUnknown1EB0E0* self = ps2_ptr_cast<tUnknown1EB0E0*>(this);
-+    for (int i = 0; i < self->Count; i++) {
-+        void* shape = SHAPE_findentryz(data, self->Tags[i]);
-+        if (shape) {
-+            char name[0x10];
-+            *ps2_ptr_cast<tUnknown1EB2A0Name*>(name) = D_002C54D0[0];
-+            self->Textures[i] = D_00295E90.AddTexture(static_cast<SHAPE*>(shape), name, 0);
-+        }
-+    }
-+}
-+
-+void tUnknown1EB258::func_001EB370(const char* name)
-+{
-+    void* data = FILE_loadpack(name, 0x10);
-+    func_001EB3B8(data);
-+    REAL__MEM_free(data);
-+}
-+
-+void tUnknown1EB258::func_001EB3B8(void* data)
-+{
-+    tUnknown1EB0E0* self = ps2_ptr_cast<tUnknown1EB0E0*>(this);
-+    int count = self->Count;
-+    for (int i = 0; i < count; i++) {
-+        int texture = ps2_ptr_cast<tUnknown1EB530*>(this)->getTextureIndex(i);
-+        void* shape = SHAPE_findentryz(data, self->Tags[i]);
-+        if (shape && texture >= 0) {
-+            D_00295E90.SetNewTextureData(static_cast<SHAPE*>(shape), texture);
-+        }
-+    }
-+}
-+
-+int tUnknown1EB0E0::addTag(const char* tag)
-+{
-+    for (int i = 0; i < Count; i++) {
-+        if (func_0025BF10(Tags[i], tag, 4) == 0) {
-+            return i;
-+        }
-+    }
-+    ASSERT(Count < 10);
-+    MEM_copy(Tags[Count], tag, 4);
-+    Tags[Count][4] = 0;
-+    return Count++;
-+}
-+
-+int tUnknown1EB530::getTextureIndex(int index)
-+{
-+    ASSERT(index < Count);
-+    return Unknown38[index];
-+}
-+
-+int tUnknown1EB0E0::findTexture(const char* tag)
-+{
-+    for (int i = 0; i < Count; i++) {
-+        if (func_0025BF10(Tags[i], tag, 4) == 0) {
-+            return Textures[i];
-+        }
-+    }
-+    return -1;
-+}
-+
-+// The bytes a packet of vertex data takes, with its header: its bytes, and the quadwords that are full.
-+static inline int packetLength(int bytes, int quads)
-+{
-+    return bytes % 16 ? quads * 16 + 0x40 : quads * 16 + 0x30;
-+}
-+
-+// Scales the positions of a chain of packets that carry colours and a second array before them, and relocates the
-+// links; returns where the chain ends (descriptive reading).
-+char* scaleColourPackets(char* start, float scale)
-+{
-+    char* data = start;
-+    int done = 0;
-+    unsigned long long tag;
-+    int id;
-+    int qwords;
-+    do {
-+        int count = 0;
-+        tag = *ps2_ptr_cast<unsigned long long*>(data);
-+        id = tagId(tag);
-+        qwords = tagQwords(tag);
-+        ASSERT(id == 1);
-+        data += 0x10;
-+        int blocks = *ps2_ptr_cast<int*>(data + 0x20);
-+        for (int i = 0; i < blocks; i++) {
-+            count += *ps2_ptr_cast<const int*>(data + 0x30 + i * 16);
-+        }
-+        data += qwords * 16;
-+        tag = *ps2_ptr_cast<unsigned long long*>(data);
-+        id = tagId(tag);
-+        qwords = tagQwords(tag);
-+        ASSERT(id == 1);
-+        data += 0x10;
-+        for (int i = 0; i < count; i++) {
-+        }
-+        // The address of the second array, then the length of that array: one variable, as retail's registers show.
-+        int next = ps2_ptr_cast<int>(data + packetLength(count * 4, count * 4 / 16));
-+        ASSERT(next);
-+        char* normals = ps2_ptr_cast<char*>(next);
-+        next = packetLength(count * 6, count * 6 / 16);
-+        float* vertex = ps2_ptr_cast<float*>(normals + next + 0x30);
-+        scaleVertices(vertex, count, scale);
-+        data += qwords * 16;
-+        relocateLink(tag, data, start);
-+        data += 0x10;
-+        tag = *ps2_ptr_cast<unsigned long long*>(data);
-+        id = tagId(tag);
-+        qwords = tagQwords(tag);
-+        if (id == 6) {
-+            data += 0x10;
-+            data += qwords * 16;
-+            done = 1;
-+        }
-+    } while (!done);
-+    return data;
-+}
-+
-+// The same for a chain whose first packet lists strips: each entry gives how many positions to scale and how many
-+// to pass over.
-+char* scaleStripPackets(char* start, float scale)
-+{
-+    char* data = start;
-+    int done = 0;
-+    unsigned long long tag;
-+    do {
-+        tag = *ps2_ptr_cast<unsigned long long*>(data);
-+        int id = tagId(tag);
-+        int qwords = tagQwords(tag);
-+        ASSERT(id == 1);
-+        ASSERT(id >= 0); // compiled out like the two below; they decide the masks' order and the registers
-+        data += 0x10;
-+        int size = qwords * 16;
-+        int blocks = *ps2_ptr_cast<int*>(data + 0x20);
-+        const int* header = ps2_ptr_cast<const int*>(data + 0x30);
-+        float* vertex = ps2_ptr_cast<float*>(ps2_ptr_cast<char*>(const_cast<int*>(header)) + (blocks * 16 + 0x30));
-+        for (int i = 0; i < blocks; i++) {
-+            int count = header[1];
-+            ASSERT(count);
-+            for (int j = 0; j < count; j++) {
-+                vertex[0] *= scale;
-+                vertex[1] *= scale;
-+                vertex[2] *= scale;
-+                vertex += 3;
-+            }
-+            vertex += header[2] * 3;
-+            header += 4;
-+        }
-+        ASSERT(data);
-+        data += size;
-+        relocateLink(tag, data, start);
-+        data += 0x10;
-+        tag = *ps2_ptr_cast<unsigned long long*>(data);
-+        int endId = tagId(tag);
-+        int endQwords = tagQwords(tag);
-+        if (endId == 6) {
-+            data += 0x10;
-+            data += endQwords * 16;
-+            done = 1;
-+        }
-+    } while (!done);
-+    return data;
-+}
-+
-+// The same for a chain whose second packet holds only positions.
-+char* scalePositionPackets(char* start, float scale)
-+{
-+    char* data = start;
-+    int done = 0;
-+    unsigned long long tag;
-+    int id;
-+    int qwords;
-+    do {
-+        int count = 0;
-+        tag = *ps2_ptr_cast<unsigned long long*>(data);
-+        id = tagId(tag);
-+        qwords = tagQwords(tag);
-+        ASSERT(id == 1);
-+        ASSERT(id >= 0);
-+        data += 0x10;
-+        int blocks = *ps2_ptr_cast<int*>(data + 0x20);
-+        for (int i = 0; i < blocks; i++) {
-+            count += *ps2_ptr_cast<const int*>(data + 0x30 + i * 16);
-+        }
-+        data += qwords * 16;
-+        tag = *ps2_ptr_cast<unsigned long long*>(data);
-+        id = tagId(tag);
-+        qwords = tagQwords(tag);
-+        ASSERT(id == 1);
-+        ASSERT(id >= 0);
-+        int size = qwords * 16;
-+        data += 0x10;
-+        scaleVertices(ps2_ptr_cast<float*>(data + 0x30), count, scale);
-+        data += size;
-+        relocateLink(tag, data, start);
-+        data += 0x10;
-+        tag = *ps2_ptr_cast<unsigned long long*>(data);
-+        id = tagId(tag);
-+        qwords = tagQwords(tag);
-+        if (id == 6) {
-+            data += 0x10;
-+            data += qwords * 16;
-+            done = 1;
-+        }
-+    } while (!done);
-+    return data;
-+}
-+
-+// Scales the vertices of a chain of packets and relocates the chain's links; returns where it ends
-+// (descriptive reading).
-+char* scaleVertexPackets(char* start, float scale)
-+{
-+    char* data = start;
-+    int done = 0;
-+    unsigned long long tag;
-+    do {
-+        tag = *ps2_ptr_cast<unsigned long long*>(data);
-+        int id = tagId(tag);
-+        int qwords = tagQwords(tag);
-+        ASSERT(id == 1);
-+        ASSERT(id >= 0); // compiled out; with it the tag's two masks come out in retail's order
-+        data += 0x10;
-+        int size = qwords * 16;
-+        int blocks = *ps2_ptr_cast<int*>(data + 0x20);
-+        int* header = ps2_ptr_cast<int*>(data + 0x30);
-+        float* vertex = ps2_ptr_cast<float*>(ps2_ptr_cast<char*>(header) + (blocks * 16 + 0x30));
-+        for (int i = 0; i < blocks; i++) {
-+            int count = header[1];
-+            for (int j = 0; j < count; j++) {
-+                vertex[0] *= scale;
-+                vertex[1] *= scale;
-+                vertex[2] *= scale;
-+                vertex += 3;
-+            }
-+            header += 4;
-+        }
-+        data += size;
-+        relocateLink(tag, data, start);
-+        data += 0x10;
-+        tag = *ps2_ptr_cast<unsigned long long*>(data);
-+        int endId = tagId(tag);
-+        int endQwords = tagQwords(tag);
-+        if (endId == 6) {
-+            data += 0x10;
-+            data += endQwords * 16;
-+            done = 1;
-+        }
-+    } while (!done);
-+    return data;
-+}
-+
-+void tUnknown1EBB68::relocateAndScale(int base, float scale)
-+{
-+    Unknown0C = base + Unknown0C;
-+    Unknown10 = base + Unknown10;
-+    Unknown14 = base + Unknown14;
-+    Unknown18 = base + Unknown18;
-+    if (Flags & 0x10) {
-+        if (Flags & 1) {
-+            char* end = scalePositionPackets(ps2_ptr_cast<char*>(Unknown0C), scale);
-+            ASSERT(end == ps2_ptr_cast<char*>(Unknown10));
-+        }
-+        if (Flags & 2) {
-+            char* end = scaleVertexPackets(ps2_ptr_cast<char*>(Unknown14), scale);
-+            ASSERT(end == ps2_ptr_cast<char*>(Unknown18));
-+        }
-+    } else {
-+        if (Flags & 1) {
-+            char* end = scaleColourPackets(ps2_ptr_cast<char*>(Unknown0C), scale);
-+            ASSERT(end == ps2_ptr_cast<char*>(Unknown10));
-+        }
-+        if (Flags & 2) {
-+            char* end = scaleStripPackets(ps2_ptr_cast<char*>(Unknown14), scale);
-+            ASSERT(end == ps2_ptr_cast<char*>(Unknown18));
-+        }
-+    }
-+}
-+
-+void tUnknown1EBC68::initModel(const tUnknown1EBC68Header* header, const void* data)
-+{
-+    ASSERT(!Buffer);
 +    Header = ps2_ptr_cast<tUnknown1EBC68Header*>(func_001EAFD8(Unknown00, 0x40));
-+    *Header = *header;
+     *Header = *header;
+-    char* buffer = ps2_ptr_cast<tUnknown1EBC48*>(this)->allocate(header->Size);
 +    char* buffer = func_001EAFD8(Unknown00, header->Size);
-+    Buffer = buffer;
-+    Base = buffer;
-+    func_0025A55C(buffer, data, header->Size);
-+    char* base = Base;
+     Buffer = buffer;
+     Base = buffer;
+     func_0025A55C(buffer, data, header->Size);
+     char* base = Base;
+-    Records = base;
 +    Records = ps2_ptr_cast<tUnknown1EC068Record*>(base);
-+    Positions = base + header->Positions;
-+    Normals = base + header->Normals;
-+    Entries = ps2_ptr_cast<tUnknown1EBB68*>(base + header->Entries);
-+}
-+
+     Positions = base + header->Positions;
+     Normals = base + header->Normals;
+     Entries = ps2_ptr_cast<tUnknown1EBB68*>(base + header->Entries);
+ }
+ 
 +#ifdef SSX1_PORT
 +#include "game/graphics_char.h"
 +#include "game/graphics_record.h"
@@ -2057,55 +1120,21 @@ index d8fdb63..b86f5ae 100644
 +    }
 +}
 +#else
-+void tUnknown1EBC68::buildPackets(int arg)
-+{
-+    ASSERT(D_002913B0.State.Shader == 8);
-+    unsigned int first = ps2_ptr_cast<unsigned int>(D_00000000) >> 3;
-+    unsigned int second = ps2_ptr_cast<unsigned int>(D_00000580) >> 3;
-+    unsigned long long*& packet = D_002913B0.VifPtr;
-+    cPS2DrawStateMan* list = D_002913B0.mDrawStateMan;
-+    unsigned long long* start;
-+    for (int i = 0; i < Header->NumEntries; i++) {
-+        D_002913B0.SetTexture(Entries[i].Unknown04, 1);
-+        tUnknown1EBB68* entry = ps2_ptr_cast<tUnknown1EBB68*>(i * sizeof(tUnknown1EBB68) + ps2_ptr_cast<int>(Entries));
-+        ASSERT(!(entry->Flags & 0x10));
-+        if (entry->Flags & 1) {
-+            unsigned long long* tail = ps2_ptr_cast<unsigned long long*>(entry->Unknown10);
-+            tail[0] = 0;
-+            tail[1] = static_cast<unsigned long long>(first | 0x14000000) << 32;
-+            start = packet;
-+            start[0] = static_cast<unsigned long long>(static_cast<unsigned int>(entry->Unknown0C)) << 32 | 0x50000000;
-+            start[1] = 0;
-+            packet = start + 4;
-+            list->AddDMA(start, start + 2, 0);
-+        }
-+        entry = ps2_ptr_cast<tUnknown1EBB68*>(i * sizeof(tUnknown1EBB68) + ps2_ptr_cast<int>(Entries));
-+        if (entry->Flags & 2) {
-+            unsigned long long* tail = ps2_ptr_cast<unsigned long long*>(entry->Unknown18);
-+            tail[0] = 0;
-+            tail[1] = static_cast<unsigned long long>(second | 0x14000000) << 32;
-+            start = packet;
-+            start[0] = static_cast<unsigned long long>(static_cast<unsigned int>(entry->Unknown14)) << 32 | 0x50000000;
-+            start[1] = 0;
-+            packet = start + 4;
-+            list->AddDMA(start, start + 2, 0);
-+        }
-+    }
-+}
+ void tUnknown1EBC68::buildPackets(int arg)
+ {
+     ASSERT(D_002913B0.State.Shader == 8);
+@@ -483,6 +456,7 @@ void tUnknown1EBC68::buildPackets(int arg)
+         }
+     }
+ }
 +#endif
-+
-+void tUnknown1EBC68::scaleModel(const float* pscale)
-+{
-+    float scale = *pscale;
-+    if (scale < 0.0f) {
-+        if (Header->Id == 1) {
-+            scale = 0.8f;
-+        } else {
-+            scale = -scale;
-+        }
-+    }
-+    tUnknown1EBB68* entries = Entries;
-+    for (int i = 0; i < Header->NumEntries; i++) {
+ 
+ void tUnknown1EBC68::scaleModel(const float* pscale)
+ {
+@@ -496,7 +470,19 @@ void tUnknown1EBC68::scaleModel(const float* pscale)
+     }
+     tUnknown1EBB68* entries = Entries;
+     for (int i = 0; i < Header->NumEntries; i++) {
 +#ifdef SSX1_PORT
 +        // PORT: the file's packets become plain meshes, whose numbers take the place of where the packets are.
 +        tUnknown1EBB68& entry = entries[i];
@@ -2117,25 +1146,11 @@ index d8fdb63..b86f5ae 100644
 +            entry.Unknown14 = port::gfx::make_rider_mesh(Unknown00, Base, Header->Size, entry.Unknown14, true, shadow, scale);
 +        }
 +#else
-+        entries[i].relocateAndScale(ps2_ptr_cast<int>(Base), scale);
+         entries[i].relocateAndScale(ps2_ptr_cast<int>(Base), scale);
 +#endif
-+    }
-+    for (int j = 0; j < Header->NumPositions; j++) {
-+        float* position = ps2_ptr_cast<float*>(Positions + j * 0x20 + 0x14);
-+        position[0] *= scale;
-+        position[1] *= scale;
-+        position[2] *= scale;
-+    }
-+    for (int k = 0; k < Header->NumNormals; k++) {
-+        float* normal = ps2_ptr_cast<float*>(Normals) + k * 4;
-+        normal[0] *= scale;
-+        normal[1] *= scale;
-+        normal[2] *= scale;
-+    }
-+}
-+
-+// The name the shapes of a loaded file are added under.
-+tUnknown1EB2A0Name D_002C54D0[1] = { { { 'p', 'l', 'r' } } };
+     }
+     for (int j = 0; j < Header->NumPositions; j++) {
+         float* position = ps2_ptr_cast<float*>(Positions + j * 0x20 + 0x14);
 diff --git a/src/_Unknown/tu_001EC068.cpp b/src/_Unknown/tu_001EC068.cpp
 index c040661..1d91c53 100644
 --- a/src/_Unknown/tu_001EC068.cpp
@@ -6204,7 +5219,7 @@ index 22cef0f..ae42691 100644
      box.Centred = 1;
      box.RightAligned = 0;
 diff --git a/src/fe/fe3dmodule.cpp b/src/fe/fe3dmodule.cpp
-index 4349c3b..4bb8ff0 100644
+index 4349c3b..dce67ab 100644
 --- a/src/fe/fe3dmodule.cpp
 +++ b/src/fe/fe3dmodule.cpp
 @@ -13,6 +13,7 @@
@@ -6215,7 +5230,7 @@ index 4349c3b..4bb8ff0 100644
  extern cGameData gGameData;
  void setTweenTime(float value, float period);
  extern float gTweenTime;
-@@ -50,16 +51,16 @@ extern "C" float fmodf(float x, float y);
+@@ -50,19 +51,22 @@ extern "C" float fmodf(float x, float y);
  #include "math/matrix.h"
  #include "bx/appman.h"
  #include "animation/riderload.h"
@@ -6238,7 +5253,13 @@ index 4349c3b..4bb8ff0 100644
  void blankForMovie();
  void restoreAfterMovie();
  int playMovie(const char* name);
-@@ -72,7 +73,6 @@ void renderFrontEnd(tFE3DModule* module);
++#ifdef SSX1_PORT
++namespace port { bool option_on(const char* key); }
++#endif
+ void debug_printf(const char* format, ...);
+ extern "C" void loadCourse(cCourseData* table, int index);
+ void listGroupsNear(cCourseData* table, const t4Vector& position, int count);
+@@ -72,7 +76,6 @@ void renderFrontEnd(tFE3DModule* module);
  int SYNCTASK_run(int mode);
  int MEM_totalunused(void);
  extern "C" void* SHAPE_findentry(void* file, const char* name);
@@ -6246,7 +5267,7 @@ index 4349c3b..4bb8ff0 100644
  }
  t3Vector func_00166510(const tDrawMatrix* matrix);
  float hermite(float from, float to, float fromSlope, float toSlope, float amount);
-@@ -86,7 +86,6 @@ void setLightMats(tLightMats* lights, const t4Vector& ambient, const t4Vector& d
+@@ -86,7 +89,6 @@ void setLightMats(tLightMats* lights, const t4Vector& ambient, const t4Vector& d
  extern "C" unsigned int fptoui(float value);
  // cFont::text(int, int, const char*, ...) under its symbol: a call with a double as the fourth argument would pick the
  // overload that takes a scale.
@@ -6254,7 +5275,19 @@ index 4349c3b..4bb8ff0 100644
  
  void cFE3DScreen::setTweenClock(float now)
  {
-@@ -229,7 +228,7 @@ int tFE3DModule::run()
+@@ -214,6 +216,11 @@ int tFE3DModule::run()
+     ASSERT(!(gGameData.Unknown1670 & 4));
+     Unknown0 = 0;
+     Unknown4 = 0;
++#ifdef SSX1_PORT
++    if (port::option_on("skip_intros")) { // PORT: Settings > Games: straight to the title screen
++        D_002C48B0 = 1;
++    }
++#endif
+     if (!D_002C48B0) {
+         D_002C48B0 = 1;
+         D_002852F8.endLoadModule();
+@@ -229,7 +236,7 @@ int tFE3DModule::run()
      if (flags & 8) {
          returnToScreen(5);
      } else if (flags & 0x10) {
@@ -6263,7 +5296,7 @@ index 4349c3b..4bb8ff0 100644
          returnToScreen(3);
      } else {
          resetHistory();
-@@ -575,9 +574,9 @@ extern "C" void drawFrameRate(tFE3DModule* module)
+@@ -575,9 +582,9 @@ extern "C" void drawFrameRate(tFE3DModule* module)
      D_002913B0.setView(*matrix);
      tRGB colour(0.859375f, 0.15625f, 0.05859375f);
      gShapeRenderer.setColour(colour);
@@ -6276,7 +5309,7 @@ index 4349c3b..4bb8ff0 100644
  }
  
  void tFE3DModule::initCamera()
-@@ -592,67 +591,20 @@ void tFE3DModule::initCamera()
+@@ -592,67 +599,20 @@ void tFE3DModule::initCamera()
  // Loads what the front end needs: the level's materials made plain, the fonts, the HUD's texture, the two riders
  // and the lists.
  // The course data (gCourseData) as far as this unit reads it; world/coursedata.h has the whole class.
@@ -6350,7 +5383,7 @@ index 4349c3b..4bb8ff0 100644
                          int flags = *ps2_ptr_cast<int*>(material + 0xE8);
                          *ps2_ptr_cast<int*>(material + 0x100) = 0;
                          flags &= 0xFFFF0000;
-@@ -677,7 +629,7 @@ extern "C" void loadFrontEnd(tFE3DModule* module)
+@@ -677,7 +637,7 @@ extern "C" void loadFrontEnd(tFE3DModule* module)
      REAL__MEM_free(file);
      for (int n = 0; n < 2; n++) {
          tUnknown1E9478 loader;
@@ -6453,7 +5486,7 @@ index c0e87a2..0575fa8 100644
              ASSERT((ps2_ptr_cast<int>(Current->Object->Instance) & 0xF) == 0);
              t4Matrix instance = Current->Object->Instance->m_fmTransform;
 diff --git a/src/fe/fe3dscreen.cpp b/src/fe/fe3dscreen.cpp
-index 7cfa0b9..a369c65 100644
+index 7cfa0b9..8d8727e 100644
 --- a/src/fe/fe3dscreen.cpp
 +++ b/src/fe/fe3dscreen.cpp
 @@ -36,7 +36,7 @@ class cUnknownTextTable;
@@ -6474,6 +5507,16 @@ index 7cfa0b9..a369c65 100644
  unsigned short* getUnquotedString(int id);
  void getTweenTime(float* value, float* period);
  void restoreTweenTime(float value, float period);
+@@ -1592,6 +1592,9 @@ unsigned short* cFE3DScreen::getUnquotedText(int id)
+     return text;
+ }
+ 
++#ifdef SSX1_PORT
++__attribute__((constructor)) // PORT: run at start-up, as the original's compiler had it: nothing calls it
++#endif
+ void resetPulseColour()
+ {
+     D_00280F28[0] = 1.0f;
 diff --git a/src/input/input.cpp b/src/input/input.cpp
 index 218dbda..b724f70 100644
 --- a/src/input/input.cpp
@@ -10741,7 +9784,7 @@ index 7e4edb7..cd3397e 100644
  
  // This file's copy of the inline function that passes SetPixelTest on to the draw state.
 diff --git a/src/render/ps2graphicsman.cpp b/src/render/ps2graphicsman.cpp
-index ca22000..8a5f5d1 100644
+index ca22000..c873537 100644
 --- a/src/render/ps2graphicsman.cpp
 +++ b/src/render/ps2graphicsman.cpp
 @@ -12,6 +12,12 @@
@@ -10945,7 +9988,7 @@ index ca22000..8a5f5d1 100644
      int bpr = 0;
      unsigned long long* packet = SPR_REG(0x70000000);
  
-@@ -934,11 +981,30 @@ void cPS2GraphicsMan::UploadImageRows(int src, int dbp, int w, int height, int d
+@@ -934,11 +981,32 @@ void cPS2GraphicsMan::UploadImageRows(int src, int dbp, int w, int height, int d
      } while (height != 0);
  
      sendGifChain(ps2_ptr_cast<void*>(0x70000000), 6);
@@ -10961,7 +10004,9 @@ index ca22000..8a5f5d1 100644
 +    const float brightness[3] = {static_cast<float>(RGBAScale[0]) * FilterBrightness,
 +                                 static_cast<float>(RGBAScale[1]) * FilterBrightness,
 +                                 static_cast<float>(RGBAScale[2]) * FilterBrightness};
-+    port::gfx::present(ScreenClearColour, 0, FrameHeight, brightness);
++    // The flip laid the frame over the last picture with this as its alpha.
++    const float lastPicture = FilterEnabled ? 1.0f - static_cast<float>(RGBAScale[3]) * (1.0f / 128.0f) : 0.0f;
++    port::gfx::present(ScreenClearColour, 0, FrameHeight, brightness, lastPicture);
 +    port_profile_stage(stage);
 +    port_profile_frame();
 +    port::gfx::begin_frame(mTexMan, FrameWidth, FrameHeight);
@@ -10976,7 +10021,7 @@ index ca22000..8a5f5d1 100644
      unsigned long long* start = VifPtr;
      mDrawStateMan->BuildChain(VifPtr);
      ASSERT((VifPtr - VifBuff) <= 0x331F0);
-@@ -955,25 +1021,39 @@ void cPS2GraphicsMan::DrawFrame()
+@@ -955,25 +1023,39 @@ void cPS2GraphicsMan::DrawFrame()
      mDrawStateMan->Clear();
      mTexMan->UpdateTextures();
      gPS2IntC.onFrameDrawn();
@@ -11016,7 +10061,7 @@ index ca22000..8a5f5d1 100644
  }
  
  int cPS2GraphicsMan::AddTexture(void* pixels, int width, int height, int mipmaps, int bits, const char* name,
-@@ -1018,6 +1098,9 @@ void cPS2GraphicsMan::PurgeTextures()
+@@ -1018,6 +1100,9 @@ void cPS2GraphicsMan::PurgeTextures()
  // centre as the offset.
  void cPS2GraphicsMan::RestoreFrameLock()
  {
@@ -11026,7 +10071,7 @@ index ca22000..8a5f5d1 100644
      unsigned long long* packet = VifPtr;
      packet[0] = 0x10000005;
      packet[1] = 0;
-@@ -1036,6 +1119,7 @@ void cPS2GraphicsMan::RestoreFrameLock()
+@@ -1036,6 +1121,7 @@ void cPS2GraphicsMan::RestoreFrameLock()
      packet[11] = 0x18;
      VifPtr = packet + 14;
      mDrawStateMan->AddDMA(packet, packet + 12, 1);
@@ -11034,7 +10079,7 @@ index ca22000..8a5f5d1 100644
  }
  
  void cPS2GraphicsMan::SetTexture(int textureId, int context)
-@@ -1207,6 +1291,9 @@ void cPS2GraphicsMan::SetViewportPerspective(float x, float y, float w, float h,
+@@ -1207,6 +1293,9 @@ void cPS2GraphicsMan::SetViewportPerspective(float x, float y, float w, float h,
      }
      CurrentFarZ = zFar;
      CurrentFOV = fov;
@@ -11044,7 +10089,7 @@ index ca22000..8a5f5d1 100644
      float aspect = static_cast<float>(FrameHeight) * 1.3333334f / static_cast<float>(FrameWidth);
      float sine;
      float cosine;
-@@ -1556,6 +1643,30 @@ void cPS2GraphicsMan::TransformVertices(int count, const t4Vector* positions, in
+@@ -1556,6 +1645,30 @@ void cPS2GraphicsMan::TransformVertices(int count, const t4Vector* positions, in
  
  void cPS2GraphicsMan::RenderPointStrip(int count, const tBxVertex* vertices)
  {
@@ -11075,7 +10120,7 @@ index ca22000..8a5f5d1 100644
      unsigned int program = ps2_ptr_cast<unsigned int>(D_5D8) >> 3;
      D_002913B0.SetVu1Program(5, 0);
      if (!TextureSet) {
-@@ -1599,6 +1710,7 @@ void cPS2GraphicsMan::RenderPointStrip(int count, const tBxVertex* vertices)
+@@ -1599,6 +1712,7 @@ void cPS2GraphicsMan::RenderPointStrip(int count, const tBxVertex* vertices)
          mDrawStateMan->AddDMA(start, end, 0);
          continued = 1;
      }
@@ -11083,7 +10128,7 @@ index ca22000..8a5f5d1 100644
  }
  
  // 93.40%: checked against the assembly; the behaviour is the same; registers, the stack layout and where the colour
-@@ -1820,6 +1932,24 @@ inline cLineBuilder::cLineBuilder(unsigned long long*& packet)
+@@ -1820,6 +1934,24 @@ inline cLineBuilder::cLineBuilder(unsigned long long*& packet)
  // RGBAQ, ST and XYZ for one vertex (pos.W is Q).
  inline void cLineBuilder::AddVertex(const tBxVertex& vertex, const t4Vector& pos)
  {
@@ -11108,7 +10153,7 @@ index ca22000..8a5f5d1 100644
      ASSERT(CurrentPrim != 0);
      *(*mppPacket)++ = SCE_GS_SET_RGBAQ(vertex.R, vertex.G, vertex.B, vertex.A, floatBits(pos.Vector.W));
      *(*mppPacket)++ = SCE_GS_SET_ST(floatBits(vertex.U * pos.Vector.W), floatBits(vertex.V * pos.Vector.W));
-@@ -1827,10 +1957,15 @@ inline void cLineBuilder::AddVertex(const tBxVertex& vertex, const t4Vector& pos
+@@ -1827,10 +1959,15 @@ inline void cLineBuilder::AddVertex(const tBxVertex& vertex, const t4Vector& pos
          static_cast<int>(pos.Vector.X),
          static_cast<int>(pos.Vector.Y), static_cast<int>(pos.Vector.Z * pos.Vector.W));
      StripLen++;
@@ -11124,7 +10169,7 @@ index ca22000..8a5f5d1 100644
      if (DMATag == 0) {
          DMATag = *mppPacket;
          *mppPacket += 4;
-@@ -1853,6 +1988,7 @@ inline void cLineBuilder::BeginStrip(const tBxVertex& vertex, const t4Vector& po
+@@ -1853,6 +1990,7 @@ inline void cLineBuilder::BeginStrip(const tBxVertex& vertex, const t4Vector& po
      StripLen = 0;
      *mppPacket += 6;
      AddVertex(vertex, pos);
@@ -11132,7 +10177,7 @@ index ca22000..8a5f5d1 100644
  }
  // 67.49%: checked against the assembly; the same words go to the same places; retail keeps all seven copies of the
  // vertex writer (ours merges the tails of three), copies the net matrix through a second one and the positions with
-@@ -2070,6 +2206,27 @@ void cPS2GraphicsMan::ClipPolygonByPlane(int a, int b, int c)
+@@ -2070,6 +2208,27 @@ void cPS2GraphicsMan::ClipPolygonByPlane(int a, int b, int c)
  
  void cPS2GraphicsMan::DrawTransformedStrip(int count, const int* indices)
  {
@@ -11160,7 +10205,7 @@ index ca22000..8a5f5d1 100644
      unsigned long long* start = VifPtr;
      if (TextureSet) {
          int qwords = (count * 3 + 1) / 2;
-@@ -2125,6 +2282,7 @@ void cPS2GraphicsMan::DrawTransformedStrip(int count, const int* indices)
+@@ -2125,6 +2284,7 @@ void cPS2GraphicsMan::DrawTransformedStrip(int count, const int* indices)
      VifPtr = end + 2;
      ASSERT((VifPtr - VifBuff) <= 0x331F0);
      mDrawStateMan->AddDMA(start, end, 0);
@@ -11168,7 +10213,7 @@ index ca22000..8a5f5d1 100644
  }
  
  // Draws a strip of the transformed vertices, clipping the triangles that leave the view.
-@@ -2141,6 +2299,12 @@ void cPS2GraphicsMan::DrawClippedStrip(int count, const int* indices, int clip)
+@@ -2141,6 +2301,12 @@ void cPS2GraphicsMan::DrawClippedStrip(int count, const int* indices, int clip)
          any |= code;
          all &= code;
      }
@@ -11181,7 +10226,7 @@ index ca22000..8a5f5d1 100644
      if (all) {
          return;
      }
-@@ -2212,6 +2376,19 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
+@@ -2212,6 +2378,19 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
      if (projOutCode(low, this) & projOutCode(high, this)) {
          return;
      }
@@ -11201,7 +10246,7 @@ index ca22000..8a5f5d1 100644
      unsigned long long* start = VifPtr;
      *VifPtr++ = 0x10000005;
      *VifPtr++ = 0;
-@@ -2233,6 +2410,7 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
+@@ -2233,6 +2412,7 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
      VifPtr += 2;
      mDrawStateMan->AddDMA(start, end, 0);
      ASSERT((VifPtr - VifBuff) <= 0x331F0);
@@ -11209,7 +10254,7 @@ index ca22000..8a5f5d1 100644
  }
  
  // A word of a packet, and a float's bits (descriptive names).
-@@ -2251,6 +2429,9 @@ union tFloatBits {
+@@ -2251,6 +2431,9 @@ union tFloatBits {
  // loads of the draw state behind them, as plain words they don't, and retail shows both.
  void cPS2GraphicsMan::FillRect(const int* rect, const float* colour)
  {
@@ -11219,7 +10264,7 @@ index ca22000..8a5f5d1 100644
      FlushCache(0);
      while (*D1_CHCR & 0x100) {
      }
-@@ -2308,6 +2489,7 @@ void cPS2GraphicsMan::FillRect(const int* rect, const float* colour)
+@@ -2308,6 +2491,7 @@ void cPS2GraphicsMan::FillRect(const int* rect, const float* colour)
                  | (static_cast<unsigned long long>(static_cast<unsigned int>(mFramePSM)) << 24);
      (p++)->Long = 0x4C; // FRAME_1
      sendGifDma(start, (ps2_ptr_cast<unsigned int>(p) - ps2_ptr_cast<unsigned int>(start)) >> 4, 6);
@@ -11227,7 +10272,7 @@ index ca22000..8a5f5d1 100644
  }
  
  
-@@ -2551,6 +2733,107 @@ static inline int clampTo(int x, int lowest, int highest)
+@@ -2551,6 +2735,107 @@ static inline int clampTo(int x, int lowest, int highest)
      return x < lowest ? lowest : (highest < x ? highest : x);
  }
  
@@ -11335,7 +10380,7 @@ index ca22000..8a5f5d1 100644
  // Sets up the view's flares for this frame: the sun's record, and for each queued light its place and depth on the
  // screen, the block of the z buffer to read, three squares (the middle and two that grow toward the screen's centre),
  // its colour and its fade.
-@@ -2561,6 +2844,9 @@ void cPS2GraphicsMan::SetUpFlares()
+@@ -2561,6 +2846,9 @@ void cPS2GraphicsMan::SetUpFlares()
      const cCourseConf* settings = game->CourseConf;
      if (settings->SunEnabled) {
          SetUpSunFlare(this);
@@ -11345,7 +10390,7 @@ index ca22000..8a5f5d1 100644
      }
      if (NumFlares[CurrentVifBuf][FlareView] == 0) {
          return;
-@@ -2721,6 +3007,9 @@ void cPS2GraphicsMan::SetUpFlares()
+@@ -2721,6 +3009,9 @@ void cPS2GraphicsMan::SetUpFlares()
              light->Intensity = fade;
          }
      }
@@ -11355,7 +10400,7 @@ index ca22000..8a5f5d1 100644
  }
  
  
-@@ -2957,6 +3246,8 @@ extern "C" void SetUpSunFlare(cPS2GraphicsMan* graphics)
+@@ -2957,6 +3248,8 @@ extern "C" void SetUpSunFlare(cPS2GraphicsMan* graphics)
  // local to host transfer through the GS's FINISH signal and VIF1's reverse FIFO.
  void cPS2GraphicsMan::ReadFlareDepth()
  {
@@ -11364,7 +10409,7 @@ index ca22000..8a5f5d1 100644
      for (int view = 0; view < 2; view++) {
          const tFlareLight* entries;
          int count = NumFlares[ActiveVifBuf][view];
-@@ -3008,6 +3299,7 @@ gFinishGifPacket[6] = static_cast<unsigned long long>(static_cast<unsigned int>(
+@@ -3008,6 +3301,7 @@ gFinishGifPacket[6] = static_cast<unsigned long long>(static_cast<unsigned int>(
              func_00243BB8(0, 0);
          }
      }
@@ -11372,7 +10417,7 @@ index ca22000..8a5f5d1 100644
  }
  
  
-@@ -3015,6 +3307,8 @@ gFinishGifPacket[6] = static_cast<unsigned long long>(static_cast<unsigned int>(
+@@ -3015,6 +3309,8 @@ gFinishGifPacket[6] = static_cast<unsigned long long>(static_cast<unsigned int>(
  // for each light of the view's queue three squares, the more faded the more of it is hidden.
  extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
  {
@@ -11381,7 +10426,7 @@ index ca22000..8a5f5d1 100644
      unsigned long long* packet = graphics->LensVifBuff;
      const cCourseConf* settings;
      if (!D_002852F8.Game || !(settings = D_002852F8.Game->CourseConf)) {
-@@ -3189,6 +3483,7 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
+@@ -3189,6 +3485,7 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
      }
      *packet++ = 0x70000000;
      *packet++ = 0;
@@ -11389,7 +10434,7 @@ index ca22000..8a5f5d1 100644
  }
  
  
-@@ -3197,6 +3492,8 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
+@@ -3197,6 +3494,8 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
  // the glare, as bright as the part of the block that is not hidden.
  extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long long** packet, int view)
  {
@@ -11398,7 +10443,7 @@ index ca22000..8a5f5d1 100644
      cGame* game = D_002852F8.Game;
      const tDisplayMode* mode = &graphics->DisplayModes[graphics->CurrentDisplayMode];
      ASSERT(game);
-@@ -3350,6 +3647,7 @@ extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long lon
+@@ -3350,6 +3649,7 @@ extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long lon
      *(*packet)++ = SCE_GS_SET_XYZ(
          EA::Math::floatToInt(centre->Vector.X + size->Vector.X - skew->Vector.X),
          EA::Math::floatToInt(centre->Vector.Y + size->Vector.Y - skew->Vector.Y), 1);
@@ -11406,7 +10451,7 @@ index ca22000..8a5f5d1 100644
  }
  
  
-@@ -3359,6 +3657,8 @@ extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long lon
+@@ -3359,6 +3659,8 @@ extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long lon
  // SSX Tricky's cLineBuilder destructor: writes the open strip's tags and queues the packet.
  cLineBuilder::~cLineBuilder()
  {
@@ -11415,7 +10460,7 @@ index ca22000..8a5f5d1 100644
      if (DMATag != 0) {
          if (CurrentPrim != 0) {
              // Pad the packet to a quadword, then the open strip's tags (its vertex count in the GIF tag).
-@@ -3384,6 +3684,7 @@ cLineBuilder::~cLineBuilder()
+@@ -3384,6 +3686,7 @@ cLineBuilder::~cLineBuilder()
          header[3] = static_cast<unsigned long long>(static_cast<unsigned int>(qwc - 2) | 0x50000000) << 32;
          D_002913B0.mDrawStateMan->AddDMA(DMATag, end, 0);
      }

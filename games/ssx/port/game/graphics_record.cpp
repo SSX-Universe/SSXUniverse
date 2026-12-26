@@ -977,7 +977,72 @@ void clear_target(int textureId, const unsigned char rgba[4])
     g.clears.push_back({textureId, c});
 }
 
-void present(unsigned int clearColour, int pictureTop, int pictureHeight, const float brightness[3])
+// The last picture shown, taken up to show through the next (blend_last_picture): the texture id before the film's.
+constexpr int kLastPictureTexture = SSX_GFX_MAX_TEXTURES - 2;
+static int gLastWidth = 0, gLastHeight = 0;
+
+// Lays the last picture shown over the finished frame, weight strong (0..1). The frame gets its brightness here already,
+// as what lies over it has been through that; the caller then shows it as it is.
+static void blend_last_picture(std::vector<SsxGfxPass>& passes, float weight, const float brightness[3])
+{
+    if (gLastWidth != g.frameWidth || gLastHeight != g.height) {
+        gLastWidth = g.frameWidth;
+        gLastHeight = g.height;
+        SsxGfxTextureCommand create = {};
+        create.op = SSX_GFX_TEXTURE_CREATE;
+        create.id = kLastPictureTexture;
+        create.width = g.frameWidth;
+        create.height = g.height;
+        create.mipmaps = 1;
+        create.render_target = 1;
+        g.textureCommands.push_back(create);
+    }
+    SsxGfxPass grab = {};
+    grab.kind = SSX_GFX_PASS_GRAB;
+    grab.target = kLastPictureTexture;
+    grab.colour[3] = 1.0f;
+    passes.push_back(grab);
+    SsxGfxPass tint = {};
+    tint.kind = SSX_GFX_PASS_TINT;
+    tint.target = -1;
+    tint.rect[2] = g.frameWidth;
+    tint.rect[3] = g.height;
+    tint.colour[3] = 1.0f;
+    for (int c = 0; c < 3; c++) tint.tint_scale[c] = brightness[c] * (1.0f / 128.0f);
+    passes.push_back(tint);
+    const uint32_t first = (uint32_t)g.vertices.size();
+    for (int i = 0; i < 4; i++) {
+        const bool right = i == 1 || i == 2, bottom = i >= 2;
+        SsxGfxVertex v = {};
+        v.x = right ? 1.0f : -1.0f;
+        v.y = bottom ? -1.0f : 1.0f;
+        v.w = 1.0f;
+        v.u = right ? 1.0f : 0.0f;
+        v.v = bottom ? 1.0f : 0.0f;
+        v.r = v.g = v.b = 1.0f;
+        v.a = weight;
+        g.vertices.push_back(v);
+    }
+    SsxGfxDraw d = {};
+    d.first_index = (uint32_t)g.indices.size();
+    d.index_count = 6;
+    for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u}) g.indices.push_back(first + i);
+    d.combine = SSX_GFX_COMBINE_MODULATE;
+    d.texture0 = kLastPictureTexture;
+    d.texture1 = -1;
+    d.wrap_u = d.wrap_v = SSX_GFX_WRAP_CLAMP;
+    d.colour_scale = d.alpha_scale = 1.0f;
+    set_blend(d, 3, 0);
+    SsxGfxPass draws = {};
+    draws.kind = SSX_GFX_PASS_DRAWS;
+    draws.target = -1;
+    draws.first = (uint32_t)g.draws.size();
+    draws.count = 1;
+    g.draws.push_back(d);
+    passes.push_back(draws);
+}
+
+void present(unsigned int clearColour, int pictureTop, int pictureHeight, const float brightness[3], float lastPicture)
 {
     split_see_through();
     // The textures drawn into come first, each in the order first used, then the frame; within each, the draw state
@@ -1058,7 +1123,12 @@ void present(unsigned int clearColour, int pictureTop, int pictureHeight, const 
     SsxGfxFrame frame = {};
     frame.width = g.frameWidth;
     frame.height = g.height;
-    for (int c = 0; c < 3; c++) frame.display_scale[c] = brightness[c] * (1.0f / 128.0f);
+    if (lastPicture > 0.0f) {
+        blend_last_picture(passes, lastPicture < 1.0f ? lastPicture : 1.0f, brightness);
+        frame.display_scale[0] = frame.display_scale[1] = frame.display_scale[2] = 1.0f;
+    } else {
+        for (int c = 0; c < 3; c++) frame.display_scale[c] = brightness[c] * (1.0f / 128.0f);
+    }
     frame.textures = g.textureCommands.data();
     frame.texture_count = (uint32_t)g.textureCommands.size();
     frame.vertices = g.vertices.data();
