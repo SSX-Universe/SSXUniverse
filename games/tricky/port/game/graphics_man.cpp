@@ -630,7 +630,9 @@ void cPS2GraphicsMan::DrawFrame()
         m_lensFxCallback(m_lensFxCallbackArg);
     }
     const int stage = port_profile_stage(kProfileBuild);
-    port::gfx::present(ScreenClearColour, mTVDisplayFormat.mfTVYScale);
+    // The picture's lines as SetViewportWindow has them, or a line of the clear colour shows beside a bar as they move.
+    port::gfx::present(ScreenClearColour, EA::Math::floatToInt(mTVDisplayFormat.mfTVYOffset * GetScreenHeight()),
+                       EA::Math::floatToInt(mTVDisplayFormat.mfTVYScale * GetScreenHeight()));
     port_profile_stage(stage);
     port_profile_frame();
     port::gfx::begin_frame(mTexMan, FrameWidth, FrameHeight);
