@@ -123,6 +123,42 @@ SSX_TEST(TrickyCourseFilesAreCheckedFirst) {
   CHECK(!tricky::CheckCoursePaths({}, &why));
 }
 
+// Two groups side by side, 16 m each way, the second with nothing in it. In the first, one of the 16 inodes has two lights.
+SSX_TEST(TrickyLightListsAreReadAndChecked) {
+  constexpr size_t kGroups = 0x54, kGroup = 0x60, kNodes = kGroup + 0x58, kNode = kNodes + (2 * 4 + 1) * 0x4C, kList = kNodes + 16 * 0x4C;
+  File f(kList + 8);
+  f.Put(4, -1600.0f), f.Put(8, 3200.0f), f.Put(0x28, 1600.0f), f.Put(0x2C, 2), f.Put(0x30, 1), f.Put(0x34, 2), f.Put(0x44, 4), f.Put(0x4C, static_cast<i32>(kGroups));
+  f.Put(kGroups, static_cast<i32>(kGroup)), f.Put(kGroup + 0x38, 0x58);
+  f.bytes[kNode + 0x2E] = 2, f.Put(kNode + 0x44, static_cast<i32>(kList - kGroup));
+  f.Put(kList, 6), f.Put(kList + 4, 3);
+  std::string why;
+  const CourseLampMap map = tricky::ReadLightLists(f.bytes, 7, &why);
+  CHECK(why.empty() && map.size == 4.0f && map.across == 8 && map.down == 4 && map.first.size() == 33);
+  if (map.first.size() != 33) return;
+  const auto at = [&](float x, float y) {
+    const auto lights = map.At({x, y, 50.0f});
+    return std::vector<u32>(lights.begin(), lights.end());
+  };
+  CHECK(at(-11.9f, 40.1f) == (std::vector<u32>{6, 3}) && at(-8.1f, 43.9f) == (std::vector<u32>{6, 3}));
+  CHECK(at(-12.1f, 41.0f).empty() && at(-10.0f, 39.9f).empty() && at(-10.0f, 44.1f).empty() && at(5.0f, 41.0f).empty());
+  CHECK(at(-1e9f, 1e9f).empty() && at(NAN, 0.0f).empty());
+  const auto refused = [&](std::span<const u8> file, u32 lights) {
+    why.clear();
+    return tricky::ReadLightLists(file, lights, &why).size == 0.0f && !why.empty();
+  };
+  CHECK(refused(f.bytes, 6));  // the course has no light 6
+  for (size_t size = 0; size < f.bytes.size(); size += 7) CHECK(refused(std::span<const u8>(f.bytes).first(size), 7));
+  std::mt19937 random(3);
+  for (int i = 0; i < 3000; ++i) {  // whatever it gives holds together
+    File bad = f;
+    for (int k = 0; k < 3; ++k) bad.bytes[random() % (i % 2 ? 0x60 : bad.bytes.size())] = static_cast<u8>(random());
+    const CourseLampMap m = tricky::ReadLightLists(bad.bytes, 7, nullptr);
+    if (m.size == 0.0f) continue;
+    CHECK(m.first.size() == size_t{m.across} * m.down + 1 && m.first.back() == m.lamps.size());
+    for (int k = 0; k < 20; ++k) (void)m.At({static_cast<float>(random() % 100) - 50.0f, static_cast<float>(random() % 100), 0.0f});
+  }
+}
+
 SSX_TEST(TrickyStageCamerasAreCheckedFirst) {
   constexpr size_t kList = 0x440, kCamera = 0x450, kMoves = kCamera + 0x58, kChannel = kMoves + 0x28;
   const auto small = [] {

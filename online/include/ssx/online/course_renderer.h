@@ -191,6 +191,8 @@ private:
   };
   std::vector<Lit> lit_;  // the light where each figure is
   std::vector<CourseLamp> lamps_;
+  CourseLampMap lampMap_;
+  std::vector<const CourseLamp*> lampsNear_;  // those that reach the figure being lit
   CourseTracks trackLook_;
   CourseLook look_;
   Vec3 eye_;  // of the picture being drawn

@@ -495,7 +495,9 @@ public:
       std::memcpy(numbers, &l.Colour, sizeof(numbers));  // and its direction and place
       const auto real = [](float v) { return std::isfinite(v) && std::abs(v) < 1e8f; };
       if (std::all_of(std::begin(numbers), std::end(numbers), real) && std::all_of(std::begin(cone), std::end(cone), real) && std::abs(l.SpotFalloff) < 1000.0f) own.lights.push_back(&l);
+      else own.lights.push_back(nullptr);
     }
+    own.lightLists = &files_->lightLists;
     const auto& areas = files_->course.Play().Resolver.RefMan;
     for (size_t i = 0; i < own.areas.size(); ++i) {
       const auto* model = game::ps2_ptr_cast<const game::tInstanceRecord*>(const_cast<game::cCourseRefMan&>(areas).findInstanceByHash(game::bxStringHash(i == 0 ? "Mdl_StageArea_Start_0" : "Mdl_StageArea_Finish_0")));

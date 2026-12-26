@@ -704,8 +704,11 @@ int EffectNamed(const std::vector<games::common::ShapeImage>& shapes, std::strin
 
 // --- Light ---
 
-void AddLights(const game::tResolveFile& file, int venue, Course& course) {
-  constexpr float kFurthest = 50.0f, kFades = 0.75f;  // m: a lamp of the game's never ends
+void AddLights(const game::tResolveFile& file, const CourseLampMap& lists, int venue, Course& course) {
+  // m: a lamp of the game's never ends, but only what its lists have reaches a place. Without them it has to end somewhere.
+  const bool listed = lists.size > 0.0f;
+  const float kFurthest = listed ? 9999.0f : 50.0f, kFades = listed ? 1.0f : 0.75f;
+  std::vector<i32> lampOf(static_cast<size_t>(std::max(file.NumLights, 0)), -1);  // which lamp each of the lights is
   online::CourseRiderLight light;
   light.sun = {}, light.sun.terms = {};
   light.rim = 0.0f, light.strongestOnly = true;  // getLightsAt: the three strongest, and no edges that glow
@@ -713,7 +716,7 @@ void AddLights(const game::tResolveFile& file, int venue, Course& course) {
   // cBoarderRender::updateLights: each course has its own tint for what is around riders, and makes all their light brighter.
   game::cWorldConf all;
   all.initConfigs();
-  Vec3 tint, around;
+  Vec3 tint, around, steady;
   float amount = 0.0f, bright = 1.0f;
   if (venue >= 0 && venue < game::cWorldConf::kNumConfigs) {
     const auto& conf = all.Configs[venue];
@@ -727,7 +730,8 @@ void AddLights(const game::tResolveFile& file, int venue, Course& course) {
     const bool tints = (l.m_iFlags & game::LIGHT_TINTS_OTHERS) != 0;
     if (tints && l.m_eLightType != game::eNEWLight_Point && l.m_eLightType != game::eNEWLight_Spot) continue;  // only these are asked
     if (l.m_eLightType == game::eNEWLight_Ambient) {
-      around = around + colour;
+      Vec3& to = (l.m_iFlags & game::LIGHT_NOT_TINTED) ? steady : around;
+      to = to + colour;
       lit = true;
     } else if (l.m_eLightType == game::eNEWLight_Directional) {
       online::LightAround::Beam next{online::Normalised(direction * -1.0f), colour * (bright * kFull)};
@@ -743,11 +747,24 @@ void AddLights(const game::tResolveFile& file, int venue, Course& course) {
         lamp.inner = lamp.outer = std::isfinite(l.SpotCosine) ? std::clamp(l.SpotCosine, -1.0f, 1.0f) : -1.0f;
         lamp.narrowing = static_cast<u8>(std::isfinite(l.SpotFalloff) ? std::clamp(l.SpotFalloff, 0.0f, 64.0f) : 0.0f);
       }
+      lampOf[static_cast<size_t>(i)] = static_cast<i32>(course.lamps.size());
       course.lamps.push_back(lamp);
     }
   }
+  if (listed) {
+    course.lampMap = {.corner = lists.corner, .size = lists.size, .across = lists.across, .down = lists.down};
+    for (size_t square = 0; square + 1 < lists.first.size(); ++square) {
+      course.lampMap.first.push_back(static_cast<u32>(course.lampMap.lamps.size()));
+      for (u32 k = lists.first[square]; k < lists.first[square + 1]; ++k) {
+        if (const i32 lamp = lampOf[lists.lamps[k]]; lamp >= 0) course.lampMap.lamps.push_back(static_cast<u32>(lamp));
+      }
+    }
+    course.lampMap.first.push_back(static_cast<u32>(course.lampMap.lamps.size()));
+  }
   if (!lit) return;
-  light.sun.terms[0] = light.sun.terms[0] + (around + (tint - around) * amount) * (bright * kFull);
+  // The lamps that colour the rest come before the course's own tint, which stays as it is.
+  light.sun.terms[0] = light.sun.terms[0] + around * ((1.0f - amount) * bright * kFull);
+  light.steady = (steady * (1.0f - amount) + tint * amount) * (bright * kFull);
   light.shade = light.inside = light.sun;  // the game doesn't tell them apart
   course.riderLight.values.push_back(light);
 }
@@ -1020,7 +1037,7 @@ public:
     const auto effectShapes = PicturesOf(filesDir_, "DATA/TEXTURES/PARTICLE.SSH");
     Textures effectTextures(effectShapes, false, out.textures);
     const i32 lens = effectTextures.Find(EffectNamed(effectShapes, "lens"));
-    AddLights(file, known->id, out);
+    AddLights(file, files.lightLists, known->id, out);
     AddHalos(file, known->id, lens, out);
     AddRoute(files.paths, out);
     AddWeather(known->id, lens, effectTextures.Find(EffectNamed(effectShapes, "str2")), out);

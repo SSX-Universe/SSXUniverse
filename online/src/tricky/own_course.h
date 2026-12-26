@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/online/options.h"
+#include "ssx/online/course.h"
 #include "ssx/online/ground.h"
 
 #include <string_view>
@@ -20,7 +21,8 @@ struct OwnCourse {
   int venue = -1;
   game::cPathSys* paths = nullptr;
   std::vector<int> patches, solids, rails;
-  std::vector<const game::tLightRecord*> lights;  // those with real numbers in them
+  std::vector<const game::tLightRecord*> lights;  // null for one with numbers that aren't
+  const online::CourseLampMap* lightLists = nullptr;  // which of them reach where
   // The models of the start and the finish area (their rows), for the views that stand at them.
   std::array<std::optional<std::array<float, 16>>, 2> areas;
 };

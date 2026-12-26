@@ -54,6 +54,14 @@ bool ValidCourse(const Course& course, std::string* error) {
       return fail("a lamp is damaged");
     }
   }
+  if (const CourseLampMap& m = course.lampMap; m.size != 0.0f) {
+    constexpr u32 kMost = 1u << 14;  // squares along a side
+    if (!(m.size > 0.0f) || !std::isfinite(m.size) || !std::isfinite(m.corner.x) || !std::isfinite(m.corner.y) || m.across == 0 || m.down == 0 || m.across > kMost || m.down > kMost ||
+        m.first.size() != size_t{m.across} * m.down + 1 || m.first.back() != m.lamps.size() || !std::is_sorted(m.first.begin(), m.first.end()) ||
+        !std::all_of(m.lamps.begin(), m.lamps.end(), [&](u32 lamp) { return lamp < course.lamps.size(); })) {
+      return fail("the map of its lamps is damaged");
+    }
+  }
   if (!picture(course.tracks.texture) || course.tracks.points > 1024 || !(course.tracks.spacing > 0.0f)) return fail("the tracks are damaged");
   for (const CoursePuff& p : course.puffs) {
     if (!picture(p.texture)) return fail("a cloud's texture is missing");
@@ -168,6 +176,14 @@ void LightAround::Add(Vec3 from, Vec3 colour) {
   const float add[10] = {kEven - 0.247708f * up, across, -across, 0.743125f * up, kProducts * from.x * from.y, kProducts * from.x * from.z,
                          kProducts * from.y * from.z, kLinear * from.x, kLinear * from.y, kLinear * from.z};
   for (size_t i = 0; i < terms.size(); ++i) terms[i] = terms[i] + colour * add[i];
+}
+
+std::span<const u32> CourseLampMap::At(Vec3 place) const {
+  if (!(size > 0.0f) || across == 0 || down == 0) return {};
+  const auto square = [&](float along, u32 count) { return static_cast<size_t>(std::clamp(std::floor(along / size), 0.0f, static_cast<float>(count - 1))); };
+  if (!std::isfinite(place.x) || !std::isfinite(place.y)) return {};
+  const size_t at = square(place.y - corner.y, down) * across + square(place.x - corner.x, across);
+  return std::span<const u32>(lamps).subspan(first[at], first[at + 1] - first[at]);
 }
 
 float LampAt(const CourseLamp& lamp, Vec3 place, Vec3& towards) {

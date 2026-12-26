@@ -317,7 +317,7 @@ bool CourseRenderer::SetCourse(const Course& course) {
   lit_.clear();
   figures_.clear();
   riderLightAreas_ = course.riderLight;
-  lamps_ = course.lamps;
+  lamps_ = course.lamps, lampMap_ = course.lampMap;
   trackLook_ = course.tracks;
   look_ = course.look;
   tracks_.clear();
@@ -585,6 +585,7 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
       for (size_t t = 0; t < now.sun.terms.size(); ++t) step(now.sun.terms[t], to.sun.terms[t]), step(now.shade.terms[t], to.shade.terms[t]), step(now.inside.terms[t], to.inside.terms[t]);
       step(now.rim, to.rim);
       step(now.strength, to.strength);
+      step(now.steady, to.steady);
       now.beams = to.beams, now.strongestOnly = to.strongestOnly;
     });
     LightAround light;
@@ -595,16 +596,25 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
       float strength = 0.0f;
     };
     // Lamps that only colour the light of the others (SSX Tricky's getLightsAt).
+    lampsNear_.clear();
+    if (lampMap_.size > 0.0f) {
+      for (const u32 lamp : lampMap_.At(middle)) lampsNear_.push_back(&lamps_[lamp]);
+    } else {
+      for (const CourseLamp& lamp : lamps_) lampsNear_.push_back(&lamp);
+    }
     Vec3 tint{1, 1, 1};
-    for (const CourseLamp& lamp : lamps_) {
+    for (const CourseLamp* of : lampsNear_) {
+      const CourseLamp& lamp = *of;
       Vec3 from;
       if (const float power = lamp.tints ? LampAt(lamp, middle, from) : 0.0f; power > 0.0f) tint = tint + lamp.colour * power;
     }
     tint = {std::clamp(tint.x, 0.0f, 1.0f), std::clamp(tint.y, 0.0f, 1.0f), std::clamp(tint.z, 0.0f, 1.0f)};
     const auto tinted = [&](Vec3 c) { return Vec3{c.x * tint.x, c.y * tint.y, c.z * tint.z}; };
     for (Vec3& term : light.terms) term = tinted(term);
+    light.terms[0] = light.terms[0] + lit.light.steady;
     std::array<Shine, kMostLamps> strongest;
-    for (const CourseLamp& lamp : lamps_) {
+    for (const CourseLamp* of : lampsNear_) {
+      const CourseLamp& lamp = *of;
       if (lamp.tints) continue;
       Shine shine{.colour = lamp.colour};
       const float power = LampAt(lamp, middle, shine.from);

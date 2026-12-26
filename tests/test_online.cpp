@@ -166,6 +166,11 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.puffs = {{.texture = 9}}; }));
   CHECK(broken([](Course& c) { c.lamps = {{.place = {NAN, 0, 0}}}; }));
   CHECK(broken([](Course& c) { c.lamps = {{.reach = 0}}; }));
+  CHECK(!broken([](Course& c) { c.lamps = {{}}, c.lampMap = {.size = 1, .across = 2, .down = 1, .first = {0, 0, 1}, .lamps = {0}}; }));
+  CHECK(broken([](Course& c) { c.lampMap = {.size = 1, .across = 2, .down = 1, .first = {0, 0, 1}, .lamps = {0}}; }));  // no such lamp
+  CHECK(broken([](Course& c) { c.lamps = {{}}, c.lampMap = {.size = 1, .across = 2, .down = 1, .first = {0, 1}, .lamps = {0}}; }));
+  CHECK(broken([](Course& c) { c.lamps = {{}}, c.lampMap = {.size = 1, .across = 2, .down = 1, .first = {0, 2, 1}, .lamps = {0}}; }));
+  CHECK(broken([](Course& c) { c.lamps = {{}}, c.lampMap = {.size = NAN, .across = 1, .down = 1, .first = {0, 0}}; }));
   CHECK(broken([](Course& c) { c.tracks.texture = 9; }));
   CHECK(broken([](Course& c) { c.tracks.spacing = 0; }));
   CHECK(broken([](Course& c) { c.flares = {{.texture = 9}}; }));
