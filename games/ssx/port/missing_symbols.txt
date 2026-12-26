@@ -1,0 +1,23 @@
+# What the SSX module names and nothing defines, as the linker spells it (MSVC names). Made from a link with /demangle:no.
+# Left are addresses of programs for the PS2's vector units, which the code that isn't drawn natively yet still names.
+?D_00276830@@3PADA
+?gVu1Shader1Program@@3PADA
+?gVu1Shader2Program@@3PADA
+?gVu1Shader3Program@@3PADA
+?gVu1Shader4Program@@3PADA
+?gVu1Shader5Program@@3PADA
+?gVu1Shader6Program@@3PADA
+?gVu1Shader8Program@@3PADA
+D_0
+D_00000000
+D_00000580
+D_00001878
+D_000018B8
+D_00001A70
+D_00001C70
+D_180
+D_28
+D_50
+D_68
+D_80
+D_E0

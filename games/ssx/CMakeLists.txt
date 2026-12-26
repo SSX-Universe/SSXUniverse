@@ -1,7 +1,58 @@
-# Install-time importer (identification, unpacking, launcher art). How the game is hosted is decided later, per title.
+# SSX (2000): install-time importer (identification, unpacking, launcher art), and the game module built from the decomp
+# (docs/plans/ssx-port.md).
 add_library(ssx_game_ssx STATIC
   src/importer.cpp
 )
 target_include_directories(ssx_game_ssx PUBLIC include)
 target_link_libraries(ssx_game_ssx PUBLIC ssx_install PRIVATE ssx_game_common)
 ssx_target_defaults(ssx_game_ssx)
+
+# The game module (ssxgame.dll): the decomp (upstream/ssx, never pushed) prepared by tools/ssx/prepare.py, then
+# built by clang as a project of its own (games/ssx/module), as SSX 3's is. LLVM is the one games/ssx3 found
+# (SSX_LLVM_DIR). Built only where LLVM and the decomp are both there.
+set(ssx1_llvm_version "")
+if(EXISTS "${SSX_LLVM_DIR}/clang++.exe")
+  execute_process(COMMAND "${SSX_LLVM_DIR}/clang++.exe" --version OUTPUT_VARIABLE clang_version ERROR_QUIET)
+  string(REGEX MATCH "clang version ([0-9]+\\.[0-9]+\\.[0-9]+)" clang_version "${clang_version}")
+  set(ssx1_llvm_version "${CMAKE_MATCH_1}")
+endif()
+set(SSX1_UPSTREAM_DIR "${CMAKE_SOURCE_DIR}/upstream/ssx" CACHE PATH "The SSX (2000) decomp clone")
+set(SSX1_MODULE_TARGET "" CACHE INTERNAL "")
+if(NOT WIN32)
+  message(STATUS "SSX (2000) module: not built (only Windows is set up so far)")
+elseif(NOT EXISTS "${SSX_LLVM_DIR}/clang++.exe")
+  message(STATUS "SSX (2000) module: not built (no LLVM found)")
+elseif(NOT EXISTS "${SSX1_UPSTREAM_DIR}/.git")
+  message(STATUS "SSX (2000) module: not built (no decomp clone at ${SSX1_UPSTREAM_DIR})")
+else()
+  message(STATUS "SSX (2000) module: built with clang ${ssx1_llvm_version}")
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  # Shared by every preset, as build/ssx3 is: don't build two presets at the same moment.
+  set(SSX1_SHARED_DIR "${CMAKE_SOURCE_DIR}/build/ssx" CACHE PATH
+      "Where the SSX (2000) sources are prepared and the module is built, shared by every preset")
+  set(ssx1_prepared "${SSX1_SHARED_DIR}/src")
+  add_custom_target(ssx1_sources
+    COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/ssx/prepare.py" --out "${ssx1_prepared}"
+            --upstream "${SSX1_UPSTREAM_DIR}"
+    COMMENT "Preparing the SSX (2000) sources"
+    VERBATIM)
+  include(ExternalProject)
+  ExternalProject_Add(ssx1_module
+    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/module"
+    BINARY_DIR "${SSX1_SHARED_DIR}/module"
+    CMAKE_GENERATOR Ninja
+    CMAKE_ARGS
+      "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+      "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_SOURCE_DIR}/cmake/clang-windows.cmake"
+      "-DSSX_LLVM_DIR=${SSX_LLVM_DIR}"
+      "-DSSX_LLVM_VERSION=${ssx1_llvm_version}"
+      "-DCMAKE_BUILD_TYPE=RelWithDebInfo"
+      "-DSSX1_GAME_DIR=${ssx1_prepared}/game"
+      "-DSSX_HOST_INCLUDE_DIR=${CMAKE_SOURCE_DIR}/host/include"
+    BUILD_ALWAYS ON
+    INSTALL_COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/app/modules" "${CMAKE_BINARY_DIR}/pdb"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "<BINARY_DIR>/ssxgame.dll" "${CMAKE_BINARY_DIR}/app/modules"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "<BINARY_DIR>/ssxgame.pdb" "${CMAKE_BINARY_DIR}/pdb"
+    DEPENDS ssx1_sources)
+  set(SSX1_MODULE_TARGET ssx1_module CACHE INTERNAL "")
+endif()
