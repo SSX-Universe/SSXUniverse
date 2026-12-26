@@ -156,10 +156,21 @@ bool InstallJob::Unpack(const InstallPaths& paths) {
 
   // Swap the new files in only once they are complete.
   SetStage(JobStage::Finishing, "Finishing");
-  if (!platform::RemovePath(paths.files) || !platform::RenamePath(paths.filesPart, paths.files)) {
-    Fail("Could not move the unpacked files into place.");
+  // The old ones step aside in one go rather than being deleted first: where one is in use (the game runs in another copy
+  // of the launcher), nothing is lost and the install stays as it was.
+  const std::string old = paths.files + ".old";
+  platform::RemovePath(old);
+  const bool had = platform::PathExists(paths.files);
+  const bool aside = !had || platform::RenamePath(paths.files, old);
+  if (!aside || !platform::RenamePath(paths.filesPart, paths.files)) {
+    if (had && aside) platform::RenamePath(old, paths.files);
+    platform::RemovePath(paths.filesPart);
+    platform::RemovePath(paths.artPart);
+    Fail(aside ? "Could not move the unpacked files into place."
+               : "The game's files are in use, so they were left as they are. Close other copies of SSX Universe and start it again.");
     return false;
   }
+  platform::RemovePath(old);
   if (!platform::RemovePath(paths.art) || !platform::RenamePath(paths.artPart, paths.art)) {
     log::Warn("Could not move the launcher art into place ({})", paths.art);  // cosmetic: keep going
   }

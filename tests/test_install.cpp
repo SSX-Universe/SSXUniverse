@@ -274,6 +274,46 @@ SSX_TEST(RebuildUsesTheKeptImageWithoutTheSource) {
   CHECK(job.Result() && job.Result()->sourceName == "test.iso");
 }
 
+// The game may be running in another copy of the launcher. Windows then doesn't let go of its files; others do.
+SSX_TEST(RebuildWhileAFileIsInUseLosesNothing) {
+  TempDir dir;
+  WriteBytes(dir.Str("source.iso"), BuildIso("TESTDISC", SampleDisc()));
+  TestImporter importer;
+  {
+    install::InstallJob job(MakeInstall(importer, dir, dir.Str("source.iso")));
+    job.RunNow();
+  }
+  const auto paths = install::InstallPaths::For(dir.Str("library"), "testgame", "test-ntsc");
+  size_t before = 0;
+  for (const auto& e : std::filesystem::recursive_directory_iterator(paths.files)) before += e.is_regular_file() ? 1 : 0;
+  importer.version = 2;
+  install::InstallRequest rebuild;
+  rebuild.kind = install::JobKind::Rebuild;
+  rebuild.importer = &importer;
+  rebuild.version = importer.Versions()[0];
+  rebuild.libraryRoot = dir.Str("library");
+  const auto check = [&] {
+    size_t now = 0;
+    for (const auto& e : std::filesystem::recursive_directory_iterator(paths.files)) now += e.is_regular_file() ? 1 : 0;
+    CHECK_EQ(now, before);
+    CHECK(ReadBytes(platform::JoinPath(paths.files, "DATA/LEVEL.BIN")) == SampleDisc()[2].data);
+    CHECK(platform::PathExists(paths.manifest));
+    CHECK(!platform::PathExists(paths.filesPart));
+    CHECK(!platform::PathExists(paths.files + ".old"));
+  };
+  {
+    std::ifstream playing(std::filesystem::path(paths.files) / "DATA" / "LEVEL.BIN", std::ios::binary);
+    CHECK(playing.good());
+    install::InstallJob job(rebuild);
+    job.RunNow();
+    check();
+  }
+  install::InstallJob job(rebuild);  // and once it is closed
+  job.RunNow();
+  CHECK(job.Status().stage == install::JobStage::Done);
+  check();
+}
+
 SSX_TEST(FailedInstallLeavesNoPartialFilesOrRecord) {
   TempDir dir;
   TestImporter importer;
