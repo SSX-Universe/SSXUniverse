@@ -75,7 +75,11 @@ public:
   // The folder of the launcher style in use, for its sounds (empty: the launcher's own look).
   const std::string& StyleDir() const { return styleDir_; }
   const ui::Theme& CurrentTheme() const { return theme_; }
-  int StyleRevision() const { return styleRevision_; }  // another number: the style or its files changed
+  // Another number for the same StyleDir: its files changed.
+  int StyleRevision() const {
+    const auto kept = styles_.find(styleDir_);
+    return kept == styles_.end() ? 0 : kept->second.revision;
+  }
   // The folder with the player's own styles, one folder each (docs/launcher-styles.md). Empty: none.
   void SetOwnStylesDir(std::string dir) {
     ownStylesDir_ = std::move(dir);
@@ -110,6 +114,8 @@ public:
   // A game has started: the style can follow it (kLastGameStyle), also at the next start.
   void NoteGameLaunched(const std::string& gameId) {
     settings_.lastGame = gameId;
+    SelectGame(gameId);  // the one the menus are on when it ends, also if it was started by the command line
+    previewing_ = false;
     SaveIfChanged();
   }
   Settings& MutableSettings() { return settings_; }
@@ -243,11 +249,17 @@ private:
   struct KeptStyle {
     LoadedStyle style;
     u64 stamp = 0;  // of the files it was read from
+    int revision = 0;  // counts its readings
     bool usable = false;
   };
   std::unordered_map<std::string, KeptStyle> styles_;  // loaded so far, by folder
   std::string styleDir_;                               // the one in use
-  int styleRevision_ = 0;
+  // With kLastGameStyle the main screen shows the look of the game the player is on, until they go elsewhere without
+  // playing it. This is that game, or the one played last, and the one it changes to once they have stayed a moment.
+  const std::string& PreviewedGame(double now);
+  std::string preview_, previewNext_;
+  double previewSince_ = 0.0;
+  bool previewing_ = false;
   struct StyleSource {
     std::string id, dir, name;  // `id` as in the settings; the name is empty while it can't be read
     u64 stamp = 0;

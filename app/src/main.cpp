@@ -821,7 +821,15 @@ int Run(Options opt) {
   }
   if (!opt.installPath.empty()) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);
-  if (opt.select >= 0) app.Main().Select(opt.select);
+  if (opt.select >= 0) {
+    app.Main().Select(opt.select);
+  } else if (app.GetSettings().launcherStyle == launcher::kLastGameStyle) {
+    // The look starts as the last game's, so the list does as well: the one it is on shows its own.
+    const auto& entries = app.Main().Entries();
+    for (size_t i = 0; i < entries.size(); ++i) {
+      if (entries[i].id == app.GetSettings().lastGame) app.Main().Select(static_cast<int>(i));
+    }
+  }
   if (opt.settingsPage) app.OpenSettings(*opt.settingsPage);
   if (opt.openOnline || opt.leaderboards || opt.serverPreview) app.OpenOnline();
   if (opt.leaderboards) app.OpenLeaderboards();
@@ -940,7 +948,7 @@ int Run(Options opt) {
     const launcher::AudioSettings& a = app.GetSettings().audio;
     const float master = masterVolume();
     const float music = master * static_cast<float>(a.music) / 100.0f, effects = master * static_cast<float>(a.effects) / 100.0f;
-    sound.Update({app.StyleDir(), app.StyleRevision(), !game && !onlineView && !a.muteLauncherMusic, music, effects}, cue);
+    sound.Update({app.StyleDir(), app.StyleRevision(), platform::NowSeconds(), !game && !onlineView && !a.muteLauncherMusic, music, effects}, cue);
     if (lobbyRoom) lobbyRoom->SetVolume(effects);
     if (onlineView) onlineView->SetVolumes(music, effects, master * static_cast<float>(a.voice) / 100.0f);
   };
