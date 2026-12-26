@@ -1,7 +1,7 @@
 #pragma once
 
-// EA's bitmap fonts (*.SFN), as SSX, SSX Tricky and SSX 3 keep them, for the launcher styles their importers make. The
-// layout is tFontFile and tGlyph in the decomps' render/font.h.
+// EA's bitmap fonts (*.SFN), as SSX 3 and SSX Tricky keep them, for the launcher styles their importers make. The
+// layout is tFontFile and tGlyph in both decomps' render/font.h.
 #include "ssx/core/image.h"
 #include "ssx/core/types.h"
 

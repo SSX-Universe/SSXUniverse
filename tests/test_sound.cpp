@@ -118,12 +118,6 @@ SSX_TEST(EaStreamPiecesJoin) {
 }
 
 SSX_TEST(EaBankSoundsHaveTheirOwnPitchAndVolume) {
-  for (const u8 version : {u8{5}, u8{4}}) {  // SSX has the older one
-    std::vector<u8> old = MakeBank();
-    old[4] = version;
-    common::EaSound sound;
-    CHECK(common::ReadEaBankSound(old, 1, sound));
-  }
   const std::vector<u8> bank = MakeBank();
   common::EaSound s;
   CHECK(!common::ReadEaBankSound(bank, 0, s) && !common::ReadEaBankSound(bank, 2, s));
@@ -218,6 +212,11 @@ SSX_TEST(EaBankPatchesKeepAllTheyAreMadeOf) {
   d[from + 35] = static_cast<u8>(vibrato - (from + 35));
   common::EaPatch p;
   std::string why;
+  d[4] = 4;  // SSX (2000)'s banks, which are the same otherwise
+  CHECK(common::ReadEaBankPatch(d, 0, p, &why));
+  d[4] = 3;
+  CHECK(!common::ReadEaBankPatch(d, 0, p));
+  d[4] = 5;
   CHECK(common::ReadEaBankPatch(d, 0, p, &why));
   CHECK_EQ(p.layers.size(), size_t{2});
   if (p.layers.size() != 2) return;

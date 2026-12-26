@@ -23,11 +23,6 @@ bool Fail(std::string* error, const char* why) {
   return false;
 }
 
-// Version 5, or SSX's 4, which is laid out the same.
-bool IsBank(std::span<const u8> d) {
-  return IsTag(d, 0, "BNKl") && (U16(d, 4) == 5 || U16(d, 4) == 4);
-}
-
 // The tags used here, with the library's defaults (SNDI_parsetimbre).
 struct Header {
   u32 baseKey = 60, volume = 127, channels = 1, rate = 22050, frames = 0, codec = 5;
@@ -228,6 +223,9 @@ bool ReadEaStream(std::span<const u8> d, size_t& at, EaSound& out, std::string* 
   at = next;
   return true;
 }
+
+// Version 4 is SSX (2000)'s, whose banks have the same layout.
+bool IsBank(std::span<const u8> d) { return IsTag(d, 0, "BNKl") && (U16(d, 4) == 4 || U16(d, 4) == 5); }
 
 // "BNKl", a version and the number of sounds (16 bits each); from 0x14, where each one's header is, from that entry on
 // (0: none). The samples' offsets are from the start of the bank.

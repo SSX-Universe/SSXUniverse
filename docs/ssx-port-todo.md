@@ -64,8 +64,6 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Controls | Playing with a keyboard | Keys for every input, on Settings > Controls. One key tried in the menus, no race ridden with them. |
 | Boot | Skip the intro films | An option. |
 | Films | Pictures left out | A film that falls behind shows some of its late pictures instead of standing still. |
-| Launcher | A launcher style after the menus | Their background, lettering, move and accept sounds, and the first menu's music in a loop. Nobody has listened to it yet, nor to where the loop starts again. |
-| Launcher | The logo is as bright as it should be | Importer version 4: installs are rebuilt once from their kept disc image. |
 | Race | Showoffs, freeride, lessons, the world circuit and two players | Each started and ridden by the stand-in; the circuit went on from heat to heat, and races can be restarted. |
 | Race | Replays | Watched after a race, saved to a card, loaded and played again. They end where the race did, at each frame rate, and keep the rate they were ridden at. |
 | Sound | The sounds of a race | Heard only as recordings: riding, crowd, announcer and riders all play. How they sound beside the original hasn't been compared. |
@@ -73,6 +71,8 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Memory card | Saving and loading | Games and replays, on the cards all PS2 games share. |
 | Controls | Button pictures | The player's choice of prompts, in the menus, the message boxes and the replay's panel. |
 | Performance | Frame rate | Races update 60 to 240 times a second and Unlimited draws as fast as it can (600 to 1100 pictures a second at 1080p here); the menus stay at 60. At 60 a race is the same as before to the last bit; at others, speeds, jumps and falls come out alike. The rate can be changed during a race. How it feels, and spray and camera in motion, needs a person. |
+| Launcher | A launcher style after the menus | The spheres, chrome-edged panels, course badges, lettering, menu sounds and music, all made from the disc. |
+| Launcher | The logo was half as bright as it should be | Its colours stop at half on the console. |
 
 ## Done
 
