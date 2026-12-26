@@ -4960,10 +4960,20 @@ index 4349c3b..4bb8ff0 100644
      }
      module->Unknown4C8.remAll();
 diff --git a/src/fe/fe3dobject.cpp b/src/fe/fe3dobject.cpp
-index c0e87a2..5fc893f 100644
+index c0e87a2..23a5f6d 100644
 --- a/src/fe/fe3dobject.cpp
 +++ b/src/fe/fe3dobject.cpp
-@@ -16,13 +16,13 @@ class cCourseData;
+@@ -1,6 +1,9 @@
+ // The front end's 3D objects (fe/fe3dscreen.h: cFE3DObject, cFE3DModelView) and a cursor list. Evidence:
+ // "3DObj"/"objlink" allocations, vtables 0x2B0290/0x2B02F0. Role of SSX Tricky's fe/fe3danim and fe3dcharacter;
+ // only trivial accessors pair.
++#ifdef SSX1_PORT
++#include "game/graphics_record.h"
++#endif
+ #include "common.h"
+ #include "bxassert.h"
+ #include "fe/fe3dscreen.h"
+@@ -16,13 +19,13 @@ class cCourseData;
  extern cCourseData gCourseData;
  #include "object/animobject.h"
  tInstanceRecord* findCourseInstance(cCourseData* table, tInstanceId id);
@@ -4980,7 +4990,7 @@ index c0e87a2..5fc893f 100644
  }
  // Descriptive name: gives the object its instance's matrix times the frame's. A macro: as an inline function its
  // parameters get registers of their own, which retail does not have.
-@@ -104,7 +104,7 @@ void pushScreenView()
+@@ -104,7 +107,7 @@ void pushScreenView()
      D_00295E90.setOrtho(-width * 0.5f, -height * 0.5f, width, height, 0.0f, 100000.0f);
      D_00295E90.CurrentView->identity();
      D_002913B0.setView(*D_00295E90.CurrentView);
@@ -4989,7 +4999,7 @@ index c0e87a2..5fc893f 100644
  }
  
  void popScreenView()
-@@ -157,7 +157,7 @@ void cFE3DObject::playRange(float start, float end, float speed)
+@@ -157,7 +160,7 @@ void cFE3DObject::playRange(float start, float end, float speed)
          } else {
              AnimEnd = end;
          }
@@ -4998,7 +5008,21 @@ index c0e87a2..5fc893f 100644
          POSE_OBJECT(this, frame);
      }
  }
-@@ -434,7 +434,7 @@ void cFE3DList::addNode(tInstanceRecord* inst, int value)
+@@ -349,6 +352,13 @@ void cFE3DObject::render(const tLightMats* source)
+         if (Flags & 8) {
+             lights.Matrix1.Rows[3].Vector.W *= 0.35f;
+         }
++#ifdef SSX1_PORT // PORT: the menus' textures are half as bright as the screen can be
++        for (int i = 0; i < 4; i++) {
++            lights.Matrix1.Rows[i].Vector.X *= port::gfx::kMenuBrightness;
++            lights.Matrix1.Rows[i].Vector.Y *= port::gfx::kMenuBrightness;
++            lights.Matrix1.Rows[i].Vector.Z *= port::gfx::kMenuBrightness;
++        }
++#endif
+         if (Unknown24C) {
+             nextSwapInstance();
+             drawRecordInstance(&gCourseData, ps2_ptr_cast<tInstanceRecord*>(&Unknown250[Unknown278]),
+@@ -434,7 +444,7 @@ void cFE3DList::addNode(tInstanceRecord* inst, int value)
      object->Unknown114 = this;
      char* model = modelOf(object);
      if (*ps2_ptr_cast<float*>(model + 0xC) != 0.0f) {
@@ -5007,7 +5031,7 @@ index c0e87a2..5fc893f 100644
          POSE_OBJECT(Current->Object, frame);
      } else {
          ASSERT((ps2_ptr_cast<int>(object->Instance) & 0xF) == 0);
-@@ -587,7 +587,7 @@ void cFE3DList::poseAll()
+@@ -587,7 +597,7 @@ void cFE3DList::poseAll()
      while (Current) {
          char* model = modelOf(Current->Object);
          if (*ps2_ptr_cast<float*>(model + 0xC) != 0.0f) {
@@ -6227,7 +6251,7 @@ index 7dce02d..643d980 100644
  // Moves cur towards target by at most rate (SSX 3's, from the PSP build, which has these two overloads).
  inline float rateslide(float cur, float target, float rate)
 diff --git a/src/math/matrix.h b/src/math/matrix.h
-index 32bc27a..25c73c1 100644
+index 32bc27a..13b3c48 100644
 --- a/src/math/matrix.h
 +++ b/src/math/matrix.h
 @@ -38,82 +38,43 @@ struct __attribute__((aligned(16))) t4Matrix {
@@ -6330,7 +6354,7 @@ index 32bc27a..25c73c1 100644
 -                     :
 -                     : "r"(&result), "r"(this), "r"(&other)
 -                     : "memory");
-+        for (int i = 0; i < 4; ++i) result.Rows[i] = ps2Combine(other.Rows, Rows[i]);
++        for (int i = 0; i < 4; ++i) result.Rows[i] = ps2Combine(Rows, other.Rows[i]); // the other first, then this: not as SSX Tricky's
          return result;
      }
  
@@ -8703,7 +8727,7 @@ index df95c7d..dce4b4d 100644
 +#endif
  }
 diff --git a/src/render/font.cpp b/src/render/font.cpp
-index 31b8181..ecf3fc7 100644
+index 31b8181..4574276 100644
 --- a/src/render/font.cpp
 +++ b/src/render/font.cpp
 @@ -10,6 +10,9 @@
@@ -8716,17 +8740,21 @@ index 31b8181..ecf3fc7 100644
  
  // The rest of cFont (the constructors, loadFont and purge are the unit before). SSX Tricky's render/font has the
  // same start (linkFont, findChar, textExtent, charAdvance); from there this game's differs: the text functions are
-@@ -370,6 +373,26 @@ void cFont::vtextf(float scale, float x, float y, const unsigned short* format,
+@@ -370,6 +373,30 @@ void cFont::vtextf(float scale, float x, float y, const unsigned short* format,
      text(x, y, buffer, scale);
  }
  
 +#ifdef SSX1_PORT
 +// PORT: one glyph, projected as the function below does it, in the renderer's colour.
++static unsigned char glyphColour(float value)
++{
++    return static_cast<unsigned char>(static_cast<int>(bracket(0.0f, value * 128.0f * port::gfx::kMenuBrightness, 255.0f)));
++}
 +static void drawGlyph(const t4Vector& topLeft, const t4Vector& bottomRight, const t2Vector& uv0, const t2Vector& uv1)
 +{
-+    const unsigned char rgba[4] = {static_cast<unsigned char>(static_cast<int>(gShapeRenderer.Colour.R * 128.0f)),
-+                                   static_cast<unsigned char>(static_cast<int>(gShapeRenderer.Colour.G * 128.0f)),
-+                                   static_cast<unsigned char>(static_cast<int>(gShapeRenderer.Colour.B * 128.0f)),
++    const unsigned char rgba[4] = {glyphColour(gShapeRenderer.Colour.R),
++                                   glyphColour(gShapeRenderer.Colour.G),
++                                   glyphColour(gShapeRenderer.Colour.B),
 +                                   static_cast<unsigned char>(static_cast<int>(gShapeRenderer.Colour.A * 128.0f))};
 +    const port::gfx::ScreenVertex corner0 = {static_cast<float>(static_cast<int>(topLeft.x())),
 +                                             static_cast<float>(static_cast<int>(topLeft.y())),
@@ -8743,7 +8771,7 @@ index 31b8181..ecf3fc7 100644
  // 89.9%: differing rows checked against the assembly; the behaviour is the same; register allocation, how the matrix product is read
  // back and copied, and the order the packet header is built in
  // math/matrix.h's operator* is Tricky's; this game's may be written differently.
-@@ -407,15 +430,22 @@ void cFont::text(float x, float y, const char* str, float scale)
+@@ -407,15 +434,22 @@ void cFont::text(float x, float y, const char* str, float scale)
                              D_002913B0.ScreenMatrix.M[1][1] * half.Vector.Y * inverseW, 0.0f, 0.0f);
              t4Vector topLeft = projected - extent;
              t4Vector bottomRight = projected + extent;
@@ -8766,7 +8794,7 @@ index 31b8181..ecf3fc7 100644
      ASSERT(count < 0x7FF);
      int red = static_cast<int>(gShapeRenderer.Colour.R * 128.0f);
      int green = static_cast<int>(gShapeRenderer.Colour.G * 128.0f);
-@@ -470,15 +500,22 @@ void cFont::text(float x, float y, const unsigned short* str, float scale)
+@@ -470,15 +504,22 @@ void cFont::text(float x, float y, const unsigned short* str, float scale)
                              D_002913B0.ScreenMatrix.M[1][1] * half.Vector.Y * inverseW, 0.0f, 0.0f);
              t4Vector topLeft = projected - extent;
              t4Vector bottomRight = projected + extent;
@@ -8993,7 +9021,7 @@ index 7e4edb7..bf2684d 100644
      mNum4x4Patches = 0;
      mNum6x6Patches = 0;
 diff --git a/src/render/ps2graphicsman.cpp b/src/render/ps2graphicsman.cpp
-index ca22000..4a70710 100644
+index ca22000..d05a3ce 100644
 --- a/src/render/ps2graphicsman.cpp
 +++ b/src/render/ps2graphicsman.cpp
 @@ -12,6 +12,12 @@
@@ -9197,7 +9225,7 @@ index ca22000..4a70710 100644
      int bpr = 0;
      unsigned long long* packet = SPR_REG(0x70000000);
  
-@@ -934,11 +981,27 @@ void cPS2GraphicsMan::UploadImageRows(int src, int dbp, int w, int height, int d
+@@ -934,11 +981,30 @@ void cPS2GraphicsMan::UploadImageRows(int src, int dbp, int w, int height, int d
      } while (height != 0);
  
      sendGifChain(ps2_ptr_cast<void*>(0x70000000), 6);
@@ -9210,7 +9238,10 @@ index ca22000..4a70710 100644
 +#ifdef SSX1_PORT // PORT: the frame's draws were made into host commands as they came (game/graphics_record.cpp)
 +    BuildFlarePacket(this);
 +    const int stage = port_profile_stage(kProfileBuild);
-+    port::gfx::present(ScreenClearColour, 0, FrameHeight);
++    const float brightness[3] = {static_cast<float>(RGBAScale[0]) * FilterBrightness,
++                                 static_cast<float>(RGBAScale[1]) * FilterBrightness,
++                                 static_cast<float>(RGBAScale[2]) * FilterBrightness};
++    port::gfx::present(ScreenClearColour, 0, FrameHeight, brightness);
 +    port_profile_stage(stage);
 +    port_profile_frame();
 +    port::gfx::begin_frame(mTexMan, FrameWidth, FrameHeight);
@@ -9225,7 +9256,7 @@ index ca22000..4a70710 100644
      unsigned long long* start = VifPtr;
      mDrawStateMan->BuildChain(VifPtr);
      ASSERT((VifPtr - VifBuff) <= 0x331F0);
-@@ -955,25 +1018,39 @@ void cPS2GraphicsMan::DrawFrame()
+@@ -955,25 +1021,39 @@ void cPS2GraphicsMan::DrawFrame()
      mDrawStateMan->Clear();
      mTexMan->UpdateTextures();
      gPS2IntC.onFrameDrawn();
@@ -9265,7 +9296,7 @@ index ca22000..4a70710 100644
  }
  
  int cPS2GraphicsMan::AddTexture(void* pixels, int width, int height, int mipmaps, int bits, const char* name,
-@@ -1018,6 +1095,9 @@ void cPS2GraphicsMan::PurgeTextures()
+@@ -1018,6 +1098,9 @@ void cPS2GraphicsMan::PurgeTextures()
  // centre as the offset.
  void cPS2GraphicsMan::RestoreFrameLock()
  {
@@ -9275,7 +9306,7 @@ index ca22000..4a70710 100644
      unsigned long long* packet = VifPtr;
      packet[0] = 0x10000005;
      packet[1] = 0;
-@@ -1036,6 +1116,7 @@ void cPS2GraphicsMan::RestoreFrameLock()
+@@ -1036,6 +1119,7 @@ void cPS2GraphicsMan::RestoreFrameLock()
      packet[11] = 0x18;
      VifPtr = packet + 14;
      mDrawStateMan->AddDMA(packet, packet + 12, 1);
@@ -9283,7 +9314,7 @@ index ca22000..4a70710 100644
  }
  
  void cPS2GraphicsMan::SetTexture(int textureId, int context)
-@@ -1207,6 +1288,9 @@ void cPS2GraphicsMan::SetViewportPerspective(float x, float y, float w, float h,
+@@ -1207,6 +1291,9 @@ void cPS2GraphicsMan::SetViewportPerspective(float x, float y, float w, float h,
      }
      CurrentFarZ = zFar;
      CurrentFOV = fov;
@@ -9293,7 +9324,7 @@ index ca22000..4a70710 100644
      float aspect = static_cast<float>(FrameHeight) * 1.3333334f / static_cast<float>(FrameWidth);
      float sine;
      float cosine;
-@@ -1556,6 +1640,30 @@ void cPS2GraphicsMan::TransformVertices(int count, const t4Vector* positions, in
+@@ -1556,6 +1643,30 @@ void cPS2GraphicsMan::TransformVertices(int count, const t4Vector* positions, in
  
  void cPS2GraphicsMan::RenderPointStrip(int count, const tBxVertex* vertices)
  {
@@ -9324,7 +9355,7 @@ index ca22000..4a70710 100644
      unsigned int program = ps2_ptr_cast<unsigned int>(D_5D8) >> 3;
      D_002913B0.SetVu1Program(5, 0);
      if (!TextureSet) {
-@@ -1599,6 +1707,7 @@ void cPS2GraphicsMan::RenderPointStrip(int count, const tBxVertex* vertices)
+@@ -1599,6 +1710,7 @@ void cPS2GraphicsMan::RenderPointStrip(int count, const tBxVertex* vertices)
          mDrawStateMan->AddDMA(start, end, 0);
          continued = 1;
      }
@@ -9332,7 +9363,7 @@ index ca22000..4a70710 100644
  }
  
  // 93.40%: checked against the assembly; the behaviour is the same; registers, the stack layout and where the colour
-@@ -1820,6 +1929,24 @@ inline cLineBuilder::cLineBuilder(unsigned long long*& packet)
+@@ -1820,6 +1932,24 @@ inline cLineBuilder::cLineBuilder(unsigned long long*& packet)
  // RGBAQ, ST and XYZ for one vertex (pos.W is Q).
  inline void cLineBuilder::AddVertex(const tBxVertex& vertex, const t4Vector& pos)
  {
@@ -9357,7 +9388,7 @@ index ca22000..4a70710 100644
      ASSERT(CurrentPrim != 0);
      *(*mppPacket)++ = SCE_GS_SET_RGBAQ(vertex.R, vertex.G, vertex.B, vertex.A, floatBits(pos.Vector.W));
      *(*mppPacket)++ = SCE_GS_SET_ST(floatBits(vertex.U * pos.Vector.W), floatBits(vertex.V * pos.Vector.W));
-@@ -1827,10 +1954,15 @@ inline void cLineBuilder::AddVertex(const tBxVertex& vertex, const t4Vector& pos
+@@ -1827,10 +1957,15 @@ inline void cLineBuilder::AddVertex(const tBxVertex& vertex, const t4Vector& pos
          static_cast<int>(pos.Vector.X),
          static_cast<int>(pos.Vector.Y), static_cast<int>(pos.Vector.Z * pos.Vector.W));
      StripLen++;
@@ -9373,7 +9404,7 @@ index ca22000..4a70710 100644
      if (DMATag == 0) {
          DMATag = *mppPacket;
          *mppPacket += 4;
-@@ -1853,6 +1985,7 @@ inline void cLineBuilder::BeginStrip(const tBxVertex& vertex, const t4Vector& po
+@@ -1853,6 +1988,7 @@ inline void cLineBuilder::BeginStrip(const tBxVertex& vertex, const t4Vector& po
      StripLen = 0;
      *mppPacket += 6;
      AddVertex(vertex, pos);
@@ -9381,7 +9412,7 @@ index ca22000..4a70710 100644
  }
  // 67.49%: checked against the assembly; the same words go to the same places; retail keeps all seven copies of the
  // vertex writer (ours merges the tails of three), copies the net matrix through a second one and the positions with
-@@ -2070,6 +2203,27 @@ void cPS2GraphicsMan::ClipPolygonByPlane(int a, int b, int c)
+@@ -2070,6 +2206,27 @@ void cPS2GraphicsMan::ClipPolygonByPlane(int a, int b, int c)
  
  void cPS2GraphicsMan::DrawTransformedStrip(int count, const int* indices)
  {
@@ -9409,7 +9440,7 @@ index ca22000..4a70710 100644
      unsigned long long* start = VifPtr;
      if (TextureSet) {
          int qwords = (count * 3 + 1) / 2;
-@@ -2125,6 +2279,7 @@ void cPS2GraphicsMan::DrawTransformedStrip(int count, const int* indices)
+@@ -2125,6 +2282,7 @@ void cPS2GraphicsMan::DrawTransformedStrip(int count, const int* indices)
      VifPtr = end + 2;
      ASSERT((VifPtr - VifBuff) <= 0x331F0);
      mDrawStateMan->AddDMA(start, end, 0);
@@ -9417,7 +9448,7 @@ index ca22000..4a70710 100644
  }
  
  // Draws a strip of the transformed vertices, clipping the triangles that leave the view.
-@@ -2141,6 +2296,12 @@ void cPS2GraphicsMan::DrawClippedStrip(int count, const int* indices, int clip)
+@@ -2141,6 +2299,12 @@ void cPS2GraphicsMan::DrawClippedStrip(int count, const int* indices, int clip)
          any |= code;
          all &= code;
      }
@@ -9430,7 +9461,7 @@ index ca22000..4a70710 100644
      if (all) {
          return;
      }
-@@ -2212,6 +2373,19 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
+@@ -2212,6 +2376,19 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
      if (projOutCode(low, this) & projOutCode(high, this)) {
          return;
      }
@@ -9450,7 +9481,7 @@ index ca22000..4a70710 100644
      unsigned long long* start = VifPtr;
      *VifPtr++ = 0x10000005;
      *VifPtr++ = 0;
-@@ -2233,6 +2407,7 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
+@@ -2233,6 +2410,7 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
      VifPtr += 2;
      mDrawStateMan->AddDMA(start, end, 0);
      ASSERT((VifPtr - VifBuff) <= 0x331F0);
@@ -9458,7 +9489,7 @@ index ca22000..4a70710 100644
  }
  
  // A word of a packet, and a float's bits (descriptive names).
-@@ -2251,6 +2426,9 @@ union tFloatBits {
+@@ -2251,6 +2429,9 @@ union tFloatBits {
  // loads of the draw state behind them, as plain words they don't, and retail shows both.
  void cPS2GraphicsMan::FillRect(const int* rect, const float* colour)
  {
@@ -9468,7 +9499,7 @@ index ca22000..4a70710 100644
      FlushCache(0);
      while (*D1_CHCR & 0x100) {
      }
-@@ -2308,6 +2486,7 @@ void cPS2GraphicsMan::FillRect(const int* rect, const float* colour)
+@@ -2308,6 +2489,7 @@ void cPS2GraphicsMan::FillRect(const int* rect, const float* colour)
                  | (static_cast<unsigned long long>(static_cast<unsigned int>(mFramePSM)) << 24);
      (p++)->Long = 0x4C; // FRAME_1
      sendGifDma(start, (ps2_ptr_cast<unsigned int>(p) - ps2_ptr_cast<unsigned int>(start)) >> 4, 6);
@@ -9476,7 +9507,7 @@ index ca22000..4a70710 100644
  }
  
  
-@@ -2957,6 +3136,8 @@ extern "C" void SetUpSunFlare(cPS2GraphicsMan* graphics)
+@@ -2957,6 +3139,8 @@ extern "C" void SetUpSunFlare(cPS2GraphicsMan* graphics)
  // local to host transfer through the GS's FINISH signal and VIF1's reverse FIFO.
  void cPS2GraphicsMan::ReadFlareDepth()
  {
@@ -9485,7 +9516,7 @@ index ca22000..4a70710 100644
      for (int view = 0; view < 2; view++) {
          const tFlareLight* entries;
          int count = NumFlares[ActiveVifBuf][view];
-@@ -3008,6 +3189,7 @@ gFinishGifPacket[6] = static_cast<unsigned long long>(static_cast<unsigned int>(
+@@ -3008,6 +3192,7 @@ gFinishGifPacket[6] = static_cast<unsigned long long>(static_cast<unsigned int>(
              func_00243BB8(0, 0);
          }
      }
@@ -9493,7 +9524,7 @@ index ca22000..4a70710 100644
  }
  
  
-@@ -3015,6 +3197,9 @@ gFinishGifPacket[6] = static_cast<unsigned long long>(static_cast<unsigned int>(
+@@ -3015,6 +3200,9 @@ gFinishGifPacket[6] = static_cast<unsigned long long>(static_cast<unsigned int>(
  // for each light of the view's queue three squares, the more faded the more of it is hidden.
  extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
  {
@@ -9503,7 +9534,7 @@ index ca22000..4a70710 100644
      unsigned long long* packet = graphics->LensVifBuff;
      const cCourseConf* settings;
      if (!D_002852F8.Game || !(settings = D_002852F8.Game->CourseConf)) {
-@@ -3189,6 +3374,7 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
+@@ -3189,6 +3377,7 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
      }
      *packet++ = 0x70000000;
      *packet++ = 0;
@@ -9511,7 +9542,7 @@ index ca22000..4a70710 100644
  }
  
  
-@@ -3197,6 +3383,8 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
+@@ -3197,6 +3386,8 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
  // the glare, as bright as the part of the block that is not hidden.
  extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long long** packet, int view)
  {
@@ -9520,7 +9551,7 @@ index ca22000..4a70710 100644
      cGame* game = D_002852F8.Game;
      const tDisplayMode* mode = &graphics->DisplayModes[graphics->CurrentDisplayMode];
      ASSERT(game);
-@@ -3350,6 +3538,7 @@ extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long lon
+@@ -3350,6 +3541,7 @@ extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long lon
      *(*packet)++ = SCE_GS_SET_XYZ(
          EA::Math::floatToInt(centre->Vector.X + size->Vector.X - skew->Vector.X),
          EA::Math::floatToInt(centre->Vector.Y + size->Vector.Y - skew->Vector.Y), 1);
@@ -9528,7 +9559,7 @@ index ca22000..4a70710 100644
  }
  
  
-@@ -3359,6 +3548,8 @@ extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long lon
+@@ -3359,6 +3551,8 @@ extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long lon
  // SSX Tricky's cLineBuilder destructor: writes the open strip's tags and queues the packet.
  cLineBuilder::~cLineBuilder()
  {
@@ -9537,7 +9568,7 @@ index ca22000..4a70710 100644
      if (DMATag != 0) {
          if (CurrentPrim != 0) {
              // Pad the packet to a quadword, then the open strip's tags (its vertex count in the GIF tag).
-@@ -3384,6 +3575,7 @@ cLineBuilder::~cLineBuilder()
+@@ -3384,6 +3578,7 @@ cLineBuilder::~cLineBuilder()
          header[3] = static_cast<unsigned long long>(static_cast<unsigned int>(qwc - 2) | 0x50000000) << 32;
          D_002913B0.mDrawStateMan->AddDMA(DMATag, end, 0);
      }
@@ -9588,7 +9619,7 @@ index 02a8099..2a95168 100644
  
  // The GS (cause 2) and DMA channel 1 interrupt handlers; arg is the graphics manager.
 diff --git a/src/render/unknown295e90.cpp b/src/render/unknown295e90.cpp
-index 055760f..2a4b48a 100644
+index 055760f..4412660 100644
 --- a/src/render/unknown295e90.cpp
 +++ b/src/render/unknown295e90.cpp
 @@ -197,26 +197,10 @@ static inline void addMatrix(unsigned long long** at, const tDrawMatrix& matrix)
@@ -9622,7 +9653,7 @@ index 055760f..2a4b48a 100644
  }
  
  // The sort key of a transform's position, seen through the renderer's projection (descriptive name).
-@@ -229,23 +213,7 @@ static inline int getSortKey(const cPS2GraphicsMan* man, const t4Matrix* transfo
+@@ -229,25 +213,31 @@ static inline int getSortKey(const cPS2GraphicsMan* man, const t4Matrix* transfo
  // Descriptive name: the matrix with each of its rows times one part of scale.
  static inline t4Matrix scaleRows(const t4Matrix& m, const t4Vector& scale)
  {
@@ -9646,8 +9677,32 @@ index 055760f..2a4b48a 100644
 +    return m.scale(scale); // PORT
  }
  
++#ifdef SSX1_PORT
++#include "game/graphics_model.h"
++#include "game/graphics_state.h"
++// PORT: a mesh through its world matrix, lit by the rig, with the scroll of its texture that its packet holds.
++static void drawMesh(const tUVScrollMesh* mesh, const t4Matrix& world, const t4Matrix* lights)
++{
++    const cPS2GraphicsMan& man = D_002913B0;
++    t2Vector scroll;
++    const t2Vector* scrolled = 0;
++    const unsigned int* words = ps2_ptr_cast<const unsigned int*>(mesh->Unknown34.get());
++    if (words && words[0] == 0x05000001 && words[1] == 0x30000000) { // STMOD 1, STROW: added to s and t
++        scroll.Vector.X = static_cast<int>(words[2]) * (1.0f / 4096.0f);
++        scroll.Vector.Y = static_cast<int>(words[3]) * (1.0f / 4096.0f);
++        scrolled = &scroll;
++    }
++    const tPS2DrawState state = port::gfx::current_state(man);
++    port::gfx::draw_model_context(ps2_ptr_cast<const char*>(mesh->Packet),
++                                  man.ViewState.CurrentNetMatrix.matrix() * world, man.ViewState.ScreenScale,
++                                  man.ViewState.ScreenOffset, state, state.Texture0 >= 0, scrolled, lights);
++}
++#endif
++
  // Draws each mesh of a world model: sets its material's texture and draw state, patches the UV offset into the
-@@ -259,7 +227,7 @@ void cUnknown295E90::RenderModel(tUVScrollModel* model, tWorldMaterial* material
+ // mesh's packet, and queues the packet behind the mesh's net matrix and the lighting matrices. The names in the
+ // symbol are guesses: matrix is the lighting matrices and arg the address of a matrix for each mesh (or 0).
+@@ -259,7 +249,7 @@ void cUnknown295E90::RenderModel(tUVScrollModel* model, tWorldMaterial* material
      }
      tDrawMatrix rows;
      ASSERT(D_002913B0.State.Shader == 5);
@@ -9656,7 +9711,30 @@ index 055760f..2a4b48a 100644
      cPS2DrawStateMan* world = D_002913B0.mDrawStateMan;
      D_002913B0.SetBlendMode(3, 1);
      unsigned long long** vifPtr = &D_002913B0.VifPtr;
-@@ -349,7 +317,7 @@ void cUnknown295E90::RenderModel(tUVScrollModel* model, tWorldMaterial* material
+@@ -288,6 +278,14 @@ void cUnknown295E90::RenderModel(tUVScrollModel* model, tWorldMaterial* material
+                        (static_cast<long long>(EA::Math::floatToInt(offset[i * 2 + 1] * 4096.0f)) << 32);
+         }
+ 
++#ifdef SSX1_PORT // PORT: VU1 program 5's work, natively (port/game/graphics_model.cpp)
++        const t4Vector modelScale(scale.Vector.X, scale.Vector.Y, scale.Vector.Z, 1.0f);
++        t4Matrix world = scaleRows(arg ? own[i] : inst->m_fmTransform, modelScale);
++        if (arg) {
++            world = inst->m_fmTransform * world;
++        }
++        drawMesh(mesh, world, matrix);
++#else
+         unsigned long long* start = *vifPtr;
+         *(*vifPtr)++ = 0x1000000C;
+         *(*vifPtr)++ = 0;
+@@ -333,6 +331,7 @@ void cUnknown295E90::RenderModel(tUVScrollModel* model, tWorldMaterial* material
+         unsigned long long* packet = *vifPtr;
+         *vifPtr = packet + 2;
+         world->AddDMA(start, packet, 0);
++#endif
+     }
+     D_002913B0.SetAlphaSort(0, 0);
+ }
+@@ -349,7 +348,7 @@ void cUnknown295E90::RenderModel(tUVScrollModel* model, tWorldMaterial* material
      }
      tDrawMatrix rows;
      ASSERT(D_002913B0.State.Shader == 5);
@@ -9665,6 +9743,26 @@ index 055760f..2a4b48a 100644
      cPS2DrawStateMan* world = D_002913B0.mDrawStateMan;
      D_002913B0.SetBlendMode(3, 1);
      unsigned long long** vifPtr = &D_002913B0.VifPtr;
+@@ -372,6 +371,11 @@ void cUnknown295E90::RenderModel(tUVScrollModel* model, tWorldMaterial* material
+         } else {
+             D_002913B0.SetAlphaSort(0, 0);
+         }
++#ifdef SSX1_PORT // PORT: as above, each mesh in its own place
++        t4Matrix world = scaleRows(*rotations[i], t4Vector(scale.Vector.X, scale.Vector.Y, scale.Vector.Z, 1.0f));
++        world.Rows[3] = offsets[i];
++        drawMesh(mesh, world, reinterpret_cast<const t4Matrix*>(lights));
++#else
+         unsigned long long* start = *vifPtr;
+         *(*vifPtr)++ = 0x1000000C;
+         *(*vifPtr)++ = 0;
+@@ -409,6 +413,7 @@ void cUnknown295E90::RenderModel(tUVScrollModel* model, tWorldMaterial* material
+         unsigned long long* packet = *vifPtr;
+         *vifPtr = packet + 2;
+         world->AddDMA(start, packet, 0);
++#endif
+     }
+     D_002913B0.SetAlphaSort(0, 0);
+ }
 diff --git a/src/render/unknown295e90.h b/src/render/unknown295e90.h
 index e0b03d2..ffaf3de 100644
 --- a/src/render/unknown295e90.h

@@ -968,7 +968,7 @@ void clear_target(int textureId, const unsigned char rgba[4])
     g.clears.push_back({textureId, c});
 }
 
-void present(unsigned int clearColour, int pictureTop, int pictureHeight)
+void present(unsigned int clearColour, int pictureTop, int pictureHeight, const float brightness[3])
 {
     split_see_through();
     // The textures drawn into come first, each in the order first used, then the frame; within each, the draw state
@@ -1049,7 +1049,7 @@ void present(unsigned int clearColour, int pictureTop, int pictureHeight)
     SsxGfxFrame frame = {};
     frame.width = g.frameWidth;
     frame.height = g.height;
-    frame.display_scale[0] = frame.display_scale[1] = frame.display_scale[2] = 1.0f;
+    for (int c = 0; c < 3; c++) frame.display_scale[c] = brightness[c] * (1.0f / 128.0f);
     frame.textures = g.textureCommands.data();
     frame.texture_count = (uint32_t)g.textureCommands.size();
     frame.vertices = g.vertices.data();

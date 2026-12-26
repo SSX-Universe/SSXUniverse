@@ -111,7 +111,13 @@ void unported(const char* what);
 // Hands the frame to the host, cleared first to clearColour (0x00BBGGRR, the GS's raw values), its draws in the order
 // the PS2's draw state manager would have drawn them (cPS2DrawStateMan::SortDrawStates). The picture is
 // the pictureHeight lines from pictureTop on; above and below it the frame is cleared to black.
-void present(unsigned int clearColour, int pictureTop, int pictureHeight);
+// brightness: what the flip multiplied each colour by, 128 for 1.0 (the brightness setting and the screen's tint).
+void present(unsigned int clearColour, int pictureTop, int pictureHeight, const float brightness[3]);
+
+// The game's font and menu textures stop at 128, half of what a television shows, and retail drew them as they are, so its
+// menus were half as bright as its films and loading pictures. This is how bright SSX Tricky draws its text (242.25 for
+// 1.0, where SSX has 128), used for the text and the menus' models. Not for the course: its light goes up to twice.
+constexpr float kMenuBrightness = 242.25f / 128.0f;
 
 // Shows a film's picture at once, as a frame of its own: width x height pixels of RGBA, rows top first, in the middle
 // of the display as the game's 512 x 448 screen lies there. nullptr shows the last one again. What the game has drawn
