@@ -195,6 +195,7 @@ private:
   online::CameraView eye_;
   bool begun_ = false;
   bool told_ = false;  // the last step's Heard and Blows are still there
+  std::optional<game::t4Vector> firstWas_;  // where the first rider was a step ago (cm)
   int section_ = -1;   // of the world, that the first rider is on, as the sounds know it
   std::unique_ptr<game::cCamera> camera_;
   std::optional<size_t> watched_;  // who is looked at, once Watch was asked for: the world follows them (CourseWorld::Follow)

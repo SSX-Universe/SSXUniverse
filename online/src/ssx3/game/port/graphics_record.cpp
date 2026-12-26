@@ -30,6 +30,7 @@
 #include "simd.h"
 #include <algorithm>
 #include <condition_variable>
+#include <deque>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -160,6 +161,7 @@ struct State {
     std::mutex texLock;   // guards textures[] bookkeeping and pendingDestroys
     Texture textures[kMaxTextures];
     port::sys_vector<int> pendingDestroys;
+    std::deque<int> comingTextures; // ONLINE: loaded, but maybe not drawn yet (send_ahead)
 
     // The frame being built for the host (execute_frame adds to it, flip hands it over and starts the next).
     port::sys_vector<SsxGfxTextureCommand> texCommands;
@@ -310,6 +312,31 @@ Texture* ensure_texture(cPS2TexMan* texMan, int id)
     t->hostWidth = hostWidth;
     t->hostHeight = hostHeight;
     return t;
+}
+
+// ONLINE: gives the host a few textures that were loaded and haven't been drawn yet. The next part of a mountain is loaded
+// some seconds before it is shown, and all of its textures at once held up the picture that first showed it.
+void send_ahead(cPS2TexMan* texMan)
+{
+    const int kEachFrame = 3;
+    State& s = S();
+    for (int sent = 0; sent < kEachFrame;) {
+        int id;
+        {
+            std::lock_guard<std::mutex> lock(s.texLock);
+            if (s.comingTextures.empty()) return;
+            id = s.comingTextures.front();
+            s.comingTextures.pop_front();
+            const Texture& t = s.textures[id];
+            if (!t.valid || (t.created && !t.dirty)) continue; // gone, or drawn meanwhile
+        }
+        const tPS2TexInfo* info = texMan ? texMan->m_pTexInfo[id].pTexInfo : nullptr;
+        const char* slots = texMan ? reinterpret_cast<const char*>(texMan->m_pTexInfo) : nullptr;
+        const char* at = reinterpret_cast<const char*>(info);
+        if (!info || (at >= slots && at < slots + sizeof(texMan->m_pTexInfo)) || !info->mData) continue; // as ensure_texture; and none to draw into
+        ensure_texture(texMan, id);
+        sent++;
+    }
 }
 
 // TEX1 and the draw state's clamp mode as host sampling.
@@ -1176,6 +1203,7 @@ void texture_added(int id, int width, int height)
     Texture& t = s.textures[id];
     t.valid = true;
     t.dirty = true;
+    s.comingTextures.push_back(id); // ONLINE
     t.width = width;
     t.height = height;
 }
@@ -1489,6 +1517,7 @@ void execute_frame(cPS2TexMan* texMan)
         push_glow_passes();
         push_tint_passes();
     }
+    send_ahead(texMan); // ONLINE
     run_copies();
     reset_frame();
 }

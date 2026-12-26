@@ -1,5 +1,6 @@
 #include "sounds.h"
 
+#include "at_once.h"
 #include "show.h"
 #include "song.h"
 #include "stage.h"
@@ -656,7 +657,9 @@ public:
       if (courseOnly_) location_ = things.Location();
       areaFiles_.assign(things.SoundFiles().begin(), things.SoundFiles().end());
       for (std::vector<u8>& areas : areaFiles_) ReadAreas(areas, things, numTriggers_, areas_);
-      for (const auto& [id, bank] : things.Banks()) library_.courseBanks[id] = ReadBank(bank);
+      std::vector<std::pair<const std::vector<u8>*, Patches*>> banks;
+      for (const auto& [id, bank] : things.Banks()) banks.emplace_back(&bank, &library_.courseBanks[id]);
+      AtOnce(banks.size(), [&](size_t i) { *banks[i].second = ReadBank(*banks[i].first); });
       log::Debug("SSX 3: {} things on the course sound, with {} kinds of sound", areas_.size(), numTriggers_);
     }
     return true;

@@ -13,6 +13,7 @@
 //   keyframeanim.cpp, flagnode.cpp and uvscrollmodifier.cpp (what moves).
 #include "ssx/online/ssx3/content.h"
 
+#include "at_once.h"
 #include "bytes.h"
 #include "effect_textures.h"
 #include "riders.h"
@@ -31,7 +32,9 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <iterator>
 #include <map>
+#include <memory>
 #include <optional>
 #include <unordered_map>
 
@@ -96,18 +99,34 @@ bool DecodeTexture(const std::vector<u8>& data, Image& out, std::string* error) 
 struct TextureList {
   std::unordered_map<u32, i32> index;
 
-  void Add(const WorldResource& r, bool lightMap, std::vector<Image>& images) {
-    const u32 number = r.id >> 8;  // without the section: textures are numbered over the whole mountain
-    if (index.contains(number)) return;  // the pieces a course is streamed in repeat those they share
-    Image image;
-    std::string why;
-    if (!DecodeTexture(r.data, image, &why)) {
-      log::Warn("SSX 3: texture {} is left out: {}", number, why);
-      return;
+  // Those of `type` among the resources go to the end of `images`, in their order.
+  void Add(const std::vector<WorldResource>& resources, WorldResourceType type, std::vector<Image>& images) {
+    struct Found {
+      u32 number;
+      const std::vector<u8>* data;
+      Image image;
+      bool good = false;
+      std::string why;
+    };
+    std::vector<Found> found;
+    for (const WorldResource& r : resources) {
+      if (r.type != type) continue;
+      const u32 number = r.id >> 8;  // without the section: textures are numbered over the whole mountain
+      if (index.try_emplace(number, -1).second) found.push_back({number, &r.data, {}, false, {}});  // the pieces a course is streamed in repeat those they share
     }
-    if (!lightMap) WidenAlpha(image);  // a light map keeps the console's scale, which is also the engine's
-    index[number] = static_cast<i32>(images.size());
-    images.push_back(std::move(image));
+    AtOnce(found.size(), [&](size_t i) {
+      Found& f = found[i];
+      f.good = DecodeTexture(*f.data, f.image, &f.why);
+      if (f.good && type != WorldResourceType::LightMap) WidenAlpha(f.image);  // a light map keeps the console's scale, which is also the engine's
+    });
+    for (Found& f : found) {
+      if (!f.good) {
+        log::Warn("SSX 3: texture {} is left out: {}", f.number, f.why);
+        continue;
+      }
+      index[f.number] = static_cast<i32>(images.size());
+      images.push_back(std::move(f.image));
+    }
   }
   i32 Find(i32 number) const {
     const auto found = number < 0 ? index.end() : index.find(static_cast<u32>(number));
@@ -1700,13 +1719,25 @@ private:
       }
     }
     std::vector<WorldResource> resources, sky;
-    for (const std::string_view section : sections) {
-      if (!world.ReadSection(std::string(section), resources, error)) return false;
+    // Held, it can be unpacked by several threads; what they find goes together in the sections' order.
+    if (!world.Hold()) log::Warn("SSX Online: the world isn't kept in memory; the race reads it as it goes on");
+    std::vector<std::vector<WorldResource>> found(sections.size());
+    std::vector<std::string> wrong(sections.size());
+    const auto unpack = [&](size_t i) { world.ReadSection(sections[i], found[i], &wrong[i]); };
+    if (world.Held()) AtOnce(sections.size(), unpack);
+    else for (size_t i = 0; i < sections.size(); ++i) unpack(i);
+    for (size_t i = 0; i < sections.size(); ++i) {
+      if (!wrong[i].empty()) {
+        if (error) *error = wrong[i];
+        return false;
+      }
+      std::move(found[i].begin(), found[i].end(), std::back_inserter(resources));
+      found[i] = {};
     }
     if (!world.ReadSection(std::string(sections.front().substr(0, 1)) + "SKY", sky, error)) return false;  // the start's
     EffectTextures effects(filesDir_);
     const LightSets lights(filesDir_);
-    Build(resources, false, effects, LocationOf(std::format("{}BC{}", "ADE"[peak - 1], peak)), out);  // the peak's top
+    Build(resources, false, effects, LocationOf(std::format("{}BC{}", "ADE"[peak - 1], peak)), out, world.Held());  // the peak's top
     Build(sky, true, effects, -1, out);
     // The game streams a peak's sections in and out as riders go down it (cSectionMan), so that the rest of the mountain
     // isn't there to be seen. Here all of it is, and only what is near is drawn.
@@ -1729,8 +1760,18 @@ private:
       riderLight.push_back(out.riderLight), fog.push_back(out.fog), glow.push_back(out.glow), tint.push_back(out.tint);
       sun.push_back(out.sun), snowfall.push_back(out.snowfall), wind.push_back(out.wind), glitter.push_back(out.glitter);
     }
-    MergeAreas(riderLight, out.riderLight), MergeAreas(fog, out.fog), MergeAreas(glow, out.glow), MergeAreas(tint, out.tint);
-    MergeAreas(sun, out.sun), MergeAreas(snowfall, out.snowfall), MergeAreas(wind, out.wind), MergeAreas(glitter, out.glitter);
+    AtOnce(8, [&](size_t i) {
+      switch (i) {
+        case 0: MergeAreas(riderLight, out.riderLight); break;
+        case 1: MergeAreas(fog, out.fog); break;
+        case 2: MergeAreas(glow, out.glow); break;
+        case 3: MergeAreas(tint, out.tint); break;
+        case 4: MergeAreas(sun, out.sun); break;
+        case 5: MergeAreas(snowfall, out.snowfall); break;
+        case 6: MergeAreas(wind, out.wind); break;
+        case 7: MergeAreas(glitter, out.glitter); break;
+      }
+    });
 
     // Where riders set off is the first section's; then the ways down.
     const auto routeOf = [&](const std::vector<PeakLeg>& legs) {
@@ -1782,17 +1823,19 @@ private:
     return -1;
   }
 
-  // `location` is the course's, for its world to be loaded by the game's code during the race.
-  void Build(const std::vector<WorldResource>& resources, bool sky, EffectTextures& effects, int location, Course& out) const {
+  // `location` is the course's, for its world to be loaded by the game's code during the race; `stream` the world's bytes,
+  // if the race is to have them at hand.
+  void Build(const std::vector<WorldResource>& resources, bool sky, EffectTextures& effects, int location, Course& out,
+             const std::shared_ptr<const std::vector<u8>>& stream = nullptr) const {
     TextureList textures, lightMaps;
     Records records;
     std::unordered_map<u32, const std::vector<u8>*> clouds;
+    textures.Add(resources, WorldResourceType::Shape, out.textures);
+    lightMaps.Add(resources, WorldResourceType::LightMap, out.lightMaps);
     auto things = std::make_shared<SceneThings>();
     for (const WorldResource& r : resources) {
       const Bytes d(r.data);
-      if (r.type == WorldResourceType::Shape) textures.Add(r, false, out.textures);
-      else if (r.type == WorldResourceType::LightMap) lightMaps.Add(r, true, out.lightMaps);
-      else if (r.type == WorldResourceType::Material) records.materials[r.id] = {d.I16(0), d.I16(2), d.U32(0xC)};
+      if (r.type == WorldResourceType::Material) records.materials[r.id] = {d.I16(0), d.I16(2), d.U32(0xC)};
       else if (r.type == WorldResourceType::Model) records.models[r.id] = &r.data;
       else if (r.type == WorldResourceType::ParticleModel) clouds[r.id] = &r.data;
       else if (r.type == WorldResourceType::CollideModel) records.solids[r.id] = &r.data;
@@ -1843,6 +1886,7 @@ private:
     }
     if (!sky) {
       things->SetWorld(filesDir_, platform::JoinPath(filesDir_, "DATA/WORLDS/BAM.BIG"), location);
+      things->HoldWorld(stream);
       out.details = std::move(things);
     }
   }

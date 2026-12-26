@@ -495,7 +495,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   if (s.scene) {
     std::string error;
     const int location = PeakOf(courseId) ? static_cast<int>(app_->Location) : s.scene->Location();
-    s.world = CourseWorld::Open(s.scene->WorldPath(), location >= 0 ? location : static_cast<int>(app_->Location), s.game, s.ai, &error);
+    s.world = CourseWorld::Open(s.scene->WorldPath(), location >= 0 ? location : static_cast<int>(app_->Location), s.game, s.ai, &error, s.scene->WorldStreamHeld());
     if (s.world) s.game.Nash = &s.world->Nash();
     else log::Warn("SSX Online: SSX 3's world can't be loaded ({}); the course is ridden without it", error);
   }
@@ -983,6 +983,10 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
   }
   if (!riders_.empty() && (riders_[0].setup.by != MovedBy::Elsewhere || rules_.courseOnly)) {
     const game::cPlayer& first = *riders_[0].rider;
+    // Nobody rides this far in a step: they were put back on the course, whoever's riding it is.
+    constexpr float kPutBack = 500.0f;
+    if (s.world) s.world->GoOn(first.Orientation.P, firstWas_ && ~(first.Orientation.P - *firstWas_) > kPutBack);
+    firstWas_ = first.Orientation.P;
     if (first.PatchRID != game::tResourceID::Invalid() && static_cast<int>(first.PatchRID.m_Section) != section_) {
       section_ = static_cast<int>(first.PatchRID.m_Section);
       game::noteWorld(game::kSC_Section, first.PatchRID.m_Section, first.SectionID, nullptr);
