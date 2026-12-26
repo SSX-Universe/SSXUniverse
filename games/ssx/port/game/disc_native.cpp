@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -154,6 +155,18 @@ int port_disc_checkread(void)
     int finished = g_finished.exchange(0);
     if (finished != 0 && g_callback) g_callback(finished > 0 ? 1 : 0);
     return 0;
+}
+
+// For who does nothing but wait for a file: waits a moment for the read under way and tells the file system of its end at
+// once, which then starts the next piece. The synchronous tasks run only once a tick of the game's timer, which was no
+// longer than the PS2's drive took for a piece; here that wait was nearly all of the time a big file took.
+void port_disc_wait(void)
+{
+    {
+        std::unique_lock<std::mutex> guard(g_request_lock);
+        g_request_changed.wait_for(guard, std::chrono::milliseconds(1), [] { return g_request.file == nullptr; });
+    }
+    port_disc_checkread();
 }
 
 } // extern "C"

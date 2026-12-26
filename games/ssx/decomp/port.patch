@@ -9144,10 +9144,30 @@ index 7b42a01..5df5ac1 100644
  extern int currentfilesystem;          // the device a path with no prefix is on: 1 the disc, 2 the host
  extern int availablefilesystems;          // the devices that can be used
 diff --git a/src/realcore/file/ps2/filesys.cpp b/src/realcore/file/ps2/filesys.cpp
-index a98a857..96ba699 100644
+index a98a857..94e2cf3 100644
 --- a/src/realcore/file/ps2/filesys.cpp
 +++ b/src/realcore/file/ps2/filesys.cpp
-@@ -706,7 +706,7 @@ extern "C" int FILESYS_read(int handle, int offset, void* data, int size, int pr
+@@ -643,6 +643,9 @@ void FILESYS_cancelop(int op)
+     }
+ }
+ 
++#ifdef SSX1_PORT
++extern "C" void port_disc_wait(); // games/ssx/port/game/disc_native.cpp
++#endif
+ // Waits for an operation to finish, running the synchronous tasks meanwhile.
+ // Returns its status, or -3 if op is not (or stops being) a live operation.
+ int FILESYS_waitop(int op)
+@@ -654,6 +657,9 @@ int FILESYS_waitop(int op)
+     if (fop->status == 0) {
+         do {
+             SYNCTASK_run(0);
++#ifdef SSX1_PORT
++            port_disc_wait(); // PORT: the tasks run once a tick, and a big file is many reads of 32 KB
++#endif
+             if (!OPVALID(op)) {
+                 return -3;
+             }
+@@ -706,7 +712,7 @@ extern "C" int FILESYS_read(int handle, int offset, void* data, int size, int pr
          fop->error = 6;
          iFILE_perror(fop);
      }
