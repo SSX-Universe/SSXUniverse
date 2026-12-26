@@ -12,7 +12,7 @@ std::vector<GameEntry> CreateDefaultCatalog() {
     e.started = started;
     games.push_back(std::move(e));
   };
-  add("ssx", "SSX (2000)", 2000);
+  add("ssx", "SSX (2000)", 2000, true);
   add("tricky", "SSX Tricky", 2001, true);
   add("ssx3", "SSX 3", 2003, true);
   add("ontour", "SSX On Tour", 2005);

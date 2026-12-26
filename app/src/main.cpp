@@ -16,9 +16,11 @@
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/ontour/importer.h"
 #include "ssx/games/ssx/importer.h"
+#include "ssx/games/ssx/module.h"
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/games/tricky/events.h"
 #include "ssx/games/tricky/importer.h"
+#include "ssx/games/ssx/options.h"
 #include "ssx/games/tricky/options.h"
 #include "ssx/games/ssx3/module.h"
 #include "ssx/games/tricky/module.h"
@@ -510,6 +512,7 @@ struct GameModuleInfo {
 constexpr GameModuleInfo kGameModules[] = {
     {"ssx3", games::ssx3::kModuleName},
     {"tricky", games::tricky::kModuleName},
+    {"ssx", games::ssx::kModuleName},
 };
 
 // What each game brings to SSX Online: its courses and riders, and how it plays. They are chosen apart from each other, and
@@ -825,6 +828,7 @@ int Run(Options opt) {
       }
       gameOptionLists.push_back(std::move(list));
     };
+    addGameOptions("ssx", games::ssx::Options());
     addGameOptions("ssx3", games::ssx3::Options());
     addGameOptions("tricky", games::tricky::Options());
     app.SetGameOptions(gameOptionLists);

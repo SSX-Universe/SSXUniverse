@@ -12,6 +12,7 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 | --- | --- | --- |
 | Menu controls with a controller | needs details | Reported as not right. Which screen and which controller isn't known yet, nor what it does instead. |
 | SSX Online without an installed game | open | Nothing may go wrong when no SSX 3 disc or image has been installed, or its files have gone since: say what is missing before an event or a party starts, also to somebody who joins without the host's game. The "No games installed" popup is on [the SSX Online list](online-todo.md). |
+| The launcher's music takes a while to change | open | Reported by the owner (26 December): with the style of the selected game, the new style's music starts late. To look at: when the music file is read and decoded (perhaps from a slow disk), and any wait or fade before the change (`app/src`, the launcher's sound). |
 
 ### Improvements and new features
 

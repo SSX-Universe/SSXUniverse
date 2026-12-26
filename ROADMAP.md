@@ -170,7 +170,7 @@ Goal: the other five committed games hosted, one at a time. Each title gets its 
 
 - [ ] Review and revise the host API after SSX 3, before adding more games
 - [ ] SSX Tricky: likely close to SSX 3 in lineage, so a good test of shim reuse (plan: `docs/plans/tricky-port.md`, step 0 findings in the ADR 0007 draft)
-- [ ] SSX (2000): the earliest engine; check how much the Tricky work carries back
+- [ ] SSX (2000): the earliest engine; its port, from Tricky's, reaches the menus (`docs/plans/ssx-port.md`)
 - [ ] SSX On Tour: includes PSP as an original platform, so check which version is used as the reference
 - [ ] SSX Blur: motion-control mapping, pointer input, and a separate engine lineage to evaluate
 - [ ] SSX (2012): PS3 and Xbox 360 era engine; the heaviest rendering demands and the biggest hosting question. Expect it to need RHI features beyond the earlier titles, and for the software backend to be out of reach for it

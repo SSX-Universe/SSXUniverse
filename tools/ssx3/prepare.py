@@ -43,6 +43,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import tarfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -181,8 +182,24 @@ def rmtree(path):
 def has_edits(game):
     """Whether the tree differs from what was prepared (sources.cmake is written after its commit). Edits kept with
     --save-patch count too: whether a newer port.patch has them can't be told here."""
-    r = git(['status', '--porcelain'], game, check=False)
+    r = git(['status', '--porcelain'], game, check=False, quiet=True)
     return r.returncode != 0 or any(line[3:] != 'sources.cmake' for line in r.stdout.splitlines())
+
+
+def keep_edits(out, game):
+    """Writes what the tree has over the state it was prepared in to a patch beside it, before the tree is replaced: a new
+    commit, tool or list of units prepares it again, and edits not saved with --save-patch would be gone."""
+    if not os.path.isdir(os.path.join(game, '.git')) or not has_edits(game):
+        return
+    git(['add', '-A', '-N'], game, check=False)
+    r = subprocess.run(['git', '-c', 'core.autocrlf=false', 'diff', '--binary', 'HEAD', '--', '.', ':!sources.cmake'],
+                       cwd=game, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if r.returncode != 0:
+        raise SystemExit(f'could not keep the edits in {game}, so it is left as it is: save them with --save-patch')
+    path = os.path.join(out, time.strftime('edits-%Y%m%d-%H%M%S.patch'))
+    with open(path, 'wb') as f:
+        f.write(r.stdout)
+    print(f'warning: the tree had edits since it was prepared; those not in port.patch are only in {path} now')
 
 
 def prepare(args):
@@ -256,6 +273,7 @@ def prepare(args):
     run([sys.executable, '-I', os.path.join(HERE, 'gen_sources.py'), src, staging])
 
     print('updating', game)
+    keep_edits(out, game)
     sync_tree(staging, game)
     rmtree(staging)
     with open(stamp_path, 'w') as f:

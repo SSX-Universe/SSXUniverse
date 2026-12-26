@@ -1,0 +1,3 @@
+# The SSX (2000) decomp commit tools/ssx/prepare.py builds from (https://github.com/GlitcherOG/SSXOGDecomp, cloned at
+# upstream/ssx). The decomp still changes: move to newer commits now and then (docs/plans/ssx-port.md).
+commit = dbadd6379b81f759a23e2809157f0b2dde28b1fb
