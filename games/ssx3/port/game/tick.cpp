@@ -477,6 +477,16 @@ int port_tick_record_time(int tick)
     return seconds * 60;
 }
 
+double port_tick_record_seconds(int tick)
+{
+    double seconds = 0.0;
+    for (size_t i = 0; i < g_rates.size(); i++) {
+        const int end = i + 1 < g_rates.size() && g_rates[i + 1].tick < tick ? g_rates[i + 1].tick : tick;
+        if (end > g_rates[i].tick) seconds += (double)(end - g_rates[i].tick) / g_rates[i].hz;
+    }
+    return seconds;
+}
+
 void port_tick_playback(int tick)
 {
     g_sinceReplay = 0;

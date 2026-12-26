@@ -4137,14 +4137,15 @@ index aa84561..e2b3449 100644
      virtual void getControlCmd(tControlCmd& _cmd);
      // cRider slots 16 to 19 (PS2 only; empty on cRider): the pad rumble.
 diff --git a/src/ai/rider.cpp b/src/ai/rider.cpp
-index 0c92c77..0905049 100644
+index 0c92c77..2010070 100644
 --- a/src/ai/rider.cpp
 +++ b/src/ai/rider.cpp
-@@ -61,8 +61,10 @@
+@@ -61,8 +61,11 @@
  #include "world/worldcache.h"
  #include "confman/cmai.h"
  #include "render/rendertoggles.h"
 +#include "ps2/cheats.h"
++#include "ps2/weather.h"
  
 -// This unit's .sdata string literals, for its functions linked from asm.
 +// This unit's .sdata string literals (global char arrays in retail; decompiled code refers to some by their D_
@@ -4152,7 +4153,7 @@ index 0c92c77..0905049 100644
  char D_004A1080[] = "hips";
  char D_004A1088[] = "head";
  char D_004A1090[] = "morph";
-@@ -154,12 +156,14 @@ void cRider::updateTerminalVelocity()
+@@ -154,12 +157,14 @@ void cRider::updateTerminalVelocity()
          if (target < TerminalVelocity) {
              blend = 0.97f;
          }
@@ -4168,7 +4169,7 @@ index 0c92c77..0905049 100644
  }
  
  // qsort comparator for the rider part loaders' tRiderLoader lists (populateMdlLoadList, populateTexLoadList):
-@@ -218,6 +222,7 @@ cRider::cRider()
+@@ -218,6 +223,7 @@ cRider::cRider()
      InitScriptObject();
      mWipeoutSlideHandle = -1;
      mWipeoutTumbleHandle = -1;
@@ -4176,7 +4177,7 @@ index 0c92c77..0905049 100644
      cAudioInterface::bxAudio()->RiderCreated(this);
      mInitialBoostPower = 0.0f;
      mBoostMode = kBOOST_Normal;
-@@ -569,7 +574,7 @@ void cRider::loadRider()
+@@ -569,7 +575,7 @@ void cRider::loadRider()
          GraftFromLowerSpine = AnimModel->getGraftMask(0, "lowerspine,middlespine,upperspine,neck,head,clavicleleft,bicepleft,biceptwistleft,forearmleft,handleft,clavicleright,bicepright,biceptwistright,forearmright,handright");
          ReactionGraftingMask = AnimModel->getGraftMask(0, "upperspine,neck,head,clavicleleft,bicepleft,biceptwistleft,forearmleft,handleft,clavicleright,bicepright,biceptwistright,forearmright,handright");
          GraftFromClavicles = AnimModel->getGraftMask(0, "neck,head,clavicleleft,clavicleright");
@@ -4185,7 +4186,7 @@ index 0c92c77..0905049 100644
          GraftFromLowerSpine |= morph;
          ReactionGraftingMask |= morph;
          switch (cBELibrary::getCharacterID(AIIndex)) {
-@@ -832,7 +837,7 @@ void cRider::putAt(const t4Vector& pos, const t4Vector& desFront, float height,
+@@ -832,7 +838,7 @@ void cRider::putAt(const t4Vector& pos, const t4Vector& desFront, float height,
      float sinangle = ~axis;
      if (sinangle > 0.001f) {
          axis /= sinangle;
@@ -4194,7 +4195,7 @@ index 0c92c77..0905049 100644
          tquat rot;
          rot.setrotation(axis, angle);
          Orientation.Q = rot * Orientation.Q;
-@@ -1033,7 +1038,7 @@ void cRider::updateSkeleton()
+@@ -1033,7 +1039,7 @@ void cRider::updateSkeleton()
          float sine = ~axis;
          if (sine > 1e-8f) {
              axis /= sine;
@@ -4203,7 +4204,7 @@ index 0c92c77..0905049 100644
              tquat turn;
              if (DampGroundNormal * boardSide < 0.0f) {
                  tquat q;
-@@ -1198,7 +1203,7 @@ float cRider::getGrabAnimSpeedScale() const
+@@ -1198,7 +1204,7 @@ float cRider::getGrabAnimSpeedScale() const
  // Moves TimeWarp toward the target by at most 1/1200 per call.
  void cRider::updateTimeWarp(float DesiredTimeWarp)
  {
@@ -4212,7 +4213,7 @@ index 0c92c77..0905049 100644
      if (DesiredTimeWarp + step < TimeWarp) {
          DesiredTimeWarp = TimeWarp - step;
      } else if (TimeWarp < DesiredTimeWarp - step) {
-@@ -1225,15 +1230,15 @@ inline float rateslide(float cur, float rate)
+@@ -1225,15 +1231,15 @@ inline float rateslide(float cur, float rate)
  // Runs down the boost and uber timers and drains the boost power bar in the draining boost modes.
  void cRider::updateBoost()
  {
@@ -4232,7 +4233,7 @@ index 0c92c77..0905049 100644
      } else if (UberStateSec > 0.0f) {
          UberStateSec = rateslide(UberStateSec, step);
          if (UberStateSec == 0.0f) {
-@@ -1286,7 +1291,7 @@ void cRider::updateAnimSpeeds()
+@@ -1286,7 +1292,7 @@ void cRider::updateAnimSpeeds()
          RiderAnim->getCurrentAnimSequence(kSEQR_LegsRel2nd)->TimeScale = timeScale;
      }
  
@@ -4241,7 +4242,7 @@ index 0c92c77..0905049 100644
          return;
      }
  
-@@ -1404,9 +1409,9 @@ void cRider::updateLegIK()
+@@ -1404,9 +1410,9 @@ void cRider::updateLegIK()
      if (ancat == kANCAT_Uber || ancat == kANCAT_UberGrind || ancat == kANCAT_WHitNoBoard ||
          ancat == kANCAT_WHitLoseBoard || ancat == kANCAT_WTumbleNoBoard || ancat == kANCAT_WSlideNoBoard ||
          ancat == kANCAT_WStuckNoBoard) {
@@ -4253,7 +4254,7 @@ index 0c92c77..0905049 100644
      }
  }
  
-@@ -1470,7 +1475,7 @@ void cRider::updateSplit1()
+@@ -1470,7 +1476,7 @@ void cRider::updateSplit1()
      IntersectRIDList[0].m_uiRID = 0xFFFFFFFF;
      updateTerminalVelocity();
      if (PostFinishSec >= 0.0f) {
@@ -4262,7 +4263,7 @@ index 0c92c77..0905049 100644
      }
  }
  
-@@ -1490,9 +1495,9 @@ void cRider::updateSplit3()
+@@ -1490,9 +1496,9 @@ void cRider::updateSplit3()
      const float kMaxDivergence = 4.5f;
      const float kMaxBouncey = 5.0f;
      const float kBounceyDecay = 1.3f;
@@ -4275,7 +4276,7 @@ index 0c92c77..0905049 100644
      if (NormalDivergence > kMaxDivergence) {
          checkForReset(false, eAR_Stuck);
      } else if (getMotionState() == MS_Air ||
-@@ -1611,7 +1616,7 @@ void cRider::updateSplit12()
+@@ -1611,7 +1617,7 @@ void cRider::updateSplit12()
          } else if (delta < -EA::Math::kPi) {
              delta += EA::Math::kPi * 2.0f;
          }
@@ -4284,7 +4285,7 @@ index 0c92c77..0905049 100644
      }
      updateDangerLevel();
  }
-@@ -1631,7 +1636,7 @@ void cRider::alignRiderAxis(const t4Vector& desUp, const t4Vector& desFront, flo
+@@ -1631,7 +1637,7 @@ void cRider::alignRiderAxis(const t4Vector& desUp, const t4Vector& desFront, flo
      float angle;
      t4Vector turnAxis;
      delta.getAngleAxis(angle, turnAxis);
@@ -4293,7 +4294,7 @@ index 0c92c77..0905049 100644
      // The turn reuses delta (retail keeps both in one stack slot), built w first as tquat::setrotation does.
      {
          float s, c;
-@@ -1751,7 +1756,12 @@ void cRider::renderBody()
+@@ -1751,7 +1757,12 @@ void cRider::renderBody()
          cGraphicsMan::TheGraphicsMan->SetIrradiance(PlayerIrradiance, 1);
          cGraphicsMan::TheGraphicsMan->SetBlendMode(GM_SRCxSRC_ALPHA__DSTxONE_MINUS_SRC_ALPHA);
          cGraphicsMan::TheGraphicsMan->SetViewportZBias(0.0f, Orientation.P);
@@ -4306,7 +4307,7 @@ index 0c92c77..0905049 100644
          cGraphicsMan::TheGraphicsMan->SetViewportZBias(0.0f, t4Vector::Zero);
      }
      if (SSXApp->getGame()->getCurrentRenderViewNum() == 0 || mUpdateMinAnimOnly) {
-@@ -1869,13 +1879,15 @@ void cRider::RenderShadow()
+@@ -1869,13 +1880,15 @@ void cRider::RenderShadow()
  
  // GCC 2.x named return value ("return pos"): retail builds the vector straight into the caller's result, which
  // a local plus "return" doesn't reproduce (it builds on the stack and copies with lq/sq).
@@ -4323,7 +4324,7 @@ index 0c92c77..0905049 100644
  }
  
  // The same limit isInVertZone tests (about 53 degrees in radians; no natural expression gives its bits).
-@@ -2283,6 +2295,7 @@ void cRider::OnEndObjectUse(int playerID)
+@@ -2283,6 +2296,7 @@ void cRider::OnEndObjectUse(int playerID)
  void cRider::OnInSeqUpdate(cScriptPlayerEntity* pEntity, int type, float currFrame, float frameDelta, int eventBits)
  {
      if (mPlayingNIS) {
@@ -4331,7 +4332,7 @@ index 0c92c77..0905049 100644
          tSSXFrameActor frame;
          GetSSXActorFrame(pEntity, &frame);
          DoInSeqAnimUpdate(&frame, currFrame, frameDelta, eventBits);
-@@ -2307,8 +2320,8 @@ void cRider::OnInSeqKeyEvent(cScriptPlayerEntity* pEntity, int type, float currF
+@@ -2307,8 +2321,8 @@ void cRider::OnInSeqKeyEvent(cScriptPlayerEntity* pEntity, int type, float currF
                      // OnInSeqKeyEvent placeholder signature takes the two riders as ints.
                      id -= 0x64;
                      cAudioInterface::bxAudio()->OnInSeqKeyEvent(
@@ -4342,18 +4343,37 @@ index 0c92c77..0905049 100644
                  }
                  mHasTriggeredSpeechEvents = true;
              }
-@@ -2708,8 +2721,8 @@ void cRider::updateWind()
+@@ -2692,24 +2706,24 @@ void cRider::setUbersAllowed(int uberAllowedFlags)
+ }
+ 
+ // Pushes a human rider along the environment's wind (10 to 50 km/h) while it moves slower than the wind along
+-// the wind's direction.
++// the wind's direction. PORT: the weather the player chose has its own wind.
+ void cRider::updateWind()
+ {
+     if (Human) {
+         float maxSpeed = 50.0f * (100.0f / 3.6f);
+-        float speed = cRenderStateMan::PlayerWindIntensity(static_cast<eRenderStateQueryId>(AIIndex)) * (100.0f / 3.6f);
++        float speed = port_weather_wind(cRenderStateMan::PlayerWindIntensity(static_cast<eRenderStateQueryId>(AIIndex))) * (100.0f / 3.6f);
+         if (speed > maxSpeed) {
+             speed = maxSpeed;
+         }
+         if (speed >= 10.0f * (100.0f / 3.6f)) {
+-            float angle = deg2rad(cRenderStateMan::WindRotation(static_cast<eRenderStateQueryId>(AIIndex)));
++            float angle = deg2rad(port_weather_wind_angle(cRenderStateMan::WindRotation(static_cast<eRenderStateQueryId>(AIIndex))));
+             t4Vector direction;
+             direction.Vector.Z = 0.0f;
              direction.Vector.W = 0.0f;
              cSinCosTable::sincos(angle, direction.Vector.Y, direction.Vector.X);
              float deficit = speed - Velocity * direction;
 -            if (deficit > direction.Vector.Z) { // retail compares with the stored zero z, not a constant
 -                t4Vector boost = direction * deficit * (0.9f * (1.0f / 60.0f));
 +            if (deficit > direction.Vector.Z) { // retail compares with the stored zero Vector.Z, not a constant
-+                t4Vector boost = direction * deficit * (0.9f * TICK_DT);
++                t4Vector boost = direction * port_weather_push(deficit, speed) * (0.9f * TICK_DT);
                  applyBoost(boost);
              }
          }
-@@ -2731,3 +2744,8 @@ unsigned int cRider::syncCheckSum()
+@@ -2731,3 +2745,8 @@ unsigned int cRider::syncCheckSum()
      checkSum.Value = position + (Orientation.Q.Vector.X + Orientation.Q.Vector.Y + Orientation.Q.Vector.Z + Orientation.Q.Vector.W);
      return checkSum.Bits;
  }
@@ -13129,18 +13149,19 @@ index 7fb8f30..eea6705 100644
 +const char D_0047B320[] = "cCrowdRender2D"; // 0x0047b320 .rodata (cut at the string: a jump table follows)
 +// PORT: end of that data
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 99149fc..20665c0 100644
+index 99149fc..576c3e1 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
-@@ -3,6 +3,7 @@
+@@ -3,6 +3,8 @@
  #include "camera/cameracontroller.h"
  #include "scripter/ssxscriptengine.h"
  #include "main/game.h"
++#include "ps2/photo.h" // PORT
 +#include "ps2/riders.h" // PORT
  #include "synctask.h"
  #include "visualfx/renderstateman.h"
  #include "visualfx/lensfx.h"
-@@ -104,7 +105,8 @@ unsigned int cPauseState::FlagsTable[kPauseState_Num + 1] = {
+@@ -104,7 +106,8 @@ unsigned int cPauseState::FlagsTable[kPauseState_Num + 1] = {
  };
  
  
@@ -13150,7 +13171,7 @@ index 99149fc..20665c0 100644
  char D_004A2A58[] = "Nash";
  char D_004A2A60[] = "World";
  char D_004A2A68[] = "BigFile";
-@@ -304,6 +306,9 @@ void cGame::load()
+@@ -304,6 +307,9 @@ void cGame::load()
          InputSync = new ("InputSync", 0, 0) cInputSync(bufferTicks, cGameComm::mGameComm->mNumSamples);
      } else {
          GMsrand(BXrand());
@@ -13160,7 +13181,7 @@ index 99149fc..20665c0 100644
      }
      AI = new ("AI", 0, 0) cAI;
      AI->init();
-@@ -314,6 +319,9 @@ void cGame::load()
+@@ -314,6 +320,9 @@ void cGame::load()
      cBESaveInterface* save = static_cast<cBESaveInterface*>(SSXApp->BE->getInterface(kInt_Save));
      bool replay = cBESaveInterface::bDoReplay;
      if (replay) {
@@ -13170,7 +13191,7 @@ index 99149fc..20665c0 100644
          AI->initAIRiders();
          SSXApp->GameModeMan->initGameMode(race->getGameEvent());
          AI->setPodiumActorList(reinterpret_cast<tReplayManSaveHeader*>(save->getGameReplayBuffer())->PodiumActorList);
-@@ -801,8 +809,11 @@ inline void cGame::updateAI()
+@@ -801,8 +810,11 @@ inline void cGame::updateAI()
          if (!cPauseState::isPaused(1)) {
              Replay->update();
          }
@@ -13183,7 +13204,7 @@ index 99149fc..20665c0 100644
          }
      }
      bool paused = false;
-@@ -830,7 +841,9 @@ inline void cGame::updateAI()
+@@ -830,7 +842,9 @@ inline void cGame::updateAI()
          if (!cPauseState::isPaused(4)) {
              gBucketMan.updateBucket(3);
          }
@@ -13194,7 +13215,7 @@ index 99149fc..20665c0 100644
          CrowdMan2d->update();
          CrowdMan3d->update();
          MultiParticleMan->update();
-@@ -852,8 +865,17 @@ inline void cGame::updateAI()
+@@ -852,8 +866,17 @@ inline void cGame::updateAI()
  }
  
  // One game frame.
@@ -13212,7 +13233,7 @@ index 99149fc..20665c0 100644
      if (ViewMan->getNumView() >= 2) {
          cAppMan::getAppMan()->mLock30Fps = true;
      } else {
-@@ -861,6 +883,7 @@ void cGame::update()
+@@ -861,6 +884,7 @@ void cGame::update()
          cAppMan* appMan = cAppMan::getAppMan();
          appMan->mLock30Fps = rotation > 0.9f;
      }
@@ -13220,19 +13241,20 @@ index 99149fc..20665c0 100644
      preUpdateOnline();
      ScriptEngine->UpdateLoad();
      cFadeScreen::update();
-@@ -875,8 +898,19 @@ void cGame::update()
+@@ -875,8 +899,20 @@ void cGame::update()
          if (InputSync) {
              InputSync->preupdate();
          }
 -        if (updateUI()) {
 +        // PORT: the menus and the HUD animate and repeat buttons by the frame, so they run 60 times a second; the
 +        // updates between go on, or stay paused, as the last one said.
-+        if (tickFrame60()) {
++        const bool photo = port_photo_mode_update(this); // PORT: everything stands still for the photo mode
++        if (tickFrame60() && !photo) {
 +            port_tick_pads_begin();
 +            mUIAllowsAI = updateUI();
 +            port_tick_pads_end();
 +        }
-+        if (mUIAllowsAI) {
++        if (mUIAllowsAI && !photo) {
              updateAI();
 +#ifdef SSX3_PORT
 +            // PORT: the launcher's Cheats page (freeze, saved spots) acts on the rider after the AI moved it.
@@ -13585,15 +13607,19 @@ index 4d3da25..ecb28e1 100644
      /* 0x6C */ int iNextLocation; // PSP 0x228
      /* 0x70 */ int iNextHeat; // PSP 0x21C
 diff --git a/src/main/gamerender.cpp b/src/main/gamerender.cpp
-index 1486b35..f309155 100644
+index 1486b35..8aebb83 100644
 --- a/src/main/gamerender.cpp
 +++ b/src/main/gamerender.cpp
-@@ -1,3 +1,4 @@
+@@ -1,5 +1,8 @@
 +#include <new>
  #include "common.h"
  #include "main/game.h"
++#include "ps2/photo.h" // PORT
++#include "ps2/weather.h" // PORT
  #include "intersect/nash.h"
-@@ -45,56 +46,25 @@ float kFrustumCellBounds[2][4] = {
+ #include "main/occlude.h"
+ #include "render/ps2graphicsman.h"
+@@ -45,56 +48,25 @@ float kFrustumCellBounds[2][4] = {
      { 1.2f, 1.2f, 1.2f, 1.2f },
  };
  
@@ -13661,7 +13687,7 @@ index 1486b35..f309155 100644
  }
  
  // Whether the instance can be drawn: both low flag bits set and its section and hull page loaded (PSP name).
-@@ -126,12 +96,12 @@ void FrustumIntersector::crossinginstance(tInstanceRecord* inst, unsigned int vi
+@@ -126,12 +98,12 @@ void FrustumIntersector::crossinginstance(tInstanceRecord* inst, unsigned int vi
      case 0:
      case 3:
          if (lastinstance) {
@@ -13676,7 +13702,7 @@ index 1486b35..f309155 100644
          }
          break;
      case 1:
-@@ -161,12 +131,12 @@ void FrustumIntersector::crossingpatch(tPatchRecord* patch, unsigned int vismask
+@@ -161,12 +133,12 @@ void FrustumIntersector::crossingpatch(tPatchRecord* patch, unsigned int vismask
      case 0:
      case 3:
          if (lastpatch) {
@@ -13691,7 +13717,7 @@ index 1486b35..f309155 100644
          }
          break;
      case 1:
-@@ -193,12 +163,12 @@ void FrustumIntersector::crossingfogvolume(tParticleInstanceRecord* fogvolume, u
+@@ -193,12 +165,12 @@ void FrustumIntersector::crossingfogvolume(tParticleInstanceRecord* fogvolume, u
      case 0:
      case 3:
          if (lastfogvolume) {
@@ -13706,7 +13732,7 @@ index 1486b35..f309155 100644
          }
          break;
      case 1:
-@@ -263,7 +233,7 @@ inline void FrustumIntersector::insideinstance(tInstanceRecord* inst, unsigned i
+@@ -263,7 +235,7 @@ inline void FrustumIntersector::insideinstance(tInstanceRecord* inst, unsigned i
      if (vismask != 0 && vu0MicroEF0(inst->m_fvBSphere, vismask) == 2) {
          return;
      }
@@ -13715,7 +13741,7 @@ index 1486b35..f309155 100644
  }
  
  // Adds every drawable instance in the inside cells.
-@@ -286,7 +256,7 @@ inline void FrustumIntersector::insidepatch(tPatchRecord* patch, unsigned int vi
+@@ -286,7 +258,7 @@ inline void FrustumIntersector::insidepatch(tPatchRecord* patch, unsigned int vi
      if (vismask != 0 && vu0MicroEF0(patch->m_fvBSphere, vismask) == 2) {
          return;
      }
@@ -13724,7 +13750,7 @@ index 1486b35..f309155 100644
  }
  
  // Adds every loaded patch in the inside cells.
-@@ -306,7 +276,7 @@ inline void FrustumIntersector::insidefogvolume(tParticleInstanceRecord* fogvolu
+@@ -306,7 +278,7 @@ inline void FrustumIntersector::insidefogvolume(tParticleInstanceRecord* fogvolu
      if (vismask != 0 && vu0MicroEF0(*reinterpret_cast<const t4Vector*>(fogvolume->m_fvBSphere), vismask) == 2) {
          return;
      }
@@ -13733,7 +13759,7 @@ index 1486b35..f309155 100644
  }
  
  // Adds every fog volume and light halo in the inside cells.
-@@ -407,11 +377,17 @@ void FrustumCallback::operator()(const nash::Cell& cell, const nash::CellKey& ke
+@@ -407,11 +379,17 @@ void FrustumCallback::operator()(const nash::Cell& cell, const nash::CellKey& ke
          return;
      }
      if (clip == 0) {
@@ -13751,7 +13777,7 @@ index 1486b35..f309155 100644
          frustumintersector.cellscrossing[frustumintersector.numcellscrossing].pCell = &cell;
          frustumintersector.cellscrossing[frustumintersector.numcellscrossing].uVisMask = mask;
          frustumintersector.numcellscrossing++;
-@@ -534,7 +510,13 @@ bool cGame::render()
+@@ -534,7 +512,13 @@ bool cGame::render()
          cGraphicsMan::TheGraphicsMan->SetDrawLayer(4);
          tBoundBox box;
          calcboundboxfromfrustum(box, cGraphicsMan::TheGraphicsMan->GetNetMatrix(), camera->Near, camera->Far);
@@ -13765,7 +13791,24 @@ index 1486b35..f309155 100644
          renderBuckets();
          CrowdMan2d->renderFlashes();
          CrowdMan3d->render();
-@@ -574,9 +556,11 @@ bool cGame::render()
+@@ -546,6 +530,7 @@ bool cGame::render()
+         renderLightHalos(frustum, view);
+         cGraphicsMan::TheGraphicsMan->SetDrawLayer(2);
+         renderPatches(frustum);
++        port_weather_render(view); // PORT
+     }
+     cGraphicsMan::TheGraphicsMan->SetViewportWindow(0.0f, 0.0f, (float)cGraphicsMan::TheGraphicsMan->GetScreenWidth(),
+                                                     (float)cGraphicsMan::TheGraphicsMan->GetScreenHeight(), true);
+@@ -566,7 +551,7 @@ bool cGame::render()
+     cGraphicsMan::TheGraphicsMan->SetBlendMode(GM_SRCxSRC_ALPHA__DSTxONE_MINUS_SRC_ALPHA);
+     DebugFont->setShadowOffset(t2Vector(2.0f, 2.0f));
+     DebugFont->setColor(tARGB(1.0f, 0.8f, 0.8f, 0.0f));
+-    if (!cRenderToggles::m_DisableHUD) {
++    if (!port_photo_mode_render(this) && !cRenderToggles::m_DisableHUD) { // PORT: the photo mode
+         DebugFont->clearShadowOffset();
+         UI->render2D();
+         WScriptMan->render();
+@@ -574,9 +559,11 @@ bool cGame::render()
      ScriptEngine->Render();
      LoadIndicator->Render();
      cGraphicsMan::TheGraphicsMan->DrawFrame();
@@ -13780,7 +13823,7 @@ index 1486b35..f309155 100644
      return true;
  }
  
-@@ -782,9 +766,11 @@ void cGame::renderVideo()
+@@ -782,9 +769,11 @@ void cGame::renderVideo()
      cDepthFog::Enable() = 0;
      cGraphicsMan::TheGraphicsMan->DrawFrame();
      cDepthFog::Enable() = depthFog;
@@ -15000,10 +15043,18 @@ index 3e60ac3..7e178ea 100644
      } else {
          graphics->RenderModel(instance, 0, 0, 0);
 diff --git a/src/object/flagnode.cpp b/src/object/flagnode.cpp
-index 0c276de..1fbecb8 100644
+index 0c276de..0494f85 100644
 --- a/src/object/flagnode.cpp
 +++ b/src/object/flagnode.cpp
-@@ -146,12 +146,6 @@ bool cFlagSet::RemoveFlag(tInstanceRecord* pInst)
+@@ -12,6 +12,7 @@
+ #include "world/worldcache.h"
+ #include "eamath.h"
+ #include "util/objectinterface.h"
++#include "ps2/weather.h" // PORT
+ 
+ int cFlagSet::mgFrameToUpdateGridCounter = 0;
+ 
+@@ -146,12 +147,6 @@ bool cFlagSet::RemoveFlag(tInstanceRecord* pInst)
      return false;
  }
  
@@ -15016,7 +15067,7 @@ index 0c276de..1fbecb8 100644
  // A random float in [0, 1).
  static inline float frandUnit()
  {
-@@ -235,22 +229,22 @@ void cFlagSet::update()
+@@ -235,22 +230,22 @@ void cFlagSet::update()
      float windFactor = cObjectInterface::getFlagManager()->mCurrentWindFactor;
      float speed = mFlagData.mMinWindFactor + windFactor * (1.0f - mFlagData.mMinWindFactor);
      for (int i = 0; i < 4; i++) {
@@ -15043,7 +15094,7 @@ index 0c276de..1fbecb8 100644
          if (mScrollV > 1.0f) {
              mScrollV -= 1.0f;
          }
-@@ -286,7 +280,7 @@ void cFlagSet::render()
+@@ -286,7 +281,7 @@ void cFlagSet::render()
                  texMatrix.Matrix.M[3][0] = mScrollU;
                  texMatrix.Matrix.M[3][1] = mScrollV;
                  if (mGridMesh != 0) {
@@ -15052,6 +15103,15 @@ index 0c276de..1fbecb8 100644
                                        &texMatrix);
                  } else {
                      grMan->RenderModel(instance, 0, 0, 0);
+@@ -479,7 +474,7 @@ void cFlagManager::update()
+             mWindDelta = 1.0f - mWindBase;
+         }
+     }
+-    mCurrentWindFactor = mWindBase + mWindDelta * mWindTime;
++    mCurrentWindFactor = port_weather_flags(mWindBase + mWindDelta * mWindTime); // PORT: more in a chosen storm
+     for (int i = 0; i < 15; i++) {
+         if (!mFlagSets[i].Empty()) {
+             mFlagSets[i].update();
 diff --git a/src/object/flexbridgenode.cpp b/src/object/flexbridgenode.cpp
 index 8f289db..6831bbf 100644
 --- a/src/object/flexbridgenode.cpp
@@ -30671,10 +30731,18 @@ index 9fb5df0..eb675bf 100644
      // The colour and light-map colour of patch at (u, v) (PSP name and signature).
      static void calculatePatchColour(tPatchRecord* patch, float u, float v, tARGB& colour, tARGB& lightMapColour);
 diff --git a/src/visualfx/snowfall.cpp b/src/visualfx/snowfall.cpp
-index 37034f9..577c9c7 100644
+index 37034f9..9b1b05f 100644
 --- a/src/visualfx/snowfall.cpp
 +++ b/src/visualfx/snowfall.cpp
-@@ -123,17 +123,10 @@ void cSnowBox::updateForCameraPosition(const t4Vector& cameraDifference)
+@@ -13,6 +13,7 @@
+ #include "render/snowfalltoggles.h"
+ #include "main/game.h"
+ #include "main/ssxapp.h"
++#include "ps2/weather.h" // PORT
+ 
+ // Wraps x back into [-range/2, range/2] by keeping its remainder modulo range.
+ inline void BringIntoRange(float& num, float range)
+@@ -123,17 +124,10 @@ void cSnowBox::updateForCameraPosition(const t4Vector& cameraDifference)
  
  // Draws the box's flakes in the cell from (minX, minY, minZ) to one unit beyond, in box units: the particle offset is
  // the box offset over the box size, moved by a whole box towards the cell and then centred.
@@ -30694,6 +30762,14 @@ index 37034f9..577c9c7 100644
  }
  
  void cSnowBox::render(t4Matrix& snowMatrix, float minX, float minY, float minZ)
+@@ -279,6 +273,7 @@ void cSnowFall::update()
+             params[view].mFluffColourG = cRenderStateMan::SnowFluffColourG(id);
+             params[view].mFluffColourB = cRenderStateMan::SnowFluffColourB(id);
+         }
++        port_weather_snow(view, params[view]); // PORT: the player's choice of weather
+         SSXApp->Game->getSplashManager(view)->ReportSnowfall(params[view].mFlakeRatio);
+     }
+     for (int i = 0; i < 12; i++) {
 diff --git a/src/visualfx/speedboostfx.cpp b/src/visualfx/speedboostfx.cpp
 index e4f4d2e..c95b34e 100644
 --- a/src/visualfx/speedboostfx.cpp
@@ -30902,32 +30978,33 @@ index 497c922..0ec5a41 100644
  }
  
 diff --git a/src/visualfx/sunfx.cpp b/src/visualfx/sunfx.cpp
-index 11d6ec9..16e1788 100644
+index 11d6ec9..a8160bc 100644
 --- a/src/visualfx/sunfx.cpp
 +++ b/src/visualfx/sunfx.cpp
-@@ -5,6 +5,11 @@
+@@ -4,6 +4,12 @@
+ #include "visualfx/renderstateman.h"
  #include "render/graphicsman.h"
  #include "confman/cmrender.h"
- 
++#include "ps2/weather.h" // PORT
++
 +#ifdef SSX3_PORT
 +// PORT: the next sprites fade by how much of the rectangle the depth buffer leaves in view (port/game/graphics_man.cpp).
 +void portSetVisibility(const tRect* rect, float z);
 +#endif
-+
+ 
  // The flare colours (PSP names; set up by the static initialiser func_002F6B88).
  extern tARGB kLens0Colour;
- extern tARGB kLens1Colour;
-@@ -133,6 +138,9 @@ void cSunHalo::Render(tViewInfo& ViewInfo, int ViewID)
+@@ -133,6 +139,9 @@ void cSunHalo::Render(tViewInfo& ViewInfo, int ViewID)
          return;
      }
      eRenderStateQueryId id = ViewID == 0 ? eRSCamera0 : eRSCamera1;
 +#ifdef SSX3_PORT
-+    mfOcclude = 1.0f; // PORT: the renderer fades the sun and its flares by what it samples as it draws
++    mfOcclude = port_weather_sun(); // PORT: 1, less in bad weather; the renderer fades the sun and its flares by what it samples as it draws
 +#endif
      tARGB colour;
      colour = tARGB(1.0f, cRenderStateMan::SunColorR(id), cRenderStateMan::SunColorG(id),
                     cRenderStateMan::SunColorB(id));
-@@ -159,9 +167,15 @@ void cSunHalo::Render(tViewInfo& ViewInfo, int ViewID)
+@@ -159,9 +168,15 @@ void cSunHalo::Render(tViewInfo& ViewInfo, int ViewID)
      graphics->SetBlendMode(GM_SRCxSRC_ALPHA__DSTxONE);
      graphics->SetDrawLayer(8);
      graphics->SetTexture(graphics->getEffectTexMap(type + 51), 0);
@@ -31006,6 +31083,24 @@ index b40a10d..78d0589 100644
          // Each row goes through its own reference to the board bone matrix, as in cDynamicSprayFX: retail
          // recomputes the matrix address per row with the buffer as the first addu operand.
          const t4Matrix& boardOffset = AnimModel->SkelMatrices[BoardChildSkelIndex];
+diff --git a/src/visualfx/visualeffectsman.cpp b/src/visualfx/visualeffectsman.cpp
+index 7fbd1b9..b65504a 100644
+--- a/src/visualfx/visualeffectsman.cpp
++++ b/src/visualfx/visualeffectsman.cpp
+@@ -7,6 +7,7 @@
+ #include "render/screentint.h"
+ #include "visualfx/renderstateman.h"
+ #include "main/ssxapp.h"
++#include "ps2/weather.h" // PORT
+ #include "main/game.h"
+ #include "replay/replay.h"
+ 
+@@ -119,4 +120,5 @@ void cVisualEffectsMan::commonUpdate(eRenderStateQueryId cameraId)
+     grman->m_ScreenTintOffsetR[cameraId] = cRenderStateMan::ScreenTintOffsetR(cameraId);
+     grman->m_ScreenTintOffsetG[cameraId] = cRenderStateMan::ScreenTintOffsetG(cameraId);
+     grman->m_ScreenTintOffsetB[cameraId] = cRenderStateMan::ScreenTintOffsetB(cameraId);
++    port_weather_look(cameraId == eRSCamera0 ? 0 : 1); // PORT: the player's choice of weather
+ }
 diff --git a/src/visualfx/worldlightman.cpp b/src/visualfx/worldlightman.cpp
 index 796c91b..a4da586 100644
 --- a/src/visualfx/worldlightman.cpp

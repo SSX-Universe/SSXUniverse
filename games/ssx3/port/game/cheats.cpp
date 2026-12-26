@@ -37,6 +37,7 @@
 #include "photo_mode.h"
 #include "port_game.h"
 #include "race_rules.h"
+#include "weather.h"
 
 namespace {
 
@@ -370,6 +371,7 @@ port::RaceRules players_rules()
     if (g_saveSpot) rules.cheats |= R::kSaveSpot;
     if (g_goSpot) rules.cheats |= R::kGoSpot;
     port_racers_wanted(&rules);
+    port::weather::wanted(&rules);
     return rules;
 }
 
@@ -528,6 +530,7 @@ void port_cheats_after_update(cAI* ai)
     using R = port::RaceRules;
     port_update_race_options(ai);
     port_update_racers(ai);
+    port::weather::update(ai);
     // Saving a spot and going there are done once: a replay may stay at the update that had them.
     const bool replay = ai && SSXApp->getGame()->getReplay()->isPlayback();
     R before;

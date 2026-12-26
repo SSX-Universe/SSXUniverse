@@ -568,6 +568,10 @@ void port_queue_fullscreen_passes(cPS2GraphicsMan* gm)
                 pass.nearIndex = bracket(0, static_cast<int>(nearPoint.z) >> 8, 0xFF);
                 pass.farIndex = bracket(0, static_cast<int>(farPoint.z) >> 8, 0xFF);
                 pass.exponent = fog.Exponent;
+                if (fog.Exponent == 3) { // the weather's (port/game/weather.cpp)
+                    pass.smoothNear = nearPoint.z / 256.0f;
+                    pass.smoothFar = farPoint.z / 256.0f;
+                }
                 pass.density = fog.Density;
                 // The table's colour bytes (R * 255, truncated).
                 pass.colour[0] = (float)static_cast<int>(fog.Colour.R * 255.0f) / 255.0f;

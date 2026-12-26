@@ -173,9 +173,10 @@ struct FogPass {
     int rect[4];         // x, y, w, h
     int nearIndex;       // BuildDepthFogTable's indices: z >> 8 of the fog's near and far planes
     int farIndex;
-    int exponent;        // 0 linear, 1 exp(-d), 2 exp(-d * d)
+    int exponent;        // 0 linear, 1 exp(-d), 2 exp(-d * d), 3 the smooth one
     float density;
     float colour[3];     // 0..1
+    float smoothNear, smoothFar; // for SSX_GFX_FOG_SMOOTH: the indices with their fractions
 };
 struct TintPass {
     int rect[4];

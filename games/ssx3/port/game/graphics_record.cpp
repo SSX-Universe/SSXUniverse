@@ -701,6 +701,10 @@ void push_fog_passes()
         p.fog_index_scale = kZMax / 256.0f;
         p.fog_near = (float)f.nearIndex;
         p.fog_far = (float)f.farIndex;
+        if (f.exponent == SSX_GFX_FOG_SMOOTH) {
+            p.fog_near = f.smoothNear;
+            p.fog_far = f.smoothFar;
+        }
         p.fog_exponent = f.exponent;
         p.fog_density = f.density;
         memcpy(p.colour, f.colour, sizeof(f.colour));

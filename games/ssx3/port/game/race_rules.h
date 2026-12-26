@@ -27,12 +27,13 @@ struct RaceRules {
     uint8_t difficulty = kOriginal;
     uint8_t ability = 0; // 1 to 11, or 0 for the original's
     uint8_t racersWait = 1;
-    uint8_t unused = 0;
+    uint8_t weather = 0; // weather.h's Kind; its wind and hail reach the riders
 
     bool has(Cheat cheat) const { return (cheats & cheat) != 0; }
     bool operator==(const RaceRules& o) const
     {
-        return cheats == o.cheats && difficulty == o.difficulty && ability == o.ability && racersWait == o.racersWait;
+        return cheats == o.cheats && difficulty == o.difficulty && ability == o.ability && racersWait == o.racersWait &&
+               weather == o.weather;
     }
 };
 

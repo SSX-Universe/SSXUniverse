@@ -9,7 +9,7 @@ cbuffer FogUniforms : register(b0, space3) {
   float indexScale;
   float nearIndex;
   float farIndex;
-  float exponent;   // 0 linear, 1 exp, 2 exp squared
+  float exponent;   // 0 linear, 1 exp, 2 exp squared, 3 exp without steps
   float density;
   float3 colour;
 };
@@ -32,6 +32,12 @@ VSOutput VSMain(uint id : SV_VertexID) {
 
 float4 PSMain(VSOutput i) : SV_Target {
   float d = depth.Sample(depthSampler, i.uv);
+  if (exponent > 2.5) {
+    // Without the table's steps.
+    float at = max((1.0 - d) * indexScale, farIndex);
+    float amount = density * 0.1 * max(nearIndex - at, 0.0) / max(nearIndex - farIndex, 1e-4);
+    return float4(colour, saturate(exp(-amount)));
+  }
   float index = min(floor((1.0 - d) * indexScale), 255.0);
   float range = max(nearIndex - farIndex + 1.0, 1.0);
   float w;

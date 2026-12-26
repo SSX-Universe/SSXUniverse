@@ -231,7 +231,11 @@ typedef enum SsxGfxPassKind {
  * j = max(fog_far, i):
  *   linear (fog_exponent 0)     w = clamp(floor((j - fog_far) * 128 / r), 0, 128) / 128
  *   exp (1), exp squared (2)    x = fog_density * 0.1 * (fog_near - j + 1) / r, w = exp(-x) or exp(-x * x)
+ *   smooth (3)                  as exp, but with i, fog_near and fog_far as fractions rather than whole steps of a
+ *                               table, and r = fog_near - fog_far, without the + 1 in both
  * and the pixel becomes colour * w + fog colour * (1 - w). */
+#define SSX_GFX_FOG_SMOOTH 3
+
 typedef struct SsxGfxPass {
     uint32_t kind;           /* SsxGfxPassKind */
     int32_t target;          /* -1: the frame, else a render-target texture */

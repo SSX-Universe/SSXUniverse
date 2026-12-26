@@ -82,6 +82,7 @@ void port_tick_race(bool race);
 // starts a 60 Hz frame, so playback has those where recording had them. Then that time in 60ths of a second.
 bool port_tick_record(int tick);
 int port_tick_record_time(int tick);
+double port_tick_record_seconds(int tick); // the same as it is, for any update recorded so far
 // While playing back, as playback moves on to an update.
 void port_tick_playback(int tick);
 void port_tick_jump(int tick); // as it jumps to one, whose saved state is back but which hasn't run yet

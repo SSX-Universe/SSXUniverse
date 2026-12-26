@@ -47,6 +47,7 @@ cIrradiance* getInstanceLights(tInstanceRecord* instance); // render/irradiance 
 #include "../core/log.h"
 #include "graphics_man_internal.h"
 #include "port_game.h"
+#include "weather.h"
 
 using port::gfx::Vertex;
 
@@ -382,6 +383,34 @@ bool shadow_touches(const port::gfx::ShadowSquare& sq, const float* least, const
            least[1] <= sq.centreY + sq.half && most[2] >= sq.low - kShadowReach && least[2] <= sq.low + kShadowOver;
 }
 
+// Sets places of a chain on fire (the weather): some of its own corners, always the same ones.
+void burn_chain(const DecodedChain& chain, const t4Matrix& matrix, const tInstanceRecord* instance, int context)
+{
+    const float unit = 1.0f / 32767.0f;
+    const float dx = instance->m_fvMax.x - instance->m_fvMin.x, dy = instance->m_fvMax.y - instance->m_fvMin.y,
+                dz = instance->m_fvMax.z - instance->m_fvMin.z;
+    const float across = sqrtf(dx * dx + dy * dy + dz * dz);
+    size_t corners = 0;
+    for (const ModelBatch& batch : chain.batches) corners += batch.vertices.size();
+    if (corners == 0) return;
+    const size_t wanted = (size_t)fminf(fmaxf(across / 170.0f, 1.0f), 14.0f);
+    const float size = fminf(fmaxf(across * 0.13f, 28.0f), 130.0f);
+    const size_t step = corners / wanted + 1;
+    const port::gfx::Rows world = port::gfx::load_rows(matrix.Matrix.M);
+    const uint32_t seed = (uint32_t)(int)(instance->m_fvMin.x * 7.0f) ^ ((uint32_t)(int)(instance->m_fvMin.y * 13.0f) << 8) ^ (uint32_t)context * 977u;
+    size_t next = seed % step;
+    size_t first = 0;
+    for (const ModelBatch& batch : chain.batches) {
+        for (; next < first + batch.vertices.size(); next += step) {
+            const ModelVertex& v = batch.vertices[next - first];
+            float at[4];
+            _mm_storeu_ps(at, port::gfx::transform(world, v.pos[0] * unit, v.pos[1] * unit, v.pos[2] * unit));
+            port::weather::burn(at, size, seed + (uint32_t)next);
+        }
+        first += batch.vertices.size();
+    }
+}
+
 // The shadow over a chain that has just been drawn through matrix.
 void draw_shadow_on(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& matrix, const ModelShadow& shadow)
 {
@@ -575,6 +604,9 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
         m_pCurrentDrawState->setDrawLayer(7);
         m_pCurrentDrawState->depthMaskMode(1);
     }
+    // Not the sky, nor whole hillsides far away.
+    const bool burns = port::weather::burning() && alpha >= 1.0f && !(model->m_iFlags & 8) && !(flags & 0x5000) &&
+                       instance->m_fvMax.x - instance->m_fvMin.x < 15000.0f;
     static port::sys_vector<ModelShadow> shadows; // those over this model
     shadows.clear();
     if (alpha >= 1.0f && !(model->m_iFlags & 8)) {
@@ -694,6 +726,7 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
                 draw_chain(this, *dc, matrix, world, alpha, irradiance, &reflect);
                 PopDrawState();
             }
+            if (burns) burn_chain(*dc, matrix, instance, j);
             // Not on what is cut out or seen through, whose holes would get it too.
             if (!blended && (matFlags & 0x660000) != 0x20000) {
                 for (const ModelShadow& s : shadows) draw_shadow_on(this, *dc, matrix, s);

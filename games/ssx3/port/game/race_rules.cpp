@@ -5,6 +5,8 @@
 
 #include <vector>
 
+#include "weather.h"
+
 namespace port {
 namespace {
 
@@ -118,7 +120,8 @@ void race_rules_load(const char* data)
     if (count) memcpy(changes.data(), data + 8, count * sizeof(Change));
     for (size_t i = 0; i < changes.size(); i++) {
         const Change& c = changes[i];
-        if (c.rules.difficulty > RaceRules::kImpossible || c.rules.ability > 11 || (i && c.tick <= changes[i - 1].tick)) return;
+        if (c.rules.difficulty > RaceRules::kImpossible || c.rules.ability > 11 ||
+            c.rules.weather >= weather::kKinds || (i && c.tick <= changes[i - 1].tick)) return;
     }
     g_loaded.swap(changes);
 }

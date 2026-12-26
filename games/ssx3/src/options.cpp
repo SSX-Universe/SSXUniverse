@@ -32,6 +32,13 @@ const std::vector<Option>& Options() {
        {{"6", "6 (original)"}, {"12", "12"}, {"32", "32"}, {"64", "64"}, {"128", "128"}}, "6", kEvent},
       // Every course the other way round, left for right, with the steering to match. Changes at once, also in a race.
       {"mirror_mode", "Mirror mode", false, {}, "", kEvent},
+      // In every race and on every course, at once: the PS2 has only what each course's makers gave it. The blizzard, the
+      // wind and the storm push players, and a big hailstone knocks any rider over. Fire is only for show.
+      {"weather", "Weather", false,
+       {{"course", "The course's own"}, {"clear", "Clear"}, {"light_snow", "Light snow"}, {"snow", "Snow"}, {"heavy_snow", "Heavy snow"},
+        {"blizzard", "Blizzard"}, {"wind", "Strong wind"}, {"rain", "Rain"}, {"thunderstorm", "Thunderstorm"}, {"hail", "Hail"},
+        {"fire", "Everything on fire"}},
+       "course", kEvent},
       // Computer riders drawn from all thirty characters, the hidden ones and the player's own included; the PS2 always
       // sent two of the seven lesser known riders and none of the hidden ones. Read as each race is set up.
       {"no_ai_restrictions", "No AI racer character restrictions", false, {}, "", kEvent},

@@ -29,6 +29,7 @@
 #include "port_game.h"
 #include "ps2/tick.h"
 #include "sound_native.h"
+#include "weather.h"
 
 namespace port_sound {
 namespace {
@@ -237,6 +238,7 @@ void thread_main(Run* run)
         std::fill(left.begin(), left.end(), 0.0f);
         std::fill(right.begin(), right.end(), 0.0f);
         run->render(left.data(), right.data(), blockFrames);
+        port::weather::mix(left.data(), right.data(), blockFrames, mixRate);
         if (port_mirror_mode()) left.swap(right);
         if (gGeneration.load() != run->generation) {
             break; // stopped while it rendered: the frame belongs to nobody
