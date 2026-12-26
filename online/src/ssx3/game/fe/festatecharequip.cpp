@@ -68,6 +68,10 @@ void cFEStateCharEquip::onWidgetCreate(cUIThing* widget)
     unsigned int hashName = widget->getHashName();
     cUIText* text = widget->getType() == 0x17 ? static_cast<cUIText*>(widget) : 0;
     cUIIcon* icon = widget->getType() == 0x11 ? static_cast<cUIIcon*>(widget) : 0;
+    // ONLINE: the launcher goes back with circle, where the game has triangle.
+    if (icon && icon->getElement() && icon->getElement() == getEngine()->getElement(GetHashValue32("triangle NML"))
+        && getEngine()->getElement(GetHashValue32("circle NML")))
+        icon->setTextureByHashValue(GetHashValue32("circle NML"));
     if (hashName == GetHashValue32("title equip character")) {
         mpTitleText = text;
         if (text)

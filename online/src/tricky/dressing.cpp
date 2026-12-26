@@ -81,7 +81,7 @@ constexpr Part kTopPanelLeft{256, 39, 9.5f, 0.5f, 255.5f, 47.5f}, kTopPanelRight
 constexpr Part kDialogLeft{256, 42, 89.5f, 0.5f, 255.5f, 130.5f}, kDialogRight{256, 42, 89.5f, 255.5f, 0.5f, 130.5f};
 constexpr Part kBarFilled{9, 11, 152.5f, 239.5f, 247.5f, 162.5f}, kBarEnd{7, 11, 152.5f, 249.5f, 255.5f, 162.5f}, kBarEmpty{1, 11, 152.5f, 248.5f, 248.5f, 162.5f};
 constexpr Part kTitleEnd{29, 40, 138.5f, 139.5f, 167.5f, 177.5f}, kTitleBar{3, 40, 138.5f, 136.5f, 138.5f, 177.5f};
-constexpr Part kCross{20, 20, 207.5f, 43.5f, 62.5f, 226.5f, true}, kTriangle{20, 20, 207.5f, 63.5f, 82.5f, 226.5f, true};
+constexpr Part kCross{20, 20, 207.5f, 43.5f, 62.5f, 226.5f, true}, kCircle{20, 20, 207.5f, 3.5f, 22.5f, 226.5f, true};
 
 constexpr Color kWhite(1, 1, 1, 1), kYellow(0.953f, 0.729f, 0.106f, 1), kPanel(0.1f, 0.1f, 0.1f, 0.88f), kGrey(0.8f, 0.8f, 0.8f, 1), kRed(0.8f, 0.1f, 0.1f, 1);
 constexpr Color kFilled(1, 1, 0, 1), kMore(1, 0, 0, 1), kEmpty(0.2f, 0.2f, 0.2f, 1);  // cFE3DProgressBar
@@ -231,8 +231,9 @@ public:
       Put(part, Vec2(x + 4.0f, at + 0.5f), Vec2(kIcon, kIcon), kWhite, out);
       spots.push_back({does, view.entry, Vec2(x - width - 6.0f, at - 1.0f), Vec2(width + kIcon + 16.0f, kIcon + 3.0f)});
     };
+    // The launcher goes back with circle, where the game has triangle.
     button(0, kCross, kSTRSelect, Spot::Does::Accept);
-    button(1, kTriangle, kSTRPrevious, Spot::Does::Back);
+    button(1, kCircle, kSTRPrevious, Spot::Does::Back);
     if (!board) return menu_.Draw(texts_.at(!top ? kFEHelp_UnlockedOutfit : view.entry == kBoardList ? kFEHelp_ModifyBoard : kFEHelp_ModifyOutfit), Vec2(20.0f, y + 37.0f), 0.8f, kYellow, out);
     if (chosen == view.entries.end()) return;
     const size_t number = static_cast<size_t>(std::clamp(chosen->id - kBoardList - 1, 0, kBoards - 1));
