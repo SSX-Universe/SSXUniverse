@@ -1,6 +1,7 @@
 #include "ssx/games/ssx/importer.h"
 
 #include "launcher_style.h"
+#include "lobby_pictures.h"
 
 #include <utility>
 #include <vector>
@@ -30,11 +31,15 @@ public:
   //   2: that style as XML.
   //   3: a new launcher style, after the menus, with their letters, sounds and music; the logo as bright as it should be.
   //   4: the menus' own sound for a pressed button in that style.
-  int ImporterVersion() const override { return 4; }
+  //   5: pictures of the riders and courses for SSX Online's lobby, from the loading screens.
+  int ImporterVersion() const override { return 5; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;
-    if (!ctx.artDir.empty()) MakeLauncherArt(ctx);
+    if (!ctx.artDir.empty()) {
+      MakeLauncherArt(ctx);
+      MakeLobbyPictures(ctx);
+    }
     return true;
   }
 

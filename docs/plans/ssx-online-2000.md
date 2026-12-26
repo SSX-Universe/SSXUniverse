@@ -39,8 +39,9 @@ shared once it is seen to be; structures read from files as they lie never are.
 
 ## Steps
 
-1. **Groundwork.** The library, the ids and pictures of courses and riders in the lobby's lists, and "can't be played yet" for the
-   rest, as Tricky began.
+1. **Groundwork.** Done: the lobby lists the eight courses and eight riders (`games/ssx/include/ssx/games/ssx/events.h`) with
+   pictures cut from the loading screens (`games/ssx/src/lobby_pictures.cpp`, importer version 5), and says that they can't be played
+   yet. They have no content ids until there is a library that can load them, which comes with the levels.
 2. **Levels.** The world files read by the game's loading code into `online::Course`: ground, models, textures, light maps, sky,
    rails, paths, start and finish; then what moves, breaks, boosts and sounds, run by the game's own code as `online::CourseLife`.
    Damaged files are refused (`ValidCourse`). *Done when* every course looks as in the port beside it, on both drivers, and can be
@@ -54,6 +55,7 @@ shared once it is seen to be; structures read from files as they lie never are.
 ## To be found out
 
 - The port has no recorder for rides yet (`record_ride`, `record_view`), which steps 4's comparison needs. That is the port's to add.
-- How many riders SSX's tables hold; a party can be fourteen.
+- Found out: the table of riders goes on after the eight with sixteen names that have no files of their own.
 - Names of SSX's speech library clash with the other two's unless they are put in a namespace.
-- Which events the warm-up course has: it may only be for the lessons.
+- Which events the warm-up course has: it may only be for the lessons. It isn't listed until that is known.
+- Whether Untracked has races, or only freeriding.

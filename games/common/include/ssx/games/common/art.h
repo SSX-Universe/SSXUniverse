@@ -19,6 +19,9 @@ void WidenStoredAlpha(Image& image);
 // Every alpha made opaque, for whole pictures whose alpha means something else.
 void MakeOpaque(Image& image);
 
+// The picture as wide as asked for, its rows as they are: for those the console keeps narrower than it shows them.
+Image StretchAcross(const Image& image, u32 width);
+
 // One piece of a picture made of several, at its place in the whole.
 struct PlacedPicture {
   const Image* image;

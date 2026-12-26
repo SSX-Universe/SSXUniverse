@@ -15,6 +15,7 @@
 #include "ssx/core/log.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/ontour/importer.h"
+#include "ssx/games/ssx/events.h"
 #include "ssx/games/ssx/importer.h"
 #include "ssx/games/ssx/module.h"
 #include "ssx/games/ssx3/importer.h"
@@ -791,7 +792,16 @@ int Run(Options opt) {
     for (const games::tricky::EventCharacter& character : games::tricky::EventCharacters()) {
       tricky.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey), online::tricky::OnlineRiderId(character.artKey), character.cheat});
     }
+    // Without content ids: SSX Online can't load any of it yet (docs/plans/ssx-online-2000.md).
+    launcher::GameEventLists ssx{"ssx", {}, {}};
+    for (const games::ssx::EventCourse& course : games::ssx::EventCourses()) {
+      ssx.maps.push_back({course.name, {}, std::format("{}/{}.tga", install::kArtCoursesDir, course.code), {}, course.showoffOnly ? launcher::EventType::Slopestyle : launcher::EventType::Race});
+    }
+    for (const games::ssx::EventCharacter& character : games::ssx::EventCharacters()) {
+      ssx.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey), {}});
+    }
     std::vector<launcher::GameEventLists> eventLists;
+    eventLists.push_back(std::move(ssx));
     eventLists.push_back(std::move(tricky));
     eventLists.push_back(std::move(ssx3));
     for (const launcher::GameEventLists& lists : eventLists) {
