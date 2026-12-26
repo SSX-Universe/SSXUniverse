@@ -2,6 +2,7 @@
 # (docs/plans/ssx-port.md).
 add_library(ssx_game_ssx STATIC
   src/importer.cpp
+  src/launcher_style.cpp
   src/options.cpp
 )
 target_include_directories(ssx_game_ssx PUBLIC include)

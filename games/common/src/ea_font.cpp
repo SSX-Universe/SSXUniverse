@@ -6,16 +6,17 @@
 
 namespace ssx::games::common {
 
-// The number of glyphs at 0x0A, the offsets of the glyph table at 0x14 and of the sheet at 0x1C (little endian); 12
-// bytes a glyph (fonts before version 200 pack them to 11; none of the games' does); the sheet has a 16-byte header
+// The version at 0x08, the number of glyphs at 0x0A, the offsets of the glyph table at 0x14 and of the sheet at 0x1C (little
+// endian); 12 bytes a glyph (fonts before version 200, as SSX (2000)'s, pack them to 11); the sheet has a 16-byte header
 // with its size at 4, then 4 bits a pixel, the left one in the low half, from clear to solid.
 bool ReadEaFont(std::span<const u8> sfn, Image& sheet, std::vector<EaGlyph>& glyphs) {
   const auto u16At = [&](size_t i) { return static_cast<u32>(sfn[i] | (sfn[i + 1] << 8)); };
   const auto u32At = [&](size_t i) { return u16At(i) | (u16At(i + 2) << 16); };
   if (sfn.size() < 0x20) return false;
   const u32 count = u16At(0x0A);
+  const size_t stride = u16At(0x08) < 200 ? 11 : 12;
   const size_t table = u32At(0x14), shape = u32At(0x1C);
-  if (count == 0 || count > 4096 || table > sfn.size() || sfn.size() - table < count * 12u || shape > sfn.size() ||
+  if (count == 0 || count > 4096 || table > sfn.size() || sfn.size() - table < count * stride || shape > sfn.size() ||
       sfn.size() - shape < 16) {
     return false;
   }
@@ -33,7 +34,7 @@ bool ReadEaFont(std::span<const u8> sfn, Image& sheet, std::vector<EaGlyph>& gly
   }
   glyphs.clear();
   for (u32 i = 0; i < count; ++i) {
-    const size_t g = table + i * 12u;
+    const size_t g = table + i * stride;
     EaGlyph glyph;
     glyph.code = u16At(g);
     glyph.w = sfn[g + 2];

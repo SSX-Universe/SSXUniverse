@@ -44,8 +44,6 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 | Controls | Playing with a keyboard | open | Keys for every input, as in Tricky. |
 | Controls | Button pictures | open | The player's choice of prompts in the game's menus and HUD. |
 | Performance | Frame rate | open | Races at 60 to 240 and Unlimited; the game counts on 60 for now. |
-| Launcher | A launcher style of its own | open | As SSX 3 and Tricky have. |
-| Launcher | The logo is half as bright as it should be | open | As Tricky's was. |
 
 ### Testing and tools
 
@@ -71,6 +69,8 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | --- | --- | --- |
 | Films | Glitches in the picture | 16 bytes of each piece of film were left out. Pictures now match another decoder's. |
 | Sound | No sound at all | The volumes were read from the wrong place. |
+| Launcher | A launcher style after the menus | The spheres, chrome-edged panels, course badges, lettering, menu sounds and music, all made from the disc. |
+| Launcher | The logo was half as bright as it should be | Its colours stop at half on the console. |
 | Menus | The backdrop and panels end inside a wide picture | The backdrop is drawn larger and the panels reach the side; the camera and buttons stay. |
 | Menus | The flash covered only 4:3 | It covers the whole picture. |
 | Race | The loading screen crashed | Several causes, the last of them the tips: some pointed nowhere, so it depended on the tip. The game's memory is the system's own allocator now. |

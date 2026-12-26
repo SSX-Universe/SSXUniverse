@@ -758,7 +758,7 @@ struct SmallDisplay {
   explicit SmallDisplay(std::string_view text) {
     constexpr u32 kFirst = 32, kLetters = 91, kTable = 0x20, kShape = kTable + kLetters * 12;
     File font(kShape + 16 + 16 * 16 / 2);
-    PutHalf(font, 0xA, kLetters);
+    PutHalf(font, 0x8, 200), PutHalf(font, 0xA, kLetters);  // the version that has 12 bytes a letter
     font.Put(0x14, static_cast<i32>(kTable)), font.Put(0x1C, static_cast<i32>(kShape));
     for (u32 i = 0; i < kLetters; ++i) {
       const size_t at = kTable + i * 12;

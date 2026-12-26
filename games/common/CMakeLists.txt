@@ -11,7 +11,8 @@ add_library(ssx_game_common STATIC
   src/ea_sound.cpp
   src/ps2_save.cpp
   src/ps2_skin.cpp
+  src/style_sound.cpp
 )
 target_include_directories(ssx_game_common PUBLIC include)
-target_link_libraries(ssx_game_common PUBLIC ssx_core PRIVATE ssx_platform)
+target_link_libraries(ssx_game_common PUBLIC ssx_core ssx_vfs PRIVATE ssx_platform)
 ssx_target_defaults(ssx_game_common)
