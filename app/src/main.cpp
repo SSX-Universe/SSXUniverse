@@ -959,6 +959,7 @@ int Run(Options opt) {
       return false;
     }
     runningGameId = gameId;
+    app.NoteGameLaunched(gameId);
     window->SetTextInput(false);
     gameEntry = entryIndex;
     return true;

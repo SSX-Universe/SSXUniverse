@@ -129,7 +129,8 @@ void SetGameOptionValue(GameOptionValues& values, std::string_view gameId, std::
 bool IsGameOptionKey(std::string_view key);
 
 struct Settings {
-  std::string launcherStyle = "default";  // the launcher's look: kDefaultStyle or a game's id (ssx/launcher/style.h)
+  std::string launcherStyle = "default";  // the launcher's look: kDefaultStyle, kLastGameStyle or a game's id (ssx/launcher/style.h)
+  std::string lastGame;                    // id of the game launched last, not SSX Online; empty: none yet
   GraphicsSettings graphics;
   DisplaySettings display;
   AudioSettings audio;

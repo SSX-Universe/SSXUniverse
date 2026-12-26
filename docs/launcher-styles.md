@@ -6,7 +6,7 @@ A launcher style is a folder with a file named `style.xml` and the pictures, let
 
 1. Make a folder for it in `Styles`, in the launcher's data folder: `Styles/My style/`. Settings > Display shows where `Styles` is (beside the program in `Data`, for a portable copy).
 2. Put a `style.xml` in it. The quickest start is a copy of a game's: `<library>/<game>/<version>/art/style/`. Don't edit that one itself, as it is made again whenever the game's files are.
-3. Pick it at Settings > Display > Launcher style.
+3. Pick it at Settings > Display > Launcher style. ("Last game played" there takes the style of the game you started last instead, or the launcher's own if that game has none.)
 
 The launcher looks at the style's files about once a second, so a change shows as soon as it is saved, pictures and sounds included.
 
