@@ -9,8 +9,7 @@
 
 cbuffer VertexUniforms : register(b0, space1) {
   float4 clipRows[4];   // for a track: world to clip space
-  float4 square;        // for a shadow's shape: the square of the ground it is in (its middle, 1 / half its side)
-  float vertexKind;     // 0 a rider's shape from above, 1 a shadow on the ground, 2 a track
+  float vertexKind;     // 1 a shadow on the ground, 2 a track
   float3 unusedVertex;
 };
 
@@ -20,7 +19,7 @@ cbuffer FragmentUniforms : register(b0, space3) {
   float3 forward;
   float kind;
   float3 right;       // times what the edge of the picture is off its middle, a metre ahead
-  float strength;     // a shape: how dark; a shadow: what it takes away; a track: its brightness
+  float strength;     // a shadow: what it takes away; a track: its brightness
   float3 up;
   float tolerance;    // a track: how far from it the ground may be
   float4 ground;      // a shadow: the square, then what is above this height has none
@@ -52,8 +51,7 @@ struct VSOutput {
 VSOutput VSMain(VSInput i) {
   VSOutput o;
   const float4 p = float4(i.position, 1.0);
-  if (vertexKind < 0.5) o.position = float4((p.xy - square.xy) * square.z, 0.5, 1.0);
-  else if (vertexKind < 1.5) o.position = float4(p.xy, 0.5, 1.0);
+  if (vertexKind < 1.5) o.position = float4(p.xy, 0.5, 1.0);
   else o.position = float4(dot(clipRows[0], p), dot(clipRows[1], p), dot(clipRows[2], p), dot(clipRows[3], p));
   o.uv = i.uv;
   o.alpha = i.colour.a;
@@ -63,7 +61,6 @@ VSOutput VSMain(VSInput i) {
 }
 
 float4 PSMain(VSOutput i) : SV_Target {
-  if (kind < 0.5) return strength;
   const float2 at = i.position.xy * pixel;
   const float depth = courseDepth.SampleLevel(courseDepthSampler, at, 0);
   if (depth <= 0.0) discard;

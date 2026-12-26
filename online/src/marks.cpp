@@ -17,11 +17,10 @@ constexpr float kMargin = 0.2f;   // m of nothing around a shape, so that its ed
 constexpr float kTolerance = 0.35f;  // m: how far from a track's points the snow may curve away
 constexpr float kTurn = 0.999f;   // the cosine of a turn that needs a new point
 
-enum Kind { kShape, kShadow, kTrack };
+enum Kind { kShadow = 1, kTrack };
 
 struct VertexUniforms {
   float clipRows[4][4] = {};
-  float square[4] = {};
   float kind = 0.0f;
   float unused[3] = {};
 };
@@ -131,7 +130,7 @@ Marks::~Marks() {
   for (const rhi::SamplerHandle s : {depthSampler_, shadowSampler_, trackSampler_}) {
     if (s) device_.DestroySampler(s);
   }
-  for (const rhi::PipelineHandle p : {shapePipeline_, shadowPipeline_, trackPipeline_}) {
+  for (const rhi::PipelineHandle p : {shadowPipeline_, trackPipeline_}) {
     if (p) device_.DestroyPipeline(p);
   }
   if (vertexShader_) device_.DestroyShader(vertexShader_);
@@ -151,9 +150,6 @@ bool Marks::Init(rhi::Format colourFormat) {
       {.location = 2, .format = rhi::VertexFormat::UByte4_Unorm, .offset = offsetof(CourseVertex, colour)},
       {.location = 3, .format = rhi::VertexFormat::UByte4_Unorm, .offset = offsetof(CourseVertex, normal)},
   };
-  desc.colorFormat = rhi::Format::RGBA8_Unorm;
-  desc.debugName = "rider shape from above";
-  shapePipeline_ = device_.CreateGraphicsPipeline(desc);
   desc.colorFormat = colourFormat;
   desc.blend = rhi::BlendMode::Custom;
   desc.blendState = {.colorOp = rhi::BlendOp::ReverseSubtract, .srcColor = rhi::BlendFactor::One, .dstColor = rhi::BlendFactor::One,
@@ -167,7 +163,7 @@ bool Marks::Init(rhi::Format colourFormat) {
   depthSampler_ = device_.CreateSampler({.minFilter = rhi::Filter::Nearest, .magFilter = rhi::Filter::Nearest, .debugName = "course depth sampler"});
   shadowSampler_ = device_.CreateSampler({.debugName = "rider shadow sampler"});
   trackSampler_ = device_.CreateSampler({.mipmapMode = rhi::MipmapMode::Linear, .debugName = "rider track sampler"});
-  return shapePipeline_.IsValid() && shadowPipeline_.IsValid() && trackPipeline_.IsValid() && depthSampler_.IsValid() && shadowSampler_.IsValid() &&
+  return shadowPipeline_.IsValid() && trackPipeline_.IsValid() && depthSampler_.IsValid() && shadowSampler_.IsValid() &&
          trackSampler_.IsValid();
 }
 
@@ -180,7 +176,7 @@ void Marks::Begin(std::vector<Shadow> shadows, const View& view, std::vector<Cou
   shadows_ = std::move(shadows);
   trackIndices_ = 0;
   firstCorner_ = static_cast<u32>(indices.size());
-  for (const Shadow& s : shadows_) {
+  for (Shadow& s : shadows_) {
     // The part of the picture it can be in: all from the rider down to far below them.
     constexpr float kDown = 60.0f;
     const Square q = Around(s);
@@ -204,12 +200,12 @@ void Marks::Begin(std::vector<Shadow> shadows, const View& view, std::vector<Cou
       v.position = {corner.x, corner.y, 0.0f};
       vertices.push_back(v);
     }
-    const bool seen = right > left && top > bottom;
-    for (const u32 corner : {0u, 1u, 2u, 2u, 1u, 3u}) indices.push_back(first + (seen ? corner : 0u));
+    s.seen = right > left && top > bottom;
+    for (const u32 corner : {0u, 1u, 2u, 2u, 1u, 3u}) indices.push_back(first + (s.seen ? corner : 0u));
   }
 }
 
-void Marks::DrawShapes(rhi::CommandList& cl, rhi::BufferHandle vertices, rhi::BufferHandle indices, rhi::TextureHandle any) {
+void Marks::DrawShapes(rhi::CommandList& cl, const FigureMeshes& figures) {
   if (shadows_.empty()) return;
   const u32 cells = static_cast<u32>(std::ceil(std::sqrt(static_cast<float>(shadows_.size()))));
   if (cells != cells_) {
@@ -221,23 +217,21 @@ void Marks::DrawShapes(rhi::CommandList& cl, rhi::BufferHandle vertices, rhi::Bu
   }
   const u32 size = std::min(cells_, kMostCells) * kCellSize;
   cl.BeginRendering({.color = shapes_, .colorLoad = rhi::LoadOp::Clear, .clear = {0.0f, 0.0f, 0.0f, 0.0f}});
-  cl.SetPipeline(shapePipeline_);
-  const rhi::TextureSamplerBinding nothing[2] = {{any, depthSampler_}, {any, shadowSampler_}};
-  cl.SetFragmentSamplers(0, nothing, 2);
-  cl.SetVertexBuffer(vertices, 0);
-  cl.SetIndexBuffer(indices, 0, rhi::IndexType::U32);
-  FragmentUniforms fragment;
+  cl.SetPipeline(figures.ShapePipeline());
+  const float still[16] = {};
+  cl.PushVertexUniforms(0, still, sizeof(still));  // the eye's place doesn't count from above
   for (size_t i = 0; i < shadows_.size(); ++i) {
+    if (!shadows_[i].seen) continue;
     const Vec3 cell = Cell(i) * static_cast<float>(size);
     cl.SetViewport(cell.x, cell.y, cell.z, cell.z);
     cl.SetScissor(static_cast<i32>(cell.x), static_cast<i32>(cell.y), static_cast<u32>(cell.z), static_cast<u32>(cell.z));
     const Square q = Around(shadows_[i]);
-    VertexUniforms u;
-    u.square[0] = q.x, u.square[1] = q.y, u.square[2] = 1.0f / q.half;
-    cl.PushVertexUniforms(0, &u, sizeof(u));
+    const float square[3] = {q.x, q.y, 1.0f / q.half};
+    figures.Bind(cl, shadows_[i].figure);
+    figures.Tell(cl, shadows_[i].figure, 0.0f, &square);
     for (const Shape& shape : shadows_[i].triangles) {
-      fragment.strength = shape.strength;
-      cl.PushFragmentUniforms(0, &fragment, sizeof(fragment));
+      const float strength[4] = {shape.strength};
+      cl.PushFragmentUniforms(0, strength, sizeof(strength));
       cl.DrawIndexed(shape.count, shape.firstIndex, 0);
     }
   }

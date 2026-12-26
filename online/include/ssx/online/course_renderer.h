@@ -15,6 +15,7 @@
 
 namespace ssx::online {
 
+class FigureMeshes;
 class Marks;
 class Picture;
 class Track;
@@ -93,6 +94,7 @@ private:
     u8 look = 0;
     u32 copy = 0;  // which of the thing's copies, in a list that has them apart (sorted_)
     float nearer = 0.0f;  // added to its depths, which are near / distance
+    i32 figure = -1;      // who it is part of (FigureMeshes::Placed): its indices are in their buffers
   };
   // Shapes made afresh every frame. The buffers grow with them, and shrink again when far too big.
   struct Changing {
@@ -144,6 +146,7 @@ private:
   std::unique_ptr<Picture> picture_;
   std::unique_ptr<Sprites> sprites_;
   std::unique_ptr<Marks> marks_;
+  std::unique_ptr<FigureMeshes> figureMeshes_;
 
   std::vector<Texture> textures_;
   std::vector<rhi::TextureHandle> lightMaps_;
@@ -177,7 +180,8 @@ private:
   std::vector<CourseFigure> figures_;
   // What figures look like: each with the materials of its parts, two for a see-through one.
   struct Looks {
-    Figure figure;
+    u32 mesh = 0;  // of figureMeshes_
+    std::vector<FigurePart> parts;
     std::vector<u32> materials, glowing;  // of each part; glowing: as light on top (RiderGlow)
   };
   std::vector<Looks> looks_;
