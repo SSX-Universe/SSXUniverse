@@ -42,7 +42,7 @@ struct PartyView {
 
 enum class JoinAction { None, Back, Host, Join, Cancel };
 
-// Online Play before there is a party: host one, or join one by its host's address, which can be put in with a controller
+// Direct Connect before there is a party: host one, or join one by its host's address, which can be put in with a controller
 // on the keypad beside it.
 class JoinScreen {
 public:

@@ -154,7 +154,8 @@ SSX_TEST(F1OpensTheSettingsFromAnyScreenAndGoesBack) {
 
   h.app->OpenOnline();
   h.Frame();
-  h.Press(false, true, false, false, false);  // Online Play -> Single Event
+  h.Press(false, true, false, false, false);  // Online Play -> Direct Connect
+  h.Press(false, true, false, false, false);  // -> Single Event
   const ui::WidgetId focus = h.ctx.FocusedId();
   CHECK(h.app->ToggleSettings(h.ctx));
   h.Frame();
@@ -186,7 +187,7 @@ SSX_TEST(APartyGoesOnBehindTheSettings) {
   PartyView party;
   party.state = PartyView::State::Open;
   party.host = true;
-  h.app->OpenOnlinePlay();
+  h.app->OpenDirectConnect();
   h.app->SetParty(party);
   h.Frame();
   CHECK(h.app->InLobby());
@@ -206,12 +207,217 @@ SSX_TEST(APartyGoesOnBehindTheSettings) {
   CHECK(h.app->InJoin());
 }
 
+namespace {
+
+ServerView SampleServer() {
+  ServerView server{.state = ServerView::State::Online, .playersOnline = 9, .account = {.state = ServerAccount::State::SignedIn, .name = "Mac"}};
+  for (int i = 0; i < 20; ++i) {
+    server.parties.push_back({.id = "p" + std::to_string(i), .host = "Host", .gameId = i % 2 ? "tricky" : "ssx3", .courseId = "ssx3/course/one",
+                              .type = i % 4 < 2 ? EventType::Race : EventType::Slopestyle, .players = 2, .most = 6, .ping = 20 + i});
+  }
+  return server;
+}
+
+}  // namespace
+
+SSX_TEST(OnlinePlayLeadsToDirectConnectWhileThereIsNoServer) {
+  AppHarness h;
+  h.app->MutableSettings().online.username = "Mac";
+  h.app->OpenOnline();
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, false, true);  // Online Play
+  CHECK(h.app->InServer());
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::DirectId());
+  h.Press(false, false, true, false, false);  // the rest can be looked at, but says so
+  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::QuickMatchId());
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->DialogOpen());
+  h.Frame();
+  h.Press(false, false, false, false, true);  // OK
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::QuickMatchId());
+  h.ctx.SetFocus(ServerScreen::DirectId());
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->InJoin());
+  h.Frame();
+  h.Press(false, false, false, false, false, true);  // and back to where it was opened
+  CHECK(h.app->InServer());
+  h.Frame();
+  h.Press(false, false, false, false, false, true);
+  CHECK(h.app->InOnline());
+  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::OnlinePlay));
+
+  h.app->MutableSettings().online.username.clear();
+  h.app->OpenOnlinePlay();
+  h.Frame();
+  h.Press(false, false, false, false, true);  // Direct Connect needs a name
+  CHECK(h.app->InOnline() && h.app->DialogOpen());
+}
+
+SSX_TEST(OfficialServersScreenWorksWithAController) {
+  AppHarness h;
+  const LobbyContent content{.games = {{.id = "ssx3", .name = "SSX 3", .maps = {{"One", "", "", "ssx3/course/one"}}}, {.id = "tricky", .name = "SSX Tricky"}}};
+  ServerScreen screen(ui::Theme{});
+  ServerView server = SampleServer();
+  const auto frame = [&](const ui::InputFrame& in = {}) {
+    h.canvas->Begin(1920, 1080);
+    h.ctx.BeginFrame(in, {1920, 1080}, 1.0f, 1.0f / 60.0f);
+    const ServerResult r = screen.Update(h.ctx, *h.canvas, server, content);
+    h.ctx.EndFrame();
+    return r;
+  };
+  const auto accept = [&](ui::WidgetId id) {
+    h.ctx.SetFocus(id);
+    ui::InputFrame in;
+    in.navAccept = true;
+    return frame(in);
+  };
+  ui::InputFrame down, right, back;
+  down.navDown = right.navRight = back.navCancel = true;
+  screen.Open();
+  frame();
+  CHECK(accept(ServerScreen::QuickMatchId()).action == ServerAction::QuickMatch);
+
+  // Down the whole list, which scrolls, to Back.
+  frame(right);
+  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::EventFilterId());
+  for (int i = 0; i < 20; ++i) {
+    frame(down);
+    CHECK_EQ(h.ctx.FocusedId(), ServerScreen::PartyId(i));
+  }
+  frame();
+  ServerResult r = accept(ServerScreen::PartyId(19));
+  CHECK(r.action == ServerAction::JoinParty && r.partyId == "p19");
+  frame(down);
+  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::BackId());
+
+  // Only slopestyles played as SSX Tricky: 3, 7, ...
+  const auto filter = [&](ui::WidgetId which, int entry) {
+    accept(which);
+    frame();
+    accept(ServerScreen::FilterEntryId(entry));
+    frame();
+    CHECK_EQ(h.ctx.FocusedId(), which);  // closed, and back on what opened it
+  };
+  filter(ServerScreen::EventFilterId(), 2);
+  filter(ServerScreen::GameFilterId(), 2);
+  frame();
+  CHECK(accept(ServerScreen::PartyId(1)).partyId == "p7");
+  CHECK(accept(ServerScreen::RefreshId()).action == ServerAction::Refresh);
+
+  // What can't be joined isn't: full, or with a map that isn't here.
+  filter(ServerScreen::EventFilterId(), 0);
+  accept(ServerScreen::GameFilterId());
+  frame();
+  CHECK(frame(back).action == ServerAction::None);  // only closes it
+  filter(ServerScreen::GameFilterId(), 0);
+  server.parties[0].players = 6;
+  server.parties[1].courseId = "other/course/x";
+  frame();
+  CHECK(accept(ServerScreen::PartyId(0)).action == ServerAction::None);
+  CHECK(accept(ServerScreen::PartyId(1)).action == ServerAction::None);
+
+  // A code, letter by letter; the last one leads to Join.
+  accept(ServerScreen::CodeId());
+  CHECK(screen.Code().empty());  // the press that opened it typed nothing
+  frame();
+  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::LetterId(0));
+  frame();
+  CHECK(accept(ServerScreen::JoinCodeId()).action == ServerAction::None);  // not without all of it
+  for (int i = 0; i < static_cast<int>(kCodeLength); ++i) accept(ServerScreen::LetterId(i));
+  frame();
+  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::JoinCodeId());
+  r = accept(ServerScreen::JoinCodeId());
+  CHECK(r.action == ServerAction::JoinCode && r.code == kCodeLetters.substr(0, kCodeLength));
+  CHECK(frame(back).action == ServerAction::None);  // out of the panel, then of the screen
+  frame();
+  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::CodeId());
+
+  accept(ServerScreen::CreateId());
+  frame();
+  frame(right);  // only with the code
+  h.ctx.SetFocus(ServerScreen::MakeId());
+  r = accept(ServerScreen::MakeId());
+  CHECK(r.action == ServerAction::CreateParty && !r.listed && r.most == ServerScreen::kMostPlayers);
+  frame(back);
+  CHECK(frame(back).action == ServerAction::Back);
+
+  CHECK_EQ(SanitizeCode(" ab1o-2c0"), std::string("AB2C"));
+  CHECK_EQ(SanitizeCode("ABCDEFGH"), std::string("ABCDEF"));
+}
+
+SSX_TEST(GuestsOnlyJoinByCodeUntilTheySignIn) {
+  AppHarness h;
+  ServerScreen screen(ui::Theme{});
+  ServerView server = SampleServer();
+  server.account = {};
+  const auto frame = [&](const ui::InputFrame& in = {}) {
+    h.canvas->Begin(1920, 1080);
+    h.ctx.BeginFrame(in, {1920, 1080}, 1.0f, 1.0f / 60.0f);
+    const ServerResult r = screen.Update(h.ctx, *h.canvas, server, {}, "Mac");
+    h.ctx.EndFrame();
+    return r;
+  };
+  const auto accept = [&](ui::WidgetId id) {
+    h.ctx.SetFocus(id);
+    ui::InputFrame in;
+    in.navAccept = true;
+    const ServerResult r = frame(in);
+    frame();
+    return r;
+  };
+  screen.Open();
+  frame();
+  for (const ui::WidgetId id : {ServerScreen::QuickMatchId(), ServerScreen::CreateId(), ServerScreen::AccountId()}) {
+    CHECK(accept(id).action == ServerAction::None);
+    CHECK_EQ(h.ctx.FocusedId(), ServerScreen::SignInId());
+  }
+  accept(ServerScreen::CodeId());
+  for (int i = 0; i < static_cast<int>(kCodeLength); ++i) accept(ServerScreen::LetterId(i));
+  CHECK(accept(ServerScreen::JoinCodeId()).action == ServerAction::JoinCode);
+
+  accept(ServerScreen::QuickMatchId());
+  CHECK(accept(ServerScreen::SignInId()).action == ServerAction::SignIn);
+  server.account = {.state = ServerAccount::State::SigningIn, .code = "ABCD", .linkAddress = "example.com"};
+  frame();
+  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::OpenSignInId());
+  CHECK(accept(ServerScreen::OpenSignInId()).action == ServerAction::OpenSignIn);
+  ui::InputFrame back;
+  back.navCancel = true;
+  CHECK(frame(back).action == ServerAction::CancelSignIn);
+  server.account = {.state = ServerAccount::State::SignedIn, .name = "Mac"};
+  frame();
+  CHECK(accept(ServerScreen::QuickMatchId()).action == ServerAction::QuickMatch);
+  accept(ServerScreen::AccountId());
+  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::SignOutId());
+  CHECK(accept(ServerScreen::SignOutId()).action == ServerAction::SignOut);
+}
+
+SSX_TEST(SignInOpensOnlyWebPages) {
+  AppHarness h;
+  h.app->OpenOnlinePlay();
+  ServerView server{.state = ServerView::State::Online, .account = {.state = ServerAccount::State::SigningIn, .link = "https://example.com/x"}};
+  for (const bool web : {true, false}) {
+    if (!web) server.account.link = "file:///C:/x.exe";
+    h.app->SetServer(server);
+    h.Frame();
+    h.Frame();
+    h.ctx.SetFocus(ServerScreen::OpenSignInId());
+    const AppResult r = h.Press(false, false, false, false, true);
+    CHECK((r.action == AppAction::OpenLink) == web);
+    CHECK_EQ(r.link, web ? server.account.link : std::string());
+  }
+}
+
 SSX_TEST(OnlineMenuListsOnlyWhatIsThere) {
   AppHarness h;
   h.app->OpenOnline();
   h.Frame();
   h.Frame();
-  h.Press(false, true, false, false, false);  // Online Play -> Single Event
+  h.Press(false, true, false, false, false);  // Online Play -> Direct Connect
+  h.Press(false, true, false, false, false);  // -> Single Event
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::SingleEvent));
   h.Press(false, true, false, false, false);  // straight on: no Tournament or Speedrun yet
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::Leaderboards));
@@ -244,7 +450,7 @@ SSX_TEST(LeaderboardsOpenFromTheOnlineMenu) {
   h.app->OpenOnline();
   h.Frame();
   h.Frame();
-  for (int i = 0; i < 2; ++i) h.Press(false, true, false, false, false);
+  for (int i = 0; i < 3; ++i) h.Press(false, true, false, false, false);
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::Leaderboards));
   h.Press(false, false, false, false, true);
   CHECK(h.app->InLeaderboards() && !h.app->LobbyOpen());
@@ -307,12 +513,13 @@ SSX_TEST(LeaderboardsKeepGamesApart) {
   CHECK_EQ(PointsText(12), std::string("12"));
 }
 
-SSX_TEST(OnlinePlayNeedsAUsername) {
+SSX_TEST(DirectConnectNeedsAUsername) {
   AppHarness h;
   h.app->OpenOnline();
   h.Frame();
   h.Frame();
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::OnlinePlay));  // first on the menu
+  h.Press(false, true, false, false, false);  // -> Direct Connect
   h.Press(false, false, false, false, true);
   CHECK(h.app->DialogOpen());
   h.Frame();
@@ -320,12 +527,13 @@ SSX_TEST(OnlinePlayNeedsAUsername) {
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());  // sent straight to the box
 }
 
-SSX_TEST(OnlinePlayHostsAndJoinsWithAController) {
+SSX_TEST(DirectConnectHostsAndJoinsWithAController) {
   AppHarness h;
   h.app->MutableSettings().online.username = "Mac";
   h.app->OpenOnline();
   h.Frame();
-  h.Press(false, false, false, false, true);  // Online Play
+  h.Press(false, true, false, false, false);  // Online Play -> Direct Connect
+  h.Press(false, false, false, false, true);
   h.Frame();
   CHECK(h.app->InJoin());
   CHECK_EQ(h.ctx.FocusedId(), JoinScreen::HostId());
@@ -404,7 +612,7 @@ SSX_TEST(NamesKeepOffOtherPeople) {
 SSX_TEST(APartysLobbyFollowsItsHost) {
   AppHarness h;
   h.app->SetEventLists({{"ssx3", {{"One", "", "", "ssx3/course/one"}, {"Two", "", "", "ssx3/course/two"}}, {{"Mac", "", "ssx3/rider/mac"}, {"Zoe", "", "ssx3/rider/zoe"}}}});
-  h.app->OpenOnlinePlay();
+  h.app->OpenDirectConnect();
   PartyView party;
   party.state = PartyView::State::Open;
   party.most = 8;
@@ -451,7 +659,7 @@ SSX_TEST(APartysLobbyFollowsItsHost) {
 SSX_TEST(APartysHostStartsOnceAllAreReady) {
   AppHarness h;
   h.app->SetEventLists({{"ssx3", {{"One", "", "", "ssx3/course/one"}}, {{"Mac", "", "ssx3/rider/mac"}}}});
-  h.app->OpenOnlinePlay();
+  h.app->OpenDirectConnect();
   PartyView party;
   party.state = PartyView::State::Open;
   party.host = true;
@@ -1077,7 +1285,8 @@ SSX_TEST(SingleEventOpensTheLobbyAndBackReturns) {
   h.app->OpenOnline();
   h.Frame();
   h.Frame();
-  h.Press(false, true, false, false, false);  // Online Play -> Single Event
+  h.Press(false, true, false, false, false);  // Online Play -> Direct Connect
+  h.Press(false, true, false, false, false);  // -> Single Event
   h.Press(false, false, false, false, true);
   CHECK(h.app->InLobby());
   h.Frame();
@@ -1451,7 +1660,7 @@ SSX_TEST(WhoJoinsSeesTheModifiersButCannotChangeThem) {
   GameEventLists game{"ssx3", {{"One", "", "", "ssx3/course/one"}}, {{"Mac", "", "ssx3/rider/mac"}}};
   game.options = {{"boost", "Boost", {{"usual", "Usual", ""}, {"none", "None", ""}}, "usual", false, true}};
   h.app->SetEventLists({game});
-  h.app->OpenOnlinePlay();
+  h.app->OpenDirectConnect();
   PartyView party;
   party.state = PartyView::State::Open;
   party.host = false;

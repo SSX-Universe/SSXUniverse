@@ -48,6 +48,7 @@ LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settin
       lobby_(theme, LobbyKind::SingleEvent),
       outfit_(theme),
       memoryCards_(theme),
+      serverScreen_(theme),
       leaderboards_(theme),
       settings_(settings),
       saved_(settings),
@@ -154,6 +155,7 @@ void LauncherApp::RefreshStyle(render::FontAtlas& fonts) {
   outfit_.SetTheme(theme_);
   memoryCards_.SetTheme(theme_);
   leaderboards_.SetTheme(theme_);
+  serverScreen_.SetTheme(theme_);
 }
 
 namespace {
@@ -534,9 +536,13 @@ void LauncherApp::OnOnlineModeChosen(OnlineMode mode) {
     OpenSingleEvent();
     return;
   }
-  if (mode == OnlineMode::OnlinePlay && settings_.online.username.empty()) {
-    OpenMessage("Set a username first", {"Other players see this name in Online Play.", "Enter one in the box at the bottom left."},
+  if (mode == OnlineMode::DirectConnect && settings_.online.username.empty()) {
+    OpenMessage("Set a username first", {"Other players see this name when you play together.", "Enter one in the box at the bottom left."},
                 OnlineScreen::UsernameId());
+    return;
+  }
+  if (mode == OnlineMode::DirectConnect) {
+    OpenDirectConnect();
     return;
   }
   if (mode == OnlineMode::OnlinePlay) {
@@ -551,9 +557,53 @@ void LauncherApp::OnOnlineModeChosen(OnlineMode mode) {
               {OnlineModeDescription(mode), "It needs the hosted game code, which isn't ready yet."}, OnlineScreen::ModeId(mode));
 }
 
-void LauncherApp::OpenOnlinePlay() {
+void LauncherApp::OpenDirectConnect() {
+  joinFromServer_ = screen_ == Screen::Server;
   screen_ = Screen::Join;
   focusOnEnter_ = true;
+}
+
+void LauncherApp::OpenOnlinePlay() {
+  serverScreen_.Open();
+  screen_ = Screen::Server;
+  focusOnEnter_ = true;
+}
+
+void LauncherApp::OnServerChoice(ui::Context& ui, const ServerResult& choice) {
+  switch (choice.action) {
+    case ServerAction::None:
+    case ServerAction::Refresh: return;  // what is listed comes in every frame
+    case ServerAction::OpenSignIn: return;  // the app's, see UpdateScreens
+    case ServerAction::Back:
+      screen_ = Screen::Online;
+      ui.SetFocus(OnlineScreen::ModeId(OnlineMode::OnlinePlay));
+      return;
+    case ServerAction::DirectConnect:
+      if (settings_.online.username.empty()) {
+        screen_ = Screen::Online;  // where the box for it is
+        OnOnlineModeChosen(OnlineMode::DirectConnect);
+      } else {
+        OpenDirectConnect();
+      }
+      return;
+    case ServerAction::SignIn:
+      if (!server_.preview) break;
+      server_.account = {.state = ServerAccount::State::SigningIn, .code = "K7RM-42XP", .linkAddress = "example.com/link", .link = "https://example.com/"};
+      previewSignIn_ = 0.0f;
+      return;
+    case ServerAction::CancelSignIn:
+    case ServerAction::SignOut:
+      if (!server_.preview) break;
+      server_.account = {};
+      return;
+    case ServerAction::DeleteAccount:
+    case ServerAction::QuickMatch:
+    case ServerAction::CreateParty:
+    case ServerAction::JoinCode:
+    case ServerAction::JoinParty: break;
+  }
+  // The app gets these once there is a server to ask.
+  OpenMessage("The official server isn't open yet", {"This will work once it is.", "Until then, play together with Direct Connect."}, ui.FocusedId());
 }
 
 void LauncherApp::OpenMemoryCards() {
@@ -723,6 +773,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     OnlineResult online;
     LobbyResult lobby;
     JoinAction join = JoinAction::None;
+    ServerResult server;
     if (screen_ == Screen::Join && party_.state == PartyView::State::Open) {
       lobby_.Reset(LobbyKind::Online);
       FillLobby();
@@ -780,6 +831,17 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         focusOnEnter_ = false;
       }
       join = join_.Update(ui, canvas, settings_.online, party_);
+    } else if (screen_ == Screen::Server) {
+      if (focusOnEnter_) {
+        const bool signedIn = server_.account.state == ServerAccount::State::SignedIn;
+        ui.SetFocus(server_.state != ServerView::State::Online ? ServerScreen::DirectId() : signedIn ? ServerScreen::QuickMatchId() : ServerScreen::SignInId());
+        focusOnEnter_ = false;
+      }
+      // The preview signs its player in after a while, as if they had approved it.
+      if (server_.preview && server_.account.state == ServerAccount::State::SigningIn && !modal && (previewSignIn_ += ui.DeltaTime()) > 12.0f) {
+        server_.account = {.state = ServerAccount::State::SignedIn, .name = "PreviewPlayer"};
+      }
+      server = serverScreen_.Update(ui, canvas, server_, BuildLobbyContent(main_.Entries(), eventLists_), settings_.online.username);
     } else {
       if (focusOnEnter_) {
         ui.SetFocus(OnlineScreen::ModeId(OnlineMode::OnlinePlay));  // the top option
@@ -856,8 +918,12 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     } else if (screen_ == Screen::Join) {
       switch (join) {
         case JoinAction::Back:
-          screen_ = Screen::Online;
-          ui.SetFocus(OnlineScreen::ModeId(OnlineMode::OnlinePlay));
+          if (joinFromServer_) {
+            OpenOnlinePlay();
+          } else {
+            screen_ = Screen::Online;
+            ui.SetFocus(OnlineScreen::ModeId(OnlineMode::DirectConnect));
+          }
           SaveIfChanged();  // the address
           break;
         case JoinAction::Host: result.action = AppAction::HostParty; break;
@@ -868,6 +934,13 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         case JoinAction::Cancel: leaveParty_ = true; break;
         case JoinAction::None: break;
       }
+    } else if (screen_ == Screen::Server) {
+      // The address comes from the server: nothing but a web page is opened for it.
+      if (server.action == ServerAction::OpenSignIn && server_.account.link.starts_with("https://")) {
+        result.action = AppAction::OpenLink;
+        result.link = server_.account.link;
+      }
+      OnServerChoice(ui, server);
     } else if (online.action == OnlineAction::Back) {
       screen_ = Screen::Main;
       ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : ui::HashId("play"));
@@ -881,7 +954,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   if (leaveParty_) {
     leaveParty_ = false;
     party_ = {};
-    if (screen_ == Screen::Lobby) OpenOnlinePlay();
+    if (screen_ == Screen::Lobby) screen_ = Screen::Join, focusOnEnter_ = true;
     result.action = AppAction::LeaveParty;
   }
   if (browseRequested_ && result.action == AppAction::None) result.action = AppAction::BrowseForImage;

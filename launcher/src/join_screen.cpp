@@ -36,7 +36,7 @@ JoinAction JoinScreen::Update(ui::Context& ui, render::Canvas& canvas, OnlineSet
 
   const float titlePx = 80 * s;
   canvas.DrawTextBaseline(theme_.fontBold, titlePx, Vec2(kMargin * s, f.CapBaseline(theme_.fontBold, titlePx, 110 * s)), theme_.textPrimary,
-                          "ONLINE PLAY");
+                          "DIRECT CONNECT");
   canvas.FillRect(f.R(kMargin, 160, 160, 6), theme_.accent, theme_.Round(3 * s));
 
   const auto line = [&](render::FontId font, float size, float x, float y, Color colour, const std::string& text) {

@@ -120,6 +120,8 @@ struct Options {
   bool log = false;            // keep what is logged in a file
   std::string logPath;         // which; empty = a new one in <user data>/Logs
   bool leaderboards = false;    // start on SSX Online's leaderboards (testing)
+  bool serverPreview = false;   // start on the official server's screen, with made-up parties (testing)
+  bool serverSignedIn = false;  // and signed in
   bool memoryCards = false;     // start on the memory cards (testing)
   std::string savesPath;       // empty = <user data>/Saves; each game writes in <saves>/<game id>/
   std::vector<std::pair<int, u32>> gameKeys;  // scripted game presses: (game frame, SSX_PAD_* button) (testing)
@@ -151,6 +153,7 @@ void PrintUsage() {
       "  --install=PATH          offer to install this disc image, as if dropped on the window\n"
       "  --no-disc-watch         do not watch the optical drives\n"
       "  --online                start on the SSX Online menu\n"
+      "  --server-preview        start on the official server's screen, filled with made-up parties (=signed-in: as a player)\n"
       "  --single-event          start in the Single Event lobby\n"
       "  --online-course=ID      open an SSX Online course at once (e.g. ssx3/course/ARA1)\n"
       "  --online-host=N         host an online party on --online-course, which starts once N players are in it\n"
@@ -324,6 +327,9 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.showFps = true;
     } else if (arg == "--leaderboards") {
       opt.leaderboards = true;
+    } else if (arg == "--server-preview" || arg == "--server-preview=signed-in") {
+      opt.serverPreview = true;
+      opt.serverSignedIn = arg.ends_with("signed-in");
     } else if (arg == "--memory-cards") {
       opt.memoryCards = true;
     } else if (StartsWith(arg, "--game-option=", v)) {
@@ -505,6 +511,30 @@ constexpr OnlineGame kOnlineGames[] = {
     {"ssx3", online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
      [](const std::string&, std::string_view, std::string_view, const online::Ground& ground, const online::CourseRoute&, const std::string& path) { return online::ssx3::CheckRide(ground, path); }},
 };
+
+// The official server's screen filled with made-up parties, on the games' own maps (--server-preview).
+launcher::ServerView PreviewServer(const std::vector<launcher::GameEventLists>& lists, bool signedIn) {
+  constexpr const char* kHosts[] = {"PowderHound", "Nel", "RailRunner", "Kaz", "SnowOwl", "Backside", "Juno", "IceBreaker", "Tuck", "Summit", "Rook", "Moss"};
+  launcher::ServerView server{.state = launcher::ServerView::State::Online, .preview = true};
+  if (signedIn) server.account = {.state = launcher::ServerAccount::State::SignedIn, .name = "PreviewPlayer"};
+  int i = 0;
+  for (const char* host : kHosts) {
+    if (lists.empty()) break;
+    const launcher::GameEventLists& maps = lists[static_cast<size_t>(i) % lists.size()];
+    const launcher::GameEventLists& played = lists[static_cast<size_t>(i / 2) % lists.size()];
+    std::vector<const launcher::LobbyMap*> there;
+    for (const launcher::LobbyMap& m : maps.maps) {
+      if (!m.contentId.empty()) there.push_back(&m);
+    }
+    if (there.empty()) continue;
+    const launcher::LobbyMap& map = *there[static_cast<size_t>(i * 3 / 2) % there.size()];
+    server.parties.push_back({.id = host, .host = host, .gameId = played.gameId, .courseId = i == 9 ? "other/course/x" : map.contentId, .type = map.event,
+                              .players = i == 5 ? 6 : 1 + i * 7 % 5, .most = 6, .raceOn = i % 4 == 3, .ping = 18 + i * 13});
+    server.playersOnline += server.parties.back().players;
+    ++i;
+  }
+  return server;
+}
 
 const OnlineGame* FindOnlineGame(std::string_view id) {
   for (const OnlineGame& g : kOnlineGames) {
@@ -752,6 +782,7 @@ int Run(Options opt) {
         for (online::EventOption::Choice& c : o.choices) option.choices.push_back({std::move(c.id), std::move(c.name), std::move(c.about)});
       }
     }
+    if (opt.serverPreview) app.SetServer(PreviewServer(eventLists, opt.serverSignedIn));
     app.SetEventLists(std::move(eventLists));
     app::MoveSavesToSharedCards(opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath);
     app.SetSaveSource([savesRoot = opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath] {
@@ -778,8 +809,9 @@ int Run(Options opt) {
   app.Main().SetShowUnstarted(opt.allGames);
   if (opt.select >= 0) app.Main().Select(opt.select);
   if (opt.settingsPage) app.OpenSettings(*opt.settingsPage);
-  if (opt.openOnline || opt.leaderboards) app.OpenOnline();
+  if (opt.openOnline || opt.leaderboards || opt.serverPreview) app.OpenOnline();
   if (opt.leaderboards) app.OpenLeaderboards();
+  if (opt.serverPreview) app.OpenOnlinePlay();
   if (opt.openSingleEvent) app.OpenSingleEvent();
 
   // A running game (ROADMAP Phase 7): the module on its own thread, its frames drawn by the player.
@@ -1019,7 +1051,7 @@ int Run(Options opt) {
   };
   bool partyScripted = opt.onlineHost > 0 || !opt.onlineJoin.empty();  // until its race starts
   if (partyScripted) {
-    app.OpenOnlinePlay();
+    app.OpenDirectConnect();
     const std::string name = settings.online.username.empty() ? "Player" : settings.online.username;
     if (opt.onlineHost > 0) partyLink.Host(name);
     else partyLink.Join(opt.onlineJoin, name);
@@ -1692,6 +1724,10 @@ int Run(Options opt) {
         // Test runs only say so.
         if (opt.background) log::Info("Would open {}", launcher::kDiscordLink);
         else platform::OpenLink(launcher::kDiscordLink);
+        break;
+      case launcher::AppAction::OpenLink:
+        if (opt.background) log::Info("Would open {}", result.link);
+        else platform::OpenLink(result.link);
         break;
       case launcher::AppAction::None: break;
     }

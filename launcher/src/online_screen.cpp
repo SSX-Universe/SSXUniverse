@@ -28,6 +28,7 @@ const char* OnlineModeName(OnlineMode mode) {
     case OnlineMode::Speedrun: return "Speedrun";
     case OnlineMode::Leaderboards: return "Leaderboards";
     case OnlineMode::OnlinePlay: return "Online Play";
+    case OnlineMode::DirectConnect: return "Direct Connect";
     case OnlineMode::Count: break;
   }
   return "";
@@ -39,7 +40,8 @@ const char* OnlineModeDescription(OnlineMode mode) {
     case OnlineMode::Tournament: return "A series of events scored on points.";
     case OnlineMode::Speedrun: return "Timed runs with splits and recorded attempts.";
     case OnlineMode::Leaderboards: return "Your best runs on every map.";
-    case OnlineMode::OnlinePlay: return "Join or host events with other players.";
+    case OnlineMode::OnlinePlay: return "Find parties and players on the official server.";
+    case OnlineMode::DirectConnect: return "Host a party yourself, or join one by its host's address.";
     case OnlineMode::Count: break;
   }
   return "";

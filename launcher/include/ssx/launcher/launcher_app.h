@@ -8,6 +8,7 @@
 #include "ssx/launcher/online_screen.h"
 #include "ssx/launcher/memory_card_screen.h"
 #include "ssx/launcher/outfit_screen.h"
+#include "ssx/launcher/server_screen.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/launcher/settings_screen.h"
 
@@ -24,7 +25,7 @@ namespace ssx::launcher {
 // HostParty, JoinParty (at the settings' joinAddress), LeaveParty: an online party, which the app tells of through SetParty.
 // StartParty: the host's, for everybody in it.
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
-enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenDiscord };
+enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenDiscord, OpenLink };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -57,6 +58,7 @@ struct AppResult {
   int opponents = 0;             // StartEvent: computer riders
   EventType eventType = EventType::Race;  // StartEvent
   std::map<std::string, std::string> choices = {};  // StartEvent: of the game's event options
+  std::string link = {};  // OpenLink: a page for the system's browser
 };
 
 // The whole launcher: the main screen, the settings screen, install dialogs and the shared
@@ -124,11 +126,16 @@ public:
   void OnEventFailed(const std::string& reason);
   // Back in the lobby after its event.
   void OnEventEnded();
-  // The online party there is, every frame. Online Play's screens follow it.
+  // The online party there is, every frame. Direct Connect's screens follow it.
   void SetParty(PartyView party) { party_ = std::move(party); }
   // It couldn't be hosted or joined, or is over, with the reason.
   void OnPartyClosed(const std::string& title, const std::string& reason);
-  void OpenOnlinePlay();  // its first screen
+  void OpenDirectConnect();  // its first screen: host a party, or join one by address
+  void OpenOnlinePlay();     // the official server's screen
+  bool InServer() const { return screen_ == Screen::Server; }
+  // How the official server is doing, and what it lists.
+  void SetServer(ServerView server) { server_ = std::move(server); }
+  ServerScreen& ServerUi() { return serverScreen_; }
   // Maps and characters the game modules supply for events; others get stand-ins.
   void SetEventLists(std::vector<GameEventLists> lists);
   // This machine's best runs, for the leaderboards.
@@ -188,6 +195,7 @@ private:
   void OnInstallPressed(int entryIndex);
   void CloseLeaderboards();  // to where they were opened
   void OnOnlineModeChosen(OnlineMode mode);
+  void OnServerChoice(ui::Context& ui, const ServerResult& choice);
   // SSX Online has nothing to show without a game: back to the main screen, saying so.
   void LeaveOnlineWithoutGames();
   void LeaveSettings(ui::Context& ui);
@@ -217,6 +225,9 @@ private:
   SettingsScreen settingsScreen_;
   OnlineScreen online_;
   JoinScreen join_;
+  ServerScreen serverScreen_;
+  ServerView server_;
+  float previewSignIn_ = 0.0f;  // seconds the server's preview has been signing in
   EventLobbyScreen lobby_;
   OutfitScreen outfit_;
   MemoryCardScreen memoryCards_;
@@ -234,12 +245,13 @@ private:
   Dialog dialog_;
   bool focusDialog_ = false;
   bool browseRequested_ = false;  // reported as AppAction::BrowseForImage at the end of Update
-  enum class Screen { Main, Settings, Online, Join, Lobby, Outfit, MemoryCards, Leaderboards };
+  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards };
   Screen screen_ = Screen::Main;
   Screen settingsFrom_ = Screen::Main;               // where the settings were opened, and what had the focus there
   ui::WidgetId settingsFocus_ = ui::kNoWidget;
   Screen Under() const { return screen_ == Screen::Settings ? settingsFrom_ : screen_; }
   bool focusOnEnter_ = false;
+  bool joinFromServer_ = false;  // Direct Connect was opened from the official server's screen
   bool focusStart_ = false;  // the lobby's Start, where the player came from
   ui::WidgetId dialogReturnFocus_ = ui::kNoWidget;  // where focus goes when a dialog closes
   std::string gameMenuName_;
