@@ -54,16 +54,17 @@ void port::test_ride(PadState* state)
     }
     if (ai->CurrentAIState != AIS_Race || ai->NumberOfRidersAllocated == 0 || game->isPaused()) return;
     const cBoarder* rider = ai->Boarders[0];
+    const int second = port::tick_clock_hz(); // the pad is read once for each update
     if (rider->FinishTime < 0) state->ly = 0;
-    if (g_racing % 300 == 299) { // got no further than 15 m in 5 seconds: back onto the course
+    if (g_racing % (5 * second) == 5 * second - 1) { // got no further than 15 m in 5 seconds: back onto the course
         const float x = rider->Position.Vector.X - g_place[0], y = rider->Position.Vector.Y - g_place[1],
                     z = rider->Position.Vector.Z - g_place[2];
-        if (x * x + y * y + z * z < 1500.0f * 1500.0f) g_reset = 10;
+        if (x * x + y * y + z * z < 1500.0f * 1500.0f) g_reset = second / 6;
         g_place[0] = rider->Position.Vector.X;
         g_place[1] = rider->Position.Vector.Y;
         g_place[2] = rider->Position.Vector.Z;
     }
-    static const int finish = port::test_finish() * 60;
+    const int finish = port::test_finish() * second;
     if (finish > 0 && g_racing == finish) {
         for (int i = 0; i < ai->NumberOfRidersAllocated; i++) ai->Boarders[i]->doFinishEvent();
     }
@@ -71,8 +72,8 @@ void port::test_ride(PadState* state)
         g_reset--;
         state->buttons &= (uint16_t)~(1 << 0); // Select
     }
-    if (g_racing++ % 600 == 0) {
-        PORT_LOGI("test ride: %d s, at %.0f %.0f %.0f, speed %.0f, place %d, laps left %d, finished %d", g_racing / 60,
+    if (g_racing++ % (10 * second) == 0) {
+        PORT_LOGI("test ride: %d s, at %.0f %.0f %.0f, speed %.0f, place %d, laps left %d, finished %d", g_racing / second,
                   rider->Position.Vector.X, rider->Position.Vector.Y, rider->Position.Vector.Z,
                   (double)rider->Unknown160, rider->RaceRanking, rider->LapsLeft, rider->FinishTime);
     }
