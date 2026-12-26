@@ -6808,7 +6808,7 @@ index d3c338f..59c5c2e 100644
  };
  
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 80a0977..0b220c9 100644
+index 80a0977..284fc1b 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
 @@ -40,105 +40,31 @@ extern "C" {
@@ -7265,7 +7265,7 @@ index 80a0977..0b220c9 100644
          }
      }
  }
-@@ -820,21 +614,45 @@ void cGame::run()
+@@ -820,21 +614,51 @@ void cGame::run()
      divideScreen(this);
      LastDrawTick = D_002852F8.Unknown6DC;
      D_002852F8.func_001839D0(1);
@@ -7278,10 +7278,14 @@ index 80a0977..0b220c9 100644
          do {
 +#ifdef SSX1_PORT
 +            while (!IsLeaving && port_tick_next_update(&gPadCache)) { // PORT: at the race's own rate
++                port_profile_stage(kProfileUpdate);
 +#else
              while (!IsLeaving && gPadCache.GetInputs()) {
 +#endif
                  updateGame();
++#ifdef SSX1_PORT
++                port_profile_stage(kProfileIdle);
++#endif
                  frames++;
              }
 +#ifdef SSX1_PORT // PORT: with the frame rate on Unlimited a race is drawn between its updates too
@@ -7292,7 +7296,9 @@ index 80a0977..0b220c9 100644
          if (!IsLeaving) {
 +#ifdef SSX1_PORT // PORT: the tasks and the sound code step in 60ths of a second
 +            bool isNewFrame = port_tick_new_frame60();
++            port_profile_stage(kProfileDraw);
 +            renderGame(this);
++            port_profile_stage(kProfileIdle);
 +            if (isNewFrame) {
 +                SYNCTASK_run(0);
 +                gpBXAudio->Update(UpdatesSinceAudio / 60.0f);
@@ -7312,7 +7318,7 @@ index 80a0977..0b220c9 100644
      for (int idle = 0; !idle; idle = D_002913B0.isRenderThreadIdle()) {
      }
      clearFlareCounts(&D_002913B0);
-@@ -859,39 +677,71 @@ cBoarder* cGame::getRider(int index)
+@@ -859,39 +683,71 @@ cBoarder* cGame::getRider(int index)
      return AI->Boarders[index];
  }
  
@@ -7391,7 +7397,7 @@ index 80a0977..0b220c9 100644
                      found = true;
                  }
              }
-@@ -911,9 +761,13 @@ void cGame::updateGame()
+@@ -911,9 +767,13 @@ void cGame::updateGame()
              }
          }
      }
@@ -7406,7 +7412,7 @@ index 80a0977..0b220c9 100644
  }
  
  // SSX Tricky's func_001818C0.
-@@ -921,7 +775,7 @@ void resetGameView()
+@@ -921,7 +781,7 @@ void resetGameView()
  {
      D_00295E90.CurrentView->identity();
      D_002913B0.setView(*D_00295E90.CurrentView);
@@ -7415,7 +7421,7 @@ index 80a0977..0b220c9 100644
  }
  
  
-@@ -944,25 +798,6 @@ void cUnknown295E90::gameInitTextures(int value)
+@@ -944,25 +804,6 @@ void cUnknown295E90::gameInitTextures(int value)
      D_002913B0.InitTextures(value);
  }
  
@@ -7441,7 +7447,7 @@ index 80a0977..0b220c9 100644
  void func_0018A170()
  {
  }
-@@ -980,10 +815,6 @@ void cApplication::closeCourseArchive()
+@@ -980,10 +821,6 @@ void cApplication::closeCourseArchive()
      CourseArchive.close();
  }
  

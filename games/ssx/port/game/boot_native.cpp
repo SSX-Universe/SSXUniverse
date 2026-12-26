@@ -103,6 +103,11 @@ int RemoveIntcHandler(int cause, int id)
 // as it can. A moment's rest there, until the clock has moved on, is all that is missing.
 void port_wait_for_input()
 {
+    if (port_uncapped()) { // the race is drawn again instead
+        std::this_thread::yield();
+        port::check_leaving();
+        return;
+    }
     std::unique_lock<std::mutex> lock(g_tick_mutex);
     const unsigned int now = g_ticks;
     // At most a millisecond: a tick reaches the pads through another thread, just after this one is told.
