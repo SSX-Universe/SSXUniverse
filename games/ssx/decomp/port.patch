@@ -2739,7 +2739,7 @@ index 711540b..eff1596 100644
      /* 0x8588 */ int BoardSoundsMuted; // unchecked; descriptive name
      /* 0x858C */ int mWipeoutSlideHandle; // unchecked; descriptive name
 diff --git a/src/ai/boarderanim.cpp b/src/ai/boarderanim.cpp
-index 59625cd..065360f 100644
+index 59625cd..cd4cec7 100644
 --- a/src/ai/boarderanim.cpp
 +++ b/src/ai/boarderanim.cpp
 @@ -54,69 +54,8 @@ unsigned int _AIrand(); // a random number
@@ -3054,7 +3054,26 @@ index 59625cd..065360f 100644
  }
  
  int cExpireNop::expire(cBoarderSequence* state, cSkelSequenceList* list, int sound)
-@@ -1274,9 +1213,9 @@ void cAnimPlayer::setupAnimation()
+@@ -998,15 +937,16 @@ int cExpireNop::expire(cBoarderSequence* state, cSkelSequenceList* list, int sou
+ 
+ void cAnimPlayer::writeToReplayFrame(cBxReplayFrame* frame)
+ {
++    // PORT: from its first member, as the class pointer comes before it natively
+     StateMarker = 0xDEADBEF6;
+     StateSize = 0x1C;
+-    frame->write(ps2_ptr_cast<const char*>(this), 0x1C);
++    frame->write(ps2_ptr_cast<const char*>(&StateSize), 0x1C);
+     writeClipStates(&List, frame);
+ }
+ 
+ void cAnimPlayer::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+-    frame->read(ps2_ptr_cast<char*>(this), 0x1C);
++    frame->read(ps2_ptr_cast<char*>(&StateSize), 0x1C);
+     ASSERT(StateSize == 0x1C);
+     List.ring()->removeAll();
+     readClipStates(&List, frame);
+@@ -1274,9 +1214,9 @@ void cAnimPlayer::setupAnimation()
                  blend.Count = 0;
                  int part = getPart(state->Anims[0]->getChild(layer));
                  tUnknown1EE3E8* model = &Rider->Model;
@@ -3066,7 +3085,7 @@ index 59625cd..065360f 100644
                      for (int i = 0; i < clips; i++) {
                          blend.add(state->Anims[i]->getChild(layer));
                      }
-@@ -3944,7 +3883,7 @@ void cRiderAnim::playPrewind()
+@@ -3944,7 +3884,7 @@ void cRiderAnim::playPrewind()
          { 0x4C, 0x4C, 0x4C, 0xA9, 0xAD },
          { 0x4E, 0xA3, 0xA3, 0xA9, 0xAD },
      };
@@ -5241,7 +5260,7 @@ index d756adf..ca4ec2b 100644
      /* 0x14C */ float Radius; // the radius of the region
      /* 0x150 */ int Target;   // an index into cBxCamera's targets
 diff --git a/src/fe/fe3dmcoverlay.cpp b/src/fe/fe3dmcoverlay.cpp
-index 22cef0f..ae42691 100644
+index 22cef0f..a39edaa 100644
 --- a/src/fe/fe3dmcoverlay.cpp
 +++ b/src/fe/fe3dmcoverlay.cpp
 @@ -29,7 +29,12 @@ void drawFileSelectionBar(int x, int y, int width, int height);
@@ -5257,7 +5276,19 @@ index 22cef0f..ae42691 100644
  static inline bool stateIs(int state, int value) { return state == value; }
  void getCardStatus(cPS2MemCard* card, unsigned short* out);
  
-@@ -303,7 +308,7 @@ void cFE3DMCOverlay::drawCardWarning()
+@@ -85,7 +90,11 @@ int cFE3DMCOverlay::getInput()
+ 
+ int isMemoryCardOverlayLoaded(const int* object)
+ {
++#ifdef SSX1_PORT // PORT: the member itself, which lies elsewhere natively
++    return reinterpret_cast<const cFE3DMCOverlay*>(object)->Unknown184;
++#else
+     return object[0x184 / 4];
++#endif
+ }
+ 
+ void cFE3DMCOverlay::UpdateLoadDone()
+@@ -303,7 +312,7 @@ void cFE3DMCOverlay::drawCardWarning()
      cUnknown19AA08 box;
      box.init();
      box.setFont(&Unknown174->Unknown400);
@@ -5266,6 +5297,18 @@ index 22cef0f..ae42691 100644
                              1.0f, 1.0f);
      box.Centred = 1;
      box.RightAligned = 0;
+@@ -502,7 +511,11 @@ void cFE3DMCOverlay::drawLoading()
+ 
+ int isMemoryCardOverlayClosed(const int* object)
+ {
++#ifdef SSX1_PORT
++    return reinterpret_cast<const cFE3DMCOverlay*>(object)->Unknown180;
++#else
+     return object[0x180 / 4];
++#endif
+ }
+ 
+ void getCardStatus(cPS2MemCard* card, unsigned short* out)
 diff --git a/src/fe/fe3dmodule.cpp b/src/fe/fe3dmodule.cpp
 index 4349c3b..dce67ab 100644
 --- a/src/fe/fe3dmodule.cpp
@@ -8668,7 +8711,7 @@ index d3c3161..d446a66 100644
      /* 0x4 */ int Unknown4;
      /* 0x8 */ int Count;
 diff --git a/src/object/spline3d.cpp b/src/object/spline3d.cpp
-index 2fe8354..ec08168 100644
+index 2fe8354..6a6d6b9 100644
 --- a/src/object/spline3d.cpp
 +++ b/src/object/spline3d.cpp
 @@ -35,14 +35,14 @@ void cSplineSegment::getPos(float distance, t4vect* position, t4vect* direction)
@@ -8755,13 +8798,19 @@ index 2fe8354..ec08168 100644
      data->write(ps2_ptr_cast<const char*>(&offset), sizeof(offset));
  }
  
-@@ -157,8 +157,8 @@ void cSplineCursor::readFromReplayFrame(cBxReplayFrame* data)
+@@ -157,8 +157,14 @@ void cSplineCursor::readFromReplayFrame(cBxReplayFrame* data)
      data->read(ps2_ptr_cast<char*>(this), 0xC);
      ASSERT(StateSize == 0xC);
      data->read(ps2_ptr_cast<char*>(&offset), sizeof(offset));
 -    Segment = ps2_ptr_cast<cSplineSegment*>(ps2_ptr_cast<int>(gCourseData.Resolver.RefMan.Header) + offset);
 -    Unknown10 = getSpline(&gCourseData.Resolver.RefMan, Index)->Unknown24;
++#ifdef SSX1_PORT
++    // PORT: in a replay from a memory card the course lies elsewhere than when it was saved. Any segment will do, as the
++    // cursor goes on from it to the one it needs.
++    Segment = getFirstSegment();
++#else
 +    Segment = ps2_ptr_cast<cSplineSegment*>(ps2_ptr_cast<int>(gCourseData.Header) + offset);
++#endif
 +    Unknown10 = getSpline(courseRefMan(), Index)->Unknown24;
      Length = calcLength();
  }
@@ -10950,7 +10999,7 @@ index 9e7b356..4032ac4 100644
  
  cPatchTessellator gPatchTessellator;
 diff --git a/src/replay/replay.cpp b/src/replay/replay.cpp
-index 2524c3e..9d9ac2c 100644
+index 2524c3e..e3f3216 100644
 --- a/src/replay/replay.cpp
 +++ b/src/replay/replay.cpp
 @@ -19,8 +19,10 @@
@@ -11055,7 +11104,20 @@ index 2524c3e..9d9ac2c 100644
          if (size > 0) {
              MEM_copy(WriteData, WriteSrc, size);
              WriteData += size;
-@@ -2720,7 +2733,11 @@ extern "C" void writeReplaySetup(cReplay* replay, char** data)
+@@ -2540,8 +2553,12 @@ void cReplay::writeFrames()
+             count++;
+         }
+         save->Data.Count = count;
++#ifdef SSX1_PORT // PORT: the link before a block's data is longer natively
++        save->Data.Offset = static_cast<int>(WriteFrame->WriteData - WriteFrame->WriteBlock->Data);
++#else
+         int end = ps2_ptr_cast<int>(WriteFrame->WriteData) - 4;
+         save->Data.Offset = end - ps2_ptr_cast<int>(WriteFrame->WriteBlock);
++#endif
+         WriteSrc = ps2_ptr_cast<char*>(save);
+         WriteSrcSize = sizeof(tReplayFrameSave);
+         WriteBlockData = ps2_ptr_cast<char*>(WriteFrame->Block);
+@@ -2720,7 +2737,11 @@ extern "C" void writeReplaySetup(cReplay* replay, char** data)
      header->RecordTick = replay->RecordTick;
      header->EndRecordTick = replay->EndRecordTick;
      header->Players = riderCount(D_002852F8.getGame());
@@ -11067,7 +11129,7 @@ index 2524c3e..9d9ac2c 100644
      *data = ps2_ptr_cast<char*>(header + 1);
      header->Version = 0x12300003;
      for (int owner = 0; owner < 4; owner++) {
-@@ -2804,10 +2821,9 @@ bool cReplay::load(char** data)
+@@ -2804,10 +2825,9 @@ bool cReplay::load(char** data)
      State = 8;
      Playlist = 0;
      Cmd = static_cast<tReplayCommand>(1);
