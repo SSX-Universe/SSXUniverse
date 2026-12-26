@@ -848,8 +848,11 @@ void cSSXAudio::PlayHistoryAdd(int instance, int handle, int time, int unknown, 
 
 // A rider hit an instance with sounds: if the camera is within 100 and this mesh hasn't sounded recently, plays
 // the mesh's sound (or the first one) at a volume from the rider's speed, and remembers it for 1000 ticks.
-void cSSXAudio::CollisionSound(const cSoundRider* rider, unsigned int inst, int mesh)
+// ONLINE: own is whether it was the player who hears it. The game lets nobody's hit sound while anybody's does, so one of
+// a rider far ahead, too far off to be heard, kept the player's own silent. Theirs only waits for their own.
+void cSSXAudio::CollisionSound(const cSoundRider* rider, unsigned int inst, int mesh, bool own)
 {
+    const int kOwn = 0x10000; // over any mesh's number
     tInstanceAudio* audio = SoundWorld->WorldSound.Find(static_cast<int>(inst)); // ONLINE: the course's, by its id
     if (!audio) {
         return;
@@ -858,7 +861,8 @@ void cSSXAudio::CollisionSound(const cSoundRider* rider, unsigned int inst, int 
     if (CameraInRange(being->getPosition(), 100.0f) < 0) {
         return;
     }
-    if (PlayHistoryExists(ThingKey(inst), mesh)) {
+    const int struck = own ? mesh | kOwn : mesh;
+    if (PlayHistoryExists(ThingKey(inst), struck) || (!own && PlayHistoryExists(ThingKey(inst), mesh | kOwn))) {
         return;
     }
     int vol = (int)TABLE_Scale(0, ~being->getVelocity());
@@ -880,7 +884,7 @@ void cSSXAudio::CollisionSound(const cSoundRider* rider, unsigned int inst, int 
     if (handle < 0) {
         return;
     }
-    PlayHistoryAdd(ThingKey(inst), handle, GetStreamSys()->mCounter + 1000, 0, mesh);
+    PlayHistoryAdd(ThingKey(inst), handle, GetStreamSys()->mCounter + 1000, 0, struck);
 }
 
 // The rider being listened to wiped out: the crowd reacts to how much boost was lost.
