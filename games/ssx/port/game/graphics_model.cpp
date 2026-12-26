@@ -235,11 +235,18 @@ Context* context_of(const char* data)
     return &(g_contexts[data] = std::move(c));
 }
 
+// The alpha a model is drawn with (0x80 for 1.0): the program lit it like the colours, and only the ambient light has any. The
+// menus fade things with it, such as the nearer of the two copies of what they stand in front of.
+float light_alpha(const t4Matrix* lights)
+{
+    return lights ? fminf(fmaxf(lights[1].Rows[3].Vector.W, 0.0f), 255.0f) : 128.0f;
+}
+
 // One vertex as the program made it: ProjectToScreen's map before the divide (pixels around 2048, here in 16ths, and
-// z-buffer units) and the lighting at the normal as it is stored (graphics_light.h); without a rig, the brightest it
-// gave.
+// z-buffer units) and the lighting at the normal as it is stored (graphics_light.h), with the alpha given; without a rig,
+// the brightest it gave.
 HomogeneousVertex lit_corner(const ModelVertex& v, const t4Matrix& toClip, const t4Vector& screenScale,
-                             const t4Vector& screenOffset, float du, float dv, const LightRig* rig)
+                             const t4Vector& screenOffset, float du, float dv, const LightRig* rig, float alpha)
 {
     const t4Vector p(v.pos[0] * (1.0f / 32767.0f), v.pos[1] * (1.0f / 32767.0f), v.pos[2] * (1.0f / 32767.0f), 1.0f);
     const t4Vector c = toClip * p;
@@ -261,7 +268,7 @@ HomogeneousVertex lit_corner(const ModelVertex& v, const t4Matrix& toClip, const
     } else {
         o.rgba[0] = o.rgba[1] = o.rgba[2] = 0xFF;
     }
-    o.rgba[3] = 0x80;
+    o.rgba[3] = (unsigned char)alpha;
     return o;
 }
 
@@ -278,7 +285,7 @@ static void mesh_context(Context& context, const float clip[4][4], const tPS2Dra
     skin.uv_offset[0] = du;
     skin.uv_offset[1] = dv;
     skin.colour[0] = skin.colour[1] = skin.colour[2] = 1.0f; // without a rig, the brightest the program gave
-    skin.colour[3] = 128.0f / 255.0f;
+    skin.colour[3] = light_alpha(lights) / 255.0f;
     if (lights) {
         // Most models that follow each other are lit the same.
         static t4Matrix last[2];
@@ -383,7 +390,7 @@ static void draw_menu_button(const Context& context, const t4Matrix& toClip, con
         bottom = fmaxf(bottom, y);
     }
     const t4Vector middle = toClip * context.middle;
-    const float alpha = lights ? fminf(fmaxf(lights[1].Rows[3].Vector.W, 0.0f), 128.0f) : 128.0f;
+    const float alpha = fminf(light_alpha(lights), 128.0f);
     HomogeneousVertex corners[4] = {};
     for (int i = 0; i < 4; i++) {
         HomogeneousVertex& o = corners[i];
@@ -425,6 +432,7 @@ void draw_model_context(const char* data, const t4Matrix& modelToClip, const t4V
         return;
     }
     const LightRig rig = lights ? model_light_rig(lights[0], lights[1]) : LightRig();
+    const float alpha = light_alpha(lights);
     std::vector<HomogeneousVertex> corners;
     for (const Batch& batch : context->batches) {
         int first = 0;
@@ -432,7 +440,7 @@ void draw_model_context(const char* data, const t4Matrix& modelToClip, const t4V
             corners.resize(length);
             for (int i = 0; i < length; i++) {
                 corners[i] = lit_corner(batch.vertices[first + i], toClip, screenScale, screenOffset, du, dv,
-                                        lights ? &rig : nullptr);
+                                        lights ? &rig : nullptr, alpha);
             }
             strip(state, corners.data(), length, textured);
             first += length;

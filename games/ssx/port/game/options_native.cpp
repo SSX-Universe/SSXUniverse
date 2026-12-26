@@ -6,11 +6,13 @@
 #include <atomic>
 
 #include "common.h"
+#include "bx/appman.h"
 #include "main/gametable.h"
 #include "sound/bxaudio.h"
 
 #include "options_native.h"
 #include "port_game.h"
+#include "ps2/options.h"
 #include "ssx/host/host_api.h"
 
 extern cGameData gGameData;
@@ -61,13 +63,37 @@ struct tRow {
     std::atomic<int> can; // updates for which it still can be used
     std::atomic<bool> chosen;
 };
-tRow g_pauseRow = {{"pause_screen", "Brightness and song", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr}, 0, false};
+constexpr int kRowUpdates = 8;
+tRow g_rows[] = {
+    {{"game_screen", "Save, load and credits", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr}, 0, false},
+    {{"pause_screen", "Brightness and song", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr}, 0, false},
+};
+constexpr int kRows = sizeof(g_rows) / sizeof(g_rows[0]);
+
+bool take_row(tRow& row)
+{
+    row.can = kRowUpdates;
+    return row.chosen.exchange(false);
+}
+
+tRow* find_row(const char* key)
+{
+    for (tRow& row : g_rows) {
+        if (strcmp(key, row.shown.key) == 0) return &row;
+    }
+    return nullptr;
+}
+
+// The game's strings that say Options: under the menus, and in the pause menu.
+constexpr int kMenuOptions = 0x11F, kPauseOptions = 0x1D5;
 
 } // namespace
 
 void port_update_options()
 {
-    if (g_pauseRow.can > 0 && --g_pauseRow.can == 0) g_pauseRow.chosen = false; // the screen for it has gone
+    for (tRow& row : g_rows) {
+        if (row.can > 0 && --row.can == 0) row.chosen = false; // the screen for it has gone
+    }
     update_values();
     update_volumes();
     port::update_vibration();
@@ -78,10 +104,21 @@ void port_open_options()
     port::open_menu();
 }
 
+const unsigned short* port_option_text(const void* table, int id, const unsigned short* own)
+{
+    static const char16_t kLauncher[] = u"Launcher";
+    if ((id != kMenuOptions && id != kPauseOptions) || table != D_002852F8.TextTable) return own;
+    return reinterpret_cast<const unsigned short*>(kLauncher);
+}
+
+bool port_front_end_options_chosen()
+{
+    return take_row(g_rows[0]);
+}
+
 bool port_pause_options_chosen()
 {
-    g_pauseRow.can = 8;
-    return g_pauseRow.chosen.exchange(false);
+    return take_row(g_rows[1]);
 }
 
 int port_controls_of(int player)
@@ -91,16 +128,20 @@ int port_controls_of(int player)
 
 const SsxCheat* port::cheats::list(uint32_t* count)
 {
-    *count = 1;
-    return &g_pauseRow.shown;
+    static SsxCheat shown[kRows];
+    for (int i = 0; i < kRows; i++) shown[i] = g_rows[i].shown;
+    *count = kRows;
+    return shown;
 }
 
 int32_t port::cheats::get(const char* key)
 {
-    return strcmp(key, g_pauseRow.shown.key) == 0 && g_pauseRow.can > 0;
+    const tRow* row = find_row(key);
+    return row && row->can > 0;
 }
 
 void port::cheats::set(const char* key, int32_t)
 {
-    if (strcmp(key, g_pauseRow.shown.key) == 0 && g_pauseRow.can > 0) g_pauseRow.chosen = true;
+    tRow* row = find_row(key);
+    if (row && row->can > 0) row->chosen = true;
 }

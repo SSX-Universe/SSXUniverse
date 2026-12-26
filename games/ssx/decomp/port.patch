@@ -6307,10 +6307,18 @@ index 22cef0f..a39edaa 100644
  
  void getCardStatus(cPS2MemCard* card, unsigned short* out)
 diff --git a/src/fe/fe3dmodule.cpp b/src/fe/fe3dmodule.cpp
-index 4349c3b..dce67ab 100644
+index 4349c3b..893fe28 100644
 --- a/src/fe/fe3dmodule.cpp
 +++ b/src/fe/fe3dmodule.cpp
-@@ -13,6 +13,7 @@
+@@ -8,11 +8,15 @@
+ #include "sound/bxaudio.h"
+ #include "bxassert.h"
+ #include "fe/fe3dscreen.h"
++#ifdef SSX1_PORT
++#include "ps2/options.h"
++#endif
+ #include "fe/fe3dmodule.h"
+ #include "ai/ai.h"
  #include "main/gametable.h"
  #include "math/eamath.h"
  #include "render/unknown337fe8.h"
@@ -6318,7 +6326,7 @@ index 4349c3b..dce67ab 100644
  extern cGameData gGameData;
  void setTweenTime(float value, float period);
  extern float gTweenTime;
-@@ -50,19 +51,22 @@ extern "C" float fmodf(float x, float y);
+@@ -50,19 +54,22 @@ extern "C" float fmodf(float x, float y);
  #include "math/matrix.h"
  #include "bx/appman.h"
  #include "animation/riderload.h"
@@ -6347,7 +6355,7 @@ index 4349c3b..dce67ab 100644
  void debug_printf(const char* format, ...);
  extern "C" void loadCourse(cCourseData* table, int index);
  void listGroupsNear(cCourseData* table, const t4Vector& position, int count);
-@@ -72,7 +76,6 @@ void renderFrontEnd(tFE3DModule* module);
+@@ -72,7 +79,6 @@ void renderFrontEnd(tFE3DModule* module);
  int SYNCTASK_run(int mode);
  int MEM_totalunused(void);
  extern "C" void* SHAPE_findentry(void* file, const char* name);
@@ -6355,7 +6363,7 @@ index 4349c3b..dce67ab 100644
  }
  t3Vector func_00166510(const tDrawMatrix* matrix);
  float hermite(float from, float to, float fromSlope, float toSlope, float amount);
-@@ -86,7 +89,6 @@ void setLightMats(tLightMats* lights, const t4Vector& ambient, const t4Vector& d
+@@ -86,7 +92,6 @@ void setLightMats(tLightMats* lights, const t4Vector& ambient, const t4Vector& d
  extern "C" unsigned int fptoui(float value);
  // cFont::text(int, int, const char*, ...) under its symbol: a call with a double as the fourth argument would pick the
  // overload that takes a scale.
@@ -6363,7 +6371,38 @@ index 4349c3b..dce67ab 100644
  
  void cFE3DScreen::setTweenClock(float now)
  {
-@@ -214,6 +216,11 @@ int tFE3DModule::run()
+@@ -204,6 +209,30 @@ tFE3DModule::~tFE3DModule()
+     Unknown10.close();
+ }
+ 
++#ifdef SSX1_PORT
++// PORT: Options is the launcher's on every screen that has it. The game's own screen for it, with what the launcher doesn't
++// have, is a row on the launcher's in-game menu, which is as good as the button was.
++static void portOptionsButton(cFE3DScreen* screen)
++{
++    const int kOptions = 0x10; // square
++    const int kind = screen->UnknownB38;
++    if (kind != 2 && kind != 3 && kind != 4 && kind != 5 && kind != 9) {
++        return;
++    }
++    const bool own = port_front_end_options_chosen();
++    int pressed = 0;
++    for (int i = 0; i < 3; i++) {
++        pressed |= screen->Unknown520[2][i] & kOptions;
++        screen->Unknown520[2][i] = own ? kOptions : screen->Unknown520[2][i] & ~kOptions;
++    }
++    const bool dimmed = screen->UnknownB30 == 1 && screen->UnknownB34 == 1; // as cFE3DScreen::drawHelp shows it
++    if (pressed && !own && !dimmed && !screen->Unknown10) {
++        gpBXAudio->PlayFrontEndSelect();
++        port_open_options();
++    }
++}
++#endif
++
+ int tFE3DModule::run()
+ {
+     if (gGameData.Unknown1670 & 1) {
+@@ -214,6 +243,11 @@ int tFE3DModule::run()
      ASSERT(!(gGameData.Unknown1670 & 4));
      Unknown0 = 0;
      Unknown4 = 0;
@@ -6375,7 +6414,7 @@ index 4349c3b..dce67ab 100644
      if (!D_002C48B0) {
          D_002C48B0 = 1;
          D_002852F8.endLoadModule();
-@@ -229,7 +236,7 @@ int tFE3DModule::run()
+@@ -229,7 +263,7 @@ int tFE3DModule::run()
      if (flags & 8) {
          returnToScreen(5);
      } else if (flags & 0x10) {
@@ -6384,7 +6423,17 @@ index 4349c3b..dce67ab 100644
          returnToScreen(3);
      } else {
          resetHistory();
-@@ -575,9 +582,9 @@ extern "C" void drawFrameRate(tFE3DModule* module)
+@@ -252,6 +286,9 @@ int tFE3DModule::run()
+                     UnknownScreen488->readInput(-1);
+                     UnknownScreen488->readInput(0);
+                     UnknownScreen488->readInput(1);
++#ifdef SSX1_PORT
++                    portOptionsButton(UnknownScreen488);
++#endif
+                     int result = UnknownScreen488->process();
+                     if (result == 4) {
+                         goForward();
+@@ -575,9 +612,9 @@ extern "C" void drawFrameRate(tFE3DModule* module)
      D_002913B0.setView(*matrix);
      tRGB colour(0.859375f, 0.15625f, 0.05859375f);
      gShapeRenderer.setColour(colour);
@@ -6397,7 +6446,7 @@ index 4349c3b..dce67ab 100644
  }
  
  void tFE3DModule::initCamera()
-@@ -592,67 +599,20 @@ void tFE3DModule::initCamera()
+@@ -592,67 +629,20 @@ void tFE3DModule::initCamera()
  // Loads what the front end needs: the level's materials made plain, the fonts, the HUD's texture, the two riders
  // and the lists.
  // The course data (gCourseData) as far as this unit reads it; world/coursedata.h has the whole class.
@@ -6471,7 +6520,7 @@ index 4349c3b..dce67ab 100644
                          int flags = *ps2_ptr_cast<int*>(material + 0xE8);
                          *ps2_ptr_cast<int*>(material + 0x100) = 0;
                          flags &= 0xFFFF0000;
-@@ -677,7 +637,7 @@ extern "C" void loadFrontEnd(tFE3DModule* module)
+@@ -677,7 +667,7 @@ extern "C" void loadFrontEnd(tFE3DModule* module)
      REAL__MEM_free(file);
      for (int n = 0; n < 2; n++) {
          tUnknown1E9478 loader;
@@ -10664,6 +10713,37 @@ index a98a857..94e2cf3 100644
      if (fop->handle->length < offset + size) {
          size = fop->handle->length - offset;
      }
+diff --git a/src/realcore/std/cmn/locale.cpp b/src/realcore/std/cmn/locale.cpp
+index 4312213..9350c37 100644
+--- a/src/realcore/std/cmn/locale.cpp
++++ b/src/realcore/std/cmn/locale.cpp
+@@ -1,3 +1,6 @@
++#ifdef SSX1_PORT
++#include "ps2/options.h"
++#endif
+ #include "common.h"
+ 
+ // The string tables (SSX Tricky's locale.cpp). This game reads the header's fields directly, without Tricky's
+@@ -85,6 +88,9 @@ extern "C" int LOCALE_findindex(unsigned short key, const LOCALE_INDEX* index)
+ // The string of an id in the current language, or 0 when it is out of range.
+ const unsigned short* LOCALE_getstr(cUnknownTextTable* table, int id)
+ {
++#ifdef SSX1_PORT
++    const int asked = id;
++#endif
+     const char* data = ps2_ptr_cast<const char*>(table);
+     const LOCALE_HEADER* header = ps2_ptr_cast<const LOCALE_HEADER*>(table);
+ 
+@@ -99,5 +105,9 @@ const unsigned short* LOCALE_getstr(cUnknownTextTable* table, int id)
+     } else {
+         language = 0;
+     }
++#ifdef SSX1_PORT
++    return port_option_text(table, asked, ps2_ptr_cast<const unsigned short*>(language)); // PORT: Options leads to the launcher
++#else
+     return ps2_ptr_cast<const unsigned short*>(language);
++#endif
+ }
 diff --git a/src/realcore/std/cmn/ustrspf.cpp b/src/realcore/std/cmn/ustrspf.cpp
 index 9dccb0f..70e3fa7 100644
 --- a/src/realcore/std/cmn/ustrspf.cpp
@@ -13450,7 +13530,7 @@ index 6391d00..bba9305 100644
              const tHUDScoreEvent& event = events[i];
              unsigned short text[32];
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index f5119d9..cd407cb 100644
+index f5119d9..476287f 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -74,7 +74,12 @@ extern const unsigned short* D_002C5228;
@@ -13767,7 +13847,31 @@ index f5119d9..cd407cb 100644
      menu->Count = count;
      menu->Unknown110 = &cPauseMenuOverlay::updateOptionsMenu;
      menu->Unknown118 = &cPauseMenuOverlay::drawOptionsMenuBack;
-@@ -2258,16 +2353,16 @@ void cPopAsyncLoadOverlay::renderBack()
+@@ -2015,6 +2110,11 @@ void cPauseMenuOverlay::drawOptionsMenuBack()
+     x = menu->Unknown08 + menu->Unknown00 - menu->Unknown10 + 10.0f;
+     tOverlayPicture* bar = getOverlayPicture(this, 0x54);
+     float offset = (line - bar->Height * 0.55f) * 0.5f;
++#ifdef SSX1_PORT // PORT: a little less high than its ends, as in drawBar: more lines than the PS2's show it below them
++    const float fill = 0.55f * (getOverlayPicture(this, 0x55)->Height - 0.5f) / bar->Height;
++#else
++    const float fill = 0.55f;
++#endif
+     for (int i = 0; i < menu->Count; i++) {
+         tPauseMenuItem* item = &menu->Items[i];
+         if (item->Wraps == 0) {
+@@ -2023,9 +2123,9 @@ void cPauseMenuOverlay::drawOptionsMenuBack()
+             gShapeRenderer.setColour(1.0f, 1.0f, 0.2f, 0.2f);
+             float from = x + 17.0f;
+             float filled = part * 170.0f;
+-            drawPicture(this, 0x54, from, top, 0, filled, 0.55f);
++            drawPicture(this, 0x54, from, top, 0, filled, fill);
+             gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+-            drawPicture(this, 0x54, from + filled, top, 0, (1.0f - part) * 170.0f, 0.55f);
++            drawPicture(this, 0x54, from + filled, top, 0, (1.0f - part) * 170.0f, fill);
+             drawPicture(this, 0x55, x, top, 0, 1.0f, 0.55f);
+             drawPicture(this, 0x55, x + 170.0f + 17.0f + 17.0f, top, 0xB, 1.0f, 0.55f);
+         }
+@@ -2258,16 +2358,16 @@ void cPopAsyncLoadOverlay::renderBack()
      D_00295E90.SetDrawLayer(0x13);
      float size = fSin(time * EA::Math::kPi) * 0.5f;
      gShapeRenderer.setColour(1.0f, 0.0f, 0.0f, 0.0f);
@@ -13787,7 +13891,7 @@ index f5119d9..cd407cb 100644
  }
  
  void cPopFinishOverlay::addPopLines(const tPopLine* line, int view)
-@@ -3000,18 +3095,19 @@ void cRaceResultsOverlay::renderBack()
+@@ -3000,18 +3100,19 @@ void cRaceResultsOverlay::renderBack()
                  D_00295E90.SetDrawLayer(7);
                  gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
                  for (int i = 0; i < NumWinners; i++) {
@@ -13810,7 +13914,7 @@ index f5119d9..cd407cb 100644
          D_00295E90.SetDrawLayer(6);
          float y = 145.0f;
          for (int i = 0; i < 3; i++) {
-@@ -3020,7 +3116,7 @@ void cRaceResultsOverlay::renderBack()
+@@ -3020,7 +3121,7 @@ void cRaceResultsOverlay::renderBack()
              } else {
                  gShapeRenderer.setColour(1.0f, 0.6f, 0.6f, 0.6f);
              }
@@ -13819,7 +13923,7 @@ index f5119d9..cd407cb 100644
              y += 40.0f;
          }
      } else {
-@@ -3106,7 +3202,7 @@ void cRaceResultsOverlay::renderFront()
+@@ -3106,7 +3207,7 @@ void cRaceResultsOverlay::renderFront()
          text.setScale(1.3f, 1.3f);
          text.Centred = 1;
          text.RightAligned = 0;
@@ -13828,7 +13932,7 @@ index f5119d9..cd407cb 100644
                             MessageY, 300.0f, 60.0f);
          text.addText(Message);
          text.wrapText();
-@@ -3373,7 +3469,7 @@ struct tNextRaceSettings {
+@@ -3373,7 +3474,7 @@ struct tNextRaceSettings {
  void cNextRaceOverlay::setupNextRace()
  {
      char* all = ps2_ptr_cast<char*>(&gGameData);
@@ -13837,7 +13941,7 @@ index f5119d9..cd407cb 100644
      HeadingX = 320.0f;
      Heading[0] = 0;
      if (settings.Mode == 2 || settings.Mode == 8) {
-@@ -3463,17 +3559,17 @@ void cNextRaceOverlay::renderBack()
+@@ -3463,17 +3564,17 @@ void cNextRaceOverlay::renderBack()
      int mode = D_0027B810[0x9E];
      if (mode == 5 || mode == 3) {
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 35.0f / 255.0f);
@@ -13859,7 +13963,7 @@ index f5119d9..cd407cb 100644
              y += 40.0f;
          }
      }
-@@ -3504,7 +3600,7 @@ void cNextRaceOverlay::renderFront()
+@@ -3504,7 +3605,7 @@ void cNextRaceOverlay::renderFront()
          const unsigned short* second = LOCALE_getstr(static_cast<cUnknownTextTable*>(D_002852F8.TextTable), 0x48);
          const unsigned short* third = LOCALE_getstr(static_cast<cUnknownTextTable*>(D_002852F8.TextTable), 0x49);
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -13868,7 +13972,7 @@ index f5119d9..cd407cb 100644
          font->textShadowed(x, 182.0f, first);
          font->textShadowed(x, 252.0f, second);
          font->textShadowed(x, 322.0f, third);
-@@ -3513,7 +3609,7 @@ void cNextRaceOverlay::renderFront()
+@@ -3513,7 +3614,7 @@ void cNextRaceOverlay::renderFront()
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
          float y = 210.0f;
          for (int i = 0; i < 3; i++) {
@@ -13877,7 +13981,7 @@ index f5119d9..cd407cb 100644
              y += 40.0f;
          }
      }
-@@ -3559,7 +3655,12 @@ struct tAIUnknown27E9A8Entry { // descriptive name
+@@ -3559,7 +3660,12 @@ struct tAIUnknown27E9A8Entry { // descriptive name
      int Unknown04;
      int Unknown08;
  };
@@ -13890,7 +13994,7 @@ index f5119d9..cd407cb 100644
  extern int gNumNews; // how many of gNews there are
  // Lays out the unlocked screen: a column for each player who unlocked something, listing how many of each kind.
  void cUnlockedOverlay::onShow(int arg)
-@@ -3690,7 +3791,7 @@ void cUnlockedOverlay::renderFront()
+@@ -3690,7 +3796,7 @@ void cUnlockedOverlay::renderFront()
      D_00295E90.BoarderRenderSetTexture(-1, 1);
      D_00295E90.SetBlendMode(3);
      gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -13899,7 +14003,7 @@ index f5119d9..cd407cb 100644
      int* headed = &TwoColumns;
      if (*headed == 0) {
          cFont* big = D_002852F8.getGame()->TitleFont;
-@@ -3713,12 +3814,12 @@ void cUnlockedOverlay::renderFront()
+@@ -3713,12 +3819,12 @@ void cUnlockedOverlay::renderFront()
              if (Names[i]) {
                  int nameWidth = big->textExtent(Names[i], 0, 1.2f);
                  gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 0.0f);
@@ -13914,7 +14018,7 @@ index f5119d9..cd407cb 100644
              }
              x += 280.0f;
          }
-@@ -3816,7 +3917,7 @@ void cHiScoreRecordOverlay::onShow(int arg)
+@@ -3816,7 +3922,7 @@ void cHiScoreRecordOverlay::onShow(int arg)
  
  // Draws the record screen: the table, the box under it with the buttons or the name being typed, and the cursor on
  // the letter chosen.
@@ -13923,7 +14027,7 @@ index f5119d9..cd407cb 100644
  void cHiScoreRecordOverlay::renderBack()
  {
      drawResultsBackground();
-@@ -3824,8 +3925,8 @@ void cHiScoreRecordOverlay::renderBack()
+@@ -3824,8 +3930,8 @@ void cHiScoreRecordOverlay::renderBack()
      drawPictureBox(this, 110.0f, 300.0f, 430.0f, 100.0f);
      D_00295E90.SetDrawLayer(7);
      if (D_002852F8.getGame()->AI->IsLoading == 0) {
@@ -13934,7 +14038,7 @@ index f5119d9..cd407cb 100644
      }
      if (BlinkOn) {
              cFont* font = D_002852F8.getGame()->TitleFont;
-@@ -3843,7 +3944,7 @@ void cHiScoreRecordOverlay::renderBack()
+@@ -3843,7 +3949,7 @@ void cHiScoreRecordOverlay::renderBack()
          int width = font->textExtent(Name, 0, 1.0f);
          Name[length] = 0;
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -13943,7 +14047,7 @@ index f5119d9..cd407cb 100644
      }
  }
  
-@@ -3880,13 +3981,13 @@ void cHiScoreRecordOverlay::renderFront()
+@@ -3880,13 +3986,13 @@ void cHiScoreRecordOverlay::renderFront()
      if (D_002852F8.getGame()->AI->IsLoading == 0) {
          y = 432.0f;
          for (int i = 0; i < 2; i++) {
@@ -13959,7 +14063,7 @@ index f5119d9..cd407cb 100644
      }
      gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
      int width = menuFont->textExtent(title, 0, 1.0f);
-@@ -4619,11 +4720,15 @@ tDigitShape gAltDigitShapes[10] = { 0 };
+@@ -4619,11 +4725,15 @@ tDigitShape gAltDigitShapes[10] = { 0 };
  
  tDigitShape gDigitShapes[10] = { 0 };
  
