@@ -15,6 +15,7 @@
 #include "ssx/online/ssx3/style.h"
 #include "ssx/online/tricky/style.h"
 #include "ssx/online/content.h"
+#include "ssx/online/course_build.h"
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/figure_picture.h"
 #include "ssx/online/free_camera.h"
@@ -66,6 +67,38 @@ Course SmallCourse() {
 }
 
 const CourseRoute kNoRoute;
+
+// A room in one game hangs in the sky of another's course.
+SSX_TEST(CourseTakesInAnothersSky) {
+  Course room = SmallCourse();
+  room.flipbooks.push_back({.textures = {0}});
+  room.fog.values.push_back({.density = 1.0f});
+  room.sun.values.push_back({.texture = 0, .strength = 1.0f});
+  const size_t materials = room.materials.size();
+  Course sky;
+  sky.id = "other/sky/one";
+  sky.textures = {{1, 1, {1, 2, 3, 255}}, {1, 1, {4, 5, 6, 255}}};
+  sky.flipbooks.push_back({.textures = {1, 0}});
+  sky.materials = {{.texture = 1}, {.flipbook = 0}, {}};
+  sky.sky = SmallCourse().sky;
+  sky.sky.parts = {{0, 0, 3, {}}, {1, 0, 3, {}, 4, 5}, {2, 0, 3, {}}};
+  sky.fog.values.push_back({.colour = {0.25f, 0.5f, 0.75f}});
+  HangIn(room, sky);
+  std::string error;
+  CHECK(ValidCourse(room, &error));
+  CHECK_EQ(error, "");
+  CHECK(room.id != SmallCourse().id && room.world.parts.size() == SmallCourse().world.parts.size());
+  CHECK_EQ(room.sky.parts.size(), 3u);
+  if (room.sky.parts.size() != 3 || room.materials.size() != materials + 3) return;
+  const auto of = [&](size_t part) { return room.materials[room.sky.parts[part].material]; };
+  CHECK_EQ(room.textures[static_cast<size_t>(of(0).texture)].rgba[0], 4);
+  const CourseFlipbook& book = room.flipbooks[static_cast<size_t>(of(1).flipbook)];
+  CHECK_EQ(room.textures[static_cast<size_t>(book.textures[0])].rgba[0], 4);
+  CHECK(room.sky.parts[1].motion < 0 && room.sky.parts[1].thing < 0);  // those are the other course's
+  CHECK(of(2).texture < 0 && of(2).lightMap < 0);
+  CHECK(room.sun.values.empty());
+  CHECK(room.fog.values.size() == 1 && room.fog.values[0].density == 0.0f && room.fog.values[0].colour.z == 0.75f);
+}
 
 SSX_TEST(CourseChecksItsOwnReferences) {
   std::string error;
@@ -2535,6 +2568,11 @@ SSX_TEST(Ssx3CourseRefusesWhatItCannotRead) {
   CHECK(refuses(good, "other/course/ARA1"));
   CHECK(refuses(good, ""));
   CHECK(refuses(good, "ssx3/course/BRA2"));  // no sky for its peak
+  {
+    const TestInstall install(good);
+    error.clear();
+    CHECK(!online::ssx3::MakeOnlineContent(install.dir.string())->LoadSky("ssx3/course/ARA1", course, &error) && !error.empty());  // that has nothing to see
+  }
   CHECK(refuses({}, "ssx3/course/ARA1"));
   std::vector<u8> cut = good;
   cut.resize(cut.size() / 2);

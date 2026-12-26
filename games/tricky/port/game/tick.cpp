@@ -37,6 +37,7 @@ constexpr int kMostHz = 240;
 
 tTickGate g_frame60;
 bool g_newFrame60 = true;
+bool g_drawnFrame60 = true; // what port_tick_new_frame60 said last
 bool g_race = false;
 int g_rules = 0; // tRaceRule, those of this update
 int g_sinceReplay = 0; // updates since the replay last asked
@@ -165,7 +166,13 @@ bool port_tick_new_frame60()
 {
     const bool frame = g_newFrame60;
     g_newFrame60 = false;
+    g_drawnFrame60 = frame;
     return frame;
+}
+
+bool port_tick_drawn_frame60()
+{
+    return !g_race || g_drawnFrame60;
 }
 
 bool port_mirror_mode()

@@ -630,7 +630,9 @@ void cPS2GraphicsMan::DrawFrame()
         m_lensFxCallback(m_lensFxCallbackArg);
     }
     const int stage = port_profile_stage(kProfileBuild);
-    port::gfx::present(ScreenClearColour);
+    // The picture's lines as SetViewportWindow has them, or a line of the clear colour shows beside a bar as they move.
+    port::gfx::present(ScreenClearColour, EA::Math::floatToInt(mTVDisplayFormat.mfTVYOffset * GetScreenHeight()),
+                       EA::Math::floatToInt(mTVDisplayFormat.mfTVYScale * GetScreenHeight()));
     port_profile_stage(stage);
     port_profile_frame();
     port::gfx::begin_frame(mTexMan, FrameWidth, FrameHeight);
@@ -1792,8 +1794,7 @@ void cPS2GraphicsMan::RenderModel(const tModelRecord* model, const tMaterialBloc
             // texMats is the light rig (tLightMats: every caller passes one), which retail sent with the mesh's
             // matrix for the program's lighting.
             port::gfx::draw_model_context(context->Data, toClip, ScreenScale, ScreenOffset,
-                                          *mCurrentDrawState, mCurrentDrawState->Texture0 >= 0, scrolled, matrix,
-                                          texMats);
+                                          *mCurrentDrawState, mCurrentDrawState->Texture0 >= 0, scrolled, texMats);
         }
     }
 }
@@ -2483,7 +2484,7 @@ void cPS2GridMesh::Render(const t4Matrix* instanceMatrix, int texture, t4Matrix*
     for (int strip = 0; strip < m_iNumStrip; strip++) {
         const tGridStrip& data = Strips[m_ActiveHandle < 0 ? 0 : m_ActiveHandle][strip];
         port::gfx::draw_grid_strip(data.Verts, data.Colours, data.Uvs, m_iStripLen, toClip, m_pGfxMan->ScreenScale,
-                                   m_pGfxMan->ScreenOffset, *m_pGfxMan->mCurrentDrawState, *instanceMatrix, textureMatrix);
+                                   m_pGfxMan->ScreenOffset, *m_pGfxMan->mCurrentDrawState, textureMatrix);
     }
 }
 

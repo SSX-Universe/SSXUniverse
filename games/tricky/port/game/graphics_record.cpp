@@ -876,7 +876,7 @@ void clear_target(int textureId, const unsigned char rgba[4])
     g.clears.push_back({textureId, c});
 }
 
-void present(unsigned int clearColour)
+void present(unsigned int clearColour, int pictureTop, int pictureHeight)
 {
     split_see_through();
     // The textures drawn into come first, each in the order first used, then the frame; within each, the draw state
@@ -923,6 +923,17 @@ void present(unsigned int clearColour)
             clear.colour[2] = (float)((clearColour >> 16) & 0xFF) / 255.0f;
             clear.colour[3] = 0x80 / 255.0f;
             passes.push_back(clear); // no rect: the whole frame, its depth too (a rect would clear only colour)
+            // The bars above and below a picture less high than the screen, as cPS2GraphicsMan::FlipDisplayBuffers
+            // cleared them.
+            const int bars[2][2] = {{0, pictureTop}, {pictureTop + pictureHeight, g.height}};
+            for (const auto& bar : bars) {
+                if (bar[1] <= bar[0]) continue;
+                clear.colour[0] = clear.colour[1] = clear.colour[2] = 0.0f;
+                clear.rect[1] = bar[0];
+                clear.rect[2] = g.frameWidth;
+                clear.rect[3] = bar[1] - bar[0];
+                passes.push_back(clear);
+            }
         } else {
             for (const auto& cl : g.clears) {
                 if (cl.first == target) {

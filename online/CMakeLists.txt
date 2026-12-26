@@ -6,6 +6,7 @@ add_library(ssx_online STATIC
   src/course_motion.cpp
   src/course_renderer.cpp
   src/figure.cpp
+  src/figure_meshes.cpp
   src/figure_picture.cpp
   src/free_camera.cpp
   src/ground.cpp
@@ -27,6 +28,7 @@ target_link_libraries(ssx_online PUBLIC ssx_rhi ssx_audio ssx_net)
 ssx_target_defaults(ssx_online)
 
 ssx_add_shaders(ssx_online NAME course SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course.hlsl")
+ssx_add_shaders(ssx_online NAME course_figure SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course_figure.hlsl")
 ssx_add_shaders(ssx_online NAME course_sprite SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course_sprite.hlsl")
 ssx_add_shaders(ssx_online NAME course_post SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course_post.hlsl")
 ssx_add_shaders(ssx_online NAME course_shot SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course_shot.hlsl")

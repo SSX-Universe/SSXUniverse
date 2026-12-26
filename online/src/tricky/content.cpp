@@ -754,6 +754,15 @@ void AddWeather(int venue, Course& course) {
   course.fog.values.push_back(clear);
 }
 
+// Its first model, around the eye.
+void AddSky(const CourseFiles& files, Course& course) {
+  if (!files.hasSky || files.sky.File().NumModels <= 0) return;
+  constexpr u8 kSkyLight = 255;  // the game's ambient light for it, twice full (object/objnodes.cpp)
+  Textures textures(files.skyTextures, false, course.textures);
+  const game::tModelRecord& model = *static_cast<const game::tModelRecord*>(files.sky.File().ModelPointers[0].get());
+  Models(files.sky, textures, course).Add(model, *model.m_MaterialBlock, StillSpots(model, t4Matrix::Identity), {}, nullptr, kSkyLight, true, course.sky);
+}
+
 // --- The way down ---
 
 online::RouteLine LineOf(const game::cPath& path) {
@@ -935,12 +944,7 @@ public:
       if (error) *error = std::format("{} has no start", id);
       return false;
     }
-    if (files.hasSky && files.sky.File().NumModels > 0) {  // its first model, around the eye
-      constexpr u8 kSkyLight = 255;  // the game's ambient light for it, twice full (object/objnodes.cpp)
-      Textures skyTextures(files.skyTextures, false, out.textures);
-      const game::tModelRecord& model = *static_cast<const game::tModelRecord*>(files.sky.File().ModelPointers[0].get());
-      Models(files.sky, skyTextures, out).Add(model, *model.m_MaterialBlock, StillSpots(model, t4Matrix::Identity), {}, nullptr, kSkyLight, true, out.sky);
-    }
+    AddSky(files, out);
     for (LifeThing& t : things) {
       const std::optional<Quad> quad = scripts.Of(t.instance).bends ? scenery.models->QuadOf(file.Instances[t.instance], scripts.Of(t.instance).flat) : std::nullopt;
       if (quad) t.bends = online::CourseSheet{.material = quad->material, .number = static_cast<u32>(t.thing), .uv = quad->uv, .colours = quad->colours}, t.corners = quad->corners, t.out = quad->out;
@@ -958,6 +962,27 @@ public:
     files.textures = {}, files.lightMaps = {}, files.skyTextures = {};  // in the course now
     out.details = MakeCourseDetails(kept, std::move(things), std::move(effects));
     return true;
+  }
+
+  bool LoadSky(std::string_view courseId, Course& out, std::string* error) const override {
+    const std::string_view code = courseId.starts_with(kCoursePrefix) ? courseId.substr(kCoursePrefix.size()) : std::string_view();
+    const auto& courses = games::tricky::EventCourses();
+    const auto known = std::find_if(courses.begin(), courses.end(), [&](const games::tricky::EventCourse& c) { return code == c.code; });
+    if (known == courses.end()) {
+      if (error) *error = std::format("SSX Tricky has no course {}", courseId);
+      return false;
+    }
+    CourseFiles files;
+    if (!files.LoadSky(filesDir_, code, error)) return false;
+    out = {};
+    out.id = std::format("tricky/sky/{}", code), out.name = known->name;
+    AddSky(files, out);
+    AddWeather(known->id, out);
+    if (out.sky.parts.empty()) {
+      if (error) *error = std::format("{} has no sky", courseId);
+      return false;
+    }
+    return online::ValidCourse(out, error);
   }
 
   bool LoadCharacter(std::string_view id, std::string_view outfit, online::Character& out, std::string* error) const override {

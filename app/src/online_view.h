@@ -228,6 +228,7 @@ private:
   const online::RiderState& Me() const { return riders_->State(0); }
   online::RiderState before_, shown_;     // at the last step but one, and as drawn
   online::ThingsNow thingsBefore_;  // and its things then
+  online::ThingsNow thingsShown_;   // and between that and now, for the picture
   double stepsDue_ = 0.0;
   online::Pace pace_;
   double clockSeen_ = 0.0, clockShown_ = 0.0;  // a party's, as last read and as pictures go by it

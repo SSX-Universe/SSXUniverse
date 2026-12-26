@@ -287,15 +287,17 @@ void SettingsScreen::DrawDisplay(Frame& f, DisplaySettings& d, std::string& laun
     d.aspectRatio = kAspectRatios[static_cast<size_t>(aspect)].id;
   }
 
-  // The launcher's look: its own, one from an installed game, or one the player made. The choice is kept while its game isn't installed.
-  std::vector<std::string> styleLabels = {"SSX Universe"};
-  int style = 0;
+  // The launcher's look: its own, that of the game launched last, one from an installed game, or one the
+  // player made. The choice is kept while its game isn't installed.
+  std::vector<std::string> styleLabels = {"SSX Universe", "Last game played"};
+  const int firstListed = static_cast<int>(styleLabels.size());
+  int style = launcherStyle == kLastGameStyle ? 1 : 0;
   for (const StyleChoice& choice : styles_) {
     if (choice.id == launcherStyle) style = static_cast<int>(styleLabels.size());
     styleLabels.push_back(choice.name);
   }
   if (ui::OptionRow(ui, c, theme_, ui::HashId("disp_style"), f.Row(3), "Launcher style", style, styleLabels)) {
-    launcherStyle = style == 0 ? std::string(kDefaultStyle) : styles_[static_cast<size_t>(style - 1)].id;
+    launcherStyle = style == 0 ? kDefaultStyle : style == 1 ? kLastGameStyle : styles_[static_cast<size_t>(style - firstListed)].id;
   }
 
   if (ui::ButtonRow(ui, c, theme_, ui::HashId("disp_reset"), f.Row(4), "Reset display settings", "Reset")) d = DisplaySettings{};
@@ -303,7 +305,7 @@ void SettingsScreen::DrawDisplay(Frame& f, DisplaySettings& d, std::string& laun
   detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 40,
                    "Aspect ratio draws the picture in that shape with black bars around it. 4:3 is how these games looked on");
   detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 76, "the TVs of the PS2 and GameCube era.");
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 116, "Launcher style: installed games can bring their own, made from your copy of the game.");
+  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 116, "Launcher style: games bring their own, made from your copy. \"Last game played\" follows the game you started last.");
   if (!ownStylesDir_.empty()) {
     detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 156, "Your own styles go here, a folder for each (docs/launcher-styles.md says how):");
     detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 192, ownStylesDir_);
