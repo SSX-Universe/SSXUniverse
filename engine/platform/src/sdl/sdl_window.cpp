@@ -454,7 +454,7 @@ private:
 
 }  // namespace
 
-bool Init(bool verbose) {
+bool Init(bool verbose, bool controllers) {
   if (g_initialised) return true;
   SDL_SetLogOutputFunction(SdlLogOutput, nullptr);
   if (verbose) {
@@ -465,12 +465,12 @@ bool Init(bool verbose) {
   SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");  // to us, as Escape, instead of closing the app
   SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
-  if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+  if (!SDL_Init(controllers ? SDL_INIT_VIDEO | SDL_INIT_GAMEPAD : SDL_INIT_VIDEO)) {
     log::Error("SDL_Init failed: {}", SDL_GetError());
     return false;
   }
   g_initialised = true;
-  log::Debug("Video: {}, gamepads ready", SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "none");
+  log::Debug("Video: {}, {}", SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "none", controllers ? "gamepads ready" : "no gamepads");
   int displays = 0;
   if (SDL_DisplayID* const ids = SDL_GetDisplays(&displays)) {
     for (int i = 0; i < displays; ++i) {

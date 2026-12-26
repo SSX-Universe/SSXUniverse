@@ -197,7 +197,7 @@ void PrintUsage() {
       "  --log                   also write the log to a file: a new one for each run in Logs, in the user data folder\n"
       "  --log=PATH              or to this one\n"
       "  --log-details           log the play-by-play too: each time a controller shakes, what a course sounds like, ...\n"
-      "  --background            never show the window or take the focus (for test runs)\n"
+      "  --background            never show the window, take the focus or use a controller (for test runs)\n"
       "  --mute                  a running game plays no sound\n"
       "  --all-games             list the games that aren't started yet (U toggles it)\n"
       "  --fps                   show the frame-rate counter (F3 toggles it)\n"
@@ -1922,7 +1922,7 @@ int main(int argc, char** argv) {
     for (const std::string& line : platform::DescribeSystem()) log::Info("{}", line);
   }
   log::Debug("Startup: windows and input");
-  if (!platform::Init(opt.log)) return CantStart(opt, "The system gives it no window or input.");
+  if (!platform::Init(opt.log, !opt.background)) return CantStart(opt, "The system gives it no window or input.");
   const int code = Run(opt);
   platform::Shutdown();
   log::SetCopy(nullptr);
