@@ -2864,6 +2864,19 @@ index 26a900d..567c79c 100644
      matrix *= rotation;
      float zero = 0.0f; // retail has it ready before the test of the state
      if (MotionState == MS_Ground) {
+diff --git a/src/ai/boarderhandler.h b/src/ai/boarderhandler.h
+index 182fe05..790675c 100644
+--- a/src/ai/boarderhandler.h
++++ b/src/ai/boarderhandler.h
+@@ -159,7 +159,7 @@ public:
+     /* 0x60 */ // int Unknown60; int Unknown64; char Unknown68[8] are left out, which of them is not known
+ };
+ 
+-struct tBoarderRenderVector {
++struct alignas(16) tBoarderRenderVector { // PORT: aligned, as the game also uses them as t4Vector
+     tBoarderRenderVector() {}
+     tBoarderRenderVector(float x, float y, float z, float w)
+     {
 diff --git a/src/ai/boarderrender.cpp b/src/ai/boarderrender.cpp
 index b58499d..6e7b655 100644
 --- a/src/ai/boarderrender.cpp
@@ -4127,107 +4140,365 @@ index 9dab362..ddd6e80 100644
 +}
 +#endif
 diff --git a/src/bx/blockman.cpp b/src/bx/blockman.cpp
-index 7f3db6f..d3ba271 100644
+index 7f3db6f..bbde030 100644
 --- a/src/bx/blockman.cpp
 +++ b/src/bx/blockman.cpp
-@@ -1,6 +1,10 @@
- #include "common.h"
- #include "bx/blockman.h"
- 
-+#ifdef SSX1_PORT
-+void port_note_pool_full(const char* name, int size); // games/ssx/port/game/memory_native.cpp
-+#endif
+@@ -1,130 +1,130 @@
+-#include "common.h"
+-#include "bx/blockman.h"
+-
+-cBlockMan::cBlockMan()
+-{
+-    Start = 0;
+-    Size = 0;
+-    Groups = 0;
+-    NumGroups = 0;
+-}
+-
+-// Allocates one buffer holding the group table and every group's blocks (each with its header), and links each
+-// group's blocks into a free list.
+-void cBlockMan::init(int numPools, const tBlockPoolDesc* descs)
+-{
+-    Size = 0;
+-    for (int i = 0; i < numPools; i++) {
+-        Size += descs[i].NumBlocks * (allignSize(descs[i].BlockSize) + sizeof(tMemBlock));
+-    }
+-    int tableSize = allignSize(numPools * sizeof(tBlockGroup));
+-    Size += tableSize;
+-    char* memory = new ("BlockManMem", 0) char[Size];
+-    NumGroups = numPools;
+-    Start = ps2_ptr_cast<int>(memory);
+-    Groups = ps2_ptr_cast<tBlockGroup*>(memory);
+-    memory += tableSize;
+-    for (int pool = 0; pool < numPools; pool++) {
+-        int blockSize = allignSize(descs[pool].BlockSize);
+-        Groups[pool].FreeBlocks = ps2_ptr_cast<tMemBlock*>(memory);
+-        Groups[pool].MemBlock = memory;
+-        Groups[pool].Size = blockSize;
+-        blockSize += sizeof(tMemBlock);
+-        Groups[pool].NumBlocks = descs[pool].NumBlocks;
+-        memory += Groups[pool].NumBlocks * blockSize;
+-        for (int j = 0; j < Groups[pool].NumBlocks; j++) {
+-            tMemBlock* block = ps2_ptr_cast<tMemBlock*>(Groups[pool].MemBlock + j * blockSize);
+-            tMemBlock* next = ps2_ptr_cast<tMemBlock*>(Groups[pool].MemBlock + (j + 1) * blockSize);
+-            block->Next = j == Groups[pool].NumBlocks - 1 ? 0 : next;
+-        }
+-    }
+-    ASSERT(memory == ps2_ptr_cast<char*>(Start) + Size);
+-}
+-
+-void cBlockMan::purge()
+-{
+-    if (Start) {
+-        delete[] ps2_ptr_cast<char*>(Start);
+-    }
+-    Start = 0;
+-    Size = 0;
+-    Groups = 0;
+-    NumGroups = 0;
+-}
+-
+-// Takes a free block from the first group whose blocks are big enough and still has one; 0 when none does.
+-void* MemPool_Alloc(tMemPool* pool, int size, int flags, const char* name, int arg5, int arg6)
+-{
+-    cBlockMan* man = static_cast<cBlockMan*>(pool);
+-    ASSERT(man->Start != 0);
+-    for (int i = 0; i < man->NumGroups; i++) {
+-        if (man->Groups[i].Size >= size && man->Groups[i].FreeBlocks) {
+-            tMemBlock* block = man->Groups[i].FreeBlocks;
+-            block->Group = i;
+-            man->Groups[i].FreeBlocks = block->Next;
+-            block->Name = name;
+-            block->File = arg5;
+-            block->Line = arg6;
+-            return block + 1;
+-        }
+-    }
+-    return 0;
+-}
+-
+-// MemPool_Alloc for the second pool: its last group is only used when flags has bit 0x04000000.
+-void* blockManAlloc(tMemPool* pool, int size, int flags, const char* name, int arg5, int arg6)
+-{
+-    cBlockMan* man = static_cast<cBlockMan*>(pool);
+-    ASSERT(man->Start != 0);
+-    int numGroups = man->NumGroups;
+-    if (!(flags & 0x04000000)) {
+-        numGroups--;
+-    }
+-    for (int i = 0; i < numGroups; i++) {
+-        if (man->Groups[i].Size >= size && man->Groups[i].FreeBlocks) {
+-            tMemBlock* block = man->Groups[i].FreeBlocks;
+-            block->Group = i;
+-            man->Groups[i].FreeBlocks = block->Next;
+-            block->Name = name;
+-            block->File = arg5;
+-            block->Line = arg6;
+-            return block + 1;
+-        }
+-    }
+-    return 0;
+-}
+-
+-// Puts a block back on the free list of its group.
+-void MemPool_Free(tMemPool* pool, void* data)
+-{
+-    cBlockMan* man = static_cast<cBlockMan*>(pool);
+-    ASSERT(man->Start != 0);
+-    tMemBlock* block = static_cast<tMemBlock*>(data) - 1;
+-    int index = block->Group;
+-    tBlockGroup* group = &man->Groups[index];
+-    ASSERT(index >= 0 && index < man->NumGroups);
+-    unsigned int offset = ps2_ptr_cast<char*>(block) - group->MemBlock;
+-    unsigned int blockSize = group->Size + sizeof(tMemBlock);
+-    ASSERT(offset % blockSize == 0);
+-    ASSERT(offset / blockSize < group->NumBlocks);
+-    block->Next = group->FreeBlocks;
+-    group->FreeBlocks = block;
+-}
+-
+-// The first pool, constructed here; the second (gBlockMan) has no constructor call. realmem.h declares both as
+-// plain tMemPool for its C interface, so the object is defined under another C++ name with retail's symbol.
+-// To be removed when the pools are declared as cBlockMan in a header of the game's own.
+-cBlockMan BlockManPool asm("D_00298590");
+-
+-// Frees a block: back to the game's pool it came from, otherwise to REAL. A copy of an inline function of a header
+-// (other units end with the same code); nothing in this file calls it.
+-void blockManFreeBlock(void* block)
+-{
+-    if (isInPool(&D_00298590, block)) {
+-        MemPool_Free(&D_00298590, block);
+-    } else if (isInPool(&gBlockMan, block)) {
+-        MemPool_Free(&gBlockMan, block);
+-    } else {
+-        REAL__MEM_free(block);
+-    }
+-}
++#include "common.h"
++#include "bx/blockman.h"
 +
- cBlockMan::cBlockMan()
- {
-     Start = 0;
-@@ -13,19 +17,39 @@ cBlockMan::cBlockMan()
- // group's blocks into a free list.
- void cBlockMan::init(int numPools, const tBlockPoolDesc* descs)
- {
-+#ifdef SSX1_PORT
-+    // PORT: the size under another name until the pool is ready. operator delete takes a block between Start and
-+    // Start + Size for one of the pool's, and the loading screen is drawn, and frees its buffers, on another thread:
-+    // with Size set and Start still 0 those looked like the pool's (games/ssx/port/game/memory_native.cpp).
-+    int total = 0;
-+#else
-     Size = 0;
-+#endif
-     for (int i = 0; i < numPools; i++) {
-+#ifdef SSX1_PORT
-+        total += descs[i].NumBlocks * (nativeBlockSize(descs[i].BlockSize) + sizeof(tMemBlock));
-+#else
-         Size += descs[i].NumBlocks * (allignSize(descs[i].BlockSize) + sizeof(tMemBlock));
-+#endif
-     }
-     int tableSize = allignSize(numPools * sizeof(tBlockGroup));
-+#ifdef SSX1_PORT
-+    total += tableSize;
-+    char* memory = new ("BlockManMem", 0) char[total];
-+#else
-     Size += tableSize;
-     char* memory = new ("BlockManMem", 0) char[Size];
-+#endif
-     NumGroups = numPools;
-     Start = ps2_ptr_cast<int>(memory);
-     Groups = ps2_ptr_cast<tBlockGroup*>(memory);
-     memory += tableSize;
-     for (int pool = 0; pool < numPools; pool++) {
-+#ifdef SSX1_PORT
-+        int blockSize = nativeBlockSize(descs[pool].BlockSize);
-+#else
-         int blockSize = allignSize(descs[pool].BlockSize);
-+#endif
-         Groups[pool].FreeBlocks = ps2_ptr_cast<tMemBlock*>(memory);
-         Groups[pool].MemBlock = memory;
-         Groups[pool].Size = blockSize;
-@@ -91,7 +115,18 @@ void* blockManAlloc(tMemPool* pool, int size, int flags, const char* name, int a
-             return block + 1;
-         }
-     }
-+#ifdef SSX1_PORT
-+    // PORT: no block left, or none big enough: the game heap instead, which operator delete sends it back to (it is
-+    // outside the pool's range). Retail returned 0 here, and its callers don't check (games/ssx/port).
-+    static int s_noted;
-+    if (!s_noted) {
-+        s_noted = 1;
-+        port_note_pool_full(name, size);
++cBlockMan::cBlockMan()
++{
++    Start = 0;
++    Size = 0;
++    Groups = 0;
++    NumGroups = 0;
++}
++
++// Allocates one buffer holding the group table and every group's blocks (each with its header), and links each
++// group's blocks into a free list.
++void cBlockMan::init(int numPools, const tBlockPoolDesc* descs)
++{
++    Size = 0;
++    for (int i = 0; i < numPools; i++) {
++        Size += descs[i].NumBlocks * (allignSize(descs[i].BlockSize) + sizeof(tMemBlock));
 +    }
-+    return REAL__MEM_alloc(name, size, flags & 0x3FFFFFF);
-+#else
-     return 0;
-+#endif
- }
- 
- // Puts a block back on the free list of its group.
++    int tableSize = allignSize(numPools * sizeof(tBlockGroup));
++    Size += tableSize;
++    char* memory = new ("BlockManMem", 0) char[Size];
++    NumGroups = numPools;
++    Start = ps2_ptr_cast<int>(memory);
++    Groups = ps2_ptr_cast<tBlockGroup*>(memory);
++    memory += tableSize;
++    for (int pool = 0; pool < numPools; pool++) {
++        int blockSize = allignSize(descs[pool].BlockSize);
++        Groups[pool].FreeBlocks = ps2_ptr_cast<tMemBlock*>(memory);
++        Groups[pool].MemBlock = memory;
++        Groups[pool].Size = blockSize;
++        blockSize += sizeof(tMemBlock);
++        Groups[pool].NumBlocks = descs[pool].NumBlocks;
++        memory += Groups[pool].NumBlocks * blockSize;
++        for (int j = 0; j < Groups[pool].NumBlocks; j++) {
++            tMemBlock* block = ps2_ptr_cast<tMemBlock*>(Groups[pool].MemBlock + j * blockSize);
++            tMemBlock* next = ps2_ptr_cast<tMemBlock*>(Groups[pool].MemBlock + (j + 1) * blockSize);
++            block->Next = j == Groups[pool].NumBlocks - 1 ? 0 : next;
++        }
++    }
++    ASSERT(memory == ps2_ptr_cast<char*>(Start) + Size);
++}
++
++void cBlockMan::purge()
++{
++    if (Start) {
++        delete[] ps2_ptr_cast<char*>(Start);
++    }
++    Start = 0;
++    Size = 0;
++    Groups = 0;
++    NumGroups = 0;
++}
++
++// Takes a free block from the first group whose blocks are big enough and still has one; 0 when none does.
++void* MemPool_Alloc(tMemPool* pool, int size, int flags, const char* name, int arg5, int arg6)
++{
++    cBlockMan* man = static_cast<cBlockMan*>(pool);
++    ASSERT(man->Start != 0);
++    for (int i = 0; i < man->NumGroups; i++) {
++        if (man->Groups[i].Size >= size && man->Groups[i].FreeBlocks) {
++            tMemBlock* block = man->Groups[i].FreeBlocks;
++            block->Group = i;
++            man->Groups[i].FreeBlocks = block->Next;
++            block->Name = name;
++            block->File = arg5;
++            block->Line = arg6;
++            return block + 1;
++        }
++    }
++    return 0;
++}
++
++// MemPool_Alloc for the second pool: its last group is only used when flags has bit 0x04000000.
++void* blockManAlloc(tMemPool* pool, int size, int flags, const char* name, int arg5, int arg6)
++{
++    cBlockMan* man = static_cast<cBlockMan*>(pool);
++    ASSERT(man->Start != 0);
++    int numGroups = man->NumGroups;
++    if (!(flags & 0x04000000)) {
++        numGroups--;
++    }
++    for (int i = 0; i < numGroups; i++) {
++        if (man->Groups[i].Size >= size && man->Groups[i].FreeBlocks) {
++            tMemBlock* block = man->Groups[i].FreeBlocks;
++            block->Group = i;
++            man->Groups[i].FreeBlocks = block->Next;
++            block->Name = name;
++            block->File = arg5;
++            block->Line = arg6;
++            return block + 1;
++        }
++    }
++    return 0;
++}
++
++// Puts a block back on the free list of its group.
++void MemPool_Free(tMemPool* pool, void* data)
++{
++    cBlockMan* man = static_cast<cBlockMan*>(pool);
++    ASSERT(man->Start != 0);
++    tMemBlock* block = static_cast<tMemBlock*>(data) - 1;
++    int index = block->Group;
++    tBlockGroup* group = &man->Groups[index];
++    ASSERT(index >= 0 && index < man->NumGroups);
++    unsigned int offset = ps2_ptr_cast<char*>(block) - group->MemBlock;
++    unsigned int blockSize = group->Size + sizeof(tMemBlock);
++    ASSERT(offset % blockSize == 0);
++    ASSERT(offset / blockSize < group->NumBlocks);
++    block->Next = group->FreeBlocks;
++    group->FreeBlocks = block;
++}
++
++// The first pool, constructed here; the second (gBlockMan) has no constructor call. realmem.h declares both as
++// plain tMemPool for its C interface, so the object is defined under another C++ name with retail's symbol.
++// To be removed when the pools are declared as cBlockMan in a header of the game's own.
++cBlockMan BlockManPool asm("D_00298590");
++
++// Frees a block: back to the game's pool it came from, otherwise to REAL. A copy of an inline function of a header
++// (other units end with the same code); nothing in this file calls it.
++void blockManFreeBlock(void* block)
++{
++    if (isInPool(&D_00298590, block)) {
++        MemPool_Free(&D_00298590, block);
++    } else if (isInPool(&gBlockMan, block)) {
++        MemPool_Free(&gBlockMan, block);
++    } else {
++        REAL__MEM_free(block);
++    }
++}
 diff --git a/src/bx/blockman.h b/src/bx/blockman.h
-index efd8408..462b0ac 100644
+index efd8408..f21b072 100644
 --- a/src/bx/blockman.h
 +++ b/src/bx/blockman.h
-@@ -10,8 +10,8 @@
- struct tMemBlock {
-     /* 0x0 */ int Group;
-     union {
+@@ -1,45 +1,45 @@
+-// From the SSX Tricky decomp (GlitcherOG/SSXTrickyDecomp, commit 14b0829, 2026-12-24), checked against this
+-// game's bx/blockman: the layouts are the same; the functions' addresses are this game's.
+-#ifndef BX_BLOCKMAN_H
+-#define BX_BLOCKMAN_H
+-
+-#include "realmem.h"
+-
+-// The header in front of every block handed out by cBlockMan. A free block links to the next one of its group; an
+-// allocated one holds the debug name instead. Size 0x10.
+-struct tMemBlock {
+-    /* 0x0 */ int Group;
+-    union {
 -        /* 0x4 */ tMemBlock* Next;
 -        /* 0x4 */ const char* Name;
-+        /* 0x4 */ ps2::ptr32<tMemBlock> Next;
-+        /* 0x4 */ ps2::ptr32<const char> Name;
-     };
-     /* 0x8 */ int File; // the allocation's last two arguments (SSX 3's PSP build has a file and a line)
-     /* 0xC */ int Line;
-@@ -38,6 +38,12 @@ public:
-     cBlockMan(); // 0x210580
-     // Rounds a size up to a multiple of 16 (SSX 3's name and spelling; the alignment is a member there).
-     static int allignSize(int size) { return (size + 15) / 16 * 16; }
-+#ifdef SSX1_PORT
-+    // PORT: a block's size natively, for the descriptor's PS2 size. The port's objects are larger (8-byte pointers
-+    // and vtable pointers), so each block is twice its PS2 size; what fits in none still comes from the game heap
-+    // (MemPool_Alloc), so nothing fails when a scene needs more than the pools hold.
-+    static int nativeBlockSize(int size) { return allignSize(size * 2); }
-+#endif
-     void init(int numPools, const tBlockPoolDesc* descs);
-     void purge(); // frees the memory
- };
+-    };
+-    /* 0x8 */ int File; // the allocation's last two arguments (SSX 3's PSP build has a file and a line)
+-    /* 0xC */ int Line;
+-};
+-
+-// One group of fixed-size blocks (SSX 3's names, in Tricky's older order). Size 0x10.
+-struct tBlockGroup {
+-    /* 0x0 */ int NumBlocks;
+-    /* 0x4 */ unsigned int Size; // of one block, without its header
+-    /* 0x8 */ tMemBlock* FreeBlocks;
+-    /* 0xC */ char* MemBlock;
+-};
+-
+-// The groups to make.
+-struct tBlockPoolDesc {
+-    /* 0x0 */ int NumBlocks;
+-    /* 0x4 */ int BlockSize;
+-};
+-
+-// The fixed-size block allocator (SSX 3's cBlockMan; both allocate their memory as "BlockManMem"). realmem.h
+-// declares its data as tMemPool for the C callers: Start 0x0, Size 0x4, Groups 0x8, NumGroups 0xC. Size 0x10.
+-class cBlockMan : public tMemPool {
+-public:
+-    cBlockMan(); // 0x210580
+-    // Rounds a size up to a multiple of 16 (SSX 3's name and spelling; the alignment is a member there).
+-    static int allignSize(int size) { return (size + 15) / 16 * 16; }
+-    void init(int numPools, const tBlockPoolDesc* descs);
+-    void purge(); // frees the memory
+-};
+-
+-#endif /* BX_BLOCKMAN_H */
++// From the SSX Tricky decomp (GlitcherOG/SSXTrickyDecomp, commit 14b0829, 2026-12-24), checked against this
++// game's bx/blockman: the layouts are the same; the functions' addresses are this game's.
++#ifndef BX_BLOCKMAN_H
++#define BX_BLOCKMAN_H
++
++#include "realmem.h"
++
++// The header in front of every block handed out by cBlockMan. A free block links to the next one of its group; an
++// allocated one holds the debug name instead. Size 0x10.
++struct tMemBlock {
++    /* 0x0 */ int Group;
++    union {
++        /* 0x4 */ tMemBlock* Next;
++        /* 0x4 */ const char* Name;
++    };
++    /* 0x8 */ int File; // the allocation's last two arguments (SSX 3's PSP build has a file and a line)
++    /* 0xC */ int Line;
++};
++
++// One group of fixed-size blocks (SSX 3's names, in Tricky's older order). Size 0x10.
++struct tBlockGroup {
++    /* 0x0 */ int NumBlocks;
++    /* 0x4 */ unsigned int Size; // of one block, without its header
++    /* 0x8 */ tMemBlock* FreeBlocks;
++    /* 0xC */ char* MemBlock;
++};
++
++// The groups to make.
++struct tBlockPoolDesc {
++    /* 0x0 */ int NumBlocks;
++    /* 0x4 */ int BlockSize;
++};
++
++// The fixed-size block allocator (SSX 3's cBlockMan; both allocate their memory as "BlockManMem"). realmem.h
++// declares its data as tMemPool for the C callers: Start 0x0, Size 0x4, Groups 0x8, NumGroups 0xC. Size 0x10.
++class cBlockMan : public tMemPool {
++public:
++    cBlockMan(); // 0x210580
++    // Rounds a size up to a multiple of 16 (SSX 3's name and spelling; the alignment is a member there).
++    static int allignSize(int size) { return (size + 15) / 16 * 16; }
++    void init(int numPools, const tBlockPoolDesc* descs);
++    void purge(); // frees the memory
++};
++
++#endif /* BX_BLOCKMAN_H */
 diff --git a/src/bx/bxobjnode.cpp b/src/bx/bxobjnode.cpp
 index 2c39b47..92fc5c2 100644
 --- a/src/bx/bxobjnode.cpp
@@ -4310,6 +4581,26 @@ index 2c39b47..92fc5c2 100644
  }
  
  // The animated object a controller node is part of. The node must have bit 8 of its type set.
+diff --git a/src/bx/bxutil.cpp b/src/bx/bxutil.cpp
+index 14c1905..e4eaad2 100644
+--- a/src/bx/bxutil.cpp
++++ b/src/bx/bxutil.cpp
+@@ -79,6 +79,7 @@ void restoreAIRandom(cBxReplayFrame* data)
+ // place; this game's printf is debug_printf.
+ void printMemoryBlocks()
+ {
++#ifndef SSX1_PORT // PORT: the heap is the port's (games/ssx/port/game/memory_native.cpp)
+     int freeTotal = 0;
+     int usedTotal = 0;
+ 
+@@ -116,6 +117,7 @@ void printMemoryBlocks()
+ 
+     debug_printf("\nMemory used/free/total: %d/%d/%d\n", usedTotal, freeTotal, usedTotal + freeTotal);
+     debug_printf(D_002985D0);
++#endif
+ }
+ 
+ // The file's data, in retail's order. It is defined down here so that the static initialiser keeps its name.
 diff --git a/src/bx/math3d.cpp b/src/bx/math3d.cpp
 index 59f8919..1221320 100644
 --- a/src/bx/math3d.cpp
@@ -6999,32 +7290,515 @@ index 29ff895..46a883e 100644
  
  #endif /* MATH_VU0MICRO_H */
 diff --git a/src/mem/memclass.cpp b/src/mem/memclass.cpp
-index 49bc61d..6ababd2 100644
+index 49bc61d..800c54e 100644
 --- a/src/mem/memclass.cpp
 +++ b/src/mem/memclass.cpp
-@@ -3,7 +3,7 @@
- #include "memclass.h"
- #include "realthread.h"
- 
+@@ -1,180 +1,180 @@
+-#include "common.h"
+-
+-#include "memclass.h"
+-#include "realthread.h"
+-
 -extern int mb_default; // the default memory flags
-+extern "C" int mb_default; // the default memory flags
- extern "C" int sprintf(char* dest, const char* format, ...); // sprintf
- 
- // The bytes a block of this class takes after its data: the class's extra, and the name when the class keeps names.
+-extern "C" int sprintf(char* dest, const char* format, ...); // sprintf
+-
+-// The bytes a block of this class takes after its data: the class's extra, and the name when the class keeps names.
+-extern "C" int MEM_blockinfosize(const char* name, int flags)
+-{
+-    return MEM_infosize(name, flags);
+-}
+-
+-// Writes a block's header, end mark and name; returns the length of it all.
+-extern "C" int MEM_initblock(MEMBLOCK* block, const char* name, int size, int infosize, int type, MEMBLOCK* prev,
+-                             MEMBLOCK* next)
+-{
+-    block->signature = 0x424D;
+-    block->next = next;
+-    block->prev = prev;
+-    block->type = type;
+-    block->size = size;
+-    char* tail = ps2_ptr_cast<char*>(block + 1) + size;
+-    if (type & 0x200) {
+-        putm(tail, 0x42454E44, 4);
+-    }
+-    if (type & 0x800) {
+-        puti(tail + 0xC, 0, 4);
+-    }
+-    tail += infosize;
+-    if (name != 0 && (type & 0x100)) {
+-        libc__strcpy_newlib_(tail, name);
+-        tail += libc__strlen(tail) + 1;
+-    }
+-    return tail - ps2_ptr_cast<char*>(block);
+-}
+-
+-extern "C" int MEMCLASS_reset(void)
+-{
+-    MEM_fill(memclass, 0, sizeof(memclass));
+-    return 1;
+-}
+-
+-// Lays out a class over the memory: a low block holding the class, one free block and a high end block. Returns the
+-// free block's size.
+-int MEMCLASS_create(int classID, const char* name, void* memory, int size, int minBlock, int alignment, int infosize,
+-                  int endmarks, int arg9, int names, int lock, int (*arg12)(void))
+-{
+-    char buf[256];
+-    int flags = classID;
+-    if (endmarks) {
+-        flags |= 0x200;
+-    }
+-    if (names) {
+-        flags |= 0x100;
+-    }
+-    MEMBLOCK* bottom = static_cast<MEMBLOCK*>(memory);
+-    MEMCLASS* mem = ps2_ptr_cast<MEMCLASS*>(bottom + 1);
+-    FREEBLOCK* head = &mem->freehead;
+-    MEMBLOCK* block = ps2_ptr_cast<MEMBLOCK*>(
+-        ((ps2_ptr_cast<int>(ps2_ptr_cast<char*>(head) + (infosize + 0x50)) + 0x10 + (alignment - 1)) & -alignment) - 0x10);
+-    MEMBLOCK* top = ps2_ptr_cast<MEMBLOCK*>(ps2_ptr_cast<char*>(bottom) + size - (infosize + 0x30));
+-    sprintf(buf, "%s LOW", name);
+-    MEM_initblock(bottom, buf, sizeof(MEMCLASS), infosize, flags | 0x8000, 0, block);
+-    MEM_initblock(block, 0, ps2_ptr_cast<char*>(top) - ps2_ptr_cast<char*>(block) - sizeof(MEMBLOCK), infosize,
+-                  flags, bottom, top);
+-    sprintf(buf, "%s HIGH", name);
+-    MEM_initblock(top, buf, 0, infosize, flags | 0x8010, block, 0);
+-    memclass[classID & 0xF] = mem;
+-    MEM_fill(mem, 0, sizeof(MEMCLASS));
+-    libc__strcpy_newlib_(mem->name, name);
+-    bottom->signature = 0x4253;
+-    top->signature = 0x4253;
+-    mem->freehead.signature = 0x4253;
+-    mem->freehead.nextfree = &mem->freehead;
+-    mem->freehead.prevfree = &mem->freehead;
+-    mem->freehead.size = 0x7FFFFFFF;
+-    mem->defaultalign = minBlock;
+-    mem->align = alignment;
+-    mem->infosize = infosize;
+-    mem->flags = flags;
+-    mem->Unknown3C = arg12;
+-    mem->bottomblock = bottom;
+-    mem->topblock = top;
+-    mem->mutex = 0;
+-    FREE_add(mem, block);
+-    if (lock) {
+-        mem->mutex = createThreadLock();
+-    }
+-    return block->size;
+-}
+-
+-// Frees every block of a class but its end blocks.
+-void MEMCLASS_freeblocks(int classID)
+-{
+-    MEMBLOCK* block = static_cast<MEMBLOCK*>(memclass[classID & 0xF]->bottomblock);
+-    while (block) {
+-        if (!(block->type & 0x8000)) {
+-            REAL__MEM_free(block + 1);
+-        }
+-        block = block->next;
+-    }
+-}
+-
+-extern "C" int MEMCLASS_remove(int classID)
+-{
+-    MEMCLASS** slot = &memclass[classID & 0xF];
+-    MEMCLASS* mem = *slot;
+-    int result = 0;
+-
+-    if (mem != 0) {
+-        if (mem->mutex) {
+-            destroyThreadLock(mem->mutex);
+-        }
+-        MEM_fill(mem, 0, 0x40);
+-        *slot = 0;
+-        result = 1;
+-    }
+-    return result;
+-}
+-
+-// The first unused class id from 3 up.
+-int MEMCLASS_getfree(void)
+-{
+-    int i;
+-    for (i = 3; i < 16 && memclass[i] != 0; i++) {
+-    }
+-    return i;
+-}
+-
+-// The size of the largest free block of the class of classID, or 0. The list's head (signature 0x4253) has the
+-// largest size of all, so it ends the walk.
+-inline int MEM_largest(int classID)
+-{
+-    FREEBLOCK* block = memclass[classID & 0xF]->freehead.nextfree;
+-    FREEBLOCK* found = 0;
+-    int largest = 0;
+-    for (;;) {
+-        if (block->size > largest) {
+-            if (block->signature == 0x4253) {
+-                break;
+-            }
+-            found = block;
+-            largest = found->size;
+-        }
+-        block = block->nextfree;
+-    }
+-    int size = 0;
+-    if (found) {
+-        size = found->size;
+-    }
+-    do { // a macro that is empty in this build, as in Tricky: it aligns the label before the return
+-    } while (0);
+-    return size;
+-}
+-
+-// The size of the default class's largest free block with its header, or 0. The list's head (signature 0x4253) has
+-// the largest size of all, so it ends the walk.
+-int MEM_largestunused(void)
+-{
+-    return MEM_largest(mb_default);
+-}
+-
+-// MEM_largestunused for the class of classID.
+-int MEMCLASS_largestunused(int classID)
+-{
+-    return MEM_largest(classID);
+-}
+-
+-// The total free memory of the default class.
+-int MEM_totalunused(void)
+-{
+-    FREEBLOCK* block = memclass[mb_default & 0xF]->freehead.nextfree;
+-    int total;
+-    for (total = 0; block->signature != 0x4253; block = block->nextfree) {
+-        total += block->size;
+-    }
+-    return total;
+-}
++#include "common.h"
++
++#include "memclass.h"
++#include "realthread.h"
++
++extern int mb_default; // the default memory flags
++extern "C" int sprintf(char* dest, const char* format, ...); // sprintf
++
++// The bytes a block of this class takes after its data: the class's extra, and the name when the class keeps names.
++extern "C" int MEM_blockinfosize(const char* name, int flags)
++{
++    return MEM_infosize(name, flags);
++}
++
++// Writes a block's header, end mark and name; returns the length of it all.
++extern "C" int MEM_initblock(MEMBLOCK* block, const char* name, int size, int infosize, int type, MEMBLOCK* prev,
++                             MEMBLOCK* next)
++{
++    block->signature = 0x424D;
++    block->next = next;
++    block->prev = prev;
++    block->type = type;
++    block->size = size;
++    char* tail = ps2_ptr_cast<char*>(block + 1) + size;
++    if (type & 0x200) {
++        putm(tail, 0x42454E44, 4);
++    }
++    if (type & 0x800) {
++        puti(tail + 0xC, 0, 4);
++    }
++    tail += infosize;
++    if (name != 0 && (type & 0x100)) {
++        libc__strcpy_newlib_(tail, name);
++        tail += libc__strlen(tail) + 1;
++    }
++    return tail - ps2_ptr_cast<char*>(block);
++}
++
++extern "C" int MEMCLASS_reset(void)
++{
++    MEM_fill(memclass, 0, sizeof(memclass));
++    return 1;
++}
++
++// Lays out a class over the memory: a low block holding the class, one free block and a high end block. Returns the
++// free block's size.
++int MEMCLASS_create(int classID, const char* name, void* memory, int size, int minBlock, int alignment, int infosize,
++                  int endmarks, int arg9, int names, int lock, int (*arg12)(void))
++{
++    char buf[256];
++    int flags = classID;
++    if (endmarks) {
++        flags |= 0x200;
++    }
++    if (names) {
++        flags |= 0x100;
++    }
++    MEMBLOCK* bottom = static_cast<MEMBLOCK*>(memory);
++    MEMCLASS* mem = ps2_ptr_cast<MEMCLASS*>(bottom + 1);
++    FREEBLOCK* head = &mem->freehead;
++    MEMBLOCK* block = ps2_ptr_cast<MEMBLOCK*>(
++        ((ps2_ptr_cast<int>(ps2_ptr_cast<char*>(head) + (infosize + 0x50)) + 0x10 + (alignment - 1)) & -alignment) - 0x10);
++    MEMBLOCK* top = ps2_ptr_cast<MEMBLOCK*>(ps2_ptr_cast<char*>(bottom) + size - (infosize + 0x30));
++    sprintf(buf, "%s LOW", name);
++    MEM_initblock(bottom, buf, sizeof(MEMCLASS), infosize, flags | 0x8000, 0, block);
++    MEM_initblock(block, 0, ps2_ptr_cast<char*>(top) - ps2_ptr_cast<char*>(block) - sizeof(MEMBLOCK), infosize,
++                  flags, bottom, top);
++    sprintf(buf, "%s HIGH", name);
++    MEM_initblock(top, buf, 0, infosize, flags | 0x8010, block, 0);
++    memclass[classID & 0xF] = mem;
++    MEM_fill(mem, 0, sizeof(MEMCLASS));
++    libc__strcpy_newlib_(mem->name, name);
++    bottom->signature = 0x4253;
++    top->signature = 0x4253;
++    mem->freehead.signature = 0x4253;
++    mem->freehead.nextfree = &mem->freehead;
++    mem->freehead.prevfree = &mem->freehead;
++    mem->freehead.size = 0x7FFFFFFF;
++    mem->defaultalign = minBlock;
++    mem->align = alignment;
++    mem->infosize = infosize;
++    mem->flags = flags;
++    mem->Unknown3C = arg12;
++    mem->bottomblock = bottom;
++    mem->topblock = top;
++    mem->mutex = 0;
++    FREE_add(mem, block);
++    if (lock) {
++        mem->mutex = createThreadLock();
++    }
++    return block->size;
++}
++
++// Frees every block of a class but its end blocks.
++void MEMCLASS_freeblocks(int classID)
++{
++    MEMBLOCK* block = static_cast<MEMBLOCK*>(memclass[classID & 0xF]->bottomblock);
++    while (block) {
++        if (!(block->type & 0x8000)) {
++            REAL__MEM_free(block + 1);
++        }
++        block = block->next;
++    }
++}
++
++extern "C" int MEMCLASS_remove(int classID)
++{
++    MEMCLASS** slot = &memclass[classID & 0xF];
++    MEMCLASS* mem = *slot;
++    int result = 0;
++
++    if (mem != 0) {
++        if (mem->mutex) {
++            destroyThreadLock(mem->mutex);
++        }
++        MEM_fill(mem, 0, 0x40);
++        *slot = 0;
++        result = 1;
++    }
++    return result;
++}
++
++// The first unused class id from 3 up.
++int MEMCLASS_getfree(void)
++{
++    int i;
++    for (i = 3; i < 16 && memclass[i] != 0; i++) {
++    }
++    return i;
++}
++
++// The size of the largest free block of the class of classID, or 0. The list's head (signature 0x4253) has the
++// largest size of all, so it ends the walk.
++inline int MEM_largest(int classID)
++{
++    FREEBLOCK* block = memclass[classID & 0xF]->freehead.nextfree;
++    FREEBLOCK* found = 0;
++    int largest = 0;
++    for (;;) {
++        if (block->size > largest) {
++            if (block->signature == 0x4253) {
++                break;
++            }
++            found = block;
++            largest = found->size;
++        }
++        block = block->nextfree;
++    }
++    int size = 0;
++    if (found) {
++        size = found->size;
++    }
++    do { // a macro that is empty in this build, as in Tricky: it aligns the label before the return
++    } while (0);
++    return size;
++}
++
++// The size of the default class's largest free block with its header, or 0. The list's head (signature 0x4253) has
++// the largest size of all, so it ends the walk.
++int MEM_largestunused(void)
++{
++    return MEM_largest(mb_default);
++}
++
++// MEM_largestunused for the class of classID.
++int MEMCLASS_largestunused(int classID)
++{
++    return MEM_largest(classID);
++}
++
++// The total free memory of the default class.
++int MEM_totalunused(void)
++{
++    FREEBLOCK* block = memclass[mb_default & 0xF]->freehead.nextfree;
++    int total;
++    for (total = 0; block->signature != 0x4253; block = block->nextfree) {
++        total += block->size;
++    }
++    return total;
++}
 diff --git a/src/mem/meminit.cpp b/src/mem/meminit.cpp
-index 2848641..081c88f 100644
+index 2848641..52d4336 100644
 --- a/src/mem/meminit.cpp
 +++ b/src/mem/meminit.cpp
-@@ -3,7 +3,8 @@
- #include "memclass.h"
- extern int gMemReserve;         // bytes left to the rest of the program
- extern void* gDefaultHeap;       // the memory the classes were set up in
+@@ -1,70 +1,70 @@
+-#include "common.h"
+-
+-#include "memclass.h"
+-extern int gMemReserve;         // bytes left to the rest of the program
+-extern void* gDefaultHeap;       // the memory the classes were set up in
 -extern char end;                // the end of the program (the linker's symbol; the assembler never puts it on $gp)
-+static char end; // PORT: never used: the port sets the memory up
-+//               // the end of the program (the linker's symbol; the assembler never puts it on $gp)
- extern "C" {
- void* func_002645C0(void); // the end of memory
- void* func_00259AC0(int size);
+-extern "C" {
+-void* func_002645C0(void); // the end of memory
+-void* func_00259AC0(int size);
+-void REAL_addexit(void (*function)(void));
+-void MEM_shutdown(void);
+-int func_0023B458(void);
+-}
+-int MEMCLASS_create(int classID, const char* name, void* memory, int size, int minBlock, int alignment, int infosize,
+-                  int endmarks, int arg9, int names, int lock, int (*arg12)(void));
+-
+-// Sets up the main memory class in all the free memory.
+-extern "C" int MEM_initall(void)
+-{
+-    int size = ps2_ptr_cast<int>(func_002645C0()) - ps2_ptr_cast<int>(&end) - gMemReserve;
+-    REAL_addexit(MEM_shutdown);
+-    void* memory = func_00259AC0(size);
+-
+-    if (memory != 0) {
+-        gDefaultHeap = memory;
+-        int result = MEMCLASS_create(0, "RAM", memory, size, 0x40, 0x80, 0, 0, 0, 0, 1, func_0023B458);
+-        memclass[1] = memclass[0];
+-        if (gDefaultHeap == 0) {
+-            gDefaultHeap = memory;
+-        }
+-        return result;
+-    }
+-    gDefaultHeap = 0;
+-    return 0;
+-}
+-
+-
+-// Sets up the main memory class in the caller's memory.
+-extern "C" int MEM_initadr(void* memory, int size)
+-{
+-    int free = MEMCLASS_create(0, "RAM", memory, size, 0x40, 0x80, 0, 0, 0, 0, 1, func_0023B458);
+-
+-    memclass[1] = memclass[0];
+-    if (gDefaultHeap == 0) {
+-        gDefaultHeap = memory;
+-    }
+-    return free;
+-}
+-
+-// Sets up the main memory class in an allocation of the given size.
+-extern "C" int MEM_initsize(int size)
+-{
+-    REAL_addexit(MEM_shutdown);
+-    void* memory = func_00259AC0(size);
+-
+-    if (memory != 0) {
+-        gDefaultHeap = memory;
+-        int result = MEMCLASS_create(0, "RAM", memory, size, 0x40, 0x80, 0, 0, 0, 0, 1, func_0023B458);
+-        memclass[1] = memclass[0];
+-        if (gDefaultHeap == 0) {
+-            gDefaultHeap = memory;
+-        }
+-        return result;
+-    }
+-    gDefaultHeap = 0;
+-    return 0;
+-}
+-
+-// The unit's small variables.
+-int gMemReserve = 0x2000;
++#include "common.h"
++
++#include "memclass.h"
++extern int gMemReserve;         // bytes left to the rest of the program
++extern void* gDefaultHeap;       // the memory the classes were set up in
++extern char end;                // the end of the program (the linker's symbol; the assembler never puts it on $gp)
++extern "C" {
++void* func_002645C0(void); // the end of memory
++void* func_00259AC0(int size);
++void REAL_addexit(void (*function)(void));
++void MEM_shutdown(void);
++int func_0023B458(void);
++}
++int MEMCLASS_create(int classID, const char* name, void* memory, int size, int minBlock, int alignment, int infosize,
++                  int endmarks, int arg9, int names, int lock, int (*arg12)(void));
++
++// Sets up the main memory class in all the free memory.
++extern "C" int MEM_initall(void)
++{
++    int size = ps2_ptr_cast<int>(func_002645C0()) - ps2_ptr_cast<int>(&end) - gMemReserve;
++    REAL_addexit(MEM_shutdown);
++    void* memory = func_00259AC0(size);
++
++    if (memory != 0) {
++        gDefaultHeap = memory;
++        int result = MEMCLASS_create(0, "RAM", memory, size, 0x40, 0x80, 0, 0, 0, 0, 1, func_0023B458);
++        memclass[1] = memclass[0];
++        if (gDefaultHeap == 0) {
++            gDefaultHeap = memory;
++        }
++        return result;
++    }
++    gDefaultHeap = 0;
++    return 0;
++}
++
++
++// Sets up the main memory class in the caller's memory.
++extern "C" int MEM_initadr(void* memory, int size)
++{
++    int free = MEMCLASS_create(0, "RAM", memory, size, 0x40, 0x80, 0, 0, 0, 0, 1, func_0023B458);
++
++    memclass[1] = memclass[0];
++    if (gDefaultHeap == 0) {
++        gDefaultHeap = memory;
++    }
++    return free;
++}
++
++// Sets up the main memory class in an allocation of the given size.
++extern "C" int MEM_initsize(int size)
++{
++    REAL_addexit(MEM_shutdown);
++    void* memory = func_00259AC0(size);
++
++    if (memory != 0) {
++        gDefaultHeap = memory;
++        int result = MEMCLASS_create(0, "RAM", memory, size, 0x40, 0x80, 0, 0, 0, 0, 1, func_0023B458);
++        memclass[1] = memclass[0];
++        if (gDefaultHeap == 0) {
++            gDefaultHeap = memory;
++        }
++        return result;
++    }
++    gDefaultHeap = 0;
++    return 0;
++}
++
++// The unit's small variables.
++int gMemReserve = 0x2000;
 diff --git a/src/object/animobject.cpp b/src/object/animobject.cpp
 index cd42379..d6e4d54 100644
 --- a/src/object/animobject.cpp
@@ -10346,6 +11120,129 @@ index dc08479..8ebb624 100644
  void bxLogPrint(const char* format, ...); // a print (unnamed)
  
  // The speech library and libc (unnamed here). By their use against Tricky's code: SPCH_AddBank is
+diff --git a/src/sound/streamsys.cpp b/src/sound/streamsys.cpp
+index d8848aa..8a10886 100644
+--- a/src/sound/streamsys.cpp
++++ b/src/sound/streamsys.cpp
+@@ -229,6 +229,13 @@ int cStreamInstance::Requests()
+     return status.outstandingrequests;
+ }
+ 
++// PORT: the speech asks for the time left of a stream -1 when it plays no second one, and retail read the word before the
++// array for it.
++static inline bool portHasStream(const cStreamSys* sys, int stream)
++{
++    return stream >= 0 && stream < sys->mNumStreams && sys->mStreamInstance[stream];
++}
++
+ // 95.80%: checked against the assembly; the behaviour is the same; retail copies numStreams before the base
+ // constructor's call, here after it
+ cStreamSys::cStreamSys(int MaxBanks, int numStreams)
+@@ -269,7 +276,7 @@ void cStreamSys::STREAM_Create(int stream, float* volumeScale, int memflags, int
+ 
+ void cStreamSys::STREAM_SetBigFile(int stream, const char* path)
+ {
+-    if (mStreamInstance[stream]) {
++    if (portHasStream(this, stream)) {
+         mStreamInstance[stream]->SetBigFile(path);
+     }
+ }
+@@ -282,7 +289,7 @@ void cStreamSys::STREAM_Destroy(int stream)
+ 
+ void cStreamSys::STREAM_ScaleBaseVolume(int stream, float scale)
+ {
+-    if (mStreamInstance[stream]) {
++    if (portHasStream(this, stream)) {
+         mStreamInstance[stream]->scaleBaseVolume(scale);
+     }
+ }
+@@ -316,7 +323,7 @@ void cStreamSys::STREAM_Resume()
+ 
+ int cStreamSys::STREAM_Queue(int stream, int priority, const char* name, int offset)
+ {
+-    if (mStreamInstance[stream]) {
++    if (portHasStream(this, stream)) {
+         return mStreamInstance[stream]->Queue(priority, name, offset);
+     }
+     return 0;
+@@ -324,7 +331,7 @@ int cStreamSys::STREAM_Queue(int stream, int priority, const char* name, int off
+ 
+ int cStreamSys::STREAM_Queue(int stream, int priority, int index, int offset)
+ {
+-    if (mStreamInstance[stream]) {
++    if (portHasStream(this, stream)) {
+         return mStreamInstance[stream]->Queue(priority, index, offset);
+     }
+     return 0;
+@@ -332,7 +339,7 @@ int cStreamSys::STREAM_Queue(int stream, int priority, int index, int offset)
+ 
+ int cStreamSys::STREAM_Requests(int stream)
+ {
+-    if (mStreamInstance[stream]) {
++    if (portHasStream(this, stream)) {
+         return mStreamInstance[stream]->Requests();
+     }
+     return 0;
+@@ -340,14 +347,14 @@ int cStreamSys::STREAM_Requests(int stream)
+ 
+ void cStreamSys::STREAM_Purge(int stream)
+ {
+-    if (mStreamInstance[stream]) {
++    if (portHasStream(this, stream)) {
+         mStreamInstance[stream]->Purge();
+     }
+ }
+ 
+ float cStreamSys::STREAM_TimeRemaining(int stream)
+ {
+-    if (mStreamInstance[stream]) {
++    if (portHasStream(this, stream)) {
+         return mStreamInstance[stream]->GetTimeRemaining();
+     }
+     return 0.0f;
+@@ -355,7 +362,7 @@ float cStreamSys::STREAM_TimeRemaining(int stream)
+ 
+ float cStreamSys::STREAM_RequestLength(int stream)
+ {
+-    if (mStreamInstance[stream]) {
++    if (portHasStream(this, stream)) {
+         return mStreamInstance[stream]->GetRequestLength();
+     }
+     return 0.0f;
+@@ -363,7 +370,7 @@ float cStreamSys::STREAM_RequestLength(int stream)
+ 
+ int cStreamSys::STREAM_Playing(int stream)
+ {
+-    if (mStreamInstance[stream]) {
++    if (portHasStream(this, stream)) {
+         return mStreamInstance[stream]->Playing();
+     }
+     return 0;
+@@ -377,21 +384,21 @@ int cStreamSys::STREAM_ReleaseHoldCallback(cMonitorInstance* instance)
+ 
+ void cStreamSys::STREAM_SetVolControl(int stream, float* volumeScale)
+ {
+-    if (mStreamInstance[stream]) {
++    if (portHasStream(this, stream)) {
+         mStreamInstance[stream]->mVolumeScale = volumeScale;
+     }
+ }
+ 
+ void cStreamSys::STREAM_SetBaseVolume(int stream, int volume)
+ {
+-    if (mStreamInstance[stream]) {
++    if (portHasStream(this, stream)) {
+         mStreamInstance[stream]->SetBaseVolume(volume);
+     }
+ }
+ 
+ int cStreamSys::STREAM_GetHandle(int stream)
+ {
+-    if (mStreamInstance[stream]) {
++    if (portHasStream(this, stream)) {
+         return mStreamInstance[stream]->mHandle;
+     }
+     return -1;
 diff --git a/src/ui/hudoverlay.cpp b/src/ui/hudoverlay.cpp
 index 6391d00..c9d81f0 100644
 --- a/src/ui/hudoverlay.cpp

@@ -81,18 +81,7 @@ void vblank_thread()
     }
 }
 
-// The game heap. On the PS2 it was all the memory after the program (about 26 MB); the port's structures are larger
-// (64-bit pointers), so it gets more, as SSX 3's does.
-constexpr unsigned int kGameHeapSize = 512u << 20;
-
-char* g_game_heap = nullptr;
-
 } // namespace
-
-bool port::in_game_heap(const void* block)
-{
-    return g_game_heap != nullptr && (const char*)block >= g_game_heap && (const char*)block < g_game_heap + kGameHeapSize;
-}
 
 extern "C" {
 
@@ -157,13 +146,6 @@ int port::run_game(int, char**)
     PORT_LOGI("starting the game");
     BXsrand((unsigned int)time(nullptr));
     THREAD_init(0);
-    void* heap = port::arena_alloc(kGameHeapSize, 64);
-    if (heap == nullptr) {
-        PORT_LOGE("could not allocate the %u MB game heap", kGameHeapSize >> 20);
-        return 1;
-    }
-    g_game_heap = (char*)heap;
-    MEM_initadr(heap, (int)kGameHeapSize);
     REAL__inittimer(0x3C);
     gNoDiscFileSystem = 0; // read by the disc's files (disc_native.cpp)
     FILESYS_init(0x30, 0, 0x20);

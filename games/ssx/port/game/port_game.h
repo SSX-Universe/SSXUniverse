@@ -13,9 +13,6 @@ int run_game(int argc, char** argv);
 // The host holds the game (its in-game menu is open): the game's time waits.
 bool host_holding();
 
-// Whether block lies in the game heap (REAL's, set up by bxInit in boot_native.cpp).
-bool in_game_heap(const void* block);
-
 // The host has asked the game to end.
 bool quit_requested();
 
