@@ -173,8 +173,7 @@ int port::race_rules()
         if (option_is("racer_difficulty", kDifficulties[i])) rules |= (i + 1) << kRule_DifficultyShift;
     }
     // A test run's cheats, as there is no menu to turn them on in (--game-option=test_rules=<tRaceRule>).
-    const char* test = option_text("test_rules");
-    return test ? rules | (atoi(test) & kRule_All) : rules;
+    return rules | (atoi(option_text("test_rules").c_str()) & kRule_All);
 }
 
 void port_open_options()

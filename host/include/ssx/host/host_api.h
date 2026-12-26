@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 15u
+#define SSX_HOST_API_VERSION 16u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -99,6 +99,7 @@ typedef struct SsxGfxMeshVertex {
     float nx, ny, nz;    /* its normal, in its bone's space */
     float index;         /* the vertex's own place in the mesh, from 0 (its morphs are found by it) */
     float u, v;
+    float u1, v1;        /* the light map's, for draws with one */
 } SsxGfxMeshVertex;
 
 typedef struct SsxGfxMeshCommand {
@@ -128,7 +129,13 @@ typedef struct SsxGfxSkin {
     uint32_t sphere;      /* 2 rows: u and v become N.x * row.x + N.y * row.y + N.z * row.z + row.w (a reflection).
                              SSX_GFX_NO_ROWS: the mesh's own */
     uint32_t morphs;      /* the morphs' weights, 4 to a row. SSX_GFX_NO_ROWS: all 0 */
-    uint32_t unused[2];
+    uint32_t lamps;       /* 1 + 2 * lamp_count rows, the light from lamps far away, in place of light's: the colour there
+                             is everywhere, then each lamp's direction (towards it, of length 1) and its colour. The sum
+                             of the first and each lamp's times max(0, N . direction), N made of length 1, clamped to
+                             0..1, times colour is the vertex colour */
+    uint32_t lamp_count;  /* 0: there are none, and lamps isn't looked at */
+    float uv_offset[2];   /* added to the mesh's own u and v */
+    float unused[2];
     float colour[4];
 } SsxGfxSkin;
 

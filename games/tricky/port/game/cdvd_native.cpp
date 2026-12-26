@@ -4,11 +4,13 @@
 // (realcore/file/ps2/filesys.cpp and filedev.cpp) stays as it is, as SSX 3's port keeps the game's own file code
 // above its file layer.
 //
-// The data is read before CDVD_readstep returns, but the file system hears of it later, from CDVD_checkread, the
-// synchronous task it polls, as on the PS2: its operations aren't made to finish inside the call that starts them.
+// A thread of its own reads the data, as the PS2's drive did while the game went on: a rider's words or the next piece of a
+// song come from the disk in the middle of a race, which a slow disk would otherwise hold up. The file system hears that it
+// is there from CDVD_checkread, the synchronous task it polls, and starts one read at a time.
 #include <string.h>
 
 #include <atomic>
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -16,6 +18,7 @@
 #include <vector>
 
 #include "../core/log.h"
+#include "../core/threads.h"
 #include "../vfs/game_files.h"
 
 // As the game's cdvd_internal.h has it.
@@ -34,6 +37,33 @@ void (*g_callback)(int success) = nullptr;
 
 // The read CDVD_checkread is still to report: 0 none, 1 done, -1 failed.
 std::atomic<int> g_finished{0};
+
+// The read under way, for the reader's thread.
+struct Request {
+    port::GameFile* file = nullptr; // none: there is no read
+    void* data = nullptr;
+    int offset = 0, length = 0;
+};
+std::mutex g_request_lock;
+std::condition_variable g_request_changed;
+Request g_request;
+bool g_reader = false; // its thread is there
+
+void read_requests()
+{
+    std::unique_lock<std::mutex> guard(g_request_lock);
+    for (;;) {
+        port::wait_or_leave(g_request_changed, guard, [] { return g_request.file != nullptr; });
+        const Request r = g_request;
+        guard.unlock();
+        const bool ok = port::game_files().read(*r.file, (uint64_t)r.offset, r.data, (size_t)r.length) == (size_t)r.length;
+        if (!ok) PORT_LOGE("could not read %d bytes at %d of %s", r.length, r.offset, r.file->path.u8string().c_str());
+        guard.lock();
+        g_request.file = nullptr;
+        g_finished = ok ? 1 : -1;
+        g_request_changed.notify_all();
+    }
+}
 
 // Entries handed out by CDVD_findfile, numbered from 1 as the game's table was. Grows as files are found.
 std::mutex g_entries_lock;
@@ -88,20 +118,31 @@ int CDVD_findfile(const char* name, unsigned int, int* index)
     return 1;
 }
 
-// Reads size bytes at offset of a file (no further than its end), then tells the file system the read is finished.
-// Returns the number of bytes the read gives.
+// Has size bytes at offset of a file read (no further than its end); CDVD_checkread tells the file system when they are
+// there. Returns the number of bytes the read gives.
 int CDVD_readstep(int file, void* data, int offset, int size)
 {
     port::GameFile* f = entry(file);
-    int length = 0;
-    bool ok = false;
-    if (f && offset >= 0) {
-        length = (int)f->size - offset < size ? (int)f->size - offset : size;
-        if (length < 0) length = 0;
-        ok = port::game_files().read(*f, (uint64_t)offset, data, (size_t)length) == (size_t)length;
-        if (!ok) PORT_LOGE("could not read %d bytes at %d of %s", length, offset, f->path.u8string().c_str());
+    if (!f || offset < 0) {
+        g_finished = -1;
+        return 0;
     }
-    g_finished = ok ? 1 : -1;
+    int length = (int)f->size - offset < size ? (int)f->size - offset : size;
+    if (length <= 0) {
+        g_finished = 1;
+        return 0;
+    }
+    std::unique_lock<std::mutex> guard(g_request_lock);
+    if (!g_reader) {
+        g_reader = true;
+        port::start_thread(read_requests).detach();
+    }
+    port::wait_or_leave(g_request_changed, guard, [] { return g_request.file == nullptr; }); // there is never one
+    g_request.file = f;
+    g_request.data = data;
+    g_request.offset = offset;
+    g_request.length = length;
+    g_request_changed.notify_all();
     return length;
 }
 

@@ -11,13 +11,16 @@
 //   0x50  sixteen points, a quadword each: the surface in power form, last first (the record's point 15 - (r * 4 + c)
 //         is the coefficient of v^r u^c; BezierUtil's "processed" points, which it turns back into control points)
 //
-// Natively each patch is evaluated the same way here, every frame it is drawn (a few hundred patches of at most 64
-// points), its texture coordinates spread bilinearly from the corners and the light map's across its part of the page,
-// and drawn as n - 1 strips through the net matrix and the screen's map, as models are (graphics_model.cpp). The light
-// map works as on the PS2 (TrickyLightmapConverter.cs): the texture less the light map's colour, times its alpha.
+// Natively each patch is evaluated the same way here, its texture coordinates spread bilinearly from the corners and the
+// light map's across its part of the page. That is done once for a patch and its levels of detail: the grid is a mesh that
+// stays with the host, and the graphics card moves its points through the net matrix and the screen's map, as models'
+// (graphics_model.cpp). Only a patch partly at the camera or past the far end is drawn as strips from here (box_seen),
+// for what the GS did there. The light map works as on the PS2 (TrickyLightmapConverter.cs): the texture less the light map's colour, times its alpha.
 #include "graphics_patch.h"
 
 #include <string.h>
+
+#include <unordered_map>
 
 #include "common.h"
 #include "math/matrix.h"
@@ -25,6 +28,7 @@
 #include "intersect/patchrecord.h"
 #include "render/ps2drawstate.h"
 
+#include "graphics_mesh.h"
 #include "graphics_record.h"
 
 namespace port {
@@ -111,13 +115,11 @@ void stitch_edges(const tPatchRecord* patch, const unsigned char* lod, int n, fl
     }
 }
 
-void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& screenScale,
-               const t4Vector& screenOffset, const tPS2DrawState& state, const t4Matrix* project,
-               const tPS2DrawState* sortState, const unsigned char* lod)
+// The patch's grid of n x n points in the world, with its texture and light map coordinates; the light map's page is
+// pageW x pageH texels, or 0 for none.
+void make_grid(const void* record, int n, const unsigned char* lod, int pageW, int pageH, float (*pos)[3], float (*tex)[2],
+               float (*light)[2])
 {
-    if (!record) return;
-    if (n < 2) n = 2;
-    if (n > 8) n = 8; // the programs' largest grid
     float rec[0x15][4];
     memcpy(rec, record, sizeof(rec));
     const float* map = rec[0];
@@ -127,12 +129,10 @@ void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& s
     // width for both).
     float mapW = map[2], mapH = map[3] > 0.0f ? map[3] : map[2];
     float mapX = map[0], mapY = map[1];
-    const bool lightmap = state.Texture1 >= 0;
     // The patch reads only its own part of the light map page: writePatch clamped the GS's sampling to those texels
     // (REGION_CLAMP, [u, u + size - 1]). Here the coordinates stay half a texel inside it, so the filter never takes in
     // a neighbour's part, as the clamp kept it from doing.
-    int pageW, pageH;
-    if (lightmap && texture_size(state.Texture1, &pageW, &pageH)) {
+    if (pageW > 0 && pageH > 0) {
         const float insetU = 0.5f / (float)pageW, insetV = 0.5f / (float)pageH;
         if (mapW > 2.0f * insetU) {
             mapX += insetU;
@@ -144,8 +144,6 @@ void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& s
         }
     }
 
-    // The grid in the world, with its texture and light map coordinates.
-    float pos[8 * 8][3], tex[8 * 8][2], light[8 * 8][2];
     for (int i = 0; i < n; i++) {
         const float v = (float)i / (float)(n - 1);
         const float vp[4] = {1.0f, v, v * v, v * v * v};
@@ -169,8 +167,133 @@ void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& s
             light[i * n + j][1] = mapY + mapH * v;
         }
     }
-    if (lod) stitch_edges(static_cast<const tPatchRecord*>(record), lod, n, pos, tex, light);
+    stitch_edges(static_cast<const tPatchRecord*>(record), lod, n, pos, tex, light);
+}
 
+// A patch's grid as the host has it, for one light map page's size and one set of levels of detail.
+struct PatchKey {
+    const void* record;
+    uint32_t detail; // n and the coarser edges' sizes
+    uint32_t page;
+    bool operator==(const PatchKey& o) const { return record == o.record && detail == o.detail && page == o.page; }
+};
+struct PatchHash {
+    size_t operator()(const PatchKey& k) const
+    {
+        const uint64_t a = (uint64_t)(uintptr_t)k.record * 0x9E3779B97F4A7C15ull;
+        const uint64_t b = (((uint64_t)k.detail << 32) | k.page) * 0xC2B2AE3D27D4EB4Full;
+        return (size_t)(a ^ (b >> 7) ^ (a >> 32));
+    }
+};
+struct PatchMesh {
+    HostMesh mesh;
+    unsigned char from[0x150]; // the record's part the grid is made of, to see that it is still the same
+    float low[3], high[3];
+    unsigned lastFrame = 0;
+};
+
+// Lets go of patches that haven't been drawn for minutes, a course left behind; the ones of the course ridden stay, as
+// making them again costs more than their memory.
+void sweep_patches(std::unordered_map<PatchKey, PatchMesh, PatchHash>& meshes)
+{
+    static unsigned swept = 0;
+    const unsigned frame = frame_count();
+    if (frame - swept < 600) return;
+    swept = frame;
+    for (auto it = meshes.begin(); it != meshes.end();) {
+        it = frame - it->second.lastFrame > 20000 ? meshes.erase(it) : std::next(it);
+    }
+}
+
+PatchMesh& patch_mesh(const void* record, int n, const unsigned char* lod, int pageW, int pageH)
+{
+    // Never taken down: at the end its meshes would be handed to a recorder that may be gone already.
+    static auto& meshes = *new std::unordered_map<PatchKey, PatchMesh, PatchHash>(4096);
+    sweep_patches(meshes);
+    PatchKey key = {record, (uint32_t)n, (uint32_t)pageW << 16 | (uint32_t)pageH};
+    for (int e = 0; e < 4; e++) key.detail = key.detail << 4 | (lod[e] >= 2 && lod[e] < n ? lod[e] : 0u);
+    PatchMesh& m = meshes[key];
+    m.lastFrame = frame_count();
+    if (m.mesh.id >= 0 && memcmp(m.from, record, sizeof(m.from)) == 0) return m;
+    m.mesh = HostMesh();
+    memcpy(m.from, record, sizeof(m.from));
+    float pos[8 * 8][3], tex[8 * 8][2], light[8 * 8][2];
+    make_grid(record, n, lod, pageW, pageH, pos, tex, light);
+    SsxGfxMeshVertex vertices[8 * 8];
+    for (int k = 0; k < n * n; k++) {
+        const float* p = pos[k];
+        // It isn't lit by its normal, so its place goes there, for a texture projected onto it (draw_patch_projected).
+        vertices[k] = {p[0], p[1], p[2], 0.0f, p[0], p[1], p[2], (float)k, tex[k][0], tex[k][1], light[k][0], light[k][1]};
+        for (int a = 0; a < 3; a++) {
+            m.low[a] = k && m.low[a] < p[a] ? m.low[a] : p[a];
+            m.high[a] = k && m.high[a] > p[a] ? m.high[a] : p[a];
+        }
+    }
+    // The strips' triangles, as below.
+    uint32_t indices[7 * 7 * 6];
+    int count = 0;
+    for (int i = 0; i + 1 < n; i++) {
+        for (int j = 0; j + 1 < n; j++) {
+            const uint32_t a = (uint32_t)(i * n + j), b = a + n, c = a + 1, d = b + 1;
+            const uint32_t two[6] = {a, b, c, c, b, d};
+            memcpy(indices + count, two, sizeof(two));
+            count += 6;
+        }
+    }
+    m.mesh.id = add_mesh(vertices, n * n, indices, count);
+    return m;
+}
+
+void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& screenScale,
+               const t4Vector& screenOffset, const tPS2DrawState& state, const t4Matrix* project,
+               const tPS2DrawState* sortState, const unsigned char* lod)
+{
+    if (!record) return;
+    if (n < 2) n = 2;
+    if (n > 8) n = 8; // the programs' largest grid
+    const unsigned char all[4] = {(unsigned char)n, (unsigned char)n, (unsigned char)n, (unsigned char)n};
+    if (!lod) lod = all;
+    const bool lightmap = state.Texture1 >= 0 && !project;
+    int pageW = 0, pageH = 0;
+    if (lightmap && !texture_size(state.Texture1, &pageW, &pageH)) pageW = pageH = 0;
+
+    // The net matrix is the same for all the patches of a view, and so is its bone.
+    static float clip[4][4];
+    static uint32_t bone = 0;
+    static unsigned frame = ~0u;
+    float m[4][4], screen[4][4], toClip[4][4];
+    load(net, m);
+    screen_map(screenScale, screenOffset, screen);
+    multiply(m, screen, toClip);
+    if (frame != frame_count() || memcmp(clip, toClip, sizeof(clip)) != 0) {
+        frame = frame_count();
+        memcpy(clip, toClip, sizeof(clip));
+        const float one[4][4] = {{1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
+        bone_rows(clip, one, add_rows(kBoneRows, &bone));
+    }
+    const PatchMesh& mesh = patch_mesh(record, n, lod, pageW, pageH);
+    const Seen seen = box_seen(mesh.low, mesh.high, clip);
+    if (seen == Seen::kNot) return;
+    if (seen == Seen::kIn) {
+        SsxGfxSkin skin = {};
+        skin.mesh = mesh.mesh.id;
+        skin.bones = bone;
+        skin.bone_count = 1;
+        skin.light = skin.sphere = skin.morphs = SSX_GFX_NO_ROWS;
+        // As the strips' colour below.
+        for (float& c : skin.colour) c = 128.0f / 255.0f;
+        if (project) {
+            float* rows = add_rows(2, &skin.sphere);
+            for (int a = 0; a < 2; a++) {
+                for (int k = 0; k < 4; k++) rows[a * 4 + k] = (&project->Rows[k].Vector.X)[a];
+            }
+        }
+        skin_draw(state, state.Texture0 >= 0, skin, sortState, lightmap);
+        return;
+    }
+
+    float pos[8 * 8][3], tex[8 * 8][2], light[8 * 8][2];
+    make_grid(record, n, lod, pageW, pageH, pos, tex, light);
     HomogeneousVertex grid[8 * 8];
     for (int k = 0; k < n * n; k++) {
         const float* p = pos[k];
@@ -200,7 +323,7 @@ void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& s
             row[j * 2] = grid[i * n + j];
             row[j * 2 + 1] = grid[(i + 1) * n + j];
         }
-        strip(state, row, n * 2, state.Texture0 >= 0, lightmap && !project, sortState);
+        strip(state, row, n * 2, state.Texture0 >= 0, lightmap, sortState);
     }
 }
 

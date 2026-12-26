@@ -11,6 +11,7 @@
 #include "realtimer.h"
 
 #include "port_game.h"
+#include "ps2/tick.h"
 #include "../core/threads.h"
 
 extern "C" {
@@ -109,13 +110,14 @@ int REAL__inittimer(int hz)
     g_timer_stop = false;
     int rate = TIMERhz;
     g_timer_thread = port::start_thread([rate] {
-        auto period = std::chrono::nanoseconds(1000000000LL / rate / port::test_speed());
-        auto next = std::chrono::steady_clock::now() + period;
+        auto next = std::chrono::steady_clock::now();
+        std::chrono::nanoseconds period;
         while (!g_timer_stop && !port::leaving()) {
-            std::this_thread::sleep_until(next);
+            period = std::chrono::nanoseconds(1000000000LL / rate / (port_uncapped() ? 1 : port::test_speed()));
             next += period;
+            std::this_thread::sleep_until(next);
             if (port::host_holding()) {
-                next = std::chrono::steady_clock::now() + period; // the in-game menu is open: the time waits
+                next = std::chrono::steady_clock::now(); // the in-game menu is open: the time waits
                 continue;
             }
             tmrint(10);

@@ -53,29 +53,21 @@ inline void light_colour(const LightRig& rig, const float n[3], unsigned char rg
     }
 }
 
-// The same rig as the host's light rows (SsxGfxSkin::light: ten colours, a polynomial of the normal's direction: 1;
-// xx, yy, zz; xy, xz, yz; x, y, z), which the graphics card works out at each skinned normal. A light's max(0, c) is
-// its closest quadratic, 3/32 + c/2 + 15c^2/32 (the first three terms of its Legendre series), as near as ten rows
-// come. The host clamps the sum to 1 and the draw scales it by 255 / 128, so the rows are the rig over 255, the sum 1
-// being 255 as above.
-inline void light_rows(const LightRig& rig, float rows[10][4])
+// The same rig as the host's lamps (SsxGfxSkin::lamps), which the graphics card works out at each vertex's normal. The host
+// clamps the sum to 1 and the draw scales it by 255 / 128, so the rows are the rig over 255. Returns how many lamps there
+// are; rows has room for three (seven rows).
+inline int lamp_rows(const LightRig& rig, float rows[7][4])
 {
     const float unit = 1.0f / 255.0f;
-    for (int r = 0; r < 10; r++) rows[r][0] = rows[r][1] = rows[r][2] = rows[r][3] = 0.0f;
+    for (int r = 0; r < 7; r++) rows[r][0] = rows[r][1] = rows[r][2] = rows[r][3] = 0.0f;
     for (int a = 0; a < 3; a++) rows[0][a] = rig.colour[3][a] * unit;
     for (int k = 0; k < 3; k++) {
-        const float* d = rig.dir[k];
-        const float* col = rig.colour[k];
-        const float a0 = 3.0f / 32.0f, a1 = 0.5f, a2 = 15.0f / 32.0f;
-        const float terms[10] = {a0,
-                                 a2 * d[0] * d[0], a2 * d[1] * d[1], a2 * d[2] * d[2],
-                                 a2 * 2.0f * d[0] * d[1], a2 * 2.0f * d[0] * d[2], a2 * 2.0f * d[1] * d[2],
-                                 a1 * d[0], a1 * d[1], a1 * d[2]};
-        for (int r = 0; r < 10; r++) {
-            for (int a = 0; a < 3; a++) rows[r][a] += terms[r] * col[a] * unit;
+        for (int a = 0; a < 3; a++) {
+            rows[1 + k * 2][a] = rig.dir[k][a];
+            rows[2 + k * 2][a] = rig.colour[k][a] * unit;
         }
     }
-    rows[0][3] = 1.0f; // alpha: the sum is clamped to 0..1 and alpha stays full
+    return 3;
 }
 
 } // namespace gfx

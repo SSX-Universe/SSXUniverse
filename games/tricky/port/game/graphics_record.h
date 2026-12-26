@@ -12,6 +12,7 @@
 #include "ssx/host/host_api.h"
 
 class cPS2TexMan;
+struct t4Vector;
 class tPS2DrawState;
 
 namespace port {
@@ -65,8 +66,14 @@ float* add_rows(int count, uint32_t* first);
 
 // A mesh drawn with its bones this frame, with state; textured with state's first texture when textured.
 // With sortState, the draw takes its place in the order by that state instead (a second pass over the one before).
+// lightmap as strip's.
 void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& skin,
-               const tPS2DrawState* sortState = nullptr);
+               const tPS2DrawState* sortState = nullptr, bool lightmap = false);
+
+// The map from what the game's net matrix gives (c) to the host's clip space in the current target, as the VU1 programs
+// and the GS did it: x and y to GS pixels by the screen's scale and offset, then around the window's centre (2048, 2048)
+// to the frame, and z on the GS's 24-bit scale, larger nearer, turned round (what strip does to each corner).
+void screen_map(const t4Vector& scale, const t4Vector& offset, float m[4][4]);
 
 // A texture's size in texels, from the texture manager; false when there is none.
 bool texture_size(int textureId, int* width, int* height);

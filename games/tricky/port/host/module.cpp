@@ -172,20 +172,29 @@ void log(int level, const char* format, ...)
     }
 }
 
+// The host's text only lasts until the next question, and the timers' threads ask as well as the game's.
+std::string option_text(const char* key)
+{
+    static std::mutex lock;
+    std::lock_guard<std::mutex> guard(lock);
+    const char* value = g_host && g_host->option ? g_host->option(g_host->host, key) : nullptr;
+    return value ? value : "";
+}
+
 int test_course()
 {
-    const char* value = g_host && g_host->option ? g_host->option(g_host->host, "test_course") : nullptr;
-    if (!value || !*value) return -1;
+    const std::string value = option_text("test_course");
+    if (value.empty()) return -1;
     char* end = nullptr;
-    const long course = strtol(value, &end, 10);
+    const long course = strtol(value.c_str(), &end, 10);
     // 9, the Big Air Dome, was never finished and has no files.
     return *end == 0 && course >= 0 && course <= 11 && course != 9 ? (int)course : -1;
 }
 
 bool option_on(const char* key)
 {
-    const char* value = g_host && g_host->option ? g_host->option(g_host->host, key) : nullptr;
-    return value && strcmp(value, "true") == 0;
+    const std::string value = option_text(key);
+    return value == "true";
 }
 
 void open_menu()
@@ -193,33 +202,28 @@ void open_menu()
     if (g_host && g_host->open_menu) g_host->open_menu(g_host->host);
 }
 
-const char* option_text(const char* key)
-{
-    return g_host && g_host->option ? g_host->option(g_host->host, key) : nullptr;
-}
-
 bool option_is(const char* key, const char* choice)
 {
-    const char* value = g_host && g_host->option ? g_host->option(g_host->host, key) : nullptr;
-    return value && strcmp(value, choice) == 0;
+    const std::string value = option_text(key);
+    return value == choice;
 }
 
 int test_finish()
 {
-    const char* value = g_host && g_host->option ? g_host->option(g_host->host, "test_finish") : nullptr;
-    return value ? atoi(value) : 0;
+    const std::string value = option_text("test_finish");
+    return atoi(value.c_str());
 }
 
 int test_seed()
 {
-    const char* value = g_host && g_host->option ? g_host->option(g_host->host, "test_seed") : nullptr;
-    return value ? atoi(value) : 0;
+    const std::string value = option_text("test_seed");
+    return atoi(value.c_str());
 }
 
 int frame_rate()
 {
-    const char* value = g_host && g_host->option ? g_host->option(g_host->host, "frame_rate") : nullptr;
-    if (value && *value) return atoi(value); // test runs only (--game-option)
+    const std::string value = option_text("frame_rate");
+    if (!value.empty()) return atoi(value.c_str()); // test runs only (--game-option)
     return g_host && g_host->frame_rate ? g_host->frame_rate(g_host->host) : 60;
 }
 
@@ -231,8 +235,8 @@ bool frame_rate_unlimited()
 
 int test_speed()
 {
-    const char* value = g_host && g_host->option ? g_host->option(g_host->host, "test_speed") : nullptr;
-    const int speed = value ? atoi(value) : 1;
+    const std::string value = option_text("test_speed");
+    const int speed = value.empty() ? 1 : atoi(value.c_str());
     return speed < 1 ? 1 : speed > 16 ? 16 : speed;
 }
 
@@ -270,9 +274,8 @@ float display_aspect()
 // Whether a player wants vibration (Settings > Controls), on unless switched off.
 bool vibration_on(int port)
 {
-    const char* value =
-        g_host && g_host->option ? g_host->option(g_host->host, port == 0 ? "vibration" : "vibration_2") : nullptr;
-    return !value || strcmp(value, "false") != 0;
+    const std::string value = option_text(port == 0 ? "vibration" : "vibration_2");
+    return value != "false";
 }
 
 std::atomic<bool> g_rumbling[2];
