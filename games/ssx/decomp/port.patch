@@ -11385,7 +11385,7 @@ index d8848aa..8a10886 100644
      }
      return -1;
 diff --git a/src/ui/hudoverlay.cpp b/src/ui/hudoverlay.cpp
-index 6391d00..c9d81f0 100644
+index 6391d00..bba9305 100644
 --- a/src/ui/hudoverlay.cpp
 +++ b/src/ui/hudoverlay.cpp
 @@ -69,7 +69,7 @@ static inline bool isHidingScreen(const cSaveOverlay* overlay)
@@ -11397,7 +11397,45 @@ index 6391d00..c9d81f0 100644
  }
  void formatTime(int time, unsigned short* out); // ui/overlayman
  void drawWrappedText(const char* text, float x, float y, float width, float scale, const tARGB& colour, int flags);
-@@ -492,7 +492,7 @@ void cHUDOverlay::updateOverlay()
+@@ -82,9 +82,37 @@ void drawPicture(cScreenOverlay* overlay, int picture, float x, float y, int fla
+ void drawNumber(cScreenOverlay* overlay, int font, int value, int flags, float x, float y, float width,
+                     float height, float drop);
+ }
++#ifdef SSX1_PORT
++float port_ui_margin(); // games/ssx/port/game/graphics_record.cpp
++
++// PORT: which way an entry of the layout in use goes in a picture wider than 4:3, as a share of how far the picture goes
++// on past each side: what stands at a side stays at the picture's side, and what is in the middle of one half of a split
++// screen in the middle of that half.
++static float portEntrySide(int n)
++{
++    if (n >= 9 && n <= 19) {
++        return 0.0f; // the boost meter's pieces count from the meter
++    }
++    float x = gHUDLayouts[gHUDLayout].Entries[n].Unknown00;
++    switch (gHUDLayout) {
++    case 1: // the left half: the place, the medal, the progress bar and the time stand at the middle of the screen
++        return x < 120.0f ? -1.0f : x < 200.0f ? -0.5f : 0.0f;
++    case 2: // the right half counts from its own left edge; the progress bar stands in the middle of the screen
++        return n == 6 ? 0.0f : x > 200.0f ? 1.0f : x > 120.0f ? 0.5f : 0.0f;
++    default:
++        return x < 160.0f ? -1.0f : x > 480.0f ? 1.0f : 0.0f;
++    }
++}
++#endif
+ // Descriptive name: an entry of the layout in use.
+ static inline const tHUDEntry& hudEntry(int n)
+ {
++#ifdef SSX1_PORT
++    static tHUDEntry moved[36];
++    moved[n] = gHUDLayouts[gHUDLayout].Entries[n];
++    moved[n].Unknown00 += portEntrySide(n) * port_ui_margin();
++    return moved[n];
++#endif
+     return gHUDLayouts[gHUDLayout].Entries[n];
+ }
+ 
+@@ -492,7 +520,7 @@ void cHUDOverlay::updateOverlay()
              rider->PointsScale = 1.0f;
              rider->LandingTime = 0.0f;
              const tHUDScoreEvent* events =
@@ -11406,7 +11444,7 @@ index 6391d00..c9d81f0 100644
              for (int j = 0; j < 10; j++) {
                  const tHUDScoreEvent& event = events[j];
                  if (event.getType() == kHFX_EarnPoints || event.getType() == kHFX_EarnRepeatPoints) {
-@@ -904,7 +904,7 @@ void cHUDOverlay::drawPictures(int index, float top, float left, float width, fl
+@@ -904,7 +932,7 @@ void cHUDOverlay::drawPictures(int index, float top, float left, float width, fl
          if (boarder->FinishTime < 0) {
              for (int i = 0; i < 10; i++) {
                  const tHUDScoreEvent* events =
@@ -11415,7 +11453,7 @@ index 6391d00..c9d81f0 100644
                  const tHUDScoreEvent& event = events[i];
                  int type = event.Type;
                  if (event.getType() == 2 || event.getType() == 3) {
-@@ -941,7 +941,7 @@ void cHUDOverlay::drawPictures(int index, float top, float left, float width, fl
+@@ -941,7 +969,7 @@ void cHUDOverlay::drawPictures(int index, float top, float left, float width, fl
      if (ShownParts & 0x80000) {
          for (int i = 0; i < 10; i++) {
              const tHUDScoreEvent* events =
@@ -11424,7 +11462,7 @@ index 6391d00..c9d81f0 100644
              const tHUDEntry& entry = hudEntry(8);
              if (events[i].Type == 11) {
                  float time = events[i].Time / events[i].Duration * 2.0f;
-@@ -1050,7 +1050,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
+@@ -1050,7 +1078,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
      }
      if (ShownParts & 0x400) {
          const tHUDScoreEvent* events =
@@ -11433,7 +11471,7 @@ index 6391d00..c9d81f0 100644
          for (int i = 0; i < 10; i++) {
              const tHUDScoreEvent& event = events[i];
              if (event.Type == 13) {
-@@ -1096,7 +1096,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
+@@ -1096,7 +1124,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
      }
      if (ShownParts & 0x20000) {
          const tHUDScoreEvent* events =
@@ -11442,7 +11480,7 @@ index 6391d00..c9d81f0 100644
          for (int i = 0; i < 10; i++) {
              const tHUDScoreEvent& event = events[i];
              if (event.Type == 12) {
-@@ -1131,7 +1131,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
+@@ -1131,7 +1159,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
      }
      if (ShownParts & 0x80000) {
          const tHUDScoreEvent* events =
@@ -11452,7 +11490,7 @@ index 6391d00..c9d81f0 100644
              const tHUDScoreEvent& event = events[i];
              unsigned short text[32];
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index f5119d9..296dba9 100644
+index f5119d9..3f0ad85 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -74,7 +74,12 @@ extern const unsigned short* D_002C5228;
@@ -11468,7 +11506,31 @@ index f5119d9..296dba9 100644
  extern const unsigned short* gPauseOptionTexts[];
  extern const unsigned short* gHiScoreTitles[];
  extern const unsigned short* gHiScoreColumnTitles[];
-@@ -487,7 +492,7 @@ extern tNewRecord gNewRecords[];
+@@ -92,6 +97,23 @@ extern const int D_002B6418[3];   // the pictures of the three medals (descripti
+ extern const float D_002B6428[6]; // and their places
+ // draws the line that divides the result screens; its callers in cRaceResultsOverlay pass the results, which it ignores
+ extern "C" void drawColumnDivider(cResultsOverlay* overlay);
++#ifdef SSX1_PORT
++float port_ui_margin(); // games/ssx/port/game/graphics_record.cpp
++
++// PORT: in a picture wider than 4:3 the results screens are spread over all of it: where a place of the 640 wide screen
++// goes, and how far the picture goes on past each side.
++static float wideX(float x)
++{
++    return 320.0f + (x - 320.0f) * (320.0f + port_ui_margin()) / 320.0f;
++}
++#define WIDE_MARGIN port_ui_margin()
++#else
++#define wideX(x) (x)
++#define WIDE_MARGIN 0.0f
++#endif
++#define wideColumn(i) wideX(gResultsColumnPositions[i])
++
++
+ extern const int D_002B6450[];
+ extern cGameData gGameData;
+ 
+@@ -487,7 +509,7 @@ extern tNewRecord gNewRecords[];
  extern tRiderDef gRiderRecords[];
  int textLength(const unsigned short* text);
  extern int D_0028AD68[];
@@ -11477,7 +11539,69 @@ index f5119d9..296dba9 100644
  extern int D_0027BC0C[];
  // Descriptive name (an inline of the original, inferred): a flat 640 by 480 view over the whole screen.
  static inline void pushScreenView(cUnknown295E90& graphics)
-@@ -1495,7 +1500,7 @@ void cResultsOverlay::updateOverlay()
+@@ -1017,13 +1039,14 @@ void cBackdropOverlay::drawBackdrop()
+     D_00295E90.SetTextureClamp(1);
+     gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+     tOverlayPicture* corner = getOverlayPicture(this, 0x4C);
+-    drawPicture(this, 0x4C, 660.0f, -20.0f, 8, 1.0f, 1.0f);
+-    drawPicture(this, 0x4C, -20.0f, 500.0f, 7, 1.0f, 1.0f);
++    drawPicture(this, 0x4C, 660.0f + WIDE_MARGIN, -20.0f, 8, 1.0f, 1.0f);
++    drawPicture(this, 0x4C, -20.0f - WIDE_MARGIN, 500.0f, 7, 1.0f, 1.0f);
+     float height = corner->Height;
+     float width = corner->Width;
+-    drawPicture(this, 0x4E, -20.0f, -20.0f, 0, 680.0f - width, 520.0f - height);
+-    drawPicture(this, 0x4E, 660.0f - width, height + -20.0f, 0, width, 520.0f - height);
+-    drawPicture(this, 0x4E, width + -20.0f, 500.0f - height, 0, 680.0f - (width + width), height);
++    drawPicture(this, 0x4E, -20.0f - WIDE_MARGIN, -20.0f, 0, 680.0f + WIDE_MARGIN * 2.0f - width, 520.0f - height);
++    drawPicture(this, 0x4E, 660.0f + WIDE_MARGIN - width, height + -20.0f, 0, width, 520.0f - height);
++    drawPicture(this, 0x4E, width + -20.0f - WIDE_MARGIN, 500.0f - height, 0,
++        680.0f + WIDE_MARGIN * 2.0f - (width + width), height);
+     drawPanels();
+     D_00295E90.SetDepthMask(1);
+ }
+@@ -1442,13 +1465,13 @@ void cResultsOverlay::drawResultsBackground()
+     drawBackdrop();
+     D_00295E90.SetDrawLayer(5);
+     gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 0);
+-    drawPicture(this, D_0028AD68[D_0027B810[0x9D]], 40.0f, 70.0f, 4, 1.0f, 1.0f);
++    drawPicture(this, D_0028AD68[D_0027B810[0x9D]], wideX(40.0f), 70.0f, 4, 1.0f, 1.0f);
+     gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+     D_00295E90.BoarderRenderSetTexture(-1, 1);
+     D_00295E90.SetBlendMode(3);
+     gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+-    gShapeRenderer.drawRect(100.0f, 78.5f, 500.0f, 3.0f);
+-    drawPicture(this, 0x6C, 100.0f, 80.0f, 0x20, 0.5f, 0.5f);
++    gShapeRenderer.drawRect(wideX(100.0f), 78.5f, wideX(600.0f) - wideX(100.0f), 3.0f);
++    drawPicture(this, 0x6C, wideX(100.0f), 80.0f, 0x20, 0.5f, 0.5f);
+     cFont* font = D_002852F8.getGame()->MenuFont;
+     D_00295E90.SetDrawLayer(6);
+     float line = font->MaxCharHeight;
+@@ -1461,9 +1484,9 @@ void cResultsOverlay::drawResultsBackground()
+                 widest = width;
+             }
+         }
+-        float left = 615.0f - widest - 20.0f;
++        float left = 615.0f + WIDE_MARGIN - widest - 20.0f;
+         float top = 450.0f - spacing * (NumPrompts - Selected - 1);
+-        float width = 640.0f - left;
++        float width = 640.0f + WIDE_MARGIN - left;
+         float one = 1.0f;
+         D_00295E90.BoarderRenderSetTexture(-1, 1);
+         gShapeRenderer.setColour(0.7f, 0.15686275f, 0.29411766f, 0.78431374f);
+@@ -1485,6 +1508,12 @@ extern "C" void drawColumnDivider(cResultsOverlay* overlay)
+ 
+ void cResultsOverlay::updateOverlay()
+ {
++#ifdef SSX1_PORT
++    if (UnknownC4 >= 640.0f) { // PORT: the backdrop's flakes and lines go over the whole of a wide picture
++        UnknownC0 = -port_ui_margin();
++        UnknownC4 = 640.0f + port_ui_margin() * 2.0f;
++    }
++#endif
+     animateBackdrop();
+     BlinkOn = 0;
+     BlinkTicks++;
+@@ -1495,7 +1524,7 @@ void cResultsOverlay::updateOverlay()
      }
  }
  
@@ -11486,7 +11610,68 @@ index f5119d9..296dba9 100644
  // Draws a results screen: the title, the column headings, the table and the prompts at the bottom right.
  void cResultsOverlay::renderFront()
  {
-@@ -1600,7 +1605,7 @@ void cResultsOverlay::renderFront()
+@@ -1504,24 +1533,24 @@ void cResultsOverlay::renderFront()
+     cFont* title = D_002852F8.getGame()->TitleFont;
+     cFont* menu = D_002852F8.getGame()->MenuFont;
+     gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+-    menu->textf(1.2f, 110.0f, 85.0f, gResultsTitle);
++    menu->textf(1.2f, wideX(110.0f), 85.0f, gResultsTitle);
+ 
+     for (int i = 0; i < NumColumns; i++) {
+         if (gResultsHeadings[i]) {
+             float x;
+             switch (gResultsColumnAlign[i]) {
+             case 0:
+-                x = gResultsColumnPositions[i];
++                x = wideColumn(i);
+                 break;
+             case 1:
+-                x = (gResultsColumnPositions[i + 1] + gResultsColumnPositions[i] - menu->textExtent(gResultsHeadings[i], 0, 1.0f)) * 0.5f;
++                x = (wideColumn(i + 1) + wideColumn(i) - menu->textExtent(gResultsHeadings[i], 0, 1.0f)) * 0.5f;
+                 break;
+             case 2:
+-                x = gResultsColumnPositions[i + 1] - menu->textExtent(gResultsHeadings[i], 0, 1.0f);
++                x = wideColumn(i + 1) - menu->textExtent(gResultsHeadings[i], 0, 1.0f);
+                 break;
+             default:
+                 ASSERT(0);
+-                x = gResultsColumnPositions[i];
++                x = wideColumn(i);
+                 break;
+             }
+             tResultsColour colour = gResultsColumnColours[i];
+@@ -1560,17 +1589,17 @@ void cResultsOverlay::renderFront()
+                 float x;
+                 switch (gResultsColumnAlign[column]) {
+                 case 0:
+-                    x = gResultsColumnPositions[column];
++                    x = wideColumn(column);
+                     break;
+                 case 1:
+-                    x = (gResultsColumnPositions[column + 1] + gResultsColumnPositions[column] - font->textExtent(gResultsCells[column][row], 0, 1.0f)) * 0.5f;
++                    x = (wideColumn(column + 1) + wideColumn(column) - font->textExtent(gResultsCells[column][row], 0, 1.0f)) * 0.5f;
+                     break;
+                 case 2:
+-                    x = gResultsColumnPositions[column + 1] - font->textExtent(gResultsCells[column][row], 0, 1.0f);
++                    x = wideColumn(column + 1) - font->textExtent(gResultsCells[column][row], 0, 1.0f);
+                     break;
+                 default:
+                     ASSERT(0);
+-                    x = gResultsColumnPositions[column];
++                    x = wideColumn(column);
+                     break;
+                 }
+                 font->textShadowed(x, gResultsRowPositions[row], gResultsCells[column][row]);
+@@ -1588,7 +1617,7 @@ void cResultsOverlay::renderFront()
+         }
+         float line = menu->MaxCharHeight + 4.0f;
+         float y = 450.0f;
+-        float x = 615.0f - widest;
++        float x = 615.0f + WIDE_MARGIN - widest;
+         for (int i = NumPrompts - 1; i >= 0; i--) {
+             gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+             if (i == Selected) {
+@@ -1600,7 +1629,7 @@ void cResultsOverlay::renderFront()
      }
      void* extra = D_002852F8.getGame()->LessonMan;
      if (extra) {
@@ -11495,7 +11680,68 @@ index f5119d9..296dba9 100644
      }
  }
  
-@@ -3373,7 +3378,7 @@ struct tNextRaceSettings {
+@@ -2258,16 +2287,16 @@ void cPopAsyncLoadOverlay::renderBack()
+     D_00295E90.SetDrawLayer(0x13);
+     float size = fSin(time * EA::Math::kPi) * 0.5f;
+     gShapeRenderer.setColour(1.0f, 0.0f, 0.0f, 0.0f);
+-    drawPicture(this, 0x66, 542.0f, 452.0f, 0x20, size, 0.5f);
++    drawPicture(this, 0x66, 542.0f + WIDE_MARGIN, 452.0f, 0x20, size, 0.5f);
+     gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+-    drawPicture(this, 0x66, 540.0f, 450.0f, 0x20, size, 0.5f);
++    drawPicture(this, 0x66, 540.0f + WIDE_MARGIN, 450.0f, 0x20, size, 0.5f);
+ }
+ 
+ void cPopAsyncLoadOverlay::renderFront()
+ {
+     cFont* font = D_002852F8.getGame()->MenuFont;
+     gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+-    font->textShadowed(560.0f, 440.0f, "Loading...");
++    font->textShadowed(560.0f + WIDE_MARGIN, 440.0f, "Loading...");
+ }
+ 
+ void cPopFinishOverlay::addPopLines(const tPopLine* line, int view)
+@@ -3000,18 +3029,19 @@ void cRaceResultsOverlay::renderBack()
+                 D_00295E90.SetDrawLayer(7);
+                 gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+                 for (int i = 0; i < NumWinners; i++) {
+-                    drawPicture(this, 0x23, D_002B6428[Winners[i]], 118.0f, 0, 0.5f, 0.5f);
++                    drawPicture(this, 0x23, wideX(D_002B6428[Winners[i]]), 118.0f, 0, 0.5f, 0.5f);
+                 }
+             }
+         } else if (Medal != 3 && cResultsOverlay::BlinkOn) {
+-            drawPicture(this, D_002B6418[Medal], MedalX, 117.0f, 8, 0.5f, 0.5f);
++            drawPicture(this, D_002B6418[Medal],
++                MedalX + (wideColumn(3) + wideColumn(2) - gResultsColumnPositions[3] - gResultsColumnPositions[2]) * 0.5f, 117.0f, 8, 0.5f, 0.5f);
+         }
+     } else if (ShowsRaceMedal) {
+         D_00295E90.SetDrawLayer(5);
+         gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+         D_00295E90.BoarderRenderSetTexture(-1, 1);
+         D_00295E90.SetBlendMode(3);
+-        gShapeRenderer.drawRect(100.0f, 260.0f, 540.0f, 3.0f);
++        gShapeRenderer.drawRect(wideX(100.0f), 260.0f, wideX(640.0f) - wideX(100.0f), 3.0f);
+         D_00295E90.SetDrawLayer(6);
+         float y = 145.0f;
+         for (int i = 0; i < 3; i++) {
+@@ -3020,7 +3050,7 @@ void cRaceResultsOverlay::renderBack()
+             } else {
+                 gShapeRenderer.setColour(1.0f, 0.6f, 0.6f, 0.6f);
+             }
+-            drawPicture(this, D_002B6418[i], gResultsColumnPositions[0] - 3.0f, y, 8, 0.7f, 0.7f);
++            drawPicture(this, D_002B6418[i], wideColumn(0) - 3.0f, y, 8, 0.7f, 0.7f);
+             y += 40.0f;
+         }
+     } else {
+@@ -3106,7 +3136,7 @@ void cRaceResultsOverlay::renderFront()
+         text.setScale(1.3f, 1.3f);
+         text.Centred = 1;
+         text.RightAligned = 0;
+-        text.setRect(MessageX - 150.0f,
++        text.setRect(wideX(MessageX) - 150.0f,
+                            MessageY, 300.0f, 60.0f);
+         text.addText(Message);
+         text.wrapText();
+@@ -3373,7 +3403,7 @@ struct tNextRaceSettings {
  void cNextRaceOverlay::setupNextRace()
  {
      char* all = ps2_ptr_cast<char*>(&gGameData);
@@ -11504,7 +11750,47 @@ index f5119d9..296dba9 100644
      HeadingX = 320.0f;
      Heading[0] = 0;
      if (settings.Mode == 2 || settings.Mode == 8) {
-@@ -3559,7 +3564,12 @@ struct tAIUnknown27E9A8Entry { // descriptive name
+@@ -3463,17 +3493,17 @@ void cNextRaceOverlay::renderBack()
+     int mode = D_0027B810[0x9E];
+     if (mode == 5 || mode == 3) {
+         gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 35.0f / 255.0f);
+-        drawPicture(this, 0x26, IconX, 160.0f, 0, 0.7f, 0.7f);
++        drawPicture(this, 0x26, wideX(IconX), 160.0f, 0, 0.7f, 0.7f);
+         gShapeRenderer.setColour(1.0f, 1.0f, 120.0f / 255.0f, 10.0f / 255.0f);
+-        drawPicture(this, 0x26, IconX, 230.0f, 0, 0.7f, 0.7f);
++        drawPicture(this, 0x26, wideX(IconX), 230.0f, 0, 0.7f, 0.7f);
+         gShapeRenderer.setColour(1.0f, 1.0f, 0.0f, 0.0f);
+-        drawPicture(this, 0x26, IconX, 300.0f, 0, 0.7f, 0.7f);
++        drawPicture(this, 0x26, wideX(IconX), 300.0f, 0, 0.7f, 0.7f);
+     }
+     if (ShowsMedals) {
+         float y = 205.0f;
+         gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+         for (int i = 0; i < 3; i++) {
+-            drawPicture(this, D_002B6450[i], 410.0f, y, 0, 0.6f, 0.6f);
++            drawPicture(this, D_002B6450[i], wideX(410.0f), y, 0, 0.6f, 0.6f);
+             y += 40.0f;
+         }
+     }
+@@ -3504,7 +3534,7 @@ void cNextRaceOverlay::renderFront()
+         const unsigned short* second = LOCALE_getstr(static_cast<cUnknownTextTable*>(D_002852F8.TextTable), 0x48);
+         const unsigned short* third = LOCALE_getstr(static_cast<cUnknownTextTable*>(D_002852F8.TextTable), 0x49);
+         gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+-        float x = IconX + 60.0f;
++        float x = wideX(IconX) + 60.0f;
+         font->textShadowed(x, 182.0f, first);
+         font->textShadowed(x, 252.0f, second);
+         font->textShadowed(x, 322.0f, third);
+@@ -3513,7 +3543,7 @@ void cNextRaceOverlay::renderFront()
+         gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+         float y = 210.0f;
+         for (int i = 0; i < 3; i++) {
+-            font->textShadowed(445.0f, y, Goals[i]);
++            font->textShadowed(wideX(410.0f) + 35.0f, y, Goals[i]);
+             y += 40.0f;
+         }
+     }
+@@ -3559,7 +3589,12 @@ struct tAIUnknown27E9A8Entry { // descriptive name
      int Unknown04;
      int Unknown08;
  };
@@ -11517,7 +11803,31 @@ index f5119d9..296dba9 100644
  extern int gNumNews; // how many of gNews there are
  // Lays out the unlocked screen: a column for each player who unlocked something, listing how many of each kind.
  void cUnlockedOverlay::onShow(int arg)
-@@ -3816,7 +3826,7 @@ void cHiScoreRecordOverlay::onShow(int arg)
+@@ -3690,7 +3725,7 @@ void cUnlockedOverlay::renderFront()
+     D_00295E90.BoarderRenderSetTexture(-1, 1);
+     D_00295E90.SetBlendMode(3);
+     gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+-    gShapeRenderer.drawRect(100.0f, line - 1.5f, 518.0f, 3.0f);
++    gShapeRenderer.drawRect(wideX(100.0f), line - 1.5f, wideX(618.0f) - wideX(100.0f), 3.0f);
+     int* headed = &TwoColumns;
+     if (*headed == 0) {
+         cFont* big = D_002852F8.getGame()->TitleFont;
+@@ -3713,12 +3748,12 @@ void cUnlockedOverlay::renderFront()
+             if (Names[i]) {
+                 int nameWidth = big->textExtent(Names[i], 0, 1.2f);
+                 gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 0.0f);
+-                big->textShadowed(1.2f, x - nameWidth / 2, 120.0f, Names[i]);
++                big->textShadowed(1.2f, wideX(x) - nameWidth / 2, 120.0f, Names[i]);
+             }
+             if (Details[i]) {
+                 int detailWidth = small->textExtent(Details[i], 0, 1.2f);
+                 gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+-                small->textShadowed(1.2f, x - detailWidth / 2, 145.0f, Details[i]);
++                small->textShadowed(1.2f, wideX(x) - detailWidth / 2, 145.0f, Details[i]);
+             }
+             x += 280.0f;
+         }
+@@ -3816,7 +3851,7 @@ void cHiScoreRecordOverlay::onShow(int arg)
  
  // Draws the record screen: the table, the box under it with the buttons or the name being typed, and the cursor on
  // the letter chosen.
@@ -11526,6 +11836,42 @@ index f5119d9..296dba9 100644
  void cHiScoreRecordOverlay::renderBack()
  {
      drawResultsBackground();
+@@ -3824,8 +3859,8 @@ void cHiScoreRecordOverlay::renderBack()
+     drawPictureBox(this, 110.0f, 300.0f, 430.0f, 100.0f);
+     D_00295E90.SetDrawLayer(7);
+     if (D_002852F8.getGame()->AI->IsLoading == 0) {
+-        drawPicture(this, 0x58, 540.0f, 430.0f, 0, 1.0f, 1.0f);
+-        drawPicture(this, 0x57, 540.0f, 450.0f, 0, 1.0f, 1.0f);
++        drawPicture(this, 0x58, 540.0f + WIDE_MARGIN, 430.0f, 0, 1.0f, 1.0f);
++        drawPicture(this, 0x57, 540.0f + WIDE_MARGIN, 450.0f, 0, 1.0f, 1.0f);
+     }
+     if (BlinkOn) {
+             cFont* font = D_002852F8.getGame()->TitleFont;
+@@ -3843,7 +3878,7 @@ void cHiScoreRecordOverlay::renderBack()
+         int width = font->textExtent(Name, 0, 1.0f);
+         Name[length] = 0;
+         gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+-        drawPicture(this, 0x5C, gResultsColumnPositions[1] + width, RecordY, 1, 1.0f, 0.8f);
++        drawPicture(this, 0x5C, wideColumn(1) + width, RecordY, 1, 1.0f, 0.8f);
+     }
+ }
+ 
+@@ -3880,13 +3915,13 @@ void cHiScoreRecordOverlay::renderFront()
+     if (D_002852F8.getGame()->AI->IsLoading == 0) {
+         y = 432.0f;
+         for (int i = 0; i < 2; i++) {
+-            menuFont->textShadowed(570.0f, y, D_002C5208[i]);
++            menuFont->textShadowed(570.0f + WIDE_MARGIN, y, D_002C5208[i]);
+             y += 20.0f;
+         }
+     }
+     if (Name[0]) {
+         gShapeRenderer.setColour(1.0f, 1.0f, 0.8235294f, 0);
+-        font->textShadowed(gResultsColumnPositions[1], RecordY, Name);
++        font->textShadowed(wideColumn(1), RecordY, Name);
+     }
+     gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
+     int width = menuFont->textExtent(title, 0, 1.0f);
 diff --git a/src/ui/replayoverlay.cpp b/src/ui/replayoverlay.cpp
 index 5742f3e..c853277 100644
 --- a/src/ui/replayoverlay.cpp
