@@ -1,6 +1,7 @@
 #include "lobby_room.h"
 
 #include "ssx/core/log.h"
+#include "ssx/online/course_build.h"
 
 #include <algorithm>
 #include <cmath>
@@ -48,8 +49,16 @@ void LobbyRoom::LoadNext() {
     }
     loadsRoom_ = true;
     loadingCourse_ = courseId_;
-    loader_ = std::thread([this, content] {
+    // Over a course of another game the room hangs in that game's sky, if that is on this machine.
+    const online::Content* outside = online::ContentGame(courseId_) == games_[game_] ? nullptr : ContentOf(courseId_);
+    loader_ = std::thread([this, content, outside] {
       if (!content->LoadWaitingRoom(loadingCourse_, nextRoom_, &error_)) nextRoom_ = {};
+      online::Course sky;
+      std::string why;
+      if (outside && !nextRoom_.places.empty()) {
+        if (outside->LoadSky(loadingCourse_, sky, &why)) online::HangIn(nextRoom_.course, sky);
+        else log::Warn("The lobby can't be shown at {}: {}", loadingCourse_, why);
+      }
       loaded_ = true;
     });
     return;

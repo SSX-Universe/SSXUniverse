@@ -431,6 +431,10 @@ SSX_TEST(TrickyCoursesHaveTheirOwnIds) {
   error.clear();
   CHECK(!content->LoadCourse("tricky/course/nowhere", course, &error) && !error.empty());
   CHECK(!content->LoadCourse("ssx3/course/ARA1", course, &error));
+  for (const char* id : {"tricky/course/gari", "tricky/course/nowhere", "ssx3/course/ARA1", ""}) {
+    error.clear();
+    CHECK(!content->LoadSky(id, course, &error) && !error.empty());
+  }
   error.clear();
   CHECK(!content->LoadCharacter("tricky/rider/zoe", "", rider, &error) && !error.empty());
 }

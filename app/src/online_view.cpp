@@ -667,7 +667,8 @@ void OnlineView::ShowRiders() {
   }
   renderer_.SetFigures(figures);
   renderer_.SetInside(lit(0, shown_).inside);
-  renderer_.SetThings(script_.empty() || party_ ? online::Between(thingsBefore_, Things(), static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0))) : Things());
+  if (script_.empty() || party_) online::Between(thingsBefore_, Things(), static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0)), thingsShown_);
+  renderer_.SetThings(script_.empty() || party_ ? thingsShown_ : Things());
 }
 
 OnlineView::State OnlineView::Update(float dt) {

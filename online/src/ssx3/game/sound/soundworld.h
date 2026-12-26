@@ -58,6 +58,7 @@ public:
     virtual void SongVolume(int vol) = 0;
     virtual void SongPause(bool paused) = 0;
     // A bank by its name in the bank folder (the swap bank of the course's sounds, cSSXAudio::LoadTriggerBank).
+    // False while it is still being read: ask again.
     virtual bool BANK_LoadNamed(int bank, const char* name) = 0;
     // A section's bank of the course, by its resource id (cSSXAudio::AttachAudioBank), and taking one away.
     virtual bool BANK_LoadCourse(int bank, unsigned int id) = 0;

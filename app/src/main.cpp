@@ -2,6 +2,7 @@
 #include "input_mapper.h"
 #include "launcher_sound.h"
 #include "online_view.h"
+#include "frame_times.h"
 #include "lobby_room.h"
 #include "outfit_room.h"
 #include "memory_cards.h"
@@ -902,6 +903,7 @@ int Run(Options opt) {
   if (opt.onlineNet) partyLink.SetTrouble(*opt.onlineNet);
   u32 partyRound = 0;                        // the last of its races that was taken up here
   bool lobbyTurned = false;                      // as --lobby-camera says
+  app::FrameTimes onlineTimes;
   std::unique_ptr<app::LobbyRoom> lobbyRoom;    // while an online party's lobby is
   app::LauncherSound sound;
   const auto updateSound = [&](ui::Cue cue) {
@@ -957,6 +959,7 @@ int Run(Options opt) {
       return false;
     }
     runningGameId = gameId;
+    app.NoteGameLaunched(gameId);
     window->SetTextInput(false);
     gameEntry = entryIndex;
     return true;
@@ -1477,7 +1480,9 @@ int Run(Options opt) {
       }
       const launcher::OnlineSettings& look = app.GetSettings().online;
       onlineView->SetLook({static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough, look.metricSpeed});
+      onlineTimes.Spent(app::FrameTimes::Rest);
       const app::OnlineView::State state = onlineView->Update(dt);
+      onlineTimes.Spent(app::FrameTimes::Race);
       showRecords();
       const bool lobbyChosen = onlineView->TakeLobbyRequest(), quitChosen = onlineView->TakeQuitRequest();
       toggleMenu = onlineView->TakeMenuRequest() || toggleMenu;
@@ -1495,7 +1500,9 @@ int Run(Options opt) {
       const bool showing = state == app::OnlineView::State::Showing;
       const bool capture = !opt.screenshotPath.empty() && (showing ? frame == opt.screenshotFrame : opt.screenshotFrame < 2);  // 1: while it loads
       if (capture) device->CaptureNextFrame();
+      onlineTimes.Spent(app::FrameTimes::Rest);
       rhi::CommandList* cl = device->BeginFrame();
+      onlineTimes.Spent(app::FrameTimes::Waiting);
       if (!cl) {
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
         continue;
@@ -1524,8 +1531,11 @@ int Run(Options opt) {
       updateSound(cue);
       canvas.Upload(*cl);
       if (showing || onlineView->Readying()) {
+        onlineTimes.Spent(app::FrameTimes::Rest);
         onlineView->Prepare(*cl, view, dt);
+        onlineTimes.Spent(app::FrameTimes::Preparing);
         onlineView->Draw(*cl, view);
+        onlineTimes.Spent(app::FrameTimes::Drawing);
       }
       rhi::RenderPassDesc pass;
       pass.colorLoad = showing ? rhi::LoadOp::Load : rhi::LoadOp::Clear;
@@ -1541,7 +1551,8 @@ int Run(Options opt) {
         exitCode = saved ? 0 : 1;
         running = false;
       }
-      if (showing) ++frame;
+      if (showing) ++frame, onlineTimes.EndFrame();
+      else onlineTimes.Pause();
       applySettings();
       if (menuAction == launcher::GameMenuAction::Resume) setMenu(false);
       else if (menuAction == launcher::GameMenuAction::Restart) {
@@ -1570,6 +1581,7 @@ int Run(Options opt) {
       continue;
     }
 
+    onlineTimes.Pause();
     input.SetClaimedSources(app.ClaimedSources());
     input.BeginFrame();
     events.clear();

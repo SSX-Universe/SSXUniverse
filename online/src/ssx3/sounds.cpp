@@ -18,12 +18,17 @@
 #include "sound/ssxaudio.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstring>
 #include <deque>
 #include <map>
+#include <mutex>
 #include <set>
+#include <thread>
 #include <tuple>
 
 namespace ssx::online::ssx3 {
@@ -121,6 +126,123 @@ std::shared_ptr<const audio::Patch> ToPatch(games::common::EaPatch&& in) {
   return patch;
 }
 
+// --- What is read during a race ---
+
+// A sound a speech file has at an offset, read once.
+struct Saying {
+  std::atomic<int> ready = 0;  // below 0 if it can't be read; the rest is there once it isn't 0
+  std::shared_ptr<const audio::Patch> patch;
+  float seconds = 0.0f;
+};
+
+// A bank of the course's sounds, which are read as riders come by.
+struct SwapBank {
+  std::atomic<int> ready = 0;  // as a saying's
+  Patches sounds;
+};
+
+constexpr const char* kSounds = "DATA/AUDIO/AUDIO.BIG";
+constexpr const char* kSpeechArchives[] = {kSounds, "DATA/AUDIO/SPEECH.BIG", "DATA/AUDIO/ENGLISH.BIG"};
+
+// Reads on a thread of its own, as a slow disk takes longer over a sound than a picture may.
+class Reader {
+public:
+  ~Reader() {
+    {
+      std::lock_guard<std::mutex> guard(lock_);
+      ends_ = true;
+    }
+    more_.notify_all();
+    if (worker_.joinable()) worker_.join();
+  }
+  // `archive` is one of kSpeechArchives, `path` a file in it.
+  std::shared_ptr<Saying> ReadSaying(std::string filesDir, std::string archive, std::string path, u32 offset) {
+    auto saying = std::make_shared<Saying>();
+    Later({saying, nullptr, std::move(filesDir), std::move(archive), std::move(path), offset});
+    return saying;
+  }
+  std::shared_ptr<SwapBank> ReadSwapBank(std::string filesDir, std::string path) {
+    auto bank = std::make_shared<SwapBank>();
+    Later({nullptr, bank, std::move(filesDir), kSounds, std::move(path)});
+    return bank;
+  }
+  // For a recording, which has to have it in its place.
+  void Wait(const std::atomic<int>& ready) {
+    std::unique_lock<std::mutex> guard(lock_);
+    done_.wait_for(guard, std::chrono::seconds(2), [&] { return ready != 0; });
+  }
+
+private:
+  struct Task {
+    std::shared_ptr<Saying> saying;
+    std::shared_ptr<SwapBank> bank;  // or this
+    std::string filesDir, archive, path;
+    u32 offset = 0;
+  };
+  void Later(Task task) {
+    {
+      std::lock_guard<std::mutex> guard(lock_);
+      work_.push_back(std::move(task));
+    }
+    if (!worker_.joinable()) worker_ = std::thread([this] { Work(); });
+    more_.notify_one();
+  }
+  void Work() {
+    while (true) {
+      Task next;
+      {
+        std::unique_lock<std::mutex> guard(lock_);
+        more_.wait(guard, [&] { return ends_ || !work_.empty(); });
+        if (ends_) return;
+        next = std::move(work_.front());
+        work_.pop_front();
+      }
+      const bool good = Read(next);
+      if (!good) log::Warn("SSX 3: the sounds in {} can't be read", next.path);
+      {
+        std::lock_guard<std::mutex> guard(lock_);
+        (next.saying ? next.saying->ready : next.bank->ready) = good ? 1 : -1;
+      }
+      done_.notify_all();
+    }
+  }
+  bool Read(const Task& task) {
+    constexpr u32 kMost = 4u << 20;  // far more than anything said takes
+    const auto [in, added] = archives_.try_emplace(task.archive);
+    if (added) (void)in->second.Open(platform::JoinPath(task.filesDir, task.archive));
+    const games::common::EaArchive::File* found = in->second.Find(task.path);
+    if (!found || task.offset >= found->size) return false;
+    if (task.bank) {
+      constexpr u32 kSlot = 0x19000;  // what the game has room for
+      std::vector<u8> bytes;
+      if (found->size > kSlot || !in->second.Read(*found, bytes)) return false;
+      task.bank->sounds = ReadBank(bytes);
+      return true;
+    }
+    std::vector<u8> bytes(std::min<u32>(found->size - task.offset, kMost));
+    games::common::EaSound sound;
+    size_t at = 0;
+    if (!in->second.ReadAt(*found, task.offset, bytes.data(), bytes.size()) || !games::common::ReadEaStream(bytes, at, sound) || sound.rate <= 0 || sound.channels.empty()) return false;
+    auto wave = std::make_shared<audio::Wave>();
+    wave->rate = sound.rate;
+    task.saying->seconds = static_cast<float>(sound.channels[0].size()) / static_cast<float>(sound.rate);
+    wave->channels = std::move(sound.channels);
+    auto patch = std::make_shared<audio::Patch>();
+    audio::Layer& layer = patch->layers.emplace_back();
+    layer.wave = std::move(wave);
+    layer.volume = sound.volume;
+    task.saying->patch = std::move(patch);
+    return true;
+  }
+
+  std::map<std::string, games::common::EaArchive> archives_;  // the worker's own: one is for one thread at a time
+  std::mutex lock_;
+  std::condition_variable more_, done_;
+  std::deque<Task> work_;
+  bool ends_ = false;
+  std::thread worker_;
+};
+
 // The game's sound library, over the stage: what it is told of a sound in a step reaches the stage at the end of it.
 class Library final : public game::cSoundLibrary {
 public:
@@ -134,6 +256,10 @@ public:
   u32 songsStarted = 0;
 
   void Reach(Stage& stage) { stage_ = &stage; }
+  // While the race still loads: finding the thousands of speech files takes a slow disk a while.
+  void OpenSpeech() {
+    for (const char* name : kSpeechArchives) (void)SpeechArchive(name);
+  }
   double clock = 0.0;  // seconds the library has been going (TIMER_gettick)
 
   void Forget() {
@@ -159,11 +285,13 @@ public:
       it = stage_->Plays(s.id) ? std::next(it) : sounds_.erase(it);
     }
     // What is said, one after another.
-    if (!STREAM_playing() && !said_.empty()) {
+    while (!said_.empty() && said_.front().saying->ready < 0) said_.pop_front();
+    if (!said_.empty() && stage_->Waits()) reader_.Wait(said_.front().saying->ready);
+    if (!STREAM_playing() && !said_.empty() && said_.front().saying->ready > 0) {
       const Said& next = said_.front();
-      saying_ = stage_->Play(next.patch, {.volume = std::clamp(next.volume, 0.0f, 1.0f) * master_, .group = Stage::Group::Voice});
+      saying_ = stage_->Play(next.saying->patch, {.volume = std::clamp(next.volume, 0.0f, 1.0f) * master_, .group = Stage::Group::Voice});
       sayingHandle_ = next.handle;
-      sayingEnds_ = clock + next.seconds;
+      sayingEnds_ = clock + next.saying->seconds;
       said_.pop_front();
     }
   }
@@ -305,10 +433,10 @@ public:
     const std::string key = std::string(name ? name : "") + "@" + std::to_string(offset);
     auto it = sayings_.find(key);
     if (it == sayings_.end()) it = sayings_.emplace(key, ReadSaying(name ? name : "", offset)).first;
-    if (!it->second.patch) return -1;
+    if (!it->second || it->second->ready < 0) return -1;
     log::Debug("SSX 3: says {} at {}", name, offset);
     const int handle = next_++;
-    said_.push_back({handle, it->second.patch, it->second.seconds, volume});
+    said_.push_back({handle, it->second, volume});
     return handle;
   }
   int STREAM_requests() override { return static_cast<int>(said_.size()) + (STREAM_playing() ? 1 : 0); }
@@ -333,15 +461,16 @@ public:
   void BANK_Forget(int bank) override { banks.erase(bank); }
 
   bool BANK_LoadNamed(int bank, const char* name) override {
-    constexpr u32 kMost = 0x19000;
-    const games::common::EaArchive::File* found = audio.Find(std::string("data/audio/") + name + ".bnk");
-    std::vector<u8> bytes;
-    if (!found || found->size > kMost || !audio.Read(*found, bytes)) {
-      if (unreadable_.insert(name).second) log::Warn("SSX 3: the sound bank {} can't be read", name);
-      return false;
-    }
-    banks[bank] = ReadBank(bytes);
-    return true;
+    if (unreadable_.contains(name)) return false;
+    std::shared_ptr<SwapBank>& swap = swaps_[name];
+    if (!swap) swap = reader_.ReadSwapBank(filesDir, std::string("data/audio/") + name + ".bnk");
+    if (stage_->Waits()) reader_.Wait(swap->ready);
+    const int ready = swap->ready;
+    if (ready == 0) return false;
+    if (ready > 0) banks[bank] = std::move(swap->sounds);
+    else unreadable_.insert(name);
+    swaps_.erase(name);
+    return ready > 0;
   }
 
   void SongStart(int number) override {
@@ -392,7 +521,7 @@ private:
     return &found->second;
   }
   bool ReadSpeech(const std::string& path, u32 most, std::vector<u8>& out) {
-    for (const char* name : {"DATA/AUDIO/AUDIO.BIG", "DATA/AUDIO/SPEECH.BIG", "DATA/AUDIO/ENGLISH.BIG"}) {
+    for (const char* name : kSpeechArchives) {
       games::common::EaArchive& a = *SpeechArchive(name);
       if (const games::common::EaArchive::File* f = a.Find(path)) return f->size <= most && a.Read(*f, out);
     }
@@ -409,46 +538,24 @@ private:
     }
     return nullptr;
   }
-  // A sound a speech file has at an offset, read once.
-  struct Saying {
-    std::shared_ptr<const audio::Patch> patch;  // null if it can't be read
-    float seconds = 0.0f;
-  };
-  Saying ReadSaying(const std::string& name, int offset) {
-    constexpr u32 kMost = 4u << 20;  // far more than anything said takes
-    Saying out;
+  // Null if there is no such thing; it is read meanwhile.
+  std::shared_ptr<Saying> ReadSaying(const std::string& name, int offset) {
     const size_t bar = name.find('|');
     std::string archive = name.substr(0, bar), path = bar == std::string::npos ? "" : name.substr(bar + 1);
     std::transform(archive.begin(), archive.end(), archive.begin(), [](char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); });
     std::replace(path.begin(), path.end(), '\\', '/');
-    games::common::EaArchive* in = archive == "DATA/AUDIO/AUDIO.BIG" || archive == "DATA/AUDIO/SPEECH.BIG" || archive == "DATA/AUDIO/ENGLISH.BIG" ? SpeechArchive(archive) : nullptr;
-    const games::common::EaArchive::File* found = in ? in->Find(path) : nullptr;
+    const bool known = std::find(std::begin(kSpeechArchives), std::end(kSpeechArchives), archive) != std::end(kSpeechArchives);
+    const games::common::EaArchive::File* found = known ? SpeechArchive(archive)->Find(path) : nullptr;
     if (!found || offset < 0 || static_cast<u32>(offset) >= found->size) {
       if (unreadable_.insert(name).second) log::Warn("SSX 3: what is said in {} can't be found", name);
-      return out;
+      return nullptr;
     }
-    std::vector<u8> bytes(std::min<u32>(found->size - static_cast<u32>(offset), kMost));
-    games::common::EaSound sound;
-    size_t at = 0;
-    if (!in->ReadAt(*found, static_cast<u32>(offset), bytes.data(), bytes.size()) || !games::common::ReadEaStream(bytes, at, sound) || sound.rate <= 0 || sound.channels.empty()) {
-      if (unreadable_.insert(name).second) log::Warn("SSX 3: what is said in {} can't be read", name);
-      return out;
-    }
-    auto wave = std::make_shared<audio::Wave>();
-    wave->rate = sound.rate;
-    out.seconds = static_cast<float>(sound.channels[0].size()) / static_cast<float>(sound.rate);
-    wave->channels = std::move(sound.channels);
-    auto patch = std::make_shared<audio::Patch>();
-    audio::Layer& layer = patch->layers.emplace_back();
-    layer.wave = std::move(wave);
-    layer.volume = sound.volume;
-    out.patch = std::move(patch);
-    return out;
+    return reader_.ReadSaying(filesDir, std::move(archive), std::move(path), static_cast<u32>(offset));
   }
   struct Said {
     int handle;
-    std::shared_ptr<const audio::Patch> patch;
-    float seconds, volume;
+    std::shared_ptr<Saying> saying;
+    float volume;
   };
 
   Stage* stage_ = nullptr;
@@ -456,7 +563,9 @@ private:
   std::set<std::pair<int, int>> missing_;  // sounds asked for that no bank has, said once
   std::map<std::string, games::common::EaArchive> talk_;  // by their paths
   std::map<std::string, SpeechFile> speech_;  // FILE_loadz's
-  std::map<std::string, Saying> sayings_;
+  std::map<std::string, std::shared_ptr<Saying>> sayings_;
+  std::map<std::string, std::shared_ptr<SwapBank>> swaps_;  // that are asked for
+  Reader reader_;
   std::deque<Said> said_;  // still to be said
   Stage::Id saying_ = 0;
   int sayingHandle_ = -1;
@@ -526,6 +635,7 @@ public:
     if (!courseOnly_ && platform::ReadFile(platform::JoinPath(filesDir, "DATA/AUDIO/GRNT_AI.BNK"), bytes)) AddBank(kOthersGruntBank, bytes);
     library_.filesDir = filesDir;
     if (!courseOnly_ && platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/MUSIC.INF"), bytes)) library_.songs = ReadSongs({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    if (!courseOnly_) library_.OpenSpeech();
     if (!courseOnly_ && library_.songs.empty()) log::Warn("SSX 3: no songs for this race");
     group_ = GroupOf(courseId);
     location_ = online::ContentGame(courseId) == "ssx3" ? static_cast<int>(LocationOf(courseId)) : -1;  // another game's has no announcement

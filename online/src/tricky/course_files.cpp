@@ -103,10 +103,12 @@ CourseFiles::~CourseFiles() {
   if (!pathBytes.empty()) paths.purgePaths();
 }
 
-bool CourseFiles::Load(const std::string& from, std::string_view which, bool points, std::string* error) { return Read(from, which, points, false, error); }
-bool CourseFiles::LoadStage(const std::string& from, std::string* error) { return Read(from, "ssxfe", false, true, error); }
+bool CourseFiles::Load(const std::string& from, std::string_view which, bool points, std::string* error) { return Read(from, which, points, Part::Course, error); }
+bool CourseFiles::LoadStage(const std::string& from, std::string* error) { return Read(from, "ssxfe", false, Part::Stage, error); }
+bool CourseFiles::LoadSky(const std::string& from, std::string_view which, std::string* error) { return Read(from, which, false, Part::Sky, error); }
 
-bool CourseFiles::Read(const std::string& filesDir, std::string_view code, bool points, bool stage, std::string* error) {
+bool CourseFiles::Read(const std::string& filesDir, std::string_view code, bool points, Part part, std::string* error) {
+  const bool stage = part == Part::Stage;
   this->filesDir = filesDir, this->code = code;
   const std::string file = std::format("DATA/MODELS/{}.BIG", Upper(code));
   std::vector<u8> archive;
@@ -140,6 +142,12 @@ bool CourseFiles::Read(const std::string& filesDir, std::string_view code, bool 
   const std::string name(code);
   std::vector<u8> bytes;
   std::string why = "it is missing";
+  const auto readSky = [&] {
+    hasSky = read(name + "_sky.pbd", bytes) && sky.Resolve(std::move(bytes), &why);
+    if (hasSky) pictures(name + "_sky.ssh", skyTextures);
+    return hasSky;
+  };
+  if (part == Part::Sky) return readSky() || fail("its sky", why);
   if (!read(name + ".pbd", bytes) || !course.Resolve(std::move(bytes), &why, stage)) return fail("the course", why);
   bytes = {};
   if (!read(name + ".ssf", bytes) || !course.AddScripts(bytes, &why)) return fail("its scripts", why);
@@ -159,9 +167,7 @@ bool CourseFiles::Read(const std::string& filesDir, std::string_view code, bool 
   pictures(name + ".ssh", textures);
   pictures(name.substr(0, 6) + "_L.ssh", lightMaps);  // world/coursedata.cpp's names: eight letters at most
   bytes = {};
-  hasSky = read(name + "_sky.pbd", bytes) && sky.Resolve(std::move(bytes), &why);
-  if (hasSky) pictures(name + "_sky.ssh", skyTextures);
-  else log::Warn("SSX Tricky: {} has no sky: {}", file, why);
+  if (!readSky()) log::Warn("SSX Tricky: {} has no sky: {}", file, why);
   return true;
 }
 

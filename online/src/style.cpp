@@ -28,8 +28,8 @@ std::unique_ptr<Rider> Style::NewRider(const Ground& ground, const CourseRoute& 
   return std::make_unique<Rider>(NewRiders(ground, route, {}, {&setup, 1}, {}));
 }
 
-ThingsNow Between(const ThingsNow& from, const ThingsNow& to, float part) {
-  ThingsNow at = to;
+void Between(const ThingsNow& from, const ThingsNow& to, float part, ThingsNow& at) {
+  at = to;
   const auto mix = [&](Vec3 a, Vec3 b) { return a + (b - a) * part; };
   for (size_t i = 0; i < std::min(from.things.size(), to.things.size()); ++i) {
     const ThingNow& before = from.things[i];
@@ -52,7 +52,6 @@ ThingsNow Between(const ThingsNow& from, const ThingsNow& to, float part) {
     if (before == from.sheets.end()) continue;
     for (size_t i = 0; i < sheet.points.size(); ++i) sheet.points[i] = mix(before->points[i], sheet.points[i]);
   }
-  return at;
 }
 
 bool FillsTheView(const RiderState& rider, Vec3 eye) {

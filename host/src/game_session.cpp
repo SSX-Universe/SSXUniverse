@@ -37,7 +37,6 @@ struct GameSession::Impl {
   std::atomic<int> exitCode{0};
 
   std::mutex optionLock;  // launch.options: the main thread changes them, the game thread reads them
-  std::string optionValue;  // optionLock; the value Option last returned (the game copies it at once)
 
   std::mutex padLock;
   SsxPadState pads[4]{};
@@ -128,11 +127,14 @@ struct GameSession::Impl {
   static const char* Option(void* host, const char* key) {
     Impl& s = From(host);
     if (!key) return nullptr;
+    // What the caller copies after this has let go of the lock: each of a game's threads needs a text of its own, or one
+    // changes what another is reading.
+    thread_local std::string value;
     std::lock_guard<std::mutex> guard(s.optionLock);
     for (const auto& [k, v] : s.launch.options) {
       if (k == key) {
-        s.optionValue = v;
-        return s.optionValue.c_str();
+        value = v;
+        return value.c_str();
       }
     }
     return nullptr;

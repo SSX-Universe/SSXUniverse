@@ -23,4 +23,7 @@ void WidenAlpha(Image& image);
 // at `lightStart`.
 void AddPatchMesh(CourseMesh& mesh, const std::array<Vec3, 16>& curve, const std::array<Vec2, 4>& uv, Vec2 lightStart, Vec2 lightSize, u32 material);
 
+// Puts another course's sky (Content::LoadSky) over this one, in place of its own.
+void HangIn(Course& course, const Course& sky);
+
 }  // namespace ssx::online

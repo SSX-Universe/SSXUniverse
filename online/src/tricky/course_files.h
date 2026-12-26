@@ -62,9 +62,12 @@ struct CourseFiles {
   bool Load(const std::string& filesDir, std::string_view code, bool points, std::string* error);
   // The place of the game's menus, which has cameras, but no paths, sky or sounds.
   bool LoadStage(const std::string& filesDir, std::string* error);
+  // Nothing of it but its sky.
+  bool LoadSky(const std::string& filesDir, std::string_view code, std::string* error);
 
 private:
-  bool Read(const std::string& filesDir, std::string_view code, bool points, bool stage, std::string* error);
+  enum class Part { Course, Stage, Sky };
+  bool Read(const std::string& filesDir, std::string_view code, bool points, Part part, std::string* error);
 };
 
 // Whether riders in the air turn to meet such ground (eSurfaceType). Tricky turns them to all they can land on (its

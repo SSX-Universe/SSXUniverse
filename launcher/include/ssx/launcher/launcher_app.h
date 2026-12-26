@@ -107,6 +107,11 @@ public:
     settings_.display.mode = settings_.display.mode == platform::WindowMode::Windowed ? platform::WindowMode::Borderless
                                                                                        : platform::WindowMode::Windowed;
   }
+  // A game has started: the style can follow it (kLastGameStyle), also at the next start.
+  void NoteGameLaunched(const std::string& gameId) {
+    settings_.lastGame = gameId;
+    SaveIfChanged();
+  }
   Settings& MutableSettings() { return settings_; }
   bool InSettings() const { return screen_ == Screen::Settings; }
   bool InOnline() const { return screen_ == Screen::Online; }

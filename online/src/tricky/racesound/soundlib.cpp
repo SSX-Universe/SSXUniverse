@@ -5,6 +5,7 @@
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_archive.h"
 #include "ssx/games/common/ea_sound.h"
+#include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
 #include <algorithm>
@@ -178,6 +179,52 @@ private:
   }
 };
 
+// The sound files, for one thread.
+struct Files {
+  const std::string filesDir;
+  EaArchive archives[3];
+  std::map<std::string, EaArchive> others;  // of a course's own, by their paths
+  std::set<std::string> unreadable;         // said once
+
+  EaArchive* Whole(const std::string& path) {
+    const auto [it, added] = others.try_emplace(path);
+    if (added) (void)it->second.Open(platform::JoinPath(filesDir, path));
+    return it->second.IsOpen() ? &it->second : nullptr;
+  }
+  const EaArchive::File* FindFile(const std::string& name, EaArchive*& in) {
+    if (name.empty() || name[0] != '|') return nullptr;
+    const std::string path = Lower(std::string_view(name).substr(1));
+    for (EaArchive& a : archives) {
+      if (const EaArchive::File* f = a.IsOpen() ? a.Find(path) : nullptr) return in = &a, f;
+    }
+    return nullptr;
+  }
+  bool ReadWhole(const std::string& name, u32 most, std::vector<u8>& out) {
+    EaArchive* in = nullptr;
+    const EaArchive::File* f = FindFile(name, in);
+    const bool ok = f ? f->size <= most && in->Read(*f, out) : name.empty() || name[0] == '|' ? false : platform::ReadFile(platform::JoinPath(filesDir, OnDisk(name)), out);
+    if ((!ok || out.size() > most) && unreadable.insert(name).second) log::Warn("SSX Tricky: the sound file {} can't be read", name);
+    return ok && out.size() <= most;
+  }
+  // From a place in a file on, no more than a piece has.
+  bool ReadPart(const std::string& name, int offset, std::vector<u8>& out) {
+    if (offset < 0) return false;
+    EaArchive* in = nullptr;
+    const EaArchive::File* f = nullptr;
+    u32 at = static_cast<u32>(offset);
+    if (!name.empty() && name[0] == '|') {
+      f = FindFile(name, in);
+    } else if ((in = Whole(OnDisk(name))) != nullptr) {
+      const size_t number = at >> kEntryShift;
+      at &= (1u << kEntryShift) - 1;
+      f = number < in->Files().size() ? &in->Files()[number] : nullptr;
+    }
+    if (!f || at >= f->size) return false;
+    out.resize(std::min(f->size - at, kMostOfPiece));
+    return in->ReadAt(*f, at, out.data(), out.size());
+  }
+};
+
 struct Block {
   size_t size = 0;
   std::vector<games::common::BigMember> members;  // if it is an archive
@@ -187,7 +234,7 @@ struct Block {
 }  // namespace
 
 struct SoundLibrary::Inside {
-  explicit Inside(std::string dir) : filesDir(std::move(dir)) {}
+  explicit Inside(std::string dir) : filesDir(std::move(dir)), files{filesDir}, meanwhile{filesDir} {}
   ~Inside() {
     {
       std::lock_guard<std::mutex> guard(workLock);
@@ -211,53 +258,11 @@ struct SoundLibrary::Inside {
   int tick = 0;
   std::mt19937 chance{std::random_device{}()};
 
-  // ---- Files. An archive is for one thread at a time.
-  std::mutex fileLock;
-  EaArchive archives[3];
-  std::map<std::string, EaArchive> others;  // of a course's own, by their paths
-  std::set<std::string> unreadable;         // said once
-  std::map<const void*, Block> blocks;      // what the game was given, for it to give back
+  // What is read meanwhile has archives of its own (an archive is for one thread at a time), so that the game's thread never
+  // waits for a slow disk to be done with somebody else's.
+  Files files, meanwhile;
+  std::map<const void*, Block> blocks;  // what the game was given, for it to give back
 
-  // With fileLock held.
-  EaArchive* Whole(const std::string& path) {
-    const auto [it, added] = others.try_emplace(path);
-    if (added) (void)it->second.Open(platform::JoinPath(filesDir, path));
-    return it->second.IsOpen() ? &it->second : nullptr;
-  }
-  const EaArchive::File* FindFile(const std::string& name, EaArchive*& in) {
-    if (name.empty() || name[0] != '|') return nullptr;
-    const std::string path = Lower(std::string_view(name).substr(1));
-    for (EaArchive& a : archives) {
-      if (const EaArchive::File* f = a.IsOpen() ? a.Find(path) : nullptr) return in = &a, f;
-    }
-    return nullptr;
-  }
-  bool ReadWhole(const std::string& name, u32 most, std::vector<u8>& out) {
-    std::lock_guard<std::mutex> guard(fileLock);
-    EaArchive* in = nullptr;
-    const EaArchive::File* f = FindFile(name, in);
-    const bool ok = f ? f->size <= most && in->Read(*f, out) : name.empty() || name[0] == '|' ? false : platform::ReadFile(platform::JoinPath(filesDir, OnDisk(name)), out);
-    if ((!ok || out.size() > most) && unreadable.insert(name).second) log::Warn("SSX Tricky: the sound file {} can't be read", name);
-    return ok && out.size() <= most;
-  }
-  // From a place in a file on, no more than a piece has.
-  bool ReadPart(const std::string& name, int offset, std::vector<u8>& out) {
-    std::lock_guard<std::mutex> guard(fileLock);
-    if (offset < 0) return false;
-    EaArchive* in = nullptr;
-    const EaArchive::File* f = nullptr;
-    u32 at = static_cast<u32>(offset);
-    if (!name.empty() && name[0] == '|') {
-      f = FindFile(name, in);
-    } else if ((in = Whole(OnDisk(name))) != nullptr) {
-      const size_t number = at >> kEntryShift;
-      at &= (1u << kEntryShift) - 1;
-      f = number < in->Files().size() ? &in->Files()[number] : nullptr;
-    }
-    if (!f || at >= f->size) return false;
-    out.resize(std::min(f->size - at, kMostOfPiece));
-    return in->ReadAt(*f, at, out.data(), out.size());
-  }
   char* Keep(size_t size, Block** block = nullptr) {
     char* at = new char[size + kMargin]();
     Block& b = blocks[at];
@@ -420,12 +425,26 @@ SoundLibrary::~SoundLibrary() {
 bool SoundLibrary::Open(std::string* error) {
   for (size_t i = 0; i < std::size(kArchives); ++i) {
     std::string why;
-    if (!in_->archives[i].Open(platform::JoinPath(in_->filesDir, std::string("DATA/AUDIO/") + kArchives[i] + ".BIG"), &why)) {
+    const std::string path = platform::JoinPath(in_->filesDir, std::string("DATA/AUDIO/") + kArchives[i] + ".BIG");
+    if (!in_->files.archives[i].Open(path, &why) || !in_->meanwhile.archives[i].Open(path, &why)) {
       if (i == 0) {
         if (error) *error = why;
         return false;
       }
       log::Warn("SSX Tricky: {}", why);
+    }
+  }
+  // The game reads its lists, a song's map and what the courses' own archives have as the race begins, which a slow disk
+  // would hold up: now they are at hand. The banks are in AUDIO.BIG.
+  constexpr u64 kSmall = 16u << 20;
+  std::vector<u8> bytes;
+  for (const char* folder : {"DATA/CONFIG", "DATA/AUDIO"}) {
+    for (const platform::DirectoryEntry& e : platform::ListDirectory(platform::JoinPath(in_->filesDir, folder))) {
+      const std::string name = OnDisk(std::string(folder) + "/" + e.name);
+      const bool archive = name.ends_with(".BIG");
+      if (e.isDirectory || e.size > kSmall || (!archive && !name.ends_with(".INF"))) continue;
+      if (archive && !name.ends_with("/AUDIO.BIG")) (void)in_->files.Whole(name), (void)in_->meanwhile.Whole(name);
+      else (void)platform::ReadFile(platform::JoinPath(in_->filesDir, name), bytes);
     }
   }
   return true;
@@ -461,26 +480,25 @@ void REAL__MEM_free(void* block) {
   if (block && L().blocks.erase(block)) delete[] static_cast<char*>(block);
 }
 int FILE_exists(const char* name) {
-  std::lock_guard<std::mutex> guard(L().fileLock);
   EaArchive* in = nullptr;
-  if (name && name[0] == '|') return L().FindFile(name, in) != nullptr;
+  if (name && name[0] == '|') return L().files.FindFile(name, in) != nullptr;
   const std::string path = platform::JoinPath(L().filesDir, OnDisk(name ? name : ""));
   std::vector<u8> bytes;
-  return L().Whole(OnDisk(name ? name : "")) != nullptr || platform::ReadFile(path, bytes);
+  return L().files.Whole(OnDisk(name ? name : "")) != nullptr || platform::ReadFile(path, bytes);
 }
 int FILE_size(const char* name) {
   std::vector<u8> bytes;
-  return L().ReadWhole(name ? name : "", kMostOfBank, bytes) ? static_cast<int>(bytes.size()) : 0;
+  return L().files.ReadWhole(name ? name : "", kMostOfBank, bytes) ? static_cast<int>(bytes.size()) : 0;
 }
 int FILE_loadat(const char* name, void* address, int maxsize) {
   std::vector<u8> bytes;
-  if (maxsize < 0 || !L().ReadWhole(name ? name : "", static_cast<u32>(maxsize), bytes)) return 0;
+  if (maxsize < 0 || !L().files.ReadWhole(name ? name : "", static_cast<u32>(maxsize), bytes)) return 0;
   std::copy(bytes.begin(), bytes.end(), static_cast<u8*>(address));
   return static_cast<int>(bytes.size());
 }
 char* FILE_loadz(const char* name, int) {
   std::vector<u8> bytes;
-  if (!L().ReadWhole(name ? name : "", kMostOfBank, bytes)) return nullptr;
+  if (!L().files.ReadWhole(name ? name : "", kMostOfBank, bytes)) return nullptr;
   Block* block = nullptr;
   char* at = L().Keep(bytes.size(), &block);
   std::copy(bytes.begin(), bytes.end(), at);
@@ -489,8 +507,7 @@ char* FILE_loadz(const char* name, int) {
   return at;
 }
 void* FILE_loadbigheader(const char* name, int) {
-  std::lock_guard<std::mutex> guard(L().fileLock);
-  EaArchive* in = L().Whole(OnDisk(name ? name : ""));
+  EaArchive* in = L().files.Whole(OnDisk(name ? name : ""));
   if (!in) return nullptr;
   Block* block = nullptr;
   char* at = L().Keep(16, &block);
@@ -570,7 +587,7 @@ int SNDbankload(const char* name) {
     in.known[name] = bank;
     in.Later([&in, bank, path = std::string(name)] {
       std::vector<u8> bytes;
-      const bool read = in.ReadWhole(path, kMostOfBank, bytes);
+      const bool read = in.meanwhile.ReadWhole(path, kMostOfBank, bytes);
       if (read) ReadBank(bytes, bank->sounds);
       bank->ready = read ? 1 : -1;
     });
@@ -749,7 +766,7 @@ int SNDSTRM_queuefile(int stream, int holdtime, const char* name, int offset) {
     games::common::EaSound sound;
     size_t at = 0;
     std::string why = "it isn't there";
-    const bool read = in.ReadPart(path, offset, bytes) && games::common::ReadEaStream(bytes, at, sound, &why) && sound.rate > 0 && !sound.channels.empty();
+    const bool read = in.meanwhile.ReadPart(path, offset, bytes) && games::common::ReadEaStream(bytes, at, sound, &why) && sound.rate > 0 && !sound.channels.empty();
     if (!read) log::Debug("SSX Tricky: nothing to play in {} at {}: {}", path, offset, why);
     {
       std::lock_guard<std::mutex> held(mixer->lock);

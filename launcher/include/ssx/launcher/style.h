@@ -15,6 +15,8 @@
 namespace ssx::launcher {
 
 inline constexpr const char* kDefaultStyle = "default";
+// The style of the game launched last (Settings::lastGame); the launcher's own while that has none.
+inline constexpr const char* kLastGameStyle = "last_game";
 
 inline constexpr const char* kStyleFile = "style.xml";
 // Before the folder's name in the id of a player's own style (Settings::launcherStyle); a game's style has the game's id.
