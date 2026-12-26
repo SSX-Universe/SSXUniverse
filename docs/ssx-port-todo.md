@@ -36,7 +36,7 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Testing | Long runs | open | In five minutes the launcher and the menus stay level, and so do 61 short races in a row (303 MB). Within one long race memory climbs by about 0.3 MB a second (231 to 390 MB in five minutes) and is used again by the next race; probably the pieces of the course sent to the graphics card, which `sweep_patches` keeps for 20000 frames. That it levels off over a whole course isn't confirmed. |
+| Testing | Long runs | open | In five minutes the launcher and the menus stay level, and so do 61 short races in a row (303 MB). Within one long race memory climbs by about 0.3 MB a second (231 to 390 MB in five minutes) and is used again by the next race; mostly the pieces of the course sent to the graphics card (23,000 of them and still rising when the count was stopped), which `sweep_patches` keeps for 20000 frames. To do: see whether it levels off over a whole course, and let go of what lies behind sooner. |
 | Testing | Android | open | Not built with the new drawing yet. |
 | Decomp | Findings for the decomp's session | open | Wrong types and names found while porting, to be sent. Two start-up functions nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
 | Decomp | Moving to its newer version | open | We build from dbadd63; 038fc21e has some 200 names changed, so `port.patch` will conflict. It corrects the courses' names (`tVenue`, which had Tricky's order: don't use them until then) and two swapped grabs (6 is Iguana, 7 Indy). |
