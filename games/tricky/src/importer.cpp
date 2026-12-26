@@ -82,14 +82,14 @@ constexpr const char* kStyle = R"(<?xml version="1.0" encoding="UTF-8"?>
     <fill color="00000066" x="-438" y="144" width="162" height="54" from="right"/>
     <picture file="last.tga" color="00000066" x="-276" y="144" width="54" height="54" from="right" flip="yes"/>
     <picture file="edge.tga" color="00000066" x="-222" y="144" width="222" height="54" from="right" flip="yes"/>
-    <fill color="00000066" x="0" y="-144" width="fill" height="144" from="bottom"/>
-    <fill color="00000066" x="0" y="-198" width="528" height="54" from="bottom"/>
-    <picture file="step.tga" color="00000066" x="528" y="-198" width="54" height="54" from="bottom"/>
-    <fill color="00000066" x="582" y="-198" width="fill" height="54" from="bottom" margin="492"/>
-    <picture file="step.tga" color="00000066" x="-492" y="-198" width="54" height="54" from="right bottom"/>
-    <fill color="00000066" x="-438" y="-198" width="162" height="54" from="right bottom"/>
-    <picture file="last.tga" color="00000066" x="-276" y="-198" width="54" height="54" from="right bottom"/>
-    <picture file="edge.tga" color="00000066" x="-222" y="-198" width="222" height="54" from="right bottom"/>
+    <fill color="00000066" x="0" y="-198" width="fill" height="198" from="bottom"/>
+    <fill color="00000066" x="0" y="-252" width="528" height="54" from="bottom"/>
+    <picture file="step.tga" color="00000066" x="528" y="-252" width="54" height="54" from="bottom"/>
+    <fill color="00000066" x="582" y="-252" width="fill" height="54" from="bottom" margin="492"/>
+    <picture file="step.tga" color="00000066" x="-492" y="-252" width="54" height="54" from="right bottom"/>
+    <fill color="00000066" x="-438" y="-252" width="162" height="54" from="right bottom"/>
+    <picture file="last.tga" color="00000066" x="-276" y="-252" width="54" height="54" from="right bottom"/>
+    <picture file="edge.tga" color="00000066" x="-222" y="-252" width="222" height="54" from="right bottom"/>
     <fill color="000000" x="0" y="0" width="fill" height="126"/>
     <fill color="000000" x="0" y="126" width="510" height="54"/>
     <picture file="step.tga" color="000000" x="510" y="126" width="54" height="54" flip="yes"/>
@@ -98,18 +98,18 @@ constexpr const char* kStyle = R"(<?xml version="1.0" encoding="UTF-8"?>
     <fill color="000000" x="-456" y="126" width="162" height="54" from="right"/>
     <picture file="last.tga" color="000000" x="-294" y="126" width="54" height="54" from="right" flip="yes"/>
     <picture file="edge.tga" color="000000" x="-240" y="126" width="240" height="54" from="right" flip="yes"/>
-    <fill color="000000" x="0" y="-126" width="fill" height="126" from="bottom"/>
-    <fill color="000000" x="0" y="-180" width="510" height="54" from="bottom"/>
-    <picture file="step.tga" color="000000" x="510" y="-180" width="54" height="54" from="bottom"/>
-    <fill color="000000" x="564" y="-180" width="fill" height="54" from="bottom" margin="510"/>
-    <picture file="step.tga" color="000000" x="-510" y="-180" width="54" height="54" from="right bottom"/>
-    <fill color="000000" x="-456" y="-180" width="162" height="54" from="right bottom"/>
-    <picture file="last.tga" color="000000" x="-294" y="-180" width="54" height="54" from="right bottom"/>
-    <picture file="edge.tga" color="000000" x="-240" y="-180" width="240" height="54" from="right bottom"/>
+    <fill color="000000" x="0" y="-180" width="fill" height="180" from="bottom"/>
+    <fill color="000000" x="0" y="-234" width="510" height="54" from="bottom"/>
+    <picture file="step.tga" color="000000" x="510" y="-234" width="54" height="54" from="bottom"/>
+    <fill color="000000" x="564" y="-234" width="fill" height="54" from="bottom" margin="510"/>
+    <picture file="step.tga" color="000000" x="-510" y="-234" width="54" height="54" from="right bottom"/>
+    <fill color="000000" x="-456" y="-234" width="162" height="54" from="right bottom"/>
+    <picture file="last.tga" color="000000" x="-294" y="-234" width="54" height="54" from="right bottom"/>
+    <picture file="edge.tga" color="000000" x="-240" y="-234" width="240" height="54" from="right bottom"/>
     <!-- The map with its marker, the riders and the three lines that go up and down. -->
     <picture file="map.tga" color="737373" x="-960" y="0" width="644" height="180" from="right"/>
     <picture file="spark.tga" color="FFFFFF" x="-942" y="6" width="75" height="75" from="right"/>
-    <picture file="riders.tga" color="F3D88E" x="-1160" y="-150" width="690" height="92" from="right bottom"/>
+    <picture file="riders.tga" color="F3D88E" x="-1230" y="-186" width="690" height="92" from="right bottom"/>
     <fill color="FFFFFF4C" x="0" y="11" width="fill" height="2.25" to-y="158" seconds="1.7"/>
     <fill color="FFFFFF4C" x="0" y="11" width="fill" height="2.25" to-y="158" seconds="4.2"/>
     <fill color="FFFFFF4C" x="0" y="11" width="fill" height="2.25" to-y="158" seconds="6.7"/>
@@ -324,7 +324,9 @@ public:
   //   7: a new launcher style, after the game's front end, with its title font.
   //   8: pictures of the riders and courses for SSX Online's lobby, from the loading screens' cards.
   //   9: the menus' sounds and music in the launcher style.
-  int ImporterVersion() const override { return 10; }
+  //   10: the launcher style as XML, after the loading screens.
+  //   11: its lower black strip higher, behind the whole Play button, and its riders further left.
+  int ImporterVersion() const override { return 11; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;
