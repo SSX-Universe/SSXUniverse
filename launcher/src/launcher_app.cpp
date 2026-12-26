@@ -199,8 +199,11 @@ constexpr size_t kMaxNotices = 4;  // more at once would cover the picture; the 
 }  // namespace
 
 void LauncherApp::NoteController(const std::string& name, bool connected, double now) {
-  notices_.push_back({connected ? "Controller connected" : "Controller disconnected",
-                      name.empty() ? std::string("Controller") : name, now});
+  Note(connected ? "Controller connected" : "Controller disconnected", name.empty() ? std::string("Controller") : name, now);
+}
+
+void LauncherApp::Note(const std::string& title, const std::string& text, double now) {
+  notices_.push_back({title, text, now});
   if (notices_.size() > kMaxNotices) notices_.erase(notices_.begin());
 }
 

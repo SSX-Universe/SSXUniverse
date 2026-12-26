@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 14u
+#define SSX_HOST_API_VERSION 15u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -340,6 +340,10 @@ typedef struct SsxHostApi {
      * mc1/, each save a folder of its own as on the card. Shared by every game of the same console, as a real card was;
      * the launcher's memory cards show them. */
     const char* (*memory_card_directory)(void* host);
+
+    /* Keeps the next frame given to present as a picture of the player's: what a game's photo mode does. The host saves
+     * it as the player sees it, without what the launcher draws over it, and says where. */
+    void (*save_picture)(void* host);
 } SsxHostApi;
 
 /* --- The module's table ------------------------------------------------------------------------------------ */

@@ -251,6 +251,13 @@ void open_menu()
     }
 }
 
+void save_picture()
+{
+    if (g_host && g_host->save_picture) {
+        g_host->save_picture(g_host->host);
+    }
+}
+
 float sound_volume(int kind)
 {
     return g_host && g_host->sound_volume ? g_host->sound_volume(g_host->host, kind) : 1.0f;

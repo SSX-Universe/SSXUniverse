@@ -8,7 +8,7 @@ The project owner expects a decomp of SSX Tricky soon. This plan is about what t
 
 - **Importer:** `games/tricky/` identifies the NTSC-U PS2 disc (`SLUS_203.26`), unpacks it and writes logos and a launcher style. The game's files are already on disk in the install's `files/`.
 - **Archive reader:** `games/common/ea_archive.h` reads EA BIG archives as files or as folders. Tricky uses BIG archives too, so the importer can write folders the same way SSX 3's does (`docs/plans/ssx3-bigless-install.md`) if the port wants that.
-- **Host API (version 14):** frames of fixed-function drawing (`SsxGfxFrame`), skinned meshes, sound, pads, options, cheats, memory cards (`memory_card_directory`: Tricky saves land on the same shared PS2 cards as SSX 3's, as on the console), frame rate, `open_menu`.
+- **Host API (version 15):** frames of fixed-function drawing (`SsxGfxFrame`), skinned meshes, sound, pads, options, cheats, memory cards (`memory_card_directory`: Tricky saves land on the same shared PS2 cards as SSX 3's, as on the console), frame rate, `open_menu`.
 - **The SSX 3 port as a worked example:** `games/ssx3/port` replaces the PS2 at the game's own interfaces (GS, VIF/VU, IOP sound, SPU2, CD, pads, memory card) and runs the game natively with 32-bit pointers kept for the game's data.
 
 ## Step 0: when the decomp arrives (a day, before any code)

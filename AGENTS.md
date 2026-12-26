@@ -161,7 +161,7 @@ Versions and licences of dependencies are in `third_party/README.md`. The provis
 
 ### Game host API
 
-- C-compatible, versioned function table at the module boundary (`host/include/ssx/host/host_api.h`, version 14, ADR 0005). No C++ types, exceptions or STL across it. Games include only that header; the session and the frame player in `host/` are the engine's side.
+- C-compatible, versioned function table at the module boundary (`host/include/ssx/host/host_api.h`, version 15, ADR 0005). No C++ types, exceptions or STL across it. Games include only that header; the session and the frame player in `host/` are the engine's side.
 - Graphics cross as a frame of fixed-function commands (`SsxGfxFrame`) that the host plays through the RHI. Console specifics (the PS2's 128 = 1.0 colour unit, its blend modes, its z convention) are converted in the game's shim, never in the host.
 - Models moved by bones stay with the host (`SsxGfxMeshCommand`): a frame brings only their bones, light and morph weights (`SsxGfxSkin`), and `host/shaders/game_skin.hlsl` does the rest on the GPU. SSX 3's riders and their shadows are drawn this way (`games/ssx3/port/game/graphics_char.cpp`); don't go back to working out their vertices on the CPU.
 - What changes how a race goes (a setting or a cheat that can change during one) goes in SSX 3's `RaceRules` (`games/ssx3/port/game/race_rules.h`) and is read from there, or replays of the race drift from it.

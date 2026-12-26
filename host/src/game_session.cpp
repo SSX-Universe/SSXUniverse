@@ -53,6 +53,8 @@ struct GameSession::Impl {
   std::atomic<bool> unlimited{false};             // the same
   std::atomic<float> soundVolumes[3]{1.0f, 1.0f, 1.0f};  // the same, by SsxSoundKind
   std::atomic<bool> menuRequest{false};           // set by the game's thread, taken by the main one
+  std::atomic<bool> pictureRequest{false};        // the game's thread: the next frame it hands over is a picture
+  bool pendingPicture = false;                    // lock; whether `pending` is
 
   static Impl& From(void* host) { return *static_cast<Impl*>(host); }
 
@@ -69,6 +71,7 @@ struct GameSession::Impl {
     std::unique_lock<std::mutex> guard(s.lock);
     if (s.quit) return 1;
     s.pending = frame;
+    s.pendingPicture = s.pictureRequest.exchange(false);
     s.changed.notify_all();
     s.changed.wait(guard, [&] { return s.pending == nullptr || s.quit; });
     s.pending = nullptr;
@@ -112,6 +115,7 @@ struct GameSession::Impl {
   static int FrameRateUnlimited(void* host) { return From(host).unlimited.load(std::memory_order_relaxed) ? 1 : 0; }
 
   static void OpenMenu(void* host) { From(host).menuRequest = true; }
+  static void SavePicture(void* host) { From(host).pictureRequest = true; }
 
   static float SoundVolume(void* host, int kind) {
     return kind < 0 || kind >= 3 ? 1.0f : From(host).soundVolumes[kind].load(std::memory_order_relaxed);
@@ -185,6 +189,7 @@ bool GameSession::Start(const GameLaunch& launch) {
   api.frame_rate = &Impl::FrameRate;
   api.frame_rate_unlimited = &Impl::FrameRateUnlimited;
   api.open_menu = &Impl::OpenMenu;
+  api.save_picture = &Impl::SavePicture;
   api.rumble = &Impl::Rumble;
   api.memory_card_directory = &Impl::MemoryCardDirectory;
   api.sound_volume = &Impl::SoundVolume;
@@ -332,6 +337,11 @@ void GameSession::SetSoundVolumes(float music, float effects, float voice) {
   impl_->soundVolumes[SSX_SOUND_MUSIC].store(music, std::memory_order_relaxed);
   impl_->soundVolumes[SSX_SOUND_EFFECTS].store(effects, std::memory_order_relaxed);
   impl_->soundVolumes[SSX_SOUND_VOICE].store(voice, std::memory_order_relaxed);
+}
+
+bool GameSession::PicturePending() const {
+  std::lock_guard<std::mutex> guard(impl_->lock);
+  return impl_->pending && impl_->pendingPicture;
 }
 
 bool GameSession::TakeMenuRequest() { return impl_->menuRequest.exchange(false); }

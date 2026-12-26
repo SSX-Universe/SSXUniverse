@@ -89,6 +89,9 @@ public:
   // Whether the game has asked for the in-game menu (its open_menu) since the last call.
   bool TakeMenuRequest();
 
+  // Whether the frame that Update will play next is one the game wants kept as a picture (its save_picture).
+  bool PicturePending() const;
+
   // The shape the picture is shown in (width / height), for the game's display_aspect.
   void SetDisplayAspect(float aspect);
 

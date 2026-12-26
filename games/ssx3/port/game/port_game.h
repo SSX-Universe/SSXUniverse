@@ -84,6 +84,9 @@ int frame_rate();
 // Opens the launcher's in-game menu on its settings; the game stops at its next present until the player goes on.
 void open_menu();
 
+// Has the host keep the next frame handed to it as a picture of the player's (the photo mode).
+void save_picture();
+
 // How loud the player wants a kind of sound (host_api.h's SsxSoundKind), 0..1 without the master volume.
 float sound_volume(int kind);
 

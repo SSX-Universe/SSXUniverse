@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "libpad.h"
+#include "photo_mode.h"
 #include "port_game.h"
 
 namespace {
@@ -25,6 +26,7 @@ bool read(int port, port::PadState* state)
         return false;
     }
     if (port::read_pad(port, state)) {
+        port::photo::filter_pad(port, state);
         return true;
     }
     // A split screen test race (host/module.cpp) goes on without a second controller: nothing is pressed on it.

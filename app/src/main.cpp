@@ -1297,7 +1297,8 @@ int Run(Options opt) {
       window->GetPixelSize(pixelW, pixelH);
       device->Resize(static_cast<u32>(pixelW), static_cast<u32>(pixelH));
       const bool capture = !opt.screenshotPath.empty() && scriptFrame >= opt.screenshotFrame;
-      if (capture) device->CaptureNextFrame();
+      const bool keepPicture = !menuOpen && game->PicturePending();  // from the game's photo mode
+      if (capture || keepPicture) device->CaptureNextFrame();
       rhi::CommandList* cl = device->BeginFrame();
       if (!cl) {
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
@@ -1352,6 +1353,7 @@ int Run(Options opt) {
         canvas.Begin(picture.w, picture.h);
       }
       updateSound(cue);
+      if (keepPicture && !capture) overlay = false;
       if (overlay) {
         // Built and uploaded before the pass, drawn over the picture in it.
         if (!menuOpen) touch.Draw(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h));
@@ -1381,6 +1383,16 @@ int Run(Options opt) {
         else log::Error("Screenshot failed");
         app.SaveIfChanged();
         platform::TerminateProcessNow(saved ? 0 : 1);
+      }
+      if (keepPicture) {
+        const auto entry = std::find_if(app.Main().Entries().begin(), app.Main().Entries().end(),
+                                        [&](const launcher::GameEntry& e) { return e.id == runningGameId; });
+        const std::string root = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
+        rhi::ImageData image;
+        const std::string name = device->TakeCapturedFrame(image)
+            ? app::SavePicture(platform::JoinPath(root, "Pictures"), entry == app.Main().Entries().end() ? runningGameId : entry->name, image, picture)
+            : std::string();
+        app.Note(name.empty() ? "The picture couldn't be saved" : "Picture saved", name.empty() ? "Photo mode" : name, platform::NowSeconds());
       }
       applySettings();
       if (menuAction == launcher::GameMenuAction::Resume) setMenu(false);

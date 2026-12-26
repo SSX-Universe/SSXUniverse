@@ -34,6 +34,7 @@
 
 #include "../core/log.h"
 #include "options_native.h"
+#include "photo_mode.h"
 #include "port_game.h"
 #include "race_rules.h"
 
@@ -71,6 +72,7 @@ const char kCatLooks[] = "Look";
 const SsxCheat kCheats[] = {
     {"game_screen", "Save, load and cheat codes", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr},
     {"save_progress", "Save", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr},
+    {port::photo::kMenuRow, "Photo mode", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr},
     {"unlimited_boost", "Unlimited boost", nullptr, SSX_CHEAT_TOGGLE, nullptr, kCatRider},
     {"spectral", "Spectral mode", "Ultra Uber: a ghostly rider with endless, much faster boost.", SSX_CHEAT_TOGGLE, nullptr, kCatRider},
     {"max_stats", "Full rider stats", "Every stat of your rider at its highest.", SSX_CHEAT_TOGGLE, nullptr, kCatRider},
@@ -446,6 +448,7 @@ bool port_reset_refused(cRider* rider)
 void port_cheats_before_update()
 {
     port::race_rules_begin(players_rules());
+    port::photo::begin_update();
     if (!cBE::getBE()) {
         return;
     }
@@ -478,6 +481,7 @@ const SsxCheat* port::cheats::list(uint32_t* count)
 int32_t port::cheats::get(const char* key)
 {
     if (!key) return 0;
+    if (strcmp(key, port::photo::kMenuRow) == 0) return port::photo::available();
     int32_t row = 0;
     if (menu_rows::get(key, &row)) return row;
     for (const Value* v : kValues) {
@@ -492,6 +496,10 @@ int32_t port::cheats::get(const char* key)
 void port::cheats::set(const char* key, int32_t value)
 {
     if (!key || menu_rows::set(key)) return;
+    if (strcmp(key, port::photo::kMenuRow) == 0) {
+        port::photo::open();
+        return;
+    }
     for (Value* v : kValues) {
         if (strcmp(key, v->key) == 0) {
             v->value = value;
