@@ -366,6 +366,49 @@ SSX_TEST(TrickyScriptsSlideTextures) {
   CHECK(first.x != slid().x || first.y != slid().y);
 }
 
+// A picture stays as it is in the middle of a wider screen, with itself again beside it, darker.
+SSX_TEST(PicturesFitOnScreens) {
+  Image red{.width = 2, .height = 2};
+  for (int i = 0; i < 4; ++i) red.rgba.insert(red.rgba.end(), {200, 0, 0, 255});
+  const Image out = online::OnScreen(red, 2.0f);
+  CHECK(out.width == out.height * 2 && out.rgba.size() == size_t{out.width} * out.height * 4);
+  const auto at = [&](u32 x, u32 y) { return out.rgba[(size_t{y} * out.width + x) * 4]; };
+  CHECK(at(out.width / 2, out.height / 2) >= 198 && at(out.width / 2, 0) >= 198);
+  CHECK(at(0, out.height / 2) > 0 && at(0, out.height / 2) < 100 && at(out.width - 1, 0) < 100);
+  CHECK(online::OnScreen({}, 2.0f).Empty() && online::OnScreen(red, 0.0f).Empty());
+  CHECK(online::OnScreen({.width = 4, .height = 4}, 1.0f).Empty());  // less than it says
+}
+
+// The lobby's view of any of the screens is the one of the first, turned around the middle.
+SSX_TEST(TrickyLobbyLooksAtEveryScreenAlike) {
+  using online::Vec3;
+  const Vec3 middle{3.0f, -500.0f, 1.2f};
+  const auto before = [&](int i) {
+    const float at = static_cast<float>(i) * 0.62831853f;
+    online::WaitingRoom room;
+    tricky::StandBefore(middle + Vec3{std::cos(at) * 85.0f, std::sin(at) * 85.0f, 22.0f}, middle, room);
+    return room;
+  };
+  const online::WaitingRoom first = before(0);
+  CHECK(first.places.size() >= 6 && first.lowest < first.highest);
+  for (int i = 0; i < 10; ++i) {
+    const online::WaitingRoom room = before(i);
+    const online::CameraView turned = online::TurnedAround(first.camera, first.middle, static_cast<float>(i) * 0.62831853f, 0.0f);
+    CHECK(online::Length(turned.position - room.camera.position) < 0.01f);
+    CHECK(std::abs(std::remainder(turned.yaw - room.camera.yaw, 6.2831853f)) < 0.001f);
+    for (const auto& place : room.places) {
+      const Vec3 to = place.at - room.camera.position;
+      CHECK(place.at.z == middle.z && online::Length(place.at - middle) < 2.5f);
+      // Beside the menu, and facing whoever looks.
+      const float ahead = online::Dot(to, room.camera.Forward()), right = online::Dot(to, room.camera.Right());
+      CHECK(ahead > 4.0f && right / ahead > -0.1f && right / ahead < 0.6f);
+      CHECK(std::cos(place.facing) * to.x + std::sin(place.facing) * to.y < 0.0f);
+    }
+    // Not from under the floor, however it is turned.
+    CHECK(online::TurnedAround(room.camera, room.middle, 1.0f, room.lowest + room.camera.pitch).position.z > middle.z + 0.1f);
+  }
+}
+
 SSX_TEST(TrickyFilmsAreRead) {
   // Two pictures of one block: red with a blue corner, then all blue.
   std::vector<u8> film;
@@ -434,6 +477,9 @@ SSX_TEST(TrickyCoursesHaveTheirOwnIds) {
   for (const char* id : {"tricky/course/gari", "tricky/course/nowhere", "ssx3/course/ARA1", ""}) {
     error.clear();
     CHECK(!content->LoadSky(id, course, &error) && !error.empty());
+    error.clear();
+    online::WaitingRoom room;
+    CHECK(!content->LoadWaitingRoom(id, room, &error) && !error.empty());
   }
   error.clear();
   CHECK(!content->LoadCharacter("tricky/rider/zoe", "", rider, &error) && !error.empty());

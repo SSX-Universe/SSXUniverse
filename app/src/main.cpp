@@ -1608,22 +1608,22 @@ int Run(Options opt) {
       }
     }
     if (outfitRoom) outfitRoom->Update(dt);
-    // The party in their waiting room, which is that of the game this player's character is from, or of the one that is
-    // played where that one has none.
+    // The party in their waiting room, which is that of the game that is played, so that all of them see the same, or of the
+    // one this player's character is from where that one has none.
     const online::Party* waiting = app.LobbyOpen() && app.LobbyUi().Kind() == launcher::LobbyKind::Online ? partyLink.Get() : nullptr;
     const online::PartyMember* waits = waiting ? waiting->Find(waiting->Me()) : nullptr;
     if (const std::string game(waits ? online::ContentGame(waits->characterId) : std::string_view()); game.empty()) {
       lobbyRoom.reset();  // nor for somebody of a game that has nothing to show yet
     } else {
       std::vector<std::string> games{game};
-      if (const launcher::LobbyGame* played = app.LobbyUi().CurrentGame(); played && played->id != game) games.push_back(played->id);
+      if (const launcher::LobbyGame* played = app.LobbyUi().CurrentGame(); played && played->id != game) games.insert(games.begin(), played->id);
       if (!lobbyRoom || lobbyRoom->Games() != games) lobbyRoom = std::make_unique<app::LobbyRoom>(*device, std::move(games), contentOf);
       std::vector<app::LobbyRoom::Member> members;
       for (const online::PartyMember& m : waiting->Members()) {
         if (!m.computer) members.push_back({m.id, m.characterId, m.outfit, m.id == waiting->Me()});
       }
       for (size_t i = members.size(); i < partyView.players.size(); ++i) members.push_back({static_cast<u32>(1000 + i), partyView.players[i].characterId, {}, false});  // pretended
-      lobbyRoom->SetCourse(app.LobbyUi().MapContentId());
+      lobbyRoom->SetCourse(app.LobbyUi().MapContentId(), app.LobbyUi().MapImage());
       lobbyRoom->Update(members, dt);
       if (float turn = 0.0f, tilt = 0.0f; !lobbyTurned && !opt.lobbyCamera.empty() && lobbyRoom->Scene({1.0f, 1.0f}).shown) {
         lobbyTurned = true;
@@ -1767,8 +1767,11 @@ int Run(Options opt) {
     launcher::EventLobbyScreen& lobby = app.LobbyUi();
     if (online::Party* party = partyLink.Get(); party && app.LobbyOpen() && lobby.Kind() == launcher::LobbyKind::Online && lobby.CurrentGame()) {
       if (partyScripted) {
-        lobby.PickCharacter(opt.onlineRider);
-        if (party->IsHost()) lobby.PickGame(GameToPlay(opt)), lobby.PickMap(opt.onlineCourse), lobby.SetEventType(static_cast<launcher::EventType>(opt.onlineEvent));
+        // With --keys too, those can choose something else once the lobby is there.
+        constexpr int kPicks = 120;  // frames
+        const bool picks = opt.keys.empty() || frame < kPicks;
+        if (picks) lobby.PickCharacter(opt.onlineRider);
+        if (picks && party->IsHost()) lobby.PickGame(GameToPlay(opt)), lobby.PickMap(opt.onlineCourse), lobby.SetEventType(static_cast<launcher::EventType>(opt.onlineEvent));
         lobby.SetReady(lobby.CanPlay());
       }
       const int opponents = partyScripted ? opt.onlineOpponents : lobby.Settings().opponents;

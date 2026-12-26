@@ -492,7 +492,7 @@ private:
 // The film that runs on a course's screens (cMovieNode), as a flipbook: read once something shows it.
 class Film {
 public:
-  Film(std::string filesDir, int venue, Course& course) : filesDir_(std::move(filesDir)), venue_(venue), course_(course) {}
+  Film(std::string filesDir, std::string name, Course& course) : filesDir_(std::move(filesDir)), name_(std::move(name)), course_(course) {}
 
   std::optional<u32> Material() {
     if (!read_) Read();
@@ -502,7 +502,7 @@ public:
 private:
   void Read() {
     read_ = true;
-    std::vector<Image> pictures = ReadFilm(filesDir_, venue_);
+    std::vector<Image> pictures = name_.empty() ? std::vector<Image>{{.width = 1, .height = 1, .rgba = {0, 0, 0, 255}}} : ReadFilm(filesDir_, name_);
     if (pictures.empty()) return log::Warn("SSX Tricky: {}'s film can't be read", course_.id);
     online::CourseFlipbook book{.perSecond = kFilmPerSecond};
     for (Image& picture : pictures) {
@@ -516,8 +516,7 @@ private:
     material_ = online::MaterialIndex(course_, material);
   }
 
-  std::string filesDir_;
-  int venue_;
+  std::string filesDir_, name_;
   Course& course_;
   bool read_ = false;
   std::optional<u32> material_;
@@ -834,10 +833,18 @@ struct Scenery {
   std::unique_ptr<Models> models;  // these three point into the files and the course
   std::vector<LifeThing> things;   // those that change
   std::vector<std::vector<Spot>> spots;
+  i32 screen = -1;  // what StageThings::screen shows, in Course::textures: the first picture of it
 };
 
-// Its ground and its things. `stage`: for the place of the game's menus, the things there that change by the game's own hand.
-void AddScenery(CourseFiles& files, int venue, bool points, const std::vector<int>* stage, Course& out, Scenery& scenery) {
+// For the place of the game's menus.
+struct StageThings {
+  std::vector<int> changing;  // the instances there that change by the game's own hand, -1 for none
+  int screen = -1;            // which of them shows `film`
+  std::string film;           // nothing: it stays black
+};
+
+// Its ground and its things. `film`: what runs on its screens.
+void AddScenery(CourseFiles& files, const std::string& filmName, bool points, const StageThings* stage, Course& out, Scenery& scenery) {
   const game::tResolveFile& file = files.course.File();
 
   scenery.textures = std::make_unique<Textures>(files.textures, false, out.textures);
@@ -847,7 +854,7 @@ void AddScenery(CourseFiles& files, int venue, bool points, const std::vector<in
   scenery.scripts = std::make_unique<CourseScripts>(files.course.Data(), files.course.Scripts(), points, stage ? "FEStartScript" : "");
   const CourseScripts& scripts = *scenery.scripts;
   // What scripts change by themselves, or a stage by name.
-  const auto changes = [&](int i) { return scripts.Of(i).changes || (stage && std::find(stage->begin(), stage->end(), i) != stage->end()); };
+  const auto changes = [&](int i) { return scripts.Of(i).changes || (stage && std::find(stage->changing.begin(), stage->changing.end(), i) != stage->changing.end()); };
   std::vector<std::vector<Spot>>& spots = scenery.spots;
   spots.resize(static_cast<size_t>(file.NumInstances));
   std::vector<LifeThing>& things = scenery.things;
@@ -868,8 +875,9 @@ void AddScenery(CourseFiles& files, int venue, bool points, const std::vector<in
   scenery.models = std::make_unique<Models>(files.course, textures, out);
   Models& models = *scenery.models;
   Crowd crowd(files.filesDir, out);
-  Film film(files.filesDir, venue, out);
+  Film film(files.filesDir, stage ? stage->film : filmName, out);
   Solids solids(files.course, out);
+  constexpr u8 kAsItIs = 128;  // cFE3DMovieGeometry::render lights every film the same
   for (int i = 0; i < file.NumInstances; ++i) {
     const game::tInstanceRecord& thing = file.Instances[i];
     const CourseScripts::Thing& driven = scripts.Of(i);
@@ -878,7 +886,9 @@ void AddScenery(CourseFiles& files, int venue, bool points, const std::vector<in
     const std::optional<Quad> flag = driven.waves && !changes(i) ? models.QuadOf(thing, true) : std::nullopt;
     std::function<std::optional<u32>(int)> people;
     const auto screen = [&film](int) { return film.Material(); };
-    if (driven.film && !changes(i)) {
+    const bool plays = stage && stage->screen == i && film.Material();
+    if (plays) scenery.screen = out.materials[*film.Material()].texture;
+    if ((driven.film && !changes(i)) || plays) {
       people = screen;
     } else if (driven.crowd) {
       const int rows = std::clamp(driven.crowd->NumRows, 0, static_cast<int>(game::MAX_CROWD_BLOCKS)), columns = std::clamp(driven.crowd->NumColumns, 0, static_cast<int>(game::MAX_CROWD_BLOCKS));
@@ -890,7 +900,7 @@ void AddScenery(CourseFiles& files, int venue, bool points, const std::vector<in
     if (flag) {
       AddFlag(*driven.waves, thing.m_fmTransform, *flag, number, out);
     } else if (changes(i) || ((static_cast<u32>(thing.m_iFlags) >> game::INST_START_SHIFT) & game::INST_VISIBLE) != 0) {
-      models.Add(*thing.m_Model, *thing.m_MaterialBlock, spots[static_cast<size_t>(i)], SlidesOf(scripts.Of(i), static_cast<u32>(i)), thing.LightMats, 0, false, out.world, changes(i) && driven.crowd ? std::function<std::optional<u32>(int)>() : people);
+      models.Add(*thing.m_Model, *thing.m_MaterialBlock, spots[static_cast<size_t>(i)], SlidesOf(scripts.Of(i), static_cast<u32>(i)), plays ? nullptr : thing.LightMats, plays ? kAsItIs : 0, false, out.world, changes(i) && driven.crowd ? std::function<std::optional<u32>(int)>() : people);
       // What it is drawn with instead, from the moment its script says so.
       const auto also = [&](game::tNodeLook look, const std::function<std::optional<u32>(int)>& own) {
         models.Add(*thing.m_Model, *thing.m_MaterialBlock, spots[static_cast<size_t>(i)], {}, thing.LightMats, 0, false, out.world, own, look);
@@ -929,7 +939,7 @@ public:
     out.id = id;
     out.name = known->name;
     Scenery scenery;
-    AddScenery(files, known->id, points, nullptr, out, scenery);
+    AddScenery(files, FilmOf(known->id), points, nullptr, out, scenery);
     const game::tResolveFile& file = files.course.File();
     const CourseScripts& scripts = *scenery.scripts;
     std::vector<LifeThing>& things = scenery.things;
@@ -995,6 +1005,7 @@ public:
     return tricky::OpenWardrobe(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), outfit, error);
   }
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
+  bool LoadWaitingRoom(std::string_view courseId, online::WaitingRoom& out, std::string* error) const override { return LoadVenueRing(filesDir_, courseId, out, error); }
   bool HasDressingRoom() const override { return true; }
   std::unique_ptr<online::DressingRoom> LoadDressingRoom(std::string_view id, std::string* error) const override {
     return OpenDressingRoom(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), error);
@@ -1006,21 +1017,24 @@ private:
 
 }  // namespace
 
-bool LoadStage(const std::string& filesDir, std::span<const char* const> named, Stage& out, std::string* error) {
+bool LoadStage(const std::string& filesDir, std::span<const char* const> named, Stage& out, std::string* error, const StageFilm& film) {
   const auto kept = std::make_shared<CourseFiles>();
   if (!kept->LoadStage(filesDir, error)) return false;
   out = {};
   out.course.id = "tricky/stage";
   auto& find = kept->course.Play().Resolver.RefMan;
   const game::tResolveFile& file = kept->course.File();
-  std::vector<int> instances;
+  StageThings stage;
+  std::vector<int>& instances = stage.changing;
   for (const char* name : named) {
     const auto* thing = game::ps2_ptr_cast<const game::tInstanceRecord*>(find.findInstanceByHash(game::bxStringHash(name)));
     instances.push_back(thing ? static_cast<int>(thing - static_cast<const game::tInstanceRecord*>(file.Instances)) : -1);
     if (!thing) log::Warn("SSX Tricky: the menus' stage has no {}", name);
   }
+  if (film.on < instances.size()) stage.screen = instances[film.on], stage.film = film.name;
   Scenery scenery;
-  AddScenery(*kept, -1, false, &instances, out.course, scenery);
+  AddScenery(*kept, {}, false, &stage, out.course, scenery);
+  out.screen = scenery.screen;
   out.course.ground.clear();  // nobody rides there
   out.course.solids.clear();
   out.course.solidShapes.clear();

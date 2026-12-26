@@ -20,34 +20,17 @@ bool DressingStage::Init(std::unique_ptr<online::DressingRoom> room, std::string
   return true;
 }
 
-// The renderer keeps every figure until its next course, so now and then it starts afresh.
-bool DressingStage::Refresh() {
-  figures_ = 0;
-  if (!renderer_.SetCourse(*room_->Stage())) return false;
-  for (size_t i = 0; i < others_.size(); ++i) {
-    if (others_[i].standing) others_[i].figure = renderer_.AddFigure(kept_[i]);
-  }
-  return true;
-}
-
 bool DressingStage::SetDressed(const online::Figure& figure) {
   if (!HasStage()) return true;
+  // The renderer keeps every figure until its next course, so now and then it starts afresh.
   constexpr int kMostUnused = 8;
-  if (figures_ >= kMostUnused && !Refresh()) return false;
+  if (figures_ >= kMostUnused) {
+    figures_ = 0;
+    if (!renderer_.SetCourse(*room_->Stage())) return false;
+  }
   dressed_ = renderer_.AddFigure(figure);
   ++figures_;
   return dressed_ >= 0;
-}
-
-std::optional<std::string> DressingStage::NextOther() const {
-  return others_.size() < room_->Others().size() ? std::optional(room_->Others()[others_.size()].characterId) : std::nullopt;
-}
-
-void DressingStage::SetOther(online::Character character, std::unique_ptr<online::Standing> standing) {
-  Other& other = others_.emplace_back();
-  other.standing = std::move(standing);
-  kept_.push_back(std::move(character.figure));
-  if (other.standing) other.figure = renderer_.AddFigure(kept_.back());
 }
 
 online::DressingRoom::View DressingStage::Seen() const { return {.width = width_, .name = name_, .list = list_, .entry = entry_, .entries = entries_, .changing = changing_}; }
@@ -60,20 +43,16 @@ void DressingStage::Update(const online::Standing* dressed, const online::Standi
   room_->Step(Seen(), dt);
   if (!HasStage()) return;
   shown_.clear();
-  const auto add = [&](const online::DressingRoom::Person& person, const online::Standing* standing, i32 figure) {
-    online::CourseFigure& to = shown_.emplace_back();
-    to.shown = standing && figure >= 0;
-    if (!to.shown) return;
-    to.figure = figure;
-    for (const online::Placement& bone : standing->Now().bones) to.bones.push_back(online::Combine(bone, person.place));
-    to.shapes = standing->Now().shapes;
+  if (online::CourseFigure& to = shown_.emplace_back(); dressed && dressed_ >= 0) {
+    const online::DressingRoom::Person person = room_->Dressed();
+    to.shown = true;
+    to.figure = dressed_;
+    for (const online::Placement& bone : dressed->Now().bones) to.bones.push_back(online::Combine(bone, person.place));
+    to.shapes = dressed->Now().shapes;
     to.board = person.place;
     to.light = person.light;
-  };
-  add(room_->Dressed(), dressed, dressed_);
-  for (size_t i = 0; i < others_.size(); ++i) {
-    if (others_[i].standing) others_[i].standing->Step({.waits = true, .staged = true}, dt);
-    add(room_->Others()[i], others_[i].standing.get(), others_[i].figure);
+  } else {
+    to.shown = false;
   }
   renderer_.SetFigures(shown_);
   renderer_.SetThings(room_->Things());

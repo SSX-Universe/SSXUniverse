@@ -2,10 +2,7 @@
 // cFE3DStateCustomBoard) for SSX Online: the menus' stage from the player's install, filmed by the game's own cameras, with
 // the frame, the letters and the numbers laid out as fe/fe3dstate.cpp (createFrame, createScreen), fe/fe3ddialog.cpp and
 // render/pictureman.cpp (placeFrontEndPictures) have them, and as the port has them on wide pictures (portWidenFrame).
-#include "bx/core/hashname.h"
 #include "letters.h"
-#include "object/animrecord.h"
-#include "object/keyframeanim.h"
 #include "riders.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_shape.h"
@@ -122,16 +119,12 @@ public:
     }
     if (online::ThingNow* t = thing(kHiddenOne)) t->shown = false;
 
-    // cFE3DCharacter::render: each behind the last around the middle, as far from it as the first platform.
+    // cFE3DCharacter::render: each has a place around the middle, as far from it as the first platform. The game shows their
+    // neighbours too, which are left out to be ready sooner (the owner's decision).
     const Vec3 first = stage_.places[kPlatforms];
-    const auto person = [&](size_t i) {
-      const float angle = static_cast<float>(i) * kPi / 6.0f + kPi / 2.0f, c = std::cos(angle), s = std::sin(angle);
-      Person p{.characterId = std::format("tricky/rider/{}", kPlaces[i].key), .place = {{c, s, 0.0f}, {-s, c, 0.0f}, {0.0f, 0.0f, 1.0f}, {}}};
-      p.place.offset = p.place.Direction({std::hypot(first.x, first.y), 0.0f, first.z});
-      return p;
-    };
-    dressed_ = person(place_);
-    for (const size_t beside : {size_t{1}, kPlaces.size() - 1, size_t{2}, kPlaces.size() - 2}) others_.push_back(person((place_ + beside) % kPlaces.size()));
+    const float angle = static_cast<float>(place_) * kPi / 6.0f + kPi / 2.0f, c = std::cos(angle), s = std::sin(angle);
+    dressed_.place = {{c, s, 0.0f}, {-s, c, 0.0f}, {0.0f, 0.0f, 1.0f}, {}};
+    dressed_.place.offset = dressed_.place.Direction({std::hypot(first.x, first.y), 0.0f, first.z});
     Film("select", true, false);
     if (!camera_) Film("modifyOutfit", false, false);
     SetLights();
@@ -146,7 +139,6 @@ public:
   const Course* Stage() const override { return &stage_.course; }
   online::ThingsNow Things() const override { return things_; }
   Person Dressed() const override { return dressed_; }
-  std::span<const Person> Others() const override { return others_; }
   const std::vector<Image>& Pictures() const override { return pictures_; }
   bool OneByOne(i32 list) const override { return list != online::Wardrobe::kTop; }
 
@@ -170,35 +162,7 @@ public:
     SetLights();
   }
 
-  // cFE3DCameraScripted::render.
-  online::CameraView Camera() const override {
-    if (!camera_) return {};
-    game::cCamAnimFrame frame;
-    frame.setAnimRecord(camera_->Animation, 0.0f);
-    frame.update(at_);
-    game::t3Vector angles;
-    game::t4Vector position;
-    float focal = 0.0f;
-    frame.getAngles(angles), frame.getPosition(position), frame.getFocalLength(focal);
-    game::t4Matrix view = game::t4Matrix::Identity;
-    view.Rows[1].Vector.Y = 0.0f, view.Rows[2].Vector.Y = 1.0f;
-    view.Rows[1].Vector.Z = 1.0f, view.Rows[2].Vector.Z = 0.0f;
-    view.rotate(game::t4Vector(1.0f, 0.0f, 0.0f, 0.0f), angles.Vector.X * kPi / 180.0f - kPi / 2.0f);
-    view.rotate(game::t4Vector(0.0f, 0.0f, 1.0f, 0.0f), angles.Vector.Z * kPi / 180.0f);
-    view.rotate(game::t4Vector(0.0f, 1.0f, 0.0f, 0.0f), angles.Vector.Y * kPi / 180.0f);
-    // What it sees at its right, above it and before it are the columns.
-    const auto column = [&](auto of) { return Vec3{of(view.Rows[0].Vector), of(view.Rows[1].Vector), of(view.Rows[2].Vector)}; };
-    const Vec3 right = column([](const auto& v) { return v.X; }), up = column([](const auto& v) { return v.Y; }), ahead = column([](const auto& v) { return v.Z; });
-    // The game takes the angle for half of the picture's width, which is 4:3 (SetViewportPerspective).
-    const float half = focal > 0.0f ? std::atan(8.9979506f / focal) * 2.0f : kPi / 4.0f;
-    online::CameraView out;
-    out.position = Vec3{position.Vector.X, position.Vector.Y, position.Vector.Z} * 0.01f;
-    out.yaw = std::atan2(ahead.y, ahead.x);
-    out.pitch = std::asin(std::clamp(ahead.z, -1.0f, 1.0f));
-    out.roll = std::atan2(-right.z, up.z);
-    out.fieldOfView = 2.0f * std::atan(std::tan(std::clamp(half, 0.05f, 1.4f)) * 0.75f);
-    return out;
-  }
+  online::CameraView Camera() const override { return camera_ ? camera_.At(at_) : online::CameraView{}; }
 
   void Draw(const View& view, std::vector<HudQuad>& out, std::vector<Spot>& spots) const override {
     const float side = std::max(view.width - 640.0f, 0.0f) * 0.5f;  // beside a picture of 4:3
@@ -207,9 +171,9 @@ public:
     const auto chosen = std::find_if(view.entries.begin(), view.entries.end(), [&](const online::Wardrobe::Entry& e) { return e.id == view.entry; });
 
     // createDialog: the plate behind the entries, which hangs from the top of the screen.
-    constexpr float kRowGap = 4.0f, kListTop = 68.0f;  // a little higher than the game's, whose longer lists leave less of them to see
+    constexpr float kRowGap = 4.0f, kListTop = 65.0f, kUnderList = 7.0f;  // a little higher than the game's, whose longer lists leave less of them to see
     const float row = title_.Height() + 2.0f + kRowGap;
-    const float plate = top ? kListTop + row * static_cast<float>(view.entries.size()) + kDialogLeft.h * 0.5f : 105.0f;
+    const float plate = top ? kListTop + row * static_cast<float>(view.entries.size()) + kUnderList + kDialogLeft.h * 0.5f : 105.0f;
     const float plateY = -plate * away;
     {
       const float edge = kDialogLeft.h, overlap = edge * 0.16667f, inset = 320.0f * 0.35938f;
@@ -318,10 +282,8 @@ private:
   // Goes along a camera's way, or stays at its `end`.
   void Film(const char* what, bool end, bool backwards) {
     const std::string name = std::format("fecam_charSelect_{}{}Shape", what, kPlaces[place_].camera);
-    const auto* camera = game::ps2_ptr_cast<const game::tPS2Camera*>(stage_.files->course.Play().Resolver.RefMan.findCameraByHash(game::bxStringHash(name.c_str())));
-    if (!camera || !camera->Animation) return log::Warn("SSX Tricky: the menus' stage has no camera {}", name);
-    camera_ = camera;
-    lasts_ = std::clamp(camera->AnimLength / 30.0f, 0.0f, 60.0f);
+    if (!camera_.Find(stage_, name)) return;
+    lasts_ = camera_.Seconds();
     backwards_ = backwards;
     at_ = end || backwards ? lasts_ : 0.0f;
   }
@@ -330,7 +292,6 @@ private:
     const online::CameraView view = Camera();
     const Vec3 ahead = view.Forward(), right = view.Right(), up = online::Cross(right, ahead);
     dressed_.light = MenuLight(true, right, up, ahead);
-    for (Person& p : others_) p.light = MenuLight(false, right, up, ahead);
   }
 
   RiderFacts facts_;
@@ -342,9 +303,8 @@ private:
   std::map<u32, std::u16string> texts_;
   online::ThingsNow things_;
   Person dressed_;
-  std::vector<Person> others_;
 
-  const game::tPS2Camera* camera_ = nullptr;
+  StageCamera camera_;
   float at_ = 0.0f, lasts_ = 0.0f;  // seconds along its way
   bool backwards_ = false;
   i32 list_ = online::Wardrobe::kTop, entry_ = online::Wardrobe::kTop;

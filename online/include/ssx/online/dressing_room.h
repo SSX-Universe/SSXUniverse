@@ -17,7 +17,7 @@
 namespace ssx::online {
 
 // Where a character is dressed as their own game does it, in place of the launcher's plain screen: the menu, and them on a
-// stage that is drawn like a small course, with how it is filmed and who else is on it. Without a stage they stand in the menu
+// stage that is drawn like a small course, with how it is filmed. Without a stage they stand in the menu
 // itself, as their Standing films them. What there is to wear still comes from their Wardrobe, and them from their Standing;
 // a game that has no such place has none of this (Content::LoadDressingRoom).
 class DressingRoom {
@@ -39,9 +39,8 @@ public:
     Vec2 at, size;
     bool shown = true;  // false for an entry past either end of what the menu shows: it goes on to there if that is chosen
   };
-  // Somebody on the stage. Their bones come from their Standing with Look::staged, and go to `place` on it.
+  // Who is dressed, on the stage. Their bones come from their Standing with Look::staged, and go to `place` on it.
   struct Person {
-    std::string characterId;
     Placement place;
     LightAround light;
   };
@@ -49,10 +48,9 @@ public:
   virtual ~DressingRoom() = default;
   // The stage (ValidCourse; it needs no ground), or null without one.
   virtual const Course* Stage() const { return nullptr; }
-  // With one: how its things are now, who is on it, and how it is filmed.
+  // With one: how its things are now, where they stand on it, and how it is filmed.
   virtual ThingsNow Things() const { return {}; }
   virtual Person Dressed() const { return {}; }
-  virtual std::span<const Person> Others() const { return {}; }
   virtual CameraView Camera() const { return {}; }
   // Without: what is drawn on a lower layer than this (HudQuad::layer) is behind them.
   virtual i32 Layer() const { return 0; }
