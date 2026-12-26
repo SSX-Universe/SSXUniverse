@@ -465,16 +465,26 @@ SSX_TEST(LeaderboardsOpenFromTheOnlineMenu) {
   h.Frame();
   CHECK_EQ(boards.CourseId(), std::string("tricky/course/16"));
   CHECK(boards.Event() == EventType::Race);
-  // Right goes to the kinds of event. A tab shows its page once it is pressed, not as the focus passes.
+  // Right goes to the kinds of event, a drop-down. What it is on is only taken once it is pressed.
   h.Press(false, false, false, true, false);
-  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::EventTabId(EventType::Race));
-  h.Press(false, false, false, true, false);
+  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::EventChoiceId());
+  h.Press(false, false, false, false, true);
   h.Frame();
-  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::EventTabId(EventType::Slopestyle));
+  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::EntryId(static_cast<int>(EventType::Race)));
+  h.Press(false, true, false, false, false);
+  h.Frame();
   CHECK(boards.Event() == EventType::Race);
+  h.Press(false, false, false, false, false, true);  // back closes only the list
+  h.Frame();
+  CHECK(h.app->InLeaderboards() && boards.Event() == EventType::Race);
+  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::EventChoiceId());
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.Press(false, true, false, false, false);
   h.Press(false, false, false, false, true);
   h.Frame();
   CHECK(boards.Event() == EventType::Slopestyle);
+  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::EventChoiceId());
   h.Press(false, true, false, false, false);  // back to the map it was on, with what was picked
   h.Frame();
   CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::MapId(16));
@@ -508,6 +518,21 @@ SSX_TEST(LeaderboardsKeepGamesApart) {
   CHECK_EQ(boards.Runs("ssx3/course/2").size(), size_t{1});
   CHECK_EQ(boards.Runs("ssx3/course/2")[0]->time, 70.0);
   CHECK(boards.Runs("ssx3/course/3").empty() && boards.Runs("").empty());
+  // The same with the drop-downs, and the other game's maps.
+  const auto choose = [&](ui::WidgetId button, int entry) {
+    h.ctx.SetFocus(button);
+    h.Press(false, false, false, false, true);
+    h.Frame();
+    h.ctx.SetFocus(LeaderboardScreen::EntryId(entry));
+    h.Press(false, false, false, false, true);
+    h.Frame();
+  };
+  choose(LeaderboardScreen::PlayedChoiceId(), 1);  // SSX Tricky comes first
+  CHECK_EQ(boards.PlayedAs(), std::string("ssx3"));
+  CHECK_EQ(boards.Runs("ssx3/course/2").size(), size_t{2});
+  choose(LeaderboardScreen::MapsChoiceId(), 0);
+  CHECK_EQ(boards.CourseId(), std::string("tricky/course/0"));
+  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::MapsChoiceId());
   CHECK_EQ(RunTimeText(83.456), std::string("1:23.45"));
   CHECK_EQ(PointsText(1234567), std::string("1,234,567"));
   CHECK_EQ(PointsText(12), std::string("12"));

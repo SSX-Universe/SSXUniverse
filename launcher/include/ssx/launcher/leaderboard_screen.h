@@ -26,7 +26,7 @@ std::string RunTimeText(double seconds);  // 83.456 as "1:23.45"
 std::string PointsText(u32 points);       // 1234567 as "1,234,567"
 
 // The leaderboards of SSX Online, opened from its menu and from an event's lobby:
-//   top      a tab for each game's maps, then Race and Slopestyle, then the game the runs were played as
+//   top      drop-downs: whose maps, the kind of event, and the game the runs were played as
 //   left     that game's maps, each with the best run in the kind of event it is for
 //   right    the map that has the focus: its picture and its runs
 //   bottom   Back
@@ -45,9 +45,10 @@ public:
   // False once the player leaves.
   bool Update(ui::Context& ui, render::Canvas& canvas);
 
-  static ui::WidgetId MapsTabId(int tab);
-  static ui::WidgetId EventTabId(EventType type);
-  static ui::WidgetId PlayedTabId(int tab);
+  static ui::WidgetId MapsChoiceId();  // each opens a drop-down
+  static ui::WidgetId EventChoiceId();
+  static ui::WidgetId PlayedChoiceId();
+  static ui::WidgetId EntryId(int entry);  // of the one that is open
   static ui::WidgetId MapId(int index);
   static ui::WidgetId BackId();
 
@@ -60,11 +61,13 @@ public:
   std::vector<const LeaderboardRun*> Runs(const std::string& courseId, EventType type) const;
 
 private:
+  enum class Choice { None, Maps, Event, Played };
   const std::vector<LobbyMap>& Maps() const;
   std::vector<int> PlayedGames() const;  // those that events can be played as
   void ShowTab(int tab);
   void ShowMap(int index);  // with the kind of event it is for
-  void DrawTabs(const struct LeaderboardFrame& f);
+  void DrawChoices(const struct LeaderboardFrame& f);
+  void DrawOpenChoice(const struct LeaderboardFrame& f);  // over everything else
   void DrawMaps(const struct LeaderboardFrame& f);
   void DrawBoard(const struct LeaderboardFrame& f);
 
@@ -76,7 +79,11 @@ private:
   int played_ = 0;  // index into content_.games
   EventType type_ = EventType::Race;
   int scroll_ = 0;
-  bool focusMap_ = false;  // on the next frame
+  Choice open_ = Choice::None;  // the drop-down
+  Rect openAt_{};               // its button, in virtual units
+  bool focusMap_ = false;       // on the next frame
+  // Too: moved at once, the press that moved the focus would press what gets it as well.
+  ui::WidgetId focusNext_ = ui::kNoWidget;
   ui::WidgetId lastFocus_ = ui::kNoWidget;
 };
 
