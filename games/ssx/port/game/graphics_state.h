@@ -15,6 +15,7 @@ struct tPS2DrawState {
     int Texture1;
     int TextureClamp0;
     int BlendMode0;
+    int BlendMode1;   // what the second texture is laid on with
     int FixAlpha0;    // no mode of this game's blends by a fixed value
     int DepthMask;    // 1 stops depth writes
     int DepthTest;    // eGMDepthTest

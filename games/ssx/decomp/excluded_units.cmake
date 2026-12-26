@@ -12,4 +12,17 @@ set(SSX1_EXCLUDED_UNITS
     ${SSX1_GAME_DIR}/src/_Unknown/tu_0022B020.cpp
     # The disc's directories and reads by sector. Replaced by port/game/disc_native.cpp, on the installed files.
     ${SSX1_GAME_DIR}/src/util/discfilesys.cpp
+    # The PS2's memory: a heap of one fixed size, pools of fixed-size blocks, and copy and fill routines written for its
+    # registers. Replaced by one modern allocator and the C library (port/game/memory_native.cpp).
+    ${SSX1_GAME_DIR}/src/mem/galloc.cpp
+    ${SSX1_GAME_DIR}/src/mem/memalloc.cpp
+    ${SSX1_GAME_DIR}/src/mem/memclass.cpp
+    ${SSX1_GAME_DIR}/src/mem/meminit.cpp
+    ${SSX1_GAME_DIR}/src/mem/memstd.cpp
+    ${SSX1_GAME_DIR}/src/mem/memvalid.cpp
+    ${SSX1_GAME_DIR}/src/bx/blockman.cpp
+    ${SSX1_GAME_DIR}/src/realcore/system/cmn/blkfill.cpp
+    ${SSX1_GAME_DIR}/src/realcore/system/cmn/memcopy.cpp
+    ${SSX1_GAME_DIR}/src/realcore/system/cmn/memfill.cpp
+    ${SSX1_GAME_DIR}/src/realcore/system/cmn/memmove.cpp
 )

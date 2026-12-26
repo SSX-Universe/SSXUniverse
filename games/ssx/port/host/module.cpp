@@ -187,8 +187,21 @@ int test_course()
     if (value.empty()) return -1;
     char* end = nullptr;
     const long course = strtol(value.c_str(), &end, 10);
-    // 9, the Big Air Dome, was never finished and has no files.
-    return *end == 0 && course >= 0 && course <= 11 && course != 9 ? (int)course : -1;
+    return *end == 0 && course >= 0 && course <= 10 && course != 2 && course != 7 ? (int)course : -1; // those have no files
+}
+
+int test_mode()
+{
+    const std::string value = option_text("test_mode");
+    if (value.empty()) return -1;
+    const int mode = atoi(value.c_str());
+    return mode >= 0 && mode <= 8 ? mode : -1;
+}
+
+int test_players()
+{
+    const std::string value = option_text("test_players");
+    return atoi(value.c_str()) == 2 ? 2 : 1;
 }
 
 bool option_on(const char* key)

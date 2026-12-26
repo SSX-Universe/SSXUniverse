@@ -25,6 +25,13 @@ bool read(int port, port::PadState* state)
     if (port::read_pad(port, state)) {
         return true;
     }
+    if (port == 1 && port::test_players() == 2) { // a test run's second player
+        memset(state, 0, sizeof(*state));
+        state->buttons = 0xFFFF;
+        state->rx = state->ry = state->lx = state->ly = 128;
+        port::test_ride_second(state);
+        return true;
+    }
     return false;
 }
 
@@ -134,6 +141,7 @@ int scePadRead(int port, int slot, unsigned char* data)
         data[0] = 0xFF;
         return 0;
     }
+    if (port == 0) port::test_ride(&state);
     data[0] = 0;
     data[1] = 0x79;
     data[2] = (unsigned char)(state.buttons & 0xFF);

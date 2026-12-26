@@ -2,10 +2,10 @@
 
 #include "ssx/core/log.h"
 #include "ssx/core/sound.h"
-#include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_font.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/common/ea_sound.h"
+#include "ssx/games/common/style_sound.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
@@ -71,19 +71,6 @@ bool ReadDiscFile(install::ImportContext& ctx, const char* path, std::vector<u8>
   return entry && entry->size <= (16u << 20) && ctx.image.ReadFile(*entry, bytes);
 }
 
-// Part of a file in one of the disc's archives, without reading the rest (the music's are 450 MB each).
-bool ReadArchived(install::ImportContext& ctx, const char* archive, const char* name, u64 offset, size_t size, std::vector<u8>& bytes) {
-  const vfs::IsoEntry* entry = ctx.image.Find(archive);
-  if (!entry) return false;
-  std::vector<u8> head(std::min<size_t>(entry->size, 64u << 10));
-  std::vector<common::BigMember> members;
-  if (!ctx.image.ReadFileRange(*entry, 0, head.data(), head.size()) || !common::ReadBigArchive(head, members, nullptr, entry->size)) return false;
-  const common::BigMember* member = common::FindBigMember(members, name);
-  if (!member || offset > member->size) return false;
-  bytes.resize(std::min<u64>(size, member->size - offset));
-  return ctx.image.ReadFileRange(*entry, member->offset + offset, bytes.data(), bytes.size());
-}
-
 bool Write(const std::string& dir, const char* name, std::string_view bytes) {
   return platform::WriteFile(platform::JoinPath(dir, name), bytes);
 }
@@ -108,7 +95,7 @@ bool WriteMusic(install::ImportContext& ctx, const std::string& dir, const char*
   std::vector<u8> bytes;
   for (const MusicRun& run : kMenuMusic) {
     if (ctx.cancel) return false;
-    if (!ReadArchived(ctx, "DATA/AUDIO/MUSIC2.BIG", "data/audio/charsel.mus", run.offset, static_cast<size_t>(run.pieces) * (256u << 10), bytes)) return false;
+    if (!common::ReadArchived(ctx.image, "DATA/AUDIO/MUSIC2.BIG", "data/audio/charsel.mus", run.offset, static_cast<size_t>(run.pieces) * (256u << 10), bytes)) return false;
     size_t at = 0;
     for (int i = 0; i < run.pieces; ++i) {
       if (!common::ReadEaStream(bytes, at, song)) return false;
@@ -139,7 +126,7 @@ struct MenuSound {
 std::string ExtractSounds(install::ImportContext& ctx, const std::string& dir) {
   std::string lines;
   std::vector<u8> bank;
-  if (ReadArchived(ctx, "DATA/AUDIO/AUDIO.BIG", "data/audio/SSX3Menu.bnk", 0, 4u << 20, bank)) {
+  if (common::ReadArchived(ctx.image, "DATA/AUDIO/AUDIO.BIG", "data/audio/SSX3Menu.bnk", 0, 4u << 20, bank)) {
     for (const MenuSound& m : {MenuSound{1, "move.wav", {"move", "change"}}, MenuSound{3, "accept.wav", {"accept"}}, MenuSound{4, "back.wav", {"back"}}}) {
       common::EaSound sound;
       if (!common::ReadEaBankSound(bank, m.index, sound)) continue;

@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 18u
+#define SSX_HOST_API_VERSION 19u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -138,7 +138,10 @@ typedef struct SsxGfxSkin {
     float uv_offset[2];   /* added to the mesh's own u and v */
     uint32_t vertex_colours;  /* 1: the vertex colour is times the mesh's own (SsxGfxMeshVertex's u1 and v1), for
                                  models whose light was worked out beforehand. Not for draws with a light map */
-    float unused;
+    uint32_t blended;     /* 1: p isn't the vertex's own position but shared between bones, and the mesh's morphs are its
+                             shares: x, y and z in a bone's space, and w that bone's number plus half its weight. The
+                             weights add up to 1; the first takes what the others leave. n goes by the vertex's own bone.
+                             morphs isn't looked at then */
     float colour[4];
 } SsxGfxSkin;
 

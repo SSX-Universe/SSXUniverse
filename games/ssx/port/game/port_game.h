@@ -13,19 +13,20 @@ int run_game(int argc, char** argv);
 // The host holds the game (its in-game menu is open): the game's time waits.
 bool host_holding();
 
-// Whether block lies in the game heap (REAL's, set up by bxInit in boot_native.cpp).
-bool in_game_heap(const void* block);
-
 // The host has asked the game to end.
 bool quit_requested();
 
 // The shape the picture is shown at (the launcher's Display > Aspect ratio), width over height; 4:3 when not known.
 float display_aspect();
 
-// The course a test run wants (--game-option=test_course=<n>, a tVenue: 0 Garibaldi, 1 Snowdream, 2 Elysium Alps,
-// 3 Mesablanca, 4 Merqury City, 5 Aloha Ice Jam, 6 Pipedream, 7 Untracked, 8 Tokyo Megaplex, 11 Alaska), whichever the
-// menu chose and whether it is open yet; -1 for the menu's.
+// The course a test run wants (--game-option=test_course=<n>, its place in main/gamedata.cpp's list: 0 Snowdream, 1 Mesablanca,
+// 3 Pipedream, 4 Tokyo Megaplex, 5 Elysium Alps, 6 Aloha Ice Jam, 8 Merqury City, 9 Untracked), whichever the menu chose and
+// whether it is open yet; -1 for the menu's.
 int test_course();
+// The kind of event a test run wants (--game-option=test_mode=<n>, the game's Roster.Mode), or -1; and how many play
+// (--game-option=test_players=2: split screen, with a second controller that only pushes forward).
+int test_mode();
+int test_players();
 // How many times as fast a test run plays (--game-option=test_speed=<n>, 1 to 16; vsync has to be off in its settings).
 // The same updates, only sooner; the sound is not sped up.
 int test_speed();
@@ -69,6 +70,10 @@ struct PadState {
     uint8_t pressure[12];
 };
 bool read_pad(int port, PadState* state);
+// What a test run that rides by itself does with the first controller (game/test_run.cpp).
+void test_ride(PadState* state);
+// The same for the second one (test_players=2): it joins in the menus and pushes forward in the race.
+void test_ride_second(PadState* state);
 // Runs the pad's two motors, 0..1, until the next call.
 void rumble(int port, float large, float small);
 // Stops the motors of the players who have switched vibration off (Settings > Controls); rumble leaves them still then.

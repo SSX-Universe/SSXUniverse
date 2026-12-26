@@ -33,12 +33,15 @@
 #include "math/matrix.h"
 #include "math/vector.h"
 #include "math/vector2.h"
+#include "ssx/host/host_api.h"
 
 #include "../core/log.h"
 #include "../core/sys_alloc.h"
 #include "graphics_light.h"
 #include "graphics_mesh.h"
 #include "graphics_record.h"
+
+extern float gVu0ClipWiden; // the picture's width over the 4:3 screen's (graphics_record.cpp)
 
 namespace port {
 namespace gfx {
@@ -297,14 +300,121 @@ static void mesh_context(Context& context, const float clip[4][4], const tPS2Dra
     skin_draw(state, textured, skin);
 }
 
-void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector& screenScale,
+namespace {
+
+int g_menuObject = 0; // the menu's object being drawn (its instance in the front end's level), or 0
+
+// The four quarters of what the menus stand in front of, which swells and shrinks about the screen's middle.
+bool is_menu_backdrop(int instance)
+{
+    return instance == 0xB00001 || instance == 0xB10001 || instance == 0x640003 || instance == 0x650003;
+}
+
+// A picture wider than 4:3 shows more of the front end's level than its makers saw, where its backdrop and its panels
+// end. The camera stays, so that the rest of the menu does. The backdrop is drawn larger, about the middle, and a half
+// of a panel, which goes from the middle past the screen's side, has its outer end drawn out as far as the picture is
+// wider. They are flat and face the camera, so all of it can go in the matrix.
+t4Matrix widened_menu(const Context& context, const t4Matrix& toClip)
+{
+    t4Matrix m = toClip;
+    const float wide = gVu0ClipWiden;
+    if (is_menu_backdrop(g_menuObject)) {
+        for (int i = 0; i < 4; i++) {
+            m.Rows[i].x() *= wide;
+            m.Rows[i].y() *= wide;
+        }
+        return m;
+    }
+    float left = 1e9f, right = -1e9f;
+    for (int i = 0; i < 8; i++) {
+        const t4Vector p = toClip * t4Vector(i & 1 ? context.high[0] : context.low[0],
+                                             i & 2 ? context.high[1] : context.low[1],
+                                             i & 4 ? context.high[2] : context.low[2], 1.0f);
+        if (!(p.w() > 0.0f)) return m;
+        left = fminf(left, p.x() / p.w());
+        right = fmaxf(right, p.x() / p.w());
+    }
+    const bool leftHalf = left <= -1.0f && fabsf(right) < 0.1f, rightHalf = right >= 1.0f && fabsf(left) < 0.1f;
+    if (!leftHalf && !rightHalf) return m;
+    const float inner = leftHalf ? right : left, outer = leftHalf ? left : right;
+    const float a = (outer * wide - inner) / (outer - inner), b = inner * (1.0f - a);
+    for (int i = 0; i < 4; i++) m.Rows[i].x() = a * m.Rows[i].x() + b * m.Rows[i].w();
+    return m;
+}
+
+} // namespace
+
+// The menus' models of the controller's buttons, or -1: the four at the bottom, and the message boxes' two.
+static int menu_button(int instance)
+{
+    switch (instance) {
+    case 0x580003: case 0x610001: return SSX_BUTTON_NORTH;
+    case 0x590003: case 0x690001: return SSX_BUTTON_SOUTH;
+    case 0x5A0003: return SSX_BUTTON_EAST;
+    case 0x5B0003: return SSX_BUTTON_WEST;
+    default: return -1;
+    }
+}
+
+static bool g_buttonDrawn = false; // the object's button is on the screen: a model can have more than one mesh
+
+void set_menu_object(int instance)
+{
+    g_menuObject = instance;
+    g_buttonDrawn = false;
+}
+
+// The player's own picture of a button over where its model would be.
+static void draw_menu_button(const Context& context, const t4Matrix& toClip, const t4Vector& screenScale,
+                             const t4Vector& screenOffset, const tPS2DrawState& state, int button, const t4Matrix* lights)
+{
+    if (g_buttonDrawn) return;
+    float left = 1e9f, right = -1e9f, top = 1e9f, bottom = -1e9f;
+    for (int i = 0; i < 8; i++) {
+        const t4Vector c = toClip * t4Vector(i & 1 ? context.high[0] : context.low[0],
+                                             i & 2 ? context.high[1] : context.low[1],
+                                             i & 4 ? context.high[2] : context.low[2], 1.0f);
+        if (!(c.w() > 0.0f)) return;
+        const float x = c.x() / c.w() * screenScale.x() + screenOffset.x();
+        const float y = c.y() / c.w() * screenScale.y() + screenOffset.y();
+        left = fminf(left, x);
+        right = fmaxf(right, x);
+        top = fminf(top, y);
+        bottom = fmaxf(bottom, y);
+    }
+    const t4Vector middle = toClip * context.middle;
+    const float alpha = lights ? fminf(fmaxf(lights[1].Rows[3].Vector.W, 0.0f), 128.0f) : 128.0f;
+    HomogeneousVertex corners[4] = {};
+    for (int i = 0; i < 4; i++) {
+        HomogeneousVertex& o = corners[i];
+        o.x = 16.0f * (i & 1 ? right : left);
+        o.y = 16.0f * (i & 2 ? bottom : top);
+        o.z = screen_z(middle, screenScale, screenOffset) / middle.w();
+        o.w = 1.0f;
+        o.u = i & 1 ? 1.0f : 0.0f;
+        o.v = i & 2 ? 1.0f : 0.0f;
+        o.rgba[0] = o.rgba[1] = o.rgba[2] = 0x80;
+        o.rgba[3] = (unsigned char)alpha;
+    }
+    draw_button(state, button, corners);
+    g_buttonDrawn = true;
+}
+
+void draw_model_context(const char* data, const t4Matrix& modelToClip, const t4Vector& screenScale,
                         const t4Vector& screenOffset, const tPS2DrawState& state, bool textured, const t2Vector* uvOffset,
                         const t4Matrix* lights)
 {
     if (!data) return;
     Context* context = context_of(data);
+    const t4Matrix toClip = g_menuObject && gVu0ClipWiden > 1.0f ? widened_menu(*context, modelToClip) : modelToClip;
     const float du = uvOffset ? uvOffset->Vector.X : 0.0f, dv = uvOffset ? uvOffset->Vector.Y : 0.0f;
     set_model_distance(fmaxf((toClip * context->middle).w(), 0.0f));
+    const int button = g_menuObject ? menu_button(g_menuObject) : -1;
+    if (button >= 0 && has_button(button)) {
+        draw_menu_button(*context, toClip, screenScale, screenOffset, state, button, lights);
+        set_model_distance(-1.0f);
+        return;
+    }
     float net[4][4], clip[4][4];
     load(toClip, net);
     screen_map(net, screenScale, screenOffset, clip);

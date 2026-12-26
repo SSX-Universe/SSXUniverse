@@ -1,17 +1,18 @@
 # SSX (2000) port: plan
 
-Status: **under way** (2026-12-27); the route is ADR 0009. Steps 0 and 1 are done. Step 2 reaches the title screen, the main menu and
-rider select, and the intro films play with sound. Of step 3, the 2D drawing and the models are done.
+Status: **under way** (2026-12-27); the route is ADR 0009. Steps 0 to 2 are done, and most of 3 and 4: the menus, a course and its
+riders are drawn, with sound, and races can be ridden to their end. What is left, and where each thing stands, is in [../ssx-port-todo.md](../ssx-port-todo.md).
 
-Not there yet:
+To see it: `--play=ssx --game-option=quick_race=1` goes through the menus to a race and rides it by itself, pushing forward only.
+`test_course=<n>` picks the course (`games/ssx/port/game/port_game.h`), `test_finish=<n>` ends each race after n seconds and
+`test_speed=4` with vsync off in the scratch settings runs it all four times as fast.
+`test_mode=<n>` is the kind of event (2 race, 3 showoff, 4 and 5 the circuit's, 6 lessons with `test_course=10`, 7 freeride),
+`test_players=2` a split screen, and `test_stay=true` leaves what follows the race to `--game-keys`. `test_seed=<n>` gives the same
+race each time and logs "race check" lines to compare; a replay of it logs how far it is off.
 
-- Riders, the course's snow, particles, shadows and light flares are not drawn, and no race has been started.
-- Fades between screens cut instead, as the flip's alpha isn't used yet.
-- The menus are stretched across a wide picture, or stop short of its right edge.
-- The title screen comes about 11 seconds after Play, for a reason not looked for yet.
-- Memory cards, options, the sound of anything but the films, and long runs are untested.
-
-To see it: `--play=ssx --frames=1200 --game-keys=start@690,start@720,start@760,start@800` ends on rider select.
+Races follow the launcher's Frame rate setting (`frame_rate=120` or `uncapped=true` for a test run), so new code that runs once an
+update has to go by `games/ssx/port/include/ps2/tick.h`. What counts frames, such as the race's states, the lessons and the
+particles, runs only on the updates that fall on a sixtieth of a second. `--frames` and `--game-keys` count drawn frames.
 
 **In short:** take SSX Tricky's port as the start, not SSX 3's. SSX is the same engine a year younger.
 

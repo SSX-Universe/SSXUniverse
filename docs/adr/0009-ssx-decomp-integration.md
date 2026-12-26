@@ -28,4 +28,4 @@ The route of ADR 0005 and ADR 0007: a native module built from the decomp with c
 
 ## The menus' brightness
 
-The menus' textures and the fonts stop at 128, half of what a screen can show, and the original lights them at exactly 1.0, so its menus are half as bright as its films and loading pictures. That is how the game is meant to look, so the port keeps it (the project owner, 2026-12-27). The option "Brighter menus and text" (`bright_menus`, off by default) draws both as bright as SSX Tricky draws its text.
+The menus' textures and the fonts stop at 128, half of what a screen can show, and the original lights them at exactly 1.0, so its menus are half as bright as its films and loading pictures. That is how the game is meant to look, so the port keeps it (the project owner, 2026-12-27). The option "Double HUD and menu brightness" (`bright_menus`, off by default) doubles the colours of every texture of the HUD, the menus and the text, which brings them to a screen's full range.

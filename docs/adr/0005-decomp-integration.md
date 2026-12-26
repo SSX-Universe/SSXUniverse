@@ -121,6 +121,9 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   far. Depth is kept as a float, whose finest steps are near 0, so this way distant surfaces stay apart; SSX Tricky uses
   it. The host only clears to 0 and turns the comparisons it makes itself (fog, `visible_rect`); the draws' own are the
   game's. SDL_GPU and a CPU rasteriser both take it as another clear value and compare. 0 is as before.
+- Since version 19 a mesh's vertices can be shared between bones (`SsxGfxSkin::blended`), as SSX (2000)'s riders are: the
+  mesh's morph rows then hold each vertex's place in each of its bones' spaces with that bone's weight. A CPU rasteriser
+  does the same sum per vertex.
 - A mesh kept by the host can bring its own colours, for models whose light was worked out beforehand
   (`SsxGfxSkin::vertex_colours`, in what was unused before, so 0 is as before). They take the place of the light map's
   coordinates, so SDL_GPU needs no other vertex layout or pipeline, and a CPU rasteriser multiplies one more colour. The

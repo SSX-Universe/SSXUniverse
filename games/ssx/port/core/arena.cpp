@@ -1,12 +1,12 @@
-// A boundary-tag, first-fit allocator over address space the host reserved (SsxHostApi::reserve_memory, anywhere),
+// A boundary-tag allocator with free lists by size (as in TLSF: Masmano et al., 2004), over address space the host reserved (SsxHostApi::reserve_memory, anywhere),
 // with a lock. From SSX3AR's port/core/arena.cpp; pages are committed by the host (commit_memory), so there are no
 // OS calls here. The game's 32-bit references to its memory are offsets into this space (ps2/ptr32.h).
 //
 // The library's static constructors allocate while it is being loaded, before run has the host's table: those
 // blocks come from malloc, behind a small header that lets arena_free and arena_block_size tell them apart.
 //
-// The game does most of its allocation through its own heaps (carved from one big block at boot,
-// as on the PS2), so this sees a modest number of mostly large requests: simple beats clever.
+// Everything the game allocates comes from here, down to the smallest object of a race: finding a block takes the same
+// short time however many there are.
 // Memory is committed in 4 MB steps from the bottom of the window.
 #include "arena.h"
 #include "sys_alloc.h"
@@ -45,25 +45,70 @@ char* g_committed = nullptr; // end of committed pages
 char* g_top = nullptr;       // end of the carved blocks (the "wilderness" starts here)
 bool (*g_committer)(void* address, size_t size) = nullptr;
 size_t g_top_prev = 0;       // size of the block just below g_top
-FreeBlock* g_free = nullptr;
+// The free blocks in classes: by the power of two of their size, each split in 16 by the next four bits. A bit for each
+// class that has any.
+constexpr int kSplitBits = 4;
+constexpr int kSplits = 1 << kSplitBits;
+constexpr int kPowers = 40;
+FreeBlock* g_free[kPowers][kSplits] = {};
+uint64_t g_powers = 0;
+uint32_t g_splits[kPowers] = {};
 size_t g_in_use = 0;
 
 inline size_t block_size(const Block* b) { return b->size & ~IN_USE; }
 inline Block* next_block(Block* b) { return (Block*)((char*)b + block_size(b)); }
 inline Block* prev_block(Block* b) { return (Block*)((char*)b - b->prev_size); }
 
+void class_of(size_t size, int* power, int* split)
+{
+    *power = 63 - __builtin_clzll(size);
+    *split = (int)(size >> (*power - kSplitBits)) & (kSplits - 1);
+}
+
 void unlink(FreeBlock* f)
 {
-    if (f->prev) f->prev->next = f->next; else g_free = f->next;
     if (f->next) f->next->prev = f->prev;
+    if (f->prev) {
+        f->prev->next = f->next;
+        return;
+    }
+    int power, split;
+    class_of(block_size(f), &power, &split);
+    g_free[power][split] = f->next;
+    if (!f->next) {
+        g_splits[power] &= ~(1u << split);
+        if (!g_splits[power]) g_powers &= ~(uint64_t(1) << power);
+    }
 }
 
 void link(FreeBlock* f)
 {
+    int power, split;
+    class_of(block_size(f), &power, &split);
     f->prev = nullptr;
-    f->next = g_free;
-    if (g_free) g_free->prev = f;
-    g_free = f;
+    f->next = g_free[power][split];
+    if (f->next) f->next->prev = f;
+    g_free[power][split] = f;
+    g_splits[power] |= 1u << split;
+    g_powers |= uint64_t(1) << power;
+}
+
+// A free block of at least this size, out of the list, or none: the first of the smallest class whose blocks are all
+// large enough.
+FreeBlock* take_free(size_t size)
+{
+    int power, split;
+    class_of(size + (size_t(1) << (63 - __builtin_clzll(size) - kSplitBits)) - 1, &power, &split);
+    uint32_t splits = g_splits[power] & (~0u << split);
+    if (!splits) {
+        const uint64_t powers = g_powers & (~uint64_t(0) << (power + 1));
+        if (!powers) return nullptr;
+        power = __builtin_ctzll(powers);
+        splits = g_splits[power];
+    }
+    FreeBlock* f = g_free[power][__builtin_ctz(splits)];
+    unlink(f);
+    return f;
 }
 
 bool commit_to(char* end)
@@ -164,22 +209,17 @@ void* arena_alloc(size_t size, size_t align)
     if (align > 16) need += align;
     if (need < MIN_BLOCK) need = MIN_BLOCK;
 
-    Block* b = nullptr;
-    for (FreeBlock* f = g_free; f; f = f->next) {
-        if (block_size(f) >= need) {
-            unlink(f);
-            b = f;
-            size_t have = block_size(b);
-            if (have - need >= MIN_BLOCK) {
-                set_size(b, need, true);
-                Block* rest = next_block(b);
-                rest->prev_size = need;
-                set_size(rest, have - need, false);
-                link((FreeBlock*)rest);
-            } else {
-                set_size(b, have, true);
-            }
-            break;
+    Block* b = take_free(need);
+    if (b) {
+        const size_t have = block_size(b);
+        if (have - need >= MIN_BLOCK) {
+            set_size(b, need, true);
+            Block* rest = next_block(b);
+            rest->prev_size = need;
+            set_size(rest, have - need, false);
+            link((FreeBlock*)rest);
+        } else {
+            set_size(b, have, true);
         }
     }
     if (!b) {

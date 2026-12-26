@@ -112,12 +112,23 @@ void unported(const char* what);
 // the PS2's draw state manager would have drawn them (cPS2DrawStateMan::SortDrawStates). The picture is
 // the pictureHeight lines from pictureTop on; above and below it the frame is cleared to black.
 // brightness: what the flip multiplied each colour by, 128 for 1.0 (the brightness setting and the screen's tint).
-void present(unsigned int clearColour, int pictureTop, int pictureHeight, const float brightness[3]);
+// lastPicture: how much of the picture shown before shines through, 0 to 1. The game's fades and dissolves are made of
+// it: the flip laid the frame over what the screen still showed, with the filter's alpha.
+void present(unsigned int clearColour, int pictureTop, int pictureHeight, const float brightness[3], float lastPicture);
 
-// What the light of the menus' models and the colour of text are multiplied by: 1 as the original, whose menus are half as
-// bright as a screen can be (their textures stop at 128), or as bright as SSX Tricky draws its text (242.25 for 1.0, where
-// SSX has 128) with the option bright_menus. Taken up once a frame.
+// What the light of the menus' models and the colours of text and of the HUD's and menus' pictures are multiplied by: 1 as
+// the original, whose menus are half as bright as a screen can be (their textures stop at 128), or 2 with the option
+// bright_menus. Taken up once a frame.
 float menu_brightness();
+
+// Whether the player's own picture of a button (SSX_BUTTON_...) is there; draw_button puts it over a rectangle of the
+// screen, as wide and high as fits, corners as strip takes them.
+bool has_button(int button);
+void draw_button(const tPS2DrawState& state, int button, const HomogeneousVertex corners[4]);
+
+// Models drawn from here on are the front end's object of this instance (section and index); 0 for none. What the menus
+// stand in front of is made to fill a picture wider than 4:3.
+void set_menu_object(int instance);
 
 // Shows a film's picture at once, as a frame of its own: width x height pixels of RGBA, rows top first, in the middle
 // of the display as the game's 512 x 448 screen lies there. nullptr shows the last one again. What the game has drawn
