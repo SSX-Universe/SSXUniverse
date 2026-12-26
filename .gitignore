@@ -15,3 +15,6 @@ compile_commands.json
 
 # Python bytecode from the tools
 __pycache__/
+
+# Worktrees of the sessions working on this at the same time (AGENTS.md)
+/.claude/worktrees/
