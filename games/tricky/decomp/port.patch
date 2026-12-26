@@ -2974,10 +2974,32 @@ index 8d9dd8b..d33ec4e 100644
              for (long long k = 0; k < numPatches; k++, patches++) {
                  tPatchRecord* patch = *patches;
 diff --git a/src/main/lessonman.cpp b/src/main/lessonman.cpp
-index 9504843..4160e11 100644
+index 9504843..e1b50e6 100644
 --- a/src/main/lessonman.cpp
 +++ b/src/main/lessonman.cpp
-@@ -551,10 +551,15 @@ void drawTrickMenu(cLessonMan* man, cScreenOverlay* overlay)
+@@ -262,14 +262,19 @@ void cLessonMan::showPose()
+ 
+ void cLessonMan::stepTrickInput(tControlCmd* cmd)
+ {
++#ifdef TRICKY_PORT
++    const bool isFrame = tickFrame60(); // PORT: the recordings are in 60ths of a second, the riding may update more often
++#else
++    const bool isFrame = true;
++#endif
+     if (isPreviewing()) {
+-        if (Recording->Current < Recording->Total) {
++        if (isFrame && Recording->Current < Recording->Total) {
+             Recording->Current++;
+         }
+         cAppMan::TheAppMan->Game->AI->Players[0]->Input->Pad->setState(&Pose);
+     }
+     if (isPerforming()) {
+-        if (Recording->Current < Recording->Total) {
++        if (isFrame && Recording->Current < Recording->Total) {
+             Recording->Current++;
+         }
+     }
+@@ -551,10 +556,15 @@ void drawTrickMenu(cLessonMan* man, cScreenOverlay* overlay)
          appText(kTT_numtricks),
          trickBook->countDoneOnPage(man->Page), getPageSize(man->Page));
      // What is being chosen grows and shrinks.
@@ -7377,7 +7399,7 @@ index 64955ea..a4eecec 100644
  // Makes a speech bank from its header, which is loaded from the bank's .hdr file when none is given. Returns 0 if there
  // is no such file.
 diff --git a/src/ui/hudoverlay.cpp b/src/ui/hudoverlay.cpp
-index fdde039..a5c6abb 100644
+index fdde039..672064f 100644
 --- a/src/ui/hudoverlay.cpp
 +++ b/src/ui/hudoverlay.cpp
 @@ -1,6 +1,9 @@
@@ -7461,7 +7483,7 @@ index fdde039..a5c6abb 100644
 +#ifdef TRICKY_PORT
 +    // PORT: the replay behind the results puts the riders back at the gate when it comes to the race's start, which shows
 +    // the HUD again (cBoarder::waitAtGate): it stays hidden behind the menus after a race.
-+    if (cAppMan::TheAppMan->Game->Replay->AutoReplay) {
++    if (cAppMan::TheAppMan->Game->Replay && cAppMan::TheAppMan->Game->Replay->AutoReplay) {
 +        return;
 +    }
 +#endif
@@ -7481,7 +7503,7 @@ index fdde039..a5c6abb 100644
 +#ifdef TRICKY_PORT
 +    // PORT: the replay behind the results puts the riders back at the gate when it comes to the race's start, which shows
 +    // the HUD again (cBoarder::waitAtGate): it stays hidden behind the menus after a race.
-+    if (cAppMan::TheAppMan->Game->Replay->AutoReplay) {
++    if (cAppMan::TheAppMan->Game->Replay && cAppMan::TheAppMan->Game->Replay->AutoReplay) {
 +        return;
 +    }
 +#endif
@@ -7534,7 +7556,7 @@ index 1557278..101559e 100644
      int getLayout() { return gHUDLayout; }
      // Descriptive name: Sets the layout of the display.
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index 1554f9a..bf0c53f 100644
+index 1554f9a..0f9c38a 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -43,6 +43,12 @@
@@ -7632,7 +7654,7 @@ index 1554f9a..bf0c53f 100644
  void cCountdownOverlay::renderBack()
  {
 +#ifdef TRICKY_PORT
-+    if (cAppMan::TheAppMan->Game->Replay->AutoReplay) { // PORT: not over the menus after a race (cHUDOverlay::renderBack)
++    if (cAppMan::TheAppMan->Game->Replay && cAppMan::TheAppMan->Game->Replay->AutoReplay) { // PORT: not over the menus after a race (cHUDOverlay::renderBack)
 +        return;
 +    }
 +#endif
