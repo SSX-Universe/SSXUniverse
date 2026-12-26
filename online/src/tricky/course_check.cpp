@@ -236,6 +236,46 @@ bool CheckCourseData(std::span<u8> file, std::string* why, bool cameras) {
   return DataCheck(d).Run(why);
 }
 
+CourseParts ReadCourseParts(std::span<const u8> file, u32 things, std::string* why) {
+  const Bytes d(file);
+  constexpr u32 kSide = 1024, kNodes = 16;  // as in ReadLightLists; kNumINodes
+  constexpr size_t kGroup = 0x58, kNode = 0x4C;
+  const float size = d.F32(0x28);
+  const u32 across = d.U32(0x2C), down = d.U32(0x30), count = d.U32(0x34), groups = d.U32(0x4C);
+  const auto damaged = [&] { return (void)Fail(why, "its lists of things are damaged"), CourseParts{}; };
+  if (!Real(d, 4, 10) || !(size > 1.0f && size < 1e8f) || across == 0 || down == 0 || across > kSide || down > kSide || count != across * down || groups == 0 ||
+      !d.Has(groups, size_t{count} * 4)) {
+    return damaged();
+  }
+  CourseParts parts{.corner = d.V3(4) * kMetres, .size = size * kMetres, .across = static_cast<i32>(across), .down = static_cast<i32>(down)};
+  std::vector<bool> always(things), showoffs(things);
+  size_t taken = 0;
+  for (u32 g = 0; g < count; ++g) {
+    const size_t group = d.U32(groups + size_t{g} * 4);
+    if (group == 0) continue;  // nothing there
+    if (!d.Has(group, kGroup)) return damaged();
+    const size_t nodes = group + d.U32(group + 0x38);
+    if (!d.Has(nodes, kNodes * kNode)) return damaged();
+    for (size_t n = 0; n < kNodes; ++n) {
+      // NumModelsInside and NumModelsAndGemsInside
+      const i32 first = d.I16(nodes + n * kNode + 0x26), all = d.I16(nodes + n * kNode + 0x28);
+      if (all == 0 && first == 0) continue;
+      const size_t list = group + d.U32(nodes + n * kNode + 0x38);
+      taken += static_cast<size_t>(std::max(all, 0));  // lists may lie over each other in a damaged file
+      if (first < 0 || all < first || !d.Has(list, static_cast<size_t>(all) * 4) || taken > d.Size() / 4) return damaged();
+      for (i32 i = 0; i < all; ++i) {
+        const u32 thing = d.U32(list + static_cast<size_t>(i) * 4);
+        if (thing >= things) return damaged();
+        (i < first ? always : showoffs)[thing] = true;
+        parts.in.push_back({static_cast<i32>(thing), static_cast<i32>(g)});
+      }
+    }
+  }
+  for (size_t i = 0; i < things; ++i) showoffs[i] = showoffs[i] && !always[i];
+  parts.showoffs = std::move(showoffs);
+  return parts;
+}
+
 // tPS2TGroupData and what is in it: a grid of groups, each of a grid of inodes, which have a list of lights each
 // (LightsCrossing, read by the game's getLightsAt). The rest of the file says what else is near, which the engine works out.
 online::CourseLampMap ReadLightLists(std::span<const u8> file, u32 lights, std::string* why) {
