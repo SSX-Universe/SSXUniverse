@@ -79,10 +79,12 @@ private:
   void AddEmitter(const CourseEmitter& emitter, u32 number, const CourseBurst* burst = nullptr);
   void AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u32 pictures);
   void AddSnow(const CourseSnowfall& snowfall, float dt);
+  void AddEvenSnow(const CourseSnowfall& snowfall, float dt);
   void AddHalos(const std::vector<CourseHalo>& halos, const std::vector<Placement>& motions);
   void AddFlashes();
   void AddGlints(float part);
   void AddSun(const CourseSun& sun);
+  void AddRays(const CourseSun& sun, float x, float y, Vec3 seen, float seenAround);
   float Random() { return std::uniform_real_distribution<float>(0.0f, 1.0f)(random_); }
 
   rhi::Device& device_;
@@ -97,6 +99,7 @@ private:
   std::vector<CourseHalo> halos_;
   CourseLook look_;
   std::vector<CourseFlare> flares_;
+  std::vector<CourseSunRay> sunRays_;
   std::vector<CoursePuff> puffs_;
   std::vector<CourseEmitter> emitters_;
   std::vector<CourseFlashes> flashes_;
@@ -119,6 +122,7 @@ private:
     std::vector<Vec3> flakes;                // 0 to 1
   };
   std::vector<SnowBox> snow_;
+  SnowBox evenSnow_{};  // CourseSnowfall::reach
   std::mt19937 random_{1};
 };
 

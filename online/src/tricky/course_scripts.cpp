@@ -55,16 +55,23 @@ struct TwoNumbers : OneNumber {
 
 }  // namespace
 
-CourseScripts::CourseScripts(const game::cCourseData& course, std::span<const char> file, bool points, std::string_view start)
+CourseScripts::CourseScripts(const game::cCourseData& course, std::span<const char> file, bool points, std::string_view start, const std::function<bool(int)>& without)
     : scripts_(*course.Scripts), file_(file), things_(static_cast<size_t>(course.Resolver.RefMan.Header->NumInstances)), rows_(things_.size()),
       railsOff_(static_cast<size_t>(course.Resolver.RefMan.Header->NumSplines)), railSwitches_(railsOff_.size()) {
   for (size_t i = 0; i < things_.size(); ++i) {
+    if (without && without(static_cast<int>(i))) {
+      things_[i].gone = true;
+      continue;
+    }
     const game::tInstanceRecord& thing = course.Resolver.RefMan.Header->Instances[static_cast<int>(i)];
     const int row = thing.Scripts->Index;
     if (row < 0) continue;
     const auto* own = At<game::tInstanceScriptRow>(static_cast<const game::tInstanceScriptRow*>(scripts_.Indices) + row);
     rows_[i] = own;
-    if (own) RunNumber(own->Scripts[game::kInstanceScript_OnFocus], static_cast<int>(i), 0);
+    if (!own) continue;
+    const int focus = own->Scripts[game::kInstanceScript_OnFocus];
+    if (DoesSomethingOnce(focus)) whenNear_.push_back(static_cast<int>(i));
+    else RunNumber(focus, static_cast<int>(i), 0);
   }
   RunNamed(!start.empty() ? start : points ? "ShowoffMode" : "RaceMode");  // cAI::startModeScripts
   FindChanges(points);
@@ -79,6 +86,19 @@ CourseScripts::CourseScripts(const game::cCourseData& course, std::span<const ch
   };
   for (int i = 0; i < scripts_.NumScripts; ++i) effects(scripts_.Scripts[i]);
   for (int i = 0; i < scripts_.NumNamedScripts; ++i) effects(scripts_.NamedScripts[i].Script);
+}
+
+bool CourseScripts::DoesSomethingOnce(int script) const {
+  if (script < 0 || script >= scripts_.NumScripts) return false;
+  bool once = false;
+  Commands(scripts_.Scripts[script], [&](const game::tScriptCommand& command) {
+    const auto* one = As<OneNumber>(command);
+    const bool lasts = one && (command.Type == game::kScript_MakeNode ? one->a != game::ATYPE_DEAD && one->a != game::ATYPE_DEBOUNCE
+                                                                      : command.Type == game::kScript_MakeEffect && one->a != game::kScriptEffect_SplinePath);
+    once = once || !lasts;
+    return true;
+  });
+  return once;
 }
 
 // A script by its number is one that runs on a thing, by its name one of the course's (cScriptNode's constructors).
@@ -146,7 +166,7 @@ void CourseScripts::Run(const game::tScriptData& script, int instance, int deep)
 }
 
 // Everything that can still happen: whatever is touched, breaks or runs out, the countdown, and what a script does after a
-// wait. Of an instance's own scripts the first runs at once, as the race begins.
+// wait. Of an instance's own scripts the first runs at once, as the race begins, unless it waits for somebody (WhenNear).
 void CourseScripts::FindChanges(bool points) {
   for (size_t i = 0; i < things_.size(); ++i) {
     const auto* own = rows_[i];
@@ -155,7 +175,7 @@ void CourseScripts::FindChanges(bool points) {
       const int script = own->Scripts[k];
       if (script < 0 || script >= scripts_.NumScripts) continue;
       if (k == game::kInstanceScript_OnCollide) things_[i].hit = true;
-      Follow(scripts_.Scripts[script], static_cast<int>(i), k != game::kInstanceScript_OnFocus);
+      Follow(scripts_.Scripts[script], static_cast<int>(i), k != game::kInstanceScript_OnFocus || DoesSomethingOnce(script));
     }
   }
   // The names the game itself knows (ai/ai.cpp); the others are run by these.

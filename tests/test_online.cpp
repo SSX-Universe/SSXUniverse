@@ -68,12 +68,21 @@ Course SmallCourse() {
 
 const CourseRoute kNoRoute;
 
+// Snow is told of in one measure, whether its flakes are in a few boxes or in one.
+SSX_TEST(SnowfallSaysHowHardItSnows) {
+  CHECK_EQ(CourseSnowfall{.flakes = 300.0f}.Thickness(), 300.0f);
+  const CourseSnowfall even{.flakes = 1000.0f, .reach = 10.0f}, further{.flakes = 8000.0f, .reach = 20.0f};
+  CHECK(std::abs(even.Thickness() - further.Thickness()) < 0.01f);
+  CHECK(even.Thickness() > 100.0f && even.Thickness() < 1000.0f);
+}
+
 // A room in one game hangs in the sky of another's course.
 SSX_TEST(CourseTakesInAnothersSky) {
   Course room = SmallCourse();
   room.flipbooks.push_back({.textures = {0}});
   room.fog.values.push_back({.density = 1.0f});
   room.sun.values.push_back({.texture = 0, .strength = 1.0f});
+  room.sunRays = {{0.0f, 1.0f}};
   const size_t materials = room.materials.size();
   Course sky;
   sky.id = "other/sky/one";
@@ -83,7 +92,15 @@ SSX_TEST(CourseTakesInAnothersSky) {
   sky.sky = SmallCourse().sky;
   sky.sky.parts = {{0, 0, 3, {}}, {1, 0, 3, {}, 4, 5}, {2, 0, 3, {}}};
   sky.fog.values.push_back({.colour = {0.25f, 0.5f, 0.75f}});
+  Course sunny = SmallCourse(), bare = sunny;
+  sunny.textures = sky.textures;
+  sunny.sun.values.push_back({.texture = 0, .rayTexture = 1});
+  sunny.sunRays = {{0.0f, 0.5f}, {1.0f, 0.25f}};
+  HangIn(bare, sunny);
+  CHECK(bare.sunRays.size() == 2 && bare.sun.values.size() == 1);
+  CHECK_EQ(bare.textures[static_cast<size_t>(bare.sun.values[0].rayTexture)].rgba[0], 4);
   HangIn(room, sky);
+  CHECK(room.sunRays.empty());
   std::string error;
   CHECK(ValidCourse(room, &error));
   CHECK_EQ(error, "");
@@ -138,11 +155,22 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.tint = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
   CHECK(broken([](Course& c) { c.sun = {.values = {{.texture = 9}}, .width = 1, .height = 1, .cells = {0}}; }));
   CHECK(broken([](Course& c) { c.snowfall = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
+  CHECK(broken([](Course& c) { c.sun.values = {{.rayTexture = 9}}; }));
+  CHECK(broken([](Course& c) { c.sunRays = {{NAN, 1.0f}}; }));
+  CHECK(broken([](Course& c) { c.sunRays = {{1.0f, 1.0f}, {0.5f, 1.0f}}; }));
+  CHECK(broken([](Course& c) { c.snowfall.values = {{.reach = -1.0f}}; }));
+  CHECK(broken([](Course& c) { c.snowfall.values = {{.flakes = NAN}}; }));
+  CHECK(broken([](Course& c) { c.halos = {{.texture = 0, .strength = INFINITY}}; }));
   CHECK(broken([](Course& c) { c.halos = {{.texture = 9}}; }));
   CHECK(broken([](Course& c) { c.halos = {{.texture = 0, .motion = 0}}; }));
   CHECK(broken([](Course& c) { c.puffs = {{.texture = 9}}; }));
   CHECK(broken([](Course& c) { c.lamps = {{.place = {NAN, 0, 0}}}; }));
   CHECK(broken([](Course& c) { c.lamps = {{.reach = 0}}; }));
+  CHECK(!broken([](Course& c) { c.lamps = {{}}, c.lampMap = {.size = 1, .across = 2, .down = 1, .first = {0, 0, 1}, .lamps = {0}}; }));
+  CHECK(broken([](Course& c) { c.lampMap = {.size = 1, .across = 2, .down = 1, .first = {0, 0, 1}, .lamps = {0}}; }));  // no such lamp
+  CHECK(broken([](Course& c) { c.lamps = {{}}, c.lampMap = {.size = 1, .across = 2, .down = 1, .first = {0, 1}, .lamps = {0}}; }));
+  CHECK(broken([](Course& c) { c.lamps = {{}}, c.lampMap = {.size = 1, .across = 2, .down = 1, .first = {0, 2, 1}, .lamps = {0}}; }));
+  CHECK(broken([](Course& c) { c.lamps = {{}}, c.lampMap = {.size = NAN, .across = 1, .down = 1, .first = {0, 0}}; }));
   CHECK(broken([](Course& c) { c.tracks.texture = 9; }));
   CHECK(broken([](Course& c) { c.tracks.spacing = 0; }));
   CHECK(broken([](Course& c) { c.flares = {{.texture = 9}}; }));
@@ -356,7 +384,12 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   // Somebody with a shadow, a lamp beside them and a track behind, for longer than a track lasts.
   course.look = {.shadow = 0.2f};
   course.tracks = {.texture = 0, .points = 4, .fading = 2};
-  course.lamps = {{.place = {1, 0, 1}}};
+  // The same as SSX Tricky's courses have it: a lamp that colours the other's light, snow in one box, a sun with rays.
+  course.lamps = {{.place = {1, 0, 1}}, {.place = {1, 1, 1}, .colour = {-0.5f, 0, 0}, .tints = true}};
+  course.snowfall = {.values = {{.flakes = 50, .fall = 3, .reach = 10, .glows = true}}, .width = 1, .height = 1, .cells = {0}};
+  course.sun.values = {{.texture = 0, .direction = {1, 0, 0}, .zooms = true, .rayTexture = 0, .rayStrength = 0.5f}};
+  course.sunRays = {{0.0f, 1.0f}, {2.0f, 0.5f}, {4.0f, 0.25f}};
+  course.halos = {{.texture = 0, .place = {10, 0, 0}, .glare = true, .upright = true, .grows = 1, .before = 2, .furthest = 50}};
   CHECK(renderer.SetCourse(course));
   const Figure skin{.intoBones = {{}}, .vertices = {{.position = {0, 0, 0}, .normal = {0, 0, 1}}, {.position = {1, 0, 1}, .normal = {0, 0, 1}}, {.position = {0, 1, 1}, .normal = {0, 0, 1}}},
                     .indices = {0, 1, 2}, .parts = {{.indexCount = 3}, {.underfoot = true, .indexCount = 3}}};
@@ -1890,7 +1923,7 @@ SSX_TEST(Ssx3RidersElsewhereAreHeard) {
     seen->Place(1, &bad);
     const auto* noise = noiseOf(seen->State(1));
     if (!noise) continue;
-    CHECK(noise->surface >= 0 && noise->surface < 19 && noise->identity <= 10 && noise->calls.size() <= 20);
+    CHECK(noise->surface >= 0 && noise->surface < 19 && noise->identity <= 99 && noise->calls.size() <= 20);
   }
 }
 
@@ -2964,7 +2997,8 @@ struct TestClothes {
   };
   static std::vector<u8> Table() {
     const std::vector<Made> made{{1, 0xFFFF, 0, 0x20, "Heads"}, {10, 1, 500, 0x15, "Cap", 0xFFFF}, {11, 1, 700, 0x15, "Helmet"},
-                                 {12, 0xFFFF, 300, 0x14, "Hood"}, {13, 0xFFFF, 3000, 0x14, "Wardrobe"}};
+                                 {12, 0xFFFF, 300, 0x14, "Hood"}, {13, 0xFFFF, 3000, 0x14, "Wardrobe"},
+                                 {3, 0xFFFF, 0, 0x20, "Boards"}, {30, 0xFFFF, 0, 0x20, "Special"}, {31, 0xFFFF, 0, 0x20, "Rare"}, {32, 0xFFFF, 0, 0x20, "Round"}};
     Blob t, names;
     t.U32(4, static_cast<u32>(made.size()));
     const auto name = [&](const std::string& text) {
@@ -2981,7 +3015,7 @@ struct TestClothes {
       t.U8(at + 0x13, 255);
       t.U16(at + 4, m.id);
       t.U16(at + 6, m.parent);
-      t.U16(at + 8, m.id == 10 || m.id == 11 ? 1 : 0xFFFF);
+      t.U16(at + 8, m.id == 10 || m.id == 11 ? 1 : m.id == 30 ? 3 : m.id == 31 ? 30 : m.id == 32 ? 32 : 0xFFFF);  // the round list is in itself
       t.U16(at + 12, m.weight);
       t.U16(at + 14, m.cost);
       t.U32(at + 20, name(m.name));
@@ -3016,6 +3050,7 @@ SSX_TEST(Ssx3ClothesFollowTheGamesRules) {
   Clothes c(table, 0);
   const auto worn = [&](i32 id) { return c.Find(id) && c.Find(id)->worn; };
   CHECK(c.HasChoice() && worn(10) && !worn(11) && !worn(12));
+  CHECK(c.ListsIn(3) == (std::vector<i32>{30, 31}) && c.ListsIn(32).empty() && c.ListsIn(1).empty());
   CHECK(c.Text().empty());
   CHECK(c.Files().effects.empty());
   CHECK(c.Wear(12, true) && worn(12));

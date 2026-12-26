@@ -7,6 +7,7 @@
 #include "ssx/core/types.h"
 #include "world/coursedata.h"
 
+#include <functional>
 #include <set>
 #include <span>
 #include <string_view>
@@ -37,10 +38,14 @@ public:
   };
 
   // `file`: where the scripts are in memory. `points`: for the game's showoffs, not its races.
+  // `without`: whether the event has a thing at all.
   // `start`: the script that begins it all, if not that of a race or showoff.
-  CourseScripts(const game::cCourseData& course, std::span<const char> file, bool points, std::string_view start = {});
+  CourseScripts(const game::cCourseData& course, std::span<const char> file, bool points, std::string_view start = {}, const std::function<bool(int)>& without = {});
 
   const Thing& Of(int instance) const { return things_[static_cast<size_t>(instance)]; }
+  // The things whose script for coming into focus does something once, which has to wait until somebody comes near. The others
+  // just go on for good from then, which looks the same as from the start.
+  const std::vector<int>& WhenNear() const { return whenNear_; }
   // The game's effect pictures (cEffectsLoader) that scripts ask for.
   const std::set<int>& Effects() const { return effects_; }
   bool RailOff(int spline) const { return railsOff_[static_cast<size_t>(spline)]; }
@@ -55,6 +60,7 @@ private:
   void RunNumber(int script, int instance, int deep);
   void RunNamed(int script, int deep);
   void RunNamed(std::string_view name);
+  bool DoesSomethingOnce(int script) const;
   void FindChanges(bool points);
   void Switches(int rail);
   void Follow(const game::tScriptData& script, int instance, bool later);
@@ -64,6 +70,7 @@ private:
   std::vector<Thing> things_;
   std::vector<const game::tInstanceScriptRow*> rows_;  // each thing's own scripts, or null
   std::vector<bool> railsOff_, railSwitches_;
+  std::vector<int> whenNear_;
   std::set<int> effects_;
   std::set<std::tuple<const void*, int, bool>> followed_;
 };

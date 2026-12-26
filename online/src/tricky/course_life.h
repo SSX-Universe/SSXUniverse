@@ -21,8 +21,9 @@ struct LifeThing {
 };
 
 // `effects`: which of the course's textures each of the game's effect pictures is, -1 for one that no script asks for.
+// `whenNear`: CourseScripts::WhenNear.
 // What a course of the game keeps so that its things do what they do (Course::details): its files, whose scripts the game's
 // own code runs (game/object).
-std::shared_ptr<const CourseDetails> MakeCourseDetails(std::shared_ptr<CourseFiles> files, std::vector<LifeThing> things, std::vector<i32> effects);
+std::shared_ptr<const CourseDetails> MakeCourseDetails(std::shared_ptr<CourseFiles> files, std::vector<LifeThing> things, std::vector<i32> effects, std::vector<int> whenNear = {});
 
 }  // namespace ssx::online::tricky

@@ -231,6 +231,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("audio.effects = {}\n", s.audio.effects);
   out += std::format("audio.voice = {}\n", s.audio.voice);
   out += std::format("audio.mute_launcher_music = {}\n", s.audio.muteLauncherMusic);
+  out += std::format("audio.mute_lobby = {}\n", s.audio.muteLobby);
   out += std::format("audio.mute_in_background = {}\n\n", s.audio.muteInBackground);
 
   out += std::format("controls.stick_deadzone = {}\n", s.controls.stickDeadzone);
@@ -248,6 +249,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("online.full_rider_detail = {}\n", s.online.fullRiderDetail);
   out += std::format("online.names_show_through = {}\n", s.online.namesShowThrough);
   out += std::format("online.metric_speed = {}\n", s.online.metricSpeed);
+  out += std::format("online.vibration = {}\n", s.online.vibration);
   for (const auto& [who, outfit] : s.online.outfits) out += std::format("outfit.{} = {}\n", who, outfit);
   if (!s.gameOptions.empty()) out += "\n";
   for (const auto& [key, value] : s.gameOptions) out += std::format("game.{} = {}\n", key, value);
@@ -311,6 +313,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "audio.effects") ok = ParseInt(value, s.audio.effects);
     else if (key == "audio.voice") ok = ParseInt(value, s.audio.voice);
     else if (key == "audio.mute_launcher_music") ok = ParseBool(value, s.audio.muteLauncherMusic);
+    else if (key == "audio.mute_lobby") ok = ParseBool(value, s.audio.muteLobby);
     else if (key == "audio.mute_in_background") ok = ParseBool(value, s.audio.muteInBackground);
     else if (key == "controls.stick_deadzone") ok = ParseInt(value, s.controls.stickDeadzone);
     else if (key == "controls.swap_confirm_back") ok = ParseBool(value, s.controls.swapConfirmBack);
@@ -324,6 +327,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "online.render_distance") ok = ParseInt(value, s.online.renderDistance);
     else if (key == "online.full_rider_detail") ok = ParseBool(value, s.online.fullRiderDetail);
     else if (key == "online.names_show_through") ok = ParseBool(value, s.online.namesShowThrough);
+    else if (key == "online.vibration") ok = ParseBool(value, s.online.vibration);
     else if (key == "online.metric_speed") ok = ParseBool(value, s.online.metricSpeed);
     else if (key.starts_with("outfit.")) {
       // outfit.<character's content id>

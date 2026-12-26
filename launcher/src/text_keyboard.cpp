@@ -111,7 +111,7 @@ bool TextKeyboard::Update(ui::Context& ui, render::Canvas& canvas, const ui::The
   }
   const bool erase = ui.Input().navPrevTab;
   if (ui.Input().navNextTab) upper_ = !upper_;
-  bool done = ui.Input().navCancel;
+  bool done = ui.Input().navCancel || !ui.Input().startPressed.empty();  // Start presses Done from anywhere
   for (size_t i = 0; i < std::size(wide); ++i) {
     const Wide& w = wide[i];
     const bool pressed = ui::Button(ui, canvas, theme, w.id, at(w.column, kLast + 1, w.width), w.name, w.id == DoneId());

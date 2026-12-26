@@ -241,6 +241,7 @@ void cMoveNode::addDynamicParticle(tParticleData* data, int mesh, const t4Vector
 
 void cMoveNode::addRoller(const tAddRollerData& data, const tIntersectInfo* intersect, const tCollideInfo* collide)
 {
+    if (!intersect || !collide || !intersect->SphTree || !intersect->SphTree->treeInfo) return; // ONLINE: what has no balls can't roll, and nothing says that a course's data is right
     addTransformModifier(new cRollerModifier(data, intersect, collide));
 }
 

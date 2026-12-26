@@ -254,7 +254,8 @@ void cBXAudio::WorldSound(tInstanceRecord* inst, int sound)
     OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX));
     OPTS_Position(&pos);
     OPTS_StaticPos();
-    OPTS_Radius(30.0f, -1.0f);
+    // PORT: the courses let their fireworks (sound 82) off 50 to 200 m ahead, where the original's 30 m leaves them silent.
+    OPTS_Radius(sound == 82 ? 250.0f : 30.0f, -1.0f);
     int handle = SFX_End();
     PlayHistoryAdd(ps2_ptr_cast<int>(inst), handle, mCounter + SOUND_REPEAT_DELAY, 0);
 }

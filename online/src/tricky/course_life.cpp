@@ -39,8 +39,8 @@ t4Vector Way4(Vec3 v, float times = 1.0f) { return {v.x * times, v.y * times, v.
 
 class Life final : public CourseLife, private game::cCourseGround {
 public:
-  // `things` and `effects` have to outlive it.
-  Life(std::shared_ptr<CourseFiles> files, const std::vector<LifeThing>& things, const std::vector<i32>& effects, Ground& ground, EventKind kind, size_t riders)
+  // `things`, `effects` and `whenNear` have to outlive it.
+  Life(std::shared_ptr<CourseFiles> files, const std::vector<LifeThing>& things, const std::vector<i32>& effects, const std::vector<int>& whenNear, Ground& ground, EventKind kind, size_t riders)
       : files_(std::move(files)), effects_(effects), ground_(ground), points_(kind == EventKind::Slopestyle), play_(&files_->course.Play(), files_->course.Scripts().size(), this),
         solids_(static_cast<size_t>(play_.NumInstances)) {
     play_.Riders.resize(riders);
@@ -60,15 +60,25 @@ public:
     }
     now_.things.resize(most_);
     const cCoursePlay::tEnter enter(play_);
-    // The game wakes them as somebody comes near; here all of the course is near somebody.
-    for (int i = 0; i < play_.NumInstances; ++i) {
-      tInstanceRecord* inst = play_.getInstance(i);
-      const int script = game::getWScriptHeaderId(play_.Course, inst, game::kInstanceScript_OnFocus);
-      play_.Commands = 0;
-      if (script != -1) game::cScriptNode::run(game::kBucket_Objects, script, inst, nullptr, nullptr, nullptr);
+    for (const int i : whenNear) {
+      if (i < 0 || i >= play_.NumInstances || (!points_ && files_->OnlyInShowoffs(i))) continue;
+      Sleeper& s = sleepers_.emplace_back(Sleeper{.instance = i});
+      for (const auto& [thing, square] : files_->parts.in) {
+        if (thing == i) s.squares.push_back(square);
+      }
     }
     play_.Commands = 0;
     game::restartScript(points_ ? "ShowoffMode" : "RaceMode");
+    // The game wakes them as somebody comes near, unless the script above gave them something else to do; here all of the
+    // course is near somebody but for what does something then (Wake).
+    for (int i = 0; i < play_.NumInstances; ++i) {
+      tInstanceRecord* inst = play_.getInstance(i);
+      if (!points_ && files_->OnlyInShowoffs(i)) {  // activateGroup leaves these asleep
+        inst->m_iFlags &= ~(game::INST_GROUP_ACTIVE | game::INST_VISIBLE | game::INST_CAN_BE_HIT);
+        continue;
+      }
+      if (std::find(whenNear.begin(), whenNear.end(), i) == whenNear.end()) Focus(inst);
+    }
     ShowAll();
   }
 
@@ -83,6 +93,7 @@ public:
     constexpr float kCountdown = 2.5f;
     if (phase == RidePhase::Waiting && waits <= kCountdown && !counting_) counting_ = true, Begin("StartCountdown");
     if (phase != RidePhase::Waiting && !begun_) begun_ = true, Begin("EndCountdown");
+    Wake();
     for (size_t i = 0; i < play_.Riders.size(); ++i) Touch(play_.Riders[i]);
     play_.update();
     for (size_t i = 0; i < play_.Riders.size(); ++i) {
@@ -113,7 +124,7 @@ public:
     }
     // cBoarder::checkObjectCollisions and doObjectCollision
     answer.there = (inst->m_iFlags & game::INST_SOLID) != 0;
-    const game::cControllerNode* node = game::activeNode(inst);
+    game::cControllerNode* const node = game::activeNode(inst);
     answer.givesWay = node && node->ObjNodeType == game::ATYPE_ROLLER;
     return answer;
   }
@@ -201,13 +212,35 @@ private:
 
   static bool Live(const tInstanceRecord* inst) { return (inst->m_iFlags & game::INST_CAN_BE_HIT) != 0; }
 
+  // activateGroup
+  void Focus(tInstanceRecord* inst) {
+    const int script = game::getWScriptHeaderId(play_.Course, inst, game::kInstanceScript_OnFocus);
+    play_.Commands = 0;
+    if (script != -1 && !game::activeNode(inst)) game::cScriptNode::run(game::kBucket_Objects, script, inst, nullptr, nullptr, nullptr);
+  }
+
+  // cAIWorld::update: the squares around each rider come into use, and those that nobody is near any more go out of it.
+  void Wake() {
+    const CourseParts& parts = files_->parts;
+    for (Sleeper& s : sleepers_) {
+      const bool near = parts.size <= 0.0f || std::any_of(play_.Riders.begin(), play_.Riders.end(), [&](const cBoarder& r) {
+        if (!r.IsKnown) return false;
+        const Vec3 at = (ToVec3(r.Position) * kMetres - parts.corner) * (1.0f / parts.size);
+        const i32 x = static_cast<i32>(std::floor(at.x)), y = static_cast<i32>(std::floor(at.y));
+        return std::any_of(s.squares.begin(), s.squares.end(), [&](i32 square) { return std::abs(square % parts.across - x) <= 1 && std::abs(square / parts.across - y) <= 1; });
+      });
+      if (near && !s.awake) Focus(play_.getInstance(s.instance));
+      s.awake = near;
+    }
+  }
+
   void Begin(const char* script) {
     play_.Commands = 0;
     game::restartScript(script);
     game::restartScript(points_ ? "ShowoffMode" : "RaceMode");
   }
 
-  static void Collide(tInstanceRecord* inst, cBoarder& rider, Vec3 place, Vec3 normal, float speed) {
+  void Collide(tInstanceRecord* inst, cBoarder& rider, Vec3 place, Vec3 normal, float speed) {
     tCollideInfo hit;
     hit.Pos = Place4(place);
     const Vec3 way = ToVec3(rider.Velocity);
@@ -215,7 +248,11 @@ private:
     hit.Reflect = Way4(normal);
     hit.Vel = speed * 100.0f;
     const tIntersectInfo info{.Ipos = hit.Pos, .Inorm = hit.Reflect, .Inst = inst};
+    game::cControllerNode* const node = game::activeNode(inst);
+    const bool animates = node && node->isAnimObject();
     game::onInstanceCollide(inst, &rider, &hit, &info);
+    // cBoarder::checkObjectCollisions: of what moves, only what stops a rider is heard.
+    if (inst->Audio && (!animates || (inst->m_iFlags & game::INST_SOLID) != 0)) collisionSound(&rider, inst);
   }
 
   // What a rider is in: what nobody bumps into, and for one of another machine what they bump into there.
@@ -453,6 +490,12 @@ private:
   std::vector<const game::tSplineRecord*> rails_;  // each of the ground's
   std::map<const tInstanceRecord*, const game::cSplinePathNode*> onPaths_;
   std::vector<t4Matrix> along_;
+  struct Sleeper {
+    int instance = 0;
+    std::vector<i32> squares;  // of the course's parts, where it is
+    bool awake = false;
+  };
+  std::vector<Sleeper> sleepers_;  // what does something once somebody comes near
   size_t most_ = 0;
   ThingsNow now_;
   std::vector<LifeGift> gifts_;
@@ -465,10 +508,11 @@ private:
 
 class Details final : public CourseDetails {
 public:
-  Details(std::shared_ptr<CourseFiles> files, std::vector<LifeThing> things, std::vector<i32> effects) : files_(std::move(files)), things_(std::move(things)), effects_(std::move(effects)) {}
+  Details(std::shared_ptr<CourseFiles> files, std::vector<LifeThing> things, std::vector<i32> effects, std::vector<int> whenNear)
+      : files_(std::move(files)), things_(std::move(things)), effects_(std::move(effects)), whenNear_(std::move(whenNear)) {}
   const char* GameId() const override { return "tricky"; }
   std::unique_ptr<CourseLife> NewLife(Ground& ground, const LifeRace& race) const override {
-    return std::make_unique<Life>(files_, things_, effects_, ground, race.kind, race.riders);
+    return std::make_unique<Life>(files_, things_, effects_, whenNear_, ground, race.kind, race.riders);
   }
   std::optional<double> TimeLimit(std::string_view courseId, EventKind kind) const override { return EventSeconds(courseId, kind); }
   std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const override { return LoadCourseSounds(files_, error); }
@@ -495,7 +539,9 @@ public:
       std::memcpy(numbers, &l.Colour, sizeof(numbers));  // and its direction and place
       const auto real = [](float v) { return std::isfinite(v) && std::abs(v) < 1e8f; };
       if (std::all_of(std::begin(numbers), std::end(numbers), real) && std::all_of(std::begin(cone), std::end(cone), real) && std::abs(l.SpotFalloff) < 1000.0f) own.lights.push_back(&l);
+      else own.lights.push_back(nullptr);
     }
+    own.lightLists = &files_->lightLists;
     const auto& areas = files_->course.Play().Resolver.RefMan;
     for (size_t i = 0; i < own.areas.size(); ++i) {
       const auto* model = game::ps2_ptr_cast<const game::tInstanceRecord*>(const_cast<game::cCourseRefMan&>(areas).findInstanceByHash(game::bxStringHash(i == 0 ? "Mdl_StageArea_Start_0" : "Mdl_StageArea_Finish_0")));
@@ -508,6 +554,7 @@ private:
   std::shared_ptr<CourseFiles> files_;
   std::vector<LifeThing> things_;
   std::vector<i32> effects_;
+  std::vector<int> whenNear_;
 };
 
 }  // namespace
@@ -518,8 +565,8 @@ std::optional<OwnCourse> OwnCourseOf(const Ground& ground) {
   return static_cast<const Details*>(details)->Own(ground);  // its content makes no others
 }
 
-std::shared_ptr<const CourseDetails> MakeCourseDetails(std::shared_ptr<CourseFiles> files, std::vector<LifeThing> things, std::vector<i32> effects) {
-  return std::make_shared<Details>(std::move(files), std::move(things), std::move(effects));
+std::shared_ptr<const CourseDetails> MakeCourseDetails(std::shared_ptr<CourseFiles> files, std::vector<LifeThing> things, std::vector<i32> effects, std::vector<int> whenNear) {
+  return std::make_shared<Details>(std::move(files), std::move(things), std::move(effects), std::move(whenNear));
 }
 
 }  // namespace ssx::online::tricky

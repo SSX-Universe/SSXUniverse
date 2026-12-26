@@ -66,6 +66,24 @@ SSX_TEST(TrickyRidersThrowUpWhatTheGameDraws) {
   CHECK(spray->ribbons[2].first + spray->ribbons[2].count == spray->edges.size());
 }
 
+// SSX 3 measures its courses on the level: a jump marked 40 m along has to stay there on a steep one.
+SSX_TEST(TrickyRidesByTheCoursesOwnMeasure) {
+  const RouteLine steep{.points = {{0, 0, 0}, {30, 0, -40}, {60, 0, -80}}, .along = {0, 30, 60}};
+  const std::vector<tricky::RouteStep> steps = tricky::StepsOf(steep);
+  CHECK_EQ(steps.size(), 2u);
+  float along = 0.0f;
+  Vec3 at = steep.points[0];
+  for (size_t i = 0; i < steps.size(); ++i) {
+    along += steps[i].length;
+    at = at + steps[i].way * steps[i].length;
+    CHECK(std::abs(along - steep.along[i + 1]) < 1e-3f);
+    CHECK(Length(at - steep.points[i + 1]) < 1e-3f);
+  }
+  // Two points in one place are no reason to divide by nothing.
+  const std::vector<tricky::RouteStep> none = tricky::StepsOf({.points = {{1, 2, 3}, {1, 2, 3}}, .along = {5, 5}});
+  CHECK(none.size() == 1 && none[0].length > 0.0f && std::isfinite(none[0].way.x));
+}
+
 SSX_TEST(TrickyGetsTheButtonsThatAreHeld) {
   using enum PadButton;
   const std::pair<PadButton, int> all[] = {{South, ride::PAD_X}, {East, ride::PAD_CIRCLE}, {West, ride::PAD_SQUARE}, {North, ride::PAD_TRIANGLE},

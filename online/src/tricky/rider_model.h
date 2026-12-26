@@ -36,6 +36,7 @@ public:
 
   int rider = -1;  // tRiderId
   int rides = 0;   // which of their boards
+  bool cheat = false;  // as cRosterFiller::setupPlayer has the character of the cheat: full abilities, and no words
   bool goofy = false;
   float size = 1.0f;
   std::vector<Part> parts;

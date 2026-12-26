@@ -146,6 +146,17 @@ bool Clothes::CoveredUnder(i32 id, int depth) const {
   });
 }
 
+std::vector<i32> Clothes::ListsIn(i32 list) const {
+  std::vector<i32> found{list};
+  for (size_t i = 0; i < found.size(); ++i) {
+    for (const Piece& p : pieces_) {
+      if (p.IsList() && p.list == found[i] && std::find(found.begin(), found.end(), p.id) == found.end()) found.push_back(p.id);
+    }
+  }
+  found.erase(found.begin());
+  return found;
+}
+
 // cBEProfileLib::equipMissingDefaults
 void Clothes::WearMissing() {
   for (const Pair& p : usual_) {

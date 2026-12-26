@@ -1,5 +1,6 @@
 #include "course_check.h"
 
+#include "course_split.h"
 #include "ssx/online/bytes.h"
 
 #include <array>
@@ -233,6 +234,83 @@ bool CheckCourseData(std::span<u8> file, std::string* why, bool cameras) {
   }
   const Bytes d(file);
   return DataCheck(d).Run(why);
+}
+
+CourseParts ReadCourseParts(std::span<const u8> file, u32 things, std::string* why) {
+  const Bytes d(file);
+  constexpr u32 kSide = 1024, kNodes = 16;  // as in ReadLightLists; kNumINodes
+  constexpr size_t kGroup = 0x58, kNode = 0x4C;
+  const float size = d.F32(0x28);
+  const u32 across = d.U32(0x2C), down = d.U32(0x30), count = d.U32(0x34), groups = d.U32(0x4C);
+  const auto damaged = [&] { return (void)Fail(why, "its lists of things are damaged"), CourseParts{}; };
+  if (!Real(d, 4, 10) || !(size > 1.0f && size < 1e8f) || across == 0 || down == 0 || across > kSide || down > kSide || count != across * down || groups == 0 ||
+      !d.Has(groups, size_t{count} * 4)) {
+    return damaged();
+  }
+  CourseParts parts{.corner = d.V3(4) * kMetres, .size = size * kMetres, .across = static_cast<i32>(across), .down = static_cast<i32>(down)};
+  std::vector<bool> always(things), showoffs(things);
+  size_t taken = 0;
+  for (u32 g = 0; g < count; ++g) {
+    const size_t group = d.U32(groups + size_t{g} * 4);
+    if (group == 0) continue;  // nothing there
+    if (!d.Has(group, kGroup)) return damaged();
+    const size_t nodes = group + d.U32(group + 0x38);
+    if (!d.Has(nodes, kNodes * kNode)) return damaged();
+    for (size_t n = 0; n < kNodes; ++n) {
+      // NumModelsInside and NumModelsAndGemsInside
+      const i32 first = d.I16(nodes + n * kNode + 0x26), all = d.I16(nodes + n * kNode + 0x28);
+      if (all == 0 && first == 0) continue;
+      const size_t list = group + d.U32(nodes + n * kNode + 0x38);
+      taken += static_cast<size_t>(std::max(all, 0));  // lists may lie over each other in a damaged file
+      if (first < 0 || all < first || !d.Has(list, static_cast<size_t>(all) * 4) || taken > d.Size() / 4) return damaged();
+      for (i32 i = 0; i < all; ++i) {
+        const u32 thing = d.U32(list + static_cast<size_t>(i) * 4);
+        if (thing >= things) return damaged();
+        (i < first ? always : showoffs)[thing] = true;
+        parts.in.push_back({static_cast<i32>(thing), static_cast<i32>(g)});
+      }
+    }
+  }
+  for (size_t i = 0; i < things; ++i) showoffs[i] = showoffs[i] && !always[i];
+  parts.showoffs = std::move(showoffs);
+  return parts;
+}
+
+// tPS2TGroupData and what is in it: a grid of groups, each of a grid of inodes, which have a list of lights each
+// (LightsCrossing, read by the game's getLightsAt). The rest of the file says what else is near, which the engine works out.
+online::CourseLampMap ReadLightLists(std::span<const u8> file, u32 lights, std::string* why) {
+  const Bytes d(file);
+  constexpr u32 kSide = 1024, kNodes = 4;  // groups along a side, far beyond the game's; inodes along a group's (kNumINodes)
+  constexpr size_t kGroup = 0x58, kNode = 0x4C;
+  const float size = d.F32(0x28);
+  const u32 across = d.U32(0x2C), down = d.U32(0x30), groups = d.U32(0x4C);
+  const auto damaged = [&] { return (void)Fail(why, "its lists of lights are damaged"), online::CourseLampMap{}; };
+  if (!Real(d, 4, 10) || !(size > 1.0f && size < 1e8f) || across == 0 || down == 0 || across > kSide || down > kSide || d.U32(0x34) != across * down || d.U32(0x44) != kNodes ||
+      !d.Has(groups, size_t{across} * down * 4)) {
+    return damaged();
+  }
+  online::CourseLampMap map{.corner = d.V3(4) * kMetres, .size = size / kNodes * kMetres, .across = across * kNodes, .down = down * kNodes};
+  for (u32 y = 0; y < map.down; ++y) {
+    for (u32 x = 0; x < map.across; ++x) {
+      map.first.push_back(static_cast<u32>(map.lamps.size()));
+      const size_t group = d.U32(groups + (size_t{y / kNodes} * across + x / kNodes) * 4);
+      if (group == 0) continue;  // nothing there
+      const size_t node = group + d.U32(group + 0x38) + (size_t{y % kNodes} * kNodes + x % kNodes) * kNode;
+      if (!d.Has(group, kGroup) || !d.Has(node, kNode)) return damaged();
+      const i32 count = d.I16(node + 0x2E);
+      if (count == 0) continue;
+      const size_t list = group + d.U32(node + 0x44);
+      // Lists may lie over each other in a damaged file: no more is taken than there is in all.
+      if (count < 0 || !d.Has(list, static_cast<size_t>(count) * 4) || map.lamps.size() + static_cast<size_t>(count) > d.Size() / 4) return damaged();
+      for (i32 i = 0; i < count; ++i) {
+        const u32 light = d.U32(list + static_cast<size_t>(i) * 4);
+        if (light >= lights) return damaged();
+        map.lamps.push_back(light);
+      }
+    }
+  }
+  map.first.push_back(static_cast<u32>(map.lamps.size()));
+  return map;
 }
 
 bool CheckCourseScripts(std::span<const u8> file, u32 instances, u32 splines, std::string* why) {

@@ -44,6 +44,8 @@ struct RiderFacts {
   std::array<Board, kBoards> boards;
   // Edging, speed, stability and tricks as the game's menus show them: at the beginning, and the most they can become.
   std::array<int, kStats> stats{}, most{};
+  // The character that a cheat brings has one outfit and one board, and is otherwise `id`, whom he stands in for.
+  bool cheat = false;
 };
 // By the key, such as "zoe"; nothing if the game has no such rider. Without the program's tables they have plain names.
 std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view key);

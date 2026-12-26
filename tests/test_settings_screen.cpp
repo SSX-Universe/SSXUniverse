@@ -1299,7 +1299,7 @@ SSX_TEST(LobbyPicturesResolveAgainstTheInstallsArtFolder) {
 SSX_TEST(Ssx3SuppliesItsEventCourses) {
   const std::vector<games::ssx3::EventCourse>& courses = games::ssx3::EventCourses();
   CHECK(!courses.empty());
-  CHECK_EQ(courses.size(), 20u);
+  CHECK_EQ(courses.size(), 23u);  // 17 courses, and a race and a jam down each peak
   CHECK(std::string(courses.front().code) == "ARA1");
   CHECK(std::string(courses.front().name) == "Snow Jam");
   for (const games::ssx3::EventCourse& course : courses) CHECK(course.peak >= 1 && course.peak <= 3);
@@ -1310,6 +1310,36 @@ SSX_TEST(Ssx3SuppliesItsEventCourses) {
   for (size_t i = 0; i < characters.size(); ++i) CHECK_EQ(characters[i].id, static_cast<int>(i));
   CHECK(std::string(characters[0].name) == "Moby Jones");      // CHARDB's first record
   CHECK(std::string(characters[19].name) == "Svelte Luther");  // same executable name as Luther
+}
+
+// The race and the showoff down the same peak are two entries for one content id.
+SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
+  using launcher::EventType;
+  const std::vector<launcher::LobbyMap> maps = {{.name = "Hill", .contentId = "a", .event = EventType::Race},
+                                                {.name = "Peak Race", .contentId = "p", .event = EventType::Race},
+                                                {.name = "Peak Jam", .contentId = "p", .event = EventType::Slopestyle},
+                                                {.name = "Bare", .event = EventType::Race},
+                                                {.name = "Bare Too", .event = EventType::Slopestyle}};
+  CHECK_EQ(launcher::MapFor(maps, 1, EventType::Slopestyle), 2);
+  CHECK_EQ(launcher::MapFor(maps, 2, EventType::Race), 1);
+  CHECK_EQ(launcher::MapFor(maps, 2, EventType::Slopestyle), 2);
+  CHECK_EQ(launcher::MapFor(maps, 0, EventType::Slopestyle), 0);  // any kind can be held on it
+  CHECK_EQ(launcher::MapFor(maps, 3, EventType::Slopestyle), 3);  // no content: nothing to do with each other
+  CHECK_EQ(launcher::MapFor(maps, 9, EventType::Race), 9);
+  CHECK(launcher::HasMapForEach(maps, 1) && launcher::HasMapForEach(maps, 2));
+  CHECK(!launcher::HasMapForEach(maps, 0) && !launcher::HasMapForEach(maps, 3) && !launcher::HasMapForEach(maps, -1));
+
+  AppHarness h;
+  h.app->SetEventLists({{.gameId = "ssx3", .maps = maps, .characters = {{.name = "Mac", .contentId = "ssx3/rider/mac"}}}});
+  h.app->OpenSingleEvent();
+  h.Frame();
+  EventLobbyScreen& lobby = h.app->LobbyUi();
+  CHECK(lobby.PickMap("p") && lobby.MapName() == "Peak Race");
+  lobby.SetEventType(EventType::Slopestyle);
+  CHECK(lobby.MapName() == "Peak Jam");
+  CHECK(lobby.PickMap("a") && lobby.PickMap("p") && lobby.MapName() == "Peak Jam");
+  lobby.SetEventType(EventType::Race);
+  CHECK(lobby.MapName() == "Peak Race");
 }
 
 SSX_TEST(SingleEventOpensTheLobbyAndBackReturns) {
@@ -1487,7 +1517,8 @@ SSX_TEST(TrickySuppliesItsEventCoursesAndRiders) {
   CHECK_EQ(codes.size(), courses.size());
   CHECK_EQ(ids.size(), courses.size());
   const std::vector<games::tricky::EventCharacter>& characters = games::tricky::EventCharacters();
-  CHECK_EQ(characters.size(), 12u);
+  CHECK_EQ(characters.size(), 13u);
+  for (const games::tricky::EventCharacter& c : characters) CHECK_EQ(c.cheat, c.id == 12);  // Mix Master Mike
   for (size_t i = 0; i < characters.size(); ++i) CHECK_EQ(characters[i].id, static_cast<int>(i));
 }
 
@@ -1685,6 +1716,46 @@ SSX_TEST(ModifiersHaveAPageOfTheEventSettings) {
   h.Frame();
   CHECK(!lobby.InEventSettings() && !lobby.InModifiers() && h.app->InLobby());
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::EventSettings));
+}
+
+// What was set for playing alone isn't on in a party, and the other way round.
+SSX_TEST(ModifiersStayInTheirOwnKindOfLobby) {
+  AppHarness h;
+  GameEventLists game{"ssx3", {{"One", "", "", "ssx3/course/one"}}, {{"Mac", "", "ssx3/rider/mac"}}};
+  game.options = {{"boost", "Boost", {{"usual", "Usual", ""}, {"none", "None", ""}, {"endless", "Endless", ""}}, "usual", false, true}};
+  h.app->SetEventLists({game});
+  EventLobbyScreen& lobby = h.app->LobbyUi();
+  PartyView party;
+  party.state = PartyView::State::Open;
+  party.most = 8;
+  party.gameId = "ssx3", party.courseId = "ssx3/course/one";
+  party.choices = {{"boost", "endless"}};
+  party.players = {{.name = "Mac", .host = true, .canPlay = true}, {.name = "Zoe", .me = true, .canPlay = true}};
+  lobby.Reset(LobbyKind::Online);
+  lobby.SetParty(party);  // somebody else's
+  CHECK_EQ(lobby.Choices().at("boost"), "endless");
+  lobby.Reset(LobbyKind::SingleEvent);
+  CHECK(lobby.Choices().empty());
+  lobby.Reset(LobbyKind::Online);
+  CHECK(lobby.Choices().empty());  // nor are they on in one of their own afterwards
+  lobby.Reset(LobbyKind::SingleEvent);
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::ItemId(Item::EventSettings));
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::ModifiersId());
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.Press(false, false, false, true, false);
+  CHECK_EQ(lobby.Choices().at("boost"), "none");
+  lobby.Reset(LobbyKind::Online);
+  CHECK(lobby.Choices().empty());
+  lobby.Reset(LobbyKind::SingleEvent);
+  CHECK_EQ(lobby.Choices().at("boost"), "none");
 }
 
 SSX_TEST(WhoJoinsSeesTheModifiersButCannotChangeThem) {
@@ -2126,6 +2197,14 @@ SSX_TEST(UsernameCanBeTypedWithAController) {
   CHECK(h.app->GetSettings().online.username == "Z");
   h.Frame();
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());
+  // Start is Done, whichever key it is on, and types nothing.
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->OnlineUi().KeyboardOpen());
+  h.Frame();
+  ui::InputFrame start;
+  start.startPressed.push_back(7);
+  h.Frame(start);
+  CHECK(!h.app->OnlineUi().KeyboardOpen() && h.app->GetSettings().online.username == "Z");
 }
 
 // Every letter can be got to and left again: from each key each way leads to a key.
@@ -2516,18 +2595,27 @@ SSX_TEST(TheMainScreenShowsTheLookOfTheGameThePlayerIsOn) {
   h.Frame();
   CHECK(green());  // back on it, at once
 
-  // The mouse needs only to rest on one.
+  // The mouse has to choose one: passing over the list or resting on it changes nothing.
   ui::InputFrame mouse;
   mouse.mousePos = {150, 100};
   mouse.mouseMoved = true;
   h.Frame(mouse);
   mouse.mouseMoved = false;
   settle(mouse);
-  CHECK(red());
-  CHECK_EQ(h.app->Main().Selected(), 1);
-  mouse.mousePos = {900, 700};
-  settle(mouse);
   CHECK(green());
+  CHECK_EQ(h.app->Main().Selected(), 1);
+  mouse.mousePressed = mouse.mouseDown = true;
+  h.Frame(mouse);
+  mouse.mousePressed = mouse.mouseDown = false;
+  mouse.mouseReleased = true;
+  h.Frame(mouse);
+  mouse.mouseReleased = false;
+  settle(mouse);
+  CHECK_EQ(h.app->Main().Selected(), 0);
+  CHECK(red());
+  mouse.mousePos = {900, 400};
+  settle(mouse);
+  CHECK(red());  // and stays with it
 
   h.app->NoteGameLaunched(entries[1].id);  // played: it stays
   h.app->OpenSettings(SettingsPage::Display);

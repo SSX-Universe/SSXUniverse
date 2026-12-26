@@ -120,6 +120,7 @@ struct CourseRiderLight {
   float blendRate = 1.5f;
   // For a game that lights a rider with only so many lights: these and the course's lamps, the strongest of them there.
   std::array<LightAround::Beam, 3> beams{};
+  Vec3 steady;  // light from all around that lamps which colour the others (CourseLamp::tints) leave as it is
   bool strongestOnly = false;
 };
 
@@ -134,9 +135,23 @@ struct CourseLamp {
   float inner = -1.0f, outer = -1.0f;  // a beam's: the cosines it is at its brightest within, and nothing beyond
   u8 falloff = 2;         // it loses strength with the distance to this power
   u8 narrowing = 0;       // and from the middle of its beam outwards with the cosine to this one
+  // It gives no light of its own but colours all the others there: `colour`, below 0 to take away, is added to white.
+  bool tints = false;
+  bool tinted = true;     // whether such lamps colour this one
 };
 // How strong it is at a place, and which way it is seen from there.
 float LampAt(const CourseLamp& lamp, Vec3 place, Vec3& towards);
+
+// Which lamps reach where, for a game that says so: squares seen from above, in rows from the corner where x and y are least.
+// Without it (size 0) a lamp reaches as far as its own reach. A place outside goes by the nearest square.
+struct CourseLampMap {
+  Vec3 corner;
+  float size = 0.0f;  // m, of a square's side
+  u32 across = 0, down = 0;
+  std::vector<u32> first;  // of each square in `lamps`, and one more for the end
+  std::vector<u32> lamps;  // in Course::lamps
+  std::span<const u32> At(Vec3 place) const;
+};
 
 // What boards leave in the snow: a texture across the track, from the outer edge of the snow pushed aside to the left to
 // that on the right, which shades what is under it.
@@ -198,11 +213,13 @@ struct Course {
   float gusts = 0.3f;  // how much the wind changes from one second to the next, 0 to 1
   std::vector<CourseHalo> halos;
   std::vector<CourseLamp> lamps;
+  CourseLampMap lampMap;
   CourseTracks tracks;
   CourseLook look;
   std::vector<CoursePuff> puffs;
   std::vector<CourseEmitter> emitters;
   std::vector<CourseFlare> flares;
+  std::vector<CourseSunRay> sunRays;  // by their angles, the first at 0
   std::vector<CourseFlashes> flashes;
   std::vector<CourseGlint> glints;
   std::vector<CourseGlints> glintGroups;

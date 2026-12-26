@@ -19,6 +19,7 @@
 #include "port/graphics_light.h"
 #include "port/graphics_model.h"
 #include "render/lightrecord.h"
+#include "racesound/race_sounds.h"
 #include "riders.h"
 #include "stage.h"
 #include "bx/core/hashname.h"
@@ -38,6 +39,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <random>
 #include <utility>
 
 namespace ssx::online::tricky {
@@ -281,16 +283,14 @@ struct Quad {
 
 class Models {
 public:
-  Models(const ResolvedCourse& file, Textures& textures, Course& course) : file_(file), textures_(textures), course_(course) {
-    online::EvaluateMotions(course.motions, course.paths, 0.0, placements_);
-  }
+  Models(const ResolvedCourse& file, Textures& textures, Course& course) : file_(file), textures_(textures), course_(course) {}
 
   // `lights`: the matrices of the light at its place, or null for a model that shines by itself, as `bright` as that.
   void Add(const game::tModelRecord& model, const game::tMaterialBlockRecord& materials, const std::vector<Spot>& spots, const Slides& slides, const t4Matrix* lights,
            u8 bright, bool sky, CourseMesh& mesh, const std::function<std::optional<u32>(int)>& own = nullptr, int look = game::kLook_Own) {
     look_ = static_cast<u8>(look);
     namespace gfx = game::port::gfx;
-    const gfx::LightRig rig = lights ? gfx::light_rig(lights[0], lights[1]) : gfx::LightRig{};
+    const gfx::LightRig rig = lights ? gfx::model_light_rig(lights[0], lights[1]) : gfx::LightRig{};
     const t4Vector scale(model.Scale.Vector.X, model.Scale.Vector.Y, model.Scale.Vector.Z, 1.0f);
     const game::tModelMesh* part = model.m_Meshes;
     for (size_t i = 0; i < spots.size(); ++i, ++part) {
@@ -330,9 +330,8 @@ public:
     // As it is drawn then, its own size across is never below 1.
     const Vec3 size{std::max(model.Scale.Vector.X, 1.0f), model.Scale.Vector.Y, model.Scale.Vector.Z};
     quad.out = Vec3{static_cast<float>(v[0].normal[0]), static_cast<float>(v[0].normal[1]), static_cast<float>(v[0].normal[2])} * kPart;
-    const Vec3 facing = flat ? Vec3{1.0f, 0.0f, 0.0f} : quad.out;
-    const Vec3 normal = online::Normalised(ToVec3(thing.m_fmTransform * t4Vector(facing.x, facing.y, facing.z, 0.0f)));
-    const gfx::LightRig rig = gfx::light_rig(thing.LightMats[0], thing.LightMats[1]);
+    const Vec3 normal = flat ? Vec3{1.0f, 0.0f, 0.0f} : quad.out;  // in its own space, as its lights are (graphics_light.h)
+    const gfx::LightRig rig = gfx::model_light_rig(thing.LightMats[0], thing.LightMats[1]);
     const float n[3] = {normal.x, normal.y, normal.z};
     for (size_t i = 0; i < 4; ++i) {
       quad.corners[i] = {v[i].pos[0] * kPart * size.x, v[i].pos[1] * kPart * size.y, v[i].pos[2] * kPart * size.z};
@@ -403,10 +402,7 @@ private:
           out.uv = Vec2(v.st[0] * kTexture, v.st[1] * kTexture);
           out.colour[0] = out.colour[1] = out.colour[2] = bright;
           if (rig) {
-            Vec3 normal = online::Normalised(ToVec3(place * t4Vector(v.normal[0] * kPart, v.normal[1] * kPart, v.normal[2] * kPart, 0.0f)));
-            if (spot.motion >= 0) normal = placements_[static_cast<size_t>(spot.motion)].Direction(normal);  // lit as it stands at the start
-            if (spot.thing >= 0) normal = spot.stands.Direction(normal);
-            const float n[3] = {normal.x, normal.y, normal.z};
+            const float n[3] = {v.normal[0] * kPart, v.normal[1] * kPart, v.normal[2] * kPart};  // as stored: its lights are in its own space (graphics_light.h)
             game::port::gfx::light_colour(*rig, n, out.colour);
           }
           mesh.vertices.push_back(out);
@@ -428,7 +424,6 @@ private:
   const ResolvedCourse& file_;
   Textures& textures_;
   Course& course_;
-  std::vector<Placement> placements_;  // where the course's motions start
   u8 look_ = 0;  // of what is being added
   std::map<const char*, game::port::gfx::Context> decoded_;
 };
@@ -694,10 +689,19 @@ void AddRails(const game::tResolveFile& file, const CourseScripts& scripts, Cour
   }
 }
 
+// Which of the effects' pictures has that name; -1 if none.
+int EffectNamed(const std::vector<games::common::ShapeImage>& shapes, std::string_view name) {
+  const auto named = std::find_if(shapes.begin(), shapes.end(), [&](const games::common::ShapeImage& s) { return s.shortName == name; });
+  return named != shapes.end() ? static_cast<int>(named - shapes.begin()) : -1;
+}
+
 // --- Light ---
 
-void AddLights(const game::tResolveFile& file, int venue, Course& course) {
-  constexpr float kFurthest = 50.0f, kFades = 0.75f;  // m: a lamp of the game's never ends
+void AddLights(const game::tResolveFile& file, const CourseLampMap& lists, int venue, Course& course) {
+  // m: a lamp of the game's never ends, but only what its lists have reaches a place. Without them it has to end somewhere.
+  const bool listed = lists.size > 0.0f;
+  const float kFurthest = listed ? 9999.0f : 50.0f, kFades = listed ? 1.0f : 0.75f;
+  std::vector<i32> lampOf(static_cast<size_t>(std::max(file.NumLights, 0)), -1);  // which lamp each of the lights is
   online::CourseRiderLight light;
   light.sun = {}, light.sun.terms = {};
   light.rim = 0.0f, light.strongestOnly = true;  // getLightsAt: the three strongest, and no edges that glow
@@ -705,7 +709,7 @@ void AddLights(const game::tResolveFile& file, int venue, Course& course) {
   // cBoarderRender::updateLights: each course has its own tint for what is around riders, and makes all their light brighter.
   game::cWorldConf all;
   all.initConfigs();
-  Vec3 tint, around;
+  Vec3 tint, around, steady;
   float amount = 0.0f, bright = 1.0f;
   if (venue >= 0 && venue < game::cWorldConf::kNumConfigs) {
     const auto& conf = all.Configs[venue];
@@ -715,9 +719,12 @@ void AddLights(const game::tResolveFile& file, int venue, Course& course) {
   for (int i = 0; i < file.NumLights; ++i) {
     const game::tLightRecord& l = file.Lights[i];
     const Vec3 colour = ToVec3(l.Colour), direction = ToVec3(l.m_fvDirection), place = ToVec3(l.m_fvWorldPos) * kMetres;
-    if (!Finite(colour) || !Finite(direction) || !Finite(place) || !(online::Length(colour) < 100.0f) || (l.m_iFlags & game::LIGHT_TINTS_OTHERS) != 0) continue;
+    if (!Finite(colour) || !Finite(direction) || !Finite(place) || !(online::Length(colour) < 100.0f)) continue;
+    const bool tints = (l.m_iFlags & game::LIGHT_TINTS_OTHERS) != 0;
+    if (tints && l.m_eLightType != game::eNEWLight_Point && l.m_eLightType != game::eNEWLight_Spot) continue;  // only these are asked
     if (l.m_eLightType == game::eNEWLight_Ambient) {
-      around = around + colour;
+      Vec3& to = (l.m_iFlags & game::LIGHT_NOT_TINTED) ? steady : around;
+      to = to + colour;
       lit = true;
     } else if (l.m_eLightType == game::eNEWLight_Directional) {
       online::LightAround::Beam next{online::Normalised(direction * -1.0f), colour * (bright * kFull)};
@@ -727,26 +734,102 @@ void AddLights(const game::tResolveFile& file, int venue, Course& course) {
       }
       lit = true;
     } else {
-      online::CourseLamp lamp{.place = place, .colour = colour * (bright * kFull), .reach = kFurthest, .fadesFrom = kFurthest * kFades, .falloff = static_cast<u8>(std::clamp(l.DecayRate, 0, 3))};
+      online::CourseLamp lamp{.place = place, .colour = tints ? colour : colour * (bright * kFull), .reach = kFurthest, .fadesFrom = kFurthest * kFades, .falloff = static_cast<u8>(std::clamp(l.DecayRate, 0, 3)), .tints = tints, .tinted = (l.m_iFlags & game::LIGHT_NOT_TINTED) == 0};
       if (l.m_eLightType == game::eNEWLight_Spot) {
         lamp.direction = online::Normalised(direction);
         lamp.inner = lamp.outer = std::isfinite(l.SpotCosine) ? std::clamp(l.SpotCosine, -1.0f, 1.0f) : -1.0f;
         lamp.narrowing = static_cast<u8>(std::isfinite(l.SpotFalloff) ? std::clamp(l.SpotFalloff, 0.0f, 64.0f) : 0.0f);
       }
+      lampOf[static_cast<size_t>(i)] = static_cast<i32>(course.lamps.size());
       course.lamps.push_back(lamp);
     }
   }
+  if (listed) {
+    course.lampMap = {.corner = lists.corner, .size = lists.size, .across = lists.across, .down = lists.down};
+    for (size_t square = 0; square + 1 < lists.first.size(); ++square) {
+      course.lampMap.first.push_back(static_cast<u32>(course.lampMap.lamps.size()));
+      for (u32 k = lists.first[square]; k < lists.first[square + 1]; ++k) {
+        if (const i32 lamp = lampOf[lists.lamps[k]]; lamp >= 0) course.lampMap.lamps.push_back(static_cast<u32>(lamp));
+      }
+    }
+    course.lampMap.first.push_back(static_cast<u32>(course.lampMap.lamps.size()));
+  }
   if (!lit) return;
-  light.sun.terms[0] = light.sun.terms[0] + (around + (tint - around) * amount) * (bright * kFull);
+  // The lamps that colour the rest come before the course's own tint, which stays as it is.
+  light.sun.terms[0] = light.sun.terms[0] + around * ((1.0f - amount) * bright * kFull);
+  light.steady = (steady * (1.0f - amount) + tint * amount) * (bright * kFull);
   light.shade = light.inside = light.sun;  // the game doesn't tell them apart
   course.riderLight.values.push_back(light);
 }
 
-// What the game's code itself says about each course (cWorldConf).
-void AddWeather(int venue, Course& course) {
+// A quarter of the picture that glows and the sun are drawn with (FXTEX_LENS).
+struct LensPart {
+  Vec2 from, to;
+};
+constexpr LensPart kSmallGlow{{0.0f, 0.0f}, {0.5f, 0.5f}}, kWideGlow{{0.5f, 0.0f}, {1.0f, 0.5f}}, kStreaks{{0.0f, 0.5f}, {0.5f, 1.0f}};
+
+// What some lamps glow with (cLensFXObjNode::placeHalos): two pictures that stay upright and one that turns.
+void AddHalos(const game::tResolveFile& file, int venue, i32 lens, Course& course) {
+  game::cWorldConf all;
+  all.initConfigs();
+  if (lens < 0 || venue < 0 || venue >= game::cWorldConf::kNumConfigs) return;
+  const game::cCourseConf& conf = all.Configs[venue];
+  for (int i = 0; i < file.NumLights; ++i) {
+    const game::tLightRecord& l = file.Lights[i];
+    float radius = 0.0f, before = 0.0f;  // m
+    switch (l.m_iFlags & game::LIGHT_ANY_HALO) {
+      case game::LIGHT_SMALL_HALO: radius = 1.0073963f, before = 3.0f; break;
+      case game::LIGHT_MEDIUM_HALO: radius = 2.0007841f, before = 5.0f; break;
+      case game::LIGHT_LARGE_HALO: radius = 5.0f, before = 8.0f; break;
+      default: continue;
+    }
+    const Vec3 place = ToVec3(l.m_fvWorldPos) * kMetres, colour = online::Normalised(ToVec3(l.Colour) * l.ColourScale);
+    if (!Finite(place) || !Finite(colour)) continue;
+    online::CourseHalo halo{.texture = lens, .place = place, .radius = radius, .colour = colour, .strength = conf.HaloAlphas[0], .glare = true, .uvFrom = kSmallGlow.from, .uvTo = kSmallGlow.to,
+                            .upright = true, .before = before, .furthest = conf.HaloDistance * kMetres};
+    course.halos.push_back(halo);
+    halo.radius = radius * conf.HaloSize, halo.grows = radius * 1.0095813f, halo.strength = conf.HaloAlphas[1], halo.uvFrom = kWideGlow.from, halo.uvTo = kWideGlow.to;
+    course.halos.push_back(halo);
+    halo.radius = radius * conf.TurnedHaloSize, halo.grows = radius * 1.2522545f, halo.strength = conf.HaloAlphas[2], halo.uvFrom = kStreaks.from, halo.uvTo = kStreaks.to, halo.upright = false;
+    course.halos.push_back(halo);
+  }
+}
+
+// cLensFXObjNode::placeSun's kSunRays.
+constexpr online::CourseSunRay kSunRays[] = {
+    {0.0f, 0.285714f}, {0.261799f, 0.47619f}, {0.453786f, 0.761905f}, {0.541052f, 0.571429f}, {0.698132f, 0.285714f}, {0.959931f, 0.428571f}, {1.169371f, 0.523809f}, {1.343903f, 0.809524f},
+    {1.413717f, 0.714286f}, {1.518436f, 0.380952f}, {1.745329f, 0.809524f}, {1.815142f, 0.666667f}, {1.937315f, 0.857143f}, {1.989675f, 0.238095f}, {2.268928f, 0.428571f}, {2.478367f, 0.714286f},
+    {2.583087f, 0.809524f}, {2.6529f, 0.571429f}, {2.80998f, 0.285714f}, {3.071779f, 0.190476f}, {3.368485f, 0.333333f}, {3.612831f, 0.714286f}, {3.717551f, 0.619048f}, {3.857177f, 0.714286f},
+    {3.961897f, 0.238095f}, {4.24115f, 0.428571f}, {4.450589f, 0.333333f}, {4.694935f, 0.714286f}, {4.799655f, 0.428571f}, {5.009095f, 0.666667f}, {5.131268f, 0.47619f}, {5.323254f, 0.761905f},
+    {5.410521f, 0.523809f}, {5.585053f, 0.190476f}, {5.881759f, 0.761905f}, {5.969026f, 0.523809f}, {6.143559f, 0.619048f}};
+
+// What the game's code itself says about each course (cWorldConf). `lens`: the glows' picture; `flake`: the snow's
+// (FXTEX_STR2). -1 for one that isn't there.
+void AddWeather(int venue, i32 lens, i32 flake, Course& course) {
   game::cWorldConf all;
   all.initConfigs();
   if (venue < 0 || venue >= game::cWorldConf::kNumConfigs) return;
+  const game::cCourseConf& conf = all.Configs[venue];
+  const auto three = [](int r, int g, int b) { return Vec3{static_cast<float>(r), static_cast<float>(g), static_cast<float>(b)} * (1.0f / 255.0f); };
+  if (conf.SunEnabled && lens >= 0) {
+    constexpr float kDegrees = 0.0174532925f;
+    const float heading = conf.SunHeading * kDegrees, pitch = conf.SunPitch * kDegrees;
+    online::CourseSun sun{.texture = lens, .direction = {std::cos(heading) * std::cos(pitch), std::sin(heading) * std::cos(pitch), std::sin(pitch)},
+                          .colour = three(conf.SunRed, conf.SunGreen, conf.SunBlue), .strength = conf.SunAlpha, .size = conf.SunSize / conf.SunDistance,
+                          .uvFrom = kWideGlow.from, .uvTo = kWideGlow.to, .zooms = true, .rayTexture = static_cast<i32>(course.textures.size()),
+                          .rayColour = three(conf.RayRed, conf.RayGreen, conf.RayBlue), .rayStrength = conf.RayAlpha};
+    course.textures.push_back({.width = 1, .height = 1, .rgba = {255, 255, 255, 255}});
+    course.sunRays.assign(std::begin(kSunRays), std::end(kSunRays));
+    course.sun.values.push_back(sun);
+  }
+  // cSnowFallMan's, for which the game also decides by chance how much there is, from 0.05 to 0.2 flakes a cubic metre, and,
+  // on one of its courses, whether it falls at all. Here everybody sees it for themselves, however many ride.
+  std::random_device chance;
+  if (flake >= 0 && conf.SnowChance > 0.0f && std::uniform_real_distribution<float>()(chance) < conf.SnowChance) {
+    constexpr float kReach = 7 * 3.5f, kEach = 0.125f;  // m; flakes a cubic metre
+    course.flake = flake;
+    course.snowfall.values.push_back({.flakes = kEach * 8.0f * kReach * kReach * kReach, .flakeSize = 0.06f, .flakeStrength = 0.1875f, .fall = 3.0f, .reach = kReach, .glows = true});
+  }
   const int* colour = all.Configs[venue].ScreenColour;
   online::CourseFog clear;  // no haze: only what is behind the sky, which leaves a hole at the top
   clear.colour = Vec3{static_cast<float>(colour[0]), static_cast<float>(colour[1]), static_cast<float>(colour[2])} * (1.0f / 255.0f);
@@ -851,7 +934,8 @@ void AddScenery(CourseFiles& files, const std::string& filmName, bool points, co
   Textures& textures = *scenery.textures;
   Textures lightMaps(files.lightMaps, true, out.lightMaps);
   for (int i = 0; i < file.NumPatches; ++i) AddPatch(file.Patches[i], i, points, textures, lightMaps, out);
-  scenery.scripts = std::make_unique<CourseScripts>(files.course.Data(), files.course.Scripts(), points, stage ? "FEStartScript" : "");
+  scenery.scripts = std::make_unique<CourseScripts>(files.course.Data(), files.course.Scripts(), points, stage ? "FEStartScript" : "",
+                                                    [&](int i) { return !points && !stage && files.OnlyInShowoffs(i); });
   const CourseScripts& scripts = *scenery.scripts;
   // What scripts change by themselves, or a stage by name.
   const auto changes = [&](int i) { return scripts.Of(i).changes || (stage && std::find(stage->changing.begin(), stage->changing.end(), i) != stage->changing.end()); };
@@ -944,9 +1028,13 @@ public:
     const CourseScripts& scripts = *scenery.scripts;
     std::vector<LifeThing>& things = scenery.things;
     AddRails(file, scripts, out);
-    AddLights(file, known->id, out);
+    const auto effectShapes = PicturesOf(filesDir_, "DATA/TEXTURES/PARTICLE.SSH");
+    Textures effectTextures(effectShapes, false, out.textures);
+    const i32 lens = effectTextures.Find(EffectNamed(effectShapes, "lens"));
+    AddLights(file, files.lightLists, known->id, out);
+    AddHalos(file, known->id, lens, out);
     AddRoute(files.paths, out);
-    AddWeather(known->id, out);
+    AddWeather(known->id, lens, effectTextures.Find(EffectNamed(effectShapes, "str2")), out);
     out.look.shadow = kRiderShadow, out.look.ridersNearer = kRidersNearer;
     if (!out.starts.empty()) {
       out.start = out.starts[0].place, out.startDirection = out.starts[0].direction;
@@ -959,18 +1047,15 @@ public:
       const std::optional<Quad> quad = scripts.Of(t.instance).bends ? scenery.models->QuadOf(file.Instances[t.instance], scripts.Of(t.instance).flat) : std::nullopt;
       if (quad) t.bends = online::CourseSheet{.material = quad->material, .number = static_cast<u32>(t.thing), .uv = quad->uv, .colours = quad->colours}, t.corners = quad->corners, t.out = quad->out;
     }
-    const auto effectShapes = PicturesOf(filesDir_, "DATA/TEXTURES/PARTICLE.SSH");
-    Textures effectTextures(effectShapes, false, out.textures);
     std::vector<i32> effects(std::size(game::kParticleTextures), -1);
     for (const int e : scripts.Effects()) {
       if (e < 0 || static_cast<size_t>(e) >= effects.size()) continue;
-      const auto named = std::find_if(effectShapes.begin(), effectShapes.end(), [&](const games::common::ShapeImage& s) { return s.shortName == game::kParticleTextures[e]; });
-      if (named != effectShapes.end()) effects[static_cast<size_t>(e)] = effectTextures.Find(static_cast<int>(named - effectShapes.begin()));
+      effects[static_cast<size_t>(e)] = effectTextures.Find(EffectNamed(effectShapes, game::kParticleTextures[e]));
     }
-    log::Debug("SSX Tricky: {}: {} patches, {} things of which {} change, {} solid shapes, {} rails, {} lamps, {} motions, {} ways, {} lines", out.id, file.NumPatches, file.NumInstances, things.size(),
-               out.solidShapes.size(), out.rails.size(), out.lamps.size(), out.motions.size(), out.route.ways.size(), out.route.lines.size());
+    log::Debug("SSX Tricky: {}: {} patches, {} things of which {} change, {} solid shapes, {} rails, {} lamps, {} glows, {} motions, {} ways, {} lines", out.id, file.NumPatches, file.NumInstances, things.size(),
+               out.solidShapes.size(), out.rails.size(), out.lamps.size(), out.halos.size() / 3, out.motions.size(), out.route.ways.size(), out.route.lines.size());
     files.textures = {}, files.lightMaps = {}, files.skyTextures = {};  // in the course now
-    out.details = MakeCourseDetails(kept, std::move(things), std::move(effects));
+    out.details = MakeCourseDetails(kept, std::move(things), std::move(effects), scripts.WhenNear());
     return true;
   }
 
@@ -987,7 +1072,8 @@ public:
     out = {};
     out.id = std::format("tricky/sky/{}", code), out.name = known->name;
     AddSky(files, out);
-    AddWeather(known->id, out);
+    const auto effectShapes = PicturesOf(filesDir_, "DATA/TEXTURES/PARTICLE.SSH");
+    AddWeather(known->id, Textures(effectShapes, false, out.textures).Find(EffectNamed(effectShapes, "lens")), -1, out);
     if (out.sky.parts.empty()) {
       if (error) *error = std::format("{} has no sky", courseId);
       return false;
@@ -1006,6 +1092,7 @@ public:
   }
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
   bool LoadWaitingRoom(std::string_view courseId, online::WaitingRoom& out, std::string* error) const override { return LoadVenueRing(filesDir_, courseId, out, error); }
+  std::unique_ptr<online::RiderVoices> LoadVoices(std::span<const std::string> riders, std::string* error) const override { return LoadRiderVoices(filesDir_, riders, error); }
   bool HasDressingRoom() const override { return true; }
   std::unique_ptr<online::DressingRoom> LoadDressingRoom(std::string_view id, std::string* error) const override {
     return OpenDressingRoom(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), error);

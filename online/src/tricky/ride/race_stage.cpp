@@ -133,9 +133,16 @@ public:
 
   bool findLights(const t4Vector& point, std::vector<const ride::tLightRecord*>& lights, ride::tARGB& ambient, ride::tARGB& colour, t4Vector& direction) override {
     if (own_) {
-      // The game has lists of which light reaches where; here a lamp ends where riders' light has it end (AddLights).
+      if (own_->lightLists && own_->lightLists->size > 0.0f) {
+        for (const u32 light : own_->lightLists->At(ToVec3(point) * kMetres)) {
+          if (light < own_->lights.size() && own_->lights[light]) lights.push_back(own_->lights[light]);
+        }
+        return true;
+      }
+      // Without the course's lists a lamp ends where riders' light has it end (AddLights).
       constexpr float kFurthest = 5000.0f;  // cm
       for (const ride::tLightRecord* l : own_->lights) {
+        if (!l) continue;
         const bool lamp = l->m_eLightType == ride::eNEWLight_Spot || l->m_eLightType == ride::eNEWLight_Point;
         const float away = lamp ? ~(t4Vector(l->m_fvWorldPos, 1.0f) - point) : 1.0f;
         if (away > 1.0f - 1e-3f && away < kFurthest) lights.push_back(l);
@@ -254,10 +261,10 @@ private:
   void Fill(const RouteLine& line, ride::cPath& path, size_t index) {
     using Kind = RouteMark::Kind;
     Vec3 low = line.points.front(), high = low;
+    const std::vector<RouteStep> steps = StepsOf(line);
     for (size_t i = 1; i < line.points.size(); ++i) {
-      const Vec3 a = line.points[i - 1], b = line.points[i];
-      const float length = std::max(Length(b - a), 1e-4f);
-      const Vec3 way = (b - a) * (1.0f / length);
+      const Vec3 b = line.points[i], way = steps[i - 1].way;
+      const float length = steps[i - 1].length;
       auto& node = nodes[index].emplace_back();
       node.Dir = ride::t3Vector(way.x, way.y, way.z), node.Len = length * 100.0f;
       low = {std::min(low.x, b.x), std::min(low.y, b.y), std::min(low.z, b.z)};
@@ -302,6 +309,15 @@ std::shared_ptr<const PathMarks> MarksOf(ride::cPathSys& paths, int laps) {
 }
 
 }  // namespace
+
+std::vector<RouteStep> StepsOf(const RouteLine& line) {
+  std::vector<RouteStep> steps;
+  for (size_t i = 1; i < std::min(line.points.size(), line.along.size()); ++i) {
+    const float length = std::max(line.along[i] - line.along[i - 1], 1e-4f);
+    steps.push_back({(line.points[i] - line.points[i - 1]) * (1.0f / length), length});
+  }
+  return steps;
+}
 
 int PadButtons(const RideInput& in) {
   constexpr std::pair<PadButton, int> kButtons[] = {
@@ -371,6 +387,9 @@ struct RaceStage::Set {
     bool wasInAir = false;
     float since = 1e9f;
     Vec3 turnedAt;
+    bool putBack = false;     // is being
+    int again = 0;            // times in a row at the same place
+    float putBackLeft = 0.0f;  // cm to the finish
   };
 
   ride::cRace race;
@@ -425,6 +444,7 @@ struct RaceStage::Set {
       const bool computer = who[i].by == MovedBy::Computer;
       race.AI.NumberOfPlayersAllocated += computer ? 0 : 1;
       race.GameData.setupEntry(static_cast<int>(i), who[i].joints->rider, who[i].joints->rides, who[i].joints->goofy, computer ? 0.0f : std::clamp(rules.abilities, 0.0f, 1.0f), !computer && !rules.plain);
+      if (who[i].joints->cheat) race.GameData.setupCheatCharacter(static_cast<int>(i));
       roster.Entries[i].Scale = who[i].joints->size;  // another game's rider is as large as they are, whoever they ride as
       if (computer) {
         me.rider = std::make_unique<ride::cComputer>();
@@ -536,7 +556,11 @@ struct RaceStage::Set {
 
   void Give(const LifeGift& gift) {
     using Kind = LifeGift::Kind;
-    if (gift.rider >= riders.size() || !Mine(*riders[gift.rider])) return;
+    if (gift.rider >= riders.size()) return;
+    if (!Mine(*riders[gift.rider])) {  // theirs is worked out elsewhere, but more time is everybody's
+      if (gift.kind == Kind::Time) race.AI.EventTimer += std::clamp(gift.amount, 0.0f, 3600.0f);
+      return;
+    }
     ride::cBoarder& r = *riders[gift.rider]->rider;
     if (r.ControlState == ride::CS_ResetWait) return;
     switch (gift.kind) {
@@ -555,7 +579,7 @@ struct RaceStage::Set {
       case Kind::Shake:
         if (gift.rider == watched) race.Camera->startShake(std::clamp(gift.seconds, 0.0f, 60.0f), std::clamp(gift.amount, 0.0f, 1.0f));
         break;
-      case Kind::Time: break;  // the event's
+      case Kind::Time: r.flagEventTimeBonus(std::clamp(gift.amount, 0.0f, 3600.0f)); break;  // the event has it already: this shows it
     }
   }
 
@@ -573,6 +597,18 @@ struct RaceStage::Set {
     race.Audio.Punch(&from, &to);
     ride::SayPunch(&race.Audio, &to);
     from.ElsewherePunches = punches;
+  }
+
+  // Another game's course may have a gap that its own riders are always fast enough for. Who is put back before the same
+  // one over and over is put past it: a bit further ahead every time, as this game does for those who lag behind.
+  void HelpPast(Riding& me) {
+    constexpr float kSame = 8000.0f, kFurther = 3000.0f;  // cm
+    constexpr int kTries = 2;
+    ride::cBoarderHandler& r = *me.rider;
+    if (own || std::exchange(me.putBack, r.ControlState == ride::CS_ResetWait) || !me.putBack) return;
+    me.again = std::abs(r.DistanceLeft - me.putBackLeft) < kSame ? me.again + 1 : 0;
+    if (me.again == 0) me.putBackLeft = r.DistanceLeft;
+    if (me.again > kTries) r.ResetAhead = std::max(r.ResetAhead, kFurther * static_cast<float>(me.again - kTries));
   }
 
   // cCountdownHandler and cRaceHandler.
@@ -646,6 +682,8 @@ void RaceStage::Step(std::span<const RideInput> inputs) {
     if (me.player) me.pad.read(PadButtons(in), in.left.x, -in.left.y, in.right.x, -in.right.y);
     if (s.begun && in.phase == RidePhase::Finished && me.rider->FinishTime < 0) me.rider->doFinishEvent();
     me.rider->update();
+    if (me.player) me.player->Vibration.update(), me.player->Motors.update();  // cPlayer::update and the pad's
+    s.HelpPast(me);
     // Nothing should make a place out of nothing, but a race shouldn't end by it either.
     if (Finite(ToVec3(me.rider->Position)) && Finite(ToVec3(me.rider->Velocity)) && Finite(ToVec3(me.rider->Forward))) {
       me.good = me.rider->Position;
@@ -883,6 +921,12 @@ bool RaceStage::View(CameraView& view) const {
   // The game's angle is what a 4:3 picture shows across; ours is what any shows up and down.
   view.fieldOfView = 2.0f * std::atan(std::tan(std::clamp(shot.FieldOfView * 0.5f, 0.054831136f, 1.3962634f)) * 0.75f);
   return true;
+}
+
+online::Riders::Motors RaceStage::Rumble() const {
+  if (set_->riders.empty() || !set_->riders[0]->player) return {};
+  const ride::cPadMotors& motors = set_->riders[0]->player->Motors;
+  return {static_cast<float>(motors.LargeMotor) / 255.0f, static_cast<float>(motors.SmallMotor)};
 }
 
 void RaceStage::Follow(size_t rider, std::optional<u32> command) {

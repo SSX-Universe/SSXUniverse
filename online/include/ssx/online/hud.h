@@ -72,7 +72,7 @@ struct HudView {
   float distance = 0.0f, length = 0.0f;  // how far down the course they are, and how far that goes, in metres
   float speed = 0.0f;                    // m/s
   bool metric = false;                   // whether the player wants to read it in km/h, else in mph
-  float flakes = 0.0f;                   // how hard it snows where the eye is (CourseSnowfall::flakes)
+  float flakes = 0.0f;                   // how hard it snows where the eye is (CourseSnowfall::Thickness)
   i32 place = 1;                         // among everybody in the race, 1 for who is in front
   std::vector<float> others;             // how far down the course each of the others is, in metres; empty when riding alone
   std::shared_ptr<const RideDetails> details;  // what else there is to the rider, from the same game's style; may be null

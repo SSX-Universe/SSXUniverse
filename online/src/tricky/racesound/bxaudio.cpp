@@ -853,6 +853,32 @@ void cBXAudio::InGameLoad()
     LoadNarratorBreakpoints(track);
 }
 
+// ONLINE: for a race by another game's rules, where only the riders' voices are from here: InGameLoad's and InGameDeInit's
+// parts for them.
+void cBXAudio::VoicesLoad()
+{
+    FileParser levels(kpAudioConfigFilename, MEMF_FROMTOP);
+    ReadVolumeScaling(&levels, "IGLEVELSCALING", "");
+    MenuSoundHandle = -1;
+    for (int i = 0; i < kMaxSoundRiders; i++) {
+        RiderSoundHandles[i] = -1;
+    }
+    SPEECH_Init();
+    SPEECH_CreateChannel(SPEECH_CHARACTER, SOUND_STREAM_CHARACTER, "CHARSPCH",
+                         GetCurrAppliedVolumePtr(keVolumeControl_Character), -1);
+    SPEECH_LoadConfig(SPEECH_CHARACTER, "ANIM");
+    ASYNCSYS_Init(0, 0);
+}
+
+void cBXAudio::VoicesDeInit()
+{
+    MONITOR_DestroyAll();
+    BANKMONITOR_DestroyAll();
+    ASYNCSYS_CancelAll();
+    ASYNCSYS_DeInit();
+    SPEECH_Deinit();
+}
+
 void cBXAudio::InGameInit()
 {
     ScriptEventsOn = 1;

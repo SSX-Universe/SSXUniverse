@@ -49,7 +49,8 @@ places that sound (`.adl`). SSX-Library reads most of these, to check our readin
 
 **Ten courses, twelve riders.** Garibaldi, Snowdream, Elysium Alps, Mesablanca, Merqury City, Tokyo Megaplex, Aloha Ice Jam,
 Alaska, Pipedream and Untracked. The game's table also has a Big Air Dome, whose course isn't on the disc, and the trick
-tutorial. Each rider has a body and a head, and suits, boots and boards that are textures over them.
+tutorial. Each rider has a body and a head, and suits, boots and boards that are textures over them. Mix Master Mike,
+the cheat character, has one of each, and rides with Kaori's size and place.
 
 ## What the engine lacks for it
 
@@ -117,6 +118,8 @@ tests).
 6. **Mixing.** See below.
 
 ## Mixing the games
+
+`--online-game=tricky|ssx3` picks whose rules a test run goes by, whatever its course and rider are from.
 
 The aim in ROADMAP Phase 9 is that course, rider and riding can come from different games. That is three separate pieces of
 work, from easy to hard:

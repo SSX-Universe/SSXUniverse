@@ -97,6 +97,21 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
       sounds_ = style_ ? style_->LoadSounds(courseId_, hasCharacter_ ? character_.id : characterId_, course_.details.get(), &why) : nullptr;
       if (sounds_) log::Info("SSX Online: sounds read in {:.0f} ms", (platform::NowSeconds() - soundStart) * 1000.0);
       else log::Warn("SSX Online: a silent race: {}", why);
+      if (sounds_) {
+        std::vector<std::string> riders{hasCharacter_ ? character_.id : characterId_};
+        for (const Other& other : others_) riders.push_back(other.characterId);
+        std::vector<bool> voiced(riders.size());
+        for (const auto& content : contents_) {
+          if (std::string_view(content->GameId()) == style_->GameId()) continue;
+          why.clear();
+          auto voices = content->LoadVoices(riders, &why);
+          if (!why.empty()) log::Warn("SSX Online: riders without a voice: {}", why);
+          if (!voices) continue;
+          for (size_t i = 0; i < riders.size(); ++i) voiced[i] = voiced[i] || voices->Speaks(i);
+          voices_.push_back(std::move(voices));
+        }
+        sounds_->SetVoiced(std::move(voiced));
+      }
       if (style_ && course_.details && !StyleRunsCourse(*style_, course_.details.get())) {
         const double courseStart = platform::NowSeconds();
         why.clear();
@@ -168,8 +183,10 @@ void OnlineView::OnEvent(const platform::Event& e) {
       break;
     case EventType::GamepadDisconnected:
       std::erase_if(pads_, [&](const Pad& p) { return p.id == e.gamepadId; });
+      if (usedPad_ == e.gamepadId) usedPad_ = 0;
       break;
     case EventType::GamepadAxisMotion:
+      if (constexpr float kMeant = 0.5f; std::abs(e.axisValue) > kMeant) usedPad_ = e.gamepadId;
       switch (e.gamepadAxis) {
         case platform::GamepadAxis::LeftX: FindPad(e.gamepadId).axes[0] = e.axisValue; break;
         case platform::GamepadAxis::LeftY: {
@@ -190,6 +207,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
     case EventType::GamepadButtonDown:
     case EventType::GamepadButtonUp: {
       const bool down = e.type == EventType::GamepadButtonDown;
+      if (down) usedPad_ = e.gamepadId;
       if (const size_t button = static_cast<size_t>(e.gamepadButton); button < std::size(FindPad(e.gamepadId).down)) FindPad(e.gamepadId).down[button] = down;
       if (down && e.gamepadButton == GamepadButton::Start) menu();
       if (down && e.gamepadButton == GamepadButton::South) again_ = true;
@@ -222,12 +240,18 @@ void OnlineView::OnEvent(const platform::Event& e) {
   }
 }
 
+online::Riders::Motors OnlineView::Rumble() const {
+  const bool rides = state_ == State::Showing && !paused_ && !watched_ && riders_ && !(race_ && race_->Phase() == online::RidePhase::Finished);
+  return rides ? riders_->Rumble() : online::Riders::Motors{};
+}
+
 void OnlineView::SetPaused(bool paused) {
   if (paused == paused_) return;
   paused_ = paused;
   if (state_ != State::Showing || party_) return;
   if (sounds_) sounds_->Pause(paused, stage_);
   if (courseSounds_) courseSounds_->Pause(paused, stage_);
+  for (const auto& voices : voices_) voices->Pause(paused, stage_);
 }
 
 void OnlineView::Restart() {
@@ -375,9 +399,15 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
     }
   }
   const online::CameraView ear = fixedView_ || flying_ ? View() : now.camera;
-  if (sounds_) sounds_->Step({.rider = now, .ear = ear, .phase = phase, .starts = counted_ && race_,
-                 .clock = race_ ? race_->Clock() : steps_ * step, .step = static_cast<float>(step), .event = rules_.kind, .place = place,
-                 .others = othersHeard_}, stage_);
+  if (sounds_) {
+    const online::SoundMoment moment{.rider = now, .ear = ear, .phase = phase, .starts = counted_ && race_,
+                                     .clock = race_ ? race_->Clock() : steps_ * step, .step = static_cast<float>(step), .event = rules_.kind, .place = place,
+                                     .others = othersHeard_};
+    sounds_->Step(moment, stage_);
+    const std::vector<online::Remark> remarks = sounds_->TakeRemarks();
+    for (const online::Remark& r : remarks) log::Debug("SSX Online: rider {} has something to say ({}, {})", r.rider, static_cast<int>(r.kind), r.other);
+    for (const auto& voices : voices_) voices->Step(remarks, moment, stage_);
+  }
   if (courseSounds_) courseSounds_->Step(life_ ? life_->TakeNoises() : std::vector<online::LifeNoise>{}, ear, stage_);
   if (recordTo_.empty()) return;
   recordDue_ += step * kSoundRate;
@@ -445,6 +475,7 @@ void OnlineView::StartRace() {
   pace_ = {};
   if (sounds_) sounds_->Begin(stage_);
   if (courseSounds_) courseSounds_->Begin(stage_);
+  for (const auto& voices : voices_) voices->Begin(stage_);
   if (hud_) hud_->Begin();
   race_.reset();
   const double countdown = party_ ? -startedAt_ : counted_ ? style_->StartSeconds() : 0.0;
@@ -514,7 +545,7 @@ void OnlineView::StepLife(online::RidePhase phase, float waits) {
     if (gift.kind == online::LifeGift::Kind::Time) {  // every machine gets it at the same step of the course
       if (limit_ && gift.amount > 0.0f) *limit_ += gift.amount;
       if (limit_ && party_) party_->SetTimeLimit(limit_);
-      continue;
+      if (!limit_) continue;  // whoever took it hears of it as well
     }
     riders_->Take(gift);
   }
@@ -1024,7 +1055,7 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
   view.distance = view.length - (race_->Left() > 0.0f ? left_.Left() : 0.0f);
   view.speed = online::Length(rider.velocity);
   view.metric = look_.metricSpeed;
-  view.flakes = renderer_.Snowfall().flakes;
+  view.flakes = renderer_.Snowfall().Thickness();
   view.details = rider.details;
   if (riders_) view.own = riders_->State(0).details;
   float mine = view.distance;  // how far down this player is, whoever the rest is about

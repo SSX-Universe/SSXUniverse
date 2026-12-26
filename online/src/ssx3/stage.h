@@ -118,6 +118,7 @@ public:
   void Watch(size_t rider);  // whom the camera follows
   void NextCamera();         // from how far away it follows whom Watch chose
   const char* CameraName() const;
+  online::Riders::Motors Rumble() const;  // of the first player's controller
   // One of them punched a rider of this machine. Nothing happens if it can't have.
   void Punched(size_t by, size_t rider, float strength, online::Vec3 direction);
 
@@ -132,6 +133,7 @@ public:
   // What the race display goes by: down a whole peak with others, the game's rival races (its peak events are alone, and
   // show no places).
   int ShownEvent() const;
+  int PeakEvent() const;   // which of the six down a whole peak, races first; -1 for any other
   game::cCamera* Camera() const { return camera_.get(); }
   game::cSSXApp& App() const { return *app_; }
   const online::ThingsNow& Things() const;

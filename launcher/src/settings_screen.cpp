@@ -351,10 +351,11 @@ void SettingsScreen::DrawAudio(Frame& f, AudioSettings& a) {
   ui::SliderRow(ui, c, theme_, ui::HashId("aud_effects"), f.Row(2), "Sound effects", a.effects, 0, 100, 5, "%");
   ui::SliderRow(ui, c, theme_, ui::HashId("aud_voice"), f.Row(3), "Voice", a.voice, 0, 100, 5, "%");
   ui::ToggleRow(ui, c, theme_, ui::HashId("aud_launcher_music"), f.Row(4), "Mute launcher background music", a.muteLauncherMusic);
-  ui::ToggleRow(ui, c, theme_, ui::HashId("aud_bg"), f.Row(5), "Mute when in background", a.muteInBackground);
-  if (ui::ButtonRow(ui, c, theme_, ui::HashId("aud_reset"), f.Row(6), "Reset audio settings", "Reset")) a = AudioSettings{};
+  ui::ToggleRow(ui, c, theme_, ui::HashId("aud_lobby"), f.Row(5), "Mute online lobby sounds", a.muteLobby);
+  ui::ToggleRow(ui, c, theme_, ui::HashId("aud_bg"), f.Row(6), "Mute when in background", a.muteInBackground);
+  if (ui::ButtonRow(ui, c, theme_, ui::HashId("aud_reset"), f.Row(7), "Reset audio settings", "Reset")) a = AudioSettings{};
 
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(7),
+  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(8),
                    "Master is for everything. The others are for the launcher's menus and for games that keep their sounds apart.");
 }
 
@@ -474,7 +475,8 @@ void SettingsScreen::DrawOnline(Frame& f, OnlineSettings& online) {
   if (ui::OptionRow(ui, c, theme_, OnlineRowId(OnlineRow::Speed), row(OnlineRow::Speed), "Speed units", speed, {"mph", "km/h"})) {
     online.metricSpeed = speed == 1;
   }
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5), "These change only SSX Online's races, and take effect at once.");
+  ui::ToggleRow(ui, c, theme_, OnlineRowId(OnlineRow::Vibration), row(OnlineRow::Vibration), "Vibration", online.vibration);
+  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(6), "These change only SSX Online's races, and take effect at once.");
   const ui::WidgetId first = OnlineRowId(OnlineRow::RenderDistance);
   for (const GameEntry& g : games_) ui.LinkNav(GameTabId(g.id), ui::NavDirection::Down, first);
   ui.LinkNav(first, ui::NavDirection::Up, GameTabId(gameId_));

@@ -489,6 +489,10 @@ void cSSXAudio::SPEECH_ClearEntries()
 int cSSXAudio::SPEECH_AddEntry(int channel, int id, cSoundRider* unknown3, int unknown4, float unknown5, int unknown6,
                                      bool refresh)
 {
+    if (unknown3 && unknown3->Guest && unknown4 == unknown3->getIdentity()) { // ONLINE: not what others say of them
+        SoundWorld->Remarks.push_back({id, unknown3});
+        return 0;
+    }
     tSpeechEntry* entries = mEntries;
     int freeIndex = -1;
     for (int i = 0; i < 10; i++) {

@@ -146,7 +146,7 @@ void LeaderboardScreen::OpenAt(const std::string& courseId, EventType type, cons
   for (size_t g = 0; g < content_.games.size() && !courseId.empty(); ++g) {
     const std::vector<LobbyMap>& maps = content_.games[g].maps;
     const auto at = std::find_if(maps.begin(), maps.end(), [&](const LobbyMap& m) { return m.contentId == courseId; });
-    if (at != maps.end()) tab_ = static_cast<int>(g), map_ = static_cast<int>(at - maps.begin());
+    if (at != maps.end()) tab_ = static_cast<int>(g), map_ = MapFor(maps, static_cast<int>(at - maps.begin()), type);
   }
 }
 
@@ -261,7 +261,7 @@ void LeaderboardScreen::DrawOpenChoice(const LeaderboardFrame& f) {
   const detail::DropDownPick pick = detail::DropDownList(f, theme_, openAt_, names, chosen, &EntryId);
   if (pick.entry >= 0) {
     if (open_ == Choice::Maps) ShowTab(pick.entry);
-    else if (open_ == Choice::Event) type_ = static_cast<EventType>(pick.entry);
+    else if (open_ == Choice::Event) type_ = static_cast<EventType>(pick.entry), map_ = MapFor(Maps(), map_, type_);
     else played_ = games[static_cast<size_t>(pick.entry)];
   }
   if (!pick.close) return;
@@ -312,7 +312,7 @@ void LeaderboardScreen::DrawMaps(const LeaderboardFrame& f) {
     if (ia.focused && ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, theme_.Round(10 * s));
     // The best run on the right, in what the map is for if there is one; a map without any is dimmer.
     std::vector<const LeaderboardRun*> runs = Runs(m.contentId, m.event);
-    for (int e = 0; e < static_cast<int>(EventType::Count) && runs.empty(); ++e) runs = Runs(m.contentId, static_cast<EventType>(e));
+    for (int e = 0; e < static_cast<int>(EventType::Count) && runs.empty() && !HasMapForEach(maps, i); ++e) runs = Runs(m.contentId, static_cast<EventType>(e));
     const std::string best = runs.empty() ? kEmDash : MainText(*runs.front());
     const float middle = y + rowH * 0.5f, right = kMargin + width - 20;
     const float bestWidth = c.MeasureText(theme_.fontSemiBold, 28 * s, best) / s;

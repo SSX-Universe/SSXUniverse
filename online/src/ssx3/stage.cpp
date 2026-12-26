@@ -415,6 +415,7 @@ struct Stage::Set {
   struct Controls {
     game::cInputPad pad;
     game::cInput input;
+    game::cPadDevice device;  // what shakes
   };
   std::vector<std::unique_ptr<Controls>> controls;  // each rider's; only the players' are used
 };
@@ -591,7 +592,7 @@ void Stage::Add(const StageRider& setup, bool filmed) {
 
   const Build& build = moves.Who();
   me.size = build.size;
-  app_->Build[index] = {.CharacterID = build.who, .Scale = build.size, .IsGoofy = build.goofy, .Weight = build.weight,
+  app_->Build[index] = {.CharacterID = build.who, .Voice = build.voice >= 0 ? build.voice : build.who, .Scale = build.size, .IsGoofy = build.goofy, .Weight = build.weight,
                         .Stats = {}};
   app_->AngerPulses = moves.AngerPulses();
   for (const Build::Effect& e : build.effects) app_->Build[index].Bolts.push_back({e.kind, {e.places[0], e.places[1]}});
@@ -625,7 +626,7 @@ void Stage::Add(const StageRider& setup, bool filmed) {
   controls.input.setPad(&controls.pad), controls.input.setMap(s.map.get());
   const std::array<float, 24> still{};
   for (int i = 0; i < kDebounce; ++i) controls.pad.update(static_cast<int>(still.size()), still.data());
-  r->setInput(&controls.input, nullptr);
+  r->setInput(&controls.input, setup.by == MovedBy::Player ? &controls.device : nullptr);
   r->addFocusBox();
   r->addRiderMetrix();
   if (computer) {
@@ -695,6 +696,11 @@ online::CoursePicture* Stage::Picture(rhi::Device& device) {
 
 bool Stage::DrawsCourse() const { return set_->world && set_->world->Loaded(); }
 
+int Stage::PeakEvent() const {
+  const int peak = event_ - game::kGAMEEVENT_TIME_PEAK1;
+  return peak >= 0 && peak < 6 ? peak : -1;
+}
+
 int Stage::ShownEvent() const {
   if (event_ >= game::kGAMEEVENT_TIME_PEAK1 && event_ < game::kGAMEEVENT_POINTS_PEAK1) return game::kGAMEEVENT_RIVALTIME;
   if (event_ >= game::kGAMEEVENT_POINTS_PEAK1 && event_ < game::kGAMEEVENT_POINTS_PEAK1 + 3) return game::kGAMEEVENT_RIVALPOINTS;
@@ -750,7 +756,9 @@ void Stage::Give(const online::LifeGift& gift) {
     case Kind::SpeedBoost: r.flagEventSpeedBoost(gift.amount); break;
     case Kind::TrickBoost: r.flagEventTrickBoost(gift.amount); break;
     case Kind::Shake: riders_[gift.rider].shake = std::clamp(gift.amount, 0.0f, 1.0f), riders_[gift.rider].shakes = std::clamp(gift.seconds, 0.0f, 60.0f); break;
-    case Kind::Time: break;  // the event's, not a rider's
+    case Kind::Time:  // the event has it already: this shows it, as a checkpoint's (cRiderMetrix::evCheckpoint)
+      if (r.isHuman()) r.RiderMetrix->addHUDfx(game::kHFX_CheckpointTime, static_cast<int>(std::clamp(gift.amount, 0.0f, 3600.0f)), 2.5f, 0);
+      break;
   }
   app_->Current = -1;
 }
@@ -950,6 +958,9 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
   }
   if (s.world && s.world->Loaded()) s.focus->update();
   s.danger->Update();
+  for (const Riding& me : riders_) {
+    if (me.setup.by == MovedBy::Player) me.rider->vibrationUpdate();  // cGame's
+  }
   if (s.world) {
     for (const Riding& me : riders_) {
       if (me.setup.by == MovedBy::Elsewhere && me.there) MeetThings(*me.rider);
@@ -1186,7 +1197,9 @@ StageHit Stage::Hit(size_t rider, u32 id, int mesh, Vec3 place, Vec3 normal, Vec
   info.HitType = game::kHITTYPE_MODEL;
   info.Ipos = Four(place * 100.0f, 1.0f), info.Inorm = Four(normal);
   info.Inst = thing, info.Mesh = mesh, info.Stype = -1;
-  info.Ivel = game::t4Vector::Zero;
+  info.Ivel = info.Iangvel = game::t4Vector::Zero;
+  info.Patch = nullptr;
+  info.SphTree = set_->world->Balls(*thing, mesh);  // a script may let it roll away on them
   if (thing->m_pActiveNode) thing->m_pActiveNode->updateIntersectInfo(info);
   game::tCollideInfo collide;
   collide.Pos = info.Ipos;
@@ -1199,6 +1212,12 @@ StageHit Stage::Hit(size_t rider, u32 id, int mesh, Vec3 place, Vec3 normal, Vec
 }
 
 // The game's own way of looking at somebody else (as its replays do).
+online::Riders::Motors Stage::Rumble() const {
+  if (set_->controls.empty()) return {};
+  const game::cPadDevice& device = set_->controls[0]->device;
+  return {static_cast<float>(device.LargeMotor) / 255.0f, static_cast<float>(device.SmallMotor)};
+}
+
 void Stage::Watch(size_t rider) {
   if (!camera_ || rider >= riders_.size()) return;
   Enter();

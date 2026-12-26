@@ -317,7 +317,7 @@ bool CourseRenderer::SetCourse(const Course& course) {
   lit_.clear();
   figures_.clear();
   riderLightAreas_ = course.riderLight;
-  lamps_ = course.lamps;
+  lamps_ = course.lamps, lampMap_ = course.lampMap;
   trackLook_ = course.tracks;
   look_ = course.look;
   tracks_.clear();
@@ -445,7 +445,9 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
     step(now.add, to.add);
   });
   Approach(sunAreas_, view.position, atOnce, dt, sun_, [](CourseSun& now, const CourseSun& to, auto step) {
-    now.texture = to.texture;
+    now.texture = to.texture, now.uvFrom = to.uvFrom, now.uvTo = to.uvTo, now.zooms = to.zooms, now.rayTexture = to.rayTexture;
+    step(now.rayColour, to.rayColour);
+    step(now.rayStrength, to.rayStrength);
     step(now.direction, to.direction);
     step(now.colour, to.colour);
     step(now.strength, to.strength);
@@ -459,6 +461,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
           &CourseSnowfall::gusts, &CourseSnowfall::fall, &CourseSnowfall::driftFall, &CourseSnowfall::driftSize}) {
       step(now.*part, to.*part);
     }
+    now.reach = to.reach, now.glows = to.glows;
     step(now.flakeColour, to.flakeColour);
     step(now.driftColour, to.driftColour);
   });
@@ -582,6 +585,7 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
       for (size_t t = 0; t < now.sun.terms.size(); ++t) step(now.sun.terms[t], to.sun.terms[t]), step(now.shade.terms[t], to.shade.terms[t]), step(now.inside.terms[t], to.inside.terms[t]);
       step(now.rim, to.rim);
       step(now.strength, to.strength);
+      step(now.steady, to.steady);
       now.beams = to.beams, now.strongestOnly = to.strongestOnly;
     });
     LightAround light;
@@ -591,13 +595,33 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
       Vec3 from, colour;
       float strength = 0.0f;
     };
+    // Lamps that only colour the light of the others (SSX Tricky's getLightsAt).
+    lampsNear_.clear();
+    if (lampMap_.size > 0.0f) {
+      for (const u32 lamp : lampMap_.At(middle)) lampsNear_.push_back(&lamps_[lamp]);
+    } else {
+      for (const CourseLamp& lamp : lamps_) lampsNear_.push_back(&lamp);
+    }
+    Vec3 tint{1, 1, 1};
+    for (const CourseLamp* of : lampsNear_) {
+      const CourseLamp& lamp = *of;
+      Vec3 from;
+      if (const float power = lamp.tints ? LampAt(lamp, middle, from) : 0.0f; power > 0.0f) tint = tint + lamp.colour * power;
+    }
+    tint = {std::clamp(tint.x, 0.0f, 1.0f), std::clamp(tint.y, 0.0f, 1.0f), std::clamp(tint.z, 0.0f, 1.0f)};
+    const auto tinted = [&](Vec3 c) { return Vec3{c.x * tint.x, c.y * tint.y, c.z * tint.z}; };
+    for (Vec3& term : light.terms) term = tinted(term);
+    light.terms[0] = light.terms[0] + lit.light.steady;
     std::array<Shine, kMostLamps> strongest;
-    for (const CourseLamp& lamp : lamps_) {
+    for (const CourseLamp* of : lampsNear_) {
+      const CourseLamp& lamp = *of;
+      if (lamp.tints) continue;
       Shine shine{.colour = lamp.colour};
       const float power = LampAt(lamp, middle, shine.from);
       if (!(power > 0.0f)) continue;
-      shine.colour = lamp.colour * std::min(power, 5.0f);
-      shine.strength = power * Length(lamp.colour);
+      const Vec3 colour = lamp.tinted ? tinted(lamp.colour) : lamp.colour;
+      shine.colour = colour * std::min(power, 5.0f);
+      shine.strength = power * Length(colour);
       for (Shine& s : strongest) {
         if (shine.strength > s.strength) std::swap(shine, s);
       }
@@ -605,6 +629,7 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
     if (lit.light.strongestOnly) {
       const auto bright = [](Vec3 colour) { return std::abs(colour.x + colour.y + colour.z); };
       light.beams = lit.light.beams;
+      for (LightAround::Beam& b : light.beams) b.colour = tinted(b.colour);
       for (const Shine& s : strongest) {
         LightAround::Beam next{s.from, s.colour};
         if (!(s.strength > 0.0f)) continue;

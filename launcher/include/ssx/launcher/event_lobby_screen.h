@@ -27,13 +27,20 @@ struct LobbyMap {
   std::string detail;  // a short line beside it, e.g. "Peak 1 · Race"; may be empty
   std::string image;
   std::string contentId = {};  // what SSX Online loads it by ("<game>/course/<code>"); empty if it can't yet
-  EventType event = EventType::Race;  // the kind of event its game has it for; any kind can be held on it
+  EventType event = EventType::Race;  // the kind of event its game has it for; any kind can be held on it.
+                                      // Listed once for each kind (MapFor), it is only held as that kind
   bool operator==(const LobbyMap&) const = default;
 };
+// Which of `maps` to show for a kind of event on the one at `index`: another with the same content id if that is the one
+// for it, such as the race and the showoff down the same peak, else the same one.
+int MapFor(const std::vector<LobbyMap>& maps, int index, EventType type);
+// Whether it is listed once for each kind of event.
+bool HasMapForEach(const std::vector<LobbyMap>& maps, int index);
 struct LobbyCharacter {
   std::string name;
   std::string image;
   std::string contentId = {};  // what SSX Online loads them by ("<game>/rider/<name>"); empty if it can't yet
+  bool cheat = false;          // no computer rider is them
   bool operator==(const LobbyCharacter&) const = default;
 };
 
@@ -214,7 +221,8 @@ public:
   // Devices the app should claim for guests (InputMapper::SetClaimedSources).
   std::vector<ui::InputSource> GuestSources() const;
   const EventSettings& Settings() const { return settings_; }
-  void SetEventType(EventType type) { settings_.type = type; }
+  // Goes to the same map listed for that kind, if there is one (MapFor).
+  void SetEventType(EventType type);
   // What was chosen of the current game's options; nothing for those that are as the game has them.
   std::map<std::string, std::string> Choices() const;
   bool InEventSettings() const { return panel_ == Panel::EventSettings; }
@@ -297,7 +305,7 @@ private:
   MapChoice map_;
   EventSettings settings_;
   int otherOpponents_ = 0;  // of the other kind of lobby
-  std::map<std::string, std::map<std::string, std::string>> choices_;  // by game and option
+  std::map<std::string, std::map<std::string, std::string>> choices_, otherChoices_;  // by game and option; the other kind of lobby's
   std::vector<const LobbyOption*> Options() const;  // that matter in this kind of event
   std::string EventSummary() const;
   std::array<LobbySeat, kMaxLocalPlayers> seats_{};

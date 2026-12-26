@@ -199,7 +199,7 @@ public:
 class cBENewPlayerInterface : public cBEInterface {
 public:
     bool isFirstTimeWC(int) const { return false; }
-    bool getUseDualShock(int) const { return false; }
+    bool getUseDualShock(int) const { return true; } // whether to is the app's business
     int getRiderCharID(int rider) const;
     int getRiderCheatCharID(int rider) const;
     static bool isMissionMan(int) { return false; }
@@ -342,9 +342,22 @@ inline cCamTriggerMan gCamTriggerMan;
 
 class cPadDevice {
 public:
-    void clearAllVibrations() {}
-    int numActuators() const { return 0; }
-    void setActuator(int, float) {}
+    void clearAllVibrations() { SmallMotor = LargeMotor = 0; }
+    int numActuators() const { return 2; }
+    void setActuator(int actuator, float strength) // cPS2PadDevice's (input/ps2pad.cpp)
+    {
+        if (actuator == 1) {
+            SmallMotor = strength != 0.0f ? 1 : 0;
+        } else {
+            LargeMotor = 0;
+            if (strength != 0.0f) {
+                float speed = strength * 205.0f + 50.0f;
+                LargeMotor = static_cast<int>(speed < 50.0f ? 50.0f : speed > 255.0f ? 255.0f : speed);
+            }
+        }
+    }
+    int SmallMotor = 0; // on or off
+    int LargeMotor = 0; // off, or 50 to 255
 };
 
 // ---- Sound: what there is to hear is noted down, for ../sounds.cpp to tell the sound system
@@ -737,6 +750,7 @@ public:
 // Who rides (cBECharacterInterface and cBEStatInterface keep it in the game).
 struct tRiderBuild {
     int CharacterID;
+    int Voice; // whose, by the same numbers: a rider's from another game can be one of these
     float Scale;
     bool IsGoofy;
     int Weight;

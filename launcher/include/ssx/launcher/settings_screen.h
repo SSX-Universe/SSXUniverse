@@ -101,7 +101,7 @@ public:
   static ui::WidgetId GameTabId(std::string_view gameId) { return ui::HashId(std::string("game_tab:") + std::string(gameId)); }
   static constexpr std::string_view kLauncherTab = "launcher";
   // SSX Online's rows on the Games page.
-  enum class OnlineRow { RenderDistance, RiderDetail, Names, Speed };
+  enum class OnlineRow { RenderDistance, RiderDetail, Names, Speed, Vibration };
   static ui::WidgetId OnlineRowId(OnlineRow row) { return ui::HashId("online_setting", static_cast<int>(row)); }
   static ui::WidgetId UninstallId() { return ui::HashId("game_uninstall"); }
   static ui::WidgetId ResetKeysId() { return ui::HashId("game_reset_keys"); }

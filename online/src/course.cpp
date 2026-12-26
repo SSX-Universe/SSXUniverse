@@ -46,11 +46,20 @@ bool ValidCourse(const Course& course, std::string* error) {
   const auto picture = [&](i32 texture) { return inList(texture, course.textures.size()); };
   for (const CourseHalo& h : course.halos) {
     if (!picture(h.texture) || !inList(h.motion, course.motions.size())) return fail("a halo's texture or motion is missing");
+    if (!(h.strength < 100.0f)) return fail("a halo is damaged");  // it is drawn once for each 1 of it
   }
   for (const CourseLamp& l : course.lamps) {
     if (!(l.reach > 0.0f && l.reach < 1e4f) || !(l.strength >= 0.0f && l.strength < 1e6f) || !(std::abs(l.place.x) + std::abs(l.place.y) + std::abs(l.place.z) < 1e6f) ||
         !(Length(l.direction) < 2.0f) || !(Length(l.colour) < 1e3f)) {
       return fail("a lamp is damaged");
+    }
+  }
+  if (const CourseLampMap& m = course.lampMap; m.size != 0.0f) {
+    constexpr u32 kMost = 1u << 14;  // squares along a side
+    if (!(m.size > 0.0f) || !std::isfinite(m.size) || !std::isfinite(m.corner.x) || !std::isfinite(m.corner.y) || m.across == 0 || m.down == 0 || m.across > kMost || m.down > kMost ||
+        m.first.size() != size_t{m.across} * m.down + 1 || m.first.back() != m.lamps.size() || !std::is_sorted(m.first.begin(), m.first.end()) ||
+        !std::all_of(m.lamps.begin(), m.lamps.end(), [&](u32 lamp) { return lamp < course.lamps.size(); })) {
+      return fail("the map of its lamps is damaged");
     }
   }
   if (!picture(course.tracks.texture) || course.tracks.points > 1024 || !(course.tracks.spacing > 0.0f)) return fail("the tracks are damaged");
@@ -142,7 +151,14 @@ bool ValidCourse(const Course& course, std::string* error) {
       !ValidAreas(course.snowfall) || !ValidAreas(course.glitter) || !ValidAreas(course.riderLight) || !ValidAreas(course.wind))
     return fail("a map of the course's areas is damaged");
   for (const CourseSun& s : course.sun.values) {
-    if (!picture(s.texture)) return fail("the sun's texture is missing");
+    if (!picture(s.texture) || !picture(s.rayTexture)) return fail("the sun's texture is missing");
+  }
+  for (const CourseSunRay& r : course.sunRays) {
+    if (!std::isfinite(r.angle) || !std::isfinite(r.strength)) return fail("the sun's rays are damaged");
+  }
+  if (!std::is_sorted(course.sunRays.begin(), course.sunRays.end(), [](const CourseSunRay& a, const CourseSunRay& b) { return a.angle < b.angle; })) return fail("the sun's rays are out of order");
+  for (const CourseSnowfall& s : course.snowfall.values) {
+    if (!(s.reach >= 0.0f && s.reach < 1e3f) || !std::isfinite(s.flakes)) return fail("the falling snow is damaged");
   }
   for (const CourseFog& f : course.fog.values) {
     if (!(f.nearDistance > 0.0f) || !(f.farDistance > f.nearDistance)) return fail("a fog has no depth");
@@ -160,6 +176,14 @@ void LightAround::Add(Vec3 from, Vec3 colour) {
   const float add[10] = {kEven - 0.247708f * up, across, -across, 0.743125f * up, kProducts * from.x * from.y, kProducts * from.x * from.z,
                          kProducts * from.y * from.z, kLinear * from.x, kLinear * from.y, kLinear * from.z};
   for (size_t i = 0; i < terms.size(); ++i) terms[i] = terms[i] + colour * add[i];
+}
+
+std::span<const u32> CourseLampMap::At(Vec3 place) const {
+  if (!(size > 0.0f) || across == 0 || down == 0) return {};
+  const auto square = [&](float along, u32 count) { return static_cast<size_t>(std::clamp(std::floor(along / size), 0.0f, static_cast<float>(count - 1))); };
+  if (!std::isfinite(place.x) || !std::isfinite(place.y)) return {};
+  const size_t at = square(place.y - corner.y, down) * across + square(place.x - corner.x, across);
+  return std::span<const u32>(lamps).subspan(first[at], first[at + 1] - first[at]);
 }
 
 float LampAt(const CourseLamp& lamp, Vec3 place, Vec3& towards) {

@@ -155,7 +155,9 @@ ui::WidgetId EventLobbyScreen::ScrollBarId() { return ui::HashId("lobby_picker_s
 
 void EventLobbyScreen::Reset(LobbyKind kind) {
   // A party has no computer riders unless the host asks for them; Single Event keeps its own number.
-  if (kind != kind_) std::swap(settings_.opponents, otherOpponents_);
+  // Neither has the other's rules, nor those of a party that was somebody else's.
+  if (Follows()) choices_.clear();
+  if (kind != kind_) std::swap(settings_.opponents, otherOpponents_), std::swap(choices_, otherChoices_);
   kind_ = kind;
   party_ = {};
   ready_ = false;
@@ -166,6 +168,25 @@ void EventLobbyScreen::Reset(LobbyKind kind) {
   panel_ = Panel::None;
   closedPanel_ = Panel::None;
   focusPanel_ = false;
+}
+
+int MapFor(const std::vector<LobbyMap>& maps, int index, EventType type) {
+  if (index < 0 || index >= static_cast<int>(maps.size())) return index;
+  const LobbyMap& map = maps[static_cast<size_t>(index)];
+  if (map.event == type || map.contentId.empty()) return index;
+  const auto other = std::find_if(maps.begin(), maps.end(), [&](const LobbyMap& m) { return m.contentId == map.contentId && m.event == type; });
+  return other != maps.end() ? static_cast<int>(other - maps.begin()) : index;
+}
+
+bool HasMapForEach(const std::vector<LobbyMap>& maps, int index) {
+  if (index < 0 || index >= static_cast<int>(maps.size())) return false;
+  const LobbyMap& map = maps[static_cast<size_t>(index)];
+  return !map.contentId.empty() && std::any_of(maps.begin(), maps.end(), [&](const LobbyMap& m) { return m.contentId == map.contentId && m.event != map.event; });
+}
+
+void EventLobbyScreen::SetEventType(EventType type) {
+  settings_.type = type;
+  if (const std::vector<LobbyMap>* maps = TabMaps(map_.tab)) map_.index = MapFor(*maps, map_.index, type);
 }
 
 bool EventLobbyScreen::PickGame(const std::string& id) {
@@ -183,7 +204,7 @@ bool EventLobbyScreen::PickMap(const std::string& contentId) {
     const std::vector<LobbyMap>& maps = *TabMaps(tab);
     for (size_t i = 0; i < maps.size(); ++i) {
       if (maps[i].contentId != contentId) continue;
-      map_ = {tab, static_cast<int>(i)};
+      map_ = {tab, MapFor(maps, static_cast<int>(i), settings_.type)};
       return true;
     }
   }
@@ -666,11 +687,11 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
   int row = 0;
   if (kind_ == LobbyKind::SingleEvent) {
     int type = static_cast<int>(settings_.type);
-    if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) settings_.type = static_cast<EventType>(type);
+    if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) SetEventType(static_cast<EventType>(type));
     ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
   } else {  // only between players; who doesn't host sees what the host chose
     int type = static_cast<int>(settings_.type);
-    if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes) && !Follows()) settings_.type = static_cast<EventType>(type);
+    if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes) && !Follows()) SetEventType(static_cast<EventType>(type));
     int opponents = settings_.opponents;
     if (ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", opponents, 0, kMaxOpponents, 1, "") && !Follows()) settings_.opponents = opponents;
   }
@@ -834,6 +855,7 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
     }
     if (ia.clicked) {
       map_ = {pickerTab_, i};
+      if (HasMapForEach(maps, i)) settings_.type = maps[static_cast<size_t>(i)].event;
       ClosePanel();
     }
     if (i == pickerScroll_) ui.LinkNav(id, ui::NavDirection::Up, i == 0 ? MapTabId(pickerTab_) : MapEntryId(i - 1));
@@ -1041,10 +1063,9 @@ void EventLobbyScreen::DrawPreviews(Frame& f) {
     text(theme_.fontSemiBold, 22 * s, 62.0f, theme_.textDim, sub);
   };
 
-  // Whom this player rides as stands there already.
-  if (!HasScene()) card(kMargin, "CHARACTER", CharacterName(0), CharacterSourceName(0), CharacterImage(0));
+  card(kMargin, "CHARACTER", CharacterName(0), CharacterSourceName(0), CharacterImage(0));
   const std::string detail = MapDetail();
-  card(HasScene() ? kMargin : kMargin + kPreviewWidth + kPreviewGap, "MAP", MapName(), detail.empty() ? MapSourceName() : MapSourceName() + kDot + detail, MapImage());
+  card(kMargin + kPreviewWidth + kPreviewGap, "MAP", MapName(), detail.empty() ? MapSourceName() : MapSourceName() + kDot + detail, MapImage());
 }
 
 // Who is in the lobby, top right. Local seats only for now; online lobbies add remote players.
