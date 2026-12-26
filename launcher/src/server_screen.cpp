@@ -286,39 +286,29 @@ bool ServerScreen::DrawFilters(const Frame& f, const LobbyContent& content, ui::
     const Head& h = heads[i];
     const bool drops = h.opens != Filter::None;
     if (!drops) x = f.x + f.width - h.width;  // at the end of the row
-    const Rect r = f.R(x, kPageTop, h.width, kTabHeight);
-    const ui::Interaction ia = f.ui.Interact(h.id, r);
-    if (drops && filter_ == h.opens) filterX_ = x, filterWidth_ = h.width;
-    if (ia.clicked && drops) {
-      filter_ = h.opens;
-      filterX_ = x, filterWidth_ = h.width;
-      int chosen = event_;
-      if (h.opens == Filter::Game) {
-        chosen = 0;
-        int entry = 0;
-        for (const LobbyGame& g : content.games) {
-          if (!g.listedOnly && (++entry, g.id == gameId_)) chosen = entry;
-        }
-      }
-      focusNext_ = FilterEntryId(chosen);
-    } else if (ia.clicked) {
-      refresh = true;
-    }
-    const bool open = drops && filter_ == h.opens;
-    const float hot = f.ui.Animate(h.id ^ 0x3C3C3C3Cu, ia.focused || open ? 1.0f : 0.0f);
-    f.canvas.FillRect(r, theme_.RowFill(theme_.Ink(0.07f + 0.08f * hot), hot), theme_.Round(10 * s));
-    if ((ia.focused && f.ui.UsingNav()) || open) f.canvas.StrokeRect(r, theme_.accent, 2 * s, theme_.Round(10 * s));
-    const float middle = kPageTop + kTabHeight * 0.5f - 1;
     if (drops) {
-      const float labelW = f.canvas.MeasureText(theme_.fontSemiBold, 24 * s, h.label) / s;
-      f.Say(theme_.fontSemiBold, 24, x + 18, middle, h.width * 0.4f, theme_.OnRow(theme_.textDim, hot), h.label);
-      f.Say(theme_.fontSemiBold, 28, x + h.width - 52, middle, h.width - labelW - 86, theme_.OnRow(theme_.textPrimary, hot), h.value, Frame::Side::Right);
-      const Vec2 tip((x + h.width - 28) * s, (middle + 5) * s);
-      const Color line = theme_.OnRow(theme_.accent, hot);
-      f.canvas.DrawLine(tip + Vec2(-8 * s, -8 * s), tip, 3 * s, line);
-      f.canvas.DrawLine(tip, tip + Vec2(8 * s, -8 * s), 3 * s, line);
+      if (filter_ == h.opens) filterX_ = x, filterWidth_ = h.width;
+      if (detail::DropDownButton(f, theme_, h.id, Rect(x, kPageTop, h.width, kTabHeight), h.label, h.value, filter_ == h.opens)) {
+        filter_ = h.opens;
+        filterX_ = x, filterWidth_ = h.width;
+        int chosen = event_;
+        if (h.opens == Filter::Game) {
+          chosen = 0;
+          int entry = 0;
+          for (const LobbyGame& g : content.games) {
+            if (!g.listedOnly && (++entry, g.id == gameId_)) chosen = entry;
+          }
+        }
+        focusNext_ = FilterEntryId(chosen);
+      }
     } else {
-      f.Say(theme_.fontSemiBold, 28, x + h.width * 0.5f, middle, h.width - 16, theme_.OnRow(theme_.textPrimary, hot), h.value, Frame::Side::Centre);
+      const Rect r = f.R(x, kPageTop, h.width, kTabHeight);
+      const ui::Interaction ia = f.ui.Interact(h.id, r);
+      refresh = refresh || ia.clicked;
+      const float hot = f.ui.Animate(h.id ^ 0x3C3C3C3Cu, ia.focused ? 1.0f : 0.0f);
+      f.canvas.FillRect(r, theme_.RowFill(theme_.Ink(0.07f + 0.08f * hot), hot), theme_.Round(10 * s));
+      if (ia.focused && f.ui.UsingNav()) f.canvas.StrokeRect(r, theme_.accent, 2 * s, theme_.Round(10 * s));
+      f.Say(theme_.fontSemiBold, 28, x + h.width * 0.5f, kPageTop + kTabHeight * 0.5f - 1, h.width - 16, theme_.OnRow(theme_.textPrimary, hot), h.value, Frame::Side::Centre);
     }
     f.ui.LinkNav(h.id, ui::NavDirection::Left, i > 0 ? heads[i - 1].id : QuickMatchId());
     if (i + 1 < heads.size()) f.ui.LinkNav(h.id, ui::NavDirection::Right, heads[i + 1].id);
@@ -329,45 +319,20 @@ bool ServerScreen::DrawFilters(const Frame& f, const LobbyContent& content, ui::
 }
 
 void ServerScreen::DrawFilterList(const Frame& f, const LobbyContent& content) {
-  ui::Context& ui = f.ui;
-  render::Canvas& c = f.canvas;
-  const float s = f.s;
   const bool events = filter_ == Filter::Event;
   std::vector<std::string> names = {"All"}, ids = {""};
   for (int i = 0; events && i < static_cast<int>(EventType::Count); ++i) names.push_back(EventTypeName(static_cast<EventType>(i)));
   for (const LobbyGame& g : content.games) {
     if (!events && !g.listedOnly) names.push_back(g.name), ids.push_back(g.id);
   }
-  const int count = static_cast<int>(names.size());
-  constexpr float kInset = 8.0f, kEntryGap = 4.0f;
-  const float x = filterX_, y = kPageTop + kTabHeight + 6.0f, width = filterWidth_;
-  const float entryH = std::min(56.0f, (f.H - 24.0f - y - 2 * kInset) / static_cast<float>(count) - kEntryGap);
-  const float height = static_cast<float>(count) * (entryH + kEntryGap) - kEntryGap + 2 * kInset;
-  const Rect box = f.R(x, y, width, height);
-  c.FillRect(f.R(x - 6, y - 2, width + 12, height + 14), Color(0, 0, 0, 0.35f), theme_.Round(16 * s));  // shadow
-  c.FillRect(box, theme_.panel.WithAlpha(1.0f), theme_.Round(12 * s));
-  c.StrokeRect(box, theme_.Ink(0.16f), 1.5f * s, theme_.Round(12 * s));
-
-  bool close = ui.Input().navCancel || (ui.Input().mousePressed && !box.Contains(ui.Input().mousePos));
-  for (int i = 0; i < count; ++i) {
-    const Rect r = f.R(x + kInset, y + kInset + static_cast<float>(i) * (entryH + kEntryGap), width - 2 * kInset, entryH);
-    const ui::WidgetId id = FilterEntryId(i);
-    const ui::Interaction ia = ui.Interact(id, r);
-    const bool chosen = events ? i == event_ : ids[static_cast<size_t>(i)] == gameId_;
-    const float hot = ui.Animate(id ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
-    c.FillRect(r, theme_.RowFill(theme_.Ink(0.03f + 0.10f * hot), hot), theme_.Round(8 * s));
-    if (chosen) c.FillRect(Rect(r.x, r.y + 12 * s, 5 * s, r.h - 24 * s), theme_.accent, 2.5f * s);
-    if (ia.focused && ui.UsingNav()) c.StrokeRect(r, theme_.accent, 2 * s, theme_.Round(8 * s));
-    f.Say(theme_.fontSemiBold, 28, r.x / s + 20, r.Center().y / s - 1, r.w / s - 32, theme_.OnRow(chosen || hot > 0.5f ? theme_.textPrimary : theme_.textDim, hot), names[static_cast<size_t>(i)]);
-    ui.LinkNav(id, ui::NavDirection::Up, i > 0 ? FilterEntryId(i - 1) : id);
-    ui.LinkNav(id, ui::NavDirection::Down, i + 1 < count ? FilterEntryId(i + 1) : id);
-    if (!ia.clicked) continue;
-    if (events) event_ = i;
-    else gameId_ = ids[static_cast<size_t>(i)];
+  const int chosen = events ? event_ : static_cast<int>(std::find(ids.begin(), ids.end(), gameId_) - ids.begin());
+  const detail::DropDownPick pick = detail::DropDownList(f, theme_, Rect(filterX_, kPageTop, filterWidth_, kTabHeight), names, chosen, &FilterEntryId);
+  if (pick.entry >= 0) {
+    if (events) event_ = pick.entry;
+    else gameId_ = ids[static_cast<size_t>(pick.entry)];
     scroll_ = 0;
-    close = true;
   }
-  if (!close) return;
+  if (!pick.close) return;
   focusNext_ = events ? EventFilterId() : GameFilterId();
   filter_ = Filter::None;
 }

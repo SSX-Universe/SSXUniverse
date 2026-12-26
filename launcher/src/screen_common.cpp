@@ -213,4 +213,66 @@ void DrawNote(const ScreenFrame& f, const ui::Theme& theme, float x, float y, st
                             theme.textDim, text);
 }
 
+namespace {
+
+// Centred on `y`, made smaller if it is wider than `room` (virtual units).
+void Fitted(const ScreenFrame& f, render::FontId font, float px, float x, float y, float room, Color colour, std::string_view text, bool toTheRight) {
+  px *= f.s;
+  if (const float w = f.canvas.MeasureText(font, px, text); w > room * f.s && w > 0.0f) px *= std::max(0.0f, room * f.s) / w;
+  const float w = toTheRight ? f.canvas.MeasureText(font, px, text) : 0.0f;
+  f.canvas.DrawTextBaseline(font, px, Vec2(x * f.s - w, f.CapBaseline(font, px, y * f.s)), colour, text);
+}
+
+}  // namespace
+
+bool DropDownButton(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& at, std::string_view label, std::string_view value, bool open) {
+  const float s = f.s;
+  const Rect r = f.R(at.x, at.y, at.w, at.h);
+  const ui::Interaction ia = f.ui.Interact(id, r);
+  open = open || ia.clicked;
+  const float hot = f.ui.Animate(id ^ 0x3C3C3C3Cu, ia.focused || open ? 1.0f : 0.0f);
+  f.canvas.FillRect(r, theme.RowFill(theme.Ink(0.07f + 0.08f * hot), hot), theme.Round(10 * s));
+  if ((ia.focused && f.ui.UsingNav()) || open) f.canvas.StrokeRect(r, theme.accent, 2 * s, theme.Round(10 * s));
+  const float middle = at.y + at.h * 0.5f - 1;
+  const float labelW = std::min(at.w * 0.4f, f.canvas.MeasureText(theme.fontSemiBold, 24 * s, label) / s);
+  Fitted(f, theme.fontSemiBold, 24, at.x + 18, middle, at.w * 0.4f, theme.OnRow(theme.textDim, hot), label, false);
+  Fitted(f, theme.fontSemiBold, 28, at.x + at.w - 52, middle, at.w - labelW - 86, theme.OnRow(theme.textPrimary, hot), value, true);
+  const Vec2 tip((at.x + at.w - 28) * s, (middle + 5) * s);
+  const Color line = theme.OnRow(theme.accent, hot);
+  f.canvas.DrawLine(tip + Vec2(-8 * s, -8 * s), tip, 3 * s, line);
+  f.canvas.DrawLine(tip, tip + Vec2(8 * s, -8 * s), 3 * s, line);
+  return ia.clicked;
+}
+
+DropDownPick DropDownList(const ScreenFrame& f, const ui::Theme& theme, const Rect& button, std::span<const std::string> names, int chosen, ui::WidgetId (*entryId)(int)) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  const int count = static_cast<int>(names.size());
+  constexpr float kInset = 8.0f, kEntryGap = 4.0f;
+  const float x = button.x, y = button.y + button.h + 6.0f, width = button.w;
+  const float entryH = std::min(56.0f, (f.H - 24.0f - y - 2 * kInset) / static_cast<float>(std::max(count, 1)) - kEntryGap);
+  const float height = static_cast<float>(count) * (entryH + kEntryGap) - kEntryGap + 2 * kInset;
+  const Rect box = f.R(x, y, width, height);
+  c.FillRect(f.R(x - 6, y - 2, width + 12, height + 14), Color(0, 0, 0, 0.35f), theme.Round(16 * s));  // shadow
+  c.FillRect(box, theme.panel.WithAlpha(1.0f), theme.Round(12 * s));
+  c.StrokeRect(box, theme.Ink(0.16f), 1.5f * s, theme.Round(12 * s));
+
+  DropDownPick pick{.close = ui.Input().navCancel || (ui.Input().mousePressed && !box.Contains(ui.Input().mousePos))};
+  for (int i = 0; i < count; ++i) {
+    const Rect r = f.R(x + kInset, y + kInset + static_cast<float>(i) * (entryH + kEntryGap), width - 2 * kInset, entryH);
+    const ui::WidgetId id = entryId(i);
+    const ui::Interaction ia = ui.Interact(id, r);
+    const float hot = ui.Animate(id ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
+    c.FillRect(r, theme.RowFill(theme.Ink(0.03f + 0.10f * hot), hot), theme.Round(8 * s));
+    if (i == chosen) c.FillRect(Rect(r.x, r.y + 12 * s, 5 * s, r.h - 24 * s), theme.accent, 2.5f * s);
+    if (ia.focused && ui.UsingNav()) c.StrokeRect(r, theme.accent, 2 * s, theme.Round(8 * s));
+    Fitted(f, theme.fontSemiBold, 28, r.x / s + 20, r.Center().y / s - 1, r.w / s - 32, theme.OnRow(i == chosen || hot > 0.5f ? theme.textPrimary : theme.textDim, hot), names[static_cast<size_t>(i)], false);
+    ui.LinkNav(id, ui::NavDirection::Up, i > 0 ? entryId(i - 1) : id);
+    ui.LinkNav(id, ui::NavDirection::Down, i + 1 < count ? entryId(i + 1) : id);
+    if (ia.clicked) pick = {.close = true, .entry = i};
+  }
+  return pick;
+}
+
 }  // namespace ssx::launcher::detail

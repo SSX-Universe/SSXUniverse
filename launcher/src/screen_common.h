@@ -5,6 +5,8 @@
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
 
+#include <span>
+#include <string>
 #include <string_view>
 
 namespace ssx::launcher::detail {
@@ -61,5 +63,16 @@ void DrawHeading(const ScreenFrame& f, const ui::Theme& theme, float x, float y,
 
 // Small dim line of text, used for notes under a settings page. Shrunk if the screen ends first.
 void DrawNote(const ScreenFrame& f, const ui::Theme& theme, float x, float y, std::string_view text);
+
+// A button that shows what is chosen and opens a list of what else there is, in virtual units. Whether it was pressed.
+bool DropDownButton(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, const Rect& at, std::string_view label, std::string_view value, bool open);
+
+// The list of an open one, under its button. Draw it last, with everything behind it inert
+// (ui::Context::SetInteractionEnabled). Every entry of the list needs an id of its own.
+struct DropDownPick {
+  bool close = false;
+  int entry = -1;  // -1 if it was left as it was
+};
+DropDownPick DropDownList(const ScreenFrame& f, const ui::Theme& theme, const Rect& button, std::span<const std::string> names, int chosen, ui::WidgetId (*entryId)(int));
 
 }  // namespace ssx::launcher::detail
