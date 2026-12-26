@@ -14,6 +14,7 @@
 #include "wscript/wscriptman.h"
 #include "main/sectionman.h"
 #include "world/world.h"
+#include "world/wscriptcache.h"
 #include "worldpainter/worldpainterquery.h"
 #include "ssx/core/log.h"
 
@@ -260,6 +261,11 @@ void cGame::sectionLoaded(unsigned int section)
     ssx::log::Debug("SSX 3: the world's section {} is loaded", World ? World->getSectionName(section) : "?");
     if (AI != 0 && AI->getFocusMan() != 0) {
         AI->getFocusMan()->forceupdate();
+    }
+    // ONLINE: the challenges of a section put their things away as soon as it is there, not only once the race has come to
+    // it (cSectionMan::changeMode): it can be seen before, and other riders may be in it.
+    if (cWScriptMan::TheWScriptMan != 0 && World != 0 && World->getWScriptCache()->isResolved(section)) {
+        cWScriptMan::TheWScriptMan->updateWorld();
     }
 }
 

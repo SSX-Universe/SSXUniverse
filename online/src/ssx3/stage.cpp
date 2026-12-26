@@ -695,6 +695,11 @@ online::CoursePicture* Stage::Picture(rhi::Device& device) {
 
 bool Stage::DrawsCourse() const { return set_->world && set_->world->Loaded(); }
 
+int Stage::PeakEvent() const {
+  const int peak = event_ - game::kGAMEEVENT_TIME_PEAK1;
+  return peak >= 0 && peak < 6 ? peak : -1;
+}
+
 int Stage::ShownEvent() const {
   if (event_ >= game::kGAMEEVENT_TIME_PEAK1 && event_ < game::kGAMEEVENT_POINTS_PEAK1) return game::kGAMEEVENT_RIVALTIME;
   if (event_ >= game::kGAMEEVENT_POINTS_PEAK1 && event_ < game::kGAMEEVENT_POINTS_PEAK1 + 3) return game::kGAMEEVENT_RIVALPOINTS;

@@ -5,14 +5,14 @@
 
 namespace ssx::games::ssx3 {
 
-enum class CourseType { Race, Slopestyle, BigAir, HalfPipe, Backcountry, PeakRace };
+enum class CourseType { Race, Slopestyle, BigAir, HalfPipe, Backcountry, PeakRace, PeakJam };
 const char* CourseTypeName(CourseType type);
 bool ScoredByPoints(CourseType type);  // rather than by time
 
 // One of SSX 3's event courses. A stand-in for the content provider the host API will
 // define (ROADMAP Phase 9): plain facts about the game, no game data.
 struct EventCourse {
-  const char* code;       // the game's own course code, e.g. "ARA1"; empty for peak races.
+  const char* code;       // the game's own course code, e.g. "ARA1"; empty for the events down a whole peak
                           // Also the course's picture: <art>/courses/<code>.tga
   const char* name;       // full name
   const char* shortName;  // the game's short name

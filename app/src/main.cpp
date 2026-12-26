@@ -762,7 +762,7 @@ int Run(Options opt) {
       ssx3.maps.push_back({course.name, std::format("Peak {}  \xC2\xB7  {}",course.peak, games::ssx3::CourseTypeName(course.type)),
                             *course.code ? std::format("{}/{}.tga", install::kArtCoursesDir, course.code) : std::string(),
                             *course.code ? online::ssx3::OnlineCourseId(course.code)
-                            : course.type == games::ssx3::CourseType::PeakRace ? online::ssx3::OnlinePeakCourseId(course.peak)
+                            : course.type == games::ssx3::CourseType::PeakRace || course.type == games::ssx3::CourseType::PeakJam ? online::ssx3::OnlinePeakCourseId(course.peak)
                                                                                : std::string(),
                             games::ssx3::ScoredByPoints(course.type) ? launcher::EventType::Slopestyle : launcher::EventType::Race});
     }

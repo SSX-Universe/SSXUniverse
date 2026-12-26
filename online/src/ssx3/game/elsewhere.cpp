@@ -175,6 +175,9 @@ void cSectionMan::changeMode()
     mModeReset = false;
     cWScriptMan::TheWScriptMan->initMissions();
     cWScriptMan::TheWScriptMan->runGlobalScripts();
+    // Its loseFocus, which follows: Conquer the Mountain's challenges put their gates and other things away.
+    cWScriptMan::TheWScriptMan->purgeMissions();
+    cWScriptMan::TheWScriptMan->setupMissions();
 }
 
 // world/worldinterface.cpp: the course's lights forget what they lit when things go. The riders keep no lights here.

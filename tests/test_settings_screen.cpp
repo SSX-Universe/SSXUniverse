@@ -1299,7 +1299,7 @@ SSX_TEST(LobbyPicturesResolveAgainstTheInstallsArtFolder) {
 SSX_TEST(Ssx3SuppliesItsEventCourses) {
   const std::vector<games::ssx3::EventCourse>& courses = games::ssx3::EventCourses();
   CHECK(!courses.empty());
-  CHECK_EQ(courses.size(), 20u);
+  CHECK_EQ(courses.size(), 23u);  // 17 courses, and a race and a jam down each peak
   CHECK(std::string(courses.front().code) == "ARA1");
   CHECK(std::string(courses.front().name) == "Snow Jam");
   for (const games::ssx3::EventCourse& course : courses) CHECK(course.peak >= 1 && course.peak <= 3);
@@ -1310,6 +1310,36 @@ SSX_TEST(Ssx3SuppliesItsEventCourses) {
   for (size_t i = 0; i < characters.size(); ++i) CHECK_EQ(characters[i].id, static_cast<int>(i));
   CHECK(std::string(characters[0].name) == "Moby Jones");      // CHARDB's first record
   CHECK(std::string(characters[19].name) == "Svelte Luther");  // same executable name as Luther
+}
+
+// The race and the showoff down the same peak are two entries for one content id.
+SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
+  using launcher::EventType;
+  const std::vector<launcher::LobbyMap> maps = {{.name = "Hill", .contentId = "a", .event = EventType::Race},
+                                                {.name = "Peak Race", .contentId = "p", .event = EventType::Race},
+                                                {.name = "Peak Jam", .contentId = "p", .event = EventType::Slopestyle},
+                                                {.name = "Bare", .event = EventType::Race},
+                                                {.name = "Bare Too", .event = EventType::Slopestyle}};
+  CHECK_EQ(launcher::MapFor(maps, 1, EventType::Slopestyle), 2);
+  CHECK_EQ(launcher::MapFor(maps, 2, EventType::Race), 1);
+  CHECK_EQ(launcher::MapFor(maps, 2, EventType::Slopestyle), 2);
+  CHECK_EQ(launcher::MapFor(maps, 0, EventType::Slopestyle), 0);  // any kind can be held on it
+  CHECK_EQ(launcher::MapFor(maps, 3, EventType::Slopestyle), 3);  // no content: nothing to do with each other
+  CHECK_EQ(launcher::MapFor(maps, 9, EventType::Race), 9);
+  CHECK(launcher::HasMapForEach(maps, 1) && launcher::HasMapForEach(maps, 2));
+  CHECK(!launcher::HasMapForEach(maps, 0) && !launcher::HasMapForEach(maps, 3) && !launcher::HasMapForEach(maps, -1));
+
+  AppHarness h;
+  h.app->SetEventLists({{.gameId = "ssx3", .maps = maps, .characters = {{.name = "Mac", .contentId = "ssx3/rider/mac"}}}});
+  h.app->OpenSingleEvent();
+  h.Frame();
+  EventLobbyScreen& lobby = h.app->LobbyUi();
+  CHECK(lobby.PickMap("p") && lobby.MapName() == "Peak Race");
+  lobby.SetEventType(EventType::Slopestyle);
+  CHECK(lobby.MapName() == "Peak Jam");
+  CHECK(lobby.PickMap("a") && lobby.PickMap("p") && lobby.MapName() == "Peak Jam");
+  lobby.SetEventType(EventType::Race);
+  CHECK(lobby.MapName() == "Peak Race");
 }
 
 SSX_TEST(SingleEventOpensTheLobbyAndBackReturns) {

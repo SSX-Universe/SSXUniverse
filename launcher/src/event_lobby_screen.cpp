@@ -168,6 +168,25 @@ void EventLobbyScreen::Reset(LobbyKind kind) {
   focusPanel_ = false;
 }
 
+int MapFor(const std::vector<LobbyMap>& maps, int index, EventType type) {
+  if (index < 0 || index >= static_cast<int>(maps.size())) return index;
+  const LobbyMap& map = maps[static_cast<size_t>(index)];
+  if (map.event == type || map.contentId.empty()) return index;
+  const auto other = std::find_if(maps.begin(), maps.end(), [&](const LobbyMap& m) { return m.contentId == map.contentId && m.event == type; });
+  return other != maps.end() ? static_cast<int>(other - maps.begin()) : index;
+}
+
+bool HasMapForEach(const std::vector<LobbyMap>& maps, int index) {
+  if (index < 0 || index >= static_cast<int>(maps.size())) return false;
+  const LobbyMap& map = maps[static_cast<size_t>(index)];
+  return !map.contentId.empty() && std::any_of(maps.begin(), maps.end(), [&](const LobbyMap& m) { return m.contentId == map.contentId && m.event != map.event; });
+}
+
+void EventLobbyScreen::SetEventType(EventType type) {
+  settings_.type = type;
+  if (const std::vector<LobbyMap>* maps = TabMaps(map_.tab)) map_.index = MapFor(*maps, map_.index, type);
+}
+
 bool EventLobbyScreen::PickGame(const std::string& id) {
   for (int i = 0; i < CustomTab(); ++i) {
     if (content_.games[static_cast<size_t>(i)].id != id) continue;
@@ -183,7 +202,7 @@ bool EventLobbyScreen::PickMap(const std::string& contentId) {
     const std::vector<LobbyMap>& maps = *TabMaps(tab);
     for (size_t i = 0; i < maps.size(); ++i) {
       if (maps[i].contentId != contentId) continue;
-      map_ = {tab, static_cast<int>(i)};
+      map_ = {tab, MapFor(maps, static_cast<int>(i), settings_.type)};
       return true;
     }
   }
@@ -666,11 +685,11 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
   int row = 0;
   if (kind_ == LobbyKind::SingleEvent) {
     int type = static_cast<int>(settings_.type);
-    if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) settings_.type = static_cast<EventType>(type);
+    if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) SetEventType(static_cast<EventType>(type));
     ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
   } else {  // only between players; who doesn't host sees what the host chose
     int type = static_cast<int>(settings_.type);
-    if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes) && !Follows()) settings_.type = static_cast<EventType>(type);
+    if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes) && !Follows()) SetEventType(static_cast<EventType>(type));
     int opponents = settings_.opponents;
     if (ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", opponents, 0, kMaxOpponents, 1, "") && !Follows()) settings_.opponents = opponents;
   }
@@ -834,6 +853,7 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
     }
     if (ia.clicked) {
       map_ = {pickerTab_, i};
+      if (HasMapForEach(maps, i)) settings_.type = maps[static_cast<size_t>(i)].event;
       ClosePanel();
     }
     if (i == pickerScroll_) ui.LinkNav(id, ui::NavDirection::Up, i == 0 ? MapTabId(pickerTab_) : MapEntryId(i - 1));

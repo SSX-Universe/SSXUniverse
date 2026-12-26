@@ -120,7 +120,7 @@ public:
     if (w.UI.mTextureBank.Missing) return fail("a picture of its HUD is missing");
     if (results_ && files.words) {
       locale_.Read(*files.words);
-      for (const char* name : {"kT_cmnRaceCaps", "kT_OVRCMNMultiPlayResults", "kT_OVRCMNQuickPlayResults", "kT_OVRCMNTime", "kT_OVRCMNScore", "kT_OVRCMNTimeLeft", "kT_OVRCMNWaitPlayer", "kT_cmnSlopeCaps", "kT_cmnBigAirCaps", "kT_cmnPipeCaps", "kT_OVRCMNCongratP1", "kT_OVRCongratulationsGold",
+      for (const char* name : {"kT_cmnRaceCaps", "kT_OVRCMNMultiPlayResults", "kT_OVRCMNQuickPlayResults", "kT_OVRCMNTime", "kT_OVRCMNScore", "kT_OVRCMNTimeLeft", "kT_OVRCMNWaitPlayer", "kT_cmnSlopeCaps", "kT_cmnBigAirCaps", "kT_cmnPipeCaps", "kT_EventPk1Race", "kT_EventPk2Race", "kT_EventAllPeakRace", "kT_EventPk1Jam", "kT_EventPk2Jam", "kT_EventAllPeakJam", "kT_OVRCMNCongratP1", "kT_OVRCongratulationsGold",
                                "kT_OVRCongratulationsSilver", "kT_OVRCongratulationsBronze", "kT_OVRHELPSorryLose", "kT_BTNRestart", "kT_BTNQuit"}) {
         locale_.getStringByHash(game::GetHashValue32(name));
       }
@@ -303,7 +303,8 @@ private:
       Write(v.party ? std::string_view(p.name) : ShortName(p.name), row.Name, std::size(row.Name));
       row.TimeMs = p.time ? ms(*p.time) : -1;
       row.Points = static_cast<int>(std::min<u32>(p.points, 99999999));
-      row.Me = p.me, row.Here = p.here && !p.out;
+      // For points, whoever is still on the way when it ends keeps theirs, and is placed by them.
+      row.Me = p.me, row.Here = p.here && (!p.out || v.event == online::EventKind::Slopestyle);
     }
     Write(v.course, r.Track, std::size(r.Track));
     Write(v.status, r.Status, std::size(r.Status));
@@ -311,10 +312,13 @@ private:
     r.MyTimeMs = ms(me != v.standings.end() && me->time ? *me->time : v.time);
     r.MyOut = me != v.standings.end() && me->out;
     if (me != v.standings.end()) r.MyPoints = static_cast<int>(std::min<u32>(me->points, 99999999));
+    r.PeakEvent = peakEvent_;
     r.ByPoints = v.event == online::EventKind::Slopestyle;
     r.NewRecord = v.bestNow, r.Party = v.party;
     r.OffersAgain = v.offersAgain, r.CanAgain = v.canAgain;
   }
+
+  int peakEvent_ = -1;  // RideShow's
 
   static float Margin(const HudView& v) { return std::max(v.width - 640.0f, 0.0f) * 0.5f; }
 
@@ -353,6 +357,7 @@ private:
     if (!v.details || std::string_view(v.details->GameId()) != "ssx3") return;
     const RideShow& show = static_cast<const RideShow&>(*v.details);
     rider.IsRidingFakie = show.backwards;
+    peakEvent_ = show.peakEvent;
     if (show.gameEvent >= 0 && show.gameEvent < game::kGAMEEVENT_NUM && show.gameMode >= 0 && show.gameMode < game::kGAMEMODE_NUM) {
       game::cBENewRaceInterface::newRace.cGameMode = show.gameMode, game::cBENewRaceInterface::newRace.cGameEvent = show.gameEvent;
     }

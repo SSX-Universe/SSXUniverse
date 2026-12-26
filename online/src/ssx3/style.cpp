@@ -92,7 +92,7 @@ public:
 
     auto show = std::make_shared<RideShow>();
     ShowTricks(*show);
-    show->gameMode = stage_.GameMode(), show->gameEvent = stage_.ShownEvent();
+    show->gameMode = stage_.GameMode(), show->gameEvent = stage_.ShownEvent(), show->peakEvent = stage_.PeakEvent();
     ShowNoise(show->noise);
     state_.points = static_cast<u32>(std::max(r.RiderMetrix->getTotals().TotalPoints, 0));
 
@@ -131,7 +131,7 @@ public:
     }
     stillHeard_ = show->noise;
     show->noise.motion = r.getMotionState(), show->noise.uber = r.UberState;
-    show->gameMode = stage_.GameMode(), show->gameEvent = stage_.ShownEvent();
+    show->gameMode = stage_.GameMode(), show->gameEvent = stage_.ShownEvent(), show->peakEvent = stage_.PeakEvent();
     display_.Step(there.display, kStep, *show);
     show->noise.at = there.board.offset * (1.0f / kMetres), show->noise.velocity = there.velocity * (1.0f / kMetres);
     state_.details = std::move(show);
