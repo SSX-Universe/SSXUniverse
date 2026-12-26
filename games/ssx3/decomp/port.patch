@@ -16983,10 +16983,32 @@ index 599cb6d..5a08c9f 100644
 +const char D_00495E20[] = "THREAD_yieldticks - ERROR SETTING WAKEUP ALARM.\n"; // 0x00495e20 .rodata
 +// PORT: end of that data
 diff --git a/src/render/beziercache.cpp b/src/render/beziercache.cpp
-index 5335913..fc939ba 100644
+index 5335913..7edc458 100644
 --- a/src/render/beziercache.cpp
 +++ b/src/render/beziercache.cpp
-@@ -306,61 +306,36 @@ void tBezierCache::evalPatchPoint(const t4Vector& u, const float (*m)[4][4], con
+@@ -4,6 +4,11 @@
+ #include "eamath.h"
+ #include "render/ps2bezierman.h"
+ #include "world/worldcache.h"
++#ifdef SSX3_PORT
++// PORT: port/game/graphics_patch.cpp keeps each entry's mesh.
++void portPatchCached(int level, int index);
++void portPatchesGone();
++#endif
+ 
+ tBezierCache::tBezierCache()
+ {
+@@ -141,6 +146,9 @@ void tBezierCache::Init(int num0, int num1, int num2, int blocks0, int blocks1,
+ // Frees the buffers.
+ void tBezierCache::Purge()
+ {
++#ifdef SSX3_PORT
++    portPatchesGone();
++#endif
+     if (m4x4CacheRecord) {
+         delete[] m4x4CacheRecord;
+     }
+@@ -306,61 +314,36 @@ void tBezierCache::evalPatchPoint(const t4Vector& u, const float (*m)[4][4], con
          + (m[3][0][2] * u.Vector.X + m[3][1][2] * u.Vector.Y + m[3][2][2] * u.Vector.Z + m[3][3][2] * u.Vector.W) * v.Vector.W;
  }
  
@@ -17070,7 +17092,7 @@ index 5335913..fc939ba 100644
              *out++ = reinterpret_cast<const t3Vector&>(point);
          }
      }
-@@ -408,7 +383,7 @@ void tBezierCache::BuildLightmapUVs(const tPatchRecord* patch, t2Vector* out, in
+@@ -408,7 +391,7 @@ void tBezierCache::BuildLightmapUVs(const tPatchRecord* patch, t2Vector* out, in
      }
  }
  
@@ -17079,7 +17101,7 @@ index 5335913..fc939ba 100644
  // rows in one direction and the plain rows in the other, then again the other way round; each normal is the cross
  // product of the two tangents, scaled to unit length (left as it is when its length is 0).
  void tBezierCache::BuildNormals(const tPatchRecord* patch, t3Vector* out, int level)
-@@ -418,88 +393,20 @@ void tBezierCache::BuildNormals(const tPatchRecord* patch, t3Vector* out, int le
+@@ -418,88 +401,20 @@ void tBezierCache::BuildNormals(const tPatchRecord* patch, t3Vector* out, int le
      t4Vector* derivatives = mBezdST[level];
      t3Vector* normal = out;
      int i;
@@ -17174,7 +17196,7 @@ index 5335913..fc939ba 100644
              *normal = !(reinterpret_cast<const t3Vector&>(point) % *normal);
              normal++;
          }
-@@ -535,6 +442,14 @@ int tBezierCache::CachePatch(const tPatchRecord* patch, int level, int view, boo
+@@ -535,6 +450,14 @@ int tBezierCache::CachePatch(const tPatchRecord* patch, int level, int view, boo
      } else {
          index = -1;
      }
@@ -17189,7 +17211,17 @@ index 5335913..fc939ba 100644
      int slot = index;
      t3Vector* pos;
      switch (level) {
-@@ -591,6 +506,12 @@ int tBezierCache::CachePatch(const tPatchRecord* patch, int level, int view, boo
+@@ -581,6 +504,9 @@ int tBezierCache::CachePatch(const tPatchRecord* patch, int level, int view, boo
+         lightMap = 0;
+         break;
+     }
++#ifdef SSX3_PORT
++    portPatchCached(level, slot); // PORT: its mesh is an old one
++#endif
+     BuildPositions(patch, pos, level);
+     BuildUVs(patch, uv, level);
+     BuildLightmapUVs(patch, lightMap, level);
+@@ -591,6 +517,12 @@ int tBezierCache::CachePatch(const tPatchRecord* patch, int level, int view, boo
      patchSlots[level] = index;
      entry->Flags |= 0xC;
      entry->Flags |= 1 << view;
@@ -19031,10 +19063,10 @@ index cc666e6..11056ed 100644
          float phase = i * 0.125f;
          float sway = m_SwayAmplitude * EA::Math::fSin(phase + currentframecount * m_SwayFrequency * (1.0f / 600.0f)) + m_SwayOffset;
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 6dbcf72..cabc3db 100644
+index 6dbcf72..6a8345a 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
-@@ -11,11 +11,26 @@
+@@ -11,11 +11,33 @@
  #include "render/bxps2ds.h"
  #include "bx/memman.h"
  
@@ -19053,7 +19085,14 @@ index 6dbcf72..cabc3db 100644
 +void portDrawPatchSparkles(cPS2GraphicsMan* graphics, const t4Vector* bm, int count, const t4Matrix& rotation,
 +                           const t4Vector& colour, const float* sizes);
 +void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const t3Vector* normals, int n,
-+                           const t4Matrix& specular, int texture, int blend);
++                           const t4Matrix& specular, int texture, int blend, int mesh = -1);
++// PORT: a patch's grid as a mesh that stays on the graphics card.
++bool portPatchFromMesh(cPS2GraphicsMan* graphics, const t3Vector& boxMin, const t3Vector& boxMax);
++bool portPatchMeshReady(int level, int index, const unsigned char* lod, bool normals);
++void portMakePatchMesh(int level, int index, const unsigned char* lod, const t3Vector* pos, const t2Vector* uv,
++                       const t2Vector* lightUV, const t3Vector* normals, int n);
++void portDrawPatchMesh(cPS2GraphicsMan* graphics, int level, int index);
++int portPatchMeshId(int level, int index);
 +#endif
 +
 +extern int64_t kBezierVUProgramsLevel0[]; // render/vifpacket.cpp's type (PS2 long)
@@ -19066,7 +19105,7 @@ index 6dbcf72..cabc3db 100644
  
  cPS2BezierMan::cPS2BezierMan()
  {
-@@ -42,10 +57,10 @@ struct tBezierUvTables {
+@@ -42,10 +64,10 @@ struct tBezierUvTables {
  
  void cPS2BezierMan::Init()
  {
@@ -19081,7 +19120,7 @@ index 6dbcf72..cabc3db 100644
      VifCache[0] = m4x4VifCache;
      mLmapStart = 0;
      VifCache[1] = m6x6VifCache;
-@@ -106,7 +121,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+@@ -106,7 +128,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
      if (lod[0] == lod[2] && lod[1] == lod[3] && lod[0] == lod[1]) {
          switch (lod[0]) {
          case 4:
@@ -19090,7 +19129,7 @@ index 6dbcf72..cabc3db 100644
                  tPatchEntry* entry = &m4x4Patches[mNum4x4Patches++];
                  entry->Flag = flag;
                  entry->Patch = patch;
-@@ -115,7 +130,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+@@ -115,7 +137,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
              }
              break;
          case 6:
@@ -19099,7 +19138,7 @@ index 6dbcf72..cabc3db 100644
                  tPatchEntry* entry = &m6x6Patches[mNum6x6Patches++];
                  entry->Flag = flag;
                  entry->Type = 1;
-@@ -124,7 +139,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+@@ -124,7 +146,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
              }
              break;
          case 8:
@@ -19108,7 +19147,7 @@ index 6dbcf72..cabc3db 100644
                  tPatchEntry* entry = &m8x8Patches[mNum8x8Patches++];
                  entry->Flag = flag;
                  entry->Type = 2;
-@@ -133,7 +148,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+@@ -133,7 +155,7 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
              }
              break;
          }
@@ -19117,7 +19156,7 @@ index 6dbcf72..cabc3db 100644
          tMixedPatchEntry* entry = &mMixedPatches[mNumMixedPatches++];
          entry->Flag = flag;
          entry->Patch = patch;
-@@ -165,7 +180,7 @@ static inline unsigned char DrawPatches_hash(int key)
+@@ -165,7 +187,7 @@ static inline unsigned char DrawPatches_hash(int key)
  static inline unsigned char DrawPatches_texHash(const cDrawStateList* list, cTexKey key)
  {
      int texHash = static_cast<short>(key.Value) | (((static_cast<int>(key.Value) >> 16) + 2) << 16);
@@ -19126,7 +19165,7 @@ index 6dbcf72..cabc3db 100644
  }
  
  // Finds the defer entry for the draw state list and textures, or adds it.
-@@ -198,7 +213,7 @@ static inline tDeferEntry* DrawPatches_find(cPS2DeferManager* deferMan, const cD
+@@ -198,7 +220,7 @@ static inline tDeferEntry* DrawPatches_find(cPS2DeferManager* deferMan, const cD
  void cPS2BezierMan::DrawPatches()
  {
      cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
@@ -19135,7 +19174,7 @@ index 6dbcf72..cabc3db 100644
      mNumQueuedPatches = 0;
      graphics->SetTextureClamp(GM_CLAMP_WRAPU_WRAPV);
      graphics->m_pCurrentDrawState->m_bitGroups[0] |= GM_CLAMP_CLAMPU_CLAMPV << (DS_CLAMP_SHIFT + 2); // context 1
-@@ -326,38 +341,38 @@ void cPS2BezierMan::DrawPatches()
+@@ -326,38 +348,38 @@ void cPS2BezierMan::DrawPatches()
          graphics->SetTextureClamp(GM_CLAMP_WRAPU_WRAPV);
          graphics->m_pCurrentDrawState->m_bitGroups[0] |= GM_CLAMP_CLAMPU_CLAMPV << (DS_CLAMP_SHIFT + 2); // context 1
          tDeferEntry* deferEntry = DrawPatches_find(deferMan, list, key, DrawPatches_texHash(list, key), unknown);
@@ -19183,7 +19222,7 @@ index 6dbcf72..cabc3db 100644
          packet += 2;
      }
      graphics->PopDrawState();
-@@ -410,6 +425,12 @@ void drawWireGrid(const t3Vector* points, const t2Vector* uvs, int n)
+@@ -410,6 +432,12 @@ void drawWireGrid(const t3Vector* points, const t2Vector* uvs, int n)
  // lightmap UV grids (mCache.m4x4PosCache etc.) into VU memory, then a DMA return.
  void cPS2BezierMan::BuildVifCache(int level, int index)
  {
@@ -19196,7 +19235,7 @@ index 6dbcf72..cabc3db 100644
      int n = level * 2 + 4;
      t3Vector* pos;
      switch (level) {
-@@ -457,30 +478,30 @@ void cPS2BezierMan::BuildVifCache(int level, int index)
+@@ -457,30 +485,30 @@ void cPS2BezierMan::BuildVifCache(int level, int index)
          break;
      }
      int count = n * n;
@@ -19236,7 +19275,7 @@ index 6dbcf72..cabc3db 100644
      p[5] = 0;
      p += 6;
      p[0] = DMA_TAG_RET;
-@@ -495,7 +516,7 @@ unsigned int cPS2BezierMan::GetProjTexMask(tPatchRecord* patch)
+@@ -495,7 +523,7 @@ unsigned int cPS2BezierMan::GetProjTexMask(tPatchRecord* patch)
  
  // Queues the DMA data from start to end with the current draw state on the defer manager (no source name; retail
  // has it inlined in these passes).
@@ -19245,7 +19284,7 @@ index 6dbcf72..cabc3db 100644
  {
      cPS2DeferManager* deferMan = graphics->mpDeferMan;
      sDrawState* state = graphics->m_pCurrentDrawState;
-@@ -503,8 +524,8 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
+@@ -503,8 +531,8 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
          int port = deferMan->mActivePortIndex & 0x1F;
          state->m_bitGroups[2] = (state->m_bitGroups[2] & ~DS_VIEWPORT_BITS) | port;
          int unknown = deferMan->mCurViewState;
@@ -19256,7 +19295,7 @@ index 6dbcf72..cabc3db 100644
          deferPacket->DrawState = *state;
          deferPacket->Start = start;
          deferPacket->End = end;
-@@ -513,8 +534,13 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
+@@ -513,8 +541,13 @@ static inline void queueDeferPacket(cPS2GraphicsMan* graphics, unsigned long* st
      }
  }
  
@@ -19271,7 +19310,7 @@ index 6dbcf72..cabc3db 100644
      bool queued = false;
      tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[level][index];
      tPatchRecord* patch = static_cast<tPatchRecord*>(loadScratchpad(entry->Patch, 0x1B0, 2));
-@@ -561,9 +587,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -561,9 +594,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
      if (queued) {
          graphics->SetTexture(patch->m_sTextures[0], 0);
          graphics->SetTexture(patch->m_sTextures[1], 1);
@@ -19284,7 +19323,7 @@ index 6dbcf72..cabc3db 100644
          p[0] = call; // DMA call
          p[1] = 0;
          p[2] = DMA_TAG_CNT | 1;
-@@ -571,9 +597,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -571,9 +604,9 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
          const int* programs = kBezierVUProgramsByLevel[level];
          int extra = entry->Flag;
          p[4] = 0;
@@ -19296,7 +19335,7 @@ index 6dbcf72..cabc3db 100644
          packet = end;
          queueDeferPacket(graphics, start, end, 0);
          packet += 2;
-@@ -594,8 +620,15 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
+@@ -594,8 +627,15 @@ void cPS2BezierMan::QueuePatches(int level, int index, const tPatchEntry* entry,
  }
  
  void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const unsigned char* lod,
@@ -19313,7 +19352,7 @@ index 6dbcf72..cabc3db 100644
      tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[2][index];
      tPatchRecord* patch = static_cast<tPatchRecord*>(loadScratchpad(entry->Patch, 0x1B0, 2));
      tVifCacheEntry* vif = &VifCache[2][index];
-@@ -627,37 +660,37 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
+@@ -627,37 +667,37 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
          graphics->SetTextureClamp(GM_CLAMP_WRAPU_WRAPV);
          break;
      }
@@ -19361,7 +19400,7 @@ index 6dbcf72..cabc3db 100644
      }
  }
  
-@@ -666,7 +699,7 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
+@@ -666,7 +706,7 @@ void cPS2BezierMan::QueueMixedPatch(int index, const tPatchEntry* entry, const u
  // 99.75%: the 0x20000000 tag and the mSpecularMatrix address swap registers (see docs/problematic_functions.md).
  void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const tPatchRecord* patch, int level,
                                    const int* programs, const tPatchEntry* entry,
@@ -19370,7 +19409,7 @@ index 6dbcf72..cabc3db 100644
  {
      cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
      graphics->PushDrawState();
-@@ -700,24 +733,24 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
+@@ -700,24 +740,24 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
      }
      int n = level * 2 + 4;
      int count = n * n;
@@ -19404,7 +19443,7 @@ index 6dbcf72..cabc3db 100644
      packet = end;
      queueDeferPacket(graphics, start, end, 1);
      packet += 2;
-@@ -728,28 +761,28 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
+@@ -728,28 +768,28 @@ void cPS2BezierMan::DrawSpecularPass(const tBezierCacheEntry* cacheEntry, const
  // calls the cached VIF data, queued with the defer manager like cPS2GraphicsMan::AddDMAToWorld (the callers pass 2
  // as type).
  void cPS2BezierMan::DrawProjTexPasses(int type, const int* programs, const tPatchEntry* entry,
@@ -19440,7 +19479,7 @@ index 6dbcf72..cabc3db 100644
              packet = end;
              queueDeferPacket(graphics, start, end, 1);
              packet += 2;
-@@ -774,7 +807,7 @@ void vuRandom(float* value)
+@@ -774,7 +814,7 @@ void vuRandom(float* value)
  extern char D_1460[];
  
  // Copies n quadwords from source to p and moves p past them.
@@ -19449,7 +19488,7 @@ index 6dbcf72..cabc3db 100644
  {
      tQuadWord* dest = reinterpret_cast<tQuadWord*>(p);
      tQuadWord* end = dest + n;
-@@ -782,14 +815,14 @@ static inline void func_0038D690_copy(unsigned long*& p, const void* source, int
+@@ -782,14 +822,14 @@ static inline void func_0038D690_copy(unsigned long*& p, const void* source, int
      while (dest != end) {
          *dest++ = *src++;
      }
@@ -19466,7 +19505,7 @@ index 6dbcf72..cabc3db 100644
  {
      if (patch->m_iFlags & 0x800000) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
-@@ -800,8 +833,8 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -800,8 +840,8 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
              count /= 2;
          }
          if (count > 0) {
@@ -19477,7 +19516,7 @@ index 6dbcf72..cabc3db 100644
                  SPRMan->GetBuffer(reinterpret_cast<char*>(start), -1, 0));
              q[0] = DMA_TAG_CNT | 24;
              q[1] = 0;
-@@ -812,11 +845,11 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -812,11 +852,11 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
              func_0038D690_copy(q, &patch->m_fBm0, 16);
              func_0038D690_copy(q, &mSparkleRotation, 4);
              func_0038D690_copy(q, &mSparkleColour, 2);
@@ -19492,7 +19531,7 @@ index 6dbcf72..cabc3db 100644
              packet = end;
              queueDeferPacket(graphics, start, end, 0);
              packet += 2;
-@@ -824,8 +857,70 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
+@@ -824,8 +864,70 @@ void cPS2BezierMan::DrawSparkles(const tPatchRecord* patch, const tPatchEntry* e
      }
  }
  
@@ -19564,7 +19603,7 @@ index 6dbcf72..cabc3db 100644
      if (cRenderToggles::m_DisableSparkles == 0) {
          cPS2GraphicsMan* graphics = static_cast<cPS2GraphicsMan*>(GrMan);
          graphics->PushDrawState();
-@@ -862,5 +957,69 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
+@@ -862,5 +964,79 @@ void cPS2BezierMan::QueueSparkles(unsigned long*& packet)
  
  
  
@@ -19600,10 +19639,19 @@ index 6dbcf72..cabc3db 100644
 +    // its coarser edges to the neighbours' grids, which portStitchPatchEdges does natively so no cracks open.
 +    const t2Vector* uv = (&mCache.m4x4UVCache)[level] + index * count;
 +    const t2Vector* lightUV = (&mCache.m4x4LMUVCache)[level] + index * count;
++    // The reflection pass (DrawSpecularPass): the patch's texture 2, or the course's specular texture, added over
++    // it at coordinates from its normals through mSpecularMatrix. Only patches cached with normals have one.
++    const tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[level][index];
++    const t3Vector* normals = 0;
++    if ((patch->m_iFlags & 0x600000) && cacheEntry->NrmBlock >= 0 && cRenderToggles::m_DisablePatchReflection == 0) {
++        normals = (&mCache.m4x4NrmCache)[level] + cacheEntry->NrmBlock * count;
++    }
++    const bool mesh = portPatchFromMesh(graphics, patch->m_fvMin, patch->m_fvMax);
++    const bool ready = mesh && portPatchMeshReady(level, index, lod, normals != 0);
 +    t3Vector stitched[64];
 +    t2Vector stitchedUV[64];
 +    t2Vector stitchedLightUV[64];
-+    if (lod && count <= 64) {
++    if (lod && count <= 64 && !ready) {
 +        for (int i = 0; i < count; i++) {
 +            stitched[i] = pos[i];
 +            stitchedUV[i] = uv[i];
@@ -19614,15 +19662,16 @@ index 6dbcf72..cabc3db 100644
 +        uv = stitchedUV;
 +        lightUV = stitchedLightUV;
 +    }
-+    portDrawPatchGrid(graphics, pos, uv, lightUV, n);
-+    // The reflection pass (DrawSpecularPass): the patch's texture 2, or the course's specular texture, added over
-+    // it at coordinates from its normals through mSpecularMatrix. Only patches cached with normals have one.
-+    const tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[level][index];
-+    if ((patch->m_iFlags & 0x600000) && cacheEntry->NrmBlock >= 0 && cRenderToggles::m_DisablePatchReflection == 0) {
-+        const t3Vector* normals = (&mCache.m4x4NrmCache)[level] + cacheEntry->NrmBlock * count;
++    if (mesh) {
++        if (!ready) portMakePatchMesh(level, index, lod, pos, uv, lightUV, normals, n);
++        portDrawPatchMesh(graphics, level, index);
++    } else {
++        portDrawPatchGrid(graphics, pos, uv, lightUV, n);
++    }
++    if (normals) {
 +        int texture = patch->m_sTextures[2] >= 0 ? patch->m_sTextures[2] : graphics->mSpecTexID;
 +        portDrawPatchSpecular(graphics, pos, normals, n, mSpecularMatrix, texture,
-+                              (patch->m_iFlags & 0x400000) ? 17 : 2);
++                              (patch->m_iFlags & 0x400000) ? 17 : 2, mesh ? portPatchMeshId(level, index) : -1);
 +    }
 +    // The projected textures (rider shadows), as DrawProjTexPasses: one more pass each that reaches the patch (the
 +    // native pass tests that itself; retail's CheckProjectiveTexturesHits uses the shadow matrices).
@@ -31555,12 +31604,16 @@ index 796c91b..a4da586 100644
  cIrradiance* getInstanceLights(tInstanceRecord* instance)
  {
 diff --git a/src/world/chunkresolve.cpp b/src/world/chunkresolve.cpp
-index f5d8e42..4692c09 100644
+index f5d8e42..62ceed8 100644
 --- a/src/world/chunkresolve.cpp
 +++ b/src/world/chunkresolve.cpp
-@@ -24,18 +24,17 @@
+@@ -23,19 +23,21 @@
+ #include "main/occlude.h"
  #include "ai/ai.h"
  #include "visualfx/avalanche.h"
++#ifdef SSX3_PORT
++void portWorldModelChanged();
++#endif
  
 -extern unsigned int D_00508F58[]; // colliderecord.Collide.InstanceScriptId (unnamed split of the shared record)
  
@@ -31580,7 +31633,7 @@ index f5d8e42..4692c09 100644
      *reinterpret_cast<int*>(&colliderecord.Collide.CollideModel) = -1;
      colliderecord.Collide.Method = 0;
      for (int i = 0; i < 24; i++) {
-@@ -52,8 +51,8 @@ cChunkResolve::cChunkResolve()
+@@ -52,8 +54,8 @@ cChunkResolve::cChunkResolve()
  
  bool cChunkResolve::resolveModel(tModelRecord* pModel)
  {
@@ -31591,7 +31644,7 @@ index f5d8e42..4692c09 100644
      resolveModelHeirarchy(pModel);
      return true;
  }
-@@ -62,19 +61,19 @@ bool cChunkResolve::resolveModel(tModelRecord* pModel)
+@@ -62,19 +64,19 @@ bool cChunkResolve::resolveModel(tModelRecord* pModel)
  bool cChunkResolve::resolveModelHeirarchy(tModelRecord* pModel)
  {
      int iNum = pModel->m_iNumMeshes;
@@ -31615,7 +31668,7 @@ index f5d8e42..4692c09 100644
              resolveAnimation(pMeshHeirarchy->m_MeshAnim.m_pAnim, pModel);
          }
      }
-@@ -84,10 +83,10 @@ bool cChunkResolve::resolveModelHeirarchy(tModelRecord* pModel)
+@@ -84,10 +86,10 @@ bool cChunkResolve::resolveModelHeirarchy(tModelRecord* pModel)
  // The context list and each of its contexts are stored as offsets from the start of the model.
  bool cChunkResolve::resolveMesh(tMeshRecord* pMesh, tModelRecord* pModel)
  {
@@ -31628,7 +31681,7 @@ index f5d8e42..4692c09 100644
          resolveMeshContext(context->m_pContext, pModel);
          context++;
      }
-@@ -96,7 +95,7 @@ bool cChunkResolve::resolveMesh(tMeshRecord* pMesh, tModelRecord* pModel)
+@@ -96,7 +98,7 @@ bool cChunkResolve::resolveMesh(tMeshRecord* pMesh, tModelRecord* pModel)
  
  bool cChunkResolve::resolveParticleModel(tParticleModelRecord* pModel)
  {
@@ -31637,7 +31690,7 @@ index f5d8e42..4692c09 100644
      resolveParticleModelHeirarchy(pModel);
      return true;
  }
-@@ -108,16 +107,16 @@ bool cChunkResolve::resolveParticleModelHeirarchy(tParticleModelRecord* pModel)
+@@ -108,16 +110,16 @@ bool cChunkResolve::resolveParticleModelHeirarchy(tParticleModelRecord* pModel)
      tParticleMeshHeirarchyRecord* pMeshHeirarchy = pModel->m_ParticleMeshHeirarchy.m_pMeshHeirarchy;
      for (int i = 0; i < iNum; i++, pMeshHeirarchy++) {
          if (pMeshHeirarchy->m_ParticleMesh.m_iParticleMesh != 0) {
@@ -31657,7 +31710,7 @@ index f5d8e42..4692c09 100644
              resolveAnimation(pMeshHeirarchy->m_ParticleMeshAnim.m_pAnim, 0);
          }
      }
-@@ -127,7 +126,7 @@ bool cChunkResolve::resolveParticleModelHeirarchy(tParticleModelRecord* pModel)
+@@ -127,7 +129,7 @@ bool cChunkResolve::resolveParticleModelHeirarchy(tParticleModelRecord* pModel)
  // The volume list is stored as an offset from the start of the mesh record.
  bool cChunkResolve::resolveParticleMesh(tParticleMeshRecord* pMesh)
  {
@@ -31666,7 +31719,7 @@ index f5d8e42..4692c09 100644
      return true;
  }
  
-@@ -169,10 +168,10 @@ bool cChunkResolve::resolveMaterialBlocks(int iNumBlocks, tMaterialBlockRecord*
+@@ -169,10 +171,10 @@ bool cChunkResolve::resolveMaterialBlocks(int iNumBlocks, tMaterialBlockRecord*
  // The channel list and each of its channels are stored as offsets from the start of the chunk.
  bool cChunkResolve::resolveAnimation(tAnimRecord* pAnimation, void* pBase)
  {
@@ -31679,7 +31732,7 @@ index f5d8e42..4692c09 100644
          resolveChannel(pChannelID->m_pChannel, pBase);
          pChannelID++;
      }
-@@ -182,7 +181,7 @@ bool cChunkResolve::resolveAnimation(tAnimRecord* pAnimation, void* pBase)
+@@ -182,7 +184,7 @@ bool cChunkResolve::resolveAnimation(tAnimRecord* pAnimation, void* pBase)
  // The segment list is stored as an offset from the start of the chunk.
  bool cChunkResolve::resolveChannel(tChannelRecord* pChannel, void* pBase)
  {
@@ -31688,7 +31741,7 @@ index f5d8e42..4692c09 100644
      return true;
  }
  
-@@ -203,12 +202,12 @@ bool cChunkResolve::resolveSpline(tSplineRecord* pSpline)
+@@ -203,12 +205,12 @@ bool cChunkResolve::resolveSpline(tSplineRecord* pSpline)
      int previous = pSpline->mNumSegments - 1;
      int next = 1;
      for (int i = 0; i < pSpline->mNumSegments; i++) {
@@ -31703,7 +31756,7 @@ index f5d8e42..4692c09 100644
              segments[i].mpNext = &segments[next];
          } else {
              segments[i].mpNext = 0;
-@@ -233,23 +232,23 @@ bool cChunkResolve::resolveCollideModel(tResourceID RID, tCollideModelRecord* pC
+@@ -233,23 +235,23 @@ bool cChunkResolve::resolveCollideModel(tResourceID RID, tCollideModelRecord* pC
      if (pCollideModel->Unknown4Offset == -1) {
          pCollideModel->Unknown4Offset = 0;
      } else {
@@ -31731,7 +31784,7 @@ index f5d8e42..4692c09 100644
          for (int i = 0; i < list->NumMesh; i++) {
              list->MeshTree[i].init();
          }
-@@ -261,15 +260,15 @@ bool cChunkResolve::resolveCollideModel(tResourceID RID, tCollideModelRecord* pC
+@@ -261,15 +263,15 @@ bool cChunkResolve::resolveCollideModel(tResourceID RID, tCollideModelRecord* pC
          tPolyModelList* list = pCollideModel->m_pPolyModelList;
          list->init();
          list->NumMesh = pCollideModel->m_usNumMesh;
@@ -31753,6 +31806,26 @@ index f5d8e42..4692c09 100644
              mesh = reinterpret_cast<tPolyModelMesh*>(mesh->Normal + mesh->NumFaces);
          }
      }
+@@ -373,6 +375,9 @@ void cPS2ChunkResolve::purge() {}
+ // owners.
+ char* cPS2ChunkResolve::resolve(eBxStreamDataType type, tResourceID RID, char* data)
+ {
++#ifdef SSX3_PORT
++    if (type == kBxStreamData_Model || type == kBxStreamData_Instance) portWorldModelChanged(); // PORT: graphics_model.cpp
++#endif
+     switch (type) {
+     case kBxStreamData_Patch: {
+         tPatchRecord* patch = reinterpret_cast<tPatchRecord*>(data);
+@@ -498,6 +503,9 @@ char* cPS2ChunkResolve::resolve(eBxStreamDataType type, tResourceID RID, char* d
+ // rest to drop them.
+ char* cPS2ChunkResolve::unresolve(eBxStreamDataType type, tResourceID RID, char* data)
+ {
++#ifdef SSX3_PORT
++    if (type == kBxStreamData_Model || type == kBxStreamData_Instance) portWorldModelChanged(); // PORT: graphics_model.cpp
++#endif
+     switch (type) {
+     case kBxStreamData_Patch: {
+         tPatchRecord* patch = reinterpret_cast<tPatchRecord*>(data);
 diff --git a/src/world/chunkresolve.h b/src/world/chunkresolve.h
 index 7b15ab3..8404c42 100644
 --- a/src/world/chunkresolve.h

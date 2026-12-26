@@ -152,6 +152,30 @@ void bone_rows(float* rows, const float (*toClip)[4], const float (*turn)[4]);
 void add_skin(const sDrawState& state, int viewState, int scissorX, int scissorY, int scissorW, int scissorH, bool textured,
               const SsxGfxSkin& skin);
 
+// A mesh the host holds (add_mesh), let go of with this.
+struct HostMesh {
+    int id = -1;
+    HostMesh() = default;
+    HostMesh(HostMesh&& other) noexcept : id(other.id) { other.id = -1; }
+    HostMesh& operator=(HostMesh&& other) noexcept
+    {
+        const int mine = id;
+        id = other.id;
+        other.id = mine;
+        return *this;
+    }
+    ~HostMesh()
+    {
+        if (id >= 0) remove_mesh(id);
+    }
+    bool there() const { return id >= 0; }
+    void make(const SsxGfxMeshVertex* vertices, int vertexCount, const uint32_t* indices, int indexCount)
+    {
+        *this = HostMesh();
+        id = add_mesh(vertices, vertexCount, indices, indexCount, nullptr, 0);
+    }
+};
+
 // Fills a locked texture with a raw GS colour (ShadowClearLockTexture), leaving a one-pixel border.
 void add_clear(int textureId, const float rgba[4]);
 // Copies the displayed picture into a locked texture (TakeScreenGrab): the whole picture scaled to its size.

@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../core/sys_alloc.h"
 #include "graphics_man_internal.h"
 
 using port::gfx::Vertex;
@@ -91,6 +92,178 @@ void portDrawPatchGrid(cPS2GraphicsMan* graphics, const t3Vector* pos, const t2V
     port::gfx::lightmap_next = false;
     port::gfx::draw_tag = 0;
 }
+
+// A course far into the distance has thousands of patches in view, so a grid that nobody's shadow lies on is drawn
+// from a mesh that stays on the graphics card (as SSX Tricky's port has its snow): one for each entry of the patch cache,
+// made when the entry is filled, or when the patch meets its neighbours in another way than before.
+namespace {
+
+struct PatchMesh {
+    port::gfx::HostMesh mesh;
+    unsigned made = 0; // PatchEntry::filled, when the mesh was made
+    unsigned key = 0;  // what else it was made for
+};
+struct PatchEntry {
+    unsigned filled = 0; // how often the entry has been filled (portPatchCached)
+    PatchMesh views[2];  // each half of a split screen may have other neighbours in view beside it
+};
+port::sys_vector<PatchEntry> g_patches[3];
+
+PatchMesh& patch_mesh(int level, int index)
+{
+    return g_patches[level][index].views[cGraphicsMan::TheGraphicsMan->mViewIndex & 1];
+}
+
+// The rows all patches of a view share, and the picture they are for.
+struct PatchRows {
+    unsigned frame = ~0u;
+    t4Matrix net, specular;
+    float screen[8];
+    int target[3];
+    uint32_t bones = SSX_GFX_NO_ROWS, sphere = SSX_GFX_NO_ROWS;
+} g_rows;
+
+uint32_t patch_bones(cPS2GraphicsMan* gm)
+{
+    const float screen[8] = {gm->ScreenScale.x, gm->ScreenScale.y, gm->ScreenScale.z, gm->ScreenScale.w,
+                             gm->ScreenOffset.x, gm->ScreenOffset.y, gm->ScreenOffset.z, gm->ScreenOffset.w};
+    int target[3] = {port::gfx::current_target()};
+    port::gfx::target_size(&target[1], &target[2]);
+    PatchRows& r = g_rows;
+    if (r.frame != port::gfx::frame_count() || memcmp(&r.net, &gm->CurrentNetMatrix, sizeof(r.net)) != 0 ||
+        memcmp(r.screen, screen, sizeof(screen)) != 0 || memcmp(r.target, target, sizeof(target)) != 0) {
+        r.frame = port::gfx::frame_count();
+        r.net = gm->CurrentNetMatrix;
+        memcpy(r.screen, screen, sizeof(screen));
+        memcpy(r.target, target, sizeof(target));
+        r.sphere = SSX_GFX_NO_ROWS;
+        port::gfx::bone_rows(port::gfx::add_rows(port::gfx::kBoneRows, &r.bones), port::gfx::clip_map(gm).m, t4Matrix::Identity.Matrix.M);
+    }
+    return r.bones;
+}
+
+} // namespace
+
+// The entry of the patch cache at level was filled anew (tBezierCache::CachePatch).
+void portPatchCached(int level, int index)
+{
+    if (level < 0 || level > 2 || index < 0) return;
+    if (index >= (int)g_patches[level].size()) g_patches[level].resize(index + 1);
+    g_patches[level][index].filled++;
+}
+
+// The patch cache goes, and its meshes with it.
+void portPatchesGone()
+{
+    for (auto& entries : g_patches) port::sys_vector<PatchEntry>().swap(entries);
+}
+
+// Whether the current patch, with this box, is drawn from its mesh: it has a light map, and no rider's shadow lies on it
+// (as portDrawPatchProjTex finds out), which has to go over the very same points.
+bool portPatchFromMesh(cPS2GraphicsMan* graphics, const t3Vector& boxMin, const t3Vector& boxMax)
+{
+    if (graphics->m_pCurrentDrawState->m_textureState.m_texid[1] < 0 || PORT_ENV_ONCE("SSX3AR_NO_LIGHTMAPS")) return false;
+    for (int i = 0; i < graphics->mNumShdw; i++) {
+        port::gfx::ShadowSquare sq;
+        const int texture = graphics->mShdwRend[i].mShdwTexID;
+        if (texture < 0 || !port::gfx::get_shadow_square(texture, sq)) continue;
+        if (boxMax.x >= sq.centreX - sq.half && boxMin.x <= sq.centreX + sq.half && boxMax.y >= sq.centreY - sq.half &&
+            boxMin.y <= sq.centreY + sq.half) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether the entry's mesh is still good for a patch drawn with these edges (portStitchPatchEdges's lod, or null) and
+// normals; it is made anew with portMakePatchMesh when it isn't.
+static unsigned patch_key(const unsigned char* lod, bool normals)
+{
+    return (lod ? 1u | lod[0] << 1 | lod[1] << 5 | lod[2] << 9 | lod[3] << 13 : 0u) | (normals ? 1u << 20 : 0u);
+}
+
+bool portPatchMeshReady(int level, int index, const unsigned char* lod, bool normals)
+{
+    if (index >= (int)g_patches[level].size()) return false;
+    const PatchMesh& p = patch_mesh(level, index);
+    return p.mesh.there() && p.made == g_patches[level][index].filled && p.key == patch_key(lod, normals);
+}
+
+void portMakePatchMesh(int level, int index, const unsigned char* lod, const t3Vector* pos, const t2Vector* uv,
+                       const t2Vector* lightUV, const t3Vector* normals, int n)
+{
+    if (index >= (int)g_patches[level].size()) g_patches[level].resize(index + 1);
+    PatchMesh& p = patch_mesh(level, index);
+    SsxGfxMeshVertex vertices[64] = {};
+    uint32_t indices[7 * 7 * 6];
+    for (int i = 0; i < n * n; i++) {
+        SsxGfxMeshVertex& v = vertices[i];
+        v.x = pos[i].x;
+        v.y = pos[i].y;
+        v.z = pos[i].z;
+        if (normals) {
+            v.nx = normals[i].x;
+            v.ny = normals[i].y;
+            v.nz = normals[i].z;
+        }
+        v.index = (float)i;
+        v.u = uv[i].x;
+        v.v = uv[i].y;
+        v.u1 = lightUV[i].x;
+        v.v1 = lightUV[i].y;
+    }
+    // portDrawPatchGrid's strips: row i paired with row i + 1.
+    uint32_t* out = indices;
+    for (int i = 0; i < n - 1; i++) {
+        for (int j = 0; j < n - 1; j++) {
+            const uint32_t a = i * n + j, b = a + n;
+            for (uint32_t k : {a, b, a + 1, b, a + 1, b + 1}) *out++ = k;
+        }
+    }
+    p.mesh.make(vertices, n * n, indices, (int)(out - indices));
+    p.made = g_patches[level][index].filled;
+    p.key = patch_key(lod, normals != nullptr);
+}
+
+// portDrawPatchGrid from the entry's mesh; only for patches with a light map.
+void portDrawPatchMesh(cPS2GraphicsMan* graphics, int level, int index)
+{
+    SsxGfxSkin skin = {};
+    skin.mesh = patch_mesh(level, index).mesh.id;
+    skin.bones = patch_bones(graphics);
+    skin.bone_count = 1;
+    skin.light = skin.sphere = skin.morphs = SSX_GFX_NO_ROWS;
+    for (float& c : skin.colour) c = 128.0f / 255.0f;
+    port::gfx::draw_tag = 3;
+    port::gfx::lightmap_next = true;
+    port::gfx::queue_skin(graphics, true, skin);
+    port::gfx::lightmap_next = false;
+    port::gfx::draw_tag = 0;
+}
+
+// portDrawPatchSpecular from the entry's mesh, which has to have been made with normals.
+static void specular_mesh(cPS2GraphicsMan* graphics, int mesh, const t4Matrix& specular)
+{
+    SsxGfxSkin skin = {};
+    skin.mesh = mesh;
+    skin.bones = patch_bones(graphics);
+    skin.bone_count = 1;
+    skin.light = skin.morphs = SSX_GFX_NO_ROWS;
+    PatchRows& r = g_rows;
+    if (r.sphere == SSX_GFX_NO_ROWS || memcmp(&r.specular, &specular, sizeof(specular)) != 0) {
+        r.specular = specular;
+        float* rows = port::gfx::add_rows(2, &r.sphere);
+        for (int k = 0; k < 4; k++) {
+            rows[k] = specular.Matrix.M[k][0];
+            rows[4 + k] = specular.Matrix.M[k][1];
+        }
+    }
+    skin.sphere = r.sphere;
+    for (float& c : skin.colour) c = 128.0f / 255.0f;
+    port::gfx::queue_skin(graphics, true, skin);
+}
+
+int portPatchMeshId(int level, int index) { return patch_mesh(level, index).mesh.id; }
 
 // A mixed patch's grid (n x n, the finest level) fitted to its neighbours: lod[e] is the grid size (4, 6 or 8) the
 // neighbour across edge e draws, the edges being corners 0-1, 2-3, 0-2 and 1-3 (cTerrainPatchPass::addPatch). Retail
@@ -217,7 +390,7 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
 // 0.5 - 0.5 y. Retail's VU1 program for the pass (draw type 1's image at 0x42E590, entries 0x948 and 0x980) turned the
 // normals as they were, whichever side they were on, and drew with a colour of 128: the texture as it is.
 void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const t3Vector* normals, int n,
-                           const t4Matrix& specular, int texture, int blend)
+                           const t4Matrix& specular, int texture, int blend, int mesh)
 {
     if (!pos || !normals || n < 2 || texture < 0 || PORT_ENV_ONCE("SSX3AR_NO_REFLECTIONS")) {
         return;
@@ -235,10 +408,11 @@ void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const
     // Over the patch at exactly its depth (as portDrawPatchProjTex).
     st->depthTestMode(1);
     st->alphaTestMode(0);
-    Vertex* v = queue_grid(graphics, n);
+    if (mesh >= 0) specular_mesh(graphics, mesh, specular);
+    Vertex* v = mesh >= 0 ? nullptr : queue_grid(graphics, n);
     const port::gfx::ClipMap cm = port::gfx::clip_map(graphics);
     const port::gfx::Rows clip = port::gfx::load_rows(cm.m);
-    for (int i = 0; i < n - 1; i++, v += n * 2) {
+    for (int i = 0; i < n - 1 && mesh < 0; i++, v += n * 2) {
         for (int j = 0; j < n; j++) {
             for (int k = 0; k < 2; k++) {
                 int index = (i + k) * n + j;

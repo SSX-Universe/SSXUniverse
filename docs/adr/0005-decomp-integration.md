@@ -125,7 +125,8 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   (`SsxGfxSkin::vertex_colours`, in what was unused before, so 0 is as before). They take the place of the light map's
   coordinates, so SDL_GPU needs no other vertex layout or pipeline, and a CPU rasteriser multiplies one more colour. The
   host keeps meshes in pages of a fixed size, made and given back as they are needed, so that a course that comes in
-  piece by piece never has all of its meshes copied. SSX Online draws SSX 3's courses this way.
+  piece by piece never has all of its meshes copied. SSX 3's courses are drawn this way, in the game and
+  in SSX Online.
 - Quitting in the middle of a save stops it there, as ending the process did.
 - Later work (ROADMAP Phase 7):
   - bigless installs, modern formats for mods (glTF, PNG, OGG Vorbis, WAV; ADR 0004), and an open level format;
