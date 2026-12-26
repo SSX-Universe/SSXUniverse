@@ -23,7 +23,7 @@ enum class HudButton : u8 { South, East, West, North, LeftShoulder, RightShoulde
 struct HudQuad {
   enum class Shape : u8 { Picture, Triangle, Line };
   i32 picture = -1;  // of Hud::Pictures; -1 for a plain one
-  Vec2 at, size;
+  Vec2 at, size;  // a size below 0 goes the other way from `at` and shows the picture mirrored
   Vec2 from, to{1, 1};  // which part of the picture, 0 to 1
   Color colour;
   i32 layer = 0;

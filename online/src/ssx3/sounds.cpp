@@ -786,7 +786,7 @@ public:
       const game::t4Vector at = world_->Rider.Orientation.P, velocity = world_->Rider.Velocity;
       world_->Rider.Orientation.P = At(call), world_->Rider.Velocity = game::t4Vector(call.a, 0.0f, 0.0f, 0.0f);
       RideNoise::Call hit = call;
-      hit.with = 0;
+      hit.with = 0, hit.with2 = call.with;
       Tell(hit, world_->Rider);
       world_->Rider.Orientation.P = at, world_->Rider.Velocity = velocity;
     }
@@ -1080,7 +1080,11 @@ private:
       case game::kSC_AttachSound: a.AttachSound(c.id, At(c), c.b, 0); break;
       case game::kSC_MoveAttached: a.MoveAttachedSound(c.id, At(c), c.b); break;
       case game::kSC_DetachSound: a.DetachSound(c.id, c.b, 0); break;
-      case game::kSC_CollisionSound: a.CollisionSound(RiderAt(c.with) ? RiderAt(c.with) : r, c.id, c.b); break;
+      case game::kSC_CollisionSound: {
+        const game::cSoundRider* by = RiderAt(c.with) ? RiderAt(c.with) : r;
+        a.CollisionSound(by, c.id, c.b, by == &world_->Rider && c.with2 <= 0);  // with2: who it was, from StepCourse
+        break;
+      }
       case game::kSC_AttachAudioBank:
         attached_.insert(c.id);
         if (!HearsSection(r->PatchSection, c.id)) a.AttachAudioBank(c.id);

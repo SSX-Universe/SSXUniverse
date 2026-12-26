@@ -320,7 +320,7 @@ public:
             }
         }
     }
-    void CollisionSound(const cSoundRider* rider, unsigned int inst, int mesh);
+    void CollisionSound(const cSoundRider* rider, unsigned int inst, int mesh, bool own);
     // The sections' banks (sound/ssxAudio.cpp), by the bank's resource id.
     void AttachAudioBank(unsigned int id);
     void UnAttachAudioBank(unsigned int id);

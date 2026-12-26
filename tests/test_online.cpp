@@ -487,6 +487,21 @@ public:
   }
 };
 
+// Pictures between two steps have all of the camera between them: what isn't jerks the whole picture along with every step.
+SSX_TEST(PicturesBetweenStepsMoveAllOfTheCamera) {
+  online::RiderState a, b;
+  a.camera = {.position = {1, 2, 3}, .yaw = 3.0f, .pitch = 0.1f, .fieldOfView = 1.0f, .roll = 0.2f};
+  b.camera = {.position = {3, 4, 5}, .yaw = -3.0f, .pitch = 0.3f, .fieldOfView = 1.2f, .roll = -0.4f};
+  const online::CameraView half = online::Between(a, b, 0.5f).camera;
+  const auto close = [](float x, float y) { return std::abs(x - y) < 1e-5f; };
+  CHECK(close(half.position.x, 2) && close(half.position.y, 3) && close(half.position.z, 4));
+  CHECK(close(std::abs(half.yaw), 3.1415927f));  // the short way round
+  CHECK(close(half.pitch, 0.2f) && close(half.fieldOfView, 1.1f) && close(half.roll, -0.1f));
+  // The short way for the tilt as well.
+  a.camera.roll = 3.0f, b.camera.roll = -3.0f;
+  CHECK(close(std::abs(online::Between(a, b, 0.5f).camera.roll), 3.1415927f));
+}
+
 SSX_TEST(AnyGameCanPlay) {
   const SledStyle sled;
   const auto ssx3 = ssx3::MakeOnlineStyle();

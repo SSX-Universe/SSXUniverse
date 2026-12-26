@@ -81,6 +81,7 @@ RiderState Between(const RiderState& from, const RiderState& to, float part) {
   s.camera.position = mix(from.camera.position, to.camera.position);
   s.camera.yaw = from.camera.yaw + std::remainder(to.camera.yaw - from.camera.yaw, 6.2831853f) * part;
   s.camera.pitch = mix(from.camera.pitch, to.camera.pitch);
+  s.camera.roll = from.camera.roll + std::remainder(to.camera.roll - from.camera.roll, 6.2831853f) * part;
   s.camera.fieldOfView = mix(from.camera.fieldOfView, to.camera.fieldOfView);
   return s;
 }

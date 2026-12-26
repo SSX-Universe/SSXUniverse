@@ -199,8 +199,7 @@ private:
     for (const game::tSoundCall& c : stage_.App().Heard[0]) {
       RideNoise::Call call{c.What, c.A, c.B, c.Motion, c.Surface, c.Uber, c.Id, {c.X, c.Y, c.Z}, c.With, c.With2};
       if (c.What == game::kSC_CollisionSound && c.With >= 0 && static_cast<size_t>(c.With) < stage_.Count()) {
-        const game::cPlayer& by = stage_.Rider(static_cast<size_t>(c.With));
-        call.at = Three(by.Orientation.P), call.a = ~by.Velocity;
+        call.at = Three(stage_.Rider(static_cast<size_t>(c.With)).Orientation.P);
       }
       n.calls.push_back(call);
     }
