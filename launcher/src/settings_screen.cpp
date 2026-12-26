@@ -334,10 +334,11 @@ void SettingsScreen::DrawDisplay(Frame& f, DisplaySettings& d, std::string& laun
   detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 40,
                    "Aspect ratio draws the picture in that shape with black bars around it. 4:3 is how these games looked on");
   detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 76, "the TVs of the PS2 and GameCube era.");
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 116, "Launcher style: games bring their own, made from your copy. \"Last game played\" follows the game you started last.");
+  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 116, "Launcher style: games bring their own, made from your copy. \"Last game played\" follows the game you started last,");
+  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 152, "and on the main screen shows the look of the game you are on.");
   if (!ownStylesDir_.empty()) {
-    detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 156, "Your own styles go here, a folder for each (docs/launcher-styles.md says how):");
-    detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 192, ownStylesDir_);
+    detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 192, "Your own styles go here, a folder for each (docs/launcher-styles.md says how):");
+    detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 228, ownStylesDir_);
   }
 }
 

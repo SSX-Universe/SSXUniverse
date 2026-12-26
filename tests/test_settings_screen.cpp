@@ -2460,6 +2460,7 @@ SSX_TEST(LauncherStyleFollowsTheGameLaunchedLast) {
   styled(0, "FF0000");
   styled(1, "00FF00");
   h.app->MutableSettings().launcherStyle = kLastGameStyle;
+  h.app->OpenSettings(SettingsPage::Display);  // away from the main screen, which shows the chosen game's
   h.Frame();
   CHECK(h.app->StyleDir().empty());  // none launched yet
   h.app->NoteGameLaunched(entries[0].id);
@@ -2474,6 +2475,68 @@ SSX_TEST(LauncherStyleFollowsTheGameLaunchedLast) {
   h.app->MutableSettings().launcherStyle = entries[0].id;  // a style that was picked stays
   h.Frame();
   CHECK(h.app->CurrentTheme().accent.r == 1.0f);
+  std::filesystem::remove_all(dir);
+}
+
+// And on the main screen the game the player is on shows its own look, until they go elsewhere without playing it.
+SSX_TEST(TheMainScreenShowsTheLookOfTheGameThePlayerIsOn) {
+  std::random_device rd;
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("ssx_universe_preview_style_" + std::to_string(rd()));
+  AppHarness h;
+  auto& entries = h.app->Main().MutableEntries();
+  for (size_t i = 0; i < 2; ++i) {
+    const std::filesystem::path art = dir / entries[i].id, style = art / install::kArtStyleDir;
+    std::filesystem::create_directories(style);
+    platform::WriteFile(platform::JoinPath(style.string(), "style.xml"), std::string("<style><color name='accent' value='") + (i == 0 ? "FF0000" : "00FF00") + "'/></style>");
+    entries[i].artDir = art.string();
+  }
+  const auto red = [&] { return h.app->CurrentTheme().accent.r == 1.0f && h.app->CurrentTheme().accent.g == 0.0f; };
+  const auto green = [&] { return h.app->CurrentTheme().accent.g == 1.0f && h.app->CurrentTheme().accent.r == 0.0f; };
+  const auto settle = [&](const ui::InputFrame& in = {}) { for (int i = 0; i < 15; ++i) h.Frame(in); };
+  h.app->MutableSettings().launcherStyle = kLastGameStyle;
+  h.app->NoteGameLaunched(entries[0].id);
+  h.Frame();
+  CHECK(red());
+  h.Press(false, true, false, false, false);
+  h.Frame();
+  CHECK(red());  // not while only passing over
+  settle();
+  CHECK(green());
+  CHECK(h.app->GetSettings().lastGame == entries[0].id);
+  h.Press(false, true, false, false, false);  // one without a look of its own
+  settle();
+  CHECK(red());
+  h.Press(true, false, false, false, false);
+  settle();
+  CHECK(green());
+  h.app->OpenSettings(SettingsPage::Display);  // elsewhere
+  h.Frame();
+  CHECK(red());
+  h.Press(false, false, false, false, false, true);
+  h.Frame();
+  CHECK(green());  // back on it, at once
+
+  // The mouse needs only to rest on one.
+  ui::InputFrame mouse;
+  mouse.mousePos = {150, 100};
+  mouse.mouseMoved = true;
+  h.Frame(mouse);
+  mouse.mouseMoved = false;
+  settle(mouse);
+  CHECK(red());
+  CHECK_EQ(h.app->Main().Selected(), 1);
+  mouse.mousePos = {900, 700};
+  settle(mouse);
+  CHECK(green());
+
+  h.app->NoteGameLaunched(entries[1].id);  // played: it stays
+  h.app->OpenSettings(SettingsPage::Display);
+  h.Frame();
+  CHECK(green());
+  h.app->MutableSettings().launcherStyle = kDefaultStyle;  // and only with that setting
+  h.Press(false, false, false, false, false, true);
+  settle();
+  CHECK(h.app->StyleDir().empty());
   std::filesystem::remove_all(dir);
 }
 

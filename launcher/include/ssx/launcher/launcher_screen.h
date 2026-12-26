@@ -35,6 +35,8 @@ public:
   LauncherResult Update(ui::Context& ui, render::Canvas& canvas);
 
   int Selected() const { return selected_; }
+  // The entry the player is on: the one the mouse rests on, else the selected one.
+  int LookedAt() const { return hovered_ >= 0 && hovered_ < static_cast<int>(entries_.size()) ? hovered_ : selected_; }
   void Select(int index);
   const std::vector<GameEntry>& Entries() const { return entries_; }
   std::vector<GameEntry>& MutableEntries() { return entries_; }
@@ -68,6 +70,7 @@ private:
   std::vector<GameEntry> entries_;
   ui::Theme theme_;
   int selected_ = 0;
+  int hovered_ = -1;  // the row under the mouse, or -1
   std::vector<std::pair<size_t, GameEntry>> hidden_;  // the entries left out, with their places in the full list
   bool showUnstarted_ = true;
   bool pressedRow_ = false;

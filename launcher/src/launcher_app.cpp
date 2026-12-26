@@ -115,7 +115,30 @@ void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> chea
 
 namespace {
 constexpr double kStyleLookSeconds = 1.0;  // how often the style's files are looked at
+constexpr double kPreviewSeconds = 0.15;   // on a game before its look is shown, so that passing over the list changes nothing
 }  // namespace
+
+const std::string& LauncherApp::PreviewedGame(double now) {
+  if (screen_ != Screen::Main) {
+    previewing_ = false;
+    return settings_.lastGame;
+  }
+  const auto& entries = main_.Entries();
+  const auto on = static_cast<size_t>(main_.LookedAt());
+  std::string id = settings_.lastGame;  // also for SSX Online, and for a game that has no look of its own
+  if (on < entries.size() && entries[on].kind == EntryKind::Game &&
+      std::any_of(styleSources_.begin(), styleSources_.end(), [&](const StyleSource& s) { return s.id == entries[on].id && !s.name.empty(); })) {
+    id = entries[on].id;
+  }
+  if (!previewing_) preview_ = previewNext_ = id;  // the screen has only just come up
+  previewing_ = true;
+  if (id != previewNext_) {
+    previewNext_ = std::move(id);
+    previewSince_ = now;
+  }
+  if (preview_ != previewNext_ && (now >= previewSince_ + kPreviewSeconds || now < previewSince_)) preview_ = previewNext_;
+  return preview_;
+}
 
 void LauncherApp::RefreshStyle(render::Canvas& canvas, double now, bool look) {
   // What there is, only looked up when an install changed, and now and then for files changed by hand.
@@ -162,11 +185,13 @@ void LauncherApp::RefreshStyle(render::Canvas& canvas, double now, bool look) {
     }
   }
 
-  const std::string& wanted = settings_.launcherStyle == kLastGameStyle ? settings_.lastGame : settings_.launcherStyle;
+  const std::string& wanted = settings_.launcherStyle != kLastGameStyle ? settings_.launcherStyle
+                              : look                                        ? PreviewedGame(now)
+                              : previewing_                                 ? preview_
+                                                                            : settings_.lastGame;
   const auto source = std::find_if(styleSources_.begin(), styleSources_.end(), [&](const StyleSource& s) { return s.id == wanted && !s.name.empty(); });
   const std::string dir = source == styleSources_.end() ? std::string() : source->dir;
   if (!changed && dir == styleDir_) return;
-  if (dir != styleDir_) ++styleRevision_;
   styleDir_ = dir;
   const ui::Theme* theme = &baseTheme_;
   if (!dir.empty()) {
@@ -179,7 +204,7 @@ void LauncherApp::RefreshStyle(render::Canvas& canvas, double now, bool look) {
         kept.usable = true;
       }
       kept.stamp = source->stamp;
-      ++styleRevision_;
+      ++kept.revision;
     }
     if (kept.usable) theme = &kept.style.theme;
   }

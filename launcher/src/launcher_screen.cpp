@@ -150,6 +150,7 @@ void LauncherScreen::DrawBackground(Frame& f) { detail::DrawBackground(f, theme_
 bool LauncherScreen::DrawGameList(Frame& f) {
   detail::DrawSideBar(f, theme_);
   bool pressed = false;
+  hovered_ = -1;
 
   float y = kListTop;
   for (int i = 0; i < static_cast<int>(entries_.size()); ++i) {
@@ -162,6 +163,7 @@ bool LauncherScreen::DrawGameList(Frame& f) {
     const render::CanvasImage* logo = e.logoPath.empty() ? nullptr : f.canvas.LoadImageFile(e.logoPath);
     const ui::Interaction ia = detail::SideBarRow(f, theme_, ui::HashId("row", i), y, e.name, selected_ == i, e.available, logo);
     if (ia.clicked || (ia.focused && f.ui.UsingNav())) selected_ = i;
+    if (ia.hovered && !f.ui.UsingNav()) hovered_ = i;
     // A click only selects: with a mouse the Play button is as near.
     if (ia.clicked && f.ui.AcceptedByNav(RowId(i))) pressed = true;
     y += kRowHeight + kRowGap;

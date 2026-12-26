@@ -17,6 +17,9 @@ std::shared_ptr<const Sound> ReadSound(const std::string& path) {
   return sound;
 }
 
+// A look that is only passed over in the main screen's list doesn't start the music again.
+constexpr double kSettleSeconds = 0.7;
+
 }  // namespace
 
 void LauncherSound::Load(const std::string& dir) {
@@ -38,7 +41,12 @@ void LauncherSound::Load(const std::string& dir) {
 }
 
 void LauncherSound::Update(const State& state, ui::Cue cue) {
-  if (state.styleDir != styleDir_ || state.revision != revision_) {
+  if (state.styleDir != nextDir_) {
+    nextDir_ = state.styleDir;
+    nextSince_ = state.now;
+  }
+  const bool other = state.styleDir != styleDir_;
+  if (other ? styleDir_.empty() || state.now >= nextSince_ + kSettleSeconds : state.revision != revision_) {
     revision_ = state.revision;
     Load(state.styleDir);
   }
