@@ -54,7 +54,6 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 | Item | Status | Notes |
 | --- | --- | --- |
 | Settings per game for the lobby's look | open | Asked for by the owner (26 December), as "per game settings on ssx online lobby look": each game gets its own settings for how the SSX Online lobby looks when it is the one that is played. Which settings is to be asked before starting. The lobby in Tricky's style is there now (SSX Tricky, below); this belongs with it. |
-| A username without a keyboard | open | Direct Connect asks for one, and a controller alone can't type it yet. |
 | Outfit screens and swapped buttons | open | With "Swap confirm and back buttons" on, both games' outfit screens still show cross for select and circle for back. |
 | Frame rate and hitches | partly | SSX 3's drawing code here is behind the port's in places, and its loops run on one thread (`game/port/workers.h`), which matters most on phones; nothing has been measured on Android. The debug log says every 5 seconds where a race's frames spend their time (`app/src/frame_times.h`). |
 | Music when tabbing out | open | Found by the owner (23 December): on switching to another window the music stops, and a new song starts. It should go on with the same song, or, with Settings > Audio's mute in the background on, be silent and still be the same song on coming back. Not looked into yet. To check: whether it is only in SSX Online or also in the launcher's menus and in SSX 3 itself. |
@@ -116,6 +115,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | A popup when no games are installed | Opening SSX Online without an installed game says so and how to install one, on the main screen, and OK goes to the Install button. While one is still being installed it says that instead. |
 | A minute to finish once somebody has won | From the first finish on, whoever is still riding has a minute (also against computer riders), then is out and shown as DNF. SSX 3 shows it with its own end-of-race countdown ("Time Left", or "Waiting for players" once you are through), as its online races had it. Every machine works out the end from the same finish time, so nothing more is sent. |
 | Outfit screens name the wrong button for going back | Found by the owner: both games' screens show circle now instead of triangle. |
+| A username without a keyboard | A controller can type it on a keyboard on the screen now. |
 | Drop-downs on the leaderboards | Asked for by the owner: whose maps, the event and the game played as are drop-downs, like Online Play's. |
 
 ### SSX 3
