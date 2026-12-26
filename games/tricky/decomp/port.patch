@@ -7377,7 +7377,7 @@ index 64955ea..a4eecec 100644
  // Makes a speech bank from its header, which is loaded from the bank's .hdr file when none is given. Returns 0 if there
  // is no such file.
 diff --git a/src/ui/hudoverlay.cpp b/src/ui/hudoverlay.cpp
-index fdde039..a12cee6 100644
+index fdde039..a5c6abb 100644
 --- a/src/ui/hudoverlay.cpp
 +++ b/src/ui/hudoverlay.cpp
 @@ -1,6 +1,9 @@
@@ -7494,6 +7494,18 @@ index fdde039..a12cee6 100644
      cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
      graphics->SetDrawLayer(5); // nothing is drawn in it: drawText sets HUD_LAYER_TEXT
      float scaleX = 640.0f / graphics->GetScreenWidth();
+@@ -867,7 +940,11 @@ void cHUDOverlay::drawPictures(int index, float top, float left, float width, fl
+                 rider->UberIconHeight = part * 40.0f;
+                 float speed = (1.0f - rider->UberIconHeight / 40.0f) * 0.15f;
+                 float spin = rider->UberIconSpin;
++#ifdef TRICKY_PORT
++                if (boarder->FinishTime < 0 && port_tick_drawn_frame60()) { // PORT: in 60ths of a second
++#else
+                 if (boarder->FinishTime < 0) {
++#endif
+                     rider->UberIconSpin = spin - speed;
+                 }
+                 if (spin <= -3.0f) {
 diff --git a/src/ui/hudoverlay.h b/src/ui/hudoverlay.h
 index 1557278..101559e 100644
 --- a/src/ui/hudoverlay.h
