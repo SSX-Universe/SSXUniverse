@@ -1090,7 +1090,7 @@ void Stage::MeetThings(game::cPlayer& r) {
   if (std::any_of(met_.begin(), met_.end(), [&](const Met& m) { return m.rider == static_cast<size_t>(r.AIIndex) && m.id == info.Inst->m_RID.m_ID; })) return;
   // How it sounds is heard by this machine's player, as what somebody else does (With).
   if (const unsigned int id = game::onlineInstanceId(info.Inst); id != 0xFFFFFFFF) {
-    app_->Heard[0].push_back({.What = game::kSC_CollisionSound, .B = info.Mesh, .Id = id, .With = r.AIIndex});
+    app_->Heard[0].push_back({.What = game::kSC_CollisionSound, .A = ~r.Velocity, .B = info.Mesh, .Id = id, .With = r.AIIndex});
   }
   if ((info.Inst->m_pCollideRecord->meshCollide(info.Mesh).Flags & kTells) == 0) return;
   game::tCollideInfo collide;
@@ -1191,7 +1191,8 @@ StageHit Stage::Hit(size_t rider, u32 id, int mesh, Vec3 place, Vec3 normal, Vec
   if ((thing->m_iFlags & kNoScript) != 0 || std::any_of(met_.begin(), met_.end(), [&](const Met& m) { return m.rider == rider && m.id == id; })) return answer;
   met_.push_back({rider, id});
   r.Velocity = Four(velocity * 100.0f);
-  app_->Heard[0].push_back({.What = game::kSC_CollisionSound, .B = mesh, .Id = id, .With = r.AIIndex});
+  // As fast as they came: when the step is over, the hit may have stopped them, and it would hardly be heard.
+  app_->Heard[0].push_back({.What = game::kSC_CollisionSound, .A = ~r.Velocity, .B = mesh, .Id = id, .With = r.AIIndex});
   if ((is.Flags & kTells) == 0) return answer;
   game::tIntersectInfo info;
   info.HitType = game::kHITTYPE_MODEL;
