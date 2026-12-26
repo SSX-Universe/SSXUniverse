@@ -22,6 +22,7 @@ and once checked in the game it moves to "Done" at the bottom. SSX Online and th
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
+| Settings | Brighter HUD and menus | open | Asked for by the owner, for every game: a setting that doubles the colours of all HUD and menu textures, changeable during a race. Off by default. SSX (2000)'s is `bright_menus`. Find out first which pictures stop at half (128) on the disc: those that already reach full brightness would clip. |
 | Settings | Options with no effect yet | open | Load entire mountain, Quick transport loading and Debug menu are offered (under their own heading) but nothing in the port reads them. |
 | Controls | Vibration strength, and a toggle for it | open | Asked for by the owner: a setting for how strong the vibration is, together with switching it on and off. For now there is only an on/off setting for each player (Settings > Controls > SSX 3). |
 | Controls | Keyboard: key names in the game, and the mouse | open | Left from the PC controls: the game's screens still show a controller's buttons, not the keys, and the mouse does nothing in the game. |
