@@ -29,7 +29,8 @@ public:
   //   1: every file on the disc as it is, the logo and a first launcher style.
   //   2: that style as XML.
   //   3: a new launcher style, after the menus, with their letters, sounds and music; the logo as bright as it should be.
-  int ImporterVersion() const override { return 3; }
+  //   4: the menus' own sound for a pressed button in that style.
+  int ImporterVersion() const override { return 4; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;

@@ -154,9 +154,9 @@ bool WriteMusic(install::ImportContext& ctx, const std::string& dir) {
   return common::WriteWav(platform::JoinPath(dir, "music.wav"), song);
 }
 
-// The front end's sounds (cBXAudio::PlayListMove and PlayFrontEndSelect play the first, PlayFrontEndForward and
-// PlayFrontEndBack the second, in the decomp's sound/bxaudio.cpp) and its music, about as loud next to each other as in the
-// game and as the other games' styles, as lines for the style.
+// The front end's sound (cBXAudio::PlayListMove and PlayFrontEndSelect in the decomp's sound/bxaudio.cpp: it has the same one
+// for moving in a list, choosing and going back; 0x20 is the screen's that slides in, not a button's) and its music, about as
+// loud next to each other as in the game and as the other games' styles, as lines for the style.
 struct MenuSound {
   u32 index;  // in zbxfe.bnk
   const char* file;
@@ -167,8 +167,7 @@ std::string Sounds(install::ImportContext& ctx, const std::string& dir) {
   std::string lines;
   std::vector<u8> bank;
   if (common::ReadArchived(ctx.image, "DATA/AUDIO/AUDIO.BIG", "data/audio/zbxfe.bnk", 0, 4u << 20, bank)) {
-    for (const MenuSound& m :
-         {MenuSound{0x14, "move.wav", {"move", "change"}}, MenuSound{0x20, "screen.wav", {"accept", "back"}}}) {
+    for (const MenuSound& m : {MenuSound{0x14, "move.wav", {"move", "change", "accept", "back"}}}) {
       common::EaSound sound;
       if (!common::ReadEaBankSound(bank, m.index, sound) || !common::WriteWav(platform::JoinPath(dir, m.file), sound)) continue;
       for (const char* cue : m.cues) lines += std::format("  <sound for=\"{}\" file=\"{}\" gain=\"{:.2f}\"/>\n", cue, m.file, sound.volume * 0.6f);
