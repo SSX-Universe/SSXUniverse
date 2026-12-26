@@ -16,7 +16,6 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 | Menus | The ghosting effect on the menus' background is missing | open | Check how the original draws it. |
 | Menus | Options doesn't open the launcher's menu, and isn't renamed to Launcher | open | It opened in test runs; find out where it doesn't. The renaming is new. |
 | Settings | The brightness bar is a bit broken | open | On the game's own page, "Brightness and song". |
-| Launcher | The style's sound for pressing a button is wrong | open | The style is the manager session's. |
 
 ### Getting into a race
 
@@ -85,6 +84,7 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Performance | Frame rate | Races update 60 to 240 times a second and Unlimited draws as fast as it can (600 to 1100 pictures a second at 1080p here); the menus stay at 60. At 60 a race is the same as before to the last bit; at others, speeds, jumps and falls come out alike. The rate can be changed during a race. How it feels, and spray and camera in motion, needs a person. |
 | Launcher | A launcher style after the menus | The spheres, chrome-edged panels, course badges, lettering, menu sounds and music, all made from the disc. |
 | Launcher | The logo was half as bright as it should be | Its colours stop at half on the console. |
+| Launcher | The style's sound for pressing a button | It was the one of a screen sliding in (importer version 4). |
 
 ## Done
 
