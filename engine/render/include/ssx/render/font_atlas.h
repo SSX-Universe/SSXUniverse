@@ -57,6 +57,8 @@ public:
 
   // Returns kInvalidFont when the sheet or the fallback is unusable.
   FontId AddBitmapFont(std::string name, BitmapFont font);
+  // Puts another sheet in the place of one added so. False, with the old one kept, when the new one is unusable.
+  bool ReplaceBitmapFont(FontId id, BitmapFont font);
 
   // Call before a frame's first glyph: makes room if the last frame ran out. Glyph coordinates from earlier frames are
   // no good after it.
@@ -88,6 +90,7 @@ private:
   // Places a w x h glyph (plus a border) in the atlas and returns where its pixels go; null when it is full.
   u8* Place(int w, int h, GlyphInfo& g);
   void Restart(u32 size);
+  std::unique_ptr<FontData> MakeBitmapFont(std::string name, BitmapFont font) const;  // null when unusable
 
   rhi::Device& device_;
   u32 size_;

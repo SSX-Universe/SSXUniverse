@@ -26,27 +26,31 @@ constexpr size_t kShapeCount = 138;
 
 // The menus' look, by eye from the running game: deep blue and violet behind chrome rings, bright orange for what is
 // chosen, light lettering.
-constexpr const char* kStyle = R"(# Made from the installed game. Format: ssx/launcher/style.h
-name = SSX
-accent = E8891C
-accent_text = 101020
-text = EEF0FA
-text_dim = EEF0FAB0
-ink = C8CCE0
-bar = 0C0C26D8
-bar_text = EEF0FA
-bar_text_dim = EEF0FAB0
-page = 16163ACC
-panel = 262A58
-menu_bar = 0C0C26F0
-menu_page = 1A1A44E8
-focus_fill = E8891C
-focus_text = 101020
-roundness = 0.5
-gradient = 0.0 06061A
-gradient = 0.55 141444
-gradient = 1.0 2A2266
-picture = backdrop.tga FFFFFF60 -260 -40 1180 1180 right
+constexpr const char* kStyle = R"(<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made from the installed game. Format: docs/launcher-styles.md -->
+<style name="SSX">
+  <color name="accent" value="E8891C"/>
+  <color name="accent-text" value="101020"/>
+  <color name="text" value="EEF0FA"/>
+  <color name="text-dim" value="EEF0FAB0"/>
+  <color name="ink" value="C8CCE0"/>
+  <color name="bar" value="0C0C26D8"/>
+  <color name="bar-text" value="EEF0FA"/>
+  <color name="bar-text-dim" value="EEF0FAB0"/>
+  <color name="page" value="16163ACC"/>
+  <color name="panel" value="262A58"/>
+  <color name="menu-bar" value="0C0C26F0"/>
+  <color name="menu-page" value="1A1A44E8"/>
+  <color name="focus-fill" value="E8891C"/>
+  <color name="focus-text" value="101020"/>
+  <shape roundness="0.5"/>
+  <background>
+    <stop at="0.0" color="06061A"/>
+    <stop at="0.55" color="141444"/>
+    <stop at="1.0" color="2A2266"/>
+    <picture file="backdrop.tga" color="FFFFFF60" x="-260" y="-40" width="1180" height="1180" from="right"/>
+  </background>
+</style>
 )";
 
 bool ReadDiscFile(install::ImportContext& ctx, const char* path, std::vector<u8>& bytes) {
@@ -88,7 +92,7 @@ void ExtractArt(install::ImportContext& ctx) {
   Image backdrop = Picture(shapes, kBackdrop);
   common::MakeOpaque(backdrop);
   if (!platform::CreateDirectories(dir) || backdrop.Empty() || !WriteTga(platform::JoinPath(dir, "backdrop.tga"), backdrop) ||
-      !platform::WriteFile(platform::JoinPath(dir, "style.cfg"), kStyle)) {
+      !platform::WriteFile(platform::JoinPath(dir, "style.xml"), kStyle)) {
     log::Warn("SSX: could not write the launcher style");
     return;
   }
@@ -114,7 +118,7 @@ public:
 
   // History (bump on any change to Unpack's output; installs rebuild automatically):
   //   1: every file on the disc as it is, the logo and a first launcher style.
-  int ImporterVersion() const override { return 1; }
+  int ImporterVersion() const override { return 2; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;

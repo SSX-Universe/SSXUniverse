@@ -2096,7 +2096,7 @@ SSX_TEST(GameMenuHasTheGamesOwnRowsAndStartsOnSettingsForItsOptions) {
 }
 
 // --- Launcher styles ---------------------------------------------------------
-SSX_TEST(LauncherStyleIsReadAndBadLinesAreSkipped) {
+SSX_TEST(LauncherStyleIsReadAndBadPartsAreSkipped) {
   std::random_device rd;
   const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("ssx_universe_style_" + std::to_string(rd()));
   std::filesystem::create_directories(dir);
@@ -2109,24 +2109,39 @@ SSX_TEST(LauncherStyleIsReadAndBadLinesAreSkipped) {
   sheet.rgba.assign(4 * 4 * 4, 255);
   const std::vector<u8> tga = EncodeTga(sheet);
   platform::WriteFile(platform::JoinPath(path, "f.tga"), std::string_view(reinterpret_cast<const char*>(tga.data()), tga.size()));
-  platform::WriteFile(platform::JoinPath(path, "style.cfg"),
-                      "# a test\nname = Test Style\naccent = FF0000\npanel = 00FF0080\ntext = nonsense\nroundness = 0\n"
-                      "gradient = 1 FFFFFF\ngradient = 0.5 000000\ngradient = x FFFFFF\n"
-                      "picture = ../evil.tga FFFFFF 0 0 1 1\npicture = p.tga FFFFFF 1 -2 3 4 bottom front\nfill = FFFFFF 1 2 3\n"
-                      "snow = s.tga 5 10 0.5\nunknown = 1\nfont = f.tga 4 4 1 1\nglyph = 65 0 0 4 4 0 0 5\n");
+  platform::WriteFile(platform::JoinPath(path, "style.xml"), R"(<?xml version="1.0"?>
+<!-- a test -->
+<style name="Test Style">
+  <color name="accent" value="FF0000"/> <color name="panel" value="00FF0080"/> <color name="text" value="nonsense"/>
+  <color name="nothing" value="FF0000"/> <shape roundness="0"/> <unknown/>
+  <background>
+    <stop at="1" color="FFFFFF"/> <stop at="0.5" color="000000"/> <stop at="x" color="FFFFFF"/>
+    <picture file="../evil.tga" x="0" y="0" width="1" height="1"/>
+    <picture file="p.tga" color="FFFFFF" x="1" y="-2" width="3" height="4" from="bottom" front="yes"/>
+    <fill color="FFFFFF" x="1" y="2" width="3"/>
+    <fill color="FFFFFF" x="1" y="2" width="fill" height="4" margin="6" to-y="9" seconds="2"/>
+    <snow file="s.tga" count="5" size="10" alpha="0.5"/>
+  </background>
+  <font file="f.tga" cap-height="4" baseline="4"><glyph code="65" x="0" y="0" w="4" h="4" advance="5"/></font>
+</style>)");
   CHECK_EQ(ReadStyleName(path), std::string("Test Style"));
 
   AppHarness h;
   ui::Theme base;
   base.fontSemiBold = 0;
-  const ui::Theme t = LoadStyle(path, base, *h.fonts);
+  const std::optional<LoadedStyle> loaded = LoadStyle(path, base, *h.fonts);
+  CHECK(loaded.has_value());
+  const ui::Theme& t = loaded->theme;
   CHECK(t.accent.r == 1.0f && t.accent.g == 0.0f);
   CHECK(std::abs(t.panel.a - 128.0f / 255.0f) < 1e-4f);
   CHECK(t.textPrimary.r == base.textPrimary.r);
   CHECK(t.backdrop != nullptr);
   CHECK_EQ(t.backdrop->gradient.size(), size_t(2));
   CHECK(t.backdrop->gradient[0].at == 0.5f);  // in order
-  CHECK_EQ(t.backdrop->pieces.size(), size_t(1));  // never a file from another folder
+  CHECK_EQ(t.backdrop->pieces.size(), size_t(2));  // never a file from another folder
+  CHECK(t.backdrop->pieces[1].fillWidth && !t.backdrop->pieces[1].fillHeight && t.backdrop->pieces[1].margin == 6.0f);
+  CHECK(t.backdrop->pieces[1].toY == 9.0f && t.backdrop->pieces[1].seconds == 2.0f);
+  CHECK(t.mainAccent.r == 1.0f && t.mainAccent.g == 0.0f);  // like the rest where it doesn't say
   CHECK(t.backdrop->pieces[0].bottom && t.backdrop->pieces[0].front && !t.backdrop->pieces[0].right);
   CHECK_EQ(t.backdrop->snow.size(), size_t(1));
 
@@ -2137,6 +2152,48 @@ SSX_TEST(LauncherStyleIsReadAndBadLinesAreSkipped) {
   CHECK(h.fonts->MeasureWidth(t.fontBold, 100, "B") == h.fonts->MeasureWidth(0, 100, "B"));
   const render::GlyphInfo* a = h.fonts->GetGlyph(t.fontBold, 100, U'A');
   CHECK(a && std::abs(-a->yOffset - cap) < cap * 0.2f);
+  std::filesystem::remove_all(dir);
+}
+
+// The player's own styles: listed beside the games', read again as they are changed, and never lost to a mistake.
+SSX_TEST(OwnLauncherStylesAreListedAndFollowTheirFile) {
+  std::random_device rd;
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("ssx_universe_own_styles_" + std::to_string(rd()));
+  std::filesystem::create_directories(dir / "mine");
+  std::filesystem::create_directories(dir / "broken");
+  const auto write = [&](const char* folder, const char* text) {
+    platform::WriteFile(platform::JoinPath(platform::JoinPath(dir.string(), folder), "style.xml"), text);
+  };
+  write("mine", "<style><color name='accent' value='00FF00'/></style>");
+  write("broken", "<style name='Broken'><color");
+  CHECK_EQ(ReadStyleName(platform::JoinPath(dir.string(), "mine")), std::string("mine"));  // the folder's name
+
+  AppHarness h;
+  h.app->SetOwnStylesDir(dir.string());
+  h.app->MutableSettings().launcherStyle = "styles/mine";
+  h.app->OpenSettings(SettingsPage::Display);
+  h.Frame();
+  CHECK_EQ(h.app->StyleDir(), platform::JoinPath(dir.string(), "mine"));
+  CHECK(h.app->CurrentTheme().accent.g == 1.0f);
+
+  const auto seconds = [&](int n) {
+    for (int i = 0; i < n * 70; ++i) h.Frame();
+  };
+  const int revision = h.app->StyleRevision();
+  write("mine", "<style name='Mine'><color name='accent' value='0000FF'/><!-- longer --></style>");
+  seconds(2);
+  CHECK(h.app->CurrentTheme().accent.b == 1.0f && h.app->StyleRevision() > revision);
+  write("mine", "<style name='Mine'><color name='accent' val");  // saved half way
+  seconds(2);
+  CHECK(h.app->CurrentTheme().accent.b == 1.0f);
+  h.app->MutableSettings().launcherStyle = "styles/broken";
+  seconds(2);
+  CHECK(h.app->StyleDir().empty());
+  h.app->MutableSettings().launcherStyle = "styles/mine";
+  seconds(1);
+  std::filesystem::remove_all(dir / "mine");
+  seconds(2);
+  CHECK(h.app->StyleDir().empty());
   std::filesystem::remove_all(dir);
 }
 

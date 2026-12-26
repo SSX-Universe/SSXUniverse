@@ -14,18 +14,41 @@ ScreenFrame MakeFrame(ui::Context& ui, render::Canvas& canvas) {
 
 namespace {
 
+constexpr float kPi = 3.14159265f;
+
 void DrawPieces(const ScreenFrame& f, const ui::Backdrop& backdrop, bool front) {
   for (const ui::Backdrop::Piece& p : backdrop.pieces) {
     if (p.front != front) continue;
-    const Rect box = f.R(p.box.x + (p.right ? f.W : 0.0f), p.box.y + (p.bottom ? f.H : 0.0f), p.box.w, p.box.h);
-    if (p.file.empty()) f.canvas.FillRect(box, p.color);
-    else if (const render::CanvasImage* image = f.canvas.LoadImageFile(p.file)) f.canvas.DrawImage(*image, box, p.color);
+    const float x = p.box.x + (p.right ? f.W : 0.0f);
+    float y = p.box.y;
+    if (p.seconds > 0.0f) y += (p.toY - y) * (0.5f - 0.5f * static_cast<float>(std::cos(std::fmod(f.ui.Time() / p.seconds, 1.0) * 2.0 * kPi)));
+    y += p.bottom ? f.H : 0.0f;
+    const float w = p.fillWidth ? f.W - p.margin - x : p.box.w, h = p.fillHeight ? f.H - p.margin - y : p.box.h;
+    if (w <= 0.0f || h <= 0.0f) continue;
+    // On whole pixels, so that pieces that stand against each other show no seam. What moves glides instead.
+    const auto at = [&](float v) { return std::round(v * f.s); };
+    const Rect box = p.seconds > 0.0f ? f.R(x, y, w, h)
+                                      : Rect(at(x), at(y), std::max(at(x + w) - at(x), 1.0f), std::max(at(y + h) - at(y), 1.0f));
+    if (p.file.empty()) {
+      f.canvas.FillRect(box, p.color);
+      continue;
+    }
+    const render::CanvasImage* image = f.canvas.LoadImageFile(p.file);
+    if (!image) continue;
+    const float top = p.flip ? 1.0f : 0.0f, down = p.flip ? -1.0f : 1.0f;
+    if (p.tile <= 0.0f) {
+      if (p.flip) f.canvas.DrawImagePart(*image, Rect(0, top, 1, down), box, p.color);
+      else f.canvas.DrawImage(*image, box, p.color);
+      continue;
+    }
+    for (float done = 0.0f; done < w; done += p.tile) {
+      const float part = std::min(p.tile, w - done), left = at(x + done);
+      f.canvas.DrawImagePart(*image, Rect(0, top, part / p.tile, down), Rect(left, box.y, at(x + done + part) - left, box.h), p.color);
+    }
   }
 }
 
 // Flakes drift down and a little sideways, each at its own pace, and come round again at the top.
-constexpr float kPi = 3.14159265f;
-
 void DrawSnow(const ScreenFrame& f, const ui::Backdrop::Snow& snow, int firstFlake) {
   const render::CanvasImage* image = f.canvas.LoadImageFile(snow.file);
   if (!image || image->width == 0) return;
@@ -67,12 +90,22 @@ void DrawSnow(const ScreenFrame& f, const ui::Backdrop::Snow& snow, int firstFla
   }
 }
 
+// The look the launcher has without a style.
+void DrawOwnBackground(const ScreenFrame& f, const ui::Theme& theme) {
+  f.canvas.FillRectGradientV(Rect(0, 0, f.W * f.s, f.H * f.s), Color::Hex(0x0A1626), Color::Hex(0x10375A));
+  // Two faint slope-like bands; stand-ins until key art exists.
+  f.canvas.FillRotatedRect(Vec2(f.W * 0.65f * f.s, f.H * 0.52f * f.s), Vec2(f.W * 1.8f * f.s, 300 * f.s), -0.38f,
+                           theme.Ink(0.03f));
+  f.canvas.FillRotatedRect(Vec2(f.W * 0.75f * f.s, f.H * 0.86f * f.s), Vec2(f.W * 1.8f * f.s, 140 * f.s), -0.38f,
+                           theme.Ink(0.025f));
+}
+
 }  // namespace
 
 void DrawBackground(const ScreenFrame& f, const ui::Theme& theme, bool page) {
-  if (theme.backdrop) {
+  const float W = f.W * f.s, H = f.H * f.s;
+  if (theme.backdrop && !theme.backdrop->gradient.empty()) {
     const ui::Backdrop& b = *theme.backdrop;
-    const float W = f.W * f.s, H = f.H * f.s;
     float x = 0.0f;
     for (size_t i = 0; i < b.gradient.size(); ++i) {
       // Solid up to the first stop, then from each to the next.
@@ -81,17 +114,14 @@ void DrawBackground(const ScreenFrame& f, const ui::Theme& theme, bool page) {
       x = to;
     }
     f.canvas.FillRect(Rect(x, 0, W - x, H), b.gradient.back().color);
-    DrawPieces(f, b, false);
-    for (size_t i = 0; i < b.snow.size(); ++i) DrawSnow(f, b.snow[i], static_cast<int>(i) * 1000);
-    if (page) f.canvas.FillRect(Rect(0, 0, W, H), theme.page);
-    return;
+  } else {
+    DrawOwnBackground(f, theme);
   }
-  f.canvas.FillRectGradientV(Rect(0, 0, f.W * f.s, f.H * f.s), Color::Hex(0x0A1626), Color::Hex(0x10375A));
-  // Two faint slope-like bands; stand-ins until key art exists.
-  f.canvas.FillRotatedRect(Vec2(f.W * 0.65f * f.s, f.H * 0.52f * f.s), Vec2(f.W * 1.8f * f.s, 300 * f.s), -0.38f,
-                           theme.Ink(0.03f));
-  f.canvas.FillRotatedRect(Vec2(f.W * 0.75f * f.s, f.H * 0.86f * f.s), Vec2(f.W * 1.8f * f.s, 140 * f.s), -0.38f,
-                           theme.Ink(0.025f));
+  if (theme.backdrop) {
+    DrawPieces(f, *theme.backdrop, false);
+    for (size_t i = 0; i < theme.backdrop->snow.size(); ++i) DrawSnow(f, theme.backdrop->snow[i], static_cast<int>(i) * 1000);
+  }
+  if (page) f.canvas.FillRect(Rect(0, 0, W, H), theme.page);
 }
 
 void DrawSideBar(const ScreenFrame& f, const ui::Theme& theme) {
@@ -130,7 +160,7 @@ ui::Interaction SideBarRow(const ScreenFrame& f, const ui::Theme& theme, ui::Wid
     const float alpha = (0.72f + 0.28f * std::max(sel, hot)) * availability;
     c.DrawImage(*image, Rect(rect.x + 28 * s, rect.Center().y - h * 0.5f, w, h), Color(1, 1, 1, alpha));
   } else {
-    const Color color = Color::Lerp(theme.barTextDim, theme.barText, std::max(sel, hot * 0.8f)).MulAlpha(availability);
+    const Color color = theme.OnRow(Color::Lerp(theme.barTextDim, theme.barText, std::max(sel, hot * 0.8f)).MulAlpha(availability), std::max(sel, 0.35f * hot));
     float px = 38 * s;
     const float room = rect.w - 48 * s;
     if (const float w = c.MeasureText(theme.fontSemiBold, px, text); w > room) px *= room / w;

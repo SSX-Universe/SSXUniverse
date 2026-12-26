@@ -21,6 +21,10 @@ constexpr float kPlayWidth = 380.0f;
 constexpr float kPlayHeight = 100.0f;
 constexpr float kPlayMargin = 64.0f;
 constexpr float kLogoRightMargin = 120.0f;
+constexpr float kNoticeRightMargin = 300.0f;  // the version stands there
+constexpr const char* kNotice[] = {
+    "SSX Universe is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by Electronic Arts Inc.",
+    "SSX and related names are trademarks of Electronic Arts Inc. No game content is included: you need your own copy of each game."};
 constexpr float kPi = 3.14159265f;
 
 std::string Upper(std::string s) {
@@ -87,6 +91,7 @@ LauncherResult LauncherScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   DrawBackground(f);
   DrawGameList(f);
   DrawLogo(f);
+  DrawNotice(f);
 
   const LauncherAction top = DrawTopRightButtons(f);
   const LauncherAction play = DrawPlayButton(f);
@@ -230,11 +235,11 @@ void LauncherScreen::DrawLogo(Frame& f) {
     const float bottom = centerY + px * 0.5f;
     c.DrawImage(*logo, Rect(right - w, bottom - h, w, h));
   } else {
-    c.DrawTextBaseline(theme_.fontBold, px, Vec2(right - width, f.CapBaseline(theme_.fontBold, px, centerY)), theme_.textPrimary,
+    c.DrawTextBaseline(theme_.fontBold, px, Vec2(right - width, f.CapBaseline(theme_.fontBold, px, centerY)), theme_.mainText,
                        title);
   }
 
-  c.FillRect(Rect(right - 160 * s, centerY + px * 0.5f + 20 * s, 160 * s, 6 * s), theme_.accent, theme_.Round(3 * s));
+  c.FillRect(Rect(right - 160 * s, centerY + px * 0.5f + 20 * s, 160 * s, 6 * s), theme_.mainAccent, theme_.Round(3 * s));
 
   std::string subtitle;
   if (e.kind == EntryKind::Online) {
@@ -247,7 +252,22 @@ void LauncherScreen::DrawLogo(Frame& f) {
   const float subWidth = c.MeasureText(theme_.fontSemiBold, subPx, subtitle);
   c.DrawTextBaseline(theme_.fontSemiBold, subPx,
                      Vec2(right - subWidth, centerY + px * 0.5f + 20 * s + 6 * s + 24 * s + c.Fonts().CapHeight(theme_.fontSemiBold, subPx)),
-                     theme_.textDim, subtitle);
+                     theme_.mainTextDim, subtitle);
+}
+
+// Whose the games are, small at the bottom, between the list and the version in the corner.
+void LauncherScreen::DrawNotice(Frame& f) {
+  const float s = f.s, left = (kBarWidth + 24.0f) * s;
+  const float room = (f.W - kNoticeRightMargin) * s - left;
+  float px = 20 * s;
+  float widest = 0.0f;
+  for (const char* line : kNotice) widest = std::max(widest, f.canvas.MeasureText(theme_.fontSemiBold, px, line));
+  if (widest > room) px *= room / widest;
+  float y = (f.H - 20.0f) * s - static_cast<float>(std::size(kNotice) - 1) * px * 1.2f;
+  for (const char* line : kNotice) {
+    f.canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(left, y), theme_.textDim, line);
+    y += px * 1.2f;
+  }
 }
 
 LauncherAction LauncherScreen::DrawPlayButton(Frame& f) {

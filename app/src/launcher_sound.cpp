@@ -38,7 +38,10 @@ void LauncherSound::Load(const std::string& dir) {
 }
 
 void LauncherSound::Update(const State& state, ui::Cue cue) {
-  if (state.styleDir != styleDir_) Load(state.styleDir);
+  if (state.styleDir != styleDir_ || state.revision != revision_) {
+    revision_ = state.revision;
+    Load(state.styleDir);
+  }
   if (!output_) return;
   mixer_.SetVolumes(state.musicVolume, state.effectsVolume);
   mixer_.SetMusicPlaying(state.music);

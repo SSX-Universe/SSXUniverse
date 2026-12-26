@@ -88,22 +88,39 @@ FontId FontAtlas::AddFont(std::string name, std::vector<u8> ttfBytes) {
   return static_cast<FontId>(fonts_.size() - 1);
 }
 
-FontId FontAtlas::AddBitmapFont(std::string name, BitmapFont font) {
-  if (fonts_.size() >= 255 || font.fallback >= fonts_.size() || fonts_[font.fallback]->bitmap) return kInvalidFont;
+std::unique_ptr<FontAtlas::FontData> FontAtlas::MakeBitmapFont(std::string name, BitmapFont font) const {
+  if (font.fallback >= fonts_.size() || fonts_[font.fallback]->bitmap) return nullptr;
   const auto usable = [&](const BitmapFont::Glyph& g) {
     return g.x >= 0 && g.y >= 0 && g.w >= 0 && g.h >= 0 && g.x + g.w <= font.width && g.y + g.h <= font.height;
   };
   if (font.capHeight <= 0.0f || font.glyphs.empty() || !std::all_of(font.glyphs.begin(), font.glyphs.end(), usable) ||
       font.coverage.size() != static_cast<size_t>(font.width) * static_cast<size_t>(font.height)) {
     log::Error("Font '{}' is not usable", name);
-    return kInvalidFont;
+    return nullptr;
   }
   auto data = std::make_unique<FontData>();
   data->name = std::move(name);
   data->bitmap = std::make_unique<BitmapFont>(std::move(font));
   for (const BitmapFont::Glyph& g : data->bitmap->glyphs) data->bitmapGlyphs.emplace(g.code, &g);
+  return data;
+}
+
+FontId FontAtlas::AddBitmapFont(std::string name, BitmapFont font) {
+  if (fonts_.size() >= 255) return kInvalidFont;
+  std::unique_ptr<FontData> data = MakeBitmapFont(std::move(name), std::move(font));
+  if (!data) return kInvalidFont;
   fonts_.push_back(std::move(data));
   return static_cast<FontId>(fonts_.size() - 1);
+}
+
+bool FontAtlas::ReplaceBitmapFont(FontId id, BitmapFont font) {
+  if (id >= fonts_.size() || !fonts_[id]->bitmap) return false;
+  std::unique_ptr<FontData> data = MakeBitmapFont(fonts_[id]->name, std::move(font));
+  if (!data) return false;
+  fonts_[id] = std::move(data);
+  // Its old letters keep their room in the atlas until that starts over.
+  std::erase_if(glyphs_, [&](const auto& glyph) { return static_cast<FontId>(glyph.first >> 56) == id; });
+  return true;
 }
 
 void FontAtlas::Restart(u32 size) {

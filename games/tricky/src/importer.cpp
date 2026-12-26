@@ -35,56 +35,87 @@ struct ArtSource {
   const char* file;
   const char* shape;
   Rect region;
-  const char* out;  // in the art folder, or under the style's folder when `style`
-  bool style;
+  const char* out;  // in the art folder
   bool brighter;  // colours a quarter brighter (the logos look dull as they are, but doubled as the GS reads them too bright)
-  bool clearFaint = false;  // nearly clear pixels made clear: the loading screens' sheet has a faint ground round its art
-  u32 fadeRows = 0;         // rows at the bottom faded out: the map is cut off flat by the edge of its sheet
 };
 constexpr ArtSource kArt[] = {
-    {"DATA/TEXTURES/LOADING.SSH", "loa2", Rect(0, 0, 256, 154), install::kArtLogoFull, false, true},
-    {"DATA/TEXTURES/FE_1.SSH", "fe_2", Rect(0, 0, 104, 64), install::kArtLogoBasic, false, true},
-    {"DATA/TEXTURES/LOADING.SSH", "loa1", Rect(0, 0, 180, 112), "globe.tga", true, false, true},
-    {"DATA/TEXTURES/LOADING.SSH", "loa1", Rect(68, 188, 156, 68), "map.tga", true, false, true, 16},
-    {"DATA/TEXTURES/LOADING.SSH", "loa1", Rect(216, 0, 40, 40), "spark.tga", true, false, true},
-    {"DATA/TEXTURES/FE_1.SSH", "fe_1", Rect(0, 6, 256, 28), "topbar.tga", true, false},
-    {"DATA/TEXTURES/FE_1.SSH", "fe_1", Rect(0, 203, 222, 19), "white.tga", true, false},
-    {"DATA/TEXTURES/FE_1.SSH", "fe_1", Rect(0, 226, 236, 30), "gold2.tga", true, false},
+    {"DATA/TEXTURES/LOADING.SSH", "loa2", Rect(0, 0, 256, 154), install::kArtLogoFull, true},
+    {"DATA/TEXTURES/FE_1.SSH", "fe_2", Rect(0, 0, 104, 64), install::kArtLogoBasic, true},
 };
 
-// The menus' look: the game's front end, by eye from the running game. The scene behind its menus is dimmed nearly
-// to black, its frame is grey metal with slots along the top, the chosen line is gold (as "Continue" is) and the rest
-// white, in the bold italic title font; gold and white swooshes run along the frame, and the loading screens have a
-// globe and a map of the world.
-constexpr const char* kStyle = R"(# Made from the installed game. Format: ssx/launcher/style.h
-name = SSX Tricky
-accent = F2B90F
-accent_text = 141414
-text = FFFFFF
-text_dim = E0E0E0B8
-ink = FFFFFF
-bar = 2E3036E8
-bar_text = FFFFFF
-bar_text_dim = FFFFFFB0
-page = 1A1B20C0
-panel = 3A3C43
-menu_bar = 26282DF4
-menu_page = 1C1D22E8
-focus_fill = F2B90F
-focus_text = 141414
-roundness = 0.12
-gradient = 0.0 111215
-gradient = 0.55 1E2025
-gradient = 1.0 2D2F36
-picture = map.tga FFFFFF12 -1520 130 1440 612 right
-picture = globe.tga FFFFFF2C -900 190 760 473 right
-picture = white.tga FFFFFF70 380 -236 1300 96 bottom
-picture = gold2.tga FFFFFFE8 380 -176 1540 154 bottom
-picture = topbar.tga FFFFFFD0 0 0 480 52
-picture = topbar.tga FFFFFFD0 480 0 480 52
-picture = topbar.tga FFFFFFD0 960 0 480 52
-picture = topbar.tga FFFFFFD0 1440 0 480 52
-picture = spark.tga FFFFFFC8 -300 236 112 112 right
+// The look of the loading screens, from the code that draws them (the decomp's main/loadmodules.cpp: drawBackdrop,
+// drawBorder, drawProgressIcons and c1PTrackLoad::renderPictures) and held against the running game. The numbers are its
+// 640x480 ones times 2.25, with 240 more on each side as on a 16:9 screen: a yellow ground, rows of hexagons at the top
+// and the bottom, the black strips with their steps and shadows, the map of the world, the riders that show how far the
+// load is, and three faint lines that go up and down.
+constexpr const char* kStyle = R"(<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made from the installed game. Format: docs/launcher-styles.md -->
+<style name="SSX Tricky">
+  <color name="accent" value="F3BA1B"/>
+  <color name="accent-text" value="101010"/>
+  <color name="text" value="FFFFFF"/>
+  <color name="text-dim" value="F0ECDCC8"/>
+  <color name="main-text" value="101010"/>
+  <color name="main-text-dim" value="101010E0"/>
+  <color name="main-accent" value="101010"/>
+  <color name="ink" value="FFFFFF"/>
+  <color name="bar" value="080808F0"/>
+  <color name="bar-text" value="FFFFFF"/>
+  <color name="bar-text-dim" value="FFFFFFB8"/>
+  <color name="page" value="0A0802A8"/>
+  <color name="panel" value="2A230C"/>
+  <color name="menu-bar" value="080808F4"/>
+  <color name="menu-page" value="1C1704E0"/>
+  <color name="focus-fill" value="F3BA1B"/>
+  <color name="focus-text" value="101010"/>
+  <shape roundness="0.12"/>
+  <background>
+    <stop at="0" color="C29415"/>
+    <picture file="hexagons.tga" color="FFFFFF" x="-128" y="-171" width="fill" height="482" tile="262.5" flip="yes"/>
+    <picture file="hexagons.tga" color="FFFFFF" x="0" y="-380" width="fill" height="482" from="bottom" tile="262.5"/>
+    <!-- The shadows of the two black strips, then the strips. -->
+    <fill color="00000066" x="0" y="0" width="fill" height="144"/>
+    <fill color="00000066" x="0" y="144" width="528" height="54"/>
+    <picture file="step.tga" color="00000066" x="528" y="144" width="54" height="54" flip="yes"/>
+    <fill color="00000066" x="582" y="144" width="fill" height="54" margin="492"/>
+    <picture file="step.tga" color="00000066" x="-492" y="144" width="54" height="54" from="right" flip="yes"/>
+    <fill color="00000066" x="-438" y="144" width="162" height="54" from="right"/>
+    <picture file="last.tga" color="00000066" x="-276" y="144" width="54" height="54" from="right" flip="yes"/>
+    <picture file="edge.tga" color="00000066" x="-222" y="144" width="222" height="54" from="right" flip="yes"/>
+    <fill color="00000066" x="0" y="-144" width="fill" height="144" from="bottom"/>
+    <fill color="00000066" x="0" y="-198" width="528" height="54" from="bottom"/>
+    <picture file="step.tga" color="00000066" x="528" y="-198" width="54" height="54" from="bottom"/>
+    <fill color="00000066" x="582" y="-198" width="fill" height="54" from="bottom" margin="492"/>
+    <picture file="step.tga" color="00000066" x="-492" y="-198" width="54" height="54" from="right bottom"/>
+    <fill color="00000066" x="-438" y="-198" width="162" height="54" from="right bottom"/>
+    <picture file="last.tga" color="00000066" x="-276" y="-198" width="54" height="54" from="right bottom"/>
+    <picture file="edge.tga" color="00000066" x="-222" y="-198" width="222" height="54" from="right bottom"/>
+    <fill color="000000" x="0" y="0" width="fill" height="126"/>
+    <fill color="000000" x="0" y="126" width="510" height="54"/>
+    <picture file="step.tga" color="000000" x="510" y="126" width="54" height="54" flip="yes"/>
+    <fill color="000000" x="564" y="126" width="fill" height="54" margin="510"/>
+    <picture file="step.tga" color="000000" x="-510" y="126" width="54" height="54" from="right" flip="yes"/>
+    <fill color="000000" x="-456" y="126" width="162" height="54" from="right"/>
+    <picture file="last.tga" color="000000" x="-294" y="126" width="54" height="54" from="right" flip="yes"/>
+    <picture file="edge.tga" color="000000" x="-240" y="126" width="240" height="54" from="right" flip="yes"/>
+    <fill color="000000" x="0" y="-126" width="fill" height="126" from="bottom"/>
+    <fill color="000000" x="0" y="-180" width="510" height="54" from="bottom"/>
+    <picture file="step.tga" color="000000" x="510" y="-180" width="54" height="54" from="bottom"/>
+    <fill color="000000" x="564" y="-180" width="fill" height="54" from="bottom" margin="510"/>
+    <picture file="step.tga" color="000000" x="-510" y="-180" width="54" height="54" from="right bottom"/>
+    <fill color="000000" x="-456" y="-180" width="162" height="54" from="right bottom"/>
+    <picture file="last.tga" color="000000" x="-294" y="-180" width="54" height="54" from="right bottom"/>
+    <picture file="edge.tga" color="000000" x="-240" y="-180" width="240" height="54" from="right bottom"/>
+    <!-- The map with its marker, the riders and the three lines that go up and down. -->
+    <picture file="map.tga" color="737373" x="-960" y="0" width="644" height="180" from="right"/>
+    <picture file="spark.tga" color="FFFFFF" x="-942" y="6" width="75" height="75" from="right"/>
+    <picture file="riders.tga" color="F3D88E" x="-1160" y="-150" width="690" height="92" from="right bottom"/>
+    <fill color="FFFFFF4C" x="0" y="11" width="fill" height="2.25" to-y="158" seconds="1.7"/>
+    <fill color="FFFFFF4C" x="0" y="11" width="fill" height="2.25" to-y="158" seconds="4.2"/>
+    <fill color="FFFFFF4C" x="0" y="11" width="fill" height="2.25" to-y="158" seconds="6.7"/>
+    <!-- The edge of the side bar. -->
+    <fill color="F3BA1B" x="376" y="0" width="4" height="fill" front="yes"/>
+  </background>
 )";
 
 // Colours a quarter brighter, clamped: the logos look dull as they are, and doubled (as the GS, 128 for full, would
@@ -98,6 +129,50 @@ void BrightenColours(Image& image) {
 bool WriteTga(const std::string& path, const Image& image) {
   const std::vector<u8> tga = EncodeTga(image);
   return platform::WriteFile(path, std::string_view(reinterpret_cast<const char*>(tga.data()), tga.size()));
+}
+
+// The style's pictures: pieces of the two sheets, where cFlakeSpinnerLoad's slots have them.
+struct StylePiece {
+  u32 x, y, w, h;
+  const char* out;
+};
+constexpr StylePiece kStylePieces[] = {
+    {0, 149, 64, 107, "hexagons.tga"}, {66, 193, 159, 63, "map.tga"}, {220, 5, 33, 31, "spark.tga"},
+    {198, 114, 24, 24, "step.tga"},    {225, 114, 24, 24, "last.tga"},
+    {247, 114, 1, 24, "edge.tga"},  // the last column of that, which goes on to the side of a wide picture
+};
+// The riders on the second sheet, and where each stands in their row.
+struct RiderPiece {
+  u32 left, top, w, h;
+  int x, y;
+};
+constexpr RiderPiece kRiders[] = {{6, 161, 39, 27, 0, 24},   {56, 158, 31, 28, 50, 16},  {98, 161, 41, 28, 95, 13},  {154, 162, 44, 25, 145, 9},
+                                  {209, 153, 33, 45, 199, 0}, {11, 192, 26, 39, 242, 4}, {54, 194, 39, 48, 285, 7}, {106, 195, 40, 50, 337, 12},
+                                  {152, 203, 47, 49, 389, 20}, {209, 205, 34, 44, 446, 24}};
+
+bool ExtractStylePictures(install::ImportContext& ctx, const std::string& dir) {
+  const vfs::IsoEntry* entry = ctx.image.Find("DATA/TEXTURES/LOADING.SSH");
+  std::vector<u8> bytes;
+  std::vector<ShapeImage> shapes;
+  if (!entry || entry->size > (16u << 20) || !ctx.image.ReadFile(*entry, bytes) || !common::ReadShapeFile(bytes, shapes)) return false;
+  const auto sheet = [&](const char* name) {
+    const ShapeImage* shape = common::FindShape(shapes, name);
+    Image image = shape ? shape->image : Image();
+    if (shape && shape->storedAlpha) common::WidenStoredAlpha(image);
+    return image;
+  };
+  const Image pieces = sheet("loa1"), riders = sheet("loa2");
+  bool all = !pieces.Empty() && !riders.Empty();
+  for (const StylePiece& p : kStylePieces) {
+    const Image picture = Crop(pieces, p.x, p.y, p.w, p.h);
+    all = !picture.Empty() && WriteTga(platform::JoinPath(dir, p.out), picture) && all;
+  }
+  std::vector<Image> cut;
+  cut.reserve(std::size(kRiders));
+  std::vector<common::PlacedPicture> placed;
+  for (const RiderPiece& r : kRiders) placed.push_back({&cut.emplace_back(Crop(riders, r.left, r.top, r.w, r.h)), r.x, r.y});
+  const Image row = common::JoinPictures(placed);
+  return !row.Empty() && WriteTga(platform::JoinPath(dir, "riders.tga"), row) && all;
 }
 
 // The logos and the launcher style. Cosmetic: problems are logged, never fatal to the install.
@@ -115,24 +190,12 @@ void ExtractArt(install::ImportContext& ctx) {
     Image picture = shape ? common::CropVisible(shape->image, art.region) : Image();
     if (shape && shape->storedAlpha) common::WidenStoredAlpha(picture);
     if (art.brighter) BrightenColours(picture);
-    if (art.clearFaint) {
-      for (size_t i = 3; i < picture.rgba.size(); i += 4) {
-        if (picture.rgba[i] < 48) picture.rgba[i] = 0;
-      }
-    }
-    for (u32 r = 0; r < art.fadeRows && r < picture.height; ++r) {
-      const u32 y = picture.height - 1 - r;
-      for (u32 x = 0; x < picture.width; ++x) {
-        u8& a = picture.rgba[(static_cast<size_t>(y) * picture.width + x) * 4 + 3];
-        a = static_cast<u8>(a * r / art.fadeRows);
-      }
-    }
-    const std::string path = platform::JoinPath(art.style ? styleDir : ctx.artDir, art.out);
+    const std::string path = platform::JoinPath(ctx.artDir, art.out);
     if (picture.Empty() || !WriteTga(path, picture)) {
       log::Warn("SSX Tricky: no {} from '{}' in {}", art.out, art.shape, art.file);
-      styleComplete = styleComplete && !art.style;
     }
   }
+  styleComplete = styleComplete && ExtractStylePictures(ctx, styleDir);
   std::string style = kStyle + ExtractStyleSounds(ctx, styleDir);
   std::vector<u8> sfn;
   const vfs::IsoEntry* fontFile = ctx.image.Find("DATA/FONTS/TITLE.SFN");
@@ -143,12 +206,13 @@ void ExtractArt(install::ImportContext& ctx) {
     // pixels tall and stand 19 below the top of the line (both times four).
     common::EnlargeFont(sheet, glyphs, 4);
     if (WriteTga(platform::JoinPath(styleDir, "font.tga"), sheet)) {
-      style += "font = font.tga 64 76 0.92 0.92\n" + common::StyleGlyphLines(glyphs);
+      style += "  <font file=\"font.tga\" cap-height=\"64\" baseline=\"76\" size=\"0.92\" width=\"0.92\">\n" + common::StyleGlyphLines(glyphs) + "  </font>\n";
     }
   } else {
     log::Warn("SSX Tricky: launcher style: DATA/FONTS/TITLE.SFN could not be read; it keeps the launcher's lettering");
   }
-  if (!styleComplete || !platform::WriteFile(platform::JoinPath(styleDir, "style.cfg"), style)) {
+  style += "</style>\n";
+  if (!styleComplete || !platform::WriteFile(platform::JoinPath(styleDir, "style.xml"), style)) {
     log::Warn("SSX Tricky: could not make the launcher style");
     return;
   }
@@ -260,7 +324,7 @@ public:
   //   7: a new launcher style, after the game's front end, with its title font.
   //   8: pictures of the riders and courses for SSX Online's lobby, from the loading screens' cards.
   //   9: the menus' sounds and music in the launcher style.
-  int ImporterVersion() const override { return 9; }
+  int ImporterVersion() const override { return 10; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;

@@ -128,7 +128,7 @@ void EnlargeFont(Image& sheet, std::vector<EaGlyph>& glyphs, int factor) {
 std::string StyleGlyphLines(std::span<const EaGlyph> glyphs) {
   std::string lines;
   for (const EaGlyph& g : glyphs) {
-    lines += std::format("glyph = {} {} {} {} {} {} {} {}\n", g.code, g.x, g.y, g.w, g.h, g.xOffset, g.yOffset, g.advance);
+    lines += std::format("    <glyph code=\"{}\" x=\"{}\" y=\"{}\" w=\"{}\" h=\"{}\" dx=\"{}\" dy=\"{}\" advance=\"{}\"/>\n", g.code, g.x, g.y, g.w, g.h, g.xOffset, g.yOffset, g.advance);
   }
   return lines;
 }

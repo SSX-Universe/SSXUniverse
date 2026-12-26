@@ -275,7 +275,7 @@ public:
   //   12: the launcher style has the menus' sounds and music.
   //   14: Gravitude's and Kick Doubt's lobby pictures are opaque.
   //   16: the BIG archives are folders with their files in them (unpack.h).
-  int ImporterVersion() const override { return 16; }
+  int ImporterVersion() const override { return 17; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!UnpackDisc(ctx, [](const vfs::IsoEntry& e) { return e.path != "PAD0.000" && e.path != "PAD1.000"; })) {

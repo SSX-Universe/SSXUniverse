@@ -40,27 +40,31 @@ constexpr const char* kDoodles = "data/fe/ldscreen/tips/backhand.ssh";
 
 // The menus' look, by eye from the running game: a sketchbook of white paper and black ink, yellow highlighter on the
 // chosen line, splashes of pink.
-constexpr const char* kStyle = R"(# Made from the installed game. Format: ssx/launcher/style.h
-name = SSX On Tour
-accent = F4E21A
-accent_text = 101010
-text = 141414
-text_dim = 141414B8
-ink = 141414
-bar = FFFFFFE0
-bar_text = 141414
-bar_text_dim = 141414A8
-page = FFFFFFC8
-panel = F2F0EA
-menu_bar = FFFFFFF0
-menu_page = F6F4EEE8
-focus_fill = F4E21A
-focus_text = 101010
-roundness = 0
-gradient = 0.0 F4F2EC
-gradient = 1.0 E6E2D8
-picture = doodles.tga FFFFFFC0 -1000 -40 1080 1080 right
-fill = EC3C8C 0 0 1920 8 bottom
+constexpr const char* kStyle = R"(<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made from the installed game. Format: docs/launcher-styles.md -->
+<style name="SSX On Tour">
+  <color name="accent" value="F4E21A"/>
+  <color name="accent-text" value="101010"/>
+  <color name="text" value="141414"/>
+  <color name="text-dim" value="141414B8"/>
+  <color name="ink" value="141414"/>
+  <color name="bar" value="FFFFFFE0"/>
+  <color name="bar-text" value="141414"/>
+  <color name="bar-text-dim" value="141414A8"/>
+  <color name="page" value="FFFFFFC8"/>
+  <color name="panel" value="F2F0EA"/>
+  <color name="menu-bar" value="FFFFFFF0"/>
+  <color name="menu-page" value="F6F4EEE8"/>
+  <color name="focus-fill" value="F4E21A"/>
+  <color name="focus-text" value="101010"/>
+  <shape roundness="0"/>
+  <background>
+    <stop at="0.0" color="F4F2EC"/>
+    <stop at="1.0" color="E6E2D8"/>
+    <picture file="doodles.tga" color="FFFFFFC0" x="-1000" y="-40" width="1080" height="1080" from="right"/>
+    <fill color="EC3C8C" x="0" y="0" width="1920" height="8" from="bottom"/>
+  </background>
+</style>
 )";
 
 // A member of one of the disc's archives, decompressed, without reading the rest of the archive.
@@ -138,7 +142,7 @@ void ExtractArt(install::ImportContext& ctx) {
     common::MakeOpaque(doodles);
   }
   if (doodles.Empty() || !platform::CreateDirectories(dir) || !WriteTga(platform::JoinPath(dir, "doodles.tga"), doodles) ||
-      !platform::WriteFile(platform::JoinPath(dir, "style.cfg"), kStyle)) {
+      !platform::WriteFile(platform::JoinPath(dir, "style.xml"), kStyle)) {
     log::Warn("SSX On Tour: could not make the launcher style");
     return;
   }
@@ -163,7 +167,7 @@ public:
 
   // History (bump on any change to Unpack's output; installs rebuild automatically):
   //   1: every file on the disc as it is, the logos and a first launcher style.
-  int ImporterVersion() const override { return 1; }
+  int ImporterVersion() const override { return 2; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;

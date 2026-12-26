@@ -29,7 +29,8 @@ inline constexpr const char* kArtLogoBasic = "logo_basic.tga";  // a small, simp
 // module also gives the launcher (e.g. a course code). Characters' portraits, courses' previews.
 inline constexpr const char* kArtCharactersDir = "characters";
 inline constexpr const char* kArtCoursesDir = "courses";
-// A look for the launcher taken from the game: style.cfg and its pictures (format: ssx/launcher/style.h).
+// A look for the launcher taken from the game: style.xml with its pictures and sounds (format:
+// docs/launcher-styles.md).
 inline constexpr const char* kArtStyleDir = "style";
 
 // Everything an importer gets while unpacking. The image is always the launcher's own

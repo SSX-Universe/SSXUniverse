@@ -15,6 +15,7 @@ class LauncherSound {
 public:
   struct State {
     std::string styleDir;  // empty: no style
+    int revision = 0;      // another number: its files are read again
     bool music = false;    // the launcher has the window, not a game
     float musicVolume = 1.0f, effectsVolume = 1.0f;
   };
@@ -31,6 +32,7 @@ private:
   static constexpr int kRate = 48000;
   audio::Mixer mixer_{kRate};
   std::string styleDir_;
+  int revision_ = 0;
   Cued cues_[static_cast<int>(ui::Cue::Count)];
   bool any_ = false;
   bool paused_ = false;

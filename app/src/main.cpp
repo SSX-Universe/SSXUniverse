@@ -123,6 +123,7 @@ struct Options {
   bool serverPreview = false;   // start on the official server's screen, with made-up parties (testing)
   bool serverSignedIn = false;  // and signed in
   bool memoryCards = false;     // start on the memory cards (testing)
+  std::string stylesPath;      // the player's own launcher styles; empty = <user data>/Styles
   std::string savesPath;       // empty = <user data>/Saves; each game writes in <saves>/<game id>/
   std::vector<std::pair<int, u32>> gameKeys;  // scripted game presses: (game frame, SSX_PAD_* button) (testing)
   std::vector<ScriptedKey> gameKeyboard;  // the same for keys of the keyboard; the real one and controllers are then ignored
@@ -341,6 +342,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.gameOptions.emplace_back(v.substr(0, eq), v.substr(eq + 1));
     } else if (StartsWith(arg, "--saves=", v)) {
       opt.savesPath = v;
+    } else if (StartsWith(arg, "--styles=", v)) {
+      opt.stylesPath = v;
     } else if (StartsWith(arg, "--game-keys=", v)) {
       static const std::pair<const char*, u32> kButtons[] = {
           {"start", SSX_PAD_START}, {"back", SSX_PAD_BACK},   {"south", SSX_PAD_SOUTH}, {"east", SSX_PAD_EAST},
@@ -723,6 +726,10 @@ int Run(Options opt) {
 
   launcher::LauncherApp app(launcher::CreateDefaultCatalog(), theme, settings, std::move(env),
                             opt.noSave ? std::string() : settingsPath, &installer);
+  if (const std::string own = opt.stylesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Styles") : opt.stylesPath; !own.empty()) {
+    if (!opt.noSave) platform::CreateDirectories(own);  // so that the player finds it
+    app.SetOwnStylesDir(own);
+  }
   std::map<std::string, std::vector<std::pair<std::string, std::string>>> keyInputs;  // by game: options that are keys, and the input each stands for
   std::vector<launcher::GameOptionList> gameOptionLists;  // what each game module offers on Settings > Games
   std::map<std::string, std::vector<std::string>> onlineRiders;  // by game: the content ids of whom a computer can ride as
@@ -902,7 +909,7 @@ int Run(Options opt) {
     const launcher::AudioSettings& a = app.GetSettings().audio;
     const float master = masterVolume();
     const float music = master * static_cast<float>(a.music) / 100.0f, effects = master * static_cast<float>(a.effects) / 100.0f;
-    sound.Update({app.StyleDir(), !game && !onlineView && !a.muteLauncherMusic, music, effects}, cue);
+    sound.Update({app.StyleDir(), app.StyleRevision(), !game && !onlineView && !a.muteLauncherMusic, music, effects}, cue);
     if (lobbyRoom) lobbyRoom->SetVolume(effects);
     if (onlineView) onlineView->SetVolumes(music, effects, master * static_cast<float>(a.voice) / 100.0f);
   };

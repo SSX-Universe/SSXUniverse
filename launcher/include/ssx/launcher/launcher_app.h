@@ -11,6 +11,7 @@
 #include "ssx/launcher/server_screen.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/launcher/settings_screen.h"
+#include "ssx/launcher/style.h"
 
 #include <functional>
 #include <string>
@@ -73,6 +74,13 @@ public:
   AppResult Update(ui::Context& ui, render::Canvas& canvas);
   // The folder of the launcher style in use, for its sounds (empty: the launcher's own look).
   const std::string& StyleDir() const { return styleDir_; }
+  const ui::Theme& CurrentTheme() const { return theme_; }
+  int StyleRevision() const { return styleRevision_; }  // another number: the style or its files changed
+  // The folder with the player's own styles, one folder each (docs/launcher-styles.md). Empty: none.
+  void SetOwnStylesDir(std::string dir) {
+    ownStylesDir_ = std::move(dir);
+    settingsScreen_.SetOwnStylesDir(ownStylesDir_);
+  }
 
   // A file was dragged onto the window (or passed with --install).
   void OnFileDropped(const std::string& path);
@@ -208,7 +216,8 @@ private:
   void SelectGame(const std::string& gameId);
 
   // Takes the look chosen in Settings > Display and lists those there are.
-  void RefreshStyle(render::FontAtlas& fonts);
+  // `look`: also for files changed by hand, which may only be while nothing of the style is drawn in this frame yet.
+  void RefreshStyle(render::Canvas& canvas, double now, bool look);
 
   ui::Theme theme_;
   struct Notice {
@@ -217,10 +226,22 @@ private:
   };
   std::vector<Notice> notices_;
   ui::Theme baseTheme_;                              // the launcher's own look
-  std::unordered_map<std::string, ui::Theme> styles_;  // loaded so far, by folder
-  std::string styleDir_;                             // the one in use
-  std::vector<std::pair<std::string, std::string>> styleDirs_;  // those there are: a game's id and the folder
-  std::string styleInstalls_;                        // what that was made from
+  struct KeptStyle {
+    LoadedStyle style;
+    u64 stamp = 0;  // of the files it was read from
+    bool usable = false;
+  };
+  std::unordered_map<std::string, KeptStyle> styles_;  // loaded so far, by folder
+  std::string styleDir_;                               // the one in use
+  int styleRevision_ = 0;
+  struct StyleSource {
+    std::string id, dir, name;  // `id` as in the settings; the name is empty while it can't be read
+    u64 stamp = 0;
+  };
+  std::vector<StyleSource> styleSources_;  // those there are: the games' and the player's own
+  std::string styleInstalls_;              // the installs that was made from
+  std::string ownStylesDir_;
+  double styleLooked_ = -1.0e9;
   LauncherScreen main_;
   SettingsScreen settingsScreen_;
   OnlineScreen online_;

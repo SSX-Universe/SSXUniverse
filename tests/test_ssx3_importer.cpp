@@ -173,7 +173,7 @@ SSX_TEST(Ssx3StyleFontReadsLettersAndRefusesDamage) {
   CHECK(ReadStyleFont(f, sheet, lines));
   CHECK_EQ(sheet.width, 4u);
   CHECK(sheet.rgba[3] == 0 && sheet.rgba[7] == 255);
-  CHECK_EQ(lines, std::string("glyph = 65 1 0 2 2 -1 5 3\n"));
+  CHECK_EQ(lines, std::string("    <glyph code=\"65\" x=\"1\" y=\"0\" w=\"2\" h=\"2\" dx=\"-1\" dy=\"5\" advance=\"3\"/>\n"));
   for (size_t n = 0; n < f.size(); ++n) CHECK(!ReadStyleFont(std::span(f).first(n), sheet, lines));  // cut short
   f[0x20 + 4] = 3;  // the letter runs off the sheet
   CHECK(!ReadStyleFont(f, sheet, lines));

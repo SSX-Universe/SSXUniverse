@@ -48,6 +48,7 @@ private:
   void DrawGameList(Frame& f);
   LauncherAction DrawTopRightButtons(Frame& f);
   void DrawLogo(Frame& f);
+  void DrawNotice(Frame& f);
   LauncherAction DrawPlayButton(Frame& f);
   bool DiscordButton(Frame& f, ui::WidgetId id, const Rect& rect);
   bool MemoryCardButton(Frame& f, ui::WidgetId id, const Rect& rect);

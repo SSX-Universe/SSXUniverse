@@ -72,12 +72,12 @@ std::string ExtractStyleSounds(install::ImportContext& ctx, const std::string& d
          {MenuSound{0x11, "move.wav", {"move", "change"}}, MenuSound{0x32, "accept.wav", {"accept"}}, MenuSound{0x30, "back.wav", {"back"}}}) {
       common::EaSound sound;
       if (!common::ReadEaBankSound(bank, m.index, sound) || !WriteSound(dir, m.file, sound)) continue;
-      for (const char* cue : m.cues) lines += std::format("sound = {} {} {:.2f}\n", cue, m.file, sound.volume * 0.8f);
+      for (const char* cue : m.cues) lines += std::format("  <sound for=\"{}\" file=\"{}\" gain=\"{:.2f}\"/>\n", cue, m.file, sound.volume * 0.8f);
     }
   }
   if (lines.empty()) log::Warn("SSX Tricky: launcher style: no menu sounds");
   // As loud as the game plays it in its menus, by recording both.
-  if (WriteMusic(ctx, dir)) lines += "music = music.wav 0.45\n";
+  if (WriteMusic(ctx, dir)) lines += "  <music file=\"music.wav\" gain=\"0.45\"/>\n";
   else log::Warn("SSX Tricky: launcher style: no menu music");
   return lines;
 }

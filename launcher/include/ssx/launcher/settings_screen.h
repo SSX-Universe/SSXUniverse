@@ -63,6 +63,7 @@ public:
   SettingsScreen(ui::Theme theme, SettingsEnvironment env);
   // The looks offered beside the launcher's own (Settings > Display).
   void SetStyles(std::vector<StyleChoice> styles) { styles_ = std::move(styles); }
+  void SetOwnStylesDir(std::string dir) { ownStylesDir_ = std::move(dir); }  // shown beside the choice; empty: not
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }
 
   // Returns true when the user asks to leave (Back row, Esc or gamepad Back).
@@ -129,6 +130,7 @@ private:
 
   ui::Theme theme_;
   std::vector<StyleChoice> styles_;
+  std::string ownStylesDir_;
   SettingsEnvironment env_;
   SettingsPage page_ = SettingsPage::Graphics;
   ui::WidgetId capturing_ = ui::kNoWidget;

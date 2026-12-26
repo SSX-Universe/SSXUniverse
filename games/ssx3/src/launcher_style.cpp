@@ -34,33 +34,36 @@ constexpr StylePicture kPictures[] = {
 
 // The main menu's look, by eye from the running game: pale blue fading to white, the mountain standing in it, the big
 // 3 and the orange frame, dark lettering, and a solid orange bar on the chosen line.
-constexpr const char* kStyle = R"(# Made from the installed game. Format: ssx/launcher/style.h
-name = SSX 3
-accent = C24E00
-accent_text = FFFFFF
-text = 0A1C2A
-text_dim = 0A1C2ACC
-ink = 0E3248
-bar = 24506EA8
-bar_text = FFFFFF
-bar_text_dim = FFFFFFD0
-page = A3B3BFB8
-panel = C6DBE9
-menu_bar = 2B5A7AF4
-menu_page = A3B7C5E0
-focus_fill = B04700
-focus_text = FFFFFF
-roundness = 0
-gradient = 0.42 74A7C9
-gradient = 0.68 A8C8DD
-gradient = 1.0 F4F9FC
-picture = mountain.tga FFFFFFD8 20 -900 1130 990 bottom
-picture = three.tga FFFFFF 285 -40 330 286
-snow = flake1.tga 9 120 0.55 1.5 5.25
-snow = flake2.tga 14 60 0.75 1.5 5.25
-fill = DB5500 0 220 14 900 front
-picture = corner.tga FFFFFF 0 -140 400 140 bottom front
-picture = tail.tga FFFFFF 396 -74 640 74 bottom
+constexpr const char* kStyle = R"(<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made from the installed game. Format: docs/launcher-styles.md -->
+<style name="SSX 3">
+  <color name="accent" value="C24E00"/>
+  <color name="accent-text" value="FFFFFF"/>
+  <color name="text" value="0A1C2A"/>
+  <color name="text-dim" value="0A1C2ACC"/>
+  <color name="ink" value="0E3248"/>
+  <color name="bar" value="24506EA8"/>
+  <color name="bar-text" value="FFFFFF"/>
+  <color name="bar-text-dim" value="FFFFFFD0"/>
+  <color name="page" value="A3B3BFB8"/>
+  <color name="panel" value="C6DBE9"/>
+  <color name="menu-bar" value="2B5A7AF4"/>
+  <color name="menu-page" value="A3B7C5E0"/>
+  <color name="focus-fill" value="B04700"/>
+  <color name="focus-text" value="FFFFFF"/>
+  <shape roundness="0"/>
+  <background>
+    <stop at="0.42" color="74A7C9"/>
+    <stop at="0.68" color="A8C8DD"/>
+    <stop at="1.0" color="F4F9FC"/>
+    <picture file="mountain.tga" color="FFFFFFD8" x="20" y="-900" width="1130" height="990" from="bottom"/>
+    <picture file="three.tga" color="FFFFFF" x="285" y="-40" width="330" height="286"/>
+    <snow file="flake1.tga" count="9" size="120" alpha="0.55" cross-min="1.5" cross-max="5.25"/>
+    <snow file="flake2.tga" count="14" size="60" alpha="0.75" cross-min="1.5" cross-max="5.25"/>
+    <fill color="DB5500" x="0" y="220" width="14" height="900" front="yes"/>
+    <picture file="corner.tga" color="FFFFFF" x="0" y="-140" width="400" height="140" from="bottom" front="yes"/>
+    <picture file="tail.tga" color="FFFFFF" x="396" y="-74" width="640" height="74" from="bottom"/>
+  </background>
 )";
 
 bool ReadDiscFile(install::ImportContext& ctx, const char* path, std::vector<u8>& bytes) {
@@ -146,11 +149,11 @@ std::string ExtractSounds(install::ImportContext& ctx, const std::string& dir) {
       }
       const std::vector<u8> wav = EncodeWav(out);
       if (!Write(dir, m.file, std::string_view(reinterpret_cast<const char*>(wav.data()), wav.size()))) continue;
-      for (const char* cue : m.cues) lines += std::format("sound = {} {} {:.2f}\n", cue, m.file, sound.volume * 0.8f);
+      for (const char* cue : m.cues) lines += std::format("  <sound for=\"{}\" file=\"{}\" gain=\"{:.2f}\"/>\n", cue, m.file, sound.volume * 0.8f);
     }
   }
   if (lines.empty()) log::Warn("SSX 3: launcher style: no menu sounds");
-  if (WriteMusic(ctx, dir, "music.wav")) lines += "music = music.wav 1.0\n";
+  if (WriteMusic(ctx, dir, "music.wav")) lines += "  <music file=\"music.wav\" gain=\"1.0\"/>\n";
   else log::Warn("SSX 3: launcher style: no menu music");
   return lines;
 }
@@ -190,11 +193,12 @@ void ExtractStyle(install::ImportContext& ctx) {
   if (ReadDiscFile(ctx, "DATA/FONTS/FEFONT.SFN", bytes) && ReadStyleFont(bytes, sheet, glyphs) && WritePicture(dir, "font.tga", sheet)) {
     // Its capitals are 18 pixels tall and stand 22 below the top of the line. Its letters are much wider than the
     // launcher's own, so they are drawn a little smaller and narrower to fit the same places.
-    style += "font = font.tga 18 22 0.84 0.86\n" + glyphs;
+    style += "  <font file=\"font.tga\" cap-height=\"18\" baseline=\"22\" size=\"0.84\" width=\"0.86\">\n" + glyphs + "  </font>\n";
   } else {
     log::Warn("SSX 3: launcher style: DATA/FONTS/FEFONT.SFN could not be read; it keeps the launcher's lettering");
   }
-  if (!Write(dir, "style.cfg", style)) log::Warn("SSX 3: could not write the launcher style");
+  style += "</style>\n";
+  if (!Write(dir, "style.xml", style)) log::Warn("SSX 3: could not write the launcher style");
   else log::Info("SSX 3: made the launcher style");
 }
 

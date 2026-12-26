@@ -329,7 +329,7 @@ SSX_TEST(EaFontEnlargesEachLetterFromItsOwnBox) {
     for (u32 x = 0; x < glyphs[1].w; ++x) CHECK_EQ(alpha(glyphs[1].x + x, glyphs[1].y + y), 0);  // nothing bleeds over
   }
   CHECK_EQ(games::common::StyleGlyphLines(std::span(glyphs).first(1)),
-           std::format("glyph = 65 {} {} 8 8 4 -8 12\n", glyphs[0].x, glyphs[0].y));
+           std::format("    <glyph code=\"65\" x=\"{}\" y=\"{}\" w=\"8\" h=\"8\" dx=\"4\" dy=\"-8\" advance=\"12\"/>\n", glyphs[0].x, glyphs[0].y));
 }
 
 SSX_TEST(BigArchiveListsMembersAndFindsThemIgnoringCase) {

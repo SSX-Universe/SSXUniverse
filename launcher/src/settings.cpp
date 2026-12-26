@@ -287,8 +287,8 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
       ok = std::any_of(kAspectRatios.begin(), kAspectRatios.end(), [&](const AspectRatioPreset& p) { return value == p.id; });
     }
     else if (key == "launcher.style") {
-      // A game's id; one that isn't installed (any more) shows the launcher's own look.
-      ok = !value.empty() && value.size() <= 64;
+      // A game's id or a folder of the player's own; one that isn't there (any more) shows the launcher's own look.
+      ok = !value.empty() && value.size() <= 300;
       if (ok) s.launcherStyle = std::string(value);
     }
     else if (key == "audio.master") ok = ParseInt(value, s.audio.master);

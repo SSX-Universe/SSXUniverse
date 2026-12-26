@@ -81,6 +81,8 @@ public:
   // Loads an uncompressed TGA (see ssx/core/image.h) once and caches it by path. Returns null
   // if the file is missing or unreadable (also cached, so a missing file costs nothing per frame).
   const CanvasImage* LoadImageFile(const std::string& path);
+  // Lets go of the files kept from this folder, so that they are read again. Before anything of them is drawn this frame.
+  void ForgetImageFiles(const std::string& folder);
   // The same for a picture made in memory, cached by `key` (which must change when the picture does).
   const CanvasImage* ImageFromPixels(const std::string& key, const Image& image);
   // A picture that changes from frame to frame (one drawn on the CPU): made the first time, its pixels replaced on

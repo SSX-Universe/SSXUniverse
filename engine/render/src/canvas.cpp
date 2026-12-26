@@ -291,6 +291,15 @@ const CanvasImage* Canvas::LoadImageFile(const std::string& path) {
   return raw;
 }
 
+void Canvas::ForgetImageFiles(const std::string& folder) {
+  std::erase_if(images_, [&](const auto& entry) {
+    const std::string& path = entry.first;
+    if (path.size() <= folder.size() || !path.starts_with(folder) || (path[folder.size()] != '/' && path[folder.size()] != '\\')) return false;
+    if (entry.second) DestroyCanvasImage(device_, *entry.second);
+    return true;
+  });
+}
+
 const CanvasImage* Canvas::ImageFromPixels(const std::string& key, const Image& image) {
   if (auto it = images_.find(key); it != images_.end()) return it->second.get();
   std::unique_ptr<CanvasImage> result;
