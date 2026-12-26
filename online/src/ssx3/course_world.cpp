@@ -224,9 +224,12 @@ std::unique_ptr<CourseWorld> CourseWorld::Empty(game::cGame& game, game::cAI& ai
   return w;
 }
 
-std::unique_ptr<CourseWorld> CourseWorld::Open(const std::string& bigPath, int location, game::cGame& game, game::cAI& ai, std::string* error) {
+std::unique_ptr<CourseWorld> CourseWorld::Open(const std::string& bigPath, int location, game::cGame& game, game::cAI& ai, std::string* error,
+                                               std::shared_ptr<const std::vector<u8>> stream) {
   std::unique_ptr<CourseWorld> w = Make(game, ai, error);
-  if (!w || !w->stream_.Open(bigPath, error)) return nullptr;
+  if (!w) return nullptr;
+  w->stream_.Hold(std::move(stream));
+  if (!w->stream_.Open(bigPath, error)) return nullptr;
   LoadLight(&w->stream_);
   // The flat crowds' pictures, which the game's code takes as they are: made only when every one it asks for is there.
   if (CrowdPictures(w->stream_)) {
@@ -546,6 +549,20 @@ void CourseWorld::Follow(const game::t4Vector& at) {
     sections_->activate(static_cast<game::eBELocationID>(b->location), static_cast<game::eSectionManMode>(b->mode));
     return;
   }
+}
+
+void CourseWorld::GoOn(const game::t4Vector& at, bool putBack) {
+  constexpr int kLate = 600;  // steps, 10 s: boxes reach over a part's upper end, where they ride up to 7 s before the place
+  if (!sections_ || sections_->mbLocationIsActivated || sections_->mBELocationID == game::kLOCATION_DEBUG) {
+    ridingOn_ = 0;
+    return;
+  }
+  ridingOn_ = On(static_cast<int>(sections_->mBELocationID), at) ? ridingOn_ + 1 : 0;
+  if (!putBack && ridingOn_ < kLate) return;
+  ridingOn_ = 0;
+  log::Info("SSX Online: the world goes on to location {}, as the rider {}", static_cast<int>(sections_->mBELocationID),
+            putBack ? "was put back while it waited" : "is past where its scripts do it");
+  sections_->activate(sections_->mBELocationID, game::kSMMode_Default);
 }
 
 void CourseWorld::Stream() {

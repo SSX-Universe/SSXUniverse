@@ -44,6 +44,9 @@ public:
   // The install's files, their DATA/WORLDS/BAM.BIG, and the location (eBELocationID) a race on it starts in.
   void SetWorld(std::string filesDir, std::string bigPath, int location) { filesDir_ = std::move(filesDir), bigPath_ = std::move(bigPath), location_ = location; }
   const std::string& WorldPath() const { return bigPath_; }
+  // All of that world's stream, for a race that goes through much of it; null when it is to be read from the file.
+  void HoldWorld(std::shared_ptr<const std::vector<u8>> stream) { worldStream_ = std::move(stream); }
+  const std::shared_ptr<const std::vector<u8>>& WorldStreamHeld() const { return worldStream_; }
   int Location() const { return location_; }
 
   // Where the camera is another for a while. Those for replays are left out.
@@ -60,6 +63,7 @@ public:
 
 private:
   std::string filesDir_, bigPath_;
+  std::shared_ptr<const std::vector<u8>> worldStream_;
   int location_ = -1;
   std::vector<std::vector<u8>> soundFiles_;
   std::unordered_map<u32, std::array<float, 3>> stands_;

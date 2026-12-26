@@ -41,7 +41,8 @@ class CourseWorld {
 public:
   // Opens the world in `bigPath` (DATA/WORLDS/BAM.BIG) for the race's game, and waits until `location` (eBELocationID) is
   // loaded, as the game does before a race starts. Null, with why, if it can't be.
-  static std::unique_ptr<CourseWorld> Open(const std::string& bigPath, int location, game::cGame& game, game::cAI& ai, std::string* error);
+  static std::unique_ptr<CourseWorld> Open(const std::string& bigPath, int location, game::cGame& game, game::cAI& ai, std::string* error,
+                                           std::shared_ptr<const std::vector<u8>> stream = nullptr);
   // For a course that isn't the game's own: a world of the game's own kind with nothing in it, so that its code finds
   // one (its scripts need one). Null only if the arena can't be had.
   static std::unique_ptr<CourseWorld> Empty(game::cGame& game, game::cAI& ai);
@@ -73,6 +74,11 @@ public:
   // (`at`, cm), as the course's scripts would have it for this player there (cSectionMan::activate). Somebody between two
   // leaves it as it is.
   void Follow(const game::t4Vector& at);
+  // Each step, where this machine's player is (cm), and whether they were just put back on the course. Its scripts load the
+  // next part of the mountain at one place and have it go on at another, further down. Who gets past the second without
+  // touching it, as nobody should, finds no ground in that part, falls and is put back below that place, over and over; or,
+  // in another game's riding, which has a ground of its own, rides on with nothing there. So this does the same then.
+  void GoOn(const game::t4Vector& at, bool putBack);
   // The things' part of a step, before the riders' and after (cGame::updateAI): the AI's focus and danger managers are
   // the stage's.
   void UpdateThingsBefore();
@@ -124,6 +130,7 @@ private:
   // Where the view was last (Focus), and whether enough around it is loaded (cCamera::bStreamIsReady).
   game::t4Vector focusAt_{};
   float focusFar_ = 0.0f;
+  int ridingOn_ = 0;  // steps, that the player has been riding in a part that waits (GoOn)
   bool focusReady_ = true;
   int location_ = -1;            // eBELocationID it was opened for
   Gate gate_ = Gate::Closed;     // how far the gate is (Work)

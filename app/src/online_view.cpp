@@ -73,6 +73,17 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
                 (platform::NowSeconds() - start) * 1000.0, course_.materials.size(), course_.textures.size(), course_.lightMaps.size(),
                 course_.ground.size(), course_.solids.size(), ground_.Moving());
     }
+    // What the course sounds like takes about as long as all that follows, and has nothing to do with it.
+    std::thread courseSounds;
+    if (ok_ && style_ && course_.details && !StyleRunsCourse(*style_, course_.details.get())) {
+      courseSounds = std::thread([this] {
+        const double courseStart = platform::NowSeconds();
+        std::string why;
+        courseSounds_ = course_.details->LoadSounds(&why);
+        if (courseSounds_) log::Info("SSX Online: the course's sounds read in {:.0f} ms", (platform::NowSeconds() - courseStart) * 1000.0);
+        else if (!why.empty()) log::Warn("SSX Online: a silent course: {}", why);
+      });
+    }
     const double riderStart = platform::NowSeconds();
     std::string why;
     hasCharacter_ = ok_ && LoadCharacter(characterId_, outfit_, character_, &why);
@@ -112,14 +123,8 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
         }
         sounds_->SetVoiced(std::move(voiced));
       }
-      if (style_ && course_.details && !StyleRunsCourse(*style_, course_.details.get())) {
-        const double courseStart = platform::NowSeconds();
-        why.clear();
-        courseSounds_ = course_.details->LoadSounds(&why);
-        if (courseSounds_) log::Info("SSX Online: the course's sounds read in {:.0f} ms", (platform::NowSeconds() - courseStart) * 1000.0);
-        else if (!why.empty()) log::Warn("SSX Online: a silent course: {}", why);
-      }
     }
+    if (courseSounds.joinable()) courseSounds.join();
     loaded_ = true;
   });
 }
@@ -693,7 +698,7 @@ void OnlineView::Ride(float dt) {
 // A scripted ride makes one step a picture and is the same each time, unless it is told to go by the clock, as a player's does
 // (`clock`): for how smooth that is.
 bool OnlineView::StepByStep() const {
-  return !script_.empty() && !party_ && std::none_of(script_.begin(), script_.end(), [](const Held& h) { return h.what == "clock"; });
+  return !script_.empty() && !party_ && std::none_of(script_.begin(), script_.end(), [this](const Held& h) { return h.what == "clock" && steps_ >= h.from; });
 }
 
 // How far what is drawn lies between the last two steps, 0 to 1. A scripted ride shows every step as it is.

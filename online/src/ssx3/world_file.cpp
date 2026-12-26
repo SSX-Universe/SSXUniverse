@@ -5,6 +5,7 @@
 #include "ssx/games/common/ea_refpack.h"
 
 #include <algorithm>
+#include <cstring>
 #include <format>
 
 namespace ssx::online::ssx3 {
@@ -58,6 +59,20 @@ bool WorldFile::Open(const std::string& bigPath, std::string* error) {
   return true;
 }
 
+bool WorldFile::Hold() {
+  auto bytes = std::make_shared<std::vector<u8>>();
+  if (!stream_ || !archive_.Read(*stream_, *bytes) || bytes->size() != stream_->size) return false;
+  held_ = std::move(bytes);
+  return true;
+}
+
+bool WorldFile::ReadStream(u64 at, void* to, size_t size) {
+  if (!held_) return archive_.ReadAt(*stream_, at, to, size);
+  if (at > held_->size() || size > held_->size() - at) return false;
+  std::memcpy(to, held_->data() + at, size);
+  return true;
+}
+
 bool WorldFile::ReadSection(std::string_view name, std::vector<WorldResource>& out, std::string* error) {
   const auto fail = [&](const char* why) {
     if (error) *error = std::format("section {} {}", name, why);
@@ -73,11 +88,11 @@ bool WorldFile::ReadSection(std::string_view name, std::vector<WorldResource>& o
     u64 at = chunks_[c].offset;
     for (bool last = false; !last;) {
       u8 header[8];
-      if (at + sizeof(header) > stream_->size || !archive_.ReadAt(*stream_, at, header, sizeof(header))) return fail("is cut short");
+      if (at + sizeof(header) > stream_->size || !ReadStream(at, header, sizeof(header))) return fail("is cut short");
       const u32 size = Bytes(header).U32(4);
       if (size <= sizeof(header) || size > kMaxPackedBlock || at + size > stream_->size) return fail("has a damaged chunk");
       packed.resize(size - sizeof(header));
-      if (!archive_.ReadAt(*stream_, at + sizeof(header), packed.data(), packed.size())) return fail("can't be read");
+      if (!ReadStream(at + sizeof(header), packed.data(), packed.size())) return fail("can't be read");
       if (!games::common::RefPackDecompress(packed, piece)) return fail("can't be unpacked");
       chunk.insert(chunk.end(), piece.begin(), piece.end());
       last = (header[0] | 0x20) == 'c' && (header[1] | 0x20) == 'e' && (header[2] | 0x20) == 'n' && (header[3] | 0x20) == 'd';

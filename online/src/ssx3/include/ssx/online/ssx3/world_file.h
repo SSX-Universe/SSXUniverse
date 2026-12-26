@@ -11,6 +11,7 @@
 #include "ssx/games/common/ea_archive.h"
 
 #include <span>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,7 +50,12 @@ public:
   // Opens BAM.BIG, or the folder that is there in its place, and reads its index.
   bool Open(const std::string& bigPath, std::string* error);
   const std::vector<std::string>& SectionNames() const { return names_; }
-  // Unpacks a section and adds its resources to the end of `out`.
+  // Reads all of the stream at once and keeps it: for an event that goes through many sections, whose race goes on reading
+  // it (world_stream.h). Bit by bit, a hard disk takes several times as long over them. Without it, sections are read from
+  // the file.
+  bool Hold();
+  const std::shared_ptr<const std::vector<u8>>& Held() const { return held_; }
+  // Unpacks a section and adds its resources to the end of `out`. With the stream held, several threads may at once.
   bool ReadSection(std::string_view name, std::vector<WorldResource>& out, std::string* error);
 
 private:
@@ -61,7 +67,9 @@ private:
     u32 resources = 0;
     u64 offset = 0;  // in the stream
   };
+  bool ReadStream(u64 at, void* to, size_t size);
   games::common::EaArchive archive_;
+  std::shared_ptr<const std::vector<u8>> held_;
   const games::common::EaArchive::File* stream_ = nullptr;  // bam.ssb
   std::vector<std::string> names_;
   std::vector<Section> sections_;

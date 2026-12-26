@@ -91,6 +91,7 @@ bool WorldStream::Open(const std::string& bigPath, std::string* error) {
   std::vector<u8> bytes;
   if (!archive_.Read(*index, bytes)) return fail("the world's index can't be read");
   if (!IndexHolds(bytes, stream->size, &why)) return fail(why);
+  if (held_ && held_->size() != stream->size) held_ = nullptr;  // another world's
   open_ = true;
   gOpen = this;
   if (!worker_.joinable()) worker_ = std::thread([this] { Work(); });
@@ -187,17 +188,23 @@ bool WorldStream::Ended() {
 // The block at `at` of the stream, which it goes past. False if there is none that is whole.
 bool WorldStream::ReadBlock(const games::common::EaArchive::File& stream, u32 endTag, std::vector<u8>& block, u64& at, bool& last) {
   std::lock_guard<std::mutex> guard(reading_);
+  const bool held = held_ && &stream == Find("data/worlds/bam.ssb");
+  const auto read = [&](u64 from, void* to, size_t size) {
+    if (!held) return archive_.ReadAt(stream, from, to, size);
+    std::memcpy(to, held_->data() + from, size);  // within the stream, as is asked before
+    return true;
+  };
   // A block is a four-letter tag and its size (little-endian, with these eight bytes), then what is packed. The last of a
   // run has the tag it was asked for.
   u8 head[8];
-  if (at + sizeof(head) > stream.size || !archive_.ReadAt(stream, at, head, sizeof(head))) return false;
+  if (at + sizeof(head) > stream.size || !read(at, head, sizeof(head))) return false;
   const u32 size = Bytes(head).U32(4);
   if (size <= sizeof(head) || size > kMostBlock || at + size > stream.size) {
     log::Warn("SSX Online: the world's stream is damaged at {}", at);
     return false;
   }
   block.resize(size);
-  if (!archive_.ReadAt(stream, at, block.data(), size)) return false;
+  if (!read(at, block.data(), size)) return false;
   at += size;
   u32 tag;
   std::memcpy(&tag, head, sizeof(tag));

@@ -5,6 +5,7 @@
 #include "song.h"
 #include "sounds.h"
 #include "world_stream.h"
+#include "ssx/online/ssx3/world_file.h"
 #include "ubers.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
@@ -2929,7 +2930,58 @@ SSX_TEST(TheWorldIsReadAhead) {
     CHECK(later != 0 && world.Ready(later) && world.LoadLater("|data/worlds/none.bin") == 0);
     CHECK(world.Queue("|data/worlds/bam.ssb", 0, kEnds) == 1);  // left while it reads
   }
+  // With all of the stream in memory it is the same, and what is given is what counts, not the file; but another world's
+  // (it has another length) isn't taken.
+  const std::vector<u8> stream(bytes.end() - 3 - kBlocks * 16, bytes.end() - 3);  // before other.bin's
+  for (const bool own : {true, false}) {
+    auto held = std::make_shared<std::vector<u8>>(stream);
+    (*held)[8] = 0xAB;
+    if (!own) held->pop_back();
+    ssx3::WorldStream world;
+    std::string why;
+    world.Hold(held);
+    CHECK(world.Open(big, &why));
+    world.Hurry(true);
+    CHECK(world.Queue("|data/worlds/bam.ssb", 0, kEnds) == 1);
+    for (u32 i = 0; i < kBlocks; ++i) {
+      const u8* block = world.Next();
+      CHECK(block && (block[8] | u32{block[9]} << 8) == (own && i == 0 ? 0xABu : i));
+    }
+    CHECK(world.Ended() && !world.Next());
+    CHECK(world.Queue("|data/worlds/bam.ssb", kBlocks * 16 - 4, kEnds) == 1 && !world.Next() && world.Ended());
+  }
   std::filesystem::remove_all(dir);
+}
+
+SSX_TEST(AHeldWorldReadsTheSame) {
+  std::vector<std::pair<std::string, std::vector<TestResource>>> sections = SmallWorld();
+  const TestInstall install(TestWorld(sections));
+  const std::string big = (install.dir / "DATA/WORLDS/BAM.BIG").string();
+  ssx3::WorldFile file, held;
+  std::string error;
+  CHECK(file.Open(big, &error) && held.Open(big, &error));
+  CHECK(!file.Held() && held.Hold() && held.Held());
+  for (const std::string& name : file.SectionNames()) {
+    std::vector<ssx3::WorldResource> a, b;
+    CHECK(file.ReadSection(name, a, &error) && held.ReadSection(name, b, &error));
+    CHECK(!a.empty());
+    CHECK_EQ(a.size(), b.size());
+    for (size_t i = 0; i < a.size(); ++i) CHECK(a[i].type == b[i].type && a[i].id == b[i].id && a[i].data == b[i].data);
+  }
+  // One that breaks off is refused as well, never read past its end.
+  std::vector<u8> cut = TestWorld(sections);
+  cut.resize(cut.size() - 40);
+  const TestInstall broken(cut);
+  ssx3::WorldFile odd;
+  if (odd.Open((broken.dir / "DATA/WORLDS/BAM.BIG").string(), &error)) {
+    odd.Hold();
+    bool all = true;
+    for (const std::string& name : odd.SectionNames()) {
+      std::vector<ssx3::WorldResource> found;
+      all = odd.ReadSection(name, found, &error) && all;
+    }
+    CHECK(!all);
+  }
 }
 
 namespace {

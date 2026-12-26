@@ -15,6 +15,7 @@
 
 #include <condition_variable>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -35,6 +36,8 @@ public:
   // one can be open at a time.
   bool Open(const std::string& bigPath, std::string* error);
   bool IsOpen() const { return open_; }
+  // All of the stream (bam.ssb), when it is in memory already (WorldFile::Hold): then no race waits for the disk. Before Open.
+  void Hold(std::shared_ptr<const std::vector<u8>> stream) { held_ = std::move(stream); }
 
   // What the game's calls do (outside.h says what each is for).
   char* Load(std::string_view name, bool unpack);
@@ -54,6 +57,7 @@ private:
   const games::common::EaArchive::File* Find(std::string_view name) const;
 
   games::common::EaArchive archive_;
+  std::shared_ptr<const std::vector<u8>> held_;  // the stream's bytes, or null
   std::string filesDir_;  // the install's files, which hold DATA/WORLDS/BAM.BIG
   bool open_ = false;
   bool hurry_ = false;
