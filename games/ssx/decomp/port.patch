@@ -2061,6 +2061,27 @@ index cc48ab7..28dbcc9 100644
      val[28] = 127;
      val[29] = 0;
      val[30] = 0;
+diff --git a/src/_Unknown/tu_00231850.cpp b/src/_Unknown/tu_00231850.cpp
+index aa799ae..6157980 100644
+--- a/src/_Unknown/tu_00231850.cpp
++++ b/src/_Unknown/tu_00231850.cpp
+@@ -14,8 +14,16 @@ struct UTALKSTATE {
+     /* 0x110 */ float coeff[12];   // the reflection coefficients
+     /* 0x140 */ float output[12];  // the synthesis filter's history
+     /* 0x170 */ float history[324];
++#ifdef SSX1_PORT // PORT: where the owner's samples start: MUTDECODER is rounded up to its pointer's 8 bytes
++    alignas(8) float data[432];
++#else
+     /* 0x680 */ float data[432]; // the decoded frame
++#endif
+ };
++#ifdef SSX1_PORT // PORT
++static_assert(__builtin_offsetof(UTALKSTATE, data) == __builtin_offsetof(UNPACKMUTSTATE, samples) - __builtin_offsetof(UNPACKMUTSTATE, decoder), "the decoder writes where its owner reads");
++static_assert(__builtin_offsetof(UTALKSTATE, data) == __builtin_offsetof(UNPACKMUTPSTATE, samples) - __builtin_offsetof(UNPACKMUTPSTATE, decoder), "the decoder writes where its owner reads");
++#endif
+ 
+ struct DECODETABLEENTRY {
+     /* 0x0 */ int next;    // the table the next code is looked up in
 diff --git a/src/_Unknown/tu_00233918.cpp b/src/_Unknown/tu_00233918.cpp
 index 7f505fd..724e4b6 100644
 --- a/src/_Unknown/tu_00233918.cpp
