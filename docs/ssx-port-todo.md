@@ -28,6 +28,7 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 | Testing | Long runs | open | Five short races in a row and leaving and playing again work; memory has not been watched. |
 | Testing | Android | open | Not built with the new drawing yet. |
 | Decomp | Findings for the decomp's session | open | Wrong types and names found while porting, to be sent. Two start-up functions nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
+| Decomp | Moving to its newer version | open | We build from dbadd63; 038fc21e has some 200 names changed, so `port.patch` will conflict. It corrects the courses' names (`tVenue`, which had Tricky's order: don't use them until then) and two swapped grabs (6 is Iguana, 7 Indy). |
 | Decomp | Its licence | waiting for the owner | The repository has no licence file. |
 
 ## Later
@@ -58,7 +59,7 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Rendering | Fades to black, and the last picture dissolving into the next | Not compared with the original picture by picture. |
 | Race | The HUD in wide pictures | At the sides of the picture; unchanged at 4:3. Split screen hasn't been seen. |
 | Race | The race's menus in wide pictures | The start list, results and records are spread over the whole picture. The screens of showoffs and of what is unlocked haven't been seen. |
-| Settings | Double HUD and menu brightness | The owner's wish (2026-12-27), for each game: all textures of the HUD, the menus and the text at twice their colours, as they stop at half in the files. Settings > Games, off by default, also during a game. Replaces "Brighter menus and text". SSX 3 and SSX Tricky don't have one yet. |
+| Settings | Double HUD and menu brightness | The owner's wish (2026-12-27): all textures of the HUD, the menus and the text at twice their colours, as they stop at half in the files. Settings > Games, off by default, also during a game. Replaces "Brighter menus and text". Only this game needs it (the owner). |
 | Sound | The launcher's volumes | Music, effects and voice, also during a game. Recorded one at a time; all at 0 is silent. |
 | Settings | The game's options are the launcher's | Options in the front end and in the pause menu opens the launcher's menu. Riders, HUD display, speed units, replay controls, control layouts and vibration are there; only the brightness and the choice of song are still the game's own page ("Brightness and song" on the in-game menu). Of these, the control layouts, vibration, fewer riders and replay controls haven't been tried. |
 | Controls | Playing with a keyboard | Keys for every input, on Settings > Controls. One key tried in the menus, no race ridden with them. |
