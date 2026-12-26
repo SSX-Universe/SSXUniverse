@@ -214,13 +214,13 @@ public:
       list.push_back({.id = kSuitList, .name = "Outfits", .opens = true});
       list.push_back({.id = kBoardList, .name = "Boards", .opens = true});
     }
-    for (int i = 0; id == kSuitList && i < facts_.Suits(); ++i) list.push_back({.id = kSuitList + 1 + i, .name = facts_.suits[static_cast<size_t>(i)], .worn = worn_.suit == i});
-    for (int i = 0; id == kBoardList && i < facts_.Boards(); ++i) list.push_back({.id = kBoardList + 1 + i, .name = facts_.boards[static_cast<size_t>(i)].name, .worn = worn_.board == i});
+    for (int i = 0; id == kSuitList && i < kSuits; ++i) list.push_back({.id = kSuitList + 1 + i, .name = facts_.suits[static_cast<size_t>(i)], .worn = worn_.suit == i});
+    for (int i = 0; id == kBoardList && i < kBoards; ++i) list.push_back({.id = kBoardList + 1 + i, .name = facts_.boards[static_cast<size_t>(i)].name, .worn = worn_.board == i});
     return list;
   }
   bool Press(i32 id) override {
-    if (id > kSuitList && id <= kSuitList + facts_.Suits() && worn_.suit != id - kSuitList - 1) worn_.suit = id - kSuitList - 1;
-    else if (id > kBoardList && id <= kBoardList + facts_.Boards() && worn_.board != id - kBoardList - 1) worn_.board = id - kBoardList - 1;
+    if (id > kSuitList && id <= kSuitList + kSuits && worn_.suit != id - kSuitList - 1) worn_.suit = id - kSuitList - 1;
+    else if (id > kBoardList && id <= kBoardList + kBoards && worn_.board != id - kBoardList - 1) worn_.board = id - kBoardList - 1;
     else return false;  // there is always one on
     return true;
   }
@@ -241,7 +241,11 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
     if (error) *error = std::format("SSX Tricky has no rider {}", key);
     return nullptr;
   }
-  const Outfit worn = facts->cheat ? Outfit{} : Outfit::Read(outfit).value_or(Outfit{});
+  if (facts->cheat) {
+    if (error) *error = std::format("{} has no other clothes to wear.", facts->name);
+    return nullptr;
+  }
+  const Outfit worn = Outfit::Read(outfit).value_or(Outfit{});
   return std::make_unique<TrickyWardrobe>(std::move(*facts), worn);
 }
 

@@ -318,8 +318,7 @@ private:
 
 std::unique_ptr<online::DressingRoom> OpenDressingRoom(const std::string& filesDir, std::string_view key, std::string* error) {
   std::optional<RiderFacts> facts = FactsOf(filesDir, key);
-  const std::string_view stands = facts && facts->cheat ? "kaori" : key;  // he has no place of his own
-  const auto place = std::find_if(kPlaces.begin(), kPlaces.end(), [&](const StagePlace& p) { return stands == p.key; });
+  const auto place = std::find_if(kPlaces.begin(), kPlaces.end(), [&](const StagePlace& p) { return key == p.key; });
   Stage stage;
   if (!facts || place == kPlaces.end()) {
     if (error) *error = std::format("SSX Tricky has no rider {}", key);

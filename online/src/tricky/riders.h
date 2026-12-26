@@ -46,8 +46,6 @@ struct RiderFacts {
   std::array<int, kStats> stats{}, most{};
   // The character that a cheat brings has one outfit and one board, and is otherwise `id`, whom he stands in for.
   bool cheat = false;
-  int Suits() const { return cheat ? 1 : kSuits; }
-  int Boards() const { return cheat ? 1 : kBoards; }
 };
 // By the key, such as "zoe"; nothing if the game has no such rider. Without the program's tables they have plain names.
 std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view key);
