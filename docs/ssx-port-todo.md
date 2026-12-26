@@ -7,6 +7,17 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 
 ## Open
 
+### Found by the owner playing it (2026-12-27)
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| Sound | Crackling audio in the game | next | Not looked into yet. |
+| Rendering | Characters are very broken for a few frames when they first appear | next | Not looked into yet. |
+| Menus | The ghosting effect on the menus' background is missing | open | Check how the original draws it. |
+| Menus | Options doesn't open the launcher's menu, and isn't renamed to Launcher | open | It opened in test runs; find out where it doesn't. The renaming is new. |
+| Settings | The brightness bar is a bit broken | open | On the game's own page, "Brightness and song". |
+| Launcher | The style's sound for pressing a button is wrong | open | The style is the manager session's. |
+
 ### Getting into a race
 
 | Area | Item | Status | Notes |
@@ -25,7 +36,7 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Testing | Long runs | open | Five short races in a row and leaving and playing again work; memory has not been watched. |
+| Testing | Long runs | open | In five minutes the launcher and the menus stay level, and so do 61 short races in a row (303 MB). Within one long race memory climbs by about 0.3 MB a second (231 to 390 MB in five minutes) and is used again by the next race; probably the pieces of the course sent to the graphics card, which `sweep_patches` keeps for 20000 frames. That it levels off over a whole course isn't confirmed. |
 | Testing | Android | open | Not built with the new drawing yet. |
 | Decomp | Findings for the decomp's session | open | Wrong types and names found while porting, to be sent. Two start-up functions nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
 | Decomp | Moving to its newer version | open | We build from dbadd63; 038fc21e has some 200 names changed, so `port.patch` will conflict. It corrects the courses' names (`tVenue`, which had Tricky's order: don't use them until then) and two swapped grabs (6 is Iguana, 7 Indy). |
