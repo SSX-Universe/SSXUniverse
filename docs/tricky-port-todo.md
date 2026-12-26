@@ -52,6 +52,13 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Distant surfaces flickering through each other | Depth was kept as 1 less the GS's, where a float has its coarsest steps far away: about 15 cm at 500 m and over 2 m at 2 km. It now runs from 1 near to 0 far (`depth_reversed` in the host API) and comes from the distance alone (`set_depth_range` in `graphics_record.cpp`). No flickering spot was caught in a picture before and after. |
+| Rendering | Riders without clothes in a second race | A texture id that was a rider's shadow picture in the race before was taken for one still, so the clothes that got the id weren't sent. All is sent again when the game lays out its textures (`textures_replaced`). Seen without and with it in a second race. |
+| Rendering | Light that still looks wrong in places | Nothing more found. The lights stored with the course's objects point the same way as those the game works out at their places, and the light maps of adjoining patches agree except at the shadows and corners in the game's own data (Garibaldi, Snowdream, Elysium and, for the snow, Alaska; objects on Merqury too). Needs the course and place where it shows. |
+| Rendering | Next Event's black screen, and the loading screen's bars | The course's sky colour showed beside the black (`cGame::render`). The shadow of the bars reaches the left edge (`loadmodules.cpp`). |
+| HUD | Race display over the menus after a race | The replay behind the results shows the HUD and the countdown again when it is back at the start gate; both stay hidden while it plays. |
+| Frame rate | Videos on a course, camera flights, trick triggers and snow trails | They went by the update, so faster at a higher frame rate. |
+| Sound | Fireworks heard from further away | A change from the original, whose course sounds all end 30 m from the camera, while the fireworks go off 50 to 330 m away: they carry 250 m (`WorldSound`). |
 | Rendering | Light on the course's objects | Trees, rocks, stands and signs that stand turned were lit from the wrong side. Their lights are kept in the object's own space, and the PS2's program (VU1 shader 5, read in the game's executable) lights the normals as stored, while the port turned them into the world first (`graphics_light.h`, `graphics_model.cpp`). Turned by their objects, the stored lights now agree on where the sun is. |
 | Rendering | Black bars around the camera's flight before a race | They showed the sky's clear colour. The game clears them to black (`FlipDisplayBuffers`), and so does `present` now. |
 | Sound and videos | Music, speech or a video could stop for good | EA's stream library (`realcore/file/cmn/stream.cpp`) counts on its file thread not being interrupted, as on the PS2. A stream that stopped for want of room could miss a piece released just then, and `STREAM_get` could see that there is a piece before it was told where. It looks again, and holds the lock, as in SSX 3. |
@@ -73,7 +80,6 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 | Launcher | Launcher style: menu sounds and music | `games/tricky/src/style_sounds.cpp`, importer version 9. The music is the 27 seconds the game's menus repeat, as loud as there. |
 | Rendering | Riders moved and lit on the graphics card, with shine | Moved, lit, faces and shine (`graphics_char.cpp`). |
 | Settings | Show times with milliseconds | Not needed: unlike SSX 3's, the game's own clock and results have hundredths. |
-| HUD | Tricky meter and fakie icon higher | 16 of 480 up in a single player's view; the original has them close to the bottom edge. Asked for by the project owner. |
 | Controls | Keyboard, and vibration for each player | Settings > Controls > SSX Tricky. The keyboard did nothing in the game before. Vibration hasn't been tried with a controller. |
 | Settings | The launcher's music, effects and voice volumes | They had no effect. Now they go on top of the volumes in the game's own sound menu; recorded with each at 0. |
 | Cheats | The game's own cheat codes in F1 > Cheats | Unlock everything, full rider attributes, the Mallora board and Mix Master Mike. |

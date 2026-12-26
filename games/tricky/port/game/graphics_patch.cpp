@@ -261,10 +261,9 @@ void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& s
     static float clip[4][4];
     static uint32_t bone = 0;
     static unsigned frame = ~0u;
-    float m[4][4], screen[4][4], toClip[4][4];
+    float m[4][4], toClip[4][4];
     load(net, m);
-    screen_map(screenScale, screenOffset, screen);
-    multiply(m, screen, toClip);
+    screen_map(m, screenScale, screenOffset, toClip);
     if (frame != frame_count() || memcmp(clip, toClip, sizeof(clip)) != 0) {
         frame = frame_count();
         memcpy(clip, toClip, sizeof(clip));
@@ -301,7 +300,7 @@ void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& s
         HomogeneousVertex& o = grid[k];
         o.x = 16.0f * (c.x() * screenScale.x() + c.w() * screenOffset.x());
         o.y = 16.0f * (c.y() * screenScale.y() + c.w() * screenOffset.y());
-        o.z = c.z() * screenScale.z() + c.w() * screenOffset.z();
+        o.z = screen_z(c, screenScale, screenOffset);
         o.w = c.w();
         o.u = tex[k][0];
         o.v = tex[k][1];

@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 17u
+#define SSX_HOST_API_VERSION 18u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -214,7 +214,8 @@ typedef struct SsxGfxDraw {
     int32_t scissor[4];       /* x, y, w, h in target pixels (top-left origin); w <= 0: none */
     /* Frame draws without a depth test or depth writes only. With visible_rect's w > 0 the colour's alpha is multiplied
      * by how much of that rectangle of the frame (x, y, w, h in whole frame pixels, w and h up to 16) is in view at
-     * visible_depth (0 near .. 1 far): of its w * h pixels, the share whose depth so far is visible_depth or further.
+     * visible_depth (0 near .. 1 far, or see depth_reversed): of its w * h pixels, the share whose depth so far is
+     * visible_depth or further.
      * Where part of it lies outside the scissor, what is in view counts above half of them instead (0 at worst). For
      * light halos and the sun, which fade as they go behind things. */
     float visible_rect[4];
@@ -233,7 +234,7 @@ typedef enum SsxGfxPassKind {
                                 w > 0. For effects made from the picture (light glow) */
 } SsxGfxPassKind;
 
-/* FOG: each pixel's depth d (0 near .. 1 far) gives an index i = min(floor((1 - d) * fog_index_scale), 255). Where
+/* FOG: each pixel's depth d (0 near .. 1 far; 1 - depth when depth_reversed) gives an index i = min(floor((1 - d) * fog_index_scale), 255). Where
  * i >= fog_near the pixel keeps its colour; else its weight w is, with r = max(fog_near - fog_far + 1, 1) and
  * j = max(fog_far, i):
  *   linear (fog_exponent 0)     w = clamp(floor((j - fog_far) * 128 / r), 0, 128) / 128
@@ -277,6 +278,10 @@ typedef struct SsxGfxFrame {
     uint32_t draw_count;
     const SsxGfxPass* passes;               /* run in order */
     uint32_t pass_count;
+    int32_t depth_reversed;                 /* 0: the frame's depth is 0 near .. 1 far. 1: it is 1 near .. 0 far, which
+                                               keeps its precision into the distance as it is a float: the draws then
+                                               compare the other way round (GREATER for nearer), CLEAR sets it to 0 and
+                                               further is less */
 } SsxGfxFrame;
 
 /* --- The host's table -------------------------------------------------------------------------------------- */

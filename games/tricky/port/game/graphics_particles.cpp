@@ -77,7 +77,7 @@ bool place(const Screen& s, const t4Vector& p, Particle& out)
     if (!(c.w() > 0.0f) || fabsf(c.z()) > c.w() || fabsf(c.y()) > c.w() || fabsf(c.x()) > c.w() * gVu0ClipWiden) return false;
     out.x = 16.0f * (c.x() * s.scale.x() + c.w() * s.offset.x());
     out.y = 16.0f * (c.y() * s.scale.y() + c.w() * s.offset.y());
-    out.z = c.z() * s.scale.z() + c.w() * s.offset.z();
+    out.z = screen_z(c, s.scale, s.offset);
     out.w = c.w();
     return true;
 }

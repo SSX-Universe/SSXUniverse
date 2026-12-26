@@ -675,9 +675,18 @@ index 2980b29..3837f52 100644
          }
          time -= 0.2f;
 diff --git a/src/ai/boarderrender.cpp b/src/ai/boarderrender.cpp
-index 97cc3c6..84ebf7c 100644
+index 97cc3c6..b507893 100644
 --- a/src/ai/boarderrender.cpp
 +++ b/src/ai/boarderrender.cpp
+@@ -201,7 +201,7 @@ void cSnowStrips::addLanding(cBoarder* boarder, float amount)
+ // Throws up a new strip when the rider digs an edge in, and moves the old ones.
+ void cSnowStrips::update(cBoarder* boarder)
+ {
+-    RecentTrail *= 0.6666666f;
++    RecentTrail *= tickKeep(0.6666666f);
+     float lean = EA::Math::fAbs(boarder->Brake.X);
+     if (boarder->HitType != kHITTYPE_ANIMATED && lean > 0.7f && boarder->MotionState == MS_Ground) {
+         const tSurfData* surface = &cAppMan::TheAppMan->Game->SnowCache->SurfData[boarder->SurfaceType];
 @@ -235,20 +235,20 @@ void cSnowStrips::update(cBoarder* boarder)
                  NextStripTime += (1.0f - speed * (0.6f / kStripMaxSpeed)) * 0.25f + frand(0.0f, 0.08f);
              }
@@ -2742,7 +2751,7 @@ index 72acd3f..73659e0 100644
  };
  
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 6d28760..6789e2c 100644
+index 6d28760..49a9f0b 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
 @@ -47,6 +47,9 @@
@@ -2793,7 +2802,7 @@ index 6d28760..6789e2c 100644
              updateGame();
          }
      }
-@@ -658,9 +673,17 @@ int cGame::render()
+@@ -658,12 +673,24 @@ int cGame::render()
      if (!IsLeaving) {
          cAppMan::TheAppMan->TransitionMan->renderFade();
          renderGame(this);
@@ -2811,7 +2820,14 @@ index 6d28760..6789e2c 100644
      } else {
          // The race is being left: a black screen until the loading screen is there.
          cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
-@@ -695,20 +718,39 @@ cBoarder* cGame::getRider(int index)
++#ifdef TRICKY_PORT
++        // PORT: a wide picture has the clear colour beside the rectangle below, the course's sky until now.
++        graphics->SetScreenClearColour(tRGB(0.0f, 0.0f, 0.0f));
++#endif
+         graphics->SetViewportWindow(0.0f, 0.0f, graphics->GetScreenWidth(), graphics->GetScreenHeight());
+         graphics->SetViewportOrthographic(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1000.0f);
+         graphics->IdentityView();
+@@ -695,20 +722,39 @@ cBoarder* cGame::getRider(int index)
      return AI->Boarders[index];
  }
  
@@ -2854,7 +2870,7 @@ index 6d28760..6789e2c 100644
      }
  }
  
-@@ -740,6 +782,11 @@ void cGame::updateGame()
+@@ -740,6 +786,11 @@ void cGame::updateGame()
          Replay->update();
      }
      updateBuckets();
@@ -2866,7 +2882,7 @@ index 6d28760..6789e2c 100644
      if (gMenuSystem.isActive()) {
          gMenuSystem.input();
      } else if (canPause()) {
-@@ -771,16 +818,23 @@ void cGame::updateGame()
+@@ -771,16 +822,23 @@ void cGame::updateGame()
              }
          }
      }
@@ -2978,7 +2994,7 @@ index 9504843..4160e11 100644
      float centres[kPicturesPerPage] = {0.166f, 0.333f, 0.5f, 0.666f, 0.833f};
      float widths[kPicturesPerPage] = {90.0f, 90.0f, 90.0f, 90.0f, 90.0f};
 diff --git a/src/main/loadmodules.cpp b/src/main/loadmodules.cpp
-index 0268d78..48f916f 100644
+index 0268d78..6dc47e8 100644
 --- a/src/main/loadmodules.cpp
 +++ b/src/main/loadmodules.cpp
 @@ -436,8 +436,15 @@ void cFlakeSpinnerLoad::render()
@@ -2997,6 +3013,45 @@ index 0268d78..48f916f 100644
          graphics->SetDrawLayer(LOAD_LAYER_LOADING_TEXT);
          gShapeRenderer.setColour(tARGB(1.0f, 1.0f, 1.0f, 1.0f));
          if (LoadStage == kFlakeLoad_Finish) {
+@@ -488,8 +495,14 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
+     float y = 0.0f;
+     for (int i = 0; i < 2; i++) {
+         graphics->SetTexture(-1, 0);
++#ifdef TRICKY_PORT
++        // PORT: the shadow reaches the screen's left edge too, and from there a wide picture's (portDrawRect).
++        gShapeRenderer.drawRect(0.0f, y, x + 640.0f, 80.0f - height);
++        gShapeRenderer.drawRect(0.0f, y + 80.0f - height, x + 120.0f, height);
++#else
+         gShapeRenderer.drawRect(x, y, 640.0f, 80.0f - height);
+         gShapeRenderer.drawRect(x, y + 80.0f - height, 120.0f, height);
++#endif
+         drawPictureScaled(&slots[kSlot_BackdropStep], x + 120.0f, y + 80.0f - height, PICTURE_UPSIDE_DOWN, 1.0f, 1.0f);
+         graphics->SetTexture(-1, 0);
+         gShapeRenderer.drawRect(x + 120.0f + width, y + 80.0f - height, 400.0f - width, height);
+@@ -507,7 +520,11 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
+     gShapeRenderer.setColour(1.0f, 0.0f, 0.0f, 0.0f);
+     for (int i = 0; i < 2; i++) {
+         graphics->SetTexture(-1, 0);
++#ifdef TRICKY_PORT
++        gShapeRenderer.drawRect(0.0f, y + 400.0f, x + 120.0f, height);
++#else
+         gShapeRenderer.drawRect(x, y + 400.0f, 120.0f, height);
++#endif
+         drawPictureScaled(&slots[kSlot_BackdropStep], x + 120.0f, y + 400.0f, 0, 1.0f, 1.0f);
+         graphics->SetTexture(-1, 0);
+         gShapeRenderer.drawRect(x + 120.0f + width, y + 400.0f, 400.0f - width, height);
+@@ -516,7 +533,11 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
+         gShapeRenderer.drawRect(x + 520.0f + width, y + 400.0f, right - 520.0f - width, height);
+         drawPictureScaled(&slots[kSlot_BackdropLast], x + right, y + 400.0f, 0, 1.0f, 1.0f);
+         graphics->SetTexture(-1, 0);
++#ifdef TRICKY_PORT
++        gShapeRenderer.drawRect(0.0f, y + 400.0f + height, x + 640.0f, 80.0f - height);
++#else
+         gShapeRenderer.drawRect(x, y + 400.0f + height, 640.0f, 80.0f - height);
++#endif
+         x += 8.0f;
+         y -= 8.0f;
+         gShapeRenderer.setColour(0.4f, 0.0f, 0.0f, 0.0f);
 diff --git a/src/main/raceprogress.cpp b/src/main/raceprogress.cpp
 index e1273a9..18639cc 100644
 --- a/src/main/raceprogress.cpp
@@ -4324,7 +4379,7 @@ index 415ce04..642e1a2 100644
 +
  #endif /* OBJECT_OBJUNKNOWN346488_H */
 diff --git a/src/object/railmannode.cpp b/src/object/railmannode.cpp
-index 97f6dde..e534231 100644
+index 97f6dde..c082987 100644
 --- a/src/object/railmannode.cpp
 +++ b/src/object/railmannode.cpp
 @@ -33,6 +33,20 @@
@@ -4674,7 +4729,31 @@ index 97f6dde..e534231 100644
          }
      }
  }
-@@ -3076,4 +3095,4 @@ int gNumCollideEmitters[6] = { 0 };
+@@ -2487,7 +2506,11 @@ void cTrickTriggerNode::update()
+         }
+         expire(true);
+     } else if (Life > 0) {
++#ifdef TRICKY_PORT
++        if (tickFrame60() && --Life == 0) { // PORT: in 60ths of a second (ps2/tick.h)
++#else
+         if (--Life == 0) {
++#endif
+             expire(false);
+         }
+     }
+@@ -2653,7 +2676,11 @@ void cCameraNode::update()
+     if (Finished) {
+         return;
+     }
++#ifdef TRICKY_PORT
++    Time += tickStep(Speed);
++#else
+     Time += Speed;
++#endif
+     if (Speed >= 0.0f) {
+         if (Time >= End) {
+             Time = End;
+@@ -3076,4 +3103,4 @@ int gNumCollideEmitters[6] = { 0 };
  cRailManNode* cRailManNode::ActiveNode = 0;
  tMaterialRecord gCrowdMaterials[NUM_CROWD_TEXTURES] = { { 0 } };
  
@@ -7167,6 +7246,24 @@ index ab34ae7..3c398f5 100644
      }
      switch (mMonitorType) {
      case MONITOR_BANK:
+diff --git a/src/sound/bxaudio.cpp b/src/sound/bxaudio.cpp
+index baca39c..d47811e 100644
+--- a/src/sound/bxaudio.cpp
++++ b/src/sound/bxaudio.cpp
+@@ -1836,7 +1836,13 @@ void cBXAudio::WorldSound(tInstanceRecord* inst, int sound)
+         OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX));
+         OPTS_Position(&pos);
+         OPTS_StaticPos();
++#ifdef TRICKY_PORT
++        // PORT: the courses let their fireworks (sound 82) off 50 to 200 m ahead, where the original's 30 m leaves
++        // them silent. The project owner wants to hear them.
++        OPTS_Radius(sound == 82 ? 250.0f : 30.0f, -1.0f);
++#else
+         OPTS_Radius(30.0f, -1.0f);
++#endif
+         OPTS_Viewport(GetClosestCamera(&pos));
+         int handle = SFX_End();
+         PlayHistoryAdd(ps2_ptr_cast<int>(inst), handle, mCounter + SOUND_REPEAT_DELAY, 0);
 diff --git a/src/sound/icepick/worldsound.h b/src/sound/icepick/worldsound.h
 index cd366f1..7b36f56 100644
 --- a/src/sound/icepick/worldsound.h
@@ -7280,7 +7377,7 @@ index 64955ea..a4eecec 100644
  // Makes a speech bank from its header, which is loaded from the bank's .hdr file when none is given. Returns 0 if there
  // is no such file.
 diff --git a/src/ui/hudoverlay.cpp b/src/ui/hudoverlay.cpp
-index fdde039..d8efb5b 100644
+index fdde039..a12cee6 100644
 --- a/src/ui/hudoverlay.cpp
 +++ b/src/ui/hudoverlay.cpp
 @@ -1,6 +1,9 @@
@@ -7293,7 +7390,7 @@ index fdde039..d8efb5b 100644
  // Order matters for the match.
  #include "bx/appman.h"
  #include "object/objunknown346488.h"
-@@ -175,6 +178,53 @@ void getScoreColourAt(int index, tARGB* colour)
+@@ -175,6 +178,50 @@ void getScoreColourAt(int index, tARGB* colour)
  
  
  
@@ -7338,16 +7435,13 @@ index fdde039..d8efb5b 100644
 +    }
 +    moved[index] = *entry;
 +    moved[index].X += side * port_ui_margin();
-+    if (index == HUD_AT_FAKIE || index == HUD_AT_METER) {
-+        moved[index].Y -= 16.0f; // the original has them close to the bottom edge; the project owner wants them higher
-+    }
 +    return &moved[index];
 +}
 +#endif
  
  cHUDOverlay::cHUDOverlay()
  {
-@@ -346,6 +396,12 @@ cHUDOverlay::cHUDOverlay()
+@@ -346,6 +393,12 @@ cHUDOverlay::cHUDOverlay()
          MedalPoints[0] = 800000;
          MedalPoints[1] = 500000;
          MedalPoints[2] = 250000;
@@ -7360,7 +7454,17 @@ index fdde039..d8efb5b 100644
      } else {
          SET_MEDAL_POINTS(MedalPoints, course, kVenueGaribaldi, 55000, 40000, 25000)
          SET_MEDAL_POINTS(MedalPoints, course, kVenueSnowdream, 95000, 65000, 35000)
-@@ -748,6 +804,9 @@ void cHUDOverlay::renderBack()
+@@ -745,9 +798,19 @@ void cHUDOverlay::renderBack()
+     if (cAppMan::TheAppMan->Game->OverlayMan->getPauseMenuOverlay()->isManagerActive()) {
+         return;
+     }
++#ifdef TRICKY_PORT
++    // PORT: the replay behind the results puts the riders back at the gate when it comes to the race's start, which shows
++    // the HUD again (cBoarder::waitAtGate): it stays hidden behind the menus after a race.
++    if (cAppMan::TheAppMan->Game->Replay->AutoReplay) {
++        return;
++    }
++#endif
      if (cAppMan::TheAppMan->Game->LessonMan && cAppMan::TheAppMan->Game->LessonMan->isOffCourse()) {
          return;
      }
@@ -7370,7 +7474,17 @@ index fdde039..d8efb5b 100644
      float scaleX = 640.0f / cAppMan::TheAppMan->GraphicsMan->GetScreenWidth();
      float scaleY = 480.0f / cAppMan::TheAppMan->GraphicsMan->GetScreenHeight();
      for (int i = 0; i < cAppMan::TheAppMan->Game->NumViews; i++) {
-@@ -772,6 +831,9 @@ void cHUDOverlay::renderFront()
+@@ -769,9 +832,19 @@ void cHUDOverlay::renderFront()
+     if (cAppMan::TheAppMan->Game->OverlayMan->getPauseMenuOverlay()->isManagerActive()) {
+         return;
+     }
++#ifdef TRICKY_PORT
++    // PORT: the replay behind the results puts the riders back at the gate when it comes to the race's start, which shows
++    // the HUD again (cBoarder::waitAtGate): it stays hidden behind the menus after a race.
++    if (cAppMan::TheAppMan->Game->Replay->AutoReplay) {
++        return;
++    }
++#endif
      if (cAppMan::TheAppMan->Game->LessonMan && cAppMan::TheAppMan->Game->LessonMan->isOffCourse()) {
          return;
      }
@@ -7408,7 +7522,7 @@ index 1557278..101559e 100644
      int getLayout() { return gHUDLayout; }
      // Descriptive name: Sets the layout of the display.
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index 1554f9a..78e008a 100644
+index 1554f9a..bf0c53f 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -43,6 +43,12 @@
@@ -7501,7 +7615,19 @@ index 1554f9a..78e008a 100644
      if (buttons & (PAD_TRIANGLE | PAD_SELECT)) {
          playBackSound();
          if (TrickBookOpen) {
-@@ -2310,6 +2355,9 @@ void cPopFinishOverlay::renderBack()
+@@ -2145,6 +2190,11 @@ void cCountdownOverlay::updateOverlay()
+ 
+ void cCountdownOverlay::renderBack()
+ {
++#ifdef TRICKY_PORT
++    if (cAppMan::TheAppMan->Game->Replay->AutoReplay) { // PORT: not over the menus after a race (cHUDOverlay::renderBack)
++        return;
++    }
++#endif
+     if (cAppMan::TheAppMan->Game->OverlayMan->isGamePaused()) {
+         return;
+     }
+@@ -2310,6 +2360,9 @@ void cPopFinishOverlay::renderBack()
      if (Entries[view].Delay > 0) {
          return;
      }
@@ -7511,7 +7637,7 @@ index 1554f9a..78e008a 100644
      Entries[view].Alpha += 0.05f;
      if (Entries[view].Alpha > 1.0f) {
          Entries[view].Alpha = 1.0f;
-@@ -3149,6 +3197,9 @@ void cRaceResultsOverlay::renderFront()
+@@ -3149,6 +3202,9 @@ void cRaceResultsOverlay::renderFront()
              MenuFont->textShadowed(0.6f, gResultsColumnPositions[3], gResultsRowPositions[0] - 23.0f, text);
          }
          // The arrows beside the bars move to the side and start again.
@@ -7521,7 +7647,7 @@ index 1554f9a..78e008a 100644
          gResultsAnimFrame += 1.0f;
          if (gResultsAnimFrame > 30.0f) {
              gResultsAnimFrame = 0.0f;
-@@ -3594,6 +3645,14 @@ void cNextRaceOverlay::setupNextShowoff()
+@@ -3594,6 +3650,14 @@ void cNextRaceOverlay::setupNextShowoff()
          formatText(MedalPoints[1], format, text);
          sprintf(text, "%d", 250000);
          formatText(MedalPoints[2], format, text);
@@ -7536,7 +7662,7 @@ index 1554f9a..78e008a 100644
      } else {
          SET_MEDAL_POINTS(points, course, kVenueGaribaldi, "55000", "40000", "25000");
          SET_MEDAL_POINTS(points, course, kVenueSnowdream, "95000", "65000", "35000");
-@@ -5127,6 +5186,9 @@ void cPointDistributionOverlay::callbackWriteStart()
+@@ -5127,6 +5191,9 @@ void cPointDistributionOverlay::callbackWriteStart()
      SettingsWriteStart();
  }
  
@@ -7546,7 +7672,7 @@ index 1554f9a..78e008a 100644
  // Does not match yet, see doc/problematic_functions.md
  void cSelectNextVenueOverlay::onShow(int view)
  {
-@@ -5160,6 +5222,22 @@ void cSelectNextVenueOverlay::onShow(int view)
+@@ -5160,6 +5227,22 @@ void cSelectNextVenueOverlay::onShow(int view)
          NumVenues++;
          Venues[kNumShowoffVenues] = kVenuePipedream;
      }
@@ -7837,6 +7963,22 @@ index 60b1358..7ead144 100644
      SNDSTRM_destroy(AudioStream);
      STREAM_destroy(Stream);
      sceMpegDelete(&Mpeg);
+diff --git a/src/video/videostreamman.cpp b/src/video/videostreamman.cpp
+index 3006d09..0cf2ec0 100644
+--- a/src/video/videostreamman.cpp
++++ b/src/video/videostreamman.cpp
+@@ -288,6 +288,11 @@ int cVideoStreamMan::getMaterial(int slot)
+ 
+ void cVideoStreamMan::update()
+ {
++#ifdef TRICKY_PORT
++    if (!tickFrame60()) { // PORT: the streams count 60ths of a second (ps2/tick.h)
++        return;
++    }
++#endif
+     for (int i = 0; i < NumStreams; i++) {
+         if (UseCounts[i] > 0) {
+             Streams[i]->Update();
 diff --git a/src/video/videostreamman.h b/src/video/videostreamman.h
 index b77677a..cd7d9fd 100644
 --- a/src/video/videostreamman.h
