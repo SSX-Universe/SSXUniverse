@@ -4869,6 +4869,130 @@ index 57ef216..4afda06 100644
  }
  
  // Loads a packed file and unpacks it into a new buffer. A file that isn't packed comes back as loaded.
+diff --git a/src/realcore/file/cmn/stream.cpp b/src/realcore/file/cmn/stream.cpp
+index 7dde178..e466a20 100644
+--- a/src/realcore/file/cmn/stream.cpp
++++ b/src/realcore/file/cmn/stream.cpp
+@@ -341,6 +341,23 @@ void startnextrequest(STREAMHEADERtag* stream, int priority)
+     restartstream(stream, priority);
+ }
+ 
++#ifdef TRICKY_PORT
++// With no room the stream stops, unless the chunk at the start was released since it was looked at. Here the thread
++// that gets the chunks runs beside the one that reads: STREAM_release could still see the stream running, and then
++// nobody started it again. Returns whether it stopped.
++static bool stopstream(STREAMHEADERtag* stream)
++{
++    MUTEX_lock(&stream->mutex);
++    const int type = ps2_ptr_cast<STREAMCHUNKHDR*>(stream->datastart)->type;
++    const bool stop = stream->datastart == stream->datatail || (type != STREAMCHUNK_WRAP && type != STREAMCHUNK_FREE);
++    if (stop) {
++        stream->state = STREAM_FULL;
++    }
++    MUTEX_unlock(&stream->mutex);
++    return stop;
++}
++#endif
++
+ // Reclaims the released chunks and the requests behind them, then reads the next block. When too little is left at
+ // the end of the buffer, the unparsed bytes move back to its start. With no room the stream stops (STREAM_FULL).
+ void restartstream(STREAMHEADERtag* stream, int priority)
+@@ -380,12 +397,24 @@ void restartstream(STREAMHEADERtag* stream, int priority)
+             partial = stream->dataend - stream->datatail;
+             if (stream->curreq->frommemory == 1) {
+                 if (stream->datastart - stream->bufferstart < partial + 1) {
++#ifdef TRICKY_PORT
++                    if (!stopstream(stream)) {
++                        restartstream(stream, priority);
++                    }
++#else
+                     stream->state = STREAM_FULL;
++#endif
+                     return;
+                 }
+             } else {
+                 if (stream->datastart - stream->bufferstart - 64 < partial + 1) {
++#ifdef TRICKY_PORT
++                    if (!stopstream(stream)) {
++                        restartstream(stream, priority);
++                    }
++#else
+                     stream->state = STREAM_FULL;
++#endif
+                     return;
+                 }
+             }
+@@ -404,7 +433,13 @@ void restartstream(STREAMHEADERtag* stream, int priority)
+         }
+     }
+     if (space < FILEBLOCKSIZE) {
++#ifdef TRICKY_PORT
++        if (!stopstream(stream)) {
++            restartstream(stream, priority);
++        }
++#else
+         stream->state = STREAM_FULL;
++#endif
+         return;
+     }
+     req = stream->curreq;
+@@ -827,16 +862,30 @@ unsigned char* STREAM_get(int handle)
+     if (validatehandle(handle, &stream, &tap) != 0) {
+         return 0;
+     }
++#ifdef TRICKY_PORT
++    // The lock from the first look at gettable until getptr is set: the reading thread runs beside this one, and a look
++    // while it adds a chunk (parsechunks) gave the chunk before once more, or none.
++    MUTEX_lock(&stream->mutex);
++    if (tap->gettable == 0) {
++        MUTEX_unlock(&stream->mutex);
++        return 0;
++    }
++#else
+     if (tap->gettable == 0) {
+         return 0;
+     }
++#endif
+     chunk = ps2_ptr_cast<STREAMCHUNKHDR*>(tap->getptr);
+     size = chunk->size & STREAMCHUNK_SIZE;
+     chunk->size = size;
++#ifndef TRICKY_PORT
+     MUTEX_lock(&stream->mutex);
++#endif
+     left = tap->gettable - size;
+     tap->gettable = left;
++#ifndef TRICKY_PORT
+     MUTEX_unlock(&stream->mutex);
++#endif
+     if (left > 0) {
+         next = ps2_ptr_cast<STREAMCHUNKHDR*>(ps2_ptr_cast<char*>(chunk) + size);
+         while ((next->size & STREAMCHUNK_TAP) != (tap->tapnum << 24)) {
+@@ -849,6 +898,9 @@ unsigned char* STREAM_get(int handle)
+         }
+         tap->getptr = ps2_ptr_cast<char*>(next);
+     }
++#ifdef TRICKY_PORT
++    MUTEX_unlock(&stream->mutex);
++#endif
+     return ps2_ptr_cast<unsigned char*>(chunk);
+ }
+ 
+@@ -870,8 +922,15 @@ void STREAM_release(int handle, void* chunk)
+     if (hdr->type == STREAMCHUNK_FREE) {
+         return;
+     }
++#ifdef TRICKY_PORT
++    // Read first: once the chunk is free, the reading thread may use its room.
++    const int size = hdr->size;
++    hdr->type = STREAMCHUNK_FREE;
++    decbufferusage(stream, size);
++#else
+     hdr->type = STREAMCHUNK_FREE;
+     decbufferusage(stream, hdr->size);
++#endif
+     MUTEX_lock(&stream->mutex);
+     state = stream->state;
+     if (state == STREAM_FULL) {
 diff --git a/src/realcore/std/cmn/locale.cpp b/src/realcore/std/cmn/locale.cpp
 index 7764f49..d24130f 100644
 --- a/src/realcore/std/cmn/locale.cpp
