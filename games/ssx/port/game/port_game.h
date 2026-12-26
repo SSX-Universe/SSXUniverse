@@ -23,6 +23,10 @@ float display_aspect();
 // 3 Pipedream, 4 Tokyo Megaplex, 5 Elysium Alps, 6 Aloha Ice Jam, 8 Merqury City, 9 Untracked), whichever the menu chose and
 // whether it is open yet; -1 for the menu's.
 int test_course();
+// The kind of event a test run wants (--game-option=test_mode=<n>, the game's Roster.Mode), or -1; and how many play
+// (--game-option=test_players=2: split screen, with a second controller that only pushes forward).
+int test_mode();
+int test_players();
 // How many times as fast a test run plays (--game-option=test_speed=<n>, 1 to 16; vsync has to be off in its settings).
 // The same updates, only sooner; the sound is not sped up.
 int test_speed();
@@ -68,6 +72,8 @@ struct PadState {
 bool read_pad(int port, PadState* state);
 // What a test run that rides by itself does with the first controller (game/test_run.cpp).
 void test_ride(PadState* state);
+// The same for the second one (test_players=2): it joins in the menus and pushes forward in the race.
+void test_ride_second(PadState* state);
 // Runs the pad's two motors, 0..1, until the next call.
 void rumble(int port, float large, float small);
 // Stops the motors of the players who have switched vibration off (Settings > Controls); rumble leaves them still then.

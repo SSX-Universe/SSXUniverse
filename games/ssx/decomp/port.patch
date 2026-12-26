@@ -662,7 +662,7 @@ index cb64195..7c67511 100644
          ::operator delete(list);
      }
 diff --git a/src/_Unknown/tu_00177900.cpp b/src/_Unknown/tu_00177900.cpp
-index e269aba..d6d2457 100644
+index e269aba..12b30a5 100644
 --- a/src/_Unknown/tu_00177900.cpp
 +++ b/src/_Unknown/tu_00177900.cpp
 @@ -18,12 +18,20 @@ void setTrackSelectMode(class cFE3DScreen* screen, int mode);
@@ -681,7 +681,7 @@ index e269aba..d6d2457 100644
  #include "render/ps2graphicsman.h"
  #include "animation/riderload.h"
 +#ifdef SSX1_PORT
-+namespace port { int test_course(); }
++namespace port { int test_course(); int test_mode(); }
 +#endif
  extern cPadCache gPadCache;
  extern int D_002837B0[9];  // the objects of the eight courses' modes
@@ -741,7 +741,7 @@ index e269aba..d6d2457 100644
  extern cUnknown146910 gAnimBankMan;
  void clearLightMats(tLightMats* lights);
  void setLightMats(tLightMats* lights, const t4Vector& ambient, const t4Vector& direction0, const t4Vector& colour0,
-@@ -720,6 +768,11 @@ int cFE3DTrackSelectScreen::process()
+@@ -720,6 +768,14 @@ int cFE3DTrackSelectScreen::process()
                          setRosterMode(&gGameData, kGameMode6);
                      }
                      gGameData.Roster.Track = static_cast<tVenue>(course);
@@ -749,11 +749,14 @@ index e269aba..d6d2457 100644
 +                    if (port::test_course() >= 0) { // PORT: a test run's course (games/ssx/port/game/port_game.h)
 +                        gGameData.Roster.Track = static_cast<tVenue>(port::test_course());
 +                    }
++                    if (port::test_mode() >= 0) { // PORT: and its kind of event
++                        setRosterMode(&gGameData, port::test_mode());
++                    }
 +#endif
                      if (gGameData.getRoster()->Mode == 1) {
                          gGameData.getRoster()->NumPlayers = UnknownB50->Unknown470 ? 2 : 1;
                      } else {
-@@ -1409,7 +1462,7 @@ void cFE3DBoardObject::draw()
+@@ -1409,7 +1465,7 @@ void cFE3DBoardObject::draw()
      matrix.rotate(t4Vector(0.0f, 0.0f, 1.0f, 0.0f), turn);
      cBoarder* rider = static_cast<cFE3DRiderScreen*>(Unknown334)->UnknownB3C->Unknown364[Unknown298];
      tUnknown1EE3E8* body = &rider->Model;
@@ -762,7 +765,7 @@ index e269aba..d6d2457 100644
      matrix.translate(scaled);
      body->poseBody(&matrix);
      t4Matrix boardMatrix;
-@@ -2645,11 +2698,15 @@ struct tPlainVector {
+@@ -2645,11 +2701,15 @@ struct tPlainVector {
  struct tPlainColour {
      float R, G, B;
  } __attribute__((aligned(16)));
@@ -5530,6 +5533,30 @@ index c0e87a2..0575fa8 100644
              t4Matrix pose = reinterpret_cast<const t4Matrix&>(frame.FrameMatrix);
              ASSERT((ps2_ptr_cast<int>(Current->Object->Instance) & 0xF) == 0);
              t4Matrix instance = Current->Object->Instance->m_fmTransform;
+diff --git a/src/fe/fe3dplayerscreen.cpp b/src/fe/fe3dplayerscreen.cpp
+index 82af84e..23e15bd 100644
+--- a/src/fe/fe3dplayerscreen.cpp
++++ b/src/fe/fe3dplayerscreen.cpp
+@@ -8,6 +8,7 @@
+ extern cGameData gGameData;
+ #include "sound/bxaudio.h"
+ extern cBXAudio* gpBXAudio;
++namespace port { int test_players(); } // PORT
+ extern int D_002C4CF8;
+ extern cPadCache gPadCache;
+ extern int D_00285090[];
+@@ -53,7 +54,11 @@ int cFE3DPlayerScreen::process()
+     if (input & 0x880) {
+         gpBXAudio->PlayFrontEndSelect();
+         sayEntry(UnknownB50->Unknown46C);
++#ifdef SSX1_PORT // PORT: a test run with two players always picks two
++        if (getCursorId(0) == 0x12E || port::test_players() == 2) {
++#else
+         if (getCursorId(0) == 0x12E) {
++#endif
+             UnknownB50->Unknown470 = 1;
+             gGameData.setupSlot(1, 3);
+         }
 diff --git a/src/fe/fe3dscreen.cpp b/src/fe/fe3dscreen.cpp
 index 7cfa0b9..8d8727e 100644
 --- a/src/fe/fe3dscreen.cpp
@@ -6527,7 +6554,7 @@ index 13e7abe..62c29da 100644
  
  #endif /* MAIN_GAMETABLE_H */
 diff --git a/src/main/lessonman.cpp b/src/main/lessonman.cpp
-index fa24c33..e16ab31 100644
+index fa24c33..c6c8e13 100644
 --- a/src/main/lessonman.cpp
 +++ b/src/main/lessonman.cpp
 @@ -25,6 +25,7 @@
@@ -6592,7 +6619,31 @@ index fa24c33..e16ab31 100644
  
  // The second rider of the race being set up: the one who shows the tricks (descriptive account).
  static inline tRacePlayer* lessonDemonstrator(cGameData* table)
-@@ -549,8 +559,8 @@ void cLessonMan::render()
+@@ -157,7 +167,11 @@ void tLessonAnim::update()
+             Time = Duration;
+             State = 1;
+         }
++#ifdef SSX1_PORT // PORT: dividing by no length at all gives the PS2 a large number, not NaN; times 0 it is frame 0
++        Frame = Duration > 0.0f ? static_cast<int>(EA::Math::fFloor(Time / Duration * (NumFrames - 1))) : 0;
++#else
+         Frame = static_cast<int>(EA::Math::fFloor(Time / Duration * (NumFrames - 1)));
++#endif
+         ASSERT(Frame >= 0 && Frame < NumFrames);
+         break;
+     case 3:
+@@ -166,7 +180,11 @@ void tLessonAnim::update()
+             Time = 0.0f;
+             State = 0;
+         }
++#ifdef SSX1_PORT // PORT: dividing by no length at all gives the PS2 a large number, not NaN; times 0 it is frame 0
++        Frame = Duration > 0.0f ? static_cast<int>(EA::Math::fFloor(Time / Duration * (NumFrames - 1))) : 0;
++#else
+         Frame = static_cast<int>(EA::Math::fFloor(Time / Duration * (NumFrames - 1)));
++#endif
+         ASSERT(Frame >= 0 && Frame < NumFrames);
+         break;
+     }
+@@ -549,8 +567,8 @@ void cLessonMan::render()
          func_001BD328(&D_00295E90, vector, -0.005178770516067743f, -1.5723919868469238f, 0.0f);
          t4Matrix matrix;
          ps2_ptr_cast<tDrawMatrix*>(&matrix)->identity();
@@ -6603,7 +6654,7 @@ index fa24c33..e16ab31 100644
          vector.Vector.X = offset.Vector.X;
          vector.Vector.Y = offset.Vector.Y;
          vector.Vector.Z = offset.Vector.Z;
-@@ -772,9 +782,9 @@ void cLessonMan::resetPlayer()
+@@ -772,9 +790,9 @@ void cLessonMan::resetPlayer()
      cEventPath* first = paths->getMainPath();
      ASSERT(first);
      cAIPath* second = paths->getStartPath(0);
@@ -6616,7 +6667,7 @@ index fa24c33..e16ab31 100644
  }
  
  void cLessonMan::playCue(int cue)
-@@ -938,7 +948,7 @@ void cLessonEndHandler::OnGainState(cLessonMan& man)
+@@ -938,7 +956,7 @@ void cLessonEndHandler::OnGainState(cLessonMan& man)
      D_002852F8.getGame()->AI->endLesson();
      tLessonPlayerView* player = humanPlayer();
      player->Input->Pad->Key = 0;
@@ -11306,6 +11357,33 @@ index cd53078..274c9ad 100644
      switch (mMonitorType) {
      case MONITOR_BANK:
          vol = (int)(gSfxVolumeScale * vol);
+diff --git a/src/sound/bxaudio.cpp b/src/sound/bxaudio.cpp
+index 8288f2b..ccea049 100644
+--- a/src/sound/bxaudio.cpp
++++ b/src/sound/bxaudio.cpp
+@@ -25,6 +25,9 @@ void* func_0025A55C(void* dest, const void* src, int size); // libc's memcpy by
+ }
+ 
+ #include "main/gametable.h"
++#ifdef SSX1_PORT
++#include "main/lessonman.h"
++#endif
+ 
+ // SSX Tricky's names; only the values this game's code was seen to share.
+ enum tBoardOp {
+@@ -752,8 +755,12 @@ void cBXAudio::InGameInit()
+     ResumeAudio();
+     UnloadLoadingScreenBank();
+     if (gGameData.getMode() == 6) {
++#ifdef SSX1_PORT // PORT: asks the lesson itself, whose members lie elsewhere here
++        switch (D_002852F8.getGame()->LessonMan->getCharacter()) {
++#else
+         cBoarder* rider = ps2_ptr_cast<tAudioUnknownGame2C*>(D_002852F8.getGame()->LessonMan)->Unknown40;
+         switch (ps2_ptr_cast<tAudioRiderCharacter*>(rider->Entry)->Unknown24) {
++#endif
+         default:
+         case 3:
+         case 5:
 diff --git a/src/sound/bxspeech.cpp b/src/sound/bxspeech.cpp
 index 5bd6f01..f7b5820 100644
 --- a/src/sound/bxspeech.cpp
@@ -12031,7 +12109,7 @@ index f5119d9..b7ab29f 100644
      gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
      int width = menuFont->textExtent(title, 0, 1.0f);
 diff --git a/src/ui/replayoverlay.cpp b/src/ui/replayoverlay.cpp
-index 5742f3e..c853277 100644
+index 5742f3e..f6244f9 100644
 --- a/src/ui/replayoverlay.cpp
 +++ b/src/ui/replayoverlay.cpp
 @@ -13,6 +13,9 @@
@@ -12044,7 +12122,43 @@ index 5742f3e..c853277 100644
  extern "C" {
  }
  #include "realmem.h"
-@@ -156,9 +159,9 @@ static inline const unsigned short* appText(int id)
+@@ -50,26 +53,19 @@ class cUnknown1E6488 : public cScreenOverlay {
+ public:
+     virtual ~cUnknown1E6488();
+ };
++float port_ui_margin(); // PORT: games/ssx/port/game/graphics_record.cpp
+ struct tUnknown1E64F0 {
+     char Unknown00[0x18];
+     virtual ~tUnknown1E64F0();
+ };
+-struct tUnknownPad { // what gOverlayInputPad points to
+-    int Unknown00;
+-    int Unknown04;
+-    int Held;
+-    int Now;
+-    char Unknown10[0x18];
+-    int Unknown28;
+-
+-    int takePressed() // descriptive name (an inline of the original, inferred)
+-    {
+-        int held = Held;
+-        int now = Now;
+-        Unknown28 = 0;
+-        return now & ~held;
+-    }
+-};
++// PORT: the pad and the highlights through their own classes, whose members lie elsewhere natively
++static inline int takePressed(cPadDevice* device)
++{
++    int last = device->LastButtons;
++    int now = device->Buttons;
++    device->Key = 0;
++    return now & ~last;
++}
+ extern void* D_002B7D20[];
+ extern "C" {
+ void PopViewport(cUnknown295E90* manager);
+@@ -156,9 +152,9 @@ static inline const unsigned short* appText(int id)
  {
      return LOCALE_getstr(static_cast<cUnknownTextTable*>(D_002852F8.TextTable), id);
  }
@@ -12056,7 +12170,7 @@ index 5742f3e..c853277 100644
  }
  unsigned short* copyText(unsigned short* dest, const unsigned short* src); // copies a 16-bit string
  class cUnknown18A0E0 {
-@@ -168,7 +171,7 @@ public:
+@@ -168,7 +164,7 @@ public:
  
  cReplayControlOverlay::cReplayControlOverlay()
  {
@@ -12065,7 +12179,18 @@ index 5742f3e..c853277 100644
      copyText(Title, LOCALE_getstr(static_cast<cUnknownTextTable*>(D_002852F8.TextTable), 0x9C));
      MessageFont = D_002852F8.getGame()->MenuFont;
      tRect rect;
-@@ -459,7 +462,7 @@ void cReplayControlOverlay::updateOverlay()
+@@ -241,8 +237,8 @@ void cReplayControlOverlay::updateOverlay()
+         return;
+     }
+     int command = kReplayCmd_None;
+-    int pressed = ps2_ptr_cast<tUnknownPad*>(gOverlayInputPad)->Now & ~ps2_ptr_cast<tUnknownPad*>(gOverlayInputPad)->Held;
+-    int held = ps2_ptr_cast<tUnknownPad*>(gOverlayInputPad)->Now;
++    int pressed = gOverlayInputPad->Buttons & ~gOverlayInputPad->LastButtons;
++    int held = gOverlayInputPad->Buttons;
+     int repeat = RepeatFrames;
+     RepeatFrames = 0;
+     if (RepeatButton) {
+@@ -459,7 +455,7 @@ void cReplayControlOverlay::updateOverlay()
              }
              D_002852F8.getGame()->Replay->updateCameraCut(D_002852F8.getGame()->Replay->PlaybackTick);
          } else if (pressed & 0xC) {
@@ -12074,7 +12199,7 @@ index 5742f3e..c853277 100644
                  playMoveSound();
                  D_002852F8.getGame()->Replay->applyCamera();
                  if (pressed & 4) {
-@@ -472,7 +475,7 @@ void cReplayControlOverlay::updateOverlay()
+@@ -472,7 +468,7 @@ void cReplayControlOverlay::updateOverlay()
          } else if (pressed & 0x100000) {
              if (FullControls) {
                  if (D_002852F8.getGame()->Replay->isPlaybackInput()) {
@@ -12083,7 +12208,7 @@ index 5742f3e..c853277 100644
                      for (int i = 0; i < SaveInfo.SlotCount; i++) {
                          slots()->add(SaveInfo.Slots[i]);
                      }
-@@ -495,7 +498,7 @@ void cReplayControlOverlay::updateOverlay()
+@@ -495,7 +491,7 @@ void cReplayControlOverlay::updateOverlay()
          } else if (pressed & 0x80000) {
              if (FullControls) {
                  if (D_002852F8.getGame()->Replay->isPlaybackInput()) {
@@ -12092,7 +12217,7 @@ index 5742f3e..c853277 100644
                      for (int i = 0; i < SaveInfo.SlotCount; i++) {
                          slots()->add(SaveInfo.Slots[i]);
                      }
-@@ -517,7 +520,7 @@ void cReplayControlOverlay::updateOverlay()
+@@ -517,10 +513,10 @@ void cReplayControlOverlay::updateOverlay()
          } else if (pressed & 0x20000) {
              if (FullControls) {
                  if (D_002852F8.getGame()->Replay->isPlaybackInput()) {
@@ -12100,8 +12225,12 @@ index 5742f3e..c853277 100644
 +                    slots()->clear();
                      for (int i = 0; i < SaveInfo.SlotCount; i++) {
                          cHighlight* slot = SaveInfo.Slots[i];
-                         int end = ps2_ptr_cast<tUnknownSlot*>(slot)->Frame->Tick + ps2_ptr_cast<tUnknownSlot*>(slot)->Length;
-@@ -593,8 +596,8 @@ void cReplayControlOverlay::onShow(int arg)
+-                        int end = ps2_ptr_cast<tUnknownSlot*>(slot)->Frame->Tick + ps2_ptr_cast<tUnknownSlot*>(slot)->Length;
++                        int end = static_cast<int>(slot->Frame->FrameStartTick) + slot->Unknown04;
+                         if (end >= static_cast<int>(D_002852F8.getGame()->Replay->PlaybackTick)) {
+                             slots()->add(slot);
+                         }
+@@ -593,8 +589,8 @@ void cReplayControlOverlay::onShow(int arg)
  {
      Player = 0;
      FullControls = gGameData.Unknown076C == 1;
@@ -12112,7 +12241,20 @@ index 5742f3e..c853277 100644
              Player = i;
              break;
          }
-@@ -818,7 +821,7 @@ void cReplayControlOverlay::drawStateText()
+@@ -708,7 +704,12 @@ void cReplayControlOverlay::renderBack()
+         }
+         D_00295E90.SetDrawLayer(0xB);
+         gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
++#ifdef SSX1_PORT // PORT: to the sides of a wide picture
++        drawPicture(this, 0x4E, PanelLeft - port_ui_margin(), PanelTop, 0, Unknown104 + port_ui_margin() * 2.0f,
++                    480.0f - PanelTop);
++#else
+         drawPicture(this, 0x4E, PanelLeft, PanelTop, 0, Unknown104, 480.0f - PanelTop);
++#endif
+         D_00295E90.SetDrawLayer(0xC);
+         D_00295E90.BoarderRenderSetTexture(-1, 1);
+         gShapeRenderer.setColour(1.0f, 0.0f, 0.0f, 0.0f);
+@@ -818,7 +819,7 @@ void cReplayControlOverlay::drawStateText()
          float d;
          int rider = 0;
          getReplayCamera(&a, &b, &c, &d, &rider);
@@ -12121,7 +12263,46 @@ index 5742f3e..c853277 100644
          const char* name = gGameData.getRoster()->Players[rider].Name;
          x = PanelRight - 36.0f;
          MessageFont->text(x - MessageFont->textExtent(name, 0, 1.0f), y, name);
-@@ -1305,8 +1308,8 @@ void cReplayOverlay::updateOverlay()
+@@ -919,8 +920,8 @@ void cReplayControlOverlay::drawTimelineMarks()
+     D_00295E90.BoarderRenderSetTexture(-1, 1);
+     gShapeRenderer.setColour(green);
+     for (i = 0; i < SaveInfo.SlotCount; i++) {
+-        int start = ps2_ptr_cast<tUnknownSlot*>(SaveInfo.Slots[i])->Frame->Tick;
+-        int end = start + ps2_ptr_cast<tUnknownSlot*>(SaveInfo.Slots[i])->Length;
++        int start = static_cast<int>(SaveInfo.Slots[i]->Frame->FrameStartTick);
++        int end = start + SaveInfo.Slots[i]->Unknown04;
+         int to = first + ViewTicks;
+         if (first < end && start < to) {
+             int from = first < start ? start : first;
+@@ -930,7 +931,7 @@ void cReplayControlOverlay::drawTimelineMarks()
+             drawBar(1, left + static_cast<float>(from - first) / ViewTicks * 328.4f, y - height * 0.5f,
+                           static_cast<float>(to - from) / ViewTicks * 328.4f, height);
+         }
+-        if (ps2_ptr_cast<tUnknownSlot*>(SaveInfo.Slots[i])->Frame->Tick == now) {
++        if (static_cast<int>(SaveInfo.Slots[i]->Frame->FrameStartTick) == now) {
+             atSlot = true;
+         }
+     }
+@@ -1046,15 +1047,15 @@ void cReplayControlOverlay::drawTimeline()
+     gShapeRenderer.setColour(green);
+     bool atSlot = false;
+     for (int i = 0; i < SaveInfo.SlotCount; i++) {
+-        float start = static_cast<unsigned int>(ps2_ptr_cast<tUnknownSlot*>(SaveInfo.Slots[i])->Frame->Tick);
+-        float length = static_cast<unsigned int>(ps2_ptr_cast<tUnknownSlot*>(SaveInfo.Slots[i])->Length);
++        float start = static_cast<unsigned int>(static_cast<int>(SaveInfo.Slots[i]->Frame->FrameStartTick));
++        float length = static_cast<unsigned int>(SaveInfo.Slots[i]->Unknown04);
+         float end = start + length;
+         float offset = start / total * 409.6f;
+         if (SaveInfo.Length < end) {
+             length = SaveInfo.Length - start;
+         }
+         drawBar(1, left + offset, y, length / total * 409.6f, 9.0f);
+-        if (static_cast<int>(ps2_ptr_cast<tUnknownSlot*>(SaveInfo.Slots[i])->Frame->Tick) == now) {
++        if (static_cast<int>(static_cast<int>(SaveInfo.Slots[i]->Frame->FrameStartTick)) == now) {
+             atSlot = true;
+         }
+     }
+@@ -1305,8 +1306,8 @@ void cReplayOverlay::updateOverlay()
  void cReplayOverlay::onShow(int arg)
  {
      Player = 0;
@@ -12132,7 +12313,7 @@ index 5742f3e..c853277 100644
              Player = i;
              break;
          }
-@@ -1318,7 +1321,7 @@ void cReplayOverlay::onShow(int arg)
+@@ -1318,7 +1319,7 @@ void cReplayOverlay::onShow(int arg)
      NextOverlay = -1;
      setSaveSize(0x110000);
      writeSetFileType(0);
@@ -12141,7 +12322,7 @@ index 5742f3e..c853277 100644
      D_002913B0.setMinFlipWait(2);
  }
  
-@@ -1326,10 +1329,10 @@ void cReplayOverlay::onHide(int arg)
+@@ -1326,10 +1327,10 @@ void cReplayOverlay::onHide(int arg)
  {
      ASSERT(Port);
      ManagerLoseState();
@@ -12154,7 +12335,7 @@ index 5742f3e..c853277 100644
      D_002913B0.MinFlipWait = 1;
  }
  
-@@ -1338,7 +1341,7 @@ extern cMenuSys gMenuSystem;
+@@ -1338,7 +1339,7 @@ extern cMenuSys gMenuSystem;
  // Descriptive name: the camera the view at index follows (cGame's Views[index] at 0xA0).
  static inline cBxCamera* replayViewCamera(cGame* game, int index)
  {
@@ -12163,7 +12344,7 @@ index 5742f3e..c853277 100644
  }
  // Goes to another state: leaving the replay's screens, playing it again, or asking whether to quit (checked against
  // the assembly).
-@@ -1357,7 +1360,7 @@ void cReplayOverlay::setState(int state)
+@@ -1357,7 +1358,7 @@ void cReplayOverlay::setState(int state)
          cMCOverlayManager::Unknown04 = 1;
          SetUnknown04(false, false);
          startReplayCamera(1);
@@ -12172,7 +12353,7 @@ index 5742f3e..c853277 100644
          if (D_002852F8.getGame()->Replay->Loaded) {
              if (!gGameData.Unknown076C) {
                  D_002852F8.getGame()->Replay->updateCameraCut(0);
-@@ -1368,7 +1371,7 @@ void cReplayOverlay::setState(int state)
+@@ -1368,7 +1369,7 @@ void cReplayOverlay::setState(int state)
          }
          {
          cBoarder* rider = replayViewCamera(D_002852F8.getGame(), Player)->getRider();
@@ -12181,7 +12362,7 @@ index 5742f3e..c853277 100644
          }
          if (!D_002852F8.getGame()->Replay->EndReplay) {
              D_002852F8.getGame()->useOneView();
-@@ -1410,7 +1413,7 @@ void cReplayOverlay::setState(int state)
+@@ -1410,7 +1411,7 @@ void cReplayOverlay::setState(int state)
              gpBXAudio->ResumeAudio();
              gpBXAudio->MUSIC_Stop();
          } else {
@@ -12190,7 +12371,30 @@ index 5742f3e..c853277 100644
          }
          startFade();
          break;
-@@ -1757,14 +1760,13 @@ void tUnknown1E64B0::func_001E6518()
+@@ -1429,8 +1430,8 @@ void cReplayOverlay::onConfirmPad(int port)
+     if (State == 1) {
+         ASSERT(gOverlayInputPad);
+         ASSERT(gPadCache.GetPad(port));
+-        if (!ps2_ptr_cast<tUnknownPad*>(gOverlayInputPad)->Unknown04
+-            || ps2_ptr_cast<tUnknownPad*>(gPadCache.GetPad(port)) == ps2_ptr_cast<tUnknownPad*>(gOverlayInputPad)) {
++        if (!gOverlayInputPad->Connected
++            || gPadCache.GetPad(port) == gOverlayInputPad) {
+             playConfirmSound();
+             setState(2);
+         }
+@@ -1656,9 +1657,9 @@ void tUnknownView::ReplaySetViewportWindow(float x, float y, float w, float h)
+ 
+ int cReplayOverlay::getInput()
+ {
+-    tUnknownPad* pad = ps2_ptr_cast<tUnknownPad*>(gOverlayInputPad);
++    cPadDevice* pad = gOverlayInputPad;
+     ASSERT(pad);
+-    return pad->takePressed();
++    return takePressed(pad);
+ }
+ 
+ void cReplayOverlay::onCursorMove()
+@@ -1757,14 +1758,13 @@ void tUnknown1E64B0::func_001E6518()
  
  void restoreViewSplit(cGame* game)
  {
