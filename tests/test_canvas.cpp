@@ -1,3 +1,4 @@
+#include "../app/src/hud_quads.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/render/canvas.h"
 #include "ssx/render/font_atlas.h"
@@ -117,4 +118,22 @@ SSX_TEST(Utf8DecodingHandlesMultibyteAndBadInput) {
   CHECK_EQ(DecodeUtf8(s, i), char32_t(0xB7));
   CHECK_EQ(DecodeUtf8(s, i), char32_t(0xFFFD));
   CHECK_EQ(i, s.size());
+}
+
+// The boost bar's orb in SSX Tricky shows its back half of the time, which the game draws with a width below 0.
+SSX_TEST(HudPicturesHaveABack) {
+  Rect at(110, 20, -100, 50), part(0.25f, 0.5f, 0.5f, 0.25f);
+  app::Mirror(at, part);
+  CHECK(at.x == 10 && at.y == 20 && at.w == 100 && at.h == 50);
+  CHECK(part.x == 0.75f && part.w == -0.5f && part.y == 0.5f && part.h == 0.25f);
+
+  Fixture f;
+  Image pixel;
+  pixel.width = pixel.height = 1, pixel.rgba = {255, 255, 255, 255};
+  CanvasImage image = MakeCanvasImage(*f.device, pixel);
+  online::HudQuad quad;
+  quad.picture = 0, quad.at = Vec2(110, 20), quad.size = Vec2(-100, 50), quad.colour = Color(1, 1, 1, 1);
+  app::DrawHudQuads(*f.canvas, app::HudFit(Vec2(1280, 720)), {&quad, 1}, {&image, 1}, nullptr);
+  CHECK_EQ(f.canvas->VertexCount(), 4u);
+  DestroyCanvasImage(*f.device, image);
 }

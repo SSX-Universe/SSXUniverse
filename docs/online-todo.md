@@ -173,6 +173,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | Tricky's camera | The game's own, within 0.03 degrees of recordings of it in half of all steps. |
 | Trails, spray and shadows in Tricky | Asked for by the owner: Tricky's own, for whoever rides under Tricky. Not seen yet: the stars of a trick boost. |
 | Race display and results | The game's own, from the countdown to the results and their menu. |
+| The orb on Tricky's boost bar | Reported by the owner: it has two sides. It was gone for half of each turn as it spins in the uber time, as what the game draws the other way round was left out. |
 | The boost meter's place | Asked for by the owner: it and the fakie sign are back where the original has them, as in the port. |
 | Sound and music | The game's own: board, wind, falls, the crowd, the announcer, what riders say, and music that follows the ride. |
 | Tricky in a party | Two players and two computer riders finished Pipedream over a poor connection. Not tried: a punch between two players, and two real computers. |
