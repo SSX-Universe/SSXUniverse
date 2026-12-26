@@ -11,6 +11,7 @@ add_executable(ssx_tests
   test_ea_archive.cpp
   test_shelf_packer.cpp
   test_canvas.cpp
+  test_game_session.cpp
   test_gfx_player.cpp
   test_launcher.cpp
   test_memory_cards.cpp
@@ -41,5 +42,12 @@ target_compile_definitions(ssx_tests PRIVATE SSX_ASSETS_DIR="${CMAKE_SOURCE_DIR}
 set_source_files_properties(test_online_tricky.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/online/src/tricky;${CMAKE_SOURCE_DIR}/online/src/tricky/game")
 set_source_files_properties(test_online_tricky_ride.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/online/src/tricky/ride;${CMAKE_SOURCE_DIR}/online/src/tricky/game")
 ssx_target_defaults(ssx_tests)
+
+# A game module made up for test_game_session.cpp, which loads it as the launcher loads a game's.
+add_library(ssx_test_module MODULE test_module.cpp)
+target_include_directories(ssx_test_module PRIVATE ${CMAKE_SOURCE_DIR}/host/include)
+ssx_target_defaults(ssx_test_module)
+add_dependencies(ssx_tests ssx_test_module)
+target_compile_definitions(ssx_tests PRIVATE SSX_TEST_MODULE="$<TARGET_FILE:ssx_test_module>")
 
 add_test(NAME ssx_tests COMMAND ssx_tests)
