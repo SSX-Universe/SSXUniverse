@@ -32,8 +32,7 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 | --- | --- | --- | --- |
 | Testing | Long runs | open | In five minutes the launcher and the menus stay level, and so do 61 short races in a row (303 MB). Within one long race memory climbs by about 0.3 MB a second (231 to 390 MB in five minutes) and is used again by the next race; mostly the pieces of the course sent to the graphics card (23,000 of them and still rising when the count was stopped), which `sweep_patches` keeps for 20000 frames. To do: see whether it levels off over a whole course, and let go of what lies behind sooner. |
 | Testing | Android | open | Not built with the new drawing yet. |
-| Decomp | Findings for the decomp's session | open | Wrong types and names found while porting, to be sent. Two start-up functions nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
-| Decomp | Moving to its newer version | open | We build from dbadd63; 038fc21e has some 200 names changed, so `port.patch` will conflict. It corrects the courses' names (`tVenue`, which had Tricky's order: don't use them until then) and two swapped grabs (6 is Iguana, 7 Indy). |
+| Decomp | Findings for the decomp's session | open | To be sent: two start-up functions that nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
 | Decomp | Its licence | waiting for the owner | The repository has no licence file. |
 
 ## Later
@@ -70,7 +69,7 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Controls | Playing with a keyboard | Keys for every input, on Settings > Controls. One key tried in the menus, no race ridden with them. |
 | Boot | Skip the intro films | An option. |
 | Films | Pictures left out | A film that falls behind shows some of its late pictures instead of standing still. |
-| Race | Showoffs, freeride, lessons, the world circuit and two players | Each started and ridden by the stand-in; the circuit went on from heat to heat, and races can be restarted. |
+| Race | Showoffs, freeride, lessons, the world circuit and two players | Each started and ridden by the stand-in; the circuit went on from heat to heat, and races can be restarted. Freeride only since the decomp's newer names: what was tried as freeride before was an unused timed race. |
 | Race | Replays | Watched after a race, saved to a card, loaded and played again. They end where the race did, at each frame rate, and keep the rate they were ridden at. |
 | Sound | The sounds of a race | Heard only as recordings: riding, crowd, announcer and riders all play. How they sound beside the original hasn't been compared. |
 | Boot | The first film comes 7 seconds earlier | Each big file was waited for in small pieces. |
@@ -86,6 +85,8 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Rendering | The menus' background and its ghosting | The background flies towards the camera as two copies, the nearer one fading out over the other. We drew it solid, as our model drawing left out how see-through the menus want a thing; whatever else a menu dims or fades follows from the same thing. |
 | Menus | Options is now Launcher | In every menu and in the pause menu, and it opens the launcher's menu at once. What the launcher doesn't have is a row there: "Save, load and credits" in the menus, "Brightness and song" in a race. |
 | Settings | The brightness bar | Its fill was a little higher than its frame, which showed as a red and white line below it. The slanted shape is the game's own. Tell if something else was meant. |
+| Race | The demo crashed on some courses | Left alone, the menus start a race of computer riders. Something that keeps ahead of the player (Tokyo's course has one) looked for a player who isn't there. |
+| Decomp | The decomp's newer version, with its new names | We build from 868c23c9. Riding is the same as before; what changed: a rider alone on the course no longer looks back at riders who aren't there, and the two grabs that were swapped are right. A replay's pieces of 1 KB or more could be read four bytes off; they no longer are. |
 
 ## Done
 

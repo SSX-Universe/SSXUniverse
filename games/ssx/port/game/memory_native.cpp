@@ -75,7 +75,7 @@ void operator delete[](void* block, size_t) noexcept { release(block); }
 
 // The block pools have no memory of their own any more.
 extern "C" {
-tMemPool D_00298590 = {};
+tMemPool gMemPool = {};
 }
 
 cBlockMan::cBlockMan()

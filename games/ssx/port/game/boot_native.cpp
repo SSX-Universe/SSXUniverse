@@ -12,14 +12,15 @@
 #include <thread>
 
 #include "common.h"
+#include "asyncfile.h"
 #include "bx/appman.h"
 #include "bx/bxutil.h"
 #include "filesys_internal.h"
 #include "realmem.h"
 #include "realthread.h"
 #include "realtimer.h"
-#include "render/unknown295e90.h"
-#include "_Unknown/tu_00256188.h"
+#include "render/graphicsinit.h"
+#include "render/graphicsman.h"
 
 #include "port_game.h"
 #include "../core/arena.h"
@@ -29,15 +30,10 @@
 void BXsrand(unsigned int seed);
 void SSXAUDIO_Init();
 void SSXAUDIO_DeInit();
-void ASYNCFILE_restore();
-void ASYNCFILE_init(int a, int b);
 extern int gNoDiscFileSystem;
 extern "C" {
-void func_001BD2F8(cUnknown295E90* graphics); // the renderer's start
-void func_001BD318(cUnknown295E90* graphics); // and end
 void FILE_setcurrentpath(const char* path);
 int SYNCTASK_run(int value);
-void MEM_initadr(void* start, int size);
 }
 
 namespace {
@@ -156,18 +152,18 @@ int port::run_game(int, char**)
     FILESYS_init(0x30, 0, 0x20);
     FILE_setcurrentpath("cd:");
     ASYNCFILE_init(0x10, 0);
-    func_001BD2F8(&D_00295E90);
+    initGraphics(&gGraphicsMan);
     SYNCTASK_run(0);
     SSXAUDIO_Init();
     g_vblank_thread = port::start_thread(vblank_thread);
     static char path[] = "ssx";
-    D_002852F8.Init(path);
-    D_002852F8.Run();
-    D_002852F8.Purge();
+    gApplication.Init(path);
+    gApplication.Run();
+    gApplication.Purge();
     g_quit_vblank = true;
     if (g_vblank_thread.joinable()) g_vblank_thread.join();
     ASYNCFILE_restore();
-    func_001BD318(&D_00295E90);
+    purgeGraphics(&gGraphicsMan);
     SSXAUDIO_DeInit();
     return 0;
 }

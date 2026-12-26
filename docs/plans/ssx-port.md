@@ -6,7 +6,7 @@ riders are drawn, with sound, and races can be ridden to their end. What is left
 To see it: `--play=ssx --game-option=quick_race=1` goes through the menus to a race and rides it by itself, pushing forward only.
 `test_course=<n>` picks the course (`games/ssx/port/game/port_game.h`), `test_finish=<n>` ends each race after n seconds and
 `test_speed=4` with vsync off in the scratch settings runs it all four times as fast.
-`test_mode=<n>` is the kind of event (2 race, 3 showoff, 4 and 5 the circuit's, 6 lessons with `test_course=10`, 7 freeride),
+`test_mode=<n>` is the kind of event (1 freeride, 2 race, 3 showoff, 4 and 5 the circuit's, 6 lessons with `test_course=10`, 8 the demo),
 `test_players=2` a split screen, and `test_stay=true` leaves what follows the race to `--game-keys`. `test_seed=<n>` gives the same
 race each time and logs "race check" lines to compare; a replay of it logs how far it is off.
 
@@ -18,7 +18,7 @@ particles, runs only on the updates that fall on a sixtieth of a second. `--fram
 
 ## What we have
 
-- **The decomp:** `GlitcherOG/SSXOGDecomp` (private), looked at at 1709f93, cloned into `upstream/ssx`. NTSC-U `SLUS_200.95`, the version
+- **The decomp:** `GlitcherOG/SSXOGDecomp` (private), built from 868c23c9 (`games/ssx/decomp/upstream.lock`), cloned into `upstream/ssx`. NTSC-U `SLUS_200.95`, the version
   `games/ssx` identifies and unpacks already.
 - 5,654 of 5,752 functions match retail. The other 98 have C++ that may differ in what it does: the first suspects when something
   misbehaves. Its session reports that some data (about 19 virtual tables, about 124 variables that nothing defines) is still being written.

@@ -364,7 +364,7 @@ void check_replay(const cReplay& replay, const cAI& ai)
 
 void port_test_race_start()
 {
-    const cGame* game = D_002852F8.getGame();
+    const cGame* game = gApplication.getGame();
     if (game && game->Replay && game->Replay->isPlayback()) return; // the race's start in its replay
     unsigned int seed;
     g_riding = port_test_seed(&seed);
@@ -376,7 +376,7 @@ void port_test_race_start()
 
 void port_test_race_update()
 {
-    cGame* game = D_002852F8.getGame();
+    cGame* game = gApplication.getGame();
     if (!g_riding || !game) return;
     cAI* ai = game->AI;
     if (game->Replay) check_replay(*game->Replay, *ai);

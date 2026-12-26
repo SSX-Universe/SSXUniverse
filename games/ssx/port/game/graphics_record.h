@@ -92,7 +92,7 @@ bool texture_size(int textureId, int* width, int* height);
 // Frames shown so far.
 unsigned frame_count();
 
-// The draw state manager's current view state (cPS2DrawStateMan::CurrentUnknown1C), part of each draw's sort key.
+// The draw state manager's current view state (cPS2DrawStateMan::CurrentViewState), part of each draw's sort key.
 void set_view(int view);
 
 // Later draws go into the texture textureId, a locked frame texture (cPS2GraphicsMan::LockFrameToTexture), which the

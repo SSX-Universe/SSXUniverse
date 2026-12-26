@@ -1,4 +1,4 @@
-// Models, natively: what cUnknown295E90::RenderModel drew through VU1 program 5 (render/unknown295e90.cpp calls
+// Models, natively: what cGraphicsMan::RenderModel drew through VU1 program 5 (render/graphicsman.cpp calls
 // draw_model_context for each mesh). From SSX Tricky's port, whose models are laid out the same.
 //
 // A mesh's packet (tUVScrollMesh::Packet) is part of the model file, laid out as VIF codes for VU1 memory: one or

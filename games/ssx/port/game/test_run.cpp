@@ -1,6 +1,6 @@
 // Test runs that get to a race and ride it by themselves (--game-option=quick_race=1): the port presses Start and Cross in
 // the menus and on whatever comes before a race, then holds the stick forward. --game-option=test_course=<n> picks the
-// course, test_mode=<n> the kind of event (2 race, 3 showoff, 6 lessons with course 10, 7 freeride), test_players=2 a split
+// course, test_mode=<n> the kind of event (1 freeride, 2 race, 3 showoff, 6 lessons with course 10, 8 the demo), test_players=2 a split
 // screen, test_finish=<n> ends the race after n seconds, and test_stay=true presses nothing after it. The log has where the
 // player is every 10 seconds of a race.
 #include "common.h"
@@ -36,7 +36,7 @@ void port::test_ride(PadState* state)
     static const bool on = !port::option_text("quick_race").empty();
     if (!on) return;
     const int read = g_reads++;
-    cGame* game = D_002852F8.Game;
+    cGame* game = gApplication.Game;
     cAI* ai = game ? game->AI : nullptr;
     const bool started = ai && (ai->CurrentAIState == AIS_StartRace || ai->CurrentAIState == AIS_Countdown ||
                                 ai->CurrentAIState == AIS_Race);
@@ -75,6 +75,6 @@ void port::test_ride(PadState* state)
     if (g_racing++ % (10 * second) == 0) {
         PORT_LOGI("test ride: %d s, at %.0f %.0f %.0f, speed %.0f, place %d, laps left %d, finished %d", g_racing / second,
                   rider->Position.Vector.X, rider->Position.Vector.Y, rider->Position.Vector.Z,
-                  (double)rider->Unknown160, rider->RaceRanking, rider->LapsLeft, rider->FinishTime);
+                  (double)rider->Speed, rider->RaceRanking, rider->LapsLeft, rider->FinishTime);
     }
 }

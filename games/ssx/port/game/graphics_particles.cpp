@@ -17,7 +17,7 @@
 //
 // The snow box: Count flakes at Origin + AxisX * x + AxisY * z + AxisZ * w, with the Seed's four values stepped for
 // each and as they are, in [1, 2) (cSnowFallMan puts Origin a box back for it); the size Unknown04 + Unknown08 * y;
-// Color's colour; the texture from Unknown70's corner to Unknown80's.
+// Color's colour; the texture from Uv0's corner to Uv1's.
 #include "graphics_particles.h"
 
 #include <math.h>
@@ -184,7 +184,7 @@ void draw_snow_box(const tSnowBoxData& d, const ParticleView& view, const tPS2Dr
         p.rgba[3] = clamp_colour(d.Color.w());
         if (p.rgba[3] > 0.0f) particles.push_back(p);
     }
-    draw(state, screen, particles, d.Unknown70.x(), d.Unknown70.y(), d.Unknown80.x(), d.Unknown80.y());
+    draw(state, screen, particles, d.Uv0.x(), d.Uv0.y(), d.Uv1.x(), d.Uv1.y());
 }
 
 } // namespace gfx

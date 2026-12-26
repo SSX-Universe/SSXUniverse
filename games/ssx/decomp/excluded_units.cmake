@@ -9,7 +9,6 @@ set(SSX1_EXCLUDED_UNITS
     # The sound library's PS2 driver (SIF RPC to the IOP's sound driver and the SPU2). Replaced by SSX 3's native back
     # end (port/game/sound_*.cpp): its voices are mixed natively and played through the host.
     ${SSX1_GAME_DIR}/src/snd/ps2/snddrv.cpp
-    ${SSX1_GAME_DIR}/src/_Unknown/tu_0022B020.cpp
     # The disc's directories and reads by sector. Replaced by port/game/disc_native.cpp, on the installed files.
     ${SSX1_GAME_DIR}/src/util/discfilesys.cpp
     # The PS2's memory: a heap of one fixed size, pools of fixed-size blocks, and copy and fill routines written for its

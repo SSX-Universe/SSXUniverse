@@ -27,14 +27,14 @@ void update_volumes()
     if (!gpBXAudio) return;
     cBXAudio& audio = *gpBXAudio;
     // What the options hold (and a save gets) are the game's own; only its sound code sees the launcher's.
-    gGameData.Unknown0714 = gGameData.Unknown0718 = gGameData.Unknown071C = gGameData.Unknown0724 = kOwnVolume;
+    gGameData.MasterVolume = gGameData.MusicVolume = gGameData.SpeechVolume = gGameData.SFXVolume = kOwnVolume;
     const float music = kOwnVolume * port::sound_volume(SSX_SOUND_MUSIC);
     const float effects = kOwnVolume * port::sound_volume(SSX_SOUND_EFFECTS);
     const float voice = kOwnVolume * port::sound_volume(SSX_SOUND_VOICE);
-    if (audio.Unknown8B6D8 != kOwnVolume) audio.SetMasterVolume(kOwnVolume);
-    if (audio.Unknown8B6DC != music) audio.SetMusicVolume(music);
-    if (audio.Unknown8B6E0 != voice) audio.SetSpeechVolume(voice);
-    if (audio.Unknown8B6E4 != effects) audio.SetSpeechAmount(effects);
+    if (audio.MasterVolume != kOwnVolume) audio.SetMasterVolume(kOwnVolume);
+    if (audio.MusicVolume != music) audio.SetMusicVolume(music);
+    if (audio.SpeechVolume != voice) audio.SetSpeechVolume(voice);
+    if (audio.SFXVolume != effects) audio.SetSFXVolume(effects);
 }
 
 int wanted_controls(int player)
@@ -45,16 +45,16 @@ int wanted_controls(int player)
 // The game's options that are plain values, also over what a loaded save brings.
 void update_values()
 {
-    gGameData.Unknown0730 = gGameData.Unknown0734 = 1; // vibration: port::rumble looks at the launcher's own switches
-    gGameData.Unknown0738 = !port::option_is("speed_units", "mph");
-    gGameData.Unknown0760 = port::option_is("hud_detail", "medium") ? 1 : port::option_is("hud_detail", "low") ? 2 : 0;
-    gGameData.Unknown076C = port::option_on("replay_controls");
-    gGameData.Unknown0768 = 6;
+    gGameData.Vibration1 = gGameData.Vibration2 = 1; // vibration: port::rumble looks at the launcher's own switches
+    gGameData.IsMetric = !port::option_is("speed_units", "mph");
+    gGameData.HUDDetail = port::option_is("hud_detail", "medium") ? 1 : port::option_is("hud_detail", "low") ? 2 : 0;
+    gGameData.AdvancedReplay = port::option_on("replay_controls");
+    gGameData.MaxBoarders = 6;
     for (int i = 2; i < 6; i++) {
         const char riders[] = {static_cast<char>('0' + i), 0};
-        if (port::option_is("race_riders", riders)) gGameData.Unknown0768 = i;
+        if (port::option_is("race_riders", riders)) gGameData.MaxBoarders = i;
     }
-    for (int i = 0; i < 2; i++) gGameData.Unknown0744[i] = wanted_controls(i); // a race starts with these
+    for (int i = 0; i < 2; i++) gGameData.PadConfigs[i] = wanted_controls(i); // a race starts with these
 }
 
 // The rows on the launcher's in-game menu, read by the host's thread while the game waits in present.
@@ -107,7 +107,7 @@ void port_open_options()
 const unsigned short* port_option_text(const void* table, int id, const unsigned short* own)
 {
     static const char16_t kLauncher[] = u"Launcher";
-    if ((id != kMenuOptions && id != kPauseOptions) || table != D_002852F8.TextTable) return own;
+    if ((id != kMenuOptions && id != kPauseOptions) || table != gApplication.TextTable) return own;
     return reinterpret_cast<const unsigned short*>(kLauncher);
 }
 

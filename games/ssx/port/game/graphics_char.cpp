@@ -1,4 +1,4 @@
-// Riders, natively: what _Unknown/tu_001EB0E0 and tu_001EC068 drew through the character VU1 programs.
+// Riders, natively: what animation/boardertextures and boardermodel drew through the character VU1 programs.
 //
 // A model in an .MPF file is a list of materials, and each has its triangles as packets for the PS2's vertex unit, a
 // batch at a time. They are turned into plain meshes here once, when the model is loaded, and the game's draws are of

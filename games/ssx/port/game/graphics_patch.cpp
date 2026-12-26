@@ -55,7 +55,7 @@ void stitch_edges(const tPatchRecord* patch, const unsigned char* lod, int n, fl
         for (int g = 0; g < 4; g++) {
             float d = 0.0f;
             for (int a = 0; a < 3; a++) {
-                const float e = pos[gridCorner[g]][a] - patch->Unknown150[c][a];
+                const float e = pos[gridCorner[g]][a] - patch->Corners[c][a];
                 d += e * e;
             }
             if (d < best) {
