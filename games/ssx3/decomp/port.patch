@@ -29487,12 +29487,16 @@ index 374fe2e..b59cd11 100644
  
  void cUIAnimationBank::setData(char* pData)
 diff --git a/src/ui/uiengine.cpp b/src/ui/uiengine.cpp
-index 9d9fb7c..fba2f09 100644
+index 9d9fb7c..b501983 100644
 --- a/src/ui/uiengine.cpp
 +++ b/src/ui/uiengine.cpp
-@@ -14,7 +14,8 @@
+@@ -13,8 +13,12 @@
+ #include "realmem.h"
  #include "shape.h"
  #include <stdio.h>
++#ifdef SSX3_PORT
++#include "ps2/ui.h"
++#endif
  
 -// This unit's .sdata string literals, for its functions linked from asm.
 +// This unit's .sdata string literals (global char arrays in retail; decompiled code refers to some by their D_
@@ -29500,6 +29504,27 @@ index 9d9fb7c..fba2f09 100644
  char D_004A4770[] = "%s.lui";
  char D_004A4778[] = "UITPage";
  char D_004A4780[] = "UI Font";
+@@ -117,6 +121,9 @@ void cUIEngine::update()
+ cUITextureBank::~cUITextureBank()
+ {
+     for (int i = 0; i < mNumTextureIDs; i++) {
++#ifdef SSX3_PORT
++        port_ui_pictures_gone(mpTexturesIDs[i]);
++#endif
+         cGraphicsMan::TheGraphicsMan->RemoveTexture(mpTexturesIDs[i]);
+     }
+     delete[] mpTexturesIDs;
+@@ -152,6 +159,10 @@ void cUITextureBank::setData(const char* pShapeName, char* pData)
+         mpElements[j].mRight = entry->mRight;
+         mpElements[j].mHashID = entry->mHashID;
+         mpElements[j].mSourceShape = mpTexturesIDs[entry->mShape];
++#ifdef SSX3_PORT
++        port_ui_picture(mpElements[j].mSourceShape, entry->mHashID, entry->mLeft, entry->mTop, entry->mRight,
++                        entry->mBottom);
++#endif
+     }
+ }
+ 
 diff --git a/src/ui/uigroup.cpp b/src/ui/uigroup.cpp
 index 2fb6978..2df3345 100644
 --- a/src/ui/uigroup.cpp
