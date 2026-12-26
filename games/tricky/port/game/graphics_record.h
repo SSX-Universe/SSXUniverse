@@ -72,8 +72,20 @@ void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& skin
 
 // The map from what the game's net matrix gives (c) to the host's clip space in the current target, as the VU1 programs
 // and the GS did it: x and y to GS pixels by the screen's scale and offset, then around the window's centre (2048, 2048)
-// to the frame, and z on the GS's 24-bit scale, larger nearer, turned round (what strip does to each corner).
-void screen_map(const t4Vector& scale, const t4Vector& offset, float m[4][4]);
+// to the frame, and z on the GS's 24-bit scale, larger nearer (what strip does to each corner). The frame's depth is that
+// way round too (SsxGfxFrame's depth_reversed). m = net, then that map; both take row vectors.
+void screen_map(const float net[4][4], const t4Vector& scale, const t4Vector& offset, float m[4][4]);
+
+// The depth, over w, given to what is past the far plane: just nearer than nothing at all (0).
+constexpr float kFarthest = 1e-7f;
+
+// The depth range of the perspective projection that is set now, or an orthographic one (nearZ 0): screen_z works the
+// depth out from the distance alone. The net matrix's z and w are nearly the same far away, and the difference
+// between them lost what tells two surfaces there apart.
+void set_depth_range(float nearZ, float farZ, float centre);
+
+// The GS's z, before the divide, of a point the net matrix gave as c.
+float screen_z(const t4Vector& c, const t4Vector& scale, const t4Vector& offset);
 
 // A texture's size in texels, from the texture manager; false when there is none.
 bool texture_size(int textureId, int* width, int* height);
@@ -110,6 +122,9 @@ void end_film();
 
 // A texture got new pixels (cPS2TexMan::SetNewTextureData): it is sent to the host again when next used.
 void texture_changed(int textureId);
+
+// Another set of textures took the last one's place (cPS2TexMan::layOutMemory): their numbers mean others now.
+void textures_replaced();
 
 // How far away the model is that the next strips are of, in the course's units; less than 0: they aren't a model's.
 void set_model_distance(float distance);

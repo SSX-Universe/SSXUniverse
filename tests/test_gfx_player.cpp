@@ -168,6 +168,18 @@ SSX_TEST(GfxPlayerPlaysEveryPassKind) {
   CHECK(f.player->HasPicture());
 }
 
+// Only that every kind of pass takes it: what the depths come to is the graphics card's, which the Null backend lacks.
+SSX_TEST(GfxPlayerPlaysReversedDepth) {
+  Fixture f;
+  CHECK(f.player->Init());
+  TestFrame t;
+  t.frame.depth_reversed = 1;
+  PlayAndShow(f, t.frame);
+  t.frame.depth_reversed = 0;
+  PlayAndShow(f, t.frame);
+  CHECK(f.player->HasPicture());
+}
+
 SSX_TEST(GfxPlayerKeepsThePictureOnSkippedFrames) {
   Fixture f;
   CHECK(f.player->Init());

@@ -117,6 +117,10 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - The fixed-function graphics stream is the first draft of the host API's graphics. It is revised with the second title. SSX (2012) will need programmable shaders through the host, which this does not yet offer.
 - New port code that starts a thread or blocks has to go through `core/threads.h`, or leaving the game falls back to restarting the process.
 - Since version 17 the host also hands out pictures of a controller's buttons (`button_pictures`, `button_picture`), as plain pixels, so that every game shows those of the player's choice. A game that doesn't ask keeps its own.
+- Since version 18 a frame can say that its depth is the other way round (`SsxGfxFrame::depth_reversed`): 1 near to 0
+  far. Depth is kept as a float, whose finest steps are near 0, so this way distant surfaces stay apart; SSX Tricky uses
+  it. The host only clears to 0 and turns the comparisons it makes itself (fog, `visible_rect`); the draws' own are the
+  game's. SDL_GPU and a CPU rasteriser both take it as another clear value and compare. 0 is as before.
 - Quitting in the middle of a save stops it there, as ending the process did.
 - Later work (ROADMAP Phase 7):
   - bigless installs, modern formats for mods (glTF, PNG, OGG Vorbis, WAV; ADR 0004), and an open level format;

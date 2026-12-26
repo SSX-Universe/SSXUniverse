@@ -405,6 +405,7 @@ void cPS2GraphicsMan::SetViewportPerspective(float fov, float nearZ, float farZ)
     ScreenOffset.x() = cx + 2047.5f;
     ScreenOffset.y() = cy + 2047.5f;
     ScreenOffset.z() = zCentre + viewport->ZBias;
+    port::gfx::set_depth_range(nearZ, farZ, zCentre); // PORT: the frame keeps depth as a float (graphics_record.h)
     ScreenOffset.w() = 0.0f;
     float gw = 896.0356f - 2.0f * EA::Math::fAbs(cx);
     float gh = 1024.0325f - 2.0f * EA::Math::fAbs(cy);
@@ -557,6 +558,7 @@ void cPS2GraphicsMan::SetViewportOrthographic(float left, float top, float right
     ScreenOffset.x() = cx + 2047.5f;
     ScreenOffset.y() = cy + 2047.5f;
     ScreenOffset.z() = zCentre;
+    port::gfx::set_depth_range(0.0f, farZ, zCentre);
     ScreenOffset.w() = 0.0f;
     float gw = 896.0356f - 2.0f * EA::Math::fAbs(cx);
     float gh = 1024.0325f - 2.0f * EA::Math::fAbs(cy);
@@ -1481,6 +1483,7 @@ void cPS2GraphicsMan::InitTextures(int value)
 void cPS2GraphicsMan::UploadTextures()
 {
     mTexMan->layOutMemory(TextureMemory, TextureMemorySize, High8Memory, High8MemorySize);
+    port::gfx::textures_replaced();
 }
 
 void cPS2GraphicsMan::PurgeTextures()

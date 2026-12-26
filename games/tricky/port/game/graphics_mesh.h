@@ -82,8 +82,8 @@ inline Seen box_seen(const float low[3], const float high[3], const float toClip
         right += c[0] > c[3];
         below += c[1] < -c[3];
         above += c[1] > c[3];
-        near += c[2] < 0.0f || c[3] <= 0.0f;
-        far += c[2] > c[3] * 0.99999f;
+        near += c[2] > c[3] || c[3] <= 0.0f;
+        far += c[2] < c[3] * kFarthest;
     }
     if (left == 8 || right == 8 || below == 8 || above == 8 || near == 8) return Seen::kNot;
     return near || far ? Seen::kEdge : Seen::kIn;

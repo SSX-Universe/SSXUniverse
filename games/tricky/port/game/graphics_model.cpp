@@ -244,7 +244,7 @@ HomogeneousVertex lit_corner(const ModelVertex& v, const t4Matrix& toClip, const
     HomogeneousVertex o = {};
     o.x = 16.0f * (c.x() * screenScale.x() + c.w() * screenOffset.x());
     o.y = 16.0f * (c.y() * screenScale.y() + c.w() * screenOffset.y());
-    o.z = c.z() * screenScale.z() + c.w() * screenOffset.z();
+    o.z = screen_z(c, screenScale, screenOffset);
     o.w = c.w();
     o.u = v.st[0] * (1.0f / 4096.0f) + du;
     o.v = v.st[1] * (1.0f / 4096.0f) + dv;
@@ -386,10 +386,9 @@ void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector
     Context* context = context_of(data);
     const float du = uvOffset ? uvOffset->Vector.X : 0.0f, dv = uvOffset ? uvOffset->Vector.Y : 0.0f;
     set_model_distance(fmaxf((toClip * context->middle).w(), 0.0f));
-    float net[4][4], screen[4][4], clip[4][4];
+    float net[4][4], clip[4][4];
     load(toClip, net);
-    screen_map(screenScale, screenOffset, screen);
-    multiply(net, screen, clip);
+    screen_map(net, screenScale, screenOffset, clip);
     const Seen seen = box_seen(context->low, context->high, clip);
     if (seen == Seen::kNot || (seen == Seen::kIn && !g_extend_title)) {
         if (seen == Seen::kIn) mesh_context(*context, clip, state, textured, du, dv, lights);
