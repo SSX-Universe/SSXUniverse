@@ -120,6 +120,7 @@ struct CourseRiderLight {
   float blendRate = 1.5f;
   // For a game that lights a rider with only so many lights: these and the course's lamps, the strongest of them there.
   std::array<LightAround::Beam, 3> beams{};
+  Vec3 steady;  // light from all around that lamps which colour the others (CourseLamp::tints) leave as it is
   bool strongestOnly = false;
 };
 
@@ -140,6 +141,17 @@ struct CourseLamp {
 };
 // How strong it is at a place, and which way it is seen from there.
 float LampAt(const CourseLamp& lamp, Vec3 place, Vec3& towards);
+
+// Which lamps reach where, for a game that says so: squares seen from above, in rows from the corner where x and y are least.
+// Without it (size 0) a lamp reaches as far as its own reach. A place outside goes by the nearest square.
+struct CourseLampMap {
+  Vec3 corner;
+  float size = 0.0f;  // m, of a square's side
+  u32 across = 0, down = 0;
+  std::vector<u32> first;  // of each square in `lamps`, and one more for the end
+  std::vector<u32> lamps;  // in Course::lamps
+  std::span<const u32> At(Vec3 place) const;
+};
 
 // What boards leave in the snow: a texture across the track, from the outer edge of the snow pushed aside to the left to
 // that on the right, which shades what is under it.
@@ -201,6 +213,7 @@ struct Course {
   float gusts = 0.3f;  // how much the wind changes from one second to the next, 0 to 1
   std::vector<CourseHalo> halos;
   std::vector<CourseLamp> lamps;
+  CourseLampMap lampMap;
   CourseTracks tracks;
   CourseLook look;
   std::vector<CoursePuff> puffs;

@@ -5,6 +5,7 @@
 #include "object/scriptnode.h"
 #include "path/pathsys.h"
 #include "sound/icepick/worldsound.h"
+#include "ssx/online/course.h"
 #include "ssx/core/types.h"
 #include "ssx/games/common/ea_shape.h"
 
@@ -55,6 +56,7 @@ struct CourseFiles {
   std::vector<games::common::ShapeImage> textures, lightMaps, skyTextures;  // by the numbers the records use
 
   std::string filesDir, code;  // where it is from
+  online::CourseLampMap lightLists;  // which of its lights reach where, by their numbers in it
   int venue = -1;              // the game's number for it (tVenue)
 
   ~CourseFiles();

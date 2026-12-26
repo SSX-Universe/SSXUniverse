@@ -133,9 +133,16 @@ public:
 
   bool findLights(const t4Vector& point, std::vector<const ride::tLightRecord*>& lights, ride::tARGB& ambient, ride::tARGB& colour, t4Vector& direction) override {
     if (own_) {
-      // The game has lists of which light reaches where; here a lamp ends where riders' light has it end (AddLights).
+      if (own_->lightLists && own_->lightLists->size > 0.0f) {
+        for (const u32 light : own_->lightLists->At(ToVec3(point) * kMetres)) {
+          if (light < own_->lights.size() && own_->lights[light]) lights.push_back(own_->lights[light]);
+        }
+        return true;
+      }
+      // Without the course's lists a lamp ends where riders' light has it end (AddLights).
       constexpr float kFurthest = 5000.0f;  // cm
       for (const ride::tLightRecord* l : own_->lights) {
+        if (!l) continue;
         const bool lamp = l->m_eLightType == ride::eNEWLight_Spot || l->m_eLightType == ride::eNEWLight_Point;
         const float away = lamp ? ~(t4Vector(l->m_fvWorldPos, 1.0f) - point) : 1.0f;
         if (away > 1.0f - 1e-3f && away < kFurthest) lights.push_back(l);

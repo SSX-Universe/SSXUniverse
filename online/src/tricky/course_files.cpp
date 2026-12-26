@@ -60,7 +60,7 @@ bool ResolvedCourse::Resolve(std::vector<u8> file, std::string* why, bool camera
   data_->AllSphereTrees = nullptr;
   data_->PolyModelMeshes = nullptr;
   data_->AllPolyModelMeshes = nullptr;
-  // The groups its terrain is divided into (.ltg) only say what is near: the engine works that out for itself.
+  // The groups its terrain is divided into (.ltg) say what is near, which the engine works out for itself, and which lights reach where (ReadLightLists).
   if (data_->Resolver.ResolveGrouplessData_(static_cast<game::tResolveFile*>(memory_)) != game::kResolve_Ok) {
     if (why) *why = "the game can't read it";
     return false;
@@ -156,6 +156,8 @@ bool CourseFiles::Read(const std::string& filesDir, std::string_view code, bool 
     pictures(name + "_L.ssh", lightMaps);
     return true;
   }
+  if (!read(name + ".ltg", bytes) || (lightLists = ReadLightLists(bytes, static_cast<u32>(course.File().NumLights), &why)).size == 0.0f) log::Warn("SSX Tricky: {}: where its lights reach: {}", file, why);
+  why = "it is missing";
   if (!read(name + (points ? ".sop" : ".aip"), bytes) || !CheckCoursePaths(bytes, &why)) return fail("its paths", why);
   pathBytes = std::move(bytes);
   paths.loadPaths(reinterpret_cast<char*>(pathBytes.data()));
