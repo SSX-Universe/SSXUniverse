@@ -116,9 +116,9 @@ void unported(const char* what);
 // it: the flip laid the frame over what the screen still showed, with the filter's alpha.
 void present(unsigned int clearColour, int pictureTop, int pictureHeight, const float brightness[3], float lastPicture);
 
-// What the light of the menus' models and the colour of text are multiplied by: 1 as the original, whose menus are half as
-// bright as a screen can be (their textures stop at 128), or as bright as SSX Tricky draws its text (242.25 for 1.0, where
-// SSX has 128) with the option bright_menus. Taken up once a frame.
+// What the light of the menus' models and the colours of text and of the HUD's and menus' pictures are multiplied by: 1 as
+// the original, whose menus are half as bright as a screen can be (their textures stop at 128), or 2 with the option
+// bright_menus. Taken up once a frame.
 float menu_brightness();
 
 // Models drawn from here on are the front end's object of this instance (section and index); 0 for none. What the menus

@@ -19,18 +19,12 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Rendering | Fades to black | open | Screens cut instead: the picture's alpha isn't used yet. |
-| Rendering | The race's menus in wide pictures | next | The start list, the results and the records are a 4:3 panel in the middle. |
-| Rendering | The HUD in wide pictures | open | It stands where it does at 4:3, away from the sides. |
-| Rendering | The last picture dissolving into the next | open | At some camera cuts, as in Tricky. |
-| Rendering | The rider on character select | open | The panel stays empty; to find out whether they load late or not at all. |
 | Rendering | Sharper fonts | open | As Tricky's. |
 
 ### Sound
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Sound | The launcher's volumes | open | The music, effects and voice volumes don't reach this game yet. |
 | Sound | Sounds of a race | open | Films, menus and music play. The riding, the crowd, the announcer and what riders say haven't been listened to. |
 
 ### Improvements and new features
@@ -38,14 +32,10 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Boot | About 11 seconds from Play to the first film | open | The reason hasn't been looked for. |
-| Boot | Skip the intro films | open | An option, as the others have. |
 | Memory card | Saving and loading | open | Untested, on the shared cards. |
-| Options | The game's options in the launcher | open | Only Bright menus so far. Where the game's menu says Options, the launcher's settings should open. |
-| Controls | Playing with a keyboard | open | Keys for every input, as in Tricky. |
 | Controls | Button pictures | open | The player's choice of prompts in the game's menus and HUD. |
 | Performance | Frame rate | open | Races at 60 to 240 and Unlimited; the game counts on 60 for now. |
-| Launcher | A launcher style of its own | open | As SSX 3 and Tricky have. |
-| Launcher | The logo is half as bright as it should be | open | As Tricky's was. |
+| Launcher | A fuller launcher style | open | There is a first one; SSX 3's and Tricky's have more. |
 
 ### Testing and tools
 
@@ -80,9 +70,20 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Rendering | Loading screens in wide pictures | The picture is stretched across, as the owner asked. |
 | Race | A race from the gate to the records, and on to the next | Tried by a stand-in that only pushes forward. It has reached the finish on Snowdream; the other seven courses load and ran for their first half minute or so. |
 | Controls | Tricks | The buttons for them were read wrongly; not tried by hand yet. |
+| Menus | The rider on character select | They stand in the panel, also on the other screens that show one. |
+| Rendering | Fades to black, and the last picture dissolving into the next | Not compared with the original picture by picture. |
+| Race | The HUD in wide pictures | At the sides of the picture; unchanged at 4:3. Split screen hasn't been seen. |
+| Race | The race's menus in wide pictures | The start list, results and records are spread over the whole picture. The screens of showoffs and of what is unlocked haven't been seen. |
+| Settings | Double HUD and menu brightness | The owner's wish (2026-12-27), for each game: all textures of the HUD, the menus and the text at twice their colours, as they stop at half in the files. Settings > Games, off by default, also during a game. Replaces "Brighter menus and text". SSX 3 and SSX Tricky don't have one yet. |
+| Sound | The launcher's volumes | Music, effects and voice, also during a game. Recorded one at a time; all at 0 is silent. |
+| Settings | The game's options are the launcher's | Options in the front end and in the pause menu opens the launcher's menu. Riders, HUD display, speed units, replay controls, control layouts and vibration are there; only the brightness and the choice of song are still the game's own page ("Brightness and song" on the in-game menu). Of these, the control layouts, vibration, fewer riders and replay controls haven't been tried. |
+| Controls | Playing with a keyboard | Keys for every input, on Settings > Controls. One key tried in the menus, no race ridden with them. |
+| Boot | Skip the intro films | An option. |
+| Films | Pictures left out | A film that falls behind shows some of its late pictures instead of standing still. |
+| Launcher | The logo is as bright as it should be | Importer version 3: installs are rebuilt once from their kept disc image. |
 
 ## Done
 
 | Area | Item | Notes |
 | --- | --- | --- |
-| Menus | As dim as the original's, brighter as an option | Settings > Games > Bright menus. |
+| Menus | As dim as the original's | Unless the option for it is on. |

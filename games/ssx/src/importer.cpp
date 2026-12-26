@@ -7,6 +7,7 @@
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -71,6 +72,13 @@ Image Picture(const std::vector<ShapeImage>& shapes, size_t index) {
   return image;
 }
 
+// The logo's colours stop at 128, which the PS2's texturing takes for full.
+void DoubleColours(Image& image) {
+  for (size_t i = 0; i < image.rgba.size(); i += 4) {
+    for (size_t c = 0; c < 3; c++) image.rgba[i + c] = static_cast<u8>(std::min(255, image.rgba[i + c] * 2));
+  }
+}
+
 // The logos and the launcher style. Cosmetic: problems are logged, never fatal to the install.
 void ExtractArt(install::ImportContext& ctx) {
   std::vector<u8> bytes;
@@ -83,7 +91,8 @@ void ExtractArt(install::ImportContext& ctx) {
   const Image left = Picture(shapes, kLogoLeft), right = Picture(shapes, kLogoRight);
   const PlacedPicture halves[] = {{&left, 0, 0}, {&right, static_cast<int>(left.width), 0}};
   const Image whole = common::JoinPictures(halves);
-  const Image logo = common::CropVisible(whole, Rect(0, 0, static_cast<float>(whole.width), 196));
+  Image logo = common::CropVisible(whole, Rect(0, 0, static_cast<float>(whole.width), 196));
+  DoubleColours(logo);
   for (const char* file : {install::kArtLogoFull, install::kArtLogoBasic}) {
     if (logo.Empty() || !WriteTga(platform::JoinPath(ctx.artDir, file), logo)) log::Warn("SSX: could not write {}", file);
   }
@@ -118,7 +127,8 @@ public:
 
   // History (bump on any change to Unpack's output; installs rebuild automatically):
   //   1: every file on the disc as it is, the logo and a first launcher style.
-  int ImporterVersion() const override { return 2; }
+  //   3: the logo at its full brightness.
+  int ImporterVersion() const override { return 3; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;

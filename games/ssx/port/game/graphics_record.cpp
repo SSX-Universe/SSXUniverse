@@ -592,7 +592,7 @@ float menu_brightness()
 
 void begin_frame(cPS2TexMan* texMan, int width, int height)
 {
-    g_menuBrightness = option_on("bright_menus") ? 242.25f / 128.0f : 1.0f;
+    g_menuBrightness = option_on("bright_menus") ? 2.0f : 1.0f;
     g.texMan = texMan;
     g.width = width > 0 ? width : 512;
     g.height = height > 0 ? height : 448;

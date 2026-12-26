@@ -35,7 +35,7 @@ void port::test_ride(PadState* state)
         else if (step >= 40 && step < 44) state->buttons &= (uint16_t)~(1 << 14); // Cross
         return;
     }
-    if (ai->CurrentAIState != AIS_Race || ai->NumberOfRidersAllocated == 0) return;
+    if (ai->CurrentAIState != AIS_Race || ai->NumberOfRidersAllocated == 0 || game->isPaused()) return;
     const cBoarder* rider = ai->Boarders[0];
     if (rider->FinishTime < 0) state->ly = 0;
     if (g_racing % 300 == 299) { // got no further than 15 m in 5 seconds: back onto the course

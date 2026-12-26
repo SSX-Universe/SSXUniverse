@@ -583,7 +583,7 @@ index 1c44123..c2e15fe 100644
  char* gMovieFeedUncached;
  int gMovieStopped;
 diff --git a/src/_Unknown/tu_001720C0.cpp b/src/_Unknown/tu_001720C0.cpp
-index cb64195..2f93f50 100644
+index cb64195..7c67511 100644
 --- a/src/_Unknown/tu_001720C0.cpp
 +++ b/src/_Unknown/tu_001720C0.cpp
 @@ -111,7 +111,12 @@ extern const char* D_002C4990[2];
@@ -599,7 +599,31 @@ index cb64195..2f93f50 100644
  int isMemoryCardOverlayLoaded(const int* object);
  extern "C" int checkCheatCodes(int* out);
  void toggleCheat(int arg);
-@@ -1020,7 +1025,7 @@ struct tAudioLevels {
+@@ -286,6 +291,9 @@ void cFE3DOptionScreen::showMenuCursor()
+     showObject(0x318);
+ }
+ 
++#ifdef SSX1_PORT
++void port_open_options(); // games/ssx/port/game/options_native.cpp
++#endif
+ int cFE3DOptionScreen::process()
+ {
+     cFE3DScreen::process();
+@@ -358,6 +366,13 @@ int cFE3DOptionScreen::process()
+     if (buttons & 0x880) {
+         gpBXAudio->PlayFrontEndSelect();
+         tFE3DModule* module = UnknownB50;
++#ifdef SSX1_PORT // PORT: the sound, the controllers' and the game's options are the launcher's
++        int chosen = getCursorId(module->Unknown46C);
++        if (chosen == 0x16C || chosen == 0x16D || chosen == 0x16E) {
++            port_open_options();
++            return 0;
++        }
++#endif
+         UnknownB58 = kTrue;
+         switch (getCursorId(module->Unknown46C)) {
+         case 0x100:
+@@ -1020,7 +1035,7 @@ struct tAudioLevels {
  };
  static inline float& levelsVolume(void* audio)
  {
@@ -608,7 +632,7 @@ index cb64195..2f93f50 100644
  }
  
  // The sound popup's input: says the new setting's level and applies it.
-@@ -1036,7 +1041,7 @@ int cFE3DAudioPopup::input(int buttons)
+@@ -1036,7 +1051,7 @@ int cFE3DAudioPopup::input(int buttons)
              }
          }
          if (Unknown1C == 0) {
@@ -617,7 +641,7 @@ index cb64195..2f93f50 100644
          } else if (Unknown1C == 1) {
              gpBXAudio->SetMasterVolume(levelsVolume(gpBXAudio));
          }
-@@ -1447,7 +1452,7 @@ extern "C" void autoLoadOptions()
+@@ -1447,7 +1462,7 @@ extern "C" void autoLoadOptions()
              break;
          case 2:
              if (!card.IsBusy()) {
@@ -626,7 +650,7 @@ index cb64195..2f93f50 100644
                  state++;
                  if (!available) {
                      state = 1;
-@@ -1864,10 +1869,8 @@ cFE3DWidget::cFE3DWidget(const unsigned short* label)
+@@ -1864,10 +1879,8 @@ cFE3DWidget::cFE3DWidget(const unsigned short* label)
  // The inline constructor above (emitted at the file\'s tail).
  
  // This unit's copy of cFE3DListBase's destructor, under another name as there is already one.
@@ -3648,7 +3672,7 @@ index d8ea8cb..be63191 100644
      SphereTree.setSphMask(gGetUpSphereMask);
      checkObjectCollisions();
 diff --git a/src/ai/player.cpp b/src/ai/player.cpp
-index 4bceb48..268a7e0 100644
+index 4bceb48..94737ae 100644
 --- a/src/ai/player.cpp
 +++ b/src/ai/player.cpp
 @@ -16,15 +16,7 @@
@@ -3734,6 +3758,27 @@ index 4bceb48..268a7e0 100644
  
  cPlayer::cPlayer(int bucket) : cBoarderHandler(bucket)
  {
+@@ -607,6 +560,20 @@ void cPlayer::getControlCmd(tComputerInput* input)
+     }
+ }
+ 
++#ifdef SSX1_PORT
++int port_controls_of(int player); // games/ssx/port/game/options_native.cpp
++
++// PORT: a control layout chosen in the launcher during a race.
++void portUpdateControls(cPlayer* player, int index)
++{
++    if (!player || !player->Input || !player->Rider() || !player->Rider()->Entry) return;
++    int& layout = const_cast<tPadEntryView*>(padEntry(player->Rider()))->Unknown58;
++    if (layout < 0 || layout == port_controls_of(index)) return;
++    layout = port_controls_of(index);
++    player->setInput(player->Input);
++}
++#endif
++
+ // 99.4% (12 bytes long): the parser's destructor is this file's copy func_00135A38 in retail; the empty inline one of
+ // input/input.h comes out as a call by its own name.
+ // Sets up the player's pad from a button map file, and the rumble with it.
 diff --git a/src/ai/player.h b/src/ai/player.h
 index ef1f6c2..fd026a1 100644
 --- a/src/ai/player.h
@@ -5531,15 +5576,16 @@ index 218dbda..b724f70 100644
  extern "C" int sprintf(char* out, const char* format, ...);
  extern "C" int FILE_exists(const char* path);                   // whether the file exists
 diff --git a/src/input/padcache.cpp b/src/input/padcache.cpp
-index 2bb68ac..cd8fa73 100644
+index 2bb68ac..4840ad1 100644
 --- a/src/input/padcache.cpp
 +++ b/src/input/padcache.cpp
-@@ -62,9 +62,15 @@ void cPadCache::ReadPads(int read)
+@@ -62,11 +62,21 @@ void cPadCache::ReadPads(int read)
      }
  }
  
 +#ifdef SSX1_PORT
 +void port_wait_for_input(); // games/ssx/port/game/boot_native.cpp
++void port_update_options(); // games/ssx/port/game/options_native.cpp
 +#endif
  int cPadCache::GetInputs()
  {
@@ -5549,7 +5595,12 @@ index 2bb68ac..cd8fa73 100644
 +#endif
          return 0;
      }
++#ifdef SSX1_PORT // PORT: before each update
++    port_update_options();
++#endif
      int i = 0;
+     char* buffer = Buffer + CacheReadPos * InputSize;
+     for (; i < NumPads; i++) {
 diff --git a/src/intersect/intersect.cpp b/src/intersect/intersect.cpp
 index 3f772b8..cc647bc 100644
 --- a/src/intersect/intersect.cpp
@@ -5702,7 +5753,7 @@ index d3c338f..59c5c2e 100644
  };
  
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 80a0977..b96f2d5 100644
+index 80a0977..b570fd0 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
 @@ -40,105 +40,31 @@ extern "C" {
@@ -6168,9 +6219,20 @@ index 80a0977..b96f2d5 100644
          }
      }
      for (int idle = 0; !idle; idle = D_002913B0.isRenderThreadIdle()) {
-@@ -881,17 +675,17 @@ void cGame::updateBuckets()
+@@ -878,20 +672,28 @@ void cGame::updateBuckets()
+ }
+ 
+ // One frame (SSX Tricky's inputCheckExact).
++#ifdef SSX1_PORT
++void portUpdateControls(cPlayer* player, int index); // ai/player.cpp
++#endif
  void cGame::updateGame()
  {
++#ifdef SSX1_PORT // PORT: the launcher's settings can change during a race; the lessons have buttons of their own
++    for (int i = 0; !LessonMan && i < 2 && i < AI->NumberOfPlayersAllocated; i++) {
++        portUpdateControls(AI->Players[i], i);
++    }
++#endif
      if (Replay) {
 -        update__7cReplay(Replay);
 +        Replay->update();
@@ -6190,7 +6252,7 @@ index 80a0977..b96f2d5 100644
                      found = true;
                  }
              }
-@@ -921,7 +715,7 @@ void resetGameView()
+@@ -921,7 +723,7 @@ void resetGameView()
  {
      D_00295E90.CurrentView->identity();
      D_002913B0.setView(*D_00295E90.CurrentView);
@@ -6199,7 +6261,7 @@ index 80a0977..b96f2d5 100644
  }
  
  
-@@ -944,25 +738,6 @@ void cUnknown295E90::gameInitTextures(int value)
+@@ -944,25 +746,6 @@ void cUnknown295E90::gameInitTextures(int value)
      D_002913B0.InitTextures(value);
  }
  
@@ -6225,7 +6287,7 @@ index 80a0977..b96f2d5 100644
  void func_0018A170()
  {
  }
-@@ -980,10 +755,6 @@ void cApplication::closeCourseArchive()
+@@ -980,10 +763,6 @@ void cApplication::closeCourseArchive()
      CourseArchive.close();
  }
  
@@ -6250,7 +6312,7 @@ index cc8ba4c..923e093 100644
  };
  
 diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
-index e36dc40..52083d3 100644
+index e36dc40..4f26d64 100644
 --- a/src/main/gamedata.cpp
 +++ b/src/main/gamedata.cpp
 @@ -12,8 +12,14 @@ struct tTip {
@@ -6286,16 +6348,19 @@ index e36dc40..52083d3 100644
      }
  }
  
-@@ -394,7 +400,7 @@ bool cGameData::hasCareer(int player)
+@@ -394,7 +400,10 @@ bool cGameData::hasCareer(int player)
  
  int cGameData::takeSoundOptions()
  {
 -    tAudioVolumes* audio = ps2_ptr_cast<tAudioVolumes*>(gpBXAudio);
++#ifdef SSX1_PORT // PORT: the volumes are the launcher's (port/game/options_native.cpp), nothing to save
++    return HasUnsavedChanges;
++#endif
 +    tAudioVolumes* audio = reinterpret_cast<tAudioVolumes*>(&gpBXAudio->Unknown8B6D8); // PORT: by name, as it lies elsewhere natively
      if (audio->Volume[0] != Unknown0714) {
          Unknown0714 = audio->Volume[0];
          HasUnsavedChanges = 1;
-@@ -984,7 +990,15 @@ struct tUnknown284128 {
+@@ -984,7 +993,15 @@ struct tUnknown284128 {
      /* 0x0 */ int Unknown0;
      /* 0x4 */ int Unknown4;
  };
@@ -6311,7 +6376,7 @@ index e36dc40..52083d3 100644
  
  static inline bool isClear(const int* set, int bit)
  {
-@@ -996,12 +1010,27 @@ static inline bool isClear(const int* set, int bit)
+@@ -996,12 +1013,27 @@ static inline bool isClear(const int* set, int bit)
      return !((*set >> bit) & 1);
  }
  
@@ -6339,7 +6404,7 @@ index e36dc40..52083d3 100644
              int bit = i % 50;
              if (isClear(set->Unknown0C, bit) && isClear(set->Unknown04, bit)) {
                  return 0;
-@@ -1435,7 +1464,7 @@ void cGameData::endRace()
+@@ -1435,7 +1467,7 @@ void cGameData::endRace()
      if (getMode() == 3 || getMode() == 5) {
          for (i = 0; i < Roster.NumPlayers; i++) {
              if (Roster.Players[i].Rider >= 0) {
@@ -6348,7 +6413,7 @@ index e36dc40..52083d3 100644
                      clearNew(Roster.Players[i].Rider);
                  }
              }
-@@ -1952,14 +1981,14 @@ tRiderCourseDefs gBoardInfo[24] = {
+@@ -1952,14 +1984,14 @@ tRiderCourseDefs gBoardInfo[24] = {
  };
  
  tBoardDef kBoardDefs[8] = {
@@ -6371,7 +6436,7 @@ index e36dc40..52083d3 100644
  };
  
  // The courses (other units read the same table through their own views of it).
-@@ -2018,3 +2047,10 @@ int D_002C4674 = 0;
+@@ -2018,3 +2050,10 @@ int D_002C4674 = 0;
  int D_002C4678 = 0;
  int D_002C467C = 0;
  int D_002C4680 = 0;
@@ -9011,10 +9076,10 @@ index 80bb345..e486780 100644
  // Runs in the timer interrupt. Wakes the first thread whose sleep is over (a free slot counts as one, so thread 0 is
  // woken for it) and stops being a timer client once no slot before that one is waiting.
 diff --git a/src/render/2drender.cpp b/src/render/2drender.cpp
-index d28ff77..b52ab83 100644
+index d28ff77..861b6a7 100644
 --- a/src/render/2drender.cpp
 +++ b/src/render/2drender.cpp
-@@ -26,6 +26,35 @@ c2DRender::c2DRender()
+@@ -26,6 +26,51 @@ c2DRender::c2DRender()
      Depth = 0.01f;
  }
  
@@ -9034,6 +9099,22 @@ index d28ff77..b52ab83 100644
 +    return 0.0f;
 +}
 +
++namespace port { namespace gfx { float menu_brightness(); } } // games/ssx/port/game/graphics_record.h
++
++// PORT: the pictures of the HUD and the menus, brighter with the option for it.
++static void portBrighten(tBxVertex* verts)
++{
++    float scale = port::gfx::menu_brightness();
++    if (scale == 1.0f) {
++        return;
++    }
++    for (int i = 0; i < 4; i++) {
++        verts[i].R = fminf(verts[i].R * scale, 255.0f);
++        verts[i].G = fminf(verts[i].G * scale, 255.0f);
++        verts[i].B = fminf(verts[i].B * scale, 255.0f);
++    }
++}
++
 +// PORT: a rectangle across the screen (the flash and the fades, the tints, the loading screens and their pictures) is made
 +// as wide as the picture.
 +static void portDrawRect(tBxVertex* verts)
@@ -9050,7 +9131,7 @@ index d28ff77..b52ab83 100644
  void c2DRender::drawRect(float x, float y, float w, float h)
  {
      tBxVertex verts[4];
-@@ -33,7 +62,11 @@ void c2DRender::drawRect(float x, float y, float w, float h)
+@@ -33,7 +78,11 @@ void c2DRender::drawRect(float x, float y, float w, float h)
      SET_VERTEX(verts[1], 1.0f, 0.0f, Colour, x + w, y);
      SET_VERTEX(verts[2], 0.0f, 1.0f, Colour, x, y + h);
      SET_VERTEX(verts[3], 1.0f, 1.0f, Colour, x + w, y + h);
@@ -9062,7 +9143,7 @@ index d28ff77..b52ab83 100644
  }
  
  void c2DRender::drawRect(float x, float y, float w, float h, tARGB topLeft, tARGB topRight, tARGB bottomLeft,
-@@ -44,7 +77,11 @@ void c2DRender::drawRect(float x, float y, float w, float h, tARGB topLeft, tARG
+@@ -44,7 +93,11 @@ void c2DRender::drawRect(float x, float y, float w, float h, tARGB topLeft, tARG
      SET_VERTEX(verts[1], 1.0f, 0.0f, topRight, x + w, y);
      SET_VERTEX(verts[2], 0.0f, 1.0f, bottomLeft, x, y + h);
      SET_VERTEX(verts[3], 1.0f, 1.0f, bottomRight, x + w, y + h);
@@ -9074,6 +9155,26 @@ index d28ff77..b52ab83 100644
  }
  
  void c2DRender::drawTexturedRect(float x, float y, float w, float h, float top, float left, float right, float bottom)
+@@ -54,6 +107,9 @@ void c2DRender::drawTexturedRect(float x, float y, float w, float h, float top,
+     SET_VERTEX(verts[1], right, top, Colour, x + w, y);
+     SET_VERTEX(verts[2], left, bottom, Colour, x, y + h);
+     SET_VERTEX(verts[3], right, bottom, Colour, x + w, y + h);
++#ifdef SSX1_PORT
++    portBrighten(verts);
++#endif
+     D_00295E90.DrawMenuStrip(4, verts, 0);
+ }
+ 
+@@ -65,6 +121,9 @@ void c2DRender::drawRotatedTexturedRect(float x, float y, float w, float h, floa
+     SET_VERTEX(verts[1], left, bottom, Colour, x + h, y);
+     SET_VERTEX(verts[2], right, top, Colour, x, y + w);
+     SET_VERTEX(verts[3], right, bottom, Colour, x + h, y + w);
++#ifdef SSX1_PORT
++    portBrighten(verts);
++#endif
+     D_00295E90.DrawMenuStrip(4, verts, 0);
+ }
+ 
 diff --git a/src/render/bxps2intc.cpp b/src/render/bxps2intc.cpp
 index 017db98..54213af 100644
 --- a/src/render/bxps2intc.cpp
@@ -11490,7 +11591,7 @@ index 6391d00..bba9305 100644
              const tHUDScoreEvent& event = events[i];
              unsigned short text[32];
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index f5119d9..3f0ad85 100644
+index f5119d9..b7ab29f 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -74,7 +74,12 @@ extern const unsigned short* D_002C5228;
@@ -11680,7 +11781,64 @@ index f5119d9..3f0ad85 100644
      }
  }
  
-@@ -2258,16 +2287,16 @@ void cPopAsyncLoadOverlay::renderBack()
+@@ -1870,8 +1899,18 @@ void cPauseMenuOverlay::drawMainMenu()
+     drawDialogue(this, menu->Unknown10C, texts, menu->Count, menu->Selected, 0x58);
+ }
+ 
++#ifdef SSX1_PORT
++void port_open_options();         // games/ssx/port/game/options_native.cpp
++bool port_pause_options_chosen(); // the launcher's row for this menu's own options
++#endif
+ void cPauseMenuOverlay::updateMainMenu()
+ {
++#ifdef SSX1_PORT
++    if (port_pause_options_chosen()) {
++        pushMenu(1);
++        return;
++    }
++#endif
+     tPauseMenu* menu = &Menus[0];
+     int buttons = getPressed(-1);
+     if (buttons & 0x120) {
+@@ -1900,6 +1939,10 @@ void cPauseMenuOverlay::updateMainMenu()
+             setMessage(D_002C522C, 0, D_002C5224, 0, D_002C5220);
+             break;
+         case 5:
++#ifdef SSX1_PORT // PORT: the options are the launcher's
++            port_open_options();
++            break;
++#endif
+             pushMenu(1);
+             break;
+         case 4:
+@@ -1959,8 +2002,10 @@ void cPauseMenuOverlay::setupOptionsMenu()
+             widest = width;
+         }
+     }
++#ifndef SSX1_PORT // PORT: the HUD's detail and, below, the volumes are the launcher's
+     setPauseOptionQ(menu->Items[count], 7, label0, widest + 10.0f + 35.0f, 3, 1);
+     count++;
++#endif
+     int songs = gpBXAudio->getNumActiveSongs();
+     gpBXAudio->MUSIC_SelectSong(0);
+     widest = 0;
+@@ -1974,6 +2019,7 @@ void cPauseMenuOverlay::setupOptionsMenu()
+     gpBXAudio->MUSIC_SelectSong(0);
+     setPauseOptionQ(menu->Items[count], 9, label1, widest + 10.0f + 35.0f, songs, 1);
+     count++;
++#ifndef SSX1_PORT
+     setPauseOptionQ(menu->Items[count], 10, label2, 249.0f, 50, 0);
+     count++;
+     setPauseOptionQ(menu->Items[count], 12, label3, 249.0f, 50, 0);
+@@ -1982,6 +2028,7 @@ void cPauseMenuOverlay::setupOptionsMenu()
+     count++;
+     setPauseOptionQ(menu->Items[count], 11, label5, 249.0f, 50, 0);
+     count++;
++#endif
+     menu->Count = count;
+     menu->Unknown110 = &cPauseMenuOverlay::updateOptionsMenu;
+     menu->Unknown118 = &cPauseMenuOverlay::drawOptionsMenuBack;
+@@ -2258,16 +2305,16 @@ void cPopAsyncLoadOverlay::renderBack()
      D_00295E90.SetDrawLayer(0x13);
      float size = fSin(time * EA::Math::kPi) * 0.5f;
      gShapeRenderer.setColour(1.0f, 0.0f, 0.0f, 0.0f);
@@ -11700,7 +11858,7 @@ index f5119d9..3f0ad85 100644
  }
  
  void cPopFinishOverlay::addPopLines(const tPopLine* line, int view)
-@@ -3000,18 +3029,19 @@ void cRaceResultsOverlay::renderBack()
+@@ -3000,18 +3047,19 @@ void cRaceResultsOverlay::renderBack()
                  D_00295E90.SetDrawLayer(7);
                  gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
                  for (int i = 0; i < NumWinners; i++) {
@@ -11723,7 +11881,7 @@ index f5119d9..3f0ad85 100644
          D_00295E90.SetDrawLayer(6);
          float y = 145.0f;
          for (int i = 0; i < 3; i++) {
-@@ -3020,7 +3050,7 @@ void cRaceResultsOverlay::renderBack()
+@@ -3020,7 +3068,7 @@ void cRaceResultsOverlay::renderBack()
              } else {
                  gShapeRenderer.setColour(1.0f, 0.6f, 0.6f, 0.6f);
              }
@@ -11732,7 +11890,7 @@ index f5119d9..3f0ad85 100644
              y += 40.0f;
          }
      } else {
-@@ -3106,7 +3136,7 @@ void cRaceResultsOverlay::renderFront()
+@@ -3106,7 +3154,7 @@ void cRaceResultsOverlay::renderFront()
          text.setScale(1.3f, 1.3f);
          text.Centred = 1;
          text.RightAligned = 0;
@@ -11741,7 +11899,7 @@ index f5119d9..3f0ad85 100644
                             MessageY, 300.0f, 60.0f);
          text.addText(Message);
          text.wrapText();
-@@ -3373,7 +3403,7 @@ struct tNextRaceSettings {
+@@ -3373,7 +3421,7 @@ struct tNextRaceSettings {
  void cNextRaceOverlay::setupNextRace()
  {
      char* all = ps2_ptr_cast<char*>(&gGameData);
@@ -11750,7 +11908,7 @@ index f5119d9..3f0ad85 100644
      HeadingX = 320.0f;
      Heading[0] = 0;
      if (settings.Mode == 2 || settings.Mode == 8) {
-@@ -3463,17 +3493,17 @@ void cNextRaceOverlay::renderBack()
+@@ -3463,17 +3511,17 @@ void cNextRaceOverlay::renderBack()
      int mode = D_0027B810[0x9E];
      if (mode == 5 || mode == 3) {
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 35.0f / 255.0f);
@@ -11772,7 +11930,7 @@ index f5119d9..3f0ad85 100644
              y += 40.0f;
          }
      }
-@@ -3504,7 +3534,7 @@ void cNextRaceOverlay::renderFront()
+@@ -3504,7 +3552,7 @@ void cNextRaceOverlay::renderFront()
          const unsigned short* second = LOCALE_getstr(static_cast<cUnknownTextTable*>(D_002852F8.TextTable), 0x48);
          const unsigned short* third = LOCALE_getstr(static_cast<cUnknownTextTable*>(D_002852F8.TextTable), 0x49);
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -11781,7 +11939,7 @@ index f5119d9..3f0ad85 100644
          font->textShadowed(x, 182.0f, first);
          font->textShadowed(x, 252.0f, second);
          font->textShadowed(x, 322.0f, third);
-@@ -3513,7 +3543,7 @@ void cNextRaceOverlay::renderFront()
+@@ -3513,7 +3561,7 @@ void cNextRaceOverlay::renderFront()
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
          float y = 210.0f;
          for (int i = 0; i < 3; i++) {
@@ -11790,7 +11948,7 @@ index f5119d9..3f0ad85 100644
              y += 40.0f;
          }
      }
-@@ -3559,7 +3589,12 @@ struct tAIUnknown27E9A8Entry { // descriptive name
+@@ -3559,7 +3607,12 @@ struct tAIUnknown27E9A8Entry { // descriptive name
      int Unknown04;
      int Unknown08;
  };
@@ -11803,7 +11961,7 @@ index f5119d9..3f0ad85 100644
  extern int gNumNews; // how many of gNews there are
  // Lays out the unlocked screen: a column for each player who unlocked something, listing how many of each kind.
  void cUnlockedOverlay::onShow(int arg)
-@@ -3690,7 +3725,7 @@ void cUnlockedOverlay::renderFront()
+@@ -3690,7 +3743,7 @@ void cUnlockedOverlay::renderFront()
      D_00295E90.BoarderRenderSetTexture(-1, 1);
      D_00295E90.SetBlendMode(3);
      gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -11812,7 +11970,7 @@ index f5119d9..3f0ad85 100644
      int* headed = &TwoColumns;
      if (*headed == 0) {
          cFont* big = D_002852F8.getGame()->TitleFont;
-@@ -3713,12 +3748,12 @@ void cUnlockedOverlay::renderFront()
+@@ -3713,12 +3766,12 @@ void cUnlockedOverlay::renderFront()
              if (Names[i]) {
                  int nameWidth = big->textExtent(Names[i], 0, 1.2f);
                  gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 0.0f);
@@ -11827,7 +11985,7 @@ index f5119d9..3f0ad85 100644
              }
              x += 280.0f;
          }
-@@ -3816,7 +3851,7 @@ void cHiScoreRecordOverlay::onShow(int arg)
+@@ -3816,7 +3869,7 @@ void cHiScoreRecordOverlay::onShow(int arg)
  
  // Draws the record screen: the table, the box under it with the buttons or the name being typed, and the cursor on
  // the letter chosen.
@@ -11836,7 +11994,7 @@ index f5119d9..3f0ad85 100644
  void cHiScoreRecordOverlay::renderBack()
  {
      drawResultsBackground();
-@@ -3824,8 +3859,8 @@ void cHiScoreRecordOverlay::renderBack()
+@@ -3824,8 +3877,8 @@ void cHiScoreRecordOverlay::renderBack()
      drawPictureBox(this, 110.0f, 300.0f, 430.0f, 100.0f);
      D_00295E90.SetDrawLayer(7);
      if (D_002852F8.getGame()->AI->IsLoading == 0) {
@@ -11847,7 +12005,7 @@ index f5119d9..3f0ad85 100644
      }
      if (BlinkOn) {
              cFont* font = D_002852F8.getGame()->TitleFont;
-@@ -3843,7 +3878,7 @@ void cHiScoreRecordOverlay::renderBack()
+@@ -3843,7 +3896,7 @@ void cHiScoreRecordOverlay::renderBack()
          int width = font->textExtent(Name, 0, 1.0f);
          Name[length] = 0;
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -11856,7 +12014,7 @@ index f5119d9..3f0ad85 100644
      }
  }
  
-@@ -3880,13 +3915,13 @@ void cHiScoreRecordOverlay::renderFront()
+@@ -3880,13 +3933,13 @@ void cHiScoreRecordOverlay::renderFront()
      if (D_002852F8.getGame()->AI->IsLoading == 0) {
          y = 432.0f;
          for (int i = 0; i < 2; i++) {
