@@ -27,10 +27,10 @@ constexpr int kLetterRows = static_cast<int>(kCodeLetters.size()) / kLetterColum
 
 const char* const kDot = "  \xC2\xB7  ";
 
-const LobbyMap* FindMap(const LobbyContent& content, const std::string& courseId) {
+const LobbyMap* FindMap(const LobbyContent& content, const std::string& courseId, EventType type) {
   for (const LobbyGame& g : content.games) {
-    for (const LobbyMap& m : g.maps) {
-      if (!courseId.empty() && m.contentId == courseId) return &m;
+    for (size_t i = 0; i < g.maps.size(); ++i) {
+      if (!courseId.empty() && g.maps[i].contentId == courseId) return &g.maps[static_cast<size_t>(MapFor(g.maps, static_cast<int>(i), type))];
     }
   }
   return nullptr;
@@ -395,7 +395,7 @@ void ServerScreen::DrawParties(const Frame& f, const ServerView& server, const L
   // One more either side of the view, for the focus to step onto.
   for (int i = std::max(0, scroll_ - 1); i <= std::min(count - 1, scroll_ + visible); ++i) {
     const ServerParty& p = *parties[static_cast<size_t>(i)];
-    const LobbyMap* map = FindMap(content, p.courseId);
+    const LobbyMap* map = FindMap(content, p.courseId, p.type);
     const LobbyGame* game = FindGame(content, p.gameId);
     const bool full = p.players >= p.most, open = map && game && !full;
     const float y = top + static_cast<float>(i - scroll_) * (rowH + kPartyGap), middle = y + rowH * 0.5f;

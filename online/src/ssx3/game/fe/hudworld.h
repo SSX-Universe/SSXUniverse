@@ -95,6 +95,7 @@ struct tHUDResults {
     unsigned short Track[96] = {};
     unsigned short Status[200] = {};    // what is to be waited for; empty for nothing
     int MyPlace = 1, MyTimeMs = 0, MyPoints = 0;
+    int PeakEvent = -1; // which of the six down a whole peak (getPeakEventName, from kGAMEEVENT_TIME_PEAK1)
     bool ByPoints = false; // an event ranked by points (Slopestyle), not by time
     bool MyOut = false; // didn't finish in time
     bool NewRecord = false, Party = false, AllDone = false;

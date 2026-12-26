@@ -46,6 +46,7 @@ bool ValidCourse(const Course& course, std::string* error) {
   const auto picture = [&](i32 texture) { return inList(texture, course.textures.size()); };
   for (const CourseHalo& h : course.halos) {
     if (!picture(h.texture) || !inList(h.motion, course.motions.size())) return fail("a halo's texture or motion is missing");
+    if (!(h.strength < 100.0f)) return fail("a halo is damaged");  // it is drawn once for each 1 of it
   }
   for (const CourseLamp& l : course.lamps) {
     if (!(l.reach > 0.0f && l.reach < 1e4f) || !(l.strength >= 0.0f && l.strength < 1e6f) || !(std::abs(l.place.x) + std::abs(l.place.y) + std::abs(l.place.z) < 1e6f) ||
@@ -142,7 +143,14 @@ bool ValidCourse(const Course& course, std::string* error) {
       !ValidAreas(course.snowfall) || !ValidAreas(course.glitter) || !ValidAreas(course.riderLight) || !ValidAreas(course.wind))
     return fail("a map of the course's areas is damaged");
   for (const CourseSun& s : course.sun.values) {
-    if (!picture(s.texture)) return fail("the sun's texture is missing");
+    if (!picture(s.texture) || !picture(s.rayTexture)) return fail("the sun's texture is missing");
+  }
+  for (const CourseSunRay& r : course.sunRays) {
+    if (!std::isfinite(r.angle) || !std::isfinite(r.strength)) return fail("the sun's rays are damaged");
+  }
+  if (!std::is_sorted(course.sunRays.begin(), course.sunRays.end(), [](const CourseSunRay& a, const CourseSunRay& b) { return a.angle < b.angle; })) return fail("the sun's rays are out of order");
+  for (const CourseSnowfall& s : course.snowfall.values) {
+    if (!(s.reach >= 0.0f && s.reach < 1e3f) || !std::isfinite(s.flakes)) return fail("the falling snow is damaged");
   }
   for (const CourseFog& f : course.fog.values) {
     if (!(f.nearDistance > 0.0f) || !(f.farDistance > f.nearDistance)) return fail("a fog has no depth");

@@ -134,6 +134,9 @@ struct CourseLamp {
   float inner = -1.0f, outer = -1.0f;  // a beam's: the cosines it is at its brightest within, and nothing beyond
   u8 falloff = 2;         // it loses strength with the distance to this power
   u8 narrowing = 0;       // and from the middle of its beam outwards with the cosine to this one
+  // It gives no light of its own but colours all the others there: `colour`, below 0 to take away, is added to white.
+  bool tints = false;
+  bool tinted = true;     // whether such lamps colour this one
 };
 // How strong it is at a place, and which way it is seen from there.
 float LampAt(const CourseLamp& lamp, Vec3 place, Vec3& towards);
@@ -203,6 +206,7 @@ struct Course {
   std::vector<CoursePuff> puffs;
   std::vector<CourseEmitter> emitters;
   std::vector<CourseFlare> flares;
+  std::vector<CourseSunRay> sunRays;  // by their angles, the first at 0
   std::vector<CourseFlashes> flashes;
   std::vector<CourseGlint> glints;
   std::vector<CourseGlints> glintGroups;

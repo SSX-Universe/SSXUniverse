@@ -82,6 +82,7 @@ void Sprites::SetCourse(const Course& course) {
   halos_ = course.halos;
   look_ = course.look;
   flares_ = course.flares;
+  sunRays_ = course.sunRays;
   puffs_ = course.puffs;
   emitters_ = course.emitters;
   flake_ = course.flake;
@@ -91,6 +92,7 @@ void Sprites::SetCourse(const Course& course) {
   glint_ = course.glint;
   // Three sizes of box, so that near flakes are many and far ones aren't missing, and two for the drifts.
   snow_.clear();
+  evenSnow_ = {};
   for (const float side : {15.0f, 15.0f, 20.0f, 30.0f}) snow_.push_back({.side = side, .drifts = false});
   for (int i = 0; i < 2; ++i) snow_.push_back({.side = 20.0f, .drifts = true});
 }
@@ -214,7 +216,32 @@ void Sprites::AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u3
   }
 }
 
+// SSX Tricky's cSnowFallMan: a cube of snow that goes with the eye and is the same again past its sides.
+void Sprites::AddEvenSnow(const CourseSnowfall& s, float dt) {
+  SnowBox& box = evenSnow_;
+  box.side = s.reach * 2.0f;
+  const size_t count = static_cast<size_t>(std::clamp(s.flakes, 0.0f, 50000.0f));
+  while (box.flakes.size() < count) box.flakes.push_back({Random(), Random(), Random()});
+  box.flakes.resize(count);
+  const auto wrap = [&](float v) { return v - std::floor(v / box.side) * box.side; };
+  box.moved = box.moved + (Vec3{std::cos(s.windDirection), std::sin(s.windDirection), 0.0f} * s.wind - Vec3{0, 0, s.fall}) * dt;
+  box.moved = {wrap(box.moved.x), wrap(box.moved.y), wrap(box.moved.z)};
+  const Vec3 corner = eye_ - Vec3{0.5f, 0.5f, 0.5f} * box.side;
+  const float fades = s.reach / 7.0f;  // the last of its cells
+  for (const Vec3 flake : box.flakes) {
+    const Vec3 at = flake * box.side + box.moved - corner;
+    const Vec3 to = Vec3{wrap(at.x), wrap(at.y), wrap(at.z)} - (eye_ - corner);
+    const float ahead = Dot(to, forward_), high = ahead * halfHeight_;
+    if (ahead <= 0.2f || std::abs(Dot(to, right_)) > high * aspect_ || std::abs(Dot(to, up_)) > high) continue;
+    const float seen = std::min((s.reach - Length(to)) / fades, 1.0f) * s.flakeStrength;
+    if (!(seen > 0.0f)) continue;
+    Add({.texture = flake_, .blend = s.glows ? SpriteBlend::Add : SpriteBlend::Alpha, .place = eye_ + to, .halfWidth = s.flakeSize, .halfHeight = s.flakeSize,
+         .colour = {s.flakeColour.x, s.flakeColour.y, s.flakeColour.z, seen}});
+  }
+}
+
 void Sprites::AddSnow(const CourseSnowfall& s, float dt) {
+  if (s.reach > 0.0f) return AddEvenSnow(s, dt);
   for (SnowBox& box : snow_) {
     const float wind = box.drifts ? s.driftWind : s.wind;
     box.windLeft -= dt;
@@ -262,18 +289,24 @@ void Sprites::AddHalos(const std::vector<CourseHalo>& halos, const std::vector<P
     const float distance = Dot(to, forward_);
     if (distance <= 0.2f || Length(to) < h.radius * 0.5f) continue;
     Sprite s{.texture = h.texture, .blend = SpriteBlend::Add, .place = place, .halfWidth = h.radius, .halfHeight = h.radius,
-             .colour = {h.colour.x, h.colour.y, h.colour.z, h.strength}};
+             .uvFrom = h.uvFrom, .uvTo = h.uvTo, .colour = {h.colour.x, h.colour.y, h.colour.z, h.strength}};
+    float strength = h.strength;
     if (h.glare) {
       const float across = Dot(to, right_) / (distance * halfHeight_ * aspect_), down = Dot(to, up_) / (distance * halfHeight_);
       if (std::abs(across) > 1.0f || std::abs(down) > 1.0f) continue;  // the lamp itself isn't in the picture
-      s.angle = -across * kTwoPi * 0.25f;
+      if (!h.upright) s.angle = -across * kTwoPi * 0.25f;
+      if (h.grows > 0.0f) {
+        const float middle = std::max((std::sqrt(2.0f) - std::sqrt(across * across + down * down)) * std::sqrt(0.5f), 0.0f);
+        s.halfWidth = s.halfHeight = h.radius + h.grows * middle * middle * middle * middle;
+      }
+      if (h.furthest > 0.0f) strength *= std::clamp(2.0f - 2.0f * distance / h.furthest, 0.0f, 1.0f);
       s.softness = -1.0f;
-      s.seen = place - Normalised(to) * std::min(h.radius, distance * 0.5f);
+      s.seen = place - Normalised(to) * std::min(h.before > 0.0f ? h.before : h.radius, distance * 0.5f);
       s.seenAround = std::min(0.035f, 0.1f / distance);
     } else {
       s.angle = static_cast<float>(std::fmod(h.spin * time_, static_cast<double>(kTwoPi)));
     }
-    for (float left = h.strength; left > 0.0f; left -= 1.0f) {  // brighter than one picture can be: again on top
+    for (float left = strength; left > 0.0f; left -= 1.0f) {  // brighter than one picture can be: again on top
       s.colour[3] = std::min(left, 1.0f);
       Add(s);
       if (h.twin) {
@@ -321,6 +354,48 @@ void Sprites::AddGlints(float part) {
   }
 }
 
+// SSX Tricky's cLensFXObjNode::placeSun: a fan from the sun to the picture's edges, with a ray more to each of its corners.
+// Here the picture is from -1 to 1, down it as well, and the sun at `x`, `y`.
+void Sprites::AddRays(const CourseSun& sun, float x, float y, Vec3 seen, float seenAround) {
+  struct Point {
+    float x, y, centre, edge;
+  };
+  if (sunRays_.empty()) return;
+  std::array<float, 4> corners;
+  constexpr float kCorners[4][2] = {{1, 1}, {-1, 1}, {-1, -1}, {1, -1}};
+  for (size_t i = 0; i < 4; ++i) {
+    const float angle = std::atan2(kCorners[i][1] - y, kCorners[i][0] - x);
+    corners[i] = angle < 0.0f ? angle + kTwoPi : angle;
+  }
+  std::vector<Point> points;
+  const auto add = [&](float angle, float strength) {
+    const float cosine = std::cos(angle), sine = std::sin(angle);
+    const float toSide = cosine > 1e-6f ? (1.0f - x) / cosine : cosine < -1e-6f ? (-1.0f - x) / cosine : 10.0f;
+    const float toEnd = sine > 1e-6f ? (1.0f - y) / sine : sine < -1e-6f ? (-1.0f - y) / sine : 10.0f;
+    const float reach = std::min(toSide, toEnd);
+    points.push_back({x + cosine * reach, y + sine * reach, strength, 1.0f - std::min(reach * reach, 3.0f) / 3.0f});
+  };
+  size_t corner = 0;
+  float strength = sunRays_[0].strength;
+  for (const CourseSunRay& ray : sunRays_) {
+    for (; corner < 4 && corners[corner] < ray.angle; ++corner) add(corners[corner], strength);
+    add(ray.angle, strength = ray.strength);
+  }
+  for (; corner < 4; ++corner) add(corners[corner], strength);
+  points.push_back(points[0]);
+  const auto place = [&](float px, float py) { return eye_ + forward_ + right_ * (px * aspect_ * halfHeight_) - up_ * (py * halfHeight_); };
+  for (size_t i = 0; i + 1 < points.size(); ++i) {
+    // Each has one strength, that of where it begins, and is a triangle: two of a sprite's corners are in the sun.
+    const float centre = sun.rayStrength * points[i].centre;
+    Add({.texture = sun.rayTexture, .blend = SpriteBlend::Add, .colour = {sun.rayColour.x, sun.rayColour.y, sun.rayColour.z, centre}, .seen = seen, .seenAround = seenAround, .softness = -1.0f, .endless = true});
+    if (!(centre > 0.0f)) continue;
+    Vertex* v = &vertices_[vertices_.size() - 4];
+    v[0].position = v[2].position = place(x, y);
+    v[1].position = place(points[i].x, points[i].y), v[1].colour[3] = centre * points[i].edge;
+    v[3].position = place(points[i + 1].x, points[i + 1].y), v[3].colour[3] = centre * points[i + 1].edge;
+  }
+}
+
 void Sprites::AddSun(const CourseSun& sun) {
   const Vec3 to = Normalised(sun.direction);
   const float ahead = Dot(to, forward_);
@@ -329,10 +404,12 @@ void Sprites::AddSun(const CourseSun& sun) {
   if (std::abs(across) > aspect_ || std::abs(up) > 1.0f) return;
   // On a plane a metre ahead, where a size is the same wherever it is in the picture.
   const auto at = [&](float part) { return eye_ + forward_ + right_ * (across * part * halfHeight_) + up_ * (up * part * halfHeight_); };
-  Sprite s{.texture = sun.texture, .blend = SpriteBlend::Add, .place = at(1.0f), .halfWidth = sun.size * halfHeight_,
-           .halfHeight = sun.size * halfHeight_, .colour = {sun.colour.x, sun.colour.y, sun.colour.z, sun.strength},
+  const float half = sun.zooms ? sun.size : sun.size * halfHeight_;
+  Sprite s{.texture = sun.texture, .blend = SpriteBlend::Add, .place = at(1.0f), .halfWidth = half,
+           .halfHeight = half, .uvFrom = sun.uvFrom, .uvTo = sun.uvTo, .colour = {sun.colour.x, sun.colour.y, sun.colour.z, sun.strength},
            .seen = eye_ + to * 1000.0f, .seenAround = 0.035f, .softness = -1.0f, .endless = true};
   Add(s);
+  if (sun.rayTexture >= 0 && sun.rayStrength > 0.0f) AddRays(sun, across / aspect_, -up, s.seen, s.seenAround);
   for (const CourseFlare& f : flares_) {
     s.texture = f.texture;
     s.place = at(f.along);

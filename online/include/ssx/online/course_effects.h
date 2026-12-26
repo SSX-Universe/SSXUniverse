@@ -28,6 +28,12 @@ struct CourseHalo {
   // Drawn whole, fading as the lamp goes behind something and turning as it crosses the view. Otherwise whatever is
   // in front of it cuts it off.
   bool glare = false;
+  Vec2 uvFrom, uvTo{1, 1};
+  // Of a glare:
+  bool upright = false;   // it doesn't turn
+  float grows = 0.0f;     // m: its radius is up to this much more, the nearer it is to the middle of the view
+  float before = 0.0f;    // m: how far in front of the lamp it has to be open; 0 for its radius
+  float furthest = 0.0f;  // m: it fades to nothing over the farther half of this; 0 for never
 };
 
 // The sun's light in the picture, with the flares it makes in a lens. The sky has its own picture of the sun.
@@ -38,10 +44,21 @@ struct CourseSun {
   float strength = 1.0f;
   float size = 1.0f;     // of half the picture's height
   float flares = 1.0f;   // how bright they are
+  Vec2 uvFrom, uvTo{1, 1};
+  bool zooms = false;    // `size` is of its distance instead, so that it is larger through a narrower view
+  // Rays from it to the picture's edges (Course::sunRays), the more faint the further out.
+  i32 rayTexture = -1;   // plain white; none: no rays
+  Vec3 rayColour{1, 1, 1};
+  float rayStrength = 0.0f;
   float blendRate = 1.5f;
 };
 
 // One of the sun's flares, on the line from the picture's middle to the sun.
+// Where one of the sun's rays begins, the one before it ends: radians round the picture, clockwise from the right.
+struct CourseSunRay {
+  float angle = 0.0f;
+  float strength = 1.0f;
+};
 struct CourseFlare {
   i32 texture = -1;
   Vec2 uvFrom, uvTo{1, 1};
@@ -164,6 +181,14 @@ struct CourseSnowfall {
   float windDirection = 0.0f;           // radians from +x towards +y
   float gusts = 0.0f;                   // 0 a steady wind to 1 any way at all
   float fall = 2.0f, driftFall = 1.0f;  // m/s
+  // m: the flakes are spread evenly instead, all of them in one box that reaches this far each way, and fade towards that.
+  float reach = 0.0f;
+  bool glows = false;  // they add their light to what is behind them
+  // How many `flakes` there would be in the few boxes if it snowed as hard there as in the even one.
+  float Thickness() const {
+    constexpr float kBoxes = 2.0f / (15.0f * 15.0f * 15.0f) + 1.0f / (20.0f * 20.0f * 20.0f) + 1.0f / (30.0f * 30.0f * 30.0f);
+    return reach > 0.0f ? flakes / (8.0f * reach * reach * reach * kBoxes) : flakes;
+  }
   float blendRate = 1.5f;
 };
 

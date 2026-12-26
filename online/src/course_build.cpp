@@ -53,7 +53,8 @@ void HangIn(Course& course, const Course& sky) {
   }
   // So does the sun; without one of its own there is none, as over a city at night.
   course.sun = sky.sun;
-  for (CourseSun& sun : course.sun.values) sun.texture = moved(sun.texture, textures);
+  for (CourseSun& sun : course.sun.values) sun.texture = moved(sun.texture, textures), sun.rayTexture = moved(sun.rayTexture, textures);
+  course.sunRays = sky.sunRays;
   course.id += "+" + sky.id;
 }
 

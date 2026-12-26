@@ -59,6 +59,7 @@ struct RideShow final : online::RideDetails {
   bool backwards = false;   // riding the other way round than they like to
   float down = 0.0f;        // how far they have fallen over, 0 to 1
   int gameMode = 0, gameEvent = 0;  // what the game plays (be/belibrary.h)
+  int peakEvent = -1;               // which of the six down a whole peak, its races and then its jams
   RideNoise noise;
   // For the drops on the camera, of the one it films: where it is (cm), whether indoors, whether it was wiped, and where
   // riders landed hard since (cm, and cm/s into the ground).

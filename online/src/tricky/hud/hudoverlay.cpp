@@ -94,9 +94,6 @@ tHUDEntry* cHUDOverlay::portHUDEntry(int layout, int index)
     }
     moved[index] = *entry;
     moved[index].X += side * port_ui_margin();
-    if (index == HUD_AT_FAKIE || index == HUD_AT_METER) {
-        moved[index].Y -= 16.0f; // the original has them close to the bottom edge; the project owner wants them higher
-    }
     return &moved[index];
 }
 

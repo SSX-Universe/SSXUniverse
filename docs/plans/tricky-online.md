@@ -118,6 +118,8 @@ tests).
 
 ## Mixing the games
 
+`--online-game=tricky|ssx3` picks whose rules a test run goes by, whatever its course and rider are from.
+
 The aim in ROADMAP Phase 9 is that course, rider and riding can come from different games. That is three separate pieces of
 work, from easy to hard:
 

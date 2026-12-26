@@ -60,6 +60,14 @@ bool CanRide(const RiderJoints& joints);
 // The riders' trick books (DATA/TUTORIAL/TRICKDEF.DAT), once before anybody rides. False if this can't be them.
 bool ReadTrickBooks(std::span<const u8> file);
 
+// From each point of a line to the next, in the measure that the line's marks go by (RouteLine::along). Another game's may be
+// on the level, and `way` is longer than 1 then.
+struct RouteStep {
+  Vec3 way;
+  float length = 0.0f;
+};
+std::vector<RouteStep> StepsOf(const RouteLine& line);
+
 // What of the game's own controller (its PAD_ bits) a player holds.
 int PadButtons(const RideInput& in);
 

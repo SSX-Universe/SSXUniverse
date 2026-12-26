@@ -10,12 +10,13 @@ const char* CourseTypeName(CourseType type) {
     case CourseType::HalfPipe: return "Half Pipe";
     case CourseType::Backcountry: return "Backcountry";
     case CourseType::PeakRace: return "Peak Race";
+    case CourseType::PeakJam: return "Peak Jam";
   }
   return "";
 }
 
 bool ScoredByPoints(CourseType type) {
-  return type == CourseType::Slopestyle || type == CourseType::BigAir || type == CourseType::HalfPipe;
+  return type == CourseType::Slopestyle || type == CourseType::BigAir || type == CourseType::HalfPipe || type == CourseType::PeakJam;
 }
 
 // Codes, names, short names, peaks and types as given by the project owner (December 2026).
@@ -42,6 +43,10 @@ const std::vector<EventCourse>& EventCourses() {
       {"", "Peak 1 Race", "Time Chall. Peak 1", 1, CourseType::PeakRace},
       {"", "Peak 2 Race", "Time Chall. Peak 2", 2, CourseType::PeakRace},
       {"", "All Peak Race", "Time Chall. Peak 3", 3, CourseType::PeakRace},
+      // The showoffs down a whole peak, by the names of the game's own texts (CMNAMER.LOC, kT_EventPk1Jam and so on).
+      {"", "Peak 1 Jam", "Peak 1 Jam", 1, CourseType::PeakJam},
+      {"", "Peak 2 Jam", "Peak 2 Jam", 2, CourseType::PeakJam},
+      {"", "All Peak Jam", "All Peak Jam", 3, CourseType::PeakJam},
   };
   return courses;
 }

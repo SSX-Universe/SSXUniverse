@@ -87,6 +87,14 @@ void cOVState_FINAL_STANDINGS::fillIn()
             name = "kT_cmnPipeCaps";
             break;
         }
+        // fe/ovstatepreevent.cpp's getPeakEventName: those down a whole peak have names of their own.
+        static const char* const kPeakEvents[] = { "kT_EventPk1Race", "kT_EventPk2Race", "kT_EventAllPeakRace",
+                                                   "kT_EventPk1Jam", "kT_EventPk2Jam", "kT_EventAllPeakJam" };
+        const int peak = results.PeakEvent;
+        if (peak >= 0 && peak < 6) {
+            name = kPeakEvents[peak];
+            at = title;
+        }
         unsigned short* event = locale->getStringByHash(GetHashValue32(name));
         if (event && USTR_length(event) < 64) {
             USTR_copy(at, event);

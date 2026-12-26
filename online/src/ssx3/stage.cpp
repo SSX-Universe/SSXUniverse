@@ -695,6 +695,11 @@ online::CoursePicture* Stage::Picture(rhi::Device& device) {
 
 bool Stage::DrawsCourse() const { return set_->world && set_->world->Loaded(); }
 
+int Stage::PeakEvent() const {
+  const int peak = event_ - game::kGAMEEVENT_TIME_PEAK1;
+  return peak >= 0 && peak < 6 ? peak : -1;
+}
+
 int Stage::ShownEvent() const {
   if (event_ >= game::kGAMEEVENT_TIME_PEAK1 && event_ < game::kGAMEEVENT_POINTS_PEAK1) return game::kGAMEEVENT_RIVALTIME;
   if (event_ >= game::kGAMEEVENT_POINTS_PEAK1 && event_ < game::kGAMEEVENT_POINTS_PEAK1 + 3) return game::kGAMEEVENT_RIVALPOINTS;
@@ -750,7 +755,9 @@ void Stage::Give(const online::LifeGift& gift) {
     case Kind::SpeedBoost: r.flagEventSpeedBoost(gift.amount); break;
     case Kind::TrickBoost: r.flagEventTrickBoost(gift.amount); break;
     case Kind::Shake: riders_[gift.rider].shake = std::clamp(gift.amount, 0.0f, 1.0f), riders_[gift.rider].shakes = std::clamp(gift.seconds, 0.0f, 60.0f); break;
-    case Kind::Time: break;  // the event's, not a rider's
+    case Kind::Time:  // the event has it already: this shows it, as a checkpoint's (cRiderMetrix::evCheckpoint)
+      if (r.isHuman()) r.RiderMetrix->addHUDfx(game::kHFX_CheckpointTime, static_cast<int>(std::clamp(gift.amount, 0.0f, 3600.0f)), 2.5f, 0);
+      break;
   }
   app_->Current = -1;
 }
@@ -1186,7 +1193,9 @@ StageHit Stage::Hit(size_t rider, u32 id, int mesh, Vec3 place, Vec3 normal, Vec
   info.HitType = game::kHITTYPE_MODEL;
   info.Ipos = Four(place * 100.0f, 1.0f), info.Inorm = Four(normal);
   info.Inst = thing, info.Mesh = mesh, info.Stype = -1;
-  info.Ivel = game::t4Vector::Zero;
+  info.Ivel = info.Iangvel = game::t4Vector::Zero;
+  info.Patch = nullptr;
+  info.SphTree = set_->world->Balls(*thing, mesh);  // a script may let it roll away on them
   if (thing->m_pActiveNode) thing->m_pActiveNode->updateIntersectInfo(info);
   game::tCollideInfo collide;
   collide.Pos = info.Ipos;

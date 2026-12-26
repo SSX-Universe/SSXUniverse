@@ -28,6 +28,7 @@ class cBezierMan;
 class cVisualEffectsMan;
 class cFXLoader;
 class cWorldLightMan;
+class bxSphereTree;
 }
 
 namespace ssx::online::ssx3 {
@@ -58,6 +59,8 @@ public:
   void Use() const;
   // One of its things or splines by its resource id, as long as its part of the world is loaded; null otherwise.
   game::tInstanceRecord* Thing(u32 id) const;
+  // The balls one of its meshes is made of, for those that are hit by balls; null for the others.
+  game::bxSphereTree* Balls(const game::tInstanceRecord& thing, int mesh) const;
   game::tSplineRecord* Spline(u32 id) const;
   // Streams in what is around `at` before a race shows it, as the game does before it lets a heat start
   // (cGFNextHeatState::update: the start, 45000 cm about it, is waited for until at least 20000 cm of it is in); also
