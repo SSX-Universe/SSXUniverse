@@ -89,6 +89,8 @@ struct SkinUniforms {
   u32 vertexColours;
   float uvOffset[2];
   float colour[4];
+  u32 blended;
+  u32 unused[3];
 };
 static_assert(sizeof(SkinUniforms) % 16 == 0);
 
@@ -612,6 +614,11 @@ void GfxPlayer::Impl::DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, c
   std::memcpy(u.uvOffset, skin.uv_offset, sizeof(u.uvOffset));
   if (skin.morphs != SSX_GFX_NO_ROWS && inside(skin.morphs, (u64{mesh->morphCount} + 3) / 4)) {
     u.weights = skin.morphs;
+    u.morphs = mesh->firstMorph;
+    u.morphCount = mesh->morphCount;
+  }
+  if (skin.blended && mesh->morphCount > 0) {
+    u.blended = 1;
     u.morphs = mesh->firstMorph;
     u.morphCount = mesh->morphCount;
   }
