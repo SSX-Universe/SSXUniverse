@@ -147,7 +147,9 @@ public:
   void Draw(u32 vertexCount, u32 firstVertex) override;
 
 private:
-  std::vector<SDL_GPUTextureSamplerBinding> Translate(const TextureSamplerBinding* bindings, u32 count);
+  // What SDL calls them, until the next call.
+  const SDL_GPUTextureSamplerBinding* Translate(const TextureSamplerBinding* bindings, u32 count);
+  std::vector<SDL_GPUTextureSamplerBinding> translated_;
 
   SdlGpuDevice& device_;
   SDL_GPUCommandBuffer* cmd_ = nullptr;
@@ -831,25 +833,23 @@ void SdlGpuCommandList::SetBlendConstant(float r, float g, float b, float a) {
   SDL_SetGPUBlendConstants(pass_, SDL_FColor{r, g, b, a});
 }
 
-std::vector<SDL_GPUTextureSamplerBinding> SdlGpuCommandList::Translate(const TextureSamplerBinding* bindings, u32 count) {
-  std::vector<SDL_GPUTextureSamplerBinding> out(count);
+const SDL_GPUTextureSamplerBinding* SdlGpuCommandList::Translate(const TextureSamplerBinding* bindings, u32 count) {
+  if (translated_.size() < count) translated_.resize(count);
   for (u32 i = 0; i < count; ++i) {
     const TextureRes* t = device_.textures_.Get(bindings[i].texture);
     const SamplerRes* s = device_.samplers_.Get(bindings[i].sampler);
     SSX_ASSERT(t != nullptr && s != nullptr);
-    out[i] = {t->texture, s->sampler};
+    translated_[i] = {t->texture, s->sampler};
   }
-  return out;
+  return translated_.data();
 }
 
 void SdlGpuCommandList::SetVertexSamplers(u32 firstSlot, const TextureSamplerBinding* bindings, u32 count) {
-  const auto b = Translate(bindings, count);
-  SDL_BindGPUVertexSamplers(pass_, firstSlot, b.data(), count);
+  SDL_BindGPUVertexSamplers(pass_, firstSlot, Translate(bindings, count), count);
 }
 
 void SdlGpuCommandList::SetFragmentSamplers(u32 firstSlot, const TextureSamplerBinding* bindings, u32 count) {
-  const auto b = Translate(bindings, count);
-  SDL_BindGPUFragmentSamplers(pass_, firstSlot, b.data(), count);
+  SDL_BindGPUFragmentSamplers(pass_, firstSlot, Translate(bindings, count), count);
 }
 
 void SdlGpuCommandList::SetVertexStorageBuffers(u32 firstSlot, const BufferHandle* buffers, u32 count) {

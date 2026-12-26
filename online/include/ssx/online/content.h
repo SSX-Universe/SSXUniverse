@@ -83,6 +83,13 @@ public:
   // LoadCharacter is, and like it can be called on a thread of its own.
   virtual bool HasDressingRoom() const { return false; }
   virtual std::unique_ptr<DressingRoom> LoadDressingRoom(std::string_view /*id*/, std::string* /*error*/) const { return nullptr; }
+  // Reads nothing of a course but the sky over it, which another game's waiting room can hang in (HangIn): Course::sky with
+  // what it needs, and as the fog's colour what is seen where the sky ends. Two that look the same have the same
+  // Course::id. Slow, as LoadCourse is.
+  virtual bool LoadSky(std::string_view /*courseId*/, Course& /*out*/, std::string* error) const {
+    if (error) *error = "its game can't tell its skies";
+    return false;
+  }
   // Reads the place where a party waits, with what is seen outside of it as at a course of this game's; for another's,
   // or none, it is as the game likes. Two that look the same have the same Course::id. False for a game that has none,
   // whose lobby then lists the players. Slow, as LoadCourse is.

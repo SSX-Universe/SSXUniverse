@@ -164,8 +164,8 @@ void LightAround::Add(Vec3 from, Vec3 colour) {
 
 float LampAt(const CourseLamp& lamp, Vec3 place, Vec3& towards) {
   const Vec3 way = lamp.place - place;
+  if (Dot(way, way) > lamp.reach * lamp.reach) return 0.0f;  // most of a course's hundreds are too far away
   const float distance = Length(way);
-  if (distance > lamp.reach) return 0.0f;
   towards = distance > 1e-4f ? way * (1.0f / distance) : Vec3{0, 0, 1};
   const auto power = [](float v, u8 n) {
     float p = 1.0f;

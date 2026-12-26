@@ -10,7 +10,7 @@ namespace ssx::online::ssx3::game {
 cSoundWorld* SoundWorld = 0;
 cWorldTriggerManager* gWorldTriggerManager = 0;
 
-// sound/ssxSFX.cpp: the game starts loading the bank and the trigger waits; here it is read at once.
+// sound/ssxSFX.cpp: the bank starts loading, and the trigger asks again until it is there.
 int cSSXAudio::LoadTriggerBank(char* name, int& bank)
 {
     bank = 3;

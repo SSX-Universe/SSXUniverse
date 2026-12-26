@@ -1,6 +1,7 @@
 #include "ssx/online/course_renderer.h"
 
 #include "course_uniforms.h"
+#include "figure_meshes.h"
 #include "marks.h"
 #include "picture.h"
 #include "sprites.h"
@@ -115,6 +116,7 @@ void CourseRenderer::Release() {
     if (mesh->indices) device_.DestroyBuffer(mesh->indices);
     *mesh = {};
   }
+  if (figureMeshes_) figureMeshes_->Clear();
   if (clothShapes_.vertices) device_.DestroyBuffer(clothShapes_.vertices);
   if (clothShapes_.indices) device_.DestroyBuffer(clothShapes_.indices);
   clothShapes_ = {};
@@ -143,6 +145,7 @@ bool CourseRenderer::Init() {
   };
   desc.colorFormat = Picture::kFormat;
   desc.depthFormat = rhi::Format::D32_Float;
+  std::array<rhi::GraphicsPipelineDesc, FigureMeshes::kBlends> figures;
   for (int i = 0; i < 4; ++i) {
     const auto blend = static_cast<CourseBlend>(i);
     desc.blend = rhi::BlendMode::Alpha;
@@ -157,12 +160,15 @@ bool CourseRenderer::Init() {
     desc.depth = {.test = true, .write = blend == CourseBlend::Opaque || blend == CourseBlend::Cutout,
                   .compare = rhi::CompareOp::GreaterOrEqual};
     desc.debugName = "course world";
+    figures[static_cast<size_t>(i)] = desc;
     worldPipelines_[i] = device_.CreateGraphicsPipeline(desc);
     desc.depth = {};
     desc.debugName = "course sky";
     skyPipelines_[i] = device_.CreateGraphicsPipeline(desc);
     if (!worldPipelines_[i] || !skyPipelines_[i]) return false;
   }
+  figureMeshes_ = std::make_unique<FigureMeshes>(device_);
+  if (!figureMeshes_->Init(figures)) return false;
 
   // A course its own game draws: its picture and depth to start from (course_shot.hlsl).
   if (!rhi::CreateEmbeddedShader(device_, SSX_SHADER_VERTEX(course_shot), 0, 0, shotVertexShader_)) return false;
@@ -361,8 +367,7 @@ i32 CourseRenderer::AddFigure(const Figure& figure) {
     textures_.push_back({MakeTexture(image, true, "rider texture"), MipLevels(image) > 1});
     textureHandles_.push_back(textures_.back().handle);
   }
-  Looks looks{figure, {}, {}};
-  looks.figure.textures = {};
+  Looks looks{figureMeshes_->Add(figure), figure.parts, {}, {}};
   for (const FigurePart& part : figure.parts) {
     CourseMaterial material{.texture = part.texture >= 0 ? firstTexture + part.texture : -1};
     if (part.shine >= 0 && part.shineBy > 0.0f) {
@@ -405,14 +410,19 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
 
   time_ = time;
   EvaluateMotions(motions_, paths_, time, placements_);
-  MakeCloths();
-  MakeCables(view);
-  MakeFigures(view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), dt);
-  MakeSheets();
-  UploadChanging(cl, clothShapes_, "course cloths");
-
   picture_->Resize(static_cast<u32>(std::max(area.w, 1.0f)), static_cast<u32>(std::max(area.h, 1.0f)));
   shot_ = coursePicture_ && area.w >= 1.0f && area.h >= 1.0f && coursePicture_->Draw(cl, view, area.w / area.h, between_);
+  clothShapes_.vertexData.clear();
+  clothShapes_.indexData.clear();
+  freshDraws_.clear();
+  if (!shot_) {  // or they are in the game's own picture
+    MakeCloths();
+    MakeCables(view);
+  }
+  MakeFigures(view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), dt);
+  MakeSheets();
+  figureMeshes_->Upload(cl);
+  UploadChanging(cl, clothShapes_, "course cloths");
 
   const bool atOnce = !areasSet_;
   areasSet_ = true;
@@ -461,8 +471,6 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
 
 // Every cloth as a grid of triangles.
 void CourseRenderer::MakeCloths() {
-  clothShapes_.vertexData.clear();
-  clothShapes_.indexData.clear();
   const float wind = WindAt(time_, gusts_);
   for (const CourseCloth& cloth : cloths_) {
     const u32 first = static_cast<u32>(clothShapes_.vertexData.size());
@@ -524,7 +532,6 @@ void CourseRenderer::MakeCables(const CameraView& view) {
   constexpr u32 kSteps = 10;  // a piece
   const float line = std::tan(view.fieldOfView * 0.5f) / 448.0f;
   const Vec3 forward = view.Forward();
-  freshDraws_.clear();
   for (const CourseCable& cable : cables_) {
     const u32 firstIndex = static_cast<u32>(clothShapes_.indexData.size());
     for (const CoursePath::Piece& piece : paths_[static_cast<size_t>(cable.path)].pieces) {
@@ -556,6 +563,7 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
   const Vec3 eye = view.position;
   freshSeeThrough_.clear();
   figureDraws_.clear();
+  figureMeshes_->Begin();
   std::vector<Marks::Shadow> shadows;
   tracks_.resize(figures_.size());
   const size_t known = std::min(lit_.size(), figures_.size());
@@ -612,31 +620,22 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
     if (figure.light) light = *figure.light;
     if (Length(figure.glow.light) > 0.0f) light.Add(figure.glow.from, figure.glow.light);
 
-    const u32 firstVertex = static_cast<u32>(clothShapes_.vertexData.size()), firstIndex = static_cast<u32>(clothShapes_.indexData.size());
-    clothShapes_.vertexData.resize(firstVertex + looks.figure.vertices.size());
-    PoseFigure(looks.figure, figure.bones, figure.shapes, light, figure.light ? 0.0f : lit.light.rim, eye, clothShapes_.vertexData.data() + firstVertex);
-    for (const u32 index : looks.figure.indices) clothShapes_.indexData.push_back(firstVertex + index);
-    Marks::Shadow shadow{.low = middle, .high = middle};
-    for (size_t v = firstVertex; v < clothShapes_.vertexData.size(); ++v) {
-      const Vec3 at = clothShapes_.vertexData[v].position;
-      shadow.low = {std::min(shadow.low.x, at.x), std::min(shadow.low.y, at.y), std::min(shadow.low.z, at.z)};
-      shadow.high = {std::max(shadow.high.x, at.x), std::max(shadow.high.y, at.y), std::max(shadow.high.z, at.z)};
-    }
+    const FigureMeshes::Placed placed = figureMeshes_->Place(looks.mesh, figure.bones, figure.shapes, light, figure.light ? 0.0f : lit.light.rim, eye);
+    Marks::Shadow shadow{.low = placed.low, .high = placed.high, .figure = placed.number};
+    const float reach = Length(middle - (placed.low + placed.high) * 0.5f) + Length(placed.high - placed.low) * 0.5f;
     const float away = Dot(middle - eye, view.Forward());
     const float nearer = away - look_.ridersNearer > kNear ? kNear / (away - look_.ridersNearer) - kNear / away : 0.0f;
-    for (size_t p = 0; p < looks.figure.parts.size(); ++p) {
-      const FigurePart& part = looks.figure.parts[p];
+    for (size_t p = 0; p < looks.parts.size(); ++p) {
+      const FigurePart& part = looks.parts[p];
       // What they stand on first: they themselves are over it.
-      const Marks::Shape shape{firstIndex + part.firstIndex, part.indexCount, part.underfoot ? std::clamp(figure.boardShadow, 0.0f, 1.0f) : 1.0f};
+      const Marks::Shape shape{part.firstIndex, part.indexCount, part.underfoot ? std::clamp(figure.boardShadow, 0.0f, 1.0f) : 1.0f};
       if (shape.strength > 0.0f) shadow.triangles.insert(part.underfoot ? shadow.triangles.begin() : shadow.triangles.end(), shape);
       if (figure.glow.whole || (figure.glow.underfoot && part.underfoot)) {
         // Light on top of what is behind it, so once the solid ones are there.
-        freshSeeThrough_.push_back({looks.glowing[p], firstIndex + part.firstIndex, part.indexCount, middle, -1, true});
-        freshSeeThrough_.back().nearer = nearer;
+        freshSeeThrough_.push_back({.material = looks.glowing[p], .firstIndex = part.firstIndex, .indexCount = part.indexCount, .centre = middle, .reach = reach, .nearer = nearer, .figure = static_cast<i32>(placed.number)});
         continue;
       }
-      Draws draw{looks.materials[p], firstIndex + part.firstIndex, part.indexCount, middle, -1, true};
-      draw.nearer = nearer;
+      const Draws draw{.material = looks.materials[p], .firstIndex = part.firstIndex, .indexCount = part.indexCount, .centre = middle, .reach = reach, .nearer = nearer, .figure = static_cast<i32>(placed.number)};
       figureDraws_.push_back(draw);
       if (part.seeThrough) {
         freshSeeThrough_.push_back(draw);
@@ -734,8 +733,8 @@ bool CourseRenderer::Unseen(const Draws& d, const Placement& placed) const {
   if (d.reach < 0.0f || d.cloth || d.motion >= 0) return false;
   const Vec3 to = placed.Point(d.centre) - eye_;
   const float ahead = Dot(to, forward_);
-  if (ahead < -d.reach || (farthest_ > 0.0f && ahead - d.reach > farthest_)) return true;
-  if (look_.drawDistance > 0.0f && Length(to) - d.reach > look_.drawDistance * farSight_) return true;
+  if (ahead < -d.reach || (d.figure < 0 && farthest_ > 0.0f && ahead - d.reach > farthest_)) return true;
+  if (d.figure < 0 && look_.drawDistance > 0.0f && Length(to) - d.reach > look_.drawDistance * farSight_) return true;
   const auto outside = [&](Vec3 axis, float tangent) {
     return std::abs(Dot(to, axis)) - tangent * ahead > d.reach * std::sqrt(1.0f + tangent * tangent);
   };
@@ -745,13 +744,9 @@ bool CourseRenderer::Unseen(const Draws& d, const Placement& placed) const {
 void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const Mesh& mesh,
                               const rhi::PipelineHandle (&pipelines)[4]) {
   rhi::PipelineHandle bound;
-  bool cloth = false;
-  const auto buffers = [&](bool cloths) {
-    cl.SetVertexBuffer(cloths ? clothShapes_.vertices : mesh.vertices, 0);
-    cl.SetIndexBuffer(cloths ? clothShapes_.indices : mesh.indices, 0, rhi::IndexType::U32);
-    cloth = cloths;
-  };
-  buffers(false);
+  constexpr i32 kNothing = -3, kCloth = -2, kMesh = -1;  // or a figure's number: whose buffers are bound
+  i32 from = kNothing;
+  rhi::TextureSamplerBinding pictures[3];  // that are bound
   const auto draw = [&](const Draws& d) {
     const Placement* const placed = PlaceOf(d);
     if (!placed || Unseen(d, *placed)) return;
@@ -760,12 +755,20 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
     if (strength <= 0.0f || (strength < 1.0f && &draws == &mesh.solid)) return;  // that is drawn with what is seen through
     const bool covers = (strength < 1.0f && m.blend == CourseBlend::Opaque) || (m.hides && m.blend == CourseBlend::Alpha);
     const CourseBlend blend = covers ? CourseBlend::Cutout : m.blend;
-    const rhi::PipelineHandle pipeline = pipelines[static_cast<size_t>(blend)];
+    const rhi::PipelineHandle pipeline = d.figure >= 0 ? figureMeshes_->Pipeline(blend) : pipelines[static_cast<size_t>(blend)];
     if (!(pipeline == bound)) {
       cl.SetPipeline(pipeline);
       bound = pipeline;
     }
-    if (d.cloth != cloth) buffers(d.cloth);
+    if (const i32 wanted = d.figure >= 0 ? d.figure : d.cloth ? kCloth : kMesh; wanted != from) {
+      from = wanted;
+      if (d.figure >= 0) {
+        figureMeshes_->Bind(cl, static_cast<u32>(d.figure));
+      } else {
+        cl.SetVertexBuffer(d.cloth ? clothShapes_.vertices : mesh.vertices, 0);
+        cl.SetIndexBuffer(d.cloth ? clothShapes_.indices : mesh.indices, 0, rhi::IndexType::U32);
+      }
+    }
     const Placement place = *placed;
     const bool slides = d.thing >= 0 && static_cast<size_t>(d.thing) < things_.things.size() && things_.things[static_cast<size_t>(d.thing)].scroll;
     const Vec2 uv = slides ? *things_.things[static_cast<size_t>(d.thing)].scroll : m.scroll.At(time_);
@@ -773,7 +776,8 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
                                {place.x.y, place.y.y, place.z.y, place.offset.y},
                                {place.x.z, place.y.z, place.z.z, place.offset.z}},
                               {uv.x, uv.y}, d.nearer};
-    cl.PushVertexUniforms(1, &where, sizeof(where));
+    if (d.figure >= 0) figureMeshes_->Tell(cl, static_cast<u32>(d.figure), d.nearer);
+    else cl.PushVertexUniforms(1, &where, sizeof(where));
     i32 texture = m.texture;
     if (m.flipbook >= 0) {
       const CourseFlipbook& book = flipbooks_[static_cast<size_t>(m.flipbook)];
@@ -786,7 +790,10 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
         {m.lightMap >= 0 ? lightMaps_[static_cast<size_t>(m.lightMap)] : noLight_, lightSampler_},
         {reflects ? textures_[static_cast<size_t>(m.reflection)].handle : white_, samplers_[3]},
     };
-    cl.SetFragmentSamplers(0, bindings, 3);
+    if (!std::equal(bindings, bindings + 3, pictures, [](const auto& a, const auto& b) { return a.texture == b.texture && a.sampler == b.sampler; })) {
+      std::copy_n(bindings, 3, pictures);
+      cl.SetFragmentSamplers(0, bindings, 3);
+    }
     const MaterialUniforms u{m.alphaCutoff, m.lightMap >= 0 ? 1.0f : 0.0f, m.blend == CourseBlend::Add ? 1.0f : 0.0f,
                              reflects ? static_cast<float>(m.reflects) : 0.0f, m.reflectsByAlpha ? 1.0f : 0.0f, strength, m.blend == CourseBlend::Opaque ? 1.0f : 0.0f, m.reflectsBy};
     cl.PushFragmentUniforms(1, &u, sizeof(u));
@@ -805,7 +812,7 @@ void CourseRenderer::DrawList(rhi::CommandList& cl, const std::vector<Draws>& dr
 
 void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Rect& area) {
   const bool marks = marks_->Any() && world_.vertices && clothShapes_.vertices && area.w >= 1.0f && area.h >= 1.0f;
-  if (marks) marks_->DrawShapes(cl, clothShapes_.vertices, clothShapes_.indices, white_);
+  if (marks) marks_->DrawShapes(cl, *figureMeshes_);
   rhi::RenderPassDesc pass;
   pass.color = picture_->Colour();
   pass.colorLoad = rhi::LoadOp::Clear;

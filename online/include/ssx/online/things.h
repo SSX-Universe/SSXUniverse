@@ -81,8 +81,8 @@ struct ThingsNow {
   std::vector<CourseSheet> sheets;
 };
 
-// Between two steps, for a picture taken in between.
-ThingsNow Between(const ThingsNow& from, const ThingsNow& to, float part);
+// Between two steps, for a picture taken in between. A course has hundreds, so `at` is one that is used again and again.
+void Between(const ThingsNow& from, const ThingsNow& to, float part, ThingsNow& at);
 
 // What a game's content keeps about a course for its own style of play, such as what its things do: nobody else looks into it.
 class CourseDetails {

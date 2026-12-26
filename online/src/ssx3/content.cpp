@@ -1642,6 +1642,21 @@ public:
     return online::ValidCourse(course, error);
   }
 
+  bool LoadSky(std::string_view courseId, Course& out, std::string* error) const override {
+    WorldFile world;
+    std::vector<WorldResource> sky;
+    if (!world.Open(platform::JoinPath(filesDir_, "DATA/WORLDS/BAM.BIG"), error) || !world.ReadSection(SkyOf(courseId), sky, error)) return false;
+    out = {};
+    out.id = "ssx3/sky/" + SkyOf(courseId), out.name = "Sky";
+    EffectTextures effects(filesDir_);
+    Build(sky, true, effects, -1, out);
+    if (out.sky.parts.empty()) {
+      if (error) *error = std::format("the world has no sky for {}", courseId);
+      return false;
+    }
+    return online::ValidCourse(out, error);
+  }
+
   bool LoadCourseFor(std::string_view id, online::EventKind kind, Course& out, std::string* error) const override {
     const std::string_view code = id.starts_with(kCoursePrefix) ? id.substr(kCoursePrefix.size()) : std::string_view{};
     for (int peak = 1; peak <= 3; ++peak) {
