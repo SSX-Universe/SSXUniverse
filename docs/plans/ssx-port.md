@@ -1,8 +1,17 @@
 # SSX (2000) port: plan
 
-Status: **proposed** (2026-12-26). Nothing here is a decision. The route goes into an ADR of its own, as ADR 0005 did for SSX 3 and
-ADR 0007 for SSX Tricky. The decomp's session told us about it on that day so that we could look and plan. The decomp was only read:
-none of its code has been built here.
+Status: **under way** (2026-12-27); the route is ADR 0009. Steps 0 and 1 are done. Step 2 reaches the title screen, the main menu and
+rider select, and the intro films play with sound. Of step 3, the 2D drawing and the models are done.
+
+Not there yet:
+
+- Riders, the course's snow, particles, shadows and light flares are not drawn, and no race has been started.
+- Fades between screens cut instead, as the flip's alpha isn't used yet.
+- The menus are stretched across a wide picture, or stop short of its right edge.
+- The title screen comes about 11 seconds after Play, for a reason not looked for yet.
+- Memory cards, options, the sound of anything but the films, and long runs are untested.
+
+To see it: `--play=ssx --frames=1200 --game-keys=start@690,start@720,start@760,start@800` ends on rider select.
 
 **In short:** take SSX Tricky's port as the start, not SSX 3's. SSX is the same engine a year younger.
 
@@ -69,6 +78,5 @@ once both games build from it unchanged (threads, system heap, file opening, rea
 
 ## To decide (the owner)
 
-- When to start: at once with step 1, or once the decomp's data is finished.
-- Whether a session of its own takes the port, as for SSX 3 and SSX Tricky.
+- When the port moves to a session of its own: once it somewhat works (the owner, 2026-12-26).
 - The decomp's licence.

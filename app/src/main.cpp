@@ -20,6 +20,7 @@
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/games/tricky/events.h"
 #include "ssx/games/tricky/importer.h"
+#include "ssx/games/ssx/options.h"
 #include "ssx/games/tricky/options.h"
 #include "ssx/games/ssx3/module.h"
 #include "ssx/games/tricky/module.h"
@@ -827,6 +828,7 @@ int Run(Options opt) {
       }
       gameOptionLists.push_back(std::move(list));
     };
+    addGameOptions("ssx", games::ssx::Options());
     addGameOptions("ssx3", games::ssx3::Options());
     addGameOptions("tricky", games::tricky::Options());
     app.SetGameOptions(gameOptionLists);

@@ -114,10 +114,10 @@ void unported(const char* what);
 // brightness: what the flip multiplied each colour by, 128 for 1.0 (the brightness setting and the screen's tint).
 void present(unsigned int clearColour, int pictureTop, int pictureHeight, const float brightness[3]);
 
-// The game's font and menu textures stop at 128, half of what a television shows, and retail drew them as they are, so its
-// menus were half as bright as its films and loading pictures. This is how bright SSX Tricky draws its text (242.25 for
-// 1.0, where SSX has 128), used for the text and the menus' models. Not for the course: its light goes up to twice.
-constexpr float kMenuBrightness = 242.25f / 128.0f;
+// What the light of the menus' models and the colour of text are multiplied by: 1 as the original, whose menus are half as
+// bright as a screen can be (their textures stop at 128), or as bright as SSX Tricky draws its text (242.25 for 1.0, where
+// SSX has 128) with the option bright_menus. Taken up once a frame.
+float menu_brightness();
 
 // Shows a film's picture at once, as a frame of its own: width x height pixels of RGBA, rows top first, in the middle
 // of the display as the game's 512 x 448 screen lies there. nullptr shows the last one again. What the game has drawn

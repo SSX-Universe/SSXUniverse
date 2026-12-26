@@ -970,11 +970,12 @@ SSX_TEST(UnstartedGamesHideAndComeBackInPlace) {
   h.Frame();
   CHECK(h.app->ToggleUnstartedGames());
   h.Frame();
-  CHECK_EQ(h.app->Main().Entries().size(), size_t{3});
-  CHECK_EQ(h.app->Main().Entries()[0].id, std::string("tricky"));
-  CHECK_EQ(h.app->Main().Entries()[1].id, std::string("ssx3"));
-  CHECK_EQ(h.app->Main().Entries()[2].id, std::string("online"));
-  CHECK_EQ(h.app->Main().Selected(), 1);
+  CHECK_EQ(h.app->Main().Entries().size(), size_t{4});
+  CHECK_EQ(h.app->Main().Entries()[0].id, std::string("ssx"));
+  CHECK_EQ(h.app->Main().Entries()[1].id, std::string("tricky"));
+  CHECK_EQ(h.app->Main().Entries()[2].id, std::string("ssx3"));
+  CHECK_EQ(h.app->Main().Entries()[3].id, std::string("online"));
+  CHECK_EQ(h.app->Main().Selected(), 2);
   h.app->OpenSettings(SettingsPage::Games);
   h.Frame();
   CHECK(!h.app->ToggleUnstartedGames());  // only on the main screen

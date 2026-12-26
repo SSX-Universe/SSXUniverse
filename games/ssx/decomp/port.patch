@@ -4960,7 +4960,7 @@ index 4349c3b..4bb8ff0 100644
      }
      module->Unknown4C8.remAll();
 diff --git a/src/fe/fe3dobject.cpp b/src/fe/fe3dobject.cpp
-index c0e87a2..23a5f6d 100644
+index c0e87a2..6e0868e 100644
 --- a/src/fe/fe3dobject.cpp
 +++ b/src/fe/fe3dobject.cpp
 @@ -1,6 +1,9 @@
@@ -5012,11 +5012,11 @@ index c0e87a2..23a5f6d 100644
          if (Flags & 8) {
              lights.Matrix1.Rows[3].Vector.W *= 0.35f;
          }
-+#ifdef SSX1_PORT // PORT: the menus' textures are half as bright as the screen can be
++#ifdef SSX1_PORT // PORT: brighter menus, an option
 +        for (int i = 0; i < 4; i++) {
-+            lights.Matrix1.Rows[i].Vector.X *= port::gfx::kMenuBrightness;
-+            lights.Matrix1.Rows[i].Vector.Y *= port::gfx::kMenuBrightness;
-+            lights.Matrix1.Rows[i].Vector.Z *= port::gfx::kMenuBrightness;
++            lights.Matrix1.Rows[i].Vector.X *= port::gfx::menu_brightness();
++            lights.Matrix1.Rows[i].Vector.Y *= port::gfx::menu_brightness();
++            lights.Matrix1.Rows[i].Vector.Z *= port::gfx::menu_brightness();
 +        }
 +#endif
          if (Unknown24C) {
@@ -8727,7 +8727,7 @@ index df95c7d..dce4b4d 100644
 +#endif
  }
 diff --git a/src/render/font.cpp b/src/render/font.cpp
-index 31b8181..4574276 100644
+index 31b8181..4aaeaa7 100644
 --- a/src/render/font.cpp
 +++ b/src/render/font.cpp
 @@ -10,6 +10,9 @@
@@ -8748,7 +8748,7 @@ index 31b8181..4574276 100644
 +// PORT: one glyph, projected as the function below does it, in the renderer's colour.
 +static unsigned char glyphColour(float value)
 +{
-+    return static_cast<unsigned char>(static_cast<int>(bracket(0.0f, value * 128.0f * port::gfx::kMenuBrightness, 255.0f)));
++    return static_cast<unsigned char>(static_cast<int>(bracket(0.0f, value * 128.0f * port::gfx::menu_brightness(), 255.0f)));
 +}
 +static void drawGlyph(const t4Vector& topLeft, const t4Vector& bottomRight, const t2Vector& uv0, const t2Vector& uv1)
 +{
