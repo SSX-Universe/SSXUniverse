@@ -18559,12 +18559,16 @@ index 77c0a08..3bb118c 100644
  } __attribute__((aligned(16)));
  
 diff --git a/src/render/font.cpp b/src/render/font.cpp
-index ca804bb..531ab74 100644
+index ca804bb..e054320 100644
 --- a/src/render/font.cpp
 +++ b/src/render/font.cpp
-@@ -13,7 +13,8 @@
+@@ -12,8 +12,12 @@
+ #include "shape.h"
  #include "render/graphicsman.h"
  #include "util/menu.h"
++#ifdef SSX3_PORT
++#include "game/font_letters.h"
++#endif
  
 -// This unit's .sdata string literals, for its functions linked from asm.
 +// This unit's .sdata string literals (global char arrays in retail; decompiled code refers to some by their D_
@@ -18572,7 +18576,48 @@ index ca804bb..531ab74 100644
  char D_004A46F8[] = "Glyphs";
  
  // Sets the font to its defaults without loading anything: no glyphs, no shadow offset, a scale of 1, white text,
-@@ -171,7 +172,7 @@ void cFont::downloadTexture(const SHAPE* shape)
+@@ -33,6 +37,10 @@ cFont::cFont()
+     }
+     ShadowColor = tARGB(1.0f, 0.0f, 0.0f, 0.0f);
+     TextureID = -1;
++#ifdef SSX3_PORT
++    PortSharpTextureID = -1;
++    PortSharpData = 0;
++#endif
+     NumGlyphs = 0;
+     Glyphs = 0;
+     MissingGlyph = 0;
+@@ -65,6 +73,10 @@ cFont::cFont(const char* fileName, int memFlags)
+         ShadowColor = colour;
+     }
+     FontName[0] = 0;
++#ifdef SSX3_PORT
++    PortSharpTextureID = -1;
++    PortSharpData = 0;
++#endif
+     loadFont(fileName, memFlags);
+ }
+ 
+@@ -136,6 +148,11 @@ void cFont::purge()
+     if (TextureID >= 0) {
+         graphics->RemoveTexture(TextureID);
+     }
++#ifdef SSX3_PORT
++    port::remove_letters(PortSharpTextureID, PortSharpData);
++    PortSharpTextureID = -1;
++    PortSharpData = 0;
++#endif
+ }
+ 
+ // Uploads the font's 4-bit image with a white palette whose alpha ramps from clear to solid.
+@@ -167,11 +184,14 @@ void cFont::downloadTexture(const SHAPE* shape)
+ 
+     TextureID = graphics->AddTexture(pixels, FontName, shape->width, height, 0, GM_TEXEL_INDEX4, GM_CLUT_ARGB8888, palette,
+                                      GM_TEXTYPE_DYNAMIC, true, -1);
++#ifdef SSX3_PORT // PORT: a second, larger sheet with sharp letters; UVScale fits both
++    PortSharpTextureID = port::add_letters(FontName, pixels, shape->width, height, Glyphs, NumGlyphs, &PortSharpData);
++#endif
+     delete[] pixels;
      delete[] palette;
  }
  
@@ -18581,7 +18626,31 @@ index ca804bb..531ab74 100644
  {
      static char buffer[0x400];
      vsprintf(buffer, fmt, va);
-@@ -237,15 +238,15 @@ float cFont::textExtent(float sx, float sy, const char* str, tRect* rect, bool a
+@@ -182,7 +202,11 @@ void cFont::vtextf(float x, float y, const char* fmt, char* va)
+ void cFont::text(float x, float y, const char* str)
+ {
+     cGraphicsMan* grMan = GrMan;
++#ifdef SSX3_PORT
++    grMan->m_pCurrentDrawState->m_textureState.m_texid[0] = port::letters_texture(getTextureID(), PortSharpTextureID);
++#else
+     grMan->m_pCurrentDrawState->m_textureState.m_texid[0] = getTextureID();
++#endif
+     t4Vector pos(x + Offset.Vector.X * Scale.Vector.X, y + Offset.Vector.Y * Scale.Vector.Y, 0.0f, 0.0f);
+ 
+     if (ShadowOffset.Vector.X != 0.0f || ShadowOffset.Vector.Y != 0.0f) {
+@@ -203,7 +227,11 @@ void cFont::text(float x, float y, const char* str)
+ void cFont::text(float x, float y, const unsigned short* str)
+ {
+     cGraphicsMan* grMan = GrMan;
++#ifdef SSX3_PORT
++    grMan->m_pCurrentDrawState->m_textureState.m_texid[0] = port::letters_texture(getTextureID(), PortSharpTextureID);
++#else
+     grMan->m_pCurrentDrawState->m_textureState.m_texid[0] = getTextureID();
++#endif
+     t4Vector pos(x + Offset.Vector.X * Scale.Vector.X, y + Offset.Vector.Y * Scale.Vector.Y, 0.0f, 0.0f);
+ 
+     if (ShadowOffset.Vector.X != 0.0f || ShadowOffset.Vector.Y != 0.0f) {
+@@ -237,15 +265,15 @@ float cFont::textExtent(float sx, float sy, const char* str, tRect* rect, bool a
          const tGlyph* glyph = findChar(static_cast<unsigned char>(*str));
          if (glyph) {
              float advance = glyph->advance * sx;
@@ -18602,7 +18671,7 @@ index ca804bb..531ab74 100644
                  next = x + advance;
              }
              x = next;
-@@ -284,15 +285,15 @@ float cFont::textExtent(float sx, float sy, const unsigned short* str, tRect* re
+@@ -284,15 +312,15 @@ float cFont::textExtent(float sx, float sy, const unsigned short* str, tRect* re
          const tGlyph* glyph = findChar(*str);
          if (glyph) {
              float advance = glyph->advance * sx;
@@ -18623,7 +18692,7 @@ index ca804bb..531ab74 100644
                  next = x + advance;
              }
              x = next;
-@@ -437,7 +438,7 @@ void cFont::centertext(float x, float y, const unsigned short* str)
+@@ -437,7 +465,7 @@ void cFont::centertext(float x, float y, const unsigned short* str)
      text(x - textExtent(str, 0, false) * 0.5f, y, str);
  }
  
@@ -18632,7 +18701,7 @@ index ca804bb..531ab74 100644
  {
      cBXString buffer;
      buffer.vprintf(fmt, va);
-@@ -454,7 +455,7 @@ void cFont::righttext(float x, float y, const unsigned short* str)
+@@ -454,7 +482,7 @@ void cFont::righttext(float x, float y, const unsigned short* str)
      text(x - textExtent(str, 0, false), y, str);
  }
  
@@ -18642,7 +18711,7 @@ index ca804bb..531ab74 100644
      cBXString buffer;
      buffer.vprintf(fmt, va);
 diff --git a/src/render/font.h b/src/render/font.h
-index 2c88142..28b8e8f 100644
+index 2c88142..fba057e 100644
 --- a/src/render/font.h
 +++ b/src/render/font.h
 @@ -48,7 +48,7 @@ public:
@@ -18668,6 +18737,17 @@ index 2c88142..28b8e8f 100644
      void righttextf(float x, float y, const char* fmt, ...);
      // Width of str drawn at the given scale; fills rect with its bounds if rect isn't null.
      float textExtent(float sx, float sy, const char* str, tRect* rect, bool addCharAdvanceOnEnd) const;
+@@ -144,6 +144,10 @@ public:
+     /* 0x50 */ tARGB ShadowColor;
+     /* 0x60 */ int TextureID;
+     /* 0x64 */ char FontName[32];
++#ifdef SSX3_PORT
++    int PortSharpTextureID; // PORT: the larger sheet with sharp letters, and its pixels (game/font_letters.h)
++    void* PortSharpData;
++#endif
+ };
+ 
+ 
 diff --git a/src/render/graphicsman.cpp b/src/render/graphicsman.cpp
 index f21e858..2413f93 100644
 --- a/src/render/graphicsman.cpp
@@ -29407,16 +29487,12 @@ index 374fe2e..b59cd11 100644
  
  void cUIAnimationBank::setData(char* pData)
 diff --git a/src/ui/uiengine.cpp b/src/ui/uiengine.cpp
-index 9d9fb7c..b501983 100644
+index 9d9fb7c..fba2f09 100644
 --- a/src/ui/uiengine.cpp
 +++ b/src/ui/uiengine.cpp
-@@ -13,8 +13,12 @@
- #include "realmem.h"
+@@ -14,7 +14,8 @@
  #include "shape.h"
  #include <stdio.h>
-+#ifdef SSX3_PORT
-+#include "ps2/ui.h"
-+#endif
  
 -// This unit's .sdata string literals, for its functions linked from asm.
 +// This unit's .sdata string literals (global char arrays in retail; decompiled code refers to some by their D_
@@ -29424,27 +29500,6 @@ index 9d9fb7c..b501983 100644
  char D_004A4770[] = "%s.lui";
  char D_004A4778[] = "UITPage";
  char D_004A4780[] = "UI Font";
-@@ -117,6 +121,9 @@ void cUIEngine::update()
- cUITextureBank::~cUITextureBank()
- {
-     for (int i = 0; i < mNumTextureIDs; i++) {
-+#ifdef SSX3_PORT
-+        port_ui_pictures_gone(mpTexturesIDs[i]);
-+#endif
-         cGraphicsMan::TheGraphicsMan->RemoveTexture(mpTexturesIDs[i]);
-     }
-     delete[] mpTexturesIDs;
-@@ -152,6 +159,10 @@ void cUITextureBank::setData(const char* pShapeName, char* pData)
-         mpElements[j].mRight = entry->mRight;
-         mpElements[j].mHashID = entry->mHashID;
-         mpElements[j].mSourceShape = mpTexturesIDs[entry->mShape];
-+#ifdef SSX3_PORT
-+        port_ui_picture(mpElements[j].mSourceShape, entry->mHashID, entry->mLeft, entry->mTop, entry->mRight,
-+                        entry->mBottom);
-+#endif
-     }
- }
- 
 diff --git a/src/ui/uigroup.cpp b/src/ui/uigroup.cpp
 index 2fb6978..2df3345 100644
 --- a/src/ui/uigroup.cpp
