@@ -240,7 +240,7 @@ Final conventions will be set in Phase 0 and recorded in `docs/`. Until then:
 - Each session works in a git worktree of its own, `.claude/worktrees/<name>`, on a local branch of its own, with its own `build/`. Nobody edits or builds in another's, and only the session that does the merging works in the main folder.
 - Commit there as often as you like. Those branches are never pushed: the merging session merges a finished one into `main`, builds and tests the result, and pushes `main` alone (the owner's decision). Tell it the branch, what it does and what you didn't check. Merge `main` into your branch before that, and often in between.
 - The decomp clones, SDL and LLVM are shared through CMake's cache, so a new worktree is configured with `-DSSX3_UPSTREAM_DIR=<main folder>/upstream/ssx3 -DTRICKY_UPSTREAM_DIR=<main folder>/upstream/tricky -DFETCHCONTENT_SOURCE_DIR_SDL3=<main folder>/build/windows-msvc-debug/_deps/sdl3-src`. A session that doesn't need a game's module gives a folder that isn't there, which saves preparing and compiling it.
-- The prepared decomp trees (`build/ssx3`, `build/tricky`) are each worktree's own. Save the patch before every commit, as the others only get what is in it.
+- The prepared decomp trees (`build/ssx3`, `build/tricky`) are each worktree's own. Save the patch before every commit, as the others only get what is in it. After a merge the build prepares a tree again by itself when the patch changed, but only if the tree has no edits: with a warning about that in the build's output, the game was built from the old sources.
 
 ### Commits
 

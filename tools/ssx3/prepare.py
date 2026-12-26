@@ -178,6 +178,13 @@ def rmtree(path):
         shutil.rmtree(path, onerror=lambda f, p, e: (os.chmod(p, 0o666), f(p)))
 
 
+def has_edits(game):
+    """Whether the tree differs from what was prepared (sources.cmake is written after its commit). Edits kept with
+    --save-patch count too: whether a newer port.patch has them can't be told here."""
+    r = git(['status', '--porcelain'], game, check=False)
+    return r.returncode != 0 or any(line[3:] != 'sources.cmake' for line in r.stdout.splitlines())
+
+
 def prepare(args):
     out = os.path.abspath(args.out)
     upstream = os.path.abspath(args.upstream)
@@ -185,8 +192,13 @@ def prepare(args):
     stamp_path = os.path.join(out, 'prepared.stamp')
     stamp = '\n'.join(stamp_lines(args, commit))
     patch_stamp_path = os.path.join(out, 'patch.stamp')
-    if not args.force and os.path.exists(stamp_path) and open(stamp_path).read() == stamp:
-        if os.path.exists(patch_stamp_path) and open(patch_stamp_path).read() != file_hash(args.patch):
+    prepared = not args.force and os.path.exists(stamp_path) and open(stamp_path).read() == stamp
+    new_patch = os.path.exists(patch_stamp_path) and open(patch_stamp_path).read() != file_hash(args.patch)
+    if prepared and new_patch and not has_edits(os.path.join(out, 'game')):
+        print('port.patch has changed, and the tree has no edits of its own: preparing it again')
+        prepared = False
+    if prepared:
+        if new_patch:
             print(f'warning: port.patch is not the one the SSX 3 tree was made from or last saved to (pulled?). '
                   f'The tree in {os.path.join(out, "game")} is kept; run prepare.py --force to rebuild it from '
                   'port.patch (edits not saved with --save-patch are lost), or --save-patch to keep the tree\'s.')
