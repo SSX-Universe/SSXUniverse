@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <cstring>
 #include <utility>
 
@@ -58,18 +59,30 @@ int SurfaceOf(GroundKind kind, bool resets) {
 class CourseHere final : public ride::cCourseData {
 public:
   CourseHere(const Ground& ground, const std::optional<OwnCourse>& own) : ground_(ground), own_(own) {
-    float low = 1e9f;
     for (u32 i = 0; i < ground.PatchCount(); ++i) {
       const auto& c = ground.Patch(i).c;
       for (const float u : {0.0f, 1.0f}) {
         for (const float v : {0.0f, 1.0f}) {
           std::array<float, 4> p;
           for (size_t k = 0; k < 4; ++k) p[k] = ((c[4 * k].z * u + c[4 * k + 1].z) * u + c[4 * k + 2].z) * u + c[4 * k + 3].z;
-          low = std::min(low, ((p[0] * v + p[1]) * v + p[2]) * v + p[3]);
+          const float z = ((p[0] * v + p[1]) * v + p[2]) * v + p[3];
+          const auto [square, added] = lowest_.try_emplace(SquareOf({c[15].x, c[15].y, z}), z);
+          if (!added) square->second = std::min(square->second, z);
+          low_ = std::min(low_, z);
         }
       }
     }
-    if (low < 1e8f) Bottom = low * 100.0f;
+  }
+  float bottomAt(const t4Vector& position) const override {
+    float low = 1e9f;
+    if (!own_) {
+      const auto [x, y] = SquareOf(ToVec3(position) * kMetres);
+      for (i32 i = 0; i < 9; ++i) {
+        if (const auto near = lowest_.find({x + i % 3 - 1, y + i / 3 - 1}); near != lowest_.end()) low = std::min(low, near->second);
+      }
+    }
+    if (low > 1e8f) low = low_;
+    return low < 1e8f ? low * 100.0f : -1e10f;
   }
   void Meet(CourseLife* life) { life_ = life; }
 
@@ -82,14 +95,33 @@ public:
       return hit.along;
     }
     const auto* rider = dynamic_cast<const ride::cWorldBoarder*>(&test);
-    if (!rider || !Touching(*rider->st)) return -1.0f;
-    touches_.clear();
-    ground_.TouchesGround(body_, rider->HasIgnoredNormal ? ToVec3(rider->IgnoredNormal) : Vec3{}, touches_);
-    const Touch* touch = Deepest(*rider);
-    if (!touch) return -1.0f;
-    Found(touch->place, touch->normal, touch->solid, ride::kHITTYPE_TERRAIN, info);
-    info.Stype = Surface(touch->patch, touch->solid);
-    return touch->depth * 100.0f;
+    if (!rider || !Finite(ToVec3(rider->st->boundCen))) return -1.0f;
+    // The game's terrainIntersect.
+    const float ideal = rider->GetIdealParam();  // below 0 the first hit will do
+    float best = 1.0e20f;                        // no hit yet
+    ride::cWorldBoarder body = *rider;
+    t4Vector point, normal;
+    float t = 0.0f;
+    const auto better = [&] { return std::abs(t - ideal) < std::abs(best - ideal) && !body.IsIgnored(normal, t); };
+    near_.clear();
+    ground_.PatchesNear(ToVec3(rider->boxMin) * kMetres, ToVec3(rider->boxMax) * kMetres, near_);
+    for (const u32 patch : near_) {
+      if (!body.IsPatchInt(ground_.PatchPoints(patch), point, normal, t) || !better()) continue;
+      Found(ToVec3(point) * kMetres, ToVec3(normal), -1, ride::kHITTYPE_TERRAIN, info);
+      info.Stype = Surface(patch, -1);
+      if (ideal < 0.0f) return t;
+      best = t;
+    }
+    near_.clear();
+    ground_.SolidsNear(ToVec3(rider->boxMin) * kMetres, ToVec3(rider->boxMax) * kMetres, true, near_);
+    for (const u32 solid : near_) {
+      if (!body.IsSolidInt(ground_.Shape(solid), ground_.PlaceNow(solid), ground_.Solid(static_cast<i32>(solid)).size, point, normal, t) || !better()) continue;
+      Found(ToVec3(point) * kMetres, ToVec3(normal), static_cast<i32>(solid), ride::kHITTYPE_TERRAIN, info);
+      info.Stype = Surface(ground_.GroundOf(solid), static_cast<i32>(solid));
+      if (ideal < 0.0f) return t;
+      best = t;
+    }
+    return best == 1.0e20f ? -1.0f : best;
   }
 
   float hitObject(const ride::cWorldIntersectType& test, ride::tIntersectInfo& info) override {
@@ -103,15 +135,20 @@ public:
       return hit->along;
     }
     const auto* rider = dynamic_cast<const ride::cWorldBoarder*>(&test);
-    if (!rider || !Touching(*rider->st)) return -1.0f;
-    touches_.clear();
-    ground_.TouchesThings(body_, touches_);
-    const Touch* touch = Deepest(*rider);
-    if (!touch) return -1.0f;
-    Found(touch->place, touch->normal, touch->solid, ride::kHITTYPE_MODEL, info);
-    depth_ = touch->depth, bounce_ = touch->bounce;
-    if (info.Inst) info.Inst->Elasticity = touch->bounce;
-    return touch->depth * 100.0f;
+    if (!rider || !Finite(ToVec3(rider->st->boundCen))) return -1.0f;
+    // The game's staticObjectIntersect: the first one that is hit.
+    t4Vector point, normal;
+    float t = 0.0f;
+    near_.clear();
+    ground_.SolidsNear(ToVec3(rider->boxMin) * kMetres, ToVec3(rider->boxMax) * kMetres, false, near_);
+    for (const u32 solid : near_) {
+      const CourseSolid& is = ground_.Solid(static_cast<i32>(solid));
+      if (!rider->IsSolidInt(ground_.Shape(solid), ground_.PlaceNow(solid), is.size, point, normal, t)) continue;
+      Found(ToVec3(point) * kMetres, ToVec3(normal), static_cast<i32>(solid), ride::kHITTYPE_MODEL, info);
+      depth_ = t * kMetres;
+      return t;
+    }
+    return -1.0f;
   }
 
   bool findRail(const t4Vector& position, ride::tIntersectInfo& info) override {
@@ -169,6 +206,11 @@ public:
   }
 
 private:
+  // Of 256 metres of the map a side.
+  static std::pair<i32, i32> SquareOf(Vec3 place) {
+    const auto along = [](float v) { return static_cast<i32>(std::floor(std::clamp(v, -1e6f, 1e6f) / 256.0f)); };
+    return {along(place.x), along(place.y)};
+  }
   static bool Good(int surface) { return surface >= 0 && surface < ride::eST_Num && surface != ride::eST_NoCollision; }
   int Surface(u32 patch, i32 solid) const {
     int known = -1;
@@ -189,36 +231,16 @@ private:
     inst = {.Solid = solid, .Mass = 1000.0f, .Elasticity = ground_.Solid(solid).bounce, .IsSolid = true, .Rebounds = true};
     info.Inst = &inst;
   }
-  // The balls of a body that count now.
-  bool Touching(const ride::cBoarderSphereTree& tree) {
-    size_t count = 0;
-    for (int i = 0; i < tree.Count && count < balls_.size(); ++i) {
-      if ((tree.sphMask >> i & 1) != 0) balls_[count++] = {ToVec3(tree.Spheres[i].Center) * kMetres, tree.Spheres[i].Radius * kMetres};
-    }
-    const Ball around{ToVec3(tree.boundCen) * kMetres, tree.boundRad * kMetres};
-    if (count == 0) balls_[count++] = around;
-    body_ = {around, {balls_.data(), count}};
-    return Finite(around.centre);
-  }
-  const Touch* Deepest(const ride::cWorldBoarder& rider) const {
-    const Touch* most = nullptr;
-    for (const Touch& t : touches_) {
-      if (rider.FrontOnly && !(Dot(body_.around.centre - t.place, t.normal) > 0.0f)) continue;
-      if (!most || t.depth > most->depth) most = &t;
-    }
-    return most;
-  }
-
   const Ground& ground_;
   const std::optional<OwnCourse>& own_;
   CourseLife* life_ = nullptr;
+  std::map<std::pair<i32, i32>, float> lowest_;  // the ground of each square
+  float low_ = 1e9f;                             // and of them all
   std::vector<GroundHit> hits_;
-  std::vector<Touch> touches_;
-  std::array<Ball, ride::NUM_BOARDER_SPHERES> balls_;
-  Body body_;
+  std::vector<u32> near_;
   std::array<ride::tInstanceRecord, 32> found_{};
   size_t next_ = 0;
-  float depth_ = 0.0f, bounce_ = 0.0f;
+  float depth_ = 0.0f;
 };
 
 // The way down of another game's course, as this game's paths.

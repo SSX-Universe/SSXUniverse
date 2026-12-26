@@ -4,6 +4,7 @@
 #include "show.h"
 #include "song.h"
 #include "sounds.h"
+#include "world_stream.h"
 #include "ubers.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
@@ -28,11 +29,14 @@
 #include "rider_shade.h"
 #include "riders.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <random>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace ssx;
@@ -1019,6 +1023,35 @@ SolidShape TriangleBox(Vec3 half) {
   for (u32 i = 0; i < 8; ++i) s.points.push_back({(i & 1) != 0 ? half.x : -half.x, (i & 2) != 0 ? half.y : -half.y, (i & 4) != 0 ? half.z : -half.z});
   s.faces = {{0, 2, 1}, {1, 2, 3}, {4, 5, 6}, {5, 7, 6}, {0, 1, 4}, {1, 5, 4}, {2, 6, 3}, {3, 6, 7}, {0, 4, 2}, {2, 4, 6}, {1, 3, 5}, {3, 7, 5}};
   return s;
+}
+
+// Where riders stand who are put beside or behind a place on it, and what a game's own tests of bodies go by.
+SSX_TEST(GroundSaysWhatIsNearAndWhereToStand) {
+  std::vector<GroundPatch> patches = Slope(3, 2, 0.5f);  // half a metre down for each along x
+  const std::vector<SolidShape> shapes{TriangleBox({1, 1, 1})};
+  Placement at;
+  at.offset = {45, 10, 0};
+  const Ground ground(patches, shapes, {{{.shape = 0, .place = at, .size = 3.0f}, {.shape = 0, .place = at, .ridden = true}}});
+  Vec3 stands = ground.Onto({40, 10, -18.0f}, 5.0f);
+  CHECK(Near(stands.x, 40) && Near(stands.y, 10) && Near(stands.z, -20));
+  stands = ground.Onto({40, 10, -23.0f}, 5.0f);  // from below, too
+  CHECK(Near(stands.z, -20));
+  CHECK(Near(ground.Onto({40, 10, -30}, 5.0f).z, -30) && Near(ground.Onto({-40, 10, 7}, 5.0f).z, 7));  // too far, and none
+  std::vector<u32> found;
+  ground.PatchesNear({44, 9, -100}, {46, 11, 100}, found);
+  CHECK(found.size() == 1 && found[0] == 2);
+  const auto points = ground.PatchPoints(2);
+  CHECK(points.size() == 100 && std::ranges::all_of(points, [](Vec3 p) { return Near(p.z, p.x * -0.5f); }));
+  found.clear();
+  ground.PatchesNear({-20, 0, -100}, {-10, 10, 100}, found);
+  CHECK(found.empty());
+  ground.SolidsNear({47.5f, 9, -1}, {48.5f, 11, 1}, false, found);  // three times its size
+  CHECK(found.size() == 1 && ground.Solid(static_cast<i32>(found[0])).size == 3.0f && ground.Shape(found[0]).faces.size() == 12 && Near(ground.PlaceNow(found[0]).offset.x, 45));
+  found.clear();
+  ground.SolidsNear({47.5f, 9, -1}, {48.5f, 11, 1}, true, found);
+  CHECK(found.empty());
+  ground.SolidsNear({45, 9, -1}, {46, 11, 1}, true, found);
+  CHECK(found.size() == 1 && ground.Solid(static_cast<i32>(found[0])).ridden);
 }
 
 SSX_TEST(SolidThingsAreMet) {
@@ -2816,6 +2849,75 @@ std::vector<u8> TestArchive(const std::vector<std::pair<std::string, std::vector
   big.U32(4, static_cast<u32>(big.bytes.size()));
   return big.bytes;
 }
+
+// The world's index, with one section and a tree of one node, and a stream of `count` blocks of which the last has the tag ENDS.
+std::vector<u8> TestWorld(u32 count) {
+  Blob index, stream;
+  index.U32(8, 1), index.U32(12, 1), index.U32(16, 0);
+  const size_t node = (0x50 + 0x58 + 15) & ~size_t{15};
+  for (const size_t at : {size_t{0x50}, size_t{0x54}, size_t{0x58}}) index.U32(node + at, 0xFFFFFFFF);
+  index.U32(node + 0x5C, 0);
+  for (u32 i = 0; i < count; ++i) {
+    stream.Add(i + 1 < count ? std::vector<u8>{'M', 'O', 'R', 'E'} : std::vector<u8>{'E', 'N', 'D', 'S'});
+    stream.U32(stream.bytes.size(), 16);
+    stream.U32(stream.bytes.size(), i), stream.U32(stream.bytes.size(), 0);
+  }
+  return TestArchive({{"data/worlds/bam.sdb", index.bytes}, {"data/worlds/bam.ssb", stream.bytes}, {"data/worlds/other.bin", {1, 2, 3}}});
+}
+
+}  // namespace
+
+// What a race rides into is read beside it: nothing waits unless it says so, and nothing comes in another order.
+SSX_TEST(TheWorldIsReadAhead) {
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "ssx_test_world_stream";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir / "DATA" / "WORLDS");
+  const std::string big = (dir / "DATA" / "WORLDS" / "BAM.BIG").string();
+  constexpr u32 kBlocks = 100, kEnds = 0x53444E45;  // more than are read ahead at once
+  const std::vector<u8> bytes = TestWorld(kBlocks);
+  CHECK(platform::WriteFile(big, {reinterpret_cast<const char*>(bytes.data()), bytes.size()}));
+  {
+    ssx3::WorldStream world;
+    std::string why;
+    CHECK(world.Open(big, &why));
+    const auto number = [](const u8* block) { return block[8] | u32{block[9]} << 8; };
+    CHECK(world.Ended() && !world.Next() && world.Queue("|data/worlds/none.ssb", 0, kEnds) == 0);
+    world.Hurry(true);
+    CHECK(world.Queue("|data/worlds/bam.ssb", 0, kEnds) == 1);
+    for (u32 i = 0; i < kBlocks; ++i) {
+      CHECK(!world.Ended());
+      const u8* block = world.Next();
+      CHECK(block && number(block) == i);
+    }
+    CHECK(world.Ended() && !world.Next());
+    // Another begun before the first is done: only its own blocks come.
+    for (u32 from = 0; from < 40; ++from) {
+      CHECK(world.Queue("|data/worlds/bam.ssb", from * 16, kEnds) == 1);
+      const u8* block = world.Next();
+      CHECK(block && number(block) == from);
+    }
+    world.Cancel();
+    CHECK(world.Ended() && !world.Next());
+    // Without hurry, it comes when it has been read.
+    world.Hurry(false);
+    CHECK(world.Queue("|data/worlds/bam.ssb", 0, kEnds) == 1);
+    u32 seen = 0;
+    for (int tries = 0; tries < 5000 && !world.Ended(); ++tries) {
+      if (const u8* block = world.Next()) CHECK(number(block) == seen++);
+      else std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK_EQ(seen, kBlocks);
+    // A stream that breaks off ends there.
+    world.Hurry(true);
+    CHECK(world.Queue("|data/worlds/bam.ssb", kBlocks * 16 - 4, kEnds) == 1 && !world.Next() && world.Ended());
+    const int later = world.LoadLater("|data/worlds/other.bin");
+    CHECK(later != 0 && world.Ready(later) && world.LoadLater("|data/worlds/none.bin") == 0);
+    CHECK(world.Queue("|data/worlds/bam.ssb", 0, kEnds) == 1);  // left while it reads
+  }
+  std::filesystem::remove_all(dir);
+}
+
+namespace {
 
 void TestText(Blob& b, size_t at, const std::string& text) {
   for (size_t i = 0; i <= text.size(); ++i) b.U8(at + i, i < text.size() ? static_cast<u8>(text[i]) : 0u);

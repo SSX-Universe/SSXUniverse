@@ -328,7 +328,7 @@ void cBoarder::update()
             resetToPath(kResetHeight);
             AirBounceyFactor = 0.0f;
         }
-        if (Position.Vector.Z < gCourseData.Bottom - 10000.0f) {
+        if (Position.Vector.Z < gCourseData.bottomAt(Position) - 10000.0f) { // ONLINE: gCourseData.Bottom
             IsResetFree = 1;
             resetToPath(kResetHeight);
         }

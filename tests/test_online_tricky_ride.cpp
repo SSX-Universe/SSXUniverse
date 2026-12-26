@@ -2,6 +2,7 @@
 #include "race_stage.h"
 #include "thrown.h"
 #include "input/padcache.h"
+#include "intersect/worldboarder.h"
 #include "render/particleemitter.h"
 #include "test_framework.h"
 
@@ -102,4 +103,40 @@ SSX_TEST(TrickyGetsTheButtonsThatAreHeld) {
   RideInput pulled;
   pulled.leftTrigger = 1.0f;
   CHECK(tricky::PadButtons(pulled) == ride::PAD_LSHIFT2);
+}
+
+// A rider's body against what stands on a course, by Tricky's own tests: centimetres there, metres in the ground.
+SSX_TEST(TrickyBodiesAreHeldByWhatTheyHit) {
+  ride::cBoarderSphereTree tree;
+  tree.init(1.0f);
+  const auto stand = [&](float x, float y, float z) {
+    tree.boundCen = ride::t4Vector(x, y, z, 1.0f);
+    for (int i = 0; i < tree.Count; ++i) tree.Spheres[i].Center = tree.boundCen;
+  };
+  const Placement here;
+  ride::t4Vector point, normal;
+  float t = 0.0f;
+  const auto hits = [&](const SolidShape& shape) { return ride::cWorldBoarder(&tree, false).IsSolidInt(shape, here, 1.0f, point, normal, t); };
+  // A wall facing +x, which holds from its front, and from behind only where the course says so.
+  SolidShape wall{.points = {{0, -5, -5}, {0, 5, -5}, {0, 0, 10}}, .faces = {{0, 1, 2}}, .low = {0, -5, -5}, .high = {0, 5, 10}};
+  stand(10, 0, 0);
+  CHECK(hits(wall) && normal.Vector.X > 0.99f && t > 0.0f);
+  stand(200, 0, 0);
+  CHECK(!hits(wall));
+  wall.bothSides = true;
+  stand(-10, 0, 0);
+  CHECK(hits(wall) && normal.Vector.X < -0.99f && t > 0.0f);
+  // A ball: away from its middle, however deep.
+  const SolidShape ball{.balls = {{{0, 0, 0}, 1.0f}}, .low = {-1, -1, -1}, .high = {1, 1, 1}};
+  stand(110, 0, 0);
+  CHECK(hits(ball) && normal.Vector.X > 0.99f);
+  const float shallow = t;
+  stand(20, 0, 0);
+  CHECK(hits(ball) && normal.Vector.X > 0.99f && t > shallow + 50.0f);
+  // A box, from inside near its side.
+  const SolidShape box{.low = {-1, -1, -1}, .high = {1, 1, 1}};
+  stand(90, 0, 0);
+  CHECK(hits(box) && normal.Vector.X > 0.99f && t > 0.0f);
+  stand(400, 0, 0);
+  CHECK(!hits(box) && !hits(ball));
 }

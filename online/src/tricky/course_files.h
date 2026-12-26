@@ -82,4 +82,22 @@ constexpr bool RidersTurnTo(int surface) {
   return surface != game::eST_Undefined && surface != game::eST_Reset && surface != 6 && surface != game::eST_Rock_WipeOut && surface != game::eST_NoCollision;
 }
 
+// The game's kinds of surface (util/surfprop.h). Those without a known name go by how they ride.
+constexpr GroundKind KindOf(int surface) {
+  switch (surface) {
+    case game::eST_Snow_Loose: return GroundKind::LooseSnow;
+    case game::eST_Snow_Powder: return GroundKind::Powder;
+    case game::eST_Snow_DeepPowder: return GroundKind::DeepPowder;
+    case game::eST_Ice_Surface: return GroundKind::Ice;
+    case 7: case 8: return GroundKind::Slush;  // a board sinks in, and nothing holds it
+    case game::eST_Rock_Surface: return GroundKind::Rock;
+    case game::eST_Rock_WipeOut: return GroundKind::Hazard;
+    case 11: return GroundKind::Water;  // hardly any grip, and no edge digs in
+    case game::eST_Wood_Surface: return GroundKind::Wood;
+    case game::eST_Metal_Surface: case game::eST_Chute: case game::eST_Chute_Plain: return GroundKind::Metal;  // pipes and slides: sparks, and no snow (cBoardSpray)
+    case game::eST_Glass_Surface: return GroundKind::Glass;
+    default: return GroundKind::PackedSnow;
+  }
+}
+
 }  // namespace ssx::online::tricky

@@ -244,6 +244,7 @@ std::unique_ptr<CourseWorld> CourseWorld::Open(const std::string& bigPath, int l
 
   game::cWorldCache& cache = *w->world_->m_pWorldCache;
   cache.m_StreamMan.limitBandWidth(false);
+  w->stream_.Hurry(true);
   const auto where = static_cast<game::eBELocationID>(location);
   w->location_ = location;
   w->sections_->activate(where, game::kSMMode_None);
@@ -257,6 +258,7 @@ std::unique_ptr<CourseWorld> CourseWorld::Open(const std::string& bigPath, int l
     w->world_->update();
   }
   cache.m_StreamMan.limitBandWidth(true);
+  w->stream_.Hurry(false);
   if (!w->sections_->isLoaded(where)) {
     if (error) *error = std::format("the world's location {} doesn't load", location);
     return nullptr;
@@ -447,6 +449,7 @@ void CourseWorld::Wait() {
   const bool section = !sections_->m_bStreamReady;
   game::cWorldCache& cache = *world_->m_pWorldCache;
   cache.m_StreamMan.limitBandWidth(false);
+  stream_.Hurry(true);
   bool flush = true;
   int steps = 0;
   // As in Open: never longer than it takes to read the whole world, so a damaged file can't keep the race waiting.
@@ -462,6 +465,7 @@ void CourseWorld::Wait() {
     }
   }
   cache.m_StreamMan.limitBandWidth(true);
+  stream_.Hurry(false);
   if (steps > kMostSteps) log::Warn("SSX 3: the course around the rider doesn't load; the race goes on without it");
   else log::Debug("SSX 3: waited {} steps for {} at ({:.0f}, {:.0f}, {:.0f})", steps, section ? "a section" : "the course around the view", focusAt_.x, focusAt_.y, focusAt_.z);
 }
@@ -473,6 +477,7 @@ void CourseWorld::StreamIn(const game::t4Vector& at, float times) {
   world_->setStreamFocus(game::kStreamFocus_0, at, focus);
   game::cWorldCache& cache = *world_->m_pWorldCache;
   cache.m_StreamMan.limitBandWidth(false);
+  stream_.Hurry(true);
   // As in Open: never longer than it takes to read the whole world, so a damaged file can't keep the race waiting.
   constexpr int kMostSteps = 100000;
   // Farther than the game asks for there may be nothing more to come, so that only goes on while something does.
@@ -488,6 +493,7 @@ void CourseWorld::StreamIn(const game::t4Vector& at, float times) {
     if (times > 1.0f && radius >= enough / times && since > kMostForNothing) break;
   }
   cache.m_StreamMan.limitBandWidth(true);
+  stream_.Hurry(false);
   if (steps > 1) log::Debug("SSX 3: {:.0f} cm around ({:.0f}, {:.0f}, {:.0f}) streamed in, in {} steps", radius, at.x, at.y, at.z, steps);
 }
 

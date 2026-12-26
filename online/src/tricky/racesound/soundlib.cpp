@@ -412,7 +412,9 @@ struct SoundLibrary::Inside {
     for (auto& [id, c] : mixer->channels) {
       if (c.voice) Say(c);
     }
-    if (!mixes) stage->SetMusic(mixer, 1.0f), mixes = true;
+    // Not for voices alone: the songs are another game's then.
+    if (!mixes && std::any_of(mixer->channels.begin(), mixer->channels.end(), [](const auto& c) { return !c.second.voice && !c.second.requests.empty(); }))
+       stage->SetMusic(mixer, 1.0f), mixes = true;
   }
 };
 
@@ -461,8 +463,13 @@ void SoundLibrary::Flush() { in_->Flush(); }
 void SoundLibrary::Silence() {
   Inside& in = *in_;
   if (in.stage) {
-    in.stage->StopAll(0.02f);
-    in.stage->SetMusic(nullptr, 0.0f);
+    // Only its own: another game's sounds can be on the stage as well.
+    for (const auto& [handle, s] : in.sounds) in.stage->Stop(s.id, 0.02f);
+    {
+      std::lock_guard<std::mutex> guard(in.mixer->lock);
+      for (auto& [id, c] : in.mixer->channels) in.stage->Stop(std::exchange(c.saying, 0), 0.02f);
+    }
+    if (in.mixes) in.stage->SetMusic(nullptr, 0.0f);
   }
   in.mixes = false;
   in.sounds.clear();

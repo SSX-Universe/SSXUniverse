@@ -239,6 +239,277 @@ bool cBoarderSphereTree::IsRiderCollision(const cBoarderSphereTree& other, t4Vec
     return false;
 }
 
+// Whether point lies inside the triangle a, b, c (intersect/treedef.cpp). ONLINE: as the game's micro code works it out.
+static bool gIsPointInsideTri(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& point, float)
+{
+    t4Vector ab = b - a;
+    t4Vector n = ab % (c - a);
+    return (ab % (point - a)) * n >= 0.0f && ((c - b) % (point - b)) * n >= 0.0f && ((a - c) % (point - c)) * n >= 0.0f;
+}
+
+// Whether a sphere touches a box from the inside of one of its slabs: for each axis on which the centre lies within the
+// box's other two extents, takes the nearer face the sphere reaches (intersect/treedef.cpp).
+static bool gIsBoxSphereInt(const t3Vector& bMin, const t3Vector& bMax, const t4Vector& cen, float rad, t4Vector& ipos,
+                     t4Vector& inorm, float& param)
+{
+    const float kBoxSphereInfinity = 1e30f;
+    float minP;
+    float maxP;
+    param = kBoxSphereInfinity;
+    if (cen.Vector.Y >= bMin.Vector.Y && cen.Vector.Y <= bMax.Vector.Y &&
+        cen.Vector.Z >= bMin.Vector.Z && cen.Vector.Z <= bMax.Vector.Z) {
+        minP = cen.Vector.X - bMin.Vector.X + rad;
+        maxP = bMax.Vector.X - cen.Vector.X + rad;
+        if (minP >= 0.0f && maxP >= 0.0f) {
+            if (minP < param) {
+                ipos = cen;
+                ipos.Vector.X = bMin.Vector.X;
+                param = minP;
+                inorm = t4Vector(-1.0f, 0.0f, 0.0f, 0.0f);
+            }
+            if (maxP < param) {
+                ipos = cen;
+                ipos.Vector.X = bMax.Vector.X;
+                param = maxP;
+                inorm = t4Vector(1.0f, 0.0f, 0.0f, 0.0f);
+            }
+        }
+    }
+    if (cen.Vector.X >= bMin.Vector.X && cen.Vector.X <= bMax.Vector.X &&
+        cen.Vector.Z >= bMin.Vector.Z && cen.Vector.Z <= bMax.Vector.Z) {
+        minP = cen.Vector.Y - bMin.Vector.Y + rad;
+        maxP = bMax.Vector.Y - cen.Vector.Y + rad;
+        if (minP >= 0.0f && maxP >= 0.0f) {
+            if (minP < param) {
+                ipos = cen;
+                ipos.Vector.Y = bMin.Vector.Y;
+                param = minP;
+                inorm = t4Vector(0.0f, -1.0f, 0.0f, 0.0f);
+            }
+            if (maxP < param) {
+                ipos = cen;
+                ipos.Vector.Y = bMax.Vector.Y;
+                param = maxP;
+                inorm = t4Vector(0.0f, 1.0f, 0.0f, 0.0f);
+            }
+        }
+    }
+    if (cen.Vector.Y >= bMin.Vector.Y && cen.Vector.Y <= bMax.Vector.Y &&
+        cen.Vector.X >= bMin.Vector.X && cen.Vector.X <= bMax.Vector.X) {
+        minP = cen.Vector.Z - bMin.Vector.Z + rad;
+        maxP = bMax.Vector.Z - cen.Vector.Z + rad;
+        if (minP >= 0.0f && maxP >= 0.0f) {
+            if (minP < param) {
+                ipos = cen;
+                ipos.Vector.Z = bMin.Vector.Z;
+                param = minP;
+                inorm = t4Vector(0.0f, 0.0f, -1.0f, 0.0f);
+            }
+            if (maxP < param) {
+                ipos = cen;
+                ipos.Vector.Z = bMax.Vector.Z;
+                param = maxP;
+                inorm = t4Vector(0.0f, 0.0f, 1.0f, 0.0f);
+            }
+        }
+    }
+    return param != kBoxSphereInfinity;
+}
+
+// Descriptive name: whether the sphere (squared radius radSq) reaches the segment from p along edge: offset is the sphere's
+// centre relative to p and distSq its squared length.
+static inline bool EdgeHitsSphere(const t4Vector& offset, float distSq, const t4Vector& edge, float radSq)
+{
+    float length = ~edge;
+    float along = (offset * edge) / length;
+    if (along < 0.0f) {
+        return false;
+    }
+    float perpSq = distSq - along * along;
+    if (radSq < perpSq) {
+        return false;
+    }
+    if (length < along - EA::Math::fSqrt(radSq - perpSq)) {
+        return false;
+    }
+    return true;
+}
+
+// Descriptive name: whether the sphere at centre with radius touches the triangle a, b, c: point (the centre dropped
+// onto the plane) is inside it, the corner a is within the radius, or one of the three edges is.
+static inline int SphereTouchesTri(const t4Vector& centre, float radius, const t4Vector& a, const t4Vector& b,
+                                   const t4Vector& c, const t4Vector& point)
+{
+    if (gIsPointInsideTri(a, b, c, point, 0.0001f)) {
+        return 1;
+    }
+    float radSq = radius * radius;
+    t4Vector fromA = centre - a;
+    float distSqA = fromA * fromA;
+    if (distSqA < radSq) {
+        return 1;
+    }
+    if (EdgeHitsSphere(fromA, distSqA, b - a, radSq)) {
+        return 1;
+    }
+    if (EdgeHitsSphere(fromA, distSqA, c - a, radSq)) {
+        return 1;
+    }
+    t4Vector fromB = centre - b;
+    if (EdgeHitsSphere(fromB, fromB * fromB, c - b, radSq)) {
+        return 1;
+    }
+    return 0;
+}
+
+// Tests the active spheres against a one-sided triangle; reports the deepest overlap (PSP name and signature).
+bool cBoarderSphereTree::IsTriCollision(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& n,
+                                      t4Vector& overlap, t4Vector& ipos)
+{
+    float dist = n * (boundCen - a);
+    float radius = boundRad;
+    if (radius < EA::Math::fAbs(dist)) {
+        return false;
+    }
+    t4Vector point = boundCen - n * dist;
+    if (!SphereTouchesTri(boundCen, radius, a, b, c, point)) {
+        return false;
+    }
+    if (sphMask == 0) {
+        overlap = n * (radius - dist);
+        ipos = point;
+        return true;
+    }
+    float best = 1.0e10f;
+    for (int i = 0; i < Count; i++) {
+        if (!(sphMask & (1 << i))) {
+            continue;
+        }
+        dist = n * (Spheres[i].Center - a);
+        radius = Spheres[i].Radius;
+        if (dist < radius && dist < best) {
+            point = Spheres[i].Center - n * dist;
+            if (SphereTouchesTri(Spheres[i].Center, radius, a, b, c, point)) {
+                overlap = n * (radius - dist);
+                ipos = point;
+                best = dist;
+            }
+        }
+    }
+    return best != 1.0e10f;
+}
+
+bool cBoarderSphereTree::IsTriFrontCollision(const t4Vector& a, const t4Vector& b, const t4Vector& c, const t4Vector& n,
+                                      t4Vector& overlap, t4Vector& ipos)
+{
+    float dist = n * (boundCen - a);
+    float radius = boundRad;
+    if (dist < 0.0f) {
+        return false;
+    }
+    if (radius < dist) {
+        return false;
+    }
+    t4Vector point = boundCen - n * dist;
+    if (!SphereTouchesTri(boundCen, radius, a, b, c, point)) {
+        return false;
+    }
+    if (sphMask == 0) {
+        overlap = n * (radius - dist);
+        ipos = point;
+        return true;
+    }
+    float best = 1.0e10f;
+    for (int i = 0; i < Count; i++) {
+        if (!(sphMask & (1 << i))) {
+            continue;
+        }
+        dist = n * (Spheres[i].Center - a);
+        radius = Spheres[i].Radius;
+        if (dist < radius && dist < best) {
+            point = Spheres[i].Center - n * dist;
+            if (SphereTouchesTri(Spheres[i].Center, radius, a, b, c, point)) {
+                overlap = n * (radius - dist);
+                ipos = point;
+                best = dist;
+            }
+        }
+    }
+    return best != 1.0e10f;
+}
+
+// Tests the active spheres against a triangle from either side (the normal is flipped when the bound sphere is
+// behind it); reports the deepest overlap (PSP name and signature).
+bool cBoarderSphereTree::Is2SidedTriCollision(const t4Vector& a, const t4Vector& b, const t4Vector& c,
+                                              const t4Vector& n, t4Vector& overlap, t4Vector& ipos)
+{
+    t4Vector flipped = n;
+    float dist = flipped * (boundCen - a);
+    float radius = boundRad;
+    if (radius < EA::Math::fAbs(dist)) {
+        return false;
+    }
+    if (dist < 0.0f) {
+        dist = -dist;
+        flipped = -1.0f * flipped;
+    }
+    t4Vector point = boundCen - flipped * dist;
+    if (!SphereTouchesTri(boundCen, radius, a, b, c, point)) {
+        return false;
+    }
+    if (sphMask == 0) {
+        overlap = flipped * (radius - dist);
+        ipos = point;
+        return true;
+    }
+    float best = 1.0e10f;
+    for (int i = 0; i < Count; i++) {
+        if (!(sphMask & (1 << i))) {
+            continue;
+        }
+        dist = flipped * (Spheres[i].Center - a);
+        radius = Spheres[i].Radius;
+        if (dist < radius && dist < best) {
+            point = Spheres[i].Center - flipped * dist;
+            if (SphereTouchesTri(Spheres[i].Center, radius, a, b, c, point)) {
+                overlap = flipped * (radius - dist);
+                ipos = point;
+                best = dist;
+            }
+        }
+    }
+    return best != 1.0e10f;
+}
+
+// Tests the box against the bounding sphere, then once more for each active sphere, keeping the deepest hit. The
+// repeated test uses the bounding sphere as well, which looks like a mistake of the game's.
+bool cBoarderSphereTree::IsBoxCollision(const t3Vector& bMin, const t3Vector& bMax, t4Vector& overlap, t4Vector& ipos)
+{
+    t4Vector position;
+    t4Vector normal;
+    float depth;
+    if (!gIsBoxSphereInt(bMin, bMax, boundCen, boundRad, position, normal, depth)) {
+        return false;
+    }
+    if (sphMask == 0) {
+        overlap = depth * normal;
+        ipos = position;
+        return true;
+    }
+    float best = -1.0f;
+    for (int i = 0; i < Count; i++) {
+        if (!(sphMask & (1 << i))) {
+            continue;
+        }
+        if (gIsBoxSphereInt(bMin, bMax, boundCen, boundRad, position, normal, depth) && depth > best) {
+            overlap = depth * normal;
+            ipos = position;
+            best = depth;
+        }
+    }
+    return best != -1.0f;
+}
+
 // overlap gets the push out of the sphere and position the contact point.
 bool cBoarderSphereTree::IsSphereCollision(const t4Vector& center, float radius, t4Vector& overlap, t4Vector& position)
 {

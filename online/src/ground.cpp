@@ -345,6 +345,33 @@ void Ground::TouchesGround(const Body& body, Vec3 floor, std::vector<Touch>& tou
   ForSolids(low, high, true, [&](const Standing& solid, const SolidShape& shape) { TouchesSolid(body, &floor, solid, shape, touches); });
 }
 
+void Ground::PatchesNear(Vec3 low, Vec3 high, std::vector<u32>& patches) const {
+  if (!std::isfinite(Dot(low, low)) || !std::isfinite(Dot(high, high))) return;
+  const size_t before = patches.size();
+  const i32 x0 = Square(low.x), y0 = Square(low.y);
+  for (i32 x = x0; x <= Square(high.x); ++x) {
+    for (i32 y = y0; y <= Square(high.y); ++y) {
+      const auto found = squares_.find(SquareKey(x, y));
+      if (found == squares_.end()) continue;
+      for (const u32 index : found->second) {
+        const Cell& cell = patches_[index];
+        if (Apart(low, high, cell.low, cell.high) || x != std::max(x0, Square(cell.low.x)) || y != std::max(y0, Square(cell.low.y))) continue;
+        patches.push_back(index);
+      }
+    }
+  }
+  std::sort(patches.begin() + static_cast<std::ptrdiff_t>(before), patches.end());
+}
+
+void Ground::SolidsNear(Vec3 low, Vec3 high, bool ridden, std::vector<u32>& solids) const {
+  if (!std::isfinite(Dot(low, low)) || !std::isfinite(Dot(high, high))) return;
+  const size_t before = solids.size();
+  ForSolids(low, high, ridden, [&](const Standing& solid, const SolidShape&) {
+    if (!solid.from.passes) solids.push_back(static_cast<u32>(&solid - solids_.data()));
+  });
+  std::sort(solids.begin() + static_cast<std::ptrdiff_t>(before), solids.end());
+}
+
 void Ground::TouchesThings(const Body& body, std::vector<Touch>& touches) const {
   const Vec3 low = body.around.centre - Wide(body.around.radius), high = body.around.centre + Wide(body.around.radius);
   if (!std::isfinite(Dot(low, low)) || !std::isfinite(Dot(high, high))) return;
@@ -568,6 +595,12 @@ float Ground::Sun(Vec3 place) const {
   if (!Nearest(place + Vec3{0, 0, 1.0f}, place - Vec3{0, 0, 60.0f}, 0.0f, hit)) return 1.0f;
   const std::array<u8, 16>& sun = Patch(hit.patch).sun;
   return FromSpots(hit, [&](size_t spot) { return static_cast<float>(sun[spot]) / 255.0f; });
+}
+
+Vec3 Ground::Onto(Vec3 place, float reach) const {
+  GroundHit hit;
+  const Vec3 up{0.0f, 0.0f, reach};
+  return Nearest(place + up, place - up, 0.5f, hit) ? hit.place : place;
 }
 
 bool Ground::Under(Vec3 place, GroundKind& kind, Vec3& colour) const {

@@ -10,6 +10,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <limits>
 
 using namespace ssx;
 using namespace ssx::games;
@@ -323,6 +324,25 @@ SSX_TEST(StagePlaysManySoundsThatCanBeChanged) {
   CHECK(out[180] > 7000 && out[310] < 5000 && out[310] > 1000);
   render(100);
   CHECK(!stage.Plays(fading) && out[190] == 0);
+}
+
+// One sound that a game has nowhere must not silence all the others.
+SSX_TEST(StageHearsTheRestOfABrokenSound) {
+  auto patch = std::make_shared<audio::Patch>();
+  patch->layers.push_back({.wave = std::make_shared<audio::Wave>(audio::Wave{.rate = 1000, .channels = {std::vector<i16>(100, 10000)}, .loops = true, .loopTo = 100})});
+  const float nan = std::numeric_limits<float>::quiet_NaN(), endless = std::numeric_limits<float>::infinity();
+  audio::Stage stage(1000);
+  std::vector<i16> out(400);
+  (void)stage.Play(patch, {});
+  (void)stage.Play(patch, {.volume = nan});
+  (void)stage.Play(patch, {.pitch = endless});
+  const auto turned = stage.Play(patch, {.volume = 0.0f});
+  stage.Change(turned, 1.0f, 1.0f, nan);
+  stage.Render(out.data(), 200);
+  CHECK(std::abs(out[390] - 7071) < 3);
+  stage.Change(turned, 0.5f, 1.0f, 0.0f);  // and it is heard once it is somewhere again
+  stage.Render(out.data(), 200);
+  CHECK(out[390] > 9000);
 }
 
 SSX_TEST(StageMusicKeepsItsOwnRate) {
