@@ -6,6 +6,13 @@ riders are drawn, with sound, and races can be ridden to their end. What is left
 To see it: `--play=ssx --game-option=quick_race=1` goes through the menus to a race and rides it by itself, pushing forward only.
 `test_course=<n>` picks the course (`games/ssx/port/game/port_game.h`), `test_finish=<n>` ends each race after n seconds and
 `test_speed=4` with vsync off in the scratch settings runs it all four times as fast.
+`test_mode=<n>` is the kind of event (2 race, 3 showoff, 4 and 5 the circuit's, 6 lessons with `test_course=10`, 7 freeride),
+`test_players=2` a split screen, and `test_stay=true` leaves what follows the race to `--game-keys`. `test_seed=<n>` gives the same
+race each time and logs "race check" lines to compare; a replay of it logs how far it is off.
+
+Races follow the launcher's Frame rate setting (`frame_rate=120` or `uncapped=true` for a test run), so new code that runs once an
+update has to go by `games/ssx/port/include/ps2/tick.h`. What counts frames, such as the race's states, the lessons and the
+particles, runs only on the updates that fall on a sixtieth of a second. `--frames` and `--game-keys` count drawn frames.
 
 **In short:** take SSX Tricky's port as the start, not SSX 3's. SSX is the same engine a year younger.
 

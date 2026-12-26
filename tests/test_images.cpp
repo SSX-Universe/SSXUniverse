@@ -332,6 +332,32 @@ SSX_TEST(EaFontEnlargesEachLetterFromItsOwnBox) {
            std::format("    <glyph code=\"65\" x=\"{}\" y=\"{}\" w=\"8\" h=\"8\" dx=\"4\" dy=\"-8\" advance=\"12\"/>\n", glyphs[0].x, glyphs[0].y));
 }
 
+// Fonts of SSX's age pack their letters into 11 bytes, later ones have 12.
+SSX_TEST(EaFontsOfBothAgesAreRead) {
+  for (const u8 version : {u8{101}, u8{200}}) {
+    std::vector<u8> d(0x20, 0);
+    d[0x08] = version;
+    d[0x0A] = 2;
+    d[0x14] = 0x20;
+    for (const u8 code : {'A', 'B'}) {
+      for (const u8 b : {code, u8{0}, u8{2}, u8{1}, static_cast<u8>(code == 'B' ? 2 : 0), u8{0}, u8{0}, u8{0}, u8{3}, u8{1}, u8{0xFF}}) d.push_back(b);
+      if (version >= 200) d.push_back(0);
+    }
+    d[0x1C] = static_cast<u8>(d.size());
+    d.resize(d.size() + 16, 0);
+    d[d.size() - 12] = 4;
+    d[d.size() - 10] = 1;
+    d.push_back(0xFF), d.push_back(0x00);
+    Image sheet;
+    std::vector<games::common::EaGlyph> glyphs;
+    CHECK(games::common::ReadEaFont(d, sheet, glyphs));
+    CHECK(sheet.width == 4 && sheet.height == 1 && glyphs.size() == 2);
+    if (glyphs.size() != 2) continue;
+    CHECK(glyphs[1].code == 'B' && glyphs[1].x == 2 && glyphs[1].w == 2 && glyphs[1].h == 1);
+    CHECK(glyphs[1].advance == 3 && glyphs[1].xOffset == 1 && glyphs[1].yOffset == -1);
+  }
+}
+
 SSX_TEST(BigArchiveListsMembersAndFindsThemIgnoringCase) {
   const std::vector<u8> big = BuildBig({{"zoe_flat.ssh", Bytes("zoe")}, {"DATA\\ARA1.ssh", Bytes("course")}});
   std::vector<games::common::BigMember> members;

@@ -3,6 +3,7 @@
 add_library(ssx_game_ssx STATIC
   src/importer.cpp
   src/options.cpp
+  src/style_sounds.cpp
 )
 target_include_directories(ssx_game_ssx PUBLIC include)
 target_link_libraries(ssx_game_ssx PUBLIC ssx_install PRIVATE ssx_game_common)

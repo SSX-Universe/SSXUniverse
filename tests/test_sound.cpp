@@ -118,6 +118,12 @@ SSX_TEST(EaStreamPiecesJoin) {
 }
 
 SSX_TEST(EaBankSoundsHaveTheirOwnPitchAndVolume) {
+  for (const u8 version : {u8{5}, u8{4}}) {  // SSX has the older one
+    std::vector<u8> old = MakeBank();
+    old[4] = version;
+    common::EaSound sound;
+    CHECK(common::ReadEaBankSound(old, 1, sound));
+  }
   const std::vector<u8> bank = MakeBank();
   common::EaSound s;
   CHECK(!common::ReadEaBankSound(bank, 0, s) && !common::ReadEaBankSound(bank, 2, s));

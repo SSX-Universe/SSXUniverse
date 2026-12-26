@@ -23,6 +23,11 @@ bool Fail(std::string* error, const char* why) {
   return false;
 }
 
+// Version 5, or SSX's 4, which is laid out the same.
+bool IsBank(std::span<const u8> d) {
+  return IsTag(d, 0, "BNKl") && (U16(d, 4) == 5 || U16(d, 4) == 4);
+}
+
 // The tags used here, with the library's defaults (SNDI_parsetimbre).
 struct Header {
   u32 baseKey = 60, volume = 127, channels = 1, rate = 22050, frames = 0, codec = 5;
@@ -227,7 +232,7 @@ bool ReadEaStream(std::span<const u8> d, size_t& at, EaSound& out, std::string* 
 // "BNKl", a version and the number of sounds (16 bits each); from 0x14, where each one's header is, from that entry on
 // (0: none). The samples' offsets are from the start of the bank.
 bool ReadEaBankPatch(std::span<const u8> d, u32 index, EaPatch& out, std::string* error) {
-  if (!IsTag(d, 0, "BNKl") || U16(d, 4) != 5) return Fail(error, "not a bank this version understands");
+  if (!IsBank(d)) return Fail(error, "not a bank this version understands");
   const size_t entry = 0x14 + size_t{index} * 4;
   if (index >= U16(d, 6) || U32(d, entry) == 0) return Fail(error, "no such sound");
   size_t at = entry + U32(d, entry);
@@ -274,7 +279,7 @@ bool ReadEaBankPatch(std::span<const u8> d, u32 index, EaPatch& out, std::string
 }
 
 bool ReadEaBankSound(std::span<const u8> d, u32 index, EaSound& out, std::string* error) {
-  if (!IsTag(d, 0, "BNKl") || U16(d, 4) != 5) return Fail(error, "not a bank this version understands");
+  if (!IsBank(d)) return Fail(error, "not a bank this version understands");
   const size_t entry = 0x14 + size_t{index} * 4;
   Header h;
   if (index >= U16(d, 6) || U32(d, entry) == 0 || !ReadHeader(d, entry + U32(d, entry), h)) return Fail(error, "no such sound");

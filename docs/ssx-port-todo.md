@@ -11,8 +11,7 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Race | Showoffs, practice, lessons, the world circuit and two players | open | Only single races have been ridden. |
-| Race | Replays | open | They are recorded; none has been watched. |
+| Race | A lesson's end, a showoff heat of the circuit, the unlocked and medal screens | open | Not reached yet in a test run. |
 | Code | What counts on the PS2's sizes | open | Places that find something by its distance on the PS2, or step through records of its size: pointers take twice the room here, and bit fields after a byte more. All the stand-in records and steps have been gone through; left is the speakers' angles for sound. |
 
 ### Rendering
@@ -20,22 +19,7 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
 | Rendering | Sharper fonts | open | As Tricky's. |
-
-### Sound
-
-| Area | Item | Status | Notes |
-| --- | --- | --- | --- |
-| Sound | Sounds of a race | open | Films, menus and music play. The riding, the crowd, the announcer and what riders say haven't been listened to. |
-
-### Improvements and new features
-
-| Area | Item | Status | Notes |
-| --- | --- | --- | --- |
-| Boot | About 11 seconds from Play to the first film | open | The reason hasn't been looked for. |
-| Memory card | Saving and loading | open | Untested, on the shared cards. |
-| Controls | Button pictures | open | The player's choice of prompts in the game's menus and HUD. |
-| Performance | Frame rate | open | Races at 60 to 240 and Unlimited; the game counts on 60 for now. |
-| Launcher | A fuller launcher style | open | There is a first one; SSX 3's and Tricky's have more. |
+| Rendering | The black header of "Save Replay" stops at the 4:3 edge | open | In wide pictures. |
 
 ### Testing and tools
 
@@ -43,7 +27,7 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 | --- | --- | --- | --- |
 | Testing | Long runs | open | Five short races in a row and leaving and playing again work; memory has not been watched. |
 | Testing | Android | open | Not built with the new drawing yet. |
-| Decomp | Findings for the decomp's session | open | Wrong types and names found while porting, to be sent. |
+| Decomp | Findings for the decomp's session | open | Wrong types and names found while porting, to be sent. Two start-up functions nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
 | Decomp | Its licence | waiting for the owner | The repository has no licence file. |
 
 ## Later
@@ -80,7 +64,15 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Controls | Playing with a keyboard | Keys for every input, on Settings > Controls. One key tried in the menus, no race ridden with them. |
 | Boot | Skip the intro films | An option. |
 | Films | Pictures left out | A film that falls behind shows some of its late pictures instead of standing still. |
-| Launcher | The logo is as bright as it should be | Importer version 3: installs are rebuilt once from their kept disc image. |
+| Launcher | A launcher style after the menus | Their background, lettering, move and accept sounds, and the first menu's music in a loop. Nobody has listened to it yet, nor to where the loop starts again. |
+| Launcher | The logo is as bright as it should be | Importer version 4: installs are rebuilt once from their kept disc image. |
+| Race | Showoffs, freeride, lessons, the world circuit and two players | Each started and ridden by the stand-in; the circuit went on from heat to heat, and races can be restarted. |
+| Race | Replays | Watched after a race, saved to a card, loaded and played again. They end where the race did, at each frame rate, and keep the rate they were ridden at. |
+| Sound | The sounds of a race | Heard only as recordings: riding, crowd, announcer and riders all play. How they sound beside the original hasn't been compared. |
+| Boot | The first film comes 7 seconds earlier | Each big file was waited for in small pieces. |
+| Memory card | Saving and loading | Games and replays, on the cards all PS2 games share. |
+| Controls | Button pictures | The player's choice of prompts, in the menus, the message boxes and the replay's panel. |
+| Performance | Frame rate | Races update 60 to 240 times a second and Unlimited draws as fast as it can (600 to 1100 pictures a second at 1080p here); the menus stay at 60. At 60 a race is the same as before to the last bit; at others, speeds, jumps and falls come out alike. The rate can be changed during a race. How it feels, and spray and camera in motion, needs a person. |
 
 ## Done
 
