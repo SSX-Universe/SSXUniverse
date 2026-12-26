@@ -26,6 +26,36 @@ void WidenAlpha(Image& image) {
   for (size_t i = 3; i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>(std::min(255, image.rgba[i] * 2));
 }
 
+void HangIn(Course& course, const Course& sky) {
+  const auto moved = [](i32 index, size_t by) { return index < 0 ? index : index + static_cast<i32>(by); };
+  const size_t textures = course.textures.size(), lightMaps = course.lightMaps.size(), flipbooks = course.flipbooks.size(), materials = course.materials.size();
+  course.textures.insert(course.textures.end(), sky.textures.begin(), sky.textures.end());
+  course.lightMaps.insert(course.lightMaps.end(), sky.lightMaps.begin(), sky.lightMaps.end());
+  for (CourseFlipbook book : sky.flipbooks) {
+    for (i32& texture : book.textures) texture = moved(texture, textures);
+    course.flipbooks.push_back(std::move(book));
+  }
+  for (CourseMaterial m : sky.materials) {
+    m.texture = moved(m.texture, textures), m.reflection = moved(m.reflection, textures);
+    m.lightMap = moved(m.lightMap, lightMaps), m.flipbook = moved(m.flipbook, flipbooks);
+    course.materials.push_back(m);
+  }
+  course.sky = sky.sky;
+  for (CoursePart& part : course.sky.parts) {
+    part.material += static_cast<u32>(materials);
+    part.motion = part.thing = -1;  // they are the other course's; a sky just goes with the eye
+  }
+  // The haze lies over the sky as well, so that goes with it.
+  if (!sky.fog.values.empty()) {
+    course.fog = {};
+    course.fog.values.push_back(sky.fog.values[0]);
+  }
+  // So does the sun; without one of its own there is none, as over a city at night.
+  course.sun = sky.sun;
+  for (CourseSun& sun : course.sun.values) sun.texture = moved(sun.texture, textures);
+  course.id += "+" + sky.id;
+}
+
 void AddPatchMesh(CourseMesh& mesh, const std::array<Vec3, 16>& curve, const std::array<Vec2, 4>& uv, Vec2 lightStart, Vec2 lightSize, u32 material) {
   constexpr u32 kSteps = 12;  // finer than any of the consoles' closest levels
   const u32 first = static_cast<u32>(mesh.vertices.size());
