@@ -16,7 +16,10 @@ cbuffer SkinUniforms : register(b0, space1) {
   uint weights;
   uint morphs;      // the mesh's first row of the morphs
   uint morphCount;  // 0: none are used
+  uint lamps;       // rows, as in SsxGfxSkin
+  uint lampCount;
   uint unused;
+  float2 uvOffset;
   float4 colour;
 };
 
@@ -27,6 +30,7 @@ struct VSInput {
   float4 pos : TEXCOORD0;     // w: the bone
   float4 normal : TEXCOORD1;  // w: the vertex's place in the mesh
   float2 uv : TEXCOORD2;
+  float2 uv1 : TEXCOORD3;
 };
 
 struct VSOutput {
@@ -55,20 +59,24 @@ VSOutput VSMain(VSInput i) {
   const float3 n = i.normal.x * Row(b + 4).xyz + i.normal.y * Row(b + 5).xyz + i.normal.z * Row(b + 6).xyz;
 
   o.colour = colour;
-  if (light != kNone) {
-    const float length2 = dot(n, n);
-    const float3 d = length2 > 1e-12 ? n / sqrt(length2) : float3(0.0, 0.0, 1.0);
+  const float length2 = dot(n, n);
+  const float3 d = length2 > 1e-12 ? n / sqrt(length2) : float3(0.0, 0.0, 1.0);
+  if (lampCount > 0) {
+    float3 lit = Row(lamps).rgb;
+    for (uint l = 0; l < lampCount; ++l) lit += max(dot(d, Row(lamps + 1 + l * 2).xyz), 0.0) * Row(lamps + 2 + l * 2).rgb;
+    o.colour.rgb *= saturate(lit);
+  } else if (light != kNone) {
     const float4 lit = Row(light) + d.x * (d.x * Row(light + 1) + d.y * Row(light + 4) + d.z * Row(light + 5) + Row(light + 7)) +
                        d.y * (d.y * Row(light + 2) + d.z * Row(light + 6) + Row(light + 8)) +
                        d.z * (d.z * Row(light + 3) + Row(light + 9));
     o.colour *= saturate(lit);
   }
-  o.uv = i.uv;
+  o.uv = i.uv + uvOffset;
   if (sphere != kNone) {
     const float4 h = float4(n, 1.0);
     o.uv = float2(dot(h, Row(sphere)), dot(h, Row(sphere + 1)));
   }
-  o.uv1 = float2(0.0, 0.0);
+  o.uv1 = i.uv1;
   return o;
 }
 

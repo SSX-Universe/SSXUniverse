@@ -1598,10 +1598,10 @@ index 564d336..c7a31c0 100644
          Weight = 1.0f;
          FadeSpeed = 0.0f;
 diff --git a/src/bx/appman.cpp b/src/bx/appman.cpp
-index 6c91db0..a03c40c 100644
+index 6c91db0..2ac9f4e 100644
 --- a/src/bx/appman.cpp
 +++ b/src/bx/appman.cpp
-@@ -80,7 +80,11 @@ inline void cAppMan::runOneModule()
+@@ -80,9 +80,19 @@ inline void cAppMan::runOneModule()
              return;
          }
          // One update for each frame that passed, up to MaxUpdateSteps in a row.
@@ -1611,22 +1611,34 @@ index 6c91db0..a03c40c 100644
          while (Pads->GetInputs()) {
 +#endif
              steps++;
++#ifdef TRICKY_PORT
++            port_profile_stage(kProfileUpdate);
++#endif
              ActiveModule->update();
++#ifdef TRICKY_PORT
++            port_profile_stage(kProfileDraw);
++#endif
              if (!gRenderAfterUpdates) {
-@@ -92,7 +96,12 @@ inline void cAppMan::runOneModule()
+                 ActiveModule->render();
+             }
+@@ -92,7 +102,16 @@ inline void cAppMan::runOneModule()
              }
          }
          if (gRenderAfterUpdates) {
 +#ifdef TRICKY_PORT
++            port_profile_stage(kProfileDraw);
 +            // PORT: with the frame rate on Unlimited a race is drawn between its updates too.
 +            if ((!steps && !port_uncapped()) || !ActiveModule->render()) {
 +#else
              if (!steps || !ActiveModule->render()) {
 +#endif
++#ifdef TRICKY_PORT
++                port_profile_stage(kProfileIdle);
++#endif
                  ExecutionMan->wait();
              } else {
                  steps = 0;
-@@ -130,7 +139,13 @@ void cAppMan::showLoadModule()
+@@ -130,7 +149,13 @@ void cAppMan::showLoadModule()
  // Advances the game time, reads the pads for each frame that passed and steps the loading screen.
  void cAppMan::OnVBlankEnd()
  {

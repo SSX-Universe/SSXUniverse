@@ -11,6 +11,7 @@
 #include "graphics_particles.h"
 #include "graphics_model.h"
 #include "graphics_record.h"
+#include "ps2/tick.h"
 #include "common.h"
 #include "gamevecdelete.h"
 #include "bx/appman.h"
@@ -628,7 +629,10 @@ void cPS2GraphicsMan::DrawFrame()
     if (m_lensFxCallback) {
         m_lensFxCallback(m_lensFxCallbackArg);
     }
+    const int stage = port_profile_stage(kProfileBuild);
     port::gfx::present(ScreenClearColour);
+    port_profile_stage(stage);
+    port_profile_frame();
     port::gfx::begin_frame(mTexMan, FrameWidth, FrameHeight);
     CurrentVifBuf = !CurrentVifBuf;
     VifPtr = VifBuff = ps2_ptr_cast<unsigned long long*>(VifBuffBase + CurrentVifBuf * 0x198F80);
@@ -1747,6 +1751,7 @@ void cPS2GraphicsMan::RenderModel(const tModelRecord* model, const tMaterialBloc
         if (meshMats) {
             matrix = meshMats[i].scale(scale) * transform;
         }
+        const t4Matrix toClip = matrix * CurrentNetMatrix;
         for (int j = 0; j < data->NumContexts; j++) {
             const tPS2MeshContext* context = data->Contexts[j];
             const tMaterialRecord* material = materialList[context->MaterialIndex].m_pMaterial;
@@ -1786,7 +1791,7 @@ void cPS2GraphicsMan::RenderModel(const tModelRecord* model, const tMaterialBloc
             port::gfx::set_view(mDrawStateMan->CurrentViewState);
             // texMats is the light rig (tLightMats: every caller passes one), which retail sent with the mesh's
             // matrix for the program's lighting.
-            port::gfx::draw_model_context(context->Data, matrix * CurrentNetMatrix, ScreenScale, ScreenOffset,
+            port::gfx::draw_model_context(context->Data, toClip, ScreenScale, ScreenOffset,
                                           *mCurrentDrawState, mCurrentDrawState->Texture0 >= 0, scrolled, matrix,
                                           texMats);
         }

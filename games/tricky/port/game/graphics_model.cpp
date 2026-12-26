@@ -14,12 +14,13 @@
 // Each vertex has three qwords of VU1 memory in the GIF tag's order (ST, RGBAQ, XYZ2), so what a V3-16 block holds is
 // told by its address against the texture coordinates': one on is the normal, two on the position.
 // with STCYCL, STMOD, STROW and STMASK codes between, and a code that started the program at the end. Natively each
-// context is read once into vertex and strip arrays (cached by its address, checked against its first words in case
-// the memory is reused), and each draw puts the vertices through the mesh matrix RenderModel built, the view and
-// projection and the screen's scale and offset (cPS2GraphicsMan::ProjectToScreen's map), as the program did, and hands the strips to the frame (graphics_record.cpp).
-//
-// The program's lighting is done per vertex from the normals with the light rig RenderModel was given
-// (graphics_light.h).
+// context is read once (cached by its address, checked against its first words in case the memory is reused) into a mesh
+// that stays with the host, and each draw sends only the matrix: the mesh matrix RenderModel built, the view and
+// projection and the screen's scale and offset (cPS2GraphicsMan::ProjectToScreen's map). The graphics card moves the
+// vertices and does the program's lighting from the normals with the light rig RenderModel was given
+// (graphics_light.h). It is most of what a course is made of: worked out here, vertex by vertex, it took half of the time
+// a frame took. Only a model partly at the camera or past the far end is still (box_seen), where the GS did other than a
+// graphics card does.
 #include "graphics_model.h"
 
 #include <math.h>
@@ -35,7 +36,9 @@
 #include "render/ps2drawstate.h"
 
 #include "../core/log.h"
+#include "../core/sys_alloc.h"
 #include "graphics_light.h"
+#include "graphics_mesh.h"
 #include "graphics_record.h"
 
 namespace port {
@@ -56,10 +59,62 @@ struct Batch {
 struct Context {
     uint32_t check[4]; // the data's first words, to see that the memory still holds the same context
     std::vector<Batch> batches;
-    t4Vector middle; // of its vertices, as fractions of the model's scale
+    t4Vector middle;         // of its vertices, as fractions of the model's scale
+    float low[3], high[3];   // the box around them
+    HostMesh mesh;
+    unsigned lastFrame = 0;
 };
 
-std::unordered_map<const void*, Context> g_contexts;
+// Never taken down: at the end its meshes would be handed to a recorder that may be gone already.
+std::unordered_map<const void*, Context>& g_contexts = *new std::unordered_map<const void*, Context>;
+
+// Now and then, lets go of what hasn't been drawn for a while: a course left behind.
+void sweep_contexts()
+{
+    const unsigned kEvery = 600; // frames
+    static unsigned swept = 0;
+    const unsigned frame = frame_count();
+    if (frame - swept < kEvery) return;
+    swept = frame;
+    for (auto it = g_contexts.begin(); it != g_contexts.end();) {
+        it = frame - it->second.lastFrame > kEvery * 6 ? g_contexts.erase(it) : std::next(it);
+    }
+}
+
+// The context's batches' strips as triangles, for the host.
+void make_mesh(Context& c)
+{
+    static sys_vector<SsxGfxMeshVertex> vertices;
+    static sys_vector<uint32_t> indices;
+    vertices.clear();
+    indices.clear();
+    for (const Batch& batch : c.batches) {
+        uint32_t first = (uint32_t)vertices.size();
+        for (const ModelVertex& v : batch.vertices) {
+            SsxGfxMeshVertex o = {};
+            o.x = v.pos[0] * (1.0f / 32767.0f);
+            o.y = v.pos[1] * (1.0f / 32767.0f);
+            o.z = v.pos[2] * (1.0f / 32767.0f);
+            o.nx = v.normal[0];
+            o.ny = v.normal[1];
+            o.nz = v.normal[2];
+            o.index = (float)vertices.size();
+            o.u = v.st[0] * (1.0f / 4096.0f);
+            o.v = v.st[1] * (1.0f / 4096.0f);
+            vertices.push_back(o);
+        }
+        for (int length : batch.strips) {
+            for (int i = 2; i < length; i++) { // every other triangle turned round
+                const uint32_t a = first + i - 2, b = first + i - 1;
+                indices.push_back(i & 1 ? b : a);
+                indices.push_back(i & 1 ? a : b);
+                indices.push_back(first + i);
+            }
+            first += length;
+        }
+    }
+    c.mesh.id = add_mesh(vertices.data(), (int)vertices.size(), indices.data(), (int)indices.size());
+}
 
 // Reads count vectors of n 16-bit fields from p into the field at offset of each vertex.
 template <int N>
@@ -146,11 +201,15 @@ bool decode(const uint32_t* w, Context& out)
     return !out.batches.empty();
 }
 
-const Context* context_of(const char* data)
+Context* context_of(const char* data)
 {
+    sweep_contexts();
     const uint32_t* w = reinterpret_cast<const uint32_t*>(data);
     auto it = g_contexts.find(data);
-    if (it != g_contexts.end() && memcmp(it->second.check, w, sizeof it->second.check) == 0) return &it->second;
+    if (it != g_contexts.end() && memcmp(it->second.check, w, sizeof it->second.check) == 0) {
+        it->second.lastFrame = frame_count();
+        return &it->second;
+    }
     Context c;
     memcpy(c.check, w, sizeof c.check);
     if (!decode(w, c)) {
@@ -158,7 +217,9 @@ const Context* context_of(const char* data)
         if (noted++ < 8) PORT_LOGW("graphics: a model context (%08X %08X) isn't laid out as expected", w[0], w[2]);
         c.batches.clear();
     }
-    float low[3] = {1.0f, 1.0f, 1.0f}, high[3] = {-1.0f, -1.0f, -1.0f};
+    float* low = c.low;
+    float* high = c.high;
+    for (int a = 0; a < 3; a++) low[a] = 1.0f, high[a] = -1.0f;
     for (const Batch& b : c.batches) {
         for (const ModelVertex& v : b.vertices) {
             for (int a = 0; a < 3; a++) {
@@ -168,6 +229,7 @@ const Context* context_of(const char* data)
         }
     }
     c.middle = t4Vector((low[0] + high[0]) * 0.5f, (low[1] + high[1]) * 0.5f, (low[2] + high[2]) * 0.5f, 1.0f);
+    c.lastFrame = frame_count();
     return &(g_contexts[data] = std::move(c));
 }
 
@@ -287,15 +349,59 @@ void draw_grid_strip(const short* positions, const short* normals, const short* 
     set_model_distance(-1.0f);
 }
 
+// The context as the host's mesh, through clip.
+static void mesh_context(Context& context, const float clip[4][4], const tPS2DrawState& state, bool textured, float du,
+                         float dv, const t4Matrix& toWorld, const t4Matrix* lights)
+{
+    if (context.mesh.id < 0) make_mesh(context);
+    SsxGfxSkin skin = {};
+    skin.mesh = context.mesh.id;
+    skin.light = skin.sphere = skin.morphs = SSX_GFX_NO_ROWS;
+    skin.uv_offset[0] = du;
+    skin.uv_offset[1] = dv;
+    skin.colour[0] = skin.colour[1] = skin.colour[2] = 1.0f; // without a rig, the brightest the program gave
+    skin.colour[3] = 128.0f / 255.0f;
+    if (lights) {
+        // Most models that follow each other are lit the same.
+        static t4Matrix last[2];
+        static uint32_t lamps = 0, count = 0;
+        static unsigned frame = ~0u;
+        if (frame != frame_count() || memcmp(last, lights, sizeof(last)) != 0) {
+            frame = frame_count();
+            memcpy(last, lights, sizeof(last));
+            float rows[7][4];
+            count = (uint32_t)lamp_rows(light_rig(lights[0], lights[1]), rows);
+            memcpy(add_rows(7, &lamps), rows, sizeof(rows));
+        }
+        skin.lamps = lamps;
+        skin.lamp_count = count;
+    }
+    float turn[4][4];
+    load(toWorld, turn);
+    skin.bone_count = 1;
+    bone_rows(clip, turn, add_rows(kBoneRows, &skin.bones));
+    skin_draw(state, textured, skin);
+}
+
 void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector& screenScale,
                         const t4Vector& screenOffset, const tPS2DrawState& state, bool textured, const t2Vector* uvOffset,
                         const t4Matrix& toWorld, const t4Matrix* lights)
 {
     if (!data) return;
-    const LightRig rig = lights ? light_rig(lights[0], lights[1]) : LightRig();
-    const Context* context = context_of(data);
+    Context* context = context_of(data);
     const float du = uvOffset ? uvOffset->Vector.X : 0.0f, dv = uvOffset ? uvOffset->Vector.Y : 0.0f;
     set_model_distance(fmaxf((toClip * context->middle).w(), 0.0f));
+    float net[4][4], screen[4][4], clip[4][4];
+    load(toClip, net);
+    screen_map(screenScale, screenOffset, screen);
+    multiply(net, screen, clip);
+    const Seen seen = box_seen(context->low, context->high, clip);
+    if (seen == Seen::kNot || (seen == Seen::kIn && !g_extend_title)) {
+        if (seen == Seen::kIn) mesh_context(*context, clip, state, textured, du, dv, toWorld, lights);
+        set_model_distance(-1.0f);
+        return;
+    }
+    const LightRig rig = lights ? light_rig(lights[0], lights[1]) : LightRig();
     std::vector<HomogeneousVertex> corners;
     for (const Batch& batch : context->batches) {
         int first = 0;

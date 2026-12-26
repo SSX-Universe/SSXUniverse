@@ -80,7 +80,10 @@ struct SkinUniforms {
   u32 weights;
   u32 morphs;
   u32 morphCount;
+  u32 lamps;
+  u32 lampCount;
   u32 unused;
+  float uvOffset[2];
   float colour[4];
 };
 static_assert(sizeof(SkinUniforms) % 16 == 0);
@@ -407,6 +410,7 @@ rhi::PipelineHandle GfxPlayer::Impl::Pipeline(const PipelineKey& key) {
           {0, rhi::VertexFormat::Float4, offsetof(SsxGfxMeshVertex, x)},
           {1, rhi::VertexFormat::Float4, offsetof(SsxGfxMeshVertex, nx)},
           {2, rhi::VertexFormat::Float2, offsetof(SsxGfxMeshVertex, u)},
+          {3, rhi::VertexFormat::Float2, offsetof(SsxGfxMeshVertex, u1)},
       };
       desc.debugName = "game skin";
       break;
@@ -493,11 +497,15 @@ void GfxPlayer::Impl::DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, c
   if (!mesh || skin.bone_count == 0 || !inside(skin.bones, u64{skin.bone_count} * 7)) return;
   if (skin.light != SSX_GFX_NO_ROWS && !inside(skin.light, 10)) return;
   if (skin.sphere != SSX_GFX_NO_ROWS && !inside(skin.sphere, 2)) return;
+  if (skin.lamp_count > 0 && !inside(skin.lamps, u64{skin.lamp_count} * 2 + 1)) return;
   SkinUniforms u{};
   u.bones = skin.bones;
   u.boneCount = skin.bone_count;
   u.light = skin.light;
   u.sphere = skin.sphere;
+  u.lamps = skin.lamps;
+  u.lampCount = skin.lamp_count;
+  std::memcpy(u.uvOffset, skin.uv_offset, sizeof(u.uvOffset));
   if (skin.morphs != SSX_GFX_NO_ROWS && inside(skin.morphs, (u64{mesh->morphCount} + 3) / 4)) {
     u.weights = skin.morphs;
     u.morphs = mesh->firstMorph;

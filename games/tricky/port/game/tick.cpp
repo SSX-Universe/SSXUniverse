@@ -424,10 +424,10 @@ struct tRecording {
     {
         if (!asked) {
             asked = true;
-            const char* path = port::option_text(option);
-            if (path && *path) {
-                file = port::open_file(path, "w");
-                if (!file) PORT_LOGW("%s: can't write %s", option, path);
+            const std::string path = port::option_text(option);
+            if (!path.empty()) {
+                file = port::open_file(path.c_str(), "w");
+                if (!file) PORT_LOGW("%s: can't write %s", option, path.c_str());
             }
         }
         return file;

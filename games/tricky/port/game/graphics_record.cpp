@@ -21,6 +21,7 @@
 
 #include "../core/log.h"
 #include "graphics_native.h"
+#include "ps2/tick.h"
 #include "port_game.h"
 
 namespace port {
@@ -431,6 +432,20 @@ float ui_shift_pixels()
     return g.target < 0 ? gUIShift * (float)g.width / 640.0f : 0.0f;
 }
 
+// Where a draw goes in the order: its key, and for one of is_split's its see-through half's (else 0).
+uint32_t draw_keys(const tPS2DrawState& state, const SsxGfxDraw& made, const tPS2DrawState* sortState, uint32_t* blendKey)
+{
+    *blendKey = 0;
+    if (made.texture0 < 0 || !is_split(state)) return sort_key(sortState ? *sortState : state, g.view);
+    tPS2DrawState blended = state;
+    blended.AlphaSort = 2;
+    blended.AlphaSortKey = g.modelDistance;
+    *blendKey = sort_key(blended, g.view);
+    tPS2DrawState solid = state;
+    if ((int)solid.AlphaSort == 2) solid.AlphaSort = 1;
+    return sort_key(solid, g.view);
+}
+
 // A corner in clip space: the GS's window is centred on (2048, 2048), the frame's middle.
 uint32_t vertex(const ScreenVertex& v, const unsigned char rgba[4])
 {
@@ -654,16 +669,8 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
 {
     if (count < 3) return;
     const SsxGfxDraw made = for_target(make_draw(state, textured, lightmap));
-    uint32_t key = sort_key(sortState ? *sortState : state, g.view), blendKey = 0;
-    if (made.texture0 >= 0 && is_split(state)) {
-        tPS2DrawState blended = state;
-        blended.AlphaSort = 2;
-        blended.AlphaSortKey = g.modelDistance;
-        blendKey = sort_key(blended, g.view);
-        tPS2DrawState solid = state;
-        if ((int)solid.AlphaSort == 2) solid.AlphaSort = 1;
-        key = sort_key(solid, g.view);
-    }
+    uint32_t blendKey;
+    const uint32_t key = draw_keys(state, made, sortState, &blendKey);
     SsxGfxDraw& d = current_draw_keyed(key, made, blendKey);
     const uint32_t first = (uint32_t)g.vertices.size();
     float tw, th;
@@ -753,15 +760,32 @@ float* add_rows(int count, uint32_t* first)
     return g.rows.data() + (size_t)*first * 4;
 }
 
-void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& s, const tPS2DrawState* sortState)
+void screen_map(const t4Vector& scale, const t4Vector& offset, float m[4][4])
+{
+    memset(m, 0, sizeof(float) * 16);
+    float w, h;
+    target_size(&w, &h);
+    const float baseX = 2048.0f - w / 2.0f - ui_shift_pixels(), baseY = 2048.0f - h / 2.0f;
+    m[0][0] = scale.x() * 2.0f / w;
+    m[3][0] = (offset.x() - baseX) * 2.0f / w - 1.0f;
+    m[1][1] = -scale.y() * 2.0f / h;
+    m[3][1] = 1.0f - (offset.y() - baseY) * 2.0f / h;
+    m[2][2] = -scale.z() / 16777216.0f;
+    m[3][2] = 1.0f - offset.z() / 16777216.0f;
+    m[3][3] = 1.0f;
+}
+
+void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& s, const tPS2DrawState* sortState,
+               bool lightmap)
 {
     if (s.mesh < 0) return;
-    const SsxGfxDraw d = for_target(make_draw(state, textured));
-    const uint32_t key = sort_key(sortState ? *sortState : state, g.view);
+    const SsxGfxDraw d = for_target(make_draw(state, textured, lightmap));
+    uint32_t blendKey;
+    const uint32_t key = draw_keys(state, d, sortState, &blendKey);
     // Joined to the draw before when it is the same state and its skins end here.
-    if (!joins(key, d) || g.draws.back().skin_count == 0 ||
+    if (!joins(key, d, blendKey) || g.draws.back().skin_count == 0 ||
         g.draws.back().first_skin + g.draws.back().skin_count != g.skins.size()) {
-        push_draw(d, key);
+        push_draw(d, key, blendKey);
         g.draws.back().first_skin = (uint32_t)g.skins.size();
     }
     g.skins.push_back(s);
@@ -861,17 +885,24 @@ void present(unsigned int clearColour)
         if (target < 0) return (int)g.targetOrder.size();
         return (int)(std::find(g.targetOrder.begin(), g.targetOrder.end(), target) - g.targetOrder.begin());
     };
-    std::vector<int> groups(g.draws.size());
+    // Their memory stays from frame to frame.
+    static std::vector<int> groups, sortedGroups;
+    static std::vector<uint32_t> order;
+    static std::vector<SsxGfxDraw> sorted;
+    static std::vector<SsxGfxPass> passes;
+    passes.clear();
+    groups.resize(g.draws.size());
     for (size_t i = 0; i < groups.size(); i++) groups[i] = group(g.drawTargets[i]);
     {
-        std::vector<uint32_t> order(g.draws.size());
+        order.resize(g.draws.size());
         for (uint32_t i = 0; i < order.size(); i++) order[i] = i;
-        std::stable_sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) {
+        std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) {
             if (groups[a] != groups[b]) return groups[a] < groups[b];
-            return g.keys[a] > g.keys[b];
+            if (g.keys[a] != g.keys[b]) return g.keys[a] > g.keys[b];
+            return a < b;
         });
-        std::vector<SsxGfxDraw> sorted;
-        std::vector<int> sortedGroups;
+        sorted.clear();
+        sortedGroups.clear();
         sorted.reserve(order.size());
         for (uint32_t i : order) {
             sorted.push_back(g.draws[i]);
@@ -880,7 +911,6 @@ void present(unsigned int clearColour)
         g.draws.swap(sorted);
         groups.swap(sortedGroups);
     }
-    std::vector<SsxGfxPass> passes;
     size_t next = 0;
     for (int k = 0; k <= (int)g.targetOrder.size(); k++) {
         const int target = k < (int)g.targetOrder.size() ? g.targetOrder[k] : -1;
@@ -940,7 +970,9 @@ void present(unsigned int clearColour)
                   frame.draw_count, frame.vertex_count, missing.empty() ? " nothing" : missing.c_str());
         g.unported.clear();
     }
+    const int stage = port_profile_stage(kProfileHost);
     present_frame(&frame);
+    port_profile_stage(stage);
     g.vertices.clear();
     g.indices.clear();
     g.draws.clear();

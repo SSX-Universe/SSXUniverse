@@ -111,6 +111,38 @@ bool port_mirror_mode();
 // Frame rate on Unlimited: draw the race again now instead of waiting for the next update.
 bool port_uncapped();
 
+// The benchmark mode (port/game/profile.cpp). The game thread says what it is doing; port_profile_stage returns what it
+// did before.
+enum {
+    kProfileIdle,
+    kProfileUpdate, // the game's update
+    kProfileDraw,   // its drawing code
+    kProfileBuild,  // sorting and building the host's frame
+    kProfileHost,   // handing the frame over: the launcher plays it into GPU commands
+    kProfileStages
+};
+int port_profile_stage(int stage);
+// Times a piece of work by name while the benchmark mode is on; frames that take long are logged with the pieces that
+// took it. A piece inside another counts in both.
+extern bool port_profile_on;
+int port_profile_piece(const char* name); // its index
+long long port_profile_clock();           // nanoseconds
+long long port_profile_begin(int piece);  // the clock, for port_profile_add
+void port_profile_add(int piece, long long start);
+struct tProfilePiece {
+    int piece;
+    long long start;
+    explicit tProfilePiece(int p) : piece(p), start(port_profile_on ? port_profile_begin(p) : 0) {}
+    ~tProfilePiece()
+    {
+        if (start) port_profile_add(piece, start);
+    }
+};
+#define PORT_PROFILE(name) \
+    static const int profilePieceIndex = port_profile_piece(name); \
+    tProfilePiece profilePiece(profilePieceIndex)
+void port_profile_frame();
+
 // Test runs (the launcher's --game-option=test_seed=<n>): the race's random numbers, so that the same options give the same
 // race. Every ten seconds of a race with it the log says where the riders are and how they have ridden, to compare races at
 // different update rates.

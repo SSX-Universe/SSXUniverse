@@ -88,9 +88,9 @@ private:
     void timerThread()
     {
         using clock = std::chrono::steady_clock;
-        const int speed = port::test_speed();
         auto next = clock::now();
         while (!mQuit) {
+            const int speed = port_uncapped() ? 1 : port::test_speed(); // an Unlimited race is there to be timed
             // 60 a second, or a race's own rate (ps2/tick.h).
             const auto period = std::chrono::nanoseconds(1000000000LL / port::tick_clock_hz() / speed);
             if (speed > 1) {

@@ -20,8 +20,8 @@
 // case the memory is reused: chain_check.h). Each draw sends the track's bones mapped through the net matrix and the
 // screen's scale and offset into clip space, and the graphics card skins the vertices (host/shaders/game_skin.hlsl).
 //
-// The program's lighting from InitCharMatrices' light rig is worked out by the graphics card at each skinned normal, as
-// the closest quadratic of the rig the host's light rows hold (graphics_light.h).
+// The program's lighting from InitCharMatrices' light rig is worked out by the graphics card at each skinned normal
+// (graphics_light.h).
 //
 // The rest from the program itself (disassembled from the player's executable, addresses in its microcode):
 // - 0x358, the faces: a morph target holds a small move (1.15 fixed point) for each of the batch's vertices, which goes
@@ -33,7 +33,6 @@
 
 #include <string.h>
 
-#include <utility>
 
 #include "common.h"
 #include "math/matrix.h"
@@ -44,6 +43,7 @@
 #include "../core/sys_alloc.h"
 #include "chain_check.h"
 #include "graphics_light.h"
+#include "graphics_mesh.h"
 #include "graphics_record.h"
 
 namespace port {
@@ -60,22 +60,6 @@ struct CharVertex {
 struct CharBatch {
     sys_vector<CharVertex> vertices;
     sys_vector<int> strips; // lengths, in order
-};
-
-// A mesh the host holds (add_mesh), let go of with this.
-struct HostMesh {
-    int id = -1;
-    HostMesh() = default;
-    HostMesh(HostMesh&& other) noexcept : id(other.id) { other.id = -1; }
-    HostMesh& operator=(HostMesh&& other) noexcept
-    {
-        std::swap(id, other.id);
-        return *this;
-    }
-    ~HostMesh()
-    {
-        if (id >= 0) remove_mesh(id);
-    }
 };
 
 struct DecodedChain {
@@ -328,52 +312,6 @@ const DecodedChain* decode_chain(const unsigned char* chain, const CharMorphs* m
     return &dc;
 }
 
-// The map from what the net matrix gives (c) to the host's clip space, as the character program and the GS did it: x
-// and y to GS pixels by the screen's scale and offset, then around the window centre (2048, 2048) to the frame, and z
-// on the GS's 24-bit scale, larger nearer, turned round (graphics_record.cpp's strip does the same to each corner).
-void screen_map(const CharView& v, float m[4][4])
-{
-    memset(m, 0, sizeof(float) * 16);
-    // Where the draws go now, not the view's own size: the frame is the screen widened to the display's shape.
-    (void)v.width;
-    (void)v.height;
-    int tw, th;
-    current_size(&tw, &th);
-    const float w = (float)tw, h = (float)th;
-    const float baseX = 2048.0f - w / 2.0f, baseY = 2048.0f - h / 2.0f;
-    const t4Vector& ss = *v.screenScale;
-    const t4Vector& so = *v.screenOffset;
-    m[0][0] = ss.x() * 2.0f / w;
-    m[3][0] = (so.x() - baseX) * 2.0f / w - 1.0f;
-    m[1][1] = -ss.y() * 2.0f / h;
-    m[3][1] = 1.0f - (so.y() - baseY) * 2.0f / h;
-    m[2][2] = -ss.z() / 16777216.0f;
-    m[3][2] = 1.0f - so.z() / 16777216.0f;
-    m[3][3] = 1.0f;
-}
-
-void load(const t4Matrix& a, float m[4][4])
-{
-    for (int r = 0; r < 4; r++) {
-        m[r][0] = a.Rows[r].Vector.X;
-        m[r][1] = a.Rows[r].Vector.Y;
-        m[r][2] = a.Rows[r].Vector.Z;
-        m[r][3] = a.Rows[r].Vector.W;
-    }
-}
-
-// out = a then b, row vectors.
-void multiply(const float a[4][4], const float b[4][4], float out[4][4])
-{
-    for (int r = 0; r < 4; r++) {
-        for (int c = 0; c < 4; c++) {
-            out[r][c] = a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c] + a[r][3] * b[3][c];
-        }
-    }
-}
-
-const int kBoneRows = 7; // SsxGfxSkin::bones
-
 } // namespace
 
 void draw_char_chain(const unsigned char* chain, const t4Matrix* const* bones, int boneCount, const CharView& view,
@@ -384,16 +322,16 @@ void draw_char_chain(const unsigned char* chain, const t4Matrix* const* bones, i
     if (!dc->ok) return;
     float net[4][4], screen[4][4], netScreen[4][4];
     load(*view.net, net);
-    screen_map(view, screen);
+    screen_map(*view.screenScale, *view.screenOffset, screen);
     multiply(net, screen, netScreen);
 
     SsxGfxSkin skin = {};
     skin.mesh = dc->mesh.id;
     skin.light = SSX_GFX_NO_ROWS;
     if (!view.flatColour && view.lightDirections && view.lightColours) {
-        float light[10][4];
-        light_rows(light_rig(*view.lightDirections, *view.lightColours), light);
-        memcpy(add_rows(10, &skin.light), light, sizeof(light));
+        float lamps[7][4];
+        skin.lamp_count = (uint32_t)lamp_rows(light_rig(*view.lightDirections, *view.lightColours), lamps);
+        memcpy(add_rows(7, &skin.lamps), lamps, sizeof(lamps));
     }
     skin.sphere = SSX_GFX_NO_ROWS;
     skin.morphs = SSX_GFX_NO_ROWS;
@@ -418,13 +356,7 @@ void draw_char_chain(const unsigned char* chain, const t4Matrix* const* bones, i
         float bone[4][4], toClip[4][4];
         load(*bones[b], bone);
         multiply(bone, netScreen, toClip);
-        memcpy(rows, toClip, sizeof(toClip));
-        for (int r = 0; r < 3; r++) { // the turn of its normals
-            rows[16 + r * 4 + 0] = bone[r][0];
-            rows[16 + r * 4 + 1] = bone[r][1];
-            rows[16 + r * 4 + 2] = bone[r][2];
-            rows[16 + r * 4 + 3] = 0.0f;
-        }
+        bone_rows(toClip, bone, rows);
     }
     skin_draw(state, textured, skin);
     if (!view.reflect || !dc->shine || state.Texture1 < 0 || state.FixAlpha1 == 0) return; // both its blends are by FixAlpha1

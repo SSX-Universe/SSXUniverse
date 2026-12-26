@@ -211,7 +211,7 @@ SSX_TEST(GfxPlayerIgnoresBadReferences) {
   CHECK(f.player->HasPicture());
 }
 
-// Meshes made, drawn with bones, light, a reflection and morphs, in the frame and in a texture, and taken away.
+// Meshes made, drawn with bones, light, lamps, a reflection and morphs, in the frame and in a texture, and taken away.
 SSX_TEST(GfxPlayerDrawsSkins) {
   Fixture f;
   CHECK(f.player->Init());
@@ -237,18 +237,24 @@ SSX_TEST(GfxPlayerDrawsSkins) {
   SsxGfxSkin plain = skin;
   plain.light = plain.sphere = plain.morphs = SSX_GFX_NO_ROWS;
   // Rows and meshes that aren't there: left out.
+  SsxGfxSkin lamps = plain;
+  lamps.lamps = 13;
+  lamps.lamp_count = 3;
+  lamps.uv_offset[0] = 0.5f;
+  SsxGfxSkin badLamps = lamps;
+  badLamps.lamp_count = 4;
   SsxGfxSkin badBones = skin, badLight = skin, badMesh = skin, badMorphs = skin;
   badBones.bone_count = 1000000000;
   badLight.light = 15;
   badMesh.mesh = 77;
   badMorphs.morphs = 5000;
-  const std::vector<SsxGfxSkin> skins = {skin, plain, badBones, badLight, badMesh, badMorphs};
+  const std::vector<SsxGfxSkin> skins = {skin, plain, lamps, badLamps, badBones, badLight, badMesh, badMorphs};
   SsxGfxDraw d = Draw(0, 0, 1);
   d.skin_count = static_cast<u32>(skins.size());
   t.draws.push_back(d);
   t.draws.push_back(Draw(0, 3, 1));  // and the frame's own vertices again after them
   SsxGfxDraw past = d;
-  past.first_skin = 5;
+  past.first_skin = 7;
   t.draws.push_back(past);
   SsxGfxPass p{};
   p.kind = SSX_GFX_PASS_DRAWS;
