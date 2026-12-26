@@ -16526,7 +16526,7 @@ index 3cc0612..d6b8e5c 100644
          a++;
          ca = *a;
 diff --git a/src/realcore/file/cmn/stream.cpp b/src/realcore/file/cmn/stream.cpp
-index 31a69e9..5b93f32 100644
+index 31a69e9..cb5c496 100644
 --- a/src/realcore/file/cmn/stream.cpp
 +++ b/src/realcore/file/cmn/stream.cpp
 @@ -22,7 +22,7 @@ void readcallback(int op, int result, void* data);
@@ -16556,7 +16556,56 @@ index 31a69e9..5b93f32 100644
                  size = ((size + offset + 0x3F) & ~0x3F) - offset;
                  chunk->size = size | (tapnum << 24);
              }
-@@ -486,7 +486,7 @@ int STREAM_create(int requests, int filters, int taps, void* buffer, int bufferS
+@@ -346,6 +346,21 @@ void startnextrequest(STREAMHEADERtag* strm, int priority)
+     restartstream(strm, priority);
+ }
+ 
++// PORT: with no room the stream stops, unless a chunk at the start was released since it was looked at. The PS2's
++// file thread couldn't be interrupted in between; here STREAM_release still saw the stream running then and nobody
++// started it again. Returns whether it stopped.
++static bool stopstream(STREAMHEADERtag* strm)
++{
++    MUTEX_lock(&strm->mutex);
++    const int type = reinterpret_cast<STREAMCHUNKHDR*>(strm->datastart)->type;
++    const bool stop = strm->datastart == strm->datatail || (type != -1 && type != -2);
++    if (stop) {
++        strm->state = 2;
++    }
++    MUTEX_unlock(&strm->mutex);
++    return stop;
++}
++
+ // Reclaims the released chunks and the requests behind them, then reads the next block. When too little is left at
+ // the end of the buffer, the unparsed bytes move back to its start. With no room the stream stops (state 2).
+ void restartstream(STREAMHEADERtag* strm, int priority)
+@@ -385,12 +400,14 @@ void restartstream(STREAMHEADERtag* strm, int priority)
+             partial = strm->dataend - strm->datatail;
+             if (strm->curreq->Unknown10 == 1) {
+                 if (strm->datastart - strm->bufferstart < partial + 1) {
+-                    strm->state = 2;
++                    if (stopstream(strm)) return; // PORT
++                    restartstream(strm, priority);
+                     return;
+                 }
+             } else {
+                 if (strm->datastart - strm->bufferstart - 0x40 < partial + 1) {
+-                    strm->state = 2;
++                    if (stopstream(strm)) return; // PORT
++                    restartstream(strm, priority);
+                     return;
+                 }
+             }
+@@ -414,7 +431,8 @@ void restartstream(STREAMHEADERtag* strm, int priority)
+         }
+     }
+     if (space < strm->readblocksize) {
+-        strm->state = 2;
++        if (stopstream(strm)) return; // PORT
++        restartstream(strm, priority);
+         return;
+     }
+     req = strm->curreq;
+@@ -486,7 +504,7 @@ int STREAM_create(int requests, int filters, int taps, void* buffer, int bufferS
      stream->firstreq = 0;
      stream->curreq = 0;
      stream->lastreq = 0;
@@ -16565,7 +16614,7 @@ index 31a69e9..5b93f32 100644
      stream->bufferend = static_cast<char*>(buffer) + bufferSize;
      stream->prioritylow = 150;
      stream->priorityhigh = 50;
-@@ -528,7 +528,7 @@ int STREAM_create(int requests, int filters, int taps, void* buffer, int bufferS
+@@ -528,7 +546,7 @@ int STREAM_create(int requests, int filters, int taps, void* buffer, int bufferS
          t->tapnum = i + 1;
          t->gettable = 0;
      }
@@ -16574,7 +16623,7 @@ index 31a69e9..5b93f32 100644
  }
  
  // Sets filter number `filternum` (1-based) while the stream is idle. Tap numbers -1 and -2 are allowed besides
-@@ -624,7 +624,7 @@ int STREAM_taphandle(int handle, int tapnum)
+@@ -624,7 +642,7 @@ int STREAM_taphandle(int handle, int tapnum)
      if (tapnum <= 0 || stream->taps < tapnum) {
          return 0;
      }
@@ -16583,7 +16632,7 @@ index 31a69e9..5b93f32 100644
  }
  
  int STREAM_tapnum(int handle)
-@@ -772,8 +772,8 @@ void STREAM_cancelrequest(int handle, int request)
+@@ -772,8 +790,8 @@ void STREAM_cancelrequest(int handle, int request)
                  }
              } else if (inbetween(reqstart, reqend, tap->getptr)) {
                  do {
@@ -16594,7 +16643,7 @@ index 31a69e9..5b93f32 100644
                  } while (tap->gettable > 0 && inbetween(reqstart, reqend, tap->getptr));
              }
          }
-@@ -826,7 +826,7 @@ void STREAM_kill(int handle)
+@@ -826,7 +844,7 @@ void STREAM_kill(int handle)
          if (reinterpret_cast<char*>(chunk) == stream->bufferstart) {
              stream->bufferstart = stream->datatail = stream->actualbufferstart;
          } else {
@@ -16603,6 +16652,46 @@ index 31a69e9..5b93f32 100644
              if (pad == 0x40) {
                  pad = 0;
              }
+@@ -852,16 +870,18 @@ unsigned char* STREAM_get(int handle)
+     if (validatehandle(handle, &stream, &tap) != 0) {
+         return 0;
+     }
++    // PORT: the lock from the first look at gettable. The PS2's file thread couldn't be interrupted between adding to
++    // gettable and setting getptr (parsechunks); here a look in between gave the chunk before once more, or none.
++    MUTEX_lock(&stream->mutex);
+     if (tap->gettable == 0) {
++        MUTEX_unlock(&stream->mutex);
+         return 0;
+     }
+     chunk = (STREAMCHUNKHDR*)tap->getptr;
+     size = chunk->size & 0xFFFFFF;
+     chunk->size = size;
+-    MUTEX_lock(&stream->mutex);
+     left = tap->gettable - size;
+     tap->gettable = left;
+-    MUTEX_unlock(&stream->mutex);
+     if (left > 0) {
+         next = (STREAMCHUNKHDR*)((char*)chunk + size);
+         while ((next->size & 0xFF000000) != (tap->tapnum << 24)) {
+@@ -874,6 +894,7 @@ unsigned char* STREAM_get(int handle)
+         }
+         tap->getptr = (char*)next;
+     }
++    MUTEX_unlock(&stream->mutex);
+     return (unsigned char*)chunk;
+ }
+ 
+@@ -894,8 +915,9 @@ void STREAM_release(int handle, void* chunk)
+     if (hdr->type == -2) {
+         return;
+     }
++    const int size = hdr->size; // PORT: read first, as the file thread may use the chunk's room once it is free
+     hdr->type = -2;
+-    decbufferusage(stream, hdr->size);
++    decbufferusage(stream, size);
+     MUTEX_lock(&stream->mutex);
+     state = stream->state;
+     if (state == 2) {
 diff --git a/src/realcore/file/cmn/streamplus.cpp b/src/realcore/file/cmn/streamplus.cpp
 index 8814ccb..d902bed 100644
 --- a/src/realcore/file/cmn/streamplus.cpp
