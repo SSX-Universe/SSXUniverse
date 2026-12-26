@@ -283,16 +283,14 @@ struct Quad {
 
 class Models {
 public:
-  Models(const ResolvedCourse& file, Textures& textures, Course& course) : file_(file), textures_(textures), course_(course) {
-    online::EvaluateMotions(course.motions, course.paths, 0.0, placements_);
-  }
+  Models(const ResolvedCourse& file, Textures& textures, Course& course) : file_(file), textures_(textures), course_(course) {}
 
   // `lights`: the matrices of the light at its place, or null for a model that shines by itself, as `bright` as that.
   void Add(const game::tModelRecord& model, const game::tMaterialBlockRecord& materials, const std::vector<Spot>& spots, const Slides& slides, const t4Matrix* lights,
            u8 bright, bool sky, CourseMesh& mesh, const std::function<std::optional<u32>(int)>& own = nullptr, int look = game::kLook_Own) {
     look_ = static_cast<u8>(look);
     namespace gfx = game::port::gfx;
-    const gfx::LightRig rig = lights ? gfx::light_rig(lights[0], lights[1]) : gfx::LightRig{};
+    const gfx::LightRig rig = lights ? gfx::model_light_rig(lights[0], lights[1]) : gfx::LightRig{};
     const t4Vector scale(model.Scale.Vector.X, model.Scale.Vector.Y, model.Scale.Vector.Z, 1.0f);
     const game::tModelMesh* part = model.m_Meshes;
     for (size_t i = 0; i < spots.size(); ++i, ++part) {
@@ -332,9 +330,8 @@ public:
     // As it is drawn then, its own size across is never below 1.
     const Vec3 size{std::max(model.Scale.Vector.X, 1.0f), model.Scale.Vector.Y, model.Scale.Vector.Z};
     quad.out = Vec3{static_cast<float>(v[0].normal[0]), static_cast<float>(v[0].normal[1]), static_cast<float>(v[0].normal[2])} * kPart;
-    const Vec3 facing = flat ? Vec3{1.0f, 0.0f, 0.0f} : quad.out;
-    const Vec3 normal = online::Normalised(ToVec3(thing.m_fmTransform * t4Vector(facing.x, facing.y, facing.z, 0.0f)));
-    const gfx::LightRig rig = gfx::light_rig(thing.LightMats[0], thing.LightMats[1]);
+    const Vec3 normal = flat ? Vec3{1.0f, 0.0f, 0.0f} : quad.out;  // in its own space, as its lights are (graphics_light.h)
+    const gfx::LightRig rig = gfx::model_light_rig(thing.LightMats[0], thing.LightMats[1]);
     const float n[3] = {normal.x, normal.y, normal.z};
     for (size_t i = 0; i < 4; ++i) {
       quad.corners[i] = {v[i].pos[0] * kPart * size.x, v[i].pos[1] * kPart * size.y, v[i].pos[2] * kPart * size.z};
@@ -405,10 +402,7 @@ private:
           out.uv = Vec2(v.st[0] * kTexture, v.st[1] * kTexture);
           out.colour[0] = out.colour[1] = out.colour[2] = bright;
           if (rig) {
-            Vec3 normal = online::Normalised(ToVec3(place * t4Vector(v.normal[0] * kPart, v.normal[1] * kPart, v.normal[2] * kPart, 0.0f)));
-            if (spot.motion >= 0) normal = placements_[static_cast<size_t>(spot.motion)].Direction(normal);  // lit as it stands at the start
-            if (spot.thing >= 0) normal = spot.stands.Direction(normal);
-            const float n[3] = {normal.x, normal.y, normal.z};
+            const float n[3] = {v.normal[0] * kPart, v.normal[1] * kPart, v.normal[2] * kPart};  // as stored: its lights are in its own space (graphics_light.h)
             game::port::gfx::light_colour(*rig, n, out.colour);
           }
           mesh.vertices.push_back(out);
@@ -430,7 +424,6 @@ private:
   const ResolvedCourse& file_;
   Textures& textures_;
   Course& course_;
-  std::vector<Placement> placements_;  // where the course's motions start
   u8 look_ = 0;  // of what is being added
   std::map<const char*, game::port::gfx::Context> decoded_;
 };
@@ -941,7 +934,8 @@ void AddScenery(CourseFiles& files, const std::string& filmName, bool points, co
   Textures& textures = *scenery.textures;
   Textures lightMaps(files.lightMaps, true, out.lightMaps);
   for (int i = 0; i < file.NumPatches; ++i) AddPatch(file.Patches[i], i, points, textures, lightMaps, out);
-  scenery.scripts = std::make_unique<CourseScripts>(files.course.Data(), files.course.Scripts(), points, stage ? "FEStartScript" : "");
+  scenery.scripts = std::make_unique<CourseScripts>(files.course.Data(), files.course.Scripts(), points, stage ? "FEStartScript" : "",
+                                                    [&](int i) { return !points && !stage && files.OnlyInShowoffs(i); });
   const CourseScripts& scripts = *scenery.scripts;
   // What scripts change by themselves, or a stage by name.
   const auto changes = [&](int i) { return scripts.Of(i).changes || (stage && std::find(stage->changing.begin(), stage->changing.end(), i) != stage->changing.end()); };
@@ -1061,7 +1055,7 @@ public:
     log::Debug("SSX Tricky: {}: {} patches, {} things of which {} change, {} solid shapes, {} rails, {} lamps, {} glows, {} motions, {} ways, {} lines", out.id, file.NumPatches, file.NumInstances, things.size(),
                out.solidShapes.size(), out.rails.size(), out.lamps.size(), out.halos.size() / 3, out.motions.size(), out.route.ways.size(), out.route.lines.size());
     files.textures = {}, files.lightMaps = {}, files.skyTextures = {};  // in the course now
-    out.details = MakeCourseDetails(kept, std::move(things), std::move(effects));
+    out.details = MakeCourseDetails(kept, std::move(things), std::move(effects), scripts.WhenNear());
     return true;
   }
 

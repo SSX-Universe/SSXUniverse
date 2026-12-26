@@ -8,6 +8,7 @@
 #include "game/bx/core/hashname.h"
 #include "guest_riders.h"
 #include "path/pathsys.h"
+#include "port/graphics_light.h"
 #include "ride/camera_files.h"
 #include "ride/race_stage.h"
 #include "ride/party_wire.h"
@@ -159,6 +160,42 @@ SSX_TEST(TrickyLightListsAreReadAndChecked) {
   }
 }
 
+// One group. Its first part always has thing 2 and in showoffs 0 and 2 as well, its last always 1.
+SSX_TEST(TrickyRacesDoWithoutTheShowoffsThings) {
+  constexpr size_t kGroups = 0x54, kGroup = 0x60, kNodes = kGroup + 0x58, kLast = kNodes + 15 * 0x4C, kLists = kNodes + 16 * 0x4C;
+  File f(kLists + 16);
+  f.Put(0x28, 10000.0f), f.Put(0x2C, 1), f.Put(0x30, 1), f.Put(0x34, 1), f.Put(0x4C, static_cast<i32>(kGroups)), f.Put(kGroups, static_cast<i32>(kGroup)), f.Put(kGroup + 0x38, 0x58);
+  f.bytes[kNodes + 0x26] = 1, f.bytes[kNodes + 0x28] = 3, f.Put(kNodes + 0x38, static_cast<i32>(kLists - kGroup));
+  f.bytes[kLast + 0x26] = 1, f.bytes[kLast + 0x28] = 1, f.Put(kLast + 0x38, static_cast<i32>(kLists + 12 - kGroup));
+  f.Put(kLists, 2), f.Put(kLists + 4, 0), f.Put(kLists + 8, 2), f.Put(kLists + 12, 1);
+  std::string why;
+  CHECK((tricky::ReadCourseParts(f.bytes, 4, &why).showoffs == std::vector<bool>{true, false, false, false}) && why.empty());
+  CHECK(tricky::ReadCourseParts(f.bytes, 2, &why).showoffs.empty() && !why.empty());  // the course has no thing 2
+  for (size_t size = 0; size < f.bytes.size(); size += 7) CHECK(tricky::ReadCourseParts(std::span<const u8>(f.bytes).first(size), 4, nullptr).showoffs.empty());
+  std::mt19937 random(5);
+  for (int i = 0; i < 3000; ++i) {
+    File bad = f;
+    for (int k = 0; k < 3; ++k) bad.bytes[random() % (i % 2 ? 0x60 : bad.bytes.size())] = static_cast<u8>(random());
+    const size_t count = tricky::ReadCourseParts(bad.bytes, 4, nullptr).showoffs.size();
+    CHECK(count == 0 || count == 4);
+  }
+}
+
+// What stands turned keeps its lights in its own space: its normals are lit as they are stored.
+SSX_TEST(TrickyLightsKeepTheirStrength) {
+  namespace gfx = tricky::game::port::gfx;
+  using tricky::game::t4Matrix;
+  t4Matrix ways = t4Matrix::Identity, colours = t4Matrix::Identity;
+  for (int r = 0; r < 4; ++r) ways.Rows[r].Vector = {}, colours.Rows[r].Vector = {};
+  ways.Rows[0].Vector.X = 0.5f;  // the first light, along x and half as long as usual
+  colours.Rows[0].Vector.X = 100.0f, colours.Rows[3].Vector.X = 10.0f;
+  const gfx::LightRig rig = gfx::model_light_rig(ways, colours);
+  u8 lit[3], unlit[3];
+  const float to[3] = {1, 0, 0}, away[3] = {-1, 0, 0};
+  gfx::light_colour(rig, to, lit), gfx::light_colour(rig, away, unlit);
+  CHECK(lit[0] == 60 && unlit[0] == 10 && lit[1] == 0);
+}
+
 SSX_TEST(TrickyStageCamerasAreCheckedFirst) {
   constexpr size_t kList = 0x440, kCamera = 0x450, kMoves = kCamera + 0x58, kChannel = kMoves + 0x28;
   const auto small = [] {
@@ -218,6 +255,8 @@ SSX_TEST(TrickyScriptsDriveTheirThings) {
   CHECK(race.Of(2).gone);
   CHECK(!points.Of(2).gone);
   CHECK(!tricky::CourseScripts(course.Data(), course.Scripts(), false, "ShowoffMode").Of(2).gone);  // begun by another script
+  const tricky::CourseScripts without(course.Data(), course.Scripts(), true, {}, [](int i) { return i == 0; });
+  CHECK(without.Of(0).gone && !without.Of(0).scrolls && !without.Of(0).hit && !without.Of(1).gone);
 }
 
 namespace {
@@ -227,10 +266,12 @@ struct Lively {
   Course course;
   Ground ground;
   std::shared_ptr<const CourseDetails> details;
+  std::shared_ptr<tricky::CourseFiles> kept;
   bool good = false;
 
   explicit Lively(File scripts, bool passes, File data = SmallData()) {
     auto files = std::make_shared<tricky::CourseFiles>();
+    kept = files;
     std::string why;
     good = files->course.Resolve(data.bytes, &why) && files->course.AddScripts(scripts.bytes, &why);
     SolidShape box;
@@ -295,6 +336,51 @@ SSX_TEST(TrickySolidThingsAnswerTheStyle) {
   (void)life->Met({.rider = 9, .solid = 77});  // nobody, and nothing
   life->Step({&me, 1}, RidePhase::Riding, 0.0f);
   CHECK(!life->Things().things[0].shown);
+}
+
+SSX_TEST(TrickyThingsAreHeardWhenHit) {
+  Lively it(Taking(), false);
+  auto* own = static_cast<tricky::game::tInstanceRecord*>(it.kept->course.File().Instances);
+  const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
+  const LifeRider me{.known = true, .here = true, .board = {.offset = {0, 0, 50}}, .velocity = {5, 0, 0}};
+  const LifeHit hit{.rider = 0, .solid = 0, .place = {1, 2, 3}, .normal = {-1, 0, 0}, .velocity = {5, 0, 0}};
+  life->Step({&me, 1}, RidePhase::Riding, 0.0f);
+  (void)life->Met(hit);
+  CHECK(life->TakeNoises().empty());  // one without a sound of its own
+  own[0].Audio = reinterpret_cast<tricky::game::tInstanceAudio*>(own);  // only that it has one is looked at
+  (void)life->Met(hit);
+  const std::vector<LifeNoise> noises = life->TakeNoises();
+  CHECK(noises.size() == 1 && noises[0].thing == 0 && noises[0].sound < 0 && std::abs(noises[0].speed - 5.0f) < 1e-3f && std::abs(noises[0].place.z - 50.0f) < 1e-3f);
+  own[0].Audio = nullptr;
+}
+
+// The first thing takes itself away as somebody comes near: from the next square, not from the one after that.
+SSX_TEST(TrickyThingsWaitForSomebodyNear) {
+  File scripts = Taking();
+  scripts.Put(0x50, 2);  // its script 2, which takes it away
+  Lively it(scripts, false);
+  const tricky::CourseScripts found(it.kept->course.Data(), it.kept->course.Scripts(), false);
+  CHECK(found.WhenNear() == std::vector<int>{0} && found.Of(0).changes && !found.Of(0).gone);
+  it.kept->parts = {.showoffs = {false, false, false}, .in = {{0, 3}}, .corner = {}, .size = 100.0f, .across = 4, .down = 1};
+  const auto details = tricky::MakeCourseDetails(it.kept, {{.instance = 0, .thing = 0}}, {}, found.WhenNear());
+  const std::unique_ptr<CourseLife> life = details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
+  LifeRider me{.known = true, .here = true, .board = {.offset = {150, 50, 90}}};
+  life->Step({&me, 1}, RidePhase::Riding, 0.0f);
+  CHECK(life->Things().things[0].shown);
+  me.board.offset.x = 250;
+  life->Step({&me, 1}, RidePhase::Riding, 0.0f);
+  CHECK(!life->Things().things[0].shown);
+}
+
+// What only showoffs have sleeps in a race: nobody sees or meets it, and its scripts don't run.
+SSX_TEST(TrickyShowoffsThingsSleepInRaces) {
+  for (const bool race : {true, false}) {
+    Lively it(SmallScripts(), false);
+    it.kept->parts.showoffs = {false, true, false};
+    const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, {.kind = race ? EventKind::Race : EventKind::Slopestyle, .riders = 1});
+    CHECK_EQ(life->Things().things[0].shown, !race);
+    CHECK_EQ(life->Met({.rider = 0, .solid = 1, .normal = {-1, 0, 0}, .velocity = {5, 0, 0}}).there, !race);
+  }
 }
 
 namespace {

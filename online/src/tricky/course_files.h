@@ -1,5 +1,6 @@
 #pragma once
 
+#include "course_check.h"
 #include "game/util/surfprop.h"
 #include "object/objunknown346488.h"
 #include "object/scriptnode.h"
@@ -57,11 +58,14 @@ struct CourseFiles {
 
   std::string filesDir, code;  // where it is from
   online::CourseLampMap lightLists;  // which of its lights reach where, by their numbers in it
+  CourseParts parts;           // its squares and the things in them
   int venue = -1;              // the game's number for it (tVenue)
 
   ~CourseFiles();
   // `points`: for the game's showoffs, which have paths of their own.
   bool Load(const std::string& filesDir, std::string_view code, bool points, std::string* error);
+  // Whether its races do without this thing: they neither show it nor wake it up nor let anybody hit it.
+  bool OnlyInShowoffs(int instance) const { return static_cast<size_t>(instance) < parts.showoffs.size() && parts.showoffs[static_cast<size_t>(instance)]; }
   // The place of the game's menus, which has cameras, but no paths, sky or sounds.
   bool LoadStage(const std::string& filesDir, std::string* error);
   // Nothing of it but its sky.
