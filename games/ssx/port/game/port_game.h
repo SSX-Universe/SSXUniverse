@@ -66,6 +66,8 @@ struct PadState {
     uint8_t pressure[12];
 };
 bool read_pad(int port, PadState* state);
+// What a test run that rides by itself does with the first controller (game/test_run.cpp).
+void test_ride(PadState* state);
 // Runs the pad's two motors, 0..1, until the next call.
 void rumble(int port, float large, float small);
 // Stops the motors of the players who have switched vibration off (Settings > Controls); rumble leaves them still then.

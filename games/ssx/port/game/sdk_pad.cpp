@@ -134,6 +134,7 @@ int scePadRead(int port, int slot, unsigned char* data)
         data[0] = 0xFF;
         return 0;
     }
+    if (port == 0) port::test_ride(&state);
     data[0] = 0;
     data[1] = 0x79;
     data[2] = (unsigned char)(state.buttons & 0xFF);
