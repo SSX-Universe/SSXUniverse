@@ -58,4 +58,35 @@ private:
   double frames_ = 0.0;
 };
 
+// Which part of the launcher held a running game's picture up, for the log: each one that takes much longer than the rest
+// do. What the game itself was slow at it says in its own words.
+class SlowPictures {
+public:
+  enum Part : size_t { Events, Shaking, Game, Display, Playing, Overlay, Sending, Rest, Count };
+
+  void Spent(Part part) {
+    const double now = platform::NowSeconds();
+    if (last_ > 0.0) frame_[part] += now - last_;
+    last_ = now;
+  }
+  void EndFrame() {
+    Spent(Rest);
+    double sum = 0.0;
+    for (const double t : frame_) sum += t;
+    const double own = sum - frame_[Game];
+    if (own > 0.008 && own > 4.0 * usual_ && last_ - said_ > 0.5) {
+      said_ = last_;
+      log::Debug("A picture took {:.1f} ms: events {:.1f}, shaking {:.1f}, game {:.1f}, display {:.1f}, playing {:.1f}, overlay {:.1f}, sending {:.1f}, rest {:.1f}", sum * 1000.0,
+                 frame_[Events] * 1000.0, frame_[Shaking] * 1000.0, frame_[Game] * 1000.0, frame_[Display] * 1000.0, frame_[Playing] * 1000.0, frame_[Overlay] * 1000.0,
+                 frame_[Sending] * 1000.0, frame_[Rest] * 1000.0);
+    }
+    usual_ += (own - usual_) * 0.05;
+    frame_ = {};
+  }
+
+private:
+  double last_ = 0.0, usual_ = 0.0, said_ = 0.0;  // seconds
+  std::array<double, Count> frame_{};
+};
+
 }  // namespace ssx::app

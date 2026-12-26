@@ -952,6 +952,7 @@ int Run(Options opt) {
   u32 partyRound = 0;                        // the last of its races that was taken up here
   bool lobbyTurned = false;                      // as --lobby-camera says
   app::FrameTimes onlineTimes;
+  app::SlowPictures slowPictures;
   // The controller of who rides in SSX Online. Said again now and then, as one only shakes for as long as it was told to.
   online::Riders::Motors shakes;
   u32 shaking = 0;
@@ -1303,6 +1304,7 @@ int Run(Options opt) {
     if ((game || onlineView) && !menuOpen) input.Release();
     if (game) {
       // A game has the window: its picture, its controls. Closing the window ends the process with it.
+      slowPictures.EndFrame();
       const int scriptFrame = gameFrames + menuFrames;  // scripted runs: game frames, and frames with the menu open
       bool toggleMenu = menuAsked(scriptFrame);
       // Every frame, so presses from an earlier visit to the menu never reach the next one.
@@ -1349,6 +1351,7 @@ int Run(Options opt) {
       if (toggleMenu) setMenu(!menuOpen);
       else if (optionsAsked) setMenu(true, true);
       pads.Update(dt);
+      slowPictures.Spent(app::SlowPictures::Events);
       for (int p = 0; p < 4; ++p) {
         SsxPadState state;
         bool connected = pads.State(p, state);
@@ -1380,9 +1383,11 @@ int Run(Options opt) {
 
       // The game sets the pace. Without a new picture the old one is drawn again, but only a few times a second
       // (the window may have been resized), so that it doesn't take GPU time from the game's.
+      slowPictures.Spent(app::SlowPictures::Shaking);
       const double waitStart = platform::NowSeconds();
       if (!menuOpen) game->WaitForFrame(0.05);
       const double drawStart = platform::NowSeconds();
+      slowPictures.Spent(app::SlowPictures::Game);
       window->GetPixelSize(pixelW, pixelH);
       device->Resize(static_cast<u32>(pixelW), static_cast<u32>(pixelH));
       const bool capture = !opt.screenshotPath.empty() && scriptFrame >= opt.screenshotFrame;
@@ -1394,6 +1399,7 @@ int Run(Options opt) {
         continue;
       }
       const double playStart = platform::NowSeconds();
+      slowPictures.Spent(app::SlowPictures::Display);
       if (game->Update(*cl)) {
         ++gameFrames;
         ++rateFrames;
@@ -1402,6 +1408,7 @@ int Run(Options opt) {
         fps.CountFrame(frameStart);
       }
       const double playEnd = platform::NowSeconds();
+      slowPictures.Spent(app::SlowPictures::Playing);
       rateWait += drawStart - waitStart;
       rateAcquire += playStart - drawStart;
       ratePlay += playEnd - playStart;
@@ -1466,7 +1473,9 @@ int Run(Options opt) {
       gamePlayer->DrawPicture(*cl, picture.x, picture.y, picture.w, picture.h);
       if (overlay) canvas.Draw(*cl, Vec2(picture.x, picture.y));
       cl->EndRendering();
+      slowPictures.Spent(app::SlowPictures::Overlay);
       device->EndFrame();
+      slowPictures.Spent(app::SlowPictures::Sending);
     if (!std::exchange(shown, true)) log::Info("Startup: done");
       rateFinish += platform::NowSeconds() - playEnd;
       if (capture) {
