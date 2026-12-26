@@ -11,8 +11,6 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Rendering | Characters are very broken for a few frames when they first appear | next | Not looked into yet. |
-| Rendering | Make sure characters and riders are really drawn by the graphics card, as in SSX 3 and SSX Tricky | next | The owner's request: their bones, light and shape changes go to the host as `SsxGfxSkin`, and nothing works out their vertices on the CPU. Check the menus' characters as well as the race's. |
 | Menus | The ghosting effect on the menus' background is missing | open | Check how the original draws it. |
 | Menus | Options doesn't open the launcher's menu, and isn't renamed to Launcher | open | It opened in test runs; find out where it doesn't. The renaming is new. |
 | Settings | The brightness bar is a bit broken | open | On the game's own page, "Brightness and song". |
@@ -86,6 +84,8 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Launcher | The logo was half as bright as it should be | Its colours stop at half on the console. |
 | Launcher | The style's sound for pressing a button | It was the one of a screen sliding in (importer version 4). |
 | Sound | Crackling audio | Music and speech lost a sample at the end of every piece the MicroTalk decoder made (432 samples, some 100 times a second): the decoder and its owner disagreed by four bytes on where the samples are. |
+| Rendering | Characters broken when they first appear | In the menus a character that had just been loaded was drawn before its first pose was worked out, several times over on a fast display. |
+| Rendering | Characters and riders drawn by the graphics card | They already were, in the menus as well as in races, and their shadows too: their meshes stay with the host and only the bones and the light go over each frame (`graphics_char.cpp`). Nothing works out their vertices on the CPU. |
 
 ## Done
 

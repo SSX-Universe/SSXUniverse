@@ -679,7 +679,7 @@ index cb64195..1185e97 100644
          ::operator delete(list);
      }
 diff --git a/src/_Unknown/tu_00177900.cpp b/src/_Unknown/tu_00177900.cpp
-index e269aba..43f24a2 100644
+index e269aba..38a3579 100644
 --- a/src/_Unknown/tu_00177900.cpp
 +++ b/src/_Unknown/tu_00177900.cpp
 @@ -18,12 +18,20 @@ void setTrackSelectMode(class cFE3DScreen* screen, int mode);
@@ -782,7 +782,19 @@ index e269aba..43f24a2 100644
      matrix.translate(scaled);
      body->poseBody(&matrix);
      t4Matrix boardMatrix;
-@@ -2645,11 +2701,15 @@ struct tPlainVector {
+@@ -1461,6 +1517,11 @@ void cFE3DBoardObject::updateBoardClip()
+             Unknown334->UnknownB3C->Unknown40.freeSlot(Unknown2A0);
+             Unknown2A0 = -1;
+             playRandomStateClip();
++#ifdef SSX1_PORT
++            if (rider->Unknown6CF4) { // PORT: its first pose now: it is drawn before the next update when the display is faster
++                rider->Unknown6CF4->updateAnimation(0.0f);
++            }
++#endif
+             float from = Unknown2C4;
+             Unknown2FC = Unknown2E0;
+             Unknown2E8 = D_002852F8.Unknown6DC;
+@@ -2645,11 +2706,15 @@ struct tPlainVector {
  struct tPlainColour {
      float R, G, B;
  } __attribute__((aligned(16)));
