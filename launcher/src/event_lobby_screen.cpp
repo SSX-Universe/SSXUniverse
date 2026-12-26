@@ -155,7 +155,9 @@ ui::WidgetId EventLobbyScreen::ScrollBarId() { return ui::HashId("lobby_picker_s
 
 void EventLobbyScreen::Reset(LobbyKind kind) {
   // A party has no computer riders unless the host asks for them; Single Event keeps its own number.
-  if (kind != kind_) std::swap(settings_.opponents, otherOpponents_);
+  // Neither has the other's rules, nor those of a party that was somebody else's.
+  if (Follows()) choices_.clear();
+  if (kind != kind_) std::swap(settings_.opponents, otherOpponents_), std::swap(choices_, otherChoices_);
   kind_ = kind;
   party_ = {};
   ready_ = false;
@@ -1061,10 +1063,9 @@ void EventLobbyScreen::DrawPreviews(Frame& f) {
     text(theme_.fontSemiBold, 22 * s, 62.0f, theme_.textDim, sub);
   };
 
-  // Whom this player rides as stands there already.
-  if (!HasScene()) card(kMargin, "CHARACTER", CharacterName(0), CharacterSourceName(0), CharacterImage(0));
+  card(kMargin, "CHARACTER", CharacterName(0), CharacterSourceName(0), CharacterImage(0));
   const std::string detail = MapDetail();
-  card(HasScene() ? kMargin : kMargin + kPreviewWidth + kPreviewGap, "MAP", MapName(), detail.empty() ? MapSourceName() : MapSourceName() + kDot + detail, MapImage());
+  card(kMargin + kPreviewWidth + kPreviewGap, "MAP", MapName(), detail.empty() ? MapSourceName() : MapSourceName() + kDot + detail, MapImage());
 }
 
 // Who is in the lobby, top right. Local seats only for now; online lobbies add remote players.

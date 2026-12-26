@@ -13,11 +13,77 @@
 #include "ai/animbanks.h"
 
 namespace ssx::online::tricky::ride {
-cPlayer::cPlayer()
+void cPadMotors::setSmallMotor(int on, int frames)
+{
+    SmallMotorFrames = frames;
+    SmallMotor = on;
+}
+
+void cPadMotors::setLargeMotor(int frames, float strength)
+{
+    LargeMotorFrames = frames;
+    LargeMotor = static_cast<int>(strength * 255.0f);
+}
+
+void cPadMotors::update()
+{
+    if (SmallMotorFrames > 0) {
+        SmallMotorFrames--;
+    } else if (SmallMotorFrames == 0) {
+        SmallMotorFrames = -1;
+        SmallMotor = 0;
+    }
+    if (LargeMotorFrames > 0) {
+        LargeMotorFrames--;
+    } else if (LargeMotorFrames == 0) {
+        LargeMotorFrames = -1;
+        LargeMotor = 0;
+    }
+}
+
+cPadRumble::cPadRumble(cPadMotors* pad)
+{
+    Pad = pad;
+    Level = 0.0f;
+}
+
+// A hit against a surface: the faster it is, the longer the small motor runs.
+void cPadRumble::addHit(const t4Vector& velocity, const t4Vector& normal)
+{
+    float level = bracket(0.0f, velocity * normal * -1.3888888f, 2.0f);
+    if (level > 0.3f) {
+        Pad->setSmallMotor(1, static_cast<int>(bracket(0.02f, level * 1.6666666f, 0.1f) * 60.0f));
+    }
+    if (Level < level) {
+        Level = level;
+    }
+}
+
+void cPadRumble::addAmount(float amount)
+{
+    if (amount > 0.5f) {
+        Pad->setSmallMotor(1, static_cast<int>(bracket(0.02f, amount * 1.6666666f, 0.1f) * 60.0f));
+    }
+    Level = bracket(Level, amount + 0.8f, 2.0f);
+}
+
+void cPadRumble::update()
+{
+    if (Level > 0.0f) {
+        Pad->setLargeMotor(2, Level > 1.0f ? 1.0f : Level);
+        Level = Level * 0.98333335f - 0.025f;
+        if (Level <= 0.0f) {
+            Pad->setLargeMotor(-1, 0.0f);
+        }
+    } else {
+        Pad->setLargeMotor(-1, 0.0f);
+    }
+}
+
+cPlayer::cPlayer() : Vibration(&Motors)
 {
     Driver = kDriver_Player;
     Input = 0;
-    Rumble = 0.0f;
 }
 
 cPlayer::~cPlayer()
@@ -356,9 +422,15 @@ bool cPlayer::isEventAhead(int type, float distance)
     return false;
 }
 
+void cPlayer::rumbleOnHit(const t4Vector& position, const t4Vector& velocity, const t4Vector& normal)
+{
+    cBoarder::rumbleOnHit(position, velocity, normal);
+    Vibration.addHit(velocity, normal);
+}
+
 void cPlayer::rumble(float amount)
 {
-    Rumble = Rumble > amount ? Rumble : amount;
+    Vibration.addAmount(amount);
 }
 
 } // namespace ssx::online::tricky::ride

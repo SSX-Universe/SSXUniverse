@@ -95,7 +95,7 @@ bool HeardReceiver::Read(std::span<const u8> data, RideNoise& noise) {
   n.surface = surface(r.U8());
   for (float* v : {&n.speed, &n.pressure, &n.edging, &n.braking}) *v = static_cast<float>(r.U8()) / 255.0f;
   n.landed = std::min(static_cast<float>(r.U16()), kHardest);
-  n.identity = std::min<int>(r.U8(), 10);  // a number past the game's ten for others
+  n.identity = std::min<int>(r.U8(), kNobodysVoice);
   const u16 first = r.U16();
   const size_t count = r.U8();
   if (!r.Ok() || count > kMostCalls) return false;

@@ -3,6 +3,7 @@
 #include "effect_textures.h"
 #include "pose.h"
 #include "riders.h"
+#include "show.h"
 #include "ssx/core/log.h"
 #include "ssx/games/ssx3/events.h"
 #include "animation/animmodel.h"
@@ -247,11 +248,13 @@ bool PutOnBones(Skeleton& skeleton, online::Character& character, std::string* e
 bool AdaptGuestCharacter(const std::string& filesDir, online::Character& character, std::string* error) {
   const std::string_view key = std::string_view(character.id).substr(std::min(character.id.rfind('/') + 1, character.id.size()));
   const auto& all = games::ssx3::EventCharacters();
-  const bool here = !key.empty() && std::any_of(all.begin(), all.end(), [&](const auto& c) { return key == c.artKey; });
+  const auto same = std::find_if(all.begin(), all.end(), [&](const auto& c) { return !key.empty() && key == c.artKey; });
+  const bool here = same != all.end();
   RidersBones bones;
   if (!ReadBones(filesDir, here ? key : std::string_view("mac"), bones, error) || !PutOnBones(bones.skeleton, character, error)) return false;
   bones.build.size = character.anatomy.size;
   bones.build.goofy = character.anatomy.goofy;
+  bones.build.voice = here ? same->id : kNobodysVoice;
   character.moves = MovesFor(filesDir, std::move(bones.skeleton), bones.build, error);
   return character.moves != nullptr;
 }

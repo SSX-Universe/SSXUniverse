@@ -2449,7 +2449,7 @@ int IsAngryAt(cBXAudio* audio, cBoarder* rider, cBoarder* opponent)
 }
 
 // Descriptive name: Lets one of two riders speak after one hits the other.
-void PlayBumpSpeech(cBXAudio* audio, cBoarder* rider, cBoarder* opponent, int hard, int quiet)
+void PlayBumpSpeech(cBXAudio* audio, cBoarder* rider, cBoarder* opponent, int hard, int quiet, int talker)
 {
     if (rider->FinishTime >= 0 || opponent->FinishTime >= 0) {
         return;
@@ -2472,6 +2472,9 @@ void PlayBumpSpeech(cBXAudio* audio, cBoarder* rider, cBoarder* opponent, int ha
         opponentTalks = BXrand() & 1;
     } else if (riderHeard) {
         opponentTalks = 0; // already 0, set again in the original too
+    }
+    if (talker >= 0) {
+        opponentTalks = talker;
     }
     cBoarder* focus = audio->GetFocusRider(-1);
     if (rider->Driver != kDriver_Player && opponent->Driver != kDriver_Player && rider != focus && opponent != focus) {

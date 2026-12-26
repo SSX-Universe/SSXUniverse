@@ -118,6 +118,7 @@ public:
   void Watch(size_t rider);
   void NextCamera();
   const char* CameraName() const;
+  online::Riders::Motors Rumble() const;  // of the first player's controller
   bool View(CameraView& view) const;  // false while there is nothing to see
 
   // To hold the riding against the game's: a rider does what a command of the game says, rather than their controller; is put into

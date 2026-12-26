@@ -65,6 +65,7 @@ private:
 class FileParser;
 
 int GetSpeakerBit(int identity, int flag);
+int GetGruntIdentity(int identity); // whose grunts somebody has
 int GetRiderSpeakerBit(cSoundRider* rider);
 
 class cSSXAudio : public cBankMonitor, public cMusicSys {

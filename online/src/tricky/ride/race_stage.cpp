@@ -437,6 +437,7 @@ struct RaceStage::Set {
       const bool computer = who[i].by == MovedBy::Computer;
       race.AI.NumberOfPlayersAllocated += computer ? 0 : 1;
       race.GameData.setupEntry(static_cast<int>(i), who[i].joints->rider, who[i].joints->rides, who[i].joints->goofy, computer ? 0.0f : std::clamp(rules.abilities, 0.0f, 1.0f), !computer && !rules.plain);
+      if (who[i].joints->cheat) race.GameData.setupCheatCharacter(static_cast<int>(i));
       roster.Entries[i].Scale = who[i].joints->size;  // another game's rider is as large as they are, whoever they ride as
       if (computer) {
         me.rider = std::make_unique<ride::cComputer>();
@@ -674,6 +675,7 @@ void RaceStage::Step(std::span<const RideInput> inputs) {
     if (me.player) me.pad.read(PadButtons(in), in.left.x, -in.left.y, in.right.x, -in.right.y);
     if (s.begun && in.phase == RidePhase::Finished && me.rider->FinishTime < 0) me.rider->doFinishEvent();
     me.rider->update();
+    if (me.player) me.player->Vibration.update(), me.player->Motors.update();  // cPlayer::update and the pad's
     s.HelpPast(me);
     // Nothing should make a place out of nothing, but a race shouldn't end by it either.
     if (Finite(ToVec3(me.rider->Position)) && Finite(ToVec3(me.rider->Velocity)) && Finite(ToVec3(me.rider->Forward))) {
@@ -912,6 +914,12 @@ bool RaceStage::View(CameraView& view) const {
   // The game's angle is what a 4:3 picture shows across; ours is what any shows up and down.
   view.fieldOfView = 2.0f * std::atan(std::tan(std::clamp(shot.FieldOfView * 0.5f, 0.054831136f, 1.3962634f)) * 0.75f);
   return true;
+}
+
+online::Riders::Motors RaceStage::Rumble() const {
+  if (set_->riders.empty() || !set_->riders[0]->player) return {};
+  const ride::cPadMotors& motors = set_->riders[0]->player->Motors;
+  return {static_cast<float>(motors.LargeMotor) / 255.0f, static_cast<float>(motors.SmallMotor)};
 }
 
 void RaceStage::Follow(size_t rider, std::optional<u32> command) {

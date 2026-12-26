@@ -36,6 +36,7 @@ const std::vector<EventCharacter>& EventCharacters() {
       {9, "Seeiah Owens", "seeiah"},
       {10, "Brodi Ford", "brodi"},
       {11, "Marisol Diez Delgado", "marisol"},
+      {12, "Mix Master Mike", "mmm", true},
   };
   return characters;
 }

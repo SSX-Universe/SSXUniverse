@@ -19,6 +19,7 @@
 #include "port/graphics_light.h"
 #include "port/graphics_model.h"
 #include "render/lightrecord.h"
+#include "racesound/race_sounds.h"
 #include "riders.h"
 #include "stage.h"
 #include "bx/core/hashname.h"
@@ -1080,6 +1081,7 @@ public:
   }
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
   bool LoadWaitingRoom(std::string_view courseId, online::WaitingRoom& out, std::string* error) const override { return LoadVenueRing(filesDir_, courseId, out, error); }
+  std::unique_ptr<online::RiderVoices> LoadVoices(std::span<const std::string> riders, std::string* error) const override { return LoadRiderVoices(filesDir_, riders, error); }
   bool HasDressingRoom() const override { return true; }
   std::unique_ptr<online::DressingRoom> LoadDressingRoom(std::string_view id, std::string* error) const override {
     return OpenDressingRoom(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), error);

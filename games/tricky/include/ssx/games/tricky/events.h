@@ -21,9 +21,10 @@ struct EventCharacter {
   const char* name;    // for the player
   const char* artKey;  // what their files are called, as DATA/CHAR's <artKey>_body.mpf. Also their portrait:
                        // <art>/characters/<artKey>.tga (the file may be missing)
+  bool cheat = false;  // only there with a cheat: never a computer rider
 };
 
-// Sorted by id, 0 to 11.
+// Sorted by id, 0 to 11, and after them the one that a cheat brings (12, the game's place for his files).
 const std::vector<EventCharacter>& EventCharacters();
 
 }  // namespace ssx::games::tricky

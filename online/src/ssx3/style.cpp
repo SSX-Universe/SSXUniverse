@@ -254,7 +254,7 @@ private:
     n.flight = flight.TotalAirTime, n.flown = flight.CurAirTime, n.top = flight.ApexTime;
     n.landed = r.LastLandSpeed;
     n.uberLeft = r.UberStateSec, n.uber = r.UberState;
-    n.identity = r.getIdentity(), n.heading = r.PathHeading;
+    n.identity = stage_.App().Build[index_].Voice, n.heading = r.PathHeading;
     for (const game::tSoundCall& c : stage_.App().Heard[index_]) n.calls.push_back({c.What, c.A, c.B, c.Motion, c.Surface, c.Uber, c.Id, {c.X, c.Y, c.Z}, c.With, c.With2});
     const game::tAvalanchePositionalData near = game::cAvalanche::getAvalancheDataByPosition(game::t3Vector(r.Orientation.P));
     if (near.m_numNodes > 0) {
@@ -304,6 +304,7 @@ public:
   void Take(const online::LifeGift& gift) override { stage_.Take(gift); }
   void Watch(size_t rider) override { stage_.Watch(rider); }
   void NextCamera() override { stage_.NextCamera(); }
+  Motors Rumble() const override { return stage_.Rumble(); }
   std::string CameraName() const override { return stage_.CameraName(); }
   const online::ThingsNow& Things() const override { return stage_.Things(); }
   online::CoursePicture* Picture(rhi::Device& device) override { return stage_.Picture(device); }

@@ -15,7 +15,7 @@ public:
   void Open(const std::string& text) { open_ = focus_ = true, upper_ = text.empty(); }
   bool IsOpen() const { return open_; }
 
-  // Draws it and types into `text`. False once the player is done, which Back is as well.
+  // Draws it and types into `text`. False once the player is done, which Back and Start are as well.
   // Draw it last, with everything behind it inert (ui::Context::SetInteractionEnabled).
   bool Update(ui::Context& ui, render::Canvas& canvas, const ui::Theme& theme, std::string_view title, std::string& text, size_t maxChars);
 

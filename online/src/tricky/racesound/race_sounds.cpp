@@ -4,11 +4,14 @@
 
 #include "../hud/hudsounds.h"
 #include "soundlib.h"
+#include "ssx/online/content.h"
 #include "ssxSpeech.h"
 
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <utility>
+#include <vector>
 
 namespace ssx::online::tricky {
 namespace sound {
@@ -24,24 +27,53 @@ using namespace sound;
 constexpr double kCountdown = 2.5;  // cCountdownHandler: 300 by 2 a tick, with a beep every 60
 constexpr double kBeepEvery = 0.5;
 
-class RaceSounds final : public RideSounds {
+// The copied code has room for one race: whoever comes last has it.
+class SystemUser {
+protected:
+  ~SystemUser() = default;
+  bool Has() const { return owner_ == this; }
+  void TakeOver() {
+    if (owner_ && owner_ != this) owner_->GiveUp();
+    owner_ = this;
+  }
+  virtual void TearDown() = 0;
+  void GiveUp() {
+    TearDown();
+    owner_ = nullptr;
+  }
+
+private:
+  static SystemUser* owner_;
+};
+SystemUser* SystemUser::owner_ = nullptr;
+
+t3Vector ThreeOf(Vec3 v) { return t3Vector(v.x, v.y, v.z); }
+
+// Where it is all heard from.
+void Hear(const CameraView& ear, cSoundBoarder* whose, tSoundView& view) {
+  view.Boarder = whose;
+  const Vec3 ahead = ear.Forward(), right = ear.Right(), up = Cross(right, ahead), from = ear.position * 100.0f;
+  view.View.Matrix = {ThreeOf(right), ThreeOf(up), ThreeOf(ahead), ThreeOf(from)};
+  view.View.Position = t4Vector(from.x, from.y, from.z, 1.0f);
+}
+
+class RaceSounds final : public RideSounds, SystemUser {
 public:
   RaceSounds(const std::string& filesDir, std::string track, int venue) : library_(filesDir), track_(std::move(track)), venue_(venue) {}
   ~RaceSounds() override {
-    if (owner_ == this) TearDown();
+    if (Has()) GiveUp();
   }
   bool Open(std::string* error) { return library_.Open(error); }
 
   void Begin(audio::Stage& stage) override {
-    if (owner_ && owner_ != this) owner_->TearDown();
-    owner_ = this;
+    TakeOver();
     library_.Reach(stage);
     begins_ = true;
     paused_ = false;
   }
 
   void Step(const SoundMoment& now, audio::Stage& stage) override {
-    if (owner_ != this) return;
+    if (!Has()) return;
     library_.Reach(stage);
     Enter();
     Take(now);
@@ -57,7 +89,7 @@ public:
   }
 
   void Play(i32 what, audio::Stage& stage) override {
-    if (owner_ != this || !gpBXAudio) return;
+    if (!Has() || !gpBXAudio) return;
     library_.Reach(stage);
     Enter();
     switch (what) {
@@ -74,7 +106,7 @@ public:
   }
 
   void Pause(bool paused, audio::Stage& stage) override {
-    if (owner_ != this || !gpBXAudio || paused == paused_) return;
+    if (!Has() || !gpBXAudio || paused == paused_) return;
     paused_ = paused;
     library_.Reach(stage);
     Enter();
@@ -157,12 +189,8 @@ private:
       if (me < to) std::rotate(me, me + 1, to + 1);
       else std::rotate(to, me, me + 1);
     }
-    tSoundView& view = app_.Race.View;
-    view.Boarder = Me();
-    const Vec3 ahead = now.ear.Forward(), right = now.ear.Right(), up = Cross(right, ahead), from = now.ear.position * 100.0f;
-    const auto as = [](Vec3 v) { return t3Vector(v.x, v.y, v.z); };
-    view.View.Matrix = {as(right), as(up), as(ahead), as(from)};
-    view.View.Position = t4Vector(from.x, from.y, from.z, 1.0f);
+    sound::cSoundBoarder* const me = Me();
+    tricky::Hear(now.ear, me, app_.Race.View);
   }
 
   void SetUp(const SoundMoment& now) {
@@ -271,8 +299,7 @@ private:
     }
   }
 
-  void TearDown() {
-    owner_ = nullptr;
+  void TearDown() override {
     if (!gpBXAudio) return;
     Enter();
     gpBXAudio->InGameDeInit();
@@ -284,8 +311,6 @@ private:
     cSoundAppMan::TheAppMan = nullptr;
   }
 
-  static RaceSounds* owner_;  // the copied code has room for one race
-
   SoundLibrary library_;
   cSoundAppMan app_;
   const std::string track_;
@@ -294,9 +319,149 @@ private:
   bool counting_ = false, started_ = false;
   int beeps_ = 0;
 };
-RaceSounds* RaceSounds::owner_ = nullptr;
+
+// Who has a voice in the game's speech (kSpeechCharacter_), by their ids' last part; RIDER_NONE for others.
+int SpeakerNamed(std::string_view id) {
+  constexpr std::pair<std::string_view, int> kSpeakers[] = {
+      {"eddie", RIDER_EDDIE}, {"kaori", RIDER_KAORI}, {"luther", RIDER_LUTHER}, {"mac", RIDER_MAC}, {"moby", RIDER_MOBY}, {"zoe", RIDER_ZOE},
+      {"jp", RIDER_JP}, {"elise", RIDER_ELISE}, {"psymon", RIDER_PSYMON}, {"seeiah", RIDER_SEEIAH}, {"brodi", RIDER_BRODI}, {"marisol", RIDER_MARISOL}};
+  const std::string_view name = id.substr(std::min(id.rfind('/') + 1, id.size()));
+  const auto found = std::find_if(std::begin(kSpeakers), std::end(kSpeakers), [&](const auto& s) { return s.first == name; });
+  return found != std::end(kSpeakers) ? found->second : RIDER_NONE;
+}
+
+// The riders' speech alone, for another game's race.
+class Voices final : public RiderVoices, SystemUser {
+public:
+  Voices(const std::string& filesDir, std::span<const std::string> riders) : library_(filesDir) {
+    for (const std::string& id : riders.first(std::min<size_t>(riders.size(), kMaxSoundRiders))) {
+      // Whom one of them talks to can be the other game's rider of that name, whom they call by it.
+      speakers_.push_back(SpeakerNamed(id));
+      speaks_.push_back(ContentGame(id) == "tricky" && speakers_.back() != RIDER_NONE);
+    }
+  }
+  ~Voices() override {
+    if (Has()) GiveUp();
+  }
+  bool Open(std::string* error) { return library_.Open(error); }
+  bool Anybody() const { return std::find(speaks_.begin(), speaks_.end(), true) != speaks_.end(); }
+  bool Speaks(size_t rider) const override { return rider < speaks_.size() && speaks_[rider]; }
+
+  void Begin(audio::Stage& stage) override {
+    if (Has()) TearDown();  // what they still said of the race before
+    TakeOver();
+    library_.Reach(stage);
+    Enter();
+    SSXAUDIO_Init(keSOUNDDEF_MODE_STEREO);
+    gpBXAudio->VoicesLoad();
+    paused_ = false;
+  }
+
+  void Step(std::span<const Remark> remarks, const SoundMoment& now, audio::Stage& stage) override {
+    if (!Has() || !gpBXAudio) return;
+    library_.Reach(stage);
+    Enter();
+    Take(now);
+    for (const Remark& r : remarks) {
+      if (Speaks(r.rider) && r.rider < static_cast<size_t>(app_.AI.NumberOfRidersAllocated)) Say(r);
+    }
+    gpBXAudio->Update(now.step);
+    library_.Advance(now.step);
+    library_.Flush();
+  }
+
+  void Pause(bool paused, audio::Stage& stage) override {
+    if (!Has() || !gpBXAudio || paused == paused_) return;
+    paused_ = paused;
+    library_.Reach(stage);
+    Enter();
+    if (paused) gpBXAudio->PauseAudio();
+    else gpBXAudio->ResumeAudio();
+    library_.Flush();
+  }
+
+private:
+  void Enter() {
+    SoundLibrary::Now = &library_;
+    cSoundAppMan::TheAppMan = &app_;
+  }
+
+  void Take(const SoundMoment& now) {
+    const size_t count = std::min(now.others.size() + 1, speakers_.size());
+    app_.AI.NumberOfRidersAllocated = static_cast<int>(count);
+    app_.AI.Tick++;
+    tSoundRoster& roster = app_.GameData.Roster;
+    roster.Count = static_cast<int>(count);
+    roster.Course = -1;
+    roster.Mode = now.event == EventKind::Slopestyle ? kGameModePracticeShowoff : kGameModePracticeRace;
+    for (size_t i = 0; i < count; ++i) {
+      const RiderState* state = i == 0 ? &now.rider : now.others[i - 1];
+      cSoundBoarder& to = app_.Race.Riders[i];
+      to.Entry = &roster.Entries[i];
+      to.Entry->Speaker = to.Entry->Rider = speakers_[i];
+      to.Entry->SlotId = i == 0 ? 0 : -1;
+      to.AIIndex = static_cast<int>(i), to.ViewIndex = i == 0 ? 0 : -1;
+      to.Driver = i == 0 ? kDriver_Player : kDriver_Computer;
+      const Vec3 at = state ? state->board.offset * 100.0f : Vec3{0, 0, 1e7f}, velocity = state ? state->velocity * 100.0f : Vec3{};
+      to.Position = t4Vector(at.x, at.y, at.z, 1.0f);
+      to.Velocity = ThreeOf(velocity);
+      to.MotionState = state && state->inAir ? MS_Air : MS_Ground;
+    }
+    Hear(now.ear, &app_.Race.Riders[0], app_.Race.View);
+  }
+
+  void Say(const Remark& r) {
+    sound::cBXAudio& audio = *gpBXAudio;
+    cSoundBoarder* const rider = &app_.Race.Riders[r.rider];
+    cSoundBoarder* const other = r.other != r.rider && r.other < static_cast<size_t>(app_.AI.NumberOfRidersAllocated) ? &app_.Race.Riders[r.other] : nullptr;
+    switch (r.kind) {
+      case Remark::Kind::Hurt: audio.SayHurt(rider); break;
+      case Remark::Kind::Spun: SayBumped(&audio, rider, 1); break;
+      case Remark::Kind::Hits:
+        if (other) PlayBumpSpeech(&audio, rider, other, 0, 0, 0);
+        break;
+      case Remark::Kind::IsHit:
+        if (other) PlayBumpSpeech(&audio, other, rider, 0, 0, 1);
+        break;
+      case Remark::Kind::Passes:
+      case Remark::Kind::IsPassed:
+        if (other) SayToRider(&audio, rider, other);
+        break;
+      case Remark::Kind::LongJump:
+        rider->AirPredictor.TotalAirTime = 10.0f;  // the other game has found it long enough
+        audio.SayJumpRemark(rider, 0);
+        break;
+      case Remark::Kind::Glad: SayGoodReaction(&audio, rider, 0.0f); break;
+      case Remark::Kind::Thrilled: SayGoodReaction(&audio, rider, 1.0f); break;
+      case Remark::Kind::Sorry: SayBadReaction(&audio, rider); break;
+    }
+  }
+
+  void TearDown() override {
+    if (!gpBXAudio) return;
+    Enter();
+    gpBXAudio->VoicesDeInit();
+    SSXAUDIO_DeInit();
+    library_.Flush();
+    library_.Silence();
+    SoundLibrary::Now = nullptr;
+    cSoundAppMan::TheAppMan = nullptr;
+  }
+
+  SoundLibrary library_;
+  cSoundAppMan app_;
+  std::vector<int> speakers_;  // tRiderId, by the riders' numbers
+  std::vector<bool> speaks_;
+  bool paused_ = false;
+};
 
 }  // namespace
+
+std::unique_ptr<RiderVoices> LoadRiderVoices(const std::string& filesDir, std::span<const std::string> riders, std::string* error) {
+  auto voices = std::make_unique<Voices>(filesDir, riders);
+  if (!voices->Anybody() || !voices->Open(error)) return nullptr;
+  return voices;
+}
 
 std::unique_ptr<RideSounds> LoadRaceSounds(const std::string& filesDir, std::string track, int venue, std::string* error) {
   auto sounds = std::make_unique<RaceSounds>(filesDir, std::move(track), venue);

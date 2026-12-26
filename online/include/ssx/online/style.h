@@ -112,6 +112,11 @@ struct Blow {
 // in steps of a fixed length, so that the same input always gives the same ride.
 class Riders {
 public:
+  // The slow, strong motor of a controller and the quick, light one: 0 still to 1.
+  struct Motors {
+    float low = 0.0f, high = 0.0f;
+    bool operator==(const Motors&) const = default;
+  };
   virtual ~Riders() = default;
   virtual size_t Count() const = 0;
   // One input for each rider. A computer rider's and one's who is elsewhere hold nothing, but the phase is everybody's own.
@@ -142,6 +147,8 @@ public:
   virtual void Meet(CourseLife* life) { (void)life; }
   // What such a course gives one of this machine's riders, or does to them, between two steps.
   virtual void Take(const LifeGift& gift) { (void)gift; }
+  // How the controller of this machine's player shakes after the last step.
+  virtual Motors Rumble() const { return {}; }
   // How the course's things are after the last step.
   virtual const ThingsNow& Things() const {
     static const ThingsNow kNone;

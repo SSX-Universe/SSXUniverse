@@ -69,6 +69,7 @@ struct AudioSettings {
   int effects = 80;
   int voice = 80;
   bool muteLauncherMusic = false;  // no music behind the launcher's own screens; its menu sounds and the games keep theirs
+  bool muteLobby = false;          // nothing is heard of the room an online party waits in
   bool muteInBackground = true;
   bool operator==(const AudioSettings&) const = default;
 };
@@ -117,6 +118,7 @@ struct OnlineSettings {
   bool fullRiderDetail = true;     // riders keep their finest model at any distance; else they get simpler as their game has it
   bool namesShowThrough = true;    // riders' names can be seen through what is in front of them
   bool metricSpeed = false;        // speeds in km/h, else in mph
+  bool vibration = true;           // the controller shakes as the played game has it
   bool operator==(const OnlineSettings&) const = default;
 };
 
