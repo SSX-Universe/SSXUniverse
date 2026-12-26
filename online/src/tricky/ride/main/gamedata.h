@@ -288,6 +288,7 @@ public:
     bool hasLastOutfit(int id) { return false; }
     // ONLINE: fills an entry as cRosterFiller::setupPlayer and setupComputer do (main/riderstats.cpp).
     void setupEntry(int index, int rider, int board, bool isGoofy, float amount, bool isPlayer);
+    void setupCheatCharacter(int index);
 
     tRaceRoster Roster = {};
     tTrickBook Book = { 0, 0, 0x3FFFFFFF, 1 }; // every trick is done, so none is new

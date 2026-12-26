@@ -626,10 +626,13 @@ public:
       AddBank(b.number, bytes);
     }
     const std::string_view rider = characterId.substr(std::min(characterId.rfind('/') + 1, characterId.size()));
-    for (const Grunts& g : kGrunts) {
-      if (rider != g.rider) continue;  // another game's rider of the same name has their voice from here
+    // Another game's rider of the same name has their voice from here.
+    for (const games::ssx3::EventCharacter& c : games::ssx3::EventCharacters()) {
+      if (rider == c.artKey) identity_ = c.id;
+    }
+    for (const Grunts& g : kGrunts) {  // cSSXAudio::LoadGruntBank
+      if (game::GetGruntIdentity(identity_) != g.identity) continue;
       if (platform::ReadFile(platform::JoinPath(filesDir, std::string("DATA/AUDIO/") + g.file), bytes)) AddBank(kGruntBank, bytes);
-      identity_ = g.identity;
     }
     // The others', all in one bank (cSSXAudio::LoadGruntBank).
     if (!courseOnly_ && platform::ReadFile(platform::JoinPath(filesDir, "DATA/AUDIO/GRNT_AI.BNK"), bytes)) AddBank(kOthersGruntBank, bytes);
@@ -694,6 +697,7 @@ public:
     }
     began_ = done_ = false;
     painted_.reset();
+    remarks_.clear();
     clock_ = 0.0;
     ticks_ = 0.0f;
     if (audio_->mNumSongs > 0) {
@@ -782,6 +786,9 @@ public:
     Finish(step);
   }
 
+  void SetVoiced(std::vector<bool> riders) override { voiced_ = std::move(riders); }
+  std::vector<online::Remark> TakeRemarks() override { return std::exchange(remarks_, {}); }
+
   void Pause(bool paused, Stage& stage) override {
     if (!audio_) return;
     Enter(stage);
@@ -810,6 +817,7 @@ private:
     audio_->Update(step);
     game::sSoundNotes.CrowdLevel = audio_->GetInstanceIntensity(0);
     library_.Flush();
+    Pass(nullptr, nullptr);
     began_ = true;
   }
 
@@ -851,6 +859,7 @@ private:
   void Look(const online::SoundMoment& now, const RideShow& show) {
     game::cSoundRider& r = world_->Rider;
     Hear(r, show.noise);
+    r.Guest = Guest(0, r.Identity);
     const RideNoise& n = show.noise;
     world_->AvalancheNear = {.m_averagePosition = game::t4Vector(n.avalancheAt.x, n.avalancheAt.y, n.avalancheAt.z, 1.0f),
                              .m_averageScale = n.avalancheScale, .m_distance = n.avalancheDistance, .m_numNodes = n.avalancheParts};
@@ -892,6 +901,7 @@ private:
       if (them->details && std::string_view(them->details->GameId()) == "ssx3") {
         const RideNoise& n = static_cast<const RideShow&>(*them->details).noise;
         Hear(r, n);
+        r.Guest = Guest(i + 1, r.Identity);
         heard_[i] = n.calls;
         continue;
       }
@@ -952,6 +962,44 @@ private:
     }
     return false;
   }
+
+  // What guests would have said just now goes to their own game, one thing for each in a step: a cry is the least of it.
+  // `call`: who had to do with it.
+  void Pass(const RideNoise::Call* call, const game::cSoundRider* told) {
+    using Kind = online::Remark::Kind;
+    const auto numberOf = [&](const game::cSoundRider* r) {
+      size_t i = 0;
+      while (static_cast<int>(i) < world_->getNumRiders() && world_->getRider(static_cast<int>(i)) != r) ++i;
+      return i;
+    };
+    for (const auto& said : std::exchange(world_->Remarks, {})) {
+      online::Remark remark{.rider = numberOf(said.Rider)};
+      switch (said.Event) {  // sound/ssxSpeech.cpp, by its functions
+        case game::cSoundWorld::kGrunt: break;
+        case 0x2077: remark.kind = Kind::Spun; break;                                // PlayBumpGrunt
+        case 0x2078: case 0x207E: case 0x208F: remark.kind = Kind::IsHit; break;     // PlayBumpSpeech
+        case 0x208A: case 0x208E: remark.kind = Kind::Hits; break;
+        case 0x207D: case 0x207F: remark.kind = Kind::IsPassed; break;               // PositionChangeSpeech
+        case 0x2080: case 0x2081: remark.kind = Kind::Passes; break;
+        case 0x2083: case 0x2084: case 0x2091: remark.kind = Kind::LongJump; break;  // BigAirSpeech
+        case 0x2082: case 0x209A: case 0x209C: remark.kind = Kind::Glad; break;      // PlayReactionSpeech
+        case 0x2090: case 0x209B: case 0x209D: remark.kind = Kind::Thrilled; break;
+        case 0x2088: case 0x20A0: case 0x20A1: case 0x20B8: remark.kind = Kind::Sorry; break;  // the end of a fall
+        default: continue;
+      }
+      remark.other = remark.rider;
+      if (call) {
+        for (const game::cSoundRider* r : {told, static_cast<const game::cSoundRider*>(RiderAt(call->with)), static_cast<const game::cSoundRider*>(RiderAt(call->with2))}) {
+          if (r && r != said.Rider && remark.other == remark.rider) remark.other = numberOf(r);
+        }
+      }
+      const auto had = std::find_if(remarks_.begin(), remarks_.end(), [&](const online::Remark& r) { return r.rider == remark.rider; });
+      if (had == remarks_.end()) remarks_.push_back(remark);
+      else if (had->kind == Kind::Hurt) *had = remark;
+    }
+  }
+  // Somebody the game has no voice for, and whose own game does.
+  bool Guest(size_t rider, int identity) const { return identity >= 10 && rider < voiced_.size() && voiced_[rider]; }
 
   // What the ride told the game's sound system, with what the rider was on just then.
   void Tell(const RideNoise::Call& c, game::cSoundRider& rider) {
@@ -1040,6 +1088,7 @@ private:
     r->Motion = motion;
     r->SurfaceType = surface;
     r->UberState = uber;
+    Pass(&c, r);
   }
 
   bool courseOnly_;
@@ -1057,10 +1106,12 @@ private:
   int tmp_ = 0;                       // for the debug log
   std::vector<std::vector<u8>> areaFiles_;          // the course's, checked, which the areas point into
   std::vector<game::tInstanceAudio> areas_;
-  int identity_ = 10, group_ = 0, location_ = -1;
+  int identity_ = kNobodysVoice, group_ = 0, location_ = -1;
   struct Painted {
     int type, value, mix;
   };
+  std::vector<bool> voiced_;              // riders with a voice of their own game's
+  std::vector<online::Remark> remarks_;
   std::optional<Painted> painted_;  // what the course asks for where this player is
   bool began_ = false, done_ = false;
   double clock_ = 0.0;

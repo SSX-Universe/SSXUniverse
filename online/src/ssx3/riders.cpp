@@ -401,12 +401,15 @@ std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const 
   std::shared_ptr<const online::Figure> finer;
   std::unique_ptr<const RiderMoves> closeUp;
   std::optional<Clothes> clothes;
-  if (RiderModel model; ReadClothes(filesDir, moves->Who().who, moves->Who().wear, clothes) && ReadModel(filesDir, rider.name, clothes->Files(), true, model, nullptr) && online::ValidFigure(model.figure, nullptr)) {
+  const bool dressed = ReadClothes(filesDir, moves->Who().who, moves->Who().wear, clothes);
+  std::vector<i32> boardLists;
+  if (dressed) boardLists = clothes->ListsIn(kBoards);
+  if (RiderModel model; dressed && ReadModel(filesDir, rider.name, clothes->Files(), true, model, nullptr) && online::ValidFigure(model.figure, nullptr)) {
     finer = std::make_shared<online::Figure>(std::move(model.figure));
     closeUp = std::make_unique<RiderMoves>(std::vector<u8>{}, program, std::move(model.skeleton), moves->Who());
     moves = closeUp.get();
   }
-  return MakeStanding(*moves, std::move(motion), GondolaScenes(archives, who), BuildOf(filesDir, who % kOwnScenes).size, program, light, moves->Who().effects.empty() ? std::vector<Image>{} : ThrownPictures(filesDir), std::move(finer));
+  return MakeStanding(*moves, std::move(motion), GondolaScenes(archives, who), BuildOf(filesDir, who % kOwnScenes).size, program, light, moves->Who().effects.empty() ? std::vector<Image>{} : ThrownPictures(filesDir), std::move(finer), std::move(boardLists));
 }
 
 std::vector<Image> ThrownPictures(const std::string& filesDir) {

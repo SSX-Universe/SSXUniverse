@@ -30,7 +30,6 @@ void updateBoltOnFX(void* fx);
 }  // namespace game
 namespace {
 
-constexpr i32 kBoards = 3;           // the list in which the board comes into the picture (gEquipCameraFolder)
 
 // After all the table's numbers: the list of grabs, then each grab's list, then the ubers in those, a hundred apart.
 constexpr i32 kUbers = 1 << 16, kGrabs = kUbers + 1, kInGrabs = kUbers + 1000, kApart = 100;
@@ -149,8 +148,8 @@ constexpr game::tAIAnimID kStands = static_cast<game::tAIAnimID>(0x1B2), kStands
 // cFERider, with cFEStateCharEquip's camera, or cFEStateUberTrick's while ubers are looked at.
 class FrontEndRider final : public online::Standing {
 public:
-  FrontEndRider(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures, std::shared_ptr<const online::Figure> finer)
-      : size_(size), moves_(std::move(clips), program, rider.Bones(), rider.Who()), pictures_(std::move(pictures)), finer_(std::move(finer)) {
+  FrontEndRider(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures, std::shared_ptr<const online::Figure> finer, std::vector<i32> boardLists)
+      : boardLists_(std::move(boardLists)), size_(size), moves_(std::move(clips), program, rider.Bones(), rider.Who()), pictures_(std::move(pictures)), finer_(std::move(finer)) {
     state_.light = light;
     state_.rim = game::cfm_sav::Render_Irradiance_kRimScale;  // cFERider::render
     const std::lock_guard lock(AnimationLock());
@@ -270,11 +269,11 @@ private:
     }
   }
 
-  // The game only shows the board among the boards. Here it also comes when the player looks at what it is burning with.
+  // The game only shows the board in the list of boards itself. Here it stays in the lists within that one, and also comes when the player looks at what it is burning with.
   bool ShowsBoard(const Look& look) const {
     constexpr i32 kFirstOnBoard = 22;  // cAttachedEmitterFX::findBones
     const auto& effects = moves_.Who().effects;
-    return look.list == kBoards || std::any_of(effects.begin(), effects.end(), [&](const Build::Effect& e) {
+    return look.list == kBoards || std::find(boardLists_.begin(), boardLists_.end(), look.list) != boardLists_.end() || std::any_of(effects.begin(), effects.end(), [&](const Build::Effect& e) {
       return e.piece == look.entry && std::max(e.places[0], e.places[1]) >= kFirstOnBoard;
     });
   }
@@ -471,6 +470,7 @@ private:
   std::unique_ptr<game::cAttachedEmitterFX> emitters_;  // null for who wears nothing that burns, smokes or sparks
   std::unique_ptr<game::cBoltOnFXInterface> boltOns_;
   int root_ = -1, child_ = -1, head_ = -1;
+  std::vector<i32> boardLists_;
   online::Vec3 riderAt_ = RiderAt({}), boardAt_ = kBoardAway;
   bool board_ = false, settled_ = true;
   bool ubers_ = false;
@@ -488,8 +488,8 @@ std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, int rider, const
   return std::make_unique<Equipment>(std::move(clothes), rider, ubers, filesDir, std::move(pictures), pictureNames);
 }
 
-std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures, std::shared_ptr<const online::Figure> finer) {
-  return std::make_unique<FrontEndRider>(rider, std::move(clips), std::move(scenes), size, program, light, std::move(pictures), std::move(finer));
+std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures, std::shared_ptr<const online::Figure> finer, std::vector<i32> boardLists) {
+  return std::make_unique<FrontEndRider>(rider, std::move(clips), std::move(scenes), size, program, light, std::move(pictures), std::move(finer), std::move(boardLists));
 }
 
 }  // namespace ssx::online::ssx3

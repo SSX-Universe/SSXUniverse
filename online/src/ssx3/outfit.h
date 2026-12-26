@@ -64,6 +64,8 @@ public:
 
   const std::vector<Piece>& Pieces() const { return pieces_; }
   const Piece* Find(i32 id) const;
+  // The lists within a list, and those within them.
+  std::vector<i32> ListsIn(i32 list) const;
   // Whether there is anything to choose, which cheat characters don't have.
   bool HasChoice() const;
   // Puts a piece on or takes it off, with all that the rules make of it (cBEBoltInterface::setEquipped). False, with

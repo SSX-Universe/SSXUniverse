@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <span>
+#include <vector>
 
 namespace ssx::online {
 
@@ -24,6 +25,37 @@ struct SoundMoment {
   std::span<const RiderState* const> others = {};
 };
 
+// Something a rider from another game has to say, which their own game has the words for (RiderVoices).
+struct Remark {
+  enum class Kind : u8 {
+    Hurt,      // a cry
+    Spun,      // somebody ran into them so that they turn
+    Hits,      // they hit `other`
+    IsHit,     // `other` hit them
+    Passes,    // they go by `other`
+    IsPassed,  // `other` goes by them
+    LongJump,
+    Glad,
+    Thrilled,
+    Sorry,
+  };
+  Kind kind = Kind::Hurt;
+  size_t rider = 0, other = 0;  // by their numbers in the race, this machine's own 0; the same twice for nobody
+};
+
+// The voices of a game's riders in a race by another game's rules. Those say who speaks and when (RideSounds::TakeRemarks);
+// what is said is this one's.
+class RiderVoices {
+public:
+  virtual ~RiderVoices() = default;
+  virtual bool Speaks(size_t rider) const = 0;  // whether somebody has a voice from here
+  // After RideSounds::Begin.
+  virtual void Begin(audio::Stage& stage) = 0;
+  // After every step; of the remarks, those of riders without a voice from here are passed over.
+  virtual void Step(std::span<const Remark> remarks, const SoundMoment& now, audio::Stage& stage) = 0;
+  virtual void Pause(bool paused, audio::Stage& stage) = 0;
+};
+
 // What a race sounds like in the game that is played: its effects, voices and music, with recordings from the player's
 // install. The engine only gives it a stage to play them on, and knows nothing of what makes a sound, when, or how loud.
 // What only this game knows about a rider comes in their RideDetails. The stage has to outlive it.
@@ -33,6 +65,10 @@ public:
   // A race is about to begin, or begins again: what still plays from the last one is its own to stop.
   virtual void Begin(audio::Stage& stage) = 0;
   virtual void Step(const SoundMoment& now, audio::Stage& stage) = 0;
+  // Which riders, by their numbers in the race, have a voice from their own game (RiderVoices). A game without one for them
+  // hands out what they would say.
+  virtual void SetVoiced(std::vector<bool> riders) { (void)riders; }
+  virtual std::vector<Remark> TakeRemarks() { return {}; }  // since it was last asked
   // A sound of the display's menus (Hud::TakeSounds).
   virtual void Play(i32 sound, audio::Stage& stage) { (void)sound, (void)stage; }
   // The race stands still from here on, or goes on: no steps come in between.

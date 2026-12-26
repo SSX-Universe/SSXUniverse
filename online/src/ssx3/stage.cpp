@@ -415,6 +415,7 @@ struct Stage::Set {
   struct Controls {
     game::cInputPad pad;
     game::cInput input;
+    game::cPadDevice device;  // what shakes
   };
   std::vector<std::unique_ptr<Controls>> controls;  // each rider's; only the players' are used
 };
@@ -591,7 +592,7 @@ void Stage::Add(const StageRider& setup, bool filmed) {
 
   const Build& build = moves.Who();
   me.size = build.size;
-  app_->Build[index] = {.CharacterID = build.who, .Scale = build.size, .IsGoofy = build.goofy, .Weight = build.weight,
+  app_->Build[index] = {.CharacterID = build.who, .Voice = build.voice >= 0 ? build.voice : build.who, .Scale = build.size, .IsGoofy = build.goofy, .Weight = build.weight,
                         .Stats = {}};
   app_->AngerPulses = moves.AngerPulses();
   for (const Build::Effect& e : build.effects) app_->Build[index].Bolts.push_back({e.kind, {e.places[0], e.places[1]}});
@@ -625,7 +626,7 @@ void Stage::Add(const StageRider& setup, bool filmed) {
   controls.input.setPad(&controls.pad), controls.input.setMap(s.map.get());
   const std::array<float, 24> still{};
   for (int i = 0; i < kDebounce; ++i) controls.pad.update(static_cast<int>(still.size()), still.data());
-  r->setInput(&controls.input, nullptr);
+  r->setInput(&controls.input, setup.by == MovedBy::Player ? &controls.device : nullptr);
   r->addFocusBox();
   r->addRiderMetrix();
   if (computer) {
@@ -957,6 +958,9 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
   }
   if (s.world && s.world->Loaded()) s.focus->update();
   s.danger->Update();
+  for (const Riding& me : riders_) {
+    if (me.setup.by == MovedBy::Player) me.rider->vibrationUpdate();  // cGame's
+  }
   if (s.world) {
     for (const Riding& me : riders_) {
       if (me.setup.by == MovedBy::Elsewhere && me.there) MeetThings(*me.rider);
@@ -1208,6 +1212,12 @@ StageHit Stage::Hit(size_t rider, u32 id, int mesh, Vec3 place, Vec3 normal, Vec
 }
 
 // The game's own way of looking at somebody else (as its replays do).
+online::Riders::Motors Stage::Rumble() const {
+  if (set_->controls.empty()) return {};
+  const game::cPadDevice& device = set_->controls[0]->device;
+  return {static_cast<float>(device.LargeMotor) / 255.0f, static_cast<float>(device.SmallMotor)};
+}
+
 void Stage::Watch(size_t rider) {
   if (!camera_ || rider >= riders_.size()) return;
   Enter();

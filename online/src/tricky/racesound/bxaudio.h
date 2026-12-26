@@ -409,6 +409,9 @@ public:
     void PlayReplayMusic();
     void StartEvent();
     void InGameLoad(); // the same for a course
+    // ONLINE: of the two, only what the riders' speech needs.
+    void VoicesLoad();
+    void VoicesDeInit();
     // Descriptive name: has the crowd hold its breath while the rider of a view is in a long jump.
     void UpdateCrowdAnticipation(int viewport);
     // How strongly the crowd reacts to the trick of the rider in focus, an eCrowdIntensity.

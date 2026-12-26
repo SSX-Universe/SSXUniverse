@@ -1517,7 +1517,8 @@ SSX_TEST(TrickySuppliesItsEventCoursesAndRiders) {
   CHECK_EQ(codes.size(), courses.size());
   CHECK_EQ(ids.size(), courses.size());
   const std::vector<games::tricky::EventCharacter>& characters = games::tricky::EventCharacters();
-  CHECK_EQ(characters.size(), 12u);
+  CHECK_EQ(characters.size(), 13u);
+  for (const games::tricky::EventCharacter& c : characters) CHECK_EQ(c.cheat, c.id == 12);  // Mix Master Mike
   for (size_t i = 0; i < characters.size(); ++i) CHECK_EQ(characters[i].id, static_cast<int>(i));
 }
 
@@ -1715,6 +1716,46 @@ SSX_TEST(ModifiersHaveAPageOfTheEventSettings) {
   h.Frame();
   CHECK(!lobby.InEventSettings() && !lobby.InModifiers() && h.app->InLobby());
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(Item::EventSettings));
+}
+
+// What was set for playing alone isn't on in a party, and the other way round.
+SSX_TEST(ModifiersStayInTheirOwnKindOfLobby) {
+  AppHarness h;
+  GameEventLists game{"ssx3", {{"One", "", "", "ssx3/course/one"}}, {{"Mac", "", "ssx3/rider/mac"}}};
+  game.options = {{"boost", "Boost", {{"usual", "Usual", ""}, {"none", "None", ""}, {"endless", "Endless", ""}}, "usual", false, true}};
+  h.app->SetEventLists({game});
+  EventLobbyScreen& lobby = h.app->LobbyUi();
+  PartyView party;
+  party.state = PartyView::State::Open;
+  party.most = 8;
+  party.gameId = "ssx3", party.courseId = "ssx3/course/one";
+  party.choices = {{"boost", "endless"}};
+  party.players = {{.name = "Mac", .host = true, .canPlay = true}, {.name = "Zoe", .me = true, .canPlay = true}};
+  lobby.Reset(LobbyKind::Online);
+  lobby.SetParty(party);  // somebody else's
+  CHECK_EQ(lobby.Choices().at("boost"), "endless");
+  lobby.Reset(LobbyKind::SingleEvent);
+  CHECK(lobby.Choices().empty());
+  lobby.Reset(LobbyKind::Online);
+  CHECK(lobby.Choices().empty());  // nor are they on in one of their own afterwards
+  lobby.Reset(LobbyKind::SingleEvent);
+  h.app->OpenSingleEvent();
+  h.Frame();
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::ItemId(Item::EventSettings));
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::ModifiersId());
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.Press(false, false, false, true, false);
+  CHECK_EQ(lobby.Choices().at("boost"), "none");
+  lobby.Reset(LobbyKind::Online);
+  CHECK(lobby.Choices().empty());
+  lobby.Reset(LobbyKind::SingleEvent);
+  CHECK_EQ(lobby.Choices().at("boost"), "none");
 }
 
 SSX_TEST(WhoJoinsSeesTheModifiersButCannotChangeThem) {
@@ -2156,6 +2197,14 @@ SSX_TEST(UsernameCanBeTypedWithAController) {
   CHECK(h.app->GetSettings().online.username == "Z");
   h.Frame();
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());
+  // Start is Done, whichever key it is on, and types nothing.
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->OnlineUi().KeyboardOpen());
+  h.Frame();
+  ui::InputFrame start;
+  start.startPressed.push_back(7);
+  h.Frame(start);
+  CHECK(!h.app->OnlineUi().KeyboardOpen() && h.app->GetSettings().online.username == "Z");
 }
 
 // Every letter can be got to and left again: from each key each way leads to a key.

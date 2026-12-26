@@ -6,9 +6,11 @@
 #include "ssx/online/figure.h"
 #include "ssx/online/options.h"
 #include "ssx/online/outfit.h"
+#include "ssx/online/sounds.h"
 #include "ssx/online/things.h"
 
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -100,6 +102,10 @@ public:
     if (error) *error = "its game can't tell its skies";
     return false;
   }
+  // The voices of this game's riders for a race by another game's rules. `riders` are the characters' ids by their numbers in
+  // the race, those of other games as well. Null (with `error`, or without if there is nothing to say) for none. Slow, as
+  // LoadCharacter is.
+  virtual std::unique_ptr<RiderVoices> LoadVoices(std::span<const std::string> /*riders*/, std::string* /*error*/) const { return nullptr; }
   // Reads the place where a party waits, with what is seen outside of it as at a course of this game's; for another's,
   // or none, it is as the game likes. Two that look the same have the same Course::id. False for a game that has none,
   // whose lobby then lists the players. Slow, as LoadCourse is.

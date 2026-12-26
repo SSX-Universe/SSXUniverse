@@ -194,6 +194,7 @@ struct cSoundRider {
     bool Human = true, Local = true;
     int ViewIndex = 0, RaceRanking = 1, StatLevel = 1;
     int Identity = 10; // a number past the game's ten for others
+    bool Guest = false; // speaks with a voice of another game's: what they would say is put into the world's Remarks
     // The sound system's own.
     int LastMotionType[2] = {}, LastSnowType[2] = {};
     int mWipeoutSlideHandle = -1, mWipeoutTumbleHandle = -1, mPortLandHandle = -1;
@@ -215,6 +216,7 @@ struct cSoundRider {
     int AIIndex = 0; // under PORT_MAX_RIDERS
     int getAIIndex() const { return AIIndex; }
     int getIdentity() const { return Identity; }
+    int getCheatIdentity() const { return Identity >= 10 && !Guest ? Identity : 0; } // guests have a voice, if not one from here
     int GetWipeoutSlideHandle() const { return mWipeoutSlideHandle; }
     void SetWipeoutSlideHandle(int handle) { mWipeoutSlideHandle = handle; }
 };
@@ -245,6 +247,14 @@ struct cSoundWorld {
                             Forward.x * x + Forward.y * y + Forward.z * z, 1.0f);
         }
     } CamMat;
+
+    // What guests (cSoundRider::Guest) would say: the speech event's id, or kGrunt.
+    enum { kGrunt = -1 };
+    struct tRemark {
+        int Event;
+        const cSoundRider* Rider;
+    };
+    std::vector<tRemark> Remarks;
 
     int getNumRiders() const { return 1 + static_cast<int>(Others.size()); }
     int getNumPlayers() const { return 1; }

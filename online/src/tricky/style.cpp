@@ -65,6 +65,7 @@ public:
     stage_->View(states_[0].camera);
   }
   void NextCamera() override { stage_->NextCamera(); }
+  Motors Rumble() const override { return stage_->Rumble(); }
   std::string CameraName() const override { return stage_->CameraName(); }
   void Meet(CourseLife* life) override { stage_->Meet(life); }
   void Take(const LifeGift& gift) override { stage_->Take(gift); }

@@ -1908,6 +1908,21 @@ void cSSXAudio::MenuSound(eMenuSoundType type)
 
 // ---- sound/ssxSpeech.cpp: the grunts. What riders and the announcers say is in ssxSpeech.cpp.
 
+int GetGruntIdentity(int identity) // ONLINE: by the number, as the bank is chosen before there is a rider
+{
+    if (identity < 10) {
+        return identity;
+    }
+    switch (identity) {
+    case 14:
+    case 16:
+    case 21:
+        return 6;
+    default:
+        return 7;
+    }
+}
+
 int cSSXAudio::GetGruntBank(cSoundRider* rider)
 {
     return rider->getAIIndex() != 0 ? 0xF : 0xE;
@@ -1925,6 +1940,12 @@ void cSSXAudio::PlayGrunt(cSoundRider* rider, int kind, int force)
         if (PlayHistoryExists(3, 0)) {
             return;
         }
+        if (rider->Guest) { // ONLINE
+            if (force || CameraInRange(rider->getPosition(), 100.0f) >= 0) {
+                SoundWorld->Remarks.push_back({cSoundWorld::kGrunt, rider});
+            }
+            return;
+        }
         int bank = GetGruntBank(rider);
         int patch;
         if (bank == 0xE) {
@@ -1940,9 +1961,9 @@ void cSSXAudio::PlayGrunt(cSoundRider* rider, int kind, int force)
                 }
             }
         } else if (kind == 1) {
-            patch = (rider->getIdentity() < 10 ? rider->getIdentity() : 7) * 2 + 1; // as GetGruntIdentity has the cheat characters
+            patch = GetGruntIdentity(rider->getIdentity()) * 2 + 1;
         } else {
-            patch = (rider->getIdentity() < 10 ? rider->getIdentity() : 7) * 2;
+            patch = GetGruntIdentity(rider->getIdentity()) * 2;
         }
         int volume = GetGruntVol(rider);
         SFX_Begin(bank, patch);

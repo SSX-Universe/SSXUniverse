@@ -82,7 +82,6 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 | --- | --- | --- |
 | The DJ's music | open | Found by the owner: the music doesn't follow the ride as SSX 3's DJ system does. The zones that a course paints for it are followed; still missing are the DJ himself and the drum loops that take over the song in long jumps. |
 | The last ten seconds | open | In events with a time limit the game ticks them away; SSX Online doesn't yet. |
-| Cheat characters say too much | open | Asked for by the owner (24 December): cheat characters shouldn't use all the voice lines. In the game (`sound/ssxSpeech.cpp`) they have no voice of their own (`GetSpeakerBit` gives none): no lines when bumping, punching or passing somebody, whichever of the two is the cheat character, and the PA doesn't name them or their place. They only grunt, and not with each one's own sounds: Eli's for three of them, Nate's for the rest (`GetGruntIdentity`). SSX Online's copies of that code left the checks out (`getCheatIdentity`), since the sounds only know a rider's identity; they need to be told who is a cheat character. |
 
 ### SSX Tricky
 
@@ -93,7 +92,8 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | Its options and modifiers | open | Tricky's own list of event settings and cheats. SSX 3's are the port's for SSX 3 and don't carry over. |
 | Riding, tricks and points | partly | The ride from the gate leaves the game's after about 70 steps, not yet known why, and Eddie on Alaska is further off than Mac elsewhere (`--online-check-ride`, in the plan). |
 | Riders' faces | open | They don't move while riding: Tricky's own under either game, and SSX 3's in Tricky. |
-| Voices and outfits between the games | open | Tricky's riders have SSX 3's voices under its rules where they are in both games, else none: their own game has no grunts for them, only spoken lines, so it takes Tricky's speech system beside SSX 3's. What an SSX 3 outfit burns or smokes with isn't shown in Tricky. Feet don't quite meet the bindings painted on Tricky's boards. What the shiny outfits mirror is always the menu's picture. |
+| Riders go black in places | open | Seen on Garibaldi's first slope, about eight seconds in, whoever rides. Tricky's lights that shade others are taken to reach as far as they are felt; the game keeps a list in the course file of which lights reach each square of it (`LightsCrossing` of `tPS2INode`), which the riders' light should go by. |
+| Outfits between the games | open | What an SSX 3 outfit burns or smokes with isn't shown in Tricky. Feet don't quite meet the bindings painted on Tricky's boards. What the shiny outfits mirror is always the menu's picture. |
 | Small things left out | open | The flights over the course before a race; choosing one of the pause menu's four camera views; the help on how to do an uber; more than 16 riders in the results; the smoke on the outfit screen's stage and that screen's and the lobby's own sounds and music. |
 
 ### Later games
@@ -112,7 +112,13 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | A popup when no games are installed | Opening SSX Online without an installed game says so and how to install one, on the main screen, and OK goes to the Install button. While one is still being installed it says that instead. |
 | A minute to finish once somebody has won | From the first finish on, whoever is still riding has a minute (also against computer riders), then is out and shown as DNF. SSX 3 shows it with its own end-of-race countdown ("Time Left", or "Waiting for players" once you are through), as its online races had it. Every machine works out the end from the same finish time, so nothing more is sent. |
 | Outfit screens name the wrong button for going back | Found by the owner: both games' screens show circle now instead of triangle. |
-| A username without a keyboard | A controller can type it on a keyboard on the screen now. |
+| A username without a keyboard | A controller can type it on a keyboard on the screen now, and Start is Done there. |
+| Vibration | Found missing by the owner: the controller shakes with each game's own strengths, for hits, landings and falls, unless Settings > Games > SSX Online > Vibration is off. Checked by the numbers sent, not with a controller in hand. |
+| Lobby sounds | Asked for by the owner: Settings > Audio > Mute online lobby sounds silences the room. |
+| The character's picture in a lobby | Asked for by the owner: it stays beside the map's, also with the room behind it. |
+| Lists of special boards | Found by the owner: the board stays in view while going through them. |
+| Modifiers of a Single Event | Found by the owner: they no longer carry over into an online lobby, nor back. |
+| Cheat characters say less | Asked for by the owner: as in the game they only grunt, and the announcers don't name them. |
 | Drop-downs on the leaderboards | Asked for by the owner: whose maps, the event and the game played as are drop-downs, like Online Play's. |
 
 ### SSX 3
@@ -147,6 +153,8 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | Turning to meet the landing between games | Found by the owner. SSX 3's riders now turn in the air to Tricky's slopes as they do to their own (4 to 10 degrees off). |
 | SSX 3's courses in Tricky | Reported by the owner: they didn't work right. SSX 3's side of its courses runs under Tricky's riding now: gates, boosts, things to break, phone boxes, crowds, sounds, and what happens at the start of a race or showoff. A test rider finishes every course but the peaks. |
 | Mixing the games, first round | Asked for by the owner ("things for SSX 3 and SSX Tricky that will make mixing and matching better"). Every course was raced and ridden for points by the other game's rules, 54 runs, none of which crashes any more: by Tricky's on Launch Time a rider who hit something that rolls did. Tricky's riders and computer riders jumped, sped up and were put back in the wrong places on steep SSX 3 courses, as those are measured on the level; now all of them finish. Who is put back before the same gap over and over is put past it. Tricky's courses have their sun with its rays, glowing lamps, falling snow and the lamps that colour the others' light, by either game's rules. More time picked up in a slopestyle is heard in Tricky and shown in SSX 3. Not checked: side by side with the port, or in a party. |
+| Tricky's riders' voices under SSX 3's rules | Asked for by the owner. Who isn't in SSX 3 (Eddie, Luther, Seeiah and others) speaks with Tricky's own speech when they fall, bump, pass, jump far or finish. Whoever is in both games keeps SSX 3's. Heard in recordings, not by the owner. |
+| Mix Master Mike | Asked for by the owner: Tricky's cheat character is in the list, with his turntable on his back and all his abilities, and rides under either game. He has no picture on the disc, and no computer rider takes him. |
 | SSX 3's riders in Tricky | Asked for by the owner. They ride with Tricky's animations, tricks, abilities and voices, in their own size and on their own board; who isn't in Tricky rides as somebody like them. The voices weren't listened to. |
 | What happens on its courses | All of the game's script commands run, under either game's riding: things that break, fences, ice, pickups, boosts, rails that switch, crowds, screens, gondolas, and the course's sounds. Not held side by side with the game. |
 | Riders | All twelve with every outfit and board, under both games' rules, and Tricky's own screen to dress them. Not held side by side with the game but for Eddie on that screen. |
