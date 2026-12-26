@@ -25,6 +25,7 @@ private:
   CourseWorld& world_;
   std::function<void()> enter_;
   std::function<void(float&, float&)> planes_;
+  u64 number_;
   bool ready_ = false;
   online::CourseShot shot_;
 };

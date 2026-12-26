@@ -12,6 +12,7 @@
 #include "world/world.h"
 #include "wscript/wscriptargs.h"
 #include "util/objectinterface.h"
+#include "port/between_steps.h" // ONLINE
 #include "intersect/intersectinfo.h"
 
 namespace ssx::online::ssx3::game {
@@ -189,7 +190,7 @@ void cMeshAnimNode::render()
     }
     GrMan->RenderModel(
         Instance, ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock), t4Matrix::Identity, alpha,
-        mats, 0, 0x420);
+        port::between_steps(this, mats, model->m_iNumMeshes), 0, 0x420); // ONLINE
 }
 
 } // namespace ssx::online::ssx3::game

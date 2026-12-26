@@ -20,6 +20,10 @@ namespace ssx::online::ssx3::game {
 
 namespace port {
 
+// ONLINE: counted up whenever the world puts something new in its memory, or is about to (cPS2ChunkResolve). Checking every
+// chain in every picture read all of a course's models again each time, only to find them as they were.
+inline unsigned gChunksChanged = 1;
+
 class ChainCheck {
 public:
     void clear() { mPieces.clear(); }
@@ -67,12 +71,14 @@ private:
 };
 
 // Decoded chains by address, on the system heap (a course has tens of megabytes of them over an evening; in the game's
-// own heap that room is missing from everything else). Chain has a ChainCheck named check and an unsigned lastFrame.
+// own heap that room is missing from everything else). Chain has a ChainCheck named check, an unsigned lastFrame
+// and an unsigned chunks.
 template <class Chain>
 class ChainCache {
 public:
     // Sized for a whole course, so that it never has to move its table during a race.
-    ChainCache() : mChains(16384) {}
+    // ONLINE: ofWorld when the chains are only ever in the world's memory (gChunksChanged).
+    explicit ChainCache(bool ofWorld = false) : mChains(16384), mOfWorld(ofWorld) {}
 
     // The chain decoded from data before, when it is still the same, or an empty one to fill with decoded false.
     Chain& get(const unsigned char* data, bool& decoded)
@@ -83,9 +89,12 @@ public:
             if (frame % kSweepEvery == 0) sweep(frame);
         }
         Chain& chain = mChains[(uintptr_t)data];
-        decoded = chain.lastFrame == frame || chain.check.same();
+        // ONLINE: looked over when the world's memory has changed, and every few frames in turn whatever happens.
+        const bool due = !mOfWorld || chain.chunks != gChunksChanged || ((frame ^ (unsigned)((uintptr_t)data >> 4)) & 15) == 0;
+        decoded = chain.lastFrame == frame || (!due && chain.chunks != 0) || chain.check.same();
         if (!decoded) chain = Chain();
         chain.lastFrame = frame;
+        chain.chunks = gChunksChanged;
         return chain;
     }
 
@@ -104,6 +113,7 @@ private:
                        SysAllocator<std::pair<const uintptr_t, Chain>>>
         mChains;
     unsigned mFrame = 0;
+    bool mOfWorld;
 };
 
 } // namespace port

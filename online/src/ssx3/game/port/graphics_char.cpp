@@ -61,6 +61,7 @@ struct CharBatch {
 struct DecodedChain {
     port::ChainCheck check; // what it was read from
     unsigned lastFrame = ~0u;
+    unsigned chunks = 0; // ONLINE
     port::sys_vector<CharBatch> batches;
     bool ok = false;
 };

@@ -224,6 +224,11 @@ public:
   // backing store) whenever an earlier upload still uses it, so reuse never stalls.
   SDL_GPUTransferBuffer* uploadBuffer_ = nullptr;
   u32 uploadCapacity_ = 0;
+  // Uploads up to a chunk's size share one, one after another. Each by itself would take a buffer as large as the largest
+  // there ever was, as SDL has another ready for every one that a frame still in flight reads from.
+  static constexpr u32 kUploadChunk = 2u << 20;
+  SDL_GPUTransferBuffer* uploadChunk_ = nullptr;
+  u32 uploadChunkUsed_ = kUploadChunk;
 
 private:
   void ApplyPresentMode();
@@ -337,6 +342,7 @@ SdlGpuDevice::~SdlGpuDevice() {
   buffers_.ForEachLive([&](BufferRes& r) { SDL_ReleaseGPUBuffer(device_, r.buffer); });
   if (captureTexture_) SDL_ReleaseGPUTexture(device_, captureTexture_);
   if (uploadBuffer_) SDL_ReleaseGPUTransferBuffer(device_, uploadBuffer_);
+  if (uploadChunk_) SDL_ReleaseGPUTransferBuffer(device_, uploadChunk_);
   if (offscreenFence_) SDL_ReleaseGPUFence(device_, offscreenFence_);
   if (window_) SDL_ReleaseWindowFromGPUDevice(device_, window_);
   SDL_DestroyGPUDevice(device_);
@@ -662,6 +668,7 @@ CommandList* SdlGpuDevice::BeginFrame() {
   renderTarget_ = captureThisFrame_ ? EnsureCaptureTexture(w, h) : swapchainTexture_;
 
   inFrame_ = true;
+  uploadChunkUsed_ = kUploadChunk;  // what the last frame wrote is the graphics card's now
   commandList_.Begin(cmd_);
   return &commandList_;
 }
@@ -737,20 +744,40 @@ void SdlGpuCommandList::UploadBuffer(BufferHandle buffer, u64 offset, const void
   SSX_ASSERT(b != nullptr && offset + size <= b->size);
   if (size == 0) return;
 
-  if (size > device_.uploadCapacity_) {
-    if (device_.uploadBuffer_) SDL_ReleaseGPUTransferBuffer(device_.device_, device_.uploadBuffer_);
-    device_.uploadCapacity_ = std::max<u32>(static_cast<u32>(size), std::max<u32>(device_.uploadCapacity_ * 2, 256u << 10));
-    SDL_GPUTransferBufferCreateInfo tci{};
-    tci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-    tci.size = device_.uploadCapacity_;
-    device_.uploadBuffer_ = SDL_CreateGPUTransferBuffer(device_.device_, &tci);
+  SDL_GPUTransferBuffer* from = nullptr;
+  u32 at = 0;
+  if (size <= SdlGpuDevice::kUploadChunk / 4) {
+    if (!device_.uploadChunk_) {
+      SDL_GPUTransferBufferCreateInfo tci{};
+      tci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+      tci.size = SdlGpuDevice::kUploadChunk;
+      device_.uploadChunk_ = SDL_CreateGPUTransferBuffer(device_.device_, &tci);
+    }
+    const bool fresh = device_.uploadChunkUsed_ + size > SdlGpuDevice::kUploadChunk;
+    if (fresh) device_.uploadChunkUsed_ = 0;
+    from = device_.uploadChunk_;
+    at = device_.uploadChunkUsed_;
+    device_.uploadChunkUsed_ = (at + static_cast<u32>(size) + 15) & ~15u;
+    void* mapped = SDL_MapGPUTransferBuffer(device_.device_, from, fresh);
+    std::memcpy(static_cast<u8*>(mapped) + at, data, size);
+    SDL_UnmapGPUTransferBuffer(device_.device_, from);
+  } else {
+    if (size > device_.uploadCapacity_) {
+      if (device_.uploadBuffer_) SDL_ReleaseGPUTransferBuffer(device_.device_, device_.uploadBuffer_);
+      device_.uploadCapacity_ = std::max<u32>(static_cast<u32>(size), std::max<u32>(device_.uploadCapacity_ * 2, 256u << 10));
+      SDL_GPUTransferBufferCreateInfo tci{};
+      tci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+      tci.size = device_.uploadCapacity_;
+      device_.uploadBuffer_ = SDL_CreateGPUTransferBuffer(device_.device_, &tci);
+    }
+    void* mapped = SDL_MapGPUTransferBuffer(device_.device_, device_.uploadBuffer_, true);  // cycle
+    std::memcpy(mapped, data, size);
+    SDL_UnmapGPUTransferBuffer(device_.device_, device_.uploadBuffer_);
+    from = device_.uploadBuffer_;
   }
-  void* mapped = SDL_MapGPUTransferBuffer(device_.device_, device_.uploadBuffer_, true);  // cycle
-  std::memcpy(mapped, data, size);
-  SDL_UnmapGPUTransferBuffer(device_.device_, device_.uploadBuffer_);
 
   SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd_);
-  SDL_GPUTransferBufferLocation src{device_.uploadBuffer_, 0};
+  SDL_GPUTransferBufferLocation src{from, at};
   SDL_GPUBufferRegion dst{b->buffer, static_cast<Uint32>(offset), static_cast<Uint32>(size)};
   // Rewriting from offset 0 replaces the contents, so let SDL swap in a fresh buffer
   // rather than wait for frames still reading the old one.

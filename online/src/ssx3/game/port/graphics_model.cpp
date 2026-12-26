@@ -18,6 +18,10 @@
 //   further blocks            UNPACK V3-16: a prelit batch's normals, from the model, for its reflection pass
 //   MSCAL                      cPS2ChunkResolve wrote it into the last qword
 //
+// ONLINE: a course far into the distance is thousands of models, so each chain becomes a mesh that stays on the graphics
+// card (make_meshes), which a draw only gives its matrix, light and reflection (draw_mesh), as SSX Tricky's port does with
+// its models. What a mesh can't do (a texture matrix, light in only part of a chain) goes the way below, as in the port.
+//
 // Natively each chain is decoded once into vertex and strip arrays (cached by its address, checked against its
 // first bytes in case the memory is reused), and each draw transforms the vertices on the CPU with the mesh
 // matrix RenderModel built, maps them through the clip matrix and queues triangle strips with the draw state
@@ -68,10 +72,19 @@ struct ModelBatch {
 struct DecodedChain {
     port::ChainCheck check; // what it was read from
     unsigned lastFrame = ~0u;
+    unsigned chunks = 0;
     port::sys_vector<ModelBatch> batches;
+
+    // ONLINE: the chain on the graphics card.
+    enum { kUnknown, kPrelit, kLit, kNoMesh };
+    int kind = kUnknown;
+    port::gfx::HostMesh mesh;
+    port::gfx::HostMesh shiny;  // the batches with normals alone, where others have none
+    bool allShiny = false;      // every batch has normals: mesh is for the reflection too
+    bool anyShiny = false;
 };
 
-port::ChainCache<DecodedChain> g_chains;
+port::ChainCache<DecodedChain> g_chains(true);
 
 template <typename T>
 T rd(const unsigned char* p)
@@ -192,7 +205,7 @@ struct Decoder {
 
 // Decodes the chain at chain: ref/refs tags (their addresses resolved to absolute 32-bit ones), cnt and next tags,
 // ending at ret, refe or end.
-const DecodedChain* decode_chain(const unsigned char* chain)
+DecodedChain* decode_chain(const unsigned char* chain)
 {
     bool decoded;
     DecodedChain& dc = g_chains.get(chain, decoded);
@@ -296,6 +309,129 @@ void fill_chain(const port::gfx::VertexJob& job, Vertex* v)
             first += len;
         }
     }
+}
+
+// ONLINE: the chain's batches (or only those with normals) as a mesh.
+void make_mesh(const DecodedChain& chain, bool shinyOnly, port::gfx::HostMesh& mesh)
+{
+    static port::sys_vector<SsxGfxMeshVertex> vertices;
+    static port::sys_vector<uint32_t> indices;
+    vertices.clear();
+    indices.clear();
+    const float unit = 1.0f / 32767.0f;
+    for (const ModelBatch& batch : chain.batches) {
+        if (shinyOnly && !batch.normals) continue;
+        uint32_t first = (uint32_t)vertices.size();
+        for (const ModelVertex& mv : batch.vertices) {
+            SsxGfxMeshVertex o = {};
+            o.x = mv.pos[0] * unit;
+            o.y = mv.pos[1] * unit;
+            o.z = mv.pos[2] * unit;
+            o.nx = mv.normal[0] * unit;
+            o.ny = mv.normal[1] * unit;
+            o.nz = mv.normal[2] * unit;
+            o.index = (float)vertices.size();
+            o.u = mv.st[0] * (1.0f / 4096.0f);
+            o.v = mv.st[1] * (1.0f / 4096.0f);
+            // As in fill_chain, in the host's terms.
+            int rgb = 128 | 128 << 8 | 128 << 16;
+            float a = 128.0f;
+            if (batch.coloured) {
+                rgb = (mv.colour & 0x1F) << 3 | ((mv.colour >> 5) & 0x1F) << 11 | ((mv.colour >> 10) & 0x1F) << 19;
+                a = (mv.colour & 0x8000) ? 128.0f : 0.0f;
+            }
+            o.u1 = (float)rgb;
+            o.v1 = a * (1.0f / 255.0f);
+            vertices.push_back(o);
+        }
+        const uint32_t end = (uint32_t)vertices.size();
+        for (int len : batch.strips) {
+            if (len >= 3 && first + len <= end) {
+                for (int k = 0; k + 2 < len; k++) {
+                    indices.push_back(first + k);
+                    indices.push_back(first + k + 1);
+                    indices.push_back(first + k + 2);
+                }
+            }
+            first += len;
+        }
+    }
+    if (indices.empty()) return;
+    mesh.make(vertices.data(), (int)vertices.size(), indices.data(), (int)indices.size());
+}
+
+// ONLINE: what a model's draws have in common: where these are in the frame's rows, once one of them needed them.
+struct Placed {
+    uint32_t bones = SSX_GFX_NO_ROWS, light = SSX_GFX_NO_ROWS, sphere = SSX_GFX_NO_ROWS;
+};
+
+// ONLINE: queues a chain as draw_chain does, from the graphics card; false when it can't be. view takes the world to the
+// reflection's view, for that pass.
+bool draw_mesh(cPS2GraphicsMan* gm, DecodedChain& chain, Placed& placed, const t4Matrix& matrix, const t4Matrix& world, float alpha,
+               const float (*irradiance)[4], const t4Matrix* view)
+{
+    if (chain.kind == DecodedChain::kUnknown) {
+        bool lit = false, prelit = false;
+        chain.allShiny = true;
+        for (const ModelBatch& batch : chain.batches) {
+            (batch.lit && !batch.coloured ? lit : prelit) = true;
+            chain.allShiny &= batch.normals;
+            chain.anyShiny |= batch.normals;
+        }
+        chain.kind = lit && prelit ? DecodedChain::kNoMesh : lit ? DecodedChain::kLit : DecodedChain::kPrelit;
+    }
+    const bool lit = chain.kind == DecodedChain::kLit;
+    if (chain.kind == DecodedChain::kNoMesh || (lit && !irradiance)) return false;
+    if (view && !chain.anyShiny) return true; // nothing to draw
+    const bool shinyOnly = view && !chain.allShiny;
+    port::gfx::HostMesh& mesh = shinyOnly ? chain.shiny : chain.mesh;
+    if (!mesh.there()) {
+        make_mesh(chain, shinyOnly, mesh);
+        if (!mesh.there()) return true; // no triangles
+    }
+    if (placed.bones == SSX_GFX_NO_ROWS) {
+        // The very sums draw_chain does, so that what meets on the screen still does.
+        const port::gfx::ClipMap cm = port::gfx::clip_map(gm);
+        const port::gfx::Rows clip = port::gfx::multiply(port::gfx::load_rows(matrix.Matrix.M), port::gfx::load_rows(cm.m));
+        float toClip[4][4];
+        for (int i = 0; i < 4; i++) _mm_storeu_ps(toClip[i], clip.r[i]);
+        port::gfx::bone_rows(port::gfx::add_rows(port::gfx::kBoneRows, &placed.bones), toClip, world.Matrix.M);
+    }
+    SsxGfxSkin skin = {};
+    skin.mesh = mesh.id;
+    skin.bones = placed.bones;
+    skin.bone_count = 1;
+    skin.light = skin.sphere = skin.morphs = SSX_GFX_NO_ROWS;
+    skin.colour[0] = skin.colour[1] = skin.colour[2] = 1.0f;
+    if (lit) {
+        if (placed.light == SSX_GFX_NO_ROWS) {
+            // 128 for a light of 1, 255 at most (colour_lanes); the alpha isn't lit.
+            float(*rows)[4] = reinterpret_cast<float(*)[4]>(port::gfx::add_rows(10, &placed.light));
+            for (int i = 0; i < 10; i++) {
+                for (int k = 0; k < 3; k++) rows[i][k] = irradiance[i][k] * (128.0f / 255.0f);
+                rows[i][3] = i == 0 ? 1.0f : 0.0f;
+            }
+        }
+        skin.light = placed.light;
+        skin.colour[3] = alpha * (128.0f / 255.0f);
+    } else {
+        skin.vertex_colours = 1;
+        skin.colour[3] = alpha;
+    }
+    if (view) {
+        if (placed.sphere == SSX_GFX_NO_ROWS) {
+            float(*rows)[4] = reinterpret_cast<float(*)[4]>(port::gfx::add_rows(2, &placed.sphere));
+            for (int k = 0; k < 3; k++) {
+                rows[0][k] = 0.5f * view->Matrix.M[k][0];
+                rows[1][k] = -0.5f * view->Matrix.M[k][1];
+            }
+            rows[0][3] = rows[1][3] = 0.5f;
+        }
+        skin.sphere = placed.sphere;
+    }
+    port::gfx::draw_tag = 2;
+    port::gfx::queue_skin(gm, true, skin);
+    return true;
 }
 
 // Queues a decoded chain through matrix (the mesh matrix with the vertex scale) and world (for the normals).
@@ -445,6 +581,7 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
         m_pCurrentDrawState->depthMaskMode(1);
     }
     const tMeshHeirarchyRecord* hier = hierarchy;
+    Placed placed; // ONLINE
     for (int i = 0; i < numMeshes; i++, hier++) {
         const tMeshRecord* mesh = hier->m_Mesh.m_pMesh;
         if (mesh == 0 || mesh->m_iNumContexts <= 0) {
@@ -453,6 +590,7 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
         if (bones != 0) {
             world = bones[i] * xform;
             matrix = world.scale(scaleV);
+            placed.bones = SSX_GFX_NO_ROWS;
             if (reflective) {
                 reflect = world * view;
                 reflect.setOffset(t4Vector(0.0f, 0.0f, 0.0f, 1.0f));
@@ -526,7 +664,12 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
             st->blendMode(3, 1);
             const unsigned char* chain =
                 ps2_ptr_cast<const unsigned char*>(context->m_iPacketData + packetData);
-            const DecodedChain* dc = decode_chain(chain);
+            DecodedChain* dc = decode_chain(chain);
+            // ONLINE: from the graphics card where that can be. All passes over a mesh have to go the same way.
+            const auto draw = [&](float opacity, bool reflection) {
+                if (!uvMatrix && draw_mesh(this, *dc, placed, matrix, world, opacity, irradiance, reflection ? &view : 0)) return;
+                draw_chain(this, *dc, matrix, world, opacity, irradiance, reflection ? &reflect : 0, reflection ? 0 : uvMatrix);
+            };
             const bool fading = alpha < 1.0f;
             if (fading) {
                 PushDrawState();
@@ -534,12 +677,12 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
                 fs->alphaSortMode(2);
                 fs->alphaSortRef(port::gfx::sort_key(this, *reinterpret_cast<const t4Vector*>(matrix.Matrix.M[3])));
                 fs->blendMode(3); // only the depth
-                draw_chain(this, *dc, matrix, world, 1.0f, irradiance, 0, uvMatrix);
+                draw(1.0f, false);
                 fs->depthTestMode(1);
                 fs->alphaTestMode(0);
                 fs->blendMode((model->m_iFlags & 8) ? 7 : 5);
             }
-            draw_chain(this, *dc, matrix, world, alpha, irradiance, 0, uvMatrix);
+            draw(alpha, false);
             if (fading) PopDrawState();
             // The reflection pass: retail's VU1 program drew the reflective materials (0x200000, 0x600000) a second
             // time with texture 1 in the second context's blend (2: added; 0x11: added by the destination alpha).
@@ -553,7 +696,7 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
                 rs->blendMode(reflectKind == 0x600000 ? 0x11 : 2);
                 rs->depthMaskMode(1);
                 rs->alphaTestMode(0);
-                draw_chain(this, *dc, matrix, world, alpha, irradiance, &reflect);
+                draw(alpha, true);
                 PopDrawState();
             }
         }

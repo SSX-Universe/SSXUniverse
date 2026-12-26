@@ -416,6 +416,8 @@ void tBezierCache::BuildNormals(const tPatchRecord* patch, t3Vector* out, int le
     }
 }
 
+void portPatchCached(int level, int index); // ONLINE: port/graphics_patch.cpp
+
 int tBezierCache::CachePatch(const tPatchRecord* patch, int level, int view, bool flag)
 {
     int index;
@@ -476,6 +478,7 @@ int tBezierCache::CachePatch(const tPatchRecord* patch, int level, int view, boo
         lightMap = 0;
         break;
     }
+    portPatchCached(level, slot); // ONLINE
     BuildPositions(patch, pos, level);
     BuildUVs(patch, uv, level);
     BuildLightmapUVs(patch, lightMap, level);

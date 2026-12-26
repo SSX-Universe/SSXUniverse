@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -85,7 +86,7 @@ struct SkinUniforms {
   u32 morphCount;
   u32 lamps;
   u32 lampCount;
-  u32 unused;
+  u32 vertexColours;
   float uvOffset[2];
   float colour[4];
 };
@@ -161,31 +162,100 @@ rhi::CompareOp ToRhiCompare(u8 c) {
 
 bool UsesConstant(u8 f) { return f == SSX_GFX_BLEND_CONSTANT || f == SSX_GFX_BLEND_ONE_MINUS_CONSTANT; }
 
-// A buffer whose contents stay from frame to frame, with a copy here: items are added at its end, what is no longer used
-// is squeezed out when it runs out of room (MeshStore::Pack), and only what changed is sent.
+// Which stretches of a buffer's items are free.
+class FreeRanges {
+public:
+  FreeRanges(u32 first, u32 count) { free_.push_back({first, count}); }
+
+  // Where `count` items fit, or kNone.
+  static constexpr u32 kNone = 0xFFFFFFFFu;
+  u32 Take(u32 count) {
+    for (size_t i = 0; i < free_.size(); ++i) {
+      Range& r = free_[i];
+      if (r.count < count) continue;
+      const u32 at = r.first;
+      r.first += count;
+      r.count -= count;
+      if (r.count == 0) free_.erase(free_.begin() + static_cast<std::ptrdiff_t>(i));
+      return at;
+    }
+    return kNone;
+  }
+
+  void Give(u32 first, u32 count) {
+    if (count == 0) return;
+    auto next = std::lower_bound(free_.begin(), free_.end(), first, [](const Range& r, u32 at) { return r.first < at; });
+    const bool joinsNext = next != free_.end() && first + count == next->first;
+    if (next != free_.begin() && std::prev(next)->first + std::prev(next)->count == first) {
+      auto before = std::prev(next);
+      before->count += count;
+      if (joinsNext) {
+        before->count += next->count;
+        free_.erase(next);
+      }
+    } else if (joinsNext) {
+      next->first = first;
+      next->count += count;
+    } else {
+      free_.insert(next, {first, count});
+    }
+  }
+
+private:
+  struct Range {
+    u32 first, count;
+  };
+  std::vector<Range> free_;  // in order, never two that touch
+};
+
+// A buffer whose contents stay from frame to frame, with a copy here; only what changed is sent.
 template <class T>
 struct Kept {
   rhi::BufferHandle buffer;
-  std::vector<T> data;        // up to its capacity
-  size_t end = 0;             // the first free item
-  size_t dirtyFrom = 0, dirtyTo = 0;
+  std::vector<T> data;
+  // Its first item is never given out: from the start, the RHI takes an upload as the whole buffer's new contents.
+  FreeRanges free;
 
-  u32 Add(const T* from, size_t count) {
-    std::copy(from, from + count, data.begin() + static_cast<std::ptrdiff_t>(end));
-    dirtyFrom = dirtyFrom == dirtyTo ? end : std::min(dirtyFrom, end);
-    end += count;
-    dirtyTo = end;
-    return static_cast<u32>(end - count);
+  Kept(rhi::Device& device, u32 count, rhi::BufferUsage usage, const char* name) : data(count), free(1, count - 1) {
+    buffer = device.CreateBuffer({.size = u64{count} * sizeof(T), .usage = usage, .debugName = name});
+  }
+
+  void Put(u32 at, const T* from, u32 count) {
+    std::copy(from, from + count, data.begin() + at);
+    // A mesh made after another mostly lies behind it; a small gap is cheaper sent than left out.
+    if (!changed_.empty() && at >= changed_.back().from && at <= changed_.back().to + kGap) {
+      changed_.back().to = std::max(changed_.back().to, at + count);
+    } else {
+      changed_.push_back({at, at + count});
+    }
   }
 
   void Upload(rhi::CommandList& cl) {
-    if (dirtyFrom < dirtyTo) {
-      // From the start, the RHI takes it as the whole buffer's new contents.
-      const size_t to = dirtyFrom == 0 ? end : dirtyTo;
-      cl.UploadBuffer(buffer, dirtyFrom * sizeof(T), data.data() + dirtyFrom, (to - dirtyFrom) * sizeof(T));
-    }
-    dirtyFrom = dirtyTo = 0;
+    for (const Changed& c : changed_) cl.UploadBuffer(buffer, u64{c.from} * sizeof(T), data.data() + c.from, size_t{c.to - c.from} * sizeof(T));
+    changed_.clear();
   }
+
+private:
+  static constexpr u32 kGap = 256;
+  struct Changed {
+    u32 from, to;
+  };
+  std::vector<Changed> changed_;
+};
+
+struct Row {
+  float v[4];
+};
+
+// Buffers that hold many meshes.
+struct MeshPage {
+  Kept<SsxGfxMeshVertex> vertices;
+  Kept<u32> indices;
+  u32 meshes = 0;
+
+  MeshPage(rhi::Device& device, u32 vertexCount, u32 indexCount)
+      : vertices(device, vertexCount, rhi::BufferUsage::Vertex, "game mesh vertices"),
+        indices(device, indexCount, rhi::BufferUsage::Index, "game mesh indices") {}
 };
 
 struct Mesh {
@@ -193,36 +263,40 @@ struct Mesh {
   u32 indexCount = 0;
   u32 morphCount = 0;
   u32 firstVertex = 0, firstIndex = 0, firstMorph = 0;
+  MeshPage* page = nullptr;
 };
 
-struct Row {
-  float v[4];
-};
-
-// The module's meshes, all in the same three buffers.
+// The module's meshes. They come and go all the time as a course streams in, so they lie in pages: more room is another
+// page, one that is empty goes, and nothing ever has to be moved or sent again.
 class MeshStore {
 public:
   explicit MeshStore(rhi::Device& device) : device_(device) {}
   ~MeshStore() { Clear(); }
 
   void Clear() {
-    for (rhi::BufferHandle b : {vertices.buffer, indices.buffer, morphs.buffer}) {
-      if (b) device_.DestroyBuffer(b);
-    }
-    vertices = {};
-    indices = {};
-    morphs = {};
+    for (const auto& p : pages_) Destroy(*p);
+    pages_.clear();
     meshes_.clear();
-    used_ = {};
+    if (morphs_) device_.DestroyBuffer(morphs_->buffer);
+    morphs_.reset();
+    morphsUsed_ = 0;
   }
 
   void Apply(rhi::CommandList& cl, const SsxGfxFrame& frame) {
     for (u32 i = 0; i < frame.mesh_count; ++i) Apply(frame.meshes[i]);
-    // Much less in use than there once was: the memory is given back.
-    if (vertices.data.size() > kSmallest * 4 && used_.vertices * 8 < vertices.data.size()) Pack({});
-    vertices.Upload(cl);
-    indices.Upload(cl);
-    morphs.Upload(cl);
+    if (frame.mesh_count > 0) {
+      std::erase_if(pages_, [&](const std::unique_ptr<MeshPage>& p) {
+        if (p->meshes > 0) return false;
+        Destroy(*p);
+        return true;
+      });
+    }
+    for (const auto& p : pages_) {
+      p->vertices.Upload(cl);
+      p->indices.Upload(cl);
+    }
+    if (!morphs_) MakeMorphs(1);  // the shader's slot can't be empty
+    morphs_->Upload(cl);
   }
 
   const Mesh* Get(i32 id) const {
@@ -231,16 +305,16 @@ public:
     return m.vertexCount > 0 ? &m : nullptr;
   }
 
-  Kept<SsxGfxMeshVertex> vertices;
-  Kept<u32> indices;
-  Kept<Row> morphs;
+  rhi::BufferHandle Morphs() const { return morphs_ ? morphs_->buffer : rhi::BufferHandle{}; }
 
 private:
-  static constexpr size_t kSmallest = 4096;
+  static constexpr u32 kPageVertices = 32768, kPageIndices = 98304;
+  static constexpr u32 kFewestMorphs = 4096;
 
-  struct Sizes {
-    size_t vertices = 0, indices = 0, morphs = 0;
-  };
+  void Destroy(MeshPage& p) {
+    device_.DestroyBuffer(p.vertices.buffer);
+    device_.DestroyBuffer(p.indices.buffer);
+  }
 
   void Apply(const SsxGfxMeshCommand& c) {
     if (c.id < 0) return;
@@ -250,61 +324,80 @@ private:
       meshes_.resize(id + 1);
     }
     Mesh& m = meshes_[id];
-    used_.vertices -= m.vertexCount;
-    used_.indices -= m.indexCount;
-    used_.morphs -= static_cast<size_t>(m.vertexCount) * m.morphCount;
+    if (m.page) {
+      m.page->vertices.free.Give(m.firstVertex, m.vertexCount);
+      m.page->indices.free.Give(m.firstIndex, m.indexCount);
+      --m.page->meshes;
+      if (m.morphCount) {
+        morphs_->free.Give(m.firstMorph, m.vertexCount * m.morphCount);
+        morphsUsed_ -= m.vertexCount * m.morphCount;
+      }
+    }
     m = {};
     if (c.vertex_count == 0 || c.index_count == 0) return;
     for (u32 i = 0; i < c.index_count; ++i) {
       if (c.indices[i] >= c.vertex_count) return;
     }
-    const Sizes more{c.vertex_count, c.index_count, static_cast<size_t>(c.vertex_count) * c.morph_count};
-    if (vertices.end + more.vertices > vertices.data.size() || indices.end + more.indices > indices.data.size() ||
-        morphs.end + more.morphs > morphs.data.size() || !morphs.buffer) {
-      Pack(more);
+    // The first page with room for both.
+    u32 vertex = FreeRanges::kNone, index = FreeRanges::kNone;
+    MeshPage* page = nullptr;
+    for (const auto& p : pages_) {
+      vertex = p->vertices.free.Take(c.vertex_count);
+      if (vertex == FreeRanges::kNone) continue;
+      index = p->indices.free.Take(c.index_count);
+      if (index != FreeRanges::kNone) {
+        page = p.get();
+        break;
+      }
+      p->vertices.free.Give(vertex, c.vertex_count);
     }
+    if (!page) {
+      pages_.push_back(std::make_unique<MeshPage>(device_, std::max(kPageVertices, c.vertex_count + 1), std::max(kPageIndices, c.index_count + 1)));
+      page = pages_.back().get();
+      vertex = page->vertices.free.Take(c.vertex_count);
+      index = page->indices.free.Take(c.index_count);
+    }
+    m.page = page;
+    ++page->meshes;
     m.vertexCount = c.vertex_count;
     m.indexCount = c.index_count;
-    m.morphCount = c.morph_count;
-    m.firstVertex = vertices.Add(c.vertices, more.vertices);
-    m.firstIndex = indices.Add(c.indices, more.indices);
-    m.firstMorph = more.morphs ? morphs.Add(reinterpret_cast<const Row*>(c.morphs), more.morphs) : 0;
-    used_.vertices += more.vertices;
-    used_.indices += more.indices;
-    used_.morphs += more.morphs;
+    m.firstVertex = vertex;
+    m.firstIndex = index;
+    page->vertices.Put(vertex, c.vertices, c.vertex_count);
+    page->indices.Put(index, c.indices, c.index_count);
+    if (c.morph_count > 0) {
+      const u32 rows = c.vertex_count * c.morph_count;
+      u32 at = morphs_ ? morphs_->free.Take(rows) : FreeRanges::kNone;
+      if (at == FreeRanges::kNone) {
+        MakeMorphs(rows);
+        at = morphs_->free.Take(rows);
+      }
+      morphs_->Put(at, reinterpret_cast<const Row*>(c.morphs), rows);
+      morphsUsed_ += rows;
+      m.firstMorph = at;
+      m.morphCount = c.morph_count;
+    }
   }
 
-  // New buffers with the meshes in use one after another and as much room again (and for more).
-  void Pack(const Sizes& more) {
-    Kept<SsxGfxMeshVertex> v;
-    Kept<u32> i;
-    Kept<Row> w;
-    Make(v, used_.vertices + more.vertices, rhi::BufferUsage::Vertex, "game mesh vertices");
-    Make(i, used_.indices + more.indices, rhi::BufferUsage::Index, "game mesh indices");
-    Make(w, used_.morphs + more.morphs, rhi::BufferUsage::Storage, "game mesh morphs");
+  // A new buffer for the morphs there are, one after another, with as much room again (and for more). The shader sees one
+  // buffer of them, and only a few heads have any, so these aren't in pages.
+  void MakeMorphs(u32 more) {
+    auto made = std::make_unique<Kept<Row>>(device_, std::max((morphsUsed_ + more) * 2 + 1, kFewestMorphs), rhi::BufferUsage::Storage, "game mesh morphs");
     for (Mesh& m : meshes_) {
-      if (m.vertexCount == 0) continue;
-      m.firstVertex = v.Add(&vertices.data[m.firstVertex], m.vertexCount);
-      m.firstIndex = i.Add(&indices.data[m.firstIndex], m.indexCount);
-      if (m.morphCount) m.firstMorph = w.Add(&morphs.data[m.firstMorph], static_cast<size_t>(m.vertexCount) * m.morphCount);
+      if (m.morphCount == 0) continue;
+      const u32 rows = m.vertexCount * m.morphCount, at = made->free.Take(rows);
+      made->Put(at, &morphs_->data[m.firstMorph], rows);
+      m.firstMorph = at;
     }
-    for (rhi::BufferHandle b : {vertices.buffer, indices.buffer, morphs.buffer}) {
-      if (b) device_.DestroyBuffer(b);
-    }
-    vertices = std::move(v);
-    indices = std::move(i);
-    morphs = std::move(w);
-  }
-
-  template <class T>
-  void Make(Kept<T>& kept, size_t needed, rhi::BufferUsage usage, const char* name) {
-    kept.data.resize(std::max(needed * 2, kSmallest));
-    kept.buffer = device_.CreateBuffer({.size = kept.data.size() * sizeof(T), .usage = usage, .debugName = name});
+    if (morphs_) device_.DestroyBuffer(morphs_->buffer);
+    morphs_ = std::move(made);
   }
 
   rhi::Device& device_;
   std::vector<Mesh> meshes_;
-  Sizes used_;
+  std::vector<std::unique_ptr<MeshPage>> pages_;
+  std::unique_ptr<Kept<Row>> morphs_;
+  u32 morphsUsed_ = 0;
 };
 
 struct GameTexture {
@@ -351,7 +444,13 @@ struct GfxPlayer::Impl {
   void BeginTarget(rhi::CommandList& cl, i32 target, rhi::LoadOp load, bool withDepth);
   void ScissorRect(rhi::CommandList& cl, i32 target, const i32 rect[4]);
   void RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, const SsxGfxPass& pass);
-  void DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, const SsxGfxSkin& skin);
+  // What is bound for the skins of a run of draws.
+  struct SkinState {
+    const MeshPage* page = nullptr;
+    SkinUniforms uniforms{};
+    bool pushed = false;  // uniforms are the shader's now
+  };
+  void DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, const SsxGfxSkin& skin, SkinState& state);
   void RunClear(rhi::CommandList& cl, const SsxGfxPass& pass);
   void RunGrab(rhi::CommandList& cl, const SsxGfxPass& pass);
   void RunFog(rhi::CommandList& cl, const SsxGfxPass& pass);
@@ -495,7 +594,7 @@ void GfxPlayer::Impl::EnsureBuffers(const SsxGfxFrame& frame) {
 }
 
 // One mesh of a draw, whose state is set.
-void GfxPlayer::Impl::DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, const SsxGfxSkin& skin) {
+void GfxPlayer::Impl::DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, const SsxGfxSkin& skin, SkinState& state) {
   const Mesh* mesh = meshes.Get(skin.mesh);
   const auto inside = [&](u32 first, u64 count) { return first + count <= frame.row_count; };
   if (!mesh || skin.bone_count == 0 || !inside(skin.bones, u64{skin.bone_count} * 7)) return;
@@ -509,6 +608,7 @@ void GfxPlayer::Impl::DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, c
   u.sphere = skin.sphere;
   u.lamps = skin.lamps;
   u.lampCount = skin.lamp_count;
+  u.vertexColours = skin.vertex_colours;
   std::memcpy(u.uvOffset, skin.uv_offset, sizeof(u.uvOffset));
   if (skin.morphs != SSX_GFX_NO_ROWS && inside(skin.morphs, (u64{mesh->morphCount} + 3) / 4)) {
     u.weights = skin.morphs;
@@ -516,7 +616,17 @@ void GfxPlayer::Impl::DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, c
     u.morphCount = mesh->morphCount;
   }
   std::memcpy(u.colour, skin.colour, sizeof(u.colour));
-  cl.PushVertexUniforms(0, &u, sizeof(u));
+  if (state.page != mesh->page) {
+    state.page = mesh->page;
+    cl.SetVertexBuffer(mesh->page->vertices.buffer, 0);
+    cl.SetIndexBuffer(mesh->page->indices.buffer, 0, rhi::IndexType::U32);
+  }
+  // A course's surface is thousands of pieces that all lie where they are, with the same uniforms.
+  if (!state.pushed || std::memcmp(&u, &state.uniforms, sizeof(u)) != 0) {
+    cl.PushVertexUniforms(0, &u, sizeof(u));
+    state.uniforms = u;
+    state.pushed = true;
+  }
   cl.DrawIndexed(mesh->indexCount, mesh->firstIndex, static_cast<i32>(mesh->firstVertex));
 }
 
@@ -630,11 +740,11 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
   rhi::PipelineHandle bound;
   bool withDepth = true;
   bool skins = false;  // the meshes' buffers are bound, not the frame's
+  SkinState skinState;
   auto buffers = [&] {
     if (skins) {
-      cl.SetVertexBuffer(meshes.vertices.buffer, 0);
-      cl.SetIndexBuffer(meshes.indices.buffer, 0, rhi::IndexType::U32);
-      const rhi::BufferHandle storage[2] = {rows, meshes.morphs.buffer};
+      skinState = {};  // a page's buffers and the uniforms come with its first mesh
+      const rhi::BufferHandle storage[2] = {rows, meshes.Morphs()};
       cl.SetVertexStorageBuffers(0, storage, 2);
     } else if (vertices && indices) {
       cl.SetVertexBuffer(vertices, 0);
@@ -651,7 +761,7 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
     const SsxGfxDraw& d = frame.draws[i];
     const bool skinned = d.skin_count > 0;
     if (skinned) {
-      if (u64{d.first_skin} + d.skin_count > frame.skin_count || !rows || !meshes.vertices.buffer) continue;
+      if (u64{d.first_skin} + d.skin_count > frame.skin_count || !rows || !meshes.Morphs()) continue;
     } else if (d.index_count == 0 || u64{d.first_index} + d.index_count > frame.index_count) {
       continue;
     }
@@ -753,7 +863,7 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
     }
     ScissorRect(cl, pass.target, d.scissor);
     if (skinned) {
-      for (u32 k = 0; k < d.skin_count; ++k) DrawSkin(cl, frame, frame.skins[d.first_skin + k]);
+      for (u32 k = 0; k < d.skin_count; ++k) DrawSkin(cl, frame, frame.skins[d.first_skin + k], skinState);
     } else {
       cl.DrawIndexed(d.index_count, d.first_index, 0);
     }

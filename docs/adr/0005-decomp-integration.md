@@ -121,6 +121,11 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   far. Depth is kept as a float, whose finest steps are near 0, so this way distant surfaces stay apart; SSX Tricky uses
   it. The host only clears to 0 and turns the comparisons it makes itself (fog, `visible_rect`); the draws' own are the
   game's. SDL_GPU and a CPU rasteriser both take it as another clear value and compare. 0 is as before.
+- A mesh kept by the host can bring its own colours, for models whose light was worked out beforehand
+  (`SsxGfxSkin::vertex_colours`, in what was unused before, so 0 is as before). They take the place of the light map's
+  coordinates, so SDL_GPU needs no other vertex layout or pipeline, and a CPU rasteriser multiplies one more colour. The
+  host keeps meshes in pages of a fixed size, made and given back as they are needed, so that a course that comes in
+  piece by piece never has all of its meshes copied. SSX Online draws SSX 3's courses this way.
 - Quitting in the middle of a save stops it there, as ending the process did.
 - Later work (ROADMAP Phase 7):
   - bigless installs, modern formats for mods (glTF, PNG, OGG Vorbis, WAV; ADR 0004), and an open level format;

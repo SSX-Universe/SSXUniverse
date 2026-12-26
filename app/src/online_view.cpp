@@ -291,7 +291,7 @@ online::RideInput OnlineView::ReadRiding() const {
       else if (h.what == "right") in.left.x += 1.0f;
       else if (h.what == "up") in.left.y += 1.0f;
       else if (h.what == "down") in.left.y -= 1.0f;
-      else if (h.what != "follow" && h.what != "race" && h.what != "fast" && h.what != "again" && !h.what.starts_with("menu-") && !style_->Do(h.what, in) && steps_ == h.from) log::Warn("SSX Online: nothing in this game is called {}", h.what);
+      else if (h.what != "follow" && h.what != "race" && h.what != "fast" && h.what != "clock" && h.what != "again" && !h.what.starts_with("menu-") && !style_->Do(h.what, in) && steps_ == h.from) log::Warn("SSX Online: nothing in this game is called {}", h.what);
     }
     if (Scripted("follow") && line_) {
       const online::RiderState& me = Me();
@@ -566,8 +566,8 @@ void OnlineView::Ride(float dt) {
     stepsDue_ = std::min((clockShown_ - RaceClock()) / step, kMostAtOnce);
     time_ = clockShown_ + kBeforeStart - dt;
   } else {
-    stepsDue_ = script_.empty() ? std::min(stepsDue_ + dt / step, kMostBehind / step) : Scripted("fast") ? 20.0 : 1.0;
-    if (!script_.empty()) time_ = kBeforeStart + (steps_ + stepsDue_) * step - dt;  // so that what moves is the same in each run
+    stepsDue_ = !StepByStep() ? std::min(stepsDue_ + dt / step, kMostBehind / step) : Scripted("fast") ? 20.0 : 1.0;
+    if (StepByStep()) time_ = kBeforeStart + (steps_ + stepsDue_) * step - dt;  // so that what moves is the same in each run
   }
   online::RideInput input = flying_ ? online::RideInput{} : ReadRiding();
   for (; stepsDue_ >= 1.0; stepsDue_ -= 1.0, ++steps_) {
@@ -680,7 +680,7 @@ void OnlineView::Ride(float dt) {
   }
   Spectate();
   const auto between = [&](const online::RiderState& before, const online::RiderState& now) {
-    return script_.empty() || party_ ? online::Between(before, now, static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0))) : now;
+    return !StepByStep() ? online::Between(before, now, static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0))) : now;
   };
   shown_ = between(before_, Me());
   for (size_t i = 0; i < others_.size(); ++i) {
@@ -690,9 +690,15 @@ void OnlineView::Ride(float dt) {
   ShowRiders();
 }
 
+// A scripted ride makes one step a picture and is the same each time, unless it is told to go by the clock, as a player's does
+// (`clock`): for how smooth that is.
+bool OnlineView::StepByStep() const {
+  return !script_.empty() && !party_ && std::none_of(script_.begin(), script_.end(), [](const Held& h) { return h.what == "clock"; });
+}
+
 // How far what is drawn lies between the last two steps, 0 to 1. A scripted ride shows every step as it is.
 float OnlineView::BetweenSteps() const {
-  return !script_.empty() && !party_ ? 1.0f : static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0));
+  return StepByStep() ? 1.0f : static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0));
 }
 
 // Gives the renderer everybody as they are to be seen.
@@ -709,7 +715,7 @@ void OnlineView::ShowRiders() {
     return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = light.sun, .inside = light.inside, .boardShadow = r.boardShadow.value_or(r.inAir ? 1.0f : 0.0f), .pressing = r.pressing, .board = r.board};
   };
   // What riders throw up is worked out here for everybody, also for those whom another machine moves.
-  const float back = script_.empty() || party_ ? 1.0f - static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0)) : 0.0f;
+  const float back = !StepByStep() ? 1.0f - static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0)) : 0.0f;
   const auto throws = [&](online::CourseFigure figure, size_t rider) {
     figure.spray = riders_->State(rider).spray;
     figure.sprayBack = back;
@@ -724,12 +730,12 @@ void OnlineView::ShowRiders() {
   }
   renderer_.SetFigures(figures);
   renderer_.SetInside(lit(0, shown_).inside);
-  if (script_.empty() || party_) online::Between(thingsBefore_, Things(), static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0)), thingsShown_);
-  renderer_.SetThings(script_.empty() || party_ ? thingsShown_ : Things());
+  if (!StepByStep()) online::Between(thingsBefore_, Things(), static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0)), thingsShown_);
+  renderer_.SetThings(!StepByStep() ? thingsShown_ : Things());
 }
 
 OnlineView::State OnlineView::Update(float dt) {
-  dt_ = script_.empty() && !party_ ? static_cast<float>(pace_.Step(dt)) : dt;
+  dt_ = !StepByStep() && !party_ ? static_cast<float>(pace_.Step(dt)) : dt;
   if (state_ == State::Loading && loaded_) {
     if (loader_.joinable()) loader_.join();
     if (ok_ && renderer_.SetCourse(course_)) {

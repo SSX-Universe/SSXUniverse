@@ -20,6 +20,7 @@
 #include "intersect/worldinttypes.h"
 #include "object/instancenode.h"
 #include "intersect/intersectinfo.h"
+#include "port/between_steps.h" // ONLINE
 #include "ai/being.h"
 
 namespace ssx::online::ssx3::game {
@@ -412,6 +413,9 @@ void cMoveNode::render()
     const tMaterialBlockRecord* materials = hasMaterialBlock()
         ? getMaterialBlock()
         : ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
+    // ONLINE: where it is in this picture.
+    if (animMats) animMats = port::between_steps(this, animMats, Instance->m_pModel ? Instance->m_pModel->m_iNumMeshes : 0);
+    else root = port::between_steps(this, root, 1);
     graphics->RenderModel(Instance, materials, *root, Fade, animMats, textureMat, flags);
 }
 
@@ -432,6 +436,7 @@ void cMoveNode::renderModel(const t4Matrix* animMats, int flags)
     const tMaterialBlockRecord* materials = hasMaterialBlock()
         ? getMaterialBlock()
         : ps2_ptr_cast<const tMaterialBlockRecord*>(Instance->m_MaterialBlock);
+    animMats = port::between_steps(this, animMats, Instance->m_pModel ? Instance->m_pModel->m_iNumMeshes : 0); // ONLINE
     graphics->RenderModel(Instance, materials, t4Matrix::Identity, Fade, animMats, textureMat, flags);
 }
 
