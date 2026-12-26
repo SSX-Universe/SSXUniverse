@@ -19,7 +19,9 @@ add_library(ssx_online_tricky STATIC
   guest_riders.cpp
   rider_model.cpp
   riders.cpp
+  stage_camera.cpp
   standing.cpp
+  venue_ring.cpp
   style.cpp
 )
 target_include_directories(ssx_online_tricky PUBLIC include PRIVATE .)

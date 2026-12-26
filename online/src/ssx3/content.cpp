@@ -1624,6 +1624,7 @@ public:
     // From its middle, on the floor; at first it is looked at from -x and what is right in the picture is towards -y.
     const online::Vec3 middle = *hangs + online::Vec3{kMiddle, 0.0f, kFloor};
     out.origin = middle;
+    out.underCourseSky = true;
     out.ride = GondolaRide(filesDir_);
     out.camera = {.position = middle + online::Vec3{-10.9f, -1.6f, 4.2f}, .yaw = 0.38f, .pitch = -0.285f, .fieldOfView = 0.68f};
     out.middle = middle + online::Vec3{0.0f, 0.0f, 0.9f};

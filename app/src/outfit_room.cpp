@@ -91,9 +91,6 @@ void OutfitRoom::TakeLoaded() {
       wantsStage_ = Own::None;
     }
     nextRoom_.reset();
-  } else if (loads_ == Loads::Other) {
-    if (!nextStanding_) log::Warn("{} can't be shown on the outfit screen: {}", loadingId_, error_);
-    dressed_->SetOther(std::move(nextCharacter_), std::move(nextStanding_));
   } else {
     shown_ = loading_;
     failed_ = !nextStanding_ || !figure_.SetFigure(nextCharacter_.figure, nextStanding_->Pictures());
@@ -115,7 +112,6 @@ void OutfitRoom::Update(float dt) {
   if (canDraw_ && !loader_.joinable()) {
     if (worn_ != shown_) Load(Loads::Outfit, characterId_, worn_);
     else if (wantsStage_ != Own::None && !dressed_ && standing_) Load(Loads::Room, characterId_, {});
-    else if (const auto other = dressed_ ? dressed_->NextOther() : std::nullopt) Load(Loads::Other, *other, {});
   }
 
   const auto down = [&](platform::Key k) { return keys_[static_cast<size_t>(k)] ? 1.0f : 0.0f; };

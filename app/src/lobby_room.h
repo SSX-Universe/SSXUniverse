@@ -80,6 +80,8 @@ private:
   void FindPlace(Person& person);
   online::Standing::Way Takes(const Person& person) const;
   void Ride(float dt);
+  float Swing() const { return swing_ * swingLeft_ * swingLeft_ * (3.0f - 2.0f * swingLeft_); }
+  online::Placement Stands(const Person& person) const;  // where they are now
   void HideWalls(const online::CameraView& view, float dt);
   online::CameraView Camera(Vec2 size) const;
 
@@ -98,6 +100,9 @@ private:
   std::vector<Person> people_;
   double time_ = 0.0;
   float turn_ = 0.0f, tilt_ = 0.0f;  // of the camera, from the room's own
+  // From where a room looked another way until the course changed, everybody and the camera turn to its new one together:
+  // radians it began with, and how much of the way is left, 1 to 0.
+  float swing_ = 0.0f, swingLeft_ = 0.0f;
   bool turned_ = false;              // since the last frame
   bool dragging_ = false;
   Vec2 mouse_;

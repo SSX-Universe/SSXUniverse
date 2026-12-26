@@ -145,18 +145,21 @@ So riders, courses and riding of the two games can be mixed in every way.
 
 ## A lobby in Tricky's style
 
-Asked for by the owner: when the game is changed to SSX Tricky, the lobby should be one in Tricky's style. Not to be started
-until the owner says so.
+Asked for by the owner, and there since 26 December 2026. The first plan was the stage of the character select; the owner
+chose the middle of the map selection area instead, with the camera turning as it does round the gondola.
 
-- **The place:** the stage of Tricky's character select, from the front end's own world (`DATA/MODELS/SSXFE.BIG`, loaded by
-  `fe/fe3dscene.cpp`), as an `online::WaitingRoom` from Tricky's `Content`. It has a platform for each of the twelve riders
-  (`mdl_Cplatform_...`), room enough for a party of six. The riders do what they do there in the game.
-- **When it changes:** the room is today that of the game this player's *character* is from (`app/src/main.cpp`). It becomes
-  that of the *event's* game, so that everybody in a party sees the same one, and changes as soon as the host changes the
-  game. The menu lets a character be from another game than the event, so the two can differ.
-- **What is needed first:** Tricky's course loading and drawing (step 2) and its riders with their animations (step 3). Both are
-  there. The stage itself is read already (`LoadStage` in `online/src/tricky/content.cpp`), for the outfit screen.
-- **In Single Event:** it has no room for SSX 3 either. Whether it gets one is to be asked when this is started.
+- **The place:** the ring of ten screens in the front end's own world (`DATA/MODELS/SSXFE.BIG`), 85 m around the point where
+  the game's camera stands to choose a course (`fecam_venueSelect_...`). `LoadVenueRing` (`online/src/tricky/venue_ring.cpp`)
+  makes an `online::WaitingRoom` of it. The riders stand in a bow in the middle and pass the time as whoever isn't chosen
+  does in the game's character select.
+- **The chosen course:** the camera looks at its screen, which shows its film (`DATA/VIDEO/<code>.SSS`). Every screen is
+  looked at alike, so a change of map is a turn round the middle: `app::LobbyRoom` swings the camera and everybody together
+  when a room gives way to another with the same middle. For a map of another game it stays on the first screen.
+- **When it changes:** the room is that of the *event's* game, so that everybody in a party sees the same one, and changes as
+  soon as the host changes the game. The menu lets a character be from another game than the event, so the two can differ.
+- **The sky:** `WaitingRoom::underCourseSky` says whether a room hangs in the chosen course's sky, as the gondola does. This
+  one is a world of its own.
+- **In Single Event:** it has no room for SSX 3 either. Not asked for so far.
 - **The look of the menu itself** (letters, colours, sounds) follows Settings > Display > Launcher style today, but for the
   outfit screen, which is the rider's own game's (owner, 2026-12-25); never the
   event's game, which was the owner's decision. Tricky's importer already makes such a style (`art/style`), so the lobby could

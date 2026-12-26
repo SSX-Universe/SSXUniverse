@@ -44,7 +44,7 @@ public:
   bool OneByOne(int list) const override { return dressed_ && dressed_->OneByOne(list); }
 
 private:
-  enum class Loads { Outfit, Room, Other };
+  enum class Loads { Outfit, Room };
   void Load(Loads what, std::string characterId, std::string outfit);
   void TakeLoaded();
 

@@ -55,7 +55,7 @@ void LobbyRoom::LoadNext() {
       if (!content->LoadWaitingRoom(loadingCourse_, nextRoom_, &error_)) nextRoom_ = {};
       online::Course sky;
       std::string why;
-      if (outside && !nextRoom_.places.empty()) {
+      if (outside && nextRoom_.underCourseSky && !nextRoom_.places.empty()) {
         if (outside->LoadSky(loadingCourse_, sky, &why)) online::HangIn(nextRoom_.course, sky);
         else log::Warn("The lobby can't be shown at {}: {}", loadingCourse_, why);
       }
@@ -111,8 +111,14 @@ void LobbyRoom::TakeLoaded() {
       return;
     }
     if (ready_ && nextRoom_.course.id == room_.course.id) return;
+    swing_ = ready_ && nextRoom_.middle == room_.middle ? std::remainder(room_.camera.yaw + Swing() - nextRoom_.camera.yaw, 6.2831853f) : 0.0f;
+    swingLeft_ = swing_ != 0.0f ? 1.0f : 0.0f;
     room_ = std::move(nextRoom_);
     nextRoom_ = {};
+    for (Person& p : people_) {
+      if (p.placed && p.way < 0 && p.place < room_.places.size()) p.at = room_.places[p.place].at, p.facing = room_.places[p.place].facing;
+      else p.placed = p.placed && p.way >= 0;
+    }
     ready_ = !room_.places.empty() && Refresh();
     if (!ready_) NoRoom(error_);
     return;
@@ -276,8 +282,8 @@ void LobbyRoom::HideWalls(const online::CameraView& view, float dt) {
   constexpr float kFade = 0.25f;  // seconds
   const bool first = walls_.size() != room_.walls.size();
   walls_.resize(room_.walls.size());
-  online::ThingsNow now;
-  for (const online::CourseThing& thing : room_.course.things) now.things.push_back({thing.shown, 1.0f, thing.pieces});
+  online::ThingsNow now = room_.things;
+  for (const online::CourseThing& thing : std::span(room_.course.things).subspan(std::min(now.things.size(), room_.course.things.size()))) now.things.push_back({thing.shown, 1.0f, thing.pieces});
   for (size_t i = 0; i < walls_.size(); ++i) {
     Wall& w = walls_[i];
     w.away = room_.walls[i].InTheWay(view.position, w.away);
@@ -291,8 +297,16 @@ void LobbyRoom::HideWalls(const online::CameraView& view, float dt) {
   renderer_.SetThings(now);
 }
 
+online::Placement LobbyRoom::Stands(const Person& p) const {
+  online::Placement place = PlaceOf(p.way >= 0 ? room_.origin : p.at, p.way >= 0 ? 0.0f : p.facing);
+  if (swingLeft_ > 0.0f) place = online::Combine(place, PlaceOf(room_.middle - PlaceOf({}, Swing()).Point(room_.middle), Swing()));
+  return place;
+}
+
 void LobbyRoom::Update(const std::vector<Member>& members, float dt) {
+  constexpr float kSwings = 0.8f;  // seconds
   time_ += dt;
+  swingLeft_ = std::max(swingLeft_ - dt / kSwings, 0.0f);
   Vec2 stick;
   for (const auto& [id, at] : sticks_) stick = stick + at;
   constexpr float kTurnPace = 2.2f;  // radians a second
@@ -311,10 +325,11 @@ void LobbyRoom::Update(const std::vector<Member>& members, float dt) {
     for (Person& p : people_) {
       if (!p.placed) FindPlace(p);
       if (!p.placed) continue;
-      p.head = p.at + online::Vec3{0.0f, 0.0f, kUsualHead};
+      const online::Placement stands = Stands(p);
+      p.head = stands.offset + online::Vec3{0.0f, 0.0f, kUsualHead};
       if (!p.standing) continue;
       p.standing->Step({.waits = true, .way = p.way}, dt);
-      p.head = PlaceOf(p.way >= 0 ? room_.origin : p.at, p.way >= 0 ? 0.0f : p.facing).Point(p.standing->Now().head);
+      p.head = stands.Point(p.standing->Now().head);
     }
   }
 
@@ -324,7 +339,7 @@ void LobbyRoom::Update(const std::vector<Member>& members, float dt) {
     figure.shown = p.standing && p.figure >= 0 && p.placed;
     if (!figure.shown) continue;
     const online::Standing::State& now = p.standing->Now();
-    const online::Placement place = PlaceOf(p.way >= 0 ? room_.origin : p.at, p.way >= 0 ? 0.0f : p.facing);
+    const online::Placement place = Stands(p);
     figure.figure = p.figure;
     for (const online::Placement& bone : now.bones) figure.bones.push_back(online::Combine(bone, place));
     figure.shapes = now.shapes;
@@ -339,7 +354,7 @@ void LobbyRoom::Update(const std::vector<Member>& members, float dt) {
 }
 
 online::CameraView LobbyRoom::Camera(Vec2 size) const {
-  online::CameraView view = online::TurnedAround(room_.camera, room_.middle, turn_, tilt_);
+  online::CameraView view = online::TurnedAround(room_.camera, room_.middle, turn_ + Swing(), tilt_);
   // On a narrower screen, or with larger menus, the lobby's rows take more of the picture: everybody is shown smaller and
   // further to the right, beside them.
   constexpr float kWide = 16.0f / 9.0f, kMostNarrow = 1.8f;
@@ -387,7 +402,8 @@ launcher::LobbyScene LobbyRoom::Scene(Vec2 size) const {
       const online::Vec3 at = p.head - room_.origin;
       takes.low = at - online::Vec3{0.3f, 0.3f, 1.0f}, takes.high = at + online::Vec3{0.3f, 0.3f, 0.1f};
     }
-    const online::Vec3 low = room_.origin + takes.low, high = room_.origin + takes.high, middle = (low + high) * 0.5f;
+    const online::Vec3 low = room_.origin + takes.low, high = room_.origin + takes.high;
+    const online::Vec3 middle = room_.middle + PlaceOf({}, takes.outside ? 0.0f : Swing()).Point((low + high) * 0.5f - room_.middle);
     const float half = 0.5f * (std::abs((high.x - low.x) * right.x) + std::abs((high.y - low.y) * right.y));
     const Vec2 a = shown(online::Vec3{middle.x, middle.y, high.z} - right * half), b = shown(online::Vec3{middle.x, middle.y, low.z} + right * half);
     to.body = {std::min(a.x, b.x), std::min(a.y, b.y), std::abs(b.x - a.x), std::abs(b.y - a.y)};

@@ -64,7 +64,7 @@ std::vector<Image> DecodeFilm(std::span<const u8> file) {
   return pictures;
 }
 
-std::vector<Image> ReadFilm(const std::string& filesDir, int venue) {
+std::string FilmOf(int venue) {
   const char* name = nullptr;
   switch (venue) {  // the others share one that the disc hasn't got
     case game::kVenueGaribaldi: name = "JGARI"; break;
@@ -78,8 +78,12 @@ std::vector<Image> ReadFilm(const std::string& filesDir, int venue) {
     case game::kVenueAlaska: name = "JALASKA"; break;
     default: name = "JUMBO"; break;
   }
+  return name;
+}
+
+std::vector<Image> ReadFilm(const std::string& filesDir, const std::string& name) {
   std::vector<u8> bytes;
-  if (!platform::ReadFile(platform::JoinPath(filesDir, std::string("DATA/VIDEO/") + name + ".SSS"), bytes)) return {};
+  if (!platform::ReadFile(platform::JoinPath(filesDir, "DATA/VIDEO/" + name + ".SSS"), bytes)) return {};
   return DecodeFilm(bytes);
 }
 

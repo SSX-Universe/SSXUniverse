@@ -6,6 +6,7 @@
 #include "ssx/online/figure.h"
 #include "ssx/online/options.h"
 #include "ssx/online/outfit.h"
+#include "ssx/online/things.h"
 
 #include <memory>
 #include <string>
@@ -35,6 +36,9 @@ struct WaitingRoom {
     }
   };
   std::vector<Wall> walls;
+  ThingsNow things;  // how the course's things stand there; empty for just as they are in it
+  // Whether it hangs in the sky of the course that is chosen, even in that of another game's, or is a world of its own.
+  bool underCourseSky = false;
   Vec3 origin;  // what Standing::Ways are measured from
   std::vector<Place> places;  // to just stand at, for whoever has no way of their own to wait there
 
