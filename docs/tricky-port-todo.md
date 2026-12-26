@@ -18,6 +18,8 @@ is in [online-todo.md](online-todo.md).
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
+| Rendering | Menu animations that look too fast | waiting for the owner | Seen by the project owner in places; which menu is still to be said. Measured so far: the front end and the overlays in a race move on 60 times a second at 240 and Unlimited too. The HUD's uber icon did spin too fast, and is fixed. |
+| Rendering | Lighting that looks wrong in some areas | waiting for the owner | The course and the place on it are still to be said; no fault was found by looking around. |
 
 ### Improvements and new features
 
