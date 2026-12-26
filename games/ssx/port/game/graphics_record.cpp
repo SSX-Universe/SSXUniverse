@@ -573,6 +573,7 @@ tPS2DrawState current_state(const cPS2GraphicsMan& graphics)
     out.Texture1 = graphics.Texture2;
     out.TextureClamp0 = in.TextureClamp1;
     out.BlendMode0 = in.BlendMode1;
+    out.BlendMode1 = in.BlendMode2;
     out.FixAlpha0 = 0;
     out.DepthMask = in.DepthMask1 == 1;
     out.DepthTest = in.DepthTest1;

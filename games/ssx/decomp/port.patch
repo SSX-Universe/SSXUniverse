@@ -1969,6 +1969,29 @@ index 71dd341..3051011 100644
              return i;
          }
      }
+diff --git a/src/_Unknown/tu_00257DC0.h b/src/_Unknown/tu_00257DC0.h
+index 3dde5db..d3532cd 100644
+--- a/src/_Unknown/tu_00257DC0.h
++++ b/src/_Unknown/tu_00257DC0.h
+@@ -22,13 +22,18 @@ struct tIntHint;
+ enum tUnknown2E0 { tUnknown2E0_0, tUnknown2E0_1, tUnknown2E0_2, tUnknown2E0_3 };
+ 
+ // What an intersection hit (SSX 3 name; Tricky's is smaller). Size 0x40.
++#include "object/instanceid.h" // PORT
+ struct tIntersectInfo {
+     /* 0x00 */ tUnknown2E0 HitType;
+     /* 0x10 */ t4Vector Ipos;
+     /* 0x20 */ t4Vector Inorm;
+     /* 0x30 */ bxSphereTree* SphTree;
+     /* 0x34 */ int Stype; // the surface type
++#ifdef SSX1_PORT // PORT: what this game keeps there, so that everybody who reads a hit finds it in the same place
++    /* 0x38 */ tInstanceId Inst;
++#else
+     /* 0x38 */ tInstanceRecord* Inst;
++#endif
+ };
+ 
+ // The height, surface type and normal of the terrain at a point, which is looked for over the groups' whole height.
 diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
 index 145375c..62da114 100644
 --- a/src/ai/ai.cpp
@@ -4925,7 +4948,7 @@ index 59f8919..1221320 100644
      }
      if ((quadrant + 1) & 2) {
 diff --git a/src/camera/bxcamera.cpp b/src/camera/bxcamera.cpp
-index c944f60..99679bc 100644
+index c944f60..80dc283 100644
 --- a/src/camera/bxcamera.cpp
 +++ b/src/camera/bxcamera.cpp
 @@ -54,7 +54,7 @@ static inline t3Vector divided(const t3Vector& v, float by)
@@ -4973,6 +4996,15 @@ index c944f60..99679bc 100644
              }
          }
          t4Vector position = riderPosition(Boarder);
+@@ -204,7 +204,7 @@ char* getSharedShot(char* camera)
+     ASSERT(camera);
+     for (;;) {
+         if (!gReplayCameraOn || camera == ps2_ptr_cast<char*>(&gReplayCamera)) {
+-            return camera + 0x41C;
++            return ps2_ptr_cast<char*>(&ps2_ptr_cast<cBxCamera*>(camera)->Shot); // PORT: by name
+         }
+         camera = ps2_ptr_cast<char*>(&gReplayCamera);
+     }
 @@ -264,7 +264,7 @@ void cBxCamera::updateTargets()
          Targets[8].Boarder = Targets[0].Boarder;
          struct tMotionView { char Unknown00[0x10]; t3Vector Position; t3Vector getPosition() const { return Position; } };
@@ -5681,6 +5713,23 @@ index 413c229..2360041 100644
      /* 0x2C */ t3Vector centerOfMass;
      /* 0x38 */ t3Matrix momentOfInertia;
      /* 0x5C */ t3Matrix invMomentOfInertia;
+diff --git a/src/intersect/worldinttypes.h b/src/intersect/worldinttypes.h
+index 7a04e1a..f4ec3a9 100644
+--- a/src/intersect/worldinttypes.h
++++ b/src/intersect/worldinttypes.h
+@@ -52,9 +52,9 @@ struct tPolyModelMesh {
+     /* 0x00 */ int NumFaces;
+     /* 0x04 */ int NumVertices;
+     /* 0x08 */ int Unknown08;
+-    /* 0x0C */ int (*Face)[3]; // three vertex indices per face
+-    /* 0x10 */ t4Vector* Vertex;
+-    /* 0x14 */ t4Vector* Normal;
++    /* 0x0C */ ps2::ptr32<int[3]> Face; // three vertex indices per face
++    /* 0x10 */ ps2::ptr32<t4Vector> Vertex;
++    /* 0x14 */ ps2::ptr32<t4Vector> Normal;
+ };
+ 
+ // The base of a world object's intersection shape (names from the SSX 3 decomp's PSP build). Size 0x50: the vtable
 diff --git a/src/lib/spch/spchbank.cpp b/src/lib/spch/spchbank.cpp
 index 3b0c2bd..f1056a0 100644
 --- a/src/lib/spch/spchbank.cpp
@@ -10148,7 +10197,7 @@ index a86d202..3cdbfe7 100644
              Duration = 0.0f;
          }
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 7e4edb7..bf2684d 100644
+index 7e4edb7..cd3397e 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
 @@ -119,11 +119,11 @@ struct tBezierRef {
@@ -10194,35 +10243,8 @@ index 7e4edb7..bf2684d 100644
  extern cCourseData gCourseData;
  extern const int D_002B7790[4]; // the tesselation of each level of detail: 4, 4, 6, 8
  
-@@ -193,7 +176,7 @@ static inline t4Vector transformBack(const t4Matrix& m, const t4Vector& v)
- // ones, or the mixed one where its four edges differ.
- void drawPatchesInView(cCourseData* course)
- {
--    cPS2BezierMan* man = *ps2_ptr_cast<cPS2BezierMan**>(ps2_ptr_cast<char*>(&D_002852F8) + 0x6D8);
-+    cPS2BezierMan* man = D_002852F8.Unknown6D8;
-     int lightMaps = man->mLmapStart;
- 
-     float nearest = 1.0f;
-@@ -211,7 +194,7 @@ void drawPatchesInView(cCourseData* course)
-     man->ClearPatches();
- 
-     for (int g = 0; g < 0xA2; g++) {
--        tBezierGroup* group = course->Unknown050.getGroup(g);
-+        tBezierGroup* group = ps2_ptr_cast<tBezierGroup*>(course->Unknown050.getGroup(g));
-         if (!group) {
-             break;
-         }
-@@ -240,7 +223,7 @@ void drawPatchesInView(cCourseData* course)
-                 }
-                 ASSERT(static_cast<unsigned int>(man->mNumPatches) < 0x800);
-                 tPatchEntry* entry = &man->mPatchPool[man->mNumPatches++];
--                tBezierMaterial* material = &gCourseData.Materials[patch->Unknown1B0];
-+                tWorldMaterialEntry* material = &gCourseData.Materials[patch->Unknown1B0];
-                 if (!clip) {
-                     entry->Flag = 0;
-                 } else {
-@@ -474,8 +457,18 @@ void cPS2BezierMan::PurgePatchPool()
-     }
+@@ -174,6 +157,13 @@ static inline t4Vector transformBack(const t4Matrix& m, const t4Vector& v)
+     return result;
  }
  
 +#ifdef SSX1_PORT
@@ -10232,6 +10254,50 @@ index 7e4edb7..bf2684d 100644
 +static std::deque<tPatchEntry> portMorePatches;
 +#endif
 +
+ // The levels of detail: 1 for the nearest patches to 3 for the farthest.
+ #define PATCH_DISTANCE(result, corner) \
+     dx = eye.Vector.X - (corner)[0]; \
+@@ -193,7 +183,7 @@ static inline t4Vector transformBack(const t4Matrix& m, const t4Vector& v)
+ // ones, or the mixed one where its four edges differ.
+ void drawPatchesInView(cCourseData* course)
+ {
+-    cPS2BezierMan* man = *ps2_ptr_cast<cPS2BezierMan**>(ps2_ptr_cast<char*>(&D_002852F8) + 0x6D8);
++    cPS2BezierMan* man = D_002852F8.Unknown6D8;
+     int lightMaps = man->mLmapStart;
+ 
+     float nearest = 1.0f;
+@@ -211,7 +201,7 @@ void drawPatchesInView(cCourseData* course)
+     man->ClearPatches();
+ 
+     for (int g = 0; g < 0xA2; g++) {
+-        tBezierGroup* group = course->Unknown050.getGroup(g);
++        tBezierGroup* group = ps2_ptr_cast<tBezierGroup*>(course->Unknown050.getGroup(g));
+         if (!group) {
+             break;
+         }
+@@ -238,9 +228,19 @@ void drawPatchesInView(cCourseData* course)
+                 if (clip == 2) {
+                     clip = D_002913B0.ClipBoxToGuardBand(patch->m_fvMin, patch->m_fvMax);
+                 }
++#ifdef SSX1_PORT
++                tPatchEntry* entry;
++                if (man->mNumPatches < 2048) {
++                    entry = &man->mPatchPool[man->mNumPatches++];
++                } else {
++                    portMorePatches.emplace_back();
++                    entry = &portMorePatches.back();
++                }
++#else
+                 ASSERT(static_cast<unsigned int>(man->mNumPatches) < 0x800);
+                 tPatchEntry* entry = &man->mPatchPool[man->mNumPatches++];
+-                tBezierMaterial* material = &gCourseData.Materials[patch->Unknown1B0];
++#endif
++                tWorldMaterialEntry* material = &gCourseData.Materials[patch->Unknown1B0];
+                 if (!clip) {
+                     entry->Flag = 0;
+                 } else {
+@@ -476,6 +476,9 @@ void cPS2BezierMan::PurgePatchPool()
+ 
  void cPS2BezierMan::ClearPatches()
  {
 +#ifdef SSX1_PORT
@@ -10240,6 +10306,72 @@ index 7e4edb7..bf2684d 100644
      mNumPatches = 0;
      mNum4x4Patches = 0;
      mNum6x6Patches = 0;
+@@ -500,6 +503,57 @@ void cPS2BezierMan::QueueProjectiveTexture(const t4Vector* vector, const tDrawMa
+     mNumQueued++;
+ }
+ 
++#ifdef SSX1_PORT
++#include "game/graphics_patch.h"
++#include "game/graphics_record.h"
++
++// PORT: draws the four lists natively (games/ssx/port/game/graphics_patch.cpp), and over a patch again the queued
++// textures whose boxes fall on it (the riders' shadows). Retail sent each patch's record to VU1's patch programs, those
++// with a queued texture first.
++void cPS2BezierMan::DrawPatches()
++{
++    static const unsigned char kGrids[PATCHLIST_MIXED] = {4, 6, 8};
++    tPatchEntry* lists[4] = {m4x4Patches, m6x6Patches, m8x8Patches, mMixedPatches};
++    D_00295E90.SetPixelTest(1, 0, 0.08f);
++    D_002913B0.SetBlendMode(3, 1);
++    D_002913B0.SetTextureClamp(0, 1);
++    D_002913B0.SetTextureClamp(1, 2);
++    for (int i = 0; i < 4; i++) {
++        for (tPatchEntry* entry = lists[i]; entry; entry = entry->Next) {
++            if (i != PATCHLIST_MIXED) {
++                entry->Lod[0] = entry->Lod[1] = entry->Lod[2] = entry->Lod[3] = kGrids[i];
++            }
++            int n = entry->Lod[0];
++            for (int k = 1; k < 4; k++) {
++                if (entry->Lod[k] > n) {
++                    n = entry->Lod[k];
++                }
++            }
++            D_002913B0.SetBlendMode(6, 2);
++            D_002913B0.SetTexture(entry->Cache == 0xFFFF ? -1 : entry->Cache, 1);
++            D_002913B0.SetTexture(entry->Cache2, 2);
++            const tDeferViewState& view = D_002913B0.ViewState;
++            const t4Matrix& net = view.CurrentNetMatrix.matrix();
++            port::gfx::draw_patch(entry->Patch, n, net, view.ScreenScale, view.ScreenOffset,
++                                  port::gfx::current_state(D_002913B0), entry->Lod);
++            for (int j = 0; j < mNumQueued; j++) {
++                const tQueuedEntry& queued = mQueued[j];
++                if (D_002913B0.ClipBoundBox(entry->Patch->m_fvMin, entry->Patch->m_fvMax, queued.First) == 1) {
++                    continue;
++                }
++                D_002913B0.SetBlendMode(7, 2);
++                D_002913B0.SetTexture(queued.Index, 2);
++                port::gfx::draw_patch_projected(entry->Patch, n, net, view.ScreenScale, view.ScreenOffset,
++                                                port::gfx::current_state(D_002913B0), queued.Second.matrix(),
++                                                entry->Lod);
++            }
++        }
++    }
++    D_002913B0.SetTexture(-1, 2);
++    D_00295E90.SetPixelTest(0, 2, 0.08f);
++    D_002913B0.SetTextureClamp(0, 2);
++}
++#else
+ // Draws the four lists, the mixed one with each patch's levels of detail.
+ void cPS2BezierMan::DrawPatches()
+ {
+@@ -766,6 +820,7 @@ void cPS2BezierMan::drawQueued()
+     D_002913B0.SetTextureClamp(0, 2);
+     D_002913B0.SetVu1Program(0, 0);
+ }
++#endif
+ 
+ 
+ // This file's copy of the inline function that passes SetPixelTest on to the draw state.
 diff --git a/src/render/ps2graphicsman.cpp b/src/render/ps2graphicsman.cpp
 index ca22000..d05a3ce 100644
 --- a/src/render/ps2graphicsman.cpp
