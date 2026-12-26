@@ -201,6 +201,7 @@ void Stage::Tick(std::vector<float>& mix, int frames, bool waits) {
 }
 
 void Stage::Render(i16* out, int frames, bool waits) {
+  waits_ = waits;
   std::lock_guard<std::mutex> guard(lock_);
   const size_t wanted = static_cast<size_t>(std::max(frames, 0)) * 2;
   for (size_t done = 0; done < wanted;) {
