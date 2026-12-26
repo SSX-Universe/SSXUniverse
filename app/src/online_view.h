@@ -247,6 +247,7 @@ private:
     i32 from = 0, to = 0;
   };
   std::vector<Held> script_;
+  bool StepByStep() const;
   bool flying_ = false;  // a course that nobody rides on: the camera goes anywhere
   static constexpr int kSoundRate = 48000;
   audio::Stage stage_{kSoundRate};

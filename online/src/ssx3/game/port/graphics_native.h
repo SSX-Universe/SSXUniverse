@@ -14,6 +14,8 @@
 #pragma once
 
 #include <optional>
+#include <utility>
+#include "ssx/host/host_api.h"
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -137,6 +139,51 @@ struct VertexJob {
     int first, count;  // add_vertex_job sets these
 };
 void add_vertex_job(const VertexJob& job);
+
+// Meshes that stay with the host, moved by bones on the graphics card (host_api.h, SsxGfxMeshCommand and SsxGfxSkin).
+// add_mesh returns the mesh's id; the host has taken what it points to only once the frame is shown, so it is copied.
+// remove_mesh lets it go once the frame being made has been shown.
+int add_mesh(const SsxGfxMeshVertex* vertices, int vertexCount, const uint32_t* indices, int indexCount,
+             const float* morphs, int morphCount);
+void remove_mesh(int id);
+// Rows of 4 floats for the skins of the frame being made: room for count, to fill at once, and the first one's number.
+float* add_rows(int count, uint32_t* first);
+// A skin's rows for a bone: to clip space (in Vertex's terms, for the current target) and the turn of its normals.
+const int kBoneRows = 7;
+void bone_rows(float* rows, const float (*toClip)[4], const float (*turn)[4]);
+// Queues a mesh as add_draw does a primitive. Its colour is in raw GS bytes over 255.
+void add_skin(const sDrawState& state, int viewState, int scissorX, int scissorY, int scissorW, int scissorH, bool textured,
+              const SsxGfxSkin& skin);
+
+// ONLINE: every picture of a course has a host of its own (../../course_picture.cpp), which starts out without meshes.
+// Called when another one than the last is about to be drawn for: the ids given out so far mean nothing any more.
+void meshes_anew();
+unsigned mesh_era(); // changes with it
+
+// ONLINE: a mesh the host holds, let go of with this.
+struct HostMesh {
+    int id = -1;
+    unsigned era = 0;
+    HostMesh() = default;
+    HostMesh(HostMesh&& other) noexcept : id(other.id), era(other.era) { other.id = -1; }
+    HostMesh& operator=(HostMesh&& other) noexcept
+    {
+        std::swap(id, other.id);
+        std::swap(era, other.era);
+        return *this;
+    }
+    ~HostMesh()
+    {
+        if (there()) remove_mesh(id);
+    }
+    bool there() const { return id >= 0 && era == mesh_era(); }
+    void make(const SsxGfxMeshVertex* vertices, int vertexCount, const uint32_t* indices, int indexCount)
+    {
+        *this = HostMesh();
+        id = add_mesh(vertices, vertexCount, indices, indexCount, nullptr, 0);
+        era = mesh_era();
+    }
+};
 
 // Fills a locked texture with a raw GS colour (ShadowClearLockTexture), leaving a one-pixel border.
 void add_clear(int textureId, const float rgba[4]);

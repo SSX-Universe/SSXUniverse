@@ -16,6 +16,8 @@ namespace gfx {
 // Queues a primitive with the manager's current draw state and the active view's scissor rectangle; returns count
 // vertices to fill.
 Vertex* queue_draw(cPS2GraphicsMan* gm, Primitive primitive, bool textured, int count);
+// A mesh moved by bones, with the same state (add_skin).
+void queue_skin(cPS2GraphicsMan* gm, bool textured, const SsxGfxSkin& skin);
 // Several triangle strips as one draw: lengths holds how many of the count vertices each takes, one after another.
 Vertex* queue_strips(cPS2GraphicsMan* gm, bool textured, int count, const int* lengths, int strips);
 

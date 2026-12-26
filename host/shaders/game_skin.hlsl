@@ -18,7 +18,7 @@ cbuffer SkinUniforms : register(b0, space1) {
   uint morphCount;  // 0: none are used
   uint lamps;       // rows, as in SsxGfxSkin
   uint lampCount;
-  uint unused;
+  uint vertexColours;  // 1: uv1 is the vertex's own colour, packed as in SsxGfxMeshVertex
   float2 uvOffset;
   float4 colour;
 };
@@ -70,6 +70,10 @@ VSOutput VSMain(VSInput i) {
                        d.y * (d.y * Row(light + 2) + d.z * Row(light + 6) + Row(light + 8)) +
                        d.z * (d.z * Row(light + 3) + Row(light + 9));
     o.colour *= saturate(lit);
+  }
+  if (vertexColours != 0) {
+    const uint packed = uint(i.uv1.x);
+    o.colour *= float4(float3(packed & 255u, (packed >> 8) & 255u, (packed >> 16) & 255u) / 255.0, i.uv1.y);
   }
   o.uv = i.uv + uvOffset;
   if (sphere != kNone) {

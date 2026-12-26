@@ -1663,7 +1663,13 @@ int Run(Options opt) {
       const bool paced = now.graphics.frameLimit == 0 && now.graphics.vsync && !opt.background;
       // A race on Unlimited draws as fast as it can, as a game does; its menu keeps the display's rate.
       const bool free = paced || (unlimited() && !menuOpen && showing);
-      LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : free ? 0 : wantedRate());
+      const int rate = opt.backend == rhi::Backend::Null ? 60 : free ? 0 : wantedRate();
+      if (rate > 0) {
+        // On a fixed beat, as a running game: a rate that falls a little short of a multiple of the display's shows
+        // every now and then a picture that is older than the others.
+        limitBeat = std::max(limitBeat + 1.0 / rate, platform::NowSeconds() - 1.0 / rate);
+        LimitFrameRate(limitBeat - 1.0 / rate, rate);
+      }
       continue;
     }
 

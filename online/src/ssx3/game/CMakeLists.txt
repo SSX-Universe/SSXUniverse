@@ -162,6 +162,7 @@ add_library(ssx_online_ssx3_game STATIC
   main/gamerender.cpp
   port/graphics_man.cpp
   port/graphics_record.cpp
+  port/between_steps.cpp
   port/graphics_model.cpp
   port/graphics_patch.cpp
   port/graphics_texdecode.cpp

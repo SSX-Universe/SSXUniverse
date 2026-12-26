@@ -99,7 +99,8 @@ typedef struct SsxGfxMeshVertex {
     float nx, ny, nz;    /* its normal, in its bone's space */
     float index;         /* the vertex's own place in the mesh, from 0 (its morphs are found by it) */
     float u, v;
-    float u1, v1;        /* the light map's, for draws with one */
+    float u1, v1;        /* the light map's, for draws with one; or its colour (SsxGfxSkin's vertex_colours): red +
+                            256 * green + 65536 * blue, each 0..255, and the alpha, 0..1 */
 } SsxGfxMeshVertex;
 
 typedef struct SsxGfxMeshCommand {
@@ -135,7 +136,9 @@ typedef struct SsxGfxSkin {
                              0..1, times colour is the vertex colour */
     uint32_t lamp_count;  /* 0: there are none, and lamps isn't looked at */
     float uv_offset[2];   /* added to the mesh's own u and v */
-    float unused[2];
+    uint32_t vertex_colours;  /* 1: the vertex colour is times the mesh's own (SsxGfxMeshVertex's u1 and v1), for
+                                 models whose light was worked out beforehand. Not for draws with a light map */
+    float unused;
     float colour[4];
 } SsxGfxSkin;
 

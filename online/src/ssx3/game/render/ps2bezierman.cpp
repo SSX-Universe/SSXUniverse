@@ -22,7 +22,14 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
 void portDrawPatchSparkles(cPS2GraphicsMan* graphics, const t4Vector* bm, int count, const t4Matrix& rotation,
                            const t4Vector& colour, const float* sizes);
 void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const t3Vector* normals, int n,
-                           const t4Matrix& specular, int texture, int blend);
+                           const t4Matrix& specular, int texture, int blend, int mesh = -1);
+// ONLINE: port/graphics_patch.cpp's meshes.
+bool portPatchInShadow(cPS2GraphicsMan* graphics, const t3Vector& boxMin, const t3Vector& boxMax);
+bool portPatchMeshReady(int level, int index, const unsigned char* lod, bool normals);
+void portMakePatchMesh(int level, int index, const unsigned char* lod, const t3Vector* pos, const t2Vector* uv,
+                       const t2Vector* lightUV, const t3Vector* normals, int n);
+void portDrawPatchMesh(cPS2GraphicsMan* graphics, int level, int index);
+int portPatchMeshId(int level, int index);
 
 extern int64_t kBezierVUProgramsLevel0[]; // render/vifpacket.cpp's type (PS2 long)
 extern int64_t kBezierVUProgramsLevel1[]; // render/vifpacket.cpp's type (PS2 long)
@@ -648,10 +655,19 @@ void cPS2BezierMan::DrawPatchNative(int level, int index, const tPatchEntry* ent
     // its coarser edges to the neighbours' grids, which portStitchPatchEdges does natively so no cracks open.
     const t2Vector* uv = (&mCache.m4x4UVCache)[level] + index * count;
     const t2Vector* lightUV = (&mCache.m4x4LMUVCache)[level] + index * count;
+    // The reflection pass (DrawSpecularPass): the patch's texture 2, or the course's specular texture, added over
+    // it at coordinates from its normals through mSpecularMatrix. Only patches cached with normals have one.
+    const tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[level][index];
+    const bool specular = (patch->m_iFlags & 0x600000) && cacheEntry->NrmBlock >= 0 && cRenderToggles::m_DisablePatchReflection == 0;
+    const t3Vector* normals = specular ? (&mCache.m4x4NrmCache)[level] + cacheEntry->NrmBlock * count : 0;
+    // ONLINE: from the graphics card, unless a rider's shadow has to go over it, which has to lie on the very same points.
+    const bool mesh = graphics->m_pCurrentDrawState->m_textureState.m_texid[1] >= 0 &&
+                      !portPatchInShadow(graphics, patch->m_fvMin, patch->m_fvMax);
+    const bool ready = mesh && portPatchMeshReady(level, index, lod, normals != 0);
     t3Vector stitched[64];
     t2Vector stitchedUV[64];
     t2Vector stitchedLightUV[64];
-    if (lod && count <= 64) {
+    if (lod && count <= 64 && !ready) {
         for (int i = 0; i < count; i++) {
             stitched[i] = pos[i];
             stitchedUV[i] = uv[i];
@@ -662,15 +678,16 @@ void cPS2BezierMan::DrawPatchNative(int level, int index, const tPatchEntry* ent
         uv = stitchedUV;
         lightUV = stitchedLightUV;
     }
-    portDrawPatchGrid(graphics, pos, uv, lightUV, n);
-    // The reflection pass (DrawSpecularPass): the patch's texture 2, or the course's specular texture, added over
-    // it at coordinates from its normals through mSpecularMatrix. Only patches cached with normals have one.
-    const tBezierCacheEntry* cacheEntry = &mCache.mCacheRecord[level][index];
-    if ((patch->m_iFlags & 0x600000) && cacheEntry->NrmBlock >= 0 && cRenderToggles::m_DisablePatchReflection == 0) {
-        const t3Vector* normals = (&mCache.m4x4NrmCache)[level] + cacheEntry->NrmBlock * count;
+    if (mesh) {
+        if (!ready) portMakePatchMesh(level, index, lod, pos, uv, lightUV, normals, n);
+        portDrawPatchMesh(graphics, level, index);
+    } else {
+        portDrawPatchGrid(graphics, pos, uv, lightUV, n);
+    }
+    if (specular) {
         int texture = patch->m_sTextures[2] >= 0 ? patch->m_sTextures[2] : graphics->mSpecTexID;
         portDrawPatchSpecular(graphics, pos, normals, n, mSpecularMatrix, texture,
-                              (patch->m_iFlags & 0x400000) ? 17 : 2);
+                              (patch->m_iFlags & 0x400000) ? 17 : 2, mesh ? portPatchMeshId(level, index) : -1);
     }
     // The projected textures (rider shadows), as DrawProjTexPasses: one more pass each that reaches the patch (the
     // native pass tests that itself; retail's CheckProjectiveTexturesHits uses the shadow matrices).

@@ -79,6 +79,7 @@ struct Draw {
     int target;       // -1: the frame; else a locked frame texture
     int scissor[4];   // x, y, w, h in target pixels (rows from the top)
     int primitive;
+    int skin;         // in skins: a mesh moved by bones instead of vertices (add_skin); -1: none
     bool textured;
     int first;
     int count;
@@ -91,6 +92,13 @@ struct Draw {
     bool keepAlpha;   // keep_alpha_next
     Visibility visible; // visible_next
     int firstStrip, stripCount; // in stripLengths, when the draw is several strips (split_strips)
+};
+
+// What a mesh command points to.
+struct MeshData {
+    port::sys_vector<SsxGfxMeshVertex> vertices;
+    port::sys_vector<uint32_t> indices;
+    port::sys_vector<float> morphs;
 };
 
 // What the host holds for a texture manager slot.
@@ -114,6 +122,10 @@ struct ShownFrame {
     port::raw_vector<uint32_t> outIndices;
     port::sys_vector<SsxGfxDraw> outDraws;
     port::sys_vector<SsxGfxPass> outPasses;
+    port::sys_vector<SsxGfxSkin> outSkins;
+    port::raw_vector<float> rows;
+    port::sys_vector<SsxGfxMeshCommand> meshCommands;
+    port::sys_vector<MeshData> meshData;
 
     SsxGfxFrame frame;
 
@@ -139,6 +151,7 @@ struct State {
     port::sys_vector<Draw> draws;
     port::sys_vector<Vertex> vertices;
     port::sys_vector<int> stripLengths;
+    port::sys_vector<SsxGfxSkin> skins;
     port::sys_vector<FogPass> fogPasses;
     port::sys_vector<TintPass> tintPasses;
     port::sys_vector<GlowPass> glowPasses;
@@ -164,6 +177,14 @@ struct State {
     port::raw_vector<uint32_t> outIndices;
     port::sys_vector<SsxGfxDraw> outDraws;
     port::sys_vector<SsxGfxPass> outPasses;
+    port::sys_vector<SsxGfxSkin> outSkins;
+    port::raw_vector<float> rows; // the skins' rows, 4 floats each
+    port::sys_vector<SsxGfxMeshCommand> meshCommands;
+    port::sys_vector<MeshData> meshData;
+    port::sys_vector<int> removedMeshes; // told to the host with the next frame, as this one may still draw them
+    port::sys_vector<int> freeMeshes;
+    int meshCount = 0;                   // ids given out so far
+    unsigned meshEra = 1;                // ONLINE: meshes_anew
     unsigned int clearColour = 0;  // the frame's clear at the start of the next frame (the last flip's)
     bool started = false;
 
@@ -461,12 +482,23 @@ SsxGfxDraw host_draw(cPS2TexMan* texMan, const Draw& q, bool toTexture)
     return d;
 }
 
+// A queued mesh as a host draw of its own; more may be added to it.
+SsxGfxDraw skin_draw(cPS2TexMan* texMan, const Draw& q, bool toTexture)
+{
+    State& s = S();
+    SsxGfxDraw d = host_draw(texMan, q, toTexture);
+    d.first_skin = (uint32_t)s.outSkins.size();
+    d.skin_count = 1;
+    s.outSkins.push_back(s.skins[q.skin]);
+    return d;
+}
+
 // AFAIL FB_ONLY for a draw with an alpha test: the pixels that fail it are drawn too, they only leave the depth as it
 // is (the lenses of glasses, whose alpha is under the test's). The host drops them, so they are drawn again by
 // themselves, after the others. False when there is nothing to draw again.
 bool failing_pixels(const SsxGfxDraw& d, SsxGfxDraw& out)
 {
-    if (d.alpha_test == SSX_GFX_COMPARE_ALWAYS || d.index_count == 0) return false;
+    if (d.alpha_test == SSX_GFX_COMPARE_ALWAYS || (d.index_count == 0 && d.skin_count == 0)) return false;
     // Blended by an alpha of 0 they change nothing.
     if (d.alpha_test == SSX_GFX_COMPARE_GREATER && d.alpha_ref <= 0.0f && d.blend &&
         d.blend_src == SSX_GFX_BLEND_SRC_ALPHA &&
@@ -588,7 +620,7 @@ void emit_indices(const Draw& q, bool toTexture)
 void push_draw(const SsxGfxDraw& d, int target)
 {
     State& s = S();
-    if (d.index_count == 0) {
+    if (d.index_count == 0 && d.skin_count == 0) {
         return;
     }
     s.outDraws.push_back(d);
@@ -952,14 +984,12 @@ int current_target()
     return S().target;
 }
 
-Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int scissorY, int scissorW, int scissorH,
-                 Primitive primitive, bool textured, int count)
+namespace {
+
+// A draw of the current target with the state it is queued with, without vertices.
+Draw make_draw(const sDrawState& state, int viewState, int scissorX, int scissorY, int scissorW, int scissorH, bool textured)
 {
     State& s = S();
-    if (count <= 0) {
-        static Vertex scratch[4];
-        return scratch;
-    }
     Draw d;
     memset(&d, 0, sizeof(d));
     d.kind = kOpDraw;
@@ -975,10 +1005,8 @@ Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int sciss
     if (s.target < 0) {
         widen_rect(s, d.scissor);
     }
-    d.primitive = primitive;
     d.textured = textured;
-    d.first = (int)s.vertices.size();
-    d.count = count;
+    d.skin = -1;
     d.lightmap = lightmap_next;
     d.overlay = overlay_next;
     d.late = late_next;
@@ -986,9 +1014,92 @@ Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int sciss
     d.step = step_next;
     d.keepAlpha = keep_alpha_next;
     d.visible = visible_next;
+    return d;
+}
+
+} // namespace
+
+Vertex* add_draw(const sDrawState& state, int viewState, int scissorX, int scissorY, int scissorW, int scissorH,
+                 Primitive primitive, bool textured, int count)
+{
+    State& s = S();
+    if (count <= 0) {
+        static Vertex scratch[4];
+        return scratch;
+    }
+    Draw d = make_draw(state, viewState, scissorX, scissorY, scissorW, scissorH, textured);
+    d.primitive = primitive;
+    d.first = (int)s.vertices.size();
+    d.count = count;
     s.draws.push_back(d);
     s.vertices.resize(s.vertices.size() + count);
     return &s.vertices[d.first];
+}
+
+void add_skin(const sDrawState& state, int viewState, int scissorX, int scissorY, int scissorW, int scissorH, bool textured,
+              const SsxGfxSkin& skin)
+{
+    State& s = S();
+    Draw d = make_draw(state, viewState, scissorX, scissorY, scissorW, scissorH, textured);
+    d.primitive = kTriangles;
+    d.skin = (int)s.skins.size();
+    s.skins.push_back(skin);
+    s.draws.push_back(d);
+}
+
+int add_mesh(const SsxGfxMeshVertex* vertices, int vertexCount, const uint32_t* indices, int indexCount,
+             const float* morphs, int morphCount)
+{
+    State& s = S();
+    int id;
+    if (s.freeMeshes.empty()) {
+        id = s.meshCount++;
+    } else {
+        id = s.freeMeshes.back();
+        s.freeMeshes.pop_back();
+    }
+    s.meshData.emplace_back();
+    MeshData& data = s.meshData.back();
+    data.vertices.assign(vertices, vertices + vertexCount);
+    data.indices.assign(indices, indices + indexCount);
+    if (morphCount > 0) data.morphs.assign(morphs, morphs + (size_t)vertexCount * morphCount * 4);
+    // Moving the data to another list leaves its memory where it is, so these stay good.
+    SsxGfxMeshCommand c = {};
+    c.id = id;
+    c.vertex_count = (uint32_t)vertexCount;
+    c.vertices = data.vertices.data();
+    c.index_count = (uint32_t)indexCount;
+    c.indices = data.indices.data();
+    c.morph_count = (uint32_t)morphCount;
+    c.morphs = data.morphs.data();
+    s.meshCommands.push_back(c);
+    return id;
+}
+
+void remove_mesh(int id)
+{
+    S().removedMeshes.push_back(id);
+}
+
+float* add_rows(int count, uint32_t* first)
+{
+    State& s = S();
+    const size_t at = s.rows.size();
+    s.rows.resize(at + (size_t)count * 4);
+    *first = (uint32_t)(at / 4);
+    return &s.rows[at];
+}
+
+void bone_rows(float* rows, const float (*toClip)[4], const float (*turn)[4])
+{
+    // As host_vertices does to each vertex: y the other way up for texture targets, z 0..1.
+    const __m128 scale = _mm_setr_ps(1.0f, target_is_texture() ? -1.0f : 1.0f, 0.5f, 1.0f);
+    const __m128 halfW = _mm_setr_ps(0.0f, 0.0f, 0.5f, 0.0f);
+    for (int i = 0; i < 4; i++) {
+        const __m128 p = _mm_loadu_ps(toClip[i]);
+        _mm_storeu_ps(rows + i * 4, _mm_add_ps(_mm_mul_ps(p, scale), _mm_mul_ps(_mm_shuffle_ps(p, p, _MM_SHUFFLE(3, 3, 3, 3)), halfW)));
+    }
+    memcpy(rows + 16, turn, 12 * sizeof(float));
 }
 
 void split_strips(const int* lengths, int strips)
@@ -1006,6 +1117,20 @@ void add_vertex_job(const VertexJob& job)
     s.jobs.back().first = s.draws.back().first;
     s.jobs.back().count = s.draws.back().count;
 }
+
+// ONLINE: the caches of what has a mesh (graphics_model.cpp, graphics_patch.cpp) see by the era that theirs is gone.
+void meshes_anew()
+{
+    State& s = S();
+    s.meshEra++;
+    s.meshCount = 0;
+    s.freeMeshes.clear();
+    s.removedMeshes.clear();
+    s.meshCommands.clear();
+    s.meshData.clear();
+}
+
+unsigned mesh_era() { return S().meshEra; }
 
 void add_clear(int textureId, const float rgba[4])
 {
@@ -1091,6 +1216,7 @@ void reset_frame()
     State& s = S();
     s.draws.clear();
     s.vertices.clear();
+    s.skins.clear();
     s.stripLengths.clear();
     s.jobs.clear();
     s.fogPasses.clear();
@@ -1167,6 +1293,18 @@ void execute_frame(cPS2TexMan* texMan)
             p.target = d.target;
             p.colour[3] = 128.0f / 255.0f;
             push_pass(p);
+        } else if (d.skin >= 0) {
+            // A rider's shadow is a dozen meshes in the same state.
+            const size_t last = &d - s.draws.data();
+            const Draw* before = last > 0 ? &s.draws[last - 1] : nullptr;
+            if (before && before->kind == kOpDraw && before->skin >= 0 && before->target == d.target && !d.textured && !before->textured &&
+                memcmp(before->words, d.words, sizeof(d.words)) == 0 &&
+                memcmp(before->scissor, d.scissor, sizeof(d.scissor)) == 0 && !s.outDraws.empty()) {
+                s.outSkins.push_back(s.skins[d.skin]);
+                s.outDraws.back().skin_count++;
+            } else {
+                push_draw(skin_draw(texMan, d, true), d.target);
+            }
         } else if (d.count > 0) {
             SsxGfxDraw hd = host_draw(texMan, d, true);
             hd.first_index = (uint32_t)s.outIndices.size();
@@ -1295,7 +1433,7 @@ void execute_frame(cPS2TexMan* texMan)
         };
         for (int i = g.firstDraw; i >= 0; i = nextDraw[i]) {
             const Draw& d = s.draws[i];
-            if (d.count <= 0) {
+            if (d.count <= 0 && d.skin < 0) {
                 continue;
             }
             if (d.primitive == kLineStrip) {
@@ -1310,14 +1448,23 @@ void execute_frame(cPS2TexMan* texMan)
             }
             if (open >= 0) {
                 const Draw& o = s.draws[openSource];
-                if (o.textured != d.textured || o.lightmap != d.lightmap || o.destAlpha != d.destAlpha ||
+                if ((o.skin >= 0) != (d.skin >= 0) || o.textured != d.textured || o.lightmap != d.lightmap || o.destAlpha != d.destAlpha ||
                     o.keepAlpha != d.keepAlpha ||
                     memcmp(o.scissor, d.scissor, sizeof(o.scissor)) != 0 ||
                     memcmp(&o.visible, &d.visible, sizeof(o.visible)) != 0 || open != (int)s.outDraws.size() - 1) {
                     close();
                 }
             }
-            if (open < 0) {
+            if (d.skin >= 0) {
+                if (open < 0) {
+                    push_draw(skin_draw(texMan, d, false), -1);
+                    open = (int)s.outDraws.size() - 1;
+                    openSource = i;
+                } else {
+                    s.outSkins.push_back(s.skins[d.skin]);
+                    s.outDraws[open].skin_count++;
+                }
+            } else if (open < 0) {
                 SsxGfxDraw hd = host_draw(texMan, d, false);
                 hd.first_index = (uint32_t)s.outIndices.size();
                 hd.index_count = 0;
@@ -1364,6 +1511,12 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
     frame.vertex_count = (uint32_t)s.outVertices.size();
     frame.indices = s.outIndices.data();
     frame.index_count = (uint32_t)s.outIndices.size();
+    frame.skins = s.outSkins.data();
+    frame.skin_count = (uint32_t)s.outSkins.size();
+    frame.rows = s.rows.data();
+    frame.row_count = (uint32_t)(s.rows.size() / 4);
+    frame.meshes = s.meshCommands.data();
+    frame.mesh_count = (uint32_t)s.meshCommands.size();
     frame.draws = s.outDraws.data();
     frame.draw_count = (uint32_t)s.outDraws.size();
     frame.passes = s.outPasses.data();
@@ -1376,6 +1529,10 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
     s.shown.outIndices.swap(s.outIndices);
     s.shown.outDraws.swap(s.outDraws);
     s.shown.outPasses.swap(s.outPasses);
+    s.shown.outSkins.swap(s.outSkins);
+    s.shown.rows.swap(s.rows);
+    s.shown.meshCommands.swap(s.meshCommands);
+    s.shown.meshData.swap(s.meshData);
     s.shown.show(frame);
     set_display_aspect(display_aspect());
 
@@ -1385,6 +1542,18 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
     s.outIndices.clear();
     s.outDraws.clear();
     s.outPasses.clear();
+    s.outSkins.clear();
+    s.rows.clear();
+    s.meshCommands.clear();
+    s.meshData.clear();
+    // The meshes let go of while that frame was made: gone from the next one on.
+    for (int id : s.removedMeshes) {
+        SsxGfxMeshCommand c = {};
+        c.id = id;
+        s.meshCommands.push_back(c);
+        s.freeMeshes.push_back(id);
+    }
+    s.removedMeshes.clear();
     s.clearColour = clearColour;
     s.started = false;
 }

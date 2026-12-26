@@ -98,13 +98,12 @@ inline void fill_colour(Vertex& v, float r, float g, float b, float a)
 
 // AddDMAToWorld's bookkeeping for a native draw: the current scissor's index goes into the draw state (as retail
 // does to the current state), the draw is queued with the state and the scissor rectangle it names.
-Vertex* port::gfx::queue_draw(cPS2GraphicsMan* gm, port::gfx::Primitive primitive, bool textured, int count)
+static void draw_scissor(cPS2GraphicsMan* gm, int& x, int& y, int& w, int& h)
 {
     cPS2DeferManager* deferMan = gm->mpDeferMan;
     sDrawState* drawState = gm->m_pCurrentDrawState;
     int portIndex = deferMan->mActivePortIndex;
     drawState->Unknown8 = (drawState->Unknown8 & ~0x1F) | (portIndex & 0x1F);
-    int x, y, w, h;
     if (port::gfx::target_is_texture()) {
         x = y = 0;
         port::gfx::target_size(&w, &h);
@@ -120,7 +119,20 @@ Vertex* port::gfx::queue_draw(cPS2GraphicsMan* gm, port::gfx::Primitive primitiv
         w = gm->Scissor.W;
         h = gm->Scissor.H;
     }
-    return port::gfx::add_draw(*drawState, deferMan->mCurViewState, x, y, w, h, primitive, textured, count);
+}
+
+Vertex* port::gfx::queue_draw(cPS2GraphicsMan* gm, port::gfx::Primitive primitive, bool textured, int count)
+{
+    int x, y, w, h;
+    draw_scissor(gm, x, y, w, h);
+    return port::gfx::add_draw(*gm->m_pCurrentDrawState, gm->mpDeferMan->mCurViewState, x, y, w, h, primitive, textured, count);
+}
+
+void port::gfx::queue_skin(cPS2GraphicsMan* gm, bool textured, const SsxGfxSkin& skin)
+{
+    int x, y, w, h;
+    draw_scissor(gm, x, y, w, h);
+    port::gfx::add_skin(*gm->m_pCurrentDrawState, gm->mpDeferMan->mCurViewState, x, y, w, h, textured, skin);
 }
 
 Vertex* port::gfx::queue_strips(cPS2GraphicsMan* gm, bool textured, int count, const int* lengths, int strips)

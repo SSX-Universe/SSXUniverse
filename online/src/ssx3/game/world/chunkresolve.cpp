@@ -12,6 +12,7 @@
 #include "worldpainter/worldpainterman.h"
 #include "world/wscriptcache.h"
 #include "main/occlude.h"
+#include "port/chain_check.h" // ONLINE
 #include "visualfx/avalanche.h"
 
 namespace ssx::online::ssx3::game {
@@ -360,6 +361,7 @@ void cPS2ChunkResolve::purge() {}
 // owners.
 char* cPS2ChunkResolve::resolve(eBxStreamDataType type, tResourceID id, char* data)
 {
+    port::gChunksChanged++; // ONLINE: for the models read from there (port/chain_check.h)
     switch (type) {
     case kBxStreamData_Patch: {
         tPatchRecord* patch = reinterpret_cast<tPatchRecord*>(data);
@@ -479,6 +481,7 @@ char* cPS2ChunkResolve::resolve(eBxStreamDataType type, tResourceID id, char* da
 // rest to drop them.
 char* cPS2ChunkResolve::unresolve(eBxStreamDataType type, tResourceID id, char* data)
 {
+    port::gChunksChanged++; // ONLINE
     switch (type) {
     case kBxStreamData_Patch: {
         tPatchRecord* patch = reinterpret_cast<tPatchRecord*>(data);

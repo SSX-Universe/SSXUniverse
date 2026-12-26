@@ -28,6 +28,7 @@
 #include "visualfx/visualeffectsman.h"
 #include "render/ps2graphicsman.h"
 #include "render/screentint.h"
+#include "port/between_steps.h"
 #include "port/graphics_native.h"
 #include "visualfx/boardtrailfx.h"
 #include "world/chunkresolve.h"
@@ -582,6 +583,7 @@ void CourseWorld::UpdateThingsBefore() {
 }
 
 void CourseWorld::UpdateThingsAfter(bool scripts) {
+  game::port::world_stepped();
   game::cBucketMan& buckets = *game::SSXApp->Buckets;
   buckets.updateBucket(2);
   buckets.updateBucket(3);

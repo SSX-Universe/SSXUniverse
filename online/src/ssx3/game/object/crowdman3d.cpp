@@ -8,6 +8,7 @@
 #include "util/objectinterface.h"
 #include "render/graphicsman.h"
 #include "object/instancenode.h"
+#include "port/between_steps.h" // ONLINE
 #include "bx/bxutil.h"
 
 namespace ssx::online::ssx3::game {
@@ -306,6 +307,7 @@ void tCrowd3DBlock::buildMeshMatrices()
 void tCrowd3DBlock::render()
 {
     cGraphicsMan* graphics = GrMan;
+    const t4Matrix* AnimMats = 0; // ONLINE: where they are in this picture
     for (int i = 0; i < 32; i++) {
         if (Instances[i].Id == tResourceID::Invalid()) {
             continue;
@@ -313,6 +315,9 @@ void tCrowd3DBlock::render()
         tInstanceRecord* instance = cObjectInterface::getWorld()->getInstanceResource(Instances[i].Id);
         if (!cWorld::getTheWorld()->isValid(instance)) {
             continue;
+        }
+        if (!AnimMats && this->AnimMats) {
+            AnimMats = port::between_steps(this, this->AnimMats, instance->m_pModel ? instance->m_pModel->m_iNumMeshes : 0);
         }
         if (NumTextures >= 2) {
             setTextureFrame(Instances[i].TextureFrame);
