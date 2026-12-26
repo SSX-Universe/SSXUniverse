@@ -405,7 +405,7 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
                                      .others = othersHeard_};
     sounds_->Step(moment, stage_);
     const std::vector<online::Remark> remarks = sounds_->TakeRemarks();
-    for (const online::Remark& r : remarks) log::Debug("SSX Online: rider {} has something to say ({}, {})", r.rider, static_cast<int>(r.kind), r.other);
+    for (const online::Remark& r : remarks) log::Detail("SSX Online: rider {} has something to say ({}, {})", r.rider, static_cast<int>(r.kind), r.other);
     for (const auto& voices : voices_) voices->Step(remarks, moment, stage_);
   }
   if (courseSounds_) courseSounds_->Step(life_ ? life_->TakeNoises() : std::vector<online::LifeNoise>{}, ear, stage_);
@@ -543,7 +543,7 @@ void OnlineView::StepLife(online::RidePhase phase, float waits) {
   life_->Step(all, phase, waits);
   for (const online::LifeGift& gift : life_->TakeGifts()) {
     if (gift.kind != online::LifeGift::Kind::Push && gift.kind != online::LifeGift::Kind::Shift) {
-      log::Debug("SSX Online: the course gives rider {} {} (kind {})", gift.rider, gift.amount, static_cast<int>(gift.kind));
+      log::Detail("SSX Online: the course gives rider {} {} (kind {})", gift.rider, gift.amount, static_cast<int>(gift.kind));
     }
     if (gift.kind == online::LifeGift::Kind::Time) {  // every machine gets it at the same step of the course
       if (limit_ && gift.amount > 0.0f) *limit_ += gift.amount;
@@ -601,7 +601,7 @@ void OnlineView::Ride(float dt) {
       for (online::Party::TakenBlow& blow : party_->TakeBlows()) {
         const size_t from = numberOf(blow.from), to = blow.to == party_->Me() ? 0 : numberOf(blow.to);
         if (from > others_.size() || to > others_.size()) continue;
-        log::Debug("SSX Online: {} hit by {}", to ? others_[to - 1].name : "you", others_[from - 1].name);
+        log::Detail("SSX Online: {} hit by {}", to ? others_[to - 1].name : "you", others_[from - 1].name);
         riders_->Receive({from, to, std::move(blow.what)});
       }
     }
@@ -614,7 +614,7 @@ void OnlineView::Ride(float dt) {
       // Those of this machine's riders, on another's: the player's, and the computer riders it hosts.
       if (!party_ || blow.to < 1 || blow.to > others_.size() || others_[blow.to - 1].Computer()) continue;
       if (blow.from != 0 && (blow.from > others_.size() || !others_[blow.from - 1].hosted)) continue;
-      log::Debug("SSX Online: hit {}", others_[blow.to - 1].name);
+      log::Detail("SSX Online: hit {}", others_[blow.to - 1].name);
       party_->SendBlow(others_[blow.to - 1].id, blow.what, blow.from ? others_[blow.from - 1].id : net::kNobody);
     }
     for (size_t i = 0; i < others_.size(); ++i) {

@@ -277,7 +277,7 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
     out.simpler.push_back(std::move(figure));
   }
   const size_t shining = std::count_if(out.figure.parts.begin(), out.figure.parts.end(), [](const online::FigurePart& p) { return p.shine >= 0 && p.shineBy > 0.0f; });
-  log::Debug("SSX 3: {} of a rider's {} parts shine; {} vertices, {} and {} farther away", shining, out.figure.parts.size(), out.figure.vertices.size(),
+  log::Detail("SSX 3: {} of a rider's {} parts shine; {} vertices, {} and {} farther away", shining, out.figure.parts.size(), out.figure.vertices.size(),
              !out.simpler.empty() ? out.simpler[0].vertices.size() : 0, out.simpler.size() > 1 ? out.simpler[1].vertices.size() : 0);
   return true;
 }

@@ -7,6 +7,7 @@ target_compile_definitions(ssx_test_ssx3_files PRIVATE _CRT_SECURE_NO_WARNINGS)
 add_executable(ssx_tests
   test_main.cpp
   test_ui_context.cpp
+  test_log.cpp
   test_xml.cpp
   test_ea_archive.cpp
   test_shelf_packer.cpp

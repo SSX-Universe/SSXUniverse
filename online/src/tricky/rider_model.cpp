@@ -302,7 +302,7 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const games::common
     figure.shapes.resize(out.figure.shapes.size());
     out.simpler.push_back(std::move(figure));
   }
-  log::Debug("SSX Tricky: a rider of {} parts, {} bones and {} vertices, {} and {} farther away", out.figure.parts.size(), rests.size(), out.figure.vertices.size(),
+  log::Detail("SSX Tricky: a rider of {} parts, {} bones and {} vertices, {} and {} farther away", out.figure.parts.size(), rests.size(), out.figure.vertices.size(),
              !out.simpler.empty() ? out.simpler[0].vertices.size() : 0, out.simpler.size() > 1 ? out.simpler[1].vertices.size() : 0);
   if (!online::ValidFigure(out.figure, error) || !std::all_of(out.simpler.begin(), out.simpler.end(), [&](const online::Figure& f) { return online::ValidFigure(f, error); })) return false;
   return online::ValidAnatomy(out.anatomy, out.figure, error);

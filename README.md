@@ -66,7 +66,7 @@ The launcher does not bypass copy protection, and it never downloads or redistri
 
 Where things are kept on Windows: the library in `%LOCALAPPDATA%\SSX Universe\Library`, settings in `%APPDATA%\SSX Universe\Launcher\settings.cfg` (a plain text file you can edit). With a file named `portable.ini` beside the executable, settings, saves and games all live in `Data` beside it instead.
 
-To keep a log of a run, for a bug report or when it doesn't start, run `"SSX Universe.exe" --log`. It has every step of the start, the system, its graphics cards and drivers, and where a crash was. It lands in `Logs` in the user data folder, or in `Data\Logs` beside a portable build.
+To keep a log of a run, for a bug report or when it doesn't start, run `"SSX Universe.exe" --log` (`--log-details` adds the play-by-play). It has every step of the start, the system, its graphics cards and drivers, and where a crash was. It lands in `Logs` in the user data folder, or in `Data\Logs` beside a portable build.
 
 Planned: mods. Each game gets a mods folder for zip files with a `mod.json` manifest, turned on and ordered from Settings > Mods. See ROADMAP Phase 13 and `docs/adr/0004-mod-system.md`.
 

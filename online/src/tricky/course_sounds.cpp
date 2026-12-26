@@ -85,7 +85,7 @@ public:
   int SNDBANK_play(int bank, int patch, int vol, int azimuth, int pitch) override {
     const auto sound = Find(bank, patch);
     if (!sound) return -1;
-    if (told_.insert({bank, patch}).second) log::Debug("SSX Tricky: plays sound {} of bank {} at {}", patch, bank, vol);
+    if (told_.insert({bank, patch}).second) log::Detail("SSX Tricky: plays sound {} of bank {} at {}", patch, bank, vol);
     const int handle = next_++;
     playing_[handle] = stage_->Play(sound, {.volume = static_cast<float>(vol) / kFull, .pitch = static_cast<float>(pitch) / 4096.0f, .azimuth = Turn(azimuth)});
     return handle;

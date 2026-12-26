@@ -258,7 +258,7 @@ cAppMan* cAppMan::TheAppMan = 0;
 // main/game.cpp, without the crowds, which aren't copied yet.
 void cGame::sectionLoaded(unsigned int section)
 {
-    ssx::log::Debug("SSX 3: the world's section {} is loaded", World ? World->getSectionName(section) : "?");
+    ssx::log::Detail("SSX 3: the world's section {} is loaded", World ? World->getSectionName(section) : "?");
     if (AI != 0 && AI->getFocusMan() != 0) {
         AI->getFocusMan()->forceupdate();
     }
@@ -276,7 +276,7 @@ int cGame::sectionOfWorld(int worldSection)
 
 void cGame::sectionUnloading(unsigned int section)
 {
-    ssx::log::Debug("SSX 3: the world's section {} goes", World ? World->getSectionName(section) : "?");
+    ssx::log::Detail("SSX 3: the world's section {} goes", World ? World->getSectionName(section) : "?");
     cRailManNode::unloadSection(section);
     if (TheCrowdMan2d != 0) {
         TheCrowdMan2d->removeSection(section);

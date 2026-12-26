@@ -1052,11 +1052,12 @@ void present(unsigned int clearColour, int pictureTop, int pictureHeight)
     frame.passes = passes.data();
     frame.pass_count = (uint32_t)passes.size();
     frame.depth_reversed = 1;
-    if (++g.frames % 300 == 1) {
+    // What the game asked for and isn't drawn yet, now and then.
+    if (++g.frames % 300 == 1 && !g.unported.empty()) {
         std::string missing;
         for (const auto& u : g.unported) missing += " " + u.first + " x" + std::to_string(u.second);
         PORT_LOGI("graphics: frame %u: %u draws, %u vertices; not drawn yet since the last note:%s", g.frames,
-                  frame.draw_count, frame.vertex_count, missing.empty() ? " nothing" : missing.c_str());
+                  frame.draw_count, frame.vertex_count, missing.c_str());
         g.unported.clear();
     }
     const int stage = port_profile_stage(kProfileHost);

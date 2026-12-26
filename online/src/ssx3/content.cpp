@@ -1392,7 +1392,7 @@ void MergeAreas(const std::vector<online::CourseAreas<T>>& parts, online::Course
     return;
   }
   if (std::max(maxX - minX, maxY - minY) / cell > kMostSide) {
-    log::Debug("SSX 3: the painted areas of a whole peak in cells of {:.0f} m, not {:.0f}", std::max(maxX - minX, maxY - minY) / kMostSide, cell);
+    log::Detail("SSX 3: the painted areas of a whole peak in cells of {:.0f} m, not {:.0f}", std::max(maxX - minX, maxY - minY) / kMostSide, cell);
     cell = std::max(maxX - minX, maxY - minY) / kMostSide;
   }
   out = {};

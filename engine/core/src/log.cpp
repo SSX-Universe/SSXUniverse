@@ -14,6 +14,7 @@ Level g_minLevel = Level::Debug;
 
 const char* LevelTag(Level level) {
   switch (level) {
+    case Level::Detail: return "MORE ";
     case Level::Debug: return "DEBUG";
     case Level::Info: return "INFO ";
     case Level::Warn: return "WARN ";

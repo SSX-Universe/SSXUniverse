@@ -440,7 +440,7 @@ public:
     auto it = sayings_.find(key);
     if (it == sayings_.end()) it = sayings_.emplace(key, ReadSaying(name ? name : "", offset)).first;
     if (!it->second || it->second->ready < 0) return -1;
-    log::Debug("SSX 3: says {} at {}", name, offset);
+    log::Detail("SSX 3: says {} at {}", name, offset);
     const int handle = next_++;
     said_.push_back({handle, it->second, volume});
     return handle;
@@ -813,7 +813,7 @@ private:
     world_->Triggers.Update();
     for (const game::cWorldTriggerInstance& t : world_->Triggers.m_aWorldTriggerInstances) {
       const bool on = t.InUse() && t.m_iAudioHandle >= 0;
-      if (on && !heardThings_.contains(t.m_iObjectRef << 4 | t.m_iVolNum)) log::Debug("SSX 3: thing {:x} sounds, kind {}", t.m_iObjectRef, t.m_eAudioTrigger);
+      if (on && !heardThings_.contains(t.m_iObjectRef << 4 | t.m_iVolNum)) log::Detail("SSX 3: thing {:x} sounds, kind {}", t.m_iObjectRef, t.m_eAudioTrigger);
       if (on) heardThings_.insert(t.m_iObjectRef << 4 | t.m_iVolNum);
     }
   }
@@ -1021,7 +1021,7 @@ private:
     r->UberState = c.uber;
     const auto what = static_cast<game::eSoundCall>(c.what);
     if (what >= game::kSC_ChangePosition && what != game::kSC_MoveAttached && heardCalls_.insert({c.what, c.id, c.b}).second) {
-      log::Debug("SSX 3: the course says {} of thing {:x}, {}", c.what, c.id, c.b);
+      log::Detail("SSX 3: the course says {} of thing {:x}, {}", c.what, c.id, c.b);
     }
     switch (static_cast<game::eSoundCall>(c.what)) {
       case game::kSC_Lift: a.Lift(r); break;
@@ -1060,7 +1060,7 @@ private:
       case game::kSC_Avalanche: a.Avalanche(c.b != 0); break;
       case game::kSC_PlayThunder: a.PlayThunder(0.0f); break;
       case game::kSC_Painted:
-        log::Debug("SSX 3: the course asks for mix {}, music {} of kind {}", static_cast<int>(c.id), c.b, static_cast<int>(c.a));
+        log::Detail("SSX 3: the course asks for mix {}, music {} of kind {}", static_cast<int>(c.id), c.b, static_cast<int>(c.a));
         painted_ = {static_cast<int>(c.a), c.b, static_cast<int>(c.id)};
         break;
       case game::kSC_PlayBoostSpeech: a.PlayBoostSpeech(r, c.b); break;

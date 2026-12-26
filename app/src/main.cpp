@@ -122,6 +122,7 @@ struct Options {
   std::vector<std::string> keys;  // scripted navigation, one per frame (testing)
   std::string play;            // start this game at once (its id, e.g. ssx3)
   bool log = false;            // keep what is logged in a file
+  bool logDetails = false;     // the play-by-play too
   std::string logPath;         // which; empty = a new one in <user data>/Logs
   bool leaderboards = false;    // start on SSX Online's leaderboards (testing)
   bool serverPreview = false;   // start on the official server's screen, with made-up parties (testing)
@@ -195,6 +196,7 @@ void PrintUsage() {
       "  --render-scale=N        draw a running game at N times its own resolution (1-8, default 3)\n"
       "  --log                   also write the log to a file: a new one for each run in Logs, in the user data folder\n"
       "  --log=PATH              or to this one\n"
+      "  --log-details           log the play-by-play too: each time a controller shakes, what a course sounds like, ...\n"
       "  --background            never show the window or take the focus (for test runs)\n"
       "  --mute                  a running game plays no sound\n"
       "  --all-games             list the games that aren't started yet (U toggles it)\n"
@@ -220,6 +222,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       return false;
     } else if (arg == "--log") {
       opt.log = true;
+    } else if (arg == "--log-details") {
+      opt.logDetails = true;
     } else if (StartsWith(arg, "--log=", v)) {
       opt.log = true;
       opt.logPath = v;
@@ -881,6 +885,7 @@ int Run(Options opt) {
   int rateFrames = 0;
   double rateWait = 0.0, rateAcquire = 0.0, ratePlay = 0.0, rateFinish = 0.0;  // seconds, for the log
   double rateStart = platform::NowSeconds();
+  double rateLast = 0.0, rateLongest = 0.0;  // when the last picture came, and the longest wait for one: a stutter shows here
   // A game's options as saved (or their defaults), with the command line's --game-option values over them.
   const auto gameOptionsFor = [&](const std::string& gameId) {
     std::vector<std::pair<std::string, std::string>> options;
@@ -956,7 +961,7 @@ int Run(Options opt) {
     const bool still = wanted == online::Riders::Motors{};
     if (shaking && shaking != pad) window->SetRumble(shaking, 0.0f, 0.0f, 0.0);
     if (pad == shaking && wanted == shakes && (still || platform::NowSeconds() - shakesSaid < 0.5)) return;
-    if (wanted != shakes) log::Debug("SSX Online: the controller shakes at {:.2f}, {:.2f}", wanted.low, wanted.high);
+    if (wanted != shakes) log::Detail("SSX Online: the controller shakes at {:.2f}, {:.2f}", wanted.low, wanted.high);
     shakes = wanted, shaking = pad, shakesSaid = platform::NowSeconds();
     if (pad) window->SetRumble(pad, wanted.low, wanted.high, still ? 0.0 : 1.0);
   };
@@ -1362,7 +1367,7 @@ int Run(Options opt) {
         const host::GameSession::Motors wanted = game->Rumble(p);
         const bool shakes = wanted.low > 0.0f || wanted.high > 0.0f;
         if (wanted == motors[p] && !(shakes && frameStart - motorsSaid[p] > 0.5)) continue;
-        if (wanted != motors[p]) log::Debug("Controller {} shakes at {:.2f}, {:.2f}", p + 1, wanted.low, wanted.high);
+        if (wanted != motors[p]) log::Detail("Controller {} shakes at {:.2f}, {:.2f}", p + 1, wanted.low, wanted.high);
         motors[p] = wanted;
         motorsSaid[p] = frameStart;
         if (const u32 gamepad = pads.GamepadOf(p)) window->SetRumble(gamepad, wanted.low, wanted.high, 1.0);
@@ -1392,6 +1397,8 @@ int Run(Options opt) {
       if (game->Update(*cl)) {
         ++gameFrames;
         ++rateFrames;
+        if (rateLast >= rateStart) rateLongest = std::max(rateLongest, frameStart - rateLast);
+        rateLast = frameStart;
         fps.CountFrame(frameStart);
       }
       const double playEnd = platform::NowSeconds();
@@ -1400,12 +1407,13 @@ int Run(Options opt) {
       ratePlay += playEnd - playStart;
       if (frameStart - rateStart >= 5.0) {
         const double perFrame = 1000.0 / std::max(rateFrames, 1);
-        log::Debug("Game: {:.1f} frames a second; launcher per frame: wait for game {:.2f} ms, for display {:.2f}, "
+        log::Debug("Game: {:.1f} frames a second, the longest {:.1f} ms; launcher per frame: wait for game {:.2f} ms, for display {:.2f}, "
                    "play {:.2f}, finish {:.2f}",
-                   rateFrames / (frameStart - rateStart), rateWait * perFrame, rateAcquire * perFrame,
+                   rateFrames / (frameStart - rateStart), rateLongest * 1000.0, rateWait * perFrame, rateAcquire * perFrame,
                    ratePlay * perFrame, rateFinish * perFrame);
         rateWait = rateAcquire = ratePlay = rateFinish = 0.0;
         rateStart = frameStart;
+        rateLongest = 0.0;
         rateFrames = 0;
       }
       u32 bw = 0, bh = 0;
@@ -1898,6 +1906,7 @@ int Run(Options opt) {
 int main(int argc, char** argv) {
   Options opt;
   if (!ParseOptions(platform::CommandLineArguments(argc, argv), opt)) return 2;
+  if (opt.logDetails) log::SetMinLevel(log::Level::Detail);
   if (opt.log) StartLogFile(opt);
   platform::LogCrashes(opt.background ? "" : opt.log ? "The log says where: " + g_logPath : "Starting it with --log writes a log that says where.");
   if (opt.log) {
