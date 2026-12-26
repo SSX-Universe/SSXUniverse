@@ -709,14 +709,7 @@ bool show_button(const HomogeneousVertex* in, HomogeneousVertex* out)
     const int button = gButtonNext.button;
     const float w = gButtonNext.right - gButtonNext.left, h = gButtonNext.bottom - gButtonNext.top;
     if (w == 0.0f || h == 0.0f) return false;
-    if (!gButtons.ensure(button,
-                         [](size_t bytes) {
-                             g.pixels.emplace_back(bytes);
-                             return g.pixels.back().data();
-                         },
-                         [](const SsxGfxTextureCommand& c) { g.textureCommands.push_back(c); })) {
-        return false;
-    }
+    if (!has_button(button)) return false;
     for (int i = 0; i < 4; i++) {
         out[i] = in[i];
         out[i].u = (in[i].u - gButtonNext.left) / w;
@@ -791,6 +784,26 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
         g.indices.push_back(c);
         d.index_count += 3;
     }
+}
+
+bool has_button(int button)
+{
+    return gButtons.ensure(button,
+                           [](size_t bytes) {
+                               g.pixels.emplace_back(bytes);
+                               return g.pixels.back().data();
+                           },
+                           [](const SsxGfxTextureCommand& c) { g.textureCommands.push_back(c); });
+}
+
+void draw_button(const tPS2DrawState& state, int button, const HomogeneousVertex corners[4])
+{
+    tPS2DrawState blended = state;
+    blended.BlendMode0 = static_cast<decltype(blended.BlendMode0)>(3);
+    const auto before = gButtonNext;
+    gButtonNext = {button, 0.0f, 0.0f, 1.0f, 1.0f};
+    strip(blended, corners, 4, true, false, nullptr);
+    gButtonNext = before;
 }
 
 int add_mesh(const SsxGfxMeshVertex* vertices, int vertexCount, const uint32_t* indices, int indexCount,

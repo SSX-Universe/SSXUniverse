@@ -33,6 +33,7 @@
 #include "math/matrix.h"
 #include "math/vector.h"
 #include "math/vector2.h"
+#include "ssx/host/host_api.h"
 
 #include "../core/log.h"
 #include "../core/sys_alloc.h"
@@ -343,9 +344,60 @@ t4Matrix widened_menu(const Context& context, const t4Matrix& toClip)
 
 } // namespace
 
+// The menus' models of the controller's buttons, or -1: the four at the bottom, and the message boxes' two.
+static int menu_button(int instance)
+{
+    switch (instance) {
+    case 0x580003: case 0x610001: return SSX_BUTTON_NORTH;
+    case 0x590003: case 0x690001: return SSX_BUTTON_SOUTH;
+    case 0x5A0003: return SSX_BUTTON_EAST;
+    case 0x5B0003: return SSX_BUTTON_WEST;
+    default: return -1;
+    }
+}
+
+static bool g_buttonDrawn = false; // the object's button is on the screen: a model can have more than one mesh
+
 void set_menu_object(int instance)
 {
     g_menuObject = instance;
+    g_buttonDrawn = false;
+}
+
+// The player's own picture of a button over where its model would be.
+static void draw_menu_button(const Context& context, const t4Matrix& toClip, const t4Vector& screenScale,
+                             const t4Vector& screenOffset, const tPS2DrawState& state, int button, const t4Matrix* lights)
+{
+    if (g_buttonDrawn) return;
+    float left = 1e9f, right = -1e9f, top = 1e9f, bottom = -1e9f;
+    for (int i = 0; i < 8; i++) {
+        const t4Vector c = toClip * t4Vector(i & 1 ? context.high[0] : context.low[0],
+                                             i & 2 ? context.high[1] : context.low[1],
+                                             i & 4 ? context.high[2] : context.low[2], 1.0f);
+        if (!(c.w() > 0.0f)) return;
+        const float x = c.x() / c.w() * screenScale.x() + screenOffset.x();
+        const float y = c.y() / c.w() * screenScale.y() + screenOffset.y();
+        left = fminf(left, x);
+        right = fmaxf(right, x);
+        top = fminf(top, y);
+        bottom = fmaxf(bottom, y);
+    }
+    const t4Vector middle = toClip * context.middle;
+    const float alpha = lights ? fminf(fmaxf(lights[1].Rows[3].Vector.W, 0.0f), 128.0f) : 128.0f;
+    HomogeneousVertex corners[4] = {};
+    for (int i = 0; i < 4; i++) {
+        HomogeneousVertex& o = corners[i];
+        o.x = 16.0f * (i & 1 ? right : left);
+        o.y = 16.0f * (i & 2 ? bottom : top);
+        o.z = screen_z(middle, screenScale, screenOffset) / middle.w();
+        o.w = 1.0f;
+        o.u = i & 1 ? 1.0f : 0.0f;
+        o.v = i & 2 ? 1.0f : 0.0f;
+        o.rgba[0] = o.rgba[1] = o.rgba[2] = 0x80;
+        o.rgba[3] = (unsigned char)alpha;
+    }
+    draw_button(state, button, corners);
+    g_buttonDrawn = true;
 }
 
 void draw_model_context(const char* data, const t4Matrix& modelToClip, const t4Vector& screenScale,
@@ -357,6 +409,12 @@ void draw_model_context(const char* data, const t4Matrix& modelToClip, const t4V
     const t4Matrix toClip = g_menuObject && gVu0ClipWiden > 1.0f ? widened_menu(*context, modelToClip) : modelToClip;
     const float du = uvOffset ? uvOffset->Vector.X : 0.0f, dv = uvOffset ? uvOffset->Vector.Y : 0.0f;
     set_model_distance(fmaxf((toClip * context->middle).w(), 0.0f));
+    const int button = g_menuObject ? menu_button(g_menuObject) : -1;
+    if (button >= 0 && has_button(button)) {
+        draw_menu_button(*context, toClip, screenScale, screenOffset, state, button, lights);
+        set_model_distance(-1.0f);
+        return;
+    }
     float net[4][4], clip[4][4];
     load(toClip, net);
     screen_map(net, screenScale, screenOffset, clip);

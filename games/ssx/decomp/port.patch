@@ -11780,7 +11780,7 @@ index 6391d00..bba9305 100644
              const tHUDScoreEvent& event = events[i];
              unsigned short text[32];
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index f5119d9..b7ab29f 100644
+index f5119d9..cd407cb 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -74,7 +74,12 @@ extern const unsigned short* D_002C5228;
@@ -11829,7 +11829,77 @@ index f5119d9..b7ab29f 100644
  extern int D_0027BC0C[];
  // Descriptive name (an inline of the original, inferred): a flat 640 by 480 view over the whole screen.
  static inline void pushScreenView(cUnknown295E90& graphics)
-@@ -1017,13 +1039,14 @@ void cBackdropOverlay::drawBackdrop()
+@@ -784,9 +806,47 @@ extern "C" void drawNumber(cScreenOverlay* overlay, int font, int value, int fla
+     }
+ }
+ 
++#ifdef SSX1_PORT
++#include "ssx/host/host_api.h"
++namespace port { unsigned int button_pictures(); } // games/ssx/port/host/module.cpp
++void port_draw_button(int button, float left, float top, float right, float bottom); // -1: none from here on
++
++// PORT: which button of a controller a picture shows, for the player's choice of them to go in its place
++// (games/common/port/button_prompts.h); -1 for none, -2 for what is only a part of the game's own: the plates behind its
++// buttons and the arrows on its d-pad, whose plate the whole d-pad then takes the place of. The sticks look the same on any
++// controller, and the lessons show a whole one.
++static int portPictureButton(int picture)
++{
++    if (!port::button_pictures()) {
++        return -1;
++    }
++    switch (picture) {
++    case 0x56: return SSX_BUTTON_EAST;
++    case 0x57: return SSX_BUTTON_NORTH;
++    case 0x58: return SSX_BUTTON_SOUTH;
++    case 0x59: return SSX_BUTTON_WEST;
++    case 0x5D: return SSX_BUTTON_BACK;
++    case 0x5E: return SSX_BUTTON_START;
++    case 0x61: return SSX_BUTTON_LEFT_SHOULDER;
++    case 0x62: return SSX_BUTTON_LEFT_TRIGGER;
++    case 0x63: return SSX_BUTTON_RIGHT_SHOULDER;
++    case 0x64: return SSX_BUTTON_RIGHT_TRIGGER;
++    case 0x74: return SSX_BUTTON_DPAD;
++    case 0x5A: case 0x60: case 0x72: case 0x73: case 0x75: case 0x76: case 0x78: case 0x79: case 0x7A: case 0x7B: return -2;
++    }
++    return -1;
++}
++#endif
++
+ extern "C" void drawPicture(cScreenOverlay* overlay, int picture, float x, float y, int flags, float width,
+     float height)
+ {
++#ifdef SSX1_PORT
++    const int button = portPictureButton(picture);
++    if (button == -2) {
++        return;
++    }
++#endif
+     tOverlayPicture* info = getOverlayPicture(overlay, picture);
+     D_00295E90.BoarderRenderSetTexture(info->TextureId, 1);
+     float w = info->Width * width;
+@@ -828,11 +888,21 @@ extern "C" void drawPicture(cScreenOverlay* overlay, int picture, float x, float
+             py -= h * 0.5f;
+         }
+     }
++#ifdef SSX1_PORT
++    if (button >= 0) {
++        port_draw_button(button, info->TexLeft, info->TexTop, info->TexRight, info->TexBottom);
++    }
++#endif
+     if (flags & 0x10) {
+         gShapeRenderer.drawRotatedTexturedRect(px, py, w, h, top, left, right, bottom);
+     } else {
+         gShapeRenderer.drawTexturedRect(px, py, w, h, top, left, right, bottom);
+     }
++#ifdef SSX1_PORT
++    if (button >= 0) {
++        port_draw_button(-1, 0.0f, 0.0f, 1.0f, 1.0f);
++    }
++#endif
+ }
+ 
+ extern "C" void drawPopLines(cScreenOverlay* overlay, tPopLine* lines, int flags, float x, float y)
+@@ -1017,13 +1087,14 @@ void cBackdropOverlay::drawBackdrop()
      D_00295E90.SetTextureClamp(1);
      gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
      tOverlayPicture* corner = getOverlayPicture(this, 0x4C);
@@ -11849,7 +11919,7 @@ index f5119d9..b7ab29f 100644
      drawPanels();
      D_00295E90.SetDepthMask(1);
  }
-@@ -1442,13 +1465,13 @@ void cResultsOverlay::drawResultsBackground()
+@@ -1442,13 +1513,13 @@ void cResultsOverlay::drawResultsBackground()
      drawBackdrop();
      D_00295E90.SetDrawLayer(5);
      gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 0);
@@ -11866,7 +11936,7 @@ index f5119d9..b7ab29f 100644
      cFont* font = D_002852F8.getGame()->MenuFont;
      D_00295E90.SetDrawLayer(6);
      float line = font->MaxCharHeight;
-@@ -1461,9 +1484,9 @@ void cResultsOverlay::drawResultsBackground()
+@@ -1461,9 +1532,9 @@ void cResultsOverlay::drawResultsBackground()
                  widest = width;
              }
          }
@@ -11878,7 +11948,7 @@ index f5119d9..b7ab29f 100644
          float one = 1.0f;
          D_00295E90.BoarderRenderSetTexture(-1, 1);
          gShapeRenderer.setColour(0.7f, 0.15686275f, 0.29411766f, 0.78431374f);
-@@ -1485,6 +1508,12 @@ extern "C" void drawColumnDivider(cResultsOverlay* overlay)
+@@ -1485,6 +1556,12 @@ extern "C" void drawColumnDivider(cResultsOverlay* overlay)
  
  void cResultsOverlay::updateOverlay()
  {
@@ -11891,7 +11961,7 @@ index f5119d9..b7ab29f 100644
      animateBackdrop();
      BlinkOn = 0;
      BlinkTicks++;
-@@ -1495,7 +1524,7 @@ void cResultsOverlay::updateOverlay()
+@@ -1495,7 +1572,7 @@ void cResultsOverlay::updateOverlay()
      }
  }
  
@@ -11900,7 +11970,7 @@ index f5119d9..b7ab29f 100644
  // Draws a results screen: the title, the column headings, the table and the prompts at the bottom right.
  void cResultsOverlay::renderFront()
  {
-@@ -1504,24 +1533,24 @@ void cResultsOverlay::renderFront()
+@@ -1504,24 +1581,24 @@ void cResultsOverlay::renderFront()
      cFont* title = D_002852F8.getGame()->TitleFont;
      cFont* menu = D_002852F8.getGame()->MenuFont;
      gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -11930,7 +12000,7 @@ index f5119d9..b7ab29f 100644
                  break;
              }
              tResultsColour colour = gResultsColumnColours[i];
-@@ -1560,17 +1589,17 @@ void cResultsOverlay::renderFront()
+@@ -1560,17 +1637,17 @@ void cResultsOverlay::renderFront()
                  float x;
                  switch (gResultsColumnAlign[column]) {
                  case 0:
@@ -11952,7 +12022,7 @@ index f5119d9..b7ab29f 100644
                      break;
                  }
                  font->textShadowed(x, gResultsRowPositions[row], gResultsCells[column][row]);
-@@ -1588,7 +1617,7 @@ void cResultsOverlay::renderFront()
+@@ -1588,7 +1665,7 @@ void cResultsOverlay::renderFront()
          }
          float line = menu->MaxCharHeight + 4.0f;
          float y = 450.0f;
@@ -11961,7 +12031,7 @@ index f5119d9..b7ab29f 100644
          for (int i = NumPrompts - 1; i >= 0; i--) {
              gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
              if (i == Selected) {
-@@ -1600,7 +1629,7 @@ void cResultsOverlay::renderFront()
+@@ -1600,7 +1677,7 @@ void cResultsOverlay::renderFront()
      }
      void* extra = D_002852F8.getGame()->LessonMan;
      if (extra) {
@@ -11970,7 +12040,7 @@ index f5119d9..b7ab29f 100644
      }
  }
  
-@@ -1870,8 +1899,18 @@ void cPauseMenuOverlay::drawMainMenu()
+@@ -1870,8 +1947,18 @@ void cPauseMenuOverlay::drawMainMenu()
      drawDialogue(this, menu->Unknown10C, texts, menu->Count, menu->Selected, 0x58);
  }
  
@@ -11989,7 +12059,7 @@ index f5119d9..b7ab29f 100644
      tPauseMenu* menu = &Menus[0];
      int buttons = getPressed(-1);
      if (buttons & 0x120) {
-@@ -1900,6 +1939,10 @@ void cPauseMenuOverlay::updateMainMenu()
+@@ -1900,6 +1987,10 @@ void cPauseMenuOverlay::updateMainMenu()
              setMessage(D_002C522C, 0, D_002C5224, 0, D_002C5220);
              break;
          case 5:
@@ -12000,7 +12070,7 @@ index f5119d9..b7ab29f 100644
              pushMenu(1);
              break;
          case 4:
-@@ -1959,8 +2002,10 @@ void cPauseMenuOverlay::setupOptionsMenu()
+@@ -1959,8 +2050,10 @@ void cPauseMenuOverlay::setupOptionsMenu()
              widest = width;
          }
      }
@@ -12011,7 +12081,7 @@ index f5119d9..b7ab29f 100644
      int songs = gpBXAudio->getNumActiveSongs();
      gpBXAudio->MUSIC_SelectSong(0);
      widest = 0;
-@@ -1974,6 +2019,7 @@ void cPauseMenuOverlay::setupOptionsMenu()
+@@ -1974,6 +2067,7 @@ void cPauseMenuOverlay::setupOptionsMenu()
      gpBXAudio->MUSIC_SelectSong(0);
      setPauseOptionQ(menu->Items[count], 9, label1, widest + 10.0f + 35.0f, songs, 1);
      count++;
@@ -12019,7 +12089,7 @@ index f5119d9..b7ab29f 100644
      setPauseOptionQ(menu->Items[count], 10, label2, 249.0f, 50, 0);
      count++;
      setPauseOptionQ(menu->Items[count], 12, label3, 249.0f, 50, 0);
-@@ -1982,6 +2028,7 @@ void cPauseMenuOverlay::setupOptionsMenu()
+@@ -1982,6 +2076,7 @@ void cPauseMenuOverlay::setupOptionsMenu()
      count++;
      setPauseOptionQ(menu->Items[count], 11, label5, 249.0f, 50, 0);
      count++;
@@ -12027,7 +12097,7 @@ index f5119d9..b7ab29f 100644
      menu->Count = count;
      menu->Unknown110 = &cPauseMenuOverlay::updateOptionsMenu;
      menu->Unknown118 = &cPauseMenuOverlay::drawOptionsMenuBack;
-@@ -2258,16 +2305,16 @@ void cPopAsyncLoadOverlay::renderBack()
+@@ -2258,16 +2353,16 @@ void cPopAsyncLoadOverlay::renderBack()
      D_00295E90.SetDrawLayer(0x13);
      float size = fSin(time * EA::Math::kPi) * 0.5f;
      gShapeRenderer.setColour(1.0f, 0.0f, 0.0f, 0.0f);
@@ -12047,7 +12117,7 @@ index f5119d9..b7ab29f 100644
  }
  
  void cPopFinishOverlay::addPopLines(const tPopLine* line, int view)
-@@ -3000,18 +3047,19 @@ void cRaceResultsOverlay::renderBack()
+@@ -3000,18 +3095,19 @@ void cRaceResultsOverlay::renderBack()
                  D_00295E90.SetDrawLayer(7);
                  gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
                  for (int i = 0; i < NumWinners; i++) {
@@ -12070,7 +12140,7 @@ index f5119d9..b7ab29f 100644
          D_00295E90.SetDrawLayer(6);
          float y = 145.0f;
          for (int i = 0; i < 3; i++) {
-@@ -3020,7 +3068,7 @@ void cRaceResultsOverlay::renderBack()
+@@ -3020,7 +3116,7 @@ void cRaceResultsOverlay::renderBack()
              } else {
                  gShapeRenderer.setColour(1.0f, 0.6f, 0.6f, 0.6f);
              }
@@ -12079,7 +12149,7 @@ index f5119d9..b7ab29f 100644
              y += 40.0f;
          }
      } else {
-@@ -3106,7 +3154,7 @@ void cRaceResultsOverlay::renderFront()
+@@ -3106,7 +3202,7 @@ void cRaceResultsOverlay::renderFront()
          text.setScale(1.3f, 1.3f);
          text.Centred = 1;
          text.RightAligned = 0;
@@ -12088,7 +12158,7 @@ index f5119d9..b7ab29f 100644
                             MessageY, 300.0f, 60.0f);
          text.addText(Message);
          text.wrapText();
-@@ -3373,7 +3421,7 @@ struct tNextRaceSettings {
+@@ -3373,7 +3469,7 @@ struct tNextRaceSettings {
  void cNextRaceOverlay::setupNextRace()
  {
      char* all = ps2_ptr_cast<char*>(&gGameData);
@@ -12097,7 +12167,7 @@ index f5119d9..b7ab29f 100644
      HeadingX = 320.0f;
      Heading[0] = 0;
      if (settings.Mode == 2 || settings.Mode == 8) {
-@@ -3463,17 +3511,17 @@ void cNextRaceOverlay::renderBack()
+@@ -3463,17 +3559,17 @@ void cNextRaceOverlay::renderBack()
      int mode = D_0027B810[0x9E];
      if (mode == 5 || mode == 3) {
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 35.0f / 255.0f);
@@ -12119,7 +12189,7 @@ index f5119d9..b7ab29f 100644
              y += 40.0f;
          }
      }
-@@ -3504,7 +3552,7 @@ void cNextRaceOverlay::renderFront()
+@@ -3504,7 +3600,7 @@ void cNextRaceOverlay::renderFront()
          const unsigned short* second = LOCALE_getstr(static_cast<cUnknownTextTable*>(D_002852F8.TextTable), 0x48);
          const unsigned short* third = LOCALE_getstr(static_cast<cUnknownTextTable*>(D_002852F8.TextTable), 0x49);
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -12128,7 +12198,7 @@ index f5119d9..b7ab29f 100644
          font->textShadowed(x, 182.0f, first);
          font->textShadowed(x, 252.0f, second);
          font->textShadowed(x, 322.0f, third);
-@@ -3513,7 +3561,7 @@ void cNextRaceOverlay::renderFront()
+@@ -3513,7 +3609,7 @@ void cNextRaceOverlay::renderFront()
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
          float y = 210.0f;
          for (int i = 0; i < 3; i++) {
@@ -12137,7 +12207,7 @@ index f5119d9..b7ab29f 100644
              y += 40.0f;
          }
      }
-@@ -3559,7 +3607,12 @@ struct tAIUnknown27E9A8Entry { // descriptive name
+@@ -3559,7 +3655,12 @@ struct tAIUnknown27E9A8Entry { // descriptive name
      int Unknown04;
      int Unknown08;
  };
@@ -12150,7 +12220,7 @@ index f5119d9..b7ab29f 100644
  extern int gNumNews; // how many of gNews there are
  // Lays out the unlocked screen: a column for each player who unlocked something, listing how many of each kind.
  void cUnlockedOverlay::onShow(int arg)
-@@ -3690,7 +3743,7 @@ void cUnlockedOverlay::renderFront()
+@@ -3690,7 +3791,7 @@ void cUnlockedOverlay::renderFront()
      D_00295E90.BoarderRenderSetTexture(-1, 1);
      D_00295E90.SetBlendMode(3);
      gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -12159,7 +12229,7 @@ index f5119d9..b7ab29f 100644
      int* headed = &TwoColumns;
      if (*headed == 0) {
          cFont* big = D_002852F8.getGame()->TitleFont;
-@@ -3713,12 +3766,12 @@ void cUnlockedOverlay::renderFront()
+@@ -3713,12 +3814,12 @@ void cUnlockedOverlay::renderFront()
              if (Names[i]) {
                  int nameWidth = big->textExtent(Names[i], 0, 1.2f);
                  gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 0.0f);
@@ -12174,7 +12244,7 @@ index f5119d9..b7ab29f 100644
              }
              x += 280.0f;
          }
-@@ -3816,7 +3869,7 @@ void cHiScoreRecordOverlay::onShow(int arg)
+@@ -3816,7 +3917,7 @@ void cHiScoreRecordOverlay::onShow(int arg)
  
  // Draws the record screen: the table, the box under it with the buttons or the name being typed, and the cursor on
  // the letter chosen.
@@ -12183,7 +12253,7 @@ index f5119d9..b7ab29f 100644
  void cHiScoreRecordOverlay::renderBack()
  {
      drawResultsBackground();
-@@ -3824,8 +3877,8 @@ void cHiScoreRecordOverlay::renderBack()
+@@ -3824,8 +3925,8 @@ void cHiScoreRecordOverlay::renderBack()
      drawPictureBox(this, 110.0f, 300.0f, 430.0f, 100.0f);
      D_00295E90.SetDrawLayer(7);
      if (D_002852F8.getGame()->AI->IsLoading == 0) {
@@ -12194,7 +12264,7 @@ index f5119d9..b7ab29f 100644
      }
      if (BlinkOn) {
              cFont* font = D_002852F8.getGame()->TitleFont;
-@@ -3843,7 +3896,7 @@ void cHiScoreRecordOverlay::renderBack()
+@@ -3843,7 +3944,7 @@ void cHiScoreRecordOverlay::renderBack()
          int width = font->textExtent(Name, 0, 1.0f);
          Name[length] = 0;
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -12203,7 +12273,7 @@ index f5119d9..b7ab29f 100644
      }
  }
  
-@@ -3880,13 +3933,13 @@ void cHiScoreRecordOverlay::renderFront()
+@@ -3880,13 +3981,13 @@ void cHiScoreRecordOverlay::renderFront()
      if (D_002852F8.getGame()->AI->IsLoading == 0) {
          y = 432.0f;
          for (int i = 0; i < 2; i++) {
@@ -12219,8 +12289,24 @@ index f5119d9..b7ab29f 100644
      }
      gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
      int width = menuFont->textExtent(title, 0, 1.0f);
+@@ -4619,11 +4720,15 @@ tDigitShape gAltDigitShapes[10] = { 0 };
+ 
+ tDigitShape gDigitShapes[10] = { 0 };
+ 
++#ifdef SSX1_PORT
++tOverlayPicture gOverlayPictures[146] = { 0 }; // PORT: one array: setupPictures goes on into what followed it
++#else
+ tOverlayPicture gOverlayPictures[86] = { 0 };
+ 
+ tOverlayPicture D_00290B10[42] = { 0 };
+ 
+ tOverlayPicture D_00291050[18] = { 0 };
++#endif
+ 
+ const tPopLine D_002B6298[3] = { { kPopLine1, 0.0f, 1.0f, 1.0f }, { kPopLine16, 0.0f, 1.0f, 1.0f }, { kPopLineEnd, 0.0f, 1.0f, 1.0f } };
+ 
 diff --git a/src/ui/replayoverlay.cpp b/src/ui/replayoverlay.cpp
-index 5742f3e..f6244f9 100644
+index 5742f3e..03cb43a 100644
 --- a/src/ui/replayoverlay.cpp
 +++ b/src/ui/replayoverlay.cpp
 @@ -13,6 +13,9 @@
@@ -12413,7 +12499,29 @@ index 5742f3e..f6244f9 100644
              atSlot = true;
          }
      }
-@@ -1305,8 +1306,8 @@ void cReplayOverlay::updateOverlay()
+@@ -1092,6 +1093,9 @@ void cReplayControlOverlay::endTimelineView()
+     PopViewport(&D_00295E90);
+ }
+ 
++#ifdef SSX1_PORT
++namespace port { unsigned int button_pictures(); } // games/ssx/port/host/module.cpp
++#endif
+ // The short list of the buttons, without the replay's controls.
+ void cReplayControlOverlay::drawShortHelp()
+ {
+@@ -1153,6 +1157,11 @@ void cReplayControlOverlay::drawShortHelp()
+     MessageFont->textShadowed(textX2, y1, appText(0xBD));
+     const char* start = "START";
+     const char* select = "SELECT";
++#ifdef SSX1_PORT
++    if (port::button_pictures()) { // PORT: the player's own pictures of the two aren't a PlayStation's
++        return;
++    }
++#endif
+     MessageFont->textShadowed(0.8f, pictureX0 - MessageFont->textExtent(start, 0, 0.8f) * 0.5f, y1 + 20.0f, start);
+     MessageFont->textShadowed(0.8f, pictureX1 - MessageFont->textExtent(select, 0, 0.8f) * 0.5f, y0 + 20.0f, select);
+ }
+@@ -1305,8 +1314,8 @@ void cReplayOverlay::updateOverlay()
  void cReplayOverlay::onShow(int arg)
  {
      Player = 0;
@@ -12424,7 +12532,7 @@ index 5742f3e..f6244f9 100644
              Player = i;
              break;
          }
-@@ -1318,7 +1319,7 @@ void cReplayOverlay::onShow(int arg)
+@@ -1318,7 +1327,7 @@ void cReplayOverlay::onShow(int arg)
      NextOverlay = -1;
      setSaveSize(0x110000);
      writeSetFileType(0);
@@ -12433,7 +12541,7 @@ index 5742f3e..f6244f9 100644
      D_002913B0.setMinFlipWait(2);
  }
  
-@@ -1326,10 +1327,10 @@ void cReplayOverlay::onHide(int arg)
+@@ -1326,10 +1335,10 @@ void cReplayOverlay::onHide(int arg)
  {
      ASSERT(Port);
      ManagerLoseState();
@@ -12446,7 +12554,7 @@ index 5742f3e..f6244f9 100644
      D_002913B0.MinFlipWait = 1;
  }
  
-@@ -1338,7 +1339,7 @@ extern cMenuSys gMenuSystem;
+@@ -1338,7 +1347,7 @@ extern cMenuSys gMenuSystem;
  // Descriptive name: the camera the view at index follows (cGame's Views[index] at 0xA0).
  static inline cBxCamera* replayViewCamera(cGame* game, int index)
  {
@@ -12455,7 +12563,7 @@ index 5742f3e..f6244f9 100644
  }
  // Goes to another state: leaving the replay's screens, playing it again, or asking whether to quit (checked against
  // the assembly).
-@@ -1357,7 +1358,7 @@ void cReplayOverlay::setState(int state)
+@@ -1357,7 +1366,7 @@ void cReplayOverlay::setState(int state)
          cMCOverlayManager::Unknown04 = 1;
          SetUnknown04(false, false);
          startReplayCamera(1);
@@ -12464,7 +12572,7 @@ index 5742f3e..f6244f9 100644
          if (D_002852F8.getGame()->Replay->Loaded) {
              if (!gGameData.Unknown076C) {
                  D_002852F8.getGame()->Replay->updateCameraCut(0);
-@@ -1368,7 +1369,7 @@ void cReplayOverlay::setState(int state)
+@@ -1368,7 +1377,7 @@ void cReplayOverlay::setState(int state)
          }
          {
          cBoarder* rider = replayViewCamera(D_002852F8.getGame(), Player)->getRider();
@@ -12473,7 +12581,7 @@ index 5742f3e..f6244f9 100644
          }
          if (!D_002852F8.getGame()->Replay->EndReplay) {
              D_002852F8.getGame()->useOneView();
-@@ -1410,7 +1411,7 @@ void cReplayOverlay::setState(int state)
+@@ -1410,7 +1419,7 @@ void cReplayOverlay::setState(int state)
              gpBXAudio->ResumeAudio();
              gpBXAudio->MUSIC_Stop();
          } else {
@@ -12482,7 +12590,7 @@ index 5742f3e..f6244f9 100644
          }
          startFade();
          break;
-@@ -1429,8 +1430,8 @@ void cReplayOverlay::onConfirmPad(int port)
+@@ -1429,8 +1438,8 @@ void cReplayOverlay::onConfirmPad(int port)
      if (State == 1) {
          ASSERT(gOverlayInputPad);
          ASSERT(gPadCache.GetPad(port));
@@ -12493,7 +12601,7 @@ index 5742f3e..f6244f9 100644
              playConfirmSound();
              setState(2);
          }
-@@ -1656,9 +1657,9 @@ void tUnknownView::ReplaySetViewportWindow(float x, float y, float w, float h)
+@@ -1656,9 +1665,9 @@ void tUnknownView::ReplaySetViewportWindow(float x, float y, float w, float h)
  
  int cReplayOverlay::getInput()
  {
@@ -12505,7 +12613,7 @@ index 5742f3e..f6244f9 100644
  }
  
  void cReplayOverlay::onCursorMove()
-@@ -1757,14 +1758,13 @@ void tUnknown1E64B0::func_001E6518()
+@@ -1757,14 +1766,13 @@ void tUnknown1E64B0::func_001E6518()
  
  void restoreViewSplit(cGame* game)
  {

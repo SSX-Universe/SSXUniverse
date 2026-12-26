@@ -121,6 +121,11 @@ void present(unsigned int clearColour, int pictureTop, int pictureHeight, const 
 // bright_menus. Taken up once a frame.
 float menu_brightness();
 
+// Whether the player's own picture of a button (SSX_BUTTON_...) is there; draw_button puts it over a rectangle of the
+// screen, as wide and high as fits, corners as strip takes them.
+bool has_button(int button);
+void draw_button(const tPS2DrawState& state, int button, const HomogeneousVertex corners[4]);
+
 // Models drawn from here on are the front end's object of this instance (section and index); 0 for none. What the menus
 // stand in front of is made to fill a picture wider than 4:3.
 void set_menu_object(int instance);
