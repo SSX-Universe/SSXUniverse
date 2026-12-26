@@ -118,7 +118,8 @@ void SayPunch(cBXAudio* audio, cBoarder* rider);
 
 // One rider knocks the other down.
 // Descriptive name: Lets one of two riders speak after one hits the other.
-void PlayBumpSpeech(cBXAudio* audio, cBoarder* rider, cBoarder* opponent, int hard, int quiet);
+void PlayBumpSpeech(cBXAudio* audio, cBoarder* rider, cBoarder* opponent, int hard, int quiet,
+                    int talker = -1); // ONLINE: 0 the rider or 1 the opponent has to be the one who speaks
 
 // Descriptive name: a rider's words when bumped.
 void SayBumped(cBXAudio* audio, cBoarder* rider, int isSpun);

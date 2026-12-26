@@ -57,6 +57,7 @@ struct Build {
   float size = 1.0f;   // 1 being the game's usual
   bool goofy = false;  // rides with the right foot in front
   int weight = 0;      // what the game has for it
+  int voice = -1;      // whose voice they have, by the game's numbers; -1 their own, `who`'s
   UberChoices ubers = {};
   // What of their outfit burns, smokes or sparks (OutfitFiles::Effect), checked: kinds and places the game has.
   struct Effect {

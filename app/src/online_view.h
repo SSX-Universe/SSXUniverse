@@ -67,6 +67,9 @@ public:
   // Chosen on the results: back to where the event was set up, or out of it altogether.
   bool TakeLobbyRequest() { return std::exchange(lobby_, false); }
   bool TakeQuitRequest() { return std::exchange(quit_, false); }
+  // How the player's controller is to shake now, and which it is: the one last used, 0 for none.
+  online::Riders::Motors Rumble() const;
+  u32 GamepadInUse() const { return usedPad_; }
   // Paused, nothing moves and nothing but buttons being let go is heard of. A party's race goes on, with nobody at the controls.
   void SetPaused(bool paused);
   void Restart();  // the race from its start, and not paused
@@ -126,6 +129,7 @@ private:
   void DrawStandings(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
   std::string WhatNow() const;  // at the finish
   std::string WaitsFor() const;  // before a party can race again; empty if it can
+  u32 usedPad_ = 0;
   bool AtResults() const { return hud_ && hud_->ShowsResults() && race_ && race_->Phase() == online::RidePhase::Finished && !watched_; }
   void Press(online::HudKey key);
   // After this player's finish: whom to watch of those still riding, 0 for nobody.
@@ -248,6 +252,7 @@ private:
   audio::Stage stage_{kSoundRate};
   std::vector<Image> pictures_;  // of what riders throw up, until the renderer has them
   std::unique_ptr<online::RideSounds> sounds_;  // the loader's first; none if they can't be read
+  std::vector<std::unique_ptr<online::RiderVoices>> voices_;  // likewise, of the riders of other games
   std::unique_ptr<online::CourseSounds> courseSounds_;  // likewise, of another game's course; none if it has nothing to be heard
   std::string recordTo_;
   std::vector<i16> recorded_;

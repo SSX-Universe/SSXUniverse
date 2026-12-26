@@ -53,12 +53,12 @@ struct CourseSun {
   float blendRate = 1.5f;
 };
 
-// One of the sun's flares, on the line from the picture's middle to the sun.
 // Where one of the sun's rays begins, the one before it ends: radians round the picture, clockwise from the right.
 struct CourseSunRay {
   float angle = 0.0f;
   float strength = 1.0f;
 };
+// One of the sun's flares, on the line from the picture's middle to the sun.
 struct CourseFlare {
   i32 texture = -1;
   Vec2 uvFrom, uvTo{1, 1};

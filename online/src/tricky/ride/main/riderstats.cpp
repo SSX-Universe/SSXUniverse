@@ -27,6 +27,19 @@ static void averageStats(unsigned char* out, const unsigned char* values)
     }
 }
 
+// ONLINE: what setupPlayer changes for the character of the cheat, after setupEntry; his models come with him.
+void cGameData::setupCheatCharacter(int index)
+{
+    tRosterEntry* entry = &Roster.Entries[index];
+    const tRiderRecord* record = &riderRecord(entry->Rider);
+    entry->Speaker = 12;
+    for (int i = 0; i < kNumStats; i++) {
+        for (int j = 0; j < kStatAttributes[i].Count; j++) {
+            entry->Stats[kStatAttributes[i].Indices[j]] = record->StatScale[i] * 255 / 100;
+        }
+    }
+}
+
 // ONLINE: cRosterFiller::setupPlayer and setupComputer, without the files that the model comes from. amount is how much of what
 // the points of a player's career add to the rider's own abilities they have, 0 to 1.
 void cGameData::setupEntry(int index, int rider, int board, bool isGoofy, float amount, bool isPlayer)

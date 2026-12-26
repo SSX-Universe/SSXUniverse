@@ -119,7 +119,7 @@ int cSSXAudio::GetLocationBit(int location, int unknown)
 int cSSXAudio::GetRiderSubjectBit(cSoundRider* rider)
 {
     int identity = rider->getIdentity();
-    return GetSubjectBit(identity, 0);
+    return GetSubjectBit(identity, rider->getCheatIdentity());
 }
 
 int cSSXAudio::GetSubjectBit(int identity, int flag)
@@ -195,6 +195,9 @@ bool cSSXAudio::FinishPASpeech(cSoundRider* rider, bool flag, int viewPort)
         rider = GetFocusRider(viewPort);
         given = false;
     }
+    if (rider->getIdentity() >= 10) { // ONLINE: guests as the cheat characters, as the PA has no name for them
+        return true;
+    }
     if (GetSpeechSys()->SPEECH_AddEntry(0, 0x20C4, 0, 0xB, 0.0f, 0, false)) {
         int speaker = GetSpeechLanguageMask();
         int identity = GetRiderSubjectBit(rider);
@@ -233,7 +236,7 @@ bool cSSXAudio::FinishPASpeech(cSoundRider* rider, bool flag, int viewPort)
 
 void cSSXAudio::PlayPAFinishLine(cSoundRider* rider)
 {
-    if (IsPASpeechOn()) {
+    if (IsPASpeechOn() && rider->getIdentity() < 10) {
         if (GetSpeechSys()->SPEECH_AddEntry(0, 0x20C5, 0, 0xB, 0.0f, 0, false)) {
             int speaker = GetSpeechLanguageMask();
             int identity = GetRiderSubjectBit(rider);
@@ -378,7 +381,7 @@ int GetSpeakerBit(int identity, int flag)
 int GetRiderSpeakerBit(cSoundRider* rider)
 {
     int identity = rider->getIdentity();
-    return GetSpeakerBit(identity, 0);
+    return GetSpeakerBit(identity, rider->getCheatIdentity());
 }
 
 // A rider about to be in the air for a long time (unnamed).
@@ -527,6 +530,9 @@ void cSSXAudio::PlayWipeoutEndSpeech(cSoundRider* rider)
 void cSSXAudio::PositionChangeSpeech(cSoundRider* rider, cSoundRider* other)
 {
     if (IsCharacterSpeechOn()) {
+        if (rider->getCheatIdentity() || other->getCheatIdentity()) {
+            return;
+        }
         if (SoundWorld->RaceTicks < 600) { // ONLINE: the race's first ten seconds (Unknown582C is the gate's tick)
             return;
         }
@@ -602,6 +608,9 @@ void cSSXAudio::PositionChangeSpeech(cSoundRider* rider, cSoundRider* other)
 void cSSXAudio::PlayBumpSpeech(cSoundRider* attacker, cSoundRider* victim, int arg3, int knockdown)
 {
     if (IsCharacterSpeechOn()) {
+        if (attacker->getCheatIdentity() || victim->getCheatIdentity()) {
+            return;
+        }
         bool finished = attacker->PostFinishSec >= 0.0f;
         if (finished) {
             return;

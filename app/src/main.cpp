@@ -782,14 +782,15 @@ int Run(Options opt) {
                              course.showoffOnly ? launcher::EventType::Slopestyle : launcher::EventType::Race});
     }
     for (const games::tricky::EventCharacter& character : games::tricky::EventCharacters()) {
-      tricky.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey), online::tricky::OnlineRiderId(character.artKey)});
+      tricky.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey), online::tricky::OnlineRiderId(character.artKey), character.cheat});
     }
     std::vector<launcher::GameEventLists> eventLists;
     eventLists.push_back(std::move(tricky));
     eventLists.push_back(std::move(ssx3));
     for (const launcher::GameEventLists& lists : eventLists) {
       for (const launcher::LobbyCharacter& c : lists.characters) {
-        if (!c.contentId.empty()) onlineRiders[lists.gameId].push_back(c.contentId), characterNames[c.contentId] = c.name;
+        if (c.cheat && !c.contentId.empty()) characterNames[c.contentId] = c.name;
+        else if (!c.contentId.empty()) onlineRiders[lists.gameId].push_back(c.contentId), characterNames[c.contentId] = c.name;
       }
     }
     for (launcher::GameEventLists& lists : eventLists) {
@@ -946,6 +947,19 @@ int Run(Options opt) {
   u32 partyRound = 0;                        // the last of its races that was taken up here
   bool lobbyTurned = false;                      // as --lobby-camera says
   app::FrameTimes onlineTimes;
+  // The controller of who rides in SSX Online. Said again now and then, as one only shakes for as long as it was told to.
+  online::Riders::Motors shakes;
+  u32 shaking = 0;
+  double shakesSaid = 0.0;
+  const auto shake = [&](online::Riders::Motors wanted) {
+    const u32 pad = onlineView ? onlineView->GamepadInUse() : 0;
+    const bool still = wanted == online::Riders::Motors{};
+    if (shaking && shaking != pad) window->SetRumble(shaking, 0.0f, 0.0f, 0.0);
+    if (pad == shaking && wanted == shakes && (still || platform::NowSeconds() - shakesSaid < 0.5)) return;
+    if (wanted != shakes) log::Debug("SSX Online: the controller shakes at {:.2f}, {:.2f}", wanted.low, wanted.high);
+    shakes = wanted, shaking = pad, shakesSaid = platform::NowSeconds();
+    if (pad) window->SetRumble(pad, wanted.low, wanted.high, still ? 0.0 : 1.0);
+  };
   std::unique_ptr<app::LobbyRoom> lobbyRoom;    // while an online party's lobby is
   app::LauncherSound sound;
   const auto updateSound = [&](ui::Cue cue) {
@@ -954,7 +968,7 @@ int Run(Options opt) {
     const float master = masterVolume();
     const float music = master * static_cast<float>(a.music) / 100.0f, effects = master * static_cast<float>(a.effects) / 100.0f;
     sound.Update({app.StyleDir(), app.StyleRevision(), platform::NowSeconds(), !game && !onlineView && !a.muteLauncherMusic, music, effects}, cue);
-    if (lobbyRoom) lobbyRoom->SetVolume(effects);
+    if (lobbyRoom) lobbyRoom->SetVolume(a.muteLobby ? 0.0f : effects);
     if (onlineView) onlineView->SetVolumes(music, effects, master * static_cast<float>(a.voice) / 100.0f);
   };
   std::string runningGameId;  // the game in `game`
@@ -1492,6 +1506,7 @@ int Run(Options opt) {
         window->SetTextInput(false);
         menuOpen = false;
         onlineView.reset();
+        shake({});
         app.OnEventEnded();
         frame = 0;
       };
@@ -1552,12 +1567,14 @@ int Run(Options opt) {
       const app::OnlineView::State state = onlineView->Update(dt);
       onlineTimes.Spent(app::FrameTimes::Race);
       showRecords();
+      shake(look.vibration ? onlineView->Rumble() : online::Riders::Motors{});
       const bool lobbyChosen = onlineView->TakeLobbyRequest(), quitChosen = onlineView->TakeQuitRequest();
       toggleMenu = onlineView->TakeMenuRequest() || toggleMenu;
       if (toggleMenu && state == app::OnlineView::State::Showing) setMenu(!menuOpen);
       if (state == app::OnlineView::State::Failed || onlineView->LeaveRequested()) {
         if (state == app::OnlineView::State::Failed) app.OnEventFailed(onlineView->Error());
         if (partyLink.Get()) partyLink.Get()->LeaveRace();
+        shake({});
         onlineView.reset();
         if (!opt.onlineCourse.empty() && !opt.screenshotPath.empty()) return 1;
         frame = 0;
@@ -1631,6 +1648,7 @@ int Run(Options opt) {
         window->SetTextInput(false);
         menuOpen = false;
         onlineView.reset();
+        shake({});
         if (partyLink.Get()) partyLink.Get()->LeaveRace();
         if (quitChosen) {
           partyLink.Leave();

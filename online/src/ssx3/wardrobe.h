@@ -30,8 +30,9 @@ struct GondolaScene {
 };
 
 // `clips` is the front end's unpacked animation file; `size` how large they are while they wait; `light` the light there is on them;
-// `pictures` ThrownPictures, for who wears something that burns.
+// `pictures` ThrownPictures, for who wears something that burns; `boardLists` the wardrobe's lists within the one of boards.
+inline constexpr i32 kBoards = 3;  // that one, in which the board comes into the picture (gEquipCameraFolder)
 std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures,
-                                               std::shared_ptr<const online::Figure> finer);
+                                               std::shared_ptr<const online::Figure> finer, std::vector<i32> boardLists);
 
 }  // namespace ssx::online::ssx3

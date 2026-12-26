@@ -40,6 +40,7 @@ struct LobbyCharacter {
   std::string name;
   std::string image;
   std::string contentId = {};  // what SSX Online loads them by ("<game>/rider/<name>"); empty if it can't yet
+  bool cheat = false;          // no computer rider is them
   bool operator==(const LobbyCharacter&) const = default;
 };
 
@@ -304,7 +305,7 @@ private:
   MapChoice map_;
   EventSettings settings_;
   int otherOpponents_ = 0;  // of the other kind of lobby
-  std::map<std::string, std::map<std::string, std::string>> choices_;  // by game and option
+  std::map<std::string, std::map<std::string, std::string>> choices_, otherChoices_;  // by game and option; the other kind of lobby's
   std::vector<const LobbyOption*> Options() const;  // that matter in this kind of event
   std::string EventSummary() const;
   std::array<LobbySeat, kMaxLocalPlayers> seats_{};

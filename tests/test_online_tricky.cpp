@@ -856,6 +856,50 @@ SSX_TEST(TrickySoundsTakeNoHarmFromFiles) {
   }
 }
 
+// The riders' voices alone, for another game's race, from an install whose sound files are noise.
+SSX_TEST(TrickyVoicesTakeNoHarmFromFiles) {
+  const SmallDisplay install("Voices");
+  const auto content = tricky::MakeOnlineContent(install.dir.string());
+  const std::vector<std::string> riders{"tricky/rider/eddie", "ssx3/rider/mac", "tricky/rider/mmm", "tricky/rider/luther"}, others{"ssx3/rider/mac", "ssx3/rider/nate"};
+  std::string why;
+  CHECK(!content->LoadVoices(riders, &why) && !why.empty());
+  why.clear();
+  for (u32 seed = 1; seed <= 4; ++seed) {
+    std::mt19937 random(seed);
+    const auto noise = [&](std::string_view first, size_t size) {
+      File f(size);
+      for (u8& b : f.bytes) b = static_cast<u8>(seed % 2 ? random() : random() % 4);
+      std::copy(first.begin(), first.end(), f.bytes.begin());
+      return f;
+    };
+    install.Write("DATA/CONFIG/SPEECH.INF", TextFile("[CHARSPCH]\nBASEPATH = \"|data\\speech\\mc\\\"\n[ANIM]\nANIM = \"Go\"\n"));
+    install.Write("DATA/CONFIG/AUDIO.INF", TextFile("[IGLEVELSCALING]\nCHARSPCHLEVEL = " + std::to_string(seed * 90) + "\n"));
+    install.Write("DATA/AUDIO/AUDIO.BIG", Archive({{"data\\audio\\main.bnk", noise("BNKl", 40)}}));
+    install.Write("DATA/AUDIO/MUSIC.BIG", Archive({{"data\\audio\\song.mus", noise("SCHl", 40)}}));
+    install.Write("DATA/AUDIO/SPEECH.BIG", Archive({{"data\\speech\\mc\\headers.big", Archive({{"eventdat\\events.evt", noise(std::string_view("\x03\x08", 2), 700)}, {"Go.hdr", noise("", 300)}})},
+                                                    {"data\\speech\\mc\\Go.dat", noise("SCHl", 2000)}}));
+    CHECK(!content->LoadVoices(others, &why) && why.empty());  // nobody of this game's: nothing to say, and nothing wrong
+    audio::Stage stage(8000);
+    const auto voices = content->LoadVoices(riders, &why);
+    CHECK(voices != nullptr);
+    if (!voices) continue;
+    CHECK(voices->Speaks(0) && !voices->Speaks(1) && !voices->Speaks(2) && voices->Speaks(3) && !voices->Speaks(4));  // the cheat's says nothing
+    voices->Step({}, {.rider = {}, .ear = {}}, stage);  // before it began
+    voices->Begin(stage);
+    RiderState me, other;
+    const std::vector<const RiderState*> race{&other, nullptr, &other, &other, &other};  // more than were told of
+    std::vector<i16> out(400);
+    for (int step = 0; step < 600; ++step) {
+      std::vector<Remark> remarks;
+      for (int i = 0; i < 3; ++i) remarks.push_back({static_cast<Remark::Kind>(random() % 11), random() % 8, random() % 8});
+      voices->Step(remarks, {.rider = me, .ear = {.position = {0, 0, 5}}, .clock = step / 60.0, .step = 1.0f / 60.0f, .others = race}, stage);
+      if (step % 50 == 0) voices->Pause(step % 100 == 0, stage);
+      stage.Render(out.data(), 133);
+      if (step == 400) voices->Begin(stage);  // again
+    }
+  }
+}
+
 SSX_TEST(TrickyRidersAreToldOfElsewhere) {
   using namespace tricky;
   WordSender sender;

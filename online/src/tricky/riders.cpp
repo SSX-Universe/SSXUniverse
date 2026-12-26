@@ -38,6 +38,7 @@ Parts PartsOf(std::string_view key) {
   if (key == "seeiah") return {.head = false};
   if (key == "brodi") return {.hair = "BrodiHair", .head = false};
   if (key == "marisol") return {.hair = "MarisolHair"};
+  if (key == "mmm") return {.goggles = {}, .pack = "KaoriPack", .head = false};  // his own, under that name
   return {};
 }
 
@@ -68,6 +69,9 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
   const auto who = std::find_if(all.begin(), all.end(), [&](const games::tricky::EventCharacter& c) { return !key.empty() && key == c.artKey; });
   if (who == all.end()) return std::nullopt;
   RiderFacts facts{.id = who->id, .key = who->artKey, .name = who->name};
+  facts.cheat = who->cheat;
+  constexpr int kStandsInFor = 1;  // RIDER_KAORI, whose moves he has whoever is chosen (cRosterFiller::setupPlayer)
+  if (facts.cheat) facts.id = kStandsInFor;
   for (size_t i = 0; i < facts.suits.size(); ++i) facts.suits[i] = std::format("Outfit {}", i + 1);
   for (size_t i = 0; i < facts.boards.size(); ++i) facts.boards[i].name = std::format("Board {}", i + 1);
 
@@ -116,6 +120,11 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
     const size_t at = games::common::OffsetInProgram(program, kOutfits + (first * kSuits + i) * kOutfit, kOutfit);
     if (at != 0) text(static_cast<u32>(at), facts.suits[i]);
   }
+  if (facts.cheat) {
+    facts.size = 0.8f, facts.goofy = false;
+    facts.stats = facts.most;
+    facts.suits[0] = facts.boards[0].name = facts.name;
+  }
   return facts;
 }
 
@@ -128,7 +137,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   if (!facts) return fail(std::format("SSX Tricky has no rider {}", key));
   const std::optional<Outfit> worn = Outfit::Read(wear);
   if (!worn) log::Warn("SSX Tricky: this can't be worn: {}", wear);
-  const Outfit outfit = worn.value_or(Outfit{});
+  const Outfit outfit = facts->cheat ? Outfit{} : worn.value_or(Outfit{});
   out.name = facts->name;
   out.anatomy.size = facts->size;
   out.anatomy.goofy = facts->goofy;
@@ -136,7 +145,8 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   Archive models, boards, pictures;
   if (!models.Open(filesDir, "MDLPS2.BIG") || !boards.Open(filesDir, "BRDPS2.BIG") || !pictures.Open(filesDir, "TEXPS2.BIG")) return fail("the riders' files can't be read");
   std::vector<u8> body, head, board;
-  if (!models.Read(facts->key + "_body.mpf", body) || !models.Read(facts->key + "_head.mpf", head)) return fail(std::format("the model of {} is missing", facts->name));
+  const std::string model = (facts->cheat ? "zz_" : "") + facts->key;  // kBodyModelFilenames
+  if (!models.Read(model + "_body.mpf", body) || !models.Read(model + "_head.mpf", head)) return fail(std::format("the model of {} is missing", facts->name));
   if (!boards.Read("board.mpf", board)) return fail("the model of the boards is missing");
 
   constexpr const char* kFar[] = {"3000", "1500", "750"};
@@ -173,6 +183,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   std::string why;
   auto joints = std::make_shared<RiderJoints>();
   joints->rider = facts->id;
+  joints->cheat = facts->cheat;
   joints->rides = outfit.board, joints->goofy = facts->goofy, joints->size = facts->size;
   if (!BuildRider(files, textures, shine, out, *joints, &why)) return fail(std::format("{} can't be put together: {}", facts->name, why));
   out.moves = std::move(joints);
@@ -203,13 +214,13 @@ public:
       list.push_back({.id = kSuitList, .name = "Outfits", .opens = true});
       list.push_back({.id = kBoardList, .name = "Boards", .opens = true});
     }
-    for (int i = 0; id == kSuitList && i < kSuits; ++i) list.push_back({.id = kSuitList + 1 + i, .name = facts_.suits[static_cast<size_t>(i)], .worn = worn_.suit == i});
-    for (int i = 0; id == kBoardList && i < kBoards; ++i) list.push_back({.id = kBoardList + 1 + i, .name = facts_.boards[static_cast<size_t>(i)].name, .worn = worn_.board == i});
+    for (int i = 0; id == kSuitList && i < facts_.Suits(); ++i) list.push_back({.id = kSuitList + 1 + i, .name = facts_.suits[static_cast<size_t>(i)], .worn = worn_.suit == i});
+    for (int i = 0; id == kBoardList && i < facts_.Boards(); ++i) list.push_back({.id = kBoardList + 1 + i, .name = facts_.boards[static_cast<size_t>(i)].name, .worn = worn_.board == i});
     return list;
   }
   bool Press(i32 id) override {
-    if (id > kSuitList && id <= kSuitList + kSuits && worn_.suit != id - kSuitList - 1) worn_.suit = id - kSuitList - 1;
-    else if (id > kBoardList && id <= kBoardList + kBoards && worn_.board != id - kBoardList - 1) worn_.board = id - kBoardList - 1;
+    if (id > kSuitList && id <= kSuitList + facts_.Suits() && worn_.suit != id - kSuitList - 1) worn_.suit = id - kSuitList - 1;
+    else if (id > kBoardList && id <= kBoardList + facts_.Boards() && worn_.board != id - kBoardList - 1) worn_.board = id - kBoardList - 1;
     else return false;  // there is always one on
     return true;
   }
@@ -230,7 +241,8 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
     if (error) *error = std::format("SSX Tricky has no rider {}", key);
     return nullptr;
   }
-  return std::make_unique<TrickyWardrobe>(std::move(*facts), Outfit::Read(outfit).value_or(Outfit{}));
+  const Outfit worn = facts->cheat ? Outfit{} : Outfit::Read(outfit).value_or(Outfit{});
+  return std::make_unique<TrickyWardrobe>(std::move(*facts), worn);
 }
 
 }  // namespace ssx::online::tricky

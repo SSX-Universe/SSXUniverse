@@ -1918,7 +1918,7 @@ SSX_TEST(Ssx3RidersElsewhereAreHeard) {
     seen->Place(1, &bad);
     const auto* noise = noiseOf(seen->State(1));
     if (!noise) continue;
-    CHECK(noise->surface >= 0 && noise->surface < 19 && noise->identity <= 10 && noise->calls.size() <= 20);
+    CHECK(noise->surface >= 0 && noise->surface < 19 && noise->identity <= 99 && noise->calls.size() <= 20);
   }
 }
 
@@ -2992,7 +2992,8 @@ struct TestClothes {
   };
   static std::vector<u8> Table() {
     const std::vector<Made> made{{1, 0xFFFF, 0, 0x20, "Heads"}, {10, 1, 500, 0x15, "Cap", 0xFFFF}, {11, 1, 700, 0x15, "Helmet"},
-                                 {12, 0xFFFF, 300, 0x14, "Hood"}, {13, 0xFFFF, 3000, 0x14, "Wardrobe"}};
+                                 {12, 0xFFFF, 300, 0x14, "Hood"}, {13, 0xFFFF, 3000, 0x14, "Wardrobe"},
+                                 {3, 0xFFFF, 0, 0x20, "Boards"}, {30, 0xFFFF, 0, 0x20, "Special"}, {31, 0xFFFF, 0, 0x20, "Rare"}, {32, 0xFFFF, 0, 0x20, "Round"}};
     Blob t, names;
     t.U32(4, static_cast<u32>(made.size()));
     const auto name = [&](const std::string& text) {
@@ -3009,7 +3010,7 @@ struct TestClothes {
       t.U8(at + 0x13, 255);
       t.U16(at + 4, m.id);
       t.U16(at + 6, m.parent);
-      t.U16(at + 8, m.id == 10 || m.id == 11 ? 1 : 0xFFFF);
+      t.U16(at + 8, m.id == 10 || m.id == 11 ? 1 : m.id == 30 ? 3 : m.id == 31 ? 30 : m.id == 32 ? 32 : 0xFFFF);  // the round list is in itself
       t.U16(at + 12, m.weight);
       t.U16(at + 14, m.cost);
       t.U32(at + 20, name(m.name));
@@ -3044,6 +3045,7 @@ SSX_TEST(Ssx3ClothesFollowTheGamesRules) {
   Clothes c(table, 0);
   const auto worn = [&](i32 id) { return c.Find(id) && c.Find(id)->worn; };
   CHECK(c.HasChoice() && worn(10) && !worn(11) && !worn(12));
+  CHECK(c.ListsIn(3) == (std::vector<i32>{30, 31}) && c.ListsIn(32).empty() && c.ListsIn(1).empty());
   CHECK(c.Text().empty());
   CHECK(c.Files().effects.empty());
   CHECK(c.Wear(12, true) && worn(12));
