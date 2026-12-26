@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/util/surfprop.h"
 #include "object/objunknown346488.h"
 #include "object/scriptnode.h"
 #include "path/pathsys.h"
@@ -65,5 +66,11 @@ struct CourseFiles {
 private:
   bool Read(const std::string& filesDir, std::string_view code, bool points, bool stage, std::string* error);
 };
+
+// Whether riders in the air turn to meet such ground (eSurfaceType). Tricky turns them to all they can land on (its
+// cBoarder::getAirTurn), where a game like SSX 3 has the course say so.
+constexpr bool RidersTurnTo(int surface) {
+  return surface != game::eST_Undefined && surface != game::eST_Reset && surface != 6 && surface != game::eST_Rock_WipeOut && surface != game::eST_NoCollision;
+}
 
 }  // namespace ssx::online::tricky

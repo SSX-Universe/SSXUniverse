@@ -116,7 +116,7 @@ void AddPatch(const game::tPatchRecord& patch, int number, bool points, Textures
   if (!std::all_of(curve.begin(), curve.end(), Finite)) return;
 
   if (patch.m_eSurfaceType != game::eST_NoCollision) {
-    online::GroundPatch ground{.c = curve, .kind = KindOf(patch.m_eSurfaceType), .resets = patch.m_eSurfaceType == game::eST_Reset, .known = number};
+    online::GroundPatch ground{.c = curve, .kind = KindOf(patch.m_eSurfaceType), .resets = patch.m_eSurfaceType == game::eST_Reset, .landing = RidersTurnTo(patch.m_eSurfaceType), .known = number};
     course.ground.push_back(ground);
   }
 
@@ -564,7 +564,7 @@ public:
       const i32 shape = at.good ? ShapeOf(about, *mesh->MeshLodHi, which, at) : -1;
       ++which;
       if (shape < 0) continue;
-      course_.solids.push_back({.shape = static_cast<u32>(shape), .place = online::Combine(at.place, spots[i].stands), .motion = spots[i].motion, .ridden = ridden, .kind = KindOf(about.SurfaceType),
+      course_.solids.push_back({.shape = static_cast<u32>(shape), .place = online::Combine(at.place, spots[i].stands), .motion = spots[i].motion, .ridden = ridden, .landing = RidersTurnTo(about.SurfaceType), .kind = KindOf(about.SurfaceType),
                                 .bounce = std::isfinite(about.Elasticity) ? std::clamp(about.Elasticity, 0.0f, 1.0f) : 0.0f,
                                 .thing = spots[i].thing, .loose = spots[i].thing >= 0, .piece = spots[i].piece, .passes = passes, .known = number});
     }

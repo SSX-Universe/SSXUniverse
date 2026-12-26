@@ -67,6 +67,7 @@ struct CourseSolid {
   float size = 1.0f;
   i32 motion = -1;      // in Course::motions: it moves along, and `place` is inside that
   bool ridden = false;  // it counts as ground
+  bool landing = false;  // and riders in the air turn to meet it
   GroundKind kind = GroundKind::PackedSnow;
   float bounce = 0.0f;  // how much of the speed against it comes back, 0 to 1
   i32 thing = -1;       // in Course::things, for part of one

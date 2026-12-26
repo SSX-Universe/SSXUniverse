@@ -412,6 +412,14 @@ SSX_TEST(TrickyScriptsMayBeDamaged) {
   }
 }
 
+// What riders of other games turn to in the air on Tricky's courses is what Tricky's own turn to.
+SSX_TEST(TrickyGroundIsToLandOn) {
+  using online::tricky::RidersTurnTo;
+  namespace game = online::tricky::game;
+  for (const int surface : {game::eST_Snow_Packed, game::eST_Snow_DeepPowder, game::eST_Ice_Surface, game::eST_Rock_Surface, game::eST_Metal_Surface, game::eST_Chute}) CHECK(RidersTurnTo(surface));
+  for (const int surface : {game::eST_Undefined, game::eST_Reset, game::eST_Rock_WipeOut, game::eST_NoCollision}) CHECK(!RidersTurnTo(surface));
+}
+
 SSX_TEST(TrickyCoursesHaveTheirOwnIds) {
   CHECK_EQ(tricky::OnlineCourseId("gari"), std::string("tricky/course/gari"));
   const auto content = tricky::MakeOnlineContent("no such folder");

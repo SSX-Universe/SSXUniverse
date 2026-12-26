@@ -1231,6 +1231,42 @@ SSX_TEST(Ssx3GroundDoesWhatItIsFor) {
   CHECK(ride([](GroundPatch& p) { p.kind = GroundKind::OffTrack; }).speed < plain.speed * 0.8f);
 }
 
+// Riders in the air turn to the slope they come down on where the course has it so, whichever game's course it is.
+SSX_TEST(Ssx3RidersTurnToMeetTheLanding) {
+  const auto style = online::ssx3::MakeOnlineStyle();
+  const auto offBy = [&](bool landing) {
+    std::vector<GroundPatch> patches = Slope(40, 11, 0.3f);
+    for (size_t i = 2 * 11; i < patches.size(); ++i) {  // from x = 60 on: 6 m lower, and far steeper
+      GroundPatch& p = patches[i];
+      p.landing = landing;
+      p.c[11].z = -30.0f;
+      p.c[15].z = -24.0f - (p.c[15].x - 60.0f);
+    }
+    const Ground ground(patches);
+    auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, -1.5f}, {1, 0, 0});
+    const Vec3 slope = Vec3{1, 0, 1} * std::sqrt(0.5f);
+    float off = -1.0f;
+    int air = 0;
+    for (int i = 0; i < 900; ++i) {
+      rider->Step(Hold{});
+      const RiderState s = rider->State();
+      if (!s.inAir && air > 30) return off;
+      air = s.inAir ? air + 1 : 0;
+      off = std::acos(std::clamp(Dot(s.board.z, slope), -1.0f, 1.0f)) * 57.2958f;
+    }
+    return -1.0f;
+  };
+  const float turned = offBy(true), kept = offBy(false);
+  CHECK(turned >= 0.0f && turned < 12.0f);
+  CHECK(kept > turned + 10.0f);
+
+  // Things to ride on say it too.
+  const std::vector<SolidShape> shapes{TriangleBox({1, 1, 1})};
+  const std::vector<CourseSolid> solids{{.shape = 0, .ridden = true, .landing = true}, {.shape = 0, .place = {.offset = {9, 0, 0}}, .ridden = true}};
+  const Ground things({}, shapes, solids);
+  CHECK(things.Count() == 2 && things.Patch(0).landing && !things.Patch(1).landing);
+}
+
 SSX_TEST(Ssx3RidersMeet) {
   const Ground ground(Slope(40, 11, 0.3f));
   const auto style = online::ssx3::MakeOnlineStyle();
