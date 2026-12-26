@@ -122,6 +122,17 @@ void port_wait_for_input()
     port::check_leaving();
 }
 
+// Held while a loading screen's picture is drawn (main/loadmodules.cpp), on the thread that reads the pads.
+static std::mutex g_load_module_mutex;
+void port_lock_load_module() { g_load_module_mutex.lock(); }
+void port_unlock_load_module() { g_load_module_mutex.unlock(); }
+
+// What the game's own checks (bxassert.h) find. Its release build kept their tests but did nothing about them.
+void port_assert_failed(const char* condition, const char* file, int line)
+{
+    PORT_LOGW("the game's check failed: %s (%s:%d)", condition, file, line);
+}
+
 // The PS2 measured how much of the memory around the heap was used; there is no such memory here.
 void reportUsedMemory() {}
 

@@ -1,3 +1,29 @@
+diff --git a/include/bxassert.h b/include/bxassert.h
+index c1ea13b..65a915d 100644
+--- a/include/bxassert.h
++++ b/include/bxassert.h
+@@ -5,9 +5,21 @@
+ // compiler left the loads and branches of the condition in place (a single dead load for a one-field test, an
+ // unused slt/sltiu for a comparison). SSX Tricky's build has none of this, so code ported from it lacks the
+ // assertions. The names are descriptive (the file's too); the original macro and handler are not known.
++#ifdef SSX1_PORT // PORT: a failed one is logged, the first time each (games/ssx/port/game/boot_native.cpp)
++void port_assert_failed(const char* condition, const char* file, int line);
++#define ASSERT(cond)                                                                                                   \
++    do {                                                                                                               \
++        if (!(cond)) {                                                                                                 \
++            static bool told;                                                                                          \
++            if (!told) port_assert_failed(#cond, __FILE_NAME__, __LINE__);                                             \
++            told = true;                                                                                               \
++        }                                                                                                              \
++    } while (0)
++#else
+ inline void assertFailed() {}
+ #define ASSERT(cond) \
+     if (!(cond)) \
+         assertFailed()
++#endif
+ 
+ #endif /* BXASSERT_H */
 diff --git a/include/cdvd_internal.h b/include/cdvd_internal.h
 index 19fb236..db528f0 100644
 --- a/include/cdvd_internal.h
@@ -11,6 +37,23 @@ index 19fb236..db528f0 100644
  void func_002FB5C8(void* base, unsigned int count, unsigned int size, tCdCompare compare); // qsort
  void* func_002FA258(const void* key, const void* base, unsigned int count, unsigned int size,
                      tCdCompare compare); // bsearch
+diff --git a/include/common.h b/include/common.h
+index f379bdc..b944738 100644
+--- a/include/common.h
++++ b/include/common.h
+@@ -19,7 +19,11 @@ typedef unsigned long long uint64_t;
+ #ifdef __cplusplus
+ // A truth value in a word (descriptive names). It must be an enum: GCC 2.9 gives each enum an alias set of its own, and
+ // retail moves loads and stores of ints past members of this kind.
++#ifdef SSX1_PORT // PORT: unsigned as with g++ 2.95, or a bit field of one reads as -1 here
++enum tBool : unsigned int { kFalse, kTrue };
++#else
+ enum tBool { kFalse, kTrue };
+ #endif
++#endif
+ 
+ #endif
+\ No newline at end of file
 diff --git a/include/eeasm.h b/include/eeasm.h
 index c1ceaaf..4538b3e 100644
 --- a/include/eeasm.h
@@ -45,9 +88,18 @@ index c1ceaaf..4538b3e 100644
 +
  #endif /* EEASM_H */
 diff --git a/include/filesys_state.h b/include/filesys_state.h
-index f99b11e..50f4b11 100644
+index f99b11e..59f5545 100644
 --- a/include/filesys_state.h
 +++ b/include/filesys_state.h
+@@ -10,7 +10,7 @@
+ #include "mutex.h"
+ 
+ // What an operation does (PSP names and values, through SSX 3).
+-enum FILEOPTYPE {
++enum FILEOPTYPE : unsigned int { // PORT: unsigned, or its 4 bits read as a negative number here
+     FOPTYPE_unused = 0,
+     FOPTYPE_used = 1,
+     FOPTYPE_open = 2,
 @@ -96,7 +96,7 @@ extern char currentdirectory[];      // the current directory
  extern const char* kCdPrefix; // the disc prefix, "cd:"
  extern const char* kHostPrefix; // the host prefix
@@ -311,7 +363,7 @@ index 4c95709..6139f51 100644
  struct tUnknown165568Data {
      char Unknown00[8];
 diff --git a/src/_Unknown/tu_00170B68.cpp b/src/_Unknown/tu_00170B68.cpp
-index 1c44123..9c81733 100644
+index 1c44123..0f0cb93 100644
 --- a/src/_Unknown/tu_00170B68.cpp
 +++ b/src/_Unknown/tu_00170B68.cpp
 @@ -7,8 +7,8 @@
@@ -336,7 +388,23 @@ index 1c44123..9c81733 100644
  extern char* gMovieFeedBuffer;
  extern char* gMovieFeedUncached;
  extern int D_002C4910;
-@@ -59,24 +59,24 @@ class cPS2GraphicsMan;
+@@ -55,28 +55,40 @@ struct tFE3DButtonCode { // descriptive name
+     int Buttons[10];
+ };
+ extern const tFE3DButtonCode D_002B0660[];
++#ifdef SSX1_PORT
++#include "realtimer.h"
++// PORT: games/ssx/port/game/port_game.h and graphics_record.h, by hand as they are the port's.
++namespace port {
++void film_wait();
++void film_note(const char* name, int pictures, bool skipped);
++namespace gfx {
++void show_film_picture(const unsigned char* rgba, int width, int height);
++void end_film();
++}
++}
++#endif
+ class cPS2GraphicsMan;
  void resetCheatProgress();
  void func_001712C0(cPS2GraphicsMan* state, int value);
  void checkMovieSkip();
@@ -370,7 +438,7 @@ index 1c44123..9c81733 100644
  void func_0024A520(void* player);
  int func_0024A528(void* stream, const void* data, int size);
  }
-@@ -106,7 +106,7 @@ void blankForMovie()
+@@ -106,7 +118,7 @@ void blankForMovie()
      tRGB black(0.0f, 0.0f, 0.0f);
      setClearColour(black);
      D_002913B0.FilterEnabled = kFalse;
@@ -379,7 +447,7 @@ index 1c44123..9c81733 100644
      SetDisplayMode(&D_002913B0, 2);
  }
  
-@@ -131,7 +131,7 @@ void checkMovieSkip()
+@@ -131,7 +143,7 @@ void checkMovieSkip()
      }
  }
  
@@ -388,16 +456,90 @@ index 1c44123..9c81733 100644
  {
      void* frame = STREAM_get(movie);
      if (frame) {
-@@ -208,7 +208,7 @@ int playMovie(const char* name)
+@@ -144,6 +156,22 @@ void drainMovieStream(void* movie)
+ 
+ void uploadMovieFrame(const int* size, int address)
+ {
++#ifdef SSX1_PORT // PORT: the columns put side by side and the picture shown by the host
++    const int width = size[0], lines = size[1];
++    if (width <= 0 || lines <= 0 || width * lines > 0x4B0 * 256) {
++        return;
++    }
++    const unsigned char* pixels = ps2_ptr_cast<const unsigned char*>(address);
++    unsigned char* linear = static_cast<unsigned char*>(REAL__MEM_alloc("filmrows", width * lines * 4, mb_default));
++    for (int column = 0; column < width / 16; column++) {
++        for (int y = 0; y < lines; y++) {
++            MEM_copy(linear + (y * width + column * 16) * 4, pixels + (column * ((lines + 15) & ~15) + y) * 64, 64);
++        }
++    }
++    port::gfx::show_film_picture(linear, width, lines);
++    REAL__MEM_free(linear);
++    return;
++#endif
+     int columns = size[0] >> 4;
+     int height = size[1];
+     if (height > 480) {
+@@ -206,9 +234,15 @@ int playMovie(const char* name)
+     void* streamBuffer = REAL__MEM_alloc("streambuff", 0x12C000, mb_default | 0x40);
+     char* feed = static_cast<char*>(REAL__MEM_alloc("chunkbuff", 0x32000, mb_default | 0x40));
      gMovieFeedBuffer = feed;
++#ifdef SSX1_PORT // PORT: there is one way to the memory
++    gMovieFeedUncached = feed;
++    port::film_note(name, -1, false);
++    int shown = 0, firstTick = 0;
++#else
      gMovieFeedUncached = ps2_ptr_cast<char*>((ps2_ptr_cast<unsigned int>(feed) & 0xFFFFFFF) | 0x30000000);
++#endif
      gMovieStream = STREAM_create(2, 2, 2, streamBuffer, 0x12C000);
 -    void* sound = STREAM_taphandle(gMovieStream, 2);
 +    int sound = STREAM_taphandle(gMovieStream, 2);
      STREAM_setfilter(gMovieStream, 1, 0xFFFF, 0x4353, 2);
      int file = STREAM_queuefile(gMovieStream, name, 0, 0);
      func_0024A290();
-@@ -437,7 +437,7 @@ void cFE3DCharSelScreen::addScreenEntries()
+@@ -237,6 +271,25 @@ int playMovie(const char* name)
+         EE_READ_COUNT(start); // timing left from the debug build, here and below; the counts are never used
+         func_0024A560(player, picture, 0x4B0);
+         EE_READ_COUNT(end);
++#ifdef SSX1_PORT // PORT: a picture every 2 fields of 59.94 a second, by the game's 60 Hz clock, and none shown late
++        if (request < 0) {
++            drainMovieStream(sound);
++        }
++        if (shown == 0) {
++            firstTick = libticks;
++        }
++        int due = firstTick + static_cast<int>(shown * 2.002f);
++        shown++;
++        while (libticks - due < 0) {
++            SYNCTASK_run(0);
++            port::film_wait();
++        }
++        if (libticks - due < 4) {
++            uploadMovieFrame(player, picture);
++        }
++        checkMovieSkip();
++        continue;
++#endif
+         uploadMovieFrame(player, picture);
+         if (request < 0) {
+             drainMovieStream(sound);
+@@ -255,8 +308,16 @@ int playMovie(const char* name)
+             SNDSTRM_requeststatus(request, &status);
+             SYNCTASK_run(0);
+             checkMovieSkip();
++#ifdef SSX1_PORT // PORT: the last picture stays up while the sound runs out
++            port::gfx::show_film_picture(0, 0, 0);
++            port::film_wait();
++#endif
+         } while (*ps2_ptr_cast<int*>(&status) != 3 && !gMovieStopped);
+     }
++#ifdef SSX1_PORT
++    port::film_note(name, shown, gMovieStopped != 0);
++    port::gfx::end_film();
++#endif
+     SNDSTRM_destroy(stream);
+     STREAM_destroy(gMovieStream);
+     func_0024A520(player);
+@@ -437,7 +498,7 @@ void cFE3DCharSelScreen::addScreenEntries()
          addObject(0x12C, 8);
      }
      addScreenObjects(1, 0xFF);
@@ -406,7 +548,7 @@ index 1c44123..9c81733 100644
      if (players < 4) if (!(players < 0)) {
          setEntries(D_00280F38, UnknownB3C->Unknown46C, -1);
      }
-@@ -479,7 +479,7 @@ void cFE3DCharSelScreen::addScreenEntries()
+@@ -479,7 +540,7 @@ void cFE3DCharSelScreen::addScreenEntries()
      }
      showRanking(this);
      for (unsigned int j = 0; j < 8; j++) {
@@ -415,7 +557,7 @@ index 1c44123..9c81733 100644
              addObject(D_00280FE0[j].Object, 9);
          } else {
              addHiddenObject(D_00280FE0[j].Object, 9);
-@@ -652,7 +652,7 @@ int D_00281020[49] = {
+@@ -652,7 +713,7 @@ int D_00281020[49] = {
  
  // The unit's small variables.
  int D_002C4910 = 0;
@@ -1583,6 +1725,32 @@ index 7ceda9d..49441a3 100644
  };
  // The grid of cells: only what is used here.
  struct tCourseGrid {
+diff --git a/src/_Unknown/tu_00227878.cpp b/src/_Unknown/tu_00227878.cpp
+index 1a06b69..c947720 100644
+--- a/src/_Unknown/tu_00227878.cpp
++++ b/src/_Unknown/tu_00227878.cpp
+@@ -174,10 +174,10 @@ extern "C" int SNDGRAPH_play(SNDGRAPHHEADER* header, const char* name, int leadt
+ found:
+     graph = static_cast<SNDGRAPH*>(buffer);
+     graph->header = header;
+-    buffer = static_cast<char*>(buffer) + 0xB0;
++    buffer = static_cast<char*>(buffer) + sizeof(SNDGRAPH); // PORT: 0xB0 on the PS2
+     graph->requests = static_cast<SNDGRAPHREQUEST*>(buffer);
+     buffer = static_cast<char*>(buffer) + requests * sizeof(SNDGRAPHREQUEST);
+-    size -= 0xB0;
++    size -= sizeof(SNDGRAPH); // PORT
+     size -= requests * sizeof(SNDGRAPHREQUEST);
+     graph->repeats = header->repeats;
+     graph->nodes = header->node;
+@@ -260,7 +260,7 @@ extern "C" int SNDGRAPH_gotokey(int index, int key)
+ 
+ extern "C" int SNDGRAPH_overhead(int requests, int packets)
+ {
+-    int size = SNDSTRM_overhead(requests, packets) + 0xB0;
++    int size = SNDSTRM_overhead(requests, packets) + sizeof(SNDGRAPH); // PORT
+ 
+     return size + requests * sizeof(SNDGRAPHREQUEST);
+ }
 diff --git a/src/_Unknown/tu_00233918.cpp b/src/_Unknown/tu_00233918.cpp
 index 7f505fd..724e4b6 100644
 --- a/src/_Unknown/tu_00233918.cpp
@@ -3238,7 +3406,7 @@ index 8efd8da..1235b25 100644
      cBoarderSequence* head() const { return First.Next; }
      cBoarderSequence* end() { return ps2_ptr_cast<cBoarderSequence*>(&Last); }
 diff --git a/src/animation/animbank.cpp b/src/animation/animbank.cpp
-index 4e1ce0a..33589c9 100644
+index 4e1ce0a..386d186 100644
 --- a/src/animation/animbank.cpp
 +++ b/src/animation/animbank.cpp
 @@ -29,8 +29,6 @@ class cBxReplayFrame;
@@ -3250,7 +3418,27 @@ index 4e1ce0a..33589c9 100644
  
  // Marks the events of the clip's header (frame numbers at 0x10) that fall in the step just taken.
  #define CLIP_EVENT(n)                                                                                              \
-@@ -1075,33 +1073,12 @@ cUnknown146910::~cUnknown146910()
+@@ -270,6 +268,9 @@ cUnknownClip* cUnknown146910::createClipNode(int bank, int clip)
+ int cUnknown146910::loadBank(int index)
+ {
+     Entries[index].load(kAnimationFiles[index], 0);
++#ifdef SSX1_PORT
++    return 0; // PORT: without one the compiler takes the end as never reached
++#endif
+ }
+ 
+ int cUnknown146910::streamBank(int index)
+@@ -278,6 +279,9 @@ int cUnknown146910::streamBank(int index)
+         (index + Entries)->stream(&Archive, kAnimationFiles[index], 0x10);
+         Loaded[index] = 1;
+     }
++#ifdef SSX1_PORT
++    return 0; // PORT: as above
++#endif
+ }
+ 
+ void cUnknown146910::unloadBanks(int unused)
+@@ -1075,33 +1079,12 @@ cUnknown146910::~cUnknown146910()
  
  
  
@@ -3285,7 +3473,7 @@ index 4e1ce0a..33589c9 100644
  extern "C" int getNextClip(cBoarderSequence* self, cSkelSequenceList* list, int clip)
  {
      cSequenceExpire* handler = self->Expire;
-@@ -1422,12 +1399,12 @@ void cBoarderSequence::init()
+@@ -1422,12 +1405,12 @@ void cBoarderSequence::init()
      reset();
  }
  
@@ -3300,7 +3488,7 @@ index 4e1ce0a..33589c9 100644
  {
      Rider = rider;
  }
-@@ -1631,3 +1608,14 @@ unsigned short kPlayerClipCodes[513][3] = {
+@@ -1631,3 +1614,14 @@ unsigned short kPlayerClipCodes[513][3] = {
      { 0xB61, 0xB61, 0xB61 }, { 0xC21, 0xC21, 0xC21 }, { 0x1A1, 0x1A1, 0x1A1 }, { 0x261, 0x261, 0x261 },
      { 0x321, 0x321, 0x321 }, { 0x3E1, 0x3E1, 0x3E1 }, { 0x4A1, 0x4A1, 0x4A1 },
  };
@@ -4956,6 +5144,19 @@ index 413c229..2360041 100644
      /* 0x2C */ t3Vector centerOfMass;
      /* 0x38 */ t3Matrix momentOfInertia;
      /* 0x5C */ t3Matrix invMomentOfInertia;
+diff --git a/src/lib/spch/spchbank.cpp b/src/lib/spch/spchbank.cpp
+index 3b0c2bd..f1056a0 100644
+--- a/src/lib/spch/spchbank.cpp
++++ b/src/lib/spch/spchbank.cpp
+@@ -9,7 +9,7 @@ extern "C" VOXBANKHDR** SPCH_InitBankMem(int count)
+ {
+     if (gVoxBanks == 0) {
+         gNumBanks = count;
+-        gVoxBanks = static_cast<VOXBANKHDR**>(spchAlloc("spch banks", count * 4));
++        gVoxBanks = static_cast<VOXBANKHDR**>(spchAlloc("spch banks", count * sizeof(VOXBANKHDR*)));
+         if (gVoxBanks != 0) {
+             for (int i = 0; i < gNumBanks; i++) {
+                 gVoxBanks[i] = 0;
 diff --git a/src/main/courseresolve_ps2.h b/src/main/courseresolve_ps2.h
 index d3c338f..59c5c2e 100644
 --- a/src/main/courseresolve_ps2.h
@@ -5524,7 +5725,7 @@ index 80a0977..b96f2d5 100644
  t3Vector gameDivideVector(const t3Vector& v, float scale)
  {
 diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
-index e36dc40..ede7b19 100644
+index e36dc40..644c435 100644
 --- a/src/main/gamedata.cpp
 +++ b/src/main/gamedata.cpp
 @@ -29,7 +29,7 @@ extern "C" int sprintf(char* out, const char* format, ...);
@@ -5580,6 +5781,29 @@ index e36dc40..ede7b19 100644
              int bit = i % 50;
              if (isClear(set->Unknown0C, bit) && isClear(set->Unknown04, bit)) {
                  return 0;
+@@ -1952,14 +1975,14 @@ tRiderCourseDefs gBoardInfo[24] = {
+ };
+ 
+ tBoardDef kBoardDefs[8] = {
+-    { 0, ps2_ptr_cast<int>("Rammstein"), 5, { 0, 0, 0x63, 0 } },
+-    { 1, ps2_ptr_cast<int>("Volt"), 20, { 0, 0x27, 0, 0 } },
+-    { 2, ps2_ptr_cast<int>("Vite 2"), 35, { 0, 0, 0, 0x27 } },
+-    { 3, ps2_ptr_cast<int>("Jacked"), 50, { 0, 0, 0, 0x63 } },
+-    { 4, ps2_ptr_cast<int>("Kikomota"), 65, { 0x27, 0, 0, 0 } },
+-    { 5, ps2_ptr_cast<int>("Omatic"), 80, { 0, 0, 0x27, 0 } },
+-    { 6, ps2_ptr_cast<int>("Peel"), 95, { 0x63, 0, 0, 0 } },
+-    { 7, ps2_ptr_cast<int>("Merqury Wax"), 100, { 0, 0x63, 0, 0 } },
++    { 0, "Rammstein", 5, { 0, 0, 0x63, 0 } },
++    { 1, "Volt", 20, { 0, 0x27, 0, 0 } },
++    { 2, "Vite 2", 35, { 0, 0, 0, 0x27 } },
++    { 3, "Jacked", 50, { 0, 0, 0, 0x63 } },
++    { 4, "Kikomota", 65, { 0x27, 0, 0, 0 } },
++    { 5, "Omatic", 80, { 0, 0, 0x27, 0 } },
++    { 6, "Peel", 95, { 0x63, 0, 0, 0 } },
++    { 7, "Merqury Wax", 100, { 0, 0x63, 0, 0 } },
+ };
+ 
+ // The courses (other units read the same table through their own views of it).
 @@ -2018,3 +2041,10 @@ int D_002C4674 = 0;
  int D_002C4678 = 0;
  int D_002C467C = 0;
@@ -5592,7 +5816,7 @@ index e36dc40..ede7b19 100644
 +}
 +#endif
 diff --git a/src/main/gametable.h b/src/main/gametable.h
-index 13e7abe..4593d2b 100644
+index 13e7abe..62c29da 100644
 --- a/src/main/gametable.h
 +++ b/src/main/gametable.h
 @@ -36,10 +36,11 @@ public:
@@ -5624,6 +5848,15 @@ index 13e7abe..4593d2b 100644
 +    /* 0x1C */ ps2::ptr32<tRiderCareer> Career;
      /* 0x20 */ tRiderRecord Copy;
      /* 0x38 */ tRiderRecord Saved;
+ };
+@@ -293,7 +294,7 @@ struct tRiderDef {
+ // The entries of kBoardDefs (0x10 bytes each).
+ struct tBoardDef {
+     /* 0x00 */ int Unknown00;
+-    /* 0x04 */ int Unknown04;
++    /* 0x04 */ const char* Unknown04; // PORT: the name, there before any constructor runs
+     /* 0x08 */ int Unknown08;
+     /* 0x0C */ unsigned char Unknown0C[4];
  };
 @@ -494,7 +495,7 @@ public:
      /* 0x166C */ int Unknown166C;
@@ -5720,6 +5953,53 @@ index e1d3166..8077c0f 100644
  };
  
  class cLessonInitHandler : public cLessonStateHandler { // state 1
+diff --git a/src/main/loadmodules.cpp b/src/main/loadmodules.cpp
+index 7c726a0..4fa7a59 100644
+--- a/src/main/loadmodules.cpp
++++ b/src/main/loadmodules.cpp
+@@ -50,6 +50,11 @@ extern const char* const D_002BDB10[9];
+ extern const char* const D_002BD938[8];
+ extern int D_002BDB38[70];
+ 
++#ifdef SSX1_PORT // games/ssx/port/game/boot_native.cpp
++void port_lock_load_module();
++void port_unlock_load_module();
++#endif
++
+ cLoadModule::cLoadModule()
+ {
+ }
+@@ -71,7 +76,13 @@ void cLoadModule::hide()
+ {
+     onHide();
+     ASSERT(gpLoadModule == this);
++#ifdef SSX1_PORT // PORT: the drawing thread outranked this one, so no picture was ever under way here
++    port_lock_load_module();
++    gpLoadModule = 0;
++    port_unlock_load_module();
++#else
+     gpLoadModule = 0;
++#endif
+     while (!D_002913B0.isRenderThreadIdle()) {
+     }
+     D_00295E90.ModulePurgeTextures();
+@@ -79,10 +90,16 @@ void cLoadModule::hide()
+ 
+ void cLoadModule::drawCurrentModule()
+ {
++#ifdef SSX1_PORT
++    port_lock_load_module(); // PORT: see hide()
++#endif
+     cLoadModule* module = gpLoadModule;
+     if (module != 0) {
+         module->draw();
+     }
++#ifdef SSX1_PORT
++    port_unlock_load_module();
++#endif
+ }
+ 
+ void cLoadModule::onHide()
 diff --git a/src/main/memcard.cpp b/src/main/memcard.cpp
 index 82a5a4f..1284d3b 100644
 --- a/src/main/memcard.cpp
@@ -5820,6 +6100,21 @@ index 323b3e9..1c56913 100644
 +    return gNews;
 +}
 +#endif
+diff --git a/src/main/riderstats.cpp b/src/main/riderstats.cpp
+index 299b767..4876394 100644
+--- a/src/main/riderstats.cpp
++++ b/src/main/riderstats.cpp
+@@ -1166,8 +1166,8 @@ cUnknown1572D0::cUnknown1572D0()
+             gBoardsByName[i] = ps2_ptr_cast<tUnknownNamed*>(&kBoardDefs[i]);
+             gBoardsByThreshold[i] = ps2_ptr_cast<tUnknownNamed*>(&kBoardDefs[i]);
+         }
+-        func_0025A770(gBoardsByName, 8, 4, ps2_ptr_cast<int (*)(const void*, const void*)>(compareByName));
+-        func_0025A770(gBoardsByThreshold, 8, 4, ps2_ptr_cast<int (*)(const void*, const void*)>(func_001572B8));
++        func_0025A770(gBoardsByName, 8, sizeof(gBoardsByName[0]), ps2_ptr_cast<int (*)(const void*, const void*)>(compareByName));
++        func_0025A770(gBoardsByThreshold, 8, sizeof(gBoardsByThreshold[0]), ps2_ptr_cast<int (*)(const void*, const void*)>(func_001572B8));
+     }
+ }
+ 
 diff --git a/src/math/eamath.h b/src/math/eamath.h
 index 7dce02d..643d980 100644
 --- a/src/math/eamath.h
@@ -7976,6 +8271,19 @@ index 7b42a01..5df5ac1 100644
  extern int hostreadfd;          // the host file last read, or -1
  extern int currentfilesystem;          // the device a path with no prefix is on: 1 the disc, 2 the host
  extern int availablefilesystems;          // the devices that can be used
+diff --git a/src/realcore/file/ps2/filesys.cpp b/src/realcore/file/ps2/filesys.cpp
+index a98a857..96ba699 100644
+--- a/src/realcore/file/ps2/filesys.cpp
++++ b/src/realcore/file/ps2/filesys.cpp
+@@ -706,7 +706,7 @@ extern "C" int FILESYS_read(int handle, int offset, void* data, int size, int pr
+         fop->error = 6;
+         iFILE_perror(fop);
+     }
+-    fop->handle = (HANDLE_def*)handle;
++    fop->handle = ps2_ptr_cast<HANDLE_def*>(handle);
+     if (fop->handle->length < offset + size) {
+         size = fop->handle->length - offset;
+     }
 diff --git a/src/realcore/std/cmn/ustrspf.cpp b/src/realcore/std/cmn/ustrspf.cpp
 index 9dccb0f..70e3fa7 100644
 --- a/src/realcore/std/cmn/ustrspf.cpp
@@ -8199,9 +8507,18 @@ index 3424443..d597b88 100644
  static inline bool operator==(const t3Vector& a, const t3Vector& b)
  {
 diff --git a/src/render/dmachain.cpp b/src/render/dmachain.cpp
-index bbd084e..7964e2d 100644
+index bbd084e..43e2a7e 100644
 --- a/src/render/dmachain.cpp
 +++ b/src/render/dmachain.cpp
+@@ -31,7 +31,7 @@ unsigned long long* RebaseChainRefs(unsigned long long* chain)
+             tagPtr += qwc * 2;
+             break;
+         case 3: // REF
+-            *tagPtr = ((unsigned long long)(unsigned int)((char*)chain + addr) << 32) | (*tagPtr & 0xFFFFFFFF);
++            *tagPtr = ((unsigned long long)ps2_ptr_cast<unsigned int>((char*)chain + addr) << 32) | (*tagPtr & 0xFFFFFFFF);
+             tagPtr += 2;
+             break;
+         case 6: // RET
 @@ -48,8 +48,13 @@ unsigned long long* RebaseChainRefs(unsigned long long* chain)
  // microprograms and is counted into the CNT block before it; any other REF tag is rebased onto the chain start.
  unsigned long long* fixupModelChain(unsigned long long* chain, int addrA, int addrB)
@@ -8216,6 +8533,15 @@ index bbd084e..7964e2d 100644
      unsigned long long* hdr = 0;
      unsigned long long* tagPtr = chain;
      int done = 0;
+@@ -89,7 +94,7 @@ unsigned long long* fixupModelChain(unsigned long long* chain, int addrA, int ad
+                 *tagPtr = (unsigned long long)(programB | 0x14000000) << 32;
+                 tagPtr++;
+             } else {
+-                *tagPtr = ((unsigned long long)(unsigned int)((char*)chain + addr) << 32) | (*tagPtr & 0xFFFFFFFF);
++                *tagPtr = ((unsigned long long)ps2_ptr_cast<unsigned int>((char*)chain + addr) << 32) | (*tagPtr & 0xFFFFFFFF);
+                 tagPtr += 2;
+             }
+             break;
 diff --git a/src/render/dmautil.cpp b/src/render/dmautil.cpp
 index df95c7d..dce4b4d 100644
 --- a/src/render/dmautil.cpp
@@ -9568,6 +9894,41 @@ index 47c0a25..16629ca 100644
      void init();
      void frameSync();
      void purge();
+diff --git a/src/snd/cmn/smemman.cpp b/src/snd/cmn/smemman.cpp
+index 096e3f6..fa7d084 100644
+--- a/src/snd/cmn/smemman.cpp
++++ b/src/snd/cmn/smemman.cpp
+@@ -100,7 +100,7 @@ extern "C" void SNDMEMI_init(void* heap, int size)
+     sndgs.mm->r = ps2_ptr_cast<SNDMEMREC*>(static_cast<char*>(heap) + size - sizeof(SNDMEMREC));
+     sndgs.mm->pheap = static_cast<char*>(heap) + sizeof(SNDMEMSTATE);
+     sndgs.mm->pheap += 15;
+-    sndgs.mm->pheap = ps2_ptr_cast<char*>(ps2_ptr_cast<unsigned int>(sndgs.mm->pheap) & ~15);
++    sndgs.mm->pheap = (char*)((uintptr_t)sndgs.mm->pheap & ~(uintptr_t)15);
+     size -= 15;
+     sndgs.mm->endaddr = size - sizeof(SNDMEMSTATE) - sizeof(SNDMEMREC);
+     sndgs.mm->lowmark = size;
+diff --git a/src/snd/cmn/spktplay.cpp b/src/snd/cmn/spktplay.cpp
+index 1e3d8ea..c1dc377 100644
+--- a/src/snd/cmn/spktplay.cpp
++++ b/src/snd/cmn/spktplay.cpp
+@@ -62,7 +62,7 @@ static inline int gethighchannel(int key, int numchan)
+ 
+ static inline int playeroverhead(int packets)
+ {
+-    return packets * 0x10 + 0x48;
++    return packets * sizeof(SNDPACKETENTRY) + sizeof(SNDPACKETCHAN); // PORT: 0x10 and 0x48 on the PS2
+ }
+ 
+ extern "C" void* SNDBANKI_getppatch(BANKVER5* header, int patch)
+@@ -280,7 +280,7 @@ found:
+             memsize -= func_00233F78();
+             SNDPACKETCHAN* pc = static_cast<SNDPACKETCHAN*>(mem);
+             pc->pplatformmem = platformmem;
+-            pc->maxpackets = static_cast<unsigned int>(memsize - 0x48) >> 4;
++            pc->maxpackets = (memsize - sizeof(SNDPACKETCHAN)) / sizeof(SNDPACKETENTRY); // PORT: 0x48 and 0x10 on the PS2
+             pc->shandle = -1;
+             pc->preleasefunc = preleasefunc;
+             pc->pframesfunc = pframesfunc;
 diff --git a/src/snd/cmn/srandom.cpp b/src/snd/cmn/srandom.cpp
 index 39b7469..adb76a4 100644
 --- a/src/snd/cmn/srandom.cpp
@@ -9581,11 +9942,140 @@ index 39b7469..adb76a4 100644
      s->speaker[8] = 0x2000;
      s->speaker[6] = 0;
      s->speaker[10] = 0xA000;
+diff --git a/src/snd/cmn/sst.cpp b/src/snd/cmn/sst.cpp
+index b132c66..0a8b925 100644
+--- a/src/snd/cmn/sst.cpp
++++ b/src/snd/cmn/sst.cpp
+@@ -187,7 +187,7 @@ static inline int queue(int handle, int holdtime, const char* name, int offset,
+ // whose first byte then holds the stream's handle.
+ extern "C" void SNDSTRMI_releasecallback(void* frames)
+ {
+-    unsigned char* chunk = static_cast<unsigned char**>(frames)[-1];
++    unsigned char* chunk = static_cast<ps2::ptr32<unsigned char>*>(frames)[-1]; // PORT: a word of the chunk
+ 
+     STREAM_release(sndss.stream[*chunk]->streamhandle, chunk);
+ }
+diff --git a/src/snd/cmn/ssysinit.cpp b/src/snd/cmn/ssysinit.cpp
+index 6798975..49ee145 100644
+--- a/src/snd/cmn/ssysinit.cpp
++++ b/src/snd/cmn/ssysinit.cpp
+@@ -39,7 +39,9 @@ extern "C" int SNDSYSI_init(void* heap, int size, int)
+ {
+     int result;
+ 
++#ifndef SSX1_PORT // PORT: a constant here; it is an S already
+     kSndAuthor[0][0] = 'S';
++#endif
+     if (getSndGlobals()->installed) {
+         return 0;
+     }
+diff --git a/src/snd/mix/sfilter.cpp b/src/snd/mix/sfilter.cpp
+index 2b9fd29..1ae03d7 100644
+--- a/src/snd/mix/sfilter.cpp
++++ b/src/snd/mix/sfilter.cpp
+@@ -9,7 +9,7 @@ extern "C" void MIX_setlowpass(int voice, float cutoff)
+ 
+     if (cutoff < 1.0f) {
+         if (psmv->plps == 0) {
+-            psmv->plps = static_cast<SFILTERNODE*>(SNDMEMI_allocz(0x1C));
++            psmv->plps = static_cast<SFILTERNODE*>(SNDMEMI_allocz(0x1C + 3 * 8) /* PORT: room for wider pointers */);
+             psmv->plps->restorefn = 0;
+             psmv->plps->priority = 0;
+             SFILTER_createLPFRC(psmv->plps);
+diff --git a/src/snd/mix/sinit16.cpp b/src/snd/mix/sinit16.cpp
+index 4a0d5be..2a83ebd 100644
+--- a/src/snd/mix/sinit16.cpp
++++ b/src/snd/mix/sinit16.cpp
+@@ -12,9 +12,9 @@ void SFILTER_unpackpfinit(SFILTERNODE* node, UNPACKINITPARAMS* params);
+ extern "C" void MIXI_initunpack16(void)
+ {
+     sndmix.unpackinit[3] = SFILTER_unpackfinit;
+-    sndmix.unpacksize[3] = 0x20;
++    sndmix.unpacksize[3] = sizeof(UNPACKFSTATE); // PORT
+     sndmix.unpackinit[4] = SFILTER_unpacklfinit;
+-    sndmix.unpacksize[4] = 0x24;
++    sndmix.unpacksize[4] = sizeof(UNPACKLFSTATE); // PORT
+     sndmix.unpackinit[5] = SFILTER_unpackpfinit;
+-    sndmix.unpacksize[5] = 0x28;
++    sndmix.unpacksize[5] = sizeof(UNPACKPFSTATE); // PORT
+ }
+diff --git a/src/snd/mix/sinitut.cpp b/src/snd/mix/sinitut.cpp
+index 8eb1e7c..b22f055 100644
+--- a/src/snd/mix/sinitut.cpp
++++ b/src/snd/mix/sinitut.cpp
+@@ -12,6 +12,6 @@ extern "C" void MIXI_initunpackmt(void)
+ {
+     sndmix.unpackinit[9] = SFILTER_unpackmtfinit;
+     sndmix.unpackinit[11] = SFILTER_unpackmtpfinit;
+-    sndmix.unpacksize[9] = 0xD6C;
+-    sndmix.unpacksize[11] = 0xD78;
++    sndmix.unpacksize[9] = sizeof(UNPACKMUTSTATE); // PORT
++    sndmix.unpacksize[11] = sizeof(UNPACKMUTPSTATE); // PORT
+ }
+diff --git a/src/snd/mix/sinitxa.cpp b/src/snd/mix/sinitxa.cpp
+index 79cd664..a4aded5 100644
+--- a/src/snd/mix/sinitxa.cpp
++++ b/src/snd/mix/sinitxa.cpp
+@@ -21,9 +21,9 @@ extern "C" void MIXI_initunpackxa(void)
+     sndmix.unpackinit[6] = SFILTER_unpackxafinit;
+     sndmix.unpackinit[7] = SFILTER_unpackxalfinit;
+     sndmix.unpackinit[8] = SFILTER_unpackxapfinit;
+-    sndmix.unpacksize[6] = 0x6C;
+-    sndmix.unpacksize[7] = 0xB4;
+-    sndmix.unpacksize[8] = 0x74;
++    sndmix.unpacksize[6] = sizeof(UNPACKXASTATE); // PORT
++    sndmix.unpacksize[7] = sizeof(UNPACKXALSTATE); // PORT
++    sndmix.unpacksize[8] = sizeof(UNPACKXAPSTATE); // PORT
+ }
+ 
+ // The shift table alone.
+diff --git a/src/snd/mix/smixclip.cpp b/src/snd/mix/smixclip.cpp
+index 877c9d0..8d733f2 100644
+--- a/src/snd/mix/smixclip.cpp
++++ b/src/snd/mix/smixclip.cpp
+@@ -9,7 +9,7 @@ extern "C" void MIX_setclip(int voice, int level)
+ 
+     if (level > 0) {
+         if (psmv->pclip == 0) {
+-            psmv->pclip = static_cast<SFILTERNODE*>(SNDMEMI_allocz(0x40));
++            psmv->pclip = static_cast<SFILTERNODE*>(SNDMEMI_allocz(0x40 + 3 * 8) /* PORT: room for wider pointers */);
+             psmv->pclip->priority = 2;
+             psmv->pclip->restorefn = 0;
+             SFILTER_clipinit(psmv->pclip);
+diff --git a/src/snd/mix/smixer.cpp b/src/snd/mix/smixer.cpp
+index 8372bba..d0afc7e 100644
+--- a/src/snd/mix/smixer.cpp
++++ b/src/snd/mix/smixer.cpp
+@@ -65,14 +65,14 @@ extern "C" void MIX_create(MIXCONFIG* pmc)
+     for (i = 0; i < 2; i++) {
+         sndmix.punalignedtempbuf[i] = static_cast<short*>(SNDMEMI_allocz(0x87E));
+         sndmix.ptempbuf[i] = sndmix.punalignedtempbuf[i] + 2;
+-        while (ps2_ptr_cast<unsigned int>(sndmix.ptempbuf[i]) & 0x3F) {
++        while ((uintptr_t)sndmix.ptempbuf[i] & 0x3F) {
+             sndmix.ptempbuf[i]++;
+         }
+     }
+     for (i = 0; i < sndmix.mc.numoutputs; i++) {
+         sndmix.punalignedmixbuf[i] = SNDMEMI_allocz(0x440);
+         sndmix.pmixbuf[i] = static_cast<int*>(sndmix.punalignedmixbuf[i]);
+-        while (ps2_ptr_cast<unsigned int>(sndmix.pmixbuf[i]) & 0x3F) {
++        while ((uintptr_t)sndmix.pmixbuf[i] & 0x3F) {
+             sndmix.pmixbuf[i]++;
+         }
+     }
 diff --git a/src/snd/mix/smixhip.cpp b/src/snd/mix/smixhip.cpp
-index 70e4a33..ee87fc3 100644
+index 70e4a33..46ae1e8 100644
 --- a/src/snd/mix/smixhip.cpp
 +++ b/src/snd/mix/smixhip.cpp
-@@ -16,7 +16,7 @@ extern "C" void MIX_sethighpass(int voice, int cutoff)
+@@ -9,14 +9,14 @@ extern "C" void MIX_sethighpass(int voice, int cutoff)
+ 
+     if (cutoff > 0) {
+         if (psmv->phps == 0) {
+-            psmv->phps = static_cast<SFILTERNODE*>(SNDMEMI_allocz(0x40));
++            psmv->phps = static_cast<SFILTERNODE*>(SNDMEMI_allocz(0x40 + 3 * 8) /* PORT: room for wider pointers */);
+             psmv->phps->priority = 1;
+             psmv->phps->restorefn = 0;
+             SFILTER_highpassinit(psmv->phps);
              SFILTER_add(&psmv->filterhead, psmv->phps);
          }
          SFILTER_highpasscutoff(psmv->phps, cutoff,
@@ -9594,6 +10084,54 @@ index 70e4a33..ee87fc3 100644
      } else if (psmv->phps != 0) {
          SFILTER_remove(&psmv->filterhead, psmv->phps);
          SNDMEMI_free(psmv->phps);
+diff --git a/src/snd/mix/smixptch.cpp b/src/snd/mix/smixptch.cpp
+index 9c51e86..51d8ac6 100644
+--- a/src/snd/mix/smixptch.cpp
++++ b/src/snd/mix/smixptch.cpp
+@@ -21,7 +21,7 @@ extern "C" void MIX_setpitch(int voice, int pitch)
+     if (psmv->prss == 0) {
+         int method;
+ 
+-        psmv->prss = static_cast<SFILTERNODE*>(SNDMEMI_allocz(0x30));
++        psmv->prss = static_cast<SFILTERNODE*>(SNDMEMI_allocz(0x30 + 3 * 8) /* PORT: room for wider pointers */);
+         method = ps2_ptr_cast<SNDGSRESAMPLE*>(&sndgs)->resamplequality >= 50;
+         psmv->prss->restorefn = 0;
+         psmv->prss->priority = 3;
+diff --git a/src/sound/asyncsys.cpp b/src/sound/asyncsys.cpp
+index 0b1d5c5..bc2e62f 100644
+--- a/src/sound/asyncsys.cpp
++++ b/src/sound/asyncsys.cpp
+@@ -35,7 +35,7 @@ void cAsyncSys::ASYNCSYS_StartLoad()
+     if (!mBusy && !mBankID.Empty()) {
+         mBusy = 1;
+         ASYNCSYS_OnBeginAsyncLoad(mBankID.Peek());
+-        mHandle = ASYNCFILE_loadat(mFilename[mFilenameIndex.Peek()], (void*)mBufferPtr.Peek(), mBufferSize.Peek());
++        mHandle = ASYNCFILE_loadat(mFilename[mFilenameIndex.Peek()], ps2_ptr_cast<void*>(mBufferPtr.Peek()), mBufferSize.Peek());
+     }
+ }
+ 
+@@ -60,7 +60,7 @@ void cAsyncSys::ASYNCSYS_QueueLoad(char* pFilename, int bankID, void* buffer, in
+     mBankID.Push(bankID);
+     libc__strcpy_newlib_(mFilename[mFileIndex], pFilename);
+     mFilenameIndex.Push(mFileIndex++);
+-    mBufferPtr.Push((int)buffer);
++    mBufferPtr.Push(ps2_ptr_cast<int>(buffer));
+     mBufferSize.Push(size);
+     if (mFileIndex >= 4) {
+         mFileIndex = 0;
+diff --git a/src/sound/bankmanager.cpp b/src/sound/bankmanager.cpp
+index 24a6a0b..f1f94f5 100644
+--- a/src/sound/bankmanager.cpp
++++ b/src/sound/bankmanager.cpp
+@@ -74,7 +74,7 @@ void cBankInstance::SyncLoad(char* Filename, int mainMemFlag)
+ {
+     Unload();
+     void* Data = REAL__loadfileadr_(Filename, mainMemFlag);
+-    SoundSys->Unknown_2((int)Data, "(int)Data", "source/sound/newsound/bankmanager.cpp", 82);
++    SoundSys->Unknown_2(ps2_ptr_cast<int>(Data), "(int)Data", "source/sound/newsound/bankmanager.cpp", 82);
+     AddBank(Data, mainMemFlag ? 0 : 0x10, MEM_size(Data));
+ }
+ 
 diff --git a/src/sound/bankmonitor.cpp b/src/sound/bankmonitor.cpp
 index cd53078..274c9ad 100644
 --- a/src/sound/bankmonitor.cpp
@@ -9624,6 +10162,32 @@ index 5bd6f01..f7b5820 100644
  extern int gNumNews; // how many entries gNews has
  
  // What the rider keeps at 0x394 (ai/boarderstate.h declares it as another type).
+diff --git a/src/sound/soundsys.cpp b/src/sound/soundsys.cpp
+index 57288dd..cc9b3a4 100644
+--- a/src/sound/soundsys.cpp
++++ b/src/sound/soundsys.cpp
+@@ -46,7 +46,7 @@ cSoundSys::cSoundSys(int MaxBanks, int numStreams)
+     opts.Unknown21 = 16;
+     opts.Unknown2C = 0;
+     SNDSYS_setopts(&opts);
+-    SNDSYSI_init(this, sizeof(mHeap), 6);
++    SNDSYSI_init(mHeap, sizeof(mHeap), 6); // PORT: the vtable comes first here, so not this
+ }
+ 
+ cSoundSys::~cSoundSys()
+diff --git a/src/sound/soundsys.h b/src/sound/soundsys.h
+index c0a601c..7c99e57 100644
+--- a/src/sound/soundsys.h
++++ b/src/sound/soundsys.h
+@@ -54,7 +54,7 @@ public:
+     virtual void Unknown_2(int passed, const char* test, const char* file, int line) = 0;
+     virtual unsigned int SndRand() = 0;
+ 
+-    /* 0x00000 */ char mHeap[0x32000]; // the sound library's heap (descriptive name)
++    /* 0x00000 */ char mHeap[0x32000 * 2]; // PORT: twice retail's, as pointers are wider here; // the sound library's heap (descriptive name)
+     /* 0x32000 */ // vtable pointer
+ };
+ 
 diff --git a/src/sound/speechsys.cpp b/src/sound/speechsys.cpp
 index dc08479..8ebb624 100644
 --- a/src/sound/speechsys.cpp
@@ -10100,6 +10664,21 @@ index 4347ef6..6c736c2 100644
      if (*text == '"') {
          text++;
      }
+diff --git a/src/util/huffwrite.cpp b/src/util/huffwrite.cpp
+index 43925f1..8b8cd29 100644
+--- a/src/util/huffwrite.cpp
++++ b/src/util/huffwrite.cpp
+@@ -859,8 +859,8 @@ void HUFF_pack(HuffEncodeContext* EC, HUFFMemStruct* dest, unsigned int opt)
+         }
+ 
+         // Nothing reads curpc, but retail keeps it: without it the function drops from 99.96 to 98.1%.
+-        if (((int) bptr1- (int) EC->buffer) >= (int)(EC->plen+curpc)) {
+-            curpc = (int) bptr1 - (int) EC->buffer - EC->plen;
++        if (((int)(bptr1 - EC->buffer)) >= (int)(EC->plen+curpc)) {
++            curpc = (int)(bptr1 - EC->buffer) - EC->plen;
+         }
+     }
+ 
 diff --git a/src/util/menu.cpp b/src/util/menu.cpp
 index 7379566..e8928d8 100644
 --- a/src/util/menu.cpp

@@ -1,10 +1,10 @@
 // SSX's films, natively (mpeg_video.h; SSX 3's port's decoder): an MPEG-2 video decoder for the subset the game's MPC movies use.
 //
 // What it decodes (ISO 13818-2): sequence headers with their quantiser matrices, the sequence and picture coding
-// extensions, quant matrix extensions, and frame pictures (I, P, B) whose macroblocks use frame prediction and frame
-// DCT (frame_pred_frame_dct 1, which every picture of the game's movies has): half-pel motion compensation, both
-// coefficient tables (B.14 and B.15), MPEG-2 escapes, linear or non-linear quantiser scales and mismatch control.
-// Field pictures, field prediction, dual prime and the alternate scan aren't there (logged once if a stream asks).
+// extensions, quant matrix extensions, and frame pictures (I, P, B) with half-pel motion compensation, both coefficient
+// tables (B.14 and B.15), MPEG-2 escapes, linear or non-linear quantiser scales and mismatch control. SSX's films are
+// interlaced, unlike the later games', so their macroblocks can be predicted and transformed by field (frame_motion_type,
+// dct_type) and use the alternate scan. Field pictures and dual prime aren't there (logged once if a stream asks).
 // The VLC tables are Annex B's, written out as their bit strings.
 #include "../core/sys_alloc.h"
 #include "mpeg_video.h"
@@ -202,6 +202,10 @@ const uint8_t kZigzag[64] = {
     41, 34, 27, 20, 13, 6,  7,  14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23,
     30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
 };
+// The alternate scan (figure 7-3), for interlaced pictures.
+constexpr uint8_t kAlternateScan[64] = {
+    0,  8,  16, 24, 1,  9,  2,  10, 17, 25, 32, 40, 48, 56, 57, 49, 41, 33, 26, 18, 3,  11, 4,  12, 19, 27, 34, 42, 50, 58, 35, 43,
+    51, 59, 20, 28, 5,  13, 6,  14, 21, 29, 36, 44, 52, 60, 37, 45, 53, 61, 22, 30, 7,  15, 23, 31, 38, 46, 54, 62, 39, 47, 55, 63};
 
 const uint8_t kDefaultIntraMatrix[64] = {
     8,  16, 19, 22, 26, 27, 29, 34, 16, 16, 22, 24, 27, 29, 34, 37, 19, 22, 26, 27, 29, 34,
@@ -291,9 +295,8 @@ struct Decoder {
     // Slice and macroblock state.
     int quantScale = 0;
     int dcPred[3] = {0, 0, 0};
-    int pmv[2][2] = {{0, 0}, {0, 0}};  // [direction][h, v] (frame prediction: one vector each)
+    int pmv[2][2][2] = {}; // the last vectors: [first, second][forward, backward][x, y]
     int lastType = 0;
-    int lastMv[2][2] = {{0, 0}, {0, 0}};
 
     // Frames: the two references and the B picture being decoded.
     Frame frames[3];
@@ -470,8 +473,39 @@ struct Decoder {
         }
     }
 
-    // The prediction of macroblock (mx, my) from the references the type names, with the vectors in mv.
-    void predict(int type, const int mv[2][2], int mx, int my, uint8_t py[256], uint8_t pcb[64], uint8_t pcr[64])
+    // A field of a block, 'size' wide and half as high, from one field of the reference: y and mvy are in lines of a field.
+    static void predict_field(const port::sys_vector<uint8_t>& ref, int stride, int planeH, int field, int x, int y, int mvx,
+                              int mvy, int size, int outField, uint8_t* out, bool average)
+    {
+        const int ix = x + (mvx >> 1), iy = y + (mvy >> 1), hx = mvx & 1, hy = mvy & 1, lines = planeH / 2;
+        auto at = [&](int px, int py) -> int {
+            px = px < 0 ? 0 : px >= stride ? stride - 1 : px;
+            py = py < 0 ? 0 : py >= lines ? lines - 1 : py;
+            return ref[(size_t)(py * 2 + field) * stride + px];
+        };
+        for (int j = 0; j < size / 2; j++) {
+            for (int i = 0; i < size; i++) {
+                const int px = ix + i, py = iy + j;
+                int v;
+                if (!hx && !hy) v = at(px, py);
+                else if (hx && !hy) v = (at(px, py) + at(px + 1, py) + 1) >> 1;
+                else if (!hx && hy) v = (at(px, py) + at(px, py + 1) + 1) >> 1;
+                else v = (at(px, py) + at(px + 1, py) + at(px, py + 1) + at(px + 1, py + 1) + 2) >> 2;
+                uint8_t& o = out[(j * 2 + outField) * size + i];
+                o = average ? (uint8_t)((o + v + 1) >> 1) : (uint8_t)v;
+            }
+        }
+    }
+
+    // A macroblock's vectors: one for the frame, or one for each of its fields and which field that is taken from.
+    struct Motion {
+        bool fields = false;
+        int mv[2][2][2] = {}; // [field][forward, backward][x, y]
+        int from[2][2] = {};
+    };
+
+    // The prediction of macroblock (mx, my) from the references the type names.
+    void predict(int type, const Motion& m, int mx, int my, uint8_t py[256], uint8_t pcb[64], uint8_t pcr[64])
     {
         int stride = mbWidth * 16, cstride = mbWidth * 8, h = mbHeight * 16, ch = mbHeight * 8;
         bool any = false;
@@ -481,7 +515,17 @@ struct Decoder {
             if (codingType == 2 && d == 0) r = future; // a P picture predicts from the latest reference
             if (r < 0) continue;
             const Frame& f = frames[r];
-            int vx = mv[d][0], vy = mv[d][1];
+            if (m.fields) {
+                for (int field = 0; field < 2; field++) {
+                    const int vx = m.mv[field][d][0], vy = m.mv[field][d][1], from = m.from[field][d];
+                    predict_field(f.y, stride, h, from, mx * 16, my * 8, vx, vy, 16, field, py, any);
+                    predict_field(f.cb, cstride, ch, from, mx * 8, my * 4, vx / 2, vy / 2, 8, field, pcb, any);
+                    predict_field(f.cr, cstride, ch, from, mx * 8, my * 4, vx / 2, vy / 2, 8, field, pcr, any);
+                }
+                any = true;
+                continue;
+            }
+            int vx = m.mv[0][d][0], vy = m.mv[0][d][1];
             predict_plane(f.y, stride, h, mx * 16, my * 16, vx, vy, 16, py, any);
             int cx = vx / 2, cy = vy / 2;  // the chroma vector: half, truncated toward zero
             predict_plane(f.cb, cstride, ch, mx * 8, my * 8, cx, cy, 8, pcb, any);
@@ -546,7 +590,7 @@ struct Decoder {
             first = false;
             i += run;
             if (i > 63) return false;
-            int p = kZigzag[i];
+            int p = alternateScan ? kAlternateScan[i] : kZigzag[i];
             int scale = qScaleType ? kNonLinearScale[quantScale] : quantScale * 2;
             int value;
             if (intra) {
@@ -582,32 +626,46 @@ struct Decoder {
         int delta = ((code < 0 ? -code : code) - 1) * (1 << rsize) + residual + 1;
         return code < 0 ? -delta : delta;
     }
-    void motion_vector(int d)
+    // Reads vector r (of the first or second field) of direction d. Vectors of fields count their lines in fields, and are
+    // kept as for the frame.
+    void motion_vector(int r, int d, bool field)
     {
         for (int c = 0; c < 2; c++) {
             int fc = fcode[d][c];
             int rsize = fc - 1;
             int f = 1 << rsize;
             int low = -16 * f, high = 16 * f - 1, range = 32 * f;
-            int v = pmv[d][c] + motion_delta(fc);
+            const bool halved = field && c == 1;
+            int v = (halved ? pmv[r][d][c] >> 1 : pmv[r][d][c]) + motion_delta(fc);
             if (v < low) v += range;
             if (v > high) v -= range;
-            pmv[d][c] = v;
+            pmv[r][d][c] = halved ? v * 2 : v;
         }
+    }
+    void motion_vectors(int d, Motion& m)
+    {
+        for (int r = 0; r < (m.fields ? 2 : 1); r++) {
+            if (m.fields) m.from[r][d] = (int)get(1);
+            motion_vector(r, d, m.fields);
+            m.mv[r][d][0] = pmv[r][d][0];
+            m.mv[r][d][1] = m.fields ? pmv[r][d][1] >> 1 : pmv[r][d][1];
+        }
+        if (!m.fields) memcpy(pmv[1][d], pmv[0][d], sizeof(pmv[1][d]));
     }
 
     // ---- macroblocks and slices ----
     void write_macroblock(Frame& out, int mx, int my, const uint8_t py[256], const uint8_t pcb[64],
-                          const uint8_t pcr[64], const int blocks[6][64], int pattern, bool intra)
+                          const uint8_t pcr[64], const int blocks[6][64], int pattern, bool intra, bool fieldDct)
     {
         int stride = mbWidth * 16, cstride = mbWidth * 8;
         for (int b = 0; b < 4; b++) {
             bool coded = (pattern >> (5 - b)) & 1;
             int bx = (b & 1) * 8, by = (b >> 1) * 8;
             for (int j = 0; j < 8; j++) {
-                uint8_t* row = &out.y[(size_t)(my * 16 + by + j) * stride + mx * 16 + bx];
+                const int line = fieldDct ? (b >> 1) + j * 2 : by + j;
+                uint8_t* row = &out.y[(size_t)(my * 16 + line) * stride + mx * 16 + bx];
                 for (int i = 0; i < 8; i++) {
-                    int v = intra ? 0 : py[(by + j) * 16 + bx + i];
+                    int v = intra ? 0 : py[line * 16 + bx + i];
                     if (coded || intra) v += blocks[b][j * 8 + i];
                     row[i] = clamp8(v);
                 }
@@ -634,16 +692,16 @@ struct Decoder {
         uint8_t py[256], pcb[64], pcr[64];
         static const int kNone[6][64] = {};
         int type;
-        int mv[2][2] = {{0, 0}, {0, 0}};
+        Motion mv;
         if (codingType == 2) {
             type = kForward;  // a P picture's skipped macroblock: the reference, no motion
-            pmv[0][0] = pmv[0][1] = pmv[1][0] = pmv[1][1] = 0;
+            memset(pmv, 0, sizeof(pmv));
         } else {
-            type = lastType & (kForward | kBackward);  // a B picture's: as the last macroblock
-            memcpy(mv, lastMv, sizeof(mv));
+            type = lastType & (kForward | kBackward);  // a B picture's: as the last macroblock, by the frame
+            memcpy(mv.mv, pmv, sizeof(mv.mv));
         }
         predict(type, mv, mx, my, py, pcb, pcr);
-        write_macroblock(out, mx, my, py, pcb, pcr, kNone, 0, false);
+        write_macroblock(out, mx, my, py, pcb, pcr, kNone, 0, false, false);
         dcPred[0] = dcPred[1] = dcPred[2] = 1 << (7 + dcPrecision);
     }
 
@@ -655,7 +713,7 @@ struct Decoder {
         quantScale = (int)get(5);
         while (get(1)) get(8);  // extra information
         dcPred[0] = dcPred[1] = dcPred[2] = 1 << (7 + dcPrecision);
-        pmv[0][0] = pmv[0][1] = pmv[1][0] = pmv[1][1] = 0;
+        memset(pmv, 0, sizeof(pmv));
         int address = row * mbWidth - 1;
         bool firstInSlice = true;
         while (!broken) {
@@ -691,23 +749,22 @@ struct Decoder {
                 broken = true;
                 return;
             }
+            Motion mv;
+            bool fieldDct = false;
             if (!framePredFrameDct) {
-                // frame_motion_type and dct_type: not in the game's movies.
-                broken = true;
-                return;
+                if (type & (kForward | kBackward)) {
+                    const int motionType = (int)get(2);
+                    if (motionType != 1 && motionType != 2) { // dual prime: only in streams without B pictures
+                        broken = true;
+                        return;
+                    }
+                    mv.fields = motionType == 1;
+                }
+                if (type & (kIntra | kPattern)) fieldDct = get(1) != 0;
             }
             if (type & kQuant) quantScale = (int)get(5);
-            int mv[2][2] = {{0, 0}, {0, 0}};
-            if (type & kForward) {
-                motion_vector(0);
-                mv[0][0] = pmv[0][0];
-                mv[0][1] = pmv[0][1];
-            }
-            if (type & kBackward) {
-                motion_vector(1);
-                mv[1][0] = pmv[1][0];
-                mv[1][1] = pmv[1][1];
-            }
+            if (type & kForward) motion_vectors(0, mv);
+            if (type & kBackward) motion_vectors(1, mv);
             int pattern = 0;
             if (type & kIntra) {
                 pattern = 63;
@@ -720,11 +777,11 @@ struct Decoder {
             }
             bool intra = (type & kIntra) != 0;
             if (intra) {
-                pmv[0][0] = pmv[0][1] = pmv[1][0] = pmv[1][1] = 0;
+                memset(pmv, 0, sizeof(pmv));
             } else {
                 dcPred[0] = dcPred[1] = dcPred[2] = 1 << (7 + dcPrecision);
                 if (codingType == 2 && !(type & kForward)) {
-                    pmv[0][0] = pmv[0][1] = pmv[1][0] = pmv[1][1] = 0;  // no motion: the vectors start again
+                    memset(pmv, 0, sizeof(pmv));  // no motion: the vectors start again
                     type |= kForward;  // predicted from the reference with a zero vector
                 }
             }
@@ -740,9 +797,8 @@ struct Decoder {
             int mx = address % mbWidth, my = address / mbWidth;
             uint8_t py[256], pcb[64], pcr[64];
             if (!intra) predict(type, mv, mx, my, py, pcb, pcr);
-            write_macroblock(out, mx, my, py, pcb, pcr, blocks, pattern, intra);
+            write_macroblock(out, mx, my, py, pcb, pcr, blocks, pattern, intra, fieldDct);
             lastType = type;
-            memcpy(lastMv, mv, sizeof(mv));
         }
     }
 
@@ -781,9 +837,9 @@ struct Decoder {
             break;
         }
         static bool warned = false;
-        if (!warned && (pictureStructure != 3 || alternateScan)) {
+        if (!warned && (pictureStructure != 3)) {
             warned = true;
-            PORT_LOGW("movie: a picture uses field structure or the alternate scan, which aren't decoded");
+            PORT_LOGW("movie: a picture uses field structure, which isn't decoded");
         }
         broken = false;
         for (;;) {
