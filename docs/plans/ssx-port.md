@@ -1,9 +1,11 @@
 # SSX (2000) port: plan
 
 Status: **under way** (2026-12-27); the route is ADR 0009. Steps 0 to 2 are done, and most of 3 and 4: the menus, a course and its
-riders are drawn, with sound. What is left, and where each thing stands, is in [../ssx-port-todo.md](../ssx-port-todo.md).
+riders are drawn, with sound, and races can be ridden to their end. What is left, and where each thing stands, is in [../ssx-port-todo.md](../ssx-port-todo.md).
 
-To see it: `--play=ssx --frames=1200 --game-keys=start@690,start@720,start@760,start@800` ends on rider select.
+To see it: `--play=ssx --game-option=quick_race=1` goes through the menus to a race and rides it by itself, pushing forward only.
+`test_course=<n>` picks the course (`games/ssx/port/game/port_game.h`), `test_finish=<n>` ends each race after n seconds and
+`test_speed=4` with vsync off in the scratch settings runs it all four times as fast.
 
 **In short:** take SSX Tricky's port as the start, not SSX 3's. SSX is the same engine a year younger.
 

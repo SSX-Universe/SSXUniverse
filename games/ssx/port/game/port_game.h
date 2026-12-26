@@ -19,9 +19,9 @@ bool quit_requested();
 // The shape the picture is shown at (the launcher's Display > Aspect ratio), width over height; 4:3 when not known.
 float display_aspect();
 
-// The course a test run wants (--game-option=test_course=<n>, a tVenue: 0 Garibaldi, 1 Snowdream, 2 Elysium Alps,
-// 3 Mesablanca, 4 Merqury City, 5 Aloha Ice Jam, 6 Pipedream, 7 Untracked, 8 Tokyo Megaplex, 11 Alaska), whichever the
-// menu chose and whether it is open yet; -1 for the menu's.
+// The course a test run wants (--game-option=test_course=<n>, its place in main/gamedata.cpp's list: 0 Snowdream, 1 Mesablanca,
+// 3 Pipedream, 4 Tokyo Megaplex, 5 Elysium Alps, 6 Aloha Ice Jam, 8 Merqury City, 9 Untracked), whichever the menu chose and
+// whether it is open yet; -1 for the menu's.
 int test_course();
 // How many times as fast a test run plays (--game-option=test_speed=<n>, 1 to 16; vsync has to be off in its settings).
 // The same updates, only sooner; the sound is not sped up.

@@ -7207,7 +7207,7 @@ index cc8ba4c..923e093 100644
  };
  
 diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
-index e36dc40..8d4469c 100644
+index e36dc40..52083d3 100644
 --- a/src/main/gamedata.cpp
 +++ b/src/main/gamedata.cpp
 @@ -12,8 +12,14 @@ struct tTip {
@@ -7234,6 +7234,15 @@ index e36dc40..8d4469c 100644
  extern "C" char* libc__strcpy_newlib_(char* to, const char* from);
  int compareTips(const struct tUnknown27BFE8* first, const struct tUnknown27BFE8* second);
  extern "C" void func_0025A770(void* base, int count, int size, int (*compare)(const void*, const void*));
+@@ -310,7 +316,7 @@ void cGameData::shuffleTips()
+                   ps2_ptr_cast<int (*)(const void*, const void*)>(compareTips));
+     for (int i = 69; i >= 0; i--) {
+         *order = 0;
+-        order -= 3;
++        order -= sizeof(tTip) / sizeof(int); // PORT: was 3, but the text is a pointer
+     }
+ }
+ 
 @@ -394,7 +400,7 @@ bool cGameData::hasCareer(int player)
  
  int cGameData::takeSoundOptions()
@@ -12664,7 +12673,7 @@ index eab549f..42cb0fa 100644
      /* 0x3F4 */ int ViewStart; // descriptive name
      /* 0x3F8 */ int ScrollTicks; // descriptive name
 diff --git a/src/ui/textblock.cpp b/src/ui/textblock.cpp
-index 2ef9a8e..adccf11 100644
+index 2ef9a8e..2427ed5 100644
 --- a/src/ui/textblock.cpp
 +++ b/src/ui/textblock.cpp
 @@ -10,7 +10,7 @@
@@ -12676,6 +12685,19 @@ index 2ef9a8e..adccf11 100644
  int textLength(const unsigned short* text); // the length of a 16-bit string
  unsigned short* copyText(unsigned short* dest, const unsigned short* src); // copies a 16-bit string
  unsigned short* widenText(unsigned short* dest, const char* src); // widens a string
+@@ -175,7 +175,12 @@ int cUnknown19AA08::addText(const char* text)
+     if (length <= 0) {
+         return wrapText();
+     }
++#ifdef SSX1_PORT // PORT: with the end, which retail took from whatever lay after the copy
++    unsigned short* wide = new ("temp", 0x10) unsigned short[length + 1];
++    wide[length] = 0;
++#else
+     unsigned short* wide = new ("temp", 0x10) unsigned short[length];
++#endif
+     widenText(wide, text);
+     int result = addText(wide);
+     delete[] wide;
 diff --git a/src/util/bxps2memcard.cpp b/src/util/bxps2memcard.cpp
 index 451f4a9..bae8db7 100644
 --- a/src/util/bxps2memcard.cpp

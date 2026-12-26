@@ -11,22 +11,19 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Race | Ride a first race to the finish | next | The first course loads, its fly-over plays and the riders stand at the gate. The countdown, the riding, the HUD, the finish and what comes after it have not been seen yet. |
-| Race | The other courses, showoffs, practice, lessons, the world circuit and two players | open | Only Snowdream has been loaded. |
+| Race | Showoffs, practice, lessons, the world circuit and two players | open | Only single races have been ridden. |
 | Race | Replays | open | They are recorded; none has been watched. |
-| Code | PS2 byte offsets still in the code | open | Places that find a rider's or a camera's values by their distance on the PS2, which is another one here. Each found so far crashed or did nothing (no sound, no course). The ones known are the scripts' view of a rider (`tScriptRider`), the speakers' angles, the finish line's camera and the HUD's score. |
+| Code | What counts on the PS2's sizes | open | Places that find something by its distance on the PS2, or step through records of its size: pointers take twice the room here, and bit fields after a byte more. All the stand-in records and steps have been gone through; left is the speakers' angles for sound. |
 
 ### Rendering
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Rendering | Snow spray, particles and falling snow | next | Tricky's drawing can be taken over: the records are the same. |
-| Rendering | Light flares and the sun's glare | open | Three squares to a light, with a texture of its own. |
 | Rendering | Fades to black | open | Screens cut instead: the picture's alpha isn't used yet. |
+| Rendering | The race's menus in wide pictures | next | The start list, the results and the records are a 4:3 panel in the middle. |
+| Rendering | The HUD in wide pictures | open | It stands where it does at 4:3, away from the sides. |
 | Rendering | The last picture dissolving into the next | open | At some camera cuts, as in Tricky. |
 | Rendering | The rider on character select | open | The panel stays empty; to find out whether they load late or not at all. |
-| Rendering | The sky | open | It is black above Snowdream; to be compared with the original. |
-| Rendering | The HUD and the race's menus in wide pictures | open | The menus, the flash and the loading screen fill 16:9; nothing of a race has been looked at. |
 | Rendering | Sharper fonts | open | As Tricky's. |
 
 ### Sound
@@ -54,9 +51,8 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Tools | Start straight in a race | open | `quick_race`, as SSX 3's: a test needs 45 seconds of menus to reach the gate now. |
-| Testing | Leaving and playing again, long runs | open | Not tried since the game's memory went over to the system's own allocator. |
-| Testing | Direct3D 12, Android | open | The new drawing has been seen on Vulkan only. |
+| Testing | Long runs | open | Five short races in a row and leaving and playing again work; memory has not been watched. |
+| Testing | Android | open | Not built with the new drawing yet. |
 | Decomp | Findings for the decomp's session | open | Wrong types and names found while porting, to be sent. |
 | Decomp | Its licence | waiting for the owner | The repository has no licence file. |
 
@@ -77,9 +73,13 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Sound | No sound at all | The volumes were read from the wrong place. |
 | Menus | The backdrop and panels end inside a wide picture | The backdrop is drawn larger and the panels reach the side; the camera and buttons stay. |
 | Menus | The flash covered only 4:3 | It covers the whole picture. |
-| Race | The loading screen crashed | Several causes. The game's memory is the system's own allocator now. |
+| Race | The loading screen crashed | Several causes, the last of them the tips: some pointed nowhere, so it depended on the tip. The game's memory is the system's own allocator now. |
 | Rendering | The course: snow with its light, models, crowd | Drawn natively, as meshes that stay on the graphics card. |
 | Rendering | The riders and their shadows | Turned into plain meshes once, when they are loaded. The shadows haven't been looked at closely. |
+| Rendering | Trails, spray, falling snow, the lights' halos | Halos fade when hidden; the original made one of their three squares smaller instead. |
+| Rendering | Loading screens in wide pictures | The picture is stretched across, as the owner asked. |
+| Race | A race from the gate to the records, and on to the next | Tried by a stand-in that only pushes forward. It has reached the finish on Snowdream; the other seven courses load and ran for their first half minute or so. |
+| Controls | Tricks | The buttons for them were read wrongly; not tried by hand yet. |
 
 ## Done
 

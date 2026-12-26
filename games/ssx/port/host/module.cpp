@@ -187,8 +187,7 @@ int test_course()
     if (value.empty()) return -1;
     char* end = nullptr;
     const long course = strtol(value.c_str(), &end, 10);
-    // 9, the Big Air Dome, was never finished and has no files.
-    return *end == 0 && course >= 0 && course <= 11 && course != 9 ? (int)course : -1;
+    return *end == 0 && course >= 0 && course <= 9 && course != 2 && course != 7 ? (int)course : -1; // those have no files
 }
 
 bool option_on(const char* key)
