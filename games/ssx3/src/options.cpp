@@ -24,6 +24,8 @@ const std::vector<Option>& Options() {
       // Riders keep their full model at any distance. The PS2 drew simpler ones from 6 m and 10 m,
       // and some of the simplest are the wrong colour on the disc itself.
       {"rider_detail", "Rider detail", false, {{"original", "Original"}, {"high", "High"}}, "high", kGraphics},
+      // Riders' shadows on boxes, rails, roofs and other things of the course; the PS2 drew them on the snow only.
+      {"prop_shadows", "Rider shadows on objects", true, {}, "", kGraphics},
       // Riders in a single event race, the player included; career, two-player and other events keep theirs.
       // Read as each event is set up.
       {"race_riders", "Race riders", false,

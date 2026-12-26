@@ -46,6 +46,7 @@ cIrradiance* getInstanceLights(tInstanceRecord* instance); // render/irradiance 
 #include "chain_check.h"
 #include "../core/log.h"
 #include "graphics_man_internal.h"
+#include "port_game.h"
 
 using port::gfx::Vertex;
 
@@ -340,6 +341,135 @@ void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& 
     port::gfx::add_vertex_job(job);
 }
 
+// ---- riders' shadows on models ----------------------------------------------------------------------------------
+//
+// The PS2 drew them on the snow only (portDrawPatchProjTex): on a box, a rail or a roof a rider had none. This is the
+// same pass over the model's triangles that lie in a shadow's square.
+
+constexpr float kShadowReach = 3000.0f; // as far below the rider as the game's own clip matrix lets them reach
+constexpr float kShadowOver = 25.0f;    // a rail or a board pressed into the snow is a little above the lowest point
+
+struct ModelShadow {
+    int texture;
+    port::gfx::ShadowSquare square;
+};
+
+// The current view's shadows (cGame::render has the riders add theirs before it draws the models).
+const port::sys_vector<ModelShadow>& model_shadows(const cPS2GraphicsMan* gm)
+{
+    static port::sys_vector<ModelShadow> shadows;
+    static unsigned frame = ~0u, view = ~0u;
+    static int count = -1;
+    if (frame != port::gfx::frame_count() || view != (unsigned)gm->mViewIndex || count != (int)gm->mNumShdw) {
+        frame = port::gfx::frame_count();
+        view = (unsigned)gm->mViewIndex;
+        count = (int)gm->mNumShdw;
+        shadows.clear();
+        if (count > 0 && port::option_on("prop_shadows", true) && !PORT_ENV_ONCE("SSX3AR_NO_SHADOWS")) {
+            for (int i = 0; i < count; i++) {
+                ModelShadow s;
+                s.texture = gm->mShdwRend[i].mShdwTexID;
+                if (s.texture >= 0 && port::gfx::get_shadow_square(s.texture, s.square)) shadows.push_back(s);
+            }
+        }
+    }
+    return shadows;
+}
+
+bool shadow_touches(const port::gfx::ShadowSquare& sq, const float* least, const float* most)
+{
+    return most[0] >= sq.centreX - sq.half && least[0] <= sq.centreX + sq.half && most[1] >= sq.centreY - sq.half &&
+           least[1] <= sq.centreY + sq.half && most[2] >= sq.low - kShadowReach && least[2] <= sq.low + kShadowOver;
+}
+
+// The shadow over a chain that has just been drawn through matrix.
+void draw_shadow_on(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& matrix, const ModelShadow& shadow)
+{
+    const float unit = 1.0f / 32767.0f;
+    const port::gfx::ShadowSquare& sq = shadow.square;
+    const port::gfx::Rows world = port::gfx::load_rows(matrix.Matrix.M);
+    const port::gfx::ClipMap cm = port::gfx::clip_map(gm);
+    const port::gfx::Rows clip = port::gfx::multiply(world, port::gfx::load_rows(cm.m)); // as draw_chain, to the bit
+    struct Corner {
+        const ModelVertex* v;
+        float at[4];
+        float alpha;
+    };
+    static port::sys_vector<Corner> corners;
+    static port::sys_vector<Corner> strip;
+    corners.clear();
+    for (const ModelBatch& batch : chain.batches) {
+        int first = 0;
+        for (int len : batch.strips) {
+            if (len < 3 || first + len > (int)batch.vertices.size()) {
+                first += len;
+                continue;
+            }
+            strip.resize(len);
+            for (int i = 0; i < len; i++) {
+                Corner& c = strip[i];
+                c.v = &batch.vertices[first + i];
+                _mm_storeu_ps(c.at, port::gfx::transform(world, c.v->pos[0] * unit, c.v->pos[1] * unit, c.v->pos[2] * unit));
+                // Nothing above the rider's feet is in their shadow.
+                const float over = c.at[2] - sq.low;
+                c.alpha = over <= kShadowOver ? 1.0f : over >= 2.0f * kShadowOver ? 0.0f : 2.0f - over / kShadowOver;
+            }
+            first += len;
+            for (int i = 0; i + 2 < len; i++) {
+                const Corner *a = &strip[i], *b = &strip[i + 1], *c = &strip[i + 2];
+                float least[3], most[3];
+                for (int k = 0; k < 3; k++) {
+                    least[k] = fminf(a->at[k], fminf(b->at[k], c->at[k]));
+                    most[k] = fmaxf(a->at[k], fmaxf(b->at[k], c->at[k]));
+                }
+                if (!shadow_touches(sq, least, most)) continue;
+                // Straight down, a wall gets only streaks.
+                const float e[3] = {b->at[0] - a->at[0], b->at[1] - a->at[1], b->at[2] - a->at[2]};
+                const float f[3] = {c->at[0] - a->at[0], c->at[1] - a->at[1], c->at[2] - a->at[2]};
+                const float n[3] = {e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]};
+                const float length = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                if (length <= 0.0f) continue;
+                const float steep = (fabsf(n[2]) / length - 0.1f) / 0.25f;
+                if (steep <= 0.0f) continue;
+                for (const Corner* p : {a, b, c}) {
+                    corners.push_back(*p);
+                    corners.back().alpha *= steep < 1.0f ? steep : 1.0f;
+                }
+            }
+        }
+    }
+    if (corners.empty()) return;
+    port::gfx::draw_tag = 4;
+    port::gfx::overlay_next = true;
+    port::gfx::keep_alpha_next = true;
+    gm->PushDrawState();
+    // As portDrawPatchProjTex, which says why.
+    sDrawState* st = gm->m_pCurrentDrawState;
+    st->m_textureState.m_texid[0] = shadow.texture;
+    st->m_textureState.m_texid[1] = -1;
+    st->clampMode(3, 0);
+    st->blendMode(9);
+    st->depthMaskMode(1);
+    st->depthTestMode(1);
+    st->alphaTestMode(0);
+    st->alphaSortMode(0);
+    st->alphaSortRef(0);
+    Vertex* v = port::gfx::queue_draw(gm, port::gfx::kTriangles, true, (int)corners.size());
+    for (const Corner& c : corners) {
+        _mm_storeu_ps(&v->x, port::gfx::transform(clip, c.v->pos[0] * unit, c.v->pos[1] * unit, c.v->pos[2] * unit));
+        v->z -= v->w * 1.0e-6f; // some strips' triangles go the other way round, which may round their depth differently
+        v->s = (c.at[0] - sq.centreX) / sq.half * 0.5f + 0.5f;
+        v->t = (c.at[1] - sq.centreY) / sq.half * 0.5f + 0.5f;
+        v->r = v->g = v->b = 128.0f * c.alpha;
+        v->a = 255.0f;
+        v++;
+    }
+    gm->PopDrawState();
+    port::gfx::overlay_next = false;
+    port::gfx::keep_alpha_next = false;
+    port::gfx::draw_tag = 0;
+}
+
 } // namespace
 
 // Retail's RenderModel with the packets replaced by native draws: the same clipping, mesh matrices and per-context
@@ -444,6 +574,13 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
         PushDrawState();
         m_pCurrentDrawState->setDrawLayer(7);
         m_pCurrentDrawState->depthMaskMode(1);
+    }
+    static port::sys_vector<ModelShadow> shadows; // those over this model
+    shadows.clear();
+    if (alpha >= 1.0f && !(model->m_iFlags & 8)) {
+        for (const ModelShadow& s : model_shadows(this)) {
+            if (shadow_touches(s.square, &instance->m_fvMin.x, &instance->m_fvMax.x)) shadows.push_back(s);
+        }
     }
     const tMeshHeirarchyRecord* hier = hierarchy;
     for (int i = 0; i < numMeshes; i++, hier++) {
@@ -556,6 +693,10 @@ void cPS2GraphicsMan::RenderModel(const tInstanceRecord* instance, const tMateri
                 rs->alphaTestMode(0);
                 draw_chain(this, *dc, matrix, world, alpha, irradiance, &reflect);
                 PopDrawState();
+            }
+            // Not on what is cut out or seen through, whose holes would get it too.
+            if (!blended && (matFlags & 0x660000) != 0x20000) {
+                for (const ModelShadow& s : shadows) draw_shadow_on(this, *dc, matrix, s);
             }
         }
     }

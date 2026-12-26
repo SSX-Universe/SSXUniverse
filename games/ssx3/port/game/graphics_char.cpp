@@ -707,6 +707,7 @@ void port::gfx::finish_shadow(cPS2GraphicsMan* gm)
     square.centreX = (lo[0] + hi[0]) * 0.5f;
     square.centreY = (lo[1] + hi[1]) * 0.5f;
     square.half = (spanX > spanY ? spanX : spanY) * 0.5f + 70.0f;
+    square.low = lo[2];
     port::gfx::set_shadow_square(port::gfx::current_target(), square);
     // Straight down onto the square, all at one depth.
     const float scale = 1.0f / square.half;

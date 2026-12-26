@@ -119,6 +119,7 @@ float irradiance_colour(float value);
 // shadow texture covers, recorded for the texture; the ground pass maps points into it.
 struct ShadowSquare {
     float centreX, centreY, half;
+    float low; // the rider's lowest point
 };
 void set_shadow_square(int textureId, const ShadowSquare& square);
 // Forgets a texture's square: it was cleared for a new shadow (ShadowClearLockTexture), or removed.
