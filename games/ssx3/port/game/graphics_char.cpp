@@ -60,24 +60,6 @@ struct CharBatch {
     port::sys_vector<int> strips; // lengths, in order
 };
 
-// A mesh the host holds (add_mesh), let go of with this.
-struct HostMesh {
-    int id = -1;
-    HostMesh() = default;
-    HostMesh(HostMesh&& other) noexcept : id(other.id) { other.id = -1; }
-    HostMesh& operator=(HostMesh&& other) noexcept
-    {
-        const int mine = id;
-        id = other.id;
-        other.id = mine;
-        return *this;
-    }
-    ~HostMesh()
-    {
-        if (id >= 0) port::gfx::remove_mesh(id);
-    }
-};
-
 // Where a vertex is before its bone moves it.
 struct BonePoint {
     float pos[3];
@@ -87,9 +69,10 @@ struct BonePoint {
 struct DecodedChain {
     port::ChainCheck check; // what it was read from
     unsigned lastFrame = ~0u;
+    unsigned world = 0;
     port::sys_vector<CharBatch> batches; // what the mesh and the points are made from
     bool ok = false;
-    HostMesh mesh;
+    port::gfx::HostMesh mesh;
     int morphs = 0;                       // the mesh's morph targets
     port::sys_vector<BonePoint> points;   // the shadow level's, each once: what its size is worked out from
 };

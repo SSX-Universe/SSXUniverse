@@ -19,6 +19,10 @@
 
 namespace port {
 
+// Counted up whenever the world gets a model or loses one (portWorldModelChanged). Checking every chain in every picture
+// read all of the models in view again each time, only to find them as they were.
+inline unsigned world_models = 1;
+
 class ChainCheck {
 public:
     void clear() { mPieces.clear(); }
@@ -66,12 +70,14 @@ private:
 };
 
 // Decoded chains by address, on the system heap (a course has tens of megabytes of them over an evening; in the game's
-// own heap that room is missing from everything else). Chain has a ChainCheck named check and an unsigned lastFrame.
+// own heap that room is missing from everything else). Chain has a ChainCheck named check, an unsigned lastFrame and an
+// unsigned world.
 template <class Chain>
 class ChainCache {
 public:
     // Sized for a whole course, so that it never has to move its table during a race.
-    ChainCache() : mChains(16384) {}
+    // ofWorld: its chains only ever lie in the world's memory (world_models).
+    explicit ChainCache(bool ofWorld = false) : mChains(16384), mOfWorld(ofWorld) {}
 
     // The chain decoded from data before, when it is still the same, or an empty one to fill with decoded false.
     Chain& get(const unsigned char* data, bool& decoded)
@@ -82,9 +88,12 @@ public:
             if (frame % kSweepEvery == 0) sweep(frame);
         }
         Chain& chain = mChains[(uintptr_t)data];
-        decoded = chain.lastFrame == frame || chain.check.same();
+        // The world's are looked over when a model came or went, and every few frames in turn whatever happens.
+        const bool due = !mOfWorld || chain.world != world_models || ((frame ^ (unsigned)((uintptr_t)data >> 4)) & 15) == 0;
+        decoded = chain.lastFrame == frame || !due || chain.check.same();
         if (!decoded) chain = Chain();
         chain.lastFrame = frame;
+        chain.world = world_models;
         return chain;
     }
 
@@ -103,6 +112,7 @@ private:
                        SysAllocator<std::pair<const uintptr_t, Chain>>>
         mChains;
     unsigned mFrame = 0;
+    bool mOfWorld;
 };
 
 } // namespace port
