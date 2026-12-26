@@ -124,7 +124,7 @@ const std::string& LauncherApp::PreviewedGame(double now) {
     return settings_.lastGame;
   }
   const auto& entries = main_.Entries();
-  const auto on = static_cast<size_t>(main_.LookedAt());
+  const auto on = static_cast<size_t>(main_.Selected());
   std::string id = settings_.lastGame;  // also for SSX Online, and for a game that has no look of its own
   if (on < entries.size() && entries[on].kind == EntryKind::Game &&
       std::any_of(styleSources_.begin(), styleSources_.end(), [&](const StyleSource& s) { return s.id == entries[on].id && !s.name.empty(); })) {

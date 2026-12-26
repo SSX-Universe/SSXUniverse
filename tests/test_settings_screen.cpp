@@ -2595,18 +2595,27 @@ SSX_TEST(TheMainScreenShowsTheLookOfTheGameThePlayerIsOn) {
   h.Frame();
   CHECK(green());  // back on it, at once
 
-  // The mouse needs only to rest on one.
+  // The mouse has to choose one: passing over the list or resting on it changes nothing.
   ui::InputFrame mouse;
   mouse.mousePos = {150, 100};
   mouse.mouseMoved = true;
   h.Frame(mouse);
   mouse.mouseMoved = false;
   settle(mouse);
-  CHECK(red());
-  CHECK_EQ(h.app->Main().Selected(), 1);
-  mouse.mousePos = {900, 700};
-  settle(mouse);
   CHECK(green());
+  CHECK_EQ(h.app->Main().Selected(), 1);
+  mouse.mousePressed = mouse.mouseDown = true;
+  h.Frame(mouse);
+  mouse.mousePressed = mouse.mouseDown = false;
+  mouse.mouseReleased = true;
+  h.Frame(mouse);
+  mouse.mouseReleased = false;
+  settle(mouse);
+  CHECK_EQ(h.app->Main().Selected(), 0);
+  CHECK(red());
+  mouse.mousePos = {900, 400};
+  settle(mouse);
+  CHECK(red());  // and stays with it
 
   h.app->NoteGameLaunched(entries[1].id);  // played: it stays
   h.app->OpenSettings(SettingsPage::Display);
