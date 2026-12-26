@@ -68,12 +68,21 @@ Course SmallCourse() {
 
 const CourseRoute kNoRoute;
 
+// Snow is told of in one measure, whether its flakes are in a few boxes or in one.
+SSX_TEST(SnowfallSaysHowHardItSnows) {
+  CHECK_EQ(CourseSnowfall{.flakes = 300.0f}.Thickness(), 300.0f);
+  const CourseSnowfall even{.flakes = 1000.0f, .reach = 10.0f}, further{.flakes = 8000.0f, .reach = 20.0f};
+  CHECK(std::abs(even.Thickness() - further.Thickness()) < 0.01f);
+  CHECK(even.Thickness() > 100.0f && even.Thickness() < 1000.0f);
+}
+
 // A room in one game hangs in the sky of another's course.
 SSX_TEST(CourseTakesInAnothersSky) {
   Course room = SmallCourse();
   room.flipbooks.push_back({.textures = {0}});
   room.fog.values.push_back({.density = 1.0f});
   room.sun.values.push_back({.texture = 0, .strength = 1.0f});
+  room.sunRays = {{0.0f, 1.0f}};
   const size_t materials = room.materials.size();
   Course sky;
   sky.id = "other/sky/one";
@@ -83,7 +92,15 @@ SSX_TEST(CourseTakesInAnothersSky) {
   sky.sky = SmallCourse().sky;
   sky.sky.parts = {{0, 0, 3, {}}, {1, 0, 3, {}, 4, 5}, {2, 0, 3, {}}};
   sky.fog.values.push_back({.colour = {0.25f, 0.5f, 0.75f}});
+  Course sunny = SmallCourse(), bare = sunny;
+  sunny.textures = sky.textures;
+  sunny.sun.values.push_back({.texture = 0, .rayTexture = 1});
+  sunny.sunRays = {{0.0f, 0.5f}, {1.0f, 0.25f}};
+  HangIn(bare, sunny);
+  CHECK(bare.sunRays.size() == 2 && bare.sun.values.size() == 1);
+  CHECK_EQ(bare.textures[static_cast<size_t>(bare.sun.values[0].rayTexture)].rgba[0], 4);
   HangIn(room, sky);
+  CHECK(room.sunRays.empty());
   std::string error;
   CHECK(ValidCourse(room, &error));
   CHECK_EQ(error, "");
@@ -138,6 +155,12 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.tint = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
   CHECK(broken([](Course& c) { c.sun = {.values = {{.texture = 9}}, .width = 1, .height = 1, .cells = {0}}; }));
   CHECK(broken([](Course& c) { c.snowfall = {.values = {{}}, .width = 1, .height = 1, .cells = {1}}; }));
+  CHECK(broken([](Course& c) { c.sun.values = {{.rayTexture = 9}}; }));
+  CHECK(broken([](Course& c) { c.sunRays = {{NAN, 1.0f}}; }));
+  CHECK(broken([](Course& c) { c.sunRays = {{1.0f, 1.0f}, {0.5f, 1.0f}}; }));
+  CHECK(broken([](Course& c) { c.snowfall.values = {{.reach = -1.0f}}; }));
+  CHECK(broken([](Course& c) { c.snowfall.values = {{.flakes = NAN}}; }));
+  CHECK(broken([](Course& c) { c.halos = {{.texture = 0, .strength = INFINITY}}; }));
   CHECK(broken([](Course& c) { c.halos = {{.texture = 9}}; }));
   CHECK(broken([](Course& c) { c.halos = {{.texture = 0, .motion = 0}}; }));
   CHECK(broken([](Course& c) { c.puffs = {{.texture = 9}}; }));
@@ -356,7 +379,12 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   // Somebody with a shadow, a lamp beside them and a track behind, for longer than a track lasts.
   course.look = {.shadow = 0.2f};
   course.tracks = {.texture = 0, .points = 4, .fading = 2};
-  course.lamps = {{.place = {1, 0, 1}}};
+  // The same as SSX Tricky's courses have it: a lamp that colours the other's light, snow in one box, a sun with rays.
+  course.lamps = {{.place = {1, 0, 1}}, {.place = {1, 1, 1}, .colour = {-0.5f, 0, 0}, .tints = true}};
+  course.snowfall = {.values = {{.flakes = 50, .fall = 3, .reach = 10, .glows = true}}, .width = 1, .height = 1, .cells = {0}};
+  course.sun.values = {{.texture = 0, .direction = {1, 0, 0}, .zooms = true, .rayTexture = 0, .rayStrength = 0.5f}};
+  course.sunRays = {{0.0f, 1.0f}, {2.0f, 0.5f}, {4.0f, 0.25f}};
+  course.halos = {{.texture = 0, .place = {10, 0, 0}, .glare = true, .upright = true, .grows = 1, .before = 2, .furthest = 50}};
   CHECK(renderer.SetCourse(course));
   const Figure skin{.intoBones = {{}}, .vertices = {{.position = {0, 0, 0}, .normal = {0, 0, 1}}, {.position = {1, 0, 1}, .normal = {0, 0, 1}}, {.position = {0, 1, 1}, .normal = {0, 0, 1}}},
                     .indices = {0, 1, 2}, .parts = {{.indexCount = 3}, {.underfoot = true, .indexCount = 3}}};

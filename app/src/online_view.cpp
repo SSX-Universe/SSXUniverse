@@ -514,7 +514,7 @@ void OnlineView::StepLife(online::RidePhase phase, float waits) {
     if (gift.kind == online::LifeGift::Kind::Time) {  // every machine gets it at the same step of the course
       if (limit_ && gift.amount > 0.0f) *limit_ += gift.amount;
       if (limit_ && party_) party_->SetTimeLimit(limit_);
-      continue;
+      if (!limit_) continue;  // whoever took it hears of it as well
     }
     riders_->Take(gift);
   }
@@ -1024,7 +1024,7 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
   view.distance = view.length - (race_->Left() > 0.0f ? left_.Left() : 0.0f);
   view.speed = online::Length(rider.velocity);
   view.metric = look_.metricSpeed;
-  view.flakes = renderer_.Snowfall().flakes;
+  view.flakes = renderer_.Snowfall().Thickness();
   view.details = rider.details;
   if (riders_) view.own = riders_->State(0).details;
   float mine = view.distance;  // how far down this player is, whoever the rest is about

@@ -296,6 +296,18 @@ game::tInstanceRecord* CourseWorld::Thing(u32 id) const {
   return thing && thing->m_RID == of && thing->m_pModel && thing->m_pCollideRecord ? thing : nullptr;
 }
 
+// As intersect::instanceIntersect finds them: only the meshes with something in them are counted.
+game::bxSphereTree* CourseWorld::Balls(const game::tInstanceRecord& thing, int mesh) const {
+  constexpr int kByBalls = 3;
+  if (thing.m_pCollideRecord->Method != kByBalls || mesh < 0 || mesh >= thing.m_pModel->m_iNumMeshes || !thing.m_pCollideRecord->CollideModel) return nullptr;
+  game::tSphTreeList* all = world_->getSphereTreeInfo(&thing);
+  const auto* meshes = game::ps2_ptr_cast<game::tMeshHeirarchyRecord*>(thing.m_pModel->m_MeshHeirarchy);
+  if (!all || !all->MeshTree || !meshes[mesh].m_Mesh.m_pMesh) return nullptr;
+  int number = 0;
+  for (int i = 0; i < mesh; ++i) number += meshes[i].m_Mesh.m_pMesh ? 1 : 0;
+  return number < all->NumMesh ? all->getMeshTree(number) : nullptr;
+}
+
 game::tSplineRecord* CourseWorld::Spline(u32 id) const {
   const game::tResourceID of(id);
   if (!sections_ || of.m_Section >= world_->getNumSections()) return nullptr;

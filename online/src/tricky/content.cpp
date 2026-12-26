@@ -38,6 +38,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <random>
 #include <utility>
 
 namespace ssx::online::tricky {
@@ -694,6 +695,12 @@ void AddRails(const game::tResolveFile& file, const CourseScripts& scripts, Cour
   }
 }
 
+// Which of the effects' pictures has that name; -1 if none.
+int EffectNamed(const std::vector<games::common::ShapeImage>& shapes, std::string_view name) {
+  const auto named = std::find_if(shapes.begin(), shapes.end(), [&](const games::common::ShapeImage& s) { return s.shortName == name; });
+  return named != shapes.end() ? static_cast<int>(named - shapes.begin()) : -1;
+}
+
 // --- Light ---
 
 void AddLights(const game::tResolveFile& file, int venue, Course& course) {
@@ -715,7 +722,9 @@ void AddLights(const game::tResolveFile& file, int venue, Course& course) {
   for (int i = 0; i < file.NumLights; ++i) {
     const game::tLightRecord& l = file.Lights[i];
     const Vec3 colour = ToVec3(l.Colour), direction = ToVec3(l.m_fvDirection), place = ToVec3(l.m_fvWorldPos) * kMetres;
-    if (!Finite(colour) || !Finite(direction) || !Finite(place) || !(online::Length(colour) < 100.0f) || (l.m_iFlags & game::LIGHT_TINTS_OTHERS) != 0) continue;
+    if (!Finite(colour) || !Finite(direction) || !Finite(place) || !(online::Length(colour) < 100.0f)) continue;
+    const bool tints = (l.m_iFlags & game::LIGHT_TINTS_OTHERS) != 0;
+    if (tints && l.m_eLightType != game::eNEWLight_Point && l.m_eLightType != game::eNEWLight_Spot) continue;  // only these are asked
     if (l.m_eLightType == game::eNEWLight_Ambient) {
       around = around + colour;
       lit = true;
@@ -727,7 +736,7 @@ void AddLights(const game::tResolveFile& file, int venue, Course& course) {
       }
       lit = true;
     } else {
-      online::CourseLamp lamp{.place = place, .colour = colour * (bright * kFull), .reach = kFurthest, .fadesFrom = kFurthest * kFades, .falloff = static_cast<u8>(std::clamp(l.DecayRate, 0, 3))};
+      online::CourseLamp lamp{.place = place, .colour = tints ? colour : colour * (bright * kFull), .reach = kFurthest, .fadesFrom = kFurthest * kFades, .falloff = static_cast<u8>(std::clamp(l.DecayRate, 0, 3)), .tints = tints, .tinted = (l.m_iFlags & game::LIGHT_NOT_TINTED) == 0};
       if (l.m_eLightType == game::eNEWLight_Spot) {
         lamp.direction = online::Normalised(direction);
         lamp.inner = lamp.outer = std::isfinite(l.SpotCosine) ? std::clamp(l.SpotCosine, -1.0f, 1.0f) : -1.0f;
@@ -742,11 +751,74 @@ void AddLights(const game::tResolveFile& file, int venue, Course& course) {
   course.riderLight.values.push_back(light);
 }
 
-// What the game's code itself says about each course (cWorldConf).
-void AddWeather(int venue, Course& course) {
+// A quarter of the picture that glows and the sun are drawn with (FXTEX_LENS).
+struct LensPart {
+  Vec2 from, to;
+};
+constexpr LensPart kSmallGlow{{0.0f, 0.0f}, {0.5f, 0.5f}}, kWideGlow{{0.5f, 0.0f}, {1.0f, 0.5f}}, kStreaks{{0.0f, 0.5f}, {0.5f, 1.0f}};
+
+// What some lamps glow with (cLensFXObjNode::placeHalos): two pictures that stay upright and one that turns.
+void AddHalos(const game::tResolveFile& file, int venue, i32 lens, Course& course) {
+  game::cWorldConf all;
+  all.initConfigs();
+  if (lens < 0 || venue < 0 || venue >= game::cWorldConf::kNumConfigs) return;
+  const game::cCourseConf& conf = all.Configs[venue];
+  for (int i = 0; i < file.NumLights; ++i) {
+    const game::tLightRecord& l = file.Lights[i];
+    float radius = 0.0f, before = 0.0f;  // m
+    switch (l.m_iFlags & game::LIGHT_ANY_HALO) {
+      case game::LIGHT_SMALL_HALO: radius = 1.0073963f, before = 3.0f; break;
+      case game::LIGHT_MEDIUM_HALO: radius = 2.0007841f, before = 5.0f; break;
+      case game::LIGHT_LARGE_HALO: radius = 5.0f, before = 8.0f; break;
+      default: continue;
+    }
+    const Vec3 place = ToVec3(l.m_fvWorldPos) * kMetres, colour = online::Normalised(ToVec3(l.Colour) * l.ColourScale);
+    if (!Finite(place) || !Finite(colour)) continue;
+    online::CourseHalo halo{.texture = lens, .place = place, .radius = radius, .colour = colour, .strength = conf.HaloAlphas[0], .glare = true, .uvFrom = kSmallGlow.from, .uvTo = kSmallGlow.to,
+                            .upright = true, .before = before, .furthest = conf.HaloDistance * kMetres};
+    course.halos.push_back(halo);
+    halo.radius = radius * conf.HaloSize, halo.grows = radius * 1.0095813f, halo.strength = conf.HaloAlphas[1], halo.uvFrom = kWideGlow.from, halo.uvTo = kWideGlow.to;
+    course.halos.push_back(halo);
+    halo.radius = radius * conf.TurnedHaloSize, halo.grows = radius * 1.2522545f, halo.strength = conf.HaloAlphas[2], halo.uvFrom = kStreaks.from, halo.uvTo = kStreaks.to, halo.upright = false;
+    course.halos.push_back(halo);
+  }
+}
+
+// cLensFXObjNode::placeSun's kSunRays.
+constexpr online::CourseSunRay kSunRays[] = {
+    {0.0f, 0.285714f}, {0.261799f, 0.47619f}, {0.453786f, 0.761905f}, {0.541052f, 0.571429f}, {0.698132f, 0.285714f}, {0.959931f, 0.428571f}, {1.169371f, 0.523809f}, {1.343903f, 0.809524f},
+    {1.413717f, 0.714286f}, {1.518436f, 0.380952f}, {1.745329f, 0.809524f}, {1.815142f, 0.666667f}, {1.937315f, 0.857143f}, {1.989675f, 0.238095f}, {2.268928f, 0.428571f}, {2.478367f, 0.714286f},
+    {2.583087f, 0.809524f}, {2.6529f, 0.571429f}, {2.80998f, 0.285714f}, {3.071779f, 0.190476f}, {3.368485f, 0.333333f}, {3.612831f, 0.714286f}, {3.717551f, 0.619048f}, {3.857177f, 0.714286f},
+    {3.961897f, 0.238095f}, {4.24115f, 0.428571f}, {4.450589f, 0.333333f}, {4.694935f, 0.714286f}, {4.799655f, 0.428571f}, {5.009095f, 0.666667f}, {5.131268f, 0.47619f}, {5.323254f, 0.761905f},
+    {5.410521f, 0.523809f}, {5.585053f, 0.190476f}, {5.881759f, 0.761905f}, {5.969026f, 0.523809f}, {6.143559f, 0.619048f}};
+
+// What the game's code itself says about each course (cWorldConf). `lens`: the glows' picture; `flake`: the snow's
+// (FXTEX_STR2). -1 for one that isn't there.
+void AddWeather(int venue, i32 lens, i32 flake, Course& course) {
   game::cWorldConf all;
   all.initConfigs();
   if (venue < 0 || venue >= game::cWorldConf::kNumConfigs) return;
+  const game::cCourseConf& conf = all.Configs[venue];
+  const auto three = [](int r, int g, int b) { return Vec3{static_cast<float>(r), static_cast<float>(g), static_cast<float>(b)} * (1.0f / 255.0f); };
+  if (conf.SunEnabled && lens >= 0) {
+    constexpr float kDegrees = 0.0174532925f;
+    const float heading = conf.SunHeading * kDegrees, pitch = conf.SunPitch * kDegrees;
+    online::CourseSun sun{.texture = lens, .direction = {std::cos(heading) * std::cos(pitch), std::sin(heading) * std::cos(pitch), std::sin(pitch)},
+                          .colour = three(conf.SunRed, conf.SunGreen, conf.SunBlue), .strength = conf.SunAlpha, .size = conf.SunSize / conf.SunDistance,
+                          .uvFrom = kWideGlow.from, .uvTo = kWideGlow.to, .zooms = true, .rayTexture = static_cast<i32>(course.textures.size()),
+                          .rayColour = three(conf.RayRed, conf.RayGreen, conf.RayBlue), .rayStrength = conf.RayAlpha};
+    course.textures.push_back({.width = 1, .height = 1, .rgba = {255, 255, 255, 255}});
+    course.sunRays.assign(std::begin(kSunRays), std::end(kSunRays));
+    course.sun.values.push_back(sun);
+  }
+  // cSnowFallMan's, for which the game also decides by chance how much there is, from 0.05 to 0.2 flakes a cubic metre, and,
+  // on one of its courses, whether it falls at all. Here everybody sees it for themselves, however many ride.
+  std::random_device chance;
+  if (flake >= 0 && conf.SnowChance > 0.0f && std::uniform_real_distribution<float>()(chance) < conf.SnowChance) {
+    constexpr float kReach = 7 * 3.5f, kEach = 0.125f;  // m; flakes a cubic metre
+    course.flake = flake;
+    course.snowfall.values.push_back({.flakes = kEach * 8.0f * kReach * kReach * kReach, .flakeSize = 0.06f, .flakeStrength = 0.1875f, .fall = 3.0f, .reach = kReach, .glows = true});
+  }
   const int* colour = all.Configs[venue].ScreenColour;
   online::CourseFog clear;  // no haze: only what is behind the sky, which leaves a hole at the top
   clear.colour = Vec3{static_cast<float>(colour[0]), static_cast<float>(colour[1]), static_cast<float>(colour[2])} * (1.0f / 255.0f);
@@ -944,9 +1016,13 @@ public:
     const CourseScripts& scripts = *scenery.scripts;
     std::vector<LifeThing>& things = scenery.things;
     AddRails(file, scripts, out);
+    const auto effectShapes = PicturesOf(filesDir_, "DATA/TEXTURES/PARTICLE.SSH");
+    Textures effectTextures(effectShapes, false, out.textures);
+    const i32 lens = effectTextures.Find(EffectNamed(effectShapes, "lens"));
     AddLights(file, known->id, out);
+    AddHalos(file, known->id, lens, out);
     AddRoute(files.paths, out);
-    AddWeather(known->id, out);
+    AddWeather(known->id, lens, effectTextures.Find(EffectNamed(effectShapes, "str2")), out);
     out.look.shadow = kRiderShadow, out.look.ridersNearer = kRidersNearer;
     if (!out.starts.empty()) {
       out.start = out.starts[0].place, out.startDirection = out.starts[0].direction;
@@ -959,16 +1035,13 @@ public:
       const std::optional<Quad> quad = scripts.Of(t.instance).bends ? scenery.models->QuadOf(file.Instances[t.instance], scripts.Of(t.instance).flat) : std::nullopt;
       if (quad) t.bends = online::CourseSheet{.material = quad->material, .number = static_cast<u32>(t.thing), .uv = quad->uv, .colours = quad->colours}, t.corners = quad->corners, t.out = quad->out;
     }
-    const auto effectShapes = PicturesOf(filesDir_, "DATA/TEXTURES/PARTICLE.SSH");
-    Textures effectTextures(effectShapes, false, out.textures);
     std::vector<i32> effects(std::size(game::kParticleTextures), -1);
     for (const int e : scripts.Effects()) {
       if (e < 0 || static_cast<size_t>(e) >= effects.size()) continue;
-      const auto named = std::find_if(effectShapes.begin(), effectShapes.end(), [&](const games::common::ShapeImage& s) { return s.shortName == game::kParticleTextures[e]; });
-      if (named != effectShapes.end()) effects[static_cast<size_t>(e)] = effectTextures.Find(static_cast<int>(named - effectShapes.begin()));
+      effects[static_cast<size_t>(e)] = effectTextures.Find(EffectNamed(effectShapes, game::kParticleTextures[e]));
     }
-    log::Debug("SSX Tricky: {}: {} patches, {} things of which {} change, {} solid shapes, {} rails, {} lamps, {} motions, {} ways, {} lines", out.id, file.NumPatches, file.NumInstances, things.size(),
-               out.solidShapes.size(), out.rails.size(), out.lamps.size(), out.motions.size(), out.route.ways.size(), out.route.lines.size());
+    log::Debug("SSX Tricky: {}: {} patches, {} things of which {} change, {} solid shapes, {} rails, {} lamps, {} glows, {} motions, {} ways, {} lines", out.id, file.NumPatches, file.NumInstances, things.size(),
+               out.solidShapes.size(), out.rails.size(), out.lamps.size(), out.halos.size() / 3, out.motions.size(), out.route.ways.size(), out.route.lines.size());
     files.textures = {}, files.lightMaps = {}, files.skyTextures = {};  // in the course now
     out.details = MakeCourseDetails(kept, std::move(things), std::move(effects));
     return true;
@@ -987,7 +1060,8 @@ public:
     out = {};
     out.id = std::format("tricky/sky/{}", code), out.name = known->name;
     AddSky(files, out);
-    AddWeather(known->id, out);
+    const auto effectShapes = PicturesOf(filesDir_, "DATA/TEXTURES/PARTICLE.SSH");
+    AddWeather(known->id, Textures(effectShapes, false, out.textures).Find(EffectNamed(effectShapes, "lens")), -1, out);
     if (out.sky.parts.empty()) {
       if (error) *error = std::format("{} has no sky", courseId);
       return false;
