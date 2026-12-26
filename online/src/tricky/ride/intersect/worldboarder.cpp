@@ -38,6 +38,7 @@ bool cWorldBoarder::IsTriInt(const t4Vector& p0, const t4Vector& p1, const t4Vec
     }
     if (hit) {
         param = ~overlap;
+        if (!(param > 0.0f)) return false; // ONLINE: only just touching, which has no way out and no normal
         hitNormal = overlap / param;
     }
     return hit;
@@ -50,6 +51,7 @@ bool cWorldBoarder::Is2SidedTriInt(const t4Vector& p0, const t4Vector& p1, const
     bool hit = st->Is2SidedTriCollision(p0, p1, p2, normal, overlap, point);
     if (hit) {
         param = ~overlap;
+        if (!(param > 0.0f)) return false; // ONLINE: as above
         hitNormal = overlap / param;
     }
     return hit;
@@ -62,6 +64,7 @@ bool cWorldBoarder::IsBoxInt(const t3Vector& bMin, const t3Vector& bMax, t4Vecto
     bool hit = st->IsBoxCollision(bMin, bMax, overlap, *point);
     if (hit) {
         *param = ~overlap;
+        if (!(*param > 0.0f)) return false; // ONLINE: as above
         *hitNormal = overlap / *param;
     }
     return hit;
