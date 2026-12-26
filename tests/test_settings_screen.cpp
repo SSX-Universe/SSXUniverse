@@ -2197,6 +2197,39 @@ SSX_TEST(OwnLauncherStylesAreListedAndFollowTheirFile) {
   std::filesystem::remove_all(dir);
 }
 
+// Settings > Display > Launcher style on "Last game played".
+SSX_TEST(LauncherStyleFollowsTheGameLaunchedLast) {
+  std::random_device rd;
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("ssx_universe_last_style_" + std::to_string(rd()));
+  AppHarness h;
+  auto& entries = h.app->Main().MutableEntries();
+  CHECK(entries.size() >= 3);
+  const auto styled = [&](size_t entry, const char* accent) {
+    const std::filesystem::path art = dir / entries[entry].id, style = art / install::kArtStyleDir;
+    std::filesystem::create_directories(style);
+    platform::WriteFile(platform::JoinPath(style.string(), "style.xml"), std::string("<style><color name='accent' value='") + accent + "'/></style>");
+    entries[entry].artDir = art.string();
+  };
+  styled(0, "FF0000");
+  styled(1, "00FF00");
+  h.app->MutableSettings().launcherStyle = kLastGameStyle;
+  h.Frame();
+  CHECK(h.app->StyleDir().empty());  // none launched yet
+  h.app->NoteGameLaunched(entries[0].id);
+  h.Frame();
+  CHECK(h.app->CurrentTheme().accent.r == 1.0f && h.app->CurrentTheme().accent.g == 0.0f);
+  h.app->NoteGameLaunched(entries[1].id);
+  h.Frame();
+  CHECK(h.app->CurrentTheme().accent.g == 1.0f && h.app->CurrentTheme().accent.r == 0.0f);
+  h.app->NoteGameLaunched(entries[2].id);  // has no style
+  h.Frame();
+  CHECK(h.app->StyleDir().empty());
+  h.app->MutableSettings().launcherStyle = entries[0].id;  // a style that was picked stays
+  h.Frame();
+  CHECK(h.app->CurrentTheme().accent.r == 1.0f);
+  std::filesystem::remove_all(dir);
+}
+
 SSX_TEST(FontAtlasMakesRoomWhenItFills) {
   AppHarness h;
   render::FontAtlas atlas(*h.device, 128);

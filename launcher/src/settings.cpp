@@ -214,7 +214,9 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("display.width = {}\n", s.display.width);
   out += std::format("display.height = {}\n", s.display.height);
   out += std::format("display.aspect_ratio = {}\n", s.display.aspectRatio);
-  out += std::format("launcher.style = {}\n\n", s.launcherStyle);
+  out += std::format("launcher.style = {}\n", s.launcherStyle);
+  if (!s.lastGame.empty()) out += std::format("launcher.last_game = {}\n", s.lastGame);
+  out += '\n';
 
   out += std::format("audio.master = {}\n", s.audio.master);
   out += std::format("audio.music = {}\n", s.audio.music);
@@ -290,6 +292,10 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
       // A game's id or a folder of the player's own; one that isn't there (any more) shows the launcher's own look.
       ok = !value.empty() && value.size() <= 300;
       if (ok) s.launcherStyle = std::string(value);
+    }
+    else if (key == "launcher.last_game") {
+      ok = IsGameOptionKey(value);
+      if (ok) s.lastGame = std::string(value);
     }
     else if (key == "audio.master") ok = ParseInt(value, s.audio.master);
     else if (key == "audio.music") ok = ParseInt(value, s.audio.music);

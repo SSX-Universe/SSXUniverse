@@ -132,6 +132,10 @@ SSX_TEST(LauncherStyleRoundTripsAndKeepsGamesNotInstalled) {
   s.launcherStyle = "ssx3";
   CHECK(ParseSettings(SerializeSettings(s)).launcherStyle == "ssx3");
   CHECK(ParseSettings("launcher.style = \n").launcherStyle == "default");
+  s.launcherStyle = "last_game";
+  s.lastGame = "tricky";
+  CHECK(ParseSettings(SerializeSettings(s)) == s);
+  CHECK(ParseSettings("launcher.last_game = ../x\n").lastGame.empty());
 }
 
 SSX_TEST(FitAspectLetterboxesAndPillarboxes) {

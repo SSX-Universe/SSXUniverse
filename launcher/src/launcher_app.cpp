@@ -160,7 +160,8 @@ void LauncherApp::RefreshStyle(render::Canvas& canvas, double now, bool look) {
     }
   }
 
-  const auto source = std::find_if(styleSources_.begin(), styleSources_.end(), [&](const StyleSource& s) { return s.id == settings_.launcherStyle && !s.name.empty(); });
+  const std::string& wanted = settings_.launcherStyle == kLastGameStyle ? settings_.lastGame : settings_.launcherStyle;
+  const auto source = std::find_if(styleSources_.begin(), styleSources_.end(), [&](const StyleSource& s) { return s.id == wanted && !s.name.empty(); });
   const std::string dir = source == styleSources_.end() ? std::string() : source->dir;
   if (!changed && dir == styleDir_) return;
   if (dir != styleDir_) ++styleRevision_;
