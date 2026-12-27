@@ -21,6 +21,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstring>
+#include <array>
 #include <format>
 #include <map>
 #include <sstream>
@@ -33,11 +34,11 @@ using Banks = std::map<int, std::vector<u8>>;
 
 class SsxRiders final : public online::Riders {
 public:
-  SsxRiders(const Ground& ground, const CourseRoute& route, std::vector<StageRider> riders, std::vector<bool> shown, std::shared_ptr<const Banks> banks, StageCameras cameras, const std::string& buttons, const StageRules& rules)
-      : shown_(std::move(shown)), banks_(std::move(banks)), states_(riders.size()) {
+  SsxRiders(const Ground& ground, const CourseRoute& route, std::vector<StageRider> riders, std::vector<bool> shown, std::shared_ptr<const Banks> banks, StageCameras cameras, std::array<std::string, 2> buttons, const StageRules& rules)
+      : buttons_(std::move(buttons)), shown_(std::move(shown)), banks_(std::move(banks)), states_(riders.size()) {
     std::vector<StageBank> data;
     for (const auto& [number, bytes] : *banks_) data.push_back({number, bytes});
-    stage_ = std::make_unique<RaceStage>(ground, route, OwnCourseOf(ground), riders, data, std::move(cameras), buttons, rules);
+    stage_ = std::make_unique<RaceStage>(ground, route, OwnCourseOf(ground), riders, data, std::move(cameras), buttons_[0], rules);
     states_.resize(stage_->Count());
     senders_.resize(states_.size()), receivers_.resize(states_.size());
     Show();
@@ -67,11 +68,17 @@ public:
   }
   void NextCamera() override { stage_->NextCamera(); }
   Motors Rumble() const override { return stage_->Rumble(); }
+  void SetControlLayout(std::string_view layout) override {
+    if (const size_t now = layout == "pro" ? 1 : 0; std::exchange(layout_, now) != now) stage_->SetButtons(buttons_[now]);
+  }
   std::string CameraName() const override { return stage_->CameraName(); }
   void Meet(CourseLife* life) override { stage_->Meet(life); }
   void Take(const LifeGift& gift) override { stage_->Take(gift); }
 
 private:
+  std::array<std::string, 2> buttons_;  // the game's own files for its layouts, Original and Pro
+  size_t layout_ = 0;
+
   void Show() {
     for (size_t i = 0; i < states_.size(); ++i) {
       stage_->Show(i, states_[i]);
@@ -153,9 +160,13 @@ public:
       all.push_back({std::move(joints), r.start, r.direction, r.by});
     }
     if (!ReadBanks(all)) return std::make_unique<Nobody>(riders);
-    std::vector<u8> buttons;
-    if (!platform::ReadFile(platform::JoinPath(filesDir_, "DATA/CONFIG/BTNMAP0.DAT"), buttons)) log::Warn("SSX (2000): the game's buttons can't be read");
-    return std::make_unique<SsxRiders>(ground, route, std::move(all), std::move(shown), banks_, CamerasFor(ground), std::string(buttons.begin(), buttons.end()), RulesFrom(rules));
+    std::array<std::string, 2> buttons;
+    for (size_t i = 0; i < buttons.size(); ++i) {
+      std::vector<u8> file;
+      if (!platform::ReadFile(platform::JoinPath(filesDir_, std::format("DATA/CONFIG/BTNMAP{}.DAT", i)), file)) log::Warn("SSX (2000): the game's buttons can't be read");
+      buttons[i].assign(file.begin(), file.end());
+    }
+    return std::make_unique<SsxRiders>(ground, route, std::move(all), std::move(shown), banks_, CamerasFor(ground), std::move(buttons), RulesFrom(rules));
   }
 
   // cGame draws a plain rectangle over everything, the race display too: 1.0 is the console's 128, half as bright as white.
@@ -165,18 +176,18 @@ public:
     using In = platform::PadInput;
     using platform::Key;
     return {
-        {"left", "Steer, or spin left", In::LeftStickLeft, Key::A},
-        {"right", "Steer, or spin right", In::LeftStickRight, Key::D},
-        {"crouch", "Crouch, or flip forward", In::LeftStickUp, Key::W},
-        {"brake", "Brake, or flip back", In::LeftStickDown, Key::S},
+        {"left", "Steer, or spin left", In::LeftStickLeft, Key::A, {{"pro", "Steer left"}}},
+        {"right", "Steer, or spin right", In::LeftStickRight, Key::D, {{"pro", "Steer right"}}},
+        {"crouch", "Crouch, or flip forward", In::LeftStickUp, Key::W, {{"pro", "Crouch for speed"}}},
+        {"brake", "Brake, or flip back", In::LeftStickDown, Key::S, {{"pro", "Brake"}}},
         {"jump", "Jump", In::South, Key::Space},
         {"boost", "Boost, or tweak a grab", In::West, Key::E},
         {"circle", "Look behind", In::East, Key::Q},
         {"camera", "Change camera", In::North, Key::F},
-        {"spin_left", "Steer or spin left (2nd)", In::Left, Key::Left},
-        {"spin_right", "Steer or spin right (2nd)", In::Right, Key::Right},
-        {"flip_forward", "Crouch or flip forward (2nd)", In::Up, Key::Up},
-        {"flip_back", "Brake or flip back (2nd)", In::Down, Key::Down},
+        {"spin_left", "Steer or spin left (2nd)", In::Left, Key::Left, {{"pro", "Spin left"}}},
+        {"spin_right", "Steer or spin right (2nd)", In::Right, Key::Right, {{"pro", "Spin right"}}},
+        {"flip_forward", "Crouch or flip forward (2nd)", In::Up, Key::Up, {{"pro", "Flip forward"}}},
+        {"flip_back", "Brake or flip back (2nd)", In::Down, Key::Down, {{"pro", "Flip back"}}},
         {"grab_1", "Grab 1", In::LeftShoulder, Key::I},
         {"grab_2", "Grab 2", In::LeftTrigger, Key::K},
         {"grab_3", "Grab 3", In::RightShoulder, Key::O},

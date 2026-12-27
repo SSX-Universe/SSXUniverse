@@ -132,6 +132,9 @@ public:
   virtual void NextCamera() {}
   // What to call the one it is now, for the player; empty where the game has only one.
   virtual std::string CameraName() const { return {}; }
+  // How what this machine's player holds is understood, for a game with more than one way of that: by the id its own settings
+  // have for it. One that it doesn't know, or an empty one, is how it is at first. At any time.
+  virtual void SetControlLayout(std::string_view layout) { (void)layout; }
   // How many times as far as the game's own camera sees, 1 or more. Changes nothing about the ride.
   virtual void SetRenderDistance(float times) { (void)times; }
   // Which of their character's figures the game draws somebody with who is at `place`, as seen from `view`: 0 for the

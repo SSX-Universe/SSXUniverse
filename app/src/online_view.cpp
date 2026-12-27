@@ -411,6 +411,7 @@ void OnlineView::ReadyRace() {
     life_ = details->NewLife(ground_, {.kind = rules_.kind, .riders = setups_.size(), .courseId = courseId_, .route = &route_, .start = setups_[0].start, .direction = setups_[0].direction});
     if (life_) life_->Look(riders_->State(0).camera, look_.renderDistance);
   }
+  riders_->SetControlLayout(layout_);
   riders_->Meet(life_.get());
   riders_->SetRenderDistance(look_.renderDistance);
   limit_ = style_->TimeLimit(courseId_, rules_);

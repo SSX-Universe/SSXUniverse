@@ -295,6 +295,8 @@ online::RouteLine Straight(Vec3 from, Vec3 way, float length) {
 // ---- The controls
 
 // Like the game's own, for where there is no install to read them from.
+bool IsControls(const std::string& text) { return text.find("CruiseTurn") != std::string::npos && text.find("ResetPath") != std::string::npos; }
+
 std::string OwnControls() {
   std::string text;
   const char* const buttons[] = {"Select", "Start", "L3", "R3", "DPadR", "DPadL", "DPadU", "DPadD", "Triangle", "Circle", "Cross", "Square",
@@ -430,6 +432,15 @@ void Stage::Enter() const {
   if (set_->world) set_->world->Use();
 }
 
+void Stage::SetControls(const std::string& controls) {
+  if (!IsControls(controls)) return;
+  Enter();
+  std::unique_ptr<game::cInputMap, FreeMap> map(game::loadInputMap(controls.data(), static_cast<int>(controls.size())));
+  if (!map) return;
+  for (const auto& c : set_->controls) c->input.setMap(map.get());
+  set_->map = std::move(map);
+}
+
 void Stage::StreamIn(Vec3 at, float times) {
   Enter();
   if (set_->world) set_->world->StreamIn(Four(at * 100.0f, 1.0f), times);
@@ -546,8 +557,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   s.goodPlace = s.nextPlace = start * 100.0f;
   s.goodWay = s.nextWay = ahead;
 
-  const bool theirs = controls.find("CruiseTurn") != std::string::npos && controls.find("ResetPath") != std::string::npos;
-  const std::string text = theirs ? controls : OwnControls();
+  const std::string text = IsControls(controls) ? controls : OwnControls();
   s.map.reset(game::loadInputMap(text.data(), static_cast<int>(text.size())));
 
   riders_.reserve(riders.size());

@@ -679,6 +679,16 @@ RaceStage::~RaceStage() {
 }
 
 size_t RaceStage::Count() const { return set_->riders.size(); }
+void RaceStage::SetButtons(const std::string& buttons) {
+  ride::cPadConfigParser read;
+  if (buttons.empty() || read.load(buttons.c_str(), static_cast<int>(buttons.size())) == 0) return;
+  set_->race.enter();
+  set_->buttons = read, set_->hasButtons = true;
+  for (const auto& r : set_->riders) {
+    if (r->player) r->player->setInput(&r->input, &set_->buttons);
+  }
+}
+
 void RaceStage::Meet(CourseLife* life) { set_->course.Meet(life); }
 void RaceStage::Take(const LifeGift& gift) { set_->gifts.push_back(gift); }
 

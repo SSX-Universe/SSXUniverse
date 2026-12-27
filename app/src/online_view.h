@@ -100,8 +100,10 @@ public:
   // The player's choice of button pictures, for the game's race display. They have to outlive the view.
   void SetButtons(render::ButtonImages* buttons) { buttons_ = buttons; }
   // The keyboard and mouse as the player has them for the played game (Style::Controls), and where they moved the controller's
-  // buttons, as PadTracker takes them. Every frame.
-  void SetControls(std::vector<std::pair<platform::Key, std::string>> keys, std::vector<std::pair<platform::PadInput, platform::PadInput>> played) {
+  // buttons, as PadTracker takes them, and the layout (Riders::SetControlLayout). Every frame.
+  void SetControls(std::vector<std::pair<platform::Key, std::string>> keys, std::vector<std::pair<platform::PadInput, platform::PadInput>> played, std::string layout) {
+    layout_ = std::move(layout);
+    if (riders_) riders_->SetControlLayout(layout_);
     controls_.SetKeys(std::move(keys));
     controls_.SetPadBindings(0, std::move(played));
   }
@@ -123,6 +125,7 @@ private:
   };
   Pad& FindPad(u32 id);
   PadTracker controls_;  // what is held, for riding
+  std::string layout_;
   online::FreeCameraInput ReadInput() const;
   online::RideInput ReadRiding() const;
   void Ride(float dt);

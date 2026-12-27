@@ -99,6 +99,8 @@ public:
   Stage& operator=(const Stage&) = delete;
 
   void Enter() const;
+  // Another layout of the controls, from a file like the first. One that can't be read changes nothing.
+  void SetControls(const std::string& controls);
   // Streams the course's world in around `at` (metres), for a check that puts a rider anywhere on it.
   void StreamIn(Vec3 at, float times = 1.0f);  // so many times as far as the game does before a race
   void Step(std::span<const online::RideInput> inputs);
