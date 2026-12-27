@@ -867,10 +867,14 @@ int Run(Options opt) {
       if (!game.style) continue;
       launcher::GameOptionList& list = onlineLooks.emplace_back(launcher::GameOptionList{game.id, {}});
       launcher::GameOptionList& does = onlineControls.emplace_back(launcher::GameOptionList{game.id, {}});
+      // They go by the game's own until the player wants others.
+      const auto own = std::find_if(gameOptionLists.begin(), gameOptionLists.end(), [&](const launcher::GameOptionList& l) { return l.gameId == game.id; });
+      if (own != gameOptionLists.end()) launcher::FollowGameControls(does, *own);
       for (online::Control& c : game.style({})->Controls()) {
         launcher::GameOption& option = does.options.emplace_back();
         option.key = "key_online_" + c.key, option.label = std::move(c.name), option.defaultChoice = platform::KeyId(c.standard), option.plays = c.plays;
         option.isKey = option.controls = true;
+        for (auto& [layout, name] : c.under) option.labels.push_back({layout, std::move(name)});
       }
       for (online::LookOption& o : game.style({})->LookOptions()) {
         launcher::GameOption& option = list.options.emplace_back();
@@ -1418,10 +1422,13 @@ int Run(Options opt) {
         // The keys and buttons of the game that is played there, as the player has them now.
         std::vector<std::pair<platform::Key, std::string>> does;
         std::vector<std::pair<platform::PadInput, platform::PadInput>> played;
+        std::string layout;
         for (const launcher::GameOptionList& list : onlineControls) {
           if (list.gameId != onlineView->GameId()) continue;
+          layout = launcher::GameLayout(app.GetSettings().gameOptions, list, 1).own;
           for (const launcher::GameOption& o : list.options) {
-            does.emplace_back(launcher::GameOptionKey(app.GetSettings().gameOptions, list.gameId, o), platform::PadInputId(o.plays));
+            if (!o.isKey) continue;
+            does.emplace_back(launcher::GameOptionKey(app.GetSettings().gameOptions, list, o), platform::PadInputId(o.plays));
             played.emplace_back(launcher::GamePadInput(app.GetSettings().gameOptions, list, o, 1), o.plays);
           }
         }
@@ -1429,7 +1436,7 @@ int Run(Options opt) {
         labels[static_cast<size_t>(render::PromptButton::Start)] = platform::KeyLabel(platform::Key::Escape);
         raceButtons.Set(set, labels);
         raceButtons.SetMoved(app::PicturesOf(played));
-        onlineView->SetControls(std::move(does), std::move(played));
+        onlineView->SetControls(std::move(does), std::move(played), std::move(layout));
       }
     }
     const double frameStart = platform::NowSeconds();

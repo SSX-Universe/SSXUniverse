@@ -280,8 +280,8 @@ private:
 
 class Ssx3Riders final : public online::Riders {
 public:
-  Ssx3Riders(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, const std::string& controls, const StageRules& rules)
-      : setups_(riders.begin(), riders.end()), stage_(ground, route, courseId, riders, controls, true, rules) {
+  Ssx3Riders(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, std::array<std::string, 2> controls, const StageRules& rules)
+      : controls_(std::move(controls)), setups_(riders.begin(), riders.end()), stage_(ground, route, courseId, riders, controls_[0], true, rules) {
     stage_.Enter();
     if (stage_.Camera()) stage_.Camera()->update();
     shown_.reserve(stage_.Count());
@@ -308,6 +308,9 @@ public:
   void Watch(size_t rider) override { stage_.Watch(rider); }
   void NextCamera() override { stage_.NextCamera(); }
   Motors Rumble() const override { return stage_.Rumble(); }
+  void SetControlLayout(std::string_view layout) override {
+    if (const size_t now = layout == "pro" ? 1 : 0; std::exchange(layout_, now) != now) stage_.SetControls(controls_[now]);
+  }
   std::string CameraName() const override { return stage_.CameraName(); }
   const online::ThingsNow& Things() const override { return stage_.Things(); }
   online::CoursePicture* Picture(rhi::Device& device) override { return stage_.Picture(device); }
@@ -345,6 +348,8 @@ public:
   }
 
 private:
+  std::array<std::string, 2> controls_;  // the game's own files for its layouts, Original and Pro
+  size_t layout_ = 0;
   std::vector<StageRider> setups_;
   Stage stage_;
   bool begun_ = false;
@@ -368,18 +373,18 @@ public:
     using In = platform::PadInput;
     using platform::Key;
     return {
-        {"left", "Steer left", In::LeftStickLeft, Key::A},
-        {"right", "Steer right", In::LeftStickRight, Key::D},
-        {"crouch", "Crouch for speed", In::LeftStickUp, Key::W},
-        {"brake", "Brake", In::LeftStickDown, Key::S},
+        {"left", "Steer left", In::LeftStickLeft, Key::A, {{"pro", "Steer, or spin left"}}},
+        {"right", "Steer right", In::LeftStickRight, Key::D, {{"pro", "Steer, or spin right"}}},
+        {"crouch", "Crouch for speed", In::LeftStickUp, Key::W, {{"pro", "Crouch, or flip forward"}}},
+        {"brake", "Brake", In::LeftStickDown, Key::S, {{"pro", "Brake, or flip back"}}},
         {"jump", "Jump", In::South, Key::Space},
         {"boost", "Boost, or tweak a grab", In::West, Key::E},
-        {"handplant", "Handplant", In::East, Key::Q},
-        {"camera", "Next camera, when watching", In::North, Key::F},
-        {"spin_left", "Spin left", In::Left, Key::Left},
-        {"spin_right", "Spin right", In::Right, Key::Right},
-        {"flip_forward", "Flip forward", In::Up, Key::Up},
-        {"flip_back", "Flip back", In::Down, Key::Down},
+        {"handplant", "Handplant", In::East, Key::Q, {{"pro", "Circle button (results: back)"}}},
+        {"camera", "Next camera, when watching", In::North, Key::F, {{"pro", "Handplant (watching: next camera)"}}},
+        {"spin_left", "Spin left", In::Left, Key::Left, {{"pro", "Steer or spin left (2nd)"}}},
+        {"spin_right", "Spin right", In::Right, Key::Right, {{"pro", "Steer or spin right (2nd)"}}},
+        {"flip_forward", "Flip forward", In::Up, Key::Up, {{"pro", "Crouch or flip forward (2nd)"}}},
+        {"flip_back", "Flip back", In::Down, Key::Down, {{"pro", "Brake or flip back (2nd)"}}},
         {"grab_1", "Grab 1, or punch left", In::LeftShoulder, Key::I},
         {"grab_2", "Grab 2, or punch left", In::LeftTrigger, Key::K},
         {"grab_3", "Grab 3, or punch right", In::RightShoulder, Key::O},
@@ -438,9 +443,13 @@ public:
       const bool ours = r.moves && std::string_view(r.moves->GameId()) == GameId();
       all.push_back({ours ? std::static_pointer_cast<const RiderMoves>(r.moves) : nullptr, r.start, r.direction, r.by});
     }
-    std::vector<u8> controls;
-    if (!filesDir_.empty()) (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/CONFIG/INPUT.MAP"), controls);
-    return std::make_unique<Ssx3Riders>(ground, route, courseId, all, std::string(controls.begin(), controls.end()), RulesFrom(rules));
+    std::array<std::string, 2> controls;
+    for (size_t i = 0; i < controls.size() && !filesDir_.empty(); ++i) {
+      std::vector<u8> file;
+      (void)platform::ReadFile(platform::JoinPath(filesDir_, i == 0 ? "DATA/CONFIG/INPUT.MAP" : "DATA/CONFIG/INPUT2.MAP"), file);
+      controls[i].assign(file.begin(), file.end());
+    }
+    return std::make_unique<Ssx3Riders>(ground, route, courseId, all, std::move(controls), RulesFrom(rules));
   }
 
   std::optional<double> TimeLimit(std::string_view courseId, const online::EventRules& rules) const override { return EventSeconds(filesDir_, courseId, rules.kind); }

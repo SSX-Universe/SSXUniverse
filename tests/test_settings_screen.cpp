@@ -916,6 +916,47 @@ SSX_TEST(SsxOnlinesControlsCanBeChanged) {
   CHECK(ParseSettings(SerializeSettings(h.app->GetSettings())) == h.app->GetSettings());
 }
 
+// They go by the game's own, whatever becomes of those, until the player makes them Custom.
+SSX_TEST(SsxOnlinesControlsMatchTheGameOrAreCustom) {
+  using platform::PadInput;
+  const GameOption layout{"controls", "Control layout", false, {{"default", "Original"}, {"pro", "Pro"}}, "default", "Controller", false, true, "", PadInput::Unknown, 1};
+  const auto key = [](const char* name, const char* fallback, PadInput plays) { return GameOption{name, "", false, {}, fallback, "", true, true, "", plays}; };
+  const GameOptionList game{"ssx3", {layout, key("key_jump", "Space", PadInput::South), key("key_boost", "E", PadInput::West), key("key_pause", "Enter", PadInput::Start)}};
+  GameOptionList list{"ssx3", {}};
+  FollowGameControls(list, game);
+  list.options.push_back(key("key_online_jump", "Space", PadInput::South));
+  list.options.push_back(key("key_online_boost", "E", PadInput::West));
+  const GameOption &jump = list.options[1], &boost = list.options[2];
+
+  AppHarness h;
+  Settings settings;
+  settings.gameOptions = {{"ssx3.controls", "custom"}, {"ssx3.controls_base", "pro"}, {"ssx3.pad_jump", "west"}, {"ssx3.pad_boost", "start"}, {"ssx3.pad_pause", "south"}, {"ssx3.key_jump", "J"}};
+  const GameOptionValues& values = settings.gameOptions;
+  CHECK_EQ(GameLayout(values, list, 1).own, "pro");
+  CHECK(GamePadInput(values, list, jump) == PadInput::West);
+  CHECK(GamePadInput(values, list, boost) == PadInput::South);  // Start is always the menu's
+  CHECK(GameOptionKey(values, list, jump) == platform::Key::J);
+  // What was moved before there was a choice stays as it was.
+  settings.gameOptions["ssx3.pad_online_jump"] = "north";
+  CHECK(GamePadInput(values, list, jump) == PadInput::North && GameOptionKey(values, list, jump) == platform::Key::Space);
+
+  // On the page: Custom starts as they are, and no longer follows the game.
+  h.app->SetOnlineControls({list});
+  h.app->OpenSettings(SettingsPage::Controls);
+  h.app->SettingsUi().SelectGame("online");
+  h.Frame();
+  h.Frame();
+  h.ctx.SetFocus(SettingsScreen::GameOptionId("ssx3", "online_controls"));
+  h.Frame();
+  h.Press(false, false, false, true, false);
+  const GameOptionValues& stored = h.app->GetSettings().gameOptions;
+  CHECK_EQ(GameOptionText(stored, "ssx3", "online_controls", ""), "custom");
+  CHECK_EQ(GameLayout(stored, list, 1).own, "default");
+  CHECK(ParseSettings(SerializeSettings(h.app->GetSettings())) == h.app->GetSettings());
+  h.Press(false, false, true, false, false);  // back to the game's, with nothing changed: nothing is left
+  CHECK(stored.empty());
+}
+
 // The race and the showoff down the same peak are two entries for one content id.
 SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   using launcher::EventType;

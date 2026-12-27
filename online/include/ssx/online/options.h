@@ -44,6 +44,7 @@ struct Control {
   std::string name;  // shown to the player
   platform::PadInput plays;
   platform::Key standard;  // of the keyboard, or a button of the mouse
+  std::map<std::string, std::string> under = {};  // its name where another of the game's layouts makes it do something else (Riders::SetControlLayout)
 };
 
 // What was chosen, by the options' keys. What isn't in here, or means nothing to the game, is as the game has it.

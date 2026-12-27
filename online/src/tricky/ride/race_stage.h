@@ -98,6 +98,9 @@ public:
   RaceStage(const RaceStage&) = delete;
   RaceStage& operator=(const RaceStage&) = delete;
 
+  // Another layout of the controls for whoever plays here, from a file like the first. One that can't be read changes nothing.
+  void SetButtons(const std::string& buttons);
+
   size_t Count() const;
   void Step(std::span<const RideInput> inputs);
   void Meet(CourseLife* life);

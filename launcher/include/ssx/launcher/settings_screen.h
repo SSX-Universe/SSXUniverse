@@ -11,6 +11,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -71,7 +72,14 @@ platform::PadInput GamePadInput(const GameOptionValues& values, const GameOption
 struct GameOptionList {
   std::string gameId;
   std::vector<GameOption> options;
+  // SSX Online's: the game's own list, whose layout, buttons and keys these controls have (matched by GameOption::plays) until
+  // the player makes them Custom.
+  std::shared_ptr<const GameOptionList> game = nullptr;
 };
+// Makes SSX Online's list go by the game's own, with a choice of layout ("online_controls") in front.
+void FollowGameControls(GameOptionList& online, const GameOptionList& game);
+// The same as above for any of the lists.
+platform::Key GameOptionKey(const GameOptionValues& values, const GameOptionList& list, const GameOption& option);
 
 // A look from an installed game (ssx/launcher/style.h).
 struct StyleChoice {
@@ -178,7 +186,7 @@ private:
   static void AddGameOption(PageRows& page, const std::string& gameId, const GameOption& option, const std::string& key, GameOptionValues& values);
   void AddLayout(PageRows& page, const GameOptionList& list, const GameOption& option, GameOptionValues& values);
   void AddPadWindow(PageRows& page, const GameEntry& game, const GameOptionList& list, const GameOptionValues& values, int player);
-  void AddOnlineControls(PageRows& page, const GameOptionList& list, const std::string& name, const GameOptionValues& values);
+  void AddOnlineControls(PageRows& page, const GameOptionList& list, const std::string& name, GameOptionValues& values);
   void AddOptions(PageRows& page, const GameEntry& game, GameOptionValues& values, bool controls);
 
   // The windows of the Controls page. Every control is there at once, in two columns.
