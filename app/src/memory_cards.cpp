@@ -77,6 +77,7 @@ void MoveSavesToSharedCards(const std::string& savesRoot) {
       }
       platform::RemoveEmptyDirectory(from);
     }
+    platform::RemoveEmptyDirectory(platform::JoinPath(savesRoot, game.name));
   }
 }
 

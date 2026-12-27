@@ -1921,7 +1921,7 @@ int Run(Options opt) {
         if (partyLink.Get()) partyLink.Get()->Start();
         break;
       case launcher::AppAction::BrowseForImage:
-        if (!window->ShowOpenFileDialog({{"Disc images (.iso)", "iso"}, {"All files", "*"}})) app.OnFilePickerUnavailable();
+        if (!window->ShowOpenFileDialog({{"Disc images (.iso, .bin, .cue)", "iso;bin;cue"}, {"All files", "*"}})) app.OnFilePickerUnavailable();
         break;
       case launcher::AppAction::OpenDiscord:
         // Test runs only say so.

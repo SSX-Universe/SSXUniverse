@@ -1,4 +1,5 @@
 add_library(ssx_vfs STATIC
+  src/disc_reader.cpp
   src/iso9660.cpp
 )
 target_include_directories(ssx_vfs PUBLIC include)

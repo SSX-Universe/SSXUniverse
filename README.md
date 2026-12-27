@@ -53,7 +53,7 @@ What the roster means for the design:
 
 ## Adding games
 
-You add a game by giving the launcher a disc image (ISO): choose it with the install prompt's Choose image button or drag it onto the window. The launcher also watches the optical drive and offers to add a supported disc when one is inserted. Both routes follow the same pipeline:
+You add a game by giving the launcher a disc image (an `.iso`, or the `.bin` or `.cue` of a CD, as SSX (2000) was sold on): choose it with the install prompt's Choose image button or drag it onto the window. The launcher also watches the optical drive and offers to add a supported disc when one is inserted. Both routes follow the same pipeline:
 
 1. **Identify** the image or disc against the supported versions (hashes and disc identifiers only).
 2. **Copy** the image into the launcher's working folder first. A disc is read into an image file there. Your original is never modified.

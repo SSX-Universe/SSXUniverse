@@ -537,7 +537,7 @@ void LauncherApp::LeaveOnlineWithoutGames() {
     SelectGame(e.id);
     break;
   }
-  OpenMessage("No games installed", {"SSX Online plays with the games you have installed.", "Pick one from the list and choose Install, with its disc or a disc image (.iso)."});
+  OpenMessage("No games installed", {"SSX Online plays with the games you have installed.", "Pick one from the list and choose Install, with its disc or a disc image (.iso or .bin)."});
 }
 
 void LauncherApp::OpenSingleEvent() {
@@ -644,7 +644,7 @@ void LauncherApp::OnInstallPressed(int entryIndex) {
   dialog_.kind = DialogKind::AddGame;
   dialog_.gameId = e.id;
   dialog_.title = std::format("Install {}", e.name);
-  dialog_.lines = {std::format("Choose your {} disc image (.iso), drag it onto this window,", e.name), "or put the disc in your disc drive."};
+  dialog_.lines = {std::format("Choose your {} disc image (.iso or .bin), drag it onto this window,", e.name), "or put the disc in your disc drive."};
   focusDialog_ = true;
 }
 
@@ -793,7 +793,7 @@ void LauncherApp::OnFileChosen(const std::string& path) {
 }
 
 void LauncherApp::OnFilePickerUnavailable() {
-  OpenMessage("Can't open a file picker here", {"Drag the disc image (.iso) onto this window instead,", "or put the disc in your disc drive."});
+  OpenMessage("Can't open a file picker here", {"Drag the disc image (.iso or .bin) onto this window instead,", "or put the disc in your disc drive."});
 }
 
 void LauncherApp::OnFileDropped(const std::string& path) {

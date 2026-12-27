@@ -38,23 +38,23 @@ void SetError(std::string* error, std::string message) {
 }  // namespace
 
 bool IsoImage::Open(const std::string& path, std::string* error) {
-  auto reader = std::make_unique<platform::FileReader>();
-  if (!reader->Open(path)) {
-    SetError(error, "The file could not be opened.");
-    return false;
-  }
-  return Open(std::move(reader), error);
+  reader_ = {};
+  return reader_.Open(path, error) && Parsed(error);
 }
 
 bool IsoImage::Open(std::unique_ptr<platform::FileReader> reader, std::string* error) {
-  reader_ = std::move(reader);
+  reader_ = {};
+  return reader_.Open(std::move(reader), error) && Parsed(error);
+}
+
+bool IsoImage::Parsed(std::string* error) {
   entries_.clear();
   visitedDirs_.clear();
   totalFileBytes_ = 0;
   systemId_.clear();
   volumeId_.clear();
   if (!Parse(error)) {
-    reader_.reset();
+    reader_ = {};
     entries_.clear();
     return false;
   }
@@ -62,7 +62,7 @@ bool IsoImage::Open(std::unique_ptr<platform::FileReader> reader, std::string* e
 }
 
 bool IsoImage::Parse(std::string* error) {
-  if (!reader_ || reader_->Size() < 17ull * kSectorSize) {
+  if (reader_.Size() < 17ull * kSectorSize) {
     SetError(error, "The file is too small to be a disc image.");
     return false;
   }
@@ -72,7 +72,7 @@ bool IsoImage::Parse(std::string* error) {
   bool found = false;
   for (u32 sector = 16; sector < 64; ++sector) {
     u8 vd[kSectorSize];
-    if (!reader_->ReadAt(u64(sector) * kSectorSize, vd, kSectorSize) || std::memcmp(vd + 1, "CD001", 5) != 0) break;
+    if (!reader_.ReadAt(u64(sector) * kSectorSize, vd, kSectorSize) || std::memcmp(vd + 1, "CD001", 5) != 0) break;
     if (vd[0] == 1) {
       std::memcpy(pvd, vd, kSectorSize);
       found = true;
@@ -102,13 +102,13 @@ bool IsoImage::Walk(u32 lba, u32 size, const std::string& prefix, int depth, std
   }
   if (std::find(visitedDirs_.begin(), visitedDirs_.end(), lba) != visitedDirs_.end()) return true;  // loop guard
   visitedDirs_.push_back(lba);
-  if (size > kMaxDirectoryBytes || u64(lba) * kSectorSize + size > reader_->Size()) {
+  if (size > kMaxDirectoryBytes || u64(lba) * kSectorSize + size > reader_.Size()) {
     SetError(error, "The disc image is damaged (a folder points outside the image).");
     return false;
   }
 
   std::vector<u8> data(size);
-  if (!reader_->ReadAt(u64(lba) * kSectorSize, data.data(), size)) {
+  if (!reader_.ReadAt(u64(lba) * kSectorSize, data.data(), size)) {
     SetError(error, "The disc image could not be read.");
     return false;
   }
@@ -152,7 +152,7 @@ bool IsoImage::Walk(u32 lba, u32 size, const std::string& prefix, int depth, std
 
     IsoEntry entry{prefix.empty() ? name : prefix + "/" + name, extent, length, isDir};
     if (!isDir) {
-      if (u64(extent) * kSectorSize + length > reader_->Size()) {
+      if (u64(extent) * kSectorSize + length > reader_.Size()) {
         SetError(error, std::format("The disc image is damaged or truncated ({} points past its end).", entry.path));
         return false;
       }
@@ -181,8 +181,8 @@ bool IsoImage::ReadFile(const IsoEntry& entry, std::vector<u8>& out) {
 }
 
 bool IsoImage::ReadFileRange(const IsoEntry& entry, u64 offset, void* dst, size_t size) {
-  if (!reader_ || entry.isDirectory || offset + size > entry.size) return false;
-  return reader_->ReadAt(u64(entry.lba) * kSectorSize + offset, dst, size);
+  if (entry.isDirectory || offset + size > entry.size) return false;
+  return reader_.ReadAt(u64(entry.lba) * kSectorSize + offset, dst, size);
 }
 
 }  // namespace ssx::vfs

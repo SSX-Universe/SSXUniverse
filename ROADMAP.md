@@ -94,7 +94,7 @@ Goal: everything the launcher UI needs, with no launcher logic yet.
 - [ ] Text: font loading, SDF or MSDF glyph rendering, shaping needs assessed (Latin first, plan for CJK and RTL), localisation hooks
 - [ ] UI framework: layout, focus navigation, gamepad/keyboard/mouse/touch input, animations, theming
 - [ ] Virtual filesystem: mount points, per-game roots, save and config locations per platform
-- [~] Disc image readers in `engine/vfs`: ISO 9660 (PS2 and PSP images) done; other containers per title as the install pipeline needs them
+- [~] Disc image readers in `engine/vfs`: ISO 9660 (PS2 and PSP images) done, also in the raw sectors of a CD's BIN/CUE (`DiscReader`); other containers per title as the install pipeline needs them
 - [~] Background job runner for long tasks (copying and unpacking) with progress, cancel and resume, so the UI never blocks. Install jobs run on a worker thread with progress and cancel; resuming an interrupted copy is still to do
 - [ ] Audio mixer: UI sounds and music, per-game bus
 - [ ] Job system / worker threads
@@ -395,7 +395,7 @@ Each should become an ADR in Phase 0. The right-hand column is a starting sugges
 | SSX Online netcode model | Lockstep, rollback and authoritative server put very different demands on the game code | Decided (ADR 0006): each machine simulates its own riders and sends their state; joining by address first. Still open: the server |
 | Cross-game asset format | Mix-and-match needs one view of assets from different engines | Content IDs plus per-game content providers. Installs keep their games' own formats (ADR 0004), so each game's provider hands out its content in neutral terms, as SSX Online's `Content` does |
 | Working copy retention | Keeping the copied image costs disk space but allows repair without the disc | Ask the user after a verified install; default to keeping it |
-| Image formats supported | PS2, GameCube, Xbox, PSP and Wii images are all different containers | ISO 9660 first, others per title as importers need them |
+| Image formats supported | PS2, GameCube, Xbox, PSP and Wii images are all different containers | ISO 9660 first (`.iso`, and `.bin`/`.cue` of CDs), others per title as importers need them |
 | Games as DLLs vs. static link | Some platforms forbid dynamic code loading | Support both behind the same host API |
 | Decomp isolation | Global state in decompiled code may not survive unload | Prefer clean unload; fall back to re-launching the same executable into a game mode if isolation proves infeasible (still no separate launcher UI) |
 | Mod format and distribution | Decides whether mods are safe to share and how they layer on installs | Decided (ADR 0004): zips with a JSON manifest per game folder, in modern formats, layered over an unpacked install in the game's own; no mod browser. Still open: Lua 5.4 or Luau for scripts |

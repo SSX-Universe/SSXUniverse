@@ -200,6 +200,47 @@ SSX_TEST(IdentifyRejectsOtherDiscsAndWrongVolumes) {
   CHECK(install::IdentifyFile(dir.Str("notiso.bin"), {&importer}).status == install::IdentifyStatus::NotADiscImage);
 }
 
+SSX_TEST(CdImagesInstallAsPlainOnes) {
+  TempDir dir;
+  const auto iso = BuildIso("TESTDISC", SampleDisc());
+  TestImporter importer;
+  std::string error;
+  for (const auto& [mode, size] : {std::pair<u8, size_t>{1, 2352}, {2, 2352}, {2, 2448}}) {
+    WriteBytes(dir.Str("raw.bin"), RawSectors(iso, mode, size));
+    vfs::DiscReader disc;
+    CHECK(disc.Open(dir.Str("raw.bin")) && disc.IsRaw() && disc.Size() == iso.size());
+    std::vector<u8> part(5000);
+    CHECK(disc.ReadAt(2000, part.data(), part.size()) && std::equal(part.begin(), part.end(), iso.begin() + 2000));
+    CHECK(!disc.ReadAt(iso.size() - 10, part.data(), 11));
+  }
+
+  // By its sheet, with music behind the data.
+  auto raw = RawSectors(iso);
+  raw.resize(raw.size() + 2352 * 3, 0x55);
+  WriteBytes(dir.Str("My Disc.bin"), raw);
+  WriteBytes(dir.Str("sheet.cue"), Bytes("FILE \"C:\\old\\my disc.BIN\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n"));
+  const std::string cue = dir.Str("sheet.cue");
+  CHECK(install::IdentifyFile(cue, {&importer}).status == install::IdentifyStatus::Supported);
+  install::InstallJob job(MakeInstall(importer, dir, cue));
+  job.RunNow();
+  CHECK(job.Status().stage == install::JobStage::Done);
+  const auto paths = install::InstallPaths::For(dir.Str("library"), "testgame", "test-ntsc");
+  const auto kept = ReadBytes(paths.image);
+  CHECK(kept.size() >= iso.size() && std::equal(iso.begin(), iso.end(), kept.begin()));
+  CHECK(ReadBytes(platform::JoinPath(paths.files, "DATA/LEVEL.BIN")) == SampleDisc()[2].data);
+
+  // A sheet without its image, one renamed, and an image that ends too early.
+  WriteBytes(dir.Str("lost.cue"), Bytes("FILE gone.bin BINARY\n"));
+  vfs::IsoImage image;
+  CHECK(!image.Open(dir.Str("lost.cue"), &error) && error.find(".bin") != std::string::npos);
+  WriteBytes(dir.Str("lost.bin"), RawSectors(iso));
+  CHECK(image.Open(dir.Str("lost.cue"), &error));
+  auto cut = RawSectors(iso);
+  cut.resize(cut.size() - 2352 * 2);
+  WriteBytes(dir.Str("cut.bin"), cut);
+  CHECK(!image.Open(dir.Str("cut.bin"), &error));
+}
+
 // --- Install pipeline --------------------------------------------------------
 SSX_TEST(InstallCopiesThenUnpacksThenRecords) {
   TempDir dir;

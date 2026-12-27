@@ -128,10 +128,11 @@ std::string sanitise(const char* path)
 void make_dir(const std::string& dir)
 {
     std::error_code ec;
-    std::filesystem::create_directory(std::filesystem::u8path(dir), ec);
+    std::filesystem::create_directories(std::filesystem::u8path(dir), ec);
 }
 
-// Creates the directories above the file at full (whose first `keep` characters are the save directory).
+// Creates the directories above the file at full (whose first `keep` characters are the save directory, which is only there once
+// something was written).
 void make_parent_dirs(const std::string& full, size_t keep)
 {
     for (size_t i = keep; i < full.size(); i++) {
