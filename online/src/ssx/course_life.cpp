@@ -1,5 +1,6 @@
 #include "course_life.h"
 
+#include "course_sounds.h"
 #include "course_split.h"
 #include "object/animobject.h"
 #include "object/courseplay.h"
@@ -534,6 +535,7 @@ public:
   std::unique_ptr<CourseLife> NewLife(Ground& ground, const LifeRace& race) const override {
     return std::make_unique<Life>(files_, things_, crowds_, effects_, whenNear_, ground, race.kind, race.riders);
   }
+  std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const override { return LoadCourseSounds(files_, error); }
 
 private:
   std::shared_ptr<CourseFiles> files_;

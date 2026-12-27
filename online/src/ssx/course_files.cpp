@@ -113,7 +113,6 @@ bool CourseFiles::Read(const std::string& from, std::string_view which, bool onl
 
   // Its files are called after the course, not after the archive.
   constexpr std::string_view kTables = ".WDX";
-  std::string name;
   for (const games::common::BigMember& m : members) {
     if (const std::string own = nameOf(m); own.ends_with(kTables)) name = own.substr(0, own.size() - kTables.size());
   }
@@ -145,6 +144,7 @@ bool CourseFiles::Read(const std::string& from, std::string_view which, bool onl
   if (!read(name + ".AIP", bytes) || !CheckCoursePaths(bytes, &why)) return fail("its paths", why);
   pathBytes = std::move(bytes);
   paths.loadPaths(reinterpret_cast<char*>(pathBytes.data()));
+  if (!read(name + ".WDS", soundBoxes)) log::Warn("SSX (2000): {} has no sounds of its surroundings", file);
   pictures(name + ".SSH", textures);
   pictures(name + "L.SSH", lightMaps);
   return true;

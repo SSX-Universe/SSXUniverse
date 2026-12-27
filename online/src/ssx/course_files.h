@@ -48,6 +48,8 @@ struct CourseFiles {
   std::vector<games::common::ShapeImage> textures, lightMaps, skyTextures;  // by the numbers the records use
 
   std::string filesDir, code;  // where it is from
+  std::string name;            // what its files are called, in capitals
+  std::vector<u8> soundBoxes;  // what its surroundings sound like (.wds), not checked
   int venue = -1;              // the game's number for it (eVenue)
 
   std::vector<game::tInstanceRecord*> things;

@@ -23,6 +23,9 @@ add_library(ssx_online_ssx_game STATIC
   port/graphics_model.cpp
   ps2/ref32.cpp
   render/mdrmodel.cpp
+  sound/bxaudio.cpp
+  sound/fileparser.cpp
+  sound/soundbox.cpp
   world/coursedata.cpp
   world/coursetables.cpp
 )
