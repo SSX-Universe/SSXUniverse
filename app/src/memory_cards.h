@@ -17,7 +17,7 @@ inline constexpr const char* kPs2MemoryCards = "PS2 Memory Cards";
 std::vector<launcher::SaveShelf> GatherMemoryCards(const std::string& savesRoot);
 
 // Saves from before the cards were shared (<saves>/<game id>/mc0 and mc1) go onto the shared cards, once. A save
-// already on the shared card is left where it was, and logged.
+// already on the shared card is left where it was, and logged. The games' own folders go once they are empty.
 void MoveSavesToSharedCards(const std::string& savesRoot);
 
 }  // namespace ssx::app

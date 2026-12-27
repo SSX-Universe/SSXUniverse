@@ -10,7 +10,6 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
-#include <filesystem>
 #include <mutex>
 #include <thread>
 
@@ -177,8 +176,6 @@ bool GameSession::Start(const GameLaunch& launch) {
   Impl& s = *impl_;
   s.launch = launch;
   s.player.ForgetMeshes();
-  std::error_code ec;
-  std::filesystem::create_directories(std::filesystem::path(reinterpret_cast<const char8_t*>(launch.saveDir.c_str())), ec);
 
   s.library = platform::LoadDynamicLibrary(launch.modulePath);
   if (!s.library) return false;

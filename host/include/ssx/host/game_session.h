@@ -15,7 +15,7 @@ namespace ssx::host {
 struct GameLaunch {
   std::string modulePath;    // the module's library
   std::string installDir;    // the installed version's folder, ending in a separator
-  std::string saveDir;       // where the game may write, ending in a separator (created)
+  std::string saveDir;       // where the game may write, ending in a separator; the game creates it when it does
   std::string memoryCardDir; // its console's memory cards, shared with that console's other games, ending in a separator
   std::vector<std::pair<std::string, std::string>> options;  // the game's options as saved (key, value)
   std::vector<std::string> args;                              // passed to the module's run after argument 0

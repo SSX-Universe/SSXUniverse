@@ -338,7 +338,7 @@ typedef struct SsxHostApi {
     void (*start_audio)(void* host, SsxAudioPull pull, void* user, int rate, int channels);
 
     /* Paths, UTF-8, ending in a separator: the installed game's folder (its install.cfg, files/, image/) and a
-     * folder the game may write its saves and settings in. */
+     * folder the game may write its saves and settings in, which may not exist yet: the game creates it when it does. */
     const char* (*install_directory)(void* host);
     const char* (*save_directory)(void* host);
 
