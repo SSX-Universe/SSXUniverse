@@ -5,20 +5,32 @@
 
 namespace ssx::audio {
 namespace {
-constexpr float kMusicFadeSeconds = 0.6f;
+constexpr float kMusicFadeSeconds = 0.6f;    // starting and stopping
+constexpr float kMusicChangeSeconds = 0.3f;  // from one piece to another
 }
 
 void Mixer::SetMusic(std::shared_ptr<const Sound> music, float gain) {
   if (music && (music->Frames() == 0 || music->rate <= 0)) music = nullptr;
   std::lock_guard<std::mutex> guard(lock_);
-  std::swap(music_.sound, music);  // the old one is freed after the lock
-  music_.gain = gain;
-  music_.at = 0.0;
-  musicFade_ = 0.0f;
+  auto track = std::find_if(music_.begin(), music_.end(), [&](const Track& t) { return t.voice.sound == music; });
+  if (music && track == music_.end()) track = music_.insert(music_.end(), Track{{music, gain, 0.0}, 0.0f});
+  if (music) track->voice.gain = gain;
+  changing_ = std::any_of(music_.begin(), music_.end(), [](const Track& t) { return t.fade > 0.0f; });
+  wanted_ = std::move(music);  // the old one is among the tracks as well, so it isn't freed here
+}
+
+void Mixer::Tidy() {
+  std::vector<Track> gone;  // freed after the lock
+  std::lock_guard<std::mutex> guard(lock_);
+  for (Track& t : music_) {
+    if (t.fade <= 0.0f && t.voice.sound != wanted_ && t.voice.sound.use_count() == 1) gone.push_back({std::move(t.voice), 0.0f});
+  }
+  if (!gone.empty()) std::erase_if(music_, [](const Track& t) { return !t.voice.sound; });
 }
 
 void Mixer::SetMusicPlaying(bool playing) {
   std::lock_guard<std::mutex> guard(lock_);
+  if (playing != musicPlaying_) changing_ = false;
   musicPlaying_ = playing;
 }
 
@@ -36,7 +48,8 @@ void Mixer::SetVolumes(float music, float effects) {
 
 bool Mixer::Idle() const {
   std::lock_guard<std::mutex> guard(lock_);
-  return voices_.empty() && (!music_.sound || (!musicPlaying_ && musicFade_ <= 0.0f));
+  return voices_.empty() && (!wanted_ || !musicPlaying_) &&
+         std::none_of(music_.begin(), music_.end(), [](const Track& t) { return t.fade > 0.0f; });
 }
 
 bool Mixer::Step(Voice& v, bool loop, float& left, float& right) const {
@@ -64,12 +77,13 @@ void Mixer::Render(i16* out, int frames) {
   std::vector<std::shared_ptr<const Sound>> ended;  // freed after the lock
   {
     std::lock_guard<std::mutex> guard(lock_);
-    const float fadeStep = 1.0f / (kMusicFadeSeconds * static_cast<float>(rate_));
+    const float fadeStep = 1.0f / ((changing_ ? kMusicChangeSeconds : kMusicFadeSeconds) * static_cast<float>(rate_));
     for (int f = 0; f < frames; ++f) {
       float mix[2] = {0.0f, 0.0f}, left = 0.0f, right = 0.0f;
-      musicFade_ = std::clamp(musicFade_ + (musicPlaying_ ? fadeStep : -fadeStep), 0.0f, 1.0f);
-      if (music_.sound && musicFade_ > 0.0f && Step(music_, true, left, right)) {
-        const float gain = music_.gain * musicVolume_ * musicFade_;
+      for (Track& t : music_) {
+        t.fade = std::clamp(t.fade + (musicPlaying_ && t.voice.sound == wanted_ ? fadeStep : -fadeStep), 0.0f, 1.0f);
+        if (t.fade <= 0.0f || !Step(t.voice, true, left, right)) continue;
+        const float gain = t.voice.gain * musicVolume_ * t.fade;
         mix[0] += left * gain;
         mix[1] += right * gain;
       }

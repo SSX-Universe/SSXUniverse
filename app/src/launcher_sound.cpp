@@ -3,6 +3,8 @@
 #include "ssx/core/log.h"
 #include "ssx/platform/filesystem.h"
 
+#include <chrono>
+
 namespace ssx::app {
 namespace {
 
@@ -17,43 +19,73 @@ std::shared_ptr<const Sound> ReadSound(const std::string& path) {
   return sound;
 }
 
-// A look that is only passed over in the main screen's list doesn't start the music again.
-constexpr double kSettleSeconds = 0.7;
+// How much is read ahead for styles that aren't in use: a handful of songs. Beyond that they are read when chosen.
+constexpr size_t kAheadBytes = 96u << 20;
 
 }  // namespace
 
-void LauncherSound::Load(const std::string& dir) {
-  styleDir_ = dir;
-  const launcher::StyleSounds sounds = dir.empty() ? launcher::StyleSounds{} : launcher::ReadStyleSounds(dir);
-  for (int i = 0; i < static_cast<int>(ui::Cue::Count); ++i) cues_[i] = {ReadSound(sounds.cues[i].file), sounds.cues[i].gain};
-  std::shared_ptr<const Sound> music = ReadSound(sounds.music.file);
-  any_ = music != nullptr;
-  for (const Cued& c : cues_) any_ = any_ || c.sound;
-  mixer_.SetMusic(std::move(music), sounds.music.gain);
-  if (!any_) {
-    output_.reset();
-    return;
+size_t LauncherSound::Sounds::Bytes() const {
+  size_t bytes = music.sound ? music.sound->samples.size() * sizeof(i16) : 0;
+  for (const Cued& c : cues) bytes += c.sound ? c.sound->samples.size() * sizeof(i16) : 0;
+  return bytes;
+}
+
+LauncherSound::Sounds LauncherSound::Read(const std::string& dir, u64 stamp) {
+  Sounds sounds;
+  sounds.stamp = stamp;
+  const launcher::StyleSounds files = launcher::ReadStyleSounds(dir);
+  for (int i = 0; i < static_cast<int>(ui::Cue::Count); ++i) sounds.cues[i] = {ReadSound(files.cues[i].file), files.cues[i].gain};
+  sounds.music = {ReadSound(files.music.file), files.music.gain};
+  return sounds;
+}
+
+// Takes in what was read, and starts on what is needed next: the style in use first.
+void LauncherSound::Collect(const State& state) {
+  if (reader_.valid()) {
+    if (reader_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    read_[reading_] = reader_.get();
   }
-  if (output_) return;
-  paused_ = false;
-  output_ = platform::OpenAudioOutput(
-      kRate, 2, [](i16* frames, int count, void* user) { static_cast<audio::Mixer*>(user)->Render(frames, count); }, &mixer_);
+  // Without the launcher's music, a game's memory comes first.
+  if (!state.music) std::erase_if(read_, [&](const auto& r) { return r.first != state.styleDir; });
+  size_t bytes = 0;
+  for (const auto& [dir, sounds] : read_) bytes += sounds.Bytes();
+  const std::pair<std::string, u64>* next = nullptr;
+  for (const auto& style : state.styles) {
+    const auto known = read_.find(style.first);
+    if (known != read_.end() && known->second.stamp == style.second) continue;
+    if (style.first == state.styleDir) {
+      next = &style;
+      break;
+    }
+    if (!next && state.music && known == read_.end() && bytes < kAheadBytes) next = &style;
+  }
+  if (!next) return;
+  reading_ = next->first;
+  reader_ = std::async(std::launch::async, &LauncherSound::Read, next->first, next->second);
 }
 
 void LauncherSound::Update(const State& state, ui::Cue cue) {
-  if (state.styleDir != nextDir_) {
-    nextDir_ = state.styleDir;
-    nextSince_ = state.now;
+  Collect(state);
+  const auto found = read_.find(state.styleDir);
+  const Sounds* sounds = found == read_.end() ? nullptr : &found->second;
+  if (state.styleDir != heard_ || (sounds && sounds->stamp != heardStamp_)) {
+    // Not read yet: the old music goes already, and the new comes as soon as it is there.
+    mixer_.SetMusic(sounds ? sounds->music.sound : nullptr, sounds ? sounds->music.gain : 1.0f);
+    if (sounds || state.styleDir.empty()) heard_ = state.styleDir, heardStamp_ = sounds ? sounds->stamp : 0;
+    else heard_ = "?";
   }
-  const bool other = state.styleDir != styleDir_;
-  if (other ? styleDir_.empty() || state.now >= nextSince_ + kSettleSeconds : state.revision != revision_) {
-    revision_ = state.revision;
-    Load(state.styleDir);
+  mixer_.Tidy();
+  if (!output_ && sounds && (sounds->Bytes() > 0)) {
+    paused_ = false;
+    output_ = platform::OpenAudioOutput(
+        kRate, 2, [](i16* frames, int count, void* user) { static_cast<audio::Mixer*>(user)->Render(frames, count); }, &mixer_);
   }
   if (!output_) return;
   mixer_.SetVolumes(state.musicVolume, state.effectsVolume);
   mixer_.SetMusicPlaying(state.music);
-  if (const Cued& c = cues_[static_cast<int>(cue)]; c.sound && state.effectsVolume > 0.0f) mixer_.Play(c.sound, c.gain);
+  if (sounds && state.effectsVolume > 0.0f) {
+    if (const Cued& c = sounds->cues[static_cast<int>(cue)]; c.sound) mixer_.Play(c.sound, c.gain);
+  }
   // While a game plays there is nothing to hear: the device rests.
   if (const bool idle = mixer_.Idle(); idle != paused_) {
     paused_ = idle;
